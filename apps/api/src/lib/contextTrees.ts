@@ -92,12 +92,15 @@ const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.k
 /** Overpass is often unreachable from some networks: remember a failure for a while instead of waiting each time. */
 let overpassDownUntil = 0;
 
+/** OSM ist nur Ergänzung: kurze Zeitgrenze, damit überlastete Overpass-Server den Kontext nicht aufhalten */
+const OSM_TIMEOUT_MS = 5_000;
+
 async function osmTrees([w, s, e, n]: Bounds): Promise<ContextTree[]> {
   if (Date.now() < overpassDownUntil) return [];
   const q = `[out:json][timeout:20];node["natural"="tree"](${s},${w},${n},${e});out;`;
   // all mirrors in parallel, first valid answer wins (public Overpass instances are often overloaded)
   const ask = async (ep: string) => {
-    const r = await fetch(ep, { method: 'POST', body: new URLSearchParams({ data: q }), headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(8_000) });
+    const r = await fetch(ep, { method: 'POST', body: new URLSearchParams({ data: q }), headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(OSM_TIMEOUT_MS) });
     const text = await r.text();
     if (!r.ok || !text.trim().startsWith('{')) throw new Error(`overpass ${r.status}`);
     return JSON.parse(text) as { elements?: { lon: number; lat: number; tags?: Record<string, string> }[] };
@@ -273,11 +276,13 @@ export async function computeContextTrees(bounds: number[], cfg: AppConfig, buil
   if (cfg.offlineLayers || bounds.length !== 4) return { trees: [], sources: [] };
   const b = bounds as Bounds;
   const regs = REGISTERS.filter((r) => b[0] < r.coverage[2] && b[2] > r.coverage[0] && b[1] < r.coverage[3] && b[3] > r.coverage[1]);
+  // ein amtliches Baumkataster, das das Gebiet ganz abdeckt, macht OSM überflüssig (nur Dubletten, oft langsam)
+  const registerCovers = regs.some((r) => b[0] >= r.coverage[0] && b[2] <= r.coverage[2] && b[1] >= r.coverage[1] && b[3] <= r.coverage[3]);
   const [regTrees, topo, canopy, osm, fill0] = await Promise.all([
     Promise.all(regs.map((r) => r.fetch(b).catch(() => [] as ContextTree[]))).then((l) => l.flat()),
     topoexportTrees(b, cfg.topoexportApiKey ?? null),
     canopyTrees(b, buildings).catch(() => ({ trees: [], source: null })),
-    osmTrees(b),
+    registerCovers ? Promise.resolve([] as ContextTree[]) : osmTrees(b),
     fillTrees(b, cfg, buildings),
   ]);
   // measured trees (TopoExport, canopy detection) replace the guessed fill

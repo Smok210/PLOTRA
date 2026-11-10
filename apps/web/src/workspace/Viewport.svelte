@@ -173,8 +173,9 @@
 
   /** trees are computed in the background on first load (slow sources) – fetch them once they are ready */
   async function pollContextTrees() {
-    for (let i = 0; i < 20; i++) {
-      await new Promise((r) => setTimeout(r, 3000));
+    // anfangs häufiger nachfragen (Bäume sind oft nach wenigen Sekunden fertig), danach alle 3 s
+    for (let i = 0; i < 22; i++) {
+      await new Promise((r) => setTimeout(r, i < 3 ? 1000 : 3000));
       if (!view) return;
       try {
         const ctx: any = await projectApi.context(ws.projectId);
