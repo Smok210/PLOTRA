@@ -1,0 +1,50 @@
+{
+  "generatedBy": "scripts/copy-data.mjs",
+  "note": "generiert – nicht editieren",
+  "sha256": {
+    "rules.json": "3e1a0002c4e12351968bea2db4ece93c1a565d8e304cc1e52b99cca946c42775",
+    "state-profiles.json": "d85d197023808374ed1ea9f1906034f298f4c491191ee22bd9fdb9a90e83ec01",
+    "patterns-accepted.json": "24d50bcdf47c15a03f37bb6b8512ddc0570c26bbfbdf1abf4ac1acc84efb0456"
+  },
+  "derived": {
+    "ATTRIBUTION.txt": {
+      "sha256": "fc1efe330faf976d847d3d5b2748335aa22ec7bd08fc38eb92e51dcf306186ab",
+      "schema": "bkgh-attribution/1",
+      "licence": "CC-BY-4.0",
+      "source": "SDv3+3CSD"
+    },
+    "access-priors.json": {
+      "sha256": "9d932dda9edc9783a0920516071f5d21f0b30276f106ec116213d314c9f2951e",
+      "schema": "bkgh-access-priors/2",
+      "licence": "CC-BY-4.0",
+      "source": "SDv3"
+    },
+    "floor-priors.json": {
+      "sha256": "eb3025ddc4bb8b4fb7a7947078f419ec25eb2564692d742d778b10d2371674eb",
+      "schema": "bkgh-floor-priors/1",
+      "licence": "CC-BY-4.0",
+      "source": "3CSD+SDv3"
+    },
+    "pattern-candidates.json": {
+      "sha256": "d6d758f3f400531d5279b0a4d1094fb8ef913a3d55027fc1b6b0f2a312b7c521",
+      "schema": "bkgh-pattern-candidates/1",
+      "licence": "CC-BY-4.0",
+      "source": "3CSD+SDv3"
+    },
+    "priors.json": {
+      "sha256": "e523e59ed3e3c8ca28465eb2916e70426044ffdbda63cd54d2859d804bcde8a4",
+      "schema": "bkgh-priors/2",
+      "licence": "CC-BY-4.0",
+      "source": "SDv3"
+    },
+    "entwurfsstrategien.json": {
+      "sha256": "9aa60a01191f11c3596f91cef208854d80c027ae048448ef5b28596e57176209",
+      "schema": "bkgh-design-strategies/1",
+      "licence": "CC-BY-4.0",
+      "source": "SDv3+3CSD",
+      "internalTest": true,
+      "sourceSha256": "5d35230900d8ed3461b75f8a49bf19c5d083b9cceef44f3f317e4daad610db7a"
+    }
+  },
+  "derivedInputsStale": []
+}

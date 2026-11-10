@@ -1,0 +1,141 @@
+// UI language (English is the source language).
+// Keys are the English source texts: `t('Roof pitch [°]')` → current dictionary entry, English as fallback.
+// Interpolation with `{name}`: `t('Language updated to {lang}', { lang })`.
+// Reactive: `t()` reads rune state, so templates re-render when the language changes. Do not call `t()` at module top
+// level (the value would be frozen); call it in templates, `$derived` or functions.
+//
+// Language choice (no IP geolocation): saved choice (localStorage, then the account setting `uiLanguage`) →
+// browser languages (`navigator.languages`, i.e. Accept-Language) → English.
+
+export const LOCALES = [
+  { code: 'en', name: 'English' },
+  { code: 'de', name: 'Deutsch' },
+  { code: 'fr', name: 'Français' },
+  { code: 'it', name: 'Italiano' },
+  { code: 'es', name: 'Español' },
+  { code: 'nl', name: 'Nederlands' },
+  { code: 'pl', name: 'Polski' },
+  { code: 'sv', name: 'Svenska' }
+] as const;
+
+export type Locale = (typeof LOCALES)[number]['code'];
+export const isLocale = (v: unknown): v is Locale => typeof v === 'string' && LOCALES.some((l) => l.code === v);
+
+const STORAGE_KEY = 'plotra.uiLanguage';
+
+type Dict = Record<string, string>;
+const loaders: Record<Exclude<Locale, 'en'>, () => Promise<{ default: Dict }>> = {
+  de: () => import('./locales/de'),
+  fr: () => import('./locales/fr'),
+  it: () => import('./locales/it'),
+  es: () => import('./locales/es'),
+  nl: () => import('./locales/nl'),
+  pl: () => import('./locales/pl'),
+  sv: () => import('./locales/sv')
+};
+
+let current = $state<Locale>('en');
+let dict = $state.raw<Dict>({});
+
+/** Best supported locale from the browser languages (`de-AT` → `de`). */
+export function browserLocale(langs: readonly string[] = typeof navigator !== 'undefined' ? navigator.languages ?? [navigator.language] : []): Locale | null {
+  for (const l of langs) {
+    const base = l?.toLowerCase().split('-')[0];
+    if (isLocale(base)) return base;
+  }
+  return null;
+}
+
+function storedLocale(): Locale | null {
+  try {
+    const v = localStorage.getItem(STORAGE_KEY);
+    return isLocale(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function detectLocale(): Locale {
+  return storedLocale() ?? browserLocale() ?? 'en';
+}
+
+/** True when the user has chosen a language explicitly (then the browser language no longer applies). */
+export const hasStoredLocale = () => storedLocale() !== null;
+
+async function load(l: Locale): Promise<Dict> {
+  if (l === 'en') return {};
+  try {
+    return (await loaders[l]()).default;
+  } catch {
+    return {};
+  }
+}
+
+/** Switch the UI language. `persist`: remember the choice on this device. */
+export async function setLocale(l: Locale, persist = true): Promise<void> {
+  const d = await load(l);
+  dict = d;
+  current = l;
+  if (typeof document !== 'undefined') document.documentElement.lang = l;
+  if (persist) {
+    try {
+      localStorage.setItem(STORAGE_KEY, l);
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+/** Initial language before the app mounts. */
+export const initLocale = () => setLocale(detectLocale(), false);
+
+export const locale = {
+  get current(): Locale {
+    return current;
+  }
+};
+
+/** BCP 47 tag for Intl (dates, numbers). */
+export const intlLocale = (): string => ({ en: 'en-GB', de: 'de-DE', fr: 'fr-FR', it: 'it-IT', es: 'es-ES', nl: 'nl-NL', pl: 'pl-PL', sv: 'sv-SE' })[current];
+
+/** Decimal separator of the UI language (thousands stay a space). */
+export const decimalSeparator = (): string => (current === 'en' ? '.' : ',');
+
+/** Translate an English source text. */
+export function t(src: string, params?: Record<string, string | number>): string {
+  const s = dict[src] ?? src;
+  if (!params) return s;
+  return s.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m));
+}
+
+/**
+ * Messages coming from the API / engine (English, partly with numbers): exact match first, then the patterns below
+ * (the numbers are re-inserted).
+ */
+const SERVER_PATTERNS: [RegExp, string, string[]][] = [
+  [/^Subdivided into (\d+) zones$/, 'Subdivided into {n} zones', ['n']],
+  [/^Abstandsflächen: (\d+) wall\(s\) still violate the setback rules\.$/, 'Abstandsflächen: {n} wall(s) still violate the setback rules.', ['n']],
+  [
+    /^Abstandsflächen \(([\d.]+) H, min\. ([\d.]+) m\) limit position and height of the buildings; the target FAR is not reached\.$/,
+    'Abstandsflächen ({factor} H, min. {min} m) limit position and height of the buildings; the target FAR is not reached.',
+    ['factor', 'min']
+  ],
+  [/^Parking: (\d+) of (\d+) required spots provided\.$/, 'Parking: {got} of {need} required spots provided.', ['got', 'need']],
+  [/^Parking: the underground garage is limited to (\d+) level\(s\)\.$/, 'Parking: the underground garage is limited to {n} level(s).', ['n']],
+  [/^High point with (\d+) storeys; the other sections were lowered to keep the floor area\.$/, 'High point with {n} storeys; the other sections were lowered to keep the floor area.', ['n']],
+  [
+    /^High-rise: sections with (\d+) storeys have their top floor level above 22 m – high-rise rules apply \(e\.g\. a second structural escape route\)\.$/,
+    'High-rise: sections with {n} storeys have their top floor level above 22 m – high-rise rules apply (e.g. a second structural escape route).',
+    ['n']
+  ]
+];
+
+export function tServer(msg: string | undefined | null): string {
+  if (!msg) return '';
+  if (dict[msg]) return dict[msg];
+  for (const [re, key, names] of SERVER_PATTERNS) {
+    const m = re.exec(msg);
+    if (m) return t(key, Object.fromEntries(names.map((n, i) => [n, m[i + 1]])));
+  }
+  return msg;
+}

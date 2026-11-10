@@ -1,0 +1,1146 @@
+/**
+ * S3 – Skelette (architektur-generator §4.4): Produktionen × Kernlagen × Kernarten × Hinterzonenregel × Kernanzahl,
+ * Guards (35-m-Rettungsweg optimistisch, Laubengang-Stich SN, D-04 Mittelwohnung, Kerntiefe), Dedupe per
+ * kanonischem Schlüssel, Auswahl ≤ budget.maxSkeletons (je Typologie-Kombination mindestens das beste Skelett),
+ * sortiert nach upperBound desc, key asc.
+ */
+import {
+  GRID_MM,
+  type Arm, type BehindCoreRule, type CirculationSpace, type CoreBaustein, type CoreKind, type CorePlacement, type CorePosition,
+  type D4, type FloorGraph, type GenBudget, type GenInput, type GraphEdge, type GraphNode, type Id, type JointCell, type Mm,
+  type PlateContext, type PrecheckResult, type ProfileView, type Rect, type Rejection, type Skeleton, type TraceStep,
+  type Transform2, type Typology,
+  type UnitTypeKey,
+} from '@/model';
+import { UNIT_NET_TARGET_M2, cmpNum, cmpStr, fmtM, hashHex, innerCorner, jointEdge, lArms, makeId, mm, rejection, resolveProjectOptions, roundScore, roundTo, toM, trace } from '@/core';
+import { applyD4Rect, applyD4Side, areaMm2, bboxOf, polygonBBox, rect, rectEquals } from '@/geom';
+import { floorGraphTemplate } from '@/graph';
+import { buildCoreBaustein, coreKindsFor } from './coreBaustein';
+import { applicableProductions, typologyMixBonus, type FloorGuardCtx, type FloorProduction } from './floorGrammar';
+import { LG_CORE_DAY_COL_MM, LG_DEEP_MID3_MAX_MM, LG_DEEP_MID3_MIN_MM, LG_DEEP_MID_MAX_MM, LG_DEEP_MID_MIN_MM, LG_END_BODY_MM, MG_CORE_MAX_DEPTH_MM, MG_CORRIDOR_MM, MG_ENTRY_MAX_MM, MG_GANG_END_MM, MG_NORTH_MIN_MM, MG_SOUTH_MIN_MM, MIN_PIECE_MM, Z4_FLAP_MAX_MM } from './layout';
+import { LG_DEEP_FROM_M, facadesOnRectSide, typologyRestriction, wallHalfOf } from './plate';
+import { MAX_UNIT_WIDTH_MM, PRECHECK_KNET, VORBEMESSUNG_MAX_UNIT_M2, VORBEMESSUNG_TOL } from './precheck';
+import {
+  armFrame, armRect, boxSideOf, capFor, effectiveArm, galleryWidth, isNorthish, minUnitWidth, mixMeanTarget, mixShares, rectInArm, roomsOf,
+  subtractRects, unitBand, type ArmFrame, type ArmSide,
+} from './util';
+
+const ESCAPE_REF_KEYS = ['law.escape.maxDistance'] as const;
+
+interface CoreDraft {
+  baustein: CoreBaustein;
+  side: ArmSide;
+  a: Mm;
+  position: CorePosition;
+  fixed: boolean;
+  /** RFC 023: stair tower in front of the gallery – only the landing lies in the gallery strip, stair (and lift) outside */
+  outward?: boolean;
+}
+
+interface ArmOption {
+  armId: Id;
+  typology: Typology;
+  cores: CoreDraft[];
+  behind: BehindCoreRule;
+  side: ArmSide;
+  /** LG: gallery side */
+  gallery: boolean;
+  /** Laubengang ab Eckkern: the gallery ends before the last unit, which takes the full depth (u range of the gallery) */
+  galleryRange?: [Mm, Mm];
+  /** RFC 022 Giebelspänner: corridor in the depth middle (+ connector to a shallow core), arm frame u0, u1, v0, v1 */
+  corridor?: [Mm, Mm, Mm, Mm][];
+  score: number;
+  unitsPerCore: number[];
+  keyPart: string;
+  trace: TraceStep[];
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// helpers
+// ---------------------------------------------------------------------------------------------------------------------
+
+function d4ForFacade(side: 'S' | 'N' | 'W' | 'E'): D4 {
+  for (let k = 0; k < 4; k++) if (applyD4Side(k as D4, 'S') === side) return k as D4;
+  return 0;
+}
+
+/** Transform core frame → LOCAL so that [0,w]×[0,d] lands on `target` with the facade side S on `side`. */
+function coreTransform(cb: CoreBaustein, target: Rect, side: 'S' | 'N' | 'W' | 'E'): Transform2 {
+  const d4 = d4ForFacade(side);
+  const r0 = applyD4Rect({ d4, tx: 0, ty: 0 }, rect(0, 0, cb.w, cb.d));
+  return { d4, tx: target.x0 - r0.x0, ty: target.y0 - r0.y0 };
+}
+
+/** Effective Arm (plate arm + merged joints) with recomputed facades/ends. */
+function effectiveArmObj(plate: PlateContext, arm: Arm, joints: JointCell[], half: number): Arm {
+  if (!joints.length) return arm;
+  const r = bboxOf([arm.rect, ...joints.map((j) => j.rect)]);
+  const longAxis = r.x1 - r.x0 >= r.y1 - r.y0 ? 'x' : 'y';
+  const fs = plate.facades;
+  const fac = longAxis === 'x'
+    ? { lo: facadesOnRectSide(fs, half, r, 'S'), hi: facadesOnRectSide(fs, half, r, 'N'), endLo: facadesOnRectSide(fs, half, r, 'W'), endHi: facadesOnRectSide(fs, half, r, 'E') }
+    : { lo: facadesOnRectSide(fs, half, r, 'W'), hi: facadesOnRectSide(fs, half, r, 'E'), endLo: facadesOnRectSide(fs, half, r, 'S'), endHi: facadesOnRectSide(fs, half, r, 'N') };
+  const length = longAxis === 'x' ? r.x1 - r.x0 : r.y1 - r.y0;
+  const depth = longAxis === 'x' ? r.y1 - r.y0 : r.x1 - r.x0;
+  const other = plate.arms.filter((a) => a.id !== arm.id);
+  const touches = (end: 'lo' | 'hi') =>
+    other.some((o) => {
+      const q = o.rect;
+      if (longAxis === 'x') {
+        const x = end === 'lo' ? r.x0 : r.x1;
+        return (end === 'lo' ? q.x1 === x : q.x0 === x) && Math.min(q.y1, r.y1) > Math.max(q.y0, r.y0);
+      }
+      const y = end === 'lo' ? r.y0 : r.y1;
+      return (end === 'lo' ? q.y1 === y : q.y0 === y) && Math.min(q.x1, r.x1) > Math.max(q.x0, r.x0);
+    });
+  return {
+    ...arm,
+    id: [arm.id, ...joints.map((j) => j.id)].join('+'),
+    rect: r,
+    longAxis,
+    length,
+    depth,
+    facades: fac,
+    endOpen: { lo: fac.endLo.length > 0 && !touches('lo'), hi: fac.endHi.length > 0 && !touches('hi') },
+  };
+}
+
+function sideFacades(plate: PlateContext, arm: Arm, s: ArmSide) {
+  const ids = s === 'lo' ? arm.facades.lo : arm.facades.hi;
+  return plate.facades.filter((f) => ids.includes(f.id));
+}
+
+function positionOf(plate: PlateContext, arm: Arm, s: ArmSide): CorePosition {
+  const fs = sideFacades(plate, arm, s);
+  if (fs.some((f) => isNorthish(f.sector))) return 'facadeNorth';
+  if (fs.some((f) => f.tags.includes('quiet'))) return 'facadeQuiet';
+  return 'facadeOther';
+}
+
+/** Desirability of a core/gallery side: north or noisy good, quiet or south bad (A-08, A-16, D-05). */
+function sideScore(plate: PlateContext, arm: Arm, s: ArmSide): number {
+  const fs = sideFacades(plate, arm, s);
+  if (!fs.length) return -1;
+  let v = 0;
+  if (fs.some((f) => isNorthish(f.sector))) v += 0.05;
+  if (fs.some((f) => f.tags.includes('noisy') || f.tags.includes('gallery'))) v += 0.05;
+  if (fs.some((f) => f.tags.includes('quiet'))) v -= 0.05;
+  if (fs.some((f) => f.sector === 'S' || f.sector === 'SE' || f.sector === 'SW')) v -= 0.08;
+  return v;
+}
+
+function posToken(pos: CorePosition, boxSide: string): string {
+  return pos === 'facadeNorth' || pos === 'centre' || pos === 'fixed' ? pos : `${pos}@${boxSide}`;
+}
+
+/** Evenly spaced core starts (centres at (2k+1)/(2n) of the arm), on the 125 grid. */
+/** RFC 023: mean office target size of the mix (Bürozielwerte 45/65/85/105/125 m², share-weighted; 85 m² without mix). */
+function officeMeanTarget(mix: readonly { unitType: UnitTypeKey; share: number }[]): number {
+  let a = 0;
+  let w = 0;
+  for (const m of mix) {
+    const t = UNIT_NET_TARGET_M2[m.unitType];
+    if (m.share > 0 && t) {
+      a += m.share * t;
+      w += m.share;
+    }
+  }
+  return w > 0 ? a / w : 85;
+}
+
+function corePositions(f: ArmFrame, n: number, w: Mm): Mm[] {
+  const L = f.u1 - f.u0;
+  const out: Mm[] = [];
+  for (let k = 0; k < n; k++) out.push(roundTo(f.u0 + (L * (2 * k + 1)) / (2 * n) - w / 2, GRID_MM));
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// arm options
+// ---------------------------------------------------------------------------------------------------------------------
+
+interface ArmEnv {
+  plate: PlateContext;
+  pre: PrecheckResult;
+  P: ProfileView;
+  input: GenInput;
+  rejections: Rejection[];
+}
+
+function estimateMean(arm: Arm, typology: Typology, n: number, coreArea: number, gw: Mm, unitsPerCore: number): number {
+  let a = areaMm2(arm.rect) - n * coreArea;
+  if (typology === 'Laubengang') a -= arm.length * gw;
+  return (Math.max(0, a) / 1e6) * PRECHECK_KNET[typology] / Math.max(1, n * unitsPerCore);
+}
+
+/**
+ * RFC 022 T1: estimated WoFlV of the largest unit. Drei-/Vierspänner: the middle unit(s) behind the core are small
+ * (≤ 2 Zi, behind the core and – Vierspänner – its flaps), the end units take the rest; the plain mean hid 205-m² ends
+ * behind a 93-m² middle unit (G9).
+ */
+function estimateLargest(arm: Arm, typology: Typology, n: number, cbW: Mm, cbD: Mm, D: Mm, mean: number, nMid = 0): number {
+  if (typology === 'Mittelgang') {
+    // Giebelspänner: north corner unit (half the north band beside the core + corridor end strip) or a south unit
+    const L = arm.length;
+    const dN = Math.max(cbD, MG_NORTH_MIN_MM);
+    const north = ((L - cbW) / 2) * dN;
+    const south = (L * Math.max(0, D - dN - MG_CORRIDOR_MM) + 2 * MG_GANG_END_MM * MG_CORRIDOR_MM) / (2 + Math.max(0, nMid));
+    return (Math.max(north, south) / 1e6) * PRECHECK_KNET[typology];
+  }
+  if (typology !== 'Dreispaenner' && typology !== 'Vierspaenner') return mean;
+  const midW = typology === 'Vierspaenner' ? cbW + 2 * Z4_FLAP_MAX_MM : cbW;
+  const mid = n * midW * Math.max(0, D - cbD);
+  const ends = areaMm2(arm.rect) - n * cbW * cbD - mid;
+  return (Math.max(0, ends) / 1e6) * PRECHECK_KNET[typology] / Math.max(1, 2 * n);
+}
+
+function armOptions(env: ArmEnv, arm: Arm, armProd: FloorProduction): ArmOption[] {
+  const { plate, pre, P, input } = env;
+  const f = armFrame(arm.id, arm.rect, arm.longAxis);
+  const D = f.v1 - f.v0;
+  const L = f.u1 - f.u0;
+  const minW = minUnitWidth(P);
+  const gw = galleryWidth(P);
+  const meanTarget = mixMeanTarget(P, input.mix);
+  const caps = P.tryGet('funding.caps');
+  const tol = P.tryGet('funding.bandTolerance') ?? 0.15;
+  const capMax = mixShares(input.mix).reduce<number | null>((m, s) => {
+    const c = capFor(caps, roomsOf(s.type), unitBand(s.type, P, input.mix).persons);
+    return c === null ? m : Math.max(m ?? 0, c);
+  }, null);
+  const escapeMax = mm(P.get('law.escape.maxDistance'));
+  const out: ArmOption[] = [];
+  const guardCtx: FloorGuardCtx = { arm, plate, pre, P, mix: input.mix };
+  const fixedHere = plate.fixedCoresLocal.filter((c) => c.rect.x0 < arm.rect.x1 && c.rect.x1 > arm.rect.x0 && c.rect.y0 < arm.rect.y1 && c.rect.y1 > arm.rect.y0);
+
+  const typologies: { t: Typology; prod: FloorProduction }[] = [];
+  if (armProd.id === 'ARM_LAUBENGANG') typologies.push({ t: 'Laubengang', prod: armProd });
+  else {
+    for (const p of applicableProductions('Bay', guardCtx)) {
+      if (p.id === 'BAY_Z2') typologies.push({ t: 'Zweispaenner', prod: p });
+      if (p.id === 'BAY_Z3') typologies.push({ t: 'Dreispaenner', prod: p });
+      if (p.id === 'BAY_Z4') typologies.push({ t: 'Vierspaenner', prod: p });
+      if (p.id === 'BAY_MG') typologies.push({ t: 'Mittelgang', prod: p });
+    }
+  }
+
+  // RFC 024 L3 (Nutzer 06.11.2026: „2. Rettungsweg baulich“): Spänner keep their stair as Sicherheitstreppenraum
+  // (Druckbelüftung, cost), the Laubengang additionally gets a variant with a second stair (two escape directions)
+  const escapeBuilt = resolveProjectOptions(input.options).secondEscape === 'baulich';
+  for (const { t, prod } of typologies) {
+    let kinds = coreKindsFor(pre, t);
+    // RFC 023: the deep Laubengang stands its stair tower in front of the gallery (stair and lift outside the outline)
+    const lgDeep = t === 'Laubengang' && D > mm(LG_DEEP_FROM_M) && !fixedHere.length;
+    // RFC 024 § 6 Nr. 1: or the single-flight outside stair parallel to the gallery
+    if (lgDeep) kinds = [...kinds.filter((k) => k === 'stairLaubengang'), 'stairOutside1'];
+    // fixed cores: kind follows the input ('stair+lift' ⇒ only kinds with lift)
+    if (fixedHere.some((c) => c.kind === 'stair+lift')) kinds = kinds.filter((k) => k !== 'stair2');
+    if (!kinds.length) continue;
+    // sides
+    let sides: ArmSide[];
+    if (t === 'Laubengang') {
+      const galleryHi = sideFacades(plate, arm, 'hi').some((x) => x.tags.includes('gallery'));
+      const galleryLo = sideFacades(plate, arm, 'lo').some((x) => x.tags.includes('gallery'));
+      sides = galleryHi ? ['hi'] : galleryLo ? ['lo'] : [sideScore(plate, arm, 'hi') >= sideScore(plate, arm, 'lo') ? 'hi' : 'lo'];
+    } else {
+      sides = (['hi', 'lo'] as ArmSide[]).filter((s) => sideFacades(plate, arm, s).length > 0);
+      // Kernlage (architektur-generator §4.4): Nordfassade / lärmseitig; only where no side qualifies, both sides
+      const best = Math.max(...sides.map((s) => sideScore(plate, arm, s)));
+      if (best > 0) sides = sides.filter((s) => sideScore(plate, arm, s) === best);
+    }
+    if (fixedHere.length) {
+      // fixed cores stand on a long facade of the arm; their side is given (inside cores: TODO arch §4.4 'inside')
+      const sideOfFixed = (r: Rect): ArmSide | null => {
+        const q = rectInArm(f, r);
+        return q.v1 >= f.v1 ? 'hi' : q.v0 <= f.v0 ? 'lo' : null;
+      };
+      const fs = [...new Set(fixedHere.map((c) => sideOfFixed(c.rect)))];
+      if (fs.length !== 1 || fs[0] === null) {
+        env.rejections.push(rejection('skeleton', `${arm.id}|fixed`, 'A-16', 'Feste Kerne müssen an derselben Längsfassade des Arms liegen (innenliegende feste Kerne werden noch nicht unterstützt)'));
+        continue;
+      }
+      sides = sides.filter((s) => s === fs[0]);
+    }
+    for (const side of sides) {
+      const boxSide = boxSideOf(f, side);
+      // Z3: the middle unit faces the opposite facade – never north / noisy (D-04)
+      if (t === 'Dreispaenner' || t === 'Vierspaenner') {
+        const opp = sideFacades(plate, arm, side === 'hi' ? 'lo' : 'hi');
+        const bad = opp.find((x) => isNorthish(x.sector) || x.tags.includes('noisy') || x.tags.includes('gallery'));
+        if (bad || !opp.length) {
+          env.rejections.push(
+            rejection('skeleton', `${arm.id}|${t}|${boxSide}`, 'D-04', `${t === 'Dreispaenner' ? 'Dreispänner' : 'Vierspänner'} verworfen: Mittelwohnung wäre einseitig nach Norden bzw. zur Lärmseite orientiert (D-04)`, {
+              measured: bad ? bad.sector : 'keine Fassade',
+            }),
+          );
+          continue;
+        }
+      }
+      for (const kind of kinds) {
+        const cb = buildCoreBaustein(kind as CoreKind, P, input.building, input.mode, pre.liftPlanned ?? pre.liftRequired);
+        const rest = D - cb.d;
+        if (t === 'Mittelgang' && cb.d > MG_CORE_MAX_DEPTH_MM) continue;
+        const needRest = t === 'Dreispaenner' || t === 'Vierspaenner' ? 5000 : t === 'Mittelgang' ? Math.max(0, MG_NORTH_MIN_MM - cb.d) + MG_CORRIDOR_MM + MG_SOUTH_MIN_MM : 2500;
+        if (rest < needRest) {
+          env.rejections.push(
+            rejection('skeleton', `${arm.id}|${t}|${kind}`, 'A-14', `${t} verworfen: Kern (${fmtM(cb.d)} tief) lässt bei Tiefe ${fmtM(D)} nur ${fmtM(rest)} Hinterzone`, {
+              measured: toM(rest), required: toM(needRest),
+            }),
+          );
+          continue;
+        }
+        // core counts
+        let counts: number[];
+        if (fixedHere.length) counts = [fixedHere.length];
+        else if (t === 'Laubengang') {
+          // minimal core count by the (state-independent) 35-m escape route, plus one more; the SN 15-m gallery limit
+          // only applies towards a Sicherheitstreppenraum (RFC 008), so SN and BY get the same counts here
+          const escOk = (n: number): boolean => {
+            const st = corePositions(f, n, cb.w);
+            const en = st.map((x) => x + cb.w);
+            let g = 0;
+            for (let k = 0; k + 1 < n; k++) g = Math.max(g, ((st[k + 1] as Mm) - (en[k] as Mm)) / 2);
+            // RFC 023: in the deep Laubengang the route runs through the end unit (Diele, Wohnküche, Giebelflur) – the
+            // optimistic estimate missed 48 × 14 m by ≈ 1,1 m (36,1 m measured, 06.11.2026)
+            return Math.max((st[0] as Mm) - f.u0, f.u1 - (en[n - 1] as Mm), g) + D + (lgDeep ? LG_DEEP_ESCAPE_MARGIN_MM : 0) <= escapeMax;
+          };
+          const nMin = [1, 2, 3, 4].find(escOk) ?? 3;
+          // RFC 023 (Nutzer 05.11.2026: „Anzahl an notwendigen Kernen durch maximale Fluchtweglänge“): the tower in front of
+          // the gallery costs no unit area – the escape route alone sets the count
+          counts = lgDeep ? [nMin] : [nMin, nMin + 1];
+          // RFC 024 L3: second escape route built – at least two stairs on the gallery
+          if (escapeBuilt) counts = [...new Set([...counts, ...counts.map((n) => Math.max(2, n))])].sort(cmpNum);
+        }
+        else if (t === 'Mittelgang') counts = [1];
+        else {
+          const per = t === 'Zweispaenner' ? 2 : t === 'Vierspaenner' ? 4 : 3;
+          // Vierspänner: two end units and two middle units behind the core (RFC 018 §4)
+          const span = t === 'Vierspaenner' ? 2 * MAX_UNIT_WIDTH_MM + cb.w + 2 * Z4_FLAP_MAX_MM : 2 * MAX_UNIT_WIDTH_MM + (per - 1) * cb.w;
+          const n0 = Math.max(1, Math.ceil(L / span));
+          counts = [n0, n0 + 1].filter((n) => (L - n * cb.w) / (per * n) >= minW * (t === 'Dreispaenner' ? 0.8 : 1));
+        }
+        for (const n of counts) {
+          const starts = fixedHere.length
+            ? fixedHere.map((c) => rectInArm(f, c.rect).u0).sort(cmpNum)
+            : corePositions(f, n, cb.w);
+          if (starts.some((a) => a < f.u0 + MIN_PIECE_MM || a + cb.w > f.u1 - MIN_PIECE_MM)) continue;
+          const ends = starts.map((a) => a + cb.w);
+          const key0 = `${arm.id}|${t}|${n}`;
+          // escape route (optimistic): arm end → nearest core edge + depth (A-15)
+          const deadLo = (starts[0] as Mm) - f.u0;
+          const deadHi = f.u1 - (ends[ends.length - 1] as Mm);
+          let gapMax = 0;
+          for (let k = 0; k + 1 < n; k++) gapMax = Math.max(gapMax, ((starts[k + 1] as Mm) - (ends[k] as Mm)) / 2);
+          const escape = Math.max(deadLo, deadHi, gapMax) + D;
+          if (escape > escapeMax) {
+            env.rejections.push(
+              rejection('skeleton', key0, 'LBO-RETTUNGSWEG-35', `${t} mit ${n} Kern(en) verworfen: Rettungsweg ≈ ${fmtM(escape)} > ${fmtM(escapeMax)}`, {
+                measured: toM(escape), required: toM(escapeMax), provenance: P.refs([...ESCAPE_REF_KEYS]),
+              }),
+            );
+            continue;
+          }
+          const trc: TraceStep[] = [
+            trace('skeleton', 'TYPOLOGY_BY_DEPTH', `${t} in ${arm.id}: ${armProd.why_de}; d = ${fmtM(D)}`, armProd.refs, { depth: D, armId: arm.id }),
+          ];
+          if (prod !== armProd) trc.push(trace('skeleton', 'BAY_PRODUCTION', `${prod.rhs}: ${prod.why_de}`, prod.refs));
+          if (t === 'Laubengang') {
+            const stichMax = mm(P.tryGet('law.corridor')?.deadEndToSafetyStairMax ?? 15);
+            const dead = Math.max(deadLo, deadHi);
+            // § 36 Abs. 3 S. 5 SächsBO limits only galleries/corridors leading to a SICHERHEITStreppenraum to 15 m
+            // (RFC 008); ordinary notwendige Treppenräume are bounded by the 35-m escape route checked above
+            const safetyStair = /sicherheit|safety/i.test(cb.kind);
+            if (safetyStair && P.tryGet('law.openWalkwayDeadEnd15m') === true && dead > stichMax && input.exploration) {
+              // exploration (architektur-generator §4.18): keep the skeleton – the rule check reports
+              // LBO-LAUBENGANG-STICH as a hard fail and the gate G demotes the variant instead of hiding it
+              trc.push(trace('skeleton', 'EXPLORATION_KEEP', `Exploration: Laubengang mit ${n} Kern(en) trotz Stich ${fmtM(dead)} > ${fmtM(stichMax)} behalten`, ['LBO-LAUBENGANG-STICH'], { deadEnd: dead }));
+            } else if (safetyStair && P.tryGet('law.openWalkwayDeadEnd15m') === true && dead > stichMax) {
+              env.rejections.push(
+                rejection('skeleton', key0, 'LBO-LAUBENGANG-STICH', `Laubengang mit ${n} Kern(en) verworfen: Stich ${fmtM(dead)} > ${fmtM(stichMax)} (offener Gang mit nur einer Fluchtrichtung)`, {
+                  measured: toM(dead), required: toM(stichMax), provenance: P.refs(['law.openWalkwayDeadEnd15m', 'law.corridor']),
+                }),
+              );
+              continue;
+            }
+            trc.push(trace('skeleton', 'GALLERY', `Galerie (${fmtM(gw)}) an der ${boxSide}-Seite, Stich max. ${fmtM(dead)} (A-08)`, ['A-08', 'A-15'], { deadEnd: dead, side: boxSide }));
+          }
+          const behinds: BehindCoreRule[] = t === 'Zweispaenner' ? ['splitBoth', 'toLeft', 'toRight'] : t === 'Dreispaenner' || t === 'Vierspaenner' ? ['middleUnit'] : t === 'Mittelgang' ? ['none'] : ['splitBoth', 'toLeft'];
+          const position: CorePosition = fixedHere.length ? 'fixed' : positionOf(plate, arm, side);
+          // RFC 022 Giebelspänner: number of single-aspect south units between the two south corner units, from the mean
+          // target (WoFlV → width in the south band); two neighbouring counts compete
+          const dS = D - Math.max(cb.d, MG_NORTH_MIN_MM) - MG_CORRIDOR_MM;
+          const wT = Math.max(minW, (meanTarget / PRECHECK_KNET.Mittelgang) * 1e6 / Math.max(1, dS));
+          const mid0 = Math.max(0, Math.round(L / wT) - 2);
+          const mids = t === 'Mittelgang' ? [mid0, mid0 + 1].filter((m) => L / (m + 2) >= minW) : [-1];
+          for (const nMid of mids) {
+          const per = t === 'Zweispaenner' ? 2 : t === 'Dreispaenner' ? 3 : t === 'Vierspaenner' ? 4 : t === 'Mittelgang' ? 4 + nMid : 0;
+          const lgUnits = t === 'Laubengang' ? Math.max(1, Math.round((L - n * cb.w) / Math.max(minW, (meanTarget / PRECHECK_KNET.Laubengang) * 1e6 / Math.max(1, D - gw)))) : 0;
+          const unitsPerCore = per ? Array(n).fill(per) : Array.from({ length: n }, (_, k) => Math.floor(lgUnits / n) + (k < lgUnits % n ? 1 : 0));
+          const mean = estimateMean(arm, t, n, cb.w * cb.d, gw, per || lgUnits / n);
+          const meanMax = VORBEMESSUNG_MAX_UNIT_M2 * (1 + VORBEMESSUNG_TOL);
+          const largest = estimateLargest(arm, t, n, cb.w, cb.d, D, mean, nMid);
+          if (!fixedHere.length && largest > meanMax) {
+            env.rejections.push(
+              rejection('skeleton', key0, 'A-07', `${t} mit ${n} Kern(en) verworfen: größte Wohnung ≈ ${Math.round(largest)} m² (Ø ${Math.round(mean)} m²) – größer als 5 Zi (${VORBEMESSUNG_MAX_UNIT_M2} m² + ${Math.round(VORBEMESSUNG_TOL * 100)} %), mehr Kerne oder Eingänge nötig (Vorbemessung, RFC 022)`, {
+                measured: Math.round(largest), required: Math.round(meanMax),
+              }),
+            );
+            continue;
+          }
+          // the deep-arm penalty (ARM_BAYS_DEEP, no middle zone) does not hit the Vierspänner – its gang is the middle zone
+          let score = 0.6 + typologyMixBonus(t, input.mix) - (t === 'Vierspaenner' || t === 'Mittelgang' ? 0 : armProd.penalty ?? 0) - (prod.penalty ?? 0);
+          // RFC 023: the deep Laubengang (Nebenraumzone innen) ranks behind the Spänner in the skeleton bound, so that it
+          // does not crowd them out of the budget on 12–13 m bars without a gallery tag (the final S decides)
+          if (t === 'Laubengang' && D > mm(LG_DEEP_FROM_M) && !sideFacades(plate, arm, side).some((x) => x.tags.includes('gallery'))) score -= LG_DEEP_BOUND_PENALTY;
+          // RFC 018 §4 (Nutzer 03.11.2026): Vierspänner preferably with the stair in the east, the Freisitze west
+          if (t === 'Vierspaenner' && boxSide === 'E') score += 0.02;
+          score += 0.2 * (1 - Math.min(1, Math.abs(mean - meanTarget) / meanTarget));
+          if (capMax !== null && mean > capMax * (1 + tol)) score -= 0.15;
+          score += sideScore(plate, arm, side);
+          score -= 0.03 * (n - (counts[0] ?? n));
+          if (kind === 'stair2+liftInEye') score -= 0.01;
+          // RFC 018 §2: the deep core with the lift opposite the stair ranks after the other lift cores at equal bounds
+          if (kind === 'stair2+liftOpposite') score -= 0.02;
+          // RFC 022 Giebelspänner (Nutzer 04.11.2026: „Eckwohnungen unten größer, Flur kürzer, Wohnungstrennwand gerade
+          // nach oben“): the corridor ends at the party wall of the south corner unit, which takes the corridor band
+          // beyond as a full rectangle; two corner widths compete (an equal share of the south band and 1 m more)
+          const a0 = starts[0] as Mm;
+          const e0 = ends[ends.length - 1] as Mm;
+          const gEnds = t !== 'Mittelgang' ? [-1] : [0, 1000].map((dx) => Math.floor((L / (nMid + 2) + dx) / GRID_MM) * GRID_MM).filter((g) =>
+            g >= minW && (nMid === 0 || (L - 2 * g) / nMid >= minW) && L - 2 * g >= MG_ENTRY_MAX_MM && a0 - f.u0 - g >= MG_ENTRY_MAX_MM && f.u1 - g - e0 >= MG_ENTRY_MAX_MM);
+          for (const gEnd of gEnds)
+          for (const behind of behinds) {
+            const s = score + (behind === 'splitBoth' || behind === 'middleUnit' ? 0.01 : 0);
+            const cores: CoreDraft[] = starts.map((a) => ({ baustein: cb, side, a, position, fixed: fixedHere.length > 0 }));
+            const tok = posToken(position, boxSide);
+            const keyPart = `${t}|${Array(n).fill(tok).join(',')}|${Array(n).fill(kind).join(',')}|${Array(n).fill(behind).join(',')}${t === 'Mittelgang' ? `|s${nMid}e${gEnd}` : ''}`;
+            let corridor: [Mm, Mm, Mm, Mm][] | undefined;
+            if (t === 'Mittelgang') {
+              const dN = Math.max(cb.d, MG_NORTH_MIN_MM);
+              const v0 = side === 'hi' ? f.v1 - dN - MG_CORRIDOR_MM : f.v0 + dN;
+              corridor = [[f.u0 + gEnd, f.u1 - gEnd, v0, v0 + MG_CORRIDOR_MM]];
+              // connector between a shallower core and the corridor (part of the notwendiger Flur)
+              if (dN > cb.d) corridor.push(side === 'hi' ? [a0, a0 + cb.w, f.v1 - dN, f.v1 - cb.d] : [a0, a0 + cb.w, f.v0 + cb.d, f.v0 + dN]);
+            }
+            const opt: ArmOption = {
+              armId: arm.id, typology: t, cores, behind, side, gallery: t === 'Laubengang', score: s, unitsPerCore, keyPart, ...(corridor ? { corridor } : {}),
+              trace: [
+                ...trc,
+                trace('skeleton', 'CORE_COUNT', `${n} Kern(e) ${kind} in ${arm.id}, je ${per || '≈ ' + Math.round(lgUnits / n)} WE, Ø ≈ ${Math.round(mean)} m² WoFlV (geschätzt)`, ['A-03', 'A-07'], { cores: n, meanWoFlV: Math.round(mean) }),
+                trace('skeleton', 'CORE_POSITION', position === 'fixed'
+                  ? 'Kernlage fest vorgegeben'
+                  : `Kern an der ${boxSide}-Fassade (${position}) mit Fenster ≥ 0,5 m² je Geschoss (A-16)`, ['A-16', 'D-05'], { side: boxSide }),
+                trace('skeleton', 'BEHIND_CORE', `Hinterzone: ${behind}`, ['A-04'], { rule: behind }),
+              ],
+            };
+            if (!lgDeep) {
+              out.push(opt);
+              continue;
+            }
+            // RFC 023 (Nutzer 05.11.2026, Denkreihenfolge „Gebäudeform → BGF → Wohnungszahl aus Mix / mittlerer Größe →
+            // Kerne aus dem Fluchtweg → Erschließungsform → Wohnungsgrenzen aus den Grundrissvarianten“): stair tower in front
+            // of the gallery; the gallery ends before the gable column of an end unit at each open arm end („große Wohnungen
+            // an den Enden, Zimmer ausgeschoben“) – the full-length gallery and one-sided ends compete
+            if (behind !== 'splitBoth') continue;
+            const wf = (L * (D - gw) / 1e6) * PRECHECK_KNET.Laubengang;
+            const meanOffice = officeMeanTarget(input.mix);
+            const nUnits = Math.max(1, Math.round(wf / meanOffice));
+            const vb = trace('skeleton', 'VORBEMESSUNG', `Vorbemessung Laubengang tief: BGF ${Math.round((L * D) / 1e6)} m², WF ≈ ${Math.round(wf)} m², Ø Zielgröße ${Math.round(meanOffice)} m² ⇒ ≈ ${nUnits} Wohnungen; ${n} Kern(e) aus dem Rettungsweg (35 m), Treppe vor dem Laubengang (RFC 023)`, ['RFC-023', 'A-15', 'A-07'], { units: nUnits, wf: Math.round(wf), cores: n });
+            const large = input.mix.some((m) => m.share > 0 && roomsOf(m.unitType) >= 4);
+            const outCores = cores.map((c) => ({ ...c, outward: true }));
+            const endsOpen: ('lo' | 'hi')[] = [...(arm.endOpen.lo ? ['lo' as const] : []), ...(arm.endOpen.hi ? ['hi' as const] : [])];
+            // Nutzer 06.11.2026: „Bei längeren Zeilen sollte auch am linken Ende eine große Wohnung entstehen“ – from
+            // LG_DEEP_BOTH_ENDS_FROM_MM on only both ends (the 4-Zi middle stays a variant between them)
+            // Nutzer 07.11.2026 („Laubengang mit Endwohnung auf beiden Seiten“; „ist der Kern außen, sollte es auch unter 40 m
+            // klappen“): with the stair in front of the gallery both gables get the end unit wherever the length fits the
+            // module chain end + n · middle + end (lgBothEndsFit) – one-sided ends only in the gaps of the chain
+            const combos: ('lo' | 'hi')[][] = endsOpen.length === 2 && (L >= LG_DEEP_BOTH_ENDS_FROM_MM || lgBothEndsFit(L))
+              ? [endsOpen]
+              // Nutzer 06.11.2026: „Die 4-Zi-Wohnung am Ende ist eine sehr gute Idee“ – an open gable always gets the end unit
+              : endsOpen.length ? [...endsOpen.map((e) => [e]), ...(endsOpen.length === 2 ? [endsOpen] : [])] : [[]];
+            for (const ends of combos) for (const gc of ends.length ? LG_DEEP_GABLE_COLS_MM : [0]) {
+              const g0 = ends.includes('lo') ? f.u0 + gc : f.u0;
+              const g1 = ends.includes('hi') ? f.u1 - gc : f.u1;
+              if (outCores.some((c) => c.a < g0 || c.a + cb.w > g1)) continue;
+              const endKey = ends.length ? `|Ende ${ends.join('+')} ${fmtM(gc)}` : '';
+              out.push({
+                ...opt, cores: outCores, galleryRange: [g0, g1], keyPart: `${keyPart}|vor${endKey}`,
+                score: s - (sideFacades(plate, arm, side).some((x) => x.tags.includes('gallery')) ? 0 : LG_DEEP_BOUND_PENALTY) + (large ? 0.01 * ends.length : 0),
+                trace: [...opt.trace, vb, trace('skeleton', 'GALLERY_END', ends.length
+                  ? `Treppe vor dem Laubengang; Galerie endet vor der Giebelspalte der Endwohnung (${ends.length === 2 ? 'beide Enden' : 'ein Ende'}, ${fmtM(gc)}), Zimmer im Galeriestreifen (RFC 023)`
+                  : 'Treppe vor dem Laubengang, Galerie über die ganze Länge (RFC 023)', ['RFC-023', 'C-H7'], { ends: ends.length })],
+              });
+              // RFC 024 § 6 Nr. 3 (Skizze 06.11.2026: „Treppe in den Baukörper integriert, gekoppelt mit dem Aufzug in der
+              // Mitte“): the same core inside the band, landing in the gallery strip, the unit behind it wraps it
+              // two core units: KERN-b (Skizze: Aufzug in der Dielenachse, Diele 2,5–2,75 m beside the core) and KERN-a (whole
+              // day column 3,5–4,75 m beside the core) – each with a core position on its own module
+              const with3 = input.mix.some((m) => m.share > 0 && m.unitType === '3Zi');
+              for (const [tag, sides] of [['innen-b', LG_CORE_DAY_COL_MM.filter((x) => x < 3000)], ['innen', LG_CORE_DAY_COL_MM.filter((x) => x >= 3000)]] as const) {
+                const aIn = kind === 'stairLaubengang' ? innerCoreStart(f.u0, f.u1, cb.w, ends.includes('lo') ? gc : null, ends.includes('hi') ? gc : null, with3, sides) : null;
+                if (aIn === null) continue;
+                const inCores = cores.map((c) => ({ ...c, a: aIn }));
+                out.push({
+                  ...opt, cores: inCores, galleryRange: [g0, g1], keyPart: `${keyPart}|${tag}${endKey}`,
+                  score: s - 0.01 - (sideFacades(plate, arm, side).some((x) => x.tags.includes('gallery')) ? 0 : LG_DEEP_BOUND_PENALTY),
+                  trace: [...opt.trace, vb, trace('skeleton', 'GALLERY_END', 'Treppe mit Aufzug im Baukörper am Laubengang, Wohnung hinter dem Kern (RFC 024)', ['RFC-024', 'A-08'], { ends: ends.length })],
+                });
+              }
+            }
+            // RFC 024 § 6 Nr. 2 (Skizze 06.11.2026: „wenn der Baukörper besonders lang ist und/oder der 2. Rettungsweg
+            // baulich erfolgen soll, können zwei Treppenkerne an den Enden an Stelle der Zimmer entstehen“): the stairs stand
+            // in the gable columns under the gallery strip, the gallery runs the whole length (two escape directions); the
+            // lift (if planned) outside in front of the gallery at the low-end core (a separate lift in the middle is open)
+            if (kind === 'stairLaubengang' && endsOpen.length === 2 && n === counts[0]) {
+              const cbNo = buildCoreBaustein('stairLaubengang', P, input.building, input.mode, false);
+              // Skizze 06.11.2026: the lift (if planned) as a tower of its own in the middle in front of the gallery
+              const cbL = cbNo;
+              const endCores: CoreDraft[] = [
+                { baustein: cbL, side, a: f.u0, position, fixed: false },
+                { baustein: cbNo, side, a: f.u1 - cbNo.w, position, fixed: false },
+              ];
+              if (cb.lift) {
+                const cbLift = buildCoreBaustein('liftOutside', P, input.building, input.mode, true);
+                endCores.push({ baustein: cbLift, side, a: roundTo((f.u0 + f.u1) / 2 - cbLift.w / 2, GRID_MM), position, fixed: false, outward: true });
+              }
+              // the farthest point lies deep in a middle unit: half the gallery + depth + route through the unit (48 × 14 m
+              // measured 38,7 m against 34,6 m estimated, 06.11.2026)
+              const esc = (L - cbL.w - cbNo.w) / 2 + D + LG_END_CORES_ESCAPE_MARGIN_MM;
+              if (esc <= escapeMax) {
+                out.push({
+                  ...opt, cores: endCores, galleryRange: [f.u0, f.u1], unitsPerCore: [Math.ceil(nUnits / 2), Math.floor(nUnits / 2), ...(cb.lift ? [0] : [])],
+                  keyPart: `${t}|${tok}|stairLaubengang,stairLaubengang${cb.lift ? ',liftOutside' : ''}|${behind}|Enden-Kerne`,
+                  score: s - (sideFacades(plate, arm, side).some((x) => x.tags.includes('gallery')) ? 0 : LG_DEEP_BOUND_PENALTY),
+                  trace: [...opt.trace, vb, trace('skeleton', 'GALLERY_END', 'Zwei Treppenkerne an den Enden in den Giebelspalten, Galerie über die ganze Länge – zwei Fluchtrichtungen (RFC 024)', ['RFC-024', 'A-15'], { ends: 2 })],
+                });
+              }
+            }
+          }
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// skeleton assembly
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * Abstract floor access graph (A-03) via graph.floorGraphTemplate: star of degree k per core, Laubengang as a
+ * gallery path. Several typologies (L-shapes) are merged; the shared OUTSIDE node appears once.
+ */
+function floorTemplate(typology: Typology | 'mixed', cores: CorePlacement[], unitsPerCore: number[], typologyOfCore: (c: CorePlacement) => Typology): FloorGraph {
+  const groups = new Map<Typology, { ids: Id[]; slots: Record<Id, number> }>();
+  cores.forEach((c, k) => {
+    const t = typologyOfCore(c);
+    const g = groups.get(t) ?? { ids: [], slots: {} };
+    g.ids.push(c.id);
+    g.slots[c.id] = unitsPerCore[k] ?? 0;
+    groups.set(t, g);
+  });
+  const nodes = new Map<Id, GraphNode>();
+  const edges = new Map<Id, GraphEdge>();
+  const coreDegrees: Record<Id, number> = {};
+  for (const t of [...groups.keys()].sort(cmpStr)) {
+    const g = groups.get(t) as { ids: Id[]; slots: Record<Id, number> };
+    const fg = floorGraphTemplate(t, g.ids, g.slots, t === 'Laubengang');
+    for (const n of fg.nodes) nodes.set(n.id, n);
+    for (const e of fg.edges) edges.set(e.id, e);
+    Object.assign(coreDegrees, fg.coreDegrees);
+  }
+  const byId = <T extends { id: Id }>(a: T, b: T) => cmpStr(a.id, b.id);
+  return { nodes: [...nodes.values()].sort(byId), edges: [...edges.values()].sort(byId), typology, coreDegrees };
+}
+
+function buildSkeleton(plate: PlateContext, P: ProfileView, options: ArmOption[], jointTrace: TraceStep[], corner?: CornerCoreDraft): Skeleton {
+  const cores: CorePlacement[] = [];
+  const circulation: CirculationSpace[] = [];
+  const behindCore: Record<Id, BehindCoreRule> = {};
+  const typologyByArm: Record<Id, Typology> = {};
+  const unitsPerCore: number[] = [];
+  const gw = galleryWidth(P);
+  let cornerId: Id | null = null;
+  if (corner) {
+    const idx = cores.length;
+    cornerId = makeId('core', idx);
+    cores.push({ ...corner.placement, id: cornerId });
+    circulation.push({ id: makeId('circ', 'landing', idx), kind: 'LANDING', rect: corner.placement.landing, coreId: cornerId });
+    behindCore[cornerId] = 'splitBoth';
+    unitsPerCore.push(corner.units);
+    if (corner.gallery) circulation.push({ id: makeId('circ', 'gallery', 'joint'), kind: 'GALLERY', rect: corner.gallery, coreId: cornerId });
+    for (const x of corner.extra ?? []) {
+      const i = cores.length;
+      const id = makeId('core', i);
+      cores.push({ ...x.placement, id });
+      circulation.push({ id: makeId('circ', 'landing', i), kind: 'LANDING', rect: x.placement.landing, coreId: id });
+      behindCore[id] = 'splitBoth';
+      unitsPerCore.push(0);
+    }
+  }
+  for (const o of options) {
+    typologyByArm[o.armId] = o.typology;
+    const arm = effectiveArmFrame(plate, o.armId);
+    const f = arm;
+    const armCoreIds: Id[] = [];
+    o.cores.forEach((c, k) => {
+      const idx = cores.length;
+      const id = makeId('core', idx);
+      const cb = c.baustein;
+      // RFC 023: a stair tower in front of the gallery – the landing (core frame side S) lies in the gallery strip, stair
+      // and lift reach beyond the facade (outside the outline)
+      const gwO = galleryWidth(P);
+      const target = c.outward
+        ? (c.side === 'hi' ? armRect(f, c.a, c.a + cb.w, f.v1 - gwO, f.v1 - gwO + cb.d) : armRect(f, c.a, c.a + cb.w, f.v0 + gwO - cb.d, f.v0 + gwO))
+        : c.side === 'hi' ? armRect(f, c.a, c.a + cb.w, f.v1 - cb.d, f.v1) : armRect(f, c.a, c.a + cb.w, f.v0, f.v0 + cb.d);
+      const t = coreTransform(cb, target, c.outward ? boxSideOf(f, c.side === 'hi' ? 'lo' : 'hi') : boxSideOf(f, c.side));
+      const rectL = applyD4Rect(t, rect(0, 0, cb.w, cb.d));
+      if (!rectEquals(rectL, target)) throw new RangeError('Kerntransformation inkonsistent');
+      const landing = applyD4Rect(t, cb.landing);
+      cores.push({ id, armId: o.armId, baustein: cb, transform: t, rect: rectL, landing, position: c.position, fixed: c.fixed });
+      circulation.push({ id: makeId('circ', 'landing', idx), kind: 'LANDING', rect: landing, coreId: id });
+      behindCore[id] = o.behind;
+      unitsPerCore.push(o.unitsPerCore[k] ?? 0);
+      armCoreIds.push(id);
+    });
+    // Nutzerskizze 05.11.2026 („Die Trennwand zum notwendigen Flur rutscht nach unten, damit der Flur ein klares Rechteck
+    // bildet und die Fläche vor dem Aufzug ausreichend groß ist“): the piece between a shallower core and the corridor
+    // belongs to the Treppenraum (landing in front of the lift), the stairwell door sits on the corridor line
+    (o.corridor ?? []).forEach(([c0, c1, v0, v1], i) => {
+      circulation.push(i === 0
+        ? { id: makeId('circ', 'corridor', o.armId, i), kind: 'CORRIDOR', rect: armRect(f, c0, c1, v0, v1), coreId: armCoreIds[0] as Id }
+        : { id: makeId('circ', 'landing-ext', o.armId, i), kind: 'LANDING', rect: armRect(f, c0, c1, v0, v1), coreId: armCoreIds[0] as Id });
+    });
+    if (o.gallery) {
+      const [g0, g1] = o.galleryRange ?? [f.u0, f.u1];
+      const strip = o.side === 'hi' ? armRect(f, g0, g1, f.v1 - gw, f.v1) : armRect(f, g0, g1, f.v0, f.v0 + gw);
+      const pieces = subtractRects(strip, cores.filter((c) => c.armId === o.armId).map((c) => c.landing));
+      pieces.forEach((pc, i) => {
+        const pu = rectInArm(f, pc);
+        const mid = (pu.u0 + pu.u1) / 2;
+        let best: CorePlacement | null = null;
+        let bd = Infinity;
+        for (const c of cores.filter((x) => x.armId === o.armId)) {
+          const cu = rectInArm(f, c.rect);
+          const dd = Math.abs((cu.u0 + cu.u1) / 2 - mid);
+          if (dd < bd) {
+            bd = dd;
+            best = c;
+          }
+        }
+        // a gallery fed by the Eckkern (Laubengang ohne eigenen Kern) belongs to the corner core
+        circulation.push({ id: makeId('circ', 'gallery', o.armId, i), kind: 'GALLERY', rect: pc, coreId: best?.id ?? armCoreIds[0] ?? (cornerId as Id) });
+      });
+    }
+  }
+  const typos = [...new Set(options.map((o) => o.typology))];
+  const typology: Typology | 'mixed' = typos.length === 1 ? (typos[0] as Typology) : 'mixed';
+  const sorted = [...options].sort((a, b) => cmpStr(a.armId, b.armId));
+  const armKey = sorted.length === 1 ? (sorted[0] as ArmOption).keyPart : sorted.map((o) => `${o.armId}:${o.keyPart}`).join(' + ');
+  const key = corner ? `${corner.keyPart} + ${armKey}` : armKey;
+  let wsum = 0;
+  let ssum = 0;
+  for (const o of options) {
+    const a = areaMm2(effectiveArmFrame(plate, o.armId).rect);
+    wsum += a;
+    ssum += a * o.score;
+  }
+  // Eckkern: the arm options run on the arms minus the joint reserve (lower mean estimates); the bonus puts the corner
+  // solution (Brandwand at the core, shared landing) among the first jobs instead of behind the time brake
+  const upperBound = roundScore(Math.max(0, Math.min(1, (wsum > 0 ? ssum / wsum : 0) + (corner ? CORNER_BOUND_BONUS : 0))));
+  return {
+    id: makeId('sk', hashHex(key)),
+    key,
+    typologyByArm,
+    cores,
+    circulation,
+    behindCore,
+    floorGraphTemplate: floorTemplate(typology, cores, unitsPerCore, (c) => typologyByArm[c.armId ?? ''] ?? 'Zweispaenner'),
+    upperBound,
+    trace: [...jointTrace, ...(corner?.trace ?? []), ...options.flatMap((o) => o.trace)],
+  };
+}
+
+/** Eckkern (RFC 018 §4 Schritt 2): the core in the joint cell of an L. */
+interface CornerCoreDraft {
+  placement: Omit<CorePlacement, 'id'>;
+  /** gallery piece in the joint from the landing to the Laubengang of an arm (mode 'gang') */
+  gallery?: Rect;
+  /** further cores (Außentreppe at the end of a Laubengang, RFC 018 §4.6) */
+  extra?: { placement: Omit<CorePlacement, 'id'> }[];
+  units: number;
+  keyPart: string;
+  trace: TraceStep[];
+}
+
+/**
+ * Laubengang ab Eckkern: gallery along the arm side on the inner-corner line, no core in the arm; its units are
+ * durchgesteckt (Küche/Bad an der Galerie, LG-*-DS-a). Only where the opposite side is no north/noisy side (the living
+ * rooms face it) and the gallery end stays within the escape route.
+ */
+function galleryFromCorner(env: ArmEnv, arm: Arm, K: { x: Mm; y: Mm }, gw: Mm, escapeMax: Mm, joint: JointCell): ArmOption[] {
+  const { plate, input, rejections } = env;
+  const f = armFrame(arm.id, arm.rect, arm.longAxis);
+  const kv = arm.longAxis === 'x' ? K.y : K.x;
+  const side: ArmSide | null = kv === f.v1 ? 'hi' : kv === f.v0 ? 'lo' : null;
+  if (!side) return [];
+  const opp = sideFacades(plate, arm, side === 'hi' ? 'lo' : 'hi');
+  const key0 = `${arm.id}|Laubengang|Eckkern`;
+  if (!opp.length || opp.some((x) => isNorthish(x.sector) || x.tags.includes('noisy'))) {
+    rejections.push(rejection('skeleton', key0, 'D-04', 'Laubengang ab Eckkern verworfen: die Wohnseite gegenüber der Galerie läge nach Norden bzw. zur Lärmseite'));
+    return [];
+  }
+  const D = f.v1 - f.v0;
+  if (f.u1 - f.u0 + D > escapeMax) {
+    rejections.push(rejection('skeleton', key0, 'LBO-RETTUNGSWEG-35', `Laubengang ab Eckkern verworfen: Rettungsweg ≈ ${fmtM(f.u1 - f.u0 + D)} > ${fmtM(escapeMax)}`, { measured: toM(f.u1 - f.u0 + D), required: toM(escapeMax) }));
+    return [];
+  }
+  if (D - gw < 7000) return [];
+  const boxSide = boxSideOf(f, side);
+  // Nutzer 03.11.2026: „Die letzte Wohnung am Laubengang kann über die gesamte Tiefe gehen und der Laubengang dadurch
+  // gekürzt werden“ – the gallery stops at the last unit, which enters at its end face; the full-length gallery stays
+  // as an alternative
+  const e = jointEdge(arm, joint);
+  const out: ArmOption[] = [];
+  for (const lastW of [0, ...LAST_UNIT_WIDTHS]) {
+    if (lastW > 0 && f.u1 - f.u0 - lastW < 2 * MIN_PIECE_MM + 4000) continue;
+    const range: [Mm, Mm] = lastW === 0 ? [f.u0, f.u1] : e.dir === 1 ? [f.u0, f.u1 - lastW] : [f.u0 + lastW, f.u1];
+    out.push({
+      armId: arm.id, typology: 'Laubengang', cores: [], behind: 'splitBoth', side, gallery: true, galleryRange: range,
+      score: 0.6 + typologyMixBonus('Laubengang', input.mix) + sideScore(plate, arm, side) + CORE_SAVED_BOUND_BONUS + (lastW > 0 ? 0.01 : 0), unitsPerCore: [],
+      keyPart: `Laubengang|ab Eckkern@${boxSide}${lastW > 0 ? `|Ende ${fmtM(lastW)}` : ''}`,
+      trace: [trace('skeleton', 'GALLERY', `Laubengang ab Eckkern an der ${boxSide}-Seite von ${arm.id} (${fmtM(gw)}), kein eigener Kern${lastW > 0 ? `, endet vor der letzten Wohnung (${fmtM(lastW)} breit, volle Tiefe)` : ''} (Nutzerskizze 03.11.2026)`, ['A-08', 'A-15'], { armId: arm.id, side: boxSide })],
+    });
+  }
+  return out;
+}
+
+/** Widths of the full-depth last unit at the end of a Laubengang ab Eckkern [ANNAHME BKG-H]. */
+const LAST_UNIT_WIDTHS: readonly Mm[] = [7500, 9000, 10500];
+/** RFC 023: widths of the gable column of a Laubengang-tief end unit (reaches into the gallery strip; LG-4Zi-TIEF-ENDE-b). */
+/** RFC 024 § 6 Nr. 2 / § 4a: detour of the escape route from a middle unit to an end core – with the entrance at the
+ *  stair end of its wall (doors.ts) 48 × 14 m measured ≤ 32,8 m against 34,6 m estimated without detour (06.11.2026). */
+const LG_END_CORES_ESCAPE_MARGIN_MM: Mm = 0;
+/** Nutzer 06.11.2026: row length from which a deep Laubengang gets an end unit at both gables. */
+const LG_DEEP_BOTH_ENDS_FROM_MM: Mm = 40000;
+/**
+ * Nutzer 07.11.2026: a deep Laubengang with the stair in front of the gallery takes an end unit at both gables when its
+ * axis length fits gable column + end body, n ≥ 1 middle units (LGM), end body + gable column (Sweet-Spots, e.g.
+ * 31,5–34,5 m axis length for n = 2).
+ */
+export function lgBothEndsFit(L: Mm): boolean {
+  const eMin = 2 * (Math.min(...LG_DEEP_GABLE_COLS_MM) + Math.min(...LG_END_BODY_MM));
+  const eMax = 2 * (Math.max(...LG_DEEP_GABLE_COLS_MM) + Math.max(...LG_END_BODY_MM));
+  for (let n = 1; n <= 8; n++) if (L >= eMin + n * LG_DEEP_MID_MIN_MM && L <= eMax + n * LG_DEEP_MID_MAX_MM) return true;
+  return false;
+}
+/** RFC 023: detour of the escape route through a deep end unit beyond arm end → core + depth (measured 48 × 14 m). */
+const LG_DEEP_ESCAPE_MARGIN_MM: Mm = 1500;
+export const LG_DEEP_GABLE_COLS_MM: readonly Mm[] = [2750, 3000];
+/** RFC 023: bound penalty of the deep Laubengang on arms without a gallery tag (job order and budget only) [ANNAHME]. */
+const LG_DEEP_BOUND_PENALTY = 0.12;
+
+/** Bound bonus of an arm without a core of its own (one Treppenhaus fewer; job order only, the score decides) [ANNAHME]. */
+const CORE_SAVED_BOUND_BONUS = 0.08;
+
+/** Open Außentreppe beyond the far end of an arm, its landing at the end of the gallery on side `side` (RFC 018 §4.6). */
+function outsideStair(env: ArmEnv, arm: Arm, joint: JointCell, side: ArmSide): Omit<CorePlacement, 'id'> | null {
+  const { P, input } = env;
+  const cb = buildCoreBaustein('stairOutside', P, input.building, input.mode, false);
+  const f = armFrame(arm.id, arm.rect, arm.longAxis);
+  const e = jointEdge(arm, joint);
+  // far end of the arm (away from the joint); the stair runs outwards, the landing touches the gable at the gallery
+  const atHi = e.dir === 1;
+  const u0 = atHi ? f.u1 : f.u0 - cb.d;
+  const v0 = side === 'hi' ? f.v1 - cb.w : f.v0;
+  const target = armRect(f, u0, u0 + cb.d, v0, v0 + cb.w);
+  // core frame: stair at the facade side S (outer end), landing towards the building
+  const box: 'N' | 'S' | 'E' | 'W' = arm.longAxis === 'x' ? (atHi ? 'E' : 'W') : atHi ? 'N' : 'S';
+  const t = coreTransform(cb, target, box);
+  const rectL = applyD4Rect(t, rect(0, 0, cb.w, cb.d));
+  if (!rectEquals(rectL, target)) return null;
+  return { armId: arm.id, baustein: cb, transform: t, rect: rectL, landing: applyD4Rect(t, cb.landing), position: 'gable', fixed: false };
+}
+
+/** Arm length kept free at the joint end for the first unit of an arm beside the Eckkern (arm cores stand beyond it). */
+const CORNER_RESERVE_MM = 5000;
+/** Eckkern skeletons kept on top of the skeleton budget [ANNAHME BKG-H]. */
+const CORNER_EXTRA_MAX = 4;
+/** Upper-bound bonus of Eckkern skeletons (job order; RFC 018 §4 Schritt 2) [ANNAHME BKG-H]. */
+const CORNER_BOUND_BONUS = 0.03;
+/** Smallest depth of the corner unit beyond the Eckkern landing [ANNAHME BKG-H]. */
+const CORNER_UNIT_MIN_DEPTH_MM = 3500;
+/** Arm options per arm combined with an Eckkern (bounded product). */
+const CORNER_ARM_OPTIONS = 4;
+
+/**
+ * RFC 018 §4 Schritt 2 (Nutzer 03.11.2026: „Mehrspänner an den Ecken von L-förmigen Winkeln“): Eckkern in the joint
+ * cell with one corner at the inner corner of the L. The stair stands at the inner corner, the landing band faces the
+ * outer corner; it is entered by the corner unit (outer corner, beyond the landing), the first unit of one arm through
+ * the end wall (beside the landing) and the first unit of the other arm through the strip beside the core (L-shaped).
+ * The rest of each arm gets cores of its own (arm options on the arm minus CORNER_RESERVE_MM at the joint). A Brandwand
+ * line can then run between the first arm unit and the arm core (≥ 5 m from the inner corner).
+ */
+function cornerCoreSkeletons(env: ArmEnv): Skeleton[] {
+  const { plate, pre, P, input, rejections } = env;
+  const l = lArms(plate);
+  if (!l) return [];
+  const J = l.joint.rect;
+  const K = innerCorner(l.ax, l.ay, l.joint);
+  const kinds = coreKindsFor(pre, 'Zweispaenner').filter((k) => k === 'stair2' || k === 'stair2+lift');
+  // arm options on the arms minus the reserve at the joint
+  const perArm: ArmOption[][] = [];
+  for (const arm of [l.ax, l.ay]) {
+    const e = jointEdge(arm, l.joint);
+    const R = CORNER_RESERVE_MM;
+    const r = { ...arm.rect };
+    if (arm.longAxis === 'x') {
+      if (e.dir === 1) r.x0 += R;
+      else r.x1 -= R;
+    } else if (e.dir === 1) r.y0 += R;
+    else r.y1 -= R;
+    const trimmed: Arm = { ...arm, rect: r, length: arm.length - R, endOpen: e.dir === 1 ? { ...arm.endOpen, lo: false } : { ...arm.endOpen, hi: false } };
+    if (trimmed.length < 2 * MIN_PIECE_MM) return [];
+    const prods = applicableProductions('Arm', { arm: trimmed, plate, pre, P, mix: input.mix });
+    const opts = prods.flatMap((pr) => armOptions(env, trimmed, pr)).filter((o) => !o.gallery && o.typology !== 'Laubengang');
+    opts.sort((a, b) => b.score - a.score || cmpStr(a.keyPart, b.keyPart));
+    const pick: ArmOption[] = [];
+    const seen = new Set<string>();
+    for (const o of opts) {
+      const k = `${o.typology}|${o.cores[0]?.baustein.kind ?? ''}`;
+      if (seen.has(k) || pick.length >= CORNER_ARM_OPTIONS) continue;
+      seen.add(k);
+      pick.push(o);
+    }
+    if (!pick.length) return [];
+    perArm.push(pick);
+  }
+  const out: Skeleton[] = [];
+  const gw = galleryWidth(P);
+  const escapeMax = mm(P.get('law.escape.maxDistance'));
+  const opposite = { N: 'S', S: 'N', E: 'W', W: 'E' } as const;
+  for (const kind of kinds) {
+    const cb = buildCoreBaustein(kind as CoreKind, P, input.building, input.mode, pre.liftPlanned ?? pre.liftRequired);
+    for (const [facing, mode] of [['y', 'base'], ['x', 'base'], ['y', 'innen'], ['x', 'innen'], ['y', 'gang'], ['x', 'gang'], ['y', 'gangi'], ['x', 'gangi']] as const) {
+      const atK = mode === 'innen' || mode === 'gangi';
+      // mode 'gang' (Nutzer 03.11.2026, „die andere Lösung“): as 'base' (landing band towards the corner unit, its entry
+      // at mid-height), the core moved by the gallery width off the other inner-corner line; the gallery of the arm
+      // beyond that line continues over the core into the joint to the landing
+      // mode 'gangi' (Nutzer 03.11.2026, Südwohnung vom Kern): as 'gang', the core turned round – the landing faces the
+      // inner-corner line and opens onto the unit with the strip under the core at mid-height; the corner unit and the
+      // first unit of the other arm are entered from the gallery piece over the core
+      const gang = mode === 'gang' || mode === 'gangi';
+      // facing 'y': the core lies on the line y = K.y (box side N/S), the landing band runs along x. atK = false: the
+      // stair stands at the inner corner, the landing faces the outer corner; atK = true (Nutzerskizze 03.11.2026): the
+      // landing lies on the inner-corner line – it opens onto the first unit of the arm beyond that line and, at its end,
+      // onto the other arm (a Laubengang there needs no core of its own); the corner unit wraps round the core
+      const sideK: 'N' | 'S' | 'E' | 'W' = facing === 'y' ? (K.y === J.y1 ? 'N' : 'S') : K.x === J.x1 ? 'E' : 'W';
+      const side = atK ? opposite[sideK] : sideK;
+      const ex = facing === 'y' ? cb.w : cb.d;
+      const ey = facing === 'y' ? cb.d : cb.w;
+      const shiftX = gang && facing === 'y' ? gw : 0;
+      const shiftY = gang && facing === 'x' ? gw : 0;
+      const x0 = K.x === J.x1 ? J.x1 - ex - shiftX : J.x0 + shiftX;
+      const y0 = K.y === J.y1 ? J.y1 - ey - shiftY : J.y0 + shiftY;
+      const target = rect(x0, y0, x0 + ex, y0 + ey);
+      // the gallery piece in the joint: over the core along the other inner-corner line, from the landing to the arm
+      const jointGallery: Rect | null = !gang ? null : facing === 'x'
+        ? rect(x0, K.y === J.y1 ? J.y1 - gw : J.y0, x0 + ex, K.y === J.y1 ? J.y1 : J.y0 + gw)
+        : rect(K.x === J.x1 ? J.x1 - gw : J.x0, y0, K.x === J.x1 ? J.x1 : J.x0 + gw, y0 + ey);
+      const across = facing === 'y' ? J.x1 - J.x0 - ex : J.y1 - J.y0 - ey;
+      const beyond = facing === 'y' ? J.y1 - J.y0 - ey : J.x1 - J.x0 - ex;
+      const key0 = `corner|${kind}|${side}`;
+      if (across < MIN_PIECE_MM || (mode !== 'innen' && mode !== 'gangi' && beyond < CORNER_UNIT_MIN_DEPTH_MM) || (gang && (facing === 'x' ? J.y1 - J.y0 - ey - gw : J.x1 - J.x0 - ex - gw) < MIN_PIECE_MM)) {
+        rejections.push(rejection('skeleton', key0, 'A-10', `Eckkern verworfen: Gelenk zu klein (Streifen ${fmtM(across)}, Eckwohnung ${fmtM(beyond)} tief)`, { measured: toM(Math.min(across, beyond)) }));
+        continue;
+      }
+      const t = coreTransform(cb, target, side);
+      const rectL = applyD4Rect(t, rect(0, 0, cb.w, cb.d));
+      if (!rectEquals(rectL, target)) throw new RangeError('Eckkern: Kerntransformation inkonsistent');
+      const corner: CornerCoreDraft = {
+        placement: { armId: null, baustein: cb, transform: t, rect: rectL, landing: applyD4Rect(t, cb.landing), position: 'joint', fixed: false },
+        units: 3,
+        keyPart: `corner:${kind}@${side}${mode === 'base' ? '' : `/${mode}`}`,
+        ...(jointGallery ? { gallery: jointGallery } : {}),
+        trace: [trace('skeleton', 'CORNER_CORE', `Eckkern ${kind} im Gelenk ${l.joint.id} an der Innenecke (Treppe zur ${side}-Seite), Podest zur Außenecke: Eckwohnung und je eine Wohnung beider Arme (RFC 018 §4)`, ['A-10', 'A-03'], { joint: l.joint.id })],
+      };
+      // Laubengang ab Eckkern: the arm whose inner-corner side meets the end of the landing band gets a gallery along that
+      // side instead of a core (Nutzer 03.11.2026: „Treppenkern in der Ecke als Gelenk und ein Laubengang, um den
+      // Treppenraum im Osten einzusparen“)
+      const lists = perArm.map((l) => [...l]);
+      if (atK || gang) {
+        // 'innen': the landing band ends on the line of the other arm; 'gang': the joint gallery runs along that line
+        const k = gang ? (facing === 'x' ? 0 : 1) : facing === 'y' ? 0 : 1;
+        const arm = k === 0 ? l.ax : l.ay;
+        (lists[k] as ArmOption[]).unshift(...galleryFromCorner(env, arm, K, gw, escapeMax, l.joint));
+        // Nutzer 03.11.2026 („Variante mit zwei Laubengängen“): with the gallery piece over the core ('gang'), the other arm
+        // can take a Laubengang along its inner-corner side as well – the Eckkern then serves the whole floor
+        if (gang) {
+          const other = k === 0 ? l.ay : l.ax;
+          (lists[1 - k] as ArmOption[]).unshift(...galleryFromCorner(env, other, K, gw, escapeMax, l.joint).filter((o) => !o.keyPart.includes('|Ende')).slice(0, 1));
+        }
+      }
+      for (const a of lists[0] as ArmOption[]) for (const b of lists[1] as ArmOption[]) {
+        // a joint gallery only with the Laubengang it feeds
+        if (gang && !a.keyPart.includes('ab Eckkern') && !b.keyPart.includes('ab Eckkern')) continue;
+        const twoLG = a.keyPart.includes('ab Eckkern') && b.keyPart.includes('ab Eckkern');
+        if (twoLG) {
+          // Nutzer 03.11.2026 („Außentreppe am Ende“): two Laubengänge on one Eckkern need a second stair (Brandwand: each
+          // section its own) – an open Außentreppe beyond the gable at the end of the gallery that runs to the gable
+          const full = [a, b].find((o) => !o.keyPart.includes('|Ende'));
+          const arm = full ? [l.ax, l.ay].find((x) => x.id === full.armId) : undefined;
+          const ext = full && arm ? outsideStair(env, arm, l.joint, full.side) : null;
+          if (ext) out.push(buildSkeleton(plate, P, [a, b], [], { ...corner, keyPart: `${corner.keyPart}+aussentreppe`, extra: [{ placement: ext }] }));
+          continue;
+        }
+        out.push(buildSkeleton(plate, P, [a, b], [], corner));
+        // Nutzer 03.11.2026: with the larger rotated core one more unit is entered from the landing – the unit with the
+        // strip under the core (Laubengang arm), instead of from the gallery
+        if (mode === 'gang') out.push(buildSkeleton(plate, P, [a, b], [], { ...corner, units: 4, keyPart: `${corner.keyPart}/sued` }));
+      }
+    }
+  }
+  return out;
+}
+
+function effectiveArmFrame(plate: PlateContext, effId: Id): ArmFrame {
+  return effectiveArm(plate, effId).frame;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Punkthaus
+// ---------------------------------------------------------------------------------------------------------------------
+
+function punkthausSkeletons(plate: PlateContext, pre: PrecheckResult, P: ProfileView, input: GenInput, rejections: Rejection[]): Skeleton[] {
+  const prod = applicableProductions('Point', { plate, pre, P, mix: input.mix })[0];
+  if (!prod) return [];
+  const allowed = typologyRestriction(input);
+  if (allowed && !allowed.includes('Punkthaus')) return [];
+  const box = polygonBBox(plate.innerLocal);
+  const cb = buildCoreBaustein('stairPunkthaus', P, input.building, input.mode, pre.liftPlanned ?? pre.liftRequired);
+  const cx = roundTo((box.x0 + box.x1) / 2, GRID_MM);
+  const cy = roundTo((box.y0 + box.y1) / 2, GRID_MM);
+  const lcx = Math.round((cb.landing.x0 + cb.landing.x1) / 2);
+  const lcy = Math.round((cb.landing.y0 + cb.landing.y1) / 2);
+  const out: Skeleton[] = [];
+  for (const orient of ['y', 'x'] as const) {
+    const t: Transform2 = orient === 'y' ? { d4: 0, tx: cx - lcx, ty: cy - lcy } : { d4: 1, tx: cx + lcy, ty: cy - lcx };
+    const r = applyD4Rect(t, rect(0, 0, cb.w, cb.d));
+    const margin = Math.min(r.x0 - box.x0, box.x1 - r.x1, r.y0 - box.y0, box.y1 - r.y1);
+    const key = `Punkthaus|centre@${orient}|stairPunkthaus|none`;
+    if (margin < 2500) {
+      rejections.push(rejection('skeleton', key, 'A-06', `Punkthaus verworfen: Zentralkern lässt nur ${fmtM(margin)} bis zur Fassade`, { measured: toM(margin), required: 2.5 }));
+      continue;
+    }
+    const id = 'core:0';
+    const landing = applyD4Rect(t, cb.landing);
+    const core: CorePlacement = { id, armId: null, baustein: cb, transform: t, rect: r, landing, position: 'centre', fixed: false };
+    const circulation: CirculationSpace[] = [{ id: makeId('circ', 'landing', 0), kind: 'LANDING', rect: landing, coreId: id }];
+    const meanTarget = mixMeanTarget(P, input.mix);
+    const mean = ((areaMm2(box) - cb.w * cb.d) / 1e6) * PRECHECK_KNET.Punkthaus / 4;
+    const score = 0.65 + 0.2 * (1 - Math.min(1, Math.abs(mean - meanTarget) / meanTarget)) - (orient === 'x' ? 0.005 : 0);
+    out.push({
+      id: makeId('sk', hashHex(key)),
+      key,
+      typologyByArm: { point: 'Punkthaus' },
+      cores: [core],
+      circulation,
+      behindCore: { [id]: 'none' },
+      floorGraphTemplate: floorTemplate('Punkthaus', [core], [4], () => 'Punkthaus'),
+      upperBound: roundScore(Math.min(1, score)),
+      trace: [
+        trace('skeleton', 'TYPOLOGY_POINT', prod.why_de, prod.refs, { aspect: Math.round(((box.x1 - box.x0) / (box.y1 - box.y0)) * 100) / 100 }),
+        trace('skeleton', 'CORE_POSITION', `Zentralkern (${cb.kind}${cb.lift ? ' mit Aufzug' : ''}) im Schwerpunkt, Ausrichtung ${orient}`, ['A-06', 'A-17'], { orient }),
+      ],
+    });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// public
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Joint ownership options: adjacent arms whose union with the joint is a rectangle. */
+function jointOwners(plate: PlateContext, j: JointCell): Id[] {
+  return j.armIds
+    .filter((id, i, a) => id && a.indexOf(id) === i)
+    .filter((id) => {
+      const arm = plate.arms.find((a) => a.id === id);
+      if (!arm) return false;
+      const bb = bboxOf([arm.rect, j.rect]);
+      return areaMm2(bb) === areaMm2(arm.rect) + areaMm2(j.rect);
+    })
+    .sort(cmpStr);
+}
+
+/** Middle units of 6,5–7,125 m fill [s, e]: inner walls on the absolute 125-mm grid (as layout.gridRange), s/e as given. */
+function fillsWithMids(s: Mm, e: Mm, with3 = false): boolean {
+  if (Math.abs(e - s) < 1) return true;
+  let front = new Set<Mm>([s]);
+  for (let n = 0; n < 8 && front.size; n++) {
+    const next = new Set<Mm>();
+    for (const x of front) {
+      const ranges: [Mm, Mm][] = with3 ? [[LG_DEEP_MID_MIN_MM, LG_DEEP_MID_MAX_MM], [LG_DEEP_MID3_MIN_MM, LG_DEEP_MID3_MAX_MM]] : [[LG_DEEP_MID_MIN_MM, LG_DEEP_MID_MAX_MM]];
+      for (const [r0, r1] of ranges) {
+        if (e - x >= r0 && e - x <= r1) return true;
+        for (let w = Math.ceil((x + r0) / 125) * 125; w <= x + r1 && w <= e - LG_DEEP_MID_MIN_MM; w += 125) next.add(w);
+      }
+    }
+    front = next;
+  }
+  return false;
+}
+
+/**
+ * RFC 024 § 6 Nr. 3: start of a core inside the band so that the unit around it (core + day column 3,5–4,75 m on one side)
+ * and whole 2-Zi middle units fill the rest up to the end units (gable column + 6,5–7,125 m body); nearest to the centre.
+ */
+function innerCoreStart(u0: Mm, u1: Mm, w: Mm, gableLo: Mm | null, gableHi: Mm | null, with3 = false, sides: readonly Mm[] = LG_CORE_DAY_COL_MM): Mm | null {
+  const loStarts = gableLo === null ? [u0] : LG_END_BODY_MM.map((b) => u0 + gableLo + b);
+  const hiEnds = gableHi === null ? [u1] : LG_END_BODY_MM.map((b) => u1 - gableHi - b);
+  const mid = (u0 + u1 - w) / 2;
+  let best: Mm | null = null;
+  for (let a = Math.ceil((u0 + 3000) / 125) * 125; a + w <= u1 - 3000; a += 125) {
+    const ok = sides.some((wd) => [true, false].some((left) =>
+      loStarts.some((s0) => fillsWithMids(s0, a - (left ? wd : 0), with3)) && hiEnds.some((e1) => fillsWithMids(a + w + (left ? 0 : wd), e1, with3))));
+    if (ok && (best === null || Math.abs(a - mid) < Math.abs(best - mid))) best = a;
+  }
+  return best;
+}
+
+/** S3: enumerate skeletons, sorted by upperBound desc, key asc; ≤ budget.maxSkeletons. */
+export function enumerateSkeletons(plate: PlateContext, pre: PrecheckResult, P: ProfileView, input: GenInput, budget: GenBudget): { skeletons: Skeleton[]; rejections: Rejection[] } {
+  const rejections: Rejection[] = [];
+  if (!pre.ok) {
+    rejections.push(rejection('skeleton', 'precheck', pre.fatal[0]?.ruleId ?? 'PRECHECK', 'Vorprüfung nicht bestanden – keine Skelette erzeugt'));
+    return { skeletons: [], rejections };
+  }
+  let all: Skeleton[] = [];
+  if (plate.shapeClass === 'point') {
+    all = punkthausSkeletons(plate, pre, P, input, rejections);
+  } else {
+    const half = wallHalfOf(P);
+    // joint ownership assignments (cartesian, ≤ 4)
+    let assignments: Record<Id, Id>[] = [{}];
+    for (const j of plate.joints) {
+      const owners = jointOwners(plate, j);
+      if (!owners.length) {
+        rejections.push(rejection('skeleton', j.id, 'A-10', `Gelenk ${j.id} lässt sich keinem Arm zuordnen (Plattenform) – Bereich bleibt unbelegt`));
+        assignments = [];
+        break;
+      }
+      const next: Record<Id, Id>[] = [];
+      for (const a of assignments) for (const o of owners) next.push({ ...a, [j.id]: o });
+      assignments = next.slice(0, 4);
+    }
+    const env: ArmEnv = { plate, pre, P, input, rejections };
+    const optionCache = new Map<Id, ArmOption[]>();
+    for (const asg of assignments) {
+      const jointTrace: TraceStep[] = [];
+      const effArms: Arm[] = [];
+      for (const arm of plate.arms) {
+        const js = plate.joints.filter((j) => asg[j.id] === arm.id);
+        const eff = effectiveArmObj(plate, arm, js, half);
+        effArms.push(eff);
+        for (const j of js) {
+          const prod = applicableProductions('Joint', { joint: j, plate, pre, P, mix: input.mix })[0];
+          jointTrace.push(trace('skeleton', 'JOINT_ROLE', `${j.id} → Ende von ${arm.id}: ${prod?.why_de ?? 'Gelenk wird Teil des Armendes'}`, prod?.refs ?? ['A-10'], { joint: j.id, arm: arm.id }));
+        }
+      }
+      const perArm: ArmOption[][] = [];
+      let dead = false;
+      for (const eff of effArms) {
+        let opts = optionCache.get(eff.id);
+        if (!opts) {
+          const prods = applicableProductions('Arm', { arm: eff, plate, pre, P, mix: input.mix });
+          opts = prods.flatMap((p) => armOptions(env, eff, p));
+          opts.sort((a, b) => b.score - a.score || cmpStr(a.keyPart, b.keyPart));
+          optionCache.set(eff.id, opts);
+        }
+        if (!opts.length) {
+          rejections.push(rejection('skeleton', eff.id, 'A-14', `Keine Erschließung für ${eff.id} (Tiefe ${fmtM(eff.depth)}) gefunden`, { measured: toM(eff.depth) }));
+          dead = true;
+          break;
+        }
+        perArm.push(opts);
+      }
+      if (dead) continue;
+      // per arm keep the best options of each typology plus the overall best (bounded product)
+      const M = Math.max(2, Math.ceil(budget.maxSkeletons / Math.max(1, perArm.length)) + 2);
+      const lists = perArm.map((opts) => {
+        if (perArm.length === 1) return opts;
+        const pick: ArmOption[] = [];
+        const seenT = new Set<Typology>();
+        for (const o of opts) if (!seenT.has(o.typology)) {
+          seenT.add(o.typology);
+          pick.push(o);
+        }
+        for (const o of opts) if (pick.length < M && !pick.includes(o)) pick.push(o);
+        return pick;
+      });
+      let combos: ArmOption[][] = [[]];
+      for (const l of lists) {
+        const next: ArmOption[][] = [];
+        for (const c of combos) for (const o of l) next.push([...c, o]);
+        combos = next.slice(0, 256);
+      }
+      for (const c of combos) all.push(buildSkeleton(plate, P, c, jointTrace));
+    }
+  }
+  if (plate.shapeClass !== 'point' && plate.joints.length === 1) {
+    all.push(...cornerCoreSkeletons({ plate, pre, P, input, rejections }));
+  }
+  // dedupe by key (keep higher bound)
+  const byKey = new Map<string, Skeleton>();
+  for (const s of all) {
+    const cur = byKey.get(s.key);
+    if (!cur || s.upperBound > cur.upperBound) byKey.set(s.key, s);
+  }
+  const sorted = [...byKey.values()].sort((a, b) => b.upperBound - a.upperBound || cmpStr(a.key, b.key));
+  // diversity: first the best skeleton of every typology combination, then by bound
+  // RFC 018 §2: the core kind is part of the group – every lift position keeps its best skeleton in the budget (an extra
+  // core kind otherwise pushed the solvable skeleton of another kind out, G4-SN with 'stair2+liftBehind', 02.11.2026)
+  const groupOf = (s: Skeleton) => Object.keys(s.typologyByArm).sort(cmpStr).map((k) => `${s.typologyByArm[k]}×${s.cores.filter((c) => c.armId === k).length}×${[...new Set(s.cores.filter((c) => c.armId === k).map((c) => c.baustein.kind))].sort(cmpStr).join('/')}`).join('+')
+    // RFC 024 § 6: the core position of the deep Laubengang (tower in front, inside the band, at the ends) is a group of its own
+    + (s.key.includes('|innen-b') ? '|innen-b' : s.key.includes('|innen') ? '|innen' : s.key.includes('|Enden-Kerne') ? '|enden' : '');
+  const chosen: Skeleton[] = [];
+  const seen = new Set<string>();
+  // RFC 018 §4: the Vierspänner groups come after the established typologies – on an L their many combinations
+  // crowded the only solvable skeletons out of the budget (G4, measured)
+  const isZ4 = (s: Skeleton) => Object.values(s.typologyByArm).includes('Vierspaenner');
+  // RFC 018 §4 Schritt 2: the best Eckkern skeleton of each core orientation is kept on top of the budget (their arm
+  // bounds run lower – the reserve at the joint – so they never reached it, G4; displacing others cost G4 its best plan)
+  const cornerSide = (s: Skeleton) => (s.key.startsWith('corner:') ? `${s.key.slice(0, s.key.indexOf(' '))}${'|LG'.repeat(s.key.split('ab Eckkern').length - 1)}${(/\|Ende [0-9,]+ m/.exec(s.key) ?? [''])[0]}` : null);
+  const cornerSeen = new Set<string>();
+  const extra: Skeleton[] = [];
+  for (const s of sorted) {
+    const cs = cornerSide(s);
+    if (!cs || cornerSeen.has(cs)) continue;
+    cornerSeen.add(cs);
+    extra.push(s);
+  }
+  for (const pass of [false, true]) {
+    for (const s of sorted) {
+      if (isZ4(s) !== pass) continue;
+      const g = groupOf(s);
+      if (seen.has(g)) continue;
+      seen.add(g);
+      if (chosen.length < budget.maxSkeletons && !chosen.includes(s)) chosen.push(s);
+    }
+  }
+  // then per core count / typology round robin by bound
+  for (const s of sorted) {
+    if (chosen.length >= budget.maxSkeletons) break;
+    if (!chosen.includes(s)) chosen.push(s);
+  }
+  // at most CORNER_EXTRA_MAX corner skeletons on top of the budget (the many orientation × gallery × end-width keys pushed
+  // the regular jobs behind the time brake, G4 03.11.2026)
+  for (const s of extra.slice(0, CORNER_EXTRA_MAX)) if (!chosen.includes(s)) chosen.push(s);
+  for (const s of sorted) {
+    if (!chosen.includes(s)) rejections.push(rejection('skeleton', s.key, 'BUDGET', 'Skelett wegen Budget (maxSkeletons) nicht weiter verfolgt', { measured: s.upperBound }));
+  }
+  chosen.sort((a, b) => b.upperBound - a.upperBound || cmpStr(a.key, b.key));
+  return { skeletons: chosen, rejections };
+}

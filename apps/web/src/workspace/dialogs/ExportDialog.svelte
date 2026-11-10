@@ -1,0 +1,323 @@
+<script lang="ts">
+  // Export in zwei Gruppen: „Präsentieren“ (Layout-Blätter als PDF, Bild, Kurzbericht) und „Weiterbearbeiten“
+  // (3D: Rhino/OBJ · CAD: DXF/SVG · Tabellen: Excel/CSV). Free-Tarif → Paywall (VITE_EXPORT_GATE).
+  // Clientseitig: PNG, OBJ, DXF, SVG, CSV; Rhino/PDF-Bericht/XLSX über die API (falls verfügbar).
+  import Modal from '../../components/ui/Modal.svelte';
+  import Button from '../../components/ui/Button.svelte';
+  import Checkbox from '../../components/ui/Checkbox.svelte';
+  import Icon from '../../components/ui/Icon.svelte';
+  import { getWorkspace } from '../../lib/workspace/context';
+  import { EXPORT_GATE } from '../../lib/config';
+  import { planType } from '../../lib/stores/session';
+  import { notify, openUpgrade } from '../../lib/stores/ui';
+  import { evaluationApi } from '../../lib/api/endpoints';
+  import { t, tServer } from '../../lib/i18n/index.svelte';
+  import { downloadBlob, downloadDataUrl, exportOBJ, safeName, statisticsCSV } from '../../lib/scene/exporters';
+  import { sitePlanModel, sitePlanSVG } from '../../lib/workspace/sitePlan';
+  import { floorPlanDXF, sitePlanDXF } from '../../lib/export/dxf';
+  import { buildingsCSV, unitsCSV, type TableLabels } from '../../lib/export/tables';
+  import { unitFloors } from '../../lib/workspace/floorPlan';
+  import { plan } from '../../lib/workspace/planState.svelte';
+  import { objectLabel } from '../../lib/workspace/factory';
+  import type { BuildingObject, ContextBuildingNormalized } from '../../lib/types';
+
+  interface Props {
+    open: boolean;
+    contextBuildings?: ContextBuildingNormalized[];
+    /** opens the presentation sheets (preview, PDF / print) */
+    onLayouts?: () => void;
+  }
+  let { open = $bindable(), contextBuildings = [], onLayouts }: Props = $props();
+  const ws = getWorkspace();
+  type Format = 'sheets' | 'png' | 'pdf' | 'rhino' | 'obj' | 'dxf-site' | 'dxf-plans' | 'svg-site' | 'excel' | 'csv-buildings' | 'csv-units';
+  interface Fmt {
+    id: Format;
+    title: string;
+    ext: string;
+    desc: string;
+    icon: string;
+    /** "Include context" applies */
+    context?: boolean;
+  }
+  const GROUPS: { title: string; icon: string; formats: Fmt[] }[] = [
+    {
+      title: 'Present',
+      icon: 'layout',
+      formats: [
+        { id: 'sheets', title: 'Presentation sheets', ext: 'PDF', desc: 'Finished A3/A4 sheets: site potential, areas, visualisation, floor plan.', icon: 'layout' },
+        { id: 'png', title: 'Image', ext: 'PNG', desc: 'Image of the 3D view as shown on screen.', icon: 'image', context: true },
+        { id: 'pdf', title: 'Short report', ext: 'PDF', desc: 'One-page report with a 3D snapshot and key statistics.', icon: 'file', context: true }
+      ]
+    },
+    {
+      title: 'Continue working',
+      icon: 'cad',
+      formats: [
+        { id: 'rhino', title: 'Rhino', ext: '3DM', desc: 'Native .3dm with buildings on separate layers, georeferenced.', icon: 'cube', context: true },
+        { id: 'obj', title: '3D mesh', ext: 'OBJ', desc: 'Mesh format for Blender, SketchUp, 3ds Max and more.', icon: 'building', context: true },
+        { id: 'dxf-site', title: 'Site plan', ext: 'DXF', desc: 'For CAD: plot, zones, buildings with floors, parking and trees on layers, in metres.', icon: 'cad', context: true },
+        { id: 'dxf-plans', title: 'Floor plans', ext: 'DXF', desc: 'For CAD: outline, apartments, rooms and cores of all floors on layers.', icon: 'step-plans' },
+        { id: 'svg-site', title: 'Site plan', ext: 'SVG', desc: 'Vector drawing for Illustrator, Affinity or InDesign.', icon: 'potential', context: true },
+        { id: 'excel', title: 'Key figures', ext: 'XLSX', desc: '.xlsx with scenario statistics: areas, ratios, units and parking.', icon: 'table' },
+        { id: 'csv-buildings', title: 'Building list', ext: 'CSV', desc: 'One row per building: floors, areas, apartments.', icon: 'list' },
+        { id: 'csv-units', title: 'Apartment list', ext: 'CSV', desc: 'One row per apartment: building, floor, type, areas.', icon: 'units' }
+      ]
+    }
+  ];
+  const FORMATS = GROUPS.flatMap((g) => g.formats);
+  let format = $state<Format>('sheets');
+  let includeContext = $state(false);
+  let busy = $state(false);
+  const fmt = $derived(FORMATS.find((f) => f.id === format)!);
+  const fmtTitle = $derived(`${t(fmt.title)} (${fmt.ext})`);
+
+  const detailed = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && o.detailing.type === 'detailed' && unitFloors(o as BuildingObject).length > 0));
+  /** building for the floor plan DXF: the one open in "Floor plans", else the selected one, else the first */
+  const planBuilding = $derived(detailed.find((b) => b.id === plan.buildingId) ?? detailed.find((b) => b.id === ws.selectedId) ?? detailed[0]);
+  const unavailable = $derived<Partial<Record<Format, string>>>({
+    ...(detailed.length ? {} : { 'dxf-plans': t('Needs a building with apartments.'), 'csv-units': t('Needs a building with apartments.') }),
+    ...(ws.stats.buildings.length ? {} : { 'csv-buildings': t('No buildings yet.') }),
+    ...(onLayouts ? {} : { sheets: t('Not available here.') })
+  });
+
+  function onKey(e: KeyboardEvent) {
+    if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(e.key)) return;
+    e.preventDefault();
+    const usable = FORMATS.filter((f) => !unavailable[f.id]);
+    const i = usable.findIndex((f) => f.id === format);
+    const next = usable[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1) + usable.length) % usable.length];
+    format = next.id;
+    (e.currentTarget as HTMLElement).closest('.groups')?.querySelector<HTMLElement>(`[data-format="${next.id}"]`)?.focus();
+  }
+
+  const labels = (): TableLabels => ({
+    building: t('Building'),
+    floors: t('Floors'),
+    gfa: t('GFA'),
+    nia: t('NIA'),
+    units: t('Apartments'),
+    floor: t('Floor'),
+    unit: t('Apartment'),
+    type: t('Type'),
+    groundFloor: t('Ground floor'),
+    unitType: (n) => t(n)
+  });
+  const text = (s: string, type: string) => new Blob([s], { type });
+  const planModel = () => sitePlanModel(ws.objects, { floors: new Map(ws.stats.buildings.map((b) => [b.buildingId, b.floors])), context: includeContext ? contextBuildings : undefined });
+
+  async function doExport() {
+    if (format === 'sheets') {
+      open = false;
+      onLayouts?.();
+      return;
+    }
+    if (EXPORT_GATE === 'plan' && $planType === 'FREE') {
+      open = false;
+      openUpgrade('export');
+      return;
+    }
+    const view = ws.view;
+    const base = safeName(`${ws.project?.name ?? 'project'}-${ws.evaluation?.name ?? 'scenario'}`);
+    busy = true;
+    try {
+      if (format === 'png') {
+        if (!view) throw new Error(t('Scene not ready'));
+        const ctxVisible = view.context.visible;
+        view.context.visible = includeContext || ctxVisible;
+        downloadDataUrl(view.capturePNG(), `${base}.png`);
+        view.context.visible = ctxVisible;
+      } else if (format === 'obj') {
+        if (!view) throw new Error(t('Scene not ready'));
+        downloadBlob(text(exportOBJ(view, includeContext), 'text/plain'), `${base}.obj`);
+      } else if (format === 'dxf-site') {
+        downloadBlob(text(sitePlanDXF(planModel(), { context: includeContext }), 'application/dxf'), `${base}-${safeName(t('Site plan'))}.dxf`);
+      } else if (format === 'svg-site') {
+        downloadBlob(text(sitePlanSVG(planModel(), { standalone: true, title: `${ws.project?.name ?? ''} – ${t('Site plan')}` }), 'image/svg+xml'), `${base}-${safeName(t('Site plan'))}.svg`);
+      } else if (format === 'dxf-plans') {
+        if (!planBuilding) throw new Error(t('Needs a building with apartments.'));
+        downloadBlob(text(floorPlanDXF(planBuilding, 'all', (s) => t(s)), 'application/dxf'), `${base}-${safeName(objectLabel(planBuilding))}-${safeName(t('Floor plans'))}.dxf`);
+      } else if (format === 'csv-buildings') {
+        downloadBlob(text(buildingsCSV(ws.stats, labels()), 'text/csv;charset=utf-8'), `${base}-${safeName(t('Buildings'))}.csv`);
+      } else if (format === 'csv-units') {
+        downloadBlob(text(unitsCSV(ws.objects, labels()), 'text/csv;charset=utf-8'), `${base}-${safeName(t('Apartments'))}.csv`);
+      } else if (format === 'excel') {
+        try {
+          downloadBlob(await evaluationApi.downloadExcel(ws.evaluationId), `${base}.xlsx`);
+        } catch {
+          // Fallback ohne XLSX-Bibliothek: CSV (öffnet in Excel)
+          downloadBlob(text(statisticsCSV(ws.evaluation?.name ?? 'Scenario', ws.stats), 'text/csv;charset=utf-8'), `${base}.csv`);
+        }
+      } else if (format === 'pdf') {
+        const image = view?.capturePNG(1600, 1000);
+        downloadBlob(await evaluationApi.downloadPdf({ evaluationId: ws.evaluationId, image, includeContext }), `${base}.pdf`);
+      } else {
+        downloadBlob(await evaluationApi.download3dm(ws.projectId, { evaluationId: ws.evaluationId, includeContext }), `${base}.3dm`);
+      }
+      notify.success(t('Export {format} finished', { format: fmtTitle }));
+      open = false;
+    } catch (e) {
+      notify.error(t('Export {format} is not available: {error}', { format: fmtTitle, error: tServer((e as Error).message) }));
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+<Modal bind:open title={t('Export')} description={t('Finished sheets for presenting, or files to continue working in other programs.')} width="44rem">
+  <div class="groups" role="radiogroup" aria-label={t('Export format')}>
+    {#each GROUPS as g (g.title)}
+      <section>
+        <h3 class="hk-group-title">{t(g.title)}</h3>
+        <div class="formats">
+          {#each g.formats as f (f.id)}
+            {@const off = unavailable[f.id]}
+            <button
+              role="radio"
+              aria-checked={format === f.id}
+              tabindex={format === f.id ? 0 : -1}
+              class="card"
+              class:selected={format === f.id}
+              disabled={!!off}
+              data-format={f.id}
+              title={off}
+              onclick={() => (format = f.id)}
+              ondblclick={doExport}
+              onkeydown={onKey}
+            >
+              <span class="ic"><Icon name={f.icon} size={20} /></span>
+              <span class="tx">
+                <span class="ti">{t(f.title)}<span class="ext">{f.ext}</span></span>
+                <span class="d">{off ?? t(f.desc)}</span>
+              </span>
+            </button>
+          {/each}
+        </div>
+      </section>
+    {/each}
+  </div>
+  <div class="foot">
+    <div class="opt">
+      {#if fmt.context}
+        <Checkbox bind:checked={includeContext} label={t('Include context')} description={t('Surrounding buildings, roads, and terrain')} />
+      {:else if format === 'dxf-plans' && planBuilding}
+        <span class="note"><Icon name="building" size={16} />{objectLabel(planBuilding)} · {t('all floors')}</span>
+      {/if}
+    </div>
+    <Button variant="primary" icon={format === 'sheets' ? 'layout' : 'download'} loading={busy} disabled={!!unavailable[format]} onclick={doExport}>
+      {format === 'sheets' ? t('Open sheets') : t('Export {format}', { format: fmt.ext })}
+    </Button>
+  </div>
+</Modal>
+
+<style>
+  .groups {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  h3 {
+    margin: 0 0 8px;
+  }
+  .formats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .card {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    text-align: left;
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-r);
+    padding: 10px 12px;
+    background: var(--ui-surface);
+    color: var(--ui-text);
+    transition: border-color var(--ui-fast) var(--ui-ease), background var(--ui-fast) var(--ui-ease);
+  }
+  .card:hover:not(:disabled) {
+    border-color: var(--ui-line-strong);
+    background: var(--ui-hover);
+  }
+  .card.selected {
+    border-color: var(--ui-accent);
+    background: var(--ui-accent-soft);
+    box-shadow: inset 0 0 0 1px var(--ui-accent);
+  }
+  .card:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .card:focus-visible {
+    outline: 2px solid var(--ui-select);
+    outline-offset: 2px;
+  }
+  .ic {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--ui-r-sm);
+    background: var(--ui-sunken);
+    color: var(--ui-text-2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .card.selected .ic {
+    background: var(--ui-surface);
+    color: var(--ui-accent-strong);
+  }
+  .tx {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .ti {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: var(--ui-fs-2);
+    font-weight: 600;
+  }
+  .ext {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--ui-text-2);
+    border: 1px solid var(--ui-line-strong);
+    border-radius: 4px;
+    padding: 0 4px;
+    line-height: 1.5;
+  }
+  .d {
+    font-size: var(--ui-fs-1);
+    line-height: 1.35;
+    color: var(--ui-text-2);
+  }
+  .foot {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--ui-line);
+    min-height: 44px;
+  }
+  .opt {
+    flex: 1;
+    min-width: 0;
+  }
+  .note {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  @media (max-width: 600px) {
+    .formats {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

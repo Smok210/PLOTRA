@@ -1,0 +1,1391 @@
+/**
+ * Public compute functions: generateOnParcel, regenerateBuilding, generateOnBlock,
+ * createDetailedBuilding, createStreetNetwork.
+ */
+import polygonClipping from 'polygon-clipping';
+import { adjustFloorFunctions, assembleBuilding, segBlocksToSpecs, type AssembledBuilding, type BlockSpec } from './building.js';
+import { PLAN, resolveGlobalInputs, resolveInputs } from './defaults.js';
+import {
+  add,
+  bbox,
+  centroid,
+  cleanPolygon,
+  polylineLength,
+  dot,
+  norm,
+  clipPolygon,
+  dist,
+  distToPolygonBoundary,
+  dominantAngle,
+  ensureCCW,
+  insetPolygon,
+  mul,
+  offsetPolyline,
+  pointInPolygon,
+  polygonArea,
+  polygonDistance,
+  polygonInside,
+  rotate,
+  round,
+  roundPt,
+  simplifyInside,
+  sub,
+  v,
+  type V,
+} from './geometry.js';
+import { planGarageSized, planSurfaceParking } from './garage.js';
+import { sectionToTower } from './tower.js';
+import { coverageTerm, floorBounds, generateCandidates, maxStories, pickVariant, pointHouseSpec, scoreLayouts, type Gaps, type Layout, type LayoutBuilding, type ScoredLayout, type Shape } from './layout.js';
+import { buildingSolid, contextSolids, mergeComplexes, roofAdditionParts } from './abstandScenario.js';
+import { checkSetbacks, insetPolygonVar, partRoof, setbackAreas, resolveSetbackRules, setbackDepth, storeyHeight, streetHalfFor, type SetbackBuilding, type SetbackRules } from './abstand.js';
+import { createRng, hashString, type Rng } from './random.js';
+import { segmentRun } from './segmentation.js';
+import { emptyCounter } from './typologies.js';
+import type {
+  Building,
+  ComputeMessage,
+  ComputeResult,
+  CreateDetailedBuildingRequest,
+  DetailedDetailing,
+  GenerateOnBlockRequest,
+  GenerateOnParcelInputs,
+  GenerateOnParcelRequest,
+  GlobalInputs,
+  PlotraObject,
+  Parking,
+  ParkingType,
+  PolylineFootprint,
+  RegenerateBuildingRequest,
+  StreetNetworkRequest,
+  StreetNetworkResult,
+  Tree,
+  Zone,
+} from './types.js';
+
+export const TOO_SMALL_MESSAGE = 'This zone is too small for automatic generation.';
+
+interface ZoneFrame {
+  position: V;
+  rotation: number;
+}
+
+const toWorldFn = (f: ZoneFrame) => (p: V): V => add(f.position, rotate(p, f.rotation));
+
+/**
+ * zone minus polygons (polygon-clipping); the largest remaining piece without holes. Obstacles lying fully inside the
+ * zone (holes) are not cut out – they stay obstacles for the layout check.
+ */
+function subtractPolygons(zone: V[], cut: V[][]): V[] {
+  const ring = (p: V[]): [number, number][] => [...p.map((q) => [q.x, q.y] as [number, number]), [p[0].x, p[0].y]];
+  try {
+    const res = polygonClipping.difference([ring(ensureCCW(zone))], ...cut.map((c) => [ring(ensureCCW(c))]));
+    let best: V[] = [];
+    let bestA = 0;
+    for (const poly of res) {
+      const outer = poly[0].slice(0, -1).map(([x, y]) => ({ x, y }));
+      const a = polygonArea(outer);
+      if (a > bestA) {
+        bestA = a;
+        best = outer;
+      }
+    }
+    return best.length >= 3 ? cleanPolygon(ensureCCW(best)) : [];
+  } catch {
+    return zone;
+  }
+}
+
+/**
+ * Height staggering after the surroundings: every building section gets a reference storey count
+ * from the neighbouring buildings within 60 m (inverse-distance weighted wall heights). The sections of a building
+ * follow that profile around the building's own storey count (which comes from the target FAR), at most ±3 storeys,
+ * within 1 … the max. storeys. Returns true when any section changed.
+ */
+function staggerHeights(l: ScoredLayout, blockFloors: number[][], refs: { polygon: V[]; height: number }[], inputs: GenerateOnParcelInputs): boolean {
+  const maxF = Math.max(1, maxStories(inputs));
+  const fh = Math.max(2, inputs.floorHeight);
+  let any = false;
+  l.buildings.forEach((b, i) => {
+    if (b.blocks.length < 2) return;
+    const ref = b.blocks.map((bl) => {
+      const cl = bl.centerline;
+      const c = mul(cl.reduce((s, p) => add(s, p), { x: 0, y: 0 }), 1 / cl.length);
+      let sw = 0;
+      let sh = 0;
+      for (const r of refs) {
+        if (r.height < 2.5) continue; // sheds, garages
+        const dd = pointInPolygon(c, r.polygon) ? 0 : distToPolygonBoundary(c, r.polygon);
+        if (dd > 60) continue;
+        const w = 1 / Math.max(dd, 8) ** 2;
+        sw += w;
+        sh += w * r.height;
+      }
+      if (sw <= 0) return null;
+      const h = sh / sw;
+      return Math.max(1, Math.round((h - inputs.firstFloorHeight) / fh) + 1);
+    });
+    const known = ref.map((f, k) => ({ f, w: polylineLength(b.blocks[k].centerline) })).filter((x): x is { f: number; w: number } => x.f !== null);
+    if (known.length < 2) return;
+    const mean = known.reduce((s, x) => s + x.f * x.w, 0) / known.reduce((s, x) => s + x.w, 0);
+    const F = l.floors[i];
+    b.blocks.forEach((_, k) => {
+      const f = ref[k];
+      if (f === null) return;
+      const delta = Math.max(-3, Math.min(3, Math.round(f - mean)));
+      // within the requested storey range (an explicit 4–5 must not become 3 next to low neighbours)
+      const next = Math.max(Math.max(1, floorBounds(inputs).lo), Math.min(Math.max(maxF, F), F + delta));
+      if (next !== blockFloors[i][k]) {
+        blockFloors[i][k] = next;
+        any = true;
+      }
+    });
+  });
+  return any;
+}
+
+/** SächsBO § 2 (4) Nr. 1: high-rise above 22 m floor level of the top storey (above ground) */
+export const HIGH_RISE_LEVEL = 22;
+/** floor level of the top storey of n storeys */
+export const topFloorLevel = (n: number, first: number, fh: number) => (n <= 1 ? 0 : first + (n - 2) * fh);
+/** most storeys whose top floor level stays at or below the high-rise limit */
+export const maxStoreysBelowHighRise = (first: number, fh: number) => Math.max(1, Math.floor((HIGH_RISE_LEVEL - first) / Math.max(fh, 0.1) + 1e-9) + 2);
+
+/**
+ * Height accent („Hochpunkt“): one section is raised towards the max. storeys, the other sections
+ * are lowered afterwards so the floor area stays (see the caller). The section is chosen by urban-design rules:
+ * corner sections and building heads on a street, street corners, tall neighbours nearby – not at a neighbour plot
+ * boundary, where its deeper Abstandsfläche would fall. Returns the raised sections (building, section).
+ */
+function accentHeights(
+  l: ScoredLayout,
+  blockFloors: number[][],
+  inputs: GenerateOnParcelInputs,
+  zone: V[],
+  streets: { a: V; b: V; half: number }[] | undefined,
+  refs: { polygon: V[]; height: number }[],
+  frameRot = 0,
+): { i: number; k: number; s: number; to: number }[] {
+  const strength = Math.max(0, Math.min(1, inputs.heightAccent ?? 0));
+  const { hi } = floorBounds(inputs);
+  // an explicit storey count (agent / request) may exceed the average max., but not the max. height
+  const maxF = inputs.accentFloors ? Math.max(1, Math.min(Math.round(inputs.accentFloors), maxStories(inputs))) : Math.max(1, Math.min(hi, maxStories(inputs)));
+  // compass direction (x = east, y = north in the scenario) → weight towards the sections lying that way from the zone centre
+  const COMPASS: Record<string, number> = { E: 0, NE: 45, N: 90, NW: 135, W: 180, SW: 225, S: 270, SE: 315 };
+  const dirDeg = inputs.accentDirection ? COMPASS[inputs.accentDirection] : undefined;
+  const zc = centroid(zone);
+  const zr = Math.max(1, ...zone.map((p) => dist(p, zc)));
+  const cands: { i: number; k: number; s: number; to: number }[] = [];
+  const n = zone.length;
+  const edgeDist = (p: V) =>
+    zone.map((a, e) => {
+      const b = zone[(e + 1) % n];
+      const ab = sub(b, a);
+      const t = Math.max(0, Math.min(1, dot(sub(p, a), ab) / Math.max(dot(ab, ab), 1e-9)));
+      return { e, d: dist(p, add(a, mul(ab, t))), street: streets ? streetHalfFor(a, b, streets) > 0 : false };
+    });
+  l.buildings.forEach((b, i) => {
+    if (b.shape === 'point') return;
+    const F = Math.max(...blockFloors[i]);
+    const to = inputs.accentFloors ? maxF : Math.max(F + 2, Math.round(F + (maxF - F) * (0.5 + 0.5 * strength)));
+    if (Math.min(to, maxF) <= F) return;
+    b.blocks.forEach((bl, k) => {
+      const cl = bl.centerline;
+      const c = mul(cl.reduce((s, p) => add(s, p), { x: 0, y: 0 }), 1 / cl.length);
+      const near = edgeDist(c).filter((x) => x.d <= b.width / 2 + 4);
+      let s = 0;
+      if (cl.length >= 3) s += 2; // corner section
+      if (!b.closed && (k === 0 || k === b.blocks.length - 1)) s += 1; // head of a row
+      const streetsNear = near.filter((x) => x.street).length;
+      s += streetsNear >= 2 ? 2.5 : streetsNear === 1 ? 1.5 : 0;
+      if (near.some((x) => !x.street)) s -= 3; // neighbour plot boundary
+      let tall = 0;
+      for (const r of refs) {
+        if (r.height < 10) continue;
+        const dd = pointInPolygon(c, r.polygon) ? 0 : distToPolygonBoundary(c, r.polygon);
+        if (dd < 40) tall = Math.max(tall, r.height / 20);
+      }
+      s += Math.min(1.5, tall);
+      if (dirDeg !== undefined) {
+        // the requested direction dominates: projection of the section centre (world direction) onto it, 0 … ±10
+        const w = rotate(sub(c, zc), frameRot);
+        const u = { x: Math.cos((dirDeg * Math.PI) / 180), y: Math.sin((dirDeg * Math.PI) / 180) };
+        s += (10 * dot(w, u)) / zr;
+      }
+      cands.push({ i, k, s, to: Math.min(to, maxF) });
+    });
+  });
+  return cands.sort((a, b) => b.s - a.s);
+}
+
+/**
+ * Building line (Flucht) of the neighbours along a street edge a→b of a CCW zone. Per neighbouring building only its
+ * front facade counts: the street-facing facade (parallel ≤ ~10°, outward normal towards the street) closest to the
+ * street, at most 12 m behind (3 m in front of) the street edge and within 60 m beyond the edge ends. Returns the
+ * length-weighted median distance (≥ 0), or null if there are fewer than 12 m of such front facades. Distances below
+ * 0.5 m count as "on the street line" (0).
+ */
+export function buildingLineOffset(a: V, b: V, context: V[][]): number | null {
+  const L = dist(a, b);
+  if (L < 1e-6) return null;
+  const d = norm(sub(b, a));
+  const nIn = { x: -d.y, y: d.x };
+  const samples: { o: number; w: number }[] = [];
+  for (const raw of context) {
+    const P = ensureCCW(raw);
+    let front: { o: number; w: number } | null = null;
+    for (let i = 0; i < P.length; i++) {
+      const p = P[i];
+      const q = P[(i + 1) % P.length];
+      const len = dist(p, q);
+      if (len < 4) continue;
+      const ed = norm(sub(q, p));
+      if (Math.abs(dot(ed, d)) < 0.985) continue;
+      const outN = { x: ed.y, y: -ed.x };
+      if (dot(outN, nIn) > -0.9) continue; // must face the street
+      const m = mul(add(p, q), 0.5);
+      const t = dot(sub(m, a), d);
+      const o = dot(sub(m, a), nIn);
+      if (t < -60 || t > L + 60 || o < -3 || o > 12) continue;
+      if (!front || o < front.o) front = { o, w: len };
+    }
+    if (front) samples.push(front);
+  }
+  const total = samples.reduce((s, x) => s + x.w, 0);
+  if (total < 12) return null;
+  samples.sort((x, y) => x.o - y.o);
+  let acc = 0;
+  let med = samples[0].o;
+  for (const s of samples) {
+    acc += s.w;
+    if (acc >= total / 2) {
+      med = s.o;
+      break;
+    }
+  }
+  return med < 0.5 ? 0 : Math.round(med * 10) / 10;
+}
+
+/**
+ * Street fronts of a polygon: maximal runs of consecutive street edges that bend by at most `maxBendDeg`. Returns for
+ * each edge (by key) the chord of its run (first vertex → last vertex).
+ */
+export function streetFronts(poly: V[], isStreet: (a: V, b: V) => boolean, key: (a: V, b: V) => string, maxBendDeg = 10): Map<string, [V, V]> {
+  const n = poly.length;
+  const out = new Map<string, [V, V]>();
+  if (n < 3) return out;
+  const street = poly.map((a, i) => isStreet(a, poly[(i + 1) % n]));
+  const dir = poly.map((a, i) => norm(sub(poly[(i + 1) % n], a)));
+  const cosMax = Math.cos((maxBendDeg * Math.PI) / 180);
+  const joins = (i: number) => street[i] && street[(i + 1) % n] && dot(dir[i], dir[(i + 1) % n]) >= cosMax; // edge i continues into i+1
+  // start at an edge that does not continue its predecessor (if every edge joins, the whole ring is one front)
+  let start = poly.findIndex((_, i) => !joins((i - 1 + n) % n));
+  if (start < 0) start = 0;
+  for (let k = 0; k < n; ) {
+    const i0 = (start + k) % n;
+    let len = 1;
+    while (len < n && joins((i0 + len - 1) % n)) len++;
+    if (street[i0]) {
+      const chord: [V, V] = [poly[i0], poly[(i0 + len) % n]];
+      for (let j = 0; j < len; j++) {
+        const e = (i0 + j) % n;
+        out.set(key(poly[e], poly[(e + 1) % n]), chord);
+      }
+    }
+    k += len;
+  }
+  return out;
+}
+
+/**
+ * Straighten reentrant (reflex) corners left by cut-out neighbour areas: the perimeter layouts need a zone without
+ * notches. Each reflex corner is cut off by a line along one of its two edges; the cut keeping more area wins. Stops
+ * when no reflex corner (> 190°) is left or the total loss would exceed `maxLoss` of the area.
+ */
+function removeNotches(polyIn: V[], maxLoss = 0.15): V[] {
+  let poly = ensureCCW(polyIn);
+  const area0 = polygonArea(poly);
+  const ring = (p: V[]): [number, number][] => [...p.map((q) => [q.x, q.y] as [number, number]), [p[0].x, p[0].y]];
+  const halfPlane = (o: V, d: V, side: 1 | -1, R: number): V[] => {
+    const n = { x: -d.y * side, y: d.x * side };
+    return [add(o, mul(d, -R)), add(o, mul(d, R)), add(add(o, mul(d, R)), mul(n, R)), add(add(o, mul(d, -R)), mul(n, R))];
+  };
+  for (let iter = 0; iter < 8; iter++) {
+    const n = poly.length;
+    const R = 10 * Math.sqrt(polygonArea(poly)) + 100;
+    let best: V[] | null = null;
+    let bestA = 0;
+    for (let i = 0; i < n; i++) {
+      const a = poly[(i - 1 + n) % n];
+      const v = poly[i];
+      const b = poly[(i + 1) % n];
+      const d1 = norm(sub(v, a));
+      const d2 = norm(sub(b, v));
+      const turn = d1.x * d2.y - d1.y * d2.x; // < 0: reflex for CCW
+      if (turn > -Math.sin((10 * Math.PI) / 180)) continue;
+      for (const d of [d1, d2]) {
+        for (const side of [1, -1] as const) {
+          try {
+            const res = polygonClipping.intersection([ring(poly)], [ring(halfPlane(v, d, side, R))]);
+            for (const pp of res) {
+              const outer = pp[0].slice(0, -1).map(([x, y]) => ({ x, y }));
+              const ar = polygonArea(outer);
+              if (ar > bestA) {
+                bestA = ar;
+                best = outer;
+              }
+            }
+          } catch {
+            /* ignore degenerate cut */
+          }
+        }
+      }
+    }
+    if (!best || bestA < (1 - maxLoss) * area0) break;
+    poly = cleanPolygon(ensureCCW(best));
+  }
+  return poly;
+}
+
+/** area of `poly` inside `zone` (zone may be concave → clip the convex part by the zone… use the quad as clip) */
+const insideOverlap = (zone: V[], quad: V[]): number => {
+  const c = clipPolygon(ensureCCW(zone), ensureCCW(quad));
+  return c.length >= 3 ? polygonArea(c) : 0;
+};
+
+// ---------------------------------------------------------------------------
+// Site division / street network
+
+export function subdividePolygon(polyIn: V[], bot: number, top: number, street: number): V[][] {
+  const poly = ensureCCW(polyIn);
+  const ang = dominantAngle(poly);
+  const local = poly.map((p) => rotate(p, -ang));
+  const bb = bbox(local);
+  const W = bb.maxX - bb.minX;
+  const H = bb.maxY - bb.minY;
+  const lo = Math.max(10, Math.min(bot, top));
+  const hi = Math.max(lo, Math.max(bot, top));
+  const target = (lo + hi) / 2;
+  const count = (L: number) => {
+    let n = Math.max(1, Math.round((L + street) / (target + street)));
+    const size = (k: number) => (L - (k - 1) * street) / k;
+    while (size(n) > hi && size(n + 1) >= lo * 0.75) n++;
+    while (n > 1 && size(n) < lo) n--;
+    return n;
+  };
+  const nx = count(W);
+  const ny = count(H);
+  const cw = (W - (nx - 1) * street) / nx;
+  const ch = (H - (ny - 1) * street) / ny;
+  const out: V[][] = [];
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      const x0 = bb.minX + i * (cw + street);
+      const y0 = bb.minY + j * (ch + street);
+      const rect = [v(x0, y0), v(x0 + cw, y0), v(x0 + cw, y0 + ch), v(x0, y0 + ch)];
+      const clipped = cleanPolygon(clipPolygon(local, rect));
+      if (clipped.length < 3) continue;
+      const a = polygonArea(clipped);
+      if (a < 400 || a < 0.25 * cw * ch) continue;
+      out.push(clipped.map((p) => roundPt(rotate(p, ang), 3)));
+    }
+  }
+  return out.length ? out : [poly];
+}
+
+/** /compute/street-network */
+export function createStreetNetwork(req: StreetNetworkRequest): StreetNetworkResult {
+  const zones: Zone[] = [];
+  const messages: ComputeMessage[] = [];
+  let counter = 1;
+  for (const area of req.areas ?? []) {
+    const gz = area.generativeZone;
+    const rng = createRng(hashString(gz.id ?? 'zone'));
+    const parts = subdividePolygon(gz.footprint.polygon, area.typicalBlockSideLengthBot ?? 70, area.typicalBlockSideLengthTop ?? 120, area.streetWidth ?? 14);
+    for (const p of parts) {
+      zones.push({
+        id: rng.uuid(),
+        type: 'zone',
+        footprint: { type: 'polygon', polygon: p },
+        transformation: { position: { ...gz.transformation.position }, rotation: gz.transformation.rotation ?? 0 },
+        properties: { isLocked: false, isVisible: true, type: 'generative-zone', name: `Generative zone ${counter++}` },
+      });
+    }
+  }
+  messages.push({ message: `Subdivided into ${zones.length} zones` });
+  return { zones, messages, success: true };
+}
+
+// ---------------------------------------------------------------------------
+// Parking & trees
+
+function chooseParkingType(inputs: GenerateOnParcelInputs, zoneArea: number, rotation: number): ParkingType | null {
+  if (!(inputs.targetParkingRatio > 0)) return null;
+  const sol = inputs.parkingSolution ?? [];
+  const rotated = Math.abs(((rotation % 90) + 90) % 90) > 1e-6;
+  const courtyard = sol.includes('underCourtyardParking');
+  const underground = sol.includes('undergroundParking') || sol.includes('parkingGarage');
+  if (courtyard && (zoneArea >= 20000 || rotated || !underground)) return 'elevated-courtyard-parking';
+  if (underground) return 'underground-parking';
+  return null; // groundParking alone: no object is created (fixture J2)
+}
+
+function rectAround(c: V, ang: number, w: number, h: number): V[] {
+  return [v(-w / 2, -h / 2), v(w / 2, -h / 2), v(w / 2, h / 2), v(-w / 2, h / 2)].map((p) => add(c, rotate(p, ang)));
+}
+
+function placeParking(
+  zone: V[],
+  buildings: LayoutBuilding[],
+  type: ParkingType,
+  area: number,
+): { polygon: V[]; storeys: number } | null {
+  if (area <= 0) return null;
+  const ang = dominantAngle(zone);
+  const local = zone.map((p) => rotate(p, -ang));
+  const bb = bbox(local);
+  const aspect = (bb.maxX - bb.minX) / Math.max(1, bb.maxY - bb.minY);
+  const c = centroid(zone);
+  const avoidBuildings = type === 'elevated-courtyard-parking';
+  const fits = (poly: V[]) =>
+    polygonInside(poly, zone, 0.01) &&
+    (!avoidBuildings || buildings.every((b) => b.parts.every((pt) => polygonDistance(pt.quad, poly) >= 0.5)));
+  // candidate centres: centroid first, then grid points inside the zone by distance to the centroid
+  const centers: V[] = [c];
+  const stepX = Math.max(5, (bb.maxX - bb.minX) / 8);
+  const stepY = Math.max(5, (bb.maxY - bb.minY) / 8);
+  const grid: V[] = [];
+  for (let x = bb.minX + stepX / 2; x < bb.maxX; x += stepX) {
+    for (let y = bb.minY + stepY / 2; y < bb.maxY; y += stepY) {
+      const p = rotate(v(x, y), ang);
+      if (pointInPolygon(p, zone)) grid.push(p);
+    }
+  }
+  grid.sort((a, b) => dist(a, c) - dist(b, c));
+  centers.push(...grid);
+  for (let storeys = 1; storeys <= 4; storeys++) {
+    const a = area / storeys;
+    for (const cc of centers) {
+      for (let s = 1; s >= 0.3; s -= 0.1) {
+        const w = Math.sqrt(a * aspect) * s;
+        const h = Math.sqrt(a / aspect) / s;
+        for (const [ww, hh] of [
+          [w, h],
+          [h, w],
+        ]) {
+          const poly = rectAround(cc, ang, ww, hh);
+          if (fits(poly)) return { polygon: poly, storeys };
+        }
+      }
+    }
+  }
+  // fallback: shrink centred rectangle until it fits
+  for (let s = 0.9; s > 0.1; s -= 0.1) {
+    const w = Math.sqrt(area * aspect) * s;
+    const h = Math.sqrt(area / aspect) * s;
+    const poly = rectAround(c, ang, w, h);
+    if (fits(poly)) return { polygon: poly, storeys: Math.ceil(area / (w * h)) };
+  }
+  return null;
+}
+
+function placeTrees(zone: V[], buildings: LayoutBuilding[], blocked: V[][], count: number, rng: Rng): V[] {
+  const bb = bbox(zone);
+  const out: V[] = [];
+  let attempts = 0;
+  while (out.length < count && attempts < count * 80 + 200) {
+    attempts++;
+    const p = v(bb.minX + rng.next() * (bb.maxX - bb.minX), bb.minY + rng.next() * (bb.maxY - bb.minY));
+    if (!pointInPolygon(p, zone) || distToPolygonBoundary(p, zone) < 2) continue;
+    let ok = true;
+    for (const b of buildings) {
+      for (const part of b.parts) {
+        if (pointInPolygon(p, part.quad) || distToPolygonBoundary(p, part.quad) < 3) {
+          ok = false;
+          break;
+        }
+      }
+      if (!ok) break;
+    }
+    if (!ok) continue;
+    if (blocked.some((poly) => pointInPolygon(p, poly) || distToPolygonBoundary(p, poly) < 1.5)) continue;
+    if (out.some((q) => dist(p, q) < PLAN.treeSpacing)) continue;
+    out.push(p);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Abstandsflächen (see abstand.ts)
+
+const heightOf = (floors: number, inputs: GenerateOnParcelInputs) => storeyHeight(floors, inputs.firstFloorHeight, inputs.floorHeight);
+
+/** Layout buildings as solids for the setback check. */
+/** The generated buildings stand on one underground garage → with the overlap switch they count as one building */
+const joinedByGarage = (inputs: GenerateOnParcelInputs) =>
+  !!inputs.setbackRules?.overlapSameBuilding && (inputs.parkingSolution ?? []).some((p) => p === 'undergroundParking' || p === 'underCourtyardParking');
+
+function setbackSolids(l: ScoredLayout, inputs: GenerateOnParcelInputs): SetbackBuilding[] {
+  const group = joinedByGarage(inputs) ? 'garage' : undefined;
+  return l.buildings.map((b, i) => ({ id: String(i), ...(group ? { group } : {}), parts: b.parts.map((p) => ({ quad: p.quad, height: heightOf(l.floors[i], inputs), roof: partRoof(inputs.roof, p.quad) })) }));
+}
+
+/**
+ * Try several height caps: for a cap of f storeys the buildings keep the setback depth d(f) from the zone boundary
+ * (zone = plot) and 2·d(f) from each other; floors are capped at f. The layout closest to the target wins.
+ */
+function chooseWithSetbacks(
+  genZone: V[],
+  zoneArea: number,
+  T: number,
+  inputs: GenerateOnParcelInputs,
+  rules: SetbackRules,
+  rng: Rng,
+  noneFlag: boolean,
+  candidates: (zone: V[], gaps: Gaps) => Layout[],
+  align: (a: V, b: V) => number = () => 0,
+  variation = 0,
+): ScoredLayout | null | 'empty' {
+  const pool: { l: ScoredLayout; score: number }[] = [];
+  const { lo, hi } = floorBounds(inputs);
+  const hardHi = Math.max(hi, maxStories(inputs));
+  if (hardHi <= 0) return null;
+  // up to 6 caps between the minimum and the hard maximum (descending), always including 1..lo for small plots
+  let anyLayout = false;
+  const tryCaps = (caps: number[]): { best: ScoredLayout | null; score: number } => {
+    let best: ScoredLayout | null = null;
+    let bestScore = Infinity;
+    for (const f of caps) {
+      // roof of the generated buildings (deepest typology as bound): eaves walls + ⅓ D (< 70°), gable walls + D
+      const roofAdd = roofAdditionParts(inputs.roof, Math.max(inputs.slabDepth, inputs.lDepth, inputs.uDepth, inputs.oDepth, 18));
+      const d = setbackDepth(heightOf(f, inputs) + roofAdd.eaves, rules);
+      const dGable = setbackDepth(heightOf(f, inputs) + roofAdd.full, rules);
+      // along streets the area may reach the street middle → smaller (or no) distance to those edges
+      // building lines (Fluchten) of the neighbours: facades step back to them where the setbacks allow
+      const varInset = rules.streets?.length ? insetPolygonVar(genZone, (a, b) => Math.max(0, d - streetHalfFor(a, b, rules.streets), align(a, b))) : null;
+      const uni = varInset ? null : insetPolygon(genZone, d);
+      const insetPoly = varInset ?? uni?.polygon ?? null;
+      if (!insetPoly || polygonArea(insetPoly) < PLAN.minBlock * PLAN.minBlock) continue;
+      // with the overlap switch: courtyards of one building only need the planning minimum; buildings on a shared
+      // underground garage count as one building, so their facing/gable distances drop to the planning minimum too
+      const overlap = !!rules.overlapSameBuilding;
+      const joined = joinedByGarage(inputs);
+      const gaps: Gaps = {
+        facing: joined ? PLAN.minFacing : Math.max(PLAN.minFacing, 2 * d),
+        gable: joined ? PLAN.minGap : 2 * dGable,
+        point: joined ? PLAN.minPointGap : Math.max(PLAN.minPointGap, 2 * dGable),
+        courtyard: overlap ? PLAN.minFacing : Math.max(PLAN.minFacing, 2 * d),
+      };
+      const ls = candidates(insetPoly, gaps);
+      if (!ls.length) continue;
+      anyLayout = true;
+      const capped: GenerateOnParcelInputs = {
+        ...inputs,
+        averageNumberOfFloorsMin: Math.min(inputs.averageNumberOfFloorsMin, f),
+        averageNumberOfFloorsMax: Math.min(inputs.averageNumberOfFloorsMax, f),
+        maxHeight: Math.min(inputs.maxHeight, heightOf(f, inputs) + 0.01),
+      };
+      const sc = scoreLayouts(ls, zoneArea, capped, rng, noneFlag, variation);
+      if (!sc) continue;
+      // comparable across caps, same terms as the scorer: target error, few buildings, prefer lower floors
+      const S = sc.buildings.reduce((a, b) => a + b.perFloor, 0);
+      const avgF = S > 0 ? sc.gfa / S : 0;
+      // building lines: a cap whose setback depth pushes a street facade behind the neighbours' line is penalised
+      // (≙ 10 % target miss), so heights that keep the line win unless they miss the target clearly
+      const misaligned = genZone.some((a, i) => {
+        const b = genZone[(i + 1) % genZone.length];
+        const al = align(a, b);
+        return al > 0 && d - streetHalfFor(a, b, rules.streets) > al + 0.3;
+      });
+      const score =
+        Math.abs(sc.gfa - T) / Math.max(T, 1) + 0.004 * sc.buildings.length + coverageTerm(inputs, avgF, S / zoneArea, lo, hi) + (misaligned ? 0.1 : 0);
+      pool.push({ l: sc, score });
+      if (score < bestScore - 1e-9) {
+        bestScore = score;
+        best = sc;
+      }
+    }
+    return { best, score: bestScore };
+  };
+  // up to 6 caps from the (soft) maximum down to 1 storey
+  const spread = (top: number) => {
+    const caps = new Set<number>();
+    for (let k = 0; k < 6; k++) caps.add(Math.max(1, Math.round(top - ((top - 1) * k) / 5)));
+    caps.add(Math.max(1, Math.min(lo, top)));
+    return [...caps].sort((a, b) => b - a);
+  };
+  let { best } = tryCaps(spread(hi));
+  // the soft maximum of floors is only exceeded if the target is otherwise missed by > 5 %
+  if (hardHi > hi && (!best || Math.abs(best.gfa - T) / Math.max(T, 1) > 0.05)) {
+    const higher = [...new Set([hardHi, Math.round((hi + hardHi) / 2), hi + 1].filter((f) => f > hi && f <= hardHi))];
+    const second = tryCaps(higher).best;
+    if (second && (!best || Math.abs(second.gfa - T) < Math.abs(best.gfa - T) - 0.05 * T)) best = second;
+  }
+  if (!anyLayout) return 'empty';
+  if (variation > 0 && pool.length > 1) {
+    // a new variant may also come from another height cap with a similar score
+    const top = Math.min(...pool.map((p) => p.score));
+    const pick = pickVariant(pool, top, variation, rng);
+    if (pick && (!best || Math.abs(pick.l.gfa - T) <= Math.abs(best.gfa - T) + variation * T)) return pick.l;
+  }
+  return best;
+}
+
+/** Safety net: lower the tallest violating building until every setback area is free (or one storey is left). */
+function enforceSetbacks(l: ScoredLayout, zone: V[], inputs: GenerateOnParcelInputs, rules: SetbackRules, existing: SetbackBuilding[] = []): { remaining: number } {
+  for (let iter = 0; iter < 200; iter++) {
+    const check = checkSetbacks(setbackSolids(l, inputs), { polygon: zone, streets: rules.streets }, rules, 0.5, existing);
+    if (!check.violations) return { remaining: 0 };
+    const bad = new Set(check.areas.filter((a) => !a.ok).map((a) => Number(a.buildingId)));
+    let idx = -1;
+    for (const i of bad) if (l.floors[i] > 1 && (idx === -1 || l.floors[i] > l.floors[idx])) idx = i;
+    if (idx === -1) return { remaining: check.violations };
+    l.floors[idx] -= 1;
+    l.gfa = l.buildings.reduce((s, b, i) => s + b.perFloor * l.floors[i], 0);
+  }
+  return { remaining: checkSetbacks(setbackSolids(l, inputs), { polygon: zone, streets: rules.streets }, rules, 0.5, existing).violations };
+}
+
+// ---------------------------------------------------------------------------
+// generate-on-parcel
+
+interface ZoneResult {
+  objects: PlotraObject[];
+  messages: ComputeMessage[];
+  ok: boolean;
+}
+
+function allowedShapes(inputs: GenerateOnParcelInputs): { allowed: Set<Shape>; noneSelected: boolean } {
+  const allowed = new Set<Shape>();
+  if (inputs.pointHouseBuildings) allowed.add('point');
+  if (inputs.slabBuildings) allowed.add('slab');
+  if (inputs.lShapedBuildings) allowed.add('L');
+  if (inputs.uShapedBuildings) allowed.add('U');
+  if (inputs.oShapedBuildings) allowed.add('O');
+  const noneSelected = allowed.size === 0;
+  if (noneSelected) for (const s of ['point', 'slab', 'L', 'U', 'O'] as Shape[]) allowed.add(s);
+  return { allowed, noneSelected };
+}
+
+function generateZone(
+  polyLocal: V[],
+  inputs: GenerateOnParcelInputs,
+  global: GlobalInputs,
+  frame: ZoneFrame,
+  rng: Rng,
+  existing: SetbackBuilding[] = [],
+  alignPolys: V[][] = [],
+  heightRefs: { polygon: V[]; height: number }[] = [],
+  variation = 0,
+): ZoneResult {
+  const messages: ComputeMessage[] = [];
+  const zone = cleanPolygon(ensureCCW(polyLocal));
+  const zoneArea = polygonArea(zone);
+  const tooSmall = (): ZoneResult => ({ objects: [], messages: [{ message: TOO_SMALL_MESSAGE }], ok: false });
+  if (zone.length < 3 || zoneArea < PLAN.minBlock * PLAN.minBlock) return tooSmall();
+  const cfg = global.blockPlanConfig;
+  const { allowed, noneSelected } = allowedShapes(inputs);
+  const depth = { slab: inputs.slabDepth, L: inputs.lDepth, U: inputs.uDepth, O: inputs.oDepth };
+  for (const k of Object.keys(depth) as (keyof typeof depth)[]) if (!(depth[k] > 0)) depth[k] = 13;
+  const point = pointHouseSpec(inputs.pointHouseVariant);
+  const rules = resolveSetbackRules(inputs.setbackRules);
+  const T = inputs.targetFloorAreaRatio * zoneArea;
+  // building line of the neighbours per street front (cached by edge). A front is a run of street edges of the
+  // generation zone that continue each other (≤ 10° bend): one street gets one building line, otherwise nearly
+  // collinear edges get different insets and the inset zone a step or spike.
+  const alignCache = new Map<string, number>();
+  const edgeKey = (a: V, b: V) => `${a.x.toFixed(2)},${a.y.toFixed(2)},${b.x.toFixed(2)},${b.y.toFixed(2)}`;
+  let fronts = new Map<string, [V, V]>();
+  const align = (a: V, b: V): number => {
+    if (inputs.alignToContext === false || !alignPolys.length || streetHalfFor(a, b, rules.streets) <= 0) return 0;
+    const key = edgeKey(a, b);
+    if (!alignCache.has(key)) {
+      const [fa, fb] = fronts.get(key) ?? [a, b];
+      alignCache.set(key, buildingLineOffset(fa, fb, alignPolys) ?? 0);
+    }
+    return alignCache.get(key)!;
+  };
+  // existing neighbours: their footprints and (with setback rules) their Abstandsflächen reaching into the zone stay free
+  const touches = (poly: V[]) => {
+    const c = clipPolygon(ensureCCW(zone), ensureCCW(poly));
+    return c.length >= 3 && polygonArea(c) > 0.5;
+  };
+  const areaObstacles = rules.enabled && existing.length ? setbackAreas(existing, rules).map((a) => a.polygon).filter(touches) : [];
+  const obstacles: V[][] = [...existing.flatMap((e) => e.parts.map((p) => p.quad)).filter((q) => insideOverlap(zone, q) > 0.5), ...areaObstacles];
+  // the neighbours' areas are cut out of the zone: their edge then acts like a plot boundary, the usual inset by the own
+  // setback depth keeps the areas apart, and the building shapes adapt to the remaining land (instead of dropping every
+  // building that touches an area)
+  const freeZone = areaObstacles.length ? subtractPolygons(zone, areaObstacles) : zone;
+  if (freeZone.length < 3 || polygonArea(freeZone) < PLAN.minBlock * PLAN.minBlock) return tooSmall();
+  // many-sided zones (e.g. curved parcels) are simplified to ≤ 8 sides, staying inside the zone; after cutting out
+  // neighbour areas, narrow leftovers beside the cut (slivers) are removed by simplifying back towards the zone's own
+  // vertex count (≤ 8 % area loss), larger cuts stay
+  const genZone = areaObstacles.length
+    ? simplifyInside(removeNotches(freeZone), Math.min(8, Math.max(4, zone.length)), 0.08)
+    : freeZone.length > 8
+      ? simplifyInside(freeZone, 8)
+      : freeZone;
+  fronts = streetFronts(genZone, (a, b) => streetHalfFor(a, b, rules.streets) > 0, edgeKey);
+  const choose = (shapes: Set<Shape>, noneFlag: boolean): ScoredLayout | null | 'empty' => {
+    if (!rules.enabled) {
+      const ls = generateCandidates(genZone, { inputs, cfg, allowed: shapes, depth, point, obstacles });
+      return ls.length ? scoreLayouts(ls, zoneArea, inputs, rng, noneFlag, variation) : 'empty';
+    }
+    return chooseWithSetbacks(genZone, zoneArea, T, inputs, rules, rng, noneFlag, (zoneIn, gaps) =>
+      // own setback depth of this height cap (gable gap = 2 · depth incl. the full roof) as distance to the neighbours
+      generateCandidates(zoneIn, { inputs, cfg, allowed: shapes, depth, point, gaps, obstacles }),
+      align,
+      variation,
+    );
+  };
+  let none = noneSelected;
+  let picked = choose(allowed, noneSelected);
+  if (picked === 'empty' && !noneSelected) {
+    const all = new Set<Shape>(['point', 'slab', 'L', 'U', 'O']);
+    picked = choose(all, true);
+    none = true;
+    if (picked !== 'empty') messages.push({ message: 'The selected typologies do not fit this zone; other typologies were used.' });
+  }
+  void none;
+  if (picked === 'empty') return tooSmall();
+  const best = picked;
+  if (!best) return { objects: [], messages: [{ message: 'The max. building height does not allow any floor.' }], ok: false };
+  let enforcedRemaining = 0;
+  if (rules.enabled) {
+    // plot = the whole zone (the cut-out neighbour areas belong to it; overlaps with them are checked via `existing`)
+    const fixed = enforceSetbacks(best, zone, inputs, rules, existing);
+    enforcedRemaining = fixed.remaining;
+    if (fixed.remaining > 0) messages.push({ message: `Abstandsflächen: ${fixed.remaining} wall(s) still violate the setback rules.` });
+    if (best.gfa < T * 0.95)
+      messages.push({ message: `Abstandsflächen (${rules.factor} H, min. ${rules.minDepth} m) limit position and height of the buildings; the target FAR is not reached.` });
+  }
+
+  const toWorld = toWorldFn(frame);
+  const courtyardHint = toWorld(centroid(genZone));
+  const ids = best.buildings.map(() => rng.uuid());
+  // per-section storeys: the building's storeys, staggered after the neighbouring buildings' heights
+  const blockFloors: number[][] = best.buildings.map((b, i) => b.blocks.map(() => best.floors[i]));
+  const staggered = inputs.contextHeights !== false && heightRefs.length > 0 && staggerHeights(best, blockFloors, heightRefs, inputs);
+  // height accent (Hochpunkt): per click with probability = strength; without variation only from strength 0.5 on
+  const strength = Math.max(0, Math.min(1, inputs.heightAccent ?? 0));
+  const explicitAccent = !!(inputs.accentFloors || inputs.accentDirection);
+  const wantAccent = explicitAccent || (strength > 0 && (variation > 0 ? rng.next() < strength : strength >= 0.5));
+  const accents: { i: number; k: number }[] = [];
+  const plotW = { polygon: zone.map(toWorld), streets: rules.streets?.map((s) => ({ a: toWorld(s.a), b: toWorld(s.b), half: s.half })) };
+  const existingW = existing.map((e) => ({ id: e.id, parts: e.parts.map((p) => ({ ...p, quad: p.quad.map(toWorld) })) }));
+  // quick Abstandsflächen check of the current section storeys (volumes only, no floor plans)
+  const quickViolations = () =>
+    checkSetbacks(
+      best.buildings
+        .map((b, i) =>
+          buildingSolid({
+            id: String(i),
+            type: 'building',
+            footprint: { type: 'polyline', points: b.points.map(toWorld), width: b.width, alignment: 'center' },
+            detailing: {
+              type: 'detailed',
+              facadeAlignment: 'left',
+              blocks: b.blocks.map((bl, k) => ({
+                centerline: bl.centerline.map(toWorld),
+                typologyId: 'x',
+                variantId: '1',
+                numberOfFloors: blockFloors[i][k],
+                floorsBelowLevelZero: 0,
+                firstFloorHeight: inputs.firstFloorHeight,
+                floorHeight: inputs.floorHeight,
+                isFlipped: false,
+                isMirrored: false,
+                zOffset: 0,
+                floorFunctionIds: [],
+                roof: inputs.roof ?? { type: 'flat' },
+              })),
+            },
+            transformation: { position: { x: 0, y: 0, z: 0 }, rotation: 0 },
+            properties: { isLocked: false, isVisible: true },
+          } as Building),
+        )
+        .filter((x): x is SetbackBuilding => !!x)
+        .map((x) => (joinedByGarage(inputs) ? { ...x, group: 'garage' } : x)),
+      plotW,
+      rules,
+      0.5,
+      existingW,
+    ).violations;
+  if (wantAccent) {
+    // try the best-ranked places (in random order among the top ones per click); per place the highest storey count
+    // whose Abstandsflächen still fit – the highest feasible high point wins
+    const cands = accentHeights(best, blockFloors, inputs, genZone, rules.streets, heightRefs, frame.rotation);
+    const top = inputs.accentDirection ? cands.slice(0, 3) : cands.filter((c) => c.s >= (cands[0]?.s ?? 0) - 1.5).slice(0, 5);
+    if (variation > 0 && !inputs.accentDirection) for (let a = top.length - 1; a > 0; a--) {
+      const b = rng.int(a + 1);
+      [top[a], top[b]] = [top[b], top[a]];
+    }
+    const base0 = rules.enabled ? quickViolations() : 0;
+    let found: { i: number; k: number; f: number } | null = null;
+    for (const c of top) {
+      const keep = blockFloors[c.i][c.k];
+      let f = c.to;
+      for (; f > keep + 1; f--) {
+        blockFloors[c.i][c.k] = f;
+        if (!rules.enabled || quickViolations() <= base0) break;
+      }
+      blockFloors[c.i][c.k] = keep;
+      if (f > keep + 1 && (!found || f > found.f)) found = { i: c.i, k: c.k, f };
+      if (found && found.f >= c.to && variation > 0) break;
+      if (found && inputs.accentDirection) break; // the requested direction: the best-placed feasible section
+    }
+    if (found) {
+      blockFloors[found.i][found.k] = found.f;
+      accents.push({ i: found.i, k: found.k });
+    }
+    else if (explicitAccent) messages.push({ message: 'No section could take the high point without breaking the Abstandsflächen; the buildings keep their storeys.' });
+  }
+  const sectionArea = (i: number, k: number) => polylineLength(best.buildings[i].blocks[k].centerline) * best.buildings[i].width;
+  const gfaNow = () => blockFloors.reduce((s, fl, i) => s + fl.reduce((t, f, k) => t + f * sectionArea(i, k), 0), 0);
+  const gfaBefore = best.buildings.reduce((s, b, i) => s + b.blocks.reduce((t, _, k) => t + best.floors[i] * sectionArea(i, k), 0), 0);
+  const assembleAll = (): AssembledBuilding[] => {
+    const counter = emptyCounter();
+    return best.buildings.map((b, i) =>
+      assembleBuilding({
+        id: ids[i],
+        points: b.points.map(toWorld),
+        width: b.width,
+        blocks: segBlocksToSpecs(b.blocks, best.floors[i], toWorld, b.shape !== 'point').map((bs, k) => {
+          const withFloors = { ...bs, numberOfFloors: blockFloors[i][k] ?? bs.numberOfFloors };
+          return inputs.roof && inputs.roof.type !== 'flat' ? { ...withFloors, roof: inputs.roof } : withFloors;
+        }),
+        firstFloorHeight: inputs.firstFloorHeight,
+        floorHeight: inputs.floorHeight,
+        targetUnitDistribution: inputs.targetUnitDistribution,
+        cfg,
+        counter,
+        courtyardHint,
+      }),
+    );
+  };
+  let assembled = assembleAll();
+  if ((staggered || accents.length) && rules.enabled) {
+    // staggered sections may be taller than the checked layout: re-check the Abstandsflächen with the real section
+    // heights and lower the raised sections of violating buildings until the result is not worse than before
+    const check = () =>
+      checkSetbacks(
+        assembled
+          .map((a) => buildingSolid(a.building)!)
+          .filter(Boolean)
+          .map((x) => (joinedByGarage(inputs) ? { ...x, group: 'garage' } : x)),
+        plotW,
+        rules,
+        0.5,
+        existingW,
+      );
+    const base = enforcedRemaining;
+    for (let iter = 0; iter < 40; iter++) {
+      const c = check();
+      if (c.violations <= base) break;
+      const bad = new Set(c.areas.filter((a) => !a.ok).map((a) => a.buildingId));
+      let changed = false;
+      best.buildings.forEach((_, i) => {
+        if (!bad.has(ids[i])) return;
+        const fl = blockFloors[i];
+        let k = -1;
+        for (let j = 0; j < fl.length; j++) if (fl[j] > best.floors[i] && (k < 0 || fl[j] > fl[k])) k = j;
+        if (k >= 0) {
+          fl[k]--;
+          changed = true;
+        }
+      });
+      if (!changed) break;
+      assembled = assembleAll();
+    }
+  }
+  if (accents.length && inputs.accentFloors) {
+    // explicit high point: the other sections keep their storeys
+    if (accents.some((a) => blockFloors[a.i][a.k] !== Math.round(inputs.accentFloors!)))
+      messages.push({ message: `High point with ${Math.max(...accents.map((a) => blockFloors[a.i][a.k]))} storeys instead of ${Math.round(inputs.accentFloors)} – limited by the Abstandsflächen or the max. height.` });
+    else messages.push({ message: `High point with ${Math.round(inputs.accentFloors)} storeys.` });
+    assembled = assembleAll();
+  } else if (accents.length) {
+    // keep the floor area: lower the other sections (tallest first, not below the min. storeys) by the surplus over
+    // the previous floor area – or over the target, if the high point helps to reach it
+    const { lo } = floorBounds(inputs);
+    const allowed = Math.max(gfaBefore, Math.min(T, gfaNow()));
+    const isAccent = (i: number, k: number) => accents.some((a) => a.i === i && a.k === k);
+    for (let guard = 0; guard < 400 && gfaNow() > allowed + 1; guard++) {
+      let bi = -1;
+      let bk = -1;
+      blockFloors.forEach((fl, i) =>
+        fl.forEach((f, k) => {
+          if (isAccent(i, k) || f <= lo) return;
+          if (bi < 0 || f > blockFloors[bi][bk] || (f === blockFloors[bi][bk] && sectionArea(i, k) < sectionArea(bi, bk))) {
+            bi = i;
+            bk = k;
+          }
+        }),
+      );
+      if (bi < 0) break;
+      // stop before overshooting below the target by more than half a section storey
+      if (gfaNow() - sectionArea(bi, bk) < allowed - sectionArea(bi, bk) / 2) break;
+      blockFloors[bi][bk]--;
+    }
+    // the others are already at the min. storeys: lower the high point itself until the surplus is ≤ 8 %
+    for (const a of accents) {
+      const others0 = blockFloors.flatMap((fl, i) => fl.filter((_, k) => !isAccent(i, k)));
+      while (gfaNow() > allowed * 1.08 && blockFloors[a.i][a.k] > Math.max(0, ...others0) + 1) blockFloors[a.i][a.k]--;
+    }
+    const top = accents.map((a) => blockFloors[a.i][a.k]);
+    const others = blockFloors.flatMap((fl, i) => fl.filter((_, k) => !isAccent(i, k)));
+    if (top.some((t) => t > Math.max(0, ...others))) {
+      assembled = assembleAll();
+      messages.push({ message: `High point with ${Math.max(...top)} storeys; the other sections were lowered to keep the floor area.` });
+    }
+  }
+  if (accents.length && inputs.accentShape === 'point') {
+    // high point as a point house: the raised section becomes a free-standing rectangular tower with an inner
+    // core, deepened towards the courtyard where the Abstandsflächen allow it; the rest of the block keeps its sections
+    const violations = () =>
+      rules.enabled
+        ? checkSetbacks(
+            mergeComplexes(assembled.map((a) => buildingSolid(a.building)!).filter(Boolean)).map((x) => (joinedByGarage(inputs) ? { ...x, group: 'garage' } : x)),
+            plotW,
+            rules,
+            0.5,
+            existingW,
+          ).violations
+        : 0;
+    for (const a of [...accents].sort((x, y) => y.i - x.i)) {
+      const before = assembled;
+      const v0 = violations();
+      let done = false;
+      for (const extend of [undefined, 4, 0] as (number | undefined)[]) {
+        try {
+          const r = sectionToTower(before[a.i].building, a.k, { newId: () => rng.uuid(), extend });
+          assembled = [...before.slice(0, a.i), ...r.buildings, ...before.slice(a.i + 1)];
+          if (violations() <= v0) {
+            messages.push({ message: `High point as a point house (${r.tower.building.detailing.type === 'detailed' ? (r.tower.building.footprint as { width: number }).width.toFixed(0) : '–'} m deep, inner core).` });
+            done = true;
+            break;
+          }
+        } catch {
+          /* keep the section */
+        }
+      }
+      if (!done) {
+        assembled = before;
+        messages.push({ message: 'The high point could not become a point house without breaking the Abstandsflächen; it stays a section of the block.' });
+      }
+    }
+  }
+  if (staggered) messages.push({ message: 'Section heights were staggered after the neighbouring buildings.' });
+  {
+    // high-rise limit (SächsBO § 2 (4) Nr. 1): flag sections whose top floor level exceeds 22 m
+    const maxN = Math.max(0, ...blockFloors.flat());
+    if (topFloorLevel(maxN, inputs.firstFloorHeight, inputs.floorHeight) > HIGH_RISE_LEVEL)
+      messages.push({
+        message: `High-rise: sections with ${maxN} storeys have their top floor level above 22 m – high-rise rules apply (e.g. a second structural escape route).`,
+      });
+  }
+  const objects: PlotraObject[] = assembled.map((a) => a.building);
+  const units = assembled.reduce((s, a) => s + a.plans.reduce((t, p) => t + p.units.length, 0), 0);
+
+  // parking: demand = units × parking ratio; surface parking on the free land and/or an underground garage
+  // (layout as the ground parking, cores and ramp, limited levels); target vs. provided as a message
+  const blocked: V[][] = [];
+  const sol = inputs.parkingSolution ?? [];
+  const planned = !!inputs.plannedParking;
+  const wantSurface = planned && sol.includes('groundParking');
+  const wantGarage = planned && (sol.includes('undergroundParking') || sol.includes('parkingGarage'));
+  const required = units > 0 && inputs.targetParkingRatio > 0 ? Math.ceil(units * inputs.targetParkingRatio) : 0;
+  const ptype = wantSurface || wantGarage ? null : chooseParkingType(inputs, zoneArea, frame.rotation);
+  if (required > 0 && (wantSurface || wantGarage)) {
+    const lp = { spotAngle: 90, spotWidth: 2.5, spotDepth: 5, aisleWidth: 6.5, ...(inputs.parkingLayout ?? {}) };
+    const toLocal = (p: V): V => rotate(sub(p, frame.position), -frame.rotation);
+    let provided = 0;
+    let firstObj = true;
+    const push = (polyLocal: V[], props: Record<string, unknown>, extra?: (rel: (p: V) => V) => Record<string, unknown>) => {
+      const world = polyLocal.map(toWorld);
+      const center = roundPt(centroid(world), 3);
+      const rel = (p: V) => roundPt(sub(toWorld(p), center), 3);
+      objects.push({
+        id: rng.uuid(),
+        type: 'parking',
+        footprint: { type: 'polygon', polygon: world.map((p) => roundPt(sub(p, center), 3)) },
+        transformation: { position: center, rotation: 0 },
+        properties: { isLocked: false, isVisible: true, ...props, ...(extra ? extra(rel) : {}), ...(firstObj ? { requiredSpots: required } : {}) } as Parking['properties'],
+      } as Parking);
+      firstObj = false;
+    };
+    if (wantSurface) {
+      const sp = planSurfaceParking(zone, best.buildings.flatMap((b) => b.parts.map((p) => p.quad)), required, lp);
+      for (const poly of sp.polygons)
+        push(poly, { type: 'ground-parking', name: 'Surface parking', areaPerParkingSpot: global.parkingConfig.parkingSizeGround, ...lp });
+      provided += sp.spots;
+      blocked.push(...sp.polygons); // no trees on the parking
+    }
+    if (wantGarage && provided < required) {
+      // cores of the planned buildings (staircase meshes, ground floor) in the zone frame
+      const cores: V[][] = [];
+      for (const a of assembled) {
+        const d = a.building.detailing;
+        if (d.type !== 'detailed') continue;
+        const pos = a.building.transformation.position;
+        for (const m of d.meshDatas ?? []) {
+          if (m.properties?.type !== 'staircase') continue;
+          const q = m.mesh.positions;
+          if (q.length < 12) continue;
+          const quad = [0, 1, 2, 3].map((k) => toLocal({ x: q[k * 3] + pos.x, y: q[k * 3 + 1] + pos.y }));
+          const c = centroid(quad);
+          if (!cores.some((k) => dist(centroid(k), c) < 0.5)) cores.push(quad);
+        }
+      }
+      const streets = (rules.streets ?? []).map((s) => [s.a, s.b] as [V, V]);
+      const maxLevels = Math.max(1, Math.min(6, Math.round(inputs.maxUndergroundLevels ?? 2)));
+      // sized to the demand: under the buildings, cut back if they give more than needed, beyond them (within the zone) if less
+      const g = planGarageSized(zone, best.buildings.flatMap((b) => b.parts.map((p) => p.quad)), cores, streets, required - provided, maxLevels, lp);
+      if (g) {
+        const area = polygonArea(g.polygon);
+        push(
+          g.polygon,
+          {
+            type: 'underground-parking',
+            name: 'Underground garage',
+            numberOfStoreys: g.levels,
+            // area per spot from the planned layout → the area rule of the statistics gives the planned spots
+            areaPerParkingSpot: Math.round((area / g.spotsPerLevel) * 1000) / 1000,
+            ...lp,
+          },
+          (rel) => ({ garage: { ramp: g.ramp ? g.ramp.map(rel) : null, cores: g.cores.map((k) => k.map(rel)), spotsPerLevel: g.spotsPerLevel, maxLevels, limited: g.limited } }),
+        );
+        provided += g.spots;
+        if (g.limited) messages.push({ message: `Parking: the underground garage is limited to ${maxLevels} level(s).` });
+        if (!g.ramp) messages.push({ message: 'Parking: no place for the garage ramp was found; please add it manually.' });
+      }
+    }
+    messages.push({ message: `Parking: ${provided} of ${required} required spots provided.` });
+  } else if (ptype && units > 0) {
+    const spots = units * inputs.targetParkingRatio;
+    const spotSize = global.parkingConfig.parkingSizeUnderGround;
+    const placed = placeParking(zone, best.buildings, ptype, spots * spotSize);
+    if (placed) {
+      if (ptype === 'elevated-courtyard-parking') blocked.push(placed.polygon);
+      const world = placed.polygon.map(toWorld);
+      const c = centroid(world);
+      const center = roundPt(c, 3);
+      const parking: Parking = {
+        id: rng.uuid(),
+        type: 'parking',
+        footprint: { type: 'polygon', polygon: world.map((p) => roundPt(sub(p, center), 3)) },
+        transformation: { position: center, rotation: 0 },
+        properties: {
+          isLocked: false,
+          isVisible: true,
+          type: ptype,
+          name: ptype === 'underground-parking' ? 'Underground parking' : 'Elevated courtyard parking',
+          areaPerParkingSpot: spotSize,
+          numberOfStoreys: placed.storeys,
+        },
+      };
+      objects.push(parking);
+    }
+  }
+
+  // trees
+  const footprint = best.buildings.reduce((s, b) => s + b.perFloor, 0);
+  const free = zoneArea - footprint;
+  const count = Math.max(0, Math.floor(free / PLAN.treeAreaPerTree));
+  for (const p of placeTrees(zone, best.buildings, blocked, count, rng)) {
+    const t: Tree = {
+      id: rng.uuid(),
+      type: 'tree',
+      transformation: { position: roundPt(toWorld(p), 3), rotation: 0 },
+      properties: { isLocked: false, isVisible: true },
+    };
+    objects.push(t);
+  }
+  return { objects, messages, ok: true };
+}
+
+/** /compute/generate-on-parcel */
+export function generateOnParcel(req: GenerateOnParcelRequest): ComputeResult {
+  const zone = req.generativeZone;
+  if (!zone?.footprint?.polygon || zone.footprint.polygon.length < 3) {
+    return { plotraObjects: [], messages: [{ message: TOO_SMALL_MESSAGE }], success: false };
+  }
+  const inputs = resolveInputs(req.inputs);
+  if (inputs.stayBelowHighRise) {
+    // every section below the high-rise limit: cap the storeys (and the height) accordingly
+    const nMax = maxStoreysBelowHighRise(inputs.firstFloorHeight, inputs.floorHeight);
+    inputs.averageNumberOfFloorsMax = Math.min(inputs.averageNumberOfFloorsMax, nMax);
+    inputs.averageNumberOfFloorsMin = Math.min(inputs.averageNumberOfFloorsMin, nMax);
+    inputs.maxHeight = Math.min(inputs.maxHeight, inputs.firstFloorHeight + (nMax - 1) * inputs.floorHeight + 0.01);
+  }
+  // Plot edges bordering public streets (zone.properties.streetHalfWidths, one value per polygon edge)
+  const halves = (zone.properties as { streetHalfWidths?: number[] }).streetHalfWidths;
+  if (inputs.setbackRules?.enabled && Array.isArray(halves) && halves.some((h) => h > 0)) {
+    const P = zone.footprint.polygon;
+    inputs.setbackRules = {
+      ...inputs.setbackRules,
+      streets: P.map((a, i) => ({ a: { x: a.x, y: a.y }, b: { x: P[(i + 1) % P.length].x, y: P[(i + 1) % P.length].y }, half: Number(halves[i]) || 0 })).filter((s) => s.half > 0),
+    };
+  }
+  const global = resolveGlobalInputs(req.globalInputs);
+  const seed = req.seed ?? hashString(zone.id ?? 'zone');
+  // Per-click variants – the score tolerance within which another layout may be chosen (0 = always the best)
+  const variation = Math.max(0, Math.min(0.3, req.variation ?? 0));
+  const rng = createRng(seed);
+  const frame: ZoneFrame = { position: { x: zone.transformation?.position?.x ?? 0, y: zone.transformation?.position?.y ?? 0 }, rotation: zone.transformation?.rotation ?? 0 };
+  const poly = zone.footprint.polygon.map((p) => ({ x: p.x, y: p.y }));
+  // neighbours in zone coordinates (inverse of the zone frame), only those near the zone
+  const toLocal = (p: V): V => rotate(sub(p, frame.position), -frame.rotation);
+  const localContext = (req.contextBuildings ?? []).map((c) => ({ id: c.id, polygon: c.polygon.map(toLocal), height: c.height }));
+  const existing = contextSolids(localContext, [poly]);
+  // wider radius for building lines and heights along the streets
+  const alignSolids = contextSolids(localContext, [poly], 100);
+  const alignPolys = alignSolids.map((e) => e.parts[0].quad);
+  const heightRefs = alignSolids.map((e) => ({ polygon: e.parts[0].quad, height: e.parts[0].height }));
+
+  if (inputs.siteDivisionActive) {
+    const parts = subdividePolygon(poly, inputs.typicalBlockSideLengthBot, inputs.typicalBlockSideLengthTop, inputs.streetWidth);
+    const total = polygonArea(poly);
+    const sumParts = parts.reduce((s, p) => s + polygonArea(p), 0) || 1;
+    const scaled = { ...inputs, targetFloorAreaRatio: (inputs.targetFloorAreaRatio * total) / sumParts };
+    const objects: PlotraObject[] = [];
+    const messages: ComputeMessage[] = [];
+    let any = false;
+    for (const p of parts) {
+      const r = generateZone(p, scaled, global, frame, rng, existing, alignPolys, heightRefs, variation);
+      if (r.ok) any = true;
+      objects.push(...r.objects);
+      for (const m of r.messages) if (!messages.some((x) => x.message === m.message)) messages.push(m);
+    }
+    if (any) return { plotraObjects: objects, messages: messages.filter((m) => m.message !== TOO_SMALL_MESSAGE), success: true };
+    return { plotraObjects: [], messages: [{ message: TOO_SMALL_MESSAGE }], success: false };
+  }
+  const r = generateZone(poly, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation);
+  return { plotraObjects: r.objects, messages: r.messages, success: r.ok };
+}
+
+// ---------------------------------------------------------------------------
+// regenerate / generate-on-block / create-detailed-building
+
+function centerlineFromFootprint(fp: PolylineFootprint): V[] {
+  const pts = fp.points.map((p) => ({ x: p.x, y: p.y }));
+  const w = fp.width;
+  if (fp.alignment === 'left') return offsetPolyline(pts, -w / 2);
+  if (fp.alignment === 'right') return offsetPolyline(pts, w / 2);
+  return pts;
+}
+
+function isClosed(pts: V[]): boolean {
+  return pts.length > 3 && dist(pts[0], pts[pts.length - 1]) < 0.05;
+}
+
+function resegment(
+  pts: V[],
+  width: number,
+  floors: number,
+  global: GlobalInputs,
+  gables: { start: boolean; end: boolean },
+  template?: Partial<BlockSpec>,
+): BlockSpec[] | null {
+  const closed = isClosed(pts);
+  const ring = closed ? pts.slice(0, -1) : pts;
+  const segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables);
+  if (!segs) return null;
+  return segBlocksToSpecs(segs, floors, (p) => p, true).map((b) => ({ ...template, ...b, floorFunctionIds: template?.floorFunctionIds }));
+}
+
+function relayoutBuilding(
+  b: Building,
+  blockSpecs: BlockSpec[],
+  points: V[],
+  width: number,
+  global: GlobalInputs,
+  distribution = b.targets?.targetUnitDistribution,
+  heights?: { first: number; floor: number },
+): Building {
+  const det = b.detailing as DetailedDetailing;
+  const first = heights?.first ?? det.blocks?.[0]?.firstFloorHeight ?? 4;
+  const floor = heights?.floor ?? det.blocks?.[0]?.floorHeight ?? 3.2;
+  const res = assembleBuilding({
+    id: b.id,
+    points,
+    width,
+    blocks: blockSpecs,
+    firstFloorHeight: first,
+    floorHeight: floor,
+    targetUnitDistribution: distribution ?? resolveInputs({}).targetUnitDistribution,
+    cfg: global.blockPlanConfig,
+    position: { x: 0, y: 0 },
+    properties: b.properties,
+    facadeAlignment: det.facadeAlignment,
+    rotation: b.transformation.rotation ?? 0,
+  }).building;
+  res.transformation = { position: { ...b.transformation.position }, rotation: b.transformation.rotation ?? 0 };
+  const fp = res.footprint as PolylineFootprint;
+  if (b.footprint.type === 'polyline' && b.footprint.alignment !== 'center') {
+    // keep the user's reference line and alignment
+    fp.points = b.footprint.points.map((p) => ({ ...p }));
+    fp.alignment = b.footprint.alignment;
+  }
+  return res;
+}
+
+/** /compute/regenerate-building */
+export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResult {
+  const b = req.building;
+  const global = resolveGlobalInputs(req.userProjectDefaults);
+  const opts = req.options ?? {};
+  const cp = opts.changedParameter;
+  const fp = (opts.editedFootprint ?? b.footprint) as PolylineFootprint;
+  if (!fp || fp.type !== 'polyline') {
+    return { plotraObjects: [b], messages: [{ message: 'Only polyline buildings can be regenerated.' }], success: false };
+  }
+  const det: DetailedDetailing =
+    b.detailing?.type === 'detailed' ? (b.detailing as DetailedDetailing) : { type: 'detailed', blocks: [], facadeAlignment: 'left' };
+  const blocks = det.blocks ?? [];
+  const params = new Map((req.blockPlanGenerationParamsList ?? []).map((p) => [p.blockIndex, p]));
+  const first = blocks[0];
+  const floors = blocks.length ? Math.max(...blocks.map((x) => x.numberOfFloors)) : 6;
+  const heights = { first: first?.firstFloorHeight ?? 4, floor: first?.floorHeight ?? 3.2 };
+  const width = fp.width > 0 ? fp.width : 13;
+  const centerline = centerlineFromFootprint(fp);
+  const distribution = opts.targetUnitDistribution ?? b.targets?.targetUnitDistribution;
+  const workBuilding: Building = { ...b, footprint: fp, targets: { ...(b.targets ?? {}), targetUnitDistribution: distribution } };
+
+  const geometryChanged =
+    !!opts.editedFootprint || cp === 'width' || cp === 'alignment' || cp === 'reference_line' || cp === 'orientation' || blocks.length === 0;
+  let specs: BlockSpec[] | null;
+  if (geometryChanged) {
+    const p0 = params.get(0);
+    const pl = params.get(blocks.length - 1);
+    specs = resegment(centerline, width, floors, global, { start: p0?.isStartGable ?? true, end: pl?.isEndGable ?? true }, {
+      floorFunctionIds: first?.floorFunctionIds,
+      roof: first?.roof,
+    });
+    if (!specs) {
+      return { plotraObjects: [b], messages: [{ message: 'The building is too short for a block plan.' }], success: false };
+    }
+    // Keep the section heights when the footprint is edited (lengthened, a corner moved …): every new section
+    // takes storeys, uses and roof of the old section nearest to it – instead of the building's highest storey count
+    if (blocks.length) {
+      const segDist = (p: V, cl: V[]) => {
+        let m = Infinity;
+        for (let i = 0; i + 1 < cl.length; i++) {
+          const a = cl[i];
+          const ab = sub(cl[i + 1], a);
+          const t = Math.max(0, Math.min(1, dot(sub(p, a), ab) / Math.max(dot(ab, ab), 1e-9)));
+          m = Math.min(m, dist(p, add(a, mul(ab, t))));
+        }
+        return m;
+      };
+      const mid = (cl: V[]) => {
+        const L = polylineLength(cl);
+        let acc = 0;
+        for (let i = 0; i + 1 < cl.length; i++) {
+          const l = dist(cl[i], cl[i + 1]);
+          if (acc + l >= L / 2 && l > 0) return add(cl[i], mul(sub(cl[i + 1], cl[i]), (L / 2 - acc) / l));
+          acc += l;
+        }
+        return cl[0];
+      };
+      specs = specs.map((sp) => {
+        const m = mid(sp.centerline);
+        let best = blocks[0];
+        let bd = Infinity;
+        for (const bl of blocks) {
+          const d = segDist(m, bl.centerline);
+          if (d < bd) {
+            bd = d;
+            best = bl;
+          }
+        }
+        return {
+          ...sp,
+          numberOfFloors: best.numberOfFloors,
+          floorFunctionIds: adjustFloorFunctions(best.floorFunctionIds, best.numberOfFloors),
+          roof: best.roof ?? sp.roof,
+          zOffset: best.zOffset ?? sp.zOffset,
+        };
+      });
+    }
+  } else {
+    const n = blocks.length;
+    specs = blocks.map((bl, i) => {
+      const p = params.get(i);
+      return {
+        centerline: bl.centerline.map((q) => ({ x: q.x, y: q.y })),
+        typologyId: bl.typologyId,
+        variantId: cp === 'unit_mix' ? undefined : bl.variantId,
+        allowFamilyChange: cp === 'unit_mix' && !bl.typologyId.endsWith('_corner'),
+        startGable: p?.isStartGable ?? (i === 0 && !isClosed(centerline)),
+        endGable: p?.isEndGable ?? (i === n - 1 && !isClosed(centerline)),
+        corner: bl.centerline.length >= 3,
+        numberOfFloors: bl.numberOfFloors,
+        floorFunctionIds: adjustFloorFunctions(bl.floorFunctionIds, bl.numberOfFloors),
+        isFlipped: bl.isFlipped,
+        isMirrored: bl.isMirrored,
+        zOffset: bl.zOffset,
+        floorsBelowLevelZero: bl.floorsBelowLevelZero,
+        roof: bl.roof,
+        covered: bl.coveredSides,
+      };
+    });
+  }
+  const out = relayoutBuilding(workBuilding, specs, centerline, width, global, distribution, heights);
+  if (geometryChanged) {
+    (out.footprint as PolylineFootprint).points = fp.points.map((p) => ({ x: p.x, y: p.y }));
+    (out.footprint as PolylineFootprint).alignment = fp.alignment;
+    (out.footprint as PolylineFootprint).width = width;
+  }
+  return { plotraObjects: [out], messages: [], success: true };
+}
+
+/** /compute/generate-on-block – re-plan the building honouring the (possibly changed) typology of one block. */
+export function generateOnBlock(req: GenerateOnBlockRequest): ComputeResult {
+  const p = req.blockPlanGenerationParams;
+  const list = p ? [p] : [];
+  return regenerateBuilding({ building: req.building, blockPlanGenerationParamsList: list, userProjectDefaults: req.userProjectDefaults, options: { changedParameter: 'detailing' } });
+}
+
+/** /compute/create-detailed-building */
+export function createDetailedBuilding(req: CreateDetailedBuildingRequest): ComputeResult {
+  const spec = req.buildingSpecification;
+  const global = resolveGlobalInputs({ blockPlanConfig: spec.blockPlanConfig });
+  let width = 13;
+  let pts: V[];
+  if (req.footprint.type === 'polyline') {
+    width = req.footprint.width > 0 ? req.footprint.width : 13;
+    pts = centerlineFromFootprint(req.footprint);
+  } else {
+    pts = [...ensureCCW(req.footprint.polygon)];
+    pts.push({ ...pts[0] });
+  }
+  if (spec.isClosed && !isClosed(pts)) pts = [...pts, { ...pts[0] }];
+  const floors = Math.max(1, Math.round(spec.numberOfFloors));
+  const specs = resegment(pts, width, floors, global, { start: spec.startIsGable, end: spec.endIsGable }, {
+    floorFunctionIds: spec.floorFunctionIds,
+    roof: spec.roof,
+  });
+  if (!specs) return { plotraObjects: [], messages: [{ message: 'The building is too short for a block plan.' }], success: false };
+  const rng = createRng(req.seed ?? hashString(JSON.stringify(req.footprint)));
+  const res = assembleBuilding({
+    id: rng.uuid(),
+    points: pts,
+    width,
+    blocks: specs,
+    firstFloorHeight: spec.firstFloorHeight,
+    floorHeight: spec.floorHeight,
+    targetUnitDistribution: spec.targetUnitDistribution,
+    cfg: global.blockPlanConfig,
+    position: { x: 0, y: 0 },
+    rotation: req.transformation.rotation ?? 0,
+  }).building;
+  res.transformation = { position: { ...req.transformation.position, z: req.transformation.position.z ?? 0 }, rotation: req.transformation.rotation ?? 0 };
+  if (req.footprint.type === 'polyline') {
+    const fp = res.footprint as PolylineFootprint;
+    fp.points = req.footprint.points.map((p) => ({ ...p }));
+    fp.alignment = req.footprint.alignment;
+  }
+  return { plotraObjects: [res], messages: [], success: true };
+}
+
+export { round, mul };

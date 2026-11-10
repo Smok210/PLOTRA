@@ -1,0 +1,47 @@
+<script lang="ts">
+  import AuthLayout from './AuthLayout.svelte';
+  import Button from '../../components/ui/Button.svelte';
+  import { t } from '../../lib/i18n/index.svelte';
+</script>
+
+<AuthLayout title={t("You're all set!")} subtitle={t('Your PLOTRA account is ready.')}>
+  <div class="ring" aria-hidden="true">
+    <svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" /><path d="m15 27 7 7 15-15" /></svg>
+  </div>
+  <Button variant="primary" stretch href="/">{t('Start using PLOTRA')}</Button>
+</AuthLayout>
+
+<style>
+  .ring {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 1rem;
+  }
+  svg {
+    width: 64px;
+    height: 64px;
+    fill: none;
+    stroke: var(--green-500);
+    stroke-width: 3;
+    stroke-linecap: round;
+  }
+  circle {
+    stroke-dasharray: 160;
+    animation: ring-pop 0.42s ease-out;
+  }
+  path {
+    stroke-dasharray: 40;
+    stroke-dashoffset: 0;
+    animation: mark-draw 0.42s 0.2s ease-out backwards;
+  }
+  @keyframes ring-pop {
+    from {
+      stroke-dashoffset: 160;
+    }
+  }
+  @keyframes mark-draw {
+    from {
+      stroke-dashoffset: 40;
+    }
+  }
+</style>

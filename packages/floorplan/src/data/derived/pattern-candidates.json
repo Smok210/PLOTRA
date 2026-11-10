@@ -1,0 +1,123 @@
+{
+ "attribution_de": "3C-SD, Carlone, Albrecht, Huhnt (TU Berlin), doi:10.14279/depositonce-26718, Lizenz CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); auf Basis von Swiss Dwellings v3.0.0 (Archilyse AG, CC BY 4.0); verändert: Raumzerlegung gelesen (eigener Leser, sd-plan 1.0), Flächen über `origin` den Swiss-Dwellings-Flächen und Raumtypen zugeordnet (dominanter Ursprung nach Fläche), Wände, Öffnungen, Fassade und öffentliche Erschließung als Geschossgraph ausgewertet und zu Quantilen/Häufigkeiten über ≥ 10 Belege aus ≥ 3 Sites verdichtet. | Swiss Dwellings v3.0.0, Archilyse AG / Standfest et al., doi:10.5281/zenodo.7788422, Lizenz CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); verändert: Raumtypen auf BKG-H abgebildet (datapipeline/config/mapping.yaml), gefiltert (M1–M3), Zugangsgraphen DE-normalisiert und mit den Regeln der App zertifiziert, Wohnungen auf Wandachsen im 125-mm-Raster guillotiniert und zu parametrischen Grammatiken mit Größenspannen (Quantile über ≥ 10 Belege aus ≥ 3 Sites) verdichtet.",
+ "candidates": [],
+ "counts": {
+  "candidates": 0,
+  "candidatesByLevel": {},
+  "clusters": {
+   "A": 218,
+   "A2": 1064,
+   "B": 279
+  },
+  "clustersP1": {
+   "A": 0,
+   "A2": 2,
+   "B": 2
+  },
+  "input": 24123,
+  "mined": 2134,
+  "minedBoundByZi": {
+   "1": 37,
+   "2": 197,
+   "3": 187,
+   "4": 39
+  },
+  "minedByZi": {
+   "1": 247,
+   "2": 495,
+   "3": 958,
+   "4": 414,
+   "5": 20
+  },
+  "rejectedByAppCheck": 0
+ },
+ "dataSources": [
+  {
+   "attribution_de": "3C-SD, Carlone, Albrecht, Huhnt (TU Berlin), doi:10.14279/depositonce-26718, Lizenz CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); auf Basis von Swiss Dwellings v3.0.0 (Archilyse AG, CC BY 4.0); verändert: Raumzerlegung gelesen (eigener Leser, sd-plan 1.0), Flächen über `origin` den Swiss-Dwellings-Flächen und Raumtypen zugeordnet (dominanter Ursprung nach Fläche), Wände, Öffnungen, Fassade und öffentliche Erschließung als Geschossgraph ausgewertet und zu Quantilen/Häufigkeiten über ≥ 10 Belege aus ≥ 3 Sites verdichtet.",
+   "changes_de": "Raumzerlegung gelesen (eigener Leser, sd-plan 1.0), Flächen über `origin` den Swiss-Dwellings-Flächen und Raumtypen zugeordnet (dominanter Ursprung nach Fläche), Wände, Öffnungen, Fassade und öffentliche Erschließung als Geschossgraph ausgewertet und zu Quantilen/Häufigkeiten über ≥ 10 Belege aus ≥ 3 Sites verdichtet.",
+   "creator": "Carlone, Antonio; Albrecht, Lenz; Huhnt, Wolfgang (TU Berlin)",
+   "doi": "10.14279/depositonce-26718",
+   "doiUrl": "https://doi.org/10.14279/depositonce-26718",
+   "id": "3CSD",
+   "licence": "CC-BY-4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "shippable": true,
+   "title": "3C-SD: From overlapping layers with gaps to geometrically and topologically consistent, correct and complete floor plans, demonstrated on the Swiss Dwellings Dataset",
+   "url": "https://depositonce.tu-berlin.de/items/f10c99ea-71a9-4765-8b8e-f2aeb58f46a9",
+   "version": "1.0"
+  },
+  {
+   "attribution_de": "Swiss Dwellings v3.0.0, Archilyse AG / Standfest et al., doi:10.5281/zenodo.7788422, Lizenz CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); verändert: Raumtypen auf BKG-H abgebildet (datapipeline/config/mapping.yaml), gefiltert (M1–M3), zu Quantilen/Häufigkeiten über ≥ 10 Belege aus ≥ 3 Sites verdichtet (auch je Kategorie einer Häufigkeitsverteilung; seltene Kategorien als „andere“).",
+   "changes_de": "Raumtypen auf BKG-H abgebildet (datapipeline/config/mapping.yaml), gefiltert (M1–M3), zu Quantilen/Häufigkeiten über ≥ 10 Belege aus ≥ 3 Sites verdichtet (auch je Kategorie einer Häufigkeitsverteilung; seltene Kategorien als „andere“).",
+   "creator": "Archilyse AG / Standfest et al.",
+   "doi": "10.5281/zenodo.7788422",
+   "doiUrl": "https://doi.org/10.5281/zenodo.7788422",
+   "id": "SDv3",
+   "licence": "CC-BY-4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "shippable": true,
+   "title": "Swiss Dwellings v3.0.0",
+   "url": "https://zenodo.org/records/7788422",
+   "version": "3.0.0"
+  }
+ ],
+ "guardrails_de": "P1: nur Grammatiken mit Größenspannen aus Clustern mit n ≥ 10 Belegen aus ≥ 3 Sites; Maße sind Quantile über alle Belege, auf 125 mm gerundet. Keine Koordinaten, Plan-, Wohnungs- oder Flächen-IDs einzelner Pläne (Belege nur intern unter datapipeline/out/internal, P3). P2: kein Abgleich gegen gespeicherte Pläne zur Laufzeit – ein Kandidat läuft durch dieselbe Ableitung wie ein Handmuster. P4: source_de nennt nur den Cluster. Quellen: nur CC BY 4.0 (3C-SD, SD v3), nie MSD. FTO-Vorbehalt: architektur-generator §8.3 F1/F7.",
+ "licence": "CC-BY-4.0",
+ "method_de": {
+  "frame": "Musterrahmen der App: Tagseite (Fassade des Wohnraums) = S, Eingang bevorzugt W; along = x parallel zur Tagfassade, across = y ab der Tagseite. Bänder (across) fest, Teilungen along spiegelbar.",
+  "prior": "−ln(Anteil des Clusters an der Mining-Menge des Zi), je Zi auf [0 ; 0,1] skaliert",
+  "requires": "Eingangsseite, Fassaden-Konfiguration, Breite/Tiefe in [p10 − 1 Raster ; p90 + 1 Raster] (125 mm), angehoben auf das Mindestmaß der Grammatik",
+  "sizes": "SizeSpec je Kind: min = max(DE-Mindestbreite, p20 · f), pref = p50 · f, max = p80 · f, Kind mit größtem Median = rest (max = p90 · f); f = f_z (DE-Faktor) für Längen, 1 für Breiten; Maße Wandachse zu Wandachse."
+ },
+ "pipeline": {
+  "bridge": {
+   "instanceProfile": {
+    "mode": "standard",
+    "profileHash": "01d270f0",
+    "rulesVersion": "1.3.0",
+    "state": "SN"
+   },
+   "node": "v26.13.0",
+   "tool": "app/scripts/certify-external.mjs + datapipeline/tools/mine-bridge.mjs"
+  },
+  "floorVersion": 1,
+  "holdout": {
+   "rule_de": "Standorte mit u(sha256(salt + ':' + Standortnummer)) < share ausgeschlossen (RFC 014 E1)",
+   "salt": "bkgh-holdout/1",
+   "share": 0.15
+  },
+  "inputsSha256": {
+   "3csd.archive": "8663c44a1c810091bbc9adf6ba89043b75a19ba0bc9d56e6ac1f933e2d0013ba",
+   "3csd.plans": "abadf7eb10b0ecd3008c9dc9865e57f8b98bae0a1c3cd90461761d969ef39ef2",
+   "cache3csd": "a7980e16cfad9e829e12d8e011f11c36630e83359f9594264821af0e70934219",
+   "rules.json": "3e1a0002c4e12351968bea2db4ece93c1a565d8e304cc1e52b99cca946c42775",
+   "sdv3.cache.apartments": "c3979d2711a599dde86e550ee8357319ed39590bb39e7274db4e9e68de33da37",
+   "sdv3.cache.rooms": "5f160cfc0ae02f23767989f4cae6b77d07ffcc8f389ff16f5298456d2e510335",
+   "state-profiles.json": "d85d197023808374ed1ea9f1906034f298f4c491191ee22bd9fdb9a90e83ec01"
+  },
+  "miningConfigSha256": "e2b6c1704b7b23e4b43fed4289b66e85f260e8b1348f72d7ff61ad7967cc4038",
+  "miningVersion": 4,
+  "priorsVersion": 4,
+  "rulesVersion": "1.3.0",
+  "version": "0.1.0",
+  "wallThicknessM": {
+   "corridor": 0.224,
+   "inner": 0.14,
+   "outer": 0.35,
+   "party": 0.238
+  },
+  "wallThicknessSource": "research/derived/floor-priors.json walls.*.thicknessRayM.p50"
+ },
+ "prelim": false,
+ "review": {
+  "acceptFile": "patterns-accepted.json",
+  "defaultOn": false,
+  "note_de": "Kandidaten gehen erst nach fachlicher Freigabe durch das Büro in die Standardbibliothek (patterns-accepted.json, §1.2.2 Stufe 3); bis dahin nur über die Option „Datenmuster (ungeprüft, Vorschau)“, standardmäßig aus. Stufe 1 (Vertragsbindung) ist hier geprüft, Stufe 2 (Ableitbarkeit in der Testmatrix) folgt in AP-8.",
+  "option_de": "Datenmuster (ungeprüft, Vorschau)",
+  "status": "ungeprüft"
+ },
+ "schema": "bkgh-pattern-candidates/1",
+ "shippable": true,
+ "source": "3CSD+SDv3",
+ "tdmIntermediate": false
+}

@@ -1,0 +1,336 @@
+// Datenmodell (Feldnamen exakt wie in der API).
+// Bewusst lokal definiert (keine Build-Abhängigkeit zu @plotra/engine), aber feldkompatibel.
+
+export interface Point2 { x: number; y: number }
+export interface Point3 extends Point2 { z: number }
+
+export interface Transformation2D { position: Point2; rotation: number }
+export interface Transformation3D { position: Point2 & { z?: number }; rotation: number }
+
+export type Alignment = 'left' | 'center' | 'right';
+
+export interface PolygonFootprint { type: 'polygon'; polygon: Point2[] }
+export interface PolylineFootprint { type: 'polyline'; points: Point2[]; width: number; alignment: Alignment }
+export type Footprint = PolygonFootprint | PolylineFootprint;
+
+export interface BaseProperties { isLocked: boolean; isVisible: boolean; [k: string]: unknown }
+
+export type Roof =
+  | { type: 'flat' }
+  | { type: 'gable'; angle: number; rotated: boolean }
+  | { type: 'truncatedGable'; angle: number; capHeight: number; rotated: boolean }
+  | { type: 'monopitch'; angle: number; flipped: boolean };
+
+export interface Block {
+  centerline: Point2[];
+  typologyId: string;
+  variantId: string;
+  numberOfFloors: number;
+  floorsBelowLevelZero: number;
+  firstFloorHeight: number;
+  floorHeight: number;
+  isFlipped: boolean | null;
+  isMirrored: boolean | null;
+  zOffset: number;
+  floorFunctionIds: string[];
+  roof?: Roof;
+}
+
+export interface MeshProperties {
+  type: 'block-volume' | 'staircase' | 'commercial' | 'apartment' | 'GFA' | 'GIA' | 'NIA' | string;
+  grossFloorArea?: number;
+  grossInternalArea?: number;
+  netInternalArea?: number;
+  footprintArea?: number;
+  facadeArea?: number;
+  unitTypeName?: string;
+  floorIndex?: number;
+  unitIndex?: number;
+  blockIndex?: number;
+  buildingId?: string;
+}
+
+export interface MeshData {
+  mesh?: { positions: number[]; indices: number[] };
+  properties: MeshProperties;
+  [k: string]: unknown;
+}
+
+export type Detailing =
+  | { type: 'volume'; height: number; functionId: string; roof?: Roof }
+  | { type: 'basic'; floors: { height: number; functionId: string }[]; niaToGfaRatio: number; roof?: Roof }
+  | { type: 'detailed'; blocks: Block[]; facadeAlignment: Alignment; meshDatas?: MeshData[]; lineDatas?: unknown[] };
+
+export interface UnitDistributionEntry { name: string; percentage: number }
+export interface TargetUnitDistribution { targetDistribution: UnitDistributionEntry[] }
+
+export interface BuildingObject {
+  id: string;
+  type: 'building';
+  footprint: Footprint;
+  detailing: Detailing;
+  transformation: Transformation3D;
+  targets?: { targetUnitDistribution?: TargetUnitDistribution };
+  properties: BaseProperties;
+}
+
+export type ZoneType = 'site-boundary' | 'statistics-zone' | 'generative-zone';
+export interface ZoneObject {
+  id: string;
+  type: 'zone';
+  footprint: PolygonFootprint;
+  transformation: Transformation2D;
+  properties: BaseProperties & {
+    type: ZoneType;
+    name: string;
+    offset?: number;
+    /** half width of the public street in front of each polygon edge (0 = neighbour plot), from ALKIS */
+    streetHalfWidths?: number[];
+  };
+}
+
+export type ParkingType = 'ground-parking' | 'parking-house' | 'underground-parking' | 'elevated-courtyard-parking';
+export interface ParkingObject {
+  id: string;
+  type: 'parking';
+  footprint: PolygonFootprint;
+  transformation: Transformation2D;
+  properties: BaseProperties & {
+    type: ParkingType;
+    name: string;
+    areaPerParkingSpot: number;
+    numberOfStoreys?: number;
+    /** ground parking layout: spot width/depth, drive aisle, max spots per middle row, angle, typology */
+    spotWidth?: number;
+    spotDepth?: number;
+    aisleWidth?: number;
+    maxSpotsPerRow?: number | null;
+    spotAngle?: number;
+    typology?: 'perimeter' | 'double-rows' | 'single-row' | 'parallel' | null;
+    /** required spots of the zone (units × parking ratio) on the zone's first generated parking */
+    requiredSpots?: number;
+    /** underground garage planned by the generator (object-relative coordinates) */
+    garage?: { ramp: Point2[] | null; cores: Point2[][]; spotsPerLevel: number; maxLevels: number; limited: boolean };
+  };
+}
+
+export interface TreeObject {
+  id: string;
+  type: 'tree';
+  transformation: Transformation2D;
+  properties: BaseProperties;
+}
+
+export interface RoadObject {
+  id: string;
+  type: 'road';
+  footprint: Footprint;
+  transformation: Transformation2D;
+  properties: BaseProperties & { roadType: 'street' | 'path'; name: string };
+}
+
+export interface ParkObject {
+  id: string;
+  type: 'park';
+  footprint: PolygonFootprint;
+  transformation: Transformation2D;
+  properties: BaseProperties & { name: string };
+}
+
+export interface GenericObject {
+  id: string;
+  type: 'imageOverlay' | 'linearNoise';
+  footprint?: Footprint;
+  transformation: Transformation2D;
+  properties: BaseProperties;
+}
+
+export type PlotraObject = BuildingObject | ZoneObject | ParkingObject | TreeObject | RoadObject | ParkObject | GenericObject;
+
+export interface BlockPlanConfig {
+  outerWallThickness: number;
+  coreSeparatingWallThickness: number;
+  shaftWallThickness: number;
+  unitSeparatingWallThickness: number;
+  landingDepth: number;
+  [k: string]: unknown;
+}
+export interface ParkingConfig {
+  standardParkingDepth: number;
+  standardParkingWidth: number;
+  standardDrivewayDepth: number;
+  parkingSizeGround: number;
+  parkingSizeUnderGround: number;
+  parkingSizeParkingHouse: number;
+  maxParkingRatio: number;
+}
+export interface GlobalInputs { blockPlanConfig: BlockPlanConfig; parkingConfig: ParkingConfig }
+
+export interface Statistic {
+  name: string;
+  displayName: string;
+  value: number;
+  unit: string;
+  decimalPlaces: number;
+  tooltip?: { description: string; imageUrl?: string };
+}
+
+export interface Creator { userId: string; firstName?: string; lastName?: string; email?: string }
+
+export interface Evaluation {
+  _id: string;
+  projectId: string;
+  name: string;
+  statistics?: Statistic[] | Record<string, unknown>;
+  seed?: number;
+  imgUrl?: string;
+  creator?: Creator;
+  createdAt?: string;
+  updatedAt?: string;
+  plotraObjects: PlotraObject[];
+  referencePoint: [number, number];
+  config?: GlobalInputs;
+  checksum?: string;
+  invalid?: boolean;
+  favouriteId?: string;
+}
+
+export interface BuildingFunction { id: string; name: string; color: string }
+
+export interface ProjectMember {
+  _id: string;
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  role: { _id: string; name: string };
+  isPending?: boolean;
+}
+
+export interface Project {
+  _id: string;
+  name: string;
+  city?: string;
+  district?: string;
+  description?: string;
+  contextBounds?: [number, number, number, number];
+  buildingFunctions?: BuildingFunction[];
+  contextStatus?: 'PENDING' | 'READY' | string;
+  usageMode?: string;
+  creator?: Creator;
+  createdAt?: string;
+  numberOfEvaluations?: number;
+  members?: ProjectMember[];
+  userPermissions?: string[];
+  thumbnail?: string;
+  zoomedThumbnail?: string;
+  lastEvaluationId?: string;
+  evaluations?: { _id: string; name?: string }[];
+  defaultEvaluationId?: string;
+  [k: string]: unknown;
+}
+
+export interface User {
+  _id: string;
+  email: string;
+  firstName?: string;
+  lastName?: string;
+  planType?: 'FREE' | 'TRIAL' | 'PRO' | string;
+  createdAt?: string;
+  ssoProviders?: string[];
+  hasPassword?: boolean;
+  [k: string]: unknown;
+}
+
+export interface Credits { free?: number; license?: number; licenseMax?: number; [k: string]: unknown }
+
+export interface UserSettings {
+  language?: 'EN' | 'DE' | 'SV' | 'LV';
+  /** UI language (`language` above is the parameter language) */
+  uiLanguage?: 'en' | 'de' | 'fr' | 'it' | 'es' | 'nl' | 'pl' | 'sv';
+  projectDefaults?: GlobalInputs;
+  onboarding?: { firstBuildingGuideCompleted?: boolean };
+  aiChatMode?: AgentMode;
+}
+
+export type AgentMode = 'read-only' | 'ask-for-approval' | 'accept-edits';
+
+export interface ShareLink {
+  shareLinkId: string;
+  projectId: string;
+  projectName?: string;
+  url: string;
+  expiresAt: number | null;
+  createdAt: string;
+  projectThumbnail?: string;
+  evaluationId?: string;
+}
+
+export interface Render {
+  _id: string;
+  evaluationId: string;
+  createdAt: string;
+  imageUrl: string;
+  thumbnailUrl?: string;
+  [k: string]: unknown;
+}
+
+export interface ComputeResult { plotraObjects: PlotraObject[]; messages: { message: string }[]; success: boolean }
+
+export interface GenerateOnParcelInputs {
+  volumePriority: 'targets' | 'targetsAndSkyViewFactor' | 'targetsAndDirectSun';
+  targetFloorAreaRatio: number;
+  averageNumberOfFloorsMin: number;
+  averageNumberOfFloorsMax: number;
+  maxHeight: number;
+  siteDivisionActive: boolean;
+  streetWidth: number;
+  typicalBlockSideLengthTop: number;
+  typicalBlockSideLengthBot: number;
+  targetParkingRatio: number;
+  parkingSolution: ('parkingGarage' | 'undergroundParking' | 'groundParking' | 'underCourtyardParking')[];
+  firstFloorHeight: number;
+  floorHeight: number;
+  pointHouseBuildings: boolean;
+  slabBuildings: boolean;
+  lShapedBuildings: boolean;
+  uShapedBuildings: boolean;
+  oShapedBuildings: boolean;
+  slabDepth: number;
+  lDepth: number;
+  uDepth: number;
+  oDepth: number;
+  pointHouseVariant: 'pointHouse16m' | 'pointHouse17m' | 'pointHouse18m';
+  targetUnitDistribution: TargetUnitDistribution;
+  /** roof of the generated buildings (default flat) */
+  roof?: Roof;
+  /** Abstandsflächen (MBO/SächsBO § 6), on by default */
+  setbackRules?: { enabled: boolean; factor: number; minDepth: number; overlapSameBuilding?: boolean };
+  /** take up the neighbours' building lines along streets / stagger section heights after them (default on) */
+  alignToContext?: boolean;
+  contextHeights?: boolean;
+  /** „Überbauung“ 0 … 1 (0 = little footprint, taller; 1 = much footprint, lower; 0.5 = neutral) */
+  coverage?: number;
+  /** „Höhenakzent“ 0 … 1: probability and strength of a high point per click */
+  heightAccent?: number;
+  /** high point as a raised section ('section') or a free-standing point house with inner core ('point') */
+  accentShape?: 'section' | 'point';
+  /** keep the top floor level ≤ 22 m (high-rise limit SächsBO § 2 (4) Nr. 1) */
+  stayBelowHighRise?: boolean;
+  /** parking planned from the demand; max. basement levels; layout of generated parking */
+  plannedParking?: boolean;
+  maxUndergroundLevels?: number;
+  parkingLayout?: { spotAngle?: number; spotWidth?: number; spotDepth?: number; aisleWidth?: number };
+}
+
+export interface ContextBuildingNormalized {
+  id: string;
+  /** Mapbox building id (`mapboxBuildingId`) – one building can have several parts/polygons */
+  buildingId?: string;
+  polygon: Point2[]; // lokale Meter
+  height: number;
+  base: number;
+  hidden?: boolean;
+  /** LoD2 wall/roof surfaces in local metres (z above ground, already scaled by heightDelta) */
+  surfaces?: { roof: boolean; pts: { x: number; y: number; z: number }[] }[];
+}
+export interface ContextTreeNormalized { id: string; position: Point2; height: number; crownDiameter?: number; hidden?: boolean }

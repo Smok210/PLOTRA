@@ -1,0 +1,2680 @@
+/**
+ * Zonen-Suche (Such-Fallback, architektur-generator §4.12 Nr. 2, synthesizer 'search'). Owner: A5 (Integration).
+ *
+ * Deterministic enumeration of band layouts for slots the pattern library and the GENERIC grammar cannot solve
+ * (L-slots with core notches, corner units, narrow durchgesteckte units). In each of the 8 D4 work orientations the
+ * slot is cut across the depth into bands
+ *
+ *   FRONT (at the work S side)  |  CORR (Diele/Flur + small rooms at its ends)  |  BACK (optional)
+ *
+ * and every band is cut along x into rooms. A Diele "stub" (second rectangle of the Diele) crosses FRONT or BACK
+ * when the entry lies there. Rooms of a certified instance are assigned to bands (day chain in FRONT, night rooms
+ * split between FRONT and BACK, wet/storage rooms at band ends), widths are allocated from B2 minima and target
+ * areas on the 125 mm grid, and every layout is checked exactly: B2 width/area on the net region, facade contact ≥
+ * window need for Aufenthaltsräume (LBO-FENSTER, C-H7 on galleries), every contract edge realised by a shared wall
+ * (door/open), entrance contact (C-H1), wet rooms within the shaft reach (C-H8, design.shaftMaxDist).
+ * Doors are only placed on contract intents downstream ⇒ the realised access graph equals the certified instance.
+ *
+ * RFC 017 § 11 Loggiaband (ES-TD07 „Loggiaschicht in der Gebäudetiefe“): where the loggia is wanted for the slot
+ * (loggiaTrigger.ts – deep unit, area above the office target, option), every band layout is offered a second time
+ * with a loggia band (depth LOGGIA_DEPTH_MM) on the facade side of the living-room column; the living room keeps the
+ * rest of its column (wide columns: plus an arm at the facade beside the band). The leaf is tag 'f' (FREISITZ) of the
+ * derivation – gen/detail builds the loggia, its walls and the French door from it as for the loggia patterns.
+ *
+ * TODO(architektur-generator §4.12 Nr. 2): simulated annealing over Polish expressions instead of the bounded
+ * enumeration; L-shaped rooms other than the Diele.
+ */
+import type {
+  BoxSide, CertifiedInstance, CostTerms, D4, DoorIntent, GTreeNode, GenBudget, GuillotineTree, CutVar, KitchenMode, LibraryCertification,
+  ProfileView, ProjectOptions, Rect, Rejection, RoomRect, RoomType, SlotContext, Transform2, UnitDerivation,
+} from '@/model';
+import { GRID_MM, HWR_TAG } from '@/model';
+import { fmtM, makeId, rejection, HARD_CAP_TYPES, ROOM_OVER_HARD_FACTOR, roomHardCap, roomHardPctDe, hardCapApplies, roundScore, shaftSeated, STORAGE_NICHE_MAX_AREA_M2, STORAGE_NICHE_MAX_DEPTH_MM, trace } from '@/core';
+import { applyD4Point, applyD4Rect, applyD4Side, d4ToOrigin, invertT, sharedLength } from '@/geom';
+import { addDesignFlags, designFlags, dropFlagged, SHAFT_FAR_COST, WET_OFF_COST } from './engine/design';
+import { frameOf } from './engine/frame';
+import { passageMessage, unitPassage, type PassFrame } from './engine/passage';
+import { unitParams, type RoomP, type UnitParams } from './engine/params';
+import { CIRC_TYPES, DAY_TYPES, NIGHT_TYPES, NON_LEAF_TYPES, isLiving } from './engine/tags';
+import { instanceIntents } from './generic';
+import { AUTO_KINDS, diverseByKind, kitchenAccepts, kitchenKindOf, kitchenRank, kochnischeBelow, type KitchenKind } from './kitchen';
+import { LOGGIA_DEPTH_MM, loggiaSituation, type LoggiaSituation } from './loggiaTrigger';
+
+const G = GRID_MM;
+/** wall allowance per room along a band (two half inner/party walls), only for the allocation estimate */
+const WALL_EST = 250;
+const HALF_INNER = 50;
+const HALF_PARTY = 125;
+const HALF_GALLERY = 175;
+/** evaluation cap per context (bounded search) */
+const EVAL_CAP = 6000;
+/** strict pass (room caps): smaller enumeration – it either finds a layout early or the relaxed pass takes over */
+const STRICT_EVAL_CAP = 600;
+/** firm tier: as small as the strict one – it either finds a layout early or the soft tier takes over */
+const FIRM_EVAL_CAP = 600;
+/** cap of band allocations tried per context (cheap; most fail on the B2 minima) – ≤ 3 Zi */
+const BUILD_CAP = 60000;
+const STRICT_BUILD_CAP = 4000;
+const FIRM_BUILD_CAP = 4000;
+const MAX_INSTANCES = 6;
+/** D1 fallback (storage option on, no layout with a storage room): share of the search budget for the instances without one */
+const STORELESS_SHARE = 0.5;
+/** Phase C: the same for units with ≥ 4 rooms – one budget split between the passes with and without a storage room */
+const STORE_SHARE_4 = 0.6;
+const STORELESS_SHARE_4 = 0.4;
+/**
+ * Band depths of two-sided (dual) units in Swiss practice, p50 over 4 995 plans: DAY 5,00 m, MID 2,55 m, NIGHT 4,16 m
+ * (research/derived/priors.json zones.dual.bandDepthM, SD v3.0.0, CC BY 4.0 – AP-5). The zone priors are not part of
+ * ResolvedProfileData (rooms only), so they seed the band structures as constants; the enumeration keeps its other
+ * structures. [FAKT Messung / ANNAHME Übertragung]
+ */
+const ZONE_DAY = 5000;
+const ZONE_MID = 2500;
+const ZONE_NIGHT = 4125;
+/** soft tier with hard wet rooms (tier 2): bounded like the soft tier, but smaller – tier 3 is the fallback */
+const WET_EVAL_CAP = 3000;
+const WET_BUILD_CAP = 30000;
+/** a wet-room stack leaves at least this much band depth (axis) for the neighbour's extension */
+const STACK_REST = 1500;
+/** design.window.cornerMin (0,49 m) – pier at a facade corner, window placement in gen/detail */
+const CORNER_MIN = 490;
+/** a door leaf needs this much room depth on both sides of the wall (swing zone, review round 1) */
+const DOOR_DEPTH = 900;
+/**
+ * relaxed tiers: a door never lands on a sliver thinner than this on either side (a 75-mm Flur strip took the d–fl door
+ * in wet-led G4 plans, round 2). 400 mm (the doorBacked sample) removed every Dreispänner end unit of G2/BY – those
+ * layouts still need a pattern (TODO M4); 200 mm only rules out the true slivers.
+ */
+const DOOR_MIN_DEPTH = 200;
+/** the same for doors to storage rooms / HWR (golden doorBacked probe depth, Fixer round 1) and Bad/WC (03.11.2026) */
+const DOOR_MIN_DEPTH_STORE = 400;
+/** room pieces thinner than this are slivers (no usable floor, no door backing) */
+const SLIVER = 600;
+/** distance (axis rects) up to which a wet room counts as "at the shaft" – one wall in between */
+const SHAFT_TOUCH = 250;
+/** rules.json dimensions.circulationPathWidth (0,90 m): Diele/Flur pieces narrower than this are no walkway (EV-04) */
+const PATH_W = 900;
+/** circulation share (Diele + Flur / net area) above which a layout is rejected in tiers 0/1 (C-S5, s_circ 0,18) */
+const CIRC_MAX = 0.2;
+/** wet and storage rooms: no surplus area, capped by roomAreaCap / maxAspect in every tier (review round 2) */
+const NO_GROW: ReadonlySet<RoomType> = new Set(['BAD', 'WC', 'ABSTELL']);
+/**
+ * Bürovorgaben 02.11.2026 (CLAUDE.md) [ANNAHME BKG-H, calibrated on G1–G5]: circulation cost per share and the steep part
+ * above CIRC_GOOD (was 1,0 · c + 3 · (c − 0,18)); an interior Bad; a storage room per metre of facade.
+ */
+const CIRC_COST = 3.0;
+const CIRC_STEEP = 8.0;
+const CIRC_GOOD = 0.12;
+const BATH_INTERIOR_COST = 0.3;
+// Nutzer 03.11.2026 („Dielennischen und Abstellräume viel zu schmal und lang, nehmen wertvolle Fassadenfläche ein“):
+// 0,8 → 1,5 per metre of facade, and a narrow long storage room / open niche costs per aspect unit above 2,5
+const STORE_FACADE_COST = 1.5;
+const STORE_ASPECT_MAX = 2.5;
+const STORE_ASPECT_COST = 0.6;
+/** minimum width of every piece of an L-shaped night room (mm, net; ZIMMER minWidth 2,40 m) – Fixer round 1 */
+const NIGHT_LEG_MIN = 2400;
+/** Phase C: a night-room leg at the facade (window alcove) needs only this clear width (mm) */
+const NIGHT_ALCOVE_MIN = 1600;
+/** Phase C: bedroom area cap = this factor × the DE target of the priors (task SLOTS+4Zi+PERF, ≈ 1,4) [ANNAHME BKG-H] */
+const NIGHT_CAP_FACTOR = 1.4;
+/** share of the living room's minimum area the band allocation must reserve (the rest may come as an L-extension) */
+const LIVING_ALLOC_SHARE = 0.8;
+/** depth of a Flur-only corridor band (mm, axis): Flur 1,00 m clear + one inner wall + grid margin */
+const FLUR_BAND = 1125;
+/**
+ * RFC 017 § 11 / ES-TD07 Loggiaband (zone search): the loggia band lies on the facade side of the band that holds the
+ * living room, in front of the living column, common depth LOGGIA_DEPTH_MM (2,25 m, as the loggia patterns). Up to
+ * LOGGIA_FULL_MAX_W the band takes the whole column; wider columns keep an arm ≥ LOGGIA_ARM_MIN of the living room at
+ * the facade beside a LOGGIA_PREF_W band (ANNAHME BKG-H; SD v3 loggia length p50 3,75 m, RFC 017 § 10).
+ */
+const LOGGIA_FULL_MAX_W = 4500;
+const LOGGIA_PREF_W = 3750;
+const LOGGIA_ARM_MIN = 1500;
+/** tag of the loggia leaf (rules.json FREISITZ node 'f', as in the loggia patterns) */
+const LOGGIA_TAG = 'f';
+/** RFC 017: plausibility cap of the loggia band (m², as engine/params FREISITZ_CAP_M2) */
+const LOGGIA_CAP_M2 = 12;
+/** share of a tier's search budget for the loggia pass of an instance (ANNAHME, run time) */
+const LOGGIA_PASS_SHARE = 0.5;
+/** net / axis area of a room for the storage-cap estimate of trimmed corridor ends [ANNAHME BKG-H] */
+const NET_PER_AXIS_EST = 0.85;
+/** Phase C: work budget per tier and zone search (units; allocation 1, evaluation EVAL_WORK) [Kalibrierung Phase C] */
+/** the same for units with ≥ 4 rooms (no strict tiers; their wet-led re-derivation needs the deeper soft search) */
+const TIER_WORK_4: Readonly<Record<Tier, number>> = { 0: 0, 1: 0, 2: 12000, 3: 18000 };
+const EVAL_WORK = 4;
+/** service plans tried in round 0 of a structure (the rest in round 1) */
+const ROUND0_PLANS = 4;
+/** minimum width of every piece of an L-shaped storage room (mm, net; core STORAGE_ROOM_MIN_WIDTH_MM) – Fixer round 2 */
+const STORE_LEG_MIN = 1100;
+/** last resort (tier 3): wet and storage rooms stay below this multiple of their area cap (round 2) */
+const NO_GROW_SOFT_MAX = 1.5;
+/** Diele/Flur in tier 2 (soft tier with hard wet rooms): at most this multiple of the cap (Fixer round 2) */
+const CIRC_WET_MAX = 1.25;
+/** Bad/WC in the last-resort tier 3: at most this multiple of the cap (Fixer round 2; 1,0 in tiers 0–2) */
+const BATH_SOFT_MAX = 1.25;
+/** Diele/Flur: at most this much facade (non-gallery) frontage – one door/wall width, no windowless corridor end (mm) */
+const CIRC_FACADE_MAX = 1200;
+/** rules.json orientation.northSector (outward azimuth, degrees) */
+const NORTH_SECTOR: readonly [number, number] = [315, 45];
+/**
+ * Fixer round 1 (Phase C): facade frontage a Küche needs for one window – the smallest rough width of
+ * design.window.roughWidths (0,885 m) plus a pier on each side (gen/detail windows: piers ≥ design.windowPier). Less
+ * frontage is a windowless kitchen (KUECHE.windowlessRequires 'mechVent+shaft': it must then touch a shaft).
+ */
+const KITCHEN_WINDOW_MIN_ROUGH = 885;
+/** Fixer round 1: a Zimmer above the largest Schlafen (hierarchy: the main bedroom is the largest night room) */
+const NIGHT_HIERARCHY_COST = 0.6;
+
+/**
+ * Search tiers (review round 2):
+ *  0 strict – room caps, proportions, wet room at the own shaft, no slivers, EV-18, door depth, circulation share
+ *             all hard; only when the slot can be absorbed by the room caps;
+ *  1 firm   – as 0, but habitable/circulation rooms may reach 1,5 × their area cap (oversized slots);
+ *  2 soft/wet – as 3, but the wet rooms stay hard (AP-5, D3/D5): the bath shares a wall with a shaft of the slot,
+ *             wet and storage rooms keep their area caps (no surplus). Most slots of the golden floors end in the soft
+ *             tiers; without this tier their baths were 6–8 m² and only ≈ 20 % at the shaft (baseline AP-10);
+ *  3 soft   – last resort (the former relaxed pass): everything except B2 minima, facade/window, contract edges,
+ *             shaft reach and the HARD limits (RoomSpec.maxArea, maxAspectHard) is a cost, and wet/storage rooms may
+ *             take a small share of the surplus (without it many L-slots of G4 have no layout at all).
+ *  Tiers 2/3 are flagged SEARCH_RELAXED; the report shows the EV-17/EV-18/EV-04/B2-* warnings and the score
+ *  penalises them (score.ts DESIGN_PENALTY), so such plans cannot rank first.
+ */
+type Tier = 0 | 1 | 2 | 3;
+
+/**
+ * Plausible upper area of a room (mm², net) – review round 1: the search must not dump the surplus of an oversized
+ * slot into single rooms (58 m² Bad, 89 m² Wohnküche). Strict pass: hard limit (allocation and evaluation); relaxed
+ * pass (only when the strict pass finds nothing): dominant cost. [ANNAHME BKG-H, Kalibrierung M4]
+ */
+export function roomAreaCap(rp: RoomP, tag: string): number {
+  // merged rooms ('k+e', 'e+w', 'k+e+w') hold two programme parts: +8 m² (review round 1); never above the hard cap
+  const cap = rp.capA + (tag.includes('+') ? 8e6 : 0);
+  return rp.hardMaxA !== null ? Math.min(cap, Math.max(rp.hardMaxA, rp.minA)) : cap;
+}
+
+/** Bounding-box aspect of a room's pieces (≥ 1). */
+function bboxAspect(ps: readonly Rect[]): number {
+  const x0 = Math.min(...ps.map((q) => q.x0));
+  const x1 = Math.max(...ps.map((q) => q.x1));
+  const y0 = Math.min(...ps.map((q) => q.y0));
+  const y1 = Math.max(...ps.map((q) => q.y1));
+  return Math.max(x1 - x0, y1 - y0) / Math.max(1, Math.min(x1 - x0, y1 - y0));
+}
+
+/**
+ * Longest wall stretch shared by pieces of a and b where BOTH pieces are at least `depth` deep perpendicular to the
+ * shared edge – a door needs room on both sides (no door onto a 50-mm Diele sliver, review round 1).
+ */
+function sharedWithDepth(a: readonly Rect[], b: readonly Rect[], depth: number): number {
+  let m = 0;
+  for (const x of a) for (const y of b) {
+    const l = sharedLength(x, y);
+    if (!l) continue;
+    const vertical = x.x1 === y.x0 || x.x0 === y.x1;
+    const dx = vertical ? x.x1 - x.x0 : x.y1 - x.y0;
+    const dy = vertical ? y.x1 - y.x0 : y.y1 - y.y0;
+    if (dx >= depth && dy >= depth) m = Math.max(m, l);
+  }
+  return m;
+}
+
+interface Line { side: BoxSide; c: number; lo: number; hi: number; gallery: boolean; noisy: boolean; /** north sector (rules.json orientation.northSector, outward azimuth 315°–45°) */ north: boolean; /** facade tag noWindows (Brandwand): no open side of a loggia (RFC 017) */ noWin: boolean }
+
+interface WF {
+  d4: D4;
+  t: Transform2;
+  inv: Transform2;
+  W: number;
+  D: number;
+  voids: Rect[];
+  shafts: Rect[];
+  fac: Line[];
+  entry: Line;
+  day: BoxSide;
+  px: number;
+  py: number;
+}
+
+type ElKind = 'room' | 'stub' | 'void';
+interface El { tag: string; kind: ElKind; fixed?: [number, number]; minW: number; prefW: number; grow: number; maxW?: number; softMax?: boolean; hardMaxW?: number }
+interface Placed { tag: string; rect: Rect }
+
+interface RoomInfo { tag: string; type: RoomType; habitable: boolean; night: boolean; day: boolean; living: boolean; kitchen: boolean }
+
+const mod = (a: number, m: number): number => ((a % m) + m) % m;
+
+function mapLine(t: Transform2, l: { side: BoxSide; c: number; lo: number; hi: number }): { side: BoxSide; c: number; lo: number; hi: number } {
+  const h = l.side === 'S' || l.side === 'N';
+  const a = applyD4Point(t, h ? { x: l.lo, y: l.c } : { x: l.c, y: l.lo });
+  const b = applyD4Point(t, h ? { x: l.hi, y: l.c } : { x: l.c, y: l.hi });
+  const side = applyD4Side(t.d4, l.side);
+  if (side === 'S' || side === 'N') return { side, c: a.y, lo: Math.min(a.x, b.x), hi: Math.max(a.x, b.x) };
+  return { side, c: a.x, lo: Math.min(a.y, b.y), hi: Math.max(a.y, b.y) };
+}
+
+/** Outward azimuth in the north sector (rules.json orientation.northSector [315, 45]); without azimuth the sector. */
+function isNorthLabel(l: SlotContext['labels'][number]): boolean {
+  if (typeof l.azimuth === 'number') {
+    const a = ((l.azimuth % 360) + 360) % 360;
+    return a >= NORTH_SECTOR[0] || a <= NORTH_SECTOR[1];
+  }
+  return l.sector === 'N' || l.sector === 'NE' || l.sector === 'NW';
+}
+
+function workFrames(ctx: SlotContext): WF[] {
+  const f = frameOf(ctx, 'canon');
+  const northOf = new Map(ctx.labels.filter((l) => l.kind === 'FACADE').map((l) => [l.id, isNorthLabel(l)]));
+  const out: WF[] = [];
+  for (let k = 0; k < 8; k++) {
+    const d4 = k as D4;
+    const t = d4ToOrigin(f.box, d4);
+    const box = applyD4Rect(t, f.box);
+    const o = applyD4Point(t, { x: 0, y: 0 });
+    const fac: Line[] = f.facades.filter((l) => l.side !== null).map((l) => ({
+      ...mapLine(t, { side: l.side as BoxSide, c: l.c, lo: l.lo, hi: l.hi }),
+      gallery: l.gallery,
+      noisy: l.tags.includes('noisy'),
+      north: northOf.get(l.id) ?? false,
+      noWin: l.tags.includes('noWindows'),
+    }));
+    if (!f.entry || f.entry.side === null) continue;
+    const e = mapLine(t, { side: f.entry.side, c: f.entry.c, lo: f.entry.lo, hi: f.entry.hi });
+    out.push({
+      d4, t, inv: invertT(t), W: box.x1 - box.x0, D: box.y1 - box.y0,
+      voids: f.voids.map((v) => applyD4Rect(t, v)),
+      shafts: f.shafts.map((v) => applyD4Rect(t, v)),
+      fac, entry: { ...e, gallery: false, noisy: false, north: false, noWin: false }, day: applyD4Side(d4, f.daySide),
+      px: mod(o.x, G), py: mod(o.y, G),
+    });
+  }
+  return out;
+}
+
+const snapTo = (v: number, phase: number): number => phase + Math.round((v - phase) / G) * G;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// geometry helpers
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** r minus the voids as maximal row rects (merged vertically). */
+function carve(r: Rect, voids: readonly Rect[]): Rect[] {
+  const vs = voids.filter((v) => v.x0 < r.x1 && v.x1 > r.x0 && v.y0 < r.y1 && v.y1 > r.y0);
+  if (!vs.length) return [r];
+  const xs = [...new Set([r.x0, r.x1, ...vs.flatMap((v) => [v.x0, v.x1]).filter((x) => x > r.x0 && x < r.x1)])].sort((a, b) => a - b);
+  const ys = [...new Set([r.y0, r.y1, ...vs.flatMap((v) => [v.y0, v.y1]).filter((y) => y > r.y0 && y < r.y1)])].sort((a, b) => a - b);
+  const rows: Rect[] = [];
+  for (let j = 0; j + 1 < ys.length; j++) {
+    const cy = ((ys[j] as number) + (ys[j + 1] as number)) / 2;
+    let start: number | null = null;
+    for (let i = 0; i + 1 < xs.length; i++) {
+      const cx = ((xs[i] as number) + (xs[i + 1] as number)) / 2;
+      const free = !vs.some((v) => cx > v.x0 && cx < v.x1 && cy > v.y0 && cy < v.y1);
+      if (free && start === null) start = xs[i] as number;
+      if (!free && start !== null) {
+        rows.push({ x0: start, y0: ys[j] as number, x1: xs[i] as number, y1: ys[j + 1] as number });
+        start = null;
+      }
+    }
+    if (start !== null) rows.push({ x0: start, y0: ys[j] as number, x1: xs[xs.length - 1] as number, y1: ys[j + 1] as number });
+  }
+  const merged: Rect[] = [];
+  for (const q of rows) {
+    const m = merged.find((p) => p.x0 === q.x0 && p.x1 === q.x1 && p.y1 === q.y0);
+    if (m) m.y1 = q.y1;
+    else merged.push({ ...q });
+  }
+  return merged;
+}
+
+/** Largest w such that an axis rectangle with both sides ≥ w fits into the union of rs. */
+export function inscribed(rs: readonly Rect[]): number {
+  if (!rs.length) return 0;
+  if (rs.length === 1) {
+    const r = rs[0] as Rect;
+    return Math.min(r.x1 - r.x0, r.y1 - r.y0);
+  }
+  const xs = [...new Set(rs.flatMap((r) => [r.x0, r.x1]))].sort((a, b) => a - b);
+  const ys = [...new Set(rs.flatMap((r) => [r.y0, r.y1]))].sort((a, b) => a - b);
+  const nx = xs.length - 1;
+  const ny = ys.length - 1;
+  const cov: boolean[][] = [];
+  for (let i = 0; i < nx; i++) {
+    const row: boolean[] = [];
+    const cx = ((xs[i] as number) + (xs[i + 1] as number)) / 2;
+    for (let j = 0; j < ny; j++) {
+      const cy = ((ys[j] as number) + (ys[j + 1] as number)) / 2;
+      row.push(rs.some((r) => cx > r.x0 && cx < r.x1 && cy > r.y0 && cy < r.y1));
+    }
+    cov.push(row);
+  }
+  let best = 0;
+  for (let i0 = 0; i0 < nx; i0++) for (let j0 = 0; j0 < ny; j0++) {
+    if (!cov[i0]?.[j0]) continue;
+    // grow to the right, keeping the max y extent of full columns
+    let jmax = ny;
+    for (let i1 = i0; i1 < nx; i1++) {
+      let j = j0;
+      while (j < jmax && cov[i1]?.[j]) j++;
+      jmax = j;
+      if (jmax <= j0) break;
+      const w = (xs[i1 + 1] as number) - (xs[i0] as number);
+      const h = (ys[jmax] as number) - (ys[j0] as number);
+      best = Math.max(best, Math.min(w, h));
+    }
+  }
+  return best;
+}
+
+function rectDist(a: Rect, b: Rect): number {
+  return Math.max(0, b.x0 - a.x1, a.x0 - b.x1) + Math.max(0, b.y0 - a.y1, a.y0 - b.y1);
+}
+
+/** Length of r's side lying on line l (unit edge facing l.side at coordinate l.c). */
+function onLine(r: Rect, l: { side: BoxSide; c: number; lo: number; hi: number }): number {
+  const ov = (a: number, b: number) => Math.max(0, Math.min(b, l.hi) - Math.max(a, l.lo));
+  switch (l.side) {
+    case 'S': return r.y0 === l.c ? ov(r.x0, r.x1) : 0;
+    case 'N': return r.y1 === l.c ? ov(r.x0, r.x1) : 0;
+    case 'W': return r.x0 === l.c ? ov(r.y0, r.y1) : 0;
+    case 'E': return r.x1 === l.c ? ov(r.y0, r.y1) : 0;
+  }
+}
+
+/** Fully void x-intervals of a band [ya, yb] (no unit area at any y of the band). */
+/** Phase C (run time): per-frame memo of the pure band helpers (voidColumns, bandProfile) – same results, computed once */
+const BAND_MEMO = new WeakMap<WF, Map<string, unknown>>();
+/** Integrator round 1: convex share of the oversize cost of habitable non-living rooms (zone search and engine). */
+export const OVERSIZE_CONVEX = 0.12;
+
+/** PassFrame of the zone-search frame (box 0..W × 0..D, notches/shafts, facade lines with gallery flag). */
+const PASS_FRAME = new WeakMap<WF, PassFrame>();
+function passFrameOf(wf: WF): PassFrame {
+  let fr = PASS_FRAME.get(wf);
+  if (!fr) PASS_FRAME.set(wf, (fr = { box: { x0: 0, y0: 0, x1: wf.W, y1: wf.D }, voids: wf.voids, facades: wf.fac }));
+  return fr;
+}
+
+function bandMemo<T>(wf: WF, key: string, f: () => T): T {
+  let m = BAND_MEMO.get(wf);
+  if (!m) BAND_MEMO.set(wf, (m = new Map()));
+  if (m.has(key)) return m.get(key) as T;
+  const v = f();
+  m.set(key, v);
+  return v;
+}
+
+function voidColumns(wf: WF, ya: number, yb: number): [number, number][] {
+  return bandMemo(wf, `V${ya}|${yb}`, () => voidColumnsRaw(wf, ya, yb));
+}
+
+function voidColumnsRaw(wf: WF, ya: number, yb: number): [number, number][] {
+  const vs = wf.voids.filter((v) => v.y0 < yb && v.y1 > ya);
+  if (!vs.length) return [];
+  const xs = [...new Set([0, wf.W, ...vs.flatMap((v) => [v.x0, v.x1])])].filter((x) => x >= 0 && x <= wf.W).sort((a, b) => a - b);
+  const out: [number, number][] = [];
+  for (let i = 0; i + 1 < xs.length; i++) {
+    const a = xs[i] as number;
+    const b = xs[i + 1] as number;
+    const cx = (a + b) / 2;
+    const ivs = vs.filter((v) => v.x0 < cx && v.x1 > cx).map((v) => [Math.max(ya, v.y0), Math.min(yb, v.y1)] as [number, number]).sort((p, q) => p[0] - q[0]);
+    let reach = ya;
+    for (const [lo, hi] of ivs) if (lo <= reach) reach = Math.max(reach, hi);
+    if (reach >= yb) {
+      const last = out[out.length - 1];
+      if (last && last[1] === a) last[1] = b;
+      else out.push([a, b]);
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// allocation along a band
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Depth profile of a band: piecewise constant free depth (band height minus partial voids) between breakpoints. */
+interface Profile { xs: number[]; d: number[]; h: number }
+
+function bandProfile(wf: WF, ya: number, yb: number): Profile {
+  return bandMemo(wf, `P${ya}|${yb}`, () => bandProfileRaw(wf, ya, yb));
+}
+
+function bandProfileRaw(wf: WF, ya: number, yb: number): Profile {
+  const h = yb - ya;
+  const vs = wf.voids.filter((v) => v.y0 < yb && v.y1 > ya);
+  const xs = [...new Set([0, wf.W, ...vs.flatMap((v) => [v.x0, v.x1]).filter((x) => x > 0 && x < wf.W)])].sort((a, b) => a - b);
+  const d: number[] = [];
+  for (let i = 0; i + 1 < xs.length; i++) {
+    const cx = ((xs[i] as number) + (xs[i + 1] as number)) / 2;
+    const ivs = vs.filter((v) => v.x0 < cx && v.x1 > cx).map((v) => [Math.max(ya, v.y0), Math.min(yb, v.y1)] as [number, number]).sort((p, q) => p[0] - q[0]);
+    let cov = 0;
+    let reach = ya;
+    for (const [lo, hi] of ivs) {
+      const a = Math.max(lo, reach);
+      if (hi > a) cov += hi - a;
+      reach = Math.max(reach, hi);
+    }
+    d.push(Math.max(0, h - cov));
+  }
+  return { xs, d, h };
+}
+
+/** Effective (full-depth equivalent) width between a and x. */
+function effU(p: Profile, a: number, x: number): number {
+  let u = 0;
+  for (let i = 0; i + 1 < p.xs.length; i++) {
+    const lo = Math.max(a, p.xs[i] as number);
+    const hi = Math.min(x, p.xs[i + 1] as number);
+    if (hi > lo) u += ((hi - lo) * (p.d[i] as number)) / p.h;
+  }
+  return u;
+}
+
+/** Inverse of effU (smallest x with effU(a, x) ≥ u). */
+function effX(p: Profile, a: number, u: number, b: number): number {
+  let acc = 0;
+  for (let i = 0; i + 1 < p.xs.length; i++) {
+    const lo = Math.max(a, p.xs[i] as number);
+    const hi = Math.min(b, p.xs[i + 1] as number);
+    if (hi <= lo) continue;
+    const k = (p.d[i] as number) / p.h;
+    const seg = (hi - lo) * k;
+    if (acc + seg >= u && k > 0) return lo + (u - acc) / k;
+    acc += seg;
+  }
+  return b;
+}
+
+/** Distributes free elements over [a, b] (min, then pref, then grow) in effective width (partial voids count less), interior cuts snapped to the grid. */
+function fillSegment(els: readonly El[], a: number, b: number, px: number, prof: Profile | null): [number, number][] | null {
+  const n = els.length;
+  if (n === 0) return b - a <= 0 ? [] : null;
+  const L = prof ? effU(prof, a, b) : b - a;
+  const mins = els.map((e) => e.minW);
+  const sumMin = mins.reduce((s, x) => s + x, 0);
+  if (sumMin > L) return null;
+  const w = [...mins];
+  let rest = L - sumMin;
+  const wantPref = els.map((e, i) => Math.max(0, e.prefW - (mins[i] as number)));
+  const sumPref = wantPref.reduce((s, x) => s + x, 0);
+  if (sumPref > 0) {
+    const k = Math.min(1, rest / sumPref);
+    for (let i = 0; i < n; i++) w[i] = (w[i] as number) + (wantPref[i] as number) * k;
+    rest -= sumPref * k;
+  }
+  if (rest > 0 && els.some((e) => e.maxW !== undefined)) {
+    // water filling: the surplus goes to the growing elements up to their maxW (strict pass of the zone search)
+    for (let guard = 0; guard < 2 * n + 2 && rest > 1; guard++) {
+      // wet and storage rooms (grow 0 in tiers 0/1) take no surplus (review round 2)
+      const act = els.map((e, i) => i).filter((i) => (els[i] as El).grow > 0 && (w[i] as number) < ((els[i] as El).maxW ?? Number.POSITIVE_INFINITY) - 1);
+      if (!act.length) break;
+      const gs = act.reduce((s, i) => s + (els[i] as El).grow, 0);
+      let used = 0;
+      for (const i of act) {
+        const e = els[i] as El;
+        const add = Math.min(rest * e.grow / gs, (e.maxW ?? Number.POSITIVE_INFINITY) - (w[i] as number));
+        w[i] = (w[i] as number) + add;
+        used += add;
+      }
+      rest -= used;
+    }
+    const soft = els.map((e, i) => i).filter((i) => (els[i] as El).softMax);
+    if (rest > 1 && soft.length) {
+      // soft tier: the remaining surplus is spread over the rooms in proportion to their size (never dumped into a
+      // single room)
+      // (never beyond the HARD proportion of a room, El.hardMaxW – B2-ASPECT would reject the plan)
+      for (let guard = 0; guard < soft.length + 1 && rest > 1; guard++) {
+        const open = soft.filter((i) => (w[i] as number) < ((els[i] as El).hardMaxW ?? Number.POSITIVE_INFINITY) - 1);
+        if (!open.length) break;
+        const tot = open.reduce((a, i) => a + (w[i] as number), 0) || 1;
+        let used = 0;
+        for (const i of open) {
+          const add = Math.min(rest * ((w[i] as number) / tot), ((els[i] as El).hardMaxW ?? Number.POSITIVE_INFINITY) - (w[i] as number));
+          w[i] = (w[i] as number) + add;
+          used += add;
+        }
+        rest -= used;
+      }
+    }
+    if (rest > 1) return null; // strict: the surplus does not fit any room sensibly
+  } else if (rest > 0) {
+    const gs = els.reduce((s, e) => s + e.grow, 0) || n;
+    for (let i = 0; i < n; i++) w[i] = (w[i] as number) + rest * ((els[i] as El).grow || (gs === n ? 1 : 0)) / gs;
+  }
+  const out: [number, number][] = [];
+  let p = a;
+  let acc = 0;
+  for (let i = 0; i < n; i++) {
+    acc += w[i] as number;
+    const raw = prof ? effX(prof, a, acc, b) : a + acc;
+    let q = i === n - 1 ? b : snapTo(raw, px);
+    if (i < n - 1 && prof) {
+      // a cut just beside a void / shaft edge would leave a sliver piece: move it onto the edge
+      for (const e of prof.xs) if (e > p && e < b && e !== q && Math.abs(e - q) < SLIVER && e - p >= (els[i] as El).minW - 1) { q = e; break; }
+    }
+    if (q - p < (els[i] as El).minW - 1 || q > b) return null;
+    out.push([p, q]);
+    p = q;
+  }
+  if ((out[n - 1] as [number, number])[1] !== b) return null;
+  return out;
+}
+
+/** Places a band: fixed elements at their ranges, the free rooms (in order) split over the free segments. */
+function placeBand(free: readonly El[], fixed: readonly El[], W: number, px: number, splits: number[] | null, prof: Profile | null = null): { tag: string; kind: ElKind; x: [number, number] }[] | null {
+  const fx = [...fixed].sort((p, q) => (p.fixed as [number, number])[0] - (q.fixed as [number, number])[0]);
+  const segs: [number, number][] = [];
+  let cur = 0;
+  for (const e of fx) {
+    const [a, b] = e.fixed as [number, number];
+    if (a < cur) return null;
+    if (a > cur) segs.push([cur, a]);
+    cur = b;
+  }
+  if (cur < W) segs.push([cur, W]);
+  // distribution of the ordered free elements over the segments
+  const counts = splits ?? defaultSplit(free, segs);
+  if (!counts || counts.length !== segs.length) return null;
+  const out: { tag: string; kind: ElKind; x: [number, number] }[] = fx.map((e) => ({ tag: e.tag, kind: e.kind, x: e.fixed as [number, number] }));
+  let k = 0;
+  for (let s = 0; s < segs.length; s++) {
+    const [a, b] = segs[s] as [number, number];
+    const c = counts[s] as number;
+    const part = free.slice(k, k + c);
+    k += c;
+    if (!part.length) {
+      if (b - a > 0) return null;
+      continue;
+    }
+    const xs = fillSegment(part, a, b, px, prof);
+    if (!xs) return null;
+    part.forEach((e, i) => out.push({ tag: e.tag, kind: e.kind, x: xs[i] as [number, number] }));
+  }
+  if (k !== free.length) return null;
+  return out.sort((p, q) => p.x[0] - q.x[0]);
+}
+
+/** Splits the ordered free elements over segments proportionally to the segment lengths (each segment ≥ 1). */
+function defaultSplit(free: readonly El[], segs: readonly [number, number][]): number[] | null {
+  if (segs.length === 0) return free.length ? null : [];
+  if (segs.length === 1) return [free.length];
+  if (free.length < segs.length) return null;
+  const counts = segs.map(() => 1);
+  let left = free.length - segs.length;
+  // greedily give elements to the segment with the largest remaining length per element
+  let k = segs.length;
+  while (left > 0) {
+    let best = 0;
+    let bestV = -1;
+    for (let s = 0; s < segs.length; s++) {
+      const len = (segs[s] as [number, number])[1] - (segs[s] as [number, number])[0];
+      const v = len / ((counts[s] as number) + 1);
+      if (v > bestV) {
+        bestV = v;
+        best = s;
+      }
+    }
+    counts[best] = (counts[best] as number) + 1;
+    left--;
+    k++;
+  }
+  void k;
+  return counts;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// instance handling
+// ---------------------------------------------------------------------------------------------------------------------
+
+interface Inst {
+  inst: CertifiedInstance;
+  rooms: RoomInfo[];
+  intents: DoorIntent[];
+  /** day chain (open edges, and the door of a closed kitchen to Essen/Wohnen) in order, living last */
+  dayChain: string[];
+  /** kitchen kind of the instance (RFC 011, D4: closed kitchen, separable bay, Essküche, Wohnküche) */
+  kitchenKind: KitchenKind;
+  night: string[];
+  service: string[];
+  hasFl: boolean;
+  /** room parameters per tag (storage target shared by 'a' and 'hwr', D1) */
+  rp: Map<string, RoomP>;
+}
+
+function habitableTag(tag: string, type: RoomType, params: UnitParams, zimmer: number): boolean {
+  if (params.room(type, zimmer).habitable) return true;
+  const m = tag.split('+');
+  return m.includes('w') || m.includes('e');
+}
+
+function prepInstance(inst: CertifiedInstance, params: UnitParams, zimmer: number): Inst | null {
+  const rooms: RoomInfo[] = [];
+  for (const n of inst.nodes) {
+    if (n.type === 'EXT') continue;
+    const type = n.type as RoomType;
+    if (NON_LEAF_TYPES.has(type)) continue;
+    const kitchen = type === 'KUECHE' || type === 'WOHNKUECHE' || type === 'KOCHNISCHE' || n.id.split('+').includes('k');
+    rooms.push({
+      tag: n.id, type, habitable: habitableTag(n.id, type, params, zimmer), night: NIGHT_TYPES.has(type),
+      day: DAY_TYPES.has(type) || isLiving(type), living: isLiving(type), kitchen,
+    });
+  }
+  const byTag = new Map(rooms.map((r) => [r.tag, r]));
+  const circ = new Set(rooms.filter((r) => CIRC_TYPES.has(r.type)).map((r) => r.tag));
+  if (!rooms.some((r) => r.type === 'DIELE')) return null;
+  const nonRoom = new Set(inst.nodes.filter((n) => n.type === 'EXT' || NON_LEAF_TYPES.has(n.type as RoomType)).map((n) => n.id));
+  // compatible: every edge between two rooms is circulation–room or an open edge inside the day chain; a closed
+  // kitchen (D4) joins the day chain through its door to Essen/Wohnen (the rooms must share a wall as well)
+  const dayAdj = new Map<string, string[]>();
+  for (const e of inst.accessEdges) {
+    if (nonRoom.has(e.a) || nonRoom.has(e.b)) continue;
+    const A = byTag.get(e.a);
+    const B = byTag.get(e.b);
+    if (!A || !B) return null;
+    if (circ.has(e.a) || circ.has(e.b)) continue;
+    if (A.day && B.day && (e.kind === 'open' || (e.kind === 'door' && (A.kitchen || B.kitchen)))) {
+      dayAdj.set(e.a, [...(dayAdj.get(e.a) ?? []), e.b]);
+      dayAdj.set(e.b, [...(dayAdj.get(e.b) ?? []), e.a]);
+      continue;
+    }
+    return null;
+  }
+  // day chain: path through the open edges, living room at one end (preferably last)
+  const day = rooms.filter((r) => r.day);
+  for (const r of day) if ((dayAdj.get(r.tag)?.length ?? 0) > 2) return null;
+  const ends = day.filter((r) => (dayAdj.get(r.tag)?.length ?? 0) <= 1).sort((a, b) => Number(a.living) - Number(b.living) || (a.tag < b.tag ? -1 : 1));
+  const chain: string[] = [];
+  const seen = new Set<string>();
+  let cur = ends[0];
+  while (cur && !seen.has(cur.tag)) {
+    chain.push(cur.tag);
+    seen.add(cur.tag);
+    const nx = (dayAdj.get(cur.tag) ?? []).filter((t) => !seen.has(t)).sort()[0];
+    cur = nx ? byTag.get(nx) : undefined;
+  }
+  if (chain.length !== day.length) return null;
+  const night = rooms.filter((r) => r.night).map((r) => r.tag).sort((a, b) => (byTag.get(a)?.type === 'SCHLAFEN' ? -1 : byTag.get(b)?.type === 'SCHLAFEN' ? 1 : a < b ? -1 : 1));
+  const service = rooms.filter((r) => !r.day && !r.night && !CIRC_TYPES.has(r.type)).map((r) => r.tag).sort((a, b) => {
+    // Bad, WC, HWR (washing machine at the shaft, D1), then storage
+    const rank = (t: string) => { const ty = byTag.get(t)?.type; return ty === 'BAD' ? 0 : ty === 'WC' ? 1 : t === HWR_TAG ? 2 : 3; };
+    return rank(a) - rank(b) || (a < b ? -1 : 1);
+  });
+  const tags = rooms.map((r) => r.tag);
+  const rp = new Map(rooms.map((r) => [r.tag, params.roomOf(r.tag, r.type, zimmer, tags)]));
+  const kitchenKind = kitchenKindOf(inst.nodes, inst.accessEdges);
+  return { inst, rooms, intents: instanceIntents(inst), dayChain: chain, kitchenKind, night, service, hasFl: rooms.some((r) => r.type === 'FLUR'), rp };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// evaluation
+// ---------------------------------------------------------------------------------------------------------------------
+
+interface Eval { cost: number; terms: CostTerms; pieces: Map<string, Rect[]>; /** Phase C: the layout also passes the tier-2 checks (soft tier with hard wet rooms) */ wetTier?: boolean }
+interface Fail { ruleId: string; message_de: string }
+
+function netPieces(tag: string, pieces: readonly Rect[], wf: WF, extra: readonly Line[] = []): { net: Rect[]; facLen: number; facNoGallery: number; facDay: number; facSun: number; noisy: boolean } {
+  const net: Rect[] = [];
+  // RFC 017: `extra` = the room-facing sides of the loggia band (a window into the open loggia counts as facade)
+  const lines = extra.length ? [...wf.fac, ...extra] : wf.fac;
+  let facLen = 0;
+  let facNoGallery = 0;
+  let facDay = 0;
+  /** non-gallery frontage outside the north sector */
+  let facSun = 0;
+  let noisy = false;
+  for (const p of pieces) {
+    const ins: Record<BoxSide, number> = { S: 0, N: 0, W: 0, E: 0 };
+    for (const s of ['S', 'N', 'W', 'E'] as BoxSide[]) {
+      const len = s === 'S' || s === 'N' ? p.x1 - p.x0 : p.y1 - p.y0;
+      const c = s === 'S' ? p.y0 : s === 'N' ? p.y1 : s === 'W' ? p.x0 : p.x1;
+      let fac = 0;
+      let gal = 0;
+      for (const l of lines) {
+        if (l.side !== s) continue;
+        const v = onLine(p, l);
+        if (l.gallery) gal += v;
+        else fac += v;
+        if (v > 0) {
+          facLen += v;
+          if (!l.gallery) facNoGallery += v;
+          if (!l.gallery && !l.north) facSun += v;
+          if (s === wf.day) facDay += v;
+          if (l.noisy) noisy = true;
+        }
+      }
+      let own = 0;
+      for (const q of pieces) if (q !== p) own += sharedLength(p, q) > 0 && ((s === 'S' && q.y1 === p.y0) || (s === 'N' && q.y0 === p.y1) || (s === 'W' && q.x1 === p.x0) || (s === 'E' && q.x0 === p.x1)) ? sharedLength(p, q) : 0;
+      const onBox = (s === 'S' && c === 0) || (s === 'N' && c === wf.D) || (s === 'W' && c === 0) || (s === 'E' && c === wf.W);
+      const onVoid = wf.voids.some((v) => (s === 'S' && v.y1 === c) || (s === 'N' && v.y0 === c) ? v.x0 < p.x1 && v.x1 > p.x0 : (s === 'W' && v.x1 === c) || (s === 'E' && v.x0 === c) ? v.y0 < p.y1 && v.y1 > p.y0 : false);
+      ins[s] = fac * 2 >= len || own * 2 >= len ? 0 : gal * 2 >= len ? HALF_GALLERY : onBox || onVoid ? HALF_PARTY : HALF_INNER;
+    }
+    const r = { x0: p.x0 + ins.W, y0: p.y0 + ins.S, x1: p.x1 - ins.E, y1: p.y1 - ins.N };
+    if (r.x1 > r.x0 && r.y1 > r.y0) net.push(r);
+  }
+  void tag;
+  return { net, facLen, facNoGallery, facDay, facSun, noisy };
+}
+
+function maxShared(a: readonly Rect[], b: readonly Rect[]): number {
+  let m = 0;
+  for (const x of a) for (const y of b) m = Math.max(m, sharedLength(x, y));
+  return m;
+}
+
+function connectedPieces(rs: readonly Rect[]): boolean {
+  if (rs.length <= 1) return true;
+  const seen = new Set<number>([0]);
+  const q = [0];
+  while (q.length) {
+    const i = q.pop() as number;
+    for (let j = 0; j < rs.length; j++) if (!seen.has(j) && sharedLength(rs[i] as Rect, rs[j] as Rect) >= 250) {
+      seen.add(j);
+      q.push(j);
+    }
+  }
+  return seen.size === rs.length;
+}
+
+function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParams, zimmer: number, tier: Tier): Eval | Fail {
+  const strict = tier === 0;
+  const firm = tier <= 1;
+  /** wet rooms hard (bath at the shaft, wet/storage caps) in all tiers but the last (AP-5) */
+  const wetHard = tier <= 2;
+  const pieces = new Map<string, Rect[]>();
+  for (const p of placed) {
+    if (!p.tag) continue;
+    const cs = carve(p.rect, wf.voids);
+    pieces.set(p.tag, [...(pieces.get(p.tag) ?? []), ...cs]);
+  }
+  const terms: CostTerms = {};
+  const add = (k: string, v: number) => { terms[k] = (terms[k] ?? 0) + v; };
+  // RFC 017 § 11 Loggiaband: the loggia leaf (tag 'f') – B-10 as in engine/roomCost freisitzEval (open side ≥ minDepth,
+  // depth within [minDepth, maxDepth], area ≥ minArea and ≤ cap; soft term `freisitz`), and its room-facing sides as
+  // facade lines (`extra`) of the rooms behind and beside it
+  const extra: Line[] = [];
+  let loggiaDepth = 0;
+  const lgPieces = pieces.get(LOGGIA_TAG) ?? [];
+  if (lgPieces.length) {
+    if (lgPieces.length !== 1) return { ruleId: 'B-10', message_de: 'Loggia zerfällt in Teile' };
+    const lg = lgPieces[0] as Rect;
+    const fp = params.freisitz;
+    const open: { side: BoxSide; len: number; noisy: boolean; north: boolean }[] = [];
+    for (const s of ['S', 'N', 'W', 'E'] as BoxSide[]) {
+      let len = 0;
+      let noisy = false;
+      let north = true;
+      for (const l of wf.fac) {
+        if (l.side !== s || l.gallery || l.noWin) continue;
+        const v = onLine(lg, l);
+        if (v <= 0) continue;
+        len += v;
+        if (l.noisy) noisy = true;
+        if (!l.north) north = false;
+      }
+      if (len > 0) open.push({ side: s, len, noisy, north });
+    }
+    const longest = [...open].sort((p, q) => q.len - p.len)[0];
+    if (!longest || longest.len < fp.minDepth) return { ruleId: 'B-10', message_de: 'Loggia ohne offene Seite zur Fassade' };
+    const isOpen = (s: BoxSide) => open.some((o) => o.side === s);
+    // net ≈ axis minus half an inner wall on the room-facing sides (zone estimate; the walls are detailed downstream)
+    const netW = lg.x1 - lg.x0 - (isOpen('W') ? 0 : HALF_INNER) - (isOpen('E') ? 0 : HALF_INNER);
+    const netH = lg.y1 - lg.y0 - (isOpen('S') ? 0 : HALF_INNER) - (isOpen('N') ? 0 : HALF_INNER);
+    const depth = longest.side === 'S' || longest.side === 'N' ? netH : netW;
+    if (depth < fp.minDepth) return { ruleId: 'B-10', message_de: `Loggia: Tiefe ${fmtM(depth)} < ${fmtM(fp.minDepth)}` };
+    if (depth > fp.maxDepth) return { ruleId: 'B-10', message_de: `Loggia: Tiefe ${fmtM(depth)} > ${fmtM(fp.maxDepth)}` };
+    const area = netW * netH;
+    if (area < fp.minArea) return { ruleId: 'B-10', message_de: `Loggia: Fläche ${(area / 1e6).toFixed(1)} m² < ${(fp.minArea / 1e6).toFixed(1)} m²` };
+    if (area > LOGGIA_CAP_M2 * 1e6) return { ruleId: 'B-10', message_de: `Loggia: Fläche ${(area / 1e6).toFixed(1)} m² > ${LOGGIA_CAP_M2} m²` };
+    const corner = open.length >= 2 && open.every((o) => o.len >= fp.minDepth);
+    let v = corner ? -0.25 : -0.1;
+    if (depth < fp.targetDepth) v += 0.2 * ((fp.targetDepth - depth) / 1000);
+    if (area < fp.targetArea) v += 0.05 * ((fp.targetArea - area) / 1e6);
+    else if (area > fp.targetArea) v += 0.15 * ((area - fp.targetArea) / 1e6);
+    if (open.some((o) => o.noisy)) v += 0.15;
+    add('freisitz', v);
+    loggiaDepth = lg.y1 - lg.y0;
+    const base = { gallery: false, noisy: longest.noisy, north: longest.north, noWin: false };
+    if (!isOpen('N')) extra.push({ ...base, side: 'S', c: lg.y1, lo: lg.x0, hi: lg.x1 });
+    if (!isOpen('S')) extra.push({ ...base, side: 'N', c: lg.y0, lo: lg.x0, hi: lg.x1 });
+    if (!isOpen('W')) extra.push({ ...base, side: 'E', c: lg.x0, lo: lg.y0, hi: lg.y1 });
+    if (!isOpen('E')) extra.push({ ...base, side: 'W', c: lg.x1, lo: lg.y0, hi: lg.y1 });
+  }
+  let total = 0;
+  let circArea = 0;
+  const areaOf = new Map<string, number>();
+  /** non-north non-gallery frontage per room tag (orientation check after the loop) */
+  const sunOf = new Map<string, number>();
+  /** day-facade frontage per room tag (Fixer 2 design flags) */
+  const dayOf = new Map<string, number>();
+  for (const r of it.rooms) {
+    const ps = pieces.get(r.tag);
+    if (!ps || !ps.length) return { ruleId: 'C-H9', message_de: `Raum '${r.tag}' ohne Fläche` };
+    if (!connectedPieces(ps)) return { ruleId: 'C-H3', message_de: `Raum '${r.tag}' zerfällt in getrennte Teile` };
+    // connected only through a sliver (e.g. a 75-mm Diele strip to the entrance stub) is not connected
+    const thick = ps.filter((q) => Math.min(q.x1 - q.x0, q.y1 - q.y0) >= SLIVER);
+    if (!thick.length || !connectedPieces(thick)) return { ruleId: 'C-H3', message_de: `Raum '${r.tag}' nur über einen schmalen Streifen verbunden` };
+    // EV-04 (review round 2): Diele/Flur pieces are walkways ≥ 0,90 m (axis 0,90 m + one inner wall)
+    if (CIRC_TYPES.has(r.type)) {
+      const narrow = ps.filter((q) => Math.min(q.x1 - q.x0, q.y1 - q.y0) < PATH_W + 2 * HALF_INNER).length;
+      if (narrow) {
+        if (firm) return { ruleId: 'EV-04', message_de: `${r.tag}: Gang schmaler als ${fmtM(PATH_W)}` };
+        add('narrowCirc', 0.6 * narrow);
+      }
+    }
+    const rp = it.rp.get(r.tag) ?? params.room(r.type, zimmer);
+    const n = netPieces(r.tag, ps, wf, extra);
+    const area = n.net.reduce((s, q) => s + (q.x1 - q.x0) * (q.y1 - q.y0), 0);
+    const wid = inscribed(n.net);
+    if (wid + 10 < rp.minW) return { ruleId: 'B2-MINWIDTH', message_de: `${r.tag}: lichte Breite ${fmtM(wid)} < ${fmtM(rp.minW)}` };
+    if (area < rp.minA) return { ruleId: 'B2-MINAREA', message_de: `${r.tag}: Fläche zu klein` };
+    // slivers (e.g. a 50-mm Diele strip beside a core notch): no floor, no door backing
+    const thin = ps.filter((q) => Math.min(q.x1 - q.x0, q.y1 - q.y0) < SLIVER).length;
+    if (thin) {
+      if (firm) return { ruleId: 'B2-MINWIDTH', message_de: `${r.tag}: Raumstreifen schmaler als ${fmtM(SLIVER)}` };
+      add('sliver', 1.0 * thin);
+    }
+    // HARD upper area (RoomSpec.maxArea: WC 3,8 m², D3) – every tier
+    if (rp.hardMaxA !== null && area > rp.hardMaxA && !r.tag.includes('+')) {
+      return { ruleId: r.type === 'WC' ? 'EV-WC-MAX' : 'B2-MAXAREA', message_de: `${r.tag}: Fläche über dem Höchstmaß ${fmtM(Math.round(rp.hardMaxA / 1000))}` };
+    }
+    // upper area bound (no surplus dumping)
+    const cap = roomAreaCap(rp, r.tag);
+    // NUTZER 05.11.2026: an Aufenthaltsraum never more than ROOM_OVER_HARD_FACTOR × the plausibility cap – hard in
+    // EVERY tier (the soft tier spread 60–110 m² Wohnküchen over oversized slots; B2-MAXAREA-HART in the report)
+    if (area > roomHardCap(cap, r.type)) return { ruleId: 'B2-MAXAREA', message_de: `${r.tag}: Fläche über der Höchstfläche ${fmtM(Math.round(roomHardCap(cap, r.type) / 1000))} (Spanne + ${roomHardPctDe(r.type)})` };
+    if (area > cap) {
+      // tier 2: wet/storage rooms up to 1,25 × their cap (the prior cap is ≈ p90 – a little above is no defect)
+      // tier 3: wet/storage rooms never above 1,5 × cap (a 13-m² Bad / 31-m² Bad took the surplus of 100-m² slots in
+      // wet-led G5 plans, round 2 – D3 Bad cap from the priors)
+      // Fixer round 1: Bad/WC at most 1,25 × the prior cap in every tier (D3: Bäder 5,9–6,0 m² against the DE target
+      // 3,9). An oversized Diele/Flur (17–24 m² in G4/G5, rooms rather than hallways) costs as much as an oversized wet
+      // room; a hard cap (1,5 × cap) in tiers 2/3 was tried and dropped: in G5 it removed every layout with the bath at
+      // the shaft (golden wetAtShaft) – the core position forces long Dielen there
+      // Fixer round 2 (D3 „Bad kompakt“, review): Bad/WC at most 1,0 × the prior cap in tiers 0–2 – the same bound as
+      // B2-MAXAREA (generator and report agree; the shaft is a void, so an in-bath shaft is not part of the area) – and
+      // 1,25 × in the last-resort tier 3 (at 1,0 there G4/BY lost every variant, also with storage off; measured).
+      // Diele/Flur: hard at the cap in tiers 0–1, at CIRC_WET_MAX × cap in tier 2 and NO_GROW_SOFT_MAX × cap in tier 3
+      // (Dielen of 17–31 m² ranked first in G4/G5); the surplus goes to the rooms beside the corridor (trimCorridor:
+      // storage first). 1,0 × in tier 2 lost the bath at the shaft in G5/SN (10 of 12, measured Fixer round 2).
+      const hard = strict || (firm && (NO_GROW.has(r.type) || area > 1.5 * cap)) || (wetHard && NO_GROW.has(r.type) && area > 1.25 * cap)
+        || (NO_GROW.has(r.type) && area > NO_GROW_SOFT_MAX * cap)
+        || ((r.type === 'BAD' || r.type === 'WC') && area > (wetHard ? 1 : BATH_SOFT_MAX) * cap)
+        || (CIRC_TYPES.has(r.type) && (firm || area > (tier === 2 ? CIRC_WET_MAX : NO_GROW_SOFT_MAX) * cap));
+      if (hard) return { ruleId: 'B2-MAXAREA', message_de: `${r.tag}: Fläche über der Plausibilitätsgrenze ${fmtM(Math.round(cap / 1000))}` };
+      add('oversize', (NO_GROW.has(r.type) || CIRC_TYPES.has(r.type) ? 3 : 1.5) * Math.min(3, (area - cap) / cap));
+      // Phase C (caps, hard where an alternative exists): storage room / HWR (rules.json storage.roomCapM2 6 m²,
+      // hwr.capM2 8 m²) and Diele (prior cap) above their cap – zoneDeriveOver drops such layouts whenever the slot
+      // has one without (lexicographic, after the bath at the shaft)
+      if (r.type === 'ABSTELL' || r.type === 'DIELE') add('capOver', 0);
+    }
+    // Phase C: bedrooms above NIGHT_CAP_FACTOR × their DE target (priors) – capOver (dropped where an alternative exists)
+    if (r.night && rp.targetA > 0 && area > NIGHT_CAP_FACTOR * rp.targetA) add('capOver', 0);
+    // Phase E (review r0-3, user 02.11.2026): a storage room without a door is a niche (≤ 1,5 m² or ≤ 0,80 m deep, core
+    // storage limits); a larger open alcove is corridor („Dielennische (offen)“) – the instance with a door (closed
+    // Abstellraum, counts towards the storage target) wins whenever the slot has one (capOver, after the bath at the shaft)
+    if (r.type === 'ABSTELL' && area > STORAGE_NICHE_MAX_AREA_M2 * 1e6 && wid > STORAGE_NICHE_MAX_DEPTH_MM
+      && !it.intents.some((i) => i.kind === 'door' && (i.a === r.tag || i.b === r.tag))) {
+      add('capOver', 0);
+      add('openBay', 0.5 * (area / 1e6 - STORAGE_NICHE_MAX_AREA_M2));
+      // Nutzer 03.11.2026 (Zweispänner rechts wie links, Dielennischen nehmen Fassadenfläche): an open alcove on the facade
+      // is excluded where a tier with alternatives runs, else it costs per metre of frontage
+      if (n.facLen > 0) {
+        if (wetHard) return { ruleId: 'B-09', message_de: `${r.tag}: offene Dielennische an ${fmtM(n.facLen)} Fassade` };
+        add('openBayFacade', 1.5 * (n.facLen / 1000));
+      }
+    }
+    // proportion (rules.json maxAspect, measured on the bounding box of all pieces)
+    if (rp.maxAspectHard !== null && ps.length === 1 && bboxAspect(ps) > rp.maxAspectHard + 1e-9) {
+      // HARD proportion (AP-4, rules.json maxAspectHard) in EVERY tier: the report rejects it as design-hard (G = 0), so a
+      // plan with it is no usable variant (integration round 1); maxAspect below is the soft limit
+      return { ruleId: 'B2-ASPECT', message_de: `${r.tag}: Seitenverhältnis ${bboxAspect(ps).toFixed(2)} > ${rp.maxAspectHard.toFixed(2)}` };
+    }
+    if (rp.maxAspect !== null) {
+      const a = bboxAspect(ps);
+      // Fixer round 1: night rooms keep the firm proportion limit in tier 2 as well (Zimmer 3,3 × 6,5 m in G2)
+      if ((firm || (wetHard && r.night)) && a > rp.maxAspect * 1.1) return { ruleId: 'B2-ASPECT', message_de: `${r.tag}: Seitenverhältnis ${a.toFixed(2)} > ${(rp.maxAspect * 1.1).toFixed(2)}` };
+      if (a > rp.maxAspect) add('aspect', (strict ? 0.3 : 0.8) * (a - rp.maxAspect));
+    }
+    sunOf.set(r.tag, n.facSun);
+    dayOf.set(r.tag, n.facDay);
+    // wet and storage rooms take no facade frontage (windowless strips on the facade, review round 1)
+    // Bürovorgabe (02.11.2026): a daylight bath is preferred to an interior one – a Bad/WC on a night/side facade costs
+    // nothing, an interior Bad a little (interior baths stay fine where geometry and mix force them); a storage room on
+    // the facade is clearly unwanted (it can take the place of the interior bath)
+    if ((r.type === 'BAD' || r.type === 'WC') && n.facLen > 0 && n.facDay > 0) add('wetFacade', 0.35 * (n.facDay / 1000));
+    if (r.type === 'BAD' && n.facLen <= 0) add('bathInterior', BATH_INTERIOR_COST);
+    if (r.type === 'ABSTELL' && n.facLen > 0) add('storeFacade', STORE_FACADE_COST * (n.facLen / 1000));
+    if (r.type === 'ABSTELL') {
+      const a = bboxAspect(ps);
+      if (a > STORE_ASPECT_MAX) add('storeAspect', STORE_ASPECT_COST * Math.min(4, a - STORE_ASPECT_MAX));
+    }
+    // Fixer round 1 (Phase C): least of all on the day facade (a 1,3-m HWR strip on the south front of G2)
+    if ((r.type === 'BAD' || r.type === 'WC' || r.type === 'ABSTELL') && n.facDay > 0) add('wetDayFacade', 0.6 * (n.facDay / 1000));
+    // Fixer round 2: no Diele/Flur running out to the facade (a windowless corridor end on 2,5 m of frontage, G5) –
+    // more than CIRC_FACADE_MAX of non-gallery facade is hard in tiers 0–2 and a cost in tier 3 (gallery = entrance side)
+    if (CIRC_TYPES.has(r.type) && n.facNoGallery > CIRC_FACADE_MAX) {
+      if (wetHard) return { ruleId: 'EV-CIRC-FASSADE', message_de: `${r.tag}: Verkehrsfläche an ${fmtM(n.facNoGallery)} Fassade ohne Fenster` };
+      add('circFacade', 0.5 * (n.facNoGallery / 1000));
+    }
+    total += area;
+    areaOf.set(r.tag, area);
+    if (CIRC_TYPES.has(r.type)) circArea += area;
+    // Fixer round 1: no narrow legs in night rooms (an L-shaped Zimmer with a 1,2-m corridor leg to its door)
+    // (placements, not carved pieces: a piece beside a shaft notch is no leg)
+    // Fixer round 2 (D1): the same for storage rooms / HWR – every leg of an L-shaped ABSTELL is a usable storage
+    // room (≥ 1,10 m, HWR ≥ storage.hwr.minWidth), never a 0,3-m leftover arm along the bath
+    const own = r.night || r.type === 'ABSTELL' ? placed.filter((p) => p.tag === r.tag) : [];
+    if (own.length > 1) {
+      const legW = (r.type === 'ABSTELL' ? (r.tag === HWR_TAG ? params.hwrMinW : STORE_LEG_MIN) : Math.min(rp.minW, NIGHT_LEG_MIN)) + 2 * HALF_INNER;
+      // Phase C: a leg at the facade (window alcove beside a stacked bath, G5 corner 4 Zi) needs NIGHT_ALCOVE_MIN only
+      const atFacade = (q: Rect) => wf.fac.some((l) => !l.gallery && onLine(q, l) > 0);
+      const legs = own.filter((p) => Math.min(p.rect.x1 - p.rect.x0, p.rect.y1 - p.rect.y0) < (r.night && atFacade(p.rect) ? Math.min(legW, NIGHT_ALCOVE_MIN + 2 * HALF_INNER) : legW)).length;
+      if (legs) {
+        if (wetHard) return { ruleId: 'B2-MINWIDTH', message_de: `${r.tag}: Raumteil schmaler als ${fmtM(legW - 2 * HALF_INNER)}` };
+        add('narrowLeg', 0.8 * legs);
+      }
+    }
+    if (r.habitable) {
+      const fac = r.night ? n.facNoGallery : n.facLen;
+      if (fac <= 0) return { ruleId: r.night && n.facLen > 0 ? 'C-H7' : 'LBO-AUFENTHALT-FASSADE', message_de: `${r.tag}: kein Fassadenkontakt` };
+      // window need incl. piers between okta windows (≤ 2,01 m each) and a margin for the axis grid
+      const wNeed = Math.ceil((area * params.windowRatio) / params.windowH);
+      const nWin = Math.max(1, Math.ceil(wNeed / 2010));
+      const need = wNeed + 2 * Math.max(params.pier, CORNER_MIN) + (nWin - 1) * params.pier + 250;
+      if (fac < need) return { ruleId: 'LBO-FENSTER', message_de: `${r.tag}: Fassade ${fmtM(fac)} < Fensterbedarf ${fmtM(need)}` };
+      if (r.living && n.facLen - n.facNoGallery >= n.facLen) return { ruleId: 'LBO-FENSTER', message_de: `${r.tag}: Wohnen nur zur Galerie` };
+      if (r.night && n.noisy) add('acoustic', 0.15);
+      if (r.living && n.facDay <= 0) add('orient', 0.4);
+      // daylight depth
+      const depth = Math.min(...ps.map((q) => Math.min(q.x1 - q.x0, q.y1 - q.y0)));
+      void depth;
+    } else if (r.kitchen && (n.facLen <= 0 || (r.type === 'KUECHE' && n.facLen < KITCHEN_WINDOW_MIN_ROUGH + 2 * params.pier))) {
+      // D4: a closed kitchen needs daylight (kitchenModes.closed.needsDaylight, EV-KUECHE-GESCHLOSSEN) – hard in
+      // tiers 0–2; the separable bay prefers its own window (kitchenModes.bay.ownWindow 'preferred')
+      // Fixer round 1 (Phase C): a Küche with less frontage than one window needs (0,885 m + piers) is windowless
+      // (gen/detail places no window there: G1/SN, 1,8 m of south facade without a window)
+      if (it.kitchenKind === 'closed' && r.tag === 'k' && wetHard) return { ruleId: 'EV-KUECHE-GESCHLOSSEN', message_de: `k: geschlossene Küche ohne Fenster (Fassade ${fmtM(n.facLen)})` };
+      // KUECHE.windowlessRequires 'mechVent+shaft': a windowless Küche of its own touches a shaft of the slot
+      if (r.type === 'KUECHE' && !r.tag.includes('+') && wf.shafts.length && !ps.some((q) => wf.shafts.some((sh) => rectDist(q, sh) <= SHAFT_TOUCH))) {
+        if (wetHard) return { ruleId: 'LBO-FENSTERLOSE-KUECHE', message_de: `${r.tag}: Küche ohne Fenster und nicht am Schacht (Lüftung über Schacht)` };
+        add('kitchenNoVent', 1.5);
+      }
+      add('kitchenLight', it.kitchenKind === 'closed' && r.tag === 'k' ? 1.5 : it.kitchenKind === 'bay' && r.tag === 'k' ? 0.6 : 0.3);
+    }
+    const tgt = rp.targetA;
+    const d = (area - tgt) / Math.max(1, tgt);
+    // Integrator round 1 (Phase E, D_KS): oversize of a bedroom / kitchen is convex (+ OVERSIZE_CONVEX · d²) – the surplus
+    // of a large slot is spread over the rooms (and the living room, linear only, takes most of it) instead of one 26-m²
+    // Zimmer next to a 14-m² one
+    const lin = CIRC_TYPES.has(r.type) || r.type === 'BAD' || r.type === 'ABSTELL' ? 0.5 : 0.15;
+    add('area', d > 0 ? lin * Math.min(d, 3) + (r.habitable && !r.living ? OVERSIZE_CONVEX * Math.min(d, 3) ** 2 : 0) : 0.8 * d * d);
+    if (r.habitable) {
+      // A-01: depth from the facade side
+      let main = ps[0] as Rect;
+      for (const q of ps) if ((q.x1 - q.x0) * (q.y1 - q.y0) > (main.x1 - main.x0) * (main.y1 - main.y0)) main = q;
+      const onSN = wf.fac.some((l) => (l.side === 'S' || l.side === 'N') && onLine(main, l) > 0);
+      // RFC 017: a room lit only through the loggia band – daylight comes from the parapet line (loggia depth added)
+      const direct = wf.fac.some((l) => !l.gallery && ps.some((q) => onLine(q, l) > 0));
+      const onSNLoggia = !direct && extra.some((l) => (l.side === 'S' || l.side === 'N') && onLine(main, l) > 0);
+      const depth = (onSN || onSNLoggia ? main.y1 - main.y0 : main.x1 - main.x0) + (direct ? 0 : loggiaDepth);
+      if (depth > params.daylightDepth) add('daylight', 0.3 * ((depth - params.daylightDepth) / 1000));
+    }
+    // C-H8: wet rooms / kitchens within reach of a shaft of the slot
+    if (wf.shafts.length && (r.type === 'BAD' || r.type === 'WC' || r.kitchen)) {
+      let dist = Number.POSITIVE_INFINITY;
+      for (const q of ps) for (const s of wf.shafts) dist = Math.min(dist, rectDist(q, s));
+      const lim = r.type === 'BAD' || r.type === 'WC' ? params.shaftMaxWC : params.shaftMaxSink;
+      // Nutzer 03.11.2026: beyond the reach a cost (the room needs a shaft of its own), no longer hard
+      if (dist > lim) add('shaftFar', SHAFT_FAR_COST);
+      if (r.type === 'BAD' && dist > SHAFT_TOUCH) add('shaft', 0.2);
+      add('shaftDist', 0.02 * (dist / 1000));
+    }
+  }
+  // C-H8 / EV-17: the (main) bath shares a wall with a shaft of the slot – a cost in every tier since 03.11.2026 (Nutzer:
+  // „Bäder können eigene Schächte haben, bestenfalls mit der Küche gekoppelt … die Regel blockiert viele Lösungen“;
+  // was hard in tiers 0–2, AP-5 / D5 ≥ 65 %); without a bath any wet room counts
+  const baths = it.rooms.filter((r) => r.type === 'BAD');
+  const wet = baths.length ? baths : it.rooms.filter((r) => r.type === 'WC');
+  if (wf.shafts.length && wet.length) {
+    // Fixer round 1: the shaft must not stand in the Diele (core.shaftSeated 'touch': no other room wraps it, wet
+    // contact ≥ its short side) – a bath touching a shaft that stands free in the Diele is not "am Schacht" (G2/G5
+    // wet-led plans, 0,275-m passage); moved shafts must be flush ('flush', gen/pipeline)
+    let roomsAt: { type: string; tag: string; rects: Rect[] }[] | null = null;
+    const seated = new Map<Rect, boolean>();
+    const isSeated = (sh: Rect) => {
+      let v = seated.get(sh);
+      if (v === undefined) {
+        roomsAt ??= it.rooms.map((x) => ({ type: x.type, tag: x.tag, rects: pieces.get(x.tag) ?? [] }));
+        seated.set(sh, (v = shaftSeated(sh, roomsAt, 'touch')));
+      }
+      return v;
+    };
+    const touch = (tag: string) => (pieces.get(tag) ?? []).some((q) => wf.shafts.some((sh) => rectDist(q, sh) <= SHAFT_TOUCH && isSeated(sh)));
+    if (!wet.some((r) => touch(r.tag))) {
+      // ≥ 4 Zi with the WC at the shaft: the wet-led shaft plan gives the bath a shaft of its own
+      const wcAt = zimmer >= 4 && baths.length > 0 && it.rooms.some((r) => r.type === 'WC' && touch(r.tag));
+      add('wetNotAtShaft', wcAt ? WET_OFF_COST / 2 : WET_OFF_COST);
+    }
+  }
+  // Fixer round 1: a bedroom larger than the living room (Schlafen 29 m² beside Wohnen/Essen 20 m², G1) – the surplus
+  // belongs to the day rooms; a cost proportional to the excess
+  {
+    const living = it.rooms.filter((r) => r.living).reduce((m, r) => Math.max(m, areaOf.get(r.tag) ?? 0), 0);
+    if (living > 0) {
+      for (const r of it.rooms) {
+        if (!r.night) continue;
+        const a = areaOf.get(r.tag) ?? 0;
+        if (a > living) add('nightOverLiving', 1.0 * Math.min(2, (a - living) / living) + 0.2);
+      }
+    }
+  }
+  // Fixer round 1 (Phase C): hierarchy of the night rooms – the Schlafen (main bedroom) is the largest night room; a
+  // Zimmer above it (18–21 m² Zimmer beside 14–17 m² Schlafen in G4) costs, the surplus goes to Schlafen / Wohnen
+  {
+    const sl = it.rooms.filter((r) => r.type === 'SCHLAFEN').reduce((m, r) => Math.max(m, areaOf.get(r.tag) ?? 0), 0);
+    const zm = it.rooms.filter((r) => r.type === 'ZIMMER').reduce((m, r) => Math.max(m, areaOf.get(r.tag) ?? 0), 0);
+    if (sl > 0 && zm > sl) add('nightHierarchy', NIGHT_HIERARCHY_COST + 2 * Math.min(1, (zm - sl) / sl));
+  }
+  // Fixer 2 (Phase C): design rules as flags (engine/design.ts: Diele vs Wohnen, room hierarchy, wet rooms on the day
+  // facade, HWR size/proportion) – dropped below whenever the slot has a layout without them
+  addDesignFlags(terms, designFlags(it.rooms.map((r) => ({
+    tag: r.tag, type: r.type, area: areaOf.get(r.tag) ?? 0, dayFacade: dayOf.get(r.tag) ?? 0, aspect: bboxAspect(pieces.get(r.tag) ?? []),
+  })), params, zimmer));
+  // Fixer round 1 (Phase C, A-10 / rules.json orientation): a unit with a facade outside the north sector does not put
+  // its living room (and with it the Freisitz) only to the north while a bedroom or the Bad takes the sunny side
+  // (G2/SN: Wohnküche and Freisitz north, Schlafen and Bad south) – hard in tiers 0–2, a strong cost in tier 3
+  {
+    const living = it.rooms.filter((r) => r.living);
+    const sunAvailable = wf.fac.some((l) => !l.gallery && !l.north);
+    if (sunAvailable && living.length && living.every((r) => (sunOf.get(r.tag) ?? 0) <= 0)) {
+      const taker = it.rooms.find((r) => (r.night || r.type === 'BAD' || r.type === 'WC' || r.type === 'ABSTELL') && (sunOf.get(r.tag) ?? 0) > 0);
+      if (taker) {
+        if (wetHard) return { ruleId: 'C-S9', message_de: `Wohnen nur nach Norden, ${taker.tag} zur Sonnenseite` };
+        add('orientSwap', 2);
+      }
+    }
+  }
+  // D5 base rate (integration round 1): bedrooms beside a shaft (noise of the stack; SD v3 base rate SCHLAFEN/ZIMMER
+  // at a shaft 20 %, target ≤ 25 %) – a cost per night room, so the bath takes the shaft wall where both could
+  if (wf.shafts.length) {
+    for (const r of it.rooms) {
+      if (!r.night) continue;
+      // 0,5 m net (the AP-10 measure) ≈ 0,6 m between axis rects
+      if ((pieces.get(r.tag) ?? []).some((q) => wf.shafts.some((sh) => rectDist(q, sh) <= 600))) add('nightAtShaft', 1.0);
+    }
+  }
+  // D1: the HWR (washing machine, water) within reach of a shaft of the slot (rules.json storage.hwr.shaftMaxDist)
+  const hwr = it.rooms.find((r) => r.tag === HWR_TAG);
+  if (hwr && wf.shafts.length) {
+    let dist = Number.POSITIVE_INFINITY;
+    for (const q of pieces.get(hwr.tag) ?? []) for (const sh of wf.shafts) dist = Math.min(dist, rectDist(q, sh));
+    if (dist > params.hwrShaftMax) {
+      if (wetHard) return { ruleId: 'EV-HWR', message_de: `HWR: Schachtabstand ${fmtM(dist)} > ${fmtM(params.hwrShaftMax)}` };
+      add('hwrShaft', 0.5);
+    }
+  }
+  // EV-18 / REF-08: free rect 1,40 × 1,70 m in the Diele at the entrance
+  {
+    const fr = params.dieleFree;
+    const entryPieces = (pieces.get('d') ?? []).filter((q) => onLine(q, wf.entry) > 0);
+    const net = netPieces('d', entryPieces, wf).net;
+    const ok = net.some((q) => {
+      const w = q.x1 - q.x0;
+      const h = q.y1 - q.y0;
+      return (w >= fr[0] && h >= fr[1]) || (w >= fr[1] && h >= fr[0]);
+    });
+    if (!ok && entryPieces.length) {
+      if (firm) return { ruleId: 'EV-18', message_de: `Diele: keine Freifläche ${fmtM(fr[0])} × ${fmtM(fr[1])} an der Wohnungstür` };
+      add('dieleFree', 0.5);
+    }
+  }
+  // contract edges
+  const rect = (t: string) => pieces.get(t) ?? [];
+  for (const i of it.intents) {
+    if (i.kind === 'adjShaft') continue;
+    if (i.kind === 'entrance') {
+      let c = 0;
+      // the entrance door lands on a piece ≥ 0,90 m deep (no arrival on a 0,3-m alignment strip, review round 2)
+      for (const q of rect(i.a)) if (tier >= 2 || Math.min(q.x1 - q.x0, q.y1 - q.y0) >= DOOR_DEPTH) c += onLine(q, wf.entry);
+      if (c < params.doorEnt) return { ruleId: 'C-H1', message_de: `Wohnungstür nicht erfüllbar (${i.a}): ${fmtM(c)}` };
+      continue;
+    }
+    if (!pieces.has(i.a) || !pieces.has(String(i.b))) continue; // FREISITZ etc. (detailing)
+    const need = i.kind === 'open' ? params.openMin : params.doorInt;
+    // doors need room depth on both sides (≥ 0,90 m); open passages only a shared wall
+    let s = i.kind === 'open' ? maxShared(rect(i.a), rect(String(i.b))) : sharedWithDepth(rect(i.a), rect(String(i.b)), DOOR_DEPTH);
+    if (tier >= 2 && s < need + 100 && i.kind !== 'open') {
+      // relaxed pass: a door without full swing depth is still realisable, but costly – yet never onto a sliver: both
+      // pieces stay ≥ DOOR_MIN_DEPTH deep
+      // Fixer round 1: a door to a storage room / HWR needs the golden probe depth (0,40 m) – the relaxed door of a
+      // G1 HWR opened onto a 0,275-m Diele strip (golden doorBacked)
+      // 03.11.2026: doors to Bad/WC too (a G4 bath door on a 0,275-m Diele strip, golden doorBacked)
+      const storeDoor = [i.a, String(i.b)].some((t) => { const ty = it.rooms.find((x) => x.tag === t)?.type; return ty === 'ABSTELL' || ty === 'BAD' || ty === 'WC'; });
+      s = sharedWithDepth(rect(i.a), rect(String(i.b)), storeDoor ? DOOR_MIN_DEPTH_STORE : DOOR_MIN_DEPTH);
+      add('doorDepth', 0.8);
+    }
+    if (s < need + 100) return { ruleId: i.kind === 'open' ? 'D-07' : 'C-H3', message_de: `${i.kind === 'open' ? 'Öffnung' : 'Tür'} nicht erfüllbar (${i.a}–${i.b}): ${fmtM(s)}` };
+  }
+  // RFC 014 (U3a) EV-PASSAGE: clear passage ≥ 0,90 m (BF/R 1,20 m) on the free circulation area from the entrance to
+  // every door – hard in every tier (Entwurfsminimum; WC and Abstellraum must not pinch the Diele). Measured with half
+  // an inner wall on every side (the report measures the real party/core walls – see engine/passage.ts PassFrame)
+  // Integrator round 1 (Phase E): measured with the real party/core/gallery walls of the slot (PassFrame) like the
+  // report – a Diele band beside a core notch keeps the clear width at the Wohnungstür (G4/BY slot 6: 0,83 m)
+  const pass = unitPassage(it.rooms.map((r) => ({ tag: r.tag, type: r.type, rects: pieces.get(r.tag) ?? [] })), it.intents, wf.entry, params, undefined, passFrameOf(wf));
+  if (pass && !pass.ok) return { ruleId: 'EV-PASSAGE', message_de: passageMessage(pass, params.passage.clear) };
+  const circShare = total > 0 ? circArea / total : 0;
+  // circulation share (C-S5 / s_circ, review round 2: no 14-m² Diele in a 38-m² 1Zi)
+  if (firm && circShare > CIRC_MAX) return { ruleId: 'C-S5', message_de: `Verkehrsfläche ${Math.round(circShare * 100)} % > ${Math.round(CIRC_MAX * 100)} %` };
+  // Bürovorgabe (02.11.2026): low circulation is one of the most important rules – steep above CIRC_GOOD
+  add('circ', CIRC_COST * circShare + CIRC_STEEP * Math.max(0, circShare - CIRC_GOOD));
+  let cost = 0;
+  for (const k of Object.keys(terms).sort()) {
+    terms[k] = roundScore(terms[k] as number);
+    cost += terms[k] as number;
+  }
+  return { cost: roundScore(cost), terms, pieces };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// enumeration
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * Wet-room stack (AP-5, D3 "Bad kompakt"): a Bad/WC in a FRONT/BACK band deeper than its plausible area allows is
+ * sized by width only; buildLayout then cuts the column across the band – the wet room at the corridor side (door to
+ * the Diele/Flur, next to a middle-zone shaft), the facade-side rest added to a neighbouring room as an L-extension.
+ * Swiss/German Zweispänner practice: compact bath in the middle zone, never a 5-m-deep windowless strip.
+ */
+function stackable(type: RoomType, rp: RoomP, h: number): boolean {
+  if (type !== 'BAD' && type !== 'WC') return false;
+  const hn = h - 2 * HALF_INNER;
+  return hn * rp.minW > Math.min(rp.capA, rp.hardMaxA ?? Number.POSITIVE_INFINITY) && hn - stackDepth(rp, rp.minW) >= STACK_REST;
+}
+
+/** Axis depth of a stacked wet room of net width wNet: target area / width, at least the minimum width and area. */
+function stackDepth(rp: RoomP, wNet: number, margin = 0): number {
+  const dNet = Math.max(rp.minW, Math.ceil(rp.minA / Math.max(1, wNet)), Math.ceil(rp.targetA / Math.max(1, wNet)));
+  const cap = rp.hardMaxA !== null ? Math.min(rp.capA, rp.hardMaxA) : rp.capA;
+  const dMax = Math.floor(cap / Math.max(1, wNet));
+  // Phase C: `margin` (one grid step for ≥ 4 Zi) – a party wall (half 125 mm) on the long side or a shaft notch eats
+  // into the net area (G5: bath at the shaft in the front band 3,7 m² < 3,8 m² without it)
+  return Math.ceil((Math.max(rp.minW, Math.min(dNet, dMax)) + 2 * HALF_INNER + margin) / G) * G;
+}
+
+/**
+ * Kitchen bay (RFC 011, D4; Swiss reference SD v3: closed kitchens p50 ≈ 3,1–3,9 × 2,1–2,5 m, open bays ≈ 3,3–3,6 ×
+ * 2,2–2,4 m): a kitchen of its own ('k') in a FRONT/BACK band deeper than its plausible area allows is sized by width
+ * only; buildLayout cuts the column across the band – the kitchen at the FACADE side (window, kitchen run), the
+ * corridor-side rest added to the Wohnen/Essen beside it (Essplatz-/Durchgangszone in front of the kitchen).
+ */
+const KITCHEN_DEPTH_MIN = 2750;
+const KITCHEN_DEPTH_MAX = 4250;
+/** the Essplatz-/Durchgangszone behind the kitchen bay: 1,20 m clear (+ one inner wall, + half of the next) */
+const KITCHEN_REST = 1375;
+function kitchenStackable(tag: string, type: RoomType, rp: RoomP, h: number): boolean {
+  if (tag !== 'k' || type !== 'KUECHE') return false;
+  const hn = h - 2 * HALF_INNER;
+  const w = Math.max(rp.minW, rp.prefW ?? rp.minW);
+  return hn * w > 1.2 * rp.targetA && kitchenDepth(rp, w, h) !== null;
+}
+
+/**
+ * Axis depth of a kitchen bay of net width wNet in a band of depth h: target area / width within
+ * KITCHEN_DEPTH_MIN … _MAX, shortened to leave KITCHEN_REST; null if the bay would miss KUECHE.minArea or the minimum.
+ */
+function kitchenDepth(rp: RoomP, wNet: number, h: number): number | null {
+  const d = Math.ceil(rp.targetA / Math.max(1, wNet)) + 2 * HALF_INNER;
+  const want = Math.ceil(Math.min(KITCHEN_DEPTH_MAX, Math.max(KITCHEN_DEPTH_MIN, d)) / G) * G;
+  const dK = Math.min(want, Math.floor((h - KITCHEN_REST) / G) * G);
+  if (dK < KITCHEN_DEPTH_MIN || (dK - 2 * HALF_INNER) * wNet < rp.minA) return null;
+  return dK;
+}
+
+function sizeEl(tag: string, type: RoomType, h: number, params: UnitParams, zimmer: number, living: boolean, tier: Tier | null = null, rpIn?: RoomP, stack = false): El | null {
+  const rp = rpIn ?? params.room(type, zimmer);
+  if (stack && kitchenStackable(tag, type, rp, h)) {
+    // D4 kitchen bay: the measured kitchen width (priors), never the full band depth
+    const w = Math.ceil((rp.minW + WALL_EST) / G) * G;
+    const pw = Math.max(w, Math.ceil((Math.max(rp.minW, rp.prefW ?? rp.minW) + WALL_EST) / G) * G);
+    return { tag, kind: 'room', minW: w, prefW: pw, grow: 0, maxW: pw + 2 * G };
+  }
+  if (stack && stackable(type, rp, h)) {
+    // width only: minimum width (or the preferred width of the priors, ≤ +0,25 m), never wider than needed
+    // one grid step of margin: a party wall (half 125 mm) or a shaft beside the wet room eats into the clear width
+    const w = Math.ceil((rp.minW + WALL_EST + G) / G) * G;
+    const pw = Math.max(w, Math.ceil((Math.min(Math.max(rp.minW, rp.prefW ?? 0), rp.minW + 250) + WALL_EST) / G) * G);
+    return { tag, kind: 'room', minW: w, prefW: pw, grow: 0, maxW: pw + G };
+  }
+  const hn = h - 2 * HALF_INNER;
+  if (hn + 10 < rp.minW) return null;
+  // Phase C: the living room may be allocated below its area minimum (LIVING_ALLOC_SHARE) – the facade-side rest of a
+  // wet-room / kitchen stack and trimmed corridor ends join it as L-extensions; evaluate checks the final area
+  const byArea = hn > 0 ? Math.ceil(((living && zimmer >= 4 ? LIVING_ALLOC_SHARE : 1) * rp.minA) / hn) : Number.POSITIVE_INFINITY;
+  // HARD proportion (rules.json maxAspectHard, B2-ASPECT on the axis bounding box): a room across a deep band must be
+  // at least depth / maxAspectHard wide (axis), otherwise it is a "Schlauch" the report rejects (G = 0) – every tier
+  const byHardAspect = rp.maxAspectHard !== null && rp.maxAspectHard > 0 ? Math.ceil(h / rp.maxAspectHard) - WALL_EST : 0;
+  const minW = Math.max(rp.minW, byArea, byHardAspect) + WALL_EST;
+  if (!Number.isFinite(minW)) return null;
+  const prefW = Math.max(minW, Math.ceil(rp.targetA / Math.max(1, hn)) + WALL_EST);
+  const wet = NO_GROW.has(type);
+  /** Bad/WC: 1,0 × cap in tiers 0–2, BATH_SOFT_MAX × cap in tier 3 (Fixer round 2, D3) */
+  const bathLike = type === 'BAD' || type === 'WC';
+  const grow = wet ? (tier === 3 && !bathLike ? 0.1 : 0) : living ? 3 : NIGHT_TYPES.has(type) ? 1.5 : DAY_TYPES.has(type) ? 1 : CIRC_TYPES.has(type) ? 0.3 : 0.1;
+  const el: El = { tag, kind: 'room', minW: Math.ceil(minW / G) * G, prefW: Math.ceil(prefW / G) * G, grow };
+  if (tier !== null && hn > 0) {
+    // area cap and proportion cap (maxAspect × 1,1 against the band depth) as maximum width. Wet/storage rooms keep
+    // their caps in every tier; habitable rooms may reach 1,5 × the area cap in tiers 1/2 and 1,5 × the proportion
+    // cap in tier 2, where the rest is spread over the soft rooms (fillSegment)
+    const capped = wet && (tier !== 3 || bathLike);
+    // NUTZER 05.11.2026: Aufenthaltsräume up to ROOM_OVER_HARD_FACTOR × cap at most (was 1,5 in tiers 1–3)
+    const kA = bathLike ? (tier === 3 ? BATH_SOFT_MAX : 1) : tier === 2 && wet ? 1.25 : capped || tier === 0 ? 1 : HARD_CAP_TYPES.has(type) ? ROOM_OVER_HARD_FACTOR : 1.5;
+    const kP = capped || tier <= 1 ? 1 : 1.5;
+    let byCap = Math.floor((kA * roomAreaCap(rp, tag)) / hn) + WALL_EST;
+    if (rp.hardMaxA !== null && !tag.includes('+')) byCap = Math.min(byCap, Math.floor(rp.hardMaxA / hn) + WALL_EST);
+    let byAspect = rp.maxAspect !== null ? Math.floor(hn * rp.maxAspect * 1.1 * kP) + 2 * HALF_INNER : Number.POSITIVE_INFINITY;
+    if (rp.maxAspectHard !== null) {
+      // HARD proportion in every tier (B2-ASPECT is design-hard: G = 0); the soft tier may not spread beyond it either
+      const hardW = Math.floor(hn * rp.maxAspectHard) + 2 * HALF_INNER;
+      byAspect = Math.min(byAspect, hardW);
+      el.hardMaxW = Math.max(el.minW, Math.floor(hardW / G) * G);
+    }
+    // NUTZER 05.11.2026: the soft tier spreads the surplus only up to the hard area (ROOM_OVER_HARD_FACTOR × cap)
+    if (hardCapApplies(type)) {
+      const hardAreaW = Math.max(el.minW, Math.floor((Math.floor(roomHardCap(roomAreaCap(rp, tag), type) / hn) + WALL_EST) / G) * G);
+      el.hardMaxW = Math.min(el.hardMaxW ?? Number.POSITIVE_INFINITY, hardAreaW);
+    }
+    el.maxW = Math.max(el.minW, Math.floor(Math.min(byCap, byAspect) / G) * G);
+    // the soft tier spreads the surplus over the rooms – never over rooms with a hard area limit (WC, storage)
+    if (tier >= 2 && !(wet && (tier === 2 || bathLike || rp.hardMaxA !== null))) el.softMax = true;
+  }
+  return el;
+}
+
+/** Band element of a layout; `sub` = part of the column [x] × sub.y given to another room (wet-room stack, AP-5);
+ *  with `sub.x` (RFC 017 Loggiaband) only [sub.x] × sub.y, the rest of the column stays with the element. */
+interface LayEl { tag: string; x: [number, number]; sub?: { tag: string; y: [number, number]; x?: [number, number] } }
+interface Layout { placed: Placed[]; key: string; bands: { y: [number, number]; els: LayEl[] }[] }
+
+function* permutations<T>(xs: readonly T[], cap: number): Generator<T[]> {
+  if (xs.length <= 1) {
+    yield [...xs];
+    return;
+  }
+  let n = 0;
+  const rec = function* (rest: T[], acc: T[]): Generator<T[]> {
+    if (n >= cap) return;
+    if (!rest.length) {
+      n++;
+      yield acc;
+      return;
+    }
+    for (let i = 0; i < rest.length; i++) yield* rec([...rest.slice(0, i), ...rest.slice(i + 1)], [...acc, rest[i] as T]);
+  };
+  yield* rec([...xs], []);
+}
+
+/** Inserts the service rooms planned as '<band>@k' at index k of the band sequence (null if k is out of range). */
+function insertAt(seq: string[], plan: Record<string, string>, band: 'F' | 'B'): string[] | null {
+  const out = [...seq];
+  for (const t of Object.keys(plan).sort()) {
+    const v = plan[t] as string;
+    if (!v.startsWith(`${band}@`)) continue;
+    const k = Number(v.slice(2));
+    if (!Number.isFinite(k)) return null;
+    if (k > out.length - 1 || k < 1) return null;
+    out.splice(k, 0, t);
+  }
+  return out;
+}
+
+/** A service plan resolved per position (Phase C, run time: filtered once, not per band structure). */
+interface PlanSet { raw: Record<string, string>; F1: string[]; B0: string[]; B1: string[]; CL: string[]; CR: string[]; FS: string[]; BS: string[] }
+function planSet(svc: readonly string[], raw: Record<string, string>): PlanSet {
+  const at = (p: string) => svc.filter((t) => raw[t] === p);
+  return { raw, F1: at('F1'), B0: at('B0'), B1: at('B1'), CL: at('CL'), CR: at('CR'), FS: at('FS'), BS: at('BS') };
+}
+
+/** Main search; returns candidate layouts (work frame + evaluation), best first. */
+/** Service room placements (tag → 'CL' | 'CR' | 'B0' | 'B1' | 'F1'), most promising first. */
+function servicePlans(svc: readonly string[], hasBack: boolean, level: number, split = false): Record<string, string>[] {
+  const out: Record<string, string>[] = [];
+  const add = (f: (t: string, i: number) => string) => out.push(Object.fromEntries(svc.map((t, i) => [t, f(t, i)])));
+  // wet rooms (Bad, WC) next to the shaft in FRONT/BACK ('FS'/'BS' resolved per band), storage at a corridor end
+  // the HWR goes to the shaft like the wet rooms (washing machine, D1)
+  const wet = (t: string) => t === 'b' || t === 'wc' || t === 'b2' || t === HWR_TAG;
+  if (hasBack) {
+    add((t) => (wet(t) ? 'BS' : 'CL'));
+    add((t) => (wet(t) ? 'BS' : 'CR'));
+  }
+  add((t) => (wet(t) ? 'FS' : 'CL'));
+  add((t) => (wet(t) ? 'FS' : 'CR'));
+  add(() => 'CL');
+  add(() => 'CR');
+  if (svc.length > 1) {
+    add((_, i) => (i === 0 ? 'CL' : 'CR'));
+    add((_, i) => (i === 0 ? 'CR' : 'CL'));
+  }
+  if (hasBack) {
+    add(() => 'B1');
+    add(() => 'B0');
+    if (svc.length > 1) {
+      add((_, i) => (i === 0 ? 'B0' : 'CR'));
+      add((_, i) => (i === 0 ? 'B1' : 'CL'));
+    }
+  }
+  if (split && hasBack && svc.length > 1) {
+    // Phase C (4/5 Zi): the bath at the shaft in one band, the WC (and storage) beside the day rooms in the other – the
+    // bath opens to the Flur, the WC to the Diele (night band at the front, day rooms at the back or vice versa)
+    add((_, i) => (i === 0 ? 'FS' : 'B1'));
+    add((_, i) => (i === 0 ? 'FS' : 'B0'));
+    add((_, i) => (i === 0 ? 'BS' : 'F1'));
+  }
+  if (level > 0) {
+    add((_, i) => (i === 0 ? 'F1' : 'CR'));
+    add((_, i) => (i === 0 ? 'F1' : 'CL'));
+    add(() => 'F1');
+    if (hasBack && svc.length > 1) {
+      add((_, i) => (i === 0 ? 'B0' : 'B1'));
+      add((_, i) => (i === 0 ? 'B0' : 'CL'));
+      add((_, i) => (i === 0 ? 'B1' : 'CR'));
+      add((_, i) => (i === svc.length - 1 ? 'B1' : 'CL'));
+      add((_, i) => (i === svc.length - 1 ? 'B0' : 'CR'));
+    }
+    // the bath anywhere inside FRONT/BACK (next to a shaft in the middle of a band), the rest at the corridor ends
+    for (let k = 1; k <= 4; k++) {
+      add((_, i) => (i === 0 ? `F@${k}` : 'CR'));
+      if (hasBack) add((_, i) => (i === 0 ? `B@${k}` : 'CL'));
+      if (hasBack) add((_, i) => (i === 0 ? `B@${k}` : 'CR'));
+    }
+    if (svc.length === 3) {
+      add((_, i) => (['CL', 'CR', 'CR'][i] as string));
+      add((_, i) => (['CR', 'CL', 'CL'][i] as string));
+      add((_, i) => (['CL', 'CL', 'CR'][i] as string));
+      add((_, i) => (['CR', 'CR', 'CL'][i] as string));
+    }
+  }
+  const seen = new Set<string>();
+  return out.filter((p) => {
+    const k = JSON.stringify(p);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+/** Main search; returns candidate layouts (work frame + evaluation), best first. */
+/** Orientation prior of the work frame (day side not S: +0,3) and – RFC 017 § 11 – the penalty of a layout without a loggia band where the loggia is wanted (term `loggiaWanted`, as the pattern derivation). */
+function applyPriors(ev: Eval, wf: WF, lo: LoggiaSituation | undefined): void {
+  const prior = wf.day === 'S' ? 0 : 0.3;
+  if (prior) ev.terms['orientPrior'] = prior;
+  const want = lo?.wanted && !ev.pieces.has(LOGGIA_TAG) ? lo.penalty : 0;
+  if (want) ev.terms['loggiaWanted'] = roundScore(want);
+  ev.cost = roundScore(ev.cost + prior + want);
+}
+
+function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudget, fails: Map<string, number>, level: number, state: { evals: number; builds: number; cap: number; share?: number }, tier: Tier = 2, round: 0 | 1 | 2 = 2, hint?: ZoneSearchHint, lo?: LoggiaSituation, loggiaOnly = false): { wf: WF; lay: Layout; ev: Eval }[] {
+  const zimmer = ctx.rooms;
+  // RFC 017 § 11 Loggiaband: a pass of its own (`loggiaOnly`, zoneDeriveOver) builds only layouts with the loggia band
+  // in front of the living room; the day band gets the loggia depth on top of its usual depths, so that the living
+  // room keeps its depth behind the band. (A pass of its own: the plain pass stops at `want` layouts, long before the
+  // deeper structures the band needs – measured on the 7,4 × 15,3 m slot, 04.11.2026.)
+  const loggia = lo?.wanted === true && loggiaOnly;
+  const LD = loggia ? LOGGIA_DEPTH_MM : 0;
+  // the day band must hold the band and the living room's minimum depth behind it – shallower structures are skipped
+  // before any allocation (they exhausted the build budget of the pass with 20 000+ allocation failures, measured G9)
+  const livingMin = loggia ? Math.min(...it.rooms.filter((r) => r.living).map((r) => (it.rp.get(r.tag) ?? params.room(r.type, zimmer)).minW)) : 0;
+  const needDay = LD + livingMin + 2 * HALF_INNER;
+  const skip = (k: string): void => { fails.set(k, (fails.get(k) ?? 0) + 1); };
+  const found: { wf: WF; lay: Layout; ev: Eval }[] = [];
+  const typeOf = new Map(it.rooms.map((r) => [r.tag, r.type]));
+  const info = new Map(it.rooms.map((r) => [r.tag, r]));
+  const dieleMin = params.room('DIELE', zimmer).minW + 2 * HALF_INNER;
+  // a Diele stub usually runs along a party/core wall: clear width + half party wall + half inner wall
+  const stubMin = Math.ceil((params.room('DIELE', zimmer).minW + HALF_PARTY + HALF_INNER) / G) * G;
+  const want = Math.max(4, budget.derivationsPerContext * 2);
+  const memo = new Map<string, BandPlacement>();
+  // Phase C (run time): one deterministic work budget per tier (allocation = 1 unit, evaluation = EVAL_WORK units),
+  // shared by the levels, rounds and instance groups of the tier
+  // ≤ 3 Zi keep the caps of Phase B (allocations / evaluations per tier, one pass in the old order); ≥ 4 Zi (Phase C)
+  // use the work budget TIER_WORK_4 in two rounds, prechecked structures counted as work
+  const big = zimmer >= 4;
+  const buildCap = (tier === 0 ? STRICT_BUILD_CAP : tier === 1 ? FIRM_BUILD_CAP : tier === 2 ? WET_BUILD_CAP : BUILD_CAP) * (state.share ?? 1);
+  const workCap = TIER_WORK_4[tier] * (state.share ?? 1);
+  const skipWork = big ? 1 : 0;
+  // D5: in the soft tier a layout with the bath off the shaft does not count towards `want` (up to 3 × want), so the
+  // enumeration goes on to the structures with the bath at the shaft (they win lexicographically, zoneDerive)
+  const atShaft = () => found.reduce((n, f) => n + (f.ev.terms['wetNotAtShaft'] === undefined ? 1 : 0), 0);
+  const done = () => state.evals >= state.cap || (big ? state.builds + EVAL_WORK * state.evals >= workCap : state.builds >= buildCap) || found.length >= 3 * want || (found.length >= want && atShaft() >= Math.min(want, found.length));
+  const frames = workFrames(ctx).sort((a, b) => Number(a.day !== 'S') - Number(b.day !== 'S') || a.d4 - b.d4)
+    // loggia pass: the band lies on the day facade – only frames whose day side is S (FRONT) or N (swapped BACK)
+    .filter((f) => !loggia || f.day === 'S' || f.day === 'N');
+  // corridor band depths: 1,50/2,00 m (Diele) and the measured middle zone (≈ 2,55 m: bath, storage, Diele side by side)
+  // Phase C (4/5 Zi): a Flur-only corridor band (the Diele is the entrance stub) needs only the Flur width – 1,125 m
+  // (Flur 1,00 m clear + walls); deeper bands made the Flur of corner units a 15-m² room (G5)
+  const hcs = [...(level === 0 ? [1500, 2000, ZONE_MID] : [1750, 2500, 1500, 2000, 3000]), ...(it.hasFl ? [FLUR_BAND] : [])];
+  // Phase C (run time): service plans, day orders and permutations once per search, not per band structure
+  const plansBy = new Map<boolean, PlanSet[]>([true, false].map((hb) => [hb, servicePlans(it.service, hb, level, it.hasFl).map((raw) => planSet(it.service, raw))]));
+  // swapped structures (night band at the front, day rooms at the back): the split plans first – bath at the shaft in
+  // one band, WC / storage beside the day rooms in the other
+  const isSplit = (q: PlanSet) => (q.FS.length > 0 && q.B0.length + q.B1.length > 0) || (q.BS.length > 0 && q.F1.length > 0);
+  const swapPlans = (plansBy.get(true) as PlanSet[]).filter(isSplit).concat((plansBy.get(true) as PlanSet[]).filter((q) => !isSplit(q)));
+  const dayOrders = it.dayChain.length > 1 ? [it.dayChain, [...it.dayChain].reverse()] : [it.dayChain];
+  const permMemo = new Map<string, string[][]>();
+  const permsOf = (xs: readonly string[], cap: number): string[][] => {
+    const k = `${xs.join(',')}|${cap}`;
+    let v = permMemo.get(k);
+    if (!v) permMemo.set(k, (v = [...permutations(xs, cap)]));
+    return v;
+  };
+  for (const wf of frames) {
+    if (done()) break;
+    const sFac = wf.fac.filter((l) => l.side === 'S' && !l.gallery).reduce((s, l) => s + (l.hi - l.lo), 0);
+    if (sFac < 2500) {
+      skip('SKIP|keine Tagfassade'); state.builds += skipWork; // Phase C (≥ 4 Zi): a rejected structure counts as work
+      continue;
+    }
+    // band structures: [y1, y2]; y2 === D ⇒ no BACK band
+    const structs: [number, number][] = [];
+    for (const hc of hcs) {
+      if (hc < dieleMin && hc !== FLUR_BAND) continue;
+      // corridor centred on a side entry
+      if (wf.entry.side === 'W' || wf.entry.side === 'E') {
+        const m = (wf.entry.lo + wf.entry.hi) / 2;
+        const y1 = snapTo(m - hc / 2, wf.py);
+        const y2 = snapTo(y1 + hc, wf.py);
+        if (y1 >= 3000 && (wf.D - y2 >= 2900 || y2 === wf.D)) structs.push([y1, y2]);
+      }
+      // two bands (corridor at the back)
+      const y1b = snapTo(wf.D - hc, wf.py);
+      if (y1b >= 3000) structs.push([y1b, wf.D]);
+      // band edges on notch edges (no slivers beside a core notch)
+      for (const v of wf.voids) {
+        // also thin shafts at the party wall (250 × 1250): band edges on their edges avoid sub-600 slivers
+        if (Math.max(v.x1 - v.x0, v.y1 - v.y0) < 600 || Math.min(v.x1 - v.x0, v.y1 - v.y0) < 150) continue;
+        for (const yv of [v.y0, v.y1]) {
+          if (yv <= 0 || yv >= wf.D) continue;
+          for (const [a, b] of [[snapTo(yv - hc, wf.py), yv], [yv, snapTo(yv + hc, wf.py)]] as [number, number][]) {
+            if (a >= 3000 && (wf.D - b >= 2900 || b === wf.D)) structs.push([a, b]);
+          }
+          if (yv >= 3000 && wf.D - yv >= hc) structs.push([yv, snapTo(yv + hc, wf.py)]);
+        }
+      }
+      const balanced = (wf.D - hc) / 2;
+      // front band depths: balanced, the measured day band and the band left over by the measured night band
+      const fds0 = level === 0 ? [balanced, ZONE_DAY, wf.D - ZONE_NIGHT - hc] : [4000, 4500, 5500, 6000, 6500, 7000, balanced + 500, balanced - 500];
+      const fds = LD ? [...fds0, ...fds0.map((fd) => fd + LD)] : fds0;
+      for (const fd of fds) {
+        const y1 = snapTo(fd, wf.py);
+        const y2 = snapTo(y1 + hc, wf.py);
+        if (wf.D - y2 >= 2900 && y1 >= 3000) structs.push([y1, y2]);
+      }
+    }
+    if (!it.hasFl && it.night.length <= 1) {
+      // compact layout without a corridor band (1–2 Zi): FRONT | BACK, the Diele is the stub at the entrance
+      const cds0 = level === 0 ? [(wf.D) / 2, wf.D - 2500, wf.D - 3000] : [4000, 4500, 5000, 5500, 6000, wf.D - 2250, wf.D - 2750, wf.D - 3250];
+      for (const fd of LD ? [...cds0, ...cds0.map((v) => v + LD)] : cds0) {
+        const y = snapTo(fd, wf.py);
+        if (y >= 3000 && wf.D - y >= 1875) structs.push([y, y]);
+      }
+      // band edge at a shaft (AP-5): the service band reaches the shaft, so the bath can share its wall
+      for (const sh of wf.shafts) for (const yv of [sh.y0, sh.y1, sh.y0 + 500, sh.y1 - 500]) {
+        const y = snapTo(yv, wf.py);
+        if (y >= 3000 && wf.D - y >= 1875) structs.push([y, y]);
+      }
+    }
+    const uniq = [...new Map(structs.map((s) => [s.join(','), s])).values()];
+    // stub variants (AP-5): 0 = the entry interval as is; 1–3 = a narrow Diele stub at the low end, the high end or
+    // centred on a WIDE entry interval (gallery units: the whole gallery facade is the entry line, a full-width stub
+    // leaves no room for bath and storage beside the Diele)
+    for (const [y1, y2, sv] of uniq.flatMap((st) => [0, 1, 2, 3].map((v) => [st[0], st[1], v] as const))) {
+      if (done()) break;
+      const hasBack = y2 < wf.D;
+      const bands: { y: [number, number]; id: 'F' | 'C' | 'B' }[] = [{ y: [0, y1], id: 'F' }, { y: [y1, y2], id: 'C' }];
+      if (hasBack) bands.push({ y: [y2, wf.D], id: 'B' });
+      // entry: which band, stub?
+      const e = wf.entry;
+      let stub: { band: 'F' | 'B'; x: [number, number] } | null = null;
+      let corrEnd: 'W' | 'E' | null = null;
+      let entryCorr = false;
+      // side entries (W/E): sv 1/2 = a wider Diele stub (+0,25 / +0,50 m) – Phase C: the stub must still meet the
+      // corridor walkway when a wet room at the shaft takes the corridor end beside the entry (G5 corners)
+      if ((sv > 2 || (sv > 0 && !it.hasFl)) && !(e.side === 'S' || e.side === 'N')) continue;
+      if (e.side === 'S' || e.side === 'N') {
+        const yIn = e.side === 'S' ? e.c + 1 : e.c - 1;
+        const b = bands.find((x) => yIn > x.y[0] && yIn < x.y[1]);
+        if (!b) {
+          skip('SKIP|Eingang außerhalb'); state.builds += skipWork; // Phase C (≥ 4 Zi): a rejected structure counts as work
+          continue;
+        }
+        if (b.id === 'C') {
+          if (sv > 0) continue;
+          entryCorr = true;
+        } else {
+          let a = Math.floor((e.lo - wf.px) / G) * G + wf.px;
+          let z = Math.ceil((e.hi - wf.px) / G) * G + wf.px;
+          a = Math.max(a, 0);
+          z = Math.min(z, wf.W);
+          const minStub = Math.max(stubMin, params.doorEnt + 200);
+          if (z - a < minStub) {
+            const need = minStub - (z - a);
+            if (a - need >= 0) a = snapTo(a - need, wf.px);
+            else z = Math.min(wf.W, z + Math.ceil(need / G) * G);
+          }
+          if (a < 0 || z > wf.W || z - a < minStub - G) continue;
+          if (sv > 0) {
+            const w = Math.ceil(Math.max(minStub, 2000) / G) * G;
+            if (z - a < w + 2 * minStub) continue;
+            if (sv === 1) z = snapTo(a + w, wf.px);
+            else if (sv === 2) a = snapTo(z - w, wf.px);
+            else {
+              a = snapTo((a + z - w) / 2, wf.px);
+              z = snapTo(a + w, wf.px);
+            }
+          }
+          // snap stub to box edge if very close
+          if (a > 0 && a < 600) a = 0;
+          if (z < wf.W && wf.W - z < 600) z = wf.W;
+          stub = { band: b.id, x: [a, z] };
+        }
+      } else {
+        const ov = (b: { y: [number, number] }) => Math.max(0, Math.min(b.y[1], e.hi) - Math.max(b.y[0], e.lo));
+        const b = [...bands].sort((p, q) => ov(q) - ov(p))[0];
+        if (!b || ov(b) < params.doorEnt) continue;
+        if (b.id === 'C') {
+          if (sv > 0) continue;
+          corrEnd = e.side as 'W' | 'E';
+        } else {
+          const sw = stubMin + (sv === 1 ? 2 * G : sv === 2 ? 4 * G : 0);
+          const a = e.side === 'W' ? e.c : snapTo(e.c - sw, wf.px);
+          const z = e.side === 'W' ? snapTo(e.c + sw, wf.px) : e.c;
+          stub = { band: b.id, x: [a, z] };
+        }
+      }
+      const hF = y1;
+      const hC = y2 - y1;
+      const hB = wf.D - y2;
+      // night room splits: k night rooms to FRONT (from the end of the list), rest BACK
+      const nN = it.night.length;
+      // Phase C (4/5 Zi): `swap` = night rooms at the FRONT facade, the day chain in the BACK band (Nachtband an der
+      // Tagfassade, Wohnen an der Rück-/Seitenfassade). Corner and end units whose entry and shaft lie on the party
+      // side need it: their Flur must reach the bath at the shaft and every bedroom, the Diele only the living room,
+      // the WC and the entrance (one-dimensional corridor, d | fl). Only with a back band and ≥ 2 night rooms.
+      // (≥ 3 night rooms: the swapped structure first – it is the one corner and end units need)
+      for (const swap of hasBack && nN >= 3 ? [true, false] : [false])
+      for (let kFront = swap ? nN : hasBack ? 0 : nN; (swap ? kFront >= 1 : kFront <= nN) && !done(); kFront += swap ? -1 : 1) {
+        // loggia pass: the day chain's band (FRONT, swapped BACK) on the day facade, deep enough for band + living room
+        if (loggia && ((swap ? wf.day !== 'N' : wf.day !== 'S') || (swap ? wf.D - y2 : y1) < needDay)) continue;
+        const nightFront = it.night.slice(nN - kFront);
+        const nightBack = it.night.slice(0, nN - kFront);
+        if (!hasBack && nightBack.length) continue;
+        // capacity pre-check (B2 minima of the habitable rooms against the usable band length)
+        const usable = (ya: number, yb: number) => wf.W - voidColumns(wf, ya, yb).reduce((sum, [x0, x1]) => sum + x1 - x0, 0) - (stub && ((stub.band === 'F' && ya === 0) || (stub.band === 'B' && yb === wf.D)) ? stub.x[1] - stub.x[0] : 0);
+        const minSum = (tags: readonly string[], h: number): number => {
+          let sum = 0;
+          for (const t of tags) {
+            const e = sizeEl(t, typeOf.get(t) as RoomType, h, params, zimmer, false, null, it.rp.get(t));
+            if (!e) return Number.POSITIVE_INFINITY;
+            sum += e.minW;
+          }
+          return sum;
+        };
+        if (minSum(swap ? nightFront : [...it.dayChain, ...nightFront], hF) > usable(0, y1)) {
+          skip('SKIP|Vorderzone zu kurz'); state.builds += skipWork; // Phase C (≥ 4 Zi): a rejected structure counts as work
+          continue;
+        }
+        if (hasBack && minSum(swap ? [...it.dayChain, ...nightBack] : nightBack, hB) > usable(y2, wf.D)) {
+          skip('SKIP|Rückzone zu kurz'); state.builds += skipWork; // Phase C (≥ 4 Zi): a rejected structure counts as work
+          continue;
+        }
+        // rounds (Phase C, run time): round 0 tries the first ROUND0_PLANS service plans with the first order of every
+        // room group over ALL frames and band structures; round 1 the remaining combinations – a feasible structure
+        // in a later frame is no longer starved by the fan-out of the first one
+        const plans = swap ? swapPlans : (plansBy.get(hasBack) as PlanSet[]);
+        const nfPerms = permsOf(nightFront, level === 0 ? 1 : 2);
+        const nbPerms = permsOf(nightBack, level === 0 ? 2 : 6);
+        for (let pi = 0; pi < plans.length; pi++) {
+          if (done()) break;
+          if (round === 0 && pi >= ROUND0_PLANS) break;
+          const plan = plans[pi] as PlanSet;
+          if (corrEnd === 'W' && plan.CL.length) continue;
+          if (corrEnd === 'E' && plan.CR.length) continue;
+          const svc = (p: 'F1' | 'B0' | 'B1'): string[] => plan[p];
+          for (let di = 0; di < dayOrders.length; di++) {
+            if (round === 0 && di > 0) break;
+            const dayOrder = dayOrders[di] as string[];
+            for (let ni = 0; ni < nfPerms.length; ni++) for (const frontFirstNight of [false, true]) {
+              if (round === 0 && (ni > 0 || frontFirstNight)) continue;
+              const nfOrder = nfPerms[ni] as string[];
+              if (!(swap ? nightBack.length : nightFront.length) && frontFirstNight) continue;
+              for (let bi = 0; bi < nbPerms.length; bi++) {
+                if (done()) break;
+                if (round === 0 && bi > 0) break;
+                if (round === 1 && pi < ROUND0_PLANS && di === 0 && ni === 0 && !frontFirstNight && bi === 0) continue;
+                const nbOrder = nbPerms[bi] as string[];
+                // swap: frontFirstNight = the remaining night rooms before the day chain in the back band
+                const front0 = swap ? [...nfOrder, ...svc('F1')] : frontFirstNight ? [...nfOrder, ...dayOrder, ...svc('F1')] : [...dayOrder, ...nfOrder, ...svc('F1')];
+                const back0 = swap
+                  ? [...svc('B0'), ...(frontFirstNight ? [...nbOrder, ...dayOrder] : [...dayOrder, ...nbOrder]), ...svc('B1')]
+                  : [...svc('B0'), ...nbOrder, ...svc('B1')];
+                // wet rooms next to the shaft: insertion index from a trial allocation of the band
+                const near = (seq: string[], ya: number, yb: number, bandId: 'F' | 'B'): number[] => {
+                  let best: { x: number; g: number } | null = null;
+                  for (const sh of wf.shafts) {
+                    const g = Math.max(0, sh.y0 - yb, ya - sh.y1);
+                    if (!best || g < best.g) best = { x: (sh.x0 + sh.x1) / 2, g };
+                  }
+                  if (!best || best.g > params.shaftMaxWC) return [];
+                  const els = seq.map((t) => sizeEl(t, typeOf.get(t) as RoomType, yb - ya, params, zimmer, false, null, it.rp.get(t), true));
+                  if (els.some((e) => !e)) return [];
+                  const fixed = [...voidColumns(wf, ya, yb).map(([x0, x1]) => ({ tag: '', kind: 'void' as ElKind, fixed: [x0, x1] as [number, number], minW: 0, prefW: 0, grow: 0 })), ...(stub && stub.band === bandId ? [{ tag: 'd', kind: 'stub' as ElKind, fixed: stub.x, minW: 0, prefW: 0, grow: 0 }] : [])];
+                  const pl = placeBand(els as El[], fixed, wf.W, wf.px, null, bandProfile(wf, ya, yb));
+                  if (!pl) return [];
+                  const rooms = pl.filter((e) => e.kind === 'room');
+                  const i = rooms.findIndex((e) => e.x[0] <= best!.x && best!.x <= e.x[1]);
+                  const k = i < 0 ? (best.x < (rooms[0]?.x[0] ?? 0) ? 0 : rooms.length) : i;
+                  return [...new Set([k, k + 1, k - 1].filter((v) => v >= 0 && v <= seq.length))];
+                };
+                const resolve = (seq: string[], tok: 'FS' | 'BS', ya: number, yb: number, bandId: 'F' | 'B'): string[][] => {
+                  const tags = plan[tok];
+                  if (!tags.length) return [seq];
+                  return near(seq, ya, yb, bandId).map((k) => [...seq.slice(0, k), ...tags, ...seq.slice(k)]);
+                };
+                const fronts = resolve(front0, 'FS', 0, y1, 'F').map((q) => insertAt(q, plan.raw, 'F')).filter((q): q is string[] => q !== null);
+                const backs = resolve(back0, 'BS', y2, wf.D, 'B').map((q) => insertAt(q, plan.raw, 'B')).filter((q): q is string[] => q !== null);
+                for (const front of fronts) for (const back of backs) {
+                if (hasBack && !back.length && stub?.band !== 'B') continue;
+                state.builds++;
+                const bArgs: BuildArgs = { y1, y2, hF, hC, hB, front, back, corrL: plan.CL, corrR: plan.CR, stub, entryCorr, loggiaBand: null };
+                // RFC 017 § 11 Loggiaband (loggia pass): the structure with the loggia band in front of the living room
+                // on the day facade (the day chain's band: FRONT, swapped structures BACK) – only where that facade is
+                // the day side of the frame (the other frames pay orientPrior anyway; run time)
+                const loBand: 'F' | 'B' | null = loggia && (swap ? wf.day === 'N' && hasBack : wf.day === 'S') ? (swap ? 'B' : 'F') : null;
+                if (loggia && !loBand) continue;
+                const lay0 = loggia ? null : buildLayout(wf, params, zimmer, it, typeOf, info, bArgs, memo, tier);
+                const layLo = loBand ? buildLayout(wf, params, zimmer, it, typeOf, info, { ...bArgs, loggiaBand: loBand }, memo, tier) ?? [] : [];
+                if (!lay0 && !layLo.length) {
+                  skip(loggia ? 'SKIP|Loggiaband' : 'SKIP|Zuteilung');
+                  continue;
+                }
+                // D5: the same allocation with the wet rooms pulled onto a nearby shaft (snapWet), evaluated after the
+                // plain one – only when the slot has a shaft and a wet room of the instance needs one
+                const lay = [
+                  ...(lay0 ?? []),
+                  ...(lay0 && wf.shafts.length && it.service.some((t) => t === 'b' || t === 'wc' || t === 'b2' || t === HWR_TAG) ? buildLayout(wf, params, zimmer, it, typeOf, info, bArgs, memo, tier, true) ?? [] : []),
+                  ...layLo,
+                ];
+                for (const l of lay) {
+                  state.evals++;
+                  const ev = evaluate(l.placed, it, wf, params, zimmer, tier);
+                  if ('ruleId' in ev) {
+                    const k = `${ev.ruleId}|${ev.message_de.replace(/[\d,.]+ m/g, '…')}`;
+                    if (!fails.has(k)) fails.set(`EX|${ev.message_de}|${l.key}`, 0);
+                    fails.set(k, (fails.get(k) ?? 0) + 1);
+                    continue;
+                  }
+                  applyPriors(ev, wf, lo);
+                  // Phase C (run time): tier 2 is folded into tier 3 – each tier-3 layout is checked against the tier-2 rules
+                  // as well (bath at the shaft, wet/storage caps hard); those that pass rank first (zoneDeriveOver)
+                  if (tier === 3) ev.wetTier = !('ruleId' in evaluate(l.placed, it, wf, params, zimmer, 2));
+                  // RFC 015: a strategy's zone hint – the layout must realise the strategy (counts towards the caps)
+                  if (hint && !hint.accept(toDerivation(ctx, it, wf, l, ev, 0))) {
+                    fails.set('STRATEGIE|Zonen-Hinweis nicht erfüllt', (fails.get('STRATEGIE|Zonen-Hinweis nicht erfüllt') ?? 0) + 1);
+                    continue;
+                  }
+                  found.push({ wf, lay: l, ev });
+                }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  return found;
+}
+
+interface BuildArgs {
+  y1: number; y2: number; hF: number; hC: number; hB: number;
+  front: string[]; back: string[]; corrL: string[]; corrR: string[];
+  stub: { band: 'F' | 'B'; x: [number, number] } | null;
+  entryCorr: boolean;
+  /** RFC 017 § 11 Loggiaband (ES-TD07): the band whose living-room column gets the loggia band on its facade side; the
+   *  living room is sized for the depth behind the band. null = no band (the plain layouts) */
+  loggiaBand: 'F' | 'B' | null;
+}
+
+type BandPlacement = { tag: string; kind: ElKind; x: [number, number] }[] | null;
+
+/** a wet room up to this far (axis gap) beside a shaft of its band is pulled onto the shaft (snapWet) */
+const SHAFT_SNAP_MAX = 1000;
+/** minimum overlap of the Diele stub with the circulation of the corridor band: walkway 0,90 m + two half inner walls */
+const STUB_JOIN = PATH_W + 2 * HALF_INNER;
+/** Diele/Flur splits of one corridor band (splitCorridor), each also trimmed */
+const SPLIT_MAX = 6;
+
+function buildLayout(wf: WF, params: UnitParams, zimmer: number, it: Inst, typeOf: Map<string, RoomType>, info: Map<string, RoomInfo>, a: BuildArgs, memo?: Map<string, BandPlacement>, tier: Tier = 2, snap = false): Layout[] | null {
+  const cached = (key: string, f: () => BandPlacement): BandPlacement => {
+    if (!memo) return f();
+    const k = `${wf.d4}|${key}`;
+    if (memo.has(k)) return memo.get(k) as BandPlacement;
+    const v = f();
+    memo.set(k, v);
+    return v;
+  };
+  const stubKey = a.stub ? `${a.stub.band}${a.stub.x.join('-')}` : '-';
+  const mk = (tag: string, h: number, stack = false): El | null => sizeEl(tag, typeOf.get(tag) as RoomType, h, params, zimmer, info.get(tag)?.living === true, tier, it.rp.get(tag), stack);
+  // RFC 017 § 11 Loggiaband: the living-room column of the band `a.loggiaBand` is sized for the depth behind the band
+  const LD = a.loggiaBand ? LOGGIA_DEPTH_MM : 0;
+  const livingTag = a.loggiaBand ? (a.loggiaBand === 'F' ? a.front : a.back).find((t) => info.get(t)?.living === true) : undefined;
+  if (a.loggiaBand && !livingTag) return null;
+  const bandEls = (tags: string[], h: number, stack = false, band: 'F' | 'B' | null = null): El[] | null => {
+    const out: El[] = [];
+    for (const t of tags) {
+      const e = mk(t, band !== null && band === a.loggiaBand && t === livingTag ? h - LD : h, stack);
+      if (!e) return null;
+      out.push(e);
+    }
+    return out;
+  };
+  const loKey = a.loggiaBand ? `|lo${a.loggiaBand}` : '';
+  const voidEls = (ya: number, yb: number): El[] => voidColumns(wf, ya, yb).map(([x0, x1]) => ({ tag: '', kind: 'void' as ElKind, fixed: [x0, x1] as [number, number], minW: 0, prefW: 0, grow: 0 }));
+  const fEls = bandEls(a.front, a.hF, true, 'F');
+  const bEls = a.hB > 0 ? bandEls(a.back, a.hB, true, 'B') : [];
+  const lEls = bandEls(a.corrL, a.hC);
+  const rEls = bandEls(a.corrR, a.hC);
+  if (!fEls || !bEls || !lEls || !rEls) return null;
+  const stubEl = (x: [number, number]): El => ({ tag: 'd', kind: 'stub', fixed: x, minW: 0, prefW: 0, grow: 0 });
+  const fFixed = [...voidEls(0, a.y1), ...(a.stub?.band === 'F' ? [stubEl(a.stub.x)] : [])];
+  const bFixed = a.hB > 0 ? [...voidEls(a.y2, wf.D), ...(a.stub?.band === 'B' ? [stubEl(a.stub.x)] : [])] : [];
+  // overlapping fixed elements (stub inside a void column) ⇒ invalid
+  const overlap = (xs: El[]) => xs.some((p, i) => xs.some((q, j) => i < j && (p.fixed as [number, number])[0] < (q.fixed as [number, number])[1] && (q.fixed as [number, number])[0] < (p.fixed as [number, number])[1]));
+  if (overlap(fFixed) || overlap(bFixed)) return null;
+  // RFC 017 Loggiaband: the band with the living room sized for the depth behind the band; where that does not
+  // allocate (narrow slots: the living room's minimum area asks for the whole band width), the plain allocation
+  // with the band carved out of the living column – the evaluation decides (B2-MINAREA, area term)
+  const plainF = (): BandPlacement => cached(`F|${a.y1}|${a.front.join(',')}|${stubKey}`, () => placeBand(bandEls(a.front, a.hF, true) ?? [], fFixed, wf.W, wf.px, null, bandProfile(wf, 0, a.y1)));
+  const plainB = (): BandPlacement => cached(`B|${a.y2}|${a.back.join(',')}|${stubKey}`, () => placeBand(bandEls(a.back, a.hB, true) ?? [], bFixed, wf.W, wf.px, null, bandProfile(wf, a.y2, wf.D)));
+  const F0 = a.loggiaBand === 'F'
+    ? cached(`F|${a.y1}|${a.front.join(',')}|${stubKey}${loKey}`, () => placeBand(fEls, fFixed, wf.W, wf.px, null, bandProfile(wf, 0, a.y1))) ?? plainF()
+    : plainF();
+  if (!F0) return null;
+  const B0 = a.hB > 0
+    ? (a.loggiaBand === 'B' ? cached(`B|${a.y2}|${a.back.join(',')}|${stubKey}${loKey}`, () => placeBand(bEls, bFixed, wf.W, wf.px, null, bandProfile(wf, a.y2, wf.D))) ?? plainB() : plainB())
+    : [];
+  if (!B0) return null;
+  /**
+   * D5 "Bad am Schacht" (integration round 1): the band allocation places a wet room by its width only, so a bath
+   * beside a shaft often ends 0,1–1,0 m short of it (e.g. the shaft on the notch edge of an L-slot). snapWet moves
+   * the cut between the wet room and its neighbour on the shaft side onto the shaft edge; the neighbour keeps its
+   * minimum width, the evaluation then checks the caps as usual. null = nothing to move.
+   */
+  const snapWet = (pl: NonNullable<BandPlacement>, ya: number, yb: number): NonNullable<BandPlacement> | null => {
+    const out = pl.map((e) => ({ ...e, x: [e.x[0], e.x[1]] as [number, number] }));
+    let changed = false;
+    for (let i = 0; i < out.length; i++) {
+      const e = out[i] as (typeof out)[number];
+      if (e.kind !== 'room') continue;
+      const ty = typeOf.get(e.tag);
+      if (!(ty === 'BAD' || ty === 'WC' || e.tag === HWR_TAG)) continue;
+      let best: { g: number; side: -1 | 1; edge: number } | null = null;
+      let touching = false;
+      for (const sh of wf.shafts) {
+        if (sh.y1 < ya - SHAFT_TOUCH || sh.y0 > yb + SHAFT_TOUCH) continue;
+        const gl = e.x[0] - sh.x1;
+        const gr = sh.x0 - e.x[1];
+        if (gl <= SHAFT_TOUCH && gr <= SHAFT_TOUCH) touching = true;
+        if (gl > SHAFT_TOUCH && gl <= SHAFT_SNAP_MAX && (!best || gl < best.g)) best = { g: gl, side: -1, edge: sh.x1 };
+        if (gr > SHAFT_TOUCH && gr <= SHAFT_SNAP_MAX && (!best || gr < best.g)) best = { g: gr, side: 1, edge: sh.x0 };
+      }
+      if (touching || !best) continue;
+      const n = best.side < 0 ? out.find((q) => q.x[1] === e.x[0]) : out.find((q) => q.x[0] === e.x[1]);
+      if (!n || n.kind !== 'room') continue;
+      const nt = typeOf.get(n.tag);
+      if (nt === 'BAD' || nt === 'WC') continue;
+      const nEl = mk(n.tag, yb - ya, true);
+      if (!nEl) continue;
+      if (best.side < 0) {
+        if (best.edge - n.x[0] < nEl.minW) continue;
+        n.x[1] = best.edge;
+        e.x[0] = best.edge;
+      } else {
+        if (n.x[1] - best.edge < nEl.minW) continue;
+        n.x[0] = best.edge;
+        e.x[1] = best.edge;
+      }
+      changed = true;
+    }
+    return changed ? out : null;
+  };
+  let F = F0;
+  let B = B0;
+  let snapped = false;
+  if (snap) {
+    const fs = snapWet(F0, 0, a.y1);
+    const bs = a.hB > 0 ? snapWet(B0, a.y2, wf.D) : null;
+    snapped = !!fs || !!bs;
+    F = fs ?? F0;
+    B = bs ?? B0;
+  }
+  // wet-room stacks in FRONT / BACK (see stackable): wet room at the corridor side, the rest to a neighbour
+  const subs = new Map<string, { tag: string; y: [number, number]; main: [number, number] }>();
+  // neighbour taking the facade-side rest of a wet-room stack: night room > other habitable > living > kitchen >
+  // storage room (L-shaped Abstellraum) > the Diele stub; never another wet room
+  const NEIGH_RANK = (t: string, kind: ElKind): number => {
+    if (kind === 'stub') return 0.1;
+    // RFC 017 Loggiaband: the facade-side rest of a stack cannot reach the living room behind its loggia band
+    if (t === livingTag) return -1;
+    const r = info.get(t);
+    if (!r || r.type === 'BAD' || r.type === 'WC' || CIRC_TYPES.has(r.type)) return -1;
+    if (r.type === 'ABSTELL') return 0.5;
+    return r.night ? 3 : r.living ? 1 : r.habitable ? 2 : 0.8;
+  };
+  const stackBand = (pl: NonNullable<BandPlacement>, ya: number, yb: number, innerAtTop: boolean) => {
+    for (const e of pl) {
+      if (e.kind !== 'room') continue;
+      const ty = typeOf.get(e.tag) as RoomType;
+      const rp = it.rp.get(e.tag) ?? params.room(ty, zimmer);
+      if (kitchenStackable(e.tag, ty, rp, yb - ya)) {
+        // D4 kitchen bay at the facade; the rest goes to its Essen/Wohnen partner beside it (the edge k–e/e+w)
+        const dK = kitchenDepth(rp, e.x[1] - e.x[0] - 2 * HALF_INNER, yb - ya);
+        if (dK === null) continue;
+        const cut = innerAtTop ? snapTo(ya + dK, wf.py) : snapTo(yb - dK, wf.py);
+        if ((innerAtTop ? yb - cut : cut - ya) < KITCHEN_REST - G) continue;
+        const partners = new Set(it.intents.filter((i) => (i.a === e.tag || i.b === e.tag) && (i.kind === 'open' || i.kind === 'door')).map((i) => (i.a === e.tag ? String(i.b) : i.a)));
+        const n = [pl.find((q) => q.x[1] === e.x[0]), pl.find((q) => q.x[0] === e.x[1])]
+          .filter((q): q is NonNullable<typeof q> => !!q && q.kind === 'room' && partners.has(q.tag) && q.tag !== livingTag && info.get(q.tag)?.day === true && ![...subs.values()].some((v) => v.tag === q.tag))
+          .sort((p, q) => (q.x[1] - q.x[0]) - (p.x[1] - p.x[0]))[0];
+        if (!n) continue;
+        subs.set(e.tag, innerAtTop ? { tag: n.tag, y: [cut, yb], main: [ya, cut] } : { tag: n.tag, y: [ya, cut], main: [cut, yb] });
+        continue;
+      }
+      if (!stackable(ty, rp, yb - ya)) continue;
+      const dB = stackDepth(rp, e.x[1] - e.x[0] - 2 * HALF_INNER, zimmer >= 4 ? G : 0);
+      let cut = innerAtTop ? snapTo(yb - dB, wf.py) : snapTo(ya + dB, wf.py);
+      if (snap && (ty === 'BAD' || ty === 'WC' || e.tag === HWR_TAG)) {
+        // D5 (snapWet): a shaft inside the band beside the stack – deepen the wet room up to the shaft edge
+        for (const sh of wf.shafts) {
+          if (sh.x1 < e.x[0] - SHAFT_TOUCH || sh.x0 > e.x[1] + SHAFT_TOUCH || sh.y1 <= ya || sh.y0 >= yb) continue;
+          if (innerAtTop && sh.y1 < cut - SHAFT_TOUCH && cut - sh.y1 <= SHAFT_SNAP_MAX) {
+            cut = sh.y1;
+            snapped = true;
+          } else if (!innerAtTop && sh.y0 > cut + SHAFT_TOUCH && sh.y0 - cut <= SHAFT_SNAP_MAX) {
+            cut = sh.y0;
+            snapped = true;
+          }
+        }
+      }
+      if (cut - ya < STACK_REST && innerAtTop) continue;
+      if (yb - cut < STACK_REST && !innerAtTop) continue;
+      const left = pl.find((q) => q.x[1] === e.x[0]);
+      const right = pl.find((q) => q.x[0] === e.x[1]);
+      const cand = [left, right].filter((q): q is NonNullable<typeof q> => !!q && (q.kind === 'room' || q.kind === 'stub') && NEIGH_RANK(q.tag, q.kind) >= 0 && ![...subs.values()].some((v) => v.tag === q.tag));
+      cand.sort((p, q) => NEIGH_RANK(q.tag, q.kind) - NEIGH_RANK(p.tag, p.kind) || (q.x[1] - q.x[0]) - (p.x[1] - p.x[0]));
+      const n = cand[0];
+      if (!n) continue;
+      const nt = n.kind === 'stub' ? 'd' : n.tag;
+      subs.set(e.tag, innerAtTop ? { tag: nt, y: [ya, cut], main: [cut, yb] } : { tag: nt, y: [cut, yb], main: [ya, cut] });
+    }
+  };
+  stackBand(F, 0, a.y1, true);
+  if (a.hB > 0) stackBand(B, a.y2, wf.D, false);
+  if (snap && !snapped) return null;
+  /**
+   * RFC 017 § 11 Loggiaband (ES-TD07): the loggia band (depth LOGGIA_DEPTH_MM) on the facade side of the band
+   * `a.loggiaBand`, in front of the living-room column (sized above for the depth behind the band). Up to
+   * LOGGIA_FULL_MAX_W the band takes the whole column, wider columns keep an arm ≥ LOGGIA_ARM_MIN of the living room at
+   * the facade (band at the low or the high end – both are offered, the Eckloggia bonus of B-10 and the neighbours'
+   * light decide). The band needs a usable facade over its whole length (no gallery, no Brandwand) and no void inside.
+   * The evaluation (B-10 terms) and the cost term `loggiaWanted` of the layouts without a band rank them.
+   */
+  const loggias: ({ tag: string; x: [number, number]; y: [number, number] } | null)[] = [null];
+  if (a.loggiaBand) {
+    loggias.length = 0;
+    const band = a.loggiaBand;
+    const [pl, ya, yb] = band === 'F' ? [F, 0, a.y1] as const : [B, a.y2, wf.D] as const;
+    const side: BoxSide = band === 'F' ? 'S' : 'N';
+    const c = band === 'F' ? ya : yb;
+    const y: [number, number] = band === 'F' ? [ya, snapTo(ya + LD, wf.py)] : [snapTo(yb - LD, wf.py), yb];
+    const e = pl.find((q) => q.kind === 'room' && q.tag === livingTag);
+    if (!e) return null;
+    const colW = e.x[1] - e.x[0];
+    const xs: [number, number][] = [];
+    if (colW <= LOGGIA_FULL_MAX_W) xs.push(e.x);
+    else {
+      const wL = Math.min(LOGGIA_PREF_W, colW - LOGGIA_ARM_MIN);
+      xs.push([e.x[0], e.x[0] + wL], [e.x[1] - wL, e.x[1]]);
+    }
+    for (const x of xs) {
+      const cov = wf.fac.filter((l) => l.side === side && l.c === c && !l.gallery && !l.noWin).reduce((sum, l) => sum + Math.max(0, Math.min(x[1], l.hi) - Math.max(x[0], l.lo)), 0);
+      if (cov + G < x[1] - x[0]) continue;
+      if (wf.voids.some((v) => v.x0 < x[1] && v.x1 > x[0] && v.y0 < y[1] && v.y1 > y[0])) continue;
+      loggias.push({ tag: e.tag, x, y });
+    }
+    if (!loggias.length) return null;
+  }
+  // no corridor band (compact small units): the Diele is the stub alone, its neighbours touch it directly
+  const variants: { d: [number, number] | null; fl: [number, number] | null; ext?: { tag: string; x: [number, number] }[] }[] = [];
+  /**
+   * D5 / Diele size (integration round 1): the corridor band spans the whole slot, so a Diele without rooms at its
+   * ends runs from party wall to facade (G5: 18–23 m², AP-10 Diele D_KS 0,56). trimCorridor keeps the Diele only as
+   * long as the doors of the rooms along it need (door + 0,10 m + walls per room, the entrance or stub inside) and
+   * gives each cut-off end to the FRONT/BACK room above or below it (storage first – "Flurende als Abstellfläche",
+   * D1 –, then living, kitchen, Zimmer, Schlafen; never a wet room). Returned as an additional variant; the
+   * evaluation decides by cost (circulation share vs. oversize).
+   */
+  const flTag = it.rooms.find((r) => r.type === 'FLUR')?.tag ?? 'fl';
+  const trimCorridor = (ca: number, cb: number): { d: [number, number]; fl: null; ext: { tag: string; x: [number, number] }[] } | null => {
+    const t = trimSpan(ca, cb, ['d']);
+    return t ? { d: [t.nlo, t.nhi], fl: null, ext: t.ext } : null;
+  };
+  /**
+   * Span [nlo, nhi] of the circulation (tags 'd' and – Phase C – the Flur) that the doors of the FRONT/BACK rooms,
+   * the stub and the entrance need, and the owners of the cut-off ends (null = nothing to trim / not trimmable).
+   */
+  const trimSpan = (ca: number, cb: number, circTags: readonly string[]): { nlo: number; nhi: number; ext: { tag: string; x: [number, number] }[] } | null => {
+    if (a.hC < 2 * HALF_INNER + 900) return null;
+    const freeLo = !C.some((e) => e.kind === 'room' && e.tag !== '#C' && e.x[1] <= ca);
+    const freeHi = !C.some((e) => e.kind === 'room' && e.tag !== '#C' && e.x[0] >= cb);
+    if (!freeLo && !freeHi) return null;
+    const need = params.doorInt + 100 + 2 * HALF_INNER + G;
+    let lo = cb;
+    let hi = ca;
+    const cols = new Map<string, [number, number]>();
+    for (const e of [...F, ...B]) if (e.kind === 'room') cols.set(e.tag, e.x);
+    for (const i of it.intents) {
+      if (i.kind !== 'door' && i.kind !== 'open') continue;
+      const t = circTags.includes(i.a) ? String(i.b) : circTags.includes(String(i.b)) ? i.a : null;
+      if (t === null) continue;
+      const x = cols.get(t);
+      if (!x) continue; // corridor-band rooms sit at the ends anyway
+      const w = Math.min(need, x[1] - x[0]);
+      hi = Math.max(hi, Math.max(ca, x[0]) + w);
+      lo = Math.min(lo, Math.min(cb, x[1]) - w);
+    }
+    if (a.stub) {
+      lo = Math.min(lo, a.stub.x[0]);
+      hi = Math.max(hi, a.stub.x[1]);
+    }
+    let keepLo = !freeLo;
+    let keepHi = !freeHi;
+    if (a.entryCorr) {
+      if (wf.entry.side === 'W') keepLo = true;
+      if (wf.entry.side === 'E') keepHi = true;
+    } else if (!a.stub) {
+      if (wf.entry.side === 'S' || wf.entry.side === 'N') {
+        lo = Math.min(lo, wf.entry.lo);
+        hi = Math.max(hi, wf.entry.hi);
+      } else if (wf.entry.side === 'W') keepLo = true;
+      else keepHi = true;
+    }
+    // cuts on the 125-mm grid of the slot (phase wf.px), rounded outwards
+    let nlo = keepLo ? ca : Math.max(ca, wf.px + Math.floor((lo - wf.px) / G) * G);
+    let nhi = keepHi ? cb : Math.min(cb, wf.px + Math.ceil((hi - wf.px) / G) * G);
+    // Phase C (units with a Flur): an end shorter than a sliver stays with the corridor (was: no trimmed variant)
+    if (it.hasFl && nlo - ca < SLIVER) nlo = ca;
+    if (it.hasFl && cb - nhi < SLIVER) nhi = cb;
+    const dMin = Math.max(params.room('DIELE', zimmer).minW + 2 * HALF_INNER, 1500);
+    if (nhi - nlo < dMin) return null;
+    const RANK = (t: string): number => {
+      const r = info.get(t);
+      if (!r || r.type === 'BAD' || r.type === 'WC' || CIRC_TYPES.has(r.type)) return -1;
+      if (r.type === 'ABSTELL') return 5;
+      if (r.living) return 4;
+      if (r.kitchen) return 3;
+      return r.night ? (r.type === 'ZIMMER' ? 2 : 1) : 2;
+    };
+    const ext: { tag: string; x: [number, number] }[] = [];
+    for (const [x0, x1] of [[ca, nlo], [nhi, cb]] as [number, number][]) {
+      if (x1 - x0 <= 0) continue;
+      if (x1 - x0 < SLIVER) return null;
+      // Phase C (storage caps): a storage room / HWR takes the corridor end only while it stays within its cap
+      // (axis estimate); otherwise the end goes to the living room or the next room
+      const bandH = (e: { x: [number, number] }) => (F.includes(e as (typeof F)[number]) ? a.hF : a.hB);
+      const rankOf = (e: { tag: string; x: [number, number] }): number => {
+        const r = RANK(e.tag);
+        if (r !== 5 || !it.hasFl) return r;
+        const rp = it.rp.get(e.tag);
+        const after = (e.x[1] - e.x[0]) * bandH(e) + (x1 - x0) * a.hC;
+        return rp && after * NET_PER_AXIS_EST > roomAreaCap(rp, e.tag) ? 0.5 : r;
+      };
+      const owner = [...F, ...B]
+        .filter((e) => e.kind === 'room' && e.x[0] <= x0 && e.x[1] >= x1 && RANK(e.tag) >= 0)
+        .sort((p, q) => rankOf(q) - rankOf(p) || (p.x[0] - q.x[0]))[0];
+      if (!owner) return null;
+      ext.push({ tag: owner.tag, x: [x0, x1] });
+    }
+    return ext.length ? { nlo, nhi, ext } : null;
+  };
+  /**
+   * Phase C (4/5 Zi): Diele / Flur split of the corridor band from the door needs of the rooms along it (contract
+   * intents: which room opens to the Diele, which to the Flur), the corridor-end rooms, the stub and the entrance –
+   * instead of fixed fractions only. Each feasible split also comes trimmed (ends beyond the doors to the rooms
+   * beside them, like trimCorridor). Falls back to the fractions when no split meets the needs.
+   */
+  const splitCorridor = (ca: number, cb: number): { d: [number, number] | null; fl: [number, number] | null; ext?: { tag: string; x: [number, number] }[] }[] => {
+    const need = params.doorInt + 100 + 2 * HALF_INNER + G;
+    const cols = new Map<string, [number, number]>();
+    const bandOf = new Map<string, 'F' | 'B'>();
+    for (const e of F) if (e.kind === 'room') { cols.set(e.tag, e.x); bandOf.set(e.tag, 'F'); }
+    for (const e of B) if (e.kind === 'room') { cols.set(e.tag, e.x); bandOf.set(e.tag, 'B'); }
+    const wants = new Map<string, Set<string>>();
+    for (const i of it.intents) {
+      if (i.kind !== 'door' && i.kind !== 'open') continue;
+      for (const [p, q] of [[i.a, String(i.b)], [String(i.b), i.a]] as [string, string][]) {
+        if ((p === 'd' || p === flTag) && q !== 'd' && q !== flTag) wants.set(q, new Set([...(wants.get(q) ?? []), p]));
+      }
+    }
+    const adjLo = C.find((e) => e.kind === 'room' && e.tag !== '#C' && e.x[1] === ca)?.tag;
+    const adjHi = C.find((e) => e.kind === 'room' && e.tag !== '#C' && e.x[0] === cb)?.tag;
+    const ov = (x: readonly [number, number], iv: readonly [number, number]) => Math.min(x[1], iv[1]) - Math.max(x[0], iv[0]);
+    const ok = (dIv: [number, number] | null, fIv: [number, number]): boolean => {
+      for (const [t, w] of [...wants].sort((p, q) => (p[0] < q[0] ? -1 : 1))) {
+        const x = cols.get(t);
+        for (const tag of [...w].sort()) {
+          const iv = tag === 'd' ? dIv : fIv;
+          if (x) {
+            // a room beside the stub may open to the stub (the Diele) instead
+            // (also through the facade-side rest of a wet-room / kitchen stack it received, `subs`)
+            const own = [x, ...[...subs].filter(([k, v]) => v.tag === t && bandOf.get(k) === bandOf.get(t)).map(([k]) => cols.get(k) as [number, number])];
+            const besideStub = tag === 'd' && a.stub && bandOf.get(t) === a.stub.band && own.some((q) => q[1] === a.stub!.x[0] || q[0] === a.stub!.x[1]);
+            if (besideStub) continue;
+            if (!iv || ov(x, iv) < Math.min(need, x[1] - x[0])) return false;
+          } else if (t === adjLo || t === adjHi) {
+            const at = t === adjLo ? ca : cb;
+            if (!iv || !(iv[0] === at || iv[1] === at)) return false;
+          }
+        }
+      }
+      if (a.stub && dIv && ov(a.stub.x, dIv) < Math.min(a.stub.x[1] - a.stub.x[0], STUB_JOIN)) return false;
+      if (a.stub && !dIv && ov(a.stub.x, fIv) < Math.min(a.stub.x[1] - a.stub.x[0], STUB_JOIN)) return false;
+      if (a.entryCorr) {
+        if (!dIv) return false;
+        if ((wf.entry.side === 'S' || wf.entry.side === 'N') && ov([wf.entry.lo, wf.entry.hi], dIv) < params.doorEnt) return false;
+        if (wf.entry.side === 'W' && dIv[0] !== ca) return false;
+        if (wf.entry.side === 'E' && dIv[1] !== cb) return false;
+      }
+      return true;
+    };
+    const out: { d: [number, number] | null; fl: [number, number] | null; ext?: { tag: string; x: [number, number] }[] }[] = [];
+    const span = trimSpan(ca, cb, ['d', flTag]);
+    const withTrim = (v: { d: [number, number] | null; fl: [number, number] }): void => {
+      out.push(v);
+      if (!span) return;
+      const clip = (iv: [number, number]): [number, number] => [Math.max(iv[0], span.nlo), Math.min(iv[1], span.nhi)];
+      const d = v.d ? clip(v.d) : null;
+      const fl = clip(v.fl);
+      if ((d && d[1] - d[0] < 1500) || fl[1] - fl[0] < 1250) return;
+      if (d && !ok(d, fl)) return;
+      if (!d && !ok(null, fl)) return;
+      out.push({ d, fl, ext: span.ext });
+    };
+    if (a.stub && ok(null, [ca, cb])) withTrim({ d: null, fl: [ca, cb] });
+    const ms = new Set<number>();
+    for (const x of [...cols.values()]) for (const v of [x[0], x[1], x[0] + need, x[1] - need]) ms.add(v);
+    if (a.stub) for (const v of [a.stub.x[0], a.stub.x[1], a.stub.x[0] + STUB_JOIN, a.stub.x[1] - STUB_JOIN]) ms.add(v);
+    if (a.entryCorr) for (const v of [wf.entry.lo, wf.entry.hi]) ms.add(v);
+    const cands = [...new Set([...ms].map((m) => snapTo(m, wf.px)))].filter((m) => m - ca >= 1250 && cb - m >= 1250).sort((p, q) => p - q);
+    for (const dLo of [true, false]) for (const m of cands) {
+      if (out.length >= SPLIT_MAX) break;
+      const dIv: [number, number] = dLo ? [ca, m] : [m, cb];
+      const fIv: [number, number] = dLo ? [m, cb] : [ca, m];
+      if (dIv[1] - dIv[0] < 1500) continue;
+      if (ok(dIv, fIv)) withTrim({ d: dIv, fl: fIv });
+    }
+    return out;
+  };
+  let C: NonNullable<BandPlacement> = [];
+  if (a.hC === 0) {
+    if (!a.stub || it.hasFl || a.corrL.length || a.corrR.length) return null;
+    variants.push({ d: null, fl: null });
+  } else {
+  // corridor band: L rooms | circulation | R rooms (void columns inside the band are fixed)
+  const cFixed = voidEls(a.y1, a.y2);
+  const circ: El = { tag: '#C', kind: 'room', minW: Math.max(params.room('DIELE', zimmer).minW + 2 * HALF_INNER, 1500), prefW: 1500, grow: 100 };
+  if (a.hC > 2 * HALF_INNER) {
+    // Diele (+ Flur) along the corridor band: bounded like the rooms (no 34-m² Diele)
+    // Fixer round 2: at the cap in tiers 0–1 (B2-MAXAREA), CIRC_WET_MAX × in tier 2, 1,5 × in tier 3 – the surplus
+    // goes to the rooms beside it
+    const capA = (tier <= 1 ? 1 : tier === 2 ? CIRC_WET_MAX : NO_GROW_SOFT_MAX) * (roomAreaCap(params.room('DIELE', zimmer), 'd') + (it.hasFl ? 12e6 : 0));
+    circ.maxW = Math.max(circ.minW, Math.floor((capA / (a.hC - 2 * HALF_INNER) + WALL_EST) / G) * G);
+  }
+  const C0 = cached(`C|${a.y1}|${a.y2}|${a.corrL.join(',')}|${a.corrR.join(',')}`, () => placeBand([...lEls, circ, ...rEls], cFixed, wf.W, wf.px, null, bandProfile(wf, a.y1, a.y2)));
+  if (!C0) return null;
+  C = C0;
+  const cc = C.find((x) => x.tag === '#C');
+  if (!cc) return null;
+  const [ca, cb] = cc.x;
+  // the Diele stub must meet the circulation of the corridor band over its full width
+  // the Diele stub meets the circulation of the corridor band over its full width; Phase C (units with a Flur): over a
+  // walkway (≥ 0,90 m + walls) – it may overhang a service room at the corridor end (entry beside a core notch next to
+  // the bath at the shaft, G5)
+  if (a.stub && (it.hasFl
+    ? Math.min(a.stub.x[1], cb) - Math.max(a.stub.x[0], ca) < Math.min(a.stub.x[1] - a.stub.x[0], STUB_JOIN)
+    : a.stub.x[0] < ca || a.stub.x[1] > cb)) return null;
+  // circulation split into Diele / Flur
+  if (!it.hasFl) {
+    variants.push({ d: [ca, cb], fl: null });
+    const tr = trimCorridor(ca, cb);
+    if (tr) variants.push(tr);
+  } else {
+    const sv = splitCorridor(ca, cb);
+    variants.push(...sv);
+  }
+  if (it.hasFl && !variants.length) {
+    const L = cb - ca;
+    let anchorX: number;
+    if (a.stub) anchorX = (a.stub.x[0] + a.stub.x[1]) / 2;
+    else if (a.entryCorr) anchorX = (wf.entry.lo + wf.entry.hi) / 2;
+    else anchorX = wf.entry.side === 'W' ? ca : wf.entry.side === 'E' ? cb : (ca + cb) / 2;
+    const nearLo = anchorX - ca <= cb - anchorX;
+    if (a.stub) variants.push({ d: null, fl: [ca, cb] });
+    for (const frac of [0.2, 0.35, 0.5, 0.65]) {
+      if (nearLo) {
+        let m = snapTo(ca + L * frac, wf.px);
+        if (a.stub) m = Math.max(m, snapTo(a.stub.x[1] + 250, wf.px));
+        if (a.entryCorr) m = Math.max(m, snapTo(wf.entry.hi + 250, wf.px));
+        if (m - ca >= 1500 && cb - m >= 1250) variants.push({ d: [ca, m], fl: [m, cb] });
+      } else {
+        let m = snapTo(cb - L * frac, wf.px);
+        if (a.stub) m = Math.min(m, snapTo(a.stub.x[0] - 250, wf.px));
+        if (a.entryCorr) m = Math.min(m, snapTo(wf.entry.lo - 250, wf.px));
+        if (cb - m >= 1500 && m - ca >= 1250) variants.push({ d: [m, cb], fl: [ca, m] });
+      }
+    }
+  }
+  }
+  const out: Layout[] = [];
+  for (const v of variants) for (const lg of loggias) {
+    const placed: Placed[] = [];
+    const bandsOut: Layout['bands'] = [];
+    const push = (tag: string, x: [number, number], y: [number, number]) => {
+      if (x[1] <= x[0] || y[1] <= y[0]) return;
+      placed.push({ tag, rect: { x0: x[0], y0: y[0], x1: x[1], y1: y[1] } });
+    };
+    const fy: [number, number] = [0, a.y1];
+    const cy: [number, number] = [a.y1, a.y2];
+    const by: [number, number] = [a.y2, wf.D];
+    const lay = (e: { tag: string; kind: ElKind; x: [number, number] }, band: 'F' | 'B'): LayEl => {
+      if (lg && a.loggiaBand === band && e.kind === 'room' && e.tag === lg.tag) return { tag: e.tag, x: e.x, sub: { tag: LOGGIA_TAG, y: lg.y, x: lg.x } };
+      const sb = e.kind === 'room' ? subs.get(e.tag) : undefined;
+      return sb ? { tag: e.tag, x: e.x, sub: { tag: sb.tag, y: sb.y } } : { tag: e.kind === 'stub' ? 'd' : e.tag, x: e.x };
+    };
+    const pushEl = (e: { tag: string; kind: ElKind; x: [number, number] }, y: [number, number], band: 'F' | 'B') => {
+      if (lg && a.loggiaBand === band && e.kind === 'room' && e.tag === lg.tag) {
+        // loggia band in front of the living column; the living room keeps the rest (and the arms beside the band)
+        push(LOGGIA_TAG, lg.x, lg.y);
+        push(e.tag, e.x, band === 'F' ? [lg.y[1], y[1]] : [y[0], lg.y[0]]);
+        push(e.tag, [e.x[0], lg.x[0]], lg.y);
+        push(e.tag, [lg.x[1], e.x[1]], lg.y);
+        return;
+      }
+      const sb = e.kind === 'room' ? subs.get(e.tag) : undefined;
+      if (sb) {
+        push(e.tag, e.x, sb.main);
+        push(sb.tag, e.x, sb.y);
+      } else push(e.kind === 'void' ? '' : e.kind === 'stub' ? 'd' : e.tag, e.x, y);
+    };
+    bandsOut.push({ y: fy, els: F.map((e) => lay(e, 'F')) });
+    for (const e of F) pushEl(e, fy, 'F');
+    const cEls: { tag: string; x: [number, number] }[] = [];
+    for (const e of C) {
+      if (e.tag !== '#C') {
+        push(e.kind === 'void' ? '' : e.tag, e.x, cy);
+        cEls.push({ tag: e.tag, x: e.x });
+        continue;
+      }
+      if (v.d) { push('d', v.d, cy); cEls.push({ tag: 'd', x: v.d }); }
+      for (const x of v.ext ?? []) { push(x.tag, x.x, cy); cEls.push({ tag: x.tag, x: x.x }); }
+      if (v.fl) {
+        const flTag = it.rooms.find((r) => r.type === 'FLUR')?.tag ?? 'fl';
+        push(flTag, v.fl, cy);
+        cEls.push({ tag: flTag, x: v.fl });
+      }
+    }
+    if (cy[1] > cy[0]) bandsOut.push({ y: cy, els: cEls.sort((p, q) => p.x[0] - q.x[0]) });
+    if (a.hB > 0) {
+      bandsOut.push({ y: by, els: B.map((e) => lay(e, 'B')) });
+      for (const e of B) pushEl(e, by, 'B');
+    }
+    const key = `${wf.d4}|${bandsOut.map((b) => `${b.y.join('-')}:${b.els.map((e) => `${e.tag}@${e.x.join('-')}${e.sub ? `^${e.sub.tag}@${e.sub.y.join('-')}${e.sub.x ? `@${e.sub.x.join('-')}` : ''}` : ''}`).join(',')}`).join('/')}`;
+    out.push({ placed, key, bands: bandsOut });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// output
+// ---------------------------------------------------------------------------------------------------------------------
+
+function toCanonTree(lay: Layout, wf: WF): { tree: GuillotineTree; cuts: CutVar[] } {
+  const nodes: Record<string, GTreeNode> = {};
+  const cuts: CutVar[] = [];
+  let n = 0;
+  const mapR = (r: Rect) => applyD4Rect(wf.inv, r);
+  const cutAxis = (axisWork: 'x' | 'y', v: number): { axis: 'x' | 'y'; value: number } => {
+    const p = applyD4Point(wf.inv, axisWork === 'x' ? { x: v, y: 0 } : { x: 0, y: v });
+    const q = applyD4Point(wf.inv, axisWork === 'x' ? { x: v, y: 1 } : { x: 1, y: v });
+    return p.x === q.x ? { axis: 'x', value: p.x } : { axis: 'y', value: p.y };
+  };
+  /** chain of cuts over consecutive rects along axis */
+  const chain = (rs: { rect: Rect; build: () => string }[], axisWork: 'x' | 'y', depth: number): string => {
+    if (rs.length === 1) return (rs[0] as { build: () => string }).build();
+    const first = rs[0] as { rect: Rect; build: () => string };
+    const restRects = rs.slice(1);
+    const v = axisWork === 'x' ? first.rect.x1 : first.rect.y1;
+    const all = rs.reduce((acc, r) => ({ x0: Math.min(acc.x0, r.rect.x0), y0: Math.min(acc.y0, r.rect.y0), x1: Math.max(acc.x1, r.rect.x1), y1: Math.max(acc.y1, r.rect.y1) }), { ...first.rect });
+    const id = `n${n++}`;
+    const ca = cutAxis(axisWork, v);
+    const cv: CutVar = { id: `cut:${id}`, axis: ca.axis, value: ca.value, lo: ca.value, hi: ca.value, depth };
+    cuts.push(cv);
+    const a = first.build();
+    const b = chain(restRects, axisWork, depth + 1);
+    // children in canonical order: the low side of the cut first (a mirrored work frame flips the order)
+    const fa = mapR(first.rect);
+    const lowFirst = ca.axis === 'x' ? fa.x1 === ca.value : fa.y1 === ca.value;
+    nodes[id] = { id, kind: 'cut', rect: mapR(all), axis: ca.axis, cutVarId: cv.id, children: lowFirst ? [a, b] : [b, a], ruleId: 'ZONES' };
+    return id;
+  };
+  const plainLeaf = (tag: string, r: Rect): string => {
+    const id = `n${n++}`;
+    nodes[id] = { id, kind: 'leaf', rect: mapR(r), tag, ruleId: 'ZONES' };
+    return id;
+  };
+  /** element rect as a leaf, or – where it meets voids – as a row/column grid of room and void cells */
+  const leaf = (tag: string, r: Rect) => (): string => {
+    const vs = wf.voids.filter((v) => v.x0 < r.x1 && v.x1 > r.x0 && v.y0 < r.y1 && v.y1 > r.y0);
+    if (!vs.length) return plainLeaf(tag, r);
+    const xs = [...new Set([r.x0, r.x1, ...vs.flatMap((v) => [v.x0, v.x1]).filter((x) => x > r.x0 && x < r.x1)])].sort((a, b) => a - b);
+    const ys = [...new Set([r.y0, r.y1, ...vs.flatMap((v) => [v.y0, v.y1]).filter((y) => y > r.y0 && y < r.y1)])].sort((a, b) => a - b);
+    const rows: { rect: Rect; build: () => string }[] = [];
+    for (let j = 0; j + 1 < ys.length; j++) {
+      const ry: Rect = { x0: r.x0, y0: ys[j] as number, x1: r.x1, y1: ys[j + 1] as number };
+      const cells: { rect: Rect; build: () => string }[] = [];
+      for (let i = 0; i + 1 < xs.length; i++) {
+        const c: Rect = { x0: xs[i] as number, y0: ry.y0, x1: xs[i + 1] as number, y1: ry.y1 };
+        const cx = (c.x0 + c.x1) / 2;
+        const cy = (c.y0 + c.y1) / 2;
+        const isVoid = vs.some((v) => cx > v.x0 && cx < v.x1 && cy > v.y0 && cy < v.y1);
+        cells.push({ rect: c, build: () => plainLeaf(isVoid ? '' : tag, c) });
+      }
+      rows.push({ rect: ry, build: () => chain(cells, 'x', 9) });
+    }
+    return chain(rows, 'y', 8);
+  };
+  const column = (e: LayEl, b: { y: [number, number] }): (() => string) => {
+    const full: Rect = { x0: e.x[0], y0: b.y[0], x1: e.x[1], y1: b.y[1] };
+    if (!e.sub) return leaf(e.tag === '#C' ? '' : e.tag, full);
+    const sub = e.sub;
+    if (sub.x && (sub.x[0] > e.x[0] || sub.x[1] < e.x[1])) {
+      // RFC 017 Loggiaband over part of the column: arm | band over the living room | arm along x, the band column cut
+      // across (loggia at the facade, living room behind)
+      const sx = sub.x;
+      const parts: { rect: Rect; build: () => string }[] = [];
+      if (sx[0] > e.x[0]) {
+        const r: Rect = { x0: e.x[0], y0: b.y[0], x1: sx[0], y1: b.y[1] };
+        parts.push({ rect: r, build: leaf(e.tag, r) });
+      }
+      const subR: Rect = { x0: sx[0], y0: sub.y[0], x1: sx[1], y1: sub.y[1] };
+      const mainR: Rect = sub.y[0] === b.y[0] ? { x0: sx[0], y0: sub.y[1], x1: sx[1], y1: b.y[1] } : { x0: sx[0], y0: b.y[0], x1: sx[1], y1: sub.y[0] };
+      const cells = [{ rect: subR, build: leaf(sub.tag, subR) }, { rect: mainR, build: leaf(e.tag, mainR) }].sort((p, q) => p.rect.y0 - q.rect.y0);
+      parts.push({ rect: { x0: sx[0], y0: b.y[0], x1: sx[1], y1: b.y[1] }, build: () => chain(cells, 'y', 7) });
+      if (sx[1] < e.x[1]) {
+        const r: Rect = { x0: sx[1], y0: b.y[0], x1: e.x[1], y1: b.y[1] };
+        parts.push({ rect: r, build: leaf(e.tag, r) });
+      }
+      return () => chain(parts, 'x', 6);
+    }
+    // wet-room stack (or a full-width loggia band): two cells across the band, low y first
+    const subR: Rect = { x0: e.x[0], y0: sub.y[0], x1: e.x[1], y1: sub.y[1] };
+    const mainR: Rect = sub.y[0] === b.y[0] ? { ...full, y0: sub.y[1] } : { ...full, y1: sub.y[0] };
+    const cells = [{ rect: subR, build: leaf(sub.tag, subR) }, { rect: mainR, build: leaf(e.tag, mainR) }].sort((p, q) => p.rect.y0 - q.rect.y0);
+    return () => chain(cells, 'y', 7);
+  };
+  const bandNodes = lay.bands.map((b) => ({
+    rect: { x0: 0, y0: b.y[0], x1: wf.W, y1: b.y[1] },
+    build: () => chain(b.els.map((e) => ({ rect: { x0: e.x[0], y0: b.y[0], x1: e.x[1], y1: b.y[1] }, build: column(e, b) })), 'x', 1),
+  }));
+  const rootId = chain(bandNodes, 'y', 0);
+  return { tree: { rootId, nodes }, cuts };
+}
+
+function toDerivation(ctx: SlotContext, it: Inst, wf: WF, lay: Layout, ev: Eval, index: number): UnitDerivation {
+  const rooms: RoomRect[] = [];
+  for (const r of it.rooms) {
+    const ps = (ev.pieces.get(r.tag) ?? []).map((q) => applyD4Rect(wf.inv, q)).sort((a, b) => a.x0 - b.x0 || a.y0 - b.y0);
+    const rr: RoomRect = { tag: r.tag, type: r.type, rects: ps };
+    if (r.tag.includes('+')) rr.mergedTags = r.tag.split('+');
+    rooms.push(rr);
+  }
+  // RFC 017 Loggiaband: the loggia leaf of the layout (gen/detail builds the loggia from the FREISITZ room rect)
+  const lgPieces = ev.pieces.get(LOGGIA_TAG);
+  if (lgPieces?.length) rooms.push({ tag: LOGGIA_TAG, type: 'FREISITZ', rects: lgPieces.map((q) => applyD4Rect(wf.inv, q)) });
+  rooms.sort((a, b) => (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0));
+  const { tree, cuts } = toCanonTree(lay, wf);
+  const patternId = `ZONES:${it.inst.id}`;
+  return {
+    id: makeId('der', ctx.cacheKey, patternId, index),
+    cacheKey: ctx.cacheKey,
+    patternId,
+    instanceId: it.inst.id,
+    synthesizer: 'search',
+    rooms,
+    tree,
+    cuts,
+    intents: it.intents.map((i) => ({ ...i })),
+    cost: ev.cost,
+    costTerms: ev.terms,
+    repair: null,
+    trace: [
+      trace('fallback', 'SEARCH_FALLBACK', `Zonen-Suche für Instanz ${it.inst.id}: Vorderzone, Erschließungszone${lay.bands.length > 2 ? ', Rückzone' : ''} (Orientierung ${wf.d4})`, ['architektur-generator §4.12']),
+    ],
+  };
+}
+
+/** Graph signature with the kind of the kitchen's edges to Essen/Wohnen blanked (bay and closed kitchen twins). */
+const TWIN_KEYS = new WeakMap<CertifiedInstance, string>();
+function kitchenTwinKey(it: Inst): string {
+  const hit = TWIN_KEYS.get(it.inst);
+  if (hit !== undefined) return hit;
+  const day = new Set(it.rooms.filter((r) => r.day).map((r) => r.tag));
+  const key = it.inst.accessEdges
+    .map((e) => {
+      const kEdge = (e.a === 'k' && day.has(e.b)) || (e.b === 'k' && day.has(e.a));
+      return `${e.a < e.b ? e.a : e.b}-${e.a < e.b ? e.b : e.a}:${kEdge ? '*' : e.kind}`;
+    })
+    .sort()
+    .join(',') + `|${it.inst.nodes.map((n) => n.id).sort().join(',')}`;
+  TWIN_KEYS.set(it.inst, key);
+  return key;
+}
+
+function instRank(it: Inst, params: UnitParams, zimmer: number, below: number, kitchen = true): number {
+  let r = it.rooms.length * 10;
+  // D4 'auto': closed kitchen and separable bay before the Essküche and the Wohnküche without bay geometry (one more
+  // room than k+e+w must not push the kitchen of its own behind the merged one)
+  if (kitchen) r += 12 * kitchenRank(params.options.kitchenMode, it.kitchenKind, zimmer, below);
+  // D1 storage option: instances with a separate storage room / HWR first when it is on, last when it is off
+  const st = params.options.storage;
+  const hasStore = it.rooms.some((x) => x.type === 'ABSTELL');
+  const hasHwr = it.rooms.some((x) => x.tag === HWR_TAG);
+  // (rules.json 1.1.1: the ABSTELL node is optional ⇒ instances without it exist; with the option on they are only
+  // the fallback of zoneDerive, see `storeless` there; with it off they come first)
+  if (st.enabled) r += hasStore ? -15 : 100;
+  else r += hasStore ? 100 : 0;
+  // Fixer round 1 (D1): with the option on, a storage room with a door (separate room) before the open alcove
+  // (template edge d–a 'open' = niche, counted as niche by gen/detail/storage)
+  if (st.enabled && hasStore) {
+    const storeTags = new Set(it.rooms.filter((x) => x.type === 'ABSTELL').map((x) => x.tag));
+    if (it.inst.accessEdges.some((e) => e.kind === 'open' && (storeTags.has(e.a) || storeTags.has(e.b)))) r += 8;
+  }
+  if (hasHwr) r += st.hwr === 'prefer' ? -10 : 5;
+  if (it.hasFl) {
+    const fl = it.rooms.find((x) => x.type === 'FLUR')?.tag;
+    for (const e of it.intents) {
+      if (e.kind === 'entrance' || e.kind === 'adjShaft') continue;
+      const other = e.a === 'd' ? e.b : e.b === 'd' ? e.a : null;
+      if (other && other !== fl && it.service.includes(String(other)) && String(other) === 'a') r += 2;
+    }
+  }
+  return r;
+}
+
+/**
+ * RFC 015 (strategie-engine §6.2 Nr. 2, „Zonensuche mit Hinweis“): a strategy's zone hint. The search keeps only the
+ * layouts `accept` returns true for (checked on the derivation in the canonical frame of the context); tiers and levels
+ * go on while none is accepted. Without a hint the search is unchanged.
+ */
+export interface ZoneSearchHint {
+  accept(d: UnitDerivation): boolean;
+}
+
+/**
+ * Zone search over the certified instances of the unit type (compatible instances, best graphSoft first).
+ * Returns ≤ budget.derivationsPerContext derivations (canonical frame of ctx) or the aggregated reasons.
+ */
+export function zoneDerive(
+  ctx: SlotContext, cert: LibraryCertification, P: ProfileView, budget: GenBudget, debug?: Map<string, number>, options?: ProjectOptions,
+  /** skip the instances this kitchen mode accepts (they were searched already – D4 fallback to 'auto', Fixer round 1) */
+  skipKitchenMode?: KitchenMode,
+  /** share of the search budget (evaluation and build caps) – fallbacks search with less (Fixer round 2, run time) */
+  share = 1,
+  /** RFC 015 (strategy engine): zone hint – only layouts the hint accepts are kept (the tiers go on until one is found) */
+  hint?: ZoneSearchHint,
+  /** RFC 017 § 11: only the loggia pass (layouts with a Loggiaband) – the search beside pattern layouts without loggia */
+  loggiaOnly = false,
+): { derivations: UnitDerivation[]; rejections: Rejection[] } {
+  const params = unitParams(P, options);
+  // D1 (RFC 011 §2.4 storageNode): option off ⇒ all instances, those without storage room first (instRank); option
+  // on ⇒ the instances with a storage room first. Fixer round 2: when none of them fits the slot, the instances
+  // without one are searched as the „nachrangiger Rückfall“ of the RFC with half the search budget (D1 asks for a
+  // separate room only „when feasible“; without the fallback the default option removed every G4/BY variant).
+  // EV-STORAGE reports the missing room, s_storage and factor Q rank such units behind those with a storage room.
+  if (!params.options.storage.enabled) return zoneDeriveOver(ctx, cert, P, budget, debug, params, 'all', skipKitchenMode, share, hint, loggiaOnly);
+  // Phase C (run time): units with a Flur (≥ 4 Zi) split ONE search budget between the two passes (STORE_SHARE_4 /
+  // STORELESS_SHARE_4) – their instance without a storage room is the one that fits most often, and a slot without any
+  // layout no longer pays 1,5 searches
+  const big = ctx.rooms >= 4;
+  const z = zoneDeriveOver(ctx, cert, P, budget, debug, params, 'store', skipKitchenMode, share * (big ? STORE_SHARE_4 : 1), hint, loggiaOnly);
+  if (z.derivations.length) return z;
+  const fb = zoneDeriveOver(ctx, cert, P, budget, debug, params, 'storeless', skipKitchenMode, share * (big ? STORELESS_SHARE_4 : STORELESS_SHARE), hint, loggiaOnly);
+  if (!fb.derivations.length) return z;
+  for (const d of fb.derivations) {
+    d.trace.unshift(trace('fallback', 'STORAGE_FALLBACK', 'Kein Grundriss mit separatem Abstellraum/HWR in diesem Wohnungsfeld – Grundriss ohne Abstellraum (Abstellfläche über Nischen oder Keller nachweisen)', ['RFC 011 D1', 'EV-STORAGE']));
+  }
+  return { derivations: fb.derivations, rejections: [...z.rejections, ...fb.rejections] };
+}
+
+function zoneDeriveOver(ctx: SlotContext, cert: LibraryCertification, P: ProfileView, budget: GenBudget, debug: Map<string, number> | undefined, params: UnitParams, which: 'all' | 'store' | 'storeless', skipKitchenMode?: KitchenMode, budgetShare = 1, hint?: ZoneSearchHint, loggiaOnly = false): { derivations: UnitDerivation[]; rejections: Rejection[] } {
+  const kMode = params.options.kitchenMode;
+  const below = kochnischeBelow(P);
+  // RFC 017 § 11: is a loggia wanted for the slot (deep unit, area above the office target, option) – then every
+  // band layout is offered with a Loggiaband as well (search / buildLayout), the layouts without one carry `loggiaWanted`
+  const loS = loggiaSituation(ctx, frameOf(ctx, 'pattern').D, params.options);
+  const lo = loS.wanted ? loS : undefined;
+  if (loggiaOnly && !lo) return { derivations: [], rejections: [] };
+  const ranked = [...(cert.instancesByType[ctx.unitType] ?? [])]
+    .sort((a, b) => b.graphSoft - a.graphSoft || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .map((i) => prepInstance(i, params, ctx.rooms))
+    .filter((x): x is Inst => x !== null)
+    // D1: 'never' – no HWR label (instances with the HWR node are skipped)
+    .filter((x) => params.options.storage.hwr !== 'never' || !x.rooms.some((r) => r.tag === HWR_TAG))
+    // D1: storage room instances first, the others only as fallback (zoneDerive)
+    .filter((x) => which === 'all' || (which === 'store') === x.rooms.some((r) => r.type === 'ABSTELL'))
+    // D4: kitchen mode (hard filter like graph/expand ExpandOptions.kitchenMode)
+    .filter((x) => kitchenAccepts(kMode, x.kitchenKind, ctx.rooms, below))
+    .filter((x) => skipKitchenMode === undefined || !kitchenAccepts(skipKitchenMode, x.kitchenKind, ctx.rooms, below))
+    // simpler instances first: fewer rooms; with a Flur, storage/wet rooms served by the Flur (the Diele stays short
+    // at the entrance); then graphSoft
+    .sort((a, b) => instRank(a, params, ctx.rooms, below) - instRank(b, params, ctx.rooms, below) || b.inst.graphSoft - a.inst.graphSoft || (a.inst.id < b.inst.id ? -1 : 1));
+  // D4 'auto': two instance groups per tier – the instances in the order before D4 (Essküche / Wohnküche: fewest
+  // rooms first, they fit the tightest slots) with the full budget of the tier, and – only when that group found a
+  // layout in the tier – the instances with a kitchen of its own (separable bay and closed kitchen, one more room or
+  // the same number), also with the full budget (Fixer round 2). A tier in which the merged kitchen does not fit is
+  // not searched again for the kitchen of its own (run time); a better tier beats the kitchen form; the selection
+  // below keeps both kinds and the variant ranking (EV-KUECHE-ZONE 0,12) prefers the separable kitchen.
+  const auto = kMode === 'auto' && ctx.rooms >= below;
+  const autoKinds = auto ? AUTO_KINDS.filter((k) => ranked.some((x) => x.kitchenKind === k)) : [];
+  // separable bay and closed kitchen of the same graph (only the kitchen edge kind differs) share their geometry: one
+  // of them is searched, the other one re-evaluated on the layouts found (twin – half the search work)
+  const ownAll = ranked.filter((x) => autoKinds.includes(x.kitchenKind));
+  const twinOf = new Map<Inst, Inst>();
+  const byKey = new Map<string, Inst[]>();
+  for (const x of ownAll) {
+    const k = kitchenTwinKey(x);
+    byKey.set(k, [...(byKey.get(k) ?? []), x]);
+  }
+  for (const xs of byKey.values()) for (const x of xs) {
+    const t = xs.find((y) => y.kitchenKind !== x.kitchenKind);
+    if (t) twinOf.set(x, t);
+  }
+  const own: Inst[] = [];
+  for (const x of diverseByKind(ownAll, ownAll.length, (y) => y.kitchenKind, autoKinds)) {
+    if (own.length >= MAX_INSTANCES) break;
+    const t = twinOf.get(x);
+    if (t && own.includes(t)) continue;
+    own.push(x);
+  }
+  const merged = autoKinds.length
+    ? ranked.filter((x) => !autoKinds.includes(x.kitchenKind))
+      .sort((a, b) => instRank(a, params, ctx.rooms, below, false) - instRank(b, params, ctx.rooms, below, false) || b.inst.graphSoft - a.inst.graphSoft || (a.inst.id < b.inst.id ? -1 : 1))
+      .slice(0, MAX_INSTANCES)
+    : [];
+  /**
+   * [instances, budget share, runs only after a layout of the previous group in the same tier]. Fixer round 2 (D4):
+   * the kitchen of its own (separable bay beside Essen, closed kitchen – Swiss reference) gets the FULL budget of the
+   * tier (was 25 %): with a quarter of the budget it rarely found a layout, and the merged Wohnküche without a
+   * separable zone ranked first in G1–G5. Searching it first instead (merged only as fallback) cost +60–80 % run time
+   * and in G5 lost every bath at the shaft (measured, Fixer round 2), so the order stays.
+   */
+  const groups: [Inst[], number, boolean][] = autoKinds.length
+    ? (merged.length ? [[merged, 1, false], [own, 1, true]] : [[own, 1, false]])
+    : [[ranked.slice(0, MAX_INSTANCES), 1, false]];
+  const insts = groups.flatMap((g) => g[0]);
+  const fails = debug ?? new Map<string, number>();
+  const all: { it: Inst; wf: WF; lay: Layout; ev: Eval }[] = [];
+  let state: { evals: number; builds: number; cap: number; share?: number } = { evals: 0, builds: 0, cap: Math.min(EVAL_CAP, budget.maxExpansionsPerContext) };
+  // tiers (review round 1/2): strict (room size / proportion caps, wet room at the shaft, no slivers, Diele free
+  // rect, door depth, circulation share) → firm (as strict, 1,5 × area caps for habitable rooms) → soft (the same
+  // checks as dominant costs, flagged SEARCH_RELAXED); a tier runs only if the previous one found nothing
+  // strict tier only if the room caps can absorb the slot at all (net area ≤ Σ caps); otherwise it cannot succeed
+  const f0 = frameOf(ctx, 'canon');
+  const voidA = f0.voids.reduce((a, v) => a + (v.x1 - v.x0) * (v.y1 - v.y0), 0);
+  const slotNet = 0.88 * ((f0.box.x1 - f0.box.x0) * (f0.box.y1 - f0.box.y0) - voidA);
+  const capSum = insts.length ? Math.max(...insts.map((it) => it.rooms.reduce((a, r) => a + roomAreaCap(it.rp.get(r.tag) ?? params.room(r.type, ctx.rooms), r.tag), 0))) : 0;
+  // Phase C (run time): no separate tier-2 pass – tier 3 evaluates its layouts against the tier-2 rules (Eval.wetTier)
+  // (≥ 4 Zi: the strict and firm tiers never found a layout on the golden floors – measured Phase C – so these units
+  // go straight to the soft tier; its tier-2 check still prefers the bath at the shaft and the caps)
+  const tiers: Tier[] = ctx.rooms >= 4 ? [2, 3] : slotNet <= capSum ? [0, 1, 2, 3] : [1, 2, 3];
+  let usedTier: Tier = 3;
+  const hasBand = (c: (typeof all)[number]) => c.ev.pieces.has(LOGGIA_TAG);
+  /**
+   * RFC 017 § 11 Loggiaband: the loggia pass goes on through the levels, rounds and – after the plain search stopped
+   * at its first tier with layouts – the later tiers until a layout with a band is found or its budget is spent: the
+   * band usually needs a deeper structure or the soft tier (the living room gives up the band's depth). The plain
+   * search is unchanged (its tier, its budget).
+   */
+  let bandFound = false;
+  const runTiers = (tierList: readonly Tier[], plain: boolean): void => {
+    for (const tier of tierList) {
+      for (const [group, groupShare, afterFound] of groups) {
+        if (afterFound && !all.length) continue;
+        const share = groupShare * budgetShare;
+        const before = all.length;
+        const cap = tier === 0 ? STRICT_EVAL_CAP : tier === 1 ? FIRM_EVAL_CAP : tier === 2 ? WET_EVAL_CAP : EVAL_CAP;
+        state = { evals: 0, builds: 0, cap: Math.ceil(Math.min(cap, budget.maxExpansionsPerContext) * share), share };
+        // the loggia pass of a tier gets a budget of its own (LOGGIA_PASS_SHARE of the tier's) beside the plain search;
+        // alone (loggiaOnly, or the tiers after the plain search) it takes the tier's budget
+        const loState = plain ? { evals: 0, builds: 0, cap: Math.ceil(state.cap * LOGGIA_PASS_SHARE), share: share * LOGGIA_PASS_SHARE } : state;
+        // level 0: coarse structures for every instance; level 1 (wider enumeration) only when nothing was found
+        // level 0 then level 1 (wider enumeration), each in two rounds; stop at the first that found a layout
+        const passes = (tier === 0 ? [0] : [0, 1]).flatMap((level) => (ctx.rooms >= 4 ? [0, 1] as const : [2] as const).map((round) => ({ level, round })));
+        let plainFound = false;
+        for (const { level, round } of passes) {
+          const tried = new Set<KitchenKind>();
+          for (const it of group) {
+            const tw = twinOf.get(it);
+            const found = [
+              ...(plain && !plainFound ? search(ctx, it, params, budget, fails, level, state, tier, round, hint, lo) : []),
+              ...(lo && !bandFound ? search(ctx, it, params, budget, fails, level, loState, tier, round, hint, lo, true) : []),
+            ];
+            for (const c of found) {
+              all.push({ it, ...c });
+              if (!tw) continue;
+              const ev = evaluate(c.lay.placed, tw, c.wf, params, ctx.rooms, tier);
+              if ('ruleId' in ev) continue;
+              if (tier === 3) ev.wetTier = !('ruleId' in evaluate(c.lay.placed, tw, c.wf, params, ctx.rooms, 2));
+              applyPriors(ev, c.wf, lo);
+              if (hint && !hint.accept(toDerivation(ctx, tw, c.wf, c.lay, ev, 0))) continue;
+              all.push({ it: tw, wf: c.wf, lay: c.lay, ev });
+            }
+            tried.add(it.kitchenKind);
+            if (tw) tried.add(tw.kitchenKind);
+            // 'auto' (D4): go on until every wanted kitchen kind was searched once
+            const n = all.slice(before).filter((c) => (plain && !plainFound ? !hasBand(c) : hasBand(c))).length;
+            if (n >= budget.derivationsPerContext * 2 && autoKinds.every((k) => tried.has(k) || !group.some((x) => x.kitchenKind === k))) break;
+          }
+          plainFound ||= all.slice(before).some((c) => !hasBand(c));
+          bandFound ||= all.slice(before).some(hasBand);
+          if ((!plain || plainFound) && (!lo || bandFound)) break;
+        }
+      }
+      if (plain || loggiaOnly) usedTier = tier;
+      if (plain ? all.length > 0 : bandFound) break;
+    }
+  };
+  runTiers(tiers, !loggiaOnly);
+  if (lo && !loggiaOnly && !bandFound) runTiers(tiers.filter((t) => t > usedTier), false);
+  if (usedTier === 3 && all.some((c) => c.ev.wetTier)) {
+    for (let i = all.length - 1; i >= 0; i--) if (!(all[i] as (typeof all)[number]).ev.wetTier) all.splice(i, 1);
+    usedTier = 2;
+  }
+  const relaxed = usedTier >= 2;
+  if (debug) debug.set(`STAT|evals=${state.evals} builds=${state.builds} relaxed=${relaxed}`, 0);
+  // D5 "Bad am Schacht": no longer a lexicographic drop (integration round 1 had one) – the cost 'wetNotAtShaft' weighs
+  // against the other costs (Nutzer 03.11.2026)
+  // Phase C: storage / HWR / Diele above their caps and bedrooms above 1,4 × target only when no layout avoids them
+  // Fixer 2 (Phase C): design flags (Diele vs Wohnen, room hierarchy, wet rooms on the day facade, HWR) – rule by
+  // rule, a flagged layout goes whenever one without the flag remains
+  // RFC 017 § 11 Loggiaband: the layouts with a band and those without are pruned as two groups – the band usually
+  // comes from the soft tier and would lose every lexicographic step against the plain layouts (measured 10,15 × 15,3 m:
+  // 19 band layouts, none left); the floor ranking weighs its flaws (costs, Bad am Schacht in finalCmp, deviations)
+  const prune = (xs: readonly (typeof all)[number][]): (typeof all)[number][] => {
+    let out = [...xs];
+    if (out.some((c) => c.ev.terms['capOver'] === undefined) && out.some((c) => c.ev.terms['capOver'] !== undefined)) out = out.filter((c) => c.ev.terms['capOver'] === undefined);
+    const keep = new Set(dropFlagged(out, (c) => c.ev.terms));
+    return out.filter((c) => keep.has(c));
+  };
+  const pruned = lo ? [...prune(all.filter(hasBand)), ...prune(all.filter((c) => !hasBand(c)))] : prune(all);
+  all.length = 0;
+  all.push(...pruned);
+  all.sort((a, b) => a.ev.cost - b.ev.cost || (a.lay.key < b.lay.key ? -1 : a.lay.key > b.lay.key ? 1 : 0) || (a.it.inst.id < b.it.inst.id ? -1 : 1));
+  const out: UnitDerivation[] = [];
+  const seen = new Set<string>();
+  // D4 'auto': the best layout of each kitchen kind first (the variant ranking chooses), then by cost
+  const firsts = autoKinds.map((k) => all.find((c) => c.it.kitchenKind === k)).filter((c) => c !== undefined);
+  // RFC 017 § 11: with the loggia wanted the best layout with a Loggiaband and the best without both stay, ahead of
+  // the kitchen kinds (the floor may still refuse the loggia one – as the MITTE rule of the pattern derivation)
+  const bandFirsts = lo ? [all.find(hasBand), all.find((x) => !hasBand(x))].filter((c) => c !== undefined) : [];
+  for (const c of bandFirsts) if (!firsts.includes(c)) firsts.unshift(c);
+  const pick = [...firsts, ...all.filter((c) => !firsts.includes(c))];
+  const chosen: typeof all = [];
+  for (const c of pick) {
+    if (chosen.length >= Math.max(1, budget.derivationsPerContext)) break;
+    const k = `${c.it.kitchenKind}|${JSON.stringify(toDerivation(ctx, c.it, c.wf, c.lay, c.ev, 0).rooms)}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    chosen.push(c);
+  }
+  // derivations best first (the kitchen kinds kept above stay in the set)
+  for (const c of all.filter((x) => chosen.includes(x))) {
+    const d = toDerivation(ctx, c.it, c.wf, c.lay, c.ev, out.length);
+    if (relaxed) d.trace.push(trace('fallback', 'SEARCH_RELAXED', 'Zonen-Suche: keine Lösung innerhalb der Raumgrößen-/Proportionsgrenzen – gelockerte Suche (Abweichungen als Kosten)', ['architektur-generator §4.12', 'B-02']));
+    if (lo) {
+      // the trigger is part of the explanation of every zone layout of the slot (RFC 017 § 11, as the patterns)
+      d.trace.unshift(trace('derive', 'LOGGIA_TRIGGER', `Loggia untersucht: ${lo.why}; Grundrisse ohne Loggia +${lo.penalty.toFixed(2).replace('.', ',')}`, ['RFC 017', 'B-10']));
+      const lg = c.ev.pieces.get(LOGGIA_TAG)?.[0];
+      if (lg) d.trace.push(trace('derive', 'LOGGIA_BAND', `Loggiaband ${fmtM(lg.y1 - lg.y0)} tief, ${fmtM(lg.x1 - lg.x0)} lang vor dem Wohnraum an der Tagfassade (ES-TD07)`, ['RFC 017 § 11', 'ES-TD07', 'B-10']));
+    }
+    out.push(d);
+  }
+  const rejections: Rejection[] = [];
+  if (!out.length) {
+    const top = [...fails].filter(([k]) => !k.startsWith('EX|') && !k.startsWith('SKIP|')).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 3);
+    for (const [k, n] of top) {
+      const [ruleId, msg] = k.split('|') as [string, string];
+      rejections.push(rejection('fallback', `ZONES:${ctx.unitType}`, ruleId, `Zonen-Suche verworfen: ${msg}`, { count: n }));
+    }
+    if (!top.length) rejections.push(rejection('fallback', `ZONES:${ctx.unitType}`, 'C-H1', `Zonen-Suche ohne passende Zonenform (${insts.length} Instanzen)`));
+    // Phase C: one summary per slot – field size, rooms and the dominant reasons (allocation and evaluation), so the
+    // report shows WHY a slot got no layout of this type (e.g. 4 Zi in an L-slot with the entrance at the notch)
+    const W = f0.box.x1 - f0.box.x0;
+    const D = f0.box.y1 - f0.box.y0;
+    const reasons = [...fails].filter(([k]) => !k.startsWith('EX|')).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 3)
+      .map(([k, n]) => `${k.replace('SKIP|', '').replace('|', ': ')} (${n}×)`);
+    rejections.push(rejection('fallback', `ZONES:${ctx.unitType}:${ctx.cacheKey}`, 'ZONES-SLOT',
+      `Zonen-Suche ${ctx.unitType} ohne Grundriss im Feld ${fmtM(W)} × ${fmtM(D)}${f0.voids.length ? ` (${f0.voids.length} Kerbe/Schacht)` : ''} – Hauptgründe: ${reasons.join('; ') || 'keine Zonenform'}`,
+      { measured: state.evals }));
+  }
+  return { derivations: out, rejections };
+}

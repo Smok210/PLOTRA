@@ -1,0 +1,30 @@
+Quellenangaben zu den abgeleiteten Daten von BKG-H (research/derived)
+
+Erzeugt von datapipeline/cli.py priors aus datapipeline/config/sources.yaml und config/floor.yaml. Nicht von Hand ändern.
+Vorlage für den Dialog „Quellen“ der App und für die Export-Metadaten (design/datensaetze-integration.md
+§2.5). Aufgeführt sind nur Quellen, deren Ableitungen ausgeliefert werden dürfen.
+
+Swiss Dwellings v3.0.0
+  Urheber:      Archilyse AG / Standfest et al.
+  Titel:        Swiss Dwellings v3.0.0, Version 3.0.0
+  DOI:          https://doi.org/10.5281/zenodo.7788422
+  Quelle:       https://zenodo.org/records/7788422
+  Lizenz:       CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+  Verändert:    Raumtypen auf BKG-H abgebildet (datapipeline/config/mapping.yaml), gefiltert (M1–M3), zu Quantilen/Häufigkeiten über ≥ 10 Belege aus ≥ 3 Sites verdichtet (auch je Kategorie einer Häufigkeitsverteilung; seltene Kategorien als „andere“). Für pattern-candidates.json zusätzlich Zugangsgraphen DE-normalisiert und mit den Regeln der App zertifiziert, Wohnungen auf Wandachsen im 125-mm-Raster guillotiniert (Slicing-Bäume) und zu parametrischen Raumgrammatiken mit Größenspannen aus Quantilen über ≥ 10 verschiedene Wohnungen aus ≥ 3 Sites verdichtet (keine Koordinaten oder Ids einzelner Pläne).
+  Verwendet in: access-priors.json, floor-priors.json, pattern-candidates.json, priors.json
+  Kurzform:     Swiss Dwellings v3.0.0, Archilyse AG / Standfest et al., doi:10.5281/zenodo.7788422, Lizenz CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); verändert: Raumtypen auf BKG-H abgebildet (datapipeline/config/mapping.yaml), gefiltert (M1–M3), zu Quantilen/Häufigkeiten über ≥ 10 Belege aus ≥ 3 Sites verdichtet (auch je Kategorie einer Häufigkeitsverteilung; seltene Kategorien als „andere“). Für pattern-candidates.json zusätzlich Zugangsgraphen DE-normalisiert und mit den Regeln der App zertifiziert, Wohnungen auf Wandachsen im 125-mm-Raster guillotiniert (Slicing-Bäume) und zu parametrischen Raumgrammatiken mit Größenspannen aus Quantilen über ≥ 10 verschiedene Wohnungen aus ≥ 3 Sites verdichtet (keine Koordinaten oder Ids einzelner Pläne).
+
+3C-SD: From overlapping layers with gaps to geometrically and topologically consistent, correct and complete floor plans, demonstrated on the Swiss Dwellings Dataset
+  Urheber:      Carlone, Antonio; Albrecht, Lenz; Huhnt, Wolfgang (TU Berlin)
+  Titel:        3C-SD: From overlapping layers with gaps to geometrically and topologically consistent, correct and complete floor plans, demonstrated on the Swiss Dwellings Dataset, Version 1.0
+  DOI:          https://doi.org/10.14279/depositonce-26718
+  Quelle:       https://depositonce.tu-berlin.de/items/f10c99ea-71a9-4765-8b8e-f2aeb58f46a9
+  Lizenz:       CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+  Verändert:    Raumzerlegung gelesen (eigener Leser, sd-plan 1.0), Flächen über `origin` den Swiss-Dwellings-Flächen und Raumtypen zugeordnet (dominanter Ursprung nach Fläche), Wände, Öffnungen, Fassade und öffentliche Erschließung als Geschossgraph ausgewertet und zu Quantilen/Häufigkeiten über ≥ 10 Belege aus ≥ 3 Sites verdichtet. Für pattern-candidates.json zusätzlich Zugangsgraphen DE-normalisiert und mit den Regeln der App zertifiziert, Wohnungen auf Wandachsen im 125-mm-Raster guillotiniert (Slicing-Bäume) und zu parametrischen Raumgrammatiken mit Größenspannen aus Quantilen über ≥ 10 verschiedene Wohnungen aus ≥ 3 Sites verdichtet (keine Koordinaten oder Ids einzelner Pläne).
+  Verwendet in: floor-priors.json, pattern-candidates.json
+  Kurzform:     3C-SD, Carlone, Albrecht, Huhnt (TU Berlin), doi:10.14279/depositonce-26718, Lizenz CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); auf Basis von Swiss Dwellings v3.0.0 (Archilyse AG, CC BY 4.0); verändert: Raumzerlegung gelesen (eigener Leser, sd-plan 1.0), Flächen über `origin` den Swiss-Dwellings-Flächen und Raumtypen zugeordnet (dominanter Ursprung nach Fläche), Wände, Öffnungen, Fassade und öffentliche Erschließung als Geschossgraph ausgewertet und zu Quantilen/Häufigkeiten über ≥ 10 Belege aus ≥ 3 Sites verdichtet. Für pattern-candidates.json zusätzlich Zugangsgraphen DE-normalisiert und mit den Regeln der App zertifiziert, Wohnungen auf Wandachsen im 125-mm-Raster guillotiniert (Slicing-Bäume) und zu parametrischen Raumgrammatiken mit Größenspannen aus Quantilen über ≥ 10 verschiedene Wohnungen aus ≥ 3 Sites verdichtet (keine Koordinaten oder Ids einzelner Pläne).
+
+Hinweis: Die Lizenz deckt keine Rechte Dritter an den zugrunde liegenden Plänen ab. Ausgeliefert werden
+deshalb nur verdichtete Statistiken (Quantile, Häufigkeiten, anonymisierte Graphklassen) und daraus
+gebildete parametrische Raumgrammatiken, keine Pläne.
+Die Daten werden ohne Gewähr bereitgestellt (CC BY 4.0, Abschnitt 5).

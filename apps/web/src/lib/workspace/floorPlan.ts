@@ -1,0 +1,308 @@
+// Geschossplan aus der Wohnungsteilung der Engine (Redesign 2026-11-09, Schritt „Grundrisse“).
+// 1. extractFloor: Wohnungen, Kerne und Umriss eines Geschosses als 2D-Polygone aus den meshDatas
+//    (Unterseite der Prismen, Rand über Kantenzählung).
+// 2. roomSchema: regelbasierte Raumzonierung je rechteckiger Wohnung (Stufe 1):
+//    Aufenthaltsräume an der Fassade, Nasszone/Flur an der Kernseite, Raumprogramm nach Wohnungstyp,
+//    Prüfung von Mindestbreiten und -flächen. Ohne Möblierung, ohne Fenster-Geometrie.
+import type { BuildingObject } from '../types';
+
+export type P = [number, number];
+export type Ring = P[];
+
+export interface PlanUnit {
+  key: string;
+  blockIndex: number;
+  unitIndex: number;
+  type: string;
+  nia: number;
+  gfa: number;
+  ring: Ring;
+}
+export interface FloorPlan {
+  floors: number;
+  floor: number;
+  units: PlanUnit[];
+  cores: Ring[];
+  outline: Ring[];
+  bounds: { minX: number; minY: number; maxX: number; maxY: number };
+}
+
+const EPS = 0.02;
+/** the subset of the engine's MeshData read here (web types keep these fields optional) */
+interface MD {
+  properties: { type: string; floorIndex: number; unitIndex: number; blockIndex: number; unitTypeName?: string | null; netInternalArea: number; grossFloorArea: number };
+  mesh: { positions: number[]; indices: number[] };
+}
+const key = (x: number, y: number) => `${Math.round(x * 50)},${Math.round(y * 50)}`;
+
+/** bottom face triangles (all three vertices at the mesh's lowest z) projected to XY */
+function bottomTriangles(positions: number[], indices: number[]): P[][] {
+  let zmin = Infinity;
+  for (let i = 2; i < positions.length; i += 3) zmin = Math.min(zmin, positions[i]);
+  const out: P[][] = [];
+  for (let i = 0; i + 2 < indices.length; i += 3) {
+    const tri = [indices[i], indices[i + 1], indices[i + 2]];
+    if (tri.every((k) => Math.abs(positions[k * 3 + 2] - zmin) < EPS)) out.push(tri.map((k) => [positions[k * 3], positions[k * 3 + 1]] as P));
+  }
+  return out;
+}
+
+/** outer boundary loops of a triangle set (edges used once), collinear points removed */
+export function boundaryRings(tris: P[][]): Ring[] {
+  const count = new Map<string, { a: P; b: P; n: number }>();
+  for (const t of tris)
+    for (let i = 0; i < 3; i++) {
+      const a = t[i];
+      const b = t[(i + 1) % 3];
+      const ka = key(...a);
+      const kb = key(...b);
+      if (ka === kb) continue;
+      const k = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
+      const e = count.get(k);
+      if (e) e.n++;
+      else count.set(k, { a, b, n: 1 });
+    }
+  const next = new Map<string, P[]>();
+  for (const { a, b, n } of count.values()) {
+    if (n !== 1) continue;
+    (next.get(key(...a)) ?? next.set(key(...a), []).get(key(...a))!).push(b);
+    (next.get(key(...b)) ?? next.set(key(...b), []).get(key(...b))!).push(a);
+  }
+  const used = new Set<string>();
+  const rings: Ring[] = [];
+  for (const [start, nbs] of next) {
+    if (!nbs.length) continue;
+    const ek = (p: string, q: string) => (p < q ? `${p}|${q}` : `${q}|${p}`);
+    let cur = start;
+    let first = nbs.find((n) => !used.has(ek(start, key(...n))));
+    if (!first) continue;
+    const ring: P[] = [];
+    let p = first;
+    const startP = (() => {
+      const [x, y] = start.split(',').map((v) => Number(v) / 50);
+      return [x, y] as P;
+    })();
+    ring.push(startP);
+    used.add(ek(cur, key(...p)));
+    let guard = 0;
+    while (key(...p) !== start && guard++ < 10000) {
+      ring.push(p);
+      const kp = key(...p);
+      const cand = (next.get(kp) ?? []).find((n) => !used.has(ek(kp, key(...n))));
+      if (!cand) break;
+      used.add(ek(kp, key(...cand)));
+      cur = kp;
+      p = cand;
+    }
+    if (ring.length >= 3) rings.push(simplify(ring));
+  }
+  return rings.filter((r) => r.length >= 3);
+}
+
+function simplify(r: Ring): Ring {
+  const out: Ring = [];
+  for (let i = 0; i < r.length; i++) {
+    const a = r[(i - 1 + r.length) % r.length];
+    const b = r[i];
+    const c = r[(i + 1) % r.length];
+    const cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) * Math.hypot(c[0] - b[0], c[1] - b[1]);
+    if (len > 1e-9 && Math.abs(cross) / len > 1e-3) out.push(b);
+  }
+  return out;
+}
+
+export function ringArea(r: Ring): number {
+  let a = 0;
+  for (let i = 0; i < r.length; i++) {
+    const p = r[i];
+    const q = r[(i + 1) % r.length];
+    a += p[0] * q[1] - q[0] * p[1];
+  }
+  return a / 2;
+}
+
+export function pointInRing(p: P, r: Ring): boolean {
+  let inside = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [xi, yi] = r[i];
+    const [xj, yj] = r[j];
+    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** number of apartment floors of a detailed building (0 when it has no unit division) */
+export function unitFloors(b: BuildingObject): number[] {
+  if (b.detailing.type !== 'detailed') return [];
+  const s = new Set<number>();
+  for (const m of (b.detailing.meshDatas ?? []) as MD[]) if (m.properties.type === 'apartment' || m.properties.type === 'commercial') s.add(m.properties.floorIndex);
+  return [...s].filter((f) => f >= 0).sort((a, b) => a - b);
+}
+
+export function extractFloor(b: BuildingObject, floor: number): FloorPlan | null {
+  if (b.detailing.type !== 'detailed' || !b.detailing.meshDatas?.length) return null;
+  const md = (b.detailing.meshDatas as MD[]).filter((m) => m.mesh?.positions?.length);
+  const units: PlanUnit[] = [];
+  const cores: Ring[] = [];
+  const outline: Ring[] = [];
+  for (const m of md) {
+    const p = m.properties;
+    if ((p.type === 'apartment' || p.type === 'commercial') && p.floorIndex === floor) {
+      const rings = boundaryRings(bottomTriangles(m.mesh.positions, m.mesh.indices));
+      const ring = rings.sort((x, y) => Math.abs(ringArea(y)) - Math.abs(ringArea(x)))[0];
+      if (ring) units.push({ key: `${p.blockIndex}:${p.unitIndex}`, blockIndex: p.blockIndex, unitIndex: p.unitIndex, type: p.unitTypeName ?? (p.type === 'commercial' ? 'Commercial' : 'Generic'), nia: p.netInternalArea, gfa: p.grossFloorArea, ring });
+    } else if (p.type === 'staircase') {
+      cores.push(...boundaryRings(bottomTriangles(m.mesh.positions, m.mesh.indices)));
+    } else if (p.type === 'block-volume') {
+      outline.push(...boundaryRings(bottomTriangles(m.mesh.positions, m.mesh.indices)));
+    }
+  }
+  if (!units.length && !outline.length) return null;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const r of [...outline, ...units.map((u) => u.ring), ...cores])
+    for (const [x, y] of r) {
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+    }
+  return { floors: unitFloors(b).length, floor, units, cores, outline, bounds: { minX, minY, maxX, maxY } };
+}
+
+// ---------------- room schema (stage 1) ----------------
+
+export type RoomKind = 'living' | 'bed' | 'bath' | 'wc' | 'hall' | 'storage';
+export interface Room {
+  kind: RoomKind;
+  label: string;
+  ring: Ring;
+  area: number;
+  width: number;
+  daylight: boolean;
+  ok: boolean;
+}
+/** what fails, formatted (and translated) by the UI */
+export type Issue = { kind: 'width' | 'area' | 'facade'; room?: string; value?: number };
+export interface UnitSchema {
+  rooms: Room[];
+  issues: Issue[];
+  through: boolean;
+}
+
+/** room programme per unit type: bedrooms (target m²) besides living/kitchen, extra WC from 3 bedrooms */
+const PROGRAM: Record<string, { beds: number[]; wc: boolean }> = {
+  Studio: { beds: [], wc: false },
+  '1-bed': { beds: [13], wc: false },
+  '2-bed': { beds: [13, 10.5], wc: false },
+  '3-bed': { beds: [13, 10.5, 10.5], wc: true },
+  '4-bed': { beds: [13, 10.5, 10.5, 10], wc: true }
+};
+export const MIN = { bedWidth: 2.6, livingWidth: 3.2, bed: 10, master: 12, bath: 4 };
+
+type Side = 'facade' | 'core' | 'unit';
+
+function classify(edgeMid: P, normal: P, units: PlanUnit[], self: PlanUnit, cores: Ring[]): Side {
+  const probe: P = [edgeMid[0] + normal[0] * 0.8, edgeMid[1] + normal[1] * 0.8];
+  if (cores.some((c) => pointInRing(probe, c))) return 'core';
+  if (units.some((u) => u !== self && pointInRing(probe, u.ring))) return 'unit';
+  return 'facade';
+}
+
+/** rectangle → frame along the longest facade edge; null for non-rectangular units (corner/L units) */
+export function roomSchema(unit: PlanUnit, plan: FloorPlan): UnitSchema | null {
+  const r = unit.ring;
+  if (r.length !== 4) return null;
+  const ccw = ringArea(r) > 0;
+  const edges = r.map((a, i) => {
+    const b = r[(i + 1) % 4];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const d: P = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+    const n: P = ccw ? [d[1], -d[0]] : [-d[1], d[0]]; // outward
+    const mid: P = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    return { a, b, len, d, n, side: classify(mid, n, plan.units, unit, plan.cores) };
+  });
+  // right angles only
+  for (let i = 0; i < 4; i++) if (Math.abs(edges[i].d[0] * edges[(i + 1) % 4].d[0] + edges[i].d[1] * edges[(i + 1) % 4].d[1]) > 0.05) return null;
+
+  const facades = edges.map((e, i) => ({ e, i })).filter((x) => x.e.side === 'facade');
+  const front = (facades.length ? facades : edges.map((e, i) => ({ e, i }))).sort((x, y) => y.e.len - x.e.len)[0];
+  const F = front.e;
+  const back = edges[(front.i + 2) % 4];
+  const W = F.len;
+  const D = edges[(front.i + 1) % 4].len;
+  // frame: origin at F.a, u along F, v inward (−outward normal)
+  const o = F.a;
+  const u = F.d;
+  const v: P = [-F.n[0], -F.n[1]];
+  const at = (s: number, t: number): P => [o[0] + u[0] * s + v[0] * t, o[1] + u[1] * s + v[1] * t];
+  const rect = (s0: number, s1: number, t0: number, t1: number): Ring => [at(s0, t0), at(s1, t0), at(s1, t1), at(s0, t1)];
+
+  const prog = PROGRAM[unit.type] ?? (unit.type === 'Commercial' ? null : PROGRAM['2-bed']);
+  if (!prog) return null;
+  const through = back.side === 'facade';
+  const band = Math.min(2.6, Math.max(1.8, D * 0.3));
+  const rooms: Room[] = [];
+  const issues: Issue[] = [];
+  const add = (kind: RoomKind, label: string, ring: Ring, width: number, daylight: boolean) => {
+    const area = Math.abs(ringArea(ring));
+    const min = kind === 'bed' ? (label === 'Bedroom' ? MIN.master : MIN.bed) : kind === 'bath' ? MIN.bath : 0;
+    const minW = kind === 'bed' ? MIN.bedWidth : kind === 'living' ? MIN.livingWidth : 0;
+    const ok = area + 0.05 >= min && width + 0.02 >= minW && (kind !== 'living' && kind !== 'bed' ? true : daylight);
+    rooms.push({ kind, label, ring, area, width, daylight, ok });
+  };
+
+  // service band: entrance, bath (+ WC, storage); at the back, or in the middle of a through-unit
+  const t0 = through ? (D - band) / 2 : D - band;
+  const t1 = t0 + band;
+  const bathW = Math.min(W * 0.45, prog.beds.length >= 2 ? 2.6 : 2.2);
+  const wcW = prog.wc ? Math.min(1.3, W * 0.15) : 0;
+  const storeW = W - bathW - wcW > 3.2 ? 1.1 : 0;
+  let s = 0;
+  add('bath', 'Bath', rect(s, s + bathW, t0, t1), Math.min(bathW, band), false);
+  s += bathW;
+  if (wcW) {
+    add('wc', 'WC', rect(s, s + wcW, t0, t1), Math.min(wcW, band), false);
+    s += wcW;
+  }
+  add('hall', 'Hall', rect(s, W - storeW, t0, t1), Math.min(W - storeW - s, band), false);
+  if (storeW) add('storage', 'Storage', rect(W - storeW, W, t0, t1), storeW, false);
+
+  // habitable rooms along the facade(s)
+  const rows: [number, number][] = through ? [[0, t0], [t1, D]] : [[0, t0]];
+  const beds = prog.beds;
+  if (!beds.length) {
+    add('living', 'Living/sleeping', rect(0, W, rows[0][0], rows[0][1]), W, true);
+    if (through) add('living', 'Kitchen/dining', rect(0, W, rows[1][0], rows[1][1]), W, true);
+  } else if (through) {
+    // through-unit: living across the front row, bedrooms side by side in the back row
+    add('living', 'Living/kitchen', rect(0, W, 0, t0), W, true);
+    const depth = D - t1;
+    const sum = beds.reduce((a, b) => a + b, 0);
+    let x = 0;
+    beds.forEach((a, i) => {
+      const w = i === beds.length - 1 ? W - x : (W * a) / sum;
+      add('bed', i === 0 ? 'Bedroom' : 'Child', rect(x, x + w, t1, D), Math.min(w, depth), true);
+      x += w;
+    });
+  } else {
+    // one-sided: living first, then bedrooms along the facade; widths from the target areas
+    const depth = t0;
+    const bedW = beds.map((a) => Math.max(MIN.bedWidth, a / Math.max(depth, 0.1)));
+    const livingW = Math.max(MIN.livingWidth, W - bedW.reduce((a, b) => a + b, 0));
+    const scale = W / (livingW + bedW.reduce((a, b) => a + b, 0));
+    let x = 0;
+    const lw = livingW * scale;
+    add('living', 'Living/kitchen', rect(0, lw, 0, depth), Math.min(lw, depth), true);
+    x = lw;
+    bedW.forEach((bw, i) => {
+      const w = i === bedW.length - 1 ? W - x : bw * scale;
+      add('bed', i === 0 ? 'Bedroom' : 'Child', rect(x, x + w, 0, depth), Math.min(w, depth), true);
+      x += w;
+    });
+  }
+  for (const rm of rooms)
+    if (!rm.ok) issues.push(rm.kind !== 'bath' && rm.width < (rm.kind === 'living' ? MIN.livingWidth : MIN.bedWidth) ? { kind: 'width', room: rm.label, value: rm.width } : { kind: 'area', room: rm.label, value: rm.area });
+  if (!facades.length) issues.push({ kind: 'facade' });
+  return { rooms, issues, through };
+}

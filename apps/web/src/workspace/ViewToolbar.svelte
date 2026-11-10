@@ -1,0 +1,527 @@
+<script lang="ts">
+  import { GOOGLE_MAPS_KEY } from '../lib/config';
+  // Unten rechts: „3D“ · „Colour buildings by“ · „View options“ · Kompass „Turn north up“.
+  import IconButton from '../components/ui/IconButton.svelte';
+  import Toggle from '../components/ui/Toggle.svelte';
+  import { getWorkspace } from '../lib/workspace/context';
+  import { clickOutside, tooltip } from '../lib/actions/tooltip';
+  import PictoPicker from '../components/ui/PictoPicker.svelte';
+  import Glyph from '../components/ui/Glyph.svelte';
+  import Icon from '../components/ui/Icon.svelte';
+  import { unitTypeColor } from '../lib/scene/SceneView';
+  import { t } from '../lib/i18n/index.svelte';
+
+  import { ELEVATION_RAMP_CSS, SLOPE_CLASSES, siteTerrain, type TerrainMode } from '../lib/scene/terrain';
+  import { footprintPolygon, localToLonLat, transformPoints } from '../lib/util/geo';
+  import { formatNumber } from '../lib/util/math';
+
+  interface Props {
+    onShortcuts: () => void;
+  }
+  let { onShortcuts }: Props = $props();
+  const ws = getWorkspace();
+  let menu = $state<'colour' | 'view' | 'map' | null>(null);
+
+  // map display: base map + terrain analysis
+  const basemaps = $derived<{ value: 'standard' | 'satellite' | 'streets'; label: string; description: string; swatch: string[] }[]>([
+    { value: 'standard', label: t('Standard'), description: t('Calm site plan'), swatch: ['#f4f7f6', '#ffffff', '#d9e8e2'] },
+    { value: 'satellite', label: t('Satellite'), description: t('Aerial imagery'), swatch: ['#4b5a3c', '#7c7a5e', '#a9a28a'] },
+    { value: 'streets', label: t('Street map'), description: t('Streets and names'), swatch: ['#f6f6f4', '#dde5e1', '#cfe3dc'] }
+  ]);
+  /** elevation / slope on the plot: site boundaries, else the generative zones */
+  const site = $derived.by(() => {
+    const d = ws.terrainDem;
+    if (!d || menu !== 'map') return null;
+    const zones = ws.objects.filter((o) => o.type === 'zone') as any[];
+    const sites = zones.filter((z) => z.properties?.type === 'site-boundary');
+    const plot = (sites.length ? sites : zones.filter((z) => z.properties?.type === 'generative-zone'))[0];
+    if (!plot) return null;
+    return siteTerrain(d, transformPoints(footprintPolygon(plot.footprint), plot.transformation), (p) => localToLonLat(p, ws.referencePoint));
+  });
+  const m1 = (v: number) => formatNumber(v, 1);
+
+  type Mode = 'none' | 'function' | 'unit';
+  /** up to three names, else "a, b and n more" */
+  const summary = (names: string[]) => (names.length <= 3 ? names.join(', ') : t('{names} and {n} more', { names: names.slice(0, 2).join(', '), n: names.length - 2 }));
+
+  /** unit types present in the scenario, in area-span order, unknown ones sorted after */
+  const unitLegend = $derived.by(() => {
+    const present = new Set<string>();
+    for (const o of ws.objects) {
+      if (o.type !== 'building' || o.detailing.type !== 'detailed') continue;
+      for (const md of o.detailing.meshDatas ?? []) if (md.properties?.type === 'apartment') present.add(md.properties.unitTypeName ?? 'Generic');
+    }
+    const order = ws.unitAreaSpans.map((a) => a.name);
+    const names = [...order.filter((n) => present.delete(n)), ...[...present].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))];
+    return names.map((n) => ({
+      label: n,
+      color: unitTypeColor(n, order),
+      areaSpan: n === 'Generic' ? undefined : ws.unitAreaSpans.find((a) => a.name === n)?.areaSpan
+    }));
+  });
+
+  const options = $derived<{ mode: Mode; label: string; description: string; swatch: string[] }[]>([
+    { mode: 'none', label: t('Default'), description: t('Neutral massing'), swatch: ['var(--white)', 'var(--grey-150, #e9f1ee)', 'var(--grey-300)'] },
+    { mode: 'function', label: t('Building function'), description: summary(ws.buildingFunctions.map((f) => t(f.name))), swatch: ws.buildingFunctions.slice(0, 3).map((f) => f.color) },
+    { mode: 'unit', label: t('Apartment sizes'), description: summary(unitLegend.map((u) => t(u.label))), swatch: unitLegend.map((u) => u.color) }
+  ]);
+
+  const legend = $derived<{ color: string; label: string; range?: string }[]>(
+    ws.colorBy === 'function'
+      ? ws.buildingFunctions.map((f) => ({ color: f.color, label: f.name }))
+      : ws.colorBy === 'unit'
+        ? unitLegend.map((u) => ({ color: u.color, label: u.label, range: u.areaSpan ? `${u.areaSpan.t0}–${u.areaSpan.t1} m²` : t('No area range') }))
+        : []
+  );
+
+  function choose(mode: Mode) {
+    ws.colorBy = mode;
+    menu = null;
+  }
+</script>
+
+<div class="view-toolbar" use:clickOutside={() => (menu = null)}>
+  <div class="group hk-float">
+    <button class="text-btn" class:active={ws.viewMode === '3d'} aria-label={t('3D')} aria-pressed={ws.viewMode === '3d'} onclick={() => (ws.viewMode = ws.viewMode === '3d' ? '2d' : '3d')}>
+      {ws.viewMode === '3d' ? '3D' : '2D'}
+    </button>
+    <IconButton icon="walk" label={t('Pedestrian view')} description={t('Click a spot on the ground, then look around by dragging and walk with W/A/S/D or the arrow keys. Esc ends it.')} placement="top" selected={ws.walkMode !== 'off'} onclick={() => (ws.walkMode = ws.walkMode === 'off' ? 'placing' : 'off')} />
+    <IconButton icon="palette" label={t('Colour buildings by')} placement="top" hasMenu selected={menu === 'colour' || ws.colorBy !== 'none'} onclick={() => (menu = menu === 'colour' ? null : 'colour')} />
+    <IconButton icon="globe" label={t('Map display')} placement="top" hasMenu selected={menu === 'map' || ws.basemap !== 'standard' || ws.terrainMode !== 'none'} onclick={() => (menu = menu === 'map' ? null : 'map')} />
+    <IconButton icon="more" label={t('View options')} placement="top" hasMenu selected={menu === 'view'} onclick={() => (menu = menu === 'view' ? null : 'view')} />
+    <span class="sep" aria-hidden="true"></span>
+    <IconButton icon="keyboard" label={t('Keyboard shortcuts')} description="?" placement="top" onclick={onShortcuts} />
+  </div>
+  <button class="compass" aria-label={t('Turn north up')} onclick={() => ws.view?.northUp()}>
+    <span class="dial" style:transform="rotate({ws.compassDeg}deg)">
+      <span class="north">N</span>
+      <span class="needle"></span>
+    </span>
+  </button>
+
+  {#if menu === 'colour'}
+    <div class="map-popover colour-menu" role="menu" aria-label={t('Colour buildings by')}>
+      <h6 class="overline">{t('Colour buildings by')}</h6>
+      {#each options as o (o.mode)}
+        <button class="option" class:selected={ws.colorBy === o.mode} role="menuitemradio" aria-checked={ws.colorBy === o.mode} onclick={() => choose(o.mode)}>
+          <span class="swatch">{#each o.swatch as c, i (i)}<span style:background-color={c}></span>{/each}</span>
+          <span class="text"><span class="label">{o.label}</span><span class="description">{o.description}</span></span>
+          {#if ws.colorBy === o.mode}<Icon name="check" size={16} strokeWidth={2.5} />{/if}
+        </button>
+      {/each}
+      {#if legend.length}
+        <ul class="legend">
+          {#each legend as l (l.label)}
+            <li><span class="color-dot" style:background-color={l.color}></span><span class="legend-label">{t(l.label)}</span>{#if l.range}<span class="legend-range">{l.range}</span>{/if}</li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
+  {:else if menu === 'map'}
+    <div class="map-popover colour-menu" role="menu" aria-label={t('Map display')}>
+      <h6 class="overline">{t('Map')}</h6>
+      {#each basemaps as o (o.value)}
+        <button class="option" class:selected={ws.basemap === o.value} role="menuitemradio" aria-checked={ws.basemap === o.value} onclick={() => ws.setBasemap(o.value)}>
+          <span class="swatch">{#each o.swatch as c, i (i)}<span style:background-color={c}></span>{/each}</span>
+          <span class="text"><span class="label">{o.label}</span><span class="description">{o.description}</span></span>
+          {#if ws.basemap === o.value}<Icon name="check" size={16} strokeWidth={2.5} />{/if}
+        </button>
+      {/each}
+      <h6 class="overline terrain-head">{t('Terrain')}</h6>
+      <PictoPicker
+        label={t('Terrain')}
+        value={ws.terrainMode}
+        options={[
+          { value: 'none', icon: 'eye-off', label: t('Off'), hint: t('No terrain analysis') },
+          { value: 'elevation', icon: 'elevation', label: t('Elevation'), hint: t('Heights above sea level') },
+          { value: 'slope', icon: 'slope', label: t('Slope'), hint: t('Gradient in %') }
+        ]}
+        onchange={(v) => ws.setTerrainMode(v as TerrainMode)}
+      />
+      <div class="terrain-3d" use:tooltip={{ text: t('Terrain in 3D'), description: t('Real relief from the elevation model; buildings, trees and areas stand on it.'), placement: 'left' }}>
+        <Icon name="relief" size={18} />
+        <Toggle checked={ws.terrain3d} label={t('Terrain in 3D')} onchange={(v) => ws.setTerrain3d(v)} />
+      </div>
+      {#if ws.terrainMode !== 'none'}
+        <div class="terrain-info">
+          {#if ws.terrainLoading && !ws.terrainDem}
+            <span class="note">{t('Loading elevation data…')}</span>
+          {:else if !ws.terrainDem}
+            <span class="note">{t('No elevation data available.')}</span>
+          {:else}
+            {#if ws.terrainMode === 'elevation'}
+              <div class="ramp" style:background={ELEVATION_RAMP_CSS}></div>
+              <div class="ramp-labels"><span>{m1(ws.terrainDem.min)} m</span><span>{m1(ws.terrainDem.max)} m</span></div>
+            {:else}
+              <ul class="legend">
+                {#each SLOPE_CLASSES as c (c.label)}
+                  <li><span class="color-dot" style:background-color={`rgb(${c.color.join(',')})`}></span><span class="legend-label">{c.label}</span></li>
+                {/each}
+              </ul>
+            {/if}
+            {#if site}
+              <div class="site" role="group" aria-label="{t('Plot')}: {t('{min}–{max} m above sea level (Δ {d} m)', { min: m1(site.min), max: m1(site.max), d: m1(site.max - site.min) })}, {t('slope Ø {mean} %, max. {max} %', { mean: m1(site.meanSlope), max: m1(site.maxSlope) })}">
+                <span class="site-glyph"><Glyph kind="slope" value={site.meanSlope} size={36} strokeWidth={1.25} /></span>
+                <span class="site-fig" use:tooltip={{ text: t('Slope') }}>
+                  <b class="hk-num">Ø {m1(site.meanSlope)} <span class="hk-unit">%</span></b>
+                  <span class="hk-num">max. {m1(site.maxSlope)} %</span>
+                </span>
+                <span class="site-fig" use:tooltip={{ text: t('Heights above sea level') }}>
+                  <b class="hk-num">Δ {m1(site.max - site.min)} <span class="hk-unit">m</span></b>
+                  <span class="hk-num">{m1(site.min)}–{m1(site.max)} m</span>
+                </span>
+              </div>
+            {/if}
+            <span class="note">{ws.terrain3d ? t('Elevation: AWS Terrain Tiles (open data, approx. 10–30 m source grid).') : t('Elevation: AWS Terrain Tiles (open data, approx. 10–30 m source grid). Shown flat, without 3D relief.')}</span>
+          {/if}
+        </div>
+      {/if}
+    </div>
+  {:else if menu === 'view'}
+    <div class="map-popover" role="dialog" aria-label={t('View options')}>
+      <h6>{t('View options')}</h6>
+      <Toggle checked={ws.showContext} label={t('Context buildings')} onchange={(v) => (ws.showContext = v)} />
+      <Toggle checked={ws.showSetbacks} label={t('Setback areas')} onchange={(v) => ws.setShowSetbacks(v)} />
+      <Toggle checked={ws.undergroundView} label={t('Underground (garages)')} onchange={(v) => (ws.undergroundView = v)} />
+      {#if GOOGLE_MAPS_KEY}
+        <Toggle checked={ws.showGoogle3d} label={t('Google 3D (photorealistic)')} onchange={(v) => (ws.showGoogle3d = v)} />
+      {/if}
+      {#if ws.showSetbacks}
+        <span class="note" class:bad={!!ws.setbacks?.violations}>
+          {#if ws.setbacksLoading && !ws.setbacks}{t('Checking…')}
+          {:else if !ws.setbacks}{t('No buildings to check.')}
+          {:else if ws.setbacks.violations}{t('{n} wall(s) violate · {area} m² off the plot or overlapping', { n: ws.setbacks.violations, area: Math.round(ws.setbacks.conflictArea) })}
+          {:else}{t('All {n} areas OK (0.4 H, min. 3 m)', { n: ws.setbacks.areas.length })}{/if}
+        </span>
+      {/if}
+      <Toggle checked={ws.showParcels} label={t('Parcel boundaries')} onchange={(v) => ws.setShowParcels(v)} />
+      {#if ws.showParcels && ws.parcels.status === 'loading'}<span class="note">{t('Loading parcels…')}</span>
+      {:else if ws.showParcels && ws.parcels.status === 'unsupported'}<span class="note">{t('Not available here yet (currently Saxony).')}</span>
+      {:else if ws.showParcels && ws.parcels.status === 'error'}<span class="note">{t("Couldn't load parcels.")}</span>
+      {:else if ws.showParcels && ws.parcels.attribution}<span class="note">{ws.parcels.attribution}</span>{/if}
+      <h6 class="cam-head">{t('Camera')}</h6>
+      <div class="cam-row">
+        <span class="note">{t('Field of view')}</span>
+        <span class="cam-val">{ws.cameraFov}° · ≈ {Math.round(12 / Math.tan((ws.cameraFov * Math.PI) / 360))} mm</span>
+      </div>
+      <input class="cam-slider" type="range" min="15" max="90" step="1" value={ws.cameraFov} aria-label={t('Field of view')} oninput={(e) => ws.setCameraFov(Number((e.currentTarget as HTMLInputElement).value))} />
+      <div class="cam-ends"><span>{t('Tele')}</span><span>{t('Normal')}</span><span>{t('Wide angle')}</span></div>
+      <div class="cam-row"><span class="note">{t('Tilt')}</span></div>
+      <div class="chips">
+        {#each [[0, t('Top view')], [30, t('Steep')], [55, t('Oblique')], [75, t('Flat')]] as [deg, label] (deg)}
+          <button class="tilt" aria-label={label as string} use:tooltip={{ text: label as string, placement: 'top' }} onclick={() => ws.view?.setTilt(deg as number)}><Glyph kind="tilt" value={deg as number} size={22} /></button>
+        {/each}
+      </div>
+      <Toggle checked={ws.showNavHelp} label={t('Show navigation keys')} onchange={(v) => ws.setShowNavHelp(v)} />
+      <button class="link" onclick={() => ws.view?.resetView()}>{t('Reset camera')}</button>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .terrain-head {
+    margin-top: 0.6rem;
+  }
+  .cam-head {
+    margin: 0.6rem 0 0.2rem;
+  }
+  .cam-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem;
+  }
+  .cam-val {
+    font-size: var(--fs-xs);
+    color: var(--grey-700);
+    font-variant-numeric: tabular-nums;
+    font-family: var(--font-family-mono);
+    letter-spacing: -0.02em;
+  }
+  .cam-slider {
+    width: 100%;
+    accent-color: var(--blue-400, #5b4ba3);
+  }
+  .cam-ends {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: var(--grey-500);
+    margin-top: -0.2rem;
+  }
+  .chips {
+    display: flex;
+    gap: 2px;
+    background: var(--grey-100);
+    border-radius: var(--radius-sm);
+    padding: 2px;
+    margin-bottom: 0.3rem;
+  }
+  .chips button {
+    flex: 1;
+    font-size: var(--fs-xs);
+    padding: 0.25rem 0.3rem;
+    border-radius: var(--radius-xs);
+    color: var(--grey-700);
+  }
+  .chips button:hover {
+    background: var(--white);
+  }
+  .terrain-3d {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0.5rem 0.25rem 0.2rem;
+    color: var(--ui-text);
+  }
+  .terrain-3d :global(label),
+  .terrain-3d :global(.toggle) {
+    flex: 1;
+  }
+  .tilt {
+    display: inline-flex;
+    padding: 4px 8px !important;
+  }
+  .terrain-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding: 0.4rem 0.25rem 0;
+    font-size: var(--fs-xs, 12px);
+  }
+  .ramp {
+    height: 8px;
+    border-radius: 4px;
+  }
+  .ramp-labels {
+    display: flex;
+    justify-content: space-between;
+    color: var(--grey-600, #666);
+  }
+  .site {
+    display: grid;
+    grid-template-columns: 36px 1fr 1fr;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: var(--ui-r);
+    background: var(--ui-sunken);
+  }
+  .site-glyph {
+    display: inline-flex;
+    color: var(--ui-text);
+  }
+  .site-fig {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.3;
+    color: var(--ui-text-2);
+    font-size: 11px;
+  }
+  .site-fig b {
+    font-size: var(--ui-fs-2);
+    font-weight: 600;
+    color: var(--ui-text);
+  }
+  .sep {
+    width: 1px;
+    height: 20px;
+    align-self: center;
+    margin: 0 2px;
+    background: var(--ui-line);
+  }
+  .view-toolbar {
+    position: absolute;
+    right: var(--ws-gap);
+    bottom: var(--ws-gap);
+    z-index: 25;
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+  }
+  .group {
+    display: flex;
+    gap: 2px;
+    padding: 6px;
+  }
+  .group :global(.ib) {
+    color: var(--ui-text-2);
+  }
+  .group :global(.ib.selected) {
+    background: var(--ui-accent-soft);
+    color: var(--ui-accent-strong);
+  }
+  .text-btn {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 8px;
+    font-size: var(--ui-fs-1);
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--ui-text);
+  }
+  .text-btn:hover {
+    background: var(--grey-200);
+  }
+  .compass {
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 50%;
+    background: var(--ui-surface);
+    box-shadow: var(--ui-float-shadow);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .compass:hover {
+    background: var(--grey-100);
+  }
+  .dial {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.1s linear;
+  }
+  .north {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--grey-700);
+  }
+  .needle {
+    position: absolute;
+    top: 3px;
+    left: 50%;
+    width: 0;
+    height: 0;
+    transform: translateX(-50%);
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-bottom: 7px solid var(--pink-400);
+  }
+  .map-popover {
+    position: absolute;
+    right: 3.5rem;
+    bottom: calc(100% + 8px);
+    max-height: calc(100vh - 9rem);
+    overflow-y: auto;
+    background: var(--white);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-md);
+    padding: 0.9rem;
+    min-width: 13rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+  h6 {
+    font-size: var(--fs-xs);
+  }
+  .colour-menu {
+    gap: 2px;
+    width: 19rem;
+    padding: 0.5rem;
+  }
+  .overline {
+    margin: 0.5rem 0.75rem;
+  }
+  .option {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    min-width: 0;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--radius-md);
+    color: var(--grey-700);
+    text-align: left;
+    transition: background-color 0.1s ease;
+  }
+  .option:hover {
+    background-color: var(--grey-100);
+  }
+  .option.selected {
+    background-color: var(--green-100);
+    color: var(--green-700);
+  }
+  .swatch {
+    display: flex;
+    flex-shrink: 0;
+    width: 2rem;
+    height: 2rem;
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    box-shadow: inset 0 0 0 1px #00000014;
+  }
+  .swatch > span {
+    flex: 1;
+  }
+  .text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .label {
+    font-size: var(--fs-h6, var(--fs-sm));
+    font-weight: 600;
+  }
+  .description {
+    overflow: hidden;
+    font-size: var(--fs-xs);
+    color: var(--grey-500);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .legend {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 14rem;
+    margin: 6px 0 0;
+    padding: 10px 0.75rem 4px;
+    border-top: 1px solid var(--grey-200);
+    overflow-y: auto;
+    list-style: none;
+    font-size: var(--fs-sm);
+    color: var(--grey-600);
+  }
+  .legend li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .color-dot {
+    flex-shrink: 0;
+    width: 0.75rem;
+    height: 0.75rem;
+    border: 1px solid var(--grey-300);
+    border-radius: 50%;
+  }
+  .legend-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .legend-range {
+    flex-shrink: 0;
+    margin-left: auto;
+    text-align: right;
+    white-space: nowrap;
+  }
+  .note.bad {
+    color: #c62828;
+  }
+  .note {
+    font-size: var(--fs-2xs, 11px);
+    color: var(--grey-500);
+    margin-top: -0.35rem;
+  }
+  .link {
+    text-align: left;
+    font-size: var(--fs-xs);
+    color: var(--green-600);
+    text-decoration: underline;
+  }
+</style>

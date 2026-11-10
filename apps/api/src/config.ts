@@ -1,0 +1,100 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+/** apps/api (works from src/ via tsx and from dist/ after tsc) */
+export const API_ROOT = path.resolve(here, '..');
+
+export interface AppConfig {
+  port: number;
+  jwtSecret: string;
+  accessTokenTtlSec: number;
+  refreshTtlDays: number;
+  refreshCookieName: string;
+  cookieSecure: boolean;
+  corsOrigins: string[];
+  /** Origin of the web app – used for share-link URLs and WMS proxy URLs */
+  publicBaseUrl: string;
+  dbPath: string;
+  filesDir: string;
+  /** Feature flag `charge-on-save`: 1 credit per scenario save */
+  chargeOnSave: boolean;
+  freeDailyCredits: number;
+  freeProjectLimit: number;
+  saveCost: number;
+  renderCost: number;
+  chatCost: number;
+  /** PLOTRA Agent with Claude: API key (env or .env.local in the repo root, never logged); empty → rule-based local assistant */
+  anthropicApiKey: string | null;
+  /** Claude model for the agent */
+  agentModel: string;
+  renderLimitPerHour: number;
+  /** Delay before the asynchronous context computation finishes after project creation */
+  contextDelayMs: number;
+  seedPassword: string;
+  seedOnStart: boolean;
+  logCodes: boolean;
+  wmsUpstream: Record<string, string>;
+  /** Mapbox token for the live satellite layer (MAPBOX_TOKEN or VITE_MAPBOX_TOKEN from .env.local in the repo root) */
+  mapboxToken: string | null;
+  /** Disable outbound requests to WMS providers (tests) */
+  offlineLayers: boolean;
+  /** TopoExport API key (TOPOEXPORT_API_KEY, .env.local in the repo root, never logged) – worldwide context trees; empty → not used */
+  topoexportApiKey: string | null;
+}
+
+/** Read a key from .env.local in the repo root (gitignored) without printing it. */
+function readEnvLocal(key: string): string | null {
+  try {
+    const file = path.resolve(API_ROOT, '..', '..', '.env.local');
+    const line = fs.readFileSync(file, 'utf8').split(/\r?\n/).find((l) => l.startsWith(`${key}=`));
+    return line ? line.slice(key.length + 1).trim().replace(/^["']|["']$/g, '') || null : null;
+  } catch {
+    return null;
+  }
+}
+
+function flag(v: string | undefined, def: boolean): boolean {
+  if (v === undefined || v === '') return def;
+  return !['0', 'false', 'off', 'no'].includes(v.toLowerCase());
+}
+
+export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
+  const env = process.env;
+  const cfg: AppConfig = {
+    port: Number(env.PORT ?? 8787),
+    jwtSecret: env.JWT_SECRET ?? 'plotra-dev-secret-change-me',
+    accessTokenTtlSec: 900,
+    refreshTtlDays: Number(env.REFRESH_TTL_DAYS ?? 30),
+    refreshCookieName: 'plotra_refresh',
+    cookieSecure: flag(env.COOKIE_SECURE, env.NODE_ENV === 'production'),
+    corsOrigins: (env.CORS_ORIGINS ?? 'http://localhost:5173').split(',').map((s) => s.trim()).filter(Boolean),
+    publicBaseUrl: env.PUBLIC_BASE_URL ?? 'http://localhost:5173',
+    dbPath: env.DB_PATH ?? path.join(API_ROOT, 'data.sqlite'),
+    filesDir: env.FILES_DIR ?? path.join(API_ROOT, 'data', 'files'),
+    chargeOnSave: flag(env.FEATURE_CHARGE_ON_SAVE, true),
+    // local test account: daily free credits configurable (FREE_DAILY_CREDITS in env or .env.local), default 50
+    freeDailyCredits: Number(env.FREE_DAILY_CREDITS ?? readEnvLocal('FREE_DAILY_CREDITS') ?? 50) || 50,
+    freeProjectLimit: 1,
+    saveCost: 1,
+    renderCost: 3,
+    chatCost: 1,
+    anthropicApiKey: env.ANTHROPIC_API_KEY ?? readEnvLocal('ANTHROPIC_API_KEY'),
+    agentModel: env.AGENT_MODEL ?? readEnvLocal('AGENT_MODEL') ?? 'claude-opus-5-5',
+    renderLimitPerHour: Number(env.RENDER_LIMIT_PER_HOUR ?? 20),
+    contextDelayMs: Number(env.CONTEXT_DELAY_MS ?? 500),
+    seedPassword: env.SEED_PASSWORD ?? 'demo-password-123',
+    seedOnStart: flag(env.SEED_ON_START, true),
+    logCodes: true,
+    wmsUpstream: {
+      'germany-protected-areas': 'https://geodienste.bfn.de',
+      'germany-radon-bfs': 'https://www.imis.bfs.de',
+    },
+    mapboxToken: env.MAPBOX_TOKEN ?? env.VITE_MAPBOX_TOKEN ?? readEnvLocal('VITE_MAPBOX_TOKEN'),
+    offlineLayers: flag(env.OFFLINE_LAYERS, false),
+    topoexportApiKey: env.TOPOEXPORT_API_KEY ?? readEnvLocal('TOPOEXPORT_API_KEY'),
+    ...overrides,
+  };
+  return cfg;
+}

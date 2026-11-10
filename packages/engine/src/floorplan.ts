@@ -1,0 +1,807 @@
+/**
+ * Parametric floor-plan generator per block: staircase core, units along the block,
+ * ground-floor commercial, outer walls from blockPlanConfig. Produces meshDatas with the
+ * mesh property schema and uncompressed box meshes (z up, building-local coordinates).
+ */
+import { PLAN } from './defaults.js';
+import { add, dist, dot, mul, norm, perp, round, sub, type V } from './geometry.js';
+import { GENERIC_ID, UNIT_SIZES, type UnitType } from './typologies.js';
+import type { BlockPlanConfig, LineData, LineType, Mesh, MeshData, MeshProperties, MeshType } from './types.js';
+
+interface Strip {
+  origin: V;
+  dir: V;
+  len: number;
+  /** wall/offset at x=0 and x=len */
+  startFace: number;
+  endFace: number;
+  /**
+   * Oblique end cuts (dx/dy) at x=0 and x=len for corners away from 90° – the strip end then follows the
+   * facade of the adjoining arm instead of a square cut (which overlaps on one side and leaves a gap on the other).
+   * Interpolated linearly along the strip, so straight lines stay straight and the mean area is unchanged.
+   */
+  k0?: number;
+  k1?: number;
+}
+
+interface Slot {
+  strip: Strip;
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+}
+
+interface Piece extends Slot {}
+
+export interface PlanBlockInput {
+  centerline: V[];
+  width: number;
+  typologyId: string;
+  units: UnitType[];
+  numberOfFloors: number;
+  firstFloorHeight: number;
+  floorHeight: number;
+  floorFunctionIds: string[];
+  startGable: boolean;
+  endGable: boolean;
+  blockIndex: number;
+  buildingId: string;
+  cfg: BlockPlanConfig;
+  zOffset?: number;
+  /** `isFlipped`: core on the other facade (+y / left of the centreline direction) */
+  flipped?: boolean;
+  /** Sides covered by abutting building parts up to a storey count (see Block.coveredSides) */
+  covered?: { side: 'x0' | 'x1' | 'y0' | 'y1'; floors: number }[];
+}
+
+export interface PlanBlockResult {
+  meshDatas: MeshData[];
+  /** detail lines (`lineDatas`) */
+  lineDatas: LineData[];
+  floorGFA: number;
+  gfa: number;
+  gia: number;
+  nia: number;
+  apartmentNia: number;
+  units: { type: UnitType; area: number; floor: number }[];
+  height: number;
+  /** cores and unshrunk unit tiles (strip coordinates) – for access checks */
+  layout: BlockLayout;
+}
+
+export function blockHeight(floors: number, firstFloorHeight: number, floorHeight: number): number {
+  if (floors <= 0) return 0;
+  return firstFloorHeight + (floors - 1) * floorHeight;
+}
+
+function buildStrips(cl: V[], w: number, cfg: BlockPlanConfig, startGable: boolean, endGable: boolean): Strip[] {
+  const t = cfg.outerWallThickness;
+  const half = cfg.coreSeparatingWallThickness / 2;
+  const strips: Strip[] = [];
+  const m = cl.length - 1;
+  // per inner vertex j (1…m−1): signed turn → reach of the corner along both arms (w/2 / |sin θ|) and the cut slope.
+  // Corners flatter than 30° / sharper than 150° keep the square cut (cot θ would explode).
+  const joint = (j: number) => {
+    const d0 = norm(sub(cl[j], cl[j - 1]));
+    const d1 = norm(sub(cl[j + 1], cl[j]));
+    const sn = d0.x * d1.y - d0.y * d1.x;
+    const cs = dot(d0, d1);
+    if (Math.abs(sn) < 0.5) return { reach: w / 2, kEnd: 0, kStart: 0 };
+    return { reach: w / 2 / Math.abs(sn), kEnd: cs / sn, kStart: -cs / sn };
+  };
+  for (let i = 0; i < m; i++) {
+    const a = cl[i];
+    const b = cl[i + 1];
+    const segLen = dist(a, b);
+    if (segLen < 1e-6) continue;
+    const dir = norm(sub(b, a));
+    const jStart = i > 0 ? joint(i) : null;
+    const jEnd = i < m - 1 ? joint(i + 1) : null;
+    const startOff = jStart ? jStart.reach : 0;
+    const endExt = jEnd ? jEnd.reach : 0;
+    const len = segLen - startOff + endExt;
+    if (len <= 1e-6) continue;
+    strips.push({
+      origin: add(a, mul(dir, startOff)),
+      dir,
+      len,
+      startFace: i === 0 ? (startGable ? t : half) : 0,
+      endFace: i === m - 1 ? (endGable ? t : half) : t,
+      k0: jStart?.kStart ?? 0,
+      k1: jEnd?.kEnd ?? 0,
+    });
+  }
+  return strips;
+}
+
+function stripPoint(s: Strip, x: number, y: number): V {
+  const n = perp(s.dir);
+  const k = s.k0 || s.k1 ? (s.k0 ?? 0) + (((s.k1 ?? 0) - (s.k0 ?? 0)) * x) / Math.max(s.len, 1e-6) : 0;
+  return add(add(s.origin, mul(s.dir, x + y * k)), mul(n, y));
+}
+
+function pushBox(mesh: Mesh, s: Strip, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): void {
+  if (x1 - x0 < 1e-6 || y1 - y0 < 1e-6 || z1 - z0 < 1e-6) return;
+  const base = mesh.positions.length / 3;
+  const corners = [stripPoint(s, x0, y0), stripPoint(s, x1, y0), stripPoint(s, x1, y1), stripPoint(s, x0, y1)];
+  for (const z of [z0, z1]) for (const c of corners) mesh.positions.push(round(c.x), round(c.y), round(z));
+  const q = (a: number, b: number, c: number, d: number) => mesh.indices.push(base + a, base + b, base + c, base + a, base + c, base + d);
+  q(3, 2, 1, 0); // bottom
+  q(4, 5, 6, 7); // top
+  q(0, 1, 5, 4);
+  q(1, 2, 6, 5);
+  q(2, 3, 7, 6);
+  q(3, 0, 4, 7);
+}
+
+/** closed rectangle outline of a strip at height z as flat [x, y, z, …] */
+function stripOutline(s: Strip, w: number, z: number): number[] {
+  const c = [stripPoint(s, 0, -w / 2), stripPoint(s, s.len, -w / 2), stripPoint(s, s.len, w / 2), stripPoint(s, 0, w / 2)];
+  return [...c, c[0]].flatMap((p) => [round(p.x), round(p.y), round(z)]);
+}
+
+function props(p: Partial<MeshProperties> & { type: MeshType; buildingId: string; blockIndex: number }): MeshProperties {
+  return {
+    type: p.type,
+    grossFloorArea: round(p.grossFloorArea ?? 0, 3),
+    grossInternalArea: round(p.grossInternalArea ?? 0, 3),
+    netInternalArea: round(p.netInternalArea ?? 0, 3),
+    footprintArea: round(p.footprintArea ?? 0, 3),
+    facadeArea: round(p.facadeArea ?? 0, 3),
+    numberOfFloors: p.numberOfFloors ?? 0,
+    floorIndex: p.floorIndex ?? -1,
+    unitIndex: p.unitIndex ?? -1,
+    unitTypeName: p.unitTypeName ?? null,
+    buildingId: p.buildingId,
+    blockIndex: p.blockIndex,
+  };
+}
+
+const area = (p: Piece) => (p.x1 - p.x0) * (p.y1 - p.y0);
+const EPS = 1e-6;
+/** Minimum contact length between a unit and its core (door + reveal). */
+const DOOR = 1.0;
+/** Maximum units per floor that one core can serve with the left/right × front/back arrangement. */
+const UNITS_PER_CORE = 4;
+
+interface Core {
+  strip: Strip;
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+}
+
+interface BlockLayout {
+  cores: Core[];
+  /** touching tiles (walls not yet subtracted) per unit, in unit order */
+  tiles: Piece[][];
+}
+
+/**
+ * Layout with guaranteed access:
+ * every unit touches a staircase core with at least DOOR metres of wall. Per core section (see planSection)
+ * through-units sit left and right of the core and small units in front of it. More than UNITS_PER_CORE
+ * units per strip → several core sections. Strips too short for a section are attached to the adjacent
+ * unit of the neighbouring strip. The core lies on the y0 side; `flipped` mirrors the layout to y1.
+ */
+function layoutBlock(
+  strips: Strip[],
+  shares: number[],
+  y0: number,
+  y1: number,
+  coreW: number,
+  coreD: number,
+  shaft: number,
+  startGable = false,
+  endGable = false,
+): BlockLayout {
+  const D = y1 - y0;
+  const fy = Math.min(y1, y0 + coreD + shaft);
+  const backD = y1 - fy;
+  const coreA = coreW * (fy - y0);
+  const usable = strips.map((st) => Math.max(0, st.len - st.endFace - st.startFace));
+  const minSection = coreW + 2 * 3;
+  let eligible = strips.map((_, i) => usable[i] >= minSection);
+  if (!eligible.some(Boolean)) {
+    const longest = usable.indexOf(Math.max(...usable));
+    eligible = strips.map((_, i) => i === longest);
+  }
+  const k = shares.length;
+  // --- distribute units (in order) to eligible strips by area
+  const totalEl = usable.reduce((s, u, i) => s + (eligible[i] ? u : 0), 0) || 1;
+  const sumShares = shares.reduce((a, b) => a + b, 0) || 1;
+  const stripOf: number[] = [];
+  let acc = 0;
+  const elIdx = strips.map((_, i) => i).filter((i) => eligible[i]);
+  for (let u = 0; u < k; u++) {
+    const mid = (acc + shares[u] / 2) / sumShares;
+    acc += shares[u];
+    let c = 0;
+    let chosen = elIdx[elIdx.length - 1];
+    for (const i of elIdx) {
+      c += usable[i] / totalEl;
+      if (mid <= c + EPS) {
+        chosen = i;
+        break;
+      }
+    }
+    stripOf.push(chosen);
+  }
+  const tiles: Piece[][] = shares.map(() => []);
+  const cores: Core[] = [];
+  const stripUnits: number[][] = strips.map(() => []);
+  stripOf.forEach((si, u) => stripUnits[si].push(u));
+  // strips without units are attached to a neighbour later
+  strips.forEach((st, si) => {
+    const us = stripUnits[si];
+    if (!us.length) return;
+    const xa = st.startFace;
+    const xb = st.len - st.endFace;
+    const n = Math.ceil(us.length / UNITS_PER_CORE);
+    const groups: number[][] = [];
+    for (let g = 0, j = 0; g < n; g++) {
+      const size = Math.floor(us.length / n) + (g < us.length % n ? 1 : 0);
+      groups.push(us.slice(j, j + size));
+      j += size;
+    }
+    const net = (xb - xa) * D - n * coreA;
+    const sumS = us.reduce((s, u) => s + shares[u], 0) || 1;
+    let x = xa;
+    // corners (strip joins) and gables are the most valuable ends → largest unit there
+    const startBig = si > 0 || startGable;
+    const endBig = si < strips.length - 1 || endGable;
+    groups.forEach((grp, g) => {
+      const gArea = (net * grp.reduce((s, u) => s + shares[u], 0)) / sumS + coreA;
+      const xe = g === groups.length - 1 ? xb : Math.min(xb, x + gArea / D);
+      planSection(st, x, xe, grp, g, g === 0 && startBig, g === groups.length - 1 && endBig);
+      x = xe;
+    });
+  });
+
+  /**
+   * One core section:
+   * through-units (full depth, both facades) left and right of the core; the smallest unit(s) sit in the band
+   * in front of the core on the opposite facade; the largest unit goes to the corner / gable end.
+   */
+  function planSection(st: Strip, xa: number, xb: number, grp: number[], sectionIdx: number, bigAtStart: boolean, bigAtEnd: boolean) {
+    const len = xb - xa;
+    const FD = fy - y0; // core side depth (core + shaft wall)
+    const BD = backD; // band depth in front of the core (opposite facade)
+    const side = Math.max(0, Math.min(3, (len - coreW) / 2));
+    const push = (u: number, x0: number, x1: number, ya: number, yb: number) => {
+      if (x1 - x0 > EPS && yb - ya > EPS) tiles[u].push({ strip: st, x0, x1, y0: ya, y1: yb });
+    };
+    const net = len * D - coreA;
+    const sumS = grp.reduce((s2, u) => s2 + shares[u], 0) || 1;
+    const T = new Map(grp.map((u) => [u, (net * shares[u]) / sumS]));
+    const k = grp.length;
+    const clampC = (c: number, half: number) => Math.min(xb - half - side, Math.max(xa + half + side, c));
+    if (k === 1) {
+      const c = len < coreW ? (xa + xb) / 2 : clampC((xa + xb) / 2, coreW / 2);
+      const cx0 = c - coreW / 2;
+      const cx1 = c + coreW / 2;
+      cores.push({ strip: st, x0: Math.max(xa, cx0), x1: Math.min(xb, cx1), y0, y1: fy - shaft });
+      push(grp[0], xa, cx0, y0, y1);
+      push(grp[0], cx0, cx1, fy, y1);
+      push(grp[0], cx1, xb, y0, y1);
+      return;
+    }
+    // positions: band = smallest k-2 units, ends = the two largest; largest to the corner/gable side
+    const bySize = [...grp].sort((u, v) => shares[u] - shares[v] || u - v);
+    // smallest units → band in front of the core (opposite facade)
+    const band = bySize.slice(0, k - 2);
+    const [smallEnd, bigEnd] = bySize.slice(k - 2);
+    const bigLeft = bigAtStart && !bigAtEnd ? true : bigAtEnd && !bigAtStart ? false : sectionIdx % 2 === 0;
+    const left = bigLeft ? bigEnd : smallEnd;
+    const right = bigLeft ? smallEnd : bigEnd;
+    if (band.length >= 2) {
+      // two small units share the core's back wall: band centred on the core, split at its middle
+      const bandArea = band.reduce((s2, u) => s2 + (T.get(u) ?? 0), 0);
+      const WB = Math.max(coreW, BD > EPS ? bandArea / BD : coreW);
+      const TL = T.get(left) ?? 0;
+      let c = xa + (TL + (coreW / 2) * FD + (WB / 2) * BD) / (FD + BD);
+      const halfSpan = Math.max(coreW, WB) / 2;
+      c = len < 2 * halfSpan + 2 * side ? (xa + xb) / 2 : Math.min(xb - halfSpan - side, Math.max(xa + halfSpan + side, c));
+      const cx0 = c - coreW / 2;
+      const cx1 = c + coreW / 2;
+      cores.push({ strip: st, x0: Math.max(xa, cx0), x1: Math.min(xb, cx1), y0, y1: fy - shaft });
+      const b0 = Math.max(xa + DOOR, c - WB / 2);
+      const b1 = Math.min(xb - DOOR, c + WB / 2);
+      push(left, xa, cx0, y0, fy);
+      push(left, xa, b0, fy, y1);
+      push(right, cx1, xb, y0, fy);
+      push(right, b1, xb, fy, y1);
+      let x = b0;
+      band.forEach((u, i) => {
+        const last = i === band.length - 1;
+        let xe = last ? b1 : x + ((b1 - b0) * (T.get(u) ?? 0)) / (bandArea || 1);
+        if (!last) xe = Math.min(cx1 - DOOR, Math.max(cx0 + DOOR, xe));
+        push(u, x, xe, fy, y1);
+        x = xe;
+      });
+      return;
+    }
+    // The bigger end unit stays a clean full-depth rectangle beside the core; the band in front of the core
+    // (opposite facade) is flush with that core edge and runs towards the other end unit.
+    const bandArea = band.reduce((s2, u) => s2 + (T.get(u) ?? 0), 0);
+    let WB = band.length ? Math.max(coreW, BD > EPS ? bandArea / BD : coreW) : coreW;
+    if (band.length && WB <= 1.25 * coreW) WB = coreW; // reference: the small unit is exactly as wide as the core
+    const cleanLeft = bigLeft; // which end unit is the clean rectangle
+    const clean = cleanLeft ? left : right;
+    const other = cleanLeft ? right : left;
+    const Tc = T.get(clean) ?? 0;
+    // core position from the clean unit's area: Tc = (distance to its end) · D
+    const span = Math.max(coreW, WB);
+    const minX = xa + side;
+    const maxX = xb - side;
+    let edge = cleanLeft ? xa + Tc / D : xb - Tc / D; // core edge facing the clean unit
+    if (cleanLeft) edge = Math.min(maxX - span, Math.max(minX, edge));
+    else edge = Math.max(minX + span, Math.min(maxX, edge));
+    if (len < span + 2 * side) edge = cleanLeft ? xa + (len - span) / 2 : xb - (len - span) / 2;
+    const cx0 = cleanLeft ? edge : edge - coreW;
+    const cx1 = cx0 + coreW;
+    cores.push({ strip: st, x0: Math.max(xa, cx0), x1: Math.min(xb, cx1), y0, y1: fy - shaft });
+    if (cleanLeft) push(clean, xa, cx0, y0, y1);
+    else push(clean, cx1, xb, y0, y1);
+    // band [b0, b1] flush with the clean side's core edge
+    const b0 = cleanLeft ? cx0 : Math.max(xa + DOOR, cx1 - WB);
+    const b1 = cleanLeft ? Math.min(xb - DOOR, cx0 + WB) : cx1;
+    if (cleanLeft) {
+      push(other, cx1, xb, y0, fy);
+      push(other, band.length ? b1 : cx0, xb, fy, y1);
+    } else {
+      push(other, xa, cx0, y0, fy);
+      push(other, xa, band.length ? b0 : cx1, fy, y1);
+    }
+    if (band.length) push(band[0], b0, b1, fy, y1);
+  }
+
+  // attach strips without units to the adjacent unit of the nearest strip with units
+  strips.forEach((st, si) => {
+    if (stripUnits[si].length) return;
+    const xa = st.startFace;
+    const xb = st.len - st.endFace;
+    if (xb - xa < EPS) return;
+    let target = -1;
+    for (let d = 1; d < strips.length && target === -1; d++) {
+      const prev = si - d;
+      const next = si + d;
+      if (prev >= 0 && stripUnits[prev].length) {
+        const ps = strips[prev];
+        const end = ps.len - ps.endFace;
+        target = tiles.findIndex((ts) => ts.some((p) => p.strip === ps && Math.abs(p.x1 - end) < 1e-3 && p.y0 <= y0 + EPS));
+        if (target === -1) target = stripUnits[prev][stripUnits[prev].length - 1];
+      } else if (next < strips.length && stripUnits[next].length) {
+        const ns = strips[next];
+        target = tiles.findIndex((ts) => ts.some((p) => p.strip === ns && Math.abs(p.x0 - ns.startFace) < 1e-3 && p.y0 <= y0 + EPS));
+        if (target === -1) target = stripUnits[next][0];
+      }
+    }
+    if (target === -1) target = 0;
+    if (tiles[target]) tiles[target].push({ strip: st, x0: xa, x1: xb, y0, y1 });
+  });
+  return { cores, tiles };
+}
+
+/** Edges shared by tiles of different units (strip coordinates), each once. */
+function unitWallEdges(tiles: Piece[][]): { strip: Strip; ax: number; ay: number; bx: number; by: number }[] {
+  const out: { strip: Strip; ax: number; ay: number; bx: number; by: number }[] = [];
+  const flat = tiles.flatMap((ts, u) => ts.map((p) => ({ p, u })));
+  for (let i = 0; i < flat.length; i++)
+    for (let j = i + 1; j < flat.length; j++) {
+      const { p, u } = flat[i];
+      const { p: q, u: v } = flat[j];
+      if (u === v || p.strip !== q.strip) continue;
+      for (const [x, A, B] of [
+        [p.x1, p, q],
+        [p.x0, q, p],
+      ] as [number, Piece, Piece][]) {
+        if (Math.abs(A.x1 - B.x0) > 1e-3) continue;
+        const ya = Math.max(A.y0, B.y0);
+        const yb = Math.min(A.y1, B.y1);
+        if (yb - ya > 1e-3) out.push({ strip: p.strip, ax: x, ay: ya, bx: x, by: yb });
+      }
+      for (const [y, A, B] of [
+        [p.y1, p, q],
+        [p.y0, q, p],
+      ] as [number, Piece, Piece][]) {
+        if (Math.abs(A.y1 - B.y0) > 1e-3) continue;
+        const xa = Math.max(A.x0, B.x0);
+        const xb = Math.min(A.x1, B.x1);
+        if (xb - xa > 1e-3) out.push({ strip: p.strip, ax: xa, ay: y, bx: xb, by: y });
+      }
+    }
+  return out;
+}
+
+/** Tiles minus half a separating wall on every side shared with another unit. */
+function shrinkTiles(tiles: Piece[][], wall: number): Piece[][] {
+  const h = wall / 2;
+  const flat = tiles.flatMap((ts, u) => ts.map((p) => ({ p, u })));
+  const touches = (p: Piece, u: number, side: 'x0' | 'x1' | 'y0' | 'y1') =>
+    flat.some(({ p: q, u: v }) => {
+      if (v === u || q.strip !== p.strip) return false;
+      if (side === 'x0') return Math.abs(q.x1 - p.x0) < 1e-3 && Math.min(q.y1, p.y1) - Math.max(q.y0, p.y0) > 1e-3;
+      if (side === 'x1') return Math.abs(q.x0 - p.x1) < 1e-3 && Math.min(q.y1, p.y1) - Math.max(q.y0, p.y0) > 1e-3;
+      if (side === 'y0') return Math.abs(q.y1 - p.y0) < 1e-3 && Math.min(q.x1, p.x1) - Math.max(q.x0, p.x0) > 1e-3;
+      return Math.abs(q.y0 - p.y1) < 1e-3 && Math.min(q.x1, p.x1) - Math.max(q.x0, p.x0) > 1e-3;
+    });
+  return tiles.map((ts, u) =>
+    ts
+      .map((p) => ({
+        ...p,
+        x0: p.x0 + (touches(p, u, 'x0') ? h : 0),
+        x1: p.x1 - (touches(p, u, 'x1') ? h : 0),
+        y0: p.y0 + (touches(p, u, 'y0') ? h : 0),
+        y1: p.y1 - (touches(p, u, 'y1') ? h : 0),
+      }))
+      .filter((p) => p.x1 - p.x0 > EPS && p.y1 - p.y0 > EPS),
+  );
+}
+
+/**
+ * Access check: length of contact between a unit's tiles and the non-facade sides of a core (strip coordinates,
+ * tolerance for separating walls). Exported for tests.
+ */
+export function coreContact(unit: Piece[], cores: Core[], tol = 0.5): number {
+  let best = 0;
+  for (const c of cores)
+    for (const p of unit) {
+      if (p.strip !== c.strip) continue;
+      const yOverlap = Math.min(p.y1, c.y1) - Math.max(p.y0, c.y0);
+      const xOverlap = Math.min(p.x1, c.x1) - Math.max(p.x0, c.x0);
+      if (Math.abs(p.x1 - c.x0) <= tol || Math.abs(p.x0 - c.x1) <= tol) best = Math.max(best, yOverlap);
+      if (p.y0 >= c.y1 - EPS && p.y0 - c.y1 <= tol) best = Math.max(best, xOverlap);
+      if (p.y1 <= c.y0 + EPS && c.y0 - p.y1 <= tol) best = Math.max(best, xOverlap); // flipped
+    }
+  return best;
+}
+
+/**
+ * Corner block (two strips meeting at about 90°): the staircase core sits in the unlit inner corner of the corner
+ * square, the units are arranged along the facades around it (after architectural review):
+ *   A – first arm (through-unit, both facades) + the band in front of the core up to the core's middle
+ *   B – the outer corner (two facades) in front of the core
+ *   C – second arm (through-unit) + the piece beside the core on the end facade
+ * Every unit touches the core directly; no unit lies in the inner corner. Layout for an inner side at +y (left
+ * turn); `mirror` is set for right turns. 2 units: A+B merge; other counts → null (regular layout).
+ */
+function layoutCorner(
+  strips: Strip[],
+  shares: number[],
+  w: number,
+  y0: number,
+  y1: number,
+  coreW: number,
+  coreD: number,
+  shaft: number,
+): { layout: BlockLayout; mirror: boolean } | null {
+  if (strips.length !== 2 || shares.length < 2 || shares.length > 3) return null;
+  const [s0, s1] = strips;
+  const cross = s0.dir.x * s1.dir.y - s0.dir.y * s1.dir.x;
+  const dot = s0.dir.x * s1.dir.x + s0.dir.y * s1.dir.y;
+  if (Math.abs(dot) > 0.2) return null; // only near-orthogonal corners
+  const xa = s0.startFace;
+  const xs = s0.len - w; // inner corner (start of the corner square)
+  const xb = s0.len - s0.endFace;
+  const arm1 = s1.len - s1.endFace - s1.startFace;
+  const D = y1 - y0;
+  const fyi = y1 - coreD - shaft; // front edge of the band in front of the core
+  if (xs - xa < 2.5 || arm1 < 2.5 || xb - xs < coreW + 2.5 || fyi - y0 < 3) return null;
+  const cx0 = xs;
+  const cx1 = xs + coreW;
+  const cores: Core[] = [{ strip: s0, x0: cx0, x1: cx1, y0: y1 - coreD, y1 }];
+  const piece = (st: Strip, x0: number, x1: number, ya: number, yb: number): Piece => ({ strip: st, x0, x1, y0: ya, y1: yb });
+  // regions
+  const C: Piece[] = [piece(s0, cx1, xb, fyi, y1), piece(s1, s1.startFace, s1.len - s1.endFace, y0, y1)];
+  const areaC = (xb - cx1) * (y1 - fyi) + arm1 * D;
+  const armA = piece(s0, xa, xs, y0, y1);
+  const areaArmA = (xs - xa) * D;
+  const band = fyi - y0;
+  const tiles: Piece[][] = shares.map(() => []);
+  const order = shares.map((_, i) => i).sort((u, v) => shares[v] - shares[u] || u - v); // largest first
+  if (shares.length === 2) {
+    // A+B: first arm + whole band in front of the core; C: second arm + piece beside the core
+    const ab = [armA, piece(s0, xs, xb, y0, fyi)];
+    const areaAB = areaArmA + (xb - xs) * band;
+    const [big, small] = order;
+    tiles[areaAB >= areaC ? big : small] = ab;
+    tiles[areaAB >= areaC ? small : big] = C;
+    return { layout: { cores, tiles }, mirror: cross < 0 };
+  }
+  // 3 units: largest → largest region; split of the band between A and B balances the other two
+  const [big, u2, u3] = order;
+  // split xm within the core's front (both A and B keep ≥ DOOR of core contact)
+  const fitXm = (targetA: number) => Math.min(cx1 - DOOR, Math.max(cx0 + DOOR, xs + (targetA - areaArmA) / band));
+  const regionsFor = (xm: number) => ({
+    A: { pieces: [armA, piece(s0, xs, xm, y0, fyi)], area: areaArmA + (xm - xs) * band },
+    B: { pieces: [piece(s0, xm, xb, y0, fyi)], area: (xb - xm) * band },
+  });
+  // C is fixed; give it the largest unit if it is the largest region, else to A/B by size
+  const total = shares.reduce((a, b) => a + b, 0);
+  const net = areaArmA + (xb - xs) * band + areaC;
+  const want = (u: number) => (net * shares[u]) / total;
+  let assignC = big;
+  let ab: [number, number] = [u2, u3];
+  // if C fits the smallest unit better than the largest, swap roles
+  if (Math.abs(areaC - want(u3)) < Math.abs(areaC - want(big))) {
+    assignC = u3;
+    ab = [big, u2];
+  }
+  // the bigger of the two remaining goes to the outer corner (B), the other to the first arm (A)
+  const [uB, uA] = shares[ab[0]] >= shares[ab[1]] ? ab : [ab[1], ab[0]];
+  const xm = fitXm(want(uA));
+  const r = regionsFor(xm);
+  tiles[assignC] = C;
+  tiles[uA] = r.A.pieces;
+  tiles[uB] = r.B.pieces;
+  return { layout: { cores, tiles }, mirror: cross < 0 };
+}
+
+/**
+ * Plan one block: geometry, areas and meshes for all floors.
+ */
+/**
+ * Point house plan: a free-standing, roughly square block gets an inner core in its centre and four units in
+ * a pinwheel around it – every unit touches the core on one side, every unit has two facades. Null if the block is too
+ * small for core + four units.
+ */
+function layoutPoint(s: Strip, y0: number, y1: number, coreW: number, coreD: number): BlockLayout | null {
+  const xa = s.startFace;
+  const xb = s.len - s.endFace;
+  if (xb - xa < coreW + 2 * 4 || y1 - y0 < coreD + 2 * 4) return null;
+  const mx = (xa + xb) / 2;
+  const my = (y0 + y1) / 2;
+  const core: Core = { strip: s, x0: mx - coreW / 2, x1: mx + coreW / 2, y0: my - coreD / 2, y1: my + coreD / 2 };
+  const r = (ax: number, bx: number, ay: number, by: number): Piece[] => [{ strip: s, x0: ax, x1: bx, y0: ay, y1: by }];
+  return {
+    cores: [core],
+    tiles: [r(xa, core.x1, y0, core.y0), r(core.x1, xb, y0, core.y1), r(core.x0, xb, core.y1, y1), r(xa, core.x0, core.y0, y1)],
+  };
+}
+
+/**
+ * Point house storeys with covered sides (a lower wing abuts the tower): two units instead of four, split through the
+ * core across the covered side, so each unit reaches from the core to the free facades (a covered long side → split
+ * along the length; only covered ends → split across the depth). Every unit keeps at least one free facade.
+ */
+function layoutPointCovered(s: Strip, y0: number, y1: number, coreW: number, coreD: number, sides: Set<string>): BlockLayout | null {
+  const base = layoutPoint(s, y0, y1, coreW, coreD);
+  if (!base) return null;
+  const c = base.cores[0];
+  const xa = s.startFace;
+  const xb = s.len - s.endFace;
+  const P = (ax: number, bx: number, ay: number, by: number): Piece => ({ strip: s, x0: ax, x1: bx, y0: ay, y1: by });
+  const mx = (c.x0 + c.x1) / 2;
+  const my = (c.y0 + c.y1) / 2;
+  if (sides.has('y0') || sides.has('y1')) {
+    // halves left and right of the core, each with an end facade and the free long side
+    return {
+      cores: base.cores,
+      tiles: [
+        [P(xa, c.x0, y0, y1), P(c.x0, mx, y0, c.y0), P(c.x0, mx, c.y1, y1)],
+        [P(c.x1, xb, y0, y1), P(mx, c.x1, y0, c.y0), P(mx, c.x1, c.y1, y1)],
+      ],
+    };
+  }
+  // only ends covered: halves along the two long facades
+  return {
+    cores: base.cores,
+    tiles: [
+      [P(xa, xb, y0, c.y0), P(xa, c.x0, c.y0, my), P(c.x1, xb, c.y0, my)],
+      [P(xa, xb, c.y1, y1), P(xa, c.x0, my, c.y1), P(c.x1, xb, my, c.y1)],
+    ],
+  };
+}
+
+/** a free-standing, roughly square single-section building → point house plan with inner core */
+export const isPointBlock = (stripCount: number, len: number, width: number, startGable: boolean, endGable: boolean) =>
+  stripCount === 1 && startGable && endGable && width >= 14 && len <= 1.8 * width;
+
+export function planBlock(input: PlanBlockInput): PlanBlockResult {
+  const { cfg, width: w } = input;
+  const floors = Math.max(0, Math.round(input.numberOfFloors));
+  const zOff = input.zOffset ?? 0;
+  const t = cfg.outerWallThickness;
+  const strips = buildStrips(input.centerline, w, cfg, input.startGable, input.endGable);
+  const y0 = -w / 2 + t;
+  const y1 = w / 2 - t;
+  const innerDepth = Math.max(0, y1 - y0);
+  const H = blockHeight(floors, input.firstFloorHeight, input.floorHeight);
+
+  const floorGFA = strips.reduce((s, st) => s + st.len * w, 0);
+  const floorGIA = strips.reduce((s, st) => s + Math.max(0, st.len - st.startFace - st.endFace) * innerDepth, 0);
+
+  // --- cores and unit layout (same on every apartment floor)
+  const coreW = PLAN.coreLength + 2 * cfg.shaftWallThickness;
+  const coreD = Math.min(Math.max(0, innerDepth - 1), cfg.landingDepth + PLAN.stairFlightDepth + cfg.shaftWallThickness);
+  const s0 = strips[0];
+  const generic = input.typologyId === GENERIC_ID || input.units.length === 0;
+  const shares = generic ? [1] : input.units.map((u) => UNIT_SIZES[u].nominal);
+  // corner blocks: core in the unlit inner corner, units along the facades (see layoutCorner)
+  const corner = generic ? null : layoutCorner(strips, shares, w, y0, y1, coreW, coreD, cfg.shaftWallThickness);
+  // Free-standing square-ish block (point house) → inner core with a pinwheel of four units
+  const point = !generic && !corner && s0 && isPointBlock(strips.length, s0.len, w, input.startGable, input.endGable) ? layoutPoint(s0, y0, y1, coreW, coreD) : null;
+  const unitTypes: UnitType[] = point ? [0, 1, 2, 3].map((i) => input.units[i % input.units.length]) : input.units;
+  const raw = point ?? corner?.layout ?? (s0 ? layoutBlock(strips, shares, y0, y1, coreW, coreD, cfg.shaftWallThickness, input.startGable, input.endGable) : { cores: [], tiles: [] });
+  // flipped: mirror across the centreline (y → −y), core on the other facade; corner layouts mirror by turn direction
+  const mirror = point ? false : corner ? corner.mirror : !!input.flipped;
+  const fl = <T extends { y0: number; y1: number }>(r: T): T => (mirror ? { ...r, y0: -r.y1, y1: -r.y0 } : r);
+  const layout: BlockLayout = { cores: raw.cores.map(fl), tiles: raw.tiles.map((ts) => ts.map(fl)) };
+  const allTiles = layout.tiles.flat();
+  const aptTiles = shrinkTiles(layout.tiles, cfg.unitSeparatingWallThickness);
+  const wallEdges = generic ? [] : unitWallEdges(layout.tiles);
+  // Point house storeys next to a lower wing (covered sides) – their own plan (two units with free facades)
+  const coveredAt = (f: number) => new Set((point ? input.covered ?? [] : []).filter((c) => f < c.floors).map((c) => c.side));
+  const coveredPlans = new Map<string, { apt: Piece[][]; walls: ReturnType<typeof unitWallEdges>; types: UnitType[] } | null>();
+  const coveredPlan = (f: number) => {
+    const sides = coveredAt(f);
+    if (!sides.size || !s0) return null;
+    const key = [...sides].sort().join(',');
+    if (!coveredPlans.has(key)) {
+      const l = layoutPointCovered(s0, y0, y1, coreW, coreD, sides);
+      const big = [...input.units].sort((a, b) => UNIT_SIZES[b].nominal - UNIT_SIZES[a].nominal);
+      coveredPlans.set(key, l ? { apt: shrinkTiles(l.tiles, cfg.unitSeparatingWallThickness), walls: unitWallEdges(l.tiles), types: [big[0], big[1] ?? big[0]] } : null);
+    }
+    return coveredPlans.get(key)!;
+  };
+
+  const meshDatas: MeshData[] = [];
+  const base = { buildingId: input.buildingId, blockIndex: input.blockIndex, numberOfFloors: floors };
+  const units: PlanBlockResult['units'] = [];
+  let niaTotal = 0;
+  let aptNia = 0;
+
+  const floorMeshes: MeshData[] = [];
+  const unitWallLines: number[][] = [];
+  const slabLines: number[][] = [];
+  for (let f = 0; f < floors; f++) {
+    const z0 = zOff + (f === 0 ? 0 : input.firstFloorHeight + (f - 1) * input.floorHeight);
+    const z1 = z0 + (f === 0 ? input.firstFloorHeight : input.floorHeight);
+    const fn = input.floorFunctionIds[f] ?? (f === 0 ? 'commercial' : 'apartments');
+    const commercial = fn === 'commercial';
+    let pieces: Piece[][];
+    let types: (UnitType | 'Commercial' | null)[];
+    if (commercial) {
+      pieces = [allTiles.map((p) => ({ ...p }))];
+      types = ['Commercial'];
+    } else if (generic) {
+      pieces = [allTiles.map((p) => ({ ...p }))];
+      types = [null];
+    } else {
+      const cov = coveredPlan(f);
+      pieces = cov ? cov.apt : aptTiles;
+      types = cov ? cov.types : unitTypes;
+      // unit separating walls: up the facade, across the floor top, down the facade where they meet one
+      for (const e of cov ? cov.walls : wallEdges) {
+        const st = e.strip;
+        const si = strips.indexOf(st);
+        const outer = (x: number, y: number): V | null => {
+          if (Math.abs(y - y0) < 1e-3) return stripPoint(st, x, -w / 2);
+          if (Math.abs(y - y1) < 1e-3) return stripPoint(st, x, w / 2);
+          if (Math.abs(x - st.startFace) < 1e-3 && si === 0 && input.startGable) return stripPoint(st, 0, y);
+          if (Math.abs(x - (st.len - st.endFace)) < 1e-3 && (si < strips.length - 1 || input.endGable)) return stripPoint(st, st.len, y);
+          return null;
+        };
+        const A = outer(e.ax, e.ay);
+        const B = outer(e.bx, e.by);
+        const a = A ?? stripPoint(st, e.ax, e.ay);
+        const b = B ?? stripPoint(st, e.bx, e.by);
+        const pl = [...(A ? [a.x, a.y, z0] : []), a.x, a.y, z1, b.x, b.y, z1, ...(B ? [b.x, b.y, z0] : [])];
+        unitWallLines.push(pl.map((v) => round(v)));
+      }
+    }
+    let floorNia = 0;
+    const niaMesh: Mesh = { positions: [], indices: [] };
+    pieces.forEach((ps, ui) => {
+      const a = ps.reduce((s, p) => s + area(p), 0);
+      floorNia += a;
+      for (const p of ps) pushBox(niaMesh, p.strip, p.x0, p.x1, p.y0, p.y1, z0, z0 + 0.05);
+      const type = types[ui];
+      if (type === null) return;
+      const mesh: Mesh = { positions: [], indices: [] };
+      for (const p of ps) pushBox(mesh, p.strip, p.x0, p.x1, p.y0, p.y1, z0, z1 - 0.3);
+      if (type === 'Commercial') {
+        floorMeshes.push({
+          properties: props({ ...base, type: 'commercial', netInternalArea: a, grossInternalArea: a, floorIndex: f, unitIndex: ui, unitTypeName: 'Commercial' }),
+          mesh,
+        });
+      } else {
+        aptNia += a;
+        units.push({ type, area: a, floor: f });
+        floorMeshes.push({
+          properties: props({ ...base, type: 'apartment', netInternalArea: a, grossInternalArea: a, floorIndex: f, unitIndex: ui, unitTypeName: type }),
+          mesh,
+        });
+      }
+    });
+    niaTotal += floorNia;
+    if (f < floors - 1) for (const st of strips) slabLines.push(stripOutline(st, w, z1));
+    const gfaMesh: Mesh = { positions: [], indices: [] };
+    const giaMesh: Mesh = { positions: [], indices: [] };
+    for (const st of strips) {
+      pushBox(gfaMesh, st, 0, st.len, -w / 2, w / 2, z0, z1);
+      pushBox(giaMesh, st, st.startFace, st.len - st.endFace, y0, y1, z0, z1);
+    }
+    floorMeshes.push({ properties: props({ ...base, type: 'GFA', grossFloorArea: floorGFA, footprintArea: f === 0 ? floorGFA : 0, floorIndex: f }), mesh: gfaMesh });
+    floorMeshes.push({ properties: props({ ...base, type: 'GIA', grossInternalArea: floorGIA, floorIndex: f }), mesh: giaMesh });
+    floorMeshes.push({ properties: props({ ...base, type: 'NIA', netInternalArea: floorNia, floorIndex: f }), mesh: niaMesh });
+  }
+
+  // block volume
+  const volMesh: Mesh = { positions: [], indices: [] };
+  for (const st of strips) pushBox(volMesh, st, 0, st.len, -w / 2, w / 2, zOff, zOff + H);
+  let clLen = 0;
+  for (let i = 1; i < input.centerline.length; i++) clLen += dist(input.centerline[i - 1], input.centerline[i]);
+  const gables = (input.startGable ? 1 : 0) + (input.endGable ? 1 : 0);
+  const facade = (2 * clLen + gables * w) * H;
+  meshDatas.push({
+    properties: props({
+      ...base,
+      type: 'block-volume',
+      grossFloorArea: floorGFA * floors,
+      grossInternalArea: floorGIA * floors,
+      netInternalArea: niaTotal,
+      footprintArea: floorGFA,
+      facadeArea: facade,
+    }),
+    mesh: volMesh,
+  });
+  if (floors > 0)
+    for (const c of layout.cores) {
+      const coreMesh: Mesh = { positions: [], indices: [] };
+      pushBox(coreMesh, c.strip, c.x0, c.x1, c.y0, c.y1, zOff, zOff + H);
+      const a = (c.x1 - c.x0) * (c.y1 - c.y0 + cfg.shaftWallThickness);
+      meshDatas.push({ properties: props({ ...base, type: 'staircase', grossInternalArea: a * floors, footprintArea: a }), mesh: coreMesh });
+    }
+  meshDatas.push(...floorMeshes);
+
+  // --- detail lines (lineDatas): slabs, outlines, block separations, unit and shaft walls
+  const lineDatas: LineData[] = [];
+  const line = (type: LineType, wallThickness: number, polylines: number[][], shared = false) => {
+    if (polylines.length) lineDatas.push({ properties: { type, wallThickness, buildingId: input.buildingId, blockIndex: input.blockIndex }, shared, polylines });
+  };
+  if (floors > 0) {
+    line('floor-slab', 0, slabLines);
+    line('block-outline', 0, strips.flatMap((st) => [stripOutline(st, w, zOff), stripOutline(st, w, zOff + H)]));
+    // vertical edges at the block ends (start of the first strip, end of the last strip)
+    const first = strips[0];
+    const last = strips[strips.length - 1];
+    const verticals: number[][] = [];
+    if (first)
+      for (const y of [-w / 2, w / 2]) {
+        const p = stripPoint(first, 0, y);
+        verticals.push([p.x, p.y, zOff, p.x, p.y, zOff + H].map((v) => round(v)));
+      }
+    if (last)
+      for (const y of [-w / 2, w / 2]) {
+        const p = stripPoint(last, last.len, y);
+        verticals.push([p.x, p.y, zOff, p.x, p.y, zOff + H].map((v) => round(v)));
+      }
+    line('block-separating-wall', cfg.coreSeparatingWallThickness, verticals);
+    line('unit-separating-wall', cfg.unitSeparatingWallThickness, unitWallLines);
+    line(
+      'shaft-wall',
+      cfg.shaftWallThickness,
+      layout.cores.map((k) => {
+        const c = [stripPoint(k.strip, k.x0, k.y0), stripPoint(k.strip, k.x1, k.y0), stripPoint(k.strip, k.x1, k.y1), stripPoint(k.strip, k.x0, k.y1)];
+        return [...c, c[0]].flatMap((p) => [round(p.x), round(p.y), round(zOff + H)]);
+      }),
+    );
+  }
+
+  return {
+    meshDatas,
+    lineDatas,
+    floorGFA,
+    gfa: floorGFA * floors,
+    gia: floorGIA * floors,
+    nia: niaTotal,
+    apartmentNia: aptNia,
+    units,
+    height: H,
+    layout,
+  };
+}

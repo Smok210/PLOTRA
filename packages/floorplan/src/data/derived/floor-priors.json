@@ -1,0 +1,2158 @@
+{
+ "aggregation_de": "P1: jede Zelle n ≥ 10 aus ≥ 3 Sites; Häufigkeiten (`shares`) zusätzlich je Kategorie, seltene Kategorien als „andere“, ein zu kleiner Rest entfällt (Σ < 1). Keine Koordinaten, keine Plan-/Wohnungs-IDs, keine Einzelpläne; kein Abgleich gegen gespeicherte Pläne zur Laufzeit (§1.2.3, F1/F7).",
+ "attribution_de": "3C-SD, Carlone, Albrecht, Huhnt (TU Berlin), doi:10.14279/depositonce-26718, Lizenz CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); auf Basis von Swiss Dwellings v3.0.0 (Archilyse AG, CC BY 4.0); verändert: Raumzerlegung gelesen (eigener Leser, sd-plan 1.0), Flächen über `origin` den Swiss-Dwellings-Flächen und Raumtypen zugeordnet (dominanter Ursprung nach Fläche), Wände, Öffnungen, Fassade und öffentliche Erschließung als Geschossgraph ausgewertet und zu Quantilen/Häufigkeiten über ≥ 10 Belege aus ≥ 3 Sites verdichtet. | Swiss Dwellings v3.0.0, Archilyse AG / Standfest et al., doi:10.5281/zenodo.7788422, Lizenz CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+ "circulation": {
+  "CORRIDOR": {
+   "areaM2": {
+    "n": 4837,
+    "p10": 5.893,
+    "p25": 10.167,
+    "p50": 13.986,
+    "p75": 19.275,
+    "p90": 28.759,
+    "sites": 766
+   },
+   "atFacade": {
+    "n": 4837,
+    "share": 0.631,
+    "sites": 766
+   },
+   "lengthM": {
+    "n": 4837,
+    "p10": 3.309,
+    "p25": 4.293,
+    "p50": 5.31,
+    "p75": 7.191,
+    "p90": 10.324,
+    "sites": 766
+   },
+   "n": 4837,
+   "sites": 766,
+   "widthM": {
+    "n": 4837,
+    "p10": 1.455,
+    "p25": 1.792,
+    "p50": 2.425,
+    "p75": 2.714,
+    "p90": 3.325,
+    "sites": 766
+   }
+  },
+  "GALLERY": {
+   "areaM2": {
+    "n": 728,
+    "p10": 2.333,
+    "p25": 4.165,
+    "p50": 9.738,
+    "p75": 28.819,
+    "p90": 65.073,
+    "sites": 221
+   },
+   "atFacade": {
+    "n": 728,
+    "share": 0.993,
+    "sites": 221
+   },
+   "lengthM": {
+    "n": 728,
+    "p10": 2.421,
+    "p25": 2.997,
+    "p50": 4.894,
+    "p75": 12.463,
+    "p90": 20.381,
+    "sites": 221
+   },
+   "n": 728,
+   "sites": 221,
+   "widthM": {
+    "n": 728,
+    "p10": 0.872,
+    "p25": 1.284,
+    "p50": 1.849,
+    "p75": 2.675,
+    "p90": 4.013,
+    "sites": 221
+   }
+  },
+  "LANDING": {
+   "areaM2": {
+    "n": 10,
+    "p10": 11.321,
+    "p25": 18.573,
+    "p50": 41.589,
+    "p75": 64.215,
+    "p90": 114.43,
+    "sites": 7
+   },
+   "atFacade": {
+    "n": 10,
+    "share": 1.0,
+    "sites": 7
+   },
+   "lengthM": {
+    "n": 10,
+    "p10": 4.615,
+    "p25": 6.105,
+    "p50": 9.25,
+    "p75": 24.184,
+    "p90": 44.607,
+    "sites": 7
+   },
+   "n": 10,
+   "sites": 7,
+   "widthM": {
+    "n": 10,
+    "p10": 2.247,
+    "p25": 2.446,
+    "p50": 3.484,
+    "p75": 4.105,
+    "p90": 6.975,
+    "sites": 7
+   }
+  },
+  "LIFT": {
+   "areaM2": {
+    "n": 5240,
+    "p10": 1.585,
+    "p25": 1.933,
+    "p50": 2.575,
+    "p75": 2.943,
+    "p90": 3.768,
+    "sites": 643
+   },
+   "atFacade": {
+    "n": 5240,
+    "share": 0.176,
+    "sites": 643
+   },
+   "lengthM": {
+    "n": 5240,
+    "p10": 1.332,
+    "p25": 1.479,
+    "p50": 1.657,
+    "p75": 1.842,
+    "p90": 2.319,
+    "sites": 643
+   },
+   "n": 5240,
+   "sites": 643,
+   "widthM": {
+    "n": 5240,
+    "p10": 1.165,
+    "p25": 1.317,
+    "p50": 1.552,
+    "p75": 1.603,
+    "p90": 1.674,
+    "sites": 643
+   }
+  },
+  "STAIR": {
+   "areaM2": {
+    "n": 5865,
+    "p10": 9.104,
+    "p25": 10.903,
+    "p50": 12.998,
+    "p75": 17.665,
+    "p90": 23.548,
+    "sites": 967
+   },
+   "atFacade": {
+    "n": 5865,
+    "share": 0.733,
+    "sites": 967
+   },
+   "lengthM": {
+    "n": 5865,
+    "p10": 3.835,
+    "p25": 4.379,
+    "p50": 4.94,
+    "p75": 6.02,
+    "p90": 7.779,
+    "sites": 967
+   },
+   "n": 5865,
+   "sites": 967,
+   "widthM": {
+    "n": 5865,
+    "p10": 1.477,
+    "p25": 2.074,
+    "p50": 2.467,
+    "p75": 2.703,
+    "p90": 3.162,
+    "sites": 967
+   }
+  },
+  "definition_de": "Knoten der öffentlichen Erschließung (je 3C-SD-Fläche): lengthM = lange MRR-Seite, widthM = Innenpuffer-Breite (größter einbeschriebener Kreis), atFacade = ≥ 0,5 m Fassade."
+ },
+ "cores": {
+  "accessType": {
+   "n": 8541,
+   "shares": {
+    "Laubengang": 0.052,
+    "Mittelgang": 0.03,
+    "Spänner": 0.918
+   },
+   "sites": 1161
+  },
+  "axisOffset": {
+   "n": 8541,
+   "p10": 0.004,
+   "p25": 0.044,
+   "p50": 0.21,
+   "p75": 0.49,
+   "p90": 0.636,
+   "sites": 1161
+  },
+  "buildingDepthM": {
+   "n": 8541,
+   "p10": 11.413,
+   "p25": 13.173,
+   "p50": 15.447,
+   "p75": 18.502,
+   "p90": 24.078,
+   "sites": 1161
+  },
+  "buildingLengthM": {
+   "n": 8541,
+   "p10": 16.64,
+   "p25": 20.683,
+   "p50": 29.074,
+   "p75": 43.087,
+   "p90": 63.644,
+   "sites": 1161
+  },
+  "byAccessType": {
+   "Laubengang": {
+    "buildingDepthM": {
+     "n": 447,
+     "p10": 12.111,
+     "p25": 13.966,
+     "p50": 16.149,
+     "p75": 18.617,
+     "p90": 27.466,
+     "sites": 155
+    },
+    "coreAreaM2": {
+     "n": 447,
+     "p10": 13.036,
+     "p25": 20.59,
+     "p50": 37.288,
+     "p75": 65.093,
+     "p90": 138.735,
+     "sites": 155
+    },
+    "galleryLengthM": {
+     "n": 447,
+     "p10": 2.396,
+     "p25": 2.995,
+     "p50": 5.246,
+     "p75": 18.239,
+     "p90": 26.31,
+     "sites": 155
+    },
+    "galleryLengthPerUnitM": {
+     "n": 447,
+     "p10": 1.079,
+     "p25": 1.395,
+     "p50": 2.435,
+     "p75": 6.339,
+     "p90": 11.089,
+     "sites": 155
+    },
+    "lift": {
+     "n": 447,
+     "share": 0.597,
+     "sites": 155
+    },
+    "n": 447,
+    "position": {
+     "n": 447,
+     "shares": {
+      "Fassade-Mitte": 0.483,
+      "Fassade-Rand": 0.416,
+      "innen-Mitte": 0.063,
+      "innen-Rand": 0.038
+     },
+     "sites": 155
+    },
+    "sites": 155,
+    "spaenner": {
+     "n": 447,
+     "shares": {
+      "5+": 0.168,
+      "Dreispaenner": 0.199,
+      "Einspaenner": 0.123,
+      "Vierspaenner": 0.06,
+      "Zweispaenner": 0.45
+     },
+     "sites": 155
+    },
+    "unitsPerCore": {
+     "n": 447,
+     "p10": 1.0,
+     "p25": 2.0,
+     "p50": 2.0,
+     "p75": 3.0,
+     "p90": 6.0,
+     "sites": 155
+    }
+   },
+   "Mittelgang": {
+    "buildingDepthM": {
+     "n": 255,
+     "p10": 15.946,
+     "p25": 18.011,
+     "p50": 20.952,
+     "p75": 25.742,
+     "p90": 40.957,
+     "sites": 95
+    },
+    "coreAreaM2": {
+     "n": 255,
+     "p10": 24.26,
+     "p25": 28.467,
+     "p50": 37.196,
+     "p75": 49.516,
+     "p90": 101.763,
+     "sites": 95
+    },
+    "corridorLengthM": {
+     "n": 255,
+     "p10": 8.487,
+     "p25": 9.787,
+     "p50": 13.544,
+     "p75": 18.397,
+     "p90": 32.516,
+     "sites": 95
+    },
+    "corridorLengthPerUnitM": {
+     "n": 255,
+     "p10": 2.016,
+     "p25": 2.123,
+     "p50": 2.603,
+     "p75": 3.244,
+     "p90": 4.44,
+     "sites": 95
+    },
+    "lift": {
+     "n": 255,
+     "share": 0.863,
+     "sites": 95
+    },
+    "n": 255,
+    "position": {
+     "n": 255,
+     "shares": {
+      "Fassade-Mitte": 0.357,
+      "Fassade-Rand": 0.2,
+      "innen-Mitte": 0.333,
+      "innen-Rand": 0.11
+     },
+     "sites": 95
+    },
+    "sites": 95,
+    "spaenner": {
+     "n": 255,
+     "shares": {
+      "5+": 0.569,
+      "Vierspaenner": 0.431
+     },
+     "sites": 95
+    },
+    "unitsPerCore": {
+     "n": 255,
+     "p10": 4.0,
+     "p25": 4.0,
+     "p50": 5.0,
+     "p75": 6.0,
+     "p90": 8.6,
+     "sites": 95
+    }
+   },
+   "Spänner": {
+    "buildingDepthM": {
+     "n": 7839,
+     "p10": 11.352,
+     "p25": 13.023,
+     "p50": 15.269,
+     "p75": 18.306,
+     "p90": 23.099,
+     "sites": 1122
+    },
+    "byLift": {
+     "mitAufzug": {
+      "n": 4448,
+      "shares": {
+       "5+": 0.033,
+       "Dreispaenner": 0.236,
+       "Einspaenner": 0.12,
+       "Vierspaenner": 0.071,
+       "Zweispaenner": 0.541
+      },
+      "sites": 621
+     },
+     "ohneAufzug": {
+      "n": 3391,
+      "shares": {
+       "5+": 0.003,
+       "Dreispaenner": 0.119,
+       "Einspaenner": 0.23,
+       "Vierspaenner": 0.034,
+       "Zweispaenner": 0.614
+      },
+      "sites": 677
+     }
+    },
+    "coreAreaM2": {
+     "n": 7839,
+     "p10": 10.115,
+     "p25": 12.051,
+     "p50": 15.716,
+     "p75": 21.4,
+     "p90": 30.383,
+     "sites": 1122
+    },
+    "lift": {
+     "n": 7839,
+     "share": 0.567,
+     "sites": 1122
+    },
+    "n": 7839,
+    "position": {
+     "n": 7839,
+     "shares": {
+      "Fassade-Mitte": 0.408,
+      "Fassade-Rand": 0.32,
+      "innen-Mitte": 0.172,
+      "innen-Rand": 0.1
+     },
+     "sites": 1122
+    },
+    "sites": 1122,
+    "spaenner": {
+     "n": 7839,
+     "shares": {
+      "5+": 0.02,
+      "Dreispaenner": 0.185,
+      "Einspaenner": 0.167,
+      "Vierspaenner": 0.055,
+      "Zweispaenner": 0.573
+     },
+     "sites": 1122
+    },
+    "unitsPerCore": {
+     "n": 7839,
+     "p10": 1.0,
+     "p25": 2.0,
+     "p50": 2.0,
+     "p75": 3.0,
+     "p90": 3.0,
+     "sites": 1122
+    }
+   }
+  },
+  "coreAreaM2": {
+   "n": 8541,
+   "p10": 10.243,
+   "p25": 12.24,
+   "p50": 16.326,
+   "p75": 23.567,
+   "p90": 36.364,
+   "sites": 1161
+  },
+  "crossOffset": {
+   "n": 8541,
+   "p10": 0.039,
+   "p25": 0.128,
+   "p50": 0.365,
+   "p75": 0.532,
+   "p90": 0.621,
+   "sites": 1161
+  },
+  "definition_de": "Kern = zusammenhängende öffentliche Erschließung (Treppenhaus, Aufzug, Flur, Podest, Laubengang; verbunden über Türen/Öffnungen, Aufzug ohne Tür über die Wand) mit Treppe und ≥ 1 Wohnung, deren Eingangstür an ihr liegt. Spänner = Anzahl dieser Wohnungen (Dreispaenner, Einspaenner, Vierspaenner, Zweispaenner, 5+). Erschließungsart: Laubengang = Flur/öffentlicher Freisitz mit Geländer zum Außenraum (≥ 30 % der langen Seite); Mittelgang = längster öffentlicher Flur ≥ 8 m und ≥ 4 Wohnungen; sonst Spänner. Lage: Treppe mit ≥ 0.5 m Fassade = „Fassade“, sonst „innen“; Versatz längs der Gebäudeachse (MRR des Gebäudeteils) < 0.333 der halben Länge = „Mitte“, sonst „Rand“. axisOffset/crossOffset: Versatz des Treppenschwerpunkts von der Mitte, 0 = Mitte, 1 = Rand (längs/quer). buildingDepthM: kurze MRR-Seite des Gebäudeteils (Gebäudetiefe), je Kern gezählt.",
+  "lift": {
+   "n": 8541,
+   "share": 0.578,
+   "sites": 1161
+  },
+  "n": 8541,
+  "position": {
+   "n": 8541,
+   "shares": {
+    "Fassade-Mitte": 0.41,
+    "Fassade-Rand": 0.322,
+    "innen-Mitte": 0.171,
+    "innen-Rand": 0.097
+   },
+   "sites": 1161
+  },
+  "sites": 1161,
+  "spaenner": {
+   "n": 8541,
+   "shares": {
+    "5+": 0.044,
+    "Dreispaenner": 0.18,
+    "Einspaenner": 0.16,
+    "Vierspaenner": 0.066,
+    "Zweispaenner": 0.549
+   },
+   "sites": 1161
+  },
+  "stairAtFacade": {
+   "n": 8541,
+   "share": 0.732,
+   "sites": 1161
+  },
+  "unitsPerCore": {
+   "n": 8541,
+   "p10": 1.0,
+   "p25": 2.0,
+   "p50": 2.0,
+   "p75": 3.0,
+   "p90": 4.0,
+   "sites": 1161
+  }
+ },
+ "counts": {
+  "cores": 9516,
+  "coresWithStairAndUnits": 8541,
+  "plans": 7421,
+  "rooms": 113525,
+  "sites": 1241,
+  "units": 13479,
+  "wallPieces": 2049736
+ },
+ "dataSources": [
+  {
+   "attribution_de": "3C-SD, Carlone, Albrecht, Huhnt (TU Berlin), doi:10.14279/depositonce-26718, Lizenz CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); auf Basis von Swiss Dwellings v3.0.0 (Archilyse AG, CC BY 4.0); verändert: Raumzerlegung gelesen (eigener Leser, sd-plan 1.0), Flächen über `origin` den Swiss-Dwellings-Flächen und Raumtypen zugeordnet (dominanter Ursprung nach Fläche), Wände, Öffnungen, Fassade und öffentliche Erschließung als Geschossgraph ausgewertet und zu Quantilen/Häufigkeiten über ≥ 10 Belege aus ≥ 3 Sites verdichtet.",
+   "changes_de": "Raumzerlegung gelesen (eigener Leser, sd-plan 1.0), Flächen über `origin` den Swiss-Dwellings-Flächen und Raumtypen zugeordnet (dominanter Ursprung nach Fläche), Wände, Öffnungen, Fassade und öffentliche Erschließung als Geschossgraph ausgewertet und zu Quantilen/Häufigkeiten über ≥ 10 Belege aus ≥ 3 Sites verdichtet.",
+   "creator": "Carlone, Antonio; Albrecht, Lenz; Huhnt, Wolfgang (TU Berlin)",
+   "doi": "10.14279/depositonce-26718",
+   "doiUrl": "https://doi.org/10.14279/depositonce-26718",
+   "id": "3CSD",
+   "licence": "CC-BY-4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "shippable": true,
+   "title": "3C-SD: From overlapping layers with gaps to geometrically and topologically consistent, correct and complete floor plans, demonstrated on the Swiss Dwellings Dataset",
+   "url": "https://depositonce.tu-berlin.de/items/f10c99ea-71a9-4765-8b8e-f2aeb58f46a9",
+   "version": "1.0"
+  },
+  {
+   "attribution_de": "Swiss Dwellings v3.0.0, Archilyse AG / Standfest et al., doi:10.5281/zenodo.7788422, Lizenz CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); verändert: Raumtypen auf BKG-H abgebildet (datapipeline/config/mapping.yaml), gefiltert (M1–M3), zu Quantilen/Häufigkeiten über ≥ 10 Belege aus ≥ 3 Sites verdichtet (auch je Kategorie einer Häufigkeitsverteilung; seltene Kategorien als „andere“).",
+   "changes_de": "Raumtypen auf BKG-H abgebildet (datapipeline/config/mapping.yaml), gefiltert (M1–M3), zu Quantilen/Häufigkeiten über ≥ 10 Belege aus ≥ 3 Sites verdichtet (auch je Kategorie einer Häufigkeitsverteilung; seltene Kategorien als „andere“).",
+   "creator": "Archilyse AG / Standfest et al.",
+   "doi": "10.5281/zenodo.7788422",
+   "doiUrl": "https://doi.org/10.5281/zenodo.7788422",
+   "id": "SDv3",
+   "licence": "CC-BY-4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "shippable": true,
+   "title": "Swiss Dwellings v3.0.0",
+   "url": "https://zenodo.org/records/7788422",
+   "version": "3.0.0"
+  }
+ ],
+ "estimators_de": {
+  "facade": "Querblick über die Wand: Stichproben alle 0,5 m je Raumkante an einem Wand-/Öffnungsstück, Strahl entlang der Außennormalen bis 1,0 m; erster Bereich dahinter = Nachbar. Fassade = Nachbar Außenraum oder Freisitz/Lichthof.",
+  "merged": "Zusammengelegte 3C-SD-Flächen (offene Übergänge ohne Wand): Typ vom dominanten Ursprung (größte Schnittfläche, Gleichstand kleinere area_id).",
+  "units": "Meter; Quantile numpy linear (Typ 7) wie priors.json"
+ },
+ "holdoutSalt": "bkgh-holdout/1",
+ "licence": "CC-BY-4.0",
+ "openPlan": {
+  "1": {
+   "closedAreaM2": {
+    "n": 450,
+    "p10": 15.818,
+    "p25": 17.562,
+    "p50": 19.984,
+    "p75": 23.724,
+    "p90": 26.145,
+    "sites": 151
+   },
+   "n": 1025,
+   "openAreaM2": {
+    "n": 575,
+    "p10": 19.508,
+    "p25": 22.158,
+    "p50": 27.281,
+    "p75": 33.971,
+    "p90": 39.446,
+    "sites": 146
+   },
+   "openComposition": {
+    "n": 575,
+    "shares": {
+     "Flur+Küche+Wohnen": 0.177,
+     "Flur+Küche+Zimmer": 0.15,
+     "Flur+Wohnen": 0.111,
+     "Flur+Zimmer": 0.066,
+     "Küche+Wohnen": 0.254,
+     "Küche+Zimmer": 0.224,
+     "andere": 0.017
+    },
+    "sites": 146
+   },
+   "openShare": {
+    "n": 1025,
+    "share": 0.561,
+    "sites": 263
+   },
+   "openWidthM": {
+    "n": 575,
+    "p10": 2.928,
+    "p25": 3.409,
+    "p50": 3.861,
+    "p75": 4.24,
+    "p90": 4.721,
+    "sites": 146
+   },
+   "sites": 263
+  },
+  "2": {
+   "closedAreaM2": {
+    "n": 1087,
+    "p10": 14.891,
+    "p25": 17.159,
+    "p50": 19.113,
+    "p75": 22.238,
+    "p90": 29.297,
+    "sites": 297
+   },
+   "n": 2831,
+   "openAreaM2": {
+    "n": 1744,
+    "p10": 26.164,
+    "p25": 30.819,
+    "p50": 36.192,
+    "p75": 42.164,
+    "p90": 48.19,
+    "sites": 341
+   },
+   "openComposition": {
+    "n": 1744,
+    "shares": {
+     "Flur+Küche+Wohnen": 0.573,
+     "Flur+Küche+Wohnen+andere Fläche": 0.01,
+     "Flur+Küche+Zimmer": 0.015,
+     "Flur+Wohnen": 0.131,
+     "Flur+Zimmer": 0.033,
+     "Küche+Wohnen": 0.183,
+     "Küche+Zimmer": 0.022,
+     "andere": 0.033
+    },
+    "sites": 341
+   },
+   "openShare": {
+    "n": 2831,
+    "share": 0.616,
+    "sites": 568
+   },
+   "openWidthM": {
+    "n": 1744,
+    "p10": 3.495,
+    "p25": 3.796,
+    "p50": 4.156,
+    "p75": 4.608,
+    "p90": 5.12,
+    "sites": 341
+   },
+   "sites": 568
+  },
+  "3": {
+   "closedAreaM2": {
+    "n": 2353,
+    "p10": 16.079,
+    "p25": 17.487,
+    "p50": 19.904,
+    "p75": 23.961,
+    "p90": 30.472,
+    "sites": 455
+   },
+   "n": 5357,
+   "openAreaM2": {
+    "n": 3004,
+    "p10": 31.836,
+    "p25": 36.814,
+    "p50": 43.647,
+    "p75": 50.183,
+    "p90": 56.634,
+    "sites": 388
+   },
+   "openComposition": {
+    "n": 3004,
+    "shares": {
+     "Essen+Flur+Küche+Wohnen": 0.007,
+     "Essen+Wohnen": 0.005,
+     "Flur+Küche+Wohnen": 0.508,
+     "Flur+Küche+Wohnen+andere Fläche": 0.006,
+     "Flur+Küche+Zimmer": 0.017,
+     "Flur+Wohnen": 0.252,
+     "Flur+Zimmer": 0.018,
+     "Küche+Wohnen": 0.157,
+     "Küche+Zimmer": 0.006,
+     "andere": 0.023
+    },
+    "sites": 388
+   },
+   "openShare": {
+    "n": 5357,
+    "share": 0.561,
+    "sites": 747
+   },
+   "openWidthM": {
+    "n": 3004,
+    "p10": 3.656,
+    "p25": 3.942,
+    "p50": 4.293,
+    "p75": 4.827,
+    "p90": 5.374,
+    "sites": 388
+   },
+   "sites": 747
+  },
+  "4": {
+   "closedAreaM2": {
+    "n": 1328,
+    "p10": 16.648,
+    "p25": 18.244,
+    "p50": 21.106,
+    "p75": 27.061,
+    "p90": 33.648,
+    "sites": 342
+   },
+   "n": 3548,
+   "openAreaM2": {
+    "n": 2220,
+    "p10": 34.175,
+    "p25": 39.684,
+    "p50": 47.321,
+    "p75": 55.027,
+    "p90": 61.796,
+    "sites": 321
+   },
+   "openComposition": {
+    "n": 2220,
+    "shares": {
+     "Essen+Flur+Küche+Wohnen": 0.005,
+     "Essen+Flur+Wohnen": 0.007,
+     "Essen+Wohnen": 0.005,
+     "Flur+Küche+Wohnen": 0.474,
+     "Flur+Küche+Wohnen+Zimmer": 0.006,
+     "Flur+Küche+Wohnen+andere Fläche": 0.024,
+     "Flur+Küche+Zimmer": 0.019,
+     "Flur+Wohnen": 0.273,
+     "Flur+Wohnen+andere Fläche": 0.006,
+     "Flur+Zimmer": 0.037,
+     "Küche+Wohnen": 0.12,
+     "Zimmer": 0.007,
+     "andere": 0.017
+    },
+    "sites": 321
+   },
+   "openShare": {
+    "n": 3548,
+    "share": 0.626,
+    "sites": 604
+   },
+   "openWidthM": {
+    "n": 2220,
+    "p10": 3.692,
+    "p25": 3.951,
+    "p50": 4.318,
+    "p75": 4.743,
+    "p90": 5.384,
+    "sites": 321
+   },
+   "sites": 604
+  },
+  "5": {
+   "closedAreaM2": {
+    "n": 222,
+    "p10": 16.891,
+    "p25": 19.64,
+    "p50": 22.316,
+    "p75": 32.767,
+    "p90": 42.634,
+    "sites": 89
+   },
+   "n": 575,
+   "openAreaM2": {
+    "n": 353,
+    "p10": 37.45,
+    "p25": 44.412,
+    "p50": 53.007,
+    "p75": 61.783,
+    "p90": 67.638,
+    "sites": 94
+   },
+   "openComposition": {
+    "n": 353,
+    "shares": {
+     "Flur+Küche+Wohnen": 0.422,
+     "Flur+Wohnen": 0.272,
+     "Flur+Zimmer": 0.099,
+     "Küche+Wohnen": 0.113,
+     "andere": 0.093
+    },
+    "sites": 94
+   },
+   "openShare": {
+    "n": 575,
+    "share": 0.614,
+    "sites": 171
+   },
+   "openWidthM": {
+    "n": 353,
+    "p10": 3.823,
+    "p25": 4.105,
+    "p50": 4.424,
+    "p75": 5.24,
+    "p90": 5.502,
+    "sites": 94
+   },
+   "sites": 171
+  },
+  "definition_de": "Wohnraum = Fläche mit Typ WOHNEN/WOHNKUECHE (dominanter Ursprung). open: 3C-SD hat ihn mit weiteren SD-Flächen zu einer Fläche zusammengelegt, weil keine Wand dazwischen liegt (offener Grundriss); openAreaM2 = Fläche des ganzen offenen Bereichs; openComposition = beteiligte SD-Flächenarten (z. B. Küche+Wohnen)."
+ },
+ "pipeline": {
+  "filtersVersion": 1,
+  "floorConfigSha256": "9e4f75e2c8e0927c6b9865e71c5068e062cf9f18d72cc3bd2fc905aefc5a420d",
+  "floorVersion": 1,
+  "holdout": {
+   "rule_de": "Standorte mit u(sha256(salt + ':' + Standortnummer)) < share ausgeschlossen (RFC 014 E1)",
+   "salt": "bkgh-holdout/1",
+   "share": 0.15
+  },
+  "inputsSha256": {
+   "3csd.archive": "8663c44a1c810091bbc9adf6ba89043b75a19ba0bc9d56e6ac1f933e2d0013ba",
+   "3csd.plans": "abadf7eb10b0ecd3008c9dc9865e57f8b98bae0a1c3cd90461761d969ef39ef2",
+   "cache3csd": "a7980e16cfad9e829e12d8e011f11c36630e83359f9594264821af0e70934219",
+   "rules.json": "3e1a0002c4e12351968bea2db4ece93c1a565d8e304cc1e52b99cca946c42775",
+   "sdv3.cache.apartments": "c3979d2711a599dde86e550ee8357319ed39590bb39e7274db4e9e68de33da37",
+   "sdv3.cache.rooms": "5f160cfc0ae02f23767989f4cae6b77d07ffcc8f389ff16f5298456d2e510335",
+   "state-profiles.json": "d85d197023808374ed1ea9f1906034f298f4c491191ee22bd9fdb9a90e83ec01"
+  },
+  "mappingVersion": 1,
+  "priorsVersion": 4,
+  "version": "0.1.0"
+ },
+ "population_de": "Geschossebene: alle 3C-SD-Pläne mit Wohnflächen (je Plan das Regelgeschoss mit der kleinsten floor_id = SD v3 nach M1.plan_unique). Wohnungs- und Raumebene: Wohnungen, die in SD v3 die Filter M1–M3 bestehen (je Plan).",
+ "prelim": false,
+ "rooms": {
+  "ABSTELL": {
+   "facadeLenM": {
+    "n": 1060,
+    "p10": 1.08,
+    "p25": 1.249,
+    "p50": 1.828,
+    "p75": 3.676,
+    "p90": 5.835,
+    "sites": 202
+   },
+   "facadePresence": {
+    "n": 3777,
+    "share": 0.281,
+    "sites": 373
+   },
+   "glazedShare": {
+    "n": 990,
+    "p10": 0.0,
+    "p25": 0.0,
+    "p50": 0.0,
+    "p75": 0.197,
+    "p90": 0.482,
+    "sites": 196
+   },
+   "n": 3777,
+   "sites": 373,
+   "windowPresence": {
+    "n": 1060,
+    "share": 0.167,
+    "sites": 202
+   },
+   "windowShare": {
+    "n": 990,
+    "p10": 0.0,
+    "p25": 0.0,
+    "p50": 0.0,
+    "p75": 0.0,
+    "p90": 0.429,
+    "sites": 196
+   },
+   "windowWidthM": {
+    "n": 177,
+    "p10": 0.62,
+    "p25": 0.75,
+    "p50": 0.965,
+    "p75": 1.401,
+    "p90": 1.704,
+    "sites": 49
+   }
+  },
+  "BAD": {
+   "facadeLenM": {
+    "n": 6431,
+    "p10": 1.292,
+    "p25": 1.596,
+    "p50": 1.73,
+    "p75": 2.149,
+    "p90": 2.74,
+    "sites": 723
+   },
+   "facadePresence": {
+    "n": 15938,
+    "share": 0.404,
+    "sites": 927
+   },
+   "glazedShare": {
+    "n": 6047,
+    "p10": 0.0,
+    "p25": 0.0,
+    "p50": 0.421,
+    "p75": 0.629,
+    "p90": 0.783,
+    "sites": 700
+   },
+   "n": 15938,
+   "sites": 927,
+   "windowPresence": {
+    "n": 6431,
+    "share": 0.694,
+    "sites": 723
+   },
+   "windowShare": {
+    "n": 6047,
+    "p10": 0.0,
+    "p25": 0.0,
+    "p50": 0.419,
+    "p75": 0.627,
+    "p90": 0.78,
+    "sites": 700
+   },
+   "windowWidthM": {
+    "n": 4462,
+    "p10": 0.594,
+    "p25": 0.729,
+    "p50": 0.97,
+    "p75": 1.247,
+    "p90": 1.504,
+    "sites": 560
+   }
+  },
+  "DIELE": {
+   "facadeLenM": {
+    "n": 1014,
+    "p10": 1.207,
+    "p25": 1.56,
+    "p50": 2.3,
+    "p75": 3.428,
+    "p90": 6.317,
+    "sites": 203
+   },
+   "facadePresence": {
+    "n": 6311,
+    "share": 0.161,
+    "sites": 665
+   },
+   "glazedShare": {
+    "n": 990,
+    "p10": 0.0,
+    "p25": 0.195,
+    "p50": 0.477,
+    "p75": 0.737,
+    "p90": 0.864,
+    "sites": 197
+   },
+   "n": 6311,
+   "sites": 665,
+   "windowPresence": {
+    "n": 1014,
+    "share": 0.44,
+    "sites": 203
+   },
+   "windowShare": {
+    "n": 990,
+    "p10": 0.0,
+    "p25": 0.0,
+    "p50": 0.0,
+    "p75": 0.497,
+    "p90": 0.76,
+    "sites": 197
+   },
+   "windowWidthM": {
+    "n": 446,
+    "p10": 0.881,
+    "p25": 1.244,
+    "p50": 1.633,
+    "p75": 2.07,
+    "p90": 3.77,
+    "sites": 104
+   }
+  },
+  "ESSEN": {
+   "facadeLenM": {
+    "n": 102,
+    "p10": 2.402,
+    "p25": 2.794,
+    "p50": 4.782,
+    "p75": 7.387,
+    "p90": 9.875,
+    "sites": 23
+   },
+   "facadePresence": {
+    "n": 113,
+    "share": 0.903,
+    "sites": 26
+   },
+   "glazedShare": {
+    "n": 102,
+    "p10": 0.232,
+    "p25": 0.351,
+    "p50": 0.56,
+    "p75": 0.666,
+    "p90": 0.817,
+    "sites": 23
+   },
+   "n": 113,
+   "sites": 26,
+   "windowPresence": {
+    "n": 102,
+    "share": 0.833,
+    "sites": 23
+   },
+   "windowShare": {
+    "n": 102,
+    "p10": 0.0,
+    "p25": 0.179,
+    "p50": 0.416,
+    "p75": 0.536,
+    "p90": 0.667,
+    "sites": 23
+   },
+   "windowWidthM": {
+    "n": 85,
+    "p10": 1.112,
+    "p25": 1.242,
+    "p50": 1.871,
+    "p75": 2.598,
+    "p90": 2.771,
+    "sites": 19
+   }
+  },
+  "FLUR": {
+   "facadeLenM": {
+    "n": 255,
+    "p10": 1.209,
+    "p25": 1.537,
+    "p50": 2.066,
+    "p75": 4.08,
+    "p90": 4.89,
+    "sites": 70
+   },
+   "facadePresence": {
+    "n": 1687,
+    "share": 0.151,
+    "sites": 254
+   },
+   "glazedShare": {
+    "n": 248,
+    "p10": 0.0,
+    "p25": 0.0,
+    "p50": 0.444,
+    "p75": 0.656,
+    "p90": 0.885,
+    "sites": 66
+   },
+   "n": 1687,
+   "sites": 254,
+   "windowPresence": {
+    "n": 255,
+    "share": 0.408,
+    "sites": 70
+   },
+   "windowShare": {
+    "n": 248,
+    "p10": 0.0,
+    "p25": 0.0,
+    "p50": 0.0,
+    "p75": 0.407,
+    "p90": 0.761,
+    "sites": 66
+   },
+   "windowWidthM": {
+    "n": 104,
+    "p10": 0.475,
+    "p25": 0.823,
+    "p50": 1.405,
+    "p75": 1.851,
+    "p90": 2.247,
+    "sites": 36
+   }
+  },
+  "FREISITZ": {
+   "facadeLenM": {
+    "n": 14822,
+    "p10": 3.417,
+    "p25": 4.724,
+    "p50": 6.355,
+    "p75": 8.596,
+    "p90": 11.828,
+    "sites": 856
+   },
+   "facadePresence": {
+    "n": 14858,
+    "share": 0.998,
+    "sites": 856
+   },
+   "glazedShare": {
+    "n": 14822,
+    "p10": 0.0,
+    "p25": 0.0,
+    "p50": 0.0,
+    "p75": 0.0,
+    "p90": 0.0,
+    "sites": 856
+   },
+   "n": 14858,
+   "sites": 856,
+   "windowPresence": {
+    "n": 14822,
+    "share": 0.0,
+    "sites": 856
+   },
+   "windowShare": {
+    "n": 14822,
+    "p10": 0.0,
+    "p25": 0.0,
+    "p50": 0.0,
+    "p75": 0.0,
+    "p90": 0.0,
+    "sites": 856
+   },
+   "windowWidthM": null
+  },
+  "KOCHNISCHE": {
+   "facadeLenM": {
+    "n": 92,
+    "p10": 0.937,
+    "p25": 1.538,
+    "p50": 1.959,
+    "p75": 2.029,
+    "p90": 3.896,
+    "sites": 23
+   },
+   "facadePresence": {
+    "n": 127,
+    "share": 0.724,
+    "sites": 38
+   },
+   "glazedShare": {
+    "n": 80,
+    "p10": 0.0,
+    "p25": 0.186,
+    "p50": 0.474,
+    "p75": 0.855,
+    "p90": 0.915,
+    "sites": 22
+   },
+   "n": 127,
+   "sites": 38,
+   "windowPresence": {
+    "n": 92,
+    "share": 0.62,
+    "sites": 23
+   },
+   "windowShare": {
+    "n": 80,
+    "p10": 0.0,
+    "p25": 0.0,
+    "p50": 0.439,
+    "p75": 0.703,
+    "p90": 0.915,
+    "sites": 22
+   },
+   "windowWidthM": {
+    "n": 57,
+    "p10": 0.722,
+    "p25": 1.1,
+    "p50": 1.27,
+    "p75": 1.834,
+    "p90": 1.878,
+    "sites": 15
+   }
+  },
+  "KUECHE": {
+   "facadeLenM": {
+    "n": 7006,
+    "p10": 1.94,
+    "p25": 2.173,
+    "p50": 2.658,
+    "p75": 3.873,
+    "p90": 5.895,
+    "sites": 700
+   },
+   "facadePresence": {
+    "n": 7506,
+    "share": 0.933,
+    "sites": 722
+   },
+   "glazedShare": {
+    "n": 7002,
+    "p10": 0.214,
+    "p25": 0.37,
+    "p50": 0.513,
+    "p75": 0.665,
+    "p90": 0.836,
+    "sites": 699
+   },
+   "n": 7506,
+   "sites": 722,
+   "windowPresence": {
+    "n": 7006,
+    "share": 0.812,
+    "sites": 700
+   },
+   "windowShare": {
+    "n": 7002,
+    "p10": 0.0,
+    "p25": 0.207,
+    "p50": 0.422,
+    "p75": 0.583,
+    "p90": 0.733,
+    "sites": 699
+   },
+   "windowWidthM": {
+    "n": 5691,
+    "p10": 0.9,
+    "p25": 1.13,
+    "p50": 1.309,
+    "p75": 1.703,
+    "p90": 2.04,
+    "sites": 653
+   }
+  },
+  "SCHLAFEN": {
+   "facadeLenM": {
+    "n": 10435,
+    "p10": 3.21,
+    "p25": 3.53,
+    "p50": 4.681,
+    "p75": 7.899,
+    "p90": 8.553,
+    "sites": 855
+   },
+   "facadePresence": {
+    "n": 10459,
+    "share": 0.998,
+    "sites": 855
+   },
+   "glazedShare": {
+    "n": 10435,
+    "p10": 0.207,
+    "p25": 0.26,
+    "p50": 0.404,
+    "p75": 0.549,
+    "p90": 0.717,
+    "sites": 855
+   },
+   "n": 10459,
+   "sites": 855,
+   "windowPresence": {
+    "n": 10435,
+    "share": 0.905,
+    "sites": 855
+   },
+   "windowShare": {
+    "n": 10435,
+    "p10": 0.108,
+    "p25": 0.224,
+    "p50": 0.349,
+    "p75": 0.504,
+    "p90": 0.644,
+    "sites": 855
+   },
+   "windowWidthM": {
+    "n": 9448,
+    "p10": 1.257,
+    "p25": 1.585,
+    "p50": 1.882,
+    "p75": 2.294,
+    "p90": 3.006,
+    "sites": 832
+   }
+  },
+  "WC": {
+   "facadeLenM": {
+    "n": 691,
+    "p10": 0.77,
+    "p25": 0.919,
+    "p50": 1.117,
+    "p75": 1.622,
+    "p90": 2.091,
+    "sites": 195
+   },
+   "facadePresence": {
+    "n": 4101,
+    "share": 0.168,
+    "sites": 509
+   },
+   "glazedShare": {
+    "n": 449,
+    "p10": 0.0,
+    "p25": 0.0,
+    "p50": 0.481,
+    "p75": 0.654,
+    "p90": 0.816,
+    "sites": 136
+   },
+   "n": 4101,
+   "sites": 509,
+   "windowPresence": {
+    "n": 691,
+    "share": 0.679,
+    "sites": 195
+   },
+   "windowShare": {
+    "n": 449,
+    "p10": 0.0,
+    "p25": 0.0,
+    "p50": 0.476,
+    "p75": 0.649,
+    "p90": 0.815,
+    "sites": 136
+   },
+   "windowWidthM": {
+    "n": 469,
+    "p10": 0.502,
+    "p25": 0.6,
+    "p50": 0.729,
+    "p75": 0.913,
+    "p90": 1.102,
+    "sites": 136
+   }
+  },
+  "WOHNEN": {
+   "facadeLenM": {
+    "n": 13331,
+    "p10": 3.747,
+    "p25": 5.452,
+    "p50": 8.562,
+    "p75": 11.729,
+    "p90": 14.716,
+    "sites": 935
+   },
+   "facadePresence": {
+    "n": 13332,
+    "share": 1.0,
+    "sites": 935
+   },
+   "glazedShare": {
+    "n": 13331,
+    "p10": 0.265,
+    "p25": 0.377,
+    "p50": 0.518,
+    "p75": 0.681,
+    "p90": 0.84,
+    "sites": 935
+   },
+   "n": 13332,
+   "sites": 935,
+   "windowPresence": {
+    "n": 13331,
+    "share": 0.854,
+    "sites": 935
+   },
+   "windowShare": {
+    "n": 13331,
+    "p10": 0.0,
+    "p25": 0.171,
+    "p50": 0.314,
+    "p75": 0.468,
+    "p90": 0.612,
+    "sites": 935
+   },
+   "windowWidthM": {
+    "n": 11386,
+    "p10": 1.3,
+    "p25": 1.857,
+    "p50": 2.818,
+    "p75": 4.232,
+    "p90": 5.902,
+    "sites": 886
+   }
+  },
+  "ZIMMER": {
+   "facadeLenM": {
+    "n": 16139,
+    "p10": 2.491,
+    "p25": 2.81,
+    "p50": 3.423,
+    "p75": 6.06,
+    "p90": 7.443,
+    "sites": 868
+   },
+   "facadePresence": {
+    "n": 16235,
+    "share": 0.994,
+    "sites": 869
+   },
+   "glazedShare": {
+    "n": 16139,
+    "p10": 0.198,
+    "p25": 0.301,
+    "p50": 0.466,
+    "p75": 0.606,
+    "p90": 0.784,
+    "sites": 868
+   },
+   "n": 16235,
+   "sites": 869,
+   "windowPresence": {
+    "n": 16139,
+    "share": 0.916,
+    "sites": 868
+   },
+   "windowShare": {
+    "n": 16139,
+    "p10": 0.145,
+    "p25": 0.249,
+    "p50": 0.425,
+    "p75": 0.569,
+    "p90": 0.724,
+    "sites": 868
+   },
+   "windowWidthM": {
+    "n": 14780,
+    "p10": 1.132,
+    "p25": 1.288,
+    "p50": 1.6,
+    "p75": 1.968,
+    "p90": 2.461,
+    "sites": 848
+   }
+  },
+  "definition_de": "Räume bestandener Wohnungen (Typ aus SD v3, dominanter Ursprung). facadePresence: ≥ 0.5 m Fassade (Querblick: hinter der Wand Außenraum oder Freisitz); facadeLenM nur Räume an der Fassade; windowShare = Fensterbreite / Fassadenlänge für Räume mit ≥ 1 m Fassade, glazedShare inkl. Fenstertüren zu Freisitzen. Für FREISITZ ist die Fassade die Kante zum Außenraum."
+ },
+ "schema": "bkgh-floor-priors/1",
+ "shippable": true,
+ "source": "3CSD+SDv3",
+ "tdmIntermediate": false,
+ "units": {
+  "1": {
+   "areaPerFrontageM": {
+    "n": 1027,
+    "p10": 2.374,
+    "p25": 2.918,
+    "p50": 4.321,
+    "p75": 5.922,
+    "p90": 7.362,
+    "sites": 263
+   },
+   "depthM": {
+    "n": 1027,
+    "p10": 3.645,
+    "p25": 4.604,
+    "p50": 5.385,
+    "p75": 6.129,
+    "p90": 6.782,
+    "sites": 263
+   },
+   "facadePattern": {
+    "n": 1027,
+    "shares": {
+     "Ecke": 0.254,
+     "allseitig": 0.019,
+     "dreiseitig": 0.103,
+     "durchgesteckt": 0.078,
+     "einseitig": 0.545
+    },
+    "sites": 263
+   },
+   "facadePatternExt": {
+    "n": 1027,
+    "shares": {
+     "Ecke": 0.19,
+     "allseitig": 0.01,
+     "dreiseitig": 0.07,
+     "durchgesteckt": 0.031,
+     "einseitig": 0.524,
+     "keine": 0.175
+    },
+    "sites": 263
+   },
+   "frontageExtM": {
+    "n": 901,
+    "p10": 2.567,
+    "p25": 3.757,
+    "p50": 5.999,
+    "p75": 9.966,
+    "p90": 13.195,
+    "sites": 246
+   },
+   "frontageM": {
+    "n": 1027,
+    "p10": 3.873,
+    "p25": 5.873,
+    "p50": 7.895,
+    "p75": 11.832,
+    "p90": 16.043,
+    "sites": 263
+   },
+   "glazedShare": {
+    "n": 1027,
+    "p10": 0.226,
+    "p25": 0.352,
+    "p50": 0.48,
+    "p75": 0.609,
+    "p90": 0.776,
+    "sites": 263
+   },
+   "lengthM": {
+    "n": 1027,
+    "p10": 6.007,
+    "p25": 6.785,
+    "p50": 7.637,
+    "p75": 8.792,
+    "p90": 9.916,
+    "sites": 263
+   },
+   "n": 1027,
+   "sites": 263,
+   "windowShare": {
+    "n": 1027,
+    "p10": 0.099,
+    "p25": 0.205,
+    "p50": 0.343,
+    "p75": 0.491,
+    "p90": 0.641,
+    "sites": 263
+   }
+  },
+  "2": {
+   "areaPerFrontageM": {
+    "n": 2847,
+    "p10": 2.485,
+    "p25": 2.904,
+    "p50": 3.865,
+    "p75": 5.09,
+    "p90": 6.36,
+    "sites": 571
+   },
+   "depthM": {
+    "n": 2847,
+    "p10": 5.57,
+    "p25": 6.435,
+    "p50": 7.227,
+    "p75": 8.119,
+    "p90": 8.825,
+    "sites": 571
+   },
+   "facadePattern": {
+    "n": 2847,
+    "shares": {
+     "Ecke": 0.229,
+     "allseitig": 0.053,
+     "dreiseitig": 0.316,
+     "durchgesteckt": 0.099,
+     "einseitig": 0.303
+    },
+    "sites": 571
+   },
+   "facadePatternExt": {
+    "n": 2847,
+    "shares": {
+     "Ecke": 0.259,
+     "allseitig": 0.015,
+     "dreiseitig": 0.166,
+     "durchgesteckt": 0.056,
+     "einseitig": 0.39,
+     "keine": 0.114
+    },
+    "sites": 571
+   },
+   "frontageExtM": {
+    "n": 2565,
+    "p10": 3.706,
+    "p25": 6.33,
+    "p50": 10.378,
+    "p75": 15.947,
+    "p90": 19.571,
+    "sites": 538
+   },
+   "frontageM": {
+    "n": 2847,
+    "p10": 8.729,
+    "p25": 10.624,
+    "p50": 15.359,
+    "p75": 20.664,
+    "p90": 24.155,
+    "sites": 571
+   },
+   "glazedShare": {
+    "n": 2847,
+    "p10": 0.266,
+    "p25": 0.354,
+    "p50": 0.485,
+    "p75": 0.625,
+    "p90": 0.738,
+    "sites": 571
+   },
+   "lengthM": {
+    "n": 2847,
+    "p10": 8.578,
+    "p25": 9.3,
+    "p50": 10.216,
+    "p75": 11.537,
+    "p90": 12.996,
+    "sites": 571
+   },
+   "n": 2847,
+   "sites": 571,
+   "windowShare": {
+    "n": 2847,
+    "p10": 0.139,
+    "p25": 0.219,
+    "p50": 0.321,
+    "p75": 0.463,
+    "p90": 0.598,
+    "sites": 571
+   }
+  },
+  "3": {
+   "areaPerFrontageM": {
+    "n": 5388,
+    "p10": 2.687,
+    "p25": 2.915,
+    "p50": 3.332,
+    "p75": 4.552,
+    "p90": 5.946,
+    "sites": 750
+   },
+   "depthM": {
+    "n": 5388,
+    "p10": 6.486,
+    "p25": 7.264,
+    "p50": 8.233,
+    "p75": 9.467,
+    "p90": 10.503,
+    "sites": 750
+   },
+   "facadePattern": {
+    "n": 5388,
+    "shares": {
+     "Ecke": 0.116,
+     "allseitig": 0.099,
+     "dreiseitig": 0.543,
+     "durchgesteckt": 0.184,
+     "einseitig": 0.058
+    },
+    "sites": 750
+   },
+   "facadePatternExt": {
+    "n": 5388,
+    "shares": {
+     "Ecke": 0.272,
+     "allseitig": 0.045,
+     "dreiseitig": 0.328,
+     "durchgesteckt": 0.137,
+     "einseitig": 0.175,
+     "keine": 0.042
+    },
+    "sites": 750
+   },
+   "frontageExtM": {
+    "n": 5199,
+    "p10": 7.081,
+    "p25": 10.834,
+    "p50": 16.549,
+    "p75": 20.803,
+    "p90": 23.799,
+    "sites": 742
+   },
+   "frontageM": {
+    "n": 5388,
+    "p10": 13.42,
+    "p25": 16.755,
+    "p50": 22.979,
+    "p75": 26.746,
+    "p90": 29.968,
+    "sites": 750
+   },
+   "glazedShare": {
+    "n": 5388,
+    "p10": 0.278,
+    "p25": 0.346,
+    "p50": 0.429,
+    "p75": 0.556,
+    "p90": 0.674,
+    "sites": 750
+   },
+   "lengthM": {
+    "n": 5388,
+    "p10": 9.734,
+    "p25": 10.906,
+    "p50": 11.971,
+    "p75": 13.282,
+    "p90": 14.699,
+    "sites": 750
+   },
+   "n": 5388,
+   "sites": 750,
+   "windowShare": {
+    "n": 5388,
+    "p10": 0.182,
+    "p25": 0.244,
+    "p50": 0.326,
+    "p75": 0.427,
+    "p90": 0.543,
+    "sites": 750
+   }
+  },
+  "4": {
+   "areaPerFrontageM": {
+    "n": 3636,
+    "p10": 2.869,
+    "p25": 3.085,
+    "p50": 3.392,
+    "p75": 4.413,
+    "p90": 5.312,
+    "sites": 607
+   },
+   "depthM": {
+    "n": 3636,
+    "p10": 8.197,
+    "p25": 8.759,
+    "p50": 9.635,
+    "p75": 10.67,
+    "p90": 11.515,
+    "sites": 607
+   },
+   "facadePattern": {
+    "n": 3636,
+    "shares": {
+     "Ecke": 0.094,
+     "allseitig": 0.169,
+     "dreiseitig": 0.592,
+     "durchgesteckt": 0.135,
+     "einseitig": 0.011
+    },
+    "sites": 607
+   },
+   "facadePatternExt": {
+    "n": 3636,
+    "shares": {
+     "Ecke": 0.224,
+     "allseitig": 0.079,
+     "dreiseitig": 0.444,
+     "durchgesteckt": 0.123,
+     "einseitig": 0.102,
+     "keine": 0.027
+    },
+    "sites": 607
+   },
+   "frontageExtM": {
+    "n": 3552,
+    "p10": 10.481,
+    "p25": 14.84,
+    "p50": 21.015,
+    "p75": 24.474,
+    "p90": 27.515,
+    "sites": 600
+   },
+   "frontageM": {
+    "n": 3636,
+    "p10": 17.996,
+    "p25": 22.512,
+    "p50": 27.784,
+    "p75": 31.302,
+    "p90": 34.642,
+    "sites": 607
+   },
+   "glazedShare": {
+    "n": 3636,
+    "p10": 0.307,
+    "p25": 0.367,
+    "p50": 0.431,
+    "p75": 0.534,
+    "p90": 0.64,
+    "sites": 607
+   },
+   "lengthM": {
+    "n": 3636,
+    "p10": 10.655,
+    "p25": 11.64,
+    "p50": 12.662,
+    "p75": 14.255,
+    "p90": 15.713,
+    "sites": 607
+   },
+   "n": 3636,
+   "sites": 607,
+   "windowShare": {
+    "n": 3636,
+    "p10": 0.209,
+    "p25": 0.268,
+    "p50": 0.342,
+    "p75": 0.419,
+    "p90": 0.523,
+    "sites": 607
+   }
+  },
+  "5": {
+   "areaPerFrontageM": {
+    "n": 581,
+    "p10": 3.015,
+    "p25": 3.221,
+    "p50": 3.51,
+    "p75": 3.949,
+    "p90": 4.745,
+    "sites": 175
+   },
+   "depthM": {
+    "n": 581,
+    "p10": 8.577,
+    "p25": 9.458,
+    "p50": 10.672,
+    "p75": 11.922,
+    "p90": 12.846,
+    "sites": 175
+   },
+   "facadePattern": {
+    "n": 581,
+    "shares": {
+     "Ecke": 0.05,
+     "allseitig": 0.327,
+     "dreiseitig": 0.554,
+     "durchgesteckt": 0.062
+    },
+    "sites": 175
+   },
+   "facadePatternExt": {
+    "n": 581,
+    "shares": {
+     "Ecke": 0.167,
+     "allseitig": 0.129,
+     "dreiseitig": 0.501,
+     "durchgesteckt": 0.093,
+     "einseitig": 0.071,
+     "keine": 0.04
+    },
+    "sites": 175
+   },
+   "frontageExtM": {
+    "n": 560,
+    "p10": 12.45,
+    "p25": 19.888,
+    "p50": 23.945,
+    "p75": 27.889,
+    "p90": 31.037,
+    "sites": 171
+   },
+   "frontageM": {
+    "n": 581,
+    "p10": 24.68,
+    "p25": 29.569,
+    "p50": 33.608,
+    "p75": 36.831,
+    "p90": 41.943,
+    "sites": 175
+   },
+   "glazedShare": {
+    "n": 581,
+    "p10": 0.317,
+    "p25": 0.36,
+    "p50": 0.441,
+    "p75": 0.508,
+    "p90": 0.577,
+    "sites": 175
+   },
+   "lengthM": {
+    "n": 581,
+    "p10": 11.718,
+    "p25": 12.983,
+    "p50": 14.625,
+    "p75": 16.126,
+    "p90": 18.727,
+    "sites": 175
+   },
+   "n": 581,
+   "sites": 175,
+   "windowShare": {
+    "n": 581,
+    "p10": 0.217,
+    "p25": 0.264,
+    "p50": 0.33,
+    "p75": 0.417,
+    "p90": 0.489,
+    "sites": 175
+   }
+  },
+  "all": {
+   "areaPerFrontageM": {
+    "n": 13479,
+    "p10": 2.679,
+    "p25": 2.985,
+    "p50": 3.484,
+    "p75": 4.69,
+    "p90": 6.004,
+    "sites": 936
+   },
+   "depthM": {
+    "n": 13479,
+    "p10": 5.964,
+    "p25": 7.074,
+    "p50": 8.391,
+    "p75": 9.676,
+    "p90": 10.895,
+    "sites": 936
+   },
+   "facadePattern": {
+    "n": 13479,
+    "shares": {
+     "Ecke": 0.141,
+     "allseitig": 0.112,
+     "dreiseitig": 0.475,
+     "durchgesteckt": 0.14,
+     "einseitig": 0.132
+    },
+    "sites": 936
+   },
+   "facadePatternExt": {
+    "n": 13479,
+    "shares": {
+     "Ecke": 0.246,
+     "allseitig": 0.049,
+     "dreiseitig": 0.313,
+     "durchgesteckt": 0.106,
+     "einseitig": 0.223,
+     "keine": 0.063
+    },
+    "sites": 936
+   },
+   "frontageExtM": {
+    "n": 12777,
+    "p10": 5.793,
+    "p25": 9.692,
+    "p50": 15.962,
+    "p75": 21.553,
+    "p90": 25.404,
+    "sites": 932
+   },
+   "frontageM": {
+    "n": 13479,
+    "p10": 10.315,
+    "p25": 15.063,
+    "p50": 22.303,
+    "p75": 27.889,
+    "p90": 32.201,
+    "sites": 936
+   },
+   "glazedShare": {
+    "n": 13479,
+    "p10": 0.285,
+    "p25": 0.356,
+    "p50": 0.442,
+    "p75": 0.565,
+    "p90": 0.69,
+    "sites": 936
+   },
+   "lengthM": {
+    "n": 13479,
+    "p10": 8.735,
+    "p25": 10.23,
+    "p50": 11.793,
+    "p75": 13.339,
+    "p90": 15.122,
+    "sites": 936
+   },
+   "n": 13479,
+   "sites": 936,
+   "windowShare": {
+    "n": 13479,
+    "p10": 0.174,
+    "p25": 0.245,
+    "p50": 0.332,
+    "p75": 0.437,
+    "p90": 0.557,
+    "sites": 936
+   }
+  },
+  "definition_de": "Je Wohnung (bestanden in SD v3, je Plan): frontageM = Länge der Raumkanten, hinter deren Wand Außenraum oder ein Freisitz liegt (Querblick; Freisitze selbst und Schächte zählen nicht); depthM/lengthM = kurze/lange Seite des minimal gedrehten Rechtecks über alle Räume; areaPerFrontageM = Raumfläche / frontageM (mittlere Tiefe hinter 1 m Fassade); facadePattern: Fassadenseiten mit ≥ 2 m im Raster der Wohnung (einseitig, Ecke, durchgesteckt, dreiseitig, allseitig); …Ext: nur Kanten direkt zum Außenraum (ohne Wände zu Freisitzen und Loggien, deren Seitenwände sonst zusätzliche Seiten ergeben); windowShare = Fensterbreite / frontageM, glazedShare zusätzlich Fenstertüren zu Freisitzen (Breiten aus den Öffnungsstücken)."
+ },
+ "walls": {
+  "corridor": {
+   "label_de": "Wand Wohnung ↔ öffentliche Erschließung (Treppenhaus, Flur, Laubengang)",
+   "lengthM": {
+    "n": 55096,
+    "p10": 0.669,
+    "p25": 1.032,
+    "p50": 1.732,
+    "p75": 2.923,
+    "p90": 4.129,
+    "sites": 1181
+   },
+   "n": 55096,
+   "sites": 1181,
+   "thicknessM": {
+    "n": 55096,
+    "p10": 0.102,
+    "p25": 0.134,
+    "p50": 0.167,
+    "p50w": 0.185,
+    "p75": 0.213,
+    "p90": 0.26,
+    "sites": 1181
+   },
+   "thicknessRayM": {
+    "n": 55096,
+    "p10": 0.15,
+    "p25": 0.178,
+    "p50": 0.224,
+    "p75": 0.294,
+    "p90": 0.374,
+    "sites": 1181
+   },
+   "thicknessRectM": {
+    "n": 55096,
+    "p10": 0.113,
+    "p25": 0.15,
+    "p50": 0.188,
+    "p50w": 0.2,
+    "p75": 0.244,
+    "p90": 0.297,
+    "sites": 1181
+   }
+  },
+  "definition_de": "Wandstücke der 3C-SD-Zerlegung (nur Ursprung WALL; Geländer/Stützen allein ausgeschlossen), Länge ≥ 0.5 m und Länge/Dicke ≥ 2 (Länge = U/2 − Rechteckdicke). thicknessM: 2·Fläche/Umfang je Stück (Schätzer nach Auftrag; Rechteck L×t ergibt t·L/(L+t), unterschätzt kurze und verwinkelte Stücke); thicknessRectM: Dicke des flächen- und umfangsgleichen Rechtecks (für Rechtecke exakt); p50w = längengewichteter Median. thicknessRayM: je Stück Median der Querblick-Distanz (Strahl senkrecht von der Raumkante bis zum nächsten Bereich hinter der Wand; misst die ganze Wand, auch wenn sie aus mehreren Stücken besteht). Klasse = überwiegender Nachbarschaftstyp beiderseits (≥ 50 % der Stichproben-Länge). Wände in Site-Metern, Schweizer Bestand (Mauerwerk/Beton), nicht auf DE-Wandaufbauten skaliert.",
+  "inner": {
+   "label_de": "Innenwand (beide Seiten dieselbe Wohnung)",
+   "lengthM": {
+    "n": 215109,
+    "p10": 0.66,
+    "p25": 0.889,
+    "p50": 1.6,
+    "p75": 2.767,
+    "p90": 4.068,
+    "sites": 1240
+   },
+   "n": 215109,
+   "sites": 1240,
+   "thicknessM": {
+    "n": 215109,
+    "p10": 0.07,
+    "p25": 0.089,
+    "p50": 0.116,
+    "p50w": 0.126,
+    "p75": 0.144,
+    "p90": 0.172,
+    "sites": 1240
+   },
+   "thicknessRayM": {
+    "n": 215109,
+    "p10": 0.08,
+    "p25": 0.104,
+    "p50": 0.14,
+    "p75": 0.173,
+    "p90": 0.214,
+    "sites": 1240
+   },
+   "thicknessRectM": {
+    "n": 215109,
+    "p10": 0.076,
+    "p25": 0.098,
+    "p50": 0.127,
+    "p50w": 0.135,
+    "p75": 0.159,
+    "p90": 0.191,
+    "sites": 1240
+   }
+  },
+  "outer": {
+   "label_de": "Außenwand (Nachbar hinter der Wand: Außenraum oder Freisitz)",
+   "lengthM": {
+    "n": 220989,
+    "p10": 0.661,
+    "p25": 0.903,
+    "p50": 1.347,
+    "p75": 2.034,
+    "p90": 3.88,
+    "sites": 1241
+   },
+   "n": 220989,
+   "sites": 1241,
+   "thicknessM": {
+    "n": 220989,
+    "p10": 0.1,
+    "p25": 0.159,
+    "p50": 0.226,
+    "p50w": 0.263,
+    "p75": 0.286,
+    "p90": 0.348,
+    "sites": 1241
+   },
+   "thicknessRayM": {
+    "n": 220989,
+    "p10": 0.2,
+    "p25": 0.287,
+    "p50": 0.35,
+    "p75": 0.432,
+    "p90": 0.535,
+    "sites": 1241
+   },
+   "thicknessRectM": {
+    "n": 220989,
+    "p10": 0.114,
+    "p25": 0.188,
+    "p50": 0.275,
+    "p50w": 0.3,
+    "p75": 0.349,
+    "p90": 0.423,
+    "sites": 1241
+   }
+  },
+  "party": {
+   "label_de": "Wohnungstrennwand (zwei verschiedene Wohnungen)",
+   "lengthM": {
+    "n": 36037,
+    "p10": 0.762,
+    "p25": 1.288,
+    "p50": 3.031,
+    "p75": 4.729,
+    "p90": 6.492,
+    "sites": 1058
+   },
+   "n": 36037,
+   "sites": 1058,
+   "thicknessM": {
+    "n": 36037,
+    "p10": 0.12,
+    "p25": 0.15,
+    "p50": 0.192,
+    "p50w": 0.223,
+    "p75": 0.245,
+    "p90": 0.295,
+    "sites": 1058
+   },
+   "thicknessRayM": {
+    "n": 36037,
+    "p10": 0.151,
+    "p25": 0.183,
+    "p50": 0.238,
+    "p75": 0.3,
+    "p90": 0.363,
+    "sites": 1058
+   },
+   "thicknessRectM": {
+    "n": 36037,
+    "p10": 0.132,
+    "p25": 0.167,
+    "p50": 0.214,
+    "p50w": 0.237,
+    "p75": 0.27,
+    "p90": 0.324,
+    "sites": 1058
+   }
+  }
+ }
+}

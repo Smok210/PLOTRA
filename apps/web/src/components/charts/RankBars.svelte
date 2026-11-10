@@ -1,0 +1,141 @@
+<script lang="ts">
+  // Rangfolge als waagerechte Balken: Bezeichnung links, Wert an der Balkenspitze, eine Farbe (eine Messgröße).
+  // `mark` zeichnet je Zeile einen Vergleichsstrich (z. B. Ziel), `colors` färbt nach der Sache (z. B. Wohnungstyp).
+  import type { Snippet } from 'svelte';
+  import { tooltip } from '../../lib/actions/tooltip';
+  import type { RankRow } from '../../lib/workspace/report';
+
+  interface Props {
+    rows: RankRow[];
+    label: string;
+    max?: number;
+    /** width of the label column */
+    labelWidth?: string;
+    barHeight?: number;
+    onpick?: (key: string) => void;
+    lead?: Snippet<[RankRow]>;
+  }
+  let { rows, label, max, labelWidth = '4.6rem', barHeight = 10, onpick, lead }: Props = $props();
+  const top = $derived(max ?? Math.max(1e-9, ...rows.map((r) => Math.max(r.value, r.mark ?? 0))));
+  const w = (v: number) => `${Math.max(0, Math.min(100, (v / top) * 100))}%`;
+</script>
+
+<ul class="rank" aria-label={label} style:--lw={labelWidth} style:--bh="{barHeight}px">
+  {#each rows as r (r.key)}
+    <li>
+      <svelte:element
+        this={onpick ? 'button' : 'div'}
+        class="row"
+        type={onpick ? 'button' : undefined}
+        tabindex={onpick ? undefined : 0}
+        role={onpick ? undefined : 'group'}
+        aria-label="{r.label}: {r.text}{r.note ? ', ' + r.note : ''}"
+        onclick={onpick ? () => onpick(r.key) : undefined}
+        use:tooltip={{ text: r.label, description: r.detail ?? `${r.text}${r.note ? ' · ' + r.note : ''}` }}
+      >
+        <span class="lbl">{#if lead}{@render lead(r)}{/if}<span class="name">{r.label}</span></span>
+        <span class="plot">
+          <span class="lane">
+            <span class="bar" style:width={w(r.value)} style:background={r.color}></span>
+            {#if r.mark !== undefined}<span class="mark" style:left={w(r.mark)}></span>{/if}
+          </span>
+          <span class="val">{r.text}{#if r.note}<span class="note">{r.note}</span>{/if}</span>
+        </span>
+      </svelte:element>
+    </li>
+  {/each}
+</ul>
+
+<style>
+  .rank {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: var(--chart-fs, var(--ui-fs-1));
+    color: var(--ui-text);
+  }
+  .row {
+    display: grid;
+    grid-template-columns: var(--lw) 1fr;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 3px 0;
+    border-radius: var(--ui-r-sm);
+    text-align: left;
+    color: inherit;
+    font: inherit;
+  }
+  button.row {
+    cursor: pointer;
+  }
+  button.row:hover {
+    background: var(--ui-hover);
+  }
+  .row:focus-visible {
+    outline: 2px solid var(--ui-select);
+    outline-offset: 1px;
+  }
+  .lbl {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    color: var(--ui-text-2);
+  }
+  .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .plot {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .lane {
+    position: relative;
+    height: var(--bh);
+    border-left: 1px solid var(--ui-line-strong);
+  }
+  .bar {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    min-width: 2px;
+    border-radius: 0 4px 4px 0;
+    background: var(--ui-accent);
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .mark {
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    width: 2px;
+    margin-left: -1px;
+    border-radius: 1px;
+    background: var(--ui-text);
+    box-shadow: 0 0 0 1.5px var(--ui-surface);
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .val {
+    min-width: var(--vw, 4.2rem);
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    font-family: var(--font-family-mono);
+    letter-spacing: -0.02em;
+  }
+  .note {
+    margin-left: 6px;
+    color: var(--ui-text-3);
+  }
+</style>

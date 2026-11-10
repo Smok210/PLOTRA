@@ -1,0 +1,1629 @@
+{
+ "schema": "bkgh-situations-parity/1",
+ "note_de": "Eigene synthetische Polygone (keine Schweizer Pläne), Erwartungswerte von datapipeline/bkgh_data/situations.py. Erzeugt mit datapipeline/tools/situations_parity.py; geprüft von datapipeline/tests/test_situations_parity.py (Pipeline) und app/src/gen/strategy/polygon.parity.test.ts (App).",
+ "situationsVersion": 1,
+ "geometry": {
+  "simplify_fine_m": 0.03,
+  "simplify_m": 0.1,
+  "grid_tol_deg": 2.0,
+  "skew_tol_deg": 6.0,
+  "sig_edge_m": 0.5,
+  "notch_edge_m": 1.0,
+  "acute_max_deg": 80.0,
+  "right_tol_deg": 10.0,
+  "straight_tol_deg": 8.0,
+  "curve_turn_deg": [
+   2.0,
+   30.0
+  ],
+  "curve_max_edge_m": 1.5,
+  "curve_min_run": 3,
+  "curve_min_len_m": 2.0,
+  "oblique_facade_deg": 15.0,
+  "orthogonal_min_share": 0.97,
+  "mostly_orthogonal_share": 0.85
+ },
+ "facade": {
+  "side_min_m": 2.0,
+  "side_min_share": 0.25
+ },
+ "bins": {
+  "depth_m": [
+   8.0,
+   12.0,
+   16.0
+  ],
+  "frontage_m": [
+   6.0,
+   10.0,
+   15.0
+  ],
+  "depthLabels": [
+   "flach",
+   "mitteltief",
+   "tief",
+   "sehr tief"
+  ],
+  "frontLabels": [
+   "schmal",
+   "mittel",
+   "breit",
+   "sehr breit"
+  ]
+ },
+ "outlines": [
+  {
+   "id": "rechteck-12x10",
+   "outer": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     12.0,
+     0.0
+    ],
+    [
+     12.0,
+     10.0
+    ],
+    [
+     0.0,
+     10.0
+    ]
+   ],
+   "expected": {
+    "theta": 0.0,
+    "rect_share": 1.0,
+    "rect_share_skew": 1.0,
+    "max_oblique_m": 0.0,
+    "mrr_short_m": 10.0,
+    "mrr_long_m": 12.0,
+    "mrr_fill": 1.0,
+    "bbox_w_m": 12.0,
+    "bbox_d_m": 10.0,
+    "grid_fill": 1.0,
+    "curved_len_m": 0.0,
+    "n_curves": 0,
+    "perimeter_m": 44.0,
+    "n_acute_sig": 0,
+    "n_obtuse_sig": 0,
+    "n_reflex_obtuse_sig": 0,
+    "n_reflex_acute_sig": 0,
+    "n_notch": 0,
+    "n_reflex_right": 0,
+    "n_holes": 0,
+    "specials": [],
+    "geometry_class": "orthogonal",
+    "geometry_class_inner_curve": "orthogonal",
+    "outline_form": "Rechteck",
+    "building_shape": "Punkt"
+   }
+  },
+  {
+   "id": "L-form",
+   "outer": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     10.0,
+     0.0
+    ],
+    [
+     10.0,
+     4.0
+    ],
+    [
+     5.0,
+     4.0
+    ],
+    [
+     5.0,
+     8.0
+    ],
+    [
+     0.0,
+     8.0
+    ]
+   ],
+   "expected": {
+    "theta": 0.0,
+    "rect_share": 1.0,
+    "rect_share_skew": 1.0,
+    "max_oblique_m": 0.0,
+    "mrr_short_m": 8.0,
+    "mrr_long_m": 10.0,
+    "mrr_fill": 0.75,
+    "bbox_w_m": 10.0,
+    "bbox_d_m": 8.0,
+    "grid_fill": 0.75,
+    "curved_len_m": 0.0,
+    "n_curves": 0,
+    "perimeter_m": 36.0,
+    "n_acute_sig": 0,
+    "n_obtuse_sig": 0,
+    "n_reflex_obtuse_sig": 0,
+    "n_reflex_acute_sig": 0,
+    "n_notch": 1,
+    "n_reflex_right": 1,
+    "n_holes": 0,
+    "specials": [],
+    "geometry_class": "orthogonal",
+    "geometry_class_inner_curve": "orthogonal",
+    "outline_form": "L-Form",
+    "building_shape": "Winkel"
+   }
+  },
+  {
+   "id": "gestuft-2-kerben",
+   "outer": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     14.0,
+     0.0
+    ],
+    [
+     14.0,
+     6.0
+    ],
+    [
+     10.0,
+     6.0
+    ],
+    [
+     10.0,
+     9.0
+    ],
+    [
+     4.0,
+     9.0
+    ],
+    [
+     4.0,
+     6.0
+    ],
+    [
+     0.0,
+     6.0
+    ]
+   ],
+   "expected": {
+    "theta": 0.0,
+    "rect_share": 1.0,
+    "rect_share_skew": 1.0,
+    "max_oblique_m": 0.0,
+    "mrr_short_m": 9.0,
+    "mrr_long_m": 14.0,
+    "mrr_fill": 0.80952381,
+    "bbox_w_m": 14.0,
+    "bbox_d_m": 9.0,
+    "grid_fill": 0.80952381,
+    "curved_len_m": 0.0,
+    "n_curves": 0,
+    "perimeter_m": 46.0,
+    "n_acute_sig": 0,
+    "n_obtuse_sig": 0,
+    "n_reflex_obtuse_sig": 0,
+    "n_reflex_acute_sig": 0,
+    "n_notch": 2,
+    "n_reflex_right": 2,
+    "n_holes": 0,
+    "specials": [],
+    "geometry_class": "orthogonal",
+    "geometry_class_inner_curve": "orthogonal",
+    "outline_form": "gestuft",
+    "building_shape": "gegliedert"
+   }
+  },
+  {
+   "id": "G7-spitzwinklig-60",
+   "outer": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     40.0,
+     0.0
+    ],
+    [
+     40.0,
+     12.5
+    ],
+    [
+     7.2,
+     12.5
+    ]
+   ],
+   "expected": {
+    "theta": 0.0,
+    "rect_share": 0.855349431,
+    "rect_share_skew": 0.855349431,
+    "max_oblique_m": 14.425324953,
+    "mrr_short_m": 12.5,
+    "mrr_long_m": 40.0,
+    "mrr_fill": 0.91,
+    "bbox_w_m": 40.0,
+    "bbox_d_m": 12.5,
+    "grid_fill": 0.91,
+    "curved_len_m": 0.0,
+    "n_curves": 0,
+    "perimeter_m": 99.725324953,
+    "n_acute_sig": 1,
+    "n_obtuse_sig": 1,
+    "n_reflex_obtuse_sig": 0,
+    "n_reflex_acute_sig": 0,
+    "n_notch": 0,
+    "n_reflex_right": 0,
+    "n_holes": 0,
+    "specials": [
+     [
+      "acute",
+      60.058
+     ],
+     [
+      "obtuse",
+      119.942
+     ]
+    ],
+    "geometry_class": "orthogonal mit Schrägen",
+    "geometry_class_inner_curve": "orthogonal mit Schrägen",
+    "outline_form": "Rechteck",
+    "building_shape": "Riegel"
+   }
+  },
+  {
+   "id": "G8-knick-15",
+   "outer": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     20.0,
+     0.0
+    ],
+    [
+     39.32,
+     5.18
+    ],
+    [
+     36.08,
+     17.25
+    ],
+    [
+     18.36,
+     12.5
+    ],
+    [
+     0.0,
+     12.5
+    ]
+   ],
+   "expected": {
+    "theta": 0.0,
+    "rect_share": 0.500072436,
+    "rect_share_skew": 0.500072436,
+    "max_oblique_m": 20.00236986,
+    "mrr_short_m": 15.003573649,
+    "mrr_long_m": 39.659737623,
+    "mrr_fill": 0.805634204,
+    "bbox_w_m": 39.32,
+    "bbox_d_m": 17.25,
+    "grid_fill": 0.706772819,
+    "curved_len_m": 0.0,
+    "n_curves": 0,
+    "perimeter_m": 101.70526577,
+    "n_acute_sig": 0,
+    "n_obtuse_sig": 1,
+    "n_reflex_obtuse_sig": 1,
+    "n_reflex_acute_sig": 0,
+    "n_notch": 1,
+    "n_reflex_right": 0,
+    "n_holes": 0,
+    "specials": [
+     [
+      "obtuse",
+      164.991
+     ],
+     [
+      "reflex_obtuse",
+      195.006
+     ]
+    ],
+    "geometry_class": "polygonal",
+    "geometry_class_inner_curve": "polygonal",
+    "outline_form": "Vieleck gegliedert",
+    "building_shape": "polygonal"
+   }
+  },
+  {
+   "id": "fase-1.5",
+   "outer": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     12.0,
+     0.0
+    ],
+    [
+     12.0,
+     8.5
+    ],
+    [
+     10.5,
+     10.0
+    ],
+    [
+     0.0,
+     10.0
+    ]
+   ],
+   "expected": {
+    "theta": 0.0,
+    "rect_share": 0.950805766,
+    "rect_share_skew": 0.950805766,
+    "max_oblique_m": 2.121320344,
+    "mrr_short_m": 10.0,
+    "mrr_long_m": 12.0,
+    "mrr_fill": 0.990625,
+    "bbox_w_m": 12.0,
+    "bbox_d_m": 10.0,
+    "grid_fill": 0.990625,
+    "curved_len_m": 0.0,
+    "n_curves": 0,
+    "perimeter_m": 43.121320344,
+    "n_acute_sig": 0,
+    "n_obtuse_sig": 2,
+    "n_reflex_obtuse_sig": 0,
+    "n_reflex_acute_sig": 0,
+    "n_notch": 0,
+    "n_reflex_right": 0,
+    "n_holes": 0,
+    "specials": [
+     [
+      "obtuse",
+      135.0
+     ],
+     [
+      "obtuse",
+      135.0
+     ]
+    ],
+    "geometry_class": "orthogonal mit Schrägen",
+    "geometry_class_inner_curve": "orthogonal mit Schrägen",
+    "outline_form": "Rechteck",
+    "building_shape": "Punkt"
+   }
+  },
+  {
+   "id": "trapez",
+   "outer": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     12.0,
+     0.0
+    ],
+    [
+     12.0,
+     6.0
+    ],
+    [
+     0.0,
+     2.0
+    ]
+   ],
+   "expected": {
+    "theta": 0.0,
+    "rect_share": 0.612574113,
+    "rect_share_skew": 0.612574113,
+    "max_oblique_m": 12.649110641,
+    "mrr_short_m": 6.0,
+    "mrr_long_m": 12.0,
+    "mrr_fill": 0.666666667,
+    "bbox_w_m": 12.0,
+    "bbox_d_m": 6.0,
+    "grid_fill": 0.666666667,
+    "curved_len_m": 0.0,
+    "n_curves": 0,
+    "perimeter_m": 32.649110641,
+    "n_acute_sig": 1,
+    "n_obtuse_sig": 1,
+    "n_reflex_obtuse_sig": 0,
+    "n_reflex_acute_sig": 0,
+    "n_notch": 0,
+    "n_reflex_right": 0,
+    "n_holes": 0,
+    "specials": [
+     [
+      "acute",
+      71.565
+     ],
+     [
+      "obtuse",
+      108.435
+     ]
+    ],
+    "geometry_class": "polygonal",
+    "geometry_class_inner_curve": "polygonal",
+    "outline_form": "Trapez/Vieleck",
+    "building_shape": "polygonal"
+   }
+  },
+  {
+   "id": "dreieck-spitz",
+   "outer": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     12.0,
+     0.0
+    ],
+    [
+     0.0,
+     5.0
+    ]
+   ],
+   "expected": {
+    "theta": 0.0,
+    "rect_share": 0.566666667,
+    "rect_share_skew": 0.566666667,
+    "max_oblique_m": 13.0,
+    "mrr_short_m": 5.0,
+    "mrr_long_m": 12.0,
+    "mrr_fill": 0.5,
+    "bbox_w_m": 12.0,
+    "bbox_d_m": 5.0,
+    "grid_fill": 0.5,
+    "curved_len_m": 0.0,
+    "n_curves": 0,
+    "perimeter_m": 30.0,
+    "n_acute_sig": 2,
+    "n_obtuse_sig": 0,
+    "n_reflex_obtuse_sig": 0,
+    "n_reflex_acute_sig": 0,
+    "n_notch": 0,
+    "n_reflex_right": 0,
+    "n_holes": 0,
+    "specials": [
+     [
+      "acute",
+      22.62
+     ],
+     [
+      "acute",
+      67.38
+     ]
+    ],
+    "geometry_class": "polygonal",
+    "geometry_class_inner_curve": "polygonal",
+    "outline_form": "Trapez/Vieleck",
+    "building_shape": "polygonal"
+   }
+  },
+  {
+   "id": "sechseck",
+   "outer": [
+    [
+     12.0,
+     6.0
+    ],
+    [
+     9.0,
+     11.196152
+    ],
+    [
+     3.0,
+     11.196152
+    ],
+    [
+     0.0,
+     6.0
+    ],
+    [
+     3.0,
+     0.803848
+    ],
+    [
+     9.0,
+     0.803848
+    ]
+   ],
+   "expected": {
+    "theta": 0.0,
+    "rect_share": 0.333333347,
+    "rect_share_skew": 0.333333347,
+    "max_oblique_m": 5.999999634,
+    "mrr_short_m": 10.392304634,
+    "mrr_long_m": 11.999999268,
+    "mrr_fill": 0.75,
+    "bbox_w_m": 12.0,
+    "bbox_d_m": 10.392304,
+    "grid_fill": 0.75,
+    "curved_len_m": 0.0,
+    "n_curves": 0,
+    "perimeter_m": 35.999998536,
+    "n_acute_sig": 0,
+    "n_obtuse_sig": 6,
+    "n_reflex_obtuse_sig": 0,
+    "n_reflex_acute_sig": 0,
+    "n_notch": 0,
+    "n_reflex_right": 0,
+    "n_holes": 0,
+    "specials": [
+     [
+      "obtuse",
+      120.0
+     ],
+     [
+      "obtuse",
+      120.0
+     ],
+     [
+      "obtuse",
+      120.0
+     ],
+     [
+      "obtuse",
+      120.0
+     ],
+     [
+      "obtuse",
+      120.0
+     ],
+     [
+      "obtuse",
+      120.0
+     ]
+    ],
+    "geometry_class": "polygonal",
+    "geometry_class_inner_curve": "polygonal",
+    "outline_form": "Trapez/Vieleck",
+    "building_shape": "polygonal"
+   }
+  },
+  {
+   "id": "rechteck-gedreht-30",
+   "outer": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     13.856406,
+     8.0
+    ],
+    [
+     9.356406,
+     15.794229
+    ],
+    [
+     -4.5,
+     7.794229
+    ]
+   ],
+   "expected": {
+    "theta": 30.0,
+    "rect_share": 1.0,
+    "rect_share_skew": 1.0,
+    "max_oblique_m": 0.0,
+    "mrr_short_m": 9.000000317,
+    "mrr_long_m": 15.999999914,
+    "mrr_fill": 0.99999998,
+    "bbox_w_m": 15.999999784,
+    "bbox_d_m": 9.000000547,
+    "grid_fill": 0.999999963,
+    "curved_len_m": 0.0,
+    "n_curves": 0,
+    "perimeter_m": 49.999999836,
+    "n_acute_sig": 0,
+    "n_obtuse_sig": 0,
+    "n_reflex_obtuse_sig": 0,
+    "n_reflex_acute_sig": 0,
+    "n_notch": 0,
+    "n_reflex_right": 0,
+    "n_holes": 0,
+    "specials": [],
+    "geometry_class": "orthogonal",
+    "geometry_class_inner_curve": "orthogonal",
+    "outline_form": "Rechteck",
+    "building_shape": "Punkt"
+   }
+  },
+  {
+   "id": "verschwenkt-4",
+   "outer": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     10.0,
+     0.0
+    ],
+    [
+     15.985384,
+     0.418539
+    ],
+    [
+     15.427333,
+     8.399051
+    ],
+    [
+     10.0,
+     8.0
+    ],
+    [
+     0.0,
+     8.0
+    ]
+   ],
+   "expected": {
+    "theta": 0.0,
+    "rect_share": 0.590194556,
+    "rect_share_skew": 1.0,
+    "max_oblique_m": 7.999999544,
+    "mrr_short_m": 8.25590348,
+    "mrr_long_m": 15.990861484,
+    "mrr_fill": 0.95220628,
+    "bbox_w_m": 15.985384,
+    "bbox_d_m": 8.399051,
+    "grid_fill": 0.936298264,
+    "curved_len_m": 0.0,
+    "n_curves": 0,
+    "perimeter_m": 47.441982826,
+    "n_acute_sig": 0,
+    "n_obtuse_sig": 0,
+    "n_reflex_obtuse_sig": 0,
+    "n_reflex_acute_sig": 0,
+    "n_notch": 0,
+    "n_reflex_right": 0,
+    "n_holes": 0,
+    "specials": [],
+    "geometry_class": "orthogonal",
+    "geometry_class_inner_curve": "orthogonal",
+    "outline_form": "Rechteck",
+    "building_shape": "Riegel"
+   }
+  },
+  {
+   "id": "patio",
+   "outer": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     16.0,
+     0.0
+    ],
+    [
+     16.0,
+     14.0
+    ],
+    [
+     0.0,
+     14.0
+    ]
+   ],
+   "holes": [
+    [
+     [
+      5.0,
+      5.0
+     ],
+     [
+      5.0,
+      9.0
+     ],
+     [
+      11.0,
+      9.0
+     ],
+     [
+      11.0,
+      5.0
+     ]
+    ]
+   ],
+   "expected": {
+    "theta": 0.0,
+    "rect_share": 1.0,
+    "rect_share_skew": 1.0,
+    "max_oblique_m": 0.0,
+    "mrr_short_m": 14.0,
+    "mrr_long_m": 16.0,
+    "mrr_fill": 0.892857143,
+    "bbox_w_m": 16.0,
+    "bbox_d_m": 14.0,
+    "grid_fill": 0.892857143,
+    "curved_len_m": 0.0,
+    "n_curves": 0,
+    "perimeter_m": 80.0,
+    "n_acute_sig": 0,
+    "n_obtuse_sig": 0,
+    "n_reflex_obtuse_sig": 0,
+    "n_reflex_acute_sig": 0,
+    "n_notch": 0,
+    "n_reflex_right": 0,
+    "n_holes": 1,
+    "specials": [],
+    "geometry_class": "orthogonal",
+    "geometry_class_inner_curve": "orthogonal",
+    "outline_form": "Patio",
+    "building_shape": "Hof"
+   }
+  },
+  {
+   "id": "erker-halbkreis",
+   "outer": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     10.0,
+     0.0
+    ],
+    [
+     10.0,
+     8.0
+    ],
+    [
+     7.974335,
+     8.391579
+    ],
+    [
+     7.897777,
+     8.776457
+    ],
+    [
+     7.771639,
+     9.14805
+    ],
+    [
+     7.598076,
+     9.5
+    ],
+    [
+     7.38006,
+     9.826284
+    ],
+    [
+     7.12132,
+     10.12132
+    ],
+    [
+     6.826284,
+     10.38006
+    ],
+    [
+     6.5,
+     10.598076
+    ],
+    [
+     6.14805,
+     10.771639
+    ],
+    [
+     5.776457,
+     10.897777
+    ],
+    [
+     5.391579,
+     10.974335
+    ],
+    [
+     5.0,
+     11.0
+    ],
+    [
+     4.608421,
+     10.974335
+    ],
+    [
+     4.223543,
+     10.897777
+    ],
+    [
+     3.85195,
+     10.771639
+    ],
+    [
+     3.5,
+     10.598076
+    ],
+    [
+     3.173716,
+     10.38006
+    ],
+    [
+     2.87868,
+     10.12132
+    ],
+    [
+     2.61994,
+     9.826284
+    ],
+    [
+     2.401924,
+     9.5
+    ],
+    [
+     2.228361,
+     9.14805
+    ],
+    [
+     2.102223,
+     8.776457
+    ],
+    [
+     2.025665,
+     8.391579
+    ],
+    [
+     2.0,
+     8.0
+    ],
+    [
+     0.0,
+     8.0
+    ]
+   ],
+   "expected": {
+    "theta": 0.0,
+    "rect_share": 0.716317773,
+    "rect_share_skew": 0.74643529,
+    "max_oblique_m": 2.063165724,
+    "mrr_short_m": 10.0,
+    "mrr_long_m": 11.0,
+    "mrr_fill": 0.85898552,
+    "bbox_w_m": 10.0,
+    "bbox_d_m": 11.0,
+    "grid_fill": 0.85898552,
+    "curved_len_m": 8.424400826,
+    "n_curves": 1,
+    "perimeter_m": 39.088796959,
+    "n_acute_sig": 0,
+    "n_obtuse_sig": 1,
+    "n_reflex_obtuse_sig": 0,
+    "n_reflex_acute_sig": 0,
+    "n_notch": 0,
+    "n_reflex_right": 0,
+    "n_holes": 0,
+    "specials": [
+     [
+      "obtuse",
+      100.941
+     ]
+    ],
+    "geometry_class": "gekrümmt",
+    "geometry_class_inner_curve": "orthogonal mit Schrägen",
+    "outline_form": "Bogen",
+    "building_shape": "gekrümmt"
+   }
+  },
+  {
+   "id": "bogenfassade-r15",
+   "outer": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     12.0,
+     0.0
+    ],
+    [
+     13.442084,
+     2.523647
+    ],
+    [
+     12.45663,
+     3.039274
+    ],
+    [
+     11.435678,
+     3.480465
+    ],
+    [
+     10.384843,
+     3.844795
+    ],
+    [
+     9.309901,
+     4.130262
+    ],
+    [
+     8.216762,
+     4.335295
+    ],
+    [
+     7.111436,
+     4.458767
+    ],
+    [
+     6.0,
+     4.5
+    ],
+    [
+     4.888564,
+     4.458767
+    ],
+    [
+     3.783238,
+     4.335295
+    ],
+    [
+     2.690099,
+     4.130262
+    ],
+    [
+     1.615157,
+     3.844795
+    ],
+    [
+     0.564322,
+     3.480465
+    ],
+    [
+     -0.45663,
+     3.039274
+    ],
+    [
+     -1.442084,
+     2.523647
+    ]
+   ],
+   "expected": {
+    "theta": 0.179713,
+    "rect_share": 0.392768527,
+    "rect_share_skew": 0.426083865,
+    "max_oblique_m": 2.906613226,
+    "mrr_short_m": 4.5,
+    "mrr_long_m": 14.884168,
+    "mrr_fill": 0.801759109,
+    "bbox_w_m": 14.884094784,
+    "bbox_d_m": 4.518797335,
+    "grid_fill": 0.798427871,
+    "curved_len_m": 14.458613599,
+    "n_curves": 1,
+    "perimeter_m": 33.384040927,
+    "n_acute_sig": 0,
+    "n_obtuse_sig": 2,
+    "n_reflex_obtuse_sig": 0,
+    "n_reflex_acute_sig": 0,
+    "n_notch": 0,
+    "n_reflex_right": 0,
+    "n_holes": 0,
+    "specials": [
+     [
+      "obtuse",
+      119.745
+     ],
+     [
+      "obtuse",
+      119.745
+     ]
+    ],
+    "geometry_class": "gekrümmt",
+    "geometry_class_inner_curve": "polygonal",
+    "outline_form": "Bogen",
+    "building_shape": "gekrümmt"
+   }
+  },
+  {
+   "id": "kreisbau",
+   "outer": [
+    [
+     16.0,
+     8.0
+    ],
+    [
+     15.901507,
+     9.251476
+    ],
+    [
+     15.608452,
+     10.472136
+    ],
+    [
+     15.128052,
+     11.631924
+    ],
+    [
+     14.472136,
+     12.702282
+    ],
+    [
+     13.656854,
+     13.656854
+    ],
+    [
+     12.702282,
+     14.472136
+    ],
+    [
+     11.631924,
+     15.128052
+    ],
+    [
+     10.472136,
+     15.608452
+    ],
+    [
+     9.251476,
+     15.901507
+    ],
+    [
+     8.0,
+     16.0
+    ],
+    [
+     6.748524,
+     15.901507
+    ],
+    [
+     5.527864,
+     15.608452
+    ],
+    [
+     4.368076,
+     15.128052
+    ],
+    [
+     3.297718,
+     14.472136
+    ],
+    [
+     2.343146,
+     13.656854
+    ],
+    [
+     1.527864,
+     12.702282
+    ],
+    [
+     0.871948,
+     11.631924
+    ],
+    [
+     0.391548,
+     10.472136
+    ],
+    [
+     0.098493,
+     9.251476
+    ],
+    [
+     0.0,
+     8.0
+    ],
+    [
+     0.098493,
+     6.748524
+    ],
+    [
+     0.391548,
+     5.527864
+    ],
+    [
+     0.871948,
+     4.368076
+    ],
+    [
+     1.527864,
+     3.297718
+    ],
+    [
+     2.343146,
+     2.343146
+    ],
+    [
+     3.297718,
+     1.527864
+    ],
+    [
+     4.368076,
+     0.871948
+    ],
+    [
+     5.527864,
+     0.391548
+    ],
+    [
+     6.748524,
+     0.098493
+    ],
+    [
+     8.0,
+     0.0
+    ],
+    [
+     9.251476,
+     0.098493
+    ],
+    [
+     10.472136,
+     0.391548
+    ],
+    [
+     11.631924,
+     0.871948
+    ],
+    [
+     12.702282,
+     1.527864
+    ],
+    [
+     13.656854,
+     2.343146
+    ],
+    [
+     14.472136,
+     3.297718
+    ],
+    [
+     15.128052,
+     4.368076
+    ],
+    [
+     15.608452,
+     5.527864
+    ],
+    [
+     15.901507,
+     6.748524
+    ]
+   ],
+   "expected": {
+    "theta": 4.499986,
+    "rect_share": 0.100000021,
+    "rect_share_skew": 0.100000021,
+    "max_oblique_m": 1.255345789,
+    "mrr_short_m": 15.95067701,
+    "mrr_long_m": 15.95067701,
+    "mrr_fill": 0.787017096,
+    "bbox_w_m": 15.950677646,
+    "bbox_d_m": 15.950677646,
+    "grid_fill": 0.787017033,
+    "curved_len_m": 50.213821119,
+    "n_curves": 1,
+    "perimeter_m": 50.213821119,
+    "n_acute_sig": 0,
+    "n_obtuse_sig": 0,
+    "n_reflex_obtuse_sig": 0,
+    "n_reflex_acute_sig": 0,
+    "n_notch": 0,
+    "n_reflex_right": 0,
+    "n_holes": 0,
+    "specials": [],
+    "geometry_class": "gekrümmt",
+    "geometry_class_inner_curve": "orthogonal",
+    "outline_form": "Bogen",
+    "building_shape": "gekrümmt"
+   }
+  },
+  {
+   "id": "T-form",
+   "outer": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     6.0,
+     0.0
+    ],
+    [
+     6.0,
+     6.0
+    ],
+    [
+     12.0,
+     6.0
+    ],
+    [
+     12.0,
+     12.0
+    ],
+    [
+     -6.0,
+     12.0
+    ],
+    [
+     -6.0,
+     6.0
+    ],
+    [
+     0.0,
+     6.0
+    ]
+   ],
+   "expected": {
+    "theta": 0.0,
+    "rect_share": 1.0,
+    "rect_share_skew": 1.0,
+    "max_oblique_m": 0.0,
+    "mrr_short_m": 12.0,
+    "mrr_long_m": 18.0,
+    "mrr_fill": 0.666666667,
+    "bbox_w_m": 18.0,
+    "bbox_d_m": 12.0,
+    "grid_fill": 0.666666667,
+    "curved_len_m": 0.0,
+    "n_curves": 0,
+    "perimeter_m": 60.0,
+    "n_acute_sig": 0,
+    "n_obtuse_sig": 0,
+    "n_reflex_obtuse_sig": 0,
+    "n_reflex_acute_sig": 0,
+    "n_notch": 2,
+    "n_reflex_right": 2,
+    "n_holes": 0,
+    "specials": [],
+    "geometry_class": "orthogonal",
+    "geometry_class_inner_curve": "orthogonal",
+    "outline_form": "gestuft",
+    "building_shape": "gegliedert"
+   }
+  },
+  {
+   "id": "spitze-45-kopf",
+   "outer": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     20.0,
+     0.0
+    ],
+    [
+     20.0,
+     10.0
+    ],
+    [
+     10.0,
+     10.0
+    ]
+   ],
+   "expected": {
+    "theta": 0.0,
+    "rect_share": 0.738796125,
+    "rect_share_skew": 0.738796125,
+    "max_oblique_m": 14.142135624,
+    "mrr_short_m": 10.0,
+    "mrr_long_m": 20.0,
+    "mrr_fill": 0.75,
+    "bbox_w_m": 20.0,
+    "bbox_d_m": 10.0,
+    "grid_fill": 0.75,
+    "curved_len_m": 0.0,
+    "n_curves": 0,
+    "perimeter_m": 54.142135624,
+    "n_acute_sig": 1,
+    "n_obtuse_sig": 1,
+    "n_reflex_obtuse_sig": 0,
+    "n_reflex_acute_sig": 0,
+    "n_notch": 0,
+    "n_reflex_right": 0,
+    "n_holes": 0,
+    "specials": [
+     [
+      "acute",
+      45.0
+     ],
+     [
+      "obtuse",
+      135.0
+     ]
+    ],
+    "geometry_class": "polygonal",
+    "geometry_class_inner_curve": "polygonal",
+    "outline_form": "Trapez/Vieleck",
+    "building_shape": "polygonal"
+   }
+  },
+  {
+   "id": "keil-schmal",
+   "outer": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     16.0,
+     0.0
+    ],
+    [
+     16.0,
+     9.0
+    ],
+    [
+     3.0,
+     9.0
+    ],
+    [
+     0.0,
+     6.0
+    ]
+   ],
+   "expected": {
+    "theta": 0.0,
+    "rect_share": 0.912056209,
+    "rect_share_skew": 0.912056209,
+    "max_oblique_m": 4.242640687,
+    "mrr_short_m": 9.0,
+    "mrr_long_m": 16.0,
+    "mrr_fill": 0.96875,
+    "bbox_w_m": 16.0,
+    "bbox_d_m": 9.0,
+    "grid_fill": 0.96875,
+    "curved_len_m": 0.0,
+    "n_curves": 0,
+    "perimeter_m": 48.242640687,
+    "n_acute_sig": 0,
+    "n_obtuse_sig": 2,
+    "n_reflex_obtuse_sig": 0,
+    "n_reflex_acute_sig": 0,
+    "n_notch": 0,
+    "n_reflex_right": 0,
+    "n_holes": 0,
+    "specials": [
+     [
+      "obtuse",
+      135.0
+     ],
+     [
+      "obtuse",
+      135.0
+     ]
+    ],
+    "geometry_class": "orthogonal mit Schrägen",
+    "geometry_class_inner_curve": "orthogonal mit Schrägen",
+    "outline_form": "Rechteck",
+    "building_shape": "Punkt"
+   }
+  }
+ ],
+ "sides": [
+  {
+   "on": [],
+   "pattern": "keine",
+   "lage": "innen"
+  },
+  {
+   "on": [
+    1
+   ],
+   "pattern": "einseitig",
+   "lage": "einseitig"
+  },
+  {
+   "on": [
+    3
+   ],
+   "pattern": "einseitig",
+   "lage": "einseitig"
+  },
+  {
+   "on": [
+    1,
+    3
+   ],
+   "pattern": "durchgesteckt",
+   "lage": "durchgesteckt"
+  },
+  {
+   "on": [
+    0,
+    2
+   ],
+   "pattern": "durchgesteckt",
+   "lage": "durchgesteckt"
+  },
+  {
+   "on": [
+    0,
+    1
+   ],
+   "pattern": "Ecke",
+   "lage": "Ecke"
+  },
+  {
+   "on": [
+    1,
+    2
+   ],
+   "pattern": "Ecke",
+   "lage": "Ecke"
+  },
+  {
+   "on": [
+    0,
+    1,
+    3
+   ],
+   "pattern": "dreiseitig",
+   "lage": "dreiseitig"
+  },
+  {
+   "on": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "pattern": "allseitig",
+   "lage": "allseitig"
+  }
+ ],
+ "exposure": [
+  {
+   "fac": [
+    12.0,
+    0.0,
+    12.0,
+    0.0
+   ],
+   "extent": [
+    10.0,
+    12.0
+   ],
+   "on": [
+    0,
+    2
+   ]
+  },
+  {
+   "fac": [
+    1.9,
+    10.0,
+    0.0,
+    10.0
+   ],
+   "extent": [
+    10.0,
+    8.0
+   ],
+   "on": [
+    1,
+    3
+   ]
+  },
+  {
+   "fac": [
+    2.5,
+    10.0,
+    0.0,
+    0.0
+   ],
+   "extent": [
+    10.0,
+    12.0
+   ],
+   "on": [
+    1
+   ]
+  },
+  {
+   "fac": [
+    3.0,
+    3.0,
+    3.0,
+    3.0
+   ],
+   "extent": [
+    12.0,
+    12.0
+   ],
+   "on": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  {
+   "fac": [
+    2.0,
+    2.4,
+    0.0,
+    0.0
+   ],
+   "extent": [
+    9.6,
+    8.0
+   ],
+   "on": [
+    0,
+    1
+   ]
+  }
+ ],
+ "binCases": [
+  {
+   "feature": "depth_m",
+   "v": 5.0,
+   "label": "flach"
+  },
+  {
+   "feature": "depth_m",
+   "v": 7.999,
+   "label": "flach"
+  },
+  {
+   "feature": "depth_m",
+   "v": 8.0,
+   "label": "mitteltief"
+  },
+  {
+   "feature": "depth_m",
+   "v": 11.9,
+   "label": "mitteltief"
+  },
+  {
+   "feature": "depth_m",
+   "v": 12.0,
+   "label": "tief"
+  },
+  {
+   "feature": "depth_m",
+   "v": 15.99,
+   "label": "tief"
+  },
+  {
+   "feature": "depth_m",
+   "v": 16.0,
+   "label": "sehr tief"
+  },
+  {
+   "feature": "depth_m",
+   "v": 22.0,
+   "label": "sehr tief"
+  },
+  {
+   "feature": "frontage_m",
+   "v": 4.0,
+   "label": "schmal"
+  },
+  {
+   "feature": "frontage_m",
+   "v": 6.0,
+   "label": "mittel"
+  },
+  {
+   "feature": "frontage_m",
+   "v": 9.99,
+   "label": "mittel"
+  },
+  {
+   "feature": "frontage_m",
+   "v": 10.0,
+   "label": "breit"
+  },
+  {
+   "feature": "frontage_m",
+   "v": 15.0,
+   "label": "sehr breit"
+  },
+  {
+   "feature": "frontage_m",
+   "v": 30.0,
+   "label": "sehr breit"
+  }
+ ]
+}

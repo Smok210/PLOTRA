@@ -1,0 +1,742 @@
+/**
+ * Stage composition S0–S19 (module-contracts §4.9, architektur-generator §3, §4.19, §7.3). Owner: A7.
+ *
+ *  prepare()        S0 profile · S1 plate · S2 precheck · S3 skeletons            (worker 0, broadcast)
+ *  solveSkeleton()  S4–S18 for ONE skeleton (one worker job)                     (any worker)
+ *  finalizeResult() merge in jobKey order + S19 selection                         (orchestrator / generateSync)
+ *  generateSync()   reference runner: one thread, same results as the pool (§7 determinism guarantee 1)
+ *
+ * Determinism: no clock, no Math.random. Context seeds come from the contexts themselves (deriveSeed(input.seed,
+ * cacheKey), set by gen/floor), so a memo hit is bit-identical to a recomputation. Results of different jobs are
+ * only combined in finalizeResult(), sorted by jobKey. Time only enters through the injected SafetyBrake.
+ */
+import type {
+  Candidate, DecisionPath, DeriveResult, DetailedFloor, FloorAssembly, FloorGraph, FloorPlan, GenInput, GenResult, GenStats, Id,
+  LibraryCertification, PreparedGeneration, ProjectOptions, Rejection, ResolvedProfileData, ShaftPlan, Skeleton, SkeletonJobResult, SlotPartition,
+  TraceStep, Typology, Unit, UnitGraphs, UnitMetrics, Variant, WorkerInitData,
+} from '@/model';
+import {
+  InvariantError, aggregateRejections, byKey, hash64Hex, hashHex, m2, makeId, rejection, resolveBudget, resolveProjectOptions, shaftSeated,
+  roundScore, safetyBrake, stableSortBy, trace, withRelaxation, type SafetyBrake,
+} from '@/core';
+import { areaMm2, bboxOf, fluchtNearMisses, invertT, partyWallLines } from '@/geom';
+import { evaluateRules, profileView, resolveProfile, resolveProfileForInput } from '@/rules';
+import { attachUnitGraphs, buildFloorGraph, certifyLibrary, escapeDistances } from '@/graph';
+import {
+  addOwnWetShafts, analysePlate, buildSlotContexts, calibrateKNet, canonicalizeContext, enumerateSkeletons, partitionSkeleton, planShafts, planShaftsAtWet, slotBanKey,
+  precheck,
+} from '@/gen/floor';
+import { activeLibrary, alignCost, deriveUnit, mapHints, OWN_SHAFT, withAlignHints, type AlignHint } from '@/gen/unit';
+import { deriveReference, referenceMemoTag, withReferences } from '@/gen/reference';
+
+/** test hook: truly cold runs also need the module-level deriveUnit memo dropped (gen/unit) */
+export { resetDeriveMemo } from '@/gen/unit';
+import { assembleFloor, canonicalToFloor, toFloorFrame, type DerivedSlot } from '@/gen/assemble';
+import { detailFloor } from '@/gen/detail';
+import { computeMetrics, resolveWeights, scoreVariant, selectVariants, type SelectOptions } from '@/score';
+
+// =====================================================================================================================
+// caches
+// =====================================================================================================================
+
+export interface PipelineCaches {
+  /**
+   * key = deriveMemoKey(): SlotContext.cacheKey (contains the profile subset hash) + budget hash + context seed –
+   * everything deriveUnit reads, so a warm cache never changes a result (§7 guarantee 2).
+   */
+  derive: Map<string, DeriveResult>;
+  /** key = profile hash */
+  library: Map<string, LibraryCertification>;
+}
+
+/**
+ * Upper bound of the per-worker derive memo (review round 2: the memo key contains the seed and the budget hash,
+ * so every new seed / outline / effort added a full set of entries – ≈ 1,5 MB per G4 run and worker, never freed).
+ * A cache hit is bit-identical to recomputation, so eviction never changes a result.
+ */
+export const DERIVE_MEMO_MAX = 2000;
+
+/** Map with least-recently-used eviction above `max` entries (get() refreshes an entry). */
+export class BoundedMap<K, V> extends Map<K, V> {
+  constructor(readonly max: number) {
+    super();
+  }
+
+  override get(k: K): V | undefined {
+    if (!super.has(k)) return undefined;
+    const v = super.get(k) as V;
+    super.delete(k);
+    super.set(k, v);
+    return v;
+  }
+
+  override set(k: K, v: V): this {
+    if (super.has(k)) super.delete(k);
+    super.set(k, v);
+    while (this.size > this.max) {
+      const oldest = this.keys().next();
+      if (oldest.done) break;
+      super.delete(oldest.value);
+    }
+    return this;
+  }
+}
+
+export function newCaches(): PipelineCaches {
+  return { derive: new BoundedMap<string, DeriveResult>(DERIVE_MEMO_MAX), library: new BoundedMap<string, LibraryCertification>(8) };
+}
+
+/**
+ * Library certification for a profile, memoised per profile hash and – RFC 011 §2.4 – the option „Durchgangszimmer
+ * vermeiden“ (off ⇒ instances with pass-through individual rooms are certified too), RFC 012 „Datenmuster“ and
+ * RFC 013 „Vorlagenvarianten“ (S7/S8, once per worker and key).
+ */
+export function libraryFor(init: WorkerInitData, profile: ResolvedProfileData, caches: PipelineCaches, options?: ProjectOptions): LibraryCertification {
+  const relaxed = options?.avoidPassThrough === false;
+  // RFC 012: the option „Datenmuster (ungeprüft, Vorschau)“ certifies the library with the mined candidates
+  const preview = options?.dataPatternsPreview === true;
+  // RFC 013: the option „Vorlagenvarianten“ adds the instances of the enabled template variants ('aus' ≡ absent)
+  const tv = options?.templateVariants !== undefined && options.templateVariants !== 'aus' ? options.templateVariants : undefined;
+  const key = `${profile.hash}${relaxed ? '|pt' : ''}${preview ? '|dp' : ''}${tv ? `|tv:${tv}` : ''}`;
+  const hit = caches.library.get(key);
+  if (hit) return hit;
+  const lib = certifyLibrary(activeLibrary(options), init.rules, profileView(profile), {
+    ...(relaxed ? { avoidPassThrough: false } : {}),
+    ...(tv ? { templateVariants: tv } : {}),
+  });
+  caches.library.set(key, lib);
+  return lib;
+}
+
+/** Authoring errors of the pattern library against the default profile (SN, standard) – worker init. */
+export function initLibraryErrors(init: WorkerInitData, caches: PipelineCaches): Rejection[] {
+  const profile = resolveProfile(init.rules, init.stateProfiles, { state: 'SN', funding: 'SN', mode: 'standard' });
+  return libraryFor(init, profile, caches).errors;
+}
+
+/**
+ * Memo key of one deriveUnit call: the context key alone is not enough, because the derivation also depends on the
+ * budget (derivationsPerContext, maxExpansionsPerContext, maxRepairNodes, maxPolishSweeps) and on the context seed
+ * (deriveSeed(input.seed, cacheKey)). Worker caches survive generate() calls with a different effort or seed.
+ */
+export function deriveMemoKey(cacheKey: string, budget: PreparedGeneration['budget'], seed: number, options?: ProjectOptions): string {
+  // RFC 011: the RESOLVED options enter the key (absent ≡ explicit defaults ⇒ same key)
+  return `${cacheKey}|${hashHex([budget])}|${seed}|${hashHex([options ?? resolveProjectOptions(undefined)])}`;
+}
+
+// =====================================================================================================================
+// S0–S3
+// =====================================================================================================================
+
+/** S0–S3: profile, plate, precheck, skeletons. precheck.ok = false ⇒ no skeletons (the result explains why). */
+export function prepare(input: GenInput, init: WorkerInitData, token: number): PreparedGeneration {
+  const profile = resolveProfileForInput(init, input);
+  const P = profileView(profile);
+  const budget = resolveBudget(input.effort, input.budgetOverride);
+  const plate = analysePlate(input, P);
+  const pre = precheck(plate, input, P);
+  let skeletons: Skeleton[] = [];
+  let rejections: Rejection[] = [];
+  if (pre.ok) {
+    const r = enumerateSkeletons(plate, pre, P, input, budget);
+    skeletons = r.skeletons;
+    rejections = r.rejections;
+  }
+  return { token, input, inputHash: hashHex(input), budget, profile, plate, precheck: pre, skeletons, rejections };
+}
+
+/**
+ * Job keys of all skeletons, in skeleton order: 'sk/<skeleton.key>' (duplicates get '#<n>').
+ * Used identically by generateSync and the orchestrator so that merging is independent of the runner.
+ */
+export function jobKeys(prep: PreparedGeneration): string[] {
+  const seen = new Map<string, number>();
+  return prep.skeletons.map((sk) => {
+    const base = `sk/${sk.key}`;
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    return n === 0 ? base : `${base}#${n}`;
+  });
+}
+
+export function jobKeyOf(prep: PreparedGeneration, skeletonId: Id): string {
+  const i = prep.skeletons.findIndex((s) => s.id === skeletonId);
+  if (i < 0) throw new InvariantError(`Skelett ${skeletonId} nicht in der vorbereiteten Generierung`);
+  return jobKeys(prep)[i] as string;
+}
+
+// =====================================================================================================================
+// S4–S18 for one skeleton
+// =====================================================================================================================
+
+const KNET_DEVIATION = 0.05;
+/** circulation share (Diele + Flur axis area / unit axis area) of a placed unit */
+function circShareOf(rooms: readonly { type: string; rects: readonly { x0: number; y0: number; x1: number; y1: number }[] }[]): number {
+  const a = (r: (typeof rooms)[number]) => r.rects.reduce((s, q) => s + (q.x1 - q.x0) * (q.y1 - q.y0), 0);
+  const total = rooms.reduce((s, r) => s + a(r), 0);
+  return total > 0 ? rooms.filter((r) => r.type === 'DIELE' || r.type === 'FLUR').reduce((s, r) => s + a(r), 0) / total : 0;
+}
+/**
+ * A unit re-derived around a moved shaft may not turn into a corridor plan: its circulation share stays below
+ * max(WET_CIRC_MAX, base share + WET_CIRC_GROWTH). 0,25 = s_circ p90 band of the benchmark; at 0,20 / +0 most BY
+ * wet plans of G2/G3 were lost (their default units already have 0,17–0,26). [ANNAHME BKG-H, round 2]
+ */
+const WET_CIRC_MAX = 0.25;
+const WET_CIRC_GROWTH = 0.1;
+
+/**
+ * true if every slot served by a shaft that is not in `base` has a Bad or WC touching that shaft (≤ 250 mm) and did
+ * not grow its circulation beyond max(WET_CIRC_MAX, base share + WET_CIRC_GROWTH) – a 30,7-m² Diele (share 0,31) in
+ * G5/BY 'wohnkueche' bought the bath at the shaft (round 2).
+ */
+function movedShaftsUsed(asm: FloorAssembly, base: ShaftPlan, basePlaced: FloorAssembly['placed']): boolean {
+  const key = (r: { x0: number; y0: number; x1: number; y1: number }) => `${r.x0},${r.y0},${r.x1},${r.y1}`;
+  const old = new Set(base.shafts.map((s) => key(s.rect)));
+  const gap = (a: { x0: number; y0: number; x1: number; y1: number }, b: typeof a) =>
+    Math.max(0, b.x0 - a.x1, a.x0 - b.x1) + Math.max(0, b.y0 - a.y1, a.y0 - b.y1);
+  for (const sh of asm.shaftPlan.shafts) {
+    if (old.has(key(sh.rect))) continue;
+    for (const id of sh.servesSlotIds) {
+      const p = asm.placed.find((x) => x.slotId === id);
+      if (!p) continue;
+      const wet = p.roomsLocal.filter((r) => r.type === 'BAD' || r.type === 'WC').flatMap((r) => r.rects);
+      if (!wet.some((q) => gap(q, sh.rect) <= 250)) return false;
+      if (!shaftSeated(sh.rect, p.roomsLocal)) return false;
+      const was = basePlaced.find((x) => x.slotId === id);
+      if (circShareOf(p.roomsLocal) > Math.max(WET_CIRC_MAX, (was ? circShareOf(was.roomsLocal) : 0) + WET_CIRC_GROWTH) + 1e-9) return false;
+    }
+  }
+  return true;
+}
+
+/** an assembly with a unit whose Tageslichtbad waits for a shaft of its own (gen/unit OWN_SHAFT) */
+function hasOwnShaft(asm: FloorAssembly): boolean {
+  return asm.placed.some((p) => isProvisional(p.derivation));
+}
+
+function isProvisional(d: { costTerms: Record<string, number> }): boolean {
+  return d.costTerms[OWN_SHAFT] !== undefined;
+}
+
+/** Wall lines of the neighbours at the shared walls of `slotId` (floor frame, geom/fluchten.ts). */
+function neighbourLines(part: SlotPartition, slotId: Id, placed: readonly FloorAssembly['placed'][number][]): AlignHint[] {
+  const slot = part.slots.find((s) => s.id === slotId);
+  if (!slot) return [];
+  return partyWallLines(slot.rects, placed.filter((q) => q.slotId !== slotId).flatMap((q) => q.roomsLocal.flatMap((r) => r.rects)));
+}
+
+/** sweeps of the wall-line refinement (each slot against the current choice of its neighbours) */
+const ALIGN_SWEEPS = 1;
+/** deterministic work cap of the wall-line refinement per partition pass [ANNAHME BKG-H] */
+const ALIGN_MAX_PARTITIONS = 12;
+
+/**
+ * Wandfluchten über Wohnungsgrenzen (Nutzer 03.11.2026): starting from the best assembly, every slot is derived once
+ * more against the wall lines of its neighbours (gen/unit align.ts: snap + cost term 'align'); all derivations of the
+ * slot – the regular ones and the aligned ones – then carry the misalignment against these lines in their cost, and
+ * the floor beam chooses again. Without neighbour lines or new derivations the input is returned unchanged.
+ */
+function alignDerived(
+  asm: FloorAssembly, part: SlotPartition, derived: readonly DerivedSlot[], derive: (ctx: DerivedSlot['ctx'], patternIds: ReadonlySet<string>) => DeriveResult | null,
+): DerivedSlot[] | null {
+  const cur = new Map(asm.placed.map((p) => [p.slotId, p]));
+  const aug = new Map<Id, DeriveResult['derivations']>();
+  for (let sweep = 0; sweep < ALIGN_SWEEPS; sweep++) {
+    let changed = false;
+    for (const d of derived) {
+      const slot = part.slots.find((x) => x.id === d.ctx.slotId);
+      const now = cur.get(d.ctx.slotId);
+      if (!slot || !now || !d.result.derivations.length) continue;
+      const lines = neighbourLines(part, slot.id, [...cur.values()]);
+      // only a unit that ends beside a neighbour line is derived again (work: one extra derivation per such slot)
+      if (!lines.length || !fluchtNearMisses(now.roomsLocal.flatMap((r) => r.rects), lines, bboxOf(slot.rects))) continue;
+      const toCanon = invertT(canonicalToFloor(d.ctx));
+      // again with the patterns of the slot's derivations only (zone search and fallbacks are not repeated)
+      const res = derive(withAlignHints(canonicalizeContext(d.ctx), mapHints(toCanon, lines)), new Set(d.result.derivations.map((x) => x.patternId)));
+      if (!res) continue;
+      const box = bboxOf(slot.rects);
+      // aligned derivations get ids of their own (derive ids count per context); equal geometry of the same pattern is
+      // dropped (copies of a pattern keep their own derivation, so ties between them stay as without hints)
+      const keyOf = (x: DeriveResult['derivations'][number]) => `${x.patternId}|${hashHex(x.rooms)}`;
+      const seen = new Set<string>(d.result.derivations.map(keyOf));
+      const fresh = res.derivations.filter((x) => !isProvisional(x) && !seen.has(keyOf(x)) && seen.add(keyOf(x)) !== undefined)
+        .map((x) => ({ ...x, id: makeId('der', x.id, 'flucht', hashHex(x.rooms)) }));
+      const all = [...d.result.derivations, ...fresh];
+      const adjusted = all.map((x) => {
+        const ac = roundScore(alignCost(toFloorFrame(x, d.ctx).flatMap((r) => r.rects), lines, box));
+        return { ...x, cost: roundScore(x.cost - (x.costTerms['align'] ?? 0) + ac), costTerms: { ...x.costTerms, align: ac } };
+      });
+      aug.set(slot.id, adjusted);
+      // ties keep the derivation order of gen/unit (stable sort; copies of a pattern stay behind/before as derived)
+      const best = [...adjusted].sort((a, b) => a.cost - b.cost)[0];
+      if (best && best.id !== now.derivation.id) {
+        cur.set(slot.id, { ...now, derivation: best, roomsLocal: toFloorFrame(best, d.ctx) });
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  if (!aug.size) return null;
+  return derived.map((d) => {
+    const a = aug.get(d.ctx.slotId);
+    return a ? { ...d, result: { ...d.result, derivations: a } } : d;
+  });
+}
+
+/** Wandfluchten: re-derivations without a pinned bath shaft per partition (work cap, the safety brake must not hit) */
+const ALIGN_FREE_MAX = 2;
+
+/** wet-led shaft plans per partition: first plan from the default plan, then follow the moved baths once more */
+const WET_ROUNDS = 2;
+/**
+ * Deterministic cap on the wet-led plans of one partition (Fixer round 1, review Phase B): the default and the
+ * access-end plan each start a chain (WET_ROUNDS) and a chain may retry with kept slots – without a cap the work of
+ * one skeleton job grew until the wall-clock safety brake cut it, so the variants depended on machine speed and
+ * worker count. 3 = one chain with its follow-up round and one retry. [ANNAHME BKG-H]
+ */
+const MAX_WET_PLANS = 3;
+
+function emptyStats(): Required<Pick<GenStats, 'partitions' | 'unitContexts' | 'cacheHits' | 'expansions' | 'repairNodes' | 'derivations' | 'fallbackDerivations' | 'candidates'>> {
+  return { partitions: 0, unitContexts: 0, cacheHits: 0, expansions: 0, repairNodes: 0, derivations: 0, fallbackDerivations: 0, candidates: 0 };
+}
+
+function typologyOfSlot(sk: Skeleton, armId: Id | null): Typology | undefined {
+  if (armId !== null && sk.typologyByArm[armId]) return sk.typologyByArm[armId];
+  const keys = Object.keys(sk.typologyByArm).sort();
+  return keys.length ? sk.typologyByArm[keys[0] as string] : undefined;
+}
+
+/** true if any common key of the two k_net tables differs by more than 5 % (S13). */
+function kNetDeviates(used: Record<string, number>, calibrated: Record<string, number>): boolean {
+  for (const k of Object.keys(calibrated).sort()) {
+    const a = used[k];
+    const b = calibrated[k];
+    if (a === undefined || b === undefined || a <= 0) continue;
+    if (Math.abs(b - a) / a > KNET_DEVIATION) return true;
+  }
+  return false;
+}
+
+/**
+ * S4–S18 for one skeleton (binding order: module-contracts §4.9). Throws InvariantError if a realised access
+ * graph differs from its certified instance (GED ≠ 0) – that is a programming error, not a finding.
+ */
+/** Retry rounds of the partitioning with failed slot × type combinations banned (solveSkeleton). */
+const BAN_ROUNDS = 4;
+
+export function solveSkeleton(
+  prep: PreparedGeneration, init: WorkerInitData, skeletonId: Id, caches: PipelineCaches, brake: SafetyBrake,
+): SkeletonJobResult {
+  const jobKey = jobKeyOf(prep, skeletonId);
+  const sk = prep.skeletons.find((s) => s.id === skeletonId) as Skeleton;
+  const input = prep.input;
+  const P = profileView(prep.profile);
+  const budget = prep.budget;
+  const plate = prep.plate;
+  const options = resolveProjectOptions(input.options);
+  const lib = libraryFor(init, prep.profile, caches, options);
+  const weights = resolveWeights(init.rules, input.preset, input.weightsOverride);
+  const stats = emptyStats();
+  const rejections: Rejection[] = [];
+  const candidates: Candidate[] = [];
+  const seenIds = new Set<Id>();
+  const kNetSamples: Parameters<typeof calibrateKNet>[0] = [];
+  let aborted = false;
+
+  // C-H8 reach of Bad/WC (mm): beyond it a wet room gets a shaft of its own (addOwnWetShafts)
+  const reachWC = Math.round(P.get('design.shaftMaxDist').WC * 1000);
+  // slot geometry × type without any layout (slotBanKey): banned in the retry partitioning below
+  const failedSlots = new Set<string>();
+  const runPartitions = (parts: SlotPartition[], pass: 1 | 2): void => {
+    // Wandfluchten: the refinement runs on the first ALIGN_MAX_PARTITIONS partitions of a pass (DP order = cost order)
+    let aligned = 0;
+    for (const part of parts) {
+      stats.partitions++;
+      // shaft plans: the default plan, plus the access-end plan when it differs (Laubengang/Mittelgang, D5)
+      const sp0 = planShafts(part, sk, plate, P);
+      const spA = planShafts(part, sk, plate, P, 'access');
+      const plans: ShaftPlan[] = spA.id === sp0.id ? [sp0] : [sp0, spA];
+      const basePlans = plans.length;
+      let freed = 0;
+      const wetInfo = new Map<Id, { base: ShaftPlan; placed: FloorAssembly['placed']; keep: Set<Id>; depth: number }>();
+      for (let pi = 0; pi < plans.length; pi++) {
+        // safety brake also between the shaft plans of a partition (Fixer round 1: it was only checked after all plans)
+        if (pi > 0 && brake.hit()) {
+          aborted = true;
+          break;
+        }
+        const sp = plans[pi] as ShaftPlan;
+        const ctxs = buildSlotContexts(part, sk, sp, plate, P.track('slotContext'), input.seed);
+        const derived: DerivedSlot[] = [];
+        // Fixer round 1 (G1 < 5 s): a default / access-end plan with a slot without any layout cannot be assembled –
+        // the remaining slots are not derived (≈ 80 % of the work of G1 job 0 went into such partitions). Wet-led
+        // plans derive every slot: their failing slots decide the retry with kept shafts (`keep` below).
+        const stopOnFail = !wetInfo.has(sp.id);
+        let failed = false;
+        for (const c of ctxs) {
+          if (failed && stopOnFail) break;
+          stats.unitContexts++;
+          // RFC 014 U4: the key carries the reference library version when the reference mode is on
+          const memoKey = deriveMemoKey(c.cacheKey, budget, c.seed, options) + referenceMemoTag(options);
+          const hit = caches.derive.get(memoKey);
+          let result: DeriveResult;
+          if (hit) {
+            stats.cacheHits++;
+            result = hit;
+          } else {
+            const cc = canonicalizeContext(c);
+            result = deriveUnit(cc, activeLibrary(options), lib, P, budget, options);
+            // RFC 014 U4 (Referenzmodus, interner Testgenerator): adapted Swiss reference units compete with the
+            // pattern/zone layouts of the slot (no library loaded or option off ⇒ result unchanged)
+            if (options.referenceMode) result = withReferences(result, deriveReference(cc, lib, P, budget, options, init.rules.referenceMode));
+            caches.derive.set(memoKey, result);
+            stats.expansions += result.stats.expansions;
+            stats.repairNodes += result.stats.repairNodes;
+          }
+          // rejections are reported on hits too, so that counts do not depend on cache warmth (worker count)
+          rejections.push(...result.rejections);
+          stats.derivations += result.derivations.length;
+          stats.fallbackDerivations += result.derivations.filter((d) => d.synthesizer === 'generic' || d.synthesizer === 'search').length;
+          derived.push({ ctx: c, result });
+          if (!result.derivations.length) failed = true;
+        }
+        // Bürovorgabe 02.11.2026 (Tageslichtbad mit eigenem Schacht): provisional layouts (OWN_SHAFT, the bath waits for a
+        // shaft of its own, C-H8 'shaftReach' would fail) never take part in a final floor – they only seed the wet-led plan
+        const clean = derived.map((d) => (d.result.derivations.some(isProvisional) ? { ...d, result: { ...d.result, derivations: d.result.derivations.filter((x) => !isProvisional(x)) } } : d));
+        const cleanFailed = failed || clean.some((d) => d.result.derivations.length === 0);
+        const asms = cleanFailed ? [] : assembleFloor(sk, part, sp, plate, clean, P, budget);
+        // Wandfluchten über Wohnungsgrenzen: the best assembly is refined against the neighbours' wall lines
+        const alignedSlots = asms[0] && aligned < ALIGN_MAX_PARTITIONS ? alignDerived(asms[0], part, clean, (cc, ids) => {
+          const pats = activeLibrary(options).filter((p) => ids.has(p.id));
+          return pats.length ? deriveUnit(cc, pats, lib, P, budget, options) : null;
+        }) : null;
+        if (alignedSlots) aligned++;
+        // the aligned assemblies lead; the assemblies without the refinement stay behind them (variety: the floor beam of
+        // the aligned slots may drop combinations the default beam kept, e.g. a copy of a pattern with an equal layout)
+        const sigOf = (a: FloorAssembly) => a.placed.map((p) => p.derivation.id).join('|');
+        const asmsA = alignedSlots ? (() => {
+          const al = assembleFloor(sk, part, sp, plate, alignedSlots, P, budget);
+          const seenA = new Set(al.map(sigOf));
+          return [...al, ...asms.filter((a) => !seenA.has(sigOf(a)))];
+        })() : asms;
+        // wet-led shaft plans (D5 "Bad am Schacht", the shaft follows the bath): from the best assembly of the default
+        // (and access-end) plan every bath that misses its shaft gets one; the units are derived again around it and compete with the
+        // default plan. Followed once more (WET_ROUNDS); slots without a layout around a new shaft keep the base one.
+        const failing = clean.filter((d) => d.result.derivations.length === 0).map((d) => d.ctx.slotId);
+        const info = wetInfo.get(sp.id);
+        const follow = (base: ShaftPlan, placed: FloorAssembly['placed'], depth: number, keep: Set<Id> = new Set()): void => {
+          // deterministic work cap (Fixer round 1): at most MAX_WET_PLANS wet-led re-derivations per partition
+          if (plans.length - basePlans >= MAX_WET_PLANS) return;
+          const spW = planShaftsAtWet(part, sk, base, placed, keep);
+          if (spW && !plans.some((q) => q.id === spW.id)) {
+            plans.push(spW);
+            wetInfo.set(spW.id, { base, placed, keep, depth });
+          }
+        };
+        // the shafts follow the aligned assembly (Wandfluchten): a bath or WC moved onto a neighbour line gets its shaft there
+        const lead = asmsA[0] ?? asms[0];
+        if (!info && lead) follow(sp, lead.placed, 1); // default and access-end plan
+        else if (info && lead && info.depth < WET_ROUNDS) follow(sp, lead.placed, info.depth + 1);
+        else if (info && !asms.length) {
+          const keep = new Set([...info.keep, ...failing]);
+          if (keep.size > info.keep.size) follow(info.base, info.placed, info.depth, keep);
+        }
+        // the best assembly with a provisional unit is followed as well: only the wet-led plan gives its Tageslichtbad
+        // the shaft of its own (planShaftsAtWet); the units are then derived around it like every wet-led plan
+        if (!failed && (!info || info.depth < WET_ROUNDS) && derived.some((d) => d.result.derivations.some(isProvisional))) {
+          const own = assembleFloor(sk, part, sp, plate, derived, P, budget).find(hasOwnShaft);
+          if (own) follow(sp, own.placed, info ? info.depth + 1 : 1);
+        }
+        // Wandfluchten (Nutzer 03.11.2026 „Fluchten vor Mix“, the shaft follows): a unit that still ends beside a
+        // neighbour line because its own bath shaft (kind 'unit', serving only it) pins the wet rooms is derived again
+        // without that shaft; the wet-led plan then gives the aligned bath a shaft of its own
+        // (work: at most ALIGN_FREE_MAX re-derivations per partition)
+        if (alignedSlots && asmsA[0] && (!info || info.depth < WET_ROUNDS)) {
+          const lead0 = asmsA[0];
+          for (const d of alignedSlots) {
+            const id = d.ctx.slotId;
+            const slot = part.slots.find((x) => x.id === id);
+            const now = lead0.placed.find((x) => x.slotId === id);
+            if (!slot || !now) continue;
+            const lines = neighbourLines(part, id, lead0.placed);
+            const box = bboxOf(slot.rects);
+            if (!lines.length || !fluchtNearMisses(now.roomsLocal.flatMap((r) => r.rects), lines, box)) continue;
+            const pinned = sp.shafts.filter((sh) => sh.kind === 'unit' && sh.servesSlotIds.length === 1 && sh.servesSlotIds[0] === id);
+            if (!pinned.length || freed >= ALIGN_FREE_MAX) continue;
+            freed++;
+            const spX: ShaftPlan = { ...sp, id: makeId(sp.id, 'frei', id), shafts: sp.shafts.filter((sh) => !pinned.includes(sh)) };
+            const cX = buildSlotContexts(part, sk, spX, plate, P.track('slotContext'), input.seed).find((c) => c.slotId === id);
+            if (!cX) continue;
+            const ids = new Set(d.result.derivations.map((x) => x.patternId));
+            const pats = activeLibrary(options).filter((q) => ids.has(q.id));
+            if (!pats.length) continue;
+            const res = deriveUnit(withAlignHints(canonicalizeContext(cX), mapHints(invertT(canonicalToFloor(cX)), lines)), pats, lib, P, budget, options);
+            const best = res.derivations
+              .map((x) => ({ x, rooms: toFloorFrame(x, cX) }))
+              .map((y) => ({ ...y, miss: fluchtNearMisses(y.rooms.flatMap((r) => r.rects), lines, box) }))
+              .sort((a, b) => a.miss - b.miss || a.x.cost - b.x.cost || (a.x.id < b.x.id ? -1 : a.x.id > b.x.id ? 1 : 0))[0];
+            if (!best || best.miss >= fluchtNearMisses(now.roomsLocal.flatMap((r) => r.rects), lines, box)) continue;
+            follow(spX, lead0.placed.map((q) => (q.slotId === id ? { ...q, derivation: best.x, roomsLocal: best.rooms } : q)), info ? info.depth + 1 : 1);
+          }
+        }
+        if (asms.length === 0) {
+          const empty = derived.filter((d) => d.result.derivations.length === 0).map((d) => d.ctx.slotId);
+          for (const id of empty) {
+            const sl = part.slots.find((x) => x.id === id);
+            if (sl) failedSlots.add(slotBanKey(sl.unitType, sl.rects));
+          }
+          rejections.push(rejection('assemble', part.id, 'ASSEMBLE', empty.length
+            ? `Keine vollständige Geschossbelegung: ${empty.length} Wohnung(en) ohne zulässigen Grundriss`
+            : 'Keine vollständige Geschossbelegung gefunden', { measured: empty.length }));
+        }
+        // a wet-led plan is only kept where its moved shafts are used: every unit with a new shaft has its Bad/WC at
+        // it (otherwise the unit would carry a dead shaft, and the golden wetAtShaft check fails – G5, round 2) and
+        // did not become a corridor plan (WET_CIRC_MAX)
+        const usable = info ? asmsA.filter((asm) => movedShaftsUsed(asm, info.base, info.placed)) : asmsA;
+        for (const asm0 of usable) {
+          // Nutzer 03.11.2026: a Bad/WC off the shafts gets a shaft of its own (the layout stays, the bath goes round it)
+          const own = addOwnWetShafts(part, sk, asm0.shaftPlan, asm0.placed, reachWC);
+          const asm: FloorAssembly = own
+            ? { ...asm0, shaftPlan: own.shaftPlan, placed: asm0.placed.map((p) => ({ ...p, roomsLocal: own.roomsBySlot.get(p.slotId) ?? p.roomsLocal })), trace: [...asm0.trace, ...own.shaftPlan.trace.slice(-1)] }
+            : asm0;
+          // RFC 014 U4: a floor with an adapted reference unit (layout from outside the grammar) that cannot be detailed
+          // with GED = 0 is dropped with a rejection instead of failing the job; without reference units unchanged
+          const withRef = asm.placed.some((p) => p.derivation.patternId.startsWith('REF:'));
+          let detailed: { df: DetailedFloor; ug: Record<Id, UnitGraphs>; fg: FloorGraph; esc: ReturnType<typeof escapeDistances> };
+          try {
+            const df = detailFloor(asm, lib, P);
+            const ug = attachUnitGraphs(df, P);
+            const fg = buildFloorGraph(df);
+            const esc = escapeDistances(df, fg);
+            for (const u of df.units) {
+              const g = ug[u.id];
+              if (!g || !g.fidelity.equalToCertified) {
+                throw new InvariantError(
+                  `GED ≠ 0: Wohnung ${u.id} (${u.patternId}) weicht von der zertifizierten Instanz ab` +
+                    (g ? ` – fehlend [${g.fidelity.missingEdges.join(', ')}], zusätzlich [${g.fidelity.extraEdges.join(', ')}]` : ' – kein Graph'),
+                );
+              }
+            }
+            detailed = { df, ug, fg, esc };
+          } catch (e) {
+            if (!(e instanceof InvariantError)) throw e;
+            if (withRef) {
+              rejections.push(rejection('detail', part.id, 'REFERENCE', `Geschoss mit Wohnung nach Schweizer Vorbild nicht detaillierbar – verworfen (${e.message})`));
+              continue;
+            }
+            // Integrator round 1 (Phase E): a floor whose detailing realises another access graph than the certified
+            // instance (GED ≠ 0, e.g. Refit Kopfbau NB-kopf-4091) is dropped with a rejection instead of aborting the
+            // whole run – the cause stays visible in the rejections (root cause open: door realisation in gen/detail)
+            if (!/Zugangsgraph|GED ≠ 0/.test(e.message)) throw e;
+            rejections.push(rejection('detail', part.id, 'GED0', `Geschoss nicht detaillierbar (Zugangsgraph ≠ zertifizierte Instanz) – verworfen (${e.message})`));
+            continue;
+          }
+          const { df, ug, fg, esc } = detailed;
+          const report = evaluateRules({ input, plate, precheck: prep.precheck, floor: df, unitGraphs: ug, floorGraph: fg, escape: esc }, P);
+          const m = computeMetrics({ input, plate, floor: df, unitGraphs: ug, floorGraph: fg, escape: esc, pairTerms: asm.pairTerms }, P);
+          const sc = scoreVariant(m, report, weights, input.preset, input.exploration, asm.pairTerms, input.groupWeightsOverride);
+          const floor = composeFloorPlan(df, ug, m.units, fg);
+          const decisionPath: DecisionPath = {
+            skeletonKey: sk.key,
+            partitionId: part.id,
+            shaftPlanId: asm.shaftPlan.id,
+            perSlot: asm.placed.map((p) => {
+              const ctx = asm.contexts.find((c) => c.slotId === p.slotId);
+              return {
+                slotId: p.slotId, cacheKey: ctx?.cacheKey ?? '', patternId: p.derivation.patternId, instanceId: p.derivation.instanceId,
+                derivationId: p.derivation.id, synthesizer: p.derivation.synthesizer,
+              };
+            }),
+          };
+          const id = makeId('var', hashHex(decisionPath));
+          if (seenIds.has(id)) continue;
+          seenIds.add(id);
+          const fallbackUnits = df.units.filter((u) => u.synthesizer === 'generic' || u.synthesizer === 'search').length;
+          const steps: TraceStep[] = [
+            ...sk.trace, ...part.trace, ...sp.trace, ...asm.trace,
+            trace('score', 'CANDIDATE_SCORED', `Kandidat aus Skelett ${sk.key}, Partition ${part.id} (Pass ${pass}): S = ${roundScore(sc.S).toFixed(3).replace('.', ',')}`, ['E2'], {
+              pass, units: df.units.length, fallbackUnits, hard: report.hard.length, warnings: report.warnings.length,
+            }),
+          ];
+          const variant: Candidate['variant'] = {
+            id,
+            seed: input.seed,
+            state: input.state,
+            inputHash: prep.inputHash,
+            profileHash: prep.profile.hash,
+            resultHash: hash64Hex({ floor, report }),
+            decisionPath,
+            floor,
+            metrics: m.floor,
+            score: sc,
+            report,
+            trace: steps,
+            flags: { fallbackUnits, exploration: sc.G < 1 },
+          };
+          candidates.push({ variant });
+          stats.candidates++;
+          if (pass === 1) {
+            for (const u of df.units) {
+              const slot = part.slots.find((s) => s.id === u.slotId);
+              const um = m.units[u.id];
+              const typology = slot ? typologyOfSlot(sk, slot.armId) : undefined;
+              if (!slot || !um || !typology) continue;
+              kNetSamples.push({ typology, unitType: u.unitType, axisAreaM2: m2(slot.rects.reduce((a, r) => a + areaMm2(r), 0)), woflvM2: um.woflv });
+            }
+          }
+        }
+      }
+      if (brake.hit()) {
+        aborted = true;
+        break;
+      }
+    }
+  };
+
+  const K = budget.maxPartitionsPerSkeleton;
+  const p1 = partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1 });
+  rejections.push(...p1.rejections);
+  runPartitions(p1.partitions, 1);
+  // Nutzer 02.11.2026 („Mix noch nicht festgelegt, die Größe entscheidet“): without „Mix strikt“ a second pass lets every
+  // type compete by slot area and office targets; it adds the partitions the mix pass did not have (same partition budget)
+  if (!aborted && !options.mixStrict) {
+    const seenP = new Set(p1.partitions.map((x) => x.id));
+    const pf = partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, freeTypes: true });
+    runPartitions(pf.partitions.filter((x) => !seenP.has(x.id)), 1);
+  }
+
+  // no partition could be assembled: partition again without the slot × type combinations that had no layout (at most
+  // twice; e.g. G4 with lift cores – a 4 Zi beside the wider core fails, the same slot as 3 Zi derives)
+  for (let round = 0; round < BAN_ROUNDS && !aborted && candidates.length === 0 && failedSlots.size > 0; round++) {
+    const before = failedSlots.size;
+    const pb = partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, freeTypes: !options.mixStrict, ban: new Set(failedSlots) });
+    if (!pb.partitions.length) break;
+    runPartitions(pb.partitions, 1);
+    if (failedSlots.size === before) break;
+  }
+
+  // S13: k_net calibration ⇒ Segment-DP pass 2 (once)
+  if (!aborted && kNetSamples.length > 0 && p1.partitions.length > 0) {
+    const used = p1.partitions[0]!.kNet;
+    const calibrated = calibrateKNet(kNetSamples);
+    if (kNetDeviates(used, calibrated)) {
+      const p2 = partitionSkeleton(sk, plate, P, input.mix, { K, pass: 2, kNet: calibrated });
+      rejections.push(...p2.rejections);
+      runPartitions(p2.partitions, 2);
+    }
+  }
+
+  if (aborted) {
+    for (const c of candidates) c.variant.flags = { ...c.variant.flags, aborted: true };
+  }
+  return {
+    token: prep.token,
+    jobKey,
+    candidates,
+    rejections: aggregateRejections(rejections),
+    stats: { ...stats, safetyBrakeHit: aborted, skippedSkeletons: [] },
+  };
+}
+
+// =====================================================================================================================
+// composition, merge, selection
+// =====================================================================================================================
+
+/** DetailedFloor + graphs + metrics + floor graph ⇒ FloorPlan (S16/S18 results attached to the units). */
+export function composeFloorPlan(df: DetailedFloor, graphs: Record<Id, UnitGraphs>, metrics: Record<Id, UnitMetrics>, fg: FloorGraph): FloorPlan {
+  const { instanceByUnit: _instances, ...rest } = df;
+  void _instances;
+  const units: Unit[] = df.units.map((u) => {
+    const g = graphs[u.id];
+    const mt = metrics[u.id];
+    if (!g) throw new InvariantError(`composeFloorPlan: Graphen für Wohnung ${u.id} fehlen`);
+    if (!mt) throw new InvariantError(`composeFloorPlan: Kennzahlen für Wohnung ${u.id} fehlen`);
+    return { ...u, graphs: g, metrics: mt };
+  });
+  return { ...rest, units, floorGraph: fg };
+}
+
+/** S19 options derived from the input (architektur-generator §4.18). */
+export function selectOptionsFor(input: GenInput): SelectOptions {
+  const n = Math.max(1, Math.trunc(input.nVariants));
+  const requestedTypes = [...new Set(input.mix.filter((m) => m.share > 0).map((m) => m.unitType))].sort();
+  // RFC 017 § 11: the option „Freisitz: Loggia“ reaches the ranking (deviation ZIEL-FREISITZ for balconies)
+  return { n, lambda: 0.35, exploration: input.exploration, paretoMax: 4, nicheCap: Math.ceil(n / 3), requestedTypes, freisitz: resolveProjectOptions(input.options).freisitz };
+}
+
+export interface FinalizeOptions {
+  token: number;
+  done: boolean;
+  elapsedMs?: number;
+  /** jobs that failed (internal error) or were never run */
+  skippedSkeletons?: string[];
+}
+
+const NUMERIC_STATS = ['partitions', 'unitContexts', 'cacheHits', 'expansions', 'repairNodes', 'derivations', 'fallbackDerivations'] as const;
+
+/**
+ * Merges job results in jobKey order (input order does not matter) and selects the variants (S19).
+ * Identical for generateSync and the worker pool (§7 guarantees 1 and 3).
+ */
+export function finalizeResult(prep: PreparedGeneration, results: readonly SkeletonJobResult[], lib: LibraryCertification | null, o: FinalizeOptions): GenResult {
+  const sorted = stableSortBy([...results], byKey((r) => r.jobKey));
+  const seen = new Set<Id>();
+  const cands: Candidate[] = [];
+  for (const r of sorted) {
+    for (const c of r.candidates) {
+      if (seen.has(c.variant.id)) continue;
+      seen.add(c.variant.id);
+      cands.push(c);
+    }
+  }
+  const variants: Variant[] = prep.precheck.ok && cands.length > 0 ? selectVariants(cands, selectOptionsFor(prep.input)) : [];
+  const stats: GenStats = {
+    elapsedMs: o.elapsedMs ?? 0,
+    skeletons: prep.skeletons.length,
+    partitions: 0, unitContexts: 0, cacheHits: 0, expansions: 0, repairNodes: 0, derivations: 0, fallbackDerivations: 0,
+    candidates: cands.length,
+    safetyBrakeHit: sorted.some((r) => r.stats.safetyBrakeHit === true),
+    skippedSkeletons: [...new Set([...(o.skippedSkeletons ?? []), ...sorted.flatMap((r) => r.stats.skippedSkeletons ?? [])])].sort(),
+  };
+  for (const r of sorted) for (const k of NUMERIC_STATS) stats[k] += r.stats[k] ?? 0;
+  // Fixer round 1: when the safety brake fired or a skeleton was skipped, EVERY variant is marked aborted – the
+  // selection then depends on timing (module-contracts §7 holds only for runs without the brake)
+  const truncated = stats.safetyBrakeHit === true || (stats.skippedSkeletons?.length ?? 0) > 0;
+  const outVariants = truncated ? variants.map((v) => ({ ...v, flags: { ...v.flags, aborted: true } })) : variants;
+  return {
+    token: o.token,
+    done: o.done,
+    variants: outVariants,
+    precheck: prep.precheck,
+    rejections: aggregateRejections([...prep.rejections, ...sorted.flatMap((r) => r.rejections)]),
+    profile: { id: prep.profile.id, hash: prep.profile.hash, gaps: prep.profile.gaps, warnings_de: prep.profile.warnings_de },
+    library: lib ? { coverage: lib.coverage, errors: lib.errors } : { coverage: [], errors: [] },
+    stats,
+  };
+}
+
+export interface GenerateSyncOptions {
+  token?: number;
+  caches?: PipelineCaches;
+  /** default: never fires (reference runs are fully deterministic); the orchestrator passes a timed brake */
+  brake?: SafetyBrake;
+  /** brake per skeleton job (created when the job starts; inline runner: core.jobSafetyBrake); wins over `brake` */
+  brakeFor?: (skeletonId: Id) => SafetyBrake;
+}
+
+/** Reference runner: one thread, same results as the worker pool. */
+export function generateSync(input: GenInput, init: WorkerInitData, opts: GenerateSyncOptions = {}): GenResult {
+  // Lockerungsleiter (core/relax): no run ends without a result while a low-priority parameter can still be relaxed
+  return withRelaxation(input, (i) => generateOnce(i, init, opts));
+}
+
+function generateOnce(input: GenInput, init: WorkerInitData, opts: GenerateSyncOptions = {}): GenResult {
+  const token = opts.token ?? 0;
+  const caches = opts.caches ?? newCaches();
+  const brake = opts.brake ?? safetyBrake(Number.POSITIVE_INFINITY);
+  const prep = prepare(input, init, token);
+  const lib = libraryFor(init, prep.profile, caches);
+  const results: SkeletonJobResult[] = [];
+  for (const sk of prep.skeletons) results.push(solveSkeleton(prep, init, sk.id, caches, opts.brakeFor ? opts.brakeFor(sk.id) : brake));
+  return finalizeResult(prep, results, lib, { token, done: true });
+}

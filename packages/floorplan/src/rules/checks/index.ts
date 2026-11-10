@@ -1,0 +1,23 @@
+/** All rule checks by rule id (module-contracts §5). registry.ts pairs them with the catalogue metadata. */
+import { CIRCULATION_CHECKS } from './circulation';
+import { DESIGN_CHECKS } from './design';
+import { FUNDING_CHECKS } from './funding';
+import { GRAPH_CHECKS } from './graph';
+import { LAW_CHECKS } from './law';
+import { OPTION_CHECKS } from './options';
+import type { CheckFn } from './types';
+
+export type { CheckFn, RuleOutcome } from './types';
+export { barrierFreeUnitsRequired, linearDeadEnd, RESCUE_FRAME_DEDUCTION_MM } from './law';
+export { hwrWetWall, unitNicheM2 } from './options';
+export { flurOvershoots, unitPassageQuery } from './circulation';
+export { fundingCapFor, gebaeudeklasse, gkOf, topFFL, unitsPerStorey } from './util';
+
+export const CHECKS: Readonly<Record<string, CheckFn>> = Object.freeze({
+  ...LAW_CHECKS,
+  ...FUNDING_CHECKS,
+  ...GRAPH_CHECKS,
+  ...DESIGN_CHECKS,
+  ...CIRCULATION_CHECKS,
+  ...OPTION_CHECKS,
+});

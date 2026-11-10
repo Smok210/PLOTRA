@@ -1,0 +1,52 @@
+// Ground parking layout of a scenario object – the engine's layout, cached per object by its
+// footprint, transformation and layout parameters. World (scenario) coordinates.
+import { parkingLayout, type ParkingLayout } from '@plotra/engine/parking';
+import type { PlotraObject, ParkingObject } from '../types';
+import { transformPoints } from '../util/geo';
+
+const EMPTY: ParkingLayout = { markings: [], spotCenters: [], spotCount: 0, hatching: [] };
+const cache = new WeakMap<object, { key: string; layout: ParkingLayout }>();
+
+export function groundParkingLayout(o: PlotraObject): ParkingLayout {
+  if (o.type !== 'parking' || o.properties.type !== 'ground-parking' || o.footprint.type !== 'polygon') return EMPTY;
+  const p = (o as ParkingObject).properties;
+  const key = JSON.stringify([o.footprint, o.transformation, p.spotWidth, p.spotDepth, p.aisleWidth, p.maxSpotsPerRow, p.spotAngle, p.typology]);
+  const c = cache.get(o);
+  if (c?.key === key) return c.layout;
+  const layout = parkingLayout(transformPoints(o.footprint.polygon, o.transformation), {
+    spotWidth: p.spotWidth,
+    spotDepth: p.spotDepth,
+    aisleWidth: p.aisleWidth,
+    maxSpotsPerRow: p.maxSpotsPerRow,
+    spotAngle: p.spotAngle,
+    typology: p.typology ?? null
+  });
+  cache.set(o, { key, layout });
+  return layout;
+}
+
+// Underground garage planned by the generator: the engine's garage layout of the object's polygon with
+// its stored cores and ramp – the same function the generator counted with, so drawing and statistics agree.
+import { garageLayout, type GarageLayout } from '@plotra/engine/garage';
+
+const EMPTY_GARAGE: GarageLayout = { spots: [], perimeterLines: [], rampZones: null };
+const garageCache = new WeakMap<object, { key: string; layout: GarageLayout }>();
+
+export function plannedGarageLayout(o: PlotraObject): GarageLayout {
+  if (o.type !== 'parking' || o.footprint.type !== 'polygon') return EMPTY_GARAGE;
+  const p = (o as ParkingObject).properties;
+  const g = p.garage;
+  if (!g || p.type === 'ground-parking') return EMPTY_GARAGE;
+  const key = JSON.stringify([o.footprint, o.transformation, g.cores, g.ramp, p.spotWidth, p.spotDepth, p.aisleWidth]);
+  const c = garageCache.get(o);
+  if (c?.key === key) return c.layout;
+  const t = o.transformation;
+  const layout = garageLayout(
+    transformPoints(o.footprint.polygon, t),
+    g.cores.map((k) => transformPoints(k, t)),
+    g.ramp ? transformPoints(g.ramp, t) : null,
+    { spotWidth: p.spotWidth, spotDepth: p.spotDepth, aisleWidth: p.aisleWidth }
+  );
+  garageCache.set(o, { key, layout });
+  return layout;
+}

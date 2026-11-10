@@ -1,0 +1,67 @@
+import type { GlobalInputs } from './types';
+
+/** Standard-Projektparameter. */
+export const DEFAULT_GLOBAL_INPUTS: GlobalInputs = {
+  blockPlanConfig: {
+    outerWallThickness: 0.5,
+    coreSeparatingWallThickness: 0.3,
+    shaftWallThickness: 0.3,
+    unitSeparatingWallThickness: 0.2,
+    landingDepth: 2
+  },
+  parkingConfig: {
+    standardParkingDepth: 5,
+    standardParkingWidth: 2.5,
+    standardDrivewayDepth: 6,
+    parkingSizeGround: 25,
+    parkingSizeUnderGround: 30,
+    parkingSizeParkingHouse: 30,
+    maxParkingRatio: 0.5
+  }
+};
+
+export interface ParamDef {
+  group: 'blockPlanConfig' | 'parkingConfig';
+  key: string;
+  label: string;
+  unit: string;
+  min: number;
+  max: number;
+  step: number;
+}
+
+export const PROJECT_DEFAULT_PARAMS: { title: string; params: ParamDef[] }[] = [
+  {
+    title: 'Type plan configuration',
+    params: [
+      { group: 'blockPlanConfig', key: 'outerWallThickness', label: 'Outer wall thickness', unit: 'm', min: 0.2, max: 1, step: 0.05 },
+      { group: 'blockPlanConfig', key: 'shaftWallThickness', label: 'Shaft wall thickness', unit: 'm', min: 0.1, max: 0.6, step: 0.05 },
+      { group: 'blockPlanConfig', key: 'coreSeparatingWallThickness', label: 'Core separating wall thickness', unit: 'm', min: 0.1, max: 0.6, step: 0.05 },
+      { group: 'blockPlanConfig', key: 'unitSeparatingWallThickness', label: 'Unit separating wall thickness', unit: 'm', min: 0.1, max: 0.6, step: 0.05 },
+      { group: 'blockPlanConfig', key: 'landingDepth', label: 'Landing depth', unit: 'm', min: 1, max: 4, step: 0.1 }
+    ]
+  },
+  {
+    title: 'Parking configuration',
+    params: [
+      { group: 'parkingConfig', key: 'standardParkingDepth', label: 'Parking spot length', unit: 'm', min: 4, max: 7, step: 0.1 },
+      { group: 'parkingConfig', key: 'standardParkingWidth', label: 'Parking spot width', unit: 'm', min: 2, max: 4, step: 0.1 },
+      { group: 'parkingConfig', key: 'standardDrivewayDepth', label: 'Driveway width', unit: 'm', min: 3, max: 10, step: 0.1 },
+      { group: 'parkingConfig', key: 'parkingSizeGround', label: 'Area per parking spot: Surface', unit: 'm²', min: 10, max: 50, step: 1 },
+      { group: 'parkingConfig', key: 'parkingSizeUnderGround', label: 'Area per parking spot: Underground', unit: 'm²', min: 10, max: 60, step: 1 },
+      { group: 'parkingConfig', key: 'parkingSizeParkingHouse', label: 'Area per parking spot: Underground garage', unit: 'm²', min: 10, max: 60, step: 1 }
+    ]
+  }
+];
+
+/** Farben für Gebäudefunktionen: Flieder-, Grünblau- und Neutralstufen der PLOTRA-Palette. */
+export const FUNCTION_SWATCHES = [
+  '#f4f1fa', '#e6e0f4', '#d9d1ee', '#cfc6ea', '#bcb0e0', '#9c8ad0', '#7f6dbd', '#5b4ba3', '#483b85', '#eef6f3', '#e4f0ec', '#d2e7e0',
+  '#bfddd3', '#8fc4b5', '#3f9486', '#2c7a6e', '#256a5f', '#f7faf9', '#dde5e1', '#c4d2cd', '#8a9a96', '#5c706c', '#ffffff'
+];
+
+export const DEFAULT_BUILDING_FUNCTIONS = [
+  { id: 'apartments', name: 'Apartments', color: '#e6e0f4' },
+  { id: 'commercial', name: 'Commercial', color: '#9c8ad0' },
+  { id: 'other', name: 'Other', color: '#ffffff' }
+];

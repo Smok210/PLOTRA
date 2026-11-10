@@ -1,0 +1,2555 @@
+// Three.js-Szene des Arbeitsbereichs. Koordinaten: lokal (x Ost, y Nord, z oben) → three (x, z, −y).
+import * as THREE from 'three';
+import polygonClipping from 'polygon-clipping';
+import { GoogleTiles } from './googleTiles';
+import { baseHeight, drape, type HeightFn } from './relief';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { groundParkingLayout, plannedGarageLayout } from '../workspace/parkingLayout';
+import { parkingLayout } from '@plotra/engine/parking';
+import { Line2 } from 'three/examples/jsm/lines/Line2.js';
+import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
+import type { BuildingFunction, BuildingObject, ContextBuildingNormalized, ContextTreeNormalized, PlotraObject, MeshData, Point2 } from '../types';
+import { footprintPolygon, offsetPolyline, polylineToPolygon, rotationToRad, isClockwise, transformPoints } from '../util/geo';
+import { roofCaps, roofGeometry } from './roofs';
+import { buildingHeight } from '../workspace/statistics';
+
+export const COLORS = {
+  background: 0xf4f7f6,
+  terrain: 0xf6f6f4,
+  terrainSide: 0xcdd1ce,
+  building: 0xffffff,
+  context: 0xeceeed,
+  selected: 0xcfc6ea,
+  hovered: 0xe6e0f4,
+  selectedHovered: 0x483b85,
+  invalid: 0xff6464,
+  edge: 0x5c706c,
+  /**
+   * contour lines of the context buildings at device-pixel resolution: ≈ 3 device px
+   * (1.5 CSS px) wide incl. anti-aliasing, core 172 on facades of 195–200 → #adacab as 1 px fat line (1-device-px lines were too
+   * thin/pale, #8f8d8a at 1.2 px too dark – user review)
+   */
+  contextEdge: 0xc9cecb,
+  /** selected context building: blue contour only, the volume keeps its colour */
+  contextSelectedEdge: 0x5b4ba3,
+  generative: 0x5b4ba3,
+  /** generative zone fill: #6bc3a0 at 20 % opacity over the ground */
+  generativeFill: 0x9c8ad0,
+  statistics: 0xfb7756,
+  siteBoundary: 0x5b4ba3,
+  parking: 0x8a9a96,
+  /** ground parking surface */
+  asphalt: 0x5c706c,
+  road: 0x2a4a45,
+  park: 0xbfddd3,
+  parkLine: 0x8fc4b5,
+  guide: 0xe22d4c,
+  tree: 0x8fc4b5,
+  trunk: 0x8a7b6a
+};
+
+export type ColorBy = 'none' | 'function' | 'unit';
+export type ViewMode = '3d' | '2d';
+
+const SUN_INTENSITY = 0.6 * Math.PI;
+/** parcel colours from the UI palette: boundaries grey-500, hover green-300, selection green-400 (generative zone tone) */
+const PARCEL_LINE = 0x5c706c;
+const PARCEL_HOVER = 0x9c8ad0;
+const PARCEL_SELECTED = 0x5b4ba3;
+/** staircase cores in the colour modes – very light grey instead of rgb(240) (user request) */
+export const STAIRCASE_COLOR = '#dedede';
+/* PLOTRA: Gebäude sind im Standardmodus weiß. Violett sind nur das Grundstück und die Kontur der Auswahl. */
+const PLAN_WALL = '#ffffff';
+/* Kontur bei Auswahl: dunkles Violett, beim Überfahren Flieder. */
+const SEL_WALL = '#e6e0f4';
+const SEL_ROOF = '#cfc6ea';
+const LINE_SEL = 0x483b85;
+const LINE_HOV = 0x9c8ad0;
+const LINE_SEL_HOV = 0x2f2658;
+const PLAN_ROOF = '#f6f6f4';
+const SHADOW_MAP = 4096;
+
+/** line styles: edge & detail edge 1.5 px @ 0.12, block division 1.5 px @ 0.3, unit division 1 px @ 0.18 */
+type LineStyleKey = 'edge' | 'detailEdge' | 'blockDivision' | 'unitDivision';
+const LINE_STYLES: Record<LineStyleKey, { width: number; opacity: number }> = {
+  edge: { width: 1.5, opacity: 0.12 },
+  detailEdge: { width: 1.5, opacity: 0.12 },
+  blockDivision: { width: 1.5, opacity: 0.3 },
+  unitDivision: { width: 1, opacity: 0.18 }
+};
+interface LineDataLike {
+  properties?: { type?: string };
+  shared?: boolean;
+  polylines?: number[][];
+}
+/** apartment-size palette (Studio, 1-bed, 2-bed, 3-bed, 4-bed; unknown/Generic) */
+export const DEFAULT_UNIT_TYPE_ORDER = ['Studio', '1-bed', '2-bed', '3-bed', '4-bed'];
+// apartment-size ramp (yellow → green → petrol: Studio #fafa6e, 1bd #95dd7d,
+// 2bd #3fb58f, 3bd #008d8c, 4bd #1c6373), slightly adapted: the studio yellow is a little deeper so it reads on the light
+// ground and roofs, the 3-bed teal a touch lighter so it stays apart from the 4-bed petrol in the shade
+export const UNIT_TYPE_COLORS = ['#ece8f7', '#d9d1ee', '#bcb0e0', '#9c8ad0', '#5b4ba3'];
+export const UNIT_TYPE_GENERIC = '#8a9a96';
+/** colour by index in the project's area-span list (cyclic), unknown / "Generic" grey */
+export function unitTypeColor(name: string | null | undefined, order: string[] = DEFAULT_UNIT_TYPE_ORDER) {
+  if (!name || name === 'Generic') return UNIT_TYPE_GENERIC;
+  const i = order.indexOf(name);
+  return i === -1 ? UNIT_TYPE_GENERIC : UNIT_TYPE_COLORS[i % UNIT_TYPE_COLORS.length];
+}
+
+export interface ObjectRenderOptions {
+  selectedId: string | null;
+  hoverId: string | null;
+  colorBy: ColorBy;
+  functions: BuildingFunction[];
+  hiddenTypes?: Set<string>;
+  /** unit-type order of the project's unit distribution settings (`areaSpans[].name`) – colour index for apartment sizes */
+  unitTypeNames?: string[];
+}
+
+export const toV3 = (x: number, y: number, z = 0) => new THREE.Vector3(x, z, -y);
+
+/** direct-manipulation handle of the selected object (world x/y, z above ground) */
+export interface EditHandle {
+  kind: 'height' | 'section' | 'vertex' | 'wall' | 'ramp';
+  /** wall push/pull (context buildings): the wall edge (local metres) and its outward normal */
+  wall?: { a: { x: number; y: number }; b: { x: number; y: number }; n: { x: number; y: number } };
+  at: { x: number; y: number };
+  z: number;
+  /** scenario object or context building */
+  objectId?: string;
+  contextId?: string;
+  /** section (block) index or footprint vertex index */
+  index?: number;
+  /** wall faces: height of the face top above ground (the face spans 0 … faceTop) */
+  faceTop?: number;
+}
+
+/**
+ * LoD2 surfaces (planar 3D polygons, local x/y/z) → non-indexed triangle geometry: each polygon is projected onto
+ * the plane of its dominant normal axis and triangulated (earcut via ShapeUtils).
+ */
+export function surfacesGeometry(surfaces: { pts: { x: number; y: number; z: number }[] }[]): THREE.BufferGeometry | null {
+  const pos: number[] = [];
+  for (const s of surfaces) {
+    const P = s.pts;
+    if (P.length < 3) continue;
+    // Newell normal
+    let nx = 0;
+    let ny = 0;
+    let nz = 0;
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i];
+      const b = P[(i + 1) % P.length];
+      nx += (a.y - b.y) * (a.z + b.z);
+      ny += (a.z - b.z) * (a.x + b.x);
+      nz += (a.x - b.x) * (a.y + b.y);
+    }
+    const ax = Math.abs(nx);
+    const ay = Math.abs(ny);
+    const az = Math.abs(nz);
+    if (ax + ay + az < 1e-9) continue;
+    const proj = (p: { x: number; y: number; z: number }) =>
+      az >= ax && az >= ay ? new THREE.Vector2(p.x, p.y) : ax >= ay ? new THREE.Vector2(p.y, p.z) : new THREE.Vector2(p.z, p.x);
+    const contour = P.map(proj);
+    let tris: number[][];
+    try {
+      tris = THREE.ShapeUtils.triangulateShape(contour, []);
+    } catch {
+      continue;
+    }
+    for (const t of tris) {
+      // keep the winding of the outward (Newell) normal so back-face culling keeps the walls
+      const [a, b, c] = t.map((k) => P[k]);
+      const cx = (b.y - a.y) * (c.z - a.z) - (b.z - a.z) * (c.y - a.y);
+      const cy = (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z);
+      const cz = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+      const order = cx * nx + cy * ny + cz * nz >= 0 ? [a, b, c] : [a, c, b];
+      for (const q of order) pos.push(q.x, q.z, -q.y);
+    }
+  }
+  if (!pos.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+/**
+ * Contact shadow: a narrow ring on the ground around a footprint, dark at the wall and
+ * fading outwards – the small, very dark shadow at the foot of the facades. Vertex colours with alpha.
+ */
+export function contactShadowGeometry(polys: Point2[][], width = 0.9, alpha = 0.6, y = 0.04): THREE.BufferGeometry | null {
+  const pos: number[] = [];
+  const col: number[] = [];
+  for (const raw of polys) {
+    if (raw.length < 3) continue;
+    const P = isClockwise(raw) ? [...raw].reverse() : raw; // CCW → outward = right-hand normal
+    const n = P.length;
+    const out = P.map((p, i) => {
+      const a = P[(i - 1 + n) % n];
+      const b = P[(i + 1) % n];
+      const n1 = { x: p.y - a.y, y: -(p.x - a.x) };
+      const n2 = { x: b.y - p.y, y: -(b.x - p.x) };
+      const l1 = Math.hypot(n1.x, n1.y) || 1;
+      const l2 = Math.hypot(n2.x, n2.y) || 1;
+      let nx = n1.x / l1 + n2.x / l2;
+      let ny = n1.y / l1 + n2.y / l2;
+      const ln = Math.hypot(nx, ny) || 1;
+      nx /= ln;
+      ny /= ln;
+      const miter = 1 / Math.max(0.5, nx * (n1.x / l1) + ny * (n1.y / l1));
+      return { x: p.x + nx * width * miter, y: p.y + ny * width * miter };
+    });
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const quad = [
+        [P[i], alpha],
+        [out[i], 0],
+        [out[j], 0],
+        [P[j], alpha]
+      ] as [Point2, number][];
+      for (const k of [0, 1, 2, 0, 2, 3]) {
+        const [q, a] = quad[k];
+        pos.push(q.x, y, -q.y);
+        col.push(0.1, 0.09, 0.08, a);
+      }
+    }
+  }
+  if (!pos.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+  return g;
+}
+
+function contactShadowMesh(g: THREE.BufferGeometry): THREE.Mesh {
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  m.userData.category = 'contact-shadow';
+  m.raycast = () => {}; // never picked
+  m.renderOrder = 1;
+  return m;
+}
+
+/** Polygon (lokal) → extrudierte Geometrie (three-Koordinaten), Basis base, Höhe h. */
+export function extrude(poly: Point2[], h: number, base = 0): THREE.BufferGeometry | null {
+  if (poly.length < 3 || h <= 0) return null;
+  const pts = isClockwise(poly) ? [...poly].reverse() : poly;
+  const shape = new THREE.Shape(pts.map((p) => new THREE.Vector2(p.x, p.y)));
+  const g = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
+  g.rotateX(-Math.PI / 2);
+  if (base) g.translate(0, base, 0);
+  return g;
+}
+
+function flatShape(poly: Point2[], y: number): THREE.BufferGeometry | null {
+  if (poly.length < 3) return null;
+  const pts = isClockwise(poly) ? [...poly].reverse() : poly;
+  const g = new THREE.ShapeGeometry(new THREE.Shape(pts.map((p) => new THREE.Vector2(p.x, p.y))));
+  g.rotateX(-Math.PI / 2);
+  g.translate(0, y, 0);
+  return g;
+}
+
+function lineLoop(poly: Point2[], y: number, color: number, dashed = false, closed = true): THREE.Line {
+  const pts = poly.map((p) => toV3(p.x, p.y, y));
+  if (closed && pts.length) pts.push(pts[0].clone());
+  const g = new THREE.BufferGeometry().setFromPoints(pts);
+  const m = dashed ? new THREE.LineDashedMaterial({ color, dashSize: 2, gapSize: 1.2 }) : new THREE.LineBasicMaterial({ color });
+  const l = new THREE.Line(g, m);
+  if (dashed) l.computeLineDistances();
+  return l;
+}
+
+/** MeshData (z oben, gebäudelokal) → three-Geometrie. */
+function meshDataGeometry(md: MeshData): THREE.BufferGeometry | null {
+  const m = md.mesh;
+  if (!m?.positions?.length) return null;
+  const pos = new Float32Array(m.positions.length);
+  for (let i = 0; i < m.positions.length; i += 3) {
+    pos[i] = m.positions[i];
+    pos[i + 1] = m.positions[i + 2];
+    pos[i + 2] = -m.positions[i + 1];
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  if (m.indices?.length) g.setIndex(m.indices);
+  g.computeVertexNormals();
+  return g;
+}
+
+function disposeObject(o: THREE.Object3D) {
+  o.traverse((c) => {
+    const any = c as THREE.Mesh;
+    any.geometry?.dispose?.();
+    const mat = any.material as THREE.Material | THREE.Material[] | undefined;
+    if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+    else mat?.dispose?.();
+  });
+}
+
+export class SceneView {
+  container: HTMLElement;
+  renderer: THREE.WebGLRenderer;
+  scene = new THREE.Scene();
+  perspective: THREE.PerspectiveCamera;
+  ortho: THREE.OrthographicCamera;
+  camera: THREE.Camera;
+  controls: OrbitControls;
+  viewMode: ViewMode = '3d';
+
+  ground = new THREE.Group();
+  context = new THREE.Group();
+  objects = new THREE.Group();
+  overlay = new THREE.Group();
+  /** cadastral parcels of the parcel picker (outlines, hover and selection fills) */
+  parcelGroup = new THREE.Group();
+  /** Abstandsflächen layer */
+  setbackGroup = new THREE.Group();
+  analysis = new THREE.Group();
+
+  sun: THREE.DirectionalLight;
+  hemi: THREE.HemisphereLight;
+  ambient: THREE.AmbientLight;
+  private groundMaterial: THREE.MeshLambertMaterial | null = null;
+
+  /**
+   * colour around the ground texture (scene background, ground without texture): the style's background colour, so a
+   * colour changed in Mapbox Studio continues beyond the map extent (null = built-in default)
+   */
+  setSurroundColor(css: string | null) {
+    const c = new THREE.Color(COLORS.background);
+    if (css) {
+      try {
+        c.setStyle(css, THREE.SRGBColorSpace);
+      } catch {
+        /* keep default */
+      }
+    }
+    this.scene.background = c;
+    this.dirty = true;
+  }
+  extent = { w: 600, h: 600 };
+  extentCenter: Point2 = { x: 0, y: 0 };
+  private raycaster = new THREE.Raycaster();
+  private groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private dirty = true;
+  private raf = 0;
+  private ro: ResizeObserver;
+  onCameraChange?: () => void;
+  objectGroups = new Map<string, THREE.Group>();
+  contextMeshes: THREE.Mesh[] = [];
+  private contextIndex: { start: number; id: string; height: number; area: number }[] = [];
+
+  constructor(container: HTMLElement) {
+    this.container = container;
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: false });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.domElement.className = 'scene-canvas';
+    container.appendChild(this.renderer.domElement);
+
+    this.scene.background = new THREE.Color(COLORS.background);
+    const w = container.clientWidth || 800;
+    const h = container.clientHeight || 600;
+    this.perspective = new THREE.PerspectiveCamera(35, w / h, 1, 20000);
+    this.perspective.position.set(420, 480, 520);
+    this.ortho = new THREE.OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2, -5000, 5000);
+    this.camera = this.perspective;
+
+    // lights: ambient white 0.4π, hemisphere #a1a1a1 / #706c6c 0.7π, sun white 0.6π, shadows always on
+    this.ambient = new THREE.AmbientLight(0xffffff, 0.4 * Math.PI);
+    this.hemi = new THREE.HemisphereLight(0xa1a1a1, 0x706c6c, 0.7 * Math.PI);
+    this.scene.add(this.ambient, this.hemi);
+    this.sun = new THREE.DirectionalLight(0xffffff, SUN_INTENSITY);
+    this.sun.position.set(-300, 500, 200);
+    this.sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
+    this.sun.shadow.bias = 0;
+    this.sun.castShadow = true;
+    this.scene.add(this.sun, this.sun.target);
+    this.scene.add(this.ground, this.context, this.objects, this.overlay, this.analysis, this.parcelGroup, this.setbackGroup);
+
+    this.controls = this.makeControls(this.perspective);
+    this.ro = new ResizeObserver(() => this.resize());
+    this.ro.observe(container);
+    this.resize();
+    const loop = () => {
+      this.raf = requestAnimationFrame(loop);
+      const changed = this.walk ? this.walkStep() : this.controls.update();
+      if (this.google) this.google.update(this.camera, this.renderer);
+      if (this.relief) this.reliefPass();
+      if (this.dirty || changed) {
+        this.dirty = false;
+        this.renderer.render(this.scene, this.camera);
+      }
+    };
+    loop();
+  }
+
+  private makeControls(cam: THREE.Camera) {
+    const c = new OrbitControls(cam, this.renderer.domElement);
+    c.enableDamping = true;
+    c.dampingFactor = 0.12;
+    c.screenSpacePanning = false;
+    c.maxPolarAngle = Math.PI / 2.15;
+    c.minDistance = 30;
+    c.maxDistance = 4000;
+    c.zoomToCursor = true;
+    // Rechts-Ziehen = Orbit, Mitte/Leertaste = Pan, Scroll = Zoom; Links-Ziehen = Pan (Modifier → Orbit)
+    c.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
+    c.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
+    c.addEventListener('change', () => {
+      this.dirty = true;
+      this.onCameraChange?.();
+    });
+    return c;
+  }
+
+  invalidate() {
+    this.dirty = true;
+  }
+
+  /** fat-line materials (zone outlines) need the canvas resolution */
+  private fatLineMaterials = new Set<LineMaterial>();
+
+  /** Closed polyline with a real pixel width (WebGL lines are always 1 px) – used for zone outlines (≈ 2 px). */
+  fatLoop(poly: Point2[], y: number, color: number, widthPx = 2, dashed = false) {
+    const pts: number[] = [];
+    for (const p of [...poly, poly[0]]) pts.push(p.x, y, -p.y);
+    const g = new LineGeometry();
+    g.setPositions(pts);
+    const m = new LineMaterial({ color, linewidth: widthPx, dashed, dashSize: 2, gapSize: 1.5, worldUnits: false });
+    m.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
+    this.fatLineMaterials.add(m);
+    m.addEventListener('dispose', () => this.fatLineMaterials.delete(m));
+    const line = new Line2(g, m);
+    if (dashed) line.computeLineDistances();
+    return line;
+  }
+
+  // ---------------- Abstandsflächen ----------------
+  /** Setback areas on the ground: green where free, red where they leave the plot or overlap. null clears. */
+  /** `existing`: areas of context (neighbour) buildings – neutral grey when fine, red when in conflict */
+  private lastSetbacks: { polygon: Point2[]; ok: boolean; existing?: boolean }[] | null = null;
+  setSetbackAreas(areas: { polygon: Point2[]; ok: boolean; existing?: boolean }[] | null) {
+    this.lastSetbacks = areas;
+    disposeObject(this.setbackGroup);
+    this.setbackGroup.clear();
+    if (areas?.length) {
+      const y = 0.22;
+      for (const [ok, existing] of [
+        [true, true],
+        [true, false],
+        [false, true],
+        [false, false]
+      ] as [boolean, boolean][]) {
+        const list = areas.filter((a) => a.ok === ok && !!a.existing === existing);
+        if (!list.length) continue;
+        const geos: THREE.BufferGeometry[] = [];
+        const segs: number[] = [];
+        for (const a of list) {
+          const g = new THREE.ShapeGeometry(new THREE.Shape(a.polygon.map((p) => new THREE.Vector2(p.x, p.y))));
+          g.rotateX(-Math.PI / 2);
+          g.translate(0, y, 0);
+          geos.push(g);
+          a.polygon.forEach((p, i) => {
+            const q = a.polygon[(i + 1) % a.polygon.length];
+            segs.push(p.x, y + 0.01, -p.y, q.x, y + 0.01, -q.y);
+          });
+        }
+        const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos);
+        const okColor = existing ? 0x8fc4b5 : 0x9c8ad0;
+        const fill = new THREE.Mesh(merged, new THREE.MeshBasicMaterial({ color: ok ? okColor : 0xe53935, transparent: true, opacity: ok ? (existing ? 0.12 : 0.16) : 0.3, depthWrite: false, side: THREE.DoubleSide }));
+        fill.renderOrder = ok ? 4 : 5;
+        this.setbackGroup.add(fill);
+        const lg = new LineSegmentsGeometry();
+        lg.setPositions(segs);
+        const lm = new LineMaterial({ color: ok ? (existing ? 0x5c706c : 0x5b4ba3) : 0xc62828, linewidth: ok ? 1 : 1.5, transparent: true, opacity: ok ? 0.6 : 0.9, depthWrite: false });
+        lm.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
+        this.fatLineMaterials.add(lm);
+        lm.addEventListener('dispose', () => this.fatLineMaterials.delete(lm));
+        const line = new LineSegments2(lg, lm);
+        line.renderOrder = ok ? 4 : 6;
+        this.setbackGroup.add(line);
+      }
+    }
+    this.dirty = true;
+  }
+
+  // ---------------- Flurstücke (parcel picker) ----------------
+  private parcelOutlineKey = '';
+  private parcelOutline: THREE.Object3D | null = null;
+  /**
+   * Draw all parcels as thin grey outlines on the ground; hovered parcel light green, selected parcels in the
+   * generative-zone green with a 2.5 px outline. null removes everything.
+   */
+  setParcels(state: { parcels: { id: string; polygons: Point2[][][] }[]; selectedIds: string[]; hoverId: string | null } | null) {
+    const y = 0.3;
+    if (!state) {
+      disposeObject(this.parcelGroup);
+      this.parcelGroup.clear();
+      this.parcelOutline = null;
+      this.parcelOutlineKey = '';
+      this.dirty = true;
+      return;
+    }
+    const key = state.parcels.length + ':' + (state.parcels[0]?.id ?? '');
+    if (key !== this.parcelOutlineKey) {
+      disposeObject(this.parcelGroup);
+      this.parcelGroup.clear();
+      const segs: number[] = [];
+      for (const p of state.parcels)
+        for (const poly of p.polygons)
+          for (const ring of poly)
+            for (let i = 0; i < ring.length; i++) {
+              const a = ring[i];
+              const b = ring[(i + 1) % ring.length];
+              segs.push(a.x, y, -a.y, b.x, y, -b.y);
+            }
+      const g = new LineSegmentsGeometry();
+      g.setPositions(segs);
+      const m = new LineMaterial({ color: PARCEL_LINE, linewidth: 1, transparent: true, opacity: 0.45, depthWrite: false });
+      m.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
+      this.fatLineMaterials.add(m);
+      m.addEventListener('dispose', () => this.fatLineMaterials.delete(m));
+      const outline = new LineSegments2(g, m);
+      outline.renderOrder = 6;
+      this.parcelGroup.add(outline);
+      this.parcelOutline = outline;
+      this.parcelOutlineKey = key;
+    }
+    // highlight layer (rebuilt on every change – a handful of parcels)
+    for (const c of [...this.parcelGroup.children]) {
+      if (c === this.parcelOutline) continue;
+      this.parcelGroup.remove(c);
+      disposeObject(c);
+    }
+    const byId = new Map(state.parcels.map((p) => [p.id, p]));
+    const fill = (p: { polygons: Point2[][][] }, color: number, opacity: number) => {
+      for (const poly of p.polygons) {
+        const shape = new THREE.Shape(poly[0].map((q) => new THREE.Vector2(q.x, q.y)));
+        for (const h of poly.slice(1)) shape.holes.push(new THREE.Path(h.map((q) => new THREE.Vector2(q.x, q.y))));
+        const geo = new THREE.ShapeGeometry(shape);
+        geo.rotateX(-Math.PI / 2);
+        geo.translate(0, y - 0.05, 0);
+        const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide }));
+        mesh.renderOrder = 5;
+        this.parcelGroup.add(mesh);
+      }
+    };
+    const hover = state.hoverId && !state.selectedIds.includes(state.hoverId) ? byId.get(state.hoverId) : undefined;
+    if (hover) fill(hover, PARCEL_HOVER, 0.22);
+    for (const id of state.selectedIds) {
+      const p = byId.get(id);
+      if (!p) continue;
+      fill(p, PARCEL_SELECTED, 0.25);
+      for (const poly of p.polygons) {
+        const l = this.fatLoop(poly[0], y + 0.02, PARCEL_SELECTED, 2.5);
+        l.renderOrder = 7;
+        this.parcelGroup.add(l);
+      }
+    }
+    this.dirty = true;
+  }
+
+  resize() {
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    if (!w || !h) return;
+    for (const m of this.fatLineMaterials) m.resolution.set(w, h);
+    this.renderer.setSize(w, h, false);
+    this.renderer.domElement.style.width = '100%';
+    this.renderer.domElement.style.height = '100%';
+    this.perspective.aspect = w / h;
+    this.perspective.updateProjectionMatrix();
+    this.updateOrthoFrustum();
+    this.dirty = true;
+  }
+
+  private updateOrthoFrustum() {
+    const w = this.container.clientWidth || 1;
+    const h = this.container.clientHeight || 1;
+    const span = Math.max(this.extent.w, this.extent.h) * 1.15;
+    const aspect = w / h;
+    const halfH = aspect > 1 ? span / 2 : span / 2 / aspect;
+    this.ortho.left = -halfH * aspect;
+    this.ortho.right = halfH * aspect;
+    this.ortho.top = halfH;
+    this.ortho.bottom = -halfH;
+    this.ortho.updateProjectionMatrix();
+  }
+
+  /**
+   * Kamera auf Ausgangsansicht, schräg aus Südosten: die Standardsonne (15 Uhr, aus Westsüdwest) fällt dann von vorn
+   * links ein – beleuchtete und verschattete Fassaden wechseln sich ab.
+   * (Aus Südwesten stand die Sonne im Rücken, alle sichtbaren Fassaden waren hell und die Szene wirkte flau.)
+   */
+  resetView() {
+    const d = Math.max(this.extent.w, this.extent.h);
+    const c = toV3(this.extentCenter.x, this.extentCenter.y, 0);
+    this.perspective.position.set(c.x + d * 0.55, d * 0.62, c.z + d * 0.7);
+    this.controls.target.copy(c);
+    this.controls.update();
+    this.dirty = true;
+  }
+
+  setViewMode(mode: ViewMode) {
+    if (mode === this.viewMode) return;
+    this.viewMode = mode;
+    const target = this.controls.target.clone();
+    this.controls.dispose();
+    if (mode === '2d') {
+      this.updateOrthoFrustum();
+      this.ortho.position.set(target.x, 1000, target.z + 0.001);
+      this.ortho.zoom = 1;
+      this.ortho.updateProjectionMatrix();
+      this.camera = this.ortho;
+      this.controls = this.makeControls(this.ortho);
+      this.controls.enableRotate = false;
+      this.controls.minZoom = 0.3;
+      this.controls.maxZoom = 12;
+    } else {
+      this.camera = this.perspective;
+      this.controls = this.makeControls(this.perspective);
+    }
+    this.controls.target.copy(target);
+    this.controls.update();
+    this.dirty = true;
+  }
+
+  // ---------------- pedestrian perspective ----------------
+  /** eye height above ground (m) */
+  static readonly EYE = 1.7;
+  private walk: {
+    yaw: number;
+    pitch: number;
+    keys: Set<string>;
+    last: number;
+    saved: { pos: THREE.Vector3; target: THREE.Vector3; fov: number; near: number };
+  } | null = null;
+
+  get walking() {
+    return !!this.walk;
+  }
+
+  /** stand at `at` (ground, scenario metres) at eye height, looking towards `lookAt` (else along the current view) */
+  startWalk(at: Point2, lookAt?: Point2) {
+    if (this.viewMode !== '3d') this.setViewMode('3d');
+    const cam = this.perspective;
+    const saved = { pos: cam.position.clone(), target: this.controls.target.clone(), fov: cam.fov, near: cam.near };
+    const look = lookAt ?? (() => {
+      const t = this.controls.target;
+      return { x: t.x, y: -t.z };
+    })();
+    let yaw = Math.atan2(look.y - at.y, look.x - at.x);
+    if (Math.hypot(look.x - at.x, look.y - at.y) < 1) {
+      const d = new THREE.Vector3();
+      cam.getWorldDirection(d);
+      yaw = Math.atan2(-d.z, d.x);
+    }
+    this.controls.enabled = false;
+    cam.fov = Math.max(this.fovDeg, 60); // eye level: at least a natural 60° view
+    cam.near = 0.1;
+    cam.updateProjectionMatrix();
+    cam.position.copy(toV3(at.x, at.y, SceneView.EYE + this.heightAt(at)));
+    this.walk = { yaw, pitch: 0.05, keys: new Set(), last: performance.now(), saved };
+    this.applyWalkView();
+  }
+
+  stopWalk() {
+    if (!this.walk) return;
+    const cam = this.perspective;
+    const { saved } = this.walk;
+    this.walk = null;
+    cam.fov = saved.fov;
+    cam.near = saved.near;
+    cam.updateProjectionMatrix();
+    cam.position.copy(saved.pos);
+    this.controls.target.copy(saved.target);
+    this.controls.enabled = true;
+    this.controls.update();
+    this.dirty = true;
+  }
+
+  /** look around: screen pixels dragged */
+  walkLook(dx: number, dy: number) {
+    if (!this.walk) return;
+    this.walk.yaw += dx * 0.004;
+    this.walk.pitch = Math.max(-1.2, Math.min(1.2, this.walk.pitch + dy * 0.004));
+    this.applyWalkView();
+  }
+
+  /** walking keys (W/A/S/D, arrows, Shift = faster) */
+  walkKey(key: string, down: boolean): boolean {
+    if (!this.walk) return false;
+    const k = key.length === 1 ? key.toLowerCase() : key;
+    if (!['w', 'a', 's', 'd', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Shift'].includes(k)) return false;
+    if (down) this.walk.keys.add(k);
+    else this.walk.keys.delete(k);
+    this.walk.last = performance.now();
+    return true;
+  }
+
+  /** step forward/back (m), e.g. from the mouse wheel */
+  walkStep(dist?: number): boolean {
+    const w = this.walk;
+    if (!w) return false;
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - w.last) / 1000);
+    w.last = now;
+    let f = 0;
+    let r = 0;
+    if (dist !== undefined) f = dist;
+    else {
+      const speed = (w.keys.has('Shift') ? 5 : 1.6) * dt; // walking ≈ 1.6 m/s, Shift ≈ 5 m/s
+      if (w.keys.has('w') || w.keys.has('ArrowUp')) f += speed;
+      if (w.keys.has('s') || w.keys.has('ArrowDown')) f -= speed;
+      if (w.keys.has('d')) r += speed;
+      if (w.keys.has('a')) r -= speed;
+      if (w.keys.has('ArrowLeft')) w.yaw += 1.5 * dt;
+      if (w.keys.has('ArrowRight')) w.yaw -= 1.5 * dt;
+      if (!f && !r && !w.keys.has('ArrowLeft') && !w.keys.has('ArrowRight')) return false;
+    }
+    // scenario frame: x east, y north; three: (x, h, −y)
+    const fx = Math.cos(w.yaw);
+    const fy = Math.sin(w.yaw);
+    const p = this.perspective.position;
+    const x = p.x + fx * f + fy * r;
+    const y = -p.z + fy * f - fx * r;
+    p.set(x, SceneView.EYE + this.heightAt({ x, y }), -y);
+    this.applyWalkView();
+    return true;
+  }
+
+  private applyWalkView() {
+    const w = this.walk!;
+    const cam = this.perspective;
+    const dir = new THREE.Vector3(Math.cos(w.yaw) * Math.cos(w.pitch), Math.sin(w.pitch), -Math.sin(w.yaw) * Math.cos(w.pitch));
+    cam.lookAt(cam.position.clone().add(dir));
+    this.dirty = true;
+  }
+
+  /** Drehung der Nordnadel in Grad (0 = Norden oben, im Uhrzeigersinn). */
+  get azimuthDeg() {
+    return (this.controls.getAzimuthalAngle() * 180) / Math.PI;
+  }
+
+  northUp() {
+    const t = this.controls.target;
+    const cam = this.camera;
+    const offset = cam.position.clone().sub(t);
+    const r = Math.hypot(offset.x, offset.z);
+    const start = Math.atan2(offset.x, offset.z);
+    const t0 = performance.now();
+    const step = () => {
+      const k = Math.min(1, (performance.now() - t0) / 400);
+      const a = start * (1 - k);
+      cam.position.set(t.x + Math.sin(a) * r, cam.position.y, t.z + Math.cos(a) * r);
+      cam.lookAt(t);
+      this.controls.update();
+      this.dirty = true;
+      if (k < 1) requestAnimationFrame(step);
+    };
+    step();
+  }
+
+  rotateCamera(deltaAzimuthRad: number, deltaPolarRad = 0) {
+    const t = this.controls.target;
+    const offset = this.camera.position.clone().sub(t);
+    const sph = new THREE.Spherical().setFromVector3(offset);
+    sph.theta += deltaAzimuthRad;
+    sph.phi = Math.max(0.05, Math.min(this.controls.maxPolarAngle, sph.phi + deltaPolarRad));
+    offset.setFromSpherical(sph);
+    this.camera.position.copy(t).add(offset);
+    this.camera.lookAt(t);
+    this.controls.update();
+    this.dirty = true;
+  }
+
+  // ---------------- camera settings ----------------
+  /** vertical field of view of the perspective camera (°) */
+  fovDeg = 35;
+  setFov(deg: number) {
+    this.fovDeg = Math.max(10, Math.min(100, deg));
+    this.perspective.fov = this.fovDeg;
+    this.perspective.updateProjectionMatrix();
+    this.dirty = true;
+  }
+
+  /** camera tilt: angle from the vertical (0° = straight down, 90° = horizontal), keeping direction and distance */
+  setTilt(deg: number) {
+    if (this.walk) return;
+    const t = this.controls.target;
+    const offset = this.camera.position.clone().sub(t);
+    const sph = new THREE.Spherical().setFromVector3(offset);
+    sph.phi = Math.max(0.01, Math.min(this.controls.maxPolarAngle, (deg * Math.PI) / 180));
+    offset.setFromSpherical(sph);
+    this.camera.position.copy(t).add(offset);
+    this.camera.lookAt(t);
+    this.controls.update();
+    this.dirty = true;
+  }
+
+  /** current tilt from the vertical (°) */
+  get tiltDeg() {
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    return (new THREE.Spherical().setFromVector3(offset).phi * 180) / Math.PI;
+  }
+
+  /** zoom towards the target (f < 1 closer, f > 1 farther) */
+  zoomCamera(f: number) {
+    if (this.walk) return;
+    if (this.camera === this.ortho) {
+      this.ortho.zoom = Math.max(this.controls.minZoom ?? 0.1, Math.min(this.controls.maxZoom ?? 50, this.ortho.zoom / f));
+      this.ortho.updateProjectionMatrix();
+    } else {
+      const t = this.controls.target;
+      const offset = this.camera.position.clone().sub(t);
+      const len = Math.max(this.controls.minDistance || 5, Math.min(this.controls.maxDistance || 5000, offset.length() * f));
+      this.camera.position.copy(t).add(offset.setLength(len));
+    }
+    this.controls.update();
+    this.dirty = true;
+  }
+
+  /** pan the view by a share of the viewing distance (dx right, dy forward) */
+  panCamera(dx: number, dy: number) {
+    if (this.walk) return;
+    const t = this.controls.target;
+    const dist = this.camera === this.ortho ? 200 / this.ortho.zoom : this.camera.position.distanceTo(t);
+    const fwd = new THREE.Vector3();
+    this.camera.getWorldDirection(fwd);
+    fwd.y = 0;
+    if (fwd.lengthSq() < 1e-6) fwd.set(0, 0, -1).applyQuaternion(this.camera.quaternion).setY(0);
+    fwd.normalize();
+    const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+    const step = dist * 0.08;
+    const d = right.multiplyScalar(dx * step).add(fwd.multiplyScalar(dy * step));
+    this.camera.position.add(d);
+    t.add(d);
+    this.controls.update();
+    this.dirty = true;
+  }
+
+  // ---------------- Boden ----------------
+  // ---------------- 3D terrain relief ----------------
+  /** height above the reference point (m) at a scenario position; null = flat ground */
+  relief: HeightFn | null = null;
+  /** terrain base of solids (object / context id → lift in m) */
+  private reliefBase = new Map<string, number>();
+  /** further groups whose children are draped (map layers) */
+  drapedRoots: THREE.Object3D[] = [];
+  private lastGround: { w: number; h: number; texture: HTMLCanvasElement | null; center: Point2 } | null = null;
+
+  /** switch the relief on/off (recreates ground, objects, context and setback areas on it) */
+  setRelief(h: HeightFn | null) {
+    if (h === this.relief) return;
+    this.relief = h;
+    this.reliefBase.clear();
+    if (this.lastGround) this.setGround(this.lastGround.w, this.lastGround.h, this.lastGround.texture, this.lastGround.center);
+    if (this.lastObjects) this.setObjects(this.lastObjects.objects, this.lastObjects.opts);
+    if (this.lastContext) this.setContext(...this.lastContext);
+    if (this.lastSetbacks) this.setSetbackAreas(this.lastSetbacks);
+    this.dirty = true;
+  }
+
+  /** terrain height (0 without relief) */
+  heightAt(p: Point2): number {
+    return this.relief ? this.relief(p.x, p.y) : 0;
+  }
+
+  /** base lift of a building / context building (0 without relief) */
+  baseOf(id: string | undefined): number {
+    return id ? this.reliefBase.get(id) ?? 0 : 0;
+  }
+
+  /** puts every newly built child of the scene groups on the terrain once */
+  private reliefPass() {
+    const h = this.relief!;
+    let any = false;
+    for (const root of [this.objects, this.context, this.setbackGroup, this.parcelGroup, this.analysis, this.overlay, this.hoverGroup, ...this.drapedRoots]) {
+      for (const c of root.children) {
+        if (c.userData.reliefDone) continue;
+        c.userData.reliefDone = true;
+        any = true;
+        const solidId = c.userData.isBuilding ? c.userData.objectId : c.userData.contextId ?? c.userData.solidOf;
+        if (c.userData.isBuilding || c.userData.contextId) {
+          const base = baseHeight(c, h);
+          c.position.y += base;
+          this.reliefBase.set(String(solidId), base);
+        } else if (c.userData.solidOf) {
+          c.position.y += this.baseOf(String(c.userData.solidOf));
+        } else drape(c, h, 0.03);
+      }
+    }
+    if (any) this.dirty = true;
+  }
+
+  setGround(w: number, h: number, texture: HTMLCanvasElement | null, center: Point2 = { x: 0, y: 0 }) {
+    this.lastGround = { w, h, texture, center };
+    disposeObject(this.ground);
+    this.ground.clear();
+    this.extent = { w, h };
+    this.extentCenter = center;
+    this.ground.position.copy(toV3(center.x, center.y, 0));
+    let mat: THREE.Material;
+    if (texture) {
+      // the map texture is shown unlit, i.e. exactly in the style colours (a lit texture with an exposure correction
+      // drifted ~4 % too bright and took the sun's tint); shadows come from a ShadowMaterial layer just above it
+      const tex = new THREE.CanvasTexture(texture);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+      mat = new THREE.MeshBasicMaterial({ map: tex });
+      this.groundMaterial = null;
+    } else mat = new THREE.MeshLambertMaterial({ color: COLORS.terrain });
+    // relief: a grid displaced by the terrain heights (PlaneGeometry local z → world up after the −90° turn)
+    const relief = this.relief;
+    const groundGeo = () => {
+      if (!relief) return new THREE.PlaneGeometry(w, h);
+      const sx = Math.max(2, Math.min(220, Math.round(w / 4)));
+      const sy = Math.max(2, Math.min(220, Math.round(h / 4)));
+      const g = new THREE.PlaneGeometry(w, h, sx, sy);
+      const pos = g.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) pos.setZ(i, relief(center.x + pos.getX(i), center.y + pos.getY(i)));
+      pos.needsUpdate = true;
+      g.computeVertexNormals();
+      return g;
+    };
+    const plane = new THREE.Mesh(groundGeo(), mat);
+    plane.rotation.x = -Math.PI / 2;
+    plane.receiveShadow = true;
+    plane.userData.category = 'ground';
+    this.ground.add(plane);
+    if (texture) {
+      // cast shadows on the ground: ≈ ground × 0.78 in the shadow (rgb 197 on 253)
+      const shadow = new THREE.Mesh(groundGeo(), new THREE.ShadowMaterial({ color: 0x1c1712, opacity: 0.24 }));
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.y = 0.01;
+      shadow.receiveShadow = true;
+      shadow.userData.category = 'ground';
+      this.ground.add(shadow);
+    }
+    // Gelände-Sockel
+    const thickness = Math.max(12, Math.min(w, h) * 0.04);
+    if (!relief) {
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(w, thickness, h), new THREE.MeshLambertMaterial({ color: COLORS.terrainSide }));
+      slab.position.y = -thickness / 2 - 0.05;
+      slab.userData.category = 'ground';
+      this.ground.add(slab);
+    } else {
+      // plinth with the terrain cut on its sides (like a site model): walls from the terrain edge down to a common base
+      const n = 120;
+      const edge: Point2[] = [];
+      for (let i = 0; i < n; i++) edge.push({ x: -w / 2 + (w * i) / n, y: -h / 2 });
+      for (let i = 0; i < n; i++) edge.push({ x: w / 2, y: -h / 2 + (h * i) / n });
+      for (let i = 0; i < n; i++) edge.push({ x: w / 2 - (w * i) / n, y: h / 2 });
+      for (let i = 0; i < n; i++) edge.push({ x: -w / 2, y: h / 2 - (h * i) / n });
+      const tops = edge.map((p) => relief(center.x + p.x, center.y + p.y));
+      const bottom = Math.min(...tops) - thickness;
+      const pos: number[] = [];
+      edge.forEach((p, i) => {
+        const q = edge[(i + 1) % edge.length];
+        const t0 = tops[i];
+        const t1 = tops[(i + 1) % edge.length];
+        const A = [p.x, t0, -p.y];
+        const B = [q.x, t1, -q.y];
+        const C = [q.x, bottom, -q.y];
+        const D = [p.x, bottom, -p.y];
+        pos.push(...A, ...D, ...C, ...A, ...C, ...B);
+      });
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.computeVertexNormals();
+      const skirt = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: COLORS.terrainSide, side: THREE.DoubleSide }));
+      skirt.userData.category = 'ground';
+      this.ground.add(skirt);
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ color: COLORS.terrainSide }));
+      floor.rotation.x = Math.PI / 2;
+      floor.position.y = bottom;
+      floor.userData.category = 'ground';
+      this.ground.add(floor);
+    }
+    this.sun.shadow.camera.left = -w * 0.75;
+    this.sun.shadow.camera.right = w * 0.75;
+    this.sun.shadow.camera.top = h * 0.75;
+    this.sun.shadow.camera.bottom = -h * 0.75;
+    this.sun.shadow.camera.far = 6000;
+    // normalBias = 1.5 shadow-map texels
+    this.sun.shadow.normalBias = ((2 * Math.max(w, h) * 0.75) / SHADOW_MAP) * 1.5;
+    this.sun.shadow.camera.updateProjectionMatrix();
+    this.sun.target.position.copy(toV3(center.x, center.y, 0));
+    this.updateOrthoFrustum();
+    this.dirty = true;
+  }
+
+  // ---------------- Kontext ----------------
+  /** one group per Mapbox building (per mapboxBuildingId) */
+  private contextGroups = new Map<string, THREE.Group>();
+  private contextInfo = new Map<string, { height: number; area: number }>();
+  private contextState: { selectedId: string | null; hoverId: string | null } = { selectedId: null, hoverId: null };
+
+  private lastContext: Parameters<SceneView['setContext']> | null = null;
+  setContext(buildings: ContextBuildingNormalized[], trees: ContextTreeNormalized[], opts: { previewHiddenId?: string | null; previewHiddenTreeId?: string | null } = {}) {
+    this.lastContext = [buildings, trees, opts];
+    disposeObject(this.context);
+    this.context.clear();
+    this.contextMeshes = [];
+    this.contextIndex = [];
+    this.contextGroups.clear();
+    this.contextInfo.clear();
+    const byBuilding = new Map<string, ContextBuildingNormalized[]>();
+    for (const b of buildings) {
+      const key = b.buildingId ?? b.id;
+      if (!byBuilding.has(key)) byBuilding.set(key, []);
+      byBuilding.get(key)!.push(b);
+    }
+    for (const [id, parts] of byBuilding) {
+      const hidden = parts[0].hidden;
+      const ghost = hidden && opts.previewHiddenId === id;
+      if (hidden && !ghost) continue;
+      const geos: THREE.BufferGeometry[] = [];
+      let area = 0;
+      let height = 0;
+      for (const p of parts) {
+        height = Math.max(height, p.height);
+        let a2 = 0;
+        for (let i = 0; i < p.polygon.length; i++) {
+          const a = p.polygon[i];
+          const c = p.polygon[(i + 1) % p.polygon.length];
+          a2 += a.x * c.y - c.x * a.y;
+        }
+        area += Math.abs(a2) / 2;
+        if (p.surfaces?.length) {
+          const g1 = surfacesGeometry(p.surfaces);
+          if (g1) geos.push(g1);
+          continue;
+        }
+        if (p.height - p.base <= 0.01) continue;
+        const g0 = extrude(p.polygon, p.height - p.base, p.base);
+        if (!g0) continue;
+        geos.push(g0.index ? g0.toNonIndexed() : g0);
+      }
+      this.contextInfo.set(id, { height, area });
+      if (!geos.length) continue;
+      // LoD2 surfaces have no uv, extruded parts do: mergeGeometries needs identical attributes → drop uv then
+      if (geos.length > 1 && geos.some((g) => !g.getAttribute('uv'))) geos.forEach((g) => g.deleteAttribute('uv'));
+      const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+      if (geos.length > 1) geos.forEach((g) => g.dispose());
+      if (!merged) continue;
+      const grp = new THREE.Group();
+      grp.userData.contextId = id;
+      const mat = ghost
+        ? new THREE.MeshLambertMaterial({ color: COLORS.context, transparent: true, opacity: 0.35, depthWrite: false })
+        : new THREE.MeshLambertMaterial({ color: COLORS.context });
+      // context roofs should render ~#fefefe in top view; our lights give ~96 % → brighten the base colour
+      mat.color.multiplyScalar(1.05);
+      if (!ghost) {
+        const cs = contactShadowGeometry(parts.filter((p) => p.base <= 0.5 && p.polygon.length >= 3).map((p) => p.polygon));
+        if (cs) grp.add(contactShadowMesh(cs));
+      }
+      mat.userData.baseScale = 1.05;
+      const mesh = new THREE.Mesh(merged, mat);
+      mesh.castShadow = !ghost;
+      mesh.receiveShadow = true;
+      mesh.userData.category = 'context';
+      mesh.userData.contextId = id;
+      grp.add(mesh);
+      // contours as fat lines (1-device-pixel lines look pale on high-DPI screens)
+      const eg = new THREE.EdgesGeometry(merged, 25);
+      const lg = new LineSegmentsGeometry();
+      lg.setPositions(eg.getAttribute('position').array as Float32Array);
+      eg.dispose();
+      const lm = new LineMaterial({ color: COLORS.contextEdge, linewidth: 1, transparent: ghost, opacity: ghost ? 0.4 : 1 });
+      lm.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
+      lm.polygonOffset = true;
+      lm.polygonOffsetFactor = -2;
+      lm.polygonOffsetUnits = -2;
+      this.fatLineMaterials.add(lm);
+      lm.addEventListener('dispose', () => this.fatLineMaterials.delete(lm));
+      const edges = new LineSegments2(lg, lm);
+      edges.userData.category = 'context-edge';
+      edges.raycast = () => {};
+      grp.add(edges);
+      this.context.add(grp);
+      this.contextGroups.set(id, grp);
+      if (!ghost) this.contextMeshes.push(mesh);
+    }
+    this.contextTreeMesh = null;
+    const shownTrees = trees.filter((t) => !t.hidden || t.id === opts.previewHiddenTreeId);
+    if (shownTrees.length)
+      this.context.add(
+        this.treeInstances(
+          shownTrees.map((t) => ({ pos: t.position, h: t.height, crown: t.crownDiameter, id: t.id, ghost: !!t.hidden })),
+          'context-tree'
+        )
+      );
+    this.applyContextHighlight();
+    if (this.undergroundOn) this.applyGhost();
+    this.dirty = true;
+  }
+
+  /** Selection/hover tint of context buildings (selected/hovered line + highlight). */
+  setContextHighlight(selectedId: string | null, hoverId: string | null) {
+    this.contextState = { selectedId, hoverId };
+    this.applyContextHighlight();
+  }
+
+  private applyContextHighlight() {
+    const { selectedId, hoverId } = this.contextState;
+    for (const [id, g] of this.contextGroups) {
+      const sel = id === selectedId;
+      const hov = id === hoverId;
+      g.traverse((o) => {
+        if (o.userData.category === 'context-edge') {
+          // selection / hover only as a blue contour, the volume stays white
+          const m = (o as LineSegments2).material as LineMaterial;
+          m.color.setHex(sel && hov ? COLORS.selectedHovered : sel ? COLORS.contextSelectedEdge : hov ? COLORS.hovered : COLORS.contextEdge);
+          m.linewidth = sel ? 2.4 : hov ? 2 : 1;
+          o.renderOrder = sel || hov ? 4 : 0;
+        }
+      });
+    }
+    this.dirty = true;
+  }
+
+  /**
+   * Own tree model (scaled to height / base height, random
+   * rotation per id): rounded crown of overlapping low-poly blobs + slim trunk, unit size (height 1, crown Ø 1).
+   */
+  private static treeModel: { crown: THREE.BufferGeometry; trunk: THREE.BufferGeometry } | null = null;
+  private static getTreeModel() {
+    if (SceneView.treeModel) return SceneView.treeModel;
+    const blobs: THREE.BufferGeometry[] = [];
+    const parts: [number, number, number, number][] = [
+      // x, y (height), z, radius – crown between ~0.3 and 1.0 of the height
+      [0, 0.62, 0, 0.36],
+      [0.17, 0.52, 0.08, 0.27],
+      [-0.15, 0.55, -0.1, 0.28],
+      [0.04, 0.8, -0.06, 0.25],
+      [-0.06, 0.45, 0.17, 0.24]
+    ];
+    for (const [x, y, z, r] of parts) {
+      const g = new THREE.IcosahedronGeometry(r, 1);
+      g.translate(x, y, z);
+      blobs.push(g.toNonIndexed());
+      g.dispose();
+    }
+    const crown = mergeGeometries(blobs, false)!;
+    blobs.forEach((g) => g.dispose());
+    crown.computeVertexNormals();
+    const trunk = new THREE.CylinderGeometry(0.035, 0.05, 0.5, 6);
+    trunk.translate(0, 0.25, 0);
+    SceneView.treeModel = { crown, trunk };
+    return SceneView.treeModel;
+  }
+
+  private static hashAngle(id: string) {
+    let h = 2166136261;
+    for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+    return ((h >>> 0) / 0xffffffff) * Math.PI * 2;
+  }
+
+  private treeInstances(list: { pos: Point2; h: number; crown?: number; id?: string; ghost?: boolean }[], category: string): THREE.Group {
+    const g = new THREE.Group();
+    const { crown, trunk } = SceneView.getTreeModel();
+    const ci = new THREE.InstancedMesh(crown, new THREE.MeshLambertMaterial({ color: 0xffffff }), list.length);
+    const ti = new THREE.InstancedMesh(trunk, new THREE.MeshLambertMaterial({ color: COLORS.trunk }), list.length);
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    const base = new THREE.Color(COLORS.tree);
+    const ghost = new THREE.Color(0xd5e3d6);
+    list.forEach((t, i) => {
+      const h = Math.max(2, t.h);
+      const d = Math.max(1.5, t.crown ?? h * 0.6);
+      q.setFromAxisAngle(up, SceneView.hashAngle(t.id ?? `${t.pos.x},${t.pos.y}`));
+      m.compose(toV3(t.pos.x, t.pos.y, 0), q, new THREE.Vector3(d, h, d));
+      ci.setMatrixAt(i, m);
+      ti.setMatrixAt(i, m);
+      ci.setColorAt(i, t.ghost ? ghost : base);
+    });
+    ci.instanceMatrix.needsUpdate = true;
+    if (ci.instanceColor) ci.instanceColor.needsUpdate = true;
+    ci.castShadow = true;
+    ti.castShadow = true;
+    ci.receiveShadow = true;
+    ci.userData.category = category;
+    ti.userData.category = category;
+    ci.userData.treeIds = list.map((t) => t.id ?? '');
+    g.add(ci, ti);
+    if (category === 'context-tree') this.contextTreeMesh = ci;
+    return g;
+  }
+
+  /** context tree instanced crown mesh (picking + highlight) */
+  private contextTreeMesh: THREE.InstancedMesh | null = null;
+
+  pickTree(clientX: number, clientY: number): string | null {
+    if (!this.context.visible || !this.contextTreeMesh) return null;
+    this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
+    const hit = this.raycaster.intersectObject(this.contextTreeMesh, false)[0];
+    if (!hit || hit.instanceId == null) return null;
+    return (this.contextTreeMesh.userData.treeIds as string[])[hit.instanceId] || null;
+  }
+
+  setTreeHighlight(selectedId: string | null, hoverId: string | null) {
+    const mesh = this.contextTreeMesh;
+    if (!mesh) return;
+    const ids = mesh.userData.treeIds as string[];
+    const base = new THREE.Color(COLORS.tree);
+    const c = new THREE.Color();
+    ids.forEach((id, i) => {
+      if (id === selectedId && id === hoverId) c.setHex(COLORS.selectedHovered);
+      else if (id === selectedId) c.setHex(COLORS.selected);
+      else if (id === hoverId) c.setHex(COLORS.hovered);
+      else {
+        mesh.getColorAt(i, c);
+        if (c.getHex() === COLORS.selected || c.getHex() === COLORS.hovered || c.getHex() === COLORS.selectedHovered) c.copy(base);
+      }
+      mesh.setColorAt(i, c);
+    });
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    this.dirty = true;
+  }
+
+  // ---------------- Szenario-Objekte ----------------
+  private lastObjects: { objects: PlotraObject[]; opts: ObjectRenderOptions } | null = null;
+  private imageTextures = new Map<string, THREE.Texture | 'loading' | 'error'>();
+  /** Stack positions of draped image overlays (shared stack with map layers). */
+  private drapeOrder = new Map<string, number>();
+  onImageOverlayError?: (url: string) => void;
+
+  setObjects(objects: PlotraObject[], opts: ObjectRenderOptions) {
+    this.lastObjects = { objects, opts };
+    disposeObject(this.objects);
+    this.objects.clear();
+    this.objectGroups.clear();
+    this.hovered = null;
+    const trees: { pos: Point2; h: number }[] = [];
+    const fnColor = new Map(opts.functions.map((f) => [f.id, f.color]));
+    for (const o of objects) {
+      if (o.properties?.isVisible === false) continue;
+      if (opts.hiddenTypes?.has(o.type)) continue;
+      if (o.type === 'tree') {
+        trees.push({ pos: o.transformation.position, h: 9 });
+        continue;
+      }
+      const grp = new THREE.Group();
+      grp.userData.objectId = o.id;
+      grp.position.copy(toV3(o.transformation.position.x, o.transformation.position.y, 0));
+      grp.rotation.y = rotationToRad(o.transformation.rotation);
+      const sel = o.id === opts.selectedId;
+      const hov = o.id === opts.hoverId;
+      if (o.type === 'building') {
+        grp.userData.isBuilding = true;
+        this.buildBuilding(grp, o, sel, hov, opts.colorBy, fnColor, opts.unitTypeNames);
+      }
+      else if (o.type === 'imageOverlay') this.buildImageOverlay(grp, o, sel, hov);
+      else this.buildFlat(grp, o, sel, hov);
+      this.objects.add(grp);
+      this.objectGroups.set(o.id, grp);
+    }
+    if (trees.length) this.objects.add(this.treeInstances(trees, 'tree'));
+    if (this.undergroundOn) {
+      this.buildGarages(objects);
+      this.applyGhost();
+    }
+    this.dirty = true;
+  }
+
+  // ---------------- Google Photorealistic 3D Tiles ----------------
+  private google: GoogleTiles | null = null;
+  /** switch the Google 3D tiles on/off; while on, the base map ground and the context buildings are hidden */
+  setGoogleTiles(on: boolean, key: string, ref: [number, number] | null, onNote: (s: string) => void) {
+    if (on && !this.google && key && ref) {
+      const g = new GoogleTiles(key, ref, () => {
+        this.dirty = true;
+        // on an error the base map stays visible
+        if (g.error) this.ground.visible = true;
+        onNote(g.error ? g.error : g.attributions());
+      });
+      this.google = g;
+      this.scene.add(g.root);
+    } else if (!on && this.google) {
+      this.google.dispose();
+      this.google = null;
+      onNote('');
+    }
+    this.ground.visible = !on;
+    this.dirty = true;
+  }
+
+  // ---------------- underground view ----------------
+  private undergroundOn = false;
+  /** basement level shown (1 = upper basement) */
+  private undergroundLevel = 1;
+  private garageGroup = new THREE.Group();
+  /** depth of the garage level below ground (m) */
+  private static readonly GARAGE_DEPTH = 3;
+
+  /** show the planned underground garages; everything above ground becomes translucent */
+  setUnderground(on: boolean, objects: PlotraObject[], level = 1) {
+    this.undergroundOn = on;
+    this.undergroundLevel = Math.max(1, Math.round(level));
+    if (!this.garageGroup.parent) this.scene.add(this.garageGroup);
+    if (on) this.buildGarages(objects);
+    else {
+      disposeObject(this.garageGroup);
+      this.garageGroup.clear();
+    }
+    this.applyGhost();
+    this.dirty = true;
+  }
+
+  /** translucent ground, buildings and context while the underground view is on (previous materials kept in userData) */
+  private applyGhost() {
+    const on = this.undergroundOn;
+    // own buildings are hidden (only their outline on the ground is drawn with the garages), so the garage stays readable
+    for (const g of this.objects.children) if (g.userData.isBuilding) g.visible = !on;
+    for (const root of [this.ground, this.objects, this.context]) {
+      root.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+        if (!m || Array.isArray(m)) return;
+        const u = m.userData as { ghost?: { transparent: boolean; opacity: number; depthWrite: boolean } };
+        if (on) {
+          if (!u.ghost) u.ghost = { transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite };
+          m.transparent = true;
+          // lines (building edges, floor lines) fade further so the garage below stays readable
+          const isLine = (m as LineMaterial).isLineMaterial || (o as THREE.LineSegments).isLineSegments;
+          m.opacity = isLine ? u.ghost.opacity * (root === this.context ? 0.12 : 0.25) : Math.min(u.ghost.opacity, root === this.ground ? 0.18 : root === this.context ? 0.06 : 0.12);
+          m.depthWrite = false;
+          m.needsUpdate = true;
+        } else if (u.ghost) {
+          m.transparent = u.ghost.transparent;
+          m.opacity = u.ghost.opacity;
+          m.depthWrite = u.ghost.depthWrite;
+          m.needsUpdate = true;
+          delete u.ghost;
+        }
+      });
+    }
+  }
+
+  private buildGarages(objects: PlotraObject[]) {
+    disposeObject(this.garageGroup);
+    this.garageGroup.clear();
+    const D = SceneView.GARAGE_DEPTH;
+    // simplified buildings: one outline per building on the ground (sections merged, no divisions; courtyards kept)
+    {
+      const seg: number[] = [];
+      const ring = (q: Point2[]) => q.forEach((a, i) => { const b = q[(i + 1) % q.length]; seg.push(a.x, 0.06, -a.y, b.x, 0.06, -b.y); });
+      for (const o of objects) {
+        if (o.type !== 'building' || o.properties?.isVisible === false) continue;
+        const d = o.detailing;
+        const quads: Point2[][] = [];
+        for (const m of d.type === 'detailed' ? d.meshDatas ?? [] : []) {
+          if (m.properties?.type !== 'block-volume') continue;
+          const q = m.mesh?.positions ?? [];
+          for (let k = 0; k + 11 < q.length; k += 24) quads.push(transformPoints([0, 1, 2, 3].map((j) => ({ x: q[k + j * 3], y: q[k + j * 3 + 1] })), o.transformation));
+        }
+        if (!quads.length) {
+          const fp = footprintPolygon(o.footprint);
+          if (fp.length >= 3) quads.push(transformPoints(fp, o.transformation));
+        }
+        if (!quads.length) continue;
+        // sections abut (or overlap at mitred joins): grown by 2 cm so touching sections merge, then the union
+        const grown = quads.map((q) => {
+          const c = q.reduce((a, p) => ({ x: a.x + p.x / q.length, y: a.y + p.y / q.length }), { x: 0, y: 0 });
+          return [q.map((p) => {
+            const dx = p.x - c.x, dy = p.y - c.y, l = Math.hypot(dx, dy) || 1;
+            return [p.x + (dx / l) * 0.02, p.y + (dy / l) * 0.02] as [number, number];
+          })];
+        });
+        let merged: [number, number][][][];
+        try {
+          merged = polygonClipping.union(grown[0] as any, ...(grown.slice(1) as any)) as any;
+        } catch {
+          merged = grown as any;
+        }
+        for (const pg of merged) for (const r of pg) ring(r.slice(0, r.length > 1 && r[0][0] === r[r.length - 1][0] && r[0][1] === r[r.length - 1][1] ? -1 : undefined).map(([x, y]) => ({ x, y })));
+      }
+      if (seg.length) {
+        const g = new LineSegmentsGeometry();
+        g.setPositions(seg);
+        const lm = new LineMaterial({ color: 0x4d4a47, linewidth: 1.5, transparent: true, opacity: 0.7 });
+        lm.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
+        this.fatLineMaterials.add(lm);
+        lm.addEventListener('dispose', () => this.fatLineMaterials.delete(lm));
+        const l = new LineSegments2(g, lm);
+        l.raycast = () => {};
+        this.garageGroup.add(l);
+      }
+    }
+    for (const o of objects) {
+      if (o.type !== 'parking' || o.properties.type === 'ground-parking' || o.properties.isVisible === false) continue;
+      const t = o.transformation;
+      const world = transformPoints(o.footprint.polygon, t);
+      const p = o.properties;
+      const levels = Math.max(1, Math.round(Number(p.numberOfStoreys ?? 1)));
+      // the chosen basement level (a garage with fewer levels shows its lowest one)
+      const k = Math.min(this.undergroundLevel, levels);
+      const y = -k * D;
+      const garage = p.garage;
+      const toW = (q: Point2[]) => transformPoints(q, t);
+      // slab of the shown level; the other levels only as outlines
+      const slab = flatShape(world, y);
+      if (slab) {
+        const m = new THREE.Mesh(slab, new THREE.MeshLambertMaterial({ color: 0x8c8884, side: THREE.DoubleSide }));
+        m.raycast = () => {};
+        this.garageGroup.add(m);
+      }
+      const seg: number[] = [];
+      const line = (a: Point2, b: Point2, h: number) => seg.push(a.x, h, -a.y, b.x, h, -b.y);
+      // spots: the planned garage layout (only valid spots: clear of cores, ramp zones and each other); a garage without a
+      // plan (drawn by hand) shows the ground parking layout of its polygon as before
+      if (garage) {
+        for (const s of plannedGarageLayout(o).spots) {
+          line(s[0], s[3], y + 0.04);
+          line(s[1], s[2], y + 0.04);
+          line(s[3], s[2], y + 0.04);
+        }
+      } else {
+        const layout = parkingLayout(world, { spotAngle: p.spotAngle, spotWidth: p.spotWidth, spotDepth: p.spotDepth, aisleWidth: p.aisleWidth, maxSpotsPerRow: p.maxSpotsPerRow });
+        for (const [a, b] of [...layout.markings, ...layout.hatching]) line(a, b, y + 0.04);
+      }
+      for (let j = 1; j <= levels; j++) world.forEach((a, i) => line(a, world[(i + 1) % world.length], -j * D + 0.05));
+      if (seg.length) {
+        const g = new LineSegmentsGeometry();
+        g.setPositions(seg);
+        const lm = new LineMaterial({ color: 0xffffff, linewidth: 1, transparent: true, opacity: 0.95 });
+        lm.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
+        this.fatLineMaterials.add(lm);
+        lm.addEventListener('dispose', () => this.fatLineMaterials.delete(lm));
+        const l = new LineSegments2(g, lm);
+        l.raycast = () => {};
+        this.garageGroup.add(l);
+      }
+      // cores from the shown level up to the ground (both sides: visible from every direction)
+      const coreMat = new THREE.MeshLambertMaterial({ color: 0x4a4744, side: THREE.DoubleSide });
+      for (const core of garage?.cores ?? []) {
+        const g = extrude(toW(core), k * D - 0.02, y + 0.01);
+        if (!g) continue;
+        const m = new THREE.Mesh(g, coreMat);
+        m.raycast = () => {};
+        this.garageGroup.add(m);
+      }
+      // ramp of the shown level: from the level above (the ground for B1) down to it – stacked in the same place
+      if (garage?.ramp && garage.ramp.length === 4) {
+        const r = toW(garage.ramp);
+        const top = -(k - 1) * D + 0.05;
+        const v3 = [toV3(r[0].x, r[0].y, top), toV3(r[1].x, r[1].y, top), toV3(r[2].x, r[2].y, y + 0.05), toV3(r[3].x, r[3].y, y + 0.05)];
+        const g = new THREE.BufferGeometry().setFromPoints([v3[0], v3[1], v3[2], v3[0], v3[2], v3[3]]);
+        g.computeVertexNormals();
+        const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0xd9a441, side: THREE.DoubleSide }));
+        m.raycast = () => {};
+        this.garageGroup.add(m);
+      }
+    }
+  }
+
+  // ---------------- Gebäude (block volume + detail lines) ----------------
+  /** shared Lambert materials, flat shading */
+  private static buildingMats = new Map<string, THREE.Material>();
+  private static lambert(color: string | number) {
+    const key = `l:${color}`;
+    let m = SceneView.buildingMats.get(key);
+    if (!m) {
+      m = new THREE.MeshLambertMaterial({ color: new THREE.Color(color), flatShading: true, side: THREE.DoubleSide });
+      SceneView.buildingMats.set(key, m);
+    }
+    return m;
+  }
+  /** staircase core in the regular view: light grey, pulled in front of the coplanar roof */
+  private static coreMaterial() {
+    let m = SceneView.buildingMats.get('core');
+    if (!m) {
+      m = new THREE.MeshLambertMaterial({ color: new THREE.Color(STAIRCASE_COLOR), flatShading: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+      SceneView.buildingMats.set('core', m);
+    }
+    return m;
+  }
+  /** invisible but shadow-casting block volume */
+  private static shadowCaster() {
+    let m = SceneView.buildingMats.get('shadow');
+    if (!m) {
+      m = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+      SceneView.buildingMats.set('shadow', m);
+    }
+    return m;
+  }
+
+  private lineSegments(segments: number[], style: LineStyleKey, shared = false) {
+    const g = new LineSegmentsGeometry();
+    g.setPositions(segments);
+    const st = LINE_STYLES[style];
+    const m = new LineMaterial({ color: 0x000000, linewidth: st.width, transparent: true, opacity: st.opacity, depthWrite: false });
+    m.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
+    // small camera-space depth bias so lines win against their faces
+    m.polygonOffset = true;
+    m.polygonOffsetFactor = -2;
+    m.polygonOffsetUnits = -2;
+    this.fatLineMaterials.add(m);
+    m.addEventListener('dispose', () => this.fatLineMaterials.delete(m));
+    const l = new LineSegments2(g, m);
+    l.userData.lineStyle = style;
+    l.userData.shared = shared;
+    l.userData.category = 'building-line';
+    l.renderOrder = 3;
+    return l;
+  }
+
+  /** resting / hovered / selected look: lines change; the volume turns violet only when selected */
+  private applyBuildingLineState(grp: THREE.Object3D, sel: boolean, hov: boolean) {
+    // PLOTRA: Bei Auswahl wird der Baukörper selbst violett (Wände Flieder hell, Dach eine Stufe kräftiger).
+    // Die Materialien sind je Farbe geteilt, deshalb wird das Material getauscht und nicht umgefärbt.
+    const wall = SceneView.lambert(PLAN_WALL);
+    const roof = SceneView.lambert(PLAN_ROOF);
+    grp.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || Array.isArray(mesh.material)) return;
+      const base = (mesh.userData.baseMat as THREE.Material | undefined) ?? mesh.material;
+      if (base !== wall && base !== roof) return;
+      mesh.userData.baseMat = base;
+      mesh.material = sel ? SceneView.lambert(base === wall ? SEL_WALL : SEL_ROOF) : base;
+    });
+    grp.traverse((o) => {
+      const style = o.userData.lineStyle as LineStyleKey | undefined;
+      if (!style) return;
+      const m = (o as LineSegments2).material as LineMaterial;
+      const st = LINE_STYLES[style];
+      if (sel || hov) {
+        const unit = style === 'unitDivision';
+        m.color.setHex(sel && hov ? LINE_SEL_HOV : sel ? LINE_SEL : LINE_HOV);
+        m.linewidth = unit ? 1.5 : 2.5;
+        m.opacity = unit ? 0.6 : 1;
+        o.visible = true;
+      } else {
+        m.color.setHex(0x000000);
+        m.linewidth = st.width;
+        m.opacity = st.opacity;
+        o.visible = !o.userData.shared;
+      }
+    });
+    this.dirty = true;
+  }
+
+  /** local [x, y, z] polyline → three segment pairs (x, z, −y) */
+  private static polylineSegments(pl: number[], out: number[]) {
+    for (let i = 0; i + 5 < pl.length; i += 3) out.push(pl[i], pl[i + 2], -pl[i + 1], pl[i + 3], pl[i + 5], -pl[i + 4]);
+  }
+
+  private static edgeSegments(g: THREE.BufferGeometry, out: number[]) {
+    const e = new THREE.EdgesGeometry(g, 20);
+    const a = e.getAttribute('position');
+    for (let i = 0; i < a.count; i++) out.push(a.getX(i), a.getY(i), a.getZ(i));
+    e.dispose();
+  }
+
+  private buildBuilding(grp: THREE.Group, b: BuildingObject, sel: boolean, hov: boolean, colorBy: ColorBy, fnColor: Map<string, string>, unitOrder?: string[]) {
+    const fnColorOf = (fid?: string) => fnColor.get(fid ?? '') ?? (fid === 'commercial' ? '#9c8ad0' : fid === 'apartments' ? '#e6e0f4' : '#ffffff');
+    const addMesh = (g: THREE.BufferGeometry, mat: THREE.Material, category = 'building', shadow = true) => {
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.castShadow = shadow;
+      mesh.receiveShadow = true;
+      mesh.userData.category = category;
+      mesh.userData.objectId = b.id;
+      mesh.userData.noTint = true; // hover/selection only changes the lines
+      grp.add(mesh);
+      return mesh;
+    };
+    const edgeSegs: number[] = [];
+    const d = b.detailing;
+    {
+      // contact shadow at the foot of the facades (local coordinates of the building group)
+      const fp = footprintPolygon(b.footprint);
+      const closedRing = b.footprint.type === 'polyline' && b.footprint.points.length > 3 && Math.hypot(b.footprint.points[0].x - b.footprint.points[b.footprint.points.length - 1].x, b.footprint.points[0].y - b.footprint.points[b.footprint.points.length - 1].y) < 0.05;
+      let cs: THREE.BufferGeometry | null = null;
+      if (closedRing && b.footprint.type === 'polyline') {
+        // ring (O): outer wall shades outwards, the courtyard wall into the courtyard (negative width = inwards)
+        const f = b.footprint;
+        const al = f.alignment ?? 'center';
+        const lD = al === 'center' ? f.width / 2 : al === 'left' ? 0 : f.width;
+        const rD = lD - f.width;
+        const a = offsetPolyline(f.points, lD).slice(0, -1);
+        const c = offsetPolyline(f.points, rD).slice(0, -1);
+        const area = (q: Point2[]) => Math.abs(q.reduce((s2, p, i) => s2 + p.x * q[(i + 1) % q.length].y - q[(i + 1) % q.length].x * p.y, 0));
+        const [outer, inner] = area(a) >= area(c) ? [a, c] : [c, a];
+        const g1 = contactShadowGeometry([outer]);
+        const g2 = contactShadowGeometry([inner], -0.9);
+        cs = g1 && g2 ? mergeGeometries([g1, g2], false) : g1 ?? g2;
+      } else if (fp.length >= 3) cs = contactShadowGeometry([fp]);
+      if (cs) grp.add(contactShadowMesh(cs));
+    }
+    if (d.type === 'detailed' && d.meshDatas?.length) {
+      const volumes = d.meshDatas.filter((m) => m.properties?.type === 'block-volume');
+      for (const md of volumes) {
+        const g = meshDataGeometry(md);
+        if (!g) continue;
+        SceneView.edgeSegments(g, edgeSegs);
+        addMesh(g, colorBy === 'none' ? SceneView.lambert(PLAN_WALL) : SceneView.shadowCaster(), 'building', true).userData.blockIndex = md.properties?.blockIndex;
+      }
+      if (colorBy === 'none') {
+        // staircase cores light grey in the regular view (user request; otherwise only a roof outline):
+        // the core top is flush with the roof, so it is drawn with a small depth offset in front of the volume
+        for (const md of d.meshDatas) {
+          if (md.properties?.type !== 'staircase') continue;
+          const g = meshDataGeometry(md);
+          if (g) {
+            const cm = addMesh(g, SceneView.coreMaterial(), 'building-core', false);
+            cm.receiveShadow = false; // no shadow acne on the offset face
+            cm.userData.blockIndex = md.properties?.blockIndex;
+          }
+        }
+      }
+      if (colorBy !== 'none') {
+        // function / unit-size mode: unit volumes become visible (layers BuildingFunction / UnitType)
+        for (const md of d.meshDatas) {
+          const t = md.properties?.type;
+          if (t !== 'apartment' && t !== 'commercial' && t !== 'staircase') continue;
+          const g = meshDataGeometry(md);
+          if (!g) continue;
+          // commercial rgb(240); cores in a very light grey (user request)
+          let color = t === 'staircase' ? STAIRCASE_COLOR : PLAN_WALL;
+          if (colorBy === 'function' && t !== 'staircase') {
+            const bl = d.blocks[md.properties.blockIndex ?? 0];
+            color = fnColorOf(bl?.floorFunctionIds?.[md.properties.floorIndex ?? 0] ?? (t === 'commercial' ? 'commercial' : 'apartments'));
+          } else if (colorBy === 'unit' && t === 'apartment') color = unitTypeColor(md.properties.unitTypeName, unitOrder);
+          addMesh(g, SceneView.lambert(color), 'building-unit', true).userData.blockIndex = md.properties?.blockIndex;
+        }
+      }
+      // detail lines (lineDatas → line styles)
+      const byStyle: Record<LineStyleKey, { normal: number[]; shared: number[] }> = {
+        edge: { normal: edgeSegs, shared: [] },
+        detailEdge: { normal: [], shared: [] },
+        blockDivision: { normal: [], shared: [] },
+        unitDivision: { normal: [], shared: [] }
+      };
+      for (const ld of (d.lineDatas ?? []) as LineDataLike[]) {
+        const t = ld.properties?.type;
+        const style: LineStyleKey = t === 'block-separating-wall' ? 'blockDivision' : t === 'block-outline' || t === 'floor-slab' ? 'detailEdge' : 'unitDivision';
+        const target = ld.shared ? byStyle[style].shared : byStyle[style].normal;
+        for (const pl of ld.polylines ?? []) SceneView.polylineSegments(pl, target);
+      }
+      for (const key of Object.keys(byStyle) as LineStyleKey[]) {
+        if (byStyle[key].normal.length) grp.add(this.lineSegments(byStyle[key].normal, key));
+        if (byStyle[key].shared.length) grp.add(this.lineSegments(byStyle[key].shared, key, true));
+      }
+    } else {
+      // basic / volume / detailed-without-meshes: per-floor (basic) or single volume, white unless coloured by function
+      const color = (fid?: string) => (colorBy === 'function' ? fnColorOf(fid) : PLAN_WALL);
+      let curBlock: number | undefined;
+      const add = (g: THREE.BufferGeometry | null, fid?: string) => {
+        if (!g) return;
+        const geo = g.index ? g.toNonIndexed() : g;
+        SceneView.edgeSegments(geo, edgeSegs);
+        addMesh(geo, SceneView.lambert(color(fid))).userData.blockIndex = curBlock;
+      };
+      if (d.type === 'detailed' && d.blocks.length) {
+        const width = b.footprint.type === 'polyline' ? b.footprint.width : 13;
+        for (const [bi, bl] of d.blocks.entries()) {
+          curBlock = bi;
+          const poly = polylineToPolygon(bl.centerline, width, 'center');
+          let z = bl.zOffset ?? 0;
+          for (let f = 0; f < bl.numberOfFloors; f++) {
+            const h = f === 0 ? bl.firstFloorHeight : bl.floorHeight;
+            add(extrude(poly, h, z), bl.floorFunctionIds?.[f]);
+            z += h;
+          }
+        }
+      } else {
+        const poly = footprintPolygon(b.footprint);
+        if (d.type === 'basic') {
+          let z = 0;
+          for (const f of d.floors) {
+            add(extrude(poly, f.height, z), f.functionId);
+            z += f.height;
+          }
+        } else add(extrude(poly, buildingHeight(b) || 3, 0), d.type === 'volume' ? d.functionId : undefined);
+      }
+      if (edgeSegs.length) grp.add(this.lineSegments(edgeSegs, 'edge'));
+    }
+    // roofs (visualisation only; count for the Abstandsflächen)
+    const roofEdges: number[] = [];
+    const roofColor = PLAN_ROOF;
+    const fp = b.footprint;
+    if (fp.type === 'polyline') {
+      if (d.type === 'detailed') {
+        const tops = d.blocks.map((bl) => (bl.zOffset ?? 0) + (bl.numberOfFloors > 0 ? bl.firstFloorHeight + (bl.numberOfFloors - 1) * bl.floorHeight : 0));
+        // gable walls only where the roof does not run on into the next section (free end, other storeys or roof)
+        const caps = roofCaps(d.blocks.map((bl, bi) => ({ centerline: bl.centerline, roof: bl.roof, top: tops[bi] })));
+        d.blocks.forEach((bl, bi) => {
+          if (!bl.roof || bl.roof.type === 'flat') return;
+          const g = roofGeometry(bl.centerline, fp.width, tops[bi], bl.roof, caps[bi].start, caps[bi].end);
+          if (!g) return;
+          SceneView.edgeSegments(g, roofEdges);
+          addMesh(g, SceneView.lambert(roofColor), 'building-roof');
+        });
+      } else if (d.roof && d.roof.type !== 'flat') {
+        const c = fp.alignment === 'left' ? offsetPolyline(fp.points, -fp.width / 2) : fp.alignment === 'right' ? offsetPolyline(fp.points, fp.width / 2) : fp.points;
+        const g = roofGeometry(c, fp.width, buildingHeight(b) || 3, d.roof);
+        if (g) {
+          SceneView.edgeSegments(g, roofEdges);
+          addMesh(g, SceneView.lambert(roofColor), 'building-roof');
+        }
+      }
+    }
+    if (roofEdges.length) grp.add(this.lineSegments(roofEdges, 'edge'));
+    this.applyBuildingLineState(grp, sel, hov);
+  }
+
+  private buildFlat(grp: THREE.Group, o: PlotraObject, sel: boolean, hov: boolean) {
+    if (!('footprint' in o) || !o.footprint) return;
+    const poly = footprintPolygon(o.footprint);
+    const hl = sel ? COLORS.selected : hov ? COLORS.hovered : null;
+    let fillColor: number = COLORS.generativeFill;
+    let fillOpacity = 0.2;
+    let line = COLORS.generative;
+    let dashed = false;
+    let y = 0.15;
+    let category = 'zone';
+    if (o.type === 'zone') {
+      const t = o.properties.type;
+      if (t === 'statistics-zone') {
+        fillColor = line = COLORS.statistics;
+        fillOpacity = 0.08;
+      } else if (t === 'site-boundary') {
+        fillColor = line = COLORS.siteBoundary;
+        fillOpacity = 0.0;
+        dashed = true;
+      }
+    } else if (o.type === 'parking') {
+      const ground = o.properties.type === 'ground-parking';
+      // ground parking: asphalt (rgb(112,109,106)) with white markings, see below
+      fillColor = line = ground ? COLORS.asphalt : COLORS.parking;
+      fillOpacity = ground ? 1 : 0.25;
+      dashed = o.properties.type !== 'ground-parking';
+      y = 0.1;
+      category = 'parking';
+    } else if (o.type === 'road') {
+      fillColor = 0xe7e3dd;
+      fillOpacity = 1;
+      line = COLORS.road;
+      y = 0.08;
+      category = 'road';
+    } else if (o.type === 'park') {
+      fillColor = COLORS.park;
+      fillOpacity = 0.55;
+      line = COLORS.parkLine;
+      y = 0.12;
+      category = 'park';
+    }
+    const fill = flatShape(poly, y);
+    if (fill) {
+      const m = new THREE.Mesh(
+        fill,
+        // selected zones: #286bff at ~40 %, other highlights as before
+        new THREE.MeshBasicMaterial({
+          color: o.type === 'zone' && sel ? COLORS.selectedHovered : (hl ?? fillColor),
+          transparent: true,
+          opacity: o.type === 'zone' && sel ? 0.4 : hl ? 0.3 : Math.max(fillOpacity, 0.02),
+          depthWrite: false,
+          side: THREE.DoubleSide
+        })
+      );
+      m.userData.category = category;
+      m.userData.objectId = o.id;
+      m.userData.noTint = o.type === 'zone' && sel;
+      m.renderOrder = 1;
+      grp.add(m);
+    }
+    const l =
+      o.type === 'zone'
+        ? this.fatLoop(poly, y + 0.05, hl ? COLORS.selectedHovered : line, 2, dashed && !sel)
+        : lineLoop(poly, y + 0.05, hl ? COLORS.selectedHovered : line, dashed);
+    l.userData.category = category;
+    l.renderOrder = 2;
+    grp.add(l);
+    // selected zone: vertex handles (white circle, blue ring)
+    // selected zone: its corners are drawn as edit handles (setHandles, draggable)
+    if (o.type === 'parking' && o.properties.type === 'ground-parking') this.addParkingMarkings(grp, o, y);
+  }
+
+  /** markings and hatching of a ground parking (layout from the engine, world → group-local) */
+  private addParkingMarkings(grp: THREE.Group, o: PlotraObject, y: number) {
+    const l = groundParkingLayout(o);
+    if (!l.markings.length && !l.hatching.length) return;
+    const t = o.transformation;
+    const r = -rotationToRad(t.rotation);
+    const cos = Math.cos(r);
+    const sin = Math.sin(r);
+    const local = (p: { x: number; y: number }) => {
+      const x = p.x - t.position.x;
+      const z = p.y - t.position.y;
+      return toV3(x * cos - z * sin, x * sin + z * cos, y + 0.04);
+    };
+    const pts: number[] = [];
+    for (const [a, b] of [...l.markings, ...l.hatching]) {
+      const A = local(a);
+      const B = local(b);
+      pts.push(A.x, A.y, A.z, B.x, B.y, B.z);
+    }
+    const g = new LineSegmentsGeometry();
+    g.setPositions(pts);
+    const m = new LineMaterial({ color: 0xffffff, linewidth: 1, transparent: true, opacity: 0.95, depthWrite: false });
+    m.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
+    this.fatLineMaterials.add(m);
+    m.addEventListener('dispose', () => this.fatLineMaterials.delete(m));
+    const lines = new LineSegments2(g, m);
+    lines.userData.category = 'parking-markings';
+    lines.raycast = () => {};
+    lines.renderOrder = 3;
+    grp.add(lines);
+  }
+
+  // ---------------- Bild-Overlays (Uploads) ----------------
+  private imageTexture(url: string): THREE.Texture | null {
+    const t = this.imageTextures.get(url);
+    if (t && t !== 'loading' && t !== 'error') return t;
+    if (!t) {
+      this.imageTextures.set(url, 'loading');
+      new THREE.TextureLoader().setCrossOrigin('anonymous').load(
+        url,
+        (tex) => {
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+          this.imageTextures.set(url, tex);
+          if (this.lastObjects) this.setObjects(this.lastObjects.objects, this.lastObjects.opts);
+        },
+        undefined,
+        () => {
+          this.imageTextures.set(url, 'error');
+          this.onImageOverlayError?.(url);
+        }
+      );
+    }
+    return null;
+  }
+
+  /**
+   * Quad (first 4 footprint corners NW, NE, SE, SW) draped 0.05 m above the terrain, unlit textured
+   * material with polygonOffset −4, no depth write; outline only when hovered/selected.
+   */
+  private buildImageOverlay(grp: THREE.Group, o: PlotraObject, sel: boolean, hov: boolean) {
+    const p = o.properties as Record<string, any>;
+    const corners = 'footprint' in o && o.footprint?.type === 'polygon' ? o.footprint.polygon.slice(0, 4) : [];
+    if (corners.length < 4 || !p.imageUrl) return;
+    const tex = this.imageTexture(String(p.imageUrl));
+    const [a, b, c, d] = corners;
+    const y = 0.05;
+    const pos = new Float32Array([a.x, y, -a.y, b.x, y, -b.y, c.x, y, -c.y, d.x, y, -d.y]);
+    const uv = new Float32Array([0, 1, 1, 1, 1, 0, 0, 0]);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.setIndex([0, 3, 2, 0, 2, 1]);
+    geo.computeVertexNormals();
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex,
+      color: tex ? 0xffffff : 0xe9e5df,
+      transparent: true,
+      opacity: typeof p.opacity === 'number' ? p.opacity : 1,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.userData.category = 'image-overlay';
+    mesh.userData.objectId = o.id;
+    mesh.userData.noTint = true;
+    mesh.renderOrder = 1 + (this.drapeOrder.get(o.id) ?? 0);
+    grp.add(mesh);
+    if (sel || hov) {
+      const l = lineLoop(corners, y + 0.05, sel && hov ? LINE_SEL_HOV : sel ? LINE_SEL : LINE_HOV, false);
+      l.userData.category = 'image-overlay-outline';
+      l.renderOrder = 50;
+      grp.add(l);
+    }
+  }
+
+  /** Set live opacity of an image overlay without recreating it. */
+  setImageOverlayOpacity(id: string, opacity: number) {
+    this.objectGroups.get(id)?.traverse((m) => {
+      if (m.userData.category === 'image-overlay') ((m as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = opacity;
+    });
+    this.dirty = true;
+  }
+
+  setDrapeOrder(order: Map<string, number>) {
+    this.drapeOrder = order;
+    for (const [id, g] of this.objectGroups) {
+      g.traverse((m) => {
+        if (m.userData.category === 'image-overlay') m.renderOrder = 1 + (order.get(id) ?? 0);
+      });
+    }
+    this.dirty = true;
+  }
+
+  /** Orbit target in local metres (view centre, used to place uploads). */
+  getTargetLocal(): Point2 {
+    const t = this.controls.target;
+    return { x: t.x, y: -t.z };
+  }
+
+  private hovered: string | null = null;
+  /** Hover-Hervorhebung ohne Neuaufbau der Geometrie. */
+  setHover(id: string | null, selectedId: string | null) {
+    if (id === this.hovered) return;
+    const apply = (oid: string | null, on: boolean) => {
+      if (!oid) return;
+      const g = this.objectGroups.get(oid);
+      if (g?.userData.isBuilding) {
+        this.applyBuildingLineState(g, oid === selectedId, on);
+        return;
+      }
+      g?.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.MeshLambertMaterial | THREE.MeshBasicMaterial | undefined;
+        if (!m || !('color' in m) || o.userData.category === 'building-edge' || o.userData.noTint || (o as THREE.Sprite).isSprite) return;
+        if (on) {
+          if (o.userData.baseColor === undefined) o.userData.baseColor = m.color.getHex();
+          m.color.setHex(oid === selectedId ? COLORS.selectedHovered : COLORS.hovered);
+        } else if (o.userData.baseColor !== undefined) {
+          m.color.setHex(o.userData.baseColor);
+          delete o.userData.baseColor;
+        }
+      });
+    };
+    apply(this.hovered, false);
+    this.hovered = id;
+    apply(id, true);
+    this.dirty = true;
+  }
+
+  /** Temporäre Transformation während Verschieben/Drehen (ohne Neuaufbau). */
+  previewTransform(id: string, pos: Point2, rotationDeg: number) {
+    const g = this.objectGroups.get(id);
+    if (!g) return;
+    g.position.copy(toV3(pos.x, pos.y, 0));
+    g.rotation.y = rotationToRad(rotationDeg);
+    // relief: solids follow the terrain while they are moved (otherwise they float or sink until the drop)
+    if (this.relief && g.userData.isBuilding) {
+      const base = baseHeight(g, this.relief);
+      g.position.y = base;
+      this.reliefBase.set(id, base);
+    } else if (this.relief) g.position.y = 0;
+    this.dirty = true;
+  }
+
+  // ---------------- Picking ----------------
+  private ndc(clientX: number, clientY: number) {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+  }
+
+  pick(clientX: number, clientY: number): string | null {
+    this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
+    const meshes: THREE.Object3D[] = [];
+    this.objects.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh && o.userData.objectId) meshes.push(o);
+    });
+    const hits = this.raycaster.intersectObjects(meshes, false);
+    // Gebäude vor Flächen bevorzugen
+    const b = hits.find((h) => String(h.object.userData.category ?? '').startsWith('building'));
+    return (b ?? hits[0])?.object.userData.objectId ?? null;
+  }
+
+  /**
+   * Everything under the cursor with a fixed priority: solid things (scenario buildings, context buildings, context
+   * trees – the nearest one wins) lie in front of flat scenario objects (zones, parks, parking, roads), so buildings
+   * standing on a site/zone stay selectable. Flat objects are only returned when no solid thing is hit.
+   */
+  pickAny(clientX: number, clientY: number, opts: { context: boolean }): { kind: 'object' | 'context' | 'tree'; id: string } | null {
+    this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
+    const meshes: THREE.Object3D[] = [];
+    this.objects.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh && o.userData.objectId && o.visible) meshes.push(o);
+    });
+    const objectHits = this.raycaster.intersectObjects(meshes, false);
+    let best: { kind: 'object' | 'context' | 'tree'; id: string; d: number } | null = null;
+    const consider = (kind: 'object' | 'context' | 'tree', id: string | undefined | null, d: number) => {
+      if (id && (!best || d < best.d)) best = { kind, id, d };
+    };
+    const solidObject = objectHits.find((h) => String(h.object.userData.category ?? '').startsWith('building'));
+    if (solidObject) consider('object', solidObject.object.userData.objectId, solidObject.distance);
+    if (opts.context && this.context.visible) {
+      const c = this.contextMeshes.length ? this.raycaster.intersectObjects(this.contextMeshes, false)[0] : undefined;
+      if (c) consider('context', c.object.userData.contextId as string, c.distance);
+      if (this.contextTreeMesh) {
+        const t = this.raycaster.intersectObject(this.contextTreeMesh, false)[0];
+        if (t && t.instanceId != null) consider('tree', (this.contextTreeMesh.userData.treeIds as string[])[t.instanceId], t.distance);
+      }
+    }
+    if (best) return { kind: (best as { kind: 'object' | 'context' | 'tree' }).kind, id: (best as { id: string }).id };
+    const flat = objectHits[0];
+    return flat ? { kind: 'object', id: flat.object.userData.objectId } : null;
+  }
+
+  /** Kontextgebäude unter dem Cursor (für „Context building · Map-based“). */
+  pickContext(clientX: number, clientY: number): { id: string; height: number; area: number } | null {
+    if (!this.context.visible || !this.contextMeshes.length) return null;
+    this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
+    const hit = this.raycaster.intersectObjects(this.contextMeshes, false)[0];
+    const id = hit?.object.userData.contextId as string | undefined;
+    if (!id) return null;
+    const info = this.contextInfo.get(id);
+    return { id, height: info?.height ?? 0, area: info?.area ?? 0 };
+  }
+
+  groundPoint(clientX: number, clientY: number): Point2 | null {
+    this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
+    if (this.relief) {
+      const plane = this.ground.children[0];
+      const hit = plane ? this.raycaster.intersectObject(plane, false)[0] : undefined;
+      if (hit) return { x: hit.point.x, y: -hit.point.z };
+    }
+    const v = new THREE.Vector3();
+    if (!this.raycaster.ray.intersectPlane(this.groundPlane, v)) return null;
+    return { x: v.x, y: -v.z };
+  }
+
+  /**
+   * Plan position of what is visible under the cursor: the first hit on a (context or scenario) building, projected
+   * vertically onto the ground, otherwise the ground point. Used by the parcel picker so clicking a building picks
+   * the parcel it stands on, not the one behind it.
+   */
+  surfacePoint(clientX: number, clientY: number): Point2 | null {
+    this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
+    const targets: THREE.Object3D[] = [];
+    if (this.context.visible) targets.push(...this.contextMeshes);
+    targets.push(this.objects);
+    const hit = this.raycaster.intersectObjects(targets, true).find((h) => (h.object as THREE.Mesh).isMesh && h.object.visible && h.point.y > 0.5);
+    if (hit) return { x: hit.point.x, y: -hit.point.z };
+    return this.groundPoint(clientX, clientY);
+  }
+
+  toScreen(p: Point2, z = 0): { x: number; y: number } {
+    const v = toV3(p.x, p.y, z + this.heightAt(p)).project(this.camera);
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+  }
+
+  // ---------------- Overlay (Zeichenwerkzeuge) ----------------
+  clearOverlay() {
+    disposeObject(this.overlay);
+    this.overlay.clear();
+    this.dirty = true;
+  }
+
+  // ---- draw-tool markers (marker styles: Vertex, Hover, Snapped, Closing + ClosingHalo) ----
+  private static markerTextures = new Map<string, THREE.Texture>();
+  private static markerTexture(kind: 'vertex' | 'hover' | 'snapped' | 'closing' | 'halo' | 'height' | 'section') {
+    const cached = SceneView.markerTextures.get(kind);
+    if (cached) return cached;
+    const size = 64;
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const g = c.getContext('2d')!;
+    const mid = size / 2;
+    const blue = '#5b4ba3';
+    if (kind === 'height' || kind === 'section') {
+      // height handle (blue double arrow on the roof of the selected building); sections: smaller, lighter
+      g.fillStyle = '#ffffff';
+      g.beginPath();
+      g.arc(mid, mid, mid - 3, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = kind === 'height' ? blue : '#9c8ad0';
+      g.lineWidth = 4;
+      g.stroke();
+      g.fillStyle = kind === 'height' ? blue : '#9c8ad0';
+      const arrow = (dir: 1 | -1) => {
+        g.beginPath();
+        g.moveTo(mid, mid - dir * 22);
+        g.lineTo(mid - 11, mid - dir * 9);
+        g.lineTo(mid + 11, mid - dir * 9);
+        g.closePath();
+        g.fill();
+      };
+      arrow(1);
+      arrow(-1);
+      g.fillRect(mid - 3.5, mid - 10, 7, 20);
+    } else if (kind === 'halo') {
+      g.fillStyle = 'rgba(5, 37, 255, 0.22)';
+      g.beginPath();
+      g.arc(mid, mid, mid - 2, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = 'rgba(5, 37, 255, 0.9)';
+      g.lineWidth = 4;
+      g.stroke();
+    } else {
+      g.fillStyle = kind === 'snapped' ? blue : '#ffffff';
+      g.beginPath();
+      g.arc(mid, mid, mid - 8, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = kind === 'closing' ? '#483b85' : blue;
+      g.lineWidth = kind === 'closing' ? 12 : 9;
+      g.stroke();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    SceneView.markerTextures.set(kind, tex);
+    return tex;
+  }
+
+  /** sprite scale for a constant on-screen diameter in CSS pixels (sizeAttenuation = false) */
+  private spriteScaleForPx(px: number) {
+    const h = this.renderer.domElement.clientHeight || 600;
+    if (this.camera instanceof THREE.PerspectiveCamera) return (2 * px) / (this.camera.projectionMatrix.elements[5] * h);
+    const o = this.camera as THREE.OrthographicCamera;
+    return (px * (o.top - o.bottom)) / (h * o.zoom);
+  }
+
+  // ---------------- edit handles (height arrows, section arrows, footprint corners) ----------------
+  private handleGroup = new THREE.Group();
+  private handles: EditHandle[] = [];
+
+  /** show the handles of the selected object (world coordinates, z = height above ground) */
+  setHandles(handles: EditHandle[]) {
+    if (!this.handleGroup.parent) this.scene.add(this.handleGroup);
+    if (!this.hoverGroup.parent) this.scene.add(this.hoverGroup);
+    disposeObject(this.handleGroup);
+    this.handleGroup.clear();
+    this.clearHover();
+    this.handles = handles;
+    // nothing is drawn until the pointer comes near: arrows and corners appear close to it, faces under it (updateHover)
+    this.dirty = true;
+  }
+
+  // hover feedback for the hidden grips: one corner point near the pointer, or the face under it (tinted, with an arrow)
+  private hoverGroup = new THREE.Group();
+  private hoverKey = '';
+  private clearHover() {
+    if (!this.hoverGroup.children.length) return;
+    disposeObject(this.hoverGroup);
+    this.hoverGroup.clear();
+    this.hoverKey = '';
+    this.dirty = true;
+  }
+
+  /** corner handle within `px` screen pixels of the pointer */
+  private vertexNear(clientX: number, clientY: number, px: number): EditHandle | null {
+    let best: EditHandle | null = null;
+    let bestD = px;
+    for (const h of this.handles) {
+      if (h.kind !== 'vertex') continue;
+      const s = this.toScreen(h.at, h.z);
+      const d = Math.hypot(s.x - clientX, s.y - clientY);
+      if (d < bestD) {
+        bestD = d;
+        best = h;
+      }
+    }
+    return best;
+  }
+
+  /** wall face under the pointer (front faces only, nearest) and the hit point */
+  private faceAt(clientX: number, clientY: number): { h: EditHandle; p: THREE.Vector3 } | null {
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(this.ndc(clientX, clientY), this.camera);
+    let best: { h: EditHandle; p: THREE.Vector3; d: number } | null = null;
+    for (const h of this.handles) {
+      if (h.kind !== 'wall' || !h.wall) continue;
+      const { a, b, n } = h.wall;
+      const N = new THREE.Vector3(n.x, 0, -n.y);
+      if (ray.ray.direction.dot(N) >= 0) continue; // back face
+      const base = this.baseOf(h.objectId ?? h.contextId);
+      const A = toV3(a.x, a.y, 0);
+      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(N, A);
+      const hit = new THREE.Vector3();
+      if (!ray.ray.intersectPlane(plane, hit)) continue;
+      const L = Math.hypot(b.x - a.x, b.y - a.y);
+      const t = ((hit.x - a.x) * (b.x - a.x) + (-hit.z - a.y) * (b.y - a.y)) / Math.max(L, 1e-9);
+      const top = h.faceTop ?? h.z * 2;
+      if (t < 0 || t > L || hit.y < base || hit.y > base + top) continue;
+      const d = hit.distanceTo(ray.ray.origin);
+      if (!best || d < best.d) best = { h, p: hit, d };
+    }
+    return best ? { h: best.h, p: best.p } : null;
+  }
+
+  /** pointer moved (no drag): show the corner near it or tint the face under it with a push/pull arrow */
+  updateHover(clientX: number, clientY: number) {
+    if (!this.hoverGroup.parent) this.scene.add(this.hoverGroup);
+    // height / section arrows and the ramp grip within 70 px of the pointer
+    const arrows = this.handles.filter((h) => {
+      if (h.kind === 'vertex' || h.kind === 'wall') return false;
+      const s = this.toScreen(h.at, h.z);
+      return Math.hypot(s.x - clientX, s.y - clientY) < 70;
+    });
+    const v = this.vertexNear(clientX, clientY, 28);
+    const f = v ? null : this.faceAt(clientX, clientY);
+    const key = [
+      ...arrows.map((h) => `${h.kind}:${h.index ?? ''}`),
+      v ? `v:${v.objectId ?? v.contextId}:${v.index}` : '',
+      f ? `f:${f.h.objectId ?? f.h.contextId}:${f.h.index ?? ''}:${f.h.wall!.a.x.toFixed(2)},${f.h.wall!.a.y.toFixed(2)},${f.h.wall!.b.x.toFixed(2)}` : '',
+    ].join('|');
+    if (key === this.hoverKey) return;
+    this.clearHover();
+    this.hoverKey = key;
+    for (const h of arrows) {
+      const kind = h.kind === 'ramp' ? 'vertex' : h.kind === 'section' ? 'section' : 'height';
+      const sp = this.marker(h.at, kind, h.kind === 'ramp' ? 13 : h.kind === 'section' ? 20 : 26);
+      sp.position.copy(toV3(h.at.x, h.at.y, h.z));
+      this.hoverGroup.add(sp);
+    }
+    if (v) {
+      const sp = this.marker(v.at, 'vertex', 11);
+      sp.position.copy(toV3(v.at.x, v.at.y, v.z));
+      this.hoverGroup.add(sp);
+    }
+    if (f) {
+      const { a, b, n } = f.h.wall!;
+      const top = f.h.faceTop ?? f.h.z * 2;
+      const o = 0.06; // just in front of the facade
+      const q = [toV3(a.x + n.x * o, a.y + n.y * o, 0), toV3(b.x + n.x * o, b.y + n.y * o, 0), toV3(b.x + n.x * o, b.y + n.y * o, top), toV3(a.x + n.x * o, a.y + n.y * o, top)];
+      const g = new THREE.BufferGeometry().setFromPoints([q[0], q[1], q[2], q[0], q[2], q[3]]);
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x9c8ad0, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false, depthTest: false }));
+      m.raycast = () => {};
+      m.renderOrder = 5;
+      m.userData.solidOf = f.h.objectId ?? f.h.contextId;
+      this.hoverGroup.add(m);
+      // push/pull arrow from the face centre along the normal (both ways)
+      const c = toV3((a.x + b.x) / 2 + n.x * o, (a.y + b.y) / 2 + n.y * o, top / 2);
+      const dir = new THREE.Vector3(n.x, 0, -n.y);
+      const len = Math.max(2.5, Math.min(6, Math.hypot(b.x - a.x, b.y - a.y) * 0.3));
+      for (const sg of [1, -1]) {
+        const arrow = new THREE.ArrowHelper(dir.clone().multiplyScalar(sg), c, len, 0x5b4ba3, len * 0.35, len * 0.25);
+        arrow.traverse((x) => {
+          const mat = (x as THREE.Mesh).material as THREE.Material | undefined;
+          if (mat) {
+            mat.depthTest = false;
+            mat.transparent = true;
+          }
+          x.renderOrder = 6;
+          (x as THREE.Mesh).raycast = () => {};
+        });
+        arrow.userData.solidOf = f.h.objectId ?? f.h.contextId;
+        this.hoverGroup.add(arrow);
+      }
+    }
+    this.dirty = true;
+  }
+
+  /** hide the hover feedback (e.g. while dragging) */
+  hideHover() {
+    this.clearHover();
+  }
+
+  /** handle under the pointer: arrows and the ramp by their marker, then a corner nearby, then the face under the pointer */
+  handleAt(clientX: number, clientY: number): EditHandle | null {
+    let best: EditHandle | null = null;
+    let bestD = Infinity;
+    for (const h of this.handles) {
+      if (h.kind === 'vertex' || h.kind === 'wall') continue;
+      const s = this.toScreen(h.at, h.z);
+      const rad = h.kind === 'ramp' ? 10 : h.kind === 'section' ? 13 : 16;
+      const d = Math.hypot(s.x - clientX, s.y - clientY);
+      if (d <= rad && d < bestD) {
+        bestD = d;
+        best = h;
+      }
+    }
+    if (best) return best;
+    const v = this.vertexNear(clientX, clientY, 12);
+    if (v) return v;
+    return this.faceAt(clientX, clientY)?.h ?? null;
+  }
+
+  /** height (m) under the pointer on a vertical axis through `at` (plane facing the camera) */
+  heightOnAxis(clientX: number, clientY: number, at: Point2): number | null {
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(this.ndc(clientX, clientY), this.camera);
+    const p = toV3(at.x, at.y, this.heightAt(at));
+    const dir = new THREE.Vector3();
+    this.camera.getWorldDirection(dir);
+    const n = new THREE.Vector3(dir.x, 0, dir.z);
+    if (n.lengthSq() < 1e-6) return null; // looking straight down: no vertical plane
+    n.normalize();
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, p);
+    const hit = new THREE.Vector3();
+    return ray.ray.intersectPlane(plane, hit) ? hit.y - this.heightAt(at) : null;
+  }
+
+  /** live height preview: scale a scenario building (or one of its sections) / a context building vertically */
+  previewHeightScale(target: { objectId?: string; contextId?: string; blockIndex?: number }, factor: number | null) {
+    const f = factor ?? 1;
+    if (target.contextId) {
+      const g = this.contextGroups.get(target.contextId);
+      if (g) g.scale.y = f;
+    } else if (target.objectId) {
+      const g = this.objectGroups.get(target.objectId);
+      if (!g) return;
+      if (target.blockIndex === undefined) g.scale.y = f;
+      else
+        g.traverse((o) => {
+          if (o.userData.blockIndex === target.blockIndex) o.scale.y = f;
+          // floor/unit lines are merged per building: hidden while one section is previewed
+          if (o.userData.category === 'building-line' || o.userData.category === 'building-roof') o.visible = factor === null;
+        });
+    }
+    this.dirty = true;
+  }
+
+  /** live offset of a context building while it is dragged (null = back) */
+  previewContextOffset(contextId: string, d: Point2 | null) {
+    const g = this.contextGroups.get(contextId);
+    if (!g) return;
+    g.position.copy(d ? toV3(d.x, d.y, 0) : new THREE.Vector3());
+    this.dirty = true;
+  }
+
+  /** outline of an edited footprint while a corner is dragged (world coordinates, null = clear) */
+  previewOutline(poly: Point2[] | null, closed = true, snap?: { p: Point2; snapped: boolean; guides: { from: Point2; to: Point2 }[] }, more: Point2[][] = []) {
+    this.clearOverlay();
+    if (!poly || poly.length < 2) return;
+    for (const q of more) if (q.length >= 3) this.overlay.add(this.fatLoop(q, 0.35, 0x5b4ba3, 2, false));
+    if (snap) {
+      // snap feedback like the draw tool: guide lines (red) and the snapped corner
+      for (const g of snap.guides) {
+        const lg = new THREE.BufferGeometry().setFromPoints([toV3(g.from.x, g.from.y, 0.4), toV3(g.to.x, g.to.y, 0.4)]);
+        this.overlay.add(new THREE.Line(lg, new THREE.LineBasicMaterial({ color: COLORS.guide, transparent: true, opacity: 0.8 })));
+      }
+      this.overlay.add(this.marker(snap.p, snap.snapped ? 'snapped' : 'vertex', 13));
+    }
+    const l = this.fatLoop(closed ? poly : poly, 0.35, 0x5b4ba3, 2, false);
+    if (!closed) {
+      // open centre line: fatLoop closes the ring → draw it as a line instead
+      disposeObject(l);
+      const pts: number[] = [];
+      for (const p of poly) pts.push(p.x, 0.35, -p.y);
+      const g = new LineGeometry();
+      g.setPositions(pts);
+      const m = new LineMaterial({ color: 0x5b4ba3, linewidth: 2 });
+      m.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
+      this.overlay.add(new Line2(g, m));
+    } else this.overlay.add(l);
+    this.dirty = true;
+  }
+
+  private marker(p: Point2, kind: 'vertex' | 'hover' | 'snapped' | 'closing' | 'halo' | 'height' | 'section', px: number) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: SceneView.markerTexture(kind), depthTest: false, sizeAttenuation: false, transparent: true }));
+    const sc = this.spriteScaleForPx(px);
+    sp.scale.set(sc, sc, 1);
+    sp.position.copy(toV3(p.x, p.y, 0.4));
+    sp.renderOrder = kind === 'halo' ? 998 : 999;
+    return sp;
+  }
+
+  drawPreview(
+    points: Point2[],
+    cursor: Point2 | null,
+    polygon: Point2[] | null,
+    extrudeHeight = 0,
+    closed = false,
+    opts: {
+      zone?: boolean;
+      closing?: boolean;
+      finishing?: boolean;
+      snapped?: boolean;
+      guide?: { from: Point2; to: Point2 } | null;
+      rightAngle?: { prev: Point2; corner: Point2; next: Point2 } | null;
+    } = {}
+  ) {
+    this.clearOverlay();
+    // preview line: vertices + hover point; closed back to the first vertex once a polygon exists
+    const pts = cursor && !opts.closing && !opts.finishing ? [...points, cursor] : [...points];
+    const closeLine = closed || (opts.zone ? pts.length >= 3 : !!opts.closing);
+    if (pts.length >= 2) {
+      const l = lineLoop(pts, 0.3, COLORS.selectedHovered, false, closeLine);
+      (l.material as THREE.LineBasicMaterial).depthTest = false;
+      l.renderOrder = 997;
+      this.overlay.add(l);
+    }
+    // snap guide (dashed) from the last vertex
+    if (opts.guide) {
+      const g = lineLoop([opts.guide.from, opts.guide.to], 0.3, COLORS.selectedHovered, true, false);
+      (g.material as THREE.LineBasicMaterial).depthTest = false;
+      this.overlay.add(g);
+    }
+    if (polygon && polygon.length >= 3) {
+      if (extrudeHeight > 0) {
+        const g = extrude(polygon, extrudeHeight);
+        if (g) {
+          const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: COLORS.hovered, transparent: true, opacity: 0.85 }));
+          this.overlay.add(m);
+          this.overlay.add(new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: COLORS.selectedHovered })));
+        }
+      } else {
+        const f = flatShape(polygon, 0.25);
+        // zone preview uses the generative-zone fill (mint, #6bc3a0 @ 20 %); buildings the selection blue
+        if (f)
+          this.overlay.add(
+            new THREE.Mesh(
+              f,
+              new THREE.MeshBasicMaterial({
+                color: opts.zone ? COLORS.generativeFill : COLORS.selected,
+                transparent: true,
+                opacity: opts.zone ? 0.2 : 0.35,
+                depthWrite: false,
+                side: THREE.DoubleSide
+              })
+            )
+          );
+      }
+    }
+    // markers: closing (first vertex) / finishing (last vertex) get the halo, others plain vertices
+    const special = opts.closing ? 0 : opts.finishing ? points.length - 1 : -1;
+    points.forEach((p, i) => {
+      if (i === special) {
+        this.overlay.add(this.marker(p, 'halo', 30));
+        this.overlay.add(this.marker(p, 'closing', 15));
+      } else this.overlay.add(this.marker(p, 'vertex', 11));
+    });
+    if (cursor && !opts.closing && !opts.finishing) this.overlay.add(this.marker(cursor, opts.snapped ? 'snapped' : 'hover', 9));
+    // right-angle marker at the last vertex: small square, ~12 px on screen
+    if (opts.rightAngle) {
+      const { prev, corner, next } = opts.rightAngle;
+      const a = this.toScreen(corner);
+      const b = this.toScreen(next);
+      const worldPerPx = Math.hypot(next.x - corner.x, next.y - corner.y) / Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
+      const size = 12 * worldPerPx;
+      const unit = (p: Point2) => {
+        const dx = p.x - corner.x;
+        const dy = p.y - corner.y;
+        const l = Math.hypot(dx, dy) || 1;
+        return { x: dx / l, y: dy / l };
+      };
+      const u = unit(prev);
+      const v = unit(next);
+      const p1 = { x: corner.x + u.x * size, y: corner.y + u.y * size };
+      const p2 = { x: p1.x + v.x * size, y: p1.y + v.y * size };
+      const p3 = { x: corner.x + v.x * size, y: corner.y + v.y * size };
+      const sq = lineLoop([p1, p2, p3], 0.35, COLORS.selectedHovered, false, false);
+      (sq.material as THREE.LineBasicMaterial).depthTest = false;
+      sq.renderOrder = 998;
+      this.overlay.add(sq);
+    }
+    // vertical guide only while drawing buildings (height reference)
+    if (cursor && !opts.zone) {
+      const g = new THREE.BufferGeometry().setFromPoints([toV3(cursor.x, cursor.y, 0), toV3(cursor.x, cursor.y, 400)]);
+      this.overlay.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: COLORS.guide, transparent: true, opacity: 0.6 })));
+    }
+    this.dirty = true;
+  }
+
+  // ---------------- Sonne ----------------
+  /**
+   * Sun direction (ENU unit vector): n = 4·zenith/π − 1, intensity 0.6π·min(1, 1 − n/4),
+   * colour blended from white towards #f7f2eb by |n|. Shadows are always on; `shadows=false`
+   * only for a sun below the horizon.
+   */
+  setSun(dirENU: { x: number; y: number; z: number }, shadows = true) {
+    const d = Math.max(this.extent.w, this.extent.h) * 1.2;
+    const c = this.sun.target.position;
+    const up = Math.max(dirENU.z, 0.02);
+    this.sun.position.set(c.x + dirENU.x * d, up * d, c.z - dirENU.y * d);
+    const len = Math.hypot(dirENU.x, dirENU.y, dirENU.z) || 1;
+    const n = 4 * (Math.acos(dirENU.z / len) / Math.PI) - 1;
+    this.sun.intensity = dirENU.z > 0 ? SUN_INTENSITY * Math.min(1, 1 - n / 4) : 0.05 * SUN_INTENSITY;
+    const w = Math.min(1, Math.abs(n));
+    const tint = new THREE.Color(0xf6f6f4);
+    this.sun.color.setRGB(1 + (tint.r - 1) * w, 1 + (tint.g - 1) * w, 1 + (tint.b - 1) * w, THREE.SRGBColorSpace);
+    this.sun.castShadow = shadows && dirENU.z > 0;
+    this.sunUp = Math.max(0, dirENU.z / len);
+    this.updateGroundExposure();
+    this.dirty = true;
+  }
+  private sunUp = 0.7;
+
+  /**
+   * The base map is drawn as texture on a lit ground: scale so an unshadowed flat ground shows the style colours
+   * (top view: ground #fdf9f5 / roads #fff).
+   */
+  private updateGroundExposure() {
+    if (!this.groundMaterial) return;
+    const sky = this.hemi.color.r; // linear
+    const lit = this.ambient.intensity / Math.PI + (this.hemi.intensity / Math.PI) * sky + (this.sun.intensity / Math.PI) * this.sunUp * this.sun.color.r;
+    this.groundMaterial.color.setScalar(Math.min(1.25, 1.02 / Math.max(0.3, lit)));
+    this.dirty = true;
+  }
+
+  // ---------------- Export / Capture ----------------
+  capturePNG(width?: number, height?: number): string {
+    if (width && height) {
+      const prev = new THREE.Vector2();
+      this.renderer.getSize(prev);
+      this.renderer.setSize(width, height, false);
+      if (this.camera === this.perspective) {
+        this.perspective.aspect = width / height;
+        this.perspective.updateProjectionMatrix();
+      }
+      this.renderer.render(this.scene, this.camera);
+      const url = this.renderer.domElement.toDataURL('image/png');
+      this.renderer.setSize(prev.x, prev.y, false);
+      this.resize();
+      return url;
+    }
+    this.renderer.render(this.scene, this.camera);
+    return this.renderer.domElement.toDataURL('image/png');
+  }
+
+  /** Farbcodiertes Segmentierungsbild für /render/image (Kategorie → Flachfarbe). */
+  captureColorCoded(width = 1024, height = 768): string {
+    const palette: Record<string, number> = {
+      building: 0xff0000,
+      'building-edge': 0xff0000,
+      context: 0x0000ff,
+      ground: 0x808080,
+      road: 0x404040,
+      park: 0x00ff00,
+      parking: 0xffff00,
+      zone: 0x808080,
+      tree: 0x008000,
+      'context-tree': 0x008000
+    };
+    const swapped: [THREE.Mesh | THREE.Line, THREE.Material | THREE.Material[]][] = [];
+    const hidden: THREE.Object3D[] = [];
+    this.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.material) return;
+      const cat = o.userData.category as string | undefined;
+      if (!cat || cat === 'zone' || cat.startsWith('analysis')) {
+        if (o.visible) {
+          hidden.push(o);
+          o.visible = false;
+        }
+        return;
+      }
+      swapped.push([m, m.material]);
+      m.material = (o as THREE.Line).isLine ? new THREE.LineBasicMaterial({ color: palette[cat] ?? 0x808080 }) : new THREE.MeshBasicMaterial({ color: palette[cat] ?? 0x808080 });
+    });
+    const bg = this.scene.background;
+    this.scene.background = new THREE.Color(0xffffff);
+    const url = this.capturePNG(width, height);
+    this.scene.background = bg;
+    for (const [m, mat] of swapped) {
+      (m.material as THREE.Material).dispose();
+      m.material = mat;
+    }
+    hidden.forEach((o) => (o.visible = true));
+    this.dirty = true;
+    return url;
+  }
+
+  cameraParams() {
+    const t = this.controls.target;
+    const off = this.camera.position.clone().sub(t);
+    const heading = ((Math.atan2(-off.x, off.z) * 180) / Math.PI + 360) % 360;
+    const pitch = (Math.atan2(off.y, Math.hypot(off.x, off.z)) * 180) / Math.PI;
+    return { cameraHeadingDeg: Math.round(heading), cameraPitchDeg: Math.round(Math.max(0, Math.min(90, pitch))), cameraHeightM: Math.round(this.camera.position.y) };
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.raf);
+    this.ro.disconnect();
+    this.controls.dispose();
+    for (const g of [this.ground, this.context, this.objects, this.overlay, this.analysis]) disposeObject(g);
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+  }
+}

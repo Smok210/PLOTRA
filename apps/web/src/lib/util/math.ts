@@ -1,0 +1,74 @@
+import { decimalSeparator, intlLocale, locale } from '../i18n/index.svelte';
+/** Wert auf [min, max] begrenzen; NaN → min. */
+export function clamp(value: number, min: number, max: number): number {
+  if (Number.isNaN(value)) return min;
+  return Math.min(max, Math.max(min, value));
+}
+
+/** Auf Schrittweite runden (Fließkomma-sicher). */
+export function roundToStep(value: number, step: number, origin = 0): number {
+  if (!step) return value;
+  const n = Math.round((value - origin) / step);
+  const decimals = (String(step).split('.')[1] ?? '').length;
+  return Number((origin + n * step).toFixed(decimals));
+}
+
+/** clamp + step in einem (NumberStepper/Slider). */
+export function clampStep(value: number, min: number, max: number, step = 1): number {
+  return clamp(roundToStep(value, step, min), min, max);
+}
+
+/**
+ * Rundung `(value, decimalPlaces)`: decimalPlaces >= 0 → toFixed,
+ * negativ → auf 10^-n runden (−1 ⇒ auf 10er).
+ */
+export function roundDisplay(value: number, decimalPlaces: number): string {
+  if (!Number.isFinite(value)) return '0';
+  if (decimalPlaces >= 0) return value.toFixed(decimalPlaces);
+  const t = Math.pow(10, decimalPlaces);
+  return (Math.round(value * t) / t).toFixed(0);
+}
+
+/** Tausendertrenner = Leerzeichen. */
+export function formatNumber(value: number, decimalPlaces = 0): string {
+  const s = roundDisplay(value, decimalPlaces);
+  const [int, frac] = s.split('.');
+  const neg = int.startsWith('-');
+  const digits = neg ? int.slice(1) : int;
+  const grouped = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return (neg ? '-' : '') + grouped + (frac ? decimalSeparator() + frac : '');
+}
+
+export function formatDate(iso?: string | number): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString(locale.current === 'en' ? 'en-US' : intlLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+export function uid(): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
+  return 'id-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+}
+
+export function deepClone<T>(v: T): T {
+  return typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v));
+}
+
+export function debounce<A extends unknown[]>(fn: (...a: A) => void, ms: number) {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  const d = (...a: A) => {
+    if (t) clearTimeout(t);
+    t = setTimeout(() => fn(...a), ms);
+  };
+  d.cancel = () => t && clearTimeout(t);
+  return d;
+}
+
+export const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s.trim());
+
+/** Namens-Validator: 1..100 Zeichen, keine `://`, `<`, `>`, `{`, `}`. */
+export function isSanitizedName(s: string): boolean {
+  const t = s.trim();
+  return t.length >= 1 && t.length <= 100 && !/:\/\/|[<>{}]/.test(t);
+}

@@ -1,0 +1,589 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { Router, type Request, type Response } from 'express';
+import multer from 'multer';
+import { z } from 'zod';
+import type { Ctx } from '../context.js';
+import { PERMISSIONS, fromJson, toJson } from '../db.js';
+import { authOf, requireAuth } from '../lib/auth.js';
+import { layerCatalog, layersAt, PLANS, timeZoneAt } from '../lib/catalog.js';
+import { CONTRACTS } from '../lib/defaults.js';
+import { HttpError } from '../lib/errors.js';
+import { nowIso, objectId, sha256 } from '../lib/ids.js';
+import { placeholderPng } from '../lib/png.js';
+import { renderPdfPages } from '../lib/pdfPages.js';
+import { fetchLayerImage, imageSizeFor, isFullyTransparent, mapLimit, toMercator, writeLayerFile } from '../lib/layerImages.js';
+import { requireProject } from '../lib/permissions.js';
+import { MAX_BBOX_DEG, providerFor, searchParcels, type Bbox } from '../lib/parcels.js';
+import { parse } from '../lib/validate.js';
+
+const P = PERMISSIONS;
+const num = (v: unknown) => (v === undefined || v === '' ? undefined : Number(v));
+
+export function miscRouter(ctx: Ctx): Router {
+  const r = Router();
+  const auth = requireAuth(ctx);
+
+  /* ---------------- contracts / notifications ---------------- */
+
+  r.get('/contract/terms-of-use', (_req, res) => res.json(CONTRACTS['terms-of-use']));
+  r.get('/contract/privacy-policy', (_req, res) => res.json(CONTRACTS['privacy-policy']));
+
+  r.get('/notification', auth, (_req, res) => {
+    const now = nowIso();
+    const rows = ctx.db
+      .prepare(
+        `SELECT * FROM notifications WHERE (active_from IS NULL OR active_from <= ?) AND (active_until IS NULL OR active_until > ?)
+         ORDER BY created_at DESC`,
+      )
+      .all(now, now) as { id: string; level: string; message: string; action: string | null; active_from: string | null; active_until: string | null }[];
+    res.json(
+      rows.map((n) => ({ _id: n.id, level: n.level, message: n.message, action: fromJson(n.action, null), activeFrom: n.active_from, activeUntil: n.active_until })),
+    );
+  });
+
+  r.get('/public/landing-demo', (_req, res) => {
+    void res;
+    throw new HttpError(404, 'No landing demo project is configured.');
+  });
+
+  /* ---------------- mapbox / geodata ---------------- */
+
+  r.get('/mapbox/layer', auth, (req, res) => {
+    res.json(layersAt(ctx.cfg, num(req.query.longitude), num(req.query.latitude)));
+  });
+
+  r.get('/mapbox/time-zone', auth, (req, res) => {
+    const lon = num(req.query.longitude);
+    const lat = num(req.query.latitude);
+    if (lon === undefined || lat === undefined || !Number.isFinite(lon) || !Number.isFinite(lat)) {
+      throw new HttpError(400, 'longitude and latitude are required');
+    }
+    res.json(timeZoneAt(lon, lat));
+  });
+
+  r.get('/mapbox/style-preview-image', auth, (req, res) => {
+    const w = num(req.query.width) ?? 85;
+    const h = num(req.query.height) ?? 85;
+    const satellite = /ckou4xl1u|satellite/i.test(String(req.query.styleId ?? ''));
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.send(placeholderPng(w, h, satellite ? [96, 118, 92] : [226, 228, 230]));
+  });
+
+  r.get('/property-search', auth, (_req, res) => res.json([]));
+  // cadastral parcels for site selection (Saxony via GeoSN ALKIS WFS, see lib/parcels.ts)
+  r.get('/property-search/parcels', auth, async (req, res) => {
+    const bbox = String(req.query.bbox ?? '')
+      .split(',')
+      .map(Number);
+    if (bbox.length !== 4 || bbox.some((v) => !Number.isFinite(v)) || bbox[0] >= bbox[2] || bbox[1] >= bbox[3]) {
+      throw new HttpError(400, 'bbox must be minLon,minLat,maxLon,maxLat');
+    }
+    if (bbox[2] - bbox[0] > MAX_BBOX_DEG || bbox[3] - bbox[1] > MAX_BBOX_DEG) throw new HttpError(400, 'bbox is too large – zoom in');
+    const provider = typeof req.query.provider === 'string' && req.query.provider ? req.query.provider : undefined;
+    if (ctx.cfg.offlineLayers) {
+      res.json({ type: 'FeatureCollection', features: [], provider: providerFor(bbox as Bbox, provider)?.id ?? null });
+      return;
+    }
+    try {
+      res.json(await searchParcels(bbox as Bbox, { provider }));
+    } catch (e) {
+      throw new HttpError(502, `Parcels could not be loaded: ${(e as Error).message}`);
+    }
+  });
+
+  /* ---------------- billing (FREE plan only) ---------------- */
+
+  const notAvailable = (what: string) => () => {
+    throw new HttpError(501, `${what} is not available yet (no Stripe integration).`);
+  };
+  r.get('/billing/plans', auth, (_req, res) => res.json(PLANS));
+  r.get('/public/billing/plans', (_req, res) => res.json(PLANS));
+  r.get('/billing/stripe-subscriptions', auth, (_req, res) => res.json([]));
+  r.get('/billing/coupons', auth, (_req, res) => res.json([]));
+  r.get('/billing/payment-history', auth, (_req, res) => res.json([]));
+  r.get('/billing/upcoming-invoice', auth, () => {
+    throw new HttpError(404, 'No upcoming invoice');
+  });
+  r.get('/billing/payment-methods', auth, () => {
+    throw new HttpError(404, 'No payment methods');
+  });
+  r.get('/billing/portal', auth, notAvailable('The billing portal'));
+  r.post('/billing/checkout', auth, notAvailable('Checkout'));
+  r.post('/billing/change-tier', auth, notAvailable('Changing the plan'));
+  r.post('/billing/change-tier/preview', auth, notAvailable('Changing the plan'));
+  r.delete('/billing/change-tier', auth, notAvailable('Changing the plan'));
+  r.post('/billing/request-enterprise', auth, (req, res) => {
+    console.log(`[mail] enterprise request from ${authOf(req).user.email} (not sent – no mail delivery configured)`);
+    res.json({ success: true });
+  });
+
+  const billingAccount = (req: Request) => {
+    const { user } = authOf(req);
+    return {
+      _id: sha256(`billing:${user.id}`).slice(0, 24),
+      ownerId: user.id,
+      ownerEmail: user.email,
+      planType: user.plan_type,
+      licenses: [],
+      subscriptions: [],
+      stripeCustomerId: null,
+    };
+  };
+  r.get('/billing-account', auth, (req, res) => res.json(billingAccount(req)));
+  r.get('/billing-account/fetch-or-create', auth, (req, res) => res.json(billingAccount(req)));
+  r.get('/billing-account/own-license', auth, () => {
+    throw new HttpError(404, 'No license assigned');
+  });
+  for (const p of ['assign-license', 'revoke-license', 'cancel-license', 'resume-license', 'confirm-update/:invoiceId', 'abort-update/:invoiceId']) {
+    r.patch(`/billing-account/${p}`, auth, notAvailable('License management'));
+  }
+  r.post('/billing-account/create-update-preview-invoice', auth, notAvailable('License management'));
+
+  /* ---------------- API keys ---------------- */
+
+  r.post('/api-key', auth, (req, res) => {
+    const { user } = authOf(req);
+    const body = parse(
+      z.object({ name: z.string().min(1).max(100), canWrite: z.boolean(), expiresInDays: z.number().int().min(1).max(3650).optional() }),
+      req.body,
+    );
+    const key = `hk_${crypto.randomBytes(24).toString('base64url')}`;
+    const id = objectId();
+    const scopes = body.canWrite ? ['mcp:read', 'mcp:write'] : ['mcp:read'];
+    const expiresAt = body.expiresInDays ? new Date(Date.now() + body.expiresInDays * 86400_000).toISOString() : null;
+    const createdAt = nowIso();
+    ctx.db
+      .prepare('INSERT INTO api_keys (id, user_id, name, prefix, key_hash, scopes, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id, user.id, body.name, key.slice(0, 10), sha256(key), toJson(scopes), expiresAt, createdAt);
+    res.status(201).json({ apiKeyId: id, name: body.name, scopes, prefix: key.slice(0, 10), key, expiresAt, lastUsedAt: null, createdAt });
+  });
+
+  r.get('/api-key', auth, (req, res) => {
+    const rows = ctx.db
+      .prepare('SELECT * FROM api_keys WHERE user_id = ? AND revoked_at IS NULL ORDER BY created_at DESC')
+      .all(authOf(req).user.id) as { id: string; name: string; prefix: string; scopes: string; expires_at: string | null; last_used_at: string | null; created_at: string }[];
+    res.json(
+      rows.map((k) => ({
+        apiKeyId: k.id,
+        name: k.name,
+        prefix: k.prefix,
+        scopes: fromJson(k.scopes, []),
+        expiresAt: k.expires_at,
+        lastUsedAt: k.last_used_at,
+        createdAt: k.created_at,
+      })),
+    );
+  });
+
+  r.delete('/api-key/:keyId', auth, (req, res) => {
+    const info = ctx.db
+      .prepare('UPDATE api_keys SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL')
+      .run(nowIso(), req.params.keyId, authOf(req).user.id);
+    if (info.changes === 0) throw new HttpError(404, 'API key not found');
+    res.json({ success: true });
+  });
+
+  /* ---------------- file upload + references ---------------- */
+
+  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
+  /** Upload → {fileId, originalFileName, type, urls[]}: one image URL per PDF page (rendered server-side) or the image itself. */
+  r.post('/file-upload/upload', auth, upload.single('file'), async (req, res) => {
+    const { user } = authOf(req);
+    const projectId = String((req.body as Record<string, unknown>)?.projectId ?? '');
+    requireProject(ctx, user.id, projectId, P.UPDATE_PROJECT);
+    const file = req.file;
+    if (!file) throw new HttpError(400, 'file is required');
+    if (!/^image\/(png|jpeg)$|^application\/pdf$/.test(file.mimetype)) throw new HttpError(400, 'Invalid file type. Please upload a PNG, JPEG, or PDF file.');
+    const fileId = objectId();
+    const safeName = file.originalname.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-120) || 'file';
+    const dir = path.posix.join(projectId, 'uploads', fileId);
+    const rel = path.posix.join(dir, safeName);
+    fs.mkdirSync(path.join(ctx.cfg.filesDir, dir), { recursive: true });
+    fs.writeFileSync(path.join(ctx.cfg.filesDir, rel), file.buffer);
+    const isPdf = file.mimetype === 'application/pdf';
+    let urls = [`/api/files/${rel}`];
+    if (isPdf) {
+      let pages: Buffer[];
+      try {
+        pages = await renderPdfPages(file.buffer);
+      } catch {
+        fs.rmSync(path.join(ctx.cfg.filesDir, dir), { recursive: true, force: true });
+        throw new HttpError(400, 'The PDF could not be read.');
+      }
+      if (!pages.length) throw new HttpError(400, 'The PDF has no pages.');
+      urls = pages.map((png, i) => {
+        const pr = path.posix.join(dir, `page-${i + 1}.png`);
+        fs.writeFileSync(path.join(ctx.cfg.filesDir, pr), png);
+        return `/api/files/${pr}`;
+      });
+    }
+    ctx.db
+      .prepare('INSERT INTO files (id, project_id, user_id, original_name, mime_type, size, rel_path, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(fileId, projectId, user.id, file.originalname, file.mimetype, file.size, rel, nowIso());
+    res.json({ fileId, originalFileName: file.originalname, type: isPdf ? 'pdf' : 'image', urls, url: urls[0], mimeType: file.mimetype, size: file.size });
+  });
+
+  interface RefRow {
+    id: string;
+    project_id: string;
+    file_id: string;
+    original_file_name: string;
+    name: string;
+    type: string;
+    page_number: number;
+    coordinates: string | null;
+    is_locked: number;
+    is_visible: number;
+    opacity: number;
+    stack_index: number;
+    created_at: string;
+    updated_at: string;
+  }
+  const refJson = (row: RefRow) => {
+    const f = ctx.db.prepare('SELECT rel_path, mime_type FROM files WHERE id = ?').get(row.file_id) as { rel_path: string; mime_type: string } | undefined;
+    const imageUrl = !f ? null : f.mime_type === 'application/pdf' ? `/api/files/${path.posix.dirname(f.rel_path)}/page-${Math.max(1, row.page_number)}.png` : `/api/files/${f.rel_path}`;
+    return {
+      _id: row.id,
+      projectId: row.project_id,
+      fileId: row.file_id,
+      fileUrl: f ? `/api/files/${f.rel_path}` : null,
+      imageUrl,
+      originalFileName: row.original_file_name,
+      name: row.name,
+      type: row.type,
+      pageNumber: row.page_number,
+      coordinates: fromJson(row.coordinates, null),
+      isLocked: row.is_locked === 1,
+      isVisible: row.is_visible === 1,
+      opacity: row.opacity,
+      stackIndex: row.stack_index,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  };
+  const loadRef = (req: Request, id: string) => {
+    const row = ctx.db.prepare('SELECT * FROM project_references WHERE id = ?').get(id) as RefRow | undefined;
+    if (!row) throw new HttpError(404, 'Reference not found');
+    requireProject(ctx, authOf(req).user.id, row.project_id, P.UPDATE_PROJECT);
+    return row;
+  };
+
+  r.post('/reference', auth, (req, res) => {
+    const { user } = authOf(req);
+    const body = parse(
+      z.object({
+        projectId: z.string(),
+        fileId: z.string(),
+        originalFileName: z.string(),
+        name: z.string().min(1).max(200),
+        type: z.enum(['image', 'pdf']),
+        pageNumber: z.number().int().min(1),
+      }),
+      req.body,
+    );
+    requireProject(ctx, user.id, body.projectId, P.UPDATE_PROJECT);
+    if (!ctx.db.prepare('SELECT 1 FROM files WHERE id = ? AND project_id = ?').get(body.fileId, body.projectId)) {
+      throw new HttpError(404, 'File not found');
+    }
+    const id = objectId();
+    const now = nowIso();
+    // One stack shared with the map layers: a new reference goes on top.
+    const top = ctx.db
+      .prepare(
+        `SELECT MAX(m) AS m FROM (SELECT COALESCE(MAX(sort_order), -1) AS m FROM project_layers WHERE project_id = ?
+           UNION ALL SELECT COALESCE(MAX(stack_index), -1) FROM project_references WHERE project_id = ?)`,
+      )
+      .get(body.projectId, body.projectId) as { m: number };
+    ctx.db
+      .prepare(
+        `INSERT INTO project_references (id, project_id, file_id, original_file_name, name, type, page_number, stack_index, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(id, body.projectId, body.fileId, body.originalFileName, body.name, body.type, body.pageNumber, (top.m ?? -1) + 1, now, now);
+    // no projectUpdated broadcast: overlays live in the scenario document and sync via evaluation saves
+    res.json(refJson(ctx.db.prepare('SELECT * FROM project_references WHERE id = ?').get(id) as RefRow));
+  });
+
+  r.patch('/reference/:referenceId', auth, (req, res) => {
+    const row = loadRef(req, req.params.referenceId as string);
+    const body = parse(
+      z.object({
+        name: z.string().min(1).max(200).optional(),
+        coordinates: z.array(z.array(z.number()).length(2)).length(5, 'coordinates must be a valid quadrilateral (5 coordinate pairs forming a closed polygon)').optional(),
+        isLocked: z.boolean().optional(),
+        isVisible: z.boolean().optional(),
+        opacity: z.number().min(0).max(1).optional(),
+        stackIndex: z.number().int().min(0).optional(),
+      }),
+      req.body,
+    );
+    ctx.db
+      .prepare(
+        `UPDATE project_references SET name = ?, coordinates = ?, is_locked = ?, is_visible = ?, opacity = ?, stack_index = ?, updated_at = ?
+         WHERE id = ?`,
+      )
+      .run(
+        body.name ?? row.name,
+        body.coordinates ? toJson(body.coordinates) : row.coordinates,
+        body.isLocked === undefined ? row.is_locked : body.isLocked ? 1 : 0,
+        body.isVisible === undefined ? row.is_visible : body.isVisible ? 1 : 0,
+        body.opacity ?? row.opacity,
+        body.stackIndex ?? row.stack_index,
+        nowIso(),
+        row.id,
+      );
+    res.json(refJson(ctx.db.prepare('SELECT * FROM project_references WHERE id = ?').get(row.id) as RefRow));
+  });
+
+  r.delete('/reference/:referenceId', auth, (req, res) => {
+    const row = loadRef(req, req.params.referenceId as string);
+    ctx.db.prepare('DELETE FROM project_references WHERE id = ?').run(row.id);
+    // "This will permanently delete the uploaded file from the project." → drop the file once nothing references it
+    const stillUsed = ctx.db.prepare('SELECT 1 FROM project_references WHERE file_id = ?').get(row.file_id);
+    const f = ctx.db.prepare('SELECT rel_path FROM files WHERE id = ?').get(row.file_id) as { rel_path: string } | undefined;
+    if (!stillUsed && f) {
+      fs.rmSync(path.join(ctx.cfg.filesDir, path.posix.dirname(f.rel_path)), { recursive: true, force: true });
+      ctx.db.prepare('DELETE FROM files WHERE id = ?').run(row.file_id);
+    }
+    res.json({ success: true });
+  });
+
+  /* ---------------- project layers (mechanism: raw/map_layers_findings.md) ---------------- */
+
+  interface LayerRow {
+    id: string;
+    project_id: string;
+    layer_id: string;
+    mode: string;
+    bbox: string | null;
+    width: number | null;
+    height: number | null;
+    is_visible: number;
+    opacity: number;
+    sort_order: number;
+    image_path: string | null;
+    imported_at: string | null;
+    created_at: string;
+    updated_at: string;
+  }
+  /** Response shape for GET /project-layer/:projectId. */
+  const layerJson = (row: LayerRow) => {
+    const cat = layerCatalog(ctx.cfg).find((l) => l.layerId === row.layer_id);
+    const base = {
+      _id: row.id,
+      projectId: row.project_id,
+      layerId: row.layer_id,
+      layerName: cat?.layerName ?? row.layer_id,
+      layerDataSource: cat?.layerDataSource ?? '',
+      category: cat?.metadata.category ?? 'Other',
+      importedAt: row.imported_at ?? row.created_at,
+      isVisible: row.is_visible === 1,
+      opacity: row.opacity,
+      stackIndex: row.sort_order,
+      metadata: cat?.metadata,
+    };
+    if (row.mode === 'live') return { ...base, type: 'live', serviceUrl: cat?.serviceUrl };
+    return {
+      ...base,
+      bbox: fromJson(row.bbox, null),
+      width: row.width,
+      height: row.height,
+      type: row.mode,
+      imageUrl: row.image_path ? `/api/files/${row.image_path}?v=${encodeURIComponent(row.imported_at ?? '')}` : null,
+    };
+  };
+  const layersOf = (projectId: string) =>
+    (ctx.db.prepare('SELECT * FROM project_layers WHERE project_id = ? ORDER BY sort_order, created_at').all(projectId) as LayerRow[]).map(layerJson);
+  const loadLayer = (req: Request, id: string, perm: string = P.UPDATE_PROJECT) => {
+    const row = ctx.db.prepare('SELECT * FROM project_layers WHERE id = ?').get(id) as LayerRow | undefined;
+    if (!row) throw new HttpError(404, 'Layer not found');
+    requireProject(ctx, authOf(req).user.id, row.project_id, perm);
+    return row;
+  };
+  const layersChanged = (projectId: string) => ctx.rt.toProject(projectId, 'projectLayersUpdated', projectId);
+  const bboxSchema = z.array(z.number()).length(4);
+  const staticReq = z.object({ bbox: bboxSchema, width: z.number().int().min(1).max(8192), height: z.number().int().min(1).max(8192) });
+
+  /** Render + store the static image; returns warning text when the provider delivered no (or a smaller) image. */
+  async function renderStatic(layer: ReturnType<typeof layerCatalog>[number], projectId: string, rowId: string, req: z.infer<typeof staticReq>) {
+    const img = await fetchLayerImage(layer, req.bbox, req.width, req.height, ctx.cfg);
+    if (!img) return { rel: null as string | null, warning: 'The data provider did not return an image for this area. Try refreshing the layer later.' };
+    const ext = img.contentType.includes('jpeg') ? 'jpg' : 'png';
+    const rel = `project-layers/${projectId}/${rowId}-${Date.now()}.${ext}`;
+    writeLayerFile(ctx.cfg, rel, img.buffer);
+    const warning = img.width < req.width ? `The provider limits image size; loaded at ${img.width}×${img.height} px.` : undefined;
+    return { rel, warning };
+  }
+
+  r.post('/project-layer', auth, async (req, res) => {
+    const { user } = authOf(req);
+    const body = parse(
+      z.object({ projectId: z.string().min(1), layerId: z.string().min(1), bbox: bboxSchema.optional(), width: z.number().int().min(1).max(8192).optional(), height: z.number().int().min(1).max(8192).optional() }),
+      req.body,
+    );
+    requireProject(ctx, user.id, body.projectId, P.UPDATE_PROJECT);
+    const cat = layerCatalog(ctx.cfg).find((l) => l.layerId === body.layerId);
+    if (!cat) throw new HttpError(404, 'Layer not found in catalogue');
+    if (!cat.isLive && (!body.bbox || !body.width || !body.height)) throw new HttpError(400, 'bbox, width and height are required for static layers');
+    const existing = ctx.db.prepare('SELECT id FROM project_layers WHERE project_id = ? AND layer_id = ?').get(body.projectId, body.layerId) as { id: string } | undefined;
+    if (existing) throw new HttpError(409, 'Layer is already part of the project');
+    const id = objectId();
+    const now = nowIso();
+    let rel: string | null = null;
+    let warning: string | undefined;
+    if (!cat.isLive) ({ rel, warning } = await renderStatic(cat, body.projectId, id, body as z.infer<typeof staticReq>));
+    // Stack index: new layers go on top (highest index), shared stack with uploaded references.
+    const max = (
+      ctx.db
+        .prepare(
+          `SELECT MAX(m) AS m FROM (SELECT COALESCE(MAX(sort_order), -1) AS m FROM project_layers WHERE project_id = ?
+             UNION ALL SELECT COALESCE(MAX(stack_index), -1) FROM project_references WHERE project_id = ?)`,
+        )
+        .get(body.projectId, body.projectId) as { m: number }
+    ).m;
+    ctx.db
+      .prepare(
+        `INSERT INTO project_layers (id, project_id, layer_id, mode, bbox, width, height, is_visible, opacity, sort_order, image_path, imported_at, created_by, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(id, body.projectId, body.layerId, cat.isLive ? 'live' : 'static', cat.isLive ? null : toJson(body.bbox), body.width ?? null, body.height ?? null, max + 1, rel, now, user.id, now, now);
+    layersChanged(body.projectId);
+    res.json({ layer: layerJson(ctx.db.prepare('SELECT * FROM project_layers WHERE id = ?').get(id) as LayerRow), ...(warning ? { warning } : {}) });
+  });
+
+  r.post('/project-layer/reorder', auth, (req, res) => {
+    const { user } = authOf(req);
+    const body = parse(z.object({ projectId: z.string().min(1), orderedIds: z.array(z.string()) }), req.body);
+    requireProject(ctx, user.id, body.projectId, P.UPDATE_PROJECT);
+    const upd = ctx.db.prepare('UPDATE project_layers SET sort_order = ?, updated_at = ? WHERE id = ? AND project_id = ?');
+    const updRef = ctx.db.prepare('UPDATE project_references SET stack_index = ? WHERE id = ? AND project_id = ?');
+    ctx.db.transaction(() =>
+      body.orderedIds.forEach((id, i) => {
+        upd.run(i, nowIso(), id, body.projectId);
+        updRef.run(i, id, body.projectId);
+      }),
+    )();
+    layersChanged(body.projectId);
+    res.send('OK');
+  });
+
+  /** 256-px thumbnails for every non-live catalogue layer at the project's terrain bbox, cached per project. */
+  const previewJobs = new Map<string, Promise<unknown>>();
+  r.get('/project-layer/previews/:projectId', auth, async (req, res) => {
+    const projectId = req.params.projectId as string;
+    requireProject(ctx, authOf(req).user.id, projectId);
+    const p = ctx.db.prepare('SELECT context_bounds FROM projects WHERE id = ?').get(projectId) as { context_bounds: string } | undefined;
+    const b = fromJson<number[]>(p?.context_bounds, []);
+    if (b.length !== 4) return void res.json([]);
+    const [cx, cy] = [(b[0]! + b[2]!) / 2, (b[1]! + b[3]!) / 2];
+    const layers = layersAt(ctx.cfg, cx, cy).filter((l) => !l.isLive);
+    const [x0, y0] = toMercator(b[0]!, b[1]!);
+    const [x1, y1] = toMercator(b[2]!, b[3]!);
+    const bbox = [x0, y0, x1, y1];
+    const size = imageSizeFor((x1 - x0) / (y1 - y0));
+    const tw = Math.round((size.width / 4096) * 256);
+    const th = Math.round((size.height / 4096) * 256);
+    const dir = `project-layers/${projectId}/thumbnails`;
+    const statusFile = path.join(ctx.cfg.filesDir, dir, `status-${sha256(bbox.join(',')).slice(0, 12)}.json`);
+    let status: Record<string, 'data' | 'noData' | 'unknown'> = fromJson(fs.existsSync(statusFile) ? fs.readFileSync(statusFile, 'utf8') : null, {});
+    const missing = layers.filter((l) => !status[l.layerId]);
+    if (missing.length) {
+      const key = statusFile;
+      let job = previewJobs.get(key);
+      if (!job) {
+        job = mapLimit(missing, 8, async (l) => {
+          // statuses: data | noData (fully transparent image) | unknown (provider failed → still selectable, monogram)
+          const img = await fetchLayerImage(l, bbox, tw, th, ctx.cfg, 15_000);
+          if (!img) return [l.layerId, 'unknown'] as const;
+          const empty = isFullyTransparent(img.buffer);
+          if (!empty) writeLayerFile(ctx.cfg, `${dir}/${l.layerId}.png`, img.buffer);
+          return [l.layerId, empty ? 'noData' : 'data'] as const;
+        }).then((pairs) => {
+          const merged = { ...fromJson<Record<string, string>>(fs.existsSync(statusFile) ? fs.readFileSync(statusFile, 'utf8') : null, {}), ...Object.fromEntries(pairs) };
+          // only definitive answers are cached; 'unknown' is retried on the next request
+          const definitive = Object.fromEntries(Object.entries(merged).filter(([, v]) => v !== 'unknown'));
+          fs.mkdirSync(path.dirname(statusFile), { recursive: true });
+          fs.writeFileSync(statusFile, JSON.stringify(definitive));
+          return merged;
+        }).finally(() => previewJobs.delete(key));
+        previewJobs.set(key, job);
+      }
+      status = (await job) as Record<string, 'data' | 'noData' | 'unknown'>;
+    }
+    res.json(
+      layers.map((l) => {
+        const st = status[l.layerId] ?? 'unknown';
+        return { layerId: l.layerId, imageUrl: st === 'data' ? `/api/files/${dir}/${l.layerId}.png` : null, status: st };
+      }),
+    );
+  });
+
+  r.post('/project-layer/:layerId/refresh', auth, async (req, res) => {
+    const row = loadLayer(req, req.params.layerId as string);
+    const cat = layerCatalog(ctx.cfg).find((l) => l.layerId === row.layer_id);
+    if (!cat) throw new HttpError(404, 'Layer not found in catalogue');
+    const body = parse(staticReq, req.body);
+    const now = nowIso();
+    let warning: string | undefined;
+    if (row.mode !== 'live') {
+      const out = await renderStatic(cat, row.project_id, row.id, body);
+      warning = out.warning;
+      if (out.rel) {
+        if (row.image_path) fs.rmSync(path.join(ctx.cfg.filesDir, row.image_path), { force: true });
+        ctx.db.prepare('UPDATE project_layers SET bbox = ?, width = ?, height = ?, image_path = ?, imported_at = ?, updated_at = ? WHERE id = ?').run(toJson(body.bbox), body.width, body.height, out.rel, now, now, row.id);
+      }
+    } else ctx.db.prepare('UPDATE project_layers SET imported_at = ?, updated_at = ? WHERE id = ?').run(now, now, row.id);
+    layersChanged(row.project_id);
+    res.json({ layer: layerJson(ctx.db.prepare('SELECT * FROM project_layers WHERE id = ?').get(row.id) as LayerRow), ...(warning ? { warning } : {}) });
+  });
+
+  r.post('/project-layer/:layerId/state', auth, (req, res) => {
+    const row = loadLayer(req, req.params.layerId as string, P.READ_PROJECT);
+    const body = parse(z.object({ isVisible: z.boolean(), opacity: z.number().min(0).max(1) }), req.body);
+    ctx.db.prepare('UPDATE project_layers SET is_visible = ?, opacity = ?, updated_at = ? WHERE id = ?').run(body.isVisible ? 1 : 0, body.opacity, nowIso(), row.id);
+    res.send('OK');
+  });
+
+  /** GET /project-layer/:id – id is the project id, lists the project's layers. */
+  r.get('/project-layer/:id', auth, (req, res) => {
+    requireProject(ctx, authOf(req).user.id, req.params.id as string);
+    res.json(layersOf(req.params.id as string));
+  });
+
+  r.delete('/project-layer/:id', auth, (req, res) => {
+    const row = loadLayer(req, req.params.id as string);
+    ctx.db.prepare('DELETE FROM project_layers WHERE id = ?').run(row.id);
+    if (row.image_path) fs.rmSync(path.join(ctx.cfg.filesDir, row.image_path), { force: true });
+    layersChanged(row.project_id);
+    res.json({ success: true });
+  });
+
+  return r;
+}
+
+/** WMS proxy (/proxy/mapbox-layer/:layerId/<path>): forwards to the layer's upstream with a browser UA, transparent tile on failure. */
+export function wmsProxy(ctx: Ctx) {
+  const transparent = placeholderPng(256, 256, [0, 0, 0], 0);
+  return async (req: Request, res: Response) => {
+    const id = req.params.layerId as string;
+    const upstream = ctx.cfg.wmsUpstream[id];
+    if (!upstream) throw new HttpError(404, 'Unknown layer');
+    const prefix = `/proxy/mapbox-layer/${id}/`;
+    const at = req.originalUrl.indexOf(prefix);
+    const rest = at >= 0 ? req.originalUrl.slice(at + prefix.length) : '';
+    if (/\.\.|^\/|:\/\//.test(rest)) throw new HttpError(400, 'Invalid path');
+    try {
+      const r = await fetch(`${upstream}/${rest}`, { headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/130 Safari/537.36' }, signal: AbortSignal.timeout(20_000) });
+      if (!r.ok) throw new Error(`upstream ${r.status}`);
+      res.setHeader('Content-Type', r.headers.get('content-type') ?? 'image/png');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.send(Buffer.from(await r.arrayBuffer()));
+    } catch {
+      res.setHeader('Content-Type', 'image/png');
+      res.send(transparent);
+    }
+  };
+}

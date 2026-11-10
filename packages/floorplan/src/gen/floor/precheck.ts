@@ -1,0 +1,334 @@
+/**
+ * S2 – Vorprüfung (architektur-generator §4.3): unsolvable inputs are explained, never silently dropped.
+ *
+ * fatal : Hochhaus (FFB oben > law.hochhausAbove), D-11 (Σ min WoFlV > 0,95 · NUF), keine Typologie passt
+ * warn  : Förderdeckel je Typologie überschritten (+ suggestedTypologies), N1-Näherung, Tiefe > 14 m ohne Mittelzone,
+ *         lichte Höhe unter law.clearHeight
+ * info  : Gebäudeklasse, Aufzugspflicht, Tiefe > 18 m (A-14), Hochhaus-Nähe
+ */
+import type { Arm, Finding, GenInput, M2, PlateContext, PrecheckResult, ProfileView, Typology } from '@/model';
+import { cmpStr, fmtM, fmtM2, fmtNum, mm, resolveProjectOptions, roundScore, toM } from '@/core';
+import { areaMm2, polygonArea } from '@/geom';
+import { buildCoreBaustein, liftPlannedFor, liftRequiredFor, topFloorFFL } from './coreBaustein';
+import { floorFinding } from './findings';
+import { typologyRestriction } from './plate';
+import { capFor, mixMeanMin, mixMeanTarget, mixShares, unitBand, roomsOf, minUnitWidth } from './util';
+
+/** Default WoFlV / axis-area ratios per typology (architektur-generator §4.5, §4.20: 143 m² axis ≈ 115 m² WoFlV). */
+export const PRECHECK_KNET: Readonly<Record<Typology, number>> = {
+  Einspaenner: 0.8, Zweispaenner: 0.8, Dreispaenner: 0.8, Vierspaenner: 0.78, Punkthaus: 0.78, Laubengang: 0.82, Mittelgang: 0.78,
+};
+
+/** Max. unit width along the bar used for core-count estimates (Zweispänner) [ANNAHME BKG-H]. */
+export const MAX_UNIT_WIDTH_MM = 14_000;
+
+/**
+ * RFC 022 T1 (Nutzer 04.11.2026: „Gesamt-BGF messen → Anzahl Kerne → Eingänge je Kern → mit Wohnungsgrößen abgleichen“):
+ * a skeleton whose estimated mean unit (WoFlV) lies more than VORBEMESSUNG_TOL above the office target of the largest
+ * type (5 Zi: 125 m², `score/deviations.ts` UNIT_DEVIATION_M2) is not enumerated – the units would only grow larger
+ * rooms, not more of them (G9 Dreispänner: 3 × ≈ 190 m²). [ANNAHME BKG-H]
+ */
+export const VORBEMESSUNG_MAX_UNIT_M2 = 125;
+export const VORBEMESSUNG_TOL = 0.25;
+
+type Gk = PrecheckResult['gk'];
+
+function gkOf(P: ProfileView, ffl: number): Gk {
+  const hh = mm(P.get('law.hochhausAbove'));
+  if (ffl > hh) return 'Hochhaus';
+  const gk = P.tryGet('law.gk') as Record<string, { maxHeight?: number }> | undefined;
+  const h3 = mm(gk?.['GK3']?.maxHeight ?? 7);
+  const h4 = mm(gk?.['GK4']?.maxHeight ?? 13);
+  // Mehrfamilienhaus (> 2 Wohnungen) ⇒ nie GK 1/2
+  if (ffl <= h3) return 'GK3';
+  if (ffl <= h4) return 'GK4';
+  return 'GK5';
+}
+
+export interface TypologyEstimate {
+  typology: Typology;
+  armId: string;
+  cores: number;
+  unitsPerFloor: number;
+  meanUnitWoFlV: M2;
+  capsExceeded: boolean;
+}
+
+/** Usable arm area (m²) after subtracting cores (and the gallery for Laubengang). */
+function armUnitArea(arm: Arm, typology: Typology, cores: number, coreArea: number, galleryMm: number): number {
+  let a = areaMm2(arm.rect) - cores * coreArea;
+  if (typology === 'Laubengang') a -= arm.length * galleryMm;
+  return Math.max(0, a) / 1e6;
+}
+
+/** Number of cores a typology needs at least on an arm (unit width ≤ MAX_UNIT_WIDTH, 35-m-Rettungsweg grob). */
+export function minCores(arm: Arm, typology: Typology, coreW: number): number {
+  switch (typology) {
+    case 'Zweispaenner':
+      return Math.max(1, Math.ceil(arm.length / (2 * MAX_UNIT_WIDTH_MM + coreW)));
+    case 'Dreispaenner':
+      return Math.max(1, Math.ceil(arm.length / (2 * MAX_UNIT_WIDTH_MM + 3 * coreW)));
+    case 'Vierspaenner':
+      return Math.max(1, Math.ceil(arm.length / (2 * MAX_UNIT_WIDTH_MM + 2 * coreW)));
+    case 'Laubengang':
+      // one core per 2 · 30 m of gallery (35-m-Rettungsweg minus unit depth)
+      return Math.max(1, Math.ceil(arm.length / 60_000));
+    default:
+      return 1;
+  }
+}
+
+/** Units served by `cores` cores of a typology on an arm (Laubengang: by mean unit width). */
+export function unitsFor(arm: Arm, typology: Typology, cores: number, meanTargetM2: number, gallery: number): number {
+  switch (typology) {
+    case 'Zweispaenner':
+      return 2 * cores;
+    case 'Dreispaenner':
+      return 3 * cores;
+    case 'Laubengang': {
+      const depth = arm.depth - gallery;
+      const w = Math.max(4500, (meanTargetM2 / PRECHECK_KNET.Laubengang) * 1e6 / Math.max(1, depth));
+      return Math.max(1, Math.round(arm.length / w));
+    }
+    default:
+      return 4 * cores;
+  }
+}
+
+/** S2: precheck. */
+export function precheck(plate: PlateContext, input: GenInput, P: ProfileView): PrecheckResult {
+  const fatal: Finding[] = [];
+  const warnings: Finding[] = [...plate.warnings.filter((f) => f.severity !== 'info')];
+  const info: Finding[] = [...plate.warnings.filter((f) => f.severity === 'info')];
+  const b = input.building;
+  const ffl = topFloorFFL(b);
+
+  // --- GK, Hochhaus, Aufzug -----------------------------------------------------------------------------------------
+  const gk = gkOf(P, ffl);
+  const hh = mm(P.get('law.hochhausAbove'));
+  if (gk === 'Hochhaus') {
+    fatal.push(
+      floorFinding(P, 'LBO-HOCHHAUS', {
+        status: 'fail',
+        message_de: `Fußboden des obersten Geschosses ${fmtM(ffl)} über Gelände > ${fmtM(hh)}: Hochhaus – außerhalb des Anwendungsbereichs.`,
+        measured: toM(ffl),
+        required: toM(hh),
+        unit: 'm',
+        idSuffix: 'precheck',
+      }),
+    );
+  } else {
+    if (ffl > hh - 1000) {
+      info.push(
+        floorFinding(P, 'LBO-HOCHHAUS', {
+          status: 'pass',
+          message_de: `FFB oben ${fmtM(ffl)} liegt nahe der Hochhausgrenze ${fmtM(hh)} (eigene Marge 1 m).`,
+          measured: toM(ffl),
+          required: toM(hh),
+          unit: 'm',
+          idSuffix: 'margin',
+        }),
+      );
+    }
+    info.push(
+      floorFinding(P, 'LBO-GK', {
+        status: 'pass',
+        message_de: `Gebäudeklasse ${gk.replace('GK', '')} (FFB oben ${fmtM(ffl)}).`,
+        measured: toM(ffl),
+        unit: 'm',
+        idSuffix: 'precheck',
+      }),
+    );
+  }
+  const liftRequired = liftRequiredFor(P, b);
+  if (liftRequired) {
+    info.push(
+      floorFinding(P, 'LBO-AUFZUG', {
+        status: 'pass',
+        message_de: `FFB oben ${fmtM(ffl)} > ${fmtM(mm(P.get('law.elevator.requiredAbove')))}: Aufzug mit Krankentragenmaß wird in jedem Kern vorgesehen.`,
+        measured: toM(ffl),
+        required: P.get('law.elevator.requiredAbove'),
+        unit: 'm',
+        idSuffix: 'precheck',
+      }),
+    );
+  }
+  // RFC 017 (E3): office option „Aufzug ab n Geschossen“ – a lift in every core without Aufzugspflicht
+  const liftFrom = resolveProjectOptions(input.options).liftFromStoreys;
+  const liftPlanned = liftPlannedFor(P, b, liftFrom);
+  if (liftPlanned && !liftRequired) {
+    info.push(
+      floorFinding(P, 'BUERO-AUFZUG', {
+        status: 'pass',
+        message_de: `Aufzug nach Büroregel „ab ${liftFrom} Geschossen“ (${b.storeys} Geschosse); gesetzlich erst bei FFB oben > ${fmtM(mm(P.get('law.elevator.requiredAbove')))} (hier ${fmtM(ffl)}).`,
+        measured: b.storeys,
+        required: liftFrom ?? undefined,
+        idSuffix: 'precheck',
+      }),
+    );
+  }
+
+  // --- lichte Höhe ----------------------------------------------------------------------------------------------------
+  const ch = P.tryGet('law.clearHeight');
+  if (ch) {
+    const clear = b.storeyHeight - b.slabThickness;
+    if (clear < mm(ch.height)) {
+      warnings.push(
+        floorFinding(P, 'LBO-LICHTE-HOEHE', {
+          status: 'fail',
+          message_de: `Lichte Höhe ${fmtM(clear)} (Geschosshöhe − Decke) < ${fmtM(mm(ch.height))}.`,
+          measured: toM(clear),
+          required: ch.height,
+          unit: 'm',
+          idSuffix: 'precheck',
+        }),
+      );
+    }
+  }
+
+  // --- Tiefe (A-14) -----------------------------------------------------------------------------------------------------
+  for (const arm of plate.arms) {
+    const d = toM(arm.depth);
+    if (d > 18) {
+      info.push(
+        floorFinding(P, 'A-14', {
+          status: 'fail',
+          message_de: `Gebäudetiefe ${fmtM(arm.depth)} > 18,00 m (${arm.id}): nur mit Lichthof, Versatz oder Mittelzone sinnvoll; Grundrisse werden abgewertet.`,
+          measured: d,
+          required: 18,
+          unit: 'm',
+          elementIds: [arm.id],
+          idSuffix: `${arm.id}:18`,
+        }),
+      );
+    } else if (d > 14) {
+      warnings.push(
+        floorFinding(P, 'A-14', {
+          status: 'fail',
+          message_de: `Gebäudetiefe ${fmtM(arm.depth)} > 14,00 m ohne Mittelzone (${arm.id}): Mittelzone ist Phase 2, Raumtiefen werden abgewertet.`,
+          measured: d,
+          required: 14,
+          unit: 'm',
+          elementIds: [arm.id],
+          idSuffix: `${arm.id}:14`,
+        }),
+      );
+    }
+  }
+
+  // --- Typologie-Schätzungen und Förderdeckel ---------------------------------------------------------------------------
+  const nuf = plate.nufEstimate;
+  const meanTarget = mixMeanTarget(P, input.mix);
+  const meanMin = mixMeanMin(P, input.mix);
+  const gallery = mm(P.tryGet('design.gallery')?.width ?? 1.5);
+  const allowed = typologyRestriction(input);
+  const restrict = allowed ? new Set(allowed) : null;
+  const shares = mixShares(input.mix);
+  const caps = P.tryGet('funding.caps');
+  const tol = P.tryGet('funding.bandTolerance') ?? 0.15;
+  // largest cap of the mix types (a unit may become the largest type)
+  const capMax = shares.reduce<number | null>((m, s) => {
+    const ub = unitBand(s.type, P, input.mix);
+    const c = capFor(caps, roomsOf(s.type), ub.persons);
+    return c === null ? m : Math.max(m ?? 0, c);
+  }, null);
+  const mode = input.mode;
+  const z2Core = buildCoreBaustein(liftPlanned ? 'stair2+lift' : 'stair2', P, b, mode);
+  const lgCore = buildCoreBaustein('stairLaubengang', P, b, mode, liftPlanned);
+  const ptCore = buildCoreBaustein('stairPunkthaus', P, b, mode, liftPlanned);
+  const estimates: TypologyEstimate[] = [];
+  const minW = minUnitWidth(P);
+  for (const arm of plate.arms) {
+    for (const t of arm.typologyCandidates) {
+      if (restrict && !restrict.has(t)) continue;
+      const core = t === 'Laubengang' ? lgCore : z2Core;
+      const n0 = minCores(arm, t, core.w);
+      for (const n of [n0, n0 + 1]) {
+        const units = unitsFor(arm, t, n, meanTarget, gallery);
+        // too many cores: units narrower than the minimum width
+        if (t !== 'Laubengang' && (arm.length - n * core.w) / units < minW) continue;
+        const area = armUnitArea(arm, t, n, core.w * core.d, gallery);
+        const mean = roundScore((area * PRECHECK_KNET[t]) / units);
+        const exceeded = capMax !== null && mean > capMax * (1 + tol);
+        estimates.push({ typology: t, armId: arm.id, cores: n, unitsPerFloor: units, meanUnitWoFlV: Math.round(mean * 10) / 10, capsExceeded: exceeded });
+        if (t === 'Laubengang') break;
+      }
+    }
+  }
+  if (plate.shapeClass === 'point' && (!restrict || restrict.has('Punkthaus'))) {
+    const area = Math.max(0, polygonArea(plate.innerLocal) - ptCore.w * ptCore.d) / 1e6;
+    const mean = roundScore((area * PRECHECK_KNET.Punkthaus) / 4);
+    estimates.push({ typology: 'Punkthaus', armId: '', cores: 1, unitsPerFloor: 4, meanUnitWoFlV: Math.round(mean * 10) / 10, capsExceeded: capMax !== null && mean > capMax * (1 + tol) });
+  }
+
+  // first (minimal-core) estimate per typology decides warnings and suggestions
+  const firstOf = new Map<Typology, TypologyEstimate>();
+  for (const e of estimates) if (!firstOf.has(e.typology)) firstOf.set(e.typology, e);
+  const fitting = [...firstOf.values()].filter((e) => !e.capsExceeded).map((e) => e.typology);
+  const suggested = new Set<Typology>();
+  for (const e of firstOf.values()) {
+    if (!e.capsExceeded || capMax === null) continue;
+    const alt = fitting.filter((t) => t !== e.typology);
+    for (const t of alt) suggested.add(t);
+    const capText = fmtM2(capMax, 0);
+    warnings.push(
+      floorFinding(P, 'FOE-FLAECHE', {
+        status: 'fail',
+        message_de:
+          `${e.typology} mit ${e.cores} Kern${e.cores > 1 ? 'en' : ''}: ${e.unitsPerFloor} WE à ≈ ${fmtM2(e.meanUnitWoFlV, 0)} WoFlV > Förderdeckel ${capText} (+ ${fmtNum(tol * 100, 0)} %)` +
+          (alt.length ? ` – ${alt.join(' oder ')} bzw. mehr Kerne prüfen.` : ' – mehr Kerne prüfen.'),
+        measured: e.meanUnitWoFlV,
+        required: capMax,
+        unit: 'm2',
+        elementIds: e.armId ? [e.armId] : [],
+        idSuffix: `${e.typology}:${e.cores}`,
+      }),
+    );
+  }
+
+  // --- keine Typologie --------------------------------------------------------------------------------------------------
+  const anyTypology = estimates.length > 0;
+  if (!anyTypology) {
+    fatal.push(
+      floorFinding(P, 'A-14', {
+        status: 'fail',
+        message_de:
+          plate.arms.length === 0 && plate.shapeClass !== 'point'
+            ? 'Keine Typologie passt: Die Platte enthält keinen Riegel (Länge ≥ 1,5 · Tiefe) und ist kein Punkthaus.'
+            : `Keine Typologie passt zu den Tiefen ${plate.arms.map((a) => fmtM(a.depth)).join(', ')}${restrict ? ' und der Typologie-Vorgabe' : ''}.`,
+        idSuffix: 'none',
+      }),
+    );
+  }
+
+  // --- D-11 Σ min WoFlV ≤ 0,95 · NUF ---------------------------------------------------------------------------------
+  if (anyTypology) {
+    const feasible = estimates.filter((e) => e.unitsPerFloor * meanMin <= 0.95 * nuf);
+    if (!feasible.length) {
+      const e = [...estimates].sort((x, y) => x.unitsPerFloor - y.unitsPerFloor || cmpStr(x.typology, y.typology))[0] as TypologyEstimate;
+      fatal.push(
+        floorFinding(P, 'D-11', {
+          status: 'fail',
+          message_de: `Wohnungen passen nicht: ${e.unitsPerFloor} WE × min. ${fmtM2(meanMin, 0)} = ${fmtM2(e.unitsPerFloor * meanMin, 0)} > 0,95 · NUF ${fmtM2(nuf, 0)}.`,
+          measured: Math.round(e.unitsPerFloor * meanMin * 10) / 10,
+          required: Math.round(0.95 * nuf * 10) / 10,
+          unit: 'm2',
+          idSuffix: 'precheck',
+        }),
+      );
+    }
+  }
+
+  const sortF = (fs: Finding[]) => fs.sort((a, b) => cmpStr(a.ruleId, b.ruleId) || cmpStr(a.id, b.id));
+  return {
+    ok: fatal.length === 0,
+    fatal: sortF(fatal),
+    warnings: sortF(warnings),
+    info: sortF(info),
+    suggestedTypologies: [...suggested].sort(cmpStr),
+    estimates: estimates.map(({ typology, unitsPerFloor, meanUnitWoFlV, capsExceeded }) => ({ typology, unitsPerFloor, meanUnitWoFlV, capsExceeded })),
+    gk,
+    liftRequired,
+    liftPlanned,
+  };
+}

@@ -1,0 +1,264 @@
+<script lang="ts">
+  // Wohnungsmix: je Typ Grundriss-Piktogramm (Zimmerzahl, Typfarbe), Flächenspanne, Soll-Anteil als Balken mit Ist-Marke.
+  // Oben ein gestapelter Balken über alle Typen; Summe muss 100 ergeben.
+  import { validateUnitDistribution, DEFAULT_UNIT_DISTRIBUTION } from '../../lib/far';
+  import type { UnitDistributionEntry } from '../../lib/types';
+  import { t } from '../../lib/i18n/index.svelte';
+  import { unitTypeColor } from '../../lib/scene/SceneView';
+  import Glyph, { unitRooms } from '../../components/ui/Glyph.svelte';
+  import Icon from '../../components/ui/Icon.svelte';
+
+  interface Props {
+    target: UnitDistributionEntry[];
+    current?: Record<string, number> | null;
+    /** area span per type (m²) – shown under the name */
+    spans?: { name: string; areaSpan?: { t0: number; t1: number } }[];
+    onchange: (t: UnitDistributionEntry[]) => void;
+  }
+  let { target, current = null, spans = [], onchange }: Props = $props();
+  const total = $derived(target.reduce((s, e) => s + (Number(e.percentage) || 0), 0));
+  const error = $derived(validateUnitDistribution(target));
+  const curTotal = $derived(current ? Object.values(current).reduce((a, b) => a + b, 0) : 0);
+  const order = $derived(spans.length ? spans.map((s) => s.name) : target.map((e) => e.name));
+  const isDefault = $derived(
+    target.length === DEFAULT_UNIT_DISTRIBUTION.length && target.every((e, i) => e.name === DEFAULT_UNIT_DISTRIBUTION[i].name && e.percentage === DEFAULT_UNIT_DISTRIBUTION[i].percentage)
+  );
+
+  function set(i: number, n: number) {
+    const v = Math.max(0, Math.min(100, Math.round(n || 0)));
+    onchange(target.map((e, k) => (k === i ? { ...e, percentage: v } : e)));
+  }
+  const span = (name: string) => spans.find((s) => s.name === name)?.areaSpan;
+</script>
+
+<div class="mix">
+  <div class="stack" class:bad={!!error} role="img" aria-label={t('Target mix: {list}', { list: target.filter((e) => e.percentage > 0).map((e) => `${t(e.name)} ${e.percentage} %`).join(', ') })}>
+    {#each target as e (e.name)}
+      {#if e.percentage > 0}
+        <span class="seg" style:flex-grow={e.percentage} style:background={unitTypeColor(e.name, order)} title="{t(e.name)} · {e.percentage} %"></span>
+      {/if}
+    {/each}
+    {#if total < 100}<span class="seg rest" style:flex-grow={100 - total}></span>{/if}
+  </div>
+
+  {#each target as e, i (e.name)}
+    {@const cur = current && curTotal ? Math.round(((current[e.name] ?? 0) / curTotal) * 100) : null}
+    {@const sp = span(e.name)}
+    <div class="row" class:off={e.percentage === 0}>
+      <Glyph kind="unit" value={unitRooms(e.name)} color={unitTypeColor(e.name, order)} size={26} />
+      <div class="name">
+        <span class="n">{t(e.name)}</span>
+        {#if sp}<span class="sp hk-num">{sp.t0}–{sp.t1} <span class="hk-unit">m²</span></span>{/if}
+      </div>
+      <div class="bar" title={cur === null ? undefined : t('Current {cur} %, target {target} %', { cur, target: e.percentage })}>
+        <input
+          type="range"
+          min="0"
+          max="100"
+          step="5"
+          value={e.percentage}
+          style:--pct="{e.percentage}%"
+          style:--c={unitTypeColor(e.name, order)}
+          aria-label={t('Target share {name} in percent', { name: t(e.name) })}
+          oninput={(ev) => set(i, Number((ev.currentTarget as HTMLInputElement).value))}
+        />
+        {#if cur !== null}<span class="cur" style:left="{Math.min(100, cur)}%"></span>{/if}
+      </div>
+      <label class="pct">
+        <input
+          class="hk-num"
+          inputmode="numeric"
+          aria-label={t('Target share {name} in percent', { name: t(e.name) })}
+          value={e.percentage}
+          onchange={(ev) => set(i, Number((ev.currentTarget as HTMLInputElement).value.replace(',', '.')))}
+        />
+        <span class="hk-unit">%</span>
+      </label>
+    </div>
+  {/each}
+
+  <div class="foot">
+    {#if error}
+      <span class="err" role="alert"><Icon name="alert" size={14} />{error}</span>
+    {:else}
+      <span class="legend">
+        {#if current && curTotal}<span class="cur-key"></span>{t('Current')}{/if}
+      </span>
+    {/if}
+    <span class="sum hk-num" class:bad={!!error}>{total} <span class="hk-unit">%</span></span>
+    {#if !isDefault}
+      <button class="reset" title={t('Reset')} aria-label={t('Reset')} onclick={() => onchange(DEFAULT_UNIT_DISTRIBUTION.map((x) => ({ ...x })))}><Icon name="undo" size={14} /></button>
+    {/if}
+  </div>
+</div>
+
+<style>
+  .mix {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: var(--ui-fs-1);
+  }
+  .stack {
+    display: flex;
+    gap: 2px;
+    height: 8px;
+    margin-bottom: 4px;
+  }
+  .seg {
+    min-width: 2px;
+    border-radius: 2px;
+  }
+  .seg.rest {
+    background: var(--ui-sunken);
+    outline: 1px dashed var(--ui-line-strong);
+    outline-offset: -1px;
+  }
+  .row {
+    display: grid;
+    grid-template-columns: 26px 4.6rem 1fr 3.2rem;
+    align-items: center;
+    gap: 8px;
+    color: var(--ui-text);
+  }
+  .row.off {
+    color: var(--ui-text-3);
+  }
+  .row.off :global(.glyph) {
+    opacity: 0.55;
+  }
+  .name {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.25;
+    min-width: 0;
+  }
+  .n {
+    font-weight: 500;
+  }
+  .sp {
+    color: var(--ui-text-3);
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .bar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 20px;
+  }
+  .bar input {
+    appearance: none;
+    width: 100%;
+    height: 20px;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+  .bar input::-webkit-slider-runnable-track {
+    height: 8px;
+    border-radius: 0 4px 4px 0;
+    background: linear-gradient(to right, var(--c) var(--pct), var(--ui-sunken) var(--pct));
+  }
+  .bar input::-moz-range-track {
+    height: 8px;
+    border-radius: 0 4px 4px 0;
+    background: linear-gradient(to right, var(--c) var(--pct), var(--ui-sunken) var(--pct));
+  }
+  .bar input::-webkit-slider-thumb {
+    appearance: none;
+    width: 4px;
+    height: 16px;
+    margin-top: -4px;
+    border-radius: 2px;
+    background: var(--ui-text);
+  }
+  .bar input::-moz-range-thumb {
+    width: 4px;
+    height: 16px;
+    border: none;
+    border-radius: 2px;
+    background: var(--ui-text);
+  }
+  .bar input:focus-visible {
+    outline: 2px solid var(--ui-select);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  /* Ist-Anteil: kleine Marke unter dem Balken */
+  .cur {
+    position: absolute;
+    bottom: 0;
+    width: 0;
+    height: 0;
+    margin-left: -4px;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-bottom: 5px solid var(--ui-text-2);
+    pointer-events: none;
+  }
+  .pct {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .pct input {
+    width: 100%;
+    min-width: 0;
+    text-align: right;
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-r-sm);
+    padding: 3px 5px;
+    background: var(--ui-surface);
+    color: inherit;
+    font-size: var(--ui-fs-1);
+  }
+  .pct input:focus {
+    outline: none;
+    border-color: var(--ui-accent-line);
+  }
+  .foot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 24px;
+    padding-top: 6px;
+    border-top: 1px solid var(--ui-line);
+    color: var(--ui-text-3);
+  }
+  .legend,
+  .err {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .err {
+    color: var(--ui-danger);
+  }
+  .cur-key {
+    width: 0;
+    height: 0;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-bottom: 5px solid var(--ui-text-2);
+  }
+  .sum {
+    font-weight: 600;
+    color: var(--ui-text);
+  }
+  .sum.bad {
+    color: var(--ui-danger);
+  }
+  .reset {
+    display: inline-flex;
+    padding: 4px;
+    border-radius: var(--ui-r-sm);
+    color: var(--ui-text-2);
+  }
+  .reset:hover {
+    background: var(--ui-sunken);
+    color: var(--ui-text);
+  }
+</style>

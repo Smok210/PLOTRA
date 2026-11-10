@@ -1,0 +1,381 @@
+<script lang="ts">
+  // Detailliertes/einfaches Gebäude: Abschnitt, Geschosse (1–20), Geschosshöhe (2–6, 0.1), Ausrichtung, Dach,
+  // Generative settings (Breite, Wohnungsmix) → /compute/regenerate-building.
+  import NumberStepper from '../../components/ui/NumberStepper.svelte';
+  import Slider from '../../components/ui/Slider.svelte';
+  import Select from '../../components/ui/Select.svelte';
+  import Button from '../../components/ui/Button.svelte';
+  import IconButton from '../../components/ui/IconButton.svelte';
+  import Icon from '../../components/ui/Icon.svelte';
+  import UnitDistributionTable from './UnitDistributionTable.svelte';
+  import PictoPicker from '../../components/ui/PictoPicker.svelte';
+  import Glyph from '../../components/ui/Glyph.svelte';
+  import { getWorkspace } from '../../lib/workspace/context';
+  import { basicFloors } from '../../lib/workspace/factory';
+  import { buildingFloors, buildingTotals } from '../../lib/workspace/statistics';
+  import { DEFAULT_UNIT_DISTRIBUTION } from '../../lib/far';
+  import { clampStep, deepClone, formatNumber } from '../../lib/util/math';
+  import { tooltip } from '../../lib/actions/tooltip';
+  import Toggle from '../../components/ui/Toggle.svelte';
+  import type { Alignment, BuildingObject, Roof, UnitDistributionEntry } from '../../lib/types';
+  import { ROOF_DEFAULTS, defaultRoof } from '../../lib/scene/roofs';
+  import { t } from '../../lib/i18n/index.svelte';
+
+  let { building }: { building: BuildingObject } = $props();
+  const ws = getWorkspace();
+
+  let section = $state<number | null>(null);
+  let genOpen = $state(true);
+  const det = $derived(building.detailing.type === 'detailed' ? building.detailing : null);
+  const blocks = $derived(det?.blocks ?? []);
+  const sel = $derived(section !== null ? blocks[section] : blocks[0]);
+
+  const floors = $derived(sel ? sel.numberOfFloors : buildingFloors(building));
+  const floorHeight = $derived(
+    sel ? sel.floorHeight : building.detailing.type === 'basic' ? (building.detailing.floors[1]?.height ?? building.detailing.floors[0]?.height ?? 3.2) : 3.2
+  );
+  const alignment = $derived<Alignment>(det ? det.facadeAlignment : building.footprint.type === 'polyline' ? building.footprint.alignment : 'center');
+  const roof = $derived<Roof>(sel?.roof ?? (building.detailing as any).roof ?? { type: 'flat' });
+  const roofType = $derived(roof.type);
+  const polylineFootprint = $derived(building.footprint.type === 'polyline');
+  const width = $derived(building.footprint.type === 'polyline' ? building.footprint.width : 0);
+  const target = $derived<UnitDistributionEntry[]>(building.targets?.targetUnitDistribution?.targetDistribution ?? DEFAULT_UNIT_DISTRIBUTION);
+  const totals = $derived(buildingTotals(building));
+  const current = $derived(det?.meshDatas?.length ? totals.unitsByType : null);
+  const locked = $derived(!!building.properties.isLocked || ws.readOnly);
+  const busy = $derived(ws.computing === 'building');
+
+  function spanOf(typologyId: string) {
+    const m = typologyId.match(/^[A-Z]+(\d)/);
+    return m ? `${m[1]}-span` : typologyId === 'Generic_straight' ? 'generic' : typologyId;
+  }
+
+  async function regenerate(mutate: (b: BuildingObject) => void, changedParameter: string, extra: Record<string, unknown> = {}) {
+    const b = deepClone($state.snapshot(building) as BuildingObject);
+    mutate(b);
+    await ws.regenerateBuilding(b, { changedParameter, ...extra });
+  }
+
+  function setFloors(n: number) {
+    n = clampStep(n, 1, 20, 1);
+    if (det) {
+      void regenerate((b) => {
+        const d = b.detailing as any;
+        d.blocks.forEach((bl: any, i: number) => {
+          if (section === null || section === i) bl.numberOfFloors = n;
+        });
+      }, 'floors');
+    } else if (building.detailing.type === 'basic') {
+      const fh = floorHeight;
+      ws.update(building.id, (o) => {
+        const b = o as BuildingObject;
+        b.detailing = { ...(b.detailing as any), floors: basicFloors(n).map((f, i) => (i === 0 ? f : { ...f, height: fh })) };
+        return b;
+      });
+    } else {
+      ws.update(building.id, (o) => {
+        const b = o as BuildingObject;
+        (b.detailing as any).height = 4 + (n - 1) * 3.2;
+        return b;
+      });
+    }
+  }
+
+  function setFloorHeight(h: number) {
+    h = clampStep(h, 2, 6, 0.1);
+    if (det)
+      void regenerate((b) => {
+        (b.detailing as any).blocks.forEach((bl: any, i: number) => {
+          if (section === null || section === i) bl.floorHeight = h;
+        });
+      }, 'height');
+    else if (building.detailing.type === 'basic')
+      ws.update(building.id, (o) => {
+        const b = o as BuildingObject;
+        (b.detailing as any).floors = (b.detailing as any).floors.map((f: any, i: number) => (i === 0 ? f : { ...f, height: h }));
+        return b;
+      });
+  }
+
+  function setAlignment(a: Alignment) {
+    if (det) void regenerate((b) => ((b.detailing as any).facadeAlignment = a), 'alignment');
+    else if (building.footprint.type === 'polyline')
+      ws.update(building.id, (o) => {
+        (o as any).footprint.alignment = a;
+        return o;
+      });
+  }
+
+  /** roof of the selected section (or all sections); visualisation only → no regeneration, no credits */
+  function applyRoof(next: Roof) {
+    ws.update(building.id, (o) => {
+      const d = (o as BuildingObject).detailing as any;
+      if (d.type === 'detailed') d.blocks.forEach((bl: any, i: number) => (section === null || section === i ? (bl.roof = next) : null));
+      else d.roof = next;
+      return o;
+    });
+  }
+  function setRoof(t: Roof['type']) {
+    // keep pitch/orientation when switching between pitched types
+    const base = defaultRoof(t);
+    const prev = roof as any;
+    if (t !== 'flat' && prev.type !== 'flat' && 'angle' in base && t !== 'monopitch' && prev.type !== 'monopitch') (base as any).angle = prev.angle;
+    applyRoof(base);
+  }
+  function setRoofField(field: 'angle' | 'capHeight' | 'rotated' | 'flipped', v: number | boolean) {
+    if (roof.type === 'flat') return;
+    applyRoof({ ...roof, [field]: v } as Roof);
+  }
+
+  function setWidth(w: number) {
+    if (building.footprint.type !== 'polyline') return;
+    if (det) void regenerate((b) => ((b.footprint as any).width = w), 'width');
+    else
+      ws.update(building.id, (o) => {
+        (o as any).footprint.width = w;
+        return o;
+      });
+  }
+
+  function setTarget(t: UnitDistributionEntry[]) {
+    ws.update(building.id, (o) => {
+      (o as BuildingObject).targets = { ...(o as BuildingObject).targets, targetUnitDistribution: { targetDistribution: t } };
+      return o;
+    });
+  }
+
+  function generateTypePlans() {
+    void regenerate(() => undefined, 'unit_mix', { targetUnitDistribution: { targetDistribution: $state.snapshot(target) } });
+  }
+
+  function removeTypePlans() {
+    if (!det) return;
+    const n = Math.max(...blocks.map((b) => b.numberOfFloors));
+    const fh = sel?.floorHeight ?? 3.2;
+    ws.update(building.id, (o) => {
+      const b = o as BuildingObject;
+      b.detailing = { type: 'basic', floors: basicFloors(n).map((f, i) => (i === 0 ? f : { ...f, height: fh })), niaToGfaRatio: 0.8 };
+      return b;
+    });
+  }
+</script>
+
+<div class="building-panel" aria-busy={busy}>
+  <Select
+    ariaLabel={t('Select building section')}
+    placeholder={t('Select building section')}
+    stretch
+    size="small"
+    disabled={!blocks.length || locked}
+    bind:value={section}
+    options={[{ value: null, label: t('All sections') }, ...blocks.map((b, i) => ({ value: i, label: t('Section {n} ({span})', { n: i + 1, span: spanOf(b.typologyId) }) }))]}
+  />
+
+  <div class="row-field">
+    <span class="lbl ic"><Glyph kind="floors" value={floors} size={20} />{t('Floors')}</span>
+    <NumberStepper value={floors} min={1} max={20} label={t('Floors')} size="sm" disabled={locked || busy} onchange={setFloors} />
+  </div>
+
+  <Slider icon="floor-height" label={t('Floor height')} unit="m" value={floorHeight} min={2} max={6} step={0.1} decimals={1} disabled={locked || busy || building.detailing.type === 'volume'} onchange={setFloorHeight} />
+
+  {#if building.footprint.type === 'polyline'}
+    <div class="field">
+      <span class="lbl">{t('Alignment')}</span>
+      <div class="align" role="radiogroup" aria-label={t('Alignment')}>
+        {#each [['left', 'Left', 'align-left'], ['center', 'Center', 'align-center'], ['right', 'Right', 'align-right']] as [v, l, ic] (v)}
+          <button role="radio" aria-checked={alignment === v} class="align-card" class:checked={alignment === v} disabled={locked || busy} onclick={() => setAlignment(v as Alignment)}>
+            <Icon name={ic} size={18} />{t(l)}
+          </button>
+        {/each}
+      </div>
+    </div>
+  {/if}
+
+  <div class="field">
+    <span class="lbl">{t('Roof')} <span use:tooltip={{ text: t('Roof'), description: t('The roof is for visualization only. It shapes the building in the scene and the sun simulation, but adds no floor area and is not counted in the statistics. It counts for the setback areas (< 70°: one third of its height).') }} class="q"><Icon name="info" size={13} /></span></span>
+    <PictoPicker
+      label={t('Roof')}
+      compact
+      value={roofType as string}
+      options={[
+        { value: 'flat', icon: 'roof-flat', label: t('Flat') },
+        { value: 'gable', icon: 'roof-gable', label: t('Gable') },
+        { value: 'truncatedGable', icon: 'roof-truncated', label: t('Truncated gable') },
+        { value: 'monopitch', icon: 'roof-mono', label: t('Pulpet') }
+      ]}
+      disabled={locked || busy}
+      onchange={(v) => setRoof(v as any)}
+    />
+    {#if roof.type !== 'flat'}
+      {#if !polylineFootprint}<p class="roof-note">{t('Roof shapes are drawn for line buildings only.')}</p>{/if}
+      {#snippet pitchGlyph()}<Glyph kind="pitch" value={roof.angle} roof={roof.type as any} size={22} />{/snippet}
+      <Slider
+        label={t('Roof pitch')}
+        unit="°"
+        lead={pitchGlyph}
+        value={roof.angle}
+        min={ROOF_DEFAULTS.minAngle}
+        max={ROOF_DEFAULTS.maxAngle}
+        step={1}
+        decimals={0}
+        disabled={locked}
+        onchange={(v) => setRoofField('angle', v)}
+      />
+      {#if roof.type === 'truncatedGable'}
+        <Slider icon="cap-height" label={t('Cap height')} unit="m" value={roof.capHeight} min={ROOF_DEFAULTS.minCap} max={ROOF_DEFAULTS.maxCap} step={0.1} decimals={1} disabled={locked} onchange={(v) => setRoofField('capHeight', v)} />
+      {/if}
+      {#if roof.type === 'monopitch'}
+        <span use:tooltip={{ text: t('Flip slope'), description: t('Let the roof rise towards the other facade instead.') }}>
+          <Toggle checked={roof.flipped} label={t('Flip slope')} disabled={locked} onchange={(v) => setRoofField('flipped', v)} />
+        </span>
+      {:else}
+        <span use:tooltip={{ text: t('Ridge across the building'), description: t('Turn the roof a quarter turn: the ridge runs across the building and the gables sit in the facades.') }}>
+          <Toggle checked={roof.rotated} label={t('Ridge across the building')} disabled={locked} onchange={(v) => setRoofField('rotated', v)} />
+        </span>
+      {/if}
+    {/if}
+  </div>
+
+  <button class="collapsible" aria-expanded={genOpen} onclick={() => (genOpen = !genOpen)}>
+    <Icon name="sparkles" size={16} /> {t('Generative settings')} <Icon name={genOpen ? 'chevron-up' : 'chevron-down'} size={14} />
+  </button>
+  {#if genOpen}
+    <div class="gen">
+      {#if building.footprint.type === 'polyline'}
+        <Slider icon="dimension" label={t('Width')} unit="m" value={width} min={6} max={30} step={0.5} decimals={1} disabled={locked || busy} onchange={setWidth} />
+      {/if}
+      <UnitDistributionTable spans={ws.unitAreaSpans} {target} {current} onchange={setTarget} />
+    </div>
+  {/if}
+
+  <div class="stats" title={totals.approximate ? t('(est.)') : undefined}>
+    <span use:tooltip={{ text: t('Gross floor area') }}><Icon name="layers" size={16} /><b class="hk-num">{formatNumber(totals.gfa, -1)}</b> <span class="hk-unit">m²</span></span>
+    <span use:tooltip={{ text: t('Net internal area') }}><Icon name="area" size={16} /><b class="hk-num">{formatNumber(totals.nia, -1)}</b> <span class="hk-unit">m²</span></span>
+    <span use:tooltip={{ text: t('Units') }}><Icon name="units" size={16} /><b class="hk-num">{totals.units}</b>{#if totals.approximate}<span class="hk-unit">≈</span>{/if}</span>
+  </div>
+
+  <div class="footer">
+    <span class="grow" use:tooltip={{ text: t('Regenerate type plans from the current generative settings.'), placement: 'top' }}>
+      <Button variant="primary" icon="sparkles" stretch loading={busy} disabled={locked || building.footprint.type !== 'polyline'} onclick={generateTypePlans}>{t('Generate type plans')}</Button>
+    </span>
+    <IconButton shape="square" variant="secondary" icon="eraser" label={t('Remove type plans')} placement="top" disabled={!det || locked || busy} onclick={removeTypePlans} />
+  </div>
+</div>
+
+<style>
+  .roof-note {
+    font-size: var(--fs-2xs, 11px);
+    color: var(--grey-500);
+  }
+  .building-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+  }
+  .row-field {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+  .lbl {
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  .lbl.ic {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .lbl.ic :global(.glyph) {
+    color: var(--ui-text);
+  }
+  .q {
+    color: var(--grey-400);
+    cursor: help;
+  }
+  .align {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.4rem;
+  }
+  .align-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 8px 2px 6px;
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-r);
+    background: var(--ui-surface);
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--ui-text-2);
+  }
+  .align-card.checked {
+    background: var(--ui-accent-soft);
+    color: var(--ui-accent-strong);
+    border-color: var(--ui-accent-line);
+  }
+  .align-card:disabled {
+    opacity: 0.5;
+  }
+  .collapsible {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: var(--fs-sm);
+    color: var(--green-600);
+    font-weight: 500;
+  }
+  .gen {
+    background: var(--ui-sunken);
+    border-radius: var(--radius-md);
+    padding: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+  }
+  .stats {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: var(--ui-r);
+    background: var(--ui-sunken);
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  .stats > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .stats b {
+    font-weight: 600;
+    color: var(--ui-text);
+  }
+  .footer {
+    display: flex;
+    gap: 6px;
+    position: sticky;
+    bottom: -16px;
+    background: var(--ui-surface);
+    padding: 10px 0 4px;
+  }
+  .grow {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+  }
+  .grow :global(.btn) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+</style>

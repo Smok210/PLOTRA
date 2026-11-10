@@ -1,0 +1,212 @@
+<script lang="ts">
+  import PanelHeader from './PanelHeader.svelte';
+  import IconButton from '../../components/ui/IconButton.svelte';
+  import Icon from '../../components/ui/Icon.svelte';
+  import { getWorkspace } from '../../lib/workspace/context';
+  import { objectLabel } from '../../lib/workspace/factory';
+  import { effectiveHeight } from '../../lib/workspace/contextBuildings.svelte';
+  import { t, locale } from '../../lib/i18n/index.svelte';
+
+  const ws = getWorkspace();
+  const cb = $derived(ws.contextBuildings);
+  const ct = $derived(ws.contextTrees);
+  let open = $state<string | null>(null);
+  const GROUPS = [
+    ['zone', 'Zones', 'No zones', 'zone'],
+    ['building', 'Buildings', 'No buildings', 'building'],
+    ['road', 'Roads', 'No roads', 'road'],
+    ['parking', 'Parking', 'No parking', 'parking'],
+    ['park', 'Parks', 'No parks', 'park'],
+    ['tree', 'Trees', 'No trees', 'tree'],
+    ['imageOverlay', 'Image overlays', 'No image overlays', 'image']
+  ] as const;
+
+  function toggleType(type: string) {
+    ws.hiddenTypes = ws.hiddenTypes.includes(type) ? ws.hiddenTypes.filter((x) => x !== type) : [...ws.hiddenTypes, type];
+  }
+  /** group name inside a sentence: lower case except in German (nouns) */
+  const inline = (label: string) => (locale.current === 'de' ? t(label) : t(label).toLowerCase());
+</script>
+
+<PanelHeader title={t('Site objects')} />
+<h5 class="sub">{t('Scenario objects')}</h5>
+<ul class="groups">
+  {#each GROUPS as [type, label, empty, icon] (type)}
+    {@const items = ws.objects.filter((o) => o.type === type)}
+    <li>
+      <div class="group-row">
+        <button class="expand" aria-expanded={open === type} onclick={() => (open = open === type ? null : type)}>
+          <Icon name={open === type ? 'chevron-down' : 'chevron-right'} size={14} />
+          <Icon name={icon} size={16} />
+          <span>{t(label)}</span>
+          <span class="count">{items.length}</span>
+        </button>
+        <IconButton size="small" icon={ws.hiddenTypes.includes(type) ? 'eye-off' : 'eye'} label={ws.hiddenTypes.includes(type) ? t('Show {items}', { items: inline(label) }) : t('Hide {items}', { items: inline(label) })} onclick={() => toggleType(type)} />
+      </div>
+      {#if open === type}
+        {#if !items.length}
+          <p class="empty-row">{t(empty)}</p>
+        {:else}
+          <ul class="items">
+            {#each items.slice(0, 200) as o (o.id)}
+              <li><button class:active={ws.selectedId === o.id} onclick={() => (ws.selectedId = o.id)}>{objectLabel(o)}</button></li>
+            {/each}
+          </ul>
+        {/if}
+      {/if}
+    </li>
+  {/each}
+</ul>
+
+<h5 class="sub">{t('Project references')}</h5>
+<ul class="groups">
+  <li>
+    <div class="group-row">
+      <span class="expand static"><Icon name="image" size={16} /><span>{t('Reference images')}</span><span class="count">0</span></span>
+    </div>
+    <p class="empty-row">{t('No reference images')}</p>
+  </li>
+  <li>
+    <div class="group-row">
+      <button class="expand" aria-expanded={open === 'context'} onclick={() => (open = open === 'context' ? null : 'context')}>
+        <Icon name={open === 'context' ? 'chevron-down' : 'chevron-right'} size={14} />
+        <Icon name="cube" size={16} />
+        <span>{t('Context buildings')}</span>
+        <span class="count">{ws.contextCounts.buildings}</span>
+      </button>
+      <IconButton size="small" icon={ws.showContext ? 'eye' : 'eye-off'} label={ws.showContext ? t('Hide context buildings') : t('Show context buildings')} onclick={() => (ws.showContext = !ws.showContext)} />
+    </div>
+    {#if !ws.contextCounts.buildings}
+      <p class="empty-row">{t('No context buildings')}</p>
+    {:else if open === 'context'}
+      <ul class="items">
+        {#each cb.entities.slice(0, 300) as b (b.mapboxBuildingId)}
+          <li
+            class="cb-row"
+            class:hidden-row={b.hidden}
+            onmouseenter={() => b.hidden && (cb.hiddenPreviewId = b.mapboxBuildingId)}
+            onmouseleave={() => cb.hiddenPreviewId === b.mapboxBuildingId && (cb.hiddenPreviewId = null)}
+          >
+            <button class:active={cb.selectedId === b.mapboxBuildingId} disabled={b.hidden} onclick={() => { ws.selectedId = null; cb.select(b.mapboxBuildingId); }}>
+              {t('Context building')} <span class="muted">{Math.round(effectiveHeight(b))} m</span>
+            </button>
+            {#if !ws.readOnly}
+              <IconButton size="small" icon={b.hidden ? 'eye-off' : 'eye'} label={b.hidden ? t('Show context building') : t('Hide context building')} onclick={() => cb.setHidden(b.mapboxBuildingId, !b.hidden)} />
+              <IconButton size="small" icon="trash" label={t('Delete context building')} onclick={() => cb.remove(b.mapboxBuildingId)} />
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </li>
+  <li>
+    <div class="group-row">
+      <button class="expand" aria-expanded={open === 'trees'} onclick={() => (open = open === 'trees' ? null : 'trees')}>
+        <Icon name={open === 'trees' ? 'chevron-down' : 'chevron-right'} size={14} />
+        <Icon name="tree" size={16} />
+        <span>{t('Context trees')}</span>
+        <span class="count">{ws.contextCounts.trees}</span>
+      </button>
+    </div>
+    {#if open === 'trees'}
+      {#if !ct.entities.length}
+        <p class="empty-row">{t('No context trees')}</p>
+      {:else}
+        <ul class="items">
+          {#each ct.entities.slice(0, 400) as tr (tr.id)}
+            <li
+              class="cb-row"
+              class:hidden-row={tr.hidden}
+              onmouseenter={() => tr.hidden && (ct.hiddenPreviewId = tr.id)}
+              onmouseleave={() => ct.hiddenPreviewId === tr.id && (ct.hiddenPreviewId = null)}
+            >
+              <button class:active={ct.selectedId === tr.id} disabled={tr.hidden} onclick={() => { ws.selectedId = null; cb.select(null); ct.select(tr.id); }}>
+                {tr.species ?? t('Tree')} <span class="muted">{Math.round(tr.height)} m</span>
+              </button>
+              {#if !ws.readOnly}
+                <IconButton size="small" icon={tr.hidden ? 'eye-off' : 'eye'} label={tr.hidden ? t('Show tree') : t('Hide context tree')} onclick={() => ct.setHidden(tr.id, !tr.hidden)} />
+                <IconButton size="small" icon="trash" label={t('Delete context tree')} onclick={() => ct.remove(tr.id)} />
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    {/if}
+  </li>
+</ul>
+
+<style>
+  .cb-row {
+    display: flex;
+    align-items: center;
+    gap: 0.15rem;
+  }
+  .cb-row > button {
+    flex: 1;
+    min-width: 0;
+  }
+  .hidden-row > button {
+    opacity: 0.5;
+  }
+  .muted {
+    color: var(--grey-400);
+    margin-left: 0.25rem;
+  }
+  .sub {
+    font-size: var(--fs-xs);
+    color: var(--grey-400);
+    font-weight: 600;
+    margin: 0.5rem 0 0.35rem;
+  }
+  .groups,
+  .items {
+    list-style: none;
+    padding: 0;
+  }
+  .group-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .expand {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: var(--fs-xs);
+    color: var(--grey-700);
+    padding: 0.35rem 0.25rem;
+    border-radius: var(--radius-sm);
+    flex: 1;
+    text-align: left;
+  }
+  button.expand:hover {
+    background: var(--grey-100);
+  }
+  .static {
+    padding-left: 1.4rem;
+  }
+  .count {
+    margin-left: auto;
+    margin-right: 0.4rem;
+    color: var(--grey-400);
+  }
+  .empty-row {
+    font-size: var(--fs-2xs);
+    color: var(--grey-400);
+    font-style: italic;
+    padding: 0.15rem 0 0.4rem 2.6rem;
+  }
+  .items li button {
+    width: 100%;
+    text-align: left;
+    font-size: var(--fs-xs);
+    padding: 0.25rem 0.5rem 0.25rem 2.6rem;
+    border-radius: var(--radius-sm);
+    color: var(--grey-600);
+  }
+  .items li button:hover,
+  .items li button.active {
+    background: var(--green-50);
+    color: var(--green-600);
+  }
+</style>

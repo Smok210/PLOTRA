@@ -1,0 +1,160 @@
+/**
+ * Abstandsflächen check for a whole scenario: buildings → solids (per block, with the block's
+ * height), plot per building = the site boundary containing it, else the generative zone containing it.
+ */
+import { checkSetbacks, partRoof, resolveSetbackRules, type SetbackBuilding, type SetbackCheck, type SetbackPlot, type SetbackRules } from './abstand.js';
+import { blockHeight } from './floorplan.js';
+import { mitredParts } from './layout.js';
+import { add, centroid, offsetPolyline, pointInPolygon, rotate, segmentRect, type V } from './geometry.js';
+import type { Building, PlotraObject, Roof, Zone } from './types.js';
+
+/**
+ * Uniform estimate of the roof addition to an eaves wall H (MBO/SächsBO § 6 Abs. 4): roofs pitched below 70° count one
+ * third of their height, steeper roofs fully. Roof height from the block depth (gable: ½ depth · tan α, monopitch: full
+ * depth · tan α, truncated gable: capped at the cap height). Used by the generator for its height caps; the exact
+ * check works per wall (abstand.ts `wallHeightProfile`: gable walls and a monopitch's high wall count fully).
+ */
+export function roofAddition(roof: Roof | undefined, depth: number): number {
+  return roofAdditionParts(roof, depth).eaves;
+}
+
+/** Eaves addition (⅓ / full) and the full roof height D (for gable walls). */
+export function roofAdditionParts(roof: Roof | undefined, depth: number): { eaves: number; full: number } {
+  if (!roof || roof.type === 'flat') return { eaves: 0, full: 0 };
+  const t = Math.tan((Math.min(89, Math.max(0, roof.angle)) * Math.PI) / 180);
+  let h = 0;
+  if (roof.type === 'gable') h = (depth / 2) * t;
+  else if (roof.type === 'monopitch') h = depth * t;
+  else if (roof.type === 'truncatedGable') h = Math.min(Math.max(0, roof.capHeight ?? 0), (depth / 2) * t);
+  return { eaves: roof.angle < 70 ? h / 3 : h, full: h };
+}
+
+const toWorld = (t: { position: V; rotation?: number }) => (p: V): V => add(t.position, rotate(p, t.rotation ?? 0));
+
+function stripQuads(center: V[], w: number, openStart: boolean, openEnd: boolean): V[][] {
+  // exact outline pieces, mitred at the corners: rectangles extended by w/2 overshoot oblique corners and threw
+  // Abstandsflächen from wall pieces that do not exist. Ends (gables and the straight joints between blocks) are cut
+  // square; exposedWalls drops the shared joints.
+  void openStart;
+  void openEnd;
+  return mitredParts(center, closedLine(center), w).map((p) => p.quad);
+}
+
+const closedLine = (pts: V[]) => pts.length > 3 && Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) < 0.05;
+
+function centerline(points: V[], w: number, alignment: string): V[] {
+  if (alignment === 'left') return offsetPolyline(points, -w / 2);
+  if (alignment === 'right') return offsetPolyline(points, w / 2);
+  return points;
+}
+
+/** A scenario building as solids in world coordinates. */
+export function buildingSolid(b: Building): SetbackBuilding | null {
+  const w2 = toWorld(b.transformation);
+  const d = b.detailing;
+  const parts: SetbackBuilding['parts'] = [];
+  if (b.footprint.type === 'polyline') {
+    const fp = b.footprint;
+    if (d.type === 'detailed' && d.blocks.length) {
+      const all = d.blocks.flatMap((bl) => bl.centerline);
+      const closed = closedLine(all);
+      d.blocks.forEach((bl, bi) => {
+        const H = blockHeight(bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight) + (bl.zOffset ?? 0);
+        const quads = stripQuads(bl.centerline, fp.width, !closed && bi === 0, !closed && bi === d.blocks.length - 1);
+        for (const q of quads) {
+          const quad = q.map(w2);
+          parts.push({ quad, height: H, roof: partRoof(bl.roof, quad) });
+        }
+      });
+    } else {
+      const H = d.type === 'basic' ? d.floors.reduce((s, f) => s + f.height, 0) : d.type === 'volume' ? d.height : 0;
+      const roof = d.type !== 'detailed' ? d.roof : undefined;
+      const c = centerline(fp.points, fp.width, fp.alignment);
+      const closed = closedLine(c);
+      for (const q of stripQuads(c, fp.width, !closed, !closed)) {
+        const quad = q.map(w2);
+        parts.push({ quad, height: H, roof: partRoof(roof, quad) });
+      }
+    }
+  } else {
+    const H =
+      d.type === 'basic'
+        ? d.floors.reduce((s, f) => s + f.height, 0)
+        : d.type === 'volume'
+          ? d.height
+          : d.blocks.reduce((m, bl) => Math.max(m, blockHeight(bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight)), 0);
+    parts.push({ quad: b.footprint.polygon.map(w2), height: H });
+  }
+  if (!parts.length || parts.every((p) => p.height <= 0)) return null;
+  const complex = (b.properties as { complexId?: string } | undefined)?.complexId;
+  return complex ? { id: b.id, parts, complex } : { id: b.id, parts };
+}
+
+/** Zone as plot (world): polygon + street edges from `properties.streetHalfWidths` (one value per edge). */
+const zonePlot = (z: Zone): SetbackPlot => {
+  const P = z.footprint.polygon.map(toWorld(z.transformation));
+  const halves = (z.properties as { streetHalfWidths?: number[] }).streetHalfWidths ?? [];
+  return { polygon: P, streets: P.map((a, i) => ({ a, b: P[(i + 1) % P.length], half: Number(halves[i]) || 0 })).filter((s) => s.half > 0) };
+};
+
+/** An existing (context) building for the setback check: footprint in scenario coordinates, wall height H in m. */
+export interface ContextSolid {
+  id: string;
+  polygon: V[];
+  height: number;
+}
+
+/** Existing buildings as solids, limited to those within `reach` m of the given polygons (bounding boxes). */
+export function contextSolids(context: ContextSolid[] | undefined, near: V[][], reach = 40): SetbackBuilding[] {
+  if (!context?.length || !near.length) return [];
+  const boxes = near.map((p) => ({ x0: Math.min(...p.map((q) => q.x)) - reach, x1: Math.max(...p.map((q) => q.x)) + reach, y0: Math.min(...p.map((q) => q.y)) - reach, y1: Math.max(...p.map((q) => q.y)) + reach }));
+  return context
+    .filter((c) => c.polygon?.length >= 3 && c.height > 0.5 && c.polygon.some((q) => boxes.some((b) => q.x >= b.x0 && q.x <= b.x1 && q.y >= b.y0 && q.y <= b.y1)))
+    .map((c) => ({ id: `context:${c.id}`, parts: [{ quad: c.polygon, height: c.height }] }));
+}
+
+/**
+ * Buildings of one complex (a block split into a point tower and the rest – they abut each other) count as one
+ * building for the Abstandsflächen: their parts are merged, so the joints between them are no outer walls.
+ */
+export function mergeComplexes<T extends SetbackBuilding & { complex?: string }>(solids: T[]): T[] {
+  const byKey = new Map<string, T>();
+  const out: T[] = [];
+  for (const s of solids) {
+    const key = s.complex ?? s.id;
+    const m = byKey.get(key);
+    if (!m) {
+      const c = { ...s, id: s.complex ?? s.id, parts: [...s.parts] };
+      byKey.set(key, c);
+      out.push(c);
+    } else m.parts.push(...s.parts);
+  }
+  return out;
+}
+
+/** /compute/setback-check: Abstandsflächen of all visible buildings of a scenario (and of the context buildings). */
+export function scenarioSetbackCheck(objects: PlotraObject[], rulesIn?: Partial<SetbackRules>, context?: ContextSolid[]): SetbackCheck & { rules: SetbackRules } {
+  const rules = { ...resolveSetbackRules(rulesIn), enabled: true };
+  const buildings = objects.filter((o): o is Building => o.type === 'building' && o.properties?.isVisible !== false);
+  // buildings standing on the same underground garage count as one building (group = garage id)
+  const garages = objects.filter((o) => o.type === 'parking' && (o as any).properties?.type !== 'ground-parking' && (o as any).footprint?.type === 'polygon') as any[];
+  const garagePolys = garages.map((g) => ({ id: g.id as string, poly: (g.footprint.polygon as V[]).map(toWorld(g.transformation)) }));
+  const solids = mergeComplexes(buildings.map(buildingSolid).filter((s): s is SetbackBuilding => !!s))
+    .map((s) => {
+      const c = centroid(s.parts.flatMap((p) => p.quad));
+      const g = garagePolys.find((gp) => pointInPolygon(c, gp.poly));
+      return g ? { ...s, group: `garage:${g.id}` } : s;
+    });
+  const zones = objects.filter((o): o is Zone => o.type === 'zone' && o.properties?.isVisible !== false);
+  const sites = zones.filter((z) => z.properties.type === 'site-boundary').map(zonePlot);
+  const generative = zones.filter((z) => z.properties.type === 'generative-zone').map(zonePlot);
+  const byId = new Map(solids.map((s) => [s.id, s]));
+  const plotOf = (id: string): SetbackPlot | null => {
+    const s = byId.get(id);
+    if (!s) return null;
+    const c = centroid(s.parts[0].quad);
+    return sites.find((p) => pointInPolygon(c, p.polygon)) ?? generative.find((p) => pointInPolygon(c, p.polygon)) ?? null;
+  };
+  const existing = contextSolids(context, [...sites, ...generative].map((p) => p.polygon));
+  return { ...checkSetbacks(solids, plotOf, rules, 0.5, existing), rules };
+}

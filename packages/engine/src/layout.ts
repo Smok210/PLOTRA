@@ -1,0 +1,774 @@
+/**
+ * Candidate generation and selection for a generative zone.
+ * Works in the zone-local frame (zone polygon as given, unrotated).
+ *
+ * Model: every zone side i (vertex i -> i+1) may carry a building centreline at depth/2 from the edge
+ * ("ring" = polygon inset by depth/2). A topology assigns each side occupied/empty and each vertex a state:
+ *   join  – both sides belong to the same building (corner module)
+ *   prev / next – the building on that side passes through the corner (extends to the zone edge),
+ *                 the other one stops with a 4.5 m gap
+ *   point – a point house sits in the corner, both neighbours keep a 4.5 m gap
+ *   none  – free corner
+ * Runs of joined sides become slab (1 side), L (2), U (≥3) or O (closed ring) buildings.
+ */
+import { PLAN } from './defaults.js';
+import {
+  add,
+  cross,
+  dist,
+  distToPolygonBoundary,
+  dominantAngle,
+  dot,
+  insetPolygon,
+  interiorAngle,
+  mul,
+  norm,
+  perp,
+  pointInPolygon,
+  pointInPolygonTol,
+  polygonArea,
+  polygonDistance,
+  polygonInside,
+  polylineLength,
+  rayCast,
+  rotate,
+  segmentRect,
+  sub,
+  v,
+  clipPolygon,
+  ensureCCW,
+  type V,
+} from './geometry.js';
+import type { Rng } from './random.js';
+import { segmentRun, type SegBlock } from './segmentation.js';
+import type { BlockPlanConfig, GenerateOnParcelInputs } from './types.js';
+
+export type Shape = 'slab' | 'L' | 'U' | 'O' | 'point';
+
+export interface LayoutBuilding {
+  shape: Shape;
+  /** zone-local centreline; closed rings repeat the first point at the end */
+  points: V[];
+  closed: boolean;
+  width: number;
+  blocks: SegBlock[];
+  parts: { quad: V[]; dir: V }[];
+  perFloor: number;
+}
+
+export interface Layout {
+  buildings: LayoutBuilding[];
+}
+
+export interface ScoredLayout extends Layout {
+  floors: number[];
+  gfa: number;
+  score: number;
+}
+
+type VState = 'join' | 'prev' | 'next' | 'point' | 'none';
+
+interface PointSpec {
+  length: number;
+  width: number;
+  blocks: { typologyId: string; length: number }[];
+}
+
+export function pointHouseSpec(variant: GenerateOnParcelInputs['pointHouseVariant']): PointSpec {
+  switch (variant) {
+    case 'pointHouse16m':
+      return { length: 25, width: 16, blocks: [{ typologyId: 'AO2_a', length: 12.5 }, { typologyId: 'AO2_a', length: 12.5 }] };
+    case 'pointHouse17m':
+      return { length: 18, width: 17, blocks: [{ typologyId: 'AO4_a', length: 18 }] };
+    default:
+      return { length: 19, width: 18, blocks: [{ typologyId: 'AO4_a', length: 19 }] };
+  }
+}
+
+export function maxStories(inputs: GenerateOnParcelInputs): number {
+  if (inputs.maxHeight < inputs.firstFloorHeight) return 0;
+  if (inputs.floorHeight <= 0) return 1;
+  return Math.floor((inputs.maxHeight - inputs.firstFloorHeight) / inputs.floorHeight + 1e-9) + 1;
+}
+
+export function floorBounds(inputs: GenerateOnParcelInputs): { lo: number; hi: number } {
+  const hi = Math.max(0, Math.min(Math.floor(inputs.averageNumberOfFloorsMax), maxStories(inputs)));
+  const lo = Math.max(1, Math.min(Math.ceil(inputs.averageNumberOfFloorsMin), hi));
+  return { lo, hi };
+}
+
+function buildingParts(points: V[], closed: boolean, w: number): { quad: V[]; dir: V }[] {
+  const parts: { quad: V[]; dir: V }[] = [];
+  const m = points.length - 1;
+  for (let i = 0; i < m; i++) {
+    const a = points[i];
+    const b = points[i + 1];
+    if (dist(a, b) < 1e-6) continue;
+    const extA = closed || i > 0 ? w / 2 : 0;
+    const extB = closed || i < m - 1 ? w / 2 : 0;
+    parts.push({ quad: segmentRect(a, b, w, extA, extB), dir: norm(sub(b, a)) });
+  }
+  return parts;
+}
+
+/** Exact outline pieces (mitred at the corners) – for the inside-zone test; setbacks keep the rectangles. */
+export function mitredParts(points: V[], closed: boolean, w: number): { quad: V[]; dir: V }[] {
+  // segments of the centreline (zero-length ones dropped)
+  const segs: [V, V][] = [];
+  for (let i = 0; i + 1 < points.length; i++) if (dist(points[i], points[i + 1]) >= 1e-6) segs.push([points[i], points[i + 1]]);
+  const m = segs.length;
+  // corner point of the facade on side s (+1 left, −1 right) between segment i−1 and i: intersection of the two offset
+  // lines (mitre). Right-angled corners give the same rectangles as before; oblique corners no longer overshoot.
+  const side = (k: number, sgn: number) => {
+    const [a, b] = segs[k];
+    const d = norm(sub(b, a));
+    const nrm = { x: -d.y * sgn, y: d.x * sgn };
+    return { p: add(a, mul(nrm, w / 2)), d };
+  };
+  const miter = (k0: number, k1: number, sgn: number, at: V): V | null => {
+    const A = side(k0, sgn);
+    const B = side(k1, sgn);
+    const den = A.d.x * B.d.y - A.d.y * B.d.x;
+    if (Math.abs(den) < 0.05) return add(at, mul(sub(B.p, segs[k1][0]), 1)); // (almost) straight: plain offset
+    const wv = sub(B.p, A.p);
+    const t = (wv.x * B.d.y - wv.y * B.d.x) / den;
+    const x = add(A.p, mul(A.d, t));
+    return dist(x, at) <= 1.5 * w ? x : null; // very sharp corners: no long spike
+  };
+  const rectCorner = (k: number, sgn: number, at: V, ext: number): V => {
+    const S = side(k, sgn);
+    return add(add(at, sub(S.p, segs[k][0])), mul(S.d, ext));
+  };
+  const parts: { quad: V[]; dir: V }[] = [];
+  for (let k = 0; k < m; k++) {
+    const [a, b] = segs[k];
+    const d = norm(sub(b, a));
+    const nrm = { x: -d.y, y: d.x };
+    const hasPrev = closed || k > 0;
+    const hasNext = closed || k < m - 1;
+    const kp = (k - 1 + m) % m;
+    const kn = (k + 1) % m;
+    const aL = (hasPrev && miter(kp, k, 1, a)) || rectCorner(k, 1, a, hasPrev ? -w / 2 : 0);
+    const aR = (hasPrev && miter(kp, k, -1, a)) || rectCorner(k, -1, a, hasPrev ? -w / 2 : 0);
+    const bL = (hasNext && miter(k, kn, 1, b)) || rectCorner(k, 1, b, hasNext ? w / 2 : 0);
+    const bR = (hasNext && miter(k, kn, -1, b)) || rectCorner(k, -1, b, hasNext ? w / 2 : 0);
+    parts.push({ quad: [aR, bR, bL, aL], dir: d });
+  }
+  return parts;
+}
+
+export function makeBuilding(shape: Shape, points: V[], closed: boolean, w: number, blocks: SegBlock[]): LayoutBuilding {
+  return {
+    shape,
+    points,
+    closed,
+    width: w,
+    blocks,
+    parts: buildingParts(points, closed, w),
+    perFloor: polylineLength(points) * w,
+  };
+}
+
+/** Clear distances between buildings: facing façades, gables/others, point houses (defaults). */
+export interface Gaps {
+  facing: number;
+  gable: number;
+  point: number;
+  /** Clear width of courtyards inside one building (U/O); default = facing */
+  courtyard?: number;
+}
+export const DEFAULT_GAPS: Gaps = { facing: PLAN.minFacing, gable: PLAN.minGap, point: PLAN.minPointGap };
+
+/** Minimum required clear distance between two parts of different buildings. */
+function requiredGap(a: LayoutBuilding, pa: { quad: V[]; dir: V }, b: LayoutBuilding, pb: { quad: V[]; dir: V }, gaps: Gaps): number {
+  if (a.shape === 'point' && b.shape === 'point') return gaps.point;
+  if (Math.abs(cross(pa.dir, pb.dir)) < 0.17) {
+    // parallel: facing if the projections overlap by more than 3 m
+    const proj = (q: V[]) => {
+      const vals = q.map((p) => dot(p, pa.dir));
+      return [Math.min(...vals), Math.max(...vals)];
+    };
+    const [a0, a1] = proj(pa.quad);
+    const [b0, b1] = proj(pb.quad);
+    const overlap = Math.min(a1, b1) - Math.max(a0, b0);
+    if (overlap > 3) return gaps.facing;
+  }
+  return gaps.gable;
+}
+
+export function buildingsCompatible(a: LayoutBuilding, b: LayoutBuilding, gaps: Gaps = DEFAULT_GAPS): boolean {
+  for (const pa of a.parts) {
+    for (const pb of b.parts) {
+      const need = requiredGap(a, pa, b, pb, gaps);
+      if (polygonDistance(pa.quad, pb.quad) < need - 0.05) return false;
+    }
+  }
+  return true;
+}
+
+export function buildingInside(b: LayoutBuilding, zone: V[], obstacles: V[][] = [], clearance = 0): boolean {
+  // corners: the mitred outline (the rectangles of the parts overshoot oblique corners by up to w/2·tan(Δ))
+  const outline = b.shape === 'point' || !b.points?.length ? b.parts : mitredParts(b.points, b.closed, b.width);
+  if (!outline.every((p) => polygonInside(p.quad, zone, 0.1))) return false;
+  // Obstacles (setback areas and footprints of existing neighbour buildings reaching into the zone); the new
+  // building keeps its own setback depth (`clearance`) from them, so the areas do not overlap either
+  return (
+    !obstacles.length ||
+    b.parts.every((p) => obstacles.every((o) => clippedArea(o, p.quad) <= 0.5 && (clearance <= 0 || polygonDistance(p.quad, o) >= clearance - 0.05)))
+  );
+}
+
+/** area of polygon `subject` inside the convex quad `clip` */
+function clippedArea(subject: V[], clip: V[]): number {
+  const c = clipPolygon(ensureCCW(subject), ensureCCW(clip));
+  return c.length >= 3 ? polygonArea(c) : 0;
+}
+
+// ---------------------------------------------------------------------------
+
+interface ZoneCtx {
+  zone: V[];
+  n: number;
+  angles: number[];
+  sideLen: number[];
+  dirs: V[];
+  rings: Map<number, V[] | null>;
+  cfg: BlockPlanConfig;
+  gaps: Gaps;
+  obstacles: V[][];
+  clearance: number;
+}
+
+function makeCtx(zone: V[], cfg: BlockPlanConfig, gaps: Gaps = DEFAULT_GAPS, obstacles: V[][] = [], clearance = 0): ZoneCtx {
+  const n = zone.length;
+  const angles = zone.map((p, i) => interiorAngle(zone[(i - 1 + n) % n], p, zone[(i + 1) % n]));
+  const sideLen = zone.map((p, i) => dist(p, zone[(i + 1) % n]));
+  const dirs = zone.map((p, i) => norm(sub(zone[(i + 1) % n], p)));
+  return { zone, n, angles, sideLen, dirs, rings: new Map(), cfg, gaps, obstacles, clearance };
+}
+
+function ring(ctx: ZoneCtx, w: number): V[] | null {
+  if (ctx.rings.has(w)) return ctx.rings.get(w)!;
+  const r = insetPolygon(ctx.zone, w / 2);
+  let res: V[] | null = null;
+  if (r && r.polygon.length === ctx.n && r.edgeSource.every((s, i) => s === i)) res = r.polygon;
+  ctx.rings.set(w, res);
+  return res;
+}
+
+/** Point house placed in a convex corner. */
+function cornerPointHouse(ctx: ZoneCtx, vtx: number, spec: PointSpec, occ: boolean[]): LayoutBuilding | null {
+  const ang = ctx.angles[vtx];
+  if (ang < 60 || ang > 135) return null;
+  const n = ctx.n;
+  const prevSide = (vtx - 1 + n) % n;
+  const nextSide = vtx;
+  const r = Math.max(spec.length, spec.width) / 2;
+  const dIn = ctx.dirs[nextSide];
+  const dPrevRev = mul(ctx.dirs[prevSide], -1);
+  const bis = norm(add(dIn, dPrevRev));
+  const half = (ang * Math.PI) / 360;
+  const c = add(ctx.zone[vtx], mul(bis, r / Math.sin(half)));
+  // orientation: along the free side, else the longer side
+  let dir: V;
+  const prevFree = !occ[prevSide];
+  const nextFree = !occ[nextSide];
+  if (prevFree && !nextFree) dir = ctx.dirs[prevSide];
+  else if (nextFree && !prevFree) dir = ctx.dirs[nextSide];
+  else dir = ctx.sideLen[prevSide] >= ctx.sideLen[nextSide] ? ctx.dirs[prevSide] : ctx.dirs[nextSide];
+  return pointHouseAt(c, dir, spec, ctx.cfg);
+}
+
+export function pointHouseAt(c: V, dir: V, spec: PointSpec, cfg: BlockPlanConfig): LayoutBuilding {
+  const a = sub(c, mul(dir, spec.length / 2));
+  const b = add(c, mul(dir, spec.length / 2));
+  const blocks: SegBlock[] = [];
+  let cur = a;
+  spec.blocks.forEach((bl, i) => {
+    const nxt = add(cur, mul(dir, bl.length));
+    blocks.push({
+      centerline: [cur, nxt],
+      corner: false,
+      startGable: i === 0,
+      endGable: i === spec.blocks.length - 1,
+      typologyId: bl.typologyId,
+      length: bl.length,
+    });
+    cur = nxt;
+  });
+  void cfg;
+  return makeBuilding('point', [a, b], false, spec.width, blocks);
+}
+
+interface Topology {
+  occ: boolean[];
+  vs: VState[];
+}
+
+function enumerateTopologies(ctx: ZoneCtx, allowPoint: boolean, cap: number): Topology[] {
+  const n = ctx.n;
+  const out: Topology[] = [];
+  const canJoin = ctx.angles.map((a) => a >= 80 && a <= 100);
+  const pointOk = ctx.angles.map((a) => allowPoint && a >= 60 && a <= 135);
+  const restricted = n > 5;
+  if (n > 12) {
+    out.push({ occ: new Array(n).fill(true), vs: ctx.angles.map((_, i) => (canJoin[i] ? 'join' : 'prev') as VState) });
+    return out;
+  }
+  const total = 1 << n;
+  for (let mask = 1; mask < total; mask++) {
+    const occ = Array.from({ length: n }, (_, i) => !!(mask & (1 << i)));
+    const options: VState[][] = [];
+    for (let vtx = 0; vtx < n; vtx++) {
+      const p = occ[(vtx - 1 + n) % n];
+      const q = occ[vtx];
+      const o: VState[] = [];
+      if (p && q) {
+        if (canJoin[vtx]) o.push('join');
+        if (restricted) {
+          if (!canJoin[vtx]) o.push(ctx.sideLen[(vtx - 1 + n) % n] >= ctx.sideLen[vtx] ? 'prev' : 'next');
+        } else o.push('prev', 'next');
+      } else if (p) o.push('prev');
+      else if (q) o.push('next');
+      else o.push('none');
+      if (pointOk[vtx] && !(restricted && p && q)) o.push('point');
+      options.push(o);
+    }
+    const vs: VState[] = new Array(n);
+    const rec = (i: number) => {
+      if (out.length >= cap) return;
+      if (i === n) {
+        out.push({ occ, vs: [...vs] });
+        return;
+      }
+      for (const s of options[i]) {
+        vs[i] = s;
+        rec(i + 1);
+      }
+    };
+    rec(0);
+    if (out.length >= cap) break;
+  }
+  return out;
+}
+
+interface Run {
+  sides: number[];
+  closed: boolean;
+  shape: Shape;
+  depth: number;
+}
+
+function extractRuns(t: Topology, n: number): { sides: number[]; closed: boolean }[] | null {
+  const runs: { sides: number[]; closed: boolean }[] = [];
+  if (t.occ.every(Boolean) && t.vs.every((s) => s === 'join')) return [{ sides: Array.from({ length: n }, (_, i) => i), closed: true }];
+  for (let s = 0; s < n; s++) {
+    if (!t.occ[s] || t.vs[s] === 'join') continue;
+    const sides = [s];
+    let k = s;
+    while (t.vs[(k + 1) % n] === 'join') {
+      k = (k + 1) % n;
+      if (k === s) return null;
+      sides.push(k);
+    }
+    runs.push({ sides, closed: false });
+  }
+  return runs;
+}
+
+export interface CandidateOptions {
+  inputs: GenerateOnParcelInputs;
+  cfg: BlockPlanConfig;
+  allowed: Set<Shape>;
+  depth: Record<Exclude<Shape, 'point'>, number>;
+  point: PointSpec;
+  /** clear distances (derived from the Abstandsflächen depth) */
+  gaps?: Gaps;
+  /** Areas no building part may cover (neighbours' setback areas / footprints), zone coordinates */
+  obstacles?: V[][];
+  /** distance new buildings keep from the obstacles (their own setback depth) */
+  obstacleClearance?: number;
+}
+
+/** All valid layouts (perimeter topologies + point-house-only layouts). */
+export function generateCandidates(zoneIn: V[], opts: CandidateOptions): Layout[] {
+  const zone = dropStraightCorners(zoneIn);
+  const ctx = makeCtx(zone, opts.cfg, opts.gaps ?? DEFAULT_GAPS, opts.obstacles ?? [], opts.obstacleClearance ?? 0);
+  const layouts: Layout[] = [];
+  const seen = new Set<string>();
+  const push = (l: Layout) => {
+    if (!l.buildings.length) return;
+    const key = l.buildings
+      .map((b) => `${b.shape}:${b.width}:${b.points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(';')}`)
+      .sort()
+      .join('|');
+    if (seen.has(key)) return;
+    seen.add(key);
+    layouts.push(l);
+  };
+  const perimeterShapes = (['slab', 'L', 'U', 'O'] as Shape[]).filter((s) => opts.allowed.has(s));
+  if (perimeterShapes.length) {
+    for (const t of enumerateTopologies(ctx, opts.allowed.has('point'), 6000)) {
+      const l = buildTopology(ctx, t, opts);
+      if (l) push(l);
+    }
+  }
+  if (opts.allowed.has('point')) for (const l of pointOnlyLayouts(ctx, opts)) push(l);
+  return layouts;
+}
+
+/**
+ * Remove almost straight convex corners (turn < `maxTurnDeg`, e.g. two edges of one street front 1° apart): a perimeter
+ * building treats each zone vertex as a corner, so such a vertex blocks rings (O) and splits fronts. Cutting a convex
+ * vertex keeps the zone inside the input one; reflex vertices are kept.
+ */
+export function dropStraightCorners(poly: V[], maxTurnDeg = 8): V[] {
+  let P = [...poly];
+  for (let guard = 0; guard < poly.length && P.length > 3; guard++) {
+    let best = -1;
+    let bestTurn = Infinity;
+    for (let i = 0; i < P.length; i++) {
+      const a = P[(i - 1 + P.length) % P.length];
+      const b = P[i];
+      const c = P[(i + 1) % P.length];
+      const u = norm(sub(b, a));
+      const v = norm(sub(c, b));
+      const cross = u.x * v.y - u.y * v.x; // > 0: convex (CCW)
+      const turn = (Math.atan2(cross, dot(u, v)) * 180) / Math.PI;
+      if (turn >= 0 && turn < maxTurnDeg && turn < bestTurn) {
+        bestTurn = turn;
+        best = i;
+      }
+    }
+    if (best < 0) break;
+    P = P.filter((_, i) => i !== best);
+  }
+  return P;
+}
+
+function shapeOf(r: { sides: number[]; closed: boolean }, n: number): Shape | null {
+  if (r.closed) return 'O';
+  if (r.sides.length === 1) return 'slab';
+  if (r.sides.length === 2) return 'L';
+  if (r.sides.length === 3) return 'U';
+  // longer open runs only on polygons with more than four sides (a 4-side open run would be a broken ring)
+  return n > 4 && r.sides.length < n ? 'U' : null;
+}
+
+function buildTopology(ctx: ZoneCtx, t: Topology, opts: CandidateOptions): Layout | null {
+  const n = ctx.n;
+  const raw = extractRuns(t, n);
+  if (!raw) return null;
+  const runs: Run[] = [];
+  for (const r of raw) {
+    const shape = shapeOf(r, n);
+    if (!shape || !opts.allowed.has(shape)) return null;
+    runs.push({ ...r, shape, depth: opts.depth[shape as Exclude<Shape, 'point'>] });
+  }
+  const sideDepth = new Array<number>(n).fill(0);
+  for (const r of runs) for (const s of r.sides) sideDepth[s] = r.depth;
+
+  // point houses in corners
+  const points: (LayoutBuilding | null)[] = new Array(n).fill(null);
+  for (let vtx = 0; vtx < n; vtx++) {
+    if (t.vs[vtx] !== 'point') continue;
+    const ph = cornerPointHouse(ctx, vtx, opts.point, t.occ);
+    if (!ph || !buildingInside(ph, ctx.zone, ctx.obstacles, ctx.clearance)) return null;
+    points[vtx] = ph;
+  }
+
+  const buildings: LayoutBuilding[] = [];
+  for (const r of runs) {
+    const rg = ring(ctx, r.depth);
+    if (!rg) return null;
+    const w = r.depth;
+    if (r.closed) {
+      // ring corners: right angles by default; the corner typologies also handle moderately oblique corners
+      for (const s of r.sides) if (ctx.angles[s] < 60 || ctx.angles[s] > 120) return null;
+      // courtyard
+      for (let i = 0; i < n; i++) if (dist(rg[i], rg[(i + 1) % n]) < w + (ctx.gaps.courtyard ?? ctx.gaps.facing)) return null;
+      const blocks = segmentRun(rg, true, w, opts.cfg);
+      if (!blocks) return null;
+      const b = makeBuilding('O', [...rg, rg[0]], true, w, blocks);
+      if (!buildingInside(b, ctx.zone, ctx.obstacles, ctx.clearance)) return null;
+      buildings.push(b);
+      continue;
+    }
+    const s0 = r.sides[0];
+    const s1 = r.sides[r.sides.length - 1];
+    const vStart = s0;
+    const vEnd = (s1 + 1) % n;
+    const trimS = vertexTrim(ctx, t, vStart, 'next', s0, w, rg, sideDepth, points[vStart]);
+    const trimE = vertexTrim(ctx, t, vEnd, 'prev', s1, w, rg, sideDepth, points[vEnd]);
+    if (trimS === null || trimE === null) return null;
+    const start = add(rg[vStart], mul(ctx.dirs[s0], trimS));
+    const end = sub(rg[vEnd], mul(ctx.dirs[s1], trimE));
+    const pts: V[] = [start];
+    for (let i = 1; i < r.sides.length; i++) pts.push(rg[r.sides[i]]);
+    pts.push(end);
+    // direction preserved on first/last side
+    if (dot(sub(pts[1], pts[0]), ctx.dirs[s0]) < 1) return null;
+    if (dot(sub(pts[pts.length - 1], pts[pts.length - 2]), ctx.dirs[s1]) < 1) return null;
+    if (r.sides.length === 1 && dist(start, end) < PLAN.minBlock - 1e-6) return null;
+    // courtyard width for U shapes
+    for (let i = 1; i < r.sides.length - 1; i++) {
+      const s = r.sides[i];
+      if (dist(rg[s], rg[(s + 1) % n]) < w + (ctx.gaps.courtyard ?? ctx.gaps.facing)) return null;
+    }
+    const blocks = segmentRun(pts, false, w, opts.cfg);
+    if (!blocks) return null;
+    const b = makeBuilding(r.shape, pts, false, w, blocks);
+    if (!buildingInside(b, ctx.zone, ctx.obstacles, ctx.clearance)) return null;
+    buildings.push(b);
+  }
+  for (const p of points) if (p) buildings.push(p);
+  for (let i = 0; i < buildings.length; i++) {
+    for (let j = i + 1; j < buildings.length; j++) if (!buildingsCompatible(buildings[i], buildings[j], ctx.gaps)) return null;
+  }
+  return { buildings };
+}
+
+/** Trim (positive = shorten, negative = extend) at a run end. */
+function vertexTrim(
+  ctx: ZoneCtx,
+  t: Topology,
+  vtx: number,
+  role: 'prev' | 'next',
+  side: number,
+  w: number,
+  rg: V[],
+  sideDepth: number[],
+  ph: LayoutBuilding | null,
+): number | null {
+  const n = ctx.n;
+  const R = rg[vtx];
+  const dir = ctx.dirs[side];
+  const o = role === 'next' ? mul(dir, -1) : dir; // outward direction at this end
+  const nrm = perp(dir);
+  const endPoint = (trim: number) => sub(R, mul(o, trim));
+  const cornersInside = (trim: number) => {
+    const p = endPoint(trim);
+    return pointInPolygonTol(add(p, mul(nrm, w / 2)), ctx.zone, 0.1) && pointInPolygonTol(sub(p, mul(nrm, w / 2)), ctx.zone, 0.1);
+  };
+  // maximum extension that keeps the end face inside the zone
+  let ext = rayCast(R, o, ctx.zone);
+  if (!Number.isFinite(ext)) ext = 0;
+  ext = Math.min(ext, w * 2);
+  while (ext > 0 && !cornersInside(-ext)) ext -= 0.25;
+  ext = Math.max(0, ext);
+  let minTrim = -ext;
+  if (!cornersInside(minTrim)) {
+    let tt = 0;
+    while (tt < 10 && !cornersInside(tt)) tt += 0.25;
+    if (!cornersInside(tt)) return null;
+    minTrim = tt;
+  }
+  const state = t.vs[vtx];
+  if (state === role) return minTrim;
+  if (state === 'point') {
+    if (!ph) return null;
+    for (let tt = minTrim; tt < ctx.sideLen[side]; tt += 0.25) {
+      const p = endPoint(tt);
+      const quad = segmentRect(p, sub(p, mul(o, 3)), w);
+      let ok = true;
+      for (const part of ph.parts) if (polygonDistance(quad, part.quad) < ctx.gaps.gable) ok = false;
+      if (ok) return tt;
+    }
+    return null;
+  }
+  // trimmed by the building on the other side of the vertex
+  const other = role === 'next' ? (vtx - 1 + n) % n : vtx;
+  const wo = sideDepth[other] || w;
+  const Zo = ctx.zone[other];
+  const nO = perp(ctx.dirs[other]); // inward normal of the other edge
+  const k = -dot(o, nO);
+  if (k < 0.2) return null;
+  let need = minTrim;
+  for (const sgn of [1, -1]) {
+    const c = add(R, mul(nrm, (sgn * w) / 2));
+    const d0 = dot(sub(c, Zo), nO);
+    need = Math.max(need, (wo + ctx.gaps.gable - d0) / k);
+  }
+  return need;
+}
+
+// ---------------------------------------------------------------------------
+// Point-house-only layouts
+
+function pointOnlyLayouts(ctx: ZoneCtx, opts: CandidateOptions): Layout[] {
+  const spec = opts.point;
+  const positions: { c: V; dir: V; prio: number }[] = [];
+  const n = ctx.n;
+  const occNone = new Array(n).fill(false);
+  for (let vtx = 0; vtx < n; vtx++) {
+    const ph = cornerPointHouse(ctx, vtx, spec, occNone);
+    if (ph) positions.push({ c: mul(add(ph.points[0], ph.points[1]), 0.5), dir: norm(sub(ph.points[1], ph.points[0])), prio: 0 });
+  }
+  // along sides
+  for (let s = 0; s < n; s++) {
+    const L = ctx.sideLen[s];
+    const dir = ctx.dirs[s];
+    const inward = perp(dir);
+    const step = spec.length + ctx.gaps.point;
+    const cnt = Math.floor((L - spec.length) / step);
+    for (let i = 1; i <= cnt; i++) {
+      const along = spec.length / 2 + ((L - spec.length) * i) / (cnt + 1);
+      const c = add(add(ctx.zone[s], mul(dir, along)), mul(inward, spec.width / 2 + 0.5));
+      positions.push({ c, dir, prio: 1 });
+    }
+  }
+  // interior grid for large zones
+  const ang = dominantAngle(ctx.zone);
+  const local = ctx.zone.map((p) => rotate(p, -ang));
+  const minX = Math.min(...local.map((p) => p.x));
+  const maxX = Math.max(...local.map((p) => p.x));
+  const minY = Math.min(...local.map((p) => p.y));
+  const maxY = Math.max(...local.map((p) => p.y));
+  const sx = spec.length + ctx.gaps.point;
+  const sy = spec.width + ctx.gaps.point;
+  const gdir = rotate(v(1, 0), ang);
+  for (let x = minX + spec.length / 2 + 0.5 + sx; x < maxX - sx / 2; x += sx) {
+    for (let y = minY + spec.width / 2 + 0.5 + sy; y < maxY - sy / 2; y += sy) {
+      positions.push({ c: rotate(v(x, y), ang), dir: gdir, prio: 2 });
+    }
+  }
+  const candidates = positions
+    .map((p) => ({ ...p, b: pointHouseAt(p.c, p.dir, spec, opts.cfg) }))
+    .filter((p) => buildingInside(p.b, ctx.zone, ctx.obstacles, ctx.clearance));
+  const layouts: Layout[] = [];
+  // single houses at every position
+  for (const p of candidates) layouts.push({ buildings: [p.b] });
+  // greedy accumulations in priority order
+  const ordered = [...candidates].sort((a, b) => a.prio - b.prio);
+  const acc: LayoutBuilding[] = [];
+  for (const p of ordered) {
+    if (acc.every((q) => buildingsCompatible(q, p.b, ctx.gaps))) {
+      acc.push(p.b);
+      layouts.push({ buildings: [...acc] });
+    }
+  }
+  return layouts;
+}
+
+// ---------------------------------------------------------------------------
+// Floors and scoring
+
+/** Integer floors per building in [lo,hi] to approach the target GFA. */
+export function assignFloors(perFloor: number[], target: number, lo: number, softHi: number, hardHi = softHi): number[] {
+  const S = perFloor.reduce((a, b) => a + b, 0);
+  if (S <= 0 || softHi <= 0) return perFloor.map(() => 0);
+  // averageNumberOfFloorsMax is soft: exceeded (up to the maxHeight limit) only if the target is otherwise unreachable
+  const hi = target > S * softHi + 1e-6 ? Math.max(softHi, hardHi) : softHi;
+  const base = Math.max(lo, Math.min(hi, Math.floor(target / S)));
+  const floors = perFloor.map(() => base);
+  let R = target - base * S;
+  if (base < hi) {
+    const order = perFloor.map((a, i) => ({ a, i })).sort((x, y) => y.a - x.a || x.i - y.i);
+    for (const { a, i } of order) {
+      if (Math.abs(R - a) < Math.abs(R) - 1e-9) {
+        floors[i] += 1;
+        R -= a;
+      }
+    }
+  }
+  return floors;
+}
+
+export function scoreLayouts(
+  layouts: Layout[],
+  zoneArea: number,
+  inputs: GenerateOnParcelInputs,
+  rng: Rng,
+  noneSelected: boolean,
+  variation = 0,
+): ScoredLayout | null {
+  const { lo, hi } = floorBounds(inputs);
+  if (hi <= 0) return null;
+  const T = inputs.targetFloorAreaRatio * zoneArea;
+  // averageNumberOfFloorsMax is a soft bound: first pass within [min,max]; if the best layout misses the
+  // target by more than 5 %, a second pass lets floors rise above max up to the (hard) maxHeight limit
+  const first = scorePass(layouts, zoneArea, inputs, rng, noneSelected, lo, hi, hi, T, variation);
+  const hardHi = Math.max(hi, maxStories(inputs));
+  if (!first || hardHi <= hi || Math.abs(first.gfa - T) / Math.max(T, 1) <= 0.05) return first;
+  const second = scorePass(layouts, zoneArea, inputs, rng, noneSelected, lo, hi, hardHi, T, variation);
+  return second && Math.abs(second.gfa - T) < Math.abs(first.gfa - T) ? second : first;
+}
+
+function scorePass(
+  layouts: Layout[],
+  zoneArea: number,
+  inputs: GenerateOnParcelInputs,
+  rng: Rng,
+  noneSelected: boolean,
+  lo: number,
+  hi: number,
+  hardHi: number,
+  T: number,
+  variation = 0,
+): ScoredLayout | null {
+  let best: ScoredLayout[] = [];
+  let bestScore = Infinity;
+  const all: ScoredLayout[] = [];
+  for (const l of layouts) {
+    const per = l.buildings.map((b) => b.perFloor);
+    const floors = assignFloors(per, T, lo, hi, hardHi);
+    const gfa = per.reduce((s, a, i) => s + a * floors[i], 0);
+    const S = per.reduce((a, b) => a + b, 0);
+    const err = Math.abs(gfa - T) / Math.max(T, 1);
+    const avgF = S > 0 ? gfa / S : 0;
+    const scr = S / zoneArea;
+    const count = l.buildings.length;
+    const pointShare = l.buildings.filter((b) => b.shape === 'point').length / Math.max(1, count);
+    let score = err + 0.004 * count + 0.02 * Math.max(0, avgF - hi);
+    switch (inputs.volumePriority) {
+      case 'targetsAndSkyViewFactor':
+        score += 0.35 * scr - 0.05 * pointShare - 0.03 * Math.min(1, count / 4);
+        break;
+      case 'targetsAndDirectSun':
+        score += 0.35 * scr + 0.03 * count;
+        break;
+      default:
+        score += coverageTerm(inputs, avgF, scr, lo, hi);
+    }
+    if (noneSelected) score -= 0.02 * (new Set(l.buildings.map((b) => b.shape)).size - 1);
+    score = Math.round(score * 1e6) / 1e6;
+    if (variation > 0) all.push({ ...l, floors, gfa, score });
+    if (score < bestScore - 1e-9) {
+      bestScore = score;
+      best = [{ ...l, floors, gfa, score }];
+    } else if (Math.abs(score - bestScore) <= 1e-9) {
+      best.push({ ...l, floors, gfa, score });
+    }
+  }
+  if (!best.length) return null;
+  if (variation > 0) return pickVariant(all, bestScore, variation, rng) ?? best[0];
+  return best[rng.int(best.length)];
+}
+
+/**
+ * „Überbauung“ (coverage 0 … 1, default 0.5 = the previous scoring): the preference for few storeys
+ * (0.24·c, i.e. 0.12 at 0.5) and a term on the footprint share (0.4·(0.5 − c)·GRZ) – low coverage favours small
+ * footprints that reach the target with more storeys, high coverage large footprints with few storeys.
+ */
+export function coverageTerm(inputs: { coverage?: number }, avgF: number, footprintShare: number, lo: number, hi: number): number {
+  const c = Math.max(0, Math.min(1, inputs.coverage ?? 0.5));
+  return (0.24 * c * Math.max(0, avgF - lo)) / Math.max(1, hi - lo) + 0.4 * (0.5 - c) * footprintShare;
+}
+
+/**
+ * "Generieren" yields a new variant per click (new seed per click): random choice among the layouts whose
+ * score is at most `variation` worse than the best, weighted towards the better ones (weight = 1 − Δ/variation, ≥ 0.15).
+ */
+export function pickVariant<T extends { score: number }>(items: T[], bestScore: number, variation: number, rng: Rng): T | null {
+  const pool = items.filter((x) => x.score <= bestScore + variation + 1e-9);
+  if (!pool.length) return null;
+  const w = pool.map((x) => Math.max(0.15, 1 - (x.score - bestScore) / variation));
+  let r = rng.next() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < pool.length; i++) {
+    r -= w[i];
+    if (r <= 0) return pool[i];
+  }
+  return pool[pool.length - 1];
+}
+
+export { polygonArea, pointInPolygon, distToPolygonBoundary };

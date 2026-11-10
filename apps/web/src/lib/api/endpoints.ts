@@ -1,0 +1,225 @@
+// Typisierte Endpunkt-Funktionen (Pfade relativ zu /api).
+import { http, TIMEOUT } from './http';
+import type {
+  AgentMode,
+  BuildingFunction,
+  BuildingObject,
+  ComputeResult,
+  Credits,
+  Evaluation,
+  GenerateOnParcelInputs,
+  GlobalInputs,
+  PlotraObject,
+  Project,
+  ProjectMember,
+  Render,
+  ShareLink,
+  User,
+  UserSettings,
+  ZoneObject
+} from '../types';
+
+type AnyObj = Record<string, any>;
+
+/** Antwortschemata sind nicht überall festgelegt → defensiv entpacken. */
+function unwrap<T>(v: any, ...keys: string[]): T {
+  if (v && typeof v === 'object' && !Array.isArray(v)) for (const k of keys) if (k in v) return v[k] as T;
+  return v as T;
+}
+
+export const authApi = {
+  refresh: () => http.post<{ accessToken: string }>('/auth/refresh'),
+  validateSession: async () => unwrap<User>(await http.get<AnyObj>('/auth/validate-session'), 'user'),
+  validateEmail: (email: string) => http.post<AnyObj>('/auth/validate-email', { email }, { anonymous: true }),
+  login: (email: string, password: string) => http.post<{ accessToken: string }>('/auth/login', { email, password }, { anonymous: true }),
+  logout: () => http.del('/auth/logout'),
+  signup: (body: AnyObj) => http.post<AnyObj>('/auth/signup', body, { anonymous: true }),
+  sendConfirmationMail: (email: string) => http.post('/auth/send-confirmation-mail', { email }, { anonymous: true }),
+  confirmEmail: (email: string, code: string) => http.patch<AnyObj>('/auth/confirm-email', { email, code }, { anonymous: true }),
+  sendResetCode: (email: string) => http.post('/auth/send-reset-password-code', { email }, { anonymous: true }),
+  resetPassword: (email: string, code: string, password: string) =>
+    http.patch('/auth/reset-password', { email, code, password }, { anonymous: true }),
+  changePassword: (currentPassword: string, newPassword: string) => http.patch('/auth/change-password', { currentPassword, newPassword }),
+  sessions: async () => unwrap<AnyObj[]>(await http.get<AnyObj>('/auth/sessions'), 'sessions') ?? [],
+  endSession: (id: string) => http.del(`/auth/sessions/${id}`),
+  endAllSessions: () => http.del('/auth/sessions'),
+  sendReferral: (email: string) => http.post('/auth/send-referal-email', { email }),
+  agreeTerms: () => http.post('/agreement/terms-of-use'),
+  ssoAuthorizeUrl: (provider: 'google' | 'microsoft', purpose = 'login', returnUrl = location.origin + '/auth/sso-callback') =>
+    `/api/sso/${provider}/authorize?purpose=${encodeURIComponent(purpose)}&return_url=${encodeURIComponent(returnUrl)}`,
+  ssoDisconnect: (provider: string) => http.del('/sso/disconnect', { provider })
+};
+
+export const userApi = {
+  credits: () => http.get<Credits>('/user/credits'),
+  profile: () => http.get<User>('/user/profile'),
+  updateProfile: (body: AnyObj) => http.patch<User>('/user/profile', body),
+  settings: () => http.get<UserSettings>('/user/settings'),
+  updateSettings: (patch: Partial<UserSettings>) => http.patch<UserSettings>('/user/settings', patch),
+  marketingConsent: () => http.get<AnyObj>('/user/marketing-consent'),
+  updateMarketingConsent: (body: AnyObj) => http.patch('/user/marketing-consent', body),
+  deleteAccount: () => http.post('/user/delete')
+};
+
+export const projectApi = {
+  list: async () => unwrap<Project[]>(await http.get<AnyObj>('/project'), 'projects') ?? [],
+  get: (id: string) => http.get<Project>(`/project/${id}`),
+  create: (contextBounds: [number, number, number, number], extra: AnyObj = {}) =>
+    http.post<AnyObj>('/project', { createProject: { contextBounds, ...extra } }, { timeout: TIMEOUT.long }),
+  update: (projectId: string, updates: Partial<Project>) => http.patch<AnyObj>('/project', { projectId, updates }),
+  remove: (id: string) => http.del(`/project/${id}`),
+  context: (id: string) => http.get<AnyObj>(`/project/${id}/context`, { timeout: TIMEOUT.long }),
+  updateContextBuildings: (id: string, body: { buildings: AnyObj[] }) => http.patch<AnyObj[]>(`/project/context-buildings/${id}`, body),
+  updateContextTrees: (id: string, body: { trees: AnyObj[] }) => http.patch<AnyObj[]>(`/project/context-trees/${id}`, body),
+  availableRoles: () => http.get<{ _id: string; name: string }[]>('/project/available-roles'),
+  members: async (id: string) => unwrap<ProjectMember[]>(await http.get<AnyObj>(`/project/members/${id}`), 'members') ?? [],
+  invite: (projectId: string, inviteeEmail: string, roleId: string) => http.post('/project/invite/send', { projectId, inviteeEmail, roleId }),
+  invitations: async () => unwrap<AnyObj[]>(await http.get<AnyObj>('/project/invite'), 'invitations') ?? [],
+  acceptInvite: (projectId: string) => http.patch('/project/invite/accept', { projectId }),
+  declineInvite: (projectId: string) => http.patch('/project/invite/decline', { projectId }),
+  addFunction: (projectId: string, name: string, color: string) =>
+    http.post<BuildingFunction[] | AnyObj>(`/project/building-functions/${projectId}`, { name, color }),
+  updateFunction: (projectId: string, functionId: string, patch: { name?: string; color?: string }) =>
+    http.patch<BuildingFunction[] | AnyObj>(`/project/building-functions/${projectId}`, { functionId, ...patch }),
+  deleteFunction: (projectId: string, functionId: string) => http.del(`/project/building-functions/${projectId}`, { functionId })
+};
+
+export const evaluationApi = {
+  list: async (projectId: string) => unwrap<Evaluation[]>(await http.get<AnyObj>(`/evaluation/list/${projectId}`), 'evaluations') ?? [],
+  get: (id: string) => http.get<Evaluation>(`/evaluation/${id}`, { timeout: TIMEOUT.long }),
+  save: (
+    id: string,
+    body: { plotraObjects: PlotraObject[]; globalInputs: GlobalInputs; duplicate?: boolean; expectedChecksum?: string; statistics?: unknown }
+  ) => http.patch<Evaluation>(`/evaluation/${id}`, body, { timeout: TIMEOUT.long }),
+  rename: (evaluationId: string, name: string) => http.patch<Evaluation>('/evaluation', { evaluationId, updates: { name } }),
+  create: (projectId: string, name?: string) => http.post<Evaluation>('/evaluation/new', { projectId, ...(name ? { name } : {}) }),
+  remove: (id: string) => http.del(`/evaluation/${id}`),
+  removeMany: (projectId: string, evaluationIds: string[]) => http.del(`/evaluation/list/${projectId}`, { evaluationIds }),
+  downloadExcel: (id: string) => http.get<Blob>(`/evaluation/download-excel/${id}`, { responseType: 'blob', timeout: TIMEOUT.long }),
+  downloadPdf: (body: AnyObj) => http.post<Blob>('/evaluation/download-pdf', body, { responseType: 'blob', timeout: TIMEOUT.long }),
+  download3dm: (projectId: string, body: AnyObj) =>
+    http.post<Blob>(`/project/download-3dm/${projectId}`, body, { responseType: 'blob', timeout: TIMEOUT.long }),
+  favourite: (evaluationId: string) => http.post<AnyObj>('/favourite', { evaluationId }),
+  unfavourite: (favouriteId: string) => http.del(`/favourite/${favouriteId}`)
+};
+
+export interface SetbackAreaJson {
+  buildingId: string;
+  polygon: { x: number; y: number }[];
+  depth: number;
+  height: number;
+  ok: boolean;
+  issues: ('plot' | 'overlap' | 'building')[];
+  conflictArea: number;
+}
+export interface SetbackCheckJson {
+  areas: SetbackAreaJson[];
+  violations: number;
+  conflictArea: number;
+  rules: { factor: number; minDepth: number };
+  /** areas of context (neighbour) buildings reaching onto the plot */
+  context?: SetbackAreaJson[];
+}
+
+/** existing neighbour building for setback checks / generation: footprint (local m), wall height H */
+export interface ContextSolidJson {
+  id: string;
+  polygon: { x: number; y: number }[];
+  height: number;
+}
+
+export const computeApi = {
+  /** Abstandsflächen check (SächsBO § 6) */
+  setbackCheck: (plotraObjects: PlotraObject[], rules?: { factor?: number; minDepth?: number; overlapSameBuilding?: boolean }, signal?: AbortSignal, context?: ContextSolidJson[]) =>
+    http.post<SetbackCheckJson>('/compute/setback-check', { plotraObjects, ...(rules ? { rules } : {}), ...(context?.length ? { context } : {}) }, { signal }),
+  optimizeUnitMix: (body: { projectId: string; buildings: unknown[]; targetUnitDistribution?: unknown; userProjectDefaults?: unknown; fixedCounts?: Record<string, number> }) =>
+    http.post<ComputeResult & { complianceBefore: number; complianceAfter: number; changedBlocks: number }>('/compute/optimize-unit-mix', body, { timeout: TIMEOUT.long }),
+  generateOnParcel: (
+    evaluationId: string,
+    body: {
+      generativeZone: ZoneObject;
+      inputs: GenerateOnParcelInputs;
+      plotraObjects: PlotraObject[];
+      globalInputs: GlobalInputs;
+      contextBuildings?: ContextSolidJson[];
+      /** new seed per click → new variant among the near-best layouts */
+      variantSeed?: number;
+      variation?: number;
+    }
+  ) => http.post<ComputeResult>(`/compute/generate-on-parcel/${evaluationId}`, body, { timeout: TIMEOUT.long }),
+  regenerateBuilding: (body: {
+    projectId: string;
+    building: BuildingObject;
+    blockPlanGenerationParamsList: { buildingId: string; blockIndex: number; isStartGable: boolean; isEndGable: boolean }[];
+    userProjectDefaults: GlobalInputs;
+    options: AnyObj;
+  }) => http.post<ComputeResult>('/compute/regenerate-building', body, { timeout: TIMEOUT.long }),
+  streetNetwork: (body: AnyObj) => http.post<AnyObj>('/compute/street-network', body, { timeout: TIMEOUT.long }),
+  /** one section → free-standing rectangular building (point house with inner core when square-ish) */
+  sectionToTower: (body: { projectId: string; building: BuildingObject; sectionIndex: number; rect?: { x: number; y: number }[]; extend?: number }) =>
+    http.post<ComputeResult>('/compute/section-to-tower', body, { timeout: TIMEOUT.long })
+};
+
+export const shareApi = {
+  create: (projectId: string, expiresInDays: number | null, evaluationId?: string) =>
+    http.post<ShareLink>('/share-link', { projectId, expiresInDays, evaluationId }),
+  list: async () => unwrap<ShareLink[]>(await http.get<AnyObj>('/share-link'), 'shareLinks') ?? [],
+  revoke: (id: string) => http.del(`/share-link/${id}`),
+  sharedProject: (token: string) => http.get<AnyObj>('/shared/project', { query: { token }, anonymous: true }),
+  sharedEvaluation: (evaluationId: string, token: string) =>
+    http.get<Evaluation>(`/shared/project/evaluation/${evaluationId}`, { query: { token }, anonymous: true })
+};
+
+export const renderApi = {
+  create: (body: AnyObj) => http.post<Render>('/render/image', body, { timeout: TIMEOUT.render }),
+  list: async (evaluationId: string) => unwrap<Render[]>(await http.get<AnyObj>(`/render/evaluation/${evaluationId}`), 'renders') ?? [],
+  remove: (evaluationId: string, renderId: string) => http.del(`/render/evaluation/${evaluationId}`, undefined, { query: { renderId } })
+};
+
+export const chatApi = {
+  history: (projectId: string) => http.get<AnyObj>(`/chat/project/${projectId}`),
+  clear: (projectId: string) => http.del(`/chat/project/${projectId}`),
+  deny: (projectId: string, approvalId: string) => http.post(`/chat/project/${projectId}/deny`, { approvalId }),
+  feedback: (projectId: string, body: AnyObj) => http.patch(`/chat/project/${projectId}/feedback`, body),
+  messagesPath: (projectId: string) => `/chat/project/${projectId}/messages`,
+  approvePath: (projectId: string) => `/chat/project/${projectId}/approve`
+};
+
+export type { AgentMode };
+
+export const billingApi = {
+  plans: () => http.get<AnyObj>('/billing/plans'),
+  subscriptions: () => http.get<AnyObj>('/billing/stripe-subscriptions'),
+  upcomingInvoice: () => http.get<AnyObj>('/billing/upcoming-invoice'),
+  paymentMethods: () => http.get<AnyObj>('/billing/payment-methods'),
+  paymentHistory: () => http.get<AnyObj>('/billing/payment-history'),
+  checkout: (body: AnyObj) => http.post<AnyObj>('/billing/checkout', body),
+  portal: () => http.get<AnyObj>('/billing/portal'),
+  account: () => http.get<AnyObj>('/billing-account'),
+  fetchOrCreate: () => http.get<AnyObj>('/billing-account/fetch-or-create'),
+  requestEnterprise: (body: AnyObj) => http.post('/billing/request-enterprise', body)
+};
+
+export const miscApi = {
+  notifications: () => http.get<AnyObj[]>('/notification'),
+  contract: (kind: 'terms-of-use' | 'privacy-policy') => http.get<AnyObj | string>(`/contract/${kind}`, { anonymous: true }),
+  landingDemo: () => http.get<AnyObj>('/public/landing-demo', { anonymous: true }),
+  projectLayers: async (projectId: string) => unwrap<AnyObj[]>(await http.get<AnyObj>(`/project-layer/${projectId}`), 'layers') ?? [],
+  layerCatalog: (longitude: number, latitude: number) => http.get<AnyObj[]>('/mapbox/layer', { query: { longitude, latitude } }),
+  addLayer: (body: AnyObj) => http.post<AnyObj>('/project-layer', body, { timeout: TIMEOUT.long }),
+  removeLayer: (id: string) => http.del(`/project-layer/${id}`),
+  refreshLayer: (id: string, body: AnyObj) => http.post<AnyObj>(`/project-layer/${id}/refresh`, body, { timeout: TIMEOUT.long }),
+  layerPreviews: (projectId: string) => http.get<AnyObj[]>(`/project-layer/previews/${projectId}`, { timeout: TIMEOUT.long }),
+  reorderLayers: (body: { projectId: string; orderedIds: string[] }) => http.post(`/project-layer/reorder`, body),
+  layerState: (id: string, body: { isVisible?: boolean; opacity?: number }) => http.post(`/project-layer/${id}/state`, body),
+  upload: (file: File, projectId: string) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('projectId', projectId);
+    return http.post<AnyObj>('/file-upload/upload', fd, { timeout: TIMEOUT.long });
+  },
+  createReference: (body: AnyObj) => http.post<AnyObj>('/reference', body),
+  updateReference: (id: string, body: AnyObj) => http.patch<AnyObj>(`/reference/${id}`, body),
+  deleteReference: (id: string) => http.del(`/reference/${id}`),
+  propertySearch: (q: string) => http.get<AnyObj[]>('/property-search', { query: { q } })
+};

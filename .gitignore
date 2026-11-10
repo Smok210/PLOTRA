@@ -1,0 +1,27 @@
+# Abhängigkeiten und Builds
+node_modules/
+dist/
+.vite/
+.next/
+out/
+*.tsbuildinfo
+coverage/
+
+# Geheimnisse und lokale Daten
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-*
+*.pem
+*.key
+
+# Lokale Sicherungen (ersetzt durch Git)
+_backup*/
+
+# macOS
+.DS_Store
+
+# Grundrissgenerator: interne Daten (lizenzrechtlich nur intern, nie ins Repo)
+packages/floorplan/src/data/internal/
+packages/floorplan/out/

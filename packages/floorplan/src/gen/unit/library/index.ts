@@ -1,0 +1,138 @@
+import type { ProjectOptions, UnitPattern } from '@/model';
+import { bundledDataPatterns, type DataPatternSet } from './data';
+import { EK_2ZI_SUED_A, EK_3ZI_STREIFEN_A, LG_1ZI_A, LG_2ZI_A, LG_2ZI_DS_A, LG_3ZI_A, LG_3ZI_DS_A, VS_2ZI_KOMPAKT_A, Z3_2ZI_EINSEITIG_A, Z3_2ZI_MITTE_A, Z3_2ZI_MITTE_A_LO } from './einseitig';
+import { MG_2ZI_SUED_A, MG_3ZI_NORD_A, MG_3ZI_NORD_C, MG_3ZI_SUED_A } from './giebel';
+import { LG_TIEF_PATTERNS, LG_TIEF_WOHNFLUR_PATTERNS } from './laubengangTief';
+import { kitchenVariants } from './kitchenVariants';
+import { EK_3ZI_MITTE_A, EK_3ZI_MITTE_B, EK_3ZI_SPALTE_A, PH_3ZI_ECK_A, PH_4ZI_ECK_A } from './punkt';
+import { PHASE_D_PATTERNS } from './vierzimmer';
+import {
+  Z2_2ZI_DIELE_A,
+  Z2_3ZI_DIELE_MZ_A,
+  Z2_3ZI_DURCH_A,
+  Z2_3ZI_KERBE_A,
+  Z2_3ZI_KERBE_C,
+  Z2_3ZI_KERBE_D,
+  Z2_3ZI_DURCH_A_LO,
+  Z2_3ZI_KERN_A,
+  Z2_3ZI_SCHALT_A,
+  Z2_3ZI_WK_A,
+  Z2_4ZI_NACHTFLUR_A,
+  Z2_4ZI_TAGZIMMER_A,
+  Z2_5ZI_NACHTFLUR_A,
+} from './zweispaenner';
+
+export { buildDataPatterns, parseAcceptedFile, parseCandidatesFile, PatternDataError, type DataPatternSet } from './data';
+export { candidateReviewHash, guardrailViolations, SITE_SHARE_MAX, type PatternCandidate, type PatternCandidatesFile } from './dataSchemas';
+
+/** Version of the authored hand library (part of LIBRARY_VERSION). */
+export const HAND_LIBRARY_VERSION = 'lib-2026-11-05.8';
+
+/** Authored base patterns (kitchen as authored: 'k+e' beside Wohnen or Wohnküche 'k+e+w'). */
+const BASE: readonly UnitPattern[] = [
+  LG_1ZI_A,
+  LG_2ZI_A,
+  LG_3ZI_A,
+  LG_2ZI_DS_A,
+  EK_2ZI_SUED_A,
+  EK_3ZI_STREIFEN_A,
+  LG_3ZI_DS_A,
+  // RFC 023 Laubengang tief: Mittelwohnungen mit Nebenraumzone innen (library/laubengangTief.ts)
+  ...LG_TIEF_PATTERNS,
+  VS_2ZI_KOMPAKT_A,
+  PH_3ZI_ECK_A,
+  EK_3ZI_SPALTE_A,
+  EK_3ZI_MITTE_A,
+  EK_3ZI_MITTE_B,
+  PH_4ZI_ECK_A,
+  Z2_2ZI_DIELE_A,
+  Z2_3ZI_KERBE_A,
+  // Z2_3ZI_KERBE_B (Küchenzeile in der Mittelzone) not in the standard library: the kitchen needs ≥ 6 m², so the fixed
+  // Mittelzone of 1,625 m grew in its units and the Diele lines no longer matched the neighbours (04.11.2026)
+  Z2_3ZI_KERBE_C,
+  Z2_3ZI_KERBE_D,
+  Z2_3ZI_DIELE_MZ_A,
+  Z2_3ZI_DURCH_A,
+  // RFC 017 § 11: Loggia als Raumtrenner (tiefe Einheiten)
+  Z2_3ZI_DURCH_A_LO,
+  Z2_3ZI_KERN_A,
+  Z2_3ZI_SCHALT_A,
+  Z2_3ZI_WK_A,
+  Z2_4ZI_NACHTFLUR_A,
+  Z2_4ZI_TAGZIMMER_A,
+  Z2_5ZI_NACHTFLUR_A,
+  Z3_2ZI_EINSEITIG_A,
+  // RFC 017 E1: 2 Zi in der Dreispänner-Mitte nach Büroskizze (gen/unit index.ts: die Zonen-Suche läuft daneben)
+  Z3_2ZI_MITTE_A,
+  // RFC 022 Giebelspänner: Süd-Eckwohnungen nach Nutzerskizze (library/giebel.ts); die Nord-Eckwohnung
+  // MG-3Zi-NORD-a (Wohnküche als Verteiler) bindet an die Vorlagenvariante 'wohnflur' → WOHNFLUR_LIBRARY
+  MG_3ZI_SUED_A,
+  MG_2ZI_SUED_A,
+  // RFC 017 § 11: Loggia als Raumtrenner in der Dreispänner-Mitte (Nutzerskizze 04.11.2026)
+  Z3_2ZI_MITTE_A_LO,
+  // Phase D (4-Zi-Handmuster: End-, L-Feld- und Eckwohnungen) – in die Standardbibliothek übernommen bei der Integration
+  // Phase D B/C (Auftrag: 4-Zi-Varianten auf G1/G4/G5; Golden-Hashes bewusst neu erzeugt)
+  ...PHASE_D_PATTERNS,
+];
+
+const byId = (a: UnitPattern, b: UnitPattern) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/**
+ * Authored unit patterns (module-contracts §4.7, MVP M2 list plus Wohnküche, Sanitärkern, Schaltzimmer, 5 Zi) and
+ * their kitchen variants (RFC 011, D4: '-kn' separable kitchen bay, '-kg' closed kitchen; library/kitchenVariants).
+ * Sorted by id. Every pattern carries a graph contract that must bind to exactly one certified instance.
+ */
+export const HAND_LIBRARY: readonly UnitPattern[] = Object.freeze([...BASE, ...kitchenVariants(BASE)].sort(byId));
+
+/** Phase-D hand patterns (vierzimmer.ts: 4/5-Zi End-, L-Feld- and Eckwohnungen) and their kitchen variants – part of
+ *  HAND_LIBRARY since the integration of Phase D B/C (listed separately for their own tests). */
+export const PHASE_D_LIBRARY: readonly UnitPattern[] = Object.freeze([...PHASE_D_PATTERNS, ...kitchenVariants(PHASE_D_PATTERNS)].sort(byId));
+
+/**
+ * Authored hand patterns under office review that are active only with the preview option. Empty since the Phase-D
+ * 4-Zi patterns moved into the default library (integration Phase D B/C); kept as the slot for future hand patterns.
+ */
+export const HAND_PREVIEW: readonly UnitPattern[] = Object.freeze([]);
+
+/** Data-mined patterns of the bundled files (RFC 012): office-approved ones and the unreviewed preview candidates. */
+export const DATA_PATTERNS: DataPatternSet = bundledDataPatterns(new Set([...HAND_LIBRARY, ...HAND_PREVIEW].map((p) => p.id)));
+
+/**
+ * Default library (RFC 012, datensaetze-integration §2.4 Nr. 4): hand patterns ∪ office-approved data patterns
+ * (patterns-accepted.json, decision 'freigegeben'), sorted by id. Unreviewed candidates are NOT part of it.
+ */
+export const LIBRARY: readonly UnitPattern[] = Object.freeze([...HAND_LIBRARY, ...DATA_PATTERNS.accepted].sort(byId));
+
+/**
+ * Library with the option „Datenmuster (ungeprüft, Vorschau)“: LIBRARY ∪ the Phase-D hand patterns under review
+ * (HAND_PREVIEW) ∪ the candidates the office has neither approved nor rejected, sorted by id. Identical array object
+ * to LIBRARY when there is nothing to preview.
+ */
+export const LIBRARY_PREVIEW: readonly UnitPattern[] = DATA_PATTERNS.preview.length || HAND_PREVIEW.length
+  ? Object.freeze([...LIBRARY, ...HAND_PREVIEW, ...DATA_PATTERNS.preview].sort(byId))
+  : LIBRARY;
+
+/**
+ * Version of the pattern library (part of the derivation cache keys): hand library version plus the content hashes
+ * of the office decisions and of the candidates file (datensaetze-integration §2.4 Nr. 4). Changing either file
+ * invalidates the caches.
+ */
+export const LIBRARY_VERSION = `${HAND_LIBRARY_VERSION}+acc:${DATA_PATTERNS.acceptedHash}+cand:${DATA_PATTERNS.candidatesHash}`;
+
+/**
+ * RFC 022: hand patterns whose contract binds to a template variant (Vorlagenvariante 'wohnflur', status „vorlage“) –
+ * active only with the option „Vorlagenvarianten“ (default 'vorlagen'); without variants they could not be certified.
+ */
+// RFC 023: the Laubengang-tief end unit binds to the variant 'arbeitszimmer' (Zimmer an der Wohnküche)
+const WOHNFLUR_BASE: readonly UnitPattern[] = [MG_3ZI_NORD_A, MG_3ZI_NORD_C, ...LG_TIEF_WOHNFLUR_PATTERNS];
+// MG-3Zi-NORD-c: Wohnküche aus drei Teilen (L) – keine Küchenvarianten (k / e+w getrennt passt nicht in das L)
+export const WOHNFLUR_LIBRARY: readonly UnitPattern[] = Object.freeze([...WOHNFLUR_BASE, ...kitchenVariants(WOHNFLUR_BASE.filter((p) => p !== MG_3ZI_NORD_C && !LG_TIEF_WOHNFLUR_PATTERNS.includes(p)))].sort(byId));
+const LIBRARY_WF: readonly UnitPattern[] = Object.freeze([...LIBRARY, ...WOHNFLUR_LIBRARY].sort(byId));
+const LIBRARY_PREVIEW_WF: readonly UnitPattern[] = Object.freeze([...LIBRARY_PREVIEW, ...WOHNFLUR_LIBRARY].sort(byId));
+
+/** The library a generation runs with (stable array identity per option value – deriveUnit memoises per array). */
+export function activeLibrary(options: Pick<ProjectOptions, 'dataPatternsPreview'> & Partial<Pick<ProjectOptions, 'templateVariants'>> | undefined): readonly UnitPattern[] {
+  const wf = options?.templateVariants !== undefined && options.templateVariants !== 'aus';
+  if (options?.dataPatternsPreview) return wf ? LIBRARY_PREVIEW_WF : LIBRARY_PREVIEW;
+  return wf ? LIBRARY_WF : LIBRARY;
+}

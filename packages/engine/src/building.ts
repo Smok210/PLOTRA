@@ -1,0 +1,222 @@
+/**
+ * Assembly of Building objects (blocks + meshDatas) from centrelines.
+ */
+import { planBlock, type PlanBlockResult } from './floorplan.js';
+import { bbox, dist, norm, perp, polylineLength, rotate, round, roundPt, signedArea, sub, type V } from './geometry.js';
+import type { SegBlock } from './segmentation.js';
+import {
+  GENERIC_ID,
+  chooseTypologyForMix,
+  chooseVariant,
+  emptyCounter,
+  estimateFloorNia,
+  getFamily,
+  getVariant,
+  targetShares,
+  type UnitCounter,
+} from './typologies.js';
+import type { Block, BlockPlanConfig, Building, LineData, MeshData, Roof, TargetUnitDistribution } from './types.js';
+
+export interface BlockSpec {
+  /** world (evaluation-frame) centreline */
+  centerline: V[];
+  typologyId: string;
+  /** keep this variant (regenerate with unchanged mix); otherwise chosen */
+  variantId?: string;
+  startGable: boolean;
+  endGable: boolean;
+  corner: boolean;
+  numberOfFloors: number;
+  floorFunctionIds?: string[];
+  isFlipped?: boolean | null;
+  isMirrored?: boolean | null;
+  zOffset?: number;
+  floorsBelowLevelZero?: number;
+  roof?: Roof;
+  /** allow switching to another family of the same depth/length when choosing the variant */
+  allowFamilyChange?: boolean;
+  /** Sides covered by abutting parts up to a storey count (point tower next to a lower wing) */
+  covered?: { side: 'x0' | 'x1' | 'y0' | 'y1'; floors: number }[];
+}
+
+export interface BuildingSpec {
+  id: string;
+  /** world centreline (closed rings repeat the first point) */
+  points: V[];
+  width: number;
+  blocks: BlockSpec[];
+  firstFloorHeight: number;
+  floorHeight: number;
+  targetUnitDistribution: TargetUnitDistribution;
+  cfg: BlockPlanConfig;
+  /** shared counter steering the unit mix across buildings */
+  counter?: UnitCounter;
+  /** keep given transformation position instead of the bbox centre */
+  position?: V & { z?: number };
+  properties?: Building['properties'];
+  facadeAlignment?: 'left' | 'center' | 'right';
+  /** building rotation in degrees (local → world), for the orientation of the plans */
+  rotation?: number;
+  /** world point inside the courtyard / plot (e.g. zone centroid) – courtyard side for straight bars */
+  courtyardHint?: V;
+}
+
+/**
+ * Core side per block (writes the field `isFlipped`).
+ * Rule: cores sit on the shaded
+ * (north) facade and – for east/west facades – on the courtyard side; the sunny / street side gets the
+ * living rooms and the small unit in front of the core. Score per side: north component of the facade normal
+ * + 0.5 if it faces the courtyard. Northern hemisphere assumed (no latitude in the engine).
+ */
+export function chooseCoreSide(centerline: V[], buildingPoints: V[], rotationDeg = 0, courtyardHint?: V): boolean {
+  // longest segment defines the block orientation
+  let dir: V = { x: 1, y: 0 };
+  let mid: V = centerline[0] ?? { x: 0, y: 0 };
+  let best = -1;
+  for (let i = 1; i < centerline.length; i++) {
+    const l = dist(centerline[i - 1], centerline[i]);
+    if (l > best) {
+      best = l;
+      dir = norm(sub(centerline[i], centerline[i - 1]));
+      mid = { x: (centerline[i - 1].x + centerline[i].x) / 2, y: (centerline[i - 1].y + centerline[i].y) / 2 };
+    }
+  }
+  const leftLocal = perp(dir);
+  const leftWorld = rotate(leftLocal, rotationDeg);
+  // courtyard side: interior of a bent / closed building, else towards the hint
+  let courtLeft = 0;
+  const pts = buildingPoints.length > 2 ? buildingPoints : [];
+  const area = pts.length ? signedArea(pts) : 0;
+  const len = polylineLength(buildingPoints);
+  if (pts.length && Math.abs(area) > 0.02 * len * len) courtLeft = area > 0 ? 1 : -1;
+  else if (courtyardHint) {
+    const h = sub(courtyardHint, mid);
+    const side = leftLocal.x * h.x + leftLocal.y * h.y;
+    if (Math.abs(side) > 1e-6) courtLeft = side > 0 ? 1 : -1;
+  }
+  const scoreLeft = leftWorld.y + 0.5 * (courtLeft > 0 ? 1 : 0);
+  const scoreRight = -leftWorld.y + 0.5 * (courtLeft < 0 ? 1 : 0);
+  return scoreLeft > scoreRight + 1e-9; // true → core on the left (+y) facade = flipped
+}
+
+export function defaultFloorFunctions(floors: number): string[] {
+  return Array.from({ length: Math.max(1, floors) }, (_, i) => (i === 0 ? 'commercial' : 'apartments'));
+}
+
+export function adjustFloorFunctions(ids: string[] | undefined, floors: number): string[] {
+  if (!ids || !ids.length) return defaultFloorFunctions(floors);
+  const out = ids.slice(0, Math.max(1, floors));
+  while (out.length < Math.max(1, floors)) out.push(ids[ids.length - 1] === 'commercial' && out.length > 0 ? 'apartments' : ids[ids.length - 1]);
+  return out;
+}
+
+export interface AssembledBuilding {
+  building: Building;
+  plans: PlanBlockResult[];
+}
+
+export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
+  const center: V = spec.position
+    ? { x: spec.position.x, y: spec.position.y }
+    : (() => {
+        const bb = bbox(spec.points);
+        return { x: round((bb.minX + bb.maxX) / 2, 3), y: round((bb.minY + bb.maxY) / 2, 3) };
+      })();
+  const rel = (p: V) => roundPt(sub(p, center), 3);
+  const shares = targetShares(spec.targetUnitDistribution);
+  const counter = spec.counter ?? emptyCounter();
+  const blocks: Block[] = [];
+  const meshDatas: MeshData[] = [];
+  const lineDatas: LineData[] = [];
+  const plans: PlanBlockResult[] = [];
+  spec.blocks.forEach((bs, index) => {
+    const centerline = bs.centerline.map(rel);
+    const floors = Math.max(1, Math.round(bs.numberOfFloors));
+    const fam = getFamily(bs.typologyId);
+    let typologyId = bs.typologyId;
+    let variantId = '1';
+    let units = getVariant(bs.typologyId, '1').units;
+    if (bs.typologyId !== GENERIC_ID && fam) {
+      if (bs.variantId) {
+        const v = getVariant(bs.typologyId, bs.variantId);
+        variantId = v.variantId;
+        units = v.units;
+      } else {
+        const length = polylineLength(centerline);
+        const joint =
+          bs.allowFamilyChange && !bs.corner
+            ? chooseTypologyForMix({ width: spec.width, length, startGable: bs.startGable, endGable: bs.endGable, corner: false }, spec.cfg, floors - 1, counter, shares)
+            : null;
+        const v = joint ?? chooseVariant(bs.typologyId, estimateFloorNia(length, spec.width, spec.cfg, fam.spans, bs.startGable, bs.endGable, bs.corner), floors - 1, counter, shares);
+        typologyId = v.typologyId;
+        variantId = v.variantId;
+        units = v.units;
+      }
+      for (const u of units) counter[u] += Math.max(0, floors - 1);
+    } else if (!fam) {
+      units = [];
+    }
+    const floorFunctionIds = adjustFloorFunctions(bs.floorFunctionIds, floors);
+    const flipped = bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined);
+    const plan = planBlock({
+      centerline,
+      width: spec.width,
+      typologyId,
+      units,
+      numberOfFloors: floors,
+      firstFloorHeight: spec.firstFloorHeight,
+      floorHeight: spec.floorHeight,
+      floorFunctionIds,
+      startGable: bs.startGable,
+      endGable: bs.endGable,
+      blockIndex: index,
+      buildingId: spec.id,
+      cfg: spec.cfg,
+      zOffset: bs.zOffset ?? 0,
+      flipped,
+      covered: bs.covered,
+    });
+    plans.push(plan);
+    meshDatas.push(...plan.meshDatas);
+    lineDatas.push(...plan.lineDatas);
+    blocks.push({
+      centerline,
+      typologyId,
+      variantId,
+      numberOfFloors: floors,
+      floorsBelowLevelZero: bs.floorsBelowLevelZero ?? 0,
+      firstFloorHeight: spec.firstFloorHeight,
+      floorHeight: spec.floorHeight,
+      isFlipped: flipped,
+      isMirrored: bs.isMirrored ?? false,
+      zOffset: bs.zOffset ?? 0,
+      floorFunctionIds,
+      roof: bs.roof ?? { type: 'flat' },
+      ...(bs.covered?.length ? { coveredSides: bs.covered } : {}),
+    });
+  });
+  const building: Building = {
+    id: spec.id,
+    type: 'building',
+    footprint: { type: 'polyline', points: spec.points.map(rel), width: spec.width, alignment: 'center' },
+    detailing: { type: 'detailed', facadeAlignment: spec.facadeAlignment ?? 'left', blocks, meshDatas, lineDatas },
+    transformation: { position: { x: center.x, y: center.y, z: spec.position?.z ?? 0 }, rotation: 0 },
+    targets: { targetUnitDistribution: spec.targetUnitDistribution },
+    properties: spec.properties ?? { isLocked: false, isVisible: true },
+  };
+  return { building, plans };
+}
+
+/** Convert segmentation output into block specs. */
+export function segBlocksToSpecs(blocks: SegBlock[], floors: number, toWorld: (p: V) => V, allowFamilyChange = true): BlockSpec[] {
+  return blocks.map((b) => ({
+    centerline: b.centerline.map(toWorld),
+    typologyId: b.typologyId,
+    startGable: b.startGable,
+    endGable: b.endGable,
+    corner: b.corner,
+    numberOfFloors: floors,
+    isMirrored: b.typologyId === 'AF3_cm_corner',
+    allowFamilyChange,
+  }));
+}

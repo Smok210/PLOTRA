@@ -1,0 +1,37 @@
+{
+  "name": "@plotra/web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "gen:tokens": "node scripts/gen-tokens.mjs",
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings=false",
+    "build": "node scripts/gen-tokens.mjs && svelte-check --tsconfig ./tsconfig.json && vite build",
+    "preview": "vite preview --port 5173",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@plotra/engine": "*",
+    "@mapbox/vector-tile": "^2.0.5",
+    "@tanstack/svelte-query": "^5.62.0",
+    "3d-tiles-renderer": "0.5.4",
+    "mapbox-gl": "^3.9.0",
+    "marked": "^15.0.0",
+    "pbf": "^4.0.2",
+    "polygon-clipping": "0.15.7",
+    "socket.io-client": "^4.8.1",
+    "three": "^0.177.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^5.0.3",
+    "@tsconfig/svelte": "^5.0.4",
+    "@types/three": "^0.177.0",
+    "svelte": "^5.28.0",
+    "svelte-check": "^4.1.0",
+    "tslib": "^2.8.1",
+    "typescript": "~5.8.3",
+    "vite": "^6.3.0",
+    "vitest": "^3.1.0"
+  }
+}

@@ -1,0 +1,1253 @@
+<script lang="ts">
+  import { pickParcel } from '../lib/workspace/parcels.svelte';
+  // 3D-Viewport: SceneView, Kontext, Bodentextur, Auswahl, Zeichnen, Verschieben/Drehen, Sonne/Analyse.
+  import { onMount, onDestroy, untrack } from 'svelte';
+  import { SceneView, type EditHandle } from '../lib/scene/SceneView';
+  import { buildingHeight } from '../lib/workspace/statistics';
+  import { basicFloors } from '../lib/workspace/factory';
+  import { polylineToPolygon } from '../lib/util/geo';
+  import { snapDraggedCorner } from '../lib/scene/snap';
+  import { pushPointOnWall } from '../lib/workspace/contextBuildings.svelte';
+  import { axisRect, sectionAxis, sectionOutline, sectionWalls } from '../lib/workspace/sectionFaces';
+  import { pointInPolygon } from '../lib/util/geo';
+  import type { BuildingObject, ParkingObject, ZoneObject } from '../lib/types';
+  import { garageLayout, rampNear, rampProblem } from '@plotra/engine/garage';
+  import { GOOGLE_MAPS_KEY } from '../lib/config';
+  import { composeGroundTexture } from '../lib/scene/mapTiles';
+  import { loadDem, overlayTerrain } from '../lib/scene/terrain';
+  import { demSampler } from '../lib/scene/relief';
+  import { basemapPixelsPerMeter, renderVectorBasemap } from '../lib/scene/vectorBasemap';
+  import { SceneLayers } from '../lib/scene/layers/sceneLayers.svelte';
+  import { ReferenceSync, isImageOverlay, type ImageOverlayObject } from '../lib/scene/layers/imageOverlays';
+  import { notify } from '../lib/stores/ui';
+  import { t } from '../lib/i18n/index.svelte';
+  import { fetchMapboxBuildings, normalizeContextBuildings, normalizeContextTrees } from '../lib/scene/contextData';
+  import { DrawTool, type DrawResult } from '../lib/scene/drawTool';
+  import { joinDrawnBuilding } from '../lib/workspace/joinBuildings';
+  import { buildAnalysisOverlay } from '../lib/scene/sunAnalysis';
+  import { getWorkspace } from '../lib/workspace/context';
+  import { createFromDraw } from '../lib/workspace/factory';
+  import { projectApi, shareApi } from '../lib/api/endpoints';
+  import { lonLatToLocal, localToLonLat, centroid, footprintPolygon, transformPoints } from '../lib/util/geo';
+  import { sunPosition, sunDirectionENU, localTimeToUTC } from '../lib/solar';
+  import type { ContextBuildingNormalized, Point2 } from '../lib/types';
+
+  interface Props {
+    onContextLoaded?: (b: ContextBuildingNormalized[]) => void;
+    onContextSelect?: (c: { id: string; height: number; area: number } | null) => void;
+  }
+  let { onContextLoaded, onContextSelect }: Props = $props();
+
+
+  const ws = getWorkspace();
+  let host: HTMLDivElement | undefined = $state();
+  let view: SceneView | null = null;
+  let draw: DrawTool | null = null;
+  let contextBuildings: ContextBuildingNormalized[] = [];
+  let boundsKey = '';
+  let down: { x: number; y: number; t: number } | null = null;
+  let drag: { id: string; start: Point2; pos: Point2; rot: number; center: Point2; startAngle: number } | null = null;
+  // direct editing – handle being dragged (height / section / corner) and context building being moved
+  let handleDrag: { h: EditHandle; value: number | null; vertex: Point2 | null; ramp?: Point2[] | null } | null = null;
+  let ctxMove: { id: number; start: Point2; d: Point2 } | null = null;
+  let editLabel = $state<{ x: number; y: number; text: string } | null>(null);
+  let hoverRaf = 0;
+
+  onMount(() => {
+    if (!host) return;
+    view = new SceneView(host);
+    view.onCameraChange = () => (ws.compassDeg = view!.azimuthDeg);
+    ws.view = view;
+    if (import.meta.env.DEV) Object.assign(window, { __plotraView: view, __plotraWs: ws });
+    // pedestrian view: key release and the mouse wheel (steps forward/back)
+    const up = (e: KeyboardEvent) => {
+      if (view?.walking) view.walkKey(e.key, false);
+    };
+    const wheel = (e: WheelEvent) => {
+      if (!view?.walking) return;
+      e.preventDefault();
+      e.stopPropagation();
+      view.walkStep(-Math.sign(e.deltaY) * 1.5);
+    };
+    window.addEventListener('keyup', up);
+    host.addEventListener('wheel', wheel, { passive: false, capture: true });
+    return () => {
+      window.removeEventListener('keyup', up);
+      host?.removeEventListener('wheel', wheel, { capture: true } as EventListenerOptions);
+    };
+  });
+
+  // camera field of view (View options)
+  $effect(() => {
+    const f = ws.cameraFov;
+    untrack(() => view?.setFov(f));
+  });
+
+  // pedestrian view off (toolbar button, Esc) → back to the previous camera
+  $effect(() => {
+    const m = ws.walkMode;
+    if (m === 'off' && view?.walking) untrack(() => view?.stopWalk());
+  });
+  onDestroy(() => {
+    void ws.contextBuildings.flush();
+    void ws.contextTrees.flush();
+    void ws.referenceSync?.flush();
+    ws.referenceSync = null;
+    ws.sceneLayers?.dispose();
+    ws.sceneLayers = null;
+    draw?.dispose();
+    view?.dispose();
+    ws.view = null;
+  });
+
+  // ---- Boden + Kontext (einmal pro Projekt/Bounds) ----
+  $effect(() => {
+    const p = ws.project;
+    const ref = ws.referencePoint;
+    const style = ws.basemap;
+    const terrainMode = ws.terrainMode;
+    const relief3d = ws.terrain3d;
+    if (!view || !p?.contextBounds || p.contextBounds.length !== 4) return;
+    const b = p.contextBounds as [number, number, number, number];
+    const min = lonLatToLocal(b[0], b[1], ref);
+    const max = lonLatToLocal(b[2], b[3], ref);
+    const w = max.x - min.x;
+    const h = max.y - min.y;
+    const center = { x: (min.x + max.x) / 2, y: (min.y + max.y) / 2 };
+    const key = b.join(',') + ref.join(',');
+    const first = key !== boundsKey;
+    boundsKey = key;
+    view.setGround(w, h, null, center);
+    if (first) view.resetView();
+    untrack(() => {
+      if (!view) return;
+      if (!ws.sceneLayers && ref[0] !== 0) {
+        const layers = new SceneLayers(view, ws.projectId, () => ws.referencePoint, !!ws.shareToken, {
+          get: () => ws.objects.filter(isImageOverlay) as ImageOverlayObject[],
+          setStackIndices: (m) =>
+            ws.commit(
+              ws.objects.map((o) => (m.has(o.id) ? ({ ...o, properties: { ...o.properties, stackIndex: m.get(o.id) } } as typeof o) : o)),
+              { record: false }
+            )
+        });
+        ws.referenceSync = new ReferenceSync(() => ws.referencePoint, !ws.shareToken && !ws.readOnly);
+        view.onImageOverlayError = () => notify.error(t('Failed to load image from URL'));
+        ws.sceneLayers = layers;
+        void layers.initialize();
+      }
+      ws.sceneLayers?.setTerrain({ key, w, h, center, bounds: b });
+    });
+    // base map: vector-rendered terrain texture; satellite / street map as raster tiles
+    const ppm = basemapPixelsPerMeter(w, h);
+    const tex =
+      style === 'satellite'
+        ? composeGroundTexture(b, 'mapbox/satellite-v9', 7168) // pure aerial imagery without labels, high resolution
+        : style === 'streets'
+          ? composeGroundTexture(b, 'mapbox/streets-v12', 6144)
+          : renderVectorBasemap(b, Math.round(w * ppm), Math.round(h * ppm));
+    // terrain analysis (elevation / slope) over the base map; the DEM is cached per bounds
+    if (terrainMode !== 'none' || relief3d) untrack(() => (ws.terrainLoading = true));
+    const dem = terrainMode !== 'none' || relief3d ? loadDem(b) : Promise.resolve(null);
+    void Promise.all([tex, dem]).then(([canvas, d]) => {
+      if (!view || boundsKey !== key) return;
+      ws.terrainLoading = false;
+      if (d) ws.terrainDem = d;
+      // 3D terrain: heights relative to the reference point (the scenario origin stays at 0)
+      if (relief3d && d) {
+        const sample = demSampler(d);
+        const h0 = sample(ref[0], ref[1]);
+        view.setRelief((x, y) => {
+          const [lon, lat] = localToLonLat({ x, y }, ref);
+          return sample(lon, lat) - h0;
+        });
+      } else view.setRelief(null);
+      if (canvas) view.setGround(w, h, d && terrainMode !== 'none' ? overlayTerrain(canvas, d, terrainMode) : canvas, center);
+    });
+    if (first) void loadContext(b, ref);
+  });
+
+  let contextTrees: ReturnType<typeof normalizeContextTrees> = [];
+  let contextEditable = $state(false);
+  let contextHoverId = $state<string | null>(null);
+  let treeHoverId = $state<string | null>(null);
+
+  /** trees are computed in the background on first load (slow sources) – fetch them once they are ready */
+  async function pollContextTrees() {
+    for (let i = 0; i < 20; i++) {
+      await new Promise((r) => setTimeout(r, 3000));
+      if (!view) return;
+      try {
+        const ctx: any = await projectApi.context(ws.projectId);
+        const trees = ctx?.context?.trees ?? [];
+        if (Array.isArray(trees) && trees.length && !ws.contextTrees.entities.length) ws.contextTrees.load(trees);
+        // LoD2 model replaced the context buildings (Saxony): load them once ready
+        const blds = ctx?.context?.buildings ?? [];
+        if (!ctx?.buildingsPending && Array.isArray(blds) && blds.some((x: any) => x?.source === 'lod2') && !ws.contextBuildings.entities.some((x) => x.source === 'lod2')) {
+          ws.contextBuildings.load(blds);
+          contextEditable = !ws.shareToken && !ws.readOnly;
+        }
+        if (!ctx?.treesPending && !ctx?.buildingsPending) return;
+      } catch {
+        return;
+      }
+    }
+  }
+
+  async function loadContext(b: [number, number, number, number], ref: [number, number]) {
+    let raw: unknown[] = [];
+    try {
+      const ctx: any = ws.shareToken ? (await shareApi.sharedProject(ws.shareToken))?.context : await projectApi.context(ws.projectId);
+      raw = ctx?.context?.buildings ?? ctx?.contextBuildings ?? ctx?.buildings ?? [];
+      ws.contextTrees.load(ctx?.context?.trees ?? ctx?.contextTrees ?? ctx?.trees ?? []);
+      contextTrees = normalizeContextTrees(ws.contextTrees.entities, ref);
+      if ((ctx?.treesPending || ctx?.buildingsPending) && !ws.shareToken) void pollContextTrees();
+    } catch {
+      /* Kontext optional */
+    }
+    if (Array.isArray(raw) && raw.length) {
+      ws.contextBuildings.load(raw);
+      contextEditable = !ws.shareToken && !ws.readOnly;
+    } else {
+      // fallback without stored context (e.g. no Mapbox token on the server): read-only buildings from vector tiles
+      const fallback = await fetchMapboxBuildings(b, ref);
+      contextBuildings = fallback;
+      ws.contextCounts = { buildings: fallback.length, trees: contextTrees.length };
+      view?.setContext(fallback, contextTrees);
+      onContextLoaded?.(fallback);
+    }
+  }
+
+  // ---- Kontextgebäude + Bäume: Darstellung aus den Stores (Höhenvorschau, Ausblenden-Vorschau) ----
+  $effect(() => {
+    const store = ws.contextBuildings;
+    const entities = store.entities;
+    const preview = store.heightPreview;
+    const hiddenPreview = store.hiddenPreviewId;
+    const trees = ws.contextTrees.entities;
+    const treePreview = ws.contextTrees.hiddenPreviewId;
+    const ref = ws.referencePoint;
+    if (!view || (!entities.length && !trees.length)) return;
+    const shown = preview
+      ? entities.map((e) => (e.mapboxBuildingId === preview.id ? { ...e, heightDelta: preview.height - Math.max(0, ...e.parts.map((p) => p.height)) } : e))
+      : entities;
+    const list = normalizeContextBuildings(shown, ref);
+    contextTrees = normalizeContextTrees(trees, ref);
+    untrack(() => {
+      view?.setContext(list, contextTrees, { previewHiddenId: hiddenPreview === null ? null : String(hiddenPreview), previewHiddenTreeId: treePreview });
+      view?.setTreeHighlight(ws.contextTrees.selectedId, null);
+      const visible = list.filter((x) => !x.hidden);
+      contextBuildings = visible;
+      ws.contextCounts = { buildings: entities.length, trees: trees.length };
+      onContextLoaded?.(visible);
+    });
+  });
+
+  $effect(() => {
+    const sel = ws.contextBuildings.selectedId;
+    view?.setContextHighlight(sel === null ? null : String(sel), contextHoverId);
+  });
+  $effect(() => {
+    view?.setTreeHighlight(ws.contextTrees.selectedId, treeHoverId);
+  });
+
+  // ---- Szenario-Objekte ----
+  $effect(() => {
+    if (!view) return;
+    view.setObjects(ws.objects, {
+      selectedId: ws.selectedId,
+      hoverId: null,
+      colorBy: ws.colorBy,
+      unitTypeNames: ws.unitAreaSpans.map((a) => a.name),
+      functions: ws.buildingFunctions,
+      hiddenTypes: new Set(ws.hiddenTypes)
+    });
+  });
+
+  $effect(() => {
+    view?.setHover(ws.hoverId, ws.selectedId);
+  });
+
+  // ---- Uploads (image overlays): persist changes + shared stack order with map layers ----
+  $effect(() => {
+    const objs = ws.objects;
+    const layers = ws.sceneLayers;
+    void layers?.imported;
+    untrack(() => {
+      ws.referenceSync?.observe(objs);
+      layers?.applyStack();
+    });
+  });
+
+  $effect(() => {
+    if (!view) return;
+    view.context.visible = ws.showContext && !ws.showGoogle3d;
+    view.invalidate();
+  });
+
+  // ---- Google Photorealistic 3D Tiles: own key, instead of base map and context buildings ----
+  $effect(() => {
+    const on = ws.showGoogle3d;
+    const ref = ws.referencePoint;
+    if (!view) return;
+    untrack(() => view?.setGoogleTiles(on, GOOGLE_MAPS_KEY, ref ?? null, (s) => (ws.google3dNote = s)));
+  });
+
+  $effect(() => {
+    view?.setViewMode(ws.viewMode);
+  });
+
+  // ---- Sonne / Schatten ----
+  $effect(() => {
+    if (!view) return;
+    const s = ws.sun;
+    const [lon, lat] = ws.referencePoint;
+    const year = new Date().getFullYear();
+    // shadows always on; without the sun panel the sun stands at 15 June 15:00 local time (southern hemisphere 15 December)
+    const custom = s.active && s.mode === 'shadows';
+    const month = custom ? s.month : lat < 0 ? 11 : 5;
+    const day = custom ? s.day : 15;
+    const minutes = custom ? s.minutes : 15 * 60;
+    const pos = sunPosition(localTimeToUTC(year, month, day, minutes, lon), lat, lon);
+    view.setSun(sunDirectionENU(pos), true);
+  });
+
+  // ---- Analyse-Overlay ----
+  $effect(() => {
+    if (!view) return;
+    const res = ws.analysis;
+    const filter = ws.analysisFilter;
+    view.analysis.clear();
+    if (res) view.analysis.add(buildAnalysisOverlay(res, filter));
+    view.invalidate();
+  });
+
+  // ---- Zeichenwerkzeug ----
+  $effect(() => {
+    const tool = ws.tool;
+    const mode = ws.buildingMode;
+    const zone = ws.zoneTool;
+    if (!view) return;
+    draw?.dispose();
+    draw = null;
+    ws.drawSnapshot = null;
+    if (tool === 'select' || ws.readOnly || ws.parcelMode) return;
+    const kind = tool === 'building' ? 'building' : zone === 'road' ? 'road' : 'zone';
+    draw = new DrawTool(
+      view,
+      kind,
+      mode,
+      (snap) => (ws.drawSnapshot = snap),
+      (r) => complete(r),
+      (m) => ws.setBuildingMode(m)
+    );
+    // snap to corners/edges of existing objects and visible context buildings (snapping service)
+    draw.getSnapGeometry = () => snapGeometry();
+    draw.alignment = untrack(() => ws.drawAlignment);
+    draw.onAlignmentChange = (a) => ws.setDrawAlignment(a);
+  });
+  $effect(() => {
+    const a = ws.drawAlignment;
+    draw?.setAlignment(a);
+  });
+
+  // ---- underground view: planned garages, everything above ground translucent ----
+  /** deepest basement level of all underground garages (level selector) */
+  const garageLevels = $derived(
+    Math.max(
+      1,
+      ...ws.objects.filter((o) => o.type === 'parking' && o.properties.type !== 'ground-parking' && o.properties.isVisible !== false).map((o) => Math.max(1, Math.round(Number((o as ParkingObject).properties.numberOfStoreys ?? 1))))
+    )
+  );
+  const hasGarage = $derived(ws.objects.some((o) => o.type === 'parking' && o.properties.type !== 'ground-parking'));
+  $effect(() => {
+    const on = ws.undergroundView;
+    const objs = ws.objects;
+    const level = Math.min(ws.undergroundLevel, garageLevels);
+    if (!view) return;
+    untrack(() => view?.setUnderground(on, objs, level));
+  });
+
+  // ---- Abstandsflächen layer: recompute 400 ms after the last change while switched on ----
+  let setbackTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    const on = ws.showSetbacks;
+    void ws.objects;
+    void ws.contextBuildings.entities; // neighbours throw Abstandsflächen too
+    clearTimeout(setbackTimer);
+    if (!on) return;
+    setbackTimer = setTimeout(() => void ws.refreshSetbacks(), 400);
+  });
+  $effect(() => {
+    if (!view) return;
+    const s = ws.setbacks;
+    view.setSetbackAreas(ws.showSetbacks && s ? [...s.areas, ...(s.context ?? []).map((a) => ({ ...a, existing: true }))] : null);
+  });
+
+  // ---- Flurstücke: shown while picking parcels or when "Parcel boundaries" is switched on (View options) ----
+  $effect(() => {
+    if (!view) return;
+    const picking = ws.parcelMode;
+    const visible = picking || ws.showParcels;
+    const p = ws.project;
+    const ref = ws.referencePoint;
+    if (!picking) untrack(() => ws.parcels.clear());
+    if (!visible) {
+      untrack(() => view?.setParcels(null));
+      return;
+    }
+    if (p?.contextBounds?.length === 4 && ref[0] !== 0) void ws.parcels.load(p.contextBounds as [number, number, number, number], ref);
+  });
+  $effect(() => {
+    if (!view || !(ws.parcelMode || ws.showParcels)) return;
+    const parcels = ws.parcels.parcels;
+    // hover and selection only while picking; otherwise plain boundaries
+    const selectedIds = ws.parcelMode ? ws.parcels.selectedIds : [];
+    const hoverId = ws.parcelMode ? ws.parcels.hoverId : null;
+    view.setParcels(parcels.length ? { parcels, selectedIds, hoverId } : null);
+  });
+
+  function snapGeometry(excludeId?: string) {
+    const points: Point2[] = [];
+    const segments: [Point2, Point2][] = [];
+    const addRing = (ring: Point2[]) => {
+      if (ring.length < 2) return;
+      ring.forEach((p, i) => {
+        points.push(p);
+        segments.push([p, ring[(i + 1) % ring.length]]);
+      });
+    };
+    for (const o of ws.objects) {
+      if (o.id === excludeId || o.properties?.isVisible === false || !('footprint' in o) || !o.footprint) continue;
+      if (o.type !== 'building' && o.type !== 'zone' && o.type !== 'parking' && o.type !== 'park') continue;
+      addRing(transformPoints(footprintPolygon(o.footprint), o.transformation));
+    }
+    // building lines: facades (≥ 6 m) of the visible surrounding buildings
+    const alignLines: [Point2, Point2][] = [];
+    if (ws.showContext)
+      for (const b of contextBuildings) {
+        if (b.hidden) continue;
+        addRing(b.polygon);
+        b.polygon.forEach((p, i) => {
+          const q = b.polygon[(i + 1) % b.polygon.length];
+          if (Math.hypot(q.x - p.x, q.y - p.y) >= 6) alignLines.push([p, q]);
+        });
+      }
+    return { points, segments, alignLines };
+  }
+
+  function complete(r: DrawResult) {
+    // a line building drawn from / to an open end of another line building joins it (L, U, ring)
+    if (r.kind === 'building' && r.mode === 'polyline') {
+      const j = joinDrawnBuilding(r, ws.objects);
+      if (j) {
+        ws.lastTool = ws.tool;
+        ws.setTool('select');
+        ws.selectedId = j.building.id;
+        void ws.applyJoin(j);
+        return;
+      }
+    }
+    const obj = createFromDraw(r, ws.zoneTool, ws.objects);
+    ws.add([obj]);
+    ws.lastTool = ws.tool;
+    ws.setTool('select');
+    ws.selectedId = obj.id;
+  }
+
+  export function handleKey(e: KeyboardEvent): boolean {
+    if (ws.walkMode !== 'off') {
+      if (e.key === 'Escape') {
+        ws.walkMode = 'off';
+        return true;
+      }
+      if (view?.walking && view.walkKey(e.key, true)) return true;
+    }
+    if ((handleDrag || ctxMove) && e.key === 'Escape') {
+      cancelEdit();
+      return true;
+    }
+    return draw?.keydown(e) ?? false;
+  }
+  export function cancelDraw() {
+    if (draw && (draw.points.length || draw.phase === 'height')) {
+      draw.reset();
+      return true;
+    }
+    return false;
+  }
+
+  // ---- Pointer ----
+  function objCenter(id: string): Point2 | null {
+    const o = ws.objects.find((x) => x.id === id);
+    if (!o) return null;
+    return 'footprint' in o && o.footprint ? centroid(transformPoints(footprintPolygon(o.footprint), o.transformation)) : o.transformation.position;
+  }
+
+  // ---- direct editing: handles of the selection ----
+  const toLocal = (p: Point2, tr: { position: Point2; rotation: number }) => {
+    const r = (-(tr.rotation ?? 0) * Math.PI) / 180;
+    const x = p.x - tr.position.x;
+    const y = p.y - tr.position.y;
+    return { x: +(x * Math.cos(r) - y * Math.sin(r)).toFixed(3), y: +(x * Math.sin(r) + y * Math.cos(r)).toFixed(3) };
+  };
+  /** point halfway along a polyline */
+  function midAlong(pts: Point2[]): Point2 {
+    const L = pts.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - pts[i].x, p.y - pts[i].y), 0);
+    let acc = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const l = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+      if (acc + l >= L / 2 && l > 0) {
+        const t = (L / 2 - acc) / l;
+        return { x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * t, y: pts[i - 1].y + (pts[i].y - pts[i - 1].y) * t };
+      }
+      acc += l;
+    }
+    return pts[0];
+  }
+  const blockTop = (bl: { zOffset?: number; firstFloorHeight: number; floorHeight: number; numberOfFloors: number }) =>
+    (bl.zOffset ?? 0) + (bl.numberOfFloors > 0 ? bl.firstFloorHeight + (bl.numberOfFloors - 1) * bl.floorHeight : 0);
+  const isClosedPts = (p: Point2[]) => p.length > 3 && Math.hypot(p[0].x - p[p.length - 1].x, p[0].y - p[p.length - 1].y) < 0.05;
+
+  function handlesFor(): EditHandle[] {
+    const hs: EditHandle[] = [];
+    if (ws.tool !== 'select' || ws.transformMode !== 'none' || ws.readOnly || ws.parcelMode) return hs;
+    const sel = ws.selected;
+    if (sel && !sel.properties?.isLocked && 'footprint' in sel && sel.footprint) {
+      if (sel.type === 'building') {
+        const b = sel as BuildingObject;
+        const fp = b.footprint;
+        const d = b.detailing;
+        // whole building: on the longest section / the footprint
+        const ref =
+          d.type === 'detailed' && d.blocks.length
+            ? transformPoints(midAlongBlock(d.blocks), b.transformation)[0]
+            : fp.type === 'polyline'
+              ? transformPoints([midAlong(fp.points)], b.transformation)[0]
+              : centroid(transformPoints(footprintPolygon(fp), b.transformation));
+        hs.push({ kind: 'height', at: ref, z: buildingHeight(b) + 2.5, objectId: b.id });
+        if (d.type === 'detailed' && d.blocks.length >= 2)
+          d.blocks.forEach((bl, k) => {
+            const at = transformPoints([midAlong(bl.centerline)], b.transformation)[0];
+            hs.push({ kind: 'section', at, z: blockTop(bl) + 1, objectId: b.id, index: k });
+          });
+        // push/pull grips on every outer face of every section (the section becomes a rectangular building of its own)
+        if (d.type === 'detailed')
+          d.blocks.forEach((bl, k) => {
+            for (const w of sectionWalls(b, k)) hs.push({ kind: 'wall', at: w.mid, z: Math.max(1, blockTop(bl) / 2), faceTop: blockTop(bl), objectId: b.id, index: k, wall: { a: w.a, b: w.b, n: w.n } });
+          });
+        const pts = fp.type === 'polyline' ? fp.points : fp.polygon;
+        const n = fp.type === 'polyline' && isClosedPts(pts) ? pts.length - 1 : pts.length;
+        transformPoints(pts.slice(0, n), b.transformation).forEach((p, i) => hs.push({ kind: 'vertex', at: p, z: 0.4, objectId: b.id, index: i }));
+      } else if (sel.type === 'parking' && (sel as ParkingObject).properties.garage?.ramp) {
+        // planned garage: grip on the ramp entrance (wall side), drag along the garage edge
+        const r = transformPoints((sel as ParkingObject).properties.garage!.ramp!, sel.transformation);
+        hs.push({ kind: 'ramp', at: { x: (r[0].x + r[1].x) / 2, y: (r[0].y + r[1].y) / 2 }, z: 0.4, objectId: sel.id });
+      } else if (sel.type === 'zone') {
+        const z = sel as ZoneObject;
+        transformPoints(z.footprint.polygon, z.transformation).forEach((p, i) => hs.push({ kind: 'vertex', at: p, z: 0.4, objectId: z.id, index: i }));
+      }
+    } else if (ws.contextBuildings.selectedId !== null && contextEditable) {
+      const cid = String(ws.contextBuildings.selectedId);
+      const parts = contextBuildings.filter((p) => (p.buildingId ?? p.id) === cid);
+      if (parts.length) {
+        const big = parts.reduce((a, b) => (Math.abs(area(b.polygon)) > Math.abs(area(a.polygon)) ? b : a));
+        hs.push({ kind: 'height', at: centroid(big.polygon), z: Math.max(...parts.map((p) => p.height)) + 2.5, contextId: cid });
+        // push/pull grips in the middle of every outer wall (walls between parts are skipped)
+        for (const part of parts) {
+          const P = part.polygon;
+          const ccw = area(P) > 0;
+          P.forEach((a, i) => {
+            const b = P[(i + 1) % P.length];
+            const L = Math.hypot(b.x - a.x, b.y - a.y);
+            if (L < 2) return;
+            const n = ccw ? { x: (b.y - a.y) / L, y: -(b.x - a.x) / L } : { x: -(b.y - a.y) / L, y: (b.x - a.x) / L };
+            const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+            const probe = { x: m.x + n.x * 0.4, y: m.y + n.y * 0.4 };
+            if (parts.some((o) => o !== part && pointInPolygon(probe, o.polygon))) return;
+            hs.push({ kind: 'wall', at: m, z: Math.max(1, part.height / 2), faceTop: part.height, contextId: cid, wall: { a, b, n } });
+          });
+        }
+      }
+    }
+    return hs;
+  }
+  /** the rectangle a section becomes when face `wall` is pushed by `off` metres (null without a section outline) */
+  function pushedSectionRect(b: BuildingObject, k: number, wall: { a: Point2; b: Point2; n: Point2 }, off: number): Point2[] | null {
+    const P = sectionOutline(b, k);
+    if (!P) return null;
+    const moved = P.map((pt) => pushPointOnWall(pt, wall, off) ?? pt);
+    return axisRect(moved, sectionAxis(b, k));
+  }
+  const area = (q: Point2[]) => q.reduce((s, p, i) => s + p.x * q[(i + 1) % q.length].y - q[(i + 1) % q.length].x * p.y, 0) / 2;
+  /** middle of the longest section's centreline (local) */
+  function midAlongBlock(blocks: { centerline: Point2[] }[]): Point2[] {
+    const len = (pts: Point2[]) => pts.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - pts[i].x, p.y - pts[i].y), 0);
+    const longest = blocks.reduce((a, b) => (len(b.centerline) > len(a.centerline) ? b : a));
+    return [midAlong(longest.centerline)];
+  }
+  $effect(() => {
+    void ws.selected;
+    void ws.objects;
+    void ws.tool;
+    void ws.transformMode;
+    void ws.contextBuildings.selectedId;
+    void ws.contextBuildings.entities;
+    if (!view) return;
+    const hs = handlesFor();
+    untrack(() => view?.setHandles(hs));
+  });
+
+  function floorsLabel(n: number, h: number) {
+    return t('{n} storeys · {h} m', { n, h: h.toFixed(1) });
+  }
+
+  /** live preview while a handle is dragged; returns the value to commit (storeys / height / –) */
+  function dragHandle(e: PointerEvent) {
+    if (!view || !handleDrag) return;
+    const h = handleDrag.h;
+    if (h.kind === 'wall' && h.wall && h.objectId) {
+      const p = view.groundPoint(e.clientX, e.clientY);
+      const p0 = handleDrag.vertex;
+      const b = ws.objects.find((x) => x.id === h.objectId) as BuildingObject | undefined;
+      if (!p || !p0 || !b) return;
+      const off = Math.round(((p.x - p0.x) * h.wall.n.x + (p.y - p0.y) * h.wall.n.y) * 10) / 10;
+      handleDrag.value = off;
+      const rect = pushedSectionRect(b, h.index!, h.wall, off);
+      handleDrag.ramp = rect;
+      if (rect) {
+        view.previewOutline(rect, true);
+        const L = Math.hypot(rect[1].x - rect[0].x, rect[1].y - rect[0].y);
+        const D = Math.hypot(rect[2].x - rect[1].x, rect[2].y - rect[1].y);
+        editLabel = { x: e.clientX, y: e.clientY, text: `${off > 0 ? '+' : ''}${off.toFixed(1)} m · ${L.toFixed(1)} × ${D.toFixed(1)} m` };
+      }
+      return;
+    }
+    if (h.kind === 'wall' && h.wall && h.contextId) {
+      const p = view.groundPoint(e.clientX, e.clientY);
+      const p0 = handleDrag.vertex;
+      if (!p || !p0) return;
+      const off = Math.round(((p.x - p0.x) * h.wall.n.x + (p.y - p0.y) * h.wall.n.y) * 10) / 10;
+      handleDrag.value = off;
+      const parts = contextBuildings.filter((q) => (q.buildingId ?? q.id) === h.contextId);
+      const moved = parts.map((q) => q.polygon.map((pt) => pushPointOnWall(pt, h.wall!, off) ?? pt));
+      view.previewOutline(moved[0] ?? null, true, undefined, moved.slice(1));
+      editLabel = { x: e.clientX, y: e.clientY, text: `${off > 0 ? '+' : ''}${off.toFixed(1)} m` };
+      return;
+    }
+    if (h.kind === 'ramp') {
+      const p = view.groundPoint(e.clientX, e.clientY);
+      const o = ws.objects.find((x) => x.id === h.objectId) as ParkingObject | undefined;
+      if (!p || !o?.properties.garage) return;
+      const pr = o.properties;
+      const outline = transformPoints(o.footprint.polygon, o.transformation);
+      const cores = pr.garage!.cores.map((k) => transformPoints(k, o.transformation));
+      const width = Math.max(pr.aisleWidth ?? 6.5, 5.5);
+      const ramp = rampNear(outline, p, width);
+      if (!ramp) return;
+      const problem = rampProblem(outline, cores, ramp, width);
+      handleDrag.ramp = problem ? null : ramp;
+      view.previewOutline(ramp, true, { p: { x: (ramp[0].x + ramp[1].x) / 2, y: (ramp[0].y + ramp[1].y) / 2 }, snapped: !problem, guides: [] });
+      const n = problem ? 0 : garageLayout(outline, cores, ramp, { spotWidth: pr.spotWidth, spotDepth: pr.spotDepth, aisleWidth: pr.aisleWidth }).spots.length;
+      editLabel = {
+        x: e.clientX,
+        y: e.clientY,
+        text: problem === 'core' ? t('Ramp collides with a core') : problem ? t('Ramp leaves the garage') : t('{n} spots per level', { n })
+      };
+      return;
+    }
+    if (h.kind === 'vertex') {
+      const raw = view.groundPoint(e.clientX, e.clientY);
+      if (!raw) return;
+      const o = ws.objects.find((x) => x.id === h.objectId);
+      if (!o || !('footprint' in o) || !o.footprint) return;
+      const line = o.footprint.type === 'polyline';
+      const all = transformPoints(line ? (o.footprint as any).points : (o.footprint as any).polygon, o.transformation);
+      const ring = line ? isClosedPts(all) : true;
+      const base = line && ring ? all.slice(0, -1) : all;
+      const n = base.length;
+      const i = h.index!;
+      const at = (k: number): Point2 | undefined => (ring ? base[((k % n) + n) % n] : base[k]);
+      const neighbours: { at: Point2; beyond?: Point2 }[] = [];
+      for (const [a, b] of [
+        [at(i - 1), at(i - 2)],
+        [at(i + 1), at(i + 2)]
+      ])
+        if (a && (!ring || n >= 3)) neighbours.push({ at: a, beyond: b && b !== base[i] ? b : undefined });
+      const px = (q: Point2) => {
+        const s2 = view!.toScreen(q);
+        return Math.hypot(s2.x - e.clientX, s2.y - e.clientY);
+      };
+      // Alt held: free placement without snapping
+      const s = e.altKey ? { p: raw, kind: null, guides: [] } : snapDraggedCorner(raw, px, snapGeometry(o.id), neighbours, base[i]);
+      const p = s.p;
+      handleDrag.vertex = p;
+      const snapFb = { p, snapped: s.kind !== null, guides: s.guides };
+      if (line) {
+        const fp = o.footprint as any;
+        const w = [...all];
+        w[i] = p;
+        if (ring && i === 0) w[w.length - 1] = p;
+        view.previewOutline(polylineToPolygon(w, fp.width, fp.alignment ?? 'center'), true, snapFb);
+      } else {
+        const w = [...all];
+        w[i] = p;
+        view.previewOutline(w, true, snapFb);
+      }
+      editLabel = null;
+      return;
+    }
+    const z = view.heightOnAxis(e.clientX, e.clientY, h.at);
+    if (z === null) return;
+    const top = z - (h.kind === 'section' ? 1 : 2.5);
+    if (h.contextId) {
+      const parts = contextBuildings.filter((p) => (p.buildingId ?? p.id) === h.contextId);
+      const orig = Math.max(1, ...parts.map((p) => p.height));
+      const nh = Math.max(1, Math.round(top * 2) / 2);
+      handleDrag.value = nh;
+      view.previewHeightScale({ contextId: h.contextId }, nh / orig);
+      editLabel = { x: e.clientX, y: e.clientY, text: t('{h} m', { h: nh.toFixed(1) }) };
+      return;
+    }
+    const b = ws.objects.find((x) => x.id === h.objectId) as BuildingObject | undefined;
+    if (!b) return;
+    const d = b.detailing;
+    if (h.kind === 'section' && d.type === 'detailed') {
+      const bl = d.blocks[h.index!];
+      const n = Math.max(1, Math.min(40, bl.numberOfFloors + Math.round((top - blockTop(bl)) / bl.floorHeight)));
+      handleDrag.value = n;
+      const nt = blockTop({ ...bl, numberOfFloors: n });
+      view.previewHeightScale({ objectId: b.id, blockIndex: h.index }, nt / Math.max(0.1, blockTop(bl)));
+      editLabel = { x: e.clientX, y: e.clientY, text: floorsLabel(n, nt) };
+      return;
+    }
+    // whole building: storeys from the height (basic / detailed: all sections shift by the same number of storeys)
+    const H = buildingHeight(b);
+    const fh = d.type === 'detailed' ? d.blocks[0]?.floorHeight ?? 3.2 : d.type === 'basic' ? d.floors[1]?.height ?? d.floors[0]?.height ?? 3 : 3;
+    const delta = Math.round((top - H) / fh);
+    const nH = Math.max(fh, H + delta * fh);
+    handleDrag.value = delta;
+    view.previewHeightScale({ objectId: b.id }, nH / Math.max(0.1, H));
+    const nTop = d.type === 'detailed' ? Math.max(...d.blocks.map((x) => Math.max(1, x.numberOfFloors + delta))) : d.type === 'basic' ? Math.max(1, d.floors.length + delta) : 0;
+    editLabel = { x: e.clientX, y: e.clientY, text: d.type === 'volume' ? t('{h} m', { h: nH.toFixed(1) }) : floorsLabel(nTop, nH) };
+  }
+
+  async function commitHandle() {
+    if (!view || !handleDrag) return;
+    const { h, value, vertex } = handleDrag;
+    const handleDrag_ramp = handleDrag.ramp ?? null;
+    handleDrag = null;
+    editLabel = null;
+    view.controls.enabled = true;
+    if (h.kind === 'wall') {
+      view.previewOutline(null);
+      if (h.wall && h.contextId && value) ws.contextBuildings.pushWall(Number(h.contextId), h.wall, value, ws.referencePoint);
+      if (h.wall && h.objectId && value && handleDrag_ramp) {
+        const b = ws.objects.find((x) => x.id === h.objectId) as BuildingObject | undefined;
+        if (b) await ws.sectionToTower(b, h.index!, handleDrag_ramp);
+      }
+      return;
+    }
+    if (h.kind === 'ramp') {
+      view.previewOutline(null);
+      const ramp = handleDrag_ramp;
+      const o = ws.objects.find((x) => x.id === h.objectId) as ParkingObject | undefined;
+      if (!ramp || !o?.properties.garage) return;
+      const tr = o.transformation;
+      const rel = ramp.map((q) => toLocal(q, tr));
+      ws.update(o.id, (x) => {
+        const q = x as ParkingObject;
+        q.properties = { ...q.properties, garage: { ...q.properties.garage!, ramp: rel } };
+        return q;
+      });
+      return;
+    }
+    if (h.kind === 'vertex') {
+      view.previewOutline(null);
+      if (!vertex) return;
+      const o = ws.objects.find((x) => x.id === h.objectId);
+      if (!o || !('footprint' in o) || !o.footprint) return;
+      const loc = toLocal(vertex, o.transformation);
+      if (o.footprint.type === 'polyline') {
+        const closed = isClosedPts(o.footprint.points);
+        const pts = o.footprint.points.map((p) => ({ ...p }));
+        pts[h.index!] = loc;
+        if (closed && h.index === 0) pts[pts.length - 1] = { ...loc };
+        const fp = { ...o.footprint, points: pts };
+        if (o.type === 'building' && o.detailing.type === 'detailed') {
+          await ws.regenerateBuilding({ ...(o as BuildingObject), footprint: fp }, { changedParameter: 'reference_line', editedFootprint: fp });
+        } else ws.update(o.id, (x) => ({ ...x, footprint: fp }) as typeof x);
+      } else {
+        const poly = o.footprint.polygon.map((p) => ({ ...p }));
+        poly[h.index!] = loc;
+        ws.update(o.id, (x) => ({ ...x, footprint: { ...(x as any).footprint, polygon: poly } }) as typeof x);
+      }
+      return;
+    }
+    if (h.contextId) {
+      view.previewHeightScale({ contextId: h.contextId }, null);
+      if (value !== null) ws.contextBuildings.setHeight(Number(h.contextId), value);
+      return;
+    }
+    const b = ws.objects.find((x) => x.id === h.objectId) as BuildingObject | undefined;
+    view.previewHeightScale({ objectId: h.objectId, blockIndex: h.kind === 'section' ? h.index : undefined }, null);
+    if (!b || value === null) return;
+    const d = b.detailing;
+    if (h.kind === 'section' && d.type === 'detailed') {
+      if (value === d.blocks[h.index!].numberOfFloors) return;
+      const nb = JSON.parse(JSON.stringify(b)) as BuildingObject;
+      (nb.detailing as any).blocks[h.index!].numberOfFloors = value;
+      await ws.regenerateBuilding(nb, { changedParameter: 'floors' });
+      return;
+    }
+    if (value === 0) return;
+    if (d.type === 'detailed') {
+      const nb = JSON.parse(JSON.stringify(b)) as BuildingObject;
+      (nb.detailing as any).blocks.forEach((bl: any) => (bl.numberOfFloors = Math.max(1, bl.numberOfFloors + value)));
+      await ws.regenerateBuilding(nb, { changedParameter: 'floors' });
+    } else if (d.type === 'basic') {
+      const n = Math.max(1, d.floors.length + value);
+      const fh = d.floors[1]?.height ?? 2.7;
+      ws.update(b.id, (o) => {
+        const x = o as BuildingObject;
+        x.detailing = { ...(x.detailing as any), floors: basicFloors(n).map((f, i) => (i === 0 ? { ...f, height: d.floors[0]?.height ?? f.height } : { ...f, height: fh })) };
+        return x;
+      });
+    } else {
+      const fh = 3;
+      ws.update(b.id, (o) => {
+        const x = o as BuildingObject;
+        (x.detailing as any).height = Math.max(fh, buildingHeight(b) + value * fh);
+        return x;
+      });
+    }
+  }
+
+  function cancelEdit() {
+    if (!view) return;
+    if (handleDrag) {
+      const h = handleDrag.h;
+      if (h.kind === 'vertex' || h.kind === 'wall' || h.kind === 'ramp') view.previewOutline(null);
+      else view.previewHeightScale({ objectId: h.objectId, contextId: h.contextId, blockIndex: h.kind === 'section' ? h.index : undefined }, null);
+      handleDrag = null;
+    }
+    if (ctxMove) {
+      view.previewContextOffset(String(ctxMove.id), null);
+      ctxMove = null;
+    }
+    editLabel = null;
+    view.controls.enabled = true;
+  }
+
+  let lookFrom: { x: number; y: number } | null = null;
+  function onPointerDown(e: PointerEvent) {
+    down = { x: e.clientX, y: e.clientY, t: performance.now() };
+    if (view?.walking) {
+      lookFrom = { x: e.clientX, y: e.clientY };
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      return;
+    }
+    if (!view || e.button !== 0 || ws.readOnly) return;
+    // grab an edit handle (height arrow, section arrow, footprint corner)
+    if (ws.tool === 'select' && ws.transformMode === 'none') {
+      const h = view.handleAt(e.clientX, e.clientY);
+      if (h) {
+        handleDrag = { h, value: null, vertex: h.kind === 'wall' ? view.groundPoint(e.clientX, e.clientY) : null };
+        view.hideHover();
+        view.controls.enabled = false;
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        return;
+      }
+      // drag the selected context building to move it
+      const cid = ws.contextBuildings.selectedId;
+      if (cid !== null && contextEditable) {
+        const hit = view.pickAny(e.clientX, e.clientY, { context: true });
+        const p = view.groundPoint(e.clientX, e.clientY);
+        if (hit?.kind === 'context' && hit.id === String(cid) && p) {
+          ctxMove = { id: cid, start: p, d: { x: 0, y: 0 } };
+          view.controls.enabled = false;
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+          return;
+        }
+      }
+    }
+    const sel = ws.selected;
+    if (ws.tool === 'select' && ws.transformMode !== 'none' && sel && !sel.properties?.isLocked) {
+      const p = view.groundPoint(e.clientX, e.clientY);
+      const c = objCenter(sel.id);
+      if (!p || !c) return;
+      view.controls.enabled = false;
+      drag = {
+        id: sel.id,
+        start: p,
+        pos: { ...sel.transformation.position },
+        rot: sel.transformation.rotation ?? 0,
+        center: c,
+        startAngle: Math.atan2(p.y - c.y, p.x - c.x)
+      };
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    }
+  }
+
+  function onPointerMove(e: PointerEvent) {
+    if (!view) return;
+    if (view.walking) {
+      if (lookFrom) {
+        view.walkLook(e.clientX - lookFrom.x, e.clientY - lookFrom.y);
+        lookFrom = { x: e.clientX, y: e.clientY };
+      }
+      return;
+    }
+    if (handleDrag) {
+      dragHandle(e);
+      return;
+    }
+    if (ctxMove) {
+      const p = view.groundPoint(e.clientX, e.clientY);
+      if (p && down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) {
+        ctxMove.d = { x: p.x - ctxMove.start.x, y: p.y - ctxMove.start.y };
+        view.previewContextOffset(String(ctxMove.id), ctxMove.d);
+      }
+      return;
+    }
+    if (drag) {
+      const p = view.groundPoint(e.clientX, e.clientY);
+      if (!p) return;
+      if (ws.transformMode === 'move') {
+        view.previewTransform(drag.id, { x: drag.pos.x + p.x - drag.start.x, y: drag.pos.y + p.y - drag.start.y }, drag.rot);
+      } else {
+        const a = Math.atan2(p.y - drag.center.y, p.x - drag.center.x);
+        const deg = ((a - drag.startAngle) * 180) / Math.PI;
+        const { pos, rot } = rotateAbout(drag.pos, drag.center, deg, drag.rot);
+        view.previewTransform(drag.id, pos, rot);
+      }
+      return;
+    }
+    if (ws.parcelMode) {
+      if (down) return;
+      cancelAnimationFrame(hoverRaf);
+      hoverRaf = requestAnimationFrame(() => {
+        const g = view?.surfacePoint(e.clientX, e.clientY);
+        const hit = g ? pickParcel(ws.parcels.parcels, g) : null;
+        if ((hit?.id ?? null) !== ws.parcels.hoverId) ws.parcels.hoverId = hit?.id ?? null;
+      });
+      return;
+    }
+    if (draw) {
+      draw.pointerMove(e);
+      return;
+    }
+    if (ws.tool === 'select' && !down) {
+      cancelAnimationFrame(hoverRaf);
+      hoverRaf = requestAnimationFrame(() => {
+        // buildings and trees lie in front of flat objects (zones/sites), so they stay hoverable on a site
+        const hit = view?.pickAny(e.clientX, e.clientY, { context: contextEditable }) ?? null;
+        const id = hit?.kind === 'object' ? hit.id : null;
+        if (id !== ws.hoverId) ws.hoverId = id;
+        const tid = hit?.kind === 'tree' ? hit.id : null;
+        if (tid !== treeHoverId) treeHoverId = tid;
+        const cid = hit?.kind === 'context' ? hit.id : null;
+        if (cid !== contextHoverId) contextHoverId = cid;
+        // grips of the selection appear only near the pointer: arrows, a corner, or the face under it (tinted + arrow)
+        view?.updateHover(e.clientX, e.clientY);
+      });
+    }
+  }
+
+  function rotateAbout(pos: Point2, c: Point2, deg: number, rot: number) {
+    const r = (deg * Math.PI) / 180;
+    const dx = pos.x - c.x;
+    const dy = pos.y - c.y;
+    return { pos: { x: c.x + dx * Math.cos(r) - dy * Math.sin(r), y: c.y + dx * Math.sin(r) + dy * Math.cos(r) }, rot: rot + deg };
+  }
+
+  function onPointerUp(e: PointerEvent) {
+    if (!view) return;
+    if (view.walking) {
+      lookFrom = null;
+      down = null;
+      return;
+    }
+    if (ws.walkMode === 'placing') {
+      const moved = down ? Math.hypot(e.clientX - down.x, e.clientY - down.y) : 99;
+      down = null;
+      if (moved > 5) return; // orbiting to find the spot
+      const p = view.groundPoint(e.clientX, e.clientY);
+      if (p) {
+        view.hideHover();
+        view.startWalk(p);
+        ws.walkMode = 'on';
+      }
+      return;
+    }
+    if (handleDrag) {
+      down = null;
+      void commitHandle();
+      return;
+    }
+    if (ctxMove) {
+      const m = ctxMove;
+      ctxMove = null;
+      view.controls.enabled = true;
+      view.previewContextOffset(String(m.id), null);
+      if (Math.hypot(m.d.x, m.d.y) > 0.05) {
+        down = null;
+        ws.contextBuildings.translate(m.id, m.d.x, m.d.y, ws.referencePoint[1]);
+        return;
+      }
+      // no movement: an ordinary click (selection) below
+    }
+    if (drag) {
+      const p = view.groundPoint(e.clientX, e.clientY);
+      const d = drag;
+      drag = null;
+      view.controls.enabled = true;
+      if (p) {
+        if (ws.transformMode === 'move') {
+          const pos = { x: d.pos.x + p.x - d.start.x, y: d.pos.y + p.y - d.start.y };
+          ws.update(d.id, (o) => ({ ...o, transformation: { ...o.transformation, position: { ...o.transformation.position, ...pos } } }) as typeof o);
+        } else {
+          const a = Math.atan2(p.y - d.center.y, p.x - d.center.x);
+          const { pos, rot } = rotateAbout(d.pos, d.center, ((a - d.startAngle) * 180) / Math.PI, d.rot);
+          ws.update(d.id, (o) => ({ ...o, transformation: { ...o.transformation, position: { ...o.transformation.position, ...pos }, rotation: +rot.toFixed(3) } }) as typeof o);
+        }
+      }
+      down = null;
+      return;
+    }
+    const moved = down ? Math.hypot(e.clientX - down.x, e.clientY - down.y) : 99;
+    down = null;
+    if (moved > 5 || e.button !== 0) return;
+    if (ws.parcelMode) {
+      const g = view.surfacePoint(e.clientX, e.clientY);
+      const hit = g ? pickParcel(ws.parcels.parcels, g) : null;
+      if (hit) ws.parcels.click(hit.id);
+      return;
+    }
+    if (draw) {
+      draw.click(e);
+      return;
+    }
+    if (ws.tool === 'select') {
+      // buildings and trees in front of zones/sites: a context building standing on the site stays selectable
+      // underground view: a click inside an underground garage selects the garage (not the zone or building above it)
+      const gp = ws.undergroundView ? view.groundPoint(e.clientX, e.clientY) : null;
+      const garageHit = gp
+        ? ws.objects.find((o) => o.type === 'parking' && o.properties.type !== 'ground-parking' && o.properties.isVisible !== false && pointInPolygon(gp, transformPoints(o.footprint.polygon, o.transformation)))
+        : undefined;
+      const hit = garageHit ? { kind: 'object' as const, id: garageHit.id } : contextEditable ? view.pickAny(e.clientX, e.clientY, { context: true }) : null;
+      ws.selectedId = garageHit ? garageHit.id : contextEditable ? (hit?.kind === 'object' ? hit.id : null) : view.pick(e.clientX, e.clientY);
+      if (!ws.selectedId) {
+        ws.transformMode = 'none';
+        const tree = contextEditable ? (hit?.kind === 'tree' ? hit.id : null) : null;
+        ws.contextTrees.select(tree);
+        const c = contextEditable ? (hit?.kind === 'context' ? { id: hit.id, height: 0, area: 0 } : null) : view.pickContext(e.clientX, e.clientY);
+        ws.contextBuildings.select(c && contextEditable ? Number(c.id) : null);
+        // legacy read-only panel only for buildings without stored context (no editing possible)
+        onContextSelect?.(contextEditable ? null : c);
+      } else {
+        ws.contextBuildings.select(null);
+        ws.contextTrees.select(null);
+        onContextSelect?.(null);
+      }
+    }
+  }
+
+  function onDblClick() {
+    draw?.dblclick();
+  }
+</script>
+
+<div
+  class="scene-canvas-container"
+  class:drawing={ws.tool !== 'select' || ws.walkMode === 'placing'}
+  class:moving={ws.transformMode !== 'none'}
+  class:hovering={!!ws.hoverId || !!contextHoverId || !!treeHoverId}
+  bind:this={host}
+  onpointerdown={onPointerDown}
+  onpointermove={onPointerMove}
+  onpointerup={onPointerUp}
+  onpointerleave={() => {
+    cancelAnimationFrame(hoverRaf);
+    view?.hideHover();
+    ws.hoverId = null;
+    ws.parcels.hoverId = null;
+    treeHoverId = null;
+    contextHoverId = null;
+  }}
+  ondblclick={onDblClick}
+  oncontextmenu={(e) => e.preventDefault()}
+  role="application"
+  aria-label={t('3D scene. Use the toolbar to select, draw buildings and zones.')}
+></div>
+{#if ws.undergroundView && hasGarage && garageLevels > 1}
+  <div class="levels" role="radiogroup" aria-label={t('Basement level')}>
+    {#each Array.from({ length: garageLevels }, (_, k) => k + 1) as k (k)}
+      <button role="radio" aria-checked={Math.min(ws.undergroundLevel, garageLevels) === k} class:on={Math.min(ws.undergroundLevel, garageLevels) === k} onclick={() => (ws.undergroundLevel = k)}>{t('B{n}', { n: k })}</button>
+    {/each}
+  </div>
+{/if}
+{#if ws.walkMode === 'placing'}
+  <div class="walk-hint">{t('Pedestrian view: click a spot on the ground to stand there.')}</div>
+{/if}
+{#if ws.showNavHelp}
+  <div class="nav-help" aria-label={t('Navigation keys')}>
+    {#if ws.walkMode === 'on'}
+      <span><kbd>{t('Drag')}</kbd> {t('Look around')}</span>
+      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>↑</kbd><kbd>↓</kbd> {t('Walk')}</span>
+      <span><kbd>←</kbd><kbd>→</kbd> {t('Turn')}</span>
+      <span><kbd>Shift</kbd> {t('Faster')}</span>
+      <span><kbd>{t('Wheel')}</kbd> {t('Step')}</span>
+      <span><kbd>Esc</kbd> {t('End')}</span>
+    {:else}
+      <span><kbd>{t('Right drag')}</kbd> {t('Orbit')}</span>
+      <span><kbd>{t('Left drag')}</kbd> {t('Pan')}</span>
+      <span><kbd>{t('Wheel')}</kbd> <kbd>+</kbd><kbd>−</kbd> {t('Zoom')}</span>
+      <span><kbd>←</kbd><kbd>→</kbd> {t('Rotate')}</span>
+      <span><kbd>↑</kbd><kbd>↓</kbd> {t('Tilt')}</span>
+      <span><kbd>Shift</kbd>+<kbd>←↑→↓</kbd> {t('Pan')}</span>
+      <span><kbd>N</kbd> {t('North up')}</span>
+      <span><kbd>H</kbd> {t('Home view')}</span>
+    {/if}
+    <button class="nav-close" aria-label={t('Hide navigation keys')} onclick={() => ws.setShowNavHelp(false)}>×</button>
+  </div>
+{/if}
+{#if ws.showGoogle3d && ws.google3dNote}
+  <div class="google-attr" class:err={ws.google3dNote.startsWith('Google 3D')}>{ws.google3dNote.startsWith('Google') ? t(ws.google3dNote) : `Google · ${ws.google3dNote}`}</div>
+{/if}
+{#if editLabel}
+  <div class="edit-label" style:left="{editLabel.x + 16}px" style:top="{editLabel.y - 10}px">{editLabel.text}</div>
+{/if}
+
+<style>
+  .scene-canvas-container {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    touch-action: none;
+    background: #f0edea;
+  }
+  .drawing {
+    cursor: crosshair;
+  }
+  .edit-label {
+    position: fixed;
+    z-index: 10000;
+    pointer-events: none;
+    background: var(--white);
+    color: var(--grey-700);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-md);
+    padding: 2px 8px;
+    font-size: var(--fs-xs);
+    font-variant-numeric: tabular-nums;
+  }
+  .moving {
+    cursor: move;
+  }
+  .nav-help {
+    position: absolute;
+    left: 0.75rem;
+    bottom: 0.75rem;
+    z-index: 5;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    max-width: min(46rem, calc(100% - 26rem));
+    background: rgba(255, 255, 255, 0.9);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+    padding: 0.35rem 1.6rem 0.35rem 0.6rem;
+    font-size: 11px;
+    color: var(--grey-700);
+  }
+  .nav-help span {
+    white-space: nowrap;
+  }
+  .nav-help kbd {
+    display: inline-block;
+    min-width: 1.2em;
+    text-align: center;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 10px;
+    background: var(--grey-100);
+    border: 1px solid var(--grey-300);
+    border-bottom-width: 2px;
+    border-radius: 3px;
+    padding: 0 3px;
+    margin-right: 1px;
+  }
+  .nav-close {
+    position: absolute;
+    right: 0.35rem;
+    top: 0.15rem;
+    font-size: 14px;
+    color: var(--grey-500);
+  }
+  .walk-hint {
+    position: absolute;
+    left: 50%;
+    top: 0.75rem;
+    transform: translateX(-50%);
+    z-index: 6;
+    background: var(--grey-700);
+    color: var(--white);
+    font-size: var(--fs-xs);
+    padding: 0.35rem 0.75rem;
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-md);
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  .google-attr {
+    position: absolute;
+    left: 0.5rem;
+    bottom: 0.4rem;
+    z-index: 5;
+    max-width: 60%;
+    font-size: 10px;
+    color: var(--grey-700);
+    background: rgba(255, 255, 255, 0.75);
+    padding: 1px 6px;
+    border-radius: var(--radius-sm);
+    pointer-events: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .google-attr.err {
+    color: #b42318;
+    white-space: normal;
+  }
+  .levels {
+    position: absolute;
+    left: 50%;
+    top: 0.75rem;
+    transform: translateX(-50%);
+    z-index: 5;
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    background: var(--white);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-md);
+  }
+  .levels button {
+    font-size: var(--fs-xs);
+    padding: 0.3rem 0.6rem;
+    border-radius: var(--radius-sm);
+    color: var(--grey-600);
+    font-variant-numeric: tabular-nums;
+  }
+  .levels button.on {
+    background: var(--grey-700);
+    color: var(--white);
+  }
+  .hovering {
+    cursor: pointer;
+  }
+  .scene-canvas-container :global(canvas) {
+    display: block;
+    outline: none;
+  }
+</style>

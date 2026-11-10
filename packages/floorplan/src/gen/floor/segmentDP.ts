@@ -1,0 +1,637 @@
+/**
+ * S4/S13 – Segment-DP (architektur-generator §4.5): global DP over the free party-wall positions of all arms
+ * (125 mm grid; repeated Laubengang walls on the 625 mm axis grid) × unit types, beam 24 per wall position after
+ * dedupe by type counts. Explicitly NOT greedy "largest mix gap first" (US11727173, §8).
+ *
+ * Slot cost  = W.band·band deviation (∞ outside the funding cap for preset GefoerdertDE) + W.target·|a−target|/target
+ *            + W.axis·distance to the 0,625/1,25 axis grid + W.sym·asymmetry around the core + W.adj·type change
+ * Final cost = Σ slot costs + W.mix·L1(shares, mix)·#slots
+ * a = k_net · axis area (pass 1: DEFAULT_KNET; pass 2: calibrated median WoFlV/axis area, S13).
+ *
+ * Phase C (realistic net-area bands): every slot also gets a NET area estimate n = NET_PER_AXIS · axis area and is
+ * compared with the net-area band of the unit type from the DE-scaled data priors (Σ room targets of the DE
+ * programme, ≈ 70 / 83 / 94 m² for 3 / 4 / 5 Zi, `netBandOf`). Below NET_HARD_UNDER · target the type is not
+ * assigned at all (the room programme cannot fit – a 4Zi in a 6-m slot), above the band the overshoot costs
+ * W.net · dev + W.netOver · dev² and – when a larger allowed type has a band the slot fits better – W.oversizeType ·
+ * W.net · dev in addition (never an oversized 3Zi where a 4Zi or a different partition fits). The funding caps
+ * (WoFlV, GefoerdertDE hard) stay on the WoFlV estimate a.
+ */
+import {
+  UNIT_TYPE_KEYS,
+  type Id, type M2, type MixTarget, type Mm, type PlateContext, type ProfileView, type Rect, type Rejection, type Skeleton, type Slot,
+  type CirculationSpace, type RoomType, type Segment, type SlotPartition, type Typology, type UnitTypeKey,
+} from '@/model';
+import { cmpStr, fireWallCuts, fmtM, fmtM2, hashHex, lArms, makeId, mm, plateAxisLength, rejection, roomSizeM2, roundScore, trace } from '@/core';
+import { bboxOf, sharedSegment } from '@/geom';
+import { buildLayout, entryContact, lgDeepMidTypeOk, type FloorLayout, type SlotSpec, type Step } from './layout';
+import { facadesOnRectSide, wallHalfOf } from './plate';
+import { PRECHECK_KNET } from './precheck';
+import { mixShares, roomsOf, segInterval, sideOfSegment, sortRects, sumArea, unitBand, type UnitBand } from './util';
+
+/**
+ * `freeTypes`: every type the slot kind takes competes (slot area and office targets decide 2, 3 or 4 Zi, the mix only
+ * weighs; 5 Zi only when the mix names them – Nutzer 05.11.2026) instead of only the mix types. gen/pipeline runs it as a second pass beside the mix pass unless the option
+ * „Mix strikt“ is on (Nutzer 02.11.2026: „Mix wurde noch gar nicht festgelegt … ob 3, 4 oder 5 Zi an den Enden hängt
+ * von der Größe ab“).
+ */
+export interface PartitionOptions { K: number; pass: 1 | 2; kNet?: Record<string, number>; freeTypes?: boolean; ban?: ReadonlySet<string> }
+
+/**
+ * Key of a slot geometry with a unit type (`ban`): gen/pipeline bans the combinations no layout could be derived for
+ * when no partition of a skeleton could be assembled, and partitions again (G4 with lift cores, 03.11.2026: all K
+ * partitions held a 4 Zi beside the wider core that no pattern derives, the 3-Zi partition was never tried).
+ */
+export function slotBanKey(t: UnitTypeKey, rects: readonly Rect[]): string {
+  const b = bboxOf([...rects]);
+  return `${t}|${b.x0},${b.y0},${b.x1},${b.y1}`;
+}
+
+/** Default k_net = WoFlV / axis area per typology (architektur-generator §4.20: 143 m² ⇒ ≈ 115 m²). */
+export const DEFAULT_KNET: Readonly<Record<Typology, number>> = PRECHECK_KNET;
+
+/** Cost weights of the DP [ANNAHME BKG-H, Kalibrierung M4]. */
+/** Depth of a Laubengang slot from which a 1 Zi is the fallback (durchgesteckte 2 Zi preferred) [ANNAHME BKG-H]. */
+export const LG_DEEP_MM = 8500;
+
+export const DP_WEIGHTS = { band: 4, target: 1, axis: 0.05, sym: 0.3, adj: 0.1, mix: 1.5, oversizeType: 6, net: 4, netOver: 12, mid1Zi: 2 } as const;
+
+/**
+ * Net room area / axis area of a slot (inner walls 0,10 m, half party/facade walls; the zone search uses the same
+ * factor for its strict-tier check) [ANNAHME BKG-H, Kalibrierung M4].
+ */
+export const NET_PER_AXIS = 0.88;
+/** A type whose net target exceeds the slot's net estimate by more than this share is not assigned (Phase C). */
+export const NET_HARD_UNDER = 0.8;
+/** Net-area band of a type around its DE net target: [lo, hi] = target · NET_BAND [ANNAHME BKG-H]. */
+export const NET_BAND: readonly [number, number] = [0.9, 1.15];
+/**
+ * DE room programme per Zimmerzahl (the rooms of the net target; DE-Skalierung of the benchmark, BASELINE.md):
+ * Wohnen, Küche, Bad, Diele, Abstell, + Schlafen (≥ 2 Zi), + Zimmer (≥ 3 Zi, one per further room), + Flur and WC
+ * (≥ 4 Zi).
+ */
+function deProgramme(rooms: number): RoomType[] {
+  const out: RoomType[] = ['WOHNEN', 'KUECHE', 'BAD', 'DIELE', 'ABSTELL'];
+  if (rooms >= 2) out.push('SCHLAFEN');
+  for (let i = 3; i <= rooms; i++) out.push('ZIMMER');
+  if (rooms >= 4) out.push('FLUR', 'WC');
+  return out;
+}
+
+export interface NetBand { target: M2; lo: M2; hi: M2; hardMin: M2; source: 'priors' | 'builtin' }
+
+/**
+ * Net-area band of a unit type (m², without Freisitz): Σ of the DE-scaled prior targets of the programme
+ * (ProfileView.roomPrior, SD v3 CC BY 4.0, RFC 010); without priors: core.roomSizeM2 (built-in targets).
+ */
+export function netBandOf(t: UnitTypeKey, P: ProfileView): NetBand {
+  const rooms = roomsOf(t);
+  let target = 0;
+  let source: NetBand['source'] = 'priors';
+  for (const ty of deProgramme(rooms)) {
+    const pr = P.roomPrior?.(ty, rooms) ?? null;
+    if (pr && pr.targetM2 > 0) target += pr.targetM2;
+    else {
+      source = 'builtin';
+      target += roomSizeM2(P, ty, rooms).targetM2;
+    }
+  }
+  target = Math.round(target * 10) / 10;
+  return { target, lo: target * (NET_BAND[0] as number), hi: target * (NET_BAND[1] as number), hardMin: target * NET_HARD_UNDER, source };
+}
+/** Beam width per wall position. */
+export const DP_BEAM = 24;
+
+const TYPE_INDEX: Record<UnitTypeKey, number> = { '1Zi': 0, '2Zi': 1, '3Zi': 2, '4Zi': 3, '5Zi': 4 };
+
+interface PathEntry {
+  step: number;
+  spec: SlotSpec;
+  xl: Mm;
+  xr: Mm;
+  type: UnitTypeKey;
+  rects: Rect[];
+  areaEst: M2;
+}
+
+interface State {
+  cost: number;
+  counts: number[];
+  path: PathEntry[];
+  terms: Record<string, number>;
+}
+
+interface Geo {
+  rects: Rect[];
+  axisAreaM2: number;
+}
+
+function kindTypes(spec: SlotSpec): UnitTypeKey[] {
+  switch (spec.role) {
+    case 'Z3M':
+    case 'Z4M':
+      return ['1Zi', '2Zi'];
+    // RFC 022 Giebelspänner: single-aspect south units (Nutzer: einseitig in alle Richtungen außer Norden)
+    case 'MGM':
+      return ['1Zi', '2Zi', '3Zi'];
+    case 'LG':
+      return [...UNIT_TYPE_KEYS];
+    // RFC 023 Laubengang tief (Nutzerskizze 05.11.2026): 2 Zi in the middle (no Zimmer to the gallery), 3 Zi with the
+    // Zimmer column behind the loggia, large units at the gallery ends
+    case 'LGM':
+      return ['2Zi', '3Zi', '4Zi'];
+    case 'LGE':
+      return ['4Zi'];
+    // RFC 024 § 6 Nr. 2: end unit beside an end stair core (gable column below the stair)
+    case 'LGK':
+      return ['3Zi'];
+    // RFC 024 § 6 Nr. 3: unit wrapping an inner stair core (column over the core + day column)
+    case 'LGC':
+      return ['2Zi'];
+    default:
+      return ['2Zi', '3Zi', '4Zi', '5Zi'];
+  }
+}
+
+/** Distance to the axis grid in 125-mm steps: 0,625 m raster plus half weight for the preferred 1,25 m raster. */
+function axisDist(x: Mm): number {
+  const d625 = Math.abs(x - Math.round(x / 625) * 625);
+  const d1250 = Math.abs(x - Math.round(x / 1250) * 1250);
+  return (d625 + 0.5 * d1250) / 125;
+}
+
+function countsKey(c: number[]): string {
+  return c.join(',');
+}
+
+function prune(m: Map<Mm, State[]>): Map<Mm, State[]> {
+  const out = new Map<Mm, State[]>();
+  for (const [x, states] of [...m.entries()].sort((a, b) => a[0] - b[0])) {
+    const best = new Map<string, State>();
+    for (const s of states) {
+      // dedupe by the ordered type sequence (⊇ counts key of §4.5): keeps structurally different mixes in the beam
+      const k = countsKey(s.counts) + '|' + s.path.map((p) => p.type).join(',');
+      const cur = best.get(k);
+      if (!cur || roundScore(s.cost) < roundScore(cur.cost) || (roundScore(s.cost) === roundScore(cur.cost) && sig(s) < sig(cur))) best.set(k, s);
+    }
+    const list = [...best.values()].sort((a, b) => roundScore(a.cost) - roundScore(b.cost) || cmpStr(sig(a), sig(b))).slice(0, DP_BEAM);
+    out.set(x, list);
+  }
+  return out;
+}
+
+function sig(s: State): string {
+  return s.path.map((p) => `${p.type}@${p.xr}`).join(';');
+}
+
+function push(m: Map<Mm, State[]>, x: Mm, s: State): void {
+  const l = m.get(x);
+  if (l) l.push(s);
+  else m.set(x, [s]);
+}
+
+interface Evaluator {
+  layout: FloorLayout;
+  bands: Map<UnitTypeKey, UnitBand>;
+  evalGeo: (si: number, spec: SlotSpec, xl: Mm, xr: Mm) => Geo | null;
+  typesFor: (spec: SlotSpec) => UnitTypeKey[];
+  transition: (si: number, spec: SlotSpec, st: State, xl: Mm, xr: Mm, g: Geo, t: UnitTypeKey) => State | null;
+  finalize: (s: State) => State;
+  kNetOf: (typ: Typology, t: UnitTypeKey) => number;
+}
+
+/** Cost model of the DP (shared by the DP and by partitionCost for brute-force verification). */
+function makeEvaluator(sk: Skeleton, plate: PlateContext, P: ProfileView, mix: MixTarget[], o: PartitionOptions): Evaluator {
+  const layout = buildLayout(sk, plate, P);
+  const bands = new Map<UnitTypeKey, UnitBand>();
+  for (const t of UNIT_TYPE_KEYS) bands.set(t, unitBand(t, P, mix));
+  const netBands = new Map<UnitTypeKey, NetBand>();
+  for (const t of UNIT_TYPE_KEYS) netBands.set(t, netBandOf(t, P));
+  const shares = mixShares(mix);
+  const shareOf = (t: UnitTypeKey) => shares.find((s) => s.type === t)?.share ?? 0;
+  const mixTypes = new Set(shares.map((s) => s.type));
+  const strict = plate.input.preset === 'GefoerdertDE';
+  const kNetOf = (typ: Typology, t: UnitTypeKey) => o.kNet?.[`${typ}|${t}`] ?? DEFAULT_KNET[typ];
+  const armEnds = new Set<Mm>(layout.frames.flatMap((f) => [f.u0, f.u1]));
+  const W = DP_WEIGHTS;
+
+  const geoCache = new Map<string, Geo | null>();
+  const evalGeo = (si: number, spec: SlotSpec, xl: Mm, xr: Mm): Geo | null => {
+    const key = `${si}|${xl}|${xr}`;
+    if (geoCache.has(key)) return geoCache.get(key) as Geo | null;
+    let g: Geo | null = null;
+    const rs = spec.geometry(xl, xr);
+    if (rs && rs.length) {
+      const e = entryContact(rs, layout.circulation, spec.entryFrom ? { kind: spec.entryFrom, minLen: layout.entryMin } : undefined);
+      if (e && e.len >= layout.entryMin) g = { rects: sortRects([...rs]), axisAreaM2: sumArea(rs) / 1e6 };
+    }
+    geoCache.set(key, g);
+    return g;
+  };
+
+  // Nutzer 05.11.2026: 5 Zi only when the mix asks for them explicitly – without that a Drei-/Vierspänner division
+  // is always preferred to a Zweispänner with 5-Zi units (the free pass and the kind fallback never add 5 Zi)
+  // Nutzer 06.11.2026: in the deep-Laubengang middle the 3 Zi and the 4 Zi only where the mix asks for them (the 2 Zi is
+  // the rule, the 4 Zi end unit „eine sehr gute Idee“)
+  const kindTypesAllowed = (spec: SlotSpec): UnitTypeKey[] => kindTypes(spec).filter((t) => (t !== '5Zi' || mixTypes.has('5Zi')) &&
+    (spec.role !== 'LGM' || t === '2Zi' || mixTypes.has(t)));
+  const typesFor = (spec: SlotSpec): UnitTypeKey[] => {
+    const kt = kindTypesAllowed(spec);
+    if (o.freeTypes) return kt;
+    const inter = kt.filter((t) => mixTypes.has(t));
+    return inter.length ? inter : kt;
+  };
+
+  const transition = (si: number, spec: SlotSpec, st: State, xl: Mm, xr: Mm, g: Geo, t: UnitTypeKey): State | null => {
+    if (o.ban?.has(slotBanKey(t, g.rects))) return null;
+    // RFC 023: the width of a deep-Laubengang middle slot decides 2 Zi or 3 Zi (column widths of the patterns)
+    if (spec.role === 'LGM' && !lgDeepMidTypeOk(t, xr - xl)) return null;
+    // RFC 024 § 6 Nr. 3: the 'LGC' slot contains the core and one day column on exactly one side
+    if (spec.role === 'LGC' && spec.coreSpan && (xl > spec.coreSpan[0] || xr < spec.coreSpan[1] || (xl !== spec.coreSpan[0] && xr !== spec.coreSpan[1]))) return null;
+    // Nutzer 06.11.2026: the 4-Zi middle (Zimmer at the gallery behind a recess) only between two units – at a gable the
+    // end unit with the gable column in the gallery strip (LG-4Zi-TIEF-ENDE-b) is the better 4 Zi
+    if (spec.role === 'LGM' && t === '4Zi' && (armEnds.has(xl) || armEnds.has(xr))) return null;
+    // … and not in front of a stair landing (the Zimmer at the gallery needs the open gallery for its window)
+    if (spec.role === 'LGM' && t === '4Zi' && layout.cores.some((c) => c.armId === spec.armId && c.a < xr && c.b > xl)) return null;
+    const ub = bands.get(t) as UnitBand;
+    const a = kNetOf(spec.typology, t) * g.axisAreaM2;
+    const [lo, hi] = ub.band;
+    if (strict && ub.cap !== null && a > ub.cap * (1 + ub.tolerance)) return null;
+    // Phase C: net-area band from the priors – too small for the room programme ⇒ type not assignable
+    const nb = netBands.get(t) as NetBand;
+    const n = NET_PER_AXIS * g.axisAreaM2;
+    if (n < nb.hardMin) return null;
+    const devN = n < nb.lo ? (nb.lo - n) / nb.lo : n > nb.hi ? (n - nb.hi) / nb.hi : 0;
+    // overshoot while a larger allowed type's net band lies closer: that type (or a different partition) instead
+    const largerNet = n > nb.hi && typesFor(spec).some((x) => {
+      if (TYPE_INDEX[x] <= TYPE_INDEX[t]) return false;
+      const xb = netBands.get(x) as NetBand;
+      return n >= xb.hardMin && Math.abs(n - xb.target) < Math.abs(n - nb.target);
+    });
+    const cNet = n > nb.hi
+      ? W.net * devN + W.netOver * devN * devN + (largerNet ? W.oversizeType * W.net * devN : 0)
+      : W.net * devN;
+    const dev = a < lo ? (lo - a) / lo : a > hi ? (a - hi) / hi : 0;
+    // beyond the band tolerance the excess costs twice as much again (review round 1: no 117-m² 3Zi against a 75-m²
+    // cap – prefer the larger type or more units; the synthesizer must not absorb more than ≈ 15 % surplus)
+    const over = a > hi ? Math.max(0, dev - ub.tolerance) : 0;
+    // review round 2: a slot more than the tolerance above the band of t while a larger allowed type has a higher
+    // band ⇒ take the larger type (G1: 112-m² end slots as 4Zi, not as 3Zi against a 75-m² cap with a 59-m² Wohnküche)
+    // (the area estimate k_net·axis area runs low for notched end slots, so the band itself – not band + tolerance –
+    // is the threshold here)
+    const largerFits = a > hi && typesFor(spec).some((x) => TYPE_INDEX[x] > TYPE_INDEX[t] && (bands.get(x) as UnitBand).band[1] > hi);
+    const cBand = W.band * dev + 2 * W.band * over + (largerFits ? W.oversizeType * W.band * dev : 0);
+    const cTarget = (W.target * Math.abs(a - ub.target)) / ub.target;
+    const cAxis = spec.axisWall && !armEnds.has(xr) ? W.axis * axisDist(xr) : 0;
+    let cSym = 0;
+    if (spec.role === 'Z2R' || spec.role === 'Z3R' || spec.role === 'Z4R') {
+      const partnerRole = spec.role === 'Z2R' ? 'Z2L' : spec.role === 'Z3R' ? 'Z3L' : 'Z4L';
+      const p = [...st.path].reverse().find((e) => e.spec.role === partnerRole && e.spec.coreId === spec.coreId);
+      if (p) cSym = (W.sym * Math.abs(xr - xl - (p.xr - p.xl))) / 1250;
+    }
+    // RFC 017 E1 (Nutzer, 02.11.2026): the middle unit of a Dreispänner is a 2 Zi with a bedroom of its own where the
+    // slot takes one – a 1 Zi only as the fallback
+    // Nutzer 03.11.2026 („Wohnungen am Laubengang wenn möglich mit extra Schlafzimmer und durchgestecktem Wohnraum“): a
+    // 1 Zi in a deep Laubengang slot (≥ LG_DEEP_MM, a 10-m-deep one-room flat) only as the fallback, like the Z3 middle
+    const cMid = (spec.role === 'Z3M' || (spec.role === 'LG' && spec.depth >= LG_DEEP_MM)) && t === '1Zi' ? W.mid1Zi : 0;
+    const prev = st.path[st.path.length - 1];
+    const cAdj = prev && prev.spec.armId === spec.armId && prev.type !== t ? W.adj : 0;
+    const counts = [...st.counts];
+    counts[TYPE_INDEX[t]] = (counts[TYPE_INDEX[t]] ?? 0) + 1;
+    const terms = { ...st.terms };
+    terms['band'] = (terms['band'] ?? 0) + cBand;
+    terms['target'] = (terms['target'] ?? 0) + cTarget;
+    terms['axis'] = (terms['axis'] ?? 0) + cAxis;
+    terms['sym'] = (terms['sym'] ?? 0) + cSym;
+    terms['adj'] = (terms['adj'] ?? 0) + cAdj;
+    terms['net'] = (terms['net'] ?? 0) + cNet;
+    if (cMid) terms['mid1Zi'] = (terms['mid1Zi'] ?? 0) + cMid;
+    return {
+      cost: st.cost + cBand + cTarget + cAxis + cSym + cAdj + cNet + cMid,
+      counts,
+      path: [...st.path, { step: si, spec, xl, xr, type: t, rects: g.rects, areaEst: Math.round(a * 10) / 10 }],
+      terms,
+    };
+  };
+
+  const finalize = (s: State): State => {
+    const n = s.path.length;
+    let l1 = 0;
+    for (const t of UNIT_TYPE_KEYS) l1 += Math.abs((s.counts[TYPE_INDEX[t]] ?? 0) / n - shareOf(t));
+    const cMix = W.mix * l1 * n;
+    return { ...s, cost: s.cost + cMix, terms: { ...s.terms, mix: cMix } };
+  };
+  return { layout, bands, evalGeo, typesFor, transition, finalize, kNetOf };
+}
+
+const EMPTY_STATE: State = { cost: 0, counts: [0, 0, 0, 0, 0], path: [], terms: {} };
+
+/**
+ * Cost of one explicit assignment (one right wall + type per slot, in DP order), or null if infeasible. Used to
+ * verify DP optimality by brute force (module-contracts §4.6 tests).
+ */
+export function partitionCost(sk: Skeleton, plate: PlateContext, P: ProfileView, mix: MixTarget[], o: PartitionOptions, choice: readonly { xr: Mm; type: UnitTypeKey }[]): number | null {
+  const ev = makeEvaluator(sk, plate, P, mix, o);
+  let st: State = EMPTY_STATE;
+  let x: Mm = (ev.layout.steps[0] as Step | undefined)?.start ?? 0;
+  let ci = 0;
+  for (let si = 0; si < ev.layout.steps.length; si++) {
+    const step = ev.layout.steps[si] as Step;
+    const spec = step.spec;
+    let first = true;
+    for (;;) {
+      const c = choice[ci++];
+      if (!c) return null;
+      const xl = first && step.start !== undefined ? step.start : x;
+      first = false;
+      const isEnd = step.type === 'repeat' && (c.xr === step.end || (step.ends ?? []).includes(c.xr));
+      const allowed = step.type === 'one' ? step.walls.includes(c.xr) : step.inner.includes(c.xr) || isEnd;
+      if (!allowed || !ev.typesFor(spec).includes(c.type)) return null;
+      if (spec.minW > 0 && (c.xr - xl < spec.minW || c.xr - xl > spec.maxW)) return null;
+      const g = ev.evalGeo(si, spec, xl, c.xr);
+      if (!g) return null;
+      const ns = ev.transition(si, spec, st, xl, c.xr, g, c.type);
+      if (!ns) return null;
+      st = ns;
+      x = c.xr;
+      if (step.type === 'one' || isEnd) break;
+    }
+  }
+  if (ci !== choice.length) return null;
+  return roundScore(ev.finalize(st).cost);
+}
+
+/** S4: slot partitions of a skeleton (Top-K distinct by type sequence and walls rounded to 0,625 m). */
+/** Partitions examined for an admissible Brandwand line (RFC 018 §1) – a bounded scan of the DP finals. */
+const FIREWALL_SCAN = 200;
+
+/** Brandwand needed on this plate (plain L longer than law.brandwand.innerFirewallMaxSpacing)? */
+function fireWallNeed(plate: PlateContext, P: ProfileView): { minDist: Mm; maxSpacing: Mm } | null {
+  const bw = P.tryGet('law.brandwand');
+  if (!bw || !lArms(plate)) return null;
+  const maxSpacing = mm(bw.innerFirewallMaxSpacing);
+  return plateAxisLength(plate) > maxSpacing ? { minDist: mm(bw.innerCornerMinDistance), maxSpacing } : null;
+}
+
+export function partitionSkeleton(sk: Skeleton, plate: PlateContext, P: ProfileView, mix: MixTarget[], o: PartitionOptions): { partitions: SlotPartition[]; rejections: Rejection[] } {
+  const rejections: Rejection[] = [];
+  const { layout, bands, evalGeo, typesFor, transition, finalize, kNetOf } = makeEvaluator(sk, plate, P, mix, o);
+  if (!layout.steps.length) {
+    rejections.push(rejection('segmentDP', sk.key, 'A-03', 'Skelett ohne Wohnungsplätze'));
+    return { partitions: [], rejections };
+  }
+  const firstStart = (layout.steps[0] as Step).start ?? 0;
+  let beam = new Map<Mm, State[]>([[firstStart, [EMPTY_STATE]]]);
+  for (let si = 0; si < layout.steps.length && beam.size; si++) {
+    const step = layout.steps[si] as Step;
+    const spec = step.spec;
+    const types = typesFor(spec);
+    if (step.type === 'one') {
+      const next = new Map<Mm, State[]>();
+      for (const [x, states] of beam) {
+        const xl = step.start ?? x;
+        for (const xr of step.walls) {
+          if (xr <= xl && spec.minW > 0) continue;
+          if (spec.minW > 0 && (xr - xl < spec.minW || xr - xl > spec.maxW)) continue;
+          const g = evalGeo(si, spec, xl, xr);
+          if (!g) continue;
+          for (const st of states) for (const t of types) {
+            const ns = transition(si, spec, st, xl, xr, g, t);
+            if (ns) push(next, xr, ns);
+          }
+        }
+      }
+      beam = prune(next);
+    } else {
+      const endMap = new Map<Mm, State[]>();
+      // RFC 024 § 6 Nr. 3: in the deep Laubengang a run of middle units may be empty (end unit next to the unit around
+      // an inner core)
+      if (spec.role === 'LGM' && step.ends?.length) for (const [x, states] of beam) if (step.ends.includes(x)) for (const st of states) push(endMap, x, st);
+      let frontier = beam;
+      for (let it = 0; it < step.max && frontier.size; it++) {
+        const nf = new Map<Mm, State[]>();
+        for (const [x, states] of frontier) {
+          const xl = it === 0 && step.start !== undefined ? step.start : x;
+          // RFC 023: a repeat may end at one of several walls (`ends`, the left wall of an L-shaped end slot)
+          const endSet = step.ends?.length ? step.ends : [step.end];
+          const cands = [...step.inner.filter((p) => p > xl && !endSet.includes(p)), ...endSet.filter((p) => p > xl)];
+          for (const xr of cands) {
+            const w = xr - xl;
+            if (w < spec.minW || w > spec.maxW) continue;
+            const g = evalGeo(si, spec, xl, xr);
+            if (!g) continue;
+            for (const st of states) for (const t of types) {
+              const ns = transition(si, spec, st, xl, xr, g, t);
+              if (ns) push(endSet.includes(xr) ? endMap : nf, xr, ns);
+            }
+          }
+        }
+        frontier = prune(nf);
+      }
+      beam = prune(endMap);
+    }
+  }
+
+  const finals: State[] = [];
+  for (const states of beam.values()) for (const s of states) finals.push(finalize(s));
+  finals.sort((a, b) => roundScore(a.cost) - roundScore(b.cost) || cmpStr(sig(a), sig(b)));
+  // RFC 018 §1 (§ 30 Abs. 6 SächsBO / Art. 28 Abs. 6 BayBO): on a Winkelbau that needs an inner Brandwand, partitions
+  // with an admissible Brandwand line ≥ 5 m from the inner corner (core/fireWall) come first – the others stay as
+  // fallback (the fensterlose Eckwand is decided only by the windows of the detailed floor)
+  const fw = fireWallNeed(plate, P);
+  if (fw) {
+    const okByState = new Map<State, boolean>();
+    const kNet0: Record<string, number> = {};
+    for (const s of finals.slice(0, FIREWALL_SCAN)) {
+      const part = toPartition(sk, plate, P, layout, s, 0, o.pass, kNet0, bands);
+      const cuts = fireWallCuts(plate, part.slots.map((sl) => sl.rects), sk.cores.map((c) => [c.rect]), sk.circulation.map((c) => c.rect), [], fw.maxSpacing);
+      okByState.set(s, (cuts[0]?.d ?? -1) >= fw.minDist - 50);
+    }
+    if ([...okByState.values()].some(Boolean)) {
+      const rank = (s: State) => (okByState.get(s) ? 0 : 1);
+      finals.sort((a, b) => rank(a) - rank(b) || roundScore(a.cost) - roundScore(b.cost) || cmpStr(sig(a), sig(b)));
+    } else {
+      rejections.push(rejection('segmentDP', sk.key, 'LBO-BRANDWAND-ECKE', `Keine Aufteilung mit Brandwand ≥ ${fmtM(fw.minDist)} von der Innenecke (je Abschnitt ein Treppenhaus, Abschnitte ≤ ${fmtM(fw.maxSpacing)})`));
+    }
+  }
+  const chosen: State[] = [];
+  const seen = new Set<string>();
+  const keyOf = (s: State) => s.path.map((p) => p.type).join() + '|' + s.path.map((p) => Math.round(p.xr / 625)).join();
+  // diversity first: the best partition of every distinct unit-type multiset (a mix that is slightly off the target
+  // can still be the only one whose units are derivable), then the remaining best ones
+  const multisets = new Set<string>();
+  for (const s of finals) {
+    const ms = s.path.map((p) => p.type).sort().join();
+    if (multisets.has(ms)) continue;
+    multisets.add(ms);
+    seen.add(keyOf(s));
+    chosen.push(s);
+    if (chosen.length >= o.K) break;
+  }
+  for (const s of finals) {
+    if (chosen.length >= o.K) break;
+    const k = keyOf(s);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    chosen.push(s);
+  }
+  chosen.sort((a, b) => roundScore(a.cost) - roundScore(b.cost) || cmpStr(sig(a), sig(b)));
+  if (!chosen.length) {
+    rejections.push(
+      rejection('segmentDP', sk.key, 'A-04', 'Keine zulässige Wohnungsaufteilung: Mindestbreiten, Eingänge am Podest oder Förderband nicht erfüllbar', {
+        measured: layout.steps.length,
+      }),
+    );
+    return { partitions: [], rejections };
+  }
+
+  // k_net table used
+  const typologies = [...new Set(Object.values(sk.typologyByArm))].sort(cmpStr);
+  const kNet: Record<string, number> = {};
+  for (const typ of typologies) for (const t of UNIT_TYPE_KEYS) kNet[`${typ}|${t}`] = kNetOf(typ, t);
+
+  const partitions = chosen.map((s, k) => toPartition(sk, plate, P, layout, s, k, o.pass, kNet, bands));
+  return { partitions, rejections };
+}
+
+function mirrorRects(rs: Rect[], axis: 'x' | 'y', sum: Mm): Rect[] {
+  return sortRects(rs.map((r) => (axis === 'x' ? { x0: sum - r.x1, y0: r.y0, x1: sum - r.x0, y1: r.y1 } : { x0: r.x0, y0: sum - r.y1, x1: r.x1, y1: sum - r.y0 })));
+}
+
+function sameRects(a: Rect[], b: Rect[]): boolean {
+  return a.length === b.length && a.every((r, i) => {
+    const q = b[i] as Rect;
+    return r.x0 === q.x0 && r.y0 === q.y0 && r.x1 === q.x1 && r.y1 === q.y1;
+  });
+}
+
+/** RFC 022: contact with the end face of a corridor (the side across its long axis), if a slot rect has one. */
+function endFaceEntry<E extends { seg: Segment; len: Mm; circ: CirculationSpace; rectIndex: number }>(rects: readonly Rect[], circ: readonly CirculationSpace[], e0: E): E | null {
+  for (const c of circ) {
+    if (c.kind !== 'CORRIDOR') continue;
+    const horiz = c.rect.x1 - c.rect.x0 >= c.rect.y1 - c.rect.y0;
+    for (let i = 0; i < rects.length; i++) {
+      const s = sharedSegment(rects[i] as Rect, c.rect);
+      if (!s) continue;
+      const vertical = s.a.x === s.b.x;
+      if (vertical !== horiz) continue;
+      const len = Math.abs(s.b.x - s.a.x) + Math.abs(s.b.y - s.a.y);
+      if (len > 0) return { ...e0, seg: s, len, circ: c, rectIndex: i };
+    }
+  }
+  return null;
+}
+
+/** RFC 022: the entrance segment cut to `max`, kept at the end nearer the core centre. */
+function clipEntry(seg: Segment, max: Mm, core: Rect): Segment {
+  const horiz = seg.a.y === seg.b.y;
+  const lo = horiz ? Math.min(seg.a.x, seg.b.x) : Math.min(seg.a.y, seg.b.y);
+  const hi = horiz ? Math.max(seg.a.x, seg.b.x) : Math.max(seg.a.y, seg.b.y);
+  if (hi - lo <= max) return seg;
+  const cc = horiz ? (core.x0 + core.x1) / 2 : (core.y0 + core.y1) / 2;
+  const [a, b] = Math.abs(cc - hi) <= Math.abs(cc - lo) ? [hi - max, hi] : [lo, lo + max];
+  return horiz ? { a: { x: a, y: seg.a.y }, b: { x: b, y: seg.a.y } } : { a: { x: seg.a.x, y: a }, b: { x: seg.a.x, y: b } };
+}
+
+function toPartition(
+  sk: Skeleton, plate: PlateContext, P: ProfileView, layout: FloorLayout, s: State, k: number, pass: 1 | 2,
+  kNet: Record<string, number>, bands: Map<UnitTypeKey, UnitBand>,
+): SlotPartition {
+  const half = wallHalfOf(P);
+  const slots: Slot[] = s.path.map((p, i) => {
+    const rects = sortRects([...p.rects]);
+    const bbox = bboxOf(rects);
+    const e0 = entryContact(rects, layout.circulation, p.spec.entryFrom ? { kind: p.spec.entryFrom, minLen: layout.entryMin } : undefined);
+    if (!e0) throw new RangeError('Slot ohne Eingang (DP-Invariante verletzt)');
+    const core = sk.cores.find((c) => c.id === p.spec.coreId);
+    const end = p.spec.entryEnd ? endFaceEntry(rects, layout.circulation, e0) : null;
+    const e = end ?? (p.spec.entryMax && core ? { ...e0, seg: clipEntry(e0.seg, p.spec.entryMax, core.rect) } : e0);
+    const side = sideOfSegment(rects[e.rectIndex] as Rect, e.seg);
+    const iv = segInterval(e.seg);
+    const off = side === 'S' || side === 'N' ? bbox.x0 : bbox.y0;
+    const facadeIds = [...new Set(rects.flatMap((r) => (['S', 'N', 'W', 'E'] as const).flatMap((sd) => facadesOnRectSide(plate.facades, half, r, sd))))].sort(cmpStr);
+    const ub = bands.get(p.type) as UnitBand;
+    return {
+      id: makeId('slot', i),
+      index: i,
+      armId: p.spec.armId,
+      unitType: p.type,
+      kind: p.spec.kind,
+      rects,
+      bbox,
+      entry: { side, interval: { lo: iv.lo - off, hi: iv.hi - off }, from: e.circ.id, local: { a: { ...e.seg.a }, b: { ...e.seg.b } } },
+      facadeIds,
+      partyNeighbourSlotIds: [],
+      targetArea: ub.target,
+      areaBand: [ub.band[0], ub.band[1]],
+      areaEstimate: p.areaEst,
+    };
+  });
+  // party neighbours
+  for (let i = 0; i < slots.length; i++) {
+    for (let j = i + 1; j < slots.length; j++) {
+      const a = slots[i] as Slot;
+      const b = slots[j] as Slot;
+      const touch = a.rects.some((r) => b.rects.some((q) => sharedSegment(r, q) !== null));
+      if (touch) {
+        a.partyNeighbourSlotIds.push(b.id);
+        b.partyNeighbourSlotIds.push(a.id);
+      }
+    }
+  }
+  for (const sl of slots) sl.partyNeighbourSlotIds.sort(cmpStr);
+  // mirrored pairs around a core (left ↔ right of the same core)
+  for (let i = 0; i < s.path.length; i++) {
+    const p = s.path[i] as PathEntry;
+    if (p.spec.role !== 'Z2R' && p.spec.role !== 'Z3R' && p.spec.role !== 'Z4R') continue;
+    const li = s.path.findIndex((q) => q.spec.coreId === p.spec.coreId && q.spec.role === (p.spec.role === 'Z2R' ? 'Z2L' : p.spec.role === 'Z3R' ? 'Z3L' : 'Z4L'));
+    const l = s.path[li];
+    const core = sk.cores.find((c) => c.id === p.spec.coreId);
+    const frame = layout.frames.find((f) => f.id === p.spec.armId);
+    if (!l || !core || !frame || l.type !== p.type) continue;
+    const sum = frame.axis === 'x' ? core.rect.x0 + core.rect.x1 : core.rect.y0 + core.rect.y1;
+    if (sameRects(mirrorRects(l.rects, frame.axis, sum), sortRects([...p.rects]))) (slots[i] as Slot).mirrorOfSlotId = (slots[li] as Slot).id;
+  }
+  const mixCounts: Partial<Record<UnitTypeKey, number>> = {};
+  for (const sl of slots) mixCounts[sl.unitType] = (mixCounts[sl.unitType] ?? 0) + 1;
+  const costTerms: Record<string, number> = {};
+  for (const key of Object.keys(s.terms).sort()) costTerms[key] = roundScore(s.terms[key] as number);
+  const signature = s.path.map((p) => `${p.type}@${p.xr}`).join(';');
+  const id: Id = makeId('part', hashHex([sk.key, pass, signature]));
+  const desc = slots.map((sl) => `${sl.unitType} (≈ ${fmtM2(sl.areaEstimate, 0)})`).join(' | ');
+  return {
+    id,
+    skeletonId: sk.id,
+    pass,
+    kNet: { ...kNet },
+    slots,
+    mixCounts,
+    cost: roundScore(s.cost),
+    costTerms,
+    trace: [
+      trace('segmentDP', pass === 1 ? 'PARTITION' : 'PARTITION_PASS2', `Partition ${k + 1}${pass === 2 ? ' (Pass 2, kalibriertes k_net)' : ''}: ${desc}; globale DP über alle Trennwandlagen`, ['A-04', 'D-09'], {
+        rank: k + 1, slots: slots.length, cost: roundScore(s.cost), rooms: slots.reduce((a, sl) => a + roomsOf(sl.unitType), 0),
+      }),
+    ],
+  };
+}
+
+/** S13: median WoFlV / axis area per '<typology>|<unitType>' (rounded to 1e-4). */
+export function calibrateKNet(samples: { typology: Typology; unitType: UnitTypeKey; axisAreaM2: M2; woflvM2: M2 }[]): Record<string, number> {
+  const groups = new Map<string, number[]>();
+  for (const s of samples) {
+    if (!(s.axisAreaM2 > 0) || !(s.woflvM2 > 0)) continue;
+    const k = `${s.typology}|${s.unitType}`;
+    const l = groups.get(k);
+    const r = s.woflvM2 / s.axisAreaM2;
+    if (l) l.push(r);
+    else groups.set(k, [r]);
+  }
+  const out: Record<string, number> = {};
+  for (const k of [...groups.keys()].sort(cmpStr)) {
+    const v = (groups.get(k) as number[]).sort((a, b) => a - b);
+    const n = v.length;
+    const med = n % 2 ? (v[(n - 1) / 2] as number) : ((v[n / 2 - 1] as number) + (v[n / 2] as number)) / 2;
+    out[k] = Math.round(med * 1e4) / 1e4;
+  }
+  return out;
+}

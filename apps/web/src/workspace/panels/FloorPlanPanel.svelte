@@ -1,0 +1,389 @@
+<script lang="ts">
+  // Schritt „Grundrisse“ (Redesign 2026-11-09): Gebäude und Geschoss wählen, Wohnungsteilung lesen und neu aufteilen,
+  // Raumzonierung (Stufe 1) prüfen. Vorbereitet, Technik folgt: Möblierung, WoFlV, Tageslicht, Fassade, PDF/DXF.
+  import Icon from '../../components/ui/Icon.svelte';
+  import Glyph, { unitRooms } from '../../components/ui/Glyph.svelte';
+  import Button from '../../components/ui/Button.svelte';
+  import Toggle from '../../components/ui/Toggle.svelte';
+  import Disclosure from '../../components/ui/Disclosure.svelte';
+  import { getWorkspace } from '../../lib/workspace/context';
+  import { objectLabel } from '../../lib/workspace/factory';
+  import { extractFloor, roomSchema, unitFloors, type Issue } from '../../lib/workspace/floorPlan';
+  import { plan } from '../../lib/workspace/planState.svelte';
+  import { unitTypeColor } from '../../lib/scene/SceneView';
+  import { DEFAULT_UNIT_DISTRIBUTION } from '../../lib/far';
+  import { deepClone, formatNumber } from '../../lib/util/math';
+  import { tooltip } from '../../lib/actions/tooltip';
+  import type { BuildingObject } from '../../lib/types';
+  import { t } from '../../lib/i18n/index.svelte';
+
+  const ws = getWorkspace();
+  const buildings = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && o.detailing.type === 'detailed'));
+  const building = $derived.by(() => {
+    const s = ws.selected;
+    if (s && s.type === 'building' && s.detailing.type === 'detailed') return s as BuildingObject;
+    return buildings.find((b) => b.id === plan.buildingId) ?? buildings[0];
+  });
+  $effect(() => {
+    if (building && plan.buildingId !== building.id) {
+      plan.buildingId = building.id;
+      plan.unitKey = null;
+    }
+  });
+  const floors = $derived(building ? unitFloors(building) : []);
+  $effect(() => {
+    if (floors.length && !floors.includes(plan.floor)) plan.floor = floors[Math.min(1, floors.length - 1)];
+  });
+  const fp = $derived(building ? extractFloor(building, plan.floor) : null);
+  const order = $derived(ws.unitAreaSpans.map((a) => a.name));
+
+  const mix = $derived.by(() => {
+    const m = new Map<string, { n: number; nia: number }>();
+    for (const u of fp?.units ?? []) {
+      const e = m.get(u.type) ?? { n: 0, nia: 0 };
+      e.n++;
+      e.nia += u.nia;
+      m.set(u.type, e);
+    }
+    return [...m.entries()].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+  });
+  const totalNia = $derived((fp?.units ?? []).reduce((s, u) => s + u.nia, 0));
+  const schemas = $derived(fp ? fp.units.map((u) => ({ u, s: roomSchema(u, fp) })) : []);
+  const issues = $derived(schemas.filter((x) => x.s && x.s.issues.length));
+  const free = $derived(schemas.filter((x) => !x.s).length);
+  const unit = $derived(fp?.units.find((u) => u.key === plan.unitKey) ?? null);
+  const unitSchema = $derived(unit && fp ? roomSchema(unit, fp) : null);
+
+  const floorLabel = (f: number) => (f === 0 ? t('GF') : t('{n}. fl.', { n: f }));
+  const busy = $derived(ws.computing === 'building');
+  const issueText = (i: Issue) =>
+    i.kind === 'facade' ? t('no facade') : i.kind === 'width' ? t('{room} {w} m wide', { room: t(i.room ?? ''), w: formatNumber(i.value ?? 0, 2) }) : t('{room} {a} m²', { room: t(i.room ?? ''), a: formatNumber(i.value ?? 0, 1) });
+
+  async function redivide() {
+    if (!building) return;
+    const b = deepClone($state.snapshot(building) as BuildingObject);
+    await ws.regenerateBuilding(b, {
+      changedParameter: 'unit_mix',
+      targetUnitDistribution: { targetDistribution: building.targets?.targetUnitDistribution?.targetDistribution ?? DEFAULT_UNIT_DISTRIBUTION }
+    });
+  }
+</script>
+
+{#snippet soon(icon: string, label: string, hint: string)}
+  <div class="soon" use:tooltip={{ text: label, description: hint, placement: 'right' }}>
+    <Icon name={icon} size={16} />
+    <span class="soon-label">{label}</span>
+    <span class="soon-badge">{t('soon')}</span>
+  </div>
+{/snippet}
+
+{#if !building}
+  <div class="empty">
+    <div class="picto" aria-hidden="true"><Icon name="step-plans" size={44} strokeWidth={1.2} /></div>
+    <p class="empty-title">{t('No unit division yet')}</p>
+    <p class="empty-text">{t('Generate buildings in the massing step – their unit division is the base for the floor plans.')}</p>
+    <Button variant="primary" size="small" icon="step-design" onclick={() => ws.setStep('design')}>{t('To massing')}</Button>
+  </div>
+{:else}
+  {#if buildings.length > 1}
+    <div class="chips" role="radiogroup" aria-label={t('Building')}>
+      {#each buildings as b (b.id)}
+        <button role="radio" aria-checked={b.id === building.id} class:on={b.id === building.id} onclick={() => ((plan.buildingId = b.id), ws.selectedId === b.id || (ws.selectedId = null))}>{objectLabel(b)}</button>
+      {/each}
+    </div>
+  {/if}
+
+  <div class="floor-head">
+    <span class="hk-group-title">{t('Floor')}</span>
+    <button class="sheet-toggle" aria-pressed={plan.sheet} onclick={() => plan.setSheet(!plan.sheet)} use:tooltip={{ text: plan.sheet ? t('Show 3D model') : t('Show plan'), placement: 'top' }}>
+      <Icon name={plan.sheet ? 'cube' : 'step-plans'} size={15} />{plan.sheet ? '3D' : t('Plan')}
+    </button>
+  </div>
+  {#if floors.length}
+    <div class="floors" role="radiogroup" aria-label={t('Floor')}>
+      {#each floors as f (f)}
+        <button role="radio" aria-checked={plan.floor === f} class:on={plan.floor === f} onclick={() => ((plan.floor = f), (plan.unitKey = null))}>{floorLabel(f)}</button>
+      {/each}
+    </div>
+  {:else}
+    <p class="hint">{t('This building has no apartments yet.')}</p>
+  {/if}
+
+  <!-- unit division of this floor -->
+  <div class="group">
+    <div class="row-head">
+      <span class="hk-group-title">{t('Unit division')}</span>
+      <span class="sum"><span class="hk-num">{fp?.units.length ?? 0}</span> {t('units')} · <span class="hk-num">{formatNumber(totalNia, 0)}</span> <span class="hk-unit">m²</span></span>
+    </div>
+    <ul class="mix">
+      {#each mix as [type, e] (type)}
+        <li>
+          <Glyph kind="unit" value={unitRooms(type)} color={unitTypeColor(type, order)} size={22} />
+          <span class="mix-name">{t(type)}</span>
+          <span class="mix-n hk-num">{e.n}×</span>
+          <span class="mix-a"><span class="hk-num">Ø {formatNumber(e.nia / e.n, 0)}</span> <span class="hk-unit">m²</span></span>
+        </li>
+      {/each}
+    </ul>
+    <Button size="small" icon="refresh" stretch loading={busy} disabled={ws.readOnly || building.footprint.type !== 'polyline'} onclick={redivide}>{t('Divide again')}</Button>
+  </div>
+
+  {#if unit}
+    <div class="unit-card">
+      <div class="row-head">
+        <span class="unit-title"><span class="dot" style:background={unitTypeColor(unit.type, order)}></span>{t(unit.type)}</span>
+        <span class="sum"><span class="hk-num">{formatNumber(unit.nia, 1)}</span> <span class="hk-unit">m² {t('NIA')}</span></span>
+      </div>
+      {#if unitSchema}
+        <ul class="rooms">
+          {#each unitSchema.rooms as r, i (i)}
+            <li class:bad={!r.ok}>
+              <Icon name={r.ok ? 'check' : 'alert'} size={13} />
+              <span class="room-name">{t(r.label)}</span>
+              <span class="hk-num">{formatNumber(r.area, 1)}</span><span class="hk-unit">m²</span>
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <p class="hint">{t('Free-form unit (corner/L): room zoning follows with the floor plan generator.')}</p>
+      {/if}
+    </div>
+  {/if}
+
+  <div class="rules">
+    <Disclosure id="fp-rooms" icon="units" title={t('Floor plans')} summary={plan.layers.rooms ? t('Room zoning') : t('Off')}>
+      <div class="opt"><span>{t('Room zoning (schematic)')}</span><Toggle checked={plan.layers.rooms} label={t('Room zoning (schematic)')} hideLabel onchange={(v) => (plan.layers.rooms = v)} /></div>
+      <div class="opt"><span>{t('Room labels')}</span><Toggle checked={plan.layers.labels} label={t('Room labels')} hideLabel onchange={(v) => (plan.layers.labels = v)} /></div>
+      {@render soon('furniture', t('Furniture'), t('Standard furniture with movement areas (DIN 18040 optional).'))}
+      {@render soon('dimension', t('Dimensions'), t('Axes, room and wall dimensions.'))}
+    </Disclosure>
+
+    <Disclosure id="fp-quality" icon="step-check" title={t('Quality')} summary={issues.length ? t('{n} to check', { n: issues.length }) : t('OK')} tone={issues.length ? 'warn' : 'default'}>
+      {#if issues.length}
+        <ul class="issues">
+          {#each issues as x (x.u.key)}
+            <li><button onclick={() => (plan.unitKey = x.u.key)}><span class="dot" style:background={unitTypeColor(x.u.type, order)}></span>{t(x.u.type)} · {x.s!.issues.map(issueText).join(', ')}</button></li>
+          {/each}
+        </ul>
+      {:else}
+        <p class="hint">{t('Minimum widths and areas met in all zoned units.')}</p>
+      {/if}
+      {#if free}<p class="hint">{t('{n} free-form units are not zoned yet.', { n: free })}</p>{/if}
+      {@render soon('daylight', t('Daylight per unit'), t('Daylight and direct sun per unit and room, from the sun simulation.'))}
+    </Disclosure>
+
+    <Disclosure id="fp-areas" icon="chart" title={t('Areas')} summary={`${formatNumber(totalNia, 0)} m² ${t('NIA')}`}>
+      <div class="opt"><span>{t('Net floor area (engine)')}</span><span><span class="hk-num">{formatNumber(totalNia, 0)}</span> <span class="hk-unit">m²</span></span></div>
+      {@render soon('area', t('Living area (WoFlV)'), t('Room areas, balconies ¼ / ½, wall deductions – per unit and as a list.'))}
+    </Disclosure>
+
+    <Disclosure id="fp-output" icon="download" title={t('Output')} summary="SVG · DXF · PDF">
+      <p class="hint">{t('SVG and DXF of this building: in the plan, top right. PDF sheet and lists: step "Review" → presentation sheets and export.')}</p>
+      {@render soon('facade', t('Facade from floor plan'), t('Windows and balconies from the rooms back to the 3D model (LOD 300).'))}
+    </Disclosure>
+  </div>
+{/if}
+
+<style>
+  .empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 40px 12px;
+    gap: 8px;
+  }
+  .picto {
+    width: 88px;
+    height: 88px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--ui-accent-soft);
+    color: var(--ui-accent);
+    margin-bottom: 8px;
+  }
+  .empty-title {
+    font-size: var(--ui-fs-3);
+    font-weight: 600;
+    color: var(--ui-text);
+  }
+  .empty-text {
+    font-size: var(--ui-fs-2);
+    color: var(--ui-text-2);
+    max-width: 30ch;
+    margin-bottom: 10px;
+  }
+  .chips,
+  .floors {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 14px;
+  }
+  .chips button {
+    font-size: var(--ui-fs-1);
+    padding: 4px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--ui-line);
+    color: var(--ui-text-2);
+  }
+  .floors button {
+    min-width: 38px;
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 8px;
+    border: 1px solid var(--ui-line);
+    font-size: var(--ui-fs-2);
+    font-variant-numeric: tabular-nums;
+    color: var(--ui-text-2);
+  }
+  .chips button.on,
+  .floors button.on {
+    border-color: var(--ui-accent-line);
+    background: var(--ui-accent-soft);
+    color: var(--ui-accent-ink);
+    font-weight: 600;
+  }
+  .floor-head,
+  .row-head,
+  .opt {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .floor-head {
+    margin-bottom: 8px;
+  }
+  .opt {
+    font-size: var(--ui-fs-2);
+    color: var(--ui-text);
+  }
+  .sheet-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: var(--ui-fs-1);
+    font-weight: 600;
+    color: var(--ui-text-2);
+    padding: 3px 8px;
+    border-radius: 7px;
+    border: 1px solid var(--ui-line);
+  }
+  .sheet-toggle:hover {
+    color: var(--ui-text);
+    border-color: var(--ui-line-strong);
+  }
+  .group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .sum {
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  .mix,
+  .rooms,
+  .issues {
+    list-style: none;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .mix li {
+    display: grid;
+    grid-template-columns: 12px 1fr auto 5.5rem;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--ui-fs-2);
+    color: var(--ui-text);
+    padding: 3px 0;
+  }
+  .mix-n {
+    color: var(--ui-text-2);
+  }
+  .mix-a {
+    text-align: right;
+  }
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    display: inline-block;
+    flex-shrink: 0;
+    box-shadow: inset 0 0 0 1px rgba(27, 24, 24, 0.12);
+  }
+  .unit-card {
+    padding: 12px;
+    border-radius: var(--ui-r);
+    background: var(--ui-sunken);
+    margin-bottom: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .unit-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: var(--ui-fs-2);
+    font-weight: 600;
+    color: var(--ui-text);
+  }
+  .rooms li {
+    display: grid;
+    grid-template-columns: 14px 1fr auto auto;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--ui-fs-2);
+    color: var(--ui-text);
+  }
+  .rooms li :global(.icon) {
+    color: var(--ui-ok);
+  }
+  .rooms li.bad,
+  .rooms li.bad :global(.icon) {
+    color: var(--ui-warn);
+  }
+  .issues button {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    text-align: left;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-warn);
+    padding: 3px 0;
+  }
+  .rules {
+    border-bottom: 1px solid var(--ui-line);
+  }
+  .hint {
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+    line-height: 1.4;
+  }
+  .soon {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-fs-2);
+    cursor: default;
+  }
+  .soon-label {
+    flex: 1;
+  }
+  .soon-badge {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    padding: 1px 6px;
+    border-radius: 999px;
+    border: 1px dashed var(--ui-line-strong);
+    color: var(--ui-text-2);
+  }
+</style>

@@ -1,0 +1,28 @@
+import http from 'node:http';
+import { closeContext, createApp, createContext } from './app.js';
+import { loadEngine } from './engine.js';
+import { attachSocket } from './socket.js';
+
+const ctx = createContext();
+const app = createApp(ctx);
+const server = http.createServer(app);
+attachSocket(server, ctx);
+
+if (ctx.cfg.jwtSecret === 'plotra-dev-secret-change-me') {
+  console.warn('[api] JWT_SECRET not set – using the development default');
+}
+
+server.listen(ctx.cfg.port, async () => {
+  const engine = await loadEngine();
+  console.log(`[api] listening on http://localhost:${ctx.cfg.port}/api (socket.io path /api-event)`);
+  console.log(`[api] database ${ctx.cfg.dbPath}`);
+  console.log(`[api] @plotra/engine ${engine ? 'loaded' : 'NOT available – compute endpoints answer 503 until packages/engine is built'}`);
+});
+
+const shutdown = () => {
+  server.close();
+  closeContext(ctx);
+  process.exit(0);
+};
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

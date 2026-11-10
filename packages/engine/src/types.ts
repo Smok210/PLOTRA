@@ -1,0 +1,519 @@
+/**
+ * Public types of @plotra/engine.
+ * All coordinates are local metres ({x,y}) relative to Evaluation.referencePoint.
+ */
+
+export interface Point2 {
+  x: number;
+  y: number;
+}
+
+export interface Point3 extends Point2 {
+  z: number;
+}
+
+export interface Transformation2D {
+  position: Point2;
+  /** Rotation in degrees, counter-clockwise (assumption, see README). */
+  rotation: number;
+}
+
+export interface Transformation3D {
+  position: Point2 & { z?: number };
+  rotation: number;
+}
+
+export interface PolygonFootprint {
+  type: 'polygon';
+  polygon: Point2[];
+}
+
+export type Alignment = 'left' | 'center' | 'right';
+
+export interface PolylineFootprint {
+  type: 'polyline';
+  points: Point2[];
+  width: number;
+  alignment: Alignment;
+}
+
+export type Footprint = PolygonFootprint | PolylineFootprint;
+
+export type Roof =
+  | { type: 'flat' }
+  | { type: 'gable'; angle: number; rotated: boolean }
+  | { type: 'truncatedGable'; angle: number; capHeight: number; rotated: boolean }
+  | { type: 'monopitch'; angle: number; flipped: boolean };
+
+export interface Block {
+  centerline: Point2[];
+  typologyId: string;
+  variantId: string;
+  numberOfFloors: number;
+  floorsBelowLevelZero: number;
+  firstFloorHeight: number;
+  floorHeight: number;
+  isFlipped: boolean | null;
+  isMirrored: boolean | null;
+  zOffset: number;
+  floorFunctionIds: string[];
+  roof?: Roof;
+  /**
+   * Sides of the block covered by an abutting building part up to that many storeys (point tower next to a
+   * lower wing) – those storeys get a plan whose units all keep a free facade. Sides in strip terms: x0 = start, x1 =
+   * end of the centreline, y0 = right, y1 = left of it.
+   */
+  coveredSides?: { side: 'x0' | 'x1' | 'y0' | 'y1'; floors: number }[];
+}
+
+export type MeshType = 'block-volume' | 'staircase' | 'commercial' | 'apartment' | 'GFA' | 'GIA' | 'NIA';
+
+export interface MeshProperties {
+  type: MeshType;
+  grossFloorArea: number;
+  grossInternalArea: number;
+  netInternalArea: number;
+  footprintArea: number;
+  facadeArea: number;
+  numberOfFloors: number;
+  /** -1 for objects spanning all floors (block-volume, staircase). */
+  floorIndex: number;
+  /** -1 when not a unit. */
+  unitIndex: number;
+  /** "Studio" | "1-bed" | … | "Commercial"; null when not a unit. */
+  unitTypeName: string | null;
+  buildingId: string;
+  blockIndex: number;
+}
+
+/** Uncompressed mesh. z is up, coordinates local to the building (relative to transformation.position). */
+export interface Mesh {
+  positions: number[];
+  indices: number[];
+}
+
+export interface MeshData {
+  properties: MeshProperties;
+  mesh: Mesh;
+}
+
+export interface VolumeDetailing {
+  type: 'volume';
+  height: number;
+  functionId: string;
+  roof?: Roof;
+}
+
+export interface BasicDetailing {
+  type: 'basic';
+  floors: { height: number; functionId: string }[];
+  niaToGfaRatio: number;
+  roof?: Roof;
+}
+
+/** Detail line types: floor slabs, unit/shaft walls, block separations and outlines. */
+export type LineType = 'floor-slab' | 'unit-separating-wall' | 'shaft-wall' | 'block-separating-wall' | 'block-outline';
+
+/** `lineDatas` entry: polylines as flat [x, y, z, …] arrays in building-local coordinates. */
+export interface LineData {
+  properties: { type: LineType; wallThickness: number; buildingId: string; blockIndex: number };
+  /** shown only while hovered/selected (lines on faces shared with a neighbouring block) */
+  shared: boolean;
+  polylines: number[][];
+}
+
+export interface DetailedDetailing {
+  type: 'detailed';
+  blocks: Block[];
+  facadeAlignment: Alignment;
+  meshDatas?: MeshData[];
+  lineDatas?: LineData[];
+}
+
+export type Detailing = VolumeDetailing | BasicDetailing | DetailedDetailing;
+
+export interface UnitDistributionEntry {
+  name: string;
+  percentage: number;
+}
+
+export interface TargetUnitDistribution {
+  targetDistribution: UnitDistributionEntry[];
+}
+
+export interface ObjectBaseProperties {
+  isLocked: boolean;
+  isVisible: boolean;
+}
+
+export interface Building {
+  id: string;
+  type: 'building';
+  footprint: Footprint;
+  detailing: Detailing;
+  transformation: Transformation3D;
+  targets?: { targetUnitDistribution?: TargetUnitDistribution };
+  properties: ObjectBaseProperties;
+}
+
+export type ZoneType = 'site-boundary' | 'statistics-zone' | 'generative-zone';
+
+export interface ZoneProperties extends Partial<ObjectBaseProperties> {
+  type: ZoneType;
+  name: string;
+  offset?: number;
+}
+
+export interface Zone {
+  id: string;
+  type: 'zone';
+  footprint: PolygonFootprint;
+  transformation: Transformation2D;
+  properties: ZoneProperties;
+}
+
+export type ParkingType = 'ground-parking' | 'parking-house' | 'underground-parking' | 'elevated-courtyard-parking';
+
+export interface ParkingProperties extends ObjectBaseProperties {
+  type: ParkingType;
+  name: string;
+  areaPerParkingSpot: number;
+  numberOfStoreys?: number;
+  spotWidth?: number;
+  spotDepth?: number;
+  aisleWidth?: number;
+  maxSpotsPerRow?: number;
+  spotAngle?: number;
+  typology?: 'perimeter' | 'double-rows' | 'single-row' | 'parallel';
+  /** Required spots of the zone (units × parking ratio), carried by the zone's first generated parking */
+  requiredSpots?: number;
+  /** Underground garage planned by the generator (object-relative coordinates) */
+  garage?: { ramp: Point2[] | null; cores: Point2[][]; spotsPerLevel: number; maxLevels: number; limited: boolean };
+}
+
+export interface Parking {
+  id: string;
+  type: 'parking';
+  footprint: Footprint;
+  transformation: Transformation2D;
+  properties: ParkingProperties;
+}
+
+export interface Tree {
+  id: string;
+  type: 'tree';
+  transformation: Transformation2D;
+  properties: ObjectBaseProperties;
+}
+
+export interface Road {
+  id: string;
+  type: 'road';
+  footprint: Footprint;
+  transformation: Transformation2D;
+  properties: Partial<ObjectBaseProperties> & { roadType: 'street' | 'path'; name: string };
+}
+
+export interface Park {
+  id: string;
+  type: 'park';
+  footprint: Footprint;
+  transformation: Transformation2D;
+  properties: Partial<ObjectBaseProperties> & { name: string };
+}
+
+export interface ImageOverlay {
+  id: string;
+  type: 'imageOverlay';
+  footprint: Footprint;
+  transformation: Transformation2D;
+  properties: Partial<ObjectBaseProperties> & { imageUrl: string; name: string; opacity?: number; stackIndex?: number };
+}
+
+export interface LinearNoise {
+  id: string;
+  type: 'linearNoise';
+  footprint: Footprint;
+  transformation: Transformation2D;
+  properties: Partial<ObjectBaseProperties> & {
+    name: string;
+    trafficVolume: number;
+    speedLimit: number;
+    hardGroundPercentage: number;
+    dbaThreshold: number;
+  };
+}
+
+export type PlotraObject = Building | Zone | Parking | Tree | Road | Park | ImageOverlay | LinearNoise;
+
+export interface AreaSpan {
+  name: string;
+  areaSpan: { t0: number; t1: number };
+}
+
+export interface BlockPlanConfig {
+  outerWallThickness: number;
+  coreSeparatingWallThickness: number;
+  shaftWallThickness: number;
+  unitSeparatingWallThickness: number;
+  landingDepth: number;
+  areaSpansStraight?: AreaSpan[];
+  areaSpansCorner?: AreaSpan[];
+}
+
+export interface ParkingConfig {
+  standardParkingDepth: number;
+  standardParkingWidth: number;
+  standardDrivewayDepth: number;
+  parkingSizeGround: number;
+  parkingSizeUnderGround: number;
+  parkingSizeParkingHouse: number;
+  maxParkingRatio: number;
+}
+
+export interface GlobalInputs {
+  blockPlanConfig: BlockPlanConfig;
+  parkingConfig: ParkingConfig;
+}
+
+export type VolumePriority = 'targets' | 'targetsAndSkyViewFactor' | 'targetsAndDirectSun';
+export type ParkingSolution = 'parkingGarage' | 'undergroundParking' | 'groundParking' | 'underCourtyardParking';
+export type PointHouseVariant = 'pointHouse16m' | 'pointHouse17m' | 'pointHouse18m';
+
+export interface GenerateOnParcelInputs {
+  volumePriority: VolumePriority;
+  targetFloorAreaRatio: number;
+  averageNumberOfFloorsMin: number;
+  averageNumberOfFloorsMax: number;
+  maxHeight: number;
+  targetParkingRatio: number;
+  siteDivisionActive: boolean;
+  streetWidth: number;
+  typicalBlockSideLengthTop: number;
+  typicalBlockSideLengthBot: number;
+  parkingSolution: ParkingSolution[];
+  firstFloorHeight: number;
+  floorHeight: number;
+  pointHouseBuildings: boolean;
+  slabBuildings: boolean;
+  lShapedBuildings: boolean;
+  uShapedBuildings: boolean;
+  oShapedBuildings: boolean;
+  slabDepth: number;
+  lDepth: number;
+  uDepth: number;
+  oDepth: number;
+  pointHouseVariant: PointHouseVariant;
+  targetUnitDistribution: TargetUnitDistribution;
+  /** Roof of the generated buildings (default flat) */
+  roof?: Roof;
+  /** Abstandsflächen (MBO/SächsBO § 6) – enabled by default, see abstand.ts */
+  setbackRules?: { enabled?: boolean; factor?: number; minDepth?: number; exemptAngleDeg?: number; streets?: { a: Point2; b: Point2; half: number }[]; overlapSameBuilding?: boolean };
+  /** Take up the building lines (Fluchten) of the neighbours along the streets (default on) */
+  alignToContext?: boolean;
+  /** Stagger the section heights after the neighbouring buildings (default on) */
+  contextHeights?: boolean;
+  /**
+   * „Überbauung“ (0 … 1, default 0.5): 0 = little footprint, taller; 1 = much footprint, lower.
+   * Weights the layout scoring (footprint share vs. preference for few storeys).
+   */
+  coverage?: number;
+  /**
+   * „Höhenakzent“ (0 … 1, default 0): probability and strength of a high point – one section raised
+   * towards the max. storeys at a corner / street / tall neighbour, the other sections lowered to keep the floor area.
+   */
+  heightAccent?: number;
+  /**
+   * Agent / explicit request: high point with exactly this many storeys (the other sections keep
+   * their storeys – no floor-area compensation). Implies a high point.
+   */
+  accentFloors?: number;
+  /** Compass direction of the high point within the zone (N, NE, E, SE, S, SW, W, NW); implies a high point */
+  accentDirection?: 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW';
+  /** Shape of the high point – 'section' (raised section of the block, default) or 'point' (free-standing point house with inner core) */
+  accentShape?: 'section' | 'point';
+  /** Keep every section below the high-rise limit (SächsBO § 2 (4) Nr. 1: top floor level ≤ 22 m) */
+  stayBelowHighRise?: boolean;
+  /** Layout of generated parking (spot angle, width, depth, drive aisle; see parking.ts) */
+  parkingLayout?: { spotAngle?: number; spotWidth?: number; spotDepth?: number; aisleWidth?: number; maxSpotsPerRow?: number | null };
+  /** Max. number of underground garage levels (default 2) */
+  maxUndergroundLevels?: number;
+  /**
+   * Plan parking from the demand (surface layout / underground garage with ramp and cores, see
+   * garage.ts). Off = underground/courtyard parking sized by area, none for ground.
+   */
+  plannedParking?: boolean;
+}
+
+export interface V2 {
+  x: number;
+  y: number;
+}
+
+export interface GenerateOnParcelRequest {
+  generativeZone: Zone;
+  inputs: Partial<GenerateOnParcelInputs>;
+  plotraObjects?: PlotraObject[];
+  globalInputs?: Partial<GlobalInputs>;
+  /** Random seed (default derived from the zone id). Only affects tie-breaks, ids and tree positions. */
+  seed?: number;
+  /** Score tolerance for per-click variants (0 = always the best layout; the app sends 0.12 with a new seed) */
+  variation?: number;
+  /** Existing neighbour buildings (scenario coordinates, wall height H) – their Abstandsflächen are kept free */
+  contextBuildings?: { id: string; polygon: V2[]; height: number }[];
+}
+
+export interface ComputeMessage {
+  message: string;
+  [key: string]: unknown;
+}
+
+export interface ComputeResult {
+  plotraObjects: PlotraObject[];
+  messages: ComputeMessage[];
+  success: boolean;
+}
+
+export interface BlockPlanGenerationParams {
+  buildingId: string;
+  blockIndex: number;
+  isStartGable: boolean;
+  isEndGable: boolean;
+}
+
+export type ChangedParameter =
+  | 'floors'
+  | 'unit_mix'
+  | 'width'
+  | 'reference_line'
+  | 'orientation'
+  | 'position'
+  | 'height'
+  | 'alignment'
+  | 'efficiency'
+  | 'detailing'
+  | 'roof'
+  | 'building_function';
+
+export interface RegenerateBuildingOptions {
+  targetUnitDistribution?: TargetUnitDistribution;
+  editedFootprint?: PolylineFootprint;
+  changedParameter?: ChangedParameter;
+}
+
+export interface RegenerateBuildingRequest {
+  projectId?: string;
+  building: Building;
+  blockPlanGenerationParamsList?: BlockPlanGenerationParams[];
+  userProjectDefaults?: Partial<GlobalInputs>;
+  options?: RegenerateBuildingOptions;
+  seed?: number;
+}
+
+export interface GenerateOnBlockRequest {
+  projectId?: string;
+  building: Building;
+  blockPlanGenerationParams: BlockPlanGenerationParams;
+  userProjectDefaults?: Partial<GlobalInputs>;
+}
+
+export interface BlockPlanTypologiesRequest {
+  projectId?: string;
+  block: Block;
+  width: number;
+  transformation?: Transformation3D;
+  userProjectDefaults?: Partial<GlobalInputs>;
+  isStartGable: boolean;
+  isEndGable: boolean;
+}
+
+export interface UnitTypeCount {
+  key: string;
+  count: number;
+}
+
+export interface TypologyOption {
+  displayName: string;
+  typologyId: string;
+  variantId: string;
+  unitTypeCounts: UnitTypeCount[];
+  /** Base64 of a tiny generated SVG. */
+  thumbnailBase64: string;
+}
+
+export interface BlockPlanTypologiesResult {
+  blockPlanTypologies: TypologyOption[];
+  success: boolean;
+}
+
+export interface StreetNetworkArea {
+  generativeZone: Zone;
+  typicalBlockSideLengthBot: number;
+  typicalBlockSideLengthTop: number;
+  streetWidth: number;
+}
+
+export interface StreetNetworkRequest {
+  projectId?: string;
+  areas: StreetNetworkArea[];
+}
+
+export interface StreetNetworkResult {
+  zones: Zone[];
+  messages: ComputeMessage[];
+  success: boolean;
+}
+
+export interface BuildingSpecification {
+  targetUnitDistribution: TargetUnitDistribution;
+  blockPlanConfig: BlockPlanConfig;
+  startIsGable: boolean;
+  endIsGable: boolean;
+  numberOfFloors: number;
+  firstFloorHeight: number;
+  floorHeight: number;
+  isClosed: boolean;
+  floorFunctionIds?: string[];
+  roof?: Roof;
+}
+
+export interface CreateDetailedBuildingRequest {
+  projectId?: string;
+  footprint: Footprint;
+  transformation: Transformation3D;
+  detailing?: Detailing;
+  buildingSpecification: BuildingSpecification;
+  seed?: number;
+}
+
+export type StatisticName =
+  | 'GFA'
+  | 'NIA'
+  | 'GIA'
+  | 'FOOTPRINT_AREA'
+  | 'FACADE_AREA'
+  | 'NUMBER_OF_APTS'
+  | 'STAIRCASES'
+  | 'FLOOR_AREA_RATIO'
+  | 'SITE_COVERAGE_RATIO'
+  | 'GIA_GFA_RATIO'
+  | 'NIA_GFA_RATIO'
+  | 'AVERAGE_UNITS_STAIRCASE_RATIO'
+  | 'AVERAGE_UNIT_SIZE'
+  | 'PARKING_PER_APARTMENT'
+  | 'DEDICATED_PARKING_AREA'
+  | 'GROUND_PARKING_SPOTS'
+  | 'PARKING_HOUSE_PARKING_SPOTS'
+  | 'UNDERGROUND_PARKING_SPOTS'
+  | 'ELEVATED_COURTYARD_PARKING_SPOTS'
+  | 'PARKING_REQUIRED'
+  | 'PARKING_BALANCE';
+
+export interface Statistic {
+  name: StatisticName;
+  displayName: string;
+  value: number;
+  unit: string;
+  decimalPlaces: number;
+  tooltip: { description: string; imageUrl?: string };
+}

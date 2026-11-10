@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<wfs:FeatureCollection timeStamp="2026-11-09T11:31:10.610+01:00" numberReturned="149" numberMatched="unknown" xmlns="http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/2.0" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/2.0 https://geodienste.sachsen.de/aaa-suite_schema/guest/AAA-vereinfacht/2.0/schema/ALKIS-vereinfacht.xsd http://www.opengis.net/wfs/2.0 https://geodienste.sachsen.de/aaa-suite_schema/guest/ogc/wfs/2.0/wfs.xsd http://www.opengis.net/gml/3.2 https://geodienste.sachsen.de/aaa-suite_schema/guest/NAS/6.0.1/schema/gml/3.2.1/gml.xsd http://www.isotc211.org/2005/gco https://geodienste.sachsen.de/aaa-suite_schema/guest/NAS/6.0.1/schema/iso/19139/20070417/gco/gco.xsd http://www.isotc211.org/2005/gmd https://geodienste.sachsen.de/aaa-suite_schema/guest/NAS/6.0.1/schema/iso/19139/20070417/gmd/gmd.xsd">
+<wfs:boundedBy>
+<gml:Envelope srsName="urn:ogc:def:crs:EPSG::4258" srsDimension="2">
+<gml:lowerCorner>51.0473038005474 13.7317924043113</gml:lowerCorner>
+<gml:upperCorner>51.0519140708758 13.7442360560219</gml:upperCorner>
+</gml:Envelope>
+</wfs:boundedBy>
+<wfs:member>
+<Flurstueck gml:id="DESNALK06Z7000L2FL">
+<gml:identifier codeSpace="urn:adv:oid:">urn:adv:oid:DESNALK06Z7000L2FL</gml:identifier>
+<idflurst>DESNALK06Z7000L2</idflurst>
+<flstkennz>140208___03256000300</flstkennz>
+<land>Freistaat Sachsen</land>
+<landschl>14</landschl>
+<gemarkung>Altstadt I</gemarkung>
+<gemaschl>140208</gemaschl>
+<flstnrzae>3256</flstnrzae>
+<flstnrnen>3</flstnrnen>
+<regbezirk>NUTS 2-Region Dresden</regbezirk>
+<regbezschl>146</regbezschl>
+<kreis>Kreisfreie Stadt Dresden</kreis>
+<kreisschl>14612</kreisschl>
+<gemeinde>Stadt Dresden</gemeinde>
+<gmdschl>14612000</gmdschl>
+<oid>DESNALK06Z7000L2FL</oid>
+<aktualit>2019-04-03Z</aktualit>
+<geometrie>
+<gml:MultiSurface gml:id="flurstueck.id.156696555.geometrie.Geom_0" srsName="urn:ogc:def:crs:EPSG::4258" srsDimension="2">
+<gml:surfaceMember>
+<gml:Polygon gml:id="flurstueck.id.156696555.geometrie.Geom_1">
+<gml:exterior>
+<gml:LinearRing>
+<gml:posList>51.0503558428423 13.7409877957929 51.0503525837306 13.7410091567905 51.0503011413248 13.7409896643224 51.0502825757606 13.7411136514991 51.0502938123312 13.7411182405293 51.0502901675229 13.7411447053841 51.0502813794487 13.7411411770805 51.0502626614295 13.7412643835724 51.0502737914203 13.7412682621602 51.050270089791 13.741295299225 51.0502557160171 13.7412899962334 51.0502331074629 13.7414394172433 51.0503061320532 13.741626708282 51.0503360206005 13.7415979627573 51.0504038725691 13.7417734243093 51.0502676853432 13.7419063198127 51.0503004817347 13.7419906356648 51.0504710544347 13.7418248495931 51.0504357635694 13.7417577648048 51.0504620045058 13.741726835354 51.0505026084006 13.7414680372257 51.0505561928664 13.7414877005199 51.0505564286191 13.7414862103185 51.0504263084868 13.7412179723901 51.0503748483572 13.7410498998677 51.0503558428423 13.7409877957929</gml:posList>
+</gml:LinearRing>
+</gml:exterior>
+</gml:Polygon>
+</gml:surfaceMember>
+</gml:MultiSurface>
+</geometrie>
+<flaeche>1155</flaeche>
+<abwrecht>Kein abweichender Rechtszustand</abwrecht>
+<lagebeztxt>ohne Lage</lagebeztxt>
+<tntxt>Wohnbaufläche;1155</tntxt>
+</Flurstueck>
+</wfs:member>
+<wfs:member>
+<Flurstueck gml:id="DESNALK06Z7000L3FL">
+<gml:identifier codeSpace="urn:adv:oid:">urn:adv:oid:DESNALK06Z7000L3FL</gml:identifier>
+<idflurst>DESNALK06Z7000L3</idflurst>
+<flstkennz>140208___03256000400</flstkennz>
+<land>Freistaat Sachsen</land>
+<landschl>14</landschl>
+<gemarkung>Altstadt I</gemarkung>
+<gemaschl>140208</gemaschl>
+<flstnrzae>3256</flstnrzae>
+<flstnrnen>4</flstnrnen>
+<regbezirk>NUTS 2-Region Dresden</regbezirk>
+<regbezschl>146</regbezschl>
+<kreis>Kreisfreie Stadt Dresden</kreis>
+<kreisschl>14612</kreisschl>
+<gemeinde>Stadt Dresden</gemeinde>
+<gmdschl>14612000</gmdschl>
+<oid>DESNALK06Z7000L3FL</oid>
+<aktualit>2019-04-03Z</aktualit>
+<geometrie>
+<gml:MultiSurface gml:id="flurstueck.id.156696781.geometrie.Geom_0" srsName="urn:ogc:def:crs:EPSG::4258" srsDimension="2">
+<gml:surfaceMember>
+<gml:Polygon gml:id="flurstueck.id.156696781.geometrie.Geom_1">
+<gml:exterior>
+<gml:LinearRing>
+<gml:posList>51.0502973804375 13.7409636142789 51.0502213686629 13.7414666863936 51.0503027910947 13.741676392091 51.050341425538 13.7416389062275 51.050371715121 13.7417167269773 51.0503329115271 13.7417543743255 51.0503547576824 13.7418105663555 51.0502646793668 13.741898582771 51.0502676853432 13.7419063198127 51.0504038725691 13.7417734243093 51.0503360206005 13.7415979627573 51.0503061320532 13.741626708282 51.0502331074629 13.7414394172433 51.0502557160171 13.7412899962334 51.050270089791 13.741295299225 51.0502737914203 13.7412682621602 51.0502626614295 13.7412643835724 51.0502813794487 13.7411411770805 51.0502901675229 13.7411447053841 51.0502938123312 13.7411182405293 51.0502825757606 13.7411136514991 51.0503011413248 13.7409896643224 51.0503525837306 13.7410091567905 51.0503558428423 13.7409877957929 51.0503552557125 13.7409858856211 51.0502973804375 13.7409636142789</gml:posList>
+</gml:LinearRing>
+</gml:exterior>
+</gml:Polygon>
+</gml:surfaceMember>
+</gml:MultiSurface>
+</geometrie>
+<flaeche>142</flaeche>
+<abwrecht>Kein abweichender Rechtszustand</abwrecht>
+<lagebeztxt>ohne Lage</lagebeztxt>
+<tntxt>Wohnbaufläche;142</tntxt>
+</Flurstueck>
+</wfs:member>
+<wfs:member>
+<Flurstueck gml:id="DESNALK03mQ000CkFL">
+<gml:identifier codeSpace="urn:adv:oid:">urn:adv:oid:DESNALK03mQ000CkFL</gml:identifier>
+<idflurst>DESNALK03mQ000Ck</idflurst>
+<flstkennz>140208___02511000400</flstkennz>
+<land>Freistaat Sachsen</land>
+<landschl>14</landschl>
+<gemarkung>Altstadt I</gemarkung>
+<gemaschl>140208</gemaschl>
+<flstnrzae>2511</flstnrzae>
+<flstnrnen>4</flstnrnen>
+<regbezirk>NUTS 2-Region Dresden</regbezirk>
+<regbezschl>146</regbezschl>
+<kreis>Kreisfreie Stadt Dresden</kreis>
+<kreisschl>14612</kreisschl>
+<gemeinde>Stadt Dresden</gemeinde>
+<gmdschl>14612000</gmdschl>
+<oid>DESNALK03mQ000CkFL</oid>
+<aktualit>2019-06-28Z</aktualit>
+<geometrie>
+<gml:MultiSurface gml:id="flurstueck.id.157766177.geometrie.Geom_0" srsName="urn:ogc:def:crs:EPSG::4258" srsDimension="2">
+<gml:surfaceMember>
+<gml:Polygon gml:id="flurstueck.id.157766177.geometrie.Geom_1">
+<gml:exterior>
+<gml:LinearRing>
+<gml:posList>51.0510599594831 13.7371139753008 51.0510478237115 13.7372209269533 51.0507905790362 13.7371465417591 51.0507335668823 13.7375912687257 51.0513375791521 13.7377824540192 51.0513403008514 13.7377663431766 51.0514650885906 13.7378140432023 51.0514921870393 13.7376111616441 51.0515062668115 13.7376158723826 51.0515134167259 13.7375601480363 51.0516440019917 13.7375792686761 51.0518385806417 13.7376233729885 51.0518271946626 13.7377556598124 51.0518376902075 13.7377590698273 51.0518566694726 13.7376179302122 51.0518798826621 13.7374450150392 51.051738188823 13.7374023695888 51.0517339487466 13.7374211043519 51.0515972829089 13.7373735569368 51.0516075151842 13.7372993289574 51.0516058543542 13.7372987606144 51.0513521005199 13.737212865074 51.0510599594831 13.7371139753008</gml:posList>
+</gml:LinearRing>
+</gml:exterior>
+<gml:interior>
+<gml:LinearRing>
+<gml:posList>51.0512542073595 13.7375327970062 51.0513342038948 13.7375590571921 51.0513189814406 13.7376825010823 51.0512388559324 13.7376567863685 51.0512542073595 13.7375327970062</gml:posList>
+</gml:LinearRing>
+</gml:interior>
+<gml:interior>
+<gml:LinearRing>
+<gml:posList>51.051098211939 13.7374832214542 51.0511795062152 13.7375089040137 51.0511640306435 13.7376330535033 51.0510827080355 13.7376072430969 51.051098211939 13.7374832214542</gml:posList>
+</gml:LinearRing>
+</gml:interior>
+<gml:interior>
+<gml:LinearRing>
+<gml:posList>51.0509375895575 13.7374323880988 51.0510174858906 13.7374576947409 51.051001980934 13.7375816163319 51.0509220027895 13.7375562261041 51.0509375895575 13.7374323880988</gml:posList>
+</gml:LinearRing>
+</gml:interior>
+<gml:interior>
+<gml:LinearRing>
+<gml:posList>51.0507789970439 13.7373821561879 51.0508565564422 13.7374067414998 51.0508409957459 13.7375304929833 51.0507634359097 13.7375058646821 51.0507789970439 13.7373821561879</gml:posList>
+</gml:LinearRing>
+</gml:interior>
+</gml:Polygon>
+</gml:surfaceMember>
+</gml:MultiSurface>
+</geometrie>
+<flaeche>3318</flaeche>
+<abwrecht>Kein abweichender Rechtszustand</abwrecht>
+<lagebeztxt>Schloßstraße</lagebeztxt>
+<tntxt>Straßenverkehr;3318</tntxt>
+</Flurstueck>
+</wfs:member>
+</wfs:FeatureCollection>

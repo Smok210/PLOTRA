@@ -1,0 +1,457 @@
+/**
+ * S1 – Plattenanalyse (architektur-generator §4.2).
+ *
+ * LOCAL frame: plate rotated by −dominantAxisDeg about the plan position of the LOCAL origin (bbox starts at
+ * (0, 0)), outline snapped to the 125 mm grid. Angled outlines are replaced by their inner rectilinear
+ * approximation (N1 warning). Inner face = outline inset by design.walls.outer. Arms/joints from
+ * geom.decomposeArms (arm: long ≥ 1,5 · depth); facade edges carry azimuth, sector, sun hours, weight and tags.
+ */
+import {
+  GRID_MM,
+  type Arm, type Deg, type FacadeEdge, type FacadeTag, type Finding, type GenInput, type Id, type JointCell, type M2,
+  type Polygon, type PlateContext, type ProfileView, type Rect, type Segment, type Typology, type Vec2,
+} from '@/model';
+import { cmpStr, fmtM2, fmtNum, m2, makeId, resolveProjectOptions, toM } from '@/core';
+import {
+  areaMm2, aspect, bboxOf, clipDifference, decomposeArms, dominantAxisDeg, innerRectilinearApprox, insetRectilinear, isRectilinear,
+  localFrameOrigin, maxRectDecomposition, normalizePolygon, outwardAzimuth, polygonArea, polygonBBox, polygonEdges, rect,
+  rectsToPolygons, sector8, snapPolygon, toLocal,
+} from '@/geom';
+import { floorFinding } from './findings';
+import { orientationWeightOf, outerWall, sunHoursOf } from './util';
+
+/** NUF ≈ 0,85 · inner face area (inner walls, shafts) [ANNAHME BKG-H, wie Test-Builder]. */
+export const NUF_FACTOR = 0.85;
+
+/** Tolerance of a facade line match (mm). */
+const ON_LINE = 1;
+
+function ringSigned2(r: readonly Vec2[]): number {
+  let s = 0;
+  for (let i = 0; i < r.length; i++) {
+    const a = r[i] as Vec2;
+    const b = r[(i + 1) % r.length] as Vec2;
+    s += a.x * b.y - b.x * a.y;
+  }
+  return s;
+}
+
+/** Distance from point to segment (float, for matching only). */
+function distPointSeg(p: Vec2, s: Segment): number {
+  const dx = s.b.x - s.a.x;
+  const dy = s.b.y - s.a.y;
+  const l2 = dx * dx + dy * dy;
+  const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - s.a.x) * dx + (p.y - s.a.y) * dy) / l2)) : 0;
+  return Math.hypot(p.x - (s.a.x + t * dx), p.y - (s.a.y + t * dy));
+}
+
+function unitDir(s: Segment): { x: number; y: number } {
+  const l = Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y);
+  return { x: (s.b.x - s.a.x) / l, y: (s.b.y - s.a.y) / l };
+}
+
+/** Typology candidates of an arm from the depth bands (A-14, rules.typologies.depthBands). */
+/** Typologies whose units all reach both long facades (option „Alle Wohnungen durchgesteckt“, Nutzer 03.11.2026). */
+const THROUGH_TYPOLOGIES: readonly Typology[] = ['Zweispaenner', 'Laubengang'];
+
+/** Typology restriction of the input: GenInput.typologies, narrowed to THROUGH_TYPOLOGIES with option allThrough. */
+export function typologyRestriction(input: Pick<GenInput, 'typologies' | 'options'>): Typology[] | undefined {
+  const base = input.typologies?.length ? input.typologies : undefined;
+  if (!resolveProjectOptions(input.options).allThrough) return base;
+  return (base ?? THROUGH_TYPOLOGIES).filter((t) => THROUGH_TYPOLOGIES.includes(t));
+}
+
+/** RFC 023: arm depth (m, incl. the gallery strip) from which the Laubengang is the deep variant (Nebenraumzone innen). */
+export const LG_DEEP_FROM_M = 11.5;
+
+export function typologiesForDepth(depth: number, hasGallery: boolean, restrict?: readonly Typology[]): Typology[] {
+  const d = toM(depth);
+  const out: Typology[] = [];
+  // RFC 023 (Nutzer 05.11.2026: „Laubengang-Typologien sollten nicht bis 11,5 m begrenzt werden“): the Laubengang is
+  // enumerated for every bar depth from 6 m; deep arms (> LG_DEEP_FROM_M) get the deep variant – durchgesteckte
+  // Wohnungen with the Nebenraumzone in the dark middle, Loggien at the garden side, end units over the full depth
+  if (d >= 6) out.push('Laubengang');
+  // a gallery inside the outline (facade tag 'gallery') reserves its strip: only Laubengang uses it
+  if (d > 10 && !hasGallery) out.push('Zweispaenner', 'Dreispaenner');
+  // RFC 018 §4 (Nutzer 03.11.2026): Vierspänner – Kern an der Fassade, vier Eingänge am Podest (zwei Endwohnungen wie
+  // beim Dreispänner, zwei einseitige Mittelwohnungen) – ab 11,5 m Tiefe [ANNAHME BKG-H]
+  if (d >= 11.5 && !hasGallery) out.push('Vierspaenner');
+  // RFC 022 T3: Giebelspänner (typology 'Mittelgang': short corridor in the depth middle) for deep bars > 14 m; the
+  // production BAY_MG additionally needs windowable gables
+  if (d > 14 && !hasGallery) out.push('Mittelgang');
+  const r = restrict?.length ? new Set(restrict) : null;
+  return r ? out.filter((t) => r.has(t)) : out;
+}
+
+/**
+ * Facade edges of the working outline (LOCAL, CCW). `seg` lies on the outer wall axis; sourceEdgeIndex is the
+ * index of the best matching input edge (same outward direction, nearest midpoint).
+ */
+function facadeEdges(work: Polygon, original: Polygon, input: GenInput, rotDeg: Deg, wallHalf: number, P: ProfileView): FacadeEdge[] {
+  const edges = polygonEdges(work);
+  const origEdges: { seg: Segment; idx: number }[] = [];
+  const o = original.outer;
+  const ccw = ringSigned2(o) >= 0;
+  for (let i = 0; i < o.length; i++) {
+    const a = o[i] as Vec2;
+    const b = o[(i + 1) % o.length] as Vec2;
+    if (a.x === b.x && a.y === b.y) continue;
+    origEdges.push({ seg: ccw ? { a, b } : { a: b, b: a }, idx: i });
+  }
+  const tagsOf = (idx: number): FacadeTag[] => {
+    const ts = new Set<FacadeTag>();
+    for (const t of input.facadeTags ?? []) if (t.edgeIndex === idx) for (const x of t.tags) ts.add(x);
+    return [...ts].sort(cmpStr);
+  };
+  const n = edges.length;
+  const out: FacadeEdge[] = [];
+  for (let i = 0; i < n; i++) {
+    const e = edges[i] as Segment;
+    const prev = edges[(i - 1 + n) % n] as Segment;
+    const next = edges[(i + 1) % n] as Segment;
+    const d = unitDir(e);
+    const inward = { x: -d.y, y: d.x }; // left of a CCW edge
+    const turn = (s1: Segment, s2: Segment) => {
+      const p = unitDir(s1);
+      const q = unitDir(s2);
+      return p.x * q.y - p.y * q.x; // > 0 convex (left turn)
+    };
+    const ta = turn(prev, e);
+    const tb = turn(e, next);
+    const sa = ta > 1e-9 ? 1 : ta < -1e-9 ? -1 : 0;
+    const sb = tb > 1e-9 ? 1 : tb < -1e-9 ? -1 : 0;
+    const seg: Segment = {
+      a: { x: Math.round(e.a.x + inward.x * wallHalf + d.x * wallHalf * sa), y: Math.round(e.a.y + inward.y * wallHalf + d.y * wallHalf * sa) },
+      b: { x: Math.round(e.b.x + inward.x * wallHalf - d.x * wallHalf * sb), y: Math.round(e.b.y + inward.y * wallHalf - d.y * wallHalf * sb) },
+    };
+    // source edge: same direction (dot > 0.99), nearest midpoint
+    const mid = { x: (e.a.x + e.b.x) / 2, y: (e.a.y + e.b.y) / 2 };
+    let best: { idx: number; dist: number } | null = null;
+    for (const oe of origEdges) {
+      const od = unitDir(oe.seg);
+      if (od.x * d.x + od.y * d.y < 0.99) continue;
+      const dist = distPointSeg(mid, oe.seg);
+      if (!best || dist < best.dist - 1e-9) best = { idx: oe.idx, dist };
+    }
+    if (!best) {
+      for (const oe of origEdges) {
+        const dist = distPointSeg(mid, oe.seg);
+        if (!best || dist < best.dist - 1e-9) best = { idx: oe.idx, dist };
+      }
+    }
+    const srcIdx = best?.idx ?? i;
+    const approximated = !best || best.dist > GRID_MM;
+    const az = outwardAzimuth(seg, input.northDeg, rotDeg);
+    const sector = sector8(az);
+    out.push({
+      id: makeId('fac', i),
+      seg,
+      outwardAzimuth: az,
+      sector,
+      tags: tagsOf(srcIdx),
+      sunHours: sunHoursOf(sector),
+      orientationWeight: orientationWeightOf(sector, P),
+      kind: 'facade',
+      sourceEdgeIndex: srcIdx,
+      approximated,
+    });
+  }
+  return out;
+}
+
+/** Inner-face line of a facade edge: the axis segment shifted inward by half the outer wall. */
+export function facadeInnerLine(f: FacadeEdge, wallHalf: number): { horizontal: boolean; at: number; lo: number; hi: number } {
+  const horizontal = f.seg.a.y === f.seg.b.y;
+  const d = unitDir(f.seg);
+  const inward = { x: -d.y, y: d.x };
+  if (horizontal) {
+    return { horizontal, at: f.seg.a.y + Math.round(inward.y * wallHalf), lo: Math.min(f.seg.a.x, f.seg.b.x) - wallHalf, hi: Math.max(f.seg.a.x, f.seg.b.x) + wallHalf };
+  }
+  return { horizontal, at: f.seg.a.x + Math.round(inward.x * wallHalf), lo: Math.min(f.seg.a.y, f.seg.b.y) - wallHalf, hi: Math.max(f.seg.a.y, f.seg.b.y) + wallHalf };
+}
+
+/** Facade ids touching a given side line of a rect (inner face), sorted. */
+export function facadesOnRectSide(facades: readonly FacadeEdge[], wallHalf: number, r: Rect, side: 'S' | 'N' | 'W' | 'E'): Id[] {
+  const out: Id[] = [];
+  for (const f of facades) {
+    const l = facadeInnerLine(f, wallHalf);
+    if (side === 'S' || side === 'N') {
+      if (!l.horizontal) continue;
+      const at = side === 'S' ? r.y0 : r.y1;
+      if (Math.abs(l.at - at) > ON_LINE) continue;
+      if (Math.min(l.hi, r.x1) - Math.max(l.lo, r.x0) <= 0) continue;
+      // outward normal must point away from the rect
+      const outward = side === 'S' ? -1 : 1;
+      const d = unitDir(f.seg);
+      if (Math.sign(d.x) !== (outward < 0 ? 1 : -1)) continue;
+    } else {
+      if (l.horizontal) continue;
+      const at = side === 'W' ? r.x0 : r.x1;
+      if (Math.abs(l.at - at) > ON_LINE) continue;
+      if (Math.min(l.hi, r.y1) - Math.max(l.lo, r.y0) <= 0) continue;
+      const d = unitDir(f.seg);
+      // CCW ring: west facade runs downwards (dy < 0), east facade upwards (dy > 0)
+      if (Math.sign(d.y) !== (side === 'W' ? -1 : 1)) continue;
+    }
+    out.push(f.id);
+  }
+  return out.sort(cmpStr);
+}
+
+/** Joints smaller than this are snapping noise and ignored (see analysePlate). */
+const NOISE_JOINT_MM2 = 1_000_000;
+/** Fringe pruning gives up when it would drop more than this share of the inner face (ANNAHME BKG-H). */
+export const FRINGE_MAX_LOSS_SHARE = 0.25;
+
+/** True if some arm can own the joint: they touch and their union is a rectangle (= skeleton.jointOwners). */
+function jointOwnable(j: Rect, arms: readonly Rect[]): boolean {
+  return arms.some((r) => {
+    const touchX = (r.x1 === j.x0 || r.x0 === j.x1) && Math.min(r.y1, j.y1) > Math.max(r.y0, j.y0);
+    const touchY = (r.y1 === j.y0 || r.y0 === j.y1) && Math.min(r.x1, j.x1) > Math.max(r.x0, j.x0);
+    return (touchX || touchY) && areaMm2(bboxOf([r, j])) === areaMm2(r) + areaMm2(j);
+  });
+}
+
+/**
+ * Fringe pruning (Phase E, Integrator Runde 1): the 125-mm staircase of an angled/curved outline (N1) and small
+ * bumps leave joint cells that no arm can own; skeleton enumeration then rejects the WHOLE plate (0 variants – G7,
+ * G11, 47 of 50 Refit outlines). Such joints are dropped from the usable plate and reported as Restfläche (loss)
+ * – the residual wedge becomes a terrace/loggia zone outside the thermal envelope. Joints that an arm can own stay.
+ * Without any arm (squat plates) the largest inscribed rectangle is kept. Gives up (returns null) if the loss would
+ * exceed FRINGE_MAX_LOSS_SHARE (e.g. a kinked bar G8 needs local grids, not pruning).
+ */
+export function pruneFringe(inner: Polygon): { inner: Polygon; droppedMm2: number } | null {
+  const total = polygonArea(inner);
+  if (!(total > 0)) return null;
+  let cur = inner;
+  for (let it = 0; it < 4; it++) {
+    const dec = decomposeArms(cur, 1.5);
+    const curArea = polygonArea(cur);
+    const bb = polygonBBox(cur);
+    let keep: Rect[];
+    if (!dec.arms.length) {
+      if (cur.outer.length === 4 && areaMm2(bb) === curArea) break;
+      const best = maxRectDecomposition(cur).sort((a, b) => areaMm2(b) - areaMm2(a) || a.y0 - b.y0 || a.x0 - b.x0)[0];
+      if (!best) return null;
+      keep = [best];
+    } else {
+      // every unownable joint goes, also the < 1 m² staircase noise (else the outer wall draws a 125-mm comb)
+      const bad = dec.joints.filter((j) => !jointOwnable(j, dec.arms));
+      if (!bad.length) break;
+      keep = [...dec.arms, ...dec.joints.filter((j) => !bad.includes(j))];
+    }
+    const comps = rectsToPolygons(keep);
+    const next = comps[0];
+    if (!next) return null;
+    if (polygonArea(next) >= curArea) break;
+    cur = normalizePolygon(next);
+  }
+  const dropped = total - polygonArea(cur);
+  if (dropped <= 0) return null;
+  if (dropped > FRINGE_MAX_LOSS_SHARE * total) return null;
+  return { inner: cur, droppedMm2: dropped };
+}
+
+/** Fixer 1: Restfläche pieces below this area are not kept (125-mm staircase slivers) – mm². */
+export const RESIDUAL_MIN_MM2 = 50_000;
+
+/** S1: plate analysis. */
+export function analysePlate(input: GenInput, P: ProfileView): PlateContext {
+  const warnings: Finding[] = [];
+  const rotDeg = dominantAxisDeg(input.outline);
+  const origin = localFrameOrigin(input.outline, rotDeg);
+  const localRaw = toLocal(input.outline, rotDeg, origin);
+  const snapped = snapPolygon(localRaw, GRID_MM);
+  let work: Polygon;
+  let lossMm2 = 0;
+  const rectilinear = isRectilinear(snapped);
+  if (rectilinear) {
+    work = normalizePolygon(snapped);
+  } else {
+    const approx = innerRectilinearApprox(localRaw, GRID_MM);
+    work = normalizePolygon(approx.poly);
+    lossMm2 = Math.max(0, polygonArea(localRaw) - polygonArea(work));
+    warnings.push(
+      floorFinding(P, 'N1', {
+        status: 'fail',
+        message_de: `Schräge Umrisskanten wurden rechtwinklig angenähert; Flächenverlust ${fmtM2(m2(lossMm2))} (N1).`,
+        measured: m2(lossMm2),
+        unit: 'm2',
+        idSuffix: 'approx',
+      }),
+    );
+  }
+  if (input.outline.holes?.length || work.holes?.length) {
+    warnings.push(
+      floorFinding(P, 'PLATTE-FORM', {
+        status: 'fail',
+        message_de: 'Umriss mit Hof: Innenhöfe werden nicht belegt – Platte besser in Teilbereiche teilen.',
+        idSuffix: 'hof',
+      }),
+    );
+  }
+  const wall = outerWall(P);
+  const half = Math.round(wall / 2);
+  let inner = insetRectilinear(work, wall);
+  // fringe pruning: unownable joint cells (staircase of angled edges, small bumps) would block every skeleton
+  const pre0 = inner.outer.length >= 4 ? decomposeArms(inner, 1.5) : null;
+  const blocked = pre0 !== null && (pre0.arms.length
+    ? pre0.joints.some((j) => areaMm2(j) >= NOISE_JOINT_MM2 && !jointOwnable(j, pre0.arms))
+    : !(inner.outer.length === 4 && areaMm2(polygonBBox(inner)) === polygonArea(inner)));
+  const pruned = blocked ? pruneFringe(inner) : null;
+  if (pruned) {
+    inner = pruned.inner;
+    work = normalizePolygon(insetRectilinear(inner, -wall));
+    lossMm2 += pruned.droppedMm2;
+    warnings.push(
+      floorFinding(P, 'PLATTE-FORM', {
+        status: 'fail',
+        message_de: `Unregelmäßige Plattenränder (Schrägen, Rundungen, kleine Vorsprünge) als Restfläche ausgeklammert: ${fmtM2(m2(pruned.droppedMm2))} – als Freisitz/Loggia oder Sonderlösung prüfen.`,
+        measured: m2(pruned.droppedMm2),
+        unit: 'm2',
+        idSuffix: 'rest',
+      }),
+    );
+  }
+  const innerArea = polygonArea(inner);
+  const facades = facadeEdges(work, localRaw, input, rotDeg, half, P);
+
+  // arms and joints
+  const dec = inner.outer.length >= 4 ? decomposeArms(inner, 1.5) : { arms: [] as Rect[], joints: [] as Rect[] };
+  let armRects = dec.arms;
+  let jointRects = dec.joints;
+  const innerBB = inner.outer.length ? polygonBBox(inner) : rect(0, 0, 0, 0);
+  const isSingleRect = inner.outer.length === 4 && areaMm2(innerBB) === innerArea;
+  const ptRatio = (P.tryGet('design.typologies')?.['Punkthaus'] as { aspectRatio?: [number, number] } | undefined)?.aspectRatio ?? [1, 1.3];
+  let shapeClass: PlateContext['shapeClass'];
+  if (!armRects.length && isSingleRect && aspect(innerBB) <= ptRatio[1] + 1e-9) {
+    shapeClass = 'point';
+    jointRects = [];
+  } else {
+    if (!armRects.length && isSingleRect) {
+      // squat bar (1,3 < aspect < 1,5): treat the whole plate as one arm
+      armRects = [innerBB];
+      jointRects = [];
+    }
+    // tiny leftovers (< 1 m²) are ignored as joints (snapping noise)
+    jointRects = jointRects.filter((j) => areaMm2(j) >= NOISE_JOINT_MM2);
+    if (armRects.length === 1 && jointRects.length === 0) shapeClass = 'bar';
+    else if (armRects.length === 2 && jointRects.length === 1) shapeClass = 'L';
+    else if (armRects.length === 3 && jointRects.length === 1) shapeClass = 'T';
+    else if (armRects.length === 3 && jointRects.length === 2) shapeClass = 'U';
+    else shapeClass = 'other';
+  }
+
+  const galleryTagged = (ids: Id[]) => ids.some((id) => facades.find((f) => f.id === id)?.tags.includes('gallery'));
+  const arms: Arm[] = armRects.map((r, i) => {
+    const longAxis = r.x1 - r.x0 >= r.y1 - r.y0 ? 'x' : 'y';
+    const length = longAxis === 'x' ? r.x1 - r.x0 : r.y1 - r.y0;
+    const depth = longAxis === 'x' ? r.y1 - r.y0 : r.x1 - r.x0;
+    const fac = longAxis === 'x'
+      ? { lo: facadesOnRectSide(facades, half, r, 'S'), hi: facadesOnRectSide(facades, half, r, 'N'), endLo: facadesOnRectSide(facades, half, r, 'W'), endHi: facadesOnRectSide(facades, half, r, 'E') }
+      : { lo: facadesOnRectSide(facades, half, r, 'W'), hi: facadesOnRectSide(facades, half, r, 'E'), endLo: facadesOnRectSide(facades, half, r, 'S'), endHi: facadesOnRectSide(facades, half, r, 'N') };
+    const touchesJoint = (end: 'lo' | 'hi') =>
+      jointRects.some((j) => {
+        if (longAxis === 'x') {
+          const x = end === 'lo' ? r.x0 : r.x1;
+          return (end === 'lo' ? j.x1 === x : j.x0 === x) && Math.min(j.y1, r.y1) > Math.max(j.y0, r.y0);
+        }
+        const y = end === 'lo' ? r.y0 : r.y1;
+        return (end === 'lo' ? j.y1 === y : j.y0 === y) && Math.min(j.x1, r.x1) > Math.max(j.x0, r.x0);
+      });
+    const endOpen = { lo: fac.endLo.length > 0 && !touchesJoint('lo'), hi: fac.endHi.length > 0 && !touchesJoint('hi') };
+    const hasGallery = galleryTagged([...fac.lo, ...fac.hi]);
+    return {
+      id: makeId('arm', i),
+      rect: { ...r },
+      longAxis,
+      length,
+      depth,
+      facades: fac,
+      endOpen,
+      typologyCandidates: typologiesForDepth(depth, hasGallery, typologyRestriction(input)),
+    };
+  });
+
+  // short end facades of arms are gables
+  for (const a of arms) {
+    for (const id of [...a.facades.endLo, ...a.facades.endHi]) {
+      const f = facades.find((x) => x.id === id);
+      if (f) f.kind = 'gable';
+    }
+  }
+
+  const joints: JointCell[] = jointRects.map((j, i) => {
+    const adj = arms
+      .filter((a) => {
+        const r = a.rect;
+        const touchX = (r.x1 === j.x0 || r.x0 === j.x1) && Math.min(r.y1, j.y1) > Math.max(r.y0, j.y0);
+        const touchY = (r.y1 === j.y0 || r.y0 === j.y1) && Math.min(r.x1, j.x1) > Math.max(r.x0, j.x0);
+        return touchX || touchY;
+      })
+      .map((a) => a.id)
+      .sort(cmpStr);
+    const facadeIds = [...new Set((['S', 'N', 'W', 'E'] as const).flatMap((s) => facadesOnRectSide(facades, half, j, s)))].sort(cmpStr);
+    const roles: JointCell['roles'] = facadeIds.length >= 2 ? ['cornerUnit', 'kopfUnit'] : ['kopfUnit'];
+    return {
+      id: makeId('joint', i),
+      rect: { ...j },
+      armIds: [adj[0] ?? '', adj[1] ?? adj[0] ?? ''] as [Id, Id],
+      facadeIds,
+      roles,
+    };
+  });
+
+  if (shapeClass === 'T' || shapeClass === 'U' || shapeClass === 'other') {
+    warnings.push(
+      floorFinding(P, 'PLATTE-FORM', {
+        status: 'fail',
+        message_de: `Plattenform ${shapeClass === 'other' ? 'unregelmäßig' : shapeClass}: Gelenke werden als Eck-/Kopfwohnungen gelöst; ggf. in Teilbereiche teilen.`,
+        idSuffix: 'form',
+      }),
+    );
+  }
+
+  // fixed cores and shafts in LOCAL
+  const toLocalRect = (p: Polygon): Rect => polygonBBox(toLocal(p, rotDeg, origin));
+  const fixedCoresLocal = (input.fixedCores ?? [])
+    .map((c) => ({ id: c.id, rect: toLocalRect(c.polygon), kind: c.kind }))
+    .sort((a, b) => cmpStr(a.id, b.id));
+  const fixedShaftsLocal = (input.fixedShafts ?? []).map(toLocalRect).sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
+
+  const nufEstimate: M2 = m2(innerArea * NUF_FACTOR);
+  // Fixer 1: the real outline outside the usable plate (wedge, curve, staircase) is kept as Restfläche and drawn
+  const residualLocal = rectilinear && !pruned ? [] : clipDifference(localRaw, work)
+    .map((q) => ({ outer: q.outer.map((v) => ({ x: Math.round(v.x), y: Math.round(v.y) })), ...(q.holes?.length ? { holes: q.holes.map((h) => h.map((v) => ({ x: Math.round(v.x), y: Math.round(v.y) }))) } : {}) }))
+    .filter((q) => polygonArea(q) >= RESIDUAL_MIN_MM2)
+    .sort((a, b) => polygonArea(b) - polygonArea(a) || (a.outer[0]?.x ?? 0) - (b.outer[0]?.x ?? 0) || (a.outer[0]?.y ?? 0) - (b.outer[0]?.y ?? 0));
+  return {
+    input,
+    frameRotationDeg: rotDeg,
+    frameOrigin: origin,
+    outlineLocal: work,
+    innerLocal: inner,
+    bbox: work.outer.length ? polygonBBox(work) : bboxOf([innerBB]),
+    isRectilinear: rectilinear,
+    facades,
+    arms,
+    joints,
+    shapeClass,
+    nufEstimate,
+    approximationLoss: m2(lossMm2),
+    ...(residualLocal.length ? { residualLocal } : {}),
+    fixedCoresLocal,
+    fixedShaftsLocal,
+    warnings,
+  };
+}
+
+/** Half outer wall used by facade line matching (exported for context/skeleton). */
+export function wallHalfOf(P: ProfileView): number {
+  return Math.round(outerWall(P) / 2);
+}
+
+/** Debug string of a plate (deterministic, for traces/tests). */
+export function plateSummary(p: PlateContext): string {
+  return `${p.shapeClass}: ${p.arms.map((a) => `${a.id} ${fmtNum(toM(a.length), 2)}×${fmtNum(toM(a.depth), 2)}`).join(', ')}`;
+}

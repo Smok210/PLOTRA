@@ -1,0 +1,392 @@
+import { describe, expect, it } from 'vitest';
+import { buildingLineOffset, buildingSolid, checkSetbacks, insetPolygonVar, streetFronts, generateOnParcel, partRoof, roofAddition, scenarioSetbackCheck, setbackAreas, setbackDepth } from '../src/index.js';
+import type { Roof } from '../src/index.js';
+import { allInside, makeZone, rect, run } from './helpers.js';
+
+const box = (x0: number, y0: number, x1: number, y1: number) => [
+  { x: x0, y: y0 },
+  { x: x1, y: y0 },
+  { x: x1, y: y1 },
+  { x: x0, y: y1 },
+];
+
+describe('Abstandsflächen (SächsBO § 6)', () => {
+  it('depth = 0.4 H, at least 3 m', () => {
+    expect(setbackDepth(5)).toBe(3);
+    expect(setbackDepth(16.8)).toBeCloseTo(6.72, 6);
+  });
+
+  it('flags areas off the plot and overlapping areas, exempts inner corners of one building', () => {
+    const plot = box(0, 0, 60, 40);
+    // two slabs 12 m apart, 16.8 m high → need 2 × 6.72 = 13.44 m
+    const a = { id: 'a', parts: [{ quad: box(10, 10, 50, 22), height: 16.8 }] };
+    const b = { id: 'b', parts: [{ quad: box(10, 34, 50, 46), height: 16.8 }] };
+    const r = checkSetbacks([a, b], plot);
+    expect(r.violations).toBeGreaterThan(0);
+    expect(r.areas.some((x) => x.issues.includes('plot'))).toBe(true); // b sticks out / its area leaves the plot
+    expect(r.areas.some((x) => x.issues.includes('overlap'))).toBe(true);
+    // L-shaped building alone in a big plot: inner corner areas overlap but are exempt
+    const L = { id: 'L', parts: [{ quad: box(20, 20, 60, 32), height: 10 }, { quad: box(48, 20, 60, 60), height: 10 }] };
+    const ok = checkSetbacks([L], box(0, 0, 100, 100));
+    expect(ok.violations).toBe(0);
+    // courtyard: opposite parallel walls of one building closer than 2 × depth → violation
+    const U = { id: 'U', parts: [{ quad: box(20, 20, 32, 60), height: 20 }, { quad: box(20, 20, 60, 32), height: 20 }, { quad: box(38, 20, 50, 60), height: 20 }] };
+    expect(checkSetbacks([U], box(0, 0, 100, 100)).violations).toBeGreaterThan(0);
+  });
+
+  it('generator with setback rules keeps every Abstandsfläche on the plot and free', () => {
+    for (const [w, h] of [
+      [60, 40],
+      [100, 60],
+      [150, 150],
+    ]) {
+      const r = run(rect(w, h), { setbackRules: { enabled: true } });
+      expect(r.buildings.length).toBeGreaterThan(0);
+      const check = scenarioSetbackCheck([...r.buildings, r.zone]);
+      expect(check.violations).toBe(0);
+    }
+  });
+
+  it('areas may extend onto a public street up to its middle, never onto a neighbour plot', () => {
+    const plot = box(0, 0, 60, 40);
+    // slab 16.8 m high standing on the south line (y = 0): its area (6.72 m) falls south of the plot
+    const slab = { id: 's', parts: [{ quad: box(10, 0, 50, 12), height: 16.8 }] };
+    const onNeighbour = checkSetbacks([slab], plot);
+    expect(onNeighbour.areas.some((a) => a.issues.includes('plot'))).toBe(true);
+    // south edge borders a 15 m street → half 7.5 m ≥ 6.72 m: fine
+    const street = { polygon: plot, streets: [{ a: { x: 0, y: 0 }, b: { x: 60, y: 0 }, half: 7.5 }] };
+    expect(checkSetbacks([slab], street).areas.filter((a) => a.issues.includes('plot'))).toHaveLength(0);
+    // narrow lane (half 2 m) is not enough
+    const lane = { polygon: plot, streets: [{ a: { x: 0, y: 0 }, b: { x: 60, y: 0 }, half: 2 }] };
+    expect(checkSetbacks([slab], lane).areas.some((a) => a.issues.includes('plot'))).toBe(true);
+  });
+
+  it('at a street corner (junction) the area may reach into the corner between both streets', () => {
+    const plot = box(0, 0, 60, 40);
+    // building turned by 30° near the south-west corner, 16.8 m high: the area of its south-west wall reaches
+    // diagonally into the corner between both streets (outside both street rectangles)
+    const c30 = Math.cos(Math.PI / 6);
+    const A = { x: 6, y: 1 };
+    const B = { x: A.x + 12 * c30, y: A.y + 12 * 0.5 };
+    const D = { x: A.x - 10 * 0.5, y: A.y + 10 * c30 };
+    const corner = { id: 'c', parts: [{ quad: [A, B, { x: B.x - 5, y: B.y + 10 * c30 }, D], height: 16.8 }] };
+    const streets = [
+      { a: { x: 0, y: 0 }, b: { x: 60, y: 0 }, half: 7.5 },
+      { a: { x: 0, y: 40 }, b: { x: 0, y: 0 }, half: 7.5 },
+    ];
+    expect(checkSetbacks([corner], { polygon: plot, streets }).violations).toBe(0);
+    // only one street: the part west of the plot falls on the neighbour plot
+    expect(checkSetbacks([corner], { polygon: plot, streets: [streets[0]] }).violations).toBeGreaterThan(0);
+  });
+
+  it('reentrant plot corner: overlapping street strips are not counted twice', () => {
+    // L-shaped plot; both edges at the reentrant corner (30, 20) border streets with half width 10 m
+    const plot = [
+      { x: 0, y: 0 },
+      { x: 60, y: 0 },
+      { x: 60, y: 20 },
+      { x: 30, y: 20 },
+      { x: 30, y: 50 },
+      { x: 0, y: 50 },
+    ];
+    const streets = [
+      { a: { x: 60, y: 20 }, b: { x: 30, y: 20 }, half: 10 },
+      { a: { x: 30, y: 20 }, b: { x: 30, y: 50 }, half: 10 },
+    ];
+    // building on the plot below the reentrant corner, 37.5 m high → 15 m areas. Its north area (x 30–45, y 20–35)
+    // lies in both street strips (counted twice before) and 5 m beyond them: 25 m² on foreign ground.
+    const b = { id: 'b', parts: [{ quad: [{ x: 30, y: 15 }, { x: 45, y: 15 }, { x: 45, y: 20 }, { x: 30, y: 20 }], height: 37.5 }] };
+    const res = checkSetbacks([b], { polygon: plot, streets });
+    const north = res.areas.find((a) => a.normal.y > 0.9)!;
+    expect(north.issues).toContain('plot');
+    expect(north.conflictArea).toBeCloseTo(25, 0);
+  });
+
+  it('generator uses the street side: buildings may stand on the street line', () => {
+    const zone = rect(80, 60);
+    const withStreet = run(zone, { setbackRules: { enabled: true } }, {});
+    const z = { ...withStreet.zone, properties: { ...withStreet.zone.properties, streetHalfWidths: [7.5, 0, 0, 0] } };
+    const r = generateOnParcel({ generativeZone: z, inputs: { setbackRules: { enabled: true } }, plotraObjects: [] });
+    const blds = r.plotraObjects.filter((o) => o.type === 'building');
+    expect(scenarioSetbackCheck([...blds, z]).violations).toBe(0);
+    // street edge (south, y = -30) is used: a building comes closer to it than the general depth
+    const minY = Math.min(...blds.flatMap((b) => (b.type === 'building' && b.footprint.type === 'polyline' ? b.footprint.points.map((p) => p.y + b.transformation.position.y) : [])));
+    const minYNoStreet = Math.min(...withStreet.buildings.flatMap((b) => (b.footprint.type === 'polyline' ? b.footprint.points.map((p) => p.y + b.transformation.position.y) : [])));
+    expect(minY).toBeLessThan(minYNoStreet - 0.5);
+  });
+
+  it('roof shapes add to the wall height (§ 6 Abs. 4): < 70° one third, steeper fully', () => {
+    expect(roofAddition({ type: 'flat' }, 12)).toBe(0);
+    // gable 45° on 12 m depth → roof 6 m → +2 m
+    expect(roofAddition({ type: 'gable', angle: 45, rotated: false }, 12)).toBeCloseTo(2, 6);
+    // monopitch 30° on 12 m → 6.93 m → +2.31 m
+    expect(roofAddition({ type: 'monopitch', angle: 30, flipped: false }, 12)).toBeCloseTo(2.309, 2);
+    // mansard-like 75° gable → counts fully
+    expect(roofAddition({ type: 'gable', angle: 75, rotated: false }, 12)).toBeCloseTo(6 * Math.tan((75 * Math.PI) / 180), 6);
+  });
+
+  it('generated buildings get the chosen roof; the setbacks include it', () => {
+    const roof = { type: 'gable' as const, angle: 42, rotated: false };
+    const flat = run(rect(100, 60), { targetFloorAreaRatio: 2, setbackRules: { enabled: true } });
+    const pitched = run(rect(100, 60), { targetFloorAreaRatio: 2, setbackRules: { enabled: true }, roof });
+    expect(pitched.buildings.every((b) => b.detailing.type === 'detailed' && b.detailing.blocks.every((bl) => bl.roof?.type === 'gable'))).toBe(true);
+    expect(scenarioSetbackCheck([...pitched.buildings, pitched.zone]).violations).toBe(0);
+    // the roof enlarges the areas → the flat variant may stand closer / be denser
+    expect(pitched.far).toBeLessThanOrEqual(flat.far + 1e-6);
+  });
+
+  it('without rules the unchanged layout (buildings on the plot line) violates them', () => {
+    const r = run(rect(100, 60));
+    expect(scenarioSetbackCheck([...r.buildings, r.zone]).violations).toBeGreaterThan(0);
+  });
+
+  it('setbacks lower the achievable density but the generator still uses the plot', () => {
+    const off = run(rect(100, 60), { targetFloorAreaRatio: 2 });
+    const on = run(rect(100, 60), { targetFloorAreaRatio: 2, setbackRules: { enabled: true } });
+    expect(on.far).toBeGreaterThan(1.8);
+    expect(on.far).toBeLessThanOrEqual(off.far * 1.05);
+    // a tight target the plot cannot hold with setbacks → message instead of a silent miss
+    const tight = run(rect(60, 40), { targetFloorAreaRatio: 3, setbackRules: { enabled: true } });
+    expect(tight.result.messages.some((m) => /Abstandsflächen/.test(m.message))).toBe(true);
+  });
+});
+
+describe('Abstandsflächen bei Dachneigungen (SächsBO § 6 Abs. 4, VwV-Abbildungen)', () => {
+  // slab 30 × 12 m along x, eaves height Hw = 15 m (segmentRect order)
+  const quad = [
+    { x: 0, y: -6 },
+    { x: 30, y: -6 },
+    { x: 30, y: 6 },
+    { x: 0, y: 6 },
+  ];
+  const areasFor = (roof: Roof) => setbackAreas([{ id: 'b', parts: [{ quad, height: 15, roof: partRoof(roof, quad) }] }]);
+  const side = (areas: ReturnType<typeof areasFor>, nx: number, ny: number) => areas.filter((a) => Math.abs(a.normal.x - nx) < 1e-6 && Math.abs(a.normal.y - ny) < 1e-6);
+  const t42 = Math.tan((42 * Math.PI) / 180);
+
+  it('gable < 70°: eaves walls 0.4 (Hw + D/3), gable walls follow the gable up to 0.4 (Hw + D)', () => {
+    const A = areasFor({ type: 'gable', angle: 42, rotated: false });
+    const D = 6 * t42;
+    for (const a of [...side(A, 0, 1), ...side(A, 0, -1)]) expect(a.depth).toBeCloseTo(0.4 * (15 + D / 3), 6);
+    const gable = side(A, 1, 0);
+    expect(gable).toHaveLength(2); // pentagon = two trapezoids meeting under the ridge
+    expect(Math.max(...gable.map((a) => a.depth))).toBeCloseTo(0.4 * (15 + D), 6);
+    // at the corners only the wall height Hw counts
+    const corner = gable[0].polygon;
+    expect(Math.hypot(corner[3].x - corner[0].x, corner[3].y - corner[0].y)).toBeCloseTo(0.4 * 15, 6);
+  });
+
+  it('monopitch: low eaves Hw + D/3, high wall Hw + D, side walls trapezoids', () => {
+    const A = areasFor({ type: 'monopitch', angle: 10, flipped: false });
+    const D = 12 * Math.tan((10 * Math.PI) / 180);
+    expect(side(A, 0, 1)[0].depth).toBeCloseTo(0.4 * (15 + D), 6); // rises towards +y
+    expect(side(A, 0, -1)[0].depth).toBeCloseTo(0.4 * (15 + D / 3), 6);
+    const s = side(A, 1, 0);
+    expect(s).toHaveLength(1);
+    expect(s[0].depth).toBeCloseTo(0.4 * (15 + D), 6);
+    const flipped = areasFor({ type: 'monopitch', angle: 10, flipped: true });
+    expect(side(flipped, 0, -1)[0].depth).toBeCloseTo(0.4 * (15 + D), 6);
+  });
+
+  it('truncated gable: roof height capped at the cap height (as drawn)', () => {
+    const A = areasFor({ type: 'truncatedGable', angle: 42, capHeight: 3, rotated: false });
+    expect(side(A, 0, 1)[0].depth).toBeCloseTo(0.4 * (15 + 1), 6);
+    const g = side(A, 1, 0);
+    expect(g).toHaveLength(3); // slope, flat top, slope
+    expect(Math.max(...g.map((a) => a.depth))).toBeCloseTo(0.4 * 18, 6);
+    expect(roofAddition({ type: 'truncatedGable', angle: 42, capHeight: 3, rotated: false }, 12)).toBeCloseTo(1, 6);
+  });
+
+  it('ridge across the building swaps eaves and gable walls', () => {
+    const A = areasFor({ type: 'gable', angle: 42, rotated: true });
+    const D = 15 * t42;
+    expect(Math.max(...side(A, 0, 1).map((a) => a.depth))).toBeCloseTo(0.4 * (15 + D), 6);
+    expect(side(A, 1, 0)[0].depth).toBeCloseTo(0.4 * (15 + D / 3), 6);
+  });
+
+  it('roofs ≥ 70° count fully on eaves walls', () => {
+    const steep = setbackAreas([{ id: 'b', parts: [{ quad, height: 15, roof: partRoof({ type: 'gable', angle: 75, rotated: false }, quad) }] }]);
+    const D = 6 * Math.tan((75 * Math.PI) / 180);
+    expect(side(steep, 0, 1)[0].depth).toBeCloseTo(0.4 * (15 + D), 6);
+  });
+
+  it('the 3 m minimum splits a gable piece where 0.4 H crosses 3 m', () => {
+    // Hw = 5 m → corners 3 m (min), ridge 0.4 (5 + D)
+    const A = setbackAreas([{ id: 'b', parts: [{ quad, height: 5, roof: partRoof({ type: 'gable', angle: 42, rotated: false }, quad) }] }]);
+    const g = side(A, 1, 0);
+    expect(g.length).toBe(4);
+    expect(Math.min(...g.map((a) => a.depth))).toBeCloseTo(3, 6);
+  });
+});
+
+describe('Abstandsflächen der Umgebungsbebauung', () => {
+  const plot = [
+    { x: 0, y: 0 },
+    { x: 60, y: 0 },
+    { x: 60, y: 40 },
+    { x: 0, y: 40 },
+  ];
+  // existing 30 m high neighbour on the next plot (x < 0) right at the boundary → its area reaches 12 m onto our plot
+  const neighbour = { id: 'n', parts: [{ quad: [{ x: -15, y: 5 }, { x: 0, y: 5 }, { x: 0, y: 35 }, { x: -15, y: 35 }], height: 30 }] };
+
+  it('a new building standing in a neighbour\'s area is a violation; the neighbour area is reported', () => {
+    const inArea = { id: 'b', parts: [{ quad: [{ x: 6, y: 10 }, { x: 20, y: 10 }, { x: 20, y: 25 }, { x: 6, y: 25 }], height: 7 }] };
+    const r = checkSetbacks([inArea], plot, undefined, 0.5, [neighbour]);
+    expect(r.context?.length).toBeGreaterThan(0);
+    const east = r.context!.find((a) => a.normal.x > 0.9)!;
+    expect(east.depth).toBeCloseTo(12, 6);
+    expect(east.issues).toContain('building');
+    expect(r.violations).toBeGreaterThan(0);
+    // far enough away (12 m area + own area): fine
+    const away = { id: 'b', parts: [{ quad: [{ x: 18, y: 10 }, { x: 32, y: 10 }, { x: 32, y: 25 }, { x: 18, y: 25 }], height: 7 }] };
+    const ok = checkSetbacks([away], plot, undefined, 0.5, [neighbour]);
+    expect(ok.violations).toBe(0);
+    // without the neighbour the first building would pass
+    expect(checkSetbacks([inArea], plot).violations).toBe(0);
+  });
+
+  it('the generator keeps the neighbours\' areas free', () => {
+    const zone = { ...makeZone(rect(80, 50)), properties: { ...makeZone(rect(80, 50)).properties, streetHalfWidths: [7.5, 0, 0, 0] } };
+    // neighbour west of the zone (zone spans x −40…40), 30 m high, directly at the boundary
+    const ctx = [{ id: 'n', polygon: [{ x: -55, y: -20 }, { x: -40, y: -20 }, { x: -40, y: 20 }, { x: -55, y: 20 }], height: 30 }];
+    const r = generateOnParcel({ generativeZone: zone, inputs: { setbackRules: { enabled: true }, targetFloorAreaRatio: 1.5 }, plotraObjects: [], contextBuildings: ctx });
+    const blds = r.plotraObjects.filter((o) => o.type === 'building');
+    expect(blds.length).toBeGreaterThan(0);
+    const check = scenarioSetbackCheck([...blds, zone], undefined, ctx);
+    expect(check.context?.length).toBeGreaterThan(0);
+    expect(check.violations).toBe(0);
+    // a neighbour area cutting a notch into a zone corner: the zone is straightened, perimeter shapes still fit and
+    // the target is reached (before: every building touching the area was dropped → one building or none)
+    const corner = [{ id: 'c', polygon: [{ x: 22, y: 30 }, { x: 45, y: 30 }, { x: 45, y: 45 }, { x: 22, y: 45 }], height: 30 }];
+    const notch = generateOnParcel({ generativeZone: zone, inputs: { setbackRules: { enabled: true }, targetFloorAreaRatio: 1.5 }, plotraObjects: [], contextBuildings: corner });
+    const nb = notch.plotraObjects.filter((o) => o.type === 'building');
+    expect(nb.length).toBeGreaterThan(0);
+    expect(notch.messages.some((m) => /target FAR is not reached/.test(m.message))).toBe(false);
+    expect(scenarioSetbackCheck([...nb, zone], undefined, corner).violations).toBe(0);
+    // without knowing the neighbour the generator builds into its area
+    const blind = generateOnParcel({ generativeZone: zone, inputs: { setbackRules: { enabled: true }, targetFloorAreaRatio: 1.5 }, plotraObjects: [] });
+    expect(scenarioSetbackCheck([...blind.plotraObjects.filter((o) => o.type === 'building'), zone], undefined, ctx).violations).toBeGreaterThan(0);
+  });
+});
+
+describe('Gebäudefluchten der Umgebung', () => {
+  // zone 80 × 50 (x −40…40, y −25…25), street along the south edge; neighbours west and east along the same street
+  // with their street facades 4 m behind the street edge (y = −21)
+  const ctx = [
+    { id: 'w', polygon: [{ x: -75, y: -21 }, { x: -45, y: -21 }, { x: -45, y: -8 }, { x: -75, y: -8 }], height: 13 },
+    { id: 'e', polygon: [{ x: 45, y: -21 }, { x: 80, y: -21 }, { x: 80, y: -8 }, { x: 45, y: -8 }], height: 13 },
+  ];
+  it('finds the building line of the neighbours along a street edge', () => {
+    expect(buildingLineOffset({ x: -40, y: -25 }, { x: 40, y: -25 }, ctx.map((c) => c.polygon))).toBeCloseTo(4, 6);
+    // the north edge (reversed direction) has no neighbour facades facing it
+    expect(buildingLineOffset({ x: 40, y: 25 }, { x: -40, y: 25 }, ctx.map((c) => c.polygon))).toBeNull();
+  });
+  it('the generator puts the street facades on that line', () => {
+    const z0 = makeZone(rect(80, 50));
+    const zone = { ...z0, properties: { ...z0.properties, streetHalfWidths: [7.5, 0, 0, 0] } };
+    const minY = (objs: any[]) => Math.min(...objs.filter((o) => o.type === 'building').flatMap((b) => buildingSolid(b)!.parts.flatMap((p) => p.quad.map((q) => q.y))));
+    const run2 = (align: boolean) => generateOnParcel({ generativeZone: zone, inputs: { setbackRules: { enabled: true }, targetFloorAreaRatio: 1.2, alignToContext: align }, plotraObjects: [], contextBuildings: ctx }).plotraObjects;
+    expect(minY(run2(false))).toBeCloseTo(-25, 0); // on the street line
+    expect(minY(run2(true))).toBeCloseTo(-21, 0); // on the neighbours' line
+  });
+});
+
+describe('Höhenstaffelung nach der Umgebung', () => {
+  it('sections next to tall neighbours get more storeys than those next to low ones; setbacks stay free', () => {
+    const z0 = makeZone(rect(120, 60));
+    const zone = { ...z0, properties: { ...z0.properties, streetHalfWidths: [10, 0, 10, 0] } };
+    // tall row west of the zone (30 m), low houses east of it (7 m), both across a gap
+    const ctx = [
+      { id: 'tall', polygon: [{ x: -100, y: -30 }, { x: -85, y: -30 }, { x: -85, y: 30 }, { x: -100, y: 30 }], height: 30 },
+      { id: 'low', polygon: [{ x: 70, y: -30 }, { x: 80, y: -30 }, { x: 80, y: 30 }, { x: 70, y: 30 }], height: 7 },
+    ];
+    const gen = (on: boolean) =>
+      generateOnParcel({ generativeZone: zone, inputs: { setbackRules: { enabled: true }, targetFloorAreaRatio: 2, contextHeights: on }, plotraObjects: [], contextBuildings: ctx });
+    const r = gen(true);
+    const sections = r.plotraObjects
+      .filter((o) => o.type === 'building')
+      .flatMap((b: any) => b.detailing.blocks.map((bl: any) => ({ x: bl.centerline.reduce((s: number, p: any) => s + p.x, 0) / bl.centerline.length + b.transformation.position.x, f: bl.numberOfFloors })));
+    const west = sections.filter((s) => s.x < -20);
+    const east = sections.filter((s) => s.x > 20);
+    expect(west.length && east.length).toBeTruthy();
+    const avg = (l: { f: number }[]) => l.reduce((s, x) => s + x.f, 0) / l.length;
+    expect(avg(west)).toBeGreaterThan(avg(east));
+    expect(r.messages.some((m) => /staggered/.test(m.message))).toBe(true);
+    expect(scenarioSetbackCheck([...r.plotraObjects.filter((o) => o.type === 'building'), zone], undefined, ctx).violations).toBe(0);
+    // switched off: uniform storeys per building
+    const flat = gen(false).plotraObjects.filter((o) => o.type === 'building');
+    for (const b of flat as any[]) expect(new Set(b.detailing.blocks.map((bl: any) => bl.numberOfFloors)).size).toBe(1);
+  });
+});
+
+describe('Einzug an fast geraden Ecken (Bauflucht über mehrere Kanten)', () => {
+  const key = (a: { x: number; y: number }, b: { x: number; y: number }) => `${a.x},${a.y},${b.x},${b.y}`;
+  // south edge bent by 1° in the middle (two street edges), rest plot boundary
+  const poly = [
+    { x: 0, y: 0 },
+    { x: 30, y: 0 },
+    { x: 60, y: 0.52 },
+    { x: 60, y: 40 },
+    { x: 0, y: 40 },
+  ];
+  it('nearly collinear edges with different depths get a step, no far-off spike', () => {
+    const inset = insetPolygonVar(poly, (a, b) => (a.x === 0 && b.x === 30 ? 2.5 : 0))!;
+    expect(inset).not.toBeNull();
+    for (const p of inset) {
+      expect(p.x).toBeGreaterThan(-0.01);
+      expect(p.x).toBeLessThan(60.01);
+      expect(p.y).toBeGreaterThan(-0.01);
+      expect(p.y).toBeLessThan(40.01);
+    }
+    expect(inset.length).toBe(6); // the step adds one vertex
+  });
+  it('equal depths leave one vertex (no micro-edge)', () => {
+    const inset = insetPolygonVar(poly, (a, b) => (b.y < 1 && a.y < 1 ? 2.5 : 0))!;
+    expect(inset.length).toBe(5);
+  });
+  it('street fronts join continuing street edges to one chord', () => {
+    const f = streetFronts(poly, (a, b) => a.y < 1 && b.y < 1, key);
+    expect(f.get(key(poly[0], poly[1]))).toEqual([poly[0], poly[2]]);
+    expect(f.get(key(poly[1], poly[2]))).toEqual([poly[0], poly[2]]);
+    expect(f.has(key(poly[2], poly[3]))).toBe(false);
+  });
+});
+
+describe('O-Form auf schiefwinkligen Zonen', () => {
+  it('builds a ring on a zone with 84°/96° corners and an almost straight vertex', () => {
+    // parallelogram-like zone 70 × 60 m with one side split by a 1° kink
+    const zone = [
+      { x: 0, y: 0 },
+      { x: 70, y: 0 },
+      { x: 76.3, y: 60 },
+      { x: 6.3, y: 60 },
+      { x: 3.1, y: 30.3 },
+    ];
+    const r = run(zone, { pointHouseBuildings: false, slabBuildings: false, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: true, targetFloorAreaRatio: 2 });
+    expect(r.result.messages.map((m) => m.message).join(' ')).not.toMatch(/do not fit/);
+    const closed = r.buildings.filter((b) => {
+      const p = (b.footprint as { points: { x: number; y: number }[] }).points;
+      return p.length > 3 && Math.hypot(p[0].x - p[p.length - 1].x, p[0].y - p[p.length - 1].y) < 0.05;
+    });
+    expect(closed.length).toBe(1);
+    expect(allInside(r)).toBe(true);
+  });
+});
+
+describe('Überdeckung innerhalb eines Gebäudes (Nutzerschalter)', () => {
+  // two parallel wings of 20 m height, 10 m courtyard → areas of 8 m each overlap (and fall on the other wing)
+  const wing = (y0: number) => [{ x: 0, y: y0 }, { x: 40, y: y0 }, { x: 40, y: y0 + 12 }, { x: 0, y: y0 + 12 }];
+  const plot = [{ x: -20, y: -20 }, { x: 60, y: -20 }, { x: 60, y: 60 }, { x: -20, y: 60 }];
+  const rules = { enabled: true, factor: 0.4, minDepth: 3, exemptAngleDeg: 75 };
+  it('one building with a narrow courtyard: violation without the switch, allowed with it', () => {
+    const b = { id: 'A', parts: [{ quad: wing(0), height: 20 }, { quad: wing(22), height: 20 }] };
+    expect(checkSetbacks([b], plot, rules).violations).toBeGreaterThan(0);
+    expect(checkSetbacks([b], plot, { ...rules, overlapSameBuilding: true }).violations).toBe(0);
+  });
+  it('two buildings of one group (shared underground garage) count as one building', () => {
+    const a = { id: 'A', group: 'garage', parts: [{ quad: wing(0), height: 20 }] };
+    const b = { id: 'B', group: 'garage', parts: [{ quad: wing(22), height: 20 }] };
+    expect(checkSetbacks([a, b], plot, { ...rules, overlapSameBuilding: true }).violations).toBe(0);
+    // without a shared group they stay separate buildings
+    expect(checkSetbacks([{ ...a, group: undefined }, { ...b, group: undefined }], plot, { ...rules, overlapSameBuilding: true }).violations).toBeGreaterThan(0);
+  });
+});

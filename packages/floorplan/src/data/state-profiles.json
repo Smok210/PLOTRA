@@ -1,0 +1,725 @@
+{
+  "common": {
+    "schema": {
+      "value": {
+        "description": "Each parameter: {value, ref, url, verified, level?, note?}. verified=true: checked against primary source (corrected values applied). verified=false: unverified / secondary only ('ungeprüft') - use only as WARNING or default, never as hard rule. level: hard | hard_override | warning | info | score. Units: metres, m², ratios as decimals.",
+        "researchDate": "2026-10-29",
+        "docs": "landesrecht-sachsen-bayern.md"
+      },
+      "ref": "-",
+      "url": "",
+      "verified": true
+    },
+    "gebaeudeklassen": {
+      "value": {
+        "heightDefinition": "FFB of highest storey in which an Aufenthaltsraum is possible, above mean ground level",
+        "GK1": {"maxHeight": 7, "maxUnits": 2, "maxTotalUnitAreaBGF": 400, "freestanding": true},
+        "GK2": {"maxHeight": 7, "maxUnits": 2, "maxTotalUnitAreaBGF": 400},
+        "GK3": {"maxHeight": 7},
+        "GK4": {"maxHeight": 13, "maxAreaPerUnitBGF": 400},
+        "GK5": {"rest": true},
+        "basementAreaCounts": false
+      },
+      "ref": "§ 2 Abs. 3 SächsBO; Art. 2 Abs. 3, Abs. 6 BayBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.gesetze-bayern.de/Content/Document/BayBO-2",
+      "verified": true,
+      "level": "hard"
+    },
+    "hochhausAbove": {
+      "value": 22,
+      "ref": "§ 2 Abs. 4 Nr. 1 SächsBO; Art. 2 Abs. 4 Nr. 1 BayBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.gesetze-bayern.de/Content/Document/BayBO-2",
+      "verified": true,
+      "level": "hard",
+      "note": "strictly greater than 22 m; warn 21-22 m (own margin); Hochhaus = out of scope / expert mode"
+    },
+    "basementDefinition": {
+      "value": {"maxMeanCeilingTopAboveGround": 1.40},
+      "ref": "§ 2 Abs. 6 SächsBO; Art. 2 Abs. 7 BayBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.gesetze-bayern.de/Content/Document/BayBO-2",
+      "verified": true,
+      "level": "hard"
+    },
+    "windowAreaRatio": {
+      "value": {"ratio": 0.125, "measure": "rough opening (Rohbaumaß)", "referenceArea": "NGF room + NGF of glazed Vorbauten/Loggien in front", "allGK": true},
+      "ref": "§ 47 Abs. 2 S. 2 SächsBO; Art. 45 Abs. 2 S. 2 BayBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.gesetze-bayern.de/Content/Document/BayBO-45",
+      "verified": true,
+      "level": "hard"
+    },
+    "kitchenRequired": {
+      "value": {"minPerUnit": 1, "type": "Küche oder Kochnische"},
+      "ref": "§ 48 Abs. 1 SächsBO; Art. 46 Abs. 1 BayBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.gesetze-bayern.de/Content/Document/BayBO-46",
+      "verified": true,
+      "level": "hard"
+    },
+    "bathRequired": {
+      "value": {"bathWithTubOrShower": 1, "toilet": 1, "toiletMayBeInBath": true, "minArea": null},
+      "ref": "§ 48 Abs. 3 SächsBO; Art. 46 Abs. 3 BayBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.gesetze-bayern.de/Content/Document/BayBO-46",
+      "verified": true,
+      "level": "hard"
+    },
+    "elevatorRequiredAbove": {
+      "value": 13,
+      "ref": "§ 39 Abs. 4 SächsBO; Art. 37 Abs. 4 BayBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.gesetze-bayern.de/Content/Document/BayBO-37",
+      "verified": true,
+      "level": "hard",
+      "note": "height per GK definition, not storey count; ~3 m storeys usually EG+5OG. One lift for stretcher, all storeys, step-free from street and every unit; top/EG/basement stops omittable under special difficulty"
+    },
+    "elevatorCar": {
+      "value": {"stretcher": [1.10, 2.10], "wheelchair": [1.10, 1.40], "doorClearWidth": 0.90, "mandatoryLiftUsesStretcherSize": true, "frontAreaStatute": "ausreichend", "frontAreaDIN18040": [1.50, 1.50]},
+      "ref": "§ 39 Abs. 5 SächsBO; Art. 37 Abs. 5 BayBO; DIN 18040-2 4.3.5",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.gesetze-bayern.de/Content/Document/BayBO-37",
+      "verified": true,
+      "level": "hard",
+      "note": "1.50x1.50 front area from DIN 18040-2 not verified at source; shaft footprint ~1.60-1.80 x 2.60-2.80 m is a planning assumption"
+    },
+    "elevatorShaft": {
+      "value": {"maxLiftsPerShaft": 3, "wallsByGK": {"GK3": "feuerhemmend", "GK4": "hochfeuerhemmend", "GK5": "feuerbeständig+nichtbrennbar"}, "smokeVentMinShare": 0.025, "smokeVentMinArea": 0.10, "liftInStairwellAllowedExceptHochhaus": true},
+      "ref": "§ 39 Abs. 1-3 SächsBO; Art. 37 Abs. 1-3 BayBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.gesetze-bayern.de/Content/Document/BayBO-37",
+      "verified": true,
+      "level": "hard"
+    },
+    "unitEntryDoorWhenElevator": {
+      "value": 0.90,
+      "ref": "§ 37 Abs. 2 SächsBO; Art. 35 Abs. 2 BayBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.gesetze-bayern.de/Content/Document/BayBO-35",
+      "verified": true,
+      "level": "hard",
+      "note": "only for units that must be reachable by lift; recommended default for all (DIN 18040-2)"
+    },
+    "escapeRoutes": {
+      "value": {"routesPerUnitPerStorey": 2, "firstRouteNotAtGround": "notwendige Treppe", "secondRoute": ["second notwendige Treppe", "point reachable by fire brigade equipment"], "safetyStairReplacesSecond": true, "ladderRescueAboveSillHeight": 8, "above8mRequires": "Hubrettungsfahrzeug of local fire brigade"},
+      "ref": "§ 33 Abs. 1-3 SächsBO; Art. 31 Abs. 1-3 BayBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.gesetze-bayern.de/Content/Document/BayBO-31",
+      "verified": true,
+      "level": "hard"
+    },
+    "maxEscapeDistance": {
+      "value": {"distance": 35, "from": "every point of an Aufenthaltsraum and of a Kellergeschoss", "to": "exit into notwendiger Treppenraum or outside", "measurement": "walking line (conservative generator assumption; statute does not define)"},
+      "ref": "§ 35 Abs. 2 SächsBO; Art. 33 Abs. 2 BayBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.gesetze-bayern.de/Content/Document/BayBO-33",
+      "verified": true,
+      "level": "hard"
+    },
+    "stairwellRequired": {
+      "value": {"exemptGK": [1, 2], "exemptMaisonette": {"maxStoreys": 2, "maxUnitArea": 200, "requiresOtherEscapeRoutePerStorey": true}, "exemptSafeExteriorStair": true},
+      "ref": "§ 35 Abs. 1 SächsBO; Art. 33 Abs. 1 BayBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.gesetze-bayern.de/Content/Document/BayBO-33",
+      "verified": true,
+      "level": "hard"
+    },
+    "stairwellWalls": {
+      "value": {"GK1": null, "GK2": null, "GK3": "feuerhemmend", "GK4": "hochfeuerhemmend+M", "GK5": "Bauart Brandwand"},
+      "ref": "§ 35 Abs. 4-5 SächsBO; Art. 33 Abs. 4-5 BayBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.gesetze-bayern.de/Content/Document/BayBO-33",
+      "verified": true,
+      "level": "hard"
+    },
+    "stairwellOpenings": {
+      "value": {"basementAtticWorkshopStorageOrUnitsOver200NonResidential": "feuerhemmend+rauchdicht+selbstschließend", "notwendigerFlur": "rauchdicht+selbstschließend", "otherInclDwellings": "dicht+selbstschließend", "glazedSidePanelsMaxTotalWidth": 2.50},
+      "ref": "§ 35 Abs. 6 SächsBO; Art. 33 Abs. 6 BayBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.gesetze-bayern.de/Content/Document/BayBO-33",
+      "verified": true,
+      "level": "hard",
+      "note": "BY adds 'vollwandig' for dwelling doors"
+    },
+    "stairwellExit": {
+      "value": {"direct": true, "intermediateRoom": {"minWidth": "= stair flight width", "walls": "as stairwell", "onlyOpeningsTo": "notwendige Flure"}},
+      "ref": "§ 35 Abs. 3 SächsBO; Art. 33 Abs. 3 BayBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.gesetze-bayern.de/Content/Document/BayBO-33",
+      "verified": true,
+      "level": "hard"
+    },
+    "stairwellLightingSmoke": {
+      "value": {"windowFreeAreaPerAboveGroundStorey": 0.50, "topSmokeVentMinArea": 1.0, "controlsFrom": ["EG", "top landing"], "emergencyLightingIfWindowlessAndHeightAbove": 13},
+      "ref": "§ 35 Abs. 7-8 SächsBO; Art. 33 Abs. 7-8 BayBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.gesetze-bayern.de/Content/Document/BayBO-33",
+      "verified": true,
+      "level": "hard"
+    },
+    "stairs": {
+      "value": {"minFlightWidthMFH_GK3to5": 1.00, "pullDownNotAllowed": true, "continuousRunExceptGK": [1, 2, 3], "loadBearingByGK": {"GK3": "nichtbrennbar oder feuerhemmend", "GK4": "nichtbrennbar", "GK5": "feuerhemmend+nichtbrennbar"}, "noRunBelow3StepsInCorridors": true},
+      "ref": "§ 34 Abs. 1-5 SächsBO; Art. 32 Abs. 1-5 BayBO; TB A 4.2.1 + Anl. A 4.2/1 (DIN 18065:2020-08)",
+      "url": "https://www.verkuendung-bayern.de/files/baymbl/2025/480/anhang/Anlage.pdf ; https://www.revosax.sachsen.de/vorschrift/20949-VwV-TB-Sachsen",
+      "verified": true,
+      "level": "hard"
+    },
+    "stairGeometryDIN18065": {
+      "value": {"riser": [0.14, 0.19], "tread": [0.26, 0.37], "headroom": 2.00, "stepFormula2sPlusA": [0.59, 0.65], "smallResidentialWidth": 0.80},
+      "ref": "DIN 18065:2020-08 Tab. 1",
+      "url": "",
+      "verified": false,
+      "level": "warning",
+      "note": "paywalled norm, ungeprüft"
+    },
+    "notwendigerFlur": {
+      "value": {"requiredOnlyGK3to5Shared": true, "notInsideUnits": true, "notInUnitsUpTo": 200, "minWidthStatute": null, "defaultWarnBelow": 1.20, "smokeCompartmentMax": 30, "smokeCompartmentIsSoll": true, "deadEndToSafetyStairMax": 15, "walls": "feuerhemmend (Keller feuerbeständig if load-bearing parts must be)", "doors": "dicht schließend"},
+      "ref": "§ 36 SächsBO; Art. 34 BayBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.gesetze-bayern.de/Content/Document/BayBO-34",
+      "verified": true,
+      "level": "hard",
+      "note": "1.20 m width is a default, not law"
+    },
+    "laubengang": {
+      "value": {"singleDirectionWindowSillMin": 0.90, "singleDirectionWallsAsCorridor": true, "slabFireRatingAsDecken": true},
+      "ref": "§ 36 Abs. 5-6, § 31 Abs. 1 S. 3 Nr. 2 SächsBO; Art. 34 Abs. 5-6, Art. 29 Abs. 1 S. 3 Nr. 2 BayBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.gesetze-bayern.de/Content/Document/BayBO-34",
+      "verified": true,
+      "level": "hard"
+    },
+    "trennwaende": {
+      "value": {"normalStorey": {"GK2": "F30", "GK3": "F30", "GK4": "F60", "GK5": "F90"}, "basement": {"GK3": "F90", "GK4": "F90", "GK5": "F90"}, "higherFireRisk": "F90", "openings": "feuerhemmend+dicht+selbstschließend (RS not required)", "exemptInsideResidentialGK1_2": true},
+      "ref": "§ 29 i.V.m. § 27 SächsBO; Art. 27 i.V.m. Art. 25 BayBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.gesetze-bayern.de/Content/Document/BayBO-27",
+      "verified": true,
+      "level": "hard"
+    },
+    "decken": {
+      "value": {"GK2": "feuerhemmend", "GK3": "feuerhemmend", "GK4": "hochfeuerhemmend", "GK5": "feuerbeständig", "basementGK3to5": "feuerbeständig", "basementGK1_2": "feuerhemmend", "openingsAllowed": {"GK1_2": true, "withinUnitMaxArea": 400, "withinUnitMaxStoreys": 2}},
+      "ref": "§ 31 SächsBO; Art. 29 BayBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.gesetze-bayern.de/Content/Document/BayBO-29",
+      "verified": true,
+      "level": "hard"
+    },
+    "brandwandPlacement": {
+      "value": {"boundaryDistanceBelow": 2.50, "securedDistanceExempt": 5.0, "smallBuildingExemptVolume": 50, "innerFirewallMaxSpacing": 40, "roofProjection": 0.30, "roofSlabEachSide": 0.50, "innerCornerMinDistance": 5.0, "innerCornerExemptAngleAbove": 120},
+      "ref": "§ 30 Abs. 2-6 SächsBO; Art. 28 Abs. 2-6 BayBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.gesetze-bayern.de/Content/Document/BayBO-28",
+      "verified": true,
+      "level": "hard"
+    },
+    "fireResistanceMapping": {
+      "value": {"feuerhemmend": "F30-B / REI 30", "hochfeuerhemmend": "F60-AB / REI 60", "feuerbeständig": "F90-AB / REI 90", "Brandwand": "REI-M 90 / EI 90-M", "WandAnstelleBrandwand": "REI-M 60 / EI 60-M", "doorFeuerhemmendDicht": "T30 / EI2 30-Sa-C", "doorFeuerhemmendRauchdicht": "T30-RS / EI2 30-S200-C", "doorRauchdicht": "RS / S200-C", "Sa": "dichtschließend (NOT rauchdicht)"},
+      "ref": "BayTB Nov. 2025 Anhang 4 Tab. 4.2.x, 4.3.x, 5.1.1, 5.1.4",
+      "url": "https://www.verkuendung-bayern.de/files/baymbl/2025/480/anhang/Anlage.pdf",
+      "verified": true,
+      "level": "info",
+      "note": "SN Anhang 4 not separately checked (follows MVV TB)"
+    },
+    "smokeDetectorsAnnotation": {
+      "value": {"perSleepingRoom": 1},
+      "ref": "§ 47 Abs. 4 SächsBO; Art. 46 Abs. 4 BayBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.gesetze-bayern.de/Content/Document/BayBO-46",
+      "verified": true,
+      "level": "info",
+      "note": "corridor criterion differs per state, see state profiles"
+    },
+    "setbackBase": {
+      "value": {"factor": 0.4, "min": 3.0, "factorGE_GI": 0.2, "measured": "perpendicular to wall, point-wise wall height from ground", "publicAreaCountableTo": "centre line", "overlapAllowedAngleAbove": 75},
+      "ref": "§ 6 Abs. 2-5 SächsBO; Art. 6 Abs. 2-5 BayBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.gesetze-bayern.de/Content/Document/BayBO-6",
+      "verified": true,
+      "level": "hard"
+    },
+    "setbackOutbuildings": {
+      "value": {"maxMeanWallHeight": 3.0, "maxLengthPerBoundary": 9.0, "maxTotalLengthPerPlot": 15.0, "solarMaxHeight": 3.0, "retainingWallFenceMaxHeight": 2.0},
+      "ref": "§ 6 Abs. 8 SächsBO; Art. 6 Abs. 7 BayBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.gesetze-bayern.de/Content/Document/BayBO-6",
+      "verified": true,
+      "level": "hard"
+    },
+    "setbackProjections": {
+      "value": {"maxShareOfWallWidth": 0.3333, "maxDepth": 1.50, "minDistanceToBoundary": 2.0},
+      "ref": "§ 6 Abs. 6 Nr. 2 SächsBO; Art. 6 Abs. 6 Satz 1 Nr. 2 BayBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.gesetze-bayern.de/Content/Document/BayBO-6",
+      "verified": true,
+      "level": "hard",
+      "note": "BY additionally max 5 m per projection; see state profiles"
+    },
+    "parkingSpaceDimensions": {
+      "value": {"length": 5.0, "widthNoSideBounded": 2.30, "widthOneSideBounded": 2.40, "widthBothSidesBounded": 2.50, "widthAccessible": 3.50, "fahrgasseLifts": 8.0},
+      "ref": "§ 5 Abs. 1 SächsGarStellplVO; § 4 Abs. 1 GaStellV (BY)",
+      "url": "https://revosax.sachsen.de/vorschrift/12067 ; https://www.gesetze-bayern.de/Content/Document/BayGaV-4",
+      "verified": true,
+      "level": "hard",
+      "note": "Fahrgassen differ per state"
+    },
+    "wohnflaecheWoFlV": {
+      "value": {"heightFull": 2.0, "heightHalf": 1.0, "factorFull": 1.0, "factorHalf": 0.5, "factorBelow1m": 0.0, "unheatableWintergarden": 0.5, "balconyTerraceDefault": 0.25, "balconyTerraceMax": 0.5, "excludeStairsMoreThanRisers": 3, "excludeChimneyPillarIfHigherThan": 1.50, "excludeChimneyPillarIfAreaAbove": 0.1, "floorNicheMinDepthCounted": 0.13, "storageInsideUnitCounts": true, "storageOutsideUnitCounts": false, "basementRoomsCount": false},
+      "ref": "§§ 2-4 WoFlV (25.11.2003, BGBl. I S. 2346)",
+      "url": "https://www.gesetze-im-internet.de/woflv/__4.html",
+      "verified": true,
+      "level": "hard"
+    },
+    "din18040_2": {
+      "value": {
+        "edition": "2011-09",
+        "base": {"roomManoeuvre": [1.20, 1.20], "frontOfKitchenDepth": 1.20, "bedAccessSide": 1.20, "bedOtherSide": 0.90, "frontOfFurniture": 0.90, "corridorInUnit": 1.20, "innerDoorClearWidth": 0.80, "doorClearHeight": 2.05, "innerDoorThreshold": 0.0, "entryDoorClearWidth": 0.90, "entryDoorMaxThreshold": 0.02, "bathManoeuvre": [1.20, 1.20], "showerLevelMaxDrop": 0.02, "showerMaxSlope": 0.02, "wcSideClearance": 0.20, "bathDoorNotOpeningInwards": true, "hotWaterMaxC": 45, "freisitzManoeuvre": [1.20, 1.20], "windowSeeThroughFrom": 0.60},
+        "R": {"roomManoeuvre": [1.50, 1.50], "frontOfKitchenDepth": 1.50, "bedAccessSide": 1.50, "bedOtherSide": 1.20, "frontOfFurniture": 1.50, "innerDoorClearWidth": 0.90, "bathManoeuvre": [1.50, 1.50], "wcHeight": [0.46, 0.48], "wcSideAreas": {"access": 0.90, "other": 0.30, "depth": 0.70}, "washbasinFrontMax": 0.80, "kneeSpaceDepth": 0.55, "kneeSpaceWidth": 0.90, "wheelchairParking": [1.80, 1.50], "wheelchairParkingFront": [1.80, 1.50], "freisitzManoeuvre": [1.50, 1.50], "extraWcIfLivingSleepingRoomsAbove": 3},
+        "buildingAccess": {"entranceSlopeMax": 0.03, "entranceSlopeMaxUpTo10m": 0.04, "corridor": 1.50, "corridorWithPassingAreaEvery15m": 1.20, "passage": 0.90, "liftFront": [1.50, 1.50], "downStairFromLiftMin": 3.0, "rampMaxSlope": 0.06, "rampMinWidth": 1.20, "rampMaxRun": 6.0, "rampLanding": 1.50}
+      },
+      "ref": "DIN 18040-2:2011-09 Abschn. 4.2, 4.3, 5.2-5.6",
+      "url": "https://www.niedersachsen.de/download/127059/Nds._MBl._Nr._37_2012_vom_30.10.2012_Anlagenband_37q.pdf",
+      "verified": false,
+      "level": "hard_override",
+      "note": "Verified from official reprint: 5.2 corridor, 5.3.1 doors, 5.5 bath, 4.3.8/5.6. UNGEPRÜFT (secondary): 5.4 room/bed/furniture values, 5.3.2 60 cm, 4.2/4.3 building access, most R values. R not required by building law in SN/BY."
+    },
+    "mboComparison": {
+      "value": {"roomHeight": 2.40, "atticHeight": 2.20, "atticShare": 0.5, "atticExcludeUpTo": 1.50, "exemptResidentialGK1_2": true, "storageBarrierFree": true, "barrierFreeIncludesFreisitz": true},
+      "ref": "§§ 47, 48, 50 MBO (BMK 23./24.11.2023)",
+      "url": "https://www.metallbau-magazin.de/download/2171885/MBO-2023.PDF",
+      "verified": false,
+      "level": "info",
+      "note": "secondary reprint; 09/2024 amendment not checked"
+    }
+  },
+
+  "SN": {
+    "legalBasis": {
+      "value": {"SaechsBO": "Bek. 11.05.2016 (SächsGVBl. S. 186), zuletzt geändert Art. 1 G v. 01.03.2024 (SächsGVBl. S. 169), Stand 19.03.2024", "VwVSaechsBO": "18.03.2005, zuletzt geändert 09.05.2019, gültig ab 01.06.2019", "VwVTB": "24.07.2024, geändert 08.07.2025, Fassung ab 25.07.2025 (MVV TB 2025/1)", "SaechsGarStellplVO": "13.07.2011, ab 01.09.2011"},
+      "ref": "REVOSax",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO",
+      "verified": true,
+      "note": "Later SächsBO amendment (2025/26) not excluded - recheck before release"
+    },
+    "minClearHeight": {
+      "value": {"height": 2.40, "appliesToResidentialGK1_2": true, "deviationVia": "§ 67 SächsBO (VwV 47.1: GK1/2, single rooms, basement)", "ownWarnBelow": 2.30},
+      "ref": "§ 47 Abs. 1 S. 1 SächsBO; Nr. 47.1 VwVSächsBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO",
+      "verified": true,
+      "level": "hard_override"
+    },
+    "atticClearHeight": {
+      "value": {"height": 2.30, "minShareOfArea": 0.5, "areaBasis": "Grundfläche", "excludeAreaWithHeightUpTo": 1.50, "excludeInclusive": true, "appliesAllGK": true},
+      "ref": "§ 47 Abs. 1 S. 2 SächsBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO",
+      "verified": true,
+      "level": "hard"
+    },
+    "windowDeviation": {
+      "value": {"allowedRoomTypes": ["pure bedroom", "non-residential Aufenthaltsraum"], "childRoom": "in der Regel nicht (override with justification)", "windowlessAllowed": ["daylight-prohibiting use", "Verkaufsraum", "Schank-/Speisegaststätte", "ärztliche Behandlung", "Sport", "Spiel", "Werk", "ähnliche"]},
+      "ref": "§ 47 Abs. 2-3 SächsBO; Nr. 47.2 VwVSächsBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/2374-VwVSaechsBO",
+      "verified": true,
+      "level": "warning"
+    },
+    "smokeDetectors": {
+      "value": {"rooms": "every room intended for sleeping", "corridors": "corridors leading to those rooms", "exemptWithAutomaticDetection": true},
+      "ref": "§ 47 Abs. 4 SächsBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO",
+      "verified": true,
+      "level": "info"
+    },
+    "windowlessKitchen": {
+      "value": {"requires": "Lüftungsanlage (Grund- + Stoßlüftung per Lüftungsrichtlinie)"},
+      "ref": "§ 48 Abs. 1 S. 2 SächsBO; Nr. 48.1.1 VwVSächsBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/2374-VwVSaechsBO",
+      "verified": true,
+      "level": "hard"
+    },
+    "storageRequirements": {
+      "value": {"appliesTo": "Wohngebäude GK 3-5", "perUnitStorageRoom": true, "perUnitMinArea": null, "perUnitSizeWording": "ausreichend groß (unbestimmter Rechtsbegriff, keine m²-Angabe in Gesetz und VwV)", "locationInsideUnitRequired": false, "cellarOrOutsideAllowed": true, "sharedPramBikeRoom": true, "mobilityAids": false, "access": "ebenerdig, wenige Stufen oder Rampe (im Allgemeinen)", "accessAppliesTo": "nur Abstellräume für Kinderwagen und Fahrräder (VwV Nr. 48.2)", "outbuildingAllowed": true, "outbuildingAppliesTo": "Kinderwagen-/Fahrradräume (VwV Nr. 48.2)", "designTargetM2": null, "designTargetNote": "Bürostandard 5,0 m² je WE ist eine Projektoption (GenInput.options.storage, RFC 011), kein Rechtswert"},
+      "ref": "§ 48 Abs. 2 SächsBO; Nr. 48.2 VwVSächsBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.revosax.sachsen.de/vorschrift/2374-VwVSaechsBO",
+      "verified": true,
+      "level": "hard",
+      "note": "existence hard (GK 3-5); size is a generator parameter (no legal value). Re-verified 30.10.2026 at REVOSax: SächsBO rechtsbereinigt Stand 19.03.2024 (zuletzt geändert G v. 01.03.2024), § 48 Abs. 2 verlangt für jede Wohnung einen ausreichend großen Abstellraum, ohne Lage- oder Flächenangabe; VwV Nr. 48.2 regelt nur Erreichbarkeit der Kinderwagen-/Fahrradräume. Keine spätere Änderung gefunden (nicht ausgeschlossen)."
+    },
+    "barrierFreeRule": {
+      "value": {"trigger": "units > 2", "required": "units of one storey (spreadable over storeys)", "oneThirdIfElevator": false, "rooms": ["Wohnräume", "Schlafräume", "1 WC", "1 Bad", "Küche/Kochnische"], "washingMachineSpace": false, "relief": "only Abweichung § 67 (written, justified application)", "generatorCount": "units of storey with most units (interpretation)"},
+      "ref": "§ 50 Abs. 1, 3 SächsBO; § 67 Abs. 2 SächsBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO",
+      "verified": true,
+      "level": "hard_override"
+    },
+    "din18040Adoption": {
+      "value": {"scope": ["units under § 50 Abs. 1", "units and lifts step-free under § 39 Abs. 4 S. 3"], "excluded": ["4.3.6", "4.4", "R"], "freisitz5_6Included": true, "oneWindowPerUnit5_3_2": true, "bathtubInsteadOfShower": false, "childSafetySill70": false, "stepFreeElevatorAccessSubset": ["4.3.3.2 Tab.1 Z.1", "4.3.3.4", "4.3.7"]},
+      "ref": "VwV TB Sachsen Ziff. I.1 i.V.m. MVV TB 2025/1 A 4.2.2.2, Anl. A 4.2/3 Ziff. 1-3",
+      "url": "https://www.revosax.sachsen.de/vorschrift/20949-VwV-TB-Sachsen",
+      "verified": true,
+      "level": "hard"
+    },
+    "elevatorExceptions": {
+      "value": {"aufstockungExemption": false},
+      "ref": "§ 39 Abs. 4 SächsBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO",
+      "verified": true,
+      "level": "hard"
+    },
+    "singleEscapeRouteException": {
+      "value": false,
+      "ref": "§ 33 Abs. 1 SächsBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO",
+      "verified": true,
+      "level": "hard"
+    },
+    "ladderRescueConcernsClause": {
+      "value": "all buildings",
+      "ref": "§ 33 Abs. 3 S. 2 SächsBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO",
+      "verified": true,
+      "level": "warning"
+    },
+    "rescueWindow": {
+      "value": {"minClearWidth": 0.90, "minClearHeight": 1.20, "maxSillAboveFloor": 1.20, "maxHorizontalFromEaves": 1.00, "openableFromInside": null, "deviationMin": [[0.70, 1.20], [0.90, 1.10]], "measure": "clear casement opening"},
+      "ref": "§ 37 Abs. 4 SächsBO; Nr. 37.4.1, 37.4.2 VwVSächsBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.revosax.sachsen.de/vorschrift/2374-VwVSaechsBO",
+      "verified": true,
+      "level": "hard"
+    },
+    "handrails": {
+      "value": {"oneSideAlways": true, "bothSidesRule": "only where traffic safety requires"},
+      "ref": "§ 34 Abs. 6 SächsBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO",
+      "verified": true,
+      "level": "warning"
+    },
+    "landingBeforeDoor": {
+      "value": {"required": true, "minDepth": null, "generatorDefault": "≥ door leaf width (own assumption)"},
+      "ref": "§ 34 Abs. 7 SächsBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO",
+      "verified": true,
+      "level": "hard"
+    },
+    "stairwellTopSmokeVentAlwaysIf": {
+      "value": "GK 5",
+      "ref": "§ 35 Abs. 8 S. 3 SächsBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO",
+      "verified": true,
+      "level": "hard"
+    },
+    "interiorStairwellGK4": {
+      "value": {"accessVia": "Vorraum or notwendiger Flur ≤ 15 m", "doorStairwell": "T30 + rauchdicht", "relaxedIfDoorFartherThanFromUnitDoors": 2.50, "relaxedDoor": "rauchdicht + selbstschließend", "unitDoorsIntoVorraum": "rauchdicht + selbstschließend"},
+      "ref": "Nr. 35.3.2.2.1 VwVSächsBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/2374-VwVSaechsBO",
+      "verified": true,
+      "level": "hard"
+    },
+    "openWalkwayDeadEnd15mApplies": {
+      "value": true,
+      "ref": "§ 36 Abs. 3 S. 5-6 SächsBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO",
+      "verified": true,
+      "level": "hard"
+    },
+    "trennwandOpeningsLimited": {
+      "value": true,
+      "ref": "§ 29 Abs. 5 S. 1 SächsBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO",
+      "verified": true,
+      "level": "warning"
+    },
+    "brandwandVariants": {
+      "value": {"boundaryWallGK1_2NeedsBrandwandRule": true, "gradedBoundaryWallGK": [1, 2, 3], "roofOpeningsDistance": 1.25, "pvRoofParallelNonCombustibleDistance": 0.30},
+      "ref": "§ 30 Abs. 2-3, § 32 Abs. 5 SächsBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO",
+      "verified": true,
+      "level": "hard"
+    },
+    "railings": {
+      "value": {"requiredAboveFallHeight": 1.0, "windowSill": {"upTo12m": 0.80, "above12m": 0.90}, "otherRailing": {"1to12m": 0.90, "above12m": 1.10}, "lowerSillOkIfRailingReachesHeight": true},
+      "ref": "§ 38 Abs. 1-4 SächsBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO",
+      "verified": true,
+      "level": "hard"
+    },
+    "setback": {
+      "value": {"factor": 0.4, "min": 3.0, "factorGE_GI": 0.2, "smallResidentialFlat": {"appliesTo": "Wohngebäude GK 1-2 with ≤ 3 above-ground storeys", "depth": 3.0}, "roofAdd": {"belowDeg": 70, "share": 0.3333, "fullFromDeg": 70}, "pointWise": true, "projectionsMaxWidthEach": null, "insulationExistingMax": 0.25, "insulationIncludesSolar": true, "insulationMinDistanceToBoundary": 2.50, "neighbourPlot": "legal securing (Baulast § 83)", "satzungFrame": "no numeric limits (§ 89 Abs. 1 Nr. 6)"},
+      "ref": "§ 6 Abs. 2-8, § 89 Abs. 1 Nr. 6 SächsBO; Nr. 6.4 VwVSächsBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO",
+      "verified": true,
+      "level": "hard"
+    },
+    "playground": {
+      "value": {"statutory": true, "triggerUnitsAbove": 3, "target": "Kleinkinder", "minArea": null, "generatorDefaultFormula": "max(60, 1.5 * Wohnfläche / 25) (Munich formula, own planning assumption)", "exemptions": ["playground/common facility in immediate vicinity", "not needed due to type/location of units"]},
+      "ref": "§ 8 Abs. 2, § 89 Abs. 1 Nr. 3 SächsBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO",
+      "verified": true,
+      "level": "hard",
+      "note": "threshold hard; area only default + warning"
+    },
+    "unbuiltAreas": {
+      "value": {"obligation": "muss: wasseraufnahmefähig + begrünt, unless other permitted use"},
+      "ref": "§ 8 Abs. 1 SächsBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO",
+      "verified": true,
+      "level": "score"
+    },
+    "parking": {
+      "value": {"statutory": true, "fallbackVwV": {"carPerUnit": [1, 2], "bikePerUnit": [1, 2], "generatorDefaultCar": 1.0, "generatorDefaultBike": 1.0, "seniorPerUnits": 6, "youthHomePerBeds": 20, "youthHomeMin": 2, "otherHomePerBeds": [4, 8], "bikePerBedsHomes": 2, "ptReductionForResidential": false}, "maxWalkingDistance": 500, "noObligationExisting": ["Wohnungsteilung", "Nutzungsänderung", "Aufstockung", "Dachausbau"], "buyoutMaxShareOfCost": 0.60},
+      "ref": "§ 49 Abs. 1-3, § 89 Abs. 1 Nr. 4 SächsBO; Nr. 49.1.1, 49.1.2, 49.1.5.3 VwVSächsBO",
+      "url": "https://www.revosax.sachsen.de/vorschrift/1779-SaechsBO ; https://www.revosax.sachsen.de/law_versions/43440/pdf_attachments",
+      "verified": true,
+      "level": "hard"
+    },
+    "parkingFahrgassen": {
+      "value": {"deg90": {"w2.30": 6.50, "w2.40": 6.00, "w2.50": 5.50}, "deg45": {"w2.30": 3.50, "w2.40": 3.25, "w2.50": 3.00}, "deg60": null, "interpolateLinear": true, "otherAisle": 2.75, "otherAisleTwoWay": 5.0},
+      "ref": "§ 5 Abs. 2-3 SächsGarStellplVO",
+      "url": "https://revosax.sachsen.de/vorschrift/12067",
+      "verified": true,
+      "level": "hard"
+    },
+    "municipal": {
+      "value": {
+        "Dresden": {"source": "StGaFaS 29.06.2018, Anl. 1 geändert 26.06.2026 (in Kraft 09.07.2026)", "carPerUnit": 0.8, "carPerSocialUnit": 0.6, "bikePerM2Wfl": 40, "bikePerM2WflSocial": 30, "ptReductionMax": 0.30, "ptTable": {"I": [0.30, 0.20], "II": [0.20, 0.10], "III": [0.10, 0.0], "distances": [300, 500]}, "roofedBikeBonus": 0.05, "bikeNotReducible": true, "bikeSpaceArea": 1.5, "everyTenthBikeExtra": 1.5, "roundUp": true, "buyoutCar": [10000, 6500, 3500], "buyoutBike": [750, 500, 250], "plantingStrip": {"minWidth": 2.0, "onlyIfSpacesAbove": 20, "groundLevelNotUnderbuilt": true}},
+        "Leipzig": {"source": "Stellplatzsatzung, Beschluss 26.06.2025, in Kraft 05.10.2025", "carPerUnitUpTo50m2": 0.5, "carPerUnitAbove50m2": 0.7, "bikePerUnit": 2, "subsidisedUpTo45m2": {"car": 0.25, "bike": 1}, "subsidisedAbove45m2": {"car": 0.35, "bike": 2}, "seniorCarPerUnits": 12, "studentCarPerUnits": 4, "totalReductionMax": 0.80, "accessibleSpacesShare": 0.03, "accessibleSpacesMin": 1, "accessibleSpacesIfUnitsAbove": 10, "bikeSpace": [1.90, 0.80], "cargoBikeEvery10": [2.70, 1.00], "bikeAccessWidth": 1.50, "maxDistanceCar": 500, "maxDistanceBike": 100}
+      },
+      "ref": "StGaFaS Dresden §§ 2, 4, 6-8 + Anl. 1; Stellplatzsatzung Leipzig §§ 2, 4, 5, 8 + Anl. 1",
+      "url": "https://www.dresden.de/media/pdf/amtsblatt/2026/elektronische-ausgabe/07/e06-07-2026.pdf ; https://www.leipzig.de/service-portal/satzungen/details/satzung/6-09-01/download",
+      "verified": true,
+      "level": "hard",
+      "note": "Dresden §§ 4, 6, 8 per 2018 version (later changes not excluded); Leipzig buyout statute unchecked"
+    },
+    "subsidy": {
+      "value": {
+        "rentalNewBuild_FRLgMW": {"validFrom": "2024-01-01", "validTo": null, "eligibleMunicipalities": ["Dresden", "Leipzig", "Großpösna"], "eligibleNote": "list from SMR page 29.10.2026, update yearly", "minArea": null, "maxAreaByPersons": {"1": 45, "2": 60, "3": 75, "4": 85, "perAdditional": 10}, "areaIncludesKitchenHallBathWc": true, "areaCalc": "WoFlV", "overrides": {"bb": "Gemeinde Einzelfall", "cc": "wheelchair: as necessary (no fixed m²; generator heuristic +15 = assumption)", "dd": "gemeinschaftliches Wohnen"}, "roomMinimums": null, "barrierFreeOwnRule": false, "freisitzRule": false, "minBuildCostKG300_400PerM2": 600, "noCouplingWithCellarGarage": true, "municipalExtraRequirements": true},
+        "municipalSupplements": {
+            "Dresden_DDRL": {
+              "title": "Dresdner Richtlinie zur sozialen Mietwohnraumförderung (DD RL)", "version": "Fassung vom 24.06.2023", "appliesTo": "geförderter Mietwohnungsbau in Dresden (FRL gMW), nicht frei finanziert",
+              "storageRoomPerUnit": "Soll: ausreichend großer Abstellraum innerhalb oder außerhalb der Wohnung (Nr. III g)", "storageInUnitMinIfOutside": 1.0,
+              "washingMachineSpace": "ausreichend große Fläche für Waschmaschine im Bad oder anderem geeigneten Raum, soweit kein Gemeinschaftswaschraum (Nr. III f)",
+              "noWalkThroughBedrooms": "soll (Nr. II b)", "roomMin": {"1P": 10, "2P": 14, "wording": "soll"}, "secondWcAbovePersons": 4, "throughLivingFromRooms": 3,
+              "freisitz": "soll, je Wohnung soweit vertretbar; 1-2-Raum-Wohnungen ≥ 50 % in Gebäuden > 2 Stockwerke (Nr. III h)", "pramBikeRoomIfFullStoreysAbove": 2,
+              "barrierFree": {"minDoorRoughWidth": 0.885, "showerMin": [0.9, 1.2], "freeMovementEachRoom": [1.2, 1.2], "bfShareNewBuild": 0.2, "rShareNewBuildPerUnits": 20},
+              "ref": "DD RL Nr. II a-c, III b, c, f, g, h, i, VII a-k", "url": "https://www.dresden.de/media/pdf/stadtplanung/wohnungsbaufoerderung/DD-RL_Fassung-24.06.2023.pdf",
+              "verified": true, "checkedAt": "2026-10-30", "note": "Primärquelle (PDF der Landeshauptstadt) gelesen; DD RL verweist noch auf FRL gMW vom 29.04.2021 – Ablösung durch eine jüngere Fassung nicht ausgeschlossen, vor Freigabe prüfen. Kein Abstellmaß in m² außer ≥ 1 m² in der WE bei Abstellraum außerhalb."
+            }
+        },
+        "rentalModernisation_FRLpMW": {"validFrom": "2025-08-29", "validTo": "2031-12-31", "maxAreaByPersons": {"1": 45, "2": 60, "3": 75, "4": 85, "perAdditional": 10}, "toleranceHard": 0.10, "toleranceExceptional": 0.15, "wheelchair": "as necessary", "buildingMinRentalUnitsAbove": 2, "buildingMinAgeYears": 15, "minSpendPerM2": 320},
+        "ownerOccupied_FRLFamilienwohnen": {"validFrom": "2025-10-10", "validTo": "2031-12-31", "maxArea": null, "maxTotalCostUpTo4Persons": 550000, "perAdditionalPerson": 50000, "ownShare": 0.10, "minEnergyClass": "E", "newBuildOnlyInnenbereich": true, "loan": [30000, 80000], "mobilityImpairedLoanBonus": 10000, "supersededAreaCaps2021": {"2": 115, "3": 130, "4": 145, "perAdditional": 15}}
+      },
+      "ref": "FRL gMW Ziff. IV Nr. 1, Nr. 2 b-c, f, VI Nr. 6 d; FRL pMW Ziff. IV Nr. 1, 2, 4; FRL Familienwohnen Ziff. IV Nr. 1, V Nr. 3-4; Dresden: DD RL 24.06.2023 (municipalSupplements)",
+      "url": "https://www.revosax.sachsen.de/vorschrift/20406 ; https://revosax.sachsen.de/vorschrift/21315 ; https://revosax.sachsen.de/vorschrift/19058 ; https://www.bauen-wohnen.sachsen.de/mietwohnungsfoerderung-5975.html",
+      "verified": true,
+      "level": "hard_override"
+    },
+    "hochhaus": {
+      "value": {"safetyStairUpTo60m": 1, "exteriorIfNoSprinkler": true, "allSafetyStairsAbove60m": true, "twoStairwellsUpTo30m": true, "escapeRouteWidth": 1.20, "unitDoorToCorridor": 0.90, "deadEnd": 15, "fireLiftCoverage": 50, "fireLiftLobbyMinArea": 6.0, "fireLiftDoorToCorridorDoor": 3.0},
+      "ref": "SächsHHBauR (Anl. 9 VwVSächsBO) Nr. 4.1-4.3, 6.1, 6.2, 6.6.1, 8.3",
+      "url": "https://www.revosax.sachsen.de/vorschrift/18180",
+      "verified": true,
+      "level": "info"
+    }
+  },
+
+  "BY": {
+    "legalBasis": {
+      "value": {"BayBO": "Bek. 14.08.2007 (GVBl. S. 588), zuletzt geändert § 2 G v. 23.04.2026 (GVBl. S. 190), Text ab 01.05.2026", "BayTB": "Ausgabe Nov. 2025, BayMBl. 2025 Nr. 480, ab 20.11.2025 (Übergang: Verfahren vor 20.11.2025 nach Bek. 13.12.2024)", "GaStellV": "30.11.1993, Text ab 01.10.2025, befristet bis 31.12.2028", "kommunalisierung": "Stellplatz-/Spielplatzpflicht nur per Satzung seit 01.10.2025"},
+      "ref": "gesetze-bayern.de; verkuendung-bayern.de",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-2",
+      "verified": true
+    },
+    "minClearHeight": {
+      "value": {"height": 2.40, "appliesToResidentialGK1_2": false, "ownComfortWarnGK1_2Below": 2.30, "deviationVia": "Art. 63 BayBO"},
+      "ref": "Art. 45 Abs. 1 S. 1-2 BayBO",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-45",
+      "verified": true,
+      "level": "hard_override"
+    },
+    "atticClearHeight": {
+      "value": {"height": 2.20, "minShareOfArea": 0.5, "areaBasis": "Nutzfläche", "excludeAreaWithHeightBelow": 1.50, "excludeInclusive": false, "appliesToResidentialGK1_2": false},
+      "ref": "Art. 45 Abs. 1 S. 1-2 BayBO",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-45",
+      "verified": true,
+      "level": "hard"
+    },
+    "smokeDetectors": {
+      "value": {"rooms": ["Schlafräume", "Kinderzimmer"], "corridors": "corridors leading to Aufenthaltsräume"},
+      "ref": "Art. 46 Abs. 4 S. 1 BayBO",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-46",
+      "verified": true,
+      "level": "info"
+    },
+    "windowlessKitchen": {
+      "value": {"requires": "wirksame Lüftung (type not prescribed)"},
+      "ref": "Art. 46 Abs. 1 S. 2 BayBO",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-46",
+      "verified": true,
+      "level": "hard"
+    },
+    "storageRequirements": {
+      "value": {"appliesTo": "Gebäude GK 3-5", "perUnitStorageRoom": true, "perUnitMinArea": null, "perUnitSizeWording": "ausreichend groß (keine m²-Angabe)", "locationInsideUnitRequired": false, "cellarOrOutsideAllowed": true, "pramBikeMobilityRooms": "only if units not all at ground level", "mobilityAids": true, "accessStatute": "leicht erreichbar, gut zugänglich (no ramp/lift rule)", "designTargetM2": null, "designTargetNote": "Bürostandard 5,0 m² je WE ist eine Projektoption (RFC 011), kein Rechtswert; Förderfall WFB 2023: Abstellfläche ≥ 1 m² in der WE (subsidy.WFB2023.storageInUnitMin), Kellerersatz ≤ 6 m² außer Ansatz"},
+      "ref": "Art. 46 Abs. 2 BayBO",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-46",
+      "verified": true,
+      "level": "hard",
+      "note": "Re-verified 30.10.2026 at gesetze-bayern.de (BayBO Fassung 14.08.2007, Text gilt ab 01.05.2026): für jede Wohnung ein ausreichend großer Abstellraum in GK 3-5, ohne Lage- oder Flächenangabe."
+    },
+    "barrierFreeRule": {
+      "value": {"trigger": "units > 2", "required": "units of one storey (spreadable)", "oneThirdIfElevator": true, "oneThirdRounding": "ceil (conservative assumption, not regulated)", "combine": "max(units of one storey, ceil(n/3))", "rooms": ["Wohnräume", "Schlafräume", "1 WC", "1 Bad", "Küche/Kochnische", "Raum mit Waschmaschinenanschluss"], "washingMachineSpace": true, "relief": "by law if disproportionate (Art. 48 Abs. 4), case-by-case"},
+      "ref": "Art. 48 Abs. 1 S. 1-4, Abs. 4 S. 1 BayBO; Art. 37 Abs. 4 S. 1",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-48",
+      "verified": true,
+      "level": "hard_override"
+    },
+    "din18040Adoption": {
+      "value": {"scope": ["units under Art. 48 Abs. 1"], "excluded": ["4.3.6", "4.4", "5.6", "R"], "freisitz5_6Included": false, "oneWindowPerUnit5_3_2": true, "childSafetySill70": "allowed if needed for child safety", "bathtubInsteadOfShower": "allowed if room sized/prepared for later barrier-free shower"},
+      "ref": "BayTB Nov. 2025 A 4.2.2.2, Anl. A 4.2/3Bay Nr. 01-04; Art. 81a Abs. 2 BayBO",
+      "url": "https://www.verkuendung-bayern.de/files/baymbl/2025/480/anhang/Anlage.pdf",
+      "verified": true,
+      "level": "hard"
+    },
+    "elevatorExceptions": {
+      "value": {"aufstockungExemption": "if disproportionate effort (Art. 37 Abs. 4 S. 5)"},
+      "ref": "Art. 37 Abs. 4 S. 5 BayBO",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-37",
+      "verified": true,
+      "level": "warning"
+    },
+    "singleEscapeRouteException": {
+      "value": {"storeysWithoutAufenthaltsraum": true, "groundLevelStoreyMaxArea": 400, "requiresDirectExitFromUnit": true},
+      "ref": "Art. 31 Abs. 1 S. 2 Nr. 1-2 BayBO",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-31",
+      "verified": true,
+      "level": "hard"
+    },
+    "ladderRescueConcernsClause": {
+      "value": "Sonderbauten only",
+      "ref": "Art. 31 Abs. 3 S. 2 BayBO",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-31",
+      "verified": true,
+      "level": "warning"
+    },
+    "rescueWindow": {
+      "value": {"minClearWidth": 0.60, "minClearHeight": 1.00, "maxSillAboveFloor": 1.20, "maxHorizontalFromEaves": 1.00, "openableFromInside": true, "deviationMin": null, "measure": "clear opening"},
+      "ref": "Art. 35 Abs. 4 BayBO",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-35",
+      "verified": true,
+      "level": "hard"
+    },
+    "handrails": {
+      "value": {"oneSideAlways": true, "bothSidesRule": "mandatory if > 2 units not reachable step-free; otherwise where traffic safety requires"},
+      "ref": "Art. 32 Abs. 6 BayBO",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-32",
+      "verified": true,
+      "level": "hard"
+    },
+    "landingBeforeDoor": {
+      "value": {"required": false, "generatorDefault": "apply as good practice"},
+      "ref": "Art. 32 BayBO (no equivalent)",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-32",
+      "verified": true,
+      "level": "warning"
+    },
+    "stairwellTopSmokeVentAlwaysIf": {
+      "value": "height > 13 m",
+      "ref": "Art. 33 Abs. 8 S. 3 BayBO",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-33",
+      "verified": true,
+      "level": "hard"
+    },
+    "interiorStairwellGK4": {
+      "value": null,
+      "ref": "no Bavarian administrative rule found",
+      "url": "",
+      "verified": false,
+      "level": "info"
+    },
+    "openWalkwayDeadEnd15mApplies": {
+      "value": false,
+      "ref": "Art. 34 Abs. 3 S. 5 BayBO",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-34",
+      "verified": true,
+      "level": "hard"
+    },
+    "trennwandOpeningsLimited": {
+      "value": false,
+      "ref": "Art. 27 Abs. 5 BayBO",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-27",
+      "verified": true,
+      "level": "info"
+    },
+    "gk4SplitUnits": {
+      "value": {"allowed": true, "maxPartArea": 400, "requires": ["Trennwände Art. 27 Abs. 2 Nr. 1", "own escape routes Art. 31 Abs. 1"]},
+      "ref": "Art. 2 Abs. 3 S. 1 Nr. 4 b BayBO",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-2",
+      "verified": true,
+      "level": "hard"
+    },
+    "brandwandVariants": {
+      "value": {"boundaryWallGK1_2NeedsBrandwandRule": false, "gk1_2Instead": "Trennwand Art. 27 unless 5 m secured", "gradedBoundaryWallGK": [3], "roofOpeningsDistance": 1.25, "solarDistance": 0.50},
+      "ref": "Art. 28 Abs. 2 S. 2, Abs. 3; Art. 30 Abs. 5 BayBO",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-28 ; https://www.gesetze-bayern.de/Content/Document/BayBO-30",
+      "verified": true,
+      "level": "hard"
+    },
+    "railings": {
+      "value": {"requiredAboveFallHeight": 0.50, "heightsInLaw": null, "defaultsFromSN": {"windowSill": [0.80, 0.90], "otherRailing": [0.90, 1.10], "threshold": 12}, "noClimbingWhereSmallChildren": "except inside residential GK1/2 and inside units"},
+      "ref": "Art. 36 Abs. 1-2 BayBO",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-36",
+      "verified": true,
+      "level": "warning",
+      "note": "heights are non-binding defaults"
+    },
+    "setback": {
+      "value": {"factor": 0.4, "min": 3.0, "factorGE_GI": 0.2, "smallResidentialFlat": null, "roofAdd": {"upToDeg": 70, "share": 0.3333, "fullAboveDeg": 70}, "pointWise": true, "projectionsMaxWidthEach": 5.0, "insulationExistingMax": 0.30, "insulationMinDistanceToBoundary": 2.50, "neighbourPlot": "written consent of neighbour to authority (binds successors) or secured", "freeOfSetback": ["ebenerdige Terrassen", "Wärmepumpen ≤ 2 m"], "satzungFrame": {"increaseMax": 1.0, "decreaseMinBigCity": 0.4}},
+      "ref": "Art. 6 Abs. 1-7, Art. 81 Abs. 1 Nr. 6 BayBO",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-6 ; https://www.gesetze-bayern.de/Content/Document/BayBO-81",
+      "verified": true,
+      "level": "hard"
+    },
+    "setbackBigCity": {
+      "value": {"populationAbove": 250000, "cities": ["München", "Nürnberg", "Augsburg"], "excludedAreas": ["GE", "MK", "GI", "festgesetztes MU"], "condition": "surroundings predominantly GK 1-3 (user confirmation)", "factor": 1.0, "min": 3.0, "privilege16m": {"factor": 0.5, "maxWalls": 2, "maxWallLength": 16, "requiresWallsWith1H": 2}, "roofAdd": {"aboveDeg45": 0.3333, "aboveDeg70": 1.0}, "dormerExempt": {"maxShareWallWidth": 0.3333, "maxEachWidth": 5, "maxEachArea": 4, "maxHeight": 2.5}, "satzungOverrides": {"Augsburg": {"factor": 0.4, "since": "2025-10-18"}}},
+      "ref": "Art. 6 Abs. 5a S. 1-5; Art. 81 Abs. 1 Nr. 6 b BayBO",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-6",
+      "verified": true,
+      "level": "hard_override",
+      "note": "No Munich/Nuremberg reduction statute found; Augsburg only via city FAQ"
+    },
+    "playground": {
+      "value": {"statutory": false, "onlyViaMunicipalStatute": true, "statuteAllowedIfUnitsAbove": 5, "seniorStudentBuyoutMax": 5000, "Muenchen": {"triggerUnitsAbove": 5, "areaFormula": "max(60, 1.5 * Wohnfläche / 25)", "per60m2": {"sandMin": 5, "fixedPlayDevices": 2, "accessibleBench": 1, "tree": 1}, "wasteBinTotal": 1, "noCrossingOf": ["public roads", "TG-Zufahrten", "Stellplätze"]}},
+      "ref": "Art. 81 Abs. 1 Nr. 3 BayBO; SpielplatzS München 18.02.2025",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-81 ; https://stadt.muenchen.de/rathaus/stadtrecht/vorschrift/927/version3/0.html",
+      "verified": true,
+      "level": "hard_override"
+    },
+    "unbuiltAreas": {
+      "value": {"obligation": "soll: wasseraufnahmefähig + begrünt", "Muenchen": {"gravelFlatRoofGreeningFrom": 100, "garageRoofsGreen": true, "undergroundGarageCover": 0.60, "treePerOpenSpaces": 5}},
+      "ref": "Art. 7 Abs. 1, Art. 81 Abs. 1 Nr. 1, 5 BayBO; §§ 4, 6 GestaltungsS München",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-7 ; https://stadt.muenchen.de/rathaus/stadtrecht/vorschrift/924/version3/0.html",
+      "verified": true,
+      "level": "score"
+    },
+    "parking": {
+      "value": {"statutory": false, "withoutStatute": 0, "statuteMayOnlyGoLower": true, "GaStellVCap": {"unit": 2.0, "boundRentalUnit": 0.5, "youthHomePerBeds": 20, "youthHomeMin": 2, "studentPerBeds": 5, "workerHomePerBeds": 4, "elderlyPerBeds": 15, "elderlyMin": 2, "shelterPerBeds": 30, "shelterMin": 2}, "legacyStatutesMayExceedCap": "Art. 83 Abs. 5 (B-Plan in force by 30.09.2025)", "noObligationExisting": ["Nutzungsänderung zu Wohnen", "DG-Ausbau", "zusätzliche WE im Bestand", "Aufstockung"]},
+      "ref": "Art. 47 Abs. 1-2, Art. 81 Abs. 1 Nr. 4, Art. 83 Abs. 5 BayBO; § 20 + Anlage GaStellV",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-47 ; https://www.gesetze-bayern.de/Content/Document/BayGaV-ANL_1",
+      "verified": true,
+      "level": "hard_override"
+    },
+    "parkingFahrgassen": {
+      "value": {"deg90": {"w2.30": 6.50, "w2.40": 6.25, "w2.50": 6.00}, "deg60": {"w2.30": 4.50, "w2.40": 4.25, "w2.50": 4.00}, "deg45": {"w2.30": 3.50, "w2.40": 3.25, "w2.50": 3.00}, "interpolateLinear": true, "otherAisle": 3.0, "otherAisleTwoWay": 5.0, "movablePlatformClear": 2.75},
+      "ref": "§ 4 Abs. 2-5 GaStellV",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayGaV-4",
+      "verified": true,
+      "level": "hard"
+    },
+    "municipal": {
+      "value": {
+        "Muenchen": {
+          "parking": {"source": "StPlS 01.10.2025, in Kraft 03.10.2025", "carPerUnit": 1.0, "carPerBoundUnit": 0.5, "carPerMunichModelUnit": 0.8, "studentPerBeds": 5, "workerPerBeds": 5, "elderlyPerBeds": 15, "elderlyMin": 1, "youthPerBeds": 20, "youthMin": 1, "shelterPerBeds": 100, "shelterMin": 2, "ptZoneReductionForResidential": false, "mobilityConceptReduction": true, "rounding": "half-up per step"},
+          "bike": {"source": "FabS 26.06.2020, geändert 19.05.2026", "perM2Wfl": 40, "minPerUnit": 1, "excludeSingleTwoFamily": true, "studentPerBed": 1, "elderlyPerBeds": 30, "spaceAreaSoll": 1.5, "directAccessMuss": true, "access": "ebenerdig, Aufzug, Rampe oder Treppe mit Rampe", "accessibleShareSoll": 0.03}
+        }
+      },
+      "ref": "StPlS München §§ 3-4 + Anl. 1; FabS München §§ 3-5 + Anl.",
+      "url": "https://stadt.muenchen.de/rathaus/stadtrecht/vorschrift/926/version2/0.html ; https://stadt.muenchen.de/rathaus/stadtrecht/vorschrift/958/version3/0.html",
+      "verified": true,
+      "level": "hard",
+      "note": "FabS 2026 amendment content not fully checked"
+    },
+    "subsidy": {
+      "value": {
+        "WFB2023": {"validFrom": "2023-05-03", "validTo": "2026-12-31", "scope": "Mietwohnraum in MFH (≥ 3 rental units)", "minArea": 35, "maxAreaByRoomsPersons": {"1Zi_1P": 40, "2Zi_1P": 50, "2Zi_2P": 55, "3Zi_2P": 65, "3Zi_3-4P": 75, "4Zi_4P": 90, "perAdditionalPerson": 15}, "wheelchairBonus": 15, "freisitzCountMax": 6, "freisitzOnTopOfCap": true, "cellarReplacementExcludedUpTo": 6, "roomMin": {"1P": 10, "2P": 14, "tolerance": 0.10}, "noWalkThroughIndividualRooms": "muss", "bedroomsSanitaryViaCorridor": "soll", "noIndividualRoomOnLaubengang": "soll", "secondWcFromRooms": 4, "storageInUnitMin": 1, "commonRoomMaxPerUnitIf50Units": 0.5, "barrierFreeAllUnitsNewBuild": true, "barrierFreeStandard": "DIN 18040-2 (R for wheelchair units)", "plansShowFurnitureAndManoeuvre": true, "costCapKG300_400PerM2": 3000, "costCapIndexed": true, "KG700Flat": 0.20, "specialHousingMaxPerPerson": 50, "exceptionsVia": "Nr. 64"},
+        "WFB2023_owner": {"validTo": "2026-12-31", "condo": {"1P": 60, "2P": 75}, "house2P": 100, "family2to4P": {"maxRooms": 5, "condo": 120, "house": 145}, "family5P": {"maxRooms": 6, "condo": 135, "house": 160}, "perAdditionalPerson": {"rooms": 1, "area": 15}, "bonuses": {"homeOffice": 15, "disabilityCarePerHousehold": 15, "therapyRoom": 15}, "roomMin": {"1P": 10, "2P": 14, "tolerance": 0.10}, "cellarReplacementExcludedUpTo": 10},
+        "BayWP2027": {"validFrom": "2027-01-01", "validTo": "2029-12-31", "mandatoryBarrierFree": false, "barrierFreeFloorPlanBonusPerM2": 100, "liftBonusPerStoreyAboveEG": 20000, "rentReductionRUnitPerM2": 0.40, "rentalAreaRule": "angemessen per Art. 12 BayWoFG, orientation Nr. 5.8 VV WoBindR", "ownerGuideValues": {"condo": {"1P": 60, "2P": 75, "4P": 120}, "house": {"2P": 100, "4P": 145}, "specialCircumstances": 15}, "transition": "consents before 30.05.2025: old rules until 31.12.2028 at latest", "note": "read via summary of BayMBl. 2026 Nr. 434 - verify against PDF"}
+      },
+      "ref": "WFB 2023 Nr. 7.1, 7.2, 12.2-12.11, 13.2, 46.4-46.12, 64; BayWP Nr. 4.6, 8, 12, 16, 17, 32.2, 52",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayVV_2330_B_13734-NN13 ; https://www.gesetze-bayern.de/Content/Document/BayVV_2330_B_13734-NN47 ; https://www.verkuendung-bayern.de/baymbl/2026-434/",
+      "verified": true,
+      "level": "hard_override",
+      "note": "WFB2023 verified at source; BayWP2027 values only partially verified (verified=false semantics for that block)"
+    },
+    "hochhaus": {
+      "value": {"safetyStairUpTo60m": 1, "exteriorIfNoSprinkler": true, "allSafetyStairsAbove60m": true, "twoInteriorStairwellsWithVorraumUpTo30m": true, "escapeRouteWidth": 1.20, "unitDoorToCorridor": 0.90, "unitDoorVerified": false, "maxDistance": 35, "deadEnd": 15},
+      "ref": "HHR Bayern 2015 Nr. 4.1-4.3, 6.1, 8.1, 8.4; BayTB A 2.1.15.5",
+      "url": "https://www.gesetze-bayern.de/Content/Document/BayVwV306092/true",
+      "verified": true,
+      "level": "info"
+    }
+  }
+}

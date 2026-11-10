@@ -1,0 +1,142 @@
+<script lang="ts">
+  // Grundriss eines Geschosses als ruhende Zeichnung (Layout-Blätter, Druck). Gleiche Zeichensprache wie das
+  // Plan-Blatt (PlanSheet): Umriss, Wohnungen in Typfarbe, Raumzonen, Kerne schraffiert, Maßstab, Nordpfeil.
+  import { extractFloor, roomSchema, type Ring } from '../lib/workspace/floorPlan';
+  import { unitTypeColor } from '../lib/scene/SceneView';
+  import { formatNumber } from '../lib/util/math';
+  import { rotationToRad } from '../lib/util/geo';
+  import type { BuildingObject } from '../lib/types';
+  import { t } from '../lib/i18n/index.svelte';
+
+  interface Props {
+    building: BuildingObject;
+    floor: number;
+    /** unit type order for the colours */
+    order: string[];
+    rooms?: boolean;
+    title?: string;
+  }
+  let { building, floor, order, rooms = true, title }: Props = $props();
+
+  const fp = $derived(extractFloor(building, floor));
+  const zoned = $derived(fp ? fp.units.map((u) => ({ u, s: rooms ? roomSchema(u, fp) : null })) : []);
+  // longest outline edge runs horizontally
+  const ang = $derived.by(() => {
+    const r = fp?.outline[0] ?? fp?.units[0]?.ring;
+    if (!r) return 0;
+    let best = 0, a = 0;
+    for (let i = 0; i < r.length; i++) {
+      const p = r[i];
+      const q = r[(i + 1) % r.length];
+      const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (l > best) {
+        best = l;
+        a = Math.atan2(q[1] - p[1], q[0] - p[0]);
+      }
+    }
+    return a;
+  });
+  const rot = (x: number, y: number): [number, number] => {
+    const c = Math.cos(-ang), s = Math.sin(-ang);
+    return [x * c - y * s, -(x * s + y * c)];
+  };
+  const d = (r: Ring) => r.map(([x, y], i) => { const [X, Y] = rot(x, y); return `${i ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ') + 'Z';
+  const centroid = (r: Ring): [number, number] => {
+    let a = 0, cx = 0, cy = 0;
+    for (let i = 0; i < r.length; i++) {
+      const [x0, y0] = r[i];
+      const [x1, y1] = r[(i + 1) % r.length];
+      const f = x0 * y1 - x1 * y0;
+      a += f;
+      cx += (x0 + x1) * f;
+      cy += (y0 + y1) * f;
+    }
+    return a ? rot(cx / (3 * a), cy / (3 * a)) : rot(r[0][0], r[0][1]);
+  };
+  const span = (r: Ring): [number, number, number, number] => {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const [x, y] of r) {
+      const [X, Y] = rot(x, y);
+      minX = Math.min(minX, X); minY = Math.min(minY, Y); maxX = Math.max(maxX, X); maxY = Math.max(maxY, Y);
+    }
+    return [minX, minY, maxX, maxY];
+  };
+  const box = $derived.by(() => {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const r of [...(fp?.outline ?? []), ...(fp?.units.map((u) => u.ring) ?? []), ...(fp?.cores ?? [])]) {
+      const [a, b, c, e] = span(r);
+      minX = Math.min(minX, a); minY = Math.min(minY, b); maxX = Math.max(maxX, c); maxY = Math.max(maxY, e);
+    }
+    return { minX, minY, maxX, maxY };
+  });
+  const pad = $derived(Math.max(box.maxX - box.minX, box.maxY - box.minY) * 0.04 + 1.2);
+  const vb = $derived(`${box.minX - pad} ${box.minY - pad} ${box.maxX - box.minX + 2 * pad} ${box.maxY - box.minY + 2 * pad + 3.4}`);
+  const fs = $derived(Math.max(0.5, Math.min(1.15, (box.maxX - box.minX) / 40)));
+  const fits = (text: string, size: number, r: Ring, lines = 1) => {
+    const [a, b, c, e] = span(r);
+    return text.length * size * 0.54 + size * 0.6 <= c - a && lines * size * 1.3 <= e - b;
+  };
+  const WET = new Set(['bath', 'wc']);
+  const north = $derived.by(() => {
+    const r = -rotationToRad(building.transformation.rotation);
+    const [X, Y] = rot(-Math.sin(r), Math.cos(r));
+    return (Math.atan2(X, -Y) * 180) / Math.PI;
+  });
+  const uid = $props.id();
+</script>
+
+{#if fp}
+  <svg class="fig" viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={title ?? t('Floor plan')} font-family="DM Sans, Helvetica, Arial, sans-serif">
+    <defs>
+      <pattern id="hatch-{uid}" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect width="0.6" height="0.6" fill="#dde5e1" />
+        <line x1="0" y1="0" x2="0" y2="0.6" stroke="#8a9a96" stroke-width="0.12" />
+      </pattern>
+    </defs>
+    {#each fp.outline as r, i (i)}
+      <path d={d(r)} fill="#ffffff" stroke="#16332f" stroke-width="0.24" stroke-linejoin="round" />
+    {/each}
+    {#each zoned as { u, s } (u.key)}
+      <path d={d(u.ring)} fill={unitTypeColor(u.type, order)} fill-opacity={s ? 0.2 : 0.42} stroke="none" />
+      {#if s}
+        {#each s.rooms as rm, k (k)}
+          {@const c = centroid(rm.ring)}
+          {@const area = `${formatNumber(rm.area, 1)} m²`}
+          <path d={d(rm.ring)} fill={WET.has(rm.kind) ? '#e6e0f4' : 'none'} fill-opacity="0.9" stroke="#5c706c" stroke-width="0.08" />
+          {#if fits(t(rm.label), fs * 0.72, rm.ring, 2)}
+            <text x={c[0]} y={c[1] - fs * 0.15} font-size={fs * 0.72} text-anchor="middle" fill="#16332f">{t(rm.label)}</text>
+            <text x={c[0]} y={c[1] + fs * 0.75} font-size={fs * 0.62} text-anchor="middle" fill="#5c706c">{area}</text>
+          {:else if fits(area, fs * 0.62, rm.ring)}
+            <text x={c[0]} y={c[1] + fs * 0.22} font-size={fs * 0.62} text-anchor="middle" fill="#5c706c">{area}</text>
+          {/if}
+        {/each}
+      {:else}
+        {@const c = centroid(u.ring)}
+        <text x={c[0]} y={c[1]} font-size={fs * 0.85} text-anchor="middle" fill="#16332f" font-weight="600">{t(u.type)}</text>
+        <text x={c[0]} y={c[1] + fs * 1.05} font-size={fs * 0.7} text-anchor="middle" fill="#5c706c">{formatNumber(u.nia, 0)} m²</text>
+      {/if}
+      <path d={d(u.ring)} fill="none" stroke="#16332f" stroke-width="0.18" stroke-linejoin="round" />
+    {/each}
+    {#each fp.cores as r, i (i)}
+      <path d={d(r)} fill="url(#hatch-{uid})" stroke="#16332f" stroke-width="0.16" />
+    {/each}
+    <g transform="translate({box.minX} {box.maxY + 1.8})">
+      <rect width="5" height="0.35" fill="#16332f" />
+      <rect x="5" width="5" height="0.35" fill="#ffffff" stroke="#16332f" stroke-width="0.08" />
+      <text x="0" y="1.5" font-size={fs * 0.7} fill="#5c706c">0</text>
+      <text x="10" y="1.5" font-size={fs * 0.7} fill="#5c706c" text-anchor="middle">10 m</text>
+    </g>
+    <g transform="translate({box.maxX - 1.2} {box.maxY + 2.6}) rotate({north}) scale(0.11)" stroke="#16332f" stroke-width="1.4" stroke-linejoin="round">
+      <path d="M0 -9 5.5 7 0 3.6 -5.5 7Z" fill="#ffffff" />
+      <path d="M0 -9 0 3.6 -5.5 7Z" fill="#16332f" />
+    </g>
+  </svg>
+{/if}
+
+<style>
+  .fig {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+</style>

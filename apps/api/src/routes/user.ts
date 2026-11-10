@@ -1,0 +1,147 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import type { Ctx } from '../context.js';
+import { toJson } from '../db.js';
+import { authOf, clearRefreshCookie, requireAuth, verifyPassword } from '../lib/auth.js';
+import { getCredits } from '../lib/credits.js';
+import { getUser, marketingConsent, userSettings, userToJson } from '../lib/domain.js';
+import { HttpError } from '../lib/errors.js';
+import { nowIso } from '../lib/ids.js';
+import { parse, sanitizedName } from '../lib/validate.js';
+
+const num = z.number().finite();
+const globalInputsSchema = z.object({
+  blockPlanConfig: z
+    .object({
+      outerWallThickness: num,
+      coreSeparatingWallThickness: num,
+      shaftWallThickness: num,
+      unitSeparatingWallThickness: num,
+      landingDepth: num,
+    })
+    .passthrough(),
+  parkingConfig: z
+    .object({
+      standardParkingDepth: num,
+      standardParkingWidth: num,
+      standardDrivewayDepth: num,
+      parkingSizeGround: num,
+      parkingSizeUnderGround: num,
+      parkingSizeParkingHouse: num,
+      maxParkingRatio: num,
+    })
+    .passthrough(),
+});
+
+const settingsPatch = z
+  .object({
+    language: z.enum(['EN', 'DE', 'SV', 'LV']).optional(),
+    uiLanguage: z.enum(['en', 'de', 'fr', 'it', 'es', 'nl', 'pl', 'sv']).optional(),
+    projectDefaults: globalInputsSchema.optional(),
+    onboarding: z.object({ firstBuildingGuideCompleted: z.boolean() }).optional(),
+    aiChatMode: z.enum(['read-only', 'ask-for-approval', 'accept-edits']).optional(),
+  })
+  .strict();
+
+export function userRouter(ctx: Ctx): Router {
+  const r = Router();
+  r.use('/user', requireAuth(ctx));
+
+  r.get('/user/credits', (req, res) => {
+    res.json(getCredits(ctx, authOf(req).user.id));
+  });
+
+  r.get('/user/profile', (req, res) => {
+    res.json(userToJson(ctx, authOf(req).user));
+  });
+
+  r.patch('/user/profile', (req, res) => {
+    const { user } = authOf(req);
+    const body = parse(
+      z.object({
+        firstName: sanitizedName.optional(),
+        lastName: sanitizedName.optional(),
+        country: sanitizedName.optional(),
+        phone: z.string().max(40).optional(),
+        jobTitle: sanitizedName.optional(),
+        seniorityLevel: sanitizedName.optional(),
+        company: z.record(z.unknown()).optional(),
+      }),
+      req.body,
+    );
+    ctx.db
+      .prepare(
+        `UPDATE users SET first_name = COALESCE(?, first_name), last_name = COALESCE(?, last_name), country = COALESCE(?, country),
+          phone = COALESCE(?, phone), job_title = COALESCE(?, job_title), seniority_level = COALESCE(?, seniority_level),
+          company = COALESCE(?, company), user_version = user_version + 1, updated_at = ? WHERE id = ?`,
+      )
+      .run(
+        body.firstName ?? null,
+        body.lastName ?? null,
+        body.country ?? null,
+        body.phone ?? null,
+        body.jobTitle ?? null,
+        body.seniorityLevel ?? null,
+        body.company ? toJson(body.company) : null,
+        nowIso(),
+        user.id,
+      );
+    res.json(userToJson(ctx, getUser(ctx, user.id)!));
+  });
+
+  r.post('/user/delete', (req, res) => {
+    const { user } = authOf(req);
+    const { password } = parse(z.object({ password: z.string().optional() }), req.body ?? {});
+    if (user.password_hash && !verifyPassword(password ?? '', user.password_hash)) {
+      throw new HttpError(400, 'Password is incorrect');
+    }
+    ctx.db.transaction(() => {
+      ctx.db.prepare('DELETE FROM projects WHERE creator_id = ?').run(user.id);
+      ctx.db.prepare('DELETE FROM evaluations WHERE creator_id = ?').run(user.id);
+      ctx.db.prepare('DELETE FROM users WHERE id = ?').run(user.id);
+    })();
+    clearRefreshCookie(ctx, res);
+    res.json({ success: true });
+  });
+
+  r.get('/user/marketing-consent', (req, res) => {
+    res.json(marketingConsent(authOf(req).user));
+  });
+
+  r.patch('/user/marketing-consent', (req, res) => {
+    const { user } = authOf(req);
+    const body = parse(
+      z.object({
+        newsletterOptIn: z.boolean().optional(),
+        personalizedEmailsOptIn: z.boolean().optional(),
+        partnerOptIn: z.boolean().optional(),
+      }),
+      req.body,
+    );
+    const next = { ...marketingConsent(user), ...body };
+    ctx.db.prepare('UPDATE users SET marketing_consent = ?, updated_at = ? WHERE id = ?').run(toJson(next), nowIso(), user.id);
+    res.json(next);
+  });
+
+  r.get('/user/settings', (req, res) => {
+    res.json(userSettings(authOf(req).user));
+  });
+
+  r.patch('/user/settings', (req, res) => {
+    const { user } = authOf(req);
+    const body = parse(settingsPatch, req.body);
+    const current = userSettings(user);
+    const next = {
+      ...current,
+      ...(body.language ? { language: body.language } : {}),
+      ...(body.uiLanguage ? { uiLanguage: body.uiLanguage } : {}),
+      ...(body.projectDefaults ? { projectDefaults: body.projectDefaults } : {}),
+      ...(body.onboarding ? { onboarding: { ...current.onboarding, ...body.onboarding } } : {}),
+      ...(body.aiChatMode ? { aiChatMode: body.aiChatMode } : {}),
+    };
+    ctx.db.prepare('UPDATE users SET settings = ?, updated_at = ? WHERE id = ?').run(toJson(next), nowIso(), user.id);
+    res.json(next);
+  });
+
+  return r;
+}

@@ -1,0 +1,655 @@
+/**
+ * PLOTRA Agent – tools. Read tools run immediately; write tools respect the chat mode
+ * (read-only: refused, ask-for-approval: approval card, accept-edits: run) and save the scenario on the server
+ * like an autosave (statistics, checksum, `evaluationUpdated` with `source: 'agent'`).
+ */
+import type { BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
+import { z } from 'zod';
+import type { Ctx } from '../../context.js';
+import { PERMISSIONS, fromJson, toJson } from '../../db.js';
+import { loadEngine } from '../../engine.js';
+import type { UserRow } from '../auth.js';
+import { computeChecksum, getEvaluation, stripMeshData, touchProject, type EvaluationRow } from '../domain.js';
+import { nowIso, uuid } from '../ids.js';
+import { hasPerm, type ProjectAccess } from '../permissions.js';
+import { sanitizedName } from '../validate.js';
+
+export type Mode = 'read-only' | 'ask-for-approval' | 'accept-edits';
+
+export interface ToolCtx {
+  ctx: Ctx;
+  user: UserRow;
+  access: ProjectAccess;
+  evaluationId: string | null;
+  lang: string;
+}
+
+type Obj = Record<string, any>;
+
+interface ToolSpec<S extends z.ZodTypeAny = z.ZodTypeAny> {
+  name: string;
+  kind: 'read' | 'write';
+  description: string;
+  input_schema: BetaTool['input_schema'];
+  schema: S;
+  /** approval card text (write tools) */
+  describe?: (input: z.infer<S>, t: ToolCtx) => string;
+  run: (input: z.infer<S>, t: ToolCtx) => Promise<unknown>;
+}
+
+export class ToolError extends Error {}
+
+/* ---------------- scenario helpers ---------------- */
+
+function currentEvaluation(t: ToolCtx): EvaluationRow {
+  const ev = t.evaluationId ? getEvaluation(t.ctx, t.evaluationId) : undefined;
+  if (!ev || ev.project_id !== t.access.project.id) throw new ToolError('No scenario is open.');
+  return ev;
+}
+
+const objectsOf = (ev: EvaluationRow) => fromJson<Obj[]>(ev.plotra_objects, []);
+
+const area = (poly: { x: number; y: number }[] = []) =>
+  Math.abs(poly.reduce((s, p, i) => {
+    const q = poly[(i + 1) % poly.length];
+    return s + p.x * q.y - q.x * p.y;
+  }, 0)) / 2;
+const length = (pts: { x: number; y: number }[] = []) => pts.reduce((s, p, i) => (i ? s + Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y) : 0), 0);
+const r1 = (n: number) => Math.round(n * 10) / 10;
+
+function roofOf(r: Obj | undefined) {
+  if (!r || r.type === 'flat') return 'flat';
+  const extra = r.type === 'truncatedGable' ? `, cap ${r.capHeight} m` : '';
+  const dir = r.type === 'monopitch' ? (r.flipped ? ', slope flipped' : '') : r.rotated ? ', ridge across the building' : '';
+  return `${r.type} ${r.angle}°${extra}${dir}`;
+}
+
+/** reference point for positions: centre of the site boundary / generative zones (else of all buildings) */
+export function siteCentre(objects: Obj[]): { x: number; y: number } | null {
+  const zones = objects.filter((o) => o.type === 'zone' && o.footprint?.polygon?.length);
+  const site = zones.filter((z) => z.properties?.type === 'site-boundary');
+  const use = site.length ? site : zones.filter((z) => z.properties?.type === 'generative-zone');
+  const pts = use.length ? use.flatMap(worldPolygon) : objects.filter((o) => o.type === 'building').map(objectCentre);
+  if (!pts.length) return null;
+  return pts.reduce((a, p) => ({ x: a.x + p.x / pts.length, y: a.y + p.y / pts.length }), { x: 0, y: 0 });
+}
+
+const COMPASS = ['E', 'NE', 'N', 'NW', 'W', 'SW', 'S', 'SE'];
+/** position relative to the reference: metres east/north and compass direction (x = east, y = north) */
+export function positionOf(p: { x: number; y: number }, ref: { x: number; y: number } | null): Obj | undefined {
+  if (!ref) return undefined;
+  const e = p.x - ref.x;
+  const n = p.y - ref.y;
+  const d = Math.hypot(e, n);
+  const dir = d < 5 ? 'centre' : COMPASS[Math.round(((Math.atan2(n, e) * 180) / Math.PI + 360) / 45) % 8];
+  return { east: Math.round(e), north: Math.round(n), direction: dir };
+}
+
+/** Compact description of an object for the model (positions relative to `ref`, the site centre). */
+export function summarize(o: Obj, ref: { x: number; y: number } | null = null): Obj {
+  const base = { id: o.id, type: o.type, locked: !!o.properties?.isLocked, hidden: o.properties?.isVisible === false };
+  if (o.type === 'building') {
+    const d = o.detailing ?? {};
+    const fp = o.footprint ?? {};
+    const shape = fp.type === 'polyline' ? { footprint: 'line', length: r1(length(fp.points)), width: fp.width } : { footprint: 'polygon', area: r1(area(fp.polygon)) };
+    if (d.type === 'detailed') {
+      const blocks = (d.blocks ?? []) as Obj[];
+      return {
+        ...base,
+        detailing: 'detailed (with unit plans)',
+        ...shape,
+        position: positionOf(objectCentre(o), ref),
+        sections: blocks.map((b, k) => {
+          const cl = (b.centerline ?? []) as { x: number; y: number }[];
+          const c = cl.length ? toWorld(o, cl.reduce((a, p) => ({ x: a.x + p.x / cl.length, y: a.y + p.y / cl.length }), { x: 0, y: 0 })) : objectCentre(o);
+          return { index: k, floors: b.numberOfFloors, groundFloorHeight: b.firstFloorHeight, floorHeight: b.floorHeight, roof: roofOf(b.roof), length: r1(length(cl)), position: positionOf(c, ref) };
+        }),
+      };
+    }
+    if (d.type === 'basic') {
+      const floors = (d.floors ?? []) as Obj[];
+      return { ...base, detailing: 'basic', ...shape, position: positionOf(objectCentre(o), ref), floors: floors.length, height: r1(floors.reduce((s, f) => s + (f.height ?? 0), 0)), roof: roofOf(d.roof) };
+    }
+    return { ...base, detailing: 'volume', ...shape, position: positionOf(objectCentre(o), ref), height: d.height, roof: roofOf(d.roof) };
+  }
+  if (o.type === 'zone') {
+    const halves = (o.properties?.streetHalfWidths ?? []) as number[];
+    return { ...base, zoneType: o.properties?.type, name: o.properties?.name, area: r1(area(o.footprint?.polygon)), streetEdges: halves.filter((h) => h > 0).length };
+  }
+  return { ...base, name: o.properties?.name, kind: o.properties?.type };
+}
+
+/** Save objects like an autosave (no extra credit: the chat message is already charged). */
+async function saveObjects(t: ToolCtx, ev: EvaluationRow, objects: unknown[]) {
+  const clean = stripMeshData(objects);
+  const engine = await loadEngine();
+  let stats: unknown[] = fromJson(ev.statistics, []);
+  if (engine?.computeStatistics) {
+    try {
+      const list = await engine.computeStatistics(clean);
+      if (Array.isArray(list)) stats = list;
+    } catch (err) {
+      console.warn('[api] agent: computeStatistics failed', err);
+    }
+  }
+  const config = fromJson(ev.config, {});
+  const checksum = computeChecksum(clean, config);
+  t.ctx.db
+    .prepare('UPDATE evaluations SET plotra_objects = ?, statistics = ?, statistics_raw = NULL, checksum = ?, version = version + 1, invalid = 0, updated_at = ? WHERE id = ?')
+    .run(toJson(clean), toJson(stats), checksum, nowIso(), ev.id);
+  touchProject(t.ctx, ev.project_id);
+  t.ctx.rt.toProject(ev.project_id, 'evaluationUpdated', { projectId: ev.project_id, evaluationId: ev.id, checksum, updatedBy: t.user.id, source: 'agent' });
+}
+
+async function engineFn<T = (...a: any[]) => any>(name: string): Promise<T> {
+  const engine = await loadEngine();
+  const fn = engine?.[name];
+  if (typeof fn !== 'function') throw new ToolError('The geometry engine is not available.');
+  return fn as T;
+}
+
+const de = (t: ToolCtx) => t.lang === 'de';
+
+const ROOF_NAMES = {
+  de: { flat: 'Flachdach', gable: 'Satteldach', truncatedGable: 'Krüppelwalmdach', monopitch: 'Pultdach' },
+  en: { flat: 'flat roof', gable: 'gable roof', truncatedGable: 'truncated gable roof', monopitch: 'monopitch roof' },
+} as const;
+function roofText(r: { type: keyof typeof ROOF_NAMES.de; angle?: number; ridgeAcross?: boolean; flipSlope?: boolean }, t: ToolCtx) {
+  const l = de(t) ? 'de' : 'en';
+  const angle = r.type === 'flat' ? '' : ` ${r.angle ?? (r.type === 'monopitch' ? 10 : 42)}°`;
+  const extra = r.ridgeAcross ? (l === 'de' ? ', First quer' : ', ridge across') : r.flipSlope ? (l === 'de' ? ', Neigung umgekehrt' : ', slope flipped') : '';
+  return `${ROOF_NAMES[l][r.type]}${angle}${extra}`;
+}
+
+/* ---------------- shared schemas ---------------- */
+
+const roofSchema = z
+  .object({
+    type: z.enum(['flat', 'gable', 'truncatedGable', 'monopitch']),
+    angle: z.number().min(5).max(60).optional(),
+    capHeight: z.number().min(0.5).max(10).optional(),
+    ridgeAcross: z.boolean().optional(),
+    flipSlope: z.boolean().optional(),
+  })
+  .strict();
+
+const roofJson = {
+  type: 'object',
+  description: 'Roof shape. Pitched roofs count for the Abstandsflächen (setback areas).',
+  properties: {
+    type: { type: 'string', enum: ['flat', 'gable', 'truncatedGable', 'monopitch'], description: 'flat, gable (Satteldach), truncatedGable (Krüppelwalm), monopitch (Pultdach)' },
+    angle: { type: 'number', description: 'Roof pitch in degrees, 5–60. Defaults: gable/truncatedGable 42, monopitch 10.' },
+    capHeight: { type: 'number', description: 'truncatedGable only: cap height in m, 0.5–10 (default 3).' },
+    ridgeAcross: { type: 'boolean', description: 'gable/truncatedGable: ridge runs across the building.' },
+    flipSlope: { type: 'boolean', description: 'monopitch: the roof rises towards the other facade.' },
+  },
+  required: ['type'],
+  additionalProperties: false,
+} as const;
+
+function toRoof(r: z.infer<typeof roofSchema>): Obj {
+  if (r.type === 'flat') return { type: 'flat' };
+  if (r.type === 'monopitch') return { type: 'monopitch', angle: r.angle ?? 10, flipped: !!r.flipSlope };
+  if (r.type === 'truncatedGable') return { type: 'truncatedGable', angle: r.angle ?? 42, capHeight: r.capHeight ?? 3, rotated: !!r.ridgeAcross };
+  return { type: 'gable', angle: r.angle ?? 42, rotated: !!r.ridgeAcross };
+}
+
+const TYPOLOGY_FLAGS = { slab: 'slabBuildings', pointHouse: 'pointHouseBuildings', lShaped: 'lShapedBuildings', uShaped: 'uShapedBuildings', oShaped: 'oShapedBuildings' } as const;
+
+/* ---------------- tools ---------------- */
+
+const empty = z.object({}).strict();
+const emptyJson = { type: 'object', properties: {}, additionalProperties: false } as const;
+
+const getScenario: ToolSpec<typeof empty> = {
+  name: 'get_scenario',
+  kind: 'read',
+  description:
+    'Read the open scenario: its name and all objects (buildings with floors, heights, roof and footprint; zones such as site boundary and generative zones with area; parking, trees, roads) plus the main statistics. Call this first before answering questions about the project or changing it.',
+  input_schema: emptyJson,
+  schema: empty,
+  async run(_i, t) {
+    const ev = currentEvaluation(t);
+    const objects = objectsOf(ev);
+    const stats = fromJson<Obj[]>(ev.statistics, []);
+    const main = ['GFA', 'NIA', 'FLOOR_AREA_RATIO', 'SITE_COVERAGE_RATIO', 'NUMBER_OF_APTS', 'FOOTPRINT_AREA'];
+    return {
+      scenario: { id: ev.id, name: ev.name, updatedAt: ev.updated_at },
+      positions: 'Positions are metres east/north of the site centre with a compass direction (N = up on the map).',
+      objects: objects.map((o) => summarize(o, siteCentre(objects))),
+      mainStatistics: stats.filter((s) => main.includes(s.name)).map((s) => ({ name: s.name, label: s.displayName, value: s.value, unit: s.unit })),
+    };
+  },
+};
+
+const getStatistics: ToolSpec<typeof empty> = {
+  name: 'get_statistics',
+  kind: 'read',
+  description: 'Read all statistics of the open scenario (areas such as GFA/BGF and NIA/NUF, FAR/GFZ, site coverage/GRZ, units, unit mix, parking, facade area, volume).',
+  input_schema: emptyJson,
+  schema: empty,
+  async run(_i, t) {
+    const ev = currentEvaluation(t);
+    let stats = fromJson<Obj[]>(ev.statistics, []);
+    if (!stats.length) {
+      const engine = await loadEngine();
+      const list = engine?.computeStatistics ? await engine.computeStatistics(objectsOf(ev)) : [];
+      stats = Array.isArray(list) ? (list as Obj[]) : [];
+    }
+    return stats.map((s) => ({ name: s.name, label: s.displayName, value: s.value, unit: s.unit }));
+  },
+};
+
+const setbackInput = z.object({ factor: z.number().min(0.2).max(1).optional(), minDepth: z.number().min(0).max(10).optional() }).strict();
+const checkSetbacks: ToolSpec<typeof setbackInput> = {
+  name: 'check_setbacks',
+  kind: 'read',
+  description:
+    'Check the Abstandsflächen (setback areas, German building code § 6 SächsBO/MBO) of all buildings in the open scenario: depth 0.4·H (min. 3 m) per wall, pitched roofs and gables included; areas may reach the middle of adjoining streets but not neighbour plots and must not overlap. Returns violations per building.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      factor: { type: 'number', description: 'Share of the wall height (default 0.4).' },
+      minDepth: { type: 'number', description: 'Minimum depth in m (default 3).' },
+    },
+    additionalProperties: false,
+  },
+  schema: setbackInput,
+  async run(i, t) {
+    const ev = currentEvaluation(t);
+    const check = await engineFn<(o: unknown[], r?: unknown) => Obj>('scenarioSetbackCheck');
+    const r = check(objectsOf(ev), { ...(i.factor ? { factor: i.factor } : {}), ...(i.minDepth !== undefined ? { minDepth: i.minDepth } : {}) });
+    const byBuilding = new Map<string, { walls: number; maxDepth: number; issues: Set<string>; conflictArea: number }>();
+    for (const a of r.areas as Obj[]) {
+      const e = byBuilding.get(a.buildingId) ?? { walls: 0, maxDepth: 0, issues: new Set<string>(), conflictArea: 0 };
+      e.walls++;
+      e.maxDepth = Math.max(e.maxDepth, a.depth);
+      for (const x of a.issues) e.issues.add(x);
+      e.conflictArea += a.conflictArea;
+      byBuilding.set(a.buildingId, e);
+    }
+    return {
+      rules: { factor: r.rules?.factor, minDepth: r.rules?.minDepth },
+      violations: r.violations,
+      conflictArea: r.conflictArea,
+      buildings: [...byBuilding].map(([id, e]) => ({ buildingId: id, maxDepth: r1(e.maxDepth), issues: [...e.issues], conflictArea: r1(e.conflictArea) })),
+      issueMeaning: { plot: 'area falls on a neighbour plot', overlap: 'overlaps another setback area', building: 'another building stands inside the area' },
+    };
+  },
+};
+
+const listScenarios: ToolSpec<typeof empty> = {
+  name: 'list_scenarios',
+  kind: 'read',
+  description: 'List the scenarios (variants) of this project with their key figures.',
+  input_schema: emptyJson,
+  schema: empty,
+  async run(_i, t) {
+    const rows = t.ctx.db.prepare('SELECT id, name, statistics, updated_at FROM evaluations WHERE project_id = ? ORDER BY created_at').all(t.access.project.id) as Obj[];
+    return rows.map((r) => {
+      const s = fromJson<Obj[]>(r.statistics, []);
+      const v = (n: string) => s.find((x) => x.name === n)?.value;
+      return { id: r.id, name: r.name, open: r.id === t.evaluationId, GFA: v('GFA'), FAR: v('FLOOR_AREA_RATIO'), units: v('NUMBER_OF_APTS'), updatedAt: r.updated_at };
+    });
+  },
+};
+
+const renameInput = z.object({ name: z.string().min(1).max(100) }).strict();
+const renameScenario: ToolSpec<typeof renameInput> = {
+  name: 'rename_scenario',
+  kind: 'write',
+  description: 'Rename the open scenario.',
+  input_schema: { type: 'object', properties: { name: { type: 'string', description: 'New name, 1–100 characters, no special characters.' } }, required: ['name'], additionalProperties: false },
+  schema: renameInput,
+  describe: (i, t) => (de(t) ? `Szenario in „${i.name}“ umbenennen` : `Rename the scenario to "${i.name}"`),
+  async run(i, t) {
+    const ev = currentEvaluation(t);
+    const name = sanitizedName.safeParse(i.name);
+    if (!name.success) throw new ToolError('Invalid name: 1–100 characters without special characters.');
+    t.ctx.db.prepare('UPDATE evaluations SET name = ?, updated_at = ? WHERE id = ?').run(name.data, nowIso(), ev.id);
+    t.ctx.rt.toProject(ev.project_id, 'evaluationUpdated', { projectId: ev.project_id, evaluationId: ev.id, name: name.data, checksum: ev.checksum, updatedBy: t.user.id, source: 'agent' });
+    return { ok: true, name: name.data };
+  },
+};
+
+const buildingInput = z
+  .object({
+    buildingId: z.string().min(1),
+    floors: z.number().int().min(1).max(20).optional(),
+    floorHeight: z.number().min(2).max(6).optional(),
+    roof: roofSchema.optional(),
+    section: z.number().int().min(0).optional(),
+  })
+  .strict();
+const updateBuilding: ToolSpec<typeof buildingInput> = {
+  name: 'update_building',
+  kind: 'write',
+  description:
+    'Change a building: number of floors (1–20), typical floor height (2–6 m) and/or roof shape. Detailed buildings get new unit plans. `section` limits the change to one building section (0-based, see get_scenario); default all sections.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      buildingId: { type: 'string', description: 'Building id from get_scenario.' },
+      floors: { type: 'integer', description: 'Number of floors, 1–20.' },
+      floorHeight: { type: 'number', description: 'Typical floor height in m, 2–6.' },
+      roof: roofJson,
+      section: { type: 'integer', description: 'Only this building section (0-based).' },
+    },
+    required: ['buildingId'],
+    additionalProperties: false,
+  },
+  schema: buildingInput,
+  describe: (i, t) => {
+    const parts: string[] = [];
+    if (i.floors) parts.push(de(t) ? `${i.floors} Geschosse` : `${i.floors} floors`);
+    if (i.floorHeight) parts.push(de(t) ? `Geschosshöhe ${i.floorHeight} m` : `floor height ${i.floorHeight} m`);
+    if (i.roof) parts.push(roofText(i.roof, t));
+    const where = i.section !== undefined ? (de(t) ? ` (Abschnitt ${i.section + 1})` : ` (section ${i.section + 1})`) : de(t) ? ' (alle Abschnitte)' : ' (all sections)';
+    return (de(t) ? 'Gebäude ändern' : 'Change building') + where + ': ' + parts.join(', ');
+  },
+  async run(i, t) {
+    if (!i.floors && !i.floorHeight && !i.roof) throw new ToolError('Nothing to change: give floors, floorHeight or roof.');
+    const ev = currentEvaluation(t);
+    const objects = objectsOf(ev);
+    const idx = objects.findIndex((o) => o.id === i.buildingId && o.type === 'building');
+    if (idx < 0) throw new ToolError(`Building ${i.buildingId} not found.`);
+    const b = structuredClone(objects[idx]);
+    if (b.properties?.isLocked) throw new ToolError('The building is locked.');
+    const d = b.detailing;
+    const roof = i.roof ? toRoof(i.roof) : undefined;
+    const inSection = (k: number) => i.section === undefined || i.section === k;
+    if (d.type === 'detailed') {
+      d.blocks.forEach((bl: Obj, k: number) => {
+        if (!inSection(k)) return;
+        if (i.floors) bl.numberOfFloors = i.floors;
+        if (i.floorHeight) bl.floorHeight = i.floorHeight;
+        if (roof) {
+          if (roof.type === 'flat') delete bl.roof;
+          else bl.roof = roof;
+        }
+      });
+      if (i.floors || i.floorHeight) {
+        const regen = await engineFn('regenerateBuilding');
+        const blocks = d.blocks.length ? d.blocks : [null];
+        const res = (await regen({
+          projectId: t.access.project.id,
+          building: b,
+          blockPlanGenerationParamsList: blocks.map((_: unknown, k: number) => ({ buildingId: b.id, blockIndex: k, isStartGable: k === 0, isEndGable: k === blocks.length - 1 })),
+          userProjectDefaults: fromJson(ev.config, {}),
+          options: { targetUnitDistribution: b.targets?.targetUnitDistribution, changedParameter: i.floors ? 'floors' : 'height' },
+        })) as Obj;
+        const nb = (res?.plotraObjects as Obj[] | undefined)?.find((o) => o.type === 'building');
+        if (!res?.success || !nb) throw new ToolError(res?.messages?.[0]?.message ?? 'Could not regenerate the building.');
+        objects[idx] = { ...nb, id: b.id };
+      } else objects[idx] = b;
+    } else if (d.type === 'basic') {
+      if (i.floors || i.floorHeight) {
+        const n = i.floors ?? d.floors.length;
+        const typical = i.floorHeight ?? d.floors[1]?.height ?? d.floors[0]?.height ?? 3.2;
+        const first = d.floors[0] ?? { height: 4, functionId: 'apartments' };
+        d.floors = Array.from({ length: n }, (_, k) => (k === 0 ? first : { ...(d.floors[k] ?? d.floors[d.floors.length - 1] ?? first), height: typical }));
+      }
+      if (roof) d.roof = roof.type === 'flat' ? undefined : roof;
+      objects[idx] = b;
+    } else {
+      if (i.floors) d.height = r1(i.floors * (i.floorHeight ?? 3.2));
+      if (roof) d.roof = roof.type === 'flat' ? undefined : roof;
+      objects[idx] = b;
+    }
+    await saveObjects(t, ev, objects);
+    return { ok: true, building: summarize(objects[idx], siteCentre(objects)) };
+  },
+};
+
+const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
+const generateInput = z
+  .object({
+    zoneId: z.string().min(1),
+    targetFloorAreaRatio: z.number().min(0.1).max(10),
+    floorsMin: z.number().int().min(1).max(40).optional(),
+    floorsMax: z.number().int().min(1).max(40).optional(),
+    maxHeight: z.number().min(3).max(200).optional(),
+    typologies: z.array(z.enum(['slab', 'pointHouse', 'lShaped', 'uShaped', 'oShaped'])).max(5).optional(),
+    roof: roofSchema.optional(),
+    setbacks: z.boolean().optional(),
+    highPoint: z.object({ floors: z.number().int().min(2).max(40), direction: z.enum(DIRS).optional(), shape: z.enum(['section', 'point']).optional() }).strict().optional(),
+    parking: z
+      .object({ type: z.enum(['undergroundGarage', 'surface', 'surfaceAndGarage', 'courtyardDeck', 'none']), spotsPerUnit: z.number().min(0).max(3).optional(), maxBasementLevels: z.number().int().min(1).max(6).optional() })
+      .strict(),
+  })
+  .strict();
+const generateZone: ToolSpec<typeof generateInput> = {
+  name: 'generate_zone',
+  kind: 'write',
+  description:
+    'Generate buildings (with unit plans) on a generative zone or site, replacing the unlocked buildings on it. All settings come from this call – nothing is taken over from earlier generations of the zone. Required: target FAR/GFZ (from the user; a GFA target ÷ zone area) and parking. Optional: average floors min/max (default 5–12), max height, typologies (default all), roof (default flat), Abstandsflächen (default on), a high point (Hochpunkt) with exact floors and compass direction. Returns every building and section with floors and position (compass direction from the site centre) plus generator messages (e.g. a high point limited by the Abstandsflächen).',
+  input_schema: {
+    type: 'object',
+    properties: {
+      zoneId: { type: 'string', description: 'Zone id (generative zone or site boundary) from get_scenario.' },
+      targetFloorAreaRatio: { type: 'number', description: 'Target FAR / GFZ (GFA ÷ zone area), 0.1–10.' },
+      floorsMin: { type: 'integer', description: 'Minimum average floors.' },
+      floorsMax: { type: 'integer', description: 'Maximum average floors.' },
+      maxHeight: { type: 'number', description: 'Maximum building height in m.' },
+      typologies: { type: 'array', items: { type: 'string', enum: ['slab', 'pointHouse', 'lShaped', 'uShaped', 'oShaped'] }, description: 'Allowed building typologies; empty = all.' },
+      roof: roofJson,
+      setbacks: { type: 'boolean', description: 'Keep the Abstandsflächen (default true).' },
+      highPoint: {
+        type: 'object',
+        description: 'High point (Hochpunkt): one section gets exactly these floors, the others keep the floor range. direction = where in the zone (compass; N = up on the map).',
+        properties: {
+          floors: { type: 'integer', description: 'Floors of the high point, 2–40.' },
+          direction: { type: 'string', enum: [...DIRS] },
+          shape: { type: 'string', enum: ['section', 'point'], description: "section = a raised section of the block (default); point = a free-standing point house (Punkthochhaus) with rectangular/square footprint and inner core, split off the block and deepened towards the courtyard where the Abstandsflächen allow it." },
+        },
+        required: ['floors'],
+        additionalProperties: false,
+      },
+      parking: {
+        type: 'object',
+        description: 'Parking planned for the units: undergroundGarage (sized to the demand, may exceed the buildings within the zone), surface, surfaceAndGarage, courtyardDeck (courtyard deck), none.',
+        properties: {
+          type: { type: 'string', enum: ['undergroundGarage', 'surface', 'surfaceAndGarage', 'courtyardDeck', 'none'] },
+          spotsPerUnit: { type: 'number', description: 'Parking spots per unit (Stellplatzschlüssel), 0–3.' },
+          maxBasementLevels: { type: 'integer', description: 'Max. garage levels, 1–6 (default 2).' },
+        },
+        required: ['type'],
+        additionalProperties: false,
+      },
+    },
+    required: ['zoneId', 'targetFloorAreaRatio', 'parking'],
+    additionalProperties: false,
+  },
+  schema: generateInput,
+  describe: (i, t) => {
+    const P = { undergroundGarage: ['Tiefgarage', 'underground garage'], surface: ['oberirdisch', 'surface parking'], surfaceAndGarage: ['oberirdisch + Tiefgarage', 'surface + garage'], courtyardDeck: ['Parkdeck im Hof', 'courtyard deck'], none: ['ohne Stellplätze', 'no parking'] }[i.parking.type][de(t) ? 0 : 1];
+    const bits = [
+      `${de(t) ? 'GFZ' : 'FAR'} ${i.targetFloorAreaRatio}`,
+      i.floorsMin || i.floorsMax ? `${i.floorsMin ?? '…'}–${i.floorsMax ?? '…'} ${de(t) ? 'Geschosse' : 'floors'}` : '',
+      i.highPoint ? `${de(t) ? 'Hochpunkt' : 'high point'} ${i.highPoint.floors} ${de(t) ? 'Geschosse' : 'floors'}${i.highPoint.direction ? ` ${de(t) ? 'im' : 'to the'} ${i.highPoint.direction}` : ''}` : '',
+      i.roof ? roofText(i.roof, t) : '',
+      `${P}${i.parking.spotsPerUnit !== undefined ? ` ${i.parking.spotsPerUnit} ${de(t) ? 'Stpl./WE' : 'spots/unit'}` : ''}`,
+    ]
+      .filter(Boolean)
+      .join(', ');
+    return (de(t) ? 'Bebauung der Zone neu generieren' : 'Regenerate the buildings on the zone') + (bits ? ` (${bits})` : '') + (de(t) ? ' – ersetzt die bestehenden Gebäude darauf' : ' – replaces the existing buildings on it');
+  },
+  async run(i, t) {
+    const ev = currentEvaluation(t);
+    const objects = objectsOf(ev);
+    const zone = objects.find((o) => o.id === i.zoneId && o.type === 'zone');
+    if (!zone) throw new ToolError(`Zone ${i.zoneId} not found.`);
+    const flags: Obj = {};
+    for (const [k, f] of Object.entries(TYPOLOGY_FLAGS)) flags[f] = !!i.typologies?.includes(k as keyof typeof TYPOLOGY_FLAGS);
+    const inputs: Obj = {
+      targetFloorAreaRatio: i.targetFloorAreaRatio,
+      averageNumberOfFloorsMin: i.floorsMin ?? 5,
+      averageNumberOfFloorsMax: Math.max(i.floorsMax ?? 12, i.floorsMin ?? 1),
+      maxHeight: i.maxHeight ?? 100,
+      ...flags,
+      ...(i.roof && i.roof.type !== 'flat' ? { roof: toRoof(i.roof) } : {}),
+      setbackRules: { enabled: i.setbacks ?? true, factor: 0.4, minDepth: 3 },
+      ...(i.highPoint ? { accentFloors: i.highPoint.floors, accentShape: i.highPoint.shape ?? 'section', ...(i.highPoint.direction ? { accentDirection: i.highPoint.direction } : {}) } : { heightAccent: 0 }),
+      ...parkingInputs(i.parking),
+    };
+    const generate = await engineFn('generateOnParcel');
+    const res = (await generate({
+      generativeZone: zone,
+      inputs,
+      plotraObjects: objects,
+      globalInputs: fromJson(ev.config, {}),
+      evaluationId: ev.id,
+      projectId: ev.project_id,
+      referencePoint: fromJson(ev.reference_point, [0, 0]),
+      seed: ev.seed,
+    })) as Obj;
+    const created = (res?.plotraObjects ?? []) as Obj[];
+    if (!created.length) throw new ToolError(res?.messages?.[0]?.message ?? 'This zone is too small for automatic generation.');
+    // like the web app: the result replaces the unlocked buildings/parking/trees whose centre lies on the zone
+    let next: Obj[];
+    if (created.some((o) => o.id === zone.id)) next = created;
+    else {
+      const poly = worldPolygon(zone);
+      const keep = objects.filter((o) => {
+        if (!['building', 'parking', 'tree'].includes(o.type) || o.properties?.isLocked) return true;
+        return !pointIn(objectCentre(o), poly);
+      });
+      next = [...keep, ...created];
+    }
+    await saveObjects(t, ev, next);
+    const fresh = getEvaluation(t.ctx, ev.id)!;
+    const stats = fromJson<Obj[]>(fresh.statistics, []);
+    const v = (n: string) => stats.find((x) => x.name === n)?.value;
+    const ref = siteCentre(next);
+    return {
+      ok: true,
+      buildings: created.filter((o) => o.type === 'building').map((o) => summarize(o, ref)),
+      positions: 'Positions are metres east/north of the site centre with a compass direction (N = up on the map).',
+      messages: (res.messages ?? []).map((m: Obj) => m.message),
+      result: {
+        GFA: v('GFA'),
+        FAR: v('FLOOR_AREA_RATIO'),
+        units: v('NUMBER_OF_APTS'),
+        siteCoverage: v('SITE_COVERAGE_RATIO'),
+        parkingSpots: ['GROUND_PARKING_SPOTS', 'UNDERGROUND_PARKING_SPOTS', 'PARKING_HOUSE_PARKING_SPOTS', 'ELEVATED_COURTYARD_PARKING_SPOTS'].reduce((a, n) => a + Number(v(n) ?? 0), 0),
+        requiredSpots: v('PARKING_REQUIRED'),
+      },
+    };
+  },
+};
+
+const towerInput = z
+  .object({ buildingId: z.string().min(1), sectionIndex: z.number().int().min(0), extend: z.number().min(0).max(40).optional() })
+  .strict();
+const sectionToTowerTool: ToolSpec<typeof towerInput> = {
+  name: 'section_to_tower',
+  kind: 'write',
+  description:
+    'Turn one section of a detailed building into a free-standing point house (Punkthaus) with rectangular/square footprint and an inner core (pinwheel plan, four units per floor). The section is split off; the remaining sections stay as their own building(s) with their plans and floors. By default the tower is deepened towards the courtyard to about 20 m (never into other sections); extend = metres to deepen instead (0 = keep the section depth). Floors are kept – change them afterwards with update_building. Returns the new buildings with positions.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      buildingId: { type: 'string', description: 'Building id from get_scenario.' },
+      sectionIndex: { type: 'integer', description: 'Section index (0-based, as in get_scenario sections[].index).' },
+      extend: { type: 'number', description: 'Optional: metres to deepen the tower towards the inside, 0–40.' },
+    },
+    required: ['buildingId', 'sectionIndex'],
+    additionalProperties: false,
+  },
+  schema: towerInput,
+  describe: (i, t) =>
+    de(t)
+      ? `Abschnitt ${i.sectionIndex + 1} als Punkthaus mit innenliegendem Kern herauslösen – der Rest des Gebäudes bleibt bestehen`
+      : `Turn section ${i.sectionIndex + 1} into a point house with inner core – the rest of the building stays`,
+  async run(i, t) {
+    const ev = currentEvaluation(t);
+    const objects = objectsOf(ev);
+    const idx = objects.findIndex((o) => o.id === i.buildingId && o.type === 'building');
+    if (idx < 0) throw new ToolError(`Building ${i.buildingId} not found.`);
+    const b = objects[idx];
+    if (b.detailing?.type !== 'detailed') throw new ToolError('Only buildings with unit plans (detailed) have sections.');
+    if (i.sectionIndex >= (b.detailing.blocks ?? []).length) throw new ToolError(`The building has only ${(b.detailing.blocks ?? []).length} sections.`);
+    const toTower = await engineFn<(b: Obj, k: number, o: Obj) => { buildings: { building: Obj }[]; messages: string[] }>('sectionToTower');
+    const r = toTower(b, i.sectionIndex, { extend: i.extend, newId: () => uuid() });
+    const created = r.buildings.map((a) => a.building);
+    const next = [...objects.slice(0, idx), ...created, ...objects.slice(idx + 1)];
+    await saveObjects(t, ev, next);
+    const ref = siteCentre(next);
+    return { ok: true, tower: summarize(created[0], ref), rest: created.slice(1).map((o) => summarize(o, ref)), messages: r.messages };
+  },
+};
+
+const deleteInput = z.object({ ids: z.array(z.string().min(1)).min(1).max(200) }).strict();
+const deleteObjects: ToolSpec<typeof deleteInput> = {
+  name: 'delete_objects',
+  kind: 'write',
+  description: 'Delete objects (buildings, parking, trees, roads, zones) from the open scenario by id. Locked objects are kept.',
+  input_schema: { type: 'object', properties: { ids: { type: 'array', items: { type: 'string' }, description: 'Object ids from get_scenario.' } }, required: ['ids'], additionalProperties: false },
+  schema: deleteInput,
+  describe: (i, t) => (de(t) ? `${i.ids.length} Objekt(e) löschen` : `Delete ${i.ids.length} object(s)`),
+  async run(i, t) {
+    const ev = currentEvaluation(t);
+    const objects = objectsOf(ev);
+    const ids = new Set(i.ids);
+    const removed = objects.filter((o) => ids.has(o.id) && !o.properties?.isLocked);
+    if (!removed.length) throw new ToolError('None of these objects exist or all are locked.');
+    await saveObjects(t, ev, objects.filter((o) => !removed.includes(o)));
+    return { ok: true, deleted: removed.map((o) => o.id), keptLocked: i.ids.filter((id) => objects.some((o) => o.id === id && o.properties?.isLocked)) };
+  },
+};
+
+function parkingInputs(p: z.infer<typeof generateInput>['parking']): Obj {
+  const ratio = p.spotsPerUnit ?? (p.type === 'none' ? 0 : 1);
+  const base = { targetParkingRatio: p.type === 'none' ? 0 : ratio, maxUndergroundLevels: p.maxBasementLevels ?? 2 };
+  switch (p.type) {
+    case 'undergroundGarage':
+      return { ...base, plannedParking: true, parkingSolution: ['undergroundParking'] };
+    case 'surface':
+      return { ...base, plannedParking: true, parkingSolution: ['groundParking'] };
+    case 'surfaceAndGarage':
+      return { ...base, plannedParking: true, parkingSolution: ['groundParking', 'undergroundParking'] };
+    case 'courtyardDeck':
+      return { ...base, plannedParking: false, parkingSolution: ['underCourtyardParking', 'undergroundParking'] };
+    default:
+      return { ...base, plannedParking: false, parkingSolution: [] };
+  }
+}
+
+/* ---------------- geometry helpers for generate_zone ---------------- */
+
+const rot = (p: { x: number; y: number }, a: number) => ({ x: p.x * Math.cos(a) - p.y * Math.sin(a), y: p.x * Math.sin(a) + p.y * Math.cos(a) });
+function toWorld(o: Obj, p: { x: number; y: number }) {
+  const tr = o.transformation ?? {};
+  const q = rot(p, tr.rotation ?? 0);
+  return { x: q.x + (tr.position?.x ?? 0), y: q.y + (tr.position?.y ?? 0) };
+}
+function worldPolygon(o: Obj) {
+  return ((o.footprint?.polygon ?? []) as { x: number; y: number }[]).map((p) => toWorld(o, p));
+}
+function objectCentre(o: Obj) {
+  const fp = o.footprint;
+  const pts: { x: number; y: number }[] = fp?.type === 'polygon' ? fp.polygon : fp?.type === 'polyline' ? fp.points : [];
+  if (!pts?.length) return { x: o.transformation?.position?.x ?? 0, y: o.transformation?.position?.y ?? 0 };
+  const c = pts.reduce((s, p) => ({ x: s.x + p.x / pts.length, y: s.y + p.y / pts.length }), { x: 0, y: 0 });
+  return toWorld(o, c);
+}
+function pointIn(p: { x: number; y: number }, poly: { x: number; y: number }[]) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i];
+    const b = poly[j];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+/* ---------------- registry ---------------- */
+
+export const TOOLS: ToolSpec[] = [getScenario, getStatistics, checkSetbacks, listScenarios, renameScenario, updateBuilding, generateZone, sectionToTowerTool, deleteObjects] as unknown as ToolSpec[];
+export const toolByName = (name: string) => TOOLS.find((x) => x.name === name);
+
+/** Tool definitions for the API (stable order → stable cache prefix). */
+export const toolDefinitions = (): BetaTool[] =>
+  TOOLS.map((x) => ({ name: x.name, description: x.description, input_schema: x.input_schema, eager_input_streaming: true }));
+
+export const canWrite = (access: ProjectAccess) => hasPerm(access, PERMISSIONS.CREATE_EVALUATION);

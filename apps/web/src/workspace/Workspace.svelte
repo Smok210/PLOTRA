@@ -1,0 +1,417 @@
+<script lang="ts">
+  // Szenario-Arbeitsbereich /project/:projectId/scenario/:evaluationId
+  import { onMount, onDestroy } from 'svelte';
+  import { useQueryClient } from '@tanstack/svelte-query';
+  import WorkspaceTopbar from './WorkspaceTopbar.svelte';
+  import AgentPanel from './AgentPanel.svelte';
+  import Viewport from './Viewport.svelte';
+  import BottomToolbar from './BottomToolbar.svelte';
+  import ToolPrompt from './ToolPrompt.svelte';
+  import ParcelBar from './ParcelBar.svelte';
+  import ViewToolbar from './ViewToolbar.svelte';
+  import StepPanel from './StepPanel.svelte';
+  import Inspector from './Inspector.svelte';
+  import PlanSheet from './PlanSheet.svelte';
+  import { plan } from '../lib/workspace/planState.svelte';
+  import UploadModal from './dialogs/UploadModal.svelte';
+  import ShareDialog from './dialogs/ShareDialog.svelte';
+  import ProjectInfoDialog from './dialogs/ProjectInfoDialog.svelte';
+  import EditProjectDialog from './dialogs/EditProjectDialog.svelte';
+  import ExportDialog from './dialogs/ExportDialog.svelte';
+  import ReportSheets from './ReportSheets.svelte';
+  import CompareModal from './dialogs/CompareModal.svelte';
+  import ShortcutsModal from './dialogs/ShortcutsModal.svelte';
+  import Spinner from '../components/ui/Spinner.svelte';
+  import Button from '../components/ui/Button.svelte';
+  import Icon from '../components/ui/Icon.svelte';
+  import { WorkspaceStore } from '../lib/workspace/store.svelte';
+  import { setWorkspace } from '../lib/workspace/context';
+  import { persisted, notify } from '../lib/stores/ui';
+  import { tooltip } from '../lib/actions/tooltip';
+  import { user } from '../lib/stores/session';
+  import { joinProjectRoom, leaveProjectRoom, on } from '../lib/socket';
+  import { setLeaveGuard } from '../lib/router';
+  import { miscApi } from '../lib/api/endpoints';
+  import { qk } from '../lib/query';
+  import { uid, deepClone } from '../lib/util/math';
+  import type { ContextBuildingNormalized, PlotraObject } from '../lib/types';
+  import { t, tServer } from '../lib/i18n/index.svelte';
+
+  let { params }: { params: Record<string, string> } = $props();
+  const ws = new WorkspaceStore(params.projectId, params.evaluationId);
+  setWorkspace(ws);
+  const client = useQueryClient();
+
+  // redesign 2026-11-09: the agent starts closed (new key, so existing layouts do not reopen it)
+  const chatLayout = persisted<{ open: boolean; dock: 'left' | 'right'; width: number; floating?: boolean }>('aiChatLayout2', {
+    open: false,
+    dock: 'left',
+    width: 318
+  });
+
+  let viewport: Viewport | undefined = $state();
+  let contextBuildings = $state.raw<ContextBuildingNormalized[]>([]);
+  let contextSelection = $state<{ id: string; height: number; area: number } | null>(null);
+  let shareOpen = $state(false);
+  let infoOpen = $state(false);
+  let editOpen = $state(false);
+  let exportOpen = $state(false);
+  let reportOpen = $state(false);
+  let shortcutsOpen = $state(false);
+  function toggleAgent() {
+    if (phone) phoneAgent = !phoneAgent;
+    else chatLayout.update((c) => ({ ...c, open: !c.open }));
+  }
+  let compareOpen = $state(false);
+  let compareIds = $state<string[]>([]);
+  let clipboard: PlotraObject | null = null;
+  let width = $state(typeof window !== 'undefined' ? window.innerWidth : 1280);
+
+  $effect(() => {
+    if (ws.evaluation) document.title = `${ws.evaluation.name} · ${ws.project?.name ?? ''} · PLOTRA`;
+  });
+
+  $effect(() => {
+    if (ws.selectedId) {
+      contextSelection = null;
+      ws.contextBuildings.select(null);
+      ws.contextTrees.select(null);
+    }
+  });
+
+  // floor plans step: apartments coloured by size in the 3D model as well (once per entering the step)
+  let lastStep = ws.step;
+  $effect(() => {
+    const st = ws.step;
+    if (st === 'plans' && lastStep !== 'plans') ws.colorBy = 'unit';
+    lastStep = st;
+  });
+
+  const offs: (() => void)[] = [];
+  onMount(() => {
+    void ws.load();
+    joinProjectRoom(ws.projectId);
+    offs.push(
+      on('evaluationUpdated', (p) => {
+        if (p?.evaluationId !== ws.evaluationId) return;
+        if (p.updatedBy && p.updatedBy === $user?._id) return;
+        if (p.checksum && p.checksum === ws.evaluation?.checksum) return;
+        if (ws.saveState === 'saving') return;
+        void ws.reloadEvaluation('remote');
+      }),
+      on('evaluationCreated', () => client.invalidateQueries({ queryKey: qk.evaluations(ws.projectId) })),
+      on('projectUpdated', () => void ws.load(ws.evaluationId)),
+      on('projectLayersUpdated', () => client.invalidateQueries({ queryKey: qk.layers(ws.projectId) }))
+    );
+    setLeaveGuard(() => {
+      if (ws.saveState === 'failed' || ws.saveState === 'blocked' || ws.saveState === 'offline')
+        return confirm(t('You have unsaved changes. Are you sure you want to leave?'));
+      if (ws.saveState === 'dirty') void ws.flush();
+      return true;
+    });
+    const onResize = () => (width = window.innerWidth);
+    window.addEventListener('resize', onResize);
+    offs.push(() => window.removeEventListener('resize', onResize));
+  });
+  onDestroy(() => {
+    offs.forEach((f) => f());
+    leaveProjectRoom(ws.projectId);
+    setLeaveGuard(null);
+    if (ws.saveState === 'dirty') void ws.flush();
+  });
+
+  function beforeUnload(e: BeforeUnloadEvent) {
+    if (ws.saveState === 'dirty' || ws.saveState === 'saving' || ws.saveState === 'failed') {
+      void ws.flush();
+      e.preventDefault();
+    }
+  }
+
+  function isTyping(e: KeyboardEvent) {
+    const el = e.target as HTMLElement | null;
+    return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+  }
+
+  function onKeydown(e: KeyboardEvent) {
+    if (isTyping(e) || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+    const mod = e.metaKey || e.ctrlKey;
+    if (viewport?.handleKey(e)) {
+      e.preventDefault();
+      return;
+    }
+    const k = e.key;
+    if (mod && (k === 's' || k === 'S')) {
+      e.preventDefault();
+      void ws.flush();
+    } else if (mod && (k === 'z' || k === 'Z') && !e.shiftKey) {
+      e.preventDefault();
+      ws.undo();
+    } else if (mod && (k === 'y' || k === 'Y' || ((k === 'z' || k === 'Z') && e.shiftKey))) {
+      e.preventDefault();
+      ws.redo();
+    } else if (mod && (k === 'c' || k === 'C') && ws.selected) {
+      clipboard = deepClone($state.snapshot(ws.selected) as PlotraObject);
+    } else if (mod && (k === 'v' || k === 'V') && clipboard && !ws.readOnly) {
+      const copy = deepClone(clipboard);
+      copy.id = uid();
+      copy.transformation = { ...copy.transformation, position: { ...copy.transformation.position, x: copy.transformation.position.x + 10, y: copy.transformation.position.y - 10 } };
+      ws.add([copy]);
+      ws.selectedId = copy.id;
+    } else if (k === '?') {
+      shortcutsOpen = !shortcutsOpen;
+    } else if (k === 'Escape') {
+      if (viewport?.cancelDraw()) return;
+      if (ws.parcelMode && ws.parcels.selectedIds.length) {
+        ws.parcels.clear();
+        return;
+      }
+      if (ws.tool !== 'select') ws.setTool('select');
+      else if (ws.transformMode !== 'none') ws.transformMode = 'none';
+      else {
+        ws.selectedId = null;
+        contextSelection = null;
+        ws.contextBuildings.select(null);
+        ws.contextTrees.select(null);
+      }
+    } else if (k === 'Enter' && ws.tool === 'select' && !mod) {
+      ws.setTool(ws.lastTool);
+    } else if (['1', '2', '3', '4'].includes(k) && !mod && !e.altKey) {
+      const step = (['site', 'design', 'plans', 'review'] as const)[Number(k) - 1];
+      if (ws.step === step) ws.setPanelOpen(!ws.panelOpen);
+      else ws.setStep(step);
+    } else if (k === '5' && !mod && !e.altKey) {
+      // KI-Assistent klappt wie die Schritt-Panels ein und aus
+      toggleAgent();
+    } else if ((k === 'b' || k === 'B') && !mod && !ws.readOnly) {
+      if (ws.step !== 'design') ws.setStep('design', false);
+      ws.setTool('building');
+      ws.selectedId = null;
+    } else if ((k === 'm' || k === 'M') && ws.selected && !ws.readOnly) {
+      ws.transformMode = ws.transformMode === 'move' ? 'none' : 'move';
+    } else if ((k === 'r' || k === 'R') && ws.selected && !ws.readOnly) {
+      ws.transformMode = ws.transformMode === 'rotate' ? 'none' : 'rotate';
+    } else if ((k === 'Delete' || k === 'Backspace') && ws.selectedId && !ws.readOnly) {
+      e.preventDefault();
+      ws.remove(ws.selectedId);
+    } else if ((k === 'Delete' || k === 'Backspace') && ws.contextBuildings.selectedId !== null && !ws.readOnly) {
+      e.preventDefault();
+      ws.contextBuildings.remove(ws.contextBuildings.selectedId);
+    } else if ((k === 'Delete' || k === 'Backspace') && ws.contextTrees.selectedId !== null && !ws.readOnly) {
+      e.preventDefault();
+      ws.contextTrees.remove(ws.contextTrees.selectedId);
+    } else if (k.startsWith('Arrow') && ws.view && ws.tool === 'select' && e.shiftKey) {
+      // Shift + arrows: pan the view
+      e.preventDefault();
+      ws.view.panCamera(k === 'ArrowLeft' ? -1 : k === 'ArrowRight' ? 1 : 0, k === 'ArrowUp' ? 1 : k === 'ArrowDown' ? -1 : 0);
+    } else if ((k === '+' || k === '=' || k === '-' || k === '_') && ws.view && !mod) {
+      e.preventDefault();
+      ws.view.zoomCamera(k === '-' || k === '_' ? 1.25 : 0.8);
+    } else if ((k === 'n' || k === 'N') && ws.view && !mod) {
+      ws.view.northUp();
+    } else if ((k === 'h' || k === 'H') && ws.view && !mod) {
+      ws.view.resetView();
+    } else if (k.startsWith('Arrow') && ws.view && ws.tool === 'select') {
+      e.preventDefault();
+      const step = Math.PI / 18;
+      if (k === 'ArrowLeft') ws.view.rotateCamera(step);
+      if (k === 'ArrowRight') ws.view.rotateCamera(-step);
+      if (k === 'ArrowUp') ws.view.rotateCamera(0, -step / 2);
+      if (k === 'ArrowDown') ws.view.rotateCamera(0, step / 2);
+    }
+  }
+
+  const narrow = $derived(width < 1024);
+  const phone = $derived(width < 640);
+  // Auf Telefonen ist das angedockte Panel ausgeblendet (nicht persistiert) – Öffnen erfolgt schwebend
+  let phoneAgent = $state(false);
+  const docked = $derived($chatLayout.open && !$chatLayout.floating && !phone);
+  const floatingOpen = $derived(phone ? phoneAgent : $chatLayout.open && !!$chatLayout.floating);
+</script>
+
+<svelte:window onkeydown={onKeydown} onbeforeunload={beforeUnload} />
+
+<div class="scene-page">
+  <WorkspaceTopbar onShare={() => (shareOpen = true)} onInfo={() => (infoOpen = true)} />
+  {#if narrow && !phone}
+    <div class="desktop-hint" role="status">{t('Use PLOTRA on desktop to generate more scenarios')}</div>
+  {/if}
+
+  {#if ws.loading}
+    <div class="center"><Spinner size={32} label={t('Loading scenario')} /><p class="muted">{t('Setting up your project')}</p></div>
+  {:else if ws.loadError}
+    <div class="center">
+      <p>{tServer(ws.loadError)}</p>
+      <Button href="/">{t('Back to my projects')}</Button>
+    </div>
+  {:else}
+    <div class="body" class:dock-right={$chatLayout.dock === 'right'}>
+      {#if docked}
+        <AgentPanel
+          dock={$chatLayout.dock}
+          width={phone ? width : $chatLayout.width}
+          onDock={(d) => chatLayout.update((c) => ({ ...c, dock: d }))}
+          onMinimize={() => chatLayout.update((c) => ({ ...c, open: false }))}
+          onResize={(w) => chatLayout.update((c) => ({ ...c, width: w }))}
+          onFloat={() => chatLayout.update((c) => ({ ...c, floating: true }))}
+        />
+      {/if}
+      <main class="viewport" aria-label={t('Scenario viewport')}>
+        <Viewport bind:this={viewport} onContextLoaded={(b) => (contextBuildings = b)} onContextSelect={(c) => (contextSelection = c)} />
+
+        {#if ws.panelOpen}
+          <StepPanel
+            {contextBuildings}
+            onClose={() => ws.setPanelOpen(false)}
+            onCompare={(ids) => {
+              compareIds = ids;
+              compareOpen = true;
+            }}
+            onExport={() => (exportOpen = true)}
+            onLayouts={() => (reportOpen = true)}
+            onShare={() => (shareOpen = true)}
+          />
+        {/if}
+        {#if ws.step === 'plans' && plan.sheet}
+          <PlanSheet />
+        {/if}
+        {#if width >= 768}
+          <Inspector
+            {contextSelection}
+            onClear={() => {
+              ws.selectedId = null;
+              ws.transformMode = 'none';
+              contextSelection = null;
+              ws.contextBuildings.select(null);
+              ws.contextTrees.select(null);
+            }}
+          />
+        {/if}
+
+        {#if !ws.readOnly}
+          <ToolPrompt />
+          <ParcelBar />
+          <BottomToolbar />
+        {/if}
+        <ViewToolbar onShortcuts={() => (shortcutsOpen = true)} />
+
+        {#if floatingOpen}
+          <AgentPanel
+            floating
+            dock={$chatLayout.dock}
+            width={Math.min($chatLayout.width, width - 32)}
+            onDock={(d) => chatLayout.update((c) => ({ ...c, dock: d }))}
+            onMinimize={() => (phone ? (phoneAgent = false) : chatLayout.update((c) => ({ ...c, open: false })))}
+            onResize={(w) => chatLayout.update((c) => ({ ...c, width: w }))}
+            onFloat={() => (phone ? (phoneAgent = false) : chatLayout.update((c) => ({ ...c, floating: false })))}
+          />
+        {/if}
+        {#if !docked && !floatingOpen}
+          <button class="agent-fab hk-float" aria-label={t('Open AI assistant')} use:tooltip={{ text: t('AI assistant'), description: `${t('Ask, explain, change the scenario')} · 5`, placement: 'top' }} onclick={toggleAgent}>
+            <Icon name="funke" size={20} />
+          </button>
+        {/if}
+        {#if ws.computing === 'generate'}
+          <div class="computing" role="status"><Spinner size={20} /> {t('Generating buildings…')}</div>
+        {/if}
+      </main>
+    </div>
+  {/if}
+</div>
+
+<ShareDialog bind:open={shareOpen} />
+<ProjectInfoDialog
+  bind:open={infoOpen}
+  onEdit={() => {
+    infoOpen = false;
+    editOpen = true;
+  }}
+/>
+<EditProjectDialog bind:open={editOpen} />
+  {#if !ws.readOnly}<UploadModal />{/if}
+<ReportSheets bind:open={reportOpen} {contextBuildings} onExport={() => (exportOpen = true)} />
+<ExportDialog bind:open={exportOpen} {contextBuildings} onLayouts={() => (reportOpen = true)} />
+<ShortcutsModal bind:open={shortcutsOpen} />
+{#if compareOpen}<CompareModal bind:open={compareOpen} ids={compareIds} />{/if}
+
+<style>
+  .scene-page {
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .desktop-hint {
+    background: var(--grey-600);
+    color: var(--white);
+    font-size: var(--fs-xs);
+    text-align: center;
+    padding: 0.35rem 1rem;
+  }
+  .center {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    padding: 16px;
+    text-align: center;
+  }
+  .body {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+    position: relative;
+  }
+  .body.dock-right {
+    flex-direction: row-reverse;
+  }
+  .viewport {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .scene-page {
+    --topbar-height: 56px;
+    background: var(--ui-app);
+  }
+  .agent-fab {
+    position: absolute;
+    left: var(--ws-gap);
+    bottom: var(--ws-gap);
+    z-index: 30;
+    width: 48px;
+    height: 48px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    color: var(--ui-accent-strong);
+    transition: transform var(--ui-fast) var(--ui-ease), background var(--ui-fast);
+  }
+  .agent-fab:hover {
+    background: var(--ui-accent-soft);
+  }
+
+  .computing {
+    position: absolute;
+    top: 1rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 30;
+    background: var(--white);
+    padding: 0.5rem 1rem;
+    border-radius: 999px;
+    box-shadow: var(--shadow-md);
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    font-size: var(--fs-xs);
+  }
+  @media (max-width: 640px) {
+    .agent-fab {
+      bottom: 4.5rem;
+    }
+  }
+</style>

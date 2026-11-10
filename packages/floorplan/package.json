@@ -1,0 +1,36 @@
+{
+  "name": "@plotra/floorplan",
+  "private": true,
+  "version": "0.1.0",
+  "description": "PLOTRA Grundrissgenerator – läuft ausschließlich serverseitig, nie im Web-Bundle.",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "main": "./dist/index.js",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "node scripts/check-layers.mjs",
+    "test": "vitest run",
+    "test:golden": "vitest run test/golden",
+    "golden:update": "GOLDEN_UPDATE=1 vitest run test/golden",
+    "bench": "vitest bench --run",
+    "smoke": "node scripts/smoke-node.mjs"
+  },
+  "dependencies": {
+    "clipper2-ts": "2.0.1",
+    "comlink": "4.4.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.5",
+    "@vitest/coverage-v8": "5.0.5",
+    "esbuild": "0.27.7",
+    "fast-check": "4.10.2",
+    "typescript": "6.0.3",
+    "vite": "8.3.4",
+    "vitest": "5.0.5"
+  }
+}

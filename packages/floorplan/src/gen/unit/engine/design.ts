@@ -1,0 +1,107 @@
+/**
+ * Phase C Fixer 2 – unit-level design rules of a German office (review of the golden plans), shared by the pattern
+ * path (engine/derive evaluate) and the zone search (zones.ts). Each violated rule is a flag `fx2:<rule>` in the
+ * derivation's cost terms (value 0). deriveUnit drops flagged derivations whenever the slot has a layout without the
+ * flag (lexicographic, after the bath at the shaft) and runs the zone search when every pattern layout is flagged –
+ * "hard where an alternative exists". Without any alternative the layout stays (the report shows the deviation).
+ *
+ *  - dieleOverLiving: Diele ≥ Wohnen (circulation larger than the living room: G1 2 Zi Diele 17,8 m² beside Wohnen
+ *             16,2 m²) – the only flag for which deriveUnit also runs the zone search (see gen/unit/index.ts)
+ *  - diele:   Diele > max(1,5 × DE target, 0,6 × Wohnen) (G4 NW: 16,8 vs 17,5 m²)
+ *  - hier:    Zimmer > Schlafen, or Schlafen / Zimmer > 1,35 × DE target (G4 west: Zimmer 21,5 m² beside Schlafen
+ *             14,5 m²; G3 2 Zi: Schlafen 22,3 m² ≈ Wohnküche)
+ *  - wetDay:  Bad, WC or HWR on the day facade (windowless strips on the best facade, G2/G3/G4)
+ *  - hwr:     HWR above 1,4 × the storage target (D1: 5 m² ⇒ 7 m²) or longer than 3 : 1 (G2: 1,3 × 6,7 m)
+ */
+import type { CostTerms, Mm, RoomType } from '@/model';
+import { HWR_TAG } from '@/model';
+import type { UnitParams } from './params';
+
+export const FX2 = 'fx2:';
+export const FX2_RULES = ['wetDay', 'dieleOverLiving', 'diele', 'hier', 'hwr'] as const;
+export type Fx2Rule = (typeof FX2_RULES)[number];
+
+/** Diele cap: max(DIELE_TARGET_FACTOR × DE target, DIELE_LIVING_SHARE × Wohnen), and always below Wohnen */
+export const DIELE_TARGET_FACTOR = 1.5;
+export const DIELE_LIVING_SHARE = 0.6;
+/** Schlafen / Zimmer at most this multiple of their DE target */
+export const NIGHT_TARGET_FACTOR = 1.35;
+/** HWR at most this multiple of the storage target (D1) and at most HWR_MAX_ASPECT long */
+export const HWR_TARGET_FACTOR = 1.4;
+export const HWR_MAX_ASPECT = 3;
+
+export interface DesignRoom {
+  tag: string;
+  type: RoomType;
+  /** net area mm² */
+  area: number;
+  /** contact with the day facade (mm) */
+  dayFacade: Mm;
+  /** bounding-box aspect of the room pieces (≥ 1) */
+  aspect: number;
+}
+
+const LIVING: ReadonlySet<RoomType> = new Set(['WOHNEN', 'WOHNKUECHE']);
+
+/** Violated design rules of a unit layout (sorted as FX2_RULES). */
+export function designFlags(rooms: readonly DesignRoom[], params: UnitParams, zimmer: number): Fx2Rule[] {
+  const out = new Set<Fx2Rule>();
+  const maxOf = (t: RoomType) => rooms.filter((r) => r.type === t).reduce((m, r) => Math.max(m, r.area), 0);
+  const living = rooms.filter((r) => LIVING.has(r.type)).reduce((m, r) => Math.max(m, r.area), 0);
+  const diele = maxOf('DIELE');
+  if (living > 0 && diele > 0) {
+    const t = params.room('DIELE', zimmer).targetA;
+    if (diele >= living) out.add('dieleOverLiving');
+    if (diele >= living || diele > Math.max(DIELE_TARGET_FACTOR * t, DIELE_LIVING_SHARE * living)) out.add('diele');
+  }
+  const sl = maxOf('SCHLAFEN');
+  const zm = maxOf('ZIMMER');
+  if ((sl > 0 && zm > sl) || (sl > 0 && sl > NIGHT_TARGET_FACTOR * params.room('SCHLAFEN', zimmer).targetA)
+    || (zm > 0 && zm > NIGHT_TARGET_FACTOR * params.room('ZIMMER', zimmer).targetA)) out.add('hier');
+  for (const r of rooms) {
+    const wet = r.type === 'BAD' || r.type === 'WC' || r.tag === HWR_TAG;
+    if (wet && r.dayFacade > 0) out.add('wetDay');
+    if (r.tag === HWR_TAG && params.options.storage.enabled) {
+      const cap = HWR_TARGET_FACTOR * params.options.storage.targetM2 * 1e6;
+      if (r.area > cap || r.aspect > HWR_MAX_ASPECT + 1e-9) out.add('hwr');
+    }
+  }
+  return FX2_RULES.filter((k) => out.has(k));
+}
+
+/** Adds the flags to cost terms (value 0: they rank lexicographically, not by cost). */
+export function addDesignFlags(terms: CostTerms, flags: readonly Fx2Rule[]): void {
+  for (const f of flags) terms[`${FX2}${f}`] = terms[`${FX2}${f}`] ?? 0;
+}
+
+/** Flags present in cost terms. */
+export function flagsOf(terms: CostTerms | undefined): Fx2Rule[] {
+  if (!terms) return [];
+  return FX2_RULES.filter((k) => terms[`${FX2}${k}`] !== undefined);
+}
+
+/** Pattern path: the bath has no shaft contact (C-H8 soft term) – zone search: cost term 'wetNotAtShaft'. */
+export const WET_OFF_SHAFT = 'wetOffShaft';
+/** Wet room / kitchen beyond the shaft reach (C-H8): it needs a shaft of its own – a cost (Nutzer 03.11.2026). [ANNAHME BKG-H] */
+export const SHAFT_FAR_COST = 0.3;
+/** Zone search: the bath shares no wall with a shaft of the slot (was hard in tiers 0–2, 3 in tier 3). [ANNAHME BKG-H] */
+export const WET_OFF_COST = 1;
+
+/**
+ * Lexicographic drop over items with design flags: rule by rule (FX2_RULES order), the items with the flag go when an
+ * item without it remains; last (Nutzer 03.11.2026: „Schächte schwächer gewichten“ – was first, before every design
+ * flag), among the remaining items those with the bath off the shaft go when one with the bath at the shaft remains.
+ * Stable; returns a new array.
+ */
+export function dropFlagged<T>(items: readonly T[], termsOf: (x: T) => CostTerms | undefined): T[] {
+  let cur = [...items];
+  const wetOff = (x: T) => termsOf(x)?.[WET_OFF_SHAFT] !== undefined || termsOf(x)?.['wetNotAtShaft'] !== undefined;
+  for (const k of FX2_RULES) {
+    const key = `${FX2}${k}`;
+    const without = cur.filter((x) => termsOf(x)?.[key] === undefined);
+    if (without.length && without.length < cur.length) cur = without;
+  }
+  const atShaft = cur.filter((x) => !wetOff(x));
+  if (atShaft.length && atShaft.length < cur.length) cur = atShaft;
+  return cur;
+}

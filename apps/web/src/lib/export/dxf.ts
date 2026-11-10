@@ -1,0 +1,161 @@
+// DXF-Export zur Weiterbearbeitung in CAD (Lauf 2, 2026-11-10). ASCII-DXF im Format R12 (AC1009): das liest jedes
+// CAD-Programm (AutoCAD, Vectorworks, ArchiCAD, Rhino, QGIS). Einheit Meter, x = Ost, y = Nord, Ursprung = Projektbezugspunkt.
+// Geschlossene Polylinien je Layer, Texte als TEXT; keine Schraffuren, keine Blöcke.
+import type { BuildingObject, Point2 } from '../types';
+import { centroid, transformPoints } from '../util/geo';
+import type { SitePlanModel, PlanLayer } from '../workspace/sitePlan';
+import { labelPoint, roman } from '../workspace/sitePlan';
+import { extractFloor, roomSchema, unitFloors, type Ring } from '../workspace/floorPlan';
+
+export type DxfEntity =
+  | { kind: 'polyline'; layer: string; pts: Point2[]; closed?: boolean }
+  | { kind: 'circle'; layer: string; x: number; y: number; r: number }
+  | { kind: 'text'; layer: string; x: number; y: number; height: number; text: string; center?: boolean };
+
+export interface DxfLayer {
+  name: string;
+  /** AutoCAD colour index (1 red, 2 yellow, 3 green, 4 cyan, 5 blue, 6 magenta, 7 black/white, 8 grey) */
+  color: number;
+}
+
+const num = (v: number) => (Math.round(v * 1000) / 1000).toString();
+/** DXF R12 is ASCII: everything else as \U+XXXX */
+export const dxfText = (s: string) =>
+  s.replace(/[^\x20-\x7e]/g, (c) => `\\U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`);
+/** layer names: letters, digits, _ and - only */
+export const dxfLayerName = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/ß/g, 'ss')
+    .replace(/[^A-Za-z0-9_-]+/g, '_')
+    .toUpperCase()
+    .slice(0, 31) || 'LAYER';
+
+export function writeDXF(entities: DxfEntity[], layers: DxfLayer[]): string {
+  const o: (string | number)[] = [];
+  const g = (code: number, value: string | number) => o.push(code, value);
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const grow = (x: number, y: number) => {
+    minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
+  };
+  for (const e of entities) {
+    if (e.kind === 'polyline') e.pts.forEach((p) => grow(p.x, p.y));
+    else if (e.kind === 'circle') { grow(e.x - e.r, e.y - e.r); grow(e.x + e.r, e.y + e.r); }
+    else grow(e.x, e.y);
+  }
+  if (!Number.isFinite(minX)) minX = minY = maxX = maxY = 0;
+
+  g(0, 'SECTION'); g(2, 'HEADER');
+  g(9, '$ACADVER'); g(1, 'AC1009');
+  g(9, '$INSBASE'); g(10, 0); g(20, 0); g(30, 0);
+  g(9, '$EXTMIN'); g(10, num(minX)); g(20, num(minY)); g(30, 0);
+  g(9, '$EXTMAX'); g(10, num(maxX)); g(20, num(maxY)); g(30, 0);
+  g(0, 'ENDSEC');
+
+  g(0, 'SECTION'); g(2, 'TABLES');
+  g(0, 'TABLE'); g(2, 'LTYPE'); g(70, 1);
+  g(0, 'LTYPE'); g(2, 'CONTINUOUS'); g(70, 64); g(3, 'Solid line'); g(72, 65); g(73, 0); g(40, 0);
+  g(0, 'ENDTAB');
+  const used = [...new Set(entities.map((e) => e.layer))];
+  const table = [...layers.filter((l) => used.includes(l.name)), ...used.filter((n) => !layers.some((l) => l.name === n)).map((name) => ({ name, color: 7 }))];
+  g(0, 'TABLE'); g(2, 'LAYER'); g(70, table.length + 1);
+  g(0, 'LAYER'); g(2, '0'); g(70, 0); g(62, 7); g(6, 'CONTINUOUS');
+  for (const l of table) { g(0, 'LAYER'); g(2, l.name); g(70, 0); g(62, l.color); g(6, 'CONTINUOUS'); }
+  g(0, 'ENDTAB');
+  g(0, 'TABLE'); g(2, 'STYLE'); g(70, 1);
+  g(0, 'STYLE'); g(2, 'STANDARD'); g(70, 0); g(40, 0); g(41, 1); g(50, 0); g(71, 0); g(42, 2.5); g(3, 'txt'); g(4, '');
+  g(0, 'ENDTAB');
+  g(0, 'ENDSEC');
+
+  g(0, 'SECTION'); g(2, 'ENTITIES');
+  for (const e of entities) {
+    if (e.kind === 'polyline') {
+      if (e.pts.length < 2) continue;
+      g(0, 'POLYLINE'); g(8, e.layer); g(66, 1); g(10, 0); g(20, 0); g(30, 0); g(70, e.closed === false ? 0 : 1);
+      for (const p of e.pts) { g(0, 'VERTEX'); g(8, e.layer); g(10, num(p.x)); g(20, num(p.y)); g(30, 0); }
+      g(0, 'SEQEND'); g(8, e.layer);
+    } else if (e.kind === 'circle') {
+      g(0, 'CIRCLE'); g(8, e.layer); g(10, num(e.x)); g(20, num(e.y)); g(30, 0); g(40, num(e.r));
+    } else {
+      g(0, 'TEXT'); g(8, e.layer); g(10, num(e.x)); g(20, num(e.y)); g(30, 0); g(40, num(e.height)); g(1, dxfText(e.text));
+      if (e.center) { g(72, 1); g(73, 2); g(11, num(e.x)); g(21, num(e.y)); g(31, 0); }
+    }
+  }
+  g(0, 'ENDSEC');
+  g(0, 'EOF');
+  let s = '';
+  for (let i = 0; i < o.length; i += 2) s += `${String(o[i]).padStart(3, ' ')}\r\n${o[i + 1]}\r\n`;
+  return s;
+}
+
+export const SITE_LAYERS: Record<PlanLayer | 'tree' | 'text', DxfLayer> = {
+  site: { name: 'HK_GRUNDSTUECK', color: 1 },
+  zone: { name: 'HK_BAUFELD', color: 3 },
+  building: { name: 'HK_GEBAEUDE', color: 7 },
+  parking: { name: 'HK_STELLPLAETZE', color: 5 },
+  road: { name: 'HK_VERKEHR', color: 8 },
+  park: { name: 'HK_GRUEN', color: 94 },
+  context: { name: 'HK_UMGEBUNG', color: 9 },
+  tree: { name: 'HK_BAEUME', color: 82 },
+  text: { name: 'HK_TEXT', color: 7 }
+};
+
+/** site plan: one closed polyline per object, floors as text in each building, trees as circles */
+export function sitePlanDXF(m: SitePlanModel, opts: { context?: boolean } = {}): string {
+  const L = SITE_LAYERS;
+  const es: DxfEntity[] = [];
+  for (const s of m.shapes) {
+    if (s.layer === 'context' && !opts.context) continue;
+    es.push({ kind: 'polyline', layer: L[s.layer].name, pts: s.pts, closed: true });
+    if (s.layer === 'building' && s.floors) {
+      const c = labelPoint(s.pts);
+      es.push({ kind: 'text', layer: L.text.name, x: c.x, y: c.y, height: 2, text: roman(s.floors), center: true });
+    }
+  }
+  for (const p of m.trees) es.push({ kind: 'circle', layer: L.tree.name, x: p.x, y: p.y, r: 2.5 });
+  return writeDXF(es, Object.values(L));
+}
+
+export const FLOOR_LAYERS = {
+  outline: { name: 'HK_UMRISS', color: 7 },
+  unit: { name: 'HK_WOHNUNGEN', color: 5 },
+  room: { name: 'HK_RAEUME', color: 8 },
+  core: { name: 'HK_KERNE', color: 1 },
+  text: { name: 'HK_TEXT', color: 7 }
+} satisfies Record<string, DxfLayer>;
+
+/**
+ * Floor plans of one building. Coordinates in the site system (same origin as the site plan), so floors lie on top of
+ * each other and on the site plan. One layer set per floor (suffix _EG, _OG1 …) when several floors are written.
+ * @param label translated names: unit types and rooms
+ */
+export function floorPlanDXF(b: BuildingObject, floors: number[] | 'all', label: (s: string) => string = (s) => s): string {
+  const list = floors === 'all' ? unitFloors(b) : floors;
+  const es: DxfEntity[] = [];
+  const layers: DxfLayer[] = [];
+  const world = (r: Ring): Point2[] => transformPoints(r.map(([x, y]) => ({ x, y })), b.transformation);
+  for (const f of list) {
+    const fp = extractFloor(b, f);
+    if (!fp) continue;
+    const suffix = list.length > 1 ? `_${f === 0 ? 'EG' : `OG${f}`}` : '';
+    const L = Object.fromEntries(Object.entries(FLOOR_LAYERS).map(([k, l]) => [k, { name: l.name + suffix, color: l.color }])) as typeof FLOOR_LAYERS;
+    layers.push(...Object.values(L));
+    for (const r of fp.outline) es.push({ kind: 'polyline', layer: L.outline.name, pts: world(r) });
+    for (const r of fp.cores) es.push({ kind: 'polyline', layer: L.core.name, pts: world(r) });
+    for (const u of fp.units) {
+      const pts = world(u.ring);
+      es.push({ kind: 'polyline', layer: L.unit.name, pts });
+      const c = centroid(pts);
+      const schema = roomSchema(u, fp);
+      es.push({ kind: 'text', layer: L.text.name, x: c.x, y: c.y + (schema ? 0 : 0.2), height: 0.35, text: `${label(u.type)} ${u.nia.toFixed(1)} m2`, center: true });
+      for (const rm of schema?.rooms ?? []) {
+        const rp = world(rm.ring);
+        es.push({ kind: 'polyline', layer: L.room.name, pts: rp });
+        const rc = centroid(rp);
+        es.push({ kind: 'text', layer: L.text.name, x: rc.x, y: rc.y - 0.5, height: 0.22, text: `${label(rm.label)} ${rm.area.toFixed(1)}`, center: true });
+      }
+    }
+  }
+  return writeDXF(es, layers);
+}

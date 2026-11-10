@@ -1,0 +1,377 @@
+/**
+ * Orchestration logic (module-contracts §4.10, §7; architektur-generator §4.19) with injected generator functions,
+ * so that it can be tested with fake workers. The public entry point is orchestrator.ts (createGenerator).
+ *
+ *  generate(input): token = ++n · W0.prepare · W1..k.setPrepared · one job per skeleton, work stealing in skeleton
+ *  order · partial selection ≈ 4 Hz · final = finalizeResult(sorted by jobKey) · late answers of old tokens ignored.
+ */
+import type { ScoreGroupId,
+  Candidate, GenInput, GenProgress, GenResult, GenerationHandle, LibraryCertification, PreparedGeneration,
+  ScoringPresetId, ScoreTermId, SkeletonJob, SkeletonJobResult, Variant, WorkerInitData,
+} from '@/model';
+import { SAFETY_RUN_FACTOR, jobSafetyBrake, rejection, resolveBudget, resolveProjectOptions, withRelaxationAsync } from '@/core';
+import { WorkerDeadError, createPool, type WorkerPool } from './pool';
+import type { FinalizeOptions, GenerateSyncOptions, PipelineCaches } from '@/gen/pipeline';
+
+/** Generator functions used on the main thread (see deps.ts). */
+export interface OrchestratorDeps {
+  finalizeResult(prep: PreparedGeneration, results: readonly SkeletonJobResult[], lib: LibraryCertification | null, o: FinalizeOptions): GenResult;
+  generateSync(input: GenInput, init: WorkerInitData, opts?: GenerateSyncOptions): GenResult;
+  jobKeys(prep: PreparedGeneration): string[];
+  newCaches(): PipelineCaches;
+  rescore(vs: readonly Variant[], rules: WorkerInitData['rules'], preset: ScoringPresetId, override?: Partial<Record<ScoreTermId, number>>, o?: undefined, groupOverride?: Partial<Record<ScoreGroupId, number>>): Variant[];
+  /** RFC 014 U4: loads the internal reference library on this thread (inline runner); absent in fakes */
+  ensureReferenceLibrary?(): Promise<boolean>;
+  /** Fixer 1: 'failed' ⇒ the inline run reports that it ran without the reference library */
+  referenceLoadState?(): string;
+  referenceLoadFailedDe?: string;
+}
+
+export interface GeneratorOptions {
+  /** default min(4, hardwareConcurrency − 1), at least 1 */
+  workers?: number;
+  init: WorkerInitData;
+  workerFactory?: () => Worker;
+  /** tests / fallback: run generateSync on this thread */
+  inline?: boolean;
+}
+
+export interface Generator {
+  generate(input: GenInput): GenerationHandle;
+  /** main thread, no workers, no regeneration */
+  rescore(result: GenResult, preset: ScoringPresetId, override?: Partial<Record<ScoreTermId, number>>, groupOverride?: Partial<Record<ScoreGroupId, number>>): GenResult;
+  dispose(): void;
+}
+
+/** Notice for selected variants whose full report could not be fetched from their worker (review round 2). */
+export function slimNotice(n: number): string {
+  return `Für ${n} Variante${n === 1 ? '' : 'n'} war der vollständige Prüfbericht nicht vom Worker abrufbar: bestandene Prüfungen fehlen, JSON- und Befund-Export sind gesperrt – bitte neu generieren.`;
+}
+
+/** Streaming interval of partial results (≈ 4 Hz). */
+export const PARTIAL_INTERVAL_MS = 250;
+
+const now = (): number => performance.now();
+const epochNow = (): number => performance.timeOrigin + performance.now();
+
+export function defaultWorkerCount(): number {
+  const hc = typeof navigator !== 'undefined' && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 2;
+  return Math.max(1, Math.min(4, hc - 1));
+}
+
+export class GenerationAbortedError extends Error {
+  constructor() {
+    super('Generierung abgebrochen');
+    this.name = 'AbortError';
+  }
+}
+
+const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+interface Run {
+  token: number;
+  cancelled: boolean;
+  emit(p: GenProgress): void;
+}
+
+/** Handle plumbing shared by the pool and the inline runner. */
+function makeHandle(token: number, body: (run: Run) => Promise<GenResult>, onCancel: () => void): GenerationHandle {
+  const listeners = new Set<(p: GenProgress) => void>();
+  const run: Run = {
+    token,
+    cancelled: false,
+    emit(p) {
+      if (run.cancelled) return;
+      for (const l of [...listeners]) {
+        try {
+          l(p);
+        } catch {
+          /* a failing listener must not break the generation */
+        }
+      }
+    },
+  };
+  let resolveFn!: (r: GenResult) => void;
+  let rejectFn!: (e: unknown) => void;
+  const result = new Promise<GenResult>((res, rej) => {
+    resolveFn = res;
+    rejectFn = rej;
+  });
+  result.catch(() => undefined); // consumers that ignore a cancelled run must not see an unhandled rejection
+  // start asynchronously so that callers can subscribe to onProgress first
+  void Promise.resolve()
+    .then(() => body(run))
+    .then(
+      (r) => {
+        if (!run.cancelled) resolveFn(r);
+      },
+      (e: unknown) => {
+        if (!run.cancelled) rejectFn(e);
+      },
+    );
+  return {
+    token,
+    result,
+    onProgress(cb) {
+      listeners.add(cb);
+      return () => {
+        listeners.delete(cb);
+      };
+    },
+    cancel() {
+      if (run.cancelled) return;
+      run.cancelled = true;
+      onCancel();
+      rejectFn(new GenerationAbortedError());
+    },
+  };
+}
+
+export function createGeneratorWith(o: GeneratorOptions, loadDeps: () => Promise<OrchestratorDeps>, defaultFactory?: () => Worker): Generator {
+  let deps: OrchestratorDeps | null = null;
+  let depsP: Promise<OrchestratorDeps> | null = null;
+  const getDeps = (): Promise<OrchestratorDeps> => {
+    if (!depsP) {
+      depsP = loadDeps().then((d) => (deps = d));
+      depsP.catch(() => {
+        depsP = null;
+      });
+    }
+    return depsP;
+  };
+  void getDeps().catch(() => undefined); // preload (rescore is synchronous)
+
+  let tokens = 0;
+  let active: GenerationHandle | null = null;
+  let disposed = false;
+
+  const rescore = (result: GenResult, preset: ScoringPresetId, override?: Partial<Record<ScoreTermId, number>>, groupOverride?: Partial<Record<ScoreGroupId, number>>): GenResult => {
+    if (!deps) throw new Error('Neubewertung noch nicht möglich: Generatorfunktionen werden geladen.');
+    return { ...result, variants: deps.rescore(result.variants, o.init.rules, preset, override, undefined, groupOverride) };
+  };
+
+  // ---------------------------------------------------------------------------------------------------- inline
+  let inlineCaches: PipelineCaches | null = null;
+  /** generateSync on this thread (o.inline, or fallback when no worker could be started / all workers died) */
+  const runInline = async (run: Run, input: GenInput, note_de?: string): Promise<GenResult> => {
+    const token = run.token;
+    const d = await getDeps();
+    inlineCaches ??= d.newCaches();
+    const refFailed = resolveProjectOptions(input.options).referenceMode && (await d.ensureReferenceLibrary?.()) === false && d.referenceLoadState?.() === 'failed';
+    run.emit({ token, phase: 'prepare', jobsDone: 0, jobsTotal: 0 });
+    const t0 = now();
+    const budget = resolveBudget(input.effort, input.budgetOverride);
+    // per-job brake as in the workers (core.jobSafetyBrake), emergency deadline SAFETY_RUN_FACTOR × safetyMs
+    const runDeadline = now() + SAFETY_RUN_FACTOR * budget.safetyMs;
+    const r = d.generateSync(input, o.init, { token, caches: inlineCaches, brakeFor: () => jobSafetyBrake(runDeadline, budget.safetyMs, now) });
+    const notes = [
+      ...(note_de ? [rejection('select', 'worker-pool', 'INTERNAL', note_de)] : []),
+      ...(refFailed ? [rejection('select', 'reference-library', 'INTERNAL', d.referenceLoadFailedDe ?? 'Referenzbibliothek nicht geladen – Ergebnis ohne Vorbilder')] : []),
+    ];
+    const rejections = notes.length ? [...r.rejections, ...notes] : r.rejections;
+    const final: GenResult = { ...r, rejections, stats: { ...r.stats, elapsedMs: Math.round(now() - t0) } };
+    run.emit({ token, phase: 'final', jobsDone: final.stats.skeletons, jobsTotal: final.stats.skeletons, partial: final });
+    return final;
+  };
+
+  if (o.inline) {
+    return {
+      generate(input) {
+        if (disposed) throw new Error('Generator wurde beendet.');
+        active?.cancel();
+        const token = ++tokens;
+        const h = makeHandle(token, (run) => runInline(run, input), () => undefined);
+        active = h;
+        return h;
+      },
+      rescore,
+      dispose() {
+        disposed = true;
+        active?.cancel();
+      },
+    };
+  }
+
+  // ---------------------------------------------------------------------------------------------------- pool
+  const factory = o.workerFactory ?? defaultFactory;
+  if (!factory) throw new Error('createGenerator: keine Worker-Fabrik angegeben.');
+  let pool: WorkerPool | null = null;
+  let poolError = '';
+  try {
+    pool = createPool(o.workers ?? defaultWorkerCount(), factory);
+  } catch (e) {
+    // e.g. a browser without module workers: new Worker(…, { type: 'module' }) throws synchronously
+    poolError = errorText(e);
+    console.error('[BKG-H] Rechen-Worker konnten nicht gestartet werden – Berechnung im Hauptthread', e);
+  }
+  const FALLBACK_NOTE = 'Rechen-Worker nicht startbar – Ergebnis im Hauptthread berechnet (langsamer).';
+  /** every worker died (load error, crash): the handle rejects with a German message that the store shows */
+  const allDead = (): Error => new Error('Alle Rechen-Worker sind ausgefallen (Lade- oder Laufzeitfehler im Worker). Bitte die Seite neu laden; tritt der Fehler erneut auf, einen aktuellen Browser verwenden.');
+  let initP: Promise<void> | null = null;
+  /** init on every living worker; a worker whose init rejects is marked dead (no retry loop) */
+  const ensureInit = (p: WorkerPool): Promise<void> => {
+    if (!initP) {
+      initP = Promise.all(p.aliveIndices().map((i) => p.call(i, 'init', o.init).then(
+        () => undefined,
+        (e: unknown) => p.markDead(i, `Initialisierung fehlgeschlagen (${errorText(e)})`),
+      ))).then(() => undefined);
+    }
+    return initP;
+  };
+  /** calls m on the first living worker; a dead worker is skipped. Returns null if none is alive. */
+  const callFirstAlive = async <T>(p: WorkerPool, fn: (i: number) => Promise<T>): Promise<{ i: number; r: T } | null> => {
+    for (const i of p.aliveIndices()) {
+      try {
+        return { i, r: await fn(i) };
+      } catch (e) {
+        if (e instanceof WorkerDeadError || !p.alive(i)) continue;
+        throw e;
+      }
+    }
+    return null;
+  };
+
+  /** replaces the slim selected variants by the full candidates kept in the owning workers (fetchCandidates) */
+  const withFullVariants = async (p: WorkerPool, token: number, final: GenResult, ownerOf: Map<string, number>): Promise<GenResult> => {
+    const byWorker = new Map<number, string[]>();
+    for (const v of final.variants) {
+      const w = ownerOf.get(v.id);
+      if (w === undefined || !p.alive(w)) continue;
+      byWorker.set(w, [...(byWorker.get(w) ?? []), v.id]);
+    }
+    const fullById = new Map<string, Candidate>();
+    await Promise.all([...byWorker.entries()].map(async ([w, ids]) => {
+      try {
+        for (const c of await p.call(w, 'fetchCandidates', token, ids)) fullById.set(c.variant.id, c);
+      } catch (e) {
+        // older worker API or a dead worker: keep the slim variant (report without passed findings)
+        console.warn('[BKG-H] Vollständige Varianten nicht abrufbar', e);
+      }
+    }));
+    const missing = final.variants.filter((v) => !fullById.has(v.id)).length;
+    const variants = final.variants.map((v) => {
+      const c = fullById.get(v.id);
+      if (!c) return v;
+      const { flags: _f, ...rest } = c.variant;
+      void _f;
+      return { ...rest, rank: v.rank, flags: v.flags };
+    });
+    // review round 2: a slim variant (report.passed emptied) must not pass silently as a complete result
+    const profile = missing ? { ...final.profile, warnings_de: [...final.profile.warnings_de, slimNotice(missing)] } : final.profile;
+    return { ...final, variants, profile };
+  };
+
+  const body = async (run: Run, input: GenInput): Promise<GenResult> => {
+    if (!pool) return runInline(run, input, `${FALLBACK_NOTE} (${poolError})`);
+    const p = pool;
+    const token = run.token;
+    const t0 = now();
+    const d = await getDeps();
+    await ensureInit(p);
+    if (run.cancelled) throw new GenerationAbortedError();
+    if (!p.aliveIndices().length) throw allDead();
+    run.emit({ token, phase: 'prepare', jobsDone: 0, jobsTotal: 0 });
+    const prepAt = await callFirstAlive(p, (i) => p.call(i, 'prepare', input, token));
+    if (run.cancelled) throw new GenerationAbortedError();
+    if (!prepAt) throw allDead();
+    const prep = prepAt.r;
+    const libP: Promise<LibraryCertification | null> = p.call(prepAt.i, 'certifyLibrary', prep.profile).catch(() => null);
+
+    if (!prep.precheck.ok || prep.skeletons.length === 0) {
+      const final = d.finalizeResult(prep, [], await libP, { token, done: true, elapsedMs: Math.round(now() - t0) });
+      run.emit({ token, phase: 'final', jobsDone: 0, jobsTotal: 0, partial: final });
+      return final;
+    }
+
+    await Promise.all(p.aliveIndices().filter((i) => i !== prepAt.i).map((i) => p.call(i, 'setPrepared', prep).catch((e: unknown) => {
+      p.markDead(i, `Vorbereitung nicht übernommen (${errorText(e)})`);
+    })));
+    const keys = d.jobKeys(prep);
+    // emergency deadline of the whole run; each job is braked after safetyMs of its own (worker api, jobSafetyBrake)
+    const deadline = epochNow() + SAFETY_RUN_FACTOR * prep.budget.safetyMs;
+    const jobs: SkeletonJob[] = prep.skeletons.map((sk, i) => ({ token, jobKey: keys[i] as string, skeletonId: sk.id, budget: prep.budget, safetyDeadline: deadline }));
+    const results: SkeletonJobResult[] = [];
+    const ownerOf = new Map<string, number>();
+    const skipped: string[] = [];
+    /** jobs not yet taken, in skeleton order; a job of a worker that died is put back at the front */
+    const queue = [...jobs];
+    let done = 0;
+    let dirty = false;
+    run.emit({ token, phase: 'skeletons', jobsDone: 0, jobsTotal: jobs.length });
+
+    const loop = async (i: number): Promise<void> => {
+      while (!run.cancelled && p.alive(i) && queue.length) {
+        const job = queue.shift() as SkeletonJob;
+        try {
+          const r = await p.call(i, 'solveSkeletonJob', job);
+          if (r.token === token) { // late answers of other tokens are ignored
+            results.push(r);
+            for (const c of r.candidates) if (!ownerOf.has(c.variant.id)) ownerOf.set(c.variant.id, i);
+          }
+        } catch (e) {
+          if (e instanceof WorkerDeadError || !p.alive(i)) {
+            queue.unshift(job); // another worker (or the inline fallback) takes it
+            console.error(`[BKG-H] Rechen-Worker ${i + 1} ausgefallen – Skelett-Job ${job.jobKey} wird neu verteilt`, e);
+            return;
+          }
+          // internal error (e.g. InvariantError) – keep the other skeletons, report the failure
+          console.error(`[BKG-H] Skelett-Job ${job.jobKey} fehlgeschlagen`, e);
+          skipped.push(job.jobKey);
+          results.push({
+            token, jobKey: job.jobKey, candidates: [],
+            rejections: [rejection('select', job.jobKey, 'INTERNAL', `Interner Fehler im Skelett-Job: ${errorText(e)}`)],
+            stats: { skippedSkeletons: [job.jobKey] },
+          });
+        }
+        done++;
+        dirty = true;
+        run.emit({ token, phase: 'skeletons', jobsDone: done, jobsTotal: jobs.length });
+      }
+    };
+    const timer = setInterval(() => {
+      if (!dirty || run.cancelled) return;
+      dirty = false;
+      try {
+        run.emit({ token, phase: 'skeletons', jobsDone: done, jobsTotal: jobs.length, partial: d.finalizeResult(prep, results, null, { token, done: false, skippedSkeletons: skipped }) });
+      } catch (e) {
+        console.error('[BKG-H] Teilauswahl fehlgeschlagen', e);
+      }
+    }, PARTIAL_INTERVAL_MS);
+    try {
+      // repeat while jobs were put back by a dying worker and somebody is still alive
+      while (!run.cancelled && queue.length && p.aliveIndices().length) await Promise.all(p.aliveIndices().map(loop));
+    } finally {
+      clearInterval(timer);
+    }
+    if (run.cancelled) throw new GenerationAbortedError();
+    if (queue.length) throw allDead(); // every worker died mid-run
+    const sel = d.finalizeResult(prep, results, await libP, { token, done: true, elapsedMs: Math.round(now() - t0), skippedSkeletons: skipped });
+    const final = await withFullVariants(p, token, sel, ownerOf);
+    if (run.cancelled) throw new GenerationAbortedError();
+    run.emit({ token, phase: 'final', jobsDone: done, jobsTotal: jobs.length, partial: final });
+    return final;
+  };
+
+  return {
+    generate(input) {
+      if (disposed) throw new Error('Generator wurde beendet.');
+      active?.cancel(); // one active generation per generator
+      const token = ++tokens;
+      // Lockerungsleiter (core/relax): a run without a variant is repeated with the lowest-priority parameter relaxed
+      const h = makeHandle(token, (run) => (pool ? withRelaxationAsync(input, (i) => body(run, i)) : body(run, input)), () => {
+        if (!pool) return;
+        for (const i of pool.aliveIndices()) pool.call(i, 'cancel', token).catch(() => undefined);
+      });
+      active = h;
+      return h;
+    },
+    rescore,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      active?.cancel();
+      pool?.dispose();
+    },
+  };
+}
+

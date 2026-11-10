@@ -1,0 +1,479 @@
+<script lang="ts">
+  import { floorPlanDXF } from '../lib/export/dxf';
+  import { downloadBlob, safeName } from '../lib/scene/exporters';
+  // Plan-Blatt über der Szene im Schritt „Grundrisse“ (Redesign 2026-11-09, Plan-Editor-Layout).
+  // Zeichnet das gewählte Geschoss aus der Wohnungsteilung der Engine; Raumzonierung Stufe 1 (lib/workspace/floorPlan).
+  import Icon from '../components/ui/Icon.svelte';
+  import Glyph, { unitRooms } from '../components/ui/Glyph.svelte';
+  import IconButton from '../components/ui/IconButton.svelte';
+  import { getWorkspace } from '../lib/workspace/context';
+  import { objectLabel } from '../lib/workspace/factory';
+  import { extractFloor, roomSchema, ringArea, type Ring } from '../lib/workspace/floorPlan';
+  import { plan } from '../lib/workspace/planState.svelte';
+  import { unitTypeColor } from '../lib/scene/SceneView';
+  import { formatNumber } from '../lib/util/math';
+  import type { BuildingObject } from '../lib/types';
+  import { rotationToRad } from '../lib/util/geo';
+  import { t } from '../lib/i18n/index.svelte';
+
+  const ws = getWorkspace();
+  const building = $derived(ws.objects.find((o) => o.id === plan.buildingId && o.type === 'building') as BuildingObject | undefined);
+  const fp = $derived(building ? extractFloor(building, plan.floor) : null);
+  const order = $derived(ws.unitAreaSpans.map((a) => a.name));
+  const zoned = $derived(fp ? fp.units.map((u) => ({ u, s: plan.layers.rooms ? roomSchema(u, fp) : null })) : []);
+
+  // plan rotated so the longest outline edge runs horizontally (building-local axes are arbitrary)
+  /** zoom factor of the sheet (1 = whole plan) */
+  let zoom = $state(1);
+
+  const ang = $derived.by(() => {
+    const r = fp?.outline[0] ?? fp?.units[0]?.ring;
+    if (!r) return 0;
+    let best = 0, a = 0;
+    for (let i = 0; i < r.length; i++) {
+      const p = r[i];
+      const q = r[(i + 1) % r.length];
+      const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (l > best) {
+        best = l;
+        a = Math.atan2(q[1] - p[1], q[0] - p[0]);
+      }
+    }
+    // keep within ±45° of the initial orientation family
+    return a;
+  });
+  const rot = (x: number, y: number): [number, number] => {
+    const c = Math.cos(-ang), s = Math.sin(-ang);
+    return [x * c - y * s, -(x * s + y * c)];
+  };
+  const d = (r: Ring) => r.map(([x, y], i) => { const [X, Y] = rot(x, y); return `${i ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ') + 'Z';
+  const centroid = (r: Ring): [number, number] => {
+    let a = 0, cx = 0, cy = 0;
+    for (let i = 0; i < r.length; i++) {
+      const [x0, y0] = r[i];
+      const [x1, y1] = r[(i + 1) % r.length];
+      const f = x0 * y1 - x1 * y0;
+      a += f;
+      cx += (x0 + x1) * f;
+      cy += (y0 + y1) * f;
+    }
+    return a ? rot(cx / (3 * a), cy / (3 * a)) : rot(r[0][0], r[0][1]);
+  };
+  const box = $derived.by(() => {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const r of [...(fp?.outline ?? []), ...(fp?.units.map((u) => u.ring) ?? []), ...(fp?.cores ?? [])])
+      for (const [x, y] of r) {
+        const [X, Y] = rot(x, y);
+        minX = Math.min(minX, X); minY = Math.min(minY, Y); maxX = Math.max(maxX, X); maxY = Math.max(maxY, Y);
+      }
+    return { minX, minY, maxX, maxY };
+  });
+  /** full sheet: plan plus margin and room for the scale bar */
+  const base = $derived.by(() => {
+    if (!fp) return { x: 0, y: 0, w: 10, h: 10 };
+    const { minX, minY, maxX, maxY } = box;
+    const pad = Math.max(maxX - minX, maxY - minY) * 0.05 + 1.5;
+    return { x: minX - pad, y: minY - pad, w: maxX - minX + 2 * pad, h: maxY - minY + 2 * pad + 3 };
+  });
+  const baseVb = $derived(`${base.x} ${base.y} ${base.w} ${base.h}`);
+
+  // ---- zoom and pan (view only; the export always takes the full sheet) ----
+  const MAX_ZOOM = 16;
+  /** top-left corner of the visible window in plan units (null = whole sheet) */
+  let origin = $state<{ x: number; y: number } | null>(null);
+  const win = $derived({ x: origin?.x ?? base.x, y: origin?.y ?? base.y, w: base.w / zoom, h: base.h / zoom });
+  const vb = $derived(`${win.x} ${win.y} ${win.w} ${win.h}`);
+  let dragging = $state(false);
+
+  function fit() {
+    zoom = 1;
+    origin = null;
+  }
+  // a different building starts with the whole plan again
+  $effect(() => {
+    void plan.buildingId;
+    fit();
+  });
+
+  /** screen point → plan units (respects the letterboxing of preserveAspectRatio) */
+  function toPlan(clientX: number, clientY: number): { x: number; y: number } | null {
+    const m = svgEl?.getScreenCTM();
+    if (!m || !svgEl) return null;
+    const p = new DOMPoint(clientX, clientY).matrixTransform(m.inverse());
+    return { x: p.x, y: p.y };
+  }
+  function clampOrigin(o: { x: number; y: number }, k: number) {
+    // keep at least a third of the sheet in view
+    const w = base.w / k, h = base.h / k;
+    return {
+      x: Math.min(base.x + base.w - w / 3, Math.max(base.x - (2 * w) / 3, o.x)),
+      y: Math.min(base.y + base.h - h / 3, Math.max(base.y - (2 * h) / 3, o.y))
+    };
+  }
+  function zoomAt(factor: number, clientX?: number, clientY?: number) {
+    const k = Math.min(MAX_ZOOM, Math.max(1, zoom * factor));
+    if (k === zoom) return;
+    if (k === 1) return fit();
+    const r = svgEl?.getBoundingClientRect();
+    const p = toPlan(clientX ?? (r ? r.left + r.width / 2 : 0), clientY ?? (r ? r.top + r.height / 2 : 0)) ?? { x: win.x + win.w / 2, y: win.y + win.h / 2 };
+    const f = k / zoom;
+    origin = clampOrigin({ x: p.x - (p.x - win.x) / f, y: p.y - (p.y - win.y) / f }, k);
+    zoom = k;
+  }
+  /** wheel needs a non-passive listener to keep the page from scrolling */
+  function wheelZoom(node: HTMLElement) {
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const step = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      // pinch on a trackpad arrives as ctrl+wheel with small deltas
+      zoomAt(Math.exp(-step * (e.ctrlKey ? 0.01 : 0.0018)), e.clientX, e.clientY);
+    };
+    node.addEventListener('wheel', onWheel, { passive: false });
+    return { destroy: () => node.removeEventListener('wheel', onWheel) };
+  }
+  let press: { x: number; y: number; ox: number; oy: number; id: number } | null = null;
+  let moved = false;
+  function onPointerDown(e: PointerEvent) {
+    if (e.button !== 0 && e.button !== 1) return;
+    press = { x: e.clientX, y: e.clientY, ox: win.x, oy: win.y, id: e.pointerId };
+    moved = false;
+  }
+  function onPointerMove(e: PointerEvent) {
+    if (!press || e.pointerId !== press.id) return;
+    const dx = e.clientX - press.x, dy = e.clientY - press.y;
+    if (!moved && Math.hypot(dx, dy) < 4) return;
+    if (!moved) {
+      moved = true;
+      dragging = true;
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    }
+    const s = svgEl?.getScreenCTM()?.a ?? 1;
+    origin = clampOrigin({ x: press.ox - dx / s, y: press.oy - dy / s }, zoom);
+  }
+  function onPointerUp(e: PointerEvent) {
+    if (press && e.pointerId === press.id) {
+      press = null;
+      dragging = false;
+    }
+  }
+  /** a drag must not select the unit under the cursor */
+  function swallowDragClick(e: MouseEvent) {
+    if (moved) {
+      e.stopPropagation();
+      e.preventDefault();
+      moved = false;
+    }
+  }
+  function onKey(e: KeyboardEvent) {
+    const step = win.w * 0.12;
+    if (e.key === '+' || e.key === '=') zoomAt(1.4);
+    else if (e.key === '-') zoomAt(1 / 1.4);
+    else if (e.key === '0') fit();
+    else if (e.key.startsWith('Arrow') && zoom > 1) {
+      const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+      const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+      origin = clampOrigin({ x: win.x + dx, y: win.y + dy }, zoom);
+    } else return;
+    e.preventDefault();
+  }
+
+  /** north on the sheet: world north in building axes, then the sheet rotation (degrees, clockwise from up) */
+  const north = $derived.by(() => {
+    if (!building) return 0;
+    const r = -rotationToRad(building.transformation.rotation);
+    const [X, Y] = rot(-Math.sin(r), Math.cos(r));
+    return (Math.atan2(X, -Y) * 180) / Math.PI;
+  });
+  const scaleBar = $derived(fp ? { x: box.minX, y: box.maxY + 1.8 } : null);
+  const fs0 = $derived(fp ? Math.max(0.5, Math.min(1.2, (box.maxX - box.minX) / 36)) : 0.8);
+  /** lettering grows slower than the plan, so zooming in makes room for labels */
+  const fs = $derived(fs0 / Math.pow(zoom, 0.6));
+  /** width and height of a ring on the sheet */
+  const span = (r: Ring): [number, number] => {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const [x, y] of r) {
+      const [X, Y] = rot(x, y);
+      minX = Math.min(minX, X); minY = Math.min(minY, Y); maxX = Math.max(maxX, X); maxY = Math.max(maxY, Y);
+    }
+    return [maxX - minX, maxY - minY];
+  };
+  /** a label is drawn only where it fits its room (DM Sans ≈ 0.54 em per character) */
+  const fits = (text: string, size: number, r: Ring, lines = 1) => {
+    const [w, h] = span(r);
+    return text.length * size * 0.54 + size * 0.6 <= w && lines * size * 1.3 <= h;
+  };
+  const floorLabel = (f: number) => (f === 0 ? t('GF') : t('{n}. fl.', { n: f }));
+  const WET = new Set(['bath', 'wc']);
+
+  let svgEl: SVGSVGElement | undefined = $state();
+  function exportDxf() {
+    if (!building) return;
+    downloadBlob(new Blob([floorPlanDXF(building, 'all', (x) => t(x))], { type: 'application/dxf' }), `${safeName(objectLabel(building))}-${safeName(t('Floor plans'))}.dxf`);
+  }
+  function exportSvg() {
+    if (!svgEl) return;
+    const clone = svgEl.cloneNode(true) as SVGSVGElement;
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.setAttribute('viewBox', baseVb);
+    const blob = new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${(building ? objectLabel(building) : 'plan').replace(/[^\w-]+/g, '_')}_${floorLabel(plan.floor).replace(/\W+/g, '')}.svg`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+</script>
+
+{#if fp && building}
+  <section class="sheet hk-float" class:with-panel={ws.panelOpen} class:with-inspector={!!ws.selected} aria-label={t('Floor plan')}>
+    <header class="bar">
+      <Icon name="step-plans" size={16} />
+      <span class="title">{objectLabel(building)}</span>
+      <span class="floor">{floorLabel(plan.floor)}</span>
+      <span class="spacer"></span>
+      <span class="legend">
+        {#each [...new Set(fp.units.map((u) => u.type))] as ty (ty)}
+          <span class="lg"><Glyph kind="unit" value={unitRooms(ty)} color={unitTypeColor(ty, order)} size={18} />{t(ty)}</span>
+        {/each}
+      </span>
+      <IconButton size="small" icon="download" label={t('Export floor as SVG')} placement="bottom" onclick={exportSvg} />
+      <IconButton size="small" icon="cad" label={t('Export all floors as DXF (CAD)')} placement="bottom" onclick={exportDxf} />
+      <IconButton size="small" icon="cube" label={t('Show 3D model')} placement="bottom" onclick={() => plan.setSheet(false)} />
+    </header>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+    <div
+      class="canvas"
+      class:dragging
+      class:zoomed={zoom > 1}
+      role="application"
+      aria-label={t('Floor plan, zoom with the mouse wheel, drag to move')}
+      tabindex="0"
+      use:wheelZoom
+      onpointerdown={onPointerDown}
+      onpointermove={onPointerMove}
+      onpointerup={onPointerUp}
+      onpointercancel={onPointerUp}
+      onclickcapture={swallowDragClick}
+      ondblclick={(e) => (zoom > 1 ? fit() : zoomAt(2.5, e.clientX, e.clientY))}
+      onkeydown={onKey}
+    >
+      <svg bind:this={svgEl} viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={t('Floor plan')} font-family="DM Sans, sans-serif">
+        <defs>
+          <pattern id="core-hatch" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="0.6" height="0.6" fill="#dde5e1" />
+            <line x1="0" y1="0" x2="0" y2="0.6" stroke="#8a9a96" stroke-width="0.12" />
+          </pattern>
+        </defs>
+        {#each fp.outline as r, i (i)}
+          <path d={d(r)} fill="#ffffff" stroke="#16332f" stroke-width="2.2" vector-effect="non-scaling-stroke" />
+        {/each}
+        {#each zoned as { u, s } (u.key)}
+          <g class="unit" class:sel={plan.unitKey === u.key} role="button" tabindex="0" aria-label={`${t(u.type)} ${formatNumber(u.nia, 0)} m²`} onclick={() => (plan.unitKey = plan.unitKey === u.key ? null : u.key)} onkeydown={(e) => e.key === 'Enter' && (plan.unitKey = u.key)}>
+            <path d={d(u.ring)} fill={unitTypeColor(u.type, order)} fill-opacity={s ? 0.18 : 0.42} stroke="none" />
+            {#if s}
+              {#each s.rooms as rm, k (k)}
+                <path d={d(rm.ring)} fill={WET.has(rm.kind) ? '#e6e0f4' : rm.ok ? 'none' : '#fff4dc'} fill-opacity={WET.has(rm.kind) ? 0.9 : 1} stroke="#5c706c" stroke-width="0.8" vector-effect="non-scaling-stroke" />
+                {#if plan.layers.labels}
+                  {@const c = centroid(rm.ring)}
+                  {@const area = `${formatNumber(rm.area, 1)} m²`}
+                  {#if fits(t(rm.label), fs * 0.72, rm.ring, 2)}
+                    <text x={c[0]} y={c[1] - fs * 0.15} font-size={fs * 0.72} text-anchor="middle" fill="#16332f">{t(rm.label)}</text>
+                    <text x={c[0]} y={c[1] + fs * 0.75} font-size={fs * 0.62} text-anchor="middle" fill="#5c706c">{area}</text>
+                  {:else if fits(area, fs * 0.62, rm.ring)}
+                    <text x={c[0]} y={c[1] + fs * 0.22} font-size={fs * 0.62} text-anchor="middle" fill="#5c706c">{area}</text>
+                  {/if}
+                {/if}
+              {/each}
+            {:else}
+              {@const c = centroid(u.ring)}
+              <text x={c[0]} y={c[1]} font-size={fs * 0.85} text-anchor="middle" fill="#16332f" font-weight="600">{t(u.type)}</text>
+              <text x={c[0]} y={c[1] + fs * 1.05} font-size={fs * 0.7} text-anchor="middle" fill="#5c706c">{formatNumber(u.nia, 0)} m²</text>
+            {/if}
+            <path class="unit-outline" d={d(u.ring)} fill="none" stroke="#16332f" stroke-width="1.4" vector-effect="non-scaling-stroke" />
+          </g>
+        {/each}
+        {#each fp.cores as r, i (i)}
+          <path d={d(r)} fill="url(#core-hatch)" stroke="#16332f" stroke-width="1.2" vector-effect="non-scaling-stroke" />
+        {/each}
+        {#if scaleBar}
+          <g transform="translate({scaleBar.x} {scaleBar.y})">
+            <rect width="5" height="0.35" fill="#16332f" />
+            <rect x="5" width="5" height="0.35" fill="none" stroke="#16332f" stroke-width="0.08" />
+            <text x="0" y="1.4" font-size={fs0 * 0.65} fill="#5c706c">0</text>
+            <text x="10" y="1.4" font-size={fs0 * 0.65} fill="#5c706c" text-anchor="middle">10 m</text>
+          </g>
+        {/if}
+      </svg>
+      <div class="north" title={t('North')} aria-label={t('North')}>
+        <svg viewBox="0 0 24 24" width="30" height="30" style:transform="rotate({north}deg)" aria-hidden="true">
+          <path d="M12 3 17.5 19 12 15.6 6.5 19Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+          <path d="M12 3 12 15.6 6.5 19Z" fill="currentColor" />
+        </svg>
+        <span>N</span>
+      </div>
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="zoom" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
+        <IconButton size="small" icon="minus" label={t('Zoom out')} placement="top" disabled={zoom <= 1} onclick={() => zoomAt(1 / 1.5)} />
+        <button class="pct" type="button" onclick={fit} title={t('Fit plan to sheet')}>{Math.round(zoom * 100)} %</button>
+        <IconButton size="small" icon="plus" label={t('Zoom in')} placement="top" disabled={zoom >= MAX_ZOOM} onclick={() => zoomAt(1.5)} />
+        <span class="sep"></span>
+        <IconButton size="small" icon="fit" label={t('Fit plan to sheet')} placement="top" disabled={zoom === 1} onclick={fit} />
+      </div>
+    </div>
+    <footer class="note">
+      {t('Room zoning stage 1 (schematic): living rooms on the facade, bath and hall on the core side. Furniture, WoFlV and daylight follow.')}
+    </footer>
+  </section>
+{/if}
+
+<style>
+  .sheet {
+    position: absolute;
+    top: var(--ws-gap);
+    right: var(--ws-gap);
+    bottom: calc(var(--ws-gap) + 64px);
+    left: var(--ws-gap);
+    z-index: 19;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    animation: sheet-in 200ms var(--ui-ease);
+  }
+  .sheet.with-panel {
+    left: calc(var(--ws-gap) * 2 + var(--ws-panel-w));
+  }
+  .sheet.with-inspector {
+    right: calc(var(--ws-gap) * 2 + 300px);
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 8px 8px 14px;
+    border-bottom: 1px solid var(--ui-line);
+    color: var(--ui-text-2);
+    min-height: 48px;
+  }
+  .title {
+    font-size: var(--ui-fs-2);
+    font-weight: 600;
+    color: var(--ui-text);
+  }
+  .floor {
+    font-size: var(--ui-fs-2);
+    color: var(--ui-accent-ink);
+    background: var(--ui-accent-soft);
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-weight: 600;
+  }
+  .spacer {
+    flex: 1;
+  }
+  .legend {
+    display: flex;
+    gap: 12px;
+    margin-right: 8px;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  .lg {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .canvas {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    padding: 18px;
+    background: var(--ui-app);
+    cursor: grab;
+    touch-action: none;
+    outline: none;
+    user-select: none;
+  }
+  .canvas.dragging {
+    cursor: grabbing;
+  }
+  .canvas:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--ui-select);
+  }
+  .north {
+    position: absolute;
+    top: 14px;
+    right: 16px;
+    display: grid;
+    justify-items: center;
+    color: var(--ui-text-2);
+    font-size: var(--ui-fs-1);
+    font-weight: 600;
+    line-height: 1;
+    pointer-events: none;
+  }
+  .zoom {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-r);
+    cursor: default;
+  }
+  .pct {
+    min-width: 52px;
+    height: 28px;
+    border: 0;
+    background: none;
+    border-radius: 6px;
+    font: inherit;
+    font-size: var(--ui-fs-1);
+    font-variant-numeric: tabular-nums;
+    color: var(--ui-text-2);
+    cursor: pointer;
+  }
+  .pct:hover {
+    background: var(--ui-sunken);
+    color: var(--ui-text);
+  }
+  .sep {
+    width: 1px;
+    height: 18px;
+    background: var(--ui-line);
+    margin: 0 2px;
+  }
+  .canvas svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .unit {
+    cursor: pointer;
+    outline: none;
+  }
+  .unit:hover .unit-outline,
+  .unit:focus-visible .unit-outline {
+    stroke: var(--ui-select);
+    stroke-width: 2;
+  }
+  .unit.sel .unit-outline {
+    stroke: var(--ui-select);
+    stroke-width: 3;
+  }
+  .note {
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+    padding: 8px 14px;
+    border-top: 1px solid var(--ui-line);
+  }
+  @keyframes sheet-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+</style>

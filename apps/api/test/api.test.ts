@@ -1,0 +1,1041 @@
+import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { io as ioClient } from 'socket.io-client';
+import request from 'supertest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeContext, createApp, createContext } from '../src/app.js';
+import type { Ctx } from '../src/context.js';
+import { setEngineOverride } from '../src/engine.js';
+import { signJwt } from '../src/lib/auth.js';
+import { encodePng } from '../src/lib/png.js';
+import { DEMO_EMAIL } from '../src/seed.js';
+import { attachSocket } from '../src/socket.js';
+
+const PASSWORD = 'demo-password-123';
+let ctx: Ctx;
+let app: ReturnType<typeof createApp>;
+let filesDir: string;
+
+beforeAll(() => {
+  filesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'plotra-api-test-'));
+  ctx = createContext({ dbPath: ':memory:', filesDir, contextDelayMs: 20, seedPassword: PASSWORD, cookieSecure: false, offlineLayers: true, mapboxToken: 'pk.test', anthropicApiKey: null }, { seed: true });
+  app = createApp(ctx);
+});
+
+afterAll(() => {
+  closeContext(ctx);
+  fs.rmSync(filesDir, { recursive: true, force: true });
+});
+
+afterEach(() => {
+  setEngineOverride(undefined);
+  ctx.llm = undefined;
+});
+
+/* ---------------- helpers ---------------- */
+
+async function loginAs(email: string, password = PASSWORD) {
+  const agent = request.agent(app);
+  const res = await agent.post('/api/auth/login').send({ email, password }).expect(200);
+  return { agent, token: res.body.accessToken as string, res };
+}
+
+const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });
+
+function decodeJwt(t: string) {
+  return JSON.parse(Buffer.from(t.split('.')[1]!, 'base64url').toString('utf8'));
+}
+
+let signupCounter = 0;
+async function signupAndLogin() {
+  const email = `user${++signupCounter}-${Date.now()}@example.com`;
+  const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+  await request(app)
+    .post('/api/auth/signup')
+    .send({
+      email,
+      password: 'super-secret-pass',
+      firstName: 'Erika',
+      lastName: 'Muster',
+      country: 'Germany',
+      agreedToTermsAndPrivacyPolicy: true,
+      addToNewsletter: false,
+      partnerOptIn: false,
+    })
+    .expect(200);
+  const line = spy.mock.calls.map((c) => String(c[0])).find((l) => l.includes(email) && l.includes('confirmation'));
+  spy.mockRestore();
+  const code = /(\d{6})$/.exec(line ?? '')?.[1];
+  expect(code).toMatch(/^\d{6}$/);
+  const agent = request.agent(app);
+  const res = await agent.patch('/api/auth/confirm-email').send({ email, code }).expect(200);
+  return { email, agent, token: res.body.accessToken as string };
+}
+
+async function demoScenario(token: string) {
+  const projects = await request(app).get('/api/project').set(bearer(token)).expect(200);
+  const projectId = projects.body[0]._id as string;
+  const list = await request(app).get(`/api/evaluation/list/${projectId}`).set(bearer(token)).expect(200);
+  const ev = await request(app).get(`/api/evaluation/${list.body[0]._id}`).set(bearer(token)).expect(200);
+  return { projectId, evaluation: ev.body };
+}
+
+const tinyPng = () => encodePng(2, 2, Buffer.alloc(16, 200)).toString('base64');
+
+/* ---------------- auth ---------------- */
+
+describe('auth', () => {
+  it('signup → confirm → login → validate-session, JWT claims and refresh cookie', async () => {
+    const v = await request(app).post('/api/auth/validate-email').send({ email: 'nobody@example.com' }).expect(200);
+    expect(v.body.exists).toBe(false);
+
+    const email = `flow-${Date.now()}@example.com`;
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await request(app)
+      .post('/api/auth/signup')
+      .send({ email, password: 'short', firstName: 'A', lastName: 'B', country: 'DE', agreedToTermsAndPrivacyPolicy: true, addToNewsletter: false, partnerOptIn: false })
+      .expect(400)
+      .expect((r) => expect(r.body.message).toContain('Password must contain at least 10 characters'));
+    await request(app)
+      .post('/api/auth/signup')
+      .send({ email, password: 'long-enough-pw', firstName: 'A', lastName: 'B', country: 'DE', agreedToTermsAndPrivacyPolicy: true, addToNewsletter: false, partnerOptIn: false })
+      .expect(200);
+    const code = /(\d{6})$/.exec(spy.mock.calls.map((c) => String(c[0])).find((l) => l.includes(email)) ?? '')?.[1];
+    spy.mockRestore();
+
+    // login before confirmation → 462
+    const notConfirmed = await request(app).post('/api/auth/login').send({ email, password: 'long-enough-pw' }).expect(462);
+    expect(notConfirmed.body).toMatchObject({ name: 'EmailNotConfirmed', status: 462 });
+
+    await request(app).patch('/api/auth/confirm-email').send({ email, code }).expect(200);
+    await request(app).patch('/api/auth/confirm-email').send({ email, code }).expect(409);
+
+    const login = await request(app).post('/api/auth/login').send({ email, password: 'long-enough-pw' }).expect(200);
+    const token = login.body.accessToken as string;
+    const claims = decodeJwt(token);
+    expect(Object.keys(claims).sort()).toEqual(['email', 'exp', 'iat', 'jti', 'sub', 'uver', 'ver']);
+    expect(claims.exp - claims.iat).toBe(900);
+    expect(claims.email).toBe(email);
+
+    const cookie = String(login.headers['set-cookie']);
+    expect(cookie).toMatch(/HttpOnly/);
+    expect(cookie).toMatch(/Path=\/api\/auth/);
+    expect(cookie).toMatch(/SameSite=Lax/);
+
+    const me = await request(app).get('/api/auth/validate-session').set(bearer(token)).expect(200);
+    expect(me.body).toMatchObject({ email, planType: 'FREE', _id: claims.sub });
+
+    const sessions = await request(app).get('/api/auth/sessions').set(bearer(token)).expect(200);
+    expect(sessions.body.some((s: { isCurrent: boolean }) => s.isCurrent)).toBe(true);
+
+    await request(app).post('/api/auth/login').send({ email, password: 'wrong-password' }).expect(400);
+  });
+
+  it('refresh with cookie rotates, without cookie → 401, logout invalidates', async () => {
+    const { agent } = await loginAs(DEMO_EMAIL);
+    const r1 = await agent.post('/api/auth/refresh').expect(200);
+    expect(r1.body.accessToken).toMatch(/^ey/);
+    const r2 = await agent.post('/api/auth/refresh').expect(200);
+    expect(r2.body.accessToken).not.toBe(r1.body.accessToken);
+
+    const none = await request(app).post('/api/auth/refresh').expect(401);
+    expect(none.body).toEqual({ name: 'Unauthorized', status: 401, message: 'No refresh token provided' });
+
+    await agent.delete('/api/auth/logout').expect(200);
+    await agent.post('/api/auth/refresh').expect(401);
+    // access token of the logged-out session is rejected too
+    await request(app).get('/api/user/credits').set(bearer(r2.body.accessToken)).expect(401);
+  });
+
+  it('401 for missing, invalid and expired tokens in {name,status,message} format', async () => {
+    const missing = await request(app).get('/api/project').expect(401);
+    expect(missing.body).toMatchObject({ name: 'Unauthorized', status: 401 });
+    await request(app).get('/api/project').set(bearer('garbage.token.here')).expect(401);
+
+    const { token } = await loginAs(DEMO_EMAIL);
+    const c = decodeJwt(token);
+    const expired = signJwt({ ...c, iat: c.iat - 2000, exp: c.iat - 1000 }, ctx.cfg.jwtSecret);
+    const res = await request(app).get('/api/project').set(bearer(expired)).expect(401);
+    expect(res.body).toEqual({ name: 'Unauthorized', status: 401, message: 'Access token expired' });
+  });
+
+  it('change-password enforces 10 characters', async () => {
+    const { token } = await signupAndLogin();
+    const res = await request(app).patch('/api/auth/change-password').set(bearer(token)).send({ currentPassword: 'super-secret-pass', newPassword: 'short' }).expect(400);
+    expect(res.body.message).toContain('at least 10 characters');
+    await request(app).patch('/api/auth/change-password').set(bearer(token)).send({ currentPassword: 'super-secret-pass', newPassword: 'another-long-pass' }).expect(200);
+  });
+
+  it('SSO endpoints answer 501', async () => {
+    const r = await request(app).get('/api/sso/google/authorize').expect(501);
+    expect(r.body.message).toMatch(/not available/);
+  });
+});
+
+/* ---------------- headers ---------------- */
+
+describe('http conventions', () => {
+  it('sends helmet headers and credentialed CORS for the web origin', async () => {
+    const res = await request(app).get('/api/health').set('Origin', 'http://localhost:5173').expect(200);
+    expect(res.headers['x-frame-options']).toBe('SAMEORIGIN');
+    expect(res.headers['referrer-policy']).toBe('no-referrer');
+    expect(res.headers['strict-transport-security']).toBe('max-age=15552000; includeSubDomains');
+    expect(res.headers['x-xss-protection']).toBe('0');
+    expect(res.headers['content-security-policy']).toContain("default-src 'self'");
+    expect(res.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+    expect(res.headers['access-control-allow-credentials']).toBe('true');
+  });
+});
+
+/* ---------------- projects ---------------- */
+
+describe('projects', () => {
+  it('free plan project limit → 461 RequiresPlanUpgrade (exact message)', async () => {
+    const { token } = await loginAs(DEMO_EMAIL);
+    const res = await request(app)
+      .post('/api/project')
+      .set(bearer(token))
+      .send({ createProject: { contextBounds: [13.7557088648135, 51.0689081666502, 13.76275513518425, 51.0729] } })
+      .expect(461);
+    expect(res.body).toEqual({
+      name: 'RequiresPlanUpgrade',
+      status: 461,
+      message: 'Free plan is limited to 1 project. Upgrade your plan to create more projects.',
+    });
+  });
+
+  it('creates a project, finishes the context asynchronously and creates the first scenario', async () => {
+    const { token } = await signupAndLogin();
+    const created = await request(app)
+      .post('/api/project')
+      .set(bearer(token))
+      .send({ createProject: { contextBounds: [13.73, 51.06, 13.74, 51.07] } })
+      .expect(200);
+    expect(created.body.contextStatus).toBe('PENDING');
+    const projectId = created.body._id;
+    expect(projectId).toMatch(/^[0-9a-f]{24}$/);
+
+    let project = created.body;
+    for (let i = 0; i < 50 && project.contextStatus !== 'READY'; i++) {
+      await new Promise((r) => setTimeout(r, 20));
+      project = (await request(app).get(`/api/project/${projectId}`).set(bearer(token)).expect(200)).body;
+    }
+    expect(project.contextStatus).toBe('READY');
+    expect(project.numberOfEvaluations).toBe(1);
+    expect(ctx.rt.log.some((e) => e.event === 'contextReady' && (e.payload as { projectId: string }).projectId === projectId)).toBe(true);
+
+    const context = await request(app).get(`/api/project/${projectId}/context`).set(bearer(token)).expect(200);
+    expect(context.body).toMatchObject({ buildings: [], trees: [], contextStatus: 'READY' });
+
+    const second = await request(app).post('/api/project').set(bearer(token)).send({ createProject: { contextBounds: [13.73, 51.06, 13.74, 51.07] } });
+    expect(second.status).toBe(461);
+
+    const perms = await request(app).get(`/api/project/permissions/${projectId}`).set(bearer(token)).expect(200);
+    expect(perms.body).toContain('IS_CREATOR');
+
+    const fn = await request(app).post(`/api/project/building-functions/${projectId}`).set(bearer(token)).send({ name: 'New function', color: '#e5c7f5' }).expect(201);
+    expect(fn.body).toHaveLength(3);
+  });
+
+  it('creates the first scenario with a zone on the picked parcels (property), oriented along the longest edge', async () => {
+    const { token } = await signupAndLogin();
+    // 60 m × 20 m site rotated by 30° around the bounds centre
+    const ref = [13.735, 51.065];
+    const mLat = (6378137 * Math.PI) / 180;
+    const mLon = mLat * Math.cos((ref[1] * Math.PI) / 180);
+    const r = (30 * Math.PI) / 180;
+    const corners = [
+      [-30, -10],
+      [30, -10],
+      [30, 10],
+      [-30, 10],
+    ].map(([x, y]) => [ref[0] + (x * Math.cos(r) - y * Math.sin(r)) / mLon, ref[1] + (x * Math.sin(r) + y * Math.cos(r)) / mLat]);
+    const created = await request(app)
+      .post('/api/project')
+      .set(bearer(token))
+      .send({
+        createProject: {
+          contextBounds: [13.73, 51.06, 13.74, 51.07],
+          property: { id: 'de-sn:TEST', designation: 'Altstadt I, Flurstück 1', geometry: { type: 'Polygon', coordinates: [[...corners, corners[0]]] } },
+        },
+      })
+      .expect(200);
+    const projectId = created.body._id;
+    let project = created.body;
+    for (let i = 0; i < 50 && project.contextStatus !== 'READY'; i++) {
+      await new Promise((res) => setTimeout(res, 20));
+      project = (await request(app).get(`/api/project/${projectId}`).set(bearer(token)).expect(200)).body;
+    }
+    const evId = (ctx.db.prepare('SELECT id FROM evaluations WHERE project_id = ?').get(projectId) as { id: string }).id;
+    const ev = (await request(app).get(`/api/evaluation/${evId}`).set(bearer(token)).expect(200)).body;
+    const zone = ev.plotraObjects[0];
+    expect(zone.properties).toMatchObject({ type: 'generative-zone', name: 'Altstadt I, Flurstück 1' });
+    expect(zone.transformation.rotation).toBeCloseTo(30, 0);
+    const xs = zone.footprint.polygon.map((p: { x: number }) => p.x);
+    const ys = zone.footprint.polygon.map((p: { y: number }) => p.y);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(60, 0);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(20, 0);
+  });
+
+  it('the first scenario gets the site zone even when the client creates it before the context is finalised', async () => {
+    const { token } = await signupAndLogin();
+    const ring = [
+      [13.7345, 51.0645],
+      [13.7355, 51.0645],
+      [13.7355, 51.0652],
+      [13.7345, 51.0652],
+      [13.7345, 51.0645],
+    ];
+    const created = await request(app)
+      .post('/api/project')
+      .set(bearer(token))
+      .send({ createProject: { contextBounds: [13.73, 51.06, 13.74, 51.07], property: { id: 'de-sn:X', designation: 'Altstadt I, Flurstück 2', geometry: { type: 'Polygon', coordinates: [ring] } } } })
+      .expect(200);
+    // redirect race: the client asks for a new scenario right away
+    const ev = (await request(app).post('/api/evaluation/new').set(bearer(token)).send({ projectId: created.body._id }).expect(200)).body;
+    const objs = ev.plotraObjects ?? ev.evaluation?.plotraObjects;
+    expect(objs).toHaveLength(1);
+    expect(objs[0].properties.name).toBe('Altstadt I, Flurstück 2');
+    // a second scenario starts empty again
+    const ev2 = (await request(app).post('/api/evaluation/new').set(bearer(token)).send({ projectId: created.body._id }).expect(200)).body;
+    expect(ev2.plotraObjects ?? ev2.evaluation?.plotraObjects).toHaveLength(0);
+  });
+
+  it('enforces Viewer permissions for invited members', async () => {
+    const owner = await signupAndLogin();
+    const viewer = await signupAndLogin();
+    const p = await request(app).post('/api/project').set(bearer(owner.token)).send({ createProject: { contextBounds: [13.73, 51.06, 13.74, 51.07] } }).expect(200);
+    const projectId = p.body._id;
+    const roles = await request(app).get('/api/project/available-roles').set(bearer(owner.token)).expect(200);
+    expect(roles.body.map((r: { name: string }) => r.name)).toEqual(['Viewer', 'Contributor', 'Admin']);
+    const viewerRole = roles.body[0]._id;
+    await request(app).post('/api/project/invite/send').set(bearer(owner.token)).send({ projectId, inviteeEmail: viewer.email, roleId: viewerRole }).expect(200);
+    const dup = await request(app).post('/api/project/invite/send').set(bearer(owner.token)).send({ projectId, inviteeEmail: viewer.email, roleId: viewerRole }).expect(409);
+    expect(dup.body.code).toBe('USER_ALREADY_INVITED');
+
+    // not yet accepted → no access
+    await request(app).get(`/api/project/${projectId}`).set(bearer(viewer.token)).expect(404);
+    const invites = await request(app).get('/api/project/invite').set(bearer(viewer.token)).expect(200);
+    expect(invites.body[0].projectId).toBe(projectId);
+    await request(app).patch('/api/project/invite/accept').set(bearer(viewer.token)).send({ projectId }).expect(200);
+
+    await request(app).get(`/api/project/${projectId}`).set(bearer(viewer.token)).expect(200);
+    await request(app).patch('/api/project').set(bearer(viewer.token)).send({ projectId, updates: { description: 'nope' } }).expect(403);
+    await request(app).post('/api/evaluation/new').set(bearer(viewer.token)).send({ projectId }).expect(403);
+    await request(app).post('/api/share-link').set(bearer(viewer.token)).send({ projectId }).expect(403);
+
+    const members = await request(app).get(`/api/project/members/${projectId}`).set(bearer(owner.token)).expect(200);
+    expect(members.body.map((m: { role: { name: string } }) => m.role.name).sort()).toEqual(['Owner', 'Viewer']);
+
+    const upd = await request(app).patch('/api/project').set(bearer(owner.token)).send({ projectId, updates: { description: 'Neu' } }).expect(200);
+    expect(upd.body).toHaveLength(2);
+    expect(upd.body[0].description).toBe('Neu');
+  });
+});
+
+/* ---------------- evaluations ---------------- */
+
+describe('evaluations', () => {
+  it('save with expectedChecksum, 409 on stale checksum, 1 credit per save', async () => {
+    const { token } = await loginAs(DEMO_EMAIL);
+    const before = (await request(app).get('/api/user/credits').set(bearer(token)).expect(200)).body.free as number;
+    const { evaluation } = await demoScenario(token);
+    expect(evaluation.checksum).toMatch(/^[0-9a-f]{16}$/);
+
+    const objects = [...evaluation.plotraObjects, { id: 'tree-1', type: 'tree', transformation: { position: { x: 5, y: 5 }, rotation: 0 }, properties: { isLocked: false, isVisible: true } }];
+    const statistics = [{ name: 'GFA', displayName: 'GFA', value: 21282.4, unit: 'M2', decimalPlaces: -1, tooltip: { description: 'x', imageUrl: 'y' } }];
+    const saved = await request(app)
+      .patch(`/api/evaluation/${evaluation._id}`)
+      .set(bearer(token))
+      .send({ plotraObjects: objects, globalInputs: evaluation.config, duplicate: false, expectedChecksum: evaluation.checksum, statistics })
+      .expect(200);
+    expect(saved.body.checksum).not.toBe(evaluation.checksum);
+    expect(saved.body.statistics[0].name).toBe('GFA');
+    expect(Object.keys(saved.body)).toEqual(expect.arrayContaining(['_id', 'projectId', 'name', 'statistics', 'imgUrl', 'creator', 'createdAt', 'updatedAt', 'checksum', 'invalid']));
+
+    const after = (await request(app).get('/api/user/credits').set(bearer(token)).expect(200)).body.free;
+    expect(after).toBe(before - 1);
+    expect(ctx.rt.log.some((e) => e.event === 'onCreditsChanged')).toBe(true);
+    expect(ctx.rt.log.some((e) => e.event === 'evaluationUpdated')).toBe(true);
+
+    const conflict = await request(app)
+      .patch(`/api/evaluation/${evaluation._id}`)
+      .set(bearer(token))
+      .send({ plotraObjects: objects, globalInputs: evaluation.config, expectedChecksum: evaluation.checksum })
+      .expect(409);
+    expect(conflict.body).toMatchObject({ name: 'Conflict', status: 409 });
+    const unchanged = (await request(app).get('/api/user/credits').set(bearer(token)).expect(200)).body.free;
+    expect(unchanged).toBe(after);
+
+    const reloaded = await request(app).get(`/api/evaluation/${evaluation._id}`).set(bearer(token)).expect(200);
+    expect(reloaded.body.plotraObjects).toHaveLength(objects.length);
+    expect(reloaded.body.checksum).toBe(saved.body.checksum);
+  });
+
+  it('461 when out of credits', async () => {
+    const { token, res } = await loginAs(DEMO_EMAIL);
+    const userId = decodeJwt(res.body.accessToken).sub;
+    const { evaluation } = await demoScenario(token);
+    ctx.db.prepare('UPDATE users SET credits_free = 0 WHERE id = ?').run(userId);
+    const r = await request(app)
+      .patch(`/api/evaluation/${evaluation._id}`)
+      .set(bearer(token))
+      .send({ plotraObjects: evaluation.plotraObjects, globalInputs: evaluation.config, expectedChecksum: evaluation.checksum })
+      .expect(461);
+    expect(r.body.name).toBe('RequiresPlanUpgrade');
+    expect(r.body.message).toMatch(/^You've reached today's free credit limit/);
+    ctx.db.prepare('UPDATE users SET credits_free = 50 WHERE id = ?').run(userId);
+  });
+
+  it('duplicate:true creates a copy', async () => {
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { projectId, evaluation } = await demoScenario(token);
+    const before = (await request(app).get(`/api/evaluation/list/${projectId}`).set(bearer(token))).body.length;
+    const copy = await request(app)
+      .patch(`/api/evaluation/${evaluation._id}`)
+      .set(bearer(token))
+      .send({ plotraObjects: evaluation.plotraObjects, globalInputs: evaluation.config, duplicate: true })
+      .expect(200);
+    expect(copy.body._id).not.toBe(evaluation._id);
+    expect(copy.body.name).toBe(`${evaluation.name} (copy)`);
+    const list = await request(app).get(`/api/evaluation/list/${projectId}`).set(bearer(token)).expect(200);
+    expect(list.body).toHaveLength(before + 1);
+  });
+
+  it('rename via PATCH /evaluation, 400 on empty name', async () => {
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { evaluation } = await demoScenario(token);
+    const empty = await request(app).patch('/api/evaluation').set(bearer(token)).send({ evaluationId: evaluation._id, updates: { name: '' } }).expect(400);
+    expect(empty.body).toMatchObject({ name: 'BadRequest', status: 400 });
+    await request(app).patch('/api/evaluation').set(bearer(token)).send({ evaluationId: evaluation._id, updates: { name: '   ' } }).expect(400);
+    await request(app).patch('/api/evaluation').set(bearer(token)).send({ evaluationId: evaluation._id, updates: { name: '<script>' } }).expect(400);
+    const ok = await request(app).patch('/api/evaluation').set(bearer(token)).send({ evaluationId: evaluation._id, updates: { name: 'Variante A' } }).expect(200);
+    expect(ok.body.name).toBe('Variante A');
+  });
+});
+
+/* ---------------- compute ---------------- */
+
+const generatePayload = (evaluation: { plotraObjects: unknown[]; config: unknown }) => ({
+  generativeZone: evaluation.plotraObjects[0],
+  inputs: {
+    volumePriority: 'targets',
+    targetFloorAreaRatio: 3,
+    averageNumberOfFloorsMin: 5,
+    averageNumberOfFloorsMax: 12,
+    maxHeight: 100,
+    siteDivisionActive: false,
+    streetWidth: 15,
+    typicalBlockSideLengthTop: 120,
+    typicalBlockSideLengthBot: 60,
+    targetParkingRatio: 0.3,
+    parkingSolution: ['underCourtyardParking', 'undergroundParking'],
+    firstFloorHeight: 4,
+    floorHeight: 3.2,
+    pointHouseBuildings: false,
+    slabBuildings: false,
+    lShapedBuildings: false,
+    uShapedBuildings: false,
+    oShapedBuildings: false,
+    slabDepth: 13,
+    lDepth: 13,
+    uDepth: 13,
+    oDepth: 13,
+    pointHouseVariant: 'pointHouse18m',
+    targetUnitDistribution: {
+      targetDistribution: [
+        { name: 'Studio', percentage: 0 },
+        { name: '1-bed', percentage: 40 },
+        { name: '2-bed', percentage: 40 },
+        { name: '3-bed', percentage: 20 },
+        { name: '4-bed', percentage: 0 },
+      ],
+    },
+  },
+  plotraObjects: evaluation.plotraObjects,
+  globalInputs: evaluation.config,
+});
+
+describe('compute', () => {
+  it('generate-on-parcel happy path (stub engine) is free of charge', async () => {
+    const calls: unknown[] = [];
+    setEngineOverride({
+      generateOnParcel: (req: unknown) => {
+        calls.push(req);
+        return { plotraObjects: [{ id: 'b1', type: 'building' }], messages: [], success: true };
+      },
+    });
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { evaluation } = await demoScenario(token);
+    const before = (await request(app).get('/api/user/credits').set(bearer(token))).body.free;
+    const res = await request(app).post(`/api/compute/generate-on-parcel/${evaluation._id}`).set(bearer(token)).send(generatePayload(evaluation)).expect(200);
+    expect(res.body).toEqual({ plotraObjects: [{ id: 'b1', type: 'building' }], messages: [], success: true });
+    expect((calls[0] as { referencePoint: number[] }).referencePoint).toEqual(evaluation.referencePoint);
+    const after = (await request(app).get('/api/user/credits').set(bearer(token))).body.free;
+    expect(after).toBe(before);
+  });
+
+  it('answers 503 when @plotra/engine is missing', async () => {
+    setEngineOverride(null);
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { evaluation } = await demoScenario(token);
+    const res = await request(app).post(`/api/compute/generate-on-parcel/${evaluation._id}`).set(bearer(token)).send(generatePayload(evaluation)).expect(503);
+    expect(res.body.name).toBe('ServiceUnavailable');
+  });
+
+  it('generate-on-parcel with the real @plotra/engine (skipped if not built)', async (t) => {
+    const spec = '@plotra/engine';
+    const real = await import(/* @vite-ignore */ spec).catch(() => null);
+    if (!real) {
+      t.skip();
+      return;
+    }
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { evaluation } = await demoScenario(token);
+    const res = await request(app).post(`/api/compute/generate-on-parcel/${evaluation._id}`).set(bearer(token)).send(generatePayload(evaluation)).expect(200);
+    expect(res.body.success).toBe(true);
+    expect(Array.isArray(res.body.plotraObjects)).toBe(true);
+    expect(res.body.plotraObjects.some((o: { type: string }) => o.type === 'building')).toBe(true);
+  });
+});
+
+/* ---------------- share links ---------------- */
+
+describe('share links', () => {
+  it('create → anonymous shared access → revoke', async () => {
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { projectId, evaluation } = await demoScenario(token);
+    const created = await request(app).post('/api/share-link').set(bearer(token)).send({ projectId, expiresInDays: 7, evaluationId: evaluation._id }).expect(201);
+    expect(created.body).toMatchObject({ projectId, projectName: 'Demo Dresden' });
+    expect(created.body.shareLinkId).toMatch(/^[0-9a-f]{24}$/);
+    expect(created.body.expiresAt).toBeGreaterThan(Date.now() + 6 * 86400_000);
+    const token2 = new URL(created.body.url).searchParams.get('token')!;
+
+    const listed = await request(app).get('/api/share-link').set(bearer(token)).expect(200);
+    expect(listed.body.some((l: { shareLinkId: string }) => l.shareLinkId === created.body.shareLinkId)).toBe(true);
+
+    const shared = await request(app).get('/api/shared/project').query({ token: token2 }).expect(200);
+    expect(shared.body.project._id).toBe(projectId);
+    expect(shared.body.evaluations).toHaveLength(1);
+    const sharedEval = await request(app).get(`/api/shared/project/evaluation/${evaluation._id}`).query({ token: token2 }).expect(200);
+    expect(sharedEval.body.plotraObjects.length).toBeGreaterThan(0);
+    await request(app).get('/api/shared/project').query({ token: 'wrong' }).expect(404);
+
+    await request(app).delete(`/api/share-link/${created.body.shareLinkId}`).set(bearer(token)).expect(200);
+    await request(app).get('/api/shared/project').query({ token: token2 }).expect(404);
+  });
+});
+
+/* ---------------- render / chat / misc ---------------- */
+
+describe('render, chat, misc', () => {
+  it('placeholder render stores the PNG and costs 3 credits', async () => {
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { evaluation } = await demoScenario(token);
+    const before = (await request(app).get('/api/user/credits').set(bearer(token))).body.free;
+    const res = await request(app)
+      .post('/api/render/image')
+      .set(bearer(token))
+      .send({ evaluationId: evaluation._id, style: 'photorealistic', weather: 'partlyCloudy', colorCoded: tinyPng(), cameraHeadingDeg: 315 })
+      .expect(200);
+    expect(res.body.imageUrl).toMatch(/^\/api\/files\/.+\/render\.png$/);
+    await request(app).get(res.body.imageUrl).expect(200).expect('Content-Type', /png/);
+    const after = (await request(app).get('/api/user/credits').set(bearer(token))).body.free;
+    expect(after).toBe(before - 3);
+    const list = await request(app).get(`/api/render/evaluation/${evaluation._id}`).set(bearer(token)).expect(200);
+    expect(list.body[0]._id).toBe(res.body._id);
+    await request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id, colorCoded: 'bm90IGEgcG5n' }).expect(400);
+  });
+
+  it('chat answers statistics questions via SSE and renames with approval', async () => {
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { projectId, evaluation } = await demoScenario(token);
+    const res = await request(app)
+      .post(`/api/chat/project/${projectId}/messages`)
+      .set(bearer(token))
+      .set('Accept', 'text/event-stream')
+      .send({ content: 'What is the GFA?', context: { evaluationId: evaluation._id, selection: [] }, mode: 'ask-for-approval' })
+      .buffer(true)
+      .parse((r, cb) => {
+        let data = '';
+        r.on('data', (c: Buffer) => (data += c.toString()));
+        r.on('end', () => cb(null, data));
+      })
+      .expect(200);
+    expect(res.headers['content-type']).toMatch(/text\/event-stream/);
+    const events = String(res.body)
+      .split('\n\n')
+      .filter(Boolean)
+      .map((l) => JSON.parse(l.replace(/^data: /, '')));
+    expect(events.some((e) => e.type === 'tool' && e.tool.name === 'read_statistics')).toBe(true);
+    expect(events.filter((e) => e.type === 'delta').map((e) => e.text).join('')).toContain('GFA');
+    expect(events.at(-1).type).toBe('done');
+
+    const rename = await request(app)
+      .post(`/api/chat/project/${projectId}/messages`)
+      .set(bearer(token))
+      .send({ content: 'Rename the scenario to "Agent Variante"', context: { evaluationId: evaluation._id }, mode: 'ask-for-approval' })
+      .buffer(true)
+      .parse((r, cb) => {
+        let data = '';
+        r.on('data', (c: Buffer) => (data += c.toString()));
+        r.on('end', () => cb(null, data));
+      })
+      .expect(200);
+    const ev2 = String(rename.body)
+      .split('\n\n')
+      .filter(Boolean)
+      .map((l) => JSON.parse(l.replace(/^data: /, '')));
+    const approval = ev2.find((e) => e.type === 'tool' && e.tool.type === 'approval');
+    expect(approval.tool.status).toBe('pending');
+    await request(app)
+      .post(`/api/chat/project/${projectId}/approve`)
+      .set(bearer(token))
+      .send({ approvalId: approval.tool.approvalId, mode: 'ask-for-approval' })
+      .buffer(true)
+      .parse((r, cb) => {
+        let data = '';
+        r.on('data', (c: Buffer) => (data += c.toString()));
+        r.on('end', () => cb(null, data));
+      })
+      .expect(200);
+    const renamed = await request(app).get(`/api/evaluation/${evaluation._id}`).set(bearer(token)).expect(200);
+    expect(renamed.body.name).toBe('Agent Variante');
+
+    const history = await request(app).get(`/api/chat/project/${projectId}`).set(bearer(token)).expect(200);
+    expect(history.body.messages.length).toBe(4);
+  });
+
+  it('mapbox layers, billing plans and user settings', async () => {
+    const { token } = await loginAs(DEMO_EMAIL);
+    const layers = await request(app).get('/api/mapbox/layer').query({ longitude: 13.759, latitude: 51.071 }).set(bearer(token)).expect(200);
+    expect(layers.body).toHaveLength(53);
+    expect(layers.body[0]).toMatchObject({ layerId: 'saxony-cadastral-parcels', layerType: 'WMS', serviceType: 'WMS', isLive: false });
+    // outside Saxony the Saxon layers disappear (maxBounds filter)
+    const berlin = await request(app).get('/api/mapbox/layer').query({ longitude: 15.5, latitude: 52.5 }).set(bearer(token)).expect(200);
+    expect(berlin.body.some((l: { layerId: string }) => l.layerId.startsWith('saxony-'))).toBe(false);
+    const plans = await request(app).get('/api/billing/plans').set(bearer(token)).expect(200);
+    expect(plans.body.find((p: { planType: string }) => p.planType === 'PRO')).toMatchObject({ monthlyPriceCents: 2500, credits: 500 });
+    await request(app).post('/api/billing/checkout').set(bearer(token)).send({ priceId: 'price_x' }).expect(501);
+    await request(app).get('/api/property-search').query({ q: 'Alaunplatz' }).set(bearer(token)).expect(200, []);
+    const s = await request(app).patch('/api/user/settings').set(bearer(token)).send({ aiChatMode: 'read-only' }).expect(200);
+    expect(s.body.aiChatMode).toBe('read-only');
+    await request(app).patch('/api/user/settings').set(bearer(token)).send({ aiChatMode: 'ask-for-approval' }).expect(200);
+  });
+});
+
+/* ---------------- context buildings ---------------- */
+
+describe('context buildings', () => {
+  it('clips footprints to the context bounds', async () => {
+    const { clipRing } = await import('../src/lib/contextBuilder.js');
+    const ring: [number, number][] = [[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]];
+    const out = clipRing(ring, [1, -1, 3, 3]);
+    expect(out[0]).toEqual(out[out.length - 1]);
+    expect(Math.min(...out.map((p) => p[0]))).toBe(1);
+    expect(clipRing(ring, [5, 5, 6, 6])).toEqual([]);
+  });
+
+  it('stores edited context buildings (height delta, hidden, removed) via PATCH', async () => {
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { projectId } = await demoScenario(token);
+    const buildings = [
+      { mapboxBuildingId: 1, parts: [{ footprints: [[[[13.7, 51.06], [13.7001, 51.06], [13.7001, 51.0601], [13.7, 51.06]]]], height: 9 }], heightDelta: 6, elevation: 0, hidden: false },
+      { mapboxBuildingId: 2, parts: [{ footprints: [], height: 3 }], heightDelta: 0, elevation: 0, hidden: true },
+    ];
+    await request(app).patch(`/api/project/context-buildings/${projectId}`).set(bearer(token)).send({ buildings }).expect(200);
+    const ctxRes = await request(app).get(`/api/project/${projectId}/context`).set(bearer(token)).expect(200);
+    expect(ctxRes.body.context.buildings).toEqual(buildings);
+    expect(ctxRes.body.context.terrain).toBeNull();
+  });
+});
+
+describe('context trees', () => {
+  it('stores edited context trees (hidden, removed, extra fields kept) via PATCH', async () => {
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { projectId } = await demoScenario(token);
+    const trees = [
+      { id: 't1', position: [13.7, 51.06], elevation: 0, height: 19, crownDiameter: 15, species: 'Gemeine Robinie', source: 'register', hidden: false },
+      { id: 't2', position: [13.701, 51.06], elevation: 0, height: 8, source: 'osm', hidden: true },
+    ];
+    await request(app).patch(`/api/project/context-trees/${projectId}`).set(bearer(token)).send({ trees }).expect(200);
+    const res = await request(app).get(`/api/project/${projectId}/context`).set(bearer(token)).expect(200);
+    expect(res.body.context.trees).toEqual(trees);
+  });
+});
+
+/* ---------------- map layers ---------------- */
+
+describe('map layers', () => {
+  it('imports static and live layers, persists state, reorders and removes', async () => {
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { projectId } = await demoScenario(token);
+    const bbox = [1528718.36, 6632187.16, 1529502.79, 6632971.54];
+    const st = await request(app).post('/api/project-layer').set(bearer(token)).send({ projectId, layerId: 'germany-road-noise-lden', bbox, width: 4096, height: 4096 }).expect(200);
+    expect(st.body.layer).toMatchObject({ type: 'static', layerName: 'Germany Road Noise (Lden)', category: 'Noise', isVisible: true, opacity: 1, stackIndex: 0, width: 4096 });
+    expect(st.body.warning).toMatch(/did not return an image/); // offline in tests
+    await request(app).post('/api/project-layer').set(bearer(token)).send({ projectId, layerId: 'germany-road-noise-lden', bbox, width: 4096, height: 4096 }).expect(409);
+    await request(app).post('/api/project-layer').set(bearer(token)).send({ projectId, layerId: 'germany-rail-noise-lden' }).expect(400);
+    const live = await request(app).post('/api/project-layer').set(bearer(token)).send({ projectId, layerId: 'mapbox-satellite' }).expect(200);
+    expect(live.body.layer).toMatchObject({ type: 'live', stackIndex: 1 });
+    expect(live.body.layer.serviceUrl).toContain('/tiles/512/{z}/{x}/{y}');
+    await request(app).post(`/api/project-layer/${st.body.layer._id}/state`).set(bearer(token)).send({ isVisible: false, opacity: 0.4 }).expect(200, 'OK');
+    await request(app).post('/api/project-layer/reorder').set(bearer(token)).send({ projectId, orderedIds: [live.body.layer._id, st.body.layer._id] }).expect(200);
+    const list = await request(app).get(`/api/project-layer/${projectId}`).set(bearer(token)).expect(200);
+    expect(list.body.map((l: { layerId: string; stackIndex: number }) => [l.layerId, l.stackIndex])).toEqual([['mapbox-satellite', 0], ['germany-road-noise-lden', 1]]);
+    expect(list.body[1]).toMatchObject({ isVisible: false, opacity: 0.4 });
+    const previews = await request(app).get(`/api/project-layer/previews/${projectId}`).set(bearer(token)).expect(200);
+    expect(previews.body.length).toBeGreaterThan(40);
+    expect(previews.body.every((p: { status: string; imageUrl: null }) => p.status === 'unknown' && p.imageUrl === null)).toBe(true);
+    await request(app).delete(`/api/project-layer/${st.body.layer._id}`).set(bearer(token)).expect(200);
+    await request(app).delete(`/api/project-layer/${live.body.layer._id}`).set(bearer(token)).expect(200);
+    expect((await request(app).get(`/api/project-layer/${projectId}`).set(bearer(token))).body).toEqual([]);
+  });
+
+  it('uploads images and PDFs (one image per page) and creates references on the shared stack', async () => {
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { projectId } = await demoScenario(token);
+    const png = encodePng(4, 2, Buffer.alloc(32, 120));
+    const img = await request(app).post('/api/file-upload/upload').set(bearer(token)).field('projectId', projectId).attach('file', png, { filename: 'TEST_plan.png', contentType: 'image/png' }).expect(200);
+    expect(img.body).toMatchObject({ type: 'image', originalFileName: 'TEST_plan.png' });
+    expect(img.body.urls).toHaveLength(1);
+    const pdf = Buffer.from(
+      '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 420 297]>>endobj\n4 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 297 420]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF',
+    );
+    const up = await request(app).post('/api/file-upload/upload').set(bearer(token)).field('projectId', projectId).attach('file', pdf, { filename: 'TEST_plan.pdf', contentType: 'application/pdf' }).expect(200);
+    expect(up.body.type).toBe('pdf');
+    expect(up.body.urls).toEqual([expect.stringMatching(/page-1\.png$/), expect.stringMatching(/page-2\.png$/)]);
+    const page = await request(app).get(up.body.urls[1]).set(bearer(token)).expect(200);
+    expect(page.headers['content-type']).toMatch(/png/);
+    const ref = await request(app)
+      .post('/api/reference')
+      .set(bearer(token))
+      .send({ projectId, fileId: up.body.fileId, originalFileName: 'TEST_plan.pdf', name: 'TEST_plan', type: 'pdf', pageNumber: 2 })
+      .expect(200);
+    expect(ref.body).toMatchObject({ name: 'TEST_plan', pageNumber: 2, stackIndex: 0, isVisible: true, isLocked: false, opacity: 1 });
+    expect(ref.body.imageUrl).toMatch(/page-2\.png$/);
+    const ring = [[13.7, 51.07], [13.71, 51.07], [13.71, 51.06], [13.7, 51.06], [13.7, 51.07]];
+    const patched = await request(app).patch(`/api/reference/${ref.body._id}`).set(bearer(token)).send({ coordinates: ring, opacity: 0.5 }).expect(200);
+    expect(patched.body).toMatchObject({ coordinates: ring, opacity: 0.5 });
+    await request(app).post('/api/file-upload/upload').set(bearer(token)).field('projectId', projectId).attach('file', Buffer.from('x'), { filename: 'a.txt', contentType: 'text/plain' }).expect(400);
+    await request(app).delete(`/api/reference/${ref.body._id}`).set(bearer(token)).expect(200);
+    await request(app).get(up.body.urls[0]).set(bearer(token)).expect(404); // file removed with its last reference
+  });
+
+  it('detects fully transparent PNGs (noData) and fills service URLs', async () => {
+    const { isFullyTransparent } = await import('../src/lib/layerImages.js');
+    const { fillServiceUrl, layerCatalog } = await import('../src/lib/layerCatalog.js');
+    const clear = encodePng(4, 4, Buffer.alloc(64, 0));
+    const one = Buffer.alloc(64, 0);
+    one[4 * 5 + 3] = 255;
+    expect(isFullyTransparent(clear)).toBe(true);
+    expect(isFullyTransparent(encodePng(4, 4, one))).toBe(false);
+    const cat = layerCatalog(ctx.cfg);
+    const arc = cat.find((l) => l.layerId === 'saxony-flood-hazard')!;
+    expect(fillServiceUrl(arc.serviceUrl, [1, 2, 3, 4], 4096, 2048)).toContain('bbox=1,2,3,4&bboxSR=3857&imageSR=3857&size=4096,2048');
+    const w = cat.find((l) => l.layerId === 'germany-road-noise-lden')!;
+    expect(fillServiceUrl(w.serviceUrl, [1, 2, 3, 4], 4096, 2048)).toContain('bbox=1,2,3,4&layers=30&crs=EPSG:3857&service=wms&width=4096&height=2048');
+  });
+});
+
+/* ---------------- socket.io ---------------- */
+
+describe('socket.io', () => {
+  it('authenticates with auth.token, joins project rooms and receives evaluationUpdated + onCreditsChanged', async () => {
+    const server = http.createServer(app);
+    const io = attachSocket(server, ctx);
+    await new Promise<void>((r) => server.listen(0, r));
+    const port = (server.address() as AddressInfo).port;
+    try {
+      const { token } = await loginAs(DEMO_EMAIL);
+      const { projectId, evaluation } = await demoScenario(token);
+
+      const rejected = ioClient(`http://localhost:${port}`, { path: '/api-event', auth: { token: 'bad' }, transports: ['websocket'] });
+      const err = await new Promise<Error>((r) => rejected.on('connect_error', r));
+      expect(err.message).toMatch(/Invalid access token/);
+      rejected.close();
+
+      const socket = ioClient(`http://localhost:${port}`, { path: '/api-event', auth: { token }, transports: ['websocket'], upgrade: false });
+      const firstCredits = new Promise((r) => socket.once('onCreditsChanged', r));
+      await new Promise<void>((r) => socket.on('connect', () => r()));
+      await firstCredits;
+      const ack = await new Promise<{ ok: boolean }>((r) => socket.emit('joinRoom', { type: 'project', id: projectId }, r));
+      expect(ack.ok).toBe(true);
+
+      const updated = new Promise<{ evaluationId: string }>((r) => socket.once('evaluationUpdated', r));
+      const credits = new Promise<{ free: number }>((r) => socket.once('onCreditsChanged', r));
+      await request(server)
+        .patch(`/api/evaluation/${evaluation._id}`)
+        .set(bearer(token))
+        .send({ plotraObjects: evaluation.plotraObjects, globalInputs: evaluation.config, expectedChecksum: evaluation.checksum })
+        .expect(200);
+      expect((await updated).evaluationId).toBe(evaluation._id);
+      expect(typeof (await credits).free).toBe('number');
+      socket.close();
+    } finally {
+      io.close();
+      ctx.rt.io = null;
+      await new Promise((r) => server.close(r));
+    }
+  });
+});
+
+
+/* ---------------- PLOTRA Agent with Claude (scripted model, no network) ---------------- */
+
+type Block = Record<string, unknown>;
+interface Recorded { messages: { role: string; content: unknown }[] }
+
+function scriptedLLM(turns: ((req: Recorded) => { content: Block[]; stop_reason: string })[]) {
+  const requests: Recorded[] = [];
+  let k = 0;
+  return {
+    requests,
+    llm: {
+      async turn(req: Recorded, onText: (t: string) => void) {
+        requests.push(JSON.parse(JSON.stringify(req)));
+        const next = turns[k++];
+        if (!next) throw new Error('no scripted turn left');
+        const out = next(req);
+        for (const b of out.content) if (b.type === 'text') onText(String(b.text));
+        return { id: `msg_${k}`, type: 'message', role: 'assistant', model: 'scripted', content: out.content, stop_reason: out.stop_reason, usage: {} } as never;
+      },
+    },
+  };
+}
+
+async function sse(path: string, token: string, body: unknown) {
+  const res = await request(app)
+    .post(path)
+    .set(bearer(token))
+    .send(body)
+    .buffer(true)
+    .parse((r, cb) => {
+      let data = '';
+      r.on('data', (c: Buffer) => (data += c.toString()));
+      r.on('end', () => cb(null, data));
+    })
+    .expect(200);
+  return String(res.body)
+    .split('\n\n')
+    .filter(Boolean)
+    .map((l) => JSON.parse(l.replace(/^data: /, '')));
+}
+
+const toolResults = (req: Recorded) => (req.messages.at(-1)!.content as Block[]).filter((b) => b.type === 'tool_result');
+
+describe('PLOTRA Agent (Claude)', () => {
+  it('reads the scenario with a tool, streams the answer and keeps thinking blocks unchanged', async () => {
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { projectId, evaluation } = await demoScenario(token);
+    await request(app).delete(`/api/chat/project/${projectId}`).set(bearer(token)).expect(200);
+    const thinking = { type: 'thinking', thinking: '', signature: 'sig-abc' };
+    const s = scriptedLLM([
+      () => ({ content: [thinking, { type: 'tool_use', id: 'tu_1', name: 'get_scenario', input: {} }], stop_reason: 'tool_use' }),
+      (req) => {
+        const r = toolResults(req)[0];
+        expect(r.tool_use_id).toBe('tu_1');
+        expect(String(r.content)).toContain(evaluation.name);
+        return { content: [{ type: 'text', text: 'The scenario has one zone.' }], stop_reason: 'end_turn' };
+      },
+    ]);
+    ctx.llm = s.llm as never;
+    const events = await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'What is on the site?', context: { evaluationId: evaluation._id, selection: [{ id: 'x1', type: 'zone' }] }, mode: 'ask-for-approval' });
+    expect(events.some((e) => e.type === 'tool' && e.tool.name === 'get_scenario' && e.tool.status === 'finished')).toBe(true);
+    expect(events.filter((e) => e.type === 'delta').map((e) => e.text).join('')).toBe('The scenario has one zone.');
+    expect(events.at(-1).type).toBe('done');
+    // context block with mode and selection, then the user's text
+    const first = s.requests[0].messages[0].content as Block[];
+    expect(String(first[0].text)).toContain('Chat mode: ask-for-approval');
+    expect(String(first[0].text)).toContain('zone x1');
+    expect(first[1].text).toBe('What is on the site?');
+    // the assistant turn is passed back unchanged (thinking block with signature)
+    expect((s.requests[1].messages[1].content as Block[])[0]).toEqual(thinking);
+  });
+
+  it('asks for approval before a change and continues the loop after approval', async () => {
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { projectId, evaluation } = await demoScenario(token);
+    await request(app).delete(`/api/chat/project/${projectId}`).set(bearer(token)).expect(200);
+    const s = scriptedLLM([
+      () => ({ content: [{ type: 'tool_use', id: 'tu_r', name: 'rename_scenario', input: { name: 'Claude Variante' } }], stop_reason: 'tool_use' }),
+      (req) => {
+        expect(toolResults(req)[0]).toMatchObject({ tool_use_id: 'tu_r' });
+        expect(toolResults(req)[0].is_error).toBeUndefined();
+        return { content: [{ type: 'text', text: 'Renamed.' }], stop_reason: 'end_turn' };
+      },
+    ]);
+    ctx.llm = s.llm as never;
+    const events = await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'Rename it', context: { evaluationId: evaluation._id }, mode: 'ask-for-approval' });
+    const approval = events.find((e) => e.type === 'tool' && e.tool.type === 'approval');
+    expect(approval.tool).toMatchObject({ status: 'pending', name: 'rename_scenario' });
+    expect(s.requests).toHaveLength(1);
+    // not renamed yet
+    expect((await request(app).get(`/api/evaluation/${evaluation._id}`).set(bearer(token))).body.name).toBe(evaluation.name);
+    const after = await sse(`/api/chat/project/${projectId}/approve`, token, { approvalId: approval.tool.approvalId, mode: 'ask-for-approval', context: { evaluationId: evaluation._id } });
+    expect(after.some((e) => e.type === 'tool' && e.tool.name === 'rename_scenario' && e.tool.status === 'finished')).toBe(true);
+    expect(after.at(-1).type).toBe('done');
+    expect((await request(app).get(`/api/evaluation/${evaluation._id}`).set(bearer(token))).body.name).toBe('Claude Variante');
+    expect(ctx.rt.log.some((l) => l.event === 'evaluationUpdated' && (l.payload as Block).source === 'agent')).toBe(true);
+    // restore the name for the other tests
+    await request(app).patch('/api/evaluation').set(bearer(token)).send({ evaluationId: evaluation._id, updates: { name: evaluation.name } }).expect(200);
+  });
+
+  it('refuses write tools in read-only mode and reports a denial with the next message', async () => {
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { projectId, evaluation } = await demoScenario(token);
+    await request(app).delete(`/api/chat/project/${projectId}`).set(bearer(token)).expect(200);
+    const s = scriptedLLM([
+      () => ({ content: [{ type: 'tool_use', id: 'tu_ro', name: 'rename_scenario', input: { name: 'Nope' } }], stop_reason: 'tool_use' }),
+      (req) => {
+        expect(toolResults(req)[0]).toMatchObject({ tool_use_id: 'tu_ro', is_error: true });
+        return { content: [{ type: 'text', text: 'Read-only.' }], stop_reason: 'end_turn' };
+      },
+      () => ({ content: [{ type: 'tool_use', id: 'tu_d', name: 'delete_objects', input: { ids: ['nothing'] } }], stop_reason: 'tool_use' }),
+      (req) => {
+        const r = toolResults(req)[0];
+        expect(r).toMatchObject({ tool_use_id: 'tu_d', is_error: true });
+        expect(String(r.content)).toContain('denied');
+        return { content: [{ type: 'text', text: 'OK, not deleted.' }], stop_reason: 'end_turn' };
+      },
+    ]);
+    ctx.llm = s.llm as never;
+    await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'Rename it', context: { evaluationId: evaluation._id }, mode: 'read-only' });
+    const ev = await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'Delete it', context: { evaluationId: evaluation._id }, mode: 'ask-for-approval' });
+    const approval = ev.find((e) => e.type === 'tool' && e.tool.type === 'approval');
+    await request(app).post(`/api/chat/project/${projectId}/deny`).set(bearer(token)).send({ approvalId: approval.tool.approvalId }).expect(200);
+    await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'Fine', context: { evaluationId: evaluation._id }, mode: 'ask-for-approval' });
+    expect(s.requests).toHaveLength(4);
+  });
+
+  it('validates tool input and reports invalid input to the model', async () => {
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { projectId, evaluation } = await demoScenario(token);
+    await request(app).delete(`/api/chat/project/${projectId}`).set(bearer(token)).expect(200);
+    const s = scriptedLLM([
+      () => ({ content: [{ type: 'tool_use', id: 'tu_bad', name: 'update_building', input: { floors: 'many' } }], stop_reason: 'tool_use' }),
+      (req) => {
+        expect(toolResults(req)[0]).toMatchObject({ is_error: true });
+        expect(String(toolResults(req)[0].content)).toContain('Invalid input');
+        return { content: [{ type: 'text', text: 'Sorry.' }], stop_reason: 'end_turn' };
+      },
+    ]);
+    ctx.llm = s.llm as never;
+    await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'x', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
+    expect(s.requests).toHaveLength(2);
+  });
+});
+
+describe('PLOTRA Agent tools on the real engine', () => {
+  it('rejects generate_zone without density and parking (the model has to ask)', async () => {
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { projectId, evaluation } = await demoScenario(token);
+    await request(app).delete(`/api/chat/project/${projectId}`).set(bearer(token)).expect(200);
+    const zone = (evaluation.plotraObjects as Block[]).find((o) => o.type === 'zone')!;
+    let err = '';
+    const s = scriptedLLM([
+      () => ({ content: [{ type: 'tool_use', id: 'tu_g', name: 'generate_zone', input: { zoneId: zone.id, floorsMin: 4, floorsMax: 5 } }], stop_reason: 'tool_use' }),
+      (req) => {
+        const r = toolResults(req)[0];
+        expect(r.is_error).toBe(true);
+        err = String(r.content);
+        return { content: [{ type: 'text', text: 'Welche GFZ?' }], stop_reason: 'end_turn' };
+      },
+    ]);
+    ctx.llm = s.llm as never;
+    await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'Generate', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
+    expect(err).toMatch(/targetFloorAreaRatio|parking/);
+  });
+  it('turns a section into a point house (section_to_tower) and keeps the rest', async () => {
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { projectId, evaluation } = await demoScenario(token);
+    await request(app).delete(`/api/chat/project/${projectId}`).set(bearer(token)).expect(200);
+    const zone = (evaluation.plotraObjects as Block[]).find((o) => o.type === 'zone')!;
+    let gen: Block = {};
+    let tower: Block = {};
+    const s = scriptedLLM([
+      () => ({ content: [{ type: 'tool_use', id: 'tu_g', name: 'generate_zone', input: { zoneId: zone.id, targetFloorAreaRatio: 1.2, floorsMin: 3, floorsMax: 4, setbacks: false, typologies: ['slab', 'lShaped', 'uShaped'], parking: { type: 'none' } } }], stop_reason: 'tool_use' }),
+      (req) => {
+        gen = JSON.parse(String(toolResults(req)[0].content));
+        const b = (gen.buildings as Block[]).find((x) => (x.sections ?? []).length >= 2) ?? gen.buildings[0];
+        return { content: [{ type: 'tool_use', id: 'tu_t', name: 'section_to_tower', input: { buildingId: b.id, sectionIndex: (b.sections ?? []).length >= 2 ? 1 : 0 } }], stop_reason: 'tool_use' };
+      },
+      (req) => {
+        const r = toolResults(req)[0];
+        expect(r.is_error, String(r.content)).toBeUndefined();
+        tower = JSON.parse(String(r.content));
+        return { content: [{ type: 'text', text: 'Done.' }], stop_reason: 'end_turn' };
+      },
+    ]);
+    ctx.llm = s.llm as never;
+    await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'Tower', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
+    expect(tower.ok).toBe(true);
+    expect(tower.tower.sections).toHaveLength(1);
+    const after = (await request(app).get(`/api/evaluation/${evaluation._id}`).set(bearer(token))).body;
+    const nBuildings = (after.plotraObjects as Block[]).filter((o) => o.type === 'building').length;
+    expect(nBuildings).toBe(gen.buildings.length + tower.rest.length);
+  });
+  it('places a high point with exact floors in the requested direction', async () => {
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { projectId, evaluation } = await demoScenario(token);
+    await request(app).delete(`/api/chat/project/${projectId}`).set(bearer(token)).expect(200);
+    const zone = (evaluation.plotraObjects as Block[]).find((o) => o.type === 'zone')!;
+    let generated: Block = {};
+    const s = scriptedLLM([
+      () => ({ content: [{ type: 'tool_use', id: 'tu_g', name: 'generate_zone', input: { zoneId: zone.id, targetFloorAreaRatio: 1.0, floorsMin: 3, floorsMax: 4, setbacks: false, highPoint: { floors: 8, direction: 'SE' }, parking: { type: 'none' } } }], stop_reason: 'tool_use' }),
+      (req) => {
+        const r = toolResults(req)[0];
+        expect(r.is_error, String(r.content)).toBeUndefined();
+        generated = JSON.parse(String(r.content));
+        return { content: [{ type: 'text', text: 'Done.' }], stop_reason: 'end_turn' };
+      },
+    ]);
+    ctx.llm = s.llm as never;
+    await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'Generate', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
+    const sections = (generated.buildings as Block[]).flatMap((b) => b.sections ?? []);
+    if (!sections.length) return; // zone too small for sections (point houses only)
+    const top = sections.reduce((a: Block, b: Block) => (b.floors > a.floors ? b : a));
+    expect(top.floors).toBe(8);
+    expect(['SE', 'E', 'S']).toContain(top.position.direction);
+    // the others keep the requested range
+    for (const x of sections) if (x !== top) expect(x.floors).toBeLessThanOrEqual(4);
+  });
+  it('generates buildings on the zone in accept-edits mode and checks the setbacks', async () => {
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { projectId, evaluation } = await demoScenario(token);
+    await request(app).delete(`/api/chat/project/${projectId}`).set(bearer(token)).expect(200);
+    const zone = (evaluation.plotraObjects as Block[]).find((o) => o.type === 'zone')!;
+    let generated: Block = {};
+    const s = scriptedLLM([
+      () => ({ content: [{ type: 'tool_use', id: 'tu_g', name: 'generate_zone', input: { zoneId: zone.id, targetFloorAreaRatio: 1.2, floorsMin: 3, floorsMax: 5, roof: { type: 'gable', angle: 35 }, parking: { type: 'undergroundGarage', spotsPerUnit: 0.5 } } }], stop_reason: 'tool_use' }),
+      (req) => {
+        const r = toolResults(req)[0];
+        expect(r.is_error, String(r.content)).toBeUndefined();
+        generated = JSON.parse(String(r.content));
+        return { content: [{ type: 'tool_use', id: 'tu_c', name: 'check_setbacks', input: {} }], stop_reason: 'tool_use' };
+      },
+      (req) => {
+        const r = toolResults(req)[0];
+        expect(r.is_error, String(r.content)).toBeUndefined();
+        expect(JSON.parse(String(r.content))).toHaveProperty('violations');
+        return { content: [{ type: 'text', text: 'Done.' }], stop_reason: 'end_turn' };
+      },
+    ]);
+    ctx.llm = s.llm as never;
+    const events = await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'Generate', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
+    expect(events.at(-1).type).toBe('done');
+    expect(generated.ok).toBe(true);
+    expect(generated.buildings.length).toBeGreaterThan(0);
+    // every section comes with floors and a compass position
+    expect(generated.buildings[0].sections[0].position.direction).toMatch(/^(N|NE|E|SE|S|SW|W|NW|centre)$/);
+    const after = (await request(app).get(`/api/evaluation/${evaluation._id}`).set(bearer(token))).body;
+    const buildings = (after.plotraObjects as Block[]).filter((o) => o.type === 'building');
+    expect(buildings.length).toBe(generated.buildings.length);
+    // the planned underground garage (parking from the call, not from earlier settings)
+    expect((after.plotraObjects as Block[]).some((o) => o.type === 'parking' && o.properties?.garage)).toBe(true);
+    expect(JSON.stringify(buildings[0])).toContain('"gable"');
+  });
+});

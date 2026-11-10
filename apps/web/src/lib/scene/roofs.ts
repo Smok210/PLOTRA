@@ -1,0 +1,189 @@
+// Roof shapes of own buildings ("Roof" select: Flat / Gable / Truncated gable / Pulpet, roof pitch 5–60°,
+// cap height, "Flip slope", "Ridge across the building"). The roof is visualisation only (tooltip: no floor
+// area, not in the statistics) – but it counts for the Abstandsflächen (engine `roofAddition`).
+// Geometry: the cross-section profile is swept along the centreline with mitred corners (see `roofTriangles`).
+import * as THREE from 'three';
+import type { Point2, Roof } from '../types';
+import { offsetPolyline } from '../util/geo';
+
+/** defaults: gable/truncated 42°, monopitch 10°, cap height 3 m */
+export const ROOF_DEFAULTS = { gableAngle: 42, monopitchAngle: 10, capHeight: 3, minAngle: 5, maxAngle: 60, minCap: 0.5, maxCap: 10 };
+
+export function defaultRoof(type: Roof['type']): Roof {
+  switch (type) {
+    case 'gable':
+      return { type: 'gable', angle: ROOF_DEFAULTS.gableAngle, rotated: false };
+    case 'truncatedGable':
+      return { type: 'truncatedGable', angle: ROOF_DEFAULTS.gableAngle, capHeight: ROOF_DEFAULTS.capHeight, rotated: false };
+    case 'monopitch':
+      return { type: 'monopitch', angle: ROOF_DEFAULTS.monopitchAngle, flipped: false };
+    default:
+      return { type: 'flat' };
+  }
+}
+
+/** Cross-section profile (u across the extrusion, z up), closed, counter-clockwise, base at z = 0. */
+function profile(roof: Roof, span: number): [number, number][] | null {
+  const h = span / 2;
+  if (roof.type === 'flat') return null;
+  const t = Math.tan((Math.min(ROOF_DEFAULTS.maxAngle, Math.max(1, roof.angle)) * Math.PI) / 180);
+  if (roof.type === 'gable') return [[-h, 0], [h, 0], [0, h * t]];
+  if (roof.type === 'truncatedGable') {
+    const full = h * t;
+    const c = Math.min(roof.capHeight, full);
+    if (c >= full - 1e-6) return [[-h, 0], [h, 0], [0, full]];
+    const run = c / t;
+    return [[-h, 0], [h, 0], [h - run, c], [-h + run, c]];
+  }
+  // monopitch: rises over the whole span towards one facade
+  const top = span * t;
+  return roof.flipped ? [[-h, 0], [h, 0], [-h, top]] : [[-h, 0], [h, 0], [h, top]];
+}
+
+type P3 = [number, number, number];
+
+/** One triangle, wound so that its normal points to the side of `hint` (outwards); degenerate ones are dropped. */
+function tri(out: number[], a: P3, b: P3, c: P3, hint: P3) {
+  const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+  const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+  const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+  if (nx * nx + ny * ny + nz * nz < 1e-12) return;
+  const flip = nx * hint[0] + ny * hint[1] + nz * hint[2] < 0;
+  out.push(...a, ...(flip ? c : b), ...(flip ? b : c));
+}
+
+/** Convex planar polygon as a triangle fan. */
+function fan(out: number[], pts: P3[], hint: P3) {
+  for (let k = 1; k + 1 < pts.length; k++) tri(out, pts[0], pts[k], pts[k + 1], hint);
+}
+
+const isClosed = (pts: Point2[]) => pts.length > 3 && Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) < 0.05;
+
+/**
+ * Roof over a strip (centreline, width) as triangles `[x, y, z, …]` in building-local coordinates, z above the eaves.
+ *
+ * Ridge along the strip (default, and always for monopitch): the cross-section profile is swept along the whole
+ * centreline, each profile point running on the centreline offset by its distance – corners are mitred exactly like
+ * the facades, so the eaves sit on the wall heads, the roof faces of two wings meet in a hip/valley line and there is
+ * no gap or overshoot at oblique corners. Open ends are closed by gable walls where `capStart` / `capEnd` are set
+ * (a ring has none).
+ *
+ * `rotated` (gable / truncated): the ridge runs across the building – per centreline segment a roof whose profile
+ * spans the segment length; the eaves lie on the segment's (mitred) end lines, the long facades get the gable walls.
+ */
+export function roofTriangles(centerIn: Point2[], width: number, roof: Roof | undefined, capStart = true, capEnd = true): number[] | null {
+  if (!roof || roof.type === 'flat' || width <= 0) return null;
+  // drop zero-length segments; a ring keeps its repeated first point
+  const center: Point2[] = [];
+  for (const p of centerIn) {
+    const q = center[center.length - 1];
+    if (!q || Math.hypot(p.x - q.x, p.y - q.y) > 1e-6) center.push(p);
+  }
+  if (center.length < 2) return null;
+  const closed = isClosed(center);
+  if (closed) center[center.length - 1] = { ...center[0] };
+  const m = center.length - 1;
+  const dirs = Array.from({ length: m }, (_, i) => {
+    const l = Math.hypot(center[i + 1].x - center[i].x, center[i + 1].y - center[i].y);
+    return { x: (center[i + 1].x - center[i].x) / l, y: (center[i + 1].y - center[i].y) / l, len: l };
+  });
+  const out: number[] = [];
+  const rotated = (roof.type === 'gable' || roof.type === 'truncatedGable') && roof.rotated;
+
+  if (rotated) {
+    const left = offsetPolyline(center, width / 2);
+    const right = offsetPolyline(center, -width / 2);
+    const mix = (a: Point2, b: Point2, t: number, z: number): P3 => [a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, z];
+    for (let i = 0; i < m; i++) {
+      const d = dirs[i];
+      const prof = profile(roof, d.len);
+      if (!prof) continue;
+      // top outline from one eave to the other (u ascending)
+      const chain = [prof[0], ...prof.slice(2).reverse(), prof[1]];
+      const l = chain.map(([u, z]) => mix(left[i], left[i + 1], u / d.len + 0.5, z));
+      const r = chain.map(([u, z]) => mix(right[i], right[i + 1], u / d.len + 0.5, z));
+      for (let k = 0; k + 1 < chain.length; k++) {
+        const dz = chain[k + 1][1] - chain[k][1];
+        const du = chain[k + 1][0] - chain[k][0];
+        const hint: P3 = [-d.x * dz, -d.y * dz, du];
+        tri(out, l[k], r[k], r[k + 1], hint);
+        tri(out, l[k], r[k + 1], l[k + 1], hint);
+      }
+      fan(out, l, [-d.y, d.x, 0]);
+      fan(out, r, [d.y, -d.x, 0]);
+    }
+    return out.length ? out : null;
+  }
+
+  const prof = profile(roof, width);
+  if (!prof) return null;
+  const lines = prof.map(([u]) => offsetPolyline(center, u));
+  for (let k = 0; k < prof.length; k++) {
+    const k1 = (k + 1) % prof.length;
+    const [u0, z0] = prof[k];
+    const [u1, z1] = prof[k1];
+    if (z0 === 0 && z1 === 0) continue; // underside, hidden by the volume
+    for (let i = 0; i < m; i++) {
+      const d = dirs[i];
+      const hint: P3 = [-d.y * (z1 - z0), d.x * (z1 - z0), -(u1 - u0)];
+      const A: P3 = [lines[k][i].x, lines[k][i].y, z0];
+      const B: P3 = [lines[k][i + 1].x, lines[k][i + 1].y, z0];
+      const C: P3 = [lines[k1][i + 1].x, lines[k1][i + 1].y, z1];
+      const D: P3 = [lines[k1][i].x, lines[k1][i].y, z1];
+      tri(out, A, B, C, hint);
+      tri(out, A, C, D, hint);
+    }
+  }
+  if (!closed) {
+    const cap = (i: number): P3[] => prof.map(([, z], k) => [lines[k][i].x, lines[k][i].y, z]);
+    if (capStart) fan(out, cap(0), [-dirs[0].x, -dirs[0].y, 0]);
+    if (capEnd) fan(out, cap(m), [dirs[m - 1].x, dirs[m - 1].y, 0]);
+  }
+  return out.length ? out : null;
+}
+
+/**
+ * Which ends of the sections' roofs need a gable wall: none where the neighbouring section continues the same roof at
+ * the same eaves height in a straight line (the roof runs through), one everywhere else – free building ends, a change
+ * of storeys or of the roof shape.
+ */
+export function roofCaps(blocks: { centerline: Point2[]; roof?: Roof; top: number }[]): { start: boolean; end: boolean }[] {
+  const n = blocks.length;
+  const all = blocks.flatMap((b) => b.centerline);
+  const ring = isClosed(all);
+  const runsOn = (a: (typeof blocks)[number], b: (typeof blocks)[number]) => {
+    const pa = a.centerline;
+    const pb = b.centerline;
+    if (pa.length < 2 || pb.length < 2 || Math.abs(a.top - b.top) > 1e-3) return false;
+    if (JSON.stringify(a.roof ?? null) !== JSON.stringify(b.roof ?? null)) return false;
+    const e = pa[pa.length - 1];
+    const e0 = pa[pa.length - 2];
+    if (Math.hypot(e.x - pb[0].x, e.y - pb[0].y) > 0.05) return false;
+    const d1 = { x: e.x - e0.x, y: e.y - e0.y };
+    const d2 = { x: pb[1].x - pb[0].x, y: pb[1].y - pb[0].y };
+    return (d1.x * d2.x + d1.y * d2.y) / ((Math.hypot(d1.x, d1.y) || 1) * (Math.hypot(d2.x, d2.y) || 1)) > 0.999;
+  };
+  return blocks.map((b, i) => {
+    const prev = i > 0 ? blocks[i - 1] : ring && n > 1 ? blocks[n - 1] : undefined;
+    const next = i < n - 1 ? blocks[i + 1] : ring && n > 1 ? blocks[0] : undefined;
+    return { start: !(prev && runsOn(prev, b)), end: !(next && runsOn(b, next)) };
+  });
+}
+
+/** `roofTriangles` at eaves height `top` as three geometry (x, z, −y). */
+export function roofGeometry(center: Point2[], width: number, top: number, roof: Roof | undefined, capStart = true, capEnd = true): THREE.BufferGeometry | null {
+  const t = roofTriangles(center, width, roof, capStart, capEnd);
+  if (!t) return null;
+  const pos = new Float32Array(t.length);
+  for (let i = 0; i < t.length; i += 3) {
+    pos[i] = t[i];
+    pos[i + 1] = top + t[i + 2];
+    pos[i + 2] = -t[i + 1];
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  // uv like the building boxes, so roofs can be merged with them (mergeGeometries needs equal attributes)
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+  g.computeVertexNormals();
+  return g;
+}

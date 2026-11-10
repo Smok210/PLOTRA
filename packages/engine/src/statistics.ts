@@ -1,0 +1,276 @@
+/**
+ * Scenario statistics. Detailed buildings are aggregated from meshData
+ * properties (block-volume → GFA/GIA/footprint/facade, NIA meshes → NIA, apartment meshes → units,
+ * staircase meshes → staircases). Basic/volume buildings use the client formulas.
+ */
+import { DEFAULT_BLOCK_PLAN_CONFIG } from './defaults.js';
+import { garageLayout } from './garage.js';
+import { parkingLayout } from './parking.js';
+import { planBlock } from './floorplan.js';
+import { add, polygonArea, polylineLength, pointInPolygon, rotate } from './geometry.js';
+import { GENERIC_ID, getFamily, getVariant } from './typologies.js';
+import type { Building, DetailedDetailing, PlotraObject, MeshData, Parking, Statistic, StatisticName, Zone } from './types.js';
+
+interface Totals {
+  gfa: number;
+  gia: number;
+  nia: number;
+  footprint: number;
+  facade: number;
+  units: number;
+  apartmentNia: number;
+  staircases: number;
+}
+
+const zero = (): Totals => ({ gfa: 0, gia: 0, nia: 0, footprint: 0, facade: 0, units: 0, apartmentNia: 0, staircases: 0 });
+
+function addMeshes(t: Totals, meshes: MeshData[]): void {
+  for (const m of meshes) {
+    const p = m.properties;
+    switch (p.type) {
+      case 'block-volume':
+        t.gfa += p.grossFloorArea;
+        t.gia += p.grossInternalArea;
+        t.footprint += p.footprintArea;
+        t.facade += p.facadeArea;
+        break;
+      case 'NIA':
+        t.nia += p.netInternalArea;
+        break;
+      case 'apartment':
+        t.units += 1;
+        t.apartmentNia += p.netInternalArea;
+        break;
+      case 'staircase':
+        t.staircases += 1;
+        break;
+      default:
+        break;
+    }
+  }
+}
+
+function footprintArea(b: Building): { area: number; perimeter: number } {
+  const fp = b.footprint;
+  if (fp.type === 'polygon') {
+    let per = 0;
+    for (let i = 0; i < fp.polygon.length; i++) {
+      const a = fp.polygon[i];
+      const c = fp.polygon[(i + 1) % fp.polygon.length];
+      per += Math.hypot(c.x - a.x, c.y - a.y);
+    }
+    return { area: polygonArea(fp.polygon), perimeter: per };
+  }
+  const L = polylineLength(fp.points);
+  return { area: L * fp.width, perimeter: 2 * L + 2 * fp.width };
+}
+
+/** Recompute meshes for detailed buildings saved without meshDatas (they are stripped on save). */
+export function detailedMeshes(b: Building): MeshData[] {
+  const det = b.detailing as DetailedDetailing;
+  if (det.meshDatas?.length) return det.meshDatas;
+  const width = b.footprint.type === 'polyline' ? b.footprint.width : 13;
+  const out: MeshData[] = [];
+  det.blocks.forEach((bl, i) => {
+    const fam = getFamily(bl.typologyId);
+    const units = bl.typologyId === GENERIC_ID || !fam ? [] : getVariant(bl.typologyId, bl.variantId).units;
+    const plan = planBlock({
+      centerline: bl.centerline,
+      width,
+      typologyId: bl.typologyId,
+      units,
+      numberOfFloors: bl.numberOfFloors,
+      firstFloorHeight: bl.firstFloorHeight,
+      floorHeight: bl.floorHeight,
+      floorFunctionIds: bl.floorFunctionIds,
+      startGable: i === 0,
+      endGable: i === det.blocks.length - 1,
+      blockIndex: i,
+      buildingId: b.id,
+      cfg: DEFAULT_BLOCK_PLAN_CONFIG,
+      zOffset: bl.zOffset,
+      flipped: bl.isFlipped ?? false,
+    });
+    out.push(...plan.meshDatas);
+  });
+  return out;
+}
+
+export function buildingTotals(b: Building): Totals {
+  const t = zero();
+  const d = b.detailing;
+  if (d.type === 'detailed') {
+    addMeshes(t, detailedMeshes(b));
+    return t;
+  }
+  const { area, perimeter } = footprintArea(b);
+  const wall = DEFAULT_BLOCK_PLAN_CONFIG.outerWallThickness;
+  if (d.type === 'basic') {
+    const floors = d.floors.length;
+    const height = d.floors.reduce((s, f) => s + f.height, 0);
+    t.footprint = area;
+    t.gfa = area * floors;
+    t.gia = Math.max(0, (area - wall * perimeter) * floors);
+    t.nia = t.gfa * d.niaToGfaRatio;
+    t.facade = perimeter * height;
+  } else {
+    const floors = Math.max(1, Math.round(d.height / 3.2));
+    t.footprint = area;
+    t.gfa = area * floors;
+    t.gia = Math.max(0, (area - wall * perimeter) * floors);
+    t.nia = t.gfa * 0.79;
+    t.facade = perimeter * d.height;
+  }
+  return t;
+}
+
+const TOOLTIPS: Record<StatisticName, string> = {
+  GFA: 'The total area of all floors combined. Including the external and internal walls.',
+  GIA: 'The total floor area measured to the internal face of the building envelope.',
+  NIA: 'The internal floor area of the living units and the ground floor. Technical shafts and any additional internal walls on the ground floor are unaccounted for.',
+  FOOTPRINT_AREA: 'The area covered by buildings on the ground.',
+  FACADE_AREA: 'The total area of all exterior walls.',
+  NUMBER_OF_APTS: 'The number of apartments.',
+  STAIRCASES: 'The number of staircases.',
+  FLOOR_AREA_RATIO: 'GFA divided by the site area. The total FAR includes all buildings placed inside a site boundary.',
+  SITE_COVERAGE_RATIO: 'Building footprint divided by the site area.',
+  GIA_GFA_RATIO: 'GIA divided by GFA.',
+  NIA_GFA_RATIO: 'NIA divided by GFA.',
+  AVERAGE_UNITS_STAIRCASE_RATIO: 'Average number of units per staircase.',
+  AVERAGE_UNIT_SIZE: 'Net internal area of all apartments divided by the number of apartments.',
+  PARKING_PER_APARTMENT: 'Number of parking spots per apartment.',
+  DEDICATED_PARKING_AREA: 'Total area dedicated to parking.',
+  GROUND_PARKING_SPOTS: 'Parking spots in ground parking.',
+  PARKING_HOUSE_PARKING_SPOTS: 'Parking spots in parking houses.',
+  UNDERGROUND_PARKING_SPOTS: 'Parking spots in underground parking.',
+  ELEVATED_COURTYARD_PARKING_SPOTS: 'Parking spots in elevated courtyard parking.',
+  PARKING_REQUIRED: 'Required parking spots from the parking ratio (spots per unit) of the generation.',
+  PARKING_BALANCE: 'Provided minus required parking spots; negative = shortfall.',
+};
+
+const DISPLAY: Record<StatisticName, string> = {
+  GFA: 'GFA',
+  GIA: 'GIA',
+  NIA: 'NIA',
+  FOOTPRINT_AREA: 'Footprint',
+  FACADE_AREA: 'Facade area',
+  NUMBER_OF_APTS: 'Units',
+  STAIRCASES: 'Staircases',
+  FLOOR_AREA_RATIO: 'FAR',
+  SITE_COVERAGE_RATIO: 'SCR',
+  GIA_GFA_RATIO: 'GIA/GFA',
+  NIA_GFA_RATIO: 'NIA/GFA',
+  AVERAGE_UNITS_STAIRCASE_RATIO: 'Units/staircase',
+  AVERAGE_UNIT_SIZE: 'Avg. unit size',
+  PARKING_PER_APARTMENT: 'Parking ratio',
+  DEDICATED_PARKING_AREA: 'Parking area',
+  GROUND_PARKING_SPOTS: 'Ground parking spots',
+  PARKING_HOUSE_PARKING_SPOTS: 'Parking house spots',
+  UNDERGROUND_PARKING_SPOTS: 'Underground parking spots',
+  ELEVATED_COURTYARD_PARKING_SPOTS: 'Elevated courtyard parking spots',
+  PARKING_REQUIRED: 'Required parking spots',
+  PARKING_BALANCE: 'Parking spots provided − required',
+};
+
+function stat(name: StatisticName, value: number, unit: string, decimalPlaces: number): Statistic {
+  return {
+    name,
+    displayName: DISPLAY[name],
+    value: Math.round(value * 1000) / 1000,
+    unit,
+    decimalPlaces,
+    tooltip: { description: TOOLTIPS[name] },
+  };
+}
+
+const worldPolygon = (z: { footprint: { type: string; polygon?: { x: number; y: number }[] }; transformation: { position: { x: number; y: number }; rotation: number } }) =>
+  (z.footprint.polygon ?? []).map((p) => add(z.transformation.position, rotate(p, z.transformation.rotation ?? 0)));
+
+function parkingSpots(p: Parking): { spots: number; area: number } {
+  const fp = p.footprint;
+  const area = fp.type === 'polygon' ? polygonArea(fp.polygon) : polylineLength(fp.points) * fp.width;
+  const per = p.properties.areaPerParkingSpot;
+  const storeys = p.properties.type === 'ground-parking' ? 1 : p.properties.numberOfStoreys ?? 1;
+  const pr = p.properties as Parking['properties'] & { spotWidth?: number; spotDepth?: number; aisleWidth?: number; spotAngle?: number; maxSpotsPerRow?: number | null; typology?: string | null };
+  // count like the app – ground parking by its spot layout (parking.ts), a planned garage by its garage layout
+  if (fp.type === 'polygon') {
+    const tr = p.transformation;
+    const toW = (q: { x: number; y: number }[]) => q.map((v) => add(tr.position, rotate(v, tr.rotation ?? 0)));
+    if (pr.type === 'ground-parking')
+      return {
+        spots: parkingLayout(toW(fp.polygon), { spotWidth: pr.spotWidth, spotDepth: pr.spotDepth, aisleWidth: pr.aisleWidth, maxSpotsPerRow: pr.maxSpotsPerRow, spotAngle: pr.spotAngle, typology: (pr.typology ?? null) as any }).spotCount,
+        area,
+      };
+    if (pr.garage) {
+      const g = pr.garage;
+      const n = garageLayout(toW(fp.polygon), g.cores.map(toW), g.ramp ? toW(g.ramp) : null, { spotWidth: pr.spotWidth, spotDepth: pr.spotDepth, aisleWidth: pr.aisleWidth }).spots.length;
+      return { spots: n * storeys, area: area * storeys };
+    }
+  }
+  return { spots: per <= 0 ? 0 : (area / per) * storeys, area: area * storeys };
+}
+
+/**
+ * computeStatistics(objects, siteArea?) – siteArea overrides the sum of site-boundary zones.
+ * FAR/SCR/parking ratio are only reported when a site area is known.
+ */
+export function computeStatistics(objects: PlotraObject[], siteArea?: number): Statistic[] {
+  // Without a site boundary the generative zones count as the plot (parcel workflow creates only those)
+  const zonesOf = (t: string) => objects.filter((o): o is Zone => o.type === 'zone' && o.properties?.type === t && o.properties?.isVisible !== false);
+  const siteBoundaries = zonesOf('site-boundary').length ? zonesOf('site-boundary') : zonesOf('generative-zone');
+  let buildings = objects.filter((o): o is Building => o.type === 'building');
+  let plot = siteArea;
+  if (plot === undefined && siteBoundaries.length) {
+    plot = siteBoundaries.reduce((s, z) => s + polygonArea(z.footprint.polygon), 0);
+    const polys = siteBoundaries.map(worldPolygon);
+    const inside = buildings.filter((b) => polys.some((poly) => pointInPolygon(b.transformation.position, poly)));
+    if (inside.length) buildings = inside;
+  }
+  const t = zero();
+  for (const b of buildings) {
+    const bt = buildingTotals(b);
+    for (const k of Object.keys(t) as (keyof Totals)[]) t[k] += bt[k];
+  }
+  const parkings = objects.filter((o): o is Parking => o.type === 'parking');
+  const spots: Record<string, number> = { 'ground-parking': 0, 'parking-house': 0, 'underground-parking': 0, 'elevated-courtyard-parking': 0 };
+  let parkingArea = 0;
+  for (const p of parkings) {
+    const s = parkingSpots(p);
+    spots[p.properties.type] = (spots[p.properties.type] ?? 0) + s.spots;
+    parkingArea += s.area;
+  }
+  const totalSpots = Object.values(spots).reduce((a, b) => a + b, 0);
+
+  const out: Statistic[] = [
+    stat('GFA', t.gfa, 'M2', -1),
+    stat('GIA', t.gia, 'M2', -1),
+    stat('NIA', t.nia, 'M2', -1),
+    stat('FOOTPRINT_AREA', t.footprint, 'M2', -1),
+    stat('FACADE_AREA', t.facade, 'M2', -1),
+    stat('NUMBER_OF_APTS', t.units, 'COUNT', 0),
+    stat('STAIRCASES', t.staircases, 'COUNT', 0),
+  ];
+  if (plot !== undefined && plot > 0) {
+    out.push(stat('FLOOR_AREA_RATIO', t.gfa / plot, 'RATIO', 2));
+    out.push(stat('SITE_COVERAGE_RATIO', t.footprint / plot, 'RATIO', 2));
+  }
+  if (t.gfa > 0) {
+    out.push(stat('GIA_GFA_RATIO', t.gia / t.gfa, 'RATIO', 2));
+    out.push(stat('NIA_GFA_RATIO', t.nia / t.gfa, 'RATIO', 2));
+  }
+  if (t.staircases > 0) out.push(stat('AVERAGE_UNITS_STAIRCASE_RATIO', t.units / t.staircases, 'RATIO', 1));
+  if (t.units > 0) out.push(stat('AVERAGE_UNIT_SIZE', t.apartmentNia / t.units, 'M2', 0));
+  if (plot !== undefined && t.units > 0) out.push(stat('PARKING_PER_APARTMENT', totalSpots / t.units, 'RATIO', 2));
+  out.push(stat('DEDICATED_PARKING_AREA', parkingArea, 'M2', -1));
+  out.push(stat('GROUND_PARKING_SPOTS', spots['ground-parking'], 'COUNT', 0));
+  out.push(stat('PARKING_HOUSE_PARKING_SPOTS', spots['parking-house'], 'COUNT', 0));
+  out.push(stat('UNDERGROUND_PARKING_SPOTS', spots['underground-parking'], 'COUNT', 0));
+  out.push(stat('ELEVATED_COURTYARD_PARKING_SPOTS', spots['elevated-courtyard-parking'], 'COUNT', 0));
+  // Target vs. provided (required spots stored by the generator on its parking objects)
+  const required = parkings.reduce((s, p) => s + Number((p.properties as { requiredSpots?: number }).requiredSpots ?? 0), 0);
+  if (required > 0) {
+    out.push(stat('PARKING_REQUIRED', required, 'COUNT', 0));
+    out.push(stat('PARKING_BALANCE', totalSpots - required, 'COUNT', 0));
+  }
+  return out;
+}

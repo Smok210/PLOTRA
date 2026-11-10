@@ -1,0 +1,372 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import Database from 'better-sqlite3';
+
+export type DB = Database.Database;
+
+export const ROLE_IDS = {
+  VIEWER: '6457939eafd31daa13551827',
+  CONTRIBUTOR: '645793ffafd31daa13551828',
+  ADMIN: '645ba0b7afd31daa13551840',
+  OWNER: '645793000000000000000001',
+} as const;
+
+/**
+ * SQLite schema.
+ * - ObjectId → TEXT (24 hex), enums → TEXT + CHECK, jsonb → TEXT (JSON), timestamptz → TEXT (ISO-8601)
+ * - embedded Mongo arrays (buildingFunctions, unitDistributionSettings, plotraObjects, statistics, config) stay JSON columns
+ */
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE CHECK (email = lower(email)),
+  password_hash TEXT,
+  first_name TEXT NOT NULL,
+  last_name TEXT NOT NULL,
+  country TEXT,
+  phone TEXT,
+  job_title TEXT,
+  seniority_level TEXT,
+  company TEXT,              -- JSON {name,size,type[]}
+  use_case TEXT,             -- JSON
+  utm_parameters TEXT,       -- JSON
+  plan_type TEXT NOT NULL DEFAULT 'FREE' CHECK (plan_type IN ('FREE','TRIAL','PRO')),
+  license_status TEXT NOT NULL DEFAULT 'FREE' CHECK (license_status IN ('FREE','PRO','CHURNED')),
+  status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','INACTIVE','BANNED')),
+  onboarding_completed INTEGER NOT NULL DEFAULT 1,
+  email_confirmed INTEGER NOT NULL DEFAULT 0,
+  email_code TEXT,
+  email_code_expires_at INTEGER,
+  reset_code TEXT,
+  reset_code_expires_at INTEGER,
+  token_version INTEGER NOT NULL DEFAULT 1,   -- JWT claim ver
+  user_version INTEGER NOT NULL DEFAULT 1,    -- JWT claim uver
+  settings TEXT NOT NULL DEFAULT '{}',        -- JSON UserSettings
+  marketing_consent TEXT NOT NULL DEFAULT '{}',
+  credits_free INTEGER NOT NULL DEFAULT 50,
+  credits_free_day TEXT,
+  credits_license INTEGER NOT NULL DEFAULT 0,
+  credits_license_max INTEGER NOT NULL DEFAULT 0,
+  login_count INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  refresh_hash TEXT NOT NULL,
+  user_agent TEXT,
+  ip TEXT,
+  created_at TEXT NOT NULL,
+  last_used_at TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  revoked_at TEXT
+);
+CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
+
+CREATE TABLE IF NOT EXISTS agreements (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  contract_type TEXT NOT NULL CHECK (contract_type IN ('terms-of-use','privacy-policy')),
+  version TEXT NOT NULL,
+  accepted_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS roles (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  permissions TEXT NOT NULL,                 -- JSON string[]
+  assignable INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS projects (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  city TEXT,
+  district TEXT,
+  description TEXT,
+  default_building_width REAL,
+  building_functions TEXT NOT NULL DEFAULT '[]',        -- JSON BuildingFunction[]
+  unit_distribution_settings TEXT,                      -- JSON
+  context_bounds TEXT NOT NULL,                         -- JSON [minLon,minLat,maxLon,maxLat]
+  property TEXT,                                        -- JSON {id,designation,geometry}
+  context_status TEXT NOT NULL DEFAULT 'PENDING' CHECK (context_status IN ('PENDING','READY','FAILED')),
+  usage_mode TEXT NOT NULL DEFAULT 'NORMAL' CHECK (usage_mode IN ('NORMAL','DEFAULT','COPIED','LANDING_DEMO')),
+  creator_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  thumbnail TEXT,
+  zoomed_thumbnail TEXT,
+  image_overlays TEXT NOT NULL DEFAULT '[]',
+  context_buildings TEXT NOT NULL DEFAULT '[]',
+  context_trees TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  deleted_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS project_members (
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role_id TEXT NOT NULL REFERENCES roles(id),
+  joined_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS invitations (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  invitee_email TEXT NOT NULL,
+  invitee_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+  inviter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role_id TEXT NOT NULL REFERENCES roles(id),
+  status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','ACCEPTED','DECLINED','REVOKED')),
+  created_at TEXT NOT NULL,
+  responded_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_pending_invite ON invitations(project_id, invitee_email) WHERE status = 'PENDING';
+
+CREATE TABLE IF NOT EXISTS evaluations (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  statistics TEXT NOT NULL DEFAULT '[]',     -- JSON Statistic[]
+  statistics_raw TEXT,                       -- JSON (client object form, if sent)
+  seed INTEGER NOT NULL DEFAULT 1,
+  img_url TEXT,
+  creator_id TEXT NOT NULL REFERENCES users(id),
+  plotra_objects TEXT NOT NULL DEFAULT '[]', -- JSON PlotraObject[]
+  reference_point TEXT NOT NULL,             -- JSON [lon,lat]
+  config TEXT NOT NULL,                      -- JSON {blockPlanConfig, parkingConfig}
+  checksum TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 1,
+  invalid INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS evaluations_project ON evaluations(project_id);
+
+CREATE TABLE IF NOT EXISTS favourites (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  evaluation_id TEXT NOT NULL REFERENCES evaluations(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  UNIQUE (user_id, evaluation_id)
+);
+
+CREATE TABLE IF NOT EXISTS renders (
+  id TEXT PRIMARY KEY,
+  evaluation_id TEXT NOT NULL REFERENCES evaluations(id) ON DELETE CASCADE,
+  project_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  image_path TEXT NOT NULL,
+  thumbnail_path TEXT NOT NULL,
+  params TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS share_links (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  evaluation_id TEXT REFERENCES evaluations(id) ON DELETE CASCADE,
+  token TEXT NOT NULL UNIQUE,
+  created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at INTEGER,                         -- unix ms, NULL = never
+  created_at TEXT NOT NULL,
+  revoked_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS project_layers (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  layer_id TEXT NOT NULL,
+  mode TEXT NOT NULL CHECK (mode IN ('static','live','staticWithFeatures')),
+  bbox TEXT,
+  width REAL,
+  height REAL,
+  is_visible INTEGER NOT NULL DEFAULT 1,
+  opacity REAL NOT NULL DEFAULT 1,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  image_path TEXT,
+  imported_at TEXT,
+  created_by TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL CHECK (role IN ('user','assistant')),
+  parts TEXT NOT NULL DEFAULT '[]',
+  context TEXT,
+  feedback TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS chat_messages_project_user ON chat_messages(project_id, user_id);
+
+CREATE TABLE IF NOT EXISTS chat_approvals (
+  id TEXT PRIMARY KEY,                       -- UUID
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  message_id TEXT NOT NULL,
+  tool TEXT NOT NULL,
+  input TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','denied')),
+  created_at TEXT NOT NULL
+);
+
+-- PLOTRA Agent (Claude): API conversation per project and user, append-only (thinking blocks stay unchanged),
+-- plus the tool calls waiting for approval
+CREATE TABLE IF NOT EXISTS chat_transcripts (
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  messages TEXT NOT NULL DEFAULT '[]',
+  pending TEXT,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id TEXT PRIMARY KEY,
+  level TEXT NOT NULL CHECK (level IN ('ERROR','WARNING','INFO')),
+  message TEXT NOT NULL,
+  action TEXT,
+  active_from TEXT,
+  active_until TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS files (
+  id TEXT PRIMARY KEY,
+  project_id TEXT,
+  user_id TEXT,
+  original_name TEXT NOT NULL,
+  mime_type TEXT,
+  size INTEGER,
+  rel_path TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS project_references (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  file_id TEXT NOT NULL,
+  original_file_name TEXT NOT NULL,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL CHECK (type IN ('image','pdf')),
+  page_number INTEGER NOT NULL DEFAULT 1,
+  coordinates TEXT,
+  is_locked INTEGER NOT NULL DEFAULT 0,
+  is_visible INTEGER NOT NULL DEFAULT 1,
+  opacity REAL NOT NULL DEFAULT 1,
+  stack_index INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS api_keys (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  prefix TEXT NOT NULL,
+  key_hash TEXT NOT NULL,
+  scopes TEXT NOT NULL,
+  expires_at TEXT,
+  last_used_at TEXT,
+  created_at TEXT NOT NULL,
+  revoked_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS credit_ledger (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  amount INTEGER NOT NULL,
+  pool TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  ref TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS feature_flags (
+  key TEXT PRIMARY KEY,
+  enabled INTEGER NOT NULL
+);
+`;
+
+export const PERMISSIONS = {
+  IS_CREATOR: 'IS_CREATOR',
+  READ_PROJECT: 'READ:PROJECT',
+  READ_MEMBERS: 'READ:PROJECT:MEMBERS',
+  UPDATE_MEMBERS: 'UPDATE:PROJECT:MEMBERS',
+  CREATE_PROJECT: 'CREATE:PROJECT',
+  UPDATE_PROJECT: 'UPDATE:PROJECT',
+  DELETE_PROJECT: 'DELETE:PROJECT',
+  ASSIGN_VIEWER: 'ASSIGN:PROJECT:VIEWER',
+  ASSIGN_CONTRIBUTOR: 'ASSIGN:PROJECT:CONTRIBUTOR',
+  ASSIGN_ADMIN: 'ASSIGN:PROJECT:ADMIN',
+  UNASSIGN_VIEWER: 'UNASSIGN:PROJECT:VIEWER',
+  UNASSIGN_CONTRIBUTOR: 'UNASSIGN:PROJECT:CONTRIBUTOR',
+  UNASSIGN_ADMIN: 'UNASSIGN:PROJECT:ADMIN',
+  CREATE_EVALUATION: 'CREATE:EVALUATION',
+  CREATE_FAVOURITE: 'CREATE:FAVOURITE',
+  CREATE_SHARE_LINK: 'CREATE:SHARE_LINK',
+  READ_SHARE_LINK: 'READ:SHARE_LINK',
+  REVOKE_SHARE_LINK: 'REVOKE:SHARE_LINK',
+} as const;
+
+const P = PERMISSIONS;
+const VIEWER = [P.READ_PROJECT, P.READ_MEMBERS, P.CREATE_FAVOURITE];
+const CONTRIBUTOR = [...VIEWER, P.UPDATE_PROJECT, P.CREATE_EVALUATION, P.READ_SHARE_LINK];
+const ADMIN = [
+  ...CONTRIBUTOR,
+  P.UPDATE_MEMBERS,
+  P.ASSIGN_VIEWER,
+  P.ASSIGN_CONTRIBUTOR,
+  P.UNASSIGN_VIEWER,
+  P.UNASSIGN_CONTRIBUTOR,
+  P.CREATE_SHARE_LINK,
+  P.REVOKE_SHARE_LINK,
+];
+const OWNER = [...ADMIN, P.CREATE_PROJECT, P.DELETE_PROJECT, P.ASSIGN_ADMIN, P.UNASSIGN_ADMIN];
+
+export const ROLE_DEFS = [
+  { id: ROLE_IDS.VIEWER, name: 'Viewer', permissions: VIEWER, assignable: 1 },
+  { id: ROLE_IDS.CONTRIBUTOR, name: 'Contributor', permissions: CONTRIBUTOR, assignable: 1 },
+  { id: ROLE_IDS.ADMIN, name: 'Admin', permissions: ADMIN, assignable: 1 },
+  { id: ROLE_IDS.OWNER, name: 'Owner', permissions: OWNER, assignable: 0 },
+];
+
+export function openDb(dbPath: string): DB {
+  if (dbPath !== ':memory:') fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  const db = new Database(dbPath);
+  if (dbPath !== ':memory:') db.pragma('journal_mode = WAL');
+  db.pragma('foreign_keys = ON');
+  db.exec(SCHEMA);
+  migrate(db);
+  const upsertRole = db.prepare(
+    `INSERT INTO roles (id, name, permissions, assignable) VALUES (@id, @name, @permissions, @assignable)
+     ON CONFLICT(id) DO UPDATE SET name = excluded.name, permissions = excluded.permissions, assignable = excluded.assignable`,
+  );
+  for (const r of ROLE_DEFS) upsertRole.run({ ...r, permissions: JSON.stringify(r.permissions) });
+  db.prepare(`INSERT OR IGNORE INTO feature_flags (key, enabled) VALUES ('charge-on-save', 1)`).run();
+  return db;
+}
+
+/** Additive column migrations for databases created by older versions. */
+function migrate(db: DB) {
+  const cols = (t: string) => new Set((db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).map((c) => c.name));
+  const pl = cols('project_layers');
+  if (!pl.has('image_path')) db.exec('ALTER TABLE project_layers ADD COLUMN image_path TEXT');
+  if (!pl.has('imported_at')) db.exec('ALTER TABLE project_layers ADD COLUMN imported_at TEXT');
+}
+
+export const toJson = (v: unknown): string => JSON.stringify(v ?? null);
+export function fromJson<T>(s: string | null | undefined, fallback: T): T {
+  if (s === null || s === undefined || s === '') return fallback;
+  try {
+    return JSON.parse(s) as T;
+  } catch {
+    return fallback;
+  }
+}

@@ -1,0 +1,840 @@
+// Zustand des Szenario-Arbeitsbereichs: Objekte, Auswahl, Werkzeuge, Undo/Redo, Autosave (Debounce 1 s,
+// expectedChecksum, 409/461-Behandlung), Compute-Aufrufe.
+import { ContextBuildingsStore, type Command } from './contextBuildings.svelte';
+import { ParcelPicker, combineStreetHalves, orientedZoneFrame, streetHalfWidths, streetHalfWidthsFromRoads } from './parcels.svelte';
+import { basicFloors, createFromDraw } from './factory';
+import type { JoinResult } from './joinBuildings';
+import { ContextTreesStore } from './contextTrees.svelte';
+import type { SceneLayers } from '../scene/layers/sceneLayers.svelte';
+import type { ReferenceSync } from '../scene/layers/imageOverlays';
+import type {
+  BuildingObject,
+  Evaluation,
+  GenerateOnParcelInputs,
+  GlobalInputs,
+  PlotraObject,
+  Project,
+  ZoneObject,
+  ZoneType,
+  BuildingFunction,
+  Point2,
+  Alignment
+} from '../types';
+import { computeApi, evaluationApi, projectApi, type ContextSolidJson, type SetbackCheckJson } from '../api/endpoints';
+import { fetchMapboxRoads, normalizeContextBuildings } from '../scene/contextData';
+import { ApiError, Status } from '../api/http';
+import { computeScenarioStatistics, type ScenarioStatistics } from './statistics';
+import { deepClone } from '../util/math';
+import { centroid, footprintPolygon, pointInPolygon, transformPoints } from '../util/geo';
+import { DEFAULT_GLOBAL_INPUTS, DEFAULT_BUILDING_FUNCTIONS } from '../defaults';
+import { DEFAULT_UNIT_DISTRIBUTION } from '../far';
+import { notify, openUpgrade, storage, toast } from '../stores/ui';
+import { t, tServer } from '../i18n/index.svelte';
+import { spendCredits, storePendingSave, planType } from '../stores/session';
+import { get } from 'svelte/store';
+import type { SceneView } from '../scene/SceneView';
+import type { AnalysisResult } from '../scene/sunAnalysis';
+import type { DrawSnapshot } from '../scene/drawTool';
+import type { Dem, TerrainMode } from '../scene/terrain';
+
+export type SunMode = 'shadows' | 'sun' | 'vsc';
+export interface SunSettings {
+  mode: SunMode;
+  active: boolean;
+  month: number;
+  day: number;
+  minutes: number;
+  from: number;
+  to: number;
+}
+export function defaultSun(): SunSettings {
+  const d = new Date();
+  return { mode: 'shadows', active: false, month: d.getMonth(), day: d.getDate(), minutes: 15 * 60, from: 6 * 60, to: 18 * 60 };
+}
+
+export type Tool = 'select' | 'building' | 'zone';
+/** workflow step of the workspace (redesign 2026-11-09): orders panels and tools, never hides data */
+export type Step = 'site' | 'design' | 'plans' | 'review';
+export type BuildingMode = 'polyline' | 'polygon';
+export type ZoneTool = ZoneType | 'parking' | 'road' | 'park';
+export type SaveState = 'saved' | 'dirty' | 'saving' | 'failed' | 'blocked' | 'offline';
+
+const UNDO_LIMIT = 50;
+
+/** Felder, die nicht persistiert werden (Server entfernt sie ebenfalls). */
+function persistable(objects: PlotraObject[]): PlotraObject[] {
+  return objects.map((o) => {
+    if (o.type === 'building' && o.detailing.type === 'detailed' && (o.detailing.meshDatas || o.detailing.lineDatas)) {
+      const { meshDatas: _m, lineDatas: _l, ...rest } = o.detailing;
+      return { ...o, detailing: rest } as PlotraObject;
+    }
+    return o;
+  });
+}
+
+export class WorkspaceStore {
+  projectId: string;
+  evaluationId = $state('');
+  readOnly = $state(false);
+  shareToken: string | null = null;
+
+  project = $state<Project | null>(null);
+  evaluation = $state<Evaluation | null>(null);
+  objects = $state.raw<PlotraObject[]>([]);
+  loading = $state(true);
+  loadError = $state<string | null>(null);
+
+  selectedId = $state<string | null>(null);
+  hoverId = $state<string | null>(null);
+  step = $state<Step>(((v) => (['site', 'design', 'plans', 'review'].includes(v) ? v : 'design'))(storage.get<string>('workspaceStep', 'design')) as Step);
+  /** left step panel open (collapsed state persisted) */
+  panelOpen = $state<boolean>(storage.get<boolean>('stepPanelOpen', true));
+  setPanelOpen(v: boolean) {
+    this.panelOpen = v;
+    storage.set('stepPanelOpen', v);
+  }
+  setStep(s: Step, open = true) {
+    this.step = s;
+    storage.set('workspaceStep', s);
+    if (open) this.setPanelOpen(true);
+  }
+  tool = $state<Tool>('select');
+  lastTool = $state<Tool>('building');
+  buildingMode = $state<BuildingMode>(storage.get<BuildingMode>('footprintGeometryMode', 'polyline'));
+  /** facade alignment of the line tool, chosen before drawing (also ←/↑/→ while drawing) */
+  drawAlignment = $state<Alignment>(storage.get<Alignment>('drawAlignment', 'center'));
+  zoneTool = $state<ZoneTool>('generative-zone');
+  /** polygon zones: draw by hand or pick cadastral parcels */
+  zoneSource = $state<'draw' | 'parcels'>('draw');
+  parcels = new ParcelPicker();
+  /** parcel picker active: zone tool for a polygon zone type with source "parcels" */
+  parcelMode = $derived(this.tool === 'zone' && this.zoneTool !== 'road' && this.zoneSource === 'parcels' && !this.readOnly);
+  transformMode = $state<'none' | 'move' | 'rotate'>('none');
+
+  saveState = $state<SaveState>('saved');
+  lastError = $state<string | null>(null);
+  canUndo = $state(false);
+  canRedo = $state(false);
+  computing = $state<string | null>(null);
+
+  // ---- Ansicht / Analyse (geteilt zwischen Viewport und Panels) ----
+  view = $state.raw<SceneView | null>(null);
+  /** Map layers draped onto the terrain. */
+  sceneLayers = $state.raw<SceneLayers | null>(null);
+  /** Upload modal (opened from top bar and Layers panel). */
+  uploadOpen = $state(false);
+  referenceSync: ReferenceSync | null = null;
+  /** „Colour buildings by“ – local view state, not persisted */
+  colorBy = $state<'none' | 'function' | 'unit'>('none');
+  viewMode = $state<'3d' | '2d'>('3d');
+  showContext = $state(true);
+  /** cadastral parcel boundaries on the ground (View options → "Parcel boundaries"), remembered per browser */
+  showParcels = $state<boolean>(storage.get('showParcelBoundaries', false));
+  /** map display: base map style and terrain analysis overlay */
+  basemap = $state<'standard' | 'satellite' | 'streets'>(storage.get('basemapStyle', 'standard'));
+  terrainMode = $state<TerrainMode>(storage.get('terrainMode', 'none'));
+  /** camera field of view (°) and the on-screen navigation keys */
+  cameraFov = $state<number>(storage.get('cameraFov', 35));
+  showNavHelp = $state<boolean>(storage.get('showNavKeys', false));
+  setCameraFov(v: number) {
+    this.cameraFov = v;
+    storage.set('cameraFov', v);
+  }
+  setShowNavHelp(v: boolean) {
+    this.showNavHelp = v;
+    storage.set('showNavKeys', v);
+  }
+  /** real terrain in 3D (relief from the elevation model; objects stand on it) */
+  terrain3d = $state<boolean>(storage.get('terrain3d', false));
+  setTerrain3d(v: boolean) {
+    this.terrain3d = v;
+    storage.set('terrain3d', v);
+  }
+  /** elevation model of the context area (set by the viewport once loaded) */
+  terrainDem = $state.raw<Dem | null>(null);
+  terrainLoading = $state(false);
+  /** Abstandsflächen layer: setback areas of all buildings, red where they violate § 6 */
+  showSetbacks = $state<boolean>(storage.get('showSetbackAreas', false));
+  /** underground view (planned garages; above ground translucent) */
+  undergroundView = $state<boolean>(false);
+  /** Google Photorealistic 3D Tiles instead of the base map and context buildings */
+  showGoogle3d = $state<boolean>(false);
+  /** pedestrian perspective – 'placing' waits for a click on the ground, 'on' = walking */
+  walkMode = $state<'off' | 'placing' | 'on'>('off');
+  /** attribution / error text of the Google 3D tiles (shown in the viewport) */
+  google3dNote = $state<string>('');
+  /** basement level shown in the underground view (1 = upper basement) */
+  undergroundLevel = $state<number>(1);
+  /**
+   * user setting: setback areas of one building may overlap; buildings on a shared underground garage count
+   * as one building. Used by the setback layer and by the generator (zone inputs).
+   */
+  setbackOverlap = $state<boolean>(storage.get('setbackOverlapSameBuilding', false));
+  setSetbackOverlap(v: boolean) {
+    this.setbackOverlap = v;
+    storage.set('setbackOverlapSameBuilding', v);
+    if (this.showSetbacks) void this.refreshSetbacks();
+  }
+  setbacks = $state.raw<SetbackCheckJson | null>(null);
+  setbacksLoading = $state(false);
+  showContextTrees = $state(true);
+  hiddenTypes = $state<string[]>([]);
+  contextCounts = $state({ buildings: 0, trees: 0 });
+  sun = $state<SunSettings>(defaultSun());
+  analysis = $state.raw<AnalysisResult | null>(null);
+  analysisRunning = $state(false);
+  analysisFilter = $state<[number, number]>([0, 1]);
+  drawSnapshot = $state<DrawSnapshot | null>(null);
+  compassDeg = $state(0);
+
+  /** history: scenario snapshots or commands (context-building edits) */
+  private undoStack: (PlotraObject[] | Command)[] = [];
+  private redoStack: (PlotraObject[] | Command)[] = [];
+  /** project-level context buildings (selection + edits) */
+  contextBuildings: ContextBuildingsStore;
+  /** project-level context trees */
+  contextTrees: ContextTreesStore;
+  private saveTimer: ReturnType<typeof setTimeout> | undefined;
+  private saving = false;
+  private pendingAfterSave = false;
+
+  globalInputs = $derived<GlobalInputs>({
+    blockPlanConfig: { ...DEFAULT_GLOBAL_INPUTS.blockPlanConfig, ...(this.evaluation?.config?.blockPlanConfig ?? {}) },
+    parkingConfig: { ...DEFAULT_GLOBAL_INPUTS.parkingConfig, ...(this.evaluation?.config?.parkingConfig ?? {}) }
+  });
+  stats = $derived<ScenarioStatistics>(computeScenarioStatistics(this.objects, Number(this.globalInputs.blockPlanConfig.outerWallThickness ?? 0.5)));
+  selected = $derived<PlotraObject | null>(this.objects.find((o) => o.id === this.selectedId) ?? null);
+  buildingFunctions = $derived<BuildingFunction[]>(
+    this.project?.buildingFunctions?.length ? this.project.buildingFunctions : DEFAULT_BUILDING_FUNCTIONS
+  );
+  /** project unit distribution settings → area spans (order = colour index for „Apartment sizes“) */
+  unitAreaSpans = $derived<{ name: string; areaSpan?: { t0: number; t1: number } }[]>(
+    ((this.project as any)?.unitDistributionSettings?.areaSpans as { name: string; areaSpan?: { t0: number; t1: number } }[] | undefined) ?? [
+      { name: 'Studio', areaSpan: { t0: 20, t1: 35 } },
+      { name: '1-bed', areaSpan: { t0: 35, t1: 50 } },
+      { name: '2-bed', areaSpan: { t0: 50, t1: 75 } },
+      { name: '3-bed', areaSpan: { t0: 75, t1: 95 } },
+      { name: '4-bed', areaSpan: { t0: 95, t1: 130 } }
+    ]
+  );
+  referencePoint = $derived<[number, number]>(
+    (this.evaluation?.referencePoint as [number, number]) ??
+      ((this.project as any)?.referencePoint as [number, number]) ?? [0, 0]
+  );
+
+  constructor(projectId: string, evaluationId: string) {
+    this.projectId = projectId;
+    this.contextBuildings = new ContextBuildingsStore(projectId, (cmd) => this.recordCommand(cmd), false);
+    this.contextTrees = new ContextTreesStore(projectId, (cmd) => this.recordCommand(cmd));
+    this.evaluationId = evaluationId;
+  }
+
+  // ---------------- Laden ----------------
+  async load(evaluationId = this.evaluationId) {
+    this.loading = true;
+    this.loadError = null;
+    this.evaluationId = evaluationId;
+    try {
+      const [project, evaluation] = await Promise.all([
+        this.project?._id === this.projectId ? Promise.resolve(this.project) : projectApi.get(this.projectId),
+        evaluationApi.get(evaluationId)
+      ]);
+      this.project = project;
+      this.applyEvaluation(evaluation);
+      storage.set('lastScenarioByProject', { ...storage.get<Record<string, string>>('lastScenarioByProject', {}), [this.projectId]: evaluationId });
+    } catch (e) {
+      this.loadError = tServer((e as Error).message) || t('Could not load the scenario.');
+      if ((e as ApiError).status === Status.UpgradeEvaluationFailed) this.loadError = t('Scenario is outdated. Please create a new one or contact support.');
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  applyEvaluation(evaluation: Evaluation) {
+    this.evaluation = evaluation;
+    this.objects = Array.isArray(evaluation.plotraObjects) ? evaluation.plotraObjects : [];
+    this.undoStack = [];
+    this.redoStack = [];
+    this.syncUndoFlags();
+    this.selectedId = null;
+    this.saveState = 'saved';
+    void this.hydrateMeshes();
+  }
+
+  async reloadEvaluation(reason?: 'save-conflict' | 'remote') {
+    try {
+      const ev = await evaluationApi.get(this.evaluationId);
+      this.applyEvaluation(ev);
+      if (reason === 'save-conflict') toast('warning', t('Scenario updated elsewhere'), t('Your change was replaced by a newer save'));
+      else if (reason === 'remote') toast('info', t('Scenario updated elsewhere'), t('The latest version has been loaded.'));
+    } catch (e) {
+      notify.error(tServer((e as Error).message));
+    }
+  }
+
+  /** Detaillierte Gebäude ohne meshDatas (vom Server beim Speichern entfernt) im Hintergrund neu berechnen lassen. */
+  async hydrateMeshes() {
+    if (this.readOnly) return;
+    const missing = this.objects.filter(
+      (o): o is BuildingObject => o.type === 'building' && o.detailing.type === 'detailed' && !o.detailing.meshDatas?.length && o.footprint.type === 'polyline'
+    );
+    const queue = [...missing];
+    const worker = async () => {
+      for (let b = queue.shift(); b; b = queue.shift()) {
+        try {
+          const res = await computeApi.regenerateBuilding({
+            projectId: this.projectId,
+            building: b,
+            blockPlanGenerationParamsList: this.gableParams(b),
+            userProjectDefaults: this.globalInputs,
+            options: { targetUnitDistribution: b.targets?.targetUnitDistribution }
+          });
+          const nb = res.plotraObjects?.find((o) => o.type === 'building') as BuildingObject | undefined;
+          if (nb && nb.detailing.type === 'detailed' && nb.detailing.meshDatas?.length) {
+            const id = b.id;
+            this.objects = this.objects.map((o) =>
+              o.id === id && o.type === 'building' && o.detailing.type === 'detailed'
+                ? ({ ...o, detailing: { ...o.detailing, meshDatas: (nb.detailing as any).meshDatas, lineDatas: (nb.detailing as any).lineDatas } } as PlotraObject)
+                : o
+            );
+          }
+        } catch {
+          /* Näherung bleibt */
+        }
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+  }
+
+  // ---------------- Änderungen, Undo/Redo ----------------
+  private syncUndoFlags() {
+    this.canUndo = this.undoStack.length > 0;
+    this.canRedo = this.redoStack.length > 0;
+  }
+
+  /** Objektliste ersetzen; record=true legt Undo-Schritt an und triggert Autosave. */
+  commit(next: PlotraObject[], opts: { record?: boolean; save?: boolean } = {}) {
+    if (this.readOnly) return;
+    if (opts.record !== false) {
+      this.undoStack.push(this.objects);
+      if (this.undoStack.length > UNDO_LIMIT) this.undoStack.shift();
+      this.redoStack = [];
+      this.syncUndoFlags();
+    }
+    this.objects = next;
+    if (opts.save !== false) this.scheduleSave();
+  }
+
+  update(id: string, fn: (o: PlotraObject) => PlotraObject, opts: { record?: boolean; save?: boolean } = {}) {
+    this.commit(
+      this.objects.map((o) => (o.id === id ? fn(deepClone(o)) : o)),
+      opts
+    );
+  }
+
+  add(objs: PlotraObject[]) {
+    if (this.objects.length + objs.length > 1000) {
+      notify.error(t('A scenario can contain at most 1000 objects.'));
+      return;
+    }
+    this.commit([...this.objects, ...objs]);
+  }
+
+  remove(id: string) {
+    const o = this.objects.find((x) => x.id === id);
+    if (!o || o.properties?.isLocked) return;
+    this.commit(this.objects.filter((x) => x.id !== id));
+    if (this.selectedId === id) this.selectedId = null;
+  }
+
+  /** Record a command (already executed) in the shared undo history. */
+  recordCommand(cmd: Command) {
+    if (this.readOnly) return;
+    this.undoStack.push(cmd);
+    if (this.undoStack.length > UNDO_LIMIT) this.undoStack.shift();
+    this.redoStack = [];
+    this.syncUndoFlags();
+  }
+
+  undo() {
+    const prev = this.undoStack.pop();
+    if (!prev) return;
+    if (!Array.isArray(prev)) {
+      prev.undo();
+      this.redoStack.push(prev);
+      this.syncUndoFlags();
+      return;
+    }
+    this.redoStack.push(this.objects);
+    this.objects = prev;
+    this.syncUndoFlags();
+    this.scheduleSave();
+  }
+  redo() {
+    const next = this.redoStack.pop();
+    if (!next) return;
+    if (!Array.isArray(next)) {
+      next.redo();
+      this.undoStack.push(next);
+      this.syncUndoFlags();
+      return;
+    }
+    this.undoStack.push(this.objects);
+    this.objects = next;
+    this.syncUndoFlags();
+    this.scheduleSave();
+  }
+
+  // ---------------- Autosave ----------------
+  scheduleSave() {
+    if (this.readOnly) return;
+    this.saveState = 'dirty';
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => void this.flush(), 1000);
+  }
+
+  saveBody(extra: Record<string, unknown> = {}) {
+    return {
+      plotraObjects: persistable(this.objects),
+      globalInputs: this.globalInputs,
+      expectedChecksum: this.evaluation?.checksum,
+      statistics: { areas: this.stats.areas, ratios: this.stats.ratios, quantities: this.stats.quantities, buildings: this.stats.buildings, statisticsZones: this.stats.statisticsZones },
+      ...extra
+    };
+  }
+
+  async flush(): Promise<void> {
+    if (this.readOnly) return;
+    clearTimeout(this.saveTimer);
+    if (this.saving) {
+      this.pendingAfterSave = true;
+      return;
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      this.saveState = 'offline';
+      return;
+    }
+    this.saving = true;
+    this.saveState = 'saving';
+    const body = this.saveBody();
+    try {
+      const res = await evaluationApi.save(this.evaluationId, body);
+      if (this.evaluation) this.evaluation = { ...this.evaluation, checksum: res?.checksum ?? this.evaluation.checksum, statistics: res?.statistics, updatedAt: res?.updatedAt };
+      spendCredits(1);
+      this.saveState = this.pendingAfterSave ? 'dirty' : 'saved';
+      this.lastError = null;
+    } catch (e) {
+      const err = e as ApiError;
+      if (err.status === 409) {
+        this.saving = false;
+        this.pendingAfterSave = false;
+        await this.reloadEvaluation('save-conflict');
+        return;
+      } else if (err.status === Status.RequiresPlanUpgrade) {
+        this.saveState = 'blocked';
+        openUpgrade(this.creditTrigger());
+      } else if (err.status === 401) {
+        storePendingSave(this.evaluationId, body);
+        this.saveState = 'failed';
+      } else {
+        this.saveState = 'failed';
+        this.lastError = tServer(err.message);
+      }
+    } finally {
+      this.saving = false;
+    }
+    if (this.pendingAfterSave) {
+      this.pendingAfterSave = false;
+      await this.flush();
+    }
+  }
+
+  creditTrigger() {
+    const p = get(planType);
+    return p === 'PRO' ? 'credit_cap_pro' : p === 'TRIAL' ? 'credit_cap_trial' : 'credit_cap_free';
+  }
+
+  // ---------------- Szenario-Operationen ----------------
+  async rename(name: string): Promise<boolean> {
+    const n = name.trim();
+    if (!this.evaluation || n === this.evaluation.name) return true;
+    if (!n || n.length > 100 || /:\/\/|[<>{}]/.test(n)) {
+      notify.error(t('Names can be 1 to 100 characters without special characters.'));
+      return false;
+    }
+    const prev = this.evaluation.name;
+    this.evaluation = { ...this.evaluation, name: n };
+    try {
+      await evaluationApi.rename(this.evaluationId, n);
+      return true;
+    } catch (e) {
+      this.evaluation = { ...this.evaluation, name: prev };
+      notify.error(tServer((e as Error).message));
+      return false;
+    }
+  }
+
+  async duplicate(): Promise<Evaluation | null> {
+    try {
+      await this.flush();
+      const res = await evaluationApi.save(this.evaluationId, { ...this.saveBody(), duplicate: true, expectedChecksum: undefined });
+      spendCredits(1);
+      return res;
+    } catch (e) {
+      const err = e as ApiError;
+      if (err.status === Status.RequiresPlanUpgrade) openUpgrade(this.creditTrigger());
+      else notify.error(tServer(err.message));
+      return null;
+    }
+  }
+
+  // ---------------- Compute ----------------
+  /**
+   * apply a join of a drawn building with existing ones (see joinBuildings.ts). Buildings with floor plans are
+   * re-planned along the joined centreline (corners, ring); one undo step. Without floor plans the volume is joined.
+   */
+  async applyJoin(j: JoinResult): Promise<boolean> {
+    const hostId = j.building.id;
+    const swallowed = this.objects.filter((o) => j.removeIds.includes(o.id));
+    let joined: BuildingObject = j.building;
+    const detailed = joined.detailing.type === 'detailed' || swallowed.some((o) => o.type === 'building' && o.detailing.type === 'detailed');
+    if (detailed) {
+      this.computing = 'building';
+      try {
+        const res = await computeApi.regenerateBuilding({
+          projectId: this.projectId,
+          building: persistable([joined])[0] as BuildingObject,
+          blockPlanGenerationParamsList: [],
+          userProjectDefaults: this.globalInputs,
+          options: { targetUnitDistribution: joined.targets?.targetUnitDistribution, editedFootprint: joined.footprint, changedParameter: 'reference_line' }
+        });
+        const nb = res.success ? (res.plotraObjects.find((o) => o.type === 'building') as BuildingObject | undefined) : undefined;
+        if (nb) joined = { ...nb, id: hostId };
+        else {
+          // no floor plan possible (too short …): keep the joined volume with the storeys of the host
+          const d = joined.detailing as any;
+          const n = d.blocks?.length ? Math.max(...d.blocks.map((b: any) => b.numberOfFloors)) : 4;
+          joined = { ...joined, detailing: { type: 'basic', floors: basicFloors(n), niaToGfaRatio: 0.8 } };
+          notify.info(tServer(res.messages?.[0]?.message) || t('Could not regenerate the building.'));
+        }
+      } catch (e) {
+        const err = e as ApiError;
+        if (err.status === Status.RequiresPlanUpgrade) openUpgrade(this.creditTrigger());
+        else notify.error(tServer(err.message));
+        return false;
+      } finally {
+        this.computing = null;
+      }
+    }
+    this.commit(this.objects.filter((o) => !j.removeIds.includes(o.id)).map((o) => (o.id === hostId ? joined : o)));
+    notify.info(j.closed ? t('The building was closed into a ring.') : t('The new building was joined with the existing one.'));
+    return true;
+  }
+
+  gableParams(b: BuildingObject) {
+    const blocks = b.detailing.type === 'detailed' ? b.detailing.blocks : [];
+    return (blocks.length ? blocks : [null]).map((_, i, arr) => ({ buildingId: b.id, blockIndex: i, isStartGable: i === 0, isEndGable: i === arr.length - 1 }));
+  }
+
+  async regenerateBuilding(b: BuildingObject, options: Record<string, unknown>): Promise<boolean> {
+    this.computing = 'building';
+    try {
+      const res = await computeApi.regenerateBuilding({
+        projectId: this.projectId,
+        building: persistable([b])[0] as BuildingObject,
+        blockPlanGenerationParamsList: this.gableParams(b),
+        userProjectDefaults: this.globalInputs,
+        options: { targetUnitDistribution: b.targets?.targetUnitDistribution, ...options }
+      });
+      if (!res.success) {
+        notify.error(tServer(res.messages?.[0]?.message) || t('Could not regenerate the building.'));
+        return false;
+      }
+      const nb = res.plotraObjects.find((o) => o.type === 'building') as BuildingObject | undefined;
+      if (nb) this.commit(this.objects.map((o) => (o.id === b.id ? { ...nb, id: b.id } : o)));
+      return true;
+    } catch (e) {
+      const err = e as ApiError;
+      if (err.status === Status.RequiresPlanUpgrade) openUpgrade(this.creditTrigger());
+      else notify.error(tServer(err.message));
+      return false;
+    } finally {
+      this.computing = null;
+    }
+  }
+
+  /** turn section k of a detailed building into its own rectangular building (rect = world rectangle) */
+  async sectionToTower(b: BuildingObject, k: number, rect?: Point2[]): Promise<boolean> {
+    this.computing = 'building';
+    try {
+      const res = await computeApi.sectionToTower({ projectId: this.projectId, building: persistable([b])[0] as BuildingObject, sectionIndex: k, rect });
+      if (!res.success || !res.plotraObjects?.length) {
+        notify.error(tServer(res.messages?.[0]?.message) || t('Could not regenerate the building.'));
+        return false;
+      }
+      const i = this.objects.findIndex((o) => o.id === b.id);
+      if (i < 0) return false;
+      this.commit([...this.objects.slice(0, i), ...res.plotraObjects, ...this.objects.slice(i + 1)]);
+      if (res.messages?.length) notify.info(res.messages.map((m) => tServer(m.message)).join(' '));
+      return true;
+    } catch (e) {
+      notify.error(tServer((e as ApiError).message));
+      return false;
+    } finally {
+      this.computing = null;
+    }
+  }
+
+  zonePolygon(z: ZoneObject) {
+    return transformPoints(footprintPolygon(z.footprint), z.transformation);
+  }
+
+  async generateOnParcel(zone: ZoneObject, inputs: GenerateOnParcelInputs): Promise<boolean> {
+    this.computing = 'generate';
+    try {
+      const res = await computeApi.generateOnParcel(this.evaluationId, {
+        generativeZone: zone,
+        inputs: inputs.setbackRules ? { ...inputs, setbackRules: { ...inputs.setbackRules, overlapSameBuilding: this.setbackOverlap } } : inputs,
+        plotraObjects: persistable(this.objects),
+        globalInputs: this.globalInputs,
+        // neighbours: their Abstandsflächen are kept free, building lines and heights are taken up
+        contextBuildings: this.contextSolids(),
+        // every click a new variant (layouts within 12 % of the best score)
+        variantSeed: Math.floor(Math.random() * 2 ** 31),
+        variation: 0.12
+      });
+      if (!res.success && !res.plotraObjects?.length) {
+        notify.error(tServer(res.messages?.[0]?.message) || t('This zone is too small for automatic generation.'));
+        return false;
+      }
+      const poly = this.zonePolygon(zone);
+      const returnedIds = new Set(res.plotraObjects.map((o) => o.id));
+      const fullList = returnedIds.has(zone.id);
+      let next: PlotraObject[];
+      if (fullList) next = res.plotraObjects;
+      else {
+        // „Generating will replace all existing buildings on this zone.“
+        const keep = this.objects.filter((o) => {
+          if (!['building', 'parking', 'tree'].includes(o.type) || o.properties?.isLocked) return true;
+          const c = 'footprint' in o && o.footprint ? centroid(transformPoints(footprintPolygon(o.footprint), o.transformation)) : o.transformation.position;
+          return !pointInPolygon(c, poly);
+        });
+        next = [...keep, ...res.plotraObjects];
+      }
+      this.commit(next);
+      storage.set('buildableAreasInputs', [
+        { inputs, parcelId: zone.id, evaluationId: this.evaluationId },
+        ...storage.get<any[]>('buildableAreasInputs', []).filter((e) => e.parcelId !== zone.id)
+      ].slice(0, 100));
+      if (res.messages?.length) notify.info(res.messages.map((m) => tServer(m.message)).join(' '));
+      return true;
+    } catch (e) {
+      const err = e as ApiError;
+      if (err.status === Status.RequiresPlanUpgrade) openUpgrade(this.creditTrigger());
+      else notify.error(tServer(err.message));
+      return false;
+    } finally {
+      this.computing = null;
+    }
+  }
+
+  /**
+   * Parcel picker → zone of the current zone type from the union of the selected parcels, rotated so its longest
+   * edge runs along the zone's x axis ("Orient site"; the generator lays buildings out in the zone frame).
+   */
+  createZoneFromParcels() {
+    const ring = this.parcels.outline();
+    const zone = this.addZoneFromRing(ring, this.zoneTool);
+    if (!zone) return;
+    this.parcels.clear();
+    this.lastTool = this.tool;
+    this.setTool('select');
+    this.selectedId = zone.id;
+  }
+
+  /** Zone of the given type from a world (local metres) ring, oriented along its longest edge. */
+  addZoneFromRing(ring: Point2[], zoneTool: ZoneTool, name?: string): PlotraObject | null {
+    if (ring.length < 3) return null;
+    const frame = orientedZoneFrame(ring);
+    const obj = createFromDraw({ kind: 'zone', polygon: ring }, zoneTool, this.objects);
+    if (!('footprint' in obj) || obj.footprint?.type !== 'polygon') return null;
+    const zone = {
+      ...obj,
+      footprint: { type: 'polygon' as const, polygon: frame.polygon },
+      transformation: { ...obj.transformation, position: frame.position, rotation: frame.rotation },
+      properties: { ...obj.properties, ...(name ? { name } : {}) }
+    } as PlotraObject;
+    this.add([zone]);
+    return zone;
+  }
+
+  /**
+   * Classify the zone's edges as street / neighbour plot from the cadastral parcels (Saxony) and store the half street
+   * widths on the zone (`streetHalfWidths`). Abstandsflächen may reach the street middle, not a neighbour plot.
+   * Returns the (possibly updated) zone; unchanged when no parcel data is available.
+   */
+  async ensureStreetEdges(zone: ZoneObject): Promise<ZoneObject> {
+    const b = this.project?.contextBounds;
+    const ref = this.referencePoint;
+    if (!b || b.length !== 4 || !ref[0]) return zone;
+    // overlay of cadastre (ALKIS traffic parcels, Saxony) and map data (road centrelines, everywhere)
+    const [, roads] = await Promise.all([this.parcels.load(b as [number, number, number, number], ref), fetchMapboxRoads(b as [number, number, number, number], ref)]);
+    const parcels = this.parcels.status === 'ready' ? this.parcels.parcels : [];
+    if (!parcels.length && !roads.length) return zone;
+    const ring = transformPoints(footprintPolygon(zone.footprint), zone.transformation);
+    const halves = combineStreetHalves(ring, parcels.length ? streetHalfWidths(ring, parcels) : null, streetHalfWidthsFromRoads(ring, roads), parcels);
+    const prev = zone.properties.streetHalfWidths;
+    if (prev && prev.length === halves.length && prev.every((h, i) => Math.abs(h - halves[i]) < 0.05)) return zone;
+    this.update(zone.id, (o) => ({ ...o, properties: { ...o.properties, streetHalfWidths: halves } }) as PlotraObject, { record: false });
+    return (this.objects.find((o) => o.id === zone.id) as ZoneObject) ?? zone;
+  }
+
+  setShowSetbacks(v: boolean) {
+    this.showSetbacks = v;
+    storage.set('showSetbackAreas', v);
+    if (!v) this.setbacks = null;
+  }
+
+  private setbackCtrl: AbortController | null = null;
+  /** Recompute the setback areas (called debounced by the viewport while the layer is on). */
+  async refreshSetbacks() {
+    this.setbackCtrl?.abort();
+    const ctrl = new AbortController();
+    this.setbackCtrl = ctrl;
+    this.setbacksLoading = true;
+    try {
+      const objects = this.objects.filter((o) => o.type === 'building' || o.type === 'zone');
+      const res = await computeApi.setbackCheck(
+        $state.snapshot(objects) as PlotraObject[],
+        this.setbackOverlap ? { overlapSameBuilding: true } : undefined,
+        ctrl.signal,
+        this.contextSolids()
+      );
+      if (!ctrl.signal.aborted) this.setbacks = res;
+    } catch {
+      if (!ctrl.signal.aborted) this.setbacks = null;
+    } finally {
+      if (!ctrl.signal.aborted) this.setbacksLoading = false;
+    }
+  }
+
+  /**
+   * Visible context (neighbour) buildings as solids for the Abstandsflächen: footprint in local metres and the wall
+   * height H. LoD2 buildings: eaves height + ⅓ of the roof height (pitch < 70°, like our own roofs); others: their
+   * height (map data, roof shape unknown).
+   */
+  contextSolids(): ContextSolidJson[] {
+    if (!this.contextBuildings.entities.length || !this.referencePoint[0]) return [];
+    return normalizeContextBuildings(this.contextBuildings.entities, this.referencePoint)
+      .filter((c) => !c.hidden && c.polygon.length >= 3 && c.height > 0.5)
+      .map((c) => {
+        let h = c.height; // top edge above ground (also for parts with a raised base)
+        const roofPts = (c.surfaces ?? []).filter((s) => s.roof).flatMap((s) => s.pts);
+        if (roofPts.length) {
+          const eaves = Math.min(...roofPts.map((p) => p.z));
+          const ridge = Math.max(...roofPts.map((p) => p.z));
+          if (ridge > eaves + 0.3) h = eaves + (ridge - eaves) / 3;
+        }
+        return { id: c.id, polygon: c.polygon.map((p) => ({ x: p.x, y: p.y })), height: Math.max(0, h) };
+      });
+  }
+
+  setBasemap(v: 'standard' | 'satellite' | 'streets') {
+    this.basemap = v;
+    storage.set('basemapStyle', v);
+  }
+  setTerrainMode(v: TerrainMode) {
+    this.terrainMode = v;
+    storage.set('terrainMode', v);
+  }
+
+  /**
+   * Target unit mix of the scenario: the generation targets stored on the detailed buildings, weighted by their unit
+   * count (buildings of different zones may have different targets); default mix without buildings.
+   */
+  get mixTarget(): { name: string; percentage: number }[] {
+    const acc = new Map<string, number>();
+    let weight = 0;
+    for (const o of this.objects) {
+      if (o.type !== 'building' || o.detailing.type !== 'detailed') continue;
+      const dist = o.targets?.targetUnitDistribution?.targetDistribution;
+      if (!dist?.length) continue;
+      const w = Math.max(1, this.stats.buildings.find((b) => b.buildingId === o.id)?.units ?? 1);
+      // raw percentages (not normalised), so editing one share does not rescale the others
+      for (const e of dist) acc.set(e.name, (acc.get(e.name) ?? 0) + w * Math.max(0, e.percentage));
+      weight += w;
+    }
+    if (!weight) return DEFAULT_UNIT_DISTRIBUTION.map((e) => ({ ...e }));
+    return [...acc].map(([name, v]) => ({ name, percentage: Math.round((10 * v) / weight) / 10 }));
+  }
+
+  /** Set the target unit mix of all detailed buildings (statistics panel); recorded for undo, no regeneration. */
+  setMixTarget(dist: { name: string; percentage: number }[]) {
+    const target = { targetDistribution: dist.map((e) => ({ name: e.name, percentage: Math.max(0, Math.round(e.percentage)) })) };
+    this.commit(
+      this.objects.map((o) =>
+        o.type === 'building' && o.detailing.type === 'detailed' && !o.properties?.isLocked ? ({ ...o, targets: { ...(o.targets ?? {}), targetUnitDistribution: target } } as PlotraObject) : o
+      )
+    );
+  }
+
+  /** "Optimize unit mix": choose unit variants per block towards the target mix (engine mixOptimizer). */
+  async optimizeUnitMix(): Promise<boolean> {
+    const target = this.mixTarget;
+    const optimisable = (o: PlotraObject) => o.type === 'building' && o.detailing.type === 'detailed' && !o.properties?.isLocked && o.properties?.isVisible !== false;
+    const buildings = this.objects.filter(optimisable);
+    if (!buildings.length) {
+      notify.info(t('There are no buildings with unit plans to optimise.'));
+      return false;
+    }
+    // units of the other buildings count towards the mix but stay unchanged
+    const fixed = computeScenarioStatistics(this.objects.filter((o) => !optimisable(o))).quantities.unitsByType;
+    this.computing = 'building';
+    try {
+      const res = await computeApi.optimizeUnitMix({
+        projectId: this.projectId,
+        buildings: persistable(buildings),
+        targetUnitDistribution: { targetDistribution: target },
+        userProjectDefaults: this.globalInputs,
+        fixedCounts: fixed
+      });
+      if (!res.success) {
+        notify.error(tServer(res.messages?.[0]?.message) || t('The unit mix could not be optimised.'));
+        return false;
+      }
+      if (!res.changedBlocks) {
+        notify.info(t('The unit mix is already as close to the target as the buildings allow ({p} %).', { p: Math.round(res.complianceAfter * 100) }));
+        return true;
+      }
+      const byId = new Map(res.plotraObjects.map((o) => [o.id, o]));
+      this.commit(this.objects.map((o) => byId.get(o.id) ?? o));
+      notify.success(t('Unit mix compliance {a} % → {b} % ({n} building sections changed).', { a: Math.round(res.complianceBefore * 100), b: Math.round(res.complianceAfter * 100), n: res.changedBlocks }));
+      return true;
+    } catch (e) {
+      const err = e as ApiError;
+      if (err.status === Status.RequiresPlanUpgrade) openUpgrade(this.creditTrigger());
+      else notify.error(tServer(err.message));
+      return false;
+    } finally {
+      this.computing = null;
+    }
+  }
+
+  setShowParcels(v: boolean) {
+    this.showParcels = v;
+    storage.set('showParcelBoundaries', v);
+  }
+
+  setTool(t: Tool) {
+    this.tool = t;
+    this.transformMode = 'none';
+  }
+  setBuildingMode(m: BuildingMode) {
+    this.buildingMode = m;
+    storage.set('footprintGeometryMode', m);
+  }
+  setDrawAlignment(a: Alignment) {
+    this.drawAlignment = a;
+    storage.set('drawAlignment', a);
+  }
+}

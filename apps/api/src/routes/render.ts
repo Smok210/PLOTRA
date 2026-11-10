@@ -1,0 +1,146 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { Router } from 'express';
+import { z } from 'zod';
+import type { Ctx } from '../context.js';
+import { PERMISSIONS, fromJson, toJson } from '../db.js';
+import { authOf, requireAuth } from '../lib/auth.js';
+import { chargeCredits, getCredits } from '../lib/credits.js';
+import { getEvaluation } from '../lib/domain.js';
+import { HttpError } from '../lib/errors.js';
+import { nowIso, objectId } from '../lib/ids.js';
+import { isPng } from '../lib/png.js';
+import { requireProject } from '../lib/permissions.js';
+import { objectIdSchema, parse } from '../lib/validate.js';
+
+const renderSchema = z
+  .object({
+    evaluationId: objectIdSchema,
+    style: z.enum(['photorealistic', 'lineAndWash', 'physicalModel', 'collage']).optional(),
+    weather: z.enum(['clear', 'partlyCloudy', 'overcast', 'rain', 'snow']).optional(),
+    timeOfDayMinutes: z.number().int().min(0).max(1439).optional(),
+    dayOfYear: z.number().int().min(0).max(365).optional(),
+    showPeopleAndCars: z.boolean().optional(),
+    backdrop: z.enum(['studio', 'room']).optional(),
+    facadeMaterial: z
+      .enum(['mixed', 'redBrick', 'lightBrick', 'whiteRender', 'woodCladding', 'glassAndSteel', 'zinc', 'concrete'])
+      .optional(),
+    notes: z.string().max(300).optional(),
+    colorCoded: z.string().min(1, 'colorCoded should not be empty'),
+    floorCounts: z.array(z.number().int().min(1)).optional(),
+    buildingFunctions: z.array(z.record(z.unknown())).max(30).optional(),
+    cameraHeadingDeg: z.number().min(0).max(360).optional(),
+    cameraPitchDeg: z.number().min(0).max(90).optional(),
+    cameraHeightM: z.number().min(0).optional(),
+  })
+  .passthrough();
+
+interface RenderRow {
+  id: string;
+  evaluation_id: string;
+  project_id: string;
+  user_id: string;
+  image_path: string;
+  thumbnail_path: string;
+  params: string;
+  created_at: string;
+}
+
+export function renderRouter(ctx: Ctx): Router {
+  const r = Router();
+  r.use('/render', requireAuth(ctx));
+
+  const toJsonRender = (row: RenderRow) => ({
+    _id: row.id,
+    evaluationId: row.evaluation_id,
+    projectId: row.project_id,
+    createdAt: row.created_at,
+    imageUrl: `/api/files/${row.image_path}`,
+    thumbnailUrl: `/api/files/${row.thumbnail_path}`,
+    isPlaceholder: true,
+    ...fromJson<Record<string, unknown>>(row.params, {}),
+  });
+
+  /** Placeholder render: no external AI – stores the colour-coded PNG from the request as the render image. 3 credits. */
+  r.post('/render/image', (req, res) => {
+    const { user } = authOf(req);
+    const body = parse(renderSchema, req.body);
+    const ev = getEvaluation(ctx, body.evaluationId);
+    if (!ev) throw new HttpError(404, 'Scenario not found');
+    requireProject(ctx, user.id, ev.project_id, PERMISSIONS.CREATE_EVALUATION);
+
+    const b64 = body.colorCoded.replace(/^data:image\/[a-z+]+;base64,/i, '');
+    const png = Buffer.from(b64, 'base64');
+    if (!isPng(png)) throw new HttpError(400, 'colorCoded must be a base64 encoded PNG image');
+
+    const hourAgo = new Date(Date.now() - 3600_000).toISOString();
+    const recent = (ctx.db.prepare('SELECT COUNT(*) AS n FROM renders WHERE user_id = ? AND created_at > ?').get(user.id, hourAgo) as { n: number }).n;
+    if (recent >= ctx.cfg.renderLimitPerHour) throw new HttpError(429, 'The render limit has been reached.');
+
+    // pre-check so no file is written when the user is out of credits
+    const credits = getCredits(ctx, user.id);
+    if ((user.plan_type === 'FREE' ? credits.free : credits.license) < ctx.cfg.renderCost) {
+      chargeCredits(ctx, user.id, ctx.cfg.renderCost, 'render', ev.id); // throws 461
+    }
+
+    const id = objectId();
+    const dir = path.posix.join(ev.project_id, 'renders', ev.id, id);
+    const abs = path.join(ctx.cfg.filesDir, dir);
+    fs.mkdirSync(abs, { recursive: true });
+    fs.writeFileSync(path.join(abs, 'render.png'), png);
+    fs.writeFileSync(path.join(abs, 'thumbnail.png'), png);
+
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { colorCoded, evaluationId, ...params } = body;
+    const row: RenderRow = {
+      id,
+      evaluation_id: ev.id,
+      project_id: ev.project_id,
+      user_id: user.id,
+      image_path: `${dir}/render.png`,
+      thumbnail_path: `${dir}/thumbnail.png`,
+      params: toJson(params),
+      created_at: nowIso(),
+    };
+    ctx.db.transaction(() => {
+      chargeCredits(ctx, user.id, ctx.cfg.renderCost, 'render', id);
+      ctx.db
+        .prepare(
+          `INSERT INTO renders (id, evaluation_id, project_id, user_id, image_path, thumbnail_path, params, created_at)
+           VALUES (@id, @evaluation_id, @project_id, @user_id, @image_path, @thumbnail_path, @params, @created_at)`,
+        )
+        .run(row);
+    })();
+    res.json(toJsonRender(row));
+  });
+
+  r.get('/render/evaluation/:evaluationId', (req, res) => {
+    const { user } = authOf(req);
+    const ev = getEvaluation(ctx, req.params.evaluationId);
+    if (!ev) throw new HttpError(404, 'Scenario not found');
+    requireProject(ctx, user.id, ev.project_id);
+    const rows = ctx.db.prepare('SELECT * FROM renders WHERE evaluation_id = ? ORDER BY created_at DESC').all(ev.id) as RenderRow[];
+    res.json(rows.map(toJsonRender));
+  });
+
+  r.delete('/render/evaluation/:evaluationId', (req, res) => {
+    const { user } = authOf(req);
+    const ev = getEvaluation(ctx, req.params.evaluationId);
+    if (!ev) throw new HttpError(404, 'Scenario not found');
+    requireProject(ctx, user.id, ev.project_id, PERMISSIONS.CREATE_EVALUATION);
+    const renderId = typeof req.query.renderId === 'string' ? req.query.renderId : undefined;
+    const rows = (
+      renderId
+        ? ctx.db.prepare('SELECT * FROM renders WHERE evaluation_id = ? AND id = ?').all(ev.id, renderId)
+        : ctx.db.prepare('SELECT * FROM renders WHERE evaluation_id = ?').all(ev.id)
+    ) as RenderRow[];
+    if (renderId && rows.length === 0) throw new HttpError(404, 'Render not found');
+    for (const row of rows) {
+      fs.rmSync(path.join(ctx.cfg.filesDir, path.posix.dirname(row.image_path)), { recursive: true, force: true });
+      ctx.db.prepare('DELETE FROM renders WHERE id = ?').run(row.id);
+    }
+    res.json({ success: true, deletedCount: rows.length });
+  });
+
+  return r;
+}

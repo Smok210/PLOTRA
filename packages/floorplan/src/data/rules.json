@@ -1,0 +1,501 @@
+{
+  "meta": {
+    "version": "1.3.0",
+    "date": "2026-10-31",
+    "context": "Geschosswohnungsbau Sachsen/Mitteleuropa, KNERER UND LANG Dresden",
+    "units": "m, m2, deg (azimuth 0=N, 90=E, 180=S, 270=W)",
+    "doc": "architektur-regelwerk.md",
+    "modes": ["standard", "BF", "R"],
+    "fundingProfiles": ["SN", "BY", "BE2026", "WIEN", "CH", "free"],
+    "statusLegend": {"fact": "durch Quelle belegt", "inference": "Ableitung/Heuristik, kalibrieren", "measured": "durch Messung an Datensätzen gestützt (research/derived, SD v3 bzw. MSD vorläufig); Schwelle bleibt Entwurfsentscheidung"},
+    "changelog": [{"version": "1.3.0", "date": "2026-10-31", "rfc": ["design/rfc/014-phase-e.md"], "summary_de": "Phase E (Nutzerentscheidungen U1–U4 vom 31.10.2026): C-H5 erlaubt die geschlossene Küche nur an Diele/Flur (U1, Varianten kueche-an-diele 2–4 Zi, Status vorlage); neue Entwurfsregeln EV-PASSAGE (lichte Durchgangsbreite 0,90 m, BF/R 1,20 m entlang jedes Erschließungswegs, hart) und EV-FLUR-STICH (kein Flurüberstand > 0,30 m hinter der letzten Tür ohne Zweck) unter `circulation`; Wohnflur-Varianten 3–5 Zi (Flur über Wohnen/Essen, Schlafräume bleiben Endräume, C-H3 mit accessGraph.wohnflur); Verkehrsfläche stärker gewichtet (s_circ 0,13 mit strengerer Kurve, neu s_circ_waste 0,07; übrige Terme × 0,898); s_novelty (nur Auswahl, Gewicht 0); Mixgewicht schwach mit Option „Mix strikt einhalten“ (mixPolicy, U2); Variantenprofile (E4), Organisationsklassen (E3), Referenzmodus-Parameter (U4)."},
+      {"version": "1.2.0", "date": "2026-10-31", "rfc": ["design/rfc/013-vorlagen-erweiterung.md"], "summary_de": "Vorlagenvarianten (unitTemplates.<Zi>.variants, Option „Vorlagenvarianten“, Standard aus): 1 Zi mit separater Küche und 3 Zi mit Gäste-WC (Status vorlage); 4 Zi ohne Nachtflur, mit WC am Flur, mit Wohnen am Flurende und mit Zimmern an der Diele (Status sonderloesung, Abweichungen von Regelwerk C4 ausgewiesen). Schwelle ≥ 15 % Anteil in den DE-normalisierten Schweizer Zugangsgraphen (C-H1–C-H3 bestanden); harte Graphregeln C-H1–C-H9 gelten unverändert. Basisvorlagen unverändert."}, 
+      {"version": "1.1.2", "date": "2026-10-31", "rfc": ["design/rfc/011-nutzeroptionen.md"], "summary_de": "Fixer-Runde 2 Phase B: storage.countFactors.HWR 0,5 → 1,0 mit Abzug der Gerätestellfläche (D1: HWR zählt als Abstellraum); Nischen werden gemessen statt pauschal vom Abstellraumziel abgezogen"}, 
+      {"version": "1.1.1", "date": "2026-10-31", "rfc": ["design/rfc/011-nutzeroptionen.md"], "summary_de": "Fixer-Runde 1 Phase B: Abstellraum-Knoten a in allen Vorlagen optional (RFC 011 §2.4 storageNode; D1 – Option an: Instanzen mit Abstellraum zuerst, ohne nur als Rückfall; Option aus: ohne Abstellraum zuerst); C-S3/C-S6 zurück auf inference (nur MSD-intern gemessen, §6.2 L3 c)"}, 
+      {"version": "1.1.0", "date": "2026-10-30", "rfc": ["design/rfc/010-datensaetze-priors.md", "design/rfc/011-nutzeroptionen.md"], "summary_de": "AP-4 (maxAspect weich/hart, C-S3/C-S5/C-S6 gemessen, C-S4-Ring als Bonus, Preset KalibriertCH, Terme s_size/s_storage) und Büroentscheidungen D1–D4 vom 30.10.2026 (Abstellraum/HWR als Option, Freisitz-Tür kein Durchgang, WC 1,20 m / ≤ 3,8 m², Bad 1,70 m nur Qualitätsziel, Küchenmodi)"}
+    ]
+  },
+
+  "roomTypes": {
+    "WOHNEN":     {"minArea": 14.0, "softMinAreaByRooms": {"2": 16, "3": 16, "4": 18, "5": 20}, "minWidth": 3.0, "targetWidth": 3.5, "maxAspect": 1.6, "maxAspectHard": 2.0, "needsDaylight": true, "zone": "day", "needsShaft": false, "habitable": true, "refs": ["REF-01", "SIZE-04", "REF-03"]},
+    "WOHNKUECHE": {"minArea": 20.0, "minWidth": 3.0, "targetWidth": 3.5, "maxAspect": 1.8, "needsDaylight": true, "zone": "day", "needsShaft": true, "habitable": true, "status": "inference", "refs": ["REF-11"]},
+    "ESSEN":      {"minArea": 2.56, "minWidth": 1.6, "maxAspect": 2.0, "needsDaylight": "preferred", "zone": "day", "needsShaft": false, "habitable": true, "sizeBy": "diningRect", "refs": ["REF-10"]},
+    "KUECHE":     {"minArea": 6.0, "minWidth": 1.8, "minWidthTwoRow": 2.4, "maxAspect": 2.5, "needsDaylight": "preferred", "windowlessRequires": "mechVent+shaft", "zone": "day", "needsShaft": true, "habitable": false, "mustFitTable": [1.6, 1.6], "refs": ["REF-09", "REF-10", "LBO-03", "BF-06"]},
+    "KOCHNISCHE": {"minArea": 3.0, "minWidth": 0.6, "maxAspect": null, "needsDaylight": false, "zone": "day", "needsShaft": true, "habitable": false, "status": "inference"},
+    "SCHLAFEN":   {"persons": 2, "minArea": 14.0, "toleranceArea": 12.6, "minWidth": 2.75, "targetWidth": 3.0, "minWidthBF": 3.9, "maxAspect": 1.6, "maxAspectHard": 1.7, "needsDaylight": true, "zone": "night", "needsShaft": false, "habitable": true, "smokeAlarm": true, "refs": ["SIZE-01", "REF-03", "BF-05"]},
+    "ZIMMER":     {"persons": 1, "minArea": 10.0, "toleranceArea": 9.0, "minWidth": 2.4, "targetWidth": 3.0, "maxAspect": 1.6, "maxAspectHard": 1.9, "needsDaylight": true, "zone": "night", "needsShaft": false, "habitable": true, "smokeAlarm": true, "refs": ["SIZE-01", "REF-01", "EV-05"]},
+    "DIELE":      {"minArea": 3.0, "minWidth": 1.4, "freeRectAtEntrance": [1.4, 1.7], "maxAspect": null, "needsDaylight": false, "zone": "circulation", "needsShaft": false, "habitable": false, "status": "inference", "refs": ["EV-18", "REF-08"]},
+    "FLUR":       {"minArea": 0, "minWidth": 0.9, "minWidthBF": 1.2, "maxAspect": null, "maxUnlitLength": 6.0, "needsDaylight": false, "zone": "circulation", "needsShaft": false, "habitable": false, "refs": ["EV-04", "BF-03", "G13"]},
+    "BAD":        {"minArea": 3.8, "minAreaBF": 4.5, "minWidth": 1.5, "qualityMinWidth": 1.7, "minWidthBF": 2.1, "maxAspect": 2.0, "needsDaylight": false, "zone": "night", "needsShaft": true, "habitable": false, "fixtures": ["WC", "WT", "DUSCHE|WANNE"], "doorSwing": "out|sliding", "status": "inference", "widthNote_de": "D3 (Büro 30.10.2026): 1,70 m ist Qualitätsziel (WBS 2015, CH), keine deutsche Norm – nur Score (s_furn) und Info EV-BAD-170. Harte Mindestbreite 1,50 m = ANNAHME BKG-H (Objekttiefe 0,55–0,60 + Bewegungstiefe 0,75 + Vorwand ≈ 0,15 m, Praxiswerte der zurückgezogenen DIN 18022); BF/R über minWidthBF und DIN 18040-2 (1,20 × 1,20 / 1,50 × 1,50). Größenziel und Deckel aus den SD-v3-Priors (RFC 010), minArea 3,8 m² unverändert (offen, RFC 011 §7)", "refs": ["REF-12", "EV-09", "BF-07", "RFC-011"]},
+    "WC":         {"minArea": 2.0, "minWidth": 1.2, "maxArea": 3.8, "maxAspect": 2.0, "needsDaylight": false, "zone": "service", "needsShaft": true, "habitable": false, "fixtures": ["WC", "WT"], "sizeNote_de": "D3 (Büro 30.10.2026): lichte Breite ≥ 1,20 m (Mindestmaß, darüber optimal); Fläche nie > 3,8 m² (harter Deckel in Generierung und Prüfung EV-WC-MAX). SD v3: p50 1,9 m², p90 2,9–3,9 m²", "refs": ["REF-12", "EV-09", "RFC-011"]},
+    "ABSTELL":    {"minArea": 1.0, "minWidth": 0.6, "maxAspect": null, "needsDaylight": false, "zone": "service", "needsShaft": false, "habitable": false, "variants": ["HWR"], "storageNote_de": "D1 (Büro 30.10.2026): Abstellraum bzw. HWR als Projektoption (Standard an), Ziel je Wohnung 5,0 m² (Option, kein Recht) inkl. Nischen und angerechnetem Keller; Prüfung EV-STORAGE, Regeln unter `storage`", "refs": ["REF-14", "SIZE-03", "RFC-011"]},
+    "FREISITZ":   {"minArea": 5.0, "targetArea": 7.0, "minDepth": 1.4, "targetDepth": 2.0, "maxAspect": null, "needsDaylight": false, "zone": "outdoor", "needsShaft": false, "habitable": false, "woflvFactor": 0.25, "prefer": "loggia", "refs": ["REF-15", "TYP-28", "AREA-01"]},
+    "SCHACHT":    {"minArea": 0.3, "minWidth": 0.4, "needsDaylight": false, "zone": "core", "stackVertically": true, "status": "inference"},
+    "SCHALTZIMMER": {"minArea": 10.0, "minWidth": 2.4, "needsDaylight": true, "zone": "night", "needsShaft": false, "habitable": true, "refs": ["REF-20"]}
+  },
+
+  "dimensions": {
+    "clearHeightMin": 2.40, "clearHeightAttic": 2.30, "clearHeightQuality": 2.60,
+    "windowToFloorMin": 0.125, "windowToFloorTarget": 0.20,
+    "doorClearWidth": {"entrance": 0.90, "interior": 0.80, "interiorR": 0.90, "clearHeight": 2.05},
+    "turningArea": {"standard": [1.2, 1.2], "R": [1.5, 1.5], "entranceDoorShared": [1.5, 1.5], "entranceDoorWBS": [1.4, 1.7]},
+    "circulationPathWidth": 0.90,
+    "furnitureClearance": {"standard": 0.90, "R": 1.50, "bedSides": {"BF": [1.2, 0.9], "R": [1.5, 1.2], "standard": [0.9, 0.7]}},
+    "bed": {"double": [1.8, 2.0], "doubleMin": [1.6, 2.0], "single": [0.9, 2.0], "status": "inference"},
+    "wardrobeDepth": 0.60,
+    "wbsAreaModule14": [[3.40, 4.12], [3.60, 3.89], [3.80, 3.68], [3.00, 4.67]],
+    "wbsModuleFreeWall": 3.00,
+    "kitchenModulesByRooms": {"1": 4.5, "2": 4.5, "3": 5.5, "4": 5.5, "5": 6.5, "6": 6.5, "7": 7.5},
+    "kitchenModuleWidth": 0.60, "kitchenWorkStripDepth": 1.20,
+    "diningRectByRooms": {"1": [1.6, 1.6], "2": [1.6, 2.7], "3": [1.8, 2.7], "4": [2.4, 2.7], "5": [3.0, 2.7], "6": [3.6, 2.7], "7": [4.2, 2.7]},
+    "kitchenDiningMaxCentroidDist": 3.0, "kitchenDiningMinOpening": 1.2,
+    "sanitaryCountByRooms": {"1": 1, "2": 1, "3": 1, "4": 2, "5": 2, "6": 2, "7": 3},
+    "shaftMaxDist": {"WC": 4.0, "sink": 6.0, "status": "inference"},
+    "gridModule": [0.625, 1.25],
+    "adjacencyMinSharedWall": 0.9
+  },
+
+  "storage": {
+    "status": "inference",
+    "ref": "Büroentscheidung D1 (30.10.2026); DD RL Dresden 24.06.2023 Nr. III f, g; WFB 2023 BY (Abstellfläche ≥ 1 m² in der WE, Soll); § 48 Abs. 2 SächsBO / Art. 46 Abs. 2 BayBO (Abstellraum je WE in GK 3–5, ohne m²-Angabe)",
+    "note_de": "Das Ziel (Standard 5,0 m²) ist eine Projektoption (GenInput.options.storage), kein Rechtswert. Gesetzlich ist nur ein ausreichend großer Abstellraum je WE in GK 3–5 verlangt, innerhalb oder außerhalb der WE (state-profiles storageRequirements).",
+    "minInUnitM2": 1.0,
+    "countFactors": {"ABSTELL": 1.0, "HWR": 1.0, "niche": 1.0, "cellar": 1.0},
+    "countFactors_note_de": "HWR zählt mit seiner Fläche abzüglich der Gerätestellfläche (hwr.appliances × hwr.appliance, Standard 2 × 0,60 × 0,60 = 0,72 m²) – Fixer-Runde 2 Phase B: das Büro lässt den Abstellraum „auch als HWR bezeichnen“ (D1); der frühere Faktor 0,5 (ohne Quelle) ließ jede Wohnung mit nur einem HWR das Abstellziel verfehlen. Nischen/Einbauschränke an Dielen-/Flurenden misst gen/detail (storageNiche-Probe).",
+    "niche": {"minDepth": 0.6, "minWidth": 0.6, "maxDepth": 1.0, "where": ["DIELE", "FLUR"], "keepPathWidth": 0.9},
+    "hwr": {"minArea": 2.5, "minWidth": 1.25, "capM2": 8.0, "appliance": [0.6, 0.6], "appliances": 2, "clearDepth": {"standard": 0.9, "BF": 1.2, "R": 1.5}, "shaftMaxDist": 6.0, "note_de": "Waschmaschine + Trockner nebeneinander (je 0,60 × 0,60 m) mit Bewegungstiefe davor; standard 0,90 m wie furnitureClearance (Praxiswert, DIN 18011/18022 zurückgezogen), BF 1,20 m / R 1,50 m nach DIN 18040-2. Wasser/Abwasser: HWR am eigenen Schacht bevorzugt (≤ shaftMaxDist)"},
+    "roomCapM2": 6.0,
+    "warnBelowShare": 0.8
+  },
+
+  "kitchenModes": {
+    "status": "inference",
+    "ref": "Büroentscheidung D4 (30.10.2026); Referenz: Schweizer Grundrisse mit abtrennbarer Küchennische (SD v3: Küche–Wohnen offen 36–52 %, Tür 16–22 %, BERICHT-priors §4); DD RL III e",
+    "modes": {
+      "auto": {"label_de": "gemischt/automatisch", "kitchenEdge": "open|door", "mergeAllowed": true},
+      "wohnkueche": {"label_de": "Wohnküche (abtrennbar)", "kitchenEdge": "open", "mergeAllowed": true, "requiresSeparableBay": true},
+      "geschlossen": {"label_de": "geschlossene Küche", "kitchenEdge": "door", "mergeAllowed": false}
+    },
+    "bay": {"minOpening": 1.2, "maxOpening": 2.5, "minArea": 6.0, "ownWindow": "preferred", "runInBay": true, "note_de": "Küchennische als klar begrenzte Zone neben Essen: eigene Fenster bevorzugt, Küchenzeile in Modullänge (dimensions.kitchenModulesByRooms) an den Wänden der Nische, Öffnung 1,20–2,50 m (≥ kitchenDiningMinOpening; schließbar durch Wand mit Tür/Schiebetür). Nach dem Schließen ≥ 6,0 m² (= KUECHE.minArea)"},
+    "closed": {"needsDaylight": true, "minArea": 6.0, "doorTo": ["DIELE", "FLUR", "ESSEN", "WOHNEN"]},
+    "kochnischeFromRoomsBelow": 2
+  },
+
+  "unitSizes": {
+    "defaultTarget": {"1": [35, 45, 42], "2": [50, 60, 56], "3": [65, 75, 72], "4": [80, 90, 85], "5": [90, 100, 95]},
+    "personsByRooms": {"1": 1, "2": 2, "3": 3, "4": 4, "5": 5},
+    "caps": {
+      "SN": {"byPersons": {"1": 45, "2": 60, "3": 75, "4": 85}, "perExtraPerson": 10, "wheelchairUncapped": true},
+      "BY": {"min": 35, "byRoomsPersons": {"1-1": 40, "2-1": 50, "2-2": 55, "3-2": 65, "3-3": 75, "3-4": 75, "4-4": 90}, "perExtraPerson": 15, "wheelchairExtra": 15, "extraStorage": 6, "extraFreisitz": 6},
+      "BE2026": {"byRooms": {"1": 42.5, "2": 56.5, "3": 72.5, "4": 84.5, "5": 95.5}, "balconyInsideCap": true},
+      "WIEN": {"byRooms": {"1": 40, "2": 55, "3": 70, "4": 85, "5": 100}, "projectMeanMax": 65, "nutzflaecheRange": [22, 150]},
+      "CH": {"minByRooms": {"1": 30, "2": 45, "3": 60, "4": 80, "5": 100, "6": 120, "7": 140}},
+      "free": {}
+    },
+    "bandTolerance": 0.15,
+    "areaPerPersonFlag": 35
+  },
+
+  "unitTemplates": {
+    "1Zi": {
+      "persons": 1, "area": [35, 45, 42],
+      "rooms": ["EXT", "DIELE", "WOHNEN", "KOCHNISCHE", "BAD", "ABSTELL", "FREISITZ"],
+      "accessGraph": {
+        "nodes": [{"id": "ext", "type": "EXT"}, {"id": "d", "type": "DIELE", "optional": "niche"}, {"id": "w", "type": "WOHNEN", "minArea": 20, "note": "Wohn-Schlafraum"}, {"id": "k", "type": "KOCHNISCHE", "inside": "w"}, {"id": "b", "type": "BAD"}, {"id": "a", "type": "ABSTELL", "optional": true, "note": "D1 (RFC 011 §2.4): Graphknoten optional – Instanzen ohne Abstellraum sind der nachrangige Rückfall (Option an) bzw. die erste Wahl (Option aus); im Raumprogramm `rooms` (DE-Skalierung) bleibt ABSTELL, weil die Option standardmäßig an ist"}, {"id": "f", "type": "FREISITZ"}],
+        "edges": [
+          {"a": "ext", "b": "d", "kind": "door", "required": true},
+          {"a": "d", "b": "w", "kind": "door|open", "required": true},
+          {"a": "d", "b": "b", "kind": "door", "required": true},
+          {"a": "d", "b": "a", "kind": "door|open", "required": false},
+          {"a": "w", "b": "f", "kind": "door", "required": true},
+          {"a": "b", "b": "SCHACHT", "kind": "adj", "required": true},
+          {"a": "k", "b": "SCHACHT", "kind": "adj", "required": true}
+        ],
+        "forbidden": [["EXT", "BAD"], ["EXT", "WC"], ["KUECHE", "BAD"], ["KOCHNISCHE", "BAD"]],
+        "maxDepth": 3,
+        "maxDepthByType": {"DIELE": 1, "WOHNEN": 2, "BAD": 2, "FREISITZ": 3}
+      },
+      "variants": {
+        "kueche": {
+          "label_de": "1 Zi mit separater Küche",
+          "status": "vorlage",
+          "deviations_de": [],
+          "note_de": "Küche als eigener Raum statt Kochnische im Wohn-Schlafraum: Zugang von der Diele (Tür) oder vom Wohnraum (Tür oder offen), auch beides (kleiner Ring). Pflichtfläche des Wohn-Schlafraums (≥ 20 m²) bleibt.",
+          "evidence": {"source": "SD v3 3.0.0 + 3C-SD 1.0 (CC BY 4.0), DE-normalisierte Zugangsgraphen (Mining-Konfiguration 4, N1–N9), Profil SN", "n": 580, "nTotal": 790, "share": 0.734, "basis_de": "1-Zi-Wohnungen, die C-H1–C-H3 bestehen: Anteil mit eigener Küche (KUECHE, keine KOCHNISCHE); Zugang Diele 29 %, nur Wohnraum 34 %"},
+          "patch": {
+            "removeNodes": ["k"],
+            "addNodes": [{"id": "k", "type": "KUECHE", "note": "RFC 013: separate Küche (Variante kueche)"}],
+            "addEdges": [
+              {"a": "d", "b": "k", "kind": "door", "required": false},
+              {"a": "w", "b": "k", "kind": "door|open", "required": false},
+              {"a": "k", "b": "SCHACHT", "kind": "adj", "required": true}
+            ],
+            "maxDepthByType": {"KUECHE": 3}
+          }
+        }
+      }
+    },
+    "2Zi": {
+      "persons": 2, "area": [50, 60, 56],
+      "rooms": ["EXT", "DIELE", "WOHNEN", "ESSEN", "KUECHE", "SCHLAFEN", "BAD", "ABSTELL", "FREISITZ"],
+      "accessGraph": {
+        "nodes": [{"id": "ext", "type": "EXT"}, {"id": "d", "type": "DIELE"}, {"id": "w", "type": "WOHNEN"}, {"id": "e", "type": "ESSEN", "mayMergeWith": "w"}, {"id": "k", "type": "KUECHE", "mayMergeWith": "e"}, {"id": "s", "type": "SCHLAFEN"}, {"id": "b", "type": "BAD"}, {"id": "a", "type": "ABSTELL", "optional": true, "note": "D1 (RFC 011 §2.4): Graphknoten optional – Instanzen ohne Abstellraum sind der nachrangige Rückfall (Option an) bzw. die erste Wahl (Option aus); im Raumprogramm `rooms` (DE-Skalierung) bleibt ABSTELL, weil die Option standardmäßig an ist"}, {"id": "f", "type": "FREISITZ"}],
+        "edges": [
+          {"a": "ext", "b": "d", "kind": "door", "required": true},
+          {"a": "d", "b": "w", "kind": "door|open", "required": true},
+          {"a": "d", "b": "s", "kind": "door", "required": true},
+          {"a": "d", "b": "b", "kind": "door", "required": true},
+          {"a": "k", "b": "e", "kind": "open|door", "required": true},
+          {"a": "e", "b": "w", "kind": "open", "required": true},
+          {"a": "d", "b": "k", "kind": "door", "required": false, "alternativeTo": "k-via-w"},
+          {"a": "d", "b": "a", "kind": "door|open", "required": false},
+          {"a": "w", "b": "f", "kind": "door", "required": true},
+          {"a": "b", "b": "SCHACHT", "kind": "adj", "required": true},
+          {"a": "k", "b": "SCHACHT", "kind": "adj", "required": true}
+        ],
+        "forbidden": [["EXT", "BAD"], ["EXT", "WC"], ["EXT", "SCHLAFEN"], ["WOHNEN", "SCHLAFEN"], ["KUECHE", "BAD"], ["KUECHE", "WC"], ["KUECHE", "SCHLAFEN"]],
+        "maxDepth": 3,
+        "maxDepthByType": {"DIELE": 1, "WOHNEN": 2, "ESSEN": 3, "KUECHE": 3, "SCHLAFEN": 2, "BAD": 2, "FREISITZ": 3},
+        "minDepthByType": {"SCHLAFEN": 2}
+      },
+      "variants": {
+        "kueche-an-diele": {
+          "label_de": "2 Zi mit geschlossener Küche an der Diele",
+          "status": "vorlage",
+          "deviations_de": [],
+          "note_de": "Küche als eigener Raum mit Tür zur Diele, ohne direkte Verbindung zu Essen/Wohnen; der Essplatz liegt am Wohnen. Normale Lösung nach Nutzerentscheidung U1 (C-H5 seit 1.3.0). Der direkte Küche–Essen-Bezug bleibt als Bonus C-S10 im Score.",
+          "evidence": {"source": "SD v3 3.0.0 + 3C-SD 1.0 (CC BY 4.0), DE-normalisierte Zugangsgraphen (Mining-Konfiguration 4, N1–N9), Profil SN", "n": 846, "nTotal": 1864, "share": 0.454, "basis_de": "2-Zi-Wohnungen, die C-H1–C-H3 bestehen: Anteil mit Küche nur von der Diele (kein Bezug zu Essen/Wohnen), RFC 013 §3"},
+          "decision_de": "U1 (31.10.2026): Küche nur von der Diele ist eine normale, zulässige Lösung (keine Sonderlösung).",
+          "patch": {"removeNodes": ["k"], "addNodes": [{"id": "k", "type": "KUECHE"}], "addEdges": [{"a": "d", "b": "k", "kind": "door", "required": true}, {"a": "k", "b": "SCHACHT", "kind": "adj", "required": true}]}
+        }
+      }
+    },
+    "3Zi": {
+      "persons": 3, "area": [65, 75, 72],
+      "rooms": ["EXT", "DIELE", "FLUR?", "WOHNEN", "ESSEN", "KUECHE", "SCHLAFEN", "ZIMMER", "BAD", "ABSTELL", "FREISITZ"],
+      "accessGraph": {
+        "nodes": [{"id": "ext", "type": "EXT"}, {"id": "d", "type": "DIELE"}, {"id": "fl", "type": "FLUR", "optional": true}, {"id": "w", "type": "WOHNEN"}, {"id": "e", "type": "ESSEN", "mayMergeWith": "w"}, {"id": "k", "type": "KUECHE", "mayMergeWith": "e"}, {"id": "s", "type": "SCHLAFEN"}, {"id": "z1", "type": "ZIMMER"}, {"id": "b", "type": "BAD"}, {"id": "a", "type": "ABSTELL", "optional": true, "note": "D1 (RFC 011 §2.4): Graphknoten optional – Instanzen ohne Abstellraum sind der nachrangige Rückfall (Option an) bzw. die erste Wahl (Option aus); im Raumprogramm `rooms` (DE-Skalierung) bleibt ABSTELL, weil die Option standardmäßig an ist"}, {"id": "f", "type": "FREISITZ"}],
+        "edges": [
+          {"a": "ext", "b": "d", "kind": "door", "required": true},
+          {"a": "d", "b": "w", "kind": "door|open", "required": true},
+          {"a": "d|fl", "b": "s", "kind": "door", "required": true},
+          {"a": "d|fl", "b": "z1", "kind": "door", "required": true},
+          {"a": "d|fl", "b": "b", "kind": "door", "required": true},
+          {"a": "d", "b": "fl", "kind": "open", "required": false},
+          {"a": "k", "b": "e", "kind": "open|door", "required": true},
+          {"a": "e", "b": "w", "kind": "open", "required": true},
+          {"a": "d", "b": "k", "kind": "door", "required": false, "softRing": "d-k-e-w-d"},
+          {"a": "d", "b": "a", "kind": "door|open", "required": false},
+          {"a": "w", "b": "f", "kind": "door", "required": true},
+          {"a": "b", "b": "SCHACHT", "kind": "adj", "required": true},
+          {"a": "k", "b": "SCHACHT", "kind": "adj", "required": true}
+        ],
+        "forbidden": [["EXT", "BAD"], ["EXT", "WC"], ["EXT", "SCHLAFEN"], ["EXT", "ZIMMER"], ["WOHNEN", "SCHLAFEN"], ["WOHNEN", "ZIMMER"], ["ZIMMER", "SCHLAFEN"], ["ZIMMER", "ZIMMER"], ["KUECHE", "BAD"], ["KUECHE", "WC"]],
+        "maxDepth": 3,
+        "maxDepthByType": {"DIELE": 1, "FLUR": 2, "WOHNEN": 2, "SCHLAFEN": 3, "ZIMMER": 3, "BAD": 3},
+        "minDepthByType": {"SCHLAFEN": 2, "ZIMMER": 2},
+        "softRings": {"day": 1, "night": 0}
+      },
+      "variants": {
+        "gaeste-wc": {
+          "label_de": "3 Zi mit Gäste-WC",
+          "status": "vorlage",
+          "deviations_de": [],
+          "note_de": "Zusätzliches WC an der Diele (Tageszone, Tiefe 2) wie in der 4-Zi-Vorlage; WC am Schacht. Die Wohnungen mit Gäste-WC sind in den Daten im Median rund 7 m² größer (p50 80,7 statt 73,8 m² Nettofläche).",
+          "evidence": {"source": "SD v3 3.0.0 + 3C-SD 1.0 (CC BY 4.0), DE-normalisierte Zugangsgraphen (Mining-Konfiguration 4, N1–N9), Profil SN", "n": 1392, "nTotal": 4494, "share": 0.31, "basis_de": "3-Zi-Wohnungen, die C-H1–C-H3 bestehen: Anteil mit WC an der Diele (WC am Flur nur 1,9 %, daher kein Flur-Endpunkt)"},
+          "patch": {
+            "addNodes": [{"id": "wc", "type": "WC"}],
+            "addEdges": [
+              {"a": "d", "b": "wc", "kind": "door", "required": true},
+              {"a": "wc", "b": "SCHACHT", "kind": "adj", "required": true}
+            ],
+            "maxDepthByType": {"WC": 2}
+          }
+        },
+        "kueche-an-diele": {
+          "label_de": "3 Zi mit geschlossener Küche an der Diele",
+          "status": "vorlage",
+          "deviations_de": [],
+          "note_de": "Küche als eigener Raum mit Tür zur Diele, ohne direkte Verbindung zu Essen/Wohnen; der Essplatz liegt am Wohnen. Normale Lösung nach Nutzerentscheidung U1 (C-H5 seit 1.3.0). Der direkte Küche–Essen-Bezug bleibt als Bonus C-S10 im Score.",
+          "evidence": {"source": "SD v3 3.0.0 + 3C-SD 1.0 (CC BY 4.0), DE-normalisierte Zugangsgraphen (Mining-Konfiguration 4, N1–N9), Profil SN", "n": 1955, "nTotal": 4494, "share": 0.435, "basis_de": "3-Zi-Wohnungen, die C-H1–C-H3 bestehen: Anteil mit Küche nur von der Diele (kein Bezug zu Essen/Wohnen), RFC 013 §3"},
+          "decision_de": "U1 (31.10.2026): Küche nur von der Diele ist eine normale, zulässige Lösung (keine Sonderlösung).",
+          "patch": {"removeNodes": ["k"], "addNodes": [{"id": "k", "type": "KUECHE"}], "addEdges": [{"a": "d", "b": "k", "kind": "door", "required": true}, {"a": "k", "b": "SCHACHT", "kind": "adj", "required": true}]}
+        },
+        "wohnflur": {
+          "label_de": "3 Zi mit Wohnflur (Stichflur hinter Wohnen/Essen)",
+          "status": "vorlage",
+          "deviations_de": [],
+          "note_de": "Wohnen/Essen bzw. Wohnküche ist Verteiler (Durchgang im Tagbereich, „Wohnflur“/„Essdiele“); ein kurzer Stichflur endet an der letzten Tür und erschließt die Schlafräume, die Endräume bleiben (C-H3). Spart Verkehrsfläche gegenüber Diele + langem Nachtflur (U3b). Bei funding.throughLivingFromRooms bzw. bedroomsSanitaryViaCorridor = soll meldet der Prüfbericht eine Warnung.",
+          "evidence": {"source": "SD v3 3.0.0 + 3C-SD 1.0 (CC BY 4.0), DE-normalisierte Zugangsgraphen (Mining-Konfiguration 4, N1–N9), Profil SN", "n": 506, "nTotal": 5623, "share": 0.09, "basis_de": "3-Zi-Wohnungen mit Eingang über Diele/Flur (C-H1) und Schlafräumen mit Türgrad 1: Anteil, deren FLUR nur über einen Tagraum erreichbar ist und deren Schlafräume nicht am Tagraum liegen (Messung RFC 014 §4.3)"},
+          "decision_de": "U3 (31.10.2026): Wohnküche/Essbereich darf Verteiler sein (Durchgang im Tagbereich); Schlafräume bleiben Endräume. Aufnahme unabhängig von der 15-%-Schwelle (RFC 013).",
+          "patch": {"removeEdges": [{"a": "d|fl", "b": "s"}, {"a": "d|fl", "b": "z1"}], "removeNodes": ["fl"], "addNodes": [{"id": "fl", "type": "FLUR"}], "addEdges": [{"a": "e|w", "b": "fl", "kind": "door|open", "required": true}, {"a": "fl", "b": "s", "kind": "door", "required": true}, {"a": "fl", "b": "z1", "kind": "door", "required": true}], "maxDepth": 5, "maxDepthByType": {"FLUR": 4, "SCHLAFEN": 5, "ZIMMER": 5}, "wohnflur": true}
+        }
+      }
+    },
+    "4Zi": {
+      "persons": 4, "area": [80, 90, 85],
+      "rooms": ["EXT", "DIELE", "FLUR", "WOHNEN", "ESSEN", "KUECHE", "SCHLAFEN", "ZIMMER", "ZIMMER", "BAD", "WC", "ABSTELL", "FREISITZ"],
+      "accessGraph": {
+        "nodes": [{"id": "ext", "type": "EXT"}, {"id": "d", "type": "DIELE"}, {"id": "fl", "type": "FLUR"}, {"id": "w", "type": "WOHNEN"}, {"id": "e", "type": "ESSEN", "mayMergeWith": "w"}, {"id": "k", "type": "KUECHE", "mayMergeWith": "e"}, {"id": "s", "type": "SCHLAFEN"}, {"id": "z1", "type": "ZIMMER"}, {"id": "z2", "type": "ZIMMER"}, {"id": "b", "type": "BAD"}, {"id": "wc", "type": "WC"}, {"id": "a", "type": "ABSTELL", "optional": true, "note": "D1 (RFC 011 §2.4): Graphknoten optional – Instanzen ohne Abstellraum sind der nachrangige Rückfall (Option an) bzw. die erste Wahl (Option aus); im Raumprogramm `rooms` (DE-Skalierung) bleibt ABSTELL, weil die Option standardmäßig an ist"}, {"id": "f", "type": "FREISITZ"}],
+        "edges": [
+          {"a": "ext", "b": "d", "kind": "door", "required": true},
+          {"a": "d", "b": "w", "kind": "door|open", "required": true},
+          {"a": "d", "b": "fl", "kind": "open|door", "required": true},
+          {"a": "d", "b": "wc", "kind": "door", "required": true},
+          {"a": "fl", "b": "s", "kind": "door", "required": true},
+          {"a": "fl", "b": "z1", "kind": "door", "required": true},
+          {"a": "fl", "b": "z2", "kind": "door", "required": true},
+          {"a": "fl", "b": "b", "kind": "door", "required": true},
+          {"a": "k", "b": "e", "kind": "open|door", "required": true},
+          {"a": "e", "b": "w", "kind": "open", "required": true},
+          {"a": "d", "b": "k", "kind": "door", "required": false, "softRing": "d-k-e-w-d"},
+          {"a": "d|fl", "b": "a", "kind": "door", "required": true},
+          {"a": "w", "b": "f", "kind": "door", "required": true},
+          {"a": "b", "b": "SCHACHT", "kind": "adj", "required": true},
+          {"a": "wc", "b": "SCHACHT", "kind": "adj", "required": true},
+          {"a": "k", "b": "SCHACHT", "kind": "adj", "required": true}
+        ],
+        "forbidden": [["EXT", "BAD"], ["EXT", "WC"], ["EXT", "SCHLAFEN"], ["EXT", "ZIMMER"], ["WOHNEN", "SCHLAFEN"], ["WOHNEN", "ZIMMER"], ["ZIMMER", "SCHLAFEN"], ["ZIMMER", "ZIMMER"], ["KUECHE", "BAD"], ["KUECHE", "WC"]],
+        "maxDepth": 3,
+        "maxDepthByType": {"DIELE": 1, "FLUR": 2, "WOHNEN": 2, "WC": 2, "SCHLAFEN": 3, "ZIMMER": 3, "BAD": 3},
+        "minDepthByType": {"SCHLAFEN": 2, "ZIMMER": 2},
+        "softRings": {"day": 1, "night": 0}
+      },
+      "variants": {
+        "ohne-flur": {
+          "label_de": "4 Zi ohne Nachtflur (Dielenwohnung)",
+          "status": "sonderloesung",
+          "deviations_de": ["kein Nachtflur: Schlafräume, Bad und WC liegen an der Diele (Regelwerk C4, 4 Zi: FLUR als Nachtflur)"],
+          "note_de": "Kompakte Diele als einziger Verkehrsraum; Tag/Nacht-Zonierung (C-S2) und Kontrolle (C-S3) bewertet weiterhin der Score.",
+          "evidence": {"source": "SD v3 3.0.0 + 3C-SD 1.0 (CC BY 4.0), DE-normalisierte Zugangsgraphen (Mining-Konfiguration 4, N1–N9), Profil SN", "n": 480, "nTotal": 2546, "share": 0.189, "basis_de": "4-Zi-Wohnungen, die C-H1–C-H3 bestehen: Anteil ohne FLUR nach DE-Normalisierung N6"},
+          "patch": {
+            "removeNodes": ["fl"],
+            "addEdges": [
+              {"a": "d", "b": "s", "kind": "door", "required": true},
+              {"a": "d", "b": "z1", "kind": "door", "required": true},
+              {"a": "d", "b": "z2", "kind": "door", "required": true},
+              {"a": "d", "b": "b", "kind": "door", "required": true}
+            ]
+          }
+        },
+        "wc-am-flur": {
+          "label_de": "4 Zi mit WC am Flur",
+          "status": "sonderloesung",
+          "deviations_de": ["Gäste-WC am Flur in Tiefe 3 statt an der Diele (Regelwerk C4: Gäste-WC depth ≤ 2)"],
+          "evidence": {"source": "SD v3 3.0.0 + 3C-SD 1.0 (CC BY 4.0), DE-normalisierte Zugangsgraphen (Mining-Konfiguration 4, N1–N9), Profil SN", "n": 862, "nTotal": 2546, "share": 0.339, "basis_de": "4-Zi-Wohnungen, die C-H1–C-H3 bestehen: Anteil mit WC nur am Flur (WC an der Diele 33,4 %)"},
+          "patch": {
+            "removeEdges": [{"a": "d", "b": "wc"}],
+            "addEdges": [
+              {"a": "fl", "b": "wc", "kind": "door", "required": true}
+            ],
+            "maxDepthByType": {"WC": 3}
+          }
+        },
+        "wohnen-am-flur": {
+          "label_de": "4 Zi mit Wohnen am Flurende",
+          "status": "sonderloesung",
+          "deviations_de": ["Wohnen über den Flur in Tiefe 3 statt an der Diele (Regelwerk C4: WOHNEN depth ≤ 2)", "Wohnungstiefe 4 statt 3 (Freisitz, Essen bzw. Küche in Tiefe 4)", "Gäste-WC wahlweise am Flur in Tiefe 3 (Regelwerk C4: depth ≤ 2)"],
+          "note_de": "Durchgehende Erschließungsachse Diele → Flur → Wohnen (häufige Schweizer Typologie); Küche wahlweise von Diele oder Flur (Tagesring), WC an Diele oder Flur (Anteil bei Wohnen am Flur: 25 % bzw. 44 %).",
+          "evidence": {"source": "SD v3 3.0.0 + 3C-SD 1.0 (CC BY 4.0), DE-normalisierte Zugangsgraphen (Mining-Konfiguration 4, N1–N9), Profil SN", "n": 1093, "nTotal": 2546, "share": 0.429, "basis_de": "4-Zi-Wohnungen, die C-H1–C-H3 bestehen: Anteil mit Wohnraum nur am Flur"},
+          "patch": {
+            "removeEdges": [{"a": "d", "b": "w"}, {"a": "d", "b": "k"}, {"a": "d", "b": "wc"}],
+            "addEdges": [
+              {"a": "fl", "b": "w", "kind": "door|open", "required": true},
+              {"a": "d|fl", "b": "k", "kind": "door", "required": false, "softRing": "fl-k-e-w-fl"},
+              {"a": "d|fl", "b": "wc", "kind": "door", "required": true}
+            ],
+            "maxDepth": 4,
+            "maxDepthByType": {"WOHNEN": 3, "WC": 3}
+          }
+        },
+        "zimmer-an-diele": {
+          "label_de": "4 Zi mit Zimmern an der Diele",
+          "status": "sonderloesung",
+          "deviations_de": ["Schlafzimmer bzw. Zimmer wahlweise an der Diele statt am Nachtflur (Regelwerk C4, 4 Zi: FLUR–{SCHLAFEN, ZIMMER, ZIMMER, BAD})"],
+          "note_de": "Bad bleibt am Flur (der Flur erschließt immer mindestens das Bad); Tiefe der Zimmer 2 (minDepth 2 bleibt).",
+          "evidence": {"source": "SD v3 3.0.0 + 3C-SD 1.0 (CC BY 4.0), DE-normalisierte Zugangsgraphen (Mining-Konfiguration 4, N1–N9), Profil SN", "n": 1044, "nTotal": 2546, "share": 0.41, "basis_de": "4-Zi-Wohnungen, die C-H1–C-H3 bestehen: Anteil mit Flur und mindestens einem Schlafraum nur an der Diele"},
+          "patch": {
+            "removeEdges": [{"a": "fl", "b": "s"}, {"a": "fl", "b": "z1"}, {"a": "fl", "b": "z2"}],
+            "addEdges": [
+              {"a": "d|fl", "b": "s", "kind": "door", "required": true},
+              {"a": "d|fl", "b": "z1", "kind": "door", "required": true},
+              {"a": "d|fl", "b": "z2", "kind": "door", "required": true}
+            ]
+          }
+        },
+        "kueche-an-diele": {
+          "label_de": "4 Zi mit geschlossener Küche an der Diele",
+          "status": "vorlage",
+          "deviations_de": [],
+          "note_de": "Küche als eigener Raum mit Tür zur Diele, ohne direkte Verbindung zu Essen/Wohnen; der Essplatz liegt am Wohnen. Normale Lösung nach Nutzerentscheidung U1 (C-H5 seit 1.3.0). Der direkte Küche–Essen-Bezug bleibt als Bonus C-S10 im Score.",
+          "evidence": {"source": "SD v3 3.0.0 + 3C-SD 1.0 (CC BY 4.0), DE-normalisierte Zugangsgraphen (Mining-Konfiguration 4, N1–N9), Profil SN", "n": 678, "nTotal": 2546, "share": 0.266, "basis_de": "4-Zi-Wohnungen, die C-H1–C-H3 bestehen: Anteil mit Küche nur von der Diele (kein Bezug zu Essen/Wohnen), RFC 013 §3"},
+          "decision_de": "U1 (31.10.2026): Küche nur von der Diele ist eine normale, zulässige Lösung (keine Sonderlösung).",
+          "patch": {"removeNodes": ["k"], "addNodes": [{"id": "k", "type": "KUECHE"}], "addEdges": [{"a": "d", "b": "k", "kind": "door", "required": true}, {"a": "k", "b": "SCHACHT", "kind": "adj", "required": true}]}
+        },
+        "wohnflur": {
+          "label_de": "4 Zi mit Wohnflur (Stichflur hinter Wohnen/Essen)",
+          "status": "vorlage",
+          "deviations_de": [],
+          "note_de": "Wohnen/Essen bzw. Wohnküche ist Verteiler (Durchgang im Tagbereich, „Wohnflur“/„Essdiele“); ein kurzer Stichflur endet an der letzten Tür und erschließt die Schlafräume, die Endräume bleiben (C-H3). Spart Verkehrsfläche gegenüber Diele + langem Nachtflur (U3b). Bei funding.throughLivingFromRooms bzw. bedroomsSanitaryViaCorridor = soll meldet der Prüfbericht eine Warnung.",
+          "evidence": {"source": "SD v3 3.0.0 + 3C-SD 1.0 (CC BY 4.0), DE-normalisierte Zugangsgraphen (Mining-Konfiguration 4, N1–N9), Profil SN", "n": 450, "nTotal": 3594, "share": 0.125, "basis_de": "4-Zi-Wohnungen mit Eingang über Diele/Flur (C-H1) und Schlafräumen mit Türgrad 1: Anteil, deren FLUR nur über einen Tagraum erreichbar ist und deren Schlafräume nicht am Tagraum liegen (Messung RFC 014 §4.3)"},
+          "decision_de": "U3 (31.10.2026): Wohnküche/Essbereich darf Verteiler sein (Durchgang im Tagbereich); Schlafräume bleiben Endräume. Aufnahme unabhängig von der 15-%-Schwelle (RFC 013).",
+          "patch": {"removeEdges": [{"a": "d", "b": "fl"}], "addEdges": [{"a": "e|w", "b": "fl", "kind": "door|open", "required": true}], "maxDepth": 5, "maxDepthByType": {"FLUR": 4, "SCHLAFEN": 5, "ZIMMER": 5, "BAD": 5}, "wohnflur": true}
+        }
+      }
+    },
+    "5Zi": {
+      "persons": 5, "area": [90, 100, 95],
+      "rooms": ["EXT", "DIELE", "FLUR", "WOHNEN", "ESSEN", "KUECHE", "SCHLAFEN", "ZIMMER", "ZIMMER", "ZIMMER", "BAD", "WC", "BAD2?", "ABSTELL", "FREISITZ"],
+      "accessGraph": {
+        "nodes": [{"id": "ext", "type": "EXT"}, {"id": "d", "type": "DIELE"}, {"id": "fl", "type": "FLUR"}, {"id": "w", "type": "WOHNEN"}, {"id": "e", "type": "ESSEN"}, {"id": "k", "type": "KUECHE", "mayMergeWith": "e"}, {"id": "s", "type": "SCHLAFEN"}, {"id": "z1", "type": "ZIMMER"}, {"id": "z2", "type": "ZIMMER"}, {"id": "z3", "type": "ZIMMER"}, {"id": "b", "type": "BAD"}, {"id": "wc", "type": "WC"}, {"id": "b2", "type": "BAD", "optional": true, "ensuiteOf": "s"}, {"id": "a", "type": "ABSTELL", "optional": true, "note": "D1 (RFC 011 §2.4): Graphknoten optional – Instanzen ohne Abstellraum sind der nachrangige Rückfall (Option an) bzw. die erste Wahl (Option aus); im Raumprogramm `rooms` (DE-Skalierung) bleibt ABSTELL, weil die Option standardmäßig an ist"}, {"id": "f", "type": "FREISITZ"}],
+        "edges": [
+          {"a": "ext", "b": "d", "kind": "door", "required": true},
+          {"a": "d", "b": "w", "kind": "door|open", "required": true},
+          {"a": "d", "b": "fl", "kind": "open|door", "required": true},
+          {"a": "d", "b": "wc", "kind": "door", "required": true},
+          {"a": "fl", "b": "s", "kind": "door", "required": true},
+          {"a": "fl", "b": "z1", "kind": "door", "required": true},
+          {"a": "fl", "b": "z2", "kind": "door", "required": true},
+          {"a": "fl", "b": "z3", "kind": "door", "required": true},
+          {"a": "fl", "b": "b", "kind": "door", "required": true},
+          {"a": "s", "b": "b2", "kind": "door", "required": false},
+          {"a": "k", "b": "e", "kind": "open|door", "required": true},
+          {"a": "e", "b": "w", "kind": "open", "required": true},
+          {"a": "d", "b": "k", "kind": "door", "required": false, "softRing": "d-k-e-w-d"},
+          {"a": "d|fl", "b": "a", "kind": "door", "required": true},
+          {"a": "w", "b": "f", "kind": "door", "required": true},
+          {"a": "b", "b": "SCHACHT", "kind": "adj", "required": true},
+          {"a": "wc", "b": "SCHACHT", "kind": "adj", "required": true},
+          {"a": "k", "b": "SCHACHT", "kind": "adj", "required": true}
+        ],
+        "forbidden": [["EXT", "BAD"], ["EXT", "WC"], ["EXT", "SCHLAFEN"], ["EXT", "ZIMMER"], ["WOHNEN", "SCHLAFEN"], ["WOHNEN", "ZIMMER"], ["ZIMMER", "SCHLAFEN"], ["ZIMMER", "ZIMMER"], ["KUECHE", "BAD"], ["KUECHE", "WC"]],
+        "maxDepth": 4,
+        "maxDepthByType": {"DIELE": 1, "FLUR": 2, "WOHNEN": 2, "WC": 2, "SCHLAFEN": 3, "ZIMMER": 3, "BAD": 4},
+        "minDepthByType": {"SCHLAFEN": 2, "ZIMMER": 2},
+        "softRings": {"day": 1, "night": 0}
+      },
+      "variants": {
+        "wohnflur": {
+          "label_de": "5 Zi mit Wohnflur (Stichflur hinter Wohnen/Essen)",
+          "status": "vorlage",
+          "deviations_de": [],
+          "note_de": "Wohnen/Essen bzw. Wohnküche ist Verteiler (Durchgang im Tagbereich, „Wohnflur“/„Essdiele“); ein kurzer Stichflur endet an der letzten Tür und erschließt die Schlafräume, die Endräume bleiben (C-H3). Spart Verkehrsfläche gegenüber Diele + langem Nachtflur (U3b). Bei funding.throughLivingFromRooms bzw. bedroomsSanitaryViaCorridor = soll meldet der Prüfbericht eine Warnung.",
+          "evidence": {"source": "SD v3 3.0.0 + 3C-SD 1.0 (CC BY 4.0), DE-normalisierte Zugangsgraphen (Mining-Konfiguration 4, N1–N9), Profil SN", "n": 63, "nTotal": 459, "share": 0.137, "basis_de": "5-Zi-Wohnungen mit Eingang über Diele/Flur (C-H1) und Schlafräumen mit Türgrad 1: Anteil, deren FLUR nur über einen Tagraum erreichbar ist und deren Schlafräume nicht am Tagraum liegen (Messung RFC 014 §4.3)"},
+          "decision_de": "U3 (31.10.2026): Wohnküche/Essbereich darf Verteiler sein (Durchgang im Tagbereich); Schlafräume bleiben Endräume. Aufnahme unabhängig von der 15-%-Schwelle (RFC 013).",
+          "patch": {"removeEdges": [{"a": "d", "b": "fl"}], "addEdges": [{"a": "e|w", "b": "fl", "kind": "door|open", "required": true}], "maxDepth": 6, "maxDepthByType": {"FLUR": 4, "SCHLAFEN": 5, "ZIMMER": 5, "BAD": 6}, "wohnflur": true}
+        }
+      }
+    }
+  },
+
+  "graphRules": {
+    "hard": [
+      {"id": "C-H1", "check": "roomCount>=2 => neighbors(EXT)=={DIELE|FLUR} && depth(DIELE)==1", "status": "inference"},
+      {"id": "C-H2", "check": "accessEdges ∩ forbidden == ∅", "status": "fact+inference"},
+      {"id": "C-H3", "check": "for n in {SCHLAFEN,ZIMMER,BAD,WC}: doorDegree(n \\ FREISITZ)==1 (a door to FREISITZ never makes a pass-through room; ensuite BAD allowed if separate WC reachable via DIELE); innerNodes(shortestPath(n,EXT)) ⊆ {DIELE,FLUR}; RFC 014 (U3) template.wohnflur: for SCHLAFEN/ZIMMER innerNodes ⊆ {DIELE,FLUR} ∪ at most one of {WOHNEN,ESSEN,WOHNKUECHE} (bedroom stays a leaf), BAD/WC behind that day room only if another BAD/WC is reachable via {DIELE,FLUR} only", "status": "fact", "option": "avoidPassThrough", "optionOff": "SCHLAFEN/ZIMMER part reported as info; BAD/WC part stays hard; funding.noWalkThrough == muss keeps it hard", "refs": ["RFC-011 D2", "WFB 2023 BY 7.1 (muss)", "DD RL Dresden II b (soll)"]},
+      {"id": "C-H4", "check": "∃ BAD|WC b: innerNodes(path(EXT,b)) ⊆ {DIELE,FLUR}", "status": "inference"},
+      {"id": "C-H5", "check": "roomCount>=2 => (dist(KUECHE,ESSEN)<=1 || adj(KUECHE,{DIELE,FLUR})) && (dist(ESSEN,WOHNEN)<=1 || (ESSEN ⊆ KUECHE && adj(KUECHE,{DIELE,FLUR}))) (merged=0)", "status": "inference", "changed_de": "1.3.0 (RFC 014, U1): geschlossene Küche, die nur von Diele/Flur erreicht wird (auch als Essküche), ist eine normale Lösung; der direkte Bezug Küche–Essen ist Bonus C-S10"},
+      {"id": "C-H6", "check": "habitable(n) => facadeLength(n)>0 && windowArea(n)>=area(n)/8", "status": "fact"},
+      {"id": "C-H7", "check": "typology==Laubengang => no SCHLAFEN|ZIMMER window on gallery facade", "status": "fact"},
+      {"id": "C-H8", "check": "wet(n) => adj(n,SCHACHT) || dist(WC,shaft)<=4.0 && dist(sink,shaft)<=6.0; shafts stacked", "status": "inference"},
+      {"id": "C-H9", "check": "nodes ⊇ {KUECHE|KOCHNISCHE|WOHNKUECHE, BAD, WC|BAD.hasWC, FREISITZ}; rooms>=4 => separate WC", "status": "fact", "storage_de": "ABSTELL ist seit RFC 011 (D1) kein Pflichtknoten mehr: Projektoption storage, Prüfung EV-STORAGE (Entwurf, Warnung + s_storage); beim Muster-Mining einfügbarer Slot, kein Ausschlussgrund"}
+    ],
+    "soft": [
+      {"id": "C-S1", "metric": "spearman(integrationRank, [DIELE,WOHNEN,ESSEN,KUECHE,BAD,ZIMMER,SCHLAFEN])", "pass": 0.6, "full": 0.8},
+      {"id": "C-S2", "metric": "dayNightCrossEdges==0; modularityQ>=0.3; unbufferedDayBedWalls<=1/bedroom"},
+      {"id": "C-S3", "metric": "argmaxCV ∈ {DIELE,FLUR}; CV(bedrooms)<1", "status": "inference", "measuredRef": "Diele als Hub 84–91 % (MSD, nur intern und vorläufig; datensaetze-integration §1.3, §6.2 L3 c) – auf SD v3 noch nicht nachgerechnet, daher nicht 'measured' (Fixer-Runde 1)"},
+      {"id": "C-S4", "metric": "rooms>=3: ring(day∪DIELE) is a BONUS (no penalty without ring); cyclomatic(night∪FLUR)==0", "mode": "bonus", "status": "measured", "measuredRef": "Ring selten, Küche–Wohnen offen 36–52 % (SD v3, BERICHT-priors §4; datensaetze-integration §1.3)"},
+      {"id": "C-S5", "metric": "circArea/NUF <= 0.12 (2-3Zi) | 0.15 (>=4Zi); unlitCorridor<=6m; deg(DIELE)>=3; nCirc<=ceil(rooms/3)", "status": "measured", "measuredRef": "Verkehrsflächenanteil p50 0,09–0,13, p90 0,17–0,18 (SD v3, BERICHT-priors §4)"},
+      {"id": "C-S6", "metric": "bedroom->BAD accessDist<=2 && walk<=8m", "status": "inference", "measuredRef": "Bad ≤ 2 Schritte 91 % (MSD, nur intern und vorläufig; datensaetze-integration §1.3, §6.2 L3 c) – auf SD v3 noch nicht nachgerechnet, daher nicht 'measured' (Fixer-Runde 1)"},
+      {"id": "C-S7", "metric": "CV(nightRoomAreas)<=0.25"},
+      {"id": "C-S8", "metric": "compat = 1 - GED/(|V|+|E|); hardEdgeGED==0"},
+      {"id": "C-S9", "metric": "WOHNEN has max facade length and best orientation"},
+      {"id": "C-S10", "metric": "rooms>=2: dist(KUECHE,ESSEN)<=1 (door/open) or ESSEN ⊆ KUECHE: 1; kitchen only via DIELE/FLUR: 0.7", "mode": "bonus", "status": "inference", "ref": "RFC-014 U1 (Bezug Küche–Essen bevorzugt, nicht verlangt)"},
+      {"id": "C-S11", "metric": "organisation: circArea/NUF and deadEnd (EV-FLUR-STICH) – Wohnflur path strip counts as circulation; nCirc<=ceil(rooms/3)", "status": "inference", "ref": "RFC-014 U3b; gemessen als s_circ/s_circ_waste"}
+    ],
+    "spaceSyntax": {"MD": "TD/(k-1)", "RA": "2*(MD-1)/(k-2)", "RRA": "RA/D_k (diamond)", "integration": "1/RRA", "CV": "sum_{nb} 1/deg(nb)", "cyclomatic": "E-V+1", "testCase": {"k": 7, "TD": 9, "MD": 1.5}}
+  },
+
+  "typologies": {
+    "depthBands": [
+      {"max": 10, "types": ["Laubengang", "Einspaenner"]},
+      {"min": 10, "max": 14, "types": ["Zweispaenner", "Dreispaenner", "BlockrandDurchgesteckt"]},
+      {"min": 14, "max": 18, "requires": "centralZone(width>=d-14) | lightCourt | offset>=5m"},
+      {"min": 18, "penalty": true}
+    ],
+    "defaultBarDepth": [12.0, 14.5], "hardMaxDepthWithoutCentralZone": 15.0, "groundFloorCommercialDepth": [16.0, 19.5], "blockSegmentWidth": [18, 22],
+    "daylightDepthFactor": 2.33,
+    "Einspaenner": {"unitsPerCore": 1, "facadesPerUnit": 2, "flagIfFloorsAbove": 4},
+    "Zweispaenner": {"unitsPerCore": 2, "facadesPerUnit": 2, "rooms": [2, 5], "depth": [10, 14]},
+    "Dreispaenner": {"unitsPerCore": 3, "middleUnit": {"facades": 1, "maxRooms": 2}, "outerUnits": {"facades": 2, "rooms": [2, 4]}, "preferAtBarEnd": true},
+    "Vierspaenner": {"unitsPerCore": 4, "singleAspectUnits": {"maxRooms": 2, "noKinderzimmer": true}},
+    "Punkthaus": {"aspectRatio": [1.0, 1.3], "coreCentroidTol": 0.15, "unitsPerCore": [3, 6]},
+    "Laubengang": {"maxDepth": 10, "galleryWidth": 1.5, "galleryWidthMinWithTurning": 1.2, "turningEvery": 15, "galleryOrientation": ["N", "NE", "NW", "noise"], "gallerySideRooms": ["BAD", "WC", "KUECHE", "ESSEN", "ABSTELL", "FLUR", "DIELE"], "gallerySideWindowSill": 0.90, "unitsPerCoreMax": 8, "facadesPerUnit": 2, "entryVia": "Windfang|DIELE"},
+    "Mittelgang": {"depth": [15.5, 20], "unitDepthMax": 7.0, "corridorWidth": 1.5, "barAxis": "N-S±30", "facadesPerUnit": 1, "maxRooms": 2, "unlitCorridorPenaltyFrom": 15, "status": "inference"},
+    "Blockrand": {"courtyardTag": "quiet", "streetTag": "noisy", "cornerUnitFacades": 2, "offsetIfDeep": 5.0},
+    "Zeilenbau": {"axisNS": {"WOHNEN": "W", "SCHLAFEN": "E"}, "axisEW": {"WOHNEN": "S"}},
+    "Maisonette": {"levels": 2, "accessEveryNthFloor": [2, 3], "stairAreaPerLevel": [3, 4], "notForBF": true},
+    "building": {
+      "floors": [3, 7], "defaultFloors": [4, 5], "topFFLMax": 22.0,
+      "gebaeudeklasse": {"GK1-3": 7, "GK4": 13, "GK5": 22, "Hochhaus": ">22"},
+      "liftRequiredAbove": 13.0, "liftCar": [1.1, 2.1], "liftDoor": 0.9,
+      "escapeDistanceMax": 35.0, "smokeSectionMax": 30.0, "deadEndMax": 15.0,
+      "rescueWindow": {"clear": [0.9, 1.2], "sillMax": 1.2, "aerialLadderAbove": 8.0},
+      "stair": {"flightWidthMin": 1.0, "flightWidthMinSmall": 0.8, "maxStepsPerFlight": 18, "riser": [0.14, 0.19], "treadMin": 0.26, "stepRule2sPlusA": [0.59, 0.65], "typical": [0.175, 0.28], "windowFreeArea": 0.5, "smokeVentInternal": 1.0},
+      "landingFreeArea": [1.5, 1.5],
+      "abstandsflaeche": {"factor": 0.4, "factorGE": 0.2, "min": 3.0},
+      "guardHeight": {"parapetUpTo12": 0.8, "parapetAbove12": 0.9, "railingUpTo12": 0.9, "railingAbove12": 1.1},
+      "bfUnitsRule": "units>2 => units of one storey barrier-free (SächsBO §50)",
+      "unitMixMinTypesPerCore": 2
+    },
+    "selector": "d<=10 -> Laubengang; 10<d<=14 -> Zweispaenner (>=3Zi) / Dreispaenner (small, bar ends); d>14 -> Mittelgang(1-2Zi E/W, Maisonette) else centralZone; degree(core)<=4"
+  },
+
+  "scoring": {
+    "formula": "S = G * (0.85 + 0.15*s_band) * sum(w_i*s_i)",
+    "tieBreaker": "S_geo = prod(max(s_i,0.05)^w_i)",
+    "gateHard": "G in {0,1}: all C-H rules, roomTypes minima, EV-04 doors/paths, EV-PASSAGE (clear passage width along every circulation path, RFC 014), EV-FLUR-STICH, B-01/B-02, sanitary, storage, building escape/lift/corridor",
+    "gateSoftExploration": "G = max(0, prod(1 - 0.15*v))",
+    "pareto": ["s_eff", "s_light+s_sun", "s_furn"],
+    "terms": [
+      {"id": "s_eff", "ref": "EV-01", "formula": "eff=sumWF/BGF; clamp((eff-0.62)/(0.75-0.62),0,1); flag eff<0.56, NGF/BGF<0.83", "weight": 0.1225},
+      {"id": "s_circ", "ref": "EV-03,RFC-014", "formula": "c=(FLUR+DIELE+pathstrips through day rooms, width circulation.passage.clearWidth[mode])/NWF; clamp((0.16-c)/0.08,0,1) (1.3.0: steeper, 1 at c<=0.08, 0 at c>=0.16)", "weight": 0.13},
+      {"id": "s_circ_waste", "ref": "EV-FLUR-STICH,RFC-014", "formula": "waste = deadEndM2 (FLUR/DIELE beyond the far jamb of the last door + circulation.stich.maxOvershoot, unless window/niche purpose) + circulation area outside requiredCorridor (union of passage strips entrance→every door, turning areas in front of doors, Garderobe); s = clamp(1 - waste/(circulation.waste.share*NWF),0,1)", "weight": 0.07},
+      {"id": "s_novelty", "ref": "RFC-014 E3", "formula": "selection only: 1 if organisationClass not among the already selected variants, else 1 - max Jaccard(access-topology tokens) to selected variants of the same class; weight 0 in S (used by MMR, organisation.novelty)", "weight": 0.0},
+      {"id": "s_light", "ref": "EV-12,EV-20", "formula": "0.5*s_depth + 0.5*s_fac; s_depth: L*(1/W+1/H)<=4 (area-weighted, linear to 0 at 1.3*Lmax); s_fac: facade m/NWF band [0.12,0.18], 0 at 0.08/0.26", "weight": 0.0981},
+      {"id": "s_sun", "ref": "EV-13", "formula": "h=best sun hours 21.3 living room; piecewise {<1.5:0, 1.5:0.5, 3:0.8, >=4:1}; approx h(n)=12*max(0,180-|n-180|)/180 - 1h if E/W", "weight": 0.0981},
+      {"id": "s_furn", "ref": "EV-07,EV-08,RFC-011", "formula": "0.55*mean_bedrooms(min(nBedPos,3)/3) + 0.35*passFail(kitchen run, dining rect, sofa, TV wall) + 0.10*bathQuality; bathQuality = mean over BAD of clamp((w_inner - minWidth)/(qualityMinWidth - minWidth),0,1) (1,50 → 1,70 m, D3)", "weight": 0.0981},
+      {"id": "s_aspect", "ref": "EV-15", "formula": "Δ>=150°:1.0; 60<=Δ<150:0.75; single:0", "weight": 0.0654},
+      {"id": "s_acoustic", "ref": "EV-16", "formula": "1-min(1, sum(weightedConflictLen)/sum(bedroomPerimeterOnPartyOrCore)); weights lift 2.0, stair 1.5, foreign day/wet 1.0, own WC wall 0.5", "weight": 0.0654},
+      {"id": "s_ar_module", "ref": "EV-06", "formula": "0.5*s_ar + 0.5*s_module; s_ar=1 if aspect<=1.5, 0 at 2.2; s_module=share of Zimmer fitting WBS 14m2 module", "weight": 0.049},
+      {"id": "s_shaft", "ref": "EV-17", "formula": "mean clamp((4-d)/3,0,1) over wet points; +0.1 if bath+kitchen share shaft (cap 1)", "weight": 0.049},
+      {"id": "s_graph", "ref": "G23,EV-19", "formula": "0.20*C-S1 + 0.15*C-S2 + 0.10*C-S6 + 0.15*C-S5 + 0.05*C-S3 + 0.05*C-S4bonus + 0.15*C-S8 + 0.15*geomLight; C-S4bonus = 1 with day ring, else 0.66 (CH: no ring in most units – AP-4; no hard penalty)", "weight": 0.0409},
+      {"id": "s_walls", "ref": "EV-21", "formula": "w_int=interiorWallLen/NWF; clamp((1.10-w_int)/0.40,0,1); -0.1 per room with >6 corners", "weight": 0.0327},
+      {"id": "s_orient", "ref": "EV-14", "formula": "1 - f_north (day-room window share in 315..45°); use 0.06 (and s_sun 0.06) when no context geometry", "weight": 0.00},
+      {"id": "s_size", "ref": "RFC-010", "formula": "sigma_t = max(0.05, (ln p75 - ln p25)/1.349); z_r = (ln a_r - ln target_t)/sigma_t; s_size = sum_r a_r*exp(-z_r^2/2) / sum_r a_r over rooms with a DE-scaled prior (ResolvedRoomPrior); 1 without priors", "weight": 0.0539},
+      {"id": "s_storage", "ref": "RFC-011,EV-STORAGE", "formula": "min(1, counted/target); counted = ABSTELL + 0.5*HWR + niches (if countNiches) + cellarM2 (storage.countFactors); target = options.storage.targetM2; 1 if option off", "weight": 0.0269}
+    ],
+    "bandMultiplier": {"id": "s_band", "formula": "1 inside funding band; linear to 0 at ±15% outside"},
+    "presets": {
+      "Wirtschaftlich": {"s_eff": 0.25, "s_circ": 0.18, "s_circ_waste": 0.08, "s_walls": 0.08, "others": "scaled proportionally to sum 1"},
+      "Wohnqualitaet": {"s_sun": 0.16, "s_aspect": 0.12, "s_furn": 0.15, "s_acoustic": 0.10, "others": "scaled proportionally to sum 1"},
+      "GefoerdertDE": {"strictCaps": ["SN", "BY"], "bandExponent": 2},
+      "KalibriertCH": {"basis": "Default", "status": "AP-11 offen: bis zur Kalibrierung (Bradley-Terry gegen SD v3) gleich Default", "ref": "RFC-010, RFC-011, datensaetze-integration §1.3"},
+      "WBS": {"criteria": "K15-K25", "max": 44, "referenceLevel": 35, "calibration": {"Kalkbreite": 35.5}}
+    },
+    "reportOnly": {"gF_BGF": [0.56, 0.66], "aVF_gF_max": 0.15, "FF_RNF_gF": [0.06, 0.18], "facade_gF_max": 0.75, "window_gF": [0.10, 0.15], "WF_BGF_BewG": 0.645},
+    "status": "weights and thresholds are inference; calibrate with 5-10 KNERER UND LANG reference plans via pairwise preferences; 1.1.0: weights of 1.0.0 scaled by 0.91 to make room for s_size 0.06 and s_storage 0.03 (sum 1); 1.3.0 (RFC 014, U3b): s_circ 0.1092 → 0.13, new s_circ_waste 0.07, all other weights × 0.80/0.8908 (sum 1); s_novelty 0 (selection only)"
+  },
+
+  "circulation": {"status": "inference", "ref": ["RFC-014 U3", "DIN 18040-2 (Flure 1,20 m)", "Regelwerk EV-04", "roomTypes.FLUR.minWidth/minWidthBF"], "passage": {"id": "EV-PASSAGE", "severity": "hard", "klasse": "entwurfsminimum", "clearWidth": {"standard": 0.9, "BF": 1.2, "R": 1.2}, "openingMin": {"standard": 0.9, "BF": 1.2, "R": 1.2}, "raster": 0.025, "method_de": "Freies Erschließungspolygon = DIELE ∪ FLUR ∪ Durchgangszone der Wohnflur-Tagräume, abzüglich Garderobe, Einbauschrank/Nische, Küchenzeile und Türaufschlägen in den Weg; Öffnung mit einem Quadrat der Kantenlänge clearWidth (Erosion um clearWidth/2 auf dem Raster, Komponente des Eingangs); jede Tür eines Raums an diesem Polygon und jede 'open'-Kante muss von der Eingangstür aus in der geöffneten Fläche erreichbar sein (Andockpunkt: Türmitte, 0,30 m vor der Tür). Gemessen am Polygon, nicht nur an Türen. Der Generator prüft die Regel als Constraint in Zonen-Suche und Ableitung (kein nachträgliches Verwerfen allein)."}, "stich": {"id": "EV-FLUR-STICH", "severity": "hard", "klasse": "buero", "maxOvershoot": 0.3, "purposes": ["window", "storageNiche"], "minWindowWidth": 0.9, "minNicheDepth": 0.6, "minNicheWidth": 0.6, "method_de": "Ein FLUR (Stichflur) endet an der letzten Tür: Länge hinter der fernen Zarge der letzten Tür (Raumtür oder Öffnung) ≤ maxOvershoot, sofern das Flurende keinen Zweck hat (Fenster ≥ minWindowWidth am Flurende oder Abstellnische ≥ minNicheDepth × minNicheWidth, die als Abstellfläche zählt). Ein Flur, der ohne Fenster bis an die Fassade läuft, verletzt die Regel. Gilt sinngemäß für das Ende einer langgezogenen Diele. Reparatur STICH_KUERZEN: Flurende auf die letzte Tür zurücksetzen, die frei werdende Fläche dem angrenzenden Raum am Flurende (bevorzugt dem letzten Schlafraum) zuschlagen."}, "waste": {"id": "s_circ_waste", "share": 0.03, "garderobe": [0.6, 1.2], "turningArea": "dimensions.turningArea[mode] vor jeder Tür an DIELE/FLUR (überlappend)", "method_de": "Nötiger Erschließungsbereich = Vereinigung der Weg-Streifen (Breite passage.clearWidth) vom Eingang zu jeder Tür + Bewegungsflächen vor den Türen + Garderobe in der Diele; Verschwendung = Erschließungsfläche außerhalb davon + Überlänge nach EV-FLUR-STICH."}, "wohnflur": {"maxDayRoomsOnPath": 1, "pathStripCounts": true, "furnitureMayNotBlockPath": true, "note_de": "Durchgangszone im Tagraum (Breite passage.clearWidth) zählt in s_circ als Verkehrsfläche; Möblierungsproben dürfen sie nicht belegen; Schlafräume nie Durchgang."}},
+
+  "mixPolicy": {"status": "user decision", "ref": "RFC-014 U2 (31.10.2026: Grundrissqualität i. d. R. vor Wohnungsmix)", "default": {"dpMixWeight": 0.5, "selectPrefRatio": 0.97, "scoreMixWeight": 0.05}, "strict": {"dpMixWeight": 1.5, "selectPrefRatio": 0.85, "scoreMixWeight": 0.15}, "note_de": "dpMixWeight ersetzt segmentDP DP_WEIGHTS.mix; scoreMixWeight ersetzt score/score MIX_WEIGHT (Faktor 1 − w·(1 − mixPct/100)); selectPrefRatio ersetzt score/select MIX_PREF_RATIO (Varianten nur aus Mix-Typen zuerst, solange ihr bester Score ≥ ratio · bester Gesamtscore). strict = Verhalten vor RFC 014 (Option „Mix strikt einhalten“)."},
+
+  "variantProfiles": {"flaecheneffizient": {"label_de": "flächeneffizient", "definition_de": "Wenig Verkehrsfläche, kompakte Wohnungen: oberstes Drittel der gate-freien Varianten nach 0,6·s_eff + 0,25·s_circ + 0,15·s_circ_waste, ohne Sonderlösung.", "criteria": {"rankBy": {"s_eff": 0.6, "s_circ": 0.25, "s_circ_waste": 0.15}, "topShare": 0.34, "sonderloesung": false}}, "gutOrganisiert": {"label_de": "gut organisiert", "definition_de": "Klare Raumfolge: keine Sonderlösung, Tag/Nacht getrennt (C-S2 ≥ 0,8), Bad ≤ 2 Schritte von jedem Schlafraum (C-S6), s_circ_waste ≥ 0,9, s_graph ≥ 0,75.", "criteria": {"sonderloesung": false, "min": {"s_graph": 0.75, "s_circ_waste": 0.9}, "graphParts": {"C-S2": 0.8, "C-S6": 1.0}}}, "ungewoehnlich": {"label_de": "ungewöhnlich, plausibel (Sonderlösung)", "definition_de": "Andere Organisation als die übrigen Vorschläge (s_novelty ≥ 0,5) oder Sonderlösung bzw. Quelle Strategie der Erkenntnis-Gruppe oder Schweizer Vorbild; plausibel = keine Gesetzesbefunde und S ≥ 0,9 · bester Score.", "criteria": {"anyOf": ["sonderloesung", "source:reference", "source:strategy-erkenntnis", "s_novelty>=0.5"], "minRelScore": 0.9, "law": "none"}}},
+
+  "organisation": {"classes": {"linear": {"label_de": "Flurerschließung (linear)", "definition_de": "Eine Kette DIELE→FLUR erschließt die Räume; kein Tagraum als Verteiler; Flur trägt ≥ 50 % der Raumtüren."}, "zentral": {"label_de": "Zentraldiele (Halle)", "definition_de": "Ein Verkehrsknoten (Diele/Halle) trägt ≥ 75 % der Raumtüren."}, "dezentral": {"label_de": "Zonen-Erschließung (dezentral)", "definition_de": "Zwei oder mehr Verkehrsknoten tragen je ≥ 2 Räume (z. B. Diele für den Tag, Nachtschleuse/Flur für die Schlafräume) und keine der anderen Klassen trifft zu."}, "wohnflur": {"label_de": "Wohnflur / Essdiele", "definition_de": "Ein Tagraum (WOHNEN, ESSEN, WOHNKUECHE) ist innerer Knoten auf dem Weg zu einem FLUR oder Schlafraum."}}, "precedence": ["wohnflur", "zentral", "linear", "dezentral"], "novelty": {"lambdaOrganisation": 0.5, "minDistinctClasses": 3, "withinRelScore": 0.9, "tokens": "org:<class> je Wohnung und Geschoss; Wandlagen-Token (pw:*) halbes Gewicht", "note_de": "Vielfalt nach Organisation statt nach Wandverschiebung: Unter den n Vorschlägen erscheinen mindestens min(minDistinctClasses, verfügbar) Organisationsklassen, sofern deren Varianten S ≥ withinRelScore · bester Score erreichen."}},
+
+  "referenceMode": {"status": "internal test build only (RFC 014 U4)", "internalOnly": true, "k": 8, "kAdapted": 3, "filter": {"unitType": "exact", "netAreaDelta": 0.25, "holdout": "excluded (research/derived/holdout.json)", "quality": "passes (Pipeline-Gütefilter) und C-H1, C-H2 nach DE-Normalisierung"}, "featureWeights": {"net_area_target_m2": 1.0, "depth_m": 1.0, "frontage_m": 1.0, "lage": 0.8, "n_facade_sides": 0.6, "entrance_facade_dist_m": 0.6, "access_typology": 0.5, "geometry_class": 0.5, "shaft_position": 0.4, "facade_pair_angle_deg": 0.3, "day_facade_weight": 0.3}, "adaptation": {"d4": true, "maxStretch": 0.15, "maxAreaDelta": 0.15, "grid": 0.125, "repairs": ["snap125", "stretchBands", "deCaps", "deMinima", "passage", "stich", "shaft"], "rejectIf_de": "Gesetzesbefund nach Reparatur oder mehr als 3 gewichtete Abweichungen"}, "attribution_de": "Vorbild: Swiss Dwellings v3 (Archilyse AG / Standfest et al., doi:10.5281/zenodo.7788422) bzw. 3C-SD (Carlone, Albrecht, Huhnt, TU Berlin, doi:10.14279/depositonce-26718), CC BY 4.0, Site {siteId}; verändert (gespiegelt/gedreht/gestreckt, auf 125-mm-Raster und DE-Regeln angepasst).", "legal_de": "Nur interner Testgenerator (Nutzerentscheidung U4). Vor jeder Veröffentlichung: Urheberrecht der Verfasser der Schweizer Grundrisse (§ 2 Abs. 1 Nr. 4/7 UrhG, Bearbeitung § 23 UrhG) und einschlägige Patente (FTO) prüfen; Referenzmodus und Referenzbibliothek dann entfernen (Build-Gate check-bundle)."},
+
+  "orientation": {"weights": {"S": 1.0, "E": 0.6, "W": 0.6, "N": 0.4}, "northSector": [315, 45], "quietSideTolerance": 60}
+}

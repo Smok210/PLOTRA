@@ -1,0 +1,9 @@
+{
+  "schema": "bkgh-patterns-accepted/1",
+  "source": "own",
+  "licence": "proprietary-own",
+  "shippable": true,
+  "tdmIntermediate": false,
+  "note_de": "Freigaben des Büros für Datenmuster (RFC 012, datensaetze-integration §1.2.2 Stufe 3). Je Kandidat aus research/derived/pattern-candidates.json höchstens eine Entscheidung: id, decision ('freigegeben' | 'abgelehnt' | 'zurueckgestellt'), reviewer, date (JJJJ-MM-TT), note. Nur 'freigegeben' (mit Prüfer/in und Datum) geht in die Standardbibliothek. Vorlage: app/out/muster-review/decisions-template.json. Danach im App-Ordner `node scripts/copy-data.mjs`.",
+  "decisions": []
+}

@@ -1,0 +1,208 @@
+<script lang="ts">
+  // Projekt teilen: Einladung (E-Mail + Rolle) mit SICHTBARER Validierung, Share-Link mit Ablauf.
+  import { createQuery, useQueryClient } from '@tanstack/svelte-query';
+  import Modal from '../../components/ui/Modal.svelte';
+  import Button from '../../components/ui/Button.svelte';
+  import Select from '../../components/ui/Select.svelte';
+  import Avatar from '../../components/ui/Avatar.svelte';
+  import CopyField from '../../components/ui/CopyField.svelte';
+  import { projectApi, shareApi } from '../../lib/api/endpoints';
+  import { qk } from '../../lib/query';
+  import { isEmail } from '../../lib/util/math';
+  import { notify } from '../../lib/stores/ui';
+  import { user } from '../../lib/stores/session';
+  import { getWorkspace } from '../../lib/workspace/context';
+  import { t, tServer } from '../../lib/i18n/index.svelte';
+
+  let { open = $bindable() }: { open: boolean } = $props();
+  const ws = getWorkspace();
+  const client = useQueryClient();
+  const roles = createQuery({ queryKey: qk.roles, queryFn: projectApi.availableRoles });
+  const members = createQuery({ queryKey: qk.members(ws.projectId), queryFn: () => projectApi.members(ws.projectId) });
+
+  let email = $state('');
+  let roleId = $state<string | null>(null);
+  let error = $state<string | null>(null);
+  let sending = $state(false);
+  let expiry = $state<number | null>(30);
+  let link = $state<string | null>(null);
+  let creating = $state(false);
+
+  $effect(() => {
+    const r = $roles.data;
+    if (r?.length && !roleId) roleId = r.find((x) => x.name === 'Viewer')?._id ?? r[0]._id;
+  });
+
+  const INVITE_ERRORS = (): Record<string, string> => ({
+    USER_DOES_NOT_EXIST: t('This person does not have a PLOTRA account yet. Use “Invite to PLOTRA” on the home page.'),
+    USER_ALREADY_MEMBER: t('This person is already a member of the project.'),
+    USER_ALREADY_INVITED: t('This person has already been invited.'),
+    USER_IS_MYSELF: t('You cannot invite yourself.'),
+    NO_PERMISSION_TO_INVITE_AS_ROLE: t('You are not allowed to invite with this role.')
+  });
+
+  async function invite(e: Event) {
+    e.preventDefault();
+    error = null;
+    const addr = email.trim().toLowerCase();
+    if (!addr) return void (error = t('Please enter an email address.'));
+    if (!isEmail(addr)) return void (error = t('Please enter a valid email.'));
+    if (addr === $user?.email?.toLowerCase()) return void (error = t('You cannot invite yourself.'));
+    if (!roleId) return void (error = t('Please choose a role.'));
+    sending = true;
+    try {
+      await projectApi.invite(ws.projectId, addr, roleId);
+      notify.success(t('Invitation sent to {email}', { email: addr }));
+      email = '';
+      client.invalidateQueries({ queryKey: qk.members(ws.projectId) });
+    } catch (err) {
+      const body = (err as any).body ?? {};
+      const code = String(body.code ?? body.errorCode ?? (err as Error).message);
+      error = INVITE_ERRORS()[code] ?? tServer((err as Error).message);
+    } finally {
+      sending = false;
+    }
+  }
+
+  // one sentence with the link as {link} placeholder (word order differs per language)
+  const manageHint = $derived(t('You can find and revoke your shared links at any time under {link}').split('{link}'));
+
+  async function createLink() {
+    creating = true;
+    try {
+      const res = await shareApi.create(ws.projectId, expiry, ws.evaluationId);
+      link = res.url;
+      notify.success(t('Link created'));
+      client.invalidateQueries({ queryKey: qk.shareLinks });
+    } catch (e) {
+      notify.error(tServer((e as Error).message));
+    } finally {
+      creating = false;
+    }
+  }
+</script>
+
+<Modal bind:open title={t('Share project')} width="30rem">
+  <form class="inviteMemberContainer" onsubmit={invite} novalidate>
+    <div class="invite-row">
+      <input
+        class="control"
+        class:error={!!error}
+        type="email"
+        placeholder="contact@email.com"
+        aria-label={t('Email address')}
+        aria-invalid={error ? 'true' : undefined}
+        aria-describedby={error ? 'invite-error' : undefined}
+        bind:value={email}
+        oninput={() => (error = null)}
+      />
+      <Select
+        ariaLabel={t('Role')}
+        bind:value={roleId}
+        options={(($roles.data ?? []) as { _id: string; name: string }[]).map((r) => ({ value: r._id, label: t(r.name) }))}
+      />
+      <Button type="submit" loading={sending}>{t('Send invite')}</Button>
+    </div>
+    {#if error}<p id="invite-error" class="field-error" role="alert">{error}</p>{/if}
+  </form>
+
+  <ul class="members">
+    {#each ($members.data ?? []) as m (m._id)}
+      <li>
+        <Avatar name={m.firstName} email={m.email} />
+        <span class="who"><strong>{[m.firstName, m.lastName].filter(Boolean).join(' ') || m.email}</strong><span class="muted">{m.email ?? ''}</span></span>
+        <span class="role">{m.isPending ? t('Pending') : m.role?.name ? t(m.role.name) : ''}</span>
+      </li>
+    {/each}
+  </ul>
+
+  <div class="createLinkContainer">
+    <h6>{t('Share with a link')}</h6>
+    <p class="muted">{t('Anyone with the link can view this project. They cannot make changes.')}</p>
+    <div class="link-row">
+      <Select
+        ariaLabel={t('Link expiry')}
+        stretch
+        bind:value={expiry}
+        options={[
+          { value: 7, label: t('Expires in {n} days', { n: 7 }) },
+          { value: 30, label: t('Expires in {n} days', { n: 30 }) },
+          { value: 90, label: t('Expires in {n} days', { n: 90 }) },
+          { value: null, label: t('Never expires') }
+        ]}
+      />
+      <Button loading={creating} onclick={createLink}>{t('Create link')}</Button>
+    </div>
+    {#if link}
+      <CopyField value={link} label={t('Share link')} />
+      <p class="manageHint">{manageHint[0]}<a href="/settings/shared-links">{t('Settings → Shared links')}</a>{manageHint[1] ?? ''}</p>
+    {/if}
+  </div>
+  {#snippet footer()}
+    <Button variant="primary" onclick={() => (open = false)}>{t('Close')}</Button>
+  {/snippet}
+</Modal>
+
+<style>
+  .invite-row {
+    display: flex;
+    gap: 0.4rem;
+  }
+  .invite-row .control {
+    flex: 1;
+    min-width: 0;
+  }
+  .members {
+    list-style: none;
+    padding: 0;
+    margin: 1.25rem 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    border-bottom: 1px solid var(--grey-200);
+    padding-bottom: 1.25rem;
+  }
+  .members li {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .who {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    font-size: var(--fs-xs);
+    min-width: 0;
+  }
+  .who .muted {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .role {
+    font-size: var(--fs-xs);
+    color: var(--grey-600);
+  }
+  .createLinkContainer {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+  h6 {
+    font-size: var(--fs-sm);
+    font-weight: 500;
+  }
+  .link-row {
+    display: flex;
+    gap: 0.4rem;
+  }
+  .manageHint {
+    font-size: var(--fs-2xs);
+    color: var(--grey-400);
+  }
+  @media (max-width: 480px) {
+    .invite-row,
+    .link-row {
+      flex-direction: column;
+    }
+  }
+</style>

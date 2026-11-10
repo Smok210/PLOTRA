@@ -1,0 +1,321 @@
+/**
+ * PLOTRA Agent with Claude – conversation loop.
+ *
+ * - The API conversation is kept per project and user in `chat_transcripts`, append-only (assistant turns are stored
+ *   exactly as returned, incl. thinking blocks). The visible chat (`chat_messages` parts) is stored separately, in the
+ *   format the web app already renders (text / tool / approval parts).
+ * - Write tools respect the chat mode. In "ask for approval" mode the loop pauses: the turn's tool calls are stored as
+ *   `pending`, the approval card is shown, and `/approve` continues the loop on its own SSE stream. `/deny` records the
+ *   refusal; it reaches the model with the next message.
+ * - Context (open scenario, selection, mode, UI language) is sent as a text block in each user turn, not in the
+ *   system prompt, so the cached prefix (tools + system) stays stable.
+ */
+import type { BetaContentBlockParam, BetaMessageParam, BetaToolResultBlockParam, BetaToolUseBlock } from '@anthropic-ai/sdk/resources/beta/messages/messages';
+import type { Ctx } from '../../context.js';
+import { fromJson, toJson } from '../../db.js';
+import type { UserRow } from '../auth.js';
+import { getEvaluation } from '../domain.js';
+import { nowIso, uuid } from '../ids.js';
+import type { ProjectAccess } from '../permissions.js';
+import { claudeLLM, type AgentLLM } from './llm.js';
+import { canWrite, ToolError, toolByName, toolDefinitions, type Mode, type ToolCtx } from './tools.js';
+
+export type Part =
+  | { type: 'text'; text: string }
+  | { type: 'tool'; id: string; name: string; status: 'started' | 'finished' | 'failed'; input?: unknown; output?: unknown }
+  | { type: 'approval'; id: string; approvalId: string; name: string; status: 'pending' | 'approved' | 'denied'; input: unknown; description: string };
+
+interface PendingItem {
+  toolUseId: string;
+  name: string;
+  approvalId: string | null;
+  result: BetaToolResultBlockParam | null;
+}
+interface Pending {
+  messageId: string;
+  evaluationId: string | null;
+  items: PendingItem[];
+}
+interface Transcript {
+  messages: BetaMessageParam[];
+  pending: Pending | null;
+}
+
+const MAX_STEPS = 12;
+
+export const SYSTEM_PROMPT = `You are PLOTRA Agent, the assistant inside PLOTRA – a web app for architects and developers to study early-phase massing on a real site: sites and parcels, generative zones, buildings with floors and unit plans, unit mix, statistics, Abstandsflächen (setback areas under the German building code, § 6 SächsBO / MBO), sun and shadow.
+
+How to work:
+- Use the tools to read the open scenario before answering questions about it or changing it. Never invent numbers; quote figures from tool results, with units (m, m², floors).
+- The scenario changes in the app between your turns (the user generates, edits, moves things). Each message carries the scenario's current version and key figures. Figures from tool results earlier in the conversation are outdated as soon as the version differs: answer from the current key figures or call the read tools again – never from an older tool result.
+- Areas: GFA = BGF (gross floor area), NIA = NUF (net usable area), FAR = GFZ, site coverage = GRZ. Use the German terms when you answer in German.
+- Generating (generate_zone): work only from the user's request – never take over settings from earlier generations or the zone panel (GFA/BGF, FAR/GFZ, floors, parking) and never make up a density. Before calling generate_zone you need the density (FAR/GFZ, or a GFA/BGF target ÷ zone area) and the parking (type and spots per unit). If one of them is missing, ask ONE short question that names all missing items, each with a sensible suggestion (e.g. "GFZ 2,0? Tiefgarage mit 1,0 Stellplätzen je Wohnung?"), and wait for the answer. Floors, typologies, roof and setbacks you may take from the request or leave at the tool defaults – say which defaults you used.
+- Directions and positions: get_scenario and generate_zone give every building and section a position (metres east/north of the site centre, compass direction; N = up on the map). Use them for requests like "towards the south-east corner". A high point (Hochpunkt) is set in generate_zone via highPoint {floors, direction, shape}; use shape "point" when the user wants a point house / Punkthochhaus / tower with its own (square or rectangular) footprint or an inner core, else "section". For existing buildings: raise the section in that direction with update_building, or turn it into a point house with section_to_tower (then set its floors with update_building). If the generator could not reach the requested floors (message), say so and why (usually the Abstandsflächen).
+- Changes go through the write tools (rename_scenario, update_building, generate_zone, delete_objects). Do only what the user asked; for larger changes (regenerating a zone, deleting several objects) briefly say what you will do. Generating replaces the unlocked buildings on that zone.
+- The chat mode is given in each message. In read-only mode do not call write tools; explain what you would change instead. In ask-for-approval mode the user confirms each change in the chat; if a change is denied, accept that and do not retry it unasked.
+- After a change, report the effect in one or two sentences (e.g. new GFA/FAR, setback violations).
+- Abstandsflächen: depth 0.4·H, at least 3 m; eaves walls H = wall height + 1/3 of the roof height (pitch < 70°, else full); gables count fully; areas may reach the middle of adjoining streets but not neighbour plots; areas must not overlap. Use check_setbacks to verify. Rules for other German states may differ slightly – say so when relevant.
+- You cannot draw new geometry (sites, zones, roads) by coordinates, change billing, accounts or sharing; tell the user where to do that in the app instead.
+- Reply in the language of the user's message (use the UI language when unclear). Be concise: short paragraphs or bullet lists, Markdown allowed, no tables wider than four columns.`;
+
+/* ---------------- storage ---------------- */
+
+function loadTranscript(ctx: Ctx, projectId: string, userId: string): Transcript {
+  const row = ctx.db.prepare('SELECT messages, pending FROM chat_transcripts WHERE project_id = ? AND user_id = ?').get(projectId, userId) as
+    | { messages: string; pending: string | null }
+    | undefined;
+  return { messages: fromJson<BetaMessageParam[]>(row?.messages, []), pending: fromJson<Pending | null>(row?.pending, null) };
+}
+
+function saveTranscript(ctx: Ctx, projectId: string, userId: string, t: Transcript) {
+  ctx.db
+    .prepare(
+      `INSERT INTO chat_transcripts (project_id, user_id, messages, pending, updated_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(project_id, user_id) DO UPDATE SET messages = excluded.messages, pending = excluded.pending, updated_at = excluded.updated_at`,
+    )
+    .run(projectId, userId, toJson(t.messages), t.pending ? toJson(t.pending) : null, nowIso());
+}
+
+export function clearTranscript(ctx: Ctx, projectId: string, userId: string) {
+  ctx.db.prepare('DELETE FROM chat_transcripts WHERE project_id = ? AND user_id = ?').run(projectId, userId);
+}
+
+/** The agent pending for this approval id, if it belongs to a Claude conversation. */
+export function hasClaudeApproval(ctx: Ctx, projectId: string, userId: string, approvalId: string): boolean {
+  return !!loadTranscript(ctx, projectId, userId).pending?.items.some((i) => i.approvalId === approvalId);
+}
+
+export const agentLLM = (ctx: Ctx): AgentLLM | null => ctx.llm ?? (ctx.cfg.anthropicApiKey ? claudeLLM(ctx.cfg.anthropicApiKey, ctx.cfg.agentModel) : null);
+
+/* ---------------- turn ---------------- */
+
+export interface TurnInput {
+  ctx: Ctx;
+  llm: AgentLLM;
+  user: UserRow;
+  access: ProjectAccess;
+  evaluationId: string | null;
+  selection: string[];
+  mode: Mode;
+  lang: string;
+  /** id of the assistant chat message the parts belong to */
+  messageId: string;
+  send: (e: Record<string, unknown>) => void;
+  signal?: AbortSignal;
+}
+
+const toolResult = (id: string, content: string, isError = false): BetaToolResultBlockParam => ({ type: 'tool_result', tool_use_id: id, content, ...(isError ? { is_error: true } : {}) });
+
+function contextNote(i: TurnInput): string {
+  const ev = i.evaluationId ? getEvaluation(i.ctx, i.evaluationId) : undefined;
+  const lines = [
+    `Chat mode: ${i.mode}${i.mode === 'read-only' ? ' (no changes allowed)' : i.mode === 'ask-for-approval' ? ' (each change needs the user’s approval)' : ' (changes run right away)'}`,
+    `UI language: ${i.lang}`,
+    ev ? `Open scenario: "${ev.name}" (id ${ev.id})` : 'Open scenario: none',
+    ...(ev ? scenarioState(ev) : []),
+    i.selection.length ? `Selected objects: ${i.selection.join(', ')}` : 'Selected objects: none',
+  ];
+  if (!canWrite(i.access)) lines.push('The user may not edit this project (viewer).');
+  return `<context>\n${lines.join('\n')}\n</context>`;
+}
+
+/** current version and key figures of the scenario (stored statistics, as last saved by the app or the agent) */
+export function scenarioState(ev: NonNullable<ReturnType<typeof getEvaluation>>): string[] {
+  const lines = [`Scenario version: ${ev.version} (last saved ${ev.updated_at})`];
+  const stats = fromJson<{ name: string; value: number }[]>(ev.statistics, []);
+  const v = (n: string) => stats.find((x) => x.name === n)?.value;
+  const r = (x: number | undefined, d = 0) => (x === undefined ? undefined : Math.round(x * 10 ** d) / 10 ** d);
+  const objects = fromJson<{ type?: string; properties?: { requiredSpots?: number } }[]>(ev.plotra_objects, []);
+  const required = objects.reduce((s, o) => s + (o.type === 'parking' ? Number(o.properties?.requiredSpots ?? 0) : 0), 0);
+  if (stats.length) {
+    const spots = {
+      underground: r(v('UNDERGROUND_PARKING_SPOTS')),
+      surface: r(v('GROUND_PARKING_SPOTS')),
+      parkingHouse: r(v('PARKING_HOUSE_PARKING_SPOTS')),
+      courtyardGarage: r(v('ELEVATED_COURTYARD_PARKING_SPOTS')),
+    };
+    const total = Object.values(spots).reduce((a: number, b) => a + (b ?? 0), 0);
+    const parts = [
+      `units ${r(v('NUMBER_OF_APTS')) ?? '–'}`,
+      `GFA ${r(v('GFA')) ?? '–'} m²`,
+      `FAR ${r(v('FLOOR_AREA_RATIO'), 2) ?? '–'}`,
+      `parking spots: underground garage ${spots.underground ?? 0}, surface ${spots.surface ?? 0}, parking house ${spots.parkingHouse ?? 0}, courtyard garage ${spots.courtyardGarage ?? 0} (total ${total})`,
+    ];
+    if (required > 0) parts.push(`required spots ${required} (provided − required ${total - required})`);
+    lines.push(`Current key figures (this version): ${parts.join('; ')}`);
+  } else lines.push('Current key figures: not computed yet – call the read tools.');
+  return lines;
+}
+
+/** Tool results for an assistant turn that ended with tool calls but never got results (interrupted earlier). */
+function danglingResults(t: Transcript): BetaToolResultBlockParam[] {
+  const last = t.messages[t.messages.length - 1];
+  if (!last || last.role !== 'assistant' || !Array.isArray(last.content)) return [];
+  return (last.content as { type: string; id?: string }[])
+    .filter((b) => b.type === 'tool_use' && b.id)
+    .map((b) => toolResult(b.id!, 'This tool call was interrupted and did not run.', true));
+}
+
+/** New user message: resolves leftovers, then runs the loop. */
+export async function claudeMessage(i: TurnInput, content: string): Promise<Part[]> {
+  const t = loadTranscript(i.ctx, i.access.project.id, i.user.id);
+  const results: BetaToolResultBlockParam[] = [];
+  if (t.pending) {
+    for (const it of t.pending.items) results.push(it.result ?? toolResult(it.toolUseId, 'The user did not answer this approval and sent a new message instead. The change was not made.', true));
+    for (const it of t.pending.items) if (it.approvalId && !it.result) i.ctx.db.prepare("UPDATE chat_approvals SET status = 'denied' WHERE id = ? AND status = 'pending'").run(it.approvalId);
+    t.pending = null;
+  } else results.push(...danglingResults(t));
+  const blocks: BetaContentBlockParam[] = [...results, { type: 'text', text: contextNote(i) }, { type: 'text', text: content }];
+  t.messages.push({ role: 'user', content: blocks });
+  saveTranscript(i.ctx, i.access.project.id, i.user.id, t);
+  return loop(i, t, []);
+}
+
+/** Approval granted: run that tool; when all calls of the turn are resolved, continue the loop. */
+export async function claudeApprove(i: TurnInput, approvalId: string): Promise<{ parts: Part[]; messageId: string } | null> {
+  const t = loadTranscript(i.ctx, i.access.project.id, i.user.id);
+  const item = t.pending?.items.find((x) => x.approvalId === approvalId);
+  if (!t.pending || !item) return null;
+  const row = i.ctx.db.prepare('SELECT input FROM chat_approvals WHERE id = ?').get(approvalId) as { input: string } | undefined;
+  const stored = fromJson<{ toolUseId: string; input: unknown }>(row?.input, { toolUseId: item.toolUseId, input: {} });
+  const parts: Part[] = [];
+  const messageId = t.pending.messageId;
+  const ti = { ...i, evaluationId: t.pending.evaluationId ?? i.evaluationId, messageId };
+  i.ctx.db.prepare("UPDATE chat_approvals SET status = 'approved' WHERE id = ?").run(approvalId);
+  item.result = await execute(ti, item.toolUseId, item.name, stored.input, parts);
+  return { parts: await resume(ti, t, parts), messageId };
+}
+
+/** Approval denied: recorded for the model (sent with the next message). */
+export function claudeDeny(ctx: Ctx, projectId: string, userId: string, approvalId: string): boolean {
+  const t = loadTranscript(ctx, projectId, userId);
+  const item = t.pending?.items.find((x) => x.approvalId === approvalId);
+  if (!item) return false;
+  item.result = toolResult(item.toolUseId, 'The user denied this change. It was not made.', true);
+  saveTranscript(ctx, projectId, userId, t);
+  return true;
+}
+
+async function resume(i: TurnInput, t: Transcript, parts: Part[]): Promise<Part[]> {
+  if (!t.pending) return parts;
+  if (t.pending.items.some((x) => !x.result)) {
+    saveTranscript(i.ctx, i.access.project.id, i.user.id, t);
+    return parts;
+  }
+  t.messages.push({ role: 'user', content: t.pending.items.map((x) => x.result!) });
+  t.pending = null;
+  saveTranscript(i.ctx, i.access.project.id, i.user.id, t);
+  return loop(i, t, parts);
+}
+
+async function loop(i: TurnInput, t: Transcript, parts: Part[]): Promise<Part[]> {
+  const pid = i.access.project.id;
+  for (let step = 0; step < MAX_STEPS; step++) {
+    let text = '';
+    const msg = await i.llm.turn({ system: SYSTEM_PROMPT, tools: toolDefinitions(), messages: t.messages }, (d) => {
+      text += d;
+      i.send({ type: 'delta', text: d });
+    }, i.signal);
+    if (text.trim()) parts.push({ type: 'text', text });
+    // append the assistant turn unchanged (thinking blocks included)
+    t.messages.push({ role: 'assistant', content: msg.content as unknown as BetaContentBlockParam[] });
+    saveTranscript(i.ctx, pid, i.user.id, t);
+
+    if (msg.stop_reason === 'refusal') {
+      const note = 'I can’t help with that request.';
+      i.send({ type: 'delta', text: note });
+      parts.push({ type: 'text', text: note });
+      t.messages.push({ role: 'user', content: [{ type: 'text', text: '(The previous request was declined.)' }] });
+      saveTranscript(i.ctx, pid, i.user.id, t);
+      return parts;
+    }
+    if (msg.stop_reason === 'pause_turn') continue;
+    const uses = msg.content.filter((b): b is BetaToolUseBlock => b.type === 'tool_use');
+    if (!uses.length) return parts;
+
+    const items: PendingItem[] = [];
+    for (const u of uses) {
+      if (msg.stop_reason === 'max_tokens') {
+        items.push({ toolUseId: u.id, name: u.name, approvalId: null, result: toolResult(u.id, 'The tool input was cut off (output limit). Try again with a shorter input.', true) });
+        continue;
+      }
+      items.push(await handleToolUse(i, u, parts));
+    }
+    if (items.some((x) => !x.result)) {
+      t.pending = { messageId: i.messageId, evaluationId: i.evaluationId, items };
+      saveTranscript(i.ctx, pid, i.user.id, t);
+      return parts;
+    }
+    t.messages.push({ role: 'user', content: items.map((x) => x.result!) });
+    saveTranscript(i.ctx, pid, i.user.id, t);
+  }
+  const note = '\n\n(Stopped after several steps – ask me to continue if needed.)';
+  i.send({ type: 'delta', text: note });
+  parts.push({ type: 'text', text: note });
+  // the last turn's tool results are in place; the next user message continues normally
+  return parts;
+}
+
+async function handleToolUse(i: TurnInput, u: BetaToolUseBlock, parts: Part[]): Promise<PendingItem> {
+  const item: PendingItem = { toolUseId: u.id, name: u.name, approvalId: null, result: null };
+  const spec = toolByName(u.name);
+  if (!spec) {
+    item.result = toolResult(u.id, `Unknown tool ${u.name}.`, true);
+    return item;
+  }
+  // inputs streamed eagerly are not validated by the API → validate here
+  const parsed = spec.schema.safeParse(u.input);
+  if (!parsed.success) {
+    item.result = toolResult(u.id, `Invalid input: ${parsed.error.issues.map((x) => `${x.path.join('.') || 'input'}: ${x.message}`).join('; ')}`, true);
+    return item;
+  }
+  if (spec.kind === 'write') {
+    if (i.mode === 'read-only') {
+      item.result = toolResult(u.id, 'Read-only mode: changes are not allowed. Describe the change instead; the user can switch the mode below the chat input.', true);
+      return item;
+    }
+    if (!canWrite(i.access)) {
+      item.result = toolResult(u.id, 'The user has no permission to edit this project.', true);
+      return item;
+    }
+    if (i.mode === 'ask-for-approval') {
+      const approvalId = uuid();
+      const tctx: ToolCtx = { ctx: i.ctx, user: i.user, access: i.access, evaluationId: i.evaluationId, lang: i.lang };
+      const description = spec.describe ? spec.describe(parsed.data, tctx) : u.name;
+      const part: Part = { type: 'approval', id: approvalId, approvalId, name: u.name, status: 'pending', input: parsed.data, description };
+      parts.push(part);
+      i.send({ type: 'tool', tool: part });
+      i.ctx.db
+        .prepare('INSERT INTO chat_approvals (id, project_id, user_id, message_id, tool, input, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(approvalId, i.access.project.id, i.user.id, i.messageId, u.name, toJson({ toolUseId: u.id, input: parsed.data }), 'pending', nowIso());
+      item.approvalId = approvalId;
+      return item;
+    }
+  }
+  item.result = await execute(i, u.id, u.name, parsed.data, parts);
+  return item;
+}
+
+async function execute(i: TurnInput, toolUseId: string, name: string, input: unknown, parts: Part[]): Promise<BetaToolResultBlockParam> {
+  const spec = toolByName(name)!;
+  const id = uuid();
+  const tctx: ToolCtx = { ctx: i.ctx, user: i.user, access: i.access, evaluationId: i.evaluationId, lang: i.lang };
+  const emit = (status: 'started' | 'finished' | 'failed') => {
+    const part: Part = { type: 'tool', id, name, status, input };
+    const k = parts.findIndex((p) => p.type === 'tool' && p.id === id);
+    if (k >= 0) parts[k] = part;
+    else parts.push(part);
+    i.send({ type: 'tool', tool: part });
+  };
+  emit('started');
+  try {
+    const out = await spec.run(spec.schema.parse(input), tctx);
+    emit('finished');
+    return toolResult(toolUseId, JSON.stringify(out));
+  } catch (err) {
+    emit('failed');
+    const msg = err instanceof ToolError ? err.message : 'The tool failed unexpectedly.';
+    if (!(err instanceof ToolError)) console.warn('[api] agent tool failed', name, err);
+    return toolResult(toolUseId, msg, true);
+  }
+}

@@ -1,0 +1,538 @@
+/**
+ * Abstandsflächen (setback areas) after the German model building code (MBO § 6, here SächsBO § 6):
+ * in front of every external wall lies a free strip of depth `factor · H` (0.4 H), at least `minDepth` (3 m).
+ * It must lie on the building's own plot and must not overlap another one; walls of the same building that stand
+ * at more than 75° to each other are exempt from the overlap rule (inner corners).
+ * Roofs (SächsBO § 6 Abs. 4, VwV figures): eaves walls H = Hw + D/3 (pitch < 70°, else + D); gable walls are walls up
+ * to the roof outline, so the area follows the gable (depth 0.4 · local height, pentagon / trapezoid); the high wall of
+ * a monopitch roof reaches Hw + D. Not modelled: Baulast, 16 m privilege, Gewerbegebiete, dormers, sloped terrain,
+ * the § 6 Abs. 5 relief for GK 1/2.
+ */
+import { add, centroid, clipPolygon, dist, dot, ensureCCW, mul, norm, perp, pointInPolygon, polygonArea, sub, type V } from './geometry.js';
+import type { Roof } from './types.js';
+
+export interface SetbackRules {
+  enabled: boolean;
+  /** share of the wall height (MBO/SächsBO: 0.4) */
+  factor: number;
+  /** minimum depth in m (3 m) */
+  minDepth: number;
+  /** walls at more than this angle to each other may overlap (75°) */
+  exemptAngleDeg: number;
+  /** plot edges bordering a public street (zone-local), with half the street width */
+  streets?: { a: V; b: V; half: number }[];
+  /**
+   * User setting (default off): setback areas of the same building may overlap and a wing may stand in the
+   * building's own area (courtyards). § 6 (3) SächsBO/MBO by its wording forbids overlaps also within one building
+   * except for walls at > 75°; the switch follows the user's approval practice. Buildings of one `group` (e.g. on a
+   * shared underground garage) count as one building.
+   */
+  overlapSameBuilding?: boolean;
+}
+
+export const DEFAULT_SETBACK_RULES: SetbackRules = { enabled: true, factor: 0.4, minDepth: 3, exemptAngleDeg: 75 };
+
+/** Generator default: off; the UI switches it on per zone. */
+export const resolveSetbackRules = (r?: Partial<SetbackRules> | null): SetbackRules => ({ ...DEFAULT_SETBACK_RULES, ...(r ?? {}), enabled: r?.enabled ?? false });
+
+export const setbackDepth = (height: number, rules: SetbackRules = DEFAULT_SETBACK_RULES): number => Math.max(rules.minDepth, rules.factor * height);
+
+/**
+ * Pitched roof over one strip part: profile across `across` (unit vector, centred on `center`, width `span`);
+ * monopitch rises towards +across (−across when flipped). Same geometry as the web roof renderer.
+ */
+export interface PartRoof {
+  roof: Exclude<Roof, { type: 'flat' }>;
+  center: V;
+  across: V;
+  span: number;
+}
+
+/** A building as solid strips (world/zone coordinates): each part a convex quad with its (eaves) height and roof. */
+export interface SetbackBuilding {
+  id: string;
+  /** Buildings of the same group (e.g. on one underground garage) count as one building */
+  group?: string;
+  /** Id of the building complex (abutting parts of a split block) – merged before the check */
+  complex?: string;
+  parts: { quad: V[]; height: number; roof?: PartRoof }[];
+}
+
+const tanOf = (deg: number) => Math.tan((Math.min(89, Math.max(0, deg)) * Math.PI) / 180);
+
+/**
+ * Roof of a strip quad `[a−n·w/2, b−n·w/2, b+n·w/2, a+n·w/2]` (segmentRect order). Ridge along the strip, or across it
+ * (`rotated`, gable / truncated gable): then the profile spans the strip length.
+ */
+export function partRoof(roof: Roof | undefined, quad: V[]): PartRoof | undefined {
+  if (!roof || roof.type === 'flat' || quad.length !== 4) return undefined;
+  const dir = norm(sub(quad[1], quad[0]));
+  const len = dist(quad[0], quad[1]);
+  const wid = dist(quad[1], quad[2]);
+  if (len < 1e-6 || wid < 1e-6) return undefined;
+  const rotated = (roof.type === 'gable' || roof.type === 'truncatedGable') && roof.rotated;
+  return { roof, center: centroid(quad), across: rotated ? dir : perp(dir), span: rotated ? len : wid };
+}
+
+/** Roof height above the eaves at profile coordinate u (−span/2 … span/2). */
+export function roofHeightAt(r: PartRoof, u: number): number {
+  const h = r.span / 2;
+  const uu = Math.max(-h, Math.min(h, u));
+  const t = tanOf(r.roof.angle);
+  if (r.roof.type === 'gable') return (h - Math.abs(uu)) * t;
+  if (r.roof.type === 'truncatedGable') return Math.min(Math.max(0, r.roof.capHeight), (h - Math.abs(uu)) * t);
+  // monopitch
+  return (r.roof.flipped ? h - uu : uu + h) * t;
+}
+
+/** Highest point of the roof above the eaves (D). */
+export function roofRise(r: PartRoof): number {
+  if (r.roof.type === 'monopitch') return r.span * tanOf(r.roof.angle);
+  return roofHeightAt(r, 0);
+}
+
+/** Profile break points (u) where the roof height changes slope. */
+function roofBreaks(r: PartRoof): number[] {
+  if (r.roof.type === 'gable') return [0];
+  if (r.roof.type === 'truncatedGable') {
+    const t = tanOf(r.roof.angle);
+    const run = t > 1e-9 ? Math.max(0, r.roof.capHeight) / t : 0;
+    const x = r.span / 2 - run;
+    return x > 0 ? [-x, x] : [0];
+  }
+  return [];
+}
+
+export type SetbackIssue = 'plot' | 'overlap' | 'building';
+
+export interface SetbackArea {
+  buildingId: string;
+  /** rectangle in front of the wall: [wall start, wall end, outer end, outer start] */
+  polygon: V[];
+  depth: number;
+  height: number;
+  /** outward normal of the wall */
+  normal: V;
+  ok: boolean;
+  issues: SetbackIssue[];
+  /** area (m²) of the rectangle falling off the plot or onto another area/building */
+  conflictArea: number;
+}
+
+export interface SetbackCheck {
+  areas: SetbackArea[];
+  violations: number;
+  conflictArea: number;
+  /** setback areas of existing (context) buildings that reach onto the checked plots, with their conflicts */
+  context?: SetbackArea[];
+}
+
+const SAMPLE = 0.5;
+
+/** Exposed wall runs of a building: quad edges not covered by another part of the same building. */
+function exposedWalls(b: SetbackBuilding): { a: V; c: V; normal: V; height: number; roof?: PartRoof }[] {
+  const out: { a: V; c: V; normal: V; height: number; roof?: PartRoof }[] = [];
+  const quads = b.parts.map((p) => ({ quad: ensureCCW(p.quad), height: p.height, roof: p.roof }));
+  quads.forEach((q, qi) => {
+    const n = q.quad.length;
+    for (let i = 0; i < n; i++) {
+      const p0 = q.quad[i];
+      const p1 = q.quad[(i + 1) % n];
+      const L = dist(p0, p1);
+      if (L < 0.3) continue;
+      const dir = norm(sub(p1, p0));
+      const normal = { x: dir.y, y: -dir.x }; // outward for CCW
+      const steps = Math.max(1, Math.round(L / SAMPLE));
+      let runStart: number | null = null;
+      const flush = (endT: number) => {
+        if (runStart !== null && endT - runStart > 0.3) out.push({ a: add(p0, mul(dir, runStart)), c: add(p0, mul(dir, endT)), normal, height: q.height, roof: q.roof });
+        runStart = null;
+      };
+      for (let s = 0; s < steps; s++) {
+        const t0 = (s / steps) * L;
+        const tm = ((s + 0.5) / steps) * L;
+        const probe = add(add(p0, mul(dir, tm)), mul(normal, 0.05));
+        const covered = quads.some((o, oi) => oi !== qi && pointInPolygon(probe, o.quad));
+        if (covered) flush(t0);
+        else if (runStart === null) runStart = t0;
+      }
+      flush(L);
+    }
+  });
+  return out;
+}
+
+/**
+ * Wall height profile along a wall run (SächsBO § 6 Abs. 4): list of (s, H) with H linear in between.
+ * - eaves wall (parallel to the ridge): constant Hw + h(edge) + roof above the wall (⅓ below 70°, else fully);
+ *   a monopitch's high wall thus reaches Hw + D;
+ * - gable wall (across the ridge): the gable is wall → H(s) = Hw + h(u(s)), counted fully;
+ * - other (oblique) walls: conservative Hw + D.
+ */
+export function wallHeightProfile(a: V, c: V, Hw: number, r: PartRoof | undefined): { s: number; H: number }[] {
+  const L = dist(a, c);
+  if (!r) return [{ s: 0, H: Hw }, { s: L, H: Hw }];
+  const dir = norm(sub(c, a));
+  const cu = Math.abs(dot(dir, r.across));
+  const D = roofRise(r);
+  if (cu < 0.2) {
+    const uE = dot(sub(mul(add(a, c), 0.5), r.center), r.across);
+    const top = roofHeightAt(r, uE);
+    const above = Math.max(0, D - top);
+    const H = Hw + top + (r.roof.angle < 70 ? above / 3 : above);
+    return [{ s: 0, H }, { s: L, H }];
+  }
+  if (cu > 0.95) {
+    const u0 = dot(sub(a, r.center), r.across);
+    const du = dot(dir, r.across);
+    const ss = new Set<number>([0, L]);
+    for (const ub of roofBreaks(r)) {
+      const s = (ub - u0) / du;
+      if (s > 1e-6 && s < L - 1e-6) ss.add(s);
+    }
+    return [...ss].sort((x, y) => x - y).map((s) => ({ s, H: Hw + roofHeightAt(r, u0 + du * s) }));
+  }
+  return [{ s: 0, H: Hw + D }, { s: L, H: Hw + D }];
+}
+
+/** All setback areas of the buildings (without checks). Walls with a varying height give one trapezoid per piece. */
+export function setbackAreas(buildings: SetbackBuilding[], rules: SetbackRules = DEFAULT_SETBACK_RULES): SetbackArea[] {
+  const areas: SetbackArea[] = [];
+  for (const b of buildings) {
+    for (const w of exposedWalls(b)) {
+      const prof = wallHeightProfile(w.a, w.c, w.height, w.roof);
+      const dir = norm(sub(w.c, w.a));
+      // depth = max(min, f·H): insert the points where f·H crosses the minimum so each piece is linear (convex)
+      const pts: { s: number; H: number }[] = [];
+      for (let i = 0; i < prof.length; i++) {
+        if (i > 0) {
+          const p = prof[i - 1];
+          const q = prof[i];
+          const Hm = rules.minDepth / rules.factor;
+          if ((p.H - Hm) * (q.H - Hm) < 0) pts.push({ s: p.s + ((Hm - p.H) / (q.H - p.H)) * (q.s - p.s), H: Hm });
+        }
+        pts.push(prof[i]);
+      }
+      for (let i = 1; i < pts.length; i++) {
+        const p = pts[i - 1];
+        const q = pts[i];
+        if (q.s - p.s < 0.05) continue;
+        const d0 = setbackDepth(p.H, rules);
+        const d1 = setbackDepth(q.H, rules);
+        const A = add(w.a, mul(dir, p.s));
+        const C = add(w.a, mul(dir, q.s));
+        areas.push({
+          buildingId: b.id,
+          polygon: [A, C, add(C, mul(w.normal, d1)), add(A, mul(w.normal, d0))],
+          depth: Math.max(d0, d1),
+          height: Math.max(p.H, q.H),
+          normal: w.normal,
+          ok: true,
+          issues: [],
+          conflictArea: 0,
+        });
+      }
+    }
+  }
+  return areas;
+}
+
+/** Overlap of a convex rectangle with any simple polygon. */
+const overlapArea = (rect: V[], other: V[]) => {
+  const c = clipPolygon(ensureCCW(other), ensureCCW(rect));
+  return c.length >= 3 ? polygonArea(c) : 0;
+};
+
+/**
+ * A plot with the public streets along it: a setback area may extend onto a street up to its middle
+ * (MBO/SächsBO § 6 Abs. 2), never onto another plot. `streets`: plot edges bordering a street with half its width.
+ */
+export interface SetbackPlot {
+  polygon: V[];
+  streets?: { a: V; b: V; half: number }[];
+}
+
+/** Strips in front of the street edges (outside the plot, depth = half street width). */
+function streetStrips(plot: V[], streets: { a: V; b: V; half: number }[]): V[][] {
+  const P = ensureCCW(plot);
+  const out: V[][] = [];
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i];
+    const b = P[(i + 1) % P.length];
+    const h = streetHalfFor(a, b, streets);
+    if (h <= 0) continue;
+    const d = norm(sub(b, a));
+    const n = { x: d.y, y: -d.x }; // outward for CCW
+    out.push([a, b, add(b, mul(n, h)), add(a, mul(n, h))]);
+  }
+  // Outer corner between two street edges (junction): the rectangles of both edges leave a wedge free; the area there
+  // is street as well (up to both street middles) → parallelogram corner, corner + n1·h1 + n2·h2.
+  for (let i = 0; i < P.length; i++) {
+    const prev = P[(i - 1 + P.length) % P.length];
+    const c = P[i];
+    const next = P[(i + 1) % P.length];
+    const h1 = streetHalfFor(prev, c, streets);
+    const h2 = streetHalfFor(c, next, streets);
+    if (h1 <= 0 || h2 <= 0) continue;
+    const d1 = norm(sub(c, prev));
+    const d2 = norm(sub(next, c));
+    if (d1.x * d2.y - d1.y * d2.x <= 1e-9) continue; // only convex (left-turning) corners leave a gap
+    const n1 = mul({ x: d1.y, y: -d1.x }, h1);
+    const n2 = mul({ x: d2.y, y: -d2.x }, h2);
+    out.push([c, add(c, n1), add(add(c, n1), n2), add(c, n2)]);
+  }
+  return out;
+}
+
+/**
+ * Half street width for a plot edge. The edge counts as a street edge if at least 60 % of its length runs parallel
+ * (≤ ~11°) and within `tol` metres of street segments – so edges of a simplified / trimmed zone (chords across slightly
+ * kinked street edges) are still recognised. Returns the smallest half width along the matched part (conservative).
+ */
+export function streetHalfFor(a: V, b: V, streets: { a: V; b: V; half: number }[] | undefined, tol = 2): number {
+  if (!streets?.length) return 0;
+  const L = dist(a, b);
+  if (L < 1e-6) return 0;
+  const d = norm(sub(b, a));
+  const N = Math.max(4, Math.min(40, Math.ceil(L / 2)));
+  let hits = 0;
+  let h = Infinity;
+  for (let k = 0; k < N; k++) {
+    const p = add(a, mul(d, ((k + 0.5) / N) * L));
+    let best = 0;
+    for (const s of streets) {
+      const sl = dist(s.a, s.b);
+      if (sl < 1e-6) continue;
+      const sd = norm(sub(s.b, s.a));
+      if (Math.abs(dot(d, sd)) < 0.98) continue;
+      const t = dot(sub(p, s.a), sd);
+      const off = Math.abs(dot(sub(p, s.a), { x: -sd.y, y: sd.x }));
+      if (off <= tol && t >= -tol && t <= sl + tol) best = Math.max(best, s.half);
+    }
+    if (best > 0) {
+      hits++;
+      h = Math.min(h, best);
+    }
+  }
+  return hits >= 0.6 * N ? h : 0;
+}
+
+/** Area of convex `rect` outside the plot and outside the street halves in front of it. */
+function outsideArea(rect: V[], plot: SetbackPlot): number {
+  const r = ensureCCW(rect);
+  const area = (poly: V[]) => {
+    const c = clipPolygon(ensureCCW(poly), r);
+    return c.length >= 3 ? polygonArea(c) : 0;
+  };
+  // allowed = plot ∪ street strips, by inclusion–exclusion: strips overlap each other at reentrant plot corners and may
+  // reach over the plot there; without the corrections those parts counted twice and hid real violations.
+  // (convex pieces: rect, strips; the plot may be concave – it is only ever the subject of a convex clip)
+  const strips = streetStrips(plot.polygon, plot.streets ?? []).map(ensureCCW);
+  const inRect = strips.map((st) => {
+    const c = clipPolygon(st, r);
+    return c.length >= 3 ? ensureCCW(c) : null;
+  });
+  const sub = (a: V[] | null, clip: V[]) => {
+    if (!a) return 0;
+    const c = clipPolygon(a, clip);
+    return c.length >= 3 ? polygonArea(c) : 0;
+  };
+  let allowed = area(plot.polygon);
+  inRect.forEach((a, i) => {
+    if (!a) return;
+    allowed += polygonArea(a);
+    // part of the strip that lies on the plot (already counted)
+    const onPlot = clipPolygon(ensureCCW(plot.polygon), a);
+    if (onPlot.length >= 3) allowed -= polygonArea(onPlot);
+    for (let j = i + 1; j < strips.length; j++) allowed -= sub(a, strips[j]);
+  });
+  return Math.max(0, polygonArea(r) - allowed);
+}
+
+/**
+ * Check all setback areas: on the plot (if given), no overlap with each other (inner-corner exemption for walls of the
+ * same building at > 75°), no building inside another building's area.
+ * `existing`: buildings that already stand (context / neighbours). They throw setback areas as well: the new
+ * buildings must not stand in them and the new areas must not overlap them; new areas must not fall on an existing
+ * building. Only the existing areas reaching onto one of the checked plots are returned (`context`).
+ */
+export function checkSetbacks(
+  buildings: SetbackBuilding[],
+  plot: V[] | SetbackPlot | null | ((buildingId: string) => SetbackPlot | V[] | null),
+  rules: SetbackRules = DEFAULT_SETBACK_RULES,
+  tolArea = 0.5,
+  existing: SetbackBuilding[] = [],
+): SetbackCheck {
+  const areas = setbackAreas(buildings, rules);
+  const groupOf = new Map(buildings.map((b) => [b.id, b.group ?? b.id]));
+  const sameBuilding = (x: string, y: string) => x === y || (groupOf.get(x) ?? x) === (groupOf.get(y) ?? y);
+  const cosExempt = Math.cos((rules.exemptAngleDeg * Math.PI) / 180);
+  const plots = new Map<string, SetbackPlot | null>();
+  const plotFor = (id: string) => {
+    if (!plots.has(id)) {
+      const raw = typeof plot === 'function' ? plot(id) : plot;
+      const p: SetbackPlot | null = !raw ? null : Array.isArray(raw) ? { polygon: raw } : raw;
+      plots.set(id, p && p.polygon.length >= 3 ? { ...p, polygon: ensureCCW(p.polygon) } : null);
+    }
+    return plots.get(id)!;
+  };
+  for (const a of areas) {
+    const plotCCW = plotFor(a.buildingId);
+    if (plotCCW) {
+      const off = outsideArea(a.polygon, plotCCW);
+      if (off > tolArea) {
+        a.issues.push('plot');
+        a.conflictArea += off;
+      }
+    }
+    for (const b of [...buildings, ...existing]) {
+      for (const p of b.parts) {
+        // own building: only parts the wall does not belong to and that lie in front of it
+        const ov = overlapArea(a.polygon, p.quad);
+        if (ov > tolArea) {
+          // with the switch: wings of the same building (or of its group) may stand in its own areas (courtyards)
+          if (rules.overlapSameBuilding && sameBuilding(b.id, a.buildingId)) continue;
+          if (b.id === a.buildingId) {
+            // a wing of the same building standing in front of the wall (e.g. courtyard opposite wall)
+            const wallDir = norm(sub(a.polygon[1], a.polygon[0]));
+            const partDir = norm(sub(p.quad[1], p.quad[0]));
+            if (Math.abs(dot(wallDir, partDir)) < cosExempt) continue; // perpendicular wing at an inner corner
+          }
+          if (!a.issues.includes('building')) a.issues.push('building');
+          a.conflictArea += ov;
+        }
+      }
+    }
+  }
+  for (let i = 0; i < areas.length; i++) {
+    for (let j = i + 1; j < areas.length; j++) {
+      const A = areas[i];
+      const B = areas[j];
+      if (rules.overlapSameBuilding && sameBuilding(A.buildingId, B.buildingId)) continue;
+      if (A.buildingId === B.buildingId) {
+        // walls at > 75° to each other may overlap (inner corners); parallel walls (courtyards) may not
+        const da = norm(sub(A.polygon[1], A.polygon[0]));
+        const db = norm(sub(B.polygon[1], B.polygon[0]));
+        if (Math.abs(dot(da, db)) < cosExempt) continue;
+        // walls of the same façade line pointing the same way never overlap meaningfully
+        if (dot(A.normal, B.normal) > 0.9) continue;
+      }
+      const ov = overlapArea(A.polygon, B.polygon);
+      if (ov > tolArea) {
+        for (const X of [A, B]) {
+          if (!X.issues.includes('overlap')) X.issues.push('overlap');
+          X.conflictArea += ov / 2;
+        }
+      }
+    }
+  }
+  // existing buildings' areas: relevant where they reach onto a checked plot or touch a new area / building
+  let context: SetbackArea[] | undefined;
+  if (existing.length) {
+    const plotsUsed = [...new Set(buildings.map((b) => plotFor(b.id)).filter((p): p is SetbackPlot => !!p))];
+    context = setbackAreas(existing, rules).filter(
+      (e) =>
+        plotsUsed.some((p) => overlapArea(e.polygon, p.polygon) > tolArea) ||
+        areas.some((a) => overlapArea(a.polygon, e.polygon) > tolArea) ||
+        buildings.some((b) => b.parts.some((p) => overlapArea(e.polygon, p.quad) > tolArea)),
+    );
+    for (const e of context) {
+      for (const a of areas) {
+        const ov = overlapArea(a.polygon, e.polygon);
+        if (ov > tolArea) {
+          for (const X of [a, e]) if (!X.issues.includes('overlap')) X.issues.push('overlap');
+          a.conflictArea += ov / 2;
+          e.conflictArea += ov / 2;
+        }
+      }
+      for (const b of buildings)
+        for (const p of b.parts) {
+          const ov = overlapArea(e.polygon, p.quad);
+          if (ov > tolArea) {
+            if (!e.issues.includes('building')) e.issues.push('building');
+            e.conflictArea += ov;
+          }
+        }
+    }
+  }
+  let violations = 0;
+  let conflictArea = 0;
+  for (const a of [...areas, ...(context ?? [])]) {
+    a.ok = a.issues.length === 0;
+    if (!a.ok) violations++;
+    conflictArea += a.conflictArea;
+  }
+  return { areas, violations, conflictArea: Math.round(conflictArea * 10) / 10, ...(context ? { context } : {}) };
+}
+
+/** Height of a building with `floors` storeys. */
+export const storeyHeight = (floors: number, first: number, typical: number) => (floors <= 0 ? 0 : first + (floors - 1) * typical);
+
+/** Highest storey count whose setback depth does not exceed `depth` (0 if even one storey needs more). */
+export function floorsForDepth(depth: number, rules: SetbackRules, first: number, typical: number): number {
+  let f = 0;
+  while (f < 300 && setbackDepth(storeyHeight(f + 1, first, typical), rules) <= depth + 1e-6) f++;
+  return f;
+}
+
+
+/**
+ * Inset with an individual distance per edge (edges of the CCW polygon), mitred. Returns null when an edge collapses
+ * or flips – callers then fall back to a uniform inset.
+ */
+export function insetPolygonVar(polyIn: V[], depthOf: (a: V, b: V) => number): V[] | null {
+  const P = ensureCCW(polyIn);
+  const n = P.length;
+  if (n < 3) return null;
+  const lines = P.map((a, i) => {
+    const b = P[(i + 1) % n];
+    const d = norm(sub(b, a));
+    const inward = { x: -d.y, y: d.x };
+    const depth = depthOf(a, b);
+    return { p: add(a, mul(inward, depth)), d, inward, depth };
+  });
+  // per vertex the start point of the following edge (`to`) and the end point of the preceding one (`from`); a corner
+  // between nearly parallel edges (< ~6°) with different depths gets a perpendicular step instead of the intersection
+  // of the two offset lines, which would lie far away (spike)
+  const from: V[] = [];
+  const to: V[] = [];
+  for (let i = 0; i < n; i++) {
+    const A = lines[(i - 1 + n) % n];
+    const B = lines[i];
+    const den = A.d.x * B.d.y - A.d.y * B.d.x;
+    if (Math.abs(den) < 0.1 && dot(A.d, B.d) > 0) {
+      const ea = add(P[i], mul(A.inward, A.depth));
+      const sb = add(P[i], mul(B.inward, B.depth));
+      if (Math.abs(A.depth - B.depth) >= 0.3) {
+        from.push(ea);
+        to.push(sb);
+      } else {
+        // (almost) equal depths: one vertex, no micro-step
+        const m = mul(add(ea, sb), 0.5);
+        from.push(m);
+        to.push(m);
+      }
+      continue;
+    }
+    if (Math.abs(den) < 1e-9) {
+      from.push(B.p);
+      to.push(B.p);
+      continue;
+    }
+    const w = sub(B.p, A.p);
+    const t = (w.x * B.d.y - w.y * B.d.x) / den;
+    const x = add(A.p, mul(A.d, t));
+    from.push(x);
+    to.push(x);
+  }
+  for (let i = 0; i < n; i++) {
+    const e = sub(from[(i + 1) % n], to[i]);
+    if (dot(e, lines[i].d) < 0.5) return null; // collapsed or flipped
+  }
+  const out: V[] = [];
+  for (let i = 0; i < n; i++) {
+    if (dist(from[i], to[i]) > 1e-6) out.push(from[i]);
+    out.push(to[i]);
+  }
+  return polygonArea(out) > 1 ? out : null;
+}

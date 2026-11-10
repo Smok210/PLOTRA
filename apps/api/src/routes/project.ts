@@ -1,0 +1,578 @@
+import path from 'node:path';
+import { computeContextBuildings } from '../lib/contextBuilder.js';
+import { computeContextTrees } from '../lib/contextTrees.js';
+import { computeLod2Buildings, inSaxony } from '../lib/lod2.js';
+import { Router } from 'express';
+import { z } from 'zod';
+import type { Ctx } from '../context.js';
+import { later } from '../context.js';
+import { PERMISSIONS, ROLE_IDS, fromJson, toJson } from '../db.js';
+import { authOf, requireAuth } from '../lib/auth.js';
+import { DEFAULT_GLOBAL_INPUTS } from '../lib/defaults.js';
+import {
+  getUser,
+  getUserByEmail,
+  initialZone,
+  insertEvaluation,
+  insertProject,
+  projectMembers,
+  projectToJson,
+  userSettings,
+} from '../lib/domain.js';
+import { HttpError } from '../lib/errors.js';
+import { boundsCenter, validBounds, type LonLat } from '../lib/geo.js';
+import { nowIso, objectId, uuid } from '../lib/ids.js';
+import { accessFor, getProject, getRole, hasPerm, requireProject, roleLevelPermission, type ProjectRow } from '../lib/permissions.js';
+import { hexColor, lowercaseEmail, objectIdSchema, parse, sanitizedName } from '../lib/validate.js';
+
+const P = PERMISSIONS;
+
+const unitDistributionSettings = z.object({
+  areaSpans: z
+    .array(z.object({ name: z.string().min(1), areaSpan: z.object({ t0: z.number().min(0), t1: z.number().min(0) }) }))
+    .min(1, 'At least one area range is required'),
+  unitTypeOrder: z.array(z.string()),
+});
+
+const projectUpdate = z.object({
+  projectId: objectIdSchema,
+  updates: z
+    .object({
+      name: sanitizedName.optional(),
+      city: sanitizedName.optional(),
+      district: sanitizedName.optional(),
+      description: z.string().max(5000).optional(),
+      defaultBuildingWidth: z.number().min(3).max(1000).optional(),
+      unitDistributionSettings: unitDistributionSettings.optional(),
+    })
+    .strict(),
+});
+
+function inviteError(status: number, code: string, message: string) {
+  return new HttpError(status, message, { code });
+}
+
+/** Finishes the asynchronous context computation: creates the first scenario and emits contextReady. */
+export function finalizeProjectContext(ctx: Ctx, projectId: string, userId: string) {
+  const project = getProject(ctx, projectId);
+  if (!project || project.context_status === 'READY') return;
+  const count = (ctx.db.prepare('SELECT COUNT(*) AS n FROM evaluations WHERE project_id = ?').get(projectId) as { n: number }).n;
+  let evaluationId: string | null = null;
+  if (count === 0) {
+    const ref = boundsCenter(fromJson<number[]>(project.context_bounds, [0, 0, 0, 0])) as LonLat;
+    const user = getUser(ctx, userId);
+    const config = user ? userSettings(user).projectDefaults : DEFAULT_GLOBAL_INPUTS;
+    const ev = insertEvaluation(ctx, {
+      projectId,
+      creatorId: userId,
+      name: 'Scenario 1',
+      plotraObjects: [initialZone(fromJson(project.property, null), ref)],
+      referencePoint: ref,
+      config,
+    });
+    evaluationId = ev.id;
+  }
+  ctx.db.prepare("UPDATE projects SET context_status = 'READY', updated_at = ? WHERE id = ?").run(nowIso(), projectId);
+  if (evaluationId) ctx.rt.toProject(projectId, 'evaluationCreated', { projectId, evaluationId });
+  const payload = { projectId, contextStatus: 'READY', evaluationId };
+  ctx.rt.toUser(userId, 'contextReady', payload);
+  ctx.rt.toProject(projectId, 'contextReady', payload);
+  ctx.rt.toUser(userId, 'projectUpdated', { projectId });
+}
+
+export function projectRouter(ctx: Ctx): Router {
+  const r = Router();
+  r.use(['/project', '/project-layer'], requireAuth(ctx));
+
+  /* ---------------- list / create / update ---------------- */
+
+  r.get('/project', (req, res) => {
+    const { user } = authOf(req);
+    const rows = ctx.db
+      .prepare(
+        `SELECT p.* FROM projects p JOIN project_members m ON m.project_id = p.id
+         WHERE m.user_id = ? AND p.deleted_at IS NULL ORDER BY p.created_at DESC`,
+      )
+      .all(user.id) as ProjectRow[];
+    res.json(rows.map((p) => projectToJson(ctx, p, user.id)));
+  });
+
+  r.post('/project', (req, res) => {
+    const { user } = authOf(req);
+    const body = parse(
+      z.object({
+        createProject: z.object({
+          contextBounds: z.array(z.number()).length(4),
+          property: z
+            .object({ id: z.string().max(256), designation: z.string().max(200), geometry: z.record(z.unknown()) })
+            .optional(),
+          name: sanitizedName.optional(),
+        }),
+      }),
+      req.body,
+    );
+    const { contextBounds, property, name } = body.createProject;
+    if (!validBounds(contextBounds)) throw new HttpError(400, 'contextBounds must be [minLon, minLat, maxLon, maxLat]');
+    if (user.plan_type === 'FREE') {
+      const n = (
+        ctx.db
+          .prepare("SELECT COUNT(*) AS n FROM projects WHERE creator_id = ? AND usage_mode = 'NORMAL' AND deleted_at IS NULL")
+          .get(user.id) as { n: number }
+      ).n;
+      if (n >= ctx.cfg.freeProjectLimit) {
+        throw new HttpError(461, 'Free plan is limited to 1 project. Upgrade your plan to create more projects.');
+      }
+    }
+    const project = insertProject(ctx, { creatorId: user.id, contextBounds, property, name });
+    later(ctx, ctx.cfg.contextDelayMs, () => finalizeProjectContext(ctx, project.id, user.id));
+    res.status(200).json(projectToJson(ctx, project, user.id));
+  });
+
+  r.patch('/project', (req, res) => {
+    const { user } = authOf(req);
+    const body = parse(projectUpdate, req.body);
+    const access = requireProject(ctx, user.id, body.projectId, P.UPDATE_PROJECT);
+    const u = body.updates;
+    const p = access.project;
+    ctx.db
+      .prepare(
+        `UPDATE projects SET name = ?, city = ?, district = ?, description = ?, default_building_width = ?,
+           unit_distribution_settings = ?, updated_at = ? WHERE id = ?`,
+      )
+      .run(
+        u.name ?? p.name,
+        u.city ?? p.city,
+        u.district ?? p.district,
+        u.description ?? p.description,
+        u.defaultBuildingWidth ?? p.default_building_width,
+        u.unitDistributionSettings ? toJson(u.unitDistributionSettings) : p.unit_distribution_settings,
+        nowIso(),
+        p.id,
+      );
+    const updated = projectToJson(ctx, getProject(ctx, p.id)!, user.id);
+    ctx.rt.toProject(p.id, 'projectUpdated', { projectId: p.id, updates: Object.keys(u) });
+    // answers with a 2-element array: [project, {projectId, updates}]
+    res.json([updated, { projectId: p.id, updates: u }]);
+  });
+
+  /* ---------------- static paths before /project/:projectId ---------------- */
+
+  r.get('/project/available-roles', (_req, res) => {
+    res.json(
+      [ROLE_IDS.VIEWER, ROLE_IDS.CONTRIBUTOR, ROLE_IDS.ADMIN].map((id) => {
+        const role = getRole(ctx, id)!;
+        return { _id: role.id, name: role.name };
+      }),
+    );
+  });
+
+  r.get('/project/invite', (req, res) => {
+    const { user } = authOf(req);
+    const rows = ctx.db
+      .prepare(
+        `SELECT i.*, p.name AS project_name, r.name AS role_name, u.first_name, u.last_name, u.email AS inviter_email
+         FROM invitations i JOIN projects p ON p.id = i.project_id JOIN roles r ON r.id = i.role_id JOIN users u ON u.id = i.inviter_id
+         WHERE i.invitee_email = ? AND i.status = 'PENDING' AND p.deleted_at IS NULL ORDER BY i.created_at DESC`,
+      )
+      .all(user.email) as Record<string, string>[];
+    res.json(rows.map(inviteToJson));
+  });
+
+  r.get('/project/invite/:inviteId', (req, res) => {
+    const { user } = authOf(req);
+    const row = ctx.db
+      .prepare(
+        `SELECT i.*, p.name AS project_name, r.name AS role_name, u.first_name, u.last_name, u.email AS inviter_email
+         FROM invitations i JOIN projects p ON p.id = i.project_id JOIN roles r ON r.id = i.role_id JOIN users u ON u.id = i.inviter_id
+         WHERE (i.id = ? OR i.project_id = ?) AND i.invitee_email = ? AND p.deleted_at IS NULL
+         ORDER BY i.created_at DESC LIMIT 1`,
+      )
+      .get(req.params.inviteId, req.params.inviteId, user.email) as Record<string, string> | undefined;
+    if (!row) throw new HttpError(404, 'Invitation not found');
+    res.json(inviteToJson(row));
+  });
+
+  r.post('/project/invite/send', (req, res) => {
+    const { user } = authOf(req);
+    const body = parse(z.object({ projectId: objectIdSchema, inviteeEmail: lowercaseEmail, roleId: objectIdSchema }), req.body);
+    const project = getProject(ctx, body.projectId);
+    if (!project) throw inviteError(404, 'PROJECT_DOES_NOT_EXIST', 'Project does not exist');
+    const access = accessFor(ctx, user.id, project);
+    if (!hasPerm(access, P.UPDATE_MEMBERS)) throw new HttpError(403, 'You are not allowed to invite members to this project');
+    const role = getRole(ctx, body.roleId);
+    if (!role || role.assignable !== 1) throw inviteError(400, 'NOT_A_PROJECT_ROLE', 'Not a project role');
+    const assignPerm = roleLevelPermission(role.name, 'ASSIGN');
+    if (!assignPerm || !hasPerm(access, assignPerm)) {
+      throw inviteError(403, 'NO_PERMISSION_TO_INVITE_AS_ROLE', `You are not allowed to invite members as ${role.name}`);
+    }
+    if (body.inviteeEmail === user.email) throw inviteError(400, 'USER_IS_MYSELF', 'You cannot invite yourself');
+    const invitee = getUserByEmail(ctx, body.inviteeEmail);
+    if (!invitee) throw inviteError(400, 'USER_DOES_NOT_EXIST', 'User does not exist');
+    if (ctx.db.prepare('SELECT 1 FROM project_members WHERE project_id = ? AND user_id = ?').get(project.id, invitee.id)) {
+      throw inviteError(409, 'USER_ALREADY_MEMBER', 'User is already a member of this project');
+    }
+    if (ctx.db.prepare("SELECT 1 FROM invitations WHERE project_id = ? AND invitee_email = ? AND status = 'PENDING'").get(project.id, invitee.email)) {
+      throw inviteError(409, 'USER_ALREADY_INVITED', 'User has already been invited');
+    }
+    const id = objectId();
+    ctx.db
+      .prepare(
+        `INSERT INTO invitations (id, project_id, invitee_email, invitee_id, inviter_id, role_id, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?)`,
+      )
+      .run(id, project.id, invitee.email, invitee.id, user.id, role.id, nowIso());
+    console.log(`[mail] project invitation for ${invitee.email} to project "${project.name}" (not sent – no mail delivery configured)`);
+    ctx.rt.toUser(invitee.id, 'userInvitedToProject', { projectId: project.id, inviteId: id });
+    ctx.rt.toProject(project.id, 'projectMembersUpdated', { projectId: project.id });
+    res.json({ success: true, inviteId: id, members: projectMembers(ctx, project.id) });
+  });
+
+  const respondInvite = (status: 'ACCEPTED' | 'DECLINED') => (req: import('express').Request, res: import('express').Response) => {
+    const { user } = authOf(req);
+    const { projectId } = parse(z.object({ projectId: objectIdSchema }), req.body);
+    const inv = ctx.db
+      .prepare("SELECT * FROM invitations WHERE project_id = ? AND invitee_email = ? AND status = 'PENDING'")
+      .get(projectId, user.email) as { id: string; role_id: string } | undefined;
+    if (!inv) throw new HttpError(404, 'Invitation not found');
+    ctx.db.transaction(() => {
+      ctx.db.prepare('UPDATE invitations SET status = ?, responded_at = ?, invitee_id = ? WHERE id = ?').run(status, nowIso(), user.id, inv.id);
+      if (status === 'ACCEPTED') {
+        ctx.db
+          .prepare('INSERT OR REPLACE INTO project_members (project_id, user_id, role_id, joined_at) VALUES (?, ?, ?, ?)')
+          .run(projectId, user.id, inv.role_id, nowIso());
+      }
+    })();
+    ctx.rt.toProject(projectId, 'projectMembersUpdated', { projectId });
+    const project = getProject(ctx, projectId);
+    res.json(status === 'ACCEPTED' && project ? projectToJson(ctx, project, user.id) : { success: true });
+  };
+  r.patch('/project/invite/accept', respondInvite('ACCEPTED'));
+  r.patch('/project/invite/decline', respondInvite('DECLINED'));
+
+  r.patch('/project/members/update-role', (req, res) => {
+    const { user } = authOf(req);
+    const body = parse(z.object({ projectId: objectIdSchema, userId: objectIdSchema, roleId: objectIdSchema }), req.body);
+    const access = requireProject(ctx, user.id, body.projectId, P.UPDATE_MEMBERS);
+    const target = ctx.db
+      .prepare('SELECT m.role_id, r.name FROM project_members m JOIN roles r ON r.id = m.role_id WHERE m.project_id = ? AND m.user_id = ?')
+      .get(body.projectId, body.userId) as { role_id: string; name: string } | undefined;
+    const role = getRole(ctx, body.roleId);
+    if (!role || role.assignable !== 1) throw inviteError(400, 'NOT_A_PROJECT_ROLE', 'Not a project role');
+    if (!target) {
+      // pending invitation: change offered role
+      const info = ctx.db
+        .prepare("UPDATE invitations SET role_id = ? WHERE project_id = ? AND invitee_id = ? AND status = 'PENDING'")
+        .run(role.id, body.projectId, body.userId);
+      if (info.changes === 0) throw new HttpError(404, 'Member not found');
+    } else {
+      if (target.role_id === ROLE_IDS.OWNER) throw new HttpError(403, 'The role of the project owner cannot be changed');
+      const unassign = roleLevelPermission(target.name, 'UNASSIGN');
+      const assign = roleLevelPermission(role.name, 'ASSIGN');
+      if (!unassign || !assign || !hasPerm(access, unassign) || !hasPerm(access, assign)) {
+        throw inviteError(403, 'NO_PERMISSION_TO_INVITE_AS_ROLE', `You are not allowed to assign the role ${role.name}`);
+      }
+      ctx.db.prepare('UPDATE project_members SET role_id = ? WHERE project_id = ? AND user_id = ?').run(role.id, body.projectId, body.userId);
+    }
+    ctx.rt.toProject(body.projectId, 'projectMembersUpdated', { projectId: body.projectId });
+    res.json(projectMembers(ctx, body.projectId));
+  });
+
+  r.patch('/project/members/remove', (req, res) => {
+    const { user } = authOf(req);
+    const body = parse(z.object({ projectId: objectIdSchema, targetUserId: objectIdSchema }), req.body);
+    const access = requireProject(ctx, user.id, body.projectId, P.UPDATE_MEMBERS);
+    const target = ctx.db
+      .prepare('SELECT m.role_id, r.name FROM project_members m JOIN roles r ON r.id = m.role_id WHERE m.project_id = ? AND m.user_id = ?')
+      .get(body.projectId, body.targetUserId) as { role_id: string; name: string } | undefined;
+    if (!target) {
+      const info = ctx.db
+        .prepare("UPDATE invitations SET status = 'REVOKED', responded_at = ? WHERE project_id = ? AND (invitee_id = ? OR id = ?) AND status = 'PENDING'")
+        .run(nowIso(), body.projectId, body.targetUserId, body.targetUserId);
+      if (info.changes === 0) throw new HttpError(404, 'Member not found');
+    } else {
+      if (target.role_id === ROLE_IDS.OWNER) throw new HttpError(403, 'The project owner cannot be removed');
+      const unassign = roleLevelPermission(target.name, 'UNASSIGN');
+      if (!unassign || !hasPerm(access, unassign)) throw new HttpError(403, `You are not allowed to remove members with the role ${target.name}`);
+      ctx.db.prepare('DELETE FROM project_members WHERE project_id = ? AND user_id = ?').run(body.projectId, body.targetUserId);
+      ctx.rt.toUser(body.targetUserId, 'projectUpdated', { projectId: body.projectId, removed: true });
+    }
+    ctx.rt.toProject(body.projectId, 'projectMembersUpdated', { projectId: body.projectId });
+    res.json(projectMembers(ctx, body.projectId));
+  });
+
+  r.patch('/project/members/remove/myself', (req, res) => {
+    const { user } = authOf(req);
+    const body = parse(z.object({ projectId: objectIdSchema, targetUserId: objectIdSchema.optional() }), req.body);
+    const access = requireProject(ctx, user.id, body.projectId);
+    if (access.isCreator || access.role?._id === ROLE_IDS.OWNER) throw new HttpError(403, 'The project owner cannot leave the project');
+    ctx.db.prepare('DELETE FROM project_members WHERE project_id = ? AND user_id = ?').run(body.projectId, user.id);
+    ctx.rt.toProject(body.projectId, 'projectMembersUpdated', { projectId: body.projectId });
+    res.json({ success: true });
+  });
+
+  r.get('/project/members/:projectId', (req, res) => {
+    const { user } = authOf(req);
+    requireProject(ctx, user.id, req.params.projectId, P.READ_MEMBERS);
+    res.json(projectMembers(ctx, req.params.projectId));
+  });
+
+  r.get('/project/permissions/:projectId', (req, res) => {
+    const { user } = authOf(req);
+    res.json(requireProject(ctx, user.id, req.params.projectId).permissions);
+  });
+
+  r.get('/project/member-keys/:projectId', (req, res) => {
+    const { user } = authOf(req);
+    requireProject(ctx, user.id, req.params.projectId, P.UPDATE_MEMBERS);
+    res.json([]);
+  });
+
+  /* ---------------- building functions ---------------- */
+
+  const functionsOf = (p: ProjectRow) => fromJson<{ id: string; name: string; color: string }[]>(p.building_functions, []);
+  const saveFunctions = (projectId: string, fns: unknown[]) => {
+    ctx.db.prepare('UPDATE projects SET building_functions = ?, updated_at = ? WHERE id = ?').run(toJson(fns), nowIso(), projectId);
+    ctx.rt.toProject(projectId, 'projectUpdated', { projectId, buildingFunctions: fns });
+  };
+
+  r.post('/project/building-functions/:projectId', (req, res) => {
+    const { user } = authOf(req);
+    const access = requireProject(ctx, user.id, req.params.projectId, P.UPDATE_PROJECT);
+    const body = parse(z.object({ name: sanitizedName, color: hexColor }), req.body);
+    const fns = [...functionsOf(access.project), { id: uuid(), name: body.name, color: body.color }];
+    saveFunctions(access.project.id, fns);
+    res.status(201).json(fns);
+  });
+
+  r.patch('/project/building-functions/:projectId', (req, res) => {
+    const { user } = authOf(req);
+    const access = requireProject(ctx, user.id, req.params.projectId, P.UPDATE_PROJECT);
+    const body = parse(z.object({ functionId: z.string().min(1), name: sanitizedName.optional(), color: hexColor.optional() }), req.body);
+    const fns = functionsOf(access.project);
+    const fn = fns.find((f) => f.id === body.functionId);
+    if (!fn) throw new HttpError(404, 'Building function not found');
+    if (body.name !== undefined) fn.name = body.name;
+    if (body.color !== undefined) fn.color = body.color;
+    saveFunctions(access.project.id, fns);
+    res.json(fns);
+  });
+
+  r.delete('/project/building-functions/:projectId', (req, res) => {
+    const { user } = authOf(req);
+    const access = requireProject(ctx, user.id, req.params.projectId, P.UPDATE_PROJECT);
+    const body = parse(z.object({ functionId: z.string().min(1) }), req.body ?? {});
+    const fns = functionsOf(access.project);
+    if (!fns.some((f) => f.id === body.functionId)) throw new HttpError(404, 'Building function not found');
+    if (fns.length <= 1) throw new HttpError(400, 'At least one building function is required');
+    const next = fns.filter((f) => f.id !== body.functionId);
+    saveFunctions(access.project.id, next);
+    res.json(next);
+  });
+
+  /* ---------------- context overrides ---------------- */
+
+  r.patch('/project/context-buildings/:projectId', (req, res) => {
+    const { user } = authOf(req);
+    const access = requireProject(ctx, user.id, req.params.projectId, P.UPDATE_PROJECT);
+    const body = parse(
+      z.object({
+        buildings: z.array(
+          z
+            .object({
+              mapboxBuildingId: z.number().int(),
+              parts: z.array(z.record(z.unknown())),
+              heightDelta: z.number(),
+              elevation: z.number(),
+              hidden: z.boolean().optional(),
+            })
+            .passthrough(),
+        ),
+      }),
+      req.body,
+    );
+    ctx.db.prepare('UPDATE projects SET context_buildings = ?, updated_at = ? WHERE id = ?').run(toJson(body.buildings), nowIso(), access.project.id);
+        res.json(body.buildings);
+  });
+
+  r.patch('/project/context-trees/:projectId', (req, res) => {
+    const { user } = authOf(req);
+    const access = requireProject(ctx, user.id, req.params.projectId, P.UPDATE_PROJECT);
+    const body = parse(
+      z.object({
+        trees: z.array(
+          z
+            .object({ id: z.string().min(1), position: z.array(z.number()), elevation: z.number(), height: z.number(), hidden: z.boolean().optional() })
+            .passthrough(),
+        ),
+      }),
+      req.body,
+    );
+    ctx.db.prepare('UPDATE projects SET context_trees = ?, updated_at = ? WHERE id = ?').run(toJson(body.trees), nowIso(), access.project.id);
+        res.json(body.trees);
+  });
+
+  /* ---------------- exports (Pro only) ---------------- */
+
+  r.post('/project/download-3dm/:projectId', (req, res) => {
+    const { user } = authOf(req);
+    requireProject(ctx, user.id, req.params.projectId);
+    if (user.plan_type === 'FREE') throw new HttpError(461, 'Export is a Pro feature. Upgrade your plan to export your project.');
+    void res;
+    throw new HttpError(501, '3dm export is not available yet.');
+  });
+
+  /* ---------------- single project ---------------- */
+
+  r.get('/project/:projectId', (req, res) => {
+    const { user } = authOf(req);
+    const access = requireProject(ctx, user.id, req.params.projectId);
+    res.json(projectToJson(ctx, access.project, user.id));
+  });
+
+  r.delete('/project/:projectId', (req, res) => {
+    const { user } = authOf(req);
+    const access = requireProject(ctx, user.id, req.params.projectId);
+    if (!access.isCreator && !hasPerm(access, P.DELETE_PROJECT)) throw new HttpError(403, 'You are not allowed to delete this project');
+    ctx.db.prepare('UPDATE projects SET deleted_at = ? WHERE id = ?').run(nowIso(), access.project.id);
+    ctx.db.prepare('UPDATE share_links SET revoked_at = ? WHERE project_id = ? AND revoked_at IS NULL').run(nowIso(), access.project.id);
+    ctx.rt.toProject(access.project.id, 'projectUpdated', { projectId: access.project.id, deleted: true });
+    res.json({ success: true, projectId: access.project.id });
+  });
+
+  /** Context: buildings computed once from Mapbox vector tiles (then edited via PATCH context-buildings). */
+  const contextTried = new Set<string>();
+  const treesTried = new Set<string>();
+  const treesJobs = new Map<string, Promise<void>>();
+  const lod2Tried = new Set<string>();
+  const storeysTried = new Set<string>();
+  const lod2Jobs = new Map<string, Promise<void>>();
+  r.get('/project/:projectId/context', async (req, res) => {
+    const { user } = authOf(req);
+    const access = requireProject(ctx, user.id, req.params.projectId);
+    const p = access.project;
+    if (p.context_status === 'READY' && fromJson<unknown[]>(p.context_buildings, []).length === 0 && !contextTried.has(p.id)) {
+      contextTried.add(p.id);
+      const buildings = await computeContextBuildings(fromJson<number[]>(p.context_bounds, []), ctx.cfg);
+      if (buildings.length) {
+        ctx.db.prepare('UPDATE projects SET context_buildings = ? WHERE id = ?').run(toJson(buildings), p.id);
+        p.context_buildings = toJson(buildings);
+      }
+    }
+    // in Saxony the context buildings are replaced once by the official LoD2 model (roof shapes), computed in
+    // the background; the client re-requests the context while `buildingsPending` is true
+    const bounds = fromJson<number[]>(p.context_bounds, []);
+    const stored = fromJson<{ source?: string }[]>(p.context_buildings, []);
+    if (p.context_status === 'READY' && !ctx.cfg.offlineLayers && inSaxony(bounds) && !stored.some((b) => b?.source === 'lod2') && !lod2Tried.has(p.id)) {
+      lod2Tried.add(p.id);
+      const id = p.id;
+      const job = computeLod2Buildings(bounds, path.join(path.dirname(ctx.cfg.filesDir), 'lod2'))
+        .then((bs) => {
+          if (bs?.length) ctx.db.prepare('UPDATE projects SET context_buildings = ? WHERE id = ?').run(toJson(bs), id);
+        })
+        .catch((e) => console.warn('[api] LoD2 failed', (e as Error).message))
+        .finally(() => lod2Jobs.delete(id));
+      lod2Jobs.set(id, job);
+    }
+    // LoD2 contexts imported before the storey count was read get it once from the cached tiles (by gmlId);
+    // user edits (height, hidden, moved footprints) stay untouched
+    if (stored.some((b) => b?.source === 'lod2') && stored.some((b) => b?.source === 'lod2' && !('storeysAboveGround' in (b as object))) && !storeysTried.has(p.id) && !lod2Jobs.has(p.id)) {
+      storeysTried.add(p.id);
+      const id = p.id;
+      const job = computeLod2Buildings(bounds, path.join(path.dirname(ctx.cfg.filesDir), 'lod2'))
+        .then((bs) => {
+          if (!bs) return;
+          const byGml = new Map(bs.map((b) => [b.gmlId, b.storeysAboveGround]));
+          const row = ctx.db.prepare('SELECT context_buildings FROM projects WHERE id = ?').get(id) as { context_buildings: string } | undefined;
+          const cur = fromJson<Record<string, unknown>[]>(row?.context_buildings, []);
+          const next = cur.map((b) => (b.source === 'lod2' && !('storeysAboveGround' in b) ? { ...b, storeysAboveGround: byGml.get(String(b.gmlId)) ?? null } : b));
+          ctx.db.prepare('UPDATE projects SET context_buildings = ? WHERE id = ?').run(toJson(next), id);
+        })
+        .catch((e) => console.warn('[api] LoD2 storeys failed', (e as Error).message))
+        .finally(() => lod2Jobs.delete(id));
+      lod2Jobs.set(id, job);
+    }
+    {
+      const job = lod2Jobs.get(p.id);
+      if (job) {
+        await Promise.race([job, new Promise((r) => setTimeout(r, 1500))]);
+        const row = ctx.db.prepare('SELECT context_buildings FROM projects WHERE id = ?').get(p.id) as { context_buildings: string } | undefined;
+        if (row) p.context_buildings = row.context_buildings;
+      }
+    }
+    // context trees: register + OSM + procedural fill (computed once, then edited via PATCH context-trees).
+    // Computed in the background so slow tree sources never hold back the context buildings; the client
+    // re-requests the context while `treesPending` is true.
+    if (p.context_status === 'READY' && fromJson<unknown[]>(p.context_trees, []).length === 0 && !treesTried.has(p.id)) {
+      treesTried.add(p.id);
+      const id = p.id;
+      const job = computeContextTrees(fromJson<number[]>(p.context_bounds, []), ctx.cfg, fromJson(p.context_buildings, []))
+        .then(({ trees }) => {
+          if (trees.length) ctx.db.prepare('UPDATE projects SET context_trees = ? WHERE id = ?').run(toJson(trees), id);
+        })
+        .catch(() => undefined)
+        .finally(() => treesJobs.delete(id));
+      treesJobs.set(id, job);
+    }
+    const job = treesJobs.get(p.id);
+    if (job) {
+      // fast sources (offline, cached) still answer in one round trip
+      await Promise.race([job, new Promise((r) => setTimeout(r, 1500))]);
+      const row = ctx.db.prepare('SELECT context_trees FROM projects WHERE id = ?').get(p.id) as { context_trees: string } | undefined;
+      if (row) p.context_trees = row.context_trees;
+    }
+    res.json({ ...projectContext(ctx, p), treesPending: treesJobs.has(p.id), buildingsPending: lod2Jobs.has(p.id) });
+  });
+
+  r.get('/project/:projectId/image-overlays', (req, res) => {
+    const { user } = authOf(req);
+    const access = requireProject(ctx, user.id, req.params.projectId);
+    res.json(fromJson(access.project.image_overlays, [] as unknown[]));
+  });
+
+  r.patch('/project/:projectId/image-overlays', (req, res) => {
+    const { user } = authOf(req);
+    const access = requireProject(ctx, user.id, req.params.projectId, P.UPDATE_PROJECT);
+    const body = parse(z.object({ imageOverlays: z.array(z.record(z.unknown())) }), req.body);
+    ctx.db.prepare('UPDATE projects SET image_overlays = ?, updated_at = ? WHERE id = ?').run(toJson(body.imageOverlays), nowIso(), access.project.id);
+    ctx.rt.toProject(access.project.id, 'projectUpdated', { projectId: access.project.id });
+    res.json(body.imageOverlays);
+  });
+
+  return r;
+}
+
+/** Context geometry: no external data source → empty building/tree lists, but valid shape. */
+export function projectContext(ctx: Ctx, p: ProjectRow) {
+  void ctx;
+  const bounds = fromJson<number[]>(p.context_bounds, []);
+  return {
+    projectId: p.id,
+    contextStatus: p.context_status,
+    contextBounds: bounds,
+    referencePoint: bounds.length === 4 ? boundsCenter(bounds) : null,
+    buildings: [],
+    trees: [],
+    roads: [],
+    terrain: null,
+    contextBuildings: fromJson(p.context_buildings, [] as unknown[]),
+    contextTrees: fromJson(p.context_trees, [] as unknown[]),
+    property: fromJson(p.property, null),
+    // shape: { project, evaluations, references, context: { terrain, buildings, trees } }
+    context: { terrain: null, buildings: fromJson(p.context_buildings, [] as unknown[]), trees: fromJson(p.context_trees, [] as unknown[]) },
+  };
+}
+
+function inviteToJson(row: Record<string, string>) {
+  return {
+    _id: row.id,
+    inviteId: row.id,
+    projectId: row.project_id,
+    projectName: row.project_name,
+    inviteeEmail: row.invitee_email,
+    role: { _id: row.role_id, name: row.role_name },
+    inviter: { userId: row.inviter_id, firstName: row.first_name, lastName: row.last_name, email: row.inviter_email },
+    status: row.status,
+    createdAt: row.created_at,
+  };
+}
+

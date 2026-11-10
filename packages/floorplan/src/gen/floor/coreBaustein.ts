@@ -1,0 +1,270 @@
+/**
+ * S3 – Kern-Bausteine (architektur-generator §4.4). All dimensions come from the profile:
+ * law.stair.minFlightWidth (§ 34 SächsBO / Art. 32 BayBO), law.stair.geometry (DIN 18065), law.landingBeforeDoor
+ * (SN § 34 Abs. 7), law.elevator.car (§ 39 Abs. 5 SächsBO / Art. 37 Abs. 5 BayBO), design.core, design.gallery.
+ *
+ * Core frame: origin bottom-left, facade side = S (y = 0). `d` is the full footprint depth INCLUDING the landing
+ * (as in test/fixtures/builders makeSkeletonZ2; model.ts' comment "excl. landing" predates the fixture).
+ * Every dimension is rounded up to the 125 mm grid.
+ */
+import {
+  GRID_MM,
+  type BuildingParams, type CoreBaustein, type CoreKind, type Mm, type Mode, type PrecheckResult, type ProfileView, type Typology,
+} from '@/model';
+import { ceilTo, makeId, mm } from '@/core';
+import { rect } from '@/geom';
+import { entryMin, galleryWidth } from './util';
+
+const up = (x: Mm): Mm => ceilTo(x, GRID_MM);
+
+interface StairDims {
+  flightWidth: Mm;
+  risers: number;
+  tread: Mm;
+  run: Mm;
+  stairW: Mm;
+  stairD: Mm;
+  coreWall: Mm;
+  eye: Mm;
+}
+
+function typicalStep(P: ProfileView): [number, number] {
+  const b = P.tryGet('design.typologies')?.['building'] as { stair?: { typical?: [number, number] } } | undefined;
+  return b?.stair?.typical ?? [0.175, 0.28];
+}
+
+/** Stair geometry: risers ≤ max riser, 2s + a within the step formula (DIN 18065 via law.stair.geometry). */
+export function stairDims(P: ProfileView, storeyHeight: Mm): StairDims {
+  const fw = P.mm('law.stair.minFlightWidth');
+  const g = P.get('law.stair.geometry');
+  const [sTyp, aTyp] = typicalStep(P);
+  const riserTarget = Math.min(mm(sTyp), mm(g.riser[1]));
+  const risers = Math.max(6, Math.ceil(storeyHeight / riserTarget));
+  const s = storeyHeight / risers;
+  let tread = Math.max(mm(aTyp), mm(g.tread[0]));
+  const [f0, f1] = g.stepFormula2sPlusA;
+  const lo = mm(f0) - 2 * s;
+  const hi = mm(f1) - 2 * s;
+  if (tread < lo) tread = Math.ceil(lo);
+  if (tread > hi) tread = Math.max(mm(g.tread[0]), Math.floor(hi));
+  const run = (Math.ceil(risers / 2) - 1) * tread; // zweiläufig: flight with ceil(n/2) risers has ceil(n/2)-1 treads
+  const core = P.get('design.core');
+  const coreWall = mm(core.coreWall);
+  const eye = mm(core.stairEye);
+  return {
+    flightWidth: fw,
+    risers,
+    tread,
+    run,
+    stairW: up(2 * fw + eye + 2 * coreWall),
+    stairD: up(coreWall + run + fw), // flights + intermediate landing (Zwischenpodest = flight width) + outer wall
+    coreWall,
+    eye,
+  };
+}
+
+/** Landing depth in front of the unit doors (SN § 34 Abs. 7; BF 1,50; at least door + 2 reveals). */
+export function landingDepth(P: ProfileView, mode: Mode, fw: Mm, withLift: boolean): Mm {
+  const lb = P.tryGet('law.landingBeforeDoor');
+  const bld = P.tryGet('design.typologies')?.['building'] as { landingFreeArea?: [number, number] } | undefined;
+  const free = mm(bld?.landingFreeArea?.[1] ?? 1.5);
+  let d = fw;
+  if (mode !== 'standard' || lb?.required) d = Math.max(d, free);
+  if (withLift) {
+    const car = P.tryGet('law.elevator.car');
+    d = Math.max(d, mm(car?.frontAreaDIN18040?.[1] ?? 1.5));
+  }
+  return up(Math.max(d, entryMin(P)));
+}
+
+function liftShaft(P: ProfileView): { w: Mm; d: Mm; car: [Mm, Mm] } {
+  const car = P.get('law.elevator.car').stretcher;
+  const shaft = P.get('design.core').liftShaft;
+  const w = up(Math.max(mm(shaft[0]), mm(car[0]) + 500));
+  const d = up(Math.max(mm(shaft[1]), mm(car[1]) + 550));
+  return { w, d, car: [mm(car[0]), mm(car[1])] };
+}
+
+/** Top floor FFL (m) per BuildingParams default (storeys − 1) · storeyHeight. */
+export function topFloorFFL(b: BuildingParams): Mm {
+  return b.topFloorFFL ?? (b.storeys - 1) * b.storeyHeight;
+}
+
+export function liftRequiredFor(P: ProfileView, b: BuildingParams): boolean {
+  return topFloorFFL(b) > mm(P.get('law.elevator.requiredAbove'));
+}
+
+/**
+ * RFC 017 (E3): cores get a lift if the law requires one or the office option „Aufzug ab n Geschossen“ applies
+ * (storeys ≥ n). The statutory trigger alone stays liftRequiredFor (law checks, BY one-third rule).
+ */
+export function liftPlannedFor(P: ProfileView, b: BuildingParams, liftFromStoreys: number | null): boolean {
+  return liftRequiredFor(P, b) || (liftFromStoreys !== null && b.storeys >= liftFromStoreys);
+}
+
+/** S3: parametric core building block. `liftPlanned` (precheck) decides the lift of Laubengang/Punkthaus cores. */
+export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingParams, mode: Mode, liftPlanned = liftRequiredFor(P, b)): CoreBaustein {
+  const st = stairDims(P, b.storeyHeight);
+  const fw = st.flightWidth;
+  const needLift = kind === 'liftOutside' || kind === 'stair2+lift' || kind === 'stair2+liftInEye' || kind === 'stair2+liftOpposite' || kind === 'stairLaubengang+liftOutside' || ((kind === 'stairLaubengang' || kind === 'stairPunkthaus' || kind === 'stairOutside1') && liftPlanned);
+  const lift = needLift ? liftShaft(P) : null;
+  let w: Mm;
+  let d: Mm;
+  let stair = rect(0, 0, st.stairW, st.stairD);
+  let liftR: ReturnType<typeof rect> | undefined;
+  let landing: ReturnType<typeof rect>;
+  switch (kind) {
+    case 'stair2': {
+      const ld = landingDepth(P, mode, fw, false);
+      w = st.stairW;
+      d = st.stairD + ld;
+      landing = rect(0, st.stairD, w, d);
+      break;
+    }
+    case 'stair2+lift': {
+      const l = lift as NonNullable<typeof lift>;
+      const ld = landingDepth(P, mode, fw, true);
+      const d0 = Math.max(st.stairD, l.d);
+      w = st.stairW + l.w;
+      d = d0 + ld;
+      stair = rect(0, d0 - st.stairD, st.stairW, d0);
+      liftR = rect(st.stairW, d0 - l.d, w, d0);
+      landing = rect(0, d0, w, d);
+      break;
+    }
+    case 'stair2+liftInEye': {
+      const l = lift as NonNullable<typeof lift>;
+      const ld = landingDepth(P, mode, fw, true);
+      w = up(2 * fw + l.w + 2 * st.coreWall);
+      const d0 = Math.max(st.stairD, up(l.d + st.coreWall));
+      d = d0 + ld;
+      stair = rect(0, 0, w, d0);
+      const lx = up(Math.floor((w - l.w) / 2 / GRID_MM) * GRID_MM);
+      liftR = rect(lx, d0 - l.d, lx + l.w, d0);
+      landing = rect(0, d0, w, d);
+      break;
+    }
+    case 'stair2+liftOpposite': {
+      // RFC 018 §2 (Nutzer 03.11.2026): stair at the facade, landing, lift opposite the stair across the landing – the
+      // core keeps the width of the stair (widened to the lift where the lift is wider), the units enter from the
+      // landing sides; deeper than 'stair2+lift', narrower frontage taken from the units
+      const l = lift as NonNullable<typeof lift>;
+      const ld = landingDepth(P, mode, fw, true);
+      w = Math.max(st.stairW, l.w);
+      stair = rect(0, 0, w, st.stairD);
+      landing = rect(0, st.stairD, w, st.stairD + ld);
+      d = st.stairD + ld + l.d;
+      const lx = up(Math.floor((w - l.w) / 2 / GRID_MM) * GRID_MM);
+      liftR = rect(lx, st.stairD + ld, lx + l.w, d);
+      break;
+    }
+    case 'stairLaubengang': {
+      // landing = part of the gallery at the facade side (S); stair behind it, lift beside the stair if required
+      const gw = galleryWidth(P);
+      w = st.stairW + (lift ? lift.w : 0);
+      const d0 = Math.max(st.stairD, lift ? lift.d : 0);
+      d = gw + d0;
+      landing = rect(0, 0, w, gw);
+      stair = rect(0, gw, st.stairW, gw + st.stairD);
+      if (lift) liftR = rect(st.stairW, gw, w, gw + lift.d);
+      break;
+    }
+    case 'stairLaubengang+liftOutside': {
+      // RFC 018 §3 (Raumpilot Grundlagen S. 90 „außenliegend“, Nutzer 03.11.2026): the lift stands outside the outline in
+      // front of the gallery (y < 0, facade side S); the core inside keeps the width of the stair
+      const l = lift as NonNullable<typeof lift>;
+      const gw = galleryWidth(P);
+      w = st.stairW;
+      d = gw + st.stairD;
+      landing = rect(0, 0, w, gw);
+      stair = rect(0, gw, st.stairW, gw + st.stairD);
+      const lx = up(Math.floor((w - l.w) / 2 / GRID_MM) * GRID_MM);
+      liftR = rect(lx, -l.d, lx + l.w, 0);
+      break;
+    }
+    case 'stairOutside': {
+      // RFC 018 §4.6 (Nutzer 03.11.2026 „Außentreppe am Ende“): open two-flight stair outside the outline at the end of
+      // a Laubengang – stair on the facade side S (outer end), landing towards the gallery; no Treppenraum (§ 35 Abs. 1
+      // S. 3 SächsBO / Art. 32 Abs. 1 S. 3 BayBO: Außentreppe, wenn ausreichend sicher und im Brandfall nicht gefährdet)
+      const ld = landingDepth(P, mode, fw, false);
+      w = st.stairW;
+      d = st.stairD + ld;
+      landing = rect(0, st.stairD, w, d);
+      break;
+    }
+    case 'stairOutside1': {
+      // RFC 024 § 6 Nr. 1 (Skizze 06.11.2026 „einläufige Außentreppe am Laubengang, je nachdem wie es der Platz zulässt“):
+      // one straight flight parallel to the gallery outside the outline (frame side S = gallery strip = landing at both
+      // flight ends), a lift beside the flight end if planned; open, no Treppenraum (§ 35 Abs. 1 S. 3 SächsBO)
+      const gw = galleryWidth(P);
+      const run1 = up((st.risers - 1) * st.tread);
+      w = run1 + (lift ? lift.w : 0);
+      d = gw + Math.max(fw, lift ? lift.d : 0);
+      landing = rect(0, 0, w, gw);
+      stair = rect(0, gw, run1, gw + fw);
+      if (lift) liftR = rect(run1, gw, w, gw + lift.d);
+      break;
+    }
+    case 'liftOutside': {
+      // RFC 024 § 6 Nr. 2 (Skizze 06.11.2026: „Der Aufzug könnte anderweitig, beispielsweise in der Mitte, integriert
+      // werden“): lift tower in front of the gallery without a stair – landing = gallery strip (frame side S), car outside
+      const l = lift as NonNullable<typeof lift>;
+      const gw = galleryWidth(P);
+      w = l.w;
+      d = gw + l.d;
+      landing = rect(0, 0, w, gw);
+      stair = rect(0, gw, 0, gw);
+      liftR = rect(0, gw, w, gw + l.d);
+      break;
+    }
+    case 'stairPunkthaus': {
+      // central hall: stair (S) · landing hall (≥ 2 entries on each end) · lift (N)
+      const ld = Math.max(landingDepth(P, mode, fw, !!lift), 2 * entryMin(P));
+      w = Math.max(st.stairW, lift ? lift.w : 0);
+      landing = rect(0, st.stairD, w, st.stairD + ld);
+      stair = rect(0, 0, st.stairW, st.stairD);
+      d = st.stairD + ld + (lift ? lift.d : 0);
+      if (lift) {
+        const lx = Math.floor((w - lift.w) / 2 / GRID_MM) * GRID_MM;
+        liftR = rect(lx, st.stairD + ld, lx + lift.w, d);
+      }
+      break;
+    }
+  }
+  const refs = ['A-16', ...(lift ? ['A-17'] : []), ...P.refs(['law.stair.minFlightWidth', 'law.stair.geometry', 'law.landingBeforeDoor', ...(lift ? (['law.elevator.car'] as const) : [])]).map((r) => r.ref)];
+  const out: CoreBaustein = {
+    id: makeId('cb', kind, w, d),
+    kind,
+    w,
+    d,
+    stair,
+    flightWidth: fw,
+    risers: st.risers,
+    landing,
+    shafts: [],
+    needsFacade: kind !== 'stairPunkthaus' && kind !== 'stairOutside' && kind !== 'stairOutside1' && kind !== 'liftOutside',
+    smokeVentTop: kind !== 'stairOutside' && kind !== 'stairOutside1' && kind !== 'liftOutside',
+    refs: [...new Set(refs)],
+  };
+  if (liftR && lift) {
+    out.lift = liftR;
+    out.liftCar = lift.car;
+  }
+  return out;
+}
+
+/** Core kinds per typology (lift mandatory ⇒ only kinds with lift; architektur-generator §4.4 Kernart). */
+export function coreKindsFor(pre: PrecheckResult, typology: Typology): CoreKind[] {
+  switch (typology) {
+    case 'Punkthaus':
+      return ['stairPunkthaus'];
+    case 'Laubengang':
+      return (pre.liftPlanned ?? pre.liftRequired) ? ['stairLaubengang', 'stairLaubengang+liftOutside'] : ['stairLaubengang'];
+    case 'Zweispaenner':
+    case 'Dreispaenner':
+    case 'Einspaenner':
+    case 'Vierspaenner':
+    case 'Mittelgang': // RFC 022 T3: Giebelspänner with the Spänner cores at the north facade
+      return (pre.liftPlanned ?? pre.liftRequired) ? ['stair2+lift', 'stair2+liftInEye', 'stair2+liftOpposite'] : ['stair2'];
+  }
+}
