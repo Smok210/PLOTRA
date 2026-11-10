@@ -3,3 +3,4 @@ export { createGenerator, defaultWorkerCount, GenerationAbortedError, PARTIAL_IN
 export { createGeneratorWith, type OrchestratorDeps } from './orchestratorCore';
 export { createPool, type WorkerPool } from './pool';
 export { createMockGenerator, mockRescoreVariant } from './mock';
+export { createNodeGenerator, serverWorkerCount, type NodeGeneratorOptions } from './nodeGenerator';

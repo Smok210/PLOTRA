@@ -4,7 +4,7 @@ export const ANBIETER = {
   strasse: 'Sebnitzer Str. 35',
   ort: '01099 Dresden',
   land: 'Deutschland',
-  email: '',
+  email: 'hello@plotra.ai',
   telefon: '',
   ustId: '',
 };

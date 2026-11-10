@@ -28,8 +28,8 @@ const plugin = {
 };
 
 const result = await build({
-  entryPoints: [resolve(src, 'host/index.ts')],
-  outfile: resolve(root, 'dist/index.js'),
+  entryPoints: { index: resolve(src, 'host/index.ts'), worker: resolve(src, 'worker/node.worker.ts') },
+  outdir: resolve(root, 'dist'),
   bundle: true,
   platform: 'node',
   format: 'esm',
@@ -51,4 +51,4 @@ if (internal.length) {
   process.exit(1);
 }
 const bytes = Object.values(result.metafile.outputs).reduce((s, o) => s + o.bytes, 0);
-console.log(`build: dist/index.js (${(bytes / 1024).toFixed(0)} kB, ${inputs.length} Quelldateien)`);
+console.log(`build: dist/index.js + dist/worker.js (${(bytes / 1024).toFixed(0)} kB, ${inputs.length} Quelldateien)`);

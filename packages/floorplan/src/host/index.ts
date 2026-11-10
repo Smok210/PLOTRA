@@ -11,6 +11,7 @@ import rulesJson from '@/data/rules.json';
 import stateProfilesJson from '@/data/state-profiles.json';
 import { generateSync, newCaches, type GenerateSyncOptions, type PipelineCaches } from '@/gen/pipeline';
 import { bundledAttributionText, loadBundledData } from '@/rules';
+import { createNodeGenerator, serverWorkerCount, type Generator, type NodeGeneratorOptions } from '@/worker';
 
 export type { GenInput, GenResult, Variant, FloorPlan, WorkerInitData } from '@/model';
 export { newCaches, type PipelineCaches, type GenerateSyncOptions };
@@ -50,4 +51,21 @@ export interface GenerateOptions extends GenerateSyncOptions {
 export function generate(input: GenInput, opts: GenerateOptions = {}): GenResult {
   const { internal, ...rest } = opts;
   return generateSync(internal ? input : publicInput(input), initData(), rest);
+}
+
+export { serverWorkerCount, type Generator };
+export type { GenerationHandle, GenProgress } from '@/model';
+
+/**
+ * Generator mit Rechenprozessen für den Server (worker_threads, Work-Stealing, Zwischenergebnisse). Erzwingt die
+ * Optionen des öffentlichen Betriebs (publicInput). Ergebnisse sind identisch mit `generate` (Determinismus).
+ */
+export function createServerGenerator(o: Omit<NodeGeneratorOptions, 'init'> & { internal?: boolean } = {}): Generator {
+  const { internal, ...rest } = o;
+  const g = createNodeGenerator({ ...rest, init: initData() });
+  return {
+    generate: (input) => g.generate(internal ? input : publicInput(input)),
+    rescore: (...a) => g.rescore(...a),
+    dispose: () => g.dispose(),
+  };
 }
