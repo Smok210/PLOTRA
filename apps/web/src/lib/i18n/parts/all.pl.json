@@ -1316,5 +1316,7 @@
   "Check report": "Raport kontroli",
   "{n} notes": "{n} uwag",
   "No floor plan was found for this building.": "Dla tego budynku nie znaleziono rzutu.",
-  "Detailed floor plan (standard floor): rooms, walls, doors and windows from the floor plan generator, checked against state building law.": "Szczegółowy rzut (kondygnacja typowa): pomieszczenia, ściany, drzwi i okna z generatora rzutów, sprawdzone według regionalnego prawa budowlanego."
+  "Detailed floor plan (standard floor): rooms, walls, doors and windows from the floor plan generator, checked against state building law.": "Szczegółowy rzut (kondygnacja typowa): pomieszczenia, ściany, drzwi i okna z generatora rzutów, sprawdzone według regionalnego prawa budowlanego.",
+  "Oblique corner: planned as two straight arms, the wedge at the outer corner stays free.": "Skośny narożnik: zaplanowany jako dwa proste skrzydła, klin w narożniku zewnętrznym pozostaje wolny.",
+  "corner split": "narożnik podzielony"
 }

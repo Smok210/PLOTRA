@@ -19,6 +19,8 @@ export interface OrchestratorDeps {
   generateSync(input: GenInput, init: WorkerInitData, opts?: GenerateSyncOptions): GenResult;
   jobKeys(prep: PreparedGeneration): string[];
   newCaches(): PipelineCaches;
+  /** Ergebnis-Hash an der vollständigen Variante (fehlt in Test-Fakes) */
+  withResultHash?<T extends Variant>(v: T): T;
   rescore(vs: readonly Variant[], rules: WorkerInitData['rules'], preset: ScoringPresetId, override?: Partial<Record<ScoreTermId, number>>, o?: undefined, groupOverride?: Partial<Record<ScoreGroupId, number>>): Variant[];
   /** RFC 014 U4: loads the internal reference library on this thread (inline runner); absent in fakes */
   ensureReferenceLibrary?(): Promise<boolean>;
@@ -232,7 +234,7 @@ export function createGeneratorWith(o: GeneratorOptions, loadDeps: () => Promise
   };
 
   /** replaces the slim selected variants by the full candidates kept in the owning workers (fetchCandidates) */
-  const withFullVariants = async (p: WorkerPool, token: number, final: GenResult, ownerOf: Map<string, number>): Promise<GenResult> => {
+  const withFullVariants = async (p: WorkerPool, token: number, final: GenResult, ownerOf: Map<string, number>, d: OrchestratorDeps): Promise<GenResult> => {
     const byWorker = new Map<number, string[]>();
     for (const v of final.variants) {
       const w = ownerOf.get(v.id);
@@ -245,16 +247,17 @@ export function createGeneratorWith(o: GeneratorOptions, loadDeps: () => Promise
         for (const c of await p.call(w, 'fetchCandidates', token, ids)) fullById.set(c.variant.id, c);
       } catch (e) {
         // older worker API or a dead worker: keep the slim variant (report without passed findings)
-        console.warn('[BKG-H] Vollständige Varianten nicht abrufbar', e);
+        console.warn('[floorplan] Vollständige Varianten nicht abrufbar', e);
       }
     }));
     const missing = final.variants.filter((v) => !fullById.has(v.id)).length;
     const variants = final.variants.map((v) => {
       const c = fullById.get(v.id);
-      if (!c) return v;
+      const h = <T extends Variant>(x: T): T => d.withResultHash?.(x) ?? x;
+      if (!c) return h(v);
       const { flags: _f, ...rest } = c.variant;
       void _f;
-      return { ...rest, rank: v.rank, flags: v.flags };
+      return h({ ...rest, rank: v.rank, flags: v.flags });
     });
     // review round 2: a slim variant (report.passed emptied) must not pass silently as a complete result
     const profile = missing ? { ...final.profile, warnings_de: [...final.profile.warnings_de, slimNotice(missing)] } : final.profile;
@@ -332,7 +335,7 @@ export function createGeneratorWith(o: GeneratorOptions, loadDeps: () => Promise
       if (!dirty || run.cancelled) return;
       dirty = false;
       try {
-        run.emit({ token, phase: 'skeletons', jobsDone: done, jobsTotal: jobs.length, partial: d.finalizeResult(prep, results, null, { token, done: false, skippedSkeletons: skipped }) });
+        run.emit({ token, phase: 'skeletons', jobsDone: done, jobsTotal: jobs.length, partial: d.finalizeResult(prep, results, null, { token, done: false, skippedSkeletons: skipped, hashes: false }) });
       } catch (e) {
         console.error('[BKG-H] Teilauswahl fehlgeschlagen', e);
       }
@@ -345,8 +348,8 @@ export function createGeneratorWith(o: GeneratorOptions, loadDeps: () => Promise
     }
     if (run.cancelled) throw new GenerationAbortedError();
     if (queue.length) throw allDead(); // every worker died mid-run
-    const sel = d.finalizeResult(prep, results, await libP, { token, done: true, elapsedMs: Math.round(now() - t0), skippedSkeletons: skipped });
-    const final = await withFullVariants(p, token, sel, ownerOf);
+    const sel = d.finalizeResult(prep, results, await libP, { token, done: true, elapsedMs: Math.round(now() - t0), skippedSkeletons: skipped, hashes: false });
+    const final = await withFullVariants(p, token, sel, ownerOf, d);
     if (run.cancelled) throw new GenerationAbortedError();
     run.emit({ token, phase: 'final', jobsDone: done, jobsTotal: jobs.length, partial: final });
     return final;

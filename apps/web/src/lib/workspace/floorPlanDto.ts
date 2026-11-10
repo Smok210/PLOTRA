@@ -60,7 +60,7 @@ export interface FpJob {
   progress: { blockIndex: number; jobsDone: number; jobsTotal: number } | null;
   position: number;
   error: string | null;
-  blocks: { blockIndex: number; status: FpBlockStatus; reason: string | null; plan: FpPlan | null }[];
+  blocks: { blockIndex: number; status: FpBlockStatus; reason: string | null; split?: boolean; plan: FpPlan | null }[];
 }
 
 /** Zimmerzahl des Generators → Wohnungstyp der Engine (Farben, Legende) */

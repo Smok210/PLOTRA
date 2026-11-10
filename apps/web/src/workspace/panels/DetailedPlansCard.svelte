@@ -102,7 +102,7 @@
     <ul class="blocks">
       {#each blocks as b (b.blockIndex)}
         <li>
-          <span class="sec">{t('Section {n}', { n: b.blockIndex + 1 })}</span>
+          <span class="sec">{t('Section {n}', { n: b.blockIndex + 1 })}{#if b.split}<span class="approx" title={t('Oblique corner: planned as two straight arms, the wedge at the outer corner stays free.')}> · {t('corner split')}</span>{/if}</span>
           {#if b.plan?.variants.length}
             <span class="variants" role="radiogroup" aria-label={t('Variant')}>
               {#each b.plan.variants as v, i (v.key)}
@@ -260,6 +260,10 @@
   }
   .sec {
     color: var(--ui-text);
+  }
+  .approx {
+    color: var(--ui-text-2);
+    font-size: var(--ui-fs-1);
   }
   .variants {
     display: flex;

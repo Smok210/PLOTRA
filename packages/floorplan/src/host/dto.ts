@@ -156,3 +156,46 @@ export function resultToDTO(r: GenResult, frame: BlockFrame, ctx: { buildingId: 
   const notice = variants.length ? null : (r.precheck.fatal.map((f) => f.message_de).join(' ') || 'Für diesen Baukörper wurde kein Grundriss gefunden.');
   return { schema: FLOORPLAN_DTO_SCHEMA, buildingId: ctx.buildingId, blockIndex: ctx.blockIndex, variants, notice_de: notice, attribution: ctx.attribution };
 }
+
+/**
+ * Führt die (bereits platzierten) Pläne der Teilstücke eines Blocks zu einem Plan zusammen: Variante i = Variante i
+ * jedes Teilstücks (fehlt sie, trägt das Teilstück nichts bei). Wohnungen werden fortlaufend nummeriert.
+ */
+export function combinePlans(plans: FloorPlanDTO[], ctx: { buildingId: string; blockIndex: number; attribution: string | null }): FloorPlanDTO {
+  if (plans.length === 1) return { ...plans[0]!, buildingId: ctx.buildingId, blockIndex: ctx.blockIndex, attribution: ctx.attribution };
+  const n = Math.max(0, ...plans.map((p) => p.variants.length));
+  const variants: FloorPlanVariantDTO[] = [];
+  for (let i = 0; i < n; i++) {
+    const vs = plans.map((p) => p.variants[i]).filter((v): v is FloorPlanVariantDTO => !!v);
+    if (!vs.length) continue;
+    let idx = 0;
+    const mix: Partial<Record<UnitTypeKey, number>> = {};
+    for (const v of vs) for (const [k, c] of Object.entries(v.metrics.mix)) mix[k as UnitTypeKey] = (mix[k as UnitTypeKey] ?? 0) + (c ?? 0);
+    const bgf = vs.reduce((s, v) => s + v.metrics.bgfM2, 0);
+    const wf = vs.reduce((s, v) => s + v.metrics.wohnflaecheM2, 0);
+    variants.push({
+      key: vs.map((v) => v.key).join('+'),
+      rank: i + 1,
+      aborted: vs.some((v) => v.aborted),
+      outline: vs[0]!.outline,
+      units: vs.flatMap((v) => v.units).map((u) => ({ ...u, index: ++idx })),
+      walls: vs.flatMap((v) => v.walls),
+      doors: vs.flatMap((v) => v.doors),
+      windows: vs.flatMap((v) => v.windows),
+      cores: vs.flatMap((v) => v.cores),
+      shafts: vs.flatMap((v) => v.shafts),
+      circulation: vs.flatMap((v) => v.circulation),
+      metrics: { bgfM2: r2(bgf), wohnflaecheM2: r2(wf), effizienz: bgf ? r2(wf / bgf) : 0, wohnungen: idx, mix },
+      score: Math.round((vs.reduce((s, v) => s + v.score, 0) / vs.length) * 1000) / 1000,
+      findings: vs.flatMap((v) => v.findings),
+      conform: vs.every((v) => v.conform) && vs.length === plans.length,
+    });
+  }
+  const missing = plans.filter((p) => !p.variants.length).length;
+  const notice = !variants.length
+    ? plans.map((p) => p.notice_de).filter(Boolean).join(' ') || 'Für diesen Baukörper wurde kein Grundriss gefunden.'
+    : missing
+      ? `Schräge Ecke: für ${missing} von ${plans.length} Teilstücken wurde kein Grundriss gefunden.`
+      : null;
+  return { schema: FLOORPLAN_DTO_SCHEMA, buildingId: ctx.buildingId, blockIndex: ctx.blockIndex, variants, notice_de: notice, attribution: ctx.attribution };
+}

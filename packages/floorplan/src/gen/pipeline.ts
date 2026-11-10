@@ -564,7 +564,8 @@ export function solveSkeleton(
             state: input.state,
             inputHash: prep.inputHash,
             profileHash: prep.profile.hash,
-            resultHash: hash64Hex({ floor, report }),
+            // Leistung: der Ergebnis-Hash wird erst für die ausgewählten Varianten berechnet (withResultHash)
+            resultHash: '',
             decisionPath,
             floor,
             metrics: m.floor,
@@ -670,6 +671,14 @@ export interface FinalizeOptions {
   elapsedMs?: number;
   /** jobs that failed (internal error) or were never run */
   skippedSkeletons?: string[];
+  /** Ergebnis-Hashes der ausgewählten Varianten berechnen (Standard); der Pool rechnet sie erst an den vollständigen
+   *  Varianten nach dem Abruf aus den Workern (die Kandidaten im Hauptthread sind gekürzt) */
+  hashes?: boolean;
+}
+
+/** resultHash über Grundriss und Prüfbericht (golden determinism); nur für ausgewählte Varianten berechnet. */
+export function withResultHash<T extends Variant>(v: T): T {
+  return v.resultHash ? v : { ...v, resultHash: hash64Hex({ floor: v.floor, report: v.report }) };
 }
 
 const NUMERIC_STATS = ['partitions', 'unitContexts', 'cacheHits', 'expansions', 'repairNodes', 'derivations', 'fallbackDerivations'] as const;
@@ -702,7 +711,8 @@ export function finalizeResult(prep: PreparedGeneration, results: readonly Skele
   // Fixer round 1: when the safety brake fired or a skeleton was skipped, EVERY variant is marked aborted – the
   // selection then depends on timing (module-contracts §7 holds only for runs without the brake)
   const truncated = stats.safetyBrakeHit === true || (stats.skippedSkeletons?.length ?? 0) > 0;
-  const outVariants = truncated ? variants.map((v) => ({ ...v, flags: { ...v.flags, aborted: true } })) : variants;
+  const hashed = o.hashes === false ? variants : variants.map(withResultHash);
+  const outVariants = truncated ? hashed.map((v) => ({ ...v, flags: { ...v.flags, aborted: true } })) : hashed;
   return {
     token: o.token,
     done: o.done,

@@ -1316,5 +1316,7 @@
   "Check report": "Toetsingsrapport",
   "{n} notes": "{n} opmerkingen",
   "No floor plan was found for this building.": "Voor dit gebouw is geen plattegrond gevonden.",
-  "Detailed floor plan (standard floor): rooms, walls, doors and windows from the floor plan generator, checked against state building law.": "Gedetailleerde plattegrond (standaardverdieping): ruimtes, wanden, deuren en ramen uit de plattegrondgenerator, getoetst aan het regionale bouwrecht."
+  "Detailed floor plan (standard floor): rooms, walls, doors and windows from the floor plan generator, checked against state building law.": "Gedetailleerde plattegrond (standaardverdieping): ruimtes, wanden, deuren en ramen uit de plattegrondgenerator, getoetst aan het regionale bouwrecht.",
+  "Oblique corner: planned as two straight arms, the wedge at the outer corner stays free.": "Schuine hoek: gepland als twee rechte vleugels, de wig aan de buitenhoek blijft vrij.",
+  "corner split": "hoek gesplitst"
 }

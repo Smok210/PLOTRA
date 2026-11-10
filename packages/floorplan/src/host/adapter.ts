@@ -51,6 +51,8 @@ export interface ProjectSettings {
   nVariants?: number;
   /** Sicherheitsbremse je Teiljob in ms (Server: großzügig, damit Ergebnisse reproduzierbar und cachebar bleiben) */
   safetyMs?: number;
+  /** Ecken teilen: nur schiefe (Standard) oder alle – Rückfall, wenn ein Winkel keine Variante liefert */
+  splitCorners?: 'oblique' | 'all';
 }
 
 /** Rückabbildung Generator-Plan (mm) → gebäudelokale Meter. */
@@ -65,7 +67,7 @@ export interface BlockFrame {
 }
 
 export type AdapterResult =
-  | { ok: true; input: GenInput; frame: BlockFrame; outlineM: PtM[] }
+  | { ok: true; input: GenInput; frame: BlockFrame; outlineM: PtM[]; /** schiefe Knicke, vom Generator angenähert */ approximated: boolean }
   | { ok: false; reason_de: string };
 
 const EPS = 1e-6;
@@ -118,8 +120,8 @@ function simplify(cl: PtM[]): PtM[] {
 }
 
 /**
- * Block → GenInput. Unterstützt Mittellinien mit rechtwinkligen Knicken (Riegel, Winkel, U); schiefe Knicke
- * liefern `ok: false` (dann bleibt der Block bei der einfachen Wohnungsaufteilung der Engine).
+ * Block → GenInput. Rechtwinklige Knicke (Riegel, Winkel, U) exakt; schiefe Knicke zwischen 30° und 150° werden als
+ * schräger Umriss übergeben und vom Generator angenähert (`approximated`); spitzere/flachere liefern `ok: false`.
  */
 export function blockToGenInput(block: BlockGeometry, project: ProjectSettings): AdapterResult {
   const cl = simplify(block.centerline);
@@ -132,21 +134,31 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
     const d = sub(p, cl[0]!);
     return { x: dot(d, ex), y: dot(d, ey) };
   });
-  // Segmentrichtungen müssen achsparallel sein (Toleranz ≈ 0,5°)
+  // Segmentrichtungen: rechtwinklige Knicke werden exakt achsparallel geführt; schiefe Knicke (30°–150° Richtungs-
+  // änderung) bleiben schräg – der Generator nähert sie rechtwinklig an und weist den Rest als Restfläche aus.
   const dirs: PtM[] = [];
+  let oblique = false;
   for (let i = 0; i < loc.length - 1; i++) {
     const d = unit(sub(loc[i + 1]!, loc[i]!));
-    if (Math.abs(d.x) > EPS && Math.abs(d.y) > EPS && Math.min(Math.abs(d.x), Math.abs(d.y)) > 0.009) {
-      return { ok: false, reason_de: `Knick an Punkt ${i + 1} ist nicht rechtwinklig` };
+    const axial = Math.abs(d.x) <= EPS || Math.abs(d.y) <= EPS || Math.min(Math.abs(d.x), Math.abs(d.y)) <= 0.009;
+    if (axial) dirs.push(Math.abs(d.x) >= Math.abs(d.y) ? { x: Math.sign(d.x), y: 0 } : { x: 0, y: Math.sign(d.y) });
+    else {
+      oblique = true;
+      dirs.push(d);
     }
-    dirs.push(Math.abs(d.x) >= Math.abs(d.y) ? { x: Math.sign(d.x), y: 0 } : { x: 0, y: Math.sign(d.y) });
+  }
+  for (let i = 1; i < dirs.length; i++) {
+    const a = dirs[i - 1]!;
+    const b = dirs[i]!;
+    if (Math.abs(a.x * b.y - a.y * b.x) < 0.5) return { ok: false, reason_de: `Knick an Punkt ${i + 1} ist zu spitz oder zu flach` };
   }
   const h = block.width / 2;
   const left = (d: PtM): PtM => ({ x: -d.y, y: d.x });
+  /** Versatz um h nach links (s = 1) bzw. rechts (s = −1); an Knicken Gehrung: (n_in + n_out) / (1 + n_in·n_out) */
   const offset = (i: number, s: 1 | -1): PtM => {
     const nIn = i > 0 ? left(dirs[i - 1]!) : null;
     const nOut = i < dirs.length ? left(dirs[i]!) : null;
-    const m = nIn && nOut ? { x: nIn.x + nOut.x, y: nIn.y + nOut.y } : (nIn ?? nOut)!;
+    const m = nIn && nOut ? (() => { const k = 1 + dot(nIn, nOut); return { x: (nIn.x + nOut.x) / k, y: (nIn.y + nOut.y) / k }; })() : (nIn ?? nOut)!;
     const p = loc[i]!;
     return { x: p.x + s * h * m.x, y: p.y + s * h * m.y };
   };
@@ -203,7 +215,7 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
     ...(project.safetyMs ? { budgetOverride: { safetyMs: project.safetyMs } } : {}),
   };
   const frame: BlockFrame = { origin: { ...cl[0]! }, ex, ey, shift: { x: minX, y: minY } };
-  return { ok: true, input, frame, outlineM: outer.map((p) => planToBuilding(p, frame)) };
+  return { ok: true, input, frame, outlineM: outer.map((p) => planToBuilding(p, frame)), approximated: oblique };
 }
 
 /** Minimale Form eines Engine-Gebäudes (Building mit detailing 'detailed'), unabhängig vom Engine-Paket. */
@@ -232,4 +244,64 @@ export function blocksOfBuilding(b: EngineBuildingLike): BlockGeometry[] {
     partyEnds: { start: touches(ends[i]![0], i), end: touches(ends[i]![1], i) },
     buildingRotationDeg: b.transformation?.rotation ?? 0,
   }));
+}
+
+/**
+ * Teilt einen Block an schiefen Knicken (nicht rechtwinklig) in gerade Teilstücke, die sich an der inneren Ecke
+ * berühren; der Keil an der Außenecke bleibt frei. Rechtwinklige Knicke bleiben im Teilstück (Winkel-Grundrisse).
+ * Die Trennstellen werden als Trennwand ohne Fenster markiert. Ohne schiefe Knicke: [block].
+ */
+export function splitObliqueCorners(block: BlockGeometry, all = false): BlockGeometry[] {
+  const cl = simplify(block.centerline);
+  if (cl.length < 3) return [block];
+  const h = block.width / 2;
+  const parts: BlockGeometry[] = [];
+  let start: PtM = cl[0]!;
+  let pts: PtM[] = [start];
+  let startParty = block.partyEnds?.start ?? false;
+  for (let k = 1; k < cl.length - 1; k++) {
+    const p = cl[k]!;
+    const dIn = unit(sub(p, cl[k - 1]!));
+    const dOut = unit(sub(cl[k + 1]!, p));
+    const cross = dIn.x * dOut.y - dIn.y * dOut.x;
+    const cos = dot(dIn, dOut);
+    const orthogonal = Math.abs(cos) < 0.0175; // ≈ 1°
+    if ((orthogonal && !all) || Math.abs(cross) < 1e-6) {
+      pts.push(p);
+      continue;
+    }
+    // innere Ecke: Gehrungspunkt auf der Innenseite der Drehung (links bei Linksdrehung)
+    const s = cross > 0 ? 1 : -1;
+    const nIn = { x: -dIn.y, y: dIn.x };
+    const nOut = { x: -dOut.y, y: dOut.x };
+    const kk = 1 + dot(nIn, nOut);
+    const inner = { x: p.x + (s * h * (nIn.x + nOut.x)) / kk, y: p.y + (s * h * (nIn.y + nOut.y)) / kk };
+    const eIn = dot(sub(inner, p), dIn); // ≤ 0: Teilstück endet vor dem Knick
+    const eOut = dot(sub(inner, p), dOut); // ≥ 0: nächstes beginnt nach dem Knick
+    const end = { x: p.x + dIn.x * eIn, y: p.y + dIn.y * eIn };
+    parts.push({ ...block, centerline: [...pts, end], partyEnds: { start: startParty, end: true } });
+    start = { x: p.x + dOut.x * eOut, y: p.y + dOut.y * eOut };
+    pts = [start];
+    startParty = true;
+  }
+  if (!parts.length) return [block];
+  pts.push(cl[cl.length - 1]!);
+  parts.push({ ...block, centerline: pts, partyEnds: { start: startParty, end: block.partyEnds?.end ?? false } });
+  // Teilstücke unter 6 m Länge tragen keinen Grundriss und bleiben frei
+  return parts.filter((b) => len(sub(b.centerline[b.centerline.length - 1]!, b.centerline[0]!)) >= 6);
+}
+
+/** Block → ein oder mehrere Generator-Eingaben (schiefe Ecken geteilt, siehe splitObliqueCorners). */
+export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings): { ok: true; parts: Extract<AdapterResult, { ok: true }>[]; split: boolean } | { ok: false; reason_de: string } {
+  const pieces = splitObliqueCorners(block, project.splitCorners === 'all');
+  const parts: Extract<AdapterResult, { ok: true }>[] = [];
+  for (const b of pieces) {
+    const a = blockToGenInput(b, project);
+    if (!a.ok) return a;
+    parts.push(a);
+  }
+  if (!parts.length) return { ok: false, reason_de: 'Teilstücke zu kurz' };
+  // geteilt auch dann, wenn ein kurzes Reststück an einem schiefen Knick weggelassen wurde
+  const changed = pieces.length > 1 || pieces[0] !== block;
+  return { ok: true, parts, split: changed };
 }

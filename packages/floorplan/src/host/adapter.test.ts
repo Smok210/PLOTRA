@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockToGenInput, blocksOfBuilding, planToBuilding, toMix, type BlockGeometry } from './adapter';
+import { blockToGenInput, blockToGenInputs, blocksOfBuilding, planToBuilding, splitObliqueCorners, toMix, type BlockGeometry } from './adapter';
 
 const block = (centerline: { x: number; y: number }[], extra: Partial<BlockGeometry> = {}): BlockGeometry => ({
   centerline,
@@ -47,9 +47,12 @@ describe('blockToGenInput', () => {
     }
   });
 
-  it('schiefer Knick wird abgewiesen (Engine-Grundriss bleibt)', () => {
+  it('schiefer Knick (≈ 56°) wird als schräger Umriss übergeben, sehr spitzer abgewiesen', () => {
     const r = blockToGenInput(block([{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 30, y: 15 }]), SN);
-    expect(r.ok).toBe(false);
+    expect(r.ok && r.approximated).toBe(true);
+    if (r.ok) expect(r.input.outline.outer).toHaveLength(6);
+    const sharp = blockToGenInput(block([{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 40, y: 3 }]), SN);
+    expect(sharp.ok).toBe(false);
   });
 
   it('Seiten-Tags landen auf den Längsseiten', () => {
@@ -90,5 +93,44 @@ describe('blocksOfBuilding', () => {
       transformation: { rotation: 0 },
     });
     expect(bs.map((b) => b.partyEnds)).toEqual([{ start: false, end: true }, { start: true, end: false }]);
+  });
+});
+
+describe('splitObliqueCorners', () => {
+  it('schiefe Ecke (80°) → zwei gerade Teilstücke, die sich an der inneren Ecke berühren', () => {
+    const a = (80 * Math.PI) / 180;
+    const b = block([{ x: 0, y: 0 }, { x: 22, y: 0 }, { x: 22 + 24 * Math.cos(a), y: 24 * Math.sin(a) }], { width: 12.5 });
+    const parts = splitObliqueCorners(b);
+    expect(parts).toHaveLength(2);
+    for (const p of parts) expect(p.centerline).toHaveLength(2);
+    expect(parts[0]!.partyEnds).toEqual({ start: false, end: true });
+    expect(parts[1]!.partyEnds).toEqual({ start: true, end: false });
+    // erstes Teilstück endet vor dem Knick (innere Ecke liegt links, bei x < 22)
+    expect(parts[0]!.centerline[1]!.x).toBeLessThan(22);
+    const r = blockToGenInputs(b, SN);
+    expect(r.ok && r.split).toBe(true);
+    if (r.ok) for (const p of r.parts) expect(p.approximated).toBe(false);
+  });
+  it('rechtwinklige Ecke bleibt ein Winkel und gilt nicht als geteilt', () => {
+    const b = block([{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 20 }]);
+    expect(splitObliqueCorners(b)).toEqual([b]);
+    const r = blockToGenInputs(b, SN);
+    expect(r.ok && r.split).toBe(false);
+  });
+  it('Rückfall „alle Ecken teilen“: rechtwinkliger Winkel → zwei Arme, Eckquadrat frei', () => {
+    const b = block([{ x: 0, y: 0 }, { x: 22, y: 0 }, { x: 22, y: 22 }], { width: 12 });
+    const r = blockToGenInputs(b, { ...SN, splitCorners: 'all' });
+    expect(r.ok && r.split).toBe(true);
+    if (!r.ok) return;
+    expect(r.parts).toHaveLength(2);
+    const parts = splitObliqueCorners(b, true);
+    expect(parts[0]!.centerline[1]).toEqual({ x: 16, y: 0 });
+    expect(parts[1]!.centerline[0]).toEqual({ x: 22, y: 6 });
+  });
+  it('kurzes Reststück an einem flachen schiefen Knick fällt weg und wird als geteilt gemeldet', () => {
+    const b = block([{ x: 0, y: 0 }, { x: 25, y: 0 }, { x: 29, y: 3 }]);
+    const r = blockToGenInputs(b, SN);
+    expect(r.ok && r.split).toBe(true);
+    if (r.ok) expect(r.parts).toHaveLength(1);
   });
 });

@@ -58,7 +58,31 @@ Sicherheitsbremse (Job > 15 s bei `effort: normal`) – die Messung auf dem Serv
 - `resultToDTO(result, frame, …)` → `FloorPlanDTO` in gebäudelokalen Metern (wie `meshDatas`). Enthält Geometrie,
   Raumtypen, Flächen, Kennzahlen und Befunde, aber keinen Trace, keine Score-Terme/Gewichte und keine internen IDs.
 
-Bekannte Lücke (Generator): Manche Winkel-Abmessungen liefern keine Variante (z. B. Arme 22 + 22 m bei 12,5 m Tiefe,
-24 + 24 m dagegen 4 Varianten); das Ergebnis hängt auch am Wohnungsmix. Das DTO meldet dann `notice_de`.
-Diagnose: `DIAG=1 npx vitest run test/smoke/diag-winkel.test.ts`. Laufzeit Winkel mit `effort: 'fast'` derzeit
-60–100 s auf dem MacBook – Thema für die Performance-Runde.
+### Ecken
+
+- **Rechtwinklige Winkel** werden als L-Umriss gerechnet. Findet der Generator keine Variante (bekannte Lücke der
+  Zonen-Suche bei Eckwohnungen, z. B. Arme 22 + 22 m bei 12,5 m Tiefe), teilt der API-Dienst den Winkel automatisch
+  in zwei gerade Arme (`splitCorners: 'all'`); das Eckquadrat bleibt frei.
+- **Schiefe Ecken** (Richtungsänderung 30°–150°, nicht rechtwinklig) werden immer in gerade Teilstücke geteilt, die
+  sich an der inneren Ecke berühren (`splitObliqueCorners`); der Keil an der Außenecke bleibt frei. Teilstücke unter
+  6 m entfallen. Die rechtwinklige Annäherung im Generator selbst scheitert an der Gelenk-Zuordnung (Regel A-10).
+- Ergebnisse der Teilstücke werden zu einer Variante je Rang zusammengeführt (`combinePlans`); die Oberfläche zeigt
+  „Ecke geteilt“.
+
+Diagnose: `DIAG=1 [DIAG_ONLY=…] npx vitest run test/smoke/diag-winkel.test.ts`.
+
+## Leistung (10.11.2026)
+
+- Ergebnis-Hash nur noch für die ausgewählten Varianten statt für jeden Kandidaten (vorher ≈ 7 % der Rechenzeit),
+  Hashes bit-gleich (Golden-Tests). G1 SN: 39,6 s → 36,6 s (ein Thread), 26,4 s → 24,0 s (3 Prozesse), unter Fremdlast.
+- Profil (G1, ein Thread): 74 % Wohnungsableitung, davon 39 % Zonen-Suche (`zoneDerive`/`search2`) und 27 %
+  Muster-Expansion (`runPattern`/`expand`). Weitere Gewinne nur über Änderungen an diesen Suchen (Ergebnis ändert sich,
+  braucht Golden-Update und Realismus-Vergleich) – nicht ohne Abstimmung.
+- Aufwandsstufen (`node scripts/compare-effort.mjs`): `fast` ist 2–2,5× schneller, aber deutlich schlechter
+  (G1: S 0,67 statt 0,74, alle Wohnungen aus dem Rückfall; G4: 2 statt 10 Varianten). Standard bleibt `normal`.
+
+| Fall | fast | normal | S beste fast / normal |
+|---|---|---|---|
+| G1 Riegel SN | 15,2 s, 6 Var. | 36,4 s, 15 Var. | 0,668 / 0,737 |
+| G4 Winkel SN | 18,8 s, 2 Var. | 36,3 s, 10 Var. | 0,569 / 0,629 |
+| G5 Punkthaus BY | 7,1 s, 5 Var. | 13,8 s, 4 Var. | 0,716 / 0,716 |

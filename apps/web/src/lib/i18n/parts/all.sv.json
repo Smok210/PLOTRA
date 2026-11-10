@@ -1316,5 +1316,7 @@
   "Check report": "Kontrollrapport",
   "{n} notes": "{n} anmärkningar",
   "No floor plan was found for this building.": "Ingen planritning hittades för den här byggnaden.",
-  "Detailed floor plan (standard floor): rooms, walls, doors and windows from the floor plan generator, checked against state building law.": "Detaljerad planritning (normalplan): rum, väggar, dörrar och fönster från plangeneratorn, kontrollerade mot regional byggrätt."
+  "Detailed floor plan (standard floor): rooms, walls, doors and windows from the floor plan generator, checked against state building law.": "Detaljerad planritning (normalplan): rum, väggar, dörrar och fönster från plangeneratorn, kontrollerade mot regional byggrätt.",
+  "Oblique corner: planned as two straight arms, the wedge at the outer corner stays free.": "Sned hörna: planerad som två raka flyglar, kilen i ytterhörnet lämnas fri.",
+  "corner split": "hörna delad"
 }

@@ -20,24 +20,35 @@ let generateCalls = 0;
 let delayMs = 5;
 const stub: FloorplanModule = {
   blocksOfBuilding: (b) => ((b as { detailing: { blocks: { centerline: { x: number; y: number }[] }[] } }).detailing.blocks ?? []).map((bl) => ({ centerline: bl.centerline, width: 12, numberOfFloors: 4, firstFloorHeight: 3, floorHeight: 3 })),
-  blockToGenInput: (g) => (g.centerline.length > 3 ? { ok: false, reason_de: 'Knick nicht rechtwinklig' } : { ok: true, input: { len: g.centerline[1]!.x - g.centerline[0]!.x }, frame: { dx: g.centerline[0]!.x } }),
+  blockToGenInputs: (g, settings) => {
+    if (g.centerline.length > 3) return { ok: false, reason_de: 'Knick nicht rechtwinklig' };
+    if (g.centerline.length === 3) {
+      // Winkel: als Ganzes ohne Variante; Rückfall „alle Ecken teilen“ → zwei Arme
+      if ((settings as { splitCorners?: string }).splitCorners === 'all')
+        return { ok: true, split: true, parts: [0, 1].map((k) => ({ input: { arm: k, x: g.centerline[0]!.x }, frame: { dx: g.centerline[k]!.x } })) };
+      return { ok: true, split: false, parts: [{ input: { L: true, x: g.centerline[0]!.x }, frame: { dx: g.centerline[0]!.x } }] };
+    }
+    return { ok: true, split: false, parts: [{ input: { len: g.centerline[1]!.x - g.centerline[0]!.x }, frame: { dx: g.centerline[0]!.x } }] };
+  },
+  combinePlans: (plans, c) => ({ ...plans[0]!, variants: plans.flatMap((p) => p.variants).slice(0, Math.max(...plans.map((p) => p.variants.length))), buildingId: c.buildingId, blockIndex: c.blockIndex, attribution: c.attribution }),
   createServerGenerator: () => ({
-    generate: () => {
+    generate: (input) => {
       generateCalls++;
+      const empty = !!(input as { L?: boolean }).L;
       let cb: ((p: { phase: string; jobsDone: number; jobsTotal: number }) => void) | null = null;
       let cancelled = false;
       const result = new Promise<{ variants: unknown[]; stats: { safetyBrakeHit?: boolean } }>((resolve, reject) =>
         setTimeout(() => {
           if (cancelled) return reject(new Error('Generierung abgebrochen'));
           cb?.({ phase: 'final', jobsDone: 1, jobsTotal: 1 });
-          resolve({ variants: [{}], stats: { safetyBrakeHit: false } });
+          resolve({ variants: empty ? [] : [{}], stats: { safetyBrakeHit: false } });
         }, delayMs),
       );
       return { result, onProgress: (c) => ((cb = c), () => (cb = null)), cancel: () => (cancelled = true) };
     },
     dispose: () => {},
   }),
-  resultToDTO: (_r, _f, c) => ({ schema: 'plotra-floorplan/1', buildingId: c.buildingId, blockIndex: c.blockIndex, notice_de: null, attribution: c.attribution, variants: [{ key: 'v1', aborted: false, outline: [{ x: 1, y: 2 }] }] }),
+  resultToDTO: (r, _f, c) => ({ schema: 'plotra-floorplan/1', buildingId: c.buildingId, blockIndex: c.blockIndex, notice_de: r.variants.length ? null : 'kein Grundriss', attribution: c.attribution, variants: r.variants.length ? [{ key: 'v1', aborted: false, outline: [{ x: 1, y: 2 }] }] : [] }),
   placeDTO: <T,>(dto: T, frame: unknown): T => {
     const dx = (frame as { dx: number }).dx;
     const d = structuredClone(dto) as unknown as { variants: { outline: { x: number; y: number }[] }[] };
@@ -157,6 +168,22 @@ describe('Grundriss-Aufträge', () => {
     const c = await request(app).delete(`/api/compute/floor-plans/${a.body.id}`).set(h).expect(200);
     expect(c.body.status).toBe('cancelled');
     await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: building('b6', [0, 35]) }).expect(202);
+  });
+
+  it('Winkel ohne Variante: Rückfall teilt die Ecke; zweiter Auftrag komplett aus dem Cache', async () => {
+    const h = await token();
+    const before = generateCalls;
+    const b = building('b-L', [0, 22]);
+    (b.detailing.blocks[0] as { centerline: unknown[] }).centerline = [{ x: 200, y: 0 }, { x: 222, y: 0 }, { x: 222, y: 22 }];
+    const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: b }).expect(202);
+    const done = await waitDone(h, r.body.id);
+    expect(done.blocks[0]).toMatchObject({ status: 'done', split: true });
+    expect(done.blocks[0].plan.variants.length).toBeGreaterThan(0);
+    expect(generateCalls - before).toBe(3); // Winkel (ohne Variante) + zwei Arme
+    const again = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: b }).expect(202);
+    expect(again.body.status).toBe('done');
+    expect(again.body.blocks[0]).toMatchObject({ status: 'cached', split: true });
+    expect(generateCalls - before).toBe(3);
   });
 
   it('fremde Aufträge sind nicht sichtbar', async () => {

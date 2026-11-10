@@ -27,5 +27,7 @@
   "Check report": "Prüfbericht",
   "{n} notes": "{n} Hinweise",
   "No floor plan was found for this building.": "Für diesen Baukörper wurde kein Grundriss gefunden.",
-  "Detailed floor plan (standard floor): rooms, walls, doors and windows from the floor plan generator, checked against state building law.": "Detaillierter Grundriss (Regelgeschoss): Räume, Wände, Türen und Fenster aus dem Grundrissgenerator, geprüft nach Landesbauordnung."
+  "Detailed floor plan (standard floor): rooms, walls, doors and windows from the floor plan generator, checked against state building law.": "Detaillierter Grundriss (Regelgeschoss): Räume, Wände, Türen und Fenster aus dem Grundrissgenerator, geprüft nach Landesbauordnung.",
+  "Oblique corner: planned as two straight arms, the wedge at the outer corner stays free.": "Schräge Ecke: als zwei gerade Arme geplant, der Keil an der Außenecke bleibt frei.",
+  "corner split": "Ecke geteilt"
 }

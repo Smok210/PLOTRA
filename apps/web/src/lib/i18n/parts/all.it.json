@@ -1316,5 +1316,7 @@
   "Check report": "Rapporto di verifica",
   "{n} notes": "{n} note",
   "No floor plan was found for this building.": "Nessuna pianta trovata per questo edificio.",
-  "Detailed floor plan (standard floor): rooms, walls, doors and windows from the floor plan generator, checked against state building law.": "Pianta dettagliata (piano tipo): locali, muri, porte e finestre dal generatore di piante, verificati secondo la normativa edilizia regionale."
+  "Detailed floor plan (standard floor): rooms, walls, doors and windows from the floor plan generator, checked against state building law.": "Pianta dettagliata (piano tipo): locali, muri, porte e finestre dal generatore di piante, verificati secondo la normativa edilizia regionale.",
+  "Oblique corner: planned as two straight arms, the wedge at the outer corner stays free.": "Angolo obliquo: progettato come due bracci diritti, il cuneo all’angolo esterno resta libero.",
+  "corner split": "angolo diviso"
 }

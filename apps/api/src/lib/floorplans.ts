@@ -24,7 +24,9 @@ interface GeneratorLike { generate(input: unknown): HandleLike; dispose(): void 
 
 export interface FloorplanModule {
   blocksOfBuilding(b: unknown): FloorplanBlockGeometry[];
-  blockToGenInput(block: FloorplanBlockGeometry, project: unknown): { ok: true; input: unknown; frame: unknown } | { ok: false; reason_de: string };
+  /** ein oder mehrere Eingaben je Block (schiefe Ecken werden in gerade Teilstücke geteilt) */
+  blockToGenInputs(block: FloorplanBlockGeometry, project: unknown): { ok: true; parts: { input: unknown; frame: unknown }[]; split: boolean } | { ok: false; reason_de: string };
+  combinePlans(plans: FloorplanDTO[], ctx: { buildingId: string; blockIndex: number; attribution: string | null }): FloorplanDTO;
   createServerGenerator(o?: { workers?: number }): GeneratorLike;
   resultToDTO(r: GenResultLike, frame: unknown, ctx: { buildingId: string; blockIndex: number; attribution: string | null; maxVariants?: number }): FloorplanDTO;
   placeDTO<T>(dto: T, frame: unknown): T;
@@ -66,10 +68,24 @@ export interface BlockJob {
   blockIndex: number;
   status: BlockStatus;
   reason?: string;
+  /** schiefe Ecke: in gerade Teilstücke geteilt */
+  split?: boolean;
   plan?: FloorplanDTO;
+  /** Teilstücke (1 ohne schiefe Ecke); je Teilstück eigener Cache-Eintrag */
+  parts: PartJob[];
+  /** Geometrie und Einstellungen für den Rückfall „Ecken teilen“ (Winkel ohne Variante) */
+  geom?: FloorplanBlockGeometry;
+  settings?: Record<string, unknown>;
+  /** Rückfall bereits versucht */
+  retried?: boolean;
+}
+
+interface PartJob {
   input?: unknown;
-  frame?: unknown;
-  key?: string;
+  frame: unknown;
+  key: string;
+  /** platzierter Plan des Teilstücks */
+  plan?: FloorplanDTO;
 }
 
 export interface FloorplanJob {
@@ -133,13 +149,22 @@ export class FloorplanService {
     const buildingId = String(req.building.id ?? '');
     const geoms = mod.blocksOfBuilding(req.building);
     const picked = req.blockIndex === undefined ? geoms.map((g, i) => [i, g] as const) : geoms[req.blockIndex] ? [[req.blockIndex, geoms[req.blockIndex]!] as const] : [];
+    const settings = { state: req.project.state, mix: req.project.mix, effort: req.project.effort ?? 'normal', nVariants: 10, safetyMs: this.ctx.cfg.floorplanSafetyMs };
     const blocks: BlockJob[] = picked.map(([blockIndex, g]) => {
-      const a = mod.blockToGenInput(g, { state: req.project.state, mix: req.project.mix, effort: req.project.effort ?? 'normal', nVariants: 10, safetyMs: this.ctx.cfg.floorplanSafetyMs });
-      if (!a.ok) return { blockIndex, status: 'unsupported', reason: a.reason_de };
-      const key = crypto.createHash('sha256').update(mod.generatorVersion()).update(JSON.stringify(a.input)).digest('hex');
-      const hit = this.cacheGet(key);
-      if (hit) return { blockIndex, status: 'cached', plan: this.place(mod, hit, a.frame, buildingId, blockIndex), key };
-      return { blockIndex, status: 'pending', input: a.input, frame: a.frame, key };
+      const b: BlockJob = { blockIndex, status: 'pending', parts: [], geom: g, settings };
+      if (!this.plan(mod, b, settings)) return b;
+      if (b.parts.every((p) => p.plan)) {
+        this.finishBlock(mod, b, buildingId, 'cached');
+        // Winkel ohne Variante im Cache: Rückfall sofort aus dem Cache, sonst in die Warteschlange
+        if (this.needsSplit(b)) {
+          b.retried = true;
+          b.status = 'pending';
+          delete b.plan;
+          this.plan(mod, b, { ...settings, splitCorners: 'all' });
+          if (b.parts.every((p) => p.plan)) this.finishBlock(mod, b, buildingId, 'cached');
+        }
+      }
+      return b;
     });
     const pending = blocks.filter((b) => b.status === 'pending').length;
     const job: FloorplanJob = {
@@ -195,15 +220,42 @@ export class FloorplanService {
       progress: job.progress,
       position: job.status === 'queued' ? this.queue.indexOf(job) + 1 : 0,
       error: job.error ?? null,
-      blocks: job.blocks.map((b) => ({ blockIndex: b.blockIndex, status: b.status, reason: b.reason ?? null, plan: b.plan ?? null })),
+      blocks: job.blocks.map((b) => ({ blockIndex: b.blockIndex, status: b.status, reason: b.reason ?? null, split: b.split ?? false, plan: b.plan ?? null })),
     };
   }
 
   /* ---------------- intern ---------------- */
 
-  private place(mod: FloorplanModule, dtoPlan: FloorplanDTO, frame: unknown, buildingId: string, blockIndex: number): FloorplanDTO {
-    // Quellenhinweis immer aktuell beim Ausliefern (nicht aus dem Cache)
-    return { ...mod.placeDTO(dtoPlan, frame), buildingId, blockIndex, attribution: mod.attributionText() };
+  /** Teilstücke eines Blocks anlegen (Cache-Treffer sofort platziert); false = nicht unterstützt */
+  private plan(mod: FloorplanModule, b: BlockJob, settings: Record<string, unknown>): boolean {
+    const a = mod.blockToGenInputs(b.geom!, settings);
+    if (!a.ok) {
+      b.status = 'unsupported';
+      b.reason = a.reason_de;
+      b.parts = [];
+      return false;
+    }
+    b.parts = a.parts.map((p) => {
+      const key = crypto.createHash('sha256').update(mod.generatorVersion()).update(JSON.stringify(p.input)).digest('hex');
+      const hit = this.cacheGet(key);
+      return hit ? { frame: p.frame, key, plan: mod.placeDTO(hit, p.frame) } : { input: p.input, frame: p.frame, key };
+    });
+    b.split = a.split || undefined;
+    if (!b.split) delete b.split;
+    return true;
+  }
+
+  /** Winkel (Knick in der Mittellinie) ohne Variante und ohne Rückfall-Versuch */
+  private needsSplit(b: BlockJob): boolean {
+    return !b.retried && !b.plan?.variants.length && (b.geom?.centerline.length ?? 0) >= 3;
+  }
+
+  /** setzt den Plan des Blocks aus den platzierten Teilstücken zusammen (Quellenhinweis aktuell, nicht aus dem Cache) */
+  private finishBlock(mod: FloorplanModule, b: BlockJob, buildingId: string, status: 'done' | 'cached') {
+    const plans = b.parts.map((p) => p.plan).filter((p): p is FloorplanDTO => !!p);
+    b.plan = mod.combinePlans(plans, { buildingId, blockIndex: b.blockIndex, attribution: mod.attributionText() });
+    b.status = status;
+    for (const p of b.parts) delete p.input;
   }
 
   private generator(mod: FloorplanModule): GeneratorLike {
@@ -233,39 +285,59 @@ export class FloorplanService {
       this.emit(job, 'floorPlanReady');
       return;
     }
-    const attribution = mod.attributionText();
     let computed = 0;
-    for (const b of job.blocks) {
+    const retry: BlockJob[] = [];
+    const queue = [...job.blocks];
+    for (let qi = 0; qi < queue.length || retry.length; qi++) {
+      if (qi >= queue.length) queue.push(retry.shift()!);
+      const b = queue[qi]!;
       if (b.status !== 'pending') continue;
       if ((job.status as JobStatus) === 'cancelled') break;
-      // gleicher Block weiter vorn im selben Auftrag (oder parallel gerechnet) → aus dem Cache
-      const hit = b.key ? this.cacheGet(b.key) : null;
-      if (hit) {
-        b.plan = this.place(mod, hit, b.frame, job.buildingId, b.blockIndex);
-        b.status = 'cached';
-        delete b.input;
-        continue;
-      }
       b.status = 'running';
+      let fresh = false;
       try {
-        const h = this.generator(mod).generate(b.input);
-        if (this.running) this.running.handle = h;
-        let last = 0;
-        const off = h.onProgress((p) => {
-          job.progress = { blockIndex: b.blockIndex, jobsDone: p.jobsDone, jobsTotal: p.jobsTotal };
-          const now = Date.now();
-          if (now - last >= PROGRESS_MIN_MS) {
-            last = now;
-            this.emit(job, 'floorPlanProgress');
+        for (const part of b.parts) {
+          if (part.plan) continue;
+          if ((job.status as JobStatus) === 'cancelled') break;
+          // gleiches Teilstück weiter vorn im Auftrag (oder parallel gerechnet) → aus dem Cache
+          const hit = this.cacheGet(part.key);
+          if (hit) {
+            part.plan = mod.placeDTO(hit, part.frame);
+            continue;
           }
-        });
-        const r = await h.result;
-        off();
-        const plan = mod.resultToDTO(r, mod.IDENTITY_FRAME, { buildingId: '', blockIndex: b.blockIndex, attribution, maxVariants: 5 });
-        if (!r.stats.safetyBrakeHit && plan.variants.length) this.cachePut(b.key!, plan);
-        b.plan = this.place(mod, plan, b.frame, job.buildingId, b.blockIndex);
-        b.status = 'done';
-        computed++;
+          const h = this.generator(mod).generate(part.input);
+          if (this.running) this.running.handle = h;
+          let last = 0;
+          const off = h.onProgress((p) => {
+            job.progress = { blockIndex: b.blockIndex, jobsDone: p.jobsDone, jobsTotal: p.jobsTotal };
+            const now = Date.now();
+            if (now - last >= PROGRESS_MIN_MS) {
+              last = now;
+              this.emit(job, 'floorPlanProgress');
+            }
+          });
+          const r = await h.result;
+          off();
+          const plan = mod.resultToDTO(r, mod.IDENTITY_FRAME, { buildingId: '', blockIndex: b.blockIndex, attribution: null, maxVariants: 5 });
+          // auch Ergebnisse ohne Variante speichern (gleicher erfolgloser Lauf nicht noch einmal); abgebrochene nie
+          if (!r.stats.safetyBrakeHit) this.cachePut(part.key, plan);
+          part.plan = mod.placeDTO(plan, part.frame);
+          fresh = true;
+        }
+        if ((job.status as JobStatus) === 'cancelled') {
+          b.status = 'cancelled';
+          break;
+        }
+        this.finishBlock(mod, b, job.buildingId, fresh ? 'done' : 'cached');
+        if (fresh) computed++;
+        if (this.needsSplit(b)) {
+          // Rückfall: Winkel ohne Variante → an den Ecken in gerade Arme teilen und erneut rechnen
+          b.retried = true;
+          b.status = 'pending';
+          delete b.plan;
+          this.plan(mod, b, { ...b.settings, splitCorners: 'all' });
+          retry.push(b);
+        }
       } catch (err) {
         if ((job.status as JobStatus) === 'cancelled') {
           b.status = 'cancelled';
@@ -275,7 +347,6 @@ export class FloorplanService {
         b.reason = err instanceof Error ? err.message : String(err);
         console.warn('[api] floorplan block failed', job.id, b.blockIndex, b.reason);
       }
-      delete b.input;
     }
     if ((job.status as JobStatus) === 'cancelled') return;
     const anyOk = job.blocks.some((b) => b.status === 'done' || b.status === 'cached');
