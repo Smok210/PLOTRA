@@ -11,6 +11,8 @@ import rulesJson from '@/data/rules.json';
 import stateProfilesJson from '@/data/state-profiles.json';
 import { generateSync, newCaches, type GenerateSyncOptions, type PipelineCaches } from '@/gen/pipeline';
 import { bundledAttributionText, loadBundledData } from '@/rules';
+import { hash64Hex } from '@/core';
+import { planToBuilding, type BlockFrame } from './adapter';
 import { createNodeGenerator, serverWorkerCount, type Generator, type NodeGeneratorOptions } from '@/worker';
 
 export type { GenInput, GenResult, Variant, FloorPlan, WorkerInitData } from '@/model';
@@ -72,3 +74,34 @@ export function createServerGenerator(o: Omit<NodeGeneratorOptions, 'init'> & { 
 
 export { blockToGenInput, blocksOfBuilding, type EngineBuildingLike, planToBuilding, toMix, ENGINE_UNIT_TO_ZI, ZI_TO_ENGINE_UNIT, DEFAULT_MIX, type BlockGeometry, type BlockFrame, type ProjectSettings, type AdapterResult, type PtM } from './adapter';
 export { variantToDTO, resultToDTO, FLOORPLAN_DTO_SCHEMA, type FloorPlanDTO, type FloorPlanVariantDTO, type FloorPlanUnitDTO, type FloorPlanRoomDTO, type FloorPlanDoorDTO, type FloorPlanWindowDTO, type FloorPlanFindingDTO } from './dto';
+
+const PACKAGE_VERSION = '0.1.0';
+let VERSION: string | null = null;
+/**
+ * Stand des Generators für Cache-Schlüssel: Paketversion + Hash der Regel- und Landesdaten. Ändert sich bei jeder
+ * Daten- oder Versionsänderung, damit alte Ergebnisse nicht wiederverwendet werden.
+ */
+export function generatorVersion(): string {
+  VERSION ??= `${PACKAGE_VERSION}+${hash64Hex({ r: rulesJson, s: stateProfilesJson })}`;
+  return VERSION;
+}
+
+/** Blockrahmen ohne Verschiebung: DTO-Koordinaten = Plan-Meter (für den Cache, unabhängig von der Blocklage). */
+export const IDENTITY_FRAME: BlockFrame = { origin: { x: 0, y: 0 }, ex: { x: 1, y: 0 }, ey: { x: 0, y: 1 }, shift: { x: 0, y: 0 } };
+
+/** Bildet ein in Plan-Metern (IDENTITY_FRAME) erzeugtes DTO in den Gebäuderahmen eines Blocks ab. */
+export function placeDTO<T>(dto: T, frame: BlockFrame): T {
+  const walk = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === 'object') {
+      const o = v as Record<string, unknown>;
+      const keys = Object.keys(o);
+      if (keys.length === 2 && typeof o.x === 'number' && typeof o.y === 'number') return planToBuilding({ x: o.x * 1000, y: o.y * 1000 }, frame);
+      const out: Record<string, unknown> = {};
+      for (const k of keys) out[k] = walk(o[k]);
+      return out;
+    }
+    return v;
+  };
+  return walk(dto) as T;
+}

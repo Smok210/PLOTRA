@@ -16,6 +16,7 @@
     "@mapbox/vector-tile": "^2.0.5",
     "@napi-rs/canvas": "^0.1.65",
     "@plotra/engine": "*",
+    "@plotra/floorplan": "*",
     "better-sqlite3": "^12.4.1",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",

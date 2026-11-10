@@ -8,6 +8,7 @@ import { authOf, requireAuth } from '../lib/auth.js';
 import { DEFAULT_GLOBAL_INPUTS } from '../lib/defaults.js';
 import { getEvaluation } from '../lib/domain.js';
 import { HttpError } from '../lib/errors.js';
+import { createLimiter, rateLimit } from '../lib/rateLimit.js';
 import { requireProject } from '../lib/permissions.js';
 import { objectIdSchema, parse } from '../lib/validate.js';
 
@@ -52,7 +53,8 @@ function normalizeComputeResult(r: unknown) {
 
 export function computeRouter(ctx: Ctx): Router {
   const r = Router();
-  r.use('/compute', requireAuth(ctx));
+  const limiter = createLimiter(ctx.cfg.computePerMinute, 60 * 1000);
+  r.use('/compute', requireAuth(ctx), rateLimit(limiter, (req) => req.auth?.user.id ?? null, 'Too many calculations in a short time. Please wait a moment.'));
 
   const projectAccess = (req: Request, projectId: string) => requireProject(ctx, authOf(req).user.id, projectId, P.CREATE_EVALUATION);
 

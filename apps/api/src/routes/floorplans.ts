@@ -1,0 +1,99 @@
+/**
+ * Grundrisse (Pro): Auftrag je Gebäude anlegen, Stand abfragen, abbrechen.
+ *
+ *   POST   /api/compute/floor-plans          → 202 Auftrag (Blöcke aus dem Cache sind sofort fertig)
+ *   GET    /api/compute/floor-plans/:jobId   → Stand und Ergebnisse (nur eigene Aufträge)
+ *   DELETE /api/compute/floor-plans/:jobId   → abbrechen
+ *
+ * Socket-Ereignisse an den Nutzer: floorPlanProgress (≤ 2/s), floorPlanReady (Auftrag beendet).
+ */
+import { Router } from 'express';
+import { z } from 'zod';
+import type { Ctx } from '../context.js';
+import { PERMISSIONS } from '../db.js';
+import { authOf, requireAuth } from '../lib/auth.js';
+import { getCredits, outOfCreditsMessage } from '../lib/credits.js';
+import { HttpError } from '../lib/errors.js';
+import { floorplanLoadError, loadFloorplan } from '../lib/floorplans.js';
+import { requireProject } from '../lib/permissions.js';
+import { createLimiter } from '../lib/rateLimit.js';
+import { objectIdSchema, parse } from '../lib/validate.js';
+
+/** Tarife mit Grundrissen */
+export const FLOORPLAN_PLANS = new Set(['PRO', 'TRIAL']);
+
+export function floorplanRouter(ctx: Ctx): Router {
+  const r = Router();
+  const perHour = createLimiter(ctx.cfg.floorplanJobsPerHour, 60 * 60 * 1000);
+  r.use('/compute/floor-plans', requireAuth(ctx));
+
+  const service = () => {
+    if (!ctx.floorplans) throw new HttpError(503, 'Floor plan service is not running.');
+    return ctx.floorplans;
+  };
+
+  r.post('/compute/floor-plans', async (req, res) => {
+    const body = parse(
+      z.object({
+        projectId: objectIdSchema,
+        building: z.record(z.unknown()),
+        blockIndex: z.number().int().min(0).max(200).optional(),
+        state: z.enum(['SN', 'BY']).default('SN'),
+        mix: z.record(z.number().min(0).max(1000)).optional(),
+        effort: z.enum(['fast', 'normal']).default('normal'),
+      }),
+      req.body,
+    );
+    const { user } = authOf(req);
+    requireProject(ctx, user.id, body.projectId, PERMISSIONS.CREATE_EVALUATION);
+    if (!FLOORPLAN_PLANS.has(user.plan_type)) {
+      throw new HttpError(461, 'Floor plans are available from the Pro plan.', { reason: 'PLAN_REQUIRED', feature: 'floor-plans' });
+    }
+    const svc = service();
+    if (svc.openJobsOf(user.id) >= ctx.cfg.floorplanJobsPerUser) {
+      res.setHeader('Retry-After', '30');
+      throw new HttpError(429, 'A floor plan calculation is already running. Please wait until it has finished.', { retryAfter: 30 });
+    }
+    if (svc.queueLength() >= ctx.cfg.floorplanQueueMax) {
+      res.setHeader('Retry-After', '60');
+      throw new HttpError(429, 'The floor plan service is busy. Please try again in a minute.', { retryAfter: 60 });
+    }
+    // Credits vorab prüfen (gebucht wird erst nach erfolgreicher Berechnung)
+    const credits = getCredits(ctx, user.id);
+    const available = user.plan_type === 'FREE' ? credits.free : credits.license;
+    if (available < ctx.cfg.floorplanCost) {
+      throw new HttpError(461, outOfCreditsMessage(user.plan_type), { reason: 'OUT_OF_CREDITS', required: ctx.cfg.floorplanCost, available });
+    }
+    const limit = perHour.hit(user.id);
+    if (!limit.ok) {
+      res.setHeader('Retry-After', String(limit.retryAfterSec));
+      throw new HttpError(429, 'Hourly limit for floor plan calculations reached.', { retryAfter: limit.retryAfterSec });
+    }
+    if (!(await loadFloorplan())) {
+      throw new HttpError(503, `The floor plan generator (@plotra/floorplan) is not available. Build packages/floorplan first.${floorplanLoadError() ? ` Cause: ${floorplanLoadError()}` : ''}`);
+    }
+    const job = await svc.create({
+      userId: user.id,
+      projectId: body.projectId,
+      building: body.building,
+      ...(body.blockIndex !== undefined ? { blockIndex: body.blockIndex } : {}),
+      project: { state: body.state, ...(body.mix ? { mix: body.mix } : {}), effort: body.effort },
+    });
+    if (!job.blocks.length) throw new HttpError(400, 'The building has no detailed blocks.');
+    res.status(202).json(svc.view(job));
+  });
+
+  r.get('/compute/floor-plans/:jobId', (req, res) => {
+    const job = service().get(req.params.jobId);
+    if (!job || job.userId !== authOf(req).user.id) throw new HttpError(404, 'Job not found');
+    res.json(service().view(job));
+  });
+
+  r.delete('/compute/floor-plans/:jobId', (req, res) => {
+    const job = service().get(req.params.jobId);
+    if (!job || job.userId !== authOf(req).user.id) throw new HttpError(404, 'Job not found');
+    res.json(service().view(service().cancel(job.id)!));
+  });
+
+  return r;
+}

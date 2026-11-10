@@ -172,3 +172,29 @@ test/api.test.ts    vitest + supertest (Auth, Refresh, 401, 461, Speichern/409/C
   Exporte (PDF/Excel/3dm) noch nicht verfügbar. Gelände ist flach (Höhe 0).
 - API-Keys werden verwaltet, authentisieren aber (noch) keine Requests (kein MCP-Server).
 - Share-Link-Tokens werden im Klartext gespeichert (damit `GET /share-link` die URL erneut liefern kann).
+
+## Grundrisse (`/api/compute/floor-plans`)
+
+Grundriss-Aufträge je Gebäude laufen im Rechen-Pool von `@plotra/floorplan` (vorher `npm run build -w packages/floorplan`).
+Nur Tarife PRO/TRIAL (sonst 461 `PLAN_REQUIRED`); Credits werden erst nach erfolgreicher Berechnung gebucht,
+Cache-Treffer sind kostenlos. Fortschritt per Socket (`floorPlanProgress`, `floorPlanReady`).
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `FLOORPLAN_WORKERS` | 0 (= Kerne − 1, max. 8) | Rechenprozesse |
+| `FLOORPLAN_COST` | 2 | Credits je Gebäude-Auftrag |
+| `FLOORPLAN_SAFETY_MS` | 60000 | Sicherheitsbremse je Teiljob; abgebrochene Läufe werden nicht gecacht |
+| `FLOORPLAN_JOBS_PER_HOUR` | 20 | Aufträge je Nutzer und Stunde |
+| `FLOORPLAN_JOBS_PER_USER` | 2 | gleichzeitig offene Aufträge je Nutzer |
+| `FLOORPLAN_QUEUE_MAX` | 30 | Warteschlange gesamt (danach 429) |
+
+## Rate-Limits (429 + `Retry-After`)
+
+| Variable | Standard | Bereich |
+|---|---|---|
+| `RATE_LOGIN_PER_15MIN` | 20 | `POST /auth/login` je IP |
+| `RATE_SIGNUP_PER_HOUR` | 10 | Registrierung, Passwort-Reset, Bestätigungsmail je IP |
+| `RATE_COMPUTE_PER_MINUTE` | 120 | `/compute/*` je Nutzer |
+| `RATE_CHAT_PER_MINUTE` | 20 | Agent-Nachrichten je IP |
+
+Die Zähler liegen im Speicher des API-Prozesses (ein Prozess je Server).

@@ -49,6 +49,8 @@ export interface ProjectSettings {
   seed?: number;
   effort?: GenInput['effort'];
   nVariants?: number;
+  /** Sicherheitsbremse je Teiljob in ms (Server: großzügig, damit Ergebnisse reproduzierbar und cachebar bleiben) */
+  safetyMs?: number;
 }
 
 /** Rückabbildung Generator-Plan (mm) → gebäudelokale Meter. */
@@ -198,6 +200,7 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
     seed: project.seed ?? 20261110,
     effort: project.effort ?? 'normal',
     exploration: false,
+    ...(project.safetyMs ? { budgetOverride: { safetyMs: project.safetyMs } } : {}),
   };
   const frame: BlockFrame = { origin: { ...cl[0]! }, ex, ey, shift: { x: minX, y: minY } };
   return { ok: true, input, frame, outlineM: outer.map((p) => planToBuilding(p, frame)) };

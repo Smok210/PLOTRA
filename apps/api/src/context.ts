@@ -28,6 +28,8 @@ export interface Ctx {
   cfg: AppConfig;
   rt: Realtime;
   timers: Set<NodeJS.Timeout>;
+  /** Grundriss-Dienst (Warteschlange vor dem Rechen-Pool), siehe lib/floorplans.ts */
+  floorplans?: import('./lib/floorplans.js').FloorplanService;
   /** test hook: scripted model instead of the Claude API (see lib/agent/llm.ts) */
   llm?: import('./lib/agent/llm.js').AgentLLM;
 }

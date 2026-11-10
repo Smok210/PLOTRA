@@ -30,6 +30,20 @@ export interface AppConfig {
   /** Claude model for the agent */
   agentModel: string;
   renderLimitPerHour: number;
+  /** Grundrisse: Rechenprozesse (0 = automatisch: Kerne − 1), Credits je Gebäude, Jobs je Nutzer und Stunde */
+  floorplanWorkers: number;
+  floorplanCost: number;
+  /** Sicherheitsbremse je Teiljob (ms); darunter abgebrochene Läufe werden nicht gecacht */
+  floorplanSafetyMs: number;
+  floorplanJobsPerHour: number;
+  /** maximale Länge der Warteschlange (alle Nutzer) und offene Jobs je Nutzer */
+  floorplanQueueMax: number;
+  floorplanJobsPerUser: number;
+  /** Rate-Limits: Anmeldung je IP und 15 min, Registrierung/Passwort je IP und Stunde, Compute/Chat je Nutzer und Minute */
+  loginPer15Min: number;
+  signupPerHour: number;
+  computePerMinute: number;
+  chatPerMinute: number;
   /** Delay before the asynchronous context computation finishes after project creation */
   contextDelayMs: number;
   seedPassword: string;
@@ -83,6 +97,16 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     anthropicApiKey: env.ANTHROPIC_API_KEY ?? readEnvLocal('ANTHROPIC_API_KEY'),
     agentModel: env.AGENT_MODEL ?? readEnvLocal('AGENT_MODEL') ?? 'claude-opus-5-5',
     renderLimitPerHour: Number(env.RENDER_LIMIT_PER_HOUR ?? 20),
+    floorplanWorkers: Number(env.FLOORPLAN_WORKERS ?? 0),
+    floorplanCost: Number(env.FLOORPLAN_COST ?? 2),
+    floorplanSafetyMs: Number(env.FLOORPLAN_SAFETY_MS ?? 60_000),
+    floorplanJobsPerHour: Number(env.FLOORPLAN_JOBS_PER_HOUR ?? 20),
+    floorplanQueueMax: Number(env.FLOORPLAN_QUEUE_MAX ?? 30),
+    floorplanJobsPerUser: Number(env.FLOORPLAN_JOBS_PER_USER ?? 2),
+    loginPer15Min: Number(env.RATE_LOGIN_PER_15MIN ?? 20),
+    signupPerHour: Number(env.RATE_SIGNUP_PER_HOUR ?? 10),
+    computePerMinute: Number(env.RATE_COMPUTE_PER_MINUTE ?? 120),
+    chatPerMinute: Number(env.RATE_CHAT_PER_MINUTE ?? 20),
     contextDelayMs: Number(env.CONTEXT_DELAY_MS ?? 500),
     seedPassword: env.SEED_PASSWORD ?? 'demo-password-123',
     seedOnStart: flag(env.SEED_ON_START, true),

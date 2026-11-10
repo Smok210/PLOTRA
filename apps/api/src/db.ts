@@ -288,6 +288,15 @@ CREATE TABLE IF NOT EXISTS credit_ledger (
   created_at TEXT NOT NULL
 );
 
+-- Grundriss-Ergebnisse je Blockeingabe (Schlüssel = Hash aus Generatorstand und Eingabe), DTO in Plan-Metern
+CREATE TABLE IF NOT EXISTS floorplan_cache (
+  key TEXT PRIMARY KEY,
+  dto TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  last_used_at TEXT NOT NULL,
+  hits INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS feature_flags (
   key TEXT PRIMARY KEY,
   enabled INTEGER NOT NULL

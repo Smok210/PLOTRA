@@ -18,7 +18,7 @@ export default function Preise() {
           </div>
         </section>
 
-        <section className="abschnitt" style={{ 'paddingTop': '40px' } as React.CSSProperties}>
+        <section className="abschnitt" style={{ 'paddingTop': 'calc(40 * var(--px))' } as React.CSSProperties}>
           <div className="rahmen">
             <div className="tarife">
               <div className="karte tarif">

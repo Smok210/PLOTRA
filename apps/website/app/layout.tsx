@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(WEBSITE_URL),
   title: { default: 'PLOTRA – Sehen, was ein Grundstück kann.', template: '%s – PLOTRA' },
   description: 'PLOTRA ist ein Werkzeug im Browser für die frühe Bebauungsstudie: von der Adresse zur geprüften Bebauungsstudie.',
-  icons: { icon: '/brand/plotra_symbol.svg' },
+  icons: { icon: '/brand/plotra_favicon.svg' },
   robots: SUCHMASCHINEN_FREIGEGEBEN ? undefined : { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
 };
 
