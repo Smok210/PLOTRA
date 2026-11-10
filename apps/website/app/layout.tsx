@@ -3,7 +3,7 @@ import { DM_Mono, DM_Sans } from 'next/font/google';
 import { Fuss } from '@/komponenten/Fuss';
 import { Piktogramme } from '@/komponenten/Ic';
 import { Kopf } from '@/komponenten/Kopf';
-import { WEBSITE_URL } from '@/inhalt/seiten';
+import { SUCHMASCHINEN_FREIGEGEBEN, WEBSITE_URL } from '@/inhalt/seiten';
 import './globals.css';
 
 /* Mit optischer Größe (opsz), damit große Überschriften so schmal laufen wie im Entwurf. */
@@ -15,6 +15,7 @@ export const metadata: Metadata = {
   title: { default: 'PLOTRA – Sehen, was ein Grundstück kann.', template: '%s – PLOTRA' },
   description: 'PLOTRA ist ein Werkzeug im Browser für die frühe Bebauungsstudie: von der Adresse zur geprüften Bebauungsstudie.',
   icons: { icon: '/brand/plotra_symbol.svg' },
+  robots: SUCHMASCHINEN_FREIGEGEBEN ? undefined : { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
 };
 
 export default function Layout({ children }: { children: React.ReactNode }) {

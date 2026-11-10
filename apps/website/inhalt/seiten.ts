@@ -1,6 +1,12 @@
 /* Seitenbaum und Ziele der Knöpfe. Die Adressen von Website und App stehen nur hier. */
 
 export const WEBSITE_URL = 'https://plotra.ai';
+
+/**
+ * Suchmaschinen-Freigabe. Solange false: noindex/nofollow per Meta-Tag und X-Robots-Tag, robots.txt ohne Sitemap.
+ * Bei Freigabe zusätzlich die Zeile „X-Robots-Tag“ in public/.htaccess entfernen.
+ */
+export const SUCHMASCHINEN_FREIGEGEBEN = false;
 export const APP_URL = 'https://app.plotra.ai/'; // „Kostenlos testen“
 export const ANMELDEN_URL = 'https://app.plotra.ai/'; // „Anmelden“; eigenen Pfad eintragen, falls die App einen hat
 export const KONTAKT_URL = '/unternehmen/kontakt/';
