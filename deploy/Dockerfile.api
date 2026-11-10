@@ -11,13 +11,18 @@ COPY packages/engine packages/engine
 COPY packages/floorplan packages/floorplan
 COPY apps/api apps/api
 RUN npm run build -w packages/engine && npm run build -w packages/floorplan && npm run build -w apps/api \
- && npm prune --omit=dev --no-audit --no-fund
+ && npm prune --omit=dev --no-audit --no-fund \
+ && mkdir -p packages/engine/node_modules packages/floorplan/node_modules apps/api/node_modules
 
 FROM node:24-bookworm-slim
 ENV NODE_ENV=production PORT=8787 DB_PATH=/data/data.sqlite FILES_DIR=/data/files TRUST_PROXY=1 SEED_ON_START=false
 WORKDIR /app
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules node_modules
+# paketeigene Abhängigkeiten (z. B. zod 4 im Generator, zod 3 in der API)
+COPY --from=build /app/packages/engine/node_modules packages/engine/node_modules
+COPY --from=build /app/packages/floorplan/node_modules packages/floorplan/node_modules
+COPY --from=build /app/apps/api/node_modules apps/api/node_modules
 COPY --from=build /app/packages/engine/package.json packages/engine/
 COPY --from=build /app/packages/engine/dist packages/engine/dist
 COPY --from=build /app/packages/floorplan/package.json packages/floorplan/
