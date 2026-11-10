@@ -1,0 +1,158 @@
+/**
+ * Öffentliches Ergebnisformat für den Browser (FloorPlanDTO). Enthält nur, was die Oberfläche zeichnet und anzeigt:
+ * Geometrie (gebäudelokale Meter, wie meshDatas), Raumtypen, Flächen, Kennzahlen und Prüfbefunde.
+ *
+ * Bewusst NICHT enthalten (Schutz des Verfahrens): trace, decisionPath, Score-Terme und Gewichte, Muster- und
+ * Instanz-IDs, Ableitungs-IDs, Graphen, Kandidaten, Prüf-Provenienz und interne Regel-IDs.
+ */
+import type { Finding, GenResult, Polygon, Rect, RoomType, UnitTypeKey, Variant, Vec2, Wall, WallKind } from '@/model';
+import { roomLabel } from '@/export';
+import { toPlanPoint } from '@/geom';
+import { planToBuilding, type BlockFrame, type PtM } from './adapter';
+
+export const FLOORPLAN_DTO_SCHEMA = 'plotra-floorplan/1' as const;
+
+export interface FloorPlanRoomDTO { type: RoomType; label: string; areaM2: number; polygon: PtM[] }
+export interface FloorPlanUnitDTO {
+  index: number;
+  unitType: UnitTypeKey;
+  woflvM2: number;
+  persons: number;
+  polygon: PtM[];
+  rooms: FloorPlanRoomDTO[];
+  freisitze: { kind: 'loggia' | 'balcony'; polygon: PtM[]; areaM2: number }[];
+}
+export interface FloorPlanOpeningDTO { a: PtM; b: PtM }
+export interface FloorPlanDoorDTO extends FloorPlanOpeningDTO { kind: 'entrance' | 'interior' | 'freisitz'; swing: 'in' | 'out' | 'sliding'; hinge: 'a' | 'b' }
+export interface FloorPlanWindowDTO extends FloorPlanOpeningDTO { sillM: number; heightM: number; frenchDoor: boolean }
+export interface FloorPlanFindingDTO { severity: 'hard' | 'warning'; category: string; title: string; message: string; refs: string[] }
+
+export interface FloorPlanVariantDTO {
+  /** stabiler Schlüssel der Variante (Auswahl, Cache) */
+  key: string;
+  rank: number;
+  /** nicht reproduzierbar (Sicherheitsbremse) */
+  aborted: boolean;
+  outline: PtM[];
+  units: FloorPlanUnitDTO[];
+  walls: { a: PtM; b: PtM; thicknessM: number; kind: WallKind }[];
+  doors: FloorPlanDoorDTO[];
+  windows: FloorPlanWindowDTO[];
+  cores: { stair: PtM[]; landing: PtM[]; lift?: PtM[] }[];
+  shafts: PtM[][];
+  circulation: { kind: 'GALLERY' | 'CORRIDOR' | 'LANDING'; polygon: PtM[] }[];
+  metrics: { bgfM2: number; wohnflaecheM2: number; effizienz: number; wohnungen: number; mix: Partial<Record<UnitTypeKey, number>> };
+  /** Gesamtbewertung 0…1 (ohne Aufschlüsselung) */
+  score: number;
+  findings: FloorPlanFindingDTO[];
+  conform: boolean;
+}
+
+export interface FloorPlanDTO {
+  schema: typeof FLOORPLAN_DTO_SCHEMA;
+  buildingId: string;
+  blockIndex: number;
+  variants: FloorPlanVariantDTO[];
+  /** Hinweis, warum keine Variante entstand (Vorprüfung), sonst null */
+  notice_de: string | null;
+  attribution: string | null;
+}
+
+const r2 = (n: number): number => Math.round(n * 100) / 100;
+
+function mapper(v: Variant, frame: BlockFrame): (p: Vec2) => PtM {
+  const { frameRotationDeg: rot, frameOrigin: origin } = v.floor;
+  const identity = rot === 0 && origin.x === 0 && origin.y === 0;
+  return (p) => planToBuilding(identity ? p : toPlanPoint(p, rot, origin), frame);
+}
+
+const rectPts = (r: Rect): Vec2[] => [
+  { x: r.x0, y: r.y0 },
+  { x: r.x1, y: r.y0 },
+  { x: r.x1, y: r.y1 },
+  { x: r.x0, y: r.y1 },
+];
+
+function opening(w: Wall | undefined, c: Vec2, width: number, tf: (p: Vec2) => PtM): FloorPlanOpeningDTO | null {
+  if (!w) return null;
+  const dx = w.b.x - w.a.x;
+  const dy = w.b.y - w.a.y;
+  const l = Math.hypot(dx, dy);
+  if (l < 1) return null;
+  const ux = dx / l;
+  const uy = dy / l;
+  const h = width / 2;
+  return { a: tf({ x: c.x - ux * h, y: c.y - uy * h }), b: tf({ x: c.x + ux * h, y: c.y + uy * h }) };
+}
+
+function finding(f: Finding, severity: 'hard' | 'warning'): FloorPlanFindingDTO {
+  return { severity, category: f.category, title: f.title_de, message: f.message_de, refs: [...f.refs] };
+}
+
+export function variantToDTO(v: Variant, frame: BlockFrame): FloorPlanVariantDTO {
+  const tf = mapper(v, frame);
+  const poly = (p: Polygon): PtM[] => p.outer.map(tf);
+  const floor = v.floor;
+  const walls = new Map<string, Wall>();
+  for (const w of floor.walls) walls.set(w.id, w);
+  for (const u of floor.units) for (const w of u.walls) walls.set(w.id, w);
+
+  const doors: FloorPlanDoorDTO[] = [];
+  const windows: FloorPlanWindowDTO[] = [];
+  for (const u of floor.units) {
+    for (const d of u.doors) {
+      const o = opening(walls.get(d.wallId), d.center, d.roughWidth, tf);
+      if (o) doors.push({ ...o, kind: d.kind, swing: d.swing, hinge: d.hinge });
+    }
+    for (const w of u.windows) {
+      const o = opening(walls.get(w.wallId), w.center, w.roughWidth, tf);
+      if (o) windows.push({ ...o, sillM: w.sill / 1000, heightM: w.roughHeight / 1000, frenchDoor: w.isFrenchDoor });
+    }
+  }
+  for (const d of floor.circulationDoors ?? []) {
+    const o = opening(walls.get(d.wallId), d.center, d.roughWidth, tf);
+    if (o) doors.push({ ...o, kind: d.kind, swing: d.swing, hinge: d.hinge });
+  }
+
+  return {
+    key: v.resultHash,
+    rank: v.rank,
+    aborted: v.flags.aborted,
+    outline: poly(floor.outline),
+    units: floor.units.map((u, i) => ({
+      index: i + 1,
+      unitType: u.unitType,
+      woflvM2: r2(u.metrics.woflv),
+      persons: u.persons,
+      polygon: poly(u.polygon),
+      rooms: u.rooms.filter((r) => r.type !== 'SCHACHT').map((r) => ({ type: r.type, label: roomLabel(r), areaM2: r2(r.areaNet), polygon: poly(r.polygonNet) })),
+      freisitze: u.freisitz.map((f) => ({ kind: f.kind, polygon: rectPts(f.rect).map(tf), areaM2: r2(f.areaWoFlV) })),
+    })),
+    walls: [...walls.values()].map((w) => ({ a: tf(w.a), b: tf(w.b), thicknessM: w.thickness / 1000, kind: w.kind })),
+    doors,
+    windows,
+    cores: floor.cores.map((c) => ({
+      stair: rectPts(c.stairRect).map(tf),
+      landing: rectPts(c.landing).map(tf),
+      ...(c.liftRect ? { lift: rectPts(c.liftRect).map(tf) } : {}),
+    })),
+    shafts: floor.shafts.map((s) => rectPts(s.rect).map(tf)),
+    circulation: floor.circulation.map((c) => ({ kind: c.kind, polygon: rectPts(c.rect).map(tf) })),
+    metrics: {
+      bgfM2: r2(v.metrics.bgf),
+      wohnflaecheM2: r2(v.metrics.wfTotal),
+      effizienz: r2(v.metrics.eff),
+      wohnungen: v.metrics.totalUnits,
+      mix: { ...v.metrics.mixCounts },
+    },
+    score: Math.round(v.score.S * 1000) / 1000,
+    findings: [...v.report.hard.map((f) => finding(f, 'hard')), ...v.report.warnings.map((f) => finding(f, 'warning'))],
+    conform: v.report.hard.length === 0,
+  };
+}
+
+export function resultToDTO(r: GenResult, frame: BlockFrame, ctx: { buildingId: string; blockIndex: number; attribution: string | null; maxVariants?: number }): FloorPlanDTO {
+  const variants = r.variants.filter((v) => !v.flags.exploration).slice(0, ctx.maxVariants ?? 5).map((v) => variantToDTO(v, frame));
+  const notice = variants.length ? null : (r.precheck.fatal.map((f) => f.message_de).join(' ') || 'Für diesen Baukörper wurde kein Grundriss gefunden.');
+  return { schema: FLOORPLAN_DTO_SCHEMA, buildingId: ctx.buildingId, blockIndex: ctx.blockIndex, variants, notice_de: notice, attribution: ctx.attribution };
+}

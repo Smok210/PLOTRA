@@ -48,3 +48,17 @@ Recherche-Daten (Quelle von `src/data`) liegen außerhalb des Repos: `PLOTRA_RES
 
 Ohne Fremdlast liegen die Werte laut älteren Messungen bei etwa einem Drittel. Unter starker Last greift die
 Sicherheitsbremse (Job > 15 s bei `effort: normal`) – die Messung auf dem Server folgt mit dem Staging (Tag 6).
+
+## Anbindung an die Baukörper-Engine (`src/host/adapter.ts`, `src/host/dto.ts`)
+
+- `blocksOfBuilding(building)` → `BlockGeometry[]` (Mittellinie, Tiefe, Geschosse; Blockenden an Nachbarblöcken
+  werden als Trennwand ohne Fenster markiert).
+- `blockToGenInput(block, { state, mix, … })` → `GenInput` + `BlockFrame`. Unterstützt rechtwinklige Knicke
+  (Riegel, Winkel, U); schiefe Knicke → `ok: false` (Block behält die Aufteilung der Engine).
+- `resultToDTO(result, frame, …)` → `FloorPlanDTO` in gebäudelokalen Metern (wie `meshDatas`). Enthält Geometrie,
+  Raumtypen, Flächen, Kennzahlen und Befunde, aber keinen Trace, keine Score-Terme/Gewichte und keine internen IDs.
+
+Bekannte Lücke (Generator): Manche Winkel-Abmessungen liefern keine Variante (z. B. Arme 22 + 22 m bei 12,5 m Tiefe,
+24 + 24 m dagegen 4 Varianten); das Ergebnis hängt auch am Wohnungsmix. Das DTO meldet dann `notice_de`.
+Diagnose: `DIAG=1 npx vitest run test/smoke/diag-winkel.test.ts`. Laufzeit Winkel mit `effort: 'fast'` derzeit
+60–100 s auf dem MacBook – Thema für die Performance-Runde.

@@ -69,3 +69,6 @@ export function createServerGenerator(o: Omit<NodeGeneratorOptions, 'init'> & { 
     dispose: () => g.dispose(),
   };
 }
+
+export { blockToGenInput, blocksOfBuilding, type EngineBuildingLike, planToBuilding, toMix, ENGINE_UNIT_TO_ZI, ZI_TO_ENGINE_UNIT, DEFAULT_MIX, type BlockGeometry, type BlockFrame, type ProjectSettings, type AdapterResult, type PtM } from './adapter';
+export { variantToDTO, resultToDTO, FLOORPLAN_DTO_SCHEMA, type FloorPlanDTO, type FloorPlanVariantDTO, type FloorPlanUnitDTO, type FloorPlanRoomDTO, type FloorPlanDoorDTO, type FloorPlanWindowDTO, type FloorPlanFindingDTO } from './dto';

@@ -806,3 +806,39 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 .rechtstext__inhalt h2:first-child { margin-top: 0; }
 .rechtstext__inhalt p { margin: 0 0 12px; text-wrap: pretty; }
 .rechtstext__inhalt a { color: var(--violett); }
+
+/* ---------- Große Bildschirme: Einstieg und Kopfzeile wachsen mit ----------
+   Ab 1440 px Fensterbreite wird der Einstieg (samt Kopfzeile, damit die Kanten
+   fluchten) wie der Entwurf bei 1440 px gezeigt, nur größer. --e ist ein
+   „Entwurfspixel“: 1 px bei 1440 px, 2,67 px bei 3840 px (4K).
+   Die Höhe begrenzt mit, damit der Einstieg auf breiten, flachen Bildschirmen
+   nicht aus dem Fenster wächst. */
+@media (min-width: 1440px) {
+  :root { --e: max(1px, min(100vw / 1440, 100vh / 860)); }
+
+  .kopf .rahmen, .einstieg .rahmen { max-width: calc(var(--e) * 1264); padding-inline: calc(var(--e) * 32); }
+
+  /* Kopfzeile */
+  .kopf__zeile { height: calc(var(--e) * 72); gap: calc(var(--e) * 8); }
+  .kopf .logo { font-size: calc(var(--e) * 19); gap: calc(var(--e) * 10); margin-right: calc(var(--e) * 20); }
+  .kopf .logo img { width: calc(var(--e) * 17); height: calc(var(--e) * 25); }
+  .kopf .nav__punkt, .kopf .kopf__anmelden { height: calc(var(--e) * 40); padding-inline: calc(var(--e) * 12); font-size: calc(var(--e) * 15.5); }
+  .kopf .ic--klein { width: calc(var(--e) * 16); height: calc(var(--e) * 16); }
+  .kopf .knopf--klein { min-height: calc(var(--e) * 40); padding-inline: calc(var(--e) * 14); font-size: calc(var(--e) * 15); }
+  .kopf .menue { width: calc(var(--e) * 400); }
+  .kopf .menue__name { font-size: calc(var(--e) * 16); }
+  .kopf .menue__zeile { font-size: calc(var(--e) * 14); }
+  .kopf .menue .ic { width: calc(var(--e) * 24); height: calc(var(--e) * 24); }
+  html { scroll-padding-top: calc(var(--e) * 88); }
+
+  /* Einstieg */
+  .einstieg { padding-block: calc(var(--e) * 72) calc(var(--e) * 96); }
+  .einstieg__raster { gap: calc(var(--e) * 32); }
+  .einstieg__text { gap: calc(var(--e) * 20); }
+  .einstieg .hauptzeile { font-size: calc(var(--e) * 60); }
+  .einstieg .vorspann { font-size: calc(var(--e) * 18); }
+  .einstieg .knopfreihe { gap: calc(var(--e) * 12); margin-top: calc(var(--e) * 8); }
+  .einstieg .knopf { min-height: calc(var(--e) * 48); padding-inline: calc(var(--e) * 20); font-size: calc(var(--e) * 16); border-radius: calc(var(--e) * 6); }
+  .einstieg__bild .plan__marke { height: calc(var(--e) * 26); padding-inline: calc(var(--e) * 10); font-size: calc(var(--e) * 12.5); }
+  .einstieg__bild .plan__notiz { margin-top: calc(var(--e) * 6); font-size: calc(var(--e) * 12.5); }
+}
