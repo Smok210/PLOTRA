@@ -7,6 +7,8 @@ export default defineConfig({
   plugins: [svelte()],
   // .env.local liegt im Repo-Root (../../.env.local) – Token nie hart codieren.
   envDir: '../..',
+  // Web Worker als ES-Modul (Baukörper-Vorschau, lib/engine/engine.worker.ts)
+  worker: { format: 'es' },
   server: {
     port: 5173,
     strictPort: true,

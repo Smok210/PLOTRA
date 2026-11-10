@@ -1,5 +1,6 @@
 // Zustand des Szenario-Arbeitsbereichs: Objekte, Auswahl, Werkzeuge, Undo/Redo, Autosave (Debounce 1 s,
 // expectedChecksum, 409/461-Behandlung), Compute-Aufrufe.
+import { previewCompute, warmupLocalEngine } from '../engine/localEngine';
 import { ContextBuildingsStore, type Command } from './contextBuildings.svelte';
 import { ParcelPicker, combineStreetHalves, orientedZoneFrame, streetHalfWidths, streetHalfWidthsFromRoads } from './parcels.svelte';
 import { basicFloors, createFromDraw } from './factory';
@@ -18,7 +19,8 @@ import type {
   ZoneType,
   BuildingFunction,
   Point2,
-  Alignment
+  Alignment,
+  ComputeResult
 } from '../types';
 import { computeApi, evaluationApi, projectApi, type ContextSolidJson, type SetbackCheckJson } from '../api/endpoints';
 import { fetchMapboxRoads, normalizeContextBuildings } from '../scene/contextData';
@@ -259,6 +261,7 @@ export class WorkspaceStore {
     this.selectedId = null;
     this.saveState = 'saved';
     void this.hydrateMeshes();
+    if (!this.readOnly) warmupLocalEngine();
   }
 
   async reloadEvaluation(reason?: 'save-conflict' | 'remote') {
@@ -538,14 +541,22 @@ export class WorkspaceStore {
 
   async regenerateBuilding(b: BuildingObject, options: Record<string, unknown>): Promise<boolean> {
     this.computing = 'building';
+    const before = this.objects;
+    const req = {
+      projectId: this.projectId,
+      building: persistable([b])[0] as BuildingObject,
+      blockPlanGenerationParamsList: this.gableParams(b),
+      userProjectDefaults: this.globalInputs,
+      options: { targetUnitDistribution: b.targets?.targetUnitDistribution, ...options }
+    };
+    // sofortige Vorschau im Browser; das Server-Ergebnis ersetzt sie (ohne eigenen Undo-Schritt)
+    const preview = this.startPreview('regenerateBuilding', req, (r) => {
+      const nb = r.plotraObjects.find((o) => o.type === 'building') as BuildingObject | undefined;
+      return nb ? before.map((o) => (o.id === b.id ? { ...nb, id: b.id } : o)) : null;
+    });
     try {
-      const res = await computeApi.regenerateBuilding({
-        projectId: this.projectId,
-        building: persistable([b])[0] as BuildingObject,
-        blockPlanGenerationParamsList: this.gableParams(b),
-        userProjectDefaults: this.globalInputs,
-        options: { targetUnitDistribution: b.targets?.targetUnitDistribution, ...options }
-      });
+      const res = await computeApi.regenerateBuilding(req);
+      preview.settle(before, res);
       if (!res.success) {
         notify.error(tServer(res.messages?.[0]?.message) || t('Could not regenerate the building.'));
         return false;
@@ -554,6 +565,7 @@ export class WorkspaceStore {
       if (nb) this.commit(this.objects.map((o) => (o.id === b.id ? { ...nb, id: b.id } : o)));
       return true;
     } catch (e) {
+      preview.settle(before);
       const err = e as ApiError;
       if (err.status === Status.RequiresPlanUpgrade) openUpgrade(this.creditTrigger());
       else notify.error(tServer(err.message));
@@ -589,39 +601,76 @@ export class WorkspaceStore {
     return transformPoints(footprintPolygon(z.footprint), z.transformation);
   }
 
+  /**
+   * Vorschau aus der Browser-Engine: zeigt das lokale Ergebnis sofort (ohne Undo-Schritt, ohne Speichern), solange
+   * die Server-Antwort aussteht. settle(before) stellt vor dem Übernehmen des Server-Ergebnisses den Ausgangsstand her.
+   */
+  private startPreview(name: 'generateOnParcel' | 'regenerateBuilding', payload: unknown, toObjects: (r: ComputeResult) => PlotraObject[] | null) {
+    let settled = false;
+    let applied = false;
+    let local: ComputeResult | null = null;
+    const t0 = performance.now();
+    void previewCompute(name, payload).then((r) => {
+      local = r;
+      if (settled || !r || (!r.success && !r.plotraObjects?.length)) return;
+      const next = toObjects(r);
+      if (!next) return;
+      this.objects = next;
+      applied = true;
+      console.debug(`[vorschau] ${name}: Browser ${Math.round(performance.now() - t0)} ms`);
+    });
+    return {
+      settle: (before: PlotraObject[], server?: ComputeResult) => {
+        settled = true;
+        const same = local && server ? JSON.stringify(local.plotraObjects) === JSON.stringify(server.plotraObjects) : null;
+        console.debug(`[vorschau] ${name}: Server ${Math.round(performance.now() - t0)} ms${applied ? '' : ' (keine Vorschau)'}${same === null ? '' : same ? ', identisch' : ', ABWEICHEND'}`);
+        if (applied) this.objects = before;
+      }
+    };
+  }
+
+  /** Ergebnis einer Generierung in den Bestand einsetzen („ersetzt alle Gebäude auf dieser Zone“) */
+  private mergeGenerated(res: ComputeResult, zone: ZoneObject, base: PlotraObject[]): PlotraObject[] {
+    const poly = this.zonePolygon(zone);
+    const returnedIds = new Set(res.plotraObjects.map((o) => o.id));
+    if (returnedIds.has(zone.id)) return res.plotraObjects;
+    const keep = base.filter((o) => {
+      if (!['building', 'parking', 'tree'].includes(o.type) || o.properties?.isLocked) return true;
+      const c = 'footprint' in o && o.footprint ? centroid(transformPoints(footprintPolygon(o.footprint), o.transformation)) : o.transformation.position;
+      return !pointInPolygon(c, poly);
+    });
+    return [...keep, ...res.plotraObjects];
+  }
+
   async generateOnParcel(zone: ZoneObject, inputs: GenerateOnParcelInputs): Promise<boolean> {
     this.computing = 'generate';
+    const before = this.objects;
+    const body = {
+      generativeZone: zone,
+      inputs: inputs.setbackRules ? { ...inputs, setbackRules: { ...inputs.setbackRules, overlapSameBuilding: this.setbackOverlap } } : inputs,
+      plotraObjects: persistable(this.objects),
+      globalInputs: this.globalInputs,
+      // neighbours: their Abstandsflächen are kept free, building lines and heights are taken up
+      contextBuildings: this.contextSolids(),
+      // every click a new variant (layouts within 12 % of the best score)
+      variantSeed: Math.floor(Math.random() * 2 ** 31),
+      variation: 0.12
+    };
+    // gleiche Eingaben wie auf dem Server (dort ergänzt: Szenario, Projekt, Bezugspunkt, Seed) → gleiches Ergebnis
+    const preview = this.startPreview(
+      'generateOnParcel',
+      { ...body, evaluationId: this.evaluationId, projectId: this.projectId, referencePoint: this.referencePoint, seed: body.variantSeed },
+      (r) => this.mergeGenerated(r, zone, before)
+    );
     try {
-      const res = await computeApi.generateOnParcel(this.evaluationId, {
-        generativeZone: zone,
-        inputs: inputs.setbackRules ? { ...inputs, setbackRules: { ...inputs.setbackRules, overlapSameBuilding: this.setbackOverlap } } : inputs,
-        plotraObjects: persistable(this.objects),
-        globalInputs: this.globalInputs,
-        // neighbours: their Abstandsflächen are kept free, building lines and heights are taken up
-        contextBuildings: this.contextSolids(),
-        // every click a new variant (layouts within 12 % of the best score)
-        variantSeed: Math.floor(Math.random() * 2 ** 31),
-        variation: 0.12
-      });
+      const res = await computeApi.generateOnParcel(this.evaluationId, body);
+      preview.settle(before, res);
       if (!res.success && !res.plotraObjects?.length) {
         notify.error(tServer(res.messages?.[0]?.message) || t('This zone is too small for automatic generation.'));
         return false;
       }
-      const poly = this.zonePolygon(zone);
-      const returnedIds = new Set(res.plotraObjects.map((o) => o.id));
-      const fullList = returnedIds.has(zone.id);
-      let next: PlotraObject[];
-      if (fullList) next = res.plotraObjects;
-      else {
-        // „Generating will replace all existing buildings on this zone.“
-        const keep = this.objects.filter((o) => {
-          if (!['building', 'parking', 'tree'].includes(o.type) || o.properties?.isLocked) return true;
-          const c = 'footprint' in o && o.footprint ? centroid(transformPoints(footprintPolygon(o.footprint), o.transformation)) : o.transformation.position;
-          return !pointInPolygon(c, poly);
-        });
-        next = [...keep, ...res.plotraObjects];
-      }
-      this.commit(next);
+      // „Generating will replace all existing buildings on this zone.“
+      this.commit(this.mergeGenerated(res, zone, this.objects));
       storage.set('buildableAreasInputs', [
         { inputs, parcelId: zone.id, evaluationId: this.evaluationId },
         ...storage.get<any[]>('buildableAreasInputs', []).filter((e) => e.parcelId !== zone.id)
@@ -629,6 +678,7 @@ export class WorkspaceStore {
       if (res.messages?.length) notify.info(res.messages.map((m) => tServer(m.message)).join(' '));
       return true;
     } catch (e) {
+      preview.settle(before);
       const err = e as ApiError;
       if (err.status === Status.RequiresPlanUpgrade) openUpgrade(this.creditTrigger());
       else notify.error(tServer(err.message));
