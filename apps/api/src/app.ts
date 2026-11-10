@@ -6,7 +6,7 @@ import helmet from 'helmet';
 import { loadConfig, type AppConfig } from './config.js';
 import { Realtime, type Ctx } from './context.js';
 import { openDb } from './db.js';
-import { loadEngine } from './engine.js';
+import { enginePoolLoad, loadEngine } from './engine.js';
 import { errorHandler, notFoundHandler } from './lib/errors.js';
 import { authRouter } from './routes/auth.js';
 import { chatRouter } from './routes/chat.js';
@@ -88,7 +88,7 @@ export function createApp(ctx: Ctx) {
   api.get('/health', async (_req, res) => {
     const engine = await loadEngine();
     const floorplan = await loadFloorplan();
-    res.json({ status: 'ok', engine: engine ? 'available' : 'missing', floorplan: floorplan ? 'available' : 'missing', floorplanQueue: ctx.floorplans?.queueLength() ?? 0, time: new Date().toISOString() });
+    res.json({ status: 'ok', engine: engine ? 'available' : 'missing', floorplan: floorplan ? 'available' : 'missing', floorplanQueue: ctx.floorplans?.queueLength() ?? 0, enginePool: enginePoolLoad(), time: new Date().toISOString() });
   });
   api.use('/files', express.static(ctx.cfg.filesDir, { index: false, fallthrough: false, maxAge: '1h' }));
   api.get('/proxy/mapbox-layer/:layerId/*rest', wmsProxy(ctx));

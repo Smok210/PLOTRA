@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { closeContext, createApp, createContext } from './app.js';
-import { loadEngine } from './engine.js';
+import { closeEnginePool, loadEngine } from './engine.js';
 import { attachSocket } from './socket.js';
 
 const ctx = createContext();
@@ -26,7 +26,7 @@ server.listen(ctx.cfg.port, async () => {
 const shutdown = () => {
   server.close();
   closeContext(ctx);
-  process.exit(0);
+  void closeEnginePool().finally(() => process.exit(0));
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);

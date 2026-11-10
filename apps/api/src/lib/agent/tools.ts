@@ -258,7 +258,7 @@ const checkSetbacks: ToolSpec<typeof setbackInput> = {
   async run(i, t) {
     const ev = currentEvaluation(t);
     const check = await engineFn<(o: unknown[], r?: unknown) => Obj>('scenarioSetbackCheck');
-    const r = check(objectsOf(ev), { ...(i.factor ? { factor: i.factor } : {}), ...(i.minDepth !== undefined ? { minDepth: i.minDepth } : {}) });
+    const r = await check(objectsOf(ev), { ...(i.factor ? { factor: i.factor } : {}), ...(i.minDepth !== undefined ? { minDepth: i.minDepth } : {}) });
     const byBuilding = new Map<string, { walls: number; maxDepth: number; issues: Set<string>; conflictArea: number }>();
     for (const a of r.areas as Obj[]) {
       const e = byBuilding.get(a.buildingId) ?? { walls: 0, maxDepth: 0, issues: new Set<string>(), conflictArea: 0 };
