@@ -7,7 +7,7 @@
     "dev": "vite",
     "gen:tokens": "node scripts/gen-tokens.mjs",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings=false",
-    "build": "node scripts/gen-tokens.mjs && svelte-check --tsconfig ./tsconfig.json && vite build",
+    "build": "node scripts/gen-tokens.mjs && svelte-check --tsconfig ./tsconfig.json && vite build && node scripts/check-no-floorplan.mjs",
     "preview": "vite preview --port 5173",
     "test": "vitest run"
   },
