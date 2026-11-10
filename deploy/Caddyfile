@@ -23,13 +23,13 @@
 
 	# API und Echtzeit (WebSocket) – eigene Anmeldung per JWT, daher ohne Vorschaltschutz
 	handle /api/* {
-		reverse_proxy api:8787
+		reverse_proxy 127.0.0.1:8787
 	}
 	handle /api-event* {
-		reverse_proxy api:8787
+		reverse_proxy 127.0.0.1:8787
 	}
 	handle /proxy/* {
-		reverse_proxy api:8787
+		reverse_proxy 127.0.0.1:8787
 	}
 
 	# gehashte Dateien: lange cachen; fehlende Datei = echter 404 (kein index.html)

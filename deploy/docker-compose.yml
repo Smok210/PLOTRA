@@ -8,9 +8,9 @@ services:
     env_file: .env
     volumes:
       - plotra-data:/data
-    # nur intern erreichbar (Caddy)
-    expose:
-      - "8787"
+    # nur auf dem Server selbst erreichbar (Caddy im Host-Netz)
+    ports:
+      - "127.0.0.1:8787:8787"
 
   web:
     build:
@@ -28,10 +28,8 @@ services:
       ACME_EMAIL: ${ACME_EMAIL}
       BASIC_AUTH_USER: ${BASIC_AUTH_USER:-plotra}
       BASIC_AUTH_HASH: ${BASIC_AUTH_HASH:-}
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
+    # Host-Netz: Caddy sieht die echte Absender-IP (IPv4 und IPv6) für Rate-Limits und Logs
+    network_mode: host
     volumes:
       - caddy-data:/data
       - caddy-config:/config
