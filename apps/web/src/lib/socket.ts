@@ -19,7 +19,9 @@ const FORWARDED = [
   'onUserPlanTypeChanged',
   'notificationsUpdated',
   'contextReady',
-  'contextFailed'
+  'contextFailed',
+  'floorPlanProgress',
+  'floorPlanReady'
 ];
 
 export function connectSocket() {

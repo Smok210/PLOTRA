@@ -1,0 +1,155 @@
+<script lang="ts">
+  // Detaillierter Grundriss (Ergebnis des Grundrissgenerators auf dem Server) im Plan-Blatt.
+  // Koordinaten: gebäudelokale Meter; `tf` bildet sie auf das (gedrehte) Blatt ab, wie im übrigen PlanSheet.
+  import { formatNumber } from '../lib/util/math';
+  import { unitTypeColor } from '../lib/scene/SceneView';
+  import { t } from '../lib/i18n/index.svelte';
+  import { ZI_TO_UNIT, type FpVariant, type PtM } from '../lib/workspace/floorPlanDto';
+
+  interface Props {
+    items: { blockIndex: number; variant: FpVariant }[];
+    tf: (x: number, y: number) => [number, number];
+    /** Schriftgröße in Planeinheiten */
+    fs: number;
+    labels: boolean;
+    order: string[];
+    selectedKey: string | null;
+    onselect: (key: string | null) => void;
+  }
+  let { items, tf, fs, labels, order, selectedKey, onselect }: Props = $props();
+
+  const P = (p: PtM) => tf(p.x, p.y);
+  const d = (ring: PtM[]) => ring.map((p, i) => { const [X, Y] = P(p); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ') + 'Z';
+  const centroid = (ring: PtM[]): [number, number] => {
+    let a = 0, cx = 0, cy = 0;
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i], q = ring[(i + 1) % ring.length];
+      const f = p.x * q.y - q.x * p.y;
+      a += f; cx += (p.x + q.x) * f; cy += (p.y + q.y) * f;
+    }
+    return a ? tf(cx / (3 * a), cy / (3 * a)) : P(ring[0]);
+  };
+  const span = (ring: PtM[]): [number, number] => {
+    const pts = ring.map(P);
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    return [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
+  };
+  const fits = (text: string, size: number, ring: PtM[], lines = 1) => {
+    const [w, h] = span(ring);
+    return text.length * size * 0.54 + size * 0.6 <= w && lines * size * 1.3 <= h;
+  };
+  /** Wandachse a–b mit Stärke th als Rechteck */
+  const wallPath = (a: PtM, b: PtM, th: number) => {
+    const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1;
+    const nx = (-dy / l) * (th / 2), ny = (dx / l) * (th / 2);
+    // Enden um die halbe Stärke verlängern, damit Ecken geschlossen sind
+    const ex = (dx / l) * (th / 2), ey = (dy / l) * (th / 2);
+    return d([
+      { x: a.x - ex + nx, y: a.y - ey + ny },
+      { x: b.x + ex + nx, y: b.y + ey + ny },
+      { x: b.x + ex - nx, y: b.y + ey - ny },
+      { x: a.x - ex - nx, y: a.y - ey - ny }
+    ]);
+  };
+  const HEAVY = new Set(['outer', 'party', 'core', 'gallery']);
+  const WET = new Set(['BAD', 'WC']);
+  const CIRC = new Set(['DIELE', 'FLUR']);
+  const roomFill = (type: string) => (WET.has(type) ? '#e6e0f4' : CIRC.has(type) ? '#f2f4f3' : type === 'ABSTELL' ? '#eceeed' : type === 'FREISITZ' ? 'none' : '#ffffff');
+  const unitKey = (blockIndex: number, index: number) => `fp:${blockIndex}:${index}`;
+
+  /** Öffnung: weiße Lücke über der Wand (Breite = Wandstärke + Zugabe) */
+  const gap = (a: PtM, b: PtM) => wallPath(a, b, 0.42);
+  /** Türaufschlag: Viertelkreis vom Band aus */
+  const doorArc = (a: PtM, b: PtM, hinge: 'a' | 'b') => {
+    const h = hinge === 'a' ? a : b, o = hinge === 'a' ? b : a;
+    const r = Math.hypot(o.x - h.x, o.y - h.y);
+    const ux = (o.x - h.x) / (r || 1), uy = (o.y - h.y) / (r || 1);
+    const leaf = { x: h.x - uy * r, y: h.y + ux * r };
+    const [H0, H1] = P(h), [O0, O1] = P(o), [L0, L1] = P(leaf);
+    return `M${H0} ${H1} L${L0} ${L1} A${r} ${r} 0 0 ${hinge === 'a' ? 0 : 1} ${O0} ${O1}`;
+  };
+</script>
+
+{#each items as { blockIndex, variant: v } (blockIndex)}
+  <g class="detailed">
+    <!-- Wohnungen (Fläche, Klick zur Auswahl) -->
+    {#each v.units as u (u.index)}
+      {@const key = unitKey(blockIndex, u.index)}
+      <g class="unit" class:sel={selectedKey === key} role="button" tabindex="0" aria-label={`${t(ZI_TO_UNIT[u.unitType])} ${formatNumber(u.woflvM2, 1)} m²`}
+        onclick={() => onselect(selectedKey === key ? null : key)} onkeydown={(e) => e.key === 'Enter' && onselect(key)}>
+        <path d={d(u.polygon)} fill={unitTypeColor(ZI_TO_UNIT[u.unitType], order)} fill-opacity="0.22" stroke="none" />
+        {#each u.rooms as r, k (k)}
+          <path d={d(r.polygon)} fill={roomFill(r.type)} fill-opacity={r.type === 'FREISITZ' ? 0 : 0.92} stroke="#8a9a96" stroke-width="0.5" vector-effect="non-scaling-stroke" />
+        {/each}
+        {#each u.freisitze as f, k (k)}
+          <path d={d(f.polygon)} fill="#ffffff" stroke="#16332f" stroke-width="0.9" vector-effect="non-scaling-stroke" />
+        {/each}
+        <path class="unit-outline" d={d(u.polygon)} fill="none" stroke="transparent" stroke-width="1" vector-effect="non-scaling-stroke" />
+      </g>
+    {/each}
+
+    <!-- Erschließung und Kerne -->
+    {#each v.circulation as c, i (i)}
+      <path d={d(c.polygon)} fill="#f2f4f3" stroke="none" />
+    {/each}
+    {#each v.cores as c, i (i)}
+      <path d={d(c.stair)} fill="url(#core-hatch)" stroke="#16332f" stroke-width="0.8" vector-effect="non-scaling-stroke" />
+      {#if c.lift}<path d={d(c.lift)} fill="#dde5e1" stroke="#16332f" stroke-width="0.8" vector-effect="non-scaling-stroke" />{/if}
+    {/each}
+    {#each v.shafts as s, i (i)}
+      <path d={d(s)} fill="#16332f" fill-opacity="0.35" stroke="#16332f" stroke-width="0.6" vector-effect="non-scaling-stroke" />
+    {/each}
+
+    <!-- Wände -->
+    {#each v.walls as w, i (i)}
+      <path d={wallPath(w.a, w.b, w.thicknessM)} fill={HEAVY.has(w.kind) ? '#16332f' : '#5c706c'} stroke="none" />
+    {/each}
+
+    <!-- Fenster und Türen -->
+    {#each v.windows as w, i (i)}
+      {@const [a0, a1] = P(w.a)}
+      {@const [b0, b1] = P(w.b)}
+      <path d={gap(w.a, w.b)} fill="#ffffff" stroke="none" />
+      <line x1={a0} y1={a1} x2={b0} y2={b1} stroke="#16332f" stroke-width="0.9" vector-effect="non-scaling-stroke" />
+    {/each}
+    {#each v.doors as dr, i (i)}
+      <path d={gap(dr.a, dr.b)} fill="#ffffff" stroke="none" />
+      {#if dr.swing !== 'sliding'}
+        <path d={doorArc(dr.a, dr.b, dr.hinge)} fill="none" stroke="#5c706c" stroke-width="0.6" vector-effect="non-scaling-stroke" />
+      {/if}
+    {/each}
+
+    <!-- Beschriftung -->
+    {#if labels}
+      {#each v.units as u (u.index)}
+        {#each u.rooms as r, k (k)}
+          {@const c = centroid(r.polygon)}
+          {@const area = `${formatNumber(r.areaM2, 1)} m²`}
+          {#if fits(r.label, fs * 0.62, r.polygon, 2)}
+            <text x={c[0]} y={c[1] - fs * 0.1} font-size={fs * 0.62} text-anchor="middle" fill="#16332f">{r.label}</text>
+            <text x={c[0]} y={c[1] + fs * 0.65} font-size={fs * 0.52} text-anchor="middle" fill="#5c706c">{area}</text>
+          {:else if fits(area, fs * 0.52, r.polygon)}
+            <text x={c[0]} y={c[1] + fs * 0.2} font-size={fs * 0.52} text-anchor="middle" fill="#5c706c">{area}</text>
+          {/if}
+        {/each}
+      {/each}
+    {/if}
+    {#each v.units as u (u.index)}
+      {#if selectedKey === unitKey(blockIndex, u.index)}
+        <path d={d(u.polygon)} fill="none" stroke="var(--ui-select)" stroke-width="3" vector-effect="non-scaling-stroke" pointer-events="none" />
+      {/if}
+    {/each}
+  </g>
+{/each}
+
+<style>
+  .unit {
+    cursor: pointer;
+    outline: none;
+  }
+  .unit:hover .unit-outline,
+  .unit:focus-visible .unit-outline {
+    stroke: var(--ui-select);
+    stroke-width: 2;
+  }
+</style>

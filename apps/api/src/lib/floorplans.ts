@@ -202,7 +202,8 @@ export class FloorplanService {
   /* ---------------- intern ---------------- */
 
   private place(mod: FloorplanModule, dtoPlan: FloorplanDTO, frame: unknown, buildingId: string, blockIndex: number): FloorplanDTO {
-    return { ...mod.placeDTO(dtoPlan, frame), buildingId, blockIndex };
+    // Quellenhinweis immer aktuell beim Ausliefern (nicht aus dem Cache)
+    return { ...mod.placeDTO(dtoPlan, frame), buildingId, blockIndex, attribution: mod.attributionText() };
   }
 
   private generator(mod: FloorplanModule): GeneratorLike {

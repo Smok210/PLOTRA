@@ -128,6 +128,14 @@ export interface ContextSolidJson {
   height: number;
 }
 
+/** Grundriss-Aufträge (Pro): Server rechnet, Browser zeichnet nur das Ergebnis */
+export const floorPlanApi = {
+  create: (body: { projectId: string; building: unknown; blockIndex?: number; state?: 'SN' | 'BY'; mix?: Record<string, number>; effort?: 'fast' | 'normal' }) =>
+    http.post<import('../workspace/floorPlanDto').FpJob>('/compute/floor-plans', body, { timeout: TIMEOUT.long }),
+  get: (jobId: string) => http.get<import('../workspace/floorPlanDto').FpJob>(`/compute/floor-plans/${jobId}`),
+  cancel: (jobId: string) => http.del<import('../workspace/floorPlanDto').FpJob>(`/compute/floor-plans/${jobId}`)
+};
+
 export const computeApi = {
   /** Abstandsflächen check (SächsBO § 6) */
   setbackCheck: (plotraObjects: PlotraObject[], rules?: { factor?: number; minDepth?: number; overlapSameBuilding?: boolean }, signal?: AbortSignal, context?: ContextSolidJson[]) =>

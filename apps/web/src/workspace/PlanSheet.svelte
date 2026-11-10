@@ -10,6 +10,9 @@
   import { objectLabel } from '../lib/workspace/factory';
   import { extractFloor, roomSchema, ringArea, type Ring } from '../lib/workspace/floorPlan';
   import { plan } from '../lib/workspace/planState.svelte';
+  import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
+  import { ZI_TO_UNIT } from '../lib/workspace/floorPlanDto';
+  import DetailedPlanLayer from './DetailedPlanLayer.svelte';
   import { unitTypeColor } from '../lib/scene/SceneView';
   import { formatNumber } from '../lib/util/math';
   import type { BuildingObject } from '../lib/types';
@@ -20,7 +23,10 @@
   const building = $derived(ws.objects.find((o) => o.id === plan.buildingId && o.type === 'building') as BuildingObject | undefined);
   const fp = $derived(building ? extractFloor(building, plan.floor) : null);
   const order = $derived(ws.unitAreaSpans.map((a) => a.name));
-  const zoned = $derived(fp ? fp.units.map((u) => ({ u, s: plan.layers.rooms ? roomSchema(u, fp) : null })) : []);
+  /** detaillierte Grundrisse (Server) für Wohngeschosse, sonst die schematische Zonierung */
+  const detailed = $derived(building && fp && fp.units.length ? detailedPlans.selected(building) : []);
+  const zoned = $derived(fp && !detailed.length ? fp.units.map((u) => ({ u, s: plan.layers.rooms ? roomSchema(u, fp) : null })) : []);
+  const legendTypes = $derived(detailed.length ? [...new Set(detailed.flatMap((x) => x.variant.units.map((u) => ZI_TO_UNIT[u.unitType])))] : [...new Set((fp?.units ?? []).map((u) => u.type))]);
 
   // plan rotated so the longest outline edge runs horizontally (building-local axes are arbitrary)
   /** zoom factor of the sheet (1 = whole plan) */
@@ -232,7 +238,7 @@
       <span class="floor">{floorLabel(plan.floor)}</span>
       <span class="spacer"></span>
       <span class="legend">
-        {#each [...new Set(fp.units.map((u) => u.type))] as ty (ty)}
+        {#each legendTypes as ty (ty)}
           <span class="lg"><Glyph kind="unit" value={unitRooms(ty)} color={unitTypeColor(ty, order)} size={18} />{t(ty)}</span>
         {/each}
       </span>
@@ -292,9 +298,13 @@
             <path class="unit-outline" d={d(u.ring)} fill="none" stroke="#16332f" stroke-width="1.4" vector-effect="non-scaling-stroke" />
           </g>
         {/each}
-        {#each fp.cores as r, i (i)}
-          <path d={d(r)} fill="url(#core-hatch)" stroke="#16332f" stroke-width="1.2" vector-effect="non-scaling-stroke" />
-        {/each}
+        {#if detailed.length}
+          <DetailedPlanLayer items={detailed} tf={rot} {fs} labels={plan.layers.labels} {order} selectedKey={plan.unitKey} onselect={(k) => (plan.unitKey = k)} />
+        {:else}
+          {#each fp.cores as r, i (i)}
+            <path d={d(r)} fill="url(#core-hatch)" stroke="#16332f" stroke-width="1.2" vector-effect="non-scaling-stroke" />
+          {/each}
+        {/if}
         {#if scaleBar}
           <g transform="translate({scaleBar.x} {scaleBar.y})">
             <rect width="5" height="0.35" fill="#16332f" />
@@ -321,7 +331,12 @@
       </div>
     </div>
     <footer class="note">
-      {t('Room zoning stage 1 (schematic): living rooms on the facade, bath and hall on the core side. Furniture, WoFlV and daylight follow.')}
+      {#if detailed.length}
+        {t('Detailed floor plan (standard floor): rooms, walls, doors and windows from the floor plan generator, checked against state building law.')}
+        {#if detailed[0]?.plan.attribution}<span class="attr">{detailed[0].plan.attribution}</span>{/if}
+      {:else}
+        {t('Room zoning stage 1 (schematic): living rooms on the facade, bath and hall on the core side. Furniture, WoFlV and daylight follow.')}
+      {/if}
     </footer>
   </section>
 {/if}
@@ -463,6 +478,11 @@
   .unit.sel .unit-outline {
     stroke: var(--ui-select);
     stroke-width: 3;
+  }
+  .attr {
+    display: block;
+    margin-top: 2px;
+    opacity: 0.8;
   }
   .note {
     font-size: var(--ui-fs-1);

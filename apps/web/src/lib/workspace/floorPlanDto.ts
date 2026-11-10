@@ -1,0 +1,67 @@
+// Ergebnisformat der Grundriss-Aufträge (Server: @plotra/floorplan, Schema plotra-floorplan/1).
+// Koordinaten in gebäudelokalen Metern – derselbe Rahmen wie meshDatas. Der Generator selbst läuft nur auf dem Server.
+
+export interface PtM { x: number; y: number }
+export type FpUnitType = '1Zi' | '2Zi' | '3Zi' | '4Zi' | '5Zi';
+export type FpWallKind = 'outer' | 'gallery' | 'parapet' | 'party' | 'core' | 'inner' | 'shaft';
+
+export interface FpRoom { type: string; label: string; areaM2: number; polygon: PtM[] }
+export interface FpUnit {
+  index: number;
+  unitType: FpUnitType;
+  woflvM2: number;
+  persons: number;
+  polygon: PtM[];
+  rooms: FpRoom[];
+  freisitze: { kind: 'loggia' | 'balcony'; polygon: PtM[]; areaM2: number }[];
+}
+export interface FpOpening { a: PtM; b: PtM }
+export interface FpDoor extends FpOpening { kind: 'entrance' | 'interior' | 'freisitz'; swing: 'in' | 'out' | 'sliding'; hinge: 'a' | 'b' }
+export interface FpWindow extends FpOpening { sillM: number; heightM: number; frenchDoor: boolean }
+export interface FpFinding { severity: 'hard' | 'warning'; category: string; title: string; message: string; refs: string[] }
+
+export interface FpVariant {
+  key: string;
+  rank: number;
+  aborted: boolean;
+  outline: PtM[];
+  units: FpUnit[];
+  walls: { a: PtM; b: PtM; thicknessM: number; kind: FpWallKind }[];
+  doors: FpDoor[];
+  windows: FpWindow[];
+  cores: { stair: PtM[]; landing: PtM[]; lift?: PtM[] }[];
+  shafts: PtM[][];
+  circulation: { kind: 'GALLERY' | 'CORRIDOR' | 'LANDING'; polygon: PtM[] }[];
+  metrics: { bgfM2: number; wohnflaecheM2: number; effizienz: number; wohnungen: number; mix: Partial<Record<FpUnitType, number>> };
+  score: number;
+  findings: FpFinding[];
+  conform: boolean;
+}
+
+export interface FpPlan {
+  schema: string;
+  buildingId: string;
+  blockIndex: number;
+  variants: FpVariant[];
+  notice_de: string | null;
+  attribution: string | null;
+}
+
+export type FpBlockStatus = 'pending' | 'running' | 'done' | 'cached' | 'unsupported' | 'failed' | 'cancelled';
+export type FpJobStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
+
+export interface FpJob {
+  id: string;
+  status: FpJobStatus;
+  buildingId: string;
+  createdAt: string;
+  finishedAt: string | null;
+  cost: number;
+  progress: { blockIndex: number; jobsDone: number; jobsTotal: number } | null;
+  position: number;
+  error: string | null;
+  blocks: { blockIndex: number; status: FpBlockStatus; reason: string | null; plan: FpPlan | null }[];
+}
+
+/** Zimmerzahl des Generators → Wohnungstyp der Engine (Farben, Legende) */
+export const ZI_TO_UNIT: Record<FpUnitType, string> = { '1Zi': 'Studio', '2Zi': '1-bed', '3Zi': '2-bed', '4Zi': '3-bed', '5Zi': '4-bed' };

@@ -6,6 +6,7 @@
   import Button from '../../components/ui/Button.svelte';
   import Toggle from '../../components/ui/Toggle.svelte';
   import Disclosure from '../../components/ui/Disclosure.svelte';
+  import DetailedPlansCard from './DetailedPlansCard.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { objectLabel } from '../../lib/workspace/factory';
   import { extractFloor, roomSchema, unitFloors, type Issue } from '../../lib/workspace/floorPlan';
@@ -108,6 +109,8 @@
   {:else}
     <p class="hint">{t('This building has no apartments yet.')}</p>
   {/if}
+
+  <DetailedPlansCard {building} projectId={ws.projectId} readOnly={ws.readOnly} {order} />
 
   <!-- unit division of this floor -->
   <div class="group">

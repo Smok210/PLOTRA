@@ -34,9 +34,15 @@ export function initData(): WorkerInitData {
   return INIT;
 }
 
-/** CC-BY-4.0-Namensnennung der ausgelieferten Ableitungen (Anzeige unter „Quellen“, Export-Metadaten). */
+/**
+ * Kurze CC-BY-4.0-Namensnennung für Oberfläche und Exporte (Urheber, Titel, Lizenz, Quelle, Hinweis auf Änderung).
+ * Der vollständige interne Text (bundledAttributionText) beschreibt die Datenaufbereitung und wird nicht ausgeliefert.
+ */
+export const PUBLIC_ATTRIBUTION =
+  'Raumgrößen-Statistik abgeleitet aus: Swiss Dwellings v3.0.0 (Archilyse AG, doi:10.5281/zenodo.7788422) und 3C-SD (Carlone, Albrecht, Huhnt, TU Berlin, doi:10.14279/depositonce-26718), jeweils CC BY 4.0 (creativecommons.org/licenses/by/4.0), verändert.';
+
 export function attributionText(): string | null {
-  return bundledAttributionText();
+  return bundledAttributionText() ? PUBLIC_ATTRIBUTION : null;
 }
 
 /** Erzwingt die Optionen des öffentlichen Betriebs; alle übrigen Eingaben bleiben unverändert. */
@@ -76,13 +82,15 @@ export { blockToGenInput, blocksOfBuilding, type EngineBuildingLike, planToBuild
 export { variantToDTO, resultToDTO, FLOORPLAN_DTO_SCHEMA, type FloorPlanDTO, type FloorPlanVariantDTO, type FloorPlanUnitDTO, type FloorPlanRoomDTO, type FloorPlanDoorDTO, type FloorPlanWindowDTO, type FloorPlanFindingDTO } from './dto';
 
 const PACKAGE_VERSION = '0.1.0';
+/** bei jeder Änderung am Inhalt des FloorPlanDTO erhöhen (Cache-Schlüssel) */
+const DTO_REVISION = 2;
 let VERSION: string | null = null;
 /**
  * Stand des Generators für Cache-Schlüssel: Paketversion + Hash der Regel- und Landesdaten. Ändert sich bei jeder
  * Daten- oder Versionsänderung, damit alte Ergebnisse nicht wiederverwendet werden.
  */
 export function generatorVersion(): string {
-  VERSION ??= `${PACKAGE_VERSION}+${hash64Hex({ r: rulesJson, s: stateProfilesJson })}`;
+  VERSION ??= `${PACKAGE_VERSION}+dto${DTO_REVISION}+${hash64Hex({ r: rulesJson, s: stateProfilesJson })}`;
   return VERSION;
 }
 

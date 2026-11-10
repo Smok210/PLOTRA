@@ -1,0 +1,330 @@
+<script lang="ts">
+  // Detaillierte Grundrisse (Pro) im Schritt „Grundrisse“: Landesrecht, Berechnung starten, Fortschritt,
+  // Variantenwahl je Abschnitt, Prüfbefunde und Räume der gewählten Wohnung. Gerechnet wird auf dem Server.
+  import Icon from '../../components/ui/Icon.svelte';
+  import Button from '../../components/ui/Button.svelte';
+  import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
+  import Disclosure from '../../components/ui/Disclosure.svelte';
+  import { detailedPlans, type LegalState } from '../../lib/workspace/detailedPlans.svelte';
+  import { plan } from '../../lib/workspace/planState.svelte';
+  import { ZI_TO_UNIT } from '../../lib/workspace/floorPlanDto';
+  import { unitTypeColor } from '../../lib/scene/SceneView';
+  import { planType } from '../../lib/stores/session';
+  import { openUpgrade } from '../../lib/stores/ui';
+  import { formatNumber } from '../../lib/util/math';
+  import { t } from '../../lib/i18n/index.svelte';
+  import type { BuildingObject } from '../../lib/types';
+
+  interface Props {
+    building: BuildingObject;
+    projectId: string;
+    readOnly: boolean;
+    order: string[];
+  }
+  let { building, projectId, readOnly, order }: Props = $props();
+
+  const pro = $derived($planType === 'PRO' || $planType === 'TRIAL');
+  const entry = $derived(detailedPlans.entries[building.id]);
+  const job = $derived(entry?.job ?? null);
+  const running = $derived(job?.status === 'queued' || job?.status === 'running');
+  const current = $derived(detailedPlans.isCurrent(building));
+  const stale = $derived(!!job && !current && !running);
+  const blocks = $derived(job && current ? job.blocks : []);
+  const selected = $derived(detailedPlans.selected(building));
+  const findings = $derived(selected.flatMap((s) => s.variant.findings.map((f) => ({ ...f, blockIndex: s.blockIndex }))));
+  const hard = $derived(findings.filter((f) => f.severity === 'hard').length);
+  const totals = $derived(selected.reduce((a, s) => ({ units: a.units + s.variant.metrics.wohnungen, wf: a.wf + s.variant.metrics.wohnflaecheM2 }), { units: 0, wf: 0 }));
+  const unit = $derived.by(() => {
+    const m = /^fp:(\d+):(\d+)$/.exec(plan.unitKey ?? '');
+    if (!m) return null;
+    const s = selected.find((x) => x.blockIndex === Number(m[1]));
+    return s?.variant.units.find((u) => u.index === Number(m[2])) ?? null;
+  });
+  const progressPct = $derived.by(() => {
+    if (!job || !running) return 0;
+    const todo = job.blocks.filter((b) => b.status !== 'unsupported');
+    const done = todo.filter((b) => ['done', 'cached', 'failed', 'cancelled'].includes(b.status)).length;
+    const p = job.progress && job.progress.jobsTotal ? job.progress.jobsDone / job.progress.jobsTotal : 0;
+    return Math.round(((done + (job.status === 'running' ? p : 0)) / Math.max(1, todo.length)) * 100);
+  });
+  const statusText = (s: string, reason: string | null) =>
+    s === 'unsupported' ? t('not supported: {reason}', { reason: reason ?? '' }) : s === 'failed' ? t('failed') : s === 'cancelled' ? t('cancelled') : s === 'pending' ? t('waiting') : s === 'running' ? t('calculating …') : '';
+
+  function start(effort: 'fast' | 'normal') {
+    if (!pro) return openUpgrade('feature_gate');
+    void detailedPlans.start(projectId, building, effort);
+  }
+</script>
+
+<div class="card">
+  <div class="head">
+    <span class="title"><Icon name="step-plans" size={15} />{t('Detailed floor plans')}</span>
+    {#if !pro}<span class="badge">Pro</span>{/if}
+  </div>
+  <p class="hint">{t('Rooms, walls, doors and windows per section, checked against state building law and funding rules.')}</p>
+
+  <div class="opt">
+    <span>{t('Building law')}</span>
+    <SegmentedControl
+      value={detailedPlans.legalState}
+      label={t('Building law')}
+      options={[{ value: 'SN', label: 'SächsBO' }, { value: 'BY', label: 'BayBO' }]}
+      onchange={(v: LegalState) => detailedPlans.setLegalState(v)}
+    />
+  </div>
+
+  {#if running && job}
+    <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={progressPct} aria-label={t('Calculating floor plans')}>
+      <div class="bar"><span style:width="{progressPct}%"></span></div>
+      <div class="row">
+        <span>{job.status === 'queued' && job.position > 1 ? t('In queue (position {n})', { n: job.position }) : t('Calculating floor plans … {p} %', { p: progressPct })}</span>
+        <button class="link" onclick={() => detailedPlans.cancel(building.id)}>{t('Cancel')}</button>
+      </div>
+    </div>
+  {:else}
+    <Button variant={job && current ? 'secondary' : 'primary'} size="small" icon={pro ? 'refresh' : 'lock'} stretch disabled={readOnly} onclick={() => start('normal')}>
+      {job && current ? t('Calculate again') : t('Calculate floor plans')}
+    </Button>
+    <p class="cost">{pro ? t('2 credits per building · unchanged sections come from the cache for free') : t('Available from the Pro plan')}</p>
+  {/if}
+
+  {#if stale}
+    <p class="warn"><Icon name="alert" size={13} />{t('The building has changed – calculate the floor plans again.')}</p>
+  {/if}
+
+  {#if blocks.length}
+    {#if selected.length}
+    <div class="sum-row">
+      <span><span class="hk-num">{totals.units}</span> {t('units')} · <span class="hk-num">{formatNumber(totals.wf, 0)}</span> <span class="hk-unit">m² {t('living area')}</span></span>
+      <span class:bad={hard > 0}>{hard ? t('{n} hard findings', { n: hard }) : t('law checks passed')}</span>
+    </div>
+    {/if}
+    <ul class="blocks">
+      {#each blocks as b (b.blockIndex)}
+        <li>
+          <span class="sec">{t('Section {n}', { n: b.blockIndex + 1 })}</span>
+          {#if b.plan?.variants.length}
+            <span class="variants" role="radiogroup" aria-label={t('Variant')}>
+              {#each b.plan.variants as v, i (v.key)}
+                {@const on = (entry?.choice[b.blockIndex] ?? 0) === i}
+                <button role="radio" aria-checked={on} class:on class:bad={!v.conform} aria-label={`${t('Variant')} ${i + 1}: ${v.metrics.wohnungen} ${t('units')}, ${formatNumber(v.metrics.wohnflaecheM2, 0)} m²`} title={`${v.metrics.wohnungen} ${t('units')} · ${formatNumber(v.metrics.wohnflaecheM2, 0)} m² · ${t('score')} ${formatNumber(v.score * 100, 0)}`} onclick={() => detailedPlans.choose(building.id, b.blockIndex, i)}>{i + 1}</button>
+              {/each}
+            </span>
+          {:else if b.plan}
+            <span class="muted">{b.plan.notice_de ?? t('no floor plan found')}</span>
+          {:else}
+            <span class="muted">{statusText(b.status, b.reason)}</span>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  {/if}
+
+  {#if unit}
+    <div class="unit">
+      <div class="row-head">
+        <span class="unit-title"><span class="dot" style:background={unitTypeColor(ZI_TO_UNIT[unit.unitType], order)}></span>{t(ZI_TO_UNIT[unit.unitType])}</span>
+        <span class="muted"><span class="hk-num">{formatNumber(unit.woflvM2, 1)}</span> <span class="hk-unit">m² WoFlV</span></span>
+      </div>
+      <ul class="rooms">
+        {#each unit.rooms as r, i (i)}
+          <li><span>{r.label}</span><span><span class="hk-num">{formatNumber(r.areaM2, 1)}</span> <span class="hk-unit">m²</span></span></li>
+        {/each}
+        {#each unit.freisitze as f, i (i)}
+          <li><span>{f.kind === 'loggia' ? t('Loggia') : t('Balcony')}</span><span><span class="hk-num">{formatNumber(f.areaM2, 1)}</span> <span class="hk-unit">m²</span></span></li>
+        {/each}
+      </ul>
+    </div>
+  {/if}
+
+  {#if findings.length}
+    <Disclosure id="fp-findings" icon="step-check" title={t('Check report')} summary={t('{n} notes', { n: findings.length })} tone={hard ? 'warn' : 'default'}>
+      <ul class="findings">
+        {#each findings as f, i (i)}
+          <li class:hard={f.severity === 'hard'}>
+            <span class="f-title">{f.title}</span>
+            <span class="f-msg">{f.message}</span>
+            {#if f.refs.length}<span class="f-ref">{f.refs.join(' · ')}</span>{/if}
+          </li>
+        {/each}
+      </ul>
+    </Disclosure>
+  {/if}
+</div>
+
+<style>
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    margin-bottom: 16px;
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-r);
+    background: var(--ui-surface);
+  }
+  .head,
+  .opt,
+  .row,
+  .row-head,
+  .sum-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .title,
+  .unit-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+    font-size: var(--ui-fs-2);
+    color: var(--ui-text);
+  }
+  .badge {
+    font-size: var(--ui-fs-1);
+    font-weight: 600;
+    padding: 1px 8px;
+    border-radius: 999px;
+    color: var(--ui-accent-ink);
+    background: var(--ui-accent-soft);
+  }
+  .hint,
+  .cost,
+  .muted {
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  .opt {
+    font-size: var(--ui-fs-2);
+    color: var(--ui-text-2);
+  }
+  .progress .bar {
+    height: 6px;
+    border-radius: 999px;
+    background: var(--ui-sunken);
+    overflow: hidden;
+  }
+  .progress .bar span {
+    display: block;
+    height: 100%;
+    background: var(--ui-accent);
+    transition: width 400ms var(--ui-ease);
+  }
+  .progress .row {
+    margin-top: 6px;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  .link {
+    border: 0;
+    background: none;
+    font: inherit;
+    color: var(--ui-accent-ink);
+    cursor: pointer;
+    text-decoration: underline;
+  }
+  .warn {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-warn, #8a6d1f);
+  }
+  .sum-row {
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+    padding-top: 4px;
+    border-top: 1px solid var(--ui-line);
+  }
+  .bad {
+    color: var(--ui-danger, #a33a3a);
+  }
+  .blocks,
+  .rooms,
+  .findings {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .blocks li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: var(--ui-fs-2);
+  }
+  .sec {
+    color: var(--ui-text);
+  }
+  .variants {
+    display: flex;
+    gap: 3px;
+  }
+  .variants button {
+    min-width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    border: 1px solid var(--ui-line);
+    background: var(--ui-surface);
+    font: inherit;
+    font-size: var(--ui-fs-1);
+    font-variant-numeric: tabular-nums;
+    color: var(--ui-text-2);
+    cursor: pointer;
+  }
+  .variants button.on {
+    border-color: var(--ui-select);
+    color: var(--ui-text);
+    box-shadow: inset 0 0 0 1px var(--ui-select);
+  }
+  .variants button.bad {
+    text-decoration: underline dotted;
+  }
+  .unit {
+    padding-top: 6px;
+    border-top: 1px solid var(--ui-line);
+  }
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+  }
+  .rooms {
+    margin-top: 6px;
+    gap: 3px;
+  }
+  .rooms li {
+    display: flex;
+    justify-content: space-between;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  .findings li {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: var(--ui-fs-1);
+    padding-left: 8px;
+    border-left: 2px solid var(--ui-line);
+  }
+  .findings li.hard {
+    border-left-color: var(--ui-danger, #a33a3a);
+  }
+  .f-title {
+    font-weight: 600;
+    color: var(--ui-text);
+  }
+  .f-msg {
+    color: var(--ui-text-2);
+  }
+  .f-ref {
+    font-family: var(--ui-mono, monospace);
+    color: var(--ui-text-2);
+    opacity: 0.8;
+  }
+</style>

@@ -125,7 +125,7 @@ export function variantToDTO(v: Variant, frame: BlockFrame): FloorPlanVariantDTO
       woflvM2: r2(u.metrics.woflv),
       persons: u.persons,
       polygon: poly(u.polygon),
-      rooms: u.rooms.filter((r) => r.type !== 'SCHACHT').map((r) => ({ type: r.type, label: roomLabel(r), areaM2: r2(r.areaNet), polygon: poly(r.polygonNet) })),
+      rooms: u.rooms.filter((r) => r.type !== 'SCHACHT').map((r) => ({ type: r.type, label: roomLabel(r).split('\n')[0]!, areaM2: r2(r.areaNet), polygon: poly(r.polygonNet) })),
       freisitze: u.freisitz.map((f) => ({ kind: f.kind, polygon: rectPts(f.rect).map(tf), areaM2: r2(f.areaWoFlV) })),
     })),
     walls: [...walls.values()].map((w) => ({ a: tf(w.a), b: tf(w.b), thicknessM: w.thickness / 1000, kind: w.kind })),
