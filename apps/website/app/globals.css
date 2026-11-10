@@ -798,3 +798,11 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 .einladung__bild { border: 0; background: none; border-radius: 0; }
 @media (max-width: 899px) { .einladung__bild { max-width: 360px; justify-self: center; } }
 @media (min-width: 900px) { .einladung { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); } }
+
+/* Rechtstexte (Impressum, Datenschutz) */
+.rechtstext__stand { margin: 0; font-family: var(--mono); font-size: 13px; color: var(--tinte-2); }
+.rechtstext__inhalt { max-width: 44em; margin-top: 40px; padding-bottom: 96px; font-size: 16px; line-height: 1.65; color: var(--tinte); }
+.rechtstext__inhalt h2 { margin: 36px 0 8px; font-size: 17px; font-weight: 600; line-height: 1.4; }
+.rechtstext__inhalt h2:first-child { margin-top: 0; }
+.rechtstext__inhalt p { margin: 0 0 12px; text-wrap: pretty; }
+.rechtstext__inhalt a { color: var(--violett); }
