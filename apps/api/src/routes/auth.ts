@@ -19,6 +19,7 @@ import { getUser, getUserByEmail, userToJson } from '../lib/domain.js';
 import { HttpError } from '../lib/errors.js';
 import { nowIso, objectId, randomToken, sha256, sixDigitCode } from '../lib/ids.js';
 import { lowercaseEmail, parse, sanitizedName, securePassword, sixDigit } from '../lib/validate.js';
+import { mails, sendMail } from '../lib/mail.js';
 
 const CODE_TTL_MS = 30 * 60_000;
 
@@ -118,6 +119,7 @@ export function authRouter(ctx: Ctx): Router {
       );
     recordAgreement(ctx, id);
     logCode(ctx, 'email confirmation', body.email, code);
+    sendMail(ctx, mails.confirmEmail(body.email, code, body.firstName));
     res.status(200).json({ success: true, userId: id, message: 'A confirmation code has been sent to your email address.' });
   });
 
@@ -128,6 +130,7 @@ export function authRouter(ctx: Ctx): Router {
       const code = sixDigitCode();
       ctx.db.prepare('UPDATE users SET email_code = ?, email_code_expires_at = ? WHERE id = ?').run(sha256(code), Date.now() + CODE_TTL_MS, u.id);
       logCode(ctx, 'email confirmation', email, code);
+      sendMail(ctx, mails.confirmEmail(email, code, u.first_name || undefined));
     }
     res.json({ success: true });
   });
@@ -240,6 +243,7 @@ export function authRouter(ctx: Ctx): Router {
       const code = sixDigitCode();
       ctx.db.prepare('UPDATE users SET reset_code = ?, reset_code_expires_at = ? WHERE id = ?').run(sha256(code), Date.now() + CODE_TTL_MS, u.id);
       logCode(ctx, 'password reset', email, code);
+      sendMail(ctx, mails.resetPassword(email, code));
     }
     // same answer whether the user exists or not
     res.json({ success: true });
@@ -264,7 +268,7 @@ export function authRouter(ctx: Ctx): Router {
   r.post('/auth/send-referal-email', auth, (req, res) => {
     const { email } = parse(z.object({ email: lowercaseEmail }), req.body);
     const { user } = authOf(req);
-    console.log(`[mail] referral invitation from ${user.email} to ${email} (not sent – no mail delivery configured)`);
+    sendMail(ctx, mails.referral(email, [user.first_name, user.last_name].filter(Boolean).join(' ') || user.email, ctx.cfg.publicBaseUrl));
     res.json({ success: true });
   });
 

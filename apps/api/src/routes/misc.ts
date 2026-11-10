@@ -1,3 +1,4 @@
+import { mails, sendMail } from '../lib/mail.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -116,7 +117,8 @@ export function miscRouter(ctx: Ctx): Router {
   r.post('/billing/change-tier/preview', auth, notAvailable('Changing the plan'));
   r.delete('/billing/change-tier', auth, notAvailable('Changing the plan'));
   r.post('/billing/request-enterprise', auth, (req, res) => {
-    console.log(`[mail] enterprise request from ${authOf(req).user.email} (not sent – no mail delivery configured)`);
+    const { user } = authOf(req);
+    sendMail(ctx, mails.enterpriseRequest(ctx.cfg.smtp.contact, user.email, [user.first_name, user.last_name].filter(Boolean).join(' ')));
     res.json({ success: true });
   });
 

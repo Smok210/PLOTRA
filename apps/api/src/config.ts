@@ -50,7 +50,10 @@ export interface AppConfig {
   contextDelayMs: number;
   seedPassword: string;
   seedOnStart: boolean;
+  /** Codes (Bestätigung, Passwort) ins Log schreiben – nur ohne Mailversand (lokal); LOG_CODES überschreibt */
   logCodes: boolean;
+  /** SMTP (IONOS: smtp.ionos.de, Port 465); ohne host/user/pass kein Versand */
+  smtp: { host: string | null; port: number; user: string | null; pass: string | null; from: string; replyTo: string; contact: string };
   wmsUpstream: Record<string, string>;
   /** Mapbox token for the live satellite layer (MAPBOX_TOKEN or VITE_MAPBOX_TOKEN from .env.local in the repo root) */
   mapboxToken: string | null;
@@ -113,7 +116,16 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     contextDelayMs: Number(env.CONTEXT_DELAY_MS ?? 500),
     seedPassword: env.SEED_PASSWORD ?? 'demo-password-123',
     seedOnStart: flag(env.SEED_ON_START, true),
-    logCodes: true,
+    logCodes: env.LOG_CODES !== undefined ? flag(env.LOG_CODES, true) : !(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS),
+    smtp: {
+      host: env.SMTP_HOST ?? null,
+      port: Number(env.SMTP_PORT ?? 465),
+      user: env.SMTP_USER ?? null,
+      pass: env.SMTP_PASS ?? null,
+      from: env.MAIL_FROM ?? 'Nicolai von PLOTRA <hello@plotra.ai>',
+      replyTo: env.MAIL_REPLY_TO ?? 'hello@plotra.ai',
+      contact: env.MAIL_CONTACT ?? 'hello@plotra.ai',
+    },
     wmsUpstream: {
       'germany-protected-areas': 'https://geodienste.bfn.de',
       'germany-radon-bfs': 'https://www.imis.bfs.de',

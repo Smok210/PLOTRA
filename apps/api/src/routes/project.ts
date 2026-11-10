@@ -1,3 +1,4 @@
+import { mails, sendMail } from '../lib/mail.js';
 import path from 'node:path';
 import { computeContextBuildings } from '../lib/contextBuilder.js';
 import { computeContextTrees } from '../lib/contextTrees.js';
@@ -221,7 +222,7 @@ export function projectRouter(ctx: Ctx): Router {
          VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?)`,
       )
       .run(id, project.id, invitee.email, invitee.id, user.id, role.id, nowIso());
-    console.log(`[mail] project invitation for ${invitee.email} to project "${project.name}" (not sent – no mail delivery configured)`);
+    sendMail(ctx, mails.projectInvitation(invitee.email, [user.first_name, user.last_name].filter(Boolean).join(' ') || user.email, project.name, `${ctx.cfg.publicBaseUrl}/`));
     ctx.rt.toUser(invitee.id, 'userInvitedToProject', { projectId: project.id, inviteId: id });
     ctx.rt.toProject(project.id, 'projectMembersUpdated', { projectId: project.id });
     res.json({ success: true, inviteId: id, members: projectMembers(ctx, project.id) });
