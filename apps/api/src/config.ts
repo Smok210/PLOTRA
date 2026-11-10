@@ -30,6 +30,8 @@ export interface AppConfig {
   /** Claude model for the agent */
   agentModel: string;
   renderLimitPerHour: number;
+  /** Express „trust proxy“: 'loopback' (Standard, Proxy auf demselben Rechner) oder Zahl der Proxy-Stufen (Docker: 1) */
+  trustProxy: string | number;
   /** Grundrisse: Rechenprozesse (0 = automatisch: Kerne − 1), Credits je Gebäude, Jobs je Nutzer und Stunde */
   floorplanWorkers: number;
   floorplanCost: number;
@@ -97,6 +99,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     anthropicApiKey: env.ANTHROPIC_API_KEY ?? readEnvLocal('ANTHROPIC_API_KEY'),
     agentModel: env.AGENT_MODEL ?? readEnvLocal('AGENT_MODEL') ?? 'claude-opus-5-5',
     renderLimitPerHour: Number(env.RENDER_LIMIT_PER_HOUR ?? 20),
+    trustProxy: env.TRUST_PROXY ? (/^\d+$/.test(env.TRUST_PROXY) ? Number(env.TRUST_PROXY) : env.TRUST_PROXY) : 'loopback',
     floorplanWorkers: Number(env.FLOORPLAN_WORKERS ?? 0),
     floorplanCost: Number(env.FLOORPLAN_COST ?? 2),
     floorplanSafetyMs: Number(env.FLOORPLAN_SAFETY_MS ?? 60_000),

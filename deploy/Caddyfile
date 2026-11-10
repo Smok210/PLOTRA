@@ -1,0 +1,51 @@
+# PLOTRA App hinter Caddy (automatisches HTTPS über Let's Encrypt).
+# APP_DOMAIN z. B. app.plotra.ai oder staging.plotra.ai; Vorschaltschutz über BASIC_AUTH_HASH (caddy-start.sh).
+{
+	email {$ACME_EMAIL}
+}
+
+(sicherheit) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "SAMEORIGIN"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(self)"
+		-Server
+		# zunächst nur melden (Report-Only); nach einer Woche ohne Verstöße auf Content-Security-Policy umstellen
+		Content-Security-Policy-Report-Only "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://api.mapbox.com https://*.tiles.mapbox.com https://s3.amazonaws.com https://tile.googleapis.com; connect-src 'self' wss://{$APP_DOMAIN} https://api.mapbox.com https://*.tiles.mapbox.com https://events.mapbox.com https://s3.amazonaws.com https://tile.googleapis.com https://www.gstatic.com"
+	}
+}
+
+{$APP_DOMAIN} {
+	encode zstd gzip
+	import sicherheit
+
+	# API und Echtzeit (WebSocket) – eigene Anmeldung per JWT, daher ohne Vorschaltschutz
+	handle /api/* {
+		reverse_proxy api:8787
+	}
+	handle /api-event* {
+		reverse_proxy api:8787
+	}
+	handle /proxy/* {
+		reverse_proxy api:8787
+	}
+
+	# gehashte Dateien: lange cachen; fehlende Datei = echter 404 (kein index.html)
+	handle /assets/* {
+		root * /srv
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# App-Oberfläche (SPA); auf Staging mit Vorschaltschutz
+	handle {
+		# Vorschaltschutz (nur Staging): von caddy-start.sh erzeugt, leer ohne BASIC_AUTH_HASH
+		import /etc/caddy/auth.caddy
+		root * /srv
+		header /index.html Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

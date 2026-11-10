@@ -1,0 +1,15 @@
+**/node_modules
+**/dist
+**/.vite
+**/.next
+**/out
+**/*.sqlite
+**/*.sqlite-*
+**/data
+.env*
+_backup*
+.git
+apps/website
+packages/floorplan/src/data/internal
+packages/floorplan/out
+**/.DS_Store

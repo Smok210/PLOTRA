@@ -43,7 +43,7 @@ export function closeContext(ctx: Ctx) {
 
 export function createApp(ctx: Ctx) {
   const app = express();
-  app.set('trust proxy', 'loopback');
+  app.set('trust proxy', ctx.cfg.trustProxy);
   app.set('etag', 'weak');
 
   // Helmet header set (helmet v4-style defaults)

@@ -9,6 +9,10 @@ const server = http.createServer(app);
 attachSocket(server, ctx);
 
 if (ctx.cfg.jwtSecret === 'plotra-dev-secret-change-me') {
+  if (process.env.NODE_ENV === 'production') {
+    console.error('[api] JWT_SECRET must be set in production – refusing to start');
+    process.exit(1);
+  }
   console.warn('[api] JWT_SECRET not set – using the development default');
 }
 
