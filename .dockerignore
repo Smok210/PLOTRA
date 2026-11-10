@@ -5,7 +5,7 @@
 **/out
 **/*.sqlite
 **/*.sqlite-*
-**/data
+apps/api/data
 .env*
 _backup*
 .git
