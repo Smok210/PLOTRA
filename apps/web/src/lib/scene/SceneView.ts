@@ -1049,14 +1049,15 @@ export class SceneView {
   private surroundMat: THREE.MeshBasicMaterial | null = null;
   /**
    * Außenkarte beim Reinzoomen ausblenden (Nutzer 11.11.2026, wie bei Spacio): sonst schneidet die flache Karten-
-   * Ebene das 3D-Gelände. Blendet früh aus – ab Kameraabstand ≈ 1,7·Plattenseite voll, ab ≈ 1,0·Plattenseite weg.
+   * Ebene das 3D-Gelände. Blendet sehr früh aus – beim Blick auf das ganze Modell (≈ 1,15·Plattenseite) ist die
+   * Umgebung schon leer; die Karte erscheint erst beim weiten Rauszoomen (voll ab ≈ 2,4·Plattenseite, weg ab ≈ 1,3).
    */
   private updateSurroundFade() {
     const mat = this.surroundMat;
     if (!mat) return;
     const span = Math.max(this.extent.w, this.extent.h, 1);
-    const near = span * 1.0;
-    const far = span * 1.7;
+    const near = span * 1.3;
+    const far = span * 2.4;
     const dist = this.camera instanceof THREE.OrthographicCamera ? far : this.camera.position.distanceTo(this.controls.target);
     const t = Math.min(1, Math.max(0, (dist - near) / Math.max(1, far - near)));
     const op = SURROUND_OPACITY * t;
