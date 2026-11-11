@@ -64,7 +64,20 @@ export interface BlockFrame {
   ey: PtM;
   /** Verschiebung (m) zwischen Blockrahmen und Plan-Nullpunkt */
   shift: PtM;
+  /**
+   * Schnitte an Haustrennwänden (gebäudelokal): die Zeichnung endet an der Linie durch `p` mit Außennormale `n`. Der
+   * Generator rechnet an solchen Enden über die Grenze hinaus (siehe PARTY_EXTEND_M); jeder Abschnitt zeichnet nur
+   * seine Hälfte der Trennwand – zusammen eine Haustrennwand statt zweier Außenwände (Nutzer 11.11.2026).
+   */
+  cuts?: { p: PtM; n: PtM }[];
 }
+
+/**
+ * Verlängerung (m) eines Abschnitts an einem Ende zum Nachbarabschnitt. Der Generator setzt überall die Außenwand
+ * (design.walls outer 0,35) ab und rechnet im 125-mm-Raster: 0,25 m Verlängerung legen die Raumkante 0,10 m vor die
+ * Grenze – zusammen mit dem Nachbarn eine Trennwand von 0,20 m (statt zweier Außenwände, 0,70 m).
+ */
+export const PARTY_EXTEND_M = 0.25;
 
 export type AdapterResult =
   | { ok: true; input: GenInput; frame: BlockFrame; outlineM: PtM[]; /** schiefe Knicke, vom Generator angenähert */ approximated: boolean }
@@ -134,6 +147,21 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
     const d = sub(p, cl[0]!);
     return { x: dot(d, ex), y: dot(d, ey) };
   });
+  // Haustrennwand an einem Ende: Mittellinie um PARTY_EXTEND_M über die Grenze verlängern (Schnitt beim Platzieren)
+  const cuts: { p: PtM; n: PtM }[] = [];
+  if (block.partyEnds?.start) {
+    const d = unit(sub(loc[1]!, loc[0]!));
+    loc[0] = { x: loc[0]!.x - d.x * PARTY_EXTEND_M, y: loc[0]!.y - d.y * PARTY_EXTEND_M };
+    const n = unit(sub(cl[0]!, cl[1]!));
+    cuts.push({ p: { ...cl[0]! }, n });
+  }
+  if (block.partyEnds?.end) {
+    const k = loc.length - 1;
+    const d = unit(sub(loc[k]!, loc[k - 1]!));
+    loc[k] = { x: loc[k]!.x + d.x * PARTY_EXTEND_M, y: loc[k]!.y + d.y * PARTY_EXTEND_M };
+    const n = unit(sub(cl[k]!, cl[k - 1]!));
+    cuts.push({ p: { ...cl[k]! }, n });
+  }
   // Segmentrichtungen: rechtwinklige Knicke werden exakt achsparallel geführt; schiefe Knicke (30°–150° Richtungs-
   // änderung) bleiben schräg – der Generator nähert sie rechtwinklig an und weist den Rest als Restfläche aus.
   const dirs: PtM[] = [];
@@ -214,7 +242,7 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
     exploration: false,
     ...(project.safetyMs ? { budgetOverride: { safetyMs: project.safetyMs } } : {}),
   };
-  const frame: BlockFrame = { origin: { ...cl[0]! }, ex, ey, shift: { x: minX, y: minY } };
+  const frame: BlockFrame = { origin: { ...cl[0]! }, ex, ey, shift: { x: minX, y: minY }, ...(cuts.length ? { cuts } : {}) };
   return { ok: true, input, frame, outlineM: outer.map((p) => planToBuilding(p, frame)), approximated: oblique };
 }
 

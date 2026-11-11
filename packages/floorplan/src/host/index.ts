@@ -111,5 +111,72 @@ export function placeDTO<T>(dto: T, frame: BlockFrame): T {
     }
     return v;
   };
-  return walk(dto) as T;
+  const placed = walk(dto) as T;
+  return frame.cuts?.length ? clipAtParty(placed, frame.cuts) : placed;
+}
+
+type Pt = { x: number; y: number };
+/** keeps the part of a polygon on the inner side of the cut (Sutherland–Hodgman, one half-plane) */
+function clipPoly(pts: Pt[], c: { p: Pt; n: Pt }): Pt[] {
+  const f = (q: Pt) => (q.x - c.p.x) * c.n.x + (q.y - c.p.y) * c.n.y;
+  const out: Pt[] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i]!, b = pts[(i + 1) % pts.length]!;
+    const fa = f(a), fb = f(b);
+    if (fa <= 1e-6) out.push(a);
+    if ((fa < -1e-6 && fb > 1e-6) || (fa > 1e-6 && fb < -1e-6)) {
+      const t = fa / (fa - fb);
+      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    }
+  }
+  return out;
+}
+/** pieces of a polyline on the inner side of the cut */
+function clipLine(pts: Pt[], c: { p: Pt; n: Pt }): Pt[][] {
+  const f = (q: Pt) => (q.x - c.p.x) * c.n.x + (q.y - c.p.y) * c.n.y;
+  const runs: Pt[][] = [];
+  let cur: Pt[] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i]!;
+    const fa = f(a);
+    if (fa <= 1e-6) cur.push(a);
+    const b = pts[i + 1];
+    if (!b) break;
+    const fb = f(b);
+    if ((fa < -1e-6 && fb > 1e-6) || (fa > 1e-6 && fb < -1e-6)) {
+      const t = fa / (fa - fb);
+      const m = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+      cur.push(m);
+      if (fa < -1e-6) {
+        runs.push(cur);
+        cur = [];
+      }
+    }
+  }
+  if (cur.length) runs.push(cur);
+  return runs.filter((r) => r.length >= 2);
+}
+/**
+ * Haustrennwand (Nutzer 11.11.2026): the drawing of a section ends at its true border – walls and outline beyond it
+ * (the generator computed the outer wall there) are cut, so two neighbouring sections share one party wall.
+ */
+function clipAtParty<T>(dto: T, cuts: { p: Pt; n: Pt }[]): T {
+  const d = dto as unknown as { variants?: { outline?: Pt[]; drawing?: { s: string; k: 'poly' | 'line'; p: Pt[] }[] }[] };
+  if (!Array.isArray(d.variants)) return dto;
+  const variants = d.variants.map((v) => {
+    let outline = v.outline;
+    if (outline) for (const c of cuts) outline = clipPoly(outline, c);
+    const drawing = v.drawing?.flatMap((it) => {
+      if (it.k === 'poly') {
+        let p = it.p;
+        for (const c of cuts) p = p.length >= 3 ? clipPoly(p, c) : p;
+        return p.length >= 3 ? [{ ...it, p }] : [];
+      }
+      let runs = [it.p];
+      for (const c of cuts) runs = runs.flatMap((r) => clipLine(r, c));
+      return runs.map((p) => ({ ...it, p }));
+    });
+    return { ...v, ...(outline ? { outline } : {}), ...(drawing ? { drawing } : {}) };
+  });
+  return { ...(dto as object), variants } as T;
 }

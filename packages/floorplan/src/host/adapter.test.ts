@@ -16,11 +16,13 @@ describe('blockToGenInput', () => {
     const r = blockToGenInput(block([{ x: 10, y: 5 }, { x: 35, y: 5 }], { partyEnds: { end: true } }), SN);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.input.outline.outer).toEqual([{ x: 0, y: 0 }, { x: 25000, y: 0 }, { x: 25000, y: 13000 }, { x: 0, y: 13000 }]);
+    // Haustrennwand am Ende: Platte um PARTY_EXTEND_M (0,25 m) verlängert, die Zeichnung wird an der Grenze geschnitten
+    expect(r.input.outline.outer).toEqual([{ x: 0, y: 0 }, { x: 25250, y: 0 }, { x: 25250, y: 13000 }, { x: 0, y: 13000 }]);
+    expect(r.frame.cuts).toEqual([{ p: { x: 35, y: 5 }, n: { x: 1, y: 0 } }]);
     expect(r.input.northDeg).toBe(0);
     // Kante 1 = Endkappe (Trennwand zum Nachbarblock)
     expect(r.input.facadeTags).toEqual([{ edgeIndex: 1, tags: ['noWindows'] }]);
-    expect(r.outlineM).toEqual([{ x: 10, y: -1.5 }, { x: 35, y: -1.5 }, { x: 35, y: 11.5 }, { x: 10, y: 11.5 }]);
+    expect(r.outlineM).toEqual([{ x: 10, y: -1.5 }, { x: 35.25, y: -1.5 }, { x: 35.25, y: 11.5 }, { x: 10, y: 11.5 }]);
     expect(r.input.building).toEqual({ storeys: 5, storeyHeight: 3000, slabThickness: 250, topFloorFFL: 13000 });
     expect(r.input.funding).toBe('free');
   });
