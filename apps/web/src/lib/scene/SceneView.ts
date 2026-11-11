@@ -67,6 +67,8 @@ export type ViewMode = '3d' | '2d';
 const SUN_INTENSITY = 0.26 * Math.PI;
 const AMBIENT_INTENSITY = 0.3 * Math.PI;
 const HEMI_INTENSITY = 1.35 * Math.PI;
+/** Deckkraft der blassen Karte außerhalb des Projektbereichs (beim Reinzoomen auf 0 ausgeblendet) */
+const SURROUND_OPACITY = 0.5;
 /** parcel colours from the UI palette: boundaries grey-500, hover green-300, selection green-400 (generative zone tone) */
 const PARCEL_LINE = 0x5c706c;
 const PARCEL_HOVER = 0x9c8ad0;
@@ -409,6 +411,7 @@ export class SceneView {
     const loop = () => {
       this.raf = requestAnimationFrame(loop);
       const changed = this.walk ? this.walkStep() : this.controls.update();
+      if (changed || this.dirty) this.updateSurroundFade();
       if (this.google) this.google.update(this.camera, this.renderer);
       if (this.relief) this.reliefPass();
       if (this.dirty || changed) {
@@ -1029,15 +1032,39 @@ export class SceneView {
       const tex = new THREE.CanvasTexture(texture);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
-      const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.5, depthWrite: false }));
+      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: SURROUND_OPACITY, depthWrite: false });
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
       plane.rotation.x = -Math.PI / 2;
       plane.position.copy(toV3(center.x, center.y, -0.12));
       plane.renderOrder = -1;
       plane.raycast = () => {};
       plane.userData.category = 'surround';
       this.surround.add(plane);
-    }
+      this.surroundMat = mat;
+    } else this.surroundMat = null;
+    this.updateSurroundFade();
     this.dirty = true;
+  }
+
+  private surroundMat: THREE.MeshBasicMaterial | null = null;
+  /**
+   * Außenkarte beim Reinzoomen ausblenden (Nutzer 11.11.2026, wie bei Spacio): sonst schneidet die flache Karten-
+   * Ebene das 3D-Gelände. Voll ab Kameraabstand ≈ 0,95·Plattenseite, ab ≈ 0,55·Plattenseite ganz weg.
+   */
+  private updateSurroundFade() {
+    const mat = this.surroundMat;
+    if (!mat) return;
+    const span = Math.max(this.extent.w, this.extent.h, 1);
+    const near = span * 0.55;
+    const far = span * 0.95;
+    const dist = this.camera instanceof THREE.OrthographicCamera ? far : this.camera.position.distanceTo(this.controls.target);
+    const t = Math.min(1, Math.max(0, (dist - near) / Math.max(1, far - near)));
+    const op = SURROUND_OPACITY * t;
+    if (Math.abs(op - mat.opacity) > 0.004) {
+      mat.opacity = op;
+      this.surround.visible = op > 0.01;
+      this.dirty = true;
+    }
   }
 
   // ---------------- Kontext ----------------
