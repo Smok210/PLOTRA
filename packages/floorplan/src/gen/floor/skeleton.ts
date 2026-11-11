@@ -254,12 +254,30 @@ function armOptions(env: ArmEnv, arm: Arm, armProd: FloorProduction): ArmOption[
         const q = rectInArm(f, r);
         return q.v1 >= f.v1 ? 'hi' : q.v0 <= f.v0 ? 'lo' : null;
       };
-      const fs = [...new Set(fixedHere.map((c) => sideOfFixed(c.rect)))];
-      if (fs.length !== 1 || fs[0] === null) {
-        env.rejections.push(rejection('skeleton', `${arm.id}|fixed`, 'A-16', 'Feste Kerne müssen an derselben Längsfassade des Arms liegen (innenliegende feste Kerne werden noch nicht unterstützt)'));
-        continue;
+      // Konzept Schritt 2b (Generator robust verankern): a fixed core that touches neither long facade (inner core) or a
+      // set of cores split across both facades no longer kills the arm (→ 0 Skelette on a real Baukörper-Teilung, staging
+      // 11.11.2026). Only the core's u-position and its side matter for seating (buildSkeleton seats every fixed core
+      // against f.v0/f.v1 at depth cb.d), so an ambiguous core is LAID onto the arm's best long facade – a named
+      // deviation reported via A-16 – instead of being rejected. The free-search fallback (gen/pipeline) still backs it up.
+      const nearestSide = (r: Rect): ArmSide => {
+        const q = rectInArm(f, r);
+        const mid = (q.v0 + q.v1) / 2;
+        return mid - f.v0 <= f.v1 - mid ? 'lo' : 'hi';
+      };
+      const resolved = fixedHere.map((c) => sideOfFixed(c.rect) ?? nearestSide(c.rect));
+      const clean = fixedHere.every((c) => sideOfFixed(c.rect) !== null) && new Set(resolved).size === 1;
+      let fixedSide: ArmSide;
+      if (new Set(resolved).size === 1) fixedSide = resolved[0] as ArmSide;
+      else {
+        const lo = resolved.filter((s) => s === 'lo').length;
+        const hi = resolved.length - lo;
+        fixedSide = lo > hi ? 'lo' : hi > lo ? 'hi' : sideScore(plate, arm, 'hi') >= sideScore(plate, arm, 'lo') ? 'hi' : 'lo';
       }
-      sides = sides.filter((s) => s === fs[0]);
+      // keep the forced side only if it actually carries a long facade of the arm; else leave the computed sides
+      if (sideFacades(plate, arm, fixedSide).length) sides = [fixedSide];
+      if (!clean) {
+        env.rejections.push(rejection('skeleton', `${arm.id}|fixed`, 'A-16', `Feste Kerne liegen nicht sauber an einer gemeinsamen Längsfassade – an die ${boxSideOf(f, fixedSide)}-Fassade gelegt (benannte Abweichung; innenliegende Kerne noch nicht exakt gesetzt)`));
+      }
     }
     for (const side of sides) {
       const boxSide = boxSideOf(f, side);
