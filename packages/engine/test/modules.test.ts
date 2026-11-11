@@ -253,7 +253,19 @@ describe('floor plan per block', () => {
           if (contact < 0.99) throw new Error(`${c.id} L=${c.cl.length} w=${c.w} unit ${i} (${c.units[i]}) contact ${contact.toFixed(2)} m`);
         });
         // every unit stays one connected area after the separating walls are subtracted (one outline per unit)
-        shrinkTiles(p.layout.tiles, DEFAULT_BLOCK_PLAN_CONFIG.unitSeparatingWallThickness).forEach((pieces, i) => {
+        const shrunk = shrinkTiles(p.layout.tiles, DEFAULT_BLOCK_PLAN_CONFIG.unitSeparatingWallThickness, p.layout.cores, DEFAULT_BLOCK_PLAN_CONFIG.shaftWallThickness);
+        // a wall on every side of the stair core: no unit piece lies directly on a core edge
+        for (const pieces of shrunk)
+          for (const t of pieces)
+            for (const k of p.layout.cores) {
+              if (t.strip !== k.strip) continue;
+              const ox = Math.min(t.x1, k.x1) - Math.max(t.x0, k.x0);
+              const oy = Math.min(t.y1, k.y1) - Math.max(t.y0, k.y0);
+              const flushX = (Math.abs(t.x1 - k.x0) < 1e-6 || Math.abs(t.x0 - k.x1) < 1e-6) && oy > 1e-6;
+              const flushY = (Math.abs(t.y1 - k.y0) < 1e-6 || Math.abs(t.y0 - k.y1) < 1e-6) && ox > 1e-6;
+              if (flushX || flushY) throw new Error(`${c.id} L=${c.cl.length} w=${c.w}: unit piece directly on the core (no stair wall)`);
+            }
+        shrunk.forEach((pieces, i) => {
           const touch = (a: (typeof pieces)[number], b: (typeof pieces)[number]) =>
             a.strip === b.strip &&
             (((Math.abs(a.x1 - b.x0) < 1e-6 || Math.abs(b.x1 - a.x0) < 1e-6) && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 1e-6) ||

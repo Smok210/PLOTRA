@@ -417,9 +417,21 @@ function unitWallEdges(tiles: Piece[][]): { strip: Strip; ax: number; ay: number
 }
 
 /** Tiles minus half a separating wall on every side shared with another unit. */
-export function shrinkTiles(tiles: Piece[][], wall: number): Piece[][] {
+export function shrinkTiles(tiles: Piece[][], wall: number, cores: readonly Core[] = [], coreWall = 0): Piece[][] {
   const h = wall / 2;
   const flat = tiles.flatMap((ts, u) => ts.map((p) => ({ p, u })));
+  // Treppenhauswand: a side lying directly on a core edge gets the core wall (Nutzer 11.11.2026: „einseitig fehlt die
+  // Treppenhauswand“ – the core reserved its wall only towards the building's middle, not along the strip)
+  const onCore = (p: Piece, side: 'x0' | 'x1' | 'y0' | 'y1') =>
+    coreWall > 0 &&
+    cores.some((c) => {
+      if (c.strip !== p.strip) return false;
+      if (side === 'x0') return Math.abs(c.x1 - p.x0) < 1e-3 && Math.min(c.y1, p.y1) - Math.max(c.y0, p.y0) > 1e-3;
+      if (side === 'x1') return Math.abs(c.x0 - p.x1) < 1e-3 && Math.min(c.y1, p.y1) - Math.max(c.y0, p.y0) > 1e-3;
+      if (side === 'y0') return Math.abs(c.y1 - p.y0) < 1e-3 && Math.min(c.x1, p.x1) - Math.max(c.x0, p.x0) > 1e-3;
+      return Math.abs(c.y0 - p.y1) < 1e-3 && Math.min(c.x1, p.x1) - Math.max(c.x0, p.x0) > 1e-3;
+    });
+  const cut = (p: Piece, u: number, side: 'x0' | 'x1' | 'y0' | 'y1') => (onCore(p, side) ? coreWall : touches(p, u, side) ? h : 0);
   const touches = (p: Piece, u: number, side: 'x0' | 'x1' | 'y0' | 'y1') =>
     flat.some(({ p: q, u: v }) => {
       if (v === u || q.strip !== p.strip) return false;
@@ -431,10 +443,10 @@ export function shrinkTiles(tiles: Piece[][], wall: number): Piece[][] {
   return tiles.map((ts, u) => {
     const shrunk = ts.map((p) => ({
       ...p,
-      x0: p.x0 + (touches(p, u, 'x0') ? h : 0),
-      x1: p.x1 - (touches(p, u, 'x1') ? h : 0),
-      y0: p.y0 + (touches(p, u, 'y0') ? h : 0),
-      y1: p.y1 - (touches(p, u, 'y1') ? h : 0),
+      x0: p.x0 + cut(p, u, 'x0'),
+      x1: p.x1 - cut(p, u, 'x1'),
+      y0: p.y0 + cut(p, u, 'y0'),
+      y1: p.y1 - cut(p, u, 'y1'),
     }));
     // A side touching another unit only partly is pulled back as a whole – the gap that opens towards a piece of the
     // same unit is bridged again, so the unit stays one connected area with a single outline (Nutzer 11.11.2026)
@@ -648,7 +660,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   const fl = <T extends { y0: number; y1: number }>(r: T): T => (mirror ? { ...r, y0: -r.y1, y1: -r.y0 } : r);
   const layout: BlockLayout = { cores: raw.cores.map(fl), tiles: raw.tiles.map((ts) => ts.map(fl)) };
   const allTiles = layout.tiles.flat();
-  const aptTiles = shrinkTiles(layout.tiles, cfg.unitSeparatingWallThickness);
+  const aptTiles = shrinkTiles(layout.tiles, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness);
   const wallEdges = generic ? [] : unitWallEdges(layout.tiles);
   // Point house storeys next to a lower wing (covered sides) – their own plan (two units with free facades)
   const coveredAt = (f: number) => new Set((point ? input.covered ?? [] : []).filter((c) => f < c.floors).map((c) => c.side));
@@ -660,7 +672,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
     if (!coveredPlans.has(key)) {
       const l = layoutPointCovered(s0, y0, y1, coreW, coreD, sides);
       const big = [...input.units].sort((a, b) => UNIT_SIZES[b].nominal - UNIT_SIZES[a].nominal);
-      coveredPlans.set(key, l ? { apt: shrinkTiles(l.tiles, cfg.unitSeparatingWallThickness), walls: unitWallEdges(l.tiles), types: [big[0], big[1] ?? big[0]] } : null);
+      coveredPlans.set(key, l ? { apt: shrinkTiles(l.tiles, cfg.unitSeparatingWallThickness, l.cores, cfg.shaftWallThickness), walls: unitWallEdges(l.tiles), types: [big[0], big[1] ?? big[0]] } : null);
     }
     return coveredPlans.get(key)!;
   };
