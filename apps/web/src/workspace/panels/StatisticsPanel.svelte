@@ -424,7 +424,8 @@
     font-weight: 600;
     color: var(--ui-text);
     font-variant-numeric: tabular-nums;
-    font-family: var(--font-family-mono);
+    font-family: var(--font-family-num);
+    font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
   }
   .score.bad .value {
@@ -462,7 +463,8 @@
     text-align: right;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
-    font-family: var(--font-family-mono);
+    font-family: var(--font-family-num);
+    font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
   }
   td.off {

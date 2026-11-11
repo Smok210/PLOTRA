@@ -327,7 +327,7 @@
     color: var(--ui-text-2);
   }
   .f-ref {
-    font-family: var(--ui-mono, monospace);
+    font-family: var(--font-family-mono);
     color: var(--ui-text-2);
     opacity: 0.8;
   }

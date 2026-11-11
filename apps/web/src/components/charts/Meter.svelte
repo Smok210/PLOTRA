@@ -83,7 +83,8 @@
     align-self: center;
   }
   .val {
-    font-family: var(--font-family-mono);
+    font-family: var(--font-family-num);
+    font-variant-numeric: tabular-nums;
     letter-spacing: -0.03em;
     display: inline-flex;
     align-items: baseline;

@@ -235,7 +235,8 @@
     font-size: var(--fs-xs);
     color: var(--grey-700);
     font-variant-numeric: tabular-nums;
-    font-family: var(--font-family-mono);
+    font-family: var(--font-family-num);
+    font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
   }
   .cam-slider {

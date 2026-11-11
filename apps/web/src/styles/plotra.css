@@ -73,12 +73,14 @@
   --shadow-tint: rgb(22, 51, 47);
   --ui-float-shadow: 0 0 0 1px rgba(22, 51, 47, 0.1);
 
-  /* Schrift: DM Sans für Text, DM Mono für Zahlen und Kennwerte */
+  /* Schrift (Entscheidung 11.11.2026): DM Sans für Text und Zahlen (gleich breite Ziffern), DM Mono nur für Codes,
+     Kennungen, Fundstellen und Tastenkürzel */
   --font-family-mono: 'DM Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --font-family-num: var(--font-family-sans);
 }
 
 .hk-float { border-color: transparent; }
-.hk-num { font-family: var(--font-family-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.hk-num { font-family: var(--font-family-num); font-variant-numeric: tabular-nums; }
 
 ::selection { background: #e6e0f4; color: #16332f; }
 html { caret-color: #5b4ba3; accent-color: #5b4ba3; scrollbar-color: #8fc4b5 transparent; }

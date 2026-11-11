@@ -626,7 +626,8 @@
     font-weight: 600;
     color: var(--ui-accent-strong);
     font-variant-numeric: tabular-nums;
-    font-family: var(--font-family-mono);
+    font-family: var(--font-family-num);
+    font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
     letter-spacing: 0.04em;
   }
@@ -671,7 +672,8 @@
   }
   .p-page {
     font-variant-numeric: tabular-nums;
-    font-family: var(--font-family-mono);
+    font-family: var(--font-family-num);
+    font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
     color: var(--ui-text);
     font-weight: 600;
@@ -744,7 +746,8 @@
     letter-spacing: -0.03em;
     line-height: 1.1;
     font-variant-numeric: tabular-nums;
-    font-family: var(--font-family-mono);
+    font-family: var(--font-family-num);
+    font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
   }
   .hero-v.sm {
@@ -821,7 +824,8 @@
     letter-spacing: -0.02em;
     line-height: 1.15;
     font-variant-numeric: tabular-nums;
-    font-family: var(--font-family-mono);
+    font-family: var(--font-family-num);
+    font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
   }
   .terrain-row {

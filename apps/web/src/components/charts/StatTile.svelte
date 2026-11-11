@@ -39,7 +39,8 @@
     white-space: nowrap;
   }
   .val {
-    font-family: var(--font-family-mono);
+    font-family: var(--font-family-num);
+    font-variant-numeric: tabular-nums;
     letter-spacing: -0.03em;
     color: var(--ui-text);
     font-size: var(--chart-fs-value, var(--ui-fs-4));
