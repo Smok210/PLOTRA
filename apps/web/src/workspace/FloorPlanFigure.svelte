@@ -83,9 +83,7 @@
         <line x1="0" y1="0" x2="0" y2="0.6" stroke="#8a9a96" stroke-width="0.12" />
       </pattern>
     </defs>
-    {#each fp.outline as r, i (i)}
-      <path d={d(r)} fill="#ffffff" stroke="#16332f" stroke-width="0.12" stroke-linejoin="round" />
-    {/each}
+    <path d={rp(fp.outline)} fill="#ffffff" fill-rule="evenodd" stroke="#16332f" stroke-width="0.12" stroke-linejoin="round" />
     {#each zoned as { u, s } (u.key)}
       <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill="#ffffff" stroke="none" />
       <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill={unitTypeColor(u.type, order)} fill-opacity={s ? 0.2 : 0.42} stroke="none" />

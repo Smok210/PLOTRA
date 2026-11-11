@@ -279,10 +279,8 @@
             <line x1="0" y1="0" x2="0" y2="0.6" stroke="#8a9a96" stroke-width="0.12" />
           </pattern>
         </defs>
-        {#each fp.outline as r, i (i)}
-          <!-- Wände weiß mit dunkler Kontur: Gebäudefläche weiß, Wohnungen mit Kontur darauf (Nutzer 11.11.2026) -->
-          <path d={d(r)} fill="#ffffff" stroke="#16332f" stroke-width="1.6" vector-effect="non-scaling-stroke" />
-        {/each}
+        <!-- Wände weiß mit dunkler Kontur: ein Gebäudeumriss (Höfe als Löcher), Wohnungen mit Kontur darauf (Nutzer 11.11.2026) -->
+        <path d={rp(fp.outline)} fill="#ffffff" fill-rule="evenodd" stroke="#16332f" stroke-width="1.6" vector-effect="non-scaling-stroke" />
         {#each zoned as { u, s } (u.key)}
           <g class="unit" class:sel={plan.unitKey === u.key} role="button" tabindex="0" aria-label={`${t(u.type)} ${formatNumber(u.nia, 0)} m²`} onclick={() => (plan.unitKey = plan.unitKey === u.key ? null : u.key)} onkeydown={(e) => e.key === 'Enter' && (plan.unitKey = u.key)}>
             <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill="#ffffff" stroke="none" />

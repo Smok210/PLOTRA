@@ -174,6 +174,7 @@ export function extractFloor(b: BuildingObject, floor: number): FloorPlan | null
   const units: PlanUnit[] = [];
   const cores: Ring[] = [];
   const outline: Ring[] = [];
+  const blockTris: P[][] = [];
   for (const m of md) {
     const p = m.properties;
     if ((p.type === 'apartment' || p.type === 'commercial') && p.floorIndex === floor) {
@@ -184,9 +185,11 @@ export function extractFloor(b: BuildingObject, floor: number): FloorPlan | null
     } else if (p.type === 'staircase') {
       cores.push(...boundaryRings(bottomTriangles(m.mesh.positions, m.mesh.indices)));
     } else if (p.type === 'block-volume') {
-      outline.push(...boundaryRings(bottomTriangles(m.mesh.positions, m.mesh.indices)));
+      blockTris.push(...bottomTriangles(m.mesh.positions, m.mesh.indices));
     }
   }
+  // one outline for all sections: shared end faces (Haustrennwand) are inner edges and drop out (Nutzer 11.11.2026)
+  outline.push(...boundaryRings(blockTris).sort((x, y) => Math.abs(ringArea(y)) - Math.abs(ringArea(x))));
   if (!units.length && !outline.length) return null;
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const r of [...outline, ...units.map((u) => u.ring), ...cores])
