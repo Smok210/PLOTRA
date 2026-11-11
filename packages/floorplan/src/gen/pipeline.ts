@@ -138,8 +138,16 @@ export function prepare(input: GenInput, init: WorkerInitData, token: number): P
   let skeletons: Skeleton[] = [];
   let rejections: Rejection[] = [];
   if (pre.ok) {
-    const r = enumerateSkeletons(plate, pre, P, input, budget);
-    skeletons = r.skeletons;
+    // Konzept Schritt 2b (Generator verankern): with an anchored division the generator plans only WITHIN the given
+    // division. The cores arrive via input.fixedCores, which enumerateSkeletons already anchors (plate.fixedCoresLocal →
+    // skeleton position 'fixed', skipping the vorbemessung rejection); we reuse that path with maxSkeletons = 1 and keep
+    // only the best Grundgerüst, so there is no free search. partitionSkeleton then restricts the party walls to the
+    // field boundaries (±tolMm) and pins the type per field (solveSkeleton passes PartitionOptions.anchor). Without an
+    // anchored division the behaviour is unchanged.
+    const r = input.anchoredDivision
+      ? enumerateSkeletons(plate, pre, P, input, { ...budget, maxSkeletons: 1 })
+      : enumerateSkeletons(plate, pre, P, input, budget);
+    skeletons = input.anchoredDivision ? r.skeletons.slice(0, 1) : r.skeletons;
     rejections = r.rejections;
   }
   return { token, input, inputHash: hashHex(input), budget, profile, plate, precheck: pre, skeletons, rejections };
@@ -330,6 +338,9 @@ export function solveSkeleton(
   const jobKey = jobKeyOf(prep, skeletonId);
   const sk = prep.skeletons.find((s) => s.id === skeletonId) as Skeleton;
   const input = prep.input;
+  // Konzept Schritt 2b: plan only within the anchored division (party walls on the field boundaries ±tolMm, type pinned
+  // per field); passed into every partitionSkeleton call via PartitionOptions.anchor. Undefined ⇒ free partitioning.
+  const anchor = input.anchoredDivision;
   const P = profileView(prep.profile);
   const budget = prep.budget;
   const plate = prep.plate;
@@ -595,14 +606,14 @@ export function solveSkeleton(
   };
 
   const K = budget.maxPartitionsPerSkeleton;
-  const p1 = partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1 });
+  const p1 = partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, anchor });
   rejections.push(...p1.rejections);
   runPartitions(p1.partitions, 1);
   // Nutzer 02.11.2026 („Mix noch nicht festgelegt, die Größe entscheidet“): without „Mix strikt“ a second pass lets every
   // type compete by slot area and office targets; it adds the partitions the mix pass did not have (same partition budget)
   if (!aborted && !options.mixStrict) {
     const seenP = new Set(p1.partitions.map((x) => x.id));
-    const pf = partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, freeTypes: true });
+    const pf = partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, freeTypes: true, anchor });
     runPartitions(pf.partitions.filter((x) => !seenP.has(x.id)), 1);
   }
 
@@ -610,7 +621,7 @@ export function solveSkeleton(
   // twice; e.g. G4 with lift cores – a 4 Zi beside the wider core fails, the same slot as 3 Zi derives)
   for (let round = 0; round < BAN_ROUNDS && !aborted && candidates.length === 0 && failedSlots.size > 0; round++) {
     const before = failedSlots.size;
-    const pb = partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, freeTypes: !options.mixStrict, ban: new Set(failedSlots) });
+    const pb = partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, freeTypes: !options.mixStrict, ban: new Set(failedSlots), anchor });
     if (!pb.partitions.length) break;
     runPartitions(pb.partitions, 1);
     if (failedSlots.size === before) break;
@@ -621,7 +632,7 @@ export function solveSkeleton(
     const used = p1.partitions[0]!.kNet;
     const calibrated = calibrateKNet(kNetSamples);
     if (kNetDeviates(used, calibrated)) {
-      const p2 = partitionSkeleton(sk, plate, P, input.mix, { K, pass: 2, kNet: calibrated });
+      const p2 = partitionSkeleton(sk, plate, P, input.mix, { K, pass: 2, kNet: calibrated, anchor });
       rejections.push(...p2.rejections);
       runPartitions(p2.partitions, 2);
     }
