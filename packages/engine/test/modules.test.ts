@@ -423,15 +423,19 @@ describe('floor plan per block', () => {
       // strip 0 runs along +x (world = strip coordinates): its side face lies at y = 6,0, the second arm starts at
       // y = 6,5. Under every apartment box of the second arm the next box below (any unit) reaches y ≥ 6,2 – a
       // separating wall (0,20) or the stair wall line (0,30), never the 0,50-m outer wall (old: unit beside the core)
+      // analytical (shrunk) apartment geometry in world coords – independent of the display meshes, which may extend
+      // to the facade in the Mittellinien display (stripPoint: origin + dir·x + perp(dir)·y, no shear in this block)
+      const toW = (s: { origin: { x: number; y: number }; dir: { x: number; y: number } }, x: number, y: number) => ({
+        x: s.origin.x + x * s.dir.x + y * -s.dir.y,
+        y: s.origin.y + x * s.dir.y + y * s.dir.x,
+      });
       const boxes: { x0: number; x1: number; y0: number; y1: number }[] = [];
-      for (const d of p.meshDatas.filter((x) => x.properties.type === 'apartment' && x.properties.floorIndex === 1)) {
-        const pos = d.mesh.positions;
-        for (let b = 0; b < pos.length / 3; b += 8) {
-          const xs = [0, 1, 2, 3].map((k) => pos[(b + k) * 3]);
-          const ys = [0, 1, 2, 3].map((k) => pos[(b + k) * 3 + 1]);
+      for (const ts of p.layout.apt ?? [])
+        for (const t of ts) {
+          const cs = [[t.x0, t.y0], [t.x1, t.y0], [t.x1, t.y1], [t.x0, t.y1]].map(([x, y]) => toW(t.strip, x, y));
+          const xs = cs.map((c) => c.x), ys = cs.map((c) => c.y);
           boxes.push({ x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) });
         }
-      }
       let checked = 0;
       for (const top of boxes.filter((q) => Math.abs(q.y0 - 6.5) < 1e-3)) {
         for (let x = top.x0 + 0.25; x < top.x1 - 0.25; x += 0.5) {
@@ -501,21 +505,27 @@ describe('floor plan per block', () => {
       });
       // every box edge runs along one of the two arms or square to one (mod 180°) – an edge in between is a skewed wall
       const ok = [0, 90, (turn * (180 - deg)) % 180, (turn * (180 - deg) + 90) % 180].map((v) => (v + 180) % 180);
+      // analytical geometry (shrunk apartments + cores) in world coords, replicating stripPoint incl. the end shear –
+      // independent of the display meshes (which may extend to the facade in the Mittellinien display)
+      type St = { origin: { x: number; y: number }; dir: { x: number; y: number }; len: number; startFace: number; endFace: number; k0?: number; k1?: number };
+      const shearAt = (s: St, x: number) => (s.k0 && x <= s.startFace + 1e-6 ? s.k0 : s.k1 && x >= s.len - s.endFace - 1e-6 ? s.k1 : 0);
+      const sp = (s: St, x: number, y: number) => { const k = shearAt(s, x); return { x: s.origin.x + (x + y * k) * s.dir.x + y * -s.dir.y, y: s.origin.y + (x + y * k) * s.dir.y + y * s.dir.x }; };
+      const corners = (b: { strip: St; x0: number; x1: number; y0: number; y1: number }) => {
+        const at0 = (y: number) => (b.x0 + y * shearAt(b.strip, b.x0) > b.x1 + y * shearAt(b.strip, b.x1) ? sp(b.strip, b.x1, y) : sp(b.strip, b.x0, y));
+        return [at0(b.y0), sp(b.strip, b.x1, b.y0), sp(b.strip, b.x1, b.y1), at0(b.y1)];
+      };
       let n = 0;
-      for (const m of p.meshDatas.filter((d) => (d.properties.type === 'apartment' || d.properties.type === 'staircase') && d.properties.floorIndex === 1)) {
-        const pos = m.mesh.positions;
-        for (let b = 0; b < pos.length / 3; b += 8) {
-          for (let k = 0; k < 4; k++) {
-            const i = (b + k) * 3;
-            const j = (b + ((k + 1) % 4)) * 3;
-            const dx = pos[j] - pos[i];
-            const dy = pos[j + 1] - pos[i + 1];
-            if (Math.hypot(dx, dy) < 0.05) continue;
-            const ang = (((Math.atan2(dy, dx) * 180) / Math.PI) % 180 + 180) % 180;
-            const dev = Math.min(...ok.map((o) => Math.min(Math.abs(ang - o), 180 - Math.abs(ang - o))));
-            expect(dev, `edge at ${ang.toFixed(2)}°`).toBeLessThan(0.2);
-            n++;
-          }
+      const rects = [...(p.layout.apt ?? []).flat(), ...p.layout.cores];
+      for (const r of rects) {
+        const cs = corners(r as never);
+        for (let k = 0; k < 4; k++) {
+          const a = cs[k], b = cs[(k + 1) % 4];
+          const dx = b.x - a.x, dy = b.y - a.y;
+          if (Math.hypot(dx, dy) < 0.05) continue;
+          const ang = (((Math.atan2(dy, dx) * 180) / Math.PI) % 180 + 180) % 180;
+          const dev = Math.min(...ok.map((o) => Math.min(Math.abs(ang - o), 180 - Math.abs(ang - o))));
+          expect(dev, `edge at ${ang.toFixed(2)}°`).toBeLessThan(0.2);
+          n++;
         }
       }
       expect(n).toBeGreaterThan(20);

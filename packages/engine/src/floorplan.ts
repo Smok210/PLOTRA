@@ -192,6 +192,9 @@ interface BlockLayout {
   cores: Core[];
   /** touching tiles (walls not yet subtracted) per unit, in unit order */
   tiles: Piece[][];
+  /** apartment pieces with the separating/shaft walls subtracted (shrunk), per unit – the analytical geometry
+   * (areas, wall thicknesses); the display meshes may extend to the facade (Mittellinien-Modell) */
+  apt?: Piece[][];
 }
 
 /** Narrowest usable leg (strip of an end unit at the opposite facade) and the width a narrow one is widened to (m). */
@@ -957,6 +960,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   const layout: BlockLayout = { cores: raw.cores.map(fl), tiles: raw.tiles.map((ts) => ts.map(fl)) };
   const allTiles = layout.tiles.flat();
   const aptTiles = joinCornerWalls(shrinkTiles(layout.tiles, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness), strips, w, t, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness);
+  layout.apt = aptTiles; // geschrumpfte Wohnungsgeometrie (Kennzahlen/Wandprüfungen) – unabhängig von der Darstellung
   const wallEdges = generic ? [] : unitWallEdges(layout.tiles);
   // Point house storeys next to a lower wing (covered sides) – their own plan (two units with free facades)
   const coveredAt = (f: number) => new Set((point ? input.covered ?? [] : []).filter((c) => f < c.floors).map((c) => c.side));
@@ -982,6 +986,21 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   const floorMeshes: MeshData[] = [];
   const unitWallLines: number[][] = [];
   const slabLines: number[][] = [];
+
+  // Mittellinien-Modell, Wohnungsgrößen-Ansicht (Nutzer 11.11.2026): die farbigen Flächen werden aus den
+  // ungeschrumpften Kacheln gebildet und an den Fassaden bis an die Außenkante gezogen (statt um die Außenwand
+  // eingerückt). So laufen die Wohnungen bis an die Fassade, teilen sich die Kachelgrenzen und es entsteht keine
+  // Doppellinie/Außenwand-Umrandung. Die Kennzahlen (NIA) bleiben auf den geschrumpften Flächen.
+  const facadeExtend = (p: Piece): Piece => {
+    const si = strips.indexOf(p.strip);
+    return {
+      ...p,
+      x0: si === 0 && input.startGable && Math.abs(p.x0 - p.strip.startFace) < 1e-3 ? 0 : p.x0,
+      x1: si === strips.length - 1 && input.endGable && Math.abs(p.x1 - (p.strip.len - p.strip.endFace)) < 1e-3 ? p.strip.len : p.x1,
+      y0: Math.abs(p.y0 - y0) < 1e-3 ? -w / 2 : p.y0,
+      y1: Math.abs(p.y1 - y1) < 1e-3 ? w / 2 : p.y1,
+    };
+  };
   for (let f = 0; f < floors; f++) {
     const z0 = zOff + (f === 0 ? 0 : input.firstFloorHeight + (f - 1) * input.floorHeight);
     const z1 = z0 + (f === 0 ? input.firstFloorHeight : input.floorHeight);
@@ -989,16 +1008,22 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
     const commercial = fn === 'commercial';
     let pieces: Piece[][];
     let types: (UnitType | 'Commercial' | null)[];
+    // dispPieces: ungeschrumpfte Kacheln für die Flächen-Darstellung (Mittellinien-Modell); pieces bleibt geschrumpft
+    // für die Kennzahlen. Index je Einheit deckt sich mit pieces.
+    let dispPieces: Piece[][];
     if (commercial) {
       pieces = [allTiles.map((p) => ({ ...p }))];
       types = ['Commercial'];
+      dispPieces = pieces;
     } else if (generic) {
       pieces = [allTiles.map((p) => ({ ...p }))];
       types = [null];
+      dispPieces = pieces;
     } else {
       const cov = coveredPlan(f);
       pieces = cov ? cov.apt : aptTiles;
       types = cov ? cov.types : unitTypes;
+      dispPieces = cov ? cov.apt : layout.tiles;
       // unit separating walls: up the facade, across the floor top, down the facade where they meet one
       for (const e of cov ? cov.walls : wallEdges) {
         const st = e.strip;
@@ -1033,7 +1058,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
       const type = types[ui];
       if (type === null) return;
       const mesh: Mesh = { positions: [], indices: [] };
-      for (const p of ps) pushBox(mesh, p.strip, p.x0, p.x1, p.y0, p.y1, z0, z1 - 0.3);
+      for (const p of (dispPieces[ui] ?? ps)) { const q = facadeExtend(p); pushBox(mesh, q.strip, q.x0, q.x1, q.y0, q.y1, z0, z1 - 0.3); }
       if (type === 'Commercial') {
         floorMeshes.push({
           properties: props({ ...base, type: 'commercial', netInternalArea: a, grossInternalArea: a, floorIndex: f, unitIndex: ui, unitTypeName: 'Commercial' }),
@@ -1144,20 +1169,15 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
       }
     line('block-separating-wall', cfg.coreSeparatingWallThickness, verticals);
     line('unit-separating-wall', cfg.unitSeparatingWallThickness, unitWallLines);
-    // Treppenhaus-Kontur: die vier Kanten des Sichtrechtecks, aber Kanten, die auf einer Fassade liegen, werden
-    // weggelassen – dort führt die Kontur bis an die Fassade heran (offene U-/L-Form) und es entsteht keine
-    // Doppellinie mit der Außenkante. Kanten eines frei stehenden Kerns bleiben alle erhalten (geschlossenes Rechteck).
+    // Treppenhaus-Kontur: das Sichtrechteck wird als GESCHLOSSENES Rechteck gezeichnet – das Treppenhaus behält seine
+    // Wände (Nutzer 11.11.2026: „wieder mit Wänden wie vorher"). Weil der Kern bis an die Fassade gezogen ist, fällt
+    // eine Kante an der Fassade mit der Außenlinie zusammen (eine Linie, keine Doppellinie 0,5 m davor wie früher).
     const shaftLines: number[][] = [];
     for (const k of layout.cores) {
       const v = coreVisRect(k);
       const corners: [number, number][] = [[v.x0, v.y0], [v.x1, v.y0], [v.x1, v.y1], [v.x0, v.y1]];
-      const onFacade = [v.onY0, v.onX1, v.onY1, v.onX0]; // Kante i verbindet corner i → i+1
-      for (let i = 0; i < 4; i++) {
-        if (onFacade[i]) continue;
-        const a = stripPoint(k.strip, corners[i][0], corners[i][1]);
-        const b = stripPoint(k.strip, corners[(i + 1) % 4][0], corners[(i + 1) % 4][1]);
-        shaftLines.push([round(a.x), round(a.y), round(zOff + H), round(b.x), round(b.y), round(zOff + H)]);
-      }
+      const ring = [...corners, corners[0]].map(([x, y]) => stripPoint(k.strip, x, y));
+      shaftLines.push(ring.flatMap((pt) => [round(pt.x), round(pt.y), round(zOff + H)]));
     }
     line('shaft-wall', cfg.shaftWallThickness, shaftLines);
   }
