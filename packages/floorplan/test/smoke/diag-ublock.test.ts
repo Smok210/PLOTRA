@@ -11,10 +11,13 @@ import { profileView } from '@/rules';
 describe.runIf(process.env.DIAG)('diag U-Block', () => {
   it('lists plate and skeletons', () => {
     const ortho = [{ x: 54, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 27.2 }, { x: 54.2, y: 27.2 }];
-    const a = blockToGenInput({ centerline: ortho, width: 13, numberOfFloors: 5, firstFloorHeight: 3.5, floorHeight: 3.0 }, { state: 'SN', effort: 'fast', mix: { '2Zi': 0.5, '3Zi': 0.5 } });
+    const real = [{ x: 26.782, y: -12.416 }, { x: -4.694, y: 31.436 }, { x: -26.783, y: 15.582 }, { x: 0.139, y: -31.436 }];
+    const a = blockToGenInput({ centerline: process.env.REAL ? real : ortho, width: 13, numberOfFloors: 5, firstFloorHeight: 3.5, floorHeight: 3.0 }, { state: 'SN', effort: 'fast', mix: { '2Zi': 0.5, '3Zi': 0.5 } });
     if (!a.ok) throw new Error(a.reason_de);
     const p = prepare(a.input, initData(), 1);
-    console.log('shape', p.plate.shapeClass, 'rectilinear', p.plate.isRectilinear);
+    console.log('shape', p.plate.shapeClass, 'rectilinear', p.plate.isRectilinear, 'approx', a.input.approximated ?? a.approximated, 'outline', JSON.stringify(a.input.outline.outer.map((q) => [Math.round(q.x), Math.round(q.y)])));
+    console.log('inner', JSON.stringify(p.plate.innerLocal.outer?.map((q) => [q.x, q.y]) ?? p.plate.innerLocal), 'residual', JSON.stringify(p.plate.residualLocal ?? null).slice(0, 300));
+    console.log('pre', p.precheck.ok, p.rejections.slice(0, 4).map((r) => r.ruleId + ' ' + r.message_de).join(' | '));
     console.log('arms', p.plate.arms.map((x) => `${x.id} ${x.longAxis} L${x.length} D${x.depth}`).join(' | '));
     console.log('joints', p.plate.joints.map((j) => `${j.id} [${j.armIds}] ${JSON.stringify(j.rect)}`).join(' | '));
     console.log('skeletons', p.skeletons.map((s) => s.key.slice(0, 140)).join('\n  '));

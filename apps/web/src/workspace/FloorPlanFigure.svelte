@@ -84,11 +84,12 @@
       </pattern>
     </defs>
     {#each fp.outline as r, i (i)}
-      <path d={d(r)} fill="#16332f" stroke="#16332f" stroke-width="0.05" stroke-linejoin="round" />
+      <path d={d(r)} fill="#ffffff" stroke="#16332f" stroke-width="0.12" stroke-linejoin="round" />
     {/each}
     {#each zoned as { u, s } (u.key)}
       <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill="#ffffff" stroke="none" />
       <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill={unitTypeColor(u.type, order)} fill-opacity={s ? 0.2 : 0.42} stroke="none" />
+      <path d={rp(u.rings)} fill="none" stroke="#16332f" stroke-width="0.07" stroke-linejoin="round" />
       {#if s}
         {#each s.rooms as rm, k (k)}
           {@const c = centroid(rm.ring)}

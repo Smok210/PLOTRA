@@ -280,8 +280,8 @@
           </pattern>
         </defs>
         {#each fp.outline as r, i (i)}
-          <!-- Gebäudefläche in Wandfarbe: zwischen den Wohnungen bleibt genau eine Wand stehen (Trenn-, Außen-, Kernwand) -->
-          <path d={d(r)} fill="#16332f" stroke="#16332f" stroke-width="1" vector-effect="non-scaling-stroke" />
+          <!-- Wände weiß mit dunkler Kontur: Gebäudefläche weiß, Wohnungen mit Kontur darauf (Nutzer 11.11.2026) -->
+          <path d={d(r)} fill="#ffffff" stroke="#16332f" stroke-width="1.6" vector-effect="non-scaling-stroke" />
         {/each}
         {#each zoned as { u, s } (u.key)}
           <g class="unit" class:sel={plan.unitKey === u.key} role="button" tabindex="0" aria-label={`${t(u.type)} ${formatNumber(u.nia, 0)} m²`} onclick={() => (plan.unitKey = plan.unitKey === u.key ? null : u.key)} onkeydown={(e) => e.key === 'Enter' && (plan.unitKey = u.key)}>
@@ -306,6 +306,7 @@
               <text x={c[0]} y={c[1]} font-size={fs * 0.85} text-anchor="middle" fill="#16332f" font-weight="600">{t(u.type)}</text>
               <text x={c[0]} y={c[1] + fs * 1.05} font-size={fs * 0.7} text-anchor="middle" fill="#5c706c">{formatNumber(u.nia, 0)} m²</text>
             {/if}
+            <path d={rp(u.rings)} fill="none" stroke="#16332f" stroke-width="1" vector-effect="non-scaling-stroke" pointer-events="none" />
             <path class="unit-outline" d={rp(u.rings)} fill="none" stroke="transparent" stroke-width="1.4" vector-effect="non-scaling-stroke" />
           </g>
         {/each}

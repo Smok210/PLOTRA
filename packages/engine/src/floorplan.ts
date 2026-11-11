@@ -451,7 +451,66 @@ export function shrinkTiles(tilesIn: Piece[][], wall: number, cores: readonly Co
       if (side === 'y0') return Math.abs(c.y1 - p.y0) < 1e-3 && Math.min(c.x1, p.x1) - Math.max(c.x0, p.x0) > 1e-3;
       return Math.abs(c.y0 - p.y1) < 1e-3 && Math.min(c.x1, p.x1) - Math.max(c.x0, p.x0) > 1e-3;
     });
-  const cut = (p: Piece, u: number, side: 'x0' | 'x1' | 'y0' | 'y1') => (onCore(p, side) ? coreWall : touches(p, u, side) ? h : 0);
+  // a side on the line of a core edge that ends next to the piece (the wall continues the core wall – Nutzer 11.11.2026:
+  // Ecken der Treppenhäuser geschlossen, Wohnungstrennwand bündig mit der Treppenhauswand): 'far' = the core lies on the
+  // other side of the line (the piece gets the core wall), 'same' = on the piece's side (the piece reaches into the core
+  // wall line so that the separating wall is flush with the core wall's outer face)
+  const coreLine = (p: Piece, side: 'x0' | 'x1' | 'y0' | 'y1'): 'far' | 'same' | null => {
+    if (coreWall <= 0) return null;
+    const tol = coreWall + 1e-3;
+    for (const c of cores) {
+      if (c.strip !== p.strip) continue;
+      if (side === 'x0' || side === 'x1') {
+        const gapY = Math.max(c.y0, p.y0) - Math.min(c.y1, p.y1);
+        if (gapY < -1e-3 || gapY > tol) continue;
+        const line = side === 'x0' ? p.x0 : p.x1;
+        const far = side === 'x0' ? c.x1 : c.x0;
+        const same = side === 'x0' ? c.x0 : c.x1;
+        if (Math.abs(far - line) < 1e-3) return 'far';
+        if (Math.abs(same - line) < 1e-3) return 'same';
+      } else {
+        const gapX = Math.max(c.x0, p.x0) - Math.min(c.x1, p.x1);
+        if (gapX < -1e-3 || gapX > tol) continue;
+        const line = side === 'y0' ? p.y0 : p.y1;
+        const far = side === 'y0' ? c.y1 : c.y0;
+        const same = side === 'y0' ? c.y0 : c.y1;
+        if (Math.abs(far - line) < 1e-3) return 'far';
+        if (Math.abs(same - line) < 1e-3) return 'same';
+      }
+    }
+    return null;
+  };
+  // a side on a piece of the own unit is no wall (the unit continues there)
+  const ownTouch = (p: Piece, u: number, side: 'x0' | 'x1' | 'y0' | 'y1') =>
+    flat.some(({ p: q, u: v }) => {
+      if (v !== u || q === p || q.strip !== p.strip) return false;
+      if (side === 'x0') return Math.abs(q.x1 - p.x0) < 1e-3 && Math.min(q.y1, p.y1) - Math.max(q.y0, p.y0) > 1e-3;
+      if (side === 'x1') return Math.abs(q.x0 - p.x1) < 1e-3 && Math.min(q.y1, p.y1) - Math.max(q.y0, p.y0) > 1e-3;
+      if (side === 'y0') return Math.abs(q.y1 - p.y0) < 1e-3 && Math.min(q.x1, p.x1) - Math.max(q.x0, p.x0) > 1e-3;
+      return Math.abs(q.y0 - p.y1) < 1e-3 && Math.min(q.x1, p.x1) - Math.max(q.x0, p.x0) > 1e-3;
+    });
+  const cut = (p: Piece, u: number, side: 'x0' | 'x1' | 'y0' | 'y1') => {
+    if (onCore(p, side)) return coreWall;
+    const cl = ownTouch(p, u, side) ? null : coreLine(p, side);
+    if (cl === 'far') return coreWall;
+    const t = touches(p, u, side);
+    // flush only where the unit across the line takes the core wall ('far'), so that the wall stays `wall` thick
+    if (t && cl === 'same' && acrossFar(p, u, side)) return wall - coreWall;
+    return t ? h : 0;
+  };
+  const OPP = { x0: 'x1', x1: 'x0', y0: 'y1', y1: 'y0' } as const;
+  const acrossFar = (p: Piece, u: number, side: 'x0' | 'x1' | 'y0' | 'y1') => {
+    const across = flat.filter(({ p: q, u: v }) => {
+      if (v === u || q.strip !== p.strip) return false;
+      const meets =
+        side === 'x0' ? Math.abs(q.x1 - p.x0) < 1e-3 && Math.min(q.y1, p.y1) - Math.max(q.y0, p.y0) > 1e-3
+        : side === 'x1' ? Math.abs(q.x0 - p.x1) < 1e-3 && Math.min(q.y1, p.y1) - Math.max(q.y0, p.y0) > 1e-3
+        : side === 'y0' ? Math.abs(q.y1 - p.y0) < 1e-3 && Math.min(q.x1, p.x1) - Math.max(q.x0, p.x0) > 1e-3
+        : Math.abs(q.y0 - p.y1) < 1e-3 && Math.min(q.x1, p.x1) - Math.max(q.x0, p.x0) > 1e-3;
+      return meets;
+    });
+    return across.length > 0 && across.every(({ p: q }) => onCore(q, OPP[side]) || coreLine(q, OPP[side]) === 'far');
+  };
   const touches = (p: Piece, u: number, side: 'x0' | 'x1' | 'y0' | 'y1') =>
     flat.some(({ p: q, u: v }) => {
       if (v === u || q.strip !== p.strip) return false;
