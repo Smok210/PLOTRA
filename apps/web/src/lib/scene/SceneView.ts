@@ -378,6 +378,8 @@ export class SceneView {
     this.sun.position.set(-300, 500, 200);
     this.sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
     this.sun.shadow.bias = 0;
+    // weichere Schattenkanten (Nutzer 11.11.2026: diffuser/realistischer wie in der Referenz) – PCFSoft-Radius
+    this.sun.shadow.radius = 6;
     this.sun.castShadow = true;
     this.scene.add(this.sun, this.sun.target);
     this.scene.add(this.ground, this.context, this.objects, this.overlay, this.analysis, this.parcelGroup, this.setbackGroup);
@@ -935,9 +937,11 @@ export class SceneView {
     this.ground.add(plane);
     if (texture) {
       // cast shadows on the ground: ≈ ground × 0.78 in the shadow (rgb 197 on 253)
-      const shadow = new THREE.Mesh(groundGeo(), new THREE.ShadowMaterial({ color: 0x1c1712, opacity: 0.24 }));
+      // polygonOffset: die Schattenebene gewinnt immer gegen das Kartenbild – sonst fehlt der Schatten auf dem
+      // verschobenen 3D-Gelände (Nutzer 11.11.2026: „Sobald 3D Gelände an ist, fehlt der Schatten komplett“)
+      const shadow = new THREE.Mesh(groundGeo(), new THREE.ShadowMaterial({ color: 0x1c1712, opacity: 0.32, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false }));
       shadow.rotation.x = -Math.PI / 2;
-      shadow.position.y = 0.01;
+      shadow.position.y = relief ? 0.05 : 0.01;
       shadow.receiveShadow = true;
       shadow.userData.category = 'ground';
       this.ground.add(shadow);
