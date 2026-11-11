@@ -417,7 +417,7 @@ function unitWallEdges(tiles: Piece[][]): { strip: Strip; ax: number; ay: number
 }
 
 /** Tiles minus half a separating wall on every side shared with another unit. */
-function shrinkTiles(tiles: Piece[][], wall: number): Piece[][] {
+export function shrinkTiles(tiles: Piece[][], wall: number): Piece[][] {
   const h = wall / 2;
   const flat = tiles.flatMap((ts, u) => ts.map((p) => ({ p, u })));
   const touches = (p: Piece, u: number, side: 'x0' | 'x1' | 'y0' | 'y1') =>
@@ -428,17 +428,34 @@ function shrinkTiles(tiles: Piece[][], wall: number): Piece[][] {
       if (side === 'y0') return Math.abs(q.y1 - p.y0) < 1e-3 && Math.min(q.x1, p.x1) - Math.max(q.x0, p.x0) > 1e-3;
       return Math.abs(q.y0 - p.y1) < 1e-3 && Math.min(q.x1, p.x1) - Math.max(q.x0, p.x0) > 1e-3;
     });
-  return tiles.map((ts, u) =>
-    ts
-      .map((p) => ({
-        ...p,
-        x0: p.x0 + (touches(p, u, 'x0') ? h : 0),
-        x1: p.x1 - (touches(p, u, 'x1') ? h : 0),
-        y0: p.y0 + (touches(p, u, 'y0') ? h : 0),
-        y1: p.y1 - (touches(p, u, 'y1') ? h : 0),
-      }))
-      .filter((p) => p.x1 - p.x0 > EPS && p.y1 - p.y0 > EPS),
-  );
+  return tiles.map((ts, u) => {
+    const shrunk = ts.map((p) => ({
+      ...p,
+      x0: p.x0 + (touches(p, u, 'x0') ? h : 0),
+      x1: p.x1 - (touches(p, u, 'x1') ? h : 0),
+      y0: p.y0 + (touches(p, u, 'y0') ? h : 0),
+      y1: p.y1 - (touches(p, u, 'y1') ? h : 0),
+    }));
+    // A side touching another unit only partly is pulled back as a whole – the gap that opens towards a piece of the
+    // same unit is bridged again, so the unit stays one connected area with a single outline (Nutzer 11.11.2026)
+    const bridges: Piece[] = [];
+    for (let i = 0; i < ts.length; i++)
+      for (let j = 0; j < ts.length; j++) {
+        if (i === j || ts[i].strip !== ts[j].strip) continue;
+        const [a, b, A, B] = [ts[i], ts[j], shrunk[i], shrunk[j]];
+        if (Math.abs(a.x1 - b.x0) < 1e-3 && B.x0 - A.x1 > EPS) {
+          const y0 = Math.max(A.y0, B.y0);
+          const y1 = Math.min(A.y1, B.y1);
+          if (y1 - y0 > EPS) bridges.push({ strip: a.strip, x0: A.x1, x1: B.x0, y0, y1 });
+        }
+        if (Math.abs(a.y1 - b.y0) < 1e-3 && B.y0 - A.y1 > EPS) {
+          const x0 = Math.max(A.x0, B.x0);
+          const x1 = Math.min(A.x1, B.x1);
+          if (x1 - x0 > EPS) bridges.push({ strip: a.strip, x0, x1, y0: A.y1, y1: B.y0 });
+        }
+      }
+    return [...shrunk, ...bridges].filter((p) => p.x1 - p.x0 > EPS && p.y1 - p.y0 > EPS);
+  });
 }
 
 /**

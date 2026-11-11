@@ -14,6 +14,7 @@ import {
   regenerateBuilding,
   DEFAULT_BLOCK_PLAN_CONFIG,
 } from '../src/index.js';
+import { shrinkTiles } from '../src/floorplan.js';
 import {
   clipPolygon,
   insetPolygon,
@@ -250,6 +251,27 @@ describe('floor plan per block', () => {
         p.layout.tiles.forEach((unit, i) => {
           const contact = coreContact(unit, p.layout.cores);
           if (contact < 0.99) throw new Error(`${c.id} L=${c.cl.length} w=${c.w} unit ${i} (${c.units[i]}) contact ${contact.toFixed(2)} m`);
+        });
+        // every unit stays one connected area after the separating walls are subtracted (one outline per unit)
+        shrinkTiles(p.layout.tiles, DEFAULT_BLOCK_PLAN_CONFIG.unitSeparatingWallThickness).forEach((pieces, i) => {
+          const touch = (a: (typeof pieces)[number], b: (typeof pieces)[number]) =>
+            a.strip === b.strip &&
+            (((Math.abs(a.x1 - b.x0) < 1e-6 || Math.abs(b.x1 - a.x0) < 1e-6) && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 1e-6) ||
+              ((Math.abs(a.y1 - b.y0) < 1e-6 || Math.abs(b.y1 - a.y0) < 1e-6) && Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 1e-6) ||
+              (Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 1e-6 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 1e-6));
+          const seen = new Set([0]);
+          for (let grow = true; grow; ) {
+            grow = false;
+            pieces.forEach((q, k) => {
+              if (!seen.has(k) && [...seen].some((j) => touch(pieces[j], q))) {
+                seen.add(k);
+                grow = true;
+              }
+            });
+          }
+          // pieces on different strips (corner blocks) are joined across the strip boundary – checked per strip only
+          const strips = new Set(pieces.map((q) => q.strip));
+          if (strips.size === 1 && seen.size !== pieces.length) throw new Error(`${c.id} L=${c.cl.length} w=${c.w} unit ${i}: ${pieces.length - seen.size} piece(s) detached`);
         });
         // tiles never overlap a core
         for (const unit of p.layout.tiles)
