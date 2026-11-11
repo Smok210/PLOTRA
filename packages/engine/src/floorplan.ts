@@ -417,8 +417,28 @@ function unitWallEdges(tiles: Piece[][]): { strip: Strip; ax: number; ay: number
 }
 
 /** Tiles minus half a separating wall on every side shared with another unit. */
-export function shrinkTiles(tiles: Piece[][], wall: number, cores: readonly Core[] = [], coreWall = 0): Piece[][] {
+export function shrinkTiles(tilesIn: Piece[][], wall: number, cores: readonly Core[] = [], coreWall = 0): Piece[][] {
   const h = wall / 2;
+  // A side that lies on a core only partly is split at the core's edges first – the part on the core gets the core
+  // wall, the rest the separating wall (otherwise the whole side moved back by the core wall: thick walls next to it)
+  const splitAtCores = (p: Piece): Piece[] => {
+    if (coreWall <= 0) return [p];
+    const ys = new Set<number>();
+    const xs = new Set<number>();
+    for (const c of cores) {
+      if (c.strip !== p.strip) continue;
+      const onX = (Math.abs(c.x1 - p.x0) < 1e-3 || Math.abs(c.x0 - p.x1) < 1e-3) && Math.min(c.y1, p.y1) - Math.max(c.y0, p.y0) > 1e-3;
+      const onY = (Math.abs(c.y1 - p.y0) < 1e-3 || Math.abs(c.y0 - p.y1) < 1e-3) && Math.min(c.x1, p.x1) - Math.max(c.x0, p.x0) > 1e-3;
+      if (onX) for (const y of [c.y0, c.y1]) if (y > p.y0 + EPS && y < p.y1 - EPS) ys.add(y);
+      if (onY) for (const x of [c.x0, c.x1]) if (x > p.x0 + EPS && x < p.x1 - EPS) xs.add(x);
+    }
+    const yc = [p.y0, ...[...ys].sort((a, b) => a - b), p.y1];
+    const xc = [p.x0, ...[...xs].sort((a, b) => a - b), p.x1];
+    const out: Piece[] = [];
+    for (let i = 0; i + 1 < xc.length; i++) for (let j = 0; j + 1 < yc.length; j++) out.push({ ...p, x0: xc[i], x1: xc[i + 1], y0: yc[j], y1: yc[j + 1] });
+    return out;
+  };
+  const tiles = tilesIn.map((ts) => ts.flatMap(splitAtCores));
   const flat = tiles.flatMap((ts, u) => ts.map((p) => ({ p, u })));
   // Treppenhauswand: a side lying directly on a core edge gets the core wall (Nutzer 11.11.2026: „einseitig fehlt die
   // Treppenhauswand“ – the core reserved its wall only towards the building's middle, not along the strip)

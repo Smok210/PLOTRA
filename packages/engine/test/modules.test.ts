@@ -265,6 +265,25 @@ describe('floor plan per block', () => {
               const flushY = (Math.abs(t.y1 - k.y0) < 1e-6 || Math.abs(t.y0 - k.y1) < 1e-6) && ox > 1e-6;
               if (flushX || flushY) throw new Error(`${c.id} L=${c.cl.length} w=${c.w}: unit piece directly on the core (no stair wall)`);
             }
+        // separating walls between two units are equally thick everywhere (no extra core wall beside a partial core contact)
+        const W = DEFAULT_BLOCK_PLAN_CONFIG.unitSeparatingWallThickness;
+        shrunk.forEach((A, i) => shrunk.forEach((B, j) => {
+          if (i === j) return;
+          for (const a of A) {
+            // nearest piece of the other unit in +x and +y direction (with overlap): that gap is the wall between them
+            let gx = Infinity;
+            let gy = Infinity;
+            for (const b of B) {
+              if (a.strip !== b.strip) continue;
+              if (Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 1e-6 && b.x0 >= a.x1 - 1e-9) gx = Math.min(gx, b.x0 - a.x1);
+              if (Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 1e-6 && b.y0 >= a.y1 - 1e-9) gy = Math.min(gy, b.y0 - a.y1);
+            }
+            // own pieces in between (a step of the own unit) are not a wall to the other unit
+            const ownBetween = (g: number, axis: 'x' | 'y') => A.some((o) => o !== a && (axis === 'x' ? o.x0 >= a.x1 - 1e-9 && o.x0 - a.x1 < g && Math.min(a.y1, o.y1) - Math.max(a.y0, o.y0) > 1e-6 : o.y0 >= a.y1 - 1e-9 && o.y0 - a.y1 < g && Math.min(a.x1, o.x1) - Math.max(a.x0, o.x0) > 1e-6));
+            for (const [g, axis] of [[gx, 'x'], [gy, 'y']] as const)
+              if (g > 1e-6 && g < 0.6 && Math.abs(g - W) > 1e-6 && !ownBetween(g, axis)) throw new Error(`${c.id} L=${c.cl.length} w=${c.w}: wall between units ${i} and ${j} is ${g.toFixed(3)} m, not ${W} m`);
+          }
+        }));
         shrunk.forEach((pieces, i) => {
           const touch = (a: (typeof pieces)[number], b: (typeof pieces)[number]) =>
             a.strip === b.strip &&
