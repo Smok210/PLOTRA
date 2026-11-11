@@ -188,11 +188,11 @@ export function surfacesGeometry(surfaces: { pts: { x: number; y: number; z: num
 
 /**
  * Contact shadow: a soft ring on the ground around a footprint, darkest at the wall and fading outwards – gives the
- * buildings plasticity. Two bands (dark near the wall, then a gentle tail) over ≈ 1,4 m: softer than the former hard
- * 0,9-m ring, but tight enough that the building does not look as if it floats (Nutzer 11.11.2026: zu groß → schwebt).
- * Vertex colours with alpha.
+ * buildings plasticity. Exactly the Hektar settings (Nutzer 11.11.2026): two bands over 2,5 m (mid at 0,35·width),
+ * vertex alpha 1 → 0,45 → 0, lifted 0,08 m; the darkness comes from the material (black at 12 % opacity), so the wide
+ * ring reads as a faint, soft AO instead of a heavy pad. Vertex colours (white, alpha only).
  */
-export function contactShadowGeometry(polys: Point2[][], width = 1.4, alpha = 0.5, y = 0.04): THREE.BufferGeometry | null {
+export function contactShadowGeometry(polys: Point2[][], width = 2.5, alpha = 1, y = 0.08): THREE.BufferGeometry | null {
   const pos: number[] = [];
   const col: number[] = [];
   // offset a ring outward by `d` (miter-joined); negative keeps it inside (courtyard side)
@@ -218,7 +218,7 @@ export function contactShadowGeometry(polys: Point2[][], width = 1.4, alpha = 0.
     const P = isClockwise(raw) ? [...raw].reverse() : raw; // CCW → outward = right-hand normal
     const n = P.length;
     // 0,45·width darkest band, then the tail to width → a soft, concentrated foot shadow
-    const mid = ringAt(P, width * 0.45);
+    const mid = ringAt(P, width * 0.35); // Hektar: sZ = 0,35
     const out = ringAt(P, width);
     const band = (A: Point2[], aA: number, B: Point2[], aB: number) => {
       for (let i = 0; i < n; i++) {
@@ -232,12 +232,12 @@ export function contactShadowGeometry(polys: Point2[][], width = 1.4, alpha = 0.
         for (const k of [0, 1, 2, 0, 2, 3]) {
           const [q, a] = quad[k];
           pos.push(q.x, y, -q.y);
-          col.push(0.1, 0.09, 0.08, a);
+          col.push(1, 1, 1, a); // weiß; die Dunkelheit kommt aus dem Material (schwarz, 12 % Deckkraft)
         }
       }
     };
-    band(P, alpha, mid, alpha * 0.5);
-    band(mid, alpha * 0.5, out, 0);
+    band(P, alpha, mid, alpha * 0.45); // Hektar: oot = 0,45
+    band(mid, alpha * 0.45, out, 0);
   }
   if (!pos.length) return null;
   const g = new THREE.BufferGeometry();
@@ -247,7 +247,8 @@ export function contactShadowGeometry(polys: Point2[][], width = 1.4, alpha = 0.
 }
 
 function contactShadowMesh(g: THREE.BufferGeometry): THREE.Mesh {
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  // Hektar-Material: schwarz, 12 % Deckkraft, polygonOffset – eine feine, weiche AO statt eines schweren Flecks
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x000000, opacity: 0.12, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
   m.userData.category = 'contact-shadow';
   m.raycast = () => {}; // never picked
   m.renderOrder = 1;
