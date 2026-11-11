@@ -79,7 +79,8 @@
 
 <QueryClientProvider client={queryClient}>
   <NotificationBanners />
-  {#if $authStatus === 'agreement' || $authStatus === 'onboarding'}
+  <!-- öffentliche Seiten (z. B. AGB, Datenschutz) bleiben lesbar, auch während die Zustimmung aussteht -->
+  {#if ($authStatus === 'agreement' || $authStatus === 'onboarding') && match?.route.access !== 'public'}
     <AgreementGate />
   {:else if blockedByAuth || !Page}
     <div class="boot"><Spinner size={32} /></div>

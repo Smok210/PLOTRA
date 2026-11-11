@@ -47,4 +47,20 @@ export function rateLimit(limiter: Limiter, keyOf: (req: Request) => string | nu
   };
 }
 
-export const ipKey = (prefix: string) => (req: Request): string => `${prefix}:${req.ip ?? 'unknown'}`;
+/**
+ * Client-Netz für Rate-Limits: IPv4 einzeln, IPv6 je /64 (ein Anschluss hat meist ein ganzes /64 – sonst ließe sich
+ * das Limit durch Adresswechsel umgehen).
+ */
+export function clientNet(ip: string | undefined): string {
+  if (!ip) return 'unknown';
+  const v4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  if (v4) return v4[1]!;
+  if (!ip.includes(':')) return ip;
+  const [head = '', tail = ''] = ip.split('%')[0]!.split('::');
+  const h = head ? head.split(':') : [];
+  const t = ip.includes('::') ? (tail ? tail.split(':') : []) : [];
+  const groups = ip.includes('::') ? [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t] : h;
+  return groups.slice(0, 4).map((g) => (parseInt(g, 16) || 0).toString(16)).join(':') + '::/64';
+}
+
+export const ipKey = (prefix: string) => (req: Request): string => `${prefix}:${clientNet(req.ip)}`;

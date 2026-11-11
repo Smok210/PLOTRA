@@ -26,6 +26,7 @@ export interface UserRow {
   email_code_expires_at: number | null;
   reset_code: string | null;
   reset_code_expires_at: number | null;
+  code_attempts: number;
   token_version: number;
   user_version: number;
   settings: string;

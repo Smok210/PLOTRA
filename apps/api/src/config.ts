@@ -44,6 +44,8 @@ export interface AppConfig {
   /** Rate-Limits: Anmeldung je IP und 15 min, Registrierung/Passwort je IP und Stunde, Compute/Chat je Nutzer und Minute */
   loginPer15Min: number;
   signupPerHour: number;
+  /** Code-Eingaben (Bestätigung, Passwort-Reset) und E-Mail-Prüfungen je IP und 15 min */
+  codePer15Min: number;
   computePerMinute: number;
   chatPerMinute: number;
   /** Delay before the asynchronous context computation finishes after project creation */
@@ -57,6 +59,8 @@ export interface AppConfig {
   wmsUpstream: Record<string, string>;
   /** Mapbox token for the live satellite layer (MAPBOX_TOKEN or VITE_MAPBOX_TOKEN from .env.local in the repo root) */
   mapboxToken: string | null;
+  /** Token, das an den Browser gehen darf (nur öffentliche pk.-Tokens); nie ein geheimes sk.-Token */
+  mapboxPublicToken: string | null;
   /** Disable outbound requests to WMS providers (tests) */
   offlineLayers: boolean;
   /** TopoExport API key (TOPOEXPORT_API_KEY, .env.local in the repo root, never logged) – worldwide context trees; empty → not used */
@@ -111,6 +115,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     floorplanJobsPerUser: Number(env.FLOORPLAN_JOBS_PER_USER ?? 2),
     loginPer15Min: Number(env.RATE_LOGIN_PER_15MIN ?? 20),
     signupPerHour: Number(env.RATE_SIGNUP_PER_HOUR ?? 10),
+    codePer15Min: Number(env.RATE_CODE_PER_15MIN ?? 30),
     computePerMinute: Number(env.RATE_COMPUTE_PER_MINUTE ?? 120),
     chatPerMinute: Number(env.RATE_CHAT_PER_MINUTE ?? 20),
     contextDelayMs: Number(env.CONTEXT_DELAY_MS ?? 500),
@@ -131,6 +136,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       'germany-radon-bfs': 'https://www.imis.bfs.de',
     },
     mapboxToken: env.MAPBOX_TOKEN ?? env.VITE_MAPBOX_TOKEN ?? readEnvLocal('VITE_MAPBOX_TOKEN'),
+    mapboxPublicToken: [env.VITE_MAPBOX_TOKEN, readEnvLocal('VITE_MAPBOX_TOKEN'), env.MAPBOX_TOKEN].find((t) => t?.startsWith('pk.')) ?? null,
     offlineLayers: flag(env.OFFLINE_LAYERS, false),
     topoexportApiKey: env.TOPOEXPORT_API_KEY ?? readEnvLocal('TOPOEXPORT_API_KEY'),
     ...overrides,

@@ -14,7 +14,7 @@ export const objectIdSchema = z.string().regex(/^[0-9a-fA-F]{24}$/, 'must be a m
 
 /** IsSanitizedName: 1..100 chars, no `://`, `<`, `>`, `{`, `}` */
 export const sanitizedName = z
-  .string({ required_error: 'Name must not be empty' })
+  .string({ error: 'Name must not be empty' })
   .refine((s) => s.trim().length > 0, 'Name must not be empty')
   .refine((s) => s.length <= 100, 'Name must be shorter than or equal to 100 characters')
   .refine((s) => !/(:\/\/|[<>{}])/.test(s), 'Special characters may not be used');
@@ -26,7 +26,7 @@ export const lowercaseEmail = z
   .transform((s) => s.toLowerCase());
 
 export const securePassword = z
-  .string({ required_error: 'Password must contain at least 10 characters' })
+  .string({ error: 'Password must contain at least 10 characters' })
   .min(10, 'Password must contain at least 10 characters')
   .max(100, 'Password must be shorter than or equal to 100 characters');
 

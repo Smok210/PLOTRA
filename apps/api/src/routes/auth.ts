@@ -1,4 +1,5 @@
 import { Router, type Request, type Response } from 'express';
+import crypto from 'node:crypto';
 import { z } from 'zod';
 import type { Ctx } from '../context.js';
 import { toJson } from '../db.js';
@@ -48,6 +49,26 @@ export function recordAgreement(ctx: Ctx, userId: string) {
   }
 }
 
+/** höchstens so viele Fehlversuche je ausgegebenem Code; danach ist er verbraucht (Schutz gegen Durchprobieren) */
+export const MAX_CODE_ATTEMPTS = 5;
+
+/** prüft einen 6-stelligen Code (zeitkonstant), zählt Fehlversuche und verwirft den Code nach MAX_CODE_ATTEMPTS */
+function checkCode(ctx: Ctx, u: UserRow, field: 'email_code' | 'reset_code', code: string): boolean {
+  const stored = u[field];
+  const expires = field === 'email_code' ? u.email_code_expires_at : u.reset_code_expires_at;
+  if (!stored || (expires ?? 0) < Date.now() || (u.code_attempts ?? 0) >= MAX_CODE_ATTEMPTS) return false;
+  const a = Buffer.from(stored, 'hex');
+  const b = Buffer.from(sha256(code), 'hex');
+  if (a.length === b.length && crypto.timingSafeEqual(a, b)) return true;
+  const attempts = (u.code_attempts ?? 0) + 1;
+  if (attempts >= MAX_CODE_ATTEMPTS) {
+    ctx.db.prepare(`UPDATE users SET ${field} = NULL, ${field}_expires_at = NULL, code_attempts = ? WHERE id = ?`).run(attempts, u.id);
+  } else {
+    ctx.db.prepare('UPDATE users SET code_attempts = ? WHERE id = ?').run(attempts, u.id);
+  }
+  return false;
+}
+
 export function authRouter(ctx: Ctx): Router {
   const r = Router();
   const auth = requireAuth(ctx);
@@ -77,7 +98,7 @@ export function authRouter(ctx: Ctx): Router {
         partnerOptIn: z.boolean(),
         personalizedEmailsOptIn: z.boolean().optional(),
         phone: z.string().max(40).optional(),
-        utmParameters: z.record(z.string()).optional(),
+        utmParameters: z.record(z.string(), z.string()).optional(),
       }),
       req.body,
     );
@@ -128,7 +149,7 @@ export function authRouter(ctx: Ctx): Router {
     const u = getUserByEmail(ctx, email);
     if (u && u.email_confirmed !== 1) {
       const code = sixDigitCode();
-      ctx.db.prepare('UPDATE users SET email_code = ?, email_code_expires_at = ? WHERE id = ?').run(sha256(code), Date.now() + CODE_TTL_MS, u.id);
+      ctx.db.prepare('UPDATE users SET email_code = ?, email_code_expires_at = ?, code_attempts = 0 WHERE id = ?').run(sha256(code), Date.now() + CODE_TTL_MS, u.id);
       logCode(ctx, 'email confirmation', email, code);
       sendMail(ctx, mails.confirmEmail(email, code, u.first_name || undefined));
     }
@@ -140,9 +161,7 @@ export function authRouter(ctx: Ctx): Router {
     const u = getUserByEmail(ctx, email);
     if (!u) throw new HttpError(400, 'Invalid confirmation code');
     if (u.email_confirmed === 1) throw new HttpError(409, 'Email already confirmed');
-    if (!u.email_code || u.email_code !== sha256(code) || (u.email_code_expires_at ?? 0) < Date.now()) {
-      throw new HttpError(400, 'Invalid confirmation code');
-    }
+    if (!checkCode(ctx, u, 'email_code', code)) throw new HttpError(400, 'Invalid confirmation code');
     ctx.db.prepare('UPDATE users SET email_confirmed = 1, email_code = NULL, email_code_expires_at = NULL, updated_at = ? WHERE id = ?').run(nowIso(), u.id);
     res.json(login(ctx, req, res, getUser(ctx, u.id)!));
   });
@@ -241,7 +260,7 @@ export function authRouter(ctx: Ctx): Router {
     const u = getUserByEmail(ctx, email);
     if (u) {
       const code = sixDigitCode();
-      ctx.db.prepare('UPDATE users SET reset_code = ?, reset_code_expires_at = ? WHERE id = ?').run(sha256(code), Date.now() + CODE_TTL_MS, u.id);
+      ctx.db.prepare('UPDATE users SET reset_code = ?, reset_code_expires_at = ?, code_attempts = 0 WHERE id = ?').run(sha256(code), Date.now() + CODE_TTL_MS, u.id);
       logCode(ctx, 'password reset', email, code);
       sendMail(ctx, mails.resetPassword(email, code));
     }
@@ -252,9 +271,7 @@ export function authRouter(ctx: Ctx): Router {
   r.patch('/auth/reset-password', (req, res) => {
     const body = parse(z.object({ email: lowercaseEmail, password: securePassword, code: sixDigit }), req.body);
     const u = getUserByEmail(ctx, body.email);
-    if (!u || !u.reset_code || u.reset_code !== sha256(body.code) || (u.reset_code_expires_at ?? 0) < Date.now()) {
-      throw new HttpError(400, 'Invalid or expired reset code');
-    }
+    if (!u || !checkCode(ctx, u, 'reset_code', body.code)) throw new HttpError(400, 'Invalid or expired reset code');
     ctx.db
       .prepare(
         `UPDATE users SET password_hash = ?, reset_code = NULL, reset_code_expires_at = NULL, email_confirmed = 1,

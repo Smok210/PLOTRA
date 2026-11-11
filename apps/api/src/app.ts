@@ -7,7 +7,8 @@ import { loadConfig, type AppConfig } from './config.js';
 import { Realtime, type Ctx } from './context.js';
 import { openDb } from './db.js';
 import { enginePoolLoad, loadEngine } from './engine.js';
-import { errorHandler, notFoundHandler } from './lib/errors.js';
+import { bearer, verifyJwt } from './lib/auth.js';
+import { errorHandler, HttpError, notFoundHandler } from './lib/errors.js';
 import { authRouter } from './routes/auth.js';
 import { chatRouter } from './routes/chat.js';
 import { computeRouter } from './routes/compute.js';
@@ -30,7 +31,19 @@ export function createContext(overrides: Partial<AppConfig> = {}, opts: { seed?:
   const empty = (db.prepare('SELECT COUNT(*) AS n FROM users').get() as { n: number }).n === 0;
   if ((opts.seed ?? cfg.seedOnStart) && empty) seedDemo(ctx);
   ctx.floorplans = new FloorplanService(ctx, { charge: (userId, amount, ref) => void chargeCredits(ctx, userId, amount, 'floor-plans', ref) });
+  pruneSessions(ctx);
+  const daily = setInterval(() => pruneSessions(ctx), 24 * 3600_000);
+  daily.unref();
+  ctx.timers.add(daily);
   return ctx;
+}
+
+/** Datensparsamkeit: abgelaufene oder beendete Sitzungen (mit IP und Browser) nach 30 Tagen löschen */
+export function pruneSessions(ctx: Ctx): number {
+  const cutoff = Date.now() - 30 * 86400_000;
+  return ctx.db
+    .prepare('DELETE FROM sessions WHERE expires_at < ? OR (revoked_at IS NOT NULL AND revoked_at < ?)')
+    .run(cutoff, new Date(cutoff).toISOString()).changes;
 }
 
 export function closeContext(ctx: Ctx) {
@@ -79,7 +92,22 @@ export function createApp(ctx: Ctx) {
     next();
   });
   app.use(cors({ origin: ctx.cfg.corsOrigins, credentials: true }));
-  app.use(express.json({ limit: '60mb' }));
+  // große Bodies (Szenarien mit Geometrie) nur mit gültigem Access-Token; ohne Anmeldung höchstens 1 MB
+  const jsonSmall = express.json({ limit: '1mb' });
+  const jsonLarge = express.json({ limit: '60mb' });
+  app.use((req, res, next) => {
+    const token = bearer(req);
+    let signed = false;
+    if (token) {
+      try {
+        verifyJwt(token, ctx.cfg.jwtSecret);
+        signed = true;
+      } catch {
+        /* ungültig → kleines Limit; die Route antwortet ohnehin 401 */
+      }
+    }
+    (signed ? jsonLarge : jsonSmall)(req, res, next);
+  });
   app.use(cookieParser());
 
   fs.mkdirSync(ctx.cfg.filesDir, { recursive: true });
@@ -90,7 +118,15 @@ export function createApp(ctx: Ctx) {
     const floorplan = await loadFloorplan();
     res.json({ status: 'ok', engine: engine ? 'available' : 'missing', floorplan: floorplan ? 'available' : 'missing', floorplanQueue: ctx.floorplans?.queueLength() ?? 0, enginePool: enginePoolLoad(), time: new Date().toISOString() });
   });
-  api.use('/files', express.static(ctx.cfg.filesDir, { index: false, fallthrough: false, maxAge: '1h' }));
+  // Hochgeladene und erzeugte Dateien: nur Bilder und PDF, in einer Sandbox ohne Skripte (gleiche Origin wie die App)
+  api.use('/files', (req, res, next) => {
+    if (!/\.(png|jpe?g|pdf)$/i.test(req.path)) throw new HttpError(404, 'Not found');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (/\.pdf$/i.test(req.path)) res.setHeader('Content-Disposition', 'attachment');
+    next();
+  });
+  api.use('/files', express.static(ctx.cfg.filesDir, { index: false, fallthrough: false, maxAge: '1h', dotfiles: 'deny' }));
   api.get('/proxy/mapbox-layer/:layerId/*rest', wmsProxy(ctx));
   // Rate-Limits (429 + Retry-After): Anmeldung und Registrierung je IP, Agent je IP
   const login = createLimiter(ctx.cfg.loginPer15Min, 15 * 60 * 1000);
@@ -98,6 +134,10 @@ export function createApp(ctx: Ctx) {
   const chat = createLimiter(ctx.cfg.chatPerMinute, 60 * 1000);
   api.post('/auth/login', rateLimit(login, ipKey('login'), 'Too many login attempts. Please try again later.'));
   for (const p of ['/auth/signup', '/auth/send-reset-password-code', '/auth/send-confirmation-mail']) api.post(p, rateLimit(signup, ipKey('signup')));
+  // Codes (6 Ziffern) und E-Mail-Prüfung: je IP begrenzt; zusätzlich höchstens 5 Fehlversuche je Code (routes/auth.ts)
+  const codes = createLimiter(ctx.cfg.codePer15Min, 15 * 60 * 1000);
+  for (const p of ['/auth/confirm-email', '/auth/reset-password']) api.patch(p, rateLimit(codes, ipKey('code')));
+  api.post('/auth/validate-email', rateLimit(codes, ipKey('validate')));
   api.post('/chat/project/:projectId/messages', rateLimit(chat, ipKey('chat')));
   api.use(authRouter(ctx));
   api.use(userRouter(ctx));

@@ -11,7 +11,7 @@ import { authOf, requireAuth } from '../lib/auth.js';
 import { layerCatalog, layersAt, PLANS, timeZoneAt } from '../lib/catalog.js';
 import { CONTRACTS } from '../lib/defaults.js';
 import { HttpError } from '../lib/errors.js';
-import { nowIso, objectId, sha256 } from '../lib/ids.js';
+import { nowIso, objectId, randomToken, sha256 } from '../lib/ids.js';
 import { placeholderPng } from '../lib/png.js';
 import { renderPdfPages } from '../lib/pdfPages.js';
 import { fetchLayerImage, imageSizeFor, isFullyTransparent, mapLimit, toMercator, writeLayerFile } from '../lib/layerImages.js';
@@ -190,6 +190,14 @@ export function miscRouter(ctx: Ctx): Router {
 
   /* ---------------- file upload + references ---------------- */
 
+  /** PNG, JPEG oder PDF an den Magic Bytes erkennen */
+  function sniffUpload(b: Buffer): { ext: 'png' | 'jpg' | 'pdf'; mime: string } | null {
+    if (b.length >= 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return { ext: 'png', mime: 'image/png' };
+    if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return { ext: 'jpg', mime: 'image/jpeg' };
+    if (b.length >= 5 && b.subarray(0, 5).toString('latin1') === '%PDF-') return { ext: 'pdf', mime: 'application/pdf' };
+    return null;
+  }
+
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
   /** Upload → {fileId, originalFileName, type, urls[]}: one image URL per PDF page (rendered server-side) or the image itself. */
   r.post('/file-upload/upload', auth, upload.single('file'), async (req, res) => {
@@ -198,14 +206,16 @@ export function miscRouter(ctx: Ctx): Router {
     requireProject(ctx, user.id, projectId, P.UPDATE_PROJECT);
     const file = req.file;
     if (!file) throw new HttpError(400, 'file is required');
-    if (!/^image\/(png|jpeg)$|^application\/pdf$/.test(file.mimetype)) throw new HttpError(400, 'Invalid file type. Please upload a PNG, JPEG, or PDF file.');
+    // Typ aus den ersten Bytes, nicht aus der Angabe des Browsers; Dateiname vom Server (keine .html/.svg/.js)
+    const kind = sniffUpload(file.buffer);
+    if (!kind) throw new HttpError(400, 'Invalid file type. Please upload a PNG, JPEG, or PDF file.');
     const fileId = objectId();
-    const safeName = file.originalname.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-120) || 'file';
-    const dir = path.posix.join(projectId, 'uploads', fileId);
-    const rel = path.posix.join(dir, safeName);
+    // zufälliges Verzeichnis: Dateien sind ohne Anmeldung abrufbar (img-src), also darf der Pfad nicht erratbar sein
+    const dir = path.posix.join(projectId, 'uploads', `${fileId}-${randomToken(18)}`);
+    const rel = path.posix.join(dir, `original.${kind.ext}`);
     fs.mkdirSync(path.join(ctx.cfg.filesDir, dir), { recursive: true });
     fs.writeFileSync(path.join(ctx.cfg.filesDir, rel), file.buffer);
-    const isPdf = file.mimetype === 'application/pdf';
+    const isPdf = kind.mime === 'application/pdf';
     let urls = [`/api/files/${rel}`];
     if (isPdf) {
       let pages: Buffer[];
@@ -224,8 +234,8 @@ export function miscRouter(ctx: Ctx): Router {
     }
     ctx.db
       .prepare('INSERT INTO files (id, project_id, user_id, original_name, mime_type, size, rel_path, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(fileId, projectId, user.id, file.originalname, file.mimetype, file.size, rel, nowIso());
-    res.json({ fileId, originalFileName: file.originalname, type: isPdf ? 'pdf' : 'image', urls, url: urls[0], mimeType: file.mimetype, size: file.size });
+      .run(fileId, projectId, user.id, file.originalname, kind.mime, file.size, rel, nowIso());
+    res.json({ fileId, originalFileName: file.originalname, type: isPdf ? 'pdf' : 'image', urls, url: urls[0], mimeType: kind.mime, size: file.size });
   });
 
   interface RefRow {
@@ -543,7 +553,8 @@ export function miscRouter(ctx: Ctx): Router {
   });
 
   r.post('/project-layer/:layerId/state', auth, (req, res) => {
-    const row = loadLayer(req, req.params.layerId as string, P.READ_PROJECT);
+    // Sichtbarkeit/Deckkraft gelten für alle Projektmitglieder → nur mit Schreibrecht
+    const row = loadLayer(req, req.params.layerId as string, P.UPDATE_PROJECT);
     const body = parse(z.object({ isVisible: z.boolean(), opacity: z.number().min(0).max(1) }), req.body);
     ctx.db.prepare('UPDATE project_layers SET is_visible = ?, opacity = ?, updated_at = ? WHERE id = ?').run(body.isVisible ? 1 : 0, body.opacity, nowIso(), row.id);
     res.send('OK');
@@ -580,7 +591,11 @@ export function wmsProxy(ctx: Ctx) {
     try {
       const r = await fetch(`${upstream}/${rest}`, { headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/130 Safari/537.36' }, signal: AbortSignal.timeout(20_000) });
       if (!r.ok) throw new Error(`upstream ${r.status}`);
-      res.setHeader('Content-Type', r.headers.get('content-type') ?? 'image/png');
+      // nur Bilder durchreichen (gleiche Origin wie die App – kein HTML/SVG/JS vom Fremdserver)
+      const type = (r.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+      if (!/^image\/(png|jpeg|gif|webp)$/.test(type)) throw new Error(`upstream type ${type}`);
+      res.setHeader('Content-Type', type);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Cache-Control', 'public, max-age=3600');
       res.send(Buffer.from(await r.arrayBuffer()));
     } catch {

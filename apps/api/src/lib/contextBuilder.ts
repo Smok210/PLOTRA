@@ -60,6 +60,8 @@ export async function computeContextBuildings(bounds: number[], cfg: AppConfig):
   const x1 = Math.floor(lonToTileX(e, Z));
   const y0 = Math.floor(latToTileY(n, Z));
   const y1 = Math.floor(latToTileY(s, Z));
+  // Sicherung auch für Altprojekte: höchstens 100 Kacheln (≈ 3 × 3 km bei z16)
+  if ((x1 - x0 + 1) * (y1 - y0 + 1) > 100) return [];
   const byId = new Map<number, Map<number, number[][][][]>>();
   const jobs: Promise<void>[] = [];
   for (let x = x0; x <= x1; x++) {

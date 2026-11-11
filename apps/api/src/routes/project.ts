@@ -21,7 +21,7 @@ import {
   userSettings,
 } from '../lib/domain.js';
 import { HttpError } from '../lib/errors.js';
-import { boundsCenter, validBounds, type LonLat } from '../lib/geo.js';
+import { boundsCenter, MAX_CONTEXT_M, validContextBounds, type LonLat } from '../lib/geo.js';
 import { nowIso, objectId, uuid } from '../lib/ids.js';
 import { accessFor, getProject, getRole, hasPerm, requireProject, roleLevelPermission, type ProjectRow } from '../lib/permissions.js';
 import { hexColor, lowercaseEmail, objectIdSchema, parse, sanitizedName } from '../lib/validate.js';
@@ -105,7 +105,7 @@ export function projectRouter(ctx: Ctx): Router {
         createProject: z.object({
           contextBounds: z.array(z.number()).length(4),
           property: z
-            .object({ id: z.string().max(256), designation: z.string().max(200), geometry: z.record(z.unknown()) })
+            .object({ id: z.string().max(256), designation: z.string().max(200), geometry: z.record(z.string(), z.unknown()) })
             .optional(),
           name: sanitizedName.optional(),
         }),
@@ -113,7 +113,7 @@ export function projectRouter(ctx: Ctx): Router {
       req.body,
     );
     const { contextBounds, property, name } = body.createProject;
-    if (!validBounds(contextBounds)) throw new HttpError(400, 'contextBounds must be [minLon, minLat, maxLon, maxLat]');
+    if (!validContextBounds(contextBounds)) throw new HttpError(400, `contextBounds must be [minLon, minLat, maxLon, maxLat], at most ${MAX_CONTEXT_M} m per side`);
     if (user.plan_type === 'FREE') {
       const n = (
         ctx.db
@@ -381,7 +381,7 @@ export function projectRouter(ctx: Ctx): Router {
           z
             .object({
               mapboxBuildingId: z.number().int(),
-              parts: z.array(z.record(z.unknown())),
+              parts: z.array(z.record(z.string(), z.unknown())),
               heightDelta: z.number(),
               elevation: z.number(),
               hidden: z.boolean().optional(),
@@ -533,7 +533,7 @@ export function projectRouter(ctx: Ctx): Router {
   r.patch('/project/:projectId/image-overlays', (req, res) => {
     const { user } = authOf(req);
     const access = requireProject(ctx, user.id, req.params.projectId, P.UPDATE_PROJECT);
-    const body = parse(z.object({ imageOverlays: z.array(z.record(z.unknown())) }), req.body);
+    const body = parse(z.object({ imageOverlays: z.array(z.record(z.string(), z.unknown())) }), req.body);
     ctx.db.prepare('UPDATE projects SET image_overlays = ?, updated_at = ? WHERE id = ?').run(toJson(body.imageOverlays), nowIso(), access.project.id);
     ctx.rt.toProject(access.project.id, 'projectUpdated', { projectId: access.project.id });
     res.json(body.imageOverlays);

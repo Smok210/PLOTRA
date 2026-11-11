@@ -13,7 +13,7 @@ import { requireProject } from '../lib/permissions.js';
 import { objectIdSchema, parse } from '../lib/validate.js';
 
 const P = PERMISSIONS;
-const obj = z.record(z.unknown());
+const obj = z.record(z.string(), z.unknown());
 
 async function engineOrFail(): Promise<PlotraEngine> {
   const engine = await loadEngine();
@@ -136,7 +136,7 @@ export function computeRouter(ctx: Ctx): Router {
         buildings: z.array(obj).max(500),
         targetUnitDistribution: obj.optional(),
         userProjectDefaults: obj.optional(),
-        fixedCounts: z.record(z.number()).optional(),
+        fixedCounts: z.record(z.string(), z.number()).optional(),
       }),
       req.body,
     );

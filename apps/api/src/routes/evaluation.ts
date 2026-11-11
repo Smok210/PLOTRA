@@ -33,10 +33,10 @@ const plotraObjectList = z
 
 const saveSchema = z.object({
   plotraObjects: plotraObjectList,
-  globalInputs: z.object({ blockPlanConfig: z.record(z.unknown()), parkingConfig: z.record(z.unknown()) }).passthrough(),
+  globalInputs: z.object({ blockPlanConfig: z.record(z.string(), z.unknown()), parkingConfig: z.record(z.string(), z.unknown()) }).passthrough(),
   duplicate: z.boolean().optional(),
   expectedChecksum: z.string().optional(),
-  statistics: z.union([z.array(z.unknown()), z.record(z.unknown())]).optional(),
+  statistics: z.union([z.array(z.unknown()), z.record(z.string(), z.unknown())]).optional(),
   name: sanitizedName.optional(),
 });
 

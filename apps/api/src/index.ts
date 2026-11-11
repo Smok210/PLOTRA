@@ -8,6 +8,10 @@ const app = createApp(ctx);
 const server = http.createServer(app);
 attachSocket(server, ctx);
 
+if (process.env.NODE_ENV === 'production' && ctx.cfg.jwtSecret.length < 32) {
+  console.error('[api] JWT_SECRET is too short (min. 32 characters) – refusing to start');
+  process.exit(1);
+}
 if (ctx.cfg.jwtSecret === 'plotra-dev-secret-change-me') {
   if (process.env.NODE_ENV === 'production') {
     console.error('[api] JWT_SECRET must be set in production – refusing to start');

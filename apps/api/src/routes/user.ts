@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Ctx } from '../context.js';
@@ -65,7 +67,7 @@ export function userRouter(ctx: Ctx): Router {
         phone: z.string().max(40).optional(),
         jobTitle: sanitizedName.optional(),
         seniorityLevel: sanitizedName.optional(),
-        company: z.record(z.unknown()).optional(),
+        company: z.record(z.string(), z.unknown()).optional(),
       }),
       req.body,
     );
@@ -95,11 +97,18 @@ export function userRouter(ctx: Ctx): Router {
     if (user.password_hash && !verifyPassword(password ?? '', user.password_hash)) {
       throw new HttpError(400, 'Password is incorrect');
     }
+    const projectIds = (ctx.db.prepare('SELECT id FROM projects WHERE creator_id = ?').all(user.id) as { id: string }[]).map((p) => p.id);
     ctx.db.transaction(() => {
       ctx.db.prepare('DELETE FROM projects WHERE creator_id = ?').run(user.id);
       ctx.db.prepare('DELETE FROM evaluations WHERE creator_id = ?').run(user.id);
       ctx.db.prepare('DELETE FROM users WHERE id = ?').run(user.id);
     })();
+    // Dateien der gelöschten Projekte (Uploads, Renderings, Ebenen-Bilder) mit entfernen
+    for (const id of projectIds) {
+      if (!/^[0-9a-f]{24}$/i.test(id)) continue;
+      fs.rmSync(path.join(ctx.cfg.filesDir, id), { recursive: true, force: true });
+      fs.rmSync(path.join(ctx.cfg.filesDir, 'project-layers', id), { recursive: true, force: true });
+    }
     clearRefreshCookie(ctx, res);
     res.json({ success: true });
   });

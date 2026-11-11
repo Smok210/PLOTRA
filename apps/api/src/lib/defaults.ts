@@ -1,3 +1,4 @@
+import { PRIVACY_POLICY_DE, TERMS_OF_USE_DE } from './legal.js';
 /** Default values for new projects, scenarios and settings. */
 
 export const DEFAULT_GLOBAL_INPUTS = {
@@ -51,18 +52,16 @@ export const DEFAULT_MARKETING_CONSENT = {
 export const CONTRACTS = {
   'terms-of-use': {
     type: 'terms-of-use',
-    version: '2025-01-01',
-    title: 'Terms of Use',
-    url: 'https://plotra.ai/agb/',
-    content:
-      'PLOTRA – local development instance. These placeholder Terms of Use apply to this demo installation only.',
+    version: '2026-11-11',
+    title: 'Nutzungsbedingungen',
+    url: 'https://app.plotra.ai/terms-and-conditions',
+    content: TERMS_OF_USE_DE,
   },
   'privacy-policy': {
     type: 'privacy-policy',
-    version: '2025-01-01',
-    title: 'Privacy Policy',
-    url: 'https://plotra.ai/datenschutz/',
-    content:
-      'PLOTRA – local development instance. Data is stored in a local SQLite file and never leaves this machine.',
+    version: '2026-11-11',
+    title: 'Datenschutzerklärung',
+    url: 'https://app.plotra.ai/privacy-policy',
+    content: PRIVACY_POLICY_DE,
   },
 } as const;

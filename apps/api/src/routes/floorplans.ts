@@ -36,10 +36,10 @@ export function floorplanRouter(ctx: Ctx): Router {
     const body = parse(
       z.object({
         projectId: objectIdSchema,
-        building: z.record(z.unknown()),
+        building: z.record(z.string(), z.unknown()),
         blockIndex: z.number().int().min(0).max(200).optional(),
         state: z.enum(['SN', 'BY']).default('SN'),
-        mix: z.record(z.number().min(0).max(1000)).optional(),
+        mix: z.record(z.string(), z.number().min(0).max(1000)).optional(),
         effort: z.enum(['fast', 'normal']).default('normal'),
       }),
       req.body,

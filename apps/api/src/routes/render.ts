@@ -8,7 +8,7 @@ import { authOf, requireAuth } from '../lib/auth.js';
 import { chargeCredits, getCredits } from '../lib/credits.js';
 import { getEvaluation } from '../lib/domain.js';
 import { HttpError } from '../lib/errors.js';
-import { nowIso, objectId } from '../lib/ids.js';
+import { nowIso, objectId, randomToken } from '../lib/ids.js';
 import { isPng } from '../lib/png.js';
 import { requireProject } from '../lib/permissions.js';
 import { objectIdSchema, parse } from '../lib/validate.js';
@@ -28,7 +28,7 @@ const renderSchema = z
     notes: z.string().max(300).optional(),
     colorCoded: z.string().min(1, 'colorCoded should not be empty'),
     floorCounts: z.array(z.number().int().min(1)).optional(),
-    buildingFunctions: z.array(z.record(z.unknown())).max(30).optional(),
+    buildingFunctions: z.array(z.record(z.string(), z.unknown())).max(30).optional(),
     cameraHeadingDeg: z.number().min(0).max(360).optional(),
     cameraPitchDeg: z.number().min(0).max(90).optional(),
     cameraHeightM: z.number().min(0).optional(),
@@ -84,7 +84,7 @@ export function renderRouter(ctx: Ctx): Router {
     }
 
     const id = objectId();
-    const dir = path.posix.join(ev.project_id, 'renders', ev.id, id);
+    const dir = path.posix.join(ev.project_id, 'renders', ev.id, `${id}-${randomToken(18)}`); // nicht erratbar (Abruf ohne Anmeldung)
     const abs = path.join(ctx.cfg.filesDir, dir);
     fs.mkdirSync(abs, { recursive: true });
     fs.writeFileSync(path.join(abs, 'render.png'), png);

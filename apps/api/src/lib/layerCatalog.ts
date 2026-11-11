@@ -167,11 +167,12 @@ export function layerCatalog(cfg: AppConfig): CatalogLayer[] {
     },
   }));
   // Einziger Live-Layer: Mapbox-Satellit (Token aus der Umgebung).
-  if (cfg.mapboxToken) {
+  // geht an den Browser → nur das öffentliche Token
+  if (cfg.mapboxPublicToken) {
     list.splice(list.length - 2, 0, {
       // Instead of the v4 raster tiles (`mapbox.satellite/{z}/{x}/{y}@2x.jpg90`, HTTP 429 with the configured token)
       // the same imagery comes from the Static Tiles API (style satellite-v9, 512-px tiles).
-      serviceUrl: `https://api.mapbox.com/styles/v1/mapbox/satellite-v9/tiles/512/{z}/{x}/{y}?access_token=${cfg.mapboxToken}`,
+      serviceUrl: `https://api.mapbox.com/styles/v1/mapbox/satellite-v9/tiles/512/{z}/{x}/{y}?access_token=${cfg.mapboxPublicToken}`,
       layerId: 'mapbox-satellite',
       layerName: 'Satellite Imagery',
       layerType: 'WMS',

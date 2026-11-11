@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS users (
   email_code_expires_at INTEGER,
   reset_code TEXT,
   reset_code_expires_at INTEGER,
+  code_attempts INTEGER NOT NULL DEFAULT 0,   -- Fehlversuche für den aktuellen Bestätigungs-/Reset-Code
   token_version INTEGER NOT NULL DEFAULT 1,   -- JWT claim ver
   user_version INTEGER NOT NULL DEFAULT 1,    -- JWT claim uver
   settings TEXT NOT NULL DEFAULT '{}',        -- JSON UserSettings
@@ -368,6 +369,7 @@ function migrate(db: DB) {
   const pl = cols('project_layers');
   if (!pl.has('image_path')) db.exec('ALTER TABLE project_layers ADD COLUMN image_path TEXT');
   if (!pl.has('imported_at')) db.exec('ALTER TABLE project_layers ADD COLUMN imported_at TEXT');
+  if (!cols('users').has('code_attempts')) db.exec('ALTER TABLE users ADD COLUMN code_attempts INTEGER NOT NULL DEFAULT 0');
 }
 
 export const toJson = (v: unknown): string => JSON.stringify(v ?? null);

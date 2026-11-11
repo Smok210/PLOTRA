@@ -33,6 +33,22 @@ export function validBounds(b: unknown): b is [number, number, number, number] {
   return a! >= -180 && d! <= 180 && c! >= -90 && e! <= 90 && a! < d! && c! < e!;
 }
 
+/** größte erlaubte Kantenlänge des Projektgebiets (die Oberfläche bietet höchstens 800 m an) */
+export const MAX_CONTEXT_M = 2000;
+
+/** Kantenlängen eines lon/lat-Rechtecks in Metern (Näherung) */
+export function boundsSizeM(b: [number, number, number, number]): { w: number; h: number } {
+  const lat = ((b[1] + b[3]) / 2) * (Math.PI / 180);
+  return { w: (b[2] - b[0]) * 111_320 * Math.cos(lat), h: (b[3] - b[1]) * 110_574 };
+}
+
+/** gültig und nicht größer als MAX_CONTEXT_M je Kante (Schutz vor teuren Kachel-/Datenabrufen) */
+export function validContextBounds(b: unknown): b is [number, number, number, number] {
+  if (!validBounds(b)) return false;
+  const { w, h } = boundsSizeM(b);
+  return w <= MAX_CONTEXT_M && h <= MAX_CONTEXT_M;
+}
+
 /** Extract the outer ring of the first polygon of a GeoJSON Polygon / MultiPolygon / Feature. */
 export function outerRing(geometry: unknown): LonLat[] | null {
   const g = geometry as { type?: string; coordinates?: unknown; geometry?: unknown } | null;
