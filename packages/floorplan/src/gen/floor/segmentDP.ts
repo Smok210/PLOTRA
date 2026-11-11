@@ -20,7 +20,7 @@ import {
   AXIS_GRID_MM,
   UNIT_TYPE_KEYS,
   type AnchoredDivision, type Id, type M2, type MixTarget, type Mm, type PlateContext, type ProfileView, type Rect, type Rejection, type Skeleton, type Slot,
-  type CirculationSpace, type RoomType, type Segment, type SlotPartition, type Typology, type UnitTypeKey,
+  type CirculationSpace, type RoomType, type Segment, type SlotPartition, type TraceStep, type Typology, type UnitTypeKey,
 } from '@/model';
 import { cmpStr, fireWallCuts, fmtM, fmtM2, hashHex, lArms, makeId, mm, plateAxisLength, rejection, roomSizeM2, roundScore, trace } from '@/core';
 import { bboxOf, polygonBBox, sharedSegment, toLocal } from '@/geom';
@@ -45,7 +45,10 @@ export interface PartitionAnchor { wallsMm: Mm[]; tolMm: Mm; typeByField: UnitTy
 
 export interface PartitionOptions { K: number; pass: 1 | 2; kNet?: Record<string, number>; freeTypes?: boolean; ban?: ReadonlySet<string>;
   /** Konzept Schritt 2b: verankerte Teilung (Plan-mm); der DP plant nur noch innerhalb dieser Felder (projectAnchor). */
-  anchor?: AnchoredDivision }
+  anchor?: AnchoredDivision;
+  /** Konzept Schritt 3 (benannte Abweichung): innerhalb der Teilung darf ein Feld seinen Typ wechseln (gegen Aufpreis),
+   *  wenn der verankerte Typ dort nicht passt. Aus (Standard) = Typ ist hart gepinnt, keine Abweichung. */
+  anchorDeviate?: boolean }
 
 /**
  * Konzept Schritt 2b: project the field rects of an {@link AnchoredDivision} (PLAN-mm, same frame as GenInput.outline)
@@ -60,11 +63,29 @@ export function projectAnchor(sk: Skeleton, plate: PlateContext, P: ProfileView,
   const frames = buildLayout(sk, plate, P).frames;
   if (!frames.length) return null;
   const placed: { fi: number; u0: Mm; u1: Mm; type: UnitTypeKey }[] = [];
+  // distance² of a point to an arm frame rect (0 inside) – for fields whose centre falls in the joint/corner of an L/U
+  const distToFrame = (f: ArmFrame, x: Mm, y: Mm): number => {
+    const dx = Math.max(f.rect.x0 - x, 0, x - f.rect.x1);
+    const dy = Math.max(f.rect.y0 - y, 0, y - f.rect.y1);
+    return dx * dx + dy * dy;
+  };
   for (const field of division.fields) {
     const loc = polygonBBox(toLocal(field.rect, plate.frameRotationDeg, plate.frameOrigin));
     const cx = (loc.x0 + loc.x1) / 2;
     const cy = (loc.y0 + loc.y1) / 2;
-    const fi = frames.findIndex((f) => cx >= f.rect.x0 && cx <= f.rect.x1 && cy >= f.rect.y0 && cy <= f.rect.y1);
+    // the arm whose frame contains the field centre; on an L/U a field in the joint belongs to no frame, so fall back to
+    // the NEAREST arm (staging 11.11.2026: the whole multi-section division was dropped because one corner field missed).
+    let fi = frames.findIndex((f) => cx >= f.rect.x0 && cx <= f.rect.x1 && cy >= f.rect.y0 && cy <= f.rect.y1);
+    if (fi < 0) {
+      let best = Infinity;
+      frames.forEach((f, i) => {
+        const d = distToFrame(f, cx, cy);
+        if (d < best) {
+          best = d;
+          fi = i;
+        }
+      });
+    }
     if (fi < 0) return null;
     const iv = rectInArm(frames[fi] as ArmFrame, loc);
     placed.push({ fi, u0: iv.u0, u1: iv.u1, type: field.unitType });
@@ -92,6 +113,15 @@ export const DEFAULT_KNET: Readonly<Record<Typology, number>> = PRECHECK_KNET;
 export const LG_DEEP_MM = 8500;
 
 export const DP_WEIGHTS = { band: 4, target: 1, axis: 0.05, sym: 0.3, adj: 0.1, mix: 1.5, oversizeType: 6, net: 4, netOver: 12, mid1Zi: 2 } as const;
+
+/**
+ * Konzept Schritt 3 (benannte Abweichung): inside an anchored division a field whose pinned unit type is INFEASIBLE in
+ * its field (too small / no room programme fits) must not make the whole floor fail. The DP then allows another type
+ * for that field at this (large) penalty, so the pinned type always wins wherever it is feasible, and only an otherwise
+ * impossible field deviates. The deviation is recorded per field (toPartition) and surfaced in the variant trace. The
+ * wall position stays a hard ±tolMm constraint (wall shift is the designed tolerance, not a deviation).
+ */
+export const DP_ANCHOR_TYPE_DEVIATION = 100;
 
 /**
  * Net room area / axis area of a slot (inner walls 0,10 m, half party/facade walls; the zone search uses the same
@@ -288,13 +318,19 @@ function makeEvaluator(sk: Skeleton, plate: PlateContext, P: ProfileView, mix: M
 
   const transition = (si: number, spec: SlotSpec, st: State, xl: Mm, xr: Mm, g: Geo, t: UnitTypeKey): State | null => {
     if (o.ban?.has(slotBanKey(t, g.rects))) return null;
-    // Konzept Schritt 2b: within an anchored division the slot at this position (its index = number of slots already
-    // placed) must keep its field type and its right wall within ±tolMm of the anchored field boundary.
+    // Konzept Schritt 2b/3: within an anchored division the slot at this position (its index = number of slots already
+    // placed) keeps its right wall within ±tolMm of the anchored field boundary (hard). Its field type is pinned. Only
+    // with o.anchorDeviate (the benannte-Abweichung retry, taken when the hard-pinned pass found nothing) may a field
+    // take another type at DP_ANCHOR_TYPE_DEVIATION, so the pinned type still wins wherever it is feasible.
+    let cAnchorDev = 0;
     if (anchor) {
       const i = st.path.length;
       if (i >= anchor.typeByField.length) return null;
-      if (anchor.typeByField[i] !== t) return null;
       if (Math.abs(xr - (anchor.wallsMm[i] as Mm)) > anchor.tolMm) return null;
+      if (anchor.typeByField[i] !== t) {
+        if (!o.anchorDeviate) return null;
+        cAnchorDev = DP_ANCHOR_TYPE_DEVIATION;
+      }
     }
     // RFC 023: the width of a deep-Laubengang middle slot decides 2 Zi or 3 Zi (column widths of the patterns)
     if (spec.role === 'LGM' && !lgDeepMidTypeOk(t, xr - xl)) return null;
@@ -358,8 +394,9 @@ function makeEvaluator(sk: Skeleton, plate: PlateContext, P: ProfileView, mix: M
     terms['adj'] = (terms['adj'] ?? 0) + cAdj;
     terms['net'] = (terms['net'] ?? 0) + cNet;
     if (cMid) terms['mid1Zi'] = (terms['mid1Zi'] ?? 0) + cMid;
+    if (cAnchorDev) terms['anchorDev'] = (terms['anchorDev'] ?? 0) + cAnchorDev;
     return {
-      cost: st.cost + cBand + cTarget + cAxis + cSym + cAdj + cNet + cMid,
+      cost: st.cost + cBand + cTarget + cAxis + cSym + cAdj + cNet + cMid + cAnchorDev,
       counts,
       path: [...st.path, { step: si, spec, xl, xr, type: t, rects: g.rects, areaEst: Math.round(a * 10) / 10 }],
       terms,
@@ -545,7 +582,7 @@ export function partitionSkeleton(sk: Skeleton, plate: PlateContext, P: ProfileV
   const kNet: Record<string, number> = {};
   for (const typ of typologies) for (const t of UNIT_TYPE_KEYS) kNet[`${typ}|${t}`] = kNetOf(typ, t);
 
-  const partitions = chosen.map((s, k) => toPartition(sk, plate, P, layout, s, k, o.pass, kNet, bands));
+  const partitions = chosen.map((s, k) => toPartition(sk, plate, P, layout, s, k, o.pass, kNet, bands, anchor));
   return { partitions, rejections };
 }
 
@@ -590,7 +627,7 @@ function clipEntry(seg: Segment, max: Mm, core: Rect): Segment {
 
 function toPartition(
   sk: Skeleton, plate: PlateContext, P: ProfileView, layout: FloorLayout, s: State, k: number, pass: 1 | 2,
-  kNet: Record<string, number>, bands: Map<UnitTypeKey, UnitBand>,
+  kNet: Record<string, number>, bands: Map<UnitTypeKey, UnitBand>, anchor?: PartitionAnchor,
 ): SlotPartition {
   const half = wallHalfOf(P);
   const slots: Slot[] = s.path.map((p, i) => {
@@ -654,6 +691,20 @@ function toPartition(
   const signature = s.path.map((p) => `${p.type}@${p.xr}`).join(';');
   const id: Id = makeId('part', hashHex([sk.key, pass, signature]));
   const desc = slots.map((sl) => `${sl.unitType} (≈ ${fmtM2(sl.areaEstimate, 0)})`).join(' | ');
+  // Konzept Schritt 3 (benannte Abweichung): per field, report where the realised type / wall left the anchored division.
+  const deviations: TraceStep[] = [];
+  if (anchor) {
+    slots.forEach((sl, i) => {
+      const want = anchor.typeByField[i];
+      if (want !== undefined && want !== sl.unitType) {
+        deviations.push(trace('segmentDP', 'ANCHOR_TYPE_DEVIATION', `Feld ${i + 1} (${sl.id}): Typ ${want}→${sl.unitType} – der verankerte Typ passt nicht in das Feld (benannte Abweichung, Konzept Schritt 3)`, ['A-04'], { field: i, from: want, to: sl.unitType }));
+      }
+      const wall = anchor.wallsMm[i];
+      if (wall !== undefined && Math.abs((s.path[i] as PathEntry).xr - wall) > 1) {
+        deviations.push(trace('segmentDP', 'ANCHOR_WALL_SHIFTED', `Feld ${i + 1} (${sl.id}): Wand verschoben um ${fmtM(Math.abs((s.path[i] as PathEntry).xr - wall))} (innerhalb ±${fmtM(anchor.tolMm)})`, ['A-04'], { field: i, shift: Math.round((s.path[i] as PathEntry).xr - wall) }));
+      }
+    });
+  }
   return {
     id,
     skeletonId: sk.id,
@@ -667,6 +718,7 @@ function toPartition(
       trace('segmentDP', pass === 1 ? 'PARTITION' : 'PARTITION_PASS2', `Partition ${k + 1}${pass === 2 ? ' (Pass 2, kalibriertes k_net)' : ''}: ${desc}; globale DP über alle Trennwandlagen`, ['A-04', 'D-09'], {
         rank: k + 1, slots: slots.length, cost: roundScore(s.cost), rooms: slots.reduce((a, sl) => a + roomsOf(sl.unitType), 0),
       }),
+      ...deviations,
     ],
   };
 }

@@ -26,6 +26,7 @@ import {
   addOwnWetShafts, analysePlate, buildSlotContexts, calibrateKNet, canonicalizeContext, enumerateSkeletons, partitionSkeleton, planShafts, planShaftsAtWet, slotBanKey,
   precheck,
 } from '@/gen/floor';
+import { projectAnchor } from '@/gen/floor/segmentDP';
 import { activeLibrary, alignCost, deriveUnit, mapHints, OWN_SHAFT, withAlignHints, type AlignHint } from '@/gen/unit';
 import { deriveReference, referenceMemoTag, withReferences } from '@/gen/reference';
 
@@ -140,15 +141,30 @@ export function prepare(input: GenInput, init: WorkerInitData, token: number): P
   if (pre.ok) {
     // Konzept Schritt 2b (Generator verankern): with an anchored division the generator plans only WITHIN the given
     // division. The cores arrive via input.fixedCores, which enumerateSkeletons already anchors (plate.fixedCoresLocal →
-    // skeleton position 'fixed', skipping the vorbemessung rejection); we reuse that path with maxSkeletons = 1 and keep
-    // only the best Grundgerüst, so there is no free search. partitionSkeleton then restricts the party walls to the
-    // field boundaries (±tolMm) and pins the type per field (solveSkeleton passes PartitionOptions.anchor). Without an
-    // anchored division the behaviour is unchanged.
-    const r = input.anchoredDivision
-      ? enumerateSkeletons(plate, pre, P, input, { ...budget, maxSkeletons: 1 })
-      : enumerateSkeletons(plate, pre, P, input, budget);
-    skeletons = input.anchoredDivision ? r.skeletons.slice(0, 1) : r.skeletons;
+    // skeleton position 'fixed'). partitionSkeleton then restricts the party walls to the field boundaries (±tolMm) and
+    // pins the type per field (solveSkeleton passes PartitionOptions.anchor). Without an anchored division the behaviour
+    // is unchanged (free search over the full skeleton budget).
+    const r = enumerateSkeletons(plate, pre, P, input, budget);
     rejections = r.rejections;
+    if (input.anchoredDivision) {
+      // Robustness (staging 11.11.2026, „0/0 Grundgerüste untersucht“): the single best skeleton by upperBound is not
+      // necessarily the one the given division can be laid onto. Keep the best skeleton (highest upperBound) whose fields
+      // project onto its arms (projectAnchor ≠ null) AND whose anchored Segment-DP actually yields a partition (walls
+      // within ±tol, one field per slot) – so there is exactly one anchored Grundgerüst (no free search), but a workable
+      // one. If none works, the free-search fallback (generateSync) takes over.
+      const div = input.anchoredDivision;
+      // anchorDeviate = true is a superset of the hard-pinned partitioning (every type may stand in, at a penalty), so a
+      // skeleton that can host the division either exactly or via a benannte Abweichung passes this one check.
+      const compatible = r.skeletons.find((sk) =>
+        projectAnchor(sk, plate, P, div) !== null &&
+        partitionSkeleton(sk, plate, P, input.mix, { K: budget.maxPartitionsPerSkeleton, pass: 1, anchor: div, anchorDeviate: true }).partitions.length > 0);
+      skeletons = compatible ? [compatible] : [];
+      if (!compatible && r.skeletons.length) {
+        rejections = [...rejections, rejection('skeleton', 'anchoredDivision', 'ANCHOR-INCOMPATIBLE', 'Kein Grundgerüst trägt die verankerte Teilung (keine Aufteilung innerhalb der Felder ±tol) – freie Suche als Rückfall')];
+      }
+    } else {
+      skeletons = r.skeletons;
+    }
   }
   return { token, input, inputHash: hashHex(input), budget, profile, plate, precheck: pre, skeletons, rejections };
 }
@@ -617,6 +633,21 @@ export function solveSkeleton(
     runPartitions(pf.partitions.filter((x) => !seenP.has(x.id)), 1);
   }
 
+  // Konzept Schritt 3 (benannte Abweichung): the hard-pinned anchored passes found nothing – a field's pinned type does
+  // not fit. Retry the anchored partitioning once with type deviations allowed (anchorDeviate): the DP keeps the walls
+  // within ±tol and the pinned type wherever feasible, and only changes the type of an otherwise-impossible field. Each
+  // such change is reported per field (toPartition → ANCHOR_TYPE_DEVIATION, carried into the variant trace).
+  if (!aborted && anchor && candidates.length === 0) {
+    const pd = partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, anchor, anchorDeviate: true });
+    rejections.push(...pd.rejections);
+    const seenD = new Set(pd.partitions.map((x) => x.id));
+    runPartitions(pd.partitions, 1);
+    if (!options.mixStrict && candidates.length === 0) {
+      const pdf = partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, freeTypes: true, anchor, anchorDeviate: true });
+      runPartitions(pdf.partitions.filter((x) => !seenD.has(x.id)), 1);
+    }
+  }
+
   // no partition could be assembled: partition again without the slot × type combinations that had no layout (at most
   // twice; e.g. G4 with lift cores – a 4 Zi beside the wider core fails, the same slot as 3 Zi derives)
   for (let round = 0; round < BAN_ROUNDS && !aborted && candidates.length === 0 && failedSlots.size > 0; round++) {
@@ -748,7 +779,34 @@ export interface GenerateSyncOptions {
 /** Reference runner: one thread, same results as the worker pool. */
 export function generateSync(input: GenInput, init: WorkerInitData, opts: GenerateSyncOptions = {}): GenResult {
   // Lockerungsleiter (core/relax): no run ends without a result while a low-priority parameter can still be relaxed
-  return withRelaxation(input, (i) => generateOnce(i, init, opts));
+  const r = withRelaxation(input, (i) => generateOnce(i, init, opts));
+  // Konzept Schritt 1 (Rückfall auf freie Suche, nicht verhandelbar): only AFTER the relaxation ladder has been exhausted
+  // on the anchored input (so legitimate anchored/exploration variants are never pre-empted) and it still has no variant
+  // (precheck passed ⇒ a free result is possible), re-run WITHOUT the anchored division and return those, marked. The
+  // result is never empty solely because anchoredDivision was set, and the free search is itself relaxed if it needs to be.
+  if (input.anchoredDivision && r.precheck.ok && r.variants.length === 0) {
+    const free = withRelaxation({ ...input, anchoredDivision: undefined }, (i) => generateOnce(i, init, opts));
+    if (free.variants.length > 0) return markAnchorFallback(free, 'Grundgerüst/Teilung oder Grundrisse der Felder auch nach Lockerung nicht lösbar');
+  }
+  return r;
+}
+
+/**
+ * Konzept Schritt 1 (Rückfall auf freie Suche, nicht verhandelbar): a result reached WITH an anchored division never has
+ * fewer variants than the free search would. When anchoring yields none – skeleton synthesis, precheck or partitions
+ * failing under the division – the free-search variants are returned and marked (rejection 'ANCHOR-FALLBACK' + a trace
+ * step per variant) so the caller sees that anchoring did not take. The result is never empty solely because
+ * anchoredDivision was set.
+ */
+export function markAnchorFallback(free: GenResult, reason_de: string): GenResult {
+  const msg = `Verankerte Teilung ohne Ergebnis – freie Suche als Rückfall: ${reason_de}`;
+  const step = trace('fallback', 'ANCHOR_FALLBACK', msg, ['Schritt 1']);
+  return {
+    ...free,
+    rejections: aggregateRejections([...free.rejections, rejection('fallback', 'anchoredDivision', 'ANCHOR-FALLBACK', msg, { measured: free.variants.length })]),
+    variants: free.variants.map((v) => ({ ...v, trace: [...v.trace, step], flags: { ...v.flags } })),
+    profile: { ...free.profile, warnings_de: [...free.profile.warnings_de, msg] },
+  };
 }
 
 function generateOnce(input: GenInput, init: WorkerInitData, opts: GenerateSyncOptions = {}): GenResult {
