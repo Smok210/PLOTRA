@@ -1010,25 +1010,53 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
           if (Math.abs(x - (st.len - st.endFace)) < 1e-3 && (si < strips.length - 1 || input.endGable)) return stripPoint(st, st.len, y);
           return null;
         };
-        // Trennwand bis ans Treppenhaus führen (Nutzer 11.11.2026): ein Ende, das nicht an einer Fassade liegt und
-        // dicht vor einer Kernkante endet, wird entlang der Wandrichtung auf die Kernkante verlängert (sonst Lücke
-        // von einer Schachtwand); nur in Laufrichtung der Wand, sonst entstünde eine Diagonale
+        // Trennwand bis an den Treppenhaus-Knoten führen (Nutzer 11.11.2026): ein Ende, das nicht an einer Fassade
+        // liegt und dicht vor dem Kern endet, bekommt einen rechtwinkligen Verbinder – erst gerade auf die nahe
+        // Kernkante, dann an der Kante entlang bis zur Kernmitte. So laufen in der vereinfachten 3D-Darstellung alle
+        // Trennlinien eines Kerns auf denselben Knoten zu und treffen sich, statt die Kernaußenkontur an drei
+        // verschiedenen Stellen zu berühren. Nie den Endpunkt verschieben (ergäbe eine Diagonale); nie quer vor den
+        // Kern laufen (dort liegt der Eingang) – deshalb an der Kante entlang, nicht auf der Wand-Mittellinie.
         const reach = cfg.shaftWallThickness + cfg.unitSeparatingWallThickness + 1e-3;
-        const vertical = Math.abs(e.ax - e.bx) < 1e-3;
-        const toCore = (x: number, y: number): V => {
+        const coreExtra = (x: number, y: number): V[] => {
           for (const c of layout.cores) {
             if (c.strip !== st) continue;
-            if (vertical) {
-              if (x >= c.x0 - reach && x <= c.x1 + reach) for (const cy of [c.y0, c.y1]) { const d = Math.abs(y - cy); if (d > 1e-3 && d <= reach) return stripPoint(st, x, cy); }
-            } else if (y >= c.y0 - reach && y <= c.y1 + reach) for (const cx of [c.x0, c.x1]) { const d = Math.abs(x - cx); if (d > 1e-3 && d <= reach) return stripPoint(st, cx, y); }
+            const ccx = (c.x0 + c.x1) / 2;
+            const ccy = (c.y0 + c.y1) / 2;
+            // auf die nahe y-Kante (Ober-/Unterkante), dann an ihr entlang zur Kernmitte-x
+            if (x >= c.x0 - 1e-3 && x <= c.x1 + 1e-3)
+              for (const cy of [c.y0, c.y1]) {
+                const d = Math.abs(y - cy);
+                if (d > 1e-3 && d <= reach) {
+                  const out: V[] = [stripPoint(st, x, cy)];
+                  if (Math.abs(x - ccx) > 1e-3) out.push(stripPoint(st, ccx, cy));
+                  return out;
+                }
+              }
+            // auf die nahe x-Kante (Seitenkante), dann an ihr entlang zur Kernmitte-y
+            if (y >= c.y0 - 1e-3 && y <= c.y1 + 1e-3)
+              for (const cx of [c.x0, c.x1]) {
+                const d = Math.abs(x - cx);
+                if (d > 1e-3 && d <= reach) {
+                  const out: V[] = [stripPoint(st, cx, y)];
+                  if (Math.abs(y - ccy) > 1e-3) out.push(stripPoint(st, cx, ccy));
+                  return out;
+                }
+              }
           }
-          return stripPoint(st, x, y);
+          return [];
         };
         const A = outer(e.ax, e.ay);
         const B = outer(e.bx, e.by);
-        const a = A ?? toCore(e.ax, e.ay);
-        const b = B ?? toCore(e.bx, e.by);
-        const pl = [...(A ? [a.x, a.y, z0] : []), a.x, a.y, z1, b.x, b.y, z1, ...(B ? [b.x, b.y, z0] : [])];
+        const a = A ?? stripPoint(st, e.ax, e.ay);
+        const b = B ?? stripPoint(st, e.bx, e.by);
+        const extraA = A ? [] : coreExtra(e.ax, e.ay);
+        const extraB = B ? [] : coreExtra(e.bx, e.by);
+        const pl: number[] = [];
+        if (A) pl.push(a.x, a.y, z0);
+        for (const q of [...extraA].reverse()) pl.push(q.x, q.y, z1); // Kern-Verbinder vor dem a-Ende (umgekehrt: läuft auf a zu)
+        pl.push(a.x, a.y, z1, b.x, b.y, z1);
+        for (const q of extraB) pl.push(q.x, q.y, z1); // Kern-Verbinder nach dem b-Ende
+        if (B) pl.push(b.x, b.y, z0);
         unitWallLines.push(pl.map((v) => round(v)));
       }
     }
