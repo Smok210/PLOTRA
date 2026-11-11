@@ -422,7 +422,7 @@ const generateZone: ToolSpec<typeof generateInput> = {
   name: 'generate_zone',
   kind: 'write',
   description:
-    'Generate buildings (with unit plans) on a generative zone or site, replacing the unlocked buildings on it. All settings come from this call – nothing is taken over from earlier generations of the zone. Required: target FAR/GFZ (from the user; a GFA target ÷ zone area) and parking. Optional: average floors min/max (default 5–12), max height, typologies (default all), roof (default flat), Abstandsflächen (default on), a high point (Hochpunkt) with exact floors and compass direction. Returns every building and section with floors and position (compass direction from the site centre) plus generator messages (e.g. a high point limited by the Abstandsflächen).',
+    'Generate buildings (with unit plans) on a generative zone or site, replacing the unlocked buildings on it. All settings come from this call – nothing is taken over from earlier generations of the zone. Required: target FAR/GFZ (from the user; a GFA target ÷ zone area) and parking. Optional: average floors min/max (default 5–12), max height, typologies (default all), roof (default flat), Abstandsflächen (default on), a high point (Hochpunkt) with exact floors and compass direction. Returns every building and section with floors and position (compass direction from the site centre) plus generator messages (e.g. a high point exceeding the Abstandsflächen – a note, not a failure).',
   input_schema: {
     type: 'object',
     properties: {
@@ -436,7 +436,7 @@ const generateZone: ToolSpec<typeof generateInput> = {
       setbacks: { type: 'boolean', description: 'Keep the Abstandsflächen (default true).' },
       highPoint: {
         type: 'object',
-        description: 'High point (Hochpunkt): one section gets exactly these floors, the others keep the floor range. direction = where in the zone (compass; N = up on the map).',
+        description: 'High point (Hochpunkt): one section gets exactly these floors (even if it exceeds the Abstandsflächen – then reported), the others keep the floor range. direction = where in the zone (compass; N = up on the map).',
         properties: {
           floors: { type: 'integer', description: 'Floors of the high point, 2–40.' },
           direction: { type: 'string', enum: [...DIRS] },

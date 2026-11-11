@@ -821,7 +821,10 @@ function generateZone(
     }
     const base0 = rules.enabled ? quickViolations() : 0;
     let found: { i: number; k: number; f: number } | null = null;
-    for (const c of top) {
+    // explicit storey count (user/agent): the Abstandsflächen are no exclusion criterion – the best-placed section gets
+    // exactly these storeys (only the max. height limits it); violations are reported afterwards (deviation possible)
+    if (inputs.accentFloors && top.length) found = { i: top[0].i, k: top[0].k, f: top[0].to };
+    for (const c of found ? [] : top) {
       const keep = blockFloors[c.i][c.k];
       let f = c.to;
       for (; f > keep + 1; f--) {
@@ -887,7 +890,10 @@ function generateZone(
         if (!bad.has(ids[i])) return;
         const fl = blockFloors[i];
         let k = -1;
-        for (let j = 0; j < fl.length; j++) if (fl[j] > best.floors[i] && (k < 0 || fl[j] > fl[k])) k = j;
+        for (let j = 0; j < fl.length; j++) {
+          if (inputs.accentFloors && accents.some((a) => a.i === i && a.k === j)) continue; // explicit high point stays
+          if (fl[j] > best.floors[i] && (k < 0 || fl[j] > fl[k])) k = j;
+        }
         if (k >= 0) {
           fl[k]--;
           changed = true;
@@ -900,9 +906,25 @@ function generateZone(
   if (accents.length && inputs.accentFloors) {
     // explicit high point: the other sections keep their storeys
     if (accents.some((a) => blockFloors[a.i][a.k] !== Math.round(inputs.accentFloors!)))
-      messages.push({ message: `High point with ${Math.max(...accents.map((a) => blockFloors[a.i][a.k]))} storeys instead of ${Math.round(inputs.accentFloors)} – limited by the Abstandsflächen or the max. height.` });
+      messages.push({ message: `High point with ${Math.max(...accents.map((a) => blockFloors[a.i][a.k]))} storeys instead of ${Math.round(inputs.accentFloors)} – limited by the max. height.` });
     else messages.push({ message: `High point with ${Math.round(inputs.accentFloors)} storeys.` });
     assembled = assembleAll();
+    if (rules.enabled) {
+      const over = checkSetbacks(
+        assembled
+          .map((a) => buildingSolid(a.building)!)
+          .filter(Boolean)
+          .map((x) => (joinedByGarage(inputs) ? { ...x, group: 'garage' } : x)),
+        plotW,
+        rules,
+        0.5,
+        existingW,
+      ).violations - enforcedRemaining;
+      if (over > 0)
+        messages.push({
+          message: `The high point exceeds the Abstandsflächen (${over} violation${over === 1 ? '' : 's'}) – not an exclusion criterion: a deviation (Abweichung, § 67 BauO) can be applied for; check_setbacks shows the details.`,
+        });
+    }
   } else if (accents.length) {
     // keep the floor area: lower the other sections (tallest first, not below the min. storeys) by the surplus over
     // the previous floor area – or over the target, if the high point helps to reach it
