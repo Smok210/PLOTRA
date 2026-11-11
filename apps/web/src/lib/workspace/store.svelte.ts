@@ -3,7 +3,7 @@
 import { previewCompute, warmupLocalEngine } from '../engine/localEngine';
 import { ContextBuildingsStore, type Command } from './contextBuildings.svelte';
 import { ParcelPicker, combineStreetHalves, orientedZoneFrame, streetHalfWidths, streetHalfWidthsFromRoads } from './parcels.svelte';
-import { basicFloors, createFromDraw } from './factory';
+import { basicFloors, createFromDraw, registerBuildingNumbering } from './factory';
 import type { JoinResult } from './joinBuildings';
 import { ContextTreesStore } from './contextTrees.svelte';
 import type { SceneLayers } from '../scene/layers/sceneLayers.svelte';
@@ -229,6 +229,7 @@ export class WorkspaceStore {
     this.contextBuildings = new ContextBuildingsStore(projectId, (cmd) => this.recordCommand(cmd), false);
     this.contextTrees = new ContextTreesStore(projectId, (cmd) => this.recordCommand(cmd));
     this.evaluationId = evaluationId;
+    registerBuildingNumbering((id) => this.objects.filter((o) => o.type === 'building').findIndex((o) => o.id === id) + 1);
   }
 
   // ---------------- Laden ----------------

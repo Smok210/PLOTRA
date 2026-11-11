@@ -23,7 +23,8 @@
   const building = $derived.by(() => {
     const s = ws.selected;
     if (s && s.type === 'building' && s.detailing.type === 'detailed') return s as BuildingObject;
-    return buildings.find((b) => b.id === plan.buildingId) ?? buildings[0];
+    // Nutzer 11.11.2026: mehrere Häuser – zuerst alle zeigen (Übersicht), ein Klick öffnet ein Haus
+    return buildings.find((b) => b.id === plan.buildingId) ?? (buildings.length === 1 ? buildings[0] : undefined);
   });
   $effect(() => {
     if (building && plan.buildingId !== building.id) {
@@ -31,7 +32,23 @@
       plan.unitKey = null;
     }
   });
-  const floors = $derived(building ? unitFloors(building) : []);
+  /** Übersicht aller Häuser (kein Haus gewählt) */
+  const overview = $derived(!building && buildings.length > 1);
+  function openHouse(id: string | null) {
+    plan.buildingId = id;
+    plan.unitKey = null;
+    if (ws.selectedId !== id) ws.selectedId = null;
+  }
+  const floors = $derived(building ? unitFloors(building) : [...new Set(buildings.flatMap((b) => unitFloors(b)))].sort((a, b) => a - b));
+  /** je Haus: Wohnungen und Fläche des gewählten Geschosses (Übersicht) */
+  const houseRows = $derived(
+    overview
+      ? buildings.map((b) => {
+          const f = extractFloor(b, plan.floor);
+          return { b, n: f?.units.length ?? 0, nia: (f?.units ?? []).reduce((s, u) => s + u.nia, 0) };
+        })
+      : []
+  );
   $effect(() => {
     if (floors.length && !floors.includes(plan.floor)) plan.floor = floors[Math.min(1, floors.length - 1)];
   });
@@ -78,7 +95,7 @@
   </div>
 {/snippet}
 
-{#if !building}
+{#if !buildings.length}
   <div class="empty">
     <div class="picto" aria-hidden="true"><Icon name="step-plans" size={44} strokeWidth={1.2} /></div>
     <p class="empty-title">{t('No unit division yet')}</p>
@@ -88,8 +105,9 @@
 {:else}
   {#if buildings.length > 1}
     <div class="chips" role="radiogroup" aria-label={t('Building')}>
+      <button role="radio" aria-checked={overview} class:on={overview} onclick={() => openHouse(null)}>{t('All houses')}</button>
       {#each buildings as b (b.id)}
-        <button role="radio" aria-checked={b.id === building.id} class:on={b.id === building.id} onclick={() => ((plan.buildingId = b.id), ws.selectedId === b.id || (ws.selectedId = null))}>{objectLabel(b)}</button>
+        <button role="radio" aria-checked={b.id === building?.id} class:on={b.id === building?.id} onclick={() => openHouse(b.id)}>{objectLabel(b)}</button>
       {/each}
     </div>
   {/if}
@@ -110,6 +128,27 @@
     <p class="hint">{t('This building has no apartments yet.')}</p>
   {/if}
 
+  {#if !building}
+  <div class="group">
+    <div class="row-head">
+      <span class="hk-group-title">{t('Houses')}</span>
+    </div>
+    <ul class="houses">
+      {#each houseRows as h (h.b.id)}
+        <li>
+          <button onclick={() => openHouse(h.b.id)}>
+            <Icon name="building" size={16} />
+            <span class="house-name">{objectLabel(h.b)}</span>
+            <span class="house-n"><span class="hk-num">{h.n}</span> {t('units')}</span>
+            <span class="house-a"><span class="hk-num">{formatNumber(h.nia, 0)}</span> <span class="hk-unit">m²</span></span>
+            <Icon name="chevron-right" size={14} />
+          </button>
+        </li>
+      {/each}
+    </ul>
+    <p class="hint">{t('Click a house – in the plan or here – to see its unit division and calculate floor plans.')}</p>
+  </div>
+  {:else}
   <DetailedPlansCard {building} projectId={ws.projectId} readOnly={ws.readOnly} {order} />
 
   <!-- unit division of this floor -->
@@ -185,6 +224,7 @@
       {@render soon('facade', t('Facade from floor plan'), t('Windows and balconies from the rooms back to the 3D model (LOD 300).'))}
     </Disclosure>
   </div>
+  {/if}
 {/if}
 
 <style>
@@ -216,6 +256,38 @@
     color: var(--ui-text-2);
     max-width: 30ch;
     margin-bottom: 10px;
+  }
+  .houses {
+    list-style: none;
+    margin: 0 0 8px;
+    padding: 0;
+    display: grid;
+    gap: 4px;
+  }
+  .houses button {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--ui-line);
+    border-radius: 8px;
+    color: var(--ui-text);
+    font-size: var(--ui-fs-2);
+    text-align: left;
+  }
+  .houses button:hover {
+    border-color: var(--ui-accent-line);
+    background: var(--ui-accent-soft);
+  }
+  .house-name {
+    font-weight: 600;
+    flex: 1;
+  }
+  .house-n,
+  .house-a {
+    color: var(--ui-text-2);
+    white-space: nowrap;
   }
   .chips,
   .floors {

@@ -8,7 +8,7 @@
   import IconButton from '../components/ui/IconButton.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { objectLabel } from '../lib/workspace/factory';
-  import { extractFloor, labelPoint, roomSchema, ringArea, type Ring } from '../lib/workspace/floorPlan';
+  import { extractFloor, labelPoint, roomSchema, ringArea, unitFloors, type Ring } from '../lib/workspace/floorPlan';
   import { plan } from '../lib/workspace/planState.svelte';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
   import { ZI_TO_UNIT } from '../lib/workspace/floorPlanDto';
@@ -24,6 +24,32 @@
   const building = $derived(ws.objects.find((o) => o.id === plan.buildingId && o.type === 'building') as BuildingObject | undefined);
   const fp = $derived(building ? extractFloor(building, plan.floor) : null);
   const order = $derived(ws.unitAreaSpans.map((a) => a.name));
+  // Übersicht aller Häuser (Nutzer 11.11.2026: mit drei Baukörpern irritiert ein einzelnes Haus) – genordet, in der
+  // echten Lage, je Haus das gewählte Geschoss (oder sein nächstes Wohngeschoss); ein Klick öffnet das Haus
+  const allBuildings = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && o.detailing.type === 'detailed'));
+  const overview = $derived(!building && allBuildings.length > 1);
+  type Tf = (x: number, y: number) => [number, number];
+  const houses = $derived.by(() => {
+    if (!overview) return [];
+    return allBuildings.map((b) => {
+      const fl = unitFloors(b);
+      const f = fl.includes(plan.floor) ? plan.floor : (fl[Math.min(1, fl.length - 1)] ?? 0);
+      const pos = b.transformation.position;
+      const r = rotationToRad(b.transformation.rotation);
+      const c = Math.cos(r), sn = Math.sin(r);
+      const tf: Tf = (x, y) => [x * c - y * sn + pos.x, -(x * sn + y * c + pos.y)];
+      const hf = extractFloor(b, f);
+      const busy = detailedPlans.running(b.id);
+      const det = !hf || !hf.units.length ? [] : busy ? detailedPlans.previews(b) : detailedPlans.selected(b);
+      return { b, fp: hf, tf, det, done: new Set(det.map((x) => x.blockIndex)) };
+    });
+  });
+  const dTf = (r: Ring, tf: Tf) => r.map(([x, y], i) => { const [X, Y] = tf(x, y); return `${i ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ') + 'Z';
+  function openHouse(id: string) {
+    plan.buildingId = id;
+    plan.unitKey = null;
+    if (ws.selectedId !== id) ws.selectedId = null;
+  }
   /** Berechnung der Grundrisse läuft für dieses Gebäude */
   const calculating = $derived(!!building && detailedPlans.running(building.id));
   const fpJob = $derived(building ? (detailedPlans.entries[building.id]?.job ?? null) : null);
@@ -43,7 +69,7 @@
   });
   const progress = $derived(fpJob?.progress ?? null);
   const fmtInt = (n: number) => formatNumber(n, 0);
-  const legendTypes = $derived(detailed.length ? [...new Set(detailed.flatMap((x) => x.variant.units.map((u) => ZI_TO_UNIT[u.unitType])))] : [...new Set((fp?.units ?? []).map((u) => u.type))]);
+  const legendTypes = $derived(overview ? [...new Set(houses.flatMap((h) => (h.det.length ? h.det.flatMap((x) => x.variant.units.map((u) => ZI_TO_UNIT[u.unitType])) : (h.fp?.units ?? []).map((u) => u.type))))] : detailed.length ? [...new Set(detailed.flatMap((x) => x.variant.units.map((u) => ZI_TO_UNIT[u.unitType])))] : [...new Set((fp?.units ?? []).map((u) => u.type))]);
 
   // plan rotated north-up: an outline edge runs horizontally, north at most 45° off up (planOrientation.ts)
   /** zoom factor of the sheet (1 = whole plan) */
@@ -72,6 +98,15 @@
   };
   const box = $derived.by(() => {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    if (overview) {
+      for (const h of houses)
+        for (const r of h.fp?.outline ?? [])
+          for (const [x, y] of r) {
+            const [X, Y] = h.tf(x, y);
+            minX = Math.min(minX, X); minY = Math.min(minY, Y); maxX = Math.max(maxX, X); maxY = Math.max(maxY, Y);
+          }
+      return { minX, minY, maxX, maxY };
+    }
     for (const r of [...(fp?.outline ?? []), ...(fp?.units.map((u) => u.ring) ?? []), ...(fp?.cores ?? [])])
       for (const [x, y] of r) {
         const [X, Y] = rot(x, y);
@@ -81,7 +116,7 @@
   });
   /** full sheet: plan plus margin and room for the scale bar */
   const base = $derived.by(() => {
-    if (!fp) return { x: 0, y: 0, w: 10, h: 10 };
+    if (!fp && !(overview && Number.isFinite(box.minX))) return { x: 0, y: 0, w: 10, h: 10 };
     const { minX, minY, maxX, maxY } = box;
     const pad = Math.max(maxX - minX, maxY - minY) * 0.05 + 1.5;
     return { x: minX - pad, y: minY - pad, w: maxX - minX + 2 * pad, h: maxY - minY + 2 * pad + 3 };
@@ -100,9 +135,10 @@
     zoom = 1;
     origin = null;
   }
-  // a different building starts with the whole plan again
+  // a different building (or the overview) starts with the whole plan again
   $effect(() => {
     void plan.buildingId;
+    void overview;
     fit();
   });
 
@@ -190,13 +226,13 @@
 
   /** north on the sheet: world north in building axes, then the sheet rotation (degrees, clockwise from up) */
   const north = $derived.by(() => {
-    if (!building) return 0;
+    if (!building || overview) return 0;
     const r = -rotationToRad(building.transformation.rotation);
     const [X, Y] = rot(-Math.sin(r), Math.cos(r));
     return (Math.atan2(X, -Y) * 180) / Math.PI;
   });
-  const scaleBar = $derived(fp ? { x: box.minX, y: box.maxY + 1.8 } : null);
-  const fs0 = $derived(fp ? Math.max(0.5, Math.min(1.2, (box.maxX - box.minX) / 36)) : 0.8);
+  const scaleBar = $derived(fp || overview ? { x: box.minX, y: box.maxY + 1.8 } : null);
+  const fs0 = $derived(overview ? Math.max(1.4, Math.min(5, Math.max(box.maxX - box.minX, box.maxY - box.minY) / 32)) : fp ? Math.max(0.5, Math.min(1.2, (box.maxX - box.minX) / 36)) : 0.8);
   /** lettering grows slower than the plan, so zooming in makes room for labels */
   const fs = $derived(fs0 / Math.pow(zoom, 0.6));
   /** width and height of a ring on the sheet */
@@ -235,16 +271,24 @@
   }
 </script>
 
-{#if fp && building}
+{#if (fp && building) || overview}
   <section class="sheet hk-float" class:with-panel={ws.panelOpen} class:with-inspector={!!ws.selected} aria-label={t('Floor plan')}>
     <header class="bar">
       <Icon name="step-plans" size={16} />
-      <span class="title">{objectLabel(building)}</span>
-      <span class="floor">{floorLabel(plan.floor)}</span>
-      <span class="mode mode-{mode}" class:busy={calculating}>
-        {#if calculating}<span class="pulse" aria-hidden="true"></span>{/if}
-        {mode === 'final' ? t('Floor plan') : mode === 'interim' ? t('Interim result') : t('Preview: unit outlines')}
-      </span>
+      {#if overview || !building}
+        <span class="title">{t('All houses')}</span>
+        <span class="floor">{floorLabel(plan.floor)}</span>
+      {:else}
+        {#if allBuildings.length > 1}
+          <button class="back" type="button" onclick={() => (plan.buildingId = null, (ws.selectedId = null))} title={t('All houses')}><Icon name="chevron-left" size={14} />{t('All houses')}</button>
+        {/if}
+        <span class="title">{objectLabel(building)}</span>
+        <span class="floor">{floorLabel(plan.floor)}</span>
+        <span class="mode mode-{mode}" class:busy={calculating}>
+          {#if calculating}<span class="pulse" aria-hidden="true"></span>{/if}
+          {mode === 'final' ? t('Floor plan') : mode === 'interim' ? t('Interim result') : t('Preview: unit outlines')}
+        </span>
+      {/if}
       <span class="spacer"></span>
       <span class="legend">
         {#each legendTypes as ty (ty)}
@@ -252,7 +296,7 @@
         {/each}
       </span>
       <IconButton size="small" icon="download" label={t('Export floor as SVG')} placement="bottom" onclick={exportSvg} />
-      <IconButton size="small" icon="cad" label={t('Export all floors as DXF (CAD)')} placement="bottom" onclick={exportDxf} />
+      {#if !overview}<IconButton size="small" icon="cad" label={t('Export all floors as DXF (CAD)')} placement="bottom" onclick={exportDxf} />{/if}
       <IconButton size="small" icon="cube" label={t('Show 3D model')} placement="bottom" onclick={() => plan.setSheet(false)} />
     </header>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -279,6 +323,37 @@
             <line x1="0" y1="0" x2="0" y2="0.6" stroke="#8a9a96" stroke-width="0.12" />
           </pattern>
         </defs>
+        {#if overview}
+          {#each houses as h (h.b.id)}
+            {#if h.fp}
+              {@const hfp = h.fp}
+              <!-- svelte-ignore a11y_click_events_have_key_events -->
+              <g class="house" role="button" tabindex="0" aria-label={objectLabel(h.b)} onclick={() => openHouse(h.b.id)} onkeydown={(e) => e.key === 'Enter' && openHouse(h.b.id)}>
+                <path d={hfp.outline.map((r) => dTf(r, h.tf)).join(' ')} fill="#ffffff" fill-rule="evenodd" stroke="#16332f" stroke-width="1.4" vector-effect="non-scaling-stroke" />
+                {#each hfp.units.filter((u) => !h.done.has(u.blockIndex)) as u (u.key)}
+                  <path d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill={unitTypeColor(u.type, order)} fill-opacity="0.3" stroke="#16332f" stroke-width="0.8" vector-effect="non-scaling-stroke" />
+                {/each}
+                {#if h.det.length}
+                  <DetailedPlanLayer items={h.det} tf={h.tf} fs={fs * 0.6} labels={false} {order} selectedKey={null} onselect={() => openHouse(h.b.id)} />
+                {:else}
+                  {#each hfp.cores as r, i (i)}
+                    <path d={dTf(r, h.tf)} fill="url(#core-hatch)" stroke="#16332f" stroke-width="1" vector-effect="non-scaling-stroke" />
+                  {/each}
+                {/if}
+                <path class="house-hit" d={hfp.outline.map((r) => dTf(r, h.tf)).join(' ')} fill="transparent" stroke="transparent" stroke-width="2" vector-effect="non-scaling-stroke" />
+              </g>
+            {/if}
+          {/each}
+          {#each houses as h (h.b.id)}
+            {#if h.fp?.outline[0]}
+              {@const c = h.tf(...labelPoint(h.fp.outline[0]))}
+              <g class="house-label" pointer-events="none">
+                <rect x={c[0] - fs * 2.6} y={c[1] - fs * 0.95} width={fs * 5.2} height={fs * 1.45} rx={fs * 0.35} fill="#16332f" fill-opacity="0.86" />
+                <text x={c[0]} y={c[1] + fs * 0.12} font-size={fs * 0.85} text-anchor="middle" fill="#ffffff" font-weight="600">{objectLabel(h.b)}</text>
+              </g>
+            {/if}
+          {/each}
+        {:else if fp}
         <!-- Wände weiß mit dunkler Kontur: ein Gebäudeumriss (Höfe als Löcher), Wohnungen mit Kontur darauf (Nutzer 11.11.2026) -->
         <path d={rp(fp.outline)} fill="#ffffff" fill-rule="evenodd" stroke="#16332f" stroke-width="1.6" vector-effect="non-scaling-stroke" />
         {#each zoned as { u, s } (u.key)}
@@ -316,6 +391,7 @@
           {#each fp.cores as r, i (i)}
             <path d={d(r)} fill="url(#core-hatch)" stroke="#16332f" stroke-width="1.2" vector-effect="non-scaling-stroke" />
           {/each}
+        {/if}
         {/if}
         {#if scaleBar}
           <g transform="translate({scaleBar.x} {scaleBar.y})">
@@ -361,7 +437,9 @@
       </div>
     </div>
     <footer class="note">
-      {#if mode === 'interim'}
+      {#if overview}
+        {t('All houses of the design, north up. Click a house to open its floor plans.')}
+      {:else if mode === 'interim'}
         {t('Interim result while calculating: the best variant found so far. Final variants follow when the calculation is done.')}
       {:else if detailed.length}
         {t('Detailed floor plan (standard floor): rooms, walls, doors and windows from the floor plan generator, checked against state building law.')}
@@ -384,6 +462,29 @@
     font-size: var(--ui-fs-1);
     font-weight: 600;
     white-space: nowrap;
+  }
+  .back {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px 8px 2px 4px;
+    border-radius: 999px;
+    border: 1px solid var(--ui-line);
+    color: var(--ui-text-2);
+    font-size: var(--ui-fs-1);
+    white-space: nowrap;
+  }
+  .back:hover {
+    border-color: var(--ui-accent-line);
+    color: var(--ui-accent-ink);
+  }
+  .house {
+    cursor: pointer;
+  }
+  .house:hover .house-hit,
+  .house:focus-visible .house-hit {
+    stroke: var(--ui-accent);
+    stroke-width: 3;
   }
   .mode-massing {
     color: var(--ui-text-2);

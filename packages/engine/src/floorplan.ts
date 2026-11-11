@@ -136,7 +136,10 @@ function stripPoint(s: Strip, x: number, y: number): V {
 function pushBox(mesh: Mesh, s: Strip, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): void {
   if (x1 - x0 < 1e-6 || y1 - y0 < 1e-6 || z1 - z0 < 1e-6) return;
   const base = mesh.positions.length / 3;
-  const corners = [stripPoint(s, x0, y0), stripPoint(s, x1, y0), stripPoint(s, x1, y1), stripPoint(s, x0, y1)];
+  // both ends sheared (a very short strip behind an obtuse corner): the start cut must not pass the end cut on either
+  // long side – else the box is a bow tie; that side then ends in a point (triangle)
+  const at0 = (y: number): V => (x0 + y * shearAt(s, x0) > x1 + y * shearAt(s, x1) ? stripPoint(s, x1, y) : stripPoint(s, x0, y));
+  const corners = [at0(y0), stripPoint(s, x1, y0), stripPoint(s, x1, y1), at0(y1)];
   for (const z of [z0, z1]) for (const c of corners) mesh.positions.push(round(c.x), round(c.y), round(z));
   const q = (a: number, b: number, c: number, d: number) => mesh.indices.push(base + a, base + b, base + c, base + a, base + c, base + d);
   q(3, 2, 1, 0); // bottom
@@ -584,7 +587,7 @@ export function shrinkTiles(tilesIn: Piece[][], wall: number, cores: readonly Co
   });
   // the stair wall runs round the whole core (corners included) and is exactly coreWall thick; a wall continuing it is a
   // bearing wall of the same thickness, flush with it (Nutzer 11.11.2026: „alle 25–30 cm“, keine Stummel)
-  return alignCoreWalls(perUnit, cores, coreWall).map((ps) => carveCoreWalls(ps, cores, coreWall).filter((p) => p.x1 - p.x0 > EPS && p.y1 - p.y0 > EPS));
+  return alignCoreWalls(perUnit, cores, coreWall, wall).map((ps) => carveCoreWalls(ps, cores, coreWall).filter((p) => p.x1 - p.x0 > EPS && p.y1 - p.y0 > EPS));
 }
 
 /**
@@ -592,7 +595,7 @@ export function shrinkTiles(tilesIn: Piece[][], wall: number, cores: readonly Co
  * coreWall from it over its whole side; a piece of another unit beside the core whose side lies on that wall line
  * (the wall continues the stair wall) is set to the core's edge line – the continuing wall is coreWall thick and flush.
  */
-function alignCoreWalls(units: Piece[][], cores: readonly Core[], coreWall: number): Piece[][] {
+function alignCoreWalls(units: Piece[][], cores: readonly Core[], coreWall: number, wall = 0): Piece[][] {
   if (coreWall <= 0 || !cores.length) return units;
   const out = units.map((ps) => ps.map((p) => ({ ...p })));
   type Side = 'x0' | 'x1' | 'y0' | 'y1';
@@ -641,8 +644,12 @@ function alignCoreWalls(units: Piece[][], cores: readonly Core[], coreWall: numb
             next.push(q);
             continue;
           }
-          const o0 = Math.max(a0, Math.min(...opposite.map((h) => h.a0)));
-          const o1 = Math.min(a1, Math.max(...opposite.map((h) => h.a1)));
+          // the separating wall at the end of the opposite piece belongs to the wall junction as well (else the piece
+          // keeps a stub of `wall` width under the junction – Nutzer 11.11.2026, 20-cm-Versatz)
+          const lo0 = Math.min(...opposite.map((h) => h.a0));
+          const hi1 = Math.max(...opposite.map((h) => h.a1));
+          const o0 = Math.max(a0, lo0 > a0 + EPS ? lo0 - wall : lo0);
+          const o1 = Math.min(a1, hi1 < a1 - EPS ? hi1 + wall : hi1);
           const seg = (x: number, y: number): Piece => (alongX ? { ...q, x0: x, x1: y } : { ...q, y0: x, y1: y });
           if (o0 - a0 > EPS) next.push(seg(a0, o0));
           if (a1 - o1 > EPS) next.push(seg(o1, a1));
@@ -722,19 +729,18 @@ export function joinCornerWalls(tiles: Piece[][], strips: Strip[], w: number, t:
         const fromA = ts.some((q) => q.strip === a);
         out[u] = out[u].map((q) => (q.strip === b && Math.abs(q.x0 - b.startFace) < 1e-3 && !fromA ? { ...q, x0: q.x0 - (t - coreWall) } : q));
         if (!fromA) return;
-        // a unit running through the corner (pieces in both strips): its next-strip piece lies on the core's wall line
-        // too – fill up to coreWall from the core inside strip a (else the stair wall is as thick as the outer wall)
+        // a unit running through the corner (pieces in both strips): its next-strip piece lies on the stair wall line
+        // too – fill up to coreWall from the face inside strip a along the whole joint (except where its own pieces of
+        // strip a are bridged below): the wall to the core and to the neighbour beside it is coreWall thick and flush
+        // (else outer-wall thick with a step – Nutzer 11.11.2026)
+        const own = ts.filter((p) => p.strip === a && (side > 0 ? Math.abs(p.y1 - face) < 1e-3 : Math.abs(p.y0 - face) < 1e-3)).map((p) => [p.x0, p.x1] as const);
         for (const q of ts) {
           if (q.strip !== b || Math.abs(q.x0 - b.startFace) > 1e-3) continue;
           const qx = [q.y0, q.y1].map((y) => toStripX(dot(sub(stripPoint(b, 0, y), a.origin), a.dir)));
-          for (const c of cores) {
-            if (c.strip !== a || Math.abs((side > 0 ? c.y1 : c.y0) - face) > 1e-3) continue;
-            const x0 = Math.max(lo, Math.min(...qx), c.x0 - coreWall);
-            const x1 = Math.min(hi, Math.max(...qx), c.x1 + coreWall);
-            if (x1 - x0 < EPS) continue;
-            const yc = face + side * coreWall;
-            out[u].push({ strip: a, x0, x1, y0: Math.min(yc, line), y1: Math.max(yc, line) });
-          }
+          let ranges: (readonly [number, number])[] = [[Math.max(lo, Math.min(...qx)), Math.min(hi, Math.max(...qx))]];
+          for (const [o0, o1] of own) ranges = ranges.flatMap(([r0, r1]) => [[r0, Math.min(r1, o0)], [Math.max(r0, o1), r1]] as const).filter(([r0, r1]) => r1 - r0 > EPS);
+          const yc = face + side * coreWall;
+          for (const [x0, x1] of ranges) if (x1 - x0 > 0.15) out[u].push({ strip: a, x0, x1, y0: Math.min(yc, line), y1: Math.max(yc, line) });
         }
       });
     }

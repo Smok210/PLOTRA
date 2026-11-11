@@ -401,6 +401,50 @@ describe('floor plan per block', () => {
     }
   });
 
+  it('no wall stub where a unit bridges round a separating wall next to the stair wall line (Nutzer 11.11.2026)', () => {
+    const p = planBlock({ centerline: [{ x: 0, y: 0 }, { x: 15.3, y: 0 }], width: 12, typologyId: 'AF3_a', units: ['1-bed', '1-bed', '1-bed'], numberOfFloors: 2, firstFloorHeight: 3, floorHeight: 3, floorFunctionIds: ['apartments', 'apartments'], startGable: true, endGable: true, blockIndex: 0, buildingId: 'b', cfg: DEFAULT_BLOCK_PLAN_CONFIG });
+    // unit 1: body beside the core, column at the end, thin bridges in between – the bridges start at the column's
+    // edge (x 11,4), not under the neighbour's separating wall (x 11,2 – a 0,2-m stub)
+    const m = p.meshDatas.find((d) => d.properties.type === 'apartment' && d.properties.floorIndex === 1 && d.properties.unitIndex === 1)!;
+    const pos = m.mesh.positions;
+    const boxes: { x0: number; y0: number; y1: number }[] = [];
+    for (let b = 0; b < pos.length / 3; b += 8) {
+      const xs = [0, 1, 2, 3].map((k) => pos[(b + k) * 3]);
+      const ys = [0, 1, 2, 3].map((k) => pos[(b + k) * 3 + 1]);
+      boxes.push({ x0: Math.min(...xs), y0: Math.min(...ys), y1: Math.max(...ys) });
+    }
+    const column = Math.min(...boxes.filter((q) => q.y1 > 5).map((q) => q.x0));
+    for (const q of boxes.filter((q) => q.y1 - q.y0 < 0.25)) expect(q.x0).toBeGreaterThanOrEqual(column - 1e-3);
+  });
+
+  it('corner block: the wall between the first arm and the second arm is never outer-wall thick (Nutzer 11.11.2026)', () => {
+    for (const flipped of [false, true]) {
+      const p = planBlock({ centerline: [{ x: 0, y: 0 }, { x: 11, y: 0 }, { x: 11, y: 9 }], width: 13, typologyId: 'AF3_c_corner', units: ['3-bed', '3-bed', '3-bed'], numberOfFloors: 2, firstFloorHeight: 3, floorHeight: 3, floorFunctionIds: ['apartments', 'apartments'], startGable: false, endGable: false, blockIndex: 0, buildingId: 'b', cfg: DEFAULT_BLOCK_PLAN_CONFIG, flipped });
+      // strip 0 runs along +x (world = strip coordinates): its side face lies at y = 6,0, the second arm starts at
+      // y = 6,5. Under every apartment box of the second arm the next box below (any unit) reaches y ≥ 6,2 – a
+      // separating wall (0,20) or the stair wall line (0,30), never the 0,50-m outer wall (old: unit beside the core)
+      const boxes: { x0: number; x1: number; y0: number; y1: number }[] = [];
+      for (const d of p.meshDatas.filter((x) => x.properties.type === 'apartment' && x.properties.floorIndex === 1)) {
+        const pos = d.mesh.positions;
+        for (let b = 0; b < pos.length / 3; b += 8) {
+          const xs = [0, 1, 2, 3].map((k) => pos[(b + k) * 3]);
+          const ys = [0, 1, 2, 3].map((k) => pos[(b + k) * 3 + 1]);
+          boxes.push({ x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) });
+        }
+      }
+      let checked = 0;
+      for (const top of boxes.filter((q) => Math.abs(q.y0 - 6.5) < 1e-3)) {
+        for (let x = top.x0 + 0.25; x < top.x1 - 0.25; x += 0.5) {
+          const below = boxes.filter((q) => q.x0 <= x && q.x1 >= x && q.y1 <= 6.5 + 1e-3 && q.y0 < 6.5 - 1e-3);
+          if (!below.length) continue; // a vertical wall or the core below
+          checked++;
+          expect(Math.max(...below.map((q) => q.y1)), `x ${x.toFixed(2)} ${flipped ? 'gespiegelt' : ''}`).toBeGreaterThanOrEqual(6.2 - 1e-3);
+        }
+      }
+      expect(checked).toBeGreaterThan(5);
+    }
+  });
+
   it('oblique corner (84°): cross walls stay square to their facade, only the strip ends follow the cut (Nutzer 11.11.2026)', () => {
     const deg = 84;
     for (const turn of [1, -1]) {

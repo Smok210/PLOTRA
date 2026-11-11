@@ -88,10 +88,21 @@ function nextName(base: string, existing: PlotraObject[], type: string, sub?: st
   return `${base} ${n}`;
 }
 
+/** number of a building in the scenario (1, 2, …) – registered by the workspace store (reactive there) */
+let buildingNumber: (id: string) => number = () => 0;
+export function registerBuildingNumbering(fn: (id: string) => number): void {
+  buildingNumber = fn;
+}
+
 export function objectLabel(o: PlotraObject): string {
   switch (o.type) {
-    case 'building':
-      return o.detailing.type === 'detailed' ? t('Detailed building') : t('Building');
+    case 'building': {
+      // Nutzer 11.11.2026: „Haus 1“, „Haus 2“ … statt „Detailliertes Gebäude“ (gleichnamig bei mehreren Gebäuden)
+      const name = String((o.properties as Record<string, unknown>)?.name ?? '').trim();
+      if (name) return name;
+      const n = buildingNumber(o.id);
+      return n > 0 ? `${t('House')} ${n}` : t('Building');
+    }
     case 'zone':
       return String(o.properties.name ?? t(ZONE_LABEL[o.properties.type]));
     case 'parking':

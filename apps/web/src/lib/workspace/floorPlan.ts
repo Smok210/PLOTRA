@@ -38,7 +38,6 @@ interface MD {
   properties: { type: string; floorIndex: number; unitIndex: number; blockIndex: number; unitTypeName?: string | null; netInternalArea: number; grossFloorArea: number };
   mesh: { positions: number[]; indices: number[] };
 }
-const key = (x: number, y: number) => `${Math.round(x * 50)},${Math.round(y * 50)}`;
 
 /** bottom face triangles (all three vertices at the mesh's lowest z) projected to XY */
 function bottomTriangles(positions: number[], indices: number[]): P[][] {
@@ -52,13 +51,23 @@ function bottomTriangles(positions: number[], indices: number[]): P[][] {
   return out;
 }
 
-/** outer boundary loops of a triangle set (edges used once), collinear points removed */
+/** T-junction tolerance (m): the engine rounds to mm – a vertex this close to an edge lies on it */
+const T_EPS = 0.004;
+const mmKey = (p: P) => `${Math.round(p[0] * 1000)},${Math.round(p[1] * 1000)}`;
+
+/**
+ * Outer boundary loops of a triangle set, collinear points removed.
+ * Directed edges: every triangle is turned counter-clockwise, an edge inside the set occurs once in each direction
+ * and cancels – the diagonal of a box face as well as the seam between two touching boxes. Edges are split at
+ * T-junctions first (an L-shaped unit has corners on the edge of the neighbouring box; Nutzer 11.11.2026: eine
+ * Wohnung = ein Umriss). Undirected counting split the diagonals of thin boxes (wall bridges of 0,1–0,2 m) at nearby
+ * corners as well, a real boundary edge then counted three times and vanished – the outline fell apart or jumped
+ * diagonally (Nutzer 11.11.2026 „zerschnittene Wohnungen“). Where two parts only touch at a corner, the walk takes
+ * the sharpest left turn, so every loop stays simple.
+ */
 export function boundaryRings(tris: P[][]): Ring[] {
-  // T-Stöße: Eine Wohnung aus mehreren Rechtecken (z. B. L-Form) hat Ecken, die auf der Kante des Nachbarrechtecks
-  // liegen. Kanten werden an solchen Punkten geteilt, sonst bleiben innere Teilstücke als „Rand“ übrig und der
-  // Umriss zerfällt in mehrere Schleifen (Nutzer 11.11.2026: eine Wohnung = ein Umriss).
   const verts = new Map<string, P>();
-  for (const t of tris) for (const p of t) verts.set(key(...p), p);
+  for (const t of tris) for (const p of t) if (!verts.has(mmKey(p))) verts.set(mmKey(p), p);
   const vlist = [...verts.values()];
   const split = (a: P, b: P): P[] => {
     const dx = b[0] - a[0], dy = b[1] - a[1];
@@ -69,58 +78,75 @@ export function boundaryRings(tris: P[][]): Ring[] {
       const t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2;
       if (t <= 1e-6 || t >= 1 - 1e-6) continue;
       const qx = a[0] + t * dx, qy = a[1] + t * dy;
-      if (Math.hypot(p[0] - qx, p[1] - qy) < EPS) inner.push({ t, p });
+      if (Math.hypot(p[0] - qx, p[1] - qy) < T_EPS) inner.push({ t, p });
     }
     inner.sort((x, y) => x.t - y.t);
     return [a, ...inner.map((x) => x.p), b];
   };
-  const count = new Map<string, { a: P; b: P; n: number }>();
-  for (const t of tris)
+  // net count per undirected segment: +1 for a→b (a < b by key), −1 for b→a
+  const net = new Map<string, { a: P; b: P; n: number }>();
+  for (const t0 of tris) {
+    const area2 = (t0[1][0] - t0[0][0]) * (t0[2][1] - t0[0][1]) - (t0[1][1] - t0[0][1]) * (t0[2][0] - t0[0][0]);
+    if (Math.abs(area2) < 1e-9) continue;
+    const t = area2 > 0 ? t0 : [t0[0], t0[2], t0[1]];
     for (let i = 0; i < 3; i++) {
       const pts = split(t[i], t[(i + 1) % 3]);
       for (let j = 0; j + 1 < pts.length; j++) {
-        const a = pts[j];
-        const b = pts[j + 1];
-        const ka = key(...a);
-        const kb = key(...b);
+        const ka = mmKey(pts[j]);
+        const kb = mmKey(pts[j + 1]);
         if (ka === kb) continue;
-        const k = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
-        const e = count.get(k);
-        if (e) e.n++;
-        else count.set(k, { a, b, n: 1 });
+        const fwd = ka < kb;
+        const k = fwd ? `${ka}|${kb}` : `${kb}|${ka}`;
+        const e = net.get(k) ?? net.set(k, { a: verts.get(fwd ? ka : kb)!, b: verts.get(fwd ? kb : ka)!, n: 0 }).get(k)!;
+        e.n += fwd ? 1 : -1;
       }
     }
-  const next = new Map<string, P[]>();
-  for (const { a, b, n } of count.values()) {
-    if (n !== 1) continue;
-    (next.get(key(...a)) ?? next.set(key(...a), []).get(key(...a))!).push(b);
-    (next.get(key(...b)) ?? next.set(key(...b), []).get(key(...b))!).push(a);
   }
-  const used = new Set<string>();
+  // directed boundary edges (interior on the left)
+  const out = new Map<string, P[]>();
+  let left = 0;
+  for (const { a, b, n } of net.values()) {
+    if (n === 0) continue;
+    const [p, q] = n > 0 ? [a, b] : [b, a];
+    (out.get(mmKey(p)) ?? out.set(mmKey(p), []).get(mmKey(p))!).push(q);
+    left++;
+  }
   const rings: Ring[] = [];
-  for (const [start, nbs] of next) {
-    if (!nbs.length) continue;
-    const ek = (p: string, q: string) => (p < q ? `${p}|${q}` : `${q}|${p}`);
-    let cur = start;
-    let first = nbs.find((n) => !used.has(ek(start, key(...n))));
-    if (!first) continue;
-    const ring: P[] = [];
-    let p = first;
-    const startP = (() => {
-      const [x, y] = start.split(',').map((v) => Number(v) / 50);
-      return [x, y] as P;
-    })();
-    ring.push(startP);
-    used.add(ek(cur, key(...p)));
-    let guard = 0;
-    while (key(...p) !== start && guard++ < 10000) {
-      ring.push(p);
-      const kp = key(...p);
-      const cand = (next.get(kp) ?? []).find((n) => !used.has(ek(kp, key(...n))));
-      if (!cand) break;
-      used.add(ek(kp, key(...cand)));
-      cur = kp;
-      p = cand;
+  const take = (from: P, to: P) => {
+    const l = out.get(mmKey(from))!;
+    l.splice(l.indexOf(to), 1);
+    left--;
+  };
+  let guard = 0;
+  while (left > 0 && guard++ < 100000) {
+    const startK = [...out.keys()].find((k) => out.get(k)!.length > 0);
+    if (!startK) break;
+    const start = verts.get(startK)!;
+    let prev = start;
+    let cur = out.get(startK)![0]!;
+    take(prev, cur);
+    const ring: P[] = [start];
+    let steps = 0;
+    while (mmKey(cur) !== startK && steps++ < 100000) {
+      ring.push(cur);
+      const cands = out.get(mmKey(cur)) ?? [];
+      if (!cands.length) break;
+      // sharpest left turn relative to the incoming direction
+      const din = Math.atan2(cur[1] - prev[1], cur[0] - prev[0]);
+      let best = cands[0]!;
+      let bestTurn = -Infinity;
+      for (const c of cands) {
+        let turn = Math.atan2(c[1] - cur[1], c[0] - cur[0]) - din;
+        while (turn <= -Math.PI) turn += 2 * Math.PI;
+        while (turn > Math.PI) turn -= 2 * Math.PI;
+        if (turn > bestTurn) {
+          bestTurn = turn;
+          best = c;
+        }
+      }
+      take(cur, best);
+      prev = cur;
+      cur = best;
     }
     if (ring.length >= 3) rings.push(simplify(ring));
   }

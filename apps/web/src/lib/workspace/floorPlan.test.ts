@@ -34,6 +34,38 @@ describe('floorPlan', () => {
     expect(rings[0]).toHaveLength(6);
   });
 
+  it('keeps one straight outline with thin wall bridges (Nutzer 11.11.2026: zerschnittene Wohnungen)', () => {
+    // the unit of a 15,3-m block (engine): body, two thin bridges (0,2 / 0,1 m), column – a corner of a bridge lies
+    // 11 mm off the diagonal of the other bridge; boxes triangulated in both windings as the engine meshes them
+    const box = (x0: number, y0: number, x1: number, y1: number, flip: boolean) => {
+      const [a, b, c, d] = rect(x0, y0, x1, y1);
+      return flip ? [[d, c, b], [d, b, a]] : [[a, b, c], [a, c, d]];
+    };
+    const tris = [
+      ...box(9.554, -5.5, 14.8, -0.6, true),
+      ...box(11.2, -0.6, 14.8, -0.4, true),
+      ...box(11.4, -0.4, 14.8, -0.3, false),
+      ...box(11.4, -0.3, 14.8, 5.5, true)
+    ] as [number, number][][];
+    const rings = boundaryRings(tris);
+    expect(rings).toHaveLength(1);
+    const area = (14.8 - 9.554) * 4.9 + 3.6 * 0.2 + 3.4 * 5.9;
+    expect(Math.abs(ringArea(rings[0]))).toBeCloseTo(area, 3);
+    // every edge axis-parallel – no diagonal across the unit
+    const r = rings[0];
+    for (let i = 0; i < r.length; i++) {
+      const [p, q] = [r[i], r[(i + 1) % r.length]];
+      expect(Math.min(Math.abs(q[0] - p[0]), Math.abs(q[1] - p[1]))).toBeLessThan(1e-9);
+    }
+  });
+
+  it('splits two parts touching only at a corner into two simple loops', () => {
+    const tris = [...[[[0, 0], [2, 0], [2, 2]], [[0, 0], [2, 2], [0, 2]]], ...[[[2, 2], [4, 2], [4, 4]], [[2, 2], [4, 4], [2, 4]]]] as [number, number][][];
+    const rings = boundaryRings(tris);
+    expect(rings).toHaveLength(2);
+    for (const r of rings) expect(Math.abs(ringArea(r))).toBeCloseTo(4, 6);
+  });
+
   it('zones a one-sided 2-bed unit: rooms on the facade, bath and hall at the core', () => {
     // unit 12 m along the facade (y = 0), 7 m deep; core behind it at y > 7
     const unit: PlanUnit = { key: '0:0', blockIndex: 0, unitIndex: 0, type: '2-bed', nia: 84, gfa: 90, ring: rect(0, 0, 12, 7), rings: [rect(0, 0, 12, 7)], tris: [] };
