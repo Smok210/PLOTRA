@@ -187,18 +187,18 @@ export function surfacesGeometry(surfaces: { pts: { x: number; y: number; z: num
 }
 
 /**
- * Contact shadow: a soft ring on the ground around a footprint, dark at the wall and fading outwards – gives the
- * buildings plasticity (Nutzer 11.11.2026: weicher/diffuser wie in der Referenz). A wide, gentle gradient (≈ 2,5 m)
- * instead of the former narrow 0,9-m ring. Vertex colours with alpha.
+ * Contact shadow: a soft ring on the ground around a footprint, darkest at the wall and fading outwards – gives the
+ * buildings plasticity. Two bands (dark near the wall, then a gentle tail) over ≈ 1,4 m: softer than the former hard
+ * 0,9-m ring, but tight enough that the building does not look as if it floats (Nutzer 11.11.2026: zu groß → schwebt).
+ * Vertex colours with alpha.
  */
-export function contactShadowGeometry(polys: Point2[][], width = 2.5, alpha = 0.5, y = 0.04): THREE.BufferGeometry | null {
+export function contactShadowGeometry(polys: Point2[][], width = 1.4, alpha = 0.5, y = 0.04): THREE.BufferGeometry | null {
   const pos: number[] = [];
   const col: number[] = [];
-  for (const raw of polys) {
-    if (raw.length < 3) continue;
-    const P = isClockwise(raw) ? [...raw].reverse() : raw; // CCW → outward = right-hand normal
-    const n = P.length;
-    const out = P.map((p, i) => {
+  // offset a ring outward by `d` (miter-joined); negative keeps it inside (courtyard side)
+  const ringAt = (P: Point2[], d: number) =>
+    P.map((p, i) => {
+      const n = P.length;
       const a = P[(i - 1 + n) % n];
       const b = P[(i + 1) % n];
       const n1 = { x: p.y - a.y, y: -(p.x - a.x) };
@@ -211,22 +211,33 @@ export function contactShadowGeometry(polys: Point2[][], width = 2.5, alpha = 0.
       nx /= ln;
       ny /= ln;
       const miter = 1 / Math.max(0.5, nx * (n1.x / l1) + ny * (n1.y / l1));
-      return { x: p.x + nx * width * miter, y: p.y + ny * width * miter };
+      return { x: p.x + nx * d * miter, y: p.y + ny * d * miter };
     });
-    for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n;
-      const quad = [
-        [P[i], alpha],
-        [out[i], 0],
-        [out[j], 0],
-        [P[j], alpha]
-      ] as [Point2, number][];
-      for (const k of [0, 1, 2, 0, 2, 3]) {
-        const [q, a] = quad[k];
-        pos.push(q.x, y, -q.y);
-        col.push(0.1, 0.09, 0.08, a);
+  for (const raw of polys) {
+    if (raw.length < 3) continue;
+    const P = isClockwise(raw) ? [...raw].reverse() : raw; // CCW → outward = right-hand normal
+    const n = P.length;
+    // 0,45·width darkest band, then the tail to width → a soft, concentrated foot shadow
+    const mid = ringAt(P, width * 0.45);
+    const out = ringAt(P, width);
+    const band = (A: Point2[], aA: number, B: Point2[], aB: number) => {
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        const quad = [
+          [A[i], aA],
+          [B[i], aB],
+          [B[j], aB],
+          [A[j], aA]
+        ] as [Point2, number][];
+        for (const k of [0, 1, 2, 0, 2, 3]) {
+          const [q, a] = quad[k];
+          pos.push(q.x, y, -q.y);
+          col.push(0.1, 0.09, 0.08, a);
+        }
       }
-    }
+    };
+    band(P, alpha, mid, alpha * 0.5);
+    band(mid, alpha * 0.5, out, 0);
   }
   if (!pos.length) return null;
   const g = new THREE.BufferGeometry();
