@@ -162,6 +162,7 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
       centerline,
       width: spec.width,
       typologyId,
+      variantId,
       units,
       numberOfFloors: floors,
       firstFloorHeight: spec.firstFloorHeight,
@@ -193,6 +194,7 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
       floorFunctionIds,
       roof: bs.roof ?? { type: 'flat' },
       ...(bs.covered?.length ? { coveredSides: bs.covered } : {}),
+      ...(plan.teilung ? { teilung: plan.teilung } : {}),
     });
   });
   const building: Building = {

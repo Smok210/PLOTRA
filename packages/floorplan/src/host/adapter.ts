@@ -8,6 +8,7 @@
  */
 import type { FacadeTag, FacadeTagInput, FundingId, GenInput, MixTarget, Polygon, StateId, UnitTypeKey, Vec2 } from '@/model';
 import { GRID_MM, MODEL_SCHEMA_VERSION } from '@/model';
+import { teilungToAnchored, type Teilung } from './teilung';
 
 /** Punkt in Metern (gebäudelokal, x Ost, y Nord bei Gebäudedrehung 0). */
 export interface PtM { x: number; y: number }
@@ -29,6 +30,11 @@ export interface BlockGeometry {
   sideTags?: { right?: FacadeTag[]; left?: FacadeTag[] };
   /** Gebäudedrehung in Grad gegen den Uhrzeigersinn (Building.transformation.rotation), Standard 0 */
   buildingRotationDeg?: number;
+  /**
+   * Verankerte Teilung des Blocks (Konzept Schritt 2a), gebäude-lokale Meter. Ist sie gesetzt, erzeugt der Adapter
+   * daraus {@link GenInput.fixedCores} + {@link GenInput.anchoredDivision}; fehlt sie, sucht der Generator wie bisher frei.
+   */
+  teilung?: Teilung;
 }
 
 /** Engine-Wohnungstypen → Zimmerzahl des Generators (Studio = 1 Zi, n-bed = n+1 Zi). */
@@ -243,13 +249,19 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
     ...(project.safetyMs ? { budgetOverride: { safetyMs: project.safetyMs } } : {}),
   };
   const frame: BlockFrame = { origin: { ...cl[0]! }, ex, ey, shift: { x: minX, y: minY }, ...(cuts.length ? { cuts } : {}) };
+  // verankerte Teilung des Baukörpers: Kerne + Felder je Feldtyp an den Generator durchreichen (sonst freie Suche)
+  if (block.teilung) {
+    const { fixedCores, anchoredDivision } = teilungToAnchored(block.teilung, frame);
+    if (fixedCores.length) input.fixedCores = fixedCores;
+    if (anchoredDivision.fields.length) input.anchoredDivision = anchoredDivision;
+  }
   return { ok: true, input, frame, outlineM: outer.map((p) => planToBuilding(p, frame)), approximated: oblique };
 }
 
 /** Minimale Form eines Engine-Gebäudes (Building mit detailing 'detailed'), unabhängig vom Engine-Paket. */
 export interface EngineBuildingLike {
   footprint: { type: string; width?: number };
-  detailing: { type: string; blocks?: { centerline: PtM[]; numberOfFloors: number; firstFloorHeight: number; floorHeight: number; typologyId?: string }[] };
+  detailing: { type: string; blocks?: { centerline: PtM[]; numberOfFloors: number; firstFloorHeight: number; floorHeight: number; typologyId?: string; teilung?: Teilung }[] };
   transformation?: { rotation?: number };
 }
 
@@ -271,6 +283,7 @@ export function blocksOfBuilding(b: EngineBuildingLike): BlockGeometry[] {
     floorHeight: bl.floorHeight,
     partyEnds: { start: touches(ends[i]![0], i), end: touches(ends[i]![1], i) },
     buildingRotationDeg: b.transformation?.rotation ?? 0,
+    ...(bl.teilung ? { teilung: bl.teilung } : {}),
   }));
 }
 
@@ -307,14 +320,15 @@ export function splitObliqueCorners(block: BlockGeometry, all = false): BlockGeo
     const eIn = dot(sub(inner, p), dIn); // ≤ 0: Teilstück endet vor dem Knick
     const eOut = dot(sub(inner, p), dOut); // ≥ 0: nächstes beginnt nach dem Knick
     const end = { x: p.x + dIn.x * eIn, y: p.y + dIn.y * eIn };
-    parts.push({ ...block, centerline: [...pts, end], partyEnds: { start: startParty, end: true } });
+    // Teilung gilt für den ganzen Block; an schiefen Ecken geteilte Teilstücke tragen sie nicht (eigener Rahmen je Stück)
+    parts.push({ ...block, teilung: undefined, centerline: [...pts, end], partyEnds: { start: startParty, end: true } });
     start = { x: p.x + dOut.x * eOut, y: p.y + dOut.y * eOut };
     pts = [start];
     startParty = true;
   }
   if (!parts.length) return [block];
   pts.push(cl[cl.length - 1]!);
-  parts.push({ ...block, centerline: pts, partyEnds: { start: startParty, end: block.partyEnds?.end ?? false } });
+  parts.push({ ...block, teilung: undefined, centerline: pts, partyEnds: { start: startParty, end: block.partyEnds?.end ?? false } });
   // Teilstücke unter 6 m Länge tragen keinen Grundriss und bleiben frei
   return parts.filter((b) => len(sub(b.centerline[b.centerline.length - 1]!, b.centerline[0]!)) >= 6);
 }
