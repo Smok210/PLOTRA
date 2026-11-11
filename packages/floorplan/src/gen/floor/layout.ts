@@ -271,6 +271,13 @@ export function buildLayout(sk: Skeleton, plate: PlateContext, P: ProfileView): 
         steps.push(...betweenCornerSteps(f, typology, lo, hi, minW));
         continue;
       }
+      // short end arm at one Eckkern: one through-unit entered from that core
+      if (lo || hi) {
+        const one = betweenCornerSteps(f, typology, (lo ?? hi)!, (lo ?? hi)!, minW);
+        const spec = (lo ? one[0]! : one[1]!).spec;
+        steps.push({ type: 'one', spec: { ...spec, axisWall: false }, walls: [f.u1], start: f.u0 });
+        continue;
+      }
     }
     const jointIds = f.id.split('+').slice(1);
     const jointRects = jointIds.map((j) => plate.joints.find((x) => x.id === j)?.rect).filter((r): r is Rect => !!r);

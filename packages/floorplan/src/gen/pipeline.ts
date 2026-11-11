@@ -322,7 +322,7 @@ function kNetDeviates(used: Record<string, number>, calibrated: Record<string, n
  * graph differs from its certified instance (GED ≠ 0) – that is a programming error, not a finding.
  */
 /** Retry rounds of the partitioning with failed slot × type combinations banned (solveSkeleton). */
-const BAN_ROUNDS = 4;
+const BAN_ROUNDS = 6;
 
 export function solveSkeleton(
   prep: PreparedGeneration, init: WorkerInitData, skeletonId: Id, caches: PipelineCaches, brake: SafetyBrake,

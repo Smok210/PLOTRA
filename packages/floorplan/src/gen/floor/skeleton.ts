@@ -948,7 +948,9 @@ function multiCornerSkeletons(env: ArmEnv): Skeleton[] {
       length -= R;
       endOpen = e.dir === 1 ? { ...endOpen, lo: false } : { ...endOpen, hi: false };
     }
-    const between = js.filter(({ j }) => j.armIds.includes(arm.id)).length >= 2;
+    const nJ = js.filter(({ j }) => j.armIds.includes(arm.id)).length;
+    // a short arm between two Eckkerne, or a short end arm at one Eckkern: no core of its own (Skizze U-Block)
+    const between = nJ >= 2 || (nJ === 1 && arm.length <= 2 * CORNER_RESERVE_MM);
     // Skizze U-Block: a short arm between two Eckkerne has no core of its own – its units are entered from the Eckkerne
     const noCore: ArmOption = {
       armId: arm.id, typology: 'Zweispaenner', cores: [], behind: 'splitBoth', side: 'lo', gallery: false, score: 0.6, unitsPerCore: [],

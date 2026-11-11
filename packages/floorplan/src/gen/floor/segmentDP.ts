@@ -42,8 +42,11 @@ export interface PartitionOptions { K: number; pass: 1 | 2; kNet?: Record<string
  * partitions held a 4 Zi beside the wider core that no pattern derives, the 3-Zi partition was never tried).
  */
 export function slotBanKey(t: UnitTypeKey, rects: readonly Rect[]): string {
+  // Form statt Lage (Nutzer 11.11.2026, U-Block): eine um eine Rasterweite verschobene Wand ergibt dieselbe, ebenso
+  // unableitbare Wohnung – gesperrt wird Typ × Zahl der Rechtecke × größte Abmessung (auf 0,5 m), nicht die exakte Lage
   const b = bboxOf([...rects]);
-  return `${t}|${b.x0},${b.y0},${b.x1},${b.y1}`;
+  const big = Math.round(Math.max(b.x1 - b.x0, b.y1 - b.y0) / 500);
+  return `${t}|${rects.length}|${big}`;
 }
 
 /** Default k_net = WoFlV / axis area per typology (architektur-generator §4.20: 143 m² ⇒ ≈ 115 m²). */

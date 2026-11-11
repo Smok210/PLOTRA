@@ -6,6 +6,7 @@
  * Der Umriss wird in diesem Rahmen achsparallel aufgebaut, auf das 125-mm-Raster gerundet und an (0, 0) verschoben.
  * `BlockFrame` bildet Generator-Koordinaten (Plan, mm) zurück auf gebäudelokale Meter ab.
  */
+import { rectifyBends, type SkewBend } from './skew';
 import type { FacadeTag, FacadeTagInput, FundingId, GenInput, MixTarget, Polygon, StateId, UnitTypeKey, Vec2 } from '@/model';
 import { GRID_MM, MODEL_SCHEMA_VERSION } from '@/model';
 
@@ -246,6 +247,117 @@ export function blocksOfBuilding(b: EngineBuildingLike): BlockGeometry[] {
   }));
 }
 
+/** Flügel: zusammenhängende Abschnitte eines Gebäudes, die gemeinsam gerechnet werden (Ecken im Ganzen). */
+export interface Wing {
+  geom: BlockGeometry;
+  /** Indizes der Engine-Abschnitte (Block.index) in Reihenfolge */
+  blocks: number[];
+}
+
+/**
+ * Nutzer 11.11.2026: Die Baukörper-Engine teilt ein Gebäude in kurze Abschnitte (Eckstücke mit 5-m-Stummeln). Der
+ * Generator rechnet besser im Ganzen: aufeinanderfolgende Abschnitte mit gleicher Geschosszahl und -höhe werden zu
+ * einem Flügel verbunden (Mittellinien aneinandergehängt). Ein geschlossener Ring (Blockrand) wird an den beiden
+ * Abschnittsgrenzen geteilt, die ihn in zwei möglichst gleich lange Flügel (U bzw. L) zerlegen.
+ */
+export function wingsOfBuilding(b: EngineBuildingLike): Wing[] {
+  const bs = blocksOfBuilding(b);
+  if (!bs.length) return [];
+  const first = (g: BlockGeometry) => g.centerline[0]!;
+  const last = (g: BlockGeometry) => g.centerline[g.centerline.length - 1]!;
+  const joins = (a: BlockGeometry, c: BlockGeometry) => len(sub(last(a), first(c))) <= 0.5;
+  const same = (a: BlockGeometry, c: BlockGeometry) =>
+    a.numberOfFloors === c.numberOfFloors && Math.abs(a.firstFloorHeight - c.firstFloorHeight) < 1e-6 && Math.abs(a.floorHeight - c.floorHeight) < 1e-6;
+  const chains: number[][] = [[0]];
+  for (let i = 1; i < bs.length; i++) {
+    const cur = chains[chains.length - 1]!;
+    if (joins(bs[i - 1]!, bs[i]!) && same(bs[i - 1]!, bs[i]!)) cur.push(i);
+    else chains.push([i]);
+  }
+  const closesRing = (ch: number[]) => ch.length > 2 && joins(bs[ch[ch.length - 1]!]!, bs[ch[0]!]!) && same(bs[ch[ch.length - 1]!]!, bs[ch[0]!]!);
+  // Ring aus einer Kette: an zwei Grenzen teilen
+  if (chains.length === 1 && closesRing(chains[0]!)) {
+    const ch = chains[0]!;
+    const L = ch.map((i) => polyLen(bs[i]!.centerline));
+    const total = L.reduce((t, x) => t + x, 0);
+    // Lage jeder Abschnittsgrenze auf dem Ring und Abstand zur nächsten Ecke: geschnitten wird möglichst mitten in den
+    // Seiten (Schenkel der beiden U lang genug für eigene Kerne), bei gleichem Abstand möglichst ausgewogen
+    const pos: number[] = [];
+    let acc = 0;
+    for (let k = 0; k < ch.length; k++) {
+      pos.push(acc);
+      acc += L[k]!;
+    }
+    const ring: PtM[] = [];
+    for (const k of ch) for (const q of bs[k]!.centerline) if (!ring.length || len(sub(ring[ring.length - 1]!, q)) > 0.5) ring.push(q);
+    const corners: number[] = [];
+    {
+      let a = 0;
+      for (let k = 1; k < ring.length; k++) {
+        const prev = ring[k - 1]!;
+        const cur = ring[k]!;
+        const next = ring[(k + 1) % ring.length]!;
+        a += len(sub(cur, prev));
+        const d1 = unit(sub(cur, prev));
+        const d2 = unit(sub(next, cur));
+        if (Math.abs(d1.x * d2.y - d1.y * d2.x) > 0.5) corners.push(a);
+      }
+      // Knick am Ringanfang (Ende → Anfang)
+      const d1 = unit(sub(ring[0]!, ring[ring.length - 1]!));
+      const d2 = unit(sub(ring[1]!, ring[0]!));
+      if (Math.abs(d1.x * d2.y - d1.y * d2.x) > 0.5) corners.push(0);
+    }
+    const toCorner = (p: number) => Math.min(...corners.map((c) => Math.min(Math.abs(p - c), total - Math.abs(p - c))), Infinity);
+    let best: [number, number] = [0, Math.floor(ch.length / 2)];
+    let bestScore = -Infinity;
+    for (let i = 0; i < ch.length; i++) {
+      for (let j = i + 2; j < ch.length + (i > 0 ? i - 1 : 0); j++) {
+        const jj = j % ch.length;
+        let l1 = 0;
+        for (let k = i; k !== jj; k = (k + 1) % ch.length) l1 += L[k]!;
+        const score = Math.min(toCorner(pos[i]!), toCorner(pos[jj]!)) + 0.1 * Math.min(l1, total - l1);
+        if (score > bestScore + 1e-6) {
+          bestScore = score;
+          best = [i, jj];
+        }
+      }
+    }
+    const [i, j] = best;
+    const seq = (from: number, to: number) => {
+      const out: number[] = [];
+      for (let k = from; k !== to; k = (k + 1) % ch.length) out.push(ch[k]!);
+      return out;
+    };
+    return [seq(i, j), seq(j, i)].map((idx) => ({ geom: mergeBlocks(idx.map((k) => bs[k]!), true, true), blocks: idx }));
+  }
+  // offene Kette, deren Ende an den Anfang der ersten anschließt (Ring, der von einem anderen Abschnitt unterbrochen wird)
+  if (chains.length > 1) {
+    const a = chains[chains.length - 1]!;
+    const c = chains[0]!;
+    if (joins(bs[a[a.length - 1]!]!, bs[c[0]!]!) && same(bs[a[a.length - 1]!]!, bs[c[0]!]!)) {
+      chains[0] = [...a, ...c];
+      chains.pop();
+    }
+  }
+  return chains.map((idx) => {
+    const parts = idx.map((k) => bs[k]!);
+    return { geom: mergeBlocks(parts, parts[0]!.partyEnds?.start ?? false, parts[parts.length - 1]!.partyEnds?.end ?? false), blocks: idx };
+  });
+}
+
+function polyLen(cl: PtM[]): number {
+  let l = 0;
+  for (let i = 1; i < cl.length; i++) l += len(sub(cl[i]!, cl[i - 1]!));
+  return l;
+}
+
+/** Abschnitte zu einem Block: Mittellinien aneinander (gemeinsame Punkte einmal), Enden als Trennwand je nach Lage */
+function mergeBlocks(parts: BlockGeometry[], startParty: boolean, endParty: boolean): BlockGeometry {
+  const cl: PtM[] = [];
+  for (const p of parts) for (const q of p.centerline) if (!cl.length || len(sub(cl[cl.length - 1]!, q)) > 0.5) cl.push({ ...q });
+  return { ...parts[0]!, centerline: simplify(cl), partyEnds: { start: startParty, end: endParty } };
+}
+
 /**
  * Teilt einen Block an schiefen Knicken (nicht rechtwinklig) in gerade Teilstücke, die sich an der inneren Ecke
  * berühren; der Keil an der Außenecke bleibt frei. Rechtwinklige Knicke bleiben im Teilstück (Winkel-Grundrisse).
@@ -292,7 +404,15 @@ export function splitObliqueCorners(block: BlockGeometry, all = false): BlockGeo
 }
 
 /** Block → ein oder mehrere Generator-Eingaben (schiefe Ecken geteilt, siehe splitObliqueCorners). */
-export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings): { ok: true; parts: Extract<AdapterResult, { ok: true }>[]; split: boolean } | { ok: false; reason_de: string } {
+export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings): { ok: true; parts: (Extract<AdapterResult, { ok: true }> & { skew?: SkewBend[] })[]; split: boolean; skewed?: boolean } | { ok: false; reason_de: string } {
+  // E5 (Nutzer 11.11.2026): leicht schiefe Knicke werden rechtwinklig gerechnet und danach zurückgedreht (Trapezwohnung)
+  if (project.splitCorners !== 'all') {
+    const r = rectifyBends(block);
+    if (r) {
+      const a = blockToGenInput(r.block, project);
+      if (a.ok) return { ok: true, parts: [{ ...a, skew: r.bends }], split: false, skewed: true };
+    }
+  }
   const pieces = splitObliqueCorners(block, project.splitCorners === 'all');
   const parts: Extract<AdapterResult, { ok: true }>[] = [];
   for (const b of pieces) {
