@@ -314,7 +314,7 @@
                           <svg width="26" height="16" viewBox="0 0 26 16" aria-hidden="true">
                             {#if k === 'site'}<rect x="1.5" y="1.5" width="23" height="13" fill="none" stroke={PLAN_COLORS.site} stroke-width="2" stroke-dasharray="8 3 2 3" />
                             {:else if k === 'zone'}<rect x="1.5" y="1.5" width="23" height="13" fill={PLAN_COLORS.zone} fill-opacity="0.07" stroke={PLAN_COLORS.zone} stroke-width="1.4" stroke-dasharray="4 3" />
-                            {:else if k === 'building'}<rect x="1" y="1" width="24" height="14" fill={PLAN_COLORS.building} stroke={PLAN_COLORS.buildingLine} stroke-width="1.4" /><text x="13" y="12" font-size="10" font-weight="600" fill="#fff" text-anchor="middle" font-family="DM Sans, sans-serif">IV</text>
+                            {:else if k === 'building'}<rect x="1" y="1" width="24" height="14" fill={PLAN_COLORS.building} stroke={PLAN_COLORS.buildingLine} stroke-width="1.4" /><text x="13" y="12" font-size="10" font-weight="600" fill="#fff" text-anchor="middle" font-family="DM Sans Variable, DM Sans, sans-serif">IV</text>
                             {:else if k === 'parking'}<rect x="1" y="1" width="24" height="14" fill={PLAN_COLORS.parking} stroke={PLAN_COLORS.parkingLine} stroke-width="1" />
                             {:else}<rect x="0" y="0" width="26" height="16" fill={PLAN_COLORS[k]} />{/if}
                           </svg>{l}

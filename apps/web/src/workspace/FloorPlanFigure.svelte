@@ -86,7 +86,7 @@
 </script>
 
 {#if fp}
-  <svg class="fig" viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={title ?? t('Floor plan')} font-family="DM Sans, Helvetica, Arial, sans-serif">
+  <svg class="fig" viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={title ?? t('Floor plan')} font-family="DM Sans Variable, DM Sans, Helvetica, Arial, sans-serif">
     <defs>
       <pattern id="hatch-{uid}" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
         <rect width="0.6" height="0.6" fill="#dde5e1" />

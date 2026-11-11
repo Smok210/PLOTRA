@@ -263,7 +263,7 @@
       ondblclick={(e) => (zoom > 1 ? fit() : zoomAt(2.5, e.clientX, e.clientY))}
       onkeydown={onKey}
     >
-      <svg bind:this={svgEl} viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={t('Floor plan')} font-family="DM Sans, sans-serif">
+      <svg bind:this={svgEl} viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={t('Floor plan')} font-family="DM Sans Variable, DM Sans, sans-serif">
         <defs>
           <pattern id="core-hatch" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width="0.6" height="0.6" fill="#dde5e1" />

@@ -25,11 +25,8 @@ function walk(node, path) {
 }
 walk(tokens, []);
 
-const FONT_OVERRIDE = {
-  // Borna-Schriftdateien sind nicht verfügbar → DM Sans als Fallback vorne.
-  'font.family.brand': '"DM Sans", Avenir, Helvetica, Arial, sans-serif',
-  'font.family.sans': '"DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'
-};
+// Schriften kommen aus tokens.json (DM Sans Variable / DM Mono, selbst ausgeliefert über @fontsource)
+const FONT_OVERRIDE = {};
 
 function resolve(value, depth = 0) {
   if (typeof value === 'string') {
