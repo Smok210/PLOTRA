@@ -12,14 +12,14 @@
  */
 import type {
   Candidate, DecisionPath, DeriveResult, DetailedFloor, FloorAssembly, FloorGraph, FloorPlan, GenInput, GenResult, GenStats, Id,
-  LibraryCertification, PreparedGeneration, ProjectOptions, Rejection, ResolvedProfileData, ShaftPlan, Skeleton, SkeletonJobResult, SlotPartition,
+  LibraryCertification, PreparedGeneration, ProjectOptions, Rejection, ResolvedProfileData, ShaftPlan, Skeleton, SkeletonJobResult, SlotContext, SlotPartition,
   TraceStep, Typology, Unit, UnitGraphs, UnitMetrics, Variant, WorkerInitData,
 } from '@/model';
 import {
   InvariantError, aggregateRejections, byKey, hash64Hex, hashHex, m2, makeId, rejection, resolveBudget, resolveProjectOptions, shaftSeated,
   roundScore, safetyBrake, stableSortBy, trace, withRelaxation, type SafetyBrake,
 } from '@/core';
-import { areaMm2, bboxOf, fluchtNearMisses, invertT, partyWallLines } from '@/geom';
+import { applyD4Rect, applyD4Side, areaMm2, bboxOf, fluchtNearMisses, invertT, partyWallLines } from '@/geom';
 import { evaluateRules, profileView, resolveProfile, resolveProfileForInput } from '@/rules';
 import { attachUnitGraphs, buildFloorGraph, certifyLibrary, escapeDistances } from '@/graph';
 import {
@@ -398,6 +398,12 @@ export function solveSkeleton(
           stats.derivations += result.derivations.length;
           stats.fallbackDerivations += result.derivations.filter((d) => d.synthesizer === 'generic' || d.synthesizer === 'search').length;
           derived.push({ ctx: c, result });
+          // DIAG (temporary): the whole floor of a slot without a derivation
+          const dumpF = (globalThis as { __failedFloor?: unknown[] }).__failedFloor;
+          if (dumpF && !result.derivations.length) {
+            const fl = (x: SlotContext) => ({ id: x.slotId, unitType: x.unitType, kind: x.kind, target: x.targetArea, box: applyD4Rect(x.toFloor, x.box), voids: x.voids.map((v) => applyD4Rect(x.toFloor, v)), entry: x.entry, daySide: applyD4Side(x.toFloor.d4, x.daySide), toFloor: x.toFloor });
+            dumpF.push({ part: (globalThis as { __part?: number }).__part ?? 0, failed: c.slotId, key: c.cacheKey, slots: ctxs.map(fl), cores: sk.cores.map((k) => ({ rect: k.rect, landing: k.landing, kind: k.baustein.kind ?? '' })), circ: sk.circulation.map((k) => ({ kind: k.kind, rect: k.rect })), outline: plate.outlineLocal, inner: plate.innerLocal, rot: plate.frameRotationDeg, origin: plate.frameOrigin, typologyByArm: sk.typologyByArm });
+          }
           if (!result.derivations.length) failed = true;
         }
         // Bürovorgabe 02.11.2026 (Tageslichtbad mit eigenem Schacht): provisional layouts (OWN_SHAFT, the bath waits for a

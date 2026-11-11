@@ -181,6 +181,9 @@ export function deriveUnit(ctx: SlotContext, lib: readonly UnitPattern[], cert: 
     }
   }
   cache.set(key, res);
+  // DIAG (temporary): collect slot contexts without a derivation
+  const dump = (globalThis as { __failedCtx?: unknown[] }).__failedCtx;
+  if (dump && !res.derivations.length) dump.push({ ctx, rejections: res.rejections.slice(0, 12) });
   return res;
 }
 
