@@ -2,6 +2,7 @@
  * Public types of @plotra/engine.
  * All coordinates are local metres ({x,y}) relative to Evaluation.referencePoint.
  */
+import type { Teilung } from './floorplan.js';
 
 export interface Point2 {
   x: number;
@@ -64,6 +65,8 @@ export interface Block {
    * end of the centreline, y0 = right, y1 = left of it.
    */
   coveredSides?: { side: 'x0' | 'x1' | 'y0' | 'y1'; floors: number }[];
+  /** verankerte Teilung des Blocks (Konzept Schritt 2a): Kerne + Felder + Typ je Feld, gebäude-lokale Meter */
+  teilung?: Teilung;
 }
 
 export type MeshType = 'block-volume' | 'staircase' | 'commercial' | 'apartment' | 'GFA' | 'GIA' | 'NIA';

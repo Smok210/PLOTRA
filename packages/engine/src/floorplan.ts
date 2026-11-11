@@ -34,10 +34,47 @@ interface Slot {
 
 interface Piece extends Slot {}
 
+/**
+ * Verankerte Teilung eines Blocks (Konzept Schritt 2a), gebäude-lokale Meter. Die Engine schreibt die von ihr
+ * berechnete Teilung – Treppenkerne, Felder je Einheit und Typ je Feld – als eine gespeicherte Wahrheit; der
+ * Engine↔Generator-Adapter rechnet sie in {@link GenInput.anchoredDivision} + {@link GenInput.fixedCores} um.
+ */
+export interface TeilungPt { x: number; y: number }
+export interface TeilungCore {
+  id: string;
+  /** Kern-Rechteck als Polygon (gegen den Uhrzeigersinn), gebäude-lokale Meter */
+  rect: TeilungPt[];
+  kind: 'stair' | 'stair+lift';
+}
+export interface TeilungField {
+  id: string;
+  /** Kern, den dieses Feld erschließt (nächstgelegener Kern) */
+  coreId: string;
+  /** Engine-Wohnungstyp (Studio | 1-bed | … | 4-bed) */
+  unitType: UnitType;
+  /** eine oder mehrere Kacheln des Feldes (gebäude-lokale Meter) */
+  rects: TeilungPt[][];
+  /** nominale Zielgröße des Typs, m² */
+  nominalAreaM2: number;
+}
+export interface Teilung {
+  schema: typeof TEILUNG_SCHEMA;
+  /** bei jeder inhaltlichen Änderung der Teilung-Ableitung erhöhen (fließt in den Cache-Schlüssel) */
+  revision: number;
+  cores: TeilungCore[];
+  fields: TeilungField[];
+  typologyId: string;
+  variantId: string;
+}
+export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
+export const TEILUNG_REVISION = 1;
+
 export interface PlanBlockInput {
   centerline: V[];
   width: number;
   typologyId: string;
+  /** Provenienz der Teilung (Family-Variante); Standard '1' */
+  variantId?: string;
   units: UnitType[];
   numberOfFloors: number;
   firstFloorHeight: number;
@@ -68,6 +105,8 @@ export interface PlanBlockResult {
   height: number;
   /** cores and unshrunk unit tiles (strip coordinates) – for access checks */
   layout: BlockLayout;
+  /** verankerte Teilung (Kerne + Felder + Typ je Feld) in gebäude-lokalen Metern; fehlt bei generischen Blöcken */
+  teilung?: Teilung;
 }
 
 export function blockHeight(floors: number, firstFloorHeight: number, floorHeight: number): number {
@@ -195,6 +234,49 @@ interface BlockLayout {
   /** apartment pieces with the separating/shaft walls subtracted (shrunk), per unit – the analytical geometry
    * (areas, wall thicknesses); the display meshes may extend to the facade (Mittellinien-Modell) */
   apt?: Piece[][];
+}
+
+/** Rechteck in Strip-Koordinaten → Polygon in gebäude-lokalen Metern (4 Ecken gegen den Uhrzeigersinn). */
+function rectToBuilding(strip: Strip, x0: number, x1: number, y0: number, y1: number): TeilungPt[] {
+  const c = [stripPoint(strip, x0, y0), stripPoint(strip, x1, y0), stripPoint(strip, x1, y1), stripPoint(strip, x0, y1)];
+  return c.map((p) => ({ x: round(p.x), y: round(p.y) }));
+}
+
+const centroidOf = (poly: TeilungPt[]): TeilungPt => {
+  const n = poly.length || 1;
+  return { x: poly.reduce((s, p) => s + p.x, 0) / n, y: poly.reduce((s, p) => s + p.y, 0) / n };
+};
+
+/**
+ * Baut die {@link Teilung} aus dem (bereits gespiegelten) {@link BlockLayout}: Kerne und Felder werden über
+ * {@link stripPoint} aus Strip- in gebäude-lokale Meter überführt, der Typ je Feld kommt aus `unitTypes`. Jedes Feld
+ * wird dem nächstgelegenen Kern zugeordnet (coreId). Gibt `null`, wenn keine Felder/Typen vorliegen (generischer Block).
+ */
+export function buildTeilung(layout: BlockLayout, unitTypes: UnitType[], typologyId: string, variantId: string): Teilung | null {
+  if (!unitTypes.length || unitTypes.length !== layout.tiles.length) return null;
+  const cores: TeilungCore[] = layout.cores.map((c, i) => ({ id: `c${i}`, rect: rectToBuilding(c.strip, c.x0, c.x1, c.y0, c.y1), kind: 'stair+lift' }));
+  const coreCentroids = cores.map((c) => centroidOf(c.rect));
+  const nearestCore = (fieldCenter: TeilungPt): string => {
+    if (!cores.length) return '';
+    let best = 0;
+    let bestD = Infinity;
+    coreCentroids.forEach((cc, i) => {
+      const d = (cc.x - fieldCenter.x) ** 2 + (cc.y - fieldCenter.y) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    });
+    return cores[best].id;
+  };
+  const fields: TeilungField[] = layout.tiles.map((tiles, i) => {
+    const rects = tiles.map((p) => rectToBuilding(p.strip, p.x0, p.x1, p.y0, p.y1));
+    const all = rects.flat();
+    const center = all.length ? centroidOf(all) : { x: 0, y: 0 };
+    const unitType = unitTypes[i];
+    return { id: `f${i}`, coreId: nearestCore(center), unitType, rects, nominalAreaM2: UNIT_SIZES[unitType].nominal };
+  });
+  return { schema: TEILUNG_SCHEMA, revision: TEILUNG_REVISION, cores, fields, typologyId, variantId };
 }
 
 /** Narrowest usable leg (strip of an end unit at the opposite facade) and the width a narrow one is widened to (m). */
@@ -961,6 +1043,8 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   const allTiles = layout.tiles.flat();
   const aptTiles = joinCornerWalls(shrinkTiles(layout.tiles, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness), strips, w, t, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness);
   layout.apt = aptTiles; // geschrumpfte Wohnungsgeometrie (Kennzahlen/Wandprüfungen) – unabhängig von der Darstellung
+  // verankerte Teilung: Kerne + Felder + Typ je Feld (gebäude-lokale Meter) aus demselben Layout wie die Meshes
+  const teilung = generic ? null : buildTeilung(layout, unitTypes, input.typologyId, input.variantId ?? '1');
   const wallEdges = generic ? [] : unitWallEdges(layout.tiles);
   // Point house storeys next to a lower wing (covered sides) – their own plan (two units with free facades)
   const coveredAt = (f: number) => new Set((point ? input.covered ?? [] : []).filter((c) => f < c.floors).map((c) => c.side));
@@ -1193,5 +1277,6 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
     units,
     height: H,
     layout,
+    ...(teilung ? { teilung } : {}),
   };
 }
