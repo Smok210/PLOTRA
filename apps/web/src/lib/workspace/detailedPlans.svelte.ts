@@ -68,6 +68,19 @@ class DetailedPlans {
     return out;
   }
 
+  /** vorläufige beste Variante je Block, solange gerechnet wird (Zwischenstand des Generators) */
+  previews(b: BuildingObject): { blockIndex: number; plan: FpPlan; variant: FpVariant }[] {
+    const e = this.entries[b.id];
+    if (!e?.job || !this.running(b.id) || e.signature !== buildingSignature(b)) return [];
+    const out: { blockIndex: number; plan: FpPlan; variant: FpVariant }[] = [];
+    for (const bl of e.job.blocks) {
+      const p = bl.plan ?? bl.preview ?? null;
+      const v = p?.variants[bl.plan ? (e.choice[bl.blockIndex] ?? 0) : 0];
+      if (p && v) out.push({ blockIndex: bl.blockIndex, plan: p, variant: v });
+    }
+    return out;
+  }
+
   choose(buildingId: string, blockIndex: number, variant: number) {
     const e = this.entries[buildingId];
     if (e) e.choice = { ...e.choice, [blockIndex]: variant };
@@ -106,7 +119,7 @@ class DetailedPlans {
     }
   }
 
-  /** Rückfall ohne Socket: alle 3 s nachsehen, solange der Auftrag läuft */
+  /** Rückfall ohne Socket (und für Zwischenstände): alle 3 s nachsehen, solange der Auftrag läuft */
   private poll(jobId: string) {
     const tick = () => {
       const e = Object.values(this.entries).find((x) => x.job?.id === jobId);
@@ -135,7 +148,13 @@ class DetailedPlans {
     on('floorPlanProgress', (p: { jobId: string; status: FpJob['status']; progress: FpJob['progress'] }) => {
       const bid = Object.keys(this.entries).find((k) => this.entries[k]?.job?.id === p?.jobId);
       const e = bid ? this.entries[bid] : undefined;
-      if (e?.job) e.job = { ...e.job, status: p.status, progress: p.progress };
+      if (!e?.job) return;
+      const before = e.job.progress;
+      e.job = { ...e.job, status: p.status, progress: p.progress };
+      // neuer Zwischenstand (bereits gefundene Varianten) oder nächster Abschnitt → sofort holen
+      const newRev = (p.progress?.previewRev ?? 0) > (before?.previewRev ?? 0);
+      const nextBlock = !!p.progress && !!before && p.progress.blockIndex !== before.blockIndex;
+      if (newRev || nextBlock) void this.refresh(p.jobId);
     });
     on('floorPlanReady', (p: { jobId: string }) => void this.refresh(p?.jobId));
   }

@@ -1318,5 +1318,18 @@
   "No floor plan was found for this building.": "Voor dit gebouw is geen plattegrond gevonden.",
   "Detailed floor plan (standard floor): rooms, walls, doors and windows from the floor plan generator, checked against state building law.": "Gedetailleerde plattegrond (standaardverdieping): ruimtes, wanden, deuren en ramen uit de plattegrondgenerator, getoetst aan het regionale bouwrecht.",
   "Oblique corner: planned as two straight arms, the wedge at the outer corner stays free.": "Schuine hoek: gepland als twee rechte vleugels, de wig aan de buitenhoek blijft vrij.",
-  "corner split": "hoek gesplitst"
+  "corner split": "hoek gesplitst",
+  "Interim result": "Tussenresultaat",
+  "Preview: unit outlines": "Voorbeeld: woningcontouren",
+  "Waiting for a free calculation slot …": "Wachten op een vrije rekenplek …",
+  "Calculating floor plans …": "Plattegronden worden berekend …",
+  "candidates checked": "kandidaten getoetst",
+  "variants found": "varianten gevonden",
+  "layouts explored": "opzetten onderzocht",
+  "Shown: the best variant so far. It can still change.": "Getoond: de beste variant tot nu toe. Die kan nog veranderen.",
+  "The first variants appear here as soon as they are found.": "De eerste varianten verschijnen hier zodra ze gevonden zijn.",
+  "Preview: only the unit outlines of the massing. Calculate detailed floor plans in the panel on the left.": "Voorbeeld: alleen de woningcontouren van het bouwvolume. Bereken gedetailleerde plattegronden in het paneel links.",
+  "Interim result while calculating: the best variant found so far. Final variants follow when the calculation is done.": "Tussenresultaat tijdens het berekenen: de beste variant tot nu toe. De definitieve varianten volgen als de berekening klaar is.",
+  "running": "looptijd",
+  "best so far": "beste tot nu toe"
 }

@@ -5,6 +5,7 @@
   import { unitTypeColor } from '../lib/scene/SceneView';
   import { formatNumber } from '../lib/util/math';
   import { rotationToRad } from '../lib/util/geo';
+  import { sheetAngle } from '../lib/workspace/planOrientation';
   import type { BuildingObject } from '../lib/types';
   import { t } from '../lib/i18n/index.svelte';
 
@@ -20,22 +21,8 @@
 
   const fp = $derived(extractFloor(building, floor));
   const zoned = $derived(fp ? fp.units.map((u) => ({ u, s: rooms ? roomSchema(u, fp) : null })) : []);
-  // longest outline edge runs horizontally
-  const ang = $derived.by(() => {
-    const r = fp?.outline[0] ?? fp?.units[0]?.ring;
-    if (!r) return 0;
-    let best = 0, a = 0;
-    for (let i = 0; i < r.length; i++) {
-      const p = r[i];
-      const q = r[(i + 1) % r.length];
-      const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
-      if (l > best) {
-        best = l;
-        a = Math.atan2(q[1] - p[1], q[0] - p[0]);
-      }
-    }
-    return a;
-  });
+  // north-up, an outline edge horizontal (planOrientation.ts)
+  const ang = $derived(building ? sheetAngle(fp?.outline[0] ?? fp?.units[0]?.ring, building.transformation.rotation) : 0);
   const rot = (x: number, y: number): [number, number] => {
     const c = Math.cos(-ang), s = Math.sin(-ang);
     return [x * c - y * s, -(x * s + y * c)];

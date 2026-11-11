@@ -4,7 +4,7 @@
   import { formatNumber } from '../lib/util/math';
   import { unitTypeColor } from '../lib/scene/SceneView';
   import { t } from '../lib/i18n/index.svelte';
-  import { ZI_TO_UNIT, type FpVariant, type PtM } from '../lib/workspace/floorPlanDto';
+  import { ZI_TO_UNIT, type FpDraw, type FpVariant, type PtM } from '../lib/workspace/floorPlanDto';
 
   interface Props {
     items: { blockIndex: number; variant: FpVariant }[];
@@ -12,11 +12,13 @@
     /** Schriftgröße in Planeinheiten */
     fs: number;
     labels: boolean;
+    /** Möblierung zeichnen */
+    furniture?: boolean;
     order: string[];
     selectedKey: string | null;
     onselect: (key: string | null) => void;
   }
-  let { items, tf, fs, labels, order, selectedKey, onselect }: Props = $props();
+  let { items, tf, fs, labels, furniture = true, order, selectedKey, onselect }: Props = $props();
 
   const P = (p: PtM) => tf(p.x, p.y);
   const d = (ring: PtM[]) => ring.map((p, i) => { const [X, Y] = P(p); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ') + 'Z';
@@ -56,18 +58,19 @@
   const CIRC = new Set(['DIELE', 'FLUR']);
   const roomFill = (type: string) => (WET.has(type) ? '#e6e0f4' : CIRC.has(type) ? '#f2f4f3' : type === 'ABSTELL' ? '#eceeed' : type === 'FREISITZ' ? 'none' : '#ffffff');
   const unitKey = (blockIndex: number, index: number) => `fp:${blockIndex}:${index}`;
+  const line = (pts: PtM[]) => pts.map((p, i) => { const [X, Y] = P(p); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ');
+  const DARK = new Set(['wallOuter', 'wallParty', 'wallCore']);
+  /** Zeichnung nach Ebenen (Reihenfolge = Zeichenreihenfolge) */
+  const layersOf = (dr: FpDraw[]) => ({
+    core: dr.filter((x) => x.s === 'core'),
+    furniture: dr.filter((x) => x.s === 'furniture'),
+    walls: dr.filter((x) => x.k === 'poly' && x.s.startsWith('wall')),
+    windows: dr.filter((x) => x.s === 'window'),
+    doors: dr.filter((x) => x.s === 'door' || x.s === 'doorSwing')
+  });
 
   /** Öffnung: weiße Lücke über der Wand (Breite = Wandstärke + Zugabe) */
   const gap = (a: PtM, b: PtM) => wallPath(a, b, 0.42);
-  /** Türaufschlag: Viertelkreis vom Band aus */
-  const doorArc = (a: PtM, b: PtM, hinge: 'a' | 'b') => {
-    const h = hinge === 'a' ? a : b, o = hinge === 'a' ? b : a;
-    const r = Math.hypot(o.x - h.x, o.y - h.y);
-    const ux = (o.x - h.x) / (r || 1), uy = (o.y - h.y) / (r || 1);
-    const leaf = { x: h.x - uy * r, y: h.y + ux * r };
-    const [H0, H1] = P(h), [O0, O1] = P(o), [L0, L1] = P(leaf);
-    return `M${H0} ${H1} L${L0} ${L1} A${r} ${r} 0 0 ${hinge === 'a' ? 0 : 1} ${O0} ${O1}`;
-  };
 </script>
 
 {#each items as { blockIndex, variant: v } (blockIndex)}
@@ -88,36 +91,59 @@
       </g>
     {/each}
 
-    <!-- Erschließung und Kerne -->
+    <!-- Erschließung -->
     {#each v.circulation as c, i (i)}
       <path d={d(c.polygon)} fill="#f2f4f3" stroke="none" />
     {/each}
-    {#each v.cores as c, i (i)}
-      <path d={d(c.stair)} fill="url(#core-hatch)" stroke="#16332f" stroke-width="0.8" vector-effect="non-scaling-stroke" />
-      {#if c.lift}<path d={d(c.lift)} fill="#dde5e1" stroke="#16332f" stroke-width="0.8" vector-effect="non-scaling-stroke" />{/if}
-    {/each}
-    {#each v.shafts as s, i (i)}
-      <path d={d(s)} fill="#16332f" fill-opacity="0.35" stroke="#16332f" stroke-width="0.6" vector-effect="non-scaling-stroke" />
-    {/each}
 
-    <!-- Wände -->
-    {#each v.walls as w, i (i)}
-      <path d={wallPath(w.a, w.b, w.thicknessM)} fill={HEAVY.has(w.kind) ? '#16332f' : '#5c706c'} stroke="none" />
-    {/each}
-
-    <!-- Fenster und Türen -->
-    {#each v.windows as w, i (i)}
-      {@const [a0, a1] = P(w.a)}
-      {@const [b0, b1] = P(w.b)}
-      <path d={gap(w.a, w.b)} fill="#ffffff" stroke="none" />
-      <line x1={a0} y1={a1} x2={b0} y2={b1} stroke="#16332f" stroke-width="0.9" vector-effect="non-scaling-stroke" />
-    {/each}
-    {#each v.doors as dr, i (i)}
-      <path d={gap(dr.a, dr.b)} fill="#ffffff" stroke="none" />
-      {#if dr.swing !== 'sliding'}
-        <path d={doorArc(dr.a, dr.b, dr.hinge)} fill="none" stroke="#5c706c" stroke-width="0.6" vector-effect="non-scaling-stroke" />
+    {#if v.drawing?.length}
+      {@const L = layersOf(v.drawing)}
+      <!-- Treppe (Läufe, Stufen, Podeste) und Aufzug (Kreuz) -->
+      {#each L.core as x, i (i)}
+        {#if x.k === 'poly'}
+          <path d={d(x.p)} fill="#ffffff" stroke="#16332f" stroke-width="0.6" vector-effect="non-scaling-stroke" />
+        {:else}
+          <path d={line(x.p)} fill="none" stroke="#16332f" stroke-width="0.45" vector-effect="non-scaling-stroke" />
+        {/if}
+      {/each}
+      {#if furniture}
+        {#each L.furniture as x, i (i)}
+          <path d={x.k === 'poly' ? d(x.p) : line(x.p)} fill="none" stroke="#9aa8a4" stroke-width="0.4" vector-effect="non-scaling-stroke" />
+        {/each}
       {/if}
-    {/each}
+      <!-- Wände mit Aussparungen für Türen und Fenster -->
+      {#each L.walls as x, i (i)}
+        <path d={d(x.p)} fill={DARK.has(x.s) ? '#16332f' : '#5c706c'} stroke={DARK.has(x.s) ? '#16332f' : '#5c706c'} stroke-width="0.3" vector-effect="non-scaling-stroke" />
+      {/each}
+      {#each L.windows as x, i (i)}
+        {#if x.k === 'poly'}
+          <path d={d(x.p)} fill="#ffffff" stroke="none" />
+        {:else}
+          <path d={line(x.p)} fill="none" stroke="#16332f" stroke-width="0.6" vector-effect="non-scaling-stroke" />
+        {/if}
+      {/each}
+      {#each L.doors as x, i (i)}
+        <path d={line(x.p)} fill="none" stroke={x.s === 'door' ? '#16332f' : '#5c706c'} stroke-width={x.s === 'door' ? 0.8 : 0.5} vector-effect="non-scaling-stroke" />
+      {/each}
+    {:else}
+      <!-- ältere Ergebnisse (vor DTO-Revision 3): vereinfachte Zeichnung -->
+      {#each v.cores as c, i (i)}
+        <path d={d(c.stair)} fill="url(#core-hatch)" stroke="#16332f" stroke-width="0.8" vector-effect="non-scaling-stroke" />
+        {#if c.lift}<path d={d(c.lift)} fill="#dde5e1" stroke="#16332f" stroke-width="0.8" vector-effect="non-scaling-stroke" />{/if}
+      {/each}
+      {#each v.walls as w, i (i)}
+        {#if w.kind !== 'shaft'}<path d={wallPath(w.a, w.b, w.thicknessM)} fill={HEAVY.has(w.kind) ? '#16332f' : '#5c706c'} stroke="none" />{/if}
+      {/each}
+      {#each v.windows as w, i (i)}
+        {@const [a0, a1] = P(w.a)}
+        {@const [b0, b1] = P(w.b)}
+        <path d={gap(w.a, w.b)} fill="#ffffff" stroke="none" />
+        <line x1={a0} y1={a1} x2={b0} y2={b1} stroke="#16332f" stroke-width="0.9" vector-effect="non-scaling-stroke" />
+      {/each}
+      {#each v.doors as dr, i (i)}
+        <path d={gap(dr.a, dr.b)} fill="#ffffff" stroke="none" />
+      {/each}
+    {/if}
 
     <!-- Beschriftung -->
     {#if labels}

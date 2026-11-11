@@ -17,37 +17,34 @@
   import { formatNumber } from '../lib/util/math';
   import type { BuildingObject } from '../lib/types';
   import { rotationToRad } from '../lib/util/geo';
+  import { sheetAngle } from '../lib/workspace/planOrientation';
   import { t } from '../lib/i18n/index.svelte';
 
   const ws = getWorkspace();
   const building = $derived(ws.objects.find((o) => o.id === plan.buildingId && o.type === 'building') as BuildingObject | undefined);
   const fp = $derived(building ? extractFloor(building, plan.floor) : null);
   const order = $derived(ws.unitAreaSpans.map((a) => a.name));
-  /** detaillierte Grundrisse (Server) für Wohngeschosse, sonst die schematische Zonierung */
-  const detailed = $derived(building && fp && fp.units.length ? detailedPlans.selected(building) : []);
-  const zoned = $derived(fp && !detailed.length ? fp.units.map((u) => ({ u, s: plan.layers.rooms ? roomSchema(u, fp) : null })) : []);
+  /** Berechnung der Grundrisse läuft für dieses Gebäude */
+  const calculating = $derived(!!building && detailedPlans.running(building.id));
+  const fpJob = $derived(building ? (detailedPlans.entries[building.id]?.job ?? null) : null);
+  /** detaillierte Grundrisse (Server); während der Berechnung die vorläufig beste Variante je Abschnitt */
+  const hasUnits = $derived(!!building && !!fp && fp.units.length > 0);
+  /** während der Berechnung: fertige Abschnitte + vorläufig beste Variante der laufenden; danach die gewählten */
+  const detailed = $derived(!hasUnits || !building ? [] : calculating ? detailedPlans.previews(building) : detailedPlans.selected(building));
+  /** Darstellung: 'final' (Ergebnis), 'interim' (Berechnung läuft), 'massing' (nur Umrisse) */
+  const mode = $derived(calculating ? (detailed.length ? 'interim' : 'massing') : detailed.length ? 'final' : 'massing');
+  /** Wohnungsumrisse aus dem Baukörper – allein als Vorschau (Nutzer 11.11.2026: keine Raumzonierung), unter einem
+   *  Ergebnis als Hintergrund für Abschnitte, die noch nichts haben */
+  const zoned = $derived(fp ? fp.units.map((u) => ({ u, s: null as ReturnType<typeof roomSchema> | null })) : []);
+  const progress = $derived(fpJob?.progress ?? null);
+  const fmtInt = (n: number) => formatNumber(n, 0);
   const legendTypes = $derived(detailed.length ? [...new Set(detailed.flatMap((x) => x.variant.units.map((u) => ZI_TO_UNIT[u.unitType])))] : [...new Set((fp?.units ?? []).map((u) => u.type))]);
 
-  // plan rotated so the longest outline edge runs horizontally (building-local axes are arbitrary)
+  // plan rotated north-up: an outline edge runs horizontally, north at most 45° off up (planOrientation.ts)
   /** zoom factor of the sheet (1 = whole plan) */
   let zoom = $state(1);
 
-  const ang = $derived.by(() => {
-    const r = fp?.outline[0] ?? fp?.units[0]?.ring;
-    if (!r) return 0;
-    let best = 0, a = 0;
-    for (let i = 0; i < r.length; i++) {
-      const p = r[i];
-      const q = r[(i + 1) % r.length];
-      const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
-      if (l > best) {
-        best = l;
-        a = Math.atan2(q[1] - p[1], q[0] - p[0]);
-      }
-    }
-    // keep within ±45° of the initial orientation family
-    return a;
-  });
+  const ang = $derived(building ? sheetAngle(fp?.outline[0] ?? fp?.units[0]?.ring, building.transformation.rotation) : 0);
   const rot = (x: number, y: number): [number, number] => {
     const c = Math.cos(-ang), s = Math.sin(-ang);
     return [x * c - y * s, -(x * s + y * c)];
@@ -236,6 +233,10 @@
       <Icon name="step-plans" size={16} />
       <span class="title">{objectLabel(building)}</span>
       <span class="floor">{floorLabel(plan.floor)}</span>
+      <span class="mode mode-{mode}" class:busy={calculating}>
+        {#if calculating}<span class="pulse" aria-hidden="true"></span>{/if}
+        {mode === 'final' ? t('Floor plan') : mode === 'interim' ? t('Interim result') : t('Preview: unit outlines')}
+      </span>
       <span class="spacer"></span>
       <span class="legend">
         {#each legendTypes as ty (ty)}
@@ -263,7 +264,7 @@
       ondblclick={(e) => (zoom > 1 ? fit() : zoomAt(2.5, e.clientX, e.clientY))}
       onkeydown={onKey}
     >
-      <svg bind:this={svgEl} viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={t('Floor plan')} font-family="DM Sans Variable, DM Sans, sans-serif">
+      <svg bind:this={svgEl} class:calculating viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={t('Floor plan')} font-family="DM Sans Variable, DM Sans, sans-serif">
         <defs>
           <pattern id="core-hatch" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width="0.6" height="0.6" fill="#dde5e1" />
@@ -275,7 +276,7 @@
         {/each}
         {#each zoned as { u, s } (u.key)}
           <g class="unit" class:sel={plan.unitKey === u.key} role="button" tabindex="0" aria-label={`${t(u.type)} ${formatNumber(u.nia, 0)} m²`} onclick={() => (plan.unitKey = plan.unitKey === u.key ? null : u.key)} onkeydown={(e) => e.key === 'Enter' && (plan.unitKey = u.key)}>
-            <path d={d(u.ring)} fill={unitTypeColor(u.type, order)} fill-opacity={s ? 0.18 : 0.42} stroke="none" />
+            <path d={d(u.ring)} fill={unitTypeColor(u.type, order)} fill-opacity={s ? 0.18 : 0.3} stroke="none" />
             {#if s}
               {#each s.rooms as rm, k (k)}
                 <path d={d(rm.ring)} fill={WET.has(rm.kind) ? '#e6e0f4' : rm.ok ? 'none' : '#fff4dc'} fill-opacity={WET.has(rm.kind) ? 0.9 : 1} stroke="#5c706c" stroke-width="0.8" vector-effect="non-scaling-stroke" />
@@ -290,7 +291,7 @@
                   {/if}
                 {/if}
               {/each}
-            {:else}
+            {:else if !detailed.length}
               {@const c = centroid(u.ring)}
               <text x={c[0]} y={c[1]} font-size={fs * 0.85} text-anchor="middle" fill="#16332f" font-weight="600">{t(u.type)}</text>
               <text x={c[0]} y={c[1] + fs * 1.05} font-size={fs * 0.7} text-anchor="middle" fill="#5c706c">{formatNumber(u.nia, 0)} m²</text>
@@ -299,7 +300,9 @@
           </g>
         {/each}
         {#if detailed.length}
-          <DetailedPlanLayer items={detailed} tf={rot} {fs} labels={plan.layers.labels} {order} selectedKey={plan.unitKey} onselect={(k) => (plan.unitKey = k)} />
+          <g class="detailed-wrap" class:interim={mode === 'interim'}>
+            <DetailedPlanLayer items={detailed} tf={rot} {fs} labels={plan.layers.labels} {order} selectedKey={plan.unitKey} onselect={(k) => (plan.unitKey = k)} />
+          </g>
         {:else}
           {#each fp.cores as r, i (i)}
             <path d={d(r)} fill="url(#core-hatch)" stroke="#16332f" stroke-width="1.2" vector-effect="non-scaling-stroke" />
@@ -314,6 +317,24 @@
           </g>
         {/if}
       </svg>
+      {#if calculating}
+        <div class="calc" role="status" aria-live="polite">
+          <div class="calc-row">
+            <span class="spinner" aria-hidden="true"></span>
+            <strong>{fpJob?.status === 'queued' ? t('Waiting for a free calculation slot …') : t('Calculating floor plans …')}</strong>
+            {#if progress?.elapsedMs}<span class="calc-time hk-num">{fmtInt(progress.elapsedMs / 1000)} s</span>{/if}
+          </div>
+          {#if progress}
+            <div class="calc-stats">
+              <span><span class="hk-num">{fmtInt(progress.checked ?? 0)}</span> {t('candidates checked')}</span>
+              <span><span class="hk-num">{fmtInt(progress.found ?? 0)}</span> {t('variants found')}</span>
+              <span><span class="hk-num">{progress.jobsDone}</span>/<span class="hk-num">{progress.jobsTotal}</span> {t('layouts explored')}</span>
+            </div>
+            <div class="calc-bar"><span style:width="{progress.jobsTotal ? Math.round((progress.jobsDone / progress.jobsTotal) * 100) : 0}%"></span></div>
+          {/if}
+          <p class="calc-hint">{mode === 'interim' ? t('Shown: the best variant so far. It can still change.') : t('The first variants appear here as soon as they are found.')}</p>
+        </div>
+      {/if}
       <div class="north" title={t('North')} aria-label={t('North')}>
         <svg viewBox="0 0 24 24" width="30" height="30" style:transform="rotate({north}deg)" aria-hidden="true">
           <path d="M12 3 17.5 19 12 15.6 6.5 19Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
@@ -331,17 +352,133 @@
       </div>
     </div>
     <footer class="note">
-      {#if detailed.length}
+      {#if mode === 'interim'}
+        {t('Interim result while calculating: the best variant found so far. Final variants follow when the calculation is done.')}
+      {:else if detailed.length}
         {t('Detailed floor plan (standard floor): rooms, walls, doors and windows from the floor plan generator, checked against state building law.')}
         {#if detailed[0]?.plan.attribution}<span class="attr">{detailed[0].plan.attribution}</span>{/if}
       {:else}
-        {t('Room zoning stage 1 (schematic): living rooms on the facade, bath and hall on the core side. Furniture, WoFlV and daylight follow.')}
+        {t('Preview: only the unit outlines of the massing. Calculate detailed floor plans in the panel on the left.')}
       {/if}
     </footer>
   </section>
 {/if}
 
 <style>
+  /* Darstellungsart im Kopf: Vorschau (Umrisse), Zwischenstand, Ergebnis */
+  .mode {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: var(--ui-fs-1);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .mode-massing {
+    color: var(--ui-text-2);
+    background: var(--ui-sunken);
+    border: 1px dashed var(--ui-line);
+  }
+  .mode-interim {
+    color: var(--ui-accent-ink);
+    background: var(--ui-accent-soft);
+  }
+  .mode-final {
+    color: #16332f;
+    background: #e4f0ec;
+  }
+  .pulse {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ui-accent);
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 0.35; transform: scale(0.8); }
+    50% { opacity: 1; transform: scale(1.15); }
+  }
+  /* während der Berechnung: Umrisse atmen, Zwischenstand leicht zurückgenommen */
+  svg.calculating :global(.unit) {
+    animation: breathe 2.4s ease-in-out infinite;
+  }
+  @keyframes breathe {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.55; }
+  }
+  .detailed-wrap.interim {
+    opacity: 0.82;
+  }
+  .calc {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(440px, calc(100% - 32px));
+    padding: 10px 14px 12px;
+    border-radius: var(--ui-r);
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-accent-soft);
+    box-shadow: 0 6px 24px rgba(22, 51, 47, 0.12);
+    font-size: var(--ui-fs-2);
+    color: var(--ui-text);
+    pointer-events: none;
+  }
+  .calc-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .calc-time {
+    margin-left: auto;
+    color: var(--ui-text-2);
+  }
+  .spinner {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid var(--ui-accent-soft);
+    border-top-color: var(--ui-accent);
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+  .calc-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin-top: 6px;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  .calc-stats .hk-num {
+    color: var(--ui-text);
+    font-weight: 600;
+  }
+  .calc-bar {
+    height: 4px;
+    margin-top: 8px;
+    border-radius: 999px;
+    background: var(--ui-sunken);
+    overflow: hidden;
+  }
+  .calc-bar span {
+    display: block;
+    height: 100%;
+    background: var(--ui-accent);
+    transition: width 500ms var(--ui-ease);
+  }
+  .calc-hint {
+    margin: 6px 0 0;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pulse, .spinner, svg.calculating :global(.unit) { animation: none; }
+  }
   .sheet {
     position: absolute;
     top: var(--ws-gap);

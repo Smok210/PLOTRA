@@ -20,6 +20,10 @@ export interface FpDoor extends FpOpening { kind: 'entrance' | 'interior' | 'fre
 export interface FpWindow extends FpOpening { sillM: number; heightM: number; frenchDoor: boolean }
 export interface FpFinding { severity: 'hard' | 'warning'; category: string; title: string; message: string; refs: string[] }
 
+export type FpDrawStyle = 'wallOuter' | 'wallParty' | 'wallCore' | 'wallInner' | 'window' | 'door' | 'doorSwing' | 'core' | 'furniture';
+/** Zeichnung aus dem Zeichenmodell des Generators (Wände mit Aussparungen, Türaufschläge, Treppe, Aufzug, Möbel) */
+export interface FpDraw { s: FpDrawStyle; k: 'poly' | 'line'; p: PtM[] }
+
 export interface FpVariant {
   key: string;
   rank: number;
@@ -32,6 +36,8 @@ export interface FpVariant {
   cores: { stair: PtM[]; landing: PtM[]; lift?: PtM[] }[];
   shafts: PtM[][];
   circulation: { kind: 'GALLERY' | 'CORRIDOR' | 'LANDING'; polygon: PtM[] }[];
+  /** ab DTO-Revision 3; ältere Ergebnisse ohne */
+  drawing?: FpDraw[];
   metrics: { bgfM2: number; wohnflaecheM2: number; effizienz: number; wohnungen: number; mix: Partial<Record<FpUnitType, number>> };
   score: number;
   findings: FpFinding[];
@@ -50,6 +56,18 @@ export interface FpPlan {
 export type FpBlockStatus = 'pending' | 'running' | 'done' | 'cached' | 'unsupported' | 'failed' | 'cancelled';
 export type FpJobStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
 
+/** Fortschritt: Arbeitspakete, bewertete Kandidaten, gefundene Varianten, Laufzeit; previewRev = neue Zwischenstände */
+export interface FpProgress {
+  blockIndex: number;
+  phase?: string;
+  jobsDone: number;
+  jobsTotal: number;
+  checked?: number;
+  found?: number;
+  elapsedMs?: number;
+  previewRev?: number;
+}
+
 export interface FpJob {
   id: string;
   status: FpJobStatus;
@@ -57,10 +75,11 @@ export interface FpJob {
   createdAt: string;
   finishedAt: string | null;
   cost: number;
-  progress: { blockIndex: number; jobsDone: number; jobsTotal: number } | null;
+  progress: FpProgress | null;
   position: number;
   error: string | null;
-  blocks: { blockIndex: number; status: FpBlockStatus; reason: string | null; split?: boolean; plan: FpPlan | null }[];
+  /** `preview`: vorläufige beste Auswahl, solange der Block rechnet */
+  blocks: { blockIndex: number; status: FpBlockStatus; reason: string | null; split?: boolean; plan: FpPlan | null; preview?: FpPlan | null }[];
 }
 
 /** Zimmerzahl des Generators → Wohnungstyp der Engine (Farben, Legende) */

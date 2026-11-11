@@ -6,7 +6,7 @@
  * Instanz-IDs, Ableitungs-IDs, Graphen, Kandidaten, Prüf-Provenienz und interne Regel-IDs.
  */
 import type { Finding, GenResult, Polygon, Rect, RoomType, UnitTypeKey, Variant, Vec2, Wall, WallKind } from '@/model';
-import { roomLabel } from '@/export';
+import { buildDrawModel, roomLabel } from '@/export';
 import { toPlanPoint } from '@/geom';
 import { planToBuilding, type BlockFrame, type PtM } from './adapter';
 
@@ -25,6 +25,13 @@ export interface FloorPlanUnitDTO {
 export interface FloorPlanOpeningDTO { a: PtM; b: PtM }
 export interface FloorPlanDoorDTO extends FloorPlanOpeningDTO { kind: 'entrance' | 'interior' | 'freisitz'; swing: 'in' | 'out' | 'sliding'; hinge: 'a' | 'b' }
 export interface FloorPlanWindowDTO extends FloorPlanOpeningDTO { sillM: number; heightM: number; frenchDoor: boolean }
+/**
+ * Zeichnung (aus dem Zeichenmodell des Generators, ohne Beschriftung): Wände mit Aussparungen für Türen/Fenster,
+ * Fenster, Türen mit Aufschlag zur richtigen Seite, Treppe mit Stufen und Podest, Aufzug, Möblierung. Bögen sind in
+ * Linienzüge aufgelöst. Schächte werden nicht gezeichnet (Lagehinweis, Nutzer 11.11.2026).
+ */
+export type FloorPlanDrawStyle = 'wallOuter' | 'wallParty' | 'wallCore' | 'wallInner' | 'window' | 'door' | 'doorSwing' | 'core' | 'furniture';
+export interface FloorPlanDrawDTO { s: FloorPlanDrawStyle; k: 'poly' | 'line'; p: PtM[] }
 export interface FloorPlanFindingDTO { severity: 'hard' | 'warning'; category: string; title: string; message: string; refs: string[] }
 
 export interface FloorPlanVariantDTO {
@@ -41,6 +48,7 @@ export interface FloorPlanVariantDTO {
   cores: { stair: PtM[]; landing: PtM[]; lift?: PtM[] }[];
   shafts: PtM[][];
   circulation: { kind: 'GALLERY' | 'CORRIDOR' | 'LANDING'; polygon: PtM[] }[];
+  drawing: FloorPlanDrawDTO[];
   metrics: { bgfM2: number; wohnflaecheM2: number; effizienz: number; wohnungen: number; mix: Partial<Record<UnitTypeKey, number>> };
   /** Gesamtbewertung 0…1 (ohne Aufschlüsselung) */
   score: number;
@@ -87,6 +95,66 @@ function opening(w: Wall | undefined, c: Vec2, width: number, tf: (p: Vec2) => P
 
 function finding(f: Finding, severity: 'hard' | 'warning'): FloorPlanFindingDTO {
   return { severity, category: f.category, title: f.title_de, message: f.message_de, refs: [...f.refs] };
+}
+
+const DRAW_STYLES = new Set<string>(['wallOuter', 'wallParty', 'wallCore', 'wallInner', 'window', 'door', 'doorSwing', 'core', 'furniture']);
+
+/** Bogen (mm, Grad gegen den Uhrzeigersinn) → Punkte, ≈ 10° je Segment */
+function arcPoints(c: Vec2, r: number, a0: number, a1: number): Vec2[] {
+  let sweep = a1 - a0;
+  while (sweep <= 0) sweep += 360;
+  const n = Math.max(2, Math.ceil(sweep / 10));
+  const out: Vec2[] = [];
+  for (let i = 0; i <= n; i++) {
+    const a = ((a0 + (sweep * i) / n) * Math.PI) / 180;
+    out.push({ x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a) });
+  }
+  return out;
+}
+
+/**
+ * Zeichnung einer Variante in gebäudelokalen Metern. Terrassen-/Balkontüren (kind 'freisitz') ohne Aufschlag: sie
+ * erscheinen wie ein bodentiefes Fenster (Nutzer 11.11.2026: Aufschläge dort unnötig und viel zu groß).
+ */
+function drawingOf(v: Variant, frame: BlockFrame): FloorPlanDrawDTO[] {
+  const dm = buildDrawModel(v, { frame: 'plan', includeFurniture: true, includeGraphs: false, includeAxisGrid: false, labels: false });
+  const tf = (p: Vec2): PtM => planToBuilding(p, frame);
+  const freisitzDoors = new Set<string>();
+  for (const u of v.floor.units) for (const d of u.doors) if (d.kind === 'freisitz') freisitzDoors.add(d.id);
+  const out: FloorPlanDrawDTO[] = [];
+  for (const p of dm.primitives) {
+    if (!DRAW_STYLES.has(p.style)) continue;
+    const s = p.style as FloorPlanDrawStyle;
+    if ((s === 'door' || s === 'doorSwing') && p.elementId && freisitzDoors.has(p.elementId)) continue;
+    if (p.kind === 'arc' && p.arc) out.push({ s, k: 'line', p: arcPoints(p.arc.center, p.arc.r, p.arc.startDeg, p.arc.endDeg).map(tf) });
+    else if (p.kind === 'circle' && p.arc) out.push({ s, k: 'poly', p: arcPoints(p.arc.center, p.arc.r, 0, 360).slice(0, -1).map(tf) });
+    else if (p.kind === 'polygon') out.push({ s, k: 'poly', p: p.pts.map(tf) });
+    else if (p.kind === 'line' || p.kind === 'polyline') out.push({ s, k: 'line', p: p.pts.map(tf) });
+  }
+  // Freisitz-Türen als Fensterzeichen: Glaslinie in der Wandachse und beide Wandkanten
+  const walls = new Map<string, Wall>();
+  for (const w of v.floor.walls) walls.set(w.id, w);
+  for (const u of v.floor.units) for (const w of u.walls) walls.set(w.id, w);
+  const rot = v.floor.frameRotationDeg;
+  const origin = v.floor.frameOrigin;
+  const plan = (p: Vec2): Vec2 => (rot === 0 && origin.x === 0 && origin.y === 0 ? p : toPlanPoint(p, rot, origin));
+  for (const u of v.floor.units) {
+    for (const d of u.doors) {
+      if (d.kind !== 'freisitz') continue;
+      const w = walls.get(d.wallId);
+      if (!w) continue;
+      const l = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+      if (l < 1) continue;
+      const ux = (w.b.x - w.a.x) / l, uy = (w.b.y - w.a.y) / l;
+      const h = d.roughWidth / 2, e = w.thickness / 2;
+      for (const off of [-e, 0, e]) {
+        const a = { x: d.center.x - ux * h - uy * off, y: d.center.y - uy * h + ux * off };
+        const b = { x: d.center.x + ux * h - uy * off, y: d.center.y + uy * h + ux * off };
+        out.push({ s: 'window', k: 'line', p: [tf(plan(a)), tf(plan(b))] });
+      }
+    }
+  }
+  return out;
 }
 
 export function variantToDTO(v: Variant, frame: BlockFrame): FloorPlanVariantDTO {
@@ -138,6 +206,7 @@ export function variantToDTO(v: Variant, frame: BlockFrame): FloorPlanVariantDTO
     })),
     shafts: floor.shafts.map((s) => rectPts(s.rect).map(tf)),
     circulation: floor.circulation.map((c) => ({ kind: c.kind, polygon: rectPts(c.rect).map(tf) })),
+    drawing: drawingOf(v, frame),
     metrics: {
       bgfM2: r2(v.metrics.bgf),
       wohnflaecheM2: r2(v.metrics.wfTotal),
@@ -185,6 +254,7 @@ export function combinePlans(plans: FloorPlanDTO[], ctx: { buildingId: string; b
       cores: vs.flatMap((v) => v.cores),
       shafts: vs.flatMap((v) => v.shafts),
       circulation: vs.flatMap((v) => v.circulation),
+      drawing: vs.flatMap((v) => v.drawing ?? []),
       metrics: { bgfM2: r2(bgf), wohnflaecheM2: r2(wf), effizienz: bgf ? r2(wf / bgf) : 0, wohnungen: idx, mix },
       score: Math.round((vs.reduce((s, v) => s + v.score, 0) / vs.length) * 1000) / 1000,
       findings: vs.flatMap((v) => v.findings),

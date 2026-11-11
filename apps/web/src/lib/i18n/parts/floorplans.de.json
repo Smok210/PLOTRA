@@ -29,5 +29,18 @@
   "No floor plan was found for this building.": "Für diesen Baukörper wurde kein Grundriss gefunden.",
   "Detailed floor plan (standard floor): rooms, walls, doors and windows from the floor plan generator, checked against state building law.": "Detaillierter Grundriss (Regelgeschoss): Räume, Wände, Türen und Fenster aus dem Grundrissgenerator, geprüft nach Landesbauordnung.",
   "Oblique corner: planned as two straight arms, the wedge at the outer corner stays free.": "Schräge Ecke: als zwei gerade Arme geplant, der Keil an der Außenecke bleibt frei.",
-  "corner split": "Ecke geteilt"
+  "corner split": "Ecke geteilt",
+  "Interim result": "Zwischenstand",
+  "Preview: unit outlines": "Vorschau: Wohnungsumrisse",
+  "Waiting for a free calculation slot …": "Warte auf freien Rechenplatz …",
+  "Calculating floor plans …": "Grundrisse werden berechnet …",
+  "candidates checked": "Kandidaten geprüft",
+  "variants found": "Varianten gefunden",
+  "layouts explored": "Grundgerüste untersucht",
+  "Shown: the best variant so far. It can still change.": "Angezeigt: die bisher beste Variante. Sie kann sich noch ändern.",
+  "The first variants appear here as soon as they are found.": "Die ersten Varianten erscheinen hier, sobald sie gefunden sind.",
+  "Preview: only the unit outlines of the massing. Calculate detailed floor plans in the panel on the left.": "Vorschau: nur die Wohnungsumrisse aus dem Baukörper. Detaillierte Grundrisse berechnen Sie im Bereich links.",
+  "Interim result while calculating: the best variant found so far. Final variants follow when the calculation is done.": "Zwischenstand während der Berechnung: die bisher beste Variante. Die endgültigen Varianten folgen, wenn die Berechnung fertig ist.",
+  "running": "Laufzeit",
+  "best so far": "bisher am besten"
 }

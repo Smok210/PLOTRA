@@ -1318,5 +1318,18 @@
   "No floor plan was found for this building.": "Dla tego budynku nie znaleziono rzutu.",
   "Detailed floor plan (standard floor): rooms, walls, doors and windows from the floor plan generator, checked against state building law.": "Szczegółowy rzut (kondygnacja typowa): pomieszczenia, ściany, drzwi i okna z generatora rzutów, sprawdzone według regionalnego prawa budowlanego.",
   "Oblique corner: planned as two straight arms, the wedge at the outer corner stays free.": "Skośny narożnik: zaplanowany jako dwa proste skrzydła, klin w narożniku zewnętrznym pozostaje wolny.",
-  "corner split": "narożnik podzielony"
+  "corner split": "narożnik podzielony",
+  "Interim result": "Wynik tymczasowy",
+  "Preview: unit outlines": "Podgląd: obrysy mieszkań",
+  "Waiting for a free calculation slot …": "Oczekiwanie na wolne miejsce obliczeń …",
+  "Calculating floor plans …": "Obliczanie rzutów …",
+  "candidates checked": "sprawdzonych kandydatów",
+  "variants found": "znalezionych wariantów",
+  "layouts explored": "zbadanych układów",
+  "Shown: the best variant so far. It can still change.": "Pokazano: najlepszy dotąd wariant. Może się jeszcze zmienić.",
+  "The first variants appear here as soon as they are found.": "Pierwsze warianty pojawią się tu, gdy tylko zostaną znalezione.",
+  "Preview: only the unit outlines of the massing. Calculate detailed floor plans in the panel on the left.": "Podgląd: tylko obrysy mieszkań z bryły. Szczegółowe rzuty obliczysz w panelu po lewej.",
+  "Interim result while calculating: the best variant found so far. Final variants follow when the calculation is done.": "Wynik tymczasowy podczas obliczeń: najlepszy dotąd wariant. Ostateczne warianty pojawią się po zakończeniu obliczeń.",
+  "running": "czas",
+  "best so far": "najlepszy dotąd"
 }

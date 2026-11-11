@@ -31,6 +31,8 @@
   const stale = $derived(!!job && !current && !running);
   const blocks = $derived(job && current ? job.blocks : []);
   const selected = $derived(detailedPlans.selected(building));
+  /** Zwischenstände während der Berechnung (beste Variante bisher je Abschnitt) */
+  const interim = $derived(running ? detailedPlans.previews(building) : []);
   const findings = $derived(selected.flatMap((s) => s.variant.findings.map((f) => ({ ...f, blockIndex: s.blockIndex }))));
   const hard = $derived(findings.filter((f) => f.severity === 'hard').length);
   const totals = $derived(selected.reduce((a, s) => ({ units: a.units + s.variant.metrics.wohnungen, wf: a.wf + s.variant.metrics.wohnflaecheM2 }), { units: 0, wf: 0 }));
@@ -80,6 +82,23 @@
         <span>{job.status === 'queued' && job.position > 1 ? t('In queue (position {n})', { n: job.position }) : t('Calculating floor plans … {p} %', { p: progressPct })}</span>
         <button class="link" onclick={() => detailedPlans.cancel(building.id)}>{t('Cancel')}</button>
       </div>
+      {#if job.progress}
+        <div class="live">
+          <div class="live-n"><span class="hk-num">{formatNumber(job.progress.checked ?? 0, 0)}</span><span>{t('candidates checked')}</span></div>
+          <div class="live-n"><span class="hk-num">{formatNumber(job.progress.found ?? 0, 0)}</span><span>{t('variants found')}</span></div>
+          <div class="live-n"><span class="hk-num">{formatNumber((job.progress.elapsedMs ?? 0) / 1000, 0)} s</span><span>{t('running')}</span></div>
+        </div>
+      {/if}
+      {#if interim.length}
+        <ul class="interim">
+          {#each interim as x (x.blockIndex)}
+            <li>
+              <span>{t('Section {n}', { n: x.blockIndex + 1 })}</span>
+              <span class="muted">{t('best so far')}: <span class="hk-num">{x.variant.metrics.wohnungen}</span> {t('units')} · <span class="hk-num">{formatNumber(x.variant.metrics.wohnflaecheM2, 0)}</span> m²</span>
+            </li>
+          {/each}
+        </ul>
+      {/if}
     </div>
   {:else}
     <Button variant={job && current ? 'secondary' : 'primary'} size="small" icon={pro ? 'refresh' : 'lock'} stretch disabled={readOnly} onclick={() => start('normal')}>
@@ -153,6 +172,46 @@
 </div>
 
 <style>
+  .live {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .live-n {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: var(--ui-sunken);
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  .live-n .hk-num {
+    font-size: var(--ui-fs-3, 15px);
+    font-weight: 600;
+    color: var(--ui-text);
+    transition: color 300ms;
+  }
+  .interim {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: var(--ui-fs-1);
+  }
+  .interim li {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    animation: appear 400ms var(--ui-ease, ease-out);
+  }
+  @keyframes appear {
+    from { opacity: 0; transform: translateY(-3px); }
+  }
   .card {
     display: flex;
     flex-direction: column;

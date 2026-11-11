@@ -1318,5 +1318,18 @@
   "No floor plan was found for this building.": "Ingen planritning hittades för den här byggnaden.",
   "Detailed floor plan (standard floor): rooms, walls, doors and windows from the floor plan generator, checked against state building law.": "Detaljerad planritning (normalplan): rum, väggar, dörrar och fönster från plangeneratorn, kontrollerade mot regional byggrätt.",
   "Oblique corner: planned as two straight arms, the wedge at the outer corner stays free.": "Sned hörna: planerad som två raka flyglar, kilen i ytterhörnet lämnas fri.",
-  "corner split": "hörna delad"
+  "corner split": "hörna delad",
+  "Interim result": "Delresultat",
+  "Preview: unit outlines": "Förhandsvisning: lägenhetskonturer",
+  "Waiting for a free calculation slot …": "Väntar på en ledig beräkningsplats …",
+  "Calculating floor plans …": "Planritningar beräknas …",
+  "candidates checked": "kandidater prövade",
+  "variants found": "varianter hittade",
+  "layouts explored": "stommar undersökta",
+  "Shown: the best variant so far. It can still change.": "Visas: den bästa varianten hittills. Den kan fortfarande ändras.",
+  "The first variants appear here as soon as they are found.": "De första varianterna visas här så snart de hittas.",
+  "Preview: only the unit outlines of the massing. Calculate detailed floor plans in the panel on the left.": "Förhandsvisning: endast lägenhetskonturerna från volymen. Beräkna detaljerade planer i panelen till vänster.",
+  "Interim result while calculating: the best variant found so far. Final variants follow when the calculation is done.": "Delresultat under beräkningen: den bästa varianten hittills. De slutliga varianterna kommer när beräkningen är klar.",
+  "running": "körtid",
+  "best so far": "bäst hittills"
 }

@@ -18,8 +18,8 @@ type Pt = { x: number; y: number };
 export interface FloorplanBlockGeometry { centerline: Pt[]; width: number; numberOfFloors: number; firstFloorHeight: number; floorHeight: number; [k: string]: unknown }
 export interface FloorplanVariantDTO { key: string; aborted: boolean; [k: string]: unknown }
 export interface FloorplanDTO { schema: string; buildingId: string; blockIndex: number; variants: FloorplanVariantDTO[]; notice_de: string | null; attribution: string | null }
-interface GenResultLike { variants: unknown[]; stats: { safetyBrakeHit?: boolean } }
-interface HandleLike { result: Promise<GenResultLike>; onProgress(cb: (p: { phase: string; jobsDone: number; jobsTotal: number }) => void): () => void; cancel(): void }
+interface GenResultLike { variants: unknown[]; stats: { safetyBrakeHit?: boolean; candidates?: number; skeletons?: number } }
+interface HandleLike { result: Promise<GenResultLike>; onProgress(cb: (p: { phase: string; jobsDone: number; jobsTotal: number; partial?: GenResultLike }) => void): () => void; cancel(): void }
 interface GeneratorLike { generate(input: unknown): HandleLike; dispose(): void }
 
 export interface FloorplanModule {
@@ -78,6 +78,8 @@ export interface BlockJob {
   settings?: Record<string, unknown>;
   /** Rückfall bereits versucht */
   retried?: boolean;
+  /** vorläufige beste Auswahl während der Berechnung (wird beim Abschluss durch `plan` ersetzt) */
+  preview?: FloorplanDTO;
 }
 
 interface PartJob {
@@ -101,7 +103,22 @@ export interface FloorplanJob {
   cost: number;
   charged: boolean;
   error?: string;
-  progress: { blockIndex: number; jobsDone: number; jobsTotal: number } | null;
+  progress: JobProgress | null;
+}
+
+/**
+ * Fortschritt für die Oberfläche: Grundgerüste (Arbeitspakete) erledigt/gesamt, bewertete Kandidaten, gefundene
+ * Varianten, Laufzeit. `previewRev` zählt hoch, wenn eine neue vorläufige Auswahl vorliegt (GET liefert sie).
+ */
+export interface JobProgress {
+  blockIndex: number;
+  phase: string;
+  jobsDone: number;
+  jobsTotal: number;
+  checked: number;
+  found: number;
+  elapsedMs: number;
+  previewRev: number;
 }
 
 export interface JobRequest {
@@ -119,6 +136,8 @@ export interface FloorplanServiceDeps {
 
 const KEEP_FINISHED_MS = 60 * 60 * 1000;
 const PROGRESS_MIN_MS = 500;
+/** vorläufige Auswahl höchstens alle 2 s umrechnen (DTO + Zeichnung kosten Zeit im Hauptthread) */
+const PREVIEW_MIN_MS = 2000;
 
 export class FloorplanService {
   private jobs = new Map<string, FloorplanJob>();
@@ -220,7 +239,7 @@ export class FloorplanService {
       progress: job.progress,
       position: job.status === 'queued' ? this.queue.indexOf(job) + 1 : 0,
       error: job.error ?? null,
-      blocks: job.blocks.map((b) => ({ blockIndex: b.blockIndex, status: b.status, reason: b.reason ?? null, split: b.split ?? false, plan: b.plan ?? null })),
+      blocks: job.blocks.map((b) => ({ blockIndex: b.blockIndex, status: b.status, reason: b.reason ?? null, split: b.split ?? false, plan: b.plan ?? null, preview: b.plan ? null : (b.preview ?? null) })),
     };
   }
 
@@ -254,6 +273,7 @@ export class FloorplanService {
   private finishBlock(mod: FloorplanModule, b: BlockJob, buildingId: string, status: 'done' | 'cached') {
     const plans = b.parts.map((p) => p.plan).filter((p): p is FloorplanDTO => !!p);
     b.plan = mod.combinePlans(plans, { buildingId, blockIndex: b.blockIndex, attribution: mod.attributionText() });
+    delete b.preview;
     b.status = status;
     for (const p of b.parts) delete p.input;
   }
@@ -308,9 +328,36 @@ export class FloorplanService {
           const h = this.generator(mod).generate(part.input);
           if (this.running) this.running.handle = h;
           let last = 0;
+          let lastPreview = 0;
+          const t0 = Date.now();
           const off = h.onProgress((p) => {
-            job.progress = { blockIndex: b.blockIndex, jobsDone: p.jobsDone, jobsTotal: p.jobsTotal };
             const now = Date.now();
+            const prev = job.progress?.blockIndex === b.blockIndex ? job.progress : null;
+            const found = p.partial ? p.partial.variants.length : (prev?.found ?? 0);
+            job.progress = {
+              blockIndex: b.blockIndex,
+              phase: p.phase,
+              jobsDone: p.jobsDone,
+              jobsTotal: p.jobsTotal,
+              checked: Math.max(prev?.checked ?? 0, p.partial?.stats.candidates ?? 0),
+              found,
+              elapsedMs: now - t0,
+              previewRev: prev?.previewRev ?? 0,
+            };
+            // bereits gefundene Varianten sofort zeigen (vorläufig, ohne Ergebnis-Hash)
+            if (p.partial?.variants.length && p.phase !== 'final' && now - lastPreview >= PREVIEW_MIN_MS) {
+              lastPreview = now;
+              try {
+                const dto = mod.resultToDTO(p.partial, mod.IDENTITY_FRAME, { buildingId: job.buildingId, blockIndex: b.blockIndex, attribution: null, maxVariants: 5 });
+                dto.variants = dto.variants.map((v, i) => ({ ...v, key: `preview-${i}` }));
+                const placed = mod.placeDTO(dto, part.frame);
+                const others = b.parts.filter((q) => q !== part && q.plan).map((q) => q.plan!);
+                b.preview = others.length ? mod.combinePlans([...others, placed], { buildingId: job.buildingId, blockIndex: b.blockIndex, attribution: null }) : placed;
+                job.progress.previewRev++;
+              } catch (err) {
+                console.warn('[api] floorplan preview failed', err instanceof Error ? err.message : err);
+              }
+            }
             if (now - last >= PROGRESS_MIN_MS) {
               last = now;
               this.emit(job, 'floorPlanProgress');

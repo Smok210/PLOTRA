@@ -1318,5 +1318,18 @@
   "No floor plan was found for this building.": "Aucun plan n’a été trouvé pour ce bâtiment.",
   "Detailed floor plan (standard floor): rooms, walls, doors and windows from the floor plan generator, checked against state building law.": "Plan détaillé (étage courant) : pièces, murs, portes et fenêtres issus du générateur de plans, vérifiés selon le droit de la construction régional.",
   "Oblique corner: planned as two straight arms, the wedge at the outer corner stays free.": "Angle oblique : planifié en deux ailes droites, le coin extérieur reste libre.",
-  "corner split": "angle divisé"
+  "corner split": "angle divisé",
+  "Interim result": "Résultat provisoire",
+  "Preview: unit outlines": "Aperçu : contours des logements",
+  "Waiting for a free calculation slot …": "En attente d’un créneau de calcul libre …",
+  "Calculating floor plans …": "Calcul des plans …",
+  "candidates checked": "candidats évalués",
+  "variants found": "variantes trouvées",
+  "layouts explored": "trames explorées",
+  "Shown: the best variant so far. It can still change.": "Affiché : la meilleure variante jusqu’ici. Elle peut encore changer.",
+  "The first variants appear here as soon as they are found.": "Les premières variantes apparaissent ici dès qu’elles sont trouvées.",
+  "Preview: only the unit outlines of the massing. Calculate detailed floor plans in the panel on the left.": "Aperçu : uniquement les contours des logements du volume. Calculez les plans détaillés dans le panneau de gauche.",
+  "Interim result while calculating: the best variant found so far. Final variants follow when the calculation is done.": "Résultat provisoire pendant le calcul : la meilleure variante trouvée jusqu’ici. Les variantes définitives suivent à la fin du calcul.",
+  "running": "en cours",
+  "best so far": "meilleure jusqu’ici"
 }
