@@ -47,6 +47,25 @@
   let boundsKey = '';
   let down: { x: number; y: number; t: number } | null = null;
   let drag: { id: string; start: Point2; pos: Point2; rot: number; center: Point2; startAngle: number } | null = null;
+  // Verschieben/Drehen mit Bezugspunkt (Nutzer 11.11.2026, wie im CAD): Verschieben = Basispunkt, dann Zielpunkt;
+  // Drehen = Drehpunkt, Bezugsrichtung, Zielrichtung. Jeder Punkt rastet an Ecken/Kanten ein (Alt: frei), Shift beim
+  // Drehen: 15°-Schritte.
+  let xf = $state<{ id: string; pos: Point2; rot: number; base?: Point2; pivot?: Point2; refAngle?: number } | null>(null);
+  const xfHint = $derived(
+    !xf && ws.transformMode === 'none'
+      ? null
+      : ws.transformMode === 'move'
+        ? xf?.base
+          ? t('Move: click the target point (Alt: no snapping, Esc: cancel)')
+          : t('Move: click the base point, e.g. a corner')
+        : ws.transformMode === 'rotate'
+          ? !xf?.pivot
+            ? t('Rotate: click the pivot point, e.g. a corner')
+            : xf.refAngle === undefined
+              ? t('Rotate: click a point of the reference direction')
+              : t('Rotate: click the new direction (Shift: 15° steps, Esc: cancel)')
+          : null
+  );
   // direct editing – handle being dragged (height / section / corner) and context building being moved
   let handleDrag: { h: EditHandle; value: number | null; vertex: Point2 | null; ramp?: Point2[] | null } | null = null;
   let ctxMove: { id: number; start: Point2; d: Point2 } | null = null;
@@ -871,22 +890,103 @@
         }
       }
     }
+    // transform modes work with clicks (see xf) – the camera stays free between the clicks
+  }
+
+  /** snapped ground point for the transform clicks; `exclude`: the moving object itself (target point) */
+  function xfPoint(e: PointerEvent | MouseEvent, exclude?: string) {
+    if (!view) return null;
+    const raw = view.groundPoint(e.clientX, e.clientY);
+    if (!raw) return null;
+    if (e.altKey) return { p: raw, snapped: false, guides: [] as { from: Point2; to: Point2 }[] };
+    const px = (q: Point2) => {
+      const s2 = view!.toScreen(q);
+      return Math.hypot(s2.x - e.clientX, s2.y - e.clientY);
+    };
+    const s = snapDraggedCorner(raw, px, snapGeometry(exclude), []);
+    return { p: s.p, snapped: s.kind !== null, guides: s.guides };
+  }
+  const angleTo = (c: Point2, p: Point2) => Math.atan2(p.y - c.y, p.x - c.x);
+  function xfDeg(e: PointerEvent | MouseEvent, x: { pivot: Point2; refAngle: number }, p: Point2) {
+    let deg = ((angleTo(x.pivot, p) - x.refAngle) * 180) / Math.PI;
+    if (e.shiftKey) deg = Math.round(deg / 15) * 15;
+    return deg;
+  }
+  function xfCancel() {
+    if (xf && view) view.previewTransform(xf.id, xf.pos, xf.rot);
+    xf = null;
+    view?.previewOutline(null);
+  }
+  // a new mode or another selection starts the transform afresh
+  $effect(() => {
+    void ws.transformMode;
+    void ws.selectedId;
+    untrack(() => xfCancel());
+  });
+  /** click in a transform mode: next point; true = handled */
+  function xfClick(e: PointerEvent): boolean {
     const sel = ws.selected;
-    if (ws.tool === 'select' && ws.transformMode !== 'none' && sel && !sel.properties?.isLocked) {
-      const p = view.groundPoint(e.clientX, e.clientY);
-      const c = objCenter(sel.id);
-      if (!p || !c) return;
-      view.controls.enabled = false;
-      drag = {
-        id: sel.id,
-        start: p,
-        pos: { ...sel.transformation.position },
-        rot: sel.transformation.rotation ?? 0,
-        center: c,
-        startAngle: Math.atan2(p.y - c.y, p.x - c.x)
-      };
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    if (!view || ws.tool !== 'select' || ws.transformMode === 'none' || !sel || sel.properties?.isLocked) return false;
+    const cur = xf ?? { id: sel.id, pos: { ...sel.transformation.position }, rot: sel.transformation.rotation ?? 0 };
+    if (ws.transformMode === 'move') {
+      if (!cur.base) {
+        const q = xfPoint(e);
+        if (q) xf = { ...cur, base: q.p };
+        return true;
+      }
+      const q = xfPoint(e, cur.id);
+      if (!q) return true;
+      const pos = { x: cur.pos.x + q.p.x - cur.base.x, y: cur.pos.y + q.p.y - cur.base.y };
+      xf = null;
+      view.previewOutline(null);
+      ws.update(cur.id, (o) => ({ ...o, transformation: { ...o.transformation, position: { ...o.transformation.position, ...pos } } }) as typeof o);
+      ws.transformMode = 'none';
+      return true;
     }
+    const q = xfPoint(e);
+    if (!q) return true;
+    if (!cur.pivot) xf = { ...cur, pivot: q.p };
+    else if (cur.refAngle === undefined) {
+      if (Math.hypot(q.p.x - cur.pivot.x, q.p.y - cur.pivot.y) > 0.2) xf = { ...cur, refAngle: angleTo(cur.pivot, q.p) };
+    } else {
+      const deg = xfDeg(e, { pivot: cur.pivot, refAngle: cur.refAngle }, q.p);
+      const { pos, rot } = rotateAbout(cur.pos, cur.pivot, deg, cur.rot);
+      xf = null;
+      view.previewOutline(null);
+      ws.update(cur.id, (o) => ({ ...o, transformation: { ...o.transformation, position: { ...o.transformation.position, ...pos }, rotation: +rot.toFixed(3) } }) as typeof o);
+      ws.transformMode = 'none';
+    }
+    return true;
+  }
+  function xfMove(e: PointerEvent) {
+    if (!view || ws.transformMode === 'none' || !ws.selected) return false;
+    const x = xf;
+    if (ws.transformMode === 'move') {
+      const q = xfPoint(e, x?.base ? x.id : undefined);
+      if (!q) return true;
+      const fb = { p: q.p, snapped: q.snapped, guides: q.guides };
+      if (x?.base) {
+        view.previewTransform(x.id, { x: x.pos.x + q.p.x - x.base.x, y: x.pos.y + q.p.y - x.base.y }, x.rot);
+        view.previewOutline([x.base, q.p], false, fb);
+      } else view.previewOutline([q.p, q.p], false, fb);
+      return true;
+    }
+    const q = xfPoint(e);
+    if (!q) return true;
+    const fb = { p: q.p, snapped: q.snapped, guides: q.guides };
+    if (!x?.pivot) view.previewOutline([q.p, q.p], false, fb);
+    else if (x.refAngle === undefined) view.previewOutline([x.pivot, q.p], false, fb);
+    else {
+      const deg = xfDeg(e, { pivot: x.pivot, refAngle: x.refAngle }, q.p);
+      const { pos, rot } = rotateAbout(x.pos, x.pivot, deg, x.rot);
+      view.previewTransform(x.id, pos, rot);
+      const r = (x.refAngle * 180) / Math.PI + deg;
+      const L = Math.hypot(q.p.x - x.pivot.x, q.p.y - x.pivot.y);
+      const ref = { x: x.pivot.x + Math.cos(x.refAngle) * L, y: x.pivot.y + Math.sin(x.refAngle) * L };
+      void r;
+      view.previewOutline([ref, x.pivot, q.p], false, fb);
+    }
+    return true;
   }
 
   function onPointerMove(e: PointerEvent) {
@@ -910,6 +1010,7 @@
       }
       return;
     }
+    if (ws.tool === 'select' && ws.transformMode !== 'none' && !down && xfMove(e)) return;
     if (drag) {
       const p = view.groundPoint(e.clientX, e.clientY);
       if (!p) return;
@@ -1018,6 +1119,7 @@
     const moved = down ? Math.hypot(e.clientX - down.x, e.clientY - down.y) : 99;
     down = null;
     if (moved > 5 || e.button !== 0) return;
+    if (xfClick(e)) return;
     if (ws.parcelMode) {
       const g = view.surfacePoint(e.clientX, e.clientY);
       const hit = g ? pickParcel(ws.parcels.parcels, g) : null;
@@ -1086,6 +1188,9 @@
       <button role="radio" aria-checked={Math.min(ws.undergroundLevel, garageLevels) === k} class:on={Math.min(ws.undergroundLevel, garageLevels) === k} onclick={() => (ws.undergroundLevel = k)}>{t('B{n}', { n: k })}</button>
     {/each}
   </div>
+{/if}
+{#if xfHint}
+  <div class="walk-hint">{xfHint}</div>
 {/if}
 {#if ws.walkMode === 'placing'}
   <div class="walk-hint">{t('Pedestrian view: click a spot on the ground to stand there.')}</div>

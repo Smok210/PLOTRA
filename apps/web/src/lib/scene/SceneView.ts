@@ -33,7 +33,8 @@ export const COLORS = {
    * (1.5 CSS px) wide incl. anti-aliasing, core 172 on facades of 195–200 → #adacab as 1 px fat line (1-device-px lines were too
    * thin/pale, #8f8d8a at 1.2 px too dark – user review)
    */
-  contextEdge: 0xc9cecb,
+  // Nutzer 11.11.2026: Konturen der Umgebung dunkler (Referenz) – vorher #c9cecb
+  contextEdge: 0x9ea3a0,
   /** selected context building: blue contour only, the volume keeps its colour */
   contextSelectedEdge: 0x5b4ba3,
   generative: 0x5b4ba3,
@@ -55,7 +56,14 @@ export const COLORS = {
 export type ColorBy = 'none' | 'function' | 'unit';
 export type ViewMode = '3d' | '2d';
 
-const SUN_INTENSITY = 0.6 * Math.PI;
+/**
+ * Licht (Nutzer 11.11.2026: Dach am hellsten, Lichtseite zweithellste, Schattenseite am dunkelsten): viel Himmelslicht
+ * von oben, wenig Sonne – bei 40° Sonnenhöhe auf Weiß ≈ Dach 250, Lichtseite 234, Schattenseite 212 (sRGB). Vorher
+ * (Umgebung 0,4π, Himmel 0,7π, Sonne 0,6π) übersteuerte die Lichtseite wie das Dach (249/255).
+ */
+const SUN_INTENSITY = 0.26 * Math.PI;
+const AMBIENT_INTENSITY = 0.3 * Math.PI;
+const HEMI_INTENSITY = 1.35 * Math.PI;
 /** parcel colours from the UI palette: boundaries grey-500, hover green-300, selection green-400 (generative zone tone) */
 const PARCEL_LINE = 0x5c706c;
 const PARCEL_HOVER = 0x9c8ad0;
@@ -362,9 +370,9 @@ export class SceneView {
     this.ortho = new THREE.OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2, -5000, 5000);
     this.camera = this.perspective;
 
-    // lights: ambient white 0.4π, hemisphere #a1a1a1 / #706c6c 0.7π, sun white 0.6π, shadows always on
-    this.ambient = new THREE.AmbientLight(0xffffff, 0.4 * Math.PI);
-    this.hemi = new THREE.HemisphereLight(0xa1a1a1, 0x706c6c, 0.7 * Math.PI);
+    // lights: ambient white, hemisphere #a1a1a1 / #706c6c, sun white (intensities above), shadows always on
+    this.ambient = new THREE.AmbientLight(0xffffff, AMBIENT_INTENSITY);
+    this.hemi = new THREE.HemisphereLight(0xa1a1a1, 0x706c6c, HEMI_INTENSITY);
     this.scene.add(this.ambient, this.hemi);
     this.sun = new THREE.DirectionalLight(0xffffff, SUN_INTENSITY);
     this.sun.position.set(-300, 500, 200);

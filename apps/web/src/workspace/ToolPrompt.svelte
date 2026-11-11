@@ -42,9 +42,9 @@
       case 'zone':
         return t('Click to place vertices. Double-click or {enter} to finish.');
       case 'move':
-        return t('Drag to move the selected object. {esc} to stop.');
       case 'rotate':
-        return t('Drag around the object to rotate it. {esc} to stop.');
+        // Nutzer 11.11.2026: Schritt-für-Schritt-Hinweis (Basispunkt/Zielpunkt bzw. Drehpunkt) zeigt der Viewport
+        return '';
     }
     return '';
   }
