@@ -179,6 +179,26 @@ interface BlockLayout {
   tiles: Piece[][];
 }
 
+/** Narrowest usable leg (strip of an end unit at the opposite facade) and the width a narrow one is widened to (m). */
+const LEG_MIN = 2.5;
+const LEG_OK = 3.5;
+
+/**
+ * Edge of the band towards an arm end at `end` (dir +1: band edge right of the end, −1: left of it): the leg between
+ * end and edge is either dropped (narrower than LEG_MIN → the band reaches the end) or at least LEG_OK wide, but the
+ * band never gives up the core edge `coreEdge`.
+ */
+export function legEdge(end: number, edge: number, coreEdge: number, dir: 1 | -1): number {
+  const leg = (edge - end) * dir;
+  if (leg <= EPS) return edge;
+  if (leg < LEG_MIN) return end;
+  if (leg < LEG_OK) {
+    const wide = end + dir * LEG_OK;
+    return (coreEdge - wide) * dir >= 0 ? wide : end;
+  }
+  return edge;
+}
+
 /**
  * Layout with guaranteed access:
  * every unit touches a staircase core with at least DOOR metres of wall. Per core section (see planSection)
@@ -307,8 +327,11 @@ function layoutBlock(
       const cx0 = c - coreW / 2;
       const cx1 = c + coreW / 2;
       cores.push({ strip: st, x0: Math.max(xa, cx0), x1: Math.min(xb, cx1), y0, y1: fy - shaft });
-      const b0 = Math.max(xa + DOOR, c - WB / 2);
-      const b1 = Math.min(xb - DOOR, c + WB / 2);
+      // legs of the end units at the opposite facade: a strip narrower than LEG_MIN is no room (Nutzer 11.11.2026: „so
+      // ein schmaler Schenkel, dass er faktisch nicht mehr als Zimmer funktioniert“) – it goes to the band; a strip
+      // between LEG_MIN and LEG_OK is widened (the band gets narrower), never past the core edge
+      const b0 = legEdge(xa, Math.max(xa + DOOR, c - WB / 2), cx0, 1);
+      const b1 = legEdge(xb, Math.min(xb - DOOR, c + WB / 2), cx1, -1);
       push(left, xa, cx0, y0, fy);
       push(left, xa, b0, fy, y1);
       push(right, cx1, xb, y0, fy);
@@ -346,8 +369,8 @@ function layoutBlock(
     if (cleanLeft) push(clean, xa, cx0, y0, y1);
     else push(clean, cx1, xb, y0, y1);
     // band [b0, b1] flush with the clean side's core edge
-    const b0 = cleanLeft ? cx0 : Math.max(xa + DOOR, cx1 - WB);
-    const b1 = cleanLeft ? Math.min(xb - DOOR, cx0 + WB) : cx1;
+    const b0 = cleanLeft ? cx0 : legEdge(xa, Math.max(xa + DOOR, cx1 - WB), cx0, 1);
+    const b1 = cleanLeft ? legEdge(xb, Math.min(xb - DOOR, cx0 + WB), cx1, -1) : cx1;
     if (cleanLeft) {
       push(other, cx1, xb, y0, fy);
       push(other, band.length ? b1 : cx0, xb, fy, y1);
@@ -550,6 +573,47 @@ export function shrinkTiles(tilesIn: Piece[][], wall: number, cores: readonly Co
 }
 
 /**
+ * Corner of two strips (Nutzer 11.11.2026: „L-förmige Wohnungen über Eck haben eine Wand mit der Stärke einer
+ * Außenwand dazwischen“): the first strip runs through the corner square; its side face where the next strip attaches is
+ * no facade there. Pieces lying on that face get a bridge up to the line of the next strip – flush when the unit continues
+ * in the next strip, otherwise up to a separating wall.
+ */
+export function joinCornerWalls(tiles: Piece[][], strips: Strip[], w: number, t: number, wall: number): Piece[][] {
+  if (strips.length < 2) return tiles;
+  const out = tiles.map((ts) => [...ts]);
+  for (let i = 0; i + 1 < strips.length; i++) {
+    const a = strips[i];
+    const b = strips[i + 1];
+    const side = a.dir.x * b.dir.y - a.dir.y * b.dir.x > 0 ? 1 : -1; // next strip on the +y (left) or −y side
+    const face = side * (w / 2 - t);
+    const line = side * (w / 2);
+    // where the next strip's interior meets this strip's side (x range in strip a)
+    const xs = [-w / 2 + t, w / 2 - t].map((y) => {
+      const q = stripPoint(b, 0, y);
+      return dot(sub(q, a.origin), a.dir);
+    });
+    const lo = Math.min(...xs);
+    const hi = Math.max(...xs);
+    if (hi - lo < EPS) continue;
+    tiles.forEach((ts, u) => {
+      const continues = ts.some((q) => q.strip === b && q.x0 < 0.5);
+      for (const p of ts) {
+        if (p.strip !== a) continue;
+        const onFace = side > 0 ? Math.abs(p.y1 - face) < 1e-3 : Math.abs(p.y0 - face) < 1e-3;
+        if (!onFace) continue;
+        const x0 = Math.max(p.x0, lo);
+        const x1 = Math.min(p.x1, hi);
+        if (x1 - x0 < EPS) continue;
+        const to = continues ? line : line - side * wall;
+        if ((to - face) * side < EPS) continue;
+        out[u].push({ strip: a, x0, x1, y0: Math.min(face, to), y1: Math.max(face, to) });
+      }
+    });
+  }
+  return out;
+}
+
+/**
  * Access check: length of contact between a unit's tiles and the non-facade sides of a core (strip coordinates,
  * tolerance for separating walls). Exported for tests.
  */
@@ -739,7 +803,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   const fl = <T extends { y0: number; y1: number }>(r: T): T => (mirror ? { ...r, y0: -r.y1, y1: -r.y0 } : r);
   const layout: BlockLayout = { cores: raw.cores.map(fl), tiles: raw.tiles.map((ts) => ts.map(fl)) };
   const allTiles = layout.tiles.flat();
-  const aptTiles = shrinkTiles(layout.tiles, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness);
+  const aptTiles = joinCornerWalls(shrinkTiles(layout.tiles, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness), strips, w, t, cfg.unitSeparatingWallThickness);
   const wallEdges = generic ? [] : unitWallEdges(layout.tiles);
   // Point house storeys next to a lower wing (covered sides) – their own plan (two units with free facades)
   const coveredAt = (f: number) => new Set((point ? input.covered ?? [] : []).filter((c) => f < c.floors).map((c) => c.side));

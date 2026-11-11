@@ -1,7 +1,7 @@
 <script lang="ts">
   // Grundriss eines Geschosses als ruhende Zeichnung (Layout-Blätter, Druck). Gleiche Zeichensprache wie das
   // Plan-Blatt (PlanSheet): Umriss, Wohnungen in Typfarbe, Raumzonen, Kerne schraffiert, Maßstab, Nordpfeil.
-  import { extractFloor, roomSchema, type Ring } from '../lib/workspace/floorPlan';
+  import { extractFloor, labelPoint, roomSchema, type Ring } from '../lib/workspace/floorPlan';
   import { unitTypeColor } from '../lib/scene/SceneView';
   import { formatNumber } from '../lib/util/math';
   import { rotationToRad } from '../lib/util/geo';
@@ -101,7 +101,7 @@
           {/if}
         {/each}
       {:else}
-        {@const c = centroid(u.ring)}
+        {@const c = rot(...labelPoint(u.ring))}
         <text x={c[0]} y={c[1]} font-size={fs * 0.85} text-anchor="middle" fill="#16332f" font-weight="600">{t(u.type)}</text>
         <text x={c[0]} y={c[1] + fs * 1.05} font-size={fs * 0.7} text-anchor="middle" fill="#5c706c">{formatNumber(u.nia, 0)} m²</text>
       {/if}

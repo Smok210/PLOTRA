@@ -14,7 +14,7 @@ import {
   regenerateBuilding,
   DEFAULT_BLOCK_PLAN_CONFIG,
 } from '../src/index.js';
-import { shrinkTiles } from '../src/floorplan.js';
+import { legEdge, shrinkTiles } from '../src/floorplan.js';
 import {
   clipPolygon,
   insetPolygon,
@@ -143,6 +143,17 @@ describe('typology catalogue', () => {
     expect(o.displayName).toBe('3-span');
     expect(o.unitTypeCounts.reduce((s, u) => s + u.count, 0)).toBe(3);
     expect(atob(o.thumbnailBase64)).toMatch(/^<svg/);
+  });
+});
+
+describe('legs of end units (Nutzer 11.11.2026)', () => {
+  it('drops legs under 2,5 m, widens legs under 3,5 m, keeps wider ones, never past the core edge', () => {
+    expect(legEdge(0, 1.2, 6, 1)).toBe(0); // 1,2 m → Band bis zum Ende
+    expect(legEdge(0, 3, 6, 1)).toBe(3.5); // 3 m → 3,5 m
+    expect(legEdge(0, 4.2, 6, 1)).toBe(4.2);
+    expect(legEdge(0, 3, 3.2, 1)).toBe(0); // Verbreitern ginge über die Kernkante → Band bis zum Ende
+    expect(legEdge(20, 18.8, 14, -1)).toBe(20);
+    expect(legEdge(20, 17, 14, -1)).toBe(16.5);
   });
 });
 
@@ -303,6 +314,13 @@ describe('floor plan per block', () => {
           // pieces on different strips (corner blocks) are joined across the strip boundary – checked per strip only
           const strips = new Set(pieces.map((q) => q.strip));
           if (strips.size === 1 && seen.size !== pieces.length) throw new Error(`${c.id} L=${c.cl.length} w=${c.w} unit ${i}: ${pieces.length - seen.size} piece(s) detached`);
+        });
+        // no unusable legs: every piece of an L-shaped unit is at least LEG_MIN (2,5 m) wide along the facade
+        // (Eckblöcke: Stück neben dem Eckkern noch offen)
+        if (!c.id.includes('corner')) p.layout.tiles.forEach((unit, i) => {
+          if (unit.length < 2) return;
+          for (const t of unit) if (t.x1 - t.x0 < 2.5 - 1e-6 && t.y1 - t.y0 < 2.5 - 1e-6) throw new Error(`${c.id} L=${c.cl.length} w=${c.w} unit ${i}: piece ${(t.x1 - t.x0).toFixed(2)} × ${(t.y1 - t.y0).toFixed(2)} m`);
+          for (const t of unit) if (t.x1 - t.x0 < 2.5 - 1e-6 && t.y1 - t.y0 > 3 && unit.some((q) => q !== t && (Math.abs(q.x0 - t.x1) < 1e-6 || Math.abs(q.x1 - t.x0) < 1e-6))) throw new Error(`${c.id} L=${c.cl.length} w=${c.w} unit ${i}: leg ${(t.x1 - t.x0).toFixed(2)} m wide`);
         });
         // tiles never overlap a core
         for (const unit of p.layout.tiles)

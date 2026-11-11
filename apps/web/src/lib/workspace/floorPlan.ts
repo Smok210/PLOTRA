@@ -150,6 +150,48 @@ export function ringArea(r: Ring): number {
   return a / 2;
 }
 
+/**
+ * Beschriftungspunkt einer Fläche: der Innenpunkt mit dem größten Abstand zum Rand (Rastersuche, dann verfeinert) –
+ * bei L-Formen nicht der Schwerpunkt, der nahe an einer Wand oder außerhalb liegen kann (Nutzer 11.11.2026).
+ */
+export function labelPoint(r: Ring): P {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const [x, y] of r) {
+    minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
+  }
+  const edgeDist = (p: P) => {
+    let d = Infinity;
+    for (let i = 0; i < r.length; i++) {
+      const a = r[i], b = r[(i + 1) % r.length];
+      const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2));
+      d = Math.min(d, Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy));
+    }
+    return d;
+  };
+  let best: P = [(minX + maxX) / 2, (minY + maxY) / 2];
+  let bd = -1;
+  let step = Math.max(maxX - minX, maxY - minY) / 16;
+  let cx = best[0], cy = best[1], span = Math.max(maxX - minX, maxY - minY) / 2;
+  for (let round = 0; round < 3; round++) {
+    for (let x = cx - span; x <= cx + span + 1e-9; x += step)
+      for (let y = cy - span; y <= cy + span + 1e-9; y += step) {
+        const p: P = [x, y];
+        if (!pointInRing(p, r)) continue;
+        const d = edgeDist(p);
+        if (d > bd) {
+          bd = d;
+          best = p;
+        }
+      }
+    cx = best[0];
+    cy = best[1];
+    span = step;
+    step /= 4;
+  }
+  return best;
+}
+
 export function pointInRing(p: P, r: Ring): boolean {
   let inside = false;
   for (let i = 0, j = r.length - 1; i < r.length; j = i++) {

@@ -8,7 +8,7 @@
   import IconButton from '../components/ui/IconButton.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { objectLabel } from '../lib/workspace/factory';
-  import { extractFloor, roomSchema, ringArea, type Ring } from '../lib/workspace/floorPlan';
+  import { extractFloor, labelPoint, roomSchema, ringArea, type Ring } from '../lib/workspace/floorPlan';
   import { plan } from '../lib/workspace/planState.svelte';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
   import { ZI_TO_UNIT } from '../lib/workspace/floorPlanDto';
@@ -300,7 +300,7 @@
                 {/if}
               {/each}
             {:else if !detailed.length}
-              {@const c = centroid(u.ring)}
+              {@const c = rot(...labelPoint(u.ring))}
               <text x={c[0]} y={c[1]} font-size={fs * 0.85} text-anchor="middle" fill="#16332f" font-weight="600">{t(u.type)}</text>
               <text x={c[0]} y={c[1] + fs * 1.05} font-size={fs * 0.7} text-anchor="middle" fill="#5c706c">{formatNumber(u.nia, 0)} m²</text>
             {/if}
