@@ -17,6 +17,8 @@ import type { FinalizeOptions, GenerateSyncOptions, PipelineCaches } from '@/gen
 export interface OrchestratorDeps {
   finalizeResult(prep: PreparedGeneration, results: readonly SkeletonJobResult[], lib: LibraryCertification | null, o: FinalizeOptions): GenResult;
   generateSync(input: GenInput, init: WorkerInitData, opts?: GenerateSyncOptions): GenResult;
+  /** Konzept Schritt 1: mark a free-search result returned as the anchored fallback (fehlt in Test-Fakes). */
+  markAnchorFallback?(free: GenResult, reason_de: string): GenResult;
   jobKeys(prep: PreparedGeneration): string[];
   newCaches(): PipelineCaches;
   /** Ergebnis-Hash an der vollständigen Variante (fehlt in Test-Fakes) */
@@ -360,8 +362,24 @@ export function createGeneratorWith(o: GeneratorOptions, loadDeps: () => Promise
       if (disposed) throw new Error('Generator wurde beendet.');
       active?.cancel(); // one active generation per generator
       const token = ++tokens;
-      // Lockerungsleiter (core/relax): a run without a variant is repeated with the lowest-priority parameter relaxed
-      const h = makeHandle(token, (run) => (pool ? withRelaxationAsync(input, (i) => body(run, i)) : body(run, input)), () => {
+      // Lockerungsleiter (core/relax): a run without a variant is repeated with the lowest-priority parameter relaxed.
+      // Konzept Schritt 1 (Rückfall auf freie Suche, nicht verhandelbar) – jetzt AUCH auf dem Produktions-/Worker-Pfad
+      // (host/index.ts createServerGenerator → createNodeGenerator → dieser Orchestrator), nicht nur in generateSync:
+      // endet der verankerte Lauf (nach der Lockerungsleiter) mit 0 Varianten und precheck ok, wird ohne die Teilung neu
+      // erzeugt und das (markierte) Ergebnis zurückgegeben. Der Inline-Runner läuft über generateSync und hat den Rückfall
+      // bereits – die zweite Erzeugung greift daher nur auf dem Pool-Pfad. Ergebnis ist nie leer, nur weil eine Teilung
+      // gesetzt war. Nach Abschluss (async Handle), damit Streaming/Zwischenergebnisse unberührt bleiben.
+      const runFor = (run: Run, i: GenInput): Promise<GenResult> => (pool ? withRelaxationAsync(i, (x) => body(run, x)) : body(run, i));
+      const h = makeHandle(token, async (run) => {
+        const r = await runFor(run, input);
+        if (!input.anchoredDivision || !r.precheck.ok || r.variants.length > 0) return r;
+        const d = await getDeps();
+        if (!d.markAnchorFallback) return r;
+        const free = await runFor(run, { ...input, anchoredDivision: undefined });
+        return free.variants.length > 0
+          ? d.markAnchorFallback(free, 'Grundgerüst/Teilung oder Grundrisse der Felder auch nach Lockerung nicht lösbar')
+          : r;
+      }, () => {
         if (!pool) return;
         for (const i of pool.aliveIndices()) pool.call(i, 'cancel', token).catch(() => undefined);
       });
