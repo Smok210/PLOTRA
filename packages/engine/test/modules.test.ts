@@ -445,6 +445,35 @@ describe('floor plan per block', () => {
     }
   });
 
+  it('roof: a unit separating wall pointing at the staircase core reaches the core edge (Nutzer 11.11.2026)', () => {
+    const p = planBlock({
+      centerline: [{ x: 0, y: 0 }, { x: 30, y: 0 }],
+      width: 13, typologyId: 'AF4_a', units: ['2-bed', '3-bed', '2-bed', '3-bed'],
+      numberOfFloors: 3, firstFloorHeight: 3, floorHeight: 3, floorFunctionIds: ['apartments', 'apartments', 'apartments'],
+      startGable: true, endGable: true, blockIndex: 0, buildingId: 'b', cfg: DEFAULT_BLOCK_PLAN_CONFIG,
+    });
+    const core = p.layout.cores[0];
+    const H = p.height;
+    const ld = p.lineDatas.find((l) => l.properties.type === 'unit-separating-wall')!;
+    // the wall between the two north units runs at an x inside the core's x-span; its lower (core-side) end must sit on
+    // the core edge, not a shaft wall short of it
+    let checked = 0;
+    for (const pl of ld.polylines) {
+      const top: [number, number][] = [];
+      for (let i = 0; i + 2 < pl.length; i += 3) if (Math.abs(pl[i + 2] - H) < 1e-3) top.push([pl[i], pl[i + 1]]);
+      if (top.length < 2) continue;
+      const xConst = Math.abs(top[0][0] - top[1][0]) < 1e-3;
+      if (!xConst) continue;
+      const x = top[0][0];
+      if (x < core.x0 - 1e-3 || x > core.x1 + 1e-3) continue; // not pointing at the core
+      const lowY = Math.min(...top.map((q) => q[1]));
+      // the core sits on the −y side here: the wall's low end must reach the core's near edge (y1), within 1 mm
+      expect(Math.min(Math.abs(lowY - core.y0), Math.abs(lowY - core.y1)), `wall at x=${x.toFixed(2)} ends at y=${lowY.toFixed(2)}`).toBeLessThan(1e-2);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
   it('oblique corner (84°): cross walls stay square to their facade, only the strip ends follow the cut (Nutzer 11.11.2026)', () => {
     const deg = 84;
     for (const turn of [1, -1]) {

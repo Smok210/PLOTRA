@@ -1010,10 +1010,24 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
           if (Math.abs(x - (st.len - st.endFace)) < 1e-3 && (si < strips.length - 1 || input.endGable)) return stripPoint(st, st.len, y);
           return null;
         };
+        // Trennwand bis ans Treppenhaus führen (Nutzer 11.11.2026): ein Ende, das nicht an einer Fassade liegt und
+        // dicht vor einer Kernkante endet, wird entlang der Wandrichtung auf die Kernkante verlängert (sonst Lücke
+        // von einer Schachtwand); nur in Laufrichtung der Wand, sonst entstünde eine Diagonale
+        const reach = cfg.shaftWallThickness + cfg.unitSeparatingWallThickness + 1e-3;
+        const vertical = Math.abs(e.ax - e.bx) < 1e-3;
+        const toCore = (x: number, y: number): V => {
+          for (const c of layout.cores) {
+            if (c.strip !== st) continue;
+            if (vertical) {
+              if (x >= c.x0 - reach && x <= c.x1 + reach) for (const cy of [c.y0, c.y1]) { const d = Math.abs(y - cy); if (d > 1e-3 && d <= reach) return stripPoint(st, x, cy); }
+            } else if (y >= c.y0 - reach && y <= c.y1 + reach) for (const cx of [c.x0, c.x1]) { const d = Math.abs(x - cx); if (d > 1e-3 && d <= reach) return stripPoint(st, cx, y); }
+          }
+          return stripPoint(st, x, y);
+        };
         const A = outer(e.ax, e.ay);
         const B = outer(e.bx, e.by);
-        const a = A ?? stripPoint(st, e.ax, e.ay);
-        const b = B ?? stripPoint(st, e.bx, e.by);
+        const a = A ?? toCore(e.ax, e.ay);
+        const b = B ?? toCore(e.bx, e.by);
         const pl = [...(A ? [a.x, a.y, z0] : []), a.x, a.y, z1, b.x, b.y, z1, ...(B ? [b.x, b.y, z0] : [])];
         unitWallLines.push(pl.map((v) => round(v)));
       }
