@@ -182,6 +182,25 @@
       } else view.setRelief(null);
       if (canvas) view.setGround(w, h, d && terrainMode !== 'none' ? overlayTerrain(canvas, d, terrainMode) : canvas, center);
     });
+    // Karte außerhalb des Projektbereichs blass einblenden (Nutzer 11.11.2026, wie bei Spacio): größerer
+    // Karten-Ausschnitt (je Seite +1·Breite → 3× Fläche) als eigene, halbdurchsichtige Ebene um das Pad. Unabhängig
+    // vom Hauptboden geladen, damit es die Szene nicht aufhält.
+    const EXP = 1;
+    const dx = (b[2] - b[0]) * EXP;
+    const dy = (b[3] - b[1]) * EXP;
+    const sb: [number, number, number, number] = [b[0] - dx, b[1] - dy, b[2] + dx, b[3] + dy];
+    const sw = w * (1 + 2 * EXP);
+    const sh = h * (1 + 2 * EXP);
+    const sppm = basemapPixelsPerMeter(sw, sh);
+    const stex =
+      style === 'satellite'
+        ? composeGroundTexture(sb, 'mapbox/satellite-v9', 4096)
+        : style === 'streets'
+          ? composeGroundTexture(sb, 'mapbox/streets-v12', 4096)
+          : renderVectorBasemap(sb, Math.min(4096, Math.round(sw * sppm)), Math.min(4096, Math.round(sh * sppm)));
+    void Promise.resolve(stex).then((c) => {
+      if (view && boundsKey === key && c) view.setSurround(sw, sh, c, center);
+    });
     if (first) void loadContext(b, ref);
   });
 

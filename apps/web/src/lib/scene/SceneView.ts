@@ -326,6 +326,8 @@ export class SceneView {
   viewMode: ViewMode = '3d';
 
   ground = new THREE.Group();
+  /** blasse Karte außerhalb des Projektbereichs (Nutzer 11.11.2026, wie bei Spacio) */
+  surround = new THREE.Group();
   context = new THREE.Group();
   objects = new THREE.Group();
   overlay = new THREE.Group();
@@ -398,7 +400,7 @@ export class SceneView {
     this.sun.shadow.radius = 6;
     this.sun.castShadow = true;
     this.scene.add(this.sun, this.sun.target);
-    this.scene.add(this.ground, this.context, this.objects, this.overlay, this.analysis, this.parcelGroup, this.setbackGroup);
+    this.scene.add(this.surround, this.ground, this.context, this.objects, this.overlay, this.analysis, this.parcelGroup, this.setbackGroup);
 
     this.controls = this.makeControls(this.perspective);
     this.ro = new ResizeObserver(() => this.resize());
@@ -1015,6 +1017,29 @@ export class SceneView {
     this.dirty = true;
   }
 
+  /**
+   * Blasse Karte außerhalb des Projektbereichs (Nutzer 11.11.2026, wie bei Spacio): eine große, halbdurchsichtige
+   * Karten-Ebene knapp unter dem Projektpad. Der scharfe Projektboden (setGround) liegt darüber und verdeckt die
+   * Mitte; ringsum erscheint die Umgebung blass bis zum Horizont.
+   */
+  setSurround(w: number, h: number, texture: HTMLCanvasElement | null, center: Point2 = { x: 0, y: 0 }) {
+    disposeObject(this.surround);
+    this.surround.clear();
+    if (texture) {
+      const tex = new THREE.CanvasTexture(texture);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.5, depthWrite: false }));
+      plane.rotation.x = -Math.PI / 2;
+      plane.position.copy(toV3(center.x, center.y, -0.12));
+      plane.renderOrder = -1;
+      plane.raycast = () => {};
+      plane.userData.category = 'surround';
+      this.surround.add(plane);
+    }
+    this.dirty = true;
+  }
+
   // ---------------- Kontext ----------------
   /** one group per Mapbox building (per mapboxBuildingId) */
   private contextGroups = new Map<string, THREE.Group>();
@@ -1092,7 +1117,8 @@ export class SceneView {
       const lg = new LineSegmentsGeometry();
       lg.setPositions(eg.getAttribute('position').array as Float32Array);
       eg.dispose();
-      const lm = new LineMaterial({ color: COLORS.contextEdge, linewidth: 1, transparent: ghost, opacity: ghost ? 0.4 : 1 });
+      // Nutzer 11.11.2026: Kontur der Bestandsgebäude dünner (Hektar als Vorlage, dort feine Linien) – 1 → 0,7
+      const lm = new LineMaterial({ color: COLORS.contextEdge, linewidth: 0.7, transparent: ghost, opacity: ghost ? 0.4 : 1 });
       lm.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
       lm.polygonOffset = true;
       lm.polygonOffsetFactor = -2;
