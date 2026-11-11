@@ -182,10 +182,10 @@
       } else view.setRelief(null);
       if (canvas) view.setGround(w, h, d && terrainMode !== 'none' ? overlayTerrain(canvas, d, terrainMode) : canvas, center);
     });
-    // Karte außerhalb des Projektbereichs blass einblenden (Nutzer 11.11.2026, wie bei Spacio): größerer
-    // Karten-Ausschnitt (je Seite +1·Breite → 3× Fläche) als eigene, halbdurchsichtige Ebene um das Pad. Unabhängig
-    // vom Hauptboden geladen, damit es die Szene nicht aufhält.
-    const EXP = 1;
+    // Karte außerhalb des Projektbereichs blass einblenden (Nutzer 11.11.2026, wie bei Spacio): großer Karten-
+    // Ausschnitt (je Seite +4·Breite → 9× Breite) als eigene, halbdurchsichtige Ebene um das Pad, damit beim
+    // Rauszoomen weit die Umgebung sichtbar bleibt. Unabhängig vom Hauptboden geladen (hält die Szene nicht auf).
+    const EXP = 4;
     const dx = (b[2] - b[0]) * EXP;
     const dy = (b[3] - b[1]) * EXP;
     const sb: [number, number, number, number] = [b[0] - dx, b[1] - dy, b[2] + dx, b[3] + dy];
