@@ -234,8 +234,8 @@ export function buildLayout(sk: Skeleton, plate: PlateContext, P: ProfileView): 
     return { steps, circulation: sk.circulation, cores, frames, entryMin: eMin };
   }
 
-  const ek = cornerParts(plate, cores, sk.circulation);
-  if (ek) {
+  const eks = cornerPartsAll(plate, cores, sk.circulation);
+  for (const ek of eks) {
     steps.push({
       type: 'one', walls: [1], start: 0,
       spec: {
@@ -251,6 +251,27 @@ export function buildLayout(sk: Skeleton, plate: PlateContext, P: ProfileView): 
     const before = steps.length;
     // a core beyond the arm (Außentreppe at the gable, RFC 018 §4.6) holds no slot walls
     const armCores = cores.filter((c) => c.armId === f.id && c.a >= f.u0 && c.b <= f.u1).sort((x, y) => x.a - y.a);
+    // the Eckkern whose strip borders this arm at its low end (L: the only one)
+    const ek = eks.length === 1 ? eks[0] : eks.find((e) => {
+      if (!e.strip) return false;
+      const su = rectInArm(f, e.strip);
+      return su.u1 === f.u0 && su.v0 >= f.v0 && su.v1 <= f.v1;
+    });
+    // Skizze U-Block: an arm without a core between two Eckkerne – first unit from the Eckkern at the low end, last unit
+    // from the one at the high end (each with the joint strip that borders the arm)
+    if (!armCores.length && eks.length >= 2) {
+      const at = (e: CornerParts, end: 'lo' | 'hi') => {
+        const ju = rectInArm(f, e.joint);
+        if (ju.v1 <= f.v0 || ju.v0 >= f.v1) return false;
+        return end === 'lo' ? ju.u1 === f.u0 : ju.u0 === f.u1;
+      };
+      const lo = eks.find((e) => at(e, 'lo'));
+      const hi = eks.find((e) => at(e, 'hi'));
+      if (lo && hi) {
+        steps.push(...betweenCornerSteps(f, typology, lo, hi, minW));
+        continue;
+      }
+    }
     const jointIds = f.id.split('+').slice(1);
     const jointRects = jointIds.map((j) => plate.joints.find((x) => x.id === j)?.rect).filter((r): r is Rect => !!r);
     const D = f.v1 - f.v0;
@@ -463,7 +484,10 @@ export function buildLayout(sk: Skeleton, plate: PlateContext, P: ProfileView): 
       }
       if (endHi !== null) steps.push({ type: 'one', spec: full, walls: [f.u1] });
     }
-    if (ek && typology !== 'Laubengang') attachCornerUnit(steps, before, f, typology, ek, cores.filter((c) => c.armId === f.id && c.a >= f.u0 && c.b <= f.u1).sort((x, y) => x.a - y.a));
+    if (typology !== 'Laubengang') {
+      const ac = cores.filter((c) => c.armId === f.id && c.a >= f.u0 && c.b <= f.u1).sort((x, y) => x.a - y.a);
+      for (const e of eks) attachCornerUnit(steps, before, f, typology, e, ac);
+    }
   }
   return { steps, circulation: sk.circulation, cores, frames, entryMin: eMin };
 }
@@ -530,12 +554,24 @@ interface CornerParts {
   strip: Rect | null;
 }
 
-/** Eckkern of a skeleton (core without arm on a non-point plate with one joint) and the parts of the joint cell. */
-function cornerParts(plate: PlateContext, cores: CoreInfo[], circulation: readonly CirculationSpace[]): CornerParts | null {
-  const core = cores.find((c) => c.armId === null);
-  const joint = plate.joints[0];
-  if (!core || !joint || plate.joints.length !== 1) return null;
-  const J = joint.rect;
+/**
+ * Eckkerne of a skeleton – one per joint that holds a core without arm (L: one; U/T/Blockrand: one per corner,
+ * Nutzer 11.11.2026) – and the parts of each joint cell.
+ */
+function cornerPartsAll(plate: PlateContext, cores: CoreInfo[], circulation: readonly CirculationSpace[]): CornerParts[] {
+  const out: CornerParts[] = [];
+  for (const joint of plate.joints) {
+    const J = joint.rect;
+    const core = cores.find((c) => c.armId === null && c.placement.rect.x0 >= J.x0 && c.placement.rect.x1 <= J.x1 && c.placement.rect.y0 >= J.y0 && c.placement.rect.y1 <= J.y1);
+    if (!core) continue;
+    const parts = cornerParts(J, core, circulation);
+    if (parts) out.push(parts);
+  }
+  return out;
+}
+
+/** Parts of one joint cell around its Eckkern. */
+function cornerParts(J: Rect, core: CoreInfo, circulation: readonly CirculationSpace[]): CornerParts | null {
   const C = core.placement.rect;
   const L = core.landing;
   // landing on the inner-corner line (Nutzerskizze 03.11.2026): the corner unit takes the joint round the core
@@ -576,6 +612,27 @@ function cornerParts(plate: PlateContext, cores: CoreInfo[], circulation: readon
   return { core, joint: J, corner: [corner], strip: strip[0] as Rect };
 }
 
+/** Two units on an arm between two Eckkerne (no core of its own): the wall between them is free on the grid. */
+function betweenCornerSteps(f: ArmFrame, typology: Typology, lo: CornerParts, hi: CornerParts, minW: Mm): Step[] {
+  const spec = (ek: CornerParts, end: 'lo' | 'hi'): SlotSpec => {
+    const su = ek.strip ? rectInArm(f, ek.strip) : null;
+    const withStrip = !!su && (end === 'lo' ? su.u1 === f.u0 : su.u0 === f.u1) && su.v0 >= f.v0 && su.v1 <= f.v1;
+    return {
+      role: 'EK', kind: withStrip ? 'L' : 'dual', armId: f.id, coreId: ek.core.placement.id, typology, minW: MIN_PIECE_MM, maxW: Infinity,
+      axisWall: end === 'lo', depth: f.v1 - f.v0,
+      geometry: (xl, xr) => {
+        const rs = [armRect(f, xl, xr, f.v0, f.v1)];
+        if (withStrip && ek.strip) rs.push(ek.strip);
+        return pieceOk(rs) ? rs : null;
+      },
+    };
+  };
+  return [
+    { type: 'one', spec: spec(lo, 'lo'), walls: gridRange(f.u0 + Math.max(minW, MIN_PIECE_MM), f.u1 - Math.max(minW, MIN_PIECE_MM)), start: f.u0 },
+    { type: 'one', spec: spec(hi, 'hi'), walls: [f.u1] },
+  ];
+}
+
 /**
  * First unit of an arm beside the Eckkern: the steps of the arm (from index `from`) start or end at the joint; the
  * joint-side slot becomes a bay from the joint edge to a free wall (plus the strip beside the core if the strip borders
@@ -584,6 +641,7 @@ function cornerParts(plate: PlateContext, cores: CoreInfo[], circulation: readon
 function attachCornerUnit(steps: Step[], from: number, f: ArmFrame, typology: Typology, ek: CornerParts, armCores: CoreInfo[]): void {
   const J = ek.joint;
   const ju = rectInArm(f, J);
+  if (ju.v1 <= f.v0 || ju.v0 >= f.v1) return; // joint not at this arm (U/T: another corner)
   const atLo = ju.u1 === f.u0;
   const atHi = ju.u0 === f.u1;
   if (!atLo && !atHi) return;

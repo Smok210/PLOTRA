@@ -83,7 +83,7 @@ export { variantToDTO, resultToDTO, combinePlans, FLOORPLAN_DTO_SCHEMA, type Flo
 
 const PACKAGE_VERSION = '0.1.0';
 /** bei jeder Änderung am Inhalt des FloorPlanDTO oder am Ergebnis des Generators erhöhen (Cache-Schlüssel) */
-const DTO_REVISION = 4;
+const DTO_REVISION = 5;
 let VERSION: string | null = null;
 /**
  * Stand des Generators für Cache-Schlüssel: Paketversion + Hash der Regel- und Landesdaten. Ändert sich bei jeder

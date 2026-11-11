@@ -554,7 +554,10 @@ function floorTemplate(typology: Typology | 'mixed', cores: CorePlacement[], uni
   return { nodes: [...nodes.values()].sort(byId), edges: [...edges.values()].sort(byId), typology, coreDegrees };
 }
 
-function buildSkeleton(plate: PlateContext, P: ProfileView, options: ArmOption[], jointTrace: TraceStep[], corner?: CornerCoreDraft): Skeleton {
+function buildSkeleton(plate: PlateContext, P: ProfileView, options: ArmOption[], jointTrace: TraceStep[], cornerIn?: CornerCoreDraft | CornerCoreDraft[]): Skeleton {
+  // Eckkerne: L one, U/T/Blockrand one per corner (Nutzer 11.11.2026)
+  const corners: CornerCoreDraft[] = cornerIn === undefined ? [] : Array.isArray(cornerIn) ? cornerIn : [cornerIn];
+  const corner = corners[0];
   const cores: CorePlacement[] = [];
   const circulation: CirculationSpace[] = [];
   const behindCore: Record<Id, BehindCoreRule> = {};
@@ -562,14 +565,15 @@ function buildSkeleton(plate: PlateContext, P: ProfileView, options: ArmOption[]
   const unitsPerCore: number[] = [];
   const gw = galleryWidth(P);
   let cornerId: Id | null = null;
-  if (corner) {
+  for (const corner of corners) {
     const idx = cores.length;
-    cornerId = makeId('core', idx);
-    cores.push({ ...corner.placement, id: cornerId });
-    circulation.push({ id: makeId('circ', 'landing', idx), kind: 'LANDING', rect: corner.placement.landing, coreId: cornerId });
-    behindCore[cornerId] = 'splitBoth';
+    const cid = makeId('core', idx);
+    cornerId ??= cid;
+    cores.push({ ...corner.placement, id: cid });
+    circulation.push({ id: makeId('circ', 'landing', idx), kind: 'LANDING', rect: corner.placement.landing, coreId: cid });
+    behindCore[cid] = 'splitBoth';
     unitsPerCore.push(corner.units);
-    if (corner.gallery) circulation.push({ id: makeId('circ', 'gallery', 'joint'), kind: 'GALLERY', rect: corner.gallery, coreId: cornerId });
+    if (corner.gallery) circulation.push({ id: makeId('circ', 'gallery', 'joint', ...(corners.length > 1 ? [idx] : [])), kind: 'GALLERY', rect: corner.gallery, coreId: cid });
     for (const x of corner.extra ?? []) {
       const i = cores.length;
       const id = makeId('core', i);
@@ -638,7 +642,7 @@ function buildSkeleton(plate: PlateContext, P: ProfileView, options: ArmOption[]
   const typology: Typology | 'mixed' = typos.length === 1 ? (typos[0] as Typology) : 'mixed';
   const sorted = [...options].sort((a, b) => cmpStr(a.armId, b.armId));
   const armKey = sorted.length === 1 ? (sorted[0] as ArmOption).keyPart : sorted.map((o) => `${o.armId}:${o.keyPart}`).join(' + ');
-  const key = corner ? `${corner.keyPart} + ${armKey}` : armKey;
+  const key = corners.length ? `${corners.map((c) => c.keyPart).join(' + ')} + ${armKey}` : armKey;
   let wsum = 0;
   let ssum = 0;
   for (const o of options) {
@@ -658,7 +662,7 @@ function buildSkeleton(plate: PlateContext, P: ProfileView, options: ArmOption[]
     behindCore,
     floorGraphTemplate: floorTemplate(typology, cores, unitsPerCore, (c) => typologyByArm[c.armId ?? ''] ?? 'Zweispaenner'),
     upperBound,
-    trace: [...jointTrace, ...(corner?.trace ?? []), ...options.flatMap((o) => o.trace)],
+    trace: [...jointTrace, ...corners.flatMap((c) => c.trace), ...options.flatMap((o) => o.trace)],
   };
 }
 
@@ -904,6 +908,140 @@ function cornerCoreSkeletons(env: ArmEnv): Skeleton[] {
   return out;
 }
 
+/** Arm options per arm on plates with several Eckkerne (bounded product) [ANNAHME]. */
+const MULTI_CORNER_ARM_OPTIONS = 2;
+/** Eckkern skeletons of a multi-corner plate kept at most (job order and budget) [ANNAHME]. */
+const MULTI_CORNER_MAX = 24;
+
+/**
+ * Nutzer 11.11.2026 (Skizze U-Block): U-, T- und Blockrand-Platten bekommen an jeder rechtwinkligen Innenecke einen
+ * Eckkern wie das L (RFC 018 §4, Modus 'base'): Treppe an der Innenecke, Podest zur Außenecke, Eckwohnung dahinter und
+ * je eine Wohnung der beiden Arme. Jeder Arm hält an jedem Gelenkende CORNER_RESERVE_MM frei; seine eigenen Kerne
+ * (Regelmodule) reihen sich dahinter.
+ */
+function multiCornerSkeletons(env: ArmEnv): Skeleton[] {
+  const { plate, pre, P, input, rejections } = env;
+  if (plate.joints.length < 2 || !plate.isRectilinear) return [];
+  const js: { j: JointCell; ax: Arm; ay: Arm }[] = [];
+  for (const j of plate.joints) {
+    if (j.armIds.length !== 2) return []; // T-Knoten mit drei Armen: noch nicht
+    const arms = j.armIds.map((id) => plate.arms.find((a) => a.id === id));
+    const ax = arms.find((a) => a?.longAxis === 'x');
+    const ay = arms.find((a) => a?.longAxis === 'y');
+    if (!ax || !ay) return [];
+    js.push({ j, ax, ay });
+  }
+  const perArm: ArmOption[][] = [];
+  for (const arm of plate.arms) {
+    const r = { ...arm.rect };
+    let length = arm.length;
+    let endOpen = { ...arm.endOpen };
+    for (const { j } of js) {
+      if (!j.armIds.includes(arm.id)) continue;
+      const e = jointEdge(arm, j);
+      const R = CORNER_RESERVE_MM;
+      if (arm.longAxis === 'x') {
+        if (e.dir === 1) r.x0 += R;
+        else r.x1 -= R;
+      } else if (e.dir === 1) r.y0 += R;
+      else r.y1 -= R;
+      length -= R;
+      endOpen = e.dir === 1 ? { ...endOpen, lo: false } : { ...endOpen, hi: false };
+    }
+    const between = js.filter(({ j }) => j.armIds.includes(arm.id)).length >= 2;
+    // Skizze U-Block: a short arm between two Eckkerne has no core of its own – its units are entered from the Eckkerne
+    const noCore: ArmOption = {
+      armId: arm.id, typology: 'Zweispaenner', cores: [], behind: 'splitBoth', side: 'lo', gallery: false, score: 0.6, unitsPerCore: [],
+      keyPart: `${arm.id}:zwischen Eckkernen`,
+      trace: [trace('skeleton', 'ARM_BETWEEN_CORNERS', `${arm.id}: ohne eigenen Kern, Wohnungen von den Eckkernen beider Enden erschlossen`, ['A-03'], { arm: arm.id })],
+    };
+    if (length < 2 * MIN_PIECE_MM) {
+      if (!between) return [];
+      perArm.push([noCore]);
+      continue;
+    }
+    const trimmed: Arm = { ...arm, rect: r, length, endOpen };
+    const prods = applicableProductions('Arm', { arm: trimmed, plate, pre, P, mix: input.mix });
+    const opts = prods.flatMap((pr) => armOptions(env, trimmed, pr)).filter((o) => !o.gallery && o.typology !== 'Laubengang');
+    if (between && arm.length <= 3 * CORNER_RESERVE_MM) opts.unshift(noCore);
+    opts.sort((a, b) => b.score - a.score || cmpStr(a.keyPart, b.keyPart));
+    const pick: ArmOption[] = [];
+    const seen = new Set<string>();
+    for (const o of opts) {
+      const k = `${o.typology}|${o.cores[0]?.baustein.kind ?? ''}`;
+      if (seen.has(k) || pick.length >= MULTI_CORNER_ARM_OPTIONS) continue;
+      seen.add(k);
+      pick.push(o);
+    }
+    if (!pick.length) {
+      if (!between) return [];
+      pick.push(noCore);
+    }
+    perArm.push(pick);
+  }
+  const kinds = coreKindsFor(pre, 'Zweispaenner').filter((k) => k === 'stair2' || k === 'stair2+lift');
+  const out: Skeleton[] = [];
+  for (const kind of kinds) {
+    const cb = buildCoreBaustein(kind as CoreKind, P, input.building, input.mode, pre.liftPlanned ?? pre.liftRequired);
+    // Eckkern-Entwürfe je Gelenk (Modus 'base', Podest zur Außenecke; Ausrichtung entlang x oder y)
+    const perJoint: CornerCoreDraft[][] = [];
+    for (const { j, ax, ay } of js) {
+      const J = j.rect;
+      const K = innerCorner(ax, ay, j);
+      const drafts: CornerCoreDraft[] = [];
+      for (const facing of ['y', 'x'] as const) {
+        const side: 'N' | 'S' | 'E' | 'W' = facing === 'y' ? (K.y === J.y1 ? 'N' : 'S') : K.x === J.x1 ? 'E' : 'W';
+        const ex = facing === 'y' ? cb.w : cb.d;
+        const ey = facing === 'y' ? cb.d : cb.w;
+        const x0 = K.x === J.x1 ? J.x1 - ex : J.x0;
+        const y0 = K.y === J.y1 ? J.y1 - ey : J.y0;
+        const target = rect(x0, y0, x0 + ex, y0 + ey);
+        const across = facing === 'y' ? J.x1 - J.x0 - ex : J.y1 - J.y0 - ey;
+        const beyond = facing === 'y' ? J.y1 - J.y0 - ey : J.x1 - J.x0 - ex;
+        if (across < MIN_PIECE_MM || beyond < CORNER_UNIT_MIN_DEPTH_MM) {
+          rejections.push(rejection('skeleton', `corner|${kind}|${j.id}|${side}`, 'A-10', `Eckkern verworfen: Gelenk ${j.id} zu klein (Streifen ${fmtM(across)}, Eckwohnung ${fmtM(beyond)} tief)`, { measured: toM(Math.min(across, beyond)) }));
+          continue;
+        }
+        // the joint strip beside the core lies along the arm the core faces away from: facing 'y' → strip along x
+        // (borders the y-arm's end … ) – keep the facing whose strip goes to an arm with cores of its own, so the units
+        // of a short arm between two Eckkerne stay plain through-units (Skizze U-Block)
+        const stripArm = facing === 'y' ? ay : ax;
+        const stripBetween = js.filter((q) => q.j.armIds.includes(stripArm.id)).length >= 2 && stripArm.length <= 3 * CORNER_RESERVE_MM;
+        if (stripBetween) continue;
+        const t = coreTransform(cb, target, side);
+        const rectL = applyD4Rect(t, rect(0, 0, cb.w, cb.d));
+        if (!rectEquals(rectL, target)) throw new RangeError('Eckkern: Kerntransformation inkonsistent');
+        drafts.push({
+          placement: { armId: null, baustein: cb, transform: t, rect: rectL, landing: applyD4Rect(t, cb.landing), position: 'joint', fixed: false },
+          units: 3,
+          keyPart: `corner:${j.id}:${kind}@${side}`,
+          trace: [trace('skeleton', 'CORNER_CORE', `Eckkern ${kind} im Gelenk ${j.id} an der Innenecke (Treppe zur ${side}-Seite): Eckwohnung und je eine Wohnung beider Arme (U/Blockrand, Nutzer 11.11.2026)`, ['A-10', 'A-03'], { joint: j.id })],
+        });
+      }
+      if (!drafts.length) return out;
+      perJoint.push(drafts);
+    }
+    // Kombinationen: Ausrichtung je Gelenk × Armoptionen (beschränkt)
+    let cornerCombos: CornerCoreDraft[][] = [[]];
+    for (const d of perJoint) {
+      const next: CornerCoreDraft[][] = [];
+      for (const c of cornerCombos) for (const x of d) next.push([...c, x]);
+      cornerCombos = next.slice(0, 8);
+    }
+    let armCombos: ArmOption[][] = [[]];
+    for (const l of perArm) {
+      const next: ArmOption[][] = [];
+      for (const c of armCombos) for (const o of l) next.push([...c, o]);
+      armCombos = next.slice(0, 8);
+    }
+    for (const cc of cornerCombos) for (const ac of armCombos) {
+      if (out.length >= MULTI_CORNER_MAX) return out;
+      out.push(buildSkeleton(plate, P, ac, [], cc));
+    }
+  }
+  return out;
+}
+
 function effectiveArmFrame(plate: PlateContext, effId: Id): ArmFrame {
   return effectiveArm(plate, effId).frame;
 }
@@ -1091,6 +1229,9 @@ export function enumerateSkeletons(plate: PlateContext, pre: PrecheckResult, P: 
   }
   if (plate.shapeClass !== 'point' && plate.joints.length === 1) {
     all.push(...cornerCoreSkeletons({ plate, pre, P, input, rejections }));
+  }
+  if (plate.shapeClass !== 'point' && plate.joints.length >= 2) {
+    all.push(...multiCornerSkeletons({ plate, pre, P, input, rejections }));
   }
   // dedupe by key (keep higher bound)
   const byKey = new Map<string, Skeleton>();
