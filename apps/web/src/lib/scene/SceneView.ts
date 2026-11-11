@@ -967,10 +967,17 @@ export class SceneView {
       shadow.userData.category = 'ground';
       this.ground.add(shadow);
     }
-    // Gelände-Sockel
+    // Gelände-Sockel (Schnittkante): wird umgekehrt zur Außenkarte ein-/ausgeblendet – sichtbar beim Blick auf das
+    // Modell, weg sobald die blasse Karte erscheint (Nutzer 11.11.2026)
+    this.plinthMats = [];
+    const plinthMat = () => {
+      const m = new THREE.MeshLambertMaterial({ color: COLORS.terrainSide, side: THREE.DoubleSide, transparent: true });
+      this.plinthMats.push(m);
+      return m;
+    };
     const thickness = Math.max(12, Math.min(w, h) * 0.04);
     if (!relief) {
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(w, thickness, h), new THREE.MeshLambertMaterial({ color: COLORS.terrainSide }));
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(w, thickness, h), plinthMat());
       slab.position.y = -thickness / 2 - 0.05;
       slab.userData.category = 'ground';
       this.ground.add(slab);
@@ -998,10 +1005,10 @@ export class SceneView {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.computeVertexNormals();
-      const skirt = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: COLORS.terrainSide, side: THREE.DoubleSide }));
+      const skirt = new THREE.Mesh(g, plinthMat());
       skirt.userData.category = 'ground';
       this.ground.add(skirt);
-      const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ color: COLORS.terrainSide }));
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, h), plinthMat());
       floor.rotation.x = Math.PI / 2;
       floor.position.y = bottom;
       floor.userData.category = 'ground';
@@ -1047,24 +1054,37 @@ export class SceneView {
   }
 
   private surroundMat: THREE.MeshBasicMaterial | null = null;
+  /** Sockel-/Schnittkanten-Materialien des Geländes (umgekehrt zur Außenkarte eingeblendet) */
+  private plinthMats: THREE.Material[] = [];
   /**
    * Außenkarte beim Reinzoomen ausblenden (Nutzer 11.11.2026, wie bei Spacio): sonst schneidet die flache Karten-
    * Ebene das 3D-Gelände. Blendet sehr früh aus – beim Blick auf das ganze Modell (≈ 1,15·Plattenseite) ist die
    * Umgebung schon leer; die Karte erscheint erst beim weiten Rauszoomen (voll ab ≈ 2,4·Plattenseite, weg ab ≈ 1,3).
    */
   private updateSurroundFade() {
-    const mat = this.surroundMat;
-    if (!mat) return;
+    if (!this.surroundMat && !this.plinthMats.length) return;
     const span = Math.max(this.extent.w, this.extent.h, 1);
     const near = span * 1.3;
     const far = span * 2.4;
     const dist = this.camera instanceof THREE.OrthographicCamera ? far : this.camera.position.distanceTo(this.controls.target);
     const t = Math.min(1, Math.max(0, (dist - near) / Math.max(1, far - near)));
-    const op = SURROUND_OPACITY * t;
-    if (Math.abs(op - mat.opacity) > 0.004) {
-      mat.opacity = op;
-      this.surround.visible = op > 0.01;
-      this.dirty = true;
+    const mat = this.surroundMat;
+    if (mat) {
+      const op = SURROUND_OPACITY * t;
+      if (Math.abs(op - mat.opacity) > 0.004) {
+        mat.opacity = op;
+        this.surround.visible = op > 0.01;
+        this.dirty = true;
+      }
+    }
+    // Schnittkante umgekehrt: voll sichtbar beim Modellblick (t = 0), weg sobald die Karte erscheint (t → 1)
+    const pop = 1 - t;
+    for (const pm of this.plinthMats) {
+      const m = pm as THREE.MeshLambertMaterial;
+      if (Math.abs(pop - m.opacity) > 0.004) {
+        m.opacity = pop; // Deckkraft 0 (mit transparent) blendet die Schnittkante aus
+        this.dirty = true;
+      }
     }
   }
 
