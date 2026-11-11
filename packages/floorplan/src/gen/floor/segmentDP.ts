@@ -17,16 +17,17 @@
  * (WoFlV, GefoerdertDE hard) stay on the WoFlV estimate a.
  */
 import {
+  AXIS_GRID_MM,
   UNIT_TYPE_KEYS,
-  type Id, type M2, type MixTarget, type Mm, type PlateContext, type ProfileView, type Rect, type Rejection, type Skeleton, type Slot,
+  type AnchoredDivision, type Id, type M2, type MixTarget, type Mm, type PlateContext, type ProfileView, type Rect, type Rejection, type Skeleton, type Slot,
   type CirculationSpace, type RoomType, type Segment, type SlotPartition, type Typology, type UnitTypeKey,
 } from '@/model';
 import { cmpStr, fireWallCuts, fmtM, fmtM2, hashHex, lArms, makeId, mm, plateAxisLength, rejection, roomSizeM2, roundScore, trace } from '@/core';
-import { bboxOf, sharedSegment } from '@/geom';
+import { bboxOf, polygonBBox, sharedSegment, toLocal } from '@/geom';
 import { buildLayout, entryContact, lgDeepMidTypeOk, type FloorLayout, type SlotSpec, type Step } from './layout';
 import { facadesOnRectSide, wallHalfOf } from './plate';
 import { PRECHECK_KNET } from './precheck';
-import { mixShares, roomsOf, segInterval, sideOfSegment, sortRects, sumArea, unitBand, type UnitBand } from './util';
+import { mixShares, rectInArm, roomsOf, segInterval, sideOfSegment, sortRects, sumArea, unitBand, type ArmFrame, type UnitBand } from './util';
 
 /**
  * `freeTypes`: every type the slot kind takes competes (slot area and office targets decide 2, 3 or 4 Zi, the mix only
@@ -34,7 +35,44 @@ import { mixShares, roomsOf, segInterval, sideOfSegment, sortRects, sumArea, uni
  * „Mix strikt“ is on (Nutzer 02.11.2026: „Mix wurde noch gar nicht festgelegt … ob 3, 4 oder 5 Zi an den Enden hängt
  * von der Größe ab“).
  */
-export interface PartitionOptions { K: number; pass: 1 | 2; kNet?: Record<string, number>; freeTypes?: boolean; ban?: ReadonlySet<string> }
+/**
+ * Konzept Schritt 2b (Generator verankern): the projected anchored division of ONE skeleton – the party-wall position
+ * (arm `u`) and the pinned unit type per field, in DP slot order (arm order by id, within an arm by `u`). The DP then
+ * restricts every slot's right wall to ±{@link tolMm} of {@link wallsMm}[i] and pins its type to {@link typeByField}[i]
+ * (reusing the same early-return machinery as `ban`). Derived from {@link AnchoredDivision} by {@link projectAnchor}.
+ */
+export interface PartitionAnchor { wallsMm: Mm[]; tolMm: Mm; typeByField: UnitTypeKey[] }
+
+export interface PartitionOptions { K: number; pass: 1 | 2; kNet?: Record<string, number>; freeTypes?: boolean; ban?: ReadonlySet<string>;
+  /** Konzept Schritt 2b: verankerte Teilung (Plan-mm); der DP plant nur noch innerhalb dieser Felder (projectAnchor). */
+  anchor?: AnchoredDivision }
+
+/**
+ * Konzept Schritt 2b: project the field rects of an {@link AnchoredDivision} (PLAN-mm, same frame as GenInput.outline)
+ * onto the arm axes of `sk`. Each field is rotated into the LOCAL frame (like plate.fixedCoresLocal), assigned to the
+ * arm frame that contains its centre and projected onto that arm's `u` axis; the fields are then ordered the way the
+ * Segment-DP places its slots (arm order by id, then increasing `u`). The right wall of field i (its `u1`, the arm end
+ * for the last field) becomes wallsMm[i] and its type typeByField[i]. Returns null when a field lies on no arm – the
+ * caller then plans freely (no regression). The cores arrive separately via GenInput.fixedCores (plate/skeleton).
+ */
+export function projectAnchor(sk: Skeleton, plate: PlateContext, P: ProfileView, division: AnchoredDivision): PartitionAnchor | null {
+  if (!division.fields.length) return null;
+  const frames = buildLayout(sk, plate, P).frames;
+  if (!frames.length) return null;
+  const placed: { fi: number; u0: Mm; u1: Mm; type: UnitTypeKey }[] = [];
+  for (const field of division.fields) {
+    const loc = polygonBBox(toLocal(field.rect, plate.frameRotationDeg, plate.frameOrigin));
+    const cx = (loc.x0 + loc.x1) / 2;
+    const cy = (loc.y0 + loc.y1) / 2;
+    const fi = frames.findIndex((f) => cx >= f.rect.x0 && cx <= f.rect.x1 && cy >= f.rect.y0 && cy <= f.rect.y1);
+    if (fi < 0) return null;
+    const iv = rectInArm(frames[fi] as ArmFrame, loc);
+    placed.push({ fi, u0: iv.u0, u1: iv.u1, type: field.unitType });
+  }
+  placed.sort((a, b) => a.fi - b.fi || a.u0 - b.u0 || a.u1 - b.u1);
+  const tolMm = division.tolMm > 0 ? division.tolMm : AXIS_GRID_MM;
+  return { wallsMm: placed.map((p) => Math.round(p.u1)), tolMm, typeByField: placed.map((p) => p.type) };
+}
 
 /**
  * Key of a slot geometry with a unit type (`ban`): gen/pipeline bans the combinations no layout could be derived for
@@ -197,6 +235,8 @@ interface Evaluator {
   transition: (si: number, spec: SlotSpec, st: State, xl: Mm, xr: Mm, g: Geo, t: UnitTypeKey) => State | null;
   finalize: (s: State) => State;
   kNetOf: (typ: Typology, t: UnitTypeKey) => number;
+  /** Konzept Schritt 2b: the projected anchored division, if planning within a fixed division (else undefined). */
+  anchor?: PartitionAnchor;
 }
 
 /** Cost model of the DP (shared by the DP and by partitionCost for brute-force verification). */
@@ -213,6 +253,8 @@ function makeEvaluator(sk: Skeleton, plate: PlateContext, P: ProfileView, mix: M
   const kNetOf = (typ: Typology, t: UnitTypeKey) => o.kNet?.[`${typ}|${t}`] ?? DEFAULT_KNET[typ];
   const armEnds = new Set<Mm>(layout.frames.flatMap((f) => [f.u0, f.u1]));
   const W = DP_WEIGHTS;
+  // Konzept Schritt 2b: the anchored division projected onto this skeleton's arm axes (null ⇒ plan freely).
+  const anchor = o.anchor ? (projectAnchor(sk, plate, P, o.anchor) ?? undefined) : undefined;
 
   const geoCache = new Map<string, Geo | null>();
   const evalGeo = (si: number, spec: SlotSpec, xl: Mm, xr: Mm): Geo | null => {
@@ -235,6 +277,9 @@ function makeEvaluator(sk: Skeleton, plate: PlateContext, P: ProfileView, mix: M
   const kindTypesAllowed = (spec: SlotSpec): UnitTypeKey[] => kindTypes(spec).filter((t) => (t !== '5Zi' || mixTypes.has('5Zi')) &&
     (spec.role !== 'LGM' || t === '2Zi' || mixTypes.has(t)));
   const typesFor = (spec: SlotSpec): UnitTypeKey[] => {
+    // Konzept Schritt 2b: inside an anchored division every type is offered per slot; `transition` pins each slot to its
+    // field type (so the kind-type restrictions never hide the anchored type). Otherwise the ordinary mix/free rules apply.
+    if (anchor) return [...UNIT_TYPE_KEYS];
     const kt = kindTypesAllowed(spec);
     if (o.freeTypes) return kt;
     const inter = kt.filter((t) => mixTypes.has(t));
@@ -243,6 +288,14 @@ function makeEvaluator(sk: Skeleton, plate: PlateContext, P: ProfileView, mix: M
 
   const transition = (si: number, spec: SlotSpec, st: State, xl: Mm, xr: Mm, g: Geo, t: UnitTypeKey): State | null => {
     if (o.ban?.has(slotBanKey(t, g.rects))) return null;
+    // Konzept Schritt 2b: within an anchored division the slot at this position (its index = number of slots already
+    // placed) must keep its field type and its right wall within ±tolMm of the anchored field boundary.
+    if (anchor) {
+      const i = st.path.length;
+      if (i >= anchor.typeByField.length) return null;
+      if (anchor.typeByField[i] !== t) return null;
+      if (Math.abs(xr - (anchor.wallsMm[i] as Mm)) > anchor.tolMm) return null;
+    }
     // RFC 023: the width of a deep-Laubengang middle slot decides 2 Zi or 3 Zi (column widths of the patterns)
     if (spec.role === 'LGM' && !lgDeepMidTypeOk(t, xr - xl)) return null;
     // RFC 024 § 6 Nr. 3: the 'LGC' slot contains the core and one day column on exactly one side
@@ -320,7 +373,7 @@ function makeEvaluator(sk: Skeleton, plate: PlateContext, P: ProfileView, mix: M
     const cMix = W.mix * l1 * n;
     return { ...s, cost: s.cost + cMix, terms: { ...s.terms, mix: cMix } };
   };
-  return { layout, bands, evalGeo, typesFor, transition, finalize, kNetOf };
+  return { layout, bands, evalGeo, typesFor, transition, finalize, kNetOf, anchor };
 }
 
 const EMPTY_STATE: State = { cost: 0, counts: [0, 0, 0, 0, 0], path: [], terms: {} };
@@ -374,7 +427,7 @@ function fireWallNeed(plate: PlateContext, P: ProfileView): { minDist: Mm; maxSp
 
 export function partitionSkeleton(sk: Skeleton, plate: PlateContext, P: ProfileView, mix: MixTarget[], o: PartitionOptions): { partitions: SlotPartition[]; rejections: Rejection[] } {
   const rejections: Rejection[] = [];
-  const { layout, bands, evalGeo, typesFor, transition, finalize, kNetOf } = makeEvaluator(sk, plate, P, mix, o);
+  const { layout, bands, evalGeo, typesFor, transition, finalize, kNetOf, anchor } = makeEvaluator(sk, plate, P, mix, o);
   if (!layout.steps.length) {
     rejections.push(rejection('segmentDP', sk.key, 'A-03', 'Skelett ohne Wohnungsplätze'));
     return { partitions: [], rejections };
@@ -431,8 +484,11 @@ export function partitionSkeleton(sk: Skeleton, plate: PlateContext, P: ProfileV
     }
   }
 
-  const finals: State[] = [];
+  let finals: State[] = [];
   for (const states of beam.values()) for (const s of states) finals.push(finalize(s));
+  // Konzept Schritt 2b: inside an anchored division only a partition that fills every field counts (a shorter path that
+  // reached an arm end before the last field is dropped).
+  if (anchor) finals = finals.filter((s) => s.path.length === anchor.typeByField.length);
   finals.sort((a, b) => roundScore(a.cost) - roundScore(b.cost) || cmpStr(sig(a), sig(b)));
   // RFC 018 §1 (§ 30 Abs. 6 SächsBO / Art. 28 Abs. 6 BayBO): on a Winkelbau that needs an inner Brandwand, partitions
   // with an admissible Brandwand line ≥ 5 m from the inner corner (core/fireWall) come first – the others stay as
