@@ -22,7 +22,8 @@ export const COLORS = {
   terrain: 0xf6f6f4,
   terrainSide: 0xcdd1ce,
   building: 0xffffff,
-  context: 0xeceeed,
+  // Umgebungsgebäude weiß wie die eigenen (Nutzer 11.11.2026); Abgrenzung über die dunklere Kontur (contextEdge)
+  context: 0xffffff,
   selected: 0xcfc6ea,
   hovered: 0xe6e0f4,
   selectedHovered: 0x483b85,
@@ -37,6 +38,8 @@ export const COLORS = {
   contextEdge: 0x9ea3a0,
   /** selected context building: blue contour only, the volume keeps its colour */
   contextSelectedEdge: 0x5b4ba3,
+  /** hovered context building contour: a clear lilac (Nutzer 11.11.2026: das bisherige #e6e0f4 war zu hell) */
+  contextHoverEdge: 0x9c8ad0,
   generative: 0x5b4ba3,
   /** generative zone fill: #6bc3a0 at 20 % opacity over the ground */
   generativeFill: 0x9c8ad0,
@@ -58,8 +61,8 @@ export type ViewMode = '3d' | '2d';
 
 /**
  * Licht (Nutzer 11.11.2026: Dach am hellsten, Lichtseite zweithellste, Schattenseite am dunkelsten): viel Himmelslicht
- * von oben, wenig Sonne – bei 40° Sonnenhöhe auf Weiß ≈ Dach 250, Lichtseite 234, Schattenseite 212 (sRGB). Vorher
- * (Umgebung 0,4π, Himmel 0,7π, Sonne 0,6π) übersteuerte die Lichtseite wie das Dach (249/255).
+ * von oben, wenig Sonne – so bleibt die Abstufung auch bei weißen Gebäuden sichtbar. Vorher (Umgebung 0,4π, Himmel
+ * 0,7π, Sonne 0,6π) übersteuerte die Lichtseite wie das Dach.
  */
 const SUN_INTENSITY = 0.26 * Math.PI;
 const AMBIENT_INTENSITY = 0.3 * Math.PI;
@@ -1133,7 +1136,7 @@ export class SceneView {
         if (o.userData.category === 'context-edge') {
           // selection / hover only as a blue contour, the volume stays white
           const m = (o as LineSegments2).material as LineMaterial;
-          m.color.setHex(sel && hov ? COLORS.selectedHovered : sel ? COLORS.contextSelectedEdge : hov ? COLORS.hovered : COLORS.contextEdge);
+          m.color.setHex(sel && hov ? COLORS.selectedHovered : sel ? COLORS.contextSelectedEdge : hov ? COLORS.contextHoverEdge : COLORS.contextEdge);
           m.linewidth = sel ? 2.4 : hov ? 2 : 1;
           o.renderOrder = sel || hov ? 4 : 0;
         }
