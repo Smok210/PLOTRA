@@ -18,7 +18,7 @@ interface Strip {
   /**
    * Oblique end cuts (dx/dy) at x=0 and x=len for corners away from 90° – the strip end then follows the
    * facade of the adjoining arm instead of a square cut (which overlaps on one side and leaves a gap on the other).
-   * Interpolated linearly along the strip, so straight lines stay straight and the mean area is unchanged.
+   * Applies to the end lines and end walls only (see shearAt); cross lines in between stay square.
    */
   k0?: number;
   k1?: number;
@@ -115,9 +115,21 @@ function buildStrips(cl: V[], w: number, cfg: BlockPlanConfig, startGable: boole
   return strips;
 }
 
+/**
+ * Shear of the cross line at strip x: only the strip ends (and their end walls) follow an oblique cut; every cross line
+ * in between stays square to the facade, so stair cores and separating walls are rectangular and the first/last unit
+ * takes up the angle as a trapezoid (rule E5, Nutzer 11.11.2026 „diagonaler Schnitt durch den Flügel“ – a shear
+ * interpolated along the whole strip tilted every cross wall by a few degrees).
+ */
+function shearAt(s: Strip, x: number): number {
+  if (s.k0 && x <= s.startFace + 1e-6) return s.k0;
+  if (s.k1 && x >= s.len - s.endFace - 1e-6) return s.k1;
+  return 0;
+}
+
 function stripPoint(s: Strip, x: number, y: number): V {
   const n = perp(s.dir);
-  const k = s.k0 || s.k1 ? (s.k0 ?? 0) + (((s.k1 ?? 0) - (s.k0 ?? 0)) * x) / Math.max(s.len, 1e-6) : 0;
+  const k = shearAt(s, x);
   return add(add(s.origin, mul(s.dir, x + y * k)), mul(n, y));
 }
 
@@ -688,12 +700,19 @@ export function joinCornerWalls(tiles: Piece[][], strips: Strip[], w: number, t:
     const face = side * (w / 2 - t);
     const line = side * (w / 2);
     // where the next strip's interior meets this strip's side (x range in strip a)
-    const xs = [-w / 2 + t, w / 2 - t].map((y) => {
-      const q = stripPoint(b, 0, y);
-      return dot(sub(q, a.origin), a.dir);
-    });
-    const lo = Math.min(...xs);
-    const hi = Math.max(...xs);
+    // projected along a, then back to strip coordinates of a on its face line: with an oblique end cut (k0/k1) the
+    // strip x is sheared by y·k(x) – ignoring that left a notch of ≈ y·k at the facade (Nutzer 11.11.2026 „Wandstummel“)
+    const toStripX = (phys: number) => {
+      let x = phys;
+      for (let it = 0; it < 3; it++) x = phys - face * shearAt(a, x);
+      return x;
+    };
+    const physAt = (x: number) => x + face * shearAt(a, x);
+    const ps = [-w / 2 + t, w / 2 - t].map((y) => dot(sub(stripPoint(b, 0, y), a.origin), a.dir));
+    const loP = Math.min(...ps);
+    const hiP = Math.max(...ps);
+    const lo = toStripX(loP);
+    const hi = toStripX(hiP);
     if (hi - lo < EPS) continue;
     // a stair core on that face: the joint face is a stair wall line – the next strip's pieces come up to coreWall from
     // it (instead of the outer wall), pieces of this strip stay at the face unless their unit continues (Nutzer 11.11.2026)
@@ -702,6 +721,21 @@ export function joinCornerWalls(tiles: Piece[][], strips: Strip[], w: number, t:
       tiles.forEach((ts, u) => {
         const fromA = ts.some((q) => q.strip === a);
         out[u] = out[u].map((q) => (q.strip === b && Math.abs(q.x0 - b.startFace) < 1e-3 && !fromA ? { ...q, x0: q.x0 - (t - coreWall) } : q));
+        if (!fromA) return;
+        // a unit running through the corner (pieces in both strips): its next-strip piece lies on the core's wall line
+        // too – fill up to coreWall from the core inside strip a (else the stair wall is as thick as the outer wall)
+        for (const q of ts) {
+          if (q.strip !== b || Math.abs(q.x0 - b.startFace) > 1e-3) continue;
+          const qx = [q.y0, q.y1].map((y) => toStripX(dot(sub(stripPoint(b, 0, y), a.origin), a.dir)));
+          for (const c of cores) {
+            if (c.strip !== a || Math.abs((side > 0 ? c.y1 : c.y0) - face) > 1e-3) continue;
+            const x0 = Math.max(lo, Math.min(...qx), c.x0 - coreWall);
+            const x1 = Math.min(hi, Math.max(...qx), c.x1 + coreWall);
+            if (x1 - x0 < EPS) continue;
+            const yc = face + side * coreWall;
+            out[u].push({ strip: a, x0, x1, y0: Math.min(yc, line), y1: Math.max(yc, line) });
+          }
+        }
       });
     }
     tiles.forEach((ts, u) => {
@@ -710,8 +744,11 @@ export function joinCornerWalls(tiles: Piece[][], strips: Strip[], w: number, t:
         if (p.strip !== a) continue;
         const onFace = side > 0 ? Math.abs(p.y1 - face) < 1e-3 : Math.abs(p.y0 - face) < 1e-3;
         if (!onFace) continue;
-        const x0 = Math.max(p.x0, lo);
-        const x1 = Math.min(p.x1, hi);
+        // compared on the face line (physical): a piece end on an oblique end line is sheared; within SNAP the
+        // bridge keeps the piece's own end (the end wall is measured along x – else a jog of a few cm)
+        const SNAP = 0.2;
+        const x0 = physAt(p.x0) >= loP - SNAP ? p.x0 : lo;
+        const x1 = physAt(p.x1) <= hiP + SNAP ? p.x1 : hi;
         if (x1 - x0 < EPS) continue;
         if (coreOnFace && !continues) continue; // the wall line is the stair wall line: this side stays at the face
         const to = continues ? line : line - side * wall;

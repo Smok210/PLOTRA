@@ -401,6 +401,52 @@ describe('floor plan per block', () => {
     }
   });
 
+  it('oblique corner (84°): cross walls stay square to their facade, only the strip ends follow the cut (Nutzer 11.11.2026)', () => {
+    const deg = 84;
+    for (const turn of [1, -1]) {
+      const a = (turn * (180 - deg) * Math.PI) / 180;
+      const p = planBlock({
+        centerline: [
+          { x: 0, y: 0 },
+          { x: 14, y: 0 },
+          { x: 14 + 12 * Math.cos(a), y: 12 * Math.sin(a) },
+        ],
+        width: 13,
+        typologyId: 'AF3_c_corner',
+        units: ['3-bed', '2-bed', '2-bed'],
+        numberOfFloors: 2,
+        firstFloorHeight: 3.5,
+        floorHeight: 3,
+        floorFunctionIds: ['apartments', 'apartments'],
+        startGable: false,
+        endGable: false,
+        blockIndex: 0,
+        buildingId: 'b',
+        cfg: DEFAULT_BLOCK_PLAN_CONFIG,
+      });
+      // every box edge runs along one of the two arms or square to one (mod 180°) – an edge in between is a skewed wall
+      const ok = [0, 90, (turn * (180 - deg)) % 180, (turn * (180 - deg) + 90) % 180].map((v) => (v + 180) % 180);
+      let n = 0;
+      for (const m of p.meshDatas.filter((d) => (d.properties.type === 'apartment' || d.properties.type === 'staircase') && d.properties.floorIndex === 1)) {
+        const pos = m.mesh.positions;
+        for (let b = 0; b < pos.length / 3; b += 8) {
+          for (let k = 0; k < 4; k++) {
+            const i = (b + k) * 3;
+            const j = (b + ((k + 1) % 4)) * 3;
+            const dx = pos[j] - pos[i];
+            const dy = pos[j + 1] - pos[i + 1];
+            if (Math.hypot(dx, dy) < 0.05) continue;
+            const ang = (((Math.atan2(dy, dx) * 180) / Math.PI) % 180 + 180) % 180;
+            const dev = Math.min(...ok.map((o) => Math.min(Math.abs(ang - o), 180 - Math.abs(ang - o))));
+            expect(dev, `edge at ${ang.toFixed(2)}°`).toBeLessThan(0.2);
+            n++;
+          }
+        }
+      }
+      expect(n).toBeGreaterThan(20);
+    }
+  });
+
   it('reference arrangement: through-units at the ends, the smallest unit in front of the core; flipped mirrors the core side', () => {
     for (const flipped of [false, true]) {
       const p = planBlock({
