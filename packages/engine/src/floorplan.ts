@@ -1080,24 +1080,33 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
     }),
     mesh: volMesh,
   });
-  // Treppenhaus-Sichtrechteck (Nutzer 11.11.2026): Die Kontur liegt auf der ÄUSSEREN Schachtwand-Kante, damit sie mit
-  // den anstoßenden Wohnungs- und Trennwänden auf einer Linie liegt (nicht auf der inneren Kante mit dünnem Spalt).
-  // Dazu wird der Kern an jeder zur Wohnung zeigenden Seite um die Schachtwanddicke nach außen gezogen. Steht eine
-  // Seite nur um die Außenwanddicke von einer Fassade ab, wird sie stattdessen bis an die Fassade gezogen (keine
-  // Doppellinie); onX*/onY* merken diese Fassaden-Seiten, deren Kante in der Kontur weggelassen wird.
+  // Treppenhaus-Sichtrechteck (Nutzer 11.11.2026, Mittellinien-Modell): Alles liegt auf dem Kachelraster. Der Kern wird
+  // an jeder Seite bis an die angrenzende KACHELGRENZE gezogen (füllt z. B. den Flur vor dem Kern bis an die Rückwand
+  // der Fassadenwohnungen); gibt es dort keine Kachel, zeigt die Seite auf eine Fassade und wird bis an deren Außenkante
+  // geführt (onX*/onY* – diese Kante entfällt dann in der Kontur, keine Doppellinie). So treffen sich Trennwände und
+  // Kernkontur von selbst und liegen in Flucht, weil beide auf derselben Kachelgrenze sitzen.
   const coreVisRect = (c: (typeof layout.cores)[number]) => {
     const si = strips.indexOf(c.strip);
-    const t = cfg.shaftWallThickness;
-    const thr = cfg.outerWallThickness + 1e-3;
-    const onY0 = Math.abs(c.y0 + w / 2) <= thr;
-    const onY1 = Math.abs(c.y1 - w / 2) <= thr;
-    const onX0 = si === 0 && !!input.startGable && Math.abs(c.x0) <= thr;
-    const onX1 = si === strips.length - 1 && !!input.endGable && Math.abs(c.x1 - c.strip.len) <= thr;
+    const wo = cfg.outerWallThickness + 1e-3;
+    const here = layout.tiles.flat().filter((t) => t.strip === c.strip);
+    const ovX = (t: Piece) => Math.min(t.x1, c.x1) - Math.max(t.x0, c.x0) > 1e-3;
+    const ovY = (t: Piece) => Math.min(t.y1, c.y1) - Math.max(t.y0, c.y0) > 1e-3;
+    const front = here.filter((t) => t.y0 >= c.y1 - 1e-3 && ovX(t)).map((t) => t.y0);
+    const back = here.filter((t) => t.y1 <= c.y0 + 1e-3 && ovX(t)).map((t) => t.y1);
+    const left = here.filter((t) => t.x1 <= c.x0 + 1e-3 && ovY(t)).map((t) => t.x1);
+    const right = here.filter((t) => t.x0 >= c.x1 - 1e-3 && ovY(t)).map((t) => t.x0);
+    const gableStart = si === 0 && !!input.startGable;
+    const gableEnd = si === strips.length - 1 && !!input.endGable;
+    // extend to the nearest facing tile edge; with no tile there, to the facade (and flag that edge to omit it)
+    const onY1 = front.length === 0 && Math.abs(c.y1 - w / 2) <= wo;
+    const onY0 = back.length === 0 && Math.abs(c.y0 + w / 2) <= wo;
+    const onX0 = left.length === 0 && gableStart && Math.abs(c.x0) <= wo;
+    const onX1 = right.length === 0 && gableEnd && Math.abs(c.x1 - c.strip.len) <= wo;
     return {
-      x0: onX0 ? 0 : c.x0 - t,
-      x1: onX1 ? c.strip.len : c.x1 + t,
-      y0: onY0 ? -w / 2 : c.y0 - t,
-      y1: onY1 ? w / 2 : c.y1 + t,
+      x0: left.length ? Math.max(...left) : onX0 ? 0 : c.x0,
+      x1: right.length ? Math.min(...right) : onX1 ? c.strip.len : c.x1,
+      y0: back.length ? Math.max(...back) : onY0 ? -w / 2 : c.y0,
+      y1: front.length ? Math.min(...front) : onY1 ? w / 2 : c.y1,
       onY0, onY1, onX0, onX1,
     };
   };
