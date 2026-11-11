@@ -542,7 +542,7 @@ export function shrinkTiles(tilesIn: Piece[][], wall: number, cores: readonly Co
       if (side === 'y0') return Math.abs(q.y1 - p.y0) < 1e-3 && Math.min(q.x1, p.x1) - Math.max(q.x0, p.x0) > 1e-3;
       return Math.abs(q.y0 - p.y1) < 1e-3 && Math.min(q.x1, p.x1) - Math.max(q.x0, p.x0) > 1e-3;
     });
-  return tiles.map((ts, u) => {
+  const perUnit = tiles.map((ts, u) => {
     const shrunk = ts.map((p) => ({
       ...p,
       x0: p.x0 + cut(p, u, 'x0'),
@@ -568,63 +568,85 @@ export function shrinkTiles(tilesIn: Piece[][], wall: number, cores: readonly Co
           if (x1 - x0 > EPS) bridges.push({ strip: a.strip, x0, x1, y0: A.y1, y1: B.y0 });
         }
       }
-    // the stair wall runs round the whole core (corners included) and is exactly coreWall thick: pieces facing a core are
-    // set to the core edge + coreWall, then cut back from the core grown by coreWall (Nutzer 11.11.2026: „alle 25–30 cm“)
-    return carveCoreWalls(snapToCores([...shrunk, ...bridges], cores, coreWall), cores, coreWall).filter((p) => p.x1 - p.x0 > EPS && p.y1 - p.y0 > EPS);
+    return [...shrunk, ...bridges];
   });
+  // the stair wall runs round the whole core (corners included) and is exactly coreWall thick; a wall continuing it is a
+  // bearing wall of the same thickness, flush with it (Nutzer 11.11.2026: „alle 25–30 cm“, keine Stummel)
+  return alignCoreWalls(perUnit, cores, coreWall).map((ps) => carveCoreWalls(ps, cores, coreWall).filter((p) => p.x1 - p.x0 > EPS && p.y1 - p.y0 > EPS));
+}
+
+/**
+ * Stair walls: every piece facing a core side (gap up to CORE_FACE_REACH, overlapping the side) is set to exactly
+ * coreWall from it over its whole side; a piece of another unit beside the core whose side lies on that wall line
+ * (the wall continues the stair wall) is set to the core's edge line – the continuing wall is coreWall thick and flush.
+ */
+function alignCoreWalls(units: Piece[][], cores: readonly Core[], coreWall: number): Piece[][] {
+  if (coreWall <= 0 || !cores.length) return units;
+  const out = units.map((ps) => ps.map((p) => ({ ...p })));
+  type Side = 'x0' | 'x1' | 'y0' | 'y1';
+  // side of a piece that faces outward from the core side k, and its opposite
+  const facing: Record<Side, Side> = { y1: 'y0', y0: 'y1', x1: 'x0', x0: 'x1' };
+  for (const c of cores) {
+    for (const k of ['x0', 'x1', 'y0', 'y1'] as Side[]) {
+      const dir = k === 'x1' || k === 'y1' ? 1 : -1; // outward
+      const edge = c[k];
+      const line = edge + dir * coreWall;
+      const alongX = k === 'y0' || k === 'y1';
+      const lo = alongX ? c.x0 : c.y0;
+      const hi = alongX ? c.x1 : c.y1;
+      const ps = facing[k];
+      // pieces facing this core side
+      const hit: { u: number; a0: number; a1: number }[] = [];
+      out.forEach((pieces, u) => {
+        for (const p of pieces) {
+          if (p.strip !== c.strip) continue;
+          const a0 = alongX ? p.x0 : p.y0;
+          const a1 = alongX ? p.x1 : p.y1;
+          if (Math.min(a1, hi) - Math.max(a0, lo) <= EPS) continue;
+          const gap = (p[ps] - edge) * dir;
+          if (gap < -EPS || gap > CORE_FACE_REACH) continue;
+          p[ps] = line;
+          hit.push({ u, a0, a1 });
+        }
+      });
+      // pieces of other units beside the core reaching into the continued wall line opposite a moved piece: the part
+      // opposite it ends at the core edge (the continued wall is coreWall thick and flush); the rest stays (connection
+      // of the unit to its other pieces)
+      out.forEach((pieces, u) => {
+        const next: Piece[] = [];
+        for (const q of pieces) {
+          const a0 = alongX ? q.x0 : q.y0;
+          const a1 = alongX ? q.x1 : q.y1;
+          const opp = facing[ps];
+          const d = (q[opp] - edge) * dir;
+          const beside = q.strip === c.strip && Math.min(a1, hi) - Math.max(a0, lo) <= EPS;
+          if (!beside || d > coreWall + EPS || d < -CORE_FACE_REACH || Math.abs(d) <= EPS) {
+            next.push(q);
+            continue;
+          }
+          const opposite = hit.filter((h) => h.u !== u && Math.min(h.a1, a1) - Math.max(h.a0, a0) > EPS);
+          if (!opposite.length) {
+            next.push(q);
+            continue;
+          }
+          const o0 = Math.max(a0, Math.min(...opposite.map((h) => h.a0)));
+          const o1 = Math.min(a1, Math.max(...opposite.map((h) => h.a1)));
+          const seg = (x: number, y: number): Piece => (alongX ? { ...q, x0: x, x1: y } : { ...q, y0: x, y1: y });
+          if (o0 - a0 > EPS) next.push(seg(a0, o0));
+          if (a1 - o1 > EPS) next.push(seg(o1, a1));
+          const mid = seg(o0, o1);
+          mid[opp] = edge;
+          next.push(mid);
+        }
+        out[u] = next;
+      });
+    }
+  }
+  return out;
 }
 
 /** Reach (m) within which a piece side counts as facing a core: core wall, reserved shaft wall and a separating wall. */
 const CORE_FACE_REACH = 1.0;
-
-/**
- * Pieces facing a core across a gap up to CORE_FACE_REACH are split at the core's extent and the part opposite the
- * core is set to exactly coreWall from it – one stair-wall thickness on every side, whatever offsets met there before.
- */
-function snapToCores(pieces: Piece[], cores: readonly Core[], coreWall: number): Piece[] {
-  if (coreWall <= 0 || !cores.length) return pieces;
-  let out = pieces;
-  for (const c of cores) {
-    const next: Piece[] = [];
-    for (const p of out) {
-      if (p.strip !== c.strip) {
-        next.push(p);
-        continue;
-      }
-      const ox = Math.min(p.x1, c.x1) - Math.max(p.x0, c.x0);
-      const oy = Math.min(p.y1, c.y1) - Math.max(p.y0, c.y0);
-      // which side faces the core (gap ≥ 0 and ≤ reach), with overlap along the edge
-      const gaps = {
-        y0: oy <= EPS && ox > EPS && p.y0 >= c.y1 - EPS && p.y0 - c.y1 <= CORE_FACE_REACH ? p.y0 - c.y1 : null,
-        y1: oy <= EPS && ox > EPS && p.y1 <= c.y0 + EPS && c.y0 - p.y1 <= CORE_FACE_REACH ? c.y0 - p.y1 : null,
-        x0: ox <= EPS && oy > EPS && p.x0 >= c.x1 - EPS && p.x0 - c.x1 <= CORE_FACE_REACH ? p.x0 - c.x1 : null,
-        x1: ox <= EPS && oy > EPS && p.x1 <= c.x0 + EPS && c.x0 - p.x1 <= CORE_FACE_REACH ? c.x0 - p.x1 : null,
-      };
-      const side = (Object.keys(gaps) as (keyof typeof gaps)[]).find((k) => gaps[k] !== null && Math.abs((gaps[k] as number) - coreWall) > 1e-6);
-      if (!side) {
-        next.push(p);
-        continue;
-      }
-      // split along the edge at the core's extent, snap the middle part
-      const alongX = side === 'y0' || side === 'y1';
-      const a0 = alongX ? p.x0 : p.y0;
-      const a1 = alongX ? p.x1 : p.y1;
-      const c0 = Math.max(a0, alongX ? c.x0 : c.y0);
-      const c1 = Math.min(a1, alongX ? c.x1 : c.y1);
-      const seg = (lo: number, hi: number): Piece => (alongX ? { ...p, x0: lo, x1: hi } : { ...p, y0: lo, y1: hi });
-      if (c0 - a0 > EPS) next.push(seg(a0, c0));
-      if (a1 - c1 > EPS) next.push(seg(c1, a1));
-      const mid = seg(c0, c1);
-      if (side === 'y0') mid.y0 = c.y1 + coreWall;
-      if (side === 'y1') mid.y1 = c.y0 - coreWall;
-      if (side === 'x0') mid.x0 = c.x1 + coreWall;
-      if (side === 'x1') mid.x1 = c.x0 - coreWall;
-      next.push(mid);
-    }
-    out = next;
-  }
-  return out;
-}
 
 /** Pieces minus the cores grown by the core wall (rectangle difference, up to four pieces per cut). */
 function carveCoreWalls(pieces: Piece[], cores: readonly Core[], coreWall: number): Piece[] {
@@ -656,7 +678,7 @@ function carveCoreWalls(pieces: Piece[], cores: readonly Core[], coreWall: numbe
  * no facade there. Pieces lying on that face get a bridge up to the line of the next strip – flush when the unit continues
  * in the next strip, otherwise up to a separating wall.
  */
-export function joinCornerWalls(tiles: Piece[][], strips: Strip[], w: number, t: number, wall: number): Piece[][] {
+export function joinCornerWalls(tiles: Piece[][], strips: Strip[], w: number, t: number, wall: number, cores: readonly Core[] = [], coreWall = 0): Piece[][] {
   if (strips.length < 2) return tiles;
   const out = tiles.map((ts) => [...ts]);
   for (let i = 0; i + 1 < strips.length; i++) {
@@ -673,6 +695,15 @@ export function joinCornerWalls(tiles: Piece[][], strips: Strip[], w: number, t:
     const lo = Math.min(...xs);
     const hi = Math.max(...xs);
     if (hi - lo < EPS) continue;
+    // a stair core on that face: the joint face is a stair wall line – the next strip's pieces come up to coreWall from
+    // it (instead of the outer wall), pieces of this strip stay at the face unless their unit continues (Nutzer 11.11.2026)
+    const coreOnFace = coreWall > 0 && t > coreWall && cores.some((c) => c.strip === a && Math.abs((side > 0 ? c.y1 : c.y0) - face) < 1e-3 && Math.min(c.x1, hi) - Math.max(c.x0, lo) > EPS);
+    if (coreOnFace) {
+      tiles.forEach((ts, u) => {
+        const fromA = ts.some((q) => q.strip === a);
+        out[u] = out[u].map((q) => (q.strip === b && Math.abs(q.x0 - b.startFace) < 1e-3 && !fromA ? { ...q, x0: q.x0 - (t - coreWall) } : q));
+      });
+    }
     tiles.forEach((ts, u) => {
       const continues = ts.some((q) => q.strip === b && q.x0 < 0.5);
       for (const p of ts) {
@@ -682,6 +713,7 @@ export function joinCornerWalls(tiles: Piece[][], strips: Strip[], w: number, t:
         const x0 = Math.max(p.x0, lo);
         const x1 = Math.min(p.x1, hi);
         if (x1 - x0 < EPS) continue;
+        if (coreOnFace && !continues) continue; // the wall line is the stair wall line: this side stays at the face
         const to = continues ? line : line - side * wall;
         if ((to - face) * side < EPS) continue;
         out[u].push({ strip: a, x0, x1, y0: Math.min(face, to), y1: Math.max(face, to) });
@@ -881,7 +913,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   const fl = <T extends { y0: number; y1: number }>(r: T): T => (mirror ? { ...r, y0: -r.y1, y1: -r.y0 } : r);
   const layout: BlockLayout = { cores: raw.cores.map(fl), tiles: raw.tiles.map((ts) => ts.map(fl)) };
   const allTiles = layout.tiles.flat();
-  const aptTiles = joinCornerWalls(shrinkTiles(layout.tiles, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness), strips, w, t, cfg.unitSeparatingWallThickness);
+  const aptTiles = joinCornerWalls(shrinkTiles(layout.tiles, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness), strips, w, t, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness);
   const wallEdges = generic ? [] : unitWallEdges(layout.tiles);
   // Point house storeys next to a lower wing (covered sides) – their own plan (two units with free facades)
   const coveredAt = (f: number) => new Set((point ? input.covered ?? [] : []).filter((c) => f < c.floors).map((c) => c.side));
