@@ -691,6 +691,21 @@ export interface GenBudget {
   safetyMs: number;                   // 15 000
 }
 
+/** RFC: verankerte Teilung (Konzept Schritt 2). Ein Feld der vom Baukörper vorgegebenen Teilung, in PLAN-mm
+ * (dasselbe Koordinatensystem wie {@link GenInput.outline}), mit fest vorgegebenem Wohnungstyp. */
+export interface AnchoredField {
+  rect: Polygon;        // Feld-Rechteck, Plan-mm
+  unitType: UnitTypeKey; // fixer Typ dieses Feldes
+}
+/** Verankerte Teilung: der Generator sucht nur noch Grundrisse INNERHALB dieser Felder. Die Kerne kommen weiter
+ * über {@link GenInput.fixedCores}; hier stehen die Feldgrenzen (Trennwände dürfen um ±{@link tolMm} abweichen) und
+ * der fixe Typ je Feld. Fehlt das Feld, sucht der Generator wie bisher frei. */
+export interface AnchoredDivision {
+  fields: AnchoredField[];
+  /** erlaubte Abweichung der Trennwände von der Feldgrenze, mm; Standard = AXIS_GRID_MM (625) */
+  tolMm: number;
+}
+
 export interface GenInput {
   schemaVersion: typeof MODEL_SCHEMA_VERSION;
   /** floor-plate outline (outer face of outer walls), plan coordinates, mm */
@@ -700,6 +715,8 @@ export interface GenInput {
   facadeTags?: FacadeTagInput[];
   fixedCores?: FixedCore[];
   fixedShafts?: Polygon[];
+  /** Konzept Schritt 2: verankerte Teilung des Baukörpers (Felder + Typ je Feld). Undefiniert = freie Suche. */
+  anchoredDivision?: AnchoredDivision;
   state: StateId;
   funding: FundingId;
   mode: Mode;
