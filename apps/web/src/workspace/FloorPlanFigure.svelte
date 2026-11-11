@@ -84,9 +84,10 @@
       </pattern>
     </defs>
     {#each fp.outline as r, i (i)}
-      <path d={d(r)} fill="#ffffff" stroke="#16332f" stroke-width="0.24" stroke-linejoin="round" />
+      <path d={d(r)} fill="#16332f" stroke="#16332f" stroke-width="0.05" stroke-linejoin="round" />
     {/each}
     {#each zoned as { u, s } (u.key)}
+      <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill="#ffffff" stroke="none" />
       <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill={unitTypeColor(u.type, order)} fill-opacity={s ? 0.2 : 0.42} stroke="none" />
       {#if s}
         {#each s.rooms as rm, k (k)}
@@ -105,7 +106,6 @@
         <text x={c[0]} y={c[1]} font-size={fs * 0.85} text-anchor="middle" fill="#16332f" font-weight="600">{t(u.type)}</text>
         <text x={c[0]} y={c[1] + fs * 1.05} font-size={fs * 0.7} text-anchor="middle" fill="#5c706c">{formatNumber(u.nia, 0)} m²</text>
       {/if}
-      <path d={rp(u.rings)} fill="none" stroke="#16332f" stroke-width="0.18" stroke-linejoin="round" />
     {/each}
     {#each fp.cores as r, i (i)}
       <path d={d(r)} fill="url(#hatch-{uid})" stroke="#16332f" stroke-width="0.16" />
