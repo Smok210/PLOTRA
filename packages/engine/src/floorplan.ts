@@ -1010,52 +1010,16 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
           if (Math.abs(x - (st.len - st.endFace)) < 1e-3 && (si < strips.length - 1 || input.endGable)) return stripPoint(st, st.len, y);
           return null;
         };
-        // Trennwand bis an den Treppenhaus-Knoten führen (Nutzer 11.11.2026): ein Ende, das nicht an einer Fassade
-        // liegt und dicht vor dem Kern endet, bekommt einen rechtwinkligen Verbinder – erst gerade auf die nahe
-        // Kernkante, dann an der Kante entlang bis zur Kernmitte. So laufen in der vereinfachten 3D-Darstellung alle
-        // Trennlinien eines Kerns auf denselben Knoten zu und treffen sich, statt die Kernaußenkontur an drei
-        // verschiedenen Stellen zu berühren. Nie den Endpunkt verschieben (ergäbe eine Diagonale); nie quer vor den
-        // Kern laufen (dort liegt der Eingang) – deshalb an der Kante entlang, nicht auf der Wand-Mittellinie.
-        const reach = cfg.shaftWallThickness + cfg.unitSeparatingWallThickness + 1e-3;
-        const coreExtra = (x: number, y: number): V[] => {
-          for (const c of layout.cores) {
-            if (c.strip !== st) continue;
-            const ccx = (c.x0 + c.x1) / 2;
-            const ccy = (c.y0 + c.y1) / 2;
-            // auf die nahe y-Kante (Ober-/Unterkante), dann an ihr entlang zur Kernmitte-x
-            if (x >= c.x0 - 1e-3 && x <= c.x1 + 1e-3)
-              for (const cy of [c.y0, c.y1]) {
-                const d = Math.abs(y - cy);
-                if (d > 1e-3 && d <= reach) {
-                  const out: V[] = [stripPoint(st, x, cy)];
-                  if (Math.abs(x - ccx) > 1e-3) out.push(stripPoint(st, ccx, cy));
-                  return out;
-                }
-              }
-            // auf die nahe x-Kante (Seitenkante), dann an ihr entlang zur Kernmitte-y
-            if (y >= c.y0 - 1e-3 && y <= c.y1 + 1e-3)
-              for (const cx of [c.x0, c.x1]) {
-                const d = Math.abs(x - cx);
-                if (d > 1e-3 && d <= reach) {
-                  const out: V[] = [stripPoint(st, cx, y)];
-                  if (Math.abs(y - ccy) > 1e-3) out.push(stripPoint(st, cx, ccy));
-                  return out;
-                }
-              }
-          }
-          return [];
-        };
+        // Die Trennwand-Enden liegen bereits an den Wohnungskanten – und die Treppenhaus-Kontur wird auf dieselbe
+        // äußere Schachtwand-Kante gezogen (siehe coreVisRect). Deshalb treffen Wand und Kernkontur sich von selbst,
+        // ohne eigenen Kern-Verbinder (der sonst eine Nut vor dem Kern erzeugte, Nutzer 11.11.2026).
         const A = outer(e.ax, e.ay);
         const B = outer(e.bx, e.by);
         const a = A ?? stripPoint(st, e.ax, e.ay);
         const b = B ?? stripPoint(st, e.bx, e.by);
-        const extraA = A ? [] : coreExtra(e.ax, e.ay);
-        const extraB = B ? [] : coreExtra(e.bx, e.by);
         const pl: number[] = [];
         if (A) pl.push(a.x, a.y, z0);
-        for (const q of [...extraA].reverse()) pl.push(q.x, q.y, z1); // Kern-Verbinder vor dem a-Ende (umgekehrt: läuft auf a zu)
         pl.push(a.x, a.y, z1, b.x, b.y, z1);
-        for (const q of extraB) pl.push(q.x, q.y, z1); // Kern-Verbinder nach dem b-Ende
         if (B) pl.push(b.x, b.y, z0);
         unitWallLines.push(pl.map((v) => round(v)));
       }
@@ -1116,10 +1080,32 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
     }),
     mesh: volMesh,
   });
+  // Treppenhaus-Sichtrechteck (Nutzer 11.11.2026): Die Kontur liegt auf der ÄUSSEREN Schachtwand-Kante, damit sie mit
+  // den anstoßenden Wohnungs- und Trennwänden auf einer Linie liegt (nicht auf der inneren Kante mit dünnem Spalt).
+  // Dazu wird der Kern an jeder zur Wohnung zeigenden Seite um die Schachtwanddicke nach außen gezogen. Steht eine
+  // Seite nur um die Außenwanddicke von einer Fassade ab, wird sie stattdessen bis an die Fassade gezogen (keine
+  // Doppellinie); onX*/onY* merken diese Fassaden-Seiten, deren Kante in der Kontur weggelassen wird.
+  const coreVisRect = (c: (typeof layout.cores)[number]) => {
+    const si = strips.indexOf(c.strip);
+    const t = cfg.shaftWallThickness;
+    const thr = cfg.outerWallThickness + 1e-3;
+    const onY0 = Math.abs(c.y0 + w / 2) <= thr;
+    const onY1 = Math.abs(c.y1 - w / 2) <= thr;
+    const onX0 = si === 0 && !!input.startGable && Math.abs(c.x0) <= thr;
+    const onX1 = si === strips.length - 1 && !!input.endGable && Math.abs(c.x1 - c.strip.len) <= thr;
+    return {
+      x0: onX0 ? 0 : c.x0 - t,
+      x1: onX1 ? c.strip.len : c.x1 + t,
+      y0: onY0 ? -w / 2 : c.y0 - t,
+      y1: onY1 ? w / 2 : c.y1 + t,
+      onY0, onY1, onX0, onX1,
+    };
+  };
   if (floors > 0)
     for (const c of layout.cores) {
+      const v = coreVisRect(c);
       const coreMesh: Mesh = { positions: [], indices: [] };
-      pushBox(coreMesh, c.strip, c.x0, c.x1, c.y0, c.y1, zOff, zOff + H);
+      pushBox(coreMesh, c.strip, v.x0, v.x1, v.y0, v.y1, zOff, zOff + H);
       const a = (c.x1 - c.x0) * (c.y1 - c.y0 + cfg.shaftWallThickness);
       meshDatas.push({ properties: props({ ...base, type: 'staircase', grossInternalArea: a * floors, footprintArea: a }), mesh: coreMesh });
     }
@@ -1149,14 +1135,22 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
       }
     line('block-separating-wall', cfg.coreSeparatingWallThickness, verticals);
     line('unit-separating-wall', cfg.unitSeparatingWallThickness, unitWallLines);
-    line(
-      'shaft-wall',
-      cfg.shaftWallThickness,
-      layout.cores.map((k) => {
-        const c = [stripPoint(k.strip, k.x0, k.y0), stripPoint(k.strip, k.x1, k.y0), stripPoint(k.strip, k.x1, k.y1), stripPoint(k.strip, k.x0, k.y1)];
-        return [...c, c[0]].flatMap((p) => [round(p.x), round(p.y), round(zOff + H)]);
-      }),
-    );
+    // Treppenhaus-Kontur: die vier Kanten des Sichtrechtecks, aber Kanten, die auf einer Fassade liegen, werden
+    // weggelassen – dort führt die Kontur bis an die Fassade heran (offene U-/L-Form) und es entsteht keine
+    // Doppellinie mit der Außenkante. Kanten eines frei stehenden Kerns bleiben alle erhalten (geschlossenes Rechteck).
+    const shaftLines: number[][] = [];
+    for (const k of layout.cores) {
+      const v = coreVisRect(k);
+      const corners: [number, number][] = [[v.x0, v.y0], [v.x1, v.y0], [v.x1, v.y1], [v.x0, v.y1]];
+      const onFacade = [v.onY0, v.onX1, v.onY1, v.onX0]; // Kante i verbindet corner i → i+1
+      for (let i = 0; i < 4; i++) {
+        if (onFacade[i]) continue;
+        const a = stripPoint(k.strip, corners[i][0], corners[i][1]);
+        const b = stripPoint(k.strip, corners[(i + 1) % 4][0], corners[(i + 1) % 4][1]);
+        shaftLines.push([round(a.x), round(a.y), round(zOff + H), round(b.x), round(b.y), round(zOff + H)]);
+      }
+    }
+    line('shaft-wall', cfg.shaftWallThickness, shaftLines);
   }
 
   return {

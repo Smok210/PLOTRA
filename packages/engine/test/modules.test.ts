@@ -467,8 +467,10 @@ describe('floor plan per block', () => {
       const x = top[0][0];
       if (x < core.x0 - 1e-3 || x > core.x1 + 1e-3) continue; // not pointing at the core
       const lowY = Math.min(...top.map((q) => q[1]));
-      // the core sits on the −y side here: the wall's low end must reach the core's near edge (y1), within 1 mm
-      expect(Math.min(Math.abs(lowY - core.y0), Math.abs(lowY - core.y1)), `wall at x=${x.toFixed(2)} ends at y=${lowY.toFixed(2)}`).toBeLessThan(1e-2);
+      // the core sits on the −y side here; the staircase contour is drawn on the OUTER shaft-wall edge (core.y1 + shaft
+      // wall thickness, flush with the facing unit walls), and the wall's low end must land on that same line (within 1 mm)
+      const t = DEFAULT_BLOCK_PLAN_CONFIG.shaftWallThickness;
+      expect(Math.min(Math.abs(lowY - (core.y0 - t)), Math.abs(lowY - (core.y1 + t))), `wall at x=${x.toFixed(2)} ends at y=${lowY.toFixed(2)}`).toBeLessThan(1e-2);
       checked++;
     }
     expect(checked).toBeGreaterThan(0);
