@@ -265,6 +265,24 @@ describe('floor plan per block', () => {
         });
         // every unit stays one connected area after the separating walls are subtracted (one outline per unit)
         const shrunk = shrinkTiles(p.layout.tiles, DEFAULT_BLOCK_PLAN_CONFIG.unitSeparatingWallThickness, p.layout.cores, DEFAULT_BLOCK_PLAN_CONFIG.shaftWallThickness);
+        // every stair wall is exactly one wall thick: the nearest unit piece opposite each core side is coreWall away
+        for (const k of p.layout.cores) {
+          const cw = DEFAULT_BLOCK_PLAN_CONFIG.shaftWallThickness;
+          const all = shrunk.flat().filter((t) => t.strip === k.strip);
+          const near = (gap: (t: (typeof all)[number]) => number | null) => {
+            const gs = all.map(gap).filter((g): g is number => g !== null && g >= -1e-6 && g < 1.0);
+            return gs.length ? Math.min(...gs) : null;
+          };
+          const ovx = (t: (typeof all)[number]) => Math.min(t.x1, k.x1) - Math.max(t.x0, k.x0) > 1e-6;
+          const ovy = (t: (typeof all)[number]) => Math.min(t.y1, k.y1) - Math.max(t.y0, k.y0) > 1e-6;
+          const sides = [
+            near((t) => (ovx(t) && t.y0 >= k.y1 - 1e-6 ? t.y0 - k.y1 : null)),
+            near((t) => (ovx(t) && t.y1 <= k.y0 + 1e-6 ? k.y0 - t.y1 : null)),
+            near((t) => (ovy(t) && t.x0 >= k.x1 - 1e-6 ? t.x0 - k.x1 : null)),
+            near((t) => (ovy(t) && t.x1 <= k.x0 + 1e-6 ? k.x0 - t.x1 : null)),
+          ];
+          for (const g of sides) if (g !== null && Math.abs(g - cw) > 1e-6) throw new Error(`${c.id} L=${c.cl.length} w=${c.w}: stair wall ${g.toFixed(3)} m instead of ${cw} m`);
+        }
         // the stair wall runs round the whole core, corners included: no piece reaches into the core grown by the wall
         for (const pieces of shrunk)
           for (const t of pieces)
