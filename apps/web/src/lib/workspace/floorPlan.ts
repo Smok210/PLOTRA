@@ -16,7 +16,12 @@ export interface PlanUnit {
   type: string;
   nia: number;
   gfa: number;
+  /** größte Randschleife (Beschriftung, Raumschema) */
   ring: Ring;
+  /** alle Randschleifen der Wohnung (eine Wohnung kann aus mehreren Teilflächen bestehen) */
+  rings: Ring[];
+  /** Grundfläche exakt wie im 3D-Modell: die Dreiecke der Prismen-Unterseite */
+  tris: P[][];
 }
 export interface FloorPlan {
   floors: number;
@@ -49,18 +54,41 @@ function bottomTriangles(positions: number[], indices: number[]): P[][] {
 
 /** outer boundary loops of a triangle set (edges used once), collinear points removed */
 export function boundaryRings(tris: P[][]): Ring[] {
+  // T-Stöße: Eine Wohnung aus mehreren Rechtecken (z. B. L-Form) hat Ecken, die auf der Kante des Nachbarrechtecks
+  // liegen. Kanten werden an solchen Punkten geteilt, sonst bleiben innere Teilstücke als „Rand“ übrig und der
+  // Umriss zerfällt in mehrere Schleifen (Nutzer 11.11.2026: eine Wohnung = ein Umriss).
+  const verts = new Map<string, P>();
+  for (const t of tris) for (const p of t) verts.set(key(...p), p);
+  const vlist = [...verts.values()];
+  const split = (a: P, b: P): P[] => {
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const l2 = dx * dx + dy * dy;
+    if (l2 < 1e-9) return [a, b];
+    const inner: { t: number; p: P }[] = [];
+    for (const p of vlist) {
+      const t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2;
+      if (t <= 1e-6 || t >= 1 - 1e-6) continue;
+      const qx = a[0] + t * dx, qy = a[1] + t * dy;
+      if (Math.hypot(p[0] - qx, p[1] - qy) < EPS) inner.push({ t, p });
+    }
+    inner.sort((x, y) => x.t - y.t);
+    return [a, ...inner.map((x) => x.p), b];
+  };
   const count = new Map<string, { a: P; b: P; n: number }>();
   for (const t of tris)
     for (let i = 0; i < 3; i++) {
-      const a = t[i];
-      const b = t[(i + 1) % 3];
-      const ka = key(...a);
-      const kb = key(...b);
-      if (ka === kb) continue;
-      const k = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
-      const e = count.get(k);
-      if (e) e.n++;
-      else count.set(k, { a, b, n: 1 });
+      const pts = split(t[i], t[(i + 1) % 3]);
+      for (let j = 0; j + 1 < pts.length; j++) {
+        const a = pts[j];
+        const b = pts[j + 1];
+        const ka = key(...a);
+        const kb = key(...b);
+        if (ka === kb) continue;
+        const k = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
+        const e = count.get(k);
+        if (e) e.n++;
+        else count.set(k, { a, b, n: 1 });
+      }
     }
   const next = new Map<string, P[]>();
   for (const { a, b, n } of count.values()) {
@@ -149,9 +177,10 @@ export function extractFloor(b: BuildingObject, floor: number): FloorPlan | null
   for (const m of md) {
     const p = m.properties;
     if ((p.type === 'apartment' || p.type === 'commercial') && p.floorIndex === floor) {
-      const rings = boundaryRings(bottomTriangles(m.mesh.positions, m.mesh.indices));
-      const ring = rings.sort((x, y) => Math.abs(ringArea(y)) - Math.abs(ringArea(x)))[0];
-      if (ring) units.push({ key: `${p.blockIndex}:${p.unitIndex}`, blockIndex: p.blockIndex, unitIndex: p.unitIndex, type: p.unitTypeName ?? (p.type === 'commercial' ? 'Commercial' : 'Generic'), nia: p.netInternalArea, gfa: p.grossFloorArea, ring });
+      const tris = bottomTriangles(m.mesh.positions, m.mesh.indices);
+      const rings = boundaryRings(tris).sort((x, y) => Math.abs(ringArea(y)) - Math.abs(ringArea(x)));
+      const ring = rings[0];
+      if (ring) units.push({ key: `${p.blockIndex}:${p.unitIndex}`, blockIndex: p.blockIndex, unitIndex: p.unitIndex, type: p.unitTypeName ?? (p.type === 'commercial' ? 'Commercial' : 'Generic'), nia: p.netInternalArea, gfa: p.grossFloorArea, ring, rings, tris });
     } else if (p.type === 'staircase') {
       cores.push(...boundaryRings(bottomTriangles(m.mesh.positions, m.mesh.indices)));
     } else if (p.type === 'block-volume') {

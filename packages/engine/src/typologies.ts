@@ -17,12 +17,17 @@ export const UNIT_TYPES = ['Studio', '1-bed', '2-bed', '3-bed', '4-bed'] as cons
 export type UnitType = (typeof UNIT_TYPES)[number];
 
 /** NIA ranges and nominal sizes. */
+/**
+ * Wohnungsgrößen (m²) der Baukörper-Teilung – abgeglichen mit dem Grundrissgenerator (Nutzer 11.11.2026: Vorschau soll
+ * den erzeugten Grundrissen ähneln). Grundlage: Sollflächen der Generator-Vorlagen (1–5 Zi. → Studio…4-bed) und die
+ * Mediane bisher erzeugter Grundrisse (Stand 11.11.2026: 1 Zi. ≈ 37, 2 Zi. ≈ 69, 3 Zi. ≈ 78 m² WoFlV).
+ */
 export const UNIT_SIZES: Record<UnitType, { min: number; max: number; nominal: number }> = {
-  Studio: { min: 30, max: 38, nominal: 34 },
-  '1-bed': { min: 45, max: 55, nominal: 50 },
-  '2-bed': { min: 69, max: 84, nominal: 77 },
-  '3-bed': { min: 85, max: 99, nominal: 92 },
-  '4-bed': { min: 105, max: 120, nominal: 112 },
+  Studio: { min: 35, max: 45, nominal: 40 },
+  '1-bed': { min: 52, max: 70, nominal: 60 },
+  '2-bed': { min: 68, max: 84, nominal: 76 },
+  '3-bed': { min: 80, max: 96, nominal: 88 },
+  '4-bed': { min: 90, max: 110, nominal: 100 },
 };
 
 export const GENERIC_ID = 'Generic_straight';

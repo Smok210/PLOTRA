@@ -35,7 +35,12 @@
   const mode = $derived(calculating ? (detailed.length ? 'interim' : 'massing') : detailed.length ? 'final' : 'massing');
   /** Wohnungsumrisse aus dem Baukörper – allein als Vorschau (Nutzer 11.11.2026: keine Raumzonierung), unter einem
    *  Ergebnis als Hintergrund für Abschnitte, die noch nichts haben */
-  const zoned = $derived(fp ? fp.units.map((u) => ({ u, s: null as ReturnType<typeof roomSchema> | null })) : []);
+  const zoned = $derived.by(() => {
+    if (!fp) return [];
+    const done = new Set(detailed.map((x) => x.blockIndex));
+    // Abschnitte mit Grundriss ohne Umriss-Unterlage (sonst schiene sie durch Tür- und Fensteröffnungen)
+    return fp.units.filter((u) => !done.has(u.blockIndex)).map((u) => ({ u, s: null as ReturnType<typeof roomSchema> | null }));
+  });
   const progress = $derived(fpJob?.progress ?? null);
   const fmtInt = (n: number) => formatNumber(n, 0);
   const legendTypes = $derived(detailed.length ? [...new Set(detailed.flatMap((x) => x.variant.units.map((u) => ZI_TO_UNIT[u.unitType])))] : [...new Set((fp?.units ?? []).map((u) => u.type))]);
@@ -50,6 +55,9 @@
     return [x * c - y * s, -(x * s + y * c)];
   };
   const d = (r: Ring) => r.map(([x, y], i) => { const [X, Y] = rot(x, y); return `${i ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ') + 'Z';
+  /** Grundfläche einer Wohnung exakt wie im 3D-Modell (Dreiecke der Unterseite, ein Pfad) */
+  const tp = (tris: [number, number][][]) => tris.map((tr) => d(tr)).join(' ');
+  const rp = (rings: Ring[]) => rings.map((r) => d(r)).join(' ');
   const centroid = (r: Ring): [number, number] => {
     let a = 0, cx = 0, cy = 0;
     for (let i = 0; i < r.length; i++) {
@@ -276,7 +284,7 @@
         {/each}
         {#each zoned as { u, s } (u.key)}
           <g class="unit" class:sel={plan.unitKey === u.key} role="button" tabindex="0" aria-label={`${t(u.type)} ${formatNumber(u.nia, 0)} m²`} onclick={() => (plan.unitKey = plan.unitKey === u.key ? null : u.key)} onkeydown={(e) => e.key === 'Enter' && (plan.unitKey = u.key)}>
-            <path d={d(u.ring)} fill={unitTypeColor(u.type, order)} fill-opacity={s ? 0.18 : 0.3} stroke="none" />
+            <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill={unitTypeColor(u.type, order)} fill-opacity={s ? 0.18 : 0.3} stroke="none" />
             {#if s}
               {#each s.rooms as rm, k (k)}
                 <path d={d(rm.ring)} fill={WET.has(rm.kind) ? '#e6e0f4' : rm.ok ? 'none' : '#fff4dc'} fill-opacity={WET.has(rm.kind) ? 0.9 : 1} stroke="#5c706c" stroke-width="0.8" vector-effect="non-scaling-stroke" />
@@ -296,7 +304,7 @@
               <text x={c[0]} y={c[1]} font-size={fs * 0.85} text-anchor="middle" fill="#16332f" font-weight="600">{t(u.type)}</text>
               <text x={c[0]} y={c[1] + fs * 1.05} font-size={fs * 0.7} text-anchor="middle" fill="#5c706c">{formatNumber(u.nia, 0)} m²</text>
             {/if}
-            <path class="unit-outline" d={d(u.ring)} fill="none" stroke="#16332f" stroke-width="1.4" vector-effect="non-scaling-stroke" />
+            <path class="unit-outline" d={rp(u.rings)} fill="none" stroke="#16332f" stroke-width="1.4" vector-effect="non-scaling-stroke" />
           </g>
         {/each}
         {#if detailed.length}

@@ -28,6 +28,9 @@
     return [x * c - y * s, -(x * s + y * c)];
   };
   const d = (r: Ring) => r.map(([x, y], i) => { const [X, Y] = rot(x, y); return `${i ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ') + 'Z';
+  /** Grundfläche einer Wohnung exakt wie im 3D-Modell (Dreiecke der Unterseite, ein Pfad) */
+  const tp = (tris: [number, number][][]) => tris.map((tr) => d(tr)).join(' ');
+  const rp = (rings: Ring[]) => rings.map((r) => d(r)).join(' ');
   const centroid = (r: Ring): [number, number] => {
     let a = 0, cx = 0, cy = 0;
     for (let i = 0; i < r.length; i++) {
@@ -84,7 +87,7 @@
       <path d={d(r)} fill="#ffffff" stroke="#16332f" stroke-width="0.24" stroke-linejoin="round" />
     {/each}
     {#each zoned as { u, s } (u.key)}
-      <path d={d(u.ring)} fill={unitTypeColor(u.type, order)} fill-opacity={s ? 0.2 : 0.42} stroke="none" />
+      <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill={unitTypeColor(u.type, order)} fill-opacity={s ? 0.2 : 0.42} stroke="none" />
       {#if s}
         {#each s.rooms as rm, k (k)}
           {@const c = centroid(rm.ring)}
@@ -102,7 +105,7 @@
         <text x={c[0]} y={c[1]} font-size={fs * 0.85} text-anchor="middle" fill="#16332f" font-weight="600">{t(u.type)}</text>
         <text x={c[0]} y={c[1] + fs * 1.05} font-size={fs * 0.7} text-anchor="middle" fill="#5c706c">{formatNumber(u.nia, 0)} m²</text>
       {/if}
-      <path d={d(u.ring)} fill="none" stroke="#16332f" stroke-width="0.18" stroke-linejoin="round" />
+      <path d={rp(u.rings)} fill="none" stroke="#16332f" stroke-width="0.18" stroke-linejoin="round" />
     {/each}
     {#each fp.cores as r, i (i)}
       <path d={d(r)} fill="url(#hatch-{uid})" stroke="#16332f" stroke-width="0.16" />

@@ -426,6 +426,9 @@ function stairSteps(c: Ctx, core: CoreLayout, base: { layer: DxfLayer; style: 'c
   const q1 = alongY ? s.x1 : s.y1;
   const seg = (t: number, a: number, b: number) => (alongY ? [{ x: Math.round(a), y: Math.round(t) }, { x: Math.round(b), y: Math.round(t) }] : [{ x: Math.round(t), y: Math.round(a) }, { x: Math.round(t), y: Math.round(b) }]);
   push(c, { ...base, kind: 'line', pts: seg(podest, q0, q1) });
+  // Treppenauge nur zwischen den Läufen – das Zwischenpodest läuft ohne Mittelteilung durch (Nutzer 11.11.2026)
+  const mid = Math.round((q0 + q1) / 2);
+  push(c, { ...base, kind: 'line', pts: alongY ? [{ x: mid, y: Math.round(runLo) }, { x: mid, y: Math.round(runHi) }] : [{ x: Math.round(runLo), y: mid }, { x: Math.round(runHi), y: mid }] });
   for (let k = 1; k < n; k++) {
     const t = runLo + ((runHi - runLo) * k) / n;
     push(c, { ...base, kind: 'line', pts: seg(t, q0, q0 + fw) });
@@ -436,12 +439,7 @@ function stairSteps(c: Ctx, core: CoreLayout, base: { layer: DxfLayer; style: 'c
 function corePrims(c: Ctx, core: CoreLayout, showShafts: boolean): void {
   const base = { layer: DXF_LAYERS.core, style: 'core' as const, elementId: core.id, zone: 'core' as Zone };
   if (core.stairRect.x1 > core.stairRect.x0 && core.stairRect.y1 > core.stairRect.y0) rectPrim(c, core.stairRect, base);
-  // stair eye: centre line along the long side of the stair rect
-  const s = core.stairRect;
-  const sw = s.x1 - s.x0;
-  const sh = s.y1 - s.y0;
-  if (sw <= sh) push(c, { ...base, kind: 'line', pts: [{ x: Math.round((s.x0 + s.x1) / 2), y: s.y0 }, { x: Math.round((s.x0 + s.x1) / 2), y: s.y1 }] });
-  else push(c, { ...base, kind: 'line', pts: [{ x: s.x0, y: Math.round((s.y0 + s.y1) / 2) }, { x: s.x1, y: Math.round((s.y0 + s.y1) / 2) }] });
+  // stair eye: drawn in stairSteps between the flights only (not through the landings)
   stairSteps(c, core, base);
   rectPrim(c, core.landing, base);
   if (core.liftRect) {

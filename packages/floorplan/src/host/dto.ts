@@ -131,6 +131,25 @@ function drawingOf(v: Variant, frame: BlockFrame): FloorPlanDrawDTO[] {
     else if (p.kind === 'polygon') out.push({ s, k: 'poly', p: p.pts.map(tf) });
     else if (p.kind === 'line' || p.kind === 'polyline') out.push({ s, k: 'line', p: p.pts.map(tf) });
   }
+  // Aufzugsschacht mit tragenden Wänden (20 cm, innen im Schachtfeld des Kerns – ragt nicht in Podest oder Treppe;
+  // Nutzer 11.11.2026)
+  const rotP = v.floor.frameRotationDeg;
+  const originP = v.floor.frameOrigin;
+  const toPlan = (p: Vec2): Vec2 => (rotP === 0 && originP.x === 0 && originP.y === 0 ? p : toPlanPoint(p, rotP, originP));
+  const LIFT_WALL = 200;
+  for (const core of v.floor.cores) {
+    const r = core.liftRect;
+    if (!r || !(r.x1 > r.x0 && r.y1 > r.y0)) continue;
+    if (r.x1 - r.x0 <= 3 * LIFT_WALL || r.y1 - r.y0 <= 3 * LIFT_WALL) continue;
+    const i = { x0: r.x0 + LIFT_WALL, y0: r.y0 + LIFT_WALL, x1: r.x1 - LIFT_WALL, y1: r.y1 - LIFT_WALL };
+    const quads: Rect[] = [
+      { x0: r.x0, y0: r.y0, x1: r.x1, y1: i.y0 },
+      { x0: r.x0, y0: i.y1, x1: r.x1, y1: r.y1 },
+      { x0: r.x0, y0: i.y0, x1: i.x0, y1: i.y1 },
+      { x0: i.x1, y0: i.y0, x1: r.x1, y1: i.y1 },
+    ];
+    for (const q of quads) out.push({ s: 'wallCore', k: 'poly', p: rectPts(q).map((p) => tf(toPlan(p))) });
+  }
   // Freisitz-Türen als Fensterzeichen: Glaslinie in der Wandachse und beide Wandkanten
   const walls = new Map<string, Wall>();
   for (const w of v.floor.walls) walls.set(w.id, w);

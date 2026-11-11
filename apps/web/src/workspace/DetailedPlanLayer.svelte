@@ -64,7 +64,8 @@
   const layersOf = (dr: FpDraw[]) => ({
     core: dr.filter((x) => x.s === 'core'),
     furniture: dr.filter((x) => x.s === 'furniture'),
-    walls: dr.filter((x) => x.k === 'poly' && x.s.startsWith('wall')),
+    // Ausbauwände zuerst, tragende Wände (Außen-, Trenn-, Kernwände) obenauf
+    walls: [...dr.filter((x) => x.k === 'poly' && x.s === 'wallInner'), ...dr.filter((x) => x.k === 'poly' && x.s.startsWith('wall') && x.s !== 'wallInner')],
     windows: dr.filter((x) => x.s === 'window'),
     doors: dr.filter((x) => x.s === 'door' || x.s === 'doorSwing')
   });
@@ -75,12 +76,14 @@
 
 {#each items as { blockIndex, variant: v } (blockIndex)}
   <g class="detailed">
+    <!-- Grundfläche weiß: Tür- und Fensteröffnungen in den Wänden zeigen Weiß, nicht die Wohnungsfarbe -->
+    {#if v.drawing?.length}<path d={d(v.outline)} fill="#ffffff" stroke="none" />{/if}
     <!-- Wohnungen (Fläche, Klick zur Auswahl) -->
     {#each v.units as u (u.index)}
       {@const key = unitKey(blockIndex, u.index)}
       <g class="unit" class:sel={selectedKey === key} role="button" tabindex="0" aria-label={`${t(ZI_TO_UNIT[u.unitType])} ${formatNumber(u.woflvM2, 1)} m²`}
         onclick={() => onselect(selectedKey === key ? null : key)} onkeydown={(e) => e.key === 'Enter' && onselect(key)}>
-        <path d={d(u.polygon)} fill={unitTypeColor(ZI_TO_UNIT[u.unitType], order)} fill-opacity="0.22" stroke="none" />
+        {#if !v.drawing?.length}<path d={d(u.polygon)} fill={unitTypeColor(ZI_TO_UNIT[u.unitType], order)} fill-opacity="0.22" stroke="none" />{/if}
         {#each u.rooms as r, k (k)}
           <path d={d(r.polygon)} fill={roomFill(r.type)} fill-opacity={r.type === 'FREISITZ' ? 0 : 0.92} stroke="#8a9a96" stroke-width="0.5" vector-effect="non-scaling-stroke" />
         {/each}
