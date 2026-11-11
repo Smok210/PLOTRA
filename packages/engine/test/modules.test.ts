@@ -265,6 +265,16 @@ describe('floor plan per block', () => {
         });
         // every unit stays one connected area after the separating walls are subtracted (one outline per unit)
         const shrunk = shrinkTiles(p.layout.tiles, DEFAULT_BLOCK_PLAN_CONFIG.unitSeparatingWallThickness, p.layout.cores, DEFAULT_BLOCK_PLAN_CONFIG.shaftWallThickness);
+        // the stair wall runs round the whole core, corners included: no piece reaches into the core grown by the wall
+        for (const pieces of shrunk)
+          for (const t of pieces)
+            for (const k of p.layout.cores) {
+              if (t.strip !== k.strip) continue;
+              const cw = DEFAULT_BLOCK_PLAN_CONFIG.shaftWallThickness;
+              const ox = Math.min(t.x1, k.x1 + cw) - Math.max(t.x0, k.x0 - cw);
+              const oy = Math.min(t.y1, k.y1 + cw) - Math.max(t.y0, k.y0 - cw);
+              if (ox > 1e-6 && oy > 1e-6) throw new Error(`${c.id} L=${c.cl.length} w=${c.w}: unit piece inside the stair wall ring`);
+            }
         // a wall on every side of the stair core: no unit piece lies directly on a core edge
         for (const pieces of shrunk)
           for (const t of pieces)

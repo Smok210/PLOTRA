@@ -568,8 +568,33 @@ export function shrinkTiles(tilesIn: Piece[][], wall: number, cores: readonly Co
           if (x1 - x0 > EPS) bridges.push({ strip: a.strip, x0, x1, y0: A.y1, y1: B.y0 });
         }
       }
-    return [...shrunk, ...bridges].filter((p) => p.x1 - p.x0 > EPS && p.y1 - p.y0 > EPS);
+    // the stair wall runs round the whole core (corners included): pieces are cut back from the core grown by coreWall
+    return carveCoreWalls([...shrunk, ...bridges], cores, coreWall).filter((p) => p.x1 - p.x0 > EPS && p.y1 - p.y0 > EPS);
   });
+}
+
+/** Pieces minus the cores grown by the core wall (rectangle difference, up to four pieces per cut). */
+function carveCoreWalls(pieces: Piece[], cores: readonly Core[], coreWall: number): Piece[] {
+  if (coreWall <= 0 || !cores.length) return pieces;
+  let out = pieces;
+  for (const c of cores) {
+    const E = { x0: c.x0 - coreWall, x1: c.x1 + coreWall, y0: c.y0 - coreWall, y1: c.y1 + coreWall };
+    const next: Piece[] = [];
+    for (const p of out) {
+      if (p.strip !== c.strip || Math.min(p.x1, E.x1) - Math.max(p.x0, E.x0) <= EPS || Math.min(p.y1, E.y1) - Math.max(p.y0, E.y0) <= EPS) {
+        next.push(p);
+        continue;
+      }
+      if (p.x0 < E.x0 - EPS) next.push({ ...p, x1: E.x0 });
+      if (p.x1 > E.x1 + EPS) next.push({ ...p, x0: E.x1 });
+      const mx0 = Math.max(p.x0, E.x0);
+      const mx1 = Math.min(p.x1, E.x1);
+      if (p.y0 < E.y0 - EPS) next.push({ ...p, x0: mx0, x1: mx1, y1: E.y0 });
+      if (p.y1 > E.y1 + EPS) next.push({ ...p, x0: mx0, x1: mx1, y0: E.y1 });
+    }
+    out = next;
+  }
+  return out;
 }
 
 /**
