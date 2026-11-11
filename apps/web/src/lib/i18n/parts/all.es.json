@@ -1331,5 +1331,6 @@
   "Preview: only the unit outlines of the massing. Calculate detailed floor plans in the panel on the left.": "Vista previa: solo los contornos de las viviendas del volumen. Calcule los planos detallados en el panel de la izquierda.",
   "Interim result while calculating: the best variant found so far. Final variants follow when the calculation is done.": "Resultado provisional durante el cálculo: la mejor variante encontrada hasta ahora. Las variantes definitivas llegan al terminar el cálculo.",
   "running": "en curso",
-  "best so far": "mejor hasta ahora"
+  "best so far": "mejor hasta ahora",
+  "Plan view": "Plano"
 }

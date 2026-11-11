@@ -226,5 +226,6 @@
   "{n} credits every month": "{n} Credits jeden Monat",
   "{n} credits left": "{n} Credits übrig",
   "{provider} disconnected": "{provider} getrennt",
-  "{remaining} of {max} credits left": "{remaining} von {max} Credits übrig"
+  "{remaining} of {max} credits left": "{remaining} von {max} Credits übrig",
+  "Plan view": "Plan"
 }

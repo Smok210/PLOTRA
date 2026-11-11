@@ -1331,5 +1331,6 @@
   "Preview: only the unit outlines of the massing. Calculate detailed floor plans in the panel on the left.": "Podgląd: tylko obrysy mieszkań z bryły. Szczegółowe rzuty obliczysz w panelu po lewej.",
   "Interim result while calculating: the best variant found so far. Final variants follow when the calculation is done.": "Wynik tymczasowy podczas obliczeń: najlepszy dotąd wariant. Ostateczne warianty pojawią się po zakończeniu obliczeń.",
   "running": "czas",
-  "best so far": "najlepszy dotąd"
+  "best so far": "najlepszy dotąd",
+  "Plan view": "Rzut"
 }

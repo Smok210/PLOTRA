@@ -1331,5 +1331,6 @@
   "Preview: only the unit outlines of the massing. Calculate detailed floor plans in the panel on the left.": "Anteprima: solo i contorni degli alloggi del volume. Calcoli le piante dettagliate nel pannello a sinistra.",
   "Interim result while calculating: the best variant found so far. Final variants follow when the calculation is done.": "Risultato provvisorio durante il calcolo: la migliore variante trovata finora. Le varianti definitive seguono a calcolo concluso.",
   "running": "in corso",
-  "best so far": "migliore finora"
+  "best so far": "migliore finora",
+  "Plan view": "Pianta"
 }

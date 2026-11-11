@@ -97,7 +97,7 @@
   <div class="floor-head">
     <span class="hk-group-title">{t('Floor')}</span>
     <button class="sheet-toggle" aria-pressed={plan.sheet} onclick={() => plan.setSheet(!plan.sheet)} use:tooltip={{ text: plan.sheet ? t('Show 3D model') : t('Show plan'), placement: 'top' }}>
-      <Icon name={plan.sheet ? 'cube' : 'step-plans'} size={15} />{plan.sheet ? '3D' : t('Plan')}
+      <Icon name={plan.sheet ? 'cube' : 'step-plans'} size={15} />{plan.sheet ? '3D' : t('Plan view')}
     </button>
   </div>
   {#if floors.length}

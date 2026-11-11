@@ -938,6 +938,7 @@ const dict: Record<string, string> = {
   "Pick cadastral parcels": "Flurstücke auswählen",
   "Place ramp automatically": "Rampe automatisch setzen",
   "Placing trees": "Bäume werden platziert",
+  "Plan view": "Plan",
   "Plan": "Tarif",
   "Plan of {name}": "Plan von {name}",
   "Plans": "Tarife",

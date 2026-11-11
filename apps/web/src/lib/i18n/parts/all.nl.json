@@ -1331,5 +1331,6 @@
   "Preview: only the unit outlines of the massing. Calculate detailed floor plans in the panel on the left.": "Voorbeeld: alleen de woningcontouren van het bouwvolume. Bereken gedetailleerde plattegronden in het paneel links.",
   "Interim result while calculating: the best variant found so far. Final variants follow when the calculation is done.": "Tussenresultaat tijdens het berekenen: de beste variant tot nu toe. De definitieve varianten volgen als de berekening klaar is.",
   "running": "looptijd",
-  "best so far": "beste tot nu toe"
+  "best so far": "beste tot nu toe",
+  "Plan view": "Plattegrond"
 }

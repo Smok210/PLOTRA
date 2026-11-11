@@ -1331,5 +1331,6 @@
   "Preview: only the unit outlines of the massing. Calculate detailed floor plans in the panel on the left.": "Förhandsvisning: endast lägenhetskonturerna från volymen. Beräkna detaljerade planer i panelen till vänster.",
   "Interim result while calculating: the best variant found so far. Final variants follow when the calculation is done.": "Delresultat under beräkningen: den bästa varianten hittills. De slutliga varianterna kommer när beräkningen är klar.",
   "running": "körtid",
-  "best so far": "bäst hittills"
+  "best so far": "bäst hittills",
+  "Plan view": "Ritning"
 }
