@@ -21,24 +21,30 @@ export function claudeLLM(apiKey: string, model: string): AgentLLM {
   const client = new Anthropic({ apiKey });
   return {
     async turn(req, onText, signal) {
+      // server-side fallback on a policy decline – Opus/Sonnet only (Haiku has none)
+      const fallback = /^claude-(opus|sonnet|fable)-/.test(model);
       const stream = client.beta.messages.stream(
         {
           model,
           max_tokens: 16000,
-          // stable prefix (tools → system) is cached; the conversation is appended after it
+          // stable prefix (tools → system) is cached explicitly …
           system: [{ type: 'text', text: req.system, cache_control: { type: 'ephemeral' } }],
+          // … and the growing conversation automatically (last block): each step reads the history from the cache
+          cache_control: { type: 'ephemeral' },
           tools: req.tools,
           messages: req.messages,
-          // chat with tools: medium effort is enough (Claude Opus 5.5 default, set explicitly)
+          // chat with tools: medium effort is enough
           output_config: { effort: 'medium' },
-          // server-side fallback if the model declines for policy reasons
-          betas: ['server-side-fallback-2026-07-01'],
-          fallbacks: 'default',
+          ...(fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
         },
         { signal },
       );
       stream.on('text', (t) => onText(t));
-      return stream.finalMessage();
+      const msg = await stream.finalMessage();
+      // Token-Verbrauch je Schritt (ohne Inhalte) – Grundlage für Kostenvergleiche
+      const u = msg.usage;
+      console.log(`[agent] ${msg.model} in=${u.input_tokens} cacheRead=${u.cache_read_input_tokens ?? 0} cacheWrite=${u.cache_creation_input_tokens ?? 0} out=${u.output_tokens}`);
+      return msg;
     },
   };
 }

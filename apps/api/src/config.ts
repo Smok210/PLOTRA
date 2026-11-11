@@ -104,7 +104,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     renderCost: 3,
     chatCost: 1,
     anthropicApiKey: env.ANTHROPIC_API_KEY ?? readEnvLocal('ANTHROPIC_API_KEY'),
-    agentModel: env.AGENT_MODEL ?? readEnvLocal('AGENT_MODEL') ?? 'claude-opus-5-5',
+    agentModel: env.AGENT_MODEL ?? readEnvLocal('AGENT_MODEL') ?? 'claude-sonnet-5-5',
     renderLimitPerHour: Number(env.RENDER_LIMIT_PER_HOUR ?? 20),
     trustProxy: env.TRUST_PROXY ? (/^\d+$/.test(env.TRUST_PROXY) ? Number(env.TRUST_PROXY) : env.TRUST_PROXY) : 'loopback',
     floorplanWorkers: Number(env.FLOORPLAN_WORKERS ?? 0),
