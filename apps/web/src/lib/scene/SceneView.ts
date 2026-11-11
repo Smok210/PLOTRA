@@ -187,10 +187,11 @@ export function surfacesGeometry(surfaces: { pts: { x: number; y: number; z: num
 }
 
 /**
- * Contact shadow: a narrow ring on the ground around a footprint, dark at the wall and
- * fading outwards – the small, very dark shadow at the foot of the facades. Vertex colours with alpha.
+ * Contact shadow: a soft ring on the ground around a footprint, dark at the wall and fading outwards – gives the
+ * buildings plasticity (Nutzer 11.11.2026: weicher/diffuser wie in der Referenz). A wide, gentle gradient (≈ 2,5 m)
+ * instead of the former narrow 0,9-m ring. Vertex colours with alpha.
  */
-export function contactShadowGeometry(polys: Point2[][], width = 0.9, alpha = 0.6, y = 0.04): THREE.BufferGeometry | null {
+export function contactShadowGeometry(polys: Point2[][], width = 2.5, alpha = 0.5, y = 0.04): THREE.BufferGeometry | null {
   const pos: number[] = [];
   const col: number[] = [];
   for (const raw of polys) {
