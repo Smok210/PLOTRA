@@ -632,6 +632,10 @@ export class SceneView {
   setViewMode(mode: ViewMode) {
     if (mode === this.viewMode) return;
     this.viewMode = mode;
+    // Treppenhaus-Kontur nur im 2D-/Grundrissmodus zeigen (im 3D nur der graue Block)
+    this.objects.traverse((o) => {
+      if (o.userData?.shaftWallLine) o.visible = mode === '2d';
+    });
     const target = this.controls.target.clone();
     this.controls.dispose();
     if (mode === '2d') {
@@ -1731,8 +1735,15 @@ export class SceneView {
         blockDivision: { normal: [], shared: [] },
         unitDivision: { normal: [], shared: [] }
       };
+      // Treppenhaus-Kontur (shaft-wall) kommt in ein eigenes Objekt: nur im 2D-/Grundrissmodus sichtbar, im 3D zeigt das
+      // Treppenhaus nur den grauen Block ohne Kontur (Nutzer 11.11.2026).
+      const shaftSegs: number[] = [];
       for (const ld of (d.lineDatas ?? []) as LineDataLike[]) {
         const t = ld.properties?.type;
+        if (t === 'shaft-wall') {
+          for (const pl of ld.polylines ?? []) SceneView.polylineSegments(pl, shaftSegs);
+          continue;
+        }
         const style: LineStyleKey = t === 'block-separating-wall' ? 'blockDivision' : t === 'block-outline' || t === 'floor-slab' ? 'detailEdge' : 'unitDivision';
         const target = ld.shared ? byStyle[style].shared : byStyle[style].normal;
         for (const pl of ld.polylines ?? []) SceneView.polylineSegments(pl, target);
@@ -1740,6 +1751,12 @@ export class SceneView {
       for (const key of Object.keys(byStyle) as LineStyleKey[]) {
         if (byStyle[key].normal.length) grp.add(this.lineSegments(byStyle[key].normal, key));
         if (byStyle[key].shared.length) grp.add(this.lineSegments(byStyle[key].shared, key, true));
+      }
+      if (shaftSegs.length) {
+        const shaftLine = this.lineSegments(shaftSegs, 'unitDivision');
+        shaftLine.userData.shaftWallLine = true;
+        shaftLine.visible = this.viewMode === '2d';
+        grp.add(shaftLine);
       }
     } else {
       // basic / volume / detailed-without-meshes: per-floor (basic) or single volume, white unless coloured by function
