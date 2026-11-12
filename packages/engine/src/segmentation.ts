@@ -27,6 +27,58 @@ function splitCount(r: number, generic: boolean): number | null {
 }
 
 /**
+ * Längenfenster der Eckschenkel (Messung 12.11.2026 mit divideCorner/planBlock über alle Eckvarianten, Tiefe 13 m, anderer
+ * Schenkel 11,35 m; „erster Schenkel“ = der vor dem Eck durchlaufene, mit dem Kern; „zweiter“ = der danach, Arm 1):
+ *  - erster Schenkel regelkonform (Regeln A–D: Typ nach Fläche, ≤ 96 m², Kernkontakt, Fassadenlänge) bis 18,5 m, darüber
+ *    gibt es keine Teilung ohne Wohnung ohne Kern bzw. > 96 m² (Abnahme: 19 m ohne Giebel, 19,5 m mit Giebel scheitern),
+ *  - zweiter Schenkel nur bis 13,5 m (Arm 1 ist ein einziges Feld: Fläche ≤ 96 m²),
+ *  - Zwischen 9,25 und 10,25 m (mit Giebel bis 10,5 m) gibt es ebenfalls keine Teilung (Lücke), unter 9 m wieder.
+ */
+export const CORNER_LEG_MAX_FIRST = 18.5;
+export const CORNER_LEG_MAX_SECOND = 13.5;
+const CORNER_LEG_GAP: [number, number] = [9, 10.5];
+const CORNER_LEG_MIN = 7;
+/** Kürzester abgespaltener gerader Abschnitt: AO2_a (Zweispänner) trägt 12–17,5 m (chooseFamily gibt ab 12 m AO2_a, darunter Generic) */
+const MIN_SPLIT_STRAIGHT = 12;
+const legOk = (v: number, max: number): boolean => v <= max + 1e-9 && v >= CORNER_LEG_MIN - 1e-9 && (v <= CORNER_LEG_GAP[0] + 1e-9 || v >= CORNER_LEG_GAP[1] - 1e-9);
+
+/**
+ * Verteilung des Rests `r` (kürzer als ein gerader Abschnitt) einer Seite. Schlägt man ihn den Eckschenkeln zu und bleiben
+ * diese im Fenster, geschieht das wie bisher. Würde ein Schenkel zu lang (keine regelkonforme Eckteilung), wird Schenkel
+ * + Rest in Eckschenkel und eigenen geraden Abschnitt (≥ MIN_SPLIT_STRAIGHT, eigener Kern) geteilt. Null: keine Lösung (alte
+ * Verteilung bleibt, das Eck wird dann in building.ts über cornerViolations schlechter bewertet).
+ */
+function placeRemainder(
+  r: number,
+  cs: boolean,
+  ce: boolean,
+  leg: number,
+): { start: number; end: number; straight: number; legStart: number; legEnd: number } | null {
+  const minS = MIN_SPLIT_STRAIGHT;
+  if (cs && ce) {
+    const capS = CORNER_LEG_MAX_SECOND - leg;
+    const capE = CORNER_LEG_MAX_FIRST - leg;
+    if (r <= capS + capE + 1e-9) {
+      const start = Math.min(r / 2, capS);
+      return { start, end: r - start, straight: 0, legStart: leg + start, legEnd: leg + r - start };
+    }
+    // Rest ≥ 12 m: eigener Abschnitt zwischen den Ecken, Schenkel bleiben beim Sollmaß
+    if (r >= minS - 1e-9) return { start: 0, end: 0, straight: r, legStart: leg, legEnd: leg };
+    return null;
+  }
+  if (!cs && !ce) return null;
+  const max = cs ? CORNER_LEG_MAX_SECOND : CORNER_LEG_MAX_FIRST;
+  if (leg + r <= max + 1e-9) return cs ? { start: r, end: 0, straight: 0, legStart: leg + r, legEnd: 0 } : { start: 0, end: r, straight: 0, legStart: 0, legEnd: leg + r };
+  const T = leg + r;
+  let L = Math.min(leg, T - minS);
+  if (!legOk(L, max)) L = Math.min(CORNER_LEG_GAP[0], T - minS);
+  if (!legOk(L, max)) return null;
+  const S = T - L;
+  if (S > PLAN.maxBlock) return null;
+  return cs ? { start: 0, end: 0, straight: S, legStart: L, legEnd: 0 } : { start: 0, end: 0, straight: S, legStart: 0, legEnd: L };
+}
+
+/**
  * @param pts polyline points; for closed rings pass the ring vertices WITHOUT repeating the first point.
  */
 export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables = { start: true, end: true }): SegBlock[] | null {
@@ -56,6 +108,18 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
     if (r < -1e-6) return null;
     if (r < minStraight - 1e-6) {
       if (r > 1e-6) {
+        const rem = generic ? null : placeRemainder(r, cs, ce, leg);
+        if (rem) {
+          legStart[k] += rem.start;
+          legEnd[k] += rem.end;
+          straights.push(rem.straight > 0 ? [rem.straight] : []);
+          if (rem.straight > 0) {
+            // der abgespaltene Teil ist ein eigener gerader Abschnitt (eigener Kern): Eckschenkel auf Sollmaß
+            legStart[k] = cs ? rem.legStart : 0;
+            legEnd[k] = ce ? rem.legEnd : 0;
+          }
+          continue;
+        }
         if (cs && ce) {
           legStart[k] += r / 2;
           legEnd[k] += r / 2;

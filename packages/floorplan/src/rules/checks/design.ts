@@ -51,7 +51,7 @@ const minWidth: CheckFn = (ri, P) => {
 /** ANNAHME BKG-H: tolerance on rules.json maxAspect before B2-ASPECT reports (the zone search uses the same 10 %). */
 export const ASPECT_TOLERANCE = 1.1;
 /** B2-ASPECT: above this multiple of maxAspectHard a room stays a hard finding (Schlauch) [ANNAHME BKG-H]. */
-const ASPECT_SEVERE = 1.25;
+export const ASPECT_SEVERE = 1.25;
 
 /** Net bounding-box dimensions [short, long] of a room (axis rects minus one inner wall per dimension). */
 function netBox(room: Room, iw: number): [number, number] {

@@ -12,6 +12,7 @@ import { zoneDerive } from './zones';
 import { hasLoggia, loggiaSituation } from './loggiaTrigger';
 import { AUTO_KINDS, contractKitchenKind, kitchenAccepts, kitchenKindOf, kitchenRank, kochnischeBelow, type KitchenKind } from './kitchen';
 import { LIBRARY_VERSION } from './library';
+import { ASPECT_SEVERE } from '@/rules';
 
 import { trimStich } from './stich';
 import { wohnflurVariant } from './wohnflur';
@@ -58,6 +59,18 @@ export function resetDeriveMemo(): void {
 const FALLBACK_INSTANCES = 3;
 /** Fixer 2 (Phase C): share of the search budget of the zone search after flagged pattern layouts */
 const DESIGN_FALLBACK_SHARE = 0.5;
+/** The layout has a rectangular room above ASPECT_SEVERE × maxAspectHard on its axis box (the report's design-hard B2-ASPECT). */
+function severeAspect(d: UnitDerivation, P: ProfileView): boolean {
+  return d.rooms.some((r) => {
+    if (r.rects.length !== 1 || r.tag.includes('+') || (r.mergedTags?.length ?? 0) > 1) return false;
+    const hard = P.room(r.type).maxAspectHard;
+    if (typeof hard !== 'number' || !(hard > 0)) return false;
+    const q = r.rects[0] as { x0: number; y0: number; x1: number; y1: number };
+    const w = q.x1 - q.x0;
+    const h = q.y1 - q.y0;
+    return Math.max(w, h) / Math.max(1, Math.min(w, h)) > hard * ASPECT_SEVERE + 1e-9;
+  });
+}
 /** RFC 017 § 11: share of the zone-search budget for the Loggiaband beside pattern layouts without loggia (only the loggia pass; ANNAHME, run time – G9-SN finds no band at 0,25 or 0,5, measured 05.11.2026) */
 const LOGGIA_BESIDE_SHARE = 0.25;
 /** Dreispänner-Mitte nach Büroskizze (library/einseitig.ts): its slots also get the zone search (variety) */
@@ -312,6 +325,20 @@ function deriveUncached(ctx: SlotContext, lib: readonly UnitPattern[], cert: Lib
         const replaced = patCands.map((c) => c.spec.pattern.id).filter((x, i, a) => a.indexOf(x) === i).sort().join(',');
         for (const d of derivations) d.trace.unshift(trace('fallback', 'DESIGN_FALLBACK', `Muster nur mit Entwurfsabweichung (${why}) – Zonen-Suche mit besserem Raumprogramm (${pats.length} Muster geprüft)`, ['architektur-generator §4.12', 'Phase C Fixer 2'], { patterns: replaced }));
       }
+    }
+  }
+  // B2-ASPECT (Prüfstand 12.11.2026, Riegel/schiefer Block): maxAspectHard is only a cost in the pattern engine
+  // (term 'aspectHard'), the report rejects a rectangular room above ASPECT_SEVERE × maxAspectHard as design-hard (G = 0,
+  // e.g. the 4,8 × 1,15 m Abstellraum of Z2-3Zi-KERN-a in a 7-m field). When EVERY layout of the slot has such a room,
+  // the zone search (half budget; it enforces the hard proportion in every tier) runs and replaces them wherever it
+  // finds a layout without; else they stay. (Milder cases – between the limit and the severe limit – are only a
+  // weighted deviation „Proportion“ and keep the pattern layouts.)
+  if (derivations.length && derivations.every((d) => severeAspect(d, P))) {
+    const z = zoneDerive(ctx, baseCert, P, budget, undefined, opts, undefined, DESIGN_FALLBACK_SHARE);
+    const clean = z.derivations.filter((d) => !severeAspect(d, P));
+    if (clean.length) {
+      derivations = clean;
+      for (const d of derivations) d.trace.unshift(trace('fallback', 'ASPECT_FALLBACK', `Muster nur mit zu langem Raum (Seitenverhältnis über maxAspectHard) – Zonen-Suche (${pats.length} Muster geprüft)`, ['B2-ASPECT', 'AP-4']));
     }
   }
   // RFC 017 E1: where only Z3-2Zi-MITTE-a derives (Dreispänner-Mitte, one layout family), the zone search runs beside it

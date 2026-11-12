@@ -12,5 +12,5 @@ export { makeFinding, buildReport, compareFindings, findingHeadline_de, BASIS_LA
 export { RULES, ruleMeta, type RuleDef, type RuleOutcome } from './registry';
 export { RULE_METAS, RULE_ALIASES, rulesUsingParam } from './catalog';
 export { evaluateRules, barrierFreeUnitsRequired } from './evaluate';
-export { fundingCapFor, gebaeudeklasse, hwrWetWall, linearDeadEnd, RESCUE_FRAME_DEDUCTION_MM, unitNicheM2, flurOvershoots, unitPassageQuery } from './checks';
+export { ASPECT_SEVERE, fundingCapFor, gebaeudeklasse, hwrWetWall, linearDeadEnd, RESCUE_FRAME_DEDUCTION_MM, unitNicheM2, flurOvershoots, unitPassageQuery } from './checks';
 export { ASSUMPTION_REF } from './paramMap';

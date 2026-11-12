@@ -751,6 +751,8 @@ export function calibrateKNet(samples: { typology: Typology; unitType: UnitTypeK
 
 /** Fangweite, mit der Feldkanten auf Arm- und Kernkanten gezogen werden (Außenwand der Engine 0,5 m + Raster). */
 const FIELD_SNAP_MM = 650;
+/** größte Überlappung zweier Feldkacheln (Bounding-Boxen schräg geschnittener Felder), die zugeschnitten statt abgelehnt wird */
+const FIELD_OVERLAP_TOL_MM = 300;
 /** kleinste Kante einer Feldkachel nach dem Zuschnitt am Kern */
 const FIELD_MIN_PIECE_MM = 625;
 /** Mindestanteil der Armfläche, den Felder und Kerne zusammen belegen müssen */
@@ -890,6 +892,33 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
     const sorted = sortRects(rects);
     const bbox = bboxOf(sorted);
     built.push({ rects: sorted, bbox, type: field.unitType, fi: frameOf(bbox) });
+  }
+  // Schiefe Abschnitte (Messung 12.11.2026, schief g1 b2): die Engine schneidet die Felder an schrägen Kanten – ihre
+  // Bounding-Boxen überlappen sich dann um einen dünnen Streifen (≤ 0,25 m). Ein Streifen bis FIELD_OVERLAP_TOL_MM geht
+  // zulasten des später gebauten Feldes (seine Kante rückt auf die Kante des früheren: gemeinsame Trennwand).
+  for (let i = 0; i < built.length; i++) {
+    for (let j = i + 1; j < built.length; j++) {
+      const bj = built[j] as Built;
+      let trimmed = false;
+      for (const a of (built[i] as Built).rects) {
+        for (const q of bj.rects) {
+          const ox = Math.min(a.x1, q.x1) - Math.max(a.x0, q.x0);
+          const oy = Math.min(a.y1, q.y1) - Math.max(a.y0, q.y0);
+          if (ox <= 0 || oy <= 0 || Math.min(ox, oy) > FIELD_OVERLAP_TOL_MM) continue;
+          if (oy <= ox) {
+            if (a.y0 + a.y1 <= q.y0 + q.y1) q.y0 = a.y1;
+            else q.y1 = a.y0;
+          } else if (a.x0 + a.x1 <= q.x0 + q.x1) q.x0 = a.x1;
+          else q.x1 = a.x0;
+          trimmed = true;
+        }
+      }
+      if (trimmed) {
+        bj.rects = sortRects(bj.rects.filter((r) => r.x1 - r.x0 >= FIELD_MIN_PIECE_MM && r.y1 - r.y0 >= FIELD_MIN_PIECE_MM));
+        if (!bj.rects.length) return fail(`Feld ${j + 1} liegt nach dem Überlappungsschnitt vollständig in einem anderen Feld`);
+        bj.bbox = bboxOf(bj.rects);
+      }
+    }
   }
   const all = built.flatMap((b) => b.rects);
   if (overlapsAny(all)) return fail('Felder überlappen sich');

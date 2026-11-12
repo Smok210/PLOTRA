@@ -11,6 +11,7 @@ export type { CheckFn, RuleOutcome } from './types';
 export { barrierFreeUnitsRequired, linearDeadEnd, RESCUE_FRAME_DEDUCTION_MM } from './law';
 export { hwrWetWall, unitNicheM2 } from './options';
 export { flurOvershoots, unitPassageQuery } from './circulation';
+export { ASPECT_SEVERE } from './design';
 export { fundingCapFor, gebaeudeklasse, gkOf, topFFL, unitsPerStorey } from './util';
 
 export const CHECKS: Readonly<Record<string, CheckFn>> = Object.freeze({
