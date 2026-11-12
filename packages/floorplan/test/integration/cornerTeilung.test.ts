@@ -49,8 +49,10 @@ function collect(): Section[] {
     });
   };
   add('block', buildingsOf(rect(70, 70), { typology: 'perimeter' }), null, null, true);
-  add('zeilen', buildingsOf(rect(80, 60), { typology: 'parallel' }), 1, 1, false);
-  add('riegel', buildingsOf(rect(80, 30), { typology: 'single-row' }), 1, 0, false);
+  // Eckabschnitte über das Kennzeichen „corner“ (Mittellinie mit Knick), nicht über feste Blockindizes: die Teilung der
+  // Engine spaltet am Riegelende einen geraden Restabschnitt ab, die Ecke rückt dann im Index
+  add('zeilen', buildingsOf(rect(80, 60), { typology: 'parallel' }), 1, null, true);
+  add('riegel', buildingsOf(rect(80, 30), { typology: 'single-row' }), 1, null, true);
   return out;
 }
 
@@ -162,6 +164,13 @@ describe('Eckabschnitte mit Teilung', () => {
 
   it('kein ANCHOR-FALLBACK', () => {
     for (const r of records.filter((x) => x.corner)) expect(r.anchorFallback).toBe(false);
+  });
+
+  it('alle Eckabschnitte haben eine Variante ohne harten Befund (alle)', () => {
+    const corners = records.filter((x) => x.corner);
+    const ok = corners.filter((r) => r.conform > 0).length;
+    expect(corners.length, 'Anzahl Eckabschnitte').toBeGreaterThanOrEqual(4);
+    expect(ok, `Eckabschnitte mit konformer Variante: ${ok} von ${corners.length}`).toBe(corners.length);
   });
 
   it('mindestens die Hälfte der Eckabschnitte hat eine Variante ohne harten Befund', () => {

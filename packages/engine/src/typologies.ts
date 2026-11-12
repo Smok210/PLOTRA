@@ -170,6 +170,9 @@ export const FAMILIES: Family[] = [
   { id: 'AF4_EL2_a', spans: 4, units: [S, B1, B2, B3], variantCount: 4, ranges: [{ w: MID, L: [20, 23] }], prior: 0.04 },
   { id: 'AF5_EL5_a', spans: 5, units: [S, B2], variantCount: 3, ranges: [{ w: MID, L: [24, 32] }], prior: 0.04 },
   { id: 'AO2_a', spans: 2, units: [B2, B3], variantCount: 28, ranges: [{ w: [12, 18.5], L: [12, 17.5] }], prior: 0.01 },
+  // Kurzer Zweispänner (abgespaltener Restabschnitt 12–13 m, Längskern): zwei Wohnungen von je ~50–60 m² – zwei 2-/3-Zimmer-
+  // Wohnungen (AO2_a) fänden hier keine planbaren Felder (Kopffeld 4,5 m breit); Typ je Feld nach Fläche (Regel B)
+  { id: 'AO2_k', spans: 2, units: [S, B1, B2], variantCount: 6, ranges: [{ w: [12, 18.5], L: [12, 13] }], prior: 0.01 },
   { id: 'AO3_a', spans: 3, units: [S, B1, B2], variantCount: 115, ranges: [{ w: DEEPX, L: [15, 22.5] }], prior: 0 },
   { id: 'AO3_b', spans: 3, units: [S, B1, B2], variantCount: 104, ranges: [{ w: DEEPX, L: [15, 22.5] }], prior: 0.005 },
   { id: 'AO3_c', spans: 3, units: [B2, B4], variantCount: 2, ranges: [{ w: DEEPX, L: [18, 22.5] }], prior: 0.03 },

@@ -252,6 +252,9 @@ export function pruneFringe(inner: Polygon): { inner: Polygon; droppedMm2: numbe
   return { inner: cur, droppedMm2: dropped };
 }
 
+/** Teilstück gilt als quadratisch (Armachse folgt dem festen Längskern), wenn Länge/Tiefe ≤ dieser Wert. */
+const SQUAT_AXIS_MAX_ASPECT = 1.15;
+
 /** Fixer 1: Restfläche pieces below this area are not kept (125-mm staircase slivers) – mm². */
 export const RESIDUAL_MIN_MM2 = 50_000;
 
@@ -352,8 +355,22 @@ export function analysePlate(input: GenInput, P: ProfileView): PlateContext {
   }
 
   const galleryTagged = (ids: Id[]) => ids.some((id) => facades.find((f) => f.id === id)?.tags.includes('gallery'));
+  // Quadratisches Teilstück mit festem Längskern (v2, z. B. kurzer Zweispänner 12,15 × 12 m): die Engine legt den Kern mit
+  // seiner langen Seite quer zur Blockrichtung an die Längsfassade. Bei Seitenverhältnis ≤ 1,15 ist die „längere“ Seite
+  // Zufall – Armachse dann so wählen, dass der Kern quer zum Arm liegt (sonst gilt er als Eckkern der Armlänge, ANCHOR-INCOMPATIBLE).
+  const squatCoreAxis = ((): 'x' | 'y' | null => {
+    const fc = input.fixedCores ?? [];
+    const r0 = armRects[0];
+    if (input.pipeline !== 'v2' || fc.length !== 1 || armRects.length !== 1 || jointRects.length !== 0 || !r0) return null;
+    if (aspect(r0) > SQUAT_AXIS_MAX_ASPECT + 1e-9) return null;
+    const cr = polygonBBox(toLocal((fc[0] as { polygon: Polygon }).polygon, rotDeg, origin));
+    const cw = cr.x1 - cr.x0;
+    const ch = cr.y1 - cr.y0;
+    if (Math.max(cw, ch) < 1.5 * Math.min(cw, ch)) return null;
+    return ch > cw ? 'x' : 'y';
+  })();
   const arms: Arm[] = armRects.map((r, i) => {
-    const longAxis = r.x1 - r.x0 >= r.y1 - r.y0 ? 'x' : 'y';
+    const longAxis = squatCoreAxis ?? (r.x1 - r.x0 >= r.y1 - r.y0 ? 'x' : 'y');
     const length = longAxis === 'x' ? r.x1 - r.x0 : r.y1 - r.y0;
     const depth = longAxis === 'x' ? r.y1 - r.y0 : r.x1 - r.x0;
     const fac = longAxis === 'x'
