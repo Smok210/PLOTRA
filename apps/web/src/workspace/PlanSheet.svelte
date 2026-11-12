@@ -69,6 +69,7 @@
   });
   const progress = $derived(fpJob?.progress ?? null);
   const fmtInt = (n: number) => formatNumber(n, 0);
+  const hasNoFit = $derived(overview ? houses.some((h) => (h.fp?.units ?? []).some((u) => u.fit && !u.fit.ok)) : (fp?.units ?? []).some((u) => u.fit && !u.fit.ok));
   const legendTypes = $derived(overview ? [...new Set(houses.flatMap((h) => (h.det.length ? h.det.flatMap((x) => x.variant.units.map((u) => ZI_TO_UNIT[u.unitType])) : (h.fp?.units ?? []).map((u) => u.type))))] : detailed.length ? [...new Set(detailed.flatMap((x) => x.variant.units.map((u) => ZI_TO_UNIT[u.unitType])))] : [...new Set((fp?.units ?? []).map((u) => u.type))]);
 
   // plan rotated north-up: an outline edge runs horizontally, north at most 45° off up (planOrientation.ts)
@@ -294,6 +295,9 @@
         {#each legendTypes as ty (ty)}
           <span class="lg"><Glyph kind="unit" value={unitRooms(ty)} color={unitTypeColor(ty, order)} size={18} />{t(ty)}</span>
         {/each}
+        {#if hasNoFit}
+          <span class="lg"><svg width="18" height="12" aria-hidden="true"><rect x="1" y="1" width="16" height="10" fill="#c0392b" fill-opacity="0.12" stroke="#c0392b" stroke-width="1.4" stroke-dasharray="4 2" /></svg>{t('not plannable')}</span>
+        {/if}
       </span>
       <IconButton size="small" icon="download" label={t('Export floor as SVG')} placement="bottom" onclick={exportSvg} />
       {#if !overview}<IconButton size="small" icon="cad" label={t('Export all floors as DXF (CAD)')} placement="bottom" onclick={exportDxf} />{/if}
@@ -332,6 +336,9 @@
                 <path d={hfp.outline.map((r) => dTf(r, h.tf)).join(' ')} fill="#ffffff" fill-rule="evenodd" stroke="#16332f" stroke-width="1.4" vector-effect="non-scaling-stroke" />
                 {#each hfp.units.filter((u) => !h.done.has(u.blockIndex)) as u (u.key)}
                   <path d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill={unitTypeColor(u.type, order)} fill-opacity="0.3" stroke="#16332f" stroke-width="0.8" vector-effect="non-scaling-stroke" />
+                  {#if u.fit && !u.fit.ok}
+                    <path class="nofit" d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill="#c0392b" fill-opacity="0.12" stroke="#c0392b" stroke-width="1.6" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" pointer-events="none" />
+                  {/if}
                 {/each}
                 {#if h.det.length}
                   <DetailedPlanLayer items={h.det} tf={h.tf} fs={fs * 0.6} labels={false} {order} selectedKey={null} onselect={() => openHouse(h.b.id)} />
@@ -357,9 +364,13 @@
         <!-- Wände weiß mit dunkler Kontur: ein Gebäudeumriss (Höfe als Löcher), Wohnungen mit Kontur darauf (Nutzer 11.11.2026) -->
         <path d={rp(fp.outline)} fill="#ffffff" fill-rule="evenodd" stroke="#16332f" stroke-width="1.6" vector-effect="non-scaling-stroke" />
         {#each zoned as { u, s } (u.key)}
-          <g class="unit" class:sel={plan.unitKey === u.key} role="button" tabindex="0" aria-label={`${t(u.type)} ${formatNumber(u.nia, 0)} m²`} onclick={() => (plan.unitKey = plan.unitKey === u.key ? null : u.key)} onkeydown={(e) => e.key === 'Enter' && (plan.unitKey = u.key)}>
+          <g class="unit" class:sel={plan.unitKey === u.key} class:nofit={u.fit && !u.fit.ok} role="button" tabindex="0" aria-label={`${t(u.type)} ${formatNumber(u.nia, 0)} m²${u.fit && !u.fit.ok ? `, ${t('not plannable')}` : ''}`} onclick={() => (plan.unitKey = plan.unitKey === u.key ? null : u.key)} onkeydown={(e) => e.key === 'Enter' && (plan.unitKey = u.key)}>
             <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill="#ffffff" stroke="none" />
             <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill={unitTypeColor(u.type, order)} fill-opacity={s ? 0.18 : 0.3} stroke="none" />
+            {#if u.fit && !u.fit.ok}
+              <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill="#c0392b" fill-opacity="0.12" stroke="none" pointer-events="none" />
+              <path d={rp(u.rings)} fill="none" stroke="#c0392b" stroke-width="1.6" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" pointer-events="none" />
+            {/if}
             {#if s}
               {#each s.rooms as rm, k (k)}
                 <path d={d(rm.ring)} fill={WET.has(rm.kind) ? '#e6e0f4' : rm.ok ? 'none' : '#fff4dc'} fill-opacity={WET.has(rm.kind) ? 0.9 : 1} stroke="#5c706c" stroke-width="0.8" vector-effect="non-scaling-stroke" />

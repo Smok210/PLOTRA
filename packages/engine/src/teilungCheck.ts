@@ -4,7 +4,7 @@
  * Feldarten, Gebäudetiefe 12–14,5 m); außerhalb dieser Tiefen gilt für durchgesteckte Felder die ältere Messung
  * (feasibilityAtlas.ts), übrige Felder zählen dort als machbar. Unbekannte Zellen zählen als machbar.
  */
-import type { Teilung } from './floorplan.js';
+import type { Teilung, TeilungFit } from './floorplan.js';
 import { ATLAS_GRID } from './feasibilityAtlas.js';
 import { SECTION_ATLAS, SECTION_ATLAS_GRID, SECTION_ATLAS_WIDTH, type SectionKind } from './sectionAtlas.js';
 import { atlasRange, type UnitType } from './typologies.js';
@@ -41,46 +41,89 @@ export function sectionFeasible(kind: SectionKind, unitType: UnitType, widthM: n
     if (has(row.ok, v)) return true;
     if (has(row.bad, v)) return false;
   }
+  // außerhalb des gemessenen Breitenbereichs (bis 6 m darüber oder darunter): Status der äußersten gemessenen Breite –
+  // ein noch breiteres bzw. schmaleres Feld verhält sich wie der Rand (z. B. 4-Zi-L-Feld mit 17 m)
+  const all = [...row.ok, ...row.bad];
+  if (all.length) {
+    const lo = Math.min(...all);
+    const hi = Math.max(...all);
+    if (w > hi && w - hi <= 6) return has(row.ok, hi);
+    if (w < lo && lo - w <= 6) return has(row.ok, lo);
+  }
   return undefined;
+}
+
+/** Breiten-Spanne (m) der machbaren Zellen einer Feldart/eines Typs bei der nächstgelegenen gemessenen Tiefe; null = keine machbare Zelle; undefined = keine Messung */
+export function sectionRange(kind: SectionKind, unitType: UnitType, depthM: number): [number, number] | null | undefined {
+  const rows = SECTION_ATLAS[kind]?.[unitType];
+  if (!rows || !rows.length) return undefined;
+  let row = rows[0];
+  for (const r of rows) if (Math.abs(r.depth - depthM) < Math.abs(row.depth - depthM) - 1e-9) row = r;
+  if (Math.abs(row.depth - depthM) > 1.0) return undefined;
+  if (!row.ok.length) return null;
+  return [Math.min(...row.ok), Math.max(...row.ok)];
+}
+
+/** Feldart, Breite und Tiefe eines Felds wie in teilungInfeasibleFields; null, wenn der Block nicht gerade ist oder das Feld keine Kachel hat */
+export function classifyField(i: TeilungCheckInput, field: Teilung['fields'][number]): { kind: SectionKind; widthM: number; depthM: number; through: boolean; atGable: boolean } | null {
+  if (i.centerline.length !== 2) return null;
+  const a = i.centerline[0];
+  const b = i.centerline[1];
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  if (len < 1e-6) return null;
+  const f = field;
+  if (!f.rects.length) return null;
+  const ux = (b.x - a.x) / len;
+  const uy = (b.y - a.y) / len;
+  const inner = i.width - 2 * i.outerWallThickness;
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+  for (const rect of f.rects) for (const p of rect) {
+    const dx = p.x - a.x;
+    const dy = p.y - a.y;
+    const u = dx * ux + dy * uy;
+    const v = -dx * uy + dy * ux;
+    u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+  }
+  const w = u1 - u0;
+  const depth = v1 - v0;
+  const through = depth >= inner - 0.3;
+  const atGable = (i.startGable && u0 <= i.outerWallThickness + 0.3) || (i.endGable && u1 >= len - i.outerWallThickness - 0.3);
+  const kind: SectionKind = f.rects.length >= 2 ? 'L' : through ? (atGable ? 'head' : 'dual') : atGable ? 'corner' : 'single';
+  // der Generator misst bis zur Wandachse: Tiefe + 0,3 (durchgesteckt) bzw. + 0,25 (vor dem Kern)
+  return { kind, widthM: w, depthM: depth + (through || f.rects.length >= 2 ? 0.3 : 0.25), through, atGable };
+}
+
+/** Schreibt `fit` an jedes Feld der Teilung, für das eine Messung vorliegt (Gebäudetiefe im gemessenen Bereich). */
+export function annotateTeilungFit(i: TeilungCheckInput): void {
+  if (i.centerline.length !== 2) return;
+  if (!(i.width >= SECTION_ATLAS_WIDTH[0] - 1e-6 && i.width <= SECTION_ATLAS_WIDTH[1] + 1e-6)) return;
+  const r2 = (x: number): number => Math.round(x * 100) / 100;
+  for (const f of i.teilung.fields) {
+    const c = classifyField(i, f);
+    if (!c) continue;
+    const res = sectionFeasible(c.kind, f.unitType as UnitType, c.widthM, c.depthM);
+    if (res === undefined) continue;
+    const fit: TeilungFit = { ok: res, kind: c.kind, widthM: r2(c.widthM), depthM: r2(c.depthM), range: sectionRange(c.kind, f.unitType as UnitType, c.depthM) ?? null };
+    f.fit = fit;
+  }
 }
 
 /** Anzahl der Felder, für die nach Messung kein Grundriss gefunden wird (0 = alle geprüften Felder machbar). */
 export function teilungInfeasibleFields(i: TeilungCheckInput): number {
-  if (i.centerline.length !== 2) return 0;
-  const a = i.centerline[0];
-  const b = i.centerline[1];
-  const len = Math.hypot(b.x - a.x, b.y - a.y);
-  if (len < 1e-6) return 0;
-  const ux = (b.x - a.x) / len;
-  const uy = (b.y - a.y) / len;
-  const inner = i.width - 2 * i.outerWallThickness;
   const measured = i.width >= SECTION_ATLAS_WIDTH[0] - 1e-6 && i.width <= SECTION_ATLAS_WIDTH[1] + 1e-6;
   let bad = 0;
   for (const f of i.teilung.fields) {
-    if (!f.rects.length) continue;
-    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
-    for (const rect of f.rects) for (const p of rect) {
-      const dx = p.x - a.x;
-      const dy = p.y - a.y;
-      const u = dx * ux + dy * uy;
-      const v = -dx * uy + dy * ux;
-      u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
-    }
-    const w = u1 - u0;
-    const depth = v1 - v0;
-    const through = depth >= inner - 0.3;
-    const atGable = (i.startGable && u0 <= i.outerWallThickness + 0.3) || (i.endGable && u1 >= len - i.outerWallThickness - 0.3);
-    const kind: SectionKind = f.rects.length >= 2 ? 'L' : through ? (atGable ? 'head' : 'dual') : atGable ? 'corner' : 'single';
+    const c = classifyField(i, f);
+    if (!c) continue;
     if (measured) {
-      // der Generator misst bis zur Wandachse: Tiefe + 0,3 (durchgesteckt) bzw. + 0,25 (vor dem Kern)
-      const res = sectionFeasible(kind, f.unitType as UnitType, w, depth + (through || f.rects.length >= 2 ? 0.3 : 0.25));
+      const res = sectionFeasible(c.kind, f.unitType as UnitType, c.widthM, c.depthM);
       if (res === false) bad++;
       continue;
     }
-    if (f.rects.length !== 1 || !through) continue;
-    const range = atlasRange(atGable ? 'head' : 'dual', f.unitType as UnitType, i.width);
+    if (f.rects.length !== 1 || !c.through) continue;
+    const range = atlasRange(c.atGable ? 'head' : 'dual', f.unitType as UnitType, i.width);
     if (range === undefined) continue;
-    if (range === null || w < range[0] - ATLAS_GRID / 2 || w > range[1] + ATLAS_GRID / 2) bad++;
+    if (range === null || c.widthM < range[0] - ATLAS_GRID / 2 || c.widthM > range[1] + ATLAS_GRID / 2) bad++;
   }
   return bad;
 }

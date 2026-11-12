@@ -92,5 +92,17 @@
  "Child": "Kind",
  "no facade": "geen gevel",
  "{room} {w} m wide": "{room} {w} m breed",
- "{room} {a} m²": "{room} {a} m²"
+ "{room} {a} m²": "{room} {a} m²",
+ "not plannable": "niet planbaar",
+ "plannable": "planbaar",
+ "{n} not plannable": "{n} niet planbaar",
+ "{w} m wide": "{w} m breed",
+ "plannable from {a} to {b} m": "planbaar van {a} tot {b} m",
+ "no floor plan possible for this unit type here": "hier geen plattegrond mogelijk voor dit woningtype",
+ "through unit": "doorgestoken woning",
+ "end unit": "hoekwoning aan de kop",
+ "L-shaped unit at the core": "L-vormige woning bij de kern",
+ "single-aspect unit": "eenzijdig georiënteerde woning",
+ "single-aspect unit at the gable": "eenzijdig georiënteerde woning aan de gevel",
+ "For these units the floor plan generator finds no layout. Change the unit type or the division before calculating floor plans.": "Voor deze woningen vindt de plattegrondgenerator geen indeling. Wijzig het woningtype of de indeling voordat je plattegronden berekent."
 }

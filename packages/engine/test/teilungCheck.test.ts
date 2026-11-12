@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sectionFeasible, teilungInfeasibleFields } from '../src/teilungCheck.js';
+import { annotateTeilungFit, sectionFeasible, teilungInfeasibleFields } from '../src/teilungCheck.js';
 
 const box = (u0: number, u1: number, v0: number, v1: number) => [{ x: u0, y: v0 }, { x: u1, y: v0 }, { x: u1, y: v1 }, { x: u0, y: v1 }];
 const teilung = (fields: { unitType: string; rects: { x: number; y: number }[][] }[]) =>
@@ -46,5 +46,25 @@ describe('teilungInfeasibleFields', () => {
   });
   it('außerhalb der gemessenen Gebäudetiefe: nur durchgesteckte Felder nach der älteren Messung', () => {
     expect(teilungInfeasibleFields({ ...base, width: 16, teilung: teilung([{ unitType: '3-bed', rects: [box(10, 22, 0, 6)] }]) })).toBe(0);
+  });
+});
+
+describe('annotateTeilungFit (Ampel je Feld)', () => {
+  it('schreibt ok, Feldart, Maße und die planbare Spanne an jedes gemessene Feld', () => {
+    const tl = teilung([
+      { unitType: '3-bed', rects: [box(10, 16.5, -6, 6)] },   // durchgesteckt, 6,5 m: nicht planbar
+      { unitType: '2-bed', rects: [box(16.5, 24, -6, 6)] },   // durchgesteckt, 7,5 m: planbar
+      { unitType: '3-bed', rects: [box(2, 14, 0, 6)] },       // vor dem Kern, 4 Zi: nie planbar
+    ]) as { fields: { fit?: { ok: boolean; kind: string; widthM: number; depthM: number; range: [number, number] | null } }[] };
+    annotateTeilungFit({ ...base, teilung: tl as never });
+    expect(tl.fields[0].fit).toMatchObject({ ok: false, kind: 'dual', widthM: 6.5 });
+    expect(tl.fields[0].fit!.range![0]).toBeGreaterThan(7.5);
+    expect(tl.fields[1].fit).toMatchObject({ ok: true, kind: 'dual', widthM: 7.5 });
+    expect(tl.fields[2].fit).toMatchObject({ ok: false, kind: 'single', range: null });
+  });
+  it('lässt Felder außerhalb der gemessenen Gebäudetiefe ohne Angabe', () => {
+    const tl = teilung([{ unitType: '2-bed', rects: [box(10, 17.5, -7.5, 7.5)] }]) as { fields: { fit?: unknown }[] };
+    annotateTeilungFit({ ...base, width: 16, teilung: tl as never });
+    expect(tl.fields[0].fit).toBeUndefined();
   });
 });

@@ -9,6 +9,8 @@ import type { BuildingObject } from '../types';
 export type P = [number, number];
 export type Ring = P[];
 
+export type UnitFit = { ok: boolean; kind: 'dual' | 'head' | 'L' | 'single' | 'corner'; widthM: number; depthM: number; range: [number, number] | null };
+
 export interface PlanUnit {
   key: string;
   blockIndex: number;
@@ -22,6 +24,8 @@ export interface PlanUnit {
   rings: Ring[];
   /** Grundfläche exakt wie im 3D-Modell: die Dreiecke der Prismen-Unterseite */
   tris: P[][];
+  /** Machbarkeit laut Engine (Ampel); null = keine Messung */
+  fit: UnitFit | null;
 }
 export interface FloorPlan {
   floors: number;
@@ -249,7 +253,7 @@ export function extractFloor(b: BuildingObject, floor: number): FloorPlan | null
       const tris = bottomTriangles(m.mesh.positions, m.mesh.indices);
       const rings = boundaryRings(tris).sort((x, y) => Math.abs(ringArea(y)) - Math.abs(ringArea(x)));
       const ring = rings[0];
-      if (ring) units.push({ key: `${p.blockIndex}:${p.unitIndex}`, blockIndex: p.blockIndex, unitIndex: p.unitIndex, type: p.unitTypeName ?? (p.type === 'commercial' ? 'Commercial' : 'Generic'), nia: p.netInternalArea, gfa: p.grossFloorArea, ring, rings, tris });
+      if (ring) units.push({ key: `${p.blockIndex}:${p.unitIndex}`, blockIndex: p.blockIndex, unitIndex: p.unitIndex, type: p.unitTypeName ?? (p.type === 'commercial' ? 'Commercial' : 'Generic'), nia: p.netInternalArea, gfa: p.grossFloorArea, ring, rings, tris, fit: p.type === 'apartment' ? (b.detailing.blocks?.[p.blockIndex]?.teilung?.fields?.[p.unitIndex]?.fit ?? null) : null });
     } else if (p.type === 'staircase') {
       cores.push(...boundaryRings(bottomTriangles(m.mesh.positions, m.mesh.indices)));
     } else if (p.type === 'block-volume') {

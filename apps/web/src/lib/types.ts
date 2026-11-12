@@ -34,6 +34,10 @@ export interface Block {
   zOffset: number;
   floorFunctionIds: string[];
   roof?: Roof;
+  /** Wohnungsteilung der Engine (Kerne, Felder); `fit` = Machbarkeit nach Messung des Grundrissgenerators */
+  teilung?: {
+    fields: { id: string; unitType: string; fit?: { ok: boolean; kind: 'dual' | 'head' | 'L' | 'single' | 'corner'; widthM: number; depthM: number; range: [number, number] | null } }[];
+  };
 }
 
 export interface MeshProperties {

@@ -372,7 +372,7 @@ export function createGeneratorWith(o: GeneratorOptions, loadDeps: () => Promise
       const runFor = (run: Run, i: GenInput): Promise<GenResult> => (pool ? withRelaxationAsync(i, (x) => body(run, x)) : body(run, i));
       const h = makeHandle(token, async (run) => {
         const r = await runFor(run, input);
-        if (!input.anchoredDivision || !r.precheck.ok || r.variants.length > 0) return r;
+        if (!input.anchoredDivision || input.noFreeFallback || !r.precheck.ok || r.variants.length > 0) return r;
         const d = await getDeps();
         if (!d.markAnchorFallback) return r;
         const free = await runFor(run, { ...input, anchoredDivision: undefined });

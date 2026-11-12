@@ -9,7 +9,7 @@
   import DetailedPlansCard from './DetailedPlansCard.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { objectLabel } from '../../lib/workspace/factory';
-  import { extractFloor, roomSchema, unitFloors, type Issue } from '../../lib/workspace/floorPlan';
+  import { extractFloor, roomSchema, unitFloors, type Issue, type PlanUnit } from '../../lib/workspace/floorPlan';
   import { plan } from '../../lib/workspace/planState.svelte';
   import { unitTypeColor } from '../../lib/scene/SceneView';
   import { DEFAULT_UNIT_DISTRIBUTION } from '../../lib/far';
@@ -69,6 +69,13 @@
   const schemas = $derived(fp ? fp.units.map((u) => ({ u, s: roomSchema(u, fp) })) : []);
   const issues = $derived(schemas.filter((x) => x.s && x.s.issues.length));
   const free = $derived(schemas.filter((x) => !x.s).length);
+  const notPlannable = $derived((fp?.units ?? []).filter((u) => u.fit && !u.fit.ok));
+  const FIT_KIND: Record<string, string> = { dual: 'through unit', head: 'end unit', L: 'L-shaped unit at the core', single: 'single-aspect unit', corner: 'single-aspect unit at the gable' };
+  function fitText(f: NonNullable<PlanUnit['fit']>): string {
+    const here = t('{w} m wide', { w: formatNumber(f.widthM, 1) });
+    if (!f.range) return `${t(FIT_KIND[f.kind])}, ${here} – ${t('no floor plan possible for this unit type here')}`;
+    return `${t(FIT_KIND[f.kind])}, ${here} – ${t('plannable from {a} to {b} m', { a: formatNumber(f.range[0], 1), b: formatNumber(f.range[1], 1) })}`;
+  }
   const unit = $derived(fp?.units.find((u) => u.key === plan.unitKey) ?? null);
   const unitSchema = $derived(unit && fp ? roomSchema(unit, fp) : null);
 
@@ -176,6 +183,9 @@
         <span class="unit-title"><span class="dot" style:background={unitTypeColor(unit.type, order)}></span>{t(unit.type)}</span>
         <span class="sum"><span class="hk-num">{formatNumber(unit.nia, 1)}</span> <span class="hk-unit">m² {t('NIA')}</span></span>
       </div>
+      {#if unit.fit}
+        <p class="hint"><span class="dot" style:background={unit.fit.ok ? '#2e8b57' : '#c0392b'}></span> {unit.fit.ok ? t('plannable') : fitText(unit.fit)}</p>
+      {/if}
       {#if unitSchema}
         <ul class="rooms">
           {#each unitSchema.rooms as r, i (i)}
@@ -200,7 +210,15 @@
       {@render soon('dimension', t('Dimensions'), t('Axes, room and wall dimensions.'))}
     </Disclosure>
 
-    <Disclosure id="fp-quality" icon="step-check" title={t('Quality')} summary={issues.length ? t('{n} to check', { n: issues.length }) : t('OK')} tone={issues.length ? 'warn' : 'default'}>
+    <Disclosure id="fp-quality" icon="step-check" title={t('Quality')} summary={notPlannable.length ? t('{n} not plannable', { n: notPlannable.length }) : issues.length ? t('{n} to check', { n: issues.length }) : t('OK')} tone={notPlannable.length || issues.length ? 'warn' : 'default'}>
+      {#if notPlannable.length}
+        <p class="hint">{t('For these units the floor plan generator finds no layout. Change the unit type or the division before calculating floor plans.')}</p>
+        <ul class="issues">
+          {#each notPlannable as u (u.key)}
+            <li><button onclick={() => (plan.unitKey = u.key)}><span class="dot" style:background="#c0392b"></span>{t(u.type)} · {fitText(u.fit!)}</button></li>
+          {/each}
+        </ul>
+      {/if}
       {#if issues.length}
         <ul class="issues">
           {#each issues as x (x.u.key)}

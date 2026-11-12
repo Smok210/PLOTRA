@@ -59,6 +59,8 @@ export interface ProjectSettings {
   safetyMs?: number;
   /** Pfad bei vorhandener Teilung: 'v2' (Standard, Dok. 41) oder 'legacy' (Projektion der Felder, Wandsuche) */
   pipeline?: 'legacy' | 'v2';
+  /** Rückfall auf die freie Suche, wenn die Teilung keine Variante liefert (Standard: aus, Dok. 41) */
+  freeFallback?: boolean;
   /** Ecken teilen: nur schiefe (Standard) oder alle – Rückfall, wenn ein Winkel keine Variante liefert */
   splitCorners?: 'oblique' | 'all';
 }
@@ -260,6 +262,7 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
     // unverändert als Slots). Vergleichslauf 12.11.2026 auf 23 Abschnitten: 8 statt 14 Rückfälle auf die freie Suche,
     // 157 s statt 872 s. ProjectSettings.pipeline = 'legacy' schaltet zurück.
     if (input.fixedCores?.length && input.anchoredDivision) input.pipeline = project.pipeline ?? 'v2';
+    if (input.pipeline === 'v2' && !project.freeFallback) input.noFreeFallback = true;
   }
   return { ok: true, input, frame, outlineM: outer.map((p) => planToBuilding(p, frame)), approximated: oblique };
 }

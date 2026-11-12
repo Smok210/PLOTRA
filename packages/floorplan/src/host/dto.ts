@@ -255,7 +255,11 @@ export function variantToDTO(v: Variant, frame: BlockFrame): FloorPlanVariantDTO
 
 export function resultToDTO(r: GenResult, frame: BlockFrame, ctx: { buildingId: string; blockIndex: number; attribution: string | null; maxVariants?: number }): FloorPlanDTO {
   const variants = r.variants.filter((v) => !v.flags.exploration).slice(0, ctx.maxVariants ?? 5).map((v) => variantToDTO(v, frame));
-  const notice = variants.length ? null : (r.precheck.fatal.map((f) => f.message_de).join(' ') || 'Für diesen Baukörper wurde kein Grundriss gefunden.');
+  // Dok. 41: ohne Variante zuerst die Wohnungen nennen, für die kein Grundriss gefunden wurde (statt freier Suche)
+  const noPlan = [...new Set(r.rejections.filter((x) => x.ruleId === 'FIELD-NO-PLAN').map((x) => x.message_de))].sort();
+  const notice = variants.length
+    ? null
+    : (r.precheck.fatal.map((f) => f.message_de).join(' ') || (noPlan.length ? `${noPlan.join('; ')}. Die Teilung an dieser Stelle anpassen (Wohnungstyp oder Feldbreite).` : 'Für diesen Baukörper wurde kein Grundriss gefunden.'));
   return { schema: FLOORPLAN_DTO_SCHEMA, buildingId: ctx.buildingId, blockIndex: ctx.blockIndex, variants, notice_de: notice, attribution: ctx.attribution };
 }
 

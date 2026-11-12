@@ -92,5 +92,17 @@
  "Child": "Pokój dziecka",
  "no facade": "brak elewacji",
  "{room} {w} m wide": "{room} szer. {w} m",
- "{room} {a} m²": "{room} {a} m²"
+ "{room} {a} m²": "{room} {a} m²",
+ "not plannable": "nieplanowalne",
+ "plannable": "planowalne",
+ "{n} not plannable": "{n} nieplanowalnych",
+ "{w} m wide": "szer. {w} m",
+ "plannable from {a} to {b} m": "planowalne od {a} do {b} m",
+ "no floor plan possible for this unit type here": "dla tego typu mieszkania nie można tu wykonać rzutu",
+ "through unit": "mieszkanie przelotowe",
+ "end unit": "mieszkanie końcowe",
+ "L-shaped unit at the core": "mieszkanie L przy rdzeniu",
+ "single-aspect unit": "mieszkanie jednostronne",
+ "single-aspect unit at the gable": "mieszkanie jednostronne w szczycie",
+ "For these units the floor plan generator finds no layout. Change the unit type or the division before calculating floor plans.": "Dla tych mieszkań generator rzutów nie znajduje układu. Zmień typ mieszkania lub podział przed obliczeniem rzutów."
 }

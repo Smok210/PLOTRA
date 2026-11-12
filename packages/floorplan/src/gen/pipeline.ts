@@ -521,6 +521,12 @@ export function solveSkeleton(
           for (const id of empty) {
             const sl = part.slots.find((x) => x.id === id);
             if (sl) failedSlots.add(slotBanKey(sl.unitType, sl.rects));
+            // Dok. 41: je Wohnung ohne Grundriss eine benannte Ablehnung (die Oberfläche zeigt sie statt eines Rückfalls)
+            if (sl && strict) {
+              const wM = (sl.bbox.x1 - sl.bbox.x0) / 1000;
+              const dM = (sl.bbox.y1 - sl.bbox.y0) / 1000;
+              rejections.push(rejection('assemble', `${part.id}|${sl.id}`, 'FIELD-NO-PLAN', `Wohnung ${sl.index + 1} (${sl.unitType.replace('Zi', ' Zi')}, ${wM.toFixed(2).replace('.', ',')} × ${dM.toFixed(2).replace('.', ',')} m): kein Grundriss gefunden`, { measured: sl.index + 1 }));
+            }
           }
           rejections.push(rejection('assemble', part.id, 'ASSEMBLE', empty.length
             ? `Keine vollständige Geschossbelegung: ${empty.length} Wohnung(en) ohne zulässigen Grundriss`
@@ -799,7 +805,7 @@ export function generateSync(input: GenInput, init: WorkerInitData, opts: Genera
   // on the anchored input (so legitimate anchored/exploration variants are never pre-empted) and it still has no variant
   // (precheck passed ⇒ a free result is possible), re-run WITHOUT the anchored division and return those, marked. The
   // result is never empty solely because anchoredDivision was set, and the free search is itself relaxed if it needs to be.
-  if (input.anchoredDivision && r.precheck.ok && r.variants.length === 0) {
+  if (input.anchoredDivision && !input.noFreeFallback && r.precheck.ok && r.variants.length === 0) {
     const free = withRelaxation({ ...input, anchoredDivision: undefined }, (i) => generateOnce(i, init, opts));
     if (free.variants.length > 0) return markAnchorFallback(free, 'Grundgerüst/Teilung oder Grundrisse der Felder auch nach Lockerung nicht lösbar');
   }

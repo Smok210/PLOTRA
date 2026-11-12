@@ -92,5 +92,17 @@
  "Child": "Kind",
  "no facade": "keine Fassade",
  "{room} {w} m wide": "{room} {w} m breit",
- "{room} {a} m²": "{room} {a} m²"
+ "{room} {a} m²": "{room} {a} m²",
+ "not plannable": "nicht planbar",
+ "plannable": "planbar",
+ "{n} not plannable": "{n} nicht planbar",
+ "{w} m wide": "{w} m breit",
+ "plannable from {a} to {b} m": "planbar von {a} bis {b} m",
+ "no floor plan possible for this unit type here": "für diesen Wohnungstyp hier kein Grundriss möglich",
+ "through unit": "durchgesteckte Wohnung",
+ "end unit": "Kopfwohnung",
+ "L-shaped unit at the core": "L-Wohnung am Kern",
+ "single-aspect unit": "einseitige Wohnung",
+ "single-aspect unit at the gable": "einseitige Wohnung am Giebel",
+ "For these units the floor plan generator finds no layout. Change the unit type or the division before calculating floor plans.": "Für diese Wohnungen findet der Grundrissgenerator keinen Grundriss. Ändere den Wohnungstyp oder die Teilung, bevor du Grundrisse berechnest."
 }

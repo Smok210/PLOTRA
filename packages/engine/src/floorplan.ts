@@ -4,6 +4,7 @@
  * mesh property schema and uncompressed box meshes (z up, building-local coordinates).
  */
 import { PLAN } from './defaults.js';
+import { annotateTeilungFit } from './teilungCheck.js';
 import { add, dist, dot, mul, norm, perp, round, sub, type V } from './geometry.js';
 import { GENERIC_ID, UNIT_SIZES, type UnitType } from './typologies.js';
 import type { BlockPlanConfig, LineData, LineType, Mesh, MeshData, MeshProperties, MeshType } from './types.js';
@@ -46,6 +47,18 @@ export interface TeilungCore {
   rect: TeilungPt[];
   kind: 'stair' | 'stair+lift';
 }
+/**
+ * Machbarkeit eines Felds nach Messung des Grundrissgenerators (sectionAtlas.ts): ok = es wird ein Grundriss gefunden.
+ * `range` ist die Spanne der Fassadenbreite (m), in der diese Feldart mit diesem Wohnungstyp und dieser Tiefe planbar
+ * ist (null = in keiner Breite). Fehlt `fit` am Feld, liegt keine Messung vor.
+ */
+export interface TeilungFit {
+  ok: boolean;
+  kind: 'dual' | 'head' | 'L' | 'single' | 'corner';
+  widthM: number;
+  depthM: number;
+  range: [number, number] | null;
+}
 export interface TeilungField {
   id: string;
   /** Kern, den dieses Feld erschließt (nächstgelegener Kern) */
@@ -56,6 +69,8 @@ export interface TeilungField {
   rects: TeilungPt[][];
   /** nominale Zielgröße des Typs, m² */
   nominalAreaM2: number;
+  /** Machbarkeit nach Messung (Ampel); fehlt = keine Messung */
+  fit?: TeilungFit;
 }
 export interface Teilung {
   schema: typeof TEILUNG_SCHEMA;
@@ -1060,6 +1075,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   layout.apt = aptTiles; // geschrumpfte Wohnungsgeometrie (Kennzahlen/Wandprüfungen) – unabhängig von der Darstellung
   // verankerte Teilung: Kerne + Felder + Typ je Feld (gebäude-lokale Meter) aus demselben Layout wie die Meshes
   const teilung = generic ? null : buildTeilung(layout, unitTypes, input.typologyId, input.variantId ?? '1');
+  if (teilung) annotateTeilungFit({ teilung, centerline: input.centerline, width: w, outerWallThickness: cfg.outerWallThickness, startGable: !!input.startGable, endGable: !!input.endGable });
   const wallEdges = generic ? [] : unitWallEdges(layout.tiles);
   // Point house storeys next to a lower wing (covered sides) – their own plan (two units with free facades)
   const coveredAt = (f: number) => new Set((point ? input.covered ?? [] : []).filter((c) => f < c.floors).map((c) => c.side));

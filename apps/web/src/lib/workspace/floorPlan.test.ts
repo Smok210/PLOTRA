@@ -68,7 +68,7 @@ describe('floorPlan', () => {
 
   it('zones a one-sided 2-bed unit: rooms on the facade, bath and hall at the core', () => {
     // unit 12 m along the facade (y = 0), 7 m deep; core behind it at y > 7
-    const unit: PlanUnit = { key: '0:0', blockIndex: 0, unitIndex: 0, type: '2-bed', nia: 84, gfa: 90, ring: rect(0, 0, 12, 7), rings: [rect(0, 0, 12, 7)], tris: [] };
+    const unit: PlanUnit = { key: '0:0', blockIndex: 0, unitIndex: 0, type: '2-bed', nia: 84, gfa: 90, ring: rect(0, 0, 12, 7), rings: [rect(0, 0, 12, 7)], tris: [], fit: null };
     const plan: FloorPlan = { floors: 1, floor: 1, units: [unit], cores: [rect(3, 7.2, 9, 12)], outline: [], bounds: { minX: 0, minY: 0, maxX: 12, maxY: 12 } };
     const s = roomSchema(unit, plan)!;
     expect(s).not.toBeNull();
@@ -84,14 +84,14 @@ describe('floorPlan', () => {
   });
 
   it('reports too narrow rooms instead of hiding them', () => {
-    const unit: PlanUnit = { key: '0:1', blockIndex: 0, unitIndex: 1, type: '3-bed', nia: 50, gfa: 55, ring: rect(0, 0, 8, 6.2), rings: [rect(0, 0, 8, 6.2)], tris: [] };
+    const unit: PlanUnit = { key: '0:1', blockIndex: 0, unitIndex: 1, type: '3-bed', nia: 50, gfa: 55, ring: rect(0, 0, 8, 6.2), rings: [rect(0, 0, 8, 6.2)], tris: [], fit: null };
     const plan: FloorPlan = { floors: 1, floor: 1, units: [unit], cores: [rect(2, 6.4, 6, 9)], outline: [], bounds: { minX: 0, minY: 0, maxX: 8, maxY: 9 } };
     const s = roomSchema(unit, plan)!;
     expect(s.issues.length).toBeGreaterThan(0);
   });
 
   it('leaves non-rectangular units to the later generator', () => {
-    const unit: PlanUnit = { key: '0:2', blockIndex: 0, unitIndex: 2, type: '2-bed', nia: 80, gfa: 85, ring: [[0, 0], [10, 0], [10, 4], [5, 4], [5, 10], [0, 10]], rings: [], tris: [] };
+    const unit: PlanUnit = { key: '0:2', blockIndex: 0, unitIndex: 2, type: '2-bed', nia: 80, gfa: 85, ring: [[0, 0], [10, 0], [10, 4], [5, 4], [5, 10], [0, 10]], rings: [], tris: [], fit: null };
     const plan: FloorPlan = { floors: 1, floor: 1, units: [unit], cores: [], outline: [], bounds: { minX: 0, minY: 0, maxX: 10, maxY: 10 } };
     expect(roomSchema(unit, plan)).toBeNull();
   });

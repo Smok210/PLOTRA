@@ -725,6 +725,11 @@ export interface GenInput {
    * Sperr-Runden. Ohne verankerte Teilung und bei 'legacy'/undefiniert bleibt das Verhalten unverändert.
    */
   pipeline?: 'legacy' | 'v2';
+  /**
+   * Dok. 41: kein automatischer Rückfall auf die freie Suche, wenn die verankerte Teilung keine Variante liefert. Das
+   * Ergebnis bleibt dann leer und nennt je Wohnung ohne Grundriss eine Ablehnung 'FIELD-NO-PLAN'.
+   */
+  noFreeFallback?: boolean;
   state: StateId;
   funding: FundingId;
   mode: Mode;
