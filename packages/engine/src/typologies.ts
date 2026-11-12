@@ -4,6 +4,7 @@
  */
 import { DEFAULT_BLOCK_PLAN_CONFIG, PLAN } from './defaults.js';
 import { polylineLength } from './geometry.js';
+import { FEASIBILITY_ATLAS, type AtlasKind } from './feasibilityAtlas.js';
 import type {
   BlockPlanConfig,
   BlockPlanTypologiesRequest,
@@ -83,10 +84,26 @@ export function loadedForWidth(width: number): Loaded {
  * Can a floor plan for `unitType` be derived in a field of the given facade width / depth?
  * Facade width is the hard gate; the area check (nominal lower bound) is a loose backstop.
  */
+/**
+ * Fassadenbreiten-Spanne (m), in der der Grundrissgenerator für diesen Typ und diese Feldart einen Grundriss ableitet
+ * (gemessen, feasibilityAtlas.ts). Zeile mit der nächstgelegenen Tiefe; null = in keiner Breite ableitbar,
+ * undefined = für diese Feldart/diesen Typ liegt keine Messung vor.
+ */
+export function atlasRange(kind: AtlasKind, unitType: UnitType, depthM: number): [number, number] | null | undefined {
+  const rows = FEASIBILITY_ATLAS[kind]?.[unitType];
+  if (!rows || !rows.length) return undefined;
+  let best = rows[0];
+  for (const r of rows) if (Math.abs(r.depth - depthM) < Math.abs(best.depth - depthM) - 1e-9) best = r;
+  return best.range;
+}
+
 export function fieldFeasible(unitType: UnitType, facadeWidthM: number, depthM: number, loaded: Loaded, cfg: BlockPlanConfig = DEFAULT_BLOCK_PLAN_CONFIG): boolean {
   if (facadeWidthM < MIN_FACADE[loaded][unitType] - 1e-6) return false;
   const usableDepth = Math.max(0, depthM - 2 * cfg.outerWallThickness);
   if (facadeWidthM * usableDepth < UNIT_SIZES[unitType].min - 1e-6) return false;
+  // Hinweis (Dok. 41, 12.11.2026): die gemessene Spanne des Grundrissgenerators (atlasRange) ist hier bewusst NICHT
+  // verdrahtet. Der Vergleichslauf zeigte keinen Gewinn, solange fieldFacades die Felder nur schätzt; die Prüfung
+  // gehört an die echten Felder der Teilung (Kernrechteck, Bandwohnung vor dem Kern).
   return true;
 }
 
