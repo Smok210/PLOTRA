@@ -19,8 +19,14 @@ export {
   UNIT_SIZES,
   GENERIC_ID,
   CORNER_IDS,
+  MIN_FACADE,
+  THROUGH_MIN_DEPTH,
+  loadedForWidth,
+  fieldFeasible,
+  fieldFacades,
+  variantInfeasibleFields,
 } from './typologies.js';
-export type { SectionVariant, SectionVariantsOptions } from './typologies.js';
+export type { SectionVariant, SectionVariantsOptions, Loaded } from './typologies.js';
 export { planBlock, blockHeight, coreContact, buildTeilung, TEILUNG_SCHEMA, TEILUNG_REVISION } from './floorplan.js';
 export type { Teilung, TeilungCore, TeilungField, TeilungPt } from './floorplan.js';
 export { chooseCoreSide } from './building.js';
