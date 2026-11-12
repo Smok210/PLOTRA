@@ -54,6 +54,9 @@ export interface CornerGeom {
   startGable: boolean;
   endGable: boolean;
   door: number;
+  /** zusätzliche Bedingung an jedes Feld (z. B. Verträglichkeit mit der Rektifizierung schiefer Ecken); `variant` fließt in den Cache-Schlüssel */
+  fieldOk?: (rects: CRect[]) => boolean;
+  variant?: string;
 }
 
 export interface CRect {
@@ -200,6 +203,7 @@ function evaluateGroup(g: CornerGeom, cells: CRect[], mode: SearchMode): CornerF
   const facade = cells.reduce((s, c) => s + facadeOf(g, c), 0);
   const need = ASC.indexOf(type) >= 2 ? FACADE_MIN_LARGE : FACADE_MIN_SMALL;
   if (facade < need - EPS) return null;
+  if (g.fieldOk && !g.fieldOk(rects)) return null;
   return { rects, area, type, facade };
 }
 
@@ -230,9 +234,13 @@ const cache = new Map<string, CornerField[] | null>();
  * Nennwerte `shares`. Zuerst mit dem gemessenen Bein der Arm-1-Wohnung (strict), sonst mit beliebigem Bein.
  */
 export function divideCorner(g: CornerGeom, shares: number[]): CornerField[] | null {
-  const key = [g.xa, g.xs, g.xb, g.cx0, g.cx1, g.y0, g.y1, g.fyi, g.coreY0, g.arm1, g.startGable, g.endGable, g.door, ...shares].map((v) => (typeof v === 'number' ? v.toFixed(3) : String(v))).join('|');
+  const key = [g.xa, g.xs, g.xb, g.cx0, g.cx1, g.y0, g.y1, g.fyi, g.coreY0, g.arm1, g.startGable, g.endGable, g.door, g.variant ?? '', ...shares].map((v) => (typeof v === 'number' ? v.toFixed(3) : String(v))).join('|');
   if (cache.has(key)) return cache.get(key)!;
-  const res = search(g, shares, 'measured') ?? search(g, shares, 'strip') ?? search(g, shares, 'free');
+  // schiefe Ecke (rektifizierter Rahmen, `variant` gesetzt): zuerst das Streifen-Bein – das gemessene L-Bein (4,35 m) plant der
+  // Generator nach dem Zurückdrehen seltener (Matrix 12.11.2026: 75 statt 74 saubere Abschnitte, Tiefe 11,5 m / 96°)
+  const res = g.variant
+    ? search(g, shares, 'strip') ?? search(g, shares, 'measured') ?? search(g, shares, 'free')
+    : search(g, shares, 'measured') ?? search(g, shares, 'strip') ?? search(g, shares, 'free');
   cache.set(key, res);
   return res;
 }

@@ -1039,6 +1039,93 @@ function layoutCornerLegacy(
  * Teilung (layoutCornerLegacy) erhalten; `violations` zählt dann die verletzten Regeln, damit die Variantenwahl in
  * building.ts eine andere Variante vorzieht. `types` = Typ je Kachel nach Fläche (Regel B).
  */
+/**
+ * Schiefer Eckknick (1–12° neben 90°): der Generator plant ihn rechtwinklig (host/skew.ts: Schenkel B um −Δ um den Knick K
+ * gedreht und um c = h·tan|Δ| zum Knick verschoben, Teilung des Schenkels B entsprechend gedreht, danach zurück). Die
+ * Eckteilung wird deshalb im rektifizierten Rahmen gebildet (`strips` = Streifen der rektifizierten Mittellinie) und
+ * für den Generator als Urbild unter dieser Rektifizierung geschrieben (`preimage`), sodass sie dort exakt achsparallel ankommt.
+ */
+export interface CornerSkew {
+  K: V;
+  /** Richtung des zweiten Schenkels (echt) und in der rechtwinkligen Fassung */
+  dB: V;
+  dBrect: V;
+  delta: number;
+  c: number;
+  h: number;
+  /** echte Mittellinie */
+  cl: V[];
+  /** Streifen der rektifizierten Mittellinie */
+  strips: Strip[];
+}
+const SKEW_MIN_DEG = 1;
+const SKEW_MAX_DEG = 12;
+const SKEW_TOL = 0.05;
+
+function cornerSkew(cl: V[], w: number, cfg: BlockPlanConfig, startGable: boolean, endGable: boolean): CornerSkew | null {
+  if (cl.length !== 3) return null;
+  const K = cl[1];
+  const dA = norm(sub(K, cl[0]));
+  const dB = norm(sub(cl[2], K));
+  const turnDeg = (Math.acos(Math.max(-1, Math.min(1, dot(dA, dB)))) * 180) / Math.PI;
+  const dev = Math.abs(turnDeg - 90);
+  if (turnDeg < 45 || dev < SKEW_MIN_DEG || dev > SKEW_MAX_DEG) return null;
+  const sgn = dA.x * dB.y - dA.y * dB.x > 0 ? 1 : -1;
+  const dBrect = { x: -sgn * dA.y, y: sgn * dA.x };
+  const delta = Math.atan2(dBrect.x * dB.y - dBrect.y * dB.x, dot(dBrect, dB));
+  const h = w / 2;
+  const c = h * Math.tan(Math.abs(delta));
+  const q = rotAbout(cl[2], K, -delta);
+  const rectCl = [cl[0], K, { x: round(q.x - dBrect.x * c), y: round(q.y - dBrect.y * c) }];
+  return { K, dB, dBrect, delta, c, h, cl, strips: buildStrips(rectCl, w, cfg, startGable, endGable) };
+}
+
+function rotAbout(p: V, c: V, a: number): V {
+  const s = Math.sin(a);
+  const co = Math.cos(a);
+  const dx = p.x - c.x;
+  const dy = p.y - c.y;
+  return { x: c.x + dx * co - dy * s, y: c.y + dx * s + dy * co };
+}
+
+/**
+ * Wie `rectifyTeilung` (host/skew.ts) die Felder behandelt: ein Feld wird gedreht (um −Δ um K, Punkte hinter der Gelenkgrenze
+ * zusätzlich um −c verschoben), wenn der Schwerpunkt seiner Kachel-Schwerpunkte jenseits des Gelenks liegt (näher am zweiten Schenkel
+ * und weiter als h vom Knick). `preimage` ist die Umkehrung: Koordinaten, die der Host auf die rektifizierte Lage abbildet.
+ */
+function skewTools(sk: CornerSkew): { after: (rects: TeilungPt[][]) => boolean; preimage: (rects: TeilungPt[][]) => TeilungPt[][] } {
+  const { K, dBrect, delta, c, h, cl } = sk;
+  const centroid = (pts: V[]): V => ({ x: pts.reduce((t, p) => t + p.x, 0) / (pts.length || 1), y: pts.reduce((t, p) => t + p.y, 0) / (pts.length || 1) });
+  const nearestSeg = (p: V): number => {
+    let best = 0;
+    let bd = Infinity;
+    for (let i = 0; i + 1 < cl.length; i++) {
+      const d = sub(cl[i + 1], cl[i]);
+      const t = Math.max(0, Math.min(1, dot(sub(p, cl[i]), d) / (dot(d, d) || 1)));
+      const dd = Math.hypot(p.x - (cl[i].x + d.x * t), p.y - (cl[i].y + d.y * t));
+      if (dd < bd - 1e-9) {
+        bd = dd;
+        best = i;
+      }
+    }
+    return best;
+  };
+  const dBn = norm(sub(cl[2], K));
+  const after = (rects: TeilungPt[][]): boolean => {
+    const cs = rects.filter((r) => r.length).map(centroid);
+    if (!cs.length) return false;
+    const p = centroid(cs);
+    return nearestSeg(p) >= 1 && dot(sub(p, K), dBn) > h;
+  };
+  const inv = (r: V): V => {
+    const s = dot(sub(r, K), dBrect);
+    const q = s + c > h + SKEW_TOL ? { x: r.x + dBrect.x * c, y: r.y + dBrect.y * c } : r;
+    const p = rotAbout(q, K, delta);
+    return { x: round(p.x), y: round(p.y) };
+  };
+  return { after, preimage: (rects) => rects.map((r) => r.map(inv)) };
+}
+
 function layoutCorner(
   strips: Strip[],
   shares: number[],
@@ -1050,27 +1137,68 @@ function layoutCorner(
   shaft: number,
   startGable: boolean,
   endGable: boolean,
-): { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number } | null {
+  skew: CornerSkew | null,
+): { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number; teilungLayout?: BlockLayout; preimage?: boolean[] } | null {
   if (strips.length !== 2 || shares.length < 2 || shares.length > 5) return null;
   const [s0, s1] = strips;
   const cross = s0.dir.x * s1.dir.y - s0.dir.y * s1.dir.x;
   const dot = s0.dir.x * s1.dir.x + s0.dir.y * s1.dir.y;
   if (Math.abs(dot) > 0.2) return null;
-  const xs = s0.len - w;
-  const xb = s0.len - s0.endFace;
+  // Geometrie der Teilung: bei schiefem Knick die rektifizierte Fassung (r0/r1), sonst die echten Streifen
+  const [r0, r1] = skew && skew.strips.length === 2 ? skew.strips : [s0, s1];
+  const ds = s0.len - r0.len;
+  const xs = r0.len - w;
+  const xb = r0.len - r0.endFace;
   const fyi = y1 - coreD - shaft;
-  const arm1 = s1.len - s1.endFace - s1.startFace;
+  const arm1 = r1.len - r1.endFace - r1.startFace;
   const D = y1 - y0;
-  const geom: CornerGeom = { xa: s0.startFace, xs, xb, cx0: xs, cx1: xs + coreW, y0, y1, fyi, coreY0: y1 - coreD, arm1, startGable, endGable, door: DOOR };
-  const guard = xs - s0.startFace >= 2.5 && arm1 >= 2.5 && xb - xs >= coreW + 2.5 && fyi - y0 >= 3;
+  const geom: CornerGeom = { xa: r0.startFace, xs, xb, cx0: xs, cx1: xs + coreW, y0, y1, fyi, coreY0: y1 - coreD, arm1, startGable, endGable, door: DOOR };
+  const tools = skew ? skewTools(skew) : null;
+  const mirrored = cross < 0;
+  const armPiece: Piece = { strip: r1, x0: r1.startFace, x1: r1.len - r1.endFace, y0, y1 };
+  const ptsOf = (p: Piece): TeilungPt[] => rectToBuilding(p.strip, p.x0, p.x1, mirrored ? -p.y1 : p.y0, mirrored ? -p.y0 : p.y1);
+  /** Kacheln eines Felds für den Host (siehe geom.fieldOk); null, wenn der Host das Feld nicht richtig dreht */
+  const plan = (rects: CRect[]): { pieces: Piece[]; pre: boolean } | null => {
+    if (!tools) return null;
+    const base: Piece[] = rects.map((r) => (r.f === 1 ? armPiece : { strip: r0, x0: r.x0, x1: r.x1, y0: r.y0, y1: r.y1 }));
+    for (let n = 1; n <= 5; n++) {
+      const pieces = n === 1 ? base : base.flatMap((p) => (p.strip === r0 ? Array.from({ length: n }, (_, i) => ({ ...p, x0: p.x0 + ((p.x1 - p.x0) * i) / n, x1: p.x0 + ((p.x1 - p.x0) * (i + 1)) / n })) : [p]));
+      if (!tools.after(pieces.map(ptsOf))) return { pieces, pre: false };
+    }
+    if (!rects.some((r) => r.f === 0) && tools.after(tools.preimage(base.map(ptsOf)))) return { pieces: base, pre: true };
+    return null;
+  };
+  const guard = xs - r0.startFace >= 2.5 && arm1 >= 2.5 && xb - xs >= coreW + 2.5 && fyi - y0 >= 3;
   if (guard) {
+    if (skew) {
+      // Ein Feld mit Rechteck am ersten Schenkel darf der Host nicht drehen (sonst liegt sein Stück neben dem Kern schief):
+      // sein Schwerpunkt der Kachel-Schwerpunkte darf nicht jenseits des Gelenks liegen. Gegebenenfalls wird das Stück am
+      // ersten Schenkel in mehrere gleiche Kacheln geteilt (gleiche Fläche, der Schwerpunkt rückt zum Kern); das Feld im
+      // zweiten Schenkel allein wird als Urbild geschrieben.
+      geom.fieldOk = (rects) => !!plan(rects);
+      geom.variant = `skew${skew.delta.toFixed(4)}${mirrored ? 'm' : ''}`;
+    }
     const fields = divideCorner(geom, shares);
     if (fields) {
-      const tiles: Piece[][] = fields.map((f) =>
-        f.rects.map((r) => (r.f === 1 ? { strip: s1, x0: s1.startFace, x1: s1.len - s1.endFace, y0, y1 } : { strip: s0, x0: r.x0, x1: r.x1, y0: r.y0, y1: r.y1 })),
-      );
+      // echte Kacheln: rechts der Kernflanke um die Streckendifferenz zwischen echter und rektifizierter Fassung verschoben
+      const mx = (x: number): number => (x > geom.cx1 + EPS ? x + ds : x);
+      const mk = (a0: Strip, a1: Strip, mapX: (x: number) => number): Piece[][] =>
+        fields.map((f) =>
+          f.rects.map((r) => (r.f === 1 ? { strip: a1, x0: a1.startFace, x1: a1.len - a1.endFace, y0, y1 } : { strip: a0, x0: mapX(r.x0), x1: mapX(r.x1), y0: r.y0, y1: r.y1 })),
+        );
       const cores: Core[] = [{ strip: s0, x0: xs, x1: xs + coreW, y0: y1 - coreD, y1 }];
-      return { layout: { cores, tiles }, mirror: cross < 0, types: fields.map((f) => f.type), violations: 0 };
+      const res: { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number; teilungLayout?: BlockLayout; preimage?: boolean[] } = {
+        layout: { cores, tiles: mk(s0, s1, mx) },
+        mirror: cross < 0,
+        types: fields.map((f) => f.type),
+        violations: 0,
+      };
+      if (skew) {
+        const plans = fields.map((f) => plan(f.rects)!);
+        res.teilungLayout = { cores: [{ strip: r0, x0: xs, x1: xs + coreW, y0: y1 - coreD, y1 }], tiles: plans.map((q) => q.pieces) };
+        res.preimage = plans.map((q) => q.pre);
+      }
+      return res;
     }
   }
   // keine regelkonforme Teilung: alte Teilung (bis 4 Wohnungen; bei 5 werden die zwei kleinsten Anteile zusammengelegt)
@@ -1174,7 +1302,8 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   // planbare Breiten-Spanne der durchgesteckten Wohnung je Typ (Messung, sectionAtlas.ts; Tiefe bis zur Wandachse)
   const widthSpan = generic ? undefined : input.units.map((u) => sectionRange('dual', u, innerDepth + 0.3));
   // corner blocks: core in the unlit inner corner, units along the facades (see layoutCorner)
-  const corner = generic ? null : layoutCorner(strips, shares, w, y0, y1, coreW, coreD, cfg.shaftWallThickness, !!input.startGable, !!input.endGable);
+  const skew = generic ? null : cornerSkew(input.centerline, w, cfg, !!input.startGable, !!input.endGable);
+  const corner = generic ? null : layoutCorner(strips, shares, w, y0, y1, coreW, coreD, cfg.shaftWallThickness, !!input.startGable, !!input.endGable, skew);
   // Free-standing square-ish block (point house) → inner core with a pinwheel of four units
   const point = !generic && !corner && s0 && isPointBlock(strips.length, s0.len, w, input.startGable, input.endGable) ? layoutPoint(s0, y0, y1, coreW, coreD) : null;
   const unitTypes: UnitType[] = point ? [0, 1, 2, 3].map((i) => input.units[i % input.units.length]) : corner ? corner.types : input.units;
@@ -1201,7 +1330,13 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   const aptTiles = joinCornerWalls(shrinkTiles(layout.tiles, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness), strips, w, t, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness);
   layout.apt = aptTiles; // geschrumpfte Wohnungsgeometrie (Kennzahlen/Wandprüfungen) – unabhängig von der Darstellung
   // verankerte Teilung: Kerne + Felder + Typ je Feld (gebäude-lokale Meter) aus demselben Layout wie die Meshes
-  const teilung = generic ? null : buildTeilung(layout, unitTypes, input.typologyId, input.variantId ?? '1');
+  // Schiefer Eckknick: die Teilung für den Generator stammt aus der rektifizierten Fassung (Urbild unter host/skew.ts)
+  const teilungSrc: BlockLayout = corner?.teilungLayout ? { cores: corner.teilungLayout.cores.map(fl), tiles: corner.teilungLayout.tiles.map((ts) => ts.map(fl)) } : layout;
+  const teilung = generic ? null : buildTeilung(teilungSrc, unitTypes, input.typologyId, input.variantId ?? '1');
+  if (teilung && skew && corner?.preimage) {
+    const tools = skewTools(skew);
+    teilung.fields = teilung.fields.map((f, i) => (corner.preimage![i] ? { ...f, rects: tools.preimage(f.rects) } : f));
+  }
   if (teilung) annotateTeilungFit({ teilung, centerline: input.centerline, width: w, outerWallThickness: cfg.outerWallThickness, startGable: !!input.startGable, endGable: !!input.endGable, cornerViolations: corner?.violations ?? 0 });
   const wallEdges = generic ? [] : unitWallEdges(layout.tiles);
   // Point house storeys next to a lower wing (covered sides) – their own plan (two units with free facades)
