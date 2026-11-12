@@ -304,7 +304,7 @@ const dict: Record<string, string> = {
   "Copy · Paste selection": "Auswahl kopieren · einfügen",
   "Copy this key now – it will not be shown again.": "Kopieren Sie diesen Schlüssel jetzt – er wird nicht erneut angezeigt.",
   "Core separating wall thickness": "Kerntrennwandstärke",
-  "Corner section: floor plans for corners are not supported yet": "Eckabschnitt: Grundrisse für Ecken werden noch nicht unterstützt",
+  "Corner section: no rule-compliant corner division (leg too long for one core)": "Eckabschnitt: keine regelkonforme Eckteilung (Schenkel zu lang für einen Kern)",
   "corner split": "Ecke geteilt",
   "Corten cladding on the tower, a market with stalls on the square…": "Cortenstahl-Fassade am Turm, ein Markt mit Ständen auf dem Platz…",
   "Could not copy to clipboard.": "Kopieren in die Zwischenablage fehlgeschlagen.",

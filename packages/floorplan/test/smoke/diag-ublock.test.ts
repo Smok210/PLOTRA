@@ -15,7 +15,7 @@ describe.runIf(process.env.DIAG)('diag U-Block', () => {
     const a = blockToGenInput({ centerline: process.env.REAL ? real : ortho, width: 13, numberOfFloors: 5, firstFloorHeight: 3.5, floorHeight: 3.0 }, { state: 'SN', effort: 'fast', mix: { '2Zi': 0.5, '3Zi': 0.5 } });
     if (!a.ok) throw new Error(a.reason_de);
     const p = prepare(a.input, initData(), 1);
-    console.log('shape', p.plate.shapeClass, 'rectilinear', p.plate.isRectilinear, 'approx', a.input.approximated ?? a.approximated, 'outline', JSON.stringify(a.input.outline.outer.map((q) => [Math.round(q.x), Math.round(q.y)])));
+    console.log('shape', p.plate.shapeClass, 'rectilinear', p.plate.isRectilinear, 'approx', a.approximated, 'outline', JSON.stringify(a.input.outline.outer.map((q) => [Math.round(q.x), Math.round(q.y)])));
     console.log('inner', JSON.stringify(p.plate.innerLocal.outer?.map((q) => [q.x, q.y]) ?? p.plate.innerLocal), 'residual', JSON.stringify(p.plate.residualLocal ?? null).slice(0, 300));
     console.log('pre', p.precheck.ok, p.rejections.slice(0, 4).map((r) => r.ruleId + ' ' + r.message_de).join(' | '));
     console.log('arms', p.plate.arms.map((x) => `${x.id} ${x.longAxis} L${x.length} D${x.depth}`).join(' | '));

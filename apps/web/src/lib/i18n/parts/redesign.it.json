@@ -105,5 +105,5 @@
  "single-aspect unit": "alloggio monoaffaccio",
  "single-aspect unit at the gable": "alloggio monoaffaccio sul timpano",
  "For these units the floor plan generator finds no layout. Change the unit type or the division before calculating floor plans.": "Per questi alloggi il generatore di planimetrie non trova alcuna soluzione. Modifica il tipo di alloggio o la suddivisione prima di calcolare le planimetrie.",
- "Corner section: floor plans for corners are not supported yet": "Sezione d'angolo: le planimetrie per gli angoli non sono ancora supportate"
+ "Corner section: no rule-compliant corner division (leg too long for one core)": "Sezione d'angolo: nessuna suddivisione d'angolo conforme alle norme (ala troppo lunga per un nucleo)"
 }

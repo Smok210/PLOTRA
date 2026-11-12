@@ -21,6 +21,8 @@ export interface TeilungCheckInput {
   /** Giebel (freie Stirnseite) am Anfang / Ende der Mittellinie */
   startGable: boolean;
   endGable: boolean;
+  /** Eckabschnitt: Anzahl verletzter Eckregeln (cornerDivision); 0 = regelkonforme Eckteilung */
+  cornerViolations?: number;
 }
 
 const bucket = (x: number): number => Math.round((Math.round(x / SECTION_ATLAS_GRID) * SECTION_ATLAS_GRID) * 1000) / 1000;
@@ -114,8 +116,9 @@ export function classifyField(i: TeilungCheckInput, field: Teilung['fields'][num
 /** Schreibt `fit` an jedes Feld der Teilung, für das eine Messung vorliegt (Gebäudetiefe im gemessenen Bereich). */
 export function annotateTeilungFit(i: TeilungCheckInput): void {
   if (i.centerline.length === 3) {
-    // Eckabschnitte plant der Grundrissgenerator mit dem Kern der Teilung noch nicht (Messung 12.11.2026: Platte verliert den kurzen Arm, Kern wird verlegt) – ehrliche Ampel statt leerer Ergebnisse
-    for (const f of i.teilung.fields) f.fit = { ok: false, kind: 'Ecke', widthM: 0, depthM: 0, range: null };
+    // Eckabschnitte: regelkonforme Eckteilung (cornerDivision, Regeln A–D) plant der Generator (Eckprüfstand 5/5);
+    // nur die Rückfall-Teilung mit verletzten Eckregeln bekommt die rote Ampel
+    if ((i.cornerViolations ?? 0) > 0) for (const f of i.teilung.fields) f.fit = { ok: false, kind: 'Ecke', widthM: 0, depthM: 0, range: null };
     return;
   }
   if (i.centerline.length !== 2) return;

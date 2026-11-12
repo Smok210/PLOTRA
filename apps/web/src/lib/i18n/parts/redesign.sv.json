@@ -105,5 +105,5 @@
  "single-aspect unit": "enkelsidig lägenhet",
  "single-aspect unit at the gable": "enkelsidig lägenhet i gavel",
  "For these units the floor plan generator finds no layout. Change the unit type or the division before calculating floor plans.": "För dessa lägenheter hittar planlösningsgeneratorn ingen lösning. Ändra lägenhetstyp eller indelning innan du beräknar planlösningar.",
- "Corner section: floor plans for corners are not supported yet": "Hörnsektion: planlösningar för hörn stöds inte ännu"
+ "Corner section: no rule-compliant corner division (leg too long for one core)": "Hörnsektion: ingen regelenlig hörnindelning (flygeln för lång för en kärna)"
 }

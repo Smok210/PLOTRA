@@ -304,7 +304,7 @@ const dict: Record<string, string> = {
   "Copy · Paste selection": "Kopiuj · Wklej zaznaczenie",
   "Copy this key now – it will not be shown again.": "Skopiuj ten klucz teraz – nie zostanie wyświetlony ponownie.",
   "Core separating wall thickness": "Grubość ściany oddzielającej rdzeń",
-  "Corner section: floor plans for corners are not supported yet": "Odcinek narożny: rzuty dla narożników nie są jeszcze obsługiwane",
+  "Corner section: no rule-compliant corner division (leg too long for one core)": "Odcinek narożny: brak zgodnego z przepisami podziału narożnika (skrzydło za długie dla jednego trzonu)",
   "corner split": "narożnik podzielony",
   "Corten cladding on the tower, a market with stalls on the square…": "Okładzina ze stali kortenowskiej na wieży, targ ze straganami na placu…",
   "Could not copy to clipboard.": "Nie udało się skopiować do schowka.",

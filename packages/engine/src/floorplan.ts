@@ -1202,7 +1202,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   layout.apt = aptTiles; // geschrumpfte Wohnungsgeometrie (Kennzahlen/Wandprüfungen) – unabhängig von der Darstellung
   // verankerte Teilung: Kerne + Felder + Typ je Feld (gebäude-lokale Meter) aus demselben Layout wie die Meshes
   const teilung = generic ? null : buildTeilung(layout, unitTypes, input.typologyId, input.variantId ?? '1');
-  if (teilung) annotateTeilungFit({ teilung, centerline: input.centerline, width: w, outerWallThickness: cfg.outerWallThickness, startGable: !!input.startGable, endGable: !!input.endGable });
+  if (teilung) annotateTeilungFit({ teilung, centerline: input.centerline, width: w, outerWallThickness: cfg.outerWallThickness, startGable: !!input.startGable, endGable: !!input.endGable, cornerViolations: corner?.violations ?? 0 });
   const wallEdges = generic ? [] : unitWallEdges(layout.tiles);
   // Point house storeys next to a lower wing (covered sides) – their own plan (two units with free facades)
   const coveredAt = (f: number) => new Set((point ? input.covered ?? [] : []).filter((c) => f < c.floors).map((c) => c.side));

@@ -25,8 +25,12 @@ describe('Eckmodule mit vier Wohnungen (Nutzer 12.11.2026)', () => {
       expect(u.area, `${u.type} ${u.area.toFixed(1)} m²`).toBeLessThanOrEqual(r.max * 1.07);
     }
   });
-  it('Eckabschnitte tragen die Ampel „Ecke, nicht planbar"', () => {
-    const p = plan(getVariants('AF3_c_corner')[0]!.units);
-    for (const f of p.teilung!.fields) expect(f.fit).toMatchObject({ ok: false, kind: 'Ecke' });
+  it('Ampel: regelkonforme Eckteilung ohne Rot, verletzte Eckregeln (Schenkel zu lang) mit „Ecke"', () => {
+    const ok = plan(getVariants('AF3_c_corner')[0]!.units);
+    expect(ok.cornerViolations).toBe(0);
+    for (const f of ok.teilung!.fields) expect(f.fit?.kind).not.toBe('Ecke');
+    const long = plan(getVariants('AF3_c_corner')[0]!.units, corner(11.35, 24));
+    expect(long.cornerViolations).toBeGreaterThan(0);
+    for (const f of long.teilung!.fields) expect(f.fit).toMatchObject({ ok: false, kind: 'Ecke' });
   });
 });

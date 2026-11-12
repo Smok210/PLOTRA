@@ -72,7 +72,7 @@
   const notPlannable = $derived((fp?.units ?? []).filter((u) => u.fit && !u.fit.ok));
   const FIT_KIND: Record<string, string> = { dual: 'through unit', head: 'end unit', L: 'L-shaped unit at the core', Ll: 'L-shaped unit at the core', single: 'single-aspect unit', corner: 'single-aspect unit at the gable' };
   function fitText(f: NonNullable<PlanUnit['fit']>): string {
-    if (f.kind === 'Ecke') return t('Corner section: floor plans for corners are not supported yet');
+    if (f.kind === 'Ecke') return t('Corner section: no rule-compliant corner division (leg too long for one core)');
     const here = t('{w} m wide', { w: formatNumber(f.widthM, 1) });
     if (!f.range) return `${t(FIT_KIND[f.kind])}, ${here} – ${t('no floor plan possible for this unit type here')}`;
     return `${t(FIT_KIND[f.kind])}, ${here} – ${t('plannable from {a} to {b} m', { a: formatNumber(f.range[0], 1), b: formatNumber(f.range[1], 1) })}`;

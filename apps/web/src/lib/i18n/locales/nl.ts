@@ -304,7 +304,7 @@ const dict: Record<string, string> = {
   "Copy · Paste selection": "Selectie kopiëren · plakken",
   "Copy this key now – it will not be shown again.": "Kopieer deze sleutel nu – hij wordt niet opnieuw getoond.",
   "Core separating wall thickness": "Dikte van kernscheidingswand",
-  "Corner section: floor plans for corners are not supported yet": "Hoeksectie: plattegronden voor hoeken worden nog niet ondersteund",
+  "Corner section: no rule-compliant corner division (leg too long for one core)": "Hoeksectie: geen regelconforme hoekverdeling (vleugel te lang voor één kern)",
   "corner split": "hoek gesplitst",
   "Corten cladding on the tower, a market with stalls on the square…": "Cortenstalen gevelbekleding op de toren, een markt met kramen op het plein…",
   "Could not copy to clipboard.": "Kopiëren naar het klembord is mislukt.",
