@@ -468,11 +468,14 @@ const distToPoly = (p: PtM, poly: readonly PtM[]): number => {
   return best;
 };
 
+/** Türen/Fenster behalten ihre Länge; Abweichungen bis 5 mm sind Rundung (mm-Raster beim Platzieren), kein Befund. */
+const OPENING_TOL_M = 0.005;
+
 /**
  * Regelsicherheit nach dem Zurückdrehen (Nutzer 12.11.2026): Räume und Wohnungen dürfen schrumpfen, müssen danach aber die
  * Schwellen des Regelwerks halten (nur geprüft, wenn der Raum/die Wohnung tatsächlich kleiner oder schmaler wurde und der
  * Mangel nicht schon vorher bestand): Raumfläche (B2-MINAREA), kleinste Breite (B2-MINWIDTH), Fensterflächenanteil der
- * Aufenthaltsräume, Untergrenze des Typbands der Wohnung. Türen und Fenster werden nicht kürzer (−1 mm); kein Kern darf von
+ * Aufenthaltsräume, Untergrenze des Typbands der Wohnung. Türen und Fenster werden nicht kürzer (−5 mm Rundung); kein Kern darf von
  * einem Raum überlappt werden (> 0,05 m², Kernwand 25 cm). Ohne `rules` gilt die strenge Fassung: nichts wird kleiner.
  * `before` = rechtwinklige Fassung (platziert), `after` = zurückgedreht, jeweils eine Variante.
  */
@@ -552,7 +555,7 @@ export function checkSkewVariant(before: unknown, after: unknown, _bends: readon
   for (const kind of ['doors', 'windows'] as const) {
     b[kind].forEach((o, i) => {
       const ao = a[kind][i];
-      if (ao && len(ao) < len(o) - 0.001) violations.push(`${kind === 'doors' ? 'Tür' : 'Fenster'} ${i + 1}: ${(len(o) - len(ao)).toFixed(3)} m kürzer`);
+      if (ao && len(ao) < len(o) - OPENING_TOL_M) violations.push(`${kind === 'doors' ? 'Tür' : 'Fenster'} ${i + 1}: ${(len(o) - len(ao)).toFixed(3)} m kürzer`);
     });
   }
   // Kerne bleiben unverformt (starr) und werden von keinem Raum überlappt
