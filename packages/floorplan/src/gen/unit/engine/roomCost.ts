@@ -5,6 +5,7 @@ import { contactLen, facadeContact, frameOf, rectContact, voidArea, type FCtx } 
 import { bestDecomposition, carvePieces, decompositions } from './tree';
 import { unitParams, windowNeed, type UnitParams } from './params';
 import { NIGHT_TYPES, isLiving } from './tags';
+import { profCount } from './__prof';
 
 export type RoomCost = { ok: true; cost: number; terms: CostTerms } | { ok: false; rejection: Rejection };
 
@@ -148,6 +149,7 @@ export function netDims(r: Rect, f: FCtx, params: UnitParams, loggia?: readonly 
 }
 
 export function roomEval(type: RoomType, r: Rect, f: FCtx, params: UnitParams, o: RoomEvalOpts): RoomEval {
+  profCount('roomEval');
   const rp = params.room(type, o.zimmer);
   const nd = netDims(r, f, params, o.loggia);
   const w = nd.w;

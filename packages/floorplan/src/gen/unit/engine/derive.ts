@@ -35,6 +35,7 @@ import { freisitzEval, hasCorridorDiele, netDims, roomEval, roomLabel } from './
 import { NIGHT_TYPES, hasKitchen, isLiving } from './tags';
 import { bestDecomposition, carveVoids, decompositions, locksHold, mainDecomposition, cutValues, layoutValid, leafRect, rectsByTag, roomRects, toModelTree, toTopo, type Topo } from './tree';
 import type { ProfileView } from '@/model';
+import { prof, profCount } from './__prof';
 
 /** Pattern as run by the engine (authored pattern or generated GENERIC grammar). */
 export interface RunSpec {
@@ -227,6 +228,9 @@ const LOGGIA_ARM_MIN: Mm = 1500;
 
 /** Exact evaluation of a fixed geometry: room hard checks (on unions), intents, probes (hard in BF/R), full cost. */
 export function evaluate(topo: Topo, vals: readonly number[], f: FCtx, params: UnitParams, zimmer: number, intents: readonly DoorIntent[], nonRoom: ReadonlySet<string>, patternId = ''): EvalOk | EvalFail {
+  return prof('evaluate', () => evaluateImpl(topo, vals, f, params, zimmer, intents, nonRoom, patternId));
+}
+function evaluateImpl(topo: Topo, vals: readonly number[], f: FCtx, params: UnitParams, zimmer: number, intents: readonly DoorIntent[], nonRoom: ReadonlySet<string>, patternId = ''): EvalOk | EvalFail {
   const rooms = rectsByTag(topo, vals);
   const terms: CostTerms = {};
   let cost = 0;
@@ -528,7 +532,7 @@ export function evaluate(topo: Topo, vals: readonly number[], f: FCtx, params: U
     }
     return { id: `room:${r.tag}`, type: r.type, rects: r.rects, doorSegs, windowSegs };
   });
-  const probes = runProbesP(probeRooms, { zimmer, persons: f.persons, mode: f.mode }, params);
+  const probes = prof('probes', () => runProbesP(probeRooms, { zimmer, persons: f.persons, mode: f.mode }, params));
   if (f.mode !== 'standard') {
     const bad = probes.find((p) => !p.pass && HARD_IN_BF.has(p.kind));
     if (bad) return { ok: false, ruleId: 'B-06', message_de: `Möblierungsprobe ${bad.kind} (${f.mode}) nicht erfüllt in ${bad.roomId.replace('room:', '')}`, measured: 0, required: 1 };
@@ -583,10 +587,10 @@ export function finalize(part: Part, spec: RunSpec, cp: CPattern, env: RunEnv): 
     vals = vals0;
     moved = 0;
     for (let round = 0; round < 2; round++) {
-      const fast = buildConstraintsT(topo, vals, p.contract.intents, f, params, zimmer, cp.nonRoomTags, own, p.id).fast;
+      const fast = prof('buildConstraints', () => buildConstraintsT(topo, vals, p.contract.intents, f, params, zimmer, cp.nonRoomTags, own, p.id).fast);
       if (fast.every((c) => slack(c, vals) >= 0)) break;
       const infos = cutInfos(topo).map((c, i) => ({ ...c, value: vals[i] as number }));
-      const rep = repairFast(infos, vals, fast, env.budget.maxRepairNodes);
+      const rep = prof('repair', () => repairFast(infos, vals, fast, env.budget.maxRepairNodes));
       nodes += rep.nodes;
       env.stats.repairNodes += rep.nodes;
       if (!rep.ok) {
@@ -742,13 +746,13 @@ export function runPattern(spec: RunSpec, env: RunEnv): Cand[] {
   };
   if (p.requires && !compileGuard(p.requires)(slotGuardEnv(x))) return [];
   env.stats.patternsTried++;
-  const parts = expand(x, p.axiom, env.f.box);
+  const parts = prof('expand_top', () => expand(x, p.axiom, env.f.box));
   env.stats.memoHits += x.memo.hits;
   if (x.exhausted) env.stats.budgetExhausted = true;
   const out: Cand[] = [];
   const rej: Rejection[] = [];
   for (const part of parts.slice(0, PARTS_PER_PATTERN)) {
-    const c = finalize(part, spec, cp, env);
+    const c = prof('finalize', () => finalize(part, spec, cp, env));
     if ('stage' in c) rej.push(c);
     else out.push(c);
   }
@@ -835,7 +839,7 @@ export function selectAndPolish(cands: Cand[], n: number, env: RunEnv, ctx: Slot
     if (want) chosen[chosen.length - 1] = want;
   }
   const out = chosen.map((c) => {
-    const pol = polishCand(c, env, env.budget.maxPolishSweeps);
+    const pol = prof('polish', () => polishCand(c, env, env.budget.maxPolishSweeps));
     const extra: TraceStep[] = [];
     if (pol.sweeps > 0 && pol.cost < c.cost) extra.push(trace('polish', 'POLISH', `Polish: ${pol.sweeps} Durchläufe, Kosten ${fmtNum(c.cost, 3)} → ${fmtNum(pol.cost, 3)}`, ['B-05', 'B-06', 'B-07'], { sweeps: pol.sweeps }));
     return { c, pol, extra };

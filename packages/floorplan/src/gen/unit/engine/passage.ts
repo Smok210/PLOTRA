@@ -3,6 +3,7 @@ import { passageCheck, type PassageResult, type PassageZone } from '@/core';
 import { sharedSegment, subtractIntervals } from '@/geom';
 import type { UnitParams } from './params';
 import type { FCtx } from './frame';
+import { prof, profCount } from './__prof';
 
 /**
  * RFC 014 § 3.1 (U3a) – EV-PASSAGE in the unit engine (pattern derivation, GENERIC, zone search): the clear passage
@@ -223,6 +224,16 @@ export function unitPassage(
   nonRoom?: ReadonlySet<string>,
   frame?: PassFrame,
 ): PassageResult | null {
+  return prof('unitPassage', () => unitPassageImpl(rooms, intents, entry, params, nonRoom, frame));
+}
+function unitPassageImpl(
+  rooms: readonly PassRoom[],
+  intents: readonly DoorIntent[],
+  entry: PassEntry | null,
+  params: UnitParams,
+  nonRoom?: ReadonlySet<string>,
+  frame?: PassFrame,
+): PassageResult | null {
   const q = passageQueryOf(rooms, intents, entry, params, nonRoom, frame);
   if (!q) return null;
   if (!q.starts.length) return { ok: false, unreachable: q.targets.map((t) => t.id).sort(), noStart: true };
@@ -235,8 +246,8 @@ export function unitPassage(
     q.raster,
   ]);
   const hit = MEMO.get(key);
-  if (hit) return hit;
-  const res = passageCheck({ free: q.free, blocked: q.blocked, clear: q.clear, raster: q.raster, starts: q.starts, targets: q.targets });
+  if (hit) { profCount('passage_memohit'); return hit; }
+  const res = prof('passageCheck', () => passageCheck({ free: q.free, blocked: q.blocked, clear: q.clear, raster: q.raster, starts: q.starts, targets: q.targets }));
   if (MEMO.size >= MEMO_MAX) MEMO.clear();
   MEMO.set(key, res);
   return res;

@@ -39,6 +39,7 @@ import { CIRC_TYPES, DAY_TYPES, NIGHT_TYPES, NON_LEAF_TYPES, isLiving } from './
 import { instanceIntents } from './generic';
 import { AUTO_KINDS, diverseByKind, kitchenAccepts, kitchenKindOf, kitchenRank, kochnischeBelow, type KitchenKind } from './kitchen';
 import { LOGGIA_DEPTH_MM, loggiaSituation, type LoggiaSituation } from './loggiaTrigger';
+import { prof, profCount } from './engine/__prof';
 
 const G = GRID_MM;
 /** wall allowance per room along a band (two half inner/party walls), only for the allocation estimate */
@@ -328,6 +329,7 @@ function carve(r: Rect, voids: readonly Rect[]): Rect[] {
 
 /** Largest w such that an axis rectangle with both sides ≥ w fits into the union of rs. */
 export function inscribed(rs: readonly Rect[]): number {
+  profCount('z_inscribed');
   if (!rs.length) return 0;
   if (rs.length === 1) {
     const r = rs[0] as Rect;
@@ -713,6 +715,7 @@ interface Eval { cost: number; terms: CostTerms; pieces: Map<string, Rect[]>; /*
 interface Fail { ruleId: string; message_de: string }
 
 function netPieces(tag: string, pieces: readonly Rect[], wf: WF, extra: readonly Line[] = []): { net: Rect[]; facLen: number; facNoGallery: number; facDay: number; facSun: number; noisy: boolean } {
+  profCount('z_netPieces');
   const net: Rect[] = [];
   // RFC 017: `extra` = the room-facing sides of the loggia band (a window into the open loggia counts as facade)
   const lines = extra.length ? [...wf.fac, ...extra] : wf.fac;
@@ -776,6 +779,10 @@ function connectedPieces(rs: readonly Rect[]): boolean {
 }
 
 function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParams, zimmer: number, tier: Tier): Eval | Fail {
+  profCount('z_evaluate');
+  return prof('z_evaluate_t', () => evaluateImpl(placed, it, wf, params, zimmer, tier));
+}
+function evaluateImpl(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParams, zimmer: number, tier: Tier): Eval | Fail {
   const strict = tier === 0;
   const firm = tier <= 1;
   /** wet rooms hard (bath at the shaft, wet/storage caps) in all tiers but the last (AP-5) */
@@ -1413,6 +1420,9 @@ function applyPriors(ev: Eval, wf: WF, lo: LoggiaSituation | undefined): void {
 }
 
 function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudget, fails: Map<string, number>, level: number, state: { evals: number; builds: number; cap: number; share?: number }, tier: Tier = 2, round: 0 | 1 | 2 = 2, hint?: ZoneSearchHint, lo?: LoggiaSituation, loggiaOnly = false): { wf: WF; lay: Layout; ev: Eval }[] {
+  return prof('z_search', () => searchImpl(ctx, it, params, budget, fails, level, state, tier, round, hint, lo, loggiaOnly));
+}
+function searchImpl(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudget, fails: Map<string, number>, level: number, state: { evals: number; builds: number; cap: number; share?: number }, tier: Tier = 2, round: 0 | 1 | 2 = 2, hint?: ZoneSearchHint, lo?: LoggiaSituation, loggiaOnly = false): { wf: WF; lay: Layout; ev: Eval }[] {
   const zimmer = ctx.rooms;
   // RFC 017 § 11 Loggiaband: a pass of its own (`loggiaOnly`, zoneDeriveOver) builds only layouts with the loggia band
   // in front of the living room; the day band gets the loggia depth on top of its usual depths, so that the living
@@ -1754,6 +1764,7 @@ const STUB_JOIN = PATH_W + 2 * HALF_INNER;
 const SPLIT_MAX = 6;
 
 function buildLayout(wf: WF, params: UnitParams, zimmer: number, it: Inst, typeOf: Map<string, RoomType>, info: Map<string, RoomInfo>, a: BuildArgs, memo?: Map<string, BandPlacement>, tier: Tier = 2, snap = false): Layout[] | null {
+  profCount('z_buildLayout');
   const cached = (key: string, f: () => BandPlacement): BandPlacement => {
     if (!memo) return f();
     const k = `${wf.d4}|${key}`;

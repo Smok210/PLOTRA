@@ -8,7 +8,9 @@ import { OWN_SHAFT } from './engine/intents';
 import { Lru } from './engine/memo';
 import { unitParams, type CompactOptions } from './engine/params';
 import { genericDerive } from './generic';
-import { zoneDerive } from './zones';
+import { zoneDerive as zoneDeriveImpl } from './zones';
+import { prof } from './engine/__prof';
+const zoneDerive: typeof zoneDeriveImpl = ((...a: Parameters<typeof zoneDeriveImpl>) => prof('zoneDerive', () => zoneDeriveImpl(...a))) as typeof zoneDeriveImpl;
 import { hasLoggia, loggiaSituation } from './loggiaTrigger';
 import { AUTO_KINDS, contractKitchenKind, kitchenAccepts, kitchenKindOf, kitchenRank, kochnischeBelow, type KitchenKind } from './kitchen';
 import { LIBRARY_VERSION } from './library';
@@ -362,7 +364,7 @@ function deriveUncached(ctx: SlotContext, lib: readonly UnitPattern[], cert: Lib
   if (!derivations.length) {
     const tried: Rejection[] = [];
     for (const inst of fallbackInstances(baseCert, ctx, opts, below)) {
-      const g = genericDerive(ctx, inst, P, budget, opts);
+      const g = prof('genericDerive', () => genericDerive(ctx, inst, P, budget, opts));
       if ('stage' in g) tried.push(g);
       else {
         g.trace.unshift(trace('fallback', 'NO_PATTERN', `Kein Muster ableitbar – GENERIC-Fallback (${pats.length} Muster geprüft)`, ['architektur-generator §4.12'], { patterns: pats.length }));

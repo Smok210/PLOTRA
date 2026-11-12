@@ -13,6 +13,7 @@ import type { UnitParams } from './params';
 import { freisitzEval, hasCorridorDiele, isLivingArm, roomEval } from './roomCost';
 import { WET_TYPES, hasKitchen } from './tags';
 import { buildGuillotine, pLeaf, type PNode } from './tree';
+import { prof, profCount } from './__prof';
 
 export interface Leaf {
   rect: Rect;
@@ -29,6 +30,8 @@ export interface Part {
   cost: number;
   leaves: Leaf[];
   key: string;
+  /** cached intent penalty of `leaves` (pure function of leaves + ctx); reused instead of recomputing (combine/mkPart) */
+  pen: number;
 }
 
 export interface FailInfo {
@@ -91,6 +94,10 @@ function guardEnv(x: XCtx, r: Rect): GuardEnv {
 
 /** Intent penalty: how far the leaves are from realising the contract (guides the beam; final check is exact). */
 export function intentPenalty(leaves: readonly Leaf[], x: XCtx): number {
+  return prof('intentPenalty_t', () => intentPenaltyImpl(leaves, x));
+}
+function intentPenaltyImpl(leaves: readonly Leaf[], x: XCtx): number {
+  profCount('intentPenalty');
   let pen = 0;
   const by = new Map<string, Leaf[]>();
   for (const l of leaves) {
@@ -141,7 +148,8 @@ export function intentPenalty(leaves: readonly Leaf[], x: XCtx): number {
 }
 
 function mkPart(node: PNode, geom: number, leaves: Leaf[], key: string, x: XCtx): Part {
-  return { node, geom: roundScore(geom), cost: roundScore(geom + intentPenalty(leaves, x)), leaves, key };
+  const pen = intentPenalty(leaves, x);
+  return { node, geom: roundScore(geom), cost: roundScore(geom + pen), leaves, key, pen };
 }
 
 function fail(x: XCtx, ruleId: string, message_de: string, measured: number, required: number): void {
@@ -166,25 +174,30 @@ function sortParts(ps: Part[], cap: number): Part[] {
 
 /** Beam product of child solution lists (k best combinations); pieces are joined to a guillotine subtree. */
 function combine(x: XCtx, rect: Rect, lists: readonly Part[][], prefer: Axis, ruleId: string, extra: number): Part[] {
-  let acc: { parts: Part[]; geom: number; leaves: Leaf[]; cost: number }[] = (lists[0] as Part[]).map((p) => ({ parts: [p], geom: p.geom, leaves: p.leaves, cost: p.cost }));
+  profCount('combine');
+  let acc: { parts: Part[]; geom: number; leaves: Leaf[]; cost: number; pen: number }[] = (lists[0] as Part[]).map((p) => ({ parts: [p], geom: p.geom, leaves: p.leaves, cost: p.cost, pen: p.pen }));
   for (let i = 1; i < lists.length; i++) {
     const next: typeof acc = [];
     for (const a of acc) for (const p of lists[i] as Part[]) {
       const leaves = a.leaves.concat(p.leaves);
       const geom = a.geom + p.geom;
-      next.push({ parts: [...a.parts, p], geom, leaves, cost: geom + intentPenalty(leaves, x) });
+      const pen = intentPenalty(leaves, x);
+      next.push({ parts: [...a.parts, p], geom, leaves, cost: geom + pen, pen });
     }
     next.sort((u, v) => u.cost - v.cost || (u.parts.map((q) => q.key).join('|') < v.parts.map((q) => q.key).join('|') ? -1 : 1));
     acc = next.slice(0, x.K);
   }
   return acc.map((a) => {
     const node = buildGuillotine(rect, a.parts.map((p) => p.node), prefer, ruleId);
-    return mkPart(node, a.geom + extra, a.leaves, `(${a.parts.map((p) => p.key).join('|')})`, x);
+    // reuse the penalty already computed for this leaf set (mkPart would recompute the identical value)
+    const geom = a.geom + extra;
+    return { node, geom: roundScore(geom), cost: roundScore(geom + a.pen), leaves: a.leaves, key: `(${a.parts.map((p) => p.key).join('|')})`, pen: a.pen };
   });
 }
 
 function expandRule(x: XCtx, rule: GRule, rect: Rect): Part[] {
   const rhs = rule.rhs;
+  profCount(`expandRule_${rhs.kind}`);
   const rc = rule.cost ?? 0;
   const f = x.f;
   switch (rhs.kind) {
@@ -451,7 +464,8 @@ function withVoidSnaps(sols: FlexSolution[], kids: readonly FlexKid[], lo: numbe
 export function expand(x: XCtx, sym: SymbolId, rect: Rect): Part[] {
   const key = `${sym}|${rectKey(rect)}`;
   const hit = x.memo.get(key);
-  if (hit) return hit;
+  if (hit) { profCount('expand_memohit'); return hit; }
+  profCount('expand_miss');
   if (!x.work.spend()) {
     x.exhausted = true;
     return [];
