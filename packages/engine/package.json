@@ -18,6 +18,10 @@
       "types": "./dist/parking.d.ts",
       "import": "./dist/parking.js"
     },
+    "./typologies": {
+      "types": "./dist/typologies.d.ts",
+      "import": "./dist/typologies.js"
+    },
     "./garage": {
       "types": "./dist/garage.d.ts",
       "import": "./dist/garage.js"

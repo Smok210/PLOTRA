@@ -9,7 +9,8 @@
   import Icon from '../../components/ui/Icon.svelte';
   import UnitDistributionTable from './UnitDistributionTable.svelte';
   import PictoPicker from '../../components/ui/PictoPicker.svelte';
-  import Glyph from '../../components/ui/Glyph.svelte';
+  import Glyph, { unitRooms } from '../../components/ui/Glyph.svelte';
+  import { sectionVariants, type SectionVariant } from '@plotra/engine/typologies';
   import { getWorkspace } from '../../lib/workspace/context';
   import { basicFloors } from '../../lib/workspace/factory';
   import { buildingFloors, buildingTotals } from '../../lib/workspace/statistics';
@@ -48,6 +49,39 @@
   function spanOf(typologyId: string) {
     const m = typologyId.match(/^[A-Z]+(\d)/);
     return m ? `${m[1]}-span` : typologyId === 'Generic_straight' ? 'generic' : typologyId;
+  }
+
+  // Ebene 1: clickable grid of division variants for the selected section.
+  const targetIndex = $derived(section ?? 0);
+  const variants = $derived.by<SectionVariant[]>(() => {
+    if (!det || !blocks.length || building.footprint.type !== 'polyline' || building.footprint.width <= 0) return [];
+    const bl = blocks[targetIndex];
+    if (!bl) return [];
+    return sectionVariants(
+      { centerline: bl.centerline, typologyId: bl.typologyId, variantId: bl.variantId },
+      {
+        width: building.footprint.width,
+        startGable: targetIndex === 0,
+        endGable: targetIndex === blocks.length - 1,
+        cfg: ws.globalInputs.blockPlanConfig
+      }
+    );
+  });
+
+  function mixLabel(v: SectionVariant): string {
+    if (!v.unitCounts.length) return v.displayName;
+    return v.unitCounts.map((c) => `${c.count}× ${unitRooms(c.key)}-Zi`).join(' · ');
+  }
+
+  function applyVariant(v: SectionVariant) {
+    if (locked || busy || v.current) return;
+    const i = targetIndex;
+    void regenerate((b) => {
+      const d = b.detailing as any;
+      if (d.type !== 'detailed' || !d.blocks[i]) return;
+      d.blocks[i].typologyId = v.typologyId;
+      d.blocks[i].variantId = v.variantId;
+    }, 'detailing');
   }
 
   async function regenerate(mutate: (b: BuildingObject) => void, changedParameter: string, extra: Record<string, unknown> = {}) {
@@ -170,6 +204,31 @@
     bind:value={section}
     options={[{ value: null, label: t('All sections') }, ...blocks.map((b, i) => ({ value: i, label: t('Section {n} ({span})', { n: i + 1, span: spanOf(b.typologyId) }) }))]}
   />
+
+  {#if variants.length > 1}
+    <div class="field">
+      <span class="lbl ic"><Icon name="layout" size={16} />{t('Division variants')}<span class="muted">· {t('Section {n}', { n: targetIndex + 1 })}</span></span>
+      <div class="variants" role="radiogroup" aria-label={t('Division variants')}>
+        {#each variants as v (v.typologyId + '/' + v.variantId)}
+          <button
+            type="button"
+            role="radio"
+            aria-checked={v.current}
+            class="variant-card"
+            class:checked={v.current}
+            disabled={locked || busy}
+            aria-label="{mixLabel(v)} · {formatNumber(v.nia, -1)} m²"
+            onclick={() => applyVariant(v)}
+          >
+            <img class="thumb" src="data:image/svg+xml;base64,{v.thumbnailBase64}" alt="" draggable="false" />
+            <span class="mix">{mixLabel(v)}</span>
+            <span class="area">{formatNumber(v.nia, -1)} m²</span>
+            {#if v.current}<span class="cur-badge"><Icon name="check" size={12} />{t('Current')}</span>{/if}
+          </button>
+        {/each}
+      </div>
+    </div>
+  {/if}
 
   <div class="row-field">
     <span class="lbl ic"><Glyph kind="floors" value={floors} size={20} />{t('Floors')}</span>
@@ -323,6 +382,75 @@
   }
   .align-card:disabled {
     opacity: 0.5;
+  }
+  .muted {
+    color: var(--ui-text-3, var(--grey-400));
+    font-weight: 400;
+    margin-left: 4px;
+  }
+  .variants {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.4rem;
+    max-height: 258px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+  .variant-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
+    padding: 5px 5px 6px;
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-r);
+    background: var(--ui-surface);
+    text-align: left;
+    cursor: pointer;
+  }
+  .variant-card:hover:not(:disabled) {
+    border-color: var(--ui-accent-line);
+  }
+  .variant-card.checked {
+    background: var(--ui-accent-soft);
+    border-color: var(--ui-accent-line);
+  }
+  .variant-card:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+  .variant-card .thumb {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 96 / 40;
+    border-radius: calc(var(--ui-r) - 3px);
+    background: var(--ui-sunken);
+    display: block;
+  }
+  .variant-card .mix {
+    font-size: var(--ui-fs-1);
+    font-weight: 500;
+    color: var(--ui-text);
+    line-height: 1.25;
+  }
+  .variant-card .area {
+    font-size: var(--fs-2xs, 11px);
+    color: var(--ui-text-2);
+  }
+  .variant-card .cur-badge {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 1px 5px 1px 3px;
+    border-radius: 999px;
+    background: var(--ui-accent-strong, var(--green-600));
+    color: #fff;
+    font-size: 10px;
+    font-weight: 600;
   }
   .collapsible {
     display: flex;

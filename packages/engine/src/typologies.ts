@@ -451,3 +451,109 @@ export function getBlockPlanTypologies(req: BlockPlanTypologiesRequest): BlockPl
   }
   return { blockPlanTypologies: options, success: true };
 }
+
+// ---------------------------------------------------------------------------
+// Ebene 1: candidate division variants for one building section (block).
+// Clickable "type-plan" grid – a block's division is fully determined by its
+// typology + variant, so the catalogue of choices is just the distinct unit-mix
+// variants of every family that fits the section geometry, each with its
+// per-floor NIA and unit counts.
+
+/** One selectable division variant for a section (block). */
+export interface SectionVariant {
+  typologyId: string;
+  variantId: string;
+  /** e.g. "3-span" / "Generic" */
+  displayName: string;
+  /** unit-type multiset of one apartment floor */
+  unitCounts: UnitTypeCount[];
+  /** approx. net internal area of one apartment floor (m²) */
+  nia: number;
+  /** tiny base64 SVG preview of the division */
+  thumbnailBase64: string;
+  /** fit of the mix to the section geometry (0 = perfect, lower is better) */
+  fit: number;
+  /** true when this is the section's current typology + variant */
+  current: boolean;
+}
+
+export interface SectionVariantsOptions {
+  width: number;
+  startGable: boolean;
+  endGable: boolean;
+  cfg?: BlockPlanConfig;
+  /** keep variants with fit ≤ maxFit (default 0.6); the current variant is always kept */
+  maxFit?: number;
+  /** cap on returned variants (default 48); the current variant is always kept */
+  limit?: number;
+}
+
+/**
+ * Candidate division variants of a section, for the clickable type-plan grid.
+ * Returns the distinct unit-mix variants of every family that fits the section's
+ * depth / length (plus the generic fallback), each with its per-floor NIA and
+ * unit counts. Selecting one = writing its `typologyId`/`variantId` onto the block
+ * and re-running the building (see regenerateBuilding, changedParameter !== 'unit_mix').
+ */
+export function sectionVariants(
+  block: { centerline: { x: number; y: number }[]; typologyId?: string; variantId?: string },
+  opts: SectionVariantsOptions,
+): SectionVariant[] {
+  const cfg = opts.cfg ?? DEFAULT_BLOCK_PLAN_CONFIG;
+  const pts = block.centerline ?? [];
+  const length = polylineLength(pts);
+  const corner = pts.length >= 3;
+  const width = opts.width;
+  if (length < PLAN.minBlock - 1e-6 && !corner) return [];
+  const ctx: BlockContext = { width, length, startGable: !!opts.startGable, endGable: !!opts.endGable, corner };
+  const maxFit = opts.maxFit ?? 0.6;
+  const out: SectionVariant[] = [];
+  const seen = new Set<string>();
+  for (const f of feasibleFamilies(ctx)) {
+    const avail = estimateFloorNia(length, width, cfg, f.spans, ctx.startGable, ctx.endGable, corner);
+    const localSeen = new Set<string>();
+    for (const v of getVariants(f.id)) {
+      const mixKey = v.units.join(',');
+      if (localSeen.has(mixKey)) continue;
+      localSeen.add(mixKey);
+      const dedupe = `${f.id}|${mixKey}`;
+      if (seen.has(dedupe)) continue;
+      const fit = fitScore(v.units, avail);
+      const current = block.typologyId === v.typologyId && block.variantId === v.variantId;
+      if (fit > maxFit && !current) continue;
+      seen.add(dedupe);
+      out.push({
+        typologyId: v.typologyId,
+        variantId: v.variantId,
+        displayName: `${f.spans}-span`,
+        unitCounts: unitTypeCounts(v.units),
+        nia: avail,
+        thumbnailBase64: thumbnailBase64(v),
+        fit,
+        current,
+      });
+    }
+  }
+  if (!corner && width >= 12 && length >= PLAN.minBlock - 1e-6) {
+    const g = getVariants(GENERIC_ID)[0];
+    out.push({
+      typologyId: GENERIC_ID,
+      variantId: g.variantId,
+      displayName: 'Generic',
+      unitCounts: [],
+      nia: estimateFloorNia(length, width, cfg, 1, ctx.startGable, ctx.endGable, false),
+      thumbnailBase64: thumbnailBase64(g),
+      fit: 1,
+      current: block.typologyId === GENERIC_ID,
+    });
+  }
+  out.sort((a, b) => (a.current === b.current ? a.fit - b.fit : a.current ? -1 : 1));
+  const limit = opts.limit ?? 48;
+  if (out.length <= limit) return out;
+  const kept = out.slice(0, limit);
+  if (!kept.some((o) => o.current)) {
+    const cur = out.find((o) => o.current);
+    if (cur) kept[kept.length - 1] = cur;
+  }
+  return kept;
+}

@@ -13,12 +13,14 @@ export {
   getBlockPlanTypologies,
   getVariants,
   getVariant,
+  sectionVariants,
   FAMILIES,
   UNIT_TYPES,
   UNIT_SIZES,
   GENERIC_ID,
   CORNER_IDS,
 } from './typologies.js';
+export type { SectionVariant, SectionVariantsOptions } from './typologies.js';
 export { planBlock, blockHeight, coreContact, buildTeilung, TEILUNG_SCHEMA, TEILUNG_REVISION } from './floorplan.js';
 export type { Teilung, TeilungCore, TeilungField, TeilungPt } from './floorplan.js';
 export { chooseCoreSide } from './building.js';

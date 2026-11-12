@@ -418,6 +418,7 @@ const dict: Record<string, string> = {
   "Differences are shown relative to the reference scenario.": "Różnice są pokazane względem scenariusza referencyjnego.",
   "Digit {n}": "Cyfra {n}",
   "Dimensions": "Wymiary",
+  "Division variants": "Warianty podziału",
   "Direct sun hours": "Godziny bezpośredniego nasłonecznienia",
   "Disconnect": "Rozłącz",
   "Dismiss": "Zamknij",
