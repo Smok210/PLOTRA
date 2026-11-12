@@ -63,12 +63,14 @@ describe('A – 60x40, FAR 3, defaults', () => {
     expect(JSON.stringify(a.result)).toBe(JSON.stringify(b.result));
   });
 
-  it('A2 different seeds keep identical KPIs (only tie-breaks/mirroring change)', () => {
+  it('A2 variation 0 is fully deterministic across seeds (same KPIs and same arrangement)', () => {
     const gfas = new Set<number>();
     const layouts = new Set<string>();
+    const floors = new Set<string>();
     for (let seed = 1; seed <= 12; seed++) {
       const r = run(R6040, {}, { seed });
       gfas.add(Math.round(r.gfa));
+      floors.add(floorsOf(r).join(','));
       layouts.add(
         r.buildings
           .map((b) => `${b.transformation.position.x.toFixed(1)},${b.transformation.position.y.toFixed(1)}`)
@@ -77,7 +79,9 @@ describe('A – 60x40, FAR 3, defaults', () => {
       );
     }
     expect(gfas.size).toBe(1);
-    expect(layouts.size).toBeGreaterThan(1); // mirrored arrangements occur
+    // with variation 0 the choice is no longer seeded: every seed yields the identical layout and storeys
+    expect(layouts.size).toBe(1);
+    expect(floors.size).toBe(1);
   });
 
   it('default seed is derived from the zone id', () => {
@@ -144,10 +148,14 @@ describe('C – zone sizes', () => {
     expect(r.trees.length).toBeGreaterThanOrEqual(15);
     expect(r.trees.length).toBeLessThanOrEqual(40);
   });
-  it('C5 300x200 without site division → max floors exceeded (soft bound) to reach FAR, many trees', () => {
+  it('C5 300x200 without site division → floors capped at the band maximum (hard band), target not forced, many trees', () => {
     const r = run(rect(300, 200));
-    commonChecks(r, 5, 16); // reference: 15–16 floors (averageNumberOfFloorsMax is soft, maxHeight hard)
-    expect(Math.abs(r.far - 3)).toBeLessThanOrEqual(0.3);
+    commonChecks(r); // hard band [5,12]: no soft override above averageNumberOfFloorsMax
+    // the band maximum (12 storeys) is the hard cap: a big block cannot reach FAR 3 without exceeding it, so the
+    // generator stops at 12 storeys and undershoots instead of silently building 15–16 (the old soft-max behaviour)
+    expect(Math.max(...floorsOf(r))).toBe(12);
+    expect(r.far).toBeGreaterThan(2);
+    expect(r.far).toBeLessThanOrEqual(3 + 1e-6);
     expect(r.parkings[0].properties.type).toBe('elevated-courtyard-parking');
     expect(r.trees.length).toBeGreaterThanOrEqual(50);
     expect(r.trees.length).toBeLessThanOrEqual(120);

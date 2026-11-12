@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { buildingLineOffset, buildingSolid, checkSetbacks, insetPolygonVar, streetFronts, generateOnParcel, partRoof, roofAddition, scenarioSetbackCheck, setbackAreas, setbackDepth } from '../src/index.js';
 import type { Roof } from '../src/index.js';
-import { allInside, makeZone, rect, run } from './helpers.js';
+import { allInside, floorsOf, makeZone, rect, run } from './helpers.js';
+import { computeStatistics } from '../src/index.js';
+import { polygonArea } from '../src/geometry.js';
+import type { Building } from '../src/types.js';
 
 const box = (x0: number, y0: number, x1: number, y1: number) => [
   { x: x0, y: y0 },
@@ -127,8 +130,10 @@ describe('Abstandsflächen (SächsBO § 6)', () => {
 
   it('generated buildings get the chosen roof; the setbacks include it', () => {
     const roof = { type: 'gable' as const, angle: 42, rotated: false };
-    const flat = run(rect(100, 60), { targetFloorAreaRatio: 2, setbackRules: { enabled: true } });
-    const pitched = run(rect(100, 60), { targetFloorAreaRatio: 2, setbackRules: { enabled: true }, roof });
+    // 120×80 at FAR 3 so the setbacks bind cleanly (no violations either way): the roof then genuinely lowers the
+    // achievable density. On a smaller plot both would reach FAR 2 and the comparison would be rounding noise.
+    const flat = run(rect(120, 80), { targetFloorAreaRatio: 3, setbackRules: { enabled: true } });
+    const pitched = run(rect(120, 80), { targetFloorAreaRatio: 3, setbackRules: { enabled: true }, roof });
     expect(pitched.buildings.every((b) => b.detailing.type === 'detailed' && b.detailing.blocks.every((bl) => bl.roof?.type === 'gable'))).toBe(true);
     expect(scenarioSetbackCheck([...pitched.buildings, pitched.zone]).violations).toBe(0);
     // the roof enlarges the areas → the flat variant may stand closer / be denser
@@ -140,14 +145,80 @@ describe('Abstandsflächen (SächsBO § 6)', () => {
     expect(scenarioSetbackCheck([...r.buildings, r.zone]).violations).toBeGreaterThan(0);
   });
 
-  it('setbacks lower the achievable density but the generator still uses the plot', () => {
+  it('setbacks keep the target where the plot allows it, and report an honest miss where it does not', () => {
     const off = run(rect(100, 60), { targetFloorAreaRatio: 2 });
     const on = run(rect(100, 60), { targetFloorAreaRatio: 2, setbackRules: { enabled: true } });
-    expect(on.far).toBeGreaterThan(1.8);
+    // 100×60 at FAR 2 is reachable with setbacks: the generator must now hit it (≥ 95 %), not settle for an undershoot
+    expect(on.far).toBeGreaterThanOrEqual(2 * 0.95);
     expect(on.far).toBeLessThanOrEqual(off.far * 1.05);
+    // every section stays inside the floor band
+    for (const f of floorsOf(on)) {
+      expect(f).toBeGreaterThanOrEqual(5);
+      expect(f).toBeLessThanOrEqual(12);
+    }
     // a tight target the plot cannot hold with setbacks → message instead of a silent miss
     const tight = run(rect(60, 40), { targetFloorAreaRatio: 3, setbackRules: { enabled: true } });
     expect(tight.result.messages.some((m) => /Abstandsflächen/.test(m.message))).toBe(true);
+  });
+});
+
+describe('Massen-Regression: hartes Geschossband, Zielerreichung, Determinismus (P0)', () => {
+  const SHAPES = { slabBuildings: true, lShapedBuildings: true, uShapedBuildings: true, oShapedBuildings: true };
+  // generate on a rectangle, optionally with streets on its edges (order: south, east, north, west), and a seed/variation
+  function gen(w: number, h: number, inputs: any, opts: { halves?: number[]; seed?: number; variation?: number } = {}) {
+    const z0 = makeZone(rect(w, h));
+    const zone = opts.halves ? ({ ...z0, properties: { ...z0.properties, streetHalfWidths: opts.halves } } as typeof z0) : z0;
+    const result = generateOnParcel({ generativeZone: zone, inputs, plotraObjects: [], seed: opts.seed, variation: opts.variation });
+    const blds = result.plotraObjects.filter((o): o is Building => o.type === 'building');
+    const floors = blds.flatMap((b) => (b.detailing.type === 'detailed' ? b.detailing.blocks.map((bl) => bl.numberOfFloors) : []));
+    const far = computeStatistics(result.plotraObjects, polygonArea(rect(w, h))).find((s) => s.name === 'FLOOR_AREA_RATIO')?.value ?? 0;
+    return { result, blds, floors, far, far95: far };
+  }
+  const band46 = { averageNumberOfFloorsMin: 4, averageNumberOfFloorsMax: 6, setbackRules: { enabled: true as const }, ...SHAPES };
+
+  it('(a) every section stays inside the floor band – no under- or over-band storeys', () => {
+    // tight bare plot: setbacks cap the density, but the storeys never leave [4,6]
+    const tight = gen(70, 55, { targetFloorAreaRatio: 3.7, ...band46 });
+    expect(tight.floors.length).toBeGreaterThan(0);
+    for (const f of tight.floors) {
+      expect(f).toBeGreaterThanOrEqual(4);
+      expect(f).toBeLessThanOrEqual(6);
+    }
+    // loose plot: the band maximum is hard – the generator must NOT climb to 7/8 storeys to chase the target
+    const loose = gen(90, 70, { targetFloorAreaRatio: 3.7, ...band46 });
+    expect(Math.max(...loose.floors)).toBeLessThanOrEqual(6);
+    expect(Math.min(...loose.floors)).toBeGreaterThanOrEqual(4);
+  });
+
+  it('(b) reaches ≥ 95 % of the target where the plot geometrically allows it (street-bordered)', () => {
+    // 100×60 bordered by streets on all sides, default band [5,12], FAR 3 → reachable within the band
+    const s = gen(100, 60, { targetFloorAreaRatio: 3, setbackRules: { enabled: true }, ...SHAPES }, { halves: [8, 8, 8, 8] });
+    expect(s.far).toBeGreaterThanOrEqual(3 * 0.95);
+    for (const f of s.floors) expect(f).toBeLessThanOrEqual(12);
+    // 70×55 bordered by streets, band 4–6, FAR 3.7 → reached at the band maximum (6 storeys)
+    const t = gen(70, 55, { targetFloorAreaRatio: 3.7, ...band46 }, { halves: [7.5, 7.5, 7.5, 7.5] });
+    expect(t.far).toBeGreaterThanOrEqual(3.7 * 0.95);
+    expect(Math.max(...t.floors)).toBe(6);
+  });
+
+  it('(c) variation 0 is deterministic across seeds; variation 0.12 stays inside the band', () => {
+    const inp = { targetFloorAreaRatio: 3.7, ...band46 };
+    // variation 0: identical storeys and FAR for every seed (the choice is no longer seeded)
+    const base = gen(70, 55, inp, { seed: 1, variation: 0 });
+    for (const seed of [2, 3, 4, 5]) {
+      const r = gen(70, 55, inp, { seed, variation: 0 });
+      expect(r.floors.join(',')).toBe(base.floors.join(','));
+      expect(Math.round(r.far * 1000)).toBe(Math.round(base.far * 1000));
+    }
+    // variation 0.12: results vary per seed but always keep the storeys inside the band
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const r = gen(70, 55, inp, { seed, variation: 0.12 });
+      expect(r.floors.length).toBeGreaterThan(0);
+      for (const f of r.floors) {
+        expect(f).toBeGreaterThanOrEqual(4);
+        expect(f).toBeLessThanOrEqual(6);
+      }
+    }
   });
 });
 
@@ -284,7 +355,8 @@ describe('Gebäudefluchten der Umgebung', () => {
     const z0 = makeZone(rect(80, 50));
     const zone = { ...z0, properties: { ...z0.properties, streetHalfWidths: [7.5, 0, 0, 0] } };
     const minY = (objs: any[]) => Math.min(...objs.filter((o) => o.type === 'building').flatMap((b) => buildingSolid(b)!.parts.flatMap((p) => p.quad.map((q) => q.y))));
-    const run2 = (align: boolean) => generateOnParcel({ generativeZone: zone, inputs: { setbackRules: { enabled: true }, targetFloorAreaRatio: 1.2, alignToContext: align }, plotraObjects: [], contextBuildings: ctx }).plotraObjects;
+    // a dense target so the biggest footprint (the street line) is the on-target choice within the hard band [5,12]
+    const run2 = (align: boolean) => generateOnParcel({ generativeZone: zone, inputs: { setbackRules: { enabled: true }, targetFloorAreaRatio: 2, alignToContext: align }, plotraObjects: [], contextBuildings: ctx }).plotraObjects;
     expect(minY(run2(false))).toBeCloseTo(-25, 0); // on the street line
     expect(minY(run2(true))).toBeCloseTo(-21, 0); // on the neighbours' line
   });
