@@ -1,7 +1,7 @@
 /**
  * Assembly of Building objects (blocks + meshDatas) from centrelines.
  */
-import { planBlock, type PlanBlockResult } from './floorplan.js';
+import { coreContact, planBlock, type PlanBlockResult } from './floorplan.js';
 import { bbox, dist, norm, perp, polylineLength, rotate, round, roundPt, signedArea, sub, type V } from './geometry.js';
 import type { SegBlock } from './segmentation.js';
 import { teilungInfeasibleFields } from './teilungCheck.js';
@@ -15,6 +15,7 @@ import {
   getFamily,
   getVariant,
   targetShares,
+  UNIT_SIZES,
   type UnitCounter,
 } from './typologies.js';
 import type { Block, BlockPlanConfig, Building, LineData, MeshData, Roof, TargetUnitDistribution } from './types.js';
@@ -171,9 +172,14 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
             firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
             blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered,
           });
-          const bad = trial.teilung
+          // übergroße oder zu kleine Wohnungen (z. B. am Eckkern) zählen wie nicht planbare Felder
+          // Wohnungen ohne Kernkontakt (z. B. vier Wohnungen in einer zu kurzen Ecke) zählen ebenso
+          const noAccess = trial.layout.tiles.filter((t) => t.length && coreContact(t, trial.layout.cores) < 0.99).length;
+          const floor0 = trial.units[0]?.floor;
+          const offBand = trial.units.filter((u) => u.floor === floor0).filter((u) => { const r = UNIT_SIZES[u.type]; return !!r && (u.area < r.min * 0.93 || u.area > r.max * 1.07); }).length;
+          const bad = (trial.teilung
             ? teilungInfeasibleFields({ teilung: trial.teilung, centerline, width: spec.width, outerWallThickness: spec.cfg.outerWallThickness, startGable: !!bs.startGable, endGable: !!bs.endGable })
-            : 0;
+            : 0) + offBand + noAccess;
           if (bad < pickBad) {
             pick = c;
             pickBad = bad;

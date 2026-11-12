@@ -87,9 +87,11 @@ describe('typology catalogue', () => {
     expect(count('AF3_a')).toBe(105);
     expect(count('AF4_a')).toBe(115);
     expect(count('AO4_a')).toBe(129);
-    expect(count('AF3_c_corner')).toBe(3);
+    // Eckfamilien: 3 Varianten mit drei Wohnungen (wie im Katalog), dazu Varianten mit vier Wohnungen am Eckkern (12.11.2026)
+    expect(getVariants('AF3_c_corner').filter((v) => v.units.length === 3)).toHaveLength(3);
+    expect(count('AF3_c_corner')).toBeGreaterThan(3);
     expect(getVariants('AF3_a')[0].variantId).toBe('1');
-    for (const f of FAMILIES) for (const v of getVariants(f.id)) expect(v.units).toHaveLength(f.spans);
+    for (const f of FAMILIES) for (const v of getVariants(f.id)) expect(v.units.length === f.spans || (!!f.corner && v.units.length === 4)).toBe(true);
   });
   const block = (L: number, w?: number): Block => ({
     centerline: [
@@ -221,7 +223,8 @@ describe('floor plan per block', () => {
       for (const r of f.ranges) {
         const w = (r.w[0] + r.w[1]) / 2;
         for (const L of [r.L[0], (r.L[0] + r.L[1]) / 2, r.L[1]]) {
-          for (const v of getVariants(f.id).slice(0, 6)) {
+          // Eckvarianten mit vier Wohnungen brauchen das Eckquadrat mit beiden Schenkeln (nicht bei den kürzesten Ecken)
+          for (const v of getVariants(f.id).slice(0, 6).filter((x) => !f.corner || x.units.length === 3 || L >= 29)) {
             const cl = f.corner
               ? [
                   { x: 0, y: 0 },

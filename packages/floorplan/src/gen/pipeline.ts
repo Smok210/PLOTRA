@@ -135,6 +135,13 @@ export function prepare(input: GenInput, init: WorkerInitData, token: number, ti
   const budget = resolveBudget(input.effort, input.budgetOverride);
   const plate = timer.time('S1.plate', () => analysePlate(input, P));
   const pre = timer.time('S2.precheck', () => precheck(plate, input, P));
+  // Dok. 41: mit Teilung erfindet der Generator nie einen Kern – ein Teilstück ohne Kern der Teilung bleibt ungeplant
+  if (input.noFreeFallback && input.anchoredDivision && !input.fixedCores?.length) {
+    const rej = rejection('skeleton', 'anchoredDivision', 'ANCHOR-NO-CORE', input.anchoredDivision.fields.length
+      ? 'Teilstück ohne Treppenkern der Teilung (Kern liegt im abgeschnittenen Stück der schiefen Ecke) – nicht geplant'
+      : 'Teilstück ohne Wohnungen der Teilung – nicht geplant');
+    return { token, input, inputHash: hashHex(input), budget, profile, plate, precheck: pre, skeletons: [], rejections: [rej] };
+  }
   let skeletons: Skeleton[] = [];
   let rejections: Rejection[] = [];
   if (pre.ok) {
@@ -168,7 +175,9 @@ export function prepare(input: GenInput, init: WorkerInitData, token: number, ti
         partitionSkeleton(sk, plate, P, input.mix, { K: budget.maxPartitionsPerSkeleton, pass: 1, anchor: div, anchorDeviate: true }).partitions.length > 0));
       skeletons = compatible ? [compatible] : [];
       if (!compatible && r.skeletons.length) {
-        rejections = [...rejections, rejection('skeleton', 'anchoredDivision', 'ANCHOR-INCOMPATIBLE', 'Kein Grundgerüst trägt die verankerte Teilung (keine Aufteilung innerhalb der Felder ±tol) – freie Suche als Rückfall')];
+        rejections = [...rejections, rejection('skeleton', 'anchoredDivision', 'ANCHOR-INCOMPATIBLE', input.noFreeFallback
+          ? 'Kein Grundgerüst trägt die Teilung dieses Abschnitts (Kern oder Felder passen nicht zum Umriss) – nicht geplant'
+          : 'Kein Grundgerüst trägt die verankerte Teilung (keine Aufteilung innerhalb der Felder ±tol) – freie Suche als Rückfall')];
       }
     } else {
       skeletons = r.skeletons;

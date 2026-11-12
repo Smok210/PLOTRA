@@ -304,6 +304,7 @@ const dict: Record<string, string> = {
   "Copy · Paste selection": "Copiar · Pegar selección",
   "Copy this key now – it will not be shown again.": "Copia esta clave ahora: no se volverá a mostrar.",
   "Core separating wall thickness": "Grosor del muro de separación del núcleo",
+  "Corner section: floor plans for corners are not supported yet": "Sección en esquina: los planos de esquinas aún no son compatibles",
   "corner split": "esquina dividida",
   "Corten cladding on the tower, a market with stalls on the square…": "Revestimiento de acero corten en la torre, un mercado con puestos en la plaza…",
   "Could not copy to clipboard.": "No se pudo copiar al portapapeles.",

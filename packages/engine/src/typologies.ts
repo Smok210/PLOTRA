@@ -240,6 +240,19 @@ export function getVariants(typologyId: string): Variant[] {
       // interleave large and small units so cores are flanked evenly (plan order)
       list.push({ typologyId, variantId: String(i + 1), units: arrangeUnits(set) });
     }
+    if (fam.corner) {
+      // Eckmodule mit vier Wohnungen am Eckkern (Nutzer 12.11.2026: übergroße Eckwohnungen durch mehr Wohnungen je Kern auflösen)
+      const base = nominalSum(list[0].units);
+      const four = multisets(fam.units, 4)
+        .filter((m) => nominalSum(m) >= 0.9 * base && nominalSum(m) <= 1.15 * base)
+        .sort((a, b) => {
+          const da = Math.abs(nominalSum(a) - avail);
+          const db = Math.abs(nominalSum(b) - avail);
+          return da - db || a.join().localeCompare(b.join());
+        })
+        .slice(0, 12);
+      four.forEach((set, k) => list.push({ typologyId, variantId: String(list.length + 1), units: arrangeUnits(set) }));
+    }
   }
   variantCache.set(typologyId, list);
   return list;

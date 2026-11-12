@@ -54,7 +54,7 @@ export interface TeilungCore {
  */
 export interface TeilungFit {
   ok: boolean;
-  kind: 'dual' | 'head' | 'L' | 'Ll' | 'single' | 'corner';
+  kind: 'dual' | 'head' | 'L' | 'Ll' | 'single' | 'corner' | 'Ecke';
   widthM: number;
   depthM: number;
   range: [number, number] | null;
@@ -921,7 +921,7 @@ function layoutCorner(
   coreD: number,
   shaft: number,
 ): { layout: BlockLayout; mirror: boolean } | null {
-  if (strips.length !== 2 || shares.length < 2 || shares.length > 3) return null;
+  if (strips.length !== 2 || shares.length < 2 || shares.length > 4) return null;
   const [s0, s1] = strips;
   const cross = s0.dir.x * s1.dir.y - s0.dir.y * s1.dir.x;
   const dot = s0.dir.x * s1.dir.x + s0.dir.y * s1.dir.y;
@@ -954,14 +954,52 @@ function layoutCorner(
     tiles[areaAB >= areaC ? small : big] = C;
     return { layout: { cores, tiles }, mirror: cross < 0 };
   }
-  // 3 units: largest → largest region; split of the band between A and B balances the other two
-  const [big, u2, u3] = order;
   // split xm within the core's front (both A and B keep ≥ DOOR of core contact)
   const fitXm = (targetA: number) => Math.min(cx1 - DOOR, Math.max(cx0 + DOOR, xs + (targetA - areaArmA) / band));
   const regionsFor = (xm: number) => ({
     A: { pieces: [armA, piece(s0, xs, xm, y0, fyi)], area: areaArmA + (xm - xs) * band },
     B: { pieces: [piece(s0, xm, xb, y0, fyi)], area: (xb - xm) * band },
   });
+  if (shares.length === 4) {
+    // 4 Wohnungen am Eckkern (Nutzer 12.11.2026): das Stück neben dem Kern wird quer geteilt bei ym – C1 (einseitig an der
+    // Stirnfassade) und C2 (zweiter Arm + oberer Teil des Stücks); beide berühren die Kernseite cx1 auf derselben Leiste
+    // (je ≥ DOOR). A und B wie bisher über die Teilung xm des Bands vor dem Kern. Zuordnung: die Permutation der Wohnungen
+    // auf die vier Regionen mit der kleinsten relativen Flächenabweichung (xm und ym je Permutation passend gewählt).
+    const sideW = xb - cx1;
+    const ymLo = y1 - coreD + DOOR;
+    const ymHi = y1 - DOOR;
+    if (sideW < 2.5 || ymHi < ymLo) return null;
+    const areaArm1 = arm1 * D;
+    const areaSide = sideW * (y1 - fyi);
+    const fitYm = (targetC1: number) => Math.min(ymHi, Math.max(ymLo, fyi + targetC1 / sideW));
+    const total4 = shares.reduce((a, b) => a + b, 0);
+    const net4 = areaArmA + (xb - xs) * band + areaSide + areaArm1;
+    const want4 = (u: number) => (net4 * shares[u]) / total4;
+    const perms: number[][] = [];
+    const permute = (rest: number[], acc: number[]) => { if (!rest.length) { perms.push(acc); return; } rest.forEach((u, i) => permute([...rest.slice(0, i), ...rest.slice(i + 1)], [...acc, u])); };
+    permute([0, 1, 2, 3], []);
+    let best: { cost: number; p: number[]; xm: number; ym: number } | null = null;
+    for (const p of perms) {
+      const [uA, uB, uC1, uC2] = p;
+      const xm = fitXm(want4(uA));
+      const ym = fitYm(want4(uC1));
+      const r = regionsFor(xm);
+      const areaC1 = sideW * (ym - fyi);
+      const areaC2 = areaArm1 + sideW * (y1 - ym);
+      const dev = (area: number, u: number) => ((area - want4(u)) / want4(u)) ** 2;
+      const cost = dev(r.A.area, uA) + dev(r.B.area, uB) + dev(areaC1, uC1) + dev(areaC2, uC2);
+      if (!best || cost < best.cost - 1e-9) best = { cost, p, xm, ym };
+    }
+    const [uA, uB, uC1, uC2] = best!.p;
+    const r = regionsFor(best!.xm);
+    tiles[uA] = r.A.pieces;
+    tiles[uB] = r.B.pieces;
+    tiles[uC1] = [piece(s0, cx1, xb, fyi, best!.ym)];
+    tiles[uC2] = [piece(s0, cx1, xb, best!.ym, y1), piece(s1, s1.startFace, s1.len - s1.endFace, y0, y1)];
+    return { layout: { cores, tiles }, mirror: cross < 0 };
+  }
+  // 3 units: largest → largest region; split of the band between A and B balances the other two
+  const [big, u2, u3] = order;
   // C is fixed; give it the largest unit if it is the largest region, else to A/B by size
   const total = shares.reduce((a, b) => a + b, 0);
   const net = areaArmA + (xb - xs) * band + areaC;

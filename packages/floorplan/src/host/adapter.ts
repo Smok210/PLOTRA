@@ -7,7 +7,7 @@
  * `BlockFrame` bildet Generator-Koordinaten (Plan, mm) zurück auf gebäudelokale Meter ab.
  */
 import type { FacadeTag, FacadeTagInput, FundingId, GenInput, MixTarget, Polygon, StateId, UnitTypeKey, Vec2 } from '@/model';
-import { GRID_MM, MODEL_SCHEMA_VERSION } from '@/model';
+import { AXIS_GRID_MM, GRID_MM, MODEL_SCHEMA_VERSION } from '@/model';
 import { splitTeilung, teilungToAnchored, type Teilung } from './teilung';
 
 /** Punkt in Metern (gebäudelokal, x Ost, y Nord bei Gebäudedrehung 0). */
@@ -35,6 +35,11 @@ export interface BlockGeometry {
    * daraus {@link GenInput.fixedCores} + {@link GenInput.anchoredDivision}; fehlt sie, sucht der Generator wie bisher frei.
    */
   teilung?: Teilung;
+  /**
+   * Gesetzt von splitObliqueCorners an jedem Teilstück eines Blocks MIT Teilung (auch wenn das Stück weder Kern noch
+   * Feld der Teilung trägt): der Generator erfindet dann nie einen eigenen Kern, das Stück bleibt ungeplant (Dok. 41).
+   */
+  fromTeilung?: true;
 }
 
 /** Engine-Wohnungstypen → Zimmerzahl des Generators (Studio = 1 Zi, n-bed = n+1 Zi). */
@@ -261,8 +266,13 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
     // Dok. 41 Schritt 1c/1d: mit einer Teilung plant der Generator im neuen Pfad (gemeinsamer Querkern, Felder
     // unverändert als Slots). Vergleichslauf 12.11.2026 auf 23 Abschnitten: 8 statt 14 Rückfälle auf die freie Suche,
     // 157 s statt 872 s. ProjectSettings.pipeline = 'legacy' schaltet zurück.
-    if (input.fixedCores?.length && input.anchoredDivision) input.pipeline = project.pipeline ?? 'v2';
+    if (input.anchoredDivision) input.pipeline = project.pipeline ?? 'v2';
     if (input.pipeline === 'v2' && !project.freeFallback) input.noFreeFallback = true;
+  } else if (block.fromTeilung) {
+    // Teilstück eines Blocks mit Teilung ohne eigenen Kern/Feld: nicht frei planen (Dok. 41)
+    input.pipeline = project.pipeline ?? 'v2';
+    input.noFreeFallback = !project.freeFallback;
+    input.anchoredDivision = { fields: [], tolMm: AXIS_GRID_MM };
   }
   return { ok: true, input, frame, outlineM: outer.map((p) => planToBuilding(p, frame)), approximated: oblique };
 }
@@ -342,7 +352,7 @@ export function splitObliqueCorners(block: BlockGeometry, all = false): BlockGeo
   // damit jedes Stück mit fixedCores + anchoredDivision schnell plant (≈1 Skelett statt der freien Suche über 12).
   if (block.teilung) {
     const split = splitTeilung(block.teilung, parts.map((b) => b.centerline));
-    parts.forEach((b, i) => { b.teilung = split[i]; });
+    parts.forEach((b, i) => { b.teilung = split[i]; b.fromTeilung = true; });
   }
   // Teilstücke unter 6 m Länge tragen keinen Grundriss und bleiben frei
   return parts.filter((b) => len(sub(b.centerline[b.centerline.length - 1]!, b.centerline[0]!)) >= 6);

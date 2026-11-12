@@ -304,6 +304,7 @@ const dict: Record<string, string> = {
   "Copy · Paste selection": "Kopiera · Klistra in markering",
   "Copy this key now – it will not be shown again.": "Kopiera nyckeln nu – den visas inte igen.",
   "Core separating wall thickness": "Tjocklek på kärnskiljevägg",
+  "Corner section: floor plans for corners are not supported yet": "Hörnsektion: planlösningar för hörn stöds inte ännu",
   "corner split": "hörna delad",
   "Corten cladding on the tower, a market with stalls on the square…": "Cortenstålfasad på tornet, en marknad med stånd på torget…",
   "Could not copy to clipboard.": "Det gick inte att kopiera till urklipp.",

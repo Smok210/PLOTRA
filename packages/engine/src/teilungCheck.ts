@@ -113,6 +113,11 @@ export function classifyField(i: TeilungCheckInput, field: Teilung['fields'][num
 
 /** Schreibt `fit` an jedes Feld der Teilung, für das eine Messung vorliegt (Gebäudetiefe im gemessenen Bereich). */
 export function annotateTeilungFit(i: TeilungCheckInput): void {
+  if (i.centerline.length === 3) {
+    // Eckabschnitte plant der Grundrissgenerator mit dem Kern der Teilung noch nicht (Messung 12.11.2026: Platte verliert den kurzen Arm, Kern wird verlegt) – ehrliche Ampel statt leerer Ergebnisse
+    for (const f of i.teilung.fields) f.fit = { ok: false, kind: 'Ecke', widthM: 0, depthM: 0, range: null };
+    return;
+  }
   if (i.centerline.length !== 2) return;
   if (!(i.width >= SECTION_ATLAS_WIDTH[0] - 1e-6 && i.width <= SECTION_ATLAS_WIDTH[1] + 1e-6)) return;
   const r2 = (x: number): number => Math.round(x * 100) / 100;

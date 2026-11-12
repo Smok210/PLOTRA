@@ -36,7 +36,7 @@ export interface Block {
   roof?: Roof;
   /** Wohnungsteilung der Engine (Kerne, Felder); `fit` = Machbarkeit nach Messung des Grundrissgenerators */
   teilung?: {
-    fields: { id: string; unitType: string; fit?: { ok: boolean; kind: 'dual' | 'head' | 'L' | 'Ll' | 'single' | 'corner'; widthM: number; depthM: number; range: [number, number] | null } }[];
+    fields: { id: string; unitType: string; fit?: { ok: boolean; kind: 'dual' | 'head' | 'L' | 'Ll' | 'single' | 'corner' | 'Ecke'; widthM: number; depthM: number; range: [number, number] | null } }[];
   };
 }
 
