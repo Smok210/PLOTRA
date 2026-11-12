@@ -215,7 +215,9 @@ function props(p: Partial<MeshProperties> & { type: MeshType; buildingId: string
 const area = (p: Piece) => (p.x1 - p.x0) * (p.y1 - p.y0);
 const EPS = 1e-6;
 /** Minimum contact length between a unit and its core (door + reveal). */
-const DOOR = 1.0;
+// 1,25 statt 1,0 (12.11.2026, Dok. 41): der Grundrissgenerator verlangt für die Wohnungstür mindestens 1,125 m Kontakt
+// zum Podest (Tür + Leibungen); mit 1,0 m blieben Vierspänner mit zwei kleinen Wohnungen vor dem Kern ohne Eingang
+const DOOR = 1.25;
 /** Maximum units per floor that one core can serve with the left/right × front/back arrangement. */
 const UNITS_PER_CORE = 4;
 

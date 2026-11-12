@@ -1,27 +1,50 @@
 import { describe, expect, it } from 'vitest';
-import { teilungInfeasibleFields } from '../src/teilungCheck.js';
-import { atlasRange } from '../src/typologies.js';
+import { sectionFeasible, teilungInfeasibleFields } from '../src/teilungCheck.js';
 
 const box = (u0: number, u1: number, v0: number, v1: number) => [{ x: u0, y: v0 }, { x: u1, y: v0 }, { x: u1, y: v1 }, { x: u0, y: v1 }];
 const teilung = (fields: { unitType: string; rects: { x: number; y: number }[][] }[]) =>
   ({ schema: 'plotra-teilung/1', revision: 1, cores: [], fields: fields.map((f, i) => ({ id: `f${i}`, coreId: '', nominalAreaM2: 0, ...f })), typologyId: 't', variantId: '1' }) as never;
 const base = { centerline: [{ x: 0, y: 0 }, { x: 30, y: 0 }], width: 13, outerWallThickness: 0.5, startGable: false, endGable: false };
 
-describe('teilungInfeasibleFields', () => {
-  it('die Messung kennt für die durchgesteckte 4-Zi-Wohnung bei 13 m Tiefe eine Mindestbreite über 8 m', () => {
-    const r = atlasRange('dual', '3-bed', 13);
-    expect(r).toBeTruthy();
-    expect(r![0]).toBeGreaterThan(8);
+describe('sectionFeasible (Messung auf echten Abschnitten)', () => {
+  it('durchgesteckt: 3 Zi ab 6,25 m, 4 Zi erst um 9,4 m', () => {
+    expect(sectionFeasible('dual', '2-bed', 5.0, 12.3)).toBe(false);
+    expect(sectionFeasible('dual', '2-bed', 7.5, 12.3)).toBe(true);
+    expect(sectionFeasible('dual', '3-bed', 7.5, 12.3)).toBe(false);
+    expect(sectionFeasible('dual', '3-bed', 9.375, 12.3)).toBe(true);
   });
+  it('vor dem Kern (einseitig): 2 Zi ab etwa 8,75 m, 3 Zi erst ab etwa 11,9 m, 4 Zi nie', () => {
+    expect(sectionFeasible('single', '1-bed', 6.875, 6.3)).toBe(false);
+    expect(sectionFeasible('single', '1-bed', 9.375, 6.3)).toBe(true);
+    expect(sectionFeasible('single', '2-bed', 9.375, 6.3)).toBe(false);
+    expect(sectionFeasible('single', '2-bed', 12.5, 6.3)).toBe(true);
+    expect(sectionFeasible('single', '3-bed', 12.5, 6.3)).toBe(false);
+  });
+  it('L-Feld am Kern: 3 Zi ab 7,5 m, 4 Zi bis 10 m nicht', () => {
+    expect(sectionFeasible('L', '2-bed', 5.0, 12.3)).toBe(false);
+    expect(sectionFeasible('L', '2-bed', 8.75, 12.3)).toBe(true);
+    expect(sectionFeasible('L', '3-bed', 8.75, 12.3)).toBe(false);
+  });
+  it('unbekannte Zelle oder Tiefe: undefined', () => {
+    expect(sectionFeasible('dual', '2-bed', 40, 12.3)).toBeUndefined();
+    expect(sectionFeasible('dual', '2-bed', 7.5, 20)).toBeUndefined();
+  });
+});
+
+describe('teilungInfeasibleFields', () => {
   it('zählt eine zu schmale durchgesteckte 4-Zi-Wohnung, nicht die passende', () => {
     expect(teilungInfeasibleFields({ ...base, teilung: teilung([{ unitType: '3-bed', rects: [box(10, 16.5, -6, 6)] }]) })).toBe(1);
-    expect(teilungInfeasibleFields({ ...base, teilung: teilung([{ unitType: '3-bed', rects: [box(10, 20, -6, 6)] }]) })).toBe(0);
+    expect(teilungInfeasibleFields({ ...base, teilung: teilung([{ unitType: '3-bed', rects: [box(10, 19.375, -6, 6)] }]) })).toBe(0);
   });
-  it('prüft L-Felder und Wohnungen vor dem Kern nicht', () => {
-    expect(teilungInfeasibleFields({ ...base, teilung: teilung([{ unitType: '3-bed', rects: [box(10, 13, -6, 6), box(13, 16, -6, 0)] }]) })).toBe(0);
-    expect(teilungInfeasibleFields({ ...base, teilung: teilung([{ unitType: '3-bed', rects: [box(10, 16, -6, 0)] }]) })).toBe(0);
+  it('prüft jetzt auch Wohnungen vor dem Kern und L-Felder', () => {
+    expect(teilungInfeasibleFields({ ...base, teilung: teilung([{ unitType: '3-bed', rects: [box(10, 22, 0, 6)] }]) })).toBe(1);
+    expect(teilungInfeasibleFields({ ...base, teilung: teilung([{ unitType: '1-bed', rects: [box(10, 19.375, 0, 6)] }]) })).toBe(0);
+    expect(teilungInfeasibleFields({ ...base, teilung: teilung([{ unitType: '3-bed', rects: [box(10, 13, -6, 6), box(13, 18.75, -6, 0)] }]) })).toBe(1);
   });
   it('prüft nur gerade Blöcke', () => {
     expect(teilungInfeasibleFields({ ...base, centerline: [{ x: 0, y: 0 }, { x: 15, y: 0 }, { x: 15, y: 15 }], teilung: teilung([{ unitType: '3-bed', rects: [box(10, 16.5, -6, 6)] }]) })).toBe(0);
+  });
+  it('außerhalb der gemessenen Gebäudetiefe: nur durchgesteckte Felder nach der älteren Messung', () => {
+    expect(teilungInfeasibleFields({ ...base, width: 16, teilung: teilung([{ unitType: '3-bed', rects: [box(10, 22, 0, 6)] }]) })).toBe(0);
   });
 });
