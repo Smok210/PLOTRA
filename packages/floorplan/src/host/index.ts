@@ -83,8 +83,12 @@ export { teilungToAnchored, buildingToPlan, type Teilung, type TeilungCore, type
 export { variantToDTO, resultToDTO, combinePlans, FLOORPLAN_DTO_SCHEMA, type FloorPlanDTO, type FloorPlanVariantDTO, type FloorPlanUnitDTO, type FloorPlanRoomDTO, type FloorPlanDoorDTO, type FloorPlanWindowDTO, type FloorPlanFindingDTO } from './dto';
 
 const PACKAGE_VERSION = '0.1.0';
-/** bei jeder Änderung am Inhalt des FloorPlanDTO oder am Ergebnis des Generators erhöhen (Cache-Schlüssel) */
-const DTO_REVISION = 5;
+/**
+ * Bei jeder Änderung am Inhalt des FloorPlanDTO ODER am Ergebnis/Verhalten des Generators erhöhen – sonst liefert der
+ * Server (floorplan_cache) alte Pläne weiter, weil generatorVersion unverändert bleibt (reine Code-Änderungen fließen
+ * NICHT in den Regel-/Landesdaten-Hash ein). 6 = Eck-Fix (fast-quadratische Stücke → Riegel statt Punkthaus), 12.11.2026.
+ */
+const DTO_REVISION = 6;
 let VERSION: string | null = null;
 /**
  * Stand des Generators für Cache-Schlüssel: Paketversion + Hash der Regel- und Landesdaten. Ändert sich bei jeder
