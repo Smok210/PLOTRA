@@ -26,7 +26,7 @@ import {
 import { cmpStr, fireWallCuts, fmtM, fmtM2, hashHex, lArms, makeId, mm, plateAxisLength, rejection, roomSizeM2, roundScore, trace } from '@/core';
 import { bboxOf, overlapsAny, polygonBBox, rectsUnionArea, sharedSegment, toLocal } from '@/geom';
 import { buildLayout, entryContact, lgDeepMidTypeOk, type FloorLayout, type SlotSpec, type Step } from './layout';
-import { facadesOnRectSide, wallHalfOf } from './plate';
+import { facadeInnerLine, facadesOnRectSide, wallHalfOf } from './plate';
 import { PRECHECK_KNET } from './precheck';
 import { mixShares, rectInArm, roomsOf, segInterval, sideOfSegment, sortRects, sumArea, unitBand, type ArmFrame, type UnitBand } from './util';
 
@@ -822,6 +822,41 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
     }
     return best;
   };
+  // Eckkern im Gelenk (fester Kern der Teilung): Kanten, die an einer Fassade enden, rasten auf deren Innenlinie (vor der
+  // Kernlinie – der feste Kern liegt 150 mm vor der Fassade, die Wohnung reicht bis zur Fassade); die Kacheln einer L-Wohnung
+  // schließen Lücken bis FIELD_SNAP_MM (die Engine lässt zwischen Kernkante und Außenwand einen Wandstreifen)
+  const jointCore = sk.cores.some((c) => c.position === 'joint' && c.fixed);
+  const facadeLines = jointCore ? plate.facades.map((f) => facadeInnerLine(f, half)) : [];
+  const snapEdge = (v: number, lines: readonly number[], axis: 'x' | 'y', lo: Mm, hi: Mm): Mm => {
+    if (jointCore) {
+      let best: Mm | null = null;
+      let dist = FIELD_SNAP_MM + 1;
+      for (const l of facadeLines) {
+        if (l.horizontal !== (axis === 'y')) continue;
+        if (Math.min(l.hi, hi) - Math.max(l.lo, lo) <= 0) continue;
+        const d = Math.abs(l.at - v);
+        if (d < dist) {
+          dist = d;
+          best = l.at;
+        }
+      }
+      if (best !== null) return best;
+    }
+    return snapTo(v, lines);
+  };
+  const closeTileGaps = (rs: Rect[]): Rect[] => {
+    const out = rs.map((r) => ({ ...r }));
+    for (let i = 0; i < out.length; i++) {
+      for (let j = 0; j < out.length; j++) {
+        if (i === j) continue;
+        const a = out[i] as Rect;
+        const b = out[j] as Rect;
+        if (Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 0 && b.y0 > a.y1 && b.y0 - a.y1 <= FIELD_SNAP_MM) a.y1 = b.y0;
+        else if (Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 0 && b.x0 > a.x1 && b.x0 - a.x1 <= FIELD_SNAP_MM) a.x1 = b.x0;
+      }
+    }
+    return out;
+  };
   const frameOf = (r: Rect): number => {
     const cx = (r.x0 + r.x1) / 2;
     const cy = (r.y0 + r.y1) / 2;
@@ -844,7 +879,10 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
   for (let i = 0; i < division.fields.length; i++) {
     const field = division.fields[i] as AnchoredDivision['fields'][number];
     const tiles = (field.rects?.length ? field.rects : [field.rect]).map((p) => polygonBBox(toLocal(p, plate.frameRotationDeg, plate.frameOrigin)));
-    let rects: Rect[] = tiles.map((t) => ({ x0: snapTo(t.x0, xs), y0: snapTo(t.y0, ys), x1: snapTo(t.x1, xs), y1: snapTo(t.y1, ys) })).filter((r) => r.x1 > r.x0 && r.y1 > r.y0);
+    let rects: Rect[] = tiles.map((t) => ({
+      x0: snapEdge(t.x0, xs, 'x', t.y0, t.y1), y0: snapEdge(t.y0, ys, 'y', t.x0, t.x1), x1: snapEdge(t.x1, xs, 'x', t.y0, t.y1), y1: snapEdge(t.y1, ys, 'y', t.x0, t.x1),
+    })).filter((r) => r.x1 > r.x0 && r.y1 > r.y0);
+    if (jointCore) rects = closeTileGaps(rects);
     for (const c of coreRects) rects = rects.flatMap((r) => rectMinus(r, c));
     rects = mergeRects(rects).filter((r) => r.x1 - r.x0 >= FIELD_MIN_PIECE_MM && r.y1 - r.y0 >= FIELD_MIN_PIECE_MM);
     if (!rects.length) return fail(`Feld ${i + 1} liegt vollständig im Kern`);

@@ -11,7 +11,7 @@ import { cmpStr, fmtM, fmtM2, fmtNum, mm, resolveProjectOptions, roundScore, toM
 import { areaMm2, polygonArea } from '@/geom';
 import { buildCoreBaustein, liftPlannedFor, liftRequiredFor, topFloorFFL } from './coreBaustein';
 import { floorFinding } from './findings';
-import { typologyRestriction } from './plate';
+import { fixedJointCore, typologyRestriction } from './plate';
 import { capFor, mixMeanMin, mixMeanTarget, mixShares, unitBand, roomsOf, minUnitWidth } from './util';
 
 /** Default WoFlV / axis-area ratios per typology (architektur-generator §4.5, §4.20: 143 m² axis ≈ 115 m² WoFlV). */
@@ -255,6 +255,15 @@ export function precheck(plate: PlateContext, input: GenInput, P: ProfileView): 
       }
     }
   }
+  // Eckabschnitt der Teilung (v2): beide Arme sind kurze Schenkel, die Wohnungen liegen im L um den festen Kern im Gelenk –
+  // die Schätzung kommt aus den Feldern der Teilung (Wohnungen je Kern), nicht aus den Tiefen der Schenkel
+  const fj = fixedJointCore(plate, input);
+  if (fj && (!restrict || restrict.has(fj.typology))) {
+    const c = fj.core.rect;
+    const area = Math.max(0, polygonArea(plate.innerLocal) - (c.x1 - c.x0) * (c.y1 - c.y0)) / 1e6;
+    const mean = roundScore((area * PRECHECK_KNET[fj.typology]) / fj.units);
+    estimates.push({ typology: fj.typology, armId: (plate.arms[0] as Arm).id, cores: 1, unitsPerFloor: fj.units, meanUnitWoFlV: Math.round(mean * 10) / 10, capsExceeded: capMax !== null && mean > capMax * (1 + tol) });
+  }
   if (plate.shapeClass === 'point' && (!restrict || restrict.has('Punkthaus'))) {
     const area = Math.max(0, polygonArea(plate.innerLocal) - ptCore.w * ptCore.d) / 1e6;
     const mean = roundScore((area * PRECHECK_KNET.Punkthaus) / 4);
@@ -303,14 +312,18 @@ export function precheck(plate: PlateContext, input: GenInput, P: ProfileView): 
 
   // --- D-11 Σ min WoFlV ≤ 0,95 · NUF ---------------------------------------------------------------------------------
   if (anyTypology) {
-    const feasible = estimates.filter((e) => e.unitsPerFloor * meanMin <= 0.95 * nuf);
+    // Eckabschnitt der Teilung (v2): die Wohnungen stehen mit ihren Typen fest – Σ min WoFlV je Feld statt Mix-Mittel · Anzahl
+    const fixedMin = fj ? (input.anchoredDivision as NonNullable<GenInput['anchoredDivision']>).fields.reduce((a, f) => a + unitBand(f.unitType, P, input.mix).band[0], 0) : null;
+    const isFixed = (e: TypologyEstimate): boolean => fixedMin !== null && e.armId === (plate.arms[0] as Arm).id && e.unitsPerFloor === fj?.units && e.typology === fj.typology;
+    const minSum = (e: TypologyEstimate): number => (isFixed(e) ? (fixedMin as number) : e.unitsPerFloor * meanMin);
+    const feasible = estimates.filter((e) => minSum(e) <= 0.95 * nuf);
     if (!feasible.length) {
       const e = [...estimates].sort((x, y) => x.unitsPerFloor - y.unitsPerFloor || cmpStr(x.typology, y.typology))[0] as TypologyEstimate;
       fatal.push(
         floorFinding(P, 'D-11', {
           status: 'fail',
-          message_de: `Wohnungen passen nicht: ${e.unitsPerFloor} WE × min. ${fmtM2(meanMin, 0)} = ${fmtM2(e.unitsPerFloor * meanMin, 0)} > 0,95 · NUF ${fmtM2(nuf, 0)}.`,
-          measured: Math.round(e.unitsPerFloor * meanMin * 10) / 10,
+          message_de: `Wohnungen passen nicht: ${e.unitsPerFloor} WE × min. ${fmtM2(isFixed(e) ? minSum(e) / e.unitsPerFloor : meanMin, 0)} = ${fmtM2(minSum(e), 0)} > 0,95 · NUF ${fmtM2(nuf, 0)}.`,
+          measured: Math.round(minSum(e) * 10) / 10,
           required: Math.round(0.95 * nuf * 10) / 10,
           unit: 'm2',
           idSuffix: 'precheck',

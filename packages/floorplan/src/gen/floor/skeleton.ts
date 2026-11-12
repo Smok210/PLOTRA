@@ -18,7 +18,7 @@ import { floorGraphTemplate } from '@/graph';
 import { buildCoreBaustein, coreKindsFor } from './coreBaustein';
 import { applicableProductions, typologyMixBonus, type FloorGuardCtx, type FloorProduction } from './floorGrammar';
 import { LG_CORE_DAY_COL_MM, LG_DEEP_MID3_MAX_MM, LG_DEEP_MID3_MIN_MM, LG_DEEP_MID_MAX_MM, LG_DEEP_MID_MIN_MM, LG_END_BODY_MM, MG_CORE_MAX_DEPTH_MM, MG_CORRIDOR_MM, MG_ENTRY_MAX_MM, MG_GANG_END_MM, MG_NORTH_MIN_MM, MG_SOUTH_MIN_MM, MIN_PIECE_MM, Z4_FLAP_MAX_MM } from './layout';
-import { LG_DEEP_FROM_M, facadesOnRectSide, typologyRestriction, wallHalfOf } from './plate';
+import { LG_DEEP_FROM_M, facadesOnRectSide, fixedJointCore, typologyRestriction, wallHalfOf } from './plate';
 import { MAX_UNIT_WIDTH_MM, PRECHECK_KNET, VORBEMESSUNG_MAX_UNIT_M2, VORBEMESSUNG_TOL } from './precheck';
 import {
   armFrame, armRect, boxSideOf, capFor, effectiveArm, galleryWidth, isNorthish, minUnitWidth, mixMeanTarget, mixShares, rectInArm, roomsOf,
@@ -932,6 +932,76 @@ function cornerCoreSkeletons(env: ArmEnv): Skeleton[] {
   return out;
 }
 
+/** Largest deviation between the Baustein and the fixed core rectangle that is still adapted (landing depth / width) [ANNAHME]. */
+const FIXED_CORE_ADAPT_MM = 250;
+
+/**
+ * Eckabschnitt der Baukörper-Engine (pipeline 'v2'): EIN Skelett, das den festen Kern im Gelenk unverändert lässt.
+ * Kernart `stairQuer+lift` (Kernmaß ≤ 6 m), sonst `stairEck+lift` (needsFacade false); die Transformation legt das
+ * Baustein-Rechteck exakt auf das feste Rechteck (Treppe zur näheren Gelenkkante, Podest zur Gegenseite; weicht das Maß
+ * der Teilung um ≤ {@link FIXED_CORE_ADAPT_MM} vom Baustein ab, nimmt das Podest den Unterschied auf). Als Erschließungsfläche
+ * (LANDING) gilt die GANZE Kernfläche: die Eckwohnungen berühren den Kern auf verschiedenen Seiten (Vorgabe des Architekten:
+ * Eckkern mit Türen auf mehreren Seiten). Das Gelenk wird dem ersten Besitzer-Arm zugeschlagen, beide Arme tragen die
+ * Typologie nach Wohnungen je Kern. Keine A-16-Verlegung.
+ */
+function fixedJointCoreSkeleton(env: ArmEnv): Skeleton | null {
+  const { plate, pre, P, input, rejections } = env;
+  const fj = fixedJointCore(plate, input);
+  if (!fj) return null;
+  const R = fj.core.rect;
+  const rw = R.x1 - R.x0;
+  const rh = R.y1 - R.y0;
+  const kind: CoreKind = Math.max(rw, rh) > 6000 ? 'stairEck+lift' : 'stairQuer+lift';
+  const cb0 = buildCoreBaustein(kind, P, input.building, input.mode, pre.liftPlanned ?? pre.liftRequired);
+  // orientation: Baustein width along x ('y' facing, box side N/S) or along y ('x' facing, box side E/W)
+  const devY = Math.max(Math.abs(cb0.w - rw), Math.abs(cb0.d - rh));
+  const devX = Math.max(Math.abs(cb0.d - rw), Math.abs(cb0.w - rh));
+  const facing: 'x' | 'y' = devY <= devX ? 'y' : 'x';
+  const dev = Math.min(devY, devX);
+  const key0 = `fixedJoint|${kind}`;
+  if (dev > FIXED_CORE_ADAPT_MM) {
+    rejections.push(rejection('skeleton', key0, 'A-16', `Fester Eckkern ${fmtM(rw)} × ${fmtM(rh)} passt nicht zur Kernart ${kind} (${fmtM(cb0.w)} × ${fmtM(cb0.d)}) – nicht als Eckkern übernommen`, { measured: toM(dev), required: toM(FIXED_CORE_ADAPT_MM) }));
+    return null;
+  }
+  // the Baustein takes over the deviation in w (stair and lift fixed, landing wider) and d (landing deeper/shallower)
+  const w = facing === 'y' ? rw : rh;
+  const d = facing === 'y' ? rh : rw;
+  const cb: CoreBaustein = w === cb0.w && d === cb0.d ? cb0 : {
+    ...cb0,
+    id: makeId('cb', kind, w, d),
+    w,
+    d,
+    landing: rect(cb0.landing.x0, cb0.landing.y0, w, d),
+    stair: rect(cb0.stair.x0, cb0.stair.y0, cb0.stair.x1 === cb0.w ? w : cb0.stair.x1, cb0.stair.y1),
+  };
+  const J = fj.joint.rect;
+  const side: 'N' | 'S' | 'E' | 'W' = facing === 'y' ? (J.y1 - R.y1 <= R.y0 - J.y0 ? 'N' : 'S') : (J.x1 - R.x1 <= R.x0 - J.x0 ? 'E' : 'W');
+  const t = coreTransform(cb, R, side);
+  const rectL = applyD4Rect(t, rect(0, 0, cb.w, cb.d));
+  if (!rectEquals(rectL, R)) throw new RangeError('Fester Eckkern: Kerntransformation inkonsistent');
+  const owner = jointOwners(plate, fj.joint)[0];
+  if (!owner) {
+    rejections.push(rejection('skeleton', key0, 'A-10', `Gelenk ${fj.joint.id} lässt sich keinem Arm zuordnen – nicht geplant`));
+    return null;
+  }
+  const effId = `${owner}+${fj.joint.id}`;
+  const other = (plate.arms.find((a) => a.id !== owner) as Arm).id;
+  const keyPart = `${fj.typology}|fixedJoint|${kind}|${fj.units}`;
+  const mk = (armId: Id): ArmOption => ({
+    armId, typology: fj.typology, cores: [], behind: 'none', side: 'lo', gallery: false, score: 0.7, unitsPerCore: [], keyPart,
+    trace: [],
+  });
+  const draft: CornerCoreDraft = {
+    placement: { armId: null, baustein: cb, transform: t, rect: rectL, landing: applyD4Rect(t, cb.landing), position: 'joint', fixed: true },
+    units: fj.units,
+    keyPart: `fixedJoint:${kind}@${side}`,
+    trace: [trace('skeleton', 'CORNER_CORE', `Fester Eckkern ${kind} (${fmtM(rw)} × ${fmtM(rh)}) im Gelenk ${fj.joint.id} unverändert übernommen, Treppe zur ${side}-Seite; ${fj.units} Wohnungen der Teilung berühren die ganze Kernfläche (${fj.typology})`, ['A-16', 'A-10'], { joint: fj.joint.id })],
+  };
+  const sk = buildSkeleton(plate, P, [mk(effId), mk(other)], [trace('skeleton', 'JOINT_ROLE', `${fj.joint.id} → ${owner}: Gelenk mit festem Eckkern der Teilung`, ['A-10'], { joint: fj.joint.id, arm: owner })], draft);
+  // the whole core is the circulation space of the fields (doors on several core sides)
+  return { ...sk, circulation: sk.circulation.map((c) => (c.kind === 'LANDING' && c.coreId === sk.cores[0]?.id ? { ...c, rect: { ...R } } : c)) };
+}
+
 /** Arm options per arm on plates with several Eckkerne (bounded product) [ANNAHME]. */
 const MULTI_CORNER_ARM_OPTIONS = 2;
 /** Eckkern skeletons of a multi-corner plate kept at most (job order and budget) [ANNAHME]. */
@@ -1179,6 +1249,9 @@ export function enumerateSkeletons(plate: PlateContext, pre: PrecheckResult, P: 
     rejections.push(rejection('skeleton', 'precheck', pre.fatal[0]?.ruleId ?? 'PRECHECK', 'Vorprüfung nicht bestanden – keine Skelette erzeugt'));
     return { skeletons: [], rejections };
   }
+  // Eckabschnitt der Teilung (v2): genau ein Skelett mit dem festen Kern im Gelenk, unverändert (keine A-16-Verlegung)
+  const fixedJoint = fixedJointCoreSkeleton({ plate, pre, P, input, rejections });
+  if (fixedJoint) return { skeletons: [fixedJoint], rejections };
   let all: Skeleton[] = [];
   if (plate.shapeClass === 'point') {
     all = punkthausSkeletons(plate, pre, P, input, rejections);

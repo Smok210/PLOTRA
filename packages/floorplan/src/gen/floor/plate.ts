@@ -294,7 +294,10 @@ export function analysePlate(input: GenInput, P: ProfileView): PlateContext {
   const half = Math.round(wall / 2);
   let inner = insetRectilinear(work, wall);
   // fringe pruning: unownable joint cells (staircase of angled edges, small bumps) would block every skeleton
-  const pre0 = inner.outer.length >= 4 ? decomposeArms(inner, 1.5) : null;
+  // Eckabschnitt (v2, fester Kern der Teilung): a squat L (corner square + short leg) splits into two arms + joint
+  // instead of losing its short leg (decomposeArms, second pass); other inputs keep the single pass
+  const relaxedArms = input.pipeline === 'v2' && (input.fixedCores?.length ?? 0) === 1;
+  const pre0 = inner.outer.length >= 4 ? decomposeArms(inner, 1.5, relaxedArms) : null;
   const blocked = pre0 !== null && (pre0.arms.length
     ? pre0.joints.some((j) => areaMm2(j) >= NOISE_JOINT_MM2 && !jointOwnable(j, pre0.arms))
     : !(inner.outer.length === 4 && areaMm2(polygonBBox(inner)) === polygonArea(inner)));
@@ -317,7 +320,7 @@ export function analysePlate(input: GenInput, P: ProfileView): PlateContext {
   const facades = facadeEdges(work, localRaw, input, rotDeg, half, P);
 
   // arms and joints
-  const dec = inner.outer.length >= 4 ? decomposeArms(inner, 1.5) : { arms: [] as Rect[], joints: [] as Rect[] };
+  const dec = inner.outer.length >= 4 ? decomposeArms(inner, 1.5, relaxedArms) : { arms: [] as Rect[], joints: [] as Rect[] };
   let armRects = dec.arms;
   let jointRects = dec.joints;
   const innerBB = inner.outer.length ? polygonBBox(inner) : rect(0, 0, 0, 0);
@@ -450,6 +453,32 @@ export function analysePlate(input: GenInput, P: ProfileView): PlateContext {
     fixedShaftsLocal,
     warnings,
   };
+}
+
+/**
+ * Eckabschnitt der Baukörper-Engine (v2): L-Platte aus zwei Armen und einem Gelenk (Eckquadrat), ein fester Kern der
+ * Teilung, dessen Schwerpunkt im Gelenk liegt. Der Kern bleibt dann unverändert an seiner Stelle (kein A-16-Verlegen), die
+ * Felder der Teilung tragen die Wohnungen. Wohnungen je Kern: 3 → Dreispänner, 4 → Vierspänner, sonst Zweispänner.
+ */
+export interface FixedJointCore {
+  joint: JointCell;
+  core: { id: Id; rect: Rect };
+  /** Wohnungen der Teilung */
+  units: number;
+  typology: Typology;
+}
+
+export function fixedJointCore(plate: PlateContext, input: Pick<GenInput, 'pipeline' | 'anchoredDivision'>): FixedJointCore | null {
+  if (input.pipeline !== 'v2' || !input.anchoredDivision?.fields.length) return null;
+  if (!plate.isRectilinear || plate.shapeClass !== 'L' || plate.arms.length !== 2 || plate.joints.length !== 1 || plate.fixedCoresLocal.length !== 1) return null;
+  const joint = plate.joints[0] as JointCell;
+  const core = plate.fixedCoresLocal[0] as { id: Id; rect: Rect };
+  const cx = (core.rect.x0 + core.rect.x1) / 2;
+  const cy = (core.rect.y0 + core.rect.y1) / 2;
+  const j = joint.rect;
+  if (!(cx > j.x0 && cx < j.x1 && cy > j.y0 && cy < j.y1)) return null;
+  const units = input.anchoredDivision.fields.length;
+  return { joint, core, units, typology: units === 3 ? 'Dreispaenner' : units === 4 ? 'Vierspaenner' : 'Zweispaenner' };
 }
 
 /** Half outer wall used by facade line matching (exported for context/skeleton). */

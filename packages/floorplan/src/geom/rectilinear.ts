@@ -111,41 +111,32 @@ export function maxRectDecomposition(p: Polygon): Rect[] {
  * if at least a third of their area is still uncovered. Cells covered by ≥ 2 chosen arms, and cells covered by
  * none, become joints. Arms are returned as their exclusive pieces. arms ∪ joints = polygon, no overlap.
  * Shapes without any arm (e.g. Punkthaus squares) return arms = [] and the whole plate as joints.
+ *
+ * Second pass (only with `secondPass = true`; Eckabschnitt, 12.11.2026): if the first pass leaves cells uncovered that hold a rectangle with a short
+ * side ≥ {@link SECOND_PASS_MIN_SIDE_MM} and make up ≥ {@link SECOND_PASS_MIN_MM2} together (the short leg of an L behind
+ * the corner square: ≈ 4,9 × 12,3 m, its maximal rectangles are squat), the candidates are taken again with aspect ≥ 1
+ * and at least {@link SECOND_PASS_FRESH_SHARE} of their area fresh – the corner square becomes the joint of two arms.
+ * The result is only used if it has ≥ 2 arms and more than the first pass (a single squat rectangle never changes).
  * TODO(arch §4.2): T/U-specific roles and bump filtering are refined by gen/floor (A4).
  */
-export function decomposeArms(p: Polygon, minArmRatio = 1.5): { arms: Rect[]; joints: Rect[] } {
+export function decomposeArms(p: Polygon, minArmRatio = 1.5, secondPass = false): { arms: Rect[]; joints: Rect[] } {
   assertRectilinear(p, 'decomposeArms');
   const g = gridFromPolygon(p);
-  const cands = maximalCellRects(g)
-    .filter((c) => aspect(toRect(g, c)) >= minArmRatio)
-    .sort((a, b) => {
-      const ra = toRect(g, a);
-      const rb = toRect(g, b);
-      return areaMm2(rb) - areaMm2(ra) || ra.y0 - rb.y0 || ra.x0 - rb.x0;
-    });
-  const cover = new Uint16Array(g.nx * g.ny);
-  const owner = new Int32Array(g.nx * g.ny).fill(-1);
-  const chosen: CellRect[] = [];
   const cellArea = (i: number, j: number) => ((g.xs[i + 1] as number) - (g.xs[i] as number)) * ((g.ys[j + 1] as number) - (g.ys[j] as number));
-  for (const c of cands) {
-    let total = 0;
-    let fresh = 0;
-    for (let j = c.j0; j < c.j1; j++)
-      for (let i = c.i0; i < c.i1; i++) {
-        const a = cellArea(i, j);
-        total += a;
-        if (!cover[j * g.nx + i]) fresh += a;
-      }
-    if (fresh * 3 < total) continue;
-    const k = chosen.length;
-    chosen.push(c);
-    for (let j = c.j0; j < c.j1; j++)
-      for (let i = c.i0; i < c.i1; i++) {
-        const q = j * g.nx + i;
-        cover[q] = (cover[q] as number) + 1;
-        owner[q] = k;
-      }
+  const all = maximalCellRects(g);
+  const first = takeArms(g, all.filter((c) => aspect(toRect(g, c)) >= minArmRatio), 3, cellArea);
+  let pick = first;
+  const open: CellGrid = { ...g, occ: g.occ.map((v, q) => (v && !first.cover[q] ? 1 : 0)) };
+  let openArea = 0;
+  for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) if (open.occ[j * g.nx + i]) openArea += cellArea(i, j);
+  if (secondPass && openArea >= SECOND_PASS_MIN_MM2) {
+    const widest = maximalCellRects(open).reduce((m, c) => Math.max(m, Math.min(toRect(g, c).x1 - toRect(g, c).x0, toRect(g, c).y1 - toRect(g, c).y0)), 0);
+    if (widest >= SECOND_PASS_MIN_SIDE_MM) {
+      const second = takeArms(g, all, 1 / SECOND_PASS_FRESH_SHARE, cellArea);
+      if (second.chosen.length >= 2 && second.chosen.length > first.chosen.length) pick = second;
+    }
   }
+  const { chosen, cover, owner } = pick;
   const arms: Rect[] = [];
   for (let k = 0; k < chosen.length; k++) {
     const sub: CellGrid = { ...g, occ: g.occ.map((v, q) => (v && cover[q] === 1 && owner[q] === k ? 1 : 0)) };
@@ -155,4 +146,43 @@ export function decomposeArms(p: Polygon, minArmRatio = 1.5): { arms: Rect[]; jo
   const joints = gridToRects(jointGrid);
   const byPos = (a: Rect, b: Rect) => a.y0 - b.y0 || a.x0 - b.x0;
   return { arms: arms.sort((a, b) => areaMm2(b) - areaMm2(a) || byPos(a, b)), joints: joints.sort(byPos) };
+}
+
+/** Second pass of {@link decomposeArms}: uncovered cells together at least this large [mm²] (20 m²). */
+const SECOND_PASS_MIN_MM2 = 20_000_000;
+/** Second pass: the uncovered cells hold a rectangle with a short side of at least this [mm] (3 m). */
+const SECOND_PASS_MIN_SIDE_MM = 3000;
+/** Second pass: least fresh share of a candidate's area. */
+const SECOND_PASS_FRESH_SHARE = 0.25;
+
+/** Greedy arm choice (area desc): a candidate is taken if fresh · freshDiv ≥ total, i.e. fresh ≥ total / freshDiv. */
+function takeArms(g: CellGrid, cands0: CellRect[], freshDiv: number, cellArea: (i: number, j: number) => number): { chosen: CellRect[]; cover: Uint16Array; owner: Int32Array } {
+  const cands = [...cands0].sort((a, b) => {
+    const ra = toRect(g, a);
+    const rb = toRect(g, b);
+    return areaMm2(rb) - areaMm2(ra) || ra.y0 - rb.y0 || ra.x0 - rb.x0;
+  });
+  const cover = new Uint16Array(g.nx * g.ny);
+  const owner = new Int32Array(g.nx * g.ny).fill(-1);
+  const chosen: CellRect[] = [];
+  for (const c of cands) {
+    let total = 0;
+    let fresh = 0;
+    for (let j = c.j0; j < c.j1; j++)
+      for (let i = c.i0; i < c.i1; i++) {
+        const a = cellArea(i, j);
+        total += a;
+        if (!cover[j * g.nx + i]) fresh += a;
+      }
+    if (fresh * freshDiv < total) continue;
+    const k = chosen.length;
+    chosen.push(c);
+    for (let j = c.j0; j < c.j1; j++)
+      for (let i = c.i0; i < c.i1; i++) {
+        const q = j * g.nx + i;
+        cover[q] = (cover[q] as number) + 1;
+        owner[q] = k;
+      }
+  }
+  return { chosen, cover, owner };
 }
