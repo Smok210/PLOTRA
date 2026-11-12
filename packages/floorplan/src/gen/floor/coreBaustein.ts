@@ -89,18 +89,34 @@ function liftShaft(P: ProfileView): { w: Mm; d: Mm; car: [Mm, Mm] } {
  * Querliegender Kern (Büro-Vorgabe 12.11.2026, 42_kern_quer_vorgabe.png): Aufzug neben der zweiläufigen Treppe, Podest
  * über die ganze Breite. Maße der Zeichnung in mm; alles Weitere (Laufbreite mindestens nach Bauordnung, Steigungen,
  * Wandstärke, Treppenauge) kommt wie bei den anderen Kernarten aus dem Profil. Gemeinsamer Kern von Baukörper-Engine
- * und Grundrissgenerator (Dok. 41, Schritt 1c).
+ * und Grundrissgenerator (Dok. 41, Schritt 1c). Aufzugsgröße nach Baurecht: siehe querLift.
  */
 export const CORE_QUER = {
   /** Laufbreite der Treppe */
   flightWidth: 1200,
-  /** Aufzugsschacht innen: Breite (an der Fassade) × Tiefe */
+  /** Aufzugsschacht innen, Aufzug für Krankentragen (Kabine 1,10 × 2,10 m): Breite (an der Fassade) × Tiefe */
   liftInner: [1700, 2600] as const,
+  /** Aufzugsschacht innen, barrierefreier Aufzug (Kabine 1,10 × 1,40 m) – wo das Baurecht keinen Aufzug fordert */
+  liftInnerSmall: [1700, 1900] as const,
   /** Installationsschacht hinter dem Aufzug, Tiefe innen (Zeichnung 0,62 m, auf das Raster gerundet) */
   installShaft: 625,
   /** freie Podesttiefe vor Aufzug und Treppe */
   landingClear: 1750,
+  /** Eckkern: Breite der Treppenzone innen (dreiläufige Treppe, 42_kern_eck_fuenfspaenner.png) */
+  eckStairZone: 4300,
+  /** Längskern: Installationsschacht neben dem Aufzug, Breite innen (Zeichnung 0,65 m: Rest der Kernbreite) */
 } as const;
+
+/**
+ * Aufzug der Büro-Kerne (Quer, Längs, Eck): Krankentragen-Maß nur, wo das Baurecht einen Aufzug fordert
+ * (law.elevator.requiredAbove) und das Profil dafür das Krankentragen-Maß verlangt; sonst der barrierefreie Aufzug.
+ */
+export function querLift(P: ProfileView, b: BuildingParams): { inner: readonly [Mm, Mm]; car: [Mm, Mm]; stretcher: boolean } {
+  const car = P.get('law.elevator.car');
+  const stretcher = liftRequiredFor(P, b) && car.mandatoryLiftUsesStretcherSize !== false;
+  const c = stretcher ? car.stretcher : car.wheelchair;
+  return { inner: stretcher ? CORE_QUER.liftInner : CORE_QUER.liftInnerSmall, car: [mm(c[0]), mm(c[1])], stretcher };
+}
 
 /** Top floor FFL (m) per BuildingParams default (storeys − 1) · storeyHeight. */
 export function topFloorFFL(b: BuildingParams): Mm {
@@ -123,14 +139,14 @@ export function liftPlannedFor(P: ProfileView, b: BuildingParams, liftFromStorey
 export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingParams, mode: Mode, liftPlanned = liftRequiredFor(P, b)): CoreBaustein {
   const st = stairDims(P, b.storeyHeight);
   const fw = st.flightWidth;
-  const needLift = kind === 'liftOutside' || kind === 'stair2+lift' || kind === 'stair2+liftInEye' || kind === 'stair2+liftOpposite' || kind === 'stairQuer+lift' || kind === 'stairLaubengang+liftOutside' || ((kind === 'stairLaubengang' || kind === 'stairPunkthaus' || kind === 'stairOutside1') && liftPlanned);
+  const needLift = kind === 'liftOutside' || kind === 'stair2+lift' || kind === 'stair2+liftInEye' || kind === 'stair2+liftOpposite' || kind === 'stairQuer+lift' || kind === 'stairLaengs+lift' || kind === 'stairEck+lift' || kind === 'stairLaubengang+liftOutside' || ((kind === 'stairLaubengang' || kind === 'stairPunkthaus' || kind === 'stairOutside1') && liftPlanned);
   const lift = needLift ? liftShaft(P) : null;
   let w: Mm;
   let d: Mm;
   let stair = rect(0, 0, st.stairW, st.stairD);
   let liftR: ReturnType<typeof rect> | undefined;
   let landing: ReturnType<typeof rect>;
-  let quer: { flightWidth: Mm; shaft: ReturnType<typeof rect> } | undefined;
+  let quer: { flightWidth: Mm; shafts: ReturnType<typeof rect>[]; car: [Mm, Mm] } | undefined;
   switch (kind) {
     case 'stair2': {
       const ld = landingDepth(P, mode, fw, false);
@@ -176,21 +192,42 @@ export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingPar
       liftR = rect(lx, st.stairD + ld, lx + l.w, d);
       break;
     }
-    case 'stairQuer+lift': {
+    case 'stairQuer+lift':
+    case 'stairEck+lift': {
       const wall = st.coreWall;
       const fwQ = Math.max(fw, CORE_QUER.flightWidth);
-      const stairWQ = up(2 * fwQ + st.eye + 2 * wall);
-      const liftW = up(CORE_QUER.liftInner[0] + wall);
-      const liftD = up(CORE_QUER.liftInner[1] + 2 * wall);
+      const ql = querLift(P, b);
+      const liftW = up(ql.inner[0] + wall);
+      const liftD = up(ql.inner[1] + 2 * wall);
+      // Treppenzone: zweiläufig (Quer) bzw. die breite dreiläufige Zone des Eckkerns
+      const total = kind === 'stairEck+lift' ? up(wall + ql.inner[0] + wall + CORE_QUER.eckStairZone + wall) : liftW + up(2 * fwQ + st.eye + 2 * wall);
       // Tiefe von Treppe (Wand + Zwischenpodest + Lauf) und Aufzugsblock (Wand + Installationsschacht + Aufzug)
       const d0 = up(Math.max(wall + fwQ + st.run, wall + CORE_QUER.installShaft + liftD));
       const ld = up(Math.max(landingDepth(P, mode, fwQ, true), CORE_QUER.landingClear) + wall);
-      w = liftW + stairWQ;
+      w = total;
       d = d0 + ld;
       liftR = rect(0, d0 - liftD, liftW, d0);
       stair = rect(liftW, 0, w, d0);
       landing = rect(0, d0, w, d);
-      quer = { flightWidth: fwQ, shaft: rect(0, 0, liftW, d0 - liftD) };
+      quer = { flightWidth: fwQ, shafts: [rect(0, 0, liftW, d0 - liftD)], car: ql.car };
+      break;
+    }
+    case 'stairLaengs+lift': {
+      // Längsvariante (42_kern_laengs_zweispaenner.png): Treppe an der Fassade, Podest mit Türen links und rechts,
+      // dahinter der Aufzug, daneben der Installationsschacht
+      const wall = st.coreWall;
+      const fwQ = Math.max(fw, CORE_QUER.flightWidth);
+      const ql = querLift(P, b);
+      const d0 = up(wall + fwQ + st.run);
+      const ld = up(Math.max(landingDepth(P, mode, fwQ, true), CORE_QUER.landingClear));
+      const liftW = up(ql.inner[0] + 2 * wall);
+      const liftD = up(ql.inner[1] + 2 * wall);
+      w = up(2 * fwQ + st.eye + 2 * wall);
+      d = d0 + ld + liftD;
+      stair = rect(0, 0, w, d0);
+      landing = rect(0, d0, w, d0 + ld);
+      liftR = rect(0, d0 + ld, liftW, d);
+      quer = { flightWidth: fwQ, shafts: [rect(liftW, d0 + ld, w, d)], car: ql.car };
       break;
     }
     case 'stairLaubengang': {
@@ -276,14 +313,14 @@ export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingPar
     flightWidth: quer ? quer.flightWidth : fw,
     risers: st.risers,
     landing,
-    shafts: quer ? [quer.shaft] : [],
-    needsFacade: kind !== 'stairPunkthaus' && kind !== 'stairOutside' && kind !== 'stairOutside1' && kind !== 'liftOutside',
+    shafts: quer ? quer.shafts : [],
+    needsFacade: kind !== 'stairPunkthaus' && kind !== 'stairOutside' && kind !== 'stairOutside1' && kind !== 'liftOutside' && kind !== 'stairEck+lift',
     smokeVentTop: kind !== 'stairOutside' && kind !== 'stairOutside1' && kind !== 'liftOutside',
     refs: [...new Set(refs)],
   };
   if (liftR && lift) {
     out.lift = liftR;
-    out.liftCar = lift.car;
+    out.liftCar = quer ? quer.car : lift.car;
   }
   return out;
 }

@@ -316,6 +316,7 @@ function layoutBlock(
   shaft: number,
   startGable = false,
   endGable = false,
+  laengs?: { coreW: number; coreD: number },
 ): BlockLayout {
   const D = y1 - y0;
   const fy = Math.min(y1, y0 + coreD + shaft);
@@ -386,25 +387,31 @@ function layoutBlock(
    * in front of the core on the opposite facade; the largest unit goes to the corner / gable end.
    */
   function planSection(st: Strip, xa: number, xb: number, grp: number[], sectionIdx: number, bigAtStart: boolean, bigAtEnd: boolean) {
+    // Kernform des Abschnitts: Zweispänner (genau zwei Wohnungen) → Längskern, sonst der Querkern des Blocks
+    const useLaengs = !!laengs && grp.length === 2 && xb - xa >= laengs.coreW + 2 * 3;
+    const sCoreW = useLaengs ? laengs.coreW : coreW;
+    const sFy = useLaengs ? Math.min(y1, y0 + laengs.coreD + shaft) : fy;
+    const sBackD = y1 - sFy;
+    const sCoreA = sCoreW * (sFy - y0);
     const len = xb - xa;
-    const FD = fy - y0; // core side depth (core + shaft wall)
-    const BD = backD; // band depth in front of the core (opposite facade)
-    const side = Math.max(0, Math.min(3, (len - coreW) / 2));
+    const FD = sFy - y0; // core side depth (core + shaft wall)
+    const BD = sBackD; // band depth in front of the core (opposite facade)
+    const side = Math.max(0, Math.min(3, (len - sCoreW) / 2));
     const push = (u: number, x0: number, x1: number, ya: number, yb: number) => {
       if (x1 - x0 > EPS && yb - ya > EPS) tiles[u].push({ strip: st, x0, x1, y0: ya, y1: yb });
     };
-    const net = len * D - coreA;
+    const net = len * D - sCoreA;
     const sumS = grp.reduce((s2, u) => s2 + shares[u], 0) || 1;
     const T = new Map(grp.map((u) => [u, (net * shares[u]) / sumS]));
     const k = grp.length;
     const clampC = (c: number, half: number) => Math.min(xb - half - side, Math.max(xa + half + side, c));
     if (k === 1) {
-      const c = len < coreW ? (xa + xb) / 2 : clampC((xa + xb) / 2, coreW / 2);
-      const cx0 = c - coreW / 2;
-      const cx1 = c + coreW / 2;
-      cores.push({ strip: st, x0: Math.max(xa, cx0), x1: Math.min(xb, cx1), y0, y1: fy - shaft });
+      const c = len < sCoreW ? (xa + xb) / 2 : clampC((xa + xb) / 2, sCoreW / 2);
+      const cx0 = c - sCoreW / 2;
+      const cx1 = c + sCoreW / 2;
+      cores.push({ strip: st, x0: Math.max(xa, cx0), x1: Math.min(xb, cx1), y0, y1: sFy - shaft });
       push(grp[0], xa, cx0, y0, y1);
-      push(grp[0], cx0, cx1, fy, y1);
+      push(grp[0], cx0, cx1, sFy, y1);
       push(grp[0], cx1, xb, y0, y1);
       return;
     }
@@ -419,29 +426,29 @@ function layoutBlock(
     if (band.length >= 2) {
       // two small units share the core's back wall: band centred on the core, split at its middle
       const bandArea = band.reduce((s2, u) => s2 + (T.get(u) ?? 0), 0);
-      const WB = Math.max(coreW, BD > EPS ? bandArea / BD : coreW);
+      const WB = Math.max(sCoreW, BD > EPS ? bandArea / BD : sCoreW);
       const TL = T.get(left) ?? 0;
-      let c = xa + (TL + (coreW / 2) * FD + (WB / 2) * BD) / (FD + BD);
-      const halfSpan = Math.max(coreW, WB) / 2;
+      let c = xa + (TL + (sCoreW / 2) * FD + (WB / 2) * BD) / (FD + BD);
+      const halfSpan = Math.max(sCoreW, WB) / 2;
       c = len < 2 * halfSpan + 2 * side ? (xa + xb) / 2 : Math.min(xb - halfSpan - side, Math.max(xa + halfSpan + side, c));
-      const cx0 = c - coreW / 2;
-      const cx1 = c + coreW / 2;
-      cores.push({ strip: st, x0: Math.max(xa, cx0), x1: Math.min(xb, cx1), y0, y1: fy - shaft });
+      const cx0 = c - sCoreW / 2;
+      const cx1 = c + sCoreW / 2;
+      cores.push({ strip: st, x0: Math.max(xa, cx0), x1: Math.min(xb, cx1), y0, y1: sFy - shaft });
       // legs of the end units at the opposite facade: a strip narrower than LEG_MIN is no room (Nutzer 11.11.2026: „so
       // ein schmaler Schenkel, dass er faktisch nicht mehr als Zimmer funktioniert“) – it goes to the band; a strip
       // between LEG_MIN and LEG_OK is widened (the band gets narrower), never past the core edge
       const b0 = legEdge(xa, Math.max(xa + DOOR, c - WB / 2), cx0, 1);
       const b1 = legEdge(xb, Math.min(xb - DOOR, c + WB / 2), cx1, -1);
-      push(left, xa, cx0, y0, fy);
-      push(left, xa, b0, fy, y1);
-      push(right, cx1, xb, y0, fy);
-      push(right, b1, xb, fy, y1);
+      push(left, xa, cx0, y0, sFy);
+      push(left, xa, b0, sFy, y1);
+      push(right, cx1, xb, y0, sFy);
+      push(right, b1, xb, sFy, y1);
       let x = b0;
       band.forEach((u, i) => {
         const last = i === band.length - 1;
         let xe = last ? b1 : x + ((b1 - b0) * (T.get(u) ?? 0)) / (bandArea || 1);
         if (!last) xe = Math.min(cx1 - DOOR, Math.max(cx0 + DOOR, xe));
-        push(u, x, xe, fy, y1);
+        push(u, x, xe, sFy, y1);
         x = xe;
       });
       return;
@@ -449,36 +456,36 @@ function layoutBlock(
     // The bigger end unit stays a clean full-depth rectangle beside the core; the band in front of the core
     // (opposite facade) is flush with that core edge and runs towards the other end unit.
     const bandArea = band.reduce((s2, u) => s2 + (T.get(u) ?? 0), 0);
-    let WB = band.length ? Math.max(coreW, BD > EPS ? bandArea / BD : coreW) : coreW;
-    if (band.length && WB <= 1.25 * coreW) WB = coreW; // reference: the small unit is exactly as wide as the core
+    let WB = band.length ? Math.max(sCoreW, BD > EPS ? bandArea / BD : sCoreW) : sCoreW;
+    if (band.length && WB <= 1.25 * sCoreW) WB = sCoreW; // reference: the small unit is exactly as wide as the core
     const cleanLeft = bigLeft; // which end unit is the clean rectangle
     const clean = cleanLeft ? left : right;
     const other = cleanLeft ? right : left;
     const Tc = T.get(clean) ?? 0;
     // core position from the clean unit's area: Tc = (distance to its end) · D
-    const span = Math.max(coreW, WB);
+    const span = Math.max(sCoreW, WB);
     const minX = xa + side;
     const maxX = xb - side;
     let edge = cleanLeft ? xa + Tc / D : xb - Tc / D; // core edge facing the clean unit
     if (cleanLeft) edge = Math.min(maxX - span, Math.max(minX, edge));
     else edge = Math.max(minX + span, Math.min(maxX, edge));
     if (len < span + 2 * side) edge = cleanLeft ? xa + (len - span) / 2 : xb - (len - span) / 2;
-    const cx0 = cleanLeft ? edge : edge - coreW;
-    const cx1 = cx0 + coreW;
-    cores.push({ strip: st, x0: Math.max(xa, cx0), x1: Math.min(xb, cx1), y0, y1: fy - shaft });
+    const cx0 = cleanLeft ? edge : edge - sCoreW;
+    const cx1 = cx0 + sCoreW;
+    cores.push({ strip: st, x0: Math.max(xa, cx0), x1: Math.min(xb, cx1), y0, y1: sFy - shaft });
     if (cleanLeft) push(clean, xa, cx0, y0, y1);
     else push(clean, cx1, xb, y0, y1);
     // band [b0, b1] flush with the clean side's core edge
     const b0 = cleanLeft ? cx0 : legEdge(xa, Math.max(xa + DOOR, cx1 - WB), cx0, 1);
     const b1 = cleanLeft ? legEdge(xb, Math.min(xb - DOOR, cx0 + WB), cx1, -1) : cx1;
     if (cleanLeft) {
-      push(other, cx1, xb, y0, fy);
-      push(other, band.length ? b1 : cx0, xb, fy, y1);
+      push(other, cx1, xb, y0, sFy);
+      push(other, band.length ? b1 : cx0, xb, sFy, y1);
     } else {
-      push(other, xa, cx0, y0, fy);
-      push(other, xa, band.length ? b0 : cx1, fy, y1);
+      push(other, xa, cx0, y0, sFy);
+      push(other, xa, band.length ? b0 : cx1, sFy, y1);
     }
-    if (band.length) push(band[0], b0, b1, fy, y1);
+    if (band.length) push(band[0], b0, b1, sFy, y1);
   }
 
   // attach strips without units to the adjacent unit of the nearest strip with units
@@ -1025,8 +1032,14 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   const floorGIA = strips.reduce((s, st) => s + Math.max(0, st.len - st.startFace - st.endFace) * innerDepth, 0);
 
   // --- cores and unit layout (same on every apartment floor)
+  // Aufzug für Krankentragen nur über der baurechtlichen Schwelle (oberster Fußboden > 13 m), sonst der kleinere Schacht
+  const topFloorFFL = floors <= 1 ? 0 : input.firstFloorHeight + (floors - 2) * input.floorHeight;
+  const stretcher = topFloorFFL > PLAN.stretcherLiftAboveM;
   const coreW = PLAN.coreLength + 2 * cfg.shaftWallThickness;
-  const coreD = Math.min(Math.max(0, innerDepth - 1), cfg.landingDepth + PLAN.stairFlightDepth + cfg.shaftWallThickness);
+  const coreD = Math.min(Math.max(0, innerDepth - 1), cfg.landingDepth + (stretcher ? PLAN.stairFlightDepth : PLAN.stairFlightDepthSmallLift) + cfg.shaftWallThickness);
+  // Längskern für Abschnitte mit genau zwei Wohnungen (Zweispänner), wenn die Gebäudetiefe ihn trägt
+  const laengsD = cfg.landingDepth + (stretcher ? PLAN.laengsFlightDepth : PLAN.laengsFlightDepthSmallLift) + cfg.shaftWallThickness;
+  const laengs = innerDepth - laengsD - cfg.shaftWallThickness >= PLAN.laengsMinRest ? { coreW: PLAN.laengsCoreLength + 2 * cfg.shaftWallThickness, coreD: laengsD } : undefined;
   const s0 = strips[0];
   const generic = input.typologyId === GENERIC_ID || input.units.length === 0;
   const shares = generic ? [1] : input.units.map((u) => UNIT_SIZES[u].nominal);
@@ -1035,7 +1048,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   // Free-standing square-ish block (point house) → inner core with a pinwheel of four units
   const point = !generic && !corner && s0 && isPointBlock(strips.length, s0.len, w, input.startGable, input.endGable) ? layoutPoint(s0, y0, y1, coreW, coreD) : null;
   const unitTypes: UnitType[] = point ? [0, 1, 2, 3].map((i) => input.units[i % input.units.length]) : input.units;
-  const raw = point ?? corner?.layout ?? (s0 ? layoutBlock(strips, shares, y0, y1, coreW, coreD, cfg.shaftWallThickness, input.startGable, input.endGable) : { cores: [], tiles: [] });
+  const raw = point ?? corner?.layout ?? (s0 ? layoutBlock(strips, shares, y0, y1, coreW, coreD, cfg.shaftWallThickness, input.startGable, input.endGable, laengs) : { cores: [], tiles: [] });
   // flipped: mirror across the centreline (y → −y), core on the other facade; corner layouts mirror by turn direction
   const mirror = point ? false : corner ? corner.mirror : !!input.flipped;
   const fl = <T extends { y0: number; y1: number }>(r: T): T => (mirror ? { ...r, y0: -r.y1, y1: -r.y0 } : r);

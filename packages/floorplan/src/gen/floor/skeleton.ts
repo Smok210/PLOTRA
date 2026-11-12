@@ -236,7 +236,11 @@ function armOptions(env: ArmEnv, arm: Arm, armProd: FloorProduction): ArmOption[
     // fixed cores: kind follows the input ('stair+lift' ⇒ only kinds with lift)
     if (fixedHere.some((c) => c.kind === 'stair+lift')) kinds = kinds.filter((k) => k !== 'stair2');
     // Dok. 41 Schritt 1c: mit pipeline 'v2' steht an einem festen Kern der gemeinsame querliegende Kern der Engine
-    if (input.pipeline === 'v2' && fixedHere.length && (t === 'Zweispaenner' || t === 'Dreispaenner' || t === 'Vierspaenner')) kinds = ['stairQuer+lift'];
+    if (input.pipeline === 'v2' && fixedHere.length && (t === 'Zweispaenner' || t === 'Dreispaenner' || t === 'Vierspaenner')) {
+      // Kernform aus der Breite des festen Kerns entlang des Arms: schmal = Längskern (Zweispänner), sehr breit = Eckkern
+      const wFixed = Math.max(...fixedHere.map((c) => { const q = rectInArm(f, c.rect); return q.u1 - q.u0; }));
+      kinds = [wFixed < 4000 ? 'stairLaengs+lift' : wFixed > 6000 ? 'stairEck+lift' : 'stairQuer+lift'];
+    }
     if (!kinds.length) continue;
     // sides
     let sides: ArmSide[];

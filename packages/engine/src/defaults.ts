@@ -94,8 +94,23 @@ export const PLAN = {
   /**
    * Stair flight depth (core depth = landing + flight + shaft wall). Gemeinsamer Kern: 6,0 m tief ab Wandachse der
    * Fassade = 5,85 m ab Innenkante der 0,5-m-Außenwand (2,0 Podest + 3,55 + 0,3).
+   * Wert für den Aufzug für Krankentragen (oberster Fußboden > stretcherLiftAboveM).
    */
   stairFlightDepth: 3.55,
+  /** wie stairFlightDepth, mit dem kleineren barrierefreien Aufzug (Kerntiefe 5,75 m ab Wandachse = 5,6 m ab Innenkante) */
+  stairFlightDepthSmallLift: 3.3,
+  /**
+   * Längskern für Zweispänner (Büro-Vorgabe 12.11.2026, Kernart 'stairLaengs+lift'): 3,125 m an der Fassade
+   * = laengsCoreLength + 2 × shaftWallThickness; Tiefe ab Innenkante der Außenwand 7,85 m (barrierefreier Aufzug)
+   * bzw. 8,475 m (Krankentrage) = landingDepth (2,0) + laengsFlightDepth… + shaftWallThickness (0,3).
+   */
+  laengsCoreLength: 2.525,
+  laengsFlightDepthSmallLift: 5.55,
+  laengsFlightDepth: 6.175,
+  /** Aufzug für Krankentragen, wenn der Fußboden des obersten Geschosses höher liegt (m; § 39 Abs. 4 SächsBO, Art. 37 Abs. 4 BayBO) */
+  stretcherLiftAboveM: 13,
+  /** Der Längskern braucht hinter sich mindestens so viel Tiefe (m) bis zur Gegenfassade; sonst bleibt der Querkern */
+  laengsMinRest: 2.5,
   /** Generic_straight block lengths. */
   genericBlock: 11,
   /** Tree spacing and free-area per tree. */
