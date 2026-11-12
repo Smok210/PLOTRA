@@ -356,6 +356,8 @@ export function solveSkeleton(
   // Konzept Schritt 2b: plan only within the anchored division (party walls on the field boundaries ±tolMm, type pinned
   // per field); passed into every partitionSkeleton call via PartitionOptions.anchor. Undefined ⇒ free partitioning.
   const anchor = input.anchoredDivision;
+  // Dok. 41 Phase 1: das Grundgerüst ist fix – genau eine Aufteilung innerhalb der Felder (siehe GenInput.pipeline)
+  const strict = input.pipeline === 'v2' && anchor !== undefined;
   const P = profileView(prep.profile);
   const budget = prep.budget;
   const plate = prep.plate;
@@ -620,13 +622,13 @@ export function solveSkeleton(
     }
   };
 
-  const K = budget.maxPartitionsPerSkeleton;
+  const K = strict ? 1 : budget.maxPartitionsPerSkeleton;
   const p1 = timer.time('S4.partition', () => partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, anchor }));
   rejections.push(...p1.rejections);
   runPartitions(p1.partitions, 1);
   // Nutzer 02.11.2026 („Mix noch nicht festgelegt, die Größe entscheidet“): without „Mix strikt“ a second pass lets every
   // type compete by slot area and office targets; it adds the partitions the mix pass did not have (same partition budget)
-  if (!aborted && !options.mixStrict) {
+  if (!aborted && !options.mixStrict && !strict) {
     const seenP = new Set(p1.partitions.map((x) => x.id));
     const pf = timer.time('S4.partition', () => partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, freeTypes: true, anchor }));
     runPartitions(pf.partitions.filter((x) => !seenP.has(x.id)), 1);
@@ -641,7 +643,7 @@ export function solveSkeleton(
     rejections.push(...pd.rejections);
     const seenD = new Set(pd.partitions.map((x) => x.id));
     runPartitions(pd.partitions, 1);
-    if (!options.mixStrict && candidates.length === 0) {
+    if (!options.mixStrict && !strict && candidates.length === 0) {
       const pdf = timer.time('S4.partition', () => partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, freeTypes: true, anchor, anchorDeviate: true }));
       runPartitions(pdf.partitions.filter((x) => !seenD.has(x.id)), 1);
     }
@@ -649,7 +651,7 @@ export function solveSkeleton(
 
   // no partition could be assembled: partition again without the slot × type combinations that had no layout (at most
   // twice; e.g. G4 with lift cores – a 4 Zi beside the wider core fails, the same slot as 3 Zi derives)
-  for (let round = 0; round < BAN_ROUNDS && !aborted && candidates.length === 0 && failedSlots.size > 0; round++) {
+  for (let round = 0; round < BAN_ROUNDS && !strict && !aborted && candidates.length === 0 && failedSlots.size > 0; round++) {
     const before = failedSlots.size;
     const pb = timer.time('S4.partition', () => partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, freeTypes: !options.mixStrict, ban: new Set(failedSlots), anchor }));
     if (!pb.partitions.length) break;
@@ -658,7 +660,7 @@ export function solveSkeleton(
   }
 
   // S13: k_net calibration ⇒ Segment-DP pass 2 (once)
-  if (!aborted && kNetSamples.length > 0 && p1.partitions.length > 0) {
+  if (!aborted && !strict && kNetSamples.length > 0 && p1.partitions.length > 0) {
     const used = p1.partitions[0]!.kNet;
     const calibrated = calibrateKNet(kNetSamples);
     if (kNetDeviates(used, calibrated)) {

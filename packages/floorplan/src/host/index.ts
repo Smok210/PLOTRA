@@ -17,6 +17,9 @@ import { createNodeGenerator, serverWorkerCount, type Generator, type NodeGenera
 
 export type { GenInput, GenResult, Variant, FloorPlan, WorkerInitData } from '@/model';
 export { newCaches, type PipelineCaches, type GenerateSyncOptions };
+/** nur Diagnose/Benchmark (scripts/bench-buildings.mjs): Zeitmessung je Stufe und Leeren des Modul-Memos */
+export { stageTimer, type StageTimer } from '@/core';
+export { resetDeriveMemo } from '@/gen/pipeline';
 export { resolveProjectOptions, defaultProjectOptions } from '@/core';
 
 let INIT: WorkerInitData | null = null;
@@ -68,9 +71,9 @@ export type { GenerationHandle, GenProgress } from '@/model';
  * Generator mit Rechenprozessen für den Server (worker_threads, Work-Stealing, Zwischenergebnisse). Erzwingt die
  * Optionen des öffentlichen Betriebs (publicInput). Ergebnisse sind identisch mit `generate` (Determinismus).
  */
-export function createServerGenerator(o: Omit<NodeGeneratorOptions, 'init'> & { internal?: boolean } = {}): Generator {
-  const { internal, ...rest } = o;
-  const g = createNodeGenerator({ ...rest, init: initData() });
+export function createServerGenerator(o: Omit<NodeGeneratorOptions, 'init' | 'deriveStore'> & { internal?: boolean; /** SQLite-Datei für die Wohnungs-Ableitungen; ohne: nur Arbeitsspeicher */ deriveStorePath?: string } = {}): Generator {
+  const { internal, deriveStorePath, ...rest } = o;
+  const g = createNodeGenerator({ ...rest, init: initData(), ...(deriveStorePath ? { deriveStore: { path: deriveStorePath, version: generatorVersion() } } : {}) });
   return {
     generate: (input) => g.generate(internal ? input : publicInput(input)),
     rescore: (...a) => g.rescore(...a),
@@ -80,7 +83,7 @@ export function createServerGenerator(o: Omit<NodeGeneratorOptions, 'init'> & { 
 
 export { blockToGenInput, blockToGenInputs, splitObliqueCorners, blocksOfBuilding, type EngineBuildingLike, planToBuilding, toMix, ENGINE_UNIT_TO_ZI, ZI_TO_ENGINE_UNIT, DEFAULT_MIX, type BlockGeometry, type BlockFrame, type ProjectSettings, type AdapterResult, type PtM } from './adapter';
 export { teilungToAnchored, buildingToPlan, type Teilung, type TeilungCore, type TeilungField } from './teilung';
-export { variantToDTO, resultToDTO, combinePlans, FLOORPLAN_DTO_SCHEMA, type FloorPlanDTO, type FloorPlanVariantDTO, type FloorPlanUnitDTO, type FloorPlanRoomDTO, type FloorPlanDoorDTO, type FloorPlanWindowDTO, type FloorPlanFindingDTO } from './dto';
+export { variantToDTO, resultToDTO, combinePlans, FLOORPLAN_DTO_SCHEMA, type FloorPlanDTO, type FloorPlanVariantDTO, type FloorPlanUnitDTO, type FloorPlanRoomDTO, type FloorPlanDoorDTO, type FloorPlanWindowDTO, type FloorPlanFindingDTO, type FloorPlanGrade } from './dto';
 
 const PACKAGE_VERSION = '0.1.0';
 /**

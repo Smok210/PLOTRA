@@ -34,6 +34,8 @@ export interface AppConfig {
   trustProxy: string | number;
   /** Grundrisse: Rechenprozesse (0 = automatisch: Kerne − 1), Credits je Gebäude, Jobs je Nutzer und Stunde */
   floorplanWorkers: number;
+  /** SQLite-Datei für Wohnungs-Ableitungen des Grundrissgenerators; '' = aus */
+  floorplanUnitCache: string;
   floorplanCost: number;
   /** Sicherheitsbremse je Teiljob (ms); darunter abgebrochene Läufe werden nicht gecacht */
   floorplanSafetyMs: number;
@@ -108,6 +110,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     renderLimitPerHour: Number(env.RENDER_LIMIT_PER_HOUR ?? 20),
     trustProxy: env.TRUST_PROXY ? (/^\d+$/.test(env.TRUST_PROXY) ? Number(env.TRUST_PROXY) : env.TRUST_PROXY) : 'loopback',
     floorplanWorkers: Number(env.FLOORPLAN_WORKERS ?? 0),
+    floorplanUnitCache: env.FLOORPLAN_UNIT_CACHE === 'off' ? '' : (env.FLOORPLAN_UNIT_CACHE ?? path.join(path.dirname(env.DB_PATH ?? path.join(API_ROOT, 'data.sqlite')), 'floorplan-units.sqlite')),
     floorplanCost: Number(env.FLOORPLAN_COST ?? 2),
     floorplanSafetyMs: Number(env.FLOORPLAN_SAFETY_MS ?? 60_000),
     floorplanJobsPerHour: Number(env.FLOORPLAN_JOBS_PER_HOUR ?? 20),

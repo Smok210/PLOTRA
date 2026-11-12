@@ -27,7 +27,7 @@ export interface FloorplanModule {
   /** ein oder mehrere Eingaben je Block (schiefe Ecken werden in gerade Teilstücke geteilt) */
   blockToGenInputs(block: FloorplanBlockGeometry, project: unknown): { ok: true; parts: { input: unknown; frame: unknown }[]; split: boolean } | { ok: false; reason_de: string };
   combinePlans(plans: FloorplanDTO[], ctx: { buildingId: string; blockIndex: number; attribution: string | null }): FloorplanDTO;
-  createServerGenerator(o?: { workers?: number }): GeneratorLike;
+  createServerGenerator(o?: { workers?: number; deriveStorePath?: string }): GeneratorLike;
   resultToDTO(r: GenResultLike, frame: unknown, ctx: { buildingId: string; blockIndex: number; attribution: string | null; maxVariants?: number }): FloorplanDTO;
   placeDTO<T>(dto: T, frame: unknown): T;
   attributionText(): string | null;
@@ -280,7 +280,8 @@ export class FloorplanService {
 
   private generator(mod: FloorplanModule): GeneratorLike {
     const w = this.ctx.cfg.floorplanWorkers;
-    this.gen ??= mod.createServerGenerator(w > 0 ? { workers: w } : {});
+    const unitCache = this.ctx.cfg.floorplanUnitCache;
+    this.gen ??= mod.createServerGenerator({ ...(w > 0 ? { workers: w } : {}), ...(unitCache ? { deriveStorePath: unitCache } : {}) });
     return this.gen;
   }
 

@@ -717,6 +717,12 @@ export interface GenInput {
   fixedShafts?: Polygon[];
   /** Konzept Schritt 2: verankerte Teilung des Baukörpers (Felder + Typ je Feld). Undefiniert = freie Suche. */
   anchoredDivision?: AnchoredDivision;
+  /**
+   * Umbau Dok. 41, Phase 1: 'v2' plant bei verankerter Teilung genau EINE Aufteilung (die beste innerhalb der Felder)
+   * statt bis zu maxPartitionsPerSkeleton je Durchgang – keine freie Typwahl, kein k_net-Durchgang 2, keine
+   * Sperr-Runden. Ohne verankerte Teilung und bei 'legacy'/undefiniert bleibt das Verhalten unverändert.
+   */
+  pipeline?: 'legacy' | 'v2';
   state: StateId;
   funding: FundingId;
   mode: Mode;
