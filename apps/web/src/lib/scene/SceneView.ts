@@ -56,7 +56,7 @@ export const COLORS = {
   trunk: 0x8a7b6a
 };
 
-export type ColorBy = 'none' | 'function' | 'unit';
+export type ColorBy = 'none' | 'function' | 'unit' | 'heights';
 export type ViewMode = '3d' | '2d';
 
 /**
@@ -85,6 +85,15 @@ const LINE_HOV = 0x9c8ad0;
 const LINE_SEL_HOV = 0x2f2658;
 const PLAN_ROOF = '#f6f6f4';
 const SHADOW_MAP = 4096;
+
+/** NN height-label pill styles per source ("Höhen" display mode) – brand violet for buildings, green for terrain */
+type HeightLabelVariant = 'building' | 'section' | 'terrain' | 'context';
+const HEIGHT_LABEL_STYLES: Record<HeightLabelVariant, { bg: string; border: string; text: string }> = {
+  building: { bg: '#ffffff', border: '#5b4ba3', text: '#2f2658' },
+  section: { bg: '#ffffff', border: '#9c8ad0', text: '#5b4ba3' },
+  terrain: { bg: '#eef4f1', border: '#8fc4b5', text: '#2a4a45' },
+  context: { bg: '#f3f1f7', border: '#c9bfe4', text: '#6a5aa8' }
+};
 
 /** line styles: edge & detail edge 1.5 px @ 0.12, block division 1.5 px @ 0.3, unit division 1 px @ 0.18 */
 type LineStyleKey = 'edge' | 'detailEdge' | 'blockDivision' | 'unitDivision';
@@ -338,6 +347,8 @@ export class SceneView {
   /** Abstandsflächen layer */
   setbackGroup = new THREE.Group();
   analysis = new THREE.Group();
+  /** NN height labels ("Höhen" display mode): roof, terrain and neighbour heights above sea level */
+  private heightLabels = new THREE.Group();
 
   sun: THREE.DirectionalLight;
   hemi: THREE.HemisphereLight;
@@ -403,6 +414,8 @@ export class SceneView {
     this.sun.castShadow = true;
     this.scene.add(this.sun, this.sun.target);
     this.scene.add(this.surround, this.ground, this.context, this.objects, this.overlay, this.analysis, this.parcelGroup, this.setbackGroup);
+    this.heightLabels.visible = false;
+    this.scene.add(this.heightLabels);
 
     this.controls = this.makeControls(this.perspective);
     this.ro = new ResizeObserver(() => this.resize());
@@ -414,6 +427,10 @@ export class SceneView {
       if (changed || this.dirty) this.updateSurroundFade();
       if (this.google) this.google.update(this.camera, this.renderer);
       if (this.relief) this.reliefPass();
+      if (this.heightLabels.visible && (changed || this.heightLabelsDirty)) {
+        this.heightLabelsDirty = false;
+        this.layoutHeightLabels();
+      }
       if (this.dirty || changed) {
         this.dirty = false;
         this.renderer.render(this.scene, this.camera);
@@ -877,6 +894,12 @@ export class SceneView {
   relief: HeightFn | null = null;
   /** terrain base of solids (object / context id → lift in m) */
   private reliefBase = new Map<string, number>();
+  /**
+   * Absolute elevation of the scenario reference point above sea level (NN), in m, from the elevation model (DEM).
+   * The relief heights are measured from this datum, so absolute NN = reliefDatum + (relief height / base lift).
+   * null when no absolute datum is available (relief off) – heights are then shown relative to the local ground.
+   */
+  private reliefDatum: number | null = null;
   /** further groups whose children are draped (map layers) */
   drapedRoots: THREE.Object3D[] = [];
   private lastGround: { w: number; h: number; texture: HTMLCanvasElement | null; center: Point2 } | null = null;
@@ -923,6 +946,196 @@ export class SceneView {
       }
     }
     if (any) this.dirty = true;
+  }
+
+  /** absolute elevation of the reference point above sea level (NN); null = no datum (heights shown relative) */
+  setReliefDatum(nn: number | null) {
+    if (nn === this.reliefDatum) return;
+    this.reliefDatum = nn;
+    this.updateHeightLabels();
+  }
+
+  // ---------------- "Höhen" display mode: NN height labels ----------------
+  private heightLabelsDirty = false;
+
+  /** terrain base of a building group: the cached relief lift, or computed on the fly (relief applied lazily) */
+  private buildingBase(id: string, grp: THREE.Object3D): number {
+    if (!this.relief) return 0;
+    const cached = this.reliefBase.get(id);
+    return cached ?? baseHeight(grp, this.relief);
+  }
+
+  /**
+   * Rebuild the NN height labels. Active only in the "heights" display mode. Labels, over NN when a datum is known:
+   *  · each building's roof (per section when sections differ in height)
+   *  · the terrain at a few reference points
+   *  · the neighbour / context buildings' roofs
+   * Heights are absolute (above sea level) when the relief and its datum are available, otherwise relative to the
+   * local ground (0) – the UI states the assumption.
+   */
+  private updateHeightLabels() {
+    this.heightLabels.children.forEach((c) => ((c as THREE.Sprite).material as THREE.SpriteMaterial)?.map?.dispose());
+    disposeObject(this.heightLabels);
+    this.heightLabels.clear();
+    const colorBy = this.lastObjects?.opts.colorBy;
+    this.heightLabels.visible = colorBy === 'heights';
+    if (colorBy !== 'heights') {
+      this.dirty = true;
+      return;
+    }
+    const datum = this.reliefDatum;
+    const abs = this.relief != null && datum != null; // absolute NN available
+    const fmt = (v: number) => (abs ? `+${v.toFixed(2)}` : `${v.toFixed(2)} m`);
+    const add = (world: THREE.Vector3, text: string, variant: HeightLabelVariant, prio: number) => {
+      const sp = this.heightLabelSprite(text, variant);
+      sp.position.copy(world);
+      sp.userData.prio = prio;
+      this.heightLabels.add(sp);
+    };
+
+    // own buildings: roof height over NN, per section when they differ
+    for (const o of this.lastObjects?.objects ?? []) {
+      if (o.type !== 'building' || o.properties?.isVisible === false) continue;
+      const grp = this.objectGroups.get(o.id);
+      if (!grp) continue;
+      grp.updateWorldMatrix(true, false);
+      const base = this.buildingBase(o.id, grp);
+      const d = o.detailing;
+      const blocks = d.type === 'detailed' ? d.blocks : [];
+      const tops = blocks.map((bl) => (bl.zOffset ?? 0) + (bl.numberOfFloors > 0 ? bl.firstFloorHeight + (bl.numberOfFloors - 1) * bl.floorHeight : 0));
+      const perSection = blocks.length > 1 && Math.max(...tops) - Math.min(...tops) > 0.5;
+      if (perSection) {
+        blocks.forEach((bl, i) => {
+          if (!bl.centerline.length) return;
+          const cx = bl.centerline.reduce((s, p) => s + p.x, 0) / bl.centerline.length;
+          const cy = bl.centerline.reduce((s, p) => s + p.y, 0) / bl.centerline.length;
+          const w = grp.localToWorld(toV3(cx, cy, 0));
+          w.y = base + tops[i];
+          add(w, fmt(base + tops[i] + (datum ?? 0)), 'section', 1);
+        });
+      } else {
+        const poly = footprintPolygon(o.footprint);
+        const cx = poly.reduce((s, p) => s + p.x, 0) / poly.length;
+        const cy = poly.reduce((s, p) => s + p.y, 0) / poly.length;
+        const top = buildingHeight(o);
+        const w = grp.localToWorld(toV3(cx, cy, 0));
+        w.y = base + top;
+        add(w, fmt(base + top + (datum ?? 0)), 'building', 0);
+      }
+    }
+
+    // terrain reference points (absolute NN only; on flat ground every point is 0)
+    if (abs) {
+      const { w, h } = this.extent;
+      const c = this.extentCenter;
+      const pts: Point2[] = [
+        c,
+        { x: c.x - w / 4, y: c.y - h / 4 },
+        { x: c.x + w / 4, y: c.y - h / 4 },
+        { x: c.x - w / 4, y: c.y + h / 4 },
+        { x: c.x + w / 4, y: c.y + h / 4 }
+      ];
+      for (const p of pts) {
+        const g = this.heightAt(p);
+        add(toV3(p.x, p.y, g), fmt(g + (datum ?? 0)), 'terrain', 2);
+      }
+    }
+
+    // neighbour / context buildings: roof height over NN
+    for (const [id, info] of this.contextInfo) {
+      const grp = this.contextGroups.get(id);
+      if (!grp || !grp.visible || info.height <= 0.01) continue;
+      const box = new THREE.Box3();
+      grp.traverse((m) => {
+        const mesh = m as THREE.Mesh;
+        if (mesh.isMesh && mesh.userData.category === 'context') box.expandByObject(mesh);
+      });
+      if (box.isEmpty()) continue;
+      const c = box.getCenter(new THREE.Vector3());
+      const base = this.buildingBase(id, grp);
+      add(new THREE.Vector3(c.x, base + info.height, c.z), fmt(base + info.height + (datum ?? 0)), 'context', 3);
+    }
+
+    this.heightLabelsDirty = true;
+    this.layoutHeightLabels();
+    this.dirty = true;
+  }
+
+  /** project a world point to canvas pixels; visible = in front of the camera and within the viewport */
+  private projectWorld(v: THREE.Vector3): { x: number; y: number; visible: boolean } {
+    const p = v.clone().project(this.camera);
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return { x: ((p.x + 1) / 2) * r.width, y: ((1 - p.y) / 2) * r.height, visible: p.z > -1 && p.z < 1 && p.x >= -1.05 && p.x <= 1.05 && p.y >= -1.05 && p.y <= 1.05 };
+  }
+
+  /** keep the NN labels at a constant on-screen size and hide ones that would overlap (buildings win over context) */
+  private layoutHeightLabels() {
+    const items = [...this.heightLabels.children] as THREE.Sprite[];
+    items.sort((a, b) => (a.userData.prio ?? 0) - (b.userData.prio ?? 0));
+    const kept: { x: number; y: number }[] = [];
+    const MINX = 58;
+    const MINY = 18;
+    for (const sp of items) {
+      const s = this.projectWorld(sp.position);
+      if (!s.visible) {
+        sp.visible = false;
+        continue;
+      }
+      const clash = kept.some((k) => Math.abs(k.x - s.x) < MINX && Math.abs(k.y - s.y) < MINY);
+      sp.visible = !clash;
+      if (clash) continue;
+      kept.push(s);
+      const sc = this.spriteScaleForPx(sp.userData.px as number);
+      sp.scale.set(sc * (sp.userData.aspect as number), sc, 1);
+    }
+  }
+
+  /** a rounded-pill text sprite (constant on-screen size) for an NN height label */
+  private heightLabelSprite(text: string, variant: HeightLabelVariant): THREE.Sprite {
+    const style = HEIGHT_LABEL_STYLES[variant];
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const fs = 26;
+    const padX = 13;
+    const padY = 7;
+    const font = `700 ${fs}px var(--font-family-num, 'Inter', system-ui, sans-serif)`;
+    const measure = document.createElement('canvas').getContext('2d')!;
+    measure.font = font;
+    const tw = Math.ceil(measure.measureText(text).width);
+    const cw = tw + padX * 2;
+    const ch = fs + padY * 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(cw * dpr);
+    canvas.height = Math.ceil(ch * dpr);
+    const g = canvas.getContext('2d')!;
+    g.scale(dpr, dpr);
+    const r = ch / 2;
+    g.beginPath();
+    g.moveTo(r, 0);
+    g.arcTo(cw, 0, cw, ch, r);
+    g.arcTo(cw, ch, 0, ch, r);
+    g.arcTo(0, ch, 0, 0, r);
+    g.arcTo(0, 0, cw, 0, r);
+    g.closePath();
+    g.fillStyle = style.bg;
+    g.fill();
+    g.lineWidth = 2;
+    g.strokeStyle = style.border;
+    g.stroke();
+    g.font = font;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = style.text;
+    g.fillText(text, cw / 2, ch / 2 + 1);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    const mat = new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, transparent: true, sizeAttenuation: false });
+    const sp = new THREE.Sprite(mat);
+    sp.renderOrder = 30;
+    sp.raycast = () => {};
+    sp.userData.px = 22;
+    sp.userData.aspect = cw / ch;
+    return sp;
   }
 
   setGround(w: number, h: number, texture: HTMLCanvasElement | null, center: Point2 = { x: 0, y: 0 }) {
@@ -1196,6 +1409,7 @@ export class SceneView {
       );
     this.applyContextHighlight();
     if (this.undergroundOn) this.applyGhost();
+    this.updateHeightLabels();
     this.dirty = true;
   }
 
@@ -1365,6 +1579,7 @@ export class SceneView {
       this.buildGarages(objects);
       this.applyGhost();
     }
+    this.updateHeightLabels();
     this.dirty = true;
   }
 
@@ -1657,6 +1872,8 @@ export class SceneView {
   }
 
   private buildBuilding(grp: THREE.Group, b: BuildingObject, sel: boolean, hov: boolean, colorBy: ColorBy, fnColor: Map<string, string>, unitOrder?: string[]) {
+    // the "heights" display mode leaves the massing in the neutral (white) look and only adds NN labels
+    if (colorBy === 'heights') colorBy = 'none';
     const fnColorOf = (fid?: string) => fnColor.get(fid ?? '') ?? (fid === 'commercial' ? '#9c8ad0' : fid === 'apartments' ? '#e6e0f4' : '#ffffff');
     const addMesh = (g: THREE.BufferGeometry, mat: THREE.Material, category = 'building', shadow = true) => {
       const mesh = new THREE.Mesh(g, mat);

@@ -175,11 +175,16 @@
       if (relief3d && d) {
         const sample = demSampler(d);
         const h0 = sample(ref[0], ref[1]);
+        // h0 is the reference point's absolute elevation above sea level (NN) from the DEM: the datum for height labels
+        view.setReliefDatum(h0);
         view.setRelief((x, y) => {
           const [lon, lat] = localToLonLat({ x, y }, ref);
           return sample(lon, lat) - h0;
         });
-      } else view.setRelief(null);
+      } else {
+        view.setReliefDatum(null);
+        view.setRelief(null);
+      }
       if (canvas) view.setGround(w, h, d && terrainMode !== 'none' ? overlayTerrain(canvas, d, terrainMode) : canvas, center);
     });
     // Karte außerhalb des Projektbereichs blass einblenden (Nutzer 11.11.2026, wie bei Spacio): großer Karten-
