@@ -4,10 +4,12 @@
 import { planBlock, type PlanBlockResult } from './floorplan.js';
 import { bbox, dist, norm, perp, polylineLength, rotate, round, roundPt, signedArea, sub, type V } from './geometry.js';
 import type { SegBlock } from './segmentation.js';
+import { teilungInfeasibleFields } from './teilungCheck.js';
 import {
   GENERIC_ID,
   chooseTypologyForMix,
   chooseVariant,
+  rankVariants,
   emptyCounter,
   estimateFloorNia,
   getFamily,
@@ -136,6 +138,8 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
     let typologyId = bs.typologyId;
     let variantId = '1';
     let units = getVariant(bs.typologyId, '1').units;
+    const floorFunctionIds = adjustFloorFunctions(bs.floorFunctionIds, floors);
+    const flipped = bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined);
     if (bs.typologyId !== GENERIC_ID && fam) {
       if (bs.variantId) {
         const v = getVariant(bs.typologyId, bs.variantId);
@@ -154,16 +158,36 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
             width: spec.width,
             cfg: spec.cfg,
           });
-        typologyId = v.typologyId;
-        variantId = v.variantId;
-        units = v.units;
+        // Dok. 41 Schritt 1e: die besten Varianten wirklich auslegen und die erste nehmen, deren durchgesteckte Felder in
+        // der gemessenen Spanne des Grundrissgenerators liegen (sonst die mit den wenigsten Feldern außerhalb)
+        const avail = estimateFloorNia(length, spec.width, spec.cfg, (getFamily(v.typologyId) ?? fam).spans, bs.startGable, bs.endGable, bs.corner);
+        const ranked = rankVariants(v.typologyId, avail, floors - 1, counter, shares, { length, width: spec.width, cfg: spec.cfg });
+        const candidates = [v, ...ranked.filter((c) => c.variantId !== v.variantId)].slice(0, 12);
+        let pick = v;
+        let pickBad = Infinity;
+        for (const c of candidates) {
+          const trial = planBlock({
+            centerline, width: spec.width, typologyId: c.typologyId, variantId: c.variantId, units: c.units, numberOfFloors: floors,
+            firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
+            blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered,
+          });
+          const bad = trial.teilung
+            ? teilungInfeasibleFields({ teilung: trial.teilung, centerline, width: spec.width, outerWallThickness: spec.cfg.outerWallThickness, startGable: !!bs.startGable, endGable: !!bs.endGable })
+            : 0;
+          if (bad < pickBad) {
+            pick = c;
+            pickBad = bad;
+          }
+          if (bad === 0) break;
+        }
+        typologyId = pick.typologyId;
+        variantId = pick.variantId;
+        units = pick.units;
       }
       for (const u of units) counter[u] += Math.max(0, floors - 1);
     } else if (!fam) {
       units = [];
     }
-    const floorFunctionIds = adjustFloorFunctions(bs.floorFunctionIds, floors);
-    const flipped = bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined);
     const plan = planBlock({
       centerline,
       width: spec.width,

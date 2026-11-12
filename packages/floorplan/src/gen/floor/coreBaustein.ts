@@ -85,6 +85,23 @@ function liftShaft(P: ProfileView): { w: Mm; d: Mm; car: [Mm, Mm] } {
   return { w, d, car: [mm(car[0]), mm(car[1])] };
 }
 
+/**
+ * Querliegender Kern (Büro-Vorgabe 12.11.2026, 42_kern_quer_vorgabe.png): Aufzug neben der zweiläufigen Treppe, Podest
+ * über die ganze Breite. Maße der Zeichnung in mm; alles Weitere (Laufbreite mindestens nach Bauordnung, Steigungen,
+ * Wandstärke, Treppenauge) kommt wie bei den anderen Kernarten aus dem Profil. Gemeinsamer Kern von Baukörper-Engine
+ * und Grundrissgenerator (Dok. 41, Schritt 1c).
+ */
+export const CORE_QUER = {
+  /** Laufbreite der Treppe */
+  flightWidth: 1200,
+  /** Aufzugsschacht innen: Breite (an der Fassade) × Tiefe */
+  liftInner: [1700, 2600] as const,
+  /** Installationsschacht hinter dem Aufzug, Tiefe innen (Zeichnung 0,62 m, auf das Raster gerundet) */
+  installShaft: 625,
+  /** freie Podesttiefe vor Aufzug und Treppe */
+  landingClear: 1750,
+} as const;
+
 /** Top floor FFL (m) per BuildingParams default (storeys − 1) · storeyHeight. */
 export function topFloorFFL(b: BuildingParams): Mm {
   return b.topFloorFFL ?? (b.storeys - 1) * b.storeyHeight;
@@ -106,13 +123,14 @@ export function liftPlannedFor(P: ProfileView, b: BuildingParams, liftFromStorey
 export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingParams, mode: Mode, liftPlanned = liftRequiredFor(P, b)): CoreBaustein {
   const st = stairDims(P, b.storeyHeight);
   const fw = st.flightWidth;
-  const needLift = kind === 'liftOutside' || kind === 'stair2+lift' || kind === 'stair2+liftInEye' || kind === 'stair2+liftOpposite' || kind === 'stairLaubengang+liftOutside' || ((kind === 'stairLaubengang' || kind === 'stairPunkthaus' || kind === 'stairOutside1') && liftPlanned);
+  const needLift = kind === 'liftOutside' || kind === 'stair2+lift' || kind === 'stair2+liftInEye' || kind === 'stair2+liftOpposite' || kind === 'stairQuer+lift' || kind === 'stairLaubengang+liftOutside' || ((kind === 'stairLaubengang' || kind === 'stairPunkthaus' || kind === 'stairOutside1') && liftPlanned);
   const lift = needLift ? liftShaft(P) : null;
   let w: Mm;
   let d: Mm;
   let stair = rect(0, 0, st.stairW, st.stairD);
   let liftR: ReturnType<typeof rect> | undefined;
   let landing: ReturnType<typeof rect>;
+  let quer: { flightWidth: Mm; shaft: ReturnType<typeof rect> } | undefined;
   switch (kind) {
     case 'stair2': {
       const ld = landingDepth(P, mode, fw, false);
@@ -156,6 +174,23 @@ export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingPar
       d = st.stairD + ld + l.d;
       const lx = up(Math.floor((w - l.w) / 2 / GRID_MM) * GRID_MM);
       liftR = rect(lx, st.stairD + ld, lx + l.w, d);
+      break;
+    }
+    case 'stairQuer+lift': {
+      const wall = st.coreWall;
+      const fwQ = Math.max(fw, CORE_QUER.flightWidth);
+      const stairWQ = up(2 * fwQ + st.eye + 2 * wall);
+      const liftW = up(CORE_QUER.liftInner[0] + wall);
+      const liftD = up(CORE_QUER.liftInner[1] + 2 * wall);
+      // Tiefe von Treppe (Wand + Zwischenpodest + Lauf) und Aufzugsblock (Wand + Installationsschacht + Aufzug)
+      const d0 = up(Math.max(wall + fwQ + st.run, wall + CORE_QUER.installShaft + liftD));
+      const ld = up(Math.max(landingDepth(P, mode, fwQ, true), CORE_QUER.landingClear) + wall);
+      w = liftW + stairWQ;
+      d = d0 + ld;
+      liftR = rect(0, d0 - liftD, liftW, d0);
+      stair = rect(liftW, 0, w, d0);
+      landing = rect(0, d0, w, d);
+      quer = { flightWidth: fwQ, shaft: rect(0, 0, liftW, d0 - liftD) };
       break;
     }
     case 'stairLaubengang': {
@@ -238,10 +273,10 @@ export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingPar
     w,
     d,
     stair,
-    flightWidth: fw,
+    flightWidth: quer ? quer.flightWidth : fw,
     risers: st.risers,
     landing,
-    shafts: [],
+    shafts: quer ? [quer.shaft] : [],
     needsFacade: kind !== 'stairPunkthaus' && kind !== 'stairOutside' && kind !== 'stairOutside1' && kind !== 'liftOutside',
     smokeVentTop: kind !== 'stairOutside' && kind !== 'stairOutside1' && kind !== 'liftOutside',
     refs: [...new Set(refs)],

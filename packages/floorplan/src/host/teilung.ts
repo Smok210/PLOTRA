@@ -153,7 +153,7 @@ export function teilungToAnchored(teilung: Teilung, frame: BlockFrame): { fixedC
     if (!unitType) continue; // unbekannter Typ (dürfte nicht vorkommen) – Feld wird nicht verankert
     const rectsPlan = f.rects.map((r) => r.map((p) => buildingToPlan(p, frame)));
     if (!rectsPlan.some((r) => r.length)) continue;
-    fields.push({ rect: boundingPolygon(rectsPlan), unitType });
+    fields.push({ rect: boundingPolygon(rectsPlan), rects: rectsPlan.filter((r) => r.length >= 3).map((r) => ({ outer: r })), unitType });
   }
   return { fixedCores, anchoredDivision: { fields, tolMm: AXIS_GRID_MM } };
 }

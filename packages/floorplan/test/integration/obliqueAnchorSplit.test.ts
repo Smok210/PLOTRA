@@ -74,7 +74,9 @@ function obliqueBlock(): BlockGeometry {
 
 /** Block + Teilung: Teilung je Abschnitt aus dem Generator abgeleitet, dann zu EINER block-weiten Teilung vereint. */
 function obliqueL(): { block: BlockGeometry; project: ProjectSettings; bareParts: Extract<AdapterResult, { ok: true }>[] } {
-  const project: ProjectSettings = { state: 'SN', effort: 'normal', nVariants: 6, safetyMs: 8000, mix: { '2-bed': 1, '3-bed': 1 } };
+  // pipeline 'legacy': diese Teilung ist aus dem ALTEN Grundgerüst abgeleitet (dessen Kernmaße und Slot-Hüllrechtecke);
+  // der Pfad 'v2' (Standard bei vorhandener Teilung, Dok. 41) erwartet die Teilung der Engine mit dem gemeinsamen Querkern
+  const project: ProjectSettings = { state: 'SN', effort: 'normal', nVariants: 6, safetyMs: 8000, mix: { '2-bed': 1, '3-bed': 1 }, pipeline: 'legacy' };
   const bare = obliqueBlock();
   const noT = blockToGenInputs(bare, project);
   if (!noT.ok) throw new Error(`Adapter (ohne Teilung) fehlgeschlagen: ${noT.reason_de}`);

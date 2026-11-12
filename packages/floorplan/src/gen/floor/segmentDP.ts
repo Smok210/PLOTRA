@@ -18,12 +18,13 @@
  */
 import {
   AXIS_GRID_MM,
+  GRID_MM,
   UNIT_TYPE_KEYS,
-  type AnchoredDivision, type Id, type M2, type MixTarget, type Mm, type PlateContext, type ProfileView, type Rect, type Rejection, type Skeleton, type Slot,
+  type AnchoredDivision, type Id, type M2, type MixTarget, type Mm, type PlateContext, type ProfileView, type Rect, type Rejection, type Skeleton, type Slot, type SlotKind,
   type CirculationSpace, type RoomType, type Segment, type SlotPartition, type TraceStep, type Typology, type UnitTypeKey,
 } from '@/model';
 import { cmpStr, fireWallCuts, fmtM, fmtM2, hashHex, lArms, makeId, mm, plateAxisLength, rejection, roomSizeM2, roundScore, trace } from '@/core';
-import { bboxOf, polygonBBox, sharedSegment, toLocal } from '@/geom';
+import { bboxOf, overlapsAny, polygonBBox, rectsUnionArea, sharedSegment, toLocal } from '@/geom';
 import { buildLayout, entryContact, lgDeepMidTypeOk, type FloorLayout, type SlotSpec, type Step } from './layout';
 import { facadesOnRectSide, wallHalfOf } from './plate';
 import { PRECHECK_KNET } from './precheck';
@@ -742,4 +743,189 @@ export function calibrateKNet(samples: { typology: Typology; unitType: UnitTypeK
     out[k] = Math.round(med * 1e4) / 1e4;
   }
   return out;
+}
+
+// =====================================================================================================================
+// Dok. 41 Schritt 1d: Slots direkt aus den Feldern der Teilung (keine Projektion auf die Armachse, keine Wandsuche)
+// =====================================================================================================================
+
+/** Fangweite, mit der Feldkanten auf Arm- und Kernkanten gezogen werden (Außenwand der Engine 0,5 m + Raster). */
+const FIELD_SNAP_MM = 650;
+/** kleinste Kante einer Feldkachel nach dem Zuschnitt am Kern */
+const FIELD_MIN_PIECE_MM = 625;
+/** Mindestanteil der Armfläche, den Felder und Kerne zusammen belegen müssen */
+const FIELD_COVER_MIN = 0.95;
+
+/** r ohne c: bis zu vier Rechtecke (Streifen unter/über dem Schnitt in voller Breite, daneben links/rechts). */
+function rectMinus(r: Rect, c: Rect): Rect[] {
+  const ix0 = Math.max(r.x0, c.x0);
+  const iy0 = Math.max(r.y0, c.y0);
+  const ix1 = Math.min(r.x1, c.x1);
+  const iy1 = Math.min(r.y1, c.y1);
+  if (ix0 >= ix1 || iy0 >= iy1) return [r];
+  const out: Rect[] = [];
+  if (r.y0 < iy0) out.push({ x0: r.x0, y0: r.y0, x1: r.x1, y1: iy0 });
+  if (iy1 < r.y1) out.push({ x0: r.x0, y0: iy1, x1: r.x1, y1: r.y1 });
+  if (r.x0 < ix0) out.push({ x0: r.x0, y0: iy0, x1: ix0, y1: iy1 });
+  if (ix1 < r.x1) out.push({ x0: ix1, y0: iy0, x1: r.x1, y1: iy1 });
+  return out;
+}
+
+/** Fasst Rechtecke zusammen, die gemeinsam wieder ein Rechteck bilden (gleiche Spanne, gemeinsame Kante). */
+function mergeRects(rs: Rect[]): Rect[] {
+  const out = rs.map((r) => ({ ...r }));
+  for (let changed = true; changed; ) {
+    changed = false;
+    outer: for (let i = 0; i < out.length; i++) {
+      for (let j = i + 1; j < out.length; j++) {
+        const a = out[i] as Rect;
+        const b = out[j] as Rect;
+        const sameX = a.x0 === b.x0 && a.x1 === b.x1 && (a.y1 === b.y0 || b.y1 === a.y0);
+        const sameY = a.y0 === b.y0 && a.y1 === b.y1 && (a.x1 === b.x0 || b.x1 === a.x0);
+        if (!sameX && !sameY) continue;
+        out[i] = { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) };
+        out.splice(j, 1);
+        changed = true;
+        break outer;
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Dok. 41 Schritt 1d: baut EINE Aufteilung unmittelbar aus den Feldern der verankerten Teilung. Jede Kachel wird in den
+ * LOCAL-Rahmen gedreht, ihre Kanten werden auf Arm- und Kernkanten gezogen (±{@link FIELD_SNAP_MM}), der Kern des
+ * Skeletts wird ausgeschnitten. Slot-Art aus Kachelzahl und Fassadenseiten, Eingang = längster Kontakt zum Podest.
+ * Liefert keine Aufteilung (mit Begründung), wenn ein Feld keinen Eingang oder keine Fassade hat, sich Felder
+ * überlappen oder die Fläche nicht gedeckt ist – der Aufrufer plant dann wie bisher.
+ */
+export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: ProfileView, mix: MixTarget[], division: AnchoredDivision): { partitions: SlotPartition[]; rejections: Rejection[] } {
+  const fail = (msg: string): { partitions: SlotPartition[]; rejections: Rejection[] } => ({ partitions: [], rejections: [rejection('skeleton', `${sk.key}|fields`, 'ANCHOR-FIELDS', `Felder der Teilung nicht direkt übernehmbar: ${msg}`)] });
+  if (!division.fields.length) return fail('keine Felder');
+  const layout = buildLayout(sk, plate, P);
+  const frames = layout.frames;
+  if (!frames.length) return fail('kein Arm');
+  const half = wallHalfOf(P);
+  const coreRects = layout.cores.map((c) => c.placement.rect);
+  const xs = [...frames.flatMap((f) => [f.rect.x0, f.rect.x1]), ...coreRects.flatMap((r) => [r.x0, r.x1])];
+  const ys = [...frames.flatMap((f) => [f.rect.y0, f.rect.y1]), ...coreRects.flatMap((r) => [r.y0, r.y1])];
+  const snapTo = (v: number, lines: readonly number[]): Mm => {
+    let best = Math.round(v / GRID_MM) * GRID_MM;
+    let dist = FIELD_SNAP_MM + 1;
+    for (const l of lines) {
+      const d = Math.abs(l - v);
+      if (d < dist) {
+        dist = d;
+        best = l;
+      }
+    }
+    return best;
+  };
+  const frameOf = (r: Rect): number => {
+    const cx = (r.x0 + r.x1) / 2;
+    const cy = (r.y0 + r.y1) / 2;
+    let fi = frames.findIndex((f) => cx >= f.rect.x0 && cx <= f.rect.x1 && cy >= f.rect.y0 && cy <= f.rect.y1);
+    if (fi >= 0) return fi;
+    let bestD = Infinity;
+    frames.forEach((f, i) => {
+      const dx = Math.max(f.rect.x0 - cx, 0, cx - f.rect.x1);
+      const dy = Math.max(f.rect.y0 - cy, 0, cy - f.rect.y1);
+      if (dx * dx + dy * dy < bestD) {
+        bestD = dx * dx + dy * dy;
+        fi = i;
+      }
+    });
+    return fi;
+  };
+
+  interface Built { rects: Rect[]; bbox: Rect; type: UnitTypeKey; fi: number }
+  const built: Built[] = [];
+  for (let i = 0; i < division.fields.length; i++) {
+    const field = division.fields[i] as AnchoredDivision['fields'][number];
+    const tiles = (field.rects?.length ? field.rects : [field.rect]).map((p) => polygonBBox(toLocal(p, plate.frameRotationDeg, plate.frameOrigin)));
+    let rects: Rect[] = tiles.map((t) => ({ x0: snapTo(t.x0, xs), y0: snapTo(t.y0, ys), x1: snapTo(t.x1, xs), y1: snapTo(t.y1, ys) })).filter((r) => r.x1 > r.x0 && r.y1 > r.y0);
+    for (const c of coreRects) rects = rects.flatMap((r) => rectMinus(r, c));
+    rects = mergeRects(rects).filter((r) => r.x1 - r.x0 >= FIELD_MIN_PIECE_MM && r.y1 - r.y0 >= FIELD_MIN_PIECE_MM);
+    if (!rects.length) return fail(`Feld ${i + 1} liegt vollständig im Kern`);
+    if (rects.length > 2) return fail(`Feld ${i + 1} zerfällt in ${rects.length} Rechtecke`);
+    const sorted = sortRects(rects);
+    const bbox = bboxOf(sorted);
+    built.push({ rects: sorted, bbox, type: field.unitType, fi: frameOf(bbox) });
+  }
+  const all = built.flatMap((b) => b.rects);
+  if (overlapsAny(all)) return fail('Felder überlappen sich');
+  const frameArea = rectsUnionArea(frames.map((f) => f.rect));
+  if (rectsUnionArea([...all, ...coreRects]) < FIELD_COVER_MIN * frameArea) return fail('Felder und Kerne decken die Platte nicht');
+
+  const uOf = (b: Built): Mm => ((frames[b.fi] as ArmFrame).axis === 'x' ? b.bbox.x0 : b.bbox.y0);
+  const vOf = (b: Built): Mm => ((frames[b.fi] as ArmFrame).axis === 'x' ? b.bbox.y0 : b.bbox.x0);
+  built.sort((a, b) => a.fi - b.fi || uOf(a) - uOf(b) || vOf(a) - vOf(b));
+
+  const bands = new Map<UnitTypeKey, UnitBand>();
+  for (const b of built) if (!bands.has(b.type)) bands.set(b.type, unitBand(b.type, P, mix));
+  const SIDES = ['S', 'N', 'W', 'E'] as const;
+  const slots: Slot[] = [];
+  for (let i = 0; i < built.length; i++) {
+    const b = built[i] as Built;
+    const frame = frames[b.fi] as ArmFrame;
+    // Seiten mit belichteter Fassade: ein Abschnittsende an der Haustrennwand ('noWindows') zählt nicht (sonst gälte die
+    // durchgesteckte Wohnung am Abschnittsende als Kopfwohnung mit drei Fassaden)
+    const windowed = (id: Id): boolean => !(plate.facades.find((fc) => fc.id === id)?.tags ?? []).includes('noWindows');
+    const facadeSides = SIDES.filter((sd) => b.rects.some((r) => facadesOnRectSide(plate.facades, half, r, sd).some(windowed)));
+    if (!facadeSides.length) return fail(`Feld ${i + 1} (${b.type}) ohne Fassade`);
+    const opposite = (facadeSides.includes('S') && facadeSides.includes('N')) || (facadeSides.includes('W') && facadeSides.includes('E'));
+    const kind: SlotKind = b.rects.length === 2 ? 'L' : facadeSides.length >= 3 ? 'head' : facadeSides.length === 2 ? (opposite ? 'dual' : 'corner') : 'single';
+    const e = entryContact(b.rects, layout.circulation, { kind: 'LANDING', minLen: layout.entryMin });
+    if (!e || e.len < layout.entryMin) return fail(`Feld ${i + 1} (${b.type}) ohne Eingang am Podest`);
+    const side = sideOfSegment(b.rects[e.rectIndex] as Rect, e.seg);
+    const iv = segInterval(e.seg);
+    const off = side === 'S' || side === 'N' ? b.bbox.x0 : b.bbox.y0;
+    const facadeIds = [...new Set(b.rects.flatMap((r) => SIDES.flatMap((sd) => facadesOnRectSide(plate.facades, half, r, sd))))].sort(cmpStr);
+    const ub = bands.get(b.type) as UnitBand;
+    const typ: Typology | undefined = sk.typologyByArm[frame.id] ?? sk.typologyByArm[Object.keys(sk.typologyByArm).sort(cmpStr)[0] as string];
+    const axisM2 = b.rects.reduce((a, r) => a + (r.x1 - r.x0) * (r.y1 - r.y0), 0) / 1e6;
+    slots.push({
+      id: makeId('slot', i),
+      index: i,
+      armId: frame.id,
+      unitType: b.type,
+      kind,
+      rects: b.rects,
+      bbox: b.bbox,
+      entry: { side, interval: { lo: iv.lo - off, hi: iv.hi - off }, from: e.circ.id, local: { a: { ...e.seg.a }, b: { ...e.seg.b } } },
+      facadeIds,
+      partyNeighbourSlotIds: [],
+      targetArea: ub.target,
+      areaBand: [ub.band[0], ub.band[1]],
+      areaEstimate: roundScore(axisM2 * (typ ? DEFAULT_KNET[typ] : 0.8)),
+    });
+  }
+  for (let i = 0; i < slots.length; i++) {
+    for (let j = i + 1; j < slots.length; j++) {
+      const a = slots[i] as Slot;
+      const b = slots[j] as Slot;
+      if (a.rects.some((r) => b.rects.some((q) => sharedSegment(r, q) !== null))) {
+        a.partyNeighbourSlotIds.push(b.id);
+        b.partyNeighbourSlotIds.push(a.id);
+      }
+    }
+  }
+  for (const sl of slots) sl.partyNeighbourSlotIds.sort(cmpStr);
+  const mixCounts: Partial<Record<UnitTypeKey, number>> = {};
+  for (const sl of slots) mixCounts[sl.unitType] = (mixCounts[sl.unitType] ?? 0) + 1;
+  const signature = slots.map((sl) => `${sl.unitType}@${sl.rects.map((r) => `${r.x0},${r.y0},${r.x1},${r.y1}`).join('/')}`).join(';');
+  const desc = slots.map((sl) => `${sl.unitType} ${sl.kind} (≈ ${fmtM2(sl.areaEstimate, 0)})`).join(' | ');
+  const part: SlotPartition = {
+    id: makeId('part', hashHex([sk.key, 'fields', signature])),
+    skeletonId: sk.id,
+    pass: 1,
+    kNet: {},
+    slots,
+    mixCounts,
+    cost: 0,
+    costTerms: {},
+    trace: [trace('segmentDP', 'PARTITION', `Aufteilung aus der Teilung übernommen (keine Wandsuche): ${desc}`, ['A-04'], { rank: 1, slots: slots.length, cost: 0, rooms: slots.reduce((a, sl) => a + roomsOf(sl.unitType), 0) })],
+  };
+  return { partitions: [part], rejections: [] };
 }

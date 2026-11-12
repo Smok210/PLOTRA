@@ -409,6 +409,30 @@ const INFEASIBLE_FIELD_PENALTY = 2;
  * type's minimum facade/area (physically non-generatable) are penalised, so the division prefers
  * the feasible variant nearest the mix target rather than creating a "nicht generierbare Wohnung".
  */
+export function rankVariants(
+  typologyId: string,
+  available: number,
+  floors: number,
+  counter: UnitCounter,
+  shares: Record<UnitType, number>,
+  geom?: VariantGeom,
+): Variant[] {
+  const variants = getVariants(typologyId);
+  const seen = new Set<string>();
+  const scored: { v: Variant; i: number; score: number }[] = [];
+  for (const v of variants) {
+    const key = v.units.join(',');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const trial = { ...counter };
+    for (const u of v.units) trial[u] += Math.max(1, floors);
+    const feas = geom ? INFEASIBLE_FIELD_PENALTY * variantInfeasibleFields(v.units, geom.length, geom.width, geom.cfg) : 0;
+    const score = fitScore(v.units, available) + 0.6 * distError(trial, shares) + feas;
+    scored.push({ v, i: scored.length, score });
+  }
+  return scored.sort((a, b) => a.score - b.score || a.i - b.i).map((x) => x.v);
+}
+
 export function chooseVariant(
   typologyId: string,
   available: number,

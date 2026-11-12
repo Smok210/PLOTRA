@@ -85,10 +85,17 @@ export const PLAN = {
   minFacing: 12,
   /** Minimum clear distance between two point houses. */
   minPointGap: 14,
-  /** Core (staircase + lift) length along the block. */
-  coreLength: 4.4,
-  /** Stair flight depth (core depth = landing + flight). */
-  stairFlightDepth: 2.6,
+  /**
+   * Core (staircase + lift) length along the block. Gemeinsamer querliegender Kern von Engine und Grundrissgenerator
+   * (Büro-Vorgabe 12.11.2026, Kernart 'stairQuer+lift' in packages/floorplan/src/gen/floor/coreBaustein.ts): 5,125 m an
+   * der Fassade = coreLength + 2 × shaftWallThickness (0,3).
+   */
+  coreLength: 4.525,
+  /**
+   * Stair flight depth (core depth = landing + flight + shaft wall). Gemeinsamer Kern: 6,0 m tief ab Wandachse der
+   * Fassade = 5,85 m ab Innenkante der 0,5-m-Außenwand (2,0 Podest + 3,55 + 0,3).
+   */
+  stairFlightDepth: 3.55,
   /** Generic_straight block lengths. */
   genericBlock: 11,
   /** Tree spacing and free-area per tree. */

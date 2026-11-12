@@ -235,6 +235,8 @@ function armOptions(env: ArmEnv, arm: Arm, armProd: FloorProduction): ArmOption[
     if (lgDeep) kinds = [...kinds.filter((k) => k === 'stairLaubengang'), 'stairOutside1'];
     // fixed cores: kind follows the input ('stair+lift' ⇒ only kinds with lift)
     if (fixedHere.some((c) => c.kind === 'stair+lift')) kinds = kinds.filter((k) => k !== 'stair2');
+    // Dok. 41 Schritt 1c: mit pipeline 'v2' steht an einem festen Kern der gemeinsame querliegende Kern der Engine
+    if (input.pipeline === 'v2' && fixedHere.length && (t === 'Zweispaenner' || t === 'Dreispaenner' || t === 'Vierspaenner')) kinds = ['stairQuer+lift'];
     if (!kinds.length) continue;
     // sides
     let sides: ArmSide[];

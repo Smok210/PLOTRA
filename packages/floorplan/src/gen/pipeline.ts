@@ -23,7 +23,7 @@ import { areaMm2, bboxOf, fluchtNearMisses, invertT, partyWallLines } from '@/ge
 import { evaluateRules, profileView, resolveProfile, resolveProfileForInput } from '@/rules';
 import { attachUnitGraphs, buildFloorGraph, certifyLibrary, escapeDistances } from '@/graph';
 import {
-  addOwnWetShafts, analysePlate, buildSlotContexts, calibrateKNet, canonicalizeContext, enumerateSkeletons, partitionSkeleton, planShafts, planShaftsAtWet, slotBanKey,
+  addOwnWetShafts, analysePlate, buildSlotContexts, calibrateKNet, canonicalizeContext, enumerateSkeletons, partitionFromFields, partitionSkeleton, planShafts, planShaftsAtWet, slotBanKey,
   precheck, projectAnchor,
 } from '@/gen/floor';
 import { activeLibrary, alignCost, deriveUnit, mapHints, OWN_SHAFT, withAlignHints, type AlignHint } from '@/gen/unit';
@@ -154,7 +154,16 @@ export function prepare(input: GenInput, init: WorkerInitData, token: number, ti
       const div = input.anchoredDivision;
       // anchorDeviate = true is a superset of the hard-pinned partitioning (every type may stand in, at a penalty), so a
       // skeleton that can host the division either exactly or via a benannte Abweichung passes this one check.
-      const compatible = timer.time('S3.anchorSelect', () => r.skeletons.find((sk) =>
+      // Dok. 41 Schritt 1d: mit pipeline 'v2' zuerst das Skelett, das die Felder der Teilung unverändert als Slots trägt
+      // (Typologie nach Feldern je Kern: 2 → Zweispänner, 3 → Dreispänner, sonst Vierspänner; danach jedes andere)
+      const fromFields = input.pipeline === 'v2' ? timer.time('S3.anchorSelect', () => {
+        const perCore = Math.round(div.fields.length / Math.max(1, input.fixedCores?.length ?? 1));
+        const want = perCore <= 2 ? 'Zweispaenner' : perCore === 3 ? 'Dreispaenner' : 'Vierspaenner';
+        const matches = (sk: Skeleton) => Object.values(sk.typologyByArm).every((t) => t === want);
+        const ordered = [...r.skeletons.filter(matches), ...r.skeletons.filter((sk) => !matches(sk))];
+        return ordered.find((sk) => partitionFromFields(sk, plate, P, input.mix, div).partitions.length > 0);
+      }) : undefined;
+      const compatible = fromFields ?? timer.time('S3.anchorSelect', () => r.skeletons.find((sk) =>
         projectAnchor(sk, plate, P, div) !== null &&
         partitionSkeleton(sk, plate, P, input.mix, { K: budget.maxPartitionsPerSkeleton, pass: 1, anchor: div, anchorDeviate: true }).partitions.length > 0));
       skeletons = compatible ? [compatible] : [];
@@ -623,7 +632,10 @@ export function solveSkeleton(
   };
 
   const K = strict ? 1 : budget.maxPartitionsPerSkeleton;
-  const p1 = timer.time('S4.partition', () => partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, anchor }));
+  // Dok. 41 Schritt 1d: mit pipeline 'v2' die Felder der Teilung unverändert als Slots; nur wenn das nicht geht, die Wandsuche
+  const pFields = strict && anchor ? timer.time('S4.partition', () => partitionFromFields(sk, plate, P, input.mix, anchor)) : null;
+  const p1 = pFields && pFields.partitions.length > 0 ? pFields : timer.time('S4.partition', () => partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, anchor }));
+  if (pFields && !pFields.partitions.length) rejections.push(...pFields.rejections);
   rejections.push(...p1.rejections);
   runPartitions(p1.partitions, 1);
   // Nutzer 02.11.2026 („Mix noch nicht festgelegt, die Größe entscheidet“): without „Mix strikt“ a second pass lets every
