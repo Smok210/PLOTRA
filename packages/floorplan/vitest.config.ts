@@ -8,7 +8,7 @@ const alias = { '@': fileURLToPath(new URL('./src', import.meta.url)) };
 export default defineConfig({
   resolve: { alias },
   test: {
-    testTimeout: 30_000,
+    testTimeout: 120_000,
     coverage: { provider: 'v8', include: ['src/**'], exclude: ['src/ui/**', 'src/data/**'] },
     benchmark: { include: ['bench/**/*.bench.ts'] },
     projects: [
@@ -17,7 +17,7 @@ export default defineConfig({
         test: {
           name: 'node',
           environment: 'node',
-          testTimeout: 30_000,
+          testTimeout: 120_000,
           include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'test/**/*.test.ts'],
           exclude: ['src/ui/**', 'node_modules/**'],
           benchmark: { include: ['bench/**/*.bench.ts'] },

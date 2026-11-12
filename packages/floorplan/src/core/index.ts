@@ -2,7 +2,7 @@ export { mm, toM, m2, floorTo, ceilTo, roundTo, roundScore } from './units';
 export { type Rng, mulberry32, deriveSeed } from './rng';
 export { stableStringify, fnv1a32, hashHex, hash64Hex } from './hash';
 export { makeId } from './ids';
-export { type WorkCounter, workCounter, type SafetyBrake, safetyBrake, jobSafetyBrake, SAFETY_RUN_FACTOR } from './budget';
+export { type WorkCounter, workCounter, type SafetyBrake, safetyBrake, jobSafetyBrake, SAFETY_RUN_FACTOR, type StageTimer, stageTimer, NO_TIMER } from './budget';
 export { BUDGETS, resolveBudget } from './budgets';
 export { ProfileMissingError, RulesSchemaError, InvariantError, invariant } from './errors';
 export { trace, rejection, aggregateRejections } from './trace';

@@ -12,6 +12,20 @@ import { planToBuilding, type BlockFrame, type PtM } from './adapter';
 
 export const FLOORPLAN_DTO_SCHEMA = 'plotra-floorplan/1' as const;
 
+/** Grobe Qualitätsstufe statt genauer Bewertung (Schutz des Verfahrens: aus genauen Zahlen ließen sich Gewichte zurückrechnen). */
+export type FloorPlanGrade = 'A' | 'B' | 'C';
+/** Schwellen der Gesamtbewertung S (0…1) für die Stufen; Startwerte, zu eichen. */
+export const GRADE_A_MIN = 0.7;
+export const GRADE_B_MIN = 0.5;
+export function gradeOf(s: number): FloorPlanGrade {
+  return s >= GRADE_A_MIN ? 'A' : s >= GRADE_B_MIN ? 'B' : 'C';
+}
+const GRADE_ORDER: readonly FloorPlanGrade[] = ['A', 'B', 'C'];
+/** schlechteste Stufe einer Liste (leere Liste: 'C') */
+export function worstGrade(gs: readonly FloorPlanGrade[]): FloorPlanGrade {
+  return gs.length ? GRADE_ORDER[Math.max(...gs.map((g) => GRADE_ORDER.indexOf(g)))]! : 'C';
+}
+
 export interface FloorPlanRoomDTO { type: RoomType; label: string; areaM2: number; polygon: PtM[] }
 export interface FloorPlanUnitDTO {
   index: number;
@@ -50,8 +64,8 @@ export interface FloorPlanVariantDTO {
   circulation: { kind: 'GALLERY' | 'CORRIDOR' | 'LANDING'; polygon: PtM[] }[];
   drawing: FloorPlanDrawDTO[];
   metrics: { bgfM2: number; wohnflaecheM2: number; effizienz: number; wohnungen: number; mix: Partial<Record<UnitTypeKey, number>> };
-  /** Gesamtbewertung 0…1 (ohne Aufschlüsselung) */
-  score: number;
+  /** grobe Qualitätsstufe (ohne Zahl und ohne Aufschlüsselung) */
+  grade: FloorPlanGrade;
   findings: FloorPlanFindingDTO[];
   conform: boolean;
 }
@@ -233,7 +247,7 @@ export function variantToDTO(v: Variant, frame: BlockFrame): FloorPlanVariantDTO
       wohnungen: v.metrics.totalUnits,
       mix: { ...v.metrics.mixCounts },
     },
-    score: Math.round(v.score.S * 1000) / 1000,
+    grade: gradeOf(v.score.S),
     findings: [...v.report.hard.map((f) => finding(f, 'hard')), ...v.report.warnings.map((f) => finding(f, 'warning'))],
     conform: v.report.hard.length === 0,
   };
@@ -275,7 +289,7 @@ export function combinePlans(plans: FloorPlanDTO[], ctx: { buildingId: string; b
       circulation: vs.flatMap((v) => v.circulation),
       drawing: vs.flatMap((v) => v.drawing ?? []),
       metrics: { bgfM2: r2(bgf), wohnflaecheM2: r2(wf), effizienz: bgf ? r2(wf / bgf) : 0, wohnungen: idx, mix },
-      score: Math.round((vs.reduce((s, v) => s + v.score, 0) / vs.length) * 1000) / 1000,
+      grade: worstGrade(vs.map((v) => v.grade)),
       findings: vs.flatMap((v) => v.findings),
       conform: vs.every((v) => v.conform) && vs.length === plans.length,
     });

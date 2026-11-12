@@ -126,7 +126,7 @@
             <span class="variants" role="radiogroup" aria-label={t('Variant')}>
               {#each b.plan.variants as v, i (v.key)}
                 {@const on = (entry?.choice[b.blockIndex] ?? 0) === i}
-                <button role="radio" aria-checked={on} class:on class:bad={!v.conform} aria-label={`${t('Variant')} ${i + 1}: ${v.metrics.wohnungen} ${t('units')}, ${formatNumber(v.metrics.wohnflaecheM2, 0)} m²`} title={`${v.metrics.wohnungen} ${t('units')} · ${formatNumber(v.metrics.wohnflaecheM2, 0)} m² · ${t('score')} ${formatNumber(v.score * 100, 0)}`} onclick={() => detailedPlans.choose(building.id, b.blockIndex, i)}>{i + 1}</button>
+                <button role="radio" aria-checked={on} class:on class:bad={!v.conform} aria-label={`${t('Variant')} ${i + 1}: ${v.metrics.wohnungen} ${t('units')}, ${formatNumber(v.metrics.wohnflaecheM2, 0)} m²`} title={`${v.metrics.wohnungen} ${t('units')} · ${formatNumber(v.metrics.wohnflaecheM2, 0)} m² · ${t('score')} ${v.grade}`} onclick={() => detailedPlans.choose(building.id, b.blockIndex, i)}>{i + 1}</button>
               {/each}
             </span>
           {:else if b.plan}

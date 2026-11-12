@@ -39,7 +39,7 @@ export interface FpVariant {
   /** ab DTO-Revision 3; ältere Ergebnisse ohne */
   drawing?: FpDraw[];
   metrics: { bgfM2: number; wohnflaecheM2: number; effizienz: number; wohnungen: number; mix: Partial<Record<FpUnitType, number>> };
-  score: number;
+  grade: 'A' | 'B' | 'C';
   findings: FpFinding[];
   conform: boolean;
 }

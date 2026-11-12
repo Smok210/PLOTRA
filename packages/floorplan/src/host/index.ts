@@ -84,18 +84,22 @@ export { variantToDTO, resultToDTO, combinePlans, FLOORPLAN_DTO_SCHEMA, type Flo
 
 const PACKAGE_VERSION = '0.1.0';
 /**
- * Bei jeder Änderung am Inhalt des FloorPlanDTO ODER am Ergebnis/Verhalten des Generators erhöhen – sonst liefert der
- * Server (floorplan_cache) alte Pläne weiter, weil generatorVersion unverändert bleibt (reine Code-Änderungen fließen
- * NICHT in den Regel-/Landesdaten-Hash ein). 6 = Eck-Fix (fast-quadratische Stücke → Riegel statt Punkthaus), 12.11.2026.
+ * Bei jeder Änderung am Inhalt des FloorPlanDTO erhöhen. Änderungen am Verhalten des Generators müssen hier NICHT mehr
+ * eingetragen werden: der Build bettet einen Hash aller gebündelten Quelldateien ein (BUILD_HASH, scripts/build.mjs),
+ * der in generatorVersion einfließt. 7 = Qualitätsstufe (grade) statt Bewertungszahl im DTO, 12.11.2026.
  */
-const DTO_REVISION = 6;
+const DTO_REVISION = 7;
+declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
+/** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
+export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
 let VERSION: string | null = null;
 /**
- * Stand des Generators für Cache-Schlüssel: Paketversion + Hash der Regel- und Landesdaten. Ändert sich bei jeder
- * Daten- oder Versionsänderung, damit alte Ergebnisse nicht wiederverwendet werden.
+ * Stand des Generators für Cache-Schlüssel: Paketversion + DTO-Revision + Hash der gebündelten Quellen + Hash der
+ * Regel- und Landesdaten. Ändert sich bei jeder Code-, Daten- oder Versionsänderung, damit alte Ergebnisse nicht
+ * wiederverwendet werden.
  */
 export function generatorVersion(): string {
-  VERSION ??= `${PACKAGE_VERSION}+dto${DTO_REVISION}+${hash64Hex({ r: rulesJson, s: stateProfilesJson })}`;
+  VERSION ??= `${PACKAGE_VERSION}+dto${DTO_REVISION}+src${BUILD_HASH}+${hash64Hex({ r: rulesJson, s: stateProfilesJson })}`;
   return VERSION;
 }
 

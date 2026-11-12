@@ -4,6 +4,7 @@
 // - keine Source-Maps und keine Kommentare im Bundle (Server-Code, wird nie an Browser ausgeliefert)
 // - die interne Referenzbibliothek (src/data/internal) wird nie eingebettet (Abbruch, falls doch referenziert)
 import { build } from 'esbuild';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,7 +28,8 @@ const plugin = {
   },
 };
 
-const result = await build({
+const common = {
+  absWorkingDir: root,
   entryPoints: { index: resolve(src, 'host/index.ts'), worker: resolve(src, 'worker/node.worker.ts') },
   outdir: resolve(root, 'dist'),
   bundle: true,
@@ -42,7 +44,24 @@ const result = await build({
   metafile: true,
   logLevel: 'warning',
   plugins: [plugin],
-});
+};
+
+// Durchlauf 1: nur Analyse (nichts schreiben) → Hash über alle gebündelten Quelldateien (ohne node_modules)
+const pass1 = await build({ ...common, write: false, define: { __FLOORPLAN_BUILD_HASH__: '"pending"' } });
+const hashFiles = Object.keys(pass1.metafile.inputs)
+  .filter((p) => !p.includes('node_modules'))
+  .sort();
+const hasher = createHash('sha256');
+for (const key of hashFiles) {
+  const file = resolve(root, key.startsWith('raw:') ? key.slice(4) : key);
+  hasher.update(key + '\0');
+  hasher.update(await readFile(file));
+  hasher.update('\0');
+}
+const buildHash = hasher.digest('hex').slice(0, 16);
+
+// Durchlauf 2: schreibt dist mit eingebettetem Hash
+const result = await build({ ...common, define: { __FLOORPLAN_BUILD_HASH__: JSON.stringify(buildHash) } });
 
 const inputs = Object.keys(result.metafile.inputs);
 const internal = inputs.filter((p) => p.includes('data/internal'));
@@ -51,4 +70,4 @@ if (internal.length) {
   process.exit(1);
 }
 const bytes = Object.values(result.metafile.outputs).reduce((s, o) => s + o.bytes, 0);
-console.log(`build: dist/index.js + dist/worker.js (${(bytes / 1024).toFixed(0)} kB, ${inputs.length} Quelldateien)`);
+console.log(`build: dist/index.js + dist/worker.js (${(bytes / 1024).toFixed(0)} kB, ${inputs.length} Quelldateien) · Quell-Hash ${buildHash}`);
