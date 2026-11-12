@@ -220,6 +220,12 @@ describe('Musterbibliothek – Ableitbarkeit', () => {
     // Größenspezifikation (Überschuss-Senke) offen, see Stand in CLAUDE.md; until then a known gap
     // BEKANNTE LÜCKE (a49446b, 11.11.2026: Abstell/HWR maxAspectHard 3,0): SCHALT-a-kg/-kn und NACHTFLUR-a* leiten in keinem Referenzkontext mehr ab – Muster anpassen oder streichen (Fachentscheidung offen, Dok. 41)
     for (const id of ['Z2-3Zi-DURCH-a', 'Z2-3Zi-KERN-a', 'Z2-3Zi-KERN-a-kg', 'Z2-3Zi-KERN-a-kn', 'Z3-2Zi-EINSEITIG-a', 'Z3-2Zi-EINSEITIG-a-kg', 'Z3-2Zi-EINSEITIG-a-kn', 'PH-3Zi-ECK-a', 'LG-2Zi-a-kg', 'LG-2Zi-a-kn', 'Z2-3Zi-SCHALT-a-kg', 'Z2-3Zi-SCHALT-a-kn', 'Z2-4Zi-NACHTFLUR-a', 'Z2-4Zi-NACHTFLUR-a-kg', 'Z2-4Zi-NACHTFLUR-a-kn']) phaseD.add(id);
+    // Z2-4Zi-MITTELZONE-a (12.11.2026) gilt nur für Feldtiefe 12–12,5 m und Breite < 9,4 m; die Referenzkontexte hier haben
+    // 11,5 und 13 m Tiefe. Ableitbarkeit auf echten Engine-Abschnitten belegt test/perf/patternLabVierzimmer.test.ts.
+    for (const id of ['Z2-4Zi-MITTELZONE-a', 'Z2-4Zi-MITTELZONE-a-kg', 'Z2-4Zi-MITTELZONE-a-kn']) phaseD.add(id);
+    // Z3-3Zi-FLACH-b (12.11.2026): Bad am Eingang am Schacht des Treppenkerns – die Referenzkontexte hier legen den Schacht
+    // anders; Ableitbarkeit auf echten Engine-Abschnitten belegt test/perf/patternLabEinseitig.test.ts.
+    for (const id of ['Z3-3Zi-FLACH-b', 'Z3-3Zi-FLACH-b-kg', 'Z3-3Zi-FLACH-b-kn']) phaseD.add(id);
     for (const p of LIBRARY.filter((x) => !phaseD.has(x.id))) {
       let ok = 0;
       for (const ctx of ctxs) {

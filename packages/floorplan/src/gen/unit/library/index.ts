@@ -1,7 +1,9 @@
 import type { ProjectOptions, UnitPattern } from '@/model';
 import { bundledDataPatterns, type DataPatternSet } from './data';
 import { EK_2ZI_SUED_A, EK_3ZI_STREIFEN_A, LG_1ZI_A, LG_2ZI_A, LG_2ZI_DS_A, LG_3ZI_A, LG_3ZI_DS_A, VS_2ZI_KOMPAKT_A, Z3_2ZI_EINSEITIG_A, Z3_2ZI_MITTE_A, Z3_2ZI_MITTE_A_LO } from './einseitig';
+import { Z3_3ZI_FLACH_B } from './einseitigFlach';
 import { MG_2ZI_SUED_A, MG_3ZI_NORD_A, MG_3ZI_NORD_C, MG_3ZI_SUED_A } from './giebel';
+import { Z2_4ZI_MITTELZONE_A } from './vierzimmerMittelzone';
 import { LG_TIEF_PATTERNS, LG_TIEF_WOHNFLUR_PATTERNS } from './laubengangTief';
 import { kitchenVariants } from './kitchenVariants';
 import { EK_3ZI_MITTE_A, EK_3ZI_MITTE_B, EK_3ZI_SPALTE_A, PH_3ZI_ECK_A, PH_4ZI_ECK_A } from './punkt';
@@ -26,7 +28,7 @@ export { buildDataPatterns, parseAcceptedFile, parseCandidatesFile, PatternDataE
 export { candidateReviewHash, guardrailViolations, SITE_SHARE_MAX, type PatternCandidate, type PatternCandidatesFile } from './dataSchemas';
 
 /** Version of the authored hand library (part of LIBRARY_VERSION). */
-export const HAND_LIBRARY_VERSION = 'lib-2026-11-05.8';
+export const HAND_LIBRARY_VERSION = 'lib-2026-11-12.1';
 
 /** Authored base patterns (kitchen as authored: 'k+e' beside Wohnen or Wohnküche 'k+e+w'). */
 const BASE: readonly UnitPattern[] = [
@@ -73,6 +75,13 @@ const BASE: readonly UnitPattern[] = [
   // Phase D (4-Zi-Handmuster: End-, L-Feld- und Eckwohnungen) – in die Standardbibliothek übernommen bei der Integration
   // Phase D B/C (Auftrag: 4-Zi-Varianten auf G1/G4/G5; Golden-Hashes bewusst neu erzeugt)
   ...PHASE_D_PATTERNS,
+  // Dok. 41 Schritt 1f (12.11.2026), beide per `requires` auf Felder begrenzt, die in den Referenzfällen nicht vorkommen:
+  // einseitige 3 Zi im flachen Feld vor dem Kern (Tiefe ≤ 6,75 m; Bad am Eingang am Kernschacht). Die wörtliche
+  // Skizzen-Variante Z3_3ZI_FLACH_A (Bad am Flurende) ist nicht eingehängt: ihr Bad erreicht keinen Schacht.
+  Z3_3ZI_FLACH_B,
+  // durchgesteckte 4 Zi im schmalen tiefen Feld (Breite < 9,4 m, Tiefe 12–12,5 m): zwei Räume je Fassade, Nebenräume in
+  // der unbelichteten Mittelzone (Büroregel 11.11.2026)
+  Z2_4ZI_MITTELZONE_A,
 ];
 
 const byId = (a: UnitPattern, b: UnitPattern) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
