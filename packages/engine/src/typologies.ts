@@ -452,13 +452,14 @@ export function chooseTypologyForMix(
 // ---------------------------------------------------------------------------
 // Thumbnails: tiny SVG (base64) of the plan.
 
-const COLORS: Record<UnitType, string> = {
-  Studio: '#f4d58d',
-  '1-bed': '#9ad1a6',
-  '2-bed': '#7fb3d5',
-  '3-bed': '#c39bd3',
-  '4-bed': '#e59866',
-};
+// Größen-codierte Wohnungsfarben – identisch zur Plan-Ansicht der App (UNIT_TYPE_COLORS in
+// apps/web/.../SceneView.ts): Violettrampe hell→dunkel = klein→groß. So entspricht die Thumbnail-Farbe
+// der Farbe im erzeugten Grundriss (Nutzer 12.11.2026: „echte Teilung samt Wohnungsfarben für die Größe").
+const SIZE_RAMP = ['#ece8f7', '#d9d1ee', '#bcb0e0', '#9c8ad0', '#5b4ba3'];
+const CORE_FILL = '#dedede'; // = STAIRCASE_COLOR der App
+const UNIT_RANK: Record<UnitType, number> = { Studio: 0, '1-bed': 1, '2-bed': 2, '3-bed': 3, '4-bed': 4 };
+const unitColor = (u: UnitType): string => SIZE_RAMP[Math.min(UNIT_RANK[u] ?? 0, SIZE_RAMP.length - 1)]!;
+const unitRooms = (u: UnitType): number => (UNIT_RANK[u] ?? 0) + 1; // Studio = 1 Zi, 4-bed = 5 Zi
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 export function base64(str: string): string {
@@ -481,30 +482,136 @@ export function base64(str: string): string {
   return out;
 }
 
-const thumbCache = new Map<string, string>();
-export function thumbnailBase64(v: Variant): string {
-  const key = `${v.typologyId}:${v.variantId}`;
-  const c = thumbCache.get(key);
-  if (c) return c;
-  const W = 96;
-  const H = 40;
-  const total = nominalSum(v.units) || 1;
-  const coreW = 10;
-  const half = Math.ceil(v.units.length / 2);
-  let x = 2;
-  let rects = '';
-  v.units.forEach((u, i) => {
-    if (i === half) {
-      rects += `<rect x="${x}" y="2" width="${coreW}" height="${H - 4}" fill="#666"/>`;
-      x += coreW;
-    }
-    const w = ((W - 4 - coreW) * UNIT_SIZES[u].nominal) / total;
-    rects += `<rect x="${x.toFixed(1)}" y="2" width="${w.toFixed(1)}" height="${H - 4}" fill="${COLORS[u]}" stroke="#333" stroke-width="0.5"/>`;
+// ---- Aufsicht-Thumbnail (reale Teilung von oben, wie Hektar) ----------------
+type XY = { x: number; y: number };
+const _sub = (a: XY, b: XY): XY => ({ x: a.x - b.x, y: a.y - b.y });
+const _len = (a: XY): number => Math.hypot(a.x, a.y);
+const _unit = (a: XY): XY => { const l = _len(a) || 1; return { x: a.x / l, y: a.y / l }; };
+const _lerp = (a: XY, b: XY, t: number): XY => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+
+/** Offset-Kanten (links/rechts) einer Mittellinie um ±h (Gehrung an Knicken) + kumulierte Bogenlänge. */
+function offsetEdges(cl: XY[], h: number): { left: XY[]; right: XY[]; cum: number[] } {
+  const n = cl.length;
+  const dir: XY[] = [];
+  for (let i = 0; i < n - 1; i++) dir.push(_unit(_sub(cl[i + 1]!, cl[i]!)));
+  const nrm = (d: XY): XY => ({ x: -d.y, y: d.x });
+  const left: XY[] = [], right: XY[] = [], cum: number[] = [0];
+  for (let i = 0; i < n; i++) {
+    const a = nrm(i > 0 ? dir[i - 1]! : dir[0]!);
+    const b = nrm(i < n - 1 ? dir[i]! : dir[n - 2]!);
+    const k = 1 + (a.x * b.x + a.y * b.y);
+    const mx = (a.x + b.x) / (Math.abs(k) > 1e-3 ? k : 1), my = (a.y + b.y) / (Math.abs(k) > 1e-3 ? k : 1);
+    left.push({ x: cl[i]!.x + h * mx, y: cl[i]!.y + h * my });
+    right.push({ x: cl[i]!.x - h * mx, y: cl[i]!.y - h * my });
+    if (i > 0) cum.push(cum[i - 1]! + _len(_sub(cl[i]!, cl[i - 1]!)));
+  }
+  return { left, right, cum };
+}
+/** Punkt auf einer Offset-Kante bei Bogenlänge s (innerhalb eines Segments linear). */
+function edgeAt(edge: XY[], cum: number[], s: number): XY {
+  let k = 0;
+  while (k < cum.length - 2 && cum[k + 1]! < s) k++;
+  const seg = (cum[k + 1]! - cum[k]!) || 1;
+  return _lerp(edge[k]!, edge[k + 1]!, Math.max(0, Math.min(1, (s - cum[k]!) / seg)));
+}
+
+export interface ThumbGeom { centerline: XY[]; width: number }
+
+/**
+ * Aufsicht (von oben) der realen Teilung (Nutzer 12.11.2026 „wie bei Hektar"): Footprint aus Mittellinie ± Breite,
+ * entlang der Mittellinie in Wohnungs-Scheiben geschnitten (Ecken werden als Winkel/L dargestellt), größen-codiert
+ * gefärbt wie die Plan-Ansicht, Erschließungskern grau.
+ */
+type Cell = { pts: XY[]; rooms: number; rank: number };
+/**
+ * Dachaufsicht eines Abschnitts wie bei Hektar (Nutzer 12.11.2026, Referenz Hektar „Type plans"): das Abschnitt-
+ * Rechteck (reale Proportion, bei Ecken als Winkel) in volltiefe Wohnungs-Spalten geteilt (= die Teilung), größen-
+ * codiert gefärbt mit Zimmer-Zahl; der Erschließungskern ist ein KLEINES Rechteck an der Fassade an einer
+ * Teilungslinie. Keine Flurbänder / Zwei-Reihen-Schemata – genau die Teilung, 1:1.
+ */
+export function divisionThumbnail(units: UnitType[], geom: ThumbGeom): string {
+  const cl = geom.centerline;
+  if (!cl || cl.length < 2 || geom.width <= 0) return thumbStrip(units);
+  const W = 124, H = 78, pad = 8;
+  const Wd = geom.width;
+  const total = nominalSum(units) || 1;
+  const { left, right, cum } = offsetEdges(cl, Wd / 2);
+  const L = cum[cum.length - 1]!;
+  if (L < 1e-6) return thumbStrip(units);
+  const nInner = cl.length;
+  // Volltiefe Wohnungs-Spalten entlang der Mittellinie (Zwischen-Eckpunkte einschließen → Winkel bleibt erhalten).
+  const polyOf = (s0: number, s1: number): XY[] => {
+    const pts: XY[] = [edgeAt(left, cum, s0)];
+    for (let j = 1; j < nInner - 1; j++) if (cum[j]! > s0 + 1e-6 && cum[j]! < s1 - 1e-6) pts.push(left[j]!);
+    pts.push(edgeAt(left, cum, s1), edgeAt(right, cum, s1));
+    for (let j = nInner - 2; j >= 1; j--) if (cum[j]! > s0 + 1e-6 && cum[j]! < s1 - 1e-6) pts.push(right[j]!);
+    pts.push(edgeAt(right, cum, s0));
+    return pts;
+  };
+  const cells: Cell[] = [];
+  const bounds: number[] = [0];
+  let s = 0;
+  for (const u of units) { const w = (L * UNIT_SIZES[u].nominal) / total; const rank = UNIT_RANK[u] ?? 0; cells.push({ pts: polyOf(s, s + w), rooms: rank + 1, rank }); s += w; bounds.push(s); }
+  const outline: XY[] = [...left, ...[...right].reverse()];
+  // Kern: kleines Rechteck an der (unten gezeichneten) Fassade, auf einer Teilungslinie nahe der Mitte.
+  let coreRect: XY[] | null = null;
+  if (units.length > 1) {
+    const avgY = (e: XY[]) => e.reduce((a, p) => a + p.y, 0) / e.length;
+    const facade = avgY(left) <= avgY(right) ? left : right, other = facade === left ? right : left;
+    const inAt = (s2: number): XY => _unit(_sub(edgeAt(other, cum, s2), edgeAt(facade, cum, s2)));
+    const sB = bounds.reduce((best, b) => (Math.abs(b - L / 2) < Math.abs(best - L / 2) && b > 1e-6 && b < L - 1e-6 ? b : best), L / 2);
+    const cw = Math.min(3.8, Math.max(2.4, L * 0.1)), cd = Math.min(4.5, Wd * 0.34), inw = inAt(sB);
+    const b0 = edgeAt(facade, cum, sB - cw / 2), b1 = edgeAt(facade, cum, sB + cw / 2);
+    coreRect = [b0, b1, { x: b1.x + inw.x * cd, y: b1.y + inw.y * cd }, { x: b0.x + inw.x * cd, y: b0.y + inw.y * cd }];
+  }
+  // Fit (Seitenverhältnis erhalten, zentriert, Y gespiegelt: Plan y-hoch → SVG y-runter).
+  const all = outline.concat(...cells.map((c) => c.pts), coreRect ?? []);
+  const minX = Math.min(...all.map((p) => p.x)), maxX = Math.max(...all.map((p) => p.x));
+  const minY = Math.min(...all.map((p) => p.y)), maxY = Math.max(...all.map((p) => p.y));
+  const bw = maxX - minX || 1, bh = maxY - minY || 1;
+  const sc = Math.min((W - 2 * pad) / bw, (H - 2 * pad) / bh);
+  const offX = pad + (W - 2 * pad - bw * sc) / 2, offY = pad + (H - 2 * pad - bh * sc) / 2;
+  const TX = (p: XY) => `${(offX + (p.x - minX) * sc).toFixed(1)},${(offY + (maxY - p.y) * sc).toFixed(1)}`;
+  const d = (pts: XY[]) => pts.map(TX).join(' ');
+  let body = '';
+  if (!cells.length) body += `<polygon points="${d(outline)}" fill="#8a9a96" fill-opacity="0.45" stroke="#9a93b5" stroke-width="1.2"/>`;
+  for (const c of cells) {
+    body += `<polygon points="${d(c.pts)}" fill="${SIZE_RAMP[Math.min(c.rank, SIZE_RAMP.length - 1)]}" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/>`;
+    const cx = c.pts.reduce((a, p) => a + p.x, 0) / c.pts.length, cy = c.pts.reduce((a, p) => a + p.y, 0) / c.pts.length;
+    const area = Math.abs(c.pts.reduce((a, p, i) => { const q = c.pts[(i + 1) % c.pts.length]!; return a + (p.x * q.y - q.x * p.y); }, 0) / 2) * sc * sc;
+    if (area > 95) body += `<text x="${(offX + (cx - minX) * sc).toFixed(1)}" y="${(offY + (maxY - cy) * sc + 4).toFixed(1)}" font-family="system-ui,-apple-system,Arial" font-size="11" font-weight="600" text-anchor="middle" fill="${c.rank >= 3 ? '#fff' : '#3a3550'}">${c.rooms}</text>`;
+  }
+  body += `<polygon points="${d(outline)}" fill="none" stroke="#9a93b5" stroke-width="1.3" stroke-linejoin="round"/>`;
+  if (coreRect) body += `<polygon points="${d(coreRect)}" fill="${CORE_FILL}" stroke="#8d86a8" stroke-width="1.1" stroke-linejoin="round"/>`;
+  return base64(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${body}</svg>`);
+}
+
+/** Abstrakter Streifen – Rückfall, wenn keine Geometrie vorliegt. */
+function thumbStrip(units: UnitType[]): string {
+  const W = 100, H = 44, pad = 3, hh = H - 2 * pad, coreW = 9;
+  const total = nominalSum(units) || 1;
+  const half = units.length > 1 ? Math.ceil(units.length / 2) : units.length;
+  const inner = W - 2 * pad - (units.length > 1 ? coreW : 0);
+  let x = pad, body = '';
+  units.forEach((u, i) => {
+    if (i === half && units.length > 1) { body += `<rect x="${x.toFixed(1)}" y="${pad}" width="${coreW}" height="${hh}" fill="${CORE_FILL}" stroke="#bbb" stroke-width="0.5"/>`; x += coreW; }
+    const w = (inner * UNIT_SIZES[u].nominal) / total, rank = UNIT_RANK[u] ?? 0;
+    body += `<rect x="${x.toFixed(1)}" y="${pad}" width="${w.toFixed(1)}" height="${hh}" fill="${unitColor(u)}" stroke="#fff" stroke-width="1"/>`;
+    if (w >= 9) body += `<text x="${(x + w / 2).toFixed(1)}" y="${(pad + hh / 2 + 4).toFixed(1)}" font-family="system-ui,-apple-system,Arial" font-size="11" font-weight="600" text-anchor="middle" fill="${rank >= 3 ? '#fff' : '#3a3550'}">${rank + 1}</text>`;
     x += w;
   });
-  if (!v.units.length) rects = `<rect x="2" y="2" width="${W - 4}" height="${H - 4}" fill="#ccc"/>`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${rects}</svg>`;
-  const b = base64(svg);
+  if (!units.length) body = `<rect x="${pad}" y="${pad}" width="${W - 2 * pad}" height="${hh}" fill="#8a9a96" opacity="0.5"/>`;
+  body += `<rect x="${pad - 0.5}" y="${pad - 0.5}" width="${W - 2 * pad + 1}" height="${hh + 1}" fill="none" stroke="#cfcadd" stroke-width="1" rx="2"/>`;
+  return base64(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${body}</svg>`);
+}
+
+const thumbCache = new Map<string, string>();
+export function thumbnailBase64(v: Variant, geom?: ThumbGeom): string {
+  const gk = geom ? `${geom.width.toFixed(2)}:${geom.centerline.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(';')}` : '';
+  const key = `${v.typologyId}:${v.variantId}:${gk}`;
+  const c = thumbCache.get(key);
+  if (c) return c;
+  const b = geom ? divisionThumbnail(v.units, geom) : thumbStrip(v.units);
   thumbCache.set(key, b);
   return b;
 }

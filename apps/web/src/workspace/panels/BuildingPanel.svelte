@@ -221,7 +221,6 @@
             onclick={() => applyVariant(v)}
           >
             <img class="thumb" src="data:image/svg+xml;base64,{v.thumbnailBase64}" alt="" draggable="false" />
-            <span class="mix">{mixLabel(v)}</span>
             <span class="area">{formatNumber(v.nia, -1)} m²</span>
             {#if v.current}<span class="cur-badge"><Icon name="check" size={12} />{t('Current')}</span>{/if}
           </button>

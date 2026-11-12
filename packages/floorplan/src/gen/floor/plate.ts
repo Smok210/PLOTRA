@@ -18,7 +18,7 @@ import {
   rectsToPolygons, sector8, snapPolygon, toLocal,
 } from '@/geom';
 import { floorFinding } from './findings';
-import { orientationWeightOf, outerWall, sunHoursOf } from './util';
+import { minUnitWidth, orientationWeightOf, outerWall, sunHoursOf } from './util';
 
 /** NUF ≈ 0,85 · inner face area (inner walls, shafts) [ANNAHME BKG-H, wie Test-Builder]. */
 export const NUF_FACTOR = 0.85;
@@ -324,7 +324,13 @@ export function analysePlate(input: GenInput, P: ProfileView): PlateContext {
   const isSingleRect = inner.outer.length === 4 && areaMm2(innerBB) === innerArea;
   const ptRatio = (P.tryGet('design.typologies')?.['Punkthaus'] as { aspectRatio?: [number, number] } | undefined)?.aspectRatio ?? [1, 1.3];
   let shapeClass: PlateContext['shapeClass'];
-  if (!armRects.length && isSingleRect && aspect(innerBB) <= ptRatio[1] + 1e-9) {
+  // Ein Punkthaus trägt 4 Wohnungen um einen Kern; dafür muss jede Seite ≥ 2 Wohnungsbreiten + Kern fassen. Kleine,
+  // fast quadratische Stücke (z. B. Verbindungsstücke zwischen Eckkernen, ~15×13 m) sind sonst fälschlich „point" und
+  // scheitern an D-11 (4 WE passen nicht) → still 0 Grundrisse (Nutzer 12.11.2026: „Ecken erzeugen keine Grundrisse").
+  // Solche Stücke werden als kurzer Riegel behandelt (Zweispänner) statt als Punkthaus.
+  const minPointSide = 2 * minUnitWidth(P) + 4000;
+  const pointBigEnough = Math.min(innerBB.x1 - innerBB.x0, innerBB.y1 - innerBB.y0) >= minPointSide;
+  if (!armRects.length && isSingleRect && aspect(innerBB) <= ptRatio[1] + 1e-9 && pointBigEnough) {
     shapeClass = 'point';
     jointRects = [];
   } else {
