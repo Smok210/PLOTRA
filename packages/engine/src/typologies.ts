@@ -73,7 +73,7 @@ export const MIN_FACADE: Record<Loaded, Record<UnitType, number>> = {
  * (rooms stacked front-to-back over two facades) or must be single-loaded (all rooms on
  * one facade). A through unit needs the depth for two habitable-room depths plus
  * circulation (≈ day-room depth + night-room depth + corridor + walls ≈ 11 m). Shallower
- * blocks (incl. the Generic fallback below 12 m) are treated as single-loaded.
+ * blocks (the Generic fallback below 11 m) are treated as single-loaded.
  */
 export const THROUGH_MIN_DEPTH = 11;
 export function loadedForWidth(width: number): Loaded {
@@ -154,7 +154,8 @@ const B2: UnitType = '2-bed';
 const B3: UnitType = '3-bed';
 const B4: UnitType = '4-bed';
 
-const MID: [number, number] = [12, 14.5];
+/** Untergrenze 11 m = THROUGH_MIN_DEPTH (durchgesteckte Wohnungen); Atlas hat Messungen ab 11,25 m */
+const MID: [number, number] = [THROUGH_MIN_DEPTH, 14.5];
 const DEEP: [number, number] = [14.5, 17];
 const DEEPX: [number, number] = [14.5, 18.5];
 
@@ -169,10 +170,10 @@ export const FAMILIES: Family[] = [
   { id: 'AF4_c', spans: 4, units: [S, B1], variantCount: 13, ranges: [{ w: MID, L: [20, 32] }], gableMinLength: 17.5, prior: 0.03 },
   { id: 'AF4_EL2_a', spans: 4, units: [S, B1, B2, B3], variantCount: 4, ranges: [{ w: MID, L: [20, 23] }], prior: 0.04 },
   { id: 'AF5_EL5_a', spans: 5, units: [S, B2], variantCount: 3, ranges: [{ w: MID, L: [24, 32] }], prior: 0.04 },
-  { id: 'AO2_a', spans: 2, units: [B2, B3], variantCount: 28, ranges: [{ w: [12, 18.5], L: [12, 17.5] }], prior: 0.01 },
+  { id: 'AO2_a', spans: 2, units: [B2, B3], variantCount: 28, ranges: [{ w: [THROUGH_MIN_DEPTH, 18.5], L: [12, 17.5] }], prior: 0.01 },
   // Kurzer Zweispänner (abgespaltener Restabschnitt 12–13 m, Längskern): zwei Wohnungen von je ~50–60 m² – zwei 2-/3-Zimmer-
   // Wohnungen (AO2_a) fänden hier keine planbaren Felder (Kopffeld 4,5 m breit); Typ je Feld nach Fläche (Regel B)
-  { id: 'AO2_k', spans: 2, units: [S, B1, B2], variantCount: 6, ranges: [{ w: [12, 18.5], L: [12, 13] }], prior: 0.01 },
+  { id: 'AO2_k', spans: 2, units: [S, B1, B2], variantCount: 6, ranges: [{ w: [THROUGH_MIN_DEPTH, 18.5], L: [12, 13] }], prior: 0.01 },
   { id: 'AO3_a', spans: 3, units: [S, B1, B2], variantCount: 115, ranges: [{ w: DEEPX, L: [15, 22.5] }], prior: 0 },
   { id: 'AO3_b', spans: 3, units: [S, B1, B2], variantCount: 104, ranges: [{ w: DEEPX, L: [15, 22.5] }], prior: 0.005 },
   { id: 'AO3_c', spans: 3, units: [B2, B4], variantCount: 2, ranges: [{ w: DEEPX, L: [18, 22.5] }], prior: 0.03 },
@@ -187,8 +188,8 @@ export const FAMILIES: Family[] = [
   { id: 'BO2_a', spans: 2, units: [B3], variantCount: 1, ranges: [{ w: DEEP, L: [14, 17.5] }], prior: 0.03 },
   { id: 'BO4_E2_a', spans: 4, units: [S, B1, B2, B3], variantCount: 11, ranges: [{ w: DEEPX, L: [20, 32] }], prior: 0.02 },
   // corner modules (22.7 m legs)
-  { id: 'AF3_c_corner', spans: 3, units: [S, B1, B2, B3], variantCount: 3, ranges: [{ w: [12, 16], L: [18, 40] }], corner: true, prior: 0 },
-  { id: 'AF3_cm_corner', spans: 3, units: [S, B1, B2, B3], variantCount: 3, ranges: [{ w: [12, 16], L: [18, 40] }], corner: true, prior: 0 },
+  { id: 'AF3_c_corner', spans: 3, units: [S, B1, B2, B3], variantCount: 3, ranges: [{ w: [THROUGH_MIN_DEPTH, 16], L: [18, 40] }], corner: true, prior: 0 },
+  { id: 'AF3_cm_corner', spans: 3, units: [S, B1, B2, B3], variantCount: 3, ranges: [{ w: [THROUGH_MIN_DEPTH, 16], L: [18, 40] }], corner: true, prior: 0 },
 ];
 
 export interface Variant {
@@ -230,7 +231,8 @@ export function getVariants(typologyId: string): Variant[] {
   } else {
     const r = fam.ranges[0];
     const midL = (r.L[0] + r.L[1]) / 2;
-    const midW = Math.min(16, (r.w[0] + r.w[1]) / 2);
+    // Variantenreihenfolge unabhängig von der erweiterten Untergrenze (11 m): Mitte wie bei Untergrenze 12 m
+    const midW = Math.min(16, (Math.max(12, r.w[0]) + r.w[1]) / 2);
     const avail = estimateFloorNia(midL, midW, DEFAULT_BLOCK_PLAN_CONFIG, fam.spans, true, true, !!fam.corner);
     const sets = multisets(fam.units, fam.spans).sort((a, b) => {
       const da = Math.abs(nominalSum(a) - avail);
@@ -357,7 +359,7 @@ export function feasibleFamilies(ctx: BlockContext): Family[] {
 
 /** Generic fallback (no unit layout) is used for depths outside the catalogue (e.g. 10 m). */
 export function usesGeneric(width: number): boolean {
-  return width < 12 - 1e-6 || width > 18.5 + 1e-6;
+  return width < THROUGH_MIN_DEPTH - 1e-6 || width > 18.5 + 1e-6;
 }
 
 const familyChoiceCache = new Map<string, string>();

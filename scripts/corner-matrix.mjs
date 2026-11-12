@@ -209,7 +209,8 @@ function measureCorner(c, bIndex, raw, geom, blockIndex, depthM, shape) {
       coreRectDims: [r2(len(sub(core[1], core[0]))), r2(len(sub(core[2], core[1])))],
       coreToInnerCentroidM: r2(len(sub(centroid(core), inner))),
       coreToInnerRectM: r2(dRect),
-      coreAtInnerCorner: dRect <= 0.5 + 1e-3,
+      // im schiefen Knick kann ein rechtwinkliger Kern nicht beide Innenfassaden berühren: Gehrungsanteil h·tan|δ| zulassen
+      coreAtInnerCorner: dRect <= 0.5 + (geom.width / 2) * Math.tan((Math.abs((rec.angleDeg ?? 90) - 90) * Math.PI) / 180) + 1e-3,
       fieldsTotal: t.fields.length,
       fieldsAtCore: contacts.filter((x) => x >= 1.25).length,
       fields: t.fields.map((f, i) => ({

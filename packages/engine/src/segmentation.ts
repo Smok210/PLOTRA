@@ -27,20 +27,28 @@ function splitCount(r: number, generic: boolean): number | null {
 }
 
 /**
- * Längenfenster der Eckschenkel (Messung 12.11.2026 mit divideCorner/planBlock über alle Eckvarianten, Tiefe 13 m, anderer
- * Schenkel 11,35 m; „erster Schenkel“ = der vor dem Eck durchlaufene, mit dem Kern; „zweiter“ = der danach, Arm 1):
- *  - erster Schenkel regelkonform (Regeln A–D: Typ nach Fläche, ≤ 96 m², Kernkontakt, Fassadenlänge) bis 18,5 m, darüber
- *    gibt es keine Teilung ohne Wohnung ohne Kern bzw. > 96 m² (Abnahme: 19 m ohne Giebel, 19,5 m mit Giebel scheitern),
- *  - zweiter Schenkel nur bis 13,5 m (Arm 1 ist ein einziges Feld: Fläche ≤ 96 m²),
- *  - Zwischen 9,25 und 10,25 m (mit Giebel bis 10,5 m) gibt es ebenfalls keine Teilung (Lücke), unter 9 m wieder.
+ * Längenfenster der Eckschenkel (Messung 12.11.2026 mit planBlock/divideCorner über alle Eckvarianten; „erster Schenkel“ =
+ * der vor dem Eck durchlaufene, mit dem Kern; „zweiter“ = der danach, Arm 1). Das Fenster hängt von der Gebäudetiefe und
+ * vom Schenkelpaar ab (nicht nur von jedem Schenkel einzeln):
+ *  - erster Schenkel: bis 18,5 m (Tiefe ≤ 13 m), 17,5 m (13,5 m), 17 m (≥ 14 m); darüber keine regelkonforme Teilung,
+ *  - zweiter Schenkel: bis 13,5 m nur bei Tiefe 13 m mit erstem Schenkel ≤ 17 m, sonst nur bis 12,5 m (13 m geht bei
+ *    Tiefe 11,5 m, nicht aber bei 12,5/13,5/14 m),
+ *  - unter 10,5 m gibt es keine Eckteilung mit Kern in der Innenecke: zwischen 9 und 10,5 m keine Teilung, bis 9 m nur eine
+ *    Rückfall-Teilung mit Kern ≥ 6,9 m von der Innenecke (Prüfstand 12.11.2026, probe über Schenkel 7–13 m).
  */
 export const CORNER_LEG_MAX_FIRST = 18.5;
 export const CORNER_LEG_MAX_SECOND = 13.5;
-const CORNER_LEG_GAP: [number, number] = [9, 10.5];
-const CORNER_LEG_MIN = 7;
+const CORNER_LEG_MIN = 10.5;
 /** Kürzester abgespaltener gerader Abschnitt: AO2_a (Zweispänner) trägt 12–17,5 m (chooseFamily gibt ab 12 m AO2_a, darunter Generic) */
 const MIN_SPLIT_STRAIGHT = 12;
-const legOk = (v: number, max: number): boolean => v <= max + 1e-9 && v >= CORNER_LEG_MIN - 1e-9 && (v <= CORNER_LEG_GAP[0] + 1e-9 || v >= CORNER_LEG_GAP[1] - 1e-9);
+/** Schenkel am freien Giebelende: Grenzen, bis zu denen der Generator die Eckfelder plant (Messung, siehe unten) */
+const CORNER_GABLE_MAX_FIRST = 12;
+const CORNER_GABLE_MAX_SECOND = 12.5;
+export const cornerLegMaxFirst = (w: number): number => (w <= 13.1 ? CORNER_LEG_MAX_FIRST : w <= 13.6 ? 17.5 : 17);
+export const cornerLegMaxSecond = (w: number, first: number): number => (Math.abs(w - 13) <= 0.1 && first <= 17.25 ? CORNER_LEG_MAX_SECOND : 12.5);
+const legOk = (v: number, max: number): boolean => v <= max + 1e-9 && v >= CORNER_LEG_MIN - 1e-9;
+/** Schenkelpaar (erster, zweiter) eines Ecks mit regelkonformer Teilung */
+export const cornerPairOk = (w: number, a: number, b: number): boolean => legOk(a, cornerLegMaxFirst(w)) && legOk(b, cornerLegMaxSecond(w, a));
 
 /**
  * Verteilung des Rests `r` (kürzer als ein gerader Abschnitt) einer Seite. Schlägt man ihn den Eckschenkeln zu und bleiben
@@ -53,11 +61,14 @@ function placeRemainder(
   cs: boolean,
   ce: boolean,
   leg: number,
+  width: number,
 ): { start: number; end: number; straight: number; legStart: number; legEnd: number } | null {
   const minS = MIN_SPLIT_STRAIGHT;
+  const maxFirst = cornerLegMaxFirst(width);
+  const maxSecond = cornerLegMaxSecond(width, leg);
   if (cs && ce) {
-    const capS = CORNER_LEG_MAX_SECOND - leg;
-    const capE = CORNER_LEG_MAX_FIRST - leg;
+    const capS = maxSecond - leg;
+    const capE = maxFirst - leg;
     if (r <= capS + capE + 1e-9) {
       const start = Math.min(r / 2, capS);
       return { start, end: r - start, straight: 0, legStart: leg + start, legEnd: leg + r - start };
@@ -67,11 +78,10 @@ function placeRemainder(
     return null;
   }
   if (!cs && !ce) return null;
-  const max = cs ? CORNER_LEG_MAX_SECOND : CORNER_LEG_MAX_FIRST;
+  const max = cs ? maxSecond : maxFirst;
   if (leg + r <= max + 1e-9) return cs ? { start: r, end: 0, straight: 0, legStart: leg + r, legEnd: 0 } : { start: 0, end: r, straight: 0, legStart: 0, legEnd: leg + r };
   const T = leg + r;
   let L = Math.min(leg, T - minS);
-  if (!legOk(L, max)) L = Math.min(CORNER_LEG_GAP[0], T - minS);
   if (!legOk(L, max)) return null;
   const S = T - L;
   if (S > PLAN.maxBlock) return null;
@@ -108,7 +118,7 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
     if (r < -1e-6) return null;
     if (r < minStraight - 1e-6) {
       if (r > 1e-6) {
-        const rem = generic ? null : placeRemainder(r, cs, ce, leg);
+        const rem = generic ? null : placeRemainder(r, cs, ce, leg, width);
         if (rem) {
           legStart[k] += rem.start;
           legEnd[k] += rem.end;
@@ -139,6 +149,48 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
     const cnt = splitCount(r, generic);
     if (cnt === null) return null;
     straights.push(new Array<number>(cnt).fill(r / cnt));
+  }
+
+  // Schenkelpaare an den Ecken offener Läufe: ist das Paar (erster, zweiter Schenkel) nicht regelkonform teilbar, wird der
+  // Schenkel am freien Laufende gekürzt (Gebäude endet früher), sofern dort kein gerader Abschnitt anschließt
+  if (!closed && !generic) {
+    const shorten = (cur: number, ok: (v: number) => boolean): number | null => {
+      for (let v = cur; v >= CORNER_LEG_MIN - 1e-9; v -= 0.05) if (ok(v)) return v;
+      return null;
+    };
+    for (let v = 1; v < sides; v++) {
+      const prev = v - 1;
+      // Schenkel an einem freien Giebelende (kein gerader Abschnitt davor/danach): der Generator plant die Eckfelder nach
+      // Messung (Prüfstand 12.11.2026, Tiefe 13 m) nur bis 14 m (erster) bzw. 12,5 m (zweiter Schenkel) mit Giebel
+      const gA = prev === 0 && straights[0].length === 0 && gables.start;
+      const gB = v === sides - 1 && straights[v].length === 0 && gables.end;
+      if (gA && legEnd[prev] > CORNER_GABLE_MAX_FIRST) legEnd[prev] = shorten(legEnd[prev], (x) => legOk(x, CORNER_GABLE_MAX_FIRST)) ?? legEnd[prev];
+      if (gB && legStart[v] > CORNER_GABLE_MAX_SECOND) legStart[v] = shorten(legStart[v], (x) => legOk(x, CORNER_GABLE_MAX_SECOND)) ?? legStart[v];
+      const a = legEnd[prev];
+      const b = legStart[v];
+      if (cornerPairOk(width, a, b)) continue;
+      const freeA = prev === 0 && straights[0].length === 0;
+      const freeB = v === sides - 1 && straights[v].length === 0;
+      // kleinster Gesamtverlust über beide freien Schenkel
+      let best: [number, number] | null = null;
+      let bestLoss = Infinity;
+      for (let x = freeA ? a : a; x >= (freeA ? CORNER_LEG_MIN : a) - 1e-9; x -= 0.05) {
+        for (let y = b; y >= (freeB ? CORNER_LEG_MIN : b) - 1e-9; y -= 0.05) {
+          if (!cornerPairOk(width, x, y)) continue;
+          const loss = a - x + (b - y);
+          if (loss < bestLoss - 1e-9) {
+            bestLoss = loss;
+            best = [x, y];
+          }
+          break;
+        }
+        if (!freeA) break;
+      }
+      if (best) {
+        legEnd[prev] = best[0];
+        legStart[v] = best[1];
+      }
+    }
   }
 
   const blocks: SegBlock[] = [];
