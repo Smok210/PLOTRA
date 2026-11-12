@@ -40,6 +40,80 @@ export interface Teilung {
 
 const snap = (mm: number): number => Math.round(mm / GRID_MM) * GRID_MM;
 
+// ── Teilung an schiefen Ecken aufteilen ─────────────────────────────────────────────────────────────────────────────
+const sub = (a: PtM, b: PtM): PtM => ({ x: a.x - b.x, y: a.y - b.y });
+const dot = (a: PtM, b: PtM): number => a.x * b.x + a.y * b.y;
+
+/** Schwerpunkt eines Polygon-Rings (einfacher Punktmittelwert; die Ringe sind Rechtecke bzw. kachelweise gleich groß). */
+function centroidOf(pts: PtM[]): PtM {
+  let x = 0;
+  let y = 0;
+  for (const p of pts) {
+    x += p.x;
+    y += p.y;
+  }
+  const n = Math.max(1, pts.length);
+  return { x: x / n, y: y / n };
+}
+
+/** Schwerpunkt eines Feldes: Mittel der Kachel-Schwerpunkte (jede Kachel zählt gleich, deckt L-förmige Felder). */
+function fieldCentroid(rects: PtM[][]): PtM {
+  const cs = rects.filter((r) => r.length).map(centroidOf);
+  return cs.length ? centroidOf(cs) : { x: 0, y: 0 };
+}
+
+/** Kleinster quadrierter Abstand eines Punktes zu einer Mittellinie (Polylinie). */
+function distSqToPolyline(pt: PtM, line: PtM[]): number {
+  let best = Infinity;
+  for (let i = 0; i + 1 < line.length; i++) {
+    const a = line[i]!;
+    const b = line[i + 1]!;
+    const ab = sub(b, a);
+    const l2 = dot(ab, ab);
+    const t = l2 > 0 ? Math.max(0, Math.min(1, dot(sub(pt, a), ab) / l2)) : 0;
+    const proj = { x: a.x + ab.x * t, y: a.y + ab.y * t };
+    const d = sub(pt, proj);
+    best = Math.min(best, dot(d, d));
+  }
+  return best;
+}
+
+/** Index des Teilstücks, dessen Mittellinie dem Punkt am nächsten liegt (Schwerpunkt-Projektion auf die Arme). */
+function nearestPart(pt: PtM, partCenterlines: PtM[][]): number {
+  let bi = 0;
+  let bd = Infinity;
+  for (let i = 0; i < partCenterlines.length; i++) {
+    const d = distSqToPolyline(pt, partCenterlines[i]!);
+    if (d < bd) {
+      bd = d;
+      bi = i;
+    }
+  }
+  return bi;
+}
+
+/**
+ * Verteilt eine block-weite {@link Teilung} (gebäude-lokale Meter) auf die an schiefen Ecken geteilten Teilstücke:
+ * jeder Kern und jedes Feld geht an das Teilstück, dessen Mittellinie seinem Schwerpunkt am nächsten liegt (Projektion
+ * auf die Arme). Ein die Ecke überspannendes Feld (L-Einheit) landet beim Teilstück, das seinen Schwerpunkt enthält
+ * (kleine Ungenauigkeit in Kauf genommen). Die Koordinaten bleiben gebäude-lokal – jeder Rahmen des Teilstücks bildet
+ * sie später über {@link teilungToAnchored} ab. Teilstücke ohne Kern und ohne Feld erhalten `undefined` (freie Suche).
+ */
+export function splitTeilung(teilung: Teilung, partCenterlines: PtM[][]): (Teilung | undefined)[] {
+  const cores: TeilungCore[][] = partCenterlines.map(() => []);
+  const fields: TeilungField[][] = partCenterlines.map(() => []);
+  // Kerne nach Schwerpunkt dem Arm zuordnen (klein und fassadennah → zuverlässig; der sichere Gewinn, fixedCores).
+  for (const c of teilung.cores) cores[nearestPart(centroidOf(c.rect), partCenterlines)]!.push(c);
+  // Felder ebenfalls nach Schwerpunkt. Ein die schiefe Ecke überspannendes Feld (L-Einheit) geht an das Teilstück, das
+  // seinen Schwerpunkt enthält (kleine Ungenauigkeit in Kauf genommen) – NICHT verworfen: die anchoredDivision des
+  // Abschnitts bleibt so ein lückenloses Pflaster (die Segment-DP braucht zusammenhängende Felder). Macht die
+  // Ungenauigkeit einen Abschnitt im Einzelfall unausplanbar, trägt ihn der bestehende Nie-0-Rückfall (freie Suche).
+  for (const f of teilung.fields) fields[nearestPart(fieldCentroid(f.rects), partCenterlines)]!.push(f);
+  return partCenterlines.map((_, i) =>
+    cores[i]!.length || fields[i]!.length ? { ...teilung, cores: cores[i]!, fields: fields[i]! } : undefined,
+  );
+}
+
 /**
  * Rückabbildung gebäude-lokale Meter → Plan-mm (Umkehrung von {@link planToBuilding}). `ex`/`ey` sind orthonormal,
  * also ist die Basis durch Skalarprodukt invertierbar.

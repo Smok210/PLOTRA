@@ -8,7 +8,7 @@
  */
 import type { FacadeTag, FacadeTagInput, FundingId, GenInput, MixTarget, Polygon, StateId, UnitTypeKey, Vec2 } from '@/model';
 import { GRID_MM, MODEL_SCHEMA_VERSION } from '@/model';
-import { teilungToAnchored, type Teilung } from './teilung';
+import { splitTeilung, teilungToAnchored, type Teilung } from './teilung';
 
 /** Punkt in Metern (gebäudelokal, x Ost, y Nord bei Gebäudedrehung 0). */
 export interface PtM { x: number; y: number }
@@ -320,7 +320,7 @@ export function splitObliqueCorners(block: BlockGeometry, all = false): BlockGeo
     const eIn = dot(sub(inner, p), dIn); // ≤ 0: Teilstück endet vor dem Knick
     const eOut = dot(sub(inner, p), dOut); // ≥ 0: nächstes beginnt nach dem Knick
     const end = { x: p.x + dIn.x * eIn, y: p.y + dIn.y * eIn };
-    // Teilung gilt für den ganzen Block; an schiefen Ecken geteilte Teilstücke tragen sie nicht (eigener Rahmen je Stück)
+    // Teilung wird unten auf die Teilstücke verteilt (jedes Stück trägt die Kerne/Felder seines Arms, eigener Rahmen)
     parts.push({ ...block, teilung: undefined, centerline: [...pts, end], partyEnds: { start: startParty, end: true } });
     start = { x: p.x + dOut.x * eOut, y: p.y + dOut.y * eOut };
     pts = [start];
@@ -329,6 +329,12 @@ export function splitObliqueCorners(block: BlockGeometry, all = false): BlockGeo
   if (!parts.length) return [block];
   pts.push(cl[cl.length - 1]!);
   parts.push({ ...block, teilung: undefined, centerline: pts, partyEnds: { start: startParty, end: block.partyEnds?.end ?? false } });
+  // verankerte Teilung über die schiefe Ecke retten: jeder Kern/jedes Feld an das Teilstück seines Arms (Schwerpunkt),
+  // damit jedes Stück mit fixedCores + anchoredDivision schnell plant (≈1 Skelett statt der freien Suche über 12).
+  if (block.teilung) {
+    const split = splitTeilung(block.teilung, parts.map((b) => b.centerline));
+    parts.forEach((b, i) => { b.teilung = split[i]; });
+  }
   // Teilstücke unter 6 m Länge tragen keinen Grundriss und bleiben frei
   return parts.filter((b) => len(sub(b.centerline[b.centerline.length - 1]!, b.centerline[0]!)) >= 6);
 }
