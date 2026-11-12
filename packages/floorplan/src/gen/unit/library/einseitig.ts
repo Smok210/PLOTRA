@@ -59,6 +59,35 @@ export const LG_1ZI_A: UnitPattern = {
   source_de: 'BKG-H Entwurfsmuster (eigene Ableitung aus dem Regelwerk)',
 };
 
+/**
+ * Schmale einseitige 1 Zi (Nutzer-Diagnose 12.11.2026, „schmale tiefe Einzimmer in Mittelgang/Dreispänner“): Wohn-
+ * Schlafraum mit Kochnische über die ganze Breite an der Tagfassade, am Eingang eine Nebenraumzeile aus Diele und einer
+ * Bad/Abstell-Spalte. Bei ≈ 3,75 m Breite reicht die Front nur für zwei nebeneinanderliegende Nebenräume: die Diele am
+ * Eingang (Wohnungstür) und die Bad-/Abstellspalte am Schacht (Abstell hinter dem Bad). Deshalb Eingang am Rand
+ * (Variante 'single-rand'): bei mittigem Eingang blieben Diele (≥ 1,10 m Tür) und Bad (≥ 1,90 m) nicht beide in 3,75 m.
+ */
+export const LG_1ZI_SCHMAL_A: UnitPattern = {
+  id: 'Z3-1Zi-EINSEITIG-SCHMAL-a',
+  label_de: '1 Zi einseitig schmal: Wohn-Schlafraum mit Kochnische an der Tagfassade, Diele am Eingang und Bad/Abstell am Schacht',
+  family: 'EINSEITIG',
+  unitTypes: ['1Zi'],
+  typologies: [],
+  slotKinds: ['single'],
+  modes: MODES,
+  requires: BACK_ENTRY,
+  axiom: 'U',
+  rules: [
+    anchor('U', 'entry', 'BACK', S.rest(0), { min: 3.0, pref: 3.75, max: 5.0 }, ['W1'], 'Nebenraumzeile am Eingang, Wohn-Schlafraum zur Tagfassade (C-H1)', ['C-H1']),
+    split('BACK', 'along', 'mirrorable', [['DC', S.rest(1.5)], ['BR', { min: 1.95, pref: 2.1, max: 2.3 }]], 'Diele am Eingang, Bad/Abstell-Spalte am Schacht', ['C-H1']),
+    split('BR', 'across', 'mirrorable', [['BA', { min: 1.9, pref: 2.3, max: 3.0 }], ['AB', S.rest(0.8)]], 'Bad am Schacht, Abstell dahinter', ['C-H8', 'B-09']),
+    leaves.dc, leaves.w1, leaves.b, leaves.a,
+  ],
+  contract: C1_WK,
+  prior: 0,
+  refs: ['C-H1', 'C-H8'],
+  source_de: 'BKG-H Entwurfsmuster (eigene Ableitung aus dem Regelwerk)',
+};
+
 export const Z3_2ZI_EINSEITIG_A: UnitPattern = {
   id: 'Z3-2Zi-EINSEITIG-a',
   label_de: '2 Zi einseitig: Schlafen, Wohnen und Kochen/Essen an der Tagfassade, T-förmige Diele mit Bad und Abstell rückwärtig',

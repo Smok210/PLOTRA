@@ -1,6 +1,6 @@
 {
   "schema": "plotra-feasibility/1",
-  "libraryVersion": "lib-2026-11-05.8+acc:741638a50e0d1583+cand:842f16d6539468f8",
+  "libraryVersion": "lib-2026-11-12.1+acc:741638a50e0d1583+cand:842f16d6539468f8",
   "profile": "SN/standard",
   "cells": [
     {
@@ -1401,11 +1401,11 @@
       "variant": "single-rand",
       "wMm": 3750,
       "dMm": 10000,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.5,
+      "cost": 0.41,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "1Zi|single-rand|W3750|D11500",
@@ -1413,11 +1413,11 @@
       "variant": "single-rand",
       "wMm": 3750,
       "dMm": 11500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.5,
+      "cost": 0.55,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "1Zi|single-rand|W3750|D13000",
@@ -1425,11 +1425,11 @@
       "variant": "single-rand",
       "wMm": 3750,
       "dMm": 13000,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.5,
+      "cost": 4.756,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "1Zi|single-rand|W3750|D6500",
@@ -1473,11 +1473,11 @@
       "variant": "single-rand",
       "wMm": 5000,
       "dMm": 10000,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.5,
+      "cost": 3.508,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "1Zi|single-rand|W5000|D11500",
@@ -1485,11 +1485,11 @@
       "variant": "single-rand",
       "wMm": 5000,
       "dMm": 11500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.5,
+      "cost": 3.992,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "1Zi|single-rand|W5000|D13000",
@@ -1497,11 +1497,11 @@
       "variant": "single-rand",
       "wMm": 5000,
       "dMm": 13000,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.5,
+      "cost": 4.677,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "1Zi|single-rand|W5000|D6500",
@@ -1533,11 +1533,11 @@
       "variant": "single-rand",
       "wMm": 5000,
       "dMm": 8500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.5,
+      "cost": 3.421,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "1Zi|single-rand|W6250|D10000",
