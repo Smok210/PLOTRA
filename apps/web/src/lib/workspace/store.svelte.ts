@@ -34,7 +34,7 @@ import { notify, openUpgrade, storage, toast } from '../stores/ui';
 import { t, tServer } from '../i18n/index.svelte';
 import { spendCredits, storePendingSave, planType } from '../stores/session';
 import { get } from 'svelte/store';
-import type { SceneView } from '../scene/SceneView';
+import type { ColorBy, SceneView } from '../scene/SceneView';
 import type { AnalysisResult } from '../scene/sunAnalysis';
 import type { DrawSnapshot } from '../scene/drawTool';
 import type { Dem, TerrainMode } from '../scene/terrain';
@@ -127,7 +127,7 @@ export class WorkspaceStore {
   uploadOpen = $state(false);
   referenceSync: ReferenceSync | null = null;
   /** „Colour buildings by“ – local view state, not persisted */
-  colorBy = $state<'none' | 'function' | 'unit'>('none');
+  colorBy = $state<ColorBy>('none');
   viewMode = $state<'3d' | '2d'>('3d');
   showContext = $state(true);
   /** cadastral parcel boundaries on the ground (View options → "Parcel boundaries"), remembered per browser */

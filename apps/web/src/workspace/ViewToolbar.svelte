@@ -40,7 +40,7 @@
   });
   const m1 = (v: number) => formatNumber(v, 1);
 
-  type Mode = 'none' | 'function' | 'unit';
+  type Mode = 'none' | 'function' | 'unit' | 'heights';
   /** up to three names, else "a, b and n more" */
   const summary = (names: string[]) => (names.length <= 3 ? names.join(', ') : t('{names} and {n} more', { names: names.slice(0, 2).join(', '), n: names.length - 2 }));
 
@@ -63,7 +63,8 @@
   const options = $derived<{ mode: Mode; label: string; description: string; swatch: string[] }[]>([
     { mode: 'none', label: t('Default'), description: t('Neutral massing'), swatch: ['var(--white)', 'var(--grey-150, #e9f1ee)', 'var(--grey-300)'] },
     { mode: 'function', label: t('Building function'), description: summary(ws.buildingFunctions.map((f) => t(f.name))), swatch: ws.buildingFunctions.slice(0, 3).map((f) => f.color) },
-    { mode: 'unit', label: t('Apartment sizes'), description: summary(unitLegend.map((u) => t(u.label))), swatch: unitLegend.map((u) => u.color) }
+    { mode: 'unit', label: t('Apartment sizes'), description: summary(unitLegend.map((u) => t(u.label))), swatch: unitLegend.map((u) => u.color) },
+    { mode: 'heights', label: t('Heights'), description: t('Heights above sea level'), swatch: ['#5b4ba3', '#8fc4b5', '#c9bfe4'] }
   ]);
 
   const legend = $derived<{ color: string; label: string; range?: string }[]>(
@@ -115,6 +116,18 @@
             <li><span class="color-dot" style:background-color={l.color}></span><span class="legend-label">{t(l.label)}</span>{#if l.range}<span class="legend-range">{l.range}</span>{/if}</li>
           {/each}
         </ul>
+      {/if}
+      {#if ws.colorBy === 'heights'}
+        <ul class="legend">
+          <li><span class="color-dot" style:background-color="#5b4ba3"></span><span class="legend-label">{t('Building roofs')}</span></li>
+          <li><span class="color-dot" style:background-color="#8fc4b5"></span><span class="legend-label">{t('Terrain')}</span></li>
+          <li><span class="color-dot" style:background-color="#c9bfe4"></span><span class="legend-label">{t('Context buildings')}</span></li>
+        </ul>
+        <span class="note">
+          {ws.terrain3d
+            ? t('Elevation: AWS Terrain Tiles (open data, approx. 10–30 m source grid).')
+            : t('Turn on 3D terrain to show heights above sea level (NN).')}
+        </span>
       {/if}
     </div>
   {:else if menu === 'map'}
