@@ -33,6 +33,86 @@ export const UNIT_SIZES: Record<UnitType, { min: number; max: number; nominal: n
 export const GENERIC_ID = 'Generic_straight';
 export const CORNER_IDS = ['AF3_c_corner', 'AF3_cm_corner'] as const;
 
+// ---------------------------------------------------------------------------
+// Feasibility of a single unit "field" (the facade slice the division hands a
+// unit). The Baukörper division must not place a unit type in a field that no
+// floor plan can fill. The binding constraint is the FACADE WIDTH: every
+// habitable room has to touch a facade (Designregel „keine reinen Innenräume").
+//
+// Room min-widths at the facade (from the floor-plan rules / Diagnose Strom B):
+//   day / living room (Wohnraum)  ≥ 3.0 m
+//   each night / bed room (Schlafraum) ≥ 2.4 m
+//   bath / kitchen / hall are interior or secondary → not counted here.
+//
+// Habitable rooms per type (German Zimmer = living + bedrooms; 1–5 Zi → Studio…4-bed):
+//   Studio (1 Zi): [day]                     → 1 room
+//   1-bed  (2 Zi): [day, night]              → 2 rooms
+//   2-bed  (3 Zi): [day, night, night]       → 3 rooms
+//   3-bed  (4 Zi): [day, night×3]            → 4 rooms
+//   4-bed  (5 Zi): [day, night×4]            → 5 rooms
+//
+// single-loaded (einbündig): every room sits on ONE facade → min facade = Σ room widths.
+// through / double-loaded (durchgesteckt): the unit spans the full depth and has two
+//   facades, so the rooms split over both → min facade = the smaller achievable of the
+//   two sides' room sums (balanced partition of the room widths).
+//
+// Derived (documented) table — e.g. single-loaded 2-bed = 3.0 + 2.4 + 2.4 = 7.8 m, the
+// known hard infeasibility: a 3-Zimmer unit cannot be derived in a 7.5 m single-loaded field.
+export type Loaded = 'single' | 'double';
+export const MIN_FACADE: Record<Loaded, Record<UnitType, number>> = {
+  // Σ of room widths (day 3.0 + night 2.4 each)
+  single: { Studio: 3.0, '1-bed': 5.4, '2-bed': 7.8, '3-bed': 10.2, '4-bed': 12.6 },
+  // balanced split of the room widths over the two facades (max side):
+  //   1-bed {3.0}|{2.4}=3.0 · 2-bed {3.0}|{2.4,2.4}=4.8 · 3-bed {3.0,2.4}|{2.4,2.4}=5.4 · 4-bed {3.0,2.4}|{2.4,2.4,2.4}=7.2
+  double: { Studio: 3.0, '1-bed': 3.0, '2-bed': 4.8, '3-bed': 5.4, '4-bed': 7.2 },
+};
+
+/**
+ * Whether a block of this depth (building width) carries through / double-loaded units
+ * (rooms stacked front-to-back over two facades) or must be single-loaded (all rooms on
+ * one facade). A through unit needs the depth for two habitable-room depths plus
+ * circulation (≈ day-room depth + night-room depth + corridor + walls ≈ 11 m). Shallower
+ * blocks (incl. the Generic fallback below 12 m) are treated as single-loaded.
+ */
+export const THROUGH_MIN_DEPTH = 11;
+export function loadedForWidth(width: number): Loaded {
+  return width >= THROUGH_MIN_DEPTH - 1e-6 ? 'double' : 'single';
+}
+
+/**
+ * Can a floor plan for `unitType` be derived in a field of the given facade width / depth?
+ * Facade width is the hard gate; the area check (nominal lower bound) is a loose backstop.
+ */
+export function fieldFeasible(unitType: UnitType, facadeWidthM: number, depthM: number, loaded: Loaded, cfg: BlockPlanConfig = DEFAULT_BLOCK_PLAN_CONFIG): boolean {
+  if (facadeWidthM < MIN_FACADE[loaded][unitType] - 1e-6) return false;
+  const usableDepth = Math.max(0, depthM - 2 * cfg.outerWallThickness);
+  if (facadeWidthM * usableDepth < UNIT_SIZES[unitType].min - 1e-6) return false;
+  return true;
+}
+
+/**
+ * Facade width (m) the division gives each unit of a variant on a section of length `length`.
+ * The units tile the section along its length (the small band unit sits in front of the stair
+ * core rather than taking a separate slot), so each unit gets a share of the full length in
+ * proportion to its nominal size (bigger unit → wider field). Deliberately not discounting the
+ * core keeps the check conservative (it rejects only genuinely too-narrow fields).
+ */
+export function fieldFacades(units: UnitType[], length: number): number[] {
+  if (!units.length) return [];
+  const sum = nominalSum(units) || 1;
+  return units.map((u) => (length * UNIT_SIZES[u].nominal) / sum);
+}
+
+/** Number of unit fields of a variant that no floor plan can fill on the given section geometry. */
+export function variantInfeasibleFields(units: UnitType[], length: number, width: number, cfg: BlockPlanConfig = DEFAULT_BLOCK_PLAN_CONFIG): number {
+  if (!units.length) return 0;
+  const loaded = loadedForWidth(width);
+  const facs = fieldFacades(units, length);
+  let bad = 0;
+  for (let i = 0; i < units.length; i++) if (!fieldFeasible(units[i], facs[i], width, loaded, cfg)) bad++;
+  return bad;
+}
+
 interface Range {
   w: [number, number];
   L: [number, number];
@@ -294,8 +374,23 @@ function distError(counter: UnitCounter, shares: Record<UnitType, number>): numb
   return UNIT_TYPES.reduce((s, t) => s + Math.abs(counter[t] / total - shares[t]), 0);
 }
 
+/** Section geometry used to score the physical feasibility of a variant's unit fields. */
+export interface VariantGeom {
+  length: number;
+  width: number;
+  cfg: BlockPlanConfig;
+}
+
+/** Penalty per unit field that no floor plan can fill – large enough to always lose to a feasible
+ * variant, while still letting the least-bad (fewest infeasible fields, nearest the mix) win when
+ * nothing is perfectly feasible, so the generator's deviation/fallback handles the rest. */
+const INFEASIBLE_FIELD_PENALTY = 2;
+
 /**
- * Choose a variant of a family for a block, steering the running unit counter towards the target distribution.
+ * Choose a variant of a family for a block, steering the running unit counter towards the target
+ * distribution. When `geom` is given, variants that would place a unit type in a field below that
+ * type's minimum facade/area (physically non-generatable) are penalised, so the division prefers
+ * the feasible variant nearest the mix target rather than creating a "nicht generierbare Wohnung".
  */
 export function chooseVariant(
   typologyId: string,
@@ -303,6 +398,7 @@ export function chooseVariant(
   floors: number,
   counter: UnitCounter,
   shares: Record<UnitType, number>,
+  geom?: VariantGeom,
 ): Variant {
   const variants = getVariants(typologyId);
   let best = variants[0];
@@ -314,7 +410,8 @@ export function chooseVariant(
     seen.add(key);
     const trial = { ...counter };
     for (const u of v.units) trial[u] += Math.max(1, floors);
-    const score = fitScore(v.units, available) + 0.6 * distError(trial, shares);
+    const feas = geom ? INFEASIBLE_FIELD_PENALTY * variantInfeasibleFields(v.units, geom.length, geom.width, geom.cfg) : 0;
+    const score = fitScore(v.units, available) + 0.6 * distError(trial, shares) + feas;
     if (score < bestScore - 1e-9) {
       bestScore = score;
       best = v;
@@ -336,12 +433,14 @@ export function chooseTypologyForMix(
   if (usesGeneric(ctx.width)) return null;
   let best: Variant | null = null;
   let bestScore = Infinity;
+  const geom: VariantGeom = { length: ctx.length, width: ctx.width, cfg };
   for (const f of feasibleFamilies(ctx)) {
     const avail = estimateFloorNia(ctx.length, ctx.width, cfg, f.spans, ctx.startGable, ctx.endGable, ctx.corner);
-    const v = chooseVariant(f.id, avail, floors, counter, shares);
+    const v = chooseVariant(f.id, avail, floors, counter, shares, geom);
     const trial = { ...counter };
     for (const u of v.units) trial[u] += Math.max(1, floors);
-    const score = fitScore(v.units, avail) + 0.6 * distError(trial, shares) + f.prior;
+    const feas = INFEASIBLE_FIELD_PENALTY * variantInfeasibleFields(v.units, ctx.length, ctx.width, cfg);
+    const score = fitScore(v.units, avail) + 0.6 * distError(trial, shares) + f.prior + feas;
     if (score < bestScore - 1e-9) {
       bestScore = score;
       best = v;

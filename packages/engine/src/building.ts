@@ -147,7 +147,13 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
           bs.allowFamilyChange && !bs.corner
             ? chooseTypologyForMix({ width: spec.width, length, startGable: bs.startGable, endGable: bs.endGable, corner: false }, spec.cfg, floors - 1, counter, shares)
             : null;
-        const v = joint ?? chooseVariant(bs.typologyId, estimateFloorNia(length, spec.width, spec.cfg, fam.spans, bs.startGable, bs.endGable, bs.corner), floors - 1, counter, shares);
+        const v =
+          joint ??
+          chooseVariant(bs.typologyId, estimateFloorNia(length, spec.width, spec.cfg, fam.spans, bs.startGable, bs.endGable, bs.corner), floors - 1, counter, shares, {
+            length,
+            width: spec.width,
+            cfg: spec.cfg,
+          });
         typologyId = v.typologyId;
         variantId = v.variantId;
         units = v.units;
