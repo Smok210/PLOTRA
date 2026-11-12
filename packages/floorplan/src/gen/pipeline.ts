@@ -24,9 +24,8 @@ import { evaluateRules, profileView, resolveProfile, resolveProfileForInput } fr
 import { attachUnitGraphs, buildFloorGraph, certifyLibrary, escapeDistances } from '@/graph';
 import {
   addOwnWetShafts, analysePlate, buildSlotContexts, calibrateKNet, canonicalizeContext, enumerateSkeletons, partitionSkeleton, planShafts, planShaftsAtWet, slotBanKey,
-  precheck,
+  precheck, projectAnchor,
 } from '@/gen/floor';
-import { projectAnchor } from '@/gen/floor/segmentDP';
 import { activeLibrary, alignCost, deriveUnit, mapHints, OWN_SHAFT, withAlignHints, type AlignHint } from '@/gen/unit';
 import { deriveReference, referenceMemoTag, withReferences } from '@/gen/reference';
 
