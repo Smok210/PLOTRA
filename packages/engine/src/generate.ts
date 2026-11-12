@@ -35,7 +35,7 @@ import {
 } from './geometry.js';
 import { planGarageSized, planSurfaceParking } from './garage.js';
 import { sectionToTower } from './tower.js';
-import { coverageTerm, floorBounds, generateCandidates, maxStories, pickVariant, pointHouseSpec, scoreLayouts, type Gaps, type Layout, type LayoutBuilding, type ScoredLayout, type Shape } from './layout.js';
+import { coverageTerm, floorBounds, generateCandidates, maxStories, pickByTarget, pointHouseSpec, scoreLayouts, type Gaps, type Layout, type LayoutBuilding, type ScoredLayout, type Shape } from './layout.js';
 import { buildingSolid, contextSolids, mergeComplexes, roofAdditionParts } from './abstandScenario.js';
 import { checkSetbacks, insetPolygonVar, partRoof, setbackAreas, resolveSetbackRules, setbackDepth, storeyHeight, streetHalfFor, type SetbackBuilding, type SetbackRules } from './abstand.js';
 import { createRng, hashString, type Rng } from './random.js';
@@ -102,7 +102,10 @@ function subtractPolygons(zone: V[], cut: V[][]): V[] {
  * within 1 … the max. storeys. Returns true when any section changed.
  */
 function staggerHeights(l: ScoredLayout, blockFloors: number[][], refs: { polygon: V[]; height: number }[], inputs: GenerateOnParcelInputs): boolean {
-  const maxF = Math.max(1, maxStories(inputs));
+  // staggering varies section heights after the neighbours but stays inside the hard band [lo,hi] (it must not push a
+  // section above the requested maximum – that was one of the over-band paths)
+  const { lo, hi } = floorBounds(inputs);
+  const maxF = Math.max(1, hi);
   const fh = Math.max(2, inputs.floorHeight);
   let any = false;
   l.buildings.forEach((b, i) => {
@@ -132,8 +135,8 @@ function staggerHeights(l: ScoredLayout, blockFloors: number[][], refs: { polygo
       const f = ref[k];
       if (f === null) return;
       const delta = Math.max(-3, Math.min(3, Math.round(f - mean)));
-      // within the requested storey range (an explicit 4–5 must not become 3 next to low neighbours)
-      const next = Math.max(Math.max(1, floorBounds(inputs).lo), Math.min(Math.max(maxF, F), F + delta));
+      // within the requested storey band (an explicit 4–5 must not become 3 next to low neighbours, nor 7 next to tall)
+      const next = Math.max(Math.max(1, lo), Math.min(maxF, F + delta));
       if (next !== blockFloors[i][k]) {
         blockFloors[i][k] = next;
         any = true;
@@ -544,12 +547,14 @@ function chooseWithSetbacks(
   candidates: (zone: V[], gaps: Gaps) => Layout[],
   align: (a: V, b: V) => number = () => 0,
   variation = 0,
+  existing: SetbackBuilding[] = [],
 ): ScoredLayout | null | 'empty' {
   const pool: { l: ScoredLayout; score: number }[] = [];
   const { lo, hi } = floorBounds(inputs);
-  const hardHi = Math.max(hi, maxStories(inputs));
-  if (hardHi <= 0) return null;
-  // up to 6 caps between the minimum and the hard maximum (descending), always including 1..lo for small plots
+  if (hi <= 0) return null;
+  // Height caps are searched only within the band: a cap = the setback depth for that storey count. A deeper cap insets
+  // the zone more (smaller footprint), a shallower cap less (bigger footprint, fewer legal storeys). The best cap toward
+  // the target wins; the band is hard, so no cap above `hi` is tried (that used to yield 7/8 storeys on a 4–6 band).
   let anyLayout = false;
   const tryCaps = (caps: number[]): { best: ScoredLayout | null; score: number } => {
     let best: ScoredLayout | null = null;
@@ -584,11 +589,20 @@ function chooseWithSetbacks(
         averageNumberOfFloorsMax: Math.min(inputs.averageNumberOfFloorsMax, f),
         maxHeight: Math.min(inputs.maxHeight, heightOf(f, inputs) + 0.01),
       };
-      const sc = scoreLayouts(ls, zoneArea, capped, rng, noneFlag, variation);
+      // deterministic best layout per cap; variety comes only from the cross-cap draw below (so a variant is a whole
+      // different height/footprint near the target, never a wildly different undershoot layout within one cap)
+      const sc = scoreLayouts(ls, zoneArea, capped, rng, noneFlag, 0);
       if (!sc) continue;
-      // comparable across caps, same terms as the scorer: target error, few buildings, prefer lower floors
-      const S = sc.buildings.reduce((a, b) => a + b.perFloor, 0);
-      const avgF = S > 0 ? sc.gfa / S : 0;
+      // Score the cap by its FEASIBLE gfa: run the real setback check and lower the offending buildings (never below the
+      // band minimum). A shallow cap whose big-footprint layout cannot actually hold its storeys (its Abstandsflächen
+      // fall off the plot or overlap) is thus scored by what survives, and a layout that still violates at `lo` is
+      // penalised so a feasible cap always beats an infeasible one. This stops the generator from picking a cap that
+      // enforceSetbacks then collapses (whole buildings dropping to the minimum).
+      const feasible: ScoredLayout = { ...sc, floors: [...sc.floors] };
+      const rem = enforceSetbacks(feasible, genZone, inputs, rules, existing).remaining;
+      const penalty = rem > 0 ? 1 + 0.01 * rem : 0;
+      const S = feasible.buildings.reduce((a, b) => a + b.perFloor, 0);
+      const avgF = S > 0 ? feasible.gfa / S : 0;
       // building lines: a cap whose setback depth pushes a street facade behind the neighbours' line is penalised
       // (≙ 10 % target miss), so heights that keep the line win unless they miss the target clearly
       const misaligned = genZone.some((a, i) => {
@@ -597,47 +611,48 @@ function chooseWithSetbacks(
         return al > 0 && d - streetHalfFor(a, b, rules.streets) > al + 0.3;
       });
       const score =
-        Math.abs(sc.gfa - T) / Math.max(T, 1) + 0.004 * sc.buildings.length + coverageTerm(inputs, avgF, S / zoneArea, lo, hi) + (misaligned ? 0.1 : 0);
-      pool.push({ l: sc, score });
+        Math.abs(feasible.gfa - T) / Math.max(T, 1) + 0.004 * feasible.buildings.length + coverageTerm(inputs, avgF, S / zoneArea, lo, hi) + (misaligned ? 0.1 : 0) + penalty;
+      pool.push({ l: feasible, score });
       if (score < bestScore - 1e-9) {
         bestScore = score;
-        best = sc;
+        best = feasible;
       }
     }
     return { best, score: bestScore };
   };
-  // up to 6 caps from the (soft) maximum down to 1 storey
+  // caps from the band maximum down to the band minimum (shallower caps = bigger footprint but fewer legal storeys).
+  // Caps below `lo` are not tried: the band is hard, so a section never has fewer than `lo` storeys.
   const spread = (top: number) => {
     const caps = new Set<number>();
-    for (let k = 0; k < 6; k++) caps.add(Math.max(1, Math.round(top - ((top - 1) * k) / 5)));
-    caps.add(Math.max(1, Math.min(lo, top)));
-    return [...caps].sort((a, b) => b - a);
+    for (let k = 0; k < 6; k++) caps.add(Math.max(lo, Math.round(top - ((top - lo) * k) / 5)));
+    caps.add(lo);
+    return [...caps].filter((c) => c >= lo && c <= top).sort((a, b) => b - a);
   };
-  let { best } = tryCaps(spread(hi));
-  // the soft maximum of floors is only exceeded if the target is otherwise missed by > 5 %
-  if (hardHi > hi && (!best || Math.abs(best.gfa - T) / Math.max(T, 1) > 0.05)) {
-    const higher = [...new Set([hardHi, Math.round((hi + hardHi) / 2), hi + 1].filter((f) => f > hi && f <= hardHi))];
-    const second = tryCaps(higher).best;
-    if (second && (!best || Math.abs(second.gfa - T) < Math.abs(best.gfa - T) - 0.05 * T)) best = second;
-  }
+  const { best } = tryCaps(spread(hi));
   if (!anyLayout) return 'empty';
   if (variation > 0 && pool.length > 1) {
-    // a new variant may also come from another height cap with a similar score
-    const top = Math.min(...pool.map((p) => p.score));
-    const pick = pickVariant(pool, top, variation, rng);
-    if (pick && (!best || Math.abs(pick.l.gfa - T) <= Math.abs(best.gfa - T) + variation * T)) return pick.l;
+    // a new variant may come from another height cap, but only one that lands within an absolute GFA window of the
+    // target (so a click never drops to a far-undershoot cap); every cap is already inside the band.
+    const pick = pickByTarget(pool.map((p) => ({ ...p, gfa: p.l.gfa })), T, variation, rng);
+    if (pick) return pick.l;
   }
   return best;
 }
 
-/** Safety net: lower the tallest violating building until every setback area is free (or one storey is left). */
+/**
+ * Safety net: lower the tallest violating building until every setback area is free, but never below the requested
+ * minimum storeys `lo`. A building that still violates at `lo` keeps `lo` (and is reported) instead of collapsing to a
+ * single storey – lowering below the band was the "whole building dropped to 1" over-staffelung symptom.
+ */
 function enforceSetbacks(l: ScoredLayout, zone: V[], inputs: GenerateOnParcelInputs, rules: SetbackRules, existing: SetbackBuilding[] = []): { remaining: number } {
+  const { lo } = floorBounds(inputs);
+  const floor = Math.max(1, lo);
   for (let iter = 0; iter < 200; iter++) {
     const check = checkSetbacks(setbackSolids(l, inputs), { polygon: zone, streets: rules.streets }, rules, 0.5, existing);
     if (!check.violations) return { remaining: 0 };
     const bad = new Set(check.areas.filter((a) => !a.ok).map((a) => Number(a.buildingId)));
     let idx = -1;
-    for (const i of bad) if (l.floors[i] > 1 && (idx === -1 || l.floors[i] > l.floors[idx])) idx = i;
+    for (const i of bad) if (l.floors[i] > floor && (idx === -1 || l.floors[i] > l.floors[idx])) idx = i;
     if (idx === -1) return { remaining: check.violations };
     l.floors[idx] -= 1;
     l.gfa = l.buildings.reduce((s, b, i) => s + b.perFloor * l.floors[i], 0);
@@ -735,6 +750,7 @@ function generateZone(
       generateCandidates(zoneIn, { inputs, cfg, allowed: shapes, depth, point, gaps, obstacles }),
       align,
       variation,
+      existing,
     );
   };
   let none = noneSelected;

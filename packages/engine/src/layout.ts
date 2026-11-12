@@ -653,12 +653,14 @@ function pointOnlyLayouts(ctx: ZoneCtx, opts: CandidateOptions): Layout[] {
 // ---------------------------------------------------------------------------
 // Floors and scoring
 
-/** Integer floors per building in [lo,hi] to approach the target GFA. */
-export function assignFloors(perFloor: number[], target: number, lo: number, softHi: number, hardHi = softHi): number[] {
+/**
+ * Integer floors per building in the hard band [lo,hi] to approach the target GFA.
+ * `hi` (averageNumberOfFloorsMax) is a hard cap here: floors never exceed it. The explicit high-point path
+ * (accentFloors) is the only thing allowed to exceed the band, and it runs separately in generate.ts.
+ */
+export function assignFloors(perFloor: number[], target: number, lo: number, hi: number): number[] {
   const S = perFloor.reduce((a, b) => a + b, 0);
-  if (S <= 0 || softHi <= 0) return perFloor.map(() => 0);
-  // averageNumberOfFloorsMax is soft: exceeded (up to the maxHeight limit) only if the target is otherwise unreachable
-  const hi = target > S * softHi + 1e-6 ? Math.max(softHi, hardHi) : softHi;
+  if (S <= 0 || hi <= 0) return perFloor.map(() => 0);
   const base = Math.max(lo, Math.min(hi, Math.floor(target / S)));
   const floors = perFloor.map(() => base);
   let R = target - base * S;
@@ -685,13 +687,9 @@ export function scoreLayouts(
   const { lo, hi } = floorBounds(inputs);
   if (hi <= 0) return null;
   const T = inputs.targetFloorAreaRatio * zoneArea;
-  // averageNumberOfFloorsMax is a soft bound: first pass within [min,max]; if the best layout misses the
-  // target by more than 5 %, a second pass lets floors rise above max up to the (hard) maxHeight limit
-  const first = scorePass(layouts, zoneArea, inputs, rng, noneSelected, lo, hi, hi, T, variation);
-  const hardHi = Math.max(hi, maxStories(inputs));
-  if (!first || hardHi <= hi || Math.abs(first.gfa - T) / Math.max(T, 1) <= 0.05) return first;
-  const second = scorePass(layouts, zoneArea, inputs, rng, noneSelected, lo, hi, hardHi, T, variation);
-  return second && Math.abs(second.gfa - T) < Math.abs(first.gfa - T) ? second : first;
+  // Hard band: floors stay in [lo,hi]. averageNumberOfFloorsMax is no longer silently exceeded to chase the target
+  // (that produced 7/8 storeys on a 4–6 band). The explicit high-point path (accentFloors) handles over-band on purpose.
+  return scorePass(layouts, zoneArea, inputs, rng, noneSelected, lo, hi, T, variation);
 }
 
 function scorePass(
@@ -702,7 +700,6 @@ function scorePass(
   noneSelected: boolean,
   lo: number,
   hi: number,
-  hardHi: number,
   T: number,
   variation = 0,
 ): ScoredLayout | null {
@@ -711,7 +708,7 @@ function scorePass(
   const all: ScoredLayout[] = [];
   for (const l of layouts) {
     const per = l.buildings.map((b) => b.perFloor);
-    const floors = assignFloors(per, T, lo, hi, hardHi);
+    const floors = assignFloors(per, T, lo, hi);
     const gfa = per.reduce((s, a, i) => s + a * floors[i], 0);
     const S = per.reduce((a, b) => a + b, 0);
     const err = Math.abs(gfa - T) / Math.max(T, 1);
@@ -741,8 +738,11 @@ function scorePass(
     }
   }
   if (!best.length) return null;
-  if (variation > 0) return pickVariant(all, bestScore, variation, rng) ?? best[0];
-  return best[rng.int(best.length)];
+  // Variation 0 is fully deterministic (no rng draw): the candidate order is seed-independent, so the first best wins.
+  if (variation <= 0) return best[0];
+  // Variation > 0: draw only among options within an ABSOLUTE GFA window of the target (never a far-undershoot layout);
+  // the pool content is deterministic, only the weighted draw uses the seed.
+  return pickByTarget(all, T, variation, rng) ?? best[0];
 }
 
 /**
@@ -763,6 +763,28 @@ export function pickVariant<T extends { score: number }>(items: T[], bestScore: 
   const pool = items.filter((x) => x.score <= bestScore + variation + 1e-9);
   if (!pool.length) return null;
   const w = pool.map((x) => Math.max(0.15, 1 - (x.score - bestScore) / variation));
+  let r = rng.next() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < pool.length; i++) {
+    r -= w[i];
+    if (r <= 0) return pool[i];
+  }
+  return pool[pool.length - 1];
+}
+
+/**
+ * Variant draw restricted to options within an ABSOLUTE GFA window of the target (`variation · T`). Unlike the
+ * relative-score `pickVariant`, this never admits a layout that misses the target far more than the best one, so a
+ * new "click" stays near the target (and, with the band being hard, inside the floor band). The pool is deterministic;
+ * only the weighted draw consumes the seed, so variation 0 callers never reach this.
+ */
+export function pickByTarget<T extends { gfa: number }>(items: T[], target: number, variation: number, rng: Rng): T | null {
+  if (!items.length) return null;
+  const errOf = (x: T) => Math.abs(x.gfa - target);
+  const bestErr = Math.min(...items.map(errOf));
+  const tol = variation * Math.max(target, 1);
+  const pool = items.filter((x) => errOf(x) <= bestErr + tol + 1e-9);
+  if (!pool.length) return null;
+  const w = pool.map((x) => Math.max(0.15, 1 - (errOf(x) - bestErr) / Math.max(tol, 1e-9)));
   let r = rng.next() * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < pool.length; i++) {
     r -= w[i];
