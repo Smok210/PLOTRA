@@ -13,6 +13,8 @@ import { generateSync, newCaches, type GenerateSyncOptions, type PipelineCaches 
 import { bundledAttributionText, loadBundledData } from '@/rules';
 import { hash64Hex } from '@/core';
 import { planToBuilding, type BlockFrame } from './adapter';
+import { checkSkewVariant, skewDTOAll, type SkewBend, type SkewRules } from './skew';
+import { profileView, resolveProfileForInput } from '@/rules';
 import { createNodeGenerator, serverWorkerCount, type Generator, type NodeGeneratorOptions } from '@/worker';
 
 export type { GenInput, GenResult, Variant, FloorPlan, WorkerInitData } from '@/model';
@@ -82,6 +84,7 @@ export function createServerGenerator(o: Omit<NodeGeneratorOptions, 'init' | 'de
 }
 
 export { blockToGenInput, blockToGenInputs, splitObliqueCorners, blocksOfBuilding, type EngineBuildingLike, planToBuilding, toMix, ENGINE_UNIT_TO_ZI, ZI_TO_ENGINE_UNIT, DEFAULT_MIX, type BlockGeometry, type BlockFrame, type ProjectSettings, type AdapterResult, type PtM } from './adapter';
+export { rectifyBend, rectifyBends, rectifyTeilung, skewDTO, skewDTOAll, checkSkewVariant, MAX_SKEW_DEG, type SkewBend, type SkewRules } from './skew';
 export { teilungToAnchored, buildingToPlan, type Teilung, type TeilungCore, type TeilungField } from './teilung';
 export { variantToDTO, resultToDTO, combinePlans, FLOORPLAN_DTO_SCHEMA, type FloorPlanDTO, type FloorPlanVariantDTO, type FloorPlanUnitDTO, type FloorPlanRoomDTO, type FloorPlanDoorDTO, type FloorPlanWindowDTO, type FloorPlanFindingDTO, type FloorPlanGrade } from './dto';
 
@@ -89,9 +92,9 @@ const PACKAGE_VERSION = '0.1.0';
 /**
  * Bei jeder Änderung am Inhalt des FloorPlanDTO erhöhen. Änderungen am Verhalten des Generators müssen hier NICHT mehr
  * eingetragen werden: der Build bettet einen Hash aller gebündelten Quelldateien ein (BUILD_HASH, scripts/build.mjs),
- * der in generatorVersion einfließt. 7 = Qualitätsstufe (grade) statt Bewertungszahl im DTO, 12.11.2026.
+ * der in generatorVersion einfließt. 7 = Qualitätsstufe (grade) statt Bewertungszahl im DTO, 12.11.2026. 8 = leicht schiefe Ecken (≤ 12°) rechtwinklig geplant und zurückgedreht (Trapezwohnung), 12.11.2026.
  */
-const DTO_REVISION = 7;
+const DTO_REVISION = 8;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
@@ -109,8 +112,68 @@ export function generatorVersion(): string {
 /** Blockrahmen ohne Verschiebung: DTO-Koordinaten = Plan-Meter (für den Cache, unabhängig von der Blocklage). */
 export const IDENTITY_FRAME: BlockFrame = { origin: { x: 0, y: 0 }, ex: { x: 1, y: 0 }, ey: { x: 0, y: 1 }, shift: { x: 0, y: 0 } };
 
-/** Bildet ein in Plan-Metern (IDENTITY_FRAME) erzeugtes DTO in den Gebäuderahmen eines Blocks ab. */
-export function placeDTO<T>(dto: T, frame: BlockFrame): T {
+/**
+ * Bildet ein in Plan-Metern (IDENTITY_FRAME) erzeugtes DTO in den Gebäuderahmen eines Blocks ab. Mit `skew` (Knickdaten
+ * eines rechtwinklig geplanten, leicht schiefen Blocks) wird der Plan danach in die echte Lage zurückgedreht
+ * (Trapezwohnung) und je Variante auf Regelsicherheit geprüft: eine Variante, deren Wohnungen/Räume dabei Fläche
+ * verlieren oder deren Wände/Öffnungen kürzer werden, wird NICHT ausgeliefert (Meldung „SKEW-UNSAFE“, kein Rückfall).
+ */
+export function placeDTO<T>(dto: T, frame: BlockFrame, skew?: readonly SkewBend[]): T {
+  const placed = placeDTOPlain(dto, frame);
+  return skew?.length ? skewPlaced(placed, skew) : placed;
+}
+
+/** Hinweis (deutsch) bei verworfenen Varianten nach dem Zurückdrehen; beginnt mit der Kennung SKEW-UNSAFE */
+export const SKEW_UNSAFE = 'SKEW-UNSAFE';
+
+/** Aufenthaltsräume mit Fensterpflicht (wie HABITABLE_FALLBACK der Regelprüfung) */
+const HABITABLE_TYPES: ReadonlySet<string> = new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'SCHLAFEN', 'ZIMMER', 'SCHALTZIMMER']);
+/** Räume ohne Größenregel (B2-MINAREA/B2-MINWIDTH überspringen sie) */
+const NO_SIZE_RULE: ReadonlySet<string> = new Set(['FREISITZ', 'SCHACHT']);
+
+/** Schwellen der Regelprüfung aus dem Profil des Plans (dieselben Werte wie B2-MINAREA, B2-MINWIDTH, law.window.ratio, design.unit) */
+export function skewRulesOf(bends: readonly SkewBend[]): SkewRules | undefined {
+  const pr = bends[0]?.profile;
+  if (!pr) return undefined;
+  const P = profileView(resolveProfileForInput(initData(), pr as unknown as GenInput));
+  const unit = P.get('design.unit');
+  return {
+    roomMinArea: (type) => {
+      if (NO_SIZE_RULE.has(type)) return 0;
+      const spec = P.room(type as never);
+      const min = spec.effMinArea;
+      if (!(min > 0)) return 0;
+      // wie B2-MINAREA: im Standardmodus gilt die Toleranz als Untergrenze
+      return P.mode === 'standard' && spec.toleranceArea !== undefined ? spec.toleranceArea : min;
+    },
+    roomMinWidth: (type) => (NO_SIZE_RULE.has(type) ? 0 : Math.max(0, P.room(type as never).effMinWidth)),
+    habitable: (type) => HABITABLE_TYPES.has(type),
+    windowRatio: P.get('law.window.ratio'),
+    unitMinArea: (unitType) => unit.defaultTarget[String(Number.parseInt(unitType, 10))]?.[0] ?? 0,
+  };
+}
+
+function skewPlaced<T>(placed: T, skew: readonly SkewBend[]): T {
+  const d = placed as unknown as { variants?: unknown[]; notice_de?: string | null };
+  if (!Array.isArray(d.variants)) return placed;
+  const rules = skewRulesOf(skew);
+  const kept: unknown[] = [];
+  const problems: string[] = [];
+  for (const v of d.variants) {
+    const after = (skewDTOAll({ variants: [v] }, skew) as { variants: unknown[] }).variants[0]!;
+    const c = checkSkewVariant(v, after, skew, rules);
+    if (c.ok) kept.push(after);
+    else problems.push(...c.violations);
+  }
+  const notice = kept.length
+    ? (d.notice_de ?? null)
+    : d.variants.length
+      ? `${SKEW_UNSAFE}: Der Grundriss der leicht schiefen Ecke kann nicht regelsicher zurückgedreht werden (${[...new Set(problems)].slice(0, 3).join('; ')}). Die Ecke an dieser Stelle anpassen (Winkel oder Wohnungstyp).`
+      : (d.notice_de ?? null);
+  return { ...(placed as object), variants: kept, notice_de: notice } as T;
+}
+
+function placeDTOPlain<T>(dto: T, frame: BlockFrame): T {
   const walk = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(walk);
     if (v && typeof v === 'object') {

@@ -6,6 +6,7 @@
  * Der Umriss wird in diesem Rahmen achsparallel aufgebaut, auf das 125-mm-Raster gerundet und an (0, 0) verschoben.
  * `BlockFrame` bildet Generator-Koordinaten (Plan, mm) zurück auf gebäudelokale Meter ab.
  */
+import { rectifyBends, rectifyTeilung, type SkewBend } from './skew';
 import type { FacadeTag, FacadeTagInput, FundingId, GenInput, MixTarget, Polygon, StateId, UnitTypeKey, Vec2 } from '@/model';
 import { AXIS_GRID_MM, GRID_MM, MODEL_SCHEMA_VERSION } from '@/model';
 import { splitTeilung, teilungToAnchored, type Teilung } from './teilung';
@@ -358,8 +359,27 @@ export function splitObliqueCorners(block: BlockGeometry, all = false): BlockGeo
   return parts.filter((b) => len(sub(b.centerline[b.centerline.length - 1]!, b.centerline[0]!)) >= 6);
 }
 
-/** Block → ein oder mehrere Generator-Eingaben (schiefe Ecken geteilt, siehe splitObliqueCorners). */
-export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings): { ok: true; parts: Extract<AdapterResult, { ok: true }>[]; split: boolean } | { ok: false; reason_de: string } {
+/**
+ * Block → ein oder mehrere Generator-Eingaben. Knicke, die höchstens MAX_SKEW_DEG vom rechten Winkel abweichen, werden
+ * nicht geteilt: der Block wird rechtwinklig geplant (Teilung mitgedreht) und danach über `parts[0].skew` zurückgedreht
+ * (`placeDTO(dto, frame, skew)`); die Übergangswohnung des zweiten Schenkels wird zum Trapez. Liegt ein Knick darüber,
+ * wird wie bisher geteilt (siehe splitObliqueCorners).
+ */
+export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings): { ok: true; parts: (Extract<AdapterResult, { ok: true }> & { skew?: SkewBend[] })[]; split: boolean; skewed?: boolean } | { ok: false; reason_de: string } {
+  if (project.splitCorners !== 'all') {
+    const r = rectifyBends(block);
+    if (r) {
+      const rect: BlockGeometry = block.teilung ? { ...r.block, teilung: rectifyTeilung(block.teilung, block, r.bends) } : r.block;
+      const a = blockToGenInput(rect, project);
+      if (a.ok) {
+        // Profil-Eingaben mitgeben: die Regelprüfung nach dem Zurückdrehen holt ihre Schwellen aus demselben Profil wie der Generator
+        const i = a.input;
+        const profile: Record<string, unknown> = { state: i.state, funding: i.funding, mode: i.mode };
+        for (const k of ['municipality', 'projectOverrides', 'overrideJustifications', 'ruleOverrides', 'deviations'] as const) if (i[k] !== undefined) profile[k] = i[k];
+        return { ok: true, parts: [{ ...a, skew: r.bends.map((b) => ({ ...b, profile })) }], split: false, skewed: true };
+      }
+    }
+  }
   const pieces = splitObliqueCorners(block, project.splitCorners === 'all');
   const parts: Extract<AdapterResult, { ok: true }>[] = [];
   for (const b of pieces) {

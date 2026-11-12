@@ -109,9 +109,21 @@ describe('splitObliqueCorners', () => {
     expect(parts[1]!.partyEnds).toEqual({ start: true, end: false });
     // erstes Teilstück endet vor dem Knick (innere Ecke liegt links, bei x < 22)
     expect(parts[0]!.centerline[1]!.x).toBeLessThan(22);
+    // 80° liegt 10° neben 90° (≤ MAX_SKEW_DEG): blockToGenInputs teilt nicht mehr, sondern plant rechtwinklig + Rückdrehung
     const r = blockToGenInputs(b, SN);
-    expect(r.ok && r.split).toBe(true);
-    if (r.ok) for (const p of r.parts) expect(p.approximated).toBe(false);
+    expect(r.ok && r.split).toBe(false);
+    if (r.ok) {
+      expect(r.skewed).toBe(true);
+      expect(r.parts).toHaveLength(1);
+      expect(r.parts[0]!.skew).toHaveLength(1);
+      expect(r.parts[0]!.approximated).toBe(false);
+    }
+    // 70° (20° daneben) wird weiterhin geteilt
+    const a70 = (70 * Math.PI) / 180;
+    const b70 = block([{ x: 0, y: 0 }, { x: 22, y: 0 }, { x: 22 + 24 * Math.cos(a70), y: 24 * Math.sin(a70) }], { width: 12.5 });
+    const r70 = blockToGenInputs(b70, SN);
+    expect(r70.ok && r70.split).toBe(true);
+    if (r70.ok) for (const p of r70.parts) expect(p.approximated).toBe(false);
   });
   it('rechtwinklige Ecke bleibt ein Winkel und gilt nicht als geteilt', () => {
     const b = block([{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 20 }]);

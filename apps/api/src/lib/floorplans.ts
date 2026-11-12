@@ -25,11 +25,11 @@ interface GeneratorLike { generate(input: unknown): HandleLike; dispose(): void 
 export interface FloorplanModule {
   blocksOfBuilding(b: unknown): FloorplanBlockGeometry[];
   /** ein oder mehrere Eingaben je Block (schiefe Ecken werden in gerade Teilstücke geteilt) */
-  blockToGenInputs(block: FloorplanBlockGeometry, project: unknown): { ok: true; parts: { input: unknown; frame: unknown }[]; split: boolean } | { ok: false; reason_de: string };
+  blockToGenInputs(block: FloorplanBlockGeometry, project: unknown): { ok: true; parts: { input: unknown; frame: unknown; skew?: unknown[] }[]; split: boolean; skewed?: boolean } | { ok: false; reason_de: string };
   combinePlans(plans: FloorplanDTO[], ctx: { buildingId: string; blockIndex: number; attribution: string | null }): FloorplanDTO;
   createServerGenerator(o?: { workers?: number; deriveStorePath?: string }): GeneratorLike;
   resultToDTO(r: GenResultLike, frame: unknown, ctx: { buildingId: string; blockIndex: number; attribution: string | null; maxVariants?: number }): FloorplanDTO;
-  placeDTO<T>(dto: T, frame: unknown): T;
+  placeDTO<T>(dto: T, frame: unknown, skew?: unknown[]): T;
   attributionText(): string | null;
   generatorVersion(): string;
   IDENTITY_FRAME: unknown;
@@ -85,6 +85,8 @@ export interface BlockJob {
 interface PartJob {
   input?: unknown;
   frame: unknown;
+  /** Knickdaten eines leicht schiefen, rechtwinklig geplanten Blocks (Zurückdrehen beim Platzieren) */
+  skew?: unknown[];
   key: string;
   /** platzierter Plan des Teilstücks */
   plan?: FloorplanDTO;
@@ -257,7 +259,8 @@ export class FloorplanService {
     b.parts = a.parts.map((p) => {
       const key = crypto.createHash('sha256').update(mod.generatorVersion()).update(JSON.stringify(p.input)).digest('hex');
       const hit = this.cacheGet(key);
-      return hit ? { frame: p.frame, key, plan: mod.placeDTO(hit, p.frame) } : { input: p.input, frame: p.frame, key };
+      const skew = p.skew?.length ? { skew: p.skew } : {};
+      return hit ? { frame: p.frame, ...skew, key, plan: mod.placeDTO(hit, p.frame, p.skew) } : { input: p.input, frame: p.frame, ...skew, key };
     });
     b.split = a.split || undefined;
     if (!b.split) delete b.split;
@@ -266,7 +269,8 @@ export class FloorplanService {
 
   /** Winkel (Knick in der Mittellinie) ohne Variante und ohne Rückfall-Versuch */
   private needsSplit(b: BlockJob): boolean {
-    return !b.retried && !b.plan?.variants.length && (b.geom?.centerline.length ?? 0) >= 3;
+    // SKEW-UNSAFE: kein Rückfall auf Teilen (Nutzervorgabe), die Meldung wird ausgeliefert
+    return !b.retried && !b.plan?.variants.length && !b.plan?.notice_de?.startsWith('SKEW-UNSAFE') && (b.geom?.centerline.length ?? 0) >= 3;
   }
 
   /** setzt den Plan des Blocks aus den platzierten Teilstücken zusammen (Quellenhinweis aktuell, nicht aus dem Cache) */
@@ -323,7 +327,7 @@ export class FloorplanService {
           // gleiches Teilstück weiter vorn im Auftrag (oder parallel gerechnet) → aus dem Cache
           const hit = this.cacheGet(part.key);
           if (hit) {
-            part.plan = mod.placeDTO(hit, part.frame);
+            part.plan = mod.placeDTO(hit, part.frame, part.skew);
             continue;
           }
           const h = this.generator(mod).generate(part.input);
@@ -351,7 +355,7 @@ export class FloorplanService {
               try {
                 const dto = mod.resultToDTO(p.partial, mod.IDENTITY_FRAME, { buildingId: job.buildingId, blockIndex: b.blockIndex, attribution: null, maxVariants: 5 });
                 dto.variants = dto.variants.map((v, i) => ({ ...v, key: `preview-${i}` }));
-                const placed = mod.placeDTO(dto, part.frame);
+                const placed = mod.placeDTO(dto, part.frame, part.skew);
                 const others = b.parts.filter((q) => q !== part && q.plan).map((q) => q.plan!);
                 b.preview = others.length ? mod.combinePlans([...others, placed], { buildingId: job.buildingId, blockIndex: b.blockIndex, attribution: null }) : placed;
                 job.progress.previewRev++;
@@ -369,7 +373,7 @@ export class FloorplanService {
           const plan = mod.resultToDTO(r, mod.IDENTITY_FRAME, { buildingId: '', blockIndex: b.blockIndex, attribution: null, maxVariants: 5 });
           // auch Ergebnisse ohne Variante speichern (gleicher erfolgloser Lauf nicht noch einmal); abgebrochene nie
           if (!r.stats.safetyBrakeHit) this.cachePut(part.key, plan);
-          part.plan = mod.placeDTO(plan, part.frame);
+          part.plan = mod.placeDTO(plan, part.frame, part.skew);
           fresh = true;
         }
         if ((job.status as JobStatus) === 'cancelled') {

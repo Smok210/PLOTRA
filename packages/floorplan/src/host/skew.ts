@@ -1,0 +1,594 @@
+/**
+ * Winkelausgleich an einer schiefen Ecke (Nutzer 11.11.2026, Regel E5: „Der leicht spitze Winkel wird über die
+ * durchgesteckte Wohnung ausgeglichen“). Der Generator rechnet nur rechtwinklig. Ein Block mit genau einem Knick, der
+ * höchstens MAX_SKEW_DEG von 90° abweicht, wird deshalb
+ *
+ *   1. rechtwinklig gerechnet (`rectifyBend`: der Schenkel nach dem Knick wird um Δ um den Knickpunkt gedreht) – mit
+ *      Eckkern und Eckwohnung wie jedes L, und
+ *   2. danach zurückgedreht (`skewDTO`): das Gelenk (Eckquadrat) bleibt in der Lage des ersten Schenkels, der zweite
+ *      Schenkel kommt starr (um die Gelenkecke zurückgedreht) in seine Lage; dazwischen liegt die erste Wohnung des zweiten Schenkels als Übergang –
+ *      sie wird zum Trapez und schließt den Keil. Kerne, Bäder, Flure der übrigen Wohnungen bleiben rechtwinklig.
+ *
+ * Gedreht wird um die Ecke des Gelenks auf der Seite, die sich beim Zurückdrehen schließen würde; auf der anderen Seite
+ * öffnet sich der Keil und wird vom Übergang gefüllt. Strecken, die die Übergangsgrenzen kreuzen, werden dort geteilt.
+ */
+import type { BlockGeometry, PtM } from './adapter';
+import type { Teilung } from './teilung';
+
+/** größte Abweichung vom rechten Winkel, die über eine Trapezwohnung ausgeglichen wird (darüber: Ecke teilen) */
+export const MAX_SKEW_DEG = 12;
+/** kleinste Abweichung, ab der ausgeglichen wird (darunter gilt der Knick als rechtwinklig) */
+export const MIN_SKEW_DEG = 1;
+/** Breite des Übergangs, wenn keine Wohnung an der Gelenkgrenze gefunden wird (m) */
+const DEFAULT_TRANSITION_M = 6;
+
+export interface SkewBend {
+  /** Index des Knicks in der rechtwinkligen Mittellinie `cl` */
+  index: number;
+  /** rechtwinklige Mittellinie (gebäudelokale Meter) – ordnet Punkte den Schenkeln vor/nach dem Knick zu */
+  cl: PtM[];
+  /** Knickpunkt (Mittellinie, gebäudelokale Meter) */
+  K: PtM;
+  /** Richtung des ersten Schenkels (Einheitsvektor) */
+  dA: PtM;
+  /** Richtung des zweiten Schenkels in der rechtwinkligen Fassung */
+  dBrect: PtM;
+  /** Drehung rechtwinklig → echt (Bogenmaß, gegen den Uhrzeigersinn positiv) */
+  delta: number;
+  /** halbe Gebäudetiefe (m) */
+  h: number;
+  /** Verkürzung des rektifizierten Schenkels B (m) = h·tan|Δ|: Drehung um K, danach −c längs dBrect */
+  c: number;
+  /** Profil-Eingaben des Plans (Land, Förderung, Modus, Überschreibungen): daraus kommen die Schwellen der Regelprüfung */
+  profile?: Record<string, unknown>;
+}
+
+const sub = (a: PtM, b: PtM): PtM => ({ x: a.x - b.x, y: a.y - b.y });
+const dot = (a: PtM, b: PtM): number => a.x * b.x + a.y * b.y;
+const unit = (a: PtM): PtM => {
+  const l = Math.hypot(a.x, a.y) || 1;
+  return { x: a.x / l, y: a.y / l };
+};
+const rot = (p: PtM, c: PtM, a: number): PtM => {
+  const s = Math.sin(a);
+  const co = Math.cos(a);
+  const d = sub(p, c);
+  return { x: c.x + d.x * co - d.y * s, y: c.y + d.x * s + d.y * co };
+};
+const r3 = (n: number): number => Math.round(n * 1000) / 1000;
+
+/**
+ * Block mit leicht schiefen Knicken (je ≤ MAX_SKEW_DEG neben 90°) → rechtwinklige Fassung + Knickdaten (in der Reihenfolge
+ * der Mittellinie); null, wenn kein Knick auszugleichen ist oder einer zu schief ist.
+ */
+export function rectifyBends(block: BlockGeometry): { block: BlockGeometry; bends: SkewBend[] } | null {
+  const pts = block.centerline.map((p) => ({ ...p }));
+  if (pts.length < 3) return null;
+  const raw: Omit<SkewBend, 'cl'>[] = [];
+  for (let k = 1; k < pts.length - 1; k++) {
+    const K = pts[k]!;
+    const dA = unit(sub(K, pts[k - 1]!));
+    const dB = unit(sub(pts[k + 1]!, K));
+    const cross = dA.x * dB.y - dA.y * dB.x;
+    const turnDeg = (Math.acos(Math.max(-1, Math.min(1, dot(dA, dB)))) * 180) / Math.PI;
+    const dev = Math.abs(turnDeg - 90);
+    if (turnDeg < 45) continue; // (nahezu) gerade – kein Eckknick
+    if (dev < MIN_SKEW_DEG) continue;
+    if (dev > MAX_SKEW_DEG) return null;
+    const sgn = cross > 0 ? 1 : -1;
+    const dBrect = { x: -sgn * dA.y, y: sgn * dA.x };
+    const delta = Math.atan2(dBrect.x * dB.y - dBrect.y * dB.x, dot(dBrect, dB));
+    // alle folgenden Punkte um −delta um K drehen (rechtwinklige Fassung)
+    // Schenkel B: um −Δ um K drehen und um c = h·tan|Δ| zum Knick hin verschieben (schließende Seite behält ihre Breite)
+    const h = block.width / 2;
+    const c = h * Math.tan(Math.abs(delta));
+    for (let j = k + 1; j < pts.length; j++) {
+      const q = rot(pts[j]!, K, -delta);
+      pts[j] = round3({ x: q.x - dBrect.x * c, y: q.y - dBrect.y * c });
+    }
+    raw.push({ index: k, K: { ...K }, dA, dBrect, delta, h, c });
+  }
+  if (!raw.length) return null;
+  const cl = pts.map((p) => ({ ...p }));
+  return { block: { ...block, centerline: pts }, bends: raw.map((b) => ({ ...b, cl })) };
+}
+
+/** Kompatibel: genau ein Knick */
+export function rectifyBend(block: BlockGeometry): { block: BlockGeometry; bend: SkewBend } | null {
+  if (block.centerline.length !== 3) return null;
+  const r = rectifyBends(block);
+  return r && r.bends.length === 1 ? { block: r.block, bend: r.bends[0]! } : null;
+}
+
+const round3 = (p: PtM): PtM => ({ x: r3(p.x), y: r3(p.y) });
+
+/** Zurückdrehen aller Knicke, letzter zuerst (frühere Drehungen nehmen spätere Schenkel starr mit). */
+export function skewDTOAll<T>(dto: T, bends: readonly SkewBend[]): T {
+  let out = dto;
+  for (const b of [...bends].reverse()) out = skewDTO(out, b);
+  return out;
+}
+
+type Walk = (v: unknown) => unknown;
+
+/**
+ * Bildet einen platzierten Plan (rechtwinklige Fassung, gebäudelokale Meter) in die echte Lage ab. Erwartet die
+ * FloorPlanDTO-Form ({x, y}-Punkte; Polygone als Punktlisten; Wände/Öffnungen als {a, b}).
+ */
+export function skewDTO<T>(dto: T, bend: SkewBend): T {
+  const { K, dA, dBrect, delta, h } = bend;
+  // Rahmen des zweiten Schenkels: s längs (ab Knickpunkt), t quer (links positiv)
+  const tDir = { x: -dBrect.y, y: dBrect.x };
+  const sOf = (p: PtM) => dot(sub(p, K), dBrect);
+  const tOf = (p: PtM) => dot(sub(p, K), tDir);
+  // Gelenkgrenze: das Eckquadrat reicht bis s = h (Außenkante des ersten Schenkels in Richtung B)
+  const s0 = h;
+  const cc = bend.c;
+  // Seite des ersten Schenkels in t (+1/−1); dort liegt die Innenseite (w = 1), gegenüber die Außenseite (w = 0)
+  const aSide = dot({ x: -dA.x, y: -dA.y }, tDir) >= 0 ? 1 : -1;
+  const tanD = Math.tan(delta);
+  const cosD = Math.cos(delta);
+  /** Verschiebung (nach innen), mit der die Fassade der Seite tau (t = tau·h) im Abstand s vom Knick auf der echten Linie liegt */
+  const eFac = (tau: number, s: number): number => Math.max(0, h - h / cosD - tau * s * tanD);
+  const eo = (s: number): number => eFac(-aSide, s);
+  const ei = (s: number): number => eFac(aSide, s);
+  /** Knick der Fassadenverschiebung: dort schneidet die echte Fassadenlinie die rechtwinklige */
+  const sKink = h * Math.tan(delta / 2);
+
+  let s1 = s0 + DEFAULT_TRANSITION_M;
+
+  // Schenkel nach dem Knick: nächstes Mittellinien-Segment mit Index ≥ bend.index
+  const cl = bend.cl;
+  const segOf = (p: PtM): number => {
+    let best = 0;
+    let bd = Infinity;
+    for (let i = 0; i + 1 < cl.length; i++) {
+      const a = cl[i]!;
+      const b = cl[i + 1]!;
+      const d = sub(b, a);
+      const l2 = dot(d, d) || 1;
+      const t = Math.max(0, Math.min(1, dot(sub(p, a), d) / l2));
+      const q = { x: a.x + d.x * t, y: a.y + d.y * t };
+      const dd = Math.hypot(p.x - q.x, p.y - q.y);
+      if (dd < bd - 1e-9) {
+        bd = dd;
+        best = i;
+      }
+    }
+    return best;
+  };
+  const after = (p: PtM) => segOf(p) >= bend.index;
+  // Übergangsbreite: die Wohnung(en) des zweiten Schenkels an der Gelenkgrenze (größte Ausdehnung in s)
+  const units = (dto as { variants?: { units?: { polygon: PtM[] }[] }[] }).variants?.[0]?.units ?? [];
+  let best = 0;
+  for (const u of units) {
+    const ss = u.polygon.map(sOf);
+    const lo = Math.min(...ss);
+    const hi = Math.max(...ss);
+    const tt = u.polygon.map(tOf);
+    if (Math.max(...tt.map(Math.abs)) > h + 1 || !u.polygon.every(after)) continue;
+    if (Math.abs(lo - s0) < 0.6 && hi - s0 > 2 && hi - s0 < 14) best = Math.max(best, hi - s0);
+  }
+  if (best > 0) s1 = s0 + best;
+  const EPS = 1e-6;
+  const lat = (p: PtM, shift: number): PtM => ({ x: p.x + tDir.x * aSide * shift, y: p.y + tDir.y * aSide * shift });
+  const round = (p: PtM): PtM => ({ x: r3(p.x), y: r3(p.y) });
+  /**
+   * Abbildung rechtwinklig → echt.
+   *  - Gelenk (s < h, Innenseite des ersten Schenkels nicht überschritten): die Außenfassade wird quer zur Fassade nach
+   *    innen auf die echte Fassadenlinie geschert (linear: Fassade voll, Gelenkkante zum ersten Schenkel gar nicht), damit der
+   *    Plan nicht über das Gebäudepolygon ragt; s bleibt unverändert.
+   *  - Schenkel B (s ≥ h): Übergang f = 0 … 1 von Gelenk-Scherung zur starren Abbildung (+c längs, +Δ um K), ab s1 exakt.
+   *  - Eckpunkt der Innenfassade (s = h, t = Innenseite) gehört zu B (die Innenfassade beginnt dort).
+   */
+  const baseMap = (p: PtM): PtM => {
+    const s = sOf(p);
+    const t = tOf(p);
+    const w = (aSide * t + h) / (2 * h);
+    const inner = Math.abs(s - s0) < EPS && Math.abs(aSide * t - h) < EPS;
+    if (s < s0 - EPS && aSide * t <= h + EPS && !inner) {
+      const e = eo(s);
+      return e > 0 ? round(lat(p, e * (1 - Math.max(0, Math.min(1, w))))) : p;
+    }
+    if (s < s0 - EPS || !(after(p) || inner)) return p;
+    const f = Math.max(0, Math.min(1, (s - s0) / (s1 - s0)));
+    const wc = Math.max(0, Math.min(1, w));
+    const shift = (1 - f) * (eo(s0) * (1 - wc) - ei(s0) * wc);
+    const q = lat(p, shift);
+    return round(rot({ x: q.x + dBrect.x * cc * f, y: q.y + dBrect.y * cc * f }, K, delta * f));
+  };
+
+  /** Punkte einer Kette an den Zonengrenzen ergänzen (damit Strecken dort knicken) */
+  const sCuts = [sKink, s0, s1];
+  const densify = (pts: PtM[], closed: boolean): PtM[] => {
+    const out: PtM[] = [];
+    const n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const a = pts[i]!;
+      out.push(a);
+      if (!closed && i === n - 1) break;
+      const b = pts[(i + 1) % n]!;
+      const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+      // Schnitte nur, wenn sie mehr als 1 mm von den Endpunkten der Strecke entfernt liegen (keine Doppelpunkte)
+      const cuts: number[] = [];
+      const addCuts = (fa: number, fb: number, cs: number[]) => {
+        for (const c of cs) if ((fa - c) * (fb - c) < 0) cuts.push((c - fa) / (fb - fa));
+      };
+      addCuts(sOf(a), sOf(b), sCuts);
+      addCuts(aSide * tOf(a), aSide * tOf(b), [h]);
+      cuts.sort((x, y) => x - y);
+      let last = -1;
+      for (const k of cuts) {
+        if (k * segLen > 1e-3 && (1 - k) * segLen > 1e-3 && (last < 0 || (k - last) * segLen > 1e-3)) {
+          out.push({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
+          last = k;
+        }
+      }
+    }
+    return out;
+  };
+  const isPt = (v: unknown): v is PtM => !!v && typeof v === 'object' && Object.keys(v).length === 2 && typeof (v as PtM).x === 'number' && typeof (v as PtM).y === 'number';
+  const isPtList = (v: unknown): v is PtM[] => Array.isArray(v) && v.length > 0 && v.every(isPt);
+
+  // Kerne (Treppenhaus, Aufzug) bleiben starr: eine Bewegung je Kern (Verschiebung + Drehung an seinem Schwerpunkt); dazu
+  // gehören seine Kernwände und Zeichenelemente im Umkreis von 0,5 m.
+  type Frame = { c0: PtM; m0: PtM; theta: number; lo: PtM; hi: PtM };
+  const coreFrames: Frame[] = [];
+  const coresOf = (dto as { variants?: { cores?: Record<string, unknown>[] }[] }).variants ?? [];
+  for (const v of coresOf) {
+    for (const c of v.cores ?? []) {
+      const pts = Object.values(c).filter(isPtList).flat();
+      if (!pts.length) continue;
+      const c0 = { x: pts.reduce((t, q) => t + q.x, 0) / pts.length, y: pts.reduce((t, q) => t + q.y, 0) / pts.length };
+      const m0 = baseMap(c0);
+      const sc = sOf(c0);
+      const inB = sc >= s0 - EPS && after(c0);
+      const f = inB ? Math.max(0, Math.min(1, (sc - s0) / (s1 - s0))) : 0;
+      coreFrames.push({ c0, m0, theta: delta * f, lo: { x: Math.min(...pts.map((q) => q.x)) - 0.5, y: Math.min(...pts.map((q) => q.y)) - 0.5 }, hi: { x: Math.max(...pts.map((q) => q.x)) + 0.5, y: Math.max(...pts.map((q) => q.y)) + 0.5 } });
+    }
+  }
+  const frameOf = (pts: readonly PtM[]): Frame | null => {
+    for (const fr of coreFrames) if (pts.every((q) => q.x >= fr.lo.x && q.x <= fr.hi.x && q.y >= fr.lo.y && q.y <= fr.hi.y)) return fr;
+    return null;
+  };
+  const rigid = (q: PtM, fr: Frame): PtM => {
+    const r = rot(q, fr.c0, fr.theta);
+    return round({ x: r.x - fr.c0.x + fr.m0.x, y: r.y - fr.c0.y + fr.m0.y });
+  };
+
+  /** Punkte an der Kernkontur (≤ 6 cm) gehen mit dem Kern (keine Spalte/Überlappung zwischen Kern und Wohnungsrand) */
+  const SNAP = 0.06;
+  const map = (p: PtM): PtM => {
+    for (const fr of coreFrames) {
+      if (p.x >= fr.lo.x + 0.5 - SNAP && p.x <= fr.hi.x - 0.5 + SNAP && p.y >= fr.lo.y + 0.5 - SNAP && p.y <= fr.hi.y - 0.5 + SNAP) return rigid(p, fr);
+    }
+    return baseMap(p);
+  };
+
+  const walk: Walk = (v) => {
+    if (isPtList(v)) return densify(v, v.length > 2).map(map);
+    if (Array.isArray(v)) return v.flatMap((x) => (isSegment(x) ? splitSegment(x) : [walk(x)]));
+    if (isPt(v)) return map(v);
+    if (v && typeof v === 'object') {
+      const o = v as { k?: unknown; p?: unknown; s?: unknown; stair?: unknown; a?: unknown; b?: unknown };
+      // Kern: starr
+      if (isPtList(o.stair)) {
+        const fr = frameOf(o.stair);
+        if (fr) {
+          const out: Record<string, unknown> = {};
+          for (const [k, x] of Object.entries(v)) out[k] = isPtList(x) ? x.map((q) => rigid(q, fr)) : x;
+          return out;
+        }
+      }
+      // Zeichenelemente des Kerns (Treppe, Kernwände) starr mit
+      if ((o.s === 'core' || o.s === 'wallCore') && isPtList(o.p)) {
+        const fr = frameOf(o.p);
+        if (fr) return { ...o, p: o.p.map((q) => rigid(q, fr)) };
+      }
+      // Zeichnungslinien (k = 'line') sind offene Ketten
+      if (o.k === 'line' && isPtList(o.p)) return { ...o, p: densify(o.p, false).map(map) };
+      // Türen/Fenster: Länge bleibt erhalten (die Scherung darf sie nicht kürzen), Lage am Mittelpunkt
+      if (isPt(o.a) && isPt(o.b) && ('swing' in o || 'sillM' in o)) {
+        const out: Record<string, unknown> = {};
+        for (const [k, x] of Object.entries(v)) out[k] = k === 'a' || k === 'b' ? map(x as PtM) : walk(x);
+        const a1 = out['a'] as PtM;
+        const b1 = out['b'] as PtM;
+        const l0 = Math.hypot(o.b.x - o.a.x, o.b.y - o.a.y);
+        const l1 = Math.hypot(b1.x - a1.x, b1.y - a1.y);
+        if (l1 > 1e-9 && l1 < l0) {
+          const mid = { x: (a1.x + b1.x) / 2, y: (a1.y + b1.y) / 2 };
+          const d = { x: (b1.x - a1.x) / l1, y: (b1.y - a1.y) / l1 };
+          out['a'] = { x: r3(mid.x - (d.x * l0) / 2), y: r3(mid.y - (d.y * l0) / 2) };
+          out['b'] = { x: r3(mid.x + (d.x * l0) / 2), y: r3(mid.y + (d.y * l0) / 2) };
+        }
+        return out;
+      }
+      const out: Record<string, unknown> = {};
+      for (const [k, x] of Object.entries(v)) out[k] = walk(x);
+      return out;
+    }
+    return v;
+  };
+  /** Wand {a, b, …}: an den Zonengrenzen in Stücke teilen, jedes Stück abbilden (Kernwände starr mit dem Kern) */
+  const isSegment = (x: unknown): x is { a: PtM; b: PtM; thicknessM: number; kind?: string } =>
+    !!x && typeof x === 'object' && isPt((x as { a: unknown }).a) && isPt((x as { b: unknown }).b) && typeof (x as { thicknessM?: unknown }).thicknessM === 'number';
+  const splitSegment = (w: { a: PtM; b: PtM; thicknessM: number; kind?: string }): unknown[] => {
+    if (w.kind === 'core') {
+      const fr = frameOf([w.a, w.b]);
+      if (fr) return [{ ...w, a: rigid(w.a, fr), b: rigid(w.b, fr) }];
+    }
+    const pts = densify([w.a, w.b], false);
+    const out: unknown[] = [];
+    for (let i = 0; i + 1 < pts.length; i++) out.push({ ...w, a: map(pts[i]!), b: map(pts[i + 1]!) });
+    return out;
+  };
+  const out = walk(dto) as T;
+  // Flächen der veränderten Räume und Wohnungen nachführen (Verhältnis neue/alte Polygonfläche)
+  type U = { polygon: PtM[]; woflvM2: number; rooms: { polygon: PtM[]; areaM2: number }[] };
+  type V = { units: U[]; metrics: { wohnflaecheM2: number; bgfM2: number; effizienz: number } };
+  const before = (dto as { variants?: V[] }).variants ?? [];
+  const afterV = (out as { variants?: V[] }).variants ?? [];
+  afterV.forEach((v, i) => {
+    const b = before[i];
+    if (!b) return;
+    v.units.forEach((u, k) => {
+      const bu = b.units[k];
+      if (!bu) return;
+      const fu = ringAreaM2(u.polygon) / (ringAreaM2(bu.polygon) || 1);
+      if (Math.abs(fu - 1) > 1e-4) u.woflvM2 = Math.round(bu.woflvM2 * fu * 100) / 100;
+      u.rooms.forEach((r, j) => {
+        const br = bu.rooms[j];
+        if (!br) return;
+        const fr = ringAreaM2(r.polygon) / (ringAreaM2(br.polygon) || 1);
+        if (Math.abs(fr - 1) > 1e-4) r.areaM2 = Math.round(br.areaM2 * fr * 100) / 100;
+      });
+    });
+    const wf = v.units.reduce((t, u) => t + u.woflvM2, 0);
+    v.metrics = { ...v.metrics, wohnflaecheM2: Math.round(wf * 100) / 100, effizienz: v.metrics.bgfM2 ? Math.round((wf / v.metrics.bgfM2) * 100) / 100 : v.metrics.effizienz };
+  });
+  return out;
+}
+
+/** Fläche eines Polygons (m²) */
+export function ringAreaM2(r: readonly PtM[]): number {
+  let a = 0;
+  for (let i = 0; i < r.length; i++) {
+    const p = r[i]!;
+    const q = r[(i + 1) % r.length]!;
+    a += p.x * q.y - q.x * p.y;
+  }
+  return Math.abs(a) / 2;
+}
+
+/**
+ * Teilung (gebäudelokale Meter, echte Lage) in die rechtwinklige Fassung des Blocks drehen: Kerne und Felder des
+ * Schenkels nach dem Knick werden wie die Mittellinie um −Δ um den Knickpunkt gedreht (starr, je Kern/Feld; auf 1 mm
+ * gerundet). Zuordnung wie in `skewDTO`: Schenkel nach dem Knick = nächstes Mittellinien-Segment mit Index ≥ Knick UND
+ * Schwerpunkt jenseits des Gelenks (Abstand > h vom Knickpunkt längs des zweiten Schenkels). Alles im Gelenk bleibt in der
+ * Lage des ersten Schenkels. Die Knicke kommen aus `rectifyBends(block)` (Reihenfolge der Mittellinie).
+ */
+export function rectifyTeilung(teilung: Teilung, block: BlockGeometry, bends: readonly SkewBend[]): Teilung {
+  let cl = block.centerline.map((p) => ({ ...p }));
+  let cores = teilung.cores.map((c) => ({ ...c, rect: c.rect.map((p) => ({ ...p })) }));
+  let fields = teilung.fields.map((f) => ({ ...f, rects: f.rects.map((r) => r.map((p) => ({ ...p }))) }));
+  const centroid = (pts: PtM[]): PtM => ({ x: pts.reduce((t, p) => t + p.x, 0) / (pts.length || 1), y: pts.reduce((t, p) => t + p.y, 0) / (pts.length || 1) });
+  for (const b of bends) {
+    const k = b.index;
+    const K = cl[k]!;
+    const dB = unit(sub(cl[k + 1]!, K));
+    const nearestSeg = (p: PtM): number => {
+      let best = 0;
+      let bd = Infinity;
+      for (let i = 0; i + 1 < cl.length; i++) {
+        const a = cl[i]!;
+        const d = sub(cl[i + 1]!, a);
+        const t = Math.max(0, Math.min(1, dot(sub(p, a), d) / (dot(d, d) || 1)));
+        const dd = Math.hypot(p.x - (a.x + d.x * t), p.y - (a.y + d.y * t));
+        if (dd < bd - 1e-9) {
+          bd = dd;
+          best = i;
+        }
+      }
+      return best;
+    };
+    const isAfter = (c: PtM): boolean => nearestSeg(c) >= k && dot(sub(c, K), dB) > b.h;
+    const dBr = b.dBrect;
+    const sQ = (q: PtM) => dot(sub(q, K), dBr);
+    const TOL = 0.05;
+    // Eckpunkte des Schenkels B: um −Δ um K drehen; liegen sie hinter der Gelenkgrenze (s > h), zusätzlich −c längs dBrect
+    // (Nahkante des Übergangsfeldes bleibt an der Gelenkgrenze fest, seine Fernkante geht mit – das Feld wird um c kürzer)
+    const turn = (pts: PtM[]): PtM[] =>
+      pts.map((p) => {
+        const q = rot(p, K, -b.delta);
+        return round3(sQ(q) > b.h + TOL ? { x: q.x - dBr.x * b.c, y: q.y - dBr.y * b.c } : q);
+      });
+    cores = cores.map((c) => (isAfter(centroid(c.rect)) ? { ...c, rect: turn(c.rect) } : c));
+    fields = fields.map((f) => {
+      const cs = f.rects.filter((r) => r.length).map(centroid);
+      return cs.length && isAfter(centroid(cs)) ? { ...f, rects: f.rects.map(turn) } : f;
+    });
+    cl = cl.map((p, j) => {
+      if (j <= k) return p;
+      const q = rot(p, K, -b.delta);
+      return round3({ x: q.x - dBr.x * b.c, y: q.y - dBr.y * b.c });
+    });
+  }
+  return { ...teilung, cores, fields };
+}
+
+export interface SkewCheck { ok: boolean; violations: string[]; /** größter Flächenverlust eines Raums (m²) und seine Bezeichnung */ worstRoomLoss: { m2: number; label: string } }
+
+/**
+ * Schwellen der Regelprüfung nach dem Zurückdrehen (aus dem Profil, `skewRulesOf` in index.ts) – dieselben Werte wie
+ * B2-MINAREA (inkl. Toleranz), B2-MINWIDTH, law.window.ratio und das untere Typband (design.unit.defaultTarget).
+ */
+export interface SkewRules {
+  /** Mindestfläche (m²) des Raumtyps nach B2-MINAREA (unter Toleranz: 0 = keine Anforderung) */
+  roomMinArea(type: string): number;
+  /** Mindestbreite (m) des Raumtyps nach B2-MINWIDTH (0 = keine) */
+  roomMinWidth(type: string): number;
+  /** Aufenthaltsraum (Fensterpflicht) */
+  habitable(type: string): boolean;
+  /** Fensterflächenanteil (law.window.ratio) */
+  windowRatio: number;
+  /** Untergrenze des Typbands der Wohnung (m²) */
+  unitMinArea(unitType: string): number;
+}
+
+const feretWidth = (poly: readonly PtM[]): number => {
+  let best = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]!;
+    const b = poly[(i + 1) % poly.length]!;
+    const l = Math.hypot(b.x - a.x, b.y - a.y);
+    if (l < 1e-6) continue;
+    const n = { x: -(b.y - a.y) / l, y: (b.x - a.x) / l };
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const p of poly) {
+      const d = p.x * n.x + p.y * n.y;
+      lo = Math.min(lo, d);
+      hi = Math.max(hi, d);
+    }
+    best = Math.min(best, hi - lo);
+  }
+  return Number.isFinite(best) ? best : 0;
+};
+const distToPoly = (p: PtM, poly: readonly PtM[]): number => {
+  let best = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]!;
+    const b = poly[(i + 1) % poly.length]!;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const l2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+    best = Math.min(best, Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy));
+  }
+  return best;
+};
+
+/**
+ * Regelsicherheit nach dem Zurückdrehen (Nutzer 12.11.2026): Räume und Wohnungen dürfen schrumpfen, müssen danach aber die
+ * Schwellen des Regelwerks halten (nur geprüft, wenn der Raum/die Wohnung tatsächlich kleiner oder schmaler wurde und der
+ * Mangel nicht schon vorher bestand): Raumfläche (B2-MINAREA), kleinste Breite (B2-MINWIDTH), Fensterflächenanteil der
+ * Aufenthaltsräume, Untergrenze des Typbands der Wohnung. Türen und Fenster werden nicht kürzer (−1 mm); kein Kern darf von
+ * einem Raum überlappt werden (> 0,05 m², Kernwand 25 cm). Ohne `rules` gilt die strenge Fassung: nichts wird kleiner.
+ * `before` = rechtwinklige Fassung (platziert), `after` = zurückgedreht, jeweils eine Variante.
+ */
+export function checkSkewVariant(before: unknown, after: unknown, _bends: readonly SkewBend[], rules?: SkewRules): SkewCheck {
+  type Room = { polygon: PtM[]; type?: string; label?: string; areaM2: number };
+  type Unit = { polygon: PtM[]; unitType?: string; woflvM2: number; rooms: Room[] };
+  type V = { units: Unit[]; doors: { a: PtM; b: PtM }[]; windows: { a: PtM; b: PtM; heightM: number }[]; cores?: Record<string, PtM[]>[] };
+  const b = before as V;
+  const a = after as V;
+  const violations: string[] = [];
+  const len = (s: { a: PtM; b: PtM }) => Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y);
+  const worst = { m2: 0, label: '' };
+  // Fenster → Raum (nächster Raumrand zum Fenstermittelpunkt, höchstens 0,5 m)
+  const roomOfWindow = (v: V, w: { a: PtM; b: PtM }): { u: number; r: number } | null => {
+    const mid = { x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 };
+    let best: { u: number; r: number } | null = null;
+    let bd = 0.5;
+    v.units.forEach((u, ui) => u.rooms.forEach((r, ri) => {
+      const d = distToPoly(mid, r.polygon);
+      if (d < bd) {
+        bd = d;
+        best = { u: ui, r: ri };
+      }
+    }));
+    return best;
+  };
+  const winArea = (v: V, ui: number, ri: number): number =>
+    v.windows.reduce((t, w) => {
+      const o = roomOfWindow(v, w);
+      return o && o.u === ui && o.r === ri ? t + len(w) * w.heightM : t;
+    }, 0);
+  b.units.forEach((bu, k) => {
+    const au = a.units[k];
+    if (!au) return;
+    const ua = ringAreaM2(au.polygon) - ringAreaM2(bu.polygon);
+    if (!rules) {
+      if (ua < -0.01) violations.push(`Wohnung ${k + 1}: Fläche ${(-ua).toFixed(2)} m² kleiner`);
+    } else if (au.woflvM2 < bu.woflvM2 - 0.005 && bu.unitType) {
+      const min = rules.unitMinArea(bu.unitType);
+      if (min > 0 && au.woflvM2 < min - 0.005 && bu.woflvM2 >= min - 0.005) violations.push(`Wohnung ${k + 1} (${bu.unitType}): ${au.woflvM2.toFixed(2)} m² unter der Untergrenze ${min.toFixed(2)} m²`);
+    }
+    bu.rooms.forEach((br, j) => {
+      const ar = au.rooms[j];
+      if (!ar) return;
+      const aB = ringAreaM2(br.polygon);
+      const aA = ringAreaM2(ar.polygon);
+      const loss = aB - aA;
+      if (loss > worst.m2) {
+        worst.m2 = loss;
+        worst.label = `Wohnung ${k + 1}, ${br.label ?? br.type ?? j + 1}`;
+      }
+      const name = `Wohnung ${k + 1}, ${br.label ?? br.type ?? j + 1}`;
+      if (!rules) {
+        if (loss > 0.01) violations.push(`${name}: Fläche ${loss.toFixed(2)} m² kleiner`);
+        return;
+      }
+      const wB = feretWidth(br.polygon);
+      const wA = feretWidth(ar.polygon);
+      const shrunkA = loss > 1e-3;
+      const shrunkW = wA < wB - 1e-3;
+      const type = br.type ?? '';
+      if (shrunkA) {
+        const min = rules.roomMinArea(type);
+        if (min > 0 && aA + 0.005 < min && aB + 0.005 >= min) violations.push(`${name}: Fläche ${aA.toFixed(2)} m² unter der Mindestfläche ${min.toFixed(2)} m²`);
+      }
+      if (shrunkW) {
+        const min = rules.roomMinWidth(type);
+        if (min > 0 && wA + 0.01 < min && wB + 0.01 >= min) violations.push(`${name}: Breite ${wA.toFixed(2)} m unter der Mindestbreite ${min.toFixed(2)} m`);
+      }
+      if ((shrunkA || shrunkW) && rules.habitable(type) && aA > 0) {
+        const rB = aB > 0 ? winArea(b, k, j) / aB : 0;
+        const rA = winArea(a, k, j) / aA;
+        if (rA + 1e-9 < rules.windowRatio && rB + 1e-9 >= rules.windowRatio) violations.push(`${name}: Fensteranteil ${rA.toFixed(3)} unter ${rules.windowRatio.toFixed(3)}`);
+      }
+    });
+  });
+  for (const kind of ['doors', 'windows'] as const) {
+    b[kind].forEach((o, i) => {
+      const ao = a[kind][i];
+      if (ao && len(ao) < len(o) - 0.001) violations.push(`${kind === 'doors' ? 'Tür' : 'Fenster'} ${i + 1}: ${(len(o) - len(ao)).toFixed(3)} m kürzer`);
+    });
+  }
+  // Kerne bleiben unverformt (starr) und werden von keinem Raum überlappt
+  const coreRings = (a.cores ?? []).flatMap((c) => Object.values(c).filter((x): x is PtM[] => Array.isArray(x) && x.length >= 3));
+  a.units.forEach((u, k) => u.rooms.forEach((r) => {
+    for (const ring of coreRings) {
+      const ov = overlapAreaM2(r.polygon, ring);
+      if (ov > 0.05) violations.push(`Wohnung ${k + 1}, ${r.label ?? r.type ?? ''}: überlappt einen Kern um ${ov.toFixed(2)} m²`);
+    }
+  }));
+  return { ok: violations.length === 0, violations, worstRoomLoss: worst };
+}
+
+/** Überlappungsfläche zweier einfacher Polygone (m²) – Sutherland–Hodgman gegen das konvexe zweite, sonst über Raster */
+function overlapAreaM2(p: readonly PtM[], q: readonly PtM[]): number {
+  // Kerne sind Rechtecke (konvex); das Polygon p wird gegen jede Kante von q beschnitten
+  let poly = [...p];
+  const area2 = q.reduce((t, c, i) => t + (c.x * q[(i + 1) % q.length]!.y - q[(i + 1) % q.length]!.x * c.y), 0);
+  const sg = area2 >= 0 ? 1 : -1;
+  for (let i = 0; i < q.length && poly.length; i++) {
+    const c = q[i]!;
+    const d = q[(i + 1) % q.length]!;
+    const side = (x: PtM) => sg * ((d.x - c.x) * (x.y - c.y) - (d.y - c.y) * (x.x - c.x));
+    const out: PtM[] = [];
+    for (let j = 0; j < poly.length; j++) {
+      const u = poly[j]!;
+      const v = poly[(j + 1) % poly.length]!;
+      const su = side(u);
+      const sv = side(v);
+      if (su >= 0) out.push(u);
+      if ((su > 0 && sv < 0) || (su < 0 && sv > 0)) {
+        const t = su / (su - sv);
+        out.push({ x: u.x + (v.x - u.x) * t, y: u.y + (v.y - u.y) * t });
+      }
+    }
+    poly = out;
+  }
+  return poly.length >= 3 ? ringAreaM2(poly) : 0;
+}
