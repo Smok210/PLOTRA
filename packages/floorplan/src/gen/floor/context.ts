@@ -373,7 +373,7 @@ export function buildSlotContexts(part: SlotPartition, sk: Skeleton, sp: ShaftPl
       facadeAxisGrid.push({ side: s, positions });
     }
     const ub = bands.get(slot.id) as ReturnType<typeof unitBand>;
-    const typology: Typology = (slot.armId !== null ? sk.typologyByArm[slot.armId] : sk.typologyByArm['point']) ?? 'Punkthaus';
+    const typology: Typology = slot.typology ?? (slot.armId !== null ? sk.typologyByArm[slot.armId] : sk.typologyByArm['point']) ?? 'Punkthaus';
     sortLabels(labels);
     const core: CtxCore = {
       unitType: slot.unitType,

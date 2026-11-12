@@ -865,6 +865,11 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
   const bands = new Map<UnitTypeKey, UnitBand>();
   for (const b of built) if (!bands.has(b.type)) bands.set(b.type, unitBand(b.type, P, mix));
   const SIDES = ['S', 'N', 'W', 'E'] as const;
+  // Typologie der Wohnungen aus der Teilung, nicht aus dem (nur tragenden) Skelett: nach Wohnungen je Kern. Sonst
+  // liefen z. B. die einseitigen Wohnungen vor dem Kern als „Zweispänner" und die Muster für einseitige Wohnungen
+  // (Drei-/Vierspänner) würden nie versucht (Messung 12.11.2026: alle Kontexte trugen 'Zweispaenner').
+  const perCore = Math.round(built.length / Math.max(1, coreRects.length));
+  const fieldTypology: Typology = perCore <= 2 ? 'Zweispaenner' : perCore === 3 ? 'Dreispaenner' : 'Vierspaenner';
   const slots: Slot[] = [];
   for (let i = 0; i < built.length; i++) {
     const b = built[i] as Built;
@@ -896,6 +901,7 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
       entry: { side, interval: { lo: iv.lo - off, hi: iv.hi - off }, from: e.circ.id, local: { a: { ...e.seg.a }, b: { ...e.seg.b } } },
       facadeIds,
       partyNeighbourSlotIds: [],
+      typology: fieldTypology,
       targetArea: ub.target,
       areaBand: [ub.band[0], ub.band[1]],
       areaEstimate: roundScore(axisM2 * (typ ? DEFAULT_KNET[typ] : 0.8)),

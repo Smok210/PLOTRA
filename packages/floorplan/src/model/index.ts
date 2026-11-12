@@ -1030,6 +1030,9 @@ export interface Slot {
   facadeIds: Id[];
   partyNeighbourSlotIds: Id[];
   mirrorOfSlotId?: Id;
+  /** Dok. 41 Schritt 1d: Typologie dieses Slots, wenn sie nicht aus dem Skelett folgt (Felder der Teilung direkt als
+   *  Slots: Zwei-/Drei-/Vierspänner nach Wohnungen je Kern); fehlt = Typologie des Skelett-Arms */
+  typology?: Typology;
   targetArea: M2;                     // WoFlV target
   areaBand: [M2, M2];
   /** estimated WoFlV from DP (pass 1: k_net default; pass 2: calibrated) */
