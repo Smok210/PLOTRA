@@ -87,11 +87,11 @@ describe('typology catalogue', () => {
     expect(count('AF3_a')).toBe(105);
     expect(count('AF4_a')).toBe(115);
     expect(count('AO4_a')).toBe(129);
-    // Eckfamilien: 3 Varianten mit drei Wohnungen (wie im Katalog), dazu Varianten mit vier Wohnungen am Eckkern (12.11.2026)
+    // Eckfamilien: 3 Varianten mit drei Wohnungen (wie im Katalog), dazu Varianten mit vier und fünf Wohnungen am Eckkern (12.11.2026)
     expect(getVariants('AF3_c_corner').filter((v) => v.units.length === 3)).toHaveLength(3);
     expect(count('AF3_c_corner')).toBeGreaterThan(3);
     expect(getVariants('AF3_a')[0].variantId).toBe('1');
-    for (const f of FAMILIES) for (const v of getVariants(f.id)) expect(v.units.length === f.spans || (!!f.corner && v.units.length === 4)).toBe(true);
+    for (const f of FAMILIES) for (const v of getVariants(f.id)) expect(v.units.length === f.spans || (!!f.corner && (v.units.length === 4 || v.units.length === 5))).toBe(true);
   });
   const block = (L: number, w?: number): Block => ({
     centerline: [

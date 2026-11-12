@@ -17,6 +17,7 @@ import {
   targetShares,
   UNIT_SIZES,
   type UnitCounter,
+  type UnitType,
 } from './typologies.js';
 import type { Block, BlockPlanConfig, Building, LineData, MeshData, Roof, TargetUnitDistribution } from './types.js';
 
@@ -163,7 +164,8 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
         // der gemessenen Spanne des Grundrissgenerators liegen (sonst die mit den wenigsten Feldern außerhalb)
         const avail = estimateFloorNia(length, spec.width, spec.cfg, (getFamily(v.typologyId) ?? fam).spans, bs.startGable, bs.endGable, bs.corner);
         const ranked = rankVariants(v.typologyId, avail, floors - 1, counter, shares, { length, width: spec.width, cfg: spec.cfg });
-        const candidates = [v, ...ranked.filter((c) => c.variantId !== v.variantId)].slice(0, 12);
+        // Eckmodule: alle Varianten prüfen (die Teilung ist zwischengespeichert; die Eckteilung entscheidet, ob eine Variante geht)
+        const candidates = [v, ...ranked.filter((c) => c.variantId !== v.variantId)].slice(0, bs.corner ? 40 : 12);
         let pick = v;
         let pickBad = Infinity;
         for (const c of candidates) {
@@ -179,7 +181,7 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
           const offBand = trial.units.filter((u) => u.floor === floor0).filter((u) => { const r = UNIT_SIZES[u.type]; return !!r && (u.area < r.min * 0.93 || u.area > r.max * 1.07); }).length;
           const bad = (trial.teilung
             ? teilungInfeasibleFields({ teilung: trial.teilung, centerline, width: spec.width, outerWallThickness: spec.cfg.outerWallThickness, startGable: !!bs.startGable, endGable: !!bs.endGable })
-            : 0) + offBand + noAccess;
+            : 0) + offBand + noAccess + trial.cornerViolations;
           if (bad < pickBad) {
             pick = c;
             pickBad = bad;
@@ -213,6 +215,11 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
       flipped,
       covered: bs.covered,
     });
+    // Eckmodule: die Typen ergeben sich aus den Feldflächen (Regel B) – der Zähler der Wohnungsverteilung folgt dem Plan
+    if (bs.corner && plan.teilung && bs.typologyId !== GENERIC_ID && fam) {
+      for (const u of units) counter[u] -= Math.max(0, floors - 1);
+      for (const f of plan.teilung.fields) counter[f.unitType as UnitType] += Math.max(0, floors - 1);
+    }
     plans.push(plan);
     meshDatas.push(...plan.meshDatas);
     lineDatas.push(...plan.lineDatas);

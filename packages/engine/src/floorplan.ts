@@ -7,6 +7,7 @@ import { PLAN } from './defaults.js';
 import { annotateTeilungFit, sectionRange } from './teilungCheck.js';
 import { add, dist, dot, mul, norm, perp, round, sub, type V } from './geometry.js';
 import { GENERIC_ID, UNIT_SIZES, type UnitType } from './typologies.js';
+import { cornerFieldType, divideCorner, fieldViolations, type CornerGeom, type CRect } from './cornerDivision.js';
 import type { BlockPlanConfig, LineData, LineType, Mesh, MeshData, MeshProperties, MeshType } from './types.js';
 
 interface Strip {
@@ -122,6 +123,8 @@ export interface PlanBlockResult {
   layout: BlockLayout;
   /** verankerte Teilung (Kerne + Felder + Typ je Feld) in gebäude-lokalen Metern; fehlt bei generischen Blöcken */
   teilung?: Teilung;
+  /** Eckmodul: Anzahl der Felder, die die Teilungsregeln A–D verletzen (0 = regelkonform); sonst 0 */
+  cornerViolations: number;
 }
 
 export function blockHeight(floors: number, firstFloorHeight: number, floorHeight: number): number {
@@ -911,7 +914,7 @@ export function coreContact(unit: Piece[], cores: Core[], tol = 0.5): number {
  * Every unit touches the core directly; no unit lies in the inner corner. Layout for an inner side at +y (left
  * turn); `mirror` is set for right turns. 2 units: A+B merge; other counts → null (regular layout).
  */
-function layoutCorner(
+function layoutCornerLegacy(
   strips: Strip[],
   shares: number[],
   w: number,
@@ -1029,6 +1032,67 @@ function layoutCorner(
  * a pinwheel around it – every unit touches the core on one side, every unit has two facades. Null if the block is too
  * small for core + four units.
  */
+/**
+ * Eckmodul (Nutzer 12.11.2026, Dok. 41): Teilung nach den Regeln A–D der {@link divideCorner} (keine Streifen, Typ nach
+ * Fläche, Obergrenze 4 Zi, Fassadenlänge) – die Felder umgeben den Eckkern, größere Ecken werden durch mehr Wohnungen je
+ * Kern gelöst. Findet sich keine regelkonforme Teilung (z. B. sehr langer Arm: Wohnungen ohne Kern), bleibt die alte
+ * Teilung (layoutCornerLegacy) erhalten; `violations` zählt dann die verletzten Regeln, damit die Variantenwahl in
+ * building.ts eine andere Variante vorzieht. `types` = Typ je Kachel nach Fläche (Regel B).
+ */
+function layoutCorner(
+  strips: Strip[],
+  shares: number[],
+  w: number,
+  y0: number,
+  y1: number,
+  coreW: number,
+  coreD: number,
+  shaft: number,
+  startGable: boolean,
+  endGable: boolean,
+): { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number } | null {
+  if (strips.length !== 2 || shares.length < 2 || shares.length > 5) return null;
+  const [s0, s1] = strips;
+  const cross = s0.dir.x * s1.dir.y - s0.dir.y * s1.dir.x;
+  const dot = s0.dir.x * s1.dir.x + s0.dir.y * s1.dir.y;
+  if (Math.abs(dot) > 0.2) return null;
+  const xs = s0.len - w;
+  const xb = s0.len - s0.endFace;
+  const fyi = y1 - coreD - shaft;
+  const arm1 = s1.len - s1.endFace - s1.startFace;
+  const D = y1 - y0;
+  const geom: CornerGeom = { xa: s0.startFace, xs, xb, cx0: xs, cx1: xs + coreW, y0, y1, fyi, coreY0: y1 - coreD, arm1, startGable, endGable, door: DOOR };
+  const guard = xs - s0.startFace >= 2.5 && arm1 >= 2.5 && xb - xs >= coreW + 2.5 && fyi - y0 >= 3;
+  if (guard) {
+    const fields = divideCorner(geom, shares);
+    if (fields) {
+      const tiles: Piece[][] = fields.map((f) =>
+        f.rects.map((r) => (r.f === 1 ? { strip: s1, x0: s1.startFace, x1: s1.len - s1.endFace, y0, y1 } : { strip: s0, x0: r.x0, x1: r.x1, y0: r.y0, y1: r.y1 })),
+      );
+      const cores: Core[] = [{ strip: s0, x0: xs, x1: xs + coreW, y0: y1 - coreD, y1 }];
+      return { layout: { cores, tiles }, mirror: cross < 0, types: fields.map((f) => f.type), violations: 0 };
+    }
+  }
+  // keine regelkonforme Teilung: alte Teilung (bis 4 Wohnungen; bei 5 werden die zwei kleinsten Anteile zusammengelegt)
+  let sh = shares;
+  let extra = 0;
+  if (sh.length === 5) {
+    const sorted = [...sh].sort((a, b) => a - b);
+    sh = [sorted[0] + sorted[1], ...sorted.slice(2)];
+    extra = 1;
+  }
+  const legacy = layoutCornerLegacy(strips, sh, w, y0, y1, coreW, coreD, shaft);
+  if (!legacy) return null;
+  const toRect = (p: Piece): CRect => (p.strip === s1 ? { f: 1, x0: xb - D, x1: xb, y0: y1, y1: y1 + arm1 } : { f: 0, x0: p.x0, x1: p.x1, y0: p.y0, y1: p.y1 });
+  let violations = extra;
+  const types = legacy.layout.tiles.map((ps) => {
+    const rs = ps.map(toRect);
+    violations += fieldViolations(geom, rs);
+    return cornerFieldType(rs.reduce((a, r) => a + (r.x1 - r.x0) * (r.y1 - r.y0), 0));
+  });
+  return { layout: legacy.layout, mirror: legacy.mirror, types, violations };
+}
+
 function layoutPoint(s: Strip, y0: number, y1: number, coreW: number, coreD: number): BlockLayout | null {
   const xa = s.startFace;
   const xb = s.len - s.endFace;
@@ -1110,10 +1174,10 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   // planbare Breiten-Spanne der durchgesteckten Wohnung je Typ (Messung, sectionAtlas.ts; Tiefe bis zur Wandachse)
   const widthSpan = generic ? undefined : input.units.map((u) => sectionRange('dual', u, innerDepth + 0.3));
   // corner blocks: core in the unlit inner corner, units along the facades (see layoutCorner)
-  const corner = generic ? null : layoutCorner(strips, shares, w, y0, y1, coreW, coreD, cfg.shaftWallThickness);
+  const corner = generic ? null : layoutCorner(strips, shares, w, y0, y1, coreW, coreD, cfg.shaftWallThickness, !!input.startGable, !!input.endGable);
   // Free-standing square-ish block (point house) → inner core with a pinwheel of four units
   const point = !generic && !corner && s0 && isPointBlock(strips.length, s0.len, w, input.startGable, input.endGable) ? layoutPoint(s0, y0, y1, coreW, coreD) : null;
-  const unitTypes: UnitType[] = point ? [0, 1, 2, 3].map((i) => input.units[i % input.units.length]) : input.units;
+  const unitTypes: UnitType[] = point ? [0, 1, 2, 3].map((i) => input.units[i % input.units.length]) : corner ? corner.types : input.units;
   const layStraight = (ws?: typeof widthSpan): BlockLayout => layoutBlock(strips, shares, y0, y1, coreW, coreD, cfg.shaftWallThickness, input.startGable, input.endGable, laengs, ws);
   // Verbreiterte Endwohnung nur, wenn dadurch keine Wohnung aus dem Flächenband ihres Typs fällt – sonst die Teilung
   // nach Flächen (die Variantenwahl in building.ts meidet dann die nicht planbare Variante)
@@ -1371,6 +1435,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
     units,
     height: H,
     layout,
+    cornerViolations: corner?.violations ?? 0,
     ...(teilung ? { teilung } : {}),
   };
 }
