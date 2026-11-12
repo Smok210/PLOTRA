@@ -9,7 +9,7 @@ import type { BuildingObject } from '../types';
 export type P = [number, number];
 export type Ring = P[];
 
-export type UnitFit = { ok: boolean; kind: 'dual' | 'head' | 'L' | 'single' | 'corner'; widthM: number; depthM: number; range: [number, number] | null };
+export type UnitFit = { ok: boolean; kind: 'dual' | 'head' | 'L' | 'Ll' | 'single' | 'corner'; widthM: number; depthM: number; range: [number, number] | null };
 
 export interface PlanUnit {
   key: string;

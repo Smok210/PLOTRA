@@ -4,7 +4,7 @@
  * mesh property schema and uncompressed box meshes (z up, building-local coordinates).
  */
 import { PLAN } from './defaults.js';
-import { annotateTeilungFit } from './teilungCheck.js';
+import { annotateTeilungFit, sectionRange } from './teilungCheck.js';
 import { add, dist, dot, mul, norm, perp, round, sub, type V } from './geometry.js';
 import { GENERIC_ID, UNIT_SIZES, type UnitType } from './typologies.js';
 import type { BlockPlanConfig, LineData, LineType, Mesh, MeshData, MeshProperties, MeshType } from './types.js';
@@ -54,7 +54,7 @@ export interface TeilungCore {
  */
 export interface TeilungFit {
   ok: boolean;
-  kind: 'dual' | 'head' | 'L' | 'single' | 'corner';
+  kind: 'dual' | 'head' | 'L' | 'Ll' | 'single' | 'corner';
   widthM: number;
   depthM: number;
   range: [number, number] | null;
@@ -334,6 +334,8 @@ function layoutBlock(
   startGable = false,
   endGable = false,
   laengs?: { coreW: number; coreD: number },
+  /** je Wohnung (Index wie `shares`): Spanne der Fassadenbreite, in der eine durchgesteckte Wohnung dieses Typs planbar ist */
+  widthSpan?: ([number, number] | null | undefined)[],
 ): BlockLayout {
   const D = y1 - y0;
   const fy = Math.min(y1, y0 + coreD + shaft);
@@ -479,11 +481,18 @@ function layoutBlock(
     const clean = cleanLeft ? left : right;
     const other = cleanLeft ? right : left;
     const Tc = T.get(clean) ?? 0;
-    // core position from the clean unit's area: Tc = (distance to its end) · D
-    const span = Math.max(sCoreW, WB);
     const minX = xa + side;
     const maxX = xb - side;
-    let edge = cleanLeft ? xa + Tc / D : xb - Tc / D; // core edge facing the clean unit
+    // Breite der durchgesteckten Endwohnung aus ihrer Fläche – aber nie schmaler oder breiter, als der Grundrissgenerator
+    // für diesen Typ planen kann (Nutzer 12.11.2026: „dann schneide das Feld größer"); der Rest geht an die Nachbarn
+    let wClean = Tc / D;
+    const wSpan = widthSpan?.[clean];
+    if (wSpan) wClean = Math.min(Math.max(wClean, wSpan[0]), wSpan[1]);
+    // die Wohnung vor dem Kern gibt Breite ab, wenn die Endwohnung sonst zu schmal bliebe (nie schmaler als der Kern)
+    if (wSpan && band.length) WB = Math.max(sCoreW, Math.min(WB, maxX - minX - wClean + side));
+    // core position from the clean unit's width
+    const span = Math.max(sCoreW, WB);
+    let edge = cleanLeft ? xa + wClean : xb - wClean; // core edge facing the clean unit
     if (cleanLeft) edge = Math.min(maxX - span, Math.max(minX, edge));
     else edge = Math.max(minX + span, Math.min(maxX, edge));
     if (len < span + 2 * side) edge = cleanLeft ? xa + (len - span) / 2 : xb - (len - span) / 2;
@@ -1060,12 +1069,28 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   const s0 = strips[0];
   const generic = input.typologyId === GENERIC_ID || input.units.length === 0;
   const shares = generic ? [1] : input.units.map((u) => UNIT_SIZES[u].nominal);
+  // planbare Breiten-Spanne der durchgesteckten Wohnung je Typ (Messung, sectionAtlas.ts; Tiefe bis zur Wandachse)
+  const widthSpan = generic ? undefined : input.units.map((u) => sectionRange('dual', u, innerDepth + 0.3));
   // corner blocks: core in the unlit inner corner, units along the facades (see layoutCorner)
   const corner = generic ? null : layoutCorner(strips, shares, w, y0, y1, coreW, coreD, cfg.shaftWallThickness);
   // Free-standing square-ish block (point house) → inner core with a pinwheel of four units
   const point = !generic && !corner && s0 && isPointBlock(strips.length, s0.len, w, input.startGable, input.endGable) ? layoutPoint(s0, y0, y1, coreW, coreD) : null;
   const unitTypes: UnitType[] = point ? [0, 1, 2, 3].map((i) => input.units[i % input.units.length]) : input.units;
-  const raw = point ?? corner?.layout ?? (s0 ? layoutBlock(strips, shares, y0, y1, coreW, coreD, cfg.shaftWallThickness, input.startGable, input.endGable, laengs) : { cores: [], tiles: [] });
+  const layStraight = (ws?: typeof widthSpan): BlockLayout => layoutBlock(strips, shares, y0, y1, coreW, coreD, cfg.shaftWallThickness, input.startGable, input.endGable, laengs, ws);
+  // Verbreiterte Endwohnung nur, wenn dadurch keine Wohnung aus dem Flächenband ihres Typs fällt – sonst die Teilung
+  // nach Flächen (die Variantenwahl in building.ts meidet dann die nicht planbare Variante)
+  const outOfBand = (l: BlockLayout): boolean =>
+    shrinkTiles(l.tiles, cfg.unitSeparatingWallThickness, l.cores, cfg.shaftWallThickness).some((ps, i) => {
+      const r = UNIT_SIZES[unitTypes[i]];
+      const a = ps.reduce((sum, q) => sum + (q.x1 - q.x0) * (q.y1 - q.y0), 0);
+      return !!r && (a < r.min * 0.93 || a > r.max * 1.07);
+    });
+  let straight: BlockLayout | null = null;
+  if (!point && !corner?.layout && s0) {
+    straight = layStraight(widthSpan);
+    if (widthSpan && outOfBand(straight)) straight = layStraight(undefined);
+  }
+  const raw = point ?? corner?.layout ?? straight ?? { cores: [], tiles: [] };
   // flipped: mirror across the centreline (y → −y), core on the other facade; corner layouts mirror by turn direction
   const mirror = point ? false : corner ? corner.mirror : !!input.flipped;
   const fl = <T extends { y0: number; y1: number }>(r: T): T => (mirror ? { ...r, y0: -r.y1, y1: -r.y0 } : r);

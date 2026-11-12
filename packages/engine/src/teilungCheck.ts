@@ -88,9 +88,27 @@ export function classifyField(i: TeilungCheckInput, field: Teilung['fields'][num
   const depth = v1 - v0;
   const through = depth >= inner - 0.3;
   const atGable = (i.startGable && u0 <= i.outerWallThickness + 0.3) || (i.endGable && u1 >= len - i.outerWallThickness - 0.3);
-  const kind: SectionKind = f.rects.length >= 2 ? 'L' : through ? (atGable ? 'head' : 'dual') : atGable ? 'corner' : 'single';
-  // der Generator misst bis zur Wandachse: Tiefe + 0,3 (durchgesteckt) bzw. + 0,25 (vor dem Kern)
-  return { kind, widthM: w, depthM: depth + (through || f.rects.length >= 2 ? 0.3 : 0.25), through, atGable };
+  // L-Feld am Längskern (schmaler Kern, Zweispänner) hat andere Grenzen als am Querkern → eigene Feldart 'Ll'
+  const core = i.teilung.cores.find((c) => c.id === f.coreId) ?? i.teilung.cores[0];
+  let coreW = Infinity;
+  let coreSide = false;
+  if (core) {
+    let c0 = Infinity, c1 = -Infinity, cv0 = Infinity, cv1 = -Infinity;
+    for (const p of core.rect) {
+      const u = (p.x - a.x) * ux + (p.y - a.y) * uy;
+      const v = -(p.x - a.x) * uy + (p.y - a.y) * ux;
+      c0 = Math.min(c0, u); c1 = Math.max(c1, u); cv0 = Math.min(cv0, v); cv1 = Math.max(cv1, v);
+    }
+    coreW = c1 - c0;
+    // Feld auf der Fassadenseite des Kerns (überlappt den Kern in der Tiefe) oder davor an der Gegenfassade
+    coreSide = Math.min(v1, cv1) - Math.max(v0, cv0) > 0.5;
+  }
+  const kind: SectionKind = f.rects.length >= 2 ? (coreW < 4 ? 'Ll' : 'L') : through ? (atGable ? 'head' : 'dual') : atGable ? 'corner' : 'single';
+  // der Generator misst bis zur Wandachse: Tiefe + 0,3 (durchgesteckt, beide Fassaden) bzw. + 0,15 (eine Fassade)
+  // Tiefe wie sie der Generator sieht (bis zur Wandachse der Fassade; die Mittelwand legt er an die Kernkante):
+  // durchgesteckt + 0,3; neben dem Kern − 0,15 (die 0,3 m Kernwand der Engine entfällt); vor dem Kern + 0,45
+  const depthM = through || f.rects.length >= 2 ? depth + 0.3 : coreSide ? depth - 0.15 : depth + 0.45;
+  return { kind, widthM: w, depthM, through, atGable };
 }
 
 /** Schreibt `fit` an jedes Feld der Teilung, für das eine Messung vorliegt (Gebäudetiefe im gemessenen Bereich). */
