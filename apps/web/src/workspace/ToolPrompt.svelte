@@ -79,7 +79,7 @@
   </div>
 {/if}
 
-{#if text && dismissed !== text}
+{#if text && dismissed !== text && message(text)}
   <div class="tool-prompt" role="status" aria-live="polite">
     <span class="msg">
       {#each keyParts(message(text)) as part, i (i)}{#if part.key}<b class="prompt-key">{part.text}</b>{:else}{part.text}{/if}{/each}

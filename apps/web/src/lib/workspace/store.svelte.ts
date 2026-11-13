@@ -54,7 +54,8 @@ export function defaultSun(): SunSettings {
   return { mode: 'shadows', active: false, month: d.getMonth(), day: d.getDate(), minutes: 15 * 60, from: 6 * 60, to: 18 * 60 };
 }
 
-export type Tool = 'select' | 'building' | 'zone';
+/** 'measure': Messwerkzeug (Strecken im Viewport, Werkzeugkasten Bearbeiten) */
+export type Tool = 'select' | 'building' | 'zone' | 'measure';
 /** workflow step of the workspace (redesign 2026-11-09): orders panels and tools, never hides data */
 export type Step = 'site' | 'design' | 'plans' | 'review';
 export type BuildingMode = 'polyline' | 'polygon';
