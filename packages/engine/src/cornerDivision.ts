@@ -47,17 +47,19 @@ const PROGRAM_SLACK: Record<string, number> = { Studio: 1, '1-bed': 1.05, '2-bed
 /**
  * Fassadenlänge je m² Feldfläche (LBO-FENSTER: Fensterfläche ≥ 1/8 der Raumfläche): ein 2-Zi-L-Feld mit nur zwei
  * 4,45 m breiten Fassadenenden (8,9 m bei 72,5 m², Verhältnis 0,123) scheitert an „Fensterfläche 0,1185 < 0,125“, ein
- * 2-Zi-Streifen mit 8,9 m bei 55,6 m² (0,16) und ein 3-Zi-L-Feld mit 10,9 m bei 75,5 m² (0,144) planen (Matrix 13.5/14 m, 13.11.2026)
+ * 2-Zi-Streifen mit 8,9 m bei 55,6 m² (0,16) und ein 3-Zi-L-Feld mit 10,9 m bei 75,5 m² (0,144) planen (Matrix 13.5/14 m, 13.11.2026). 1 Zi: ein schiefer Eckabschnitt 84°/96°, Tiefe 14 m (L-Feld 69 m², Fassade 9,67 m, Verhältnis 0,140) plant (Matrix 13.11.2026), deshalb 0,138 statt 0,15
  */
-const FACADE_PER_AREA: Record<string, number> = { Studio: 0.13, '1-bed': 0.15, '2-bed': 0.14, '3-bed': 0.14 };
+const FACADE_PER_AREA: Record<string, number> = { Studio: 0.13, '1-bed': 0.138, '2-bed': 0.14, '3-bed': 0.14 };
 /**
  * D-11 des Generators (precheck.ts): Σ Mindest-Wohnfläche je Feld (rules.json defaultTarget: 1 Zi 35, 2 Zi 50, 3 Zi 65, 4 Zi 80)
  * ≤ 0,95 · NUF-Schätzung (0,85 · Innenfläche der Platte). In einer schiefen Ecke (rektifizierter Rahmen) deckt die Platte die
  * Felder nur zu etwa 97 % und enthält den Kern nicht mehr (Messung 13.11.2026, Eckabschnitt 84°, Tiefe 13,5: Felder 233 m²,
  * NUF 192 m²; Tiefe 14: Felder 260 m², NUF 205 m²: NUF ≈ 0,79–0,82 · Σ Felder, mal 0,95 ≈ 0,74) – dort gilt die Grenze gegen die Summe der Felder.
+ * Seit c3d2dda rechnet der Generator bei fester Teilung gegen max(NUF, Σ Felder) (precheck.ts baseOf): die Grenze ist deshalb 0,95 · Σ Felder
+ * (vorher 0,74 – das verwarf bei Tiefe 14 m jede Teilung der schiefen Ecke, 13.11.2026).
  */
 const BAND_MIN: Record<string, number> = { Studio: 35, '1-bed': 50, '2-bed': 65, '3-bed': 80 };
-const D11_SKEW = 0.74;
+const D11_SKEW = 0.95;
 /** erweitertes Band des kleineren Typs bei der Typ-Rückstufung */
 const DOWNGRADE_BAND = 1.1;
 /**
@@ -398,7 +400,8 @@ function search(g: CornerGeom, shares: number[], mode: SearchMode): CornerField[
   // gemessen (12.11.2026): der Schnitt an der Kernflanke – das Band vor dem Kern behält genau den Türkontakt – leitet der
   // Generator in allen Eckabschnitten ab, die Schnitte 3,5 m und Mitte nicht (EV-FLUR-STICH); nur der freie Durchgang probiert sie
   if (hi >= lo - EPS) for (const v of mode === 'free' ? [lo, (lo + hi) / 2, hi] : [hi]) cands.add(r3(v));
-  if (g.cx1 - g.xs >= MIN_PIECE) cands.add(r3(g.cx1));
+  // ungerundet: die Zellen oben (upperB) beginnen bei g.cx1 – ein auf 3 Stellen gerundeter Schnitt ließe bei schiefen Ecken (cx1 = xs + coreW mit krummem xs) 0,4 mm Spalt und verwürfe jede Teilung
+  if (g.cx1 - g.xs >= MIN_PIECE) cands.add(g.cx1);
   const sideW = g.xb - g.cx1;
   if (sideW >= 2 * MIN_PIECE - EPS) {
     const ws = mode === 'measured' ? LEG_WIDTHS : mode === 'free' ? [MIN_PIECE, sideW / 2, sideW - MIN_PIECE] : [];

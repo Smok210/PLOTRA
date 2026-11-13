@@ -152,8 +152,8 @@ export function decomposeArms(p: Polygon, minArmRatio = 1.5, secondPass = false)
 const SECOND_PASS_MIN_MM2 = 20_000_000;
 /** Second pass: the uncovered cells hold a rectangle with a short side of at least this [mm] (3 m). */
 const SECOND_PASS_MIN_SIDE_MM = 3000;
-/** Second pass: least fresh share of a candidate's area. */
-const SECOND_PASS_FRESH_SHARE = 0.25;
+/** Second pass: least fresh share of a candidate's area (0,25 ließ den kurzen Schenkel 13,3 × 4,1 m einer schiefen Ecke, Tiefe 14 m, als Restfläche fallen: 23,7 %) */
+const SECOND_PASS_FRESH_SHARE = 0.2;
 
 /** Greedy arm choice (area desc): a candidate is taken if fresh · freshDiv ≥ total, i.e. fresh ≥ total / freshDiv. */
 function takeArms(g: CellGrid, cands0: CellRect[], freshDiv: number, cellArea: (i: number, j: number) => number): { chosen: CellRect[]; cover: Uint16Array; owner: Int32Array } {
