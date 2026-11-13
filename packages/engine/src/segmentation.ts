@@ -42,7 +42,11 @@ const MIN_SPLIT_STRAIGHT = 12;
 /** Schenkel am freien Giebelende: Grenzen, bis zu denen der Generator die Eckfelder plant (Messung, siehe unten) */
 const CORNER_GABLE_MAX_FIRST = 12;
 const CORNER_GABLE_MAX_SECOND = 12.5;
-export const cornerLegMaxFirst = (w: number): number => (w <= 11.6 ? CORNER_LEG_MAX_FIRST : w <= 12.6 ? 16.5 : w <= 13.1 ? 16.375 : 14.5);
+// Nutzer 13.11.2026 (Wohnungstüren nur am Podest, Eckkern mit Stichflur): neu gemessen mit der Eckteilung (test/tmpLegs2 über
+// AF3_c_corner und AF3_cm_corner): Tiefe 13,5 bis 15,5 m, 14 bis 14,5 m erster Schenkel regelkonform. Bei 13 m bleibt 16,375 m
+// (Staging-U: 32,7-m-Seite zwischen zwei Ecken; mit 15,5 m dreht die Segmentierung die Ecke nicht mehr um und der zweite Schenkel
+// wird 16,4 m lang); dort plant die Eckteilung mit dem Eckkern fünf Wohnungen
+export const cornerLegMaxFirst = (w: number): number => (w <= 11.6 ? CORNER_LEG_MAX_FIRST : w <= 12.6 ? 16.5 : w <= 13.1 ? 16.375 : w <= 13.6 ? 15.5 : 14.5);
 export const cornerLegMaxSecond = (w: number, _first: number): number => (w <= 13.1 ? 12.5 : 12);
 const legOk = (v: number, max: number): boolean => v <= max + 1e-9 && v >= CORNER_LEG_MIN - 1e-9;
 /** Schenkelpaar (erster, zweiter) eines Ecks mit regelkonformer Teilung */

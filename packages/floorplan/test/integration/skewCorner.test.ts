@@ -100,6 +100,8 @@ function expectInsidePolygon(block: BlockGeometry, outlines: readonly (readonly 
     joint.push(all - bArea);
     for (const p of o) {
       if ((p.x - K.x) * dB.x + (p.y - K.y) * dB.y < Math.min(h + 14, lb - 0.6)) continue;
+      // Innenecke: Planumriss (Wandachse) und Drehpunkt (Umriss-Innenecke) liegen einige cm auseinander
+      if (poly.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 0.6)) continue;
       const d = Math.min(...longEdges.map(([a, b]) => distLine(p, a, b)));
       expect(d, `${label}: Fassadenpunkt ${p.x.toFixed(3)}/${p.y.toFixed(3)} ${(d * 1000).toFixed(1)} mm von der echten Fassade`).toBeLessThanOrEqual(tolM);
     }
@@ -122,7 +124,9 @@ function lBlock(turnDeg: number): BlockGeometry {
 
 /** Plan eines Teils: erzeugen, in den Gebäuderahmen setzen und zurückdrehen (wie die API) */
 function plan(part: { input: any; frame: any; skew?: any }) {
-  const r = generate(part.input);
+  // wie die API: skew-bewusste Auswahl (skewAcceptor) – ausgeliefert werden nur Kandidaten, die sich regelsicher zurückdrehen lassen
+  const accept = skewAcceptor(part.frame, part.skew);
+  const r = generate(part.input, accept ? { accept } : {});
   const raw = resultToDTO(r, IDENTITY_FRAME, { buildingId: 't', blockIndex: 0, attribution: null, maxVariants: 5 });
   const placedRect = placeDTO(raw, part.frame);
   const dto = placeDTO(raw, part.frame, part.skew);
@@ -237,7 +241,7 @@ describe('echte Gebäude (Staging): schiefe 96°-Ecken', () => {
   const blocks = blocksOfBuilding(fx.building);
   // gleiche Geometrie OHNE Teilung der Engine (freie Suche): hier entsteht ein Plan, an dem Trapez und Sicherheit prüfbar sind
   for (const bi of fx.cornerBlocks.filter((i) => i !== 1)) {
-    it(`Block ${bi} ohne Teilung: Plan, Trapez schließt den Keil, sicher`, () => {
+    it(`Block ${bi} ohne Teilung: Plan, Gelenk auf das echte Viereck, sicher`, () => {
       const block = { ...blocks[bi]!, teilung: undefined };
       const g = blockToGenInputs(block, { ...project, effort: 'fast' });
       expect(g.ok).toBe(true);
@@ -259,7 +263,9 @@ describe('echte Gebäude (Staging): schiefe 96°-Ecken', () => {
         const after = ringArea(v.outline);
         const h = block.width / 2;
         const tanD = Math.tan((rectifyBends(block)!.bends[0]!.delta));
-        expect(before - after, `Planumriss ${before.toFixed(2)} -> ${after.toFixed(2)} m²`).toBeLessThanOrEqual(h * h * Math.abs(tanD) + 0.5);
+        // Nutzer 13.11.2026 (Gelenk auf das echte Viereck): ein spitzes Gelenk verliert an beiden Außenfassaden je einen Zwickel
+        // 2h × 2h·tan|Δ| / 2 – zusammen bis 4 · h²·tan|Δ| gegenüber dem rechtwinkligen Plan
+        expect(before - after, `Planumriss ${before.toFixed(2)} -> ${after.toFixed(2)} m²`).toBeLessThanOrEqual(4 * h * h * Math.abs(tanD) + 0.5);
         if (i === 0) LOG.push(`Block ${bi} ohne Teilung: Planumriss ${before.toFixed(2)} -> ${after.toFixed(2)} m² durch das Zurückdrehen`);
       });
       const v0 = dto.variants[0]!;

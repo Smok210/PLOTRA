@@ -223,6 +223,12 @@ describe('Musterbibliothek – Ableitbarkeit', () => {
     // Z2-4Zi-MITTELZONE-a (12.11.2026) gilt nur für Feldtiefe 12–12,5 m und Breite < 9,4 m; die Referenzkontexte hier haben
     // 11,5 und 13 m Tiefe. Ableitbarkeit auf echten Engine-Abschnitten belegt test/perf/patternLabVierzimmer.test.ts.
     for (const id of ['Z2-4Zi-MITTELZONE-a', 'Z2-4Zi-MITTELZONE-a-kg', 'Z2-4Zi-MITTELZONE-a-kn']) phaseD.add(id);
+    // EK-3Zi-L_SPANGE-a (13.11.2026): L-Feld der Eckteilung mit Kerbe am Kernpodest – kein Referenzkontext hat diese Form; abgeleitet
+    // auf echten Eckabschnitten (scripts/corner-matrix.mjs, Fall a-O-90-55x55)
+    for (const k of ['', '-kg', '-kn']) phaseD.add('EK-3Zi-L_SPANGE-a' + k);
+    // Z2-3Zi-TIEF-a / Z2-3Zi-TIEF_LL-a (13.11.2026): Felder 6,5–7,6 × 12,5–13,6 m der geraden 14-m-Abschnitte – kein Referenzkontext
+    // so tief; abgeleitet auf echten Abschnitten (Matrix d-O-90-70x70-t14, test/integration/tmpDiag)
+    for (const id of ['Z2-3Zi-TIEF-a', 'Z2-3Zi-TIEF_LL-a']) for (const k of ['', '-kg', '-kn']) phaseD.add(id + k);
     // Z3-3Zi-FLACH-b (12.11.2026): Bad am Eingang am Schacht des Treppenkerns – die Referenzkontexte hier legen den Schacht
     // anders; Ableitbarkeit auf echten Engine-Abschnitten belegt test/perf/patternLabEinseitig.test.ts.
     for (const id of ['Z3-3Zi-FLACH-b', 'Z3-3Zi-FLACH-b-kg', 'Z3-3Zi-FLACH-b-kn']) phaseD.add(id);

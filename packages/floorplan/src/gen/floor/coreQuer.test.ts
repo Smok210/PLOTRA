@@ -11,23 +11,23 @@ const high: BuildingParams = { storeys: 6, storeyHeight: 3000, slabThickness: 25
 describe('Büro-Kerne (Vorgabe 12.11.2026)', () => {
   for (const state of ['SN', 'BY'] as const) {
     const P = makeProfileView(state);
-    it(`${state} Querkern mit Krankentragen-Aufzug: 5,125 × 6,0 m`, () => {
+    it(`${state} Querkern mit Krankentragen-Aufzug: 5,125 × 5,75 m (Podest 1,50 m, Nutzer 13.11.2026)`, () => {
       const b = buildCoreBaustein('stairQuer+lift', P, high, 'standard', true);
-      expect([b.w, b.d]).toEqual([5125, 6000]);
+      expect([b.w, b.d]).toEqual([5125, 5750]);
       expect(b.flightWidth).toBe(1200);
       expect(b.lift).toEqual({ x0: 0, y0: 875, x1: 2000, y1: 4000 });
       expect(b.stair).toEqual({ x0: 2000, y0: 0, x1: 5125, y1: 4000 });
-      expect(b.landing).toEqual({ x0: 0, y0: 4000, x1: 5125, y1: 6000 });
+      expect(b.landing).toEqual({ x0: 0, y0: 4000, x1: 5125, y1: 5750 });
       expect(b.shafts).toEqual([{ x0: 0, y0: 0, x1: 2000, y1: 875 }]);
       expect(b.liftCar).toEqual([1100, 2100]);
       expect(b.needsFacade).toBe(true);
     });
-    it(`${state} Querkern mit barrierefreiem Aufzug: 5,125 × 5,75 m`, () => {
+    it(`${state} Querkern mit barrierefreiem Aufzug: 5,125 × 5,5 m`, () => {
       const b = buildCoreBaustein('stairQuer+lift', P, low, 'standard', true);
-      expect([b.w, b.d]).toEqual([5125, 5750]);
+      expect([b.w, b.d]).toEqual([5125, 5500]);
       expect(b.lift).toEqual({ x0: 0, y0: 1250, x1: 2000, y1: 3750 });
       expect(b.stair).toEqual({ x0: 2000, y0: 0, x1: 5125, y1: 3750 });
-      expect(b.landing).toEqual({ x0: 0, y0: 3750, x1: 5125, y1: 5750 });
+      expect(b.landing).toEqual({ x0: 0, y0: 3750, x1: 5125, y1: 5500 });
       expect(b.liftCar).toEqual([1100, 1400]);
     });
     it(`${state} Längskern: 3,125 m an der Fassade, 8,0 m (barrierefrei) bzw. 8,625 m (Krankentrage) tief`, () => {
@@ -42,12 +42,13 @@ describe('Büro-Kerne (Vorgabe 12.11.2026)', () => {
       expect([h.w, h.d]).toEqual([3125, 8625]);
       expect(h.liftCar).toEqual([1100, 2100]);
     });
-    it(`${state} Eckkern: 6,75 m breit, Tiefe wie der Querkern, ohne Fassade`, () => {
+    it(`${state} Eckkern: 6,75 m breit, Tiefe wie der Querkern, ohne Fassade, Stichflur neben der Treppe`, () => {
       const b = buildCoreBaustein('stairEck+lift', P, high, 'standard', true);
-      expect([b.w, b.d]).toEqual([6750, 6000]);
-      expect(b.stair).toEqual({ x0: 2000, y0: 0, x1: 6750, y1: 4000 });
+      expect([b.w, b.d]).toEqual([6750, 5750]);
+      expect(b.stair).toEqual({ x0: 2000, y0: 0, x1: 5125, y1: 4000 });
+      expect(b.landingExt).toEqual({ x0: 5125, y0: 0, x1: 6750, y1: 4000 });
       expect(b.needsFacade).toBe(false);
-      expect(buildCoreBaustein('stairEck+lift', P, low, 'standard', true).d).toBe(5750);
+      expect(buildCoreBaustein('stairEck+lift', P, low, 'standard', true).d).toBe(5500);
     });
   }
   it('die bisherigen Kernarten bleiben unverändert', () => {

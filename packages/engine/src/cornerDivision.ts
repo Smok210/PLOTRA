@@ -359,7 +359,7 @@ function evaluateGroup(g: CornerGeom, cells: CRect[], mode: SearchMode): CornerF
   const lastResortL4 = false;
   const type = lastResortL4 ? ('3-bed' as UnitType) : typeForField(g, cells, area);
   if (!type) return null;
-  if (unitTypeForArea(area) === '3-bed' && rects.length > 1 && (mode !== 'free' || !!g.stich || type !== '3-bed' || g.y1 - g.y0 >= NET_CHECK_FROM_DEPTH - EPS)) return null; // kein 4-Zi-L-Feld ableitbar (Messung); gilt auch, wenn der Typ tiefenbewusst zurückgestuft würde (Messung 13.11.2026: L-Feld > 84 m² als 3 Zi, 4,45 m Streifen + Feld vor dem Kern, 88 m², 9,65 × 12,80 m, plant nicht); nur im freien Durchgang bleibt ein echtes 4-Zi-L-Feld erlaubt
+  if (unitTypeForArea(area) === '3-bed' && rects.length > 1) return null; // kein 4-Zi-L-Feld ableitbar (Messung); gilt auch, wenn der Typ tiefenbewusst zurückgestuft würde (Messung 13.11.2026: L-Feld > 84 m² als 3 Zi, 4,45 m Streifen + Feld vor dem Kern, 88 m², 9,65 × 12,80 m, plant nicht); nur im freien Durchgang bleibt ein echtes 4-Zi-L-Feld erlaubt
   if (Math.max(...rects.map((r) => contactOf(g, r))) < g.door - EPS) return null;
   // Fassadenlänge: Summe über die Zellen (die Zerlegung teilt Fassadenkanten nicht)
   const facade = cells.reduce((s, c) => s + facadeOf(g, c), 0);

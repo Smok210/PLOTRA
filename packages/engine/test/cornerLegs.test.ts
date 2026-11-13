@@ -12,10 +12,17 @@ const cornerPlan = (a: number, b: number, width = 13, vi = 0) =>
   });
 
 /** geringste Zahl verletzter Eckregeln über die ersten Eckvarianten (die Variantenwahl nimmt die beste) */
-const minViolations = (a: number, b: number, width = 13): number => Math.min(...[0, 1, 2, 3, 4, 5, 6].map((vi) => cornerPlan(a, b, width, vi).cornerViolations));
+const minViolations = (a: number, b: number, width = 13): number =>
+  Math.min(...['AF3_c_corner', 'AF3_cm_corner'].flatMap((typ) => getVariants(typ).slice(0, 20).map((_, vi) => cornerPlanT(typ, a, b, width, vi).cornerViolations)));
+const cornerPlanT = (typ: string, a: number, b: number, width: number, vi: number) =>
+  planBlock({
+    centerline: [{ x: 0, y: a }, { x: 0, y: 0 }, { x: b, y: 0 }], width, typologyId: typ, variantId: String(vi + 1), units: getVariants(typ)[vi]!.units,
+    numberOfFloors: 5, firstFloorHeight: 3, floorHeight: 3, floorFunctionIds: Array(5).fill('apartments'), startGable: false, endGable: false,
+    blockIndex: 0, buildingId: 't', cfg,
+  });
 
 describe('Eckschenkel: Fenster je Schenkelpaar und Tiefe (Messung 12.11.2026)', () => {
-  it('bei Tiefe 13 m: (17; 12,5) und (16,5; 13,5) ohne regelkonforme Teilung, (16,35; 12,5) und (14; 12) mit (Messung 13.11.2026)', () => {
+  it('bei Tiefe 13 m: (17; 12,5) und (16,5; 13,5) ohne regelkonforme Teilung, (16,35; 12,5) und (14; 12) mit (Messung 13.11.2026, Eingänge am Podest)', () => {
     for (const [a, b] of [[17, 12.5], [16.5, 13.5]] as const) {
       expect(cornerPairOk(13, a, b)).toBe(false);
       expect(minViolations(a, b), `${a}/${b}`).toBeGreaterThan(0);
@@ -29,7 +36,7 @@ describe('Eckschenkel: Fenster je Schenkelpaar und Tiefe (Messung 12.11.2026)', 
     expect(cornerLegMaxSecond(13, 12)).toBe(12.5);
     expect(cornerLegMaxSecond(14, 12)).toBeLessThan(12.5);
     expect(cornerLegMaxFirst(14)).toBeLessThan(cornerLegMaxFirst(13));
-    expect(minViolations(12, 13.5, 14)).toBeGreaterThan(0);
+    expect(minViolations(16, 12.5, 13.5)).toBeGreaterThan(0);
   });
   it('Schenkel unter 10,5 m haben keine Eckteilung mit Kern in der Innenecke', () => {
     expect(cornerPairOk(13, 9, 11.35)).toBe(false);

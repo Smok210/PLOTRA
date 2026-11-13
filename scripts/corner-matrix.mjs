@@ -168,6 +168,8 @@ const interiorAngleDeg = (cl) => {
   return (Math.acos(Math.max(-1, Math.min(1, dot(a, b)))) * 180) / Math.PI;
 };
 
+const clipArea = (P, Q) => { const sg = Math.sign(area(Q)); let poly = P; for (let i = 0; i < Q.length && poly.length; i++) { const c = Q[i], d = Q[(i + 1) % Q.length]; const side = (x) => sg * ((d.x - c.x) * (x.y - c.y) - (d.y - c.y) * (x.x - c.x)); const out = []; for (let j = 0; j < poly.length; j++) { const u = poly[j], v = poly[(j + 1) % poly.length]; const su = side(u), sv = side(v); if (su >= 0) out.push(u); if ((su > 0 && sv < 0) || (su < 0 && sv > 0)) { const t = su / (su - sv); out.push({ x: u.x + (v.x - u.x) * t, y: u.y + (v.y - u.y) * t }); } } poly = out; } return poly.length >= 3 ? Math.abs(area(poly)) : 0; };
+
 /** cornerViolations der Engine: planBlock mit denselben Eingaben erneut aufrufen und prüfen, ob die Teilung identisch ist */
 function engineViolations(raw, geom, teilung) {
   try {
@@ -180,7 +182,22 @@ function engineViolations(raw, geom, teilung) {
     const c0 = res.teilung?.cores[0]?.rect?.[0];
     const t0 = teilung.cores[0]?.rect?.[0];
     const same = !!(c0 && t0 && Math.hypot(c0.x - t0.x, c0.y - t0.y) < 0.05 && res.teilung.fields.length === teilung.fields.length);
-    return { value: res.cornerViolations, verified: same };
+    // Überschneidung der Wohnungsflächen in der Darstellung (Nutzer 13.11.2026 „Überschneidung in den schematischen Grundrissen an den Ecken“)
+    const tris = new Map();
+    for (const md of res.meshDatas) {
+      const pr = md.properties;
+      if (pr.type !== 'apartment' || pr.floorIndex !== 1) continue;
+      const P = md.mesh.positions, I = md.mesh.indices;
+      let zmin = Infinity; for (let k = 2; k < P.length; k += 3) zmin = Math.min(zmin, P[k]);
+      for (let k = 0; k < I.length; k += 3) {
+        const v = [I[k], I[k + 1], I[k + 2]].map((j) => ({ x: P[3 * j], y: P[3 * j + 1], z: P[3 * j + 2] }));
+        if (v.every((q) => Math.abs(q.z - zmin) < 1e-6) && Math.abs(area(v)) > 1e-6) (tris.get(pr.unitIndex) ?? tris.set(pr.unitIndex, []).get(pr.unitIndex)).push(v);
+      }
+    }
+    const ks = [...tris.keys()];
+    let overlap = 0;
+    for (let a = 0; a < ks.length; a++) for (let c = a + 1; c < ks.length; c++) for (const t1 of tris.get(ks[a])) for (const t2 of tris.get(ks[c])) overlap += clipArea(t1, t2);
+    return { value: res.cornerViolations, verified: same, meshOverlapM2: r2(overlap) };
   } catch (e) {
     return { value: null, verified: false, error: String(e).slice(0, 120) };
   }
@@ -219,6 +236,7 @@ function measureCorner(c, bIndex, raw, geom, blockIndex, depthM, shape) {
         rects: f.rects.map((r) => `${r2(len(sub(r[1], r[0])))}x${r2(len(sub(r[2], r[1])))}`), contactM: contacts[i], fit: f.fit ? `${f.fit.kind}:${f.fit.ok ? 'ok' : 'nein'}` : null,
       })),
       cornerViolations: viol.value,
+      meshOverlapM2: viol.meshOverlapM2 ?? null,
       cornerViolationsVerified: viol.verified,
     };
   }
@@ -322,6 +340,7 @@ function summarize(records) {
   const crit = {
     'Kern nicht in Innenecke': corners.filter((r) => r.engine.teilung && !r.engine.coreAtInnerCorner).length,
     '<3 Wohnungen am Kern': corners.filter((r) => r.engine.teilung && r.engine.fieldsAtCore < 3).length,
+    'Flächen überlappen (Darstellung)': corners.filter((r) => (r.engine?.meshOverlapM2 ?? 0) > 0.05).length,
     'cornerViolations>0': corners.filter((r) => r.engine.teilung && r.engine.cornerViolations > 0).length,
     geteilt: corners.filter((r) => r.adapter?.split).length,
     'skewed': corners.filter((r) => r.adapter?.skewed).length,

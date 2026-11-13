@@ -53,6 +53,8 @@ export function resolveProjectOptions(input?: ProjectOptionsInput | null): Proje
     secondEscape: input?.secondEscape !== undefined && SECOND_ESCAPE_MODES.includes(input.secondEscape) ? input.secondEscape : d.secondEscape,
     // RFC 024 L6: „Laubengang“ ('gewinn' | 'neutral' | 'nachteil'), default 'neutral'
     galleryAttitude: input?.galleryAttitude !== undefined && GALLERY_ATTITUDES.includes(input.galleryAttitude) ? input.galleryAttitude : d.galleryAttitude,
+    // spitzes schiefes Eckgelenk (host/skew): Reserve auf die Mindestmaße der Räume, nur wenn gesetzt
+    ...(typeof input?.skewRoomMinScale === 'number' && input.skewRoomMinScale > 1.0001 ? { skewRoomMinScale: Math.min(1.15, input.skewRoomMinScale) } : {}),
   };
 }
 

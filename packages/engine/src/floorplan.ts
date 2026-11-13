@@ -1477,9 +1477,12 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   // Doppellinie/Außenwand-Umrandung. Die Kennzahlen (NIA) bleiben auf den geschrumpften Flächen.
   const facadeExtend = (p: Piece): Piece => {
     const si = strips.indexOf(p.strip);
+    // Feld im zweiten Arm am Eckkern mit Stichflur: es reicht in der Teilung bis an die Kernoberkante (x0 < 0); in der Darstellung
+    // reichen die Kacheln des ersten Strips an der Innenfassade schon bis zur Außenkante – sonst überlappen sich die Flächen
+    const x0 = si > 0 && p.x0 < 0 ? 0 : p.x0;
     return {
       ...p,
-      x0: si === 0 && input.startGable && Math.abs(p.x0 - p.strip.startFace) < 1e-3 ? 0 : p.x0,
+      x0: si === 0 && input.startGable && Math.abs(x0 - p.strip.startFace) < 1e-3 ? 0 : x0,
       x1: si === strips.length - 1 && input.endGable && Math.abs(p.x1 - (p.strip.len - p.strip.endFace)) < 1e-3 ? p.strip.len : p.x1,
       y0: Math.abs(p.y0 - y0) < 1e-3 ? -w / 2 : p.y0,
       y1: Math.abs(p.y1 - y1) < 1e-3 ? w / 2 : p.y1,

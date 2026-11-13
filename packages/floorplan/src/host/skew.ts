@@ -169,8 +169,6 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
   const C4t = rot(C4, P, delta);
   const dBt = rot(dBrect, { x: 0, y: 0 }, delta);
   const Po = lineX(C2, aDir, C4t, dBt);
-  const d1 = sub(Po, C1);
-  const d4 = sub(C4t, C4);
   // Schenkel nach dem Knick: nächstes Mittellinien-Segment mit Index ≥ bend.index
   const cl = bend.cl;
   const segOf = (p: PtM): number => {
@@ -231,6 +229,7 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
       }
     }
   }
+  /** Verschiebungsprofil je Achse: flach über knappen Räumen/Kernen (keine Verzerrung quer durch sie), sonst gleichmäßig */
   const prof = (ivs: [number, number][]) => {
     const free = 1 - ivs.reduce((t, iv) => t + iv[1] - iv[0], 0);
     return (x: number): number => {
@@ -246,16 +245,22 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
   const Ga = prof(tight.a);
   const Gb = prof(tight.b);
   const knots = { a: tight.a.flat().filter((x) => x > 1e-6 && x < 1 - 1e-6), b: tight.b.flat().filter((x) => x > 1e-6 && x < 1 - 1e-6) };
+  const d1 = sub(Po, C1);
+  const d4 = sub(C4t, C4);
   /** Gelenk: |u| bis 2h (+ Außenwand), v ≤ 0, und nicht weit jenseits der Außenfassaden */
   const baseMap = (p: PtM): PtM => {
     const u = uOf(p);
     const v = vOf(p);
     if (u > EPS && segOf(p) >= bend.index) return round(rot(p, P, delta));
     if (v > EPS || u > EPS) return p;
-    const a = Ga(Math.max(0, Math.min(1.2, -v / H2)));
-    const b = Gb(Math.max(-0.2, Math.min(1, (u + H2) / H2)));
-    const w1 = a * (1 - b);
-    const w4 = a * b;
+    const a0 = Math.max(0, Math.min(1.2, -v / H2));
+    const b0 = Math.max(-0.2, Math.min(1, (u + H2) / H2));
+    // Profil ausgeblendet, wo die Abbildung linear bleiben muss: längs der Außenfassade des zweiten Schenkels (a = 1, sonst knickt
+    // die Fassade) und an der Grenze zum zweiten Schenkel (b = 1, Anschluss an die starre Drehung)
+    const A = a0 + (Ga(a0) - a0) * Math.max(0, Math.min(1, 1 - b0));
+    const B = b0 + (Gb(b0) - b0) * Math.max(0, Math.min(1, 1 - a0));
+    const w1 = A * (1 - B);
+    const w4 = A * B;
     return round({ x: p.x + d1.x * w1 + d4.x * w4, y: p.y + d1.y * w1 + d4.y * w4 });
   };
   const densify = (pts: PtM[], closed: boolean): PtM[] => {
@@ -312,9 +317,24 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     const r = rot(q, fr.c0, fr.theta);
     return round({ x: r.x - fr.c0.x + fr.m0.x, y: r.y - fr.c0.y + fr.m0.y });
   };
-  /** Punkte an der Kernkontur (≤ 6 cm) gehen mit dem Kern */
-  const SNAP = 0.06;
+  /** Punkte an der Kernkontur gehen mit dem Kern – bis jenseits der Kernwand (25 cm) und einer Toleranz, sonst überlappen Räume den Kern */
+  const SNAP = 0.4;
+  // Punkte auf dem Planumriss (Fassade) nie mit einem Kern verschieben – sie müssen auf der echten Fassade bleiben
+  const outlineR = ((dto as { variants?: { outline?: PtM[] }[] }).variants?.[0]?.outline ?? []) as PtM[];
+  const onOutline = (p: PtM): boolean => {
+    for (let i = 0; i < outlineR.length; i++) {
+      const a = outlineR[i]!;
+      const b = outlineR[(i + 1) % outlineR.length]!;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const l2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+      if (Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy) < 0.02) return true;
+    }
+    return false;
+  };
   const map = (p: PtM): PtM => {
+    if (onOutline(p)) return baseMap(p);
     for (const fr of coreFrames) {
       if (p.x >= fr.lo.x + 0.5 - SNAP && p.x <= fr.hi.x - 0.5 + SNAP && p.y >= fr.lo.y + 0.5 - SNAP && p.y <= fr.hi.y - 0.5 + SNAP) return rigid(p, fr);
     }
@@ -398,6 +418,27 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     v.metrics = { ...v.metrics, wohnflaecheM2: Math.round(wf * 100) / 100, effizienz: v.metrics.bgfM2 ? Math.round((wf / v.metrics.bgfM2) * 100) / 100 : v.metrics.effizienz };
   });
   return out;
+}
+
+/**
+ * Reserve auf die Mindestmaße der Räume für einen Teil mit spitzem Eckgelenk: das echte Gelenk (Po, Pi, Anschlüsse) ist kleiner als
+ * das rechtwinklige 2h × 2h – die Räume dort schrumpfen beim Zurückdrehen. 1 + 1,2 · (1 − echte/rechtwinklige Fläche), höchstens 1,12;
+ * 1 bei stumpfen Gelenken (das Gelenk wächst).
+ */
+export function skewRoomMinScale(bends: readonly SkewBend[]): number {
+  let k = 1;
+  for (const b of bends) {
+    if (!b.P) continue;
+    const aDir = { x: -b.dA.x, y: -b.dA.y };
+    const H2 = 2 * b.h;
+    const at = (u: number, v: number): PtM => ({ x: b.P.x + b.dBrect.x * u + aDir.x * v, y: b.P.y + b.dBrect.y * u + aDir.y * v });
+    const C2 = at(-H2, 0);
+    const C4t = rot(at(0, -H2), b.P, b.delta);
+    const Po = lineX(C2, aDir, C4t, rot(b.dBrect, { x: 0, y: 0 }, b.delta));
+    const r = ringAreaM2([b.P, C2, Po, C4t]) / (H2 * H2);
+    if (r < 1) k = Math.max(k, Math.min(1.12, 1 + 1.2 * (1 - r)));
+  }
+  return Math.round(k * 1000) / 1000;
 }
 
 /** Fläche eines Polygons (m²) */

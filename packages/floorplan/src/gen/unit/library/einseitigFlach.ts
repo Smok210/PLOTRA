@@ -1,5 +1,5 @@
 import type { GRule, SizeSpec, SymbolId, UnitPattern } from '@/model';
-import { C3_WK_FL, C3_WK_FL_DB } from './contracts';
+import { C3_WK_FL, C3_WK_FL_AFL, C3_WK_FL_DB } from './contracts';
 import { S, room, split } from './dsl';
 
 /**
@@ -92,4 +92,28 @@ export const Z3_3ZI_FLACH_B: UnitPattern = {
   label_de: '3 Zi einseitig flach: Wohnküche (L mit Abstellnische) | Zimmer | Schlafen an der Fassade, Streifen Bad | Diele | Flur an der Rückwand',
   rules: [...flachB(false), ...flachB(true), ...LEAVES],
   contract: C3_WK_FL_DB,
+};
+
+/** Variante C in einer Spiegelung: Abstellraum am Flurende unter dem Schlafen statt Nische an der Wohnküche */
+function flachC(x: boolean): GRule[] {
+  const f = x ? 'FRONTX' : 'FRONT';
+  const b = x ? 'BACKX' : 'BACK';
+  const ord = <T,>(l: T[]): T[] => (x ? [...l].reverse() : l);
+  return [
+    split('U', 'across', 'fixed', [[f, FRONT_D], [b, BACK_D]], 'Raumzeile an der Fassade, Streifen an der Rückwand (C-H6, C-H1)', ['C-H6', 'C-H1'], { id: `U:${x ? 'r' : 'l'}` }),
+    split(f, 'along', 'fixed', ord<[SymbolId, SizeSpec]>([['WK', S.rest(4.75)], ['Z1', Z1_W], ['SL', SL_W]]), 'Wohnküche am Eingang, Zimmer, Schlafen am weitesten entfernt (C-H6)', ['C-H6']),
+    split(b, 'along', 'fixed', ord<[SymbolId, SizeSpec]>([['BA', { min: 2.875, pref: 3.0, max: 3.25 }], ['D', { min: 2.25, pref: 2.5, max: 3.0 }], ['FL', S.rest(2.0)], ['AB', { min: 1.0, pref: 1.5, max: 2.75 }]]), 'Bad am Schacht des Treppenkerns, Diele am Eingang, Flur zu Zimmer und Schlafen, Abstellraum am Flurende (C-H1, C-H8, B-09, EV-FLUR-STICH)', ['C-H1', 'C-H8', 'B-09']),
+  ];
+}
+
+/**
+ * Nutzer 14.11.2026 (Staging-U, Band vor dem Eckkern 13,2 × 6,1 m): bei FLACH-b lief der Flur 2,25 m über die letzte Tür hinaus,
+ * die Kürzung durfte das Schlafen nicht über die harte Höchstfläche wachsen lassen – hier schließt der Abstellraum den Flur ab.
+ */
+export const Z3_3ZI_FLACH_C: UnitPattern = {
+  ...Z3_3ZI_FLACH_A,
+  id: 'Z3-3Zi-FLACH-c',
+  label_de: '3 Zi einseitig flach: Wohnküche | Zimmer | Schlafen an der Fassade, Streifen Bad | Diele | Flur | Abstellraum an der Rückwand',
+  rules: [...flachC(false), ...flachC(true), ...LEAVES],
+  contract: C3_WK_FL_AFL,
 };

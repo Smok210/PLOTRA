@@ -268,6 +268,12 @@ export function unitParams(P: ProfileView, opts?: ProjectOptions): UnitParams {
     const size = roomSizeM2(P, type, zimmer, storage === null
       ? {}
       : { options, hwr: storage.startsWith('hwr'), unitHasHwr: storage === 'a+hwr', unitHasAbstell: storage === 'hwr+a' });
+    // spitzes schiefes Eckgelenk: Reserve, damit die Räume nach dem Zurückdrehen (Gelenk kleiner) die Mindestmaße halten
+    const skewK = options.skewRoomMinScale ?? 1;
+    if (skewK > 1 && minM2 > 0 && type !== 'SCHACHT') {
+      minM2 *= skewK;
+      minW = Math.round(minW * (1 + (skewK - 1) / 2));
+    }
     const minA = Math.round(minM2 * 1e6);
     const target = Math.max(size.targetM2, minM2);
     const hardMax = size.hardMaxM2 !== null ? Math.max(size.hardMaxM2, minM2) : null;

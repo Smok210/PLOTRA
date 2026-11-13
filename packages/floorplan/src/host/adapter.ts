@@ -6,7 +6,7 @@
  * Der Umriss wird in diesem Rahmen achsparallel aufgebaut, auf das 125-mm-Raster gerundet und an (0, 0) verschoben.
  * `BlockFrame` bildet Generator-Koordinaten (Plan, mm) zurück auf gebäudelokale Meter ab.
  */
-import { rectifyBends, rectifyTeilung, type SkewBend } from './skew';
+import { rectifyBends, rectifyTeilung, skewRoomMinScale, type SkewBend } from './skew';
 import type { FacadeTag, FacadeTagInput, FundingId, GenInput, MixTarget, Polygon, StateId, UnitTypeKey, Vec2 } from '@/model';
 import { AXIS_GRID_MM, GRID_MM, MODEL_SCHEMA_VERSION } from '@/model';
 import { splitTeilung, teilungToAnchored, type Teilung } from './teilung';
@@ -376,7 +376,10 @@ export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings)
         const i = a.input;
         const profile: Record<string, unknown> = { state: i.state, funding: i.funding, mode: i.mode };
         for (const k of ['municipality', 'projectOverrides', 'overrideJustifications', 'ruleOverrides', 'deviations'] as const) if (i[k] !== undefined) profile[k] = i[k];
-        return { ok: true, parts: [{ ...a, skew: r.bends.map((b) => ({ ...b, profile })) }], split: false, skewed: true };
+        // spitzes Gelenk: Reserve auf die Mindestmaße der Räume (sie schrumpfen beim Zurückdrehen), siehe skewRoomMinScale
+        const k = skewRoomMinScale(r.bends);
+        const input = k > 1 ? { ...a.input, options: { ...(a.input.options ?? {}), skewRoomMinScale: k } } : a.input;
+        return { ok: true, parts: [{ ...a, input, skew: r.bends.map((b) => ({ ...b, profile })) }], split: false, skewed: true };
       }
     }
   }

@@ -826,6 +826,9 @@ export interface ProjectOptions {
    *  BayBO); default 4 (decision 2026-11-02). Every core gets a lift if storeys ≥ n or the law requires one; null ⇒
    *  law only. An office lift is not an Aufzugspflicht: law checks (BY one-third rule) keep the statutory trigger. */
   liftFromStoreys: number | null;
+  /** Reserve auf Mindestfläche/-breite der Räume für Teile mit spitzem schiefem Eckgelenk (host/skew: das echte Gelenk ist kleiner
+   *  als das rechtwinklige). Nur gesetzt, wenn ≠ 1 (sonst unverändert, Ergebnis-Hashes stabil). */
+  skewRoomMinScale?: number;
   /** Nutzer 03.11.2026: option „Alle Wohnungen durchgesteckt“ (e.g. second escape route over the opposite facade);
    *  default false. On ⇒ only typologies whose units all reach both long facades (Zweispänner, Laubengang) and several
    *  stair cores on a short bar are no deviation. Off ⇒ a second core with ≤ 2 units per core is a severe deviation. */
@@ -849,6 +852,7 @@ export interface ProjectOptionsInput {
   referenceMode?: boolean;
   strategies?: StrategyMode;
   liftFromStoreys?: number | null;
+  skewRoomMinScale?: number;
   allThrough?: boolean;
   freisitz?: FreisitzMode;
   secondEscape?: SecondEscapeMode;
