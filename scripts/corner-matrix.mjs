@@ -17,6 +17,7 @@
  * (Kernrechteck ≤ 0,5 m vom hofseitigen Eckpunkt) UND ≥ 3 Wohnungen am Eckkern (Kontakt ≥ 1,25 m).
  * cornerViolations der Engine wird als Befund mitgeführt (Spalte cV), ist aber kein eigenes Urteilskriterium.
  */
+import * as fsDump from 'node:fs';
 import { mkdirSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { generateOnParcel, planBlock, DEFAULT_BLOCK_PLAN_CONFIG } from '@plotra/engine';
@@ -237,6 +238,7 @@ function measureCorner(c, bIndex, raw, geom, blockIndex, depthM, shape) {
     try {
       resetDeriveMemo();
       const ts = performance.now();
+      if (process.env.CM_DUMP) fsDump.writeFileSync(`${process.env.CM_DUMP}.${blockIndex}.json`, JSON.stringify(part.input));
       const r = generate({ ...part.input, pipeline: 'v2' }, { caches: newCaches(), ...(skewAcceptor(part.frame, part.skew) ? { accept: skewAcceptor(part.frame, part.skew) } : {}) });
       pr.ms = Math.round(performance.now() - ts);
       pr.fields = part.input.anchoredDivision?.fields.length ?? 0;
@@ -245,6 +247,8 @@ function measureCorner(c, bIndex, raw, geom, blockIndex, depthM, shape) {
       pr.conform = r.variants.filter((v) => v.report.hard.length === 0).length;
       const best = r.variants.find((v) => v.report.hard.length === 0) ?? r.variants[0];
       pr.topHard = best ? Object.entries(best.report.hard.reduce((m, f) => ((m[f.ruleId] = (m[f.ruleId] ?? 0) + 1), m), {})).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, n]) => `${k}${n > 1 ? ` x${n}` : ''}`) : [];
+      if (process.env.CM_ROOMS && best) pr.rooms = best.floor.units.map((u) => ({ t: u.unitType, p: u.patternId, rooms: u.rooms.map((q) => `${q.tag} ${q.type} ${q.areaNet} ${q.axisRects.map((a) => `${Math.round(a.x0/10)/100},${Math.round(a.y0/10)/100}..${Math.round(a.x1/10)/100},${Math.round(a.y1/10)/100}`).join('+')}`) }));
+      if (process.env.CM_REJ) pr.patRej = r.rejections.filter((x) => String(x.key ?? '').includes(process.env.CM_REJ)).slice(0, 8).map((x) => `${x.key}:${x.ruleId}x${x.count}: ${String(x.message_de).slice(0, 160)}`);
       pr.topHardMsg = best ? best.report.hard.slice(0, 2).map((f) => `${f.ruleId}: ${String(f.message_de).slice(0, 140)}`) : [];
       pr.units = best ? best.floor.units.map((u) => `${u.unitType}:${Math.round(u.metrics.nuf ?? 0)}m2`) : [];
       pr.rejections = r.rejections.filter((x) => /^(FIELD-NO-PLAN|ANCHOR-)/.test(x.ruleId)).slice(0, 4).map((x) => `${x.ruleId} x${x.count}: ${String(x.message_de).slice(0, 200)}`);

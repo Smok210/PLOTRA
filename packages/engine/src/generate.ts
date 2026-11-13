@@ -1242,7 +1242,7 @@ function relayoutBuilding(
 ): Building {
   const det = b.detailing as DetailedDetailing;
   const first = heights?.first ?? det.blocks?.[0]?.firstFloorHeight ?? 4;
-  const floor = heights?.floor ?? det.blocks?.[0]?.floorHeight ?? 3.2;
+  const floor = heights?.floor ?? det.blocks?.[0]?.floorHeight ?? 3;
   const res = assembleBuilding({
     id: b.id,
     points,
@@ -1283,7 +1283,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
   const params = new Map((req.blockPlanGenerationParamsList ?? []).map((p) => [p.blockIndex, p]));
   const first = blocks[0];
   const floors = blocks.length ? Math.max(...blocks.map((x) => x.numberOfFloors)) : 6;
-  const heights = { first: first?.firstFloorHeight ?? 4, floor: first?.floorHeight ?? 3.2 };
+  const heights = { first: first?.firstFloorHeight ?? 4, floor: first?.floorHeight ?? 3 };
   const width = fp.width > 0 ? fp.width : 13;
   const centerline = centerlineFromFootprint(fp);
   const distribution = opts.targetUnitDistribution ?? b.targets?.targetUnitDistribution;

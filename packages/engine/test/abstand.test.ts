@@ -196,7 +196,9 @@ describe('Massen-Regression: hartes Geschossband, Zielerreichung, Determinismus 
     expect(s.far).toBeGreaterThanOrEqual(3 * 0.95);
     for (const f of s.floors) expect(f).toBeLessThanOrEqual(12);
     // 70×55 bordered by streets, band 4–6, FAR 3.7 → reached at the band maximum (6 storeys)
-    const t = gen(70, 55, { targetFloorAreaRatio: 3.7, ...band46 }, { halves: [7.5, 7.5, 7.5, 7.5] });
+    // Geschosshöhe 3,2 m fest: bei 3,0 m (Standard seit 13.11.2026) wählt die symmetrische Zielfunktion ein U mit 92 % statt des
+    // Rings mit 108 % des Ziels (beide ≈ 8 % daneben) – der Fall prüft die Erreichbarkeit, nicht die Formwahl
+    const t = gen(70, 55, { targetFloorAreaRatio: 3.7, ...band46, floorHeight: 3.2 }, { halves: [7.5, 7.5, 7.5, 7.5] });
     expect(t.far).toBeGreaterThanOrEqual(3.7 * 0.95);
     expect(Math.max(...t.floors)).toBe(6);
   });

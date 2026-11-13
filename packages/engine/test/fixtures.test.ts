@@ -474,8 +474,8 @@ describe('height profiles, coverage, high-rise', () => {
   });
   it('stayBelowHighRise caps the storeys at a top floor level of 22 m', () => {
     const r = run(R6040, { averageNumberOfFloorsMin: 8, averageNumberOfFloorsMax: 12, targetFloorAreaRatio: 5, stayBelowHighRise: true, setbackRules: { enabled: false } });
-    // 4 m ground floor + 3.2 m storeys: 7 storeys → 20.8 m, 8 → 24 m
-    expect(Math.max(...floorsOfRun(r))).toBeLessThanOrEqual(7);
+    // 4 m ground floor + 3.0 m storeys (Standard seit 13.11.2026): top floor level of 8 storeys = 4 + 6 × 3 = 22 m, 9 → 25 m
+    expect(Math.max(...floorsOfRun(r))).toBeLessThanOrEqual(8);
     expect(r.result.messages.some((m) => /High-rise/.test(m.message))).toBe(false);
   });
   it('flags sections above the high-rise limit', () => {

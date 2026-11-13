@@ -100,8 +100,13 @@ export const CORE_QUER = {
   liftInnerSmall: [1700, 1900] as const,
   /** Installationsschacht hinter dem Aufzug, Tiefe innen (Zeichnung 0,62 m, auf das Raster gerundet) */
   installShaft: 625,
-  /** freie Podesttiefe vor Aufzug und Treppe */
-  landingClear: 1750,
+  /** freie Podesttiefe vor Aufzug und Treppe (Querkern; Nutzer 13.11.2026: 1,50 m = DIN-18040-Bewegungsfläche, vorher 1,75 m) */
+  landingClear: 1500,
+  /**
+   * freie Podesttiefe des Längskerns: bleibt 1,75 m wie in 42_kern_laengs_zweispaenner.png – Wohnungstüren links und rechts,
+   * Aufzugstür gegenüber der Treppe; mit 1,50 m plante das 2-Zi-L-Feld daneben nicht mehr (Benchmark riegel, 13.11.2026)
+   */
+  landingClearLaengs: 1750,
   /** Eckkern: Breite der Treppenzone innen (dreiläufige Treppe, 42_kern_eck_fuenfspaenner.png) */
   eckStairZone: 4300,
   /** Längskern: Installationsschacht neben dem Aufzug, Breite innen (Zeichnung 0,65 m: Rest der Kernbreite) */
@@ -219,7 +224,7 @@ export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingPar
       const fwQ = Math.max(fw, CORE_QUER.flightWidth);
       const ql = querLift(P, b);
       const d0 = up(wall + fwQ + st.run);
-      const ld = up(Math.max(landingDepth(P, mode, fwQ, true), CORE_QUER.landingClear));
+      const ld = up(Math.max(landingDepth(P, mode, fwQ, true), CORE_QUER.landingClearLaengs));
       const liftW = up(ql.inner[0] + 2 * wall);
       const liftD = up(ql.inner[1] + 2 * wall);
       w = up(2 * fwQ + st.eye + 2 * wall);

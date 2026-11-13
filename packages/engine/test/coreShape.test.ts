@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { sharedCoreDepth } from '../src/coreDepth.js';
 import { rect, run } from './helpers.js';
 
 /** Breite (entlang des Blocks) und Tiefe (quer) eines Kernrechtecks der Teilung, relativ zur Mittellinie des Blocks */
@@ -28,7 +29,8 @@ describe('Kernform je Abschnitt (Büro-Vorgabe 12.11.2026)', () => {
       if (b.teilung.cores.length !== 1) continue;
       const stretcher = b.firstFloorHeight + (b.numberOfFloors - 2) * b.floorHeight > 13;
       const two = b.teilung.fields.length === 2;
-      expect(coreSize(b)[1]).toBeCloseTo(two ? (stretcher ? 8.475 : 7.85) : stretcher ? 5.85 : 5.6, 2);
+      // Kerntiefe aus Geschosshöhe und Aufzugsart wie im Generator (coreDepth.ts, Paritätstest im floorplan-Paket)
+      expect(coreSize(b)[1]).toBeCloseTo(sharedCoreDepth(two ? 'laengs' : 'quer', b.floorHeight, stretcher), 2);
     }
   });
 });

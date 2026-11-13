@@ -114,7 +114,7 @@ export function buildingTotals(b: Building): Totals {
     t.nia = t.gfa * d.niaToGfaRatio;
     t.facade = perimeter * height;
   } else {
-    const floors = Math.max(1, Math.round(d.height / 3.2));
+    const floors = Math.max(1, Math.round(d.height / 3));
     t.footprint = area;
     t.gfa = area * floors;
     t.gia = Math.max(0, (area - wall * perimeter) * floors);

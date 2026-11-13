@@ -1,4 +1,6 @@
 import { UNIT_SIZES, type UnitType } from './typologies.js';
+import { sectionFeasible } from './teilungCheck.js';
+import { SECTION_ATLAS_GRID } from './sectionAtlas.js';
 
 /**
  * Teilung eines Eckmoduls (Kern an der hofseitigen Innenecke) in Felder, die der Grundrissgenerator ableiten kann
@@ -201,6 +203,15 @@ function typeFeasible(g: CornerGeom, cells: CRect[], area: number, t: UnitType):
   // einseitiges Feld nur im Band vor dem Kern: eine 4-Zi-Wohnung plant der Generator dort nicht (Messung 13.11.2026,
   // Staging-U mit 5 Geschossen: Band 14,90 × 6,28–6,40 m „kein Grundriss“) – das Band wird stattdessen geteilt (Vier-/Fünfspänner)
   if (t === '3-bed' && shallowBandOnly(g, cells)) return false;
+  // einseitiges Einzelfeld (an genau einer der beiden Fassaden, nicht durchgesteckt): gegen den Abschnitts-Atlas prüfen – er misst den
+  // Generator auf echten Abschnitten (13.11.2026: 2 Zi 9,78 × 5,40 m mit Eingang an der Stirnseite ist zu knapp); Breite auf
+  // das Atlasraster abgerundet (gerundet zählte 9,78 m als die planbare 10-m-Zelle)
+  if (cells.length === 1) {
+    const c = cells[0] as CRect;
+    const atFront = Math.abs(c.y0 - g.y0) < EPS;
+    const atBack = Math.abs(c.y1 - g.y1) < EPS;
+    if (c.f === 0 && atFront !== atBack && sectionFeasible('single', t, Math.floor((c.x1 - c.x0) / SECTION_ATLAS_GRID + 1e-6) * SECTION_ATLAS_GRID, c.y1 - c.y0) === false) return false;
+  }
   // Fassadenverhältnis und Nettofläche sind an den Messungen ab 12,5 m Innentiefe kalibriert; darunter gelten die Flächenbänder
   if (g.y1 - g.y0 < NET_CHECK_FROM_DEPTH - EPS) return true;
   if (cells.reduce((sum, c) => sum + facadeOf(g, c), 0) < (FACADE_PER_AREA[t] ?? 0) * area - EPS) return false;

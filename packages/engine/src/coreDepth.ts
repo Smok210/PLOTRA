@@ -1,0 +1,54 @@
+/**
+ * Tiefe der gemeinsamen Kerne (Querkern 'stairQuer+lift', Längskern 'stairLaengs+lift') aus Geschosshöhe und Aufzugsart –
+ * dieselbe Rechnung wie der Grundrissgenerator (packages/floorplan/src/gen/floor/coreBaustein.ts: stairDims,
+ * buildCoreBaustein), damit der Kern der Teilung deckungsgleich mit dem Kern im Grundriss bleibt (Dok. 41, Schritt 1c).
+ * Nutzer 13.11.2026: Geschosshöhe einstellbar, die Zahl der Steigungen folgt; Podest 1,50 m (DIN 18040-2 Bewegungsfläche).
+ * Gleichheit mit dem Generator prüft packages/floorplan/test/integration/coreParity.test.ts.
+ */
+
+const GRID = 125;
+const up = (v: number): number => Math.ceil(v / GRID - 1e-9) * GRID;
+
+/** Profilwerte (mm), wie im Generator-Profil SN/BY: Wandstärke Kern, Laufbreite der Büro-Kerne, Schrittmaße DIN 18065 */
+const CORE_WALL = 250;
+const FLIGHT_WIDTH = 1200;
+const RISER_TYPICAL = 175;
+const RISER_MAX = 190;
+const TREAD_TYPICAL = 280;
+const TREAD_MIN = 260;
+const STEP_FORMULA: [number, number] = [590, 650];
+/** freies Podest vor Aufzug und Treppe: Querkern 1,50 m, Längskern 1,75 m (wie coreBaustein CORE_QUER) */
+const LANDING = 1500;
+const LANDING_LAENGS = 1750;
+/** Installationsschacht hinter dem Aufzug (Querkern) */
+const INSTALL_SHAFT = 625;
+/** Aufzugsschacht innen (Tiefe): Krankentrage bzw. barrierefrei */
+const LIFT_INNER_D = { stretcher: 2600, small: 1900 };
+/** Abstand Wandachse der Fassade → Innenkante der Außenwand (Engine misst ab Innenkante) */
+const AXIS_TO_INNER = 150;
+
+/** Lauflänge einer zweiläufigen Treppe (mm) für die Geschosshöhe (m) */
+export function stairRun(floorHeight: number): { risers: number; run: number } {
+  const h = Math.round(floorHeight * 1000);
+  const riserTarget = Math.min(RISER_TYPICAL, RISER_MAX);
+  const risers = Math.max(6, Math.ceil(h / riserTarget));
+  const s = h / risers;
+  let tread = Math.max(TREAD_TYPICAL, TREAD_MIN);
+  const lo = STEP_FORMULA[0] - 2 * s;
+  const hi = STEP_FORMULA[1] - 2 * s;
+  if (tread < lo) tread = Math.ceil(lo);
+  if (tread > hi) tread = Math.max(TREAD_MIN, Math.floor(hi));
+  return { risers, run: (Math.ceil(risers / 2) - 1) * tread };
+}
+
+/** Kerntiefe in m ab Innenkante der Außenwand */
+export function sharedCoreDepth(kind: 'quer' | 'laengs', floorHeight: number, stretcher: boolean): number {
+  const { run } = stairRun(floorHeight);
+  const liftD = up((stretcher ? LIFT_INNER_D.stretcher : LIFT_INNER_D.small) + 2 * CORE_WALL);
+  const stair = up(CORE_WALL + FLIGHT_WIDTH + run);
+  const d =
+    kind === 'quer'
+      ? up(Math.max(stair, CORE_WALL + INSTALL_SHAFT + liftD)) + up(LANDING + CORE_WALL)
+      : stair + up(LANDING_LAENGS) + liftD;
+  return (d - AXIS_TO_INNER) / 1000;
+}

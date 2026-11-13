@@ -106,7 +106,7 @@ export const DEFAULT_GENERATION_INPUTS: GenerateOnParcelInputs = {
   targetParkingRatio: 0.3,
   parkingSolution: ['underCourtyardParking', 'undergroundParking'],
   firstFloorHeight: 4,
-  floorHeight: 3.2,
+  floorHeight: 3,
   pointHouseBuildings: false,
   slabBuildings: false,
   lShapedBuildings: false,

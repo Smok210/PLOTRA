@@ -7,6 +7,7 @@ import { PLAN } from './defaults.js';
 import { annotateTeilungFit, sectionRange } from './teilungCheck.js';
 import { add, dist, dot, mul, norm, perp, round, sub, type V } from './geometry.js';
 import { GENERIC_ID, UNIT_SIZES, UNIT_TYPES, type UnitType } from './typologies.js';
+import { sharedCoreDepth } from './coreDepth.js';
 import { cornerFieldType, divideCorner, fieldViolations, type CornerGeom, type CRect } from './cornerDivision.js';
 import type { BlockPlanConfig, LineData, LineType, Mesh, MeshData, MeshProperties, MeshType } from './types.js';
 
@@ -1309,9 +1310,10 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   const topFloorFFL = floors <= 1 ? 0 : input.firstFloorHeight + (floors - 2) * input.floorHeight;
   const stretcher = topFloorFFL > PLAN.stretcherLiftAboveM;
   const coreW = PLAN.coreLength + 2 * cfg.shaftWallThickness;
-  const coreD = Math.min(Math.max(0, innerDepth - 1), cfg.landingDepth + (stretcher ? PLAN.stairFlightDepth : PLAN.stairFlightDepthSmallLift) + cfg.shaftWallThickness);
+  // Kerntiefe aus Geschosshöhe und Aufzugsart wie im Grundrissgenerator (coreDepth.ts)
+  const coreD = Math.min(Math.max(0, innerDepth - 1), sharedCoreDepth('quer', input.floorHeight, stretcher));
   // Längskern für Abschnitte mit genau zwei Wohnungen (Zweispänner), wenn die Gebäudetiefe ihn trägt
-  const laengsD = cfg.landingDepth + (stretcher ? PLAN.laengsFlightDepth : PLAN.laengsFlightDepthSmallLift) + cfg.shaftWallThickness;
+  const laengsD = sharedCoreDepth('laengs', input.floorHeight, stretcher);
   const laengs = innerDepth - laengsD - cfg.shaftWallThickness >= PLAN.laengsMinRest ? { coreW: PLAN.laengsCoreLength + 2 * cfg.shaftWallThickness, coreD: laengsD } : undefined;
   const s0 = strips[0];
   const generic = input.typologyId === GENERIC_ID || input.units.length === 0;

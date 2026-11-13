@@ -46,3 +46,4 @@ export type { ParkingLayout, ParkingProps, ParkingTypology } from './parking.js'
 
 export { sectionToTower, rectToBar } from './tower.js';
 export type { TowerOptions, TowerResult } from './tower.js';
+export { sharedCoreDepth, stairRun } from './coreDepth.js';

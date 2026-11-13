@@ -22,6 +22,12 @@ const SIDE_ENTRY = "ctx.dual && (ctx.entrySide == 'W' || ctx.entrySide == 'E')";
  * Ende der Mittelzone. Beide Spiegelbilder als feste Alternativen (ein `mirrorable`-Strahl behielt nur die Reihenfolgen
  * der ersten Wahl, Diele und Abstellraum lagen dann an den gegenüberliegenden Enden).
  */
+/**
+ * Teil des Nachtbands an der Diele mit dem Abstellraum: klein vorgegeben (die Kontaktreparatur sucht nur ±0,5 m um die
+ * Vorzugsmaße; ein großer Vorzugswert ließ die Wohnküche unter ihre Mindestfläche fallen), höchstens 3,4 m (≈ 1 : 3)
+ */
+const AB_PART: SizeSpec = { min: 1.0, pref: 1.25, max: 3.4 };
+
 function variant(x: 'A' | 'B' | 'C' | 'D', dLeft: boolean, swapped: boolean): GRule[] {
   const U = `U${x}`;
   const mid = `MID${x}`;
@@ -35,7 +41,12 @@ function variant(x: 'A' | 'B' | 'C' | 'D', dLeft: boolean, swapped: boolean): GR
     // front half of the strip, where the mid band lies close to the front facade
     ...(swapped ? [...sided(ra, night, day), ...sided(rb, night, day)] : [...sided(ra, day, night), ...sided(rb, day, night)]),
     room(day, 'WOHNKUECHE', 'k+e+w', 'Wohnküche über die Streifenbreite an der Fassade (C-S9)', ['C-S9']),
-    split(night, 'along', 'fixed', dLeft ? [['AB', S.abstell()], ['SL', S.rest(2.875)]] : [['SL', S.rest(2.875)], ['AB', S.abstell()]], 'Nachtband: Schlafen, Abstellraum über der Diele (D-05, B-09)', ['D-05', 'B-09']),
+    // Abstellraum höchstens 3,4 m tief an der Diele (≈ 1 : 3 bei 1,13 m Breite); der Rest seiner Spalte gehört dem Schlafen
+    // (L an der Fassade). 13.11.2026: mit flacherem Kern ist das Nachtband bis 4,3 m tief, der Abstellraum wurde 1,03 × 4,20 m
+    // (B2-ASPECT); breiter geht nicht, das Schlafen braucht für 14 m² die volle Restbreite
+    split(night, 'across', 'fixed', swapped ? [[`${night}F`, S.rest(0.6)], [`${night}N`, AB_PART]] : [[`${night}N`, AB_PART], [`${night}F`, S.rest(0.6)]], 'Nachtband: Teil an der Diele mit Abstellraum, Fassadenteil nur Schlafen (D-05, B-09)', ['D-05', 'B-09']),
+    split(`${night}N`, 'along', 'fixed', dLeft ? [['AB', S.abstell()], ['SL', S.rest(2.875)]] : [['SL', S.rest(2.875)], ['AB', S.abstell()]], 'Schlafen, Abstellraum über der Diele (D-05, B-09)', ['D-05', 'B-09']),
+    room(`${night}F`, 'SCHLAFEN', 's', 'Schlafen, Fassadenteil über die Streifenbreite (L)', ['D-05']),
     split(mid, 'along', 'fixed', dLeft ? [['D', S.rest(1.4)], ['BA', S.bad()]] : [['BA', S.bad()], ['D', S.rest(1.4)]], 'Mittelzone: Diele am Eingang, Bad am Schacht (C-H1, C-H8)', ['C-H1', 'C-H8']),
   ];
 }

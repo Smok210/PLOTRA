@@ -766,7 +766,7 @@
     }
     // whole building: storeys from the height (basic / detailed: all sections shift by the same number of storeys)
     const H = buildingHeight(b);
-    const fh = d.type === 'detailed' ? d.blocks[0]?.floorHeight ?? 3.2 : d.type === 'basic' ? d.floors[1]?.height ?? d.floors[0]?.height ?? 3 : 3;
+    const fh = d.type === 'detailed' ? d.blocks[0]?.floorHeight ?? 3 : d.type === 'basic' ? d.floors[1]?.height ?? d.floors[0]?.height ?? 3 : 3;
     const delta = Math.round((top - H) / fh);
     const nH = Math.max(fh, H + delta * fh);
     handleDrag.value = delta;

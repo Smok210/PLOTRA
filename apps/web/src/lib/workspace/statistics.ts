@@ -111,7 +111,7 @@ export function buildingHeight(b: BuildingObject): number {
 export function buildingFloors(b: BuildingObject): number {
   const d = b.detailing;
   if (d.type === 'basic') return d.floors.length;
-  if (d.type === 'volume') return Math.max(1, Math.round(d.height / 3.2));
+  if (d.type === 'volume') return Math.max(1, Math.round(d.height / 3));
   return Math.max(0, ...d.blocks.map((bl) => bl.numberOfFloors));
 }
 
@@ -151,7 +151,7 @@ export function buildingTotals(b: BuildingObject, outerWall = 0.5, targetShares?
     if (!t.footprint) t.footprint = fpArea;
     return t;
   }
-  const floors = d.type === 'basic' ? d.floors.length : Math.max(1, Math.round(d.height / 3.2));
+  const floors = d.type === 'basic' ? d.floors.length : Math.max(1, Math.round(d.height / 3));
   const ratio = d.type === 'basic' ? d.niaToGfaRatio : 0.8;
   t.footprint = fpArea;
   t.gfa = fpArea * floors; // hgt

@@ -385,14 +385,14 @@ const updateBuilding: ToolSpec<typeof buildingInput> = {
     } else if (d.type === 'basic') {
       if (i.floors || i.floorHeight) {
         const n = i.floors ?? d.floors.length;
-        const typical = i.floorHeight ?? d.floors[1]?.height ?? d.floors[0]?.height ?? 3.2;
+        const typical = i.floorHeight ?? d.floors[1]?.height ?? d.floors[0]?.height ?? 3;
         const first = d.floors[0] ?? { height: 4, functionId: 'apartments' };
         d.floors = Array.from({ length: n }, (_, k) => (k === 0 ? first : { ...(d.floors[k] ?? d.floors[d.floors.length - 1] ?? first), height: typical }));
       }
       if (roof) d.roof = roof.type === 'flat' ? undefined : roof;
       objects[idx] = b;
     } else {
-      if (i.floors) d.height = r1(i.floors * (i.floorHeight ?? 3.2));
+      if (i.floors) d.height = r1(i.floors * (i.floorHeight ?? 3));
       if (roof) d.roof = roof.type === 'flat' ? undefined : roof;
       objects[idx] = b;
     }

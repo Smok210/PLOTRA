@@ -3,6 +3,7 @@
  * The floor-plan variants are generated deterministically as unit-mix multisets per family.
  */
 import { DEFAULT_BLOCK_PLAN_CONFIG, PLAN } from './defaults.js';
+import { sharedCoreDepth } from './coreDepth.js';
 import { polylineLength } from './geometry.js';
 import { FEASIBILITY_ATLAS, type AtlasKind } from './feasibilityAtlas.js';
 import type {
@@ -13,6 +14,9 @@ import type {
   TypologyOption,
   UnitTypeCount,
 } from './types.js';
+
+/** Standard-Geschosshöhe (m; Nutzer 13.11.2026: 3,0 m) */
+export const DEFAULT_FLOOR_HEIGHT = 3;
 
 export const UNIT_TYPES = ['Studio', '1-bed', '2-bed', '3-bed', '4-bed'] as const;
 export type UnitType = (typeof UNIT_TYPES)[number];
@@ -315,7 +319,8 @@ export function estimateFloorNia(
   const innerL = length - (startGable ? t : cfg.coreSeparatingWallThickness / 2) - (endGable ? t : cfg.coreSeparatingWallThickness / 2);
   const innerW = width - 2 * t;
   const coreW = PLAN.coreLength + 2 * cfg.shaftWallThickness;
-  const coreD = Math.min(innerW - 1, cfg.landingDepth + PLAN.stairFlightDepth + cfg.shaftWallThickness);
+  // Schätzung: Querkern bei Standard-Geschosshöhe mit Krankentragen-Aufzug (konservativ)
+  const coreD = Math.min(innerW - 1, sharedCoreDepth('quer', DEFAULT_FLOOR_HEIGHT, true));
   const core = coreW * (coreD + cfg.shaftWallThickness);
   const walls = Math.max(0, units - 1) * cfg.unitSeparatingWallThickness * innerW;
   return Math.max(0, innerL * innerW - core - walls);

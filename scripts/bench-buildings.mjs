@@ -59,6 +59,7 @@ for (const c of CASES) {
             resetDeriveMemo();
             const timer = stageTimer();
             const t0 = performance.now();
+            if (process.env.BENCH_DUMP) (await import('node:fs')).writeFileSync(`${process.env.BENCH_DUMP}.${c.name}.${bIndex}.${blockIndex}.${p}.json`, JSON.stringify(part.input));
             const r = generate({ ...part.input, pipeline }, { caches: newCaches(), timer });
             const wallMs = Math.round(performance.now() - t0);
             const top = r.variants[0];

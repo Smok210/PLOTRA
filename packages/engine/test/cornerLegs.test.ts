@@ -15,12 +15,12 @@ const cornerPlan = (a: number, b: number, width = 13, vi = 0) =>
 const minViolations = (a: number, b: number, width = 13): number => Math.min(...[0, 1, 2, 3, 4, 5, 6].map((vi) => cornerPlan(a, b, width, vi).cornerViolations));
 
 describe('Eckschenkel: Fenster je Schenkelpaar und Tiefe (Messung 12.11.2026)', () => {
-  it('bei Tiefe 13 m: (17; 12,5) und (16,5; 13,5) ohne regelkonforme Teilung, (16,5; 12,5) und (14; 12) mit (Messung 13.11.2026)', () => {
+  it('bei Tiefe 13 m: (17; 12,5) und (16,5; 13,5) ohne regelkonforme Teilung, (16,35; 12,5) und (14; 12) mit (Messung 13.11.2026)', () => {
     for (const [a, b] of [[17, 12.5], [16.5, 13.5]] as const) {
       expect(cornerPairOk(13, a, b)).toBe(false);
       expect(minViolations(a, b), `${a}/${b}`).toBeGreaterThan(0);
     }
-    for (const [a, b] of [[16.5, 12.5], [14, 12]] as const) {
+    for (const [a, b] of [[16.35, 12.5], [14, 12]] as const) {
       expect(cornerPairOk(13, a, b)).toBe(true);
       expect(minViolations(a, b), `${a}/${b}`).toBe(0);
     }

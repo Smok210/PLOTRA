@@ -19,12 +19,16 @@ import { S, room, split } from './dsl';
  */
 
 const MODES: UnitPattern['modes'] = ['standard', 'BF', 'R'];
-/** Eingang an der Rückseite UND flaches Feld (Achstiefe ≤ 6,75 m, im Musterrahmen gemessen). */
-const FLACH_REQ = "ctx.entrySide == 'N' && ctx.depth <= 6.75";
+/**
+ * Eingang an der Rückseite UND flaches Feld (Achstiefe ≤ 7,75 m, im Musterrahmen gemessen). Bis 13.11.2026 ≤ 6,75 m; mit dem
+ * flacheren Kern (Geschoss 3,0 m, Podest 1,50 m) ist das Band vor dem Kern 6,8–7,8 m tief – die Spange an der Rückwand
+ * wächst dann mit (BACK_D), statt dass Zimmer bis an den Kern laufen (Nutzer 13.11.2026).
+ */
+const FLACH_REQ = "ctx.entrySide == 'N' && ctx.depth <= 7.75";
 
 /** Raumzeile an der Fassade und Streifen an der Rückwand (Bad lichte Breite ≥ 1,5 m ⇒ Achsmaß 1,75 m: der Prüfer verlangt 1,68 m). */
 const FRONT_D: SizeSpec = S.rest(4.0);
-const BACK_D: SizeSpec = { min: 1.75, pref: 1.75, max: 1.875 };
+const BACK_D: SizeSpec = { min: 1.75, pref: 1.75, max: 2.5 };
 
 const LEAVES: GRule[] = [
   room('D', 'DIELE', 'd', 'Diele am Eingang (C-H1)', ['C-H1']),

@@ -33,7 +33,7 @@
 
   const floors = $derived(sel ? sel.numberOfFloors : buildingFloors(building));
   const floorHeight = $derived(
-    sel ? sel.floorHeight : building.detailing.type === 'basic' ? (building.detailing.floors[1]?.height ?? building.detailing.floors[0]?.height ?? 3.2) : 3.2
+    sel ? sel.floorHeight : building.detailing.type === 'basic' ? (building.detailing.floors[1]?.height ?? building.detailing.floors[0]?.height ?? 3) : 3
   );
   const alignment = $derived<Alignment>(det ? det.facadeAlignment : building.footprint.type === 'polyline' ? building.footprint.alignment : 'center');
   const roof = $derived<Roof>(sel?.roof ?? (building.detailing as any).roof ?? { type: 'flat' });
@@ -109,7 +109,7 @@
     } else {
       ws.update(building.id, (o) => {
         const b = o as BuildingObject;
-        (b.detailing as any).height = 4 + (n - 1) * 3.2;
+        (b.detailing as any).height = 4 + (n - 1) * 3;
         return b;
       });
     }
@@ -185,7 +185,7 @@
   function removeTypePlans() {
     if (!det) return;
     const n = Math.max(...blocks.map((b) => b.numberOfFloors));
-    const fh = sel?.floorHeight ?? 3.2;
+    const fh = sel?.floorHeight ?? 3;
     ws.update(building.id, (o) => {
       const b = o as BuildingObject;
       b.detailing = { type: 'basic', floors: basicFloors(n).map((f, i) => (i === 0 ? f : { ...f, height: fh })), niaToGfaRatio: 0.8 };
