@@ -187,9 +187,20 @@ export function windowPlaces(g: CornerGeom, cells: CRect[]): number {
   return n;
 }
 
+/**
+ * Feld liegt nur im Band vor dem Kern – einseitig belichtet, 5,9–6,4 m tief. Eine 4-Zi-Wohnung plant der Generator dort
+ * nicht (Messung 13.11.2026, Staging-U: 14,90 × 6,28/6,40 m „kein Grundriss“); das Band wird stattdessen geteilt.
+ */
+function shallowBandOnly(g: CornerGeom, cells: CRect[]): boolean {
+  return cells.every((c) => c.f === 0 && c.y1 <= g.fyi + EPS);
+}
+
 /** Ist der Typ `t` für ein Feld dieser Fläche und Fassade bei dieser Gebäudetiefe ableitbar (Regel D/E)? */
 function typeFeasible(g: CornerGeom, cells: CRect[], area: number, t: UnitType): boolean {
   if (windowPlaces(g, cells) < (HABITABLE[t] ?? 1)) return false;
+  // einseitiges Feld nur im Band vor dem Kern: eine 4-Zi-Wohnung plant der Generator dort nicht (Messung 13.11.2026,
+  // Staging-U mit 5 Geschossen: Band 14,90 × 6,28–6,40 m „kein Grundriss“) – das Band wird stattdessen geteilt (Vier-/Fünfspänner)
+  if (t === '3-bed' && shallowBandOnly(g, cells)) return false;
   // Fassadenverhältnis und Nettofläche sind an den Messungen ab 12,5 m Innentiefe kalibriert; darunter gelten die Flächenbänder
   if (g.y1 - g.y0 < NET_CHECK_FROM_DEPTH - EPS) return true;
   if (cells.reduce((sum, c) => sum + facadeOf(g, c), 0) < (FACADE_PER_AREA[t] ?? 0) * area - EPS) return false;
@@ -198,6 +209,9 @@ function typeFeasible(g: CornerGeom, cells: CRect[], area: number, t: UnitType):
 
 /** Typ nach Fläche, tiefenbewusst zurückgestuft (Regel E); null, wenn kein Typ ableitbar */
 function typeForField(g: CornerGeom, cells: CRect[], area: number): UnitType | null {
+  // einseitiges Band vor dem Kern: höchstens 3 Zi innerhalb ihres Bands, keine Rückstufung mit Toleranz (Messung 13.11.2026:
+  // 86,8 m² als 3 Zi → Generator 90 m² mit überzogenen Räumen) – ein größeres Band wird geteilt
+  if (shallowBandOnly(g, cells) && area > UNIT_SIZES['2-bed'].max + EPS) return null;
   let t = unitTypeForArea(area);
   while (t) {
     if (typeFeasible(g, cells, area, t)) return t;

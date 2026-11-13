@@ -15,17 +15,19 @@ const cornerPlan = (a: number, b: number, width = 13, vi = 0) =>
 const minViolations = (a: number, b: number, width = 13): number => Math.min(...[0, 1, 2, 3, 4, 5, 6].map((vi) => cornerPlan(a, b, width, vi).cornerViolations));
 
 describe('Eckschenkel: Fenster je Schenkelpaar und Tiefe (Messung 12.11.2026)', () => {
-  it('Paar (18,5; 13,5) bei Tiefe 13 m hat keine regelkonforme Teilung, (17; 13,5) und (18,5; 12,5) haben eine', () => {
-    expect(cornerPairOk(13, 18.5, 13.5)).toBe(false);
-    expect(minViolations(18.5, 13.5)).toBeGreaterThan(0);
-    for (const [a, b] of [[17, 13.5], [18.5, 12.5]] as const) {
+  it('bei Tiefe 13 m: (17; 12,5) und (16,5; 13,5) ohne regelkonforme Teilung, (16,5; 12,5) und (14; 12) mit (Messung 13.11.2026)', () => {
+    for (const [a, b] of [[17, 12.5], [16.5, 13.5]] as const) {
+      expect(cornerPairOk(13, a, b)).toBe(false);
+      expect(minViolations(a, b), `${a}/${b}`).toBeGreaterThan(0);
+    }
+    for (const [a, b] of [[16.5, 12.5], [14, 12]] as const) {
       expect(cornerPairOk(13, a, b)).toBe(true);
       expect(minViolations(a, b), `${a}/${b}`).toBe(0);
     }
   });
-  it('das Fenster hängt von der Tiefe ab: zweiter Schenkel 13,5 m nur bei 13 m Tiefe', () => {
-    expect(cornerLegMaxSecond(13, 12)).toBe(13.5);
-    expect(cornerLegMaxSecond(12.5, 12)).toBe(12.5);
+  it('das Fenster hängt von der Tiefe ab: tiefere Gebäude, kürzere Schenkel', () => {
+    expect(cornerLegMaxSecond(13, 12)).toBe(12.5);
+    expect(cornerLegMaxSecond(14, 12)).toBeLessThan(12.5);
     expect(cornerLegMaxFirst(14)).toBeLessThan(cornerLegMaxFirst(13));
     expect(minViolations(12, 13.5, 14)).toBeGreaterThan(0);
   });
