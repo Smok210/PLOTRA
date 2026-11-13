@@ -4,6 +4,7 @@ import { EK_2ZI_SUED_A, EK_3ZI_STREIFEN_A, LG_1ZI_A, LG_2ZI_A, LG_2ZI_DS_A, LG_3
 import { Z3_3ZI_FLACH_B } from './einseitigFlach';
 import { MG_2ZI_SUED_A, MG_3ZI_NORD_A, MG_3ZI_NORD_C, MG_3ZI_SUED_A } from './giebel';
 import { Z2_4ZI_MITTELZONE_A } from './vierzimmerMittelzone';
+import { Z2_4ZI_TIEF_SCHMAL_A } from './vierzimmerTiefSchmal';
 import { LG_TIEF_PATTERNS, LG_TIEF_WOHNFLUR_PATTERNS } from './laubengangTief';
 import { kitchenVariants } from './kitchenVariants';
 import { EK_3ZI_MITTE_A, EK_3ZI_MITTE_B, EK_3ZI_SPALTE_A, PH_3ZI_ECK_A, PH_4ZI_ECK_A } from './punkt';
@@ -29,7 +30,7 @@ export { buildDataPatterns, parseAcceptedFile, parseCandidatesFile, PatternDataE
 export { candidateReviewHash, guardrailViolations, SITE_SHARE_MAX, type PatternCandidate, type PatternCandidatesFile } from './dataSchemas';
 
 /** Version of the authored hand library (part of LIBRARY_VERSION). */
-export const HAND_LIBRARY_VERSION = 'lib-2026-11-12.2';
+export const HAND_LIBRARY_VERSION = 'lib-2026-11-13.1';
 
 /** Authored base patterns (kitchen as authored: 'k+e' beside Wohnen or Wohnküche 'k+e+w'). */
 const BASE: readonly UnitPattern[] = [
@@ -83,6 +84,9 @@ const BASE: readonly UnitPattern[] = [
   // durchgesteckte 4 Zi im schmalen tiefen Feld (Breite < 9,4 m, Tiefe 12–12,5 m): zwei Räume je Fassade, Nebenräume in
   // der unbelichteten Mittelzone (Büroregel 11.11.2026)
   Z2_4ZI_MITTELZONE_A,
+  // Prüfstand Ecksituationen 13.11.2026: 4 Zi im 6,3–7,6 m breiten, 12,5–13,6 m tiefen Feld bei 14 m Gebäudetiefe
+  // (library/vierzimmerTiefSchmal.ts; per `requires` auf dieses Feld begrenzt)
+  Z2_4ZI_TIEF_SCHMAL_A,
   // Prüfstand Ecksituationen 12.11.2026: schmale tiefe Felder der Eckteilung bei 13,5–14 m Gebäudetiefe (library/tiefeFelder.ts)
   ...TIEFE_FELDER_PATTERNS,
 ];

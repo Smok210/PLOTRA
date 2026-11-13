@@ -229,6 +229,9 @@ describe('Musterbibliothek – Ableitbarkeit', () => {
     // Z2-2Zi-STREIFEN_TIEF-a (12.11.2026) gilt nur für 2-Zi-Streifen von 3,9–5,6 m Breite und ≥ 12 m Tiefe; die Referenzkontexte
     // hier sind breiter. Ableitbarkeit auf den Streifen der Eckteilung belegt library/tiefeFelder.test.ts.
     phaseD.add('Z2-2Zi-STREIFEN_TIEF-a');
+    // Z2-4Zi-TIEF_SCHMAL-a (13.11.2026) gilt nur für 4-Zi-Felder von 6,85–7,6 m Breite und 12,5–13,6 m Tiefe (Blockrand mit 14 m
+    // Gebäudetiefe); die Referenzkontexte hier haben andere Maße. Ableitbarkeit belegt library/vierzimmerTiefSchmal.test.ts.
+    for (const id of ['Z2-4Zi-TIEF_SCHMAL-a', 'Z2-4Zi-TIEF_SCHMAL-a-kg', 'Z2-4Zi-TIEF_SCHMAL-a-kn']) phaseD.add(id);
     for (const p of LIBRARY.filter((x) => !phaseD.has(x.id))) {
       let ok = 0;
       for (const ctx of ctxs) {
