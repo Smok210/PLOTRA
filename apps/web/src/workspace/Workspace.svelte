@@ -186,9 +186,14 @@
       if (ws.step !== 'design') ws.setStep('design', false);
       ws.setTool('building');
       ws.selectedId = null;
+    } else if ((k === 'd' || k === 'D') && !mod && !ws.readOnly) {
+      // Messwerkzeug (Werkzeugkasten Bearbeiten)
+      ws.setTool(ws.tool === 'measure' ? 'select' : 'measure');
     } else if ((k === 'm' || k === 'M') && ws.selected && !ws.readOnly) {
+      if (ws.tool !== 'select') ws.setTool('select');
       ws.transformMode = ws.transformMode === 'move' ? 'none' : 'move';
     } else if ((k === 'r' || k === 'R') && ws.selected && !ws.readOnly) {
+      if (ws.tool !== 'select') ws.setTool('select');
       ws.transformMode = ws.transformMode === 'rotate' ? 'none' : 'rotate';
     } else if ((k === 'Delete' || k === 'Backspace') && ws.selectedId && !ws.readOnly) {
       e.preventDefault();

@@ -1,7 +1,8 @@
 <script lang="ts">
   // Werkzeugleiste unten (Redesign 2026-11-09): nur Piktogramme, Werkzeuge des aktiven Ablauf-Schritts.
   // Keine Text-Menüs mehr: jede Zonenart ist ein eigenes Werkzeug. Tooltip = Name + Taste.
-  // Auswahl-Leiste (Verschieben/Drehen/Abwählen) bleibt dunkelgrün daneben.
+  // Bearbeiten (Verschieben/Drehen/Messen/Löschen) sitzt als eigener, neutraler Werkzeugkasten daneben (EditToolbar).
+  import EditToolbar from './EditToolbar.svelte';
   import IconButton from '../components/ui/IconButton.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { ZONE_LABEL } from '../lib/workspace/factory';
@@ -76,21 +77,7 @@
       <IconButton shape="square" size="small" icon="parcel" label={t('From parcels')} description={t('Pick cadastral parcels')} placement="top" selected={ws.zoneSource === 'parcels'} pressed={ws.zoneSource === 'parcels'} onclick={() => (ws.zoneSource = 'parcels')} />
     </div>
   {/if}
-  {#if ws.selected && ws.tool === 'select' && !ws.readOnly}
-    <div class="group selection" role="toolbar" aria-label={t('Selection')}>
-      <IconButton shape="square" icon="move" label={t('Move')} description="M" placement="top" selected={ws.transformMode === 'move'} pressed={ws.transformMode === 'move'} disabled={!!ws.selected.properties?.isLocked} onclick={() => (ws.transformMode = ws.transformMode === 'move' ? 'none' : 'move')} />
-      <IconButton shape="square" icon="rotate" label={t('Rotate')} description="R" placement="top" selected={ws.transformMode === 'rotate'} pressed={ws.transformMode === 'rotate'} disabled={!!ws.selected.properties?.isLocked} onclick={() => (ws.transformMode = ws.transformMode === 'rotate' ? 'none' : 'rotate')} />
-      <IconButton
-        shape="square"
-        icon="trash"
-        label={t('Delete')}
-        description="Entf"
-        placement="top"
-        disabled={!!ws.selected.properties?.isLocked}
-        onclick={() => ws.selectedId && ws.remove(ws.selectedId)}
-      />
-    </div>
-  {/if}
+  <EditToolbar />
 </div>
 
 <style>
@@ -130,24 +117,6 @@
   }
   .sub {
     animation: sub-in 140ms var(--ui-ease);
-  }
-  .selection {
-    background: var(--ui-accent-strong);
-    border-radius: var(--ui-r-lg);
-    box-shadow: var(--ui-float-shadow);
-    animation: sub-in 140ms var(--ui-ease);
-  }
-  .selection :global(.ib) {
-    color: var(--green-50);
-  }
-  .selection :global(.ib:hover:not(:disabled)) {
-    background: var(--green-700);
-    color: var(--white);
-  }
-  .selection :global(.ib.selected) {
-    background: var(--green-500);
-    color: var(--white);
-    box-shadow: none;
   }
   @keyframes sub-in {
     from {

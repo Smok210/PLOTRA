@@ -31,6 +31,9 @@
   import { lonLatToLocal, localToLonLat, centroid, footprintPolygon, transformPoints } from '../lib/util/geo';
   import { sunPosition, sunDirectionENU, localTimeToUTC } from '../lib/solar';
   import type { ContextBuildingNormalized, Point2 } from '../lib/types';
+  import MeasureOverlay from './MeasureOverlay.svelte';
+  import { moveTarget, normalizeDeg, parseAngle, parseLength, typedKey } from '../lib/scene/numericEntry';
+  import { formatNumber } from '../lib/util/math';
 
   interface Props {
     onContextLoaded?: (b: ContextBuildingNormalized[]) => void;
@@ -50,20 +53,24 @@
   // Verschieben/Drehen mit Bezugspunkt (Nutzer 11.11.2026, wie im CAD): Verschieben = Basispunkt, dann Zielpunkt;
   // Drehen = Drehpunkt, Bezugsrichtung, Zielrichtung. Jeder Punkt rastet an Ecken/Kanten ein (Alt: frei), Shift beim
   // Drehen: 15°-Schritte.
-  let xf = $state<{ id: string; pos: Point2; rot: number; base?: Point2; pivot?: Point2; refAngle?: number } | null>(null);
+  // Zahleneingabe (Nutzer-ToDo 13.11.2026): nach dem Basispunkt einen Abstand in m bzw. beim Drehen einen Winkel in °
+  // eintippen, Enter bestätigt (typed = Eingabepuffer, cursor = letzter Zeigerpunkt = Richtung beim Verschieben).
+  let xf = $state<{ id: string; pos: Point2; rot: number; base?: Point2; pivot?: Point2; refAngle?: number; cursor?: Point2; typed?: string } | null>(null);
+  let xfLast: PointerEvent | null = null;
+  let measure: MeasureOverlay | undefined = $state();
   const xfHint = $derived(
     !xf && ws.transformMode === 'none'
       ? null
       : ws.transformMode === 'move'
         ? xf?.base
-          ? t('Move: click the target point (Alt: no snapping, Esc: cancel)')
+          ? t('Move: click the target point, or type a distance in m and press Enter (Alt: no snapping, Esc: cancel)')
           : t('Move: click the base point, e.g. a corner')
         : ws.transformMode === 'rotate'
           ? !xf?.pivot
-            ? t('Rotate: click the pivot point, e.g. a corner')
+            ? t('Rotate: click the pivot point, e.g. a corner – or type an angle in ° and press Enter')
             : xf.refAngle === undefined
-              ? t('Rotate: click a point of the reference direction')
-              : t('Rotate: click the new direction (Shift: 15° steps, Esc: cancel)')
+              ? t('Rotate: click a point of the reference direction, or type an angle in ° and press Enter')
+              : t('Rotate: click the new direction, or type an angle in ° and press Enter (Shift: 15° steps, Esc: cancel)')
           : null
   );
   // direct editing – handle being dragged (height / section / corner) and context building being moved
@@ -374,7 +381,7 @@
     draw?.dispose();
     draw = null;
     ws.drawSnapshot = null;
-    if (tool === 'select' || ws.readOnly || ws.parcelMode) return;
+    if ((tool !== 'building' && tool !== 'zone') || ws.readOnly || ws.parcelMode) return;
     const kind = tool === 'building' ? 'building' : zone === 'road' ? 'road' : 'zone';
     draw = new DrawTool(
       view,
@@ -510,6 +517,8 @@
       cancelEdit();
       return true;
     }
+    if (measure?.keydown(e)) return true;
+    if (xfKey(e)) return true;
     return draw?.keydown(e) ?? false;
   }
   export function cancelDraw() {
@@ -939,7 +948,69 @@
   function xfCancel() {
     if (xf && view) view.previewTransform(xf.id, xf.pos, xf.rot);
     xf = null;
+    xfLast = null;
+    editLabel = null;
     view?.previewOutline(null);
+  }
+  type Xf = NonNullable<typeof xf>;
+  /** Zielpunkt beim Verschieben: eingetippter Abstand in Zeigerrichtung, sonst der Zeigerpunkt selbst */
+  function xfTarget(x: Xf & { base: Point2 }, cursor: Point2): Point2 {
+    const d = x.typed ? parseLength(x.typed) : null;
+    return (d !== null && moveTarget(x.base, cursor, d)) || cursor;
+  }
+  /** eingetippter Winkel (°) oder null */
+  const xfTypedDeg = (x: Xf) => (x.typed ? parseAngle(x.typed) : null);
+  function xfApplyMove(x: Xf, pos: Point2) {
+    xf = null;
+    view?.previewOutline(null);
+    ws.update(x.id, (o) => ({ ...o, transformation: { ...o.transformation, position: { ...o.transformation.position, ...pos } } }) as typeof o);
+    ws.transformMode = 'none';
+  }
+  function xfApplyRotate(x: Xf, pivot: Point2, deg: number) {
+    const { pos, rot } = rotateAbout(x.pos, pivot, deg, x.rot);
+    xf = null;
+    view?.previewOutline(null);
+    ws.update(x.id, (o) => ({ ...o, transformation: { ...o.transformation, position: { ...o.transformation.position, ...pos }, rotation: +rot.toFixed(3) } }) as typeof o);
+    ws.transformMode = 'none';
+  }
+  /** Tasten im Verschieben/Drehen: Ziffern → Eingabepuffer, Enter bestätigt; true = verbraucht */
+  function xfKey(e: KeyboardEvent): boolean {
+    const sel = ws.selected;
+    if (!view || ws.tool !== 'select' || ws.transformMode === 'none' || !sel || sel.properties?.isLocked) return false;
+    if (e.metaKey || e.ctrlKey || e.altKey) return false;
+    const cur: Xf = xf ?? { id: sel.id, pos: { ...sel.transformation.position }, rot: sel.transformation.rotation ?? 0 };
+    if (e.key === 'Enter') {
+      // Enter ohne gültige Eingabe tut nichts (und wechselt nicht ins zuletzt benutzte Zeichenwerkzeug)
+      if (ws.transformMode === 'move') {
+        const d = cur.typed ? parseLength(cur.typed) : null;
+        const tgt = d !== null && cur.base && cur.cursor ? moveTarget(cur.base, cur.cursor, d) : null;
+        if (tgt && cur.base) xfApplyMove(cur, { x: cur.pos.x + tgt.x - cur.base.x, y: cur.pos.y + tgt.y - cur.base.y });
+      } else {
+        const deg = xfTypedDeg(cur);
+        const pivot = cur.pivot ?? objCenter(cur.id);
+        if (deg !== null && pivot) xfApplyRotate(cur, pivot, deg);
+      }
+      return true;
+    }
+    const nb = typedKey(cur.typed ?? '', e.key);
+    if (nb === null) return false;
+    xf = { ...cur, typed: nb };
+    if (xfLast) xfMove(xfLast);
+    else if (ws.transformMode === 'rotate') {
+      // ohne Zeigerbewegung: Vorschau der Drehung um Drehpunkt bzw. Mitte
+      const deg = xfTypedDeg(xf);
+      const pivot = xf.pivot ?? objCenter(xf.id);
+      if (pivot) {
+        const r = rotateAbout(xf.pos, pivot, deg ?? 0, xf.rot);
+        view.previewTransform(xf.id, r.pos, r.rot);
+      }
+    }
+    return true;
+  }
+  /** Beschriftung am Zeiger: Abstand bzw. Winkel, beim Tippen der Eingabepuffer */
+  function xfLabel(e: PointerEvent | MouseEvent, value: string, unit: string, typed?: string) {
+    const u = unit === '°' ? '°' : ` ${unit}`; // Grad ohne Leerzeichen
+    editLabel = { x: e.clientX, y: e.clientY, text: typed ? `${typed}${u} ↵` : `${value}${u}` };
   }
   // a new mode or another selection starts the transform afresh
   $effect(() => {
@@ -960,11 +1031,8 @@
       }
       const q = xfPoint(e, cur.id);
       if (!q) return true;
-      const pos = { x: cur.pos.x + q.p.x - cur.base.x, y: cur.pos.y + q.p.y - cur.base.y };
-      xf = null;
-      view.previewOutline(null);
-      ws.update(cur.id, (o) => ({ ...o, transformation: { ...o.transformation, position: { ...o.transformation.position, ...pos } } }) as typeof o);
-      ws.transformMode = 'none';
+      const tgt = xfTarget({ ...cur, base: cur.base }, q.p);
+      xfApplyMove(cur, { x: cur.pos.x + tgt.x - cur.base.x, y: cur.pos.y + tgt.y - cur.base.y });
       return true;
     }
     const q = xfPoint(e);
@@ -972,43 +1040,54 @@
     if (!cur.pivot) xf = { ...cur, pivot: q.p };
     else if (cur.refAngle === undefined) {
       if (Math.hypot(q.p.x - cur.pivot.x, q.p.y - cur.pivot.y) > 0.2) xf = { ...cur, refAngle: angleTo(cur.pivot, q.p) };
-    } else {
-      const deg = xfDeg(e, { pivot: cur.pivot, refAngle: cur.refAngle }, q.p);
-      const { pos, rot } = rotateAbout(cur.pos, cur.pivot, deg, cur.rot);
-      xf = null;
-      view.previewOutline(null);
-      ws.update(cur.id, (o) => ({ ...o, transformation: { ...o.transformation, position: { ...o.transformation.position, ...pos }, rotation: +rot.toFixed(3) } }) as typeof o);
-      ws.transformMode = 'none';
-    }
+    } else xfApplyRotate(cur, cur.pivot, xfTypedDeg(cur) ?? xfDeg(e, { pivot: cur.pivot, refAngle: cur.refAngle }, q.p));
     return true;
   }
   function xfMove(e: PointerEvent) {
     if (!view || ws.transformMode === 'none' || !ws.selected) return false;
     const x = xf;
+    xfLast = e;
     if (ws.transformMode === 'move') {
       const q = xfPoint(e, x?.base ? x.id : undefined);
       if (!q) return true;
       const fb = { p: q.p, snapped: q.snapped, guides: q.guides };
       if (x?.base) {
-        view.previewTransform(x.id, { x: x.pos.x + q.p.x - x.base.x, y: x.pos.y + q.p.y - x.base.y }, x.rot);
-        view.previewOutline([x.base, q.p], false, fb);
+        const tgt = xfTarget({ ...x, base: x.base }, q.p);
+        xf = { ...x, cursor: q.p };
+        view.previewTransform(x.id, { x: x.pos.x + tgt.x - x.base.x, y: x.pos.y + tgt.y - x.base.y }, x.rot);
+        view.previewOutline([x.base, tgt], false, fb);
+        xfLabel(e, formatNumber(Math.hypot(tgt.x - x.base.x, tgt.y - x.base.y), 2), 'm', x.typed);
       } else view.previewOutline([q.p, q.p], false, fb);
       return true;
     }
     const q = xfPoint(e);
     if (!q) return true;
     const fb = { p: q.p, snapped: q.snapped, guides: q.guides };
-    if (!x?.pivot) view.previewOutline([q.p, q.p], false, fb);
-    else if (x.refAngle === undefined) view.previewOutline([x.pivot, q.p], false, fb);
-    else {
+    const typedDeg = x ? xfTypedDeg(x) : null;
+    if (x && x.typed) {
+      // eingetippter Winkel: Vorschau um den Drehpunkt (vor dem ersten Klick um die Mitte)
+      const pivot = x.pivot ?? objCenter(x.id);
+      if (pivot) {
+        const r = rotateAbout(x.pos, pivot, typedDeg ?? 0, x.rot);
+        view.previewTransform(x.id, r.pos, r.rot);
+      }
+      view.previewOutline(x.pivot ? [x.pivot, q.p] : [q.p, q.p], false, fb);
+      xfLabel(e, '', '°', x.typed);
+    } else if (!x?.pivot) {
+      view.previewOutline([q.p, q.p], false, fb);
+      editLabel = null;
+    } else if (x.refAngle === undefined) {
+      view.previewOutline([x.pivot, q.p], false, fb);
+      editLabel = null;
+    } else {
       const deg = xfDeg(e, { pivot: x.pivot, refAngle: x.refAngle }, q.p);
       const { pos, rot } = rotateAbout(x.pos, x.pivot, deg, x.rot);
       view.previewTransform(x.id, pos, rot);
-      const r = (x.refAngle * 180) / Math.PI + deg;
       const L = Math.hypot(q.p.x - x.pivot.x, q.p.y - x.pivot.y);
       const ref = { x: x.pivot.x + Math.cos(x.refAngle) * L, y: x.pivot.y + Math.sin(x.refAngle) * L };
-      void r;
       view.previewOutline([ref, x.pivot, q.p], false, fb);
+      // Gradanzeige: aktueller Drehwinkel, gegen den Uhrzeigersinn positiv
+      xfLabel(e, formatNumber(normalizeDeg(deg), 1), '°');
     }
     return true;
   }
@@ -1215,6 +1294,9 @@
 {/if}
 {#if xfHint}
   <div class="walk-hint">{xfHint}</div>
+{/if}
+{#if ws.tool === 'measure' && host && ws.view}
+  <MeasureOverlay bind:this={measure} {host} view={ws.view} {snapGeometry} />
 {/if}
 {#if ws.walkMode === 'placing'}
   <div class="walk-hint">{t('Pedestrian view: click a spot on the ground to stand there.')}</div>
