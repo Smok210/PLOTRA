@@ -1,5 +1,6 @@
 <script lang="ts">
   // Szenario-Arbeitsbereich /project/:projectId/scenario/:evaluationId
+  import { sectionFocus } from '../lib/workspace/sectionFocus.svelte';
   import { onMount, onDestroy } from 'svelte';
   import { useQueryClient } from '@tanstack/svelte-query';
   import WorkspaceTopbar from './WorkspaceTopbar.svelte';
@@ -170,6 +171,7 @@
       }
       if (ws.tool !== 'select') ws.setTool('select');
       else if (ws.transformMode !== 'none') ws.transformMode = 'none';
+      else if (sectionFocus.of(ws.selectedId) !== null) sectionFocus.clear(); // erst den Abschnitt, dann das Gebäude abwählen
       else {
         ws.selectedId = null;
         contextSelection = null;

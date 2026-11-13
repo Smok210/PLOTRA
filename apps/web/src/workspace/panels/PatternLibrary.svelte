@@ -1,0 +1,384 @@
+<script lang="ts">
+  // Grundrissbibliothek (Prinzip wie die Typenbibliotheken anderer Planungswerkzeuge, Inhalt ausschließlich unsere
+  // eigenen Muster aus @plotra/floorplan): durchsuchbar, gefiltert nach Wohnungstyp und Feldart, je Muster
+  // Beschreibung, Anwendungsbereich und – soweit vorhanden – ein vom Generator abgeleiteter Beispielgrundriss.
+  // Alle Beispielgrundrisse im gleichen Maßstab.
+  import Modal from '../../components/ui/Modal.svelte';
+  import SearchInput from '../../components/ui/SearchInput.svelte';
+  import Spinner from '../../components/ui/Spinner.svelte';
+  import { floorPlanApi } from '../../lib/api/endpoints';
+  import { commonFrame, frameViewBox, scaleBarMetres } from '../../lib/workspace/planThumbs';
+  import { countByUnitType, filterPatterns, previewBounds, roomArea, roomGroup, type CatalogPattern, type PatternCatalog } from '../../lib/workspace/patternLibrary';
+  import { formatNumber } from '../../lib/util/math';
+  import { t } from '../../lib/i18n/index.svelte';
+
+  let { open = $bindable(false) }: { open: boolean } = $props();
+
+  /** Dialog an <body> hängen: das linke Panel bildet einen eigenen Stapelkontext (sonst liegt der Inspector darüber) */
+  function portal(node: HTMLElement) {
+    document.body.appendChild(node);
+    return { destroy: () => node.remove() };
+  }
+
+  let catalog = $state<PatternCatalog | null>(null);
+  let error = $state<string | null>(null);
+  let loading = $state(false);
+  let query = $state('');
+  let unitType = $state<string | null>(null);
+  let slotKind = $state<string | null>(null);
+  let onlyPreview = $state(false);
+  let openId = $state<string | null>(null);
+
+  $effect(() => {
+    if (!open || catalog || loading) return;
+    loading = true;
+    error = null;
+    floorPlanApi
+      .library()
+      .then((c) => (catalog = c))
+      .catch((e) => (error = e instanceof Error ? e.message : String(e)))
+      .finally(() => (loading = false));
+  });
+
+  const UNIT_TYPES = ['1Zi', '2Zi', '3Zi', '4Zi', '5Zi'];
+  const KINDS: [string, string][] = [
+    ['dual', 'through unit'],
+    ['single', 'single-aspect unit'],
+    ['head', 'end unit'],
+    ['corner', 'corner unit'],
+    ['L', 'L-shaped unit at the core'],
+    ['point', 'point house']
+  ];
+  const kindLabel = (k: string) => t(KINDS.find((x) => x[0] === k)?.[1] ?? k);
+  const zi = (u: string) => t('{n}-room', { n: u.replace('Zi', '') });
+
+  const all = $derived(catalog?.patterns ?? []);
+  const counts = $derived(countByUnitType(all));
+  // Muster mit Beispielgrundriss zuerst (sonst Reihenfolge der Bibliothek, nach Kennung)
+  const list = $derived(
+    filterPatterns(all, { query, unitType, slotKind })
+      .filter((p) => !onlyPreview || p.preview)
+      .sort((a, b) => Number(!!b.preview) - Number(!!a.preview))
+  );
+  const withPreview = $derived(all.filter((p) => p.preview).length);
+  /** ein Rahmen für alle Beispielgrundrisse: gleicher Maßstab */
+  const frame = $derived(commonFrame(all.filter((p) => p.preview).map((p) => previewBounds(p.preview!)), 4 / 3, 0.6));
+  const stale = $derived(!!catalog && !!catalog.previewsVersion && catalog.previewsVersion !== catalog.handLibraryVersion);
+  const barM = $derived(scaleBarMetres(frame.w));
+
+  const COLORS: Record<ReturnType<typeof roomGroup>, string> = {
+    live: '#f3e3b5',
+    kitchen: '#f6d7b0',
+    sleep: '#cfe3d4',
+    wet: '#cfdcf1',
+    circ: '#ece9e2',
+    store: '#e2dfe9'
+  };
+  const LEGEND: [ReturnType<typeof roomGroup>, string][] = [
+    ['live', 'Living rooms'],
+    ['kitchen', 'Kitchen'],
+    ['sleep', 'Bedrooms'],
+    ['wet', 'Bath/WC'],
+    ['circ', 'Hall/corridor'],
+    ['store', 'Storage rooms']
+  ];
+  const rectPath = (rs: [number, number, number, number][]) => rs.map(([x0, y0, x1, y1]) => `M${x0} ${-y0}H${x1}V${-y1}H${x0}Z`).join('');
+</script>
+
+{#snippet plan(p: CatalogPattern)}
+  {@const pv = p.preview!}
+  {@const vb = frameViewBox(previewBounds(pv), frame)}
+  <svg class="plan" viewBox="{vb.x} {vb.y} {vb.w} {vb.h}" role="img" aria-label={`${t('Example floor plan')} ${p.id}`}>
+    {#each pv.rooms as r, i (i)}
+      <path d={rectPath(r.rects)} fill={COLORS[roomGroup(r.type)]} />
+    {/each}
+    {#each pv.voids as v, i (i)}
+      <path d={rectPath([v])} fill="#d9dedc" />
+    {/each}
+    {#each pv.shafts as s, i (i)}
+      <path d={rectPath([s])} fill="#1d3b36" opacity="0.8" />
+    {/each}
+    {#each pv.rooms as r, i (i)}
+      <path d={rectPath(r.rects)} fill="none" stroke="#1d3b36" stroke-width="0.11" stroke-linejoin="miter" />
+    {/each}
+    <rect x="0" y={-pv.field.d} width={pv.field.w} height={pv.field.d} fill="none" stroke="#1d3b36" stroke-width="0.3" />
+    <g transform="translate({vb.x + vb.w * 0.04} {vb.y + vb.h * 0.95})">
+      <rect width={barM} height={vb.h * 0.02} fill="#1d3b36" />
+      <text x={barM + vb.w * 0.015} y={vb.h * 0.02} font-size={vb.h * 0.055} fill="#5c706c">{barM} m</text>
+    </g>
+  </svg>
+{/snippet}
+
+<div use:portal>
+<Modal bind:open title={t('Floor plan library')} description={t('Our own unit patterns of the floor plan generator – searchable, filtered by unit type and field kind.')} width="min(64rem, 96vw)">
+  {#if loading}
+    <div class="center"><Spinner /></div>
+  {:else if error}
+    <p class="err">{error}</p>
+  {:else if catalog}
+    <div class="bar">
+      <SearchInput bind:value={query} placeholder={t('Search patterns (e.g. Wohnküche, Laubengang, Z2-3Zi)')} label={t('Search patterns')} stretch />
+    </div>
+    <div class="chips" role="radiogroup" aria-label={t('Unit type')}>
+      <button role="radio" aria-checked={unitType === null} class:on={unitType === null} onclick={() => (unitType = null)}>{t('All')} <span class="n">{all.length}</span></button>
+      {#each UNIT_TYPES as u (u)}
+        <button role="radio" aria-checked={unitType === u} class:on={unitType === u} disabled={!counts[u]} onclick={() => (unitType = unitType === u ? null : u)}>{zi(u)} <span class="n">{counts[u] ?? 0}</span></button>
+      {/each}
+    </div>
+    <div class="chips" role="radiogroup" aria-label={t('Field kind')}>
+      <button role="radio" aria-checked={slotKind === null} class:on={slotKind === null} onclick={() => (slotKind = null)}>{t('All field kinds')}</button>
+      {#each KINDS as [k] (k)}
+        <button role="radio" aria-checked={slotKind === k} class:on={slotKind === k} onclick={() => (slotKind = slotKind === k ? null : k)}>{kindLabel(k)}</button>
+      {/each}
+      <label class="only"><input type="checkbox" bind:checked={onlyPreview} /> {t('only with example plan')} ({withPreview})</label>
+    </div>
+    <div class="legend" aria-hidden="true">
+      {#each LEGEND as [g, l] (g)}<span><i style:background={COLORS[g]}></i>{t(l)}</span>{/each}
+      <span class="muted">{t('All example plans in the same scale, rooms on wall axes.')}</span>
+    </div>
+    {#if stale}
+      <p class="warn">{t('Example plans are from library version {a}, the library is at {b} – regenerate the previews.', { a: catalog.previewsVersion ?? '–', b: catalog.handLibraryVersion })}</p>
+    {/if}
+
+    <p class="count">{t('{n} of {m} patterns', { n: list.length, m: all.length })} · <span class="mono">{catalog.handLibraryVersion}</span></p>
+    <ul class="grid">
+      {#each list as p (p.id)}
+        <li class="card">
+          <div class="fig" class:none={!p.preview}>
+            {#if p.preview}
+              {@render plan(p)}
+            {:else}
+              <div class="nofig">{t('No example plan')}</div>
+            {/if}
+          </div>
+          <div class="body">
+            <div class="head">
+              <span class="mono id">{p.id}</span>
+              <span class="tags">
+                {#each p.unitTypes as u (u)}<span class="tag">{zi(u)}</span>{/each}
+                {#each p.slotKinds as k (k)}<span class="tag soft">{kindLabel(k)}</span>{/each}
+              </span>
+            </div>
+            <p class="label">{p.label_de}</p>
+            {#if p.preview}
+              <p class="muted">{t('Example: field {w} × {d} m, {kind}', { w: formatNumber(p.preview.field.w, 2), d: formatNumber(p.preview.field.d, 2), kind: p.preview.field.label_de })} · {p.preview.rooms.length} {t('rooms')} · {formatNumber(p.preview.rooms.reduce((s, r) => s + roomArea(r.rects), 0), 0)} m²</p>
+            {/if}
+            <button class="more" type="button" aria-expanded={openId === p.id} onclick={() => (openId = openId === p.id ? null : p.id)}>{openId === p.id ? t('Less') : t('Details')}</button>
+            {#if openId === p.id}
+              <dl>
+                <dt>{t('Applies when')}</dt><dd class="mono">{p.requires || '–'}</dd>
+                {#if p.typologies.length}<dt>{t('Typologies')}</dt><dd>{p.typologies.join(', ')}</dd>{/if}
+                <dt>{t('Family')}</dt><dd class="mono">{p.family}</dd>
+                {#if p.kitchenVariants.length}<dt>{t('Kitchen variants')}</dt><dd>{p.kitchenVariants.map((k) => (k === 'kn' ? t('kitchen niche') : t('closed kitchen'))).join(', ')}</dd>{/if}
+                {#if p.freisitz}<dt>{t('Outdoor space')}</dt><dd>{t('Loggia')}</dd>{/if}
+                {#if p.source_de}<dt>{t('Source')}</dt><dd>{p.source_de}</dd>{/if}
+              </dl>
+            {/if}
+          </div>
+        </li>
+      {:else}
+        <li class="empty">{t('No pattern matches the filter.')}</li>
+      {/each}
+    </ul>
+  {/if}
+</Modal>
+</div>
+
+<style>
+  .center {
+    display: grid;
+    place-items: center;
+    padding: 40px;
+  }
+  .err,
+  .warn {
+    font-size: var(--ui-fs-2);
+    color: var(--ui-danger, #a33a3a);
+  }
+  .warn {
+    color: var(--ui-warn, #8a6d1f);
+  }
+  .bar {
+    margin-bottom: 8px;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 6px;
+  }
+  .chips button {
+    padding: 3px 9px;
+    border: 1px solid var(--ui-line);
+    border-radius: 999px;
+    background: var(--ui-surface);
+    font: inherit;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+    cursor: pointer;
+  }
+  .chips button.on {
+    border-color: var(--ui-select, var(--ui-accent-line));
+    background: var(--ui-accent-soft);
+    color: var(--ui-text);
+  }
+  .chips button:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .chips .n {
+    color: var(--ui-text-3, var(--ui-text-2));
+    font-variant-numeric: tabular-nums;
+  }
+  .only {
+    margin-left: auto;
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+    margin: 4px 0 6px;
+  }
+  .legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .legend i {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    border: 1px solid rgba(0, 0, 0, 0.15);
+  }
+  .count {
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+    margin: 6px 0;
+  }
+  .grid {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+    gap: 10px;
+  }
+  .card {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-r);
+    overflow: hidden;
+    background: var(--ui-surface);
+  }
+  .fig {
+    background: var(--ui-sunken);
+    aspect-ratio: 4 / 3;
+  }
+  .fig.none {
+    aspect-ratio: auto;
+    height: 52px;
+  }
+  .plan {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .nofig {
+    height: 100%;
+    display: grid;
+    place-items: center;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  .body {
+    padding: 8px 10px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .id {
+    font-weight: 600;
+    color: var(--ui-text);
+  }
+  .mono {
+    font-family: var(--font-family-mono);
+    font-size: var(--ui-fs-1);
+  }
+  .tags {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+  .tag {
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--ui-accent-soft);
+    color: var(--ui-accent-ink, var(--ui-text));
+    font-size: var(--ui-fs-1);
+  }
+  .tag.soft {
+    background: var(--ui-sunken);
+    color: var(--ui-text-2);
+  }
+  .label {
+    margin: 0;
+    font-size: var(--ui-fs-2);
+    color: var(--ui-text);
+    line-height: 1.35;
+  }
+  .muted {
+    margin: 0;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  .more {
+    align-self: flex-start;
+    border: 0;
+    background: none;
+    padding: 0;
+    font: inherit;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-accent-ink, var(--ui-accent));
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  dl {
+    margin: 2px 0 0;
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 2px 8px;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  dt {
+    font-weight: 600;
+    color: var(--ui-text);
+  }
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .empty {
+    grid-column: 1 / -1;
+    padding: 20px;
+    text-align: center;
+    color: var(--ui-text-2);
+    font-size: var(--ui-fs-2);
+  }
+</style>
