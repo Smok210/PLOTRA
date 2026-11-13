@@ -6,7 +6,7 @@
 import { PLAN } from './defaults.js';
 import { annotateTeilungFit, sectionRange } from './teilungCheck.js';
 import { add, dist, dot, mul, norm, perp, round, sub, type V } from './geometry.js';
-import { GENERIC_ID, UNIT_SIZES, type UnitType } from './typologies.js';
+import { GENERIC_ID, UNIT_SIZES, UNIT_TYPES, type UnitType } from './typologies.js';
 import { cornerFieldType, divideCorner, fieldViolations, type CornerGeom, type CRect } from './cornerDivision.js';
 import type { BlockPlanConfig, LineData, LineType, Mesh, MeshData, MeshProperties, MeshType } from './types.js';
 
@@ -576,6 +576,23 @@ function unitWallEdges(tiles: Piece[][]): { strip: Strip; ax: number; ay: number
 }
 
 /** Tiles minus half a separating wall on every side shared with another unit. */
+/**
+ * Hochstufung nach Fläche (gerade Abschnitte): Typ eines Felds, dessen Fläche über `UNIT_SIZES[t].max` liegt → kleinster
+ * größerer Typ, dessen Obergrenze die Fläche einschließt (nur aufwärts; Felder unter dem Band bleiben, die Variantenwahl
+ * meidet sie). Über dem größten Band bleibt der Typ.
+ */
+export function upgradeByArea(types: readonly UnitType[], pieces: readonly Piece[][]): UnitType[] {
+  return types.map((t, i) => {
+    const r = UNIT_SIZES[t];
+    const ps = pieces[i];
+    if (!r || !ps) return t;
+    const a = ps.reduce((sum, q) => sum + (q.x1 - q.x0) * (q.y1 - q.y0), 0);
+    if (a <= r.max + 1e-6) return t;
+    const larger = UNIT_TYPES.slice(UNIT_TYPES.indexOf(t) + 1).find((u) => a <= UNIT_SIZES[u].max + 1e-6);
+    return larger ?? t;
+  });
+}
+
 export function shrinkTiles(tilesIn: Piece[][], wall: number, cores: readonly Core[] = [], coreWall = 0): Piece[][] {
   const h = wall / 2;
   // A side that lies on a core only partly is split at the core's edges first – the part on the core gets the core
@@ -1306,7 +1323,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   const corner = generic ? null : layoutCorner(strips, shares, w, y0, y1, coreW, coreD, cfg.shaftWallThickness, !!input.startGable, !!input.endGable, skew);
   // Free-standing square-ish block (point house) → inner core with a pinwheel of four units
   const point = !generic && !corner && s0 && isPointBlock(strips.length, s0.len, w, input.startGable, input.endGable) ? layoutPoint(s0, y0, y1, coreW, coreD) : null;
-  const unitTypes: UnitType[] = point ? [0, 1, 2, 3].map((i) => input.units[i % input.units.length]) : corner ? corner.types : input.units;
+  let unitTypes: UnitType[] = point ? [0, 1, 2, 3].map((i) => input.units[i % input.units.length]) : corner ? corner.types : input.units;
   const layStraight = (ws?: typeof widthSpan): BlockLayout => layoutBlock(strips, shares, y0, y1, coreW, coreD, cfg.shaftWallThickness, input.startGable, input.endGable, laengs, ws);
   // Verbreiterte Endwohnung nur, wenn dadurch keine Wohnung aus dem Flächenband ihres Typs fällt – sonst die Teilung
   // nach Flächen (die Variantenwahl in building.ts meidet dann die nicht planbare Variante)
@@ -1320,6 +1337,11 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   if (!point && !corner?.layout && s0) {
     straight = layStraight(widthSpan);
     if (widthSpan && outOfBand(straight)) straight = layStraight(undefined);
+    // Typ nach Fläche auch im geraden Abschnitt (Nutzer 13.11.2026, wie die Eckteilung): ein Feld über der Obergrenze
+    // seines Typs wird auf den kleinsten größeren Typ gestuft, dessen Band die Fläche enthält. Gerade 14-m-Abschnitte
+    // ergaben sonst 3-Zi-Felder mit 87–89 m² (Band bis 84 m², Toleranz der Variantenwahl 7 %), die der Generator nur
+    // mit überzogenen Räumen füllen kann (Fall d-O-90-70x70-t14).
+    unitTypes = upgradeByArea(unitTypes, shrinkTiles(straight.tiles, cfg.unitSeparatingWallThickness, straight.cores, cfg.shaftWallThickness));
   }
   const raw = point ?? corner?.layout ?? straight ?? { cores: [], tiles: [] };
   // flipped: mirror across the centreline (y → −y), core on the other facade; corner layouts mirror by turn direction

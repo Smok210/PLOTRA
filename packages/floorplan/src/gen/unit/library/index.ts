@@ -10,6 +10,7 @@ import { kitchenVariants } from './kitchenVariants';
 import { EK_3ZI_MITTE_A, EK_3ZI_MITTE_B, EK_3ZI_SPALTE_A, PH_3ZI_ECK_A, PH_4ZI_ECK_A } from './punkt';
 import { PHASE_D_PATTERNS } from './vierzimmer';
 import { TIEFE_FELDER_PATTERNS } from './tiefeFelder';
+import { DREIZIMMER_TIEF_PATTERNS } from './dreizimmerTief';
 import {
   Z2_2ZI_DIELE_A,
   Z2_3ZI_DIELE_MZ_A,
@@ -30,7 +31,7 @@ export { buildDataPatterns, parseAcceptedFile, parseCandidatesFile, PatternDataE
 export { candidateReviewHash, guardrailViolations, SITE_SHARE_MAX, type PatternCandidate, type PatternCandidatesFile } from './dataSchemas';
 
 /** Version of the authored hand library (part of LIBRARY_VERSION). */
-export const HAND_LIBRARY_VERSION = 'lib-2026-11-13.1';
+export const HAND_LIBRARY_VERSION = 'lib-2026-11-13.2';
 
 /** Authored base patterns (kitchen as authored: 'k+e' beside Wohnen or Wohnküche 'k+e+w'). */
 const BASE: readonly UnitPattern[] = [
@@ -89,6 +90,9 @@ const BASE: readonly UnitPattern[] = [
   Z2_4ZI_TIEF_SCHMAL_A,
   // Prüfstand Ecksituationen 12.11.2026: schmale tiefe Felder der Eckteilung bei 13,5–14 m Gebäudetiefe (library/tiefeFelder.ts)
   ...TIEFE_FELDER_PATTERNS,
+  // Prüfstand Ecksituationen 13.11.2026: 3 Zi in den tiefen Feldern (12,5–13,6 m) der geraden Abschnitte bei 14 m Gebäudetiefe,
+  // durchgesteckt und als L-Feld am Längskern (library/dreizimmerTief.ts; per `requires` auf diese Felder begrenzt)
+  ...DREIZIMMER_TIEF_PATTERNS,
 ];
 
 const byId = (a: UnitPattern, b: UnitPattern) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);

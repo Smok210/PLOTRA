@@ -47,7 +47,7 @@ export const Z2_4ZI_TIEF_SCHMAL_A: UnitPattern = {
     split('MID', 'along', 'fixed', [['ENT', { min: 3.4, pref: 3.6, max: 4.4 }], ['FL', { min: 1.1, pref: 1.2, max: 1.8 }], ['WET', S.rest(1.8)]], 'Mittelzone: Diele (berührt beide Zimmer und die Wohnküche), Flur, Nasszeile', ['C-H1', 'C-H3', 'C-H8']),
     split('ENT', 'across', 'mirrorable', [['D', S.rest(1.5)], ['NP', { min: 1.5, pref: 1.6, max: 1.9 }]], 'Diele am Eingang, Dielenarm und WC an der Kernwand (Schacht)', ['C-H1', 'C-H9']),
     split('NP', 'along', 'fixed', [['WC', WC_W], ['DA', S.rest(1.0)]], 'WC an der Kernwand, Dielenarm zu Zimmer und Wohnküche', ['C-H9', 'C-H1']),
-    split('WET', 'across', 'fixed', [['BA', S.rest(1.8)], ['AB', { min: 1.0, pref: 1.1, max: 1.6 }]], 'Bad und Abstellraum am Flur (C-H8, B-09)', ['C-H8', 'B-09']),
+    split('WET', 'across', 'mirrorable', [['BA', S.rest(1.8)], ['AB', { min: 1.0, pref: 1.1, max: 1.6 }]], 'Bad und Abstellraum am Flur, der Abstellraum wahlweise am Flurende (EV-FLUR-STICH; C-H8, B-09)', ['C-H8', 'B-09']),
     room('D', 'DIELE', 'd', 'Diele am Eingang', ['C-H1']),
     room('DA', 'DIELE', 'd', 'Dielenarm zur Wohnküche (L-förmige Diele)', ['C-H1']),
     room('FL', 'FLUR', 'fl', 'Flur in der Mittelzone zu allen Zimmern', ['C-H3']),
