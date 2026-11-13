@@ -33,6 +33,7 @@
   import { setLeaveGuard } from '../lib/router';
   import { miscApi } from '../lib/api/endpoints';
   import { qk } from '../lib/query';
+  import { variantName } from '../lib/workspace/variants';
   import { uid, deepClone } from '../lib/util/math';
   import type { ContextBuildingNormalized, PlotraObject } from '../lib/types';
   import { t, tServer } from '../lib/i18n/index.svelte';
@@ -68,7 +69,7 @@
   let width = $state(typeof window !== 'undefined' ? window.innerWidth : 1280);
 
   $effect(() => {
-    if (ws.evaluation) document.title = `${ws.evaluation.name} · ${ws.project?.name ?? ''} · PLOTRA`;
+    if (ws.evaluation) document.title = `${variantName(ws.evaluation.name)} · ${ws.project?.name ?? ''} · PLOTRA`;
   });
 
   $effect(() => {
@@ -93,6 +94,8 @@
     joinProjectRoom(ws.projectId);
     offs.push(
       on('evaluationUpdated', (p) => {
+        // andere Varianten: Vorschaubilder und Vergleich neu laden
+        if (p?.evaluationId && p.evaluationId !== ws.evaluationId) void client.invalidateQueries({ queryKey: qk.evaluationOverview(ws.projectId) });
         if (p?.evaluationId !== ws.evaluationId) return;
         if (p.updatedBy && p.updatedBy === $user?._id) return;
         if (p.checksum && p.checksum === ws.evaluation?.checksum) return;

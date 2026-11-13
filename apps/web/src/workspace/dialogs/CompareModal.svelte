@@ -1,120 +1,325 @@
 <script lang="ts">
-  // Vollbild-Vergleich (clientseitig, ohne Request-Kosten): Spalten je Szenario mit „Reference“ für Deltas.
+  // Variantenvergleich (clientseitig, ohne Request-Kosten): Varianten nebeneinander mit Vorschaubild und Kennzahlen
+  // (BGF, NUF/Effizienz, GFZ/GRZ, Wohnungen und Mix, Stellplätze), Abweichungen zur Referenzvariante hervorgehoben.
+  // Daten: eine Übersicht aller Varianten (/evaluation/overview), die geöffnete Variante live aus dem Arbeitsbereich.
+  import { createQuery } from '@tanstack/svelte-query';
   import Modal from '../../components/ui/Modal.svelte';
-  import IconButton from '../../components/ui/IconButton.svelte';
   import Spinner from '../../components/ui/Spinner.svelte';
   import Icon from '../../components/ui/Icon.svelte';
+  import Toggle from '../../components/ui/Toggle.svelte';
   import MiniPlan from '../MiniPlan.svelte';
-  import StatTable from '../panels/StatTable.svelte';
   import { evaluationApi } from '../../lib/api/endpoints';
-  import { computeScenarioStatistics, statRows } from '../../lib/workspace/statistics';
+  import { qk } from '../../lib/query';
+  import { navigate } from '../../lib/router';
+  import { computeScenarioStatistics, type ScenarioStatistics } from '../../lib/workspace/statistics';
+  import { compareVariants, variantName, type CompareCell, type CompareRow, type VariantMetric } from '../../lib/workspace/variants';
   import { getWorkspace } from '../../lib/workspace/context';
+  import { formatNumber } from '../../lib/util/math';
   import type { Evaluation } from '../../lib/types';
   import { t } from '../../lib/i18n/index.svelte';
 
+  /** ids: zu vergleichende Varianten; leer = alle Varianten des Projekts */
   let { open = $bindable(), ids }: { open: boolean; ids: string[] } = $props();
   const ws = getWorkspace();
-  let evals = $state<Evaluation[]>([]);
-  let loading = $state(false);
+  const overview = createQuery({ queryKey: qk.evaluationOverview(ws.projectId), queryFn: () => evaluationApi.overview(ws.projectId), staleTime: 0 });
+
   let reference = $state<string | null>(null);
+  let onlyDiff = $state(false);
 
-  $effect(() => {
-    if (!open) return;
-    loading = true;
-    reference = ids[0] ?? null;
-    Promise.all(ids.map((id) => (id === ws.evaluationId && ws.evaluation ? Promise.resolve({ ...ws.evaluation, plotraObjects: ws.objects }) : evaluationApi.get(id))))
-      .then((l) => (evals = l))
-      .finally(() => (loading = false));
+  const evals = $derived.by(() => {
+    const all = (($overview.data as Evaluation[] | undefined) ?? []).map((e) =>
+      e._id === ws.evaluationId ? { ...e, name: ws.evaluation?.name ?? e.name, plotraObjects: ws.objects, config: ws.globalInputs } : e
+    );
+    return ids.length ? ids.map((id) => all.find((e) => e._id === id)).filter((e): e is Evaluation => !!e) : all;
   });
+  const columns = $derived(
+    evals.map((e) => ({
+      id: e._id,
+      e,
+      stats: (e._id === ws.evaluationId
+        ? ws.stats
+        : computeScenarioStatistics(e.plotraObjects ?? [], Number(e.config?.blockPlanConfig?.outerWallThickness ?? 0.5))) as ScenarioStatistics
+    }))
+  );
+  // Referenz: zuerst die geöffnete Variante (sonst die erste), danach die Wahl im Kopf
+  const refId = $derived(reference && columns.some((c) => c.id === reference) ? reference : (columns.find((c) => c.id === ws.evaluationId) ?? columns[0])?.id ?? null);
+  const rows = $derived(compareVariants(columns, refId));
+  const GROUPS: { key: VariantMetric['group']; label: string }[] = $derived([
+    { key: 'areas', label: t('Areas & efficiency') },
+    { key: 'ratios', label: t('Density') },
+    { key: 'units', label: t('Units & mix') },
+    { key: 'parking', label: t('Parking') }
+  ]);
+  const grouped = $derived(GROUPS.map((g) => ({ ...g, rows: rows.filter((r) => r.metric.group === g.key && (!onlyDiff || r.differs)) })).filter((g) => g.rows.length));
 
-  const columns = $derived(evals.map((e) => ({ e, rows: statRows(computeScenarioStatistics(e.plotraObjects ?? [])) })));
-  const refRows = $derived(columns.find((c) => c.e._id === reference)?.rows ?? null);
+  const fmt = (m: VariantMetric, v: number | undefined) => (v === undefined || !Number.isFinite(v) ? '–' : formatNumber(v, m.decimals));
+  const pct = (v: number) => `${formatNumber(v * 100, 0)} %`;
+  function deltaText(r: CompareRow, c: CompareCell): string {
+    if (c.delta === undefined || c.deviation === 'ref' || c.deviation === 'none') return '';
+    const zero = r.metric.share ? Math.abs(c.delta) < 0.005 : Math.abs(c.delta) < 0.5 * 10 ** -Math.max(0, r.metric.decimals);
+    if (zero) return r.metric.share ? t('{n} pp', { n: '±0' }) : '±0';
+    if (r.metric.share) return t('{n} pp', { n: `${c.delta > 0 ? '+' : '−'}${formatNumber(Math.abs(c.delta) * 100, 0)}` });
+    return `${c.delta > 0 ? '+' : '−'}${formatNumber(Math.abs(c.delta), r.metric.decimals)}`;
+  }
+  const countOf = (id: string, type: string) => columns.find((c) => c.id === id)?.stats.quantities.unitsByType[type] ?? 0;
+
+  function openVariant(id: string) {
+    open = false;
+    if (id !== ws.evaluationId) navigate(`/project/${ws.projectId}/scenario/${id}`);
+  }
 </script>
 
-<Modal bind:open variant="fullscreen" width="min(92vw, {Math.max(2, ids.length) * 37 + 2}rem)" padded={false}>
+<Modal bind:open variant="fullscreen" width="min(94vw, {12 + Math.max(2, columns.length) * 15}rem)" padded={false}>
   <div class="compare-modal">
-    {#if loading}
+    <header class="top">
+      <h2>{t('Scenario comparison')}</h2>
+      <p class="hint">{t('Deviations of more than 5 % (unit mix: 5 percentage points) from the reference are highlighted.')}</p>
+      <span class="spacer"></span>
+      <Toggle checked={onlyDiff} label={t('Only differences')} onchange={(v) => (onlyDiff = v)} />
+    </header>
+    {#if $overview.isPending}
       <div class="center"><Spinner /></div>
+    {:else if columns.length < 2}
+      <p class="center empty">{t('Create at least a second scenario to compare.')}</p>
     {:else}
-      <div class="cols" style:grid-template-columns="repeat({columns.length}, minmax(17rem, 1fr))">
-        {#each columns as c (c.e._id)}
-          <section class="scenario" class:pinned={reference === c.e._id} class:shows-difference={reference !== c.e._id}>
-            <header>
-              <a href="/project/{ws.projectId}/scenario/{c.e._id}" onclick={() => (open = false)} class="title">{c.e.name} <Icon name="arrow-up-right" size={14} /></a>
-              <button class="ref" class:on={reference === c.e._id} aria-pressed={reference === c.e._id} onclick={() => (reference = c.e._id)}>{t('Reference')}</button>
-            </header>
-            <div class="img"><MiniPlan objects={c.e.plotraObjects ?? []} label={t('Plan of {name}', { name: c.e.name })} /></div>
-            <StatTable title={t('Areas')} info={t('Differences are shown relative to the reference scenario.')} rows={c.rows.areas} reference={reference === c.e._id ? null : refRows?.areas} />
-            <StatTable title={t('Ratios')} rows={c.rows.ratios} reference={reference === c.e._id ? null : refRows?.ratios} />
-            <StatTable title={t('Quantities')} rows={c.rows.quantities} reference={reference === c.e._id ? null : refRows?.quantities} />
-          </section>
-        {/each}
+      <div class="scroll hk-scroll">
+        <table style:--cols={columns.length}>
+          <thead>
+            <tr>
+              <th class="corner" scope="col"></th>
+              {#each columns as c (c.id)}
+                <th scope="col" class="variant" class:ref={c.id === refId}>
+                  <button class="thumb" onclick={() => openVariant(c.id)} aria-label={t('Open scenario')}>
+                    <MiniPlan objects={c.e.plotraObjects ?? []} label={t('Plan of {name}', { name: variantName(c.e.name) })} />
+                  </button>
+                  <div class="title-row">
+                    <button class="title" onclick={() => openVariant(c.id)} title={t('Open scenario')}>
+                      <span class="name">{variantName(c.e.name)}</span>
+                      <Icon name="arrow-up-right" size={13} />
+                    </button>
+                  </div>
+                  <div class="badges">
+                    {#if c.id === ws.evaluationId}<span class="badge">{t('Open now')}</span>{/if}
+                    <button class="ref-btn" class:on={c.id === refId} aria-pressed={c.id === refId} onclick={() => (reference = c.id)}>{t('Reference')}</button>
+                  </div>
+                </th>
+              {/each}
+            </tr>
+          </thead>
+          {#each grouped as g (g.key)}
+            <tbody>
+              <tr class="group"><th scope="rowgroup" colspan={columns.length + 1}>{g.label}</th></tr>
+              {#each g.rows as r (r.metric.key)}
+                <tr class:differs={r.differs}>
+                  <th scope="row" class="rl" class:indent={r.metric.indent}>{t(r.metric.label)}</th>
+                  {#each r.cells as c (c.id)}
+                    <td class="cell {c.deviation}" title={c.deviation === 'up' ? t('higher than the reference') : c.deviation === 'down' ? t('lower than the reference') : undefined}>
+                      <span class="v hk-num">
+                        {#if r.metric.share}{formatNumber(countOf(c.id, r.metric.label), 0)} <span class="share">· {c.value === undefined ? '–' : pct(c.value)}</span>
+                        {:else}{fmt(r.metric, c.value)}{/if}
+                      </span>
+                      {#if deltaText(r, c)}<span class="d hk-num">{deltaText(r, c)}</span>{/if}
+                    </td>
+                  {/each}
+                </tr>
+              {/each}
+            </tbody>
+          {/each}
+        </table>
       </div>
     {/if}
-    <div class="close"><IconButton icon="x" label={t('Close comparison')} onclick={() => (open = false)} /></div>
   </div>
 </Modal>
 
 <style>
   .compare-modal {
-    position: relative;
+    display: flex;
+    flex-direction: column;
+    max-height: 92vh;
+  }
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px 12px 20px;
+    border-bottom: 1px solid var(--ui-line);
+    flex-wrap: wrap;
+  }
+  h2 {
+    font-size: var(--ui-fs-4);
+    font-weight: 600;
+    color: var(--ui-text);
+    margin: 0;
+  }
+  .hint {
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-3);
+    margin: 0;
+  }
+  .spacer {
+    flex: 1;
   }
   .center {
     padding: 4rem;
     display: flex;
     justify-content: center;
   }
-  .cols {
-    display: grid;
-    overflow-x: auto;
+  .empty {
+    color: var(--ui-text-2);
+    font-size: var(--ui-fs-2);
   }
-  .scenario {
-    padding: 1.25rem 1.5rem;
-    border-right: 1px solid var(--grey-200);
-    min-width: 0;
+  .scroll {
+    overflow: auto;
+    min-height: 0;
   }
-  .scenario:last-child {
-    border-right: none;
+  table {
+    border-collapse: separate;
+    border-spacing: 0;
+    width: 100%;
+    font-size: var(--ui-fs-2);
   }
-  header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    height: var(--compare-header-height, 3rem);
-    gap: 0.5rem;
-    padding-right: 2rem;
+  th,
+  td {
+    /* globale Klassen (z. B. Block-Darstellung) dürfen die Tabellenzellen nicht umbauen */
+    display: table-cell;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--ui-line);
   }
-  .scenario:not(:last-child) header {
-    padding-right: 0;
+  thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--ui-surface);
+    vertical-align: top;
+    padding-top: 14px;
+  }
+  .corner,
+  .rl {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--ui-surface);
+    text-align: left;
+    font-weight: 500;
+    color: var(--ui-text-2);
+    white-space: nowrap;
+    min-width: 11rem;
+  }
+  .corner {
+    z-index: 3;
+  }
+  .rl.indent {
+    padding-left: 26px;
+    font-weight: 400;
+  }
+  .variant {
+    min-width: 13rem;
+    text-align: left;
+    border-left: 1px solid var(--ui-line);
+  }
+  .variant.ref {
+    box-shadow: inset 0 3px 0 var(--ui-accent);
+  }
+  .thumb {
+    display: block;
+    width: 100%;
+    max-width: 12rem;
+    border-radius: var(--ui-r-sm);
+  }
+  .thumb:hover :global(.mini) {
+    outline: 2px solid var(--ui-accent-line);
+  }
+  .title-row {
+    margin-top: 8px;
   }
   .title {
-    font-size: var(--fs-lg);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    font-size: var(--ui-fs-3);
     font-weight: 600;
-    color: var(--grey-700);
-    text-decoration: none;
+    color: var(--ui-text);
+  }
+  .title .name {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .ref {
-    font-size: var(--fs-2xs);
-    border: 1px solid var(--grey-200);
-    border-radius: var(--radius-sm);
-    padding: 3px 8px;
-    flex-shrink: 0;
+  .badges {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin-top: 6px;
   }
-  .ref.on {
-    background: var(--green-600);
-    color: var(--green-50);
-    border-color: var(--green-600);
+  .badge {
+    font-size: var(--ui-fs-1);
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--ui-sunken);
+    color: var(--ui-text-2);
   }
-  .img {
-    margin: 0.5rem 0 1rem;
-    max-width: 22rem;
+  .ref-btn {
+    font-size: var(--ui-fs-1);
+    border: 1px solid var(--ui-line-strong);
+    border-radius: var(--ui-r-sm);
+    padding: 2px 8px;
+    color: var(--ui-text-2);
   }
-  .close {
-    position: absolute;
-    right: 0.75rem;
-    top: 0.75rem;
+  .ref-btn.on {
+    background: var(--ui-accent);
+    border-color: var(--ui-accent);
+    color: var(--ui-surface);
+  }
+  .group th {
+    text-align: left;
+    font-size: var(--ui-fs-1);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ui-text-3);
+    background: var(--ui-sunken);
+    position: sticky;
+    left: 0;
+  }
+  .cell {
+    border-left: 1px solid var(--ui-line);
+    text-align: right;
+    white-space: nowrap;
+  }
+  .cell.ref .v {
+    color: var(--ui-accent-ink);
+    font-weight: 600;
+  }
+  .v {
+    color: var(--ui-text);
+  }
+  .share {
+    color: var(--ui-text-3);
+  }
+  .d {
+    display: block;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-3);
+  }
+  /* deutliche Abweichung: Wert fett, Zelle getönt (höher = Akzent, niedriger = Warnton); keine Wertung gut/schlecht */
+  .cell.up {
+    background: var(--ui-accent-soft);
+  }
+  .cell.up .v,
+  .cell.down .v {
+    font-weight: 600;
+  }
+  .cell.up .d {
+    color: var(--ui-accent-ink);
+  }
+  .cell.down {
+    background: var(--ui-warn-soft);
+  }
+  .cell.down .d {
+    color: var(--ui-warn);
+  }
+  tr.differs .rl {
+    color: var(--ui-text);
   }
 </style>

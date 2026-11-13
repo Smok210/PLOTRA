@@ -92,7 +92,11 @@ export const evaluationApi = {
     body: { plotraObjects: PlotraObject[]; globalInputs: GlobalInputs; duplicate?: boolean; expectedChecksum?: string; statistics?: unknown }
   ) => http.patch<Evaluation>(`/evaluation/${id}`, body, { timeout: TIMEOUT.long }),
   rename: (evaluationId: string, name: string) => http.patch<Evaluation>('/evaluation', { evaluationId, updates: { name } }),
-  create: (projectId: string, name?: string) => http.post<Evaluation>('/evaluation/new', { projectId, ...(name ? { name } : {}) }),
+  /** alle Varianten eines Projekts mit Objekten (Vorschaubilder, Vergleich) */
+  overview: (projectId: string) => http.get<Evaluation[]>(`/evaluation/overview/${projectId}`, { timeout: TIMEOUT.long }),
+  /** neue Variante; mit fromEvaluationId übernimmt sie Grundstück und generative Zonen der Ausgangsvariante */
+  create: (projectId: string, opts: { fromEvaluationId?: string } = {}) =>
+    http.post<Evaluation>('/evaluation/new', { projectId, ...(opts.fromEvaluationId ? { fromEvaluationId: opts.fromEvaluationId } : {}) }),
   remove: (id: string) => http.del(`/evaluation/${id}`),
   removeMany: (projectId: string, evaluationIds: string[]) => http.del(`/evaluation/list/${projectId}`, { evaluationIds }),
   downloadExcel: (id: string) => http.get<Blob>(`/evaluation/download-excel/${id}`, { responseType: 'blob', timeout: TIMEOUT.long }),

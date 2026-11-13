@@ -1,0 +1,20 @@
+{
+  "Scenario {n}": "Scenariusz {n}",
+  "(copy)": "(kopia)",
+  "New scenario": "Nowy scenariusz",
+  "New scenario with the same site and generative zones – for comparable results": "Nowy scenariusz z tą samą działką i tymi samymi strefami generatywnymi – dla porównywalnych wyników",
+  "Compare all scenarios": "Porównaj wszystkie scenariusze",
+  "Compare selected scenarios": "Porównaj wybrane scenariusze",
+  "Scenario comparison": "Porównanie scenariuszy",
+  "Deviations of more than 5 % (unit mix: 5 percentage points) from the reference are highlighted.": "Odchylenia powyżej 5 % (struktura mieszkań: 5 punktów procentowych) od odniesienia są wyróżnione.",
+  "Only differences": "Tylko różnice",
+  "Open scenario": "Otwórz scenariusz",
+  "Open now": "Otwarty",
+  "Units & mix": "Mieszkania i struktura",
+  "Areas & efficiency": "Powierzchnie i efektywność",
+  "Density": "Gęstość",
+  "Create at least a second scenario to compare.": "Utwórz co najmniej drugi scenariusz, aby porównać.",
+  "higher than the reference": "wyżej niż odniesienie",
+  "lower than the reference": "niżej niż odniesienie",
+  "{n} pp": "{n} pp"
+}

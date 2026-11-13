@@ -32,16 +32,17 @@
 
   type Sub = 'objects' | 'layers' | 'generator' | 'plans' | 'figures' | 'sun' | 'scenarios' | 'render';
   const SUBS = $derived<Record<Step, { key: Sub; icon: string; label: string }[]>>({
+    // Varianten im ersten Schritt (2026-11-13): weitere Variante auf demselben Grundstück anlegen, bevor entworfen wird
     site: [
       { key: 'objects', icon: 'list', label: t('Objects') },
-      { key: 'layers', icon: 'layers', label: t('Map layers') }
+      { key: 'layers', icon: 'layers', label: t('Map layers') },
+      { key: 'scenarios', icon: 'scenarios', label: t('Scenarios') }
     ],
     design: [{ key: 'generator', icon: 'zone-gen', label: t('Generator') }],
     plans: [{ key: 'plans', icon: 'step-plans', label: t('Floor plans') }],
     review: [
       { key: 'figures', icon: 'chart', label: t('Key figures') },
       { key: 'sun', icon: 'sun', label: t('Sun & Shadow') },
-      { key: 'scenarios', icon: 'scenarios', label: t('Scenarios') },
       { key: 'render', icon: 'sparkles', label: t('AI render') }
     ]
   });
@@ -74,6 +75,8 @@
     {#if ws.step === 'site' && !ws.readOnly}
       <IconButton size="small" icon="image" label={t('Upload reference')} onclick={() => (ws.uploadOpen = true)} />
     {:else if ws.step === 'review'}
+      <!-- Vergleich aller Varianten (leere Auswahl = alle); angelegt werden Varianten im ersten Schritt -->
+      <IconButton size="small" icon="step-compare" label={t('Compare all scenarios')} onclick={() => onCompare([])} />
       <IconButton size="small" icon="layout" label={t('Presentation sheets')} onclick={onLayouts} />
       <IconButton size="small" icon="download" label={t('Export')} onclick={onExport} />
       {#if !ws.readOnly}<IconButton size="small" icon="share" label={t('Share project')} onclick={onShare} />{/if}

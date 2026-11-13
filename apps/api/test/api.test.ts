@@ -405,6 +405,40 @@ describe('evaluations', () => {
     expect(list.body).toHaveLength(before + 1);
   });
 
+  it('weitere Variante übernimmt Grundstück und generative Zonen, Übersicht liefert alle Varianten mit Objekten', async () => {
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { projectId, evaluation } = await demoScenario(token);
+    const zone = evaluation.plotraObjects.find((o: any) => o.type === 'zone' && o.properties.type === 'generative-zone');
+    expect(zone).toBeTruthy();
+    const building = { id: 'b-variant-test', type: 'building', footprint: { type: 'polygon', polygon: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }] }, transformation: { position: { x: 0, y: 0, z: 0 }, rotation: 0 }, detailing: { type: 'volume', height: 9, functionId: 'f' }, properties: { isLocked: false, isVisible: true } };
+    const site = { ...zone, id: 'site-variant-test', properties: { ...zone.properties, type: 'site-boundary', name: 'Grundstück' } };
+    const objects = [...evaluation.plotraObjects, building, site];
+    const saved = await request(app).patch(`/api/evaluation/${evaluation._id}`).set(bearer(token)).send({ plotraObjects: objects, globalInputs: evaluation.config }).expect(200);
+    expect(saved.body._id).toBe(evaluation._id);
+
+    const created = await request(app).post('/api/evaluation/new').set(bearer(token)).send({ projectId, fromEvaluationId: evaluation._id }).expect(200);
+    const types = created.body.plotraObjects.map((o: any) => `${o.type}:${o.properties.type ?? ''}`).sort();
+    expect(types).toEqual(['zone:generative-zone', 'zone:site-boundary']);
+    expect(created.body.plotraObjects.find((o: any) => o.properties.type === 'generative-zone').id).toBe(zone.id);
+    expect(created.body.config).toEqual(evaluation.config);
+    expect(created.body.name).toMatch(/^Scenario \d+$/);
+
+    // Ausgangsvariante aus einem fremden Projekt → 404
+    const other = await signupAndLogin();
+    const p2 = await request(app).post('/api/project').set(bearer(other.token)).send({ createProject: { contextBounds: [13.73, 51.06, 13.74, 51.07] } }).expect(200);
+    await request(app).post('/api/evaluation/new').set(bearer(other.token)).send({ projectId: p2.body._id, fromEvaluationId: evaluation._id }).expect(404);
+
+    const overview = await request(app).get(`/api/evaluation/overview/${projectId}`).set(bearer(token)).expect(200);
+    const list = await request(app).get(`/api/evaluation/list/${projectId}`).set(bearer(token)).expect(200);
+    expect(overview.body.map((e: any) => e._id)).toEqual(list.body.map((e: any) => e._id));
+    expect(overview.body.every((e: any) => Array.isArray(e.plotraObjects))).toBe(true);
+    expect(overview.body.find((e: any) => e._id === evaluation._id).plotraObjects).toHaveLength(objects.length);
+    await request(app).get(`/api/evaluation/overview/${p2.body._id}`).set(bearer(token)).expect(404);
+    // Demo-Variante für die folgenden Tests zurücksetzen, neue Variante wieder löschen
+    await request(app).patch(`/api/evaluation/${evaluation._id}`).set(bearer(token)).send({ plotraObjects: evaluation.plotraObjects, globalInputs: evaluation.config }).expect(200);
+    await request(app).delete(`/api/evaluation/${created.body._id}`).set(bearer(token)).expect(200);
+  });
+
   it('rename via PATCH /evaluation, 400 on empty name', async () => {
     const { token } = await loginAs(DEMO_EMAIL);
     const { evaluation } = await demoScenario(token);

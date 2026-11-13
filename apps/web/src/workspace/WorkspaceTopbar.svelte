@@ -10,6 +10,7 @@
   import { getWorkspace } from '../lib/workspace/context';
   import { tooltip } from '../lib/actions/tooltip';
   import { t } from '../lib/i18n/index.svelte';
+  import { variantName } from '../lib/workspace/variants';
 
   interface Props {
     onShare: () => void;
@@ -24,7 +25,7 @@
 
   function startEdit() {
     if (ws.readOnly) return;
-    draft = ws.evaluation?.name ?? '';
+    draft = variantName(ws.evaluation?.name);
     editing = true;
     queueMicrotask(() => {
       input?.focus();
@@ -34,6 +35,8 @@
   async function save() {
     if (!editing) return;
     editing = false;
+    // unveränderter Anzeigename (z. B. übersetztes „Variante 2“) → gespeicherten Standardnamen behalten
+    if (draft.trim() === variantName(ws.evaluation?.name)) return;
     await ws.rename(draft);
   }
 
@@ -83,7 +86,7 @@
           ondblclick={startEdit}
           onclick={(e) => e.detail === 0 && startEdit()}
           use:tooltip={{ text: t('Double-click to rename'), placement: 'bottom' }}
-          aria-label={t('Scenario {name} – double-click to rename', { name: ws.evaluation?.name ?? '' })}>{ws.evaluation?.name ?? ''}</button
+          aria-label={t('Scenario {name} – double-click to rename', { name: variantName(ws.evaluation?.name) })}>{variantName(ws.evaluation?.name)}</button
         >
       {/if}
       {#if ws.readOnly}<Badge tone="grey">{t('View only')}</Badge>{:else}

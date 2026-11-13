@@ -12,6 +12,7 @@
   import { notify, openUpgrade } from '../../lib/stores/ui';
   import { evaluationApi } from '../../lib/api/endpoints';
   import { t, tServer } from '../../lib/i18n/index.svelte';
+  import { variantName } from '../../lib/workspace/variants';
   import { downloadBlob, downloadDataUrl, exportOBJ, safeName, statisticsCSV } from '../../lib/scene/exporters';
   import { sitePlanModel, sitePlanSVG } from '../../lib/workspace/sitePlan';
   import { floorPlanDXF, sitePlanDXF } from '../../lib/export/dxf';
@@ -117,7 +118,7 @@
       return;
     }
     const view = ws.view;
-    const base = safeName(`${ws.project?.name ?? 'project'}-${ws.evaluation?.name ?? 'scenario'}`);
+    const base = safeName(`${ws.project?.name ?? 'project'}-${variantName(ws.evaluation?.name) || 'scenario'}`);
     busy = true;
     try {
       if (format === 'png') {
@@ -145,7 +146,7 @@
           downloadBlob(await evaluationApi.downloadExcel(ws.evaluationId), `${base}.xlsx`);
         } catch {
           // Fallback ohne XLSX-Bibliothek: CSV (öffnet in Excel)
-          downloadBlob(text(statisticsCSV(ws.evaluation?.name ?? 'Scenario', ws.stats), 'text/csv;charset=utf-8'), `${base}.csv`);
+          downloadBlob(text(statisticsCSV(variantName(ws.evaluation?.name) || t('Scenario'), ws.stats), 'text/csv;charset=utf-8'), `${base}.csv`);
         }
       } else if (format === 'pdf') {
         const image = view?.capturePNG(1600, 1000);

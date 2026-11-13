@@ -13,6 +13,7 @@
   import { authStatus, user } from '../lib/stores/session';
   import { storage } from '../lib/stores/ui';
   import { t } from '../lib/i18n/index.svelte';
+  import { variantName } from '../lib/workspace/variants';
 
   const token = $query.get('token') ?? '';
   let ws = $state<WorkspaceStore | null>(null);
@@ -82,10 +83,10 @@
             ariaLabel={t('Scenario')}
             bind:value={evalId}
             onchange={(v) => v && loadEval(v)}
-            options={evaluations.map((e) => ({ value: e._id, label: e.name }))}
+            options={evaluations.map((e) => ({ value: e._id, label: variantName(e.name) }))}
           />
         {:else}
-          <span class="muted">{ws?.evaluation?.name}</span>
+          <span class="muted">{variantName(ws?.evaluation?.name)}</span>
         {/if}
         <Badge tone="grey">{t('View only')}</Badge>
         <span class="spacer"></span>

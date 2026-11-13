@@ -1,5 +1,7 @@
 <script lang="ts">
-  // Szenarien: Liste (Mini-Grundriss, GFA/NIA/Units), New, Copy, Sortierung, Mehrfachauswahl → Compare / Löschen, Favorit.
+  // Varianten (intern: evaluations/scenarios), im ersten Ablauf-Schritt: Liste mit Vorschaubild (Mini-Grundriss) und BGF/NUF/WE
+  // für jede Variante, „Weitere Variante“ (übernimmt Grundstück und generative Zonen), Kopie, Sortierung,
+  // Vergleich (alle oder Auswahl), Mehrfachauswahl → Löschen, Favorit.
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
   import PanelHeader from './PanelHeader.svelte';
   import Button from '../../components/ui/Button.svelte';
@@ -14,19 +16,25 @@
   import { navigate } from '../../lib/router';
   import { notify } from '../../lib/stores/ui';
   import { formatNumber } from '../../lib/util/math';
+  import { computeScenarioStatistics } from '../../lib/workspace/statistics';
+  import { variantName } from '../../lib/workspace/variants';
   import { tooltip } from '../../lib/actions/tooltip';
-  import type { Evaluation } from '../../lib/types';
+  import type { Evaluation, PlotraObject } from '../../lib/types';
   import { t, tServer } from '../../lib/i18n/index.svelte';
 
   let { onCompare }: { onCompare: (ids: string[]) => void } = $props();
   const ws = getWorkspace();
   const client = useQueryClient();
-  const list = createQuery({ queryKey: qk.evaluations(ws.projectId), queryFn: () => evaluationApi.list(ws.projectId) });
+  // Übersicht mit Objekten aller Varianten: Vorschaubild und Kennzahlen auch für die nicht geöffneten
+  // (die Liste /evaluation/list liefert keine Objekte, img_url wird nie gesetzt → vorher nur die aktive mit Bild).
+  // staleTime 0: nach dem Wechsel der Variante den zuletzt bearbeiteten Stand der vorigen neu holen.
+  const list = createQuery({ queryKey: qk.evaluationOverview(ws.projectId), queryFn: () => evaluationApi.overview(ws.projectId), staleTime: 0 });
 
   let sort = $state<'name' | 'createdAt' | 'updatedAt'>('name');
   let asc = $state(true);
   let selected = $state<string[]>([]);
   let copying = $state(false);
+  let creating = $state(false);
   let confirmDelete = $state(false);
 
   const items = $derived.by(() => {
@@ -36,16 +44,39 @@
     return l;
   });
 
+  /** Objekte je Variante: die geöffnete live aus dem Arbeitsbereich, die übrigen aus der Übersicht */
+  const objectsOf = (e: Evaluation): PlotraObject[] | undefined => (e._id === ws.evaluationId ? ws.objects : e.plotraObjects);
+  // Kennzahlen wie im Vergleich und im Kennzahlen-Panel aus der Geometrie (gespeicherte Statistik nur als Rückfall)
+  const computed = $derived(
+    new Map(
+      items
+        .filter((e) => e._id !== ws.evaluationId && Array.isArray(e.plotraObjects))
+        .map((e) => [e._id, computeScenarioStatistics(e.plotraObjects, Number(e.config?.blockPlanConfig?.outerWallThickness ?? 0.5))])
+    )
+  );
+
   function stat(e: Evaluation, name: string): number | undefined {
-    if (e._id === ws.evaluationId) {
-      if (name === 'GFA') return ws.stats.areas.grossFloorArea;
-      if (name === 'NIA') return ws.stats.areas.netInternalArea;
-      if (name === 'NUMBER_OF_APTS') return ws.stats.quantities.numberOfUnits;
+    const live = e._id === ws.evaluationId ? ws.stats : computed.get(e._id);
+    if (live) {
+      if (name === 'GFA') return live.areas.grossFloorArea;
+      if (name === 'NIA') return live.areas.netInternalArea;
+      if (name === 'NUMBER_OF_APTS') return live.quantities.numberOfUnits;
     }
     const s = e.statistics as any;
     if (Array.isArray(s)) return s.find((x: any) => x.name === name)?.value;
     if (s?.areas) return name === 'GFA' ? s.areas.grossFloorArea : name === 'NIA' ? s.areas.netInternalArea : s.quantities?.numberOfUnits;
     return undefined;
+  }
+
+  async function createVariant() {
+    creating = true;
+    const res = await ws.createVariant();
+    creating = false;
+    if (res?._id) {
+      await client.invalidateQueries({ queryKey: qk.evaluations(ws.projectId) });
+      notify.success(t('{name} created', { name: variantName(res.name) }));
+      navigate(`/project/${ws.projectId}/scenario/${res._id}`);
+    }
   }
 
   async function copy() {
@@ -54,7 +85,7 @@
     copying = false;
     if (res?._id) {
       await client.invalidateQueries({ queryKey: qk.evaluations(ws.projectId) });
-      notify.success(t('{name} created', { name: res.name }));
+      notify.success(t('{name} created', { name: variantName(res.name) }));
       navigate(`/project/${ws.projectId}/scenario/${res._id}`);
     }
   }
@@ -93,11 +124,18 @@
 <PanelHeader title={t('Scenarios')} />
 <div class="scenario-list-controls">
   <div class="actions">
-    <Button variant="primary" size="small" icon="plus" stretch disabled={ws.readOnly} onclick={() => navigate(`/project/${ws.projectId}/new`)}>{t('New')}</Button>
+    <span class="grow wide" use:tooltip={t('New scenario with the same site and generative zones – for comparable results')}>
+      <Button variant="primary" size="small" icon="plus" stretch loading={creating} disabled={ws.readOnly} onclick={createVariant}>{t('New scenario')}</Button>
+    </span>
     <span class="grow" use:tooltip={t('Create copy of current scenario')}>
       <Button size="small" icon="copy" stretch loading={copying} disabled={ws.readOnly} onclick={copy}>{t('Copy')}</Button>
     </span>
   </div>
+  <span class="grow" use:tooltip={items.length < 2 ? t('Create at least a second scenario to compare.') : selected.length >= 2 ? t('Compare selected scenarios') : t('Compare all scenarios')}>
+    <Button size="small" icon="step-compare" stretch disabled={items.length < 2} onclick={() => onCompare(selected.length >= 2 ? selected : items.map((e) => e._id))}>
+      {selected.length >= 2 ? t('Compare selected scenarios') : t('Compare all scenarios')}
+    </Button>
+  </span>
   <div class="sort-row">
     <Select
       size="small"
@@ -133,20 +171,19 @@
       <li class="scenario-card" class:active={e._id === ws.evaluationId} class:highlighted={selected.includes(e._id)}>
         <div class="select-chip">
           <Checkbox
-            ariaLabel={t('Select {name}', { name: e.name })}
+            ariaLabel={t('Select {name}', { name: variantName(e.name) })}
             checked={selected.includes(e._id)}
             onchange={(v) => (selected = v ? [...selected, e._id] : selected.filter((x) => x !== e._id))}
           />
         </div>
         <button class="body" onclick={() => open(e)} aria-current={e._id === ws.evaluationId ? 'true' : undefined}>
           <span class="thumb">
-            {#if e._id === ws.evaluationId}<MiniPlan objects={ws.objects} label={t('Plan of {name}', { name: e.name })} />
-            {:else if e.plotraObjects}<MiniPlan objects={e.plotraObjects} label={t('Plan of {name}', { name: e.name })} />
+            {#if objectsOf(e)}<MiniPlan objects={objectsOf(e) ?? []} label={t('Plan of {name}', { name: variantName(e.name) })} />
             {:else if e.imgUrl && e.imgUrl !== 'no-thumbnail'}<img src={e.imgUrl} alt="" />
             {:else}<span class="ph"></span>{/if}
           </span>
           <span class="info">
-            <strong class="name">{e._id === ws.evaluationId ? (ws.evaluation?.name ?? e.name) : e.name}</strong>
+            <strong class="name">{variantName(e._id === ws.evaluationId ? (ws.evaluation?.name ?? e.name) : e.name)}</strong>
             <span class="param-grid">
               <span>{t('GFA')}</span><span>{formatNumber(stat(e, 'GFA') ?? 0, -1)}</span>
               <span>{t('NIA')}</span><span>{formatNumber(stat(e, 'NIA') ?? 0, -1)}</span>
@@ -186,6 +223,9 @@
   .grow {
     flex: 1;
     display: flex;
+  }
+  .grow.wide {
+    flex: 1.6;
   }
   .selection-toolbar {
     display: flex;

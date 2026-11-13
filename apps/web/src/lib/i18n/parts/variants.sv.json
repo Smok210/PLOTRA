@@ -1,0 +1,20 @@
+{
+  "Scenario {n}": "Scenario {n}",
+  "(copy)": "(kopia)",
+  "New scenario": "Nytt scenario",
+  "New scenario with the same site and generative zones – for comparable results": "Nytt scenario med samma tomt och samma generativa zoner – för jämförbara resultat",
+  "Compare all scenarios": "Jämför alla scenarier",
+  "Compare selected scenarios": "Jämför valda scenarier",
+  "Scenario comparison": "Scenariojämförelse",
+  "Deviations of more than 5 % (unit mix: 5 percentage points) from the reference are highlighted.": "Avvikelser på mer än 5 % (lägenhetsmix: 5 procentenheter) från referensen markeras.",
+  "Only differences": "Endast skillnader",
+  "Open scenario": "Öppna scenario",
+  "Open now": "Öppen",
+  "Units & mix": "Lägenheter och mix",
+  "Areas & efficiency": "Ytor och effektivitet",
+  "Density": "Täthet",
+  "Create at least a second scenario to compare.": "Skapa minst ett andra scenario för att jämföra.",
+  "higher than the reference": "högre än referensen",
+  "lower than the reference": "lägre än referensen",
+  "{n} pp": "{n} p.e."
+}
