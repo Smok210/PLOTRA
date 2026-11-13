@@ -3,6 +3,7 @@
   import type { PlotraObject } from '../lib/types';
   import { footprintPolygon, transformPoints } from '../lib/util/geo';
   import { t } from '../lib/i18n/index.svelte';
+  import { mergedBuildings, multiPolygonPath } from '../lib/workspace/miniPlanShapes';
 
   interface Props {
     objects: PlotraObject[];
@@ -14,8 +15,14 @@
   const shapes = $derived.by(() => {
     const list: { d: string; kind: string }[] = [];
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    // Gebäude als eine verschnittene Fläche (keine Trennlinie zwischen aneinanderstoßenden Baukörpern), über den Zonen
+    const merged = mergedBuildings(objects);
+    for (const poly of merged)
+      for (const [x, y] of poly[0] ?? []) {
+        minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
+      }
     for (const o of objects) {
-      if (!('footprint' in o) || !o.footprint) continue;
+      if (o.type === 'building' || !('footprint' in o) || !o.footprint) continue;
       const pts = transformPoints(footprintPolygon(o.footprint), o.transformation);
       if (pts.length < 2) continue;
       for (const p of pts) {
@@ -23,6 +30,7 @@
       }
       list.push({ d: pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${(-p.y).toFixed(1)}`).join(' ') + 'Z', kind: o.type === 'zone' ? String(o.properties.type) : o.type });
     }
+    if (merged.length) list.push({ d: multiPolygonPath(merged), kind: 'building' });
     if (!list.length) return { list, vb: '0 0 100 100' };
     const pad = Math.max(maxX - minX, maxY - minY) * 0.08 + 2;
     return { list, vb: `${minX - pad} ${-maxY - pad} ${maxX - minX + 2 * pad} ${maxY - minY + 2 * pad}` };
@@ -31,7 +39,7 @@
 
 <svg class="mini" width={size} height={size} viewBox={shapes.vb} role="img" aria-label={label ?? t('Scenario plan')} preserveAspectRatio="xMidYMid meet">
   {#each shapes.list as s, i (i)}
-    <path d={s.d} class={s.kind} vector-effect="non-scaling-stroke" />
+    <path d={s.d} class={s.kind} fill-rule="evenodd" vector-effect="non-scaling-stroke" />
   {/each}
 </svg>
 

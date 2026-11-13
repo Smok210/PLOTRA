@@ -16,6 +16,8 @@ import type { BuildingFunction, BuildingObject, ContextBuildingNormalized, Conte
 import { footprintPolygon, offsetPolyline, polylineToPolygon, rotationToRad, isClockwise, transformPoints } from '../util/geo';
 import { roofCaps, roofGeometry } from './roofs';
 import { buildingHeight } from '../workspace/statistics';
+import { boxCount, dropSeamSegments, meshOutline } from './unitOutline';
+import { pointInRing, type Ring } from '../workspace/floorPlan';
 
 export const COLORS = {
   background: 0xf4f7f6,
@@ -104,7 +106,7 @@ const LINE_STYLES: Record<LineStyleKey, { width: number; opacity: number }> = {
   unitDivision: { width: 1, opacity: 0.18 }
 };
 interface LineDataLike {
-  properties?: { type?: string };
+  properties?: { type?: string; blockIndex?: number };
   shared?: boolean;
   polylines?: number[][];
 }
@@ -314,6 +316,31 @@ function meshDataGeometry(md: MeshData): THREE.BufferGeometry | null {
   if (m.indices?.length) g.setIndex(m.indices);
   g.computeVertexNormals();
   return g;
+}
+
+/**
+ * Quader-Netz der Engine (mehrere Teilrechtecke, z. B. L-Wohnung oder Eckabschnitt) als EIN Prisma über dem vereinigten
+ * Umriss – ohne Innenflächen an den Fugen (Nutzer 13.11.2026 „Konturen bei L-Wohnungen nicht erzeugen"). Nur für Netze
+ * aus mehreren Quadern; null, wenn der Umriss nicht sauber bestimmt werden kann (dann bleibt das Original-Netz).
+ */
+function outlinePrism(md: MeshData): { geometry: THREE.BufferGeometry; rings: Ring[] } | null {
+  const m = md.mesh;
+  if (!m?.positions?.length || !m.indices?.length || boxCount(m.positions) < 2) return null;
+  const o = meshOutline(m.positions, m.indices);
+  if (!o || o.zmax - o.zmin <= 1e-3) return null;
+  const area = (r: Ring) => r.reduce((s, p, i) => s + p[0] * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * p[1], 0) / 2;
+  const outers = o.rings.filter((r) => area(r) > 0);
+  const holes = o.rings.filter((r) => area(r) < 0);
+  if (!outers.length) return null;
+  const shapes = outers.map((r) => {
+    const sh = new THREE.Shape(r.map(([x, y]) => new THREE.Vector2(x, y)));
+    for (const h of holes) if (pointInRing(h[0], r)) sh.holes.push(new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x, y))));
+    return sh;
+  });
+  const g = new THREE.ExtrudeGeometry(shapes, { depth: o.zmax - o.zmin, bevelEnabled: false });
+  g.rotateX(-Math.PI / 2);
+  g.translate(0, o.zmin, 0);
+  return { geometry: g, rings: o.rings };
 }
 
 function disposeObject(o: THREE.Object3D) {
@@ -1382,8 +1409,8 @@ export class SceneView {
       const lg = new LineSegmentsGeometry();
       lg.setPositions(eg.getAttribute('position').array as Float32Array);
       eg.dispose();
-      // Nutzer 11.11.2026: Kontur der Bestandsgebäude dünner (Hektar als Vorlage, dort feine Linien) – 1 → 0,7
-      const lm = new LineMaterial({ color: COLORS.contextEdge, linewidth: 0.7, transparent: ghost, opacity: ghost ? 0.4 : 1 });
+      // Nutzer 11.11.2026: Kontur der Bestandsgebäude dünner (Hektar als Vorlage, dort feine Linien); Breite siehe contextEdgeWidth
+      const lm = new LineMaterial({ color: COLORS.contextEdge, linewidth: this.contextEdgeWidth(), transparent: ghost, opacity: ghost ? 0.4 : 1 });
       lm.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
       lm.polygonOffset = true;
       lm.polygonOffsetFactor = -2;
@@ -1413,6 +1440,16 @@ export class SceneView {
     this.dirty = true;
   }
 
+  /**
+   * Ruhende Kontur der Umgebungsgebäude in CSS-Pixeln (LineMaterial-Auflösung = CSS-Größe der Zeichenfläche).
+   * Nutzer 13.11.2026 „Konturen Umgebungsgebäude weniger dick": 0,55 CSS-px statt 1 (die 0,7 aus dem Aufbau wurden
+   * bisher von applyContextHighlight wieder auf 1 gesetzt). Die Breite bleibt bildschirmfest (Linie verschwindet beim
+   * Herauszoomen nicht), aber nie unter einem Gerätepixel – dünnere Linien zerfallen in Lücken.
+   */
+  private contextEdgeWidth() {
+    return Math.max(0.55, 1 / (this.renderer.getPixelRatio() || 1));
+  }
+
   /** Selection/hover tint of context buildings (selected/hovered line + highlight). */
   setContextHighlight(selectedId: string | null, hoverId: string | null) {
     this.contextState = { selectedId, hoverId };
@@ -1429,7 +1466,7 @@ export class SceneView {
           // selection / hover only as a blue contour, the volume stays white
           const m = (o as LineSegments2).material as LineMaterial;
           m.color.setHex(sel && hov ? COLORS.selectedHovered : sel ? COLORS.contextSelectedEdge : hov ? COLORS.contextHoverEdge : COLORS.contextEdge);
-          m.linewidth = sel ? 2.4 : hov ? 2 : 1;
+          m.linewidth = sel ? 2.4 : hov ? 2 : this.contextEdgeWidth();
           o.renderOrder = sel || hov ? 4 : 0;
         }
       });
@@ -1910,9 +1947,14 @@ export class SceneView {
     }
     if (d.type === 'detailed' && d.meshDatas?.length) {
       const volumes = d.meshDatas.filter((m) => m.properties?.type === 'block-volume');
+      // vereinigter Umriss je Hausabschnitt: Eckabschnitte bestehen aus einem Quader je Streifen – ohne Vereinigung
+      // liefen Kanten über die Streifenfuge quer durch die Eckwohnung (Nutzer 13.11.2026)
+      const outlineOf = new Map<number, Ring[]>();
       for (const md of volumes) {
-        const g = meshDataGeometry(md);
+        const prism = outlinePrism(md);
+        const g = prism?.geometry ?? meshDataGeometry(md);
         if (!g) continue;
+        if (prism) outlineOf.set(md.properties?.blockIndex ?? 0, prism.rings);
         SceneView.edgeSegments(g, edgeSegs);
         addMesh(g, colorBy === 'none' ? SceneView.lambert(PLAN_WALL) : SceneView.shadowCaster(), 'building', true).userData.blockIndex = md.properties?.blockIndex;
       }
@@ -1934,7 +1976,8 @@ export class SceneView {
         for (const md of d.meshDatas) {
           const t = md.properties?.type;
           if (t !== 'apartment' && t !== 'commercial' && t !== 'staircase') continue;
-          const g = meshDataGeometry(md);
+          // L-Wohnungen (mehrere Teilrechtecke) als ein Prisma: keine Fugen zwischen den Teilrechtecken
+          const g = (t !== 'staircase' ? outlinePrism(md)?.geometry : null) ?? meshDataGeometry(md);
           if (!g) continue;
           // commercial rgb(240); cores in a very light grey (user request)
           let color = t === 'staircase' ? STAIRCASE_COLOR : PLAN_WALL;
@@ -1963,7 +2006,13 @@ export class SceneView {
         }
         const style: LineStyleKey = t === 'block-separating-wall' ? 'blockDivision' : t === 'block-outline' || t === 'floor-slab' ? 'detailEdge' : 'unitDivision';
         const target = ld.shared ? byStyle[style].shared : byStyle[style].normal;
-        for (const pl of ld.polylines ?? []) SceneView.polylineSegments(pl, target);
+        const rings = style === 'detailEdge' ? outlineOf.get(ld.properties?.blockIndex ?? 0) : undefined;
+        if (rings) {
+          // Streifenumrisse und Deckenkanten: Kanten über die Streifenfuge im Inneren entfallen
+          const segs: number[] = [];
+          for (const pl of ld.polylines ?? []) SceneView.polylineSegments(pl, segs);
+          for (const v of dropSeamSegments(segs, rings)) target.push(v);
+        } else for (const pl of ld.polylines ?? []) SceneView.polylineSegments(pl, target);
       }
       for (const key of Object.keys(byStyle) as LineStyleKey[]) {
         if (byStyle[key].normal.length) grp.add(this.lineSegments(byStyle[key].normal, key));

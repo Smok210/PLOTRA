@@ -44,7 +44,7 @@ interface MD {
 }
 
 /** bottom face triangles (all three vertices at the mesh's lowest z) projected to XY */
-function bottomTriangles(positions: number[], indices: number[]): P[][] {
+export function bottomTriangles(positions: number[], indices: number[]): P[][] {
   let zmin = Infinity;
   for (let i = 2; i < positions.length; i += 3) zmin = Math.min(zmin, positions[i]);
   const out: P[][] = [];
