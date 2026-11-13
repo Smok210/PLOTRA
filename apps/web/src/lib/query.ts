@@ -15,6 +15,8 @@ export const qk = {
   project: (id: string) => ['project', id] as const,
   context: (id: string) => ['project-context', id] as const,
   evaluations: (projectId: string) => ['evaluations', projectId] as const,
+  /** Unterschlüssel von evaluations: Invalidierung der Liste trifft die Übersicht mit */
+  evaluationOverview: (projectId: string) => ['evaluations', projectId, 'overview'] as const,
   evaluation: (id: string) => ['evaluation', id] as const,
   members: (id: string) => ['members', id] as const,
   roles: ['roles'] as const,

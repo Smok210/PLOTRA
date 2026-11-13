@@ -18,6 +18,7 @@ import {
   stripMeshData,
   touchProject,
   userSettings,
+  variantBaseObjects,
   type EvaluationRow,
 } from '../lib/domain.js';
 import { HttpError } from '../lib/errors.js';
@@ -86,10 +87,35 @@ export function evaluationRouter(ctx: Ctx): Router {
     res.json({ success: true, deletedCount: deleted });
   });
 
+  /** Übersicht aller Varianten eines Projekts mit Objekten (Vorschaubilder, Vergleich) – ein Request statt einer je Variante. */
+  r.get('/evaluation/overview/:projectId', (req, res) => {
+    const { user } = authOf(req);
+    requireProject(ctx, user.id, req.params.projectId);
+    const rows = ctx.db.prepare('SELECT * FROM evaluations WHERE project_id = ? ORDER BY created_at').all(req.params.projectId) as EvaluationRow[];
+    res.json(rows.map((e) => evaluationFull(ctx, e, user.id)));
+  });
+
   r.post('/evaluation/new', (req, res) => {
     const { user } = authOf(req);
-    const { projectId } = parse(z.object({ projectId: objectIdSchema }), req.body);
+    const { projectId, fromEvaluationId } = parse(z.object({ projectId: objectIdSchema, fromEvaluationId: objectIdSchema.optional() }), req.body);
     const access = requireProject(ctx, user.id, projectId, P.CREATE_EVALUATION);
+    // weitere Variante: Grundstück und generative Zonen (samt Einstellungen) der Ausgangsvariante übernehmen
+    if (fromEvaluationId) {
+      const src = loadEval(fromEvaluationId);
+      if (src.project_id !== projectId) throw new HttpError(404, 'Scenario not found');
+      const ev = insertEvaluation(ctx, {
+        projectId,
+        creatorId: user.id,
+        name: nextScenarioName(ctx, projectId),
+        plotraObjects: variantBaseObjects(fromJson(src.plotra_objects, [])),
+        referencePoint: fromJson(src.reference_point, projectReferencePoint(ctx, access.project)),
+        config: fromJson(src.config, userSettings(getUser(ctx, user.id)!).projectDefaults),
+        seed: src.seed,
+      });
+      ctx.rt.toProject(projectId, 'evaluationCreated', { projectId, evaluationId: ev.id, sourceEvaluationId: src.id });
+      res.json(evaluationFull(ctx, ev, user.id));
+      return;
+    }
     // The very first scenario of a project always starts with the site zone (picked parcels / property) – the client
     // may create it before the asynchronous context finalisation does (redirect race), so do it here as well.
     const isFirst = (ctx.db.prepare('SELECT COUNT(*) AS n FROM evaluations WHERE project_id = ?').get(projectId) as { n: number }).n === 0;

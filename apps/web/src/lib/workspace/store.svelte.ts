@@ -479,6 +479,21 @@ export class WorkspaceStore {
     }
   }
 
+  /** weitere Variante: übernimmt Grundstück, generative Zonen (gleiche IDs → gleiche Generator-Eingaben) und Einstellungen */
+  async createVariant(): Promise<Evaluation | null> {
+    try {
+      await this.flush();
+      // der Server kopiert den gespeicherten Stand: laufende Speicherung (inkl. Nachzügler) abwarten, höchstens 10 s
+      for (let i = 0; i < 100 && (this.saving || this.pendingAfterSave); i++) await new Promise((r) => setTimeout(r, 100));
+      return await evaluationApi.create(this.projectId, { fromEvaluationId: this.evaluationId });
+    } catch (e) {
+      const err = e as ApiError;
+      if (err.status === Status.RequiresPlanUpgrade) openUpgrade(this.creditTrigger());
+      else notify.error(tServer(err.message));
+      return null;
+    }
+  }
+
   async duplicate(): Promise<Evaluation | null> {
     try {
       await this.flush();

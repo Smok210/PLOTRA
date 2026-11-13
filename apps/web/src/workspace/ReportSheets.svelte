@@ -29,6 +29,7 @@
   import type { StatNorm } from '../lib/workspace/statistics';
   import type { BuildingObject, ContextBuildingNormalized } from '../lib/types';
   import { t } from '../lib/i18n/index.svelte';
+  import { variantName } from '../lib/workspace/variants';
 
   interface Props {
     open: boolean;
@@ -185,7 +186,7 @@
     document.body.appendChild(root);
     document.documentElement.classList.add('hk-printing');
     const title = document.title;
-    document.title = `${ws.project?.name ?? 'PLOTRA'} – ${ws.evaluation?.name ?? ''}`.trim();
+    document.title = `${ws.project?.name ?? 'PLOTRA'} – ${variantName(ws.evaluation?.name)}`.trim();
     let done = false;
     const cleanup = () => {
       if (done) return;
@@ -240,7 +241,7 @@
     <h2>{title}</h2>
     <span class="p-proj">
       <strong>{ws.project?.name ?? ''}</strong>
-      <span>{ws.evaluation?.name ?? ''}</span>
+      <span>{variantName(ws.evaluation?.name)}</span>
     </span>
   </header>
 {/snippet}
