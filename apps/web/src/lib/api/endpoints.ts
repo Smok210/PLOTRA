@@ -133,7 +133,9 @@ export const floorPlanApi = {
   create: (body: { projectId: string; building: unknown; blockIndex?: number; state?: 'SN' | 'BY'; mix?: Record<string, number>; effort?: 'fast' | 'normal' }) =>
     http.post<import('../workspace/floorPlanDto').FpJob>('/compute/floor-plans', body, { timeout: TIMEOUT.long }),
   get: (jobId: string) => http.get<import('../workspace/floorPlanDto').FpJob>(`/compute/floor-plans/${jobId}`),
-  cancel: (jobId: string) => http.del<import('../workspace/floorPlanDto').FpJob>(`/compute/floor-plans/${jobId}`)
+  cancel: (jobId: string) => http.del<import('../workspace/floorPlanDto').FpJob>(`/compute/floor-plans/${jobId}`),
+  /** Grundrissbibliothek: Musterverzeichnis des Generators (nur Lesen) */
+  library: () => http.get<import('../workspace/patternLibrary').PatternCatalog>('/floor-plan-library')
 };
 
 export const computeApi = {

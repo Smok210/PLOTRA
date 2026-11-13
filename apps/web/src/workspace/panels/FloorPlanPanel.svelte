@@ -7,10 +7,13 @@
   import Toggle from '../../components/ui/Toggle.svelte';
   import Disclosure from '../../components/ui/Disclosure.svelte';
   import DetailedPlansCard from './DetailedPlansCard.svelte';
+  import PatternLibrary from './PatternLibrary.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { objectLabel } from '../../lib/workspace/factory';
   import { extractFloor, roomSchema, unitFloors, type Issue, type PlanUnit } from '../../lib/workspace/floorPlan';
   import { plan } from '../../lib/workspace/planState.svelte';
+  import { sectionFocus } from '../../lib/workspace/sectionFocus.svelte';
+  import { untrack } from 'svelte';
   import { unitTypeColor } from '../../lib/scene/SceneView';
   import { DEFAULT_UNIT_DISTRIBUTION } from '../../lib/far';
   import { deepClone, formatNumber } from '../../lib/util/math';
@@ -19,6 +22,7 @@
   import { t } from '../../lib/i18n/index.svelte';
 
   const ws = getWorkspace();
+  let libraryOpen = $state(false);
   const buildings = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && o.detailing.type === 'detailed'));
   const building = $derived.by(() => {
     const s = ws.selected;
@@ -31,6 +35,12 @@
       plan.buildingId = building.id;
       plan.unitKey = null;
     }
+  });
+  // Klick auf eine Wohnung im Plan wählt deren Hausabschnitt (Typengrundrisse je Abschnitt, DetailedPlansCard)
+  $effect(() => {
+    const m = /^(?:fp:)?(\d+):\d+$/.exec(plan.unitKey ?? '');
+    const id = untrack(() => building?.id);
+    if (m && id) untrack(() => sectionFocus.set(id, Number(m[1])));
   });
   /** Übersicht aller Häuser (kein Haus gewählt) */
   const overview = $derived(!building && buildings.length > 1);
@@ -204,6 +214,7 @@
   {/if}
 
   <div class="rules">
+    <div class="lib"><Button size="small" icon="layout" stretch onclick={() => (libraryOpen = true)}>{t('Floor plan library')}</Button></div>
     <Disclosure id="fp-rooms" icon="units" title={t('Floor plans')} summary={plan.layers.rooms ? t('Room zoning') : t('Off')}>
       <div class="opt"><span>{t('Room zoning (schematic)')}</span><Toggle checked={plan.layers.rooms} label={t('Room zoning (schematic)')} hideLabel onchange={(v) => (plan.layers.rooms = v)} /></div>
       <div class="opt"><span>{t('Room labels')}</span><Toggle checked={plan.layers.labels} label={t('Room labels')} hideLabel onchange={(v) => (plan.layers.labels = v)} /></div>
@@ -245,6 +256,8 @@
   </div>
   {/if}
 {/if}
+
+<PatternLibrary bind:open={libraryOpen} />
 
 <style>
   .empty {
@@ -454,6 +467,9 @@
   }
   .rules {
     border-bottom: 1px solid var(--ui-line);
+  }
+  .lib {
+    margin-bottom: 10px;
   }
   .hint {
     font-size: var(--ui-fs-1);

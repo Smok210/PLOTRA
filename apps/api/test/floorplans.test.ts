@@ -57,6 +57,7 @@ const stub: FloorplanModule = {
   },
   attributionText: () => 'Quelle: Test',
   generatorVersion: () => 'test-1',
+  patternCatalog: () => ({ schema: 'plotra-pattern-catalog/1', patterns: [{ id: 'T-2Zi-a', label_de: 'Testmuster', unitTypes: ['2Zi'], preview: null }] }),
   IDENTITY_FRAME: { dx: 0 },
 };
 
@@ -108,6 +109,15 @@ afterAll(() => {
 
 beforeEach(() => {
   delayMs = 5;
+});
+
+describe('Grundrissbibliothek', () => {
+  it('nur angemeldet; liefert das Musterverzeichnis des Generators', async () => {
+    await request(app).get('/api/floor-plan-library').expect(401);
+    const h = await token();
+    const r = await request(app).get('/api/floor-plan-library').set(h).expect(200);
+    expect(r.body.patterns.map((p: { id: string }) => p.id)).toEqual(['T-2Zi-a']);
+  });
 });
 
 describe('Grundriss-Aufträge', () => {

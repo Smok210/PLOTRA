@@ -4,6 +4,7 @@
  *   POST   /api/compute/floor-plans          → 202 Auftrag (Blöcke aus dem Cache sind sofort fertig)
  *   GET    /api/compute/floor-plans/:jobId   → Stand und Ergebnisse (nur eigene Aufträge)
  *   DELETE /api/compute/floor-plans/:jobId   → abbrechen
+ *   GET    /api/floor-plan-library           → Musterverzeichnis der Grundrissbibliothek (nur Lesen, angemeldet)
  *
  * Socket-Ereignisse an den Nutzer: floorPlanProgress (≤ 2/s), floorPlanReady (Auftrag beendet).
  */
@@ -81,6 +82,16 @@ export function floorplanRouter(ctx: Ctx): Router {
     });
     if (!job.blocks.length) throw new HttpError(400, 'The building has no detailed blocks.');
     res.status(202).json(svc.view(job));
+  });
+
+  // Grundrissbibliothek: unsere Grundmuster mit Beschreibung, Anwendungsbereich und Beispielgrundriss (ohne Grammatik)
+  r.get('/floor-plan-library', requireAuth(ctx), async (_req, res) => {
+    const fp = await loadFloorplan();
+    if (!fp?.patternCatalog) {
+      throw new HttpError(503, `The floor plan generator (@plotra/floorplan) is not available. Build packages/floorplan first.${floorplanLoadError() ? ` Cause: ${floorplanLoadError()}` : ''}`);
+    }
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.json(fp.patternCatalog());
   });
 
   r.get('/compute/floor-plans/:jobId', (req, res) => {

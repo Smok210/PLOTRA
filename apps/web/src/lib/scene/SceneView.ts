@@ -1856,7 +1856,72 @@ export class SceneView {
         o.visible = !o.userData.shared;
       }
     });
+    this.applySectionFocus(grp, sel);
     this.dirty = true;
+  }
+
+  // ---------------- angewählter Hausabschnitt ----------------
+  private sectionFocus: { objectId: string; index: number } | null = null;
+
+  /** Hausabschnitt `index` des Gebäudes hervorheben (null: keiner); ohne Neuaufbau der Geometrie */
+  setSectionFocus(objectId: string | null, index: number | null) {
+    const next = objectId && index !== null ? { objectId, index } : null;
+    const prev = this.sectionFocus;
+    if (prev?.objectId === next?.objectId && prev?.index === next?.index) return;
+    this.sectionFocus = next;
+    for (const id of new Set([prev?.objectId, next?.objectId])) {
+      const g = id ? this.objectGroups.get(id) : undefined;
+      if (g?.userData.isBuilding) this.applySectionFocus(g, !!g.userData.selected);
+    }
+    this.dirty = true;
+  }
+
+  /** Abschnitt (blockIndex) des Gebäudes `objectId` unter dem Mauszeiger, null ohne Treffer */
+  pickBlock(clientX: number, clientY: number, objectId: string): number | null {
+    const g = this.objectGroups.get(objectId);
+    if (!g) return null;
+    this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
+    const meshes: THREE.Object3D[] = [];
+    g.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh && o.visible && typeof o.userData.blockIndex === 'number') meshes.push(o);
+    });
+    const hit = this.raycaster.intersectObjects(meshes, false)[0];
+    return hit ? (hit.object.userData.blockIndex as number) : null;
+  }
+
+  /**
+   * Gewähltes Gebäude mit angewähltem Abschnitt: nur dieser Abschnitt bleibt violett (die übrigen zeigen das ruhende
+   * Material), dazu eine kräftige Kantenlinie um den Abschnitt – auch in den Farbmodi (Funktion, Wohnungsgröße).
+   */
+  private applySectionFocus(grp: THREE.Object3D, sel: boolean) {
+    grp.userData.selected = sel;
+    for (const old of grp.children.filter((c) => c.userData.sectionFocusLine)) {
+      grp.remove(old);
+      disposeObject(old);
+    }
+    const f = this.sectionFocus;
+    const k = f && sel && f.objectId === grp.userData.objectId ? f.index : null;
+    const edges: number[] = [];
+    grp.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || typeof mesh.userData.blockIndex !== 'number') return;
+      const base = mesh.userData.baseMat as THREE.Material | undefined;
+      if (k !== null && base && mesh.userData.blockIndex !== k) mesh.material = base;
+      if (k !== null && mesh.userData.blockIndex === k && (mesh.userData.category === 'building' || mesh.userData.category === 'building-roof'))
+        SceneView.edgeSegments(mesh.geometry, edges);
+    });
+    if (edges.length) {
+      const l = this.lineSegments(edges, 'edge');
+      const m = (l as LineSegments2).material as LineMaterial;
+      m.color.setHex(LINE_SEL);
+      m.linewidth = 3.5;
+      m.opacity = 1;
+      l.userData.lineStyle = undefined;
+      l.userData.sectionFocusLine = true;
+      l.renderOrder = 4;
+      l.raycast = () => {};
+      grp.add(l);
+    }
   }
 
   /** local [x, y, z] polyline → three segment pairs (x, z, −y) */
@@ -2023,7 +2088,7 @@ export class SceneView {
           const g = roofGeometry(bl.centerline, fp.width, tops[bi], bl.roof, caps[bi].start, caps[bi].end);
           if (!g) return;
           SceneView.edgeSegments(g, roofEdges);
-          addMesh(g, SceneView.lambert(roofColor), 'building-roof');
+          addMesh(g, SceneView.lambert(roofColor), 'building-roof').userData.blockIndex = bi;
         });
       } else if (d.roof && d.roof.type !== 'flat') {
         const c = fp.alignment === 'left' ? offsetPolyline(fp.points, -fp.width / 2) : fp.alignment === 'right' ? offsetPolyline(fp.points, fp.width / 2) : fp.points;

@@ -24,6 +24,8 @@ export { newCaches, type PipelineCaches, type GenerateSyncOptions };
 export { stageTimer, type StageTimer } from '@/core';
 export { resetDeriveMemo } from '@/gen/pipeline';
 export { resolveProjectOptions, defaultProjectOptions } from '@/core';
+/** Musterverzeichnis (nur Lesen) für die Bibliotheksansicht der Web-App */
+export { patternCatalog, type PatternCatalog, type CatalogPattern, type PatternPreview } from './catalog';
 
 let INIT: WorkerInitData | null = null;
 

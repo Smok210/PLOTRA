@@ -1,6 +1,7 @@
 <script lang="ts">
   import { pickParcel } from '../lib/workspace/parcels.svelte';
   // 3D-Viewport: SceneView, Kontext, Bodentextur, Auswahl, Zeichnen, Verschieben/Drehen, Sonne/Analyse.
+  import { nextSectionOnClick, sectionFocus } from '../lib/workspace/sectionFocus.svelte';
   import { onMount, onDestroy, untrack } from 'svelte';
   import { SceneView, type EditHandle } from '../lib/scene/SceneView';
   import { buildingHeight } from '../lib/workspace/statistics';
@@ -309,6 +310,12 @@
 
   $effect(() => {
     view?.setHover(ws.hoverId, ws.selectedId);
+  });
+  // angewählter Hausabschnitt (sectionFocus): Hervorhebung im gewählten Gebäude
+  $effect(() => {
+    void ws.objects;
+    const id = ws.selectedId;
+    view?.setSectionFocus(id, sectionFocus.of(id));
   });
 
   // ---- Uploads (image overlays): persist changes + shared stack order with map layers ----
@@ -1106,9 +1113,19 @@
       return;
     }
     if (handleDrag) {
-      down = null;
-      void commitHandle();
-      return;
+      // Antippen einer Fassade des gewählten Gebäudes (Push/Pull-Griff ohne Bewegung) ist ein gewöhnlicher Klick:
+      // er fällt durch zur Auswahl unten (→ Hausabschnitt unter dem Mauszeiger). Vorher verschluckte der Griff jeden
+      // Klick auf die Fassaden, ein Abschnitt ließ sich im Viewport nicht anwählen.
+      const tap = handleDrag.h.kind === 'wall' && !!handleDrag.h.objectId && (down ? Math.hypot(e.clientX - down.x, e.clientY - down.y) : 99) <= 5;
+      if (!tap) {
+        down = null;
+        void commitHandle();
+        return;
+      }
+      handleDrag = null;
+      editLabel = null;
+      view.controls.enabled = true;
+      view.previewOutline(null);
     }
     if (ctxMove) {
       const m = ctxMove;
@@ -1162,7 +1179,9 @@
         ? ws.objects.find((o) => o.type === 'parking' && o.properties.type !== 'ground-parking' && o.properties.isVisible !== false && pointInPolygon(gp, transformPoints(o.footprint.polygon, o.transformation)))
         : undefined;
       const hit = garageHit ? { kind: 'object' as const, id: garageHit.id } : contextEditable ? view.pickAny(e.clientX, e.clientY, { context: true }) : null;
+      const prevSelectedId = ws.selectedId;
       ws.selectedId = garageHit ? garageHit.id : contextEditable ? (hit?.kind === 'object' ? hit.id : null) : view.pick(e.clientX, e.clientY);
+      pickSection(e, prevSelectedId);
       if (!ws.selectedId) {
         ws.transformMode = 'none';
         const tree = contextEditable ? (hit?.kind === 'tree' ? hit.id : null) : null;
@@ -1177,6 +1196,14 @@
         onContextSelect?.(null);
       }
     }
+  }
+
+  /** zweiter Klick auf ein gewähltes Gebäude wählt den Hausabschnitt unter dem Mauszeiger (sectionFocus) */
+  function pickSection(e: PointerEvent, prevSelectedId: string | null) {
+    const sel = ws.selected;
+    const blocks = sel?.type === 'building' && sel.detailing.type === 'detailed' ? sel.detailing.blocks.length : 0;
+    const k = nextSectionOnClick({ prevSelectedId, clickedId: ws.selectedId, hitBlock: sel && view ? view.pickBlock(e.clientX, e.clientY, sel.id) : null, blockCount: blocks });
+    sectionFocus.set(ws.selectedId, k);
   }
 
   function onDblClick() {

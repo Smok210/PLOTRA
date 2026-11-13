@@ -34,6 +34,8 @@ export interface FloorplanModule {
   skewAcceptor?(frame: unknown, skew: unknown[] | undefined): ((v: any) => boolean) | null;
   attributionText(): string | null;
   generatorVersion(): string;
+  /** Musterverzeichnis für die Bibliotheksansicht (nur Lesen); optional (ältere Pakete) */
+  patternCatalog?(): unknown;
   IDENTITY_FRAME: unknown;
 }
 

@@ -1,6 +1,8 @@
 <script lang="ts">
   // Detailliertes/einfaches Gebäude: Abschnitt, Geschosse (1–20), Geschosshöhe (2–6, 0.1), Ausrichtung, Dach,
   // Generative settings (Breite, Wohnungsmix) → /compute/regenerate-building.
+  // Hausabschnitt: Auswahl gemeinsam mit dem Viewport (sectionFocus – zweiter Klick auf das Gebäude wählt den Abschnitt
+  // unter dem Mauszeiger). Teilungsvarianten (Typengrundrisse) erst, wenn ein Abschnitt gewählt ist (vgl. Hektar/Forma).
   import NumberStepper from '../../components/ui/NumberStepper.svelte';
   import Slider from '../../components/ui/Slider.svelte';
   import Select from '../../components/ui/Select.svelte';
@@ -11,6 +13,11 @@
   import PictoPicker from '../../components/ui/PictoPicker.svelte';
   import Glyph, { unitRooms } from '../../components/ui/Glyph.svelte';
   import { sectionVariants, type SectionVariant } from '@plotra/engine/typologies';
+  import PlanThumb from '../PlanThumb.svelte';
+  import { sectionFocus } from '../../lib/workspace/sectionFocus.svelte';
+  import { divisionShapes, variantKey } from '../../lib/workspace/divisionPreview';
+  import { commonFrame, orient, shapeBounds, mainAxisAngle, type ThumbShape } from '../../lib/workspace/planThumbs';
+  import { polylineToPolygon } from '../../lib/util/geo';
   import { getWorkspace } from '../../lib/workspace/context';
   import { basicFloors } from '../../lib/workspace/factory';
   import { buildingFloors, buildingTotals } from '../../lib/workspace/statistics';
@@ -25,10 +32,14 @@
   let { building }: { building: BuildingObject } = $props();
   const ws = getWorkspace();
 
-  let section = $state<number | null>(null);
   let genOpen = $state(true);
   const det = $derived(building.detailing.type === 'detailed' ? building.detailing : null);
   const blocks = $derived(det?.blocks ?? []);
+  /** angewählter Hausabschnitt (null = alle Abschnitte); bei nur einem Abschnitt ist das Gebäude der Abschnitt */
+  const section = $derived(sectionFocus.of(building.id, blocks.length));
+  function selectSection(i: number | null) {
+    sectionFocus.set(building.id, i);
+  }
   const sel = $derived(section !== null ? blocks[section] : blocks[0]);
 
   const floors = $derived(sel ? sel.numberOfFloors : buildingFloors(building));
@@ -51,21 +62,75 @@
     return m ? `${m[1]}-span` : typologyId === 'Generic_straight' ? 'generic' : typologyId;
   }
 
-  // Ebene 1: clickable grid of division variants for the selected section.
-  const targetIndex = $derived(section ?? 0);
+  // Ebene 1: Teilungsvarianten (Typengrundrisse) des angewählten Abschnitts – erst nach der Abschnittswahl.
+  const targetIndex = $derived(section ?? (blocks.length === 1 ? 0 : null));
+  /** Ring: kein Giebel an Anfang und Ende (wie regenerateBuilding) */
+  const closedRing = $derived.by(() => {
+    const a = blocks[0]?.centerline[0];
+    const z = blocks[blocks.length - 1]?.centerline.at(-1);
+    return blocks.length > 1 && !!a && !!z && Math.hypot(a.x - z.x, a.y - z.y) < 0.05;
+  });
+  const cfg = $derived(ws.globalInputs.blockPlanConfig);
   const variants = $derived.by<SectionVariant[]>(() => {
-    if (!det || !blocks.length || building.footprint.type !== 'polyline' || building.footprint.width <= 0) return [];
+    if (targetIndex === null || !det || !blocks.length || building.footprint.type !== 'polyline' || building.footprint.width <= 0) return [];
     const bl = blocks[targetIndex];
     if (!bl) return [];
     return sectionVariants(
       { centerline: bl.centerline, typologyId: bl.typologyId, variantId: bl.variantId },
       {
         width: building.footprint.width,
-        startGable: targetIndex === 0,
-        endGable: targetIndex === blocks.length - 1,
-        cfg: ws.globalInputs.blockPlanConfig
+        startGable: targetIndex === 0 && !closedRing,
+        endGable: targetIndex === blocks.length - 1 && !closedRing,
+        cfg
       }
     );
+  });
+
+  // maßstäbliche Vorschau je Variante: echte Auslegung durch die Engine (divisionPreview), alle im gleichen Maßstab
+  let shapes = $state<Map<string, ThumbShape>>(new Map());
+  $effect(() => {
+    const i = targetIndex;
+    const vs = variants;
+    if (i === null || !vs.length || building.footprint.type !== 'polyline') {
+      shapes = new Map();
+      return;
+    }
+    const bl = $state.snapshot(blocks[i]) as typeof blocks[number];
+    const width = building.footprint.width;
+    let alive = true;
+    void divisionShapes({
+      block: bl,
+      blockIndex: i,
+      width,
+      startGable: i === 0 && !closedRing,
+      endGable: i === blocks.length - 1 && !closedRing,
+      cfg: $state.snapshot(cfg),
+      variants: vs.map((v) => ({ typologyId: v.typologyId, variantId: v.variantId }))
+    }).then((m) => {
+      if (alive) shapes = m;
+    });
+    return () => {
+      alive = false;
+    };
+  });
+  /** Hauptachse des Abschnitts (alle Varianten gleich ausgerichtet) */
+  const sectionAngle = $derived.by(() => {
+    if (targetIndex === null || building.footprint.type !== 'polyline') return 0;
+    const poly = polylineToPolygon(blocks[targetIndex]?.centerline ?? [], building.footprint.width, 'center');
+    return mainAxisAngle([poly.map((p) => [p.x, p.y] as [number, number])]);
+  });
+  const oriented = $derived(new Map([...shapes].map(([k, s]) => [k, orient(s, sectionAngle)])));
+  /** ein Rahmen für alle Abschnitte des Gebäudes: gleicher Maßstab auch beim Wechsel des Abschnitts */
+  const frame = $derived.by(() => {
+    const boxes = [...oriented.values()].map(shapeBounds);
+    if (building.footprint.type === 'polyline') {
+      const w = building.footprint.width;
+      for (const bl of blocks) {
+        const poly = polylineToPolygon(bl.centerline, w, 'center').map((p) => [p.x, p.y] as [number, number]);
+        boxes.push(shapeBounds(orient({ outline: [poly], units: [], cores: [], walls: [] })));
+      }
+    }
+    return commonFrame(boxes, 16 / 10);
   });
 
   function mixLabel(v: SectionVariant): string {
@@ -74,7 +139,7 @@
   }
 
   function applyVariant(v: SectionVariant) {
-    if (locked || busy || v.current) return;
+    if (locked || busy || v.current || targetIndex === null) return;
     const i = targetIndex;
     void regenerate((b) => {
       const d = b.detailing as any;
@@ -201,15 +266,21 @@
     stretch
     size="small"
     disabled={!blocks.length || locked}
-    bind:value={section}
+    value={section}
+    onchange={selectSection}
     options={[{ value: null, label: t('All sections') }, ...blocks.map((b, i) => ({ value: i, label: t('Section {n} ({span})', { n: i + 1, span: spanOf(b.typologyId) }) }))]}
   />
 
-  {#if variants.length > 1}
+  {#if det && blocks.length > 1 && section === null}
+    <p class="section-hint"><Icon name="info" size={13} />{t('Click a section of the selected building (or choose it above) to see and change its type plans.')}</p>
+  {/if}
+
+  {#if targetIndex !== null && variants.length > 1}
     <div class="field">
       <span class="lbl ic"><Icon name="layout" size={16} />{t('Division variants')}<span class="muted">· {t('Section {n}', { n: targetIndex + 1 })}</span></span>
       <div class="variants" role="radiogroup" aria-label={t('Division variants')}>
         {#each variants as v (v.typologyId + '/' + v.variantId)}
+          {@const sh = oriented.get(variantKey(v))}
           <button
             type="button"
             role="radio"
@@ -220,7 +291,12 @@
             aria-label="{mixLabel(v)} · {formatNumber(v.nia, -1)} m²"
             onclick={() => applyVariant(v)}
           >
-            <img class="thumb" src="data:image/svg+xml;base64,{v.thumbnailBase64}" alt="" draggable="false" />
+            {#if sh && sh.outline.length}
+              <span class="thumb"><PlanThumb shape={sh} {frame} order={ws.unitAreaSpans.map((a) => a.name)} label={mixLabel(v)} bar={v.current} walls={{ outer: cfg.outerWallThickness, inner: cfg.unitSeparatingWallThickness, core: cfg.shaftWallThickness }} /></span>
+            {:else}
+              <img class="thumb" src="data:image/svg+xml;base64,{v.thumbnailBase64}" alt="" draggable="false" />
+            {/if}
+            <span class="mix">{mixLabel(v)}</span>
             <span class="area">{formatNumber(v.nia, -1)} m²</span>
             {#if v.current}<span class="cur-badge"><Icon name="check" size={12} />{t('Current')}</span>{/if}
           </button>
@@ -422,10 +498,23 @@
   .variant-card .thumb {
     width: 100%;
     height: auto;
-    aspect-ratio: 96 / 40;
+    aspect-ratio: 16 / 10;
     border-radius: calc(var(--ui-r) - 3px);
     background: var(--ui-sunken);
     display: block;
+    overflow: hidden;
+  }
+  .variant-card img.thumb {
+    object-fit: contain;
+  }
+  .section-hint {
+    display: flex;
+    gap: 6px;
+    align-items: flex-start;
+    margin: 0;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+    line-height: 1.35;
   }
   .variant-card .mix {
     font-size: var(--ui-fs-1);

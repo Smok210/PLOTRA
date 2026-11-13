@@ -1,6 +1,8 @@
 <script lang="ts">
   // Detaillierte Grundrisse (Pro) im Schritt „Grundrisse“: Landesrecht, Berechnung starten, Fortschritt,
   // Variantenwahl je Abschnitt, Prüfbefunde und Räume der gewählten Wohnung. Gerechnet wird auf dem Server.
+  // Typengrundrisse je Hausabschnitt: erst nach der Abschnittswahl (Liste, Plan oder Viewport; sectionFocus) als
+  // maßstäbliche Vorschauen mit echten Wänden, alle im gleichen Maßstab (planThumbs.ts).
   import Icon from '../../components/ui/Icon.svelte';
   import Button from '../../components/ui/Button.svelte';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
@@ -14,6 +16,9 @@
   import { formatNumber } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
   import type { BuildingObject } from '../../lib/types';
+  import PlanThumb from '../PlanThumb.svelte';
+  import { sectionFocus } from '../../lib/workspace/sectionFocus.svelte';
+  import { commonFrame, fpVariantShape, mainAxisAngle, orient, shapeBounds, type ThumbShape } from '../../lib/workspace/planThumbs';
 
   interface Props {
     building: BuildingObject;
@@ -49,6 +54,29 @@
     const p = job.progress && job.progress.jobsTotal ? job.progress.jobsDone / job.progress.jobsTotal : 0;
     return Math.round(((done + (job.status === 'running' ? p : 0)) / Math.max(1, todo.length)) * 100);
   });
+  // ---- Typengrundrisse des angewählten Abschnitts ----
+  const blockCount = $derived(building.detailing.type === 'detailed' ? building.detailing.blocks.length : 0);
+  /** angewählter Abschnitt; ein Gebäude mit nur einem Abschnitt ist selbst der Abschnitt */
+  const focus = $derived(sectionFocus.of(building.id, blockCount) ?? (blockCount === 1 ? 0 : null));
+  /** ausgerichtete Zeichnungen je Abschnitt und Variante (Hauptachse aus der ersten Variante des Abschnitts) */
+  const thumbs = $derived.by(() => {
+    const m = new Map<number, ThumbShape[]>();
+    for (const b of blocks) {
+      const vs = b.plan?.variants ?? [];
+      if (!vs.length) continue;
+      const raw = vs.map(fpVariantShape);
+      const ang = mainAxisAngle(raw[0].outline);
+      m.set(b.blockIndex, raw.map((r) => orient(r, ang)));
+    }
+    return m;
+  });
+  /** ein Rahmen über alle Abschnitte: gleicher Maßstab auch beim Wechsel des Abschnitts */
+  const frame = $derived(commonFrame([...thumbs.values()].flat().map(shapeBounds), 16 / 10));
+  const focusBlock = $derived(focus === null ? null : (blocks.find((b) => b.blockIndex === focus) ?? null));
+  function toggleSection(i: number) {
+    sectionFocus.set(building.id, focus === i && blockCount > 1 ? null : i);
+  }
+
   const statusText = (s: string, reason: string | null) =>
     s === 'unsupported' ? t('not supported: {reason}', { reason: reason ?? '' }) : s === 'failed' ? t('failed') : s === 'cancelled' ? t('cancelled') : s === 'pending' ? t('waiting') : s === 'running' ? t('calculating …') : '';
 
@@ -120,23 +148,45 @@
     {/if}
     <ul class="blocks">
       {#each blocks as b (b.blockIndex)}
+        {@const ci = entry?.choice[b.blockIndex] ?? 0}
         <li>
-          <span class="sec">{t('Section {n}', { n: b.blockIndex + 1 })}{#if b.split}<span class="approx" title={t('Oblique corner: planned as two straight arms, the wedge at the outer corner stays free.')}> · {t('corner split')}</span>{/if}</span>
-          {#if b.plan?.variants.length}
-            <span class="variants" role="radiogroup" aria-label={t('Variant')}>
-              {#each b.plan.variants as v, i (v.key)}
-                {@const on = (entry?.choice[b.blockIndex] ?? 0) === i}
-                <button role="radio" aria-checked={on} class:on class:bad={!v.conform} aria-label={`${t('Variant')} ${i + 1}: ${v.metrics.wohnungen} ${t('units')}, ${formatNumber(v.metrics.wohnflaecheM2, 0)} m²`} title={`${v.metrics.wohnungen} ${t('units')} · ${formatNumber(v.metrics.wohnflaecheM2, 0)} m² · ${t('score')} ${v.grade}`} onclick={() => detailedPlans.choose(building.id, b.blockIndex, i)}>{i + 1}</button>
-              {/each}
-            </span>
-          {:else if b.plan}
-            <span class="muted">{b.plan.notice_de ?? t('no floor plan found')}</span>
-          {:else}
-            <span class="muted">{statusText(b.status, b.reason)}</span>
-          {/if}
+          <button type="button" class="sec-row" class:on={focus === b.blockIndex} aria-pressed={focus === b.blockIndex} onclick={() => toggleSection(b.blockIndex)}>
+            <span class="sec">{t('Section {n}', { n: b.blockIndex + 1 })}{#if b.split}<span class="approx" title={t('Oblique corner: planned as two straight arms, the wedge at the outer corner stays free.')}> · {t('corner split')}</span>{/if}</span>
+            {#if b.plan?.variants.length}
+              <span class="muted">{t('Variant {i} of {n}', { i: ci + 1, n: b.plan.variants.length })}{#if b.plan.variants[ci] && !b.plan.variants[ci].conform} · <span class="bad">{t('not compliant')}</span>{/if}</span>
+            {:else if b.plan}
+              <span class="muted">{b.plan.notice_de ?? t('no floor plan found')}</span>
+            {:else}
+              <span class="muted">{statusText(b.status, b.reason)}</span>
+            {/if}
+          </button>
         </li>
       {/each}
     </ul>
+
+    {#if focusBlock?.plan?.variants.length}
+      {@const shapes = thumbs.get(focusBlock.blockIndex) ?? []}
+      <div class="types">
+        <span class="types-title">{t('Type plans')} <span class="muted">· {t('Section {n}', { n: focusBlock.blockIndex + 1 })} · {t('same scale')}</span></span>
+        <div class="type-grid" role="radiogroup" aria-label={t('Type plans')}>
+          {#each focusBlock.plan.variants as v, i (v.key)}
+            {@const on = (entry?.choice[focusBlock.blockIndex] ?? 0) === i}
+            <button type="button" role="radio" aria-checked={on} class="type-card" class:on class:bad={!v.conform}
+              title={`${v.metrics.wohnungen} ${t('units')} · ${formatNumber(v.metrics.wohnflaecheM2, 0)} m² · ${t('score')} ${v.grade}`}
+              onclick={() => detailedPlans.choose(building.id, focusBlock.blockIndex, i)}>
+              {#if shapes[i]}<PlanThumb shape={shapes[i]} {frame} {order} label={`${t('Variant')} ${i + 1}`} bar={i === 0} />{/if}
+              <span class="type-meta">
+                <span class="type-n">{i + 1}</span>
+                <span><span class="hk-num">{v.metrics.wohnungen}</span> {t('units')} · <span class="hk-num">{formatNumber(v.metrics.wohnflaecheM2, 0)}</span> m²</span>
+                <span class="grade" class:bad={!v.conform}>{v.grade}</span>
+              </span>
+            </button>
+          {/each}
+        </div>
+      </div>
+    {:else if focus === null && blocks.some((b) => b.plan?.variants.length)}
+      <p class="hint"><Icon name="info" size={13} /> {t('Select a section – in the list, in the plan or in the 3D view – to see its type plans.')}</p>
+    {/if}
   {/if}
 
   {#if unit}
@@ -310,12 +360,96 @@
     flex-direction: column;
     gap: 6px;
   }
-  .blocks li {
+  .blocks {
+    gap: 2px;
+  }
+  .sec-row {
+    width: 100%;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+    padding: 5px 8px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: none;
+    font: inherit;
     font-size: var(--ui-fs-2);
+    text-align: left;
+    cursor: pointer;
+    flex-wrap: wrap;
+  }
+  .sec-row .sec {
+    flex: none;
+  }
+  .sec-row .muted {
+    flex: 1 1 12rem;
+    min-width: 0;
+    text-align: right;
+  }
+  .sec-row:hover {
+    background: var(--ui-sunken);
+  }
+  .sec-row.on {
+    border-color: var(--ui-select, var(--ui-accent-line));
+    background: var(--ui-accent-soft);
+  }
+  .types {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--ui-line);
+  }
+  .types-title {
+    font-size: var(--ui-fs-2);
+    font-weight: 600;
+    color: var(--ui-text);
+  }
+  .types-title .muted {
+    font-weight: 400;
+  }
+  .type-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+  }
+  .type-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-r);
+    background: var(--ui-sunken);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .type-card:hover {
+    border-color: var(--ui-accent-line);
+  }
+  .type-card.on {
+    border-color: var(--ui-select, var(--ui-accent-line));
+    box-shadow: inset 0 0 0 1px var(--ui-select, var(--ui-accent-line));
+    background: var(--ui-accent-soft);
+  }
+  .type-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  .type-n {
+    font-weight: 600;
+    color: var(--ui-text);
+    font-variant-numeric: tabular-nums;
+  }
+  .grade {
+    margin-left: auto;
+    font-weight: 600;
+    color: var(--ui-text);
   }
   .sec {
     color: var(--ui-text);
@@ -323,30 +457,6 @@
   .approx {
     color: var(--ui-text-2);
     font-size: var(--ui-fs-1);
-  }
-  .variants {
-    display: flex;
-    gap: 3px;
-  }
-  .variants button {
-    min-width: 26px;
-    height: 26px;
-    border-radius: 7px;
-    border: 1px solid var(--ui-line);
-    background: var(--ui-surface);
-    font: inherit;
-    font-size: var(--ui-fs-1);
-    font-variant-numeric: tabular-nums;
-    color: var(--ui-text-2);
-    cursor: pointer;
-  }
-  .variants button.on {
-    border-color: var(--ui-select);
-    color: var(--ui-text);
-    box-shadow: inset 0 0 0 1px var(--ui-select);
-  }
-  .variants button.bad {
-    text-decoration: underline dotted;
   }
   .unit {
     padding-top: 6px;
