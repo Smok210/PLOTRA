@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { clipDifference, clipIntersection, offsetPolygon } from '@/geom';
 import {
-  blockToGenInputs, blocksOfBuilding, checkSkewVariant, skewRulesOf, generate, IDENTITY_FRAME, placeDTO, rectifyBends, rectifyTeilung, resultToDTO, skewDTOAll,
+  blockToGenInputs, blocksOfBuilding, checkSkewVariant, skewAcceptor, skewRulesOf, generate, IDENTITY_FRAME, placeDTO, rectifyBends, rectifyTeilung, resultToDTO, skewDTOAll,
   type BlockGeometry, type EngineBuildingLike, type PtM, type Teilung,
 } from '@/host';
 
@@ -160,6 +160,28 @@ describe('synthetischer L-Block mit schiefer Ecke', () => {
       }
     }, 600_000);
   }
+
+  it('skewAcceptor: Auswahl vor dem Ausliefern – alle Kandidaten sicher ⇒ gleiche Varianten; Filter ohne Treffer ⇒ leer mit SKEW-UNSAFE', () => {
+    const g = blockToGenInputs(lBlock(96), project);
+    expect(g.ok).toBe(true);
+    if (!g.ok) return;
+    const part = g.parts[0]!;
+    const accept = skewAcceptor(part.frame, part.skew);
+    expect(accept).not.toBeNull();
+    expect(skewAcceptor(part.frame, undefined)).toBeNull();
+    const plain = generate(part.input);
+    const filtered = generate(part.input, { accept: accept! });
+    // jeder ausgelieferte Kandidat ist sicher: die Prüfung nach dem Zurückdrehen verwirft nichts mehr
+    const rawF = resultToDTO(filtered, IDENTITY_FRAME, { buildingId: 't', blockIndex: 0, attribution: null, maxVariants: 5 });
+    expect(placeDTO(rawF, part.frame, part.skew).variants.length).toBe(rawF.variants.length);
+    expect(filtered.variants.length).toBeGreaterThan(0);
+    expect(filtered.variants.length).toBeLessThanOrEqual(plain.variants.length);
+    // Filter lehnt alles ab: leer, Ablehnung SKEW-UNSAFE mit Grund, Hinweis nennt ihn
+    const none = generate({ ...part.input, exploration: true }, { accept: () => 'Testgrund' });
+    expect(none.variants).toHaveLength(0);
+    expect(none.rejections.some((r) => r.ruleId === 'SKEW-UNSAFE' && r.message_de.includes('Testgrund'))).toBe(true);
+    expect(resultToDTO(none, IDENTITY_FRAME, { buildingId: 't', blockIndex: 0, attribution: null }).notice_de ?? '').toContain('SKEW-UNSAFE');
+  }, 600_000);
 
   it('Winkel über 12° wird weiterhin geteilt', () => {
     const g = blockToGenInputs(lBlock(110), project);

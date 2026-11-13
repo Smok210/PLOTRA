@@ -735,6 +735,8 @@ export function selectOptionsFor(input: GenInput): SelectOptions {
   return { n, lambda: 0.35, exploration: input.exploration, paretoMax: 4, nicheCap: Math.ceil(n / 3), requestedTypes, freisitz: resolveProjectOptions(input.options).freisitz };
 }
 
+export type CandidateFilter = (v: Candidate['variant']) => boolean | string;
+
 export interface FinalizeOptions {
   token: number;
   done: boolean;
@@ -744,11 +746,41 @@ export interface FinalizeOptions {
   /** Ergebnis-Hashes der ausgewählten Varianten berechnen (Standard); der Pool rechnet sie erst an den vollständigen
    *  Varianten nach dem Abruf aus den Workern (die Kandidaten im Hauptthread sind gekürzt) */
   hashes?: boolean;
+  /**
+   * Host-Filter vor der Auswahl (S19): nur Kandidaten, für die er true liefert, kommen in die Auswahl. Der Kern kennt keine
+   * Host-Daten – der Host (z. B. Sicherheitsprüfung nach dem Zurückdrehen schiefer Ecken, host/index.ts skewAcceptor) reicht
+   * sie als Callback herein. true = zulassen; false oder ein Text (Grund, deutsch) = ablehnen. Bleibt kein berechtigter
+   * Kandidat übrig, ist das Ergebnis leer (mit Ablehnung 'SKEW-UNSAFE' samt Gründen): die Lockerungsleiter versucht dann
+   * andere Läufe, und der Host meldet die Ablehnung, wenn auch diese keinen sicheren Kandidaten liefern.
+   */
+  accept?: CandidateFilter;
 }
 
 /** resultHash über Grundriss und Prüfbericht (golden determinism); nur für ausgewählte Varianten berechnet. */
 export function withResultHash<T extends Variant>(v: T): T {
   return v.resultHash ? v : { ...v, resultHash: hash64Hex({ floor: v.floor, report: v.report }) };
+}
+
+/**
+ * Wendet den Host-Filter auf die auswählbaren Kandidaten an (dieselbe Zulassung wie selectVariants: G = 1, bei Exploration
+ * G > 0). Sicher nachrückende Alternativen ersetzen so verworfene. Ohne einen akzeptierten Kandidaten: leerer Pool und eine
+ * Ablehnung 'SKEW-UNSAFE' mit den (höchstens drei verschiedenen) Gründen.
+ */
+function acceptedCandidates(cands: readonly Candidate[], accept: CandidateFilter, exploration: boolean): { pool: readonly Candidate[]; rejected: Rejection[] } {
+  const eligible = (c: Candidate): boolean => (exploration ? c.variant.score.G > 0 : c.variant.score.G === 1);
+  const ok = new Set<Candidate>();
+  const reasons = new Set<string>();
+  let any = false;
+  for (const c of cands) {
+    if (!eligible(c)) continue;
+    any = true;
+    const v = accept(c.variant);
+    if (v === true) ok.add(c);
+    else if (typeof v === 'string') reasons.add(v);
+  }
+  if (!any || ok.size > 0) return { pool: cands.filter((c) => !eligible(c) || ok.has(c)), rejected: [] };
+  const msg = `Kein Kandidat lässt sich regelsicher zurückdrehen${reasons.size ? ` (${[...reasons].sort().slice(0, 3).join('; ')})` : ''}.`;
+  return { pool: [], rejected: [rejection('select', 'host-accept', 'SKEW-UNSAFE', msg, { measured: cands.filter(eligible).length })] };
 }
 
 const NUMERIC_STATS = ['partitions', 'unitContexts', 'cacheHits', 'expansions', 'repairNodes', 'derivations', 'fallbackDerivations'] as const;
@@ -768,7 +800,9 @@ export function finalizeResult(prep: PreparedGeneration, results: readonly Skele
       cands.push(c);
     }
   }
-  const variants: Variant[] = prep.precheck.ok && cands.length > 0 ? selectVariants(cands, selectOptionsFor(prep.input)) : [];
+  const selOpts = selectOptionsFor(prep.input);
+  const filtered = prep.precheck.ok && o.accept ? acceptedCandidates(cands, o.accept, selOpts.exploration === true) : { pool: cands, rejected: [] as Rejection[] };
+  const variants: Variant[] = prep.precheck.ok && filtered.pool.length > 0 ? selectVariants(filtered.pool, selOpts) : [];
   const stats: GenStats = {
     elapsedMs: o.elapsedMs ?? 0,
     skeletons: prep.skeletons.length,
@@ -788,7 +822,7 @@ export function finalizeResult(prep: PreparedGeneration, results: readonly Skele
     done: o.done,
     variants: outVariants,
     precheck: prep.precheck,
-    rejections: aggregateRejections([...prep.rejections, ...sorted.flatMap((r) => r.rejections)]),
+    rejections: aggregateRejections([...prep.rejections, ...sorted.flatMap((r) => r.rejections), ...filtered.rejected]),
     profile: { id: prep.profile.id, hash: prep.profile.hash, gaps: prep.profile.gaps, warnings_de: prep.profile.warnings_de },
     library: lib ? { coverage: lib.coverage, errors: lib.errors } : { coverage: [], errors: [] },
     stats,
@@ -804,6 +838,8 @@ export interface GenerateSyncOptions {
   brakeFor?: (skeletonId: Id) => SafetyBrake;
   /** Zeitmessung je Stufe (Diagnose/Benchmark; beeinflusst kein Ergebnis) */
   timer?: StageTimer;
+  /** Host-Filter der Kandidaten vor der Auswahl (siehe FinalizeOptions.accept) */
+  accept?: CandidateFilter;
 }
 
 /** Reference runner: one thread, same results as the worker pool. */
@@ -848,5 +884,5 @@ function generateOnce(input: GenInput, init: WorkerInitData, opts: GenerateSyncO
   const lib = libraryFor(init, prep.profile, caches);
   const results: SkeletonJobResult[] = [];
   for (const sk of prep.skeletons) results.push(solveSkeleton(prep, init, sk.id, caches, opts.brakeFor ? opts.brakeFor(sk.id) : brake, timer));
-  return timer.time('S19.select', () => finalizeResult(prep, results, lib, { token, done: true }));
+  return timer.time('S19.select', () => finalizeResult(prep, results, lib, { token, done: true, ...(opts.accept ? { accept: opts.accept } : {}) }));
 }

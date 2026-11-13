@@ -103,10 +103,25 @@ export function rectifyBend(block: BlockGeometry): { block: BlockGeometry; bend:
 const round3 = (p: PtM): PtM => ({ x: r3(p.x), y: r3(p.y) });
 
 /** Zurückdrehen aller Knicke, letzter zuerst (frühere Drehungen nehmen spätere Schenkel starr mit). */
-export function skewDTOAll<T>(dto: T, bends: readonly SkewBend[]): T {
+export function skewDTOAll<T>(dto: T, bends: readonly SkewBend[], opts?: SkewOptions): T {
   let out = dto;
-  for (const b of [...bends].reverse()) out = skewDTO(out, b);
+  for (const b of [...bends].reverse()) out = skewDTO(out, b, opts);
   return out;
+}
+
+/** Räume unter diesem Verhältnis Fläche/Mindestfläche gelten als knapp */
+export const TIGHT_RATIO = 1.12;
+/** Anteil der Gebäudetiefe, der für die Stauchung mindestens frei bleibt */
+const MIN_FREE_W = 0.12;
+
+export interface SkewOptions {
+  /**
+   * Reserve eines Raums = Fläche / Mindestfläche (≥ TIGHT_RATIO: genug Reserve). Räume mit knapper Reserve und die (starren)
+   * Kerne im Gelenk werden von der Scherung quer zur Fassade nicht gestaucht (Raum bleibt ein Parallelogramm gleicher Fläche);
+   * die Stauchung liegt in den übrigen Bereichen. Die knappsten zuerst, solange mindestens MIN_FREE_W der Tiefe frei bleibt.
+   * Ohne Angabe: gleichmäßig über die Tiefe.
+   */
+  reserve?: (type: string, areaM2: number) => number;
 }
 
 type Walk = (v: unknown) => unknown;
@@ -115,7 +130,7 @@ type Walk = (v: unknown) => unknown;
  * Bildet einen platzierten Plan (rechtwinklige Fassung, gebäudelokale Meter) in die echte Lage ab. Erwartet die
  * FloorPlanDTO-Form ({x, y}-Punkte; Polygone als Punktlisten; Wände/Öffnungen als {a, b}).
  */
-export function skewDTO<T>(dto: T, bend: SkewBend): T {
+export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
   const { K, dA, dBrect, delta, h } = bend;
   // Rahmen des zweiten Schenkels: s längs (ab Knickpunkt), t quer (links positiv)
   const tDir = { x: -dBrect.y, y: dBrect.x };
@@ -171,6 +186,66 @@ export function skewDTO<T>(dto: T, bend: SkewBend): T {
   }
   if (best > 0) s1 = s0 + best;
   const EPS = 1e-6;
+  /**
+   * Querprofil der Scherung: Gp(w) = Anteil der Fassadenverschiebung, der an der Stelle w (0 = Außenseite, 1 = Seite des ersten
+   * Schenkels) schon abgebaut ist; gleichmäßig (Gp = w) oder – mit `opts.reserve` – konstant über den Querbereichen der knappen
+   * Räume im Gelenk, linear dazwischen. Die Summe der Stauchung bleibt gleich, sie liegt nur in den Räumen mit Reserve.
+   */
+  const tightW: [number, number][] = [];
+  if (opts?.reserve) {
+    const wOf = (p: PtM): number => (aSide * tOf(p) + h) / (2 * h);
+    /** Punkt im Gelenkquadrat (|t| ≤ h), dort wo die Scherung wirkt (Fassadenverschiebung > 3 cm) */
+    const inActive = (q: PtM): boolean => sOf(q) < s0 - 0.3 && Math.abs(tOf(q)) <= h + 0.05 && eo(sOf(q)) > 0.03;
+    // Kandidaten für Bereiche ohne Stauchung, nach Reserve aufsteigend: Kerne (starr) zuerst, dann Räume mit der kleinsten Reserve
+    const cand: { iv: [number, number]; ratio: number }[] = [];
+    const ivOf = (pts: PtM[]): [number, number] => {
+      const ws = pts.map(wOf);
+      return [Math.max(0, Math.min(...ws)), Math.min(1, Math.max(...ws))];
+    };
+    const coreList = (dto as { variants?: { cores?: Record<string, unknown>[] }[] }).variants?.[0]?.cores ?? [];
+    for (const c of coreList) {
+      const pts = Object.values(c).filter((x): x is PtM[] => Array.isArray(x) && x.length > 0 && x.every((q) => !!q && typeof (q as PtM).x === 'number')).flat();
+      if (pts.length && pts.some(inActive)) cand.push({ iv: ivOf(pts), ratio: 0 });
+    }
+    const rooms = (dto as { variants?: { units?: { rooms?: { polygon: PtM[]; type?: string; areaM2: number }[] }[] }[] }).variants?.[0]?.units?.flatMap((u) => u.rooms ?? []) ?? [];
+    for (const r of rooms) {
+      if (!r.type || !r.polygon.some(inActive)) continue;
+      const ratio = opts.reserve(r.type, r.areaM2);
+      if (ratio < TIGHT_RATIO) cand.push({ iv: ivOf(r.polygon), ratio });
+    }
+    cand.sort((a, b) => a.ratio - b.ratio);
+    const unionOf = (ivs: [number, number][]): [number, number][] => {
+      const sorted = [...ivs].sort((a, b) => a[0] - b[0]);
+      const out: [number, number][] = [];
+      for (const iv of sorted) {
+        const last = out[out.length - 1];
+        if (last && iv[0] <= last[1] + 1e-9) last[1] = Math.max(last[1], iv[1]);
+        else out.push([iv[0], iv[1]]);
+      }
+      return out;
+    };
+    const width = (u: [number, number][]): number => u.reduce((t, iv) => t + iv[1] - iv[0], 0);
+    let acc: [number, number][] = [];
+    for (const c of cand) {
+      const next = unionOf([...acc, c.iv]);
+      if (1 - width(next) >= MIN_FREE_W) acc = next;
+    }
+    tightW.push(...acc);
+  }
+  const freeW = 1 - tightW.reduce((t, iv) => t + (iv[1] - iv[0]), 0);
+  const profileOn = tightW.length > 0;
+  const gp = (w: number): number => {
+    const x = Math.max(0, Math.min(1, w));
+    if (!profileOn) return x;
+    let covered = 0;
+    for (const iv of tightW) {
+      if (x <= iv[0]) break;
+      covered += Math.min(x, iv[1]) - iv[0];
+    }
+    return (x - covered) / freeW;
+  };
+  /** Knicke des Querprofils (als aSide·t) – dort werden Strecken geteilt */
+  const uKnots = profileOn ? tightW.flatMap((iv) => [iv[0], iv[1]]).filter((w) => w > 1e-6 && w < 1 - 1e-6).map((w) => -h + 2 * h * w) : [];
   const lat = (p: PtM, shift: number): PtM => ({ x: p.x + tDir.x * aSide * shift, y: p.y + tDir.y * aSide * shift });
   const round = (p: PtM): PtM => ({ x: r3(p.x), y: r3(p.y) });
   /**
@@ -188,12 +263,12 @@ export function skewDTO<T>(dto: T, bend: SkewBend): T {
     const inner = Math.abs(s - s0) < EPS && Math.abs(aSide * t - h) < EPS;
     if (s < s0 - EPS && aSide * t <= h + EPS && !inner) {
       const e = eo(s);
-      return e > 0 ? round(lat(p, e * (1 - Math.max(0, Math.min(1, w))))) : p;
+      return e > 0 ? round(lat(p, e * (1 - gp(w)))) : p;
     }
     if (s < s0 - EPS || !(after(p) || inner)) return p;
     const f = Math.max(0, Math.min(1, (s - s0) / (s1 - s0)));
-    const wc = Math.max(0, Math.min(1, w));
-    const shift = (1 - f) * (eo(s0) * (1 - wc) - ei(s0) * wc);
+    const gc = gp(w);
+    const shift = (1 - f) * (eo(s0) * (1 - gc) - ei(s0) * gc);
     const q = lat(p, shift);
     return round(rot({ x: q.x + dBrect.x * cc * f, y: q.y + dBrect.y * cc * f }, K, delta * f));
   };
@@ -215,7 +290,7 @@ export function skewDTO<T>(dto: T, bend: SkewBend): T {
         for (const c of cs) if ((fa - c) * (fb - c) < 0) cuts.push((c - fa) / (fb - fa));
       };
       addCuts(sOf(a), sOf(b), sCuts);
-      addCuts(aSide * tOf(a), aSide * tOf(b), [h]);
+      addCuts(aSide * tOf(a), aSide * tOf(b), [h, ...(Math.min(sOf(a), sOf(b)) < s1 ? uKnots : [])]);
       cuts.sort((x, y) => x - y);
       let last = -1;
       for (const k of cuts) {
@@ -361,8 +436,8 @@ export function ringAreaM2(r: readonly PtM[]): number {
 }
 
 /**
- * Teilung (gebäudelokale Meter, echte Lage) in die rechtwinklige Fassung des Blocks drehen: Kerne und Felder des
- * Schenkels nach dem Knick werden wie die Mittellinie um −Δ um den Knickpunkt gedreht (starr, je Kern/Feld; auf 1 mm
+ * Teilung (gebäudelokale Meter, echte Lage) in die rechtwinklige Fassung des Blocks drehen: Kerne und Rechtecke der
+ * Felder des Schenkels nach dem Knick werden wie die Mittellinie um −Δ um den Knickpunkt gedreht (starr, je Kern/Rechteck; auf 1 mm
  * gerundet). Zuordnung wie in `skewDTO`: Schenkel nach dem Knick = nächstes Mittellinien-Segment mit Index ≥ Knick UND
  * Schwerpunkt jenseits des Gelenks (Abstand > h vom Knickpunkt längs des zweiten Schenkels). Alles im Gelenk bleibt in der
  * Lage des ersten Schenkels. Die Knicke kommen aus `rectifyBends(block)` (Reihenfolge der Mittellinie).
@@ -403,6 +478,8 @@ export function rectifyTeilung(teilung: Teilung, block: BlockGeometry, bends: re
         return round3(sQ(q) > b.h + TOL ? { x: q.x - dBr.x * b.c, y: q.y - dBr.y * b.c } : q);
       });
     cores = cores.map((c) => (isAfter(centroid(c.rect)) ? { ...c, rect: turn(c.rect) } : c));
+    // je Rechteck: ein Rechteck gehört zum Schenkel B, wenn sein Schwerpunkt dort liegt; Rechtecke im Gelenk bleiben (ein
+    // L-Feld mit Bein neben dem Kern wird so nicht als Ganzes gedreht, nur weil sein Schwerpunkt jenseits des Gelenks liegt)
     fields = fields.map((f) => {
       const cs = f.rects.filter((r) => r.length).map(centroid);
       return cs.length && isAfter(centroid(cs)) ? { ...f, rects: f.rects.map(turn) } : f;

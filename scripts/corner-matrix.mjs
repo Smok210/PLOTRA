@@ -20,7 +20,7 @@
 import { mkdirSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { generateOnParcel, planBlock, DEFAULT_BLOCK_PLAN_CONFIG } from '@plotra/engine';
-import { blocksOfBuilding, blockToGenInputs, generate, newCaches, resetDeriveMemo, resultToDTO, placeDTO, IDENTITY_FRAME } from '@plotra/floorplan';
+import { blocksOfBuilding, blockToGenInputs, generate, newCaches, resetDeriveMemo, resultToDTO, placeDTO, skewAcceptor, IDENTITY_FRAME } from '@plotra/floorplan';
 
 const arg = (k, d) => {
   const a = process.argv.find((x) => x === `--${k}` || x.startsWith(`--${k}=`));
@@ -237,7 +237,7 @@ function measureCorner(c, bIndex, raw, geom, blockIndex, depthM, shape) {
     try {
       resetDeriveMemo();
       const ts = performance.now();
-      const r = generate({ ...part.input, pipeline: 'v2' }, { caches: newCaches() });
+      const r = generate({ ...part.input, pipeline: 'v2' }, { caches: newCaches(), ...(skewAcceptor(part.frame, part.skew) ? { accept: skewAcceptor(part.frame, part.skew) } : {}) });
       pr.ms = Math.round(performance.now() - ts);
       pr.fields = part.input.anchoredDivision?.fields.length ?? 0;
       pr.fixedCores = part.input.fixedCores?.length ?? 0;

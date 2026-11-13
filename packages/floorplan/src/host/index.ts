@@ -6,16 +6,17 @@
  *  - Referenzmodus aus (Referenzbibliothek ist nur für interne Testbuilds freigegeben),
  *  - Strategie-Katalog aus (nicht zur Auslieferung freigegeben).
  */
-import type { GenInput, GenResult, RulesJson, StateProfilesFile, WorkerInitData } from '@/model';
+import type { GenInput, GenResult, RulesJson, Variant, Candidate, StateProfilesFile, WorkerInitData } from '@/model';
 import rulesJson from '@/data/rules.json';
 import stateProfilesJson from '@/data/state-profiles.json';
 import { generateSync, newCaches, type GenerateSyncOptions, type PipelineCaches } from '@/gen/pipeline';
 import { bundledAttributionText, loadBundledData } from '@/rules';
 import { hash64Hex } from '@/core';
 import { planToBuilding, type BlockFrame } from './adapter';
-import { checkSkewVariant, skewDTOAll, type SkewBend, type SkewRules } from './skew';
+import { SKEW_UNSAFE, variantToDTO } from './dto';
+import { checkSkewVariant, skewDTOAll, type SkewBend, type SkewOptions, type SkewRules } from './skew';
 import { profileView, resolveProfileForInput } from '@/rules';
-import { createNodeGenerator, serverWorkerCount, type Generator, type NodeGeneratorOptions } from '@/worker';
+import { createNodeGenerator, serverWorkerCount, type GenerateRunOptions, type Generator, type NodeGeneratorOptions } from '@/worker';
 
 export type { GenInput, GenResult, Variant, FloorPlan, WorkerInitData } from '@/model';
 export { newCaches, type PipelineCaches, type GenerateSyncOptions };
@@ -66,7 +67,7 @@ export function generate(input: GenInput, opts: GenerateOptions = {}): GenResult
   return generateSync(internal ? input : publicInput(input), initData(), rest);
 }
 
-export { serverWorkerCount, type Generator };
+export { serverWorkerCount, type Generator, type GenerateRunOptions };
 export type { GenerationHandle, GenProgress } from '@/model';
 
 /**
@@ -77,7 +78,7 @@ export function createServerGenerator(o: Omit<NodeGeneratorOptions, 'init' | 'de
   const { internal, deriveStorePath, ...rest } = o;
   const g = createNodeGenerator({ ...rest, init: initData(), ...(deriveStorePath ? { deriveStore: { path: deriveStorePath, version: generatorVersion() } } : {}) });
   return {
-    generate: (input) => g.generate(internal ? input : publicInput(input)),
+    generate: (input, ro) => g.generate(internal ? input : publicInput(input), ro),
     rescore: (...a) => g.rescore(...a),
     dispose: () => g.dispose(),
   };
@@ -86,7 +87,7 @@ export function createServerGenerator(o: Omit<NodeGeneratorOptions, 'init' | 'de
 export { blockToGenInput, blockToGenInputs, splitObliqueCorners, blocksOfBuilding, type EngineBuildingLike, planToBuilding, toMix, ENGINE_UNIT_TO_ZI, ZI_TO_ENGINE_UNIT, DEFAULT_MIX, type BlockGeometry, type BlockFrame, type ProjectSettings, type AdapterResult, type PtM } from './adapter';
 export { rectifyBend, rectifyBends, rectifyTeilung, skewDTO, skewDTOAll, checkSkewVariant, MAX_SKEW_DEG, type SkewBend, type SkewRules } from './skew';
 export { teilungToAnchored, buildingToPlan, type Teilung, type TeilungCore, type TeilungField } from './teilung';
-export { variantToDTO, resultToDTO, combinePlans, FLOORPLAN_DTO_SCHEMA, type FloorPlanDTO, type FloorPlanVariantDTO, type FloorPlanUnitDTO, type FloorPlanRoomDTO, type FloorPlanDoorDTO, type FloorPlanWindowDTO, type FloorPlanFindingDTO, type FloorPlanGrade } from './dto';
+export { SKEW_UNSAFE, variantToDTO, resultToDTO, combinePlans, FLOORPLAN_DTO_SCHEMA, type FloorPlanDTO, type FloorPlanVariantDTO, type FloorPlanUnitDTO, type FloorPlanRoomDTO, type FloorPlanDoorDTO, type FloorPlanWindowDTO, type FloorPlanFindingDTO, type FloorPlanGrade } from './dto';
 
 const PACKAGE_VERSION = '0.1.0';
 /**
@@ -123,8 +124,6 @@ export function placeDTO<T>(dto: T, frame: BlockFrame, skew?: readonly SkewBend[
   return skew?.length ? skewPlaced(placed, skew) : placed;
 }
 
-/** Hinweis (deutsch) bei verworfenen Varianten nach dem Zurückdrehen; beginnt mit der Kennung SKEW-UNSAFE */
-export const SKEW_UNSAFE = 'SKEW-UNSAFE';
 
 /** Aufenthaltsräume mit Fensterpflicht (wie HABITABLE_FALLBACK der Regelprüfung) */
 const HABITABLE_TYPES: ReadonlySet<string> = new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'SCHLAFEN', 'ZIMMER', 'SCHALTZIMMER']);
@@ -153,6 +152,39 @@ export function skewRulesOf(bends: readonly SkewBend[]): SkewRules | undefined {
   };
 }
 
+/** Reserve eines Raums gegenüber seiner Mindestfläche (Fläche / Mindestfläche; ohne Anforderung: unendlich), siehe SkewOptions.reserve */
+function skewOptionsOf(rules: SkewRules | undefined): SkewOptions | undefined {
+  return rules ? { reserve: (type, area) => { const min = rules.roomMinArea(type); return min > 0 ? area / min : Number.POSITIVE_INFINITY; } } : undefined;
+}
+
+/** Rückdrehen einer platzierten Variante + Regelprüfung: zurückgedrehte Variante oder die Verletzungen */
+function skewTry(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undefined): { after: unknown } | { violations: string[] } {
+  const after = (skewDTOAll({ variants: [v] }, skew, skewOptionsOf(rules)) as { variants: unknown[] }).variants[0]!;
+  const c = checkSkewVariant(v, after, skew, rules);
+  return c.ok ? { after } : { violations: c.violations };
+}
+
+/**
+ * Skew-bewusste Auswahl (Nutzer 12.11.2026): Filter für den Generator (GenerateSyncOptions.accept / GenerateRunOptions.accept),
+ * der VOR der Auswahl der auszuliefernden Varianten jeden konformen Kandidaten rückdreht und auf Regelsicherheit prüft
+ * (dasselbe wie placeDTO danach). So rücken sichere Alternativen nach, statt dass die zuerst gewählten Top-Varianten alle
+ * verworfen werden. Ohne Knickdaten: null (kein Filter). Ergebnis je Kandidat wird zwischengespeichert (Variant-Objekt).
+ */
+export function skewAcceptor(frame: BlockFrame, skew: readonly SkewBend[] | undefined): ((v: Candidate['variant']) => boolean | string) | null {
+  if (!skew?.length) return null;
+  const rules = skewRulesOf(skew);
+  const memo = new WeakMap<object, boolean | string>();
+  return (v) => {
+    const hit = memo.get(v);
+    if (hit !== undefined) return hit;
+    const placed = placeDTOPlain({ variants: [variantToDTO({ ...v, rank: 0, flags: { ...v.flags } as Variant['flags'] }, IDENTITY_FRAME)] }, frame).variants[0]!;
+    const tr = skewTry(placed, skew, rules);
+    const ok: boolean | string = 'after' in tr ? true : [...new Set(tr.violations)].join(', ') || false;
+    memo.set(v, ok);
+    return ok;
+  };
+}
+
 function skewPlaced<T>(placed: T, skew: readonly SkewBend[]): T {
   const d = placed as unknown as { variants?: unknown[]; notice_de?: string | null };
   if (!Array.isArray(d.variants)) return placed;
@@ -160,10 +192,9 @@ function skewPlaced<T>(placed: T, skew: readonly SkewBend[]): T {
   const kept: unknown[] = [];
   const problems: string[] = [];
   for (const v of d.variants) {
-    const after = (skewDTOAll({ variants: [v] }, skew) as { variants: unknown[] }).variants[0]!;
-    const c = checkSkewVariant(v, after, skew, rules);
-    if (c.ok) kept.push(after);
-    else problems.push(...c.violations);
+    const t = skewTry(v, skew, rules);
+    if ('after' in t) kept.push(t.after);
+    else problems.push(...t.violations);
   }
   const notice = kept.length
     ? (d.notice_de ?? null)

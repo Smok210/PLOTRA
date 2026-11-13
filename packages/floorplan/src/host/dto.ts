@@ -17,6 +17,9 @@ export type FloorPlanGrade = 'A' | 'B' | 'C';
 /** Schwellen der Gesamtbewertung S (0…1) für die Stufen; Startwerte, zu eichen. */
 export const GRADE_A_MIN = 0.7;
 export const GRADE_B_MIN = 0.5;
+/** Kennung des Hinweises bei Varianten, die sich nach dem Zurückdrehen einer schiefen Ecke nicht regelsicher platzieren lassen */
+export const SKEW_UNSAFE = 'SKEW-UNSAFE';
+
 export function gradeOf(s: number): FloorPlanGrade {
   return s >= GRADE_A_MIN ? 'A' : s >= GRADE_B_MIN ? 'B' : 'C';
 }
@@ -260,9 +263,10 @@ export function resultToDTO(r: GenResult, frame: BlockFrame, ctx: { buildingId: 
   const ruleMsg = (id: string) => [...new Set(r.rejections.filter((x) => x.ruleId === id).map((x) => x.message_de))].sort().join('; ');
   const noCore = ruleMsg('ANCHOR-NO-CORE');
   const incompatible = ruleMsg('ANCHOR-INCOMPATIBLE');
+  const skewMsg = ruleMsg('SKEW-UNSAFE');
   const notice = variants.length
     ? null
-    : (r.precheck.fatal.map((f) => f.message_de).join(' ') || (noPlan.length ? `${noPlan.join('; ')}. Die Teilung an dieser Stelle anpassen (Wohnungstyp oder Feldbreite).` : noCore || incompatible || 'Für diesen Baukörper wurde kein Grundriss gefunden.'));
+    : (r.precheck.fatal.map((f) => f.message_de).join(' ') || (noPlan.length ? `${noPlan.join('; ')}. Die Teilung an dieser Stelle anpassen (Wohnungstyp oder Feldbreite).` : noCore || incompatible || (skewMsg ? `${SKEW_UNSAFE}: Der Grundriss der leicht schiefen Ecke kann nicht regelsicher zurückgedreht werden. ${skewMsg} Die Ecke an dieser Stelle anpassen (Winkel oder Wohnungstyp).` : '') || 'Für diesen Baukörper wurde kein Grundriss gefunden.'));
   return { schema: FLOORPLAN_DTO_SCHEMA, buildingId: ctx.buildingId, blockIndex: ctx.blockIndex, variants, notice_de: notice, attribution: ctx.attribution };
 }
 

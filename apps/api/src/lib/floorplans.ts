@@ -20,7 +20,7 @@ export interface FloorplanVariantDTO { key: string; aborted: boolean; [k: string
 export interface FloorplanDTO { schema: string; buildingId: string; blockIndex: number; variants: FloorplanVariantDTO[]; notice_de: string | null; attribution: string | null }
 interface GenResultLike { variants: unknown[]; stats: { safetyBrakeHit?: boolean; candidates?: number; skeletons?: number } }
 interface HandleLike { result: Promise<GenResultLike>; onProgress(cb: (p: { phase: string; jobsDone: number; jobsTotal: number; partial?: GenResultLike }) => void): () => void; cancel(): void }
-interface GeneratorLike { generate(input: unknown): HandleLike; dispose(): void }
+interface GeneratorLike { generate(input: unknown, ro?: { accept?: (v: any) => boolean }): HandleLike; dispose(): void }
 
 export interface FloorplanModule {
   blocksOfBuilding(b: unknown): FloorplanBlockGeometry[];
@@ -30,6 +30,8 @@ export interface FloorplanModule {
   createServerGenerator(o?: { workers?: number; deriveStorePath?: string }): GeneratorLike;
   resultToDTO(r: GenResultLike, frame: unknown, ctx: { buildingId: string; blockIndex: number; attribution: string | null; maxVariants?: number }): FloorplanDTO;
   placeDTO<T>(dto: T, frame: unknown, skew?: unknown[]): T;
+  /** Filter der Kandidaten vor der Auswahl (schiefe Ecken: nur Varianten, die sich regelsicher zurückdrehen lassen); optional (ältere Pakete) */
+  skewAcceptor?(frame: unknown, skew: unknown[] | undefined): ((v: any) => boolean) | null;
   attributionText(): string | null;
   generatorVersion(): string;
   IDENTITY_FRAME: unknown;
@@ -257,7 +259,10 @@ export class FloorplanService {
       return false;
     }
     b.parts = a.parts.map((p) => {
-      const key = crypto.createHash('sha256').update(mod.generatorVersion()).update(JSON.stringify(p.input)).digest('hex');
+      // die Auswahl hängt bei schiefen Ecken von den Knickdaten ab (skewAcceptor) – sie gehören dann in den Schlüssel
+      const hash = crypto.createHash('sha256').update(mod.generatorVersion()).update(JSON.stringify(p.input));
+      if (p.skew?.length) hash.update(JSON.stringify({ skew: p.skew, frame: p.frame }));
+      const key = hash.digest('hex');
       const hit = this.cacheGet(key);
       const skew = p.skew?.length ? { skew: p.skew } : {};
       return hit ? { frame: p.frame, ...skew, key, plan: mod.placeDTO(hit, p.frame, p.skew) } : { input: p.input, frame: p.frame, ...skew, key };
@@ -330,7 +335,8 @@ export class FloorplanService {
             part.plan = mod.placeDTO(hit, part.frame, part.skew);
             continue;
           }
-          const h = this.generator(mod).generate(part.input);
+          const accept = mod.skewAcceptor?.(part.frame, part.skew);
+          const h = this.generator(mod).generate(part.input, accept ? { accept } : undefined);
           if (this.running) this.running.handle = h;
           let last = 0;
           let lastPreview = 0;

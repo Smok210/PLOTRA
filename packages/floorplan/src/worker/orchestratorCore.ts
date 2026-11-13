@@ -11,7 +11,7 @@ import type { ScoreGroupId,
 } from '@/model';
 import { SAFETY_RUN_FACTOR, jobSafetyBrake, rejection, resolveBudget, resolveProjectOptions, withRelaxationAsync } from '@/core';
 import { WorkerDeadError, createPool, type WorkerPool } from './pool';
-import type { FinalizeOptions, GenerateSyncOptions, PipelineCaches } from '@/gen/pipeline';
+import type { CandidateFilter, FinalizeOptions, GenerateSyncOptions, PipelineCaches } from '@/gen/pipeline';
 
 /** Generator functions used on the main thread (see deps.ts). */
 export interface OrchestratorDeps {
@@ -40,8 +40,14 @@ export interface GeneratorOptions {
   inline?: boolean;
 }
 
+/** Optionen eines einzelnen Laufs (nicht serialisierbar: bleiben im Hauptthread, wo die Auswahl S19 läuft). */
+export interface GenerateRunOptions {
+  /** Host-Filter der Kandidaten vor der Auswahl (siehe FinalizeOptions.accept in gen/pipeline) */
+  accept?: CandidateFilter;
+}
+
 export interface Generator {
-  generate(input: GenInput): GenerationHandle;
+  generate(input: GenInput, ro?: GenerateRunOptions): GenerationHandle;
   /** main thread, no workers, no regeneration */
   rescore(result: GenResult, preset: ScoringPresetId, override?: Partial<Record<ScoreTermId, number>>, groupOverride?: Partial<Record<ScoreGroupId, number>>): GenResult;
   dispose(): void;
@@ -156,6 +162,12 @@ export function createGeneratorWith(o: GeneratorOptions, loadDeps: () => Promise
 
   // ---------------------------------------------------------------------------------------------------- inline
   let inlineCaches: PipelineCaches | null = null;
+  /** Host-Filter je Lauf (Token) */
+  const accepts = new Map<number, CandidateFilter>();
+  const acceptOf = (token: number): { accept?: CandidateFilter } => {
+    const a = accepts.get(token);
+    return a ? { accept: a } : {};
+  };
   /** generateSync on this thread (o.inline, or fallback when no worker could be started / all workers died) */
   const runInline = async (run: Run, input: GenInput, note_de?: string): Promise<GenResult> => {
     const token = run.token;
@@ -167,7 +179,7 @@ export function createGeneratorWith(o: GeneratorOptions, loadDeps: () => Promise
     const budget = resolveBudget(input.effort, input.budgetOverride);
     // per-job brake as in the workers (core.jobSafetyBrake), emergency deadline SAFETY_RUN_FACTOR × safetyMs
     const runDeadline = now() + SAFETY_RUN_FACTOR * budget.safetyMs;
-    const r = d.generateSync(input, o.init, { token, caches: inlineCaches, brakeFor: () => jobSafetyBrake(runDeadline, budget.safetyMs, now) });
+    const r = d.generateSync(input, o.init, { token, caches: inlineCaches, ...acceptOf(token), brakeFor: () => jobSafetyBrake(runDeadline, budget.safetyMs, now) });
     const notes = [
       ...(note_de ? [rejection('select', 'worker-pool', 'INTERNAL', note_de)] : []),
       ...(refFailed ? [rejection('select', 'reference-library', 'INTERNAL', d.referenceLoadFailedDe ?? 'Referenzbibliothek nicht geladen – Ergebnis ohne Vorbilder')] : []),
@@ -180,10 +192,12 @@ export function createGeneratorWith(o: GeneratorOptions, loadDeps: () => Promise
 
   if (o.inline) {
     return {
-      generate(input) {
+      generate(input, ro) {
         if (disposed) throw new Error('Generator wurde beendet.');
         active?.cancel();
         const token = ++tokens;
+        accepts.delete(token - 1);
+        if (ro?.accept) accepts.set(token, ro.accept);
         const h = makeHandle(token, (run) => runInline(run, input), () => undefined);
         active = h;
         return h;
@@ -283,7 +297,7 @@ export function createGeneratorWith(o: GeneratorOptions, loadDeps: () => Promise
     const libP: Promise<LibraryCertification | null> = p.call(prepAt.i, 'certifyLibrary', prep.profile).catch(() => null);
 
     if (!prep.precheck.ok || prep.skeletons.length === 0) {
-      const final = d.finalizeResult(prep, [], await libP, { token, done: true, elapsedMs: Math.round(now() - t0) });
+      const final = d.finalizeResult(prep, [], await libP, { token, done: true, elapsedMs: Math.round(now() - t0), ...acceptOf(token) });
       run.emit({ token, phase: 'final', jobsDone: 0, jobsTotal: 0, partial: final });
       return final;
     }
@@ -350,7 +364,7 @@ export function createGeneratorWith(o: GeneratorOptions, loadDeps: () => Promise
     }
     if (run.cancelled) throw new GenerationAbortedError();
     if (queue.length) throw allDead(); // every worker died mid-run
-    const sel = d.finalizeResult(prep, results, await libP, { token, done: true, elapsedMs: Math.round(now() - t0), skippedSkeletons: skipped, hashes: false });
+    const sel = d.finalizeResult(prep, results, await libP, { token, done: true, elapsedMs: Math.round(now() - t0), skippedSkeletons: skipped, hashes: false, ...acceptOf(token) });
     const final = await withFullVariants(p, token, sel, ownerOf, d);
     if (run.cancelled) throw new GenerationAbortedError();
     run.emit({ token, phase: 'final', jobsDone: done, jobsTotal: jobs.length, partial: final });
@@ -358,10 +372,12 @@ export function createGeneratorWith(o: GeneratorOptions, loadDeps: () => Promise
   };
 
   return {
-    generate(input) {
+    generate(input, ro) {
       if (disposed) throw new Error('Generator wurde beendet.');
       active?.cancel(); // one active generation per generator
       const token = ++tokens;
+      accepts.delete(token - 1);
+      if (ro?.accept) accepts.set(token, ro.accept);
       // Lockerungsleiter (core/relax): a run without a variant is repeated with the lowest-priority parameter relaxed.
       // Konzept Schritt 1 (Rückfall auf freie Suche, nicht verhandelbar) – jetzt AUCH auf dem Produktions-/Worker-Pfad
       // (host/index.ts createServerGenerator → createNodeGenerator → dieser Orchestrator), nicht nur in generateSync:
