@@ -312,19 +312,26 @@ export function precheck(plate: PlateContext, input: GenInput, P: ProfileView): 
 
   // --- D-11 Σ min WoFlV ≤ 0,95 · NUF ---------------------------------------------------------------------------------
   if (anyTypology) {
-    // Eckabschnitt der Teilung (v2): die Wohnungen stehen mit ihren Typen fest – Σ min WoFlV je Feld statt Mix-Mittel · Anzahl
-    const fixedMin = fj ? (input.anchoredDivision as NonNullable<GenInput['anchoredDivision']>).fields.reduce((a, f) => a + unitBand(f.unitType, P, input.mix).band[0], 0) : null;
-    const isFixed = (e: TypologyEstimate): boolean => fixedMin !== null && e.armId === (plate.arms[0] as Arm).id && e.unitsPerFloor === fj?.units && e.typology === fj.typology;
+    // Feste Teilung (v2, Eck- und gerade Abschnitte): die Wohnungen stehen mit ihren Typen fest – Σ min WoFlV je Feld statt
+    // Mix-Mittel · Anzahl (die Typologie-Schätzung kennt nur 2/3/4 WE je Kern, die Teilung hat so viele Felder wie die Engine setzt)
+    const divFields = input.pipeline === 'v2' ? (input.anchoredDivision?.fields ?? []) : [];
+    const fixedMin = divFields.length ? divFields.reduce((a, f) => a + unitBand(f.unitType, P, input.mix).band[0], 0) : null;
+    const isFixed = (e: TypologyEstimate): boolean => fixedMin !== null && (fj ? e.armId === (plate.arms[0] as Arm).id && e.unitsPerFloor === fj.units && e.typology === fj.typology : true);
     const minSum = (e: TypologyEstimate): number => (isFixed(e) ? (fixedMin as number) : e.unitsPerFloor * meanMin);
-    const feasible = estimates.filter((e) => minSum(e) <= 0.95 * nuf);
+    // Rechenbasis bei fester Teilung: die Fläche der Felder (Kern und Flur liegen schon außerhalb). Die Platten-NUF (· NUF_FACTOR)
+    // rechnet Kern, Flur und Wandanteil ab und liegt damit unter der Summe der Felder – bei schiefen, rechtwinklig angenäherten
+    // Eckstücken (Feld 233 m², NUF 192 m²) scheiterte D-11 sonst vor jeder Ableitung (4 WE × min. 50 m² > 0,95 · NUF).
+    const fieldArea = divFields.reduce((a, f) => a + (f.rects ?? [f.rect]).reduce((b, r) => b + polygonArea(r), 0), 0) / 1e6;
+    const baseOf = (e: TypologyEstimate): number => (isFixed(e) ? Math.max(nuf, fieldArea) : nuf);
+    const feasible = estimates.filter((e) => minSum(e) <= 0.95 * baseOf(e));
     if (!feasible.length) {
       const e = [...estimates].sort((x, y) => x.unitsPerFloor - y.unitsPerFloor || cmpStr(x.typology, y.typology))[0] as TypologyEstimate;
       fatal.push(
         floorFinding(P, 'D-11', {
           status: 'fail',
-          message_de: `Wohnungen passen nicht: ${e.unitsPerFloor} WE × min. ${fmtM2(isFixed(e) ? minSum(e) / e.unitsPerFloor : meanMin, 0)} = ${fmtM2(minSum(e), 0)} > 0,95 · NUF ${fmtM2(nuf, 0)}.`,
+          message_de: `Wohnungen passen nicht: ${isFixed(e) ? divFields.length : e.unitsPerFloor} WE × min. ${fmtM2(isFixed(e) ? minSum(e) / divFields.length : meanMin, 0)} = ${fmtM2(minSum(e), 0)} > 0,95 · NUF ${fmtM2(baseOf(e), 0)}.`,
           measured: Math.round(minSum(e) * 10) / 10,
-          required: Math.round(0.95 * nuf * 10) / 10,
+          required: Math.round(0.95 * baseOf(e) * 10) / 10,
           unit: 'm2',
           idSuffix: 'precheck',
         }),

@@ -64,6 +64,9 @@ export function typologyRestriction(input: Pick<GenInput, 'typologies' | 'option
 /** RFC 023: arm depth (m, incl. the gallery strip) from which the Laubengang is the deep variant (Nebenraumzone innen). */
 export const LG_DEEP_FROM_M = 11.5;
 
+/** v2: ein fester Kern, dessen Rand höchstens so weit von der Plattengrenze liegt, sitzt „an der Fassade“ (Wand, Fuge) – mm. */
+const FIXED_CORE_FACADE_TOL_MM = 1000;
+
 export function typologiesForDepth(depth: number, hasGallery: boolean, restrict?: readonly Typology[]): Typology[] {
   const d = toM(depth);
   const out: Typology[] = [];
@@ -319,6 +322,11 @@ export function analysePlate(input: GenInput, P: ProfileView): PlateContext {
       }),
     );
   }
+  // fixed cores and shafts in LOCAL
+  const toLocalRect = (p: Polygon): Rect => polygonBBox(toLocal(p, rotDeg, origin));
+  const fixedCoresLocal = (input.fixedCores ?? [])
+    .map((c) => ({ id: c.id, rect: toLocalRect(c.polygon), kind: c.kind }))
+    .sort((a, b) => cmpStr(a.id, b.id));
   const innerArea = polygonArea(inner);
   const facades = facadeEdges(work, localRaw, input, rotDeg, half, P);
 
@@ -336,7 +344,12 @@ export function analysePlate(input: GenInput, P: ProfileView): PlateContext {
   // Solche Stücke werden als kurzer Riegel behandelt (Zweispänner) statt als Punkthaus.
   const minPointSide = 2 * minUnitWidth(P) + 4000;
   const pointBigEnough = Math.min(innerBB.x1 - innerBB.x0, innerBB.y1 - innerBB.y0) >= minPointSide;
-  if (!armRects.length && isSingleRect && aspect(innerBB) <= ptRatio[1] + 1e-9 && pointBigEnough) {
+  // Gerader Abschnitt mit festem Kern an der Fassade (v2, Teilung der Engine): ein Punkthaus hat den Kern in der Mitte. Liegt
+  // der feste Kern an einer Längs-/Stirnfassade, ist das Stück ein kurzer Riegel – bei 14,0 m Tiefe (17,1 × 14,0 m, Seitenverhältnis
+  // 1,23 ≤ 1,3) wurde es sonst fälschlich Punkthaus (nur 4 WE, D-11 scheitert, ANCHOR-INCOMPATIBLE), bei 13 m (1,35) nicht.
+  const fixedCoreOnFacade = input.pipeline === 'v2' && !!input.anchoredDivision?.fields.length && fixedCoresLocal.some((c) =>
+    Math.min(c.rect.x0 - innerBB.x0, innerBB.x1 - c.rect.x1, c.rect.y0 - innerBB.y0, innerBB.y1 - c.rect.y1) <= FIXED_CORE_FACADE_TOL_MM);
+  if (!armRects.length && isSingleRect && aspect(innerBB) <= ptRatio[1] + 1e-9 && pointBigEnough && !fixedCoreOnFacade) {
     shapeClass = 'point';
     jointRects = [];
   } else {
@@ -439,10 +452,6 @@ export function analysePlate(input: GenInput, P: ProfileView): PlateContext {
   }
 
   // fixed cores and shafts in LOCAL
-  const toLocalRect = (p: Polygon): Rect => polygonBBox(toLocal(p, rotDeg, origin));
-  const fixedCoresLocal = (input.fixedCores ?? [])
-    .map((c) => ({ id: c.id, rect: toLocalRect(c.polygon), kind: c.kind }))
-    .sort((a, b) => cmpStr(a.id, b.id));
   const fixedShaftsLocal = (input.fixedShafts ?? []).map(toLocalRect).sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
 
   const nufEstimate: M2 = m2(innerArea * NUF_FACTOR);
