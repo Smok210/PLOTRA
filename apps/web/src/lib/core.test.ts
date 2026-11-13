@@ -36,9 +36,9 @@ describe('GFA ⇄ FAR coupling', () => {
     const r = targetRange(DEFAULT_GENERATION_INPUTS, 10000);
     expect(r.scrBot).toBeCloseTo(0.25);
     expect(r.scrTop).toBeCloseTo(0.6);
-    expect(r.maxNumberOfStories).toBe(31);
-    expect(r.avgFloorHeightBot).toBeCloseTo(16.8);
-    expect(r.avgFloorHeightTop).toBeCloseTo(39.2);
+    expect(r.maxNumberOfStories).toBe(33); // Geschosshöhe 3,0 m (Nutzer 13.11.2026)
+    expect(r.avgFloorHeightBot).toBeCloseTo(16);
+    expect(r.avgFloorHeightTop).toBeCloseTo(37);
   });
   it('validates avg floors range 3–15 and SCR ≤ 1', () => {
     const errs = validateTargets({ ...DEFAULT_GENERATION_INPUTS, averageNumberOfFloorsMin: 2, averageNumberOfFloorsMax: 16 }, 4000);
