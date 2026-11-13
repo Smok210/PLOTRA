@@ -396,6 +396,8 @@ export function miscRouter(ctx: Ctx): Router {
       opacity: row.opacity,
       stackIndex: row.sort_order,
       metadata: cat?.metadata,
+      // false: Ebene wurde aus dem Katalog genommen (Dienst defekt/entfernt) – die Oberfläche bietet nur noch „Entfernen“ an
+      available: !!cat,
     };
     if (row.mode === 'live') return { ...base, type: 'live', serviceUrl: cat?.serviceUrl };
     return {
@@ -510,9 +512,19 @@ export function miscRouter(ctx: Ctx): Router {
           // statuses: data | noData (fully transparent image) | unknown (provider failed → still selectable, monogram)
           const img = await fetchLayerImage(l, bbox, tw, th, ctx.cfg, 15_000);
           if (!img) return [l.layerId, 'unknown'] as const;
-          const empty = isFullyTransparent(img.buffer);
-          if (!empty) writeLayerFile(ctx.cfg, `${dir}/${l.layerId}.png`, img.buffer);
-          return [l.layerId, empty ? 'noData' : 'data'] as const;
+          if (!isFullyTransparent(img.buffer)) {
+            writeLayerFile(ctx.cfg, `${dir}/${l.layerId}.png`, img.buffer);
+            return [l.layerId, 'data'] as const;
+          }
+          // Viele Dienste (ALKIS-Flurstücke, Bodenrichtwerte) zeichnen nur in großem Maßstab → ein leeres Übersichtsbild
+          // heißt nicht „keine Daten“. Zweiter Blick: 400 × 400 m um die Mitte mit 512 px (≈ 0,8 m/px).
+          const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
+          const k = 200 / Math.cos((((b[1]! + b[3]!) / 2) * Math.PI) / 180); // 200 m Halbbreite in Mercator-Metern
+          const near = await fetchLayerImage(l, [mx - k, my - k, mx + k, my + k], 512, 512, ctx.cfg, 15_000);
+          if (!near) return [l.layerId, 'unknown'] as const;
+          if (isFullyTransparent(near.buffer)) return [l.layerId, 'noData'] as const;
+          writeLayerFile(ctx.cfg, `${dir}/${l.layerId}.png`, near.buffer);
+          return [l.layerId, 'data'] as const;
         }).then((pairs) => {
           const merged = { ...fromJson<Record<string, string>>(fs.existsSync(statusFile) ? fs.readFileSync(statusFile, 'utf8') : null, {}), ...Object.fromEntries(pairs) };
           // only definitive answers are cached; 'unknown' is retried on the next request

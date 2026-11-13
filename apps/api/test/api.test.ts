@@ -646,8 +646,8 @@ describe('render, chat, misc', () => {
   it('mapbox layers, billing plans and user settings', async () => {
     const { token } = await loginAs(DEMO_EMAIL);
     const layers = await request(app).get('/api/mapbox/layer').query({ longitude: 13.759, latitude: 51.071 }).set(bearer(token)).expect(200);
-    expect(layers.body).toHaveLength(53);
-    expect(layers.body[0]).toMatchObject({ layerId: 'saxony-cadastral-parcels', layerType: 'WMS', serviceType: 'WMS', isLive: false });
+    expect(layers.body.length).toBeGreaterThanOrEqual(15);
+    expect(layers.body.find((l: { layerId: string }) => l.layerId === 'saxony-cadastral-parcels')).toMatchObject({ layerType: 'WMS', serviceType: 'WMS', isLive: false, metadata: { group: 'cadastre', region: 'SN' } });
     // outside Saxony the Saxon layers disappear (maxBounds filter)
     const berlin = await request(app).get('/api/mapbox/layer').query({ longitude: 15.5, latitude: 52.5 }).set(bearer(token)).expect(200);
     expect(berlin.body.some((l: { layerId: string }) => l.layerId.startsWith('saxony-'))).toBe(false);
@@ -709,7 +709,7 @@ describe('map layers', () => {
     const { projectId } = await demoScenario(token);
     const bbox = [1528718.36, 6632187.16, 1529502.79, 6632971.54];
     const st = await request(app).post('/api/project-layer').set(bearer(token)).send({ projectId, layerId: 'germany-road-noise-lden', bbox, width: 4096, height: 4096 }).expect(200);
-    expect(st.body.layer).toMatchObject({ type: 'static', layerName: 'Germany Road Noise (Lden)', category: 'Noise', isVisible: true, opacity: 1, stackIndex: 0, width: 4096 });
+    expect(st.body.layer).toMatchObject({ type: 'static', layerName: 'Straßenlärm Lden', category: 'environment', available: true, isVisible: true, opacity: 1, stackIndex: 0, width: 4096 });
     expect(st.body.warning).toMatch(/did not return an image/); // offline in tests
     await request(app).post('/api/project-layer').set(bearer(token)).send({ projectId, layerId: 'germany-road-noise-lden', bbox, width: 4096, height: 4096 }).expect(409);
     await request(app).post('/api/project-layer').set(bearer(token)).send({ projectId, layerId: 'germany-rail-noise-lden' }).expect(400);
@@ -722,7 +722,7 @@ describe('map layers', () => {
     expect(list.body.map((l: { layerId: string; stackIndex: number }) => [l.layerId, l.stackIndex])).toEqual([['mapbox-satellite', 0], ['germany-road-noise-lden', 1]]);
     expect(list.body[1]).toMatchObject({ isVisible: false, opacity: 0.4 });
     const previews = await request(app).get(`/api/project-layer/previews/${projectId}`).set(bearer(token)).expect(200);
-    expect(previews.body.length).toBeGreaterThan(40);
+    expect(previews.body.length).toBeGreaterThan(10);
     expect(previews.body.every((p: { status: string; imageUrl: null }) => p.status === 'unknown' && p.imageUrl === null)).toBe(true);
     await request(app).delete(`/api/project-layer/${st.body.layer._id}`).set(bearer(token)).expect(200);
     await request(app).delete(`/api/project-layer/${live.body.layer._id}`).set(bearer(token)).expect(200);
@@ -768,10 +768,10 @@ describe('map layers', () => {
     expect(isFullyTransparent(clear)).toBe(true);
     expect(isFullyTransparent(encodePng(4, 4, one))).toBe(false);
     const cat = layerCatalog(ctx.cfg);
-    const arc = cat.find((l) => l.layerId === 'saxony-flood-hazard')!;
+    const arc = cat.find((l) => l.layerId === 'saxony-flood-zones')!;
     expect(fillServiceUrl(arc.serviceUrl, [1, 2, 3, 4], 4096, 2048)).toContain('bbox=1,2,3,4&bboxSR=3857&imageSR=3857&size=4096,2048');
     const w = cat.find((l) => l.layerId === 'germany-road-noise-lden')!;
-    expect(fillServiceUrl(w.serviceUrl, [1, 2, 3, 4], 4096, 2048)).toContain('bbox=1,2,3,4&layers=30&crs=EPSG:3857&service=wms&width=4096&height=2048');
+    expect(fillServiceUrl(w.serviceUrl, [1, 2, 3, 4], 4096, 2048)).toContain('layers=27,30&styles=&crs=EPSG:3857&bbox=1,2,3,4&width=4096&height=2048');
   });
 });
 

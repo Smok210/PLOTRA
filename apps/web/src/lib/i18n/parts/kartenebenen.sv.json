@@ -1,0 +1,20 @@
+{
+ "Base maps": "Bakgrundskartor",
+ "Cadastre": "Fastighetskarta",
+ "Planning law": "Planering",
+ "Land values": "Markvärden",
+ "Environment & risks": "Miljö och risker",
+ "Protected areas & monuments": "Skyddade områden och kulturminnen",
+ "Own plans": "Egna planer",
+ "No longer offered": "Erbjuds inte längre",
+ "Checking which maps have data here…": "Kontrollerar vilka kartor som har data här…",
+ "{n} maps with data at this site": "{n} kartor med data på platsen",
+ "{n} more maps have no data at this site and are hidden.": "{n} kartor till saknar data på platsen och är dolda.",
+ "Reload image": "Ladda om bilden",
+ "Remove from project": "Ta bort från projektet",
+ "The provider did not deliver an image. Reload or try later.": "Leverantören levererade ingen bild. Ladda om eller försök senare.",
+ "Service not reachable right now – data at this site unchecked.": "Tjänsten nås inte just nu – data på platsen okontrollerade.",
+ "Sources": "Källor",
+ "Upload your own plan": "Ladda upp egen plan",
+ "Status: {date}": "Status: {date}"
+}

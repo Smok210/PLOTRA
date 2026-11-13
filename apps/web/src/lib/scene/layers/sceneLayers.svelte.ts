@@ -1,6 +1,6 @@
-// Scene-layer manager: catalogue + imported project layers,
-// per-layer visible/opacity state with debounced persistence, draping onto the terrain, live-tile compositing,
-// stack order, socket resync and failure handling.
+// Kartenebenen der Szene: Katalog (je Projektort gefiltert, mit Datenprüfung) + im Projekt aktivierte Ebenen,
+// Sichtbarkeit/Deckkraft je Ebene mit verzögertem Speichern, Auflegen auf das Gelände, Live-Kacheln,
+// Stapelreihenfolge (automatisch nach Thema), Socket-Abgleich und Fehlerbehandlung.
 import * as THREE from 'three';
 import { miscApi } from '../../api/endpoints';
 import { on as onSocket } from '../../socket';
@@ -12,15 +12,37 @@ import type { ImageOverlayObject } from './imageOverlays';
 
 export type LayerType = 'static' | 'live' | 'staticWithFeatures';
 
+/** Themen in Panel-Reihenfolge (oben → unten). */
+export const LAYER_GROUPS = ['base', 'cadastre', 'planning', 'value', 'environment', 'protection'] as const;
+export type LayerGroup = (typeof LAYER_GROUPS)[number];
+
+/** Zeichenreihenfolge im Stapel (unten → oben): Grundlage zuunterst, Linien (Kataster) und eigene Pläne obenauf. */
+export const STACK_RANK: Record<LayerGroup | 'reference', number> = {
+  base: 0,
+  environment: 1,
+  protection: 2,
+  value: 3,
+  planning: 4,
+  cadastre: 5,
+  reference: 6
+};
+
+export const groupOf = (metadata?: Record<string, any>): LayerGroup => {
+  const g = metadata?.group ?? metadata?.category;
+  return (LAYER_GROUPS as readonly string[]).includes(g) ? g : 'environment';
+};
+
+/** data: Daten am Projektort · noData: Dienst liefert hier nichts (ausgeblendet) · unknown: Dienst hat nicht geantwortet */
+export type DataStatus = 'checking' | 'data' | 'noData' | 'unknown';
+
 export interface CatalogSceneLayer {
   id: string;
   displayName: string;
   dataSource: string;
-  category: string;
+  group: LayerGroup;
   serviceType: string;
   metadata?: Record<string, any>;
-  previewUrl?: string;
-  hasData: boolean;
+  status: DataStatus;
   isLive: boolean;
 }
 
@@ -38,6 +60,9 @@ export interface ImportedSceneLayer {
   imageUrl?: string;
   previewUrl?: string;
   featuresUrl?: string;
+  group: LayerGroup;
+  /** false: Ebene ist nicht mehr im Katalog (Dienst entfernt) */
+  available: boolean;
 }
 
 /** One entry of the shared stack: map layers and uploaded references sorted by stackIndex. */
@@ -125,6 +150,15 @@ export function livePreviewUrl(url: string, lon: number, lat: number, size = 128
     .replace(/HEIGHT=\d+/i, `HEIGHT=${size}`);
 }
 
+/** Ids des Stapels unten → oben, stabil nach STACK_RANK sortiert. */
+export function rankedOrder(entries: { id: string; kind: 'wms' | 'reference'; layer?: { group: LayerGroup } }[]): string[] {
+  const rank = (e: (typeof entries)[number]) => (e.kind === 'wms' && e.layer ? STACK_RANK[e.layer.group] : STACK_RANK.reference);
+  return entries
+    .map((e, i) => ({ e, i }))
+    .sort((a, b) => rank(a.e) - rank(b.e) || a.i - b.i)
+    .map((x) => x.e.id);
+}
+
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -136,11 +170,16 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 export class SceneLayers {
-  available = $state.raw<CatalogSceneLayer[]>([]);
+  /** Katalog am Projektort (inkl. bereits aktivierter Ebenen) */
+  catalogue = $state.raw<CatalogSceneLayer[]>([]);
   imported = $state.raw<ImportedSceneLayer[]>([]);
   previewsLoading = $state(true);
   states = $state.raw<Record<string, LayerState>>({});
   loading = $state.raw<Set<string>>(new Set());
+  /** projectLayerIds, deren Bild nicht geladen werden konnte */
+  failed = $state.raw<Set<string>>(new Set());
+  /** catalogue ids, die gerade aktiviert werden (Bild wird beim Anbieter geholt) */
+  activating = $state.raw<Set<string>>(new Set());
 
   private catalog: CatalogSceneLayer[] = [];
   private overlays_ = new Map<string, Overlay>();
@@ -214,11 +253,11 @@ export class SceneLayers {
         id: l.layerId,
         displayName: l.layerName,
         dataSource: l.layerDataSource,
-        category: l.metadata?.category ?? 'Other',
+        group: groupOf(l.metadata),
         serviceType: l.serviceType,
         metadata: l.metadata,
-        previewUrl: l.isLive ? livePreviewUrl(l.serviceUrl, lon, lat) : undefined,
-        hasData: true,
+        // Live-Kacheln (Mapbox) gibt es überall; statische Dienste prüft der Server am Projektort
+        status: l.isLive ? 'data' : 'checking',
         isLive: !!l.isLive
       }));
   }
@@ -240,7 +279,9 @@ export class SceneLayers {
       category: l.category,
       importedAt: new Date(l.importedAt).getTime(),
       stackIndex: l.stackIndex,
-      metadata: l.metadata
+      metadata: l.metadata,
+      group: groupOf(l.metadata),
+      available: l.available !== false
     };
     if (l.type === 'live') {
       const [lon, lat] = this.referencePoint();
@@ -253,8 +294,9 @@ export class SceneLayers {
     if (this.disposed) return;
     const byId = new Map(previews.map((p) => [p.layerId, p]));
     this.catalog = this.catalog.map((c) => {
-      const p = byId.get(c.id);
-      return p ? { ...c, previewUrl: p.status === 'data' ? (p.imageUrl ?? undefined) : undefined, hasData: p.status !== 'noData' } : c;
+      if (c.isLive) return c;
+      const st = byId.get(c.id)?.status;
+      return { ...c, status: st === 'data' || st === 'noData' ? st : 'unknown' };
     });
     this.previewsLoading = false;
     this.publishAvailable();
@@ -267,8 +309,7 @@ export class SceneLayers {
   }
 
   private publishAvailable() {
-    const used = new Set(this.imported.map((l) => l.layerId));
-    this.available = this.catalog.filter((c) => !used.has(c.id));
+    this.catalogue = this.catalog;
   }
 
   resync() {
@@ -346,6 +387,33 @@ export class SceneLayers {
     if (warning) notify.warning(`${layer.layerName}: ${tServer(warning)}`);
   }
 
+  /** Schalter im Panel: Ebene beim ersten Einschalten ins Projekt holen, danach nur noch sichtbar schalten. */
+  async activate(c: CatalogSceneLayer) {
+    const have = this.imported.find((l) => l.layerId === c.id);
+    if (have) {
+      this.setVisible(have.projectLayerId, true);
+      return;
+    }
+    if (this.activating.has(c.id)) return;
+    this.activating = new Set(this.activating).add(c.id);
+    try {
+      await this.importLayer(c);
+      this.autoOrder();
+    } finally {
+      const next = new Set(this.activating);
+      next.delete(c.id);
+      this.activating = next;
+    }
+  }
+
+  /** Stapel nach Thema ordnen (STACK_RANK), innerhalb eines Themas bleibt die bisherige Reihenfolge. */
+  autoOrder() {
+    const cur = this.stack();
+    const next = rankedOrder(cur);
+    const same = next.every((id, i) => id === cur[i].id) && cur.every((e, i) => e.stackIndex === i);
+    if (!same && !this.readOnly) this.reorderStack(next);
+  }
+
   async refreshLayer(l: ImportedSceneLayer) {
     const { layer, warning } = (await miscApi.refreshLayer(l.projectLayerId, this.computeStaticRequest())) as any;
     if (this.disposed) return;
@@ -353,6 +421,8 @@ export class SceneLayers {
     const same = this.imported.some((x) => x.projectLayerId === next.projectLayerId && x.importedAt === next.importedAt);
     this.setImported(this.imported.map((x) => (x.projectLayerId === next.projectLayerId ? next : x)));
     this.urlRefreshed.delete(next.projectLayerId);
+    this.failedLayerIds.delete(next.projectLayerId);
+    this.markFailed(next.projectLayerId, false);
     if (!same) this.discardOverlay(next.projectLayerId);
     this.reconcile();
     if (warning) notify.warning(`${layer.layerName}: ${tServer(warning)}`);
@@ -613,8 +683,19 @@ export class SceneLayers {
     this.view.invalidate();
   }
 
+  private markFailed(id: string, on: boolean) {
+    if (this.failed.has(id) === on) return;
+    const next = new Set(this.failed);
+    if (on) next.add(id);
+    else next.delete(id);
+    this.failed = next;
+  }
+
   private handleFailure(l: ImportedSceneLayer) {
-    const warn = () => notify.warning(t('Failed to load layer image “{name}”.', { name: l.displayName }));
+    const warn = () => {
+      this.markFailed(l.projectLayerId, true);
+      notify.warning(t('Failed to load layer image “{name}”.', { name: l.displayName }));
+    };
     if (l.type !== 'live') {
       if (l.imageUrl) this.failedUrls.add(l.imageUrl);
       else this.failedLayerIds.add(l.projectLayerId);
@@ -633,6 +714,7 @@ export class SceneLayers {
   }
 
   private clearFailure(l: ImportedSceneLayer) {
+    this.markFailed(l.projectLayerId, false);
     this.failedLayerIds.delete(l.projectLayerId);
     if (l.imageUrl) this.failedUrls.delete(l.imageUrl);
     this.urlRefreshed.delete(l.projectLayerId);
