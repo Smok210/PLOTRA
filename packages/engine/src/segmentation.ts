@@ -96,7 +96,10 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
   const n = pts.length;
   const sides = closed ? n : n - 1;
   if (sides < 1) return null;
-  const leg = PLAN.cornerBlockLength / 2;
+  // Gebäudetiefe ≥ 14 m: der Streifen am Reihenanfang und Arm 1 werden mit der Tiefe schmaler (4,2 m statt 4,45 m bei 13,5 m); ein
+  // 2-Zi-Streifen von 4,2 m plant der Generator nicht (Abstellraum-Seitenverhältnis), von 4,45 m schon (Matrix 13.11.2026) –
+  // der Schenkel wird um den Betrag verlängert, der den Streifen auf 4,45 m hält
+  const leg = PLAN.cornerBlockLength / 2 + (width >= 13.9 ? 0.25 : 0);
   const minStraight = generic ? 8 : PLAN.minBlock;
   const dirs: V[] = [];
   const lens: number[] = [];

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_BLOCK_PLAN_CONFIG, planBlock, UNIT_SIZES } from '../src/index.js';
 import { coreContact } from '../src/floorplan.js';
-import { CORNER_MAX_AREA, MIN_PIECE, unitTypeForArea } from '../src/cornerDivision.js';
+import { CORNER_MAX_AREA, MIN_PIECE, divideCorner, unitTypeForArea, windowPlaces, type CornerGeom } from '../src/cornerDivision.js';
 
 // Eckmodul 17,4 × 17,4 m, Gebäudetiefe 12,3 m (Regeln A–D der Eckteilung, Nutzer 12.11.2026)
 const corner = (L1: number, L2: number) => [{ x: 0, y: L1 }, { x: 0, y: 0 }, { x: L2, y: 0 }];
@@ -53,5 +53,30 @@ describe('Eckteilung: Regeln A–D', () => {
   it('zu lange Arme (Wohnungen ohne Kern): alte Teilung bleibt, die Verletzungen werden gezählt', () => {
     const long = plan(['2-bed', '2-bed', '2-bed'], corner(11.3, 28));
     expect(long.cornerViolations).toBeGreaterThan(0);
+  });
+});
+
+// Eckmodul Tiefe 13,5 m rechtwinklig, Reihenende ohne Giebel (Eckmatrix 13.11.2026, d-O-90-70x70-t13.5)
+const g135: CornerGeom = { xa: 0.15, xs: 4.6, xb: 17.6, cx0: 4.6, cx1: 9.725, y0: -6.25, y1: 6.25, fyi: 0.1, coreY0: 0.4, arm1: 4.45, startGable: false, endGable: false, door: 1.25 };
+
+describe('Eckteilung: Fensterplätze und tiefenbewusster Typ (Regeln D/E)', () => {
+  it('Fensterplätze: je zusammenhängendem Fassadenabschnitt floor((Länge − 0,25) / 2,9)', () => {
+    // 2-Zi-Streifen am Reihenanfang: zwei Fassaden à 4,45 m → 1 + 1
+    expect(windowPlaces(g135, [{ f: 0, x0: 0.15, x1: 4.6, y0: -6.25, y1: 6.25 }])).toBe(2);
+    // Feld vor dem Kern: nur die Südfassade 5,125 m → 1
+    expect(windowPlaces(g135, [{ f: 0, x0: 4.6, x1: 9.725, y0: -6.25, y1: 0.1 }])).toBe(1);
+    // Arm 1 (4,45 m breit, ohne Giebel): zwei Seiten à 4,45 m → 2 (reicht für 3 Zi nicht)
+    expect(windowPlaces(g135, [{ f: 1, x0: 5.1, x1: 17.6, y0: 6.25, y1: 10.7 }])).toBe(2);
+  });
+  it('L-Feld aus Bein und schmalem Arm (72 m², zwei Fassadenenden) wird nicht als 3 Zi, die Teilung hat nur ableitbare Felder', () => {
+    const fields = divideCorner(g135, [60, 88, 76, 60]);
+    expect(fields).not.toBeNull();
+    for (const f of fields!) {
+      const places = windowPlaces(g135, f.rects);
+      const need = ({ Studio: 1, '1-bed': 2, '2-bed': 3, '3-bed': 4 } as Record<string, number>)[f.type] as number;
+      expect(places, `${f.type} ${f.area.toFixed(1)} m²`).toBeGreaterThanOrEqual(need);
+    }
+    // kein 4-Zi-Feld bei dieser Tiefe (Nettofläche reicht für 68 m² Mindestflächen + Flur nicht)
+    expect(fields!.some((f) => f.type === '3-bed')).toBe(false);
   });
 });

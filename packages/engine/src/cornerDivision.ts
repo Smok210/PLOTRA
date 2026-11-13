@@ -6,7 +6,11 @@ import { UNIT_SIZES, type UnitType } from './typologies.js';
  *  A  keine Streifen: jedes Rechteck-Teilstück hat eine kurze Seite ≥ MIN_PIECE (3,5 m), höchstens zwei Rechtecke
  *  B  Typ nach Fläche: der Typ, dessen Flächenband die Feldfläche enthält (unter dem Band der 2 Zi → 1 Zi)
  *  C  Obergrenze: Feldfläche ≤ Obergrenze von UNIT_SIZES['3-bed'] (4 Zi); Kontakt ≥ DOOR zum Kern, zusammenhängend
- *  D  Fassadenlänge ≥ 4 m (1/2 Zi) bzw. ≥ 7 m (3/4 Zi)
+ *  D  Fassadenlänge ≥ 4 m (1/2 Zi) bzw. ≥ 7 m (3/4 Zi) UND genug Fensterplätze: je zusammenhängendem Fassadenabschnitt
+ *     floor((Länge − 0,25) / 2,9) (Aufenthaltsraum ≥ 2,75 m breit + Wand, rules.json roomTypes.SCHLAFEN.minWidth 2,75),
+ *     Summe ≥ Anzahl der Aufenthaltsräume des Typs (1 Zi: 1 … 4 Zi: 4; die Wohnküche zählt als einer)
+ *  E  tiefenbewusster Typ: ist der Flächentyp bei dieser Gebäudetiefe nicht ableitbar (Fensterplätze, Nettofläche nach
+ *     Erschließung < Mindestflächen), gilt der nächstkleinere Typ, sofern die Fläche ≤ dessen Obergrenze + 10 % bleibt
  * Das Modul arbeitet in Strip-Koordinaten des ersten Strips (x längs, y quer, Innenseite bei +y). Der zweite Arm
  * (`arm1`) liegt als virtuelles Rechteck [xb − D, xb] × [y1, y1 + arm1] in demselben Rahmen (frame 1).
  */
@@ -19,6 +23,43 @@ export const CORNER_MAX_AREA = UNIT_SIZES['3-bed'].max;
 export const CORNER_MIN_AREA = UNIT_SIZES.Studio.min * 0.9;
 
 const EPS = 1e-6;
+
+/** Breite eines Fensterplatzes: Mindestbreite Aufenthaltsraum 2,75 m (rules.json roomTypes.SCHLAFEN.minWidth) + Wand */
+export const WINDOW_SLOT = 2.9;
+export const WINDOW_SLOT_WALL = 0.25;
+/** Aufenthaltsräume je Typ (Wohnen bzw. Wohnküche + Schlaf-/Zimmer): Studio 1 … 4-Zimmer 4 */
+const HABITABLE: Record<string, number> = { Studio: 1, '1-bed': 2, '2-bed': 3, '3-bed': 4 };
+/**
+ * Summe der Mindestflächen je Typ (m²), aus rules.json (roomTypes minArea, unitTemplates, wohnkuecheMinM2 =
+ * Wohnen-Softminimum + Essplatz): 1 Zi Wohnen 20 (Template-Knoten w) + Bad 3,8 + Diele 3 = 26,8; 2 Zi Wohnküche 20,3 +
+ * Schlafen 14 + Bad 3,8 + Diele 3 + Abstell 1 = 42,1; 3 Zi Wohnküche 20,9 + 14 + Zimmer 10 + 3,8 + 3 + 1 = 52,7;
+ * 4 Zi Wohnküche 24,5 (18 + 2,4 × 2,7) + 14 + 2 × 10 + Bad 3,8 + WC 2 + Abstell 1 + Diele 3 = 68,3.
+ */
+const MIN_PROGRAM: Record<string, number> = { Studio: 26.8, '1-bed': 42.1, '2-bed': 52.7, '3-bed': 68.3 };
+/** innenliegende Erschließung (Flur) über die Diele hinaus: 3 Zi optional (2 m²), 4 Zi Pflicht (5 m²) */
+const INNER_CIRC: Record<string, number> = { Studio: 0, '1-bed': 0, '2-bed': 2, '3-bed': 5 };
+/** Prüfung von Fassadenverhältnis und Nettofläche ab dieser Innentiefe (m): darunter bleibt es bei den Flächenbändern (die gemessenen Fehlschläge liegen bei 12,5 und 13 m Innentiefe) */
+const NET_CHECK_FROM_DEPTH = 12.5;
+/** Nutzbare Nettofläche eines Felds / Bruttofläche (Trennwände, halbe Außenwand) */
+const NET_FACTOR = 0.87;
+/** Zuschlag auf die Mindestflächen: nicht alle Minima treffen in einem Rechteckzuschnitt zugleich (kalibriert an der Eckmatrix 13.5/14 m: Studio 32,5 m² und 2 Zi 55 m² brutto planen, 4 Zi 88 m² brutto nicht) */
+const PROGRAM_SLACK: Record<string, number> = { Studio: 1, '1-bed': 1.05, '2-bed': 1.1, '3-bed': 1.1 };
+/**
+ * Fassadenlänge je m² Feldfläche (LBO-FENSTER: Fensterfläche ≥ 1/8 der Raumfläche): ein 2-Zi-L-Feld mit nur zwei
+ * 4,45 m breiten Fassadenenden (8,9 m bei 72,5 m², Verhältnis 0,123) scheitert an „Fensterfläche 0,1185 < 0,125“, ein
+ * 2-Zi-Streifen mit 8,9 m bei 55,6 m² (0,16) und ein 3-Zi-L-Feld mit 10,9 m bei 75,5 m² (0,144) planen (Matrix 13.5/14 m, 13.11.2026)
+ */
+const FACADE_PER_AREA: Record<string, number> = { Studio: 0.13, '1-bed': 0.15, '2-bed': 0.14, '3-bed': 0.14 };
+/**
+ * D-11 des Generators (precheck.ts): Σ Mindest-Wohnfläche je Feld (rules.json defaultTarget: 1 Zi 35, 2 Zi 50, 3 Zi 65, 4 Zi 80)
+ * ≤ 0,95 · NUF-Schätzung (0,85 · Innenfläche der Platte). In einer schiefen Ecke (rektifizierter Rahmen) deckt die Platte die
+ * Felder nur zu etwa 97 % und enthält den Kern nicht mehr (Messung 13.11.2026, Eckabschnitt 84°, Tiefe 13,5: Felder 233 m²,
+ * NUF 192 m²; Tiefe 14: Felder 260 m², NUF 205 m²: NUF ≈ 0,79–0,82 · Σ Felder, mal 0,95 ≈ 0,74) – dort gilt die Grenze gegen die Summe der Felder.
+ */
+const BAND_MIN: Record<string, number> = { Studio: 35, '1-bed': 50, '2-bed': 65, '3-bed': 80 };
+const D11_SKEW = 0.74;
+/** erweitertes Band des kleineren Typs bei der Typ-Rückstufung */
+const DOWNGRADE_BAND = 1.1;
 /**
  * Bein der Arm-1-Wohnung (L aus Arm 1 und einem Stück neben dem Kern, über das sie ihren Eingang am Kern erhält):
  * Breite ab Kernkante und Höhe ab Innenfassade. Der Generator leitet das L nur für schmale Spannen ab (Messung
@@ -101,6 +142,70 @@ function facadeOf(g: CornerGeom, r: CRect): number {
     if (g.endGable && Math.abs(r.y1 - (g.y1 + g.arm1)) < EPS) len += r.x1 - r.x0;
   }
   return len;
+}
+
+type Seg = [number, number, number, number];
+
+/** Fassadenstrecken eines Rechtecks (wie facadeOf, aber als Strecken) */
+function facadeSegs(g: CornerGeom, r: CRect): Seg[] {
+  const out: Seg[] = [];
+  if (r.f === 0) {
+    if (Math.abs(r.y0 - g.y0) < EPS) out.push([r.x0, r.y0, r.x1, r.y0]);
+    if (Math.abs(r.y1 - g.y1) < EPS && r.x1 <= g.xs + EPS) out.push([r.x0, r.y1, r.x1, r.y1]);
+    if (g.startGable && Math.abs(r.x0 - g.xa) < EPS) out.push([r.x0, r.y0, r.x0, r.y1]);
+    if (Math.abs(r.x1 - g.xb) < EPS) out.push([r.x1, r.y0, r.x1, r.y1]);
+  } else {
+    out.push([r.x0, r.y0, r.x0, r.y1], [r.x1, r.y0, r.x1, r.y1]);
+    if (g.endGable && Math.abs(r.y1 - (g.y1 + g.arm1)) < EPS) out.push([r.x0, r.y1, r.x1, r.y1]);
+  }
+  return out;
+}
+
+/** Fensterplätze eines Felds: je zusammenhängendem Fassadenabschnitt floor((Länge − 0,25) / 2,9) */
+export function windowPlaces(g: CornerGeom, cells: CRect[]): number {
+  const segs = cells.flatMap((c) => facadeSegs(g, c));
+  const parent = segs.map((_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i] as number)));
+  const touch = (a: Seg, b: Seg): boolean => {
+    const pa: [number, number][] = [[a[0], a[1]], [a[2], a[3]]];
+    const pb: [number, number][] = [[b[0], b[1]], [b[2], b[3]]];
+    if (pa.some((p) => pb.some((q) => Math.abs(p[0] - q[0]) < 1e-4 && Math.abs(p[1] - q[1]) < 1e-4))) return true;
+    // kollineare Überlappung
+    const horizA = Math.abs(a[1] - a[3]) < EPS;
+    const horizB = Math.abs(b[1] - b[3]) < EPS;
+    if (horizA && horizB && Math.abs(a[1] - b[1]) < 1e-4) return Math.min(Math.max(a[0], a[2]), Math.max(b[0], b[2])) - Math.max(Math.min(a[0], a[2]), Math.min(b[0], b[2])) > 1e-4;
+    if (!horizA && !horizB && Math.abs(a[0] - b[0]) < 1e-4) return Math.min(Math.max(a[1], a[3]), Math.max(b[1], b[3])) - Math.max(Math.min(a[1], a[3]), Math.min(b[1], b[3])) > 1e-4;
+    return false;
+  };
+  for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) if (touch(segs[i] as Seg, segs[j] as Seg)) parent[find(i)] = find(j);
+  const len = new Map<number, number>();
+  segs.forEach((sg, i) => len.set(find(i), (len.get(find(i)) ?? 0) + Math.hypot(sg[2] - sg[0], sg[3] - sg[1])));
+  let n = 0;
+  for (const L of len.values()) n += Math.max(0, Math.floor((L - WINDOW_SLOT_WALL + 1e-6) / WINDOW_SLOT));
+  return n;
+}
+
+/** Ist der Typ `t` für ein Feld dieser Fläche und Fassade bei dieser Gebäudetiefe ableitbar (Regel D/E)? */
+function typeFeasible(g: CornerGeom, cells: CRect[], area: number, t: UnitType): boolean {
+  if (windowPlaces(g, cells) < (HABITABLE[t] ?? 1)) return false;
+  // Fassadenverhältnis und Nettofläche sind an den Messungen ab 12,5 m Innentiefe kalibriert; darunter gelten die Flächenbänder
+  if (g.y1 - g.y0 < NET_CHECK_FROM_DEPTH - EPS) return true;
+  if (cells.reduce((sum, c) => sum + facadeOf(g, c), 0) < (FACADE_PER_AREA[t] ?? 0) * area - EPS) return false;
+  return area * NET_FACTOR >= ((MIN_PROGRAM[t] ?? 0) + (INNER_CIRC[t] ?? 0)) * (PROGRAM_SLACK[t] ?? 1);
+}
+
+/** Typ nach Fläche, tiefenbewusst zurückgestuft (Regel E); null, wenn kein Typ ableitbar */
+function typeForField(g: CornerGeom, cells: CRect[], area: number): UnitType | null {
+  let t = unitTypeForArea(area);
+  while (t) {
+    if (typeFeasible(g, cells, area, t)) return t;
+    const i = ASC.indexOf(t);
+    if (i <= 0) return null;
+    const smaller = ASC[i - 1] as UnitType;
+    if (area > UNIT_SIZES[smaller].max * DOWNGRADE_BAND + EPS) return null;
+    t = smaller;
+  }
+  return null;
 }
 
 /** Länge des Kontakts eines Rechtecks mit dem Kern (Toleranz wie coreContact: Trennwand/Schachtwand) */
@@ -195,16 +300,53 @@ function evaluateGroup(g: CornerGeom, cells: CRect[], mode: SearchMode): CornerF
     if (!stripLeg && Math.min(r.x1 - r.x0, r.y1 - r.y0) < MIN_PIECE - EPS) return null;
   }
   const area = rects.reduce((s, r) => s + rectArea(r), 0);
-  const type = unitTypeForArea(area);
+  // letzter Ausweg (freier Durchgang, Innentiefe < 12,5 m): ein echtes 4-Zi-L-Feld bleibt wie bisher zugelassen (mit Strafe in der Auswahl), ohne Rückstufung;
+  // ab 12,5 m Innentiefe plant der Generator es nicht (Messung 13.11.2026, 88 m², 9,65 × 12,80 m)
+  const lastResortL4 = mode === 'free' && rects.length > 1 && unitTypeForArea(area) === '3-bed' && g.y1 - g.y0 < NET_CHECK_FROM_DEPTH - EPS;
+  const type = lastResortL4 ? ('3-bed' as UnitType) : typeForField(g, cells, area);
   if (!type) return null;
-  if (mode !== 'free' && type === '3-bed' && rects.length > 1) return null; // kein 4-Zi-L-Feld ableitbar (Messung)
+  if (unitTypeForArea(area) === '3-bed' && rects.length > 1 && (mode !== 'free' || type !== '3-bed' || g.y1 - g.y0 >= NET_CHECK_FROM_DEPTH - EPS)) return null; // kein 4-Zi-L-Feld ableitbar (Messung); gilt auch, wenn der Typ tiefenbewusst zurückgestuft würde (Messung 13.11.2026: L-Feld > 84 m² als 3 Zi, 4,45 m Streifen + Feld vor dem Kern, 88 m², 9,65 × 12,80 m, plant nicht); nur im freien Durchgang bleibt ein echtes 4-Zi-L-Feld erlaubt
   if (Math.max(...rects.map((r) => contactOf(g, r))) < g.door - EPS) return null;
   // Fassadenlänge: Summe über die Zellen (die Zerlegung teilt Fassadenkanten nicht)
   const facade = cells.reduce((s, c) => s + facadeOf(g, c), 0);
   const need = ASC.indexOf(type) >= 2 ? FACADE_MIN_LARGE : FACADE_MIN_SMALL;
   if (facade < need - EPS) return null;
   if (g.fieldOk && !g.fieldOk(rects)) return null;
+  groupCells.set(rects, cells);
   return { rects, area, type, facade };
+}
+
+/** Zellen eines ausgewerteten Felds (für die nachträgliche Typ-Rückstufung der Teilung) */
+const groupCells = new WeakMap<CRect[], CRect[]>();
+
+/**
+ * D-11 auf Teilungsebene (nur schiefe Ecke): Σ Mindestflächen ≤ Grenze – wenn nicht, werden Felder zurückgestuft (größte Ersparnis
+ * zuerst), sofern Fläche, Fassade und Nettofläche den kleineren Typ tragen (Regel E); null, wenn es nicht reicht.
+ */
+function fitProgram(g: CornerGeom, fields: CornerField[]): CornerField[] | null {
+  const limit = D11_SKEW * fields.reduce((sum, f) => sum + f.area, 0);
+  const out = fields.map((f) => ({ ...f }));
+  const total = (): number => out.reduce((sum, f) => sum + (BAND_MIN[f.type] ?? 0), 0);
+  while (total() > limit + EPS) {
+    let bestI = -1;
+    let bestSave = 0;
+    out.forEach((f, i) => {
+      const k = ASC.indexOf(f.type);
+      if (k <= 0) return;
+      const smaller = ASC[k - 1] as UnitType;
+      if (f.area > UNIT_SIZES[smaller].max * DOWNGRADE_BAND + EPS) return;
+      const cells = groupCells.get(f.rects);
+      if (!cells || !typeFeasible(g, cells, f.area, smaller)) return;
+      const save = (BAND_MIN[f.type] ?? 0) - (BAND_MIN[smaller] ?? 0);
+      if (save > bestSave) {
+        bestSave = save;
+        bestI = i;
+      }
+    });
+    if (bestI < 0) return null;
+    out[bestI]!.type = ASC[ASC.indexOf(out[bestI]!.type) - 1] as UnitType;
+  }
+  return out;
 }
 
 /** Prüft beliebige Rechtecke eines (alten) Felds gegen die Regeln A–D; Anzahl verletzter Regeln */
@@ -313,12 +455,18 @@ function search(g: CornerGeom, shares: number[], mode: SearchMode): CornerField[
     const rec = (remaining: number): void => {
       if (remaining === 0) {
         if (chosen.length !== N) return;
+        let fieldsOk: CornerField[] = chosen;
+        if (g.variant && g.y1 - g.y0 >= NET_CHECK_FROM_DEPTH - EPS) {
+          const fit = fitProgram(g, chosen);
+          if (!fit) return;
+          fieldsOk = fit;
+        }
         const areas = chosen.map((f) => f.area).sort((a, b) => a - b);
         const cost =
           areas.reduce((s, a, i) => s + ((a - (wantSorted[i] as number)) / (wantSorted[i] as number)) ** 2, 0) +
           0.03 * chosen.filter((f) => f.rects.length > 1).length +
           L4_PENALTY * chosen.filter((f) => f.rects.length > 1 && f.type === '3-bed').length;
-        if (!best || cost < best.cost - 1e-9) best = { cost, fields: chosen.map((f) => ({ ...f })) };
+        if (!best || cost < best.cost - 1e-9) best = { cost, fields: fieldsOk.map((f) => ({ ...f })) };
         return;
       }
       if (chosen.length >= N) return;
