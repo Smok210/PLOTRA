@@ -99,6 +99,17 @@ export interface CornerGeom {
   startGable: boolean;
   endGable: boolean;
   door: number;
+  /**
+   * Podest des Kerns (Nutzer 13.11.2026: Wohnungen nur vom Geschosspodest erschließen, nicht von Treppenlauf, Zwischenpodest
+   * oder Aufzug): Tiefe des Podeststreifens ab der Unterkante des Kerns (coreY0). Ohne Angabe gilt die ganze Kernseite.
+   */
+  landD?: number;
+  /**
+   * Eckkern mit Stichflur (42_kern_eck_fuenfspaenner.png): Breite des Stichflurs an der Kernseite cx1. Er läuft vom Podest
+   * bis an die Oberkante des Kerns – die ganze Seite cx1 und das Stück [cx1 − stich, cx1] der Oberkante (zum zweiten Arm)
+   * sind Eingangsseiten. 0/ohne: Querkern.
+   */
+  stich?: number;
   /** zusätzliche Bedingung an jedes Feld (z. B. Verträglichkeit mit der Rektifizierung schiefer Ecken); `variant` fließt in den Cache-Schlüssel */
   fieldOk?: (rects: CRect[]) => boolean;
   variant?: string;
@@ -219,15 +230,25 @@ function typeFeasible(g: CornerGeom, cells: CRect[], area: number, t: UnitType):
 }
 
 /** Typ nach Fläche, tiefenbewusst zurückgestuft (Regel E); null, wenn kein Typ ableitbar */
+/** Feld an mehr als einer Fassadenrichtung bzw. an beiden Längsfassaden (durchgesteckt oder über Eck) */
+function litTwoSides(g: CornerGeom, cells: CRect[]): boolean {
+  const segs = cells.flatMap((c) => facadeSegs(g, c).map((sg) => ({ f: c.f, sg })));
+  const kinds = new Set(segs.map(({ f, sg }) => (Math.abs(sg[1] - sg[3]) < EPS ? `${f}h${sg[1].toFixed(3)}` : `${f}v${sg[0].toFixed(3)}`)));
+  return kinds.size > 1;
+}
+
 function typeForField(g: CornerGeom, cells: CRect[], area: number): UnitType | null {
+  // Nutzer 13.11.2026: 1 Zi nur einseitig belichtet – durchgesteckte und Eckfelder sind mindestens 2 Zi
+  const minType: UnitType = litTwoSides(g, cells) ? '1-bed' : 'Studio';
   // einseitiges Band vor dem Kern: höchstens 3 Zi innerhalb ihres Bands, keine Rückstufung mit Toleranz (Messung 13.11.2026:
   // 86,8 m² als 3 Zi → Generator 90 m² mit überzogenen Räumen) – ein größeres Band wird geteilt
   if (shallowBandOnly(g, cells) && area > UNIT_SIZES['2-bed'].max + EPS) return null;
   let t = unitTypeForArea(area);
+  if (t === 'Studio' && minType !== 'Studio') t = area >= UNIT_SIZES['1-bed'].min * 0.9 - EPS ? '1-bed' : null;
   while (t) {
     if (typeFeasible(g, cells, area, t)) return t;
     const i = ASC.indexOf(t);
-    if (i <= 0) return null;
+    if (i <= ASC.indexOf(minType)) return null;
     const smaller = ASC[i - 1] as UnitType;
     if (area > UNIT_SIZES[smaller].max * DOWNGRADE_BAND + EPS) return null;
     t = smaller;
@@ -239,10 +260,12 @@ function typeForField(g: CornerGeom, cells: CRect[], area: number): UnitType | n
 function contactOf(g: CornerGeom, r: CRect, tol = 0.5): number {
   const ov = (a0: number, a1: number, b0: number, b1: number): number => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
   let best = 0;
-  // Arm 1 liegt zwar am Kern an, bekommt dort aber keinen Eingang am Podest (Messung 12.11.2026: „ohne Eingang am Podest“)
-  if (r.f === 1) return 0;
-  if (Math.abs(r.x1 - g.cx0) <= tol) best = Math.max(best, ov(r.y0, r.y1, g.coreY0, g.y1));
-  if (Math.abs(r.x0 - g.cx1) <= tol) best = Math.max(best, ov(r.y0, r.y1, g.coreY0, g.y1));
+  const stich = g.stich ?? 0;
+  const landTop = g.landD === undefined ? g.y1 : g.coreY0 + g.landD;
+  // Arm 1 liegt am Kern an; einen Eingang hat sie dort nur über den Stichflur des Eckkerns (Querkern: Treppe/Aufzug an der Oberseite)
+  if (r.f === 1) return stich > 0 && Math.abs(r.y0 - g.y1) <= tol ? ov(r.x0, r.x1, g.cx1 - stich, g.cx1) : 0;
+  if (Math.abs(r.x1 - g.cx0) <= tol) best = Math.max(best, ov(r.y0, r.y1, g.coreY0, landTop));
+  if (Math.abs(r.x0 - g.cx1) <= tol) best = Math.max(best, ov(r.y0, r.y1, g.coreY0, stich > 0 ? g.y1 : landTop));
   if (r.y1 <= g.coreY0 + EPS && g.coreY0 - r.y1 <= tol) best = Math.max(best, ov(r.x0, r.x1, g.cx0, g.cx1));
   return best;
 }
@@ -313,7 +336,8 @@ function evaluateGroup(g: CornerGeom, cells: CRect[], mode: SearchMode): CornerF
   const f1 = cells.filter((c) => c.f === 1);
   // Arm 1 hat nur über ein Bein am Kern ihren Eingang (strict: das gemessene Bein, siehe LEG_*)
   const leg = f1.length && f0.length === 1 ? f0[0]! : null;
-  if (mode !== 'free' && f1.length) {
+  // Eckkern mit Stichflur: Arm 1 allein hat ihren Eingang am Ende des Stichflurs, ein Bein braucht sie nicht
+  if (mode !== 'free' && f1.length && !((g.stich ?? 0) > 0 && !f0.length)) {
     const heights = mode === 'measured' ? LEG_HEIGHTS : STRIP_HEIGHTS;
     const legOk = !!leg && Math.abs(leg.x0 - g.cx1) < 1e-3 && Math.abs(leg.y1 - g.y1) < 1e-3 && heights.some((h) => Math.abs(leg.y1 - leg.y0 - h) < 1e-3);
     if (!legOk) return null;
@@ -329,10 +353,13 @@ function evaluateGroup(g: CornerGeom, cells: CRect[], mode: SearchMode): CornerF
   const area = rects.reduce((s, r) => s + rectArea(r), 0);
   // letzter Ausweg (freier Durchgang, Innentiefe < 12,5 m): ein echtes 4-Zi-L-Feld bleibt wie bisher zugelassen (mit Strafe in der Auswahl), ohne Rückstufung;
   // ab 12,5 m Innentiefe plant der Generator es nicht (Messung 13.11.2026, 88 m², 9,65 × 12,80 m)
-  const lastResortL4 = mode === 'free' && rects.length > 1 && unitTypeForArea(area) === '3-bed' && g.y1 - g.y0 < NET_CHECK_FROM_DEPTH - EPS;
+  // Nutzer 13.11.2026 (nur noch Eingänge am Podest): die frühere Ausnahme „4-Zi-L-Feld im freien Durchgang“ plant der
+  // Generator nicht (Matrix: 12,65 × 6,78 m, 12,30 × 11,53 m „kein Grundriss“) – ohne regelkonforme Teilung wählt die Engine
+  // eine andere Variante (z. B. mit vier Wohnungen am Eckkern mit Stichflur)
+  const lastResortL4 = false;
   const type = lastResortL4 ? ('3-bed' as UnitType) : typeForField(g, cells, area);
   if (!type) return null;
-  if (unitTypeForArea(area) === '3-bed' && rects.length > 1 && (mode !== 'free' || type !== '3-bed' || g.y1 - g.y0 >= NET_CHECK_FROM_DEPTH - EPS)) return null; // kein 4-Zi-L-Feld ableitbar (Messung); gilt auch, wenn der Typ tiefenbewusst zurückgestuft würde (Messung 13.11.2026: L-Feld > 84 m² als 3 Zi, 4,45 m Streifen + Feld vor dem Kern, 88 m², 9,65 × 12,80 m, plant nicht); nur im freien Durchgang bleibt ein echtes 4-Zi-L-Feld erlaubt
+  if (unitTypeForArea(area) === '3-bed' && rects.length > 1 && (mode !== 'free' || !!g.stich || type !== '3-bed' || g.y1 - g.y0 >= NET_CHECK_FROM_DEPTH - EPS)) return null; // kein 4-Zi-L-Feld ableitbar (Messung); gilt auch, wenn der Typ tiefenbewusst zurückgestuft würde (Messung 13.11.2026: L-Feld > 84 m² als 3 Zi, 4,45 m Streifen + Feld vor dem Kern, 88 m², 9,65 × 12,80 m, plant nicht); nur im freien Durchgang bleibt ein echtes 4-Zi-L-Feld erlaubt
   if (Math.max(...rects.map((r) => contactOf(g, r))) < g.door - EPS) return null;
   // Fassadenlänge: Summe über die Zellen (die Zerlegung teilt Fassadenkanten nicht)
   const facade = cells.reduce((s, c) => s + facadeOf(g, c), 0);
@@ -403,7 +430,7 @@ const cache = new Map<string, CornerField[] | null>();
  * Nennwerte `shares`. Zuerst mit dem gemessenen Bein der Arm-1-Wohnung (strict), sonst mit beliebigem Bein.
  */
 export function divideCorner(g: CornerGeom, shares: number[]): CornerField[] | null {
-  const key = [g.xa, g.xs, g.xb, g.cx0, g.cx1, g.y0, g.y1, g.fyi, g.coreY0, g.arm1, g.startGable, g.endGable, g.door, g.variant ?? '', ...shares].map((v) => (typeof v === 'number' ? v.toFixed(3) : String(v))).join('|');
+  const key = [g.xa, g.xs, g.xb, g.cx0, g.cx1, g.y0, g.y1, g.fyi, g.coreY0, g.arm1, g.startGable, g.endGable, g.door, g.landD ?? -1, g.stich ?? 0, g.variant ?? '', ...shares].map((v) => (typeof v === 'number' ? v.toFixed(3) : String(v))).join('|');
   if (cache.has(key)) return cache.get(key)!;
   // schiefe Ecke (rektifizierter Rahmen, `variant` gesetzt): zuerst das Streifen-Bein – das gemessene L-Bein (4,35 m) plant der
   // Generator nach dem Zurückdrehen seltener (Matrix 12.11.2026: 75 statt 74 saubere Abschnitte, Tiefe 11,5 m / 96°)

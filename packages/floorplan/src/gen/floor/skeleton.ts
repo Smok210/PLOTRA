@@ -939,9 +939,9 @@ const FIXED_CORE_ADAPT_MM = 250;
  * Eckabschnitt der Baukörper-Engine (pipeline 'v2'): EIN Skelett, das den festen Kern im Gelenk unverändert lässt.
  * Kernart `stairQuer+lift` (Kernmaß ≤ 6 m), sonst `stairEck+lift` (needsFacade false); die Transformation legt das
  * Baustein-Rechteck exakt auf das feste Rechteck (Treppe zur näheren Gelenkkante, Podest zur Gegenseite; weicht das Maß
- * der Teilung um ≤ {@link FIXED_CORE_ADAPT_MM} vom Baustein ab, nimmt das Podest den Unterschied auf). Als Erschließungsfläche
- * (LANDING) gilt die GANZE Kernfläche: die Eckwohnungen berühren den Kern auf verschiedenen Seiten (Vorgabe des Architekten:
- * Eckkern mit Türen auf mehreren Seiten). Das Gelenk wird dem ersten Besitzer-Arm zugeschlagen, beide Arme tragen die
+ * der Teilung um ≤ {@link FIXED_CORE_ADAPT_MM} vom Baustein ab, nimmt das Podest den Unterschied auf). Erschließungsfläche
+ * (LANDING) ist nur das Geschosspodest und – im Eckkern – der Stichflur (Nutzer 13.11.2026: keine Wohnungstür am
+ * Treppenlauf, Zwischenpodest oder Aufzug). Das Gelenk wird dem ersten Besitzer-Arm zugeschlagen, beide Arme tragen die
  * Typologie nach Wohnungen je Kern. Keine A-16-Verlegung.
  */
 function fixedJointCoreSkeleton(env: ArmEnv): Skeleton | null {
@@ -966,16 +966,29 @@ function fixedJointCoreSkeleton(env: ArmEnv): Skeleton | null {
   // the Baustein takes over the deviation in w (stair and lift fixed, landing wider) and d (landing deeper/shallower)
   const w = facing === 'y' ? rw : rh;
   const d = facing === 'y' ? rh : rw;
-  const cb: CoreBaustein = w === cb0.w && d === cb0.d ? cb0 : {
+  const cbA: CoreBaustein = w === cb0.w && d === cb0.d ? cb0 : {
     ...cb0,
     id: makeId('cb', kind, w, d),
     w,
     d,
     landing: rect(cb0.landing.x0, cb0.landing.y0, w, d),
     stair: rect(cb0.stair.x0, cb0.stair.y0, cb0.stair.x1 === cb0.w ? w : cb0.stair.x1, cb0.stair.y1),
+    ...(cb0.landingExt ? { landingExt: rect(cb0.landingExt.x0, cb0.landingExt.y0, w, cb0.landingExt.y1) } : {}),
   };
   const J = fj.joint.rect;
   const side: 'N' | 'S' | 'E' | 'W' = facing === 'y' ? (J.y1 - R.y1 <= R.y0 - J.y0 ? 'N' : 'S') : (J.x1 - R.x1 <= R.x0 - J.x0 ? 'E' : 'W');
+  // Eckkern: der Stichflur liegt auf der Kernseite zum Inneren des Gelenks (nicht an der Gelenkkante zum Arm) – sonst gespiegelt
+  const flipX = (q: Rect): Rect => rect(cbA.w - q.x1, q.y0, cbA.w - q.x0, q.y1);
+  const cbB: CoreBaustein | null = cbA.landingExt
+    ? { ...cbA, id: `${cbA.id}~m`, stair: flipX(cbA.stair), landing: flipX(cbA.landing), landingExt: flipX(cbA.landingExt), shafts: cbA.shafts.map(flipX), ...(cbA.lift ? { lift: flipX(cbA.lift) } : {}) }
+    : null;
+  const extAway = (c: CoreBaustein): boolean => {
+    if (!c.landingExt) return true;
+    const e = applyD4Rect(coreTransform(c, R, side), c.landingExt);
+    // Abstand der Stichflur-Außenkante zur Gelenkkante in Querrichtung: größer = zum Gelenkinneren
+    return facing === 'y' ? (e.x1 === R.x1 ? J.x1 - R.x1 : R.x0 - J.x0) >= (e.x1 === R.x1 ? R.x0 - J.x0 : J.x1 - R.x1) : (e.y1 === R.y1 ? J.y1 - R.y1 : R.y0 - J.y0) >= (e.y1 === R.y1 ? R.y0 - J.y0 : J.y1 - R.y1);
+  };
+  const cb: CoreBaustein = cbB && !extAway(cbA) ? cbB : cbA;
   const t = coreTransform(cb, R, side);
   const rectL = applyD4Rect(t, rect(0, 0, cb.w, cb.d));
   if (!rectEquals(rectL, R)) throw new RangeError('Fester Eckkern: Kerntransformation inkonsistent');
@@ -992,14 +1005,15 @@ function fixedJointCoreSkeleton(env: ArmEnv): Skeleton | null {
     trace: [],
   });
   const draft: CornerCoreDraft = {
-    placement: { armId: null, baustein: cb, transform: t, rect: rectL, landing: applyD4Rect(t, cb.landing), position: 'joint', fixed: true },
+    placement: { armId: null, baustein: cb, transform: t, rect: rectL, landing: applyD4Rect(t, cb.landing), ...(cb.landingExt ? { landingExt: applyD4Rect(t, cb.landingExt) } : {}), position: 'joint', fixed: true },
     units: fj.units,
     keyPart: `fixedJoint:${kind}@${side}`,
-    trace: [trace('skeleton', 'CORNER_CORE', `Fester Eckkern ${kind} (${fmtM(rw)} × ${fmtM(rh)}) im Gelenk ${fj.joint.id} unverändert übernommen, Treppe zur ${side}-Seite; ${fj.units} Wohnungen der Teilung berühren die ganze Kernfläche (${fj.typology})`, ['A-16', 'A-10'], { joint: fj.joint.id })],
+    trace: [trace('skeleton', 'CORNER_CORE', `Fester Eckkern ${kind} (${fmtM(rw)} × ${fmtM(rh)}) im Gelenk ${fj.joint.id} unverändert übernommen, Treppe zur ${side}-Seite; ${fj.units} Wohnungen der Teilung am Podest${cb.landingExt ? ' und Stichflur' : ''} (${fj.typology})`, ['A-16', 'A-10'], { joint: fj.joint.id })],
   };
   const sk = buildSkeleton(plate, P, [mk(effId), mk(other)], [trace('skeleton', 'JOINT_ROLE', `${fj.joint.id} → ${owner}: Gelenk mit festem Eckkern der Teilung`, ['A-10'], { joint: fj.joint.id, arm: owner })], draft);
-  // the whole core is the circulation space of the fields (doors on several core sides)
-  return { ...sk, circulation: sk.circulation.map((c) => (c.kind === 'LANDING' && c.coreId === sk.cores[0]?.id ? { ...c, rect: { ...R } } : c)) };
+  // Nutzer 13.11.2026: Wohnungen nur vom Geschosspodest (und vom Stichflur des Eckkerns) – nicht mehr die ganze Kernfläche
+  const ext = sk.cores[0]?.landingExt;
+  return ext ? { ...sk, circulation: [...sk.circulation, { id: makeId('circ', 'landing-ext', 'eck'), kind: 'LANDING', rect: { ...ext }, coreId: sk.cores[0]!.id }] } : sk;
 }
 
 /** Arm options per arm on plates with several Eckkerne (bounded product) [ANNAHME]. */

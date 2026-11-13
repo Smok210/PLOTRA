@@ -9,7 +9,7 @@ function bend(): SkewBend {
   const delta = (6 * Math.PI) / 180;
   const h = 6.5;
   const cl = [{ x: -20, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 20 }];
-  return { index: 1, cl, K: { x: 0, y: 0 }, dA: { x: 1, y: 0 }, dBrect: { x: 0, y: 1 }, delta, h, c: h * Math.tan(delta) };
+  return { index: 1, cl, K: { x: 0, y: 0 }, dA: { x: 1, y: 0 }, dBrect: { x: 0, y: 1 }, delta, h, c: h * Math.tan(delta), P: { x: -h, y: h } };
 }
 
 /** Gelenk (s 0…6,5, t −6,5…6,5 ⇒ x = −t): Küche außen (x 3…6,5), Bad (x 1…3), Rest innen (x −6,5…1); Bad bei y 3,5…5,5 (knapp) */
@@ -19,23 +19,26 @@ function plan() {
   return { variants: [{ units: [{ polygon: rect(-6.5, 0.2, 6.5, 6.5), woflvM2: 80, rooms }], metrics: { wohnflaecheM2: 80, bgfM2: 100, effizienz: 0.8 }, cores: [] }] };
 }
 
-describe('skewDTO – Querprofil der Scherung im Gelenk', () => {
+describe('skewDTO – Gelenk bilinear, zweiter Schenkel starr um die Innenecke', () => {
   const areaOf = (d: ReturnType<typeof plan>, type: string): number => ringAreaM2(d.variants[0]!.units[0]!.rooms.find((r) => r.type === type)!.polygon);
+  const shrink = (): SkewBend => ({ ...bend(), delta: -(6 * Math.PI) / 180 });
 
-  it('gleichmäßig über die Tiefe: das Bad verliert Fläche', () => {
-    const out = skewDTO(plan(), bend());
-    expect(areaOf(out, 'BAD')).toBeLessThan(areaOf(plan(), 'BAD') - 0.05);
+  it('Fassaden auf den echten Linien: Außenkante des ersten Schenkels bleibt, zweiter Schenkel starr gedreht', () => {
+    const b = shrink();
+    const leg = { variants: [{ units: [{ polygon: rect(-6.5, 8, -3, 12), woflvM2: 10, rooms: [] }], metrics: { wohnflaecheM2: 10, bgfM2: 10, effizienz: 1 }, cores: [] }] };
+    const out = skewDTO(leg, b);
+    // Raum im zweiten Schenkel: starr (Fläche und Kantenlängen gleich)
+    expect(ringAreaM2(out.variants[0]!.units[0]!.polygon)).toBeCloseTo(14, 2);
+    // Gelenkpunkt an der Außenfassade des ersten Schenkels (y = −6,5) bleibt auf y = −6,5
+    const j = skewDTO({ variants: [{ units: [{ polygon: rect(-6.5, -6.5, 6.5, 6.5), woflvM2: 1, rooms: [] }], metrics: { wohnflaecheM2: 1, bgfM2: 1, effizienz: 1 }, cores: [] }] }, b);
+    for (const q of j.variants[0]!.units[0]!.polygon) if (q.y < -6.4) expect(q.y).toBeCloseTo(-6.5, 3);
   });
 
-  it('mit knappem Bad: Bad behält seine Fläche, die Stauchung liegt in den übrigen Räumen', () => {
+  it('spitzes Gelenk: ohne Profil verliert das Bad Fläche, mit knappem Bad nicht', () => {
     const before = plan();
-    const out = skewDTO(before, bend(), { reserve: (type) => (type === 'BAD' ? 1.02 : Number.POSITIVE_INFINITY) });
-    expect(areaOf(out, 'BAD')).toBeCloseTo(areaOf(before, 'BAD'), 1);
-    const loss = (t: string) => areaOf(before, t) - areaOf(out, t);
-    const uniform = skewDTO(plan(), bend());
-    // Gesamtverlust der Wohnung bleibt (nur umverteilt)
-    const total = (d: ReturnType<typeof plan>) => ringAreaM2(d.variants[0]!.units[0]!.polygon);
-    expect(total(out)).toBeCloseTo(total(uniform), 1);
-    expect(loss('KUECHE') + loss('WOHNEN')).toBeGreaterThan(0);
+    const uniform = skewDTO(plan(), shrink());
+    expect(areaOf(uniform, 'BAD')).toBeLessThan(areaOf(before, 'BAD') - 0.02);
+    const out = skewDTO(plan(), shrink(), { reserve: (type) => (type === 'BAD' ? 1.02 : Number.POSITIVE_INFINITY) });
+    expect(areaOf(out, 'BAD')).toBeGreaterThan(areaOf(uniform, 'BAD'));
   });
 });

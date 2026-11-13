@@ -52,3 +52,18 @@ export function sharedCoreDepth(kind: 'quer' | 'laengs', floorHeight: number, st
       : stair + up(LANDING_LAENGS) + liftD;
   return (d - AXIS_TO_INNER) / 1000;
 }
+
+/**
+ * Tiefe des Geschosspodests im Querkern ab der Kernunterkante (m): freies Podest 1,50 m + Kernwand – nur an diesem Streifen
+ * dürfen Wohnungen an den Kern anschließen (Nutzer 13.11.2026: nicht vom Treppenlauf, Zwischenpodest oder Aufzug).
+ */
+export function sharedLandingDepth(): number {
+  return up(LANDING + CORE_WALL) / 1000;
+}
+
+/**
+ * Eckkern mit Stichflur (42_kern_eck_fuenfspaenner.png, 6,75 m statt 5,125 m): der Stichflur neben der Treppe läuft vom
+ * Podest bis an die Gegenseite des Kerns und erschließt dort eine fünfte Wohnung. Zusatzbreite gegenüber dem Querkern (m),
+ * wie coreBaustein 'stairEck+lift' (Wand + Aufzug innen + Wand + Treppenzone 4,30 + Wand = 6,75 m).
+ */
+export const ECK_STICH = 1.625;

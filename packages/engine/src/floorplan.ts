@@ -7,7 +7,7 @@ import { PLAN } from './defaults.js';
 import { annotateTeilungFit, sectionRange } from './teilungCheck.js';
 import { add, dist, dot, mul, norm, perp, round, sub, type V } from './geometry.js';
 import { GENERIC_ID, UNIT_SIZES, UNIT_TYPES, type UnitType } from './typologies.js';
-import { sharedCoreDepth } from './coreDepth.js';
+import { ECK_STICH, sharedCoreDepth, sharedLandingDepth } from './coreDepth.js';
 import { cornerFieldType, divideCorner, fieldViolations, type CornerGeom, type CRect } from './cornerDivision.js';
 import type { BlockPlanConfig, LineData, LineType, Mesh, MeshData, MeshProperties, MeshType } from './types.js';
 
@@ -909,11 +909,43 @@ export function joinCornerWalls(tiles: Piece[][], strips: Strip[], w: number, t:
  * Access check: length of contact between a unit's tiles and the non-facade sides of a core (strip coordinates,
  * tolerance for separating walls). Exported for tests.
  */
+/** gemeinsame Kantenlänge zweier Rechtecke verschiedener Strips (nahezu parallele Kanten mit Abstand ≤ tol) */
+function worldEdgeContact(a: Piece, b: Piece, tol: number): number {
+  const corners = (q: Piece): V[] => [stripPoint(q.strip, q.x0, q.y0), stripPoint(q.strip, q.x1, q.y0), stripPoint(q.strip, q.x1, q.y1), stripPoint(q.strip, q.x0, q.y1)];
+  const ea = corners(a);
+  const eb = corners(b);
+  let best = 0;
+  for (let i = 0; i < 4; i++) {
+    const p0 = ea[i] as V;
+    const p1 = ea[(i + 1) % 4] as V;
+    const L = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+    if (L < EPS) continue;
+    const d = { x: (p1.x - p0.x) / L, y: (p1.y - p0.y) / L };
+    for (let j = 0; j < 4; j++) {
+      const q0 = eb[j] as V;
+      const q1 = eb[(j + 1) % 4] as V;
+      const M = Math.hypot(q1.x - q0.x, q1.y - q0.y);
+      if (M < EPS) continue;
+      if (Math.abs(((q1.x - q0.x) * d.y - (q1.y - q0.y) * d.x) / M) > 0.05) continue;
+      const dist = Math.abs((q0.x - p0.x) * d.y - (q0.y - p0.y) * d.x);
+      if (dist > tol) continue;
+      const t0 = (q0.x - p0.x) * d.x + (q0.y - p0.y) * d.y;
+      const t1 = (q1.x - p0.x) * d.x + (q1.y - p0.y) * d.y;
+      best = Math.max(best, Math.min(L, Math.max(t0, t1)) - Math.max(0, Math.min(t0, t1)));
+    }
+  }
+  return best;
+}
+
 export function coreContact(unit: Piece[], cores: Core[], tol = 0.5): number {
   let best = 0;
   for (const c of cores)
     for (const p of unit) {
-      if (p.strip !== c.strip) continue;
+      if (p.strip !== c.strip) {
+        // Stück eines anderen Strips (zweiter Arm eines Eckabschnitts am Eckkern mit Stichflur): Kantenkontakt in Weltkoordinaten
+        best = Math.max(best, worldEdgeContact(p, c, tol));
+        continue;
+      }
       const yOverlap = Math.min(p.y1, c.y1) - Math.max(p.y0, c.y0);
       const xOverlap = Math.min(p.x1, c.x1) - Math.max(p.x0, c.x0);
       if (Math.abs(p.x1 - c.x0) <= tol || Math.abs(p.x0 - c.x1) <= tol) best = Math.max(best, yOverlap);
@@ -1065,6 +1097,8 @@ function layoutCornerLegacy(
  */
 export interface CornerSkew {
   K: V;
+  /** echte Innenecke (Drehpunkt) */
+  P: V;
   /** Richtung des zweiten Schenkels (echt) und in der rechtwinkligen Fassung */
   dB: V;
   dBrect: V;
@@ -1093,9 +1127,21 @@ function cornerSkew(cl: V[], w: number, cfg: BlockPlanConfig, startGable: boolea
   const delta = Math.atan2(dBrect.x * dB.y - dBrect.y * dB.x, dot(dBrect, dB));
   const h = w / 2;
   const c = h * Math.tan(Math.abs(delta));
-  const q = rotAbout(cl[2], K, -delta);
-  const rectCl = [cl[0], K, { x: round(q.x - dBrect.x * c), y: round(q.y - dBrect.y * c) }];
-  return { K, dB, dBrect, delta, c, h, cl, strips: buildStrips(rectCl, w, cfg, startGable, endGable) };
+  // Drehpunkt = echte Innenecke (host/skew.ts rectifyBends): Schenkel B starr um Pi, Knick der Fassung auf der Achse von A
+  const nA = { x: -sgn * dA.y, y: sgn * dA.x };
+  const nB = { x: -sgn * dB.y, y: sgn * dB.x };
+  const P = lineX(add(K, mul(nA, h)), dA, add(K, mul(nB, h)), dB);
+  const q = rotAbout(cl[2], P, -delta);
+  const Kr = lineX(K, dA, q, dBrect);
+  const rectCl = [cl[0], { x: round(Kr.x), y: round(Kr.y) }, { x: round(q.x), y: round(q.y) }];
+  return { K, P, dB, dBrect, delta, c, h, cl, strips: buildStrips(rectCl, w, cfg, startGable, endGable) };
+}
+
+function lineX(p: V, d: V, q: V, e: V): V {
+  const den = d.x * e.y - d.y * e.x;
+  if (Math.abs(den) < 1e-12) return { ...p };
+  const t = ((q.x - p.x) * e.y - (q.y - p.y) * e.x) / den;
+  return { x: p.x + d.x * t, y: p.y + d.y * t };
 }
 
 function rotAbout(p: V, c: V, a: number): V {
@@ -1112,7 +1158,7 @@ function rotAbout(p: V, c: V, a: number): V {
  * und weiter als h vom Knick). `preimage` ist die Umkehrung: Koordinaten, die der Host auf die rektifizierte Lage abbildet.
  */
 function skewTools(sk: CornerSkew): { after: (rects: TeilungPt[][]) => boolean; preimage: (rects: TeilungPt[][]) => TeilungPt[][] } {
-  const { K, dBrect, delta, c, h, cl } = sk;
+  const { K, P, delta, cl } = sk;
   const centroid = (pts: V[]): V => ({ x: pts.reduce((t, p) => t + p.x, 0) / (pts.length || 1), y: pts.reduce((t, p) => t + p.y, 0) / (pts.length || 1) });
   const nearestSeg = (p: V): number => {
     let best = 0;
@@ -1133,14 +1179,13 @@ function skewTools(sk: CornerSkew): { after: (rects: TeilungPt[][]) => boolean; 
     const cs = rects.filter((r) => r.length).map(centroid);
     if (!cs.length) return false;
     const p = centroid(cs);
-    return nearestSeg(p) >= 1 && dot(sub(p, K), dBn) > h;
+    return nearestSeg(p) >= 1 && dot(sub(p, P), dBn) > SKEW_TOL;
   };
   const inv = (r: V): V => {
-    const s = dot(sub(r, K), dBrect);
-    const q = s + c > h + SKEW_TOL ? { x: r.x + dBrect.x * c, y: r.y + dBrect.y * c } : r;
-    const p = rotAbout(q, K, delta);
+    const p = rotAbout(r, P, delta);
     return { x: round(p.x), y: round(p.y) };
   };
+  void K;
   return { after, preimage: (rects) => rects.map((r) => r.map(inv)) };
 }
 
@@ -1156,6 +1201,8 @@ function layoutCorner(
   startGable: boolean,
   endGable: boolean,
   skew: CornerSkew | null,
+  /** Podeststreifen (Tiefe ab Kernunterkante) und Stichflur des Eckkerns – siehe CornerGeom.landD/stich */
+  access: { landD?: number; stich?: number; noLegacy?: boolean } = {},
 ): { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number; teilungLayout?: BlockLayout; preimage?: boolean[] } | null {
   if (strips.length !== 2 || shares.length < 2 || shares.length > 5) return null;
   const [s0, s1] = strips;
@@ -1171,9 +1218,14 @@ function layoutCorner(
   const arm1 = r1.len - r1.endFace - r1.startFace;
   const D = y1 - y0;
   const geom: CornerGeom = { xa: r0.startFace, xs, xb, cx0: xs, cx1: xs + coreW, y0, y1, fyi, coreY0: y1 - coreD, arm1, startGable, endGable, door: DOOR };
+  if (access.landD !== undefined) geom.landD = access.landD;
+  if (access.stich) geom.stich = access.stich;
   const tools = skew ? skewTools(skew) : null;
   const mirrored = cross < 0;
-  const armPiece: Piece = { strip: r1, x0: r1.startFace, x1: r1.len - r1.endFace, y0, y1 };
+  // Eckkern mit Stichflur: das Feld im zweiten Arm reicht bis an die Kernoberkante (Wandzone der Innenfassade des ersten
+  // Strips, Breite w/2 − y1), damit es den Stichflur berührt – sonst endet es eine Wandstärke davor und hat keinen Eingang
+  const armX0 = (a: Strip): number => (access.stich ? Math.min(a.startFace, -(w / 2 - y1)) : a.startFace);
+  const armPiece: Piece = { strip: r1, x0: armX0(r1), x1: r1.len - r1.endFace, y0, y1 };
   const ptsOf = (p: Piece): TeilungPt[] => rectToBuilding(p.strip, p.x0, p.x1, mirrored ? -p.y1 : p.y0, mirrored ? -p.y0 : p.y1);
   /** Kacheln eines Felds für den Host (siehe geom.fieldOk); null, wenn der Host das Feld nicht richtig dreht */
   const plan = (rects: CRect[]): { pieces: Piece[]; pre: boolean } | null => {
@@ -1202,7 +1254,7 @@ function layoutCorner(
       const mx = (x: number): number => (x > geom.cx1 + EPS ? x + ds : x);
       const mk = (a0: Strip, a1: Strip, mapX: (x: number) => number): Piece[][] =>
         fields.map((f) =>
-          f.rects.map((r) => (r.f === 1 ? { strip: a1, x0: a1.startFace, x1: a1.len - a1.endFace, y0, y1 } : { strip: a0, x0: mapX(r.x0), x1: mapX(r.x1), y0: r.y0, y1: r.y1 })),
+          f.rects.map((r) => (r.f === 1 ? { strip: a1, x0: armX0(a1), x1: a1.len - a1.endFace, y0, y1 } : { strip: a0, x0: mapX(r.x0), x1: mapX(r.x1), y0: r.y0, y1: r.y1 })),
         );
       const cores: Core[] = [{ strip: s0, x0: xs, x1: xs + coreW, y0: y1 - coreD, y1 }];
       const res: { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number; teilungLayout?: BlockLayout; preimage?: boolean[] } = {
@@ -1219,6 +1271,7 @@ function layoutCorner(
       return res;
     }
   }
+  if (access.noLegacy) return null;
   // keine regelkonforme Teilung: alte Teilung (bis 4 Wohnungen; bei 5 werden die zwei kleinsten Anteile zusammengelegt)
   let sh = shares;
   let extra = 0;
@@ -1322,7 +1375,19 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   const widthSpan = generic ? undefined : input.units.map((u) => sectionRange('dual', u, innerDepth + 0.3));
   // corner blocks: core in the unlit inner corner, units along the facades (see layoutCorner)
   const skew = generic ? null : cornerSkew(input.centerline, w, cfg, !!input.startGable, !!input.endGable);
-  const corner = generic ? null : layoutCorner(strips, shares, w, y0, y1, coreW, coreD, cfg.shaftWallThickness, !!input.startGable, !!input.endGable, skew);
+  // Eckkern (Nutzer 13.11.2026): Wohnungen nur vom Geschosspodest; ab drei Wohnungen am Kern der Eckkern mit Stichflur
+  // (42_kern_eck_fuenfspaenner.png) – die Wohnung im zweiten Arm hat dort ihren Eingang am Ende des Stichflurs (mit dem
+  // Querkern bräuchte sie ein Bein bis an das Podest: 4-Zi-L-Felder, die der Generator nicht plant); sonst der Querkern;
+  // ohne regelkonforme Teilung die alte Teilung mit Querkern
+  const landD = sharedLandingDepth();
+  const lc = (cw: number, acc: { landD?: number; stich?: number; noLegacy?: boolean }) =>
+    layoutCorner(strips, shares, w, y0, y1, cw, coreD, cfg.shaftWallThickness, !!input.startGable, !!input.endGable, skew, acc);
+  const eckW = coreW + ECK_STICH;
+  const corner = generic
+    ? null
+    : shares.length >= 3
+      ? lc(eckW, { landD, stich: ECK_STICH, noLegacy: true }) ?? lc(coreW, { landD })
+      : lc(coreW, { landD, noLegacy: true }) ?? lc(eckW, { landD, stich: ECK_STICH, noLegacy: true }) ?? lc(coreW, { landD });
   // Free-standing square-ish block (point house) → inner core with a pinwheel of four units
   const point = !generic && !corner && s0 && isPointBlock(strips.length, s0.len, w, input.startGable, input.endGable) ? layoutPoint(s0, y0, y1, coreW, coreD) : null;
   let unitTypes: UnitType[] = point ? [0, 1, 2, 3].map((i) => input.units[i % input.units.length]) : corner ? corner.types : input.units;
@@ -1338,6 +1403,24 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   let straight: BlockLayout | null = null;
   if (!point && !corner?.layout && s0) {
     straight = layStraight(widthSpan);
+    // Nutzer 13.11.2026: 1-Zimmer-Wohnungen nur einseitig belichtet – ein durchgestecktes Feld (beide Längsfassaden) oder ein
+    // Feld an Längsfassade und Giebel ist mindestens eine 2-Zimmer-Wohnung (Bad in der unbelichteten Mitte am Küchenschacht,
+    // ein Zimmer an der Fassade). Typ umstellen und mit den Anteilen der 2 Zi neu teilen.
+    const lit = (ps: Piece[]): number => {
+      let n = 0;
+      if (ps.some((q) => Math.abs(q.y0 - y0) < 1e-3)) n++;
+      if (ps.some((q) => Math.abs(q.y1 - y1) < 1e-3)) n++;
+      if (ps.some((q) => (input.startGable && strips.indexOf(q.strip) === 0 && Math.abs(q.x0 - q.strip.startFace) < 1e-3) || (input.endGable && strips.indexOf(q.strip) === strips.length - 1 && Math.abs(q.x1 - (q.strip.len - q.strip.endFace)) < 1e-3))) n++;
+      return n;
+    };
+    const units1 = unitTypes.map((t, i) => (t === 'Studio' && straight && lit(straight.tiles[i] ?? []) >= 2 ? ('1-bed' as UnitType) : t));
+    if (units1.some((t, i) => t !== unitTypes[i])) {
+      unitTypes = units1;
+      shares.splice(0, shares.length, ...units1.map((u) => UNIT_SIZES[u].nominal));
+      const ws = units1.map((u) => sectionRange('dual', u, innerDepth + 0.3));
+      widthSpan?.splice(0, widthSpan.length, ...ws);
+      straight = layStraight(widthSpan);
+    }
     if (widthSpan && outOfBand(straight)) straight = layStraight(undefined);
     // Typ nach Fläche auch im geraden Abschnitt (Nutzer 13.11.2026, wie die Eckteilung): ein Feld über der Obergrenze
     // seines Typs wird auf den kleinsten größeren Typ gestuft, dessen Band die Fläche enthält. Gerade 14-m-Abschnitte

@@ -106,6 +106,8 @@ const CIRC_COST = 3.0;
 const CIRC_STEEP = 8.0;
 const CIRC_GOOD = 0.12;
 const BATH_INTERIOR_COST = 0.3;
+/** Bad an der Fassade zwischen zwei Aufenthaltsräumen (Nutzer 13.11.2026) */
+const BATH_BETWEEN_COST = 0.8;
 // Nutzer 03.11.2026 („Dielennischen und Abstellräume viel zu schmal und lang, nehmen wertvolle Fassadenfläche ein“):
 // 0,8 → 1,5 per metre of facade, and a narrow long storage room / open niche costs per aspect unit above 2,5
 const STORE_FACADE_COST = 1.5;
@@ -846,6 +848,7 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
   const sunOf = new Map<string, number>();
   /** day-facade frontage per room tag (Fixer 2 design flags) */
   const dayOf = new Map<string, number>();
+  const facOf = new Map<string, number>();
   for (const r of it.rooms) {
     const ps = pieces.get(r.tag);
     if (!ps || !ps.length) return { ruleId: 'C-H9', message_de: `Raum '${r.tag}' ohne Fläche` };
@@ -937,6 +940,7 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
     }
     sunOf.set(r.tag, n.facSun);
     dayOf.set(r.tag, n.facDay);
+    facOf.set(r.tag, n.facLen);
     // wet and storage rooms take no facade frontage (windowless strips on the facade, review round 1)
     // Bürovorgabe (02.11.2026): a daylight bath is preferred to an interior one – a Bad/WC on a night/side facade costs
     // nothing, an interior Bad a little (interior baths stay fine where geometry and mix force them); a storage room on
@@ -1034,6 +1038,26 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
   // „Bäder können eigene Schächte haben, bestenfalls mit der Küche gekoppelt … die Regel blockiert viele Lösungen“;
   // was hard in tiers 0–2, AP-5 / D5 ≥ 65 %); without a bath any wet room counts
   const baths = it.rooms.filter((r) => r.type === 'BAD');
+  // Nutzer 13.11.2026 (2 Zi in der Innenecke: Wohnküche | Bad | Schlafen an der Fassade, Bad fern von Eingang und Schacht):
+  // ein Bad an der Fassade zwischen zwei Aufenthaltsräumen (auf gegenüberliegenden Seiten) zerschneidet die Fassade – es gehört
+  // an das Ende der Raumfolge, an Eingang/Schacht oder neben die Küche
+  for (const b of baths) {
+    if (!((facOf.get(b.tag) ?? 0) > 0)) continue;
+    const bq = pieces.get(b.tag) ?? [];
+    const sides = new Set<string>();
+    for (const o of it.rooms) {
+      if (o.tag === b.tag || !o.habitable) continue;
+      for (const q of pieces.get(o.tag) ?? []) for (const r of bq) {
+        const ox = Math.min(q.x1, r.x1) - Math.max(q.x0, r.x0);
+        const oy = Math.min(q.y1, r.y1) - Math.max(q.y0, r.y0);
+        if (oy >= 1000 && Math.abs(q.x1 - r.x0) <= 260) sides.add('W');
+        if (oy >= 1000 && Math.abs(q.x0 - r.x1) <= 260) sides.add('E');
+        if (ox >= 1000 && Math.abs(q.y1 - r.y0) <= 260) sides.add('S');
+        if (ox >= 1000 && Math.abs(q.y0 - r.y1) <= 260) sides.add('N');
+      }
+    }
+    if ((sides.has('W') && sides.has('E')) || (sides.has('S') && sides.has('N'))) add('bathBetween', BATH_BETWEEN_COST);
+  }
   const wet = baths.length ? baths : it.rooms.filter((r) => r.type === 'WC');
   if (wf.shafts.length && wet.length) {
     // Fixer round 1: the shaft must not stand in the Diele (core.shaftSeated 'touch': no other room wraps it, wet

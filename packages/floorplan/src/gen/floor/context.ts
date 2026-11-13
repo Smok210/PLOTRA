@@ -144,7 +144,7 @@ function coreNeighbours(c: CorePlacement): Neighbour[] {
   const out: Neighbour[] = [{ rect: stair, kind: 'CORE_STAIR', acousticWeight: 1.5 }];
   if (lift) out.push({ rect: lift, kind: 'CORE_LIFT', acousticWeight: 2.0 });
   // remaining core walls (core minus landing, stair, lift) count as stair core
-  for (const r of subtractRects(c.rect, [c.landing, stair, ...(lift ? [lift] : [])])) out.push({ rect: r, kind: 'CORE_STAIR', acousticWeight: 1.5 });
+  for (const r of subtractRects(c.rect, [c.landing, ...(c.landingExt ? [c.landingExt] : []), stair, ...(lift ? [lift] : [])])) out.push({ rect: r, kind: 'CORE_STAIR', acousticWeight: 1.5 });
   return out;
 }
 

@@ -151,6 +151,7 @@ export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingPar
   let stair = rect(0, 0, st.stairW, st.stairD);
   let liftR: ReturnType<typeof rect> | undefined;
   let landing: ReturnType<typeof rect>;
+  let landingExt: ReturnType<typeof rect> | undefined;
   let quer: { flightWidth: Mm; shafts: ReturnType<typeof rect>[]; car: [Mm, Mm] } | undefined;
   switch (kind) {
     case 'stair2': {
@@ -212,8 +213,14 @@ export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingPar
       w = total;
       d = d0 + ld;
       liftR = rect(0, d0 - liftD, liftW, d0);
-      stair = rect(liftW, 0, w, d0);
       landing = rect(0, d0, w, d);
+      if (kind === 'stairEck+lift') {
+        // Eckkern (42_kern_eck_fuenfspaenner.png): Treppe wie im Querkern, daneben der Stichflur vom Podest bis an die
+        // Gegenseite des Kerns (Wohnungstür am Ende, Nutzer 13.11.2026: Vier-/Fünfspänner in der Innenecke)
+        const stairQ = up(2 * fwQ + st.eye + 2 * wall);
+        stair = rect(liftW, 0, liftW + stairQ, d0);
+        landingExt = rect(liftW + stairQ, 0, w, d0);
+      } else stair = rect(liftW, 0, w, d0);
       quer = { flightWidth: fwQ, shafts: [rect(0, 0, liftW, d0 - liftD)], car: ql.car };
       break;
     }
@@ -323,6 +330,7 @@ export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingPar
     smokeVentTop: kind !== 'stairOutside' && kind !== 'stairOutside1' && kind !== 'liftOutside',
     refs: [...new Set(refs)],
   };
+  if (landingExt) out.landingExt = landingExt;
   if (liftR && lift) {
     out.lift = liftR;
     out.liftCar = quer ? quer.car : lift.car;

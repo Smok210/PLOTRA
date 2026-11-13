@@ -973,6 +973,8 @@ export interface CoreBaustein {
   lift?: Rect;
   liftCar?: [Mm, Mm];
   landing: Rect;                      // free landing / Podest (>= 1.5×1.5 BF)
+  /** Stichflur des Eckkerns (stairEck+lift): Podestfläche vom Podest bis an die Gegenseite des Kerns (weitere Wohnungstür) */
+  landingExt?: Rect;
   shafts: Rect[];
   needsFacade: boolean;               // true: window ≥ 0.5 m²/storey (A-16); false: inside with smoke vent ≥ 1 m²
   smokeVentTop: boolean;
@@ -988,6 +990,8 @@ export interface CorePlacement {
   transform: Transform2;              // core frame → LOCAL
   rect: Rect;                         // LOCAL footprint incl. landing
   landing: Rect;                      // LOCAL
+  /** LOCAL: Stichflur (baustein.landingExt) */
+  landingExt?: Rect;
   position: CorePosition;
   fixed: boolean;
 }

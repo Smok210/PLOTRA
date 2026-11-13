@@ -137,7 +137,7 @@ function contact(poly, core, tol = 0.5) {
     for (const [c, e] of edgesOf(core)) {
       const dc = sub(e, c);
       if (len(dc) < 1e-6) continue;
-      if (Math.abs(dot(unit(dc), n)) > 0.02) continue; // nicht parallel
+      if (Math.abs(dot(unit(dc), n)) > 0.25) continue; // nicht parallel (schiefe Ecke: zweiter Arm um bis 12° gedreht)
       if (Math.abs(dot(sub(c, a), n)) > tol) continue;
       const t0 = dot(sub(c, a), d), t1 = dot(sub(e, a), d);
       const ov = Math.min(L, Math.max(t0, t1)) - Math.max(0, Math.min(t0, t1));
