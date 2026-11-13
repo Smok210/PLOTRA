@@ -8,6 +8,7 @@ import { LG_TIEF_PATTERNS, LG_TIEF_WOHNFLUR_PATTERNS } from './laubengangTief';
 import { kitchenVariants } from './kitchenVariants';
 import { EK_3ZI_MITTE_A, EK_3ZI_MITTE_B, EK_3ZI_SPALTE_A, PH_3ZI_ECK_A, PH_4ZI_ECK_A } from './punkt';
 import { PHASE_D_PATTERNS } from './vierzimmer';
+import { TIEFE_FELDER_PATTERNS } from './tiefeFelder';
 import {
   Z2_2ZI_DIELE_A,
   Z2_3ZI_DIELE_MZ_A,
@@ -28,7 +29,7 @@ export { buildDataPatterns, parseAcceptedFile, parseCandidatesFile, PatternDataE
 export { candidateReviewHash, guardrailViolations, SITE_SHARE_MAX, type PatternCandidate, type PatternCandidatesFile } from './dataSchemas';
 
 /** Version of the authored hand library (part of LIBRARY_VERSION). */
-export const HAND_LIBRARY_VERSION = 'lib-2026-11-12.1';
+export const HAND_LIBRARY_VERSION = 'lib-2026-11-12.2';
 
 /** Authored base patterns (kitchen as authored: 'k+e' beside Wohnen or Wohnküche 'k+e+w'). */
 const BASE: readonly UnitPattern[] = [
@@ -82,6 +83,8 @@ const BASE: readonly UnitPattern[] = [
   // durchgesteckte 4 Zi im schmalen tiefen Feld (Breite < 9,4 m, Tiefe 12–12,5 m): zwei Räume je Fassade, Nebenräume in
   // der unbelichteten Mittelzone (Büroregel 11.11.2026)
   Z2_4ZI_MITTELZONE_A,
+  // Prüfstand Ecksituationen 12.11.2026: schmale tiefe Felder der Eckteilung bei 13,5–14 m Gebäudetiefe (library/tiefeFelder.ts)
+  ...TIEFE_FELDER_PATTERNS,
 ];
 
 const byId = (a: UnitPattern, b: UnitPattern) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);

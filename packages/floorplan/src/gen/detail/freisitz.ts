@@ -111,27 +111,34 @@ export function placeFreisitz(u: DetailedUnit, facades: readonly FacadeEdge[], P
         if (depth > MAX_DEPTH) continue;
         minW = avail;
       }
-      const w = Math.max(minW, Math.min(Math.max(minW, PREF_WIDTH), avail));
+      const wPref = Math.max(minW, Math.min(Math.max(minW, PREF_WIDTH), avail));
       const centre = (c.lo + c.hi) / 2;
-      const clamp = (x: Mm): Mm => {
-        let lo = x;
-        if (lo < c.lo + margin) lo = ceilTo(c.lo + margin, GRID_MM);
-        if (lo + w > c.hi - margin) lo = floorTo(c.hi - margin - w, GRID_MM);
-        return lo < c.lo ? c.lo : lo;
-      };
-      const rectAt = (lo: Mm): Rect => {
-        const hi = lo + w;
-        switch (c.side) {
-          case 'S': return { x0: lo, x1: hi, y0: c.line - half - depth, y1: c.line - half };
-          case 'N': return { x0: lo, x1: hi, y0: c.line + half, y1: c.line + half + depth };
-          case 'W': return { y0: lo, y1: hi, x0: c.line - half - depth, x1: c.line - half };
-          case 'E': return { y0: lo, y1: hi, x0: c.line + half, x1: c.line + half + depth };
-        }
-      };
-      // centred first, then pushed to either end of the contact (away from a neighbour in front of the facade)
-      const tries = [...new Set([clamp(floorTo(Math.round(centre - w / 2), GRID_MM)), clamp(c.lo), clamp(c.hi - w)])];
       const nb = opts.neighbours ?? [];
-      const rect = tries.map(rectAt).find((r) => !nb.some((q) => overlaps(clearZone(r, c.side, FREISITZ_NEIGHBOUR_CLEAR), q)));
+      // Eckwohnung (Prüfstand 12.11.2026, Ecke 96°/northDeg 180: GED ≠ 0 „f-k+e+w“ – der Balkon fand vor dem Nachbarn keinen
+      // Platz): is the preferred width blocked by a neighbour, the balcony gets narrower down to the area minimum
+      // (width steps of GRID_MM; the preferred width is tried first – nothing changes where it fits)
+      let rect: Rect | undefined;
+      let w = wPref;
+      for (; w >= minW && !rect; w -= GRID_MM) {
+        const clamp = (x: Mm): Mm => {
+          let lo = x;
+          if (lo < c.lo + margin) lo = ceilTo(c.lo + margin, GRID_MM);
+          if (lo + w > c.hi - margin) lo = floorTo(c.hi - margin - w, GRID_MM);
+          return lo < c.lo ? c.lo : lo;
+        };
+        const rectAt = (lo: Mm): Rect => {
+          const hi = lo + w;
+          switch (c.side) {
+            case 'S': return { x0: lo, x1: hi, y0: c.line - half - depth, y1: c.line - half };
+            case 'N': return { x0: lo, x1: hi, y0: c.line + half, y1: c.line + half + depth };
+            case 'W': return { y0: lo, y1: hi, x0: c.line - half - depth, x1: c.line - half };
+            case 'E': return { y0: lo, y1: hi, x0: c.line + half, x1: c.line + half + depth };
+          }
+        };
+        // centred first, then pushed to either end of the contact (away from a neighbour in front of the facade)
+        const tries = [...new Set([clamp(floorTo(Math.round(centre - w / 2), GRID_MM)), clamp(c.lo), clamp(c.hi - w)])];
+        rect = tries.map(rectAt).find((r) => !nb.some((q) => overlaps(clearZone(r, c.side, FREISITZ_NEIGHBOUR_CLEAR), q)));
+      }
       if (!rect) continue;
       return [{ id: makeId('fs', u.id), unitId: u.id, kind: 'balcony', rect, depth, openSides: [c.side], areaWoFlV: m2(areaMm2(rect) * share), attachedRoomId: room.id }];
     }

@@ -226,6 +226,9 @@ describe('Musterbibliothek – Ableitbarkeit', () => {
     // Z3-3Zi-FLACH-b (12.11.2026): Bad am Eingang am Schacht des Treppenkerns – die Referenzkontexte hier legen den Schacht
     // anders; Ableitbarkeit auf echten Engine-Abschnitten belegt test/perf/patternLabEinseitig.test.ts.
     for (const id of ['Z3-3Zi-FLACH-b', 'Z3-3Zi-FLACH-b-kg', 'Z3-3Zi-FLACH-b-kn']) phaseD.add(id);
+    // Z2-2Zi-STREIFEN_TIEF-a (12.11.2026) gilt nur für 2-Zi-Streifen von 3,9–5,6 m Breite und ≥ 12 m Tiefe; die Referenzkontexte
+    // hier sind breiter. Ableitbarkeit auf den Streifen der Eckteilung belegt library/tiefeFelder.test.ts.
+    phaseD.add('Z2-2Zi-STREIFEN_TIEF-a');
     for (const p of LIBRARY.filter((x) => !phaseD.has(x.id))) {
       let ok = 0;
       for (const ctx of ctxs) {
