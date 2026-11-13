@@ -14,7 +14,8 @@ describe('sectionFeasible (Messung auf echten Abschnitten)', () => {
     expect(sectionFeasible('dual', '3-bed', 9.375, 12.3)).toBe(true);
   });
   it('vor dem Kern (einseitig): 2 Zi ab etwa 8,75 m, 3 Zi erst ab etwa 11,9 m, 4 Zi nie', () => {
-    expect(sectionFeasible('single', '1-bed', 6.875, 6.3)).toBe(false);
+    // 1 Zi vor dem Kern: die Engine erzeugt keine schmalen Felder mehr (Messung 13.11.2026, 5 Tiefen), daher keine Schlechtzelle
+    expect(sectionFeasible('single', '1-bed', 6.875, 6.3)).toBe(true);
     expect(sectionFeasible('single', '1-bed', 9.375, 6.3)).toBe(true);
     expect(sectionFeasible('single', '2-bed', 9.375, 6.3)).toBe(false);
     expect(sectionFeasible('single', '2-bed', 12.5, 6.3)).toBe(true);

@@ -1,7 +1,7 @@
 /**
  * Abschnitts-Atlas: für echte Hausabschnitte der Baukörper-Engine (Typologie-Varianten × Längen) messen, welche Felder
  * der Teilung der Grundrissgenerator ableiten kann. Reine Messung. Läuft nur mit BKG_SECTION_ATLAS=1.
- * Optional: BKG_ATLAS_SHARD (i/n, Standard 0/1), BKG_SECTION_FILTER (Teilzeichenkette von `fam|units|L<L>|F<floors>`).
+ * Optional: BKG_ATLAS_WIDTH (Gebäudetiefe m, Standard 13; Ausgabe sections-w<W>-<i>-of-<n>.json), BKG_ATLAS_SHARD (i/n, Standard 0/1), BKG_SECTION_FILTER (Teilzeichenkette von `fam|units|L<L>|F<floors>`).
  */
 import { describe, expect, it } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -16,7 +16,7 @@ import { resolveProjectOptions } from '@/core';
 import { profileView } from '@/rules';
 
 const CFG = DEFAULT_BLOCK_PLAN_CONFIG;
-const W = 13;
+const W = Number(process.env.BKG_ATLAS_WIDTH ?? 13);
 const [SHARD_I, SHARD_N] = (process.env.BKG_ATLAS_SHARD ?? '0/1').split('/').map(Number) as [number, number];
 const FILTER = process.env.BKG_SECTION_FILTER ?? '';
 
@@ -46,7 +46,7 @@ describe.skipIf(process.env.BKG_SECTION_ATLAS !== '1')('sectionAtlas', () => {
               if (idx % SHARD_N !== SHARD_I) continue;
               if (FILTER && !`${fam.id}|${v.units.join(',')}|L${L}|F${floors}`.includes(FILTER)) continue;
               computed++;
-              const base = { k: idx, fam: fam.id, variant: v.variantId, units: v.units, L, floors, gables };
+              const base = { k: idx, W, fam: fam.id, variant: v.variantId, units: v.units, L, floors, gables };
               const plan = planBlock({
                 centerline: [{ x: 0, y: 0 }, { x: L, y: 0 }], width: W, typologyId: v.typologyId, variantId: v.variantId, units: v.units, numberOfFloors: floors,
                 firstFloorHeight: 3, floorHeight: 3, floorFunctionIds: Array(floors).fill('apartments'), startGable: gables[0], endGable: gables[1], blockIndex: 0, buildingId: 'atlas', cfg: CFG,
@@ -112,7 +112,7 @@ describe.skipIf(process.env.BKG_SECTION_ATLAS !== '1')('sectionAtlas', () => {
 
     const dir = new URL('../../out/sectionAtlas/', import.meta.url);
     mkdirSync(dir, { recursive: true });
-    writeFileSync(fileURLToPath(new URL(`sections-${SHARD_I}-of-${SHARD_N}.json`, dir)), JSON.stringify(records));
+    writeFileSync(fileURLToPath(new URL(`sections-w${W}-${SHARD_I}-of-${SHARD_N}.json`, dir)), JSON.stringify(records));
     console.log(`sectionAtlas: ${computed} Abschnitte gerechnet / ${allOkCount} allOk / ${skippedCount} übersprungen / ${memo.size} eindeutige Kontexte`);
     expect(records.length).toBeGreaterThan(0);
   }, 7_200_000);

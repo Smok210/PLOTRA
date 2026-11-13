@@ -1,9 +1,10 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const src = join(here, '..', 'packages', 'floorplan', 'out', 'sectionAtlas', 'all.json');
+const srcDir = join(here, '..', 'packages', 'floorplan', 'out', 'sectionAtlas');
+const src = join(srcDir, 'all.json');
 const dst = join(here, '..', 'packages', 'engine', 'src', 'sectionAtlas.ts');
 
 const TYPE = { '1Zi': 'Studio', '2Zi': '1-bed', '3Zi': '2-bed', '4Zi': '3-bed', '5Zi': '4-bed' };
@@ -17,7 +18,14 @@ const TYPES = ['Studio', '1-bed', '2-bed', '3-bed', '4-bed'];
 const OK_MIN = 0.9;
 const bucket = (x) => Math.round((Math.round(x / 0.625) * 0.625) * 1000) / 1000;
 
-const all = JSON.parse(readFileSync(src, 'utf8'));
+// Shards je Gebäudetiefe (sections-w<W>-<i>-of-<n>.json, Messung mit BKG_ATLAS_WIDTH) zu all.json mergen
+const shardFiles = readdirSync(srcDir).filter((f) => /^sections-w[\d.]+-\d+-of-\d+\.json$/.test(f)).sort();
+if (!shardFiles.length) throw new Error('keine Shard-Dateien sections-w*-*.json in ' + srcDir);
+const all = shardFiles.flatMap((f) => JSON.parse(readFileSync(join(srcDir, f), 'utf8')));
+writeFileSync(src, JSON.stringify(all));
+const widths = [...new Set(all.map((r) => r.W))].sort((a, b) => a - b);
+console.log(`Shards: ${shardFiles.length}, Datensätze: ${all.length}, Tiefen: ${widths.join(', ')}`);
+const WMIN = Math.min(...widths), WMAX = Math.max(...widths);
 const cells = new Map();
 let nFields = 0;
 for (const rec of all) {
@@ -36,8 +44,10 @@ for (const rec of all) {
 }
 const valid = [...cells.values()].filter((c) => c.n >= 3);
 const fmt = (a) => '[' + a.join(', ') + ']';
+// gemessener Bereich mit 0,5 m Rand (Feld-Tiefen verhalten sich zwischen den Messtiefen stetig)
+const WIDTH_LO = WMIN - 0.5, WIDTH_HI = WMAX + 0.5;
 let out = `// ERZEUGT von scripts/section-atlas-to-engine.mjs aus packages/floorplan/out/sectionAtlas/all.json – nicht von Hand ändern.
-// Machbarkeit des Grundrissgenerators auf echten Engine-Abschnitten (Gebäudetiefe 13 m): je Feldart, Wohnungstyp und
+// Machbarkeit des Grundrissgenerators auf echten Engine-Abschnitten (Gebäudetiefen ${widths.join(', ')} m): je Feldart, Wohnungstyp und
 // Feldtiefe die Fassadenbreiten (m, Raster 0,625), bei denen ein Grundriss gefunden wird (ok) bzw. nicht (bad).
 import type { UnitType } from './typologies.js';
 
@@ -45,7 +55,7 @@ export type SectionKind = 'dual' | 'head' | 'L' | 'Ll' | 'single' | 'corner';
 export interface SectionAtlasRow { depth: number; ok: number[]; bad: number[] }
 export const SECTION_ATLAS_GRID = 0.625;
 /** Gebäudetiefen (m), für die die Messung gilt */
-export const SECTION_ATLAS_WIDTH: [number, number] = [12, 14.5];
+export const SECTION_ATLAS_WIDTH: [number, number] = [${WIDTH_LO}, ${WIDTH_HI}];
 export const SECTION_ATLAS: Record<SectionKind, Partial<Record<UnitType, SectionAtlasRow[]>>> = {
 `;
 for (const k of KINDS) {
