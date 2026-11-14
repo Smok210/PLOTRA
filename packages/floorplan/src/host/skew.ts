@@ -141,6 +141,12 @@ export interface SkewOptions {
    * Ohne Angabe: gleichmäßig über die Tiefe.
    */
   reserve?: (type: string, areaM2: number) => number;
+  /**
+   * Wahl der Ausgleichsräume bei starren Räumen (Standard 'cut'): 'cut' = kleinster Schnitt zwischen den Räumen, die mit dem
+   * ersten, und denen, die mit dem zweiten Schenkel gehen müssen (freie Räume im Gelenk wählen ihre Lage dabei selbst);
+   * 'greedy' = frühere schrittweise Wahl ab der Lage des Schwerpunkts (Rückfall, wenn der Schnitt die Regeln nicht hält).
+   */
+  solver?: 'cut' | 'greedy';
 }
 
 type Walk = (v: unknown) => unknown;
@@ -340,10 +346,11 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
   };
   // ── Starre Räume im Gelenk (Nutzer 14.11.2026: „schräge Innenwände“) ──────────────────────────────────────────────────
   // Jeder Raum und jeder Kern im Gelenk geht starr mit einem Schenkel: 'A' (erster Schenkel, unverändert) oder 'B' (zweiter,
-  // um Pi gedreht). Wo ein A- und ein B-Objekt aneinanderstoßen, nimmt ein Ausgleichsraum die Schräge auf (bevorzugt ein
-  // Aufenthaltsraum an der Fassade, dann die Diele, nie Bad/Abstell, solange es anders geht). Punkte gehen mit den starren
-  // Objekten in ihrer Nähe; nur Punkte allein an Ausgleichsräumen (Außenecke, Fassade dort) folgen der Gelenkabbildung.
-  type JObj = { polys: PtM[][]; lo: PtM; hi: PtM; frame: 'A' | 'B' | 'X'; core: boolean; type: string; area: number; inJ: boolean; fac: boolean; hard?: PtM[][]; land?: PtM[] };
+  // um Pi gedreht). Wo ein A- und ein B-Objekt aneinanderstoßen, nimmt ein Ausgleichsraum die Schräge auf (kleinster Schnitt:
+  // bevorzugt Aufenthaltsräume an der Fassade, Diele und Flur erst, wenn kein Aufenthaltsraum es kann, Bad/Abstell zuletzt).
+  // Punkte gehen mit den starren Objekten in ihrer Nähe; Punkte allein an Ausgleichsräumen an einer Außenfassade gleiten auf
+  // ihrer Trennwand an die echte Fassade (facadeSlide), die übrigen folgen der Gelenkabbildung.
+  type JObj = { polys: PtM[][]; lo: PtM; hi: PtM; frame: 'A' | 'B' | 'X'; core: boolean; type: string; area: number; inJ: boolean; fac: boolean; pin: boolean; hard?: PtM[][]; land?: PtM[] };
   const ADJ = 0.45;
   const HABIT = new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'SCHLAFEN', 'ZIMMER', 'KUECHE']);
   const ptPolyDist = (p: PtM, poly: readonly PtM[]): number => {
@@ -469,7 +476,9 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
       else if (onAF) frame = 'A';
       else if (onBF) frame = 'B';
       const fac = pts.some(onOutline) || onAF || onBF;
-      return { polys, lo: { x: Math.min(...pts.map((q) => q.x)), y: Math.min(...pts.map((q) => q.y)) }, hi: { x: Math.max(...pts.map((q) => q.x)), y: Math.max(...pts.map((q) => q.y)) }, frame, core, type, area, inJ, fac };
+      // Lage festgelegt (über das Gelenk hinaus, an einer Außenfassade) – sonst wählt der Raum seine Lage im Schnitt selbst
+      const pin = !inJ || hasA || hasB || onAF || onBF;
+      return { polys, lo: { x: Math.min(...pts.map((q) => q.x)), y: Math.min(...pts.map((q) => q.y)) }, hi: { x: Math.max(...pts.map((q) => q.x)), y: Math.max(...pts.map((q) => q.y)) }, frame, core, type, area, inJ, fac, pin };
     };
     const objs: JObj[] = [];
     for (const c of v.cores ?? []) {
@@ -484,7 +493,11 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     for (const r of (v.units ?? []).flatMap((u) => u.rooms ?? [])) if (r.polygon?.length >= 3) objs.push(mk([r.polygon], false, r.type ?? '', r.areaM2 ?? 0));
     if (!objs.some((o) => o.inJ)) return null;
     if (objs.some((o) => o.core && o.frame === 'X')) return null;
-    const pref = (o: JObj): number => (o.core || !o.inJ ? 0 : HABIT.has(o.type) ? (o.fac ? 3 : 1.5) : o.type === 'DIELE' || o.type === 'FLUR' ? 1 : 0.2);
+    // Eignung als Ausgleichsraum (Kosten = Fläche / Eignung): Aufenthaltsräume an der Fassade zuerst, dann innen; Diele und Flur
+    // erst, wenn kein Aufenthaltsraum die Schräge aufnehmen kann (Nutzer 14.11.2026, Leipziger 1 B0: „keine schrägen Dielenwände“),
+    // Nebenräume zuletzt. Im Schnitt ('cut') zählt die Summe: eine Diele von 11 m² (27,5) wiegt mehr als zwei Zimmer an der
+    // Fassade und ein WC (3,7 + 3,6 + 10,5).
+    const pref = (o: JObj): number => (o.core || !o.inJ ? 0 : HABIT.has(o.type) ? (o.fac ? 3 : 1.5) : o.type === 'DIELE' || o.type === 'FLUR' ? (opts?.solver === 'greedy' ? 1 : 0.4) : 0.2);
     const adj: [number, number][] = [];
     for (let i = 0; i < objs.length; i++) for (let j = i + 1; j < objs.length; j++) if ((objs[i]!.inJ || objs[j]!.inJ) && objDist(objs[i]!, objs[j]!) < ADJ) adj.push([i, j]);
     const opensMemo = new Map<string, boolean>();
@@ -521,13 +534,105 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
         cost += objs[best]!.area / pref(objs[best]!);
       }
     };
+    /**
+     * Kleinster Schnitt (Nutzer 14.11.2026, Leipziger 1 B0): Räume, die mit dem ersten Schenkel gehen müssen (Lage A festgelegt,
+     * Kern in Lage A), und solche, die mit dem zweiten gehen müssen, dürfen sich nicht berühren – dazwischen liegen Ausgleichsräume.
+     * Gesucht ist die billigste Menge Ausgleichsräume, die beide Gruppen trennt (Knotenschnitt über den größten Fluss); freie Räume
+     * im Gelenk gehen mit der Gruppe, an der sie hängen. So bleibt eine Diele zwischen Kern (A) und Zimmern der Fassade B starr
+     * mit dem Kern, und die Zimmer nehmen die Schräge auf, statt dass die Diele – ab der Lage ihres Schwerpunkts – zum Keil wird.
+     */
+    const cut = (frames: ('A' | 'B' | 'X')[]): { frames: ('A' | 'B' | 'X')[]; cost: number } | null => {
+      const n = objs.length;
+      const INF = 1e12;
+      const N = 2 * n + 2;
+      const S0 = 2 * n;
+      const T0 = 2 * n + 1;
+      const cap = new Map<number, number>();
+      const nb: number[][] = Array.from({ length: N }, () => []);
+      const addE = (a: number, b: number, c: number) => {
+        const k = a * N + b;
+        if (!cap.has(k)) { nb[a]!.push(b); nb[b]!.push(a); if (!cap.has(b * N + a)) cap.set(b * N + a, 0); }
+        cap.set(k, (cap.get(k) ?? 0) + c);
+      };
+      const forcedX = (i: number) => frames[i] === 'X' && (objs[i]!.pin || objs[i]!.core);
+      const fixed = (i: number): 'A' | 'B' | null => (objs[i]!.core || objs[i]!.pin) && frames[i] !== 'X' ? (frames[i] as 'A' | 'B') : null;
+      for (let i = 0; i < n; i++) {
+        if (forcedX(i)) continue;
+        const p = pref(objs[i]!);
+        addE(2 * i, 2 * i + 1, p > 0 ? objs[i]!.area / p : INF);
+        const fx = fixed(i);
+        if (fx === 'A') addE(S0, 2 * i, INF);
+        else if (fx === 'B') addE(2 * i + 1, T0, INF);
+      }
+      const edges: [number, number][] = [];
+      for (const [i, j] of adj) {
+        if (forcedX(i) || forcedX(j)) continue;
+        const o = objs[i]!.core && !objs[j]!.core ? i : objs[j]!.core && !objs[i]!.core ? j : -1;
+        if (o >= 0 && !TRAPEZ_OFF) {
+          const r = o === i ? j : i;
+          const cf = frames[o] as 'A' | 'B';
+          if (trapezOpens(objs[o]!, cf, objs[r]!, cf === 'A' ? 'B' : 'A')) continue;
+        }
+        edges.push([i, j]);
+        addE(2 * i + 1, 2 * j, INF);
+        addE(2 * j + 1, 2 * i, INF);
+      }
+      let flow = 0;
+      for (;;) {
+        const prev = new Int32Array(N).fill(-1);
+        prev[S0] = S0;
+        const q = [S0];
+        for (let h = 0; h < q.length && prev[T0]! < 0; h++) {
+          const a = q[h]!;
+          for (const b of nb[a]!) if (prev[b]! < 0 && (cap.get(a * N + b) ?? 0) > 1e-9) { prev[b] = a; q.push(b); }
+        }
+        if (prev[T0]! < 0) break;
+        let f = Infinity;
+        for (let b = T0; b !== S0; b = prev[b]!) f = Math.min(f, cap.get(prev[b]! * N + b)!);
+        for (let b = T0; b !== S0; b = prev[b]!) {
+          const a = prev[b]!;
+          cap.set(a * N + b, cap.get(a * N + b)! - f);
+          cap.set(b * N + a, (cap.get(b * N + a) ?? 0) + f);
+        }
+        flow += f;
+        if (flow >= INF / 2) return null;
+      }
+      const reach = new Uint8Array(N);
+      reach[S0] = 1;
+      const q = [S0];
+      for (let h = 0; h < q.length; h++) {
+        const a = q[h]!;
+        for (const b of nb[a]!) if (!reach[b] && (cap.get(a * N + b) ?? 0) > 1e-9) { reach[b] = 1; q.push(b); }
+      }
+      const f = [...frames];
+      for (let i = 0; i < n; i++) if (!forcedX(i) && reach[2 * i] && !reach[2 * i + 1]) f[i] = 'X';
+      // Lagen der übrigen: Gruppen ohne Ausgleichsräume über die Berührungen, ab den festgelegten Räumen
+      const lab: ('A' | 'B' | null)[] = objs.map((_, i) => (f[i] === 'X' ? null : fixed(i)));
+      const nbr: number[][] = Array.from({ length: n }, () => []);
+      for (const [i, j] of edges) if (f[i] !== 'X' && f[j] !== 'X') { nbr[i]!.push(j); nbr[j]!.push(i); }
+      const spread = (seed: number[]) => {
+        for (let h = 0; h < seed.length; h++) for (const k of nbr[seed[h]!]!) if (lab[k] === null && f[k] !== 'X') { lab[k] = lab[seed[h]!]!; seed.push(k); }
+      };
+      spread(lab.map((x, i) => (x ? i : -1)).filter((i) => i >= 0));
+      // freie Gruppen ohne festgelegten Raum: Lage des flächengrößten Raums (Schwerpunkt), für die ganze Gruppe
+      for (let i = 0; i < n; i++) {
+        if (lab[i] !== null || f[i] === 'X') continue;
+        const comp = [i];
+        const seen = new Set(comp);
+        for (let h = 0; h < comp.length; h++) for (const k of nbr[comp[h]!]!) if (!seen.has(k)) { seen.add(k); comp.push(k); }
+        const lead = comp.reduce((a, b) => (objs[b]!.area > objs[a]!.area + 1e-9 ? b : a), i);
+        for (const k of comp) lab[k] = (frames[lead] === 'X' ? 'A' : frames[lead]) as 'A' | 'B';
+      }
+      for (let i = 0; i < n; i++) if (f[i] !== 'X') f[i] = lab[i]!;
+      return { frames: f, cost: flow };
+    };
     // Kerne im Gelenk: beide Lagen probieren, die mit dem kleineren Ausgleich gewinnt
     const free = objs.map((o, i) => (o.core && o.inJ ? i : -1)).filter((i) => i >= 0).slice(0, 3);
     let best: { frames: ('A' | 'B' | 'X')[]; cost: number } | null = null;
     for (let m = 0; m < 1 << free.length; m++) {
       const f = objs.map((o) => o.frame);
       free.forEach((k, b) => { f[k] = (m >> b) & 1 ? 'B' : 'A'; });
-      const r = solve(f);
+      const r = opts?.solver === 'greedy' ? solve(f) : cut(f);
       if (r && (!best || r.cost < best.cost - 1e-9)) best = r;
     }
     if (!best) return null;
@@ -551,6 +656,44 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     return fa && !fb ? 'A' : fb && !fa ? 'B' : null;
   };
   const inJointWide = (p: PtM) => uOf(p) <= 0.5 && uOf(p) >= -H2 - 0.5 && vOf(p) <= 0.5 && vOf(p) >= -H2 - 0.5;
+  /** nur Ausgleichsräume in der Nähe (kein starrer Raum, kein Kern) */
+  const onlyJoint = (p: PtM): boolean => {
+    for (const o of jobjs ?? []) {
+      if (o.frame === 'X') continue;
+      if (p.x < o.lo.x - ADJ || p.x > o.hi.x + ADJ || p.y < o.lo.y - ADJ || p.y > o.hi.y + ADJ) continue;
+      if (o.polys.some((q) => ptPolyDist(p, q) < ADJ)) return false;
+    }
+    return true;
+  };
+  /**
+   * Trennwände zwischen Ausgleichsräumen an einer Außenfassade (Nutzer 14.11.2026, Leipziger 1 B0: Zimmer an der schiefen Fassade):
+   * der Punkt an der Fassade gleitet auf seiner Trennwand bis an die echte Fassade – die Trennwand behält die Richtung der Lage, in
+   * der ihr inneres Ende liegt (rechtwinklig zur Diele bzw. zum Flur), statt über die Gelenkabbildung zu verziehen. Die Fassade
+   * des ersten Schenkels bleibt, die des zweiten ist um Pi gedreht; die Ecke an beiden Fassaden liegt auf ihrem Schnitt. null: an
+   * keiner Außenfassade des Gelenks, kein starrer Raum innen auf der Trennwand oder frühere Wahl ('greedy').
+   */
+  const facadeSlide = (p: PtM): PtM | null => {
+    if (opts?.solver === 'greedy' || !onlyJoint(p)) return null;
+    const onB = Math.abs(vOf(p) - facV) < FAC_TOL;
+    const onA = Math.abs(uOf(p) - facU) < FAC_TOL;
+    if (!onA && !onB) return null;
+    // Ecke an beiden Außenfassaden: Schnitt der Fassade des ersten Schenkels mit der gedrehten des zweiten (wie die Außenecke Po)
+    if (onA && onB) return round(lineX(p, aDir, rot(p, P, delta), dBt));
+    const d = onB ? aDir : dBrect;
+    for (let k = 0.3; k <= 8; k += 0.25) {
+      const q = { x: p.x + d.x * k, y: p.y + d.y * k };
+      if (!inJointWide(q)) return null;
+      const fr = frameAt(q);
+      if (!fr) {
+        if (onlyJoint(q)) continue;
+        return null;
+      }
+      // Fassade des zweiten Schenkels (gedreht) mit einer Trennwand in Lage A bzw. Fassade des ersten mit einer Trennwand in Lage B
+      if (onB) return fr === 'B' ? rotP(p) : round(lineX(p, aDir, rot(p, P, delta), dBt));
+      return fr === 'A' ? round(p) : round(lineX(rot(p, P, delta), dBt, p, aDir));
+    }
+    return null;
+  };
   const map = (p: PtM): PtM => {
     if (jobjs && inJointWide(p)) {
       // an der Kernkontur geht der Punkt immer mit dem Kern (sonst überlappt ein Ausgleichsraum den Kern)
@@ -565,7 +708,7 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
       const f = frameAt(p);
       if (f === 'A') return round(p);
       if (f === 'B') return rotP(p);
-      return baseMap(p);
+      return facadeSlide(p) ?? baseMap(p);
     }
     if (onOutline(p)) return baseMap(p);
     for (const fr of coreFrames) {

@@ -10,36 +10,69 @@ import { EK_4ZI_L_A } from './eckL4';
 
 /**
  * EK-4Zi-L-a im großen Eck-L-Feld 12,15 × 9,15 m mit tiefer Podestkerbe 5,63 × 3,25 m (Fall „Leipziger 1“, B0 schiefe Ecke
- * 95,7° und B1 rechtwinklig; Kontexte aus dem Generator mitgeschnitten). Nutzer 14.11.2026: Diele kompakt, Diele + Flur
- * ≤ ~15 % der Wohnfläche. Bisher wurde der Gang zu Bad und Schlafen (Dielenstück + Flur) 2,25–2,5 m tief – ein zweiter Raum
- * statt eines Flurs; die Tiefe hinter der Kerbe geht jetzt an Bad und Abstellraum.
+ * 95,7° und B1 rechtwinklig; Kontexte aus dem Generator mitgeschnitten) und im Regelfall mit flacher Kerbe 2,25 m (Feld
+ * 12,15 × 8,15 m, aus B1 abgeleitet; so in den meisten Eck-Matrix-Fällen) und 2,5 m. Nutzer 14.11.2026: Diele kompakt,
+ * Diele + Flur ≤ ~15 % der Wohnfläche, Gang in einer Flucht, Bad und Abstellraum rechteckig und – wo es Bad und Schlafen
+ * zulassen – bündig an der Kernwand; bei flacher Kerbe darf die Nassspalte (höchstens 3,3 m) vor die Kernwand rücken.
  */
 const P = makeProfileView('SN');
 const pat = [EK_4ZI_L_A];
 const load = (f: string) => JSON.parse(readFileSync(fileURLToPath(new URL(`../__tests__/fixtures/${f}`, import.meta.url)), 'utf8')) as SlotContext;
-const area = (r: { rects: readonly { x0: number; y0: number; x1: number; y1: number }[] }) => r.rects.reduce((t, q) => t + ((q.x1 - q.x0) * (q.y1 - q.y0)) / 1e6, 0);
+type R = { x0: number; y0: number; x1: number; y1: number };
+const area = (r: { rects: readonly R[] }) => r.rects.reduce((t, q) => t + ((q.x1 - q.x0) * (q.y1 - q.y0)) / 1e6, 0);
 
-describe('EK-4Zi-L-a: kompakte Diele im Eck-L-Feld mit tiefer Kerbe', () => {
-  for (const f of ['leipziger1-b0-4zi-eckL.ctx.json', 'leipziger1-b1-4zi-eckL.ctx.json']) {
-    it(`${f}: Diele + Flur ≤ 15 % der Fläche als gerader Gang`, () => {
-      const ctx = load(f);
+/** Feld B1 mit um `dy` mm flacherer Kerbe und Tiefe (alles hinter der Kerbe rückt um dy nach vorn) */
+function shallower(ctx: SlotContext, dy: number): SlotContext {
+  const c = structuredClone(ctx) as SlotContext & { labels: { side: string | null; kind: string; interval: { lo: number; hi: number }; rect?: R }[]; facadeAxisGrid?: { side: string; positions: number[] }[] };
+  const notch = c.voids[0]!.y1;
+  const sh = (y: number) => (y >= notch ? y - dy : y);
+  c.box = { ...c.box, y1: c.box.y1 - dy };
+  c.voids = c.voids.map((v) => ({ ...v, y1: v.y1 - dy }));
+  for (const l of c.labels) {
+    if (l.side === 'E' || l.side === 'W') l.interval = { lo: sh(l.interval.lo), hi: sh(l.interval.hi) };
+    if (l.rect) l.rect = { ...l.rect, y0: sh(l.rect.y0), y1: sh(l.rect.y1) };
+  }
+  for (const g of c.facadeAxisGrid ?? []) if (g.side === 'E' || g.side === 'W') g.positions = g.positions.filter((p) => p <= c.box.y1 - 250);
+  return c;
+}
+
+const cases: [string, () => SlotContext, boolean][] = [
+  ['Leipziger 1 B0 (Kerbe 3,25 m)', () => load('leipziger1-b0-4zi-eckL.ctx.json'), true],
+  ['Leipziger 1 B1 (Kerbe 3,25 m)', () => load('leipziger1-b1-4zi-eckL.ctx.json'), true],
+  ['Kerbe 2,5 m, Tiefe 8,4 m', () => shallower(load('leipziger1-b1-4zi-eckL.ctx.json'), 750), true],
+  ['Regelfall Kerbe 2,25 m, Tiefe 8,15 m', () => shallower(load('leipziger1-b1-4zi-eckL.ctx.json'), 1000), false],
+];
+
+describe('EK-4Zi-L-a: kompakte Diele im Eck-L-Feld', () => {
+  for (const [name, mk, flush] of cases) {
+    it(`${name}: Diele + Flur ≤ 15 % als gerader Gang, Bad und Abstellraum rechteckig${flush ? ' und bündig an der Kernwand' : ', Nassspalte höchstens 3,3 m tief'}`, () => {
+      const ctx = mk();
       const r = deriveUnit(ctx, pat, makeCertFromLibrary(pat), P, BUDGETS.normal);
       const own = r.derivations.filter((d) => d.patternId.startsWith(EK_4ZI_L_A.id));
       expect(own.length).toBeGreaterThan(0);
-      for (const d of own) {
+      // Kerbe hinten (y0 = 0), Fassade der Zimmer vorn (y1): quer zum Gang zählt y
+      const v = ctx.voids[0]!;
+      expect(v.y0).toBe(0);
+      for (const [i, d] of own.entries()) {
         expect(derivationProblems(d, ctx)).toEqual([]);
         const total = d.rooms.reduce((t, q) => t + area(q), 0);
         const circ = d.rooms.filter((q) => q.tag === 'd' || q.tag === 'fl').reduce((t, q) => t + area(q), 0);
-        expect(circ / total, `${d.patternId}: Diele + Flur ${circ.toFixed(1)} von ${total.toFixed(1)} m²`).toBeLessThanOrEqual(0.15);
-        expect(circ, `${d.patternId}: Diele + Flur ${circ.toFixed(1)} m² (Richtwert 12 m²)`).toBeLessThanOrEqual(12.5);
-        // Diele und Flur bilden einen geraden Gang in einer Flucht (keine Aufweitung zum Vorraum vor Bad und Schlafen), höchstens 1,8 m breit
+        // beste Ableitung ≤ 15 %; Alternativen der Nassspalten-Variante bis 15,5 % (Richtwert „~15 %“, 125-mm-Raster)
+        expect(circ / total, `${d.patternId}: Diele + Flur ${circ.toFixed(1)} von ${total.toFixed(1)} m²`).toBeLessThanOrEqual(flush || i === 0 ? 0.15 : 0.155);
+        expect(circ, `${d.patternId}: Diele + Flur ${circ.toFixed(1)} m² (Richtwert 12 m²)`).toBeLessThanOrEqual(flush || i === 0 ? 12.5 : 13.0);
+        // Diele und Flur: ein gerader Gang, die Wand zu den Aufenthaltsräumen läuft durch; über der Kerbe höchstens 2,0 m, sonst 1,8 m breit
         const gang = d.rooms.filter((q) => q.tag === 'd' || q.tag === 'fl').flatMap((q) => q.rects);
-        const sameY = gang.every((q) => q.y0 === gang[0]!.y0 && q.y1 === gang[0]!.y1);
-        const sameX = gang.every((q) => q.x0 === gang[0]!.x0 && q.x1 === gang[0]!.x1);
-        expect(sameY || sameX, JSON.stringify(gang)).toBe(true);
-        for (const q of gang) expect(sameY ? q.y1 - q.y0 : q.x1 - q.x0).toBeLessThanOrEqual(1800);
-        // Bad und Abstellraum bleiben je ein Rechteck
-        for (const q of d.rooms.filter((x) => x.tag === 'b' || x.tag === 'a')) expect(q.rects).toHaveLength(1);
+        expect(new Set(gang.map((q) => q.y1)).size, JSON.stringify(gang)).toBe(1);
+        for (const q of gang) expect(q.y1 - q.y0, JSON.stringify(q)).toBeLessThanOrEqual(q.y0 === v.y1 && q.x0 >= v.x0 - 1 ? 2000 : 1800);
+        const wet = d.rooms.filter((x) => x.tag === 'b' || x.tag === 'a');
+        for (const q of wet) {
+          expect(q.rects).toHaveLength(1);
+          const b = q.rects[0]!;
+          expect(b.y1 - b.y0, `${q.tag} ${JSON.stringify(b)}`).toBeLessThanOrEqual(3400);
+          // bündig: so tief wie die Kerbe, der Gang in einer Flucht (kein Versprung zwischen Diele und Flur)
+          if (flush) expect([b.y0, b.y1], `${q.tag} ${JSON.stringify(b)} / Kerbe ${JSON.stringify(v)}`).toEqual([v.y0, v.y1]);
+        }
+        if (flush) expect(new Set(gang.map((q) => q.y0)).size, JSON.stringify(gang)).toBe(1);
       }
     });
   }

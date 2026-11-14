@@ -45,4 +45,60 @@ describe('skewDTO – Gelenk bilinear, zweiter Schenkel starr um die Innenecke',
       expect(Math.abs(dot) / (Math.hypot(b.x - a.x, b.y - a.y) * Math.hypot(c.x - b.x, c.y - b.y))).toBeLessThan(2e-3);
     }
   });
+
+  /**
+   * Nutzer 14.11.2026, Leipziger 1 B0 (schiefe Ecke 95,7°): die Diele liegt zwischen dem Kern (Lage A, am ersten Schenkel) und
+   * den Zimmern an der Fassade des zweiten Schenkels; an ihrem Ende ein WC, das an einen Raum des zweiten Schenkels stößt.
+   * Bisher wurde die Diele – ab der Lage ihres Schwerpunkts – Ausgleichsraum (Keil mit schrägem Abschnitt, 14,4 statt 11,1 m²).
+   * Jetzt trennt der kleinste Schnitt: Zimmer an der Fassade und WC nehmen die Schräge auf, die Diele bleibt starr mit dem Kern.
+   */
+  function dieleZwischenKernUndFassade() {
+    const room = (type: string, p: P[]) => ({ type, polygon: p, areaM2: ringAreaM2(p) });
+    const rooms = [
+      room('WOHNEN', rect(-12, -6.4, -6.6, 6.4)), // erster Schenkel (Lage A)
+      room('SCHLAFEN', rect(-0.9, 3, 6.4, 12)), // reicht in den zweiten Schenkel (Lage B)
+      room('DIELE', rect(-6.4, -0.8, 0.9, 0.9)),
+      room('WC', rect(-0.9, 1.0, 0.9, 2.8)),
+      room('ZIMMER', rect(1.0, -0.8, 6.4, 2.8)), // an der Fassade des zweiten Schenkels
+      room('ZIMMER', rect(1.0, -6.4, 6.4, -0.9)), // Ecke an beiden Fassaden
+      room('BAD', rect(-6.4, -6.4, -2.0, -0.9)), // an der Fassade des ersten Schenkels
+      room('SCHLAFEN', rect(-1.9, -6.4, 0.9, -0.9)),
+    ];
+    const cores = [{ stair: rect(-6.4, 1.0, -3.0, 6.4), landing: rect(-3.0, 1.0, -1.6, 6.4) }];
+    return { variants: [{ outline: rect(-12, -6.5, 6.5, 12), units: [{ polygon: rect(-12, -6.5, 6.5, 12), woflvM2: 200, rooms }], metrics: { wohnflaecheM2: 200, bgfM2: 240, effizienz: 0.83 }, cores }] };
+  }
+  const roomsOf = (d: ReturnType<typeof dieleZwischenKernUndFassade>) => d.variants[0]!.units[0]!.rooms;
+  const rightAngles = (poly: readonly P[]): boolean => {
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i]!, b = poly[(i + 1) % poly.length]!, c = poly[(i + 2) % poly.length]!;
+      const l1 = Math.hypot(b.x - a.x, b.y - a.y), l2 = Math.hypot(c.x - b.x, c.y - b.y);
+      if (l1 < 1e-6 || l2 < 1e-6) continue;
+      const cos = ((b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y)) / (l1 * l2);
+      if (Math.abs(cos) > 2e-3 && Math.abs(Math.abs(cos) - 1) > 2e-3) return false;
+    }
+    return true;
+  };
+
+  it('Diele zwischen Kern und Zimmern der schiefen Fassade bleibt starr (rechte Winkel, gleiche Fläche); Zimmer und WC nehmen die Schräge auf', () => {
+    const before = dieleZwischenKernUndFassade();
+    const out = skewDTO(dieleZwischenKernUndFassade(), bend());
+    const diele = roomsOf(out).find((r) => r.type === 'DIELE')!;
+    expect(rightAngles(diele.polygon), JSON.stringify(diele.polygon)).toBe(true);
+    expect(ringAreaM2(diele.polygon)).toBeCloseTo(ringAreaM2(roomsOf(before).find((r) => r.type === 'DIELE')!.polygon), 2);
+    // die Diele geht mit dem Kern (Lage A, unverändert)
+    for (const q of diele.polygon) expect(Math.min(...roomsOf(before)[2]!.polygon.map((o) => Math.hypot(o.x - q.x, o.y - q.y)))).toBeLessThan(1e-3);
+    // die Zimmer an der Fassade werden Trapeze (Ausgleichsräume), das WC wird länger
+    const zi = roomsOf(out).filter((r) => r.type === 'ZIMMER');
+    expect(zi.some((r) => !rightAngles(r.polygon))).toBe(true);
+    expect(ringAreaM2(roomsOf(out).find((r) => r.type === 'WC')!.polygon)).toBeGreaterThan(ringAreaM2(rect(-0.9, 1.0, 0.9, 2.8)) + 0.05);
+    // Trennwand zwischen den beiden Zimmern: behält die Richtung der Diele (rechtwinklig zu ihr), statt über das Gelenk zu verziehen
+    const zTop = zi[0]!.polygon.filter((q) => Math.abs(q.y + 0.8) < 0.5);
+    expect(zTop.length).toBeGreaterThanOrEqual(2);
+    for (const q of zTop) expect(q.y).toBeCloseTo(-0.8, 2);
+  });
+
+  it("frühere Wahl ('greedy', Rückfall): dieselbe Diele wird zum Keil", () => {
+    const out = skewDTO(dieleZwischenKernUndFassade(), bend(), { solver: 'greedy' });
+    expect(rightAngles(roomsOf(out).find((r) => r.type === 'DIELE')!.polygon)).toBe(false);
+  });
 });

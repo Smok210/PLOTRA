@@ -167,6 +167,10 @@ function skewTry(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undef
   const after = (skewDTOAll({ variants: [v] }, skew, skewOptionsOf(rules)) as { variants: unknown[] }).variants[0]!;
   const c = checkSkewVariant(v, after, skew, rules);
   if (c.ok) return { after };
+  // die Ausgleichsräume aus dem kleinsten Schnitt halten die Regeln nicht (z. B. spitzes Gelenk: ein WC schrumpft unter die
+  // Mindestbreite): die frühere schrittweise Wahl, dann die gleichmäßige Verzerrung
+  const afterG = (skewDTOAll({ variants: [v] }, skew, { ...skewOptionsOf(rules), solver: 'greedy' }) as { variants: unknown[] }).variants[0]!;
+  if (checkSkewVariant(v, afterG, skew, rules).ok) return { after: afterG };
   const after2 = (skewDTOAll({ variants: [v] }, skew, { ...skewOptionsOf(rules), rigid: false }) as { variants: unknown[] }).variants[0]!;
   const c2 = checkSkewVariant(v, after2, skew, rules);
   return c2.ok ? { after: after2 } : { violations: c.violations };

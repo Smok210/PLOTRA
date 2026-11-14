@@ -1,6 +1,6 @@
 import type { SizeSpec, UnitPattern } from '@/model';
 import { C4_WK_DZA } from './contracts';
-import { S, room, split, voidRule } from './dsl';
+import { S, choice, room, split, voidRule } from './dsl';
 
 /**
  * 4 Zi im großen Eck-L-Feld (Nutzer 14.11.2026: „4-Zi-Eckmuster“; Fall „Leipziger 1“ B2, L-Feld 12,15 × 8,15 m mit
@@ -9,18 +9,28 @@ import { S, room, split, voidRule } from './dsl';
  *
  * Musterrahmen: S = Fassade des Bands, E bzw. W = Stirnfassade (mirrorable), hinten die Trennwand mit der Kerbe. Zonen:
  *  - vorn an der Fassade: Zimmer | Zimmer | Wohnküche (zur Stirn hin, Ecke mit zwei Fassaden);
- *  - hinten über der Kerbe ein Gang: WC am Ende | Diele am Eingang (Eingang an der Kerbe);
- *  - hinten in der Mitte: Dielenstück zur Wohnküche | Flur, darunter Abstellraum | Bad (am Schacht der Trennwand);
+ *  - hinten der Gang: WC am Ende | Diele (Eingang an der Kerbe, bis an die Wohnküche) | Flur zu Bad und Schlafen;
+ *  - dahinter an der Trennwand: Kerbe | Abstellraum | Bad (am Schacht der Trennwand), je ein Rechteck;
  *  - hinten an der Stirnfassade: Schlafen.
  * Türen nach C4_WK_DZA: Diele zu beiden Zimmern, Wohnküche, WC und Abstellraum, offen zum Flur; Flur zu Schlafen und Bad.
- * Diele + Flur ≈ 13–14 % der Wohnfläche. Der Gang zu Bad und Schlafen ist höchstens 1,8 m breit und läuft in der Flucht der Diele
- * weiter (Nutzer 14.11.2026, Leipziger 1 B0/B1: bei tiefer Kerbe 3,25 m wurde er 2,25–2,5 m breit, Diele + Flur 15–17 m²); die
- * übrige Tiefe hinter der Kerbe geht an Bad und Abstellraum (bis 3,3 m tief, je ein Rechteck).
+ *
+ * Gang (Nutzer 14.11.2026, Leipziger 1 B0/B1: bei tiefer Kerbe 3,25 m wurde der Gang hinter der Kerbe 2,25–2,5 m breit, bei
+ * flacher Kerbe 2,25 m die Diele über der Kerbe – ein Vorraum statt eines Flurs, Diele + Flur 15–17 %), zwei Fassungen:
+ *  (a) bündig (bevorzugt): ein Gang von 1,2–1,8 m über die ganze Länge in einer Flucht; Abstellraum und Bad schließen bündig
+ *      an die Kernwand an und sind so tief wie die Kerbe (höchstens 3,4 m). Die übrige Tiefe geht an die Aufenthaltsräume an
+ *      der Fassade. Bei flacher Kerbe wird das Bad länger (Kern- und Gangwand kosten Tiefe).
+ *  (b) Nassspalte vor der Kernwand, wenn (a) Bad oder Schlafen zu klein macht (flache Kerbe um 2,25 m): Diele über der Kerbe
+ *      1,4–2,0 m, Gang hinter der Kerbe höchstens 1,65 m, Bad und Abstellraum höchstens 3,3 m tief. Die Wand des Gangs zu den
+ *      Aufenthaltsräumen läuft durch; an der Kernseite springt die Nassspalte um ihre Mehrtiefe vor die Kernwand.
+ * Diele + Flur ≈ 12–15 % der Wohnfläche.
  */
 
 const FRONT: SizeSpec = { min: 3.9, pref: 4.2, max: 5.2 };
 const ZI: SizeSpec = { min: 2.45, pref: 2.8, max: 3.3 };
 const NOTCH: SizeSpec = { min: 3.0, pref: 5.6, max: 7.2 };
+const GANG: SizeSpec = { min: 1.2, pref: 1.5, max: 1.8 };
+const WC: SizeSpec = { min: 1.3, pref: 1.4, max: 1.7 };
+const AB: SizeSpec = { min: 0.8, pref: 1.0, max: 1.3 };
 
 export const EK_4ZI_L_A: UnitPattern = {
   id: 'EK-4Zi-L-a',
@@ -35,12 +45,23 @@ export const EK_4ZI_L_A: UnitPattern = {
   rules: [
     split('U', 'across', 'fixed', [['FR', FRONT], ['BK', S.rest(3.2)]], 'Aufenthaltsräume an der Fassade, dahinter Erschließung, Nebenräume und Schlafen', ['C-H1', 'C-S9']),
     split('FR', 'along', 'mirrorable', [['Z1', ZI], ['Z2', ZI], ['WK', S.rest(5.2)]], 'Zimmer | Zimmer | Wohnküche an der Ecke (C-S9)', ['C-S9']),
-    split('BK', 'along', 'mirrorable', [['VC', NOTCH], ['MID', { min: 2.5, pref: 3.0, max: 3.6 }], ['SL', S.rest(3.1)]], 'Kerbe mit Gang darüber | Nebenräume | Schlafen an der Stirnfassade', ['C-H1', 'D-05']),
-    split('VC', 'across', 'fixed', [['SPV', S.rest(1.6)], ['VN', { min: 0.9, pref: 2.25, max: 3.4 }]], 'Gang über der Kerbe', ['C-H1']),
-    split('SPV', 'along', 'mirrorable', [['WC', { min: 1.3, pref: 1.4, max: 1.7 }], ['D', S.rest(2.6)]], 'WC am Gangende | Diele am Eingang', ['C-H1', 'C-H9']),
-    split('MID', 'across', 'fixed', [['SPM', { min: 1.2, pref: 1.4, max: 1.8 }], ['WET', S.rest(1.8)]], 'Gang in der Flucht der Diele (höchstens 1,8 m) | Nassspalte an der Trennwand nimmt die übrige Tiefe', ['C-H8']),
+    choice('BK', [['BKF', 0], ['BKS', 0]], 'Gang in einer Flucht, Nebenräume bündig an der Kernwand – oder Nassspalte vor der Kernwand (flache Kerbe)'),
+    // (a) bündig: ein Gang über die ganze Länge, dahinter Kerbe | Abstellraum | Bad so tief wie die Kerbe
+    split('BKF', 'along', 'mirrorable', [['VM', { min: 5.8, pref: 9.0, max: 10.8 }], ['SL', S.rest(3.1)]], 'Gang mit Kerbe und Nebenräumen | Schlafen an der Stirnfassade', ['C-H1', 'D-05']),
+    split('VM', 'across', 'fixed', [['SP', GANG], ['LO', S.rest(0.9)]], 'Gang (höchstens 1,8 m) in einer Flucht über die ganze Länge | Kerbe und Nebenräume bündig an der Kernwand', ['C-H1', 'C-H8']),
+    split('SP', 'along', 'fixed', [['WC', WC], ['D', S.rest(2.6)], ['FL', { min: 1.2, pref: 1.8, max: 2.4 }]], 'WC am Gangende | Diele am Eingang bis an die Wohnküche | Flur zu Bad und Schlafen', ['C-H1', 'C-H9']),
+    split('LO', 'along', 'fixed', [['VN', NOTCH], ['WET', S.rest(2.45)]], 'Kerbe | Nebenräume so tief wie die Kerbe', ['C-H8']),
+    split('WET', 'along', 'fixed', [['AB', AB], ['BA', S.rest(1.65)]], 'Abstellraum an der Diele | Bad am Flur', ['C-H8', 'B-09'], { guard: 'box.h >= 2.7', id: 'WET:tief' }),
+    // flache Kerbe: Kernwand und Gangwand kosten Tiefe – das Bad wird länger, damit es netto die Mindestfläche hält
+    split('WET', 'along', 'fixed', [['AB', AB], ['BA', S.rest(2.125)]], 'Abstellraum an der Diele | Bad am Flur (flache Kerbe)', ['C-H8', 'B-09'], { guard: 'box.h < 2.7', id: 'WET:flach' }),
+    // (b) flache Kerbe, sonst zu kleines Bad oder Schlafen: Nassspalte bis 3,3 m tief vor der Kernwand, Diele über der Kerbe
+    // höchstens 2,0 m; die Wand des Gangs zu den Aufenthaltsräumen läuft durch
+    split('BKS', 'along', 'mirrorable', [['VC', NOTCH], ['MID', { min: 2.5, pref: 3.0, max: 3.6 }], ['SL', S.rest(3.1)]], 'Kerbe mit Diele darüber | Nebenräume | Schlafen an der Stirnfassade', ['C-H1', 'D-05']),
+    split('VC', 'across', 'fixed', [['SPV', { min: 1.4, pref: 1.8, max: 2.0 }], ['VN', S.rest(0.9)]], 'Diele über der Kerbe höchstens 2,0 m breit', ['C-H1']),
+    split('SPV', 'along', 'mirrorable', [['WC', WC], ['D', S.rest(2.6)]], 'WC am Gangende | Diele am Eingang', ['C-H1', 'C-H9']),
+    split('MID', 'across', 'fixed', [['SPM', { min: 1.2, pref: 1.5, max: 1.65 }], ['WES', { min: 1.8, pref: 2.6, max: 3.3 }]], 'Gang höchstens 1,65 m (neben der breiteren Diele über der Kerbe) | Nassspalte höchstens 3,3 m tief', ['C-H8']),
     split('SPM', 'along', 'fixed', [['D2', { min: 0.9, pref: 1.0, max: 1.4 }], ['FL', S.rest(1.2)]], 'Dielenstück zur Wohnküche | Flur', ['C-H1']),
-    split('WET', 'along', 'fixed', [['AB', { min: 0.8, pref: 1.0, max: 1.3 }], ['BA', S.rest(1.65)]], 'Abstellraum an der Diele | Bad am Flur', ['C-H8', 'B-09']),
+    split('WES', 'along', 'fixed', [['AB', AB], ['BA', S.rest(1.65)]], 'Abstellraum an der Diele | Bad am Flur', ['C-H8', 'B-09']),
     voidRule('VN'),
     room('D', 'DIELE', 'd', 'Diele am Eingang über der Kerbe', ['C-H1']),
     room('D2', 'DIELE', 'd', 'Dielenstück bis an die Wohnküche', ['C-H1']),
