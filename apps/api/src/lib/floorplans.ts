@@ -284,6 +284,13 @@ export class FloorplanService {
   private finishBlock(mod: FloorplanModule, b: BlockJob, buildingId: string, status: 'done' | 'cached') {
     const plans = b.parts.map((p) => p.plan).filter((p): p is FloorplanDTO => !!p);
     b.plan = mod.combinePlans(plans, { buildingId, blockIndex: b.blockIndex, attribution: mod.attributionText() });
+    // Eckteilung aus einer älteren Engine-Version (vor Revision 2: Wohnungen über beliebige Kernseiten erschlossen) ohne Grundriss:
+    // Hinweis, den Baukörper neu zu generieren (Nutzer 13.11.2026: Eingänge nur am Geschosspodest, Eckkern mit Stichflur)
+    const rev = (b.geom?.['teilung'] as { revision?: number } | undefined)?.revision;
+    if (!b.plan.variants.length && (b.geom?.centerline.length ?? 0) >= 3 && b.geom?.['teilung'] && (rev ?? 1) < 2) {
+      const hint = 'Die Wohnungsteilung dieser Ecke stammt aus einer älteren Version – bitte den Baukörper neu generieren und die Grundrisse danach berechnen.';
+      b.plan = { ...b.plan, notice_de: b.plan.notice_de ? `${b.plan.notice_de} ${hint}` : hint };
+    }
     delete b.preview;
     b.status = status;
     for (const p of b.parts) delete p.input;

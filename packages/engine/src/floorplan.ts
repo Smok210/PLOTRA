@@ -84,7 +84,8 @@ export interface Teilung {
   variantId: string;
 }
 export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
-export const TEILUNG_REVISION = 1;
+/** 2 (14.11.2026): Eckteilung mit Eingängen nur am Geschosspodest und Eckkern mit Stichflur – ältere Eckteilungen planen nicht mehr */
+export const TEILUNG_REVISION = 2;
 
 export interface PlanBlockInput {
   centerline: V[];
