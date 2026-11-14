@@ -71,6 +71,19 @@ Sicherheitsbremse (Job > 15 s bei `effort: normal`) – die Messung auf dem Serv
 
 Diagnose: `DIAG=1 [DIAG_ONLY=…] npx vitest run test/smoke/diag-winkel.test.ts`.
 
+### Umweltfaktoren (Regelwerk UMW-*, `src/rules/environment.ts`)
+
+- Regeln mit Id, Begründung, Quelle (DIN 4109-1/-2, DIN 5034-1, TA Lärm …) und Wirkungsort: Lärm UMW-L1–L5, Besonnung
+  UMW-B1–B4, Wind UMW-W1. Im Regelkatalog (`catalog.ts`) mit Prüfung im Bericht: UMW-L1 (Schlafraum am Lärm trotz
+  ruhiger Fassade der Wohnung, Score-Abzug Gruppe Licht), UMW-L3 (Freisitz), UMW-L5 (R′w,ges je Fassade mit Pegel),
+  UMW-B3 (reine Nordwohnung ab 3 Zi); die übrigen wirken als Ableitungskosten.
+- Lärmdaten: ohne Angabe gelten die Fassaden-Tags (Blockrand: außen `street`+`noisy`, Hof `court`+`quiet`). Mit
+  `BlockGeometry.sideNoise` (`{ right, left, start, end }`, je `{ levelDbA | lpb | class, source_de }`) setzt der
+  Host `GenInput.environment.facadeNoise`; die Stufe (ruhig/mäßig/laut/sehr laut nach Lärmpegelbereich) bestimmt die
+  Kosten der Schlafräume, die Tags und den Freisitz. `ProjectSettings.windFromDeg` → `environment.windFromDeg` (UMW-W1).
+- Leicht schiefe Ecken behalten die Lärmseite; ohne Grundriss rechnen Server und Eck-Matrix die Ecke mit
+  `skewNoise: false` ohne Lärmangaben (Rückfall, `blockToGenInputs(…).quietRetry`).
+
 ## Leistung (10.11.2026)
 
 - Ergebnis-Hash nur noch für die ausgewählten Varianten statt für jeden Kandidaten (vorher ≈ 7 % der Rechenzeit),

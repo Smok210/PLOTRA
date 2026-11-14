@@ -206,7 +206,7 @@ function engineViolations(raw, geom, teilung) {
 }
 
 // ── Messung eines Eckabschnitts ────────────────────────────────────────────────────────────────────────────────────
-function measureCorner(c, bIndex, raw, geom, blockIndex, depthM, shape) {
+function measureCorner(c, bIndex, raw, geom, blockIndex, depthM, shape, settings = { state: 'SN', effort: 'normal' }) {
   const rec = {
     id: `${c.id}/g${bIndex}b${blockIndex}`, case: c.id, group: c.group, zone: c.meta.zone, building: bIndex, block: blockIndex, shape,
     typologyId: raw.typologyId, variantId: raw.variantId,
@@ -243,7 +243,7 @@ function measureCorner(c, bIndex, raw, geom, blockIndex, depthM, shape) {
     };
   }
   const t0 = performance.now();
-  const g = blockToGenInputs(geom, { state: 'SN', effort: 'normal' });
+  const g = blockToGenInputs(geom, settings);
   if (g.ok === false) {
     rec.adapter = { ok: false, reason: g.reason_de };
     rec.gen = null;
@@ -284,7 +284,13 @@ function measureCorner(c, bIndex, raw, geom, blockIndex, depthM, shape) {
     parts.push(pr);
   }
   rec.gen = { parts };
-  // wie der Server (apps/api floorplans.ts): ohne Grundriss die Ersatzteilung der Engine (Teilung.alt) rechnen
+  // wie der Server (apps/api floorplans.ts): schiefe Ecke mit Lärmseite ohne Grundriss → dieselbe Teilung ohne Lärmangaben
+  if (g.quietRetry && !parts.some((q) => q.shipped > 0)) {
+    const rq = measureCorner(c, bIndex, raw, geom, blockIndex, depthM, shape, { ...settings, skewNoise: false });
+    rq.quietUsed = true;
+    return rq;
+  }
+  // wie der Server: ohne Grundriss die Ersatzteilung der Engine (Teilung.alt) rechnen
   if (geom.teilung?.alt && !parts.some((q) => q.shipped > 0)) {
     const r2nd = measureCorner(c, bIndex, { ...raw, teilung: geom.teilung.alt }, { ...geom, teilung: geom.teilung.alt }, blockIndex, depthM, shape);
     r2nd.altUsed = true;

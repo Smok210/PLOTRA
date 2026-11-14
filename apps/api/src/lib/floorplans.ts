@@ -25,7 +25,7 @@ interface GeneratorLike { generate(input: unknown, ro?: { accept?: (v: any) => b
 export interface FloorplanModule {
   blocksOfBuilding(b: unknown): FloorplanBlockGeometry[];
   /** ein oder mehrere Eingaben je Block (schiefe Ecken werden in gerade Teilstücke geteilt) */
-  blockToGenInputs(block: FloorplanBlockGeometry, project: unknown): { ok: true; parts: { input: unknown; frame: unknown; skew?: unknown[] }[]; split: boolean; skewed?: boolean } | { ok: false; reason_de: string };
+  blockToGenInputs(block: FloorplanBlockGeometry, project: unknown): { ok: true; parts: { input: unknown; frame: unknown; skew?: unknown[] }[]; split: boolean; skewed?: boolean; quietRetry?: boolean } | { ok: false; reason_de: string };
   combinePlans(plans: FloorplanDTO[], ctx: { buildingId: string; blockIndex: number; attribution: string | null }): FloorplanDTO;
   createServerGenerator(o?: { workers?: number; deriveStorePath?: string }): GeneratorLike;
   resultToDTO(r: GenResultLike, frame: unknown, ctx: { buildingId: string; blockIndex: number; attribution: string | null; maxVariants?: number }): FloorplanDTO;
@@ -84,6 +84,10 @@ export interface BlockJob {
   retried?: boolean;
   /** Ersatzteilung (Teilung.alt) schon versucht */
   altTried?: boolean;
+  /** schiefe Ecke mit Lärmseite (UMW-L*): ohne Grundriss noch einmal ohne Lärmangaben rechnen (skewNoise false) */
+  quietRetry?: boolean;
+  /** Rückfall ohne Lärmangaben schon versucht */
+  quietTried?: boolean;
   /** vorläufige beste Auswahl während der Berechnung (wird beim Abschluss durch `plan` ersetzt) */
   preview?: FloorplanDTO;
 }
@@ -183,15 +187,18 @@ export class FloorplanService {
       if (b.parts.every((p) => p.plan)) {
         this.finishBlock(mod, b, buildingId, 'cached');
         // Winkel ohne Variante im Cache: Rückfall sofort aus dem Cache, sonst in die Warteschlange
+        if (this.quietFallback(mod, b) && b.parts.every((p) => p.plan)) this.finishBlock(mod, b, buildingId, 'cached');
         const alt = (b.geom?.['teilung'] as { alt?: unknown } | undefined)?.alt;
-        if (!b.plan?.variants.length && alt && !b.altTried) {
+        if (b.status !== 'pending' && !b.plan?.variants.length && alt && !b.altTried) {
           // Ersatzteilung der Engine (schiefe Ecke mit 4-Zi-Eckmuster ohne Grundriss): die bisherige Teilung rechnen
           b.altTried = true;
+          b.quietTried = false;
           b.status = 'pending';
           delete b.plan;
           b.geom = { ...b.geom!, teilung: alt };
           this.plan(mod, b, settings);
           if (b.parts.every((p) => p.plan)) this.finishBlock(mod, b, buildingId, 'cached');
+          if (b.status !== 'pending' && this.quietFallback(mod, b) && b.parts.every((p) => p.plan)) this.finishBlock(mod, b, buildingId, 'cached');
         }
         if (b.status !== 'pending' && this.needsSplit(b)) {
           b.retried = true;
@@ -283,6 +290,21 @@ export class FloorplanService {
     });
     b.split = a.split || undefined;
     if (!b.split) delete b.split;
+    b.quietRetry = a.quietRetry || undefined;
+    if (!b.quietRetry) delete b.quietRetry;
+    return true;
+  }
+
+  /**
+   * Rückfall Lärmseite (Regelwerk Umweltfaktoren): eine leicht schiefe Ecke mit Lärmangaben ohne Grundriss wird ohne
+   * Lärmangaben neu angelegt (skewNoise false) – wie vor dem Regelwerk. true = Block neu angelegt (status 'pending').
+   */
+  private quietFallback(mod: FloorplanModule, b: BlockJob): boolean {
+    if (b.plan?.variants.length || !b.quietRetry || b.quietTried) return false;
+    b.quietTried = true;
+    b.status = 'pending';
+    delete b.plan;
+    this.plan(mod, b, { ...(b.settings ?? {}), skewNoise: false });
     return true;
   }
 
@@ -410,9 +432,13 @@ export class FloorplanService {
         this.finishBlock(mod, b, job.buildingId, fresh ? 'done' : 'cached');
         if (fresh) computed++;
         const alt = (b.geom?.['teilung'] as { alt?: unknown } | undefined)?.alt;
-        if (!b.plan?.variants.length && alt && !b.altTried) {
+        if (this.quietFallback(mod, b)) {
+          // schiefe Ecke mit Lärmseite ohne Grundriss: dieselbe Teilung ohne Lärmangaben
+          retry.push(b);
+        } else if (!b.plan?.variants.length && alt && !b.altTried) {
           // Ersatzteilung der Engine (schiefe Ecke mit 4-Zi-Eckmuster ohne Grundriss): die bisherige Teilung rechnen
           b.altTried = true;
+          b.quietTried = false;
           b.status = 'pending';
           delete b.plan;
           b.geom = { ...b.geom!, teilung: alt };

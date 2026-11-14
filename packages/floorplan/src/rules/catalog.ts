@@ -101,6 +101,19 @@ const DEFS: M[] = [
   des('EV-FLUCHT', 'Wandflucht an der Wohnungstrennwand', 'unit', 'designInference', 'warning', ['design.rooms'], 'posthoc', []),
   des('D-05', 'Schlafraum nicht an Aufzug oder fremdem Wohnraum', 'room', 'designInference', 'warning', [], 'construction'),
   des('D-11', 'Flächenbilanz: Mindest-Wohnfläche ≤ 95 % NUF', 'floor', 'designInference', 'hard', ['design.unit'], 'construction'),
+  // ---------- Regelwerk Umweltfaktoren (rules/environment.ts, Nutzer 14.11.2026) ----------
+  // Prüfungen nur mit Lärmunterschied im Geschoss (laut + ruhig) bzw. mit Pegelangabe; die übrigen wirken als
+  // Ableitungskosten und stehen zur Dokumentation im Katalog
+  des('UMW-L1', 'Lärm: Schlafräume zur ruhigen Seite', 'room', 'designInference', 'warning', [], 'construction', ['UMW-L1', 'D-05', 'DIN 4109-2 4.4.5']),
+  des('UMW-L2', 'Lärm: Wohnräume dürfen zur lauten Seite', 'unit', 'designInference', 'info', [], 'construction', ['UMW-L2', 'C-S9']),
+  des('UMW-L3', 'Lärm: Freisitz nicht an der lauten Fassade', 'unit', 'designInference', 'warning', [], 'posthoc', ['UMW-L3', 'B-10']),
+  des('UMW-L4', 'Lärm: Kern, Laubengang und Nebenräume zur lauten Seite', 'floor', 'designInference', 'info', [], 'construction', ['UMW-L4', 'A-08', 'A-16']),
+  des('UMW-L5', 'Lärm: Schallschutz der Außenbauteile nach Lärmpegelbereich', 'floor', 'designFact', 'info', [], 'posthoc', ['UMW-L5', 'DIN 4109-1 7.1']),
+  des('UMW-B1', 'Besonnung: Wohnraum nach Süden/Westen', 'unit', 'designInference', 'info', ['design.orientation'], 'construction', ['UMW-B1', 'A-10', 'EV-13']),
+  des('UMW-B2', 'Besonnung: Schlafräume nach Osten/Norden', 'unit', 'designInference', 'info', ['design.orientation'], 'construction', ['UMW-B2', 'A-10']),
+  des('UMW-B3', 'Besonnung: keine reine Nordwohnung ab 3 Zimmern', 'unit', 'designInference', 'warning', ['design.orientation'], 'posthoc', ['UMW-B3', 'D-04', 'DIN 5034-1']),
+  des('UMW-B4', 'Besonnung: Freisitz besonnt', 'unit', 'designInference', 'info', [], 'construction', ['UMW-B4', 'B-10']),
+  des('UMW-W1', 'Wind: Freisitz nicht zur Hauptwindrichtung', 'unit', 'designInference', 'info', [], 'construction', ['UMW-W1']),
   // ---------- Plattenanalyse (S1, gen/floor) ----------
   des('N1', 'Rechtwinkel-Näherung des Umrisses', 'floor', 'designInference', 'warning', [], 'construction'),
   des('PLATTE-FORM', 'Plattenform', 'floor', 'designInference', 'info', [], 'construction', ['A-11']),

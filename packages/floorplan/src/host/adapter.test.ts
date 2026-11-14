@@ -175,3 +175,43 @@ describe('splitObliqueCorners', () => {
     if (r.ok) expect(r.parts).toHaveLength(1);
   });
 });
+
+describe('Regelwerk Umweltfaktoren: Lärm- und Windschnittstelle', () => {
+  it('sideNoise je Seite wird zu environment.facadeNoise der Kanten (Stirnseite an Trennwand ohne Angabe), windFromDeg durchgereicht', () => {
+    const r = blockToGenInput(block([{ x: 0, y: 0 }, { x: 25, y: 0 }], {
+      partyEnds: { end: true },
+      sideNoise: { right: { levelDbA: 72, source_de: 'Lärmkarte' }, left: { lpb: 'II' }, end: { class: 'loud' }, start: { class: 'moderate' } },
+    }), { ...SN, windFromDeg: 240 });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.input.environment).toEqual({
+      facadeNoise: [{ edgeIndex: 0, levelDbA: 72, source_de: 'Lärmkarte' }, { edgeIndex: 2, lpb: 'II' }, { edgeIndex: 3, class: 'moderate' }],
+      windFromDeg: 240,
+    });
+  });
+
+  it('ohne Lärm- und Winddaten kein environment (Eingabe und Cache-Schlüssel wie vorher)', () => {
+    const r = blockToGenInput(block([{ x: 0, y: 0 }, { x: 25, y: 0 }], { sideTags: { right: ['street', 'noisy'], left: ['court', 'quiet'] } }), SN);
+    expect(r.ok && r.input.environment).toBeUndefined();
+  });
+
+  it('leicht schiefe Ecke behält die Lärmseite und meldet den Rückfall; skewNoise false plant ohne Lärmangaben', () => {
+    const a = (84 * Math.PI) / 180;
+    const b = block([{ x: 0, y: 0 }, { x: 22, y: 0 }, { x: 22 + 24 * Math.cos(a), y: 24 * Math.sin(a) }], {
+      width: 12.5, sideTags: { right: ['street', 'noisy'], left: ['court', 'quiet'] }, sideNoise: { right: { levelDbA: 70 } },
+    });
+    const r = blockToGenInputs(b, SN);
+    expect(r.ok && r.skewed).toBe(true);
+    if (!r.ok) return;
+    expect(r.quietRetry).toBe(true);
+    const tags = r.parts[0]!.input.facadeTags ?? [];
+    expect(tags.some((t) => t.tags.includes('noisy'))).toBe(true);
+    expect(r.parts[0]!.input.environment?.facadeNoise?.length).toBeGreaterThan(0);
+    const q = blockToGenInputs(b, { ...SN, skewNoise: false });
+    expect(q.ok && q.skewed).toBe(true);
+    if (!q.ok) return;
+    expect(q.quietRetry).toBeUndefined();
+    expect((q.parts[0]!.input.facadeTags ?? []).some((t) => t.tags.includes('noisy') || t.tags.includes('quiet'))).toBe(false);
+    expect(q.parts[0]!.input.environment).toBeUndefined();
+  });
+});

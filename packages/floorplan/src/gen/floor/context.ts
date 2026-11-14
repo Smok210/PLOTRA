@@ -204,7 +204,7 @@ function encodeContext(c: CtxCore, t: Transform2): string {
     .map((l) => {
       const m = mapLabel(t, c.box, l);
       return JSON.stringify([
-        l.kind, m.side ?? '-', q(m.interval.lo), q(m.interval.hi), m.rect ? rr(l.rect as Rect) : null, l.sector ? SECTOR_CLASS[l.sector].sector : '', (l.tags ?? []).join('+'),
+        l.kind, m.side ?? '-', q(m.interval.lo), q(m.interval.hi), m.rect ? rr(l.rect as Rect) : null, l.sector ? SECTOR_CLASS[l.sector].sector : '', (l.tags ?? []).join('+') + (l.noise ? `~${l.noise}` : ''),
         l.weight ?? null, l.sunHours ?? null, l.best ?? null, l.acousticWeight ?? null,
       ]);
     })
@@ -283,6 +283,7 @@ export function buildSlotContexts(part: SlotPartition, sk: Skeleton, sp: ShaftPl
             labels.push({
               id: makeId('lbl', 'FACADE', n++), kind: 'FACADE', side: p.side, interval: toLocalIv(p, c.lo, c.hi), facadeId: fac.id,
               azimuth: fac.outwardAzimuth, sector: fac.sector, tags: [...new Set([...fac.tags, 'gallery' as const])].sort(cmpStr),
+              ...(fac.noise ? { noise: fac.noise } : {}),
               weight: fac.orientationWeight, sunHours: fac.sunHours, best: false,
             });
           }
@@ -309,7 +310,8 @@ export function buildSlotContexts(part: SlotPartition, sk: Skeleton, sp: ShaftPl
           // GALLERY space in between – the end unit beyond the end of a shortened gallery) is an ordinary facade
           labels.push({
             id: makeId('lbl', 'FACADE', n++), kind: 'FACADE', side: p.side, interval: toLocalIv(p, lo, hi), facadeId: f.id,
-            azimuth: f.outwardAzimuth, sector: f.sector, tags: f.tags.filter((t) => t !== 'gallery'), weight: f.orientationWeight, sunHours: f.sunHours, best: false,
+            azimuth: f.outwardAzimuth, sector: f.sector, tags: f.tags.filter((t) => t !== 'gallery'), ...(f.noise ? { noise: f.noise } : {}),
+            weight: f.orientationWeight, sunHours: f.sunHours, best: false,
           });
           next.push(...subtract([iv], { lo, hi }));
         }
@@ -355,6 +357,9 @@ export function buildSlotContexts(part: SlotPartition, sk: Skeleton, sp: ShaftPl
       let v = 0;
       if (tags.includes('quiet')) v += 2;
       if (tags.includes('noisy')) v -= 2;
+      // UMW-L1: mäßig belastete Fassade (Lärmpegelbereich III, nur mit Lärmangabe) zwischen ruhig und laut
+      if (l.noise === 'moderate') v -= 1;
+      if (l.noise === 'very_loud') v -= 1;
       if (tags.includes('gallery')) v -= 3;
       if (l.sector === 'E' || l.sector === 'NE') v += 0.3;
       if (l.sector && isNorthish(l.sector)) v += 0.1;

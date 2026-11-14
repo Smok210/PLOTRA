@@ -131,3 +131,34 @@ describe('pruneFringe (Phase E, Integrator Runde 1)', () => {
     expect(r === null || r.droppedMm2 <= FRINGE_MAX_LOSS_SHARE * polygonArea(dumbbell)).toBe(true);
   });
 });
+
+describe('Regelwerk Umweltfaktoren: Lärmstufen und Wind an den Fassaden', () => {
+  it('Lärmangabe ersetzt die Lärm-Tags der Kante, Stufe und Pegel stehen an der Fassade; Wind markiert die exponierte Fassade', () => {
+    const base = makeGenInput('G1-Z2-25x13');
+    const input = { ...base, environment: { facadeNoise: [{ edgeIndex: 2, levelDbA: 63 }, { edgeIndex: 0, lpb: 'V' as const }], windFromDeg: 180 } };
+    const plate = analysePlate(input, makeProfileView());
+    const byEdge = (i: number) => plate.facades.filter((f) => f.sourceEdgeIndex === i);
+    // Kante 2 (Nord) war 'noisy'; 63 dB = Lärmpegelbereich III = mäßig: kein Lärm-Tag mehr, Stufe 'moderate'
+    for (const f of byEdge(2)) {
+      expect(f.tags).not.toContain('noisy');
+      expect(f.noise).toBe('moderate');
+      expect(f.noiseDbA).toBe(63);
+    }
+    // Kante 0 (Süd): LPB V = sehr laut → Tag noisy, La 75 dB; Wind aus Süd → exponiert
+    for (const f of byEdge(0)) {
+      expect(f.tags).toContain('noisy');
+      expect(f.noise).toBe('very_loud');
+      expect(f.noiseDbA).toBe(75);
+      expect(f.windExposed).toBe(true);
+    }
+    for (const f of byEdge(2)) expect(f.windExposed).toBeUndefined();
+  });
+
+  it('ohne environment unverändert: keine Stufe, kein Wind', () => {
+    const plate = analysePlate(makeGenInput('G1-Z2-25x13'), makeProfileView());
+    for (const f of plate.facades) {
+      expect(f.noise).toBeUndefined();
+      expect(f.windExposed).toBeUndefined();
+    }
+  });
+});

@@ -24,10 +24,10 @@
  * TODO(architektur-generator §4.12 Nr. 2): simulated annealing over Polish expressions instead of the bounded
  * enumeration; L-shaped rooms other than the Diele.
  */
-import { NOISY_NIGHT, NOISY_SCHLAFEN } from './noise';
+import { NOISE_QUIET_TERM, loudestOf, sleepNoiseCost } from './noise';
 import type {
   BoxSide, CertifiedInstance, CostTerms, D4, DoorIntent, GTreeNode, GenBudget, GuillotineTree, CutVar, KitchenMode, LibraryCertification,
-  ProfileView, ProjectOptions, Rect, Rejection, RoomRect, RoomType, SlotContext, Transform2, UnitDerivation,
+  NoiseClass, ProfileView, ProjectOptions, Rect, Rejection, RoomRect, RoomType, SlotContext, Transform2, UnitDerivation,
 } from '@/model';
 import { GRID_MM, HWR_TAG } from '@/model';
 import { fmtM, makeId, rejection, HARD_CAP_TYPES, ROOM_OVER_HARD_FACTOR, roomHardCap, roomHardPctDe, hardCapApplies, roundScore, shaftSeated, STORAGE_NICHE_MAX_AREA_M2, STORAGE_NICHE_MAX_DEPTH_MM, trace } from '@/core';
@@ -228,7 +228,7 @@ function sharedWithDepth(a: readonly Rect[], b: readonly Rect[], depth: number):
 }
 
 
-interface Line { side: BoxSide; c: number; lo: number; hi: number; gallery: boolean; noisy: boolean; /** north sector (rules.json orientation.northSector, outward azimuth 315°–45°) */ north: boolean; /** facade tag noWindows (Brandwand): no open side of a loggia (RFC 017) */ noWin: boolean }
+interface Line { side: BoxSide; c: number; lo: number; hi: number; gallery: boolean; noisy: boolean; /** Lärmklasse (UMW-L1), null ohne Lärmangabe */ noise: NoiseClass | null; /** north sector (rules.json orientation.northSector, outward azimuth 315°–45°) */ north: boolean; /** facade tag noWindows (Brandwand): no open side of a loggia (RFC 017) */ noWin: boolean }
 
 interface WF {
   d4: D4;
@@ -284,6 +284,7 @@ function workFrames(ctx: SlotContext): WF[] {
       ...mapLine(t, { side: l.side as BoxSide, c: l.c, lo: l.lo, hi: l.hi }),
       gallery: l.gallery,
       noisy: l.tags.includes('noisy'),
+      noise: l.noise,
       north: northOf.get(l.id) ?? false,
       noWin: l.tags.includes('noWindows'),
     }));
@@ -293,7 +294,7 @@ function workFrames(ctx: SlotContext): WF[] {
       d4, t, inv: invertT(t), W: box.x1 - box.x0, D: box.y1 - box.y0,
       voids: f.voids.map((v) => applyD4Rect(t, v)),
       shafts: f.shafts.map((v) => applyD4Rect(t, v)),
-      fac, entry: { ...e, gallery: false, noisy: false, north: false, noWin: false }, day: applyD4Side(d4, f.daySide),
+      fac, entry: { ...e, gallery: false, noisy: false, noise: null, north: false, noWin: false }, day: applyD4Side(d4, f.daySide),
       px: mod(o.x, G), py: mod(o.y, G),
     });
   }
@@ -722,7 +723,7 @@ function prepInstance(inst: CertifiedInstance, params: UnitParams, zimmer: numbe
 interface Eval { cost: number; terms: CostTerms; pieces: Map<string, Rect[]>; /** Phase C: the layout also passes the tier-2 checks (soft tier with hard wet rooms) */ wetTier?: boolean }
 interface Fail { ruleId: string; message_de: string }
 
-function netPieces(tag: string, pieces: readonly Rect[], wf: WF, extra: readonly Line[] = []): { net: Rect[]; facLen: number; facNoGallery: number; facDay: number; facSun: number; noisy: boolean } {
+function netPieces(tag: string, pieces: readonly Rect[], wf: WF, extra: readonly Line[] = []): { net: Rect[]; facLen: number; facNoGallery: number; facDay: number; facSun: number; noisy: boolean; noise: NoiseClass | null } {
   const net: Rect[] = [];
   // RFC 017: `extra` = the room-facing sides of the loggia band (a window into the open loggia counts as facade)
   const lines = extra.length ? [...wf.fac, ...extra] : wf.fac;
@@ -732,6 +733,7 @@ function netPieces(tag: string, pieces: readonly Rect[], wf: WF, extra: readonly
   /** non-gallery frontage outside the north sector */
   let facSun = 0;
   let noisy = false;
+  const touched: (NoiseClass | null)[] = [];
   for (const p of pieces) {
     const ins: Record<BoxSide, number> = { S: 0, N: 0, W: 0, E: 0 };
     for (const s of ['S', 'N', 'W', 'E'] as BoxSide[]) {
@@ -750,6 +752,7 @@ function netPieces(tag: string, pieces: readonly Rect[], wf: WF, extra: readonly
           if (!l.gallery && !l.north) facSun += v;
           if (s === wf.day) facDay += v;
           if (l.noisy) noisy = true;
+          touched.push(l.noise);
         }
       }
       let own = 0;
@@ -762,7 +765,7 @@ function netPieces(tag: string, pieces: readonly Rect[], wf: WF, extra: readonly
     if (r.x1 > r.x0 && r.y1 > r.y0) net.push(r);
   }
   void tag;
-  return { net, facLen, facNoGallery, facDay, facSun, noisy };
+  return { net, facLen, facNoGallery, facDay, facSun, noisy, noise: loudestOf(touched) };
 }
 
 function maxShared(a: readonly Rect[], b: readonly Rect[]): number {
@@ -790,6 +793,8 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
   const firm = tier <= 1;
   /** wet rooms hard (bath at the shaft, wet/storage caps) in all tiers but the last (AP-5) */
   const wetHard = tier <= 2;
+  /** UMW-L1: die Wohnung hat eine ruhige Fassade (lärmabgewandte Seite) – Schlafräume am Lärm sind vermeidbar */
+  const quietSide = wf.fac.some((l) => !l.gallery && l.noise === 'quiet');
   const pieces = new Map<string, Rect[]>();
   for (const p of placed) {
     if (!p.tag) continue;
@@ -808,10 +813,11 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
     if (lgPieces.length !== 1) return { ruleId: 'B-10', message_de: 'Loggia zerfällt in Teile' };
     const lg = lgPieces[0] as Rect;
     const fp = params.freisitz;
-    const open: { side: BoxSide; len: number; noisy: boolean; north: boolean }[] = [];
+    const open: { side: BoxSide; len: number; noisy: boolean; noise: NoiseClass | null; north: boolean }[] = [];
     for (const s of ['S', 'N', 'W', 'E'] as BoxSide[]) {
       let len = 0;
       let noisy = false;
+      const noises: (NoiseClass | null)[] = [];
       let north = true;
       for (const l of wf.fac) {
         if (l.side !== s || l.gallery || l.noWin) continue;
@@ -819,9 +825,10 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
         if (v <= 0) continue;
         len += v;
         if (l.noisy) noisy = true;
+        noises.push(l.noise);
         if (!l.north) north = false;
       }
-      if (len > 0) open.push({ side: s, len, noisy, north });
+      if (len > 0) open.push({ side: s, len, noisy, noise: loudestOf(noises), north });
     }
     const longest = [...open].sort((p, q) => q.len - p.len)[0];
     if (!longest || longest.len < fp.minDepth) return { ruleId: 'B-10', message_de: 'Loggia ohne offene Seite zur Fassade' };
@@ -843,7 +850,7 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
     if (open.some((o) => o.noisy)) v += 0.15;
     add('freisitz', v);
     loggiaDepth = lg.y1 - lg.y0;
-    const base = { gallery: false, noisy: longest.noisy, north: longest.north, noWin: false };
+    const base = { gallery: false, noisy: longest.noisy, noise: longest.noise, north: longest.north, noWin: false };
     if (!isOpen('N')) extra.push({ ...base, side: 'S', c: lg.y1, lo: lg.x0, hi: lg.x1 });
     if (!isOpen('S')) extra.push({ ...base, side: 'N', c: lg.y0, lo: lg.x0, hi: lg.x1 });
     if (!isOpen('W')) extra.push({ ...base, side: 'E', c: lg.x0, lo: lg.y0, hi: lg.y1 });
@@ -1010,7 +1017,12 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
       if (r.living && n.facLen - n.facNoGallery >= n.facLen) return { ruleId: 'LBO-FENSTER', message_de: `${r.tag}: Wohnen nur zur Galerie` };
       // Lärmseite (Nutzer 14.11.2026): Schlafen gehört zur ruhigen Seite, Zimmer möglichst auch (vorher 0,15 – zu schwach,
       // in Leipziger 1 lagen 20 von 37 Schlafräumen zur Straße)
-      if (r.night && n.noisy) add('acoustic', r.type === 'SCHLAFEN' ? NOISY_SCHLAFEN : NOISY_NIGHT);
+      // UMW-L1: Stärke je Lärmstufe, doppelt, wenn die Wohnung eine ruhige Fassade hat (rules/environment.ts)
+      if (r.night) {
+        const nc = sleepNoiseCost(r.type, [n.noise], quietSide);
+        // mit ruhiger Fassade eigener Term (NOISE_QUIET_TERM): er wiegt in dropFlagged gegen „Bad am Schacht“
+        if (nc > 0) add(quietSide ? NOISE_QUIET_TERM : 'acoustic', nc);
+      }
       if (r.living && n.facDay <= 0) add('orient', 0.4);
       // daylight depth
       const depth = Math.min(...ps.map((q) => Math.min(q.x1 - q.x0, q.y1 - q.y0)));

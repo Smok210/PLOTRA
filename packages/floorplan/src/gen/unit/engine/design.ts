@@ -16,6 +16,7 @@
 import type { CostTerms, Mm, RoomType } from '@/model';
 import { HWR_TAG } from '@/model';
 import type { UnitParams } from './params';
+import { NOISE_BEFORE_SHAFT, NOISE_QUIET_TERM } from '../noise';
 
 export const FX2 = 'fx2:';
 export const FX2_RULES = ['wetDay', 'dieleOverLiving', 'diele', 'hier', 'hwr'] as const;
@@ -102,6 +103,13 @@ export function dropFlagged<T>(items: readonly T[], termsOf: (x: T) => CostTerms
     if (without.length && without.length < cur.length) cur = without;
   }
   const atShaft = cur.filter((x) => !wetOff(x));
-  if (atShaft.length && atShaft.length < cur.length) cur = atShaft;
+  if (atShaft.length && atShaft.length < cur.length) {
+    // Regelwerk Umweltfaktoren (UMW-L1 vor D5): ein Grundriss mit Bad abseits des Schachts bleibt, wenn er bei ruhiger
+    // Fassade der Wohnung deutlich weniger Schlafraumlärm hat als jeder mit Bad am Schacht (Leipziger 1, B2: beide
+    // Schlafräume zur Straße, weil nur so das Bad am Kernschacht lag)
+    const noise = (x: T) => termsOf(x)?.[NOISE_QUIET_TERM] ?? 0;
+    const best = Math.min(...atShaft.map(noise));
+    cur = cur.filter((x) => !wetOff(x) || noise(x) <= best - NOISE_BEFORE_SHAFT);
+  }
   return cur;
 }
