@@ -260,6 +260,7 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
     seed: project.seed ?? 20261110,
     effort: project.effort ?? 'normal',
     exploration: false,
+    coresInsideOutline: true,
     ...(project.safetyMs ? { budgetOverride: { safetyMs: project.safetyMs } } : {}),
   };
   const frame: BlockFrame = { origin: { ...cl[0]! }, ex, ey, shift: { x: minX, y: minY }, ...(cuts.length ? { cuts } : {}) };

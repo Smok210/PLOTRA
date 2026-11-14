@@ -244,6 +244,8 @@ function armOptions(env: ArmEnv, arm: Arm, armProd: FloorProduction): ArmOption[
     // Laubengang der Teilung (Engine-Typologie Laubengang, 14.11.2026): der gemeinsame Laubengangkern mit Aufzug nach Baurecht,
     // Podest im Galeriestreifen (Engine coreDepth.ts 'laubengang')
     if (input.pipeline === 'v2' && fixedHere.length && t === 'Laubengang') kinds = ['stairLaubengang+lift'];
+    // Baukörper der Engine (Umriss fest): kein Aufzugsturm vor der Galerie, sondern der Laubengangkern mit innenliegendem Aufzug
+    if (input.coresInsideOutline && t === 'Laubengang' && !lgDeep) kinds = [...new Set(kinds.map((k): CoreKind => (k === 'stairLaubengang+liftOutside' ? 'stairLaubengang+lift' : k)))];
     if (!kinds.length) continue;
     // sides
     let sides: ArmSide[];
