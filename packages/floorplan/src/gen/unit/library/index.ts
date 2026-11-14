@@ -13,6 +13,7 @@ import { PHASE_D_PATTERNS } from './vierzimmer';
 import { TIEFE_FELDER_PATTERNS } from './tiefeFelder';
 import { DREIZIMMER_TIEF_PATTERNS } from './dreizimmerTief';
 import { EK_3ZI_L_SPANGE_A } from './eckL';
+import { EK_4ZI_L_A } from './eckL4';
 import {
   Z2_2ZI_DIELE_A,
   Z2_3ZI_DIELE_MZ_A,
@@ -33,7 +34,7 @@ export { buildDataPatterns, parseAcceptedFile, parseCandidatesFile, PatternDataE
 export { candidateReviewHash, guardrailViolations, SITE_SHARE_MAX, type PatternCandidate, type PatternCandidatesFile } from './dataSchemas';
 
 /** Version of the authored hand library (part of LIBRARY_VERSION). */
-export const HAND_LIBRARY_VERSION = 'lib-2026-11-14.3';
+export const HAND_LIBRARY_VERSION = 'lib-2026-11-14.4';
 
 /** Authored base patterns (kitchen as authored: 'k+e' beside Wohnen or Wohnküche 'k+e+w'). */
 const BASE: readonly UnitPattern[] = [
@@ -100,6 +101,7 @@ const BASE: readonly UnitPattern[] = [
   ...DREIZIMMER_TIEF_PATTERNS,
   // Nutzer 13.11.2026: Spange hinter den Aufenthaltsräumen auch im Eck-L-Feld (flacherer Kern, Band 6,8 m tief; library/eckL.ts)
   EK_3ZI_L_SPANGE_A,
+  EK_4ZI_L_A,
 ];
 
 const byId = (a: UnitPattern, b: UnitPattern) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);

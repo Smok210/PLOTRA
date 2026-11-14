@@ -113,6 +113,8 @@ export interface CornerGeom {
   /** zusätzliche Bedingung an jedes Feld (z. B. Verträglichkeit mit der Rektifizierung schiefer Ecken); `variant` fließt in den Cache-Schlüssel */
   fieldOk?: (rects: CRect[]) => boolean;
   variant?: string;
+  /** 4-Zi-Eckmuster (EK-4Zi-L-a) erlaubt; ohne Angabe ja (rechtwinklige Ecke), bei spitzen schiefen Ecken nein */
+  l4Ok?: boolean;
 }
 
 export interface CRect {
@@ -237,7 +239,33 @@ function litTwoSides(g: CornerGeom, cells: CRect[]): boolean {
   return kinds.size > 1;
 }
 
+/**
+ * Nutzer 14.11.2026 (4-Zi-Eckmuster EK-4Zi-L-a): ein L-Feld, lang und flach, mit Kerbe (Podest) in einer Ecke und an zwei
+ * Fassadenrichtungen – Maße wie die requires-Bedingung des Musters (12,15 × 8,15 m bei Kerbe 5,6 × 2,25 m), etwas Toleranz für
+ * Wand- und Rasterunterschiede.
+ */
+export function l4FlatFits(g: CornerGeom, cells: CRect[]): boolean {
+  if (g.l4Ok === false || !cells.length || !litTwoSides(g, cells)) return false;
+  const x0 = Math.min(...cells.map((c) => c.x0));
+  const y0 = Math.min(...cells.map((c) => c.y0));
+  const x1 = Math.max(...cells.map((c) => c.x1));
+  const y1 = Math.max(...cells.map((c) => c.y1));
+  if (new Set(cells.map((c) => c.f)).size > 1) return false;
+  const w = x1 - x0;
+  const h = y1 - y0;
+  const long = Math.max(w, h);
+  const short = Math.min(w, h);
+  const cover = cells.reduce((s, c) => s + rectArea(c), 0) / (w * h);
+  return long >= L4_FLAT_LONG[0] - EPS && long <= L4_FLAT_LONG[1] + EPS && short >= L4_FLAT_SHORT[0] - EPS && short <= L4_FLAT_SHORT[1] + EPS && cover >= 0.78 && cover <= 0.9;
+}
+// Maßfamilie, die der Generator nachweislich plant (Eck-Matrix 14.11.2026: 9,0 × 6,1–6,35 m + 5,75 × 5,65–5,9 m, Umriss ≈ 12 × 9 m);
+// andere L-Formen (12,5 × 7,65, 3,98 × 12 + 5,5 × 6,35 …) planten nicht
+const L4_FLAT_LONG: [number, number] = [11.7, 12.4];
+const L4_FLAT_SHORT: [number, number] = [8.7, 9.4];
+
 function typeForField(g: CornerGeom, cells: CRect[], area: number): UnitType | null {
+  // 4-Zi-Eckmuster: im Überlapp der Bänder (3 Zi bis 84, 4 Zi ab 80 m²) wird das passende flache L-Feld 4 Zi
+  if (area >= UNIT_SIZES['3-bed'].min - EPS && area <= UNIT_SIZES['3-bed'].max + EPS && l4FlatFits(g, cells) && typeFeasible(g, cells, area, '3-bed')) return '3-bed';
   // Nutzer 13.11.2026: 1 Zi nur einseitig belichtet – durchgesteckte und Eckfelder sind mindestens 2 Zi
   const minType: UnitType = litTwoSides(g, cells) ? '1-bed' : 'Studio';
   // einseitiges Band vor dem Kern: höchstens 3 Zi innerhalb ihres Bands, keine Rückstufung mit Toleranz (Messung 13.11.2026:
@@ -359,7 +387,7 @@ function evaluateGroup(g: CornerGeom, cells: CRect[], mode: SearchMode): CornerF
   const lastResortL4 = false;
   const type = lastResortL4 ? ('3-bed' as UnitType) : typeForField(g, cells, area);
   if (!type) return null;
-  if (unitTypeForArea(area) === '3-bed' && rects.length > 1) return null; // kein 4-Zi-L-Feld ableitbar (Messung); gilt auch, wenn der Typ tiefenbewusst zurückgestuft würde (Messung 13.11.2026: L-Feld > 84 m² als 3 Zi, 4,45 m Streifen + Feld vor dem Kern, 88 m², 9,65 × 12,80 m, plant nicht); nur im freien Durchgang bleibt ein echtes 4-Zi-L-Feld erlaubt
+  if ((unitTypeForArea(area) === '3-bed' || type === '3-bed') && rects.length > 1 && !l4FlatFits(g, cells)) return null; // kein 4-Zi-L-Feld ableitbar (Messung); gilt auch, wenn der Typ tiefenbewusst zurückgestuft würde (Messung 13.11.2026: L-Feld > 84 m² als 3 Zi, 4,45 m Streifen + Feld vor dem Kern, 88 m², 9,65 × 12,80 m, plant nicht); nur im freien Durchgang bleibt ein echtes 4-Zi-L-Feld erlaubt
   if (Math.max(...rects.map((r) => contactOf(g, r))) < g.door - EPS) return null;
   // Fassadenlänge: Summe über die Zellen (die Zerlegung teilt Fassadenkanten nicht)
   const facade = cells.reduce((s, c) => s + facadeOf(g, c), 0);
@@ -520,7 +548,7 @@ function search(g: CornerGeom, shares: number[], mode: SearchMode): CornerField[
         const cost =
           areas.reduce((s, a, i) => s + ((a - (wantSorted[i] as number)) / (wantSorted[i] as number)) ** 2, 0) +
           0.03 * chosen.filter((f) => f.rects.length > 1).length +
-          L4_PENALTY * chosen.filter((f) => f.rects.length > 1 && f.type === '3-bed').length;
+          L4_PENALTY * chosen.filter((f) => f.rects.length > 1 && f.type === '3-bed' && !l4FlatFits(g, f.rects)).length;
         if (!best || cost < best.cost - 1e-9) best = { cost, fields: fieldsOk.map((f) => ({ ...f })) };
         return;
       }

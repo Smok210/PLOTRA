@@ -232,6 +232,9 @@ describe('Musterbibliothek – Ableitbarkeit', () => {
     // Z3-3Zi-FLACH-d (14.11.2026): Band vor dem Eckkern 13,2 × 6,1 m mit Eingang an der Rückseite – kein Referenzkontext dieser Form;
     // abgeleitet auf echten Eckabschnitten (Staging-Ring, test/integration/tmpRender)
     for (const k of ['', '-kg', '-kn']) phaseD.add('Z3-3Zi-FLACH-d' + k);
+    // EK-4Zi-L-a (14.11.2026): großes flaches Eck-L-Feld 12,15 × 8,15–9,15 m mit Podestkerbe – kein Referenzkontext dieser Form;
+    // abgeleitet auf echten Eckabschnitten (Leipziger 1 B2/B3, Eck-Matrix scripts/corner-matrix.mjs)
+    for (const k of ['', '-kg', '-kn']) phaseD.add('EK-4Zi-L-a' + k);
     // Z3-3Zi-FLACH-b (12.11.2026): Bad am Eingang am Schacht des Treppenkerns – die Referenzkontexte hier legen den Schacht
     // anders; Ableitbarkeit auf echten Engine-Abschnitten belegt test/perf/patternLabEinseitig.test.ts.
     for (const id of ['Z3-3Zi-FLACH-b', 'Z3-3Zi-FLACH-b-kg', 'Z3-3Zi-FLACH-b-kn']) phaseD.add(id);

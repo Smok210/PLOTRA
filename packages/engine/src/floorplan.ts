@@ -1227,6 +1227,8 @@ export interface CornerSkew {
   delta: number;
   c: number;
   h: number;
+  /** Drehwinkel der Mittellinie am Knick (90 = rechtwinklig; > 90 spitze Innenecke, das Gelenk schrumpft) */
+  turnDeg: number;
   /** echte Mittellinie */
   cl: V[];
   /** Streifen der rektifizierten Mittellinie */
@@ -1256,7 +1258,7 @@ function cornerSkew(cl: V[], w: number, cfg: BlockPlanConfig, startGable: boolea
   const q = rotAbout(cl[2], P, -delta);
   const Kr = lineX(K, dA, q, dBrect);
   const rectCl = [cl[0], { x: round(Kr.x), y: round(Kr.y) }, { x: round(q.x), y: round(q.y) }];
-  return { K, P, dB, dBrect, delta, c, h, cl, strips: buildStrips(rectCl, w, cfg, startGable, endGable) };
+  return { K, P, dB, dBrect, delta, c, h, turnDeg, cl, strips: buildStrips(rectCl, w, cfg, startGable, endGable) };
 }
 
 function lineX(p: V, d: V, q: V, e: V): V {
@@ -1369,6 +1371,9 @@ function layoutCorner(
       // zweiten Schenkel allein wird als Urbild geschrieben.
       geom.fieldOk = (rects) => !!plan(rects);
       geom.variant = `skew${skew.delta.toFixed(4)}${mirrored ? 'm' : ''}`;
+      // 4-Zi-Eckmuster nur in rechtwinkligen Ecken: schiefe Ecken planten es in der Eck-Matrix 14.11.2026 nur teilweise (92°: 3 von 8,
+      // 96°: 0 von 7 – Reserve auf die Mindestmaße im Gelenk); bis dahin bleibt dort die bisherige Teilung
+      geom.l4Ok = false;
     }
     const fields = divideCorner(geom, shares);
     if (fields) {
