@@ -161,9 +161,14 @@ function skewOptionsOf(rules: SkewRules | undefined): SkewOptions | undefined {
 
 /** Rückdrehen einer platzierten Variante + Regelprüfung: zurückgedrehte Variante oder die Verletzungen */
 function skewTry(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undefined): { after: unknown } | { violations: string[] } {
+  // Nutzer 14.11.2026: zuerst starre Räume im Gelenk (rechtwinklige Innenwände, Schräge in Ausgleichsräumen); hält das die
+  // Regeln nicht (spitzes Gelenk: die Ausgleichsräume verlieren zu viel), die gleichmäßige Verzerrung über das Gelenk
   const after = (skewDTOAll({ variants: [v] }, skew, skewOptionsOf(rules)) as { variants: unknown[] }).variants[0]!;
   const c = checkSkewVariant(v, after, skew, rules);
-  return c.ok ? { after } : { violations: c.violations };
+  if (c.ok) return { after };
+  const after2 = (skewDTOAll({ variants: [v] }, skew, { ...skewOptionsOf(rules), rigid: false }) as { variants: unknown[] }).variants[0]!;
+  const c2 = checkSkewVariant(v, after2, skew, rules);
+  return c2.ok ? { after: after2 } : { violations: c.violations };
 }
 
 /**

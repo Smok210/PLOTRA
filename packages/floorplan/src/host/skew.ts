@@ -23,6 +23,8 @@ export const MAX_SKEW_DEG = 12;
 export const MIN_SKEW_DEG = 1;
 /** Breite des Übergangs, wenn keine Wohnung an der Gelenkgrenze gefunden wird (m) */
 const DEFAULT_TRANSITION_M = 6;
+/** Diagnose: starre Räume im Gelenk abschalten (alte bilineare Abbildung) */
+const RIGID_OFF = typeof process !== "undefined" && process.env?.["SKEW_RIGID_OFF"] === "1";
 
 export interface SkewBend {
   /** Index des Knicks in der rechtwinkligen Mittellinie `cl` */
@@ -129,6 +131,8 @@ export const TIGHT_RATIO = 1.12;
 const MIN_FREE_W = 0.12;
 
 export interface SkewOptions {
+  /** starre Räume/Kerne im Gelenk (Standard true); false: gleichmäßige bilineare Verzerrung */
+  rigid?: boolean;
   /**
    * Reserve eines Raums = Fläche / Mindestfläche (≥ TIGHT_RATIO: genug Reserve). Räume mit knapper Reserve und die (starren)
    * Kerne im Gelenk werden von der Scherung quer zur Fassade nicht gestaucht (Raum bleibt ein Parallelogramm gleicher Fläche);
@@ -333,7 +337,136 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     }
     return false;
   };
+  // ── Starre Räume im Gelenk (Nutzer 14.11.2026: „schräge Innenwände“) ──────────────────────────────────────────────────
+  // Jeder Raum und jeder Kern im Gelenk geht starr mit einem Schenkel: 'A' (erster Schenkel, unverändert) oder 'B' (zweiter,
+  // um Pi gedreht). Wo ein A- und ein B-Objekt aneinanderstoßen, nimmt ein Ausgleichsraum die Schräge auf (bevorzugt ein
+  // Aufenthaltsraum an der Fassade, dann die Diele, nie Bad/Abstell, solange es anders geht). Punkte gehen mit den starren
+  // Objekten in ihrer Nähe; nur Punkte allein an Ausgleichsräumen (Außenecke, Fassade dort) folgen der Gelenkabbildung.
+  type JObj = { polys: PtM[][]; lo: PtM; hi: PtM; frame: 'A' | 'B' | 'X'; core: boolean; type: string; area: number; inJ: boolean; fac: boolean };
+  const ADJ = 0.45;
+  const HABIT = new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'SCHLAFEN', 'ZIMMER', 'KUECHE']);
+  const ptPolyDist = (p: PtM, poly: readonly PtM[]): number => {
+    let inside = false;
+    let d = Infinity;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const a = poly[j]!;
+      const b = poly[i]!;
+      if ((b.y > p.y) !== (a.y > p.y) && p.x < ((a.x - b.x) * (p.y - b.y)) / (a.y - b.y || 1e-12) + b.x) inside = !inside;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const l2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+      d = Math.min(d, Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy));
+    }
+    return inside ? 0 : d;
+  };
+  const polyDist = (P1: readonly PtM[], P2: readonly PtM[]): number => {
+    let d = Infinity;
+    for (const p of P1) d = Math.min(d, ptPolyDist(p, P2));
+    for (const p of P2) d = Math.min(d, ptPolyDist(p, P1));
+    return d;
+  };
+  const objDist = (x: JObj, y: JObj): number => {
+    if (x.lo.x > y.hi.x + ADJ || y.lo.x > x.hi.x + ADJ || x.lo.y > y.hi.y + ADJ || y.lo.y > x.hi.y + ADJ) return Infinity;
+    let d = Infinity;
+    for (const p of x.polys) for (const q of y.polys) d = Math.min(d, polyDist(p, q));
+    return d;
+  };
+  // Außenfassaden des Gelenks (rechtwinklige Fassung): kleinstes u bzw. v der Umrisspunkte im Gelenk
+  const jOut = outlineR.filter((q) => uOf(q) <= 0.05 && vOf(q) <= 0.05);
+  const facU = jOut.length ? Math.min(...jOut.map(uOf)) : -H2;
+  const facV = jOut.length ? Math.min(...jOut.map(vOf)) : -H2;
+  const FAC_TOL = 0.6;
+  const jointObjects = (v: { units?: { rooms?: { polygon: PtM[]; type?: string; areaM2?: number }[] }[]; cores?: Record<string, unknown>[] }): JObj[] | null => {
+    const mk = (polys: PtM[][], core: boolean, type: string, area: number): JObj => {
+      const pts = polys.flat();
+      const hasA = pts.some((q) => vOf(q) > 0.05);
+      const hasB = pts.some((q) => uOf(q) > 0.05 && segOf(q) >= bend.index);
+      const inJ = pts.some((q) => uOf(q) < -0.05 && vOf(q) < -0.05 && uOf(q) > -H2 - 0.3 && vOf(q) > -H2 - 0.3);
+      const c = { x: pts.reduce((t, q) => t + q.x, 0) / pts.length, y: pts.reduce((t, q) => t + q.y, 0) / pts.length };
+      let frame: 'A' | 'B' | 'X' = hasA && hasB ? 'X' : hasA ? 'A' : hasB ? 'B' : -vOf(c) <= -uOf(c) ? 'A' : 'B';
+      if (!inJ) frame = hasB ? 'B' : 'A';
+      // an einer Außenfassade des Gelenks: der Raum geht mit dieser Fassade (sonst läge seine Außenwand neben dem Umriss)
+      const onAF = inJ && !core && Math.min(...pts.map(uOf)) < facU + FAC_TOL;
+      const onBF = inJ && !core && Math.min(...pts.map(vOf)) < facV + FAC_TOL;
+      if (onAF && onBF) frame = 'X';
+      else if (onAF) frame = 'A';
+      else if (onBF) frame = 'B';
+      const fac = pts.some(onOutline) || onAF || onBF;
+      return { polys, lo: { x: Math.min(...pts.map((q) => q.x)), y: Math.min(...pts.map((q) => q.y)) }, hi: { x: Math.max(...pts.map((q) => q.x)), y: Math.max(...pts.map((q) => q.y)) }, frame, core, type, area, inJ, fac };
+    };
+    const objs: JObj[] = [];
+    for (const c of v.cores ?? []) {
+      const polys = Object.values(c).filter(isPtList);
+      if (polys.length) objs.push(mk(polys, true, 'CORE', 0));
+    }
+    for (const r of (v.units ?? []).flatMap((u) => u.rooms ?? [])) if (r.polygon?.length >= 3) objs.push(mk([r.polygon], false, r.type ?? '', r.areaM2 ?? 0));
+    if (!objs.some((o) => o.inJ)) return null;
+    if (objs.some((o) => o.core && o.frame === 'X')) return null;
+    const pref = (o: JObj): number => (o.core || !o.inJ ? 0 : HABIT.has(o.type) ? (o.fac ? 3 : 1.5) : o.type === 'DIELE' || o.type === 'FLUR' ? 2 : 0.2);
+    const adj: [number, number][] = [];
+    for (let i = 0; i < objs.length; i++) for (let j = i + 1; j < objs.length; j++) if ((objs[i]!.inJ || objs[j]!.inJ) && objDist(objs[i]!, objs[j]!) < ADJ) adj.push([i, j]);
+    const solve = (frames: ('A' | 'B' | 'X')[]): { frames: ('A' | 'B' | 'X')[]; cost: number } | null => {
+      const f = [...frames];
+      let cost = f.reduce((t, x, i) => t + (x === 'X' ? (pref(objs[i]!) > 0 ? objs[i]!.area / pref(objs[i]!) : 1e6) : 0), 0);
+      for (;;) {
+        const conf = adj.filter(([i, j]) => f[i] !== 'X' && f[j] !== 'X' && f[i] !== f[j]);
+        if (!conf.length) return { frames: f, cost };
+        const cnt = new Map<number, number>();
+        for (const [i, j] of conf) for (const k of [i, j]) cnt.set(k, (cnt.get(k) ?? 0) + 1);
+        let best = -1;
+        let bs = -Infinity;
+        for (const [k, n] of cnt) {
+          const p = pref(objs[k]!);
+          if (p <= 0) continue;
+          const s = p * 10 + n * 2 + objs[k]!.area / 50;
+          if (s > bs) { bs = s; best = k; }
+        }
+        if (best < 0) return null;
+        f[best] = 'X';
+        cost += objs[best]!.area / pref(objs[best]!);
+      }
+    };
+    // Kerne im Gelenk: beide Lagen probieren, die mit dem kleineren Ausgleich gewinnt
+    const free = objs.map((o, i) => (o.core && o.inJ ? i : -1)).filter((i) => i >= 0).slice(0, 3);
+    let best: { frames: ('A' | 'B' | 'X')[]; cost: number } | null = null;
+    for (let m = 0; m < 1 << free.length; m++) {
+      const f = objs.map((o) => o.frame);
+      free.forEach((k, b) => { f[k] = (m >> b) & 1 ? 'B' : 'A'; });
+      const r = solve(f);
+      if (r && (!best || r.cost < best.cost - 1e-9)) best = r;
+    }
+    if (!best) return null;
+    best.frames.forEach((x, i) => { objs[i]!.frame = x; });
+    return objs;
+  };
+  let jobjs: JObj[] | null = null;
+  const rotP = (p: PtM): PtM => round(rot(p, P, delta));
+  const frameAt = (p: PtM): 'A' | 'B' | null => {
+    if (!jobjs) return null;
+    let fa = false;
+    let fb = false;
+    for (const o of jobjs) {
+      if (o.frame === 'X') continue;
+      if (p.x < o.lo.x - ADJ || p.x > o.hi.x + ADJ || p.y < o.lo.y - ADJ || p.y > o.hi.y + ADJ) continue;
+      if (!o.polys.some((q) => ptPolyDist(p, q) < ADJ)) continue;
+      if (o.frame === 'A') fa = true;
+      else fb = true;
+    }
+    return fa && !fb ? 'A' : fb && !fa ? 'B' : null;
+  };
+  const inJointWide = (p: PtM) => uOf(p) <= 0.5 && uOf(p) >= -H2 - 0.5 && vOf(p) <= 0.5 && vOf(p) >= -H2 - 0.5;
   const map = (p: PtM): PtM => {
+    if (jobjs && inJointWide(p)) {
+      // an der Kernkontur geht der Punkt immer mit dem Kern (sonst überlappt ein Ausgleichsraum den Kern)
+      for (const fr of coreFrames) {
+        if (p.x >= fr.lo.x + 0.5 - SNAP && p.x <= fr.hi.x - 0.5 + SNAP && p.y >= fr.lo.y + 0.5 - SNAP && p.y <= fr.hi.y - 0.5 + SNAP) return rigid(p, fr);
+      }
+      const f = frameAt(p);
+      if (f === 'A') return round(p);
+      if (f === 'B') return rotP(p);
+      return baseMap(p);
+    }
     if (onOutline(p)) return baseMap(p);
     for (const fr of coreFrames) {
       if (p.x >= fr.lo.x + 0.5 - SNAP && p.x <= fr.hi.x - 0.5 + SNAP && p.y >= fr.lo.y + 0.5 - SNAP && p.y <= fr.hi.y - 0.5 + SNAP) return rigid(p, fr);
@@ -356,6 +489,29 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     if (isPtList(v)) return densify(v, v.length > 2).map(map);
     if (Array.isArray(v)) return v.flatMap((x) => (isSegment(x) ? splitSegment(x) : [walk(x)]));
     if (isPt(v)) return map(v);
+    if (v && typeof v === 'object' && Array.isArray((v as { units?: unknown }).units) && Array.isArray((v as { cores?: unknown }).cores) && !RIGID_OFF && opts?.rigid !== false) {
+      // eine Variante: starre Räume/Kerne im Gelenk bestimmen, Kernlagen danach setzen
+      const prevObjs = jobjs;
+      jobjs = jointObjects(v as never);
+      const saved = coreFrames.map((fr) => ({ ...fr }));
+      if (jobjs) {
+        for (const o of jobjs) {
+          if (!o.core || !o.inJ) continue;
+          const pts = o.polys.flat();
+          const c0 = { x: pts.reduce((t, q) => t + q.x, 0) / pts.length, y: pts.reduce((t, q) => t + q.y, 0) / pts.length };
+          for (const fr of coreFrames) {
+            if (Math.hypot(fr.c0.x - c0.x, fr.c0.y - c0.y) > 1e-6) continue;
+            fr.m0 = o.frame === 'B' ? rot(c0, P, delta) : c0;
+            fr.theta = o.frame === 'B' ? delta : 0;
+          }
+        }
+      }
+      const out: Record<string, unknown> = {};
+      for (const [k, x] of Object.entries(v)) out[k] = walk(x);
+      coreFrames.forEach((fr, i) => Object.assign(fr, saved[i]));
+      jobjs = prevObjs;
+      return out;
+    }
     if (v && typeof v === 'object') {
       const o = v as { k?: unknown; p?: unknown; s?: unknown; stair?: unknown; a?: unknown; b?: unknown };
       if (isPtList(o.stair)) {

@@ -34,11 +34,15 @@ describe('skewDTO – Gelenk bilinear, zweiter Schenkel starr um die Innenecke',
     for (const q of j.variants[0]!.units[0]!.polygon) if (q.y < -6.4) expect(q.y).toBeCloseTo(-6.5, 3);
   });
 
-  it('spitzes Gelenk: ohne Profil verliert das Bad Fläche, mit knappem Bad nicht', () => {
+  it('spitzes Gelenk: Bad zwischen zwei Räumen bleibt starr (Fläche, rechte Winkel), die Schräge nehmen Aufenthaltsräume auf', () => {
     const before = plan();
-    const uniform = skewDTO(plan(), shrink());
-    expect(areaOf(uniform, 'BAD')).toBeLessThan(areaOf(before, 'BAD') - 0.02);
-    const out = skewDTO(plan(), shrink(), { reserve: (type) => (type === 'BAD' ? 1.02 : Number.POSITIVE_INFINITY) });
-    expect(areaOf(out, 'BAD')).toBeGreaterThan(areaOf(uniform, 'BAD'));
+    const out = skewDTO(plan(), shrink());
+    expect(areaOf(out, 'BAD')).toBeCloseTo(areaOf(before, 'BAD'), 2);
+    const bad = out.variants[0]!.units[0]!.rooms.find((r) => r.type === 'BAD')!.polygon;
+    for (let i = 0; i < bad.length; i++) {
+      const a = bad[i]!, b = bad[(i + 1) % bad.length]!, c = bad[(i + 2) % bad.length]!;
+      const dot = (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y);
+      expect(Math.abs(dot) / (Math.hypot(b.x - a.x, b.y - a.y) * Math.hypot(c.x - b.x, c.y - b.y))).toBeLessThan(2e-3);
+    }
   });
 });
