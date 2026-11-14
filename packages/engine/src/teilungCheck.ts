@@ -115,6 +115,8 @@ export function classifyField(i: TeilungCheckInput, field: Teilung['fields'][num
 
 /** Schreibt `fit` an jedes Feld der Teilung, für das eine Messung vorliegt (Gebäudetiefe im gemessenen Bereich). */
 export function annotateTeilungFit(i: TeilungCheckInput): void {
+  // Laubengang: die Messungen gelten für Spänner-Felder (Kern am Podest), nicht für Wohnungen an der Galerie
+  if (i.teilung.access === 'laubengang') return;
   if (i.centerline.length === 3) {
     // Eckabschnitte: regelkonforme Eckteilung (cornerDivision, Regeln A–D) plant der Generator (Eckprüfstand 5/5);
     // nur die Rückfall-Teilung mit verletzten Eckregeln bekommt die rote Ampel
@@ -136,6 +138,8 @@ export function annotateTeilungFit(i: TeilungCheckInput): void {
 
 /** Anzahl der Felder, für die nach Messung kein Grundriss gefunden wird (0 = alle geprüften Felder machbar). */
 export function teilungInfeasibleFields(i: TeilungCheckInput): number {
+  // Laubengang: die Ampel steht schon am Feld (planBlock, Messung laubengang.ts)
+  if (i.teilung.access === 'laubengang') return i.teilung.fields.filter((f) => f.fit && !f.fit.ok).length;
   const measured = i.width >= SECTION_ATLAS_WIDTH[0] - 1e-6 && i.width <= SECTION_ATLAS_WIDTH[1] + 1e-6;
   let bad = 0;
   for (const f of i.teilung.fields) {

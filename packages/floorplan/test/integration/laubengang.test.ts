@@ -1,0 +1,57 @@
+/**
+ * Laubengang der Engine (14.11.2026) im Pfad v2: ein echter Laubengang-Abschnitt aus planBlock (Galerie an der Nordfassade,
+ * Laubengangkern, Felder an der Galerie) wird mit der Teilung geplant – genau dieses Grundgerüst, Wohnungstüren an der
+ * Galerie, Kern an der Galerie, keine Schlafraumfenster zur Galerie (C-H7), regelkonform.
+ */
+import { describe, expect, it } from 'vitest';
+// @ts-ignore – Workspace-Paket ohne Typ-Abhängigkeit in diesem Paket
+import { DEFAULT_BLOCK_PLAN_CONFIG, planBlock } from '@plotra/engine';
+import { blockToGenInputs, generate, newCaches } from '@/host';
+
+const sectionInput = (len: number, depth: number, units: any[]) => {
+  const centerline = [{ x: 0, y: 0 }, { x: len, y: 0 }];
+  const plan: any = planBlock({
+    centerline, width: depth, typologyId: 'LG4_a', variantId: '1', units, numberOfFloors: 5, firstFloorHeight: 3, floorHeight: 3,
+    floorFunctionIds: Array(5).fill('apartments'), startGable: true, endGable: true, blockIndex: 0, buildingId: 'lg', cfg: DEFAULT_BLOCK_PLAN_CONFIG, flipped: true,
+  });
+  const g = blockToGenInputs({ centerline, width: depth, numberOfFloors: 5, firstFloorHeight: 3, floorHeight: 3, teilung: plan.teilung } as never, { state: 'SN', effort: 'normal' });
+  if (!g.ok) throw new Error(g.reason_de);
+  return { plan, input: g.parts[0]!.input };
+};
+
+describe('Laubengang der Teilung (v2)', () => {
+  for (const depth of [10.5, 11.5]) {
+    it(`30 × ${depth} m, 2 Zi / 1 Zi: konform mit Galerie, Kern und Türen an der Galerie`, () => {
+      const { plan, input } = sectionInput(30, depth, ['1-bed', 'Studio', '1-bed', 'Studio']);
+      expect(input.pipeline).toBe('v2');
+      expect(input.facadeTags?.some((t: any) => t.tags.includes('gallery'))).toBe(true);
+      const r = generate(input, { caches: newCaches() });
+      expect(r.rejections.map((x: any) => x.ruleId)).not.toContain('ANCHOR-INCOMPATIBLE');
+      const v = r.variants.find((x: any) => x.report.hard.length === 0);
+      expect(v).toBeDefined();
+      const fl: any = v!.floor;
+      // Typen wie in der Teilung
+      const zi: Record<string, string> = { Studio: '1Zi', '1-bed': '2Zi', '2-bed': '3Zi' };
+      expect(fl.units.map((u: any) => u.unitType)).toEqual(plan.teilung.fields.map((f: any) => zi[f.unitType]));
+      // Laubengangkern an der Galerie, Galerie durchgehend (Stücke links und rechts des Podests)
+      expect(fl.cores).toHaveLength(1);
+      expect(fl.cores[0].placement.baustein.kind).toBe('stairLaubengang+lift');
+      const gal = fl.circulation.filter((c: any) => c.kind === 'GALLERY');
+      const land = fl.circulation.filter((c: any) => c.kind === 'LANDING');
+      expect(gal.length).toBeGreaterThan(0);
+      const xs = [...gal, ...land].map((c: any) => [c.rect.x0, c.rect.x1]).sort((a: number[], b: number[]) => a[0]! - b[0]!);
+      for (let i = 1; i < xs.length; i++) expect(xs[i]![0]).toBeLessThanOrEqual(xs[i - 1]![1]! + 1);
+      const gy = gal[0].rect.y0;
+      // jede Wohnungstür liegt an der Galerie
+      for (const u of fl.units) {
+        const d: any = u.doors.find((x: any) => x.id === u.entranceDoorId);
+        expect(d).toBeDefined();
+        expect(Math.abs(d.center.y - gy)).toBeLessThan(300);
+      }
+      // C-H7: keine Schlafraumfenster zur Galerie
+      const rep = v!.report;
+      expect([...rep.hard, ...rep.warnings].filter((f: any) => f.ruleId === 'C-H7')).toEqual([]);
+      expect(rep.passed.some((f: any) => f.ruleId === 'C-H7')).toBe(true);
+    }, 120_000);
+  }
+});

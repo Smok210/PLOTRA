@@ -41,16 +41,25 @@ export function stairRun(floorHeight: number): { risers: number; run: number } {
   return { risers, run: (Math.ceil(risers / 2) - 1) * tread };
 }
 
-/** Kerntiefe in m ab Innenkante der Außenwand */
-export function sharedCoreDepth(kind: 'quer' | 'laengs', floorHeight: number, stretcher: boolean): number {
+/** Breite des Laubengangs (Galerie) im Baukörper an der Galeriefassade, ab Wandachse (Generator design.gallery.width 1,50 m) */
+const GALLERY = 1500;
+
+/**
+ * Kerntiefe in m ab Innenkante der Außenwand. 'laubengang' (Laubengangkern 'stairLaubengang+lift' des Generators): Aufbau
+ * wie der Querkern, das Podest ist aber der Galeriestreifen (1,50 m) an der Fassade.
+ */
+export function sharedCoreDepth(kind: 'quer' | 'laengs' | 'laubengang', floorHeight: number, stretcher: boolean): number {
   const { run } = stairRun(floorHeight);
   const liftD = up((stretcher ? LIFT_INNER_D.stretcher : LIFT_INNER_D.small) + 2 * CORE_WALL);
   const stair = up(CORE_WALL + FLIGHT_WIDTH + run);
-  const d =
-    kind === 'quer'
-      ? up(Math.max(stair, CORE_WALL + INSTALL_SHAFT + liftD)) + up(LANDING + CORE_WALL)
-      : stair + up(LANDING_LAENGS) + liftD;
+  const d0 = up(Math.max(stair, CORE_WALL + INSTALL_SHAFT + liftD));
+  const d = kind === 'quer' ? d0 + up(LANDING + CORE_WALL) : kind === 'laubengang' ? GALLERY + d0 : stair + up(LANDING_LAENGS) + liftD;
   return (d - AXIS_TO_INNER) / 1000;
+}
+
+/** Tiefe des Laubengangs ab Innenkante der Außenwand (m): der Wohnungsstreifen beginnt dort */
+export function sharedGalleryDepth(): number {
+  return (GALLERY - AXIS_TO_INNER) / 1000;
 }
 
 /**

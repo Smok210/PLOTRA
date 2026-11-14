@@ -144,7 +144,7 @@ export function liftPlannedFor(P: ProfileView, b: BuildingParams, liftFromStorey
 export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingParams, mode: Mode, liftPlanned = liftRequiredFor(P, b)): CoreBaustein {
   const st = stairDims(P, b.storeyHeight);
   const fw = st.flightWidth;
-  const needLift = kind === 'liftOutside' || kind === 'stair2+lift' || kind === 'stair2+liftInEye' || kind === 'stair2+liftOpposite' || kind === 'stairQuer+lift' || kind === 'stairLaengs+lift' || kind === 'stairEck+lift' || kind === 'stairLaubengang+liftOutside' || ((kind === 'stairLaubengang' || kind === 'stairPunkthaus' || kind === 'stairOutside1') && liftPlanned);
+  const needLift = kind === 'liftOutside' || kind === 'stair2+lift' || kind === 'stair2+liftInEye' || kind === 'stair2+liftOpposite' || kind === 'stairQuer+lift' || kind === 'stairLaengs+lift' || kind === 'stairEck+lift' || kind === 'stairLaubengang+liftOutside' || kind === 'stairLaubengang+lift' || ((kind === 'stairLaubengang' || kind === 'stairPunkthaus' || kind === 'stairOutside1') && liftPlanned);
   const lift = needLift ? liftShaft(P) : null;
   let w: Mm;
   let d: Mm;
@@ -251,6 +251,25 @@ export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingPar
       landing = rect(0, 0, w, gw);
       stair = rect(0, gw, st.stairW, gw + st.stairD);
       if (lift) liftR = rect(st.stairW, gw, w, gw + lift.d);
+      break;
+    }
+    case 'stairLaubengang+lift': {
+      // Laubengangkern der Teilung (Dok. 41, Laubengang als Typologie der Engine, 14.11.2026): Aufbau wie der Querkern –
+      // Aufzug neben der zweiläufigen Treppe (Laufbreite 1,20 m), Installationsschacht hinter dem Aufzug, Aufzugsgröße nach
+      // Baurecht (querLift) –, das Podest ist aber der Galeriestreifen an der Fassade (S); Engine coreDepth.ts rechnet gleich
+      const wall = st.coreWall;
+      const fwQ = Math.max(fw, CORE_QUER.flightWidth);
+      const ql = querLift(P, b);
+      const gw = galleryWidth(P);
+      const liftW = up(ql.inner[0] + wall);
+      const liftD = up(ql.inner[1] + 2 * wall);
+      const d0 = up(Math.max(wall + fwQ + st.run, wall + CORE_QUER.installShaft + liftD));
+      w = liftW + up(2 * fwQ + st.eye + 2 * wall);
+      d = gw + d0;
+      landing = rect(0, 0, w, gw);
+      liftR = rect(0, gw, liftW, gw + liftD);
+      stair = rect(liftW, gw, w, gw + d0);
+      quer = { flightWidth: fwQ, shafts: [rect(0, gw + liftD, liftW, gw + d0)], car: ql.car };
       break;
     }
     case 'stairLaubengang+liftOutside': {

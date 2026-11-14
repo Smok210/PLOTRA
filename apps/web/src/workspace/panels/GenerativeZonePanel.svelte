@@ -143,6 +143,10 @@
       ontoggle={(k, on) => ((inputs as any)[k] = on)}
     />
     <p class="hint">{TYPES.some(([k]) => !!inputs[k]) ? t('Only the marked shapes are used.') : t('None selected lets PLOTRA mix shapes.')}</p>
+    <div class="box-head">
+      <span class="mini-lbl" use:tooltip={{ text: t('Laubengang'), description: t('Straight sections with gallery access at 9.5–12 m depth: units side by side, entered from an open gallery on the core side. Below 11 m depth it is used automatically.') }}><Icon name="slab" size={18} />{t('Laubengang')}</span>
+      <Toggle checked={inputs.laubengang === true} label={t('Laubengang')} hideLabel disabled={locked} onchange={(v) => (inputs.laubengang = v ? true : undefined)} />
+    </div>
     {#if showDetails}
       <div class="grid2">
         <label class="mini"><span class="ml"><Icon name="slab" size={16} />{t('Slab depth [m]')}</span><input type="number" min="6" max="30" bind:value={inputs.slabDepth} /></label>

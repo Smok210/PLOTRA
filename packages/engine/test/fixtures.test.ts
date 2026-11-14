@@ -325,11 +325,15 @@ describe('G – rotation and irregular polygons', () => {
 });
 
 describe('H – depth', () => {
-  it('H1 depth 10 → Generic_straight blocks, width 10', () => {
+  it('H1 depth 10 → Laubengang (automatisch unter 11 m), mit laubengang: false Generic_straight, width 10', () => {
+    // 14.11.2026: unter 11 m Tiefe hatte die Engine keine Teilung (Generic); dort ist der Laubengang die naheliegende Typologie
     const r = run(R8060, { slabDepth: 10, slabBuildings: true });
     commonChecks(r);
     for (const b of r.buildings) expect((b.footprint as PolylineFootprint).width).toBe(10);
-    for (const bl of blocksOf(r)) expect(bl.typologyId).toBe('Generic_straight');
+    for (const bl of blocksOf(r)) expect(bl.typologyId).toMatch(/^(LG[3-6]_a|Generic_straight)$/);
+    expect(blocksOf(r).some((bl) => /^LG/.test(bl.typologyId))).toBe(true);
+    const off = run(R8060, { slabDepth: 10, slabBuildings: true, laubengang: false });
+    for (const bl of blocksOf(off)) expect(bl.typologyId).toBe('Generic_straight');
   });
   it('H2 depth 16 → width 16 with AO/AF deep families', () => {
     const r = run(R8060, { slabDepth: 16, lDepth: 16, uDepth: 16, oDepth: 16, slabBuildings: true });

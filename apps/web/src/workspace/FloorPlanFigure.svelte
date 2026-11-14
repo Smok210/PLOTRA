@@ -106,6 +106,9 @@
         <text x={c[0]} y={c[1] + fs * 1.05} font-size={fs * 0.7} text-anchor="middle" fill="#5c706c">{formatNumber(u.nia, 0)} m²</text>
       {/if}
     {/each}
+    {#each fp.galleries ?? [] as r, i (i)}
+      <path d={d(r)} fill="#f3efe2" stroke="#16332f" stroke-width="0.08" />
+    {/each}
     {#each fp.cores as r, i (i)}
       <path d={d(r)} fill="url(#hatch-{uid})" stroke="#16332f" stroke-width="0.16" />
     {/each}

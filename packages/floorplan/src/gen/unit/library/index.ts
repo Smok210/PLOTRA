@@ -1,6 +1,7 @@
 import type { ProjectOptions, UnitPattern } from '@/model';
 import { bundledDataPatterns, type DataPatternSet } from './data';
 import { EK_2ZI_SUED_A, EK_3ZI_STREIFEN_A, LG_1ZI_A, LG_2ZI_A, LG_2ZI_DS_A, LG_3ZI_A, LG_3ZI_DS_A, VS_2ZI_KOMPAKT_A, Z3_2ZI_EINSEITIG_A, Z3_2ZI_MITTE_A, Z3_2ZI_MITTE_A_LO } from './einseitig';
+import { LG_2ZI_DS_B } from './laubengangDS';
 import { Z3_3ZI_FLACH_B, Z3_3ZI_FLACH_D } from './einseitigFlach';
 import { MG_2ZI_SUED_A, MG_3ZI_NORD_A, MG_3ZI_NORD_C, MG_3ZI_SUED_A } from './giebel';
 import { Z2_4ZI_MITTELZONE_A } from './vierzimmerMittelzone';
@@ -43,6 +44,8 @@ const BASE: readonly UnitPattern[] = [
   EK_2ZI_SUED_A,
   EK_3ZI_STREIFEN_A,
   LG_3ZI_DS_A,
+  // Laubengang der Engine (14.11.2026): durchgesteckte 2 Zi im tieferen Streifen (Gebäudetiefe 11–12 m)
+  LG_2ZI_DS_B,
   // RFC 023 Laubengang tief: Mittelwohnungen mit Nebenraumzone innen (library/laubengangTief.ts)
   ...LG_TIEF_PATTERNS,
   VS_2ZI_KOMPAKT_A,

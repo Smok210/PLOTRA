@@ -241,6 +241,9 @@ function armOptions(env: ArmEnv, arm: Arm, armProd: FloorProduction): ArmOption[
       const wFixed = Math.max(...fixedHere.map((c) => { const q = rectInArm(f, c.rect); return q.u1 - q.u0; }));
       kinds = [wFixed < 4000 ? 'stairLaengs+lift' : wFixed > 6000 ? 'stairEck+lift' : 'stairQuer+lift'];
     }
+    // Laubengang der Teilung (Engine-Typologie Laubengang, 14.11.2026): der gemeinsame Laubengangkern mit Aufzug nach Baurecht,
+    // Podest im Galeriestreifen (Engine coreDepth.ts 'laubengang')
+    if (input.pipeline === 'v2' && fixedHere.length && t === 'Laubengang') kinds = ['stairLaubengang+lift'];
     if (!kinds.length) continue;
     // sides
     let sides: ArmSide[];

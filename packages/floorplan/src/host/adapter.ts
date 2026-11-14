@@ -228,9 +228,13 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
   const push = (edgeIndex: number, tags: readonly FacadeTag[] | undefined) => {
     if (tags?.length) facadeTags.push({ edgeIndex, tags: [...tags] });
   };
-  for (let i = 0; i < m; i++) push(i, block.sideTags?.right);
+  // Laubengang der Teilung: die Längsseite mit der Galerie bekommt den Tag 'gallery' (Galerie im Umriss, Generator RFC 023)
+  const gallerySide = galleryFacadeSide(block, cl[0]!, ey);
+  const withGallery = (tags: FacadeTag[] | undefined, side: 'left' | 'right'): FacadeTag[] | undefined =>
+    gallerySide === side ? [...new Set([...(tags ?? []), 'gallery' as FacadeTag])] : tags;
+  for (let i = 0; i < m; i++) push(i, withGallery(block.sideTags?.right, 'right'));
   push(m, block.partyEnds?.end ? ['noWindows'] : undefined);
-  for (let i = m + 1; i <= 2 * m; i++) push(i, block.sideTags?.left);
+  for (let i = m + 1; i <= 2 * m; i++) push(i, withGallery(block.sideTags?.left, 'left'));
   push(2 * m + 1, block.partyEnds?.start ? ['noWindows'] : undefined);
 
   // Nord: Azimut (im Uhrzeigersinn ab Nord) der Plan-+Y-Richtung in Weltkoordinaten
@@ -276,6 +280,19 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
     input.anchoredDivision = { fields: [], tolMm: AXIS_GRID_MM };
   }
   return { ok: true, input, frame, outlineM: outer.map((p) => planToBuilding(p, frame)), approximated: oblique };
+}
+
+/**
+ * Längsseite des Blocks mit dem Laubengang der Teilung (Schwerpunkt der Galerie links/rechts der Mittellinie im Blockrahmen);
+ * null ohne Galerie.
+ */
+export function galleryFacadeSide(block: Pick<BlockGeometry, 'teilung'>, origin: PtM, ey: PtM): 'left' | 'right' | null {
+  const gs = block.teilung?.access === 'laubengang' ? block.teilung.galleries ?? [] : [];
+  const pts = gs.flatMap((g) => g.rect);
+  if (!pts.length) return null;
+  const c = { x: pts.reduce((a, p) => a + p.x, 0) / pts.length, y: pts.reduce((a, p) => a + p.y, 0) / pts.length };
+  const v = dot(sub(c, origin), ey);
+  return Math.abs(v) < 1e-6 ? null : v > 0 ? 'left' : 'right';
 }
 
 /** Minimale Form eines Engine-Gebäudes (Building mit detailing 'detailed'), unabhängig vom Engine-Paket. */

@@ -80,7 +80,7 @@
   const issues = $derived(schemas.filter((x) => x.s && x.s.issues.length));
   const free = $derived(schemas.filter((x) => !x.s).length);
   const notPlannable = $derived((fp?.units ?? []).filter((u) => u.fit && !u.fit.ok));
-  const FIT_KIND: Record<string, string> = { dual: 'through unit', head: 'end unit', L: 'L-shaped unit at the core', Ll: 'L-shaped unit at the core', single: 'single-aspect unit', corner: 'single-aspect unit at the gable' };
+  const FIT_KIND: Record<string, string> = { dual: 'through unit', head: 'end unit', L: 'L-shaped unit at the core', Ll: 'L-shaped unit at the core', single: 'single-aspect unit', corner: 'single-aspect unit at the gable', gallery: 'unit at the gallery' };
   function fitText(f: NonNullable<PlanUnit['fit']>): string {
     if (f.kind === 'Ecke') return t('Corner section: no rule-compliant corner division (leg too long for one core)');
     const here = t('{w} m wide', { w: formatNumber(f.widthM, 1) });

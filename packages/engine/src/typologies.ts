@@ -3,7 +3,7 @@
  * The floor-plan variants are generated deterministically as unit-mix multisets per family.
  */
 import { DEFAULT_BLOCK_PLAN_CONFIG, PLAN } from './defaults.js';
-import { sharedCoreDepth } from './coreDepth.js';
+import { sharedCoreDepth, sharedGalleryDepth } from './coreDepth.js';
 import { polylineLength } from './geometry.js';
 import { FEASIBILITY_ATLAS, type AtlasKind } from './feasibilityAtlas.js';
 import type {
@@ -148,6 +148,11 @@ export interface Family {
   /** Minimum length when the block has a gable end (overrides L[0] of all ranges). */
   gableMinLength?: number;
   corner?: boolean;
+  /**
+   * Laubengang (14.11.2026): Wohnungen nebeneinander an einer Galerie an der Kernfassade, je Abschnitt ein Laubengangkern
+   * mit Aufzug – nur, wenn der Laubengang gewählt ist oder die Tiefe ihn nahelegt (siehe laubengangFor)
+   */
+  laubengang?: boolean;
   /** Small preference penalty (0 = most common family). */
   prior: number;
 }
@@ -160,6 +165,8 @@ const B4: UnitType = '4-bed';
 
 /** Untergrenze 11 m = THROUGH_MIN_DEPTH (durchgesteckte Wohnungen); Atlas hat Messungen ab 11,25 m */
 const MID: [number, number] = [THROUGH_MIN_DEPTH, 14.5];
+/** Gebäudetiefe des Laubengangs einschließlich Galerie (m) */
+export const LG_W: [number, number] = [9.5, 12];
 const DEEP: [number, number] = [14.5, 17];
 const DEEPX: [number, number] = [14.5, 18.5];
 
@@ -191,6 +198,13 @@ export const FAMILIES: Family[] = [
   { id: 'AO8_EL5R5_a', spans: 8, units: [S, B1, B2], variantCount: 6, ranges: [{ w: DEEP, L: [28, 32] }], prior: 0.04 },
   { id: 'BO2_a', spans: 2, units: [B3], variantCount: 1, ranges: [{ w: DEEP, L: [14, 17.5] }], prior: 0.03 },
   { id: 'BO4_E2_a', spans: 4, units: [S, B1, B2, B3], variantCount: 11, ranges: [{ w: DEEPX, L: [20, 32] }], prior: 0.02 },
+  // Laubengang (14.11.2026): Tiefe 9,5–12 m einschließlich Galerie, 1–3 Zi (der Generator plant am Laubengang keine
+  // 4-Zi-Wohnungen in der Standardtiefe); Längen nach Wohnungszahl, ein Kern je Abschnitt (Abschnitt ≤ 40 m: Rettungsweg)
+  { id: 'LG2_a', spans: 2, units: [S, B1, B2], variantCount: 6, ranges: [{ w: LG_W, L: [17.5, 22] }], laubengang: true, prior: 0.01 },
+  { id: 'LG3_a', spans: 3, units: [S, B1, B2], variantCount: 10, ranges: [{ w: LG_W, L: [19, 28] }], laubengang: true, prior: 0 },
+  { id: 'LG4_a', spans: 4, units: [S, B1, B2], variantCount: 15, ranges: [{ w: LG_W, L: [22, 34] }], laubengang: true, prior: 0 },
+  { id: 'LG5_a', spans: 5, units: [S, B1, B2], variantCount: 21, ranges: [{ w: LG_W, L: [28, 40] }], laubengang: true, prior: 0 },
+  { id: 'LG6_a', spans: 6, units: [S, B1, B2], variantCount: 28, ranges: [{ w: LG_W, L: [33, 40] }], laubengang: true, prior: 0.01 },
   // corner modules (22.7 m legs)
   { id: 'AF3_c_corner', spans: 3, units: [S, B1, B2, B3], variantCount: 3, ranges: [{ w: [THROUGH_MIN_DEPTH, 16], L: [18, 40] }], corner: true, prior: 0 },
   { id: 'AF3_cm_corner', spans: 3, units: [S, B1, B2, B3], variantCount: 3, ranges: [{ w: [THROUGH_MIN_DEPTH, 16], L: [18, 40] }], corner: true, prior: 0 },
@@ -237,7 +251,9 @@ export function getVariants(typologyId: string): Variant[] {
     const midL = (r.L[0] + r.L[1]) / 2;
     // Variantenreihenfolge unabhängig von der erweiterten Untergrenze (11 m): Mitte wie bei Untergrenze 12 m
     const midW = Math.min(16, (Math.max(12, r.w[0]) + r.w[1]) / 2);
-    const avail = estimateFloorNia(midL, midW, DEFAULT_BLOCK_PLAN_CONFIG, fam.spans, true, true, !!fam.corner);
+    const avail = fam.laubengang
+      ? estimateFloorNia(midL, (r.w[0] + r.w[1]) / 2, DEFAULT_BLOCK_PLAN_CONFIG, fam.spans, true, true, false, true)
+      : estimateFloorNia(midL, midW, DEFAULT_BLOCK_PLAN_CONFIG, fam.spans, true, true, !!fam.corner);
     const sets = multisets(fam.units, fam.spans).sort((a, b) => {
       const da = Math.abs(nominalSum(a) - avail);
       const db = Math.abs(nominalSum(b) - avail);
@@ -314,11 +330,19 @@ export function estimateFloorNia(
   startGable: boolean,
   endGable: boolean,
   _corner = false,
+  laubengang = false,
 ): number {
   const t = cfg.outerWallThickness;
   const innerL = length - (startGable ? t : cfg.coreSeparatingWallThickness / 2) - (endGable ? t : cfg.coreSeparatingWallThickness / 2);
   const innerW = width - 2 * t;
   const coreW = PLAN.coreLength + 2 * cfg.shaftWallThickness;
+  if (laubengang) {
+    // Laubengang: Galerie über die ganze Länge, der Kern ragt mit Treppe und Aufzug in den Wohnungsstreifen
+    const g = sharedGalleryDepth();
+    const intr = Math.max(0, sharedCoreDepth('laubengang', DEFAULT_FLOOR_HEIGHT, false) - g);
+    const walls = Math.max(0, units - 1) * cfg.unitSeparatingWallThickness * (innerW - g);
+    return Math.max(0, innerL * (innerW - g) - coreW * intr - walls);
+  }
   // Schätzung: Querkern bei Standard-Geschosshöhe mit Krankentragen-Aufzug (konservativ)
   const coreD = Math.min(innerW - 1, sharedCoreDepth('quer', DEFAULT_FLOOR_HEIGHT, true));
   const core = coreW * (coreD + cfg.shaftWallThickness);
@@ -347,10 +371,31 @@ export interface BlockContext {
   startGable: boolean;
   endGable: boolean;
   corner: boolean;
+  /** nur die Laubengang-Familien (true) bzw. keine (sonst) */
+  laubengang?: boolean;
+}
+
+/** Geschätzte Wohnfläche eines Geschosses für eine Familie in einem Abschnitt */
+export function familyNia(f: Family, ctx: BlockContext, cfg: BlockPlanConfig): number {
+  return estimateFloorNia(ctx.length, ctx.width, cfg, f.spans, ctx.startGable, ctx.endGable, ctx.corner, !!f.laubengang);
+}
+
+/** Laubengang-Familie? */
+export const isLaubengangId = (id: string | undefined): boolean => !!id && !!familyById.get(id)?.laubengang;
+
+/**
+ * Laubengang für eine Gebäudetiefe: gewählt (`requested` true) bei 9,5–12 m; ohne Wahl (undefined) automatisch bei 9,5 bis
+ * unter 11 m, wo die Engine sonst keine Teilung hat (Generic); `false` schaltet ihn ab.
+ */
+export function laubengangFor(width: number, requested?: boolean): boolean {
+  if (requested === false) return false;
+  if (width < LG_W[0] - 1e-6 || width > LG_W[1] + 1e-6) return false;
+  return requested === true || width < THROUGH_MIN_DEPTH - 1e-6;
 }
 
 export function familyFits(f: Family, ctx: BlockContext): boolean {
   if (!!f.corner !== ctx.corner) return false;
+  if (!!f.laubengang !== !!ctx.laubengang) return false;
   const gable = ctx.startGable || ctx.endGable;
   return f.ranges.some((r) => {
     const minL = gable && f.gableMinLength !== undefined ? f.gableMinLength : r.L[0];
@@ -371,14 +416,14 @@ const familyChoiceCache = new Map<string, string>();
 
 /** Best family (by unit fit + prior) for a block; Generic_straight if none fits. */
 export function chooseFamily(ctx: BlockContext, cfg: BlockPlanConfig = DEFAULT_BLOCK_PLAN_CONFIG): string {
-  if (usesGeneric(ctx.width)) return GENERIC_ID;
-  const key = `${ctx.width.toFixed(2)}|${ctx.length.toFixed(2)}|${ctx.startGable}|${ctx.endGable}|${ctx.corner}|${cfg.outerWallThickness}`;
+  if (usesGeneric(ctx.width) && !ctx.laubengang) return GENERIC_ID;
+  const key = `${ctx.width.toFixed(2)}|${ctx.length.toFixed(2)}|${ctx.startGable}|${ctx.endGable}|${ctx.corner}|${!!ctx.laubengang}|${cfg.outerWallThickness}`;
   const hit = familyChoiceCache.get(key);
   if (hit) return hit;
   let best = GENERIC_ID;
   let bestScore = Infinity;
   for (const f of feasibleFamilies(ctx)) {
-    const avail = estimateFloorNia(ctx.length, ctx.width, cfg, f.spans, ctx.startGable, ctx.endGable, ctx.corner);
+    const avail = familyNia(f, ctx, cfg);
     let fs = Infinity;
     for (const v of getVariants(f.id)) fs = Math.min(fs, fitScore(v.units, avail));
     const score = fs + f.prior;
@@ -443,6 +488,7 @@ export function rankVariants(
   geom?: VariantGeom,
 ): Variant[] {
   const variants = getVariants(typologyId);
+  const lg = isLaubengangId(typologyId);
   const seen = new Set<string>();
   const scored: { v: Variant; i: number; score: number }[] = [];
   for (const v of variants) {
@@ -451,7 +497,8 @@ export function rankVariants(
     seen.add(key);
     const trial = { ...counter };
     for (const u of v.units) trial[u] += Math.max(1, floors);
-    const feas = geom ? INFEASIBLE_FIELD_PENALTY * variantInfeasibleFields(v.units, geom.length, geom.width, geom.cfg) : 0;
+    // Laubengang: die Schätzung über die Fassadenbreite gilt dort nicht (Prüfung an den echten Feldern in building.ts)
+    const feas = geom && !lg ? INFEASIBLE_FIELD_PENALTY * variantInfeasibleFields(v.units, geom.length, geom.width, geom.cfg) : 0;
     const score = fitScore(v.units, available) + 0.6 * distError(trial, shares) + feas;
     scored.push({ v, i: scored.length, score });
   }
@@ -467,6 +514,7 @@ export function chooseVariant(
   geom?: VariantGeom,
 ): Variant {
   const variants = getVariants(typologyId);
+  const lg = isLaubengangId(typologyId);
   let best = variants[0];
   let bestScore = Infinity;
   const seen = new Set<string>();
@@ -476,7 +524,8 @@ export function chooseVariant(
     seen.add(key);
     const trial = { ...counter };
     for (const u of v.units) trial[u] += Math.max(1, floors);
-    const feas = geom ? INFEASIBLE_FIELD_PENALTY * variantInfeasibleFields(v.units, geom.length, geom.width, geom.cfg) : 0;
+    // Laubengang: die Schätzung über die Fassadenbreite gilt dort nicht (Prüfung an den echten Feldern in building.ts)
+    const feas = geom && !lg ? INFEASIBLE_FIELD_PENALTY * variantInfeasibleFields(v.units, geom.length, geom.width, geom.cfg) : 0;
     const score = fitScore(v.units, available) + 0.6 * distError(trial, shares) + feas;
     if (score < bestScore - 1e-9) {
       bestScore = score;
@@ -496,16 +545,16 @@ export function chooseTypologyForMix(
   counter: UnitCounter,
   shares: Record<UnitType, number>,
 ): Variant | null {
-  if (usesGeneric(ctx.width)) return null;
+  if (usesGeneric(ctx.width) && !ctx.laubengang) return null;
   let best: Variant | null = null;
   let bestScore = Infinity;
   const geom: VariantGeom = { length: ctx.length, width: ctx.width, cfg };
   for (const f of feasibleFamilies(ctx)) {
-    const avail = estimateFloorNia(ctx.length, ctx.width, cfg, f.spans, ctx.startGable, ctx.endGable, ctx.corner);
+    const avail = familyNia(f, ctx, cfg);
     const v = chooseVariant(f.id, avail, floors, counter, shares, geom);
     const trial = { ...counter };
     for (const u of v.units) trial[u] += Math.max(1, floors);
-    const feas = INFEASIBLE_FIELD_PENALTY * variantInfeasibleFields(v.units, ctx.length, ctx.width, cfg);
+    const feas = f.laubengang ? 0 : INFEASIBLE_FIELD_PENALTY * variantInfeasibleFields(v.units, ctx.length, ctx.width, cfg);
     const score = fitScore(v.units, avail) + 0.6 * distError(trial, shares) + f.prior + feas;
     if (score < bestScore - 1e-9) {
       bestScore = score;
@@ -695,7 +744,7 @@ export function getBlockPlanTypologies(req: BlockPlanTypologiesRequest): BlockPl
   const options: TypologyOption[] = [];
   if (length < PLAN.minBlock - 1e-6 && !corner) return { blockPlanTypologies: [], success: true };
   for (const f of feasibleFamilies(ctx)) {
-    const avail = estimateFloorNia(length, width, cfg, f.spans, ctx.startGable, ctx.endGable, corner);
+    const avail = familyNia(f, ctx, cfg);
     const seen = new Set<string>();
     const scored = getVariants(f.id)
       .filter((v) => {
@@ -777,12 +826,12 @@ export function sectionVariants(
   const corner = pts.length >= 3;
   const width = opts.width;
   if (length < PLAN.minBlock - 1e-6 && !corner) return [];
-  const ctx: BlockContext = { width, length, startGable: !!opts.startGable, endGable: !!opts.endGable, corner };
+  const ctx: BlockContext = { width, length, startGable: !!opts.startGable, endGable: !!opts.endGable, corner, laubengang: isLaubengangId(block.typologyId) };
   const maxFit = opts.maxFit ?? 0.6;
   const out: SectionVariant[] = [];
   const seen = new Set<string>();
   for (const f of feasibleFamilies(ctx)) {
-    const avail = estimateFloorNia(length, width, cfg, f.spans, ctx.startGable, ctx.endGable, corner);
+    const avail = familyNia(f, ctx, cfg);
     const localSeen = new Set<string>();
     for (const v of getVariants(f.id)) {
       const mixKey = v.units.join(',');
@@ -806,7 +855,7 @@ export function sectionVariants(
       });
     }
   }
-  if (!corner && width >= 12 && length >= PLAN.minBlock - 1e-6) {
+  if (!corner && !ctx.laubengang && width >= 12 && length >= PLAN.minBlock - 1e-6) {
     const g = getVariants(GENERIC_ID)[0];
     out.push({
       typologyId: GENERIC_ID,

@@ -25,6 +25,11 @@ const CASES = [
   { name: 'zeilen', polygon: rect(80, 60), inputs: { typology: 'parallel' } },
   { name: 'block', polygon: rect(70, 70), inputs: { typology: 'perimeter' } },
   { name: 'schief', polygon: [{ x: -35, y: -30 }, { x: 35, y: -35 }, { x: 30, y: 35 }, { x: -32, y: 28 }], inputs: { typology: 'perimeter' } },
+  // Laubengang (14.11.2026): Riegel mit Laubengang-Option, Tiefen 10,5 und 11,5 m – nur mit --lg (bzw. --case=lg-…)
+  ...[[60, 20], [80, 30]].flatMap(([w, h]) => [10.5, 11.5].map((d) => ({
+    name: `lg-${w}x${h}-t${d}`, polygon: rect(w, h), lg: true,
+    inputs: { slabBuildings: true, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: false, pointHouseBuildings: false, slabDepth: d, laubengang: true },
+  }))),
 ];
 
 const pipelines = only ? [only] : ['legacy', 'v2'];
@@ -34,8 +39,10 @@ const outFile = new URL(`${name}.json`, outDir);
 const records = [];
 const flush = () => writeFileSync(outFile, JSON.stringify(records, null, 1));
 
+const lgOnly = process.argv.includes('--lg');
 for (const c of CASES) {
   if (onlyCase && c.name !== onlyCase) continue;
+  if (!onlyCase && !!c.lg !== lgOnly) continue;
   const zone = makeZone(c.polygon);
   const result = generateOnParcel({ generativeZone: zone, inputs: c.inputs, plotraObjects: [], seed: 1 });
   const buildings = result.plotraObjects.filter((o) => o.type === 'building');
@@ -76,6 +83,7 @@ for (const c of CASES) {
               topUnits: top ? top.floor.units.map((u) => `${u.unitType}:${u.synthesizer}`) : [],
               topFallbackShare: top ? top.floor.units.filter((u) => u.synthesizer === 'generic' || u.synthesizer === 'search').length / Math.max(1, top.floor.units.length) : null,
               anchorFallback: r.rejections.some((x) => x.ruleId === 'ANCHOR-FALLBACK'),
+              noPlan: r.rejections.filter((x) => /^(FIELD-NO-PLAN|ANCHOR-)/.test(x.ruleId) && x.ruleId !== 'ANCHOR-FALLBACK').map((x) => x.message_de),
               precheckOk: r.precheck.ok,
               stats: { partitions: r.stats.partitions, unitContexts: r.stats.unitContexts, cacheHits: r.stats.cacheHits, derivations: r.stats.derivations, fallbackDerivations: r.stats.fallbackDerivations, candidates: r.stats.candidates },
               ms: Object.fromEntries(Object.entries(timer.ms).map(([k, v]) => [k, Math.round(v)]).sort(([a], [b]) => a.localeCompare(b))),
@@ -87,7 +95,7 @@ for (const c of CASES) {
           records.push(rec);
           flush();
           if (rec.error) console.log(`${rec.case} g${rec.building} b${rec.block} p${rec.part} ${pipeline.padEnd(6)} FEHLER ${rec.error}`);
-          else console.log(`${rec.case} g${rec.building} b${rec.block} p${rec.part} ${pipeline.padEnd(6)} ${rec.wallMs} ms  Var ${rec.variants} (konform ${rec.conform})  S ${rec.topScore}  hart ${rec.topHard.join(',') || '-'}  Felder ${rec.fields}  Rückfall ${rec.anchorFallback}  derive ${rec.derives}`);
+          else console.log(`${rec.case} g${rec.building} b${rec.block} p${rec.part} ${pipeline.padEnd(6)} ${rec.wallMs} ms  Var ${rec.variants} (konform ${rec.conform})  S ${rec.topScore}  hart ${rec.topHard.join(',') || '-'}  Felder ${rec.fields}  Rückfall ${rec.anchorFallback}  derive ${rec.derives}${rec.noPlan?.length ? '  ' + rec.noPlan.join(' ; ') : ''}`);
         }
       }
     }

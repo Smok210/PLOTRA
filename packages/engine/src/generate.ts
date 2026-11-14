@@ -40,7 +40,7 @@ import { buildingSolid, contextSolids, mergeComplexes, roofAdditionParts } from 
 import { checkSetbacks, insetPolygonVar, partRoof, setbackAreas, resolveSetbackRules, setbackDepth, storeyHeight, streetHalfFor, type SetbackBuilding, type SetbackRules } from './abstand.js';
 import { createRng, hashString, type Rng } from './random.js';
 import { segmentRun } from './segmentation.js';
-import { emptyCounter } from './typologies.js';
+import { emptyCounter, isLaubengangId, laubengangFor } from './typologies.js';
 import type {
   Building,
   ComputeMessage,
@@ -1223,10 +1223,11 @@ function resegment(
   global: GlobalInputs,
   gables: { start: boolean; end: boolean },
   template?: Partial<BlockSpec>,
+  laubengang?: boolean,
 ): BlockSpec[] | null {
   const closed = isClosed(pts);
   const ring = closed ? pts.slice(0, -1) : pts;
-  const segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables);
+  const segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: laubengangFor(width, laubengang) });
   if (!segs) return null;
   return segBlocksToSpecs(segs, floors, (p) => p, true).map((b) => ({ ...template, ...b, floorFunctionIds: template?.floorFunctionIds }));
 }
@@ -1295,10 +1296,11 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
   if (geometryChanged) {
     const p0 = params.get(0);
     const pl = params.get(blocks.length - 1);
+    // Laubengang bleibt beim Neuzuschnitt erhalten, wenn ein Abschnitt des Gebäudes einer war (sonst automatisch nach der Tiefe)
     specs = resegment(centerline, width, floors, global, { start: p0?.isStartGable ?? true, end: pl?.isEndGable ?? true }, {
       floorFunctionIds: first?.floorFunctionIds,
       roof: first?.roof,
-    });
+    }, blocks.some((bl) => isLaubengangId(bl.typologyId)) ? true : undefined);
     if (!specs) {
       return { plotraObjects: [b], messages: [{ message: 'The building is too short for a block plan.' }], success: false };
     }

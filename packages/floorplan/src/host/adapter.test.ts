@@ -27,6 +27,18 @@ describe('blockToGenInput', () => {
     expect(r.input.funding).toBe('free');
   });
 
+  it('Laubengang der Teilung: die Längsseite mit der Galerie bekommt den Fassaden-Tag gallery', () => {
+    const teilung = (y: number) => ({
+      schema: 'plotra-teilung/1' as const, revision: 3, typologyId: 'LG4_a', variantId: '1', access: 'laubengang' as const,
+      cores: [{ id: 'c0', kind: 'stair+lift' as const, rect: [{ x: 10, y }, { x: 15.125, y }, { x: 15.125, y: y + 1 }, { x: 10, y: y + 1 }] }],
+      fields: [], galleries: [{ id: 'g0', rect: [{ x: 0.5, y }, { x: 29.5, y }, { x: 29.5, y: y + 1.35 }, { x: 0.5, y: y + 1.35 }] }],
+    });
+    const left = blockToGenInput(block([{ x: 0, y: 0 }, { x: 30, y: 0 }], { width: 10.5, teilung: teilung(3.4) }), SN);
+    expect(left.ok && left.input.facadeTags).toEqual([{ edgeIndex: 2, tags: ['gallery'] }]);
+    const right = blockToGenInput(block([{ x: 0, y: 0 }, { x: 30, y: 0 }], { width: 10.5, teilung: teilung(-4.75) }), SN);
+    expect(right.ok && right.input.facadeTags).toEqual([{ edgeIndex: 0, tags: ['gallery'] }]);
+  });
+
   it('Riegel entlang +y: Plan-+Y zeigt nach Westen (270°); Gebäudedrehung wird berücksichtigt', () => {
     const r = blockToGenInput(block([{ x: 0, y: 0 }, { x: 0, y: 20 }]), SN);
     expect(r.ok && r.input.northDeg).toBe(270);
