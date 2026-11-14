@@ -36,12 +36,12 @@ export interface Block {
   roof?: Roof;
   /** Wohnungsteilung der Engine (Kerne, Felder); `fit` = Machbarkeit nach Messung des Grundrissgenerators */
   teilung?: {
-    fields: { id: string; unitType: string; fit?: { ok: boolean; kind: 'dual' | 'head' | 'L' | 'Ll' | 'single' | 'corner' | 'Ecke'; widthM: number; depthM: number; range: [number, number] | null } }[];
+    fields: { id: string; unitType: string; fit?: { ok: boolean; kind: 'dual' | 'head' | 'L' | 'Ll' | 'single' | 'corner' | 'Ecke' | 'gallery'; widthM: number; depthM: number; range: [number, number] | null } }[];
   };
 }
 
 export interface MeshProperties {
-  type: 'block-volume' | 'staircase' | 'commercial' | 'apartment' | 'GFA' | 'GIA' | 'NIA' | string;
+  type: 'block-volume' | 'staircase' | 'commercial' | 'apartment' | 'gallery' | 'GFA' | 'GIA' | 'NIA' | string;
   grossFloorArea?: number;
   grossInternalArea?: number;
   netInternalArea?: number;
@@ -320,6 +320,8 @@ export interface GenerateOnParcelInputs {
   accentShape?: 'section' | 'point';
   /** keep the top floor level ≤ 22 m (high-rise limit SächsBO § 2 (4) Nr. 1) */
   stayBelowHighRise?: boolean;
+  /** Laubengang (Galerie an der Kernseite) für gerade Abschnitte mit 9,5–12 m Tiefe; ohne Angabe nur automatisch unter 11 m */
+  laubengang?: boolean;
   /** parking planned from the demand; max. basement levels; layout of generated parking */
   plannedParking?: boolean;
   maxUndergroundLevels?: number;

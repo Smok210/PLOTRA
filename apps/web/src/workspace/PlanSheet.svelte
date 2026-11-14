@@ -399,6 +399,9 @@
             <DetailedPlanLayer items={detailed} tf={rot} {fs} labels={plan.layers.labels} {order} selectedKey={plan.unitKey} onselect={(k) => (plan.unitKey = k)} />
           </g>
         {:else}
+          {#each fp.galleries ?? [] as r, i (i)}
+            <path d={d(r)} fill="#f3efe2" stroke="#16332f" stroke-width="0.6" vector-effect="non-scaling-stroke" />
+          {/each}
           {#each fp.cores as r, i (i)}
             <path d={d(r)} fill="url(#core-hatch)" stroke="#16332f" stroke-width="1.2" vector-effect="non-scaling-stroke" />
           {/each}

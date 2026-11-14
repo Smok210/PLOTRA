@@ -77,6 +77,8 @@ const PARCEL_HOVER = 0x9c8ad0;
 const PARCEL_SELECTED = 0x5b4ba3;
 /** staircase cores in the colour modes – very light grey instead of rgb(240) (user request) */
 export const STAIRCASE_COLOR = '#dedede';
+/** Laubengang (Galerie): Erschließungsfläche, heller als der Kern, nicht als Wohnung gefärbt */
+export const GALLERY_COLOR = '#ece9df';
 /* PLOTRA: Gebäude sind im Standardmodus weiß. Violett sind nur das Grundstück und die Kontur der Auswahl. */
 const PLAN_WALL = '#ffffff';
 /* Kontur bei Auswahl: dunkles Violett, beim Überfahren Flieder. */
@@ -2040,6 +2042,11 @@ export class SceneView {
         // function / unit-size mode: unit volumes become visible (layers BuildingFunction / UnitType)
         for (const md of d.meshDatas) {
           const t = md.properties?.type;
+          if (t === 'gallery') {
+            const gg = meshDataGeometry(md);
+            if (gg) addMesh(gg, SceneView.lambert(GALLERY_COLOR), 'building-unit', true).userData.blockIndex = md.properties?.blockIndex;
+            continue;
+          }
           if (t !== 'apartment' && t !== 'commercial' && t !== 'staircase') continue;
           // L-Wohnungen (mehrere Teilrechtecke) als ein Prisma: keine Fugen zwischen den Teilrechtecken
           const g = (t !== 'staircase' ? outlinePrism(md)?.geometry : null) ?? meshDataGeometry(md);

@@ -9,7 +9,7 @@ import type { BuildingObject } from '../types';
 export type P = [number, number];
 export type Ring = P[];
 
-export type UnitFit = { ok: boolean; kind: 'dual' | 'head' | 'L' | 'Ll' | 'single' | 'corner' | 'Ecke'; widthM: number; depthM: number; range: [number, number] | null };
+export type UnitFit = { ok: boolean; kind: 'dual' | 'head' | 'L' | 'Ll' | 'single' | 'corner' | 'Ecke' | 'gallery'; widthM: number; depthM: number; range: [number, number] | null };
 
 export interface PlanUnit {
   key: string;
@@ -32,6 +32,8 @@ export interface FloorPlan {
   floor: number;
   units: PlanUnit[];
   cores: Ring[];
+  /** Laubengang (Galerie) des Geschosses – Erschließungsfläche, keine Wohnung */
+  galleries?: Ring[];
   outline: Ring[];
   bounds: { minX: number; minY: number; maxX: number; maxY: number };
 }
@@ -245,6 +247,7 @@ export function extractFloor(b: BuildingObject, floor: number): FloorPlan | null
   const md = (b.detailing.meshDatas as MD[]).filter((m) => m.mesh?.positions?.length);
   const units: PlanUnit[] = [];
   const cores: Ring[] = [];
+  const galleries: Ring[] = [];
   const outline: Ring[] = [];
   const blockTris: P[][] = [];
   for (const m of md) {
@@ -254,6 +257,8 @@ export function extractFloor(b: BuildingObject, floor: number): FloorPlan | null
       const rings = boundaryRings(tris).sort((x, y) => Math.abs(ringArea(y)) - Math.abs(ringArea(x)));
       const ring = rings[0];
       if (ring) units.push({ key: `${p.blockIndex}:${p.unitIndex}`, blockIndex: p.blockIndex, unitIndex: p.unitIndex, type: p.unitTypeName ?? (p.type === 'commercial' ? 'Commercial' : 'Generic'), nia: p.netInternalArea, gfa: p.grossFloorArea, ring, rings, tris, fit: p.type === 'apartment' ? (b.detailing.blocks?.[p.blockIndex]?.teilung?.fields?.[p.unitIndex]?.fit ?? null) : null });
+    } else if (p.type === 'gallery' && p.floorIndex === floor) {
+      galleries.push(...boundaryRings(bottomTriangles(m.mesh.positions, m.mesh.indices)));
     } else if (p.type === 'staircase') {
       cores.push(...boundaryRings(bottomTriangles(m.mesh.positions, m.mesh.indices)));
     } else if (p.type === 'block-volume') {
@@ -271,7 +276,7 @@ export function extractFloor(b: BuildingObject, floor: number): FloorPlan | null
       maxX = Math.max(maxX, x);
       maxY = Math.max(maxY, y);
     }
-  return { floors: unitFloors(b).length, floor, units, cores, outline, bounds: { minX, minY, maxX, maxY } };
+  return { floors: unitFloors(b).length, floor, units, cores, ...(galleries.length ? { galleries } : {}), outline, bounds: { minX, minY, maxX, maxY } };
 }
 
 // ---------------- room schema (stage 1) ----------------
