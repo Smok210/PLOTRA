@@ -156,6 +156,9 @@ const CIRC_WET_MAX = 1.25;
 const BATH_SOFT_MAX = 1.25;
 /** Diele/Flur: at most this much facade (non-gallery) frontage – one door/wall width, no windowless corridor end (mm) */
 const CIRC_FACADE_MAX = 1200;
+/** Nutzer 14.11.2026: corridor bars from this length should end at an Aufenthaltsraum (term corridorEnd) */
+const CORRIDOR_END_MIN_LEN = 4000;
+const CORRIDOR_END_COST = 0.3;
 /** rules.json orientation.northSector (outward azimuth, degrees) */
 const NORTH_SECTOR: readonly [number, number] = [315, 45];
 /**
@@ -1186,6 +1189,29 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
   // report – a Diele band beside a core notch keeps the clear width at the Wohnungstür (G4/BY slot 6: 0,83 m)
   const pass = unitPassage(it.rooms.map((r) => ({ tag: r.tag, type: r.type, rects: pieces.get(r.tag) ?? [] })), it.intents, wf.entry, params, undefined, passFrameOf(wf));
   if (pass && !pass.ok) return { ruleId: 'EV-PASSAGE', message_de: passageMessage(pass, params.passage.clear) };
+  // Nutzer 14.11.2026 („zu lange Flure statt Zimmer am Ende des Flurs“): a long corridor bar (≥ 4 m, aspect ≥ 3) should
+  // end at an Aufenthaltsraum; ending at a Bad/Abstell/HWR or a wall it runs on as a passage past the rooms – a cost
+  // Diele and Flur are separate leaves of the zone tree (merged in the DTO) – measured together as one walkway
+  {
+    const circTags = new Set(it.rooms.filter((r) => CIRC_TYPES.has(r.type)).map((r) => r.tag));
+    const ps = [...circTags].flatMap((t) => pieces.get(t) ?? []).filter((q) => Math.min(q.x1 - q.x0, q.y1 - q.y0) >= SLIVER);
+    const q: Rect = ps.length ? { x0: Math.min(...ps.map((p) => p.x0)), y0: Math.min(...ps.map((p) => p.y0)), x1: Math.max(...ps.map((p) => p.x1)), y1: Math.max(...ps.map((p) => p.y1)) } : { x0: 0, y0: 0, x1: 0, y1: 0 };
+    const w = q.x1 - q.x0;
+    const h = q.y1 - q.y0;
+    const long = Math.max(w, h);
+    const covered = ps.reduce((s, p) => s + (p.x1 - p.x0) * (p.y1 - p.y0), 0) >= 0.9 * w * h;
+    const bar = ps.length > 0 && covered && long >= CORRIDOR_END_MIN_LEN && long >= 3 * Math.min(w, h);
+    const e = wf.entry;
+    const em = (e.lo + e.hi) / 2;
+    const ex = e.side === 'W' || e.side === 'E' ? e.c : em;
+    const ey = e.side === 'W' || e.side === 'E' ? em : e.c;
+    let slab: Rect;
+    if (w >= h) slab = Math.abs(q.x0 - ex) > Math.abs(q.x1 - ex) ? { x0: q.x0, x1: q.x0 + 1, y0: q.y0, y1: q.y1 } : { x0: q.x1 - 1, x1: q.x1, y0: q.y0, y1: q.y1 };
+    else slab = Math.abs(q.y0 - ey) > Math.abs(q.y1 - ey) ? { x0: q.x0, x1: q.x1, y0: q.y0, y1: q.y0 + 1 } : { x0: q.x0, x1: q.x1, y0: q.y1 - 1, y1: q.y1 };
+    const endsAtRoom = !bar || it.rooms.some((o) => !circTags.has(o.tag) && !['BAD', 'WC', 'ABSTELL', 'HWR'].includes(o.type)
+      && maxShared([slab], pieces.get(o.tag) ?? []) >= 700);
+    if (!endsAtRoom) add('corridorEnd', CORRIDOR_END_COST * Math.min(2, long / CORRIDOR_END_MIN_LEN));
+  }
   const circShare = total > 0 ? circArea / total : 0;
   // circulation share (C-S5 / s_circ, review round 2: no 14-m² Diele in a 38-m² 1Zi)
   if (firm && circShare > CIRC_MAX) return { ruleId: 'C-S5', message_de: `Verkehrsfläche ${Math.round(circShare * 100)} % > ${Math.round(CIRC_MAX * 100)} %` };
