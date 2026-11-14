@@ -12,6 +12,12 @@
   import { qk } from '../../lib/query';
   import { navigate } from '../../lib/router';
   import { computeScenarioStatistics, type ScenarioStatistics } from '../../lib/workspace/statistics';
+  /** beim Speichern aus der vollen Geometrie berechnete Kennzahlen (Flächen, Quoten, Mengen) über die nachgerechneten legen */
+  const savedOver = (computed: ScenarioStatistics, saved: unknown): ScenarioStatistics => {
+    const s = saved as Partial<ScenarioStatistics> | null | undefined;
+    if (!s || !s.areas || !s.quantities) return computed;
+    return { ...computed, areas: { ...computed.areas, ...s.areas }, ratios: { ...computed.ratios, ...(s.ratios ?? {}) }, quantities: { ...computed.quantities, ...s.quantities } };
+  };
   import { compareVariants, variantName, type CompareCell, type CompareRow, type VariantMetric } from '../../lib/workspace/variants';
   import { getWorkspace } from '../../lib/workspace/context';
   import { formatNumber } from '../../lib/util/math';
@@ -38,7 +44,7 @@
       e,
       stats: (e._id === ws.evaluationId
         ? ws.stats
-        : computeScenarioStatistics(e.plotraObjects ?? [], Number(e.config?.blockPlanConfig?.outerWallThickness ?? 0.5))) as ScenarioStatistics
+        : savedOver(computeScenarioStatistics(e.plotraObjects ?? [], Number(e.config?.blockPlanConfig?.outerWallThickness ?? 0.5)), (e as { statisticsRaw?: unknown }).statisticsRaw)) as ScenarioStatistics
     }))
   );
   // Referenz: zuerst die geöffnete Variante (sonst die erste), danach die Wahl im Kopf

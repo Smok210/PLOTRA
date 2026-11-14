@@ -275,6 +275,9 @@ export function evaluationFull(ctx: Ctx, e: EvaluationRow, userId: string | null
     plotraObjects: fromJson<unknown[]>(e.plotra_objects, []),
     referencePoint: fromJson<number[]>(e.reference_point, [0, 0]),
     config: fromJson(e.config, DEFAULT_GLOBAL_INPUTS),
+    // Kennzahlen, die der Browser beim Speichern aus der vollen Geometrie berechnet hat (Variantenliste/-vergleich: nicht geöffnete
+    // Varianten – aus den gespeicherten Objekten fehlen die Geometriedaten der detaillierten Gebäude)
+    statisticsRaw: e.statistics_raw ? fromJson<unknown>(e.statistics_raw, null) : null,
   };
 }
 

@@ -56,6 +56,13 @@
   );
 
   function stat(e: Evaluation, name: string): number | undefined {
+    // nicht geöffnete Variante: die beim Speichern aus der vollen Geometrie berechneten Kennzahlen zuerst
+    const saved = e._id !== ws.evaluationId ? ((e as { statisticsRaw?: any }).statisticsRaw ?? null) : null;
+    if (saved?.areas && saved?.quantities) {
+      if (name === 'GFA') return saved.areas.grossFloorArea;
+      if (name === 'NIA') return saved.areas.netInternalArea;
+      if (name === 'NUMBER_OF_APTS') return saved.quantities.numberOfUnits;
+    }
     const live = e._id === ws.evaluationId ? ws.stats : computed.get(e._id);
     if (live) {
       if (name === 'GFA') return live.areas.grossFloorArea;
