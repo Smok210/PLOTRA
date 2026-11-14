@@ -1485,10 +1485,13 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
     // Feld im zweiten Arm am Eckkern mit Stichflur: es reicht in der Teilung bis an die Kernoberkante (x0 < 0); in der Darstellung
     // reichen die Kacheln des ersten Strips an der Innenfassade schon bis zur Außenkante – sonst überlappen sich die Flächen
     const x0 = si > 0 && p.x0 < 0 ? 0 : p.x0;
+    // Nutzer 14.11.2026 („komische Wände/Rücksprünge an den Enden der Verschneidungen/Ecken“): auch an der Außenwand der Ecke (Ende
+    // des ersten Strips im Eckquadrat) und an Abschnittsfugen (halbe Trennwand) bis an die Kante – sonst bleibt ein Wandstreifen ohne
+    // Fläche, und zwei Abschnitte zeigen eine Doppellinie
     return {
       ...p,
-      x0: si === 0 && input.startGable && Math.abs(x0 - p.strip.startFace) < 1e-3 ? 0 : x0,
-      x1: si === strips.length - 1 && input.endGable && Math.abs(p.x1 - (p.strip.len - p.strip.endFace)) < 1e-3 ? p.strip.len : p.x1,
+      x0: Math.abs(x0 - p.strip.startFace) < 1e-3 && (si > 0 || input.startGable || p.strip.startFace > 0) ? 0 : x0,
+      x1: Math.abs(p.x1 - (p.strip.len - p.strip.endFace)) < 1e-3 ? p.strip.len : p.x1,
       y0: Math.abs(p.y0 - y0) < 1e-3 ? -w / 2 : p.y0,
       y1: Math.abs(p.y1 - y1) < 1e-3 ? w / 2 : p.y1,
     };
