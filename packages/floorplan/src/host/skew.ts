@@ -25,6 +25,7 @@ export const MIN_SKEW_DEG = 1;
 const DEFAULT_TRANSITION_M = 6;
 /** Diagnose: starre Räume im Gelenk abschalten (alte bilineare Abbildung) */
 const RIGID_OFF = typeof process !== "undefined" && process.env?.["SKEW_RIGID_OFF"] === "1";
+const TRAPEZ_OFF = typeof process !== "undefined" && process.env?.["SKEW_TRAPEZ_OFF"] === "1";
 
 export interface SkewBend {
   /** Index des Knicks in der rechtwinkligen Mittellinie `cl` */
@@ -342,7 +343,7 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
   // um Pi gedreht). Wo ein A- und ein B-Objekt aneinanderstoßen, nimmt ein Ausgleichsraum die Schräge auf (bevorzugt ein
   // Aufenthaltsraum an der Fassade, dann die Diele, nie Bad/Abstell, solange es anders geht). Punkte gehen mit den starren
   // Objekten in ihrer Nähe; nur Punkte allein an Ausgleichsräumen (Außenecke, Fassade dort) folgen der Gelenkabbildung.
-  type JObj = { polys: PtM[][]; lo: PtM; hi: PtM; frame: 'A' | 'B' | 'X'; core: boolean; type: string; area: number; inJ: boolean; fac: boolean };
+  type JObj = { polys: PtM[][]; lo: PtM; hi: PtM; frame: 'A' | 'B' | 'X'; core: boolean; type: string; area: number; inJ: boolean; fac: boolean; hard?: PtM[][]; land?: PtM[] };
   const ADJ = 0.45;
   const HABIT = new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'SCHLAFEN', 'ZIMMER', 'KUECHE']);
   const ptPolyDist = (p: PtM, poly: readonly PtM[]): number => {
@@ -377,6 +378,81 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
   const facU = jOut.length ? Math.min(...jOut.map(uOf)) : -H2;
   const facV = jOut.length ? Math.min(...jOut.map(vOf)) : -H2;
   const FAC_TOL = 0.6;
+  // ── Trapezkern (Nutzer 14.11.2026: „Auch die Treppenkerne sollten trapezförmig werden können“) ─────────────────────────
+  // Stößt ein Raum der anderen Lage an einen Kern, geht der Raum starr mit seiner Lage, der Kern (Treppe, Aufzug) starr mit
+  // seiner; dazwischen öffnet sich ein Keil, der als Kernwand gefüllt wird – der Kern wird zum Trapez, die Wohnung bleibt
+  // rechtwinklig. Nur wenn sich der Keil öffnet (der Raum rückt nicht in den Kern) und höchstens TRAPEZ_MAX_M breit wird.
+  const TRAPEZ_MAX_M = 1.0;
+  const frameMap = (fr: 'A' | 'B', q: PtM): PtM => (fr === 'B' ? rot(q, P, delta) : q);
+  const insideDeep = (p: PtM, poly: readonly PtM[], m: number): boolean => {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const a = poly[j]!;
+      const b = poly[i]!;
+      if ((b.y > p.y) !== (a.y > p.y) && p.x < ((a.x - b.x) * (p.y - b.y)) / (a.y - b.y || 1e-12) + b.x) inside = !inside;
+    }
+    if (!inside) return false;
+    return ptPolyDist(p, poly) === 0 && (() => {
+      let d = Infinity;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const a = poly[j]!;
+        const b = poly[i]!;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const l2 = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+        d = Math.min(d, Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy));
+      }
+      return d > m;
+    })();
+  };
+  const nearPts = (room: { polys: PtM[][] }, core: { polys: PtM[][] }): PtM[] => {
+    const out: PtM[] = [];
+    for (const poly of room.polys) {
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i]!;
+        const b = poly[(i + 1) % poly.length]!;
+        for (const q of [a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }]) if (core.polys.some((c) => ptPolyDist(q, c) < ADJ)) out.push(q);
+      }
+    }
+    return out;
+  };
+  // schließt sich der Keil (spitzes Gelenk), rückt der Raum ins Podest – Treppe und Aufzug bleiben frei, das Podest behält LAND_MIN
+  const LAND_MIN = 1.2;
+  const edgeDist = (p: PtM, poly: readonly PtM[]): number => {
+    let d = Infinity;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const a = poly[j]!;
+      const b = poly[i]!;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const l2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+      d = Math.min(d, Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy));
+    }
+    return d;
+  };
+  const rectShort = (poly: readonly PtM[]): number => {
+    if (poly.length < 4) return 0;
+    const l = (i: number) => Math.hypot(poly[(i + 1) % poly.length]!.x - poly[i]!.x, poly[(i + 1) % poly.length]!.y - poly[i]!.y);
+    return Math.min(l(0), l(1));
+  };
+  const trapezOpens = (core: { polys: PtM[][]; hard?: PtM[][]; land?: PtM[] }, cf: 'A' | 'B', room: { polys: PtM[][] }, rf: 'A' | 'B'): boolean => {
+    const hard = (core.hard ?? core.polys).map((c) => c.map((q) => frameMap(cf, q)));
+    const land = core.land ? core.land.map((q) => frameMap(cf, q)) : null;
+    const others = core.polys.filter((c) => c !== core.land && !(core.hard ?? []).includes(c)).map((c) => c.map((q) => frameMap(cf, q)));
+    const pts = nearPts(room, core);
+    if (!pts.length) return true;
+    for (const q of pts) {
+      const m = frameMap(rf, q);
+      if (hard.some((c) => insideDeep(m, c, 0.01)) || others.some((c) => insideDeep(m, c, 0.01))) return false;
+      if (land && insideDeep(m, land, 0.01) && edgeDist(m, land) > rectShort(land) - LAND_MIN) return false;
+      // Keilbreite: Abstand zwischen der Lage mit dem Kern und der Lage mit dem Raum
+      const k = frameMap(cf, q);
+      if (Math.hypot(m.x - k.x, m.y - k.y) > TRAPEZ_MAX_M) return false;
+    }
+    return true;
+  };
   const jointObjects = (v: { units?: { rooms?: { polygon: PtM[]; type?: string; areaM2?: number }[] }[]; cores?: Record<string, unknown>[] }): JObj[] | null => {
     const mk = (polys: PtM[][], core: boolean, type: string, area: number): JObj => {
       const pts = polys.flat();
@@ -398,7 +474,12 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     const objs: JObj[] = [];
     for (const c of v.cores ?? []) {
       const polys = Object.values(c).filter(isPtList);
-      if (polys.length) objs.push(mk(polys, true, 'CORE', 0));
+      if (!polys.length) continue;
+      const o = mk(polys, true, 'CORE', 0);
+      const cc = c as { stair?: unknown; landing?: unknown; lift?: unknown };
+      o.hard = [cc.stair, cc.lift].filter(isPtList);
+      if (isPtList(cc.landing)) o.land = cc.landing;
+      objs.push(o);
     }
     for (const r of (v.units ?? []).flatMap((u) => u.rooms ?? [])) if (r.polygon?.length >= 3) objs.push(mk([r.polygon], false, r.type ?? '', r.areaM2 ?? 0));
     if (!objs.some((o) => o.inJ)) return null;
@@ -406,11 +487,24 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     const pref = (o: JObj): number => (o.core || !o.inJ ? 0 : HABIT.has(o.type) ? (o.fac ? 3 : 1.5) : o.type === 'DIELE' || o.type === 'FLUR' ? 1 : 0.2);
     const adj: [number, number][] = [];
     for (let i = 0; i < objs.length; i++) for (let j = i + 1; j < objs.length; j++) if ((objs[i]!.inJ || objs[j]!.inJ) && objDist(objs[i]!, objs[j]!) < ADJ) adj.push([i, j]);
+    const opensMemo = new Map<string, boolean>();
+    const coreOpens = (i: number, j: number, f: ('A' | 'B' | 'X')[]): boolean => {
+      if (TRAPEZ_OFF) return false;
+      const [k, r] = objs[i]!.core && !objs[j]!.core ? [i, j] : objs[j]!.core && !objs[i]!.core ? [j, i] : [-1, -1];
+      if (k < 0) return false;
+      const key = `${k}:${f[k]}:${r}:${f[r]}`;
+      let ok = opensMemo.get(key);
+      if (ok === undefined) {
+        ok = trapezOpens(objs[k]!, f[k] as 'A' | 'B', objs[r]!, f[r] as 'A' | 'B');
+        opensMemo.set(key, ok);
+      }
+      return ok;
+    };
     const solve = (frames: ('A' | 'B' | 'X')[]): { frames: ('A' | 'B' | 'X')[]; cost: number } | null => {
       const f = [...frames];
       let cost = f.reduce((t, x, i) => t + (x === 'X' ? (pref(objs[i]!) > 0 ? objs[i]!.area / pref(objs[i]!) : 1e6) : 0), 0);
       for (;;) {
-        const conf = adj.filter(([i, j]) => f[i] !== 'X' && f[j] !== 'X' && f[i] !== f[j]);
+        const conf = adj.filter(([i, j]) => f[i] !== 'X' && f[j] !== 'X' && f[i] !== f[j] && !coreOpens(i, j, f));
         if (!conf.length) return { frames: f, cost };
         const cnt = new Map<number, number>();
         for (const [i, j] of conf) for (const k of [i, j]) cnt.set(k, (cnt.get(k) ?? 0) + 1);
@@ -441,13 +535,14 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     return objs;
   };
   let jobjs: JObj[] | null = null;
+  const trapezPairs = new Set<string>();
   const rotP = (p: PtM): PtM => round(rot(p, P, delta));
-  const frameAt = (p: PtM): 'A' | 'B' | null => {
+  const frameAt = (p: PtM, roomsOnly = false): 'A' | 'B' | null => {
     if (!jobjs) return null;
     let fa = false;
     let fb = false;
     for (const o of jobjs) {
-      if (o.frame === 'X') continue;
+      if (o.frame === 'X' || (roomsOnly && o.core)) continue;
       if (p.x < o.lo.x - ADJ || p.x > o.hi.x + ADJ || p.y < o.lo.y - ADJ || p.y > o.hi.y + ADJ) continue;
       if (!o.polys.some((q) => ptPolyDist(p, q) < ADJ)) continue;
       if (o.frame === 'A') fa = true;
@@ -460,7 +555,12 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     if (jobjs && inJointWide(p)) {
       // an der Kernkontur geht der Punkt immer mit dem Kern (sonst überlappt ein Ausgleichsraum den Kern)
       for (const fr of coreFrames) {
-        if (p.x >= fr.lo.x + 0.5 - SNAP && p.x <= fr.hi.x - 0.5 + SNAP && p.y >= fr.lo.y + 0.5 - SNAP && p.y <= fr.hi.y - 0.5 + SNAP) return rigid(p, fr);
+        if (p.x >= fr.lo.x + 0.5 - SNAP && p.x <= fr.hi.x - 0.5 + SNAP && p.y >= fr.lo.y + 0.5 - SNAP && p.y <= fr.hi.y - 0.5 + SNAP) {
+          // Trapezkern: ein Punkt allein an Räumen der anderen Lage geht mit ihnen (der Keil zum Kern wird Kernwand)
+          const rf = trapezPairs.size ? frameAt(p, true) : null;
+          if (rf && rf !== (fr.theta === 0 ? 'A' : 'B') && trapezPairs.has(`${fr.c0.x},${fr.c0.y}:${rf}`)) return rf === 'A' ? round(p) : rotP(p);
+          return rigid(p, fr);
+        }
       }
       const f = frameAt(p);
       if (f === 'A') return round(p);
@@ -478,6 +578,7 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
   const splitSegment = (w: { a: PtM; b: PtM; thicknessM: number; kind?: string }): unknown[] => {
     if (w.kind === 'core') {
       const fr = frameOf([w.a, w.b]);
+      if (fr && trapezPairs.size) return [{ ...w, a: map(w.a), b: map(w.b) }];
       if (fr) return [{ ...w, a: rigid(w.a, fr), b: rigid(w.b, fr) }];
     }
     const pts = densify([w.a, w.b], false);
@@ -506,8 +607,39 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
           }
         }
       }
+      // Trapezkern: Kern–Raum-Paare verschiedener Lage, deren Keil sich öffnet
+      const prevPairs = new Set(trapezPairs);
+      trapezPairs.clear();
+      if (jobjs && !TRAPEZ_OFF) {
+        for (const c of jobjs) {
+          if (!c.core || !c.inJ || c.frame === 'X') continue;
+          const pts = c.polys.flat();
+          const c0 = { x: pts.reduce((t, q) => t + q.x, 0) / pts.length, y: pts.reduce((t, q) => t + q.y, 0) / pts.length };
+          const fr = coreFrames.find((x) => Math.hypot(x.c0.x - c0.x, x.c0.y - c0.y) <= 1e-6);
+          if (!fr) continue;
+          for (const r of jobjs) {
+            if (r.core || r.frame === 'X' || r.frame === c.frame || objDist(c, r) >= ADJ) continue;
+            if (!trapezOpens(c, c.frame, r, r.frame)) continue;
+            trapezPairs.add(`${fr.c0.x},${fr.c0.y}:${r.frame}`);
+          }
+        }
+      }
       const out: Record<string, unknown> = {};
       for (const [k, x] of Object.entries(v)) out[k] = walk(x);
+      // Trapezkern als Fläche: die Kernkontur (konvexe Hülle von Treppe, Podest, Aufzug) Punkt für Punkt abgebildet – die Ecken an
+      // Räumen der anderen Lage gehen mit ihnen, die übrigen mit dem Kern. Als Podestfläche unter Treppe und Aufzug gelegt, füllt sie
+      // den Keil zwischen dem starren Kern und den starren Wohnungen.
+      if (trapezPairs.size && Array.isArray(out['circulation'])) {
+        const hulls: PtM[][] = [];
+        for (const c of jobjs ?? []) {
+          if (!c.core || !c.inJ || c.frame === 'X') continue;
+          const h = convexHull(c.polys.flat());
+          if (h.length >= 3) hulls.push(densify(h, true).map(map));
+        }
+        if (hulls.length) out['circulation'] = [...hulls.map((polygon) => ({ kind: 'LANDING', polygon })), ...(out['circulation'] as unknown[])];
+      }
+      trapezPairs.clear();
+      prevPairs.forEach((x) => trapezPairs.add(x));
       coreFrames.forEach((fr, i) => Object.assign(fr, saved[i]));
       jobjs = prevObjs;
       return out;
@@ -524,7 +656,13 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
       }
       if ((o.s === 'core' || o.s === 'wallCore') && isPtList(o.p)) {
         const fr = frameOf(o.p);
-        if (fr) return { ...o, p: o.p.map((q) => rigid(q, fr)) };
+        if (fr) return { ...o, p: o.p.map((q) => (trapezPairs.size ? map(q) : rigid(q, fr))) };
+      }
+      // Podest als Erschließungsfläche: starr mit dem Kern (der Keil zum Trapezkern kommt als eigene Fläche dazu)
+      const oc = v as { kind?: unknown; polygon?: unknown };
+      if (oc.kind === 'LANDING' && isPtList(oc.polygon) && trapezPairs.size) {
+        const fr = frameOf(oc.polygon);
+        if (fr) return { ...oc, polygon: oc.polygon.map((q) => rigid(q, fr)) };
       }
       if (o.k === 'line' && isPtList(o.p)) return { ...o, p: densify(o.p, false).map(map) };
       // Türen/Fenster: Länge bleibt erhalten, Lage am Mittelpunkt
@@ -596,6 +734,25 @@ export function skewRoomMinScale(bends: readonly SkewBend[]): number {
     if (r < 1) k = Math.max(k, Math.min(1.12, 1 + 1.2 * (1 - r)));
   }
   return Math.round(k * 1000) / 1000;
+}
+
+/** konvexe Hülle (monotone Kette, gegen den Uhrzeigersinn) */
+function convexHull(pts: readonly PtM[]): PtM[] {
+  const p = [...pts].sort((a, b) => a.x - b.x || a.y - b.y);
+  if (p.length < 3) return p;
+  const cross = (o: PtM, a: PtM, b: PtM) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const lo: PtM[] = [];
+  for (const q of p) {
+    while (lo.length >= 2 && cross(lo[lo.length - 2]!, lo[lo.length - 1]!, q) <= 1e-9) lo.pop();
+    lo.push(q);
+  }
+  const hi: PtM[] = [];
+  for (let i = p.length - 1; i >= 0; i--) {
+    const q = p[i]!;
+    while (hi.length >= 2 && cross(hi[hi.length - 2]!, hi[hi.length - 1]!, q) <= 1e-9) hi.pop();
+    hi.push(q);
+  }
+  return [...lo.slice(0, -1), ...hi.slice(0, -1)];
 }
 
 /** Fläche eines Polygons (m²) */
