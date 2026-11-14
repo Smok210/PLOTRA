@@ -158,6 +158,9 @@ const BATH_SOFT_MAX = 1.25;
 const CIRC_FACADE_MAX = 1200;
 /** Nutzer 14.11.2026: corridor bars from this length should end at an Aufenthaltsraum (term corridorEnd) */
 const CORRIDOR_END_MIN_LEN = 4000;
+/** Nutzer 14.11.2026: Diele + Flur zusammen höchstens dieser Anteil der Wohnfläche, aber mindestens CIRC_UNIT_FLOOR_M2 */
+const CIRC_UNIT_MAX = 0.18;
+const CIRC_UNIT_FLOOR_M2 = 9;
 const CORRIDOR_END_COST = 0.3;
 /** rules.json orientation.northSector (outward azimuth, degrees) */
 const NORTH_SECTOR: readonly [number, number] = [315, 45];
@@ -879,6 +882,19 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
       if (firm) return { ruleId: 'B2-MINWIDTH', message_de: `${r.tag}: Raumstreifen schmaler als ${fmtM(SLIVER)}` };
       add('sliver', 1.0 * thin);
     }
+    // Nutzer 14.11.2026 („seltsame Restflächen“): Bad, WC, Abstellraum und HWR sind ein Rechteck – kein L um eine Kernecke oder
+    // einen Vorsprung (ein Streifen neben dem Kern ist unbrauchbar). Hart bis Stufe 2, danach Kosten
+    if (r.type === 'BAD' || r.type === 'WC' || r.type === 'ABSTELL') {
+      const bx0 = Math.min(...ps.map((q) => q.x0));
+      const by0 = Math.min(...ps.map((q) => q.y0));
+      const bx1 = Math.max(...ps.map((q) => q.x1));
+      const by1 = Math.max(...ps.map((q) => q.y1));
+      const axisArea = ps.reduce((t, q) => t + (q.x1 - q.x0) * (q.y1 - q.y0), 0);
+      if (axisArea < 0.97 * (bx1 - bx0) * (by1 - by0)) {
+        if (wetHard) return { ruleId: 'B2-FORM', message_de: `${r.tag}: kein Rechteck (L-Form um eine Ecke)` };
+        add('serviceShape', 1.0);
+      }
+    }
     // HARD upper area (RoomSpec.maxArea: WC 3,8 m², D3) – every tier
     if (rp.hardMaxA !== null && area > rp.hardMaxA && !r.tag.includes('+')) {
       return { ruleId: r.type === 'WC' ? 'EV-WC-MAX' : 'B2-MAXAREA', message_de: `${r.tag}: Fläche über dem Höchstmaß ${fmtM(Math.round(rp.hardMaxA / 1000))}` };
@@ -1213,6 +1229,15 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
     if (!endsAtRoom) add('corridorEnd', CORRIDOR_END_COST * Math.min(2, long / CORRIDOR_END_MIN_LEN));
   }
   const circShare = total > 0 ? circArea / total : 0;
+  // Nutzer 14.11.2026 (Dielen von 16–21 m² als L um Räume und Kern): Diele und Flur zusammen höchstens CIRC_UNIT_MAX der
+  // Wohnfläche (mindestens CIRC_UNIT_FLOOR) – hart bis Stufe 2, danach steile Kosten
+  {
+    const lim = Math.max(CIRC_UNIT_FLOOR_M2 * 1e6, CIRC_UNIT_MAX * total);
+    if (circArea > lim) {
+      if (wetHard) return { ruleId: 'C-S5', message_de: `Diele und Flur zusammen ${(circArea / 1e6).toFixed(1)} m² > ${(lim / 1e6).toFixed(1)} m²` };
+      add('circUnit', 2 + 4 * ((circArea - lim) / lim));
+    }
+  }
   // circulation share (C-S5 / s_circ, review round 2: no 14-m² Diele in a 38-m² 1Zi)
   if (firm && circShare > CIRC_MAX) return { ruleId: 'C-S5', message_de: `Verkehrsfläche ${Math.round(circShare * 100)} % > ${Math.round(CIRC_MAX * 100)} %` };
   // Bürovorgabe (02.11.2026): low circulation is one of the most important rules – steep above CIRC_GOOD

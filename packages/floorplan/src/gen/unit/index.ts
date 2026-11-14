@@ -327,6 +327,13 @@ function deriveUncached(ctx: SlotContext, lib: readonly UnitPattern[], cert: Lib
       }
     }
   }
+  // Nutzer 14.11.2026 („Dielen von 13–21 m²“): Diele + Flur zusammen über CIRC_UNIT_MAX_AXIS der Wohnfläche (Achsmaß) – solche
+  // Muster-Grundrisse fallen weg, wenn der Kontext Muster darunter hat (keine Zonen-Suche als Ersatz: sie verdrängte im
+  // Golden-Vergleich gute Handmuster, PH-4Zi-ECK-b, LG-2Zi-DS-a)
+  if (derivations.length) {
+    const lean = derivations.filter((d) => !circOverUnit(d));
+    if (lean.length && lean.length < derivations.length) derivations = lean;
+  }
   // B2-ASPECT (Prüfstand 12.11.2026, Riegel/schiefer Block): maxAspectHard is only a cost in the pattern engine
   // (term 'aspectHard'), the report rejects a rectangular room above ASPECT_SEVERE × maxAspectHard as design-hard (G = 0,
   // e.g. the 4,8 × 1,15 m Abstellraum of Z2-3Zi-KERN-a in a 7-m field). When EVERY layout of the slot has such a room,
@@ -491,4 +498,19 @@ function statsOf(env: ReturnType<typeof newRunEnv>): DeriveResult['stats'] {
     repairNodes: env.stats.repairNodes,
     budgetExhausted: env.stats.budgetExhausted,
   };
+}
+
+/** Nutzer 14.11.2026: Anteil Diele + Flur an der Wohnfläche (Achsmaße), ab dem ein Grundriss nur ohne Alternative bleibt */
+export const CIRC_UNIT_MAX_AXIS = 0.18;
+const CIRC_UNIT_FLOOR_AXIS_M2 = 9;
+function circOverUnit(d: UnitDerivation): boolean {
+  let circ = 0;
+  let total = 0;
+  for (const r of d.rooms) {
+    const a = r.rects.reduce((t, q) => t + (q.x1 - q.x0) * (q.y1 - q.y0), 0);
+    if (r.type === 'FREISITZ' || r.type === 'SCHACHT') continue;
+    total += a;
+    if (r.type === 'DIELE' || r.type === 'FLUR') circ += a;
+  }
+  return circ > Math.max(CIRC_UNIT_FLOOR_AXIS_M2 * 1e6, CIRC_UNIT_MAX_AXIS * total);
 }
