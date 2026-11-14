@@ -30,6 +30,8 @@ const CASES = [
     name: `lg-${w}x${h}-t${d}`, polygon: rect(w, h), lg: true,
     inputs: { slabBuildings: true, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: false, pointHouseBuildings: false, slabDepth: d, laubengang: true },
   }))),
+  // Schalter ohne eigene Tiefe (Standard 13 m): die Engine nimmt die Laubengangtiefe 10,5 m
+  { name: 'lg-80x30-standardtiefe', polygon: rect(80, 30), lg: true, inputs: { slabBuildings: true, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: false, pointHouseBuildings: false, laubengang: true } },
 ];
 
 const pipelines = only ? [only] : ['legacy', 'v2'];

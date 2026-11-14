@@ -41,6 +41,9 @@ import { checkSetbacks, insetPolygonVar, partRoof, setbackAreas, resolveSetbackR
 import { createRng, hashString, type Rng } from './random.js';
 import { segmentRun } from './segmentation.js';
 import { emptyCounter, isLaubengangId, laubengangFor } from './typologies.js';
+
+/** Gebäudetiefe, wenn der Laubengang gewählt ist und die eingestellte Tiefe außerhalb seines Bands liegt (Bench 14.11.2026 konform) */
+const LG_DEFAULT_DEPTH = 10.5;
 import type {
   Building,
   ComputeMessage,
@@ -701,6 +704,9 @@ function generateZone(
   const { allowed, noneSelected } = allowedShapes(inputs);
   const depth = { slab: inputs.slabDepth, L: inputs.lDepth, U: inputs.uDepth, O: inputs.oDepth };
   for (const k of Object.keys(depth) as (keyof typeof depth)[]) if (!(depth[k] > 0)) depth[k] = 13;
+  // Laubengang gewählt (14.11.2026): die Gebäudetiefe muss in seinem Band liegen (9,5–12 m), sonst wirkte der Schalter bei
+  // der Standardtiefe 13 m gar nicht – außerhalb des Bands die geprüfte Laubengangtiefe 10,5 m
+  if (inputs.laubengang === true) for (const k of Object.keys(depth) as (keyof typeof depth)[]) if (!laubengangFor(depth[k], true)) depth[k] = LG_DEFAULT_DEPTH;
   const point = pointHouseSpec(inputs.pointHouseVariant);
   const rules = resolveSetbackRules(inputs.setbackRules);
   const T = inputs.targetFloorAreaRatio * zoneArea;
