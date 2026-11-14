@@ -102,8 +102,10 @@ export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
  * 2 (14.11.2026): Eckteilung mit Eingängen nur am Geschosspodest und Eckkern mit Stichflur – ältere Eckteilungen planen nicht mehr.
  * 3 (14.11.2026): Laubengang (access 'laubengang', galleries) als Typologie der Engine.
  * 4 (14.11.2026): 4-Zi-Eckmuster auch in schiefen Ecken, Ersatzteilung alt.
+ * 5 (14.11.2026): Laubengang – Galerie zur Nord-/Lärmseite, Ersatzteilung alt mit anderer Wohnungsfolge, Wechsel auf den Spänner
+ *   ohne planbare Laubengang-Variante (ab 11 m), Eckabschnitte mit langen Schenkeln unter 11 m Tiefe.
  */
-export const TEILUNG_REVISION = 4;
+export const TEILUNG_REVISION = 5;
 
 export interface PlanBlockInput {
   centerline: V[];

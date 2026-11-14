@@ -32,6 +32,20 @@ const CASES = [
   }))),
   // Schalter ohne eigene Tiefe (Standard 13 m): die Engine nimmt die Laubengangtiefe 10,5 m
   { name: 'lg-80x30-standardtiefe', polygon: rect(80, 30), lg: true, inputs: { slabBuildings: true, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: false, pointHouseBuildings: false, laubengang: true } },
+  // Laubengang Ende-zu-Ende: Riegel verschiedener Längen und Tiefen 9,5–12 m, L-Winkel, Blockrand (Ecken), schiefer Blockrand
+  ...[[45, 20, 9.5], [100, 30, 10], [120, 30, 11], [70, 25, 12]].map(([w, h, d]) => ({
+    name: `lg-${w}x${h}-t${d}`, polygon: rect(w, h), lg: true,
+    inputs: { slabBuildings: true, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: false, pointHouseBuildings: false, slabDepth: d, laubengang: true },
+  })),
+  ...[10.5, 11.5].map((d) => ({
+    name: `lg-L-t${d}`, polygon: [{ x: -30, y: -30 }, { x: 30, y: -30 }, { x: 30, y: -15 }, { x: -15, y: -15 }, { x: -15, y: 30 }, { x: -30, y: 30 }], lg: true,
+    inputs: { slabBuildings: false, lShapedBuildings: true, uShapedBuildings: false, oShapedBuildings: false, pointHouseBuildings: false, lDepth: d, laubengang: true },
+  })),
+  ...[10.5, 12].map((d) => ({
+    name: `lg-block-t${d}`, polygon: rect(70, 70), lg: true,
+    inputs: { slabBuildings: false, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: true, pointHouseBuildings: false, oDepth: d, laubengang: true },
+  })),
+  { name: 'lg-schief', polygon: [{ x: -35, y: -30 }, { x: 35, y: -35 }, { x: 30, y: 35 }, { x: -32, y: 28 }], lg: true, inputs: { typology: 'perimeter', oDepth: 11, laubengang: true } },
 ];
 
 const pipelines = only ? [only] : ['legacy', 'v2'];

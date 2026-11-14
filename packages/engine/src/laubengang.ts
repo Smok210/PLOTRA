@@ -7,6 +7,11 @@
  * Feldarten: 'M' Wohnung zwischen zwei Nachbarn, 'G' am Giebel, 'L' mit dem Stück hinter dem Laubengangkern (Breite an der
  * Galerie), 'GL' beides. Befund: 3-Zi-Wohnungen brauchen ≈ 9–10 m Fassade und gehen nicht als L-Feld am Kern; bei 9,5–10 m
  * Tiefe praktisch nicht; 1-Zi-Wohnungen nie mit dem Kernstück (Fläche); 4-Zi-Wohnungen bietet keine Familie an.
+ *
+ * Nachmessung 14.11.2026 mit 5 Geschossen (Aufzug ohne Krankentrage – zwischen den gemessenen 4 und 6 Geschossen; BKG_LG_DEPTHS=11,12,
+ * BKG_LG_FLOORS=5, 1 264 Abschnitte): bei 11 m Tiefe 2 Zi in der Mitte erst ab 8,0 m sicher (7,5 m: 5 von 21), 1 Zi ab 4,0 m (3,5 m:
+ * 3 von 31); 3 Zi in der Mitte bei 11 und 12 m nicht verlässlich (9,0 m: 4 von 11 bzw. 3 von 5) – gestrichen. Ohne planbare Variante
+ * wechselt der Abschnitt ab 11 m auf den Spänner (building.ts).
  */
 import type { UnitType } from './typologies.js';
 
@@ -20,9 +25,9 @@ const TABLE: [number, Row][] = [
   [9.5, { Studio: { M: [5.0] }, '1-bed': { M: [7.5], G: [7.5], L: [5.0], GL: [5.0, 6.75] }, '2-bed': { GL: [7.75] } }],
   [10, { Studio: { M: [4.75] }, '1-bed': { M: [7.5], G: [7.5], L: [4.5], GL: [4.75, 5.5] }, '2-bed': { G: [10.0], GL: [7.75] } }],
   [10.5, { Studio: { M: [4.0] }, '1-bed': { M: [7.5], G: [7.0], L: [4.5], GL: [4.5, 4.75] }, '2-bed': { M: [9.25], G: [9.25], GL: [7.75] } }],
-  [11, { Studio: { M: [3.75, 5.0] }, '1-bed': { M: [7.5], G: [7.5], L: [5.25, 5.5], GL: [4.5, 4.75] }, '2-bed': { M: [9.25], G: [9.0], GL: [6.75] } }],
+  [11, { Studio: { M: [4.0, 5.0] }, '1-bed': { M: [8.0], G: [7.5], L: [5.25, 5.5], GL: [4.5, 4.75] }, '2-bed': { G: [9.0], GL: [6.75] } }],
   [11.5, { Studio: { M: [3.5, 5.0] }, '1-bed': { M: [7.5], G: [7.5], L: [5.0, 5.0], GL: [4.5, 4.75] }, '2-bed': { M: [9.0], G: [8.25, 9.25], GL: [6.0] } }],
-  [12, { Studio: { M: [4.25, 4.5] }, '1-bed': { M: [7.5], G: [7.5], GL: [4.5, 5.25] }, '2-bed': { M: [9.25], G: [8.25], GL: [5.75] } }],
+  [12, { Studio: { M: [4.25, 4.5] }, '1-bed': { M: [7.5], G: [7.5], GL: [4.5, 5.25] }, '2-bed': { G: [8.25], GL: [5.75] } }],
 ];
 /** Anzeige der Spanne: obere Grenze, wenn keine Höchstbreite gemessen ist */
 const SHOW_MAX: Record<UnitType, number> = { Studio: 6, '1-bed': 9.5, '2-bed': 12, '3-bed': 0, '4-bed': 0 };
@@ -32,6 +37,14 @@ function cell(type: UnitType, pos: LgPos, buildingDepth: number): Cell | null {
   let bd = Infinity;
   for (const [d, r] of TABLE) if (Math.abs(d - buildingDepth) < bd - 1e-9) { bd = Math.abs(d - buildingDepth); row = r; }
   return row[type]?.[pos] ?? null;
+}
+
+/**
+ * Trägt die Gebäudetiefe ein Feld mit dem Stück hinter dem Laubengangkern ohne Giebel ('L')? Bei 12 m nicht (Messung): ein
+ * Laubengang-Abschnitt ohne Giebel hat dort keine planbare Kernlage.
+ */
+export function lgCoreFieldOk(buildingDepth: number): boolean {
+  return (['Studio', '1-bed', '2-bed', '3-bed', '4-bed'] as UnitType[]).some((t) => cell(t, 'L', buildingDepth) !== null);
 }
 
 /** Mindestbreite (m, an der Galerie) eines Laubengang-Felds; null = an dieser Stelle nicht planbar */

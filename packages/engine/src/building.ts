@@ -13,11 +13,15 @@ import {
   rankVariants,
   emptyCounter,
   estimateFloorNia,
+  FAMILIES,
+  familyFits,
   familyNia,
   feasibleFamilies,
   getFamily,
   getVariant,
+  isLaubengangId,
   targetShares,
+  THROUGH_MIN_DEPTH,
   UNIT_SIZES,
   type UnitCounter,
   type UnitType,
@@ -75,7 +79,7 @@ export interface BuildingSpec {
  * living rooms and the small unit in front of the core. Score per side: north component of the facade normal
  * + 0.5 if it faces the courtyard. Northern hemisphere assumed (no latitude in the engine).
  */
-export function chooseCoreSide(centerline: V[], buildingPoints: V[], rotationDeg = 0, courtyardHint?: V): boolean {
+export function chooseCoreSide(centerline: V[], buildingPoints: V[], rotationDeg = 0, courtyardHint?: V, opts: { gallery?: boolean } = {}): boolean {
   // longest segment defines the block orientation
   let dir: V = { x: 1, y: 0 };
   let mid: V = centerline[0] ?? { x: 0, y: 0 };
@@ -100,12 +104,16 @@ export function chooseCoreSide(centerline: V[], buildingPoints: V[], rotationDeg
     courtLeft = area > 0 ? 1 : -1;
     // geschlossener Blockrand (Nutzer 14.11.2026, Lärm): die Außenseite liegt an der Straße – Kern und Schlafräume zum
     // ruhigen Hof, Wohnräume zur Straße; der Hof wiegt dann schwerer als die Nordlage
-    if (isClosed(buildingPoints)) courtW = 1.5;
+    if (isClosed(buildingPoints) || opts.gallery) courtW = 1.5;
   } else if (courtyardHint) {
     const h = sub(courtyardHint, mid);
     const side = leftLocal.x * h.x + leftLocal.y * h.y;
     if (Math.abs(side) > 1e-6) courtLeft = side > 0 ? 1 : -1;
   }
+  // Laubengang (A-08, Nutzer 14.11.2026): die Galerie liegt zur Nord- bzw. Lärmseite – im Blockrand und Winkel zur Straße,
+  // damit Wohnen und Schlafen ruhig zum Hof liegen (keine Schlafraumfenster zur Galerie, C-H7); am freien Riegel zur
+  // Nordseite und weg vom Grundstücksinneren
+  if (opts.gallery) courtLeft = -courtLeft;
   const scoreLeft = leftWorld.y + courtW * (courtLeft > 0 ? 1 : 0);
   const scoreRight = -leftWorld.y + courtW * (courtLeft < 0 ? 1 : 0);
   return scoreLeft > scoreRight + 1e-9; // true → core on the left (+y) facade = flipped
@@ -154,7 +162,9 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
     let units = getVariant(bs.typologyId, '1').units;
     const floorFunctionIds = adjustFloorFunctions(bs.floorFunctionIds, floors);
     let altPick: (() => { typologyId: string; variantId: string; units: UnitType[] }) | null = null;
-    const flipped = bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined);
+    let lgAltPick: (() => { typologyId: string; variantId: string; units: UnitType[] } | null) | null = null;
+    let spAlt: (() => { pick: { typologyId: string; variantId: string; units: UnitType[] }; flip: boolean }) | null = null;
+    let flipped = bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined, { gallery: isLaubengangId(bs.typologyId) });
     if (bs.typologyId !== GENERIC_ID && fam) {
       if (bs.variantId) {
         const v = getVariant(bs.typologyId, bs.variantId);
@@ -184,21 +194,25 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
         const otherCorner = bs.corner
           ? CORNER_IDS.filter((id) => id !== v.typologyId && getFamily(id)).flatMap((id) => rankVariants(id, avail, floors - 1, counter, shares, { length, width: spec.width, cfg: spec.cfg }))
           : [];
-        // Laubengang: alle Varianten aller Laubengang-Familien, die zur Abschnittslänge passen (wenige, die Ampel je Feld
-        // entscheidet – die Mix-Reihung allein wählt sonst 3-Zi-Wohnungen, die an der Galerie nicht planbar sind)
+        // Laubengang: alle Varianten aller Laubengang-Familien (die Ampel je Feld entscheidet – die Mix-Reihung allein wählt sonst
+        // 3-Zi-Wohnungen, die an der Galerie nicht planbar sind), auch außerhalb der gemessenen Abschnittslänge: ein 30-m-Riegel bei
+        // 11 m Tiefe ist mitunter nur mit drei Wohnungen planbar, LG3 ist aber auf 19–28 m gemessen
         const lgCtx = { width: spec.width, length, startGable: bs.startGable, endGable: bs.endGable, corner: false, laubengang: true };
         const otherLg = fam.laubengang
-          ? feasibleFamilies(lgCtx).filter((f) => f.id !== v.typologyId).flatMap((f) => rankVariants(f.id, familyNia(f, lgCtx, spec.cfg), floors - 1, counter, shares, { length, width: spec.width, cfg: spec.cfg }))
+          ? FAMILIES.filter((f) => f.laubengang && f.id !== v.typologyId)
+              // gemessene Abschnittslänge zuerst, die übrigen erst danach
+              .sort((a, b) => Number(!familyFits(a, lgCtx)) - Number(!familyFits(b, lgCtx))).flatMap((f) => rankVariants(f.id, familyNia(f, lgCtx, spec.cfg), floors - 1, counter, shares, { length, width: spec.width, cfg: spec.cfg }))
           : [];
-        const candidates = [v, ...ranked.filter((c) => c.variantId !== v.variantId), ...otherCorner, ...otherLg].slice(0, bs.corner || fam.laubengang ? 80 : 12);
-        const choose = (noL4Skew: boolean) => {
+        const candidates = [v, ...ranked.filter((c) => c.variantId !== v.variantId), ...otherCorner, ...otherLg].slice(0, fam.laubengang ? 120 : bs.corner ? 80 : 12);
+        const choose = (noL4Skew: boolean, list = candidates, flip = flipped, skip?: (c: (typeof candidates)[number]) => boolean) => {
         let pick = v;
         let pickBad = Infinity;
-        for (const c of candidates) {
+        for (const c of list) {
+          if (skip?.(c)) continue;
           const trial = planBlock({
             centerline, width: spec.width, typologyId: c.typologyId, variantId: c.variantId, units: c.units, numberOfFloors: floors,
             firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
-            blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered, noL4Skew,
+            blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped: flip, covered: bs.covered, noL4Skew,
           });
           // übergroße oder zu kleine Wohnungen (z. B. am Eckkern) zählen wie nicht planbare Felder
           // Wohnungen ohne Kernkontakt (z. B. vier Wohnungen in einer zu kurzen Ecke) zählen ebenso
@@ -215,10 +229,37 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
           }
           if (bad === 0) break;
         }
-        return pick;
+        return { pick, bad: pickBad };
         };
-        const pick = choose(false);
-        altPick = bs.corner ? () => choose(true) : null;
+        let { pick, bad } = choose(false);
+        // Laubengang nur, wo die Galerie planbare Felder trägt (Nutzer 14.11.2026): hat keine Laubengang-Variante nur planbare
+        // Felder (z. B. 12 m Tiefe ohne Giebel – das Kernstück hinter dem Laubengangkern ist dort nicht planbar), wechselt der
+        // Abschnitt ab 11 m Tiefe auf den Spänner, wenn dieser regelkonform teilt; Kern dann wie beim Spänner zur Hofseite
+        if (fam.laubengang && bad > 0 && bs.isFlipped == null && spec.width >= THROUGH_MIN_DEPTH - 1e-6) {
+          const spCtx = { ...lgCtx, laubengang: false };
+          const spList = feasibleFamilies(spCtx).flatMap((f) => rankVariants(f.id, familyNia(f, spCtx, spec.cfg), floors - 1, counter, shares, { length, width: spec.width, cfg: spec.cfg })).slice(0, 24);
+          const spFlip = chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined);
+          const sp = spList.length ? choose(false, spList, spFlip) : null;
+          if (sp && sp.bad === 0) {
+            // die beste Laubengang-Variante bleibt Ersatzteilung (Rückfall des Servers, falls der Spänner keinen Grundriss bekommt)
+            const lgPick = pick;
+            const lgFlip = flipped;
+            spAlt = () => ({ pick: lgPick, flip: lgFlip });
+            pick = sp.pick;
+            bad = 0;
+            flipped = spFlip;
+          }
+        }
+        altPick = bs.corner ? () => choose(true).pick : null;
+        // Laubengang: Ersatzteilung mit einer anderen planbaren Wohnungsfolge an derselben Galerie (Rückfallebene des Servers,
+        // wenn der Generator die erste Teilung nicht plant – z. B. je nach Himmelsrichtung andere Muster)
+        if (isLaubengangId(pick.typologyId)) {
+          const first = pick.units.join(',');
+          lgAltPick = () => {
+            const r = choose(false, candidates.filter((c) => isLaubengangId(c.typologyId)), flipped, (c) => c.units.join(',') === first);
+            return r.bad === 0 ? r.pick : null;
+          };
+        }
         typologyId = pick.typologyId;
         variantId = pick.variantId;
         units = pick.units;
@@ -255,6 +296,26 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
         firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
         blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered, noL4Skew: true,
       }).teilung;
+      if (alt && JSON.stringify(alt.fields) !== JSON.stringify(plan.teilung.fields)) plan.teilung.alt = alt;
+    }
+    if (spAlt && plan.teilung && !plan.teilung.alt) {
+      const { pick: a, flip } = spAlt();
+      const alt = planBlock({
+        centerline, width: spec.width, typologyId: a.typologyId, variantId: a.variantId, units: a.units, numberOfFloors: floors,
+        firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
+        blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped: flip, covered: bs.covered,
+      }).teilung;
+      if (alt) plan.teilung.alt = alt;
+    }
+    if (lgAltPick && plan.teilung?.access === 'laubengang' && !plan.teilung.alt) {
+      const a = lgAltPick();
+      const alt = a
+        ? planBlock({
+            centerline, width: spec.width, typologyId: a.typologyId, variantId: a.variantId, units: a.units, numberOfFloors: floors,
+            firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
+            blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered,
+          }).teilung
+        : null;
       if (alt && JSON.stringify(alt.fields) !== JSON.stringify(plan.teilung.fields)) plan.teilung.alt = alt;
     }
     // Eckmodule: die Typen ergeben sich aus den Feldflächen (Regel B) – der Zähler der Wohnungsverteilung folgt dem Plan
