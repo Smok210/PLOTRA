@@ -810,8 +810,12 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
   if (!frames.length) return fail('kein Arm');
   const half = wallHalfOf(P);
   const coreRects = layout.cores.map((c) => c.placement.rect);
-  const xs = [...frames.flatMap((f) => [f.rect.x0, f.rect.x1]), ...coreRects.flatMap((r) => [r.x0, r.x1])];
-  const ys = [...frames.flatMap((f) => [f.rect.y0, f.rect.y1]), ...coreRects.flatMap((r) => [r.y0, r.y1])];
+  // Laubengang: Galeriestreifen ohne die Podeste (Erschließung, nie Wohnfläche)
+  const galleryRects = layout.circulation.filter((c) => c.kind === 'GALLERY').map((c) => c.rect);
+  // Laubengang: die Kante der Galerie liegt wie die Wandachse nicht auf dem 125-mm-Raster (Umriss − 0,35 − 1,50 m) – sie ist
+  // eine Fanglinie wie Rahmen und Kerne, sonst bliebe zwischen Feld und Galerie ein Spalt (kein Eingang)
+  const xs = [...frames.flatMap((f) => [f.rect.x0, f.rect.x1]), ...coreRects.flatMap((r) => [r.x0, r.x1]), ...galleryRects.flatMap((r) => [r.x0, r.x1])];
+  const ys = [...frames.flatMap((f) => [f.rect.y0, f.rect.y1]), ...coreRects.flatMap((r) => [r.y0, r.y1]), ...galleryRects.flatMap((r) => [r.y0, r.y1])];
   const snapTo = (v: number, lines: readonly number[]): Mm => {
     let best = Math.round(v / GRID_MM) * GRID_MM;
     let dist = FIELD_SNAP_MM + 1;
@@ -885,7 +889,7 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
       x0: snapEdge(t.x0, xs, 'x', t.y0, t.y1), y0: snapEdge(t.y0, ys, 'y', t.x0, t.x1), x1: snapEdge(t.x1, xs, 'x', t.y0, t.y1), y1: snapEdge(t.y1, ys, 'y', t.x0, t.x1),
     })).filter((r) => r.x1 > r.x0 && r.y1 > r.y0);
     if (jointCore) rects = closeTileGaps(rects);
-    for (const c of coreRects) rects = rects.flatMap((r) => rectMinus(r, c));
+    for (const c of [...coreRects, ...galleryRects]) rects = rects.flatMap((r) => rectMinus(r, c));
     rects = mergeRects(rects).filter((r) => r.x1 - r.x0 >= FIELD_MIN_PIECE_MM && r.y1 - r.y0 >= FIELD_MIN_PIECE_MM);
     if (!rects.length) return fail(`Feld ${i + 1} liegt vollständig im Kern`);
     if (rects.length > 2) return fail(`Feld ${i + 1} zerfällt in ${rects.length} Rechtecke`);
@@ -923,7 +927,8 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
   const all = built.flatMap((b) => b.rects);
   if (overlapsAny(all)) return fail('Felder überlappen sich');
   const frameArea = rectsUnionArea(frames.map((f) => f.rect));
-  if (rectsUnionArea([...all, ...coreRects]) < FIELD_COVER_MIN * frameArea) return fail('Felder und Kerne decken die Platte nicht');
+  // Laubengang: der Galeriestreifen (Erschließung) gehört zur Deckung wie die Kerne
+  if (rectsUnionArea([...all, ...coreRects, ...galleryRects]) < FIELD_COVER_MIN * frameArea) return fail('Felder und Kerne decken die Platte nicht');
 
   const uOf = (b: Built): Mm => ((frames[b.fi] as ArmFrame).axis === 'x' ? b.bbox.x0 : b.bbox.y0);
   const vOf = (b: Built): Mm => ((frames[b.fi] as ArmFrame).axis === 'x' ? b.bbox.y0 : b.bbox.x0);
@@ -936,7 +941,9 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
   // liefen z. B. die einseitigen Wohnungen vor dem Kern als „Zweispänner" und die Muster für einseitige Wohnungen
   // (Drei-/Vierspänner) würden nie versucht (Messung 12.11.2026: alle Kontexte trugen 'Zweispaenner').
   const perCore = Math.round(built.length / Math.max(1, coreRects.length));
-  const fieldTypology: Typology = perCore <= 2 ? 'Zweispaenner' : perCore === 3 ? 'Dreispaenner' : 'Vierspaenner';
+  // Laubengang der Teilung: alle Wohnungen hängen an der Galerie (Muster LG-*, C-H7), nicht an einem Spänner-Podest
+  const gallerySkeleton = Object.values(sk.typologyByArm).some((t) => t === 'Laubengang');
+  const fieldTypology: Typology = gallerySkeleton ? 'Laubengang' : perCore <= 2 ? 'Zweispaenner' : perCore === 3 ? 'Dreispaenner' : 'Vierspaenner';
   const slots: Slot[] = [];
   for (let i = 0; i < built.length; i++) {
     const b = built[i] as Built;
@@ -947,9 +954,11 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
     const facadeSides = SIDES.filter((sd) => b.rects.some((r) => facadesOnRectSide(plate.facades, half, r, sd).some(windowed)));
     if (!facadeSides.length) return fail(`Feld ${i + 1} (${b.type}) ohne Fassade`);
     const opposite = (facadeSides.includes('S') && facadeSides.includes('N')) || (facadeSides.includes('W') && facadeSides.includes('E'));
-    const kind: SlotKind = b.rects.length === 2 ? 'L' : facadeSides.length >= 3 ? 'head' : facadeSides.length === 2 ? (opposite ? 'dual' : 'corner') : 'single';
-    const e = entryContact(b.rects, layout.circulation, { kind: 'LANDING', minLen: layout.entryMin });
-    if (!e || e.len < layout.entryMin) return fail(`Feld ${i + 1} (${b.type}) ohne Eingang am Podest`);
+    // Laubengang: die Wohnung liegt zwischen Galerie und Gartenfassade wie im freien Laubengang-Slot ('dual', auch mit der Kerbe
+    // hinter dem Kern und am Giebel); Eingang von der Galerie (der Galeriestreifen ist keine Fassade der Wohnung)
+    const kind: SlotKind = gallerySkeleton ? 'dual' : b.rects.length === 2 ? 'L' : facadeSides.length >= 3 ? 'head' : facadeSides.length === 2 ? (opposite ? 'dual' : 'corner') : 'single';
+    const e = entryContact(b.rects, layout.circulation, { kind: gallerySkeleton ? 'GALLERY' : 'LANDING', minLen: layout.entryMin });
+    if (!e || e.len < layout.entryMin) return fail(`Feld ${i + 1} (${b.type}) ohne Eingang am ${gallerySkeleton ? 'Laubengang' : 'Podest'}`);
     const side = sideOfSegment(b.rects[e.rectIndex] as Rect, e.seg);
     const iv = segInterval(e.seg);
     const off = side === 'S' || side === 'N' ? b.bbox.x0 : b.bbox.y0;

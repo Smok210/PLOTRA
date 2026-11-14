@@ -28,6 +28,11 @@ export interface TeilungField {
   rects: PtM[][];
   nominalAreaM2: number;
 }
+/** Laubengang (Galerie) der Teilung, gebäude-lokale Meter (Engine ab Revision 3). */
+export interface TeilungGallery {
+  id: string;
+  rect: PtM[];
+}
 /** Vom Baukörper geschriebene Teilung (gebäude-lokale Meter). */
 export interface Teilung {
   schema: 'plotra-teilung/1';
@@ -36,6 +41,10 @@ export interface Teilung {
   fields: TeilungField[];
   typologyId: string;
   variantId: string;
+  /** Erschließungsform; fehlt = Spänner */
+  access?: 'laubengang';
+  /** Laubengang: Galerie(n) an der Kernfassade – der Adapter markiert diese Längsseite als Galerie (Fassaden-Tag 'gallery') */
+  galleries?: TeilungGallery[];
 }
 
 const snap = (mm: number): number => Math.round(mm / GRID_MM) * GRID_MM;

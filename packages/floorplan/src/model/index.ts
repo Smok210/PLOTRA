@@ -963,7 +963,7 @@ export interface PrecheckResult {
 /** 'stairOutside' (RFC 018 §4.6, Nutzer 03.11.2026): offene Außentreppe am Ende eines Laubengangs (zweiter Rettungsweg). */
 /** 'stairOutside1' (RFC 024 § 6 Nr. 1, Skizze 06.11.2026): einläufige offene Außentreppe parallel vor dem Laubengang.
  *  'liftOutside' (RFC 024 § 6 Nr. 2): Aufzugsturm ohne Treppe vor dem Laubengang (Podest in der Galerie) – kein Rettungsweg. */
-export type CoreKind = 'stair2' | 'stair2+lift' | 'stair2+liftInEye' | 'stair2+liftOpposite' | 'stairQuer+lift' | 'stairLaengs+lift' | 'stairEck+lift' |'stairLaubengang' | 'stairLaubengang+liftOutside' | 'stairPunkthaus' | 'stairOutside' | 'stairOutside1' | 'liftOutside';
+export type CoreKind = 'stair2' | 'stair2+lift' | 'stair2+liftInEye' | 'stair2+liftOpposite' | 'stairQuer+lift' | 'stairLaengs+lift' | 'stairEck+lift' |'stairLaubengang' | 'stairLaubengang+liftOutside' | 'stairLaubengang+lift' | 'stairPunkthaus' | 'stairOutside' | 'stairOutside1' | 'liftOutside';
 
 /** Parametric core building block (dimensions from profile). Local core frame: origin bottom-left, facade side = S. */
 export interface CoreBaustein {

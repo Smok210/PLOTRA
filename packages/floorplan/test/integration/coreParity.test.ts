@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 // @ts-ignore – Workspace-Paket ohne Typ-Abhängigkeit in diesem Paket
-import { sharedCoreDepth } from '@plotra/engine';
+import { sharedCoreDepth, sharedGalleryDepth } from '@plotra/engine';
 import { initData } from '@/host';
 import { profileView, resolveProfile } from '@/rules';
 import { buildCoreBaustein } from '@/gen/floor/coreBaustein';
@@ -21,9 +21,17 @@ describe('Kern-Vertrag Engine ↔ Generator', () => {
         const l = buildCoreBaustein('stairLaengs+lift' as any, P, b, 'standard' as any);
         expect(sharedCoreDepth('quer', h / 1000, stretcher)).toBeCloseTo((q.d - 150) / 1000, 6);
         expect(sharedCoreDepth('laengs', h / 1000, stretcher)).toBeCloseTo((l.d - 150) / 1000, 6);
+        // Laubengangkern: Podest = Galeriestreifen, gleiche Breite wie der Querkern
+        const g = buildCoreBaustein('stairLaubengang+lift' as any, P, b, 'standard' as any);
+        expect(sharedCoreDepth('laubengang', h / 1000, stretcher)).toBeCloseTo((g.d - 150) / 1000, 6);
+        expect(g.w).toBe(q.w);
       });
     }
   }
+  it('Laubengang: Galerie 1,50 m ab Wandachse = Generator design.gallery', () => {
+    expect(sharedGalleryDepth()).toBeCloseTo(1.35, 6);
+    expect(buildCoreBaustein('stairLaubengang+lift' as any, P, { storeys: 4, storeyHeight: 3000, slabThickness: 250 } as any, 'standard' as any).landing.y1).toBe(1500);
+  });
   it('3,0 m ohne Krankentrage: Querkern 5,5 m ab Wandachse (Nutzer-Skizze Vierspänner)', () => {
     expect(sharedCoreDepth('quer', 3, false)).toBeCloseTo(5.35, 6);
   });
