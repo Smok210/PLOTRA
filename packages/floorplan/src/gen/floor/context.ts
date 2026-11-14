@@ -343,7 +343,12 @@ export function buildSlotContexts(part: SlotPartition, sk: Skeleton, sp: ShaftPl
     const lenOf = (l: BoundaryLabel) => l.interval.hi - l.interval.lo;
     const bestL = [...facs].sort((a, b) => val(b) - val(a) || tieRank(a) - tieRank(b) || lenOf(b) - lenOf(a) || cmpStr(a.id, b.id))[0];
     if (bestL) for (const l of facs) if (l.facadeId === bestL.facadeId && l.side === bestL.side) l.best = true;
-    const daySide: BoxSide = bestL?.side ?? opposite(slot.entry.side);
+    // Lärm (Nutzer 14.11.2026): liegt eine Seite an der lauten Straße und eine andere ruhig, gehen die Wohnräume zur
+    // Straße und die Schlafräume zur ruhigen Seite – vor der Besonnung
+    const tagged = (l: BoundaryLabel, t: string) => (l.tags ?? []).includes(t as never);
+    const noisyL = [...facs].filter((l) => tagged(l, 'noisy')).sort((a, b) => lenOf(b) - lenOf(a) || cmpStr(a.id, b.id))[0];
+    const quietOther = !!noisyL && facs.some((l) => tagged(l, 'quiet') && l.side !== noisyL.side);
+    const daySide: BoxSide = quietOther && noisyL!.side ? noisyL!.side : bestL?.side ?? opposite(slot.entry.side);
     // night side: quiet, not noisy/gallery, east preferred (A-10), never the day side if another facade exists
     const nightScore = (l: BoundaryLabel) => {
       const tags = l.tags ?? [];

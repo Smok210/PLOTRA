@@ -24,6 +24,7 @@
  * TODO(architektur-generator §4.12 Nr. 2): simulated annealing over Polish expressions instead of the bounded
  * enumeration; L-shaped rooms other than the Diele.
  */
+import { NOISY_NIGHT, NOISY_SCHLAFEN } from './noise';
 import type {
   BoxSide, CertifiedInstance, CostTerms, D4, DoorIntent, GTreeNode, GenBudget, GuillotineTree, CutVar, KitchenMode, LibraryCertification,
   ProfileView, ProjectOptions, Rect, Rejection, RoomRect, RoomType, SlotContext, Transform2, UnitDerivation,
@@ -225,6 +226,7 @@ function sharedWithDepth(a: readonly Rect[], b: readonly Rect[], depth: number):
   }
   return m;
 }
+
 
 interface Line { side: BoxSide; c: number; lo: number; hi: number; gallery: boolean; noisy: boolean; /** north sector (rules.json orientation.northSector, outward azimuth 315°–45°) */ north: boolean; /** facade tag noWindows (Brandwand): no open side of a loggia (RFC 017) */ noWin: boolean }
 
@@ -1006,7 +1008,9 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
       const need = wNeed + 2 * Math.max(params.pier, CORNER_MIN) + (nWin - 1) * params.pier + 250;
       if (fac < need) return { ruleId: 'LBO-FENSTER', message_de: `${r.tag}: Fassade ${fmtM(fac)} < Fensterbedarf ${fmtM(need)}` };
       if (r.living && n.facLen - n.facNoGallery >= n.facLen) return { ruleId: 'LBO-FENSTER', message_de: `${r.tag}: Wohnen nur zur Galerie` };
-      if (r.night && n.noisy) add('acoustic', 0.15);
+      // Lärmseite (Nutzer 14.11.2026): Schlafen gehört zur ruhigen Seite, Zimmer möglichst auch (vorher 0,15 – zu schwach,
+      // in Leipziger 1 lagen 20 von 37 Schlafräumen zur Straße)
+      if (r.night && n.noisy) add('acoustic', r.type === 'SCHLAFEN' ? NOISY_SCHLAFEN : NOISY_NIGHT);
       if (r.living && n.facDay <= 0) add('orient', 0.4);
       // daylight depth
       const depth = Math.min(...ps.map((q) => Math.min(q.x1 - q.x0, q.y1 - q.y0)));

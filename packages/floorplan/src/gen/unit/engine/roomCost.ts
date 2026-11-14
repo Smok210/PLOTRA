@@ -1,3 +1,4 @@
+import { NOISY_NIGHT, NOISY_SCHLAFEN } from '../noise';
 import type { BoxSide, ContactGroup, CostTerms, ProfileView, Rect, Rejection, RoomType, RuleId, SlotContext } from '@/model';
 import { fmtM, fmtM2, rejection, roundScore, roomHardCap, roomHardPctDe } from '@/core';
 import type { Mm } from '@/model';
@@ -280,7 +281,8 @@ export function roomEval(type: RoomType, r: Rect, f: FCtx, params: UnitParams, o
   if (night) {
     let ac = 0;
     for (const l of f.acoustic) ac += (contactLen(r, l) / 1000) * 0.05 * l.acoustic;
-    for (const l of f.facades) if (l.tags.includes('noisy') && contactLen(r, l) > 0) ac += 0.15;
+    // Lärmseite (Nutzer 14.11.2026), gleiche Gewichte wie die Zonen-Suche
+    if (f.facades.some((l) => l.tags.includes('noisy') && contactLen(r, l) > 0)) ac += type === 'SCHLAFEN' ? NOISY_SCHLAFEN : NOISY_NIGHT;
     if (ac > 0) terms['acoustic'] = ac;
   }
   if (rp.daylight === 'preferred' && !rp.habitable && facAll <= 0) terms['kitchenLight'] = 0.15;

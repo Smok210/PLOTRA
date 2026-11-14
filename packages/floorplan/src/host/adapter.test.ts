@@ -107,6 +107,21 @@ describe('blocksOfBuilding', () => {
       transformation: { rotation: 0 },
     });
     expect(bs.map((b) => b.partyEnds)).toEqual([{ start: false, end: true }, { start: true, end: false }]);
+    // offener Footprint: keine Lärmseite
+    expect(bs.every((b) => b.sideTags === undefined)).toBe(true);
+  });
+
+  it('geschlossener Blockrand: Außenseite laut (Straße), Hofseite ruhig – unabhängig von der Laufrichtung', () => {
+    const mk = (cl: { x: number; y: number }[]) => ({ centerline: cl, numberOfFloors: 5, firstFloorHeight: 4, floorHeight: 3 });
+    const ring = [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 40 }, { x: 0, y: 40 }, { x: 0, y: 0 }];
+    const bs = blocksOfBuilding({
+      footprint: { type: 'polyline', width: 13, points: ring },
+      // erster Block gegen den Uhrzeigersinn (Hof links), zweiter im Uhrzeigersinn (Hof rechts)
+      detailing: { type: 'detailed', blocks: [mk([{ x: 0, y: 0 }, { x: 40, y: 0 }]), mk([{ x: 0, y: 0 }, { x: 0, y: 40 }])] },
+      transformation: { rotation: 0 },
+    });
+    expect(bs[0]!.sideTags).toEqual({ left: ['court', 'quiet'], right: ['street', 'noisy'] });
+    expect(bs[1]!.sideTags).toEqual({ left: ['street', 'noisy'], right: ['court', 'quiet'] });
   });
 });
 

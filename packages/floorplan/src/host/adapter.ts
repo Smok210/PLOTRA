@@ -297,7 +297,7 @@ export function galleryFacadeSide(block: Pick<BlockGeometry, 'teilung'>, origin:
 
 /** Minimale Form eines Engine-Gebäudes (Building mit detailing 'detailed'), unabhängig vom Engine-Paket. */
 export interface EngineBuildingLike {
-  footprint: { type: string; width?: number };
+  footprint: { type: string; width?: number; points?: PtM[] };
   detailing: { type: string; blocks?: { centerline: PtM[]; numberOfFloors: number; firstFloorHeight: number; floorHeight: number; typologyId?: string; teilung?: Teilung }[] };
   transformation?: { rotation?: number };
 }
@@ -312,6 +312,7 @@ export function blocksOfBuilding(b: EngineBuildingLike): BlockGeometry[] {
   if (!width) return [];
   const ends = blocks.map((bl) => [bl.centerline[0]!, bl.centerline[bl.centerline.length - 1]!] as const);
   const touches = (p: PtM, self: number): boolean => ends.some((e, j) => j !== self && (len(sub(e[0], p)) <= 0.5 || len(sub(e[1], p)) <= 0.5));
+  const ring = closedRing(b.footprint);
   return blocks.map((bl, i) => ({
     centerline: bl.centerline.map((p) => ({ x: p.x, y: p.y })),
     width,
@@ -319,9 +320,40 @@ export function blocksOfBuilding(b: EngineBuildingLike): BlockGeometry[] {
     firstFloorHeight: bl.firstFloorHeight,
     floorHeight: bl.floorHeight,
     partyEnds: { start: touches(ends[i]![0], i), end: touches(ends[i]![1], i) },
+    ...(ring ? { sideTags: ringSideTags(ring, bl.centerline) } : {}),
     buildingRotationDeg: b.transformation?.rotation ?? 0,
     ...(bl.teilung ? { teilung: bl.teilung } : {}),
   }));
+}
+
+/** Geschlossener Ring der Footprint-Mittellinie (Blockrand mit Innenhof), sonst null. */
+function closedRing(fp: EngineBuildingLike['footprint']): PtM[] | null {
+  const pts = fp.type === 'polyline' ? fp.points ?? [] : [];
+  if (pts.length < 4 || len(sub(pts[0]!, pts[pts.length - 1]!)) > 0.5) return null;
+  return pts.slice(0, -1);
+}
+
+function insideRing(ring: readonly PtM[], p: PtM): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i]!, c = ring[j]!;
+    if (a.y > p.y !== c.y > p.y && p.x < ((c.x - a.x) * (p.y - a.y)) / (c.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * Lärmseite im geschlossenen Blockrand (Nutzer 14.11.2026: „alle straßenzugewandten Seiten sind lärmbelastet … Schlafräume
+ * an den straßenabgewandten Seiten, Wohnräume zur Straße“): die Außenseite ist Straße/laut, die Hofseite ruhig.
+ * Seite links/rechts der Laufrichtung des ersten Segments, geprüft mit einem Punkt knapp neben der Mittellinie.
+ */
+function ringSideTags(ring: readonly PtM[], cl: readonly PtM[]): NonNullable<BlockGeometry['sideTags']> {
+  const a = cl[0]!, c = cl[1] ?? cl[0]!;
+  const d = unit(sub(c, a));
+  const mid = { x: (a.x + c.x) / 2 - d.y * 0.2, y: (a.y + c.y) / 2 + d.x * 0.2 };
+  const street: FacadeTag[] = ['street', 'noisy'];
+  const court: FacadeTag[] = ['court', 'quiet'];
+  return insideRing(ring, mid) ? { left: court, right: street } : { left: street, right: court };
 }
 
 /**
