@@ -13,6 +13,8 @@ import {
   rankVariants,
   emptyCounter,
   estimateFloorNia,
+  familyNia,
+  feasibleFamilies,
   getFamily,
   getVariant,
   targetShares,
@@ -152,18 +154,19 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
         const length = polylineLength(centerline);
         const joint =
           bs.allowFamilyChange && !bs.corner
-            ? chooseTypologyForMix({ width: spec.width, length, startGable: bs.startGable, endGable: bs.endGable, corner: false }, spec.cfg, floors - 1, counter, shares)
+            ? chooseTypologyForMix({ width: spec.width, length, startGable: bs.startGable, endGable: bs.endGable, corner: false, laubengang: !!fam.laubengang }, spec.cfg, floors - 1, counter, shares)
             : null;
         const v =
           joint ??
-          chooseVariant(bs.typologyId, estimateFloorNia(length, spec.width, spec.cfg, fam.spans, bs.startGable, bs.endGable, bs.corner), floors - 1, counter, shares, {
+          chooseVariant(bs.typologyId, estimateFloorNia(length, spec.width, spec.cfg, fam.spans, bs.startGable, bs.endGable, bs.corner, !!fam.laubengang), floors - 1, counter, shares, {
             length,
             width: spec.width,
             cfg: spec.cfg,
           });
         // Dok. 41 Schritt 1e: die besten Varianten wirklich auslegen und die erste nehmen, deren durchgesteckte Felder in
         // der gemessenen Spanne des Grundrissgenerators liegen (sonst die mit den wenigsten Feldern außerhalb)
-        const avail = estimateFloorNia(length, spec.width, spec.cfg, (getFamily(v.typologyId) ?? fam).spans, bs.startGable, bs.endGable, bs.corner);
+        const vFam = getFamily(v.typologyId) ?? fam;
+        const avail = estimateFloorNia(length, spec.width, spec.cfg, vFam.spans, bs.startGable, bs.endGable, bs.corner, !!vFam.laubengang);
         const ranked = rankVariants(v.typologyId, avail, floors - 1, counter, shares, { length, width: spec.width, cfg: spec.cfg });
         // Eckmodule: alle Varianten prüfen (die Teilung ist zwischengespeichert; die Eckteilung entscheidet, ob eine Variante geht)
         // Eckmodule: auch die Varianten der anderen Eck-Typologie (AF3_c_corner / AF3_cm_corner werden beim Segmentieren nur abwechselnd
@@ -171,7 +174,13 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
         const otherCorner = bs.corner
           ? CORNER_IDS.filter((id) => id !== v.typologyId && getFamily(id)).flatMap((id) => rankVariants(id, avail, floors - 1, counter, shares, { length, width: spec.width, cfg: spec.cfg }))
           : [];
-        const candidates = [v, ...ranked.filter((c) => c.variantId !== v.variantId), ...otherCorner].slice(0, bs.corner ? 60 : 12);
+        // Laubengang: alle Varianten aller Laubengang-Familien, die zur Abschnittslänge passen (wenige, die Ampel je Feld
+        // entscheidet – die Mix-Reihung allein wählt sonst 3-Zi-Wohnungen, die an der Galerie nicht planbar sind)
+        const lgCtx = { width: spec.width, length, startGable: bs.startGable, endGable: bs.endGable, corner: false, laubengang: true };
+        const otherLg = fam.laubengang
+          ? feasibleFamilies(lgCtx).filter((f) => f.id !== v.typologyId).flatMap((f) => rankVariants(f.id, familyNia(f, lgCtx, spec.cfg), floors - 1, counter, shares, { length, width: spec.width, cfg: spec.cfg }))
+          : [];
+        const candidates = [v, ...ranked.filter((c) => c.variantId !== v.variantId), ...otherCorner, ...otherLg].slice(0, bs.corner || fam.laubengang ? 80 : 12);
         let pick = v;
         let pickBad = Infinity;
         for (const c of candidates) {
@@ -182,7 +191,8 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
           });
           // übergroße oder zu kleine Wohnungen (z. B. am Eckkern) zählen wie nicht planbare Felder
           // Wohnungen ohne Kernkontakt (z. B. vier Wohnungen in einer zu kurzen Ecke) zählen ebenso
-          const noAccess = trial.layout.tiles.filter((t) => t.length && coreContact(t, trial.layout.cores) < 0.99).length;
+          // Laubengang: jede Wohnung liegt an der Galerie (Eingang dort), nicht am Kern
+          const noAccess = trial.teilung?.access === 'laubengang' ? 0 : trial.layout.tiles.filter((t) => t.length && coreContact(t, trial.layout.cores) < 0.99).length;
           const floor0 = trial.units[0]?.floor;
           const offBand = trial.units.filter((u) => u.floor === floor0).filter((u) => { const r = UNIT_SIZES[u.type]; return !!r && (u.area < r.min * 0.93 || u.area > r.max * 1.07); }).length;
           const bad = (trial.teilung

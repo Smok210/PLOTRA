@@ -69,7 +69,8 @@ export interface Block {
   teilung?: Teilung;
 }
 
-export type MeshType = 'block-volume' | 'staircase' | 'commercial' | 'apartment' | 'GFA' | 'GIA' | 'NIA';
+/** 'gallery': Laubengang je Wohngeschoss (Erschließungsfläche, keine Wohnung) */
+export type MeshType = 'block-volume' | 'staircase' | 'commercial' | 'apartment' | 'gallery' | 'GFA' | 'GIA' | 'NIA';
 
 export interface MeshProperties {
   type: MeshType;
@@ -346,6 +347,12 @@ export interface GenerateOnParcelInputs {
    * garage.ts). Off = underground/courtyard parking sized by area, none for ground.
    */
   plannedParking?: boolean;
+  /**
+   * Laubengang (14.11.2026): gerade Abschnitte als Laubengang (Galerie an der Kernfassade, Wohnungen nebeneinander) bei
+   * Gebäudetiefen von 9,5 bis 12 m. Ohne Angabe nur automatisch bei 9,5 bis unter 11 m (dort gibt es sonst keine Teilung);
+   * false schaltet auch das ab.
+   */
+  laubengang?: boolean;
 }
 
 export interface V2 {

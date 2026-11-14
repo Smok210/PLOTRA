@@ -1,0 +1,77 @@
+/**
+ * Laubengang (14.11.2026): planbare Breiten der Wohnungsfelder an der Galerie nach Messung des Grundrissgenerators im vollen
+ * Lauf (packages/floorplan/test/perf/lgAtlas.test.ts mit BKG_LG_FULL=1: 3 600 Abschnitte der Familien LG2–LG6, Gebäudetiefe
+ * 9,5–12 m, 4 und 6 Geschosse). Ein Feld zählt als planbar, wenn es in ≥ 90 % der Abschnitte, in denen es beurteilbar war,
+ * in einer regelkonformen Variante lag. Höchstbreiten nur dort, wo breitere Felder nachweislich scheiterten.
+ *
+ * Feldarten: 'M' Wohnung zwischen zwei Nachbarn, 'G' am Giebel, 'L' mit dem Stück hinter dem Laubengangkern (Breite an der
+ * Galerie), 'GL' beides. Befund: 3-Zi-Wohnungen brauchen ≈ 9–10 m Fassade und gehen nicht als L-Feld am Kern; bei 9,5–10 m
+ * Tiefe praktisch nicht; 1-Zi-Wohnungen nie mit dem Kernstück (Fläche); 4-Zi-Wohnungen bietet keine Familie an.
+ */
+import type { UnitType } from './typologies.js';
+
+export type LgPos = 'M' | 'G' | 'L' | 'GL';
+
+type Cell = [number, number?];
+type Row = Partial<Record<UnitType, Partial<Record<LgPos, Cell>>>>;
+
+/** je gemessener Gebäudetiefe (m): Mindestbreite und ggf. Höchstbreite (m) */
+const TABLE: [number, Row][] = [
+  [9.5, { Studio: { M: [5.0] }, '1-bed': { M: [7.5], G: [7.5], L: [5.0], GL: [5.0, 6.75] }, '2-bed': { GL: [7.75] } }],
+  [10, { Studio: { M: [4.75] }, '1-bed': { M: [7.5], G: [7.5], L: [4.5], GL: [4.75, 5.5] }, '2-bed': { G: [10.0], GL: [7.75] } }],
+  [10.5, { Studio: { M: [4.0] }, '1-bed': { M: [7.5], G: [7.0], L: [4.5], GL: [4.5, 4.75] }, '2-bed': { M: [9.25], G: [9.25], GL: [7.75] } }],
+  [11, { Studio: { M: [3.75, 5.0] }, '1-bed': { M: [7.5], G: [7.5], L: [5.25, 5.5], GL: [4.5, 4.75] }, '2-bed': { M: [9.25], G: [9.0], GL: [6.75] } }],
+  [11.5, { Studio: { M: [3.5, 5.0] }, '1-bed': { M: [7.5], G: [7.5], L: [5.0, 5.0], GL: [4.5, 4.75] }, '2-bed': { M: [9.0], G: [8.25, 9.25], GL: [6.0] } }],
+  [12, { Studio: { M: [4.25, 4.5] }, '1-bed': { M: [7.5], G: [7.5], GL: [4.5, 5.25] }, '2-bed': { M: [9.25], G: [8.25], GL: [5.75] } }],
+];
+/** Anzeige der Spanne: obere Grenze, wenn keine Höchstbreite gemessen ist */
+const SHOW_MAX: Record<UnitType, number> = { Studio: 6, '1-bed': 9.5, '2-bed': 12, '3-bed': 0, '4-bed': 0 };
+
+function cell(type: UnitType, pos: LgPos, buildingDepth: number): Cell | null {
+  let row = TABLE[0]![1];
+  let bd = Infinity;
+  for (const [d, r] of TABLE) if (Math.abs(d - buildingDepth) < bd - 1e-9) { bd = Math.abs(d - buildingDepth); row = r; }
+  return row[type]?.[pos] ?? null;
+}
+
+/** Mindestbreite (m, an der Galerie) eines Laubengang-Felds; null = an dieser Stelle nicht planbar */
+export function lgMinWidth(type: UnitType, pos: LgPos, buildingDepth: number): number | null {
+  return cell(type, pos, buildingDepth)?.[0] ?? null;
+}
+
+/** gemessene Höchstbreite (m) oder Infinity */
+export function lgMaxWidth(type: UnitType, pos: LgPos, buildingDepth: number): number {
+  return cell(type, pos, buildingDepth)?.[1] ?? Infinity;
+}
+
+/** planbare Breitenspanne eines Laubengang-Felds (m); null = nicht planbar */
+export function lgRange(type: UnitType, pos: LgPos, buildingDepth: number): [number, number] | null {
+  const c = cell(type, pos, buildingDepth);
+  return c ? [c[0], c[1] ?? Math.max(c[0], SHOW_MAX[type])] : null;
+}
+
+/**
+ * Breiten in Grenzen verteilen: `want` (Summe = Gesamtbreite) wird so verschoben, dass jede Breite in [min, max] liegt; ein
+ * Fehlbetrag geht anteilig zulasten der Breiten mit Spielraum nach unten, ein Überschuss an die Breiten mit Spielraum nach
+ * oben. Reicht die Gesamtbreite nicht für alle Mindestbreiten, werden diese anteilig gekürzt und `short` nennt die
+ * Unterdeckung (m).
+ */
+export function fitWidths(want: number[], min: number[], max: number[] = want.map(() => Infinity)): { widths: number[]; short: number } {
+  const T = want.reduce((a, b) => a + b, 0);
+  const lo = min.map((m, i) => Math.min(m, max[i]));
+  const sumMin = lo.reduce((a, b) => a + b, 0);
+  // Mindestbreiten passen nicht: alle Mindestbreiten gleichmäßig kürzen (keine einzelne Wohnung weit darunter), Unterdeckung melden
+  if (sumMin > T + 1e-9) return { widths: lo.map((m) => (m * T) / sumMin), short: sumMin - T };
+  const w = want.map((x, i) => Math.min(Math.max(x, lo[i]), Math.max(lo[i], max[i])));
+  for (let iter = 0; iter < 20; iter++) {
+    const diff = T - w.reduce((a, b) => a + b, 0);
+    if (Math.abs(diff) < 1e-9) break;
+    const room = w.map((x, i) => (diff > 0 ? Math.max(0, max[i] - x) : Math.max(0, x - lo[i])));
+    const total = room.reduce((a, b) => a + b, 0);
+    // alle an der Höchstbreite: der Überschuss geht anteilig an alle (die Fläche darf über das Band, die Ampel meldet es)
+    if (total < 1e-9) { for (let i = 0; i < w.length; i++) w[i] += diff / w.length; break; }
+    const step = diff > 0 ? Math.min(diff, total) : Math.max(diff, -total);
+    for (let i = 0; i < w.length; i++) w[i] += (step * room[i]) / total;
+  }
+  return { widths: w, short: 0 };
+}

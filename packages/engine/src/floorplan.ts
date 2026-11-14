@@ -6,9 +6,10 @@
 import { PLAN } from './defaults.js';
 import { annotateTeilungFit, sectionRange } from './teilungCheck.js';
 import { add, dist, dot, mul, norm, perp, round, sub, type V } from './geometry.js';
-import { GENERIC_ID, UNIT_SIZES, UNIT_TYPES, type UnitType } from './typologies.js';
-import { ECK_STICH, sharedCoreDepth, sharedLandingDepth } from './coreDepth.js';
+import { GENERIC_ID, UNIT_SIZES, UNIT_TYPES, isLaubengangId, type UnitType } from './typologies.js';
+import { ECK_STICH, sharedCoreDepth, sharedGalleryDepth, sharedLandingDepth } from './coreDepth.js';
 import { cornerFieldType, divideCorner, fieldViolations, type CornerGeom, type CRect } from './cornerDivision.js';
+import { fitWidths, lgMaxWidth, lgMinWidth, lgRange, type LgPos } from './laubengang.js';
 import type { BlockPlanConfig, LineData, LineType, Mesh, MeshData, MeshProperties, MeshType } from './types.js';
 
 interface Strip {
@@ -56,7 +57,8 @@ export interface TeilungCore {
  */
 export interface TeilungFit {
   ok: boolean;
-  kind: 'dual' | 'head' | 'L' | 'Ll' | 'single' | 'corner' | 'Ecke';
+  /** 'gallery': Wohnung am Laubengang (Messung laubengang.ts) */
+  kind: 'dual' | 'head' | 'L' | 'Ll' | 'single' | 'corner' | 'Ecke' | 'gallery';
   widthM: number;
   depthM: number;
   range: [number, number] | null;
@@ -74,6 +76,12 @@ export interface TeilungField {
   /** Machbarkeit nach Messung (Ampel); fehlt = keine Messung */
   fit?: TeilungFit;
 }
+/** Laubengang (Galerie) eines Abschnitts: Erschließungsfläche an der Kernfassade, gebäude-lokale Meter */
+export interface TeilungGallery {
+  id: string;
+  /** Galerie-Rechteck (gegen den Uhrzeigersinn) von der Fassade bis an die Wohnungen; die Podeste der Kerne liegen darin */
+  rect: TeilungPt[];
+}
 export interface Teilung {
   schema: typeof TEILUNG_SCHEMA;
   /** bei jeder inhaltlichen Änderung der Teilung-Ableitung erhöhen (fließt in den Cache-Schlüssel) */
@@ -82,10 +90,17 @@ export interface Teilung {
   fields: TeilungField[];
   typologyId: string;
   variantId: string;
+  /** Erschließungsform; fehlt = Spänner (Wohnungen am Geschosspodest) */
+  access?: 'laubengang';
+  /** Laubengang: Galerie(n) an der Kernfassade (optional, Schema bleibt plotra-teilung/1) */
+  galleries?: TeilungGallery[];
 }
 export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
-/** 2 (14.11.2026): Eckteilung mit Eingängen nur am Geschosspodest und Eckkern mit Stichflur – ältere Eckteilungen planen nicht mehr */
-export const TEILUNG_REVISION = 2;
+/**
+ * 2 (14.11.2026): Eckteilung mit Eingängen nur am Geschosspodest und Eckkern mit Stichflur – ältere Eckteilungen planen nicht mehr.
+ * 3 (14.11.2026): Laubengang (access 'laubengang', galleries) als Typologie der Engine.
+ */
+export const TEILUNG_REVISION = 3;
 
 export interface PlanBlockInput {
   centerline: V[];
@@ -319,6 +334,112 @@ export function legEdge(end: number, edge: number, coreEdge: number, dir: 1 | -1
     return (coreEdge - wide) * dir >= 0 ? wide : end;
   }
   return edge;
+}
+
+/** Schmalste Wohnung am Laubengang an der Galerie (m): Wohnungstür, Diele und Bad nebeneinander */
+const LG_MIN_BAND = 3.5;
+
+/**
+ * Laubengang-Abschnitt (14.11.2026, ein gerader Strip): Galerie über die ganze Länge an der Kernfassade (y0 … gEnd), die
+ * Wohnungen nebeneinander im Streifen dahinter (gEnd … y1), jede mit Eingang von der Galerie. Der Laubengangkern (Podest =
+ * Galerie, Treppe und Aufzug dahinter bis coreEnd) steht an einer Wohnungsgrenze; das Stück hinter dem Kern gehört einer
+ * Nachbarwohnung (L-Feld wie im freien Laubengang des Generators, Hinterzone 'toLeft'/'toRight'). Wahl der Kernlage: alle
+ * Felder in der gemessenen Spanne (laubengang.ts), Rettungsweg ≤ 35 m, Kern nahe der Mitte, am liebsten eine 2-Zi-Wohnung
+ * mit dem Kernstück. Breiten nach den Flächenanteilen, auf die Mindestbreiten angehoben (fitWidths).
+ */
+function layoutGallery(st: Strip, shares: number[], types: UnitType[], y0: number, y1: number, coreW: number, gEnd: number, coreEnd: number, depth: number, startGable: boolean, endGable: boolean): BlockLayout {
+  const xa = st.startFace;
+  const xb = st.len - st.endFace;
+  const L = xb - xa;
+  const BD = y1 - gEnd;
+  const H = Math.max(0, y1 - coreEnd);
+  const intr = coreEnd - gEnd;
+  const k = shares.length;
+  const sum = shares.reduce((a, b) => a + b, 0) || 1;
+  const A = Math.max(0, L * BD - coreW * intr);
+  const area = shares.map((v) => (A * v) / sum);
+  // Rettungsweg (35 m) bis zum Kern: Weg in der Wohnung ≈ Gebäudetiefe, Rest auf der Galerie (Reserve 1,5 m)
+  const deadMax = 35 - depth - 1.5;
+  type Plan = { m: number; owner: number; widths: number[]; score: number };
+  let best: Plan | null = null;
+  // Kern vor Wohnung m (0 … k): das Stück hinter dem Kern gehört der linken (m − 1) oder rechten (m) Nachbarwohnung
+  for (let m = 0; m <= k; m++) {
+    for (const owner of [m - 1, m]) {
+      if (owner < 0 || owner >= k) continue;
+      const pos = (i: number): LgPos => {
+        const g = (i === 0 && startGable) || (i === k - 1 && endGable);
+        return i === owner ? (g ? 'GL' : 'L') : g ? 'G' : 'M';
+      };
+      const want = area.map((a, i) => (i === owner ? (a - coreW * H) / BD : a / BD));
+      let missing = 0;
+      const min = types.map((t, i) => {
+        const v = lgMinWidth(t, pos(i), depth);
+        if (v === null) missing++;
+        // auch die Untergrenze der Fläche des Typs (Kernstück der L-Wohnung abgezogen)
+        return Math.max(v ?? 0, (UNIT_SIZES[t].min - (i === owner ? coreW * H : 0)) / BD);
+      });
+      // Obergrenze aus der Fläche des Typs: sonst stuft upgradeByArea die Wohnung hoch (z. B. 2 Zi mit Kernstück → 3 Zi am Kern)
+      // und die gemessene Höchstbreite der Feldart
+      const max = types.map((t, i) => Math.max(min[i], Math.min(lgMaxWidth(t, pos(i), depth), (UNIT_SIZES[t].max - (i === owner ? coreW * H : 0)) / BD)));
+      const { widths, short } = fitWidths(want, min, max);
+      // geometrisch nie schmaler als LG_MIN_BAND an der Galerie (auch wenn die Variante nicht planbar ist): von der breitesten nehmen
+      for (let i = 0; i < k; i++) {
+        if (widths[i] >= LG_MIN_BAND) continue;
+        const j = widths.reduce((bj, x, q) => (q !== i && x > widths[bj] ? q : bj), i === 0 ? Math.min(1, k - 1) : 0);
+        if (j === i) continue;
+        widths[j] -= LG_MIN_BAND - widths[i];
+        widths[i] = LG_MIN_BAND;
+      }
+      let x = xa;
+      let cx0 = xa;
+      for (let i = 0; i < k; i++) {
+        if (i === owner) {
+          cx0 = owner === m ? x : x + widths[i];
+          x += widths[i] + coreW;
+        } else x += widths[i];
+      }
+      const dead = Math.max(cx0 - xa, xb - cx0 - coreW);
+      const cc = cx0 + coreW / 2;
+      const score = Math.abs(cc - (xa + xb) / 2) / Math.max(L, 1) + 10 * short + 20 * missing + (dead > deadMax ? 50 + dead - deadMax : 0) + (types[owner] === '1-bed' ? 0 : 0.1);
+      if (!best || score < best.score - 1e-9) best = { m, owner, widths, score };
+    }
+  }
+  const tiles: Piece[][] = shares.map(() => []);
+  const cores: Core[] = [];
+  if (!best) return { cores, tiles };
+  const push = (u: number, x0: number, x1: number, ya: number, yb: number) => {
+    if (x1 - x0 > EPS && yb - ya > EPS) tiles[u].push({ strip: st, x0, x1, y0: ya, y1: yb });
+  };
+  // Wohnungen der Reihe nach; die letzte endet am Abschnittsende (Rundung)
+  let x = xa;
+  for (let i = 0; i < k; i++) {
+    const last = i === k - 1;
+    if (i === best.owner) {
+      const bw = last ? Math.max(0, xb - x - coreW) : best.widths[i];
+      if (best.owner === best.m) {
+        cores.push({ strip: st, x0: x, x1: x + coreW, y0, y1: coreEnd });
+        push(i, x, x + coreW, coreEnd, y1);
+        push(i, x + coreW, x + coreW + bw, gEnd, y1);
+      } else {
+        push(i, x, x + bw, gEnd, y1);
+        cores.push({ strip: st, x0: x + bw, x1: x + bw + coreW, y0, y1: coreEnd });
+        push(i, x + bw, x + bw + coreW, coreEnd, y1);
+      }
+      x += bw + coreW;
+    } else {
+      const xe = last ? xb : x + best.widths[i];
+      push(i, x, xe, gEnd, y1);
+      x = xe;
+    }
+  }
+  return { cores, tiles };
+}
+
+/** Feldart eines Laubengang-Felds (Giebel, Kernstück) aus seinen Kacheln */
+function lgPosOf(ps: Piece[], startGable: boolean, endGable: boolean): LgPos {
+  const g = ps.some((q) => (startGable && Math.abs(q.x0 - q.strip.startFace) < 1e-3) || (endGable && Math.abs(q.x1 - (q.strip.len - q.strip.endFace)) < 1e-3));
+  const l = ps.length > 1;
+  return g ? (l ? 'GL' : 'G') : l ? 'L' : 'M';
 }
 
 /**
@@ -583,13 +704,13 @@ function unitWallEdges(tiles: Piece[][]): { strip: Strip; ax: number; ay: number
  * größerer Typ, dessen Obergrenze die Fläche einschließt (nur aufwärts; Felder unter dem Band bleiben, die Variantenwahl
  * meidet sie). Über dem größten Band bleibt der Typ.
  */
-export function upgradeByArea(types: readonly UnitType[], pieces: readonly Piece[][]): UnitType[] {
+export function upgradeByArea(types: readonly UnitType[], pieces: readonly Piece[][], tol = 1): UnitType[] {
   return types.map((t, i) => {
     const r = UNIT_SIZES[t];
     const ps = pieces[i];
     if (!r || !ps) return t;
     const a = ps.reduce((sum, q) => sum + (q.x1 - q.x0) * (q.y1 - q.y0), 0);
-    if (a <= r.max + 1e-6) return t;
+    if (a <= r.max * tol + 1e-6) return t;
     const larger = UNIT_TYPES.slice(UNIT_TYPES.indexOf(t) + 1).find((u) => a <= UNIT_SIZES[u].max + 1e-6);
     return larger ?? t;
   });
@@ -1384,7 +1505,11 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   const lc = (cw: number, acc: { landD?: number; stich?: number; noLegacy?: boolean; legacyOnly?: boolean }) =>
     layoutCorner(strips, shares, w, y0, y1, cw, coreD, cfg.shaftWallThickness, !!input.startGable, !!input.endGable, skew, acc);
   const eckW = coreW + ECK_STICH;
-  const corner = generic
+  // Laubengang (14.11.2026): gerade Abschnitte einer Laubengang-Familie – Galerie an der Kernfassade, Laubengangkern
+  const lg = !generic && isLaubengangId(input.typologyId) && strips.length === 1 && !!s0;
+  const gEnd = y0 + sharedGalleryDepth();
+  const lgCoreEnd = Math.min(y1 - 2, y0 + sharedCoreDepth('laubengang', input.floorHeight, stretcher));
+  const corner = generic || lg
     ? null
     : shares.length >= 4
       ? // Vier-/Fünfspänner in der Innenecke nur mit dem Eckkern (Stichflur) – mit dem Querkern bräuchte die Wohnung im zweiten Arm
@@ -1394,7 +1519,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
       ? lc(eckW, { landD, stich: ECK_STICH, noLegacy: true }) ?? lc(coreW, { landD })
       : lc(coreW, { landD, noLegacy: true }) ?? lc(eckW, { landD, stich: ECK_STICH, noLegacy: true }) ?? lc(coreW, { landD });
   // Free-standing square-ish block (point house) → inner core with a pinwheel of four units
-  const point = !generic && !corner && s0 && isPointBlock(strips.length, s0.len, w, input.startGable, input.endGable) ? layoutPoint(s0, y0, y1, coreW, coreD) : null;
+  const point = !generic && !lg && !corner && s0 && isPointBlock(strips.length, s0.len, w, input.startGable, input.endGable) ? layoutPoint(s0, y0, y1, coreW, coreD) : null;
   let unitTypes: UnitType[] = point ? [0, 1, 2, 3].map((i) => input.units[i % input.units.length]) : corner ? corner.types : input.units;
   const layStraight = (ws?: typeof widthSpan): BlockLayout => layoutBlock(strips, shares, y0, y1, coreW, coreD, cfg.shaftWallThickness, input.startGable, input.endGable, laengs, ws);
   // Verbreiterte Endwohnung nur, wenn dadurch keine Wohnung aus dem Flächenband ihres Typs fällt – sonst die Teilung
@@ -1406,7 +1531,27 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
       return !!r && (a < r.min * 0.93 || a > r.max * 1.07);
     });
   let straight: BlockLayout | null = null;
-  if (!point && !corner?.layout && s0) {
+  if (lg) {
+    const layGallery = (): BlockLayout => layoutGallery(s0, shares, unitTypes, y0, y1, coreW, gEnd, lgCoreEnd, w, !!input.startGable, !!input.endGable);
+    straight = layGallery();
+    // 1 Zi nur einseitig belichtet (Nutzer 13.11.2026): am Laubengang zählt die Galerieseite nicht als belichtete Fassade
+    // (keine Aufenthaltsraumfenster zur Galerie, C-H7) – nur ein 1-Zi-Feld an Gartenfassade und Giebel wird 2 Zi
+    const atGable = (ps: Piece[]): boolean => ps.some((q) => (input.startGable && Math.abs(q.x0 - q.strip.startFace) < 1e-3) || (input.endGable && Math.abs(q.x1 - (q.strip.len - q.strip.endFace)) < 1e-3));
+    const units1 = unitTypes.map((t, i) => (t === 'Studio' && atGable(straight!.tiles[i] ?? []) ? ('1-bed' as UnitType) : t));
+    if (units1.some((t, i) => t !== unitTypes[i])) {
+      unitTypes = units1;
+      shares.splice(0, shares.length, ...units1.map((u) => UNIT_SIZES[u].nominal));
+      straight = layGallery();
+    }
+    // Typ nach Fläche wie im geraden Abschnitt; ändert sich ein Typ, neu teilen (Mindestbreiten und Kernlage hängen am Typ)
+    // (Toleranz 7 % wie die Variantenwahl: die L-Wohnung mit dem Kernstück liegt bei 11,5 m Tiefe an der Obergrenze der 2 Zi)
+    const up = upgradeByArea(unitTypes, shrinkTiles(straight.tiles, cfg.unitSeparatingWallThickness, straight.cores, cfg.shaftWallThickness), 1.07);
+    if (up.some((t, i) => t !== unitTypes[i])) {
+      unitTypes = up;
+      shares.splice(0, shares.length, ...up.map((u) => UNIT_SIZES[u].nominal));
+      straight = layGallery();
+    }
+  } else if (!point && !corner?.layout && s0) {
     straight = layStraight(widthSpan);
     // Nutzer 13.11.2026: 1-Zimmer-Wohnungen nur einseitig belichtet – ein durchgestecktes Feld (beide Längsfassaden) oder ein
     // Feld an Längsfassade und Giebel ist mindestens eine 2-Zimmer-Wohnung (Bad in der unbelichteten Mitte am Küchenschacht,
@@ -1445,6 +1590,24 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   // Schiefer Eckknick: die Teilung für den Generator stammt aus der rektifizierten Fassung (Urbild unter host/skew.ts)
   const teilungSrc: BlockLayout = corner?.teilungLayout ? { cores: corner.teilungLayout.cores.map(fl), tiles: corner.teilungLayout.tiles.map((ts) => ts.map(fl)) } : layout;
   const teilung = generic ? null : buildTeilung(teilungSrc, unitTypes, input.typologyId, input.variantId ?? '1');
+  // Laubengang: Galerie über die ganze Abschnittslänge an der Kernfassade (Podeste der Kerne liegen darin)
+  const galleryRect = lg ? fl({ x0: s0.startFace, x1: s0.len - s0.endFace, y0, y1: gEnd }) : null;
+  if (teilung && galleryRect) {
+    teilung.access = 'laubengang';
+    teilung.galleries = [{ id: 'g0', rect: rectToBuilding(s0, galleryRect.x0, galleryRect.x1, galleryRect.y0, galleryRect.y1) }];
+    // Ampel je Feld nach der Laubengang-Messung: Breite an der Galerie gegen die planbare Spanne der Feldart
+    const r2 = (v: number): number => Math.round(v * 100) / 100;
+    raw.tiles.forEach((ps, i) => {
+      const f = teilung.fields[i];
+      if (!f) return;
+      const pos = lgPosOf(ps, !!input.startGable, !!input.endGable);
+      const band = ps.find((q) => Math.abs(q.y0 - gEnd) < 1e-6);
+      const widthM = band ? band.x1 - band.x0 : 0;
+      const min = lgMinWidth(unitTypes[i], pos, w);
+      const ok = min !== null && widthM >= min - 0.05 && widthM <= lgMaxWidth(unitTypes[i], pos, w) + 0.05;
+      f.fit = { ok, kind: 'gallery', widthM: r2(widthM), depthM: r2(y1 - gEnd), range: lgRange(unitTypes[i], pos, w) };
+    });
+  }
   if (teilung && skew && corner?.preimage) {
     const tools = skewTools(skew);
     teilung.fields = teilung.fields.map((f, i) => (corner.preimage![i] ? { ...f, rects: tools.preimage(f.rects) } : f));
@@ -1565,6 +1728,22 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
         });
       }
     });
+    // Laubengang: die Galerie als eigene Fläche je Wohngeschoss (keine Wohnung, nicht in der NIA), ohne die Podeste der Kerne
+    if (galleryRect && !commercial) {
+      const g = facadeExtend({ strip: s0, ...galleryRect });
+      const cuts = layout.cores.map((c) => [c.x0, c.x1] as const).sort((a, b) => a[0] - b[0]);
+      const gMesh: Mesh = { positions: [], indices: [] };
+      let gx = g.x0;
+      let gArea = 0;
+      for (const [c0, c1] of [...cuts, [g.x1, g.x1] as const]) {
+        if (c0 > gx + EPS) {
+          pushBox(gMesh, s0, gx, Math.min(c0, g.x1), g.y0, g.y1, z0, z1 - 0.3);
+          gArea += (Math.min(c0, g.x1) - gx) * (galleryRect.y1 - galleryRect.y0);
+        }
+        gx = Math.max(gx, c1);
+      }
+      floorMeshes.push({ properties: props({ ...base, type: 'gallery', grossInternalArea: gArea, floorIndex: f }), mesh: gMesh });
+    }
     niaTotal += floorNia;
     if (f < floors - 1) for (const st of strips) slabLines.push(stripOutline(st, w, z1));
     const gfaMesh: Mesh = { positions: [], indices: [] };

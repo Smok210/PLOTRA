@@ -16,10 +16,13 @@ export interface SegBlock {
   length: number;
 }
 
-function splitCount(r: number, generic: boolean): number | null {
-  const pref = generic ? PLAN.genericBlock : PLAN.preferredBlock;
-  const minB = generic ? 8 : PLAN.minBlockRelaxed;
-  const maxB = generic ? 14 : PLAN.maxBlock;
+/** Laubengang-Abschnitte (ein Kern je Abschnitt): bevorzugt 30 m, 17,5–40 m (Rettungsweg 35 m bei Kern in der Mitte) */
+export const LG_BLOCK = { min: 17.5, preferred: 30, max: 40 } as const;
+
+function splitCount(r: number, generic: boolean, lg = false): number | null {
+  const pref = lg ? LG_BLOCK.preferred : generic ? PLAN.genericBlock : PLAN.preferredBlock;
+  const minB = lg ? LG_BLOCK.min : generic ? 8 : PLAN.minBlockRelaxed;
+  const maxB = lg ? LG_BLOCK.max : generic ? 14 : PLAN.maxBlock;
   const kmin = Math.max(1, Math.ceil(r / maxB - 1e-9));
   const kmax = Math.floor(r / minB + 1e-9);
   if (kmax < kmin) return null;
@@ -108,8 +111,11 @@ function placeBetweenCorners(r: number, leg: number, width: number, startFirst: 
 /**
  * @param pts polyline points; for closed rings pass the ring vertices WITHOUT repeating the first point.
  */
-export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables = { start: true, end: true }): SegBlock[] | null {
+export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables = { start: true, end: true }, opts: { laubengang?: boolean } = {}): SegBlock[] | null {
   const generic = usesGeneric(width);
+  // Laubengang (14.11.2026): gerade Abschnitte als Laubengang-Familien mit eigener Abschnittslänge; Ecken bleiben Eckmodule
+  // (Spänner) bzw. generisch – Laubengang über Eck ist noch nicht umgesetzt
+  const lg = !!opts.laubengang;
   const n = pts.length;
   const sides = closed ? n : n - 1;
   if (sides < 1) return null;
@@ -183,7 +189,8 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
       straights.push([]);
       continue;
     }
-    const cnt = splitCount(r, generic);
+    // Laubengang: eigene Abschnittslängen; passt keine, die üblichen (der Abschnitt wird dann ggf. Spänner, siehe unten)
+    const cnt = (lg ? splitCount(r, generic, true) : null) ?? splitCount(r, generic);
     if (cnt === null) return null;
     straights.push(new Array<number>(cnt).fill(r / cnt));
   }
@@ -266,9 +273,10 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
   }
   for (const b of blocks) {
     if (!b.corner) {
-      b.typologyId = generic
-        ? GENERIC_ID
-        : chooseFamily({ width, length: b.length, startGable: b.startGable, endGable: b.endGable, corner: false }, cfg);
+      const ctx = { width, length: b.length, startGable: b.startGable, endGable: b.endGable, corner: false };
+      b.typologyId = generic && !lg ? GENERIC_ID : chooseFamily({ ...ctx, laubengang: lg }, cfg);
+      // Laubengang zu kurz (keine Laubengang-Familie passt): ab 11 m Tiefe der übliche Spänner
+      if (lg && b.typologyId === GENERIC_ID && !generic) b.typologyId = chooseFamily(ctx, cfg);
     }
   }
   return blocks;

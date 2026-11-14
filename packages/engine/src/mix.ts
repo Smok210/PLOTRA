@@ -51,7 +51,7 @@ function slotsOf(buildings: Building[], cfgIn: Partial<GlobalInputs> | undefined
       const fam = getFamily(bl.typologyId);
       if (!fam) return;
       const corner = bl.typologyId.endsWith('_corner');
-      const avail = estimateFloorNia(polylineLength(bl.centerline), width, cfg, fam.spans, k === 0, k === d.blocks.length - 1, corner);
+      const avail = estimateFloorNia(polylineLength(bl.centerline), width, cfg, fam.spans, k === 0, k === d.blocks.length - 1, corner, !!fam.laubengang);
       const seen = new Set<string>();
       const all = getVariants(bl.typologyId).filter((v) => {
         const key = [...v.units].sort().join(',');

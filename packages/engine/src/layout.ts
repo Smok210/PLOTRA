@@ -41,6 +41,7 @@ import {
 } from './geometry.js';
 import type { Rng } from './random.js';
 import { segmentRun, type SegBlock } from './segmentation.js';
+import { laubengangFor } from './typologies.js';
 import type { BlockPlanConfig, GenerateOnParcelInputs } from './types.js';
 
 export type Shape = 'slab' | 'L' | 'U' | 'O' | 'point';
@@ -487,7 +488,7 @@ function buildTopology(ctx: ZoneCtx, t: Topology, opts: CandidateOptions): Layou
       for (const s of r.sides) if (ctx.angles[s] < 60 || ctx.angles[s] > 120) return null;
       // courtyard
       for (let i = 0; i < n; i++) if (dist(rg[i], rg[(i + 1) % n]) < w + (ctx.gaps.courtyard ?? ctx.gaps.facing)) return null;
-      const blocks = segmentRun(rg, true, w, opts.cfg);
+      const blocks = segmentRun(rg, true, w, opts.cfg, undefined, { laubengang: laubengangFor(w, opts.inputs.laubengang) });
       if (!blocks) return null;
       const b = makeBuilding('O', [...rg, rg[0]], true, w, blocks);
       if (!buildingInside(b, ctx.zone, ctx.obstacles, ctx.clearance)) return null;
@@ -515,7 +516,7 @@ function buildTopology(ctx: ZoneCtx, t: Topology, opts: CandidateOptions): Layou
       const s = r.sides[i];
       if (dist(rg[s], rg[(s + 1) % n]) < w + (ctx.gaps.courtyard ?? ctx.gaps.facing)) return null;
     }
-    const blocks = segmentRun(pts, false, w, opts.cfg);
+    const blocks = segmentRun(pts, false, w, opts.cfg, undefined, { laubengang: laubengangFor(w, opts.inputs.laubengang) });
     if (!blocks) return null;
     const b = makeBuilding(r.shape, pts, false, w, blocks);
     if (!buildingInside(b, ctx.zone, ctx.obstacles, ctx.clearance)) return null;
