@@ -113,6 +113,9 @@ export interface CornerGeom {
   /** zusätzliche Bedingung an jedes Feld (z. B. Verträglichkeit mit der Rektifizierung schiefer Ecken); `variant` fließt in den Cache-Schlüssel */
   fieldOk?: (rects: CRect[]) => boolean;
   variant?: string;
+  /** Schiefe Ecke: Fläche (m²), die das Feld mit diesem Punkt (Außenecke des Gelenks) nach dem Zurückdrehen verliert (negativ: gewinnt) –
+   * Typ und Zielfläche gelten für die echte Fläche (Nutzer 14.11.2026: Eckwohnung in „Leipziger 1“ 86 → 74 m²) */
+  skewLoss?: { x: number; y: number; m2: number };
   /** 4-Zi-Eckmuster (EK-4Zi-L-a) erlaubt; ohne Angabe ja (rechtwinklige Ecke), bei spitzen schiefen Ecken nein */
   l4Ok?: boolean;
 }
@@ -378,7 +381,9 @@ function evaluateGroup(g: CornerGeom, cells: CRect[], mode: SearchMode): CornerF
     const stripLeg = mode === 'strip' && leg && r.f === 0 && Math.abs(r.y0 - leg.y0) < 1e-3 && Math.abs(r.x0 - leg.x0) < 1e-3;
     if (!stripLeg && Math.min(r.x1 - r.x0, r.y1 - r.y0) < MIN_PIECE - EPS) return null;
   }
-  const area = rects.reduce((s, r) => s + rectArea(r), 0);
+  const sl = g.skewLoss;
+  const hasCorner = !!sl && f0.some((c) => sl.x >= c.x0 - EPS && sl.x <= c.x1 + EPS && sl.y >= c.y0 - EPS && sl.y <= c.y1 + EPS);
+  const area = rects.reduce((s, r) => s + rectArea(r), 0) - (hasCorner ? sl!.m2 : 0);
   // letzter Ausweg (freier Durchgang, Innentiefe < 12,5 m): ein echtes 4-Zi-L-Feld bleibt wie bisher zugelassen (mit Strafe in der Auswahl), ohne Rückstufung;
   // ab 12,5 m Innentiefe plant der Generator es nicht (Messung 13.11.2026, 88 m², 9,65 × 12,80 m)
   // Nutzer 13.11.2026 (nur noch Eingänge am Podest): die frühere Ausnahme „4-Zi-L-Feld im freien Durchgang“ plant der
@@ -458,7 +463,7 @@ const cache = new Map<string, CornerField[] | null>();
  * Nennwerte `shares`. Zuerst mit dem gemessenen Bein der Arm-1-Wohnung (strict), sonst mit beliebigem Bein.
  */
 export function divideCorner(g: CornerGeom, shares: number[]): CornerField[] | null {
-  const key = [g.xa, g.xs, g.xb, g.cx0, g.cx1, g.y0, g.y1, g.fyi, g.coreY0, g.arm1, g.startGable, g.endGable, g.door, g.landD ?? -1, g.stich ?? 0, g.variant ?? '', ...shares].map((v) => (typeof v === 'number' ? v.toFixed(3) : String(v))).join('|');
+  const key = [g.xa, g.xs, g.xb, g.cx0, g.cx1, g.y0, g.y1, g.fyi, g.coreY0, g.arm1, g.startGable, g.endGable, g.door, g.landD ?? -1, g.stich ?? 0, g.variant ?? '', g.skewLoss?.m2 ?? 0, ...shares].map((v) => (typeof v === 'number' ? v.toFixed(3) : String(v))).join('|');
   if (cache.has(key)) return cache.get(key)!;
   // schiefe Ecke (rektifizierter Rahmen, `variant` gesetzt): zuerst das Streifen-Bein – das gemessene L-Bein (4,35 m) plant der
   // Generator nach dem Zurückdrehen seltener (Matrix 12.11.2026: 75 statt 74 saubere Abschnitte, Tiefe 11,5 m / 96°)
@@ -501,7 +506,7 @@ function search(g: CornerGeom, shares: number[], mode: SearchMode): CornerField[
   }
   if (!ymOpts.length) return null;
   const armT: CRect = { f: 1, x0: g.xb - D, x1: g.xb, y0: g.y1, y1: g.y1 + g.arm1 };
-  const totalArea = (g.xs - g.xa) * D + (g.xb - g.xs) * (g.fyi - g.y0) + (g.xb - g.cx1) * (g.y1 - g.fyi) + rectArea(armT);
+  const totalArea = (g.xs - g.xa) * D + (g.xb - g.xs) * (g.fyi - g.y0) + (g.xb - g.cx1) * (g.y1 - g.fyi) + rectArea(armT) - (g.skewLoss?.m2 ?? 0);
   const sumShares = shares.reduce((a, b) => a + b, 0) || 1;
   const wantSorted = shares.map((s) => (totalArea * s) / sumShares).sort((a, b) => a - b);
   let best: { cost: number; fields: CornerField[] } | null = null;

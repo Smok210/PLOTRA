@@ -1362,6 +1362,7 @@ function layoutCorner(
     if (!rects.some((r) => r.f === 0) && tools.after(tools.preimage(base.map(ptsOf)))) return { pieces: base, pre: true };
     return null;
   };
+  let skewLoss: CornerGeom['skewLoss'];
   const guard = !access.legacyOnly && xs - r0.startFace >= 2.5 && arm1 >= 2.5 && xb - xs >= coreW + 2.5 && fyi - y0 >= 3;
   if (guard) {
     if (skew) {
@@ -1371,11 +1372,19 @@ function layoutCorner(
       // zweiten Schenkel allein wird als Urbild geschrieben.
       geom.fieldOk = (rects) => !!plan(rects);
       geom.variant = `skew${skew.delta.toFixed(4)}${mirrored ? 'm' : ''}`;
+      // Das echte Gelenk ist ein Drachen mit dem Winkel der Mittellinie an der Innenecke: Fläche D²·tan(θ/2) statt D² – den Unterschied
+      // nimmt beim Zurückdrehen das Feld an der Außenecke auf. Es wird so viel größer (spitz) bzw. kleiner (stumpf) geteilt.
+      skewLoss = { x: xb, y: y0, m2: D * D * (1 - Math.tan((skew.turnDeg * Math.PI) / 360)) };
       // 4-Zi-Eckmuster nur in rechtwinkligen Ecken: schiefe Ecken planten es in der Eck-Matrix 14.11.2026 nur teilweise (92°: 3 von 8,
       // 96°: 0 von 7 – Reserve auf die Mindestmaße im Gelenk); bis dahin bleibt dort die bisherige Teilung
       geom.l4Ok = false;
     }
-    const fields = divideCorner(geom, shares);
+    // Flächenausgleich der schiefen Ecke nur, wenn die Teilung ihre Form behält (gleiche Typen, gleiche Kacheln je Feld, nur die
+    // Grenzen verschoben): andere Feldformen plante der Generator in der Eck-Matrix 14.11.2026 oft nicht (84°: 2 statt 17 von 22)
+    const plain = divideCorner(geom, shares);
+    const adj = skewLoss && plain ? divideCorner({ ...geom, skewLoss }, shares) : null;
+    const sameForm = !!adj && !!plain && adj.length === plain.length && adj.every((f, i) => f.type === plain[i]!.type && f.rects.length === plain[i]!.rects.length && f.rects.every((r, k) => r.f === plain[i]!.rects[k]!.f));
+    const fields = sameForm ? adj : plain;
     if (fields) {
       // echte Kacheln: rechts der Kernflanke um die Streckendifferenz zwischen echter und rektifizierter Fassung verschoben
       const mx = (x: number): number => (x > geom.cx1 + EPS ? x + ds : x);
