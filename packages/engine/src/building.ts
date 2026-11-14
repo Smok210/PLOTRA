@@ -92,18 +92,27 @@ export function chooseCoreSide(centerline: V[], buildingPoints: V[], rotationDeg
   const leftWorld = rotate(leftLocal, rotationDeg);
   // courtyard side: interior of a bent / closed building, else towards the hint
   let courtLeft = 0;
+  let courtW = 0.5;
   const pts = buildingPoints.length > 2 ? buildingPoints : [];
   const area = pts.length ? signedArea(pts) : 0;
   const len = polylineLength(buildingPoints);
-  if (pts.length && Math.abs(area) > 0.02 * len * len) courtLeft = area > 0 ? 1 : -1;
-  else if (courtyardHint) {
+  if (pts.length && Math.abs(area) > 0.02 * len * len) {
+    courtLeft = area > 0 ? 1 : -1;
+    // geschlossener Blockrand (Nutzer 14.11.2026, Lärm): die Außenseite liegt an der Straße – Kern und Schlafräume zum
+    // ruhigen Hof, Wohnräume zur Straße; der Hof wiegt dann schwerer als die Nordlage
+    if (isClosed(buildingPoints)) courtW = 1.5;
+  } else if (courtyardHint) {
     const h = sub(courtyardHint, mid);
     const side = leftLocal.x * h.x + leftLocal.y * h.y;
     if (Math.abs(side) > 1e-6) courtLeft = side > 0 ? 1 : -1;
   }
-  const scoreLeft = leftWorld.y + 0.5 * (courtLeft > 0 ? 1 : 0);
-  const scoreRight = -leftWorld.y + 0.5 * (courtLeft < 0 ? 1 : 0);
+  const scoreLeft = leftWorld.y + courtW * (courtLeft > 0 ? 1 : 0);
+  const scoreRight = -leftWorld.y + courtW * (courtLeft < 0 ? 1 : 0);
   return scoreLeft > scoreRight + 1e-9; // true → core on the left (+y) facade = flipped
+}
+
+function isClosed(pts: V[]): boolean {
+  return pts.length >= 4 && dist(pts[0], pts[pts.length - 1]) <= 0.5;
 }
 
 export function defaultFloorFunctions(floors: number): string[] {
@@ -144,6 +153,7 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
     let variantId = '1';
     let units = getVariant(bs.typologyId, '1').units;
     const floorFunctionIds = adjustFloorFunctions(bs.floorFunctionIds, floors);
+    let altPick: (() => { typologyId: string; variantId: string; units: UnitType[] }) | null = null;
     const flipped = bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined);
     if (bs.typologyId !== GENERIC_ID && fam) {
       if (bs.variantId) {
@@ -181,13 +191,14 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
           ? feasibleFamilies(lgCtx).filter((f) => f.id !== v.typologyId).flatMap((f) => rankVariants(f.id, familyNia(f, lgCtx, spec.cfg), floors - 1, counter, shares, { length, width: spec.width, cfg: spec.cfg }))
           : [];
         const candidates = [v, ...ranked.filter((c) => c.variantId !== v.variantId), ...otherCorner, ...otherLg].slice(0, bs.corner || fam.laubengang ? 80 : 12);
+        const choose = (noL4Skew: boolean) => {
         let pick = v;
         let pickBad = Infinity;
         for (const c of candidates) {
           const trial = planBlock({
             centerline, width: spec.width, typologyId: c.typologyId, variantId: c.variantId, units: c.units, numberOfFloors: floors,
             firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
-            blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered,
+            blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered, noL4Skew,
           });
           // übergroße oder zu kleine Wohnungen (z. B. am Eckkern) zählen wie nicht planbare Felder
           // Wohnungen ohne Kernkontakt (z. B. vier Wohnungen in einer zu kurzen Ecke) zählen ebenso
@@ -204,6 +215,10 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
           }
           if (bad === 0) break;
         }
+        return pick;
+        };
+        const pick = choose(false);
+        altPick = bs.corner ? () => choose(true) : null;
         typologyId = pick.typologyId;
         variantId = pick.variantId;
         units = pick.units;
@@ -231,6 +246,17 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
       flipped,
       covered: bs.covered,
     });
+    // schiefe Ecke mit 4-Zi-Eckmuster (Nutzer 14.11.2026): die Teilung, die ohne das Muster gewählt würde, als Ersatz – der Server
+    // rechnet sie, wenn die Ecke mit dem 4-Zi-Muster keinen Grundriss bekommt (Eck-Matrix: 88°/92° plant, 96° nicht immer)
+    if (plan.skewL4 && plan.teilung) {
+      const a = altPick ? altPick() : { typologyId, variantId, units };
+      const alt = planBlock({
+        centerline, width: spec.width, typologyId: a.typologyId, variantId: a.variantId, units: a.units, numberOfFloors: floors,
+        firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
+        blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered, noL4Skew: true,
+      }).teilung;
+      if (alt && JSON.stringify(alt.fields) !== JSON.stringify(plan.teilung.fields)) plan.teilung.alt = alt;
+    }
     // Eckmodule: die Typen ergeben sich aus den Feldflächen (Regel B) – der Zähler der Wohnungsverteilung folgt dem Plan
     if (bs.corner && plan.teilung && bs.typologyId !== GENERIC_ID && fam) {
       for (const u of units) counter[u] -= Math.max(0, floors - 1);

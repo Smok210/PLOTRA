@@ -284,6 +284,12 @@ function measureCorner(c, bIndex, raw, geom, blockIndex, depthM, shape) {
     parts.push(pr);
   }
   rec.gen = { parts };
+  // wie der Server (apps/api floorplans.ts): ohne Grundriss die Ersatzteilung der Engine (Teilung.alt) rechnen
+  if (geom.teilung?.alt && !parts.some((q) => q.shipped > 0)) {
+    const r2nd = measureCorner(c, bIndex, { ...raw, teilung: geom.teilung.alt }, { ...geom, teilung: geom.teilung.alt }, blockIndex, depthM, shape);
+    r2nd.altUsed = true;
+    return r2nd;
+  }
   return finish(rec, performance.now() - t0);
 }
 

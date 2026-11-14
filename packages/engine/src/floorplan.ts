@@ -94,13 +94,16 @@ export interface Teilung {
   access?: 'laubengang';
   /** Laubengang: Galerie(n) an der Kernfassade (optional, Schema bleibt plotra-teilung/1) */
   galleries?: TeilungGallery[];
+  /** Ersatzteilung (schiefe Ecke mit 4-Zi-Eckmuster): der Server rechnet sie, wenn diese Teilung keinen Grundriss bekommt */
+  alt?: Teilung;
 }
 export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
 /**
  * 2 (14.11.2026): Eckteilung mit Eingängen nur am Geschosspodest und Eckkern mit Stichflur – ältere Eckteilungen planen nicht mehr.
  * 3 (14.11.2026): Laubengang (access 'laubengang', galleries) als Typologie der Engine.
+ * 4 (14.11.2026): 4-Zi-Eckmuster auch in schiefen Ecken, Ersatzteilung alt.
  */
-export const TEILUNG_REVISION = 3;
+export const TEILUNG_REVISION = 4;
 
 export interface PlanBlockInput {
   centerline: V[];
@@ -123,6 +126,8 @@ export interface PlanBlockInput {
   flipped?: boolean;
   /** Sides covered by abutting building parts up to a storey count (see Block.coveredSides) */
   covered?: { side: 'x0' | 'x1' | 'y0' | 'y1'; floors: number }[];
+  /** intern: in schiefen Ecken kein 4-Zi-Eckmuster (für die Ersatzteilung Teilung.alt) */
+  noL4Skew?: boolean;
 }
 
 export interface PlanBlockResult {
@@ -142,6 +147,8 @@ export interface PlanBlockResult {
   teilung?: Teilung;
   /** Eckmodul: Anzahl der Felder, die die Teilungsregeln A–D verletzen (0 = regelkonform); sonst 0 */
   cornerViolations: number;
+  /** schiefe Ecke mit 4-Zi-L-Feld (Ersatzteilung ohne 4-Zi-Eckmuster nötig, siehe building.ts) */
+  skewL4?: boolean;
 }
 
 export function blockHeight(floors: number, firstFloorHeight: number, floorHeight: number): number {
@@ -1326,7 +1333,7 @@ function layoutCorner(
   endGable: boolean,
   skew: CornerSkew | null,
   /** Podeststreifen (Tiefe ab Kernunterkante) und Stichflur des Eckkerns – siehe CornerGeom.landD/stich */
-  access: { landD?: number; stich?: number; noLegacy?: boolean; legacyOnly?: boolean } = {},
+  access: { landD?: number; stich?: number; noLegacy?: boolean; legacyOnly?: boolean; noL4Skew?: boolean } = {},
 ): { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number; teilungLayout?: BlockLayout; preimage?: boolean[] } | null {
   if (strips.length !== 2 || shares.length < 2 || shares.length > 5) return null;
   const [s0, s1] = strips;
@@ -1371,9 +1378,10 @@ function layoutCorner(
       // zweiten Schenkel allein wird als Urbild geschrieben.
       geom.fieldOk = (rects) => !!plan(rects);
       geom.variant = `skew${skew.delta.toFixed(4)}${mirrored ? 'm' : ''}`;
-      // 4-Zi-Eckmuster nur in rechtwinkligen Ecken: schiefe Ecken planten es in der Eck-Matrix 14.11.2026 nur teilweise (92°: 3 von 8,
-      // 96°: 0 von 7 – Reserve auf die Mindestmaße im Gelenk); bis dahin bleibt dort die bisherige Teilung
-      geom.l4Ok = false;
+      // 4-Zi-Eckmuster in schiefen Ecken (Nutzer 14.11.2026, Leipziger 1: die 3-Zi im großen Eckfeld bekam eine Diele von 16 m² und
+      // einen Abstellkeil): Eck-Matrix 14.11.2026 88°/92° 12 von 12, 96° 0 von 6 – deshalb schreibt planBlock die bisherige Teilung
+      // als Ersatz (Teilung.alt), auf die der Server zurückfällt, wenn die Ecke mit dem 4-Zi-Muster keinen Grundriss bekommt
+      if (access.noL4Skew) geom.l4Ok = false;
     }
     const fields = divideCorner(geom, shares);
     if (fields) {
@@ -1508,7 +1516,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   // ohne regelkonforme Teilung die alte Teilung mit Querkern
   const landD = sharedLandingDepth();
   const lc = (cw: number, acc: { landD?: number; stich?: number; noLegacy?: boolean; legacyOnly?: boolean }) =>
-    layoutCorner(strips, shares, w, y0, y1, cw, coreD, cfg.shaftWallThickness, !!input.startGable, !!input.endGable, skew, acc);
+    layoutCorner(strips, shares, w, y0, y1, cw, coreD, cfg.shaftWallThickness, !!input.startGable, !!input.endGable, skew, { ...acc, noL4Skew: !!input.noL4Skew });
   const eckW = coreW + ECK_STICH;
   // Laubengang (14.11.2026): gerade Abschnitte einer Laubengang-Familie – Galerie an der Kernfassade, Laubengangkern
   const lg = !generic && isLaubengangId(input.typologyId) && strips.length === 1 && !!s0;
@@ -1617,6 +1625,8 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
     const tools = skewTools(skew);
     teilung.fields = teilung.fields.map((f, i) => (corner.preimage![i] ? { ...f, rects: tools.preimage(f.rects) } : f));
   }
+  // schiefe Ecke mit 4-Zi-L-Feld: building.ts legt dann die Teilung ohne 4-Zi-Eckmuster als Ersatz ab (Teilung.alt)
+  const skewL4 = !!skew && !input.noL4Skew && !!corner?.types.some((t, i) => t === '3-bed' && (corner.layout.tiles[i]?.length ?? 0) > 1);
   if (teilung) annotateTeilungFit({ teilung, centerline: input.centerline, width: w, outerWallThickness: cfg.outerWallThickness, startGable: !!input.startGable, endGable: !!input.endGable, cornerViolations: corner?.violations ?? 0 });
   const wallEdges = generic ? [] : unitWallEdges(layout.tiles);
   // Point house storeys next to a lower wing (covered sides) – their own plan (two units with free facades)
@@ -1873,6 +1883,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
     height: H,
     layout,
     cornerViolations: corner?.violations ?? 0,
+    ...(skewL4 ? { skewL4 } : {}),
     ...(teilung ? { teilung } : {}),
   };
 }

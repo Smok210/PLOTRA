@@ -97,7 +97,7 @@ const PACKAGE_VERSION = '0.1.0';
  * eingetragen werden: der Build bettet einen Hash aller gebündelten Quelldateien ein (BUILD_HASH, scripts/build.mjs),
  * der in generatorVersion einfließt. 7 = Qualitätsstufe (grade) statt Bewertungszahl im DTO, 12.11.2026. 8 = leicht schiefe Ecken (≤ 12°) rechtwinklig geplant und zurückgedreht (Trapezwohnung), 12.11.2026.
  */
-const DTO_REVISION = 10;
+const DTO_REVISION = 11;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

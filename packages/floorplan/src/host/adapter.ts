@@ -418,7 +418,11 @@ export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings)
   if (project.splitCorners !== 'all') {
     const r = rectifyBends(block);
     if (r) {
-      const rect: BlockGeometry = block.teilung ? { ...r.block, teilung: rectifyTeilung(block.teilung, block, r.bends) } : r.block;
+      const rect0: BlockGeometry = block.teilung ? { ...r.block, teilung: rectifyTeilung(block.teilung, block, r.bends) } : r.block;
+      // Lärmseite (sideTags) nicht in schiefen Ecken: mit ihr verwarf das Zurückdrehen in der Eck-Matrix 14.11.2026 alle Kandidaten
+      // dreier 84°-Ecken, die ohne sie planten
+      const { sideTags: _noise, ...rect } = rect0;
+      void _noise;
       const a = blockToGenInput(rect, project);
       if (a.ok) {
         // Profil-Eingaben mitgeben: die Regelprüfung nach dem Zurückdrehen holt ihre Schwellen aus demselben Profil wie der Generator

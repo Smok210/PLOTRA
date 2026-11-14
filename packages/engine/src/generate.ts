@@ -1372,7 +1372,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         corner: bl.centerline.length >= 3,
         numberOfFloors: bl.numberOfFloors,
         floorFunctionIds: adjustFloorFunctions(bl.floorFunctionIds, bl.numberOfFloors),
-        isFlipped: bl.isFlipped,
+        // geschlossener Blockrand: Kernseite neu wählen (Hof = ruhige Seite, chooseCoreSide) – sie ist nicht vom Nutzer gesetzt
+        isFlipped: ringClosed ? null : bl.isFlipped,
         isMirrored: bl.isMirrored,
         zOffset: bl.zOffset,
         floorsBelowLevelZero: bl.floorsBelowLevelZero,

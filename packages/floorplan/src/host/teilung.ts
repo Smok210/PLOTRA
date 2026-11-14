@@ -45,6 +45,8 @@ export interface Teilung {
   access?: 'laubengang';
   /** Laubengang: Galerie(n) an der Kernfassade – der Adapter markiert diese Längsseite als Galerie (Fassaden-Tag 'gallery') */
   galleries?: TeilungGallery[];
+  /** Ersatzteilung der Engine (schiefe Ecke mit 4-Zi-Eckmuster), wenn diese Teilung keinen Grundriss bekommt */
+  alt?: Teilung;
 }
 
 const snap = (mm: number): number => Math.round(mm / GRID_MM) * GRID_MM;

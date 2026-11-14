@@ -82,6 +82,8 @@ export interface BlockJob {
   settings?: Record<string, unknown>;
   /** Rückfall bereits versucht */
   retried?: boolean;
+  /** Ersatzteilung (Teilung.alt) schon versucht */
+  altTried?: boolean;
   /** vorläufige beste Auswahl während der Berechnung (wird beim Abschluss durch `plan` ersetzt) */
   preview?: FloorplanDTO;
 }
@@ -181,7 +183,17 @@ export class FloorplanService {
       if (b.parts.every((p) => p.plan)) {
         this.finishBlock(mod, b, buildingId, 'cached');
         // Winkel ohne Variante im Cache: Rückfall sofort aus dem Cache, sonst in die Warteschlange
-        if (this.needsSplit(b)) {
+        const alt = (b.geom?.['teilung'] as { alt?: unknown } | undefined)?.alt;
+        if (!b.plan?.variants.length && alt && !b.altTried) {
+          // Ersatzteilung der Engine (schiefe Ecke mit 4-Zi-Eckmuster ohne Grundriss): die bisherige Teilung rechnen
+          b.altTried = true;
+          b.status = 'pending';
+          delete b.plan;
+          b.geom = { ...b.geom!, teilung: alt };
+          this.plan(mod, b, settings);
+          if (b.parts.every((p) => p.plan)) this.finishBlock(mod, b, buildingId, 'cached');
+        }
+        if (b.status !== 'pending' && this.needsSplit(b)) {
           b.retried = true;
           b.status = 'pending';
           delete b.plan;
@@ -397,7 +409,16 @@ export class FloorplanService {
         }
         this.finishBlock(mod, b, job.buildingId, fresh ? 'done' : 'cached');
         if (fresh) computed++;
-        if (this.needsSplit(b)) {
+        const alt = (b.geom?.['teilung'] as { alt?: unknown } | undefined)?.alt;
+        if (!b.plan?.variants.length && alt && !b.altTried) {
+          // Ersatzteilung der Engine (schiefe Ecke mit 4-Zi-Eckmuster ohne Grundriss): die bisherige Teilung rechnen
+          b.altTried = true;
+          b.status = 'pending';
+          delete b.plan;
+          b.geom = { ...b.geom!, teilung: alt };
+          this.plan(mod, b, b.settings ?? {});
+          retry.push(b);
+        } else if (this.needsSplit(b)) {
           // Rückfall: Winkel ohne Variante → an den Ecken in gerade Arme teilen und erneut rechnen
           b.retried = true;
           b.status = 'pending';
