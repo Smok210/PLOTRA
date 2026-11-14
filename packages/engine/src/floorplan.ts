@@ -1202,7 +1202,7 @@ function layoutCorner(
   endGable: boolean,
   skew: CornerSkew | null,
   /** Podeststreifen (Tiefe ab Kernunterkante) und Stichflur des Eckkerns – siehe CornerGeom.landD/stich */
-  access: { landD?: number; stich?: number; noLegacy?: boolean } = {},
+  access: { landD?: number; stich?: number; noLegacy?: boolean; legacyOnly?: boolean } = {},
 ): { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number; teilungLayout?: BlockLayout; preimage?: boolean[] } | null {
   if (strips.length !== 2 || shares.length < 2 || shares.length > 5) return null;
   const [s0, s1] = strips;
@@ -1238,7 +1238,7 @@ function layoutCorner(
     if (!rects.some((r) => r.f === 0) && tools.after(tools.preimage(base.map(ptsOf)))) return { pieces: base, pre: true };
     return null;
   };
-  const guard = xs - r0.startFace >= 2.5 && arm1 >= 2.5 && xb - xs >= coreW + 2.5 && fyi - y0 >= 3;
+  const guard = !access.legacyOnly && xs - r0.startFace >= 2.5 && arm1 >= 2.5 && xb - xs >= coreW + 2.5 && fyi - y0 >= 3;
   if (guard) {
     if (skew) {
       // Ein Feld mit Rechteck am ersten Schenkel darf der Host nicht drehen (sonst liegt sein Stück neben dem Kern schief):
@@ -1380,12 +1380,16 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   // Querkern bräuchte sie ein Bein bis an das Podest: 4-Zi-L-Felder, die der Generator nicht plant); sonst der Querkern;
   // ohne regelkonforme Teilung die alte Teilung mit Querkern
   const landD = sharedLandingDepth();
-  const lc = (cw: number, acc: { landD?: number; stich?: number; noLegacy?: boolean }) =>
+  const lc = (cw: number, acc: { landD?: number; stich?: number; noLegacy?: boolean; legacyOnly?: boolean }) =>
     layoutCorner(strips, shares, w, y0, y1, cw, coreD, cfg.shaftWallThickness, !!input.startGable, !!input.endGable, skew, acc);
   const eckW = coreW + ECK_STICH;
   const corner = generic
     ? null
-    : shares.length >= 3
+    : shares.length >= 4
+      ? // Vier-/Fünfspänner in der Innenecke nur mit dem Eckkern (Stichflur) – mit dem Querkern bräuchte die Wohnung im zweiten Arm
+        // einen langen Zugangsflur neben dem Kern (Staging-Ring 3,0 m: Diele 14,5 m² und Abstellstreifen); sonst die alte Teilung
+        lc(eckW, { landD, stich: ECK_STICH, noLegacy: true }) ?? lc(coreW, { landD, legacyOnly: true })
+      : shares.length === 3
       ? lc(eckW, { landD, stich: ECK_STICH, noLegacy: true }) ?? lc(coreW, { landD })
       : lc(coreW, { landD, noLegacy: true }) ?? lc(eckW, { landD, stich: ECK_STICH, noLegacy: true }) ?? lc(coreW, { landD });
   // Free-standing square-ish block (point house) → inner core with a pinwheel of four units

@@ -146,7 +146,9 @@ function contact(poly, core, tol = 0.5) {
   }
   return best;
 }
-const fieldContact = (f, core) => f.rects.reduce((s, r) => s + contact(r, core), 0);
+// schiefe Ecke: das Feld im zweiten Arm ist um Δ um die Innenecke gedreht, sein Rand liegt am Stichflur-Ende des starren Kerns bis zu
+// Kernbreite · sin Δ (≈ 0,7 m) neben der Kernkante – dort fängt der Generator die Räume am Kern (Kernfang); Toleranz 0,9 m
+const fieldContact = (f, core) => f.rects.reduce((s, r) => s + contact(r, core, 0.9), 0);
 const centroid = (pts) => ({ x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length });
 
 /** hofseitiger innerer Eckpunkt (Gehrung der Innenseite) wie splitObliqueCorners */
