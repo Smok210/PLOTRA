@@ -1,0 +1,13 @@
+{
+ "Depth per side": "Głębokość dla każdej strony",
+ "Each side of the building can have its own depth, e.g. a 12 m north wing and a 14 m south wing. Corners between different depths are mitred; gallery access is possible at 9.5–12 m depth.": "Każda strona budynku może mieć własną głębokość, np. skrzydło północne 12 m i południowe 14 m. Narożniki między różnymi głębokościami są ucinane pod kątem; dostęp galeriowy jest możliwy przy głębokości 9,5–12 m.",
+ "Side {n}": "Strona {n}",
+ "Access": "Komunikacja",
+ "Automatic": "Automatycznie",
+ "Stair access": "Klatka schodowa",
+ "Reset depths": "Przywróć głębokości",
+ "N": "N",
+ "E": "E",
+ "S": "S",
+ "W": "W"
+}

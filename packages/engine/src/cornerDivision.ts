@@ -14,7 +14,8 @@ import { SECTION_ATLAS_GRID } from './sectionAtlas.js';
  *  E  tiefenbewusster Typ: ist der Flächentyp bei dieser Gebäudetiefe nicht ableitbar (Fensterplätze, Nettofläche nach
  *     Erschließung < Mindestflächen), gilt der nächstkleinere Typ, sofern die Fläche ≤ dessen Obergrenze + 10 % bleibt
  * Das Modul arbeitet in Strip-Koordinaten des ersten Strips (x längs, y quer, Innenseite bei +y). Der zweite Arm
- * (`arm1`) liegt als virtuelles Rechteck [xb − D, xb] × [y1, y1 + arm1] in demselben Rahmen (frame 1).
+ * (`arm1`) liegt als virtuelles Rechteck [xb − D, xb] × [y1, y1 + arm1] in demselben Rahmen (frame 1); D ist seine Innentiefe
+ * (`armD`, bei Schenkeln verschiedener Tiefe), sonst die des ersten Arms.
  */
 export const MIN_PIECE = 3.5;
 export const FACADE_MIN_SMALL = 4;
@@ -96,6 +97,11 @@ export interface CornerGeom {
   coreY0: number;
   /** Länge des zweiten Arms (quer zum ersten) */
   arm1: number;
+  /**
+   * Innentiefe des zweiten Arms, wenn er anders tief ist als der erste (Tiefe je Schenkel, Nutzer 14.11.2026). Der Arm liegt dann
+   * als [xb − armD, xb] × [y1, y1 + arm1] im Rahmen 0; das Eckquadrat (xs … xb) ist entsprechend lang. Ohne Angabe: y1 − y0.
+   */
+  armD?: number;
   startGable: boolean;
   endGable: boolean;
   door: number;
@@ -458,7 +464,7 @@ const cache = new Map<string, CornerField[] | null>();
  * Nennwerte `shares`. Zuerst mit dem gemessenen Bein der Arm-1-Wohnung (strict), sonst mit beliebigem Bein.
  */
 export function divideCorner(g: CornerGeom, shares: number[]): CornerField[] | null {
-  const key = [g.xa, g.xs, g.xb, g.cx0, g.cx1, g.y0, g.y1, g.fyi, g.coreY0, g.arm1, g.startGable, g.endGable, g.door, g.landD ?? -1, g.stich ?? 0, g.variant ?? '', g.l4Ok === false ? 'no4' : '', ...shares].map((v) => (typeof v === 'number' ? v.toFixed(3) : String(v))).join('|');
+  const key = [g.xa, g.xs, g.xb, g.cx0, g.cx1, g.y0, g.y1, g.fyi, g.coreY0, g.arm1, g.armD ?? -1, g.startGable, g.endGable, g.door, g.landD ?? -1, g.stich ?? 0, g.variant ?? '', g.l4Ok === false ? 'no4' : '', ...shares].map((v) => (typeof v === 'number' ? v.toFixed(3) : String(v))).join('|');
   if (cache.has(key)) return cache.get(key)!;
   // schiefe Ecke (rektifizierter Rahmen, `variant` gesetzt): zuerst das Streifen-Bein – das gemessene L-Bein (4,35 m) plant der
   // Generator nach dem Zurückdrehen seltener (Matrix 12.11.2026: 75 statt 74 saubere Abschnitte, Tiefe 11,5 m / 96°)
@@ -472,6 +478,7 @@ export function divideCorner(g: CornerGeom, shares: number[]): CornerField[] | n
 function search(g: CornerGeom, shares: number[], mode: SearchMode): CornerField[] | null {
   const N = shares.length;
   const D = g.y1 - g.y0;
+  const DA = g.armD ?? D;
   const r3 = (v: number): number => Math.round(v * 1000) / 1000;
   // Schnittkandidaten x: im Band vor dem Kern (nur Unterreihe), an der Kernkante und rechts davon (beide Reihen)
   const cands = new Set<number>();
@@ -500,7 +507,7 @@ function search(g: CornerGeom, shares: number[], mode: SearchMode): CornerField[
     if (ym - g.fyi >= 0.5 && (mode === 'strip' || g.y1 - ym >= MIN_PIECE - EPS)) ymOpts.push(r3(ym));
   }
   if (!ymOpts.length) return null;
-  const armT: CRect = { f: 1, x0: g.xb - D, x1: g.xb, y0: g.y1, y1: g.y1 + g.arm1 };
+  const armT: CRect = { f: 1, x0: g.xb - DA, x1: g.xb, y0: g.y1, y1: g.y1 + g.arm1 };
   const totalArea = (g.xs - g.xa) * D + (g.xb - g.xs) * (g.fyi - g.y0) + (g.xb - g.cx1) * (g.y1 - g.fyi) + rectArea(armT);
   const sumShares = shares.reduce((a, b) => a + b, 0) || 1;
   const wantSorted = shares.map((s) => (totalArea * s) / sumShares).sort((a, b) => a - b);

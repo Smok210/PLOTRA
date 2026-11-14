@@ -1,0 +1,13 @@
+{
+ "Depth per side": "Djup per sida",
+ "Each side of the building can have its own depth, e.g. a 12 m north wing and a 14 m south wing. Corners between different depths are mitred; gallery access is possible at 9.5–12 m depth.": "Varje sida av byggnaden kan ha ett eget djup, t.ex. en 12 m djup norrflygel och en 14 m djup söderflygel. Hörn mellan olika djup utförs i geringsvinkel; loftgång är möjlig vid 9,5–12 m djup.",
+ "Side {n}": "Sida {n}",
+ "Access": "Kommunikation",
+ "Automatic": "Automatiskt",
+ "Stair access": "Trapphus",
+ "Reset depths": "Återställ djup",
+ "N": "N",
+ "E": "Ö",
+ "S": "S",
+ "W": "V"
+}

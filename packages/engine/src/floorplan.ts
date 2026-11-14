@@ -16,6 +16,8 @@ interface Strip {
   origin: V;
   dir: V;
   len: number;
+  /** Gebäudetiefe dieses Strips (Tiefe je Schenkel, Nutzer 14.11.2026); y läuft von −w/2 bis w/2 */
+  w: number;
   /** wall/offset at x=0 and x=len */
   startFace: number;
   endFace: number;
@@ -107,7 +109,10 @@ export const TEILUNG_REVISION = 4;
 
 export interface PlanBlockInput {
   centerline: V[];
+  /** Gebäudetiefe (m); bei Tiefe je Schenkel die des ersten Segments */
   width: number;
+  /** Tiefe je Mittellinien-Segment (Tiefe je Schenkel); fehlt = `width` überall */
+  widths?: number[];
   typologyId: string;
   /** Provenienz der Teilung (Family-Variante); Standard '1' */
   variantId?: string;
@@ -156,20 +161,32 @@ export function blockHeight(floors: number, firstFloorHeight: number, floorHeigh
   return firstFloorHeight + (floors - 1) * floorHeight;
 }
 
-function buildStrips(cl: V[], w: number, cfg: BlockPlanConfig, startGable: boolean, endGable: boolean): Strip[] {
+/** Tiefe je Mittellinien-Segment: eine Zahl gilt für alle Segmente, fehlende Einträge erben die letzte Tiefe */
+export function segmentDepths(ws: number | readonly number[], segments: number): number[] {
+  const list = typeof ws === 'number' ? [ws] : ws.length ? ws : [13];
+  return Array.from({ length: Math.max(0, segments) }, (_, i) => list[Math.min(i, list.length - 1)]);
+}
+
+function buildStrips(cl: V[], ws: number | readonly number[], cfg: BlockPlanConfig, startGable: boolean, endGable: boolean): Strip[] {
   const t = cfg.outerWallThickness;
   const half = cfg.coreSeparatingWallThickness / 2;
   const strips: Strip[] = [];
   const m = cl.length - 1;
+  const depth = segmentDepths(ws, m);
   // per inner vertex j (1…m−1): signed turn → reach of the corner along both arms (w/2 / |sin θ|) and the cut slope.
   // Corners flatter than 30° / sharper than 150° keep the square cut (cot θ would explode).
+  // Tiefe je Schenkel: der Strip vor dem Knick reicht um die halbe Tiefe des FOLGENDEN Schenkels über den Knick (bis an dessen
+  // Außenfassade), der Strip danach beginnt um die halbe Tiefe des VORIGEN hinter dem Knick (an dessen Innenfassade) – die Ecke
+  // bleibt eine saubere Gehrung ohne Versatz
   const joint = (j: number) => {
     const d0 = norm(sub(cl[j], cl[j - 1]));
     const d1 = norm(sub(cl[j + 1], cl[j]));
     const sn = d0.x * d1.y - d0.y * d1.x;
     const cs = dot(d0, d1);
-    if (Math.abs(sn) < 0.5) return { reach: w / 2, kEnd: 0, kStart: 0 };
-    return { reach: w / 2 / Math.abs(sn), kEnd: cs / sn, kStart: -cs / sn };
+    const wIn = depth[j - 1];
+    const wOut = depth[j];
+    if (Math.abs(sn) < 0.5) return { reachEnd: wOut / 2, reachStart: wIn / 2, kEnd: 0, kStart: 0 };
+    return { reachEnd: wOut / 2 / Math.abs(sn), reachStart: wIn / 2 / Math.abs(sn), kEnd: cs / sn, kStart: -cs / sn };
   };
   for (let i = 0; i < m; i++) {
     const a = cl[i];
@@ -179,14 +196,15 @@ function buildStrips(cl: V[], w: number, cfg: BlockPlanConfig, startGable: boole
     const dir = norm(sub(b, a));
     const jStart = i > 0 ? joint(i) : null;
     const jEnd = i < m - 1 ? joint(i + 1) : null;
-    const startOff = jStart ? jStart.reach : 0;
-    const endExt = jEnd ? jEnd.reach : 0;
+    const startOff = jStart ? jStart.reachStart : 0;
+    const endExt = jEnd ? jEnd.reachEnd : 0;
     const len = segLen - startOff + endExt;
     if (len <= 1e-6) continue;
     strips.push({
       origin: add(a, mul(dir, startOff)),
       dir,
       len,
+      w: depth[i],
       startFace: i === 0 ? (startGable ? t : half) : 0,
       endFace: i === m - 1 ? (endGable ? t : half) : t,
       k0: jStart?.kStart ?? 0,
@@ -232,7 +250,8 @@ function pushBox(mesh: Mesh, s: Strip, x0: number, x1: number, y0: number, y1: n
 }
 
 /** closed rectangle outline of a strip at height z as flat [x, y, z, …] */
-function stripOutline(s: Strip, w: number, z: number): number[] {
+function stripOutline(s: Strip, z: number): number[] {
+  const w = s.w;
   const c = [stripPoint(s, 0, -w / 2), stripPoint(s, s.len, -w / 2), stripPoint(s, s.len, w / 2), stripPoint(s, 0, w / 2)];
   return [...c, c[0]].flatMap((p) => [round(p.x), round(p.y), round(z)]);
 }
@@ -447,6 +466,22 @@ function lgPosOf(ps: Piece[], startGable: boolean, endGable: boolean): LgPos {
   const g = ps.some((q) => (startGable && Math.abs(q.x0 - q.strip.startFace) < 1e-3) || (endGable && Math.abs(q.x1 - (q.strip.len - q.strip.endFace)) < 1e-3));
   const l = ps.length > 1;
   return g ? (l ? 'GL' : 'G') : l ? 'L' : 'M';
+}
+
+/**
+ * Tiefe je Schenkel im Reihenlayout (gerade Teilung über mehrere Strips, z. B. generische Ecke oder Ecke ohne Eckteilung): layoutBlock
+ * rechnet mit der Tiefe des ersten Strips. In einem anders tiefen Strip rücken alle Kanten der Kernseite mit der Fassade y0 mit, die
+ * Gegenfassade y1 liegt an der eigenen Außenwand – das Band vor dem Kern wird entsprechend tiefer bzw. flacher.
+ */
+function fitStripDepths(l: BlockLayout, w: number, y1: number): BlockLayout {
+  const shift = <T extends { strip: Strip; y0: number; y1: number }>(r: T): T => {
+    const dw = r.strip.w - w;
+    if (Math.abs(dw) < 1e-9) return r;
+    const m = (y: number): number => (Math.abs(y - y1) < 1e-6 ? y + dw / 2 : y - dw / 2);
+    return { ...r, y0: m(r.y0), y1: Math.max(m(r.y0), m(r.y1)) };
+  };
+  if (!l.cores.some((c) => Math.abs(c.strip.w - w) > 1e-9) && !l.tiles.some((ts) => ts.some((p) => Math.abs(p.strip.w - w) > 1e-9))) return l;
+  return { ...l, cores: l.cores.map(shift), tiles: l.tiles.map((ts) => ts.map(shift)) };
 }
 
 /**
@@ -965,15 +1000,15 @@ function carveCoreWalls(pieces: Piece[], cores: readonly Core[], coreWall: numbe
  * no facade there. Pieces lying on that face get a bridge up to the line of the next strip – flush when the unit continues
  * in the next strip, otherwise up to a separating wall.
  */
-export function joinCornerWalls(tiles: Piece[][], strips: Strip[], w: number, t: number, wall: number, cores: readonly Core[] = [], coreWall = 0): Piece[][] {
+export function joinCornerWalls(tiles: Piece[][], strips: Strip[], t: number, wall: number, cores: readonly Core[] = [], coreWall = 0): Piece[][] {
   if (strips.length < 2) return tiles;
   const out = tiles.map((ts) => [...ts]);
   for (let i = 0; i + 1 < strips.length; i++) {
     const a = strips[i];
     const b = strips[i + 1];
     const side = a.dir.x * b.dir.y - a.dir.y * b.dir.x > 0 ? 1 : -1; // next strip on the +y (left) or −y side
-    const face = side * (w / 2 - t);
-    const line = side * (w / 2);
+    const face = side * (a.w / 2 - t);
+    const line = side * (a.w / 2);
     // where the next strip's interior meets this strip's side (x range in strip a)
     // projected along a, then back to strip coordinates of a on its face line: with an oblique end cut (k0/k1) the
     // strip x is sheared by y·k(x) – ignoring that left a notch of ≈ y·k at the facade (Nutzer 11.11.2026 „Wandstummel“)
@@ -983,7 +1018,7 @@ export function joinCornerWalls(tiles: Piece[][], strips: Strip[], w: number, t:
       return x;
     };
     const physAt = (x: number) => x + face * shearAt(a, x);
-    const ps = [-w / 2 + t, w / 2 - t].map((y) => dot(sub(stripPoint(b, 0, y), a.origin), a.dir));
+    const ps = [-b.w / 2 + t, b.w / 2 - t].map((y) => dot(sub(stripPoint(b, 0, y), a.origin), a.dir));
     const loP = Math.min(...ps);
     const hiP = Math.max(...ps);
     const lo = toStripX(loP);
@@ -1109,10 +1144,14 @@ function layoutCornerLegacy(
   const dot = s0.dir.x * s1.dir.x + s0.dir.y * s1.dir.y;
   if (Math.abs(dot) > 0.2) return null; // only near-orthogonal corners
   const xa = s0.startFace;
-  const xs = s0.len - w; // inner corner (start of the corner square)
+  const xs = s0.len - s1.w; // inner corner (start of the corner square; Tiefe des zweiten Schenkels)
   const xb = s0.len - s0.endFace;
   const arm1 = s1.len - s1.endFace - s1.startFace;
-  const D = y1 - y0;
+  // zweiter Schenkel mit eigener Tiefe (Tiefe je Schenkel): seine Querlage [b0, b1] und Innentiefe DB
+  const tw = w / 2 - y1;
+  const b0 = -s1.w / 2 + tw;
+  const b1 = s1.w / 2 - tw;
+  const DB = b1 - b0;
   const fyi = y1 - coreD - shaft; // front edge of the band in front of the core
   if (xs - xa < 2.5 || arm1 < 2.5 || xb - xs < coreW + 2.5 || fyi - y0 < 3) return null;
   const cx0 = xs;
@@ -1120,10 +1159,10 @@ function layoutCornerLegacy(
   const cores: Core[] = [{ strip: s0, x0: cx0, x1: cx1, y0: y1 - coreD, y1 }];
   const piece = (st: Strip, x0: number, x1: number, ya: number, yb: number): Piece => ({ strip: st, x0, x1, y0: ya, y1: yb });
   // regions
-  const C: Piece[] = [piece(s0, cx1, xb, fyi, y1), piece(s1, s1.startFace, s1.len - s1.endFace, y0, y1)];
-  const areaC = (xb - cx1) * (y1 - fyi) + arm1 * D;
+  const C: Piece[] = [piece(s0, cx1, xb, fyi, y1), piece(s1, s1.startFace, s1.len - s1.endFace, b0, b1)];
+  const areaC = (xb - cx1) * (y1 - fyi) + arm1 * DB;
   const armA = piece(s0, xa, xs, y0, y1);
-  const areaArmA = (xs - xa) * D;
+  const areaArmA = (xs - xa) * (y1 - y0);
   const band = fyi - y0;
   const tiles: Piece[][] = shares.map(() => []);
   const order = shares.map((_, i) => i).sort((u, v) => shares[v] - shares[u] || u - v); // largest first
@@ -1151,7 +1190,7 @@ function layoutCornerLegacy(
     const ymLo = y1 - coreD + DOOR;
     const ymHi = y1 - DOOR;
     if (sideW < 2.5 || ymHi < ymLo) return null;
-    const areaArm1 = arm1 * D;
+    const areaArm1 = arm1 * DB;
     const areaSide = sideW * (y1 - fyi);
     const fitYm = (targetC1: number) => Math.min(ymHi, Math.max(ymLo, fyi + targetC1 / sideW));
     const total4 = shares.reduce((a, b) => a + b, 0);
@@ -1177,7 +1216,7 @@ function layoutCornerLegacy(
     tiles[uA] = r.A.pieces;
     tiles[uB] = r.B.pieces;
     tiles[uC1] = [piece(s0, cx1, xb, fyi, best!.ym)];
-    tiles[uC2] = [piece(s0, cx1, xb, best!.ym, y1), piece(s1, s1.startFace, s1.len - s1.endFace, y0, y1)];
+    tiles[uC2] = [piece(s0, cx1, xb, best!.ym, y1), piece(s1, s1.startFace, s1.len - s1.endFace, b0, b1)];
     return { layout: { cores, tiles }, mirror: cross < 0 };
   }
   // 3 units: largest → largest region; split of the band between A and B balances the other two
@@ -1245,8 +1284,10 @@ const SKEW_MIN_DEG = 1;
 const SKEW_MAX_DEG = 12;
 const SKEW_TOL = 0.05;
 
-function cornerSkew(cl: V[], w: number, cfg: BlockPlanConfig, startGable: boolean, endGable: boolean): CornerSkew | null {
+function cornerSkew(cl: V[], ws: readonly number[], cfg: BlockPlanConfig, startGable: boolean, endGable: boolean): CornerSkew | null {
   if (cl.length !== 3) return null;
+  // Tiefe je Schenkel: die Innenecke ist der Schnitt der Innenfassaden (halbe Tiefe h_A bzw. h_B), wie in host/skew.ts rectifyBends
+  const [wA, wB] = segmentDepths(ws, 2);
   const K = cl[1];
   const dA = norm(sub(K, cl[0]));
   const dB = norm(sub(cl[2], K));
@@ -1256,16 +1297,17 @@ function cornerSkew(cl: V[], w: number, cfg: BlockPlanConfig, startGable: boolea
   const sgn = dA.x * dB.y - dA.y * dB.x > 0 ? 1 : -1;
   const dBrect = { x: -sgn * dA.y, y: sgn * dA.x };
   const delta = Math.atan2(dBrect.x * dB.y - dBrect.y * dB.x, dot(dBrect, dB));
-  const h = w / 2;
+  const h = wA / 2;
+  const hB = wB / 2;
   const c = h * Math.tan(Math.abs(delta));
   // Drehpunkt = echte Innenecke (host/skew.ts rectifyBends): Schenkel B starr um Pi, Knick der Fassung auf der Achse von A
   const nA = { x: -sgn * dA.y, y: sgn * dA.x };
   const nB = { x: -sgn * dB.y, y: sgn * dB.x };
-  const P = lineX(add(K, mul(nA, h)), dA, add(K, mul(nB, h)), dB);
+  const P = lineX(add(K, mul(nA, h)), dA, add(K, mul(nB, hB)), dB);
   const q = rotAbout(cl[2], P, -delta);
   const Kr = lineX(K, dA, q, dBrect);
   const rectCl = [cl[0], { x: round(Kr.x), y: round(Kr.y) }, { x: round(q.x), y: round(q.y) }];
-  return { K, P, dB, dBrect, delta, c, h, turnDeg, cl, strips: buildStrips(rectCl, w, cfg, startGable, endGable) };
+  return { K, P, dB, dBrect, delta, c, h, turnDeg, cl, strips: buildStrips(rectCl, ws, cfg, startGable, endGable) };
 }
 
 function lineX(p: V, d: V, q: V, e: V): V {
@@ -1343,12 +1385,17 @@ function layoutCorner(
   // Geometrie der Teilung: bei schiefem Knick die rektifizierte Fassung (r0/r1), sonst die echten Streifen
   const [r0, r1] = skew && skew.strips.length === 2 ? skew.strips : [s0, s1];
   const ds = s0.len - r0.len;
-  const xs = r0.len - w;
+  // Tiefe je Schenkel: das Eckquadrat ist so lang wie der zweite Schenkel tief; der zweite Arm liegt in seinem Strip bei [b0, b1]
+  const xs = r0.len - r1.w;
   const xb = r0.len - r0.endFace;
   const fyi = y1 - coreD - shaft;
   const arm1 = r1.len - r1.endFace - r1.startFace;
-  const D = y1 - y0;
+  const tw = w / 2 - y1;
+  const b0 = -r1.w / 2 + tw;
+  const b1 = r1.w / 2 - tw;
+  const DB = b1 - b0;
   const geom: CornerGeom = { xa: r0.startFace, xs, xb, cx0: xs, cx1: xs + coreW, y0, y1, fyi, coreY0: y1 - coreD, arm1, startGable, endGable, door: DOOR };
+  if (Math.abs(DB - (y1 - y0)) > 1e-6) geom.armD = DB;
   if (access.landD !== undefined) geom.landD = access.landD;
   if (access.stich) geom.stich = access.stich;
   const tools = skew ? skewTools(skew) : null;
@@ -1356,7 +1403,7 @@ function layoutCorner(
   // Eckkern mit Stichflur: das Feld im zweiten Arm reicht bis an die Kernoberkante (Wandzone der Innenfassade des ersten
   // Strips, Breite w/2 − y1), damit es den Stichflur berührt – sonst endet es eine Wandstärke davor und hat keinen Eingang
   const armX0 = (a: Strip): number => (access.stich ? Math.min(a.startFace, -(w / 2 - y1)) : a.startFace);
-  const armPiece: Piece = { strip: r1, x0: armX0(r1), x1: r1.len - r1.endFace, y0, y1 };
+  const armPiece: Piece = { strip: r1, x0: armX0(r1), x1: r1.len - r1.endFace, y0: b0, y1: b1 };
   const ptsOf = (p: Piece): TeilungPt[] => rectToBuilding(p.strip, p.x0, p.x1, mirrored ? -p.y1 : p.y0, mirrored ? -p.y0 : p.y1);
   /** Kacheln eines Felds für den Host (siehe geom.fieldOk); null, wenn der Host das Feld nicht richtig dreht */
   const plan = (rects: CRect[]): { pieces: Piece[]; pre: boolean } | null => {
@@ -1389,7 +1436,7 @@ function layoutCorner(
       const mx = (x: number): number => (x > geom.cx1 + EPS ? x + ds : x);
       const mk = (a0: Strip, a1: Strip, mapX: (x: number) => number): Piece[][] =>
         fields.map((f) =>
-          f.rects.map((r) => (r.f === 1 ? { strip: a1, x0: armX0(a1), x1: a1.len - a1.endFace, y0, y1 } : { strip: a0, x0: mapX(r.x0), x1: mapX(r.x1), y0: r.y0, y1: r.y1 })),
+          f.rects.map((r) => (r.f === 1 ? { strip: a1, x0: armX0(a1), x1: a1.len - a1.endFace, y0: b0, y1: b1 } : { strip: a0, x0: mapX(r.x0), x1: mapX(r.x1), y0: r.y0, y1: r.y1 })),
         );
       const cores: Core[] = [{ strip: s0, x0: xs, x1: xs + coreW, y0: y1 - coreD, y1 }];
       const res: { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number; teilungLayout?: BlockLayout; preimage?: boolean[] } = {
@@ -1417,7 +1464,7 @@ function layoutCorner(
   }
   const legacy = layoutCornerLegacy(strips, sh, w, y0, y1, coreW, coreD, shaft);
   if (!legacy) return null;
-  const toRect = (p: Piece): CRect => (p.strip === s1 ? { f: 1, x0: xb - D, x1: xb, y0: y1, y1: y1 + arm1 } : { f: 0, x0: p.x0, x1: p.x1, y0: p.y0, y1: p.y1 });
+  const toRect = (p: Piece): CRect => (p.strip === s1 ? { f: 1, x0: xb - DB, x1: xb, y0: y1, y1: y1 + arm1 } : { f: 0, x0: p.x0, x1: p.x1, y0: p.y0, y1: p.y1 });
   let violations = extra;
   const types = legacy.layout.tiles.map((ps) => {
     const rs = ps.map(toRect);
@@ -1480,18 +1527,23 @@ export const isPointBlock = (stripCount: number, len: number, width: number, sta
   stripCount === 1 && startGable && endGable && width >= 14 && len <= 1.8 * width;
 
 export function planBlock(input: PlanBlockInput): PlanBlockResult {
-  const { cfg, width: w } = input;
+  const { cfg } = input;
   const floors = Math.max(0, Math.round(input.numberOfFloors));
   const zOff = input.zOffset ?? 0;
   const t = cfg.outerWallThickness;
-  const strips = buildStrips(input.centerline, w, cfg, input.startGable, input.endGable);
+  const depths = segmentDepths(input.widths?.length ? input.widths : input.width, input.centerline.length - 1);
+  const strips = buildStrips(input.centerline, depths, cfg, input.startGable, input.endGable);
+  // Tiefe des ersten Strips (Kern, gerade Abschnitte); weitere Strips eines Eckabschnitts haben ihre eigene Tiefe (Strip.w)
+  const w = strips[0]?.w ?? depths[0] ?? input.width;
   const y0 = -w / 2 + t;
   const y1 = w / 2 - t;
   const innerDepth = Math.max(0, y1 - y0);
   const H = blockHeight(floors, input.firstFloorHeight, input.floorHeight);
+  /** Querlage der Innenkanten (Außenwand abgezogen) eines Strips */
+  const yIn = (st: Strip): [number, number] => [-st.w / 2 + t, st.w / 2 - t];
 
-  const floorGFA = strips.reduce((s, st) => s + st.len * w, 0);
-  const floorGIA = strips.reduce((s, st) => s + Math.max(0, st.len - st.startFace - st.endFace) * innerDepth, 0);
+  const floorGFA = strips.reduce((s, st) => s + st.len * st.w, 0);
+  const floorGIA = strips.reduce((s, st) => s + Math.max(0, st.len - st.startFace - st.endFace) * Math.max(0, st.w - 2 * t), 0);
 
   // --- cores and unit layout (same on every apartment floor)
   // Aufzug für Krankentragen nur über der baurechtlichen Schwelle (oberster Fußboden > 13 m), sonst der kleinere Schacht
@@ -1509,7 +1561,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   // planbare Breiten-Spanne der durchgesteckten Wohnung je Typ (Messung, sectionAtlas.ts; Tiefe bis zur Wandachse)
   const widthSpan = generic ? undefined : input.units.map((u) => sectionRange('dual', u, innerDepth + 0.3));
   // corner blocks: core in the unlit inner corner, units along the facades (see layoutCorner)
-  const skew = generic ? null : cornerSkew(input.centerline, w, cfg, !!input.startGable, !!input.endGable);
+  const skew = generic ? null : cornerSkew(input.centerline, depths, cfg, !!input.startGable, !!input.endGable);
   // Eckkern (Nutzer 13.11.2026): Wohnungen nur vom Geschosspodest; ab drei Wohnungen am Kern der Eckkern mit Stichflur
   // (42_kern_eck_fuenfspaenner.png) – die Wohnung im zweiten Arm hat dort ihren Eingang am Ende des Stichflurs (mit dem
   // Querkern bräuchte sie ein Bein bis an das Podest: 4-Zi-L-Felder, die der Generator nicht plant); sonst der Querkern;
@@ -1534,7 +1586,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   // Free-standing square-ish block (point house) → inner core with a pinwheel of four units
   const point = !generic && !lg && !corner && s0 && isPointBlock(strips.length, s0.len, w, input.startGable, input.endGable) ? layoutPoint(s0, y0, y1, coreW, coreD) : null;
   let unitTypes: UnitType[] = point ? [0, 1, 2, 3].map((i) => input.units[i % input.units.length]) : corner ? corner.types : input.units;
-  const layStraight = (ws?: typeof widthSpan): BlockLayout => layoutBlock(strips, shares, y0, y1, coreW, coreD, cfg.shaftWallThickness, input.startGable, input.endGable, laengs, ws);
+  const layStraight = (ws?: typeof widthSpan): BlockLayout => fitStripDepths(layoutBlock(strips, shares, y0, y1, coreW, coreD, cfg.shaftWallThickness, input.startGable, input.endGable, laengs, ws), w, y1);
   // Verbreiterte Endwohnung nur, wenn dadurch keine Wohnung aus dem Flächenband ihres Typs fällt – sonst die Teilung
   // nach Flächen (die Variantenwahl in building.ts meidet dann die nicht planbare Variante)
   const outOfBand = (l: BlockLayout): boolean =>
@@ -1597,7 +1649,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   const fl = <T extends { y0: number; y1: number }>(r: T): T => (mirror ? { ...r, y0: -r.y1, y1: -r.y0 } : r);
   const layout: BlockLayout = { cores: raw.cores.map(fl), tiles: raw.tiles.map((ts) => ts.map(fl)) };
   const allTiles = layout.tiles.flat();
-  const aptTiles = joinCornerWalls(shrinkTiles(layout.tiles, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness), strips, w, t, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness);
+  const aptTiles = joinCornerWalls(shrinkTiles(layout.tiles, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness), strips, t, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness);
   layout.apt = aptTiles; // geschrumpfte Wohnungsgeometrie (Kennzahlen/Wandprüfungen) – unabhängig von der Darstellung
   // verankerte Teilung: Kerne + Felder + Typ je Feld (gebäude-lokale Meter) aus demselben Layout wie die Meshes
   // Schiefer Eckknick: die Teilung für den Generator stammt aus der rektifizierten Fassung (Urbild unter host/skew.ts)
@@ -1670,8 +1722,8 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
       ...p,
       x0: Math.abs(x0 - p.strip.startFace) < 1e-3 && (si > 0 || input.startGable || p.strip.startFace > 0) ? 0 : x0,
       x1: Math.abs(p.x1 - (p.strip.len - p.strip.endFace)) < 1e-3 ? p.strip.len : p.x1,
-      y0: Math.abs(p.y0 - y0) < 1e-3 ? -w / 2 : p.y0,
-      y1: Math.abs(p.y1 - y1) < 1e-3 ? w / 2 : p.y1,
+      y0: Math.abs(p.y0 - yIn(p.strip)[0]) < 1e-3 ? -p.strip.w / 2 : p.y0,
+      y1: Math.abs(p.y1 - yIn(p.strip)[1]) < 1e-3 ? p.strip.w / 2 : p.y1,
     };
   };
   for (let f = 0; f < floors; f++) {
@@ -1702,8 +1754,8 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
         const st = e.strip;
         const si = strips.indexOf(st);
         const outer = (x: number, y: number): V | null => {
-          if (Math.abs(y - y0) < 1e-3) return stripPoint(st, x, -w / 2);
-          if (Math.abs(y - y1) < 1e-3) return stripPoint(st, x, w / 2);
+          if (Math.abs(y - yIn(st)[0]) < 1e-3) return stripPoint(st, x, -st.w / 2);
+          if (Math.abs(y - yIn(st)[1]) < 1e-3) return stripPoint(st, x, st.w / 2);
           if (Math.abs(x - st.startFace) < 1e-3 && si === 0 && input.startGable) return stripPoint(st, 0, y);
           if (Math.abs(x - (st.len - st.endFace)) < 1e-3 && (si < strips.length - 1 || input.endGable)) return stripPoint(st, st.len, y);
           return null;
@@ -1763,12 +1815,12 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
       floorMeshes.push({ properties: props({ ...base, type: 'gallery', grossInternalArea: gArea, floorIndex: f }), mesh: gMesh });
     }
     niaTotal += floorNia;
-    if (f < floors - 1) for (const st of strips) slabLines.push(stripOutline(st, w, z1));
+    if (f < floors - 1) for (const st of strips) slabLines.push(stripOutline(st, z1));
     const gfaMesh: Mesh = { positions: [], indices: [] };
     const giaMesh: Mesh = { positions: [], indices: [] };
     for (const st of strips) {
-      pushBox(gfaMesh, st, 0, st.len, -w / 2, w / 2, z0, z1);
-      pushBox(giaMesh, st, st.startFace, st.len - st.endFace, y0, y1, z0, z1);
+      pushBox(gfaMesh, st, 0, st.len, -st.w / 2, st.w / 2, z0, z1);
+      pushBox(giaMesh, st, st.startFace, st.len - st.endFace, yIn(st)[0], yIn(st)[1], z0, z1);
     }
     floorMeshes.push({ properties: props({ ...base, type: 'GFA', grossFloorArea: floorGFA, footprintArea: f === 0 ? floorGFA : 0, floorIndex: f }), mesh: gfaMesh });
     floorMeshes.push({ properties: props({ ...base, type: 'GIA', grossInternalArea: floorGIA, floorIndex: f }), mesh: giaMesh });
@@ -1777,11 +1829,10 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
 
   // block volume
   const volMesh: Mesh = { positions: [], indices: [] };
-  for (const st of strips) pushBox(volMesh, st, 0, st.len, -w / 2, w / 2, zOff, zOff + H);
+  for (const st of strips) pushBox(volMesh, st, 0, st.len, -st.w / 2, st.w / 2, zOff, zOff + H);
   let clLen = 0;
   for (let i = 1; i < input.centerline.length; i++) clLen += dist(input.centerline[i - 1], input.centerline[i]);
-  const gables = (input.startGable ? 1 : 0) + (input.endGable ? 1 : 0);
-  const facade = (2 * clLen + gables * w) * H;
+  const facade = (2 * clLen + (input.startGable ? depths[0] : 0) + (input.endGable ? depths[depths.length - 1] : 0)) * H;
   meshDatas.push({
     properties: props({
       ...base,
@@ -1812,15 +1863,16 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
     const gableStart = si === 0 && !!input.startGable;
     const gableEnd = si === strips.length - 1 && !!input.endGable;
     // extend to the nearest facing tile edge; with no tile there, to the facade (and flag that edge to omit it)
-    const onY1 = front.length === 0 && Math.abs(c.y1 - w / 2) <= wo;
-    const onY0 = back.length === 0 && Math.abs(c.y0 + w / 2) <= wo;
+    const cw = c.strip.w;
+    const onY1 = front.length === 0 && Math.abs(c.y1 - cw / 2) <= wo;
+    const onY0 = back.length === 0 && Math.abs(c.y0 + cw / 2) <= wo;
     const onX0 = left.length === 0 && gableStart && Math.abs(c.x0) <= wo;
     const onX1 = right.length === 0 && gableEnd && Math.abs(c.x1 - c.strip.len) <= wo;
     return {
       x0: left.length ? Math.max(...left) : onX0 ? 0 : c.x0,
       x1: right.length ? Math.min(...right) : onX1 ? c.strip.len : c.x1,
-      y0: back.length ? Math.max(...back) : onY0 ? -w / 2 : c.y0,
-      y1: front.length ? Math.min(...front) : onY1 ? w / 2 : c.y1,
+      y0: back.length ? Math.max(...back) : onY0 ? -cw / 2 : c.y0,
+      y1: front.length ? Math.min(...front) : onY1 ? cw / 2 : c.y1,
       onY0, onY1, onX0, onX1,
     };
   };
@@ -1841,18 +1893,18 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   };
   if (floors > 0) {
     line('floor-slab', 0, slabLines);
-    line('block-outline', 0, strips.flatMap((st) => [stripOutline(st, w, zOff), stripOutline(st, w, zOff + H)]));
+    line('block-outline', 0, strips.flatMap((st) => [stripOutline(st, zOff), stripOutline(st, zOff + H)]));
     // vertical edges at the block ends (start of the first strip, end of the last strip)
     const first = strips[0];
     const last = strips[strips.length - 1];
     const verticals: number[][] = [];
     if (first)
-      for (const y of [-w / 2, w / 2]) {
+      for (const y of [-first.w / 2, first.w / 2]) {
         const p = stripPoint(first, 0, y);
         verticals.push([p.x, p.y, zOff, p.x, p.y, zOff + H].map((v) => round(v)));
       }
     if (last)
-      for (const y of [-w / 2, w / 2]) {
+      for (const y of [-last.w / 2, last.w / 2]) {
         const p = stripPoint(last, last.len, y);
         verticals.push([p.x, p.y, zOff, p.x, p.y, zOff + H].map((v) => round(v)));
       }

@@ -289,6 +289,7 @@ export function pointHouseAt(c: V, dir: V, spec: PointSpec, cfg: BlockPlanConfig
     const nxt = add(cur, mul(dir, bl.length));
     blocks.push({
       centerline: [cur, nxt],
+      widths: [spec.width],
       corner: false,
       startGable: i === 0,
       endGable: i === spec.blocks.length - 1,

@@ -40,8 +40,10 @@ export interface SkewBend {
   dBrect: PtM;
   /** Drehung rechtwinklig → echt (Bogenmaß, gegen den Uhrzeigersinn positiv) */
   delta: number;
-  /** halbe Gebäudetiefe (m) */
+  /** halbe Gebäudetiefe (m); bei Tiefe je Schenkel die des ersten Schenkels */
   h: number;
+  /** halbe Tiefe des zweiten Schenkels, wenn sie von `h` abweicht (Tiefe je Schenkel: das Gelenk ist 2h × 2hB statt 2h × 2h) */
+  hB?: number;
   /** Verkürzung des rektifizierten Schenkels B (m) = h·tan|Δ| (frühere Fassung, nur noch Information) */
   c: number;
   /** echte Innenecke = Drehpunkt rechtwinklig ↔ echt (gebäudelokale Meter) */
@@ -71,6 +73,9 @@ const r3 = (n: number): number => Math.round(n * 1000) / 1000;
 export function rectifyBends(block: BlockGeometry): { block: BlockGeometry; bends: SkewBend[] } | null {
   const pts = block.centerline.map((p) => ({ ...p }));
   if (pts.length < 3) return null;
+  // Tiefe je Schenkel: halbe Tiefe je Segment der Mittellinie (die Innenecke ist der Schnitt beider Innenfassaden, das Gelenk
+  // 2h_A × 2h_B); ohne Liste die eine Tiefe des Blocks
+  const halfOf = (seg: number): number => (block.widths?.[seg] ?? block.width) / 2;
   const raw: Omit<SkewBend, 'cl'>[] = [];
   for (let k = 1; k < pts.length - 1; k++) {
     const K = pts[k]!;
@@ -85,18 +90,19 @@ export function rectifyBends(block: BlockGeometry): { block: BlockGeometry; bend
     const sgn = cross > 0 ? 1 : -1;
     const dBrect = { x: -sgn * dA.y, y: sgn * dA.x };
     const delta = Math.atan2(dBrect.x * dB.y - dBrect.y * dB.x, dot(dBrect, dB));
-    const h = block.width / 2;
+    const h = halfOf(k - 1);
+    const hB = halfOf(k);
     const c = h * Math.tan(Math.abs(delta));
     // echte Innenecke: Schnitt der Innenlinien beider Schenkel (Innenseite = Drehsinn)
     const nA = { x: -sgn * dA.y, y: sgn * dA.x };
     const nB = { x: -sgn * dB.y, y: sgn * dB.x };
-    const P = lineX({ x: K.x + nA.x * h, y: K.y + nA.y * h }, dA, { x: K.x + nB.x * h, y: K.y + nB.y * h }, dB);
+    const P = lineX({ x: K.x + nA.x * h, y: K.y + nA.y * h }, dA, { x: K.x + nB.x * hB, y: K.y + nB.y * hB }, dB);
     // Schenkel B (alle folgenden Punkte): um −Δ um Pi drehen; der Knickpunkt der rechtwinkligen Fassung liegt auf der Achse von A
     const qNext = rot(pts[k + 1]!, P, -delta);
     const Kr = lineX(K, dA, qNext, dBrect);
     for (let j = k + 1; j < pts.length; j++) pts[j] = round3(rot(pts[j]!, P, -delta));
     pts[k] = round3(Kr);
-    raw.push({ index: k, K: { ...K }, dA, dBrect, delta, h, c, P: round3(P) });
+    raw.push({ index: k, K: { ...K }, dA, dBrect, delta, h, ...(Math.abs(hB - h) > 1e-9 ? { hB } : {}), c, P: round3(P) });
   }
   if (!raw.length) return null;
   const cl = pts.map((p) => ({ ...p }));
@@ -165,12 +171,14 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
   const aDir = { x: -dA.x, y: -dA.y };
   const uOf = (p: PtM) => dot(sub(p, P), dBrect);
   const vOf = (p: PtM) => dot(sub(p, P), aDir);
+  // Gelenk: quer zum ersten Schenkel (u) so breit wie dieser tief, längs (v) so lang wie der zweite tief (Tiefe je Schenkel)
   const H2 = 2 * h;
+  const H2v = 2 * (bend.hB ?? h);
   // Ecken des Gelenks (rechtwinklig) und ihre echte Lage
   const at = (u: number, v: number): PtM => ({ x: P.x + dBrect.x * u + aDir.x * v, y: P.y + dBrect.y * u + aDir.y * v });
-  const C1 = at(-H2, -H2);
+  const C1 = at(-H2, -H2v);
   const C2 = at(-H2, 0);
-  const C4 = at(0, -H2);
+  const C4 = at(0, -H2v);
   const C4t = rot(C4, P, delta);
   const dBt = rot(dBrect, { x: 0, y: 0 }, delta);
   const Po = lineX(C2, aDir, C4t, dBt);
@@ -197,9 +205,9 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
   // Profile je Achse: a = −v/2h (0 an der Grenze zum ersten Schenkel, 1 an der Außenfassade des zweiten), b = (u + 2h)/2h
   // (0 an der Außenfassade des ersten, 1 an der Grenze zum zweiten Schenkel). Über knappen Räumen/Kernen bleibt das Profil
   // flach (keine Verzerrung quer durch sie), solange MIN_FREE_W der Tiefe frei bleibt.
-  const aOf = (p: PtM) => -vOf(p) / H2;
+  const aOf = (p: PtM) => -vOf(p) / H2v;
   const bOf = (p: PtM) => (uOf(p) + H2) / H2;
-  const inJoint = (q: PtM) => uOf(q) <= EPS && uOf(q) >= -H2 - 0.3 && vOf(q) <= EPS && vOf(q) >= -H2 - 0.3;
+  const inJoint = (q: PtM) => uOf(q) <= EPS && uOf(q) >= -H2 - 0.3 && vOf(q) <= EPS && vOf(q) >= -H2v - 0.3;
   const tight: { a: [number, number][]; b: [number, number][] } = { a: [], b: [] };
   if (opts?.reserve) {
     const cands: { pts: PtM[]; ratio: number }[] = [];
@@ -258,7 +266,7 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     const v = vOf(p);
     if (u > EPS && segOf(p) >= bend.index) return round(rot(p, P, delta));
     if (v > EPS || u > EPS) return p;
-    const a0 = Math.max(0, Math.min(1.2, -v / H2));
+    const a0 = Math.max(0, Math.min(1.2, -v / H2v));
     const b0 = Math.max(-0.2, Math.min(1, (u + H2) / H2));
     // Profil ausgeblendet, wo die Abbildung linear bleiben muss: längs der Außenfassade des zweiten Schenkels (a = 1, sonst knickt
     // die Fassade) und an der Grenze zum zweiten Schenkel (b = 1, Anschluss an die starre Drehung)
@@ -376,7 +384,7 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
   // Außenfassaden des Gelenks (rechtwinklige Fassung): kleinstes u bzw. v der Umrisspunkte im Gelenk
   const jOut = outlineR.filter((q) => uOf(q) <= 0.05 && vOf(q) <= 0.05);
   const facU = jOut.length ? Math.min(...jOut.map(uOf)) : -H2;
-  const facV = jOut.length ? Math.min(...jOut.map(vOf)) : -H2;
+  const facV = jOut.length ? Math.min(...jOut.map(vOf)) : -H2v;
   const FAC_TOL = 0.6;
   // ── Trapezkern (Nutzer 14.11.2026: „Auch die Treppenkerne sollten trapezförmig werden können“) ─────────────────────────
   // Stößt ein Raum der anderen Lage an einen Kern, geht der Raum starr mit seiner Lage, der Kern (Treppe, Aufzug) starr mit
@@ -458,7 +466,7 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
       const pts = polys.flat();
       const hasA = pts.some((q) => vOf(q) > 0.05);
       const hasB = pts.some((q) => uOf(q) > 0.05 && segOf(q) >= bend.index);
-      const inJ = pts.some((q) => uOf(q) < -0.05 && vOf(q) < -0.05 && uOf(q) > -H2 - 0.3 && vOf(q) > -H2 - 0.3);
+      const inJ = pts.some((q) => uOf(q) < -0.05 && vOf(q) < -0.05 && uOf(q) > -H2 - 0.3 && vOf(q) > -H2v - 0.3);
       const c = { x: pts.reduce((t, q) => t + q.x, 0) / pts.length, y: pts.reduce((t, q) => t + q.y, 0) / pts.length };
       let frame: 'A' | 'B' | 'X' = hasA && hasB ? 'X' : hasA ? 'A' : hasB ? 'B' : -vOf(c) <= -uOf(c) ? 'A' : 'B';
       if (!inJ) frame = hasB ? 'B' : 'A';
@@ -550,7 +558,7 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     }
     return fa && !fb ? 'A' : fb && !fa ? 'B' : null;
   };
-  const inJointWide = (p: PtM) => uOf(p) <= 0.5 && uOf(p) >= -H2 - 0.5 && vOf(p) <= 0.5 && vOf(p) >= -H2 - 0.5;
+  const inJointWide = (p: PtM) => uOf(p) <= 0.5 && uOf(p) >= -H2 - 0.5 && vOf(p) <= 0.5 && vOf(p) >= -H2v - 0.5;
   const map = (p: PtM): PtM => {
     if (jobjs && inJointWide(p)) {
       // an der Kernkontur geht der Punkt immer mit dem Kern (sonst überlappt ein Ausgleichsraum den Kern)
@@ -725,12 +733,13 @@ export function skewRoomMinScale(bends: readonly SkewBend[]): number {
     if (!b.P) continue;
     const aDir = { x: -b.dA.x, y: -b.dA.y };
     const H2 = 2 * b.h;
+    const H2v = 2 * (b.hB ?? b.h);
     const at = (u: number, v: number): PtM => ({ x: b.P.x + b.dBrect.x * u + aDir.x * v, y: b.P.y + b.dBrect.y * u + aDir.y * v });
     const C2 = at(-H2, 0);
-    const C4t = rot(at(0, -H2), b.P, b.delta);
+    const C4t = rot(at(0, -H2v), b.P, b.delta);
     const Po = lineX(C2, aDir, C4t, rot(b.dBrect, { x: 0, y: 0 }, b.delta));
     // Fläche und je Richtung (Außenfassaden des Gelenks): auch ein wachsendes Gelenk kann in einer Richtung stauchen
-    const r = Math.min(ringAreaM2([b.P, C2, Po, C4t]) / (H2 * H2), Math.hypot(Po.x - C2.x, Po.y - C2.y) / H2, Math.hypot(C4t.x - Po.x, C4t.y - Po.y) / H2);
+    const r = Math.min(ringAreaM2([b.P, C2, Po, C4t]) / (H2 * H2v), Math.hypot(Po.x - C2.x, Po.y - C2.y) / H2v, Math.hypot(C4t.x - Po.x, C4t.y - Po.y) / H2);
     if (r < 1) k = Math.max(k, Math.min(1.12, 1 + 1.2 * (1 - r)));
   }
   return Math.round(k * 1000) / 1000;

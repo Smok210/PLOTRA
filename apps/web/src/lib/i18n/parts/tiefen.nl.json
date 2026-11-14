@@ -1,0 +1,13 @@
+{
+ "Depth per side": "Diepte per zijde",
+ "Each side of the building can have its own depth, e.g. a 12 m north wing and a 14 m south wing. Corners between different depths are mitred; gallery access is possible at 9.5–12 m depth.": "Elke zijde van het gebouw kan een eigen diepte hebben, bijv. een noordvleugel van 12 m en een zuidvleugel van 14 m. Hoeken tussen verschillende diepten worden in verstek uitgevoerd; galerijontsluiting is mogelijk bij 9,5–12 m diepte.",
+ "Side {n}": "Zijde {n}",
+ "Access": "Ontsluiting",
+ "Automatic": "Automatisch",
+ "Stair access": "Portiek",
+ "Reset depths": "Diepten herstellen",
+ "N": "N",
+ "E": "O",
+ "S": "Z",
+ "W": "W"
+}

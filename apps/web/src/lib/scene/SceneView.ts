@@ -2110,7 +2110,7 @@ export class SceneView {
         const width = b.footprint.type === 'polyline' ? b.footprint.width : 13;
         for (const [bi, bl] of d.blocks.entries()) {
           curBlock = bi;
-          const poly = polylineToPolygon(bl.centerline, width, 'center');
+          const poly = polylineToPolygon(bl.centerline, bl.widths?.length ? bl.widths : width, 'center');
           let z = bl.zOffset ?? 0;
           for (let f = 0; f < bl.numberOfFloors; f++) {
             const h = f === 0 ? bl.firstFloorHeight : bl.floorHeight;

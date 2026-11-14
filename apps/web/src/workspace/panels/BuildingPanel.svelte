@@ -17,7 +17,7 @@
   import { sectionFocus } from '../../lib/workspace/sectionFocus.svelte';
   import { divisionShapes, variantKey } from '../../lib/workspace/divisionPreview';
   import { commonFrame, orient, shapeBounds, mainAxisAngle, type ThumbShape } from '../../lib/workspace/planThumbs';
-  import { polylineToPolygon } from '../../lib/util/geo';
+  import { blockPolygon, polylineToPolygon } from '../../lib/util/geo';
   import { getWorkspace } from '../../lib/workspace/context';
   import { basicFloors } from '../../lib/workspace/factory';
   import { buildingFloors, buildingTotals } from '../../lib/workspace/statistics';
@@ -78,7 +78,7 @@
     return sectionVariants(
       { centerline: bl.centerline, typologyId: bl.typologyId, variantId: bl.variantId },
       {
-        width: building.footprint.width,
+        width: bl.widths?.[0] ?? building.footprint.width,
         startGable: targetIndex === 0 && !closedRing,
         endGable: targetIndex === blocks.length - 1 && !closedRing,
         cfg
@@ -116,7 +116,8 @@
   /** Hauptachse des Abschnitts (alle Varianten gleich ausgerichtet) */
   const sectionAngle = $derived.by(() => {
     if (targetIndex === null || building.footprint.type !== 'polyline') return 0;
-    const poly = polylineToPolygon(blocks[targetIndex]?.centerline ?? [], building.footprint.width, 'center');
+    const bl = blocks[targetIndex];
+    const poly = bl ? blockPolygon(bl, building.footprint.width) : polylineToPolygon([], building.footprint.width, 'center');
     return mainAxisAngle([poly.map((p) => [p.x, p.y] as [number, number])]);
   });
   const oriented = $derived(new Map([...shapes].map(([k, s]) => [k, orient(s, sectionAngle)])));
@@ -126,7 +127,7 @@
     if (building.footprint.type === 'polyline') {
       const w = building.footprint.width;
       for (const bl of blocks) {
-        const poly = polylineToPolygon(bl.centerline, w, 'center').map((p) => [p.x, p.y] as [number, number]);
+        const poly = blockPolygon(bl, w).map((p) => [p.x, p.y] as [number, number]);
         boxes.push(shapeBounds(orient({ outline: [poly], units: [], cores: [], walls: [] })));
       }
     }
@@ -228,12 +229,74 @@
 
   function setWidth(w: number) {
     if (building.footprint.type !== 'polyline') return;
-    if (det) void regenerate((b) => ((b.footprint as any).width = w), 'width');
+    // eine Tiefe für alle Seiten: die Tiefen je Seite entfallen
+    if (det)
+      void regenerate((b) => {
+        (b.footprint as any).width = w;
+        delete (b.footprint as any).widths;
+      }, 'width');
     else
       ws.update(building.id, (o) => {
         (o as any).footprint.width = w;
+        delete (o as any).footprint.widths;
         return o;
       });
+  }
+
+  // Tiefe je Seite (Tiefe je Schenkel, z. B. Blockrand mit 12 m tiefem Nord- und 14 m tiefem Südschenkel) und Erschließung je Seite
+  type SideInfo = { depth: number; length: number; dir: string; lg: boolean | null };
+  const sides = $derived.by<SideInfo[]>(() => {
+    const fp = building.footprint;
+    if (fp.type !== 'polyline' || fp.points.length < 3) return [];
+    const pts = fp.points;
+    const n = pts.length - 1;
+    const c = pts.slice(0, n).reduce((a, p) => ({ x: a.x + p.x / n, y: a.y + p.y / n }), { x: 0, y: 0 });
+    const rot = ((building.transformation?.rotation ?? 0) * Math.PI) / 180;
+    const compass = [t('N'), t('E'), t('S'), t('W')];
+    return Array.from({ length: n }, (_, i) => {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      // Außennormale: vom Schwerpunkt der Punkte weg (Ring: zur Straße), sonst links der Laufrichtung
+      let nx = -(b.y - a.y) / len;
+      let ny = (b.x - a.x) / len;
+      const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      if ((m.x - c.x) * nx + (m.y - c.y) * ny < 0) {
+        nx = -nx;
+        ny = -ny;
+      }
+      const wx = nx * Math.cos(rot) - ny * Math.sin(rot);
+      const wy = nx * Math.sin(rot) + ny * Math.cos(rot);
+      // Himmelsrichtung der Fassade (y = Nord)
+      const az = ((Math.atan2(wx, wy) * 180) / Math.PI + 360) % 360;
+      return { depth: fp.widths?.[i] && fp.widths[i] > 0 ? fp.widths[i] : fp.width, length: len, dir: compass[Math.round(az / 90) % 4], lg: fp.laubengang?.[i] ?? null };
+    });
+  });
+  const ownDepths = $derived(sides.some((sd) => Math.abs(sd.depth - width) > 1e-6));
+
+  function setSideDepth(i: number, w: number) {
+    if (building.footprint.type !== 'polyline' || !det) return;
+    w = clampStep(w, 6, 30, 0.5);
+    const list = sides.map((sd) => sd.depth);
+    list[i] = w;
+    void regenerate((b) => {
+      (b.footprint as any).widths = list;
+    }, 'width');
+  }
+
+  function setSideAccess(i: number, v: 'auto' | 'lg' | 'sp') {
+    if (building.footprint.type !== 'polyline' || !det) return;
+    const list = sides.map((sd) => sd.lg);
+    list[i] = v === 'auto' ? null : v === 'lg';
+    void regenerate((b) => {
+      const fp = b.footprint as any;
+      if (list.some((x) => x !== null)) fp.laubengang = list;
+      else delete fp.laubengang;
+    }, 'width');
+  }
+
+  function resetSideDepths() {
+    setWidth(width);
   }
 
   function setTarget(t: UnitDistributionEntry[]) {
@@ -377,6 +440,34 @@
     <div class="gen">
       {#if building.footprint.type === 'polyline'}
         <Slider icon="dimension" label={t('Width')} unit="m" value={width} min={6} max={30} step={0.5} decimals={1} disabled={locked || busy} onchange={setWidth} />
+        {#if det && sides.length >= 2}
+          <div class="field">
+            <div class="row-field">
+              <span class="lbl" use:tooltip={{ text: t('Depth per side'), description: t('Each side of the building can have its own depth, e.g. a 12 m north wing and a 14 m south wing. Corners between different depths are mitred; gallery access is possible at 9.5–12 m depth.') }}>{t('Depth per side')}</span>
+              {#if ownDepths}
+                <IconButton shape="square" size="small" variant="ghost" icon="undo" label={t('Reset depths')} disabled={locked || busy} onclick={resetSideDepths} />
+              {/if}
+            </div>
+            {#each sides as sd, i (i)}
+              <div class="side-row">
+                <span class="side-lbl">{t('Side {n}', { n: i + 1 })} · {sd.dir} · {formatNumber(sd.length, 0)} m</span>
+                <NumberStepper size="sm" value={sd.depth} min={6} max={30} step={0.5} decimals={1} disabled={locked || busy} onchange={(v) => setSideDepth(i, v)} />
+                <Select
+                  size="small"
+                  ariaLabel={t('Access')}
+                  value={sd.lg === null ? 'auto' : sd.lg ? 'lg' : 'sp'}
+                  disabled={locked || busy || sd.depth < 9.5 || sd.depth > 12}
+                  options={[
+                    { value: 'auto', label: t('Automatic') },
+                    { value: 'lg', label: t('Laubengang') },
+                    { value: 'sp', label: t('Stair access') }
+                  ]}
+                  onchange={(v) => setSideAccess(i, v as 'auto' | 'lg' | 'sp')}
+                />
+              </div>
+            {/each}
+          </div>
+        {/if}
       {/if}
       <UnitDistributionTable spans={ws.unitAreaSpans} {target} {current} onchange={setTarget} />
     </div>
@@ -397,6 +488,20 @@
 </div>
 
 <style>
+  .side-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 0.4rem;
+    align-items: center;
+  }
+  .side-lbl {
+    font-size: var(--ui-fs-1);
+    color: var(--grey-600);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .roof-note {
     font-size: var(--fs-2xs, 11px);
     color: var(--grey-500);

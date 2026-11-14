@@ -1,0 +1,229 @@
+/**
+ * Tiefe je Schenkel (Nutzer 14.11.2026): Baukörper mit verschieden tiefen Seiten – L-Winkel 12/14 m, Blockrand mit 14 m tiefem Süd-
+ * und Ostschenkel und 12 m tiefem Nord- und Westschenkel, rechtwinklig und mit 84°/96°-Ecken. Geprüft werden der Umriss (Gehrung ohne
+ * Versatz, keine Überlappung, keine Lücke), die Eckteilung (regelkonform, flacherer Schenkel als erster), der Erhalt der Tiefen beim
+ * Bearbeiten und der Laubengang-Schalter je Seite.
+ */
+import { describe, expect, it } from 'vitest';
+import polygonClipping from 'polygon-clipping';
+import { createDetailedBuilding, regenerateBuilding } from '../src/index.js';
+import { offsetPolyline } from '../src/geometry.js';
+import { segmentRun } from '../src/segmentation.js';
+import { DEFAULT_BLOCK_PLAN_CONFIG } from '../src/defaults.js';
+import { isLaubengangId } from '../src/typologies.js';
+import type { Building, DetailedDetailing, Point2, PolylineFootprint } from '../src/types.js';
+
+type Ring = [number, number][];
+const DIST = { targetDistribution: [{ name: 'Studio', percentage: 10 }, { name: '1-bed', percentage: 30 }, { name: '2-bed', percentage: 40 }, { name: '3-bed', percentage: 20 }] } as never;
+
+function create(points: Point2[], width: number, widths: number[] | undefined, closed: boolean, extra: Partial<PolylineFootprint> = {}): Building {
+  const r = createDetailedBuilding({
+    footprint: { type: 'polyline', points, width, alignment: 'center', ...(widths ? { widths } : {}), ...extra },
+    transformation: { position: { x: 0, y: 0 }, rotation: 0 },
+    buildingSpecification: {
+      targetUnitDistribution: DIST,
+      blockPlanConfig: DEFAULT_BLOCK_PLAN_CONFIG,
+      startIsGable: !closed,
+      endIsGable: !closed,
+      numberOfFloors: 5,
+      firstFloorHeight: 4,
+      floorHeight: 3,
+      isClosed: closed,
+    },
+    seed: 7,
+  });
+  expect(r.success).toBe(true);
+  return r.plotraObjects[0] as Building;
+}
+
+const blocksOf = (b: Building) => (b.detailing as DetailedDetailing).blocks;
+const areaOf = (ring: Ring): number => Math.abs(ring.reduce((s, p, i) => { const q = ring[(i + 1) % ring.length]!; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+
+/** Grundflächen der Baukörper (Unterseite jeder Box des block-volume-Meshes) in Weltkoordinaten (Gebäude ohne Drehung) */
+function volumeQuads(b: Building): Ring[] {
+  const out: Ring[] = [];
+  for (const m of (b.detailing as DetailedDetailing).meshDatas ?? []) {
+    if (m.properties.type !== 'block-volume') continue;
+    const p = m.mesh.positions;
+    for (let k = 0; k + 24 <= p.length; k += 24) out.push([0, 1, 2, 3].map((i) => [p[k + 3 * i]! + b.transformation.position.x, p[k + 3 * i + 1]! + b.transformation.position.y]) as Ring);
+  }
+  return out;
+}
+
+/** Soll-Umriss: Mittellinie ± halbe Tiefe je Seite, an den Knicken Schnitt der Versatzlinien (Gehrung) */
+function mitredArea(points: Point2[], widths: number[], closed: boolean): number {
+  const left = offsetPolyline(points, widths.map((w) => w / 2));
+  const right = offsetPolyline(points, widths.map((w) => -w / 2));
+  if (closed) return Math.abs(areaOf(left.slice(0, -1).map((p) => [p.x, p.y])) - areaOf(right.slice(0, -1).map((p) => [p.x, p.y])));
+  return areaOf([...left, ...right.reverse()].map((p) => [p.x, p.y]));
+}
+
+function expectCleanOutline(b: Building, points: Point2[], widths: number[], closed: boolean): void {
+  const quads = volumeQuads(b);
+  const sum = quads.reduce((s, q) => s + areaOf(q), 0);
+  const polys = quads.map((q) => [q]) as unknown as Parameters<typeof polygonClipping.union>;
+  const union = polygonClipping.union(...polys) as unknown as Ring[][];
+  const unionArea = union.reduce((s, poly) => s + areaOf(poly[0]!) - poly.slice(1).reduce((t, h) => t + areaOf(h), 0), 0);
+  const want = mitredArea(points, widths, closed);
+  // keine Überlappung (Summe = Vereinigung) und keine Lücke/kein Versatz (Vereinigung = Gehrungsumriss)
+  expect(Math.abs(sum - unionArea)).toBeLessThan(0.05);
+  expect(Math.abs(unionArea - want)).toBeLessThan(0.05);
+}
+
+/** rote Ampel 'Ecke' = Rückfall-Teilung mit verletzten Eckregeln */
+const eckeRed = (bl: ReturnType<typeof blocksOf>[number]) => bl.teilung?.fields.filter((f) => f.fit?.kind === 'Ecke').length ?? 0;
+
+/**
+ * Jeder Abschnitt hat eine Teilung; Ecken zwischen verschieden tiefen Schenkeln sind regelkonform geteilt. Gleich tiefe Ecken sind
+ * nicht schlechter als im Ring mit einheitlicher Tiefe (`uniform`: Anzahl roter Eckfelder dort, Tiefe → Anzahl).
+ */
+function expectCornersRuleConform(b: Building, uniform?: Map<number, number>): void {
+  for (const bl of blocksOf(b)) {
+    expect(bl.teilung, `${bl.typologyId} ohne Teilung`).toBeTruthy();
+    const ws = bl.widths;
+    if (bl.centerline.length === 3 && (!ws || ws[0] === ws[1]) && uniform) continue;
+    expect(eckeRed(bl)).toBe(0);
+  }
+  if (!uniform) return;
+  const fpw = (b.footprint as PolylineFootprint).width;
+  const reds = new Map<number, number>();
+  for (const bl of blocksOf(b)) if (bl.centerline.length === 3 && (!bl.widths || bl.widths[0] === bl.widths[1])) reds.set(bl.widths?.[0] ?? fpw, (reds.get(bl.widths?.[0] ?? fpw) ?? 0) + eckeRed(bl));
+  for (const [w, n] of reds) expect(n).toBeLessThanOrEqual(uniform.get(w) ?? 0);
+}
+
+const rad = (deg: number) => (deg * Math.PI) / 180;
+const L_PTS: Point2[] = [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 35 }];
+const RING = (deg: number): Point2[] => {
+  const e = { x: 58 * Math.cos(rad(deg)), y: 58 * Math.sin(rad(deg)) };
+  return [{ x: 0, y: 0 }, { x: 72, y: 0 }, { x: 72 + e.x, y: e.y }, { x: e.x, y: e.y }, { x: 0, y: 0 }];
+};
+
+describe('Tiefe je Schenkel', () => {
+  it('L-Winkel 12/14 m: Gehrung ohne Versatz, Eckteilung regelkonform, Tiefen an Footprint und Abschnitten', () => {
+    const b = create(L_PTS, 12, [12, 14], false);
+    expect((b.footprint as PolylineFootprint).widths).toEqual([12, 14]);
+    expectCleanOutline(b, L_PTS, [12, 14], false);
+    expectCornersRuleConform(b);
+    const corner = blocksOf(b).find((bl) => bl.centerline.length === 3)!;
+    // flacherer Schenkel zuerst (Kern), der tiefere als zweiter Arm
+    expect(corner.widths).toEqual([12, 14]);
+    // gerade Abschnitte des 14-m-Schenkels tragen ihre Tiefe, die des 12-m-Schenkels nicht (= footprint.width)
+    const straight = blocksOf(b).filter((bl) => bl.centerline.length === 2);
+    expect(straight.some((bl) => bl.widths?.[0] === 14)).toBe(true);
+    expect(straight.every((bl) => !bl.widths || bl.widths[0] === 14)).toBe(true);
+  });
+
+  it('L-Winkel 14/12 m: die Ecke dreht um, der 12-m-Schenkel wird ihr erster', () => {
+    const b = create(L_PTS, 14, [14, 12], false);
+    expectCleanOutline(b, L_PTS, [14, 12], false);
+    expectCornersRuleConform(b);
+    const corner = blocksOf(b).find((bl) => bl.centerline.length === 3)!;
+    expect(corner.widths).toEqual([12, 14]);
+    // umgekehrt orientiert: die Mittellinie beginnt auf dem zweiten Footprint-Segment (x = 40)
+    expect(corner.centerline[0]!.x).toBeCloseTo(40, 3);
+  });
+
+  for (const deg of [90, 84, 96]) {
+    it(`Blockrand mit zwei Tiefen (Süd/Ost 14 m, Nord/West 12 m), Ecken ${deg}°/${180 - deg}°: Umriss sauber, alle Abschnitte geteilt`, () => {
+      const pts = RING(deg);
+      const ws = [14, 14, 12, 12];
+      const b = create(pts, 12, ws, true);
+      expect((b.footprint as PolylineFootprint).widths).toEqual(ws);
+      expectCleanOutline(b, pts, ws, true);
+      // Vergleich: rote Eckfelder gleich tiefer Ecken im Ring mit einheitlicher Tiefe (bekannte Lücken der Eck-Matrix, z. B. 14 m / 84°)
+      const uniform = new Map<number, number>();
+      for (const w of [12, 14]) uniform.set(w, blocksOf(create(pts, w, undefined, true)).filter((bl) => bl.centerline.length === 3).reduce((s, bl) => s + eckeRed(bl), 0));
+      expectCornersRuleConform(b, uniform);
+      const corners = blocksOf(b).filter((bl) => bl.centerline.length === 3);
+      expect(corners).toHaveLength(4);
+      const mixed = corners.filter((bl) => bl.widths && bl.widths[0] !== bl.widths[1]);
+      expect(mixed).toHaveLength(2);
+      for (const c of mixed) expect(c.widths).toEqual([12, 14]);
+    });
+  }
+
+  it('einheitliche Tiefe: ohne Liste und mit gleichen Werten dasselbe Ergebnis, keine Tiefen an den Abschnitten', () => {
+    const pts = RING(90);
+    const a = create(pts, 13, undefined, true);
+    const b = create(pts, 13, [13, 13, 13, 13], true);
+    expect((b.footprint as PolylineFootprint).widths).toBeUndefined();
+    expect(blocksOf(b).every((bl) => bl.widths === undefined)).toBe(true);
+    expect(JSON.stringify(blocksOf(b))).toBe(JSON.stringify(blocksOf(a)));
+  });
+
+  it('Segmentierung: gleichwertige Schenkel – Band vor dem Kern und zweiter Arm so lang wie in der gleich tiefen Ecke', () => {
+    // Ring mit langen Seiten (die Schenkel bleiben beim Sollmaß), Tiefen abwechselnd 12/14 m
+    const ring = [{ x: 0, y: 0 }, { x: 70, y: 0 }, { x: 70, y: 70 }, { x: 0, y: 70 }];
+    const d = (p: Point2, q: Point2) => Math.hypot(q.x - p.x, q.y - p.y);
+    const legs = (w: number) => {
+      const c = segmentRun(ring, true, w, DEFAULT_BLOCK_PLAN_CONFIG)!.find((x) => x.corner)!;
+      return [d(c.centerline[0]!, c.centerline[1]!), d(c.centerline[1]!, c.centerline[2]!)] as const;
+    };
+    const u12 = legs(12);
+    const u14 = legs(14);
+    const mix = segmentRun(ring, true, 12, DEFAULT_BLOCK_PLAN_CONFIG, undefined, { widths: [12, 14, 12, 14] })!;
+    const corners = mix.filter((x) => x.corner);
+    expect(corners).toHaveLength(4);
+    for (const c of corners) {
+      expect(c.widths).toEqual([12, 14]);
+      const L1 = d(c.centerline[0]!, c.centerline[1]!);
+      const L2 = d(c.centerline[1]!, c.centerline[2]!);
+      // Band vor dem Eckquadrat (erster Schenkel minus halbe Tiefe des zweiten) wie in der 12-m-Ecke, Arm (zweiter Schenkel minus
+      // halbe Tiefe des ersten) wie in der 14-m-Ecke
+      expect(L1 - 7).toBeCloseTo(u12[0] - 6, 6);
+      expect(L2 - 6).toBeCloseTo(u14[1] - 7, 6);
+    }
+  });
+
+  it('Bearbeiten: Tiefen bleiben bei Mix-Änderung, beim Verschieben eines Punkts und beim Einfügen eines Punkts; eine neue Gesamttiefe setzt sie zurück', () => {
+    const b = create(RING(90), 12, [14, 14, 12, 12], true);
+    const mixed = regenerateBuilding({ building: b, options: { changedParameter: 'unit_mix', targetUnitDistribution: DIST } }).plotraObjects[0] as Building;
+    expect((mixed.footprint as PolylineFootprint).widths).toEqual([14, 14, 12, 12]);
+    expect(blocksOf(mixed).filter((bl) => bl.widths).length).toBe(blocksOf(b).filter((bl) => bl.widths).length);
+
+    const fp = b.footprint as PolylineFootprint;
+    const moved = { ...fp, points: fp.points.map((p, i) => (i === 2 ? { x: p.x + 2, y: p.y } : { ...p })) };
+    const r1 = regenerateBuilding({ building: b, options: { editedFootprint: moved, changedParameter: 'reference_line' } }).plotraObjects[0] as Building;
+    expect((r1.footprint as PolylineFootprint).widths).toEqual([14, 14, 12, 12]);
+
+    // Punkt auf der Südseite eingefügt, die App kopiert die alte Liste mit: die neue Seite erbt die Tiefe der Südseite
+    const ins = { ...fp, points: [fp.points[0]!, { x: (fp.points[0]!.x + fp.points[1]!.x) / 2, y: fp.points[0]!.y }, ...fp.points.slice(1)] };
+    const r2 = regenerateBuilding({ building: b, options: { editedFootprint: ins, changedParameter: 'reference_line' } }).plotraObjects[0] as Building;
+    expect((r2.footprint as PolylineFootprint).widths).toEqual([14, 14, 14, 12, 12]);
+
+    const flat = { ...fp, width: 13 };
+    delete (flat as { widths?: number[] }).widths;
+    const r3 = regenerateBuilding({ building: { ...b, footprint: flat }, options: { changedParameter: 'width' } }).plotraObjects[0] as Building;
+    expect((r3.footprint as PolylineFootprint).widths).toBeUndefined();
+    expect(blocksOf(r3).every((bl) => bl.widths === undefined)).toBe(true);
+  });
+
+  it('Bezugslinie an der Fassade (alignment left): die Fassade bleibt liegen, jede Seite rückt um ihre halbe Tiefe', () => {
+    const r = createDetailedBuilding({
+      footprint: { type: 'polyline', points: L_PTS, width: 12, widths: [12, 14], alignment: 'left' },
+      transformation: { position: { x: 0, y: 0 }, rotation: 0 },
+      buildingSpecification: { targetUnitDistribution: DIST, blockPlanConfig: DEFAULT_BLOCK_PLAN_CONFIG, startIsGable: true, endIsGable: true, numberOfFloors: 4, firstFloorHeight: 4, floorHeight: 3, isClosed: false },
+    });
+    const b = r.plotraObjects[0] as Building;
+    // Mittellinie des ersten Schenkels 6 m rechts der Bezugslinie (y = −6), die des zweiten 7 m rechts (x = 47)
+    const pos = b.transformation.position;
+    const all = blocksOf(b).flatMap((bl) => bl.centerline.map((p) => ({ x: p.x + pos.x, y: p.y + pos.y })));
+    expect(all.some((p) => Math.abs(p.y + 6) < 1e-6)).toBe(true);
+    expect(all.some((p) => Math.abs(p.x - 47) < 1e-6)).toBe(true);
+    expect(all.every((p) => Math.abs(p.y + 6) < 1e-6 || Math.abs(p.x - 47) < 1e-6)).toBe(true);
+  });
+
+  it('Laubengang je Seite: nur die 10,5 m tiefe Seite mit Laubengang, abschaltbar je Seite', () => {
+    const pts = [{ x: 0, y: 0 }, { x: 62, y: 0 }, { x: 62, y: 45 }];
+    const on = create(pts, 10.5, [10.5, 13], false, { laubengang: [true, null] });
+    const straight = blocksOf(on).filter((bl) => bl.centerline.length === 2);
+    const onSide0 = straight.filter((bl) => Math.abs(bl.centerline[0]!.y - bl.centerline[1]!.y) < 1e-6);
+    const onSide1 = straight.filter((bl) => Math.abs(bl.centerline[0]!.x - bl.centerline[1]!.x) < 1e-6);
+    expect(onSide0.length).toBeGreaterThan(0);
+    expect(onSide0.every((bl) => isLaubengangId(bl.typologyId))).toBe(true);
+    expect(onSide1.some((bl) => isLaubengangId(bl.typologyId))).toBe(false);
+    expect((on.footprint as PolylineFootprint).laubengang).toEqual([true, null]);
+    const off = create(pts, 10.5, [10.5, 13], false, { laubengang: [false, null] });
+    expect(blocksOf(off).some((bl) => isLaubengangId(bl.typologyId))).toBe(false);
+  });
+});

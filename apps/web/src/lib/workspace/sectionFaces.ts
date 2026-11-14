@@ -8,17 +8,21 @@ import { transformPoints } from '../util/geo';
 type Ring = [number, number][];
 
 /** rectangles of the strips of a section centreline (corner joints extended by w/2, like the engine) */
-function stripRects(cl: Point2[], w: number): Point2[][] {
+function stripRects(cl: Point2[], w0: number, ws?: number[]): Point2[][] {
   const out: Point2[][] = [];
   for (let i = 0; i + 1 < cl.length; i++) {
     const a = cl[i];
     const b = cl[i + 1];
     const L = Math.hypot(b.x - a.x, b.y - a.y);
     if (L < 1e-6) continue;
+    // Tiefe je Schenkel: Segment mit eigener Tiefe; über den Knick um die halbe Tiefe des Nachbarsegments verlängert
+    const w = ws?.[i] ?? w0;
+    const wPrev = ws?.[i - 1] ?? w0;
+    const wNext = ws?.[i + 1] ?? w0;
     const d = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
     const n = { x: -d.y * (w / 2), y: d.x * (w / 2) };
-    const a2 = i > 0 ? { x: a.x - (d.x * w) / 2, y: a.y - (d.y * w) / 2 } : a;
-    const b2 = i + 2 < cl.length ? { x: b.x + (d.x * w) / 2, y: b.y + (d.y * w) / 2 } : b;
+    const a2 = i > 0 ? { x: a.x - (d.x * wPrev) / 2, y: a.y - (d.y * wPrev) / 2 } : a;
+    const b2 = i + 2 < cl.length ? { x: b.x + (d.x * wNext) / 2, y: b.y + (d.y * wNext) / 2 } : b;
     out.push([
       { x: a2.x - n.x, y: a2.y - n.y },
       { x: b2.x - n.x, y: b2.y - n.y },
@@ -37,7 +41,7 @@ export function sectionOutline(b: BuildingObject, k: number): Point2[] | null {
   if (d.type !== 'detailed' || b.footprint.type !== 'polyline') return null;
   const bl = d.blocks[k];
   if (!bl) return null;
-  const rects = stripRects(transformPoints(bl.centerline, b.transformation), b.footprint.width);
+  const rects = stripRects(transformPoints(bl.centerline, b.transformation), b.footprint.width, bl.widths);
   if (!rects.length) return null;
   const rings = rects.map((r) => [r.map((p) => [p.x, p.y] as [number, number])]);
   let u: Ring[][];
@@ -63,7 +67,7 @@ export function sectionOutline(b: BuildingObject, k: number): Point2[] | null {
 export function otherSectionRects(b: BuildingObject, k: number): Point2[][] {
   const d = b.detailing;
   if (d.type !== 'detailed' || b.footprint.type !== 'polyline') return [];
-  return d.blocks.flatMap((bl, j) => (j === k ? [] : stripRects(transformPoints(bl.centerline, b.transformation), (b.footprint as { width: number }).width)));
+  return d.blocks.flatMap((bl, j) => (j === k ? [] : stripRects(transformPoints(bl.centerline, b.transformation), (b.footprint as { width: number }).width, bl.widths)));
 }
 
 /** main axis of section k (direction of its first centreline segment, world) */

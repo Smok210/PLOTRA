@@ -4,11 +4,15 @@
  */
 import { PLAN } from './defaults.js';
 import { add, dist, mul, norm, sub, type V } from './geometry.js';
-import { CORNER_IDS, GENERIC_ID, chooseFamily, usesGeneric } from './typologies.js';
+import { CORNER_IDS, GENERIC_ID, chooseFamily, isLaubengangId, usesGeneric } from './typologies.js';
 import type { BlockPlanConfig } from './types.js';
 
 export interface SegBlock {
   centerline: V[];
+  /** Tiefe je Segment der Mittellinie (Tiefe je Schenkel); bei Ecken in der Reihenfolge der Mittellinie */
+  widths: number[];
+  /** Laubengang-Abschnitt (gerader Abschnitt einer Laubengang-Familie) */
+  laubengang?: boolean;
   corner: boolean;
   startGable: boolean;
   endGable: boolean;
@@ -52,8 +56,12 @@ const CORNER_GABLE_MAX_SECOND = 12.5;
 export const cornerLegMaxFirst = (w: number): number => (w <= 11.6 ? CORNER_LEG_MAX_FIRST : w <= 12.6 ? 16.5 : w <= 13.1 ? 16.375 : w <= 13.6 ? 15.5 : 14.5);
 export const cornerLegMaxSecond = (w: number, _first: number): number => (w <= 13.1 ? 12.5 : 12);
 const legOk = (v: number, max: number): boolean => v <= max + 1e-9 && v >= CORNER_LEG_MIN - 1e-9;
-/** Schenkelpaar (erster, zweiter) eines Ecks mit regelkonformer Teilung */
-export const cornerPairOk = (w: number, a: number, b: number): boolean => legOk(a, cornerLegMaxFirst(w)) && legOk(b, cornerLegMaxSecond(w, a));
+/**
+ * Schenkelpaar (erster, zweiter) eines Ecks mit regelkonformer Teilung. Tiefe je Schenkel: jeder Schenkel nach seiner eigenen Tiefe
+ * (`wb` = Tiefe des zweiten, Standard wie der erste) – die Fenster sind an gleich tiefen Ecken gemessen; der erste Schenkel trägt
+ * den Kern und hängt an seiner Tiefe, der zweite an seiner.
+ */
+export const cornerPairOk = (w: number, a: number, b: number, wb = w): boolean => legOk(a, cornerLegMaxFirst(w)) && legOk(b, cornerLegMaxSecond(wb, a));
 
 /**
  * Verteilung des Rests `r` (kürzer als ein gerader Abschnitt) einer Seite. Schlägt man ihn den Eckschenkeln zu und bleiben
@@ -111,19 +119,41 @@ function placeBetweenCorners(r: number, leg: number, width: number, startFirst: 
 /**
  * @param pts polyline points; for closed rings pass the ring vertices WITHOUT repeating the first point.
  */
-export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables = { start: true, end: true }, opts: { laubengang?: boolean } = {}): SegBlock[] | null {
-  const generic = usesGeneric(width);
-  // Laubengang (14.11.2026): gerade Abschnitte als Laubengang-Familien mit eigener Abschnittslänge; Ecken bleiben Eckmodule
-  // (Spänner) bzw. generisch – Laubengang über Eck ist noch nicht umgesetzt
-  const lg = !!opts.laubengang;
+export function segmentRun(
+  pts: V[],
+  closed: boolean,
+  width: number,
+  cfg: BlockPlanConfig,
+  gables = { start: true, end: true },
+  opts: {
+    /** Laubengang für alle Seiten oder je Seite (Index wie `widths`) */
+    laubengang?: boolean | readonly boolean[];
+    /** Tiefe je Seite (Footprint-Segment; Tiefe je Schenkel, Nutzer 14.11.2026); fehlt = `width` überall */
+    widths?: readonly number[];
+  } = {},
+): SegBlock[] | null {
   const n = pts.length;
   const sides = closed ? n : n - 1;
   if (sides < 1) return null;
+  // Tiefe je Seite (Tiefe je Schenkel): jede Seite wird nach ihrer Tiefe segmentiert (Abschnittslängen, Familien, Eckschenkel)
+  const wOf = (k: number): number => {
+    const v = opts.widths?.[((k % sides) + sides) % sides];
+    return v !== undefined && v > 0 ? v : width;
+  };
+  const genOf = (k: number): boolean => usesGeneric(wOf(k));
+  // Laubengang (14.11.2026): gerade Abschnitte als Laubengang-Familien mit eigener Abschnittslänge; Ecken bleiben Eckmodule
+  // (Spänner) bzw. generisch – Laubengang über Eck ist noch nicht umgesetzt. Schalter je Seite möglich.
+  const lgOf = (k: number): boolean => {
+    const l = opts.laubengang;
+    return Array.isArray(l) ? !!l[((k % sides) + sides) % sides] : !!l;
+  };
   // Gebäudetiefe ≥ 14 m: der Streifen am Reihenanfang und Arm 1 werden mit der Tiefe schmaler (4,2 m statt 4,45 m bei 13,5 m); ein
   // 2-Zi-Streifen von 4,2 m plant der Generator nicht (Abstellraum-Seitenverhältnis), von 4,45 m schon (Matrix 13.11.2026) –
   // der Schenkel wird um den Betrag verlängert, der den Streifen auf 4,45 m hält
-  const leg = PLAN.cornerBlockLength / 2 + (width >= 13.9 ? 0.25 : 0);
-  const minStraight = generic ? 8 : PLAN.minBlock;
+  const legOf = (k: number): number => PLAN.cornerBlockLength / 2 + (wOf(k) >= 13.9 ? 0.25 : 0);
+  // ein Eck ist generisch, wenn einer seiner Schenkel es ist (Eckmodule setzen durchgesteckte Tiefen voraus)
+  const genCorner = (v: number): boolean => genOf(v - 1) || genOf(v);
+  const anyGeneric = Array.from({ length: sides }, (_, k) => genOf(k)).some(Boolean);
   const dirs: V[] = [];
   const lens: number[] = [];
   for (let k = 0; k < sides; k++) {
@@ -132,6 +162,19 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
     dirs.push(norm(sub(b, a)));
     lens.push(dist(a, b));
   }
+  /**
+   * Ecken zwischen verschieden tiefen Schenkeln (Tiefe je Schenkel): das Eckquadrat ist so lang wie der zweite Schenkel tief und
+   * der zweite Arm beginnt hinter der Innenfassade des ersten. Damit Band vor dem Kern und Arm so lang werden wie in der gemessenen
+   * gleich tiefen Ecke, wird mit gleichwertigen Schenkellängen segmentiert (Fenster, Sollmaße) und erst beim Bilden der Blöcke um
+   * delta = (Tiefe davor − Tiefe danach) / 2 verschoben: der Schenkel vor dem Knick wird um delta kürzer, der danach um delta
+   * länger (in beiden Orientierungen der Ecke). Die Seitenlängen zählen entsprechend gleichwertig.
+   */
+  const delta = Array.from({ length: sides + 1 }, (_, v) => {
+    const vv = v % sides;
+    const isCorner = closed ? true : v > 0 && v < sides;
+    return isCorner ? (wOf(vv - 1) - wOf(vv)) / 2 : 0;
+  });
+  const lensEq = lens.map((l, k) => l - delta[k] + delta[k + 1]);
   const legStart = new Array<number>(sides).fill(0);
   const legEnd = new Array<number>(sides).fill(0);
   /**
@@ -140,13 +183,21 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
    * Verteilung zulässt; die Mittellinie des Eckblocks läuft dann rückwärts.
    */
   const rev = new Array<boolean>(sides).fill(false);
+  // Ecke zwischen verschieden tiefen Schenkeln: der flachere Schenkel wird ihr erster (mit dem Kern). Das Eckquadrat ist so lang wie
+  // der zweite Schenkel tief – mit dem tieferen als zweitem bleibt neben dem Kern Platz für ein Feld, das der Generator plant
+  // (Ring 72 × 58 m, 14/12 m: mit dem 14-m-Schenkel zuerst blieb neben dem Kern ein 3-Zi-Feld 6,15 × 13,15 m ohne Grundriss)
+  for (let v = closed ? 0 : 1; v < sides; v++) if (!genCorner(v) && wOf(v - 1) > wOf(v) + 1e-6) rev[v] = true;
   const straights: number[][] = [];
   for (let k = 0; k < sides; k++) {
     const cs = closed || k > 0;
     const ce = closed || k < sides - 1;
+    const width = wOf(k);
+    const generic = genOf(k);
+    const leg = legOf(k);
+    const minStraight = generic ? 8 : PLAN.minBlock;
     legStart[k] = cs ? leg : 0;
     legEnd[k] = ce ? leg : 0;
-    let r = lens[k] - legStart[k] - legEnd[k];
+    let r = lensEq[k] - legStart[k] - legEnd[k];
     if (r < -1e-6) return null;
     if (r < minStraight - 1e-6) {
       if (r > 1e-6) {
@@ -154,7 +205,7 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
         // zwischen zwei Ecken zu kurz für einen eigenen Abschnitt und zu lang für die Schenkel: die Ecke am Seitenanfang
         // umdrehen (ihr Schenkel auf dieser Seite wird ihr erster), wenn ihr anderer Schenkel als zweiter passt (im Ring an
         // der ersten Ecke ist er noch beim Sollmaß; die letzte Seite rechnet ihn dann als zweiten Schenkel)
-        if (!rem && !generic && cs && ce && !rev[k] && (k === 0 ? closed : legOk(legEnd[k - 1], cornerLegMaxSecond(width, leg)))) {
+        if (!rem && !generic && cs && ce && !rev[k] && (k === 0 ? closed : legOk(legEnd[k - 1], cornerLegMaxSecond(wOf(k - 1), legOf(k - 1))))) {
           const alt = placeBetweenCorners(r, leg, width, true, !rev[(k + 1) % sides]);
           if (alt) {
             rev[k] = true;
@@ -190,14 +241,14 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
       continue;
     }
     // Laubengang: eigene Abschnittslängen; passt keine, die üblichen (der Abschnitt wird dann ggf. Spänner, siehe unten)
-    const cnt = (lg ? splitCount(r, generic, true) : null) ?? splitCount(r, generic);
+    const cnt = (lgOf(k) ? splitCount(r, generic, true) : null) ?? splitCount(r, generic);
     if (cnt === null) return null;
     straights.push(new Array<number>(cnt).fill(r / cnt));
   }
 
   // Schenkelpaare an den Ecken offener Läufe: ist das Paar (erster, zweiter Schenkel) nicht regelkonform teilbar, wird der
   // Schenkel am freien Laufende gekürzt (Gebäude endet früher), sofern dort kein gerader Abschnitt anschließt
-  if (!closed && !generic) {
+  if (!closed && !anyGeneric) {
     const shorten = (cur: number, ok: (v: number) => boolean): number | null => {
       for (let v = cur; v >= CORNER_LEG_MIN - 1e-9; v -= 0.05) if (ok(v)) return v;
       return null;
@@ -215,8 +266,8 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
       // Schenkel an einem freien Giebelende haben ihr eigenes gemessenes Fenster (Giebelfläche statt Anschluss)
       const pairOk = (x: number, y: number): boolean =>
         rev[v]
-          ? cornerPairOk(width, y, x)
-          : legOk(x, gA ? CORNER_GABLE_MAX_FIRST : cornerLegMaxFirst(width)) && legOk(y, gB ? CORNER_GABLE_MAX_SECOND : cornerLegMaxSecond(width, x));
+          ? cornerPairOk(wOf(v), y, x, wOf(prev))
+          : legOk(x, gA ? CORNER_GABLE_MAX_FIRST : cornerLegMaxFirst(wOf(prev))) && legOk(y, gB ? CORNER_GABLE_MAX_SECOND : cornerLegMaxSecond(wOf(v), x));
       if (pairOk(a, b)) continue;
       const freeA = prev === 0 && straights[0].length === 0;
       const freeB = v === sides - 1 && straights[v].length === 0;
@@ -242,6 +293,12 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
     }
   }
 
+  // gleichwertige → echte Schenkellängen an Ecken zwischen verschieden tiefen Schenkeln (siehe delta)
+  for (let v = 0; v < sides; v++) {
+    if (!(closed || (v > 0 && v < sides)) || Math.abs(delta[v]) < 1e-9) continue;
+    legEnd[(v - 1 + sides) % sides] -= delta[v];
+    legStart[v] += delta[v];
+  }
   const blocks: SegBlock[] = [];
   let cornerToggle = 0;
   const cornerBlock = (v: number) => {
@@ -249,12 +306,15 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
     const p = pts[v % n];
     const a = sub(p, mul(dirs[prev], legEnd[prev]));
     const b = add(p, mul(dirs[v % sides], legStart[v % sides]));
+    const wPrev = wOf(prev);
+    const wNext = wOf(v % sides);
     blocks.push({
       centerline: rev[v % sides] ? [b, p, a] : [a, p, b],
+      widths: rev[v % sides] ? [wNext, wPrev] : [wPrev, wNext],
       corner: true,
       startGable: false,
       endGable: false,
-      typologyId: generic ? GENERIC_ID : CORNER_IDS[cornerToggle++ % 2],
+      typologyId: genCorner(v % sides) ? GENERIC_ID : CORNER_IDS[cornerToggle++ % 2],
       length: legEnd[prev] + legStart[v % sides],
     });
   };
@@ -263,7 +323,7 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
     let cur = add(pts[k], mul(dirs[k], legStart[k]));
     for (const L of straights[k]) {
       const nxt = add(cur, mul(dirs[k], L));
-      blocks.push({ centerline: [cur, nxt], corner: false, startGable: false, endGable: false, typologyId: '', length: L });
+      blocks.push({ centerline: [cur, nxt], widths: [wOf(k)], ...(lgOf(k) ? { laubengang: true } : {}), corner: false, startGable: false, endGable: false, typologyId: '', length: L });
       cur = nxt;
     }
   }
@@ -273,10 +333,14 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
   }
   for (const b of blocks) {
     if (!b.corner) {
+      const width = b.widths[0];
+      const generic = usesGeneric(width);
+      const lg = !!b.laubengang;
       const ctx = { width, length: b.length, startGable: b.startGable, endGable: b.endGable, corner: false };
       b.typologyId = generic && !lg ? GENERIC_ID : chooseFamily({ ...ctx, laubengang: lg }, cfg);
       // Laubengang zu kurz (keine Laubengang-Familie passt): ab 11 m Tiefe der übliche Spänner
       if (lg && b.typologyId === GENERIC_ID && !generic) b.typologyId = chooseFamily(ctx, cfg);
+      if (!isLaubengangId(b.typologyId)) delete b.laubengang;
     }
   }
   return blocks;

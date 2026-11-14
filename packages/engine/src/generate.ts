@@ -1210,11 +1210,53 @@ export function generateOnParcel(req: GenerateOnParcelRequest): ComputeResult {
 // ---------------------------------------------------------------------------
 // regenerate / generate-on-block / create-detailed-building
 
-function centerlineFromFootprint(fp: PolylineFootprint): V[] {
+/**
+ * Tiefe je Seite eines Footprints (Tiefe je Schenkel): Liste der Länge points.length − 1 oder undefined, wenn alle Seiten die
+ * Standardtiefe `width` haben. Ungültige/fehlende Einträge erben `width`.
+ */
+export function footprintSideWidths(fp: Pick<PolylineFootprint, 'points' | 'width' | 'widths'>): number[] | undefined {
+  const sides = Math.max(0, fp.points.length - 1);
+  if (!fp.widths?.length || !sides) return undefined;
+  const w0 = fp.width > 0 ? fp.width : 13;
+  const out = Array.from({ length: sides }, (_, i) => {
+    const v = fp.widths![i];
+    return typeof v === 'number' && v > 3 ? Math.round(v * 1000) / 1000 : w0;
+  });
+  return out.some((v) => Math.abs(v - w0) > 1e-6) ? out : undefined;
+}
+
+/**
+ * Werte je Seite (Tiefen, Laubengang-Schalter) auf einen geänderten Umriss übertragen: stimmt die Seitenzahl, bleiben sie; sonst
+ * erbt jede neue Seite den Wert der alten Seite, deren Mitte ihrer Mitte am nächsten liegt (bei ähnlicher Richtung).
+ */
+export function remapSideValues<T>(oldPts: readonly V[], values: readonly T[] | undefined, newPts: readonly V[]): T[] | undefined {
+  if (!values?.length) return undefined;
+  const nNew = newPts.length - 1;
+  if (nNew === oldPts.length - 1) return values.slice(0, nNew);
+  const segs = (pts: readonly V[]) => pts.slice(0, -1).map((p, i) => ({ m: mul(add(p, pts[i + 1]), 0.5), d: norm(sub(pts[i + 1], p)) }));
+  const olds = segs(oldPts);
+  return segs(newPts).map((s) => {
+    let best = 0;
+    let bd = Infinity;
+    olds.forEach((o, i) => {
+      const d = dist(o.m, s.m) + 20 * (1 - Math.abs(dot(o.d, s.d)));
+      if (d < bd) {
+        bd = d;
+        best = i;
+      }
+    });
+    return values[Math.min(best, values.length - 1)];
+  });
+}
+
+function centerlineFromFootprint(fp: PolylineFootprint, widths?: readonly number[]): V[] {
   const pts = fp.points.map((p) => ({ x: p.x, y: p.y }));
   const w = fp.width;
-  if (fp.alignment === 'left') return offsetPolyline(pts, -w / 2);
-  if (fp.alignment === 'right') return offsetPolyline(pts, w / 2);
+  // Tiefe je Schenkel: bei Bezugslinie an einer Fassade (left/right) bleibt diese liegen, jede Seite rückt um ihre halbe Tiefe
+  const half = widths?.length ? widths.map((x) => x / 2) : w / 2;
+  const neg = typeof half === 'number' ? -half : half.map((x) => -x);
+  if (fp.alignment === 'left') return offsetPolyline(pts, neg);
+  if (fp.alignment === 'right') return offsetPolyline(pts, half);
   return pts;
 }
 
@@ -1230,10 +1272,17 @@ function resegment(
   gables: { start: boolean; end: boolean },
   template?: Partial<BlockSpec>,
   laubengang?: boolean,
+  /** Tiefe je Seite (Tiefe je Schenkel) */
+  widths?: readonly number[],
+  /** Laubengang-Schalter je Seite (null/fehlend: `laubengang` bzw. automatisch nach Tiefe) */
+  lgSides?: readonly (boolean | null | undefined)[],
 ): BlockSpec[] | null {
   const closed = isClosed(pts);
   const ring = closed ? pts.slice(0, -1) : pts;
-  const segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: laubengangFor(width, laubengang) });
+  const sides = closed ? ring.length : ring.length - 1;
+  const wOf = (k: number): number => widths?.[k] ?? width;
+  const lg = Array.from({ length: Math.max(0, sides) }, (_, k) => laubengangFor(wOf(k), lgSides?.[k] ?? laubengang));
+  const segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: lg, ...(widths?.length ? { widths } : {}) });
   if (!segs) return null;
   return segBlocksToSpecs(segs, floors, (p) => p, true).map((b) => ({ ...template, ...b, floorFunctionIds: template?.floorFunctionIds }));
 }
@@ -1246,6 +1295,7 @@ function relayoutBuilding(
   global: GlobalInputs,
   distribution = b.targets?.targetUnitDistribution,
   heights?: { first: number; floor: number },
+  widths?: number[],
 ): Building {
   const det = b.detailing as DetailedDetailing;
   const first = heights?.first ?? det.blocks?.[0]?.firstFloorHeight ?? 4;
@@ -1254,6 +1304,7 @@ function relayoutBuilding(
     id: b.id,
     points,
     width,
+    ...(widths?.length ? { widths } : {}),
     blocks: blockSpecs,
     firstFloorHeight: first,
     floorHeight: floor,
@@ -1292,7 +1343,19 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
   const floors = blocks.length ? Math.max(...blocks.map((x) => x.numberOfFloors)) : 6;
   const heights = { first: first?.firstFloorHeight ?? 4, floor: first?.floorHeight ?? 3 };
   const width = fp.width > 0 ? fp.width : 13;
-  const centerline = centerlineFromFootprint(fp);
+  // Tiefe je Schenkel und Laubengang je Seite: aus dem (bearbeiteten) Footprint, sonst vom bisherigen Umriss übertragen
+  const oldFp = b.footprint.type === 'polyline' ? b.footprint : null;
+  // eine Liste mit falscher Länge stammt vom alten Umriss (die App kopiert den Footprint und verschiebt Punkte) und wird übertragen
+  const inheritSides = <T,>(own: T[] | undefined, old: T[] | undefined): T[] | undefined => {
+    if (own?.length === fp.points.length - 1) return own;
+    const src = own?.length ? own : old;
+    return oldFp && src?.length && oldFp.points.length - 1 === src.length ? remapSideValues(oldFp.points, src, fp.points) : undefined;
+  };
+  // Tiefe für alle Seiten geändert (changedParameter 'width' ohne eigene Liste): die Tiefen je Seite entfallen
+  const resetSides = cp === 'width' && !fp.widths?.length;
+  const widths = resetSides ? undefined : footprintSideWidths({ points: fp.points, width, widths: inheritSides(fp.widths, oldFp?.widths) });
+  const lgSides = inheritSides(fp.laubengang, oldFp?.laubengang);
+  const centerline = centerlineFromFootprint(fp, widths);
   const distribution = opts.targetUnitDistribution ?? b.targets?.targetUnitDistribution;
   const workBuilding: Building = { ...b, footprint: fp, targets: { ...(b.targets ?? {}), targetUnitDistribution: distribution } };
 
@@ -1310,7 +1373,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     specs = resegment(centerline, width, floors, global, { start: !closed && (p0?.isStartGable ?? true), end: !closed && (pl?.isEndGable ?? true) }, {
       floorFunctionIds: first?.floorFunctionIds,
       roof: first?.roof,
-    }, blocks.some((bl) => isLaubengangId(bl.typologyId)) ? true : undefined);
+    }, blocks.some((bl) => isLaubengangId(bl.typologyId)) ? true : undefined, widths, lgSides);
     if (!specs) {
       return { plotraObjects: [b], messages: [{ message: 'The building is too short for a block plan.' }], success: false };
     }
@@ -1364,6 +1427,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       const p = params.get(i);
       return {
         centerline: bl.centerline.map((q) => ({ x: q.x, y: q.y })),
+        ...(bl.widths?.length ? { widths: bl.widths.slice() } : {}),
         typologyId: bl.typologyId,
         variantId: cp === 'unit_mix' ? undefined : bl.variantId,
         allowFamilyChange: cp === 'unit_mix' && !bl.typologyId.endsWith('_corner'),
@@ -1382,12 +1446,17 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       };
     });
   }
-  const out = relayoutBuilding(workBuilding, specs, centerline, width, global, distribution, heights);
+  const out = relayoutBuilding(workBuilding, specs, centerline, width, global, distribution, heights, widths);
+  const ofp = out.footprint as PolylineFootprint;
   if (geometryChanged) {
-    (out.footprint as PolylineFootprint).points = fp.points.map((p) => ({ x: p.x, y: p.y }));
-    (out.footprint as PolylineFootprint).alignment = fp.alignment;
-    (out.footprint as PolylineFootprint).width = width;
+    ofp.points = fp.points.map((p) => ({ x: p.x, y: p.y }));
+    ofp.alignment = fp.alignment;
+    ofp.width = width;
   }
+  if (widths) ofp.widths = widths.slice();
+  else delete ofp.widths;
+  if (lgSides?.some((v) => v !== null && v !== undefined)) ofp.laubengang = lgSides.slice();
+  else delete ofp.laubengang;
   return { plotraObjects: [out], messages: [], success: true };
 }
 
@@ -1404,9 +1473,13 @@ export function createDetailedBuilding(req: CreateDetailedBuildingRequest): Comp
   const global = resolveGlobalInputs({ blockPlanConfig: spec.blockPlanConfig });
   let width = 13;
   let pts: V[];
+  let widths: number[] | undefined;
+  let lgSides: (boolean | null)[] | undefined;
   if (req.footprint.type === 'polyline') {
     width = req.footprint.width > 0 ? req.footprint.width : 13;
-    pts = centerlineFromFootprint(req.footprint);
+    widths = footprintSideWidths({ ...req.footprint, width });
+    lgSides = req.footprint.laubengang;
+    pts = centerlineFromFootprint(req.footprint, widths);
   } else {
     pts = [...ensureCCW(req.footprint.polygon)];
     pts.push({ ...pts[0] });
@@ -1416,13 +1489,14 @@ export function createDetailedBuilding(req: CreateDetailedBuildingRequest): Comp
   const specs = resegment(pts, width, floors, global, { start: spec.startIsGable, end: spec.endIsGable }, {
     floorFunctionIds: spec.floorFunctionIds,
     roof: spec.roof,
-  });
+  }, undefined, widths, lgSides);
   if (!specs) return { plotraObjects: [], messages: [{ message: 'The building is too short for a block plan.' }], success: false };
   const rng = createRng(req.seed ?? hashString(JSON.stringify(req.footprint)));
   const res = assembleBuilding({
     id: rng.uuid(),
     points: pts,
     width,
+    ...(widths ? { widths } : {}),
     blocks: specs,
     firstFloorHeight: spec.firstFloorHeight,
     floorHeight: spec.floorHeight,
@@ -1436,6 +1510,7 @@ export function createDetailedBuilding(req: CreateDetailedBuildingRequest): Comp
     const fp = res.footprint as PolylineFootprint;
     fp.points = req.footprint.points.map((p) => ({ ...p }));
     fp.alignment = req.footprint.alignment;
+    if (lgSides?.some((v) => v !== null && v !== undefined)) fp.laubengang = lgSides.slice();
   }
   return { plotraObjects: [res], messages: [], success: true };
 }

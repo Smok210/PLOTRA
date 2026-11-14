@@ -27,6 +27,8 @@ import type { Block, BlockPlanConfig, Building, LineData, MeshData, Roof, Target
 export interface BlockSpec {
   /** world (evaluation-frame) centreline */
   centerline: V[];
+  /** Tiefe je Segment der Mittellinie (Tiefe je Schenkel); fehlt = BuildingSpec.width */
+  widths?: number[];
   typologyId: string;
   /** keep this variant (regenerate with unchanged mix); otherwise chosen */
   variantId?: string;
@@ -51,6 +53,8 @@ export interface BuildingSpec {
   /** world centreline (closed rings repeat the first point) */
   points: V[];
   width: number;
+  /** Tiefe je Seite der Mittellinie (Footprint.widths, Tiefe je Schenkel); fehlt = `width` überall */
+  widths?: number[];
   blocks: BlockSpec[];
   firstFloorHeight: number;
   floorHeight: number;
@@ -147,6 +151,23 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
   const plans: PlanBlockResult[] = [];
   spec.blocks.forEach((bs, index) => {
     const centerline = bs.centerline.map(rel);
+    // Tiefe je Schenkel: die Tiefe des ersten Segments steuert Typologie/Variante (bei Ecken der Schenkel mit dem Kern)
+    const widths = bs.widths?.length ? bs.widths.slice(0, Math.max(1, centerline.length - 1)) : undefined;
+    const bw = widths?.[0] ?? spec.width;
+    const ownWidths = !!widths && widths.some((x) => Math.abs(x - spec.width) > 1e-6);
+    // Flächenschätzung einer Ecke mit verschieden tiefen Schenkeln: Tiefe nach Schenkellänge gewichtet
+    const wEff = widths && widths.length > 1 && centerline.length === widths.length + 1
+      ? (() => {
+          let sl = 0;
+          let sw = 0;
+          for (let i = 0; i < widths.length; i++) {
+            const l = dist(centerline[i], centerline[i + 1]);
+            sl += l;
+            sw += l * widths[i];
+          }
+          return sl > 0 ? sw / sl : bw;
+        })()
+      : bw;
     const floors = Math.max(1, Math.round(bs.numberOfFloors));
     const fam = getFamily(bs.typologyId);
     let typologyId = bs.typologyId;
@@ -164,39 +185,42 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
         const length = polylineLength(centerline);
         const joint =
           bs.allowFamilyChange && !bs.corner
-            ? chooseTypologyForMix({ width: spec.width, length, startGable: bs.startGable, endGable: bs.endGable, corner: false, laubengang: !!fam.laubengang }, spec.cfg, floors - 1, counter, shares)
+            ? chooseTypologyForMix({ width: bw, length, startGable: bs.startGable, endGable: bs.endGable, corner: false, laubengang: !!fam.laubengang }, spec.cfg, floors - 1, counter, shares)
             : null;
         const v =
           joint ??
-          chooseVariant(bs.typologyId, estimateFloorNia(length, spec.width, spec.cfg, fam.spans, bs.startGable, bs.endGable, bs.corner, !!fam.laubengang), floors - 1, counter, shares, {
+          chooseVariant(bs.typologyId, estimateFloorNia(length, wEff, spec.cfg, fam.spans, bs.startGable, bs.endGable, bs.corner, !!fam.laubengang), floors - 1, counter, shares, {
             length,
-            width: spec.width,
+            width: bw,
             cfg: spec.cfg,
           });
         // Dok. 41 Schritt 1e: die besten Varianten wirklich auslegen und die erste nehmen, deren durchgesteckte Felder in
         // der gemessenen Spanne des Grundrissgenerators liegen (sonst die mit den wenigsten Feldern außerhalb)
         const vFam = getFamily(v.typologyId) ?? fam;
-        const avail = estimateFloorNia(length, spec.width, spec.cfg, vFam.spans, bs.startGable, bs.endGable, bs.corner, !!vFam.laubengang);
-        const ranked = rankVariants(v.typologyId, avail, floors - 1, counter, shares, { length, width: spec.width, cfg: spec.cfg });
+        const avail = estimateFloorNia(length, wEff, spec.cfg, vFam.spans, bs.startGable, bs.endGable, bs.corner, !!vFam.laubengang);
+        const ranked = rankVariants(v.typologyId, avail, floors - 1, counter, shares, { length, width: bw, cfg: spec.cfg });
         // Eckmodule: alle Varianten prüfen (die Teilung ist zwischengespeichert; die Eckteilung entscheidet, ob eine Variante geht)
         // Eckmodule: auch die Varianten der anderen Eck-Typologie (AF3_c_corner / AF3_cm_corner werden beim Segmentieren nur abwechselnd
         // vergeben; AF3_cm_corner hat drei Varianten – Staging-Ring 14.11.2026: keine davon teilte die Ecke regelkonform, viele der anderen)
         const otherCorner = bs.corner
-          ? CORNER_IDS.filter((id) => id !== v.typologyId && getFamily(id)).flatMap((id) => rankVariants(id, avail, floors - 1, counter, shares, { length, width: spec.width, cfg: spec.cfg }))
+          ? CORNER_IDS.filter((id) => id !== v.typologyId && getFamily(id)).flatMap((id) => rankVariants(id, avail, floors - 1, counter, shares, { length, width: bw, cfg: spec.cfg }))
           : [];
         // Laubengang: alle Varianten aller Laubengang-Familien, die zur Abschnittslänge passen (wenige, die Ampel je Feld
         // entscheidet – die Mix-Reihung allein wählt sonst 3-Zi-Wohnungen, die an der Galerie nicht planbar sind)
-        const lgCtx = { width: spec.width, length, startGable: bs.startGable, endGable: bs.endGable, corner: false, laubengang: true };
+        const lgCtx = { width: bw, length, startGable: bs.startGable, endGable: bs.endGable, corner: false, laubengang: true };
         const otherLg = fam.laubengang
-          ? feasibleFamilies(lgCtx).filter((f) => f.id !== v.typologyId).flatMap((f) => rankVariants(f.id, familyNia(f, lgCtx, spec.cfg), floors - 1, counter, shares, { length, width: spec.width, cfg: spec.cfg }))
+          ? feasibleFamilies(lgCtx).filter((f) => f.id !== v.typologyId).flatMap((f) => rankVariants(f.id, familyNia(f, lgCtx, spec.cfg), floors - 1, counter, shares, { length, width: bw, cfg: spec.cfg }))
           : [];
-        const candidates = [v, ...ranked.filter((c) => c.variantId !== v.variantId), ...otherCorner, ...otherLg].slice(0, bs.corner || fam.laubengang ? 80 : 12);
+        // gerade Abschnitte: bis 40 Varianten in der Reihenfolge des Mix (vorher 12). Die erste ohne nicht planbares Feld gewinnt –
+        // dieselbe wie bisher, wenn eine der ersten zwölf planbar ist; sonst blieb ein rot markiertes Feld stehen, obwohl eine planbare
+        // Variante existiert (Ring 72 × 58 m mit 14 m tiefem Südschenkel: Abschnitt 24,9 m mit 4-Zi-Feld 10,3 m ohne Grundriss)
+        const candidates = [v, ...ranked.filter((c) => c.variantId !== v.variantId), ...otherCorner, ...otherLg].slice(0, bs.corner || fam.laubengang ? 80 : 40);
         const choose = (noL4Skew: boolean) => {
         let pick = v;
         let pickBad = Infinity;
         for (const c of candidates) {
           const trial = planBlock({
-            centerline, width: spec.width, typologyId: c.typologyId, variantId: c.variantId, units: c.units, numberOfFloors: floors,
+            centerline, width: bw, widths, typologyId: c.typologyId, variantId: c.variantId, units: c.units, numberOfFloors: floors,
             firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
             blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered, noL4Skew,
           });
@@ -207,7 +231,7 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
           const floor0 = trial.units[0]?.floor;
           const offBand = trial.units.filter((u) => u.floor === floor0).filter((u) => { const r = UNIT_SIZES[u.type]; return !!r && (u.area < r.min * 0.93 || u.area > r.max * 1.07); }).length;
           const bad = (trial.teilung
-            ? teilungInfeasibleFields({ teilung: trial.teilung, centerline, width: spec.width, outerWallThickness: spec.cfg.outerWallThickness, startGable: !!bs.startGable, endGable: !!bs.endGable })
+            ? teilungInfeasibleFields({ teilung: trial.teilung, centerline, width: bw, outerWallThickness: spec.cfg.outerWallThickness, startGable: !!bs.startGable, endGable: !!bs.endGable })
             : 0) + offBand + noAccess + trial.cornerViolations;
           if (bad < pickBad) {
             pick = c;
@@ -229,7 +253,8 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
     }
     const plan = planBlock({
       centerline,
-      width: spec.width,
+      width: bw,
+      widths,
       typologyId,
       variantId,
       units,
@@ -251,7 +276,7 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
     if (plan.skewL4 && plan.teilung) {
       const a = altPick ? altPick() : { typologyId, variantId, units };
       const alt = planBlock({
-        centerline, width: spec.width, typologyId: a.typologyId, variantId: a.variantId, units: a.units, numberOfFloors: floors,
+        centerline, width: bw, widths, typologyId: a.typologyId, variantId: a.variantId, units: a.units, numberOfFloors: floors,
         firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
         blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered, noL4Skew: true,
       }).teilung;
@@ -267,6 +292,7 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
     lineDatas.push(...plan.lineDatas);
     blocks.push({
       centerline,
+      ...(ownWidths ? { widths } : {}),
       typologyId,
       variantId,
       numberOfFloors: floors,
@@ -285,7 +311,13 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
   const building: Building = {
     id: spec.id,
     type: 'building',
-    footprint: { type: 'polyline', points: spec.points.map(rel), width: spec.width, alignment: 'center' },
+    footprint: {
+      type: 'polyline',
+      points: spec.points.map(rel),
+      width: spec.width,
+      alignment: 'center',
+      ...(spec.widths?.some((x) => Math.abs(x - spec.width) > 1e-6) ? { widths: spec.widths.slice() } : {}),
+    },
     detailing: { type: 'detailed', facadeAlignment: spec.facadeAlignment ?? 'left', blocks, meshDatas, lineDatas },
     transformation: { position: { x: center.x, y: center.y, z: spec.position?.z ?? 0 }, rotation: 0 },
     targets: { targetUnitDistribution: spec.targetUnitDistribution },
@@ -298,6 +330,7 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
 export function segBlocksToSpecs(blocks: SegBlock[], floors: number, toWorld: (p: V) => V, allowFamilyChange = true): BlockSpec[] {
   return blocks.map((b) => ({
     centerline: b.centerline.map(toWorld),
+    widths: b.widths.slice(),
     typologyId: b.typologyId,
     startGable: b.startGable,
     endGable: b.endGable,

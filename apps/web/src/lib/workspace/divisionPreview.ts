@@ -13,7 +13,7 @@ let enginePromise: Promise<Engine> | null = null;
 const loadEngine = () => (enginePromise ??= import('@plotra/engine'));
 
 export interface DivisionPreviewInput {
-  block: Pick<Block, 'centerline' | 'numberOfFloors' | 'firstFloorHeight' | 'floorHeight' | 'floorFunctionIds' | 'isFlipped' | 'zOffset'> & { coveredSides?: unknown };
+  block: Pick<Block, 'centerline' | 'numberOfFloors' | 'firstFloorHeight' | 'floorHeight' | 'floorFunctionIds' | 'isFlipped' | 'zOffset'> & { coveredSides?: unknown; widths?: number[] };
   blockIndex: number;
   width: number;
   startGable: boolean;
@@ -36,6 +36,7 @@ function sectionKey(i: DivisionPreviewInput): string {
     b.floorHeight,
     b.isFlipped,
     b.coveredSides ?? null,
+    b.widths ?? null,
     i.width,
     i.startGable,
     i.endGable,
@@ -73,7 +74,8 @@ export async function divisionShapes(input: DivisionPreviewInput): Promise<Map<s
         const units = getVariant(v.typologyId, v.variantId).units;
         const plan = eng.planBlock({
           centerline: b.centerline.map((p) => ({ x: p.x, y: p.y })),
-          width: input.width,
+          width: b.widths?.[0] ?? input.width,
+          ...(b.widths?.length ? { widths: b.widths } : {}),
           typologyId: v.typologyId,
           variantId: v.variantId,
           units,

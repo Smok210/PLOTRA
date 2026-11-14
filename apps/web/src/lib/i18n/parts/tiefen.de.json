@@ -1,0 +1,13 @@
+{
+ "Depth per side": "Tiefe je Seite",
+ "Each side of the building can have its own depth, e.g. a 12 m north wing and a 14 m south wing. Corners between different depths are mitred; gallery access is possible at 9.5–12 m depth.": "Jede Seite des Gebäudes kann eine eigene Tiefe haben, z. B. ein 12 m tiefer Nord- und ein 14 m tiefer Südschenkel. Ecken zwischen verschiedenen Tiefen werden auf Gehrung geführt; Laubengang ist bei 9,5–12 m Tiefe möglich.",
+ "Side {n}": "Seite {n}",
+ "Access": "Erschließung",
+ "Automatic": "Automatisch",
+ "Stair access": "Spänner",
+ "Reset depths": "Tiefen zurücksetzen",
+ "N": "N",
+ "E": "O",
+ "S": "S",
+ "W": "W"
+}
