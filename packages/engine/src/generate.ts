@@ -1303,7 +1303,11 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     const p0 = params.get(0);
     const pl = params.get(blocks.length - 1);
     // Laubengang bleibt beim Neuzuschnitt erhalten, wenn ein Abschnitt des Gebäudes einer war (sonst automatisch nach der Tiefe)
-    specs = resegment(centerline, width, floors, global, { start: p0?.isStartGable ?? true, end: pl?.isEndGable ?? true }, {
+    // geschlossener Ring: kein Giebel, auch wenn der Aufrufer für den ersten/letzten Abschnitt einen meldet (die App schickte
+    // isStartGable/isEndGable = erster/letzter Abschnitt – die Vorschau zeigte dann eine andere Eckteilung als die gespeicherte,
+    // nach der die Grundrisse geplant werden; Nutzer 14.11.2026)
+    const closed = isClosed(centerline);
+    specs = resegment(centerline, width, floors, global, { start: !closed && (p0?.isStartGable ?? true), end: !closed && (pl?.isEndGable ?? true) }, {
       floorFunctionIds: first?.floorFunctionIds,
       roof: first?.roof,
     }, blocks.some((bl) => isLaubengangId(bl.typologyId)) ? true : undefined);
@@ -1355,6 +1359,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     }
   } else {
     const n = blocks.length;
+    const ringClosed = isClosed(centerline);
     specs = blocks.map((bl, i) => {
       const p = params.get(i);
       return {
@@ -1362,8 +1367,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         typologyId: bl.typologyId,
         variantId: cp === 'unit_mix' ? undefined : bl.variantId,
         allowFamilyChange: cp === 'unit_mix' && !bl.typologyId.endsWith('_corner'),
-        startGable: p?.isStartGable ?? (i === 0 && !isClosed(centerline)),
-        endGable: p?.isEndGable ?? (i === n - 1 && !isClosed(centerline)),
+        startGable: !ringClosed && (p?.isStartGable ?? i === 0),
+        endGable: !ringClosed && (p?.isEndGable ?? i === n - 1),
         corner: bl.centerline.length >= 3,
         numberOfFloors: bl.numberOfFloors,
         floorFunctionIds: adjustFloorFunctions(bl.floorFunctionIds, bl.numberOfFloors),
