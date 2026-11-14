@@ -435,7 +435,8 @@ export function skewRoomMinScale(bends: readonly SkewBend[]): number {
     const C2 = at(-H2, 0);
     const C4t = rot(at(0, -H2), b.P, b.delta);
     const Po = lineX(C2, aDir, C4t, rot(b.dBrect, { x: 0, y: 0 }, b.delta));
-    const r = ringAreaM2([b.P, C2, Po, C4t]) / (H2 * H2);
+    // Fläche und je Richtung (Außenfassaden des Gelenks): auch ein wachsendes Gelenk kann in einer Richtung stauchen
+    const r = Math.min(ringAreaM2([b.P, C2, Po, C4t]) / (H2 * H2), Math.hypot(Po.x - C2.x, Po.y - C2.y) / H2, Math.hypot(C4t.x - Po.x, C4t.y - Po.y) / H2);
     if (r < 1) k = Math.max(k, Math.min(1.12, 1 + 1.2 * (1 - r)));
   }
   return Math.round(k * 1000) / 1000;
@@ -623,11 +624,13 @@ export function checkSkewVariant(before: unknown, after: unknown, _bends: readon
       const type = br.type ?? '';
       if (shrunkA) {
         const min = rules.roomMinArea(type);
-        if (min > 0 && aA + 0.005 < min && aB + 0.005 >= min) violations.push(`${name}: Fläche ${aA.toFixed(2)} m² unter der Mindestfläche ${min.toFixed(2)} m²`);
+        // Rundungstoleranz 0,5 % (Kernfang und Millimeterraster nach dem Zurückdrehen)
+        if (min > 0 && aA + Math.max(0.005, 0.005 * min) < min && aB + 0.005 >= min) violations.push(`${name}: Fläche ${aA.toFixed(2)} m² unter der Mindestfläche ${min.toFixed(2)} m²`);
       }
       if (shrunkW) {
         const min = rules.roomMinWidth(type);
-        if (min > 0 && wA + 0.01 < min && wB + 0.01 >= min) violations.push(`${name}: Breite ${wA.toFixed(2)} m unter der Mindestbreite ${min.toFixed(2)} m`);
+        // Rundungstoleranz 2,5 cm (Wandflucht nach dem Zurückdrehen)
+        if (min > 0 && wA + 0.025 < min && wB + 0.01 >= min) violations.push(`${name}: Breite ${wA.toFixed(2)} m unter der Mindestbreite ${min.toFixed(2)} m`);
       }
       if ((shrunkA || shrunkW) && rules.habitable(type) && aA > 0) {
         const rB = aB > 0 ? winArea(b, k, j) / aB : 0;

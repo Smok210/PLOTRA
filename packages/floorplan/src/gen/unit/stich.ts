@@ -516,3 +516,14 @@ export function trimStich(d: UnitDerivation, ctx: SlotContext, params: UnitParam
   if (!steps.length) return d;
   return { ...d, rooms, tree, cuts: treeCuts, trace: [...d.trace, ...steps] };
 }
+
+/**
+ * Nutzer 14.11.2026: Ableitungen, deren Flur nach STICH_KUERZEN noch über die letzte Tür hinausläuft (EV-FLUR-STICH im Bericht),
+ * hinter die übrigen stellen (stabil) – sonst gewinnt z. B. Z3-3Zi-FLACH-b die Auswahl je Feld und die Variante fällt am Ende.
+ */
+export function stichLast(ds: readonly UnitDerivation[], ctx: SlotContext, params: UnitParams): UnitDerivation[] {
+  const f = frameOf(ctx, 'canon');
+  const bad = (d: UnitDerivation): boolean => stichCuts(d.rooms, d.intents, params, f.phase, f.entry).some((c) => c.len > params.stichMax);
+  const flags = ds.map(bad);
+  return [...ds.filter((_, i) => !flags[i]), ...ds.filter((_, i) => flags[i])];
+}

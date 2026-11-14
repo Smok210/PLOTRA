@@ -95,13 +95,6 @@ export const C3_WK_FL_DB: UnitPattern['contract'] = {
   intents: [entrance('d'), door('d', 'k+e+w'), open('d', 'fl'), door('fl', 's'), door('fl', 'z1'), door('d', 'b'), door('d', 'a'), door('k+e+w', 'f'), shaft('b'), shaft('k+e+w')],
 };
 
-/** wie C3_WK_FL_DB, der Abstellraum liegt am Ende des Flurs (gibt dem Flurende einen Zweck, EV-FLUR-STICH, Nutzer 14.11.2026) */
-export const C3_WK_FL_AFL: UnitPattern['contract'] = {
-  template: '3Zi',
-  tags: [t('d', 'DIELE'), t('fl', 'FLUR'), t('k+e+w', 'WOHNKUECHE'), t('s', 'SCHLAFEN'), t('z1', 'ZIMMER'), t('b', 'BAD'), t('a', 'ABSTELL'), t('f', 'FREISITZ')] as Tags,
-  intents: [entrance('d'), door('d', 'k+e+w'), open('d', 'fl'), door('fl', 's'), door('fl', 'z1'), door('d', 'b'), door('fl', 'a'), door('k+e+w', 'f'), shaft('b'), shaft('k+e+w')],
-};
-
 /**
  * RFC 022 Giebelspänner (Nutzer 04.11.2026: Dielen kleiner; Bürovorgabe „Wohnküche darf als Verteiler dienen“): 3Zi wie
  * C3_WK_FL_DB, der Flur zu den Schlafräumen wird von der Wohnküche aus erschlossen (Vorlagenvariante 'wohnflur').

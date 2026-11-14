@@ -6,6 +6,7 @@ import { bbox, dist, norm, perp, polylineLength, rotate, round, roundPt, signedA
 import type { SegBlock } from './segmentation.js';
 import { teilungInfeasibleFields } from './teilungCheck.js';
 import {
+  CORNER_IDS,
   GENERIC_ID,
   chooseTypologyForMix,
   chooseVariant,
@@ -165,7 +166,12 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
         const avail = estimateFloorNia(length, spec.width, spec.cfg, (getFamily(v.typologyId) ?? fam).spans, bs.startGable, bs.endGable, bs.corner);
         const ranked = rankVariants(v.typologyId, avail, floors - 1, counter, shares, { length, width: spec.width, cfg: spec.cfg });
         // Eckmodule: alle Varianten prüfen (die Teilung ist zwischengespeichert; die Eckteilung entscheidet, ob eine Variante geht)
-        const candidates = [v, ...ranked.filter((c) => c.variantId !== v.variantId)].slice(0, bs.corner ? 40 : 12);
+        // Eckmodule: auch die Varianten der anderen Eck-Typologie (AF3_c_corner / AF3_cm_corner werden beim Segmentieren nur abwechselnd
+        // vergeben; AF3_cm_corner hat drei Varianten – Staging-Ring 14.11.2026: keine davon teilte die Ecke regelkonform, viele der anderen)
+        const otherCorner = bs.corner
+          ? CORNER_IDS.filter((id) => id !== v.typologyId && getFamily(id)).flatMap((id) => rankVariants(id, avail, floors - 1, counter, shares, { length, width: spec.width, cfg: spec.cfg }))
+          : [];
+        const candidates = [v, ...ranked.filter((c) => c.variantId !== v.variantId), ...otherCorner].slice(0, bs.corner ? 60 : 12);
         let pick = v;
         let pickBad = Infinity;
         for (const c of candidates) {

@@ -229,6 +229,9 @@ describe('Musterbibliothek – Ableitbarkeit', () => {
     // Z2-3Zi-TIEF-a / Z2-3Zi-TIEF_LL-a (13.11.2026): Felder 6,5–7,6 × 12,5–13,6 m der geraden 14-m-Abschnitte – kein Referenzkontext
     // so tief; abgeleitet auf echten Abschnitten (Matrix d-O-90-70x70-t14, test/integration/tmpDiag)
     for (const id of ['Z2-3Zi-TIEF-a', 'Z2-3Zi-TIEF_LL-a']) for (const k of ['', '-kg', '-kn']) phaseD.add(id + k);
+    // Z3-3Zi-FLACH-d (14.11.2026): Band vor dem Eckkern 13,2 × 6,1 m mit Eingang an der Rückseite – kein Referenzkontext dieser Form;
+    // abgeleitet auf echten Eckabschnitten (Staging-Ring, test/integration/tmpRender)
+    for (const k of ['', '-kg', '-kn']) phaseD.add('Z3-3Zi-FLACH-d' + k);
     // Z3-3Zi-FLACH-b (12.11.2026): Bad am Eingang am Schacht des Treppenkerns – die Referenzkontexte hier legen den Schacht
     // anders; Ableitbarkeit auf echten Engine-Abschnitten belegt test/perf/patternLabEinseitig.test.ts.
     for (const id of ['Z3-3Zi-FLACH-b', 'Z3-3Zi-FLACH-b-kg', 'Z3-3Zi-FLACH-b-kn']) phaseD.add(id);

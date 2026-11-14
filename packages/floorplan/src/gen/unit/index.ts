@@ -14,7 +14,7 @@ import { AUTO_KINDS, contractKitchenKind, kitchenAccepts, kitchenKindOf, kitchen
 import { LIBRARY_VERSION } from './library';
 import { ASPECT_SEVERE } from '@/rules';
 
-import { trimStich } from './stich';
+import { stichLast, trimStich } from './stich';
 import { wohnflurVariant } from './wohnflur';
 import { strategyDerive } from './strategies';
 
@@ -309,7 +309,7 @@ function deriveUncached(ctx: SlotContext, lib: readonly UnitPattern[], cert: Lib
   // is added, so that a bath moved onto a neighbour line can seed the wet-led plan (the shaft follows)
   if (alignHintsOf(ctx).length) {
     const prov = provCands.length ? selectAndPolish(provCands, Math.max(1, budget.derivationsPerContext), selEnv, selCtx).map((d) => ({ ...d, id: `${d.id}:${OWN_SHAFT}` })) : [];
-    return { derivations: [...derivations, ...prov].map((d) => trimStich(d, ctx, params)), rejections: aggregateRejections(env.rejections), stats: statsOf(env) };
+    return { derivations: stichLast([...derivations, ...prov].map((d) => trimStich(d, ctx, params)), ctx, params), rejections: aggregateRejections(env.rejections), stats: statsOf(env) };
   }
   // … and when every pattern layout has a Diele at least as large as the living room, the zone search (half budget)
   // may find one without (lexicographic as above); otherwise the pattern layouts stay. Only for this flag: with the
@@ -475,7 +475,7 @@ function deriveUncached(ctx: SlotContext, lib: readonly UnitPattern[], cert: Lib
     for (const d of selectAndPolish(provCands, 1, selEnv, selCtx)) derivations = [...derivations.slice(0, cap - 1), { ...d, id: `${d.id}:${OWN_SHAFT}` }];
   }
   // RFC 014 (U3b) STICH_KUERZEN: every corridor ends at its last door, the freed end goes to the last room
-  derivations = derivations.map((d) => trimStich(d, ctx, params));
+  derivations = stichLast(derivations.map((d) => trimStich(d, ctx, params)), ctx, params);
   return {
     derivations,
     rejections: aggregateRejections(env.rejections),

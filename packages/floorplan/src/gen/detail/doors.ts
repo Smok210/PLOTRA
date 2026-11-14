@@ -10,6 +10,7 @@
  *    crossed in one corner). A clashing interior door is resolved by flipping its hinge, moving it along the wall
  *    (reveal ≥ design.doorReveal kept), swinging it into the other room, or – last resort – a sliding door.
  */
+import { circWaste } from '@/score/circWaste';
 import type { CirculationSpace, DetailedUnit, Door, DoorIntent, Id, Mm, Opening, ProfileView, Rect, Room, Segment, SlotContext, Vec2, Wall } from '@/model';
 import { GRID_MM } from '@/model';
 import { makeId, mm } from '@/core';
@@ -132,6 +133,10 @@ function pointOn(seg: Segment, t: Mm): Vec2 {
 /** Door centre on a segment: towards the end nearest `ref` (or centred), keeping reveal + half rough width free. */
 /** Free wall for the Garderobe behind the entrance door at the end of the Diele (mm along the Diele). [ANNAHME BKG-H] */
 export const GARDEROBE_ZONE_MM = 1250;
+
+/** Flurende: die gemeinsame Wand reicht höchstens so weit davor (mm) – Überstand des Flurs über die Tür, ab dem sie ans Ende rückt */
+const FLUR_END_REACH = 400;
+const FLUR_END_TOL = 600;
 
 function doorCentre(seg: Segment, rough: Mm, reveal: Mm, ref: Vec2 | null): { c: Mm; hinge: 'a' | 'b'; tight: boolean } {
   const { lo, hi, h } = along(seg);
@@ -296,6 +301,8 @@ export function placeDoors(
   const rectsOf = new Map<Id, readonly Room['axisRects'][number][]>(u.rooms.map((r) => [r.id, r.axisRects]));
   const wallById = new Map(walls.map((w) => [w.id, w]));
   const sectors: SwingSector[] = [];
+  /** Wandstück und Rohbaubreite je Innentür (Nachlauf Flurende) */
+  const doorSeg = new Map<Id, { seg: Segment; rough: Mm }>();
   const addSector = (d: Door) => {
     const sec = swingSector(d, wallById.get(d.wallId), rectsOf.get(d.swingInto));
     if (sec) sectors.push(sec);
@@ -376,6 +383,7 @@ export function placeDoors(
     const kDoor = kitchen ? doors.find((d) => d.kind === 'interior' && d.between.includes(kitchen.id)) : undefined;
     let { c, hinge } = doorCentre(seg, rough, reveal, kDoor ? kDoor.center : ref);
     let center = pointOn(seg, c);
+    const segOfDoor = seg;
     // keep the Garderobe wall free: a door of the Diele landing in the zone behind the entrance moves to the other end
     const g = garderobe;
     if (g && (A.id === g.roomId || B.id === g.roomId)) {
@@ -415,7 +423,54 @@ export function placeDoors(
     };
     const d = resolveSwing(base, seg, c, rough, reveal, wetFixed ? null : (swingInto === A.id ? B.id : A.id), walls, [A.id, B.id], sectors, wallById, rectsOf);
     doors.push(d);
+    doorSeg.set(d.id, { seg: segOfDoor, rough });
     addSector(d);
+  }
+  // Nutzer 14.11.2026 (EV-FLUR-STICH): Innentüren rücken zum Eingang hin. Läuft ein Flur (oder eine langgestreckte Diele) danach
+  // mehr als FLUR_END_TOL über die letzte Tür bzw. Öffnung hinaus und reicht die Wand eines angrenzenden Raums bis ans Flurende, rückt
+  // dessen Tür an das Ende – der Generator hatte den Flur mit der Tür am Ende angenommen. Konforme Pläne bleiben unverändert.
+  // nur, wo der Bericht einen toten Flurrest messen würde (dieselbe Messung wie EV-FLUR-STICH, score/circWaste)
+  const deadEnd = (ds: readonly Door[]): number =>
+    circWaste({ rooms: u.rooms, doors: ds, openings, windows: u.windows ?? [], probes: u.probes ?? [], entranceDoorId: ds.find((d) => d.kind === 'entrance')?.id ?? '' } as Parameters<typeof circWaste>[0], walls).deadEndM2;
+  let dead = ref ? deadEnd(doors) : 0;
+  if (ref && dead > 0.01) {
+    const bbOf = (r: Room) => r.axisRects.reduce((q, x) => ({ x0: Math.min(q.x0, x.x0), y0: Math.min(q.y0, x.y0), x1: Math.max(q.x1, x.x1), y1: Math.max(q.y1, x.y1) }), { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
+    for (const F of u.rooms) {
+      const bb = bbOf(F);
+      const h = bb.x1 - bb.x0 >= bb.y1 - bb.y0;
+      const long = h ? bb.x1 - bb.x0 : bb.y1 - bb.y0;
+      const short = h ? bb.y1 - bb.y0 : bb.x1 - bb.x0;
+      if (!(F.type === 'FLUR' || (F.type === 'DIELE' && F.axisRects.length === 1 && long >= 2 * short))) continue;
+      const [f0, f1] = h ? [bb.x0, bb.x1] : [bb.y0, bb.y1];
+      const r0 = h ? ref.x : ref.y;
+      const hiEnd = Math.abs(r0 - f0) <= Math.abs(r0 - f1);
+      const pos = (p: Vec2) => (h ? p.x : p.y);
+      let far = hiEnd ? -Infinity : Infinity;
+      const mine = doors.filter((d) => d.between.includes(F.id));
+      for (const d of mine) far = hiEnd ? Math.max(far, pos(d.center) + d.roughWidth / 2) : Math.min(far, pos(d.center) - d.roughWidth / 2);
+      for (const o of openings) if (o.between.includes(F.id)) far = hiEnd ? Math.max(far, pos(o.seg.a), pos(o.seg.b)) : Math.min(far, pos(o.seg.a), pos(o.seg.b));
+      if (!Number.isFinite(far)) continue;
+      const over = hiEnd ? f1 - far : far - f0;
+      if (over <= FLUR_END_TOL) continue;
+      // Kandidat: Tür, deren Wandstück bis ans Flurende reicht (die weiteste zuerst)
+      const cands = mine.filter((d) => d.kind === 'interior' && doorSeg.has(d.id)).filter((d) => {
+        const { lo, hi } = along((doorSeg.get(d.id) as { seg: Segment }).seg);
+        return hiEnd ? Math.abs(hi - f1) <= FLUR_END_REACH : Math.abs(lo - f0) <= FLUR_END_REACH;
+      });
+      const d0 = cands[0];
+      if (!d0) continue;
+      const { seg: sg, rough: rg } = doorSeg.get(d0.id) as { seg: Segment; rough: Mm };
+      const farRef = h ? { x: hiEnd ? f1 + 1e6 : f0 - 1e6, y: 0 } : { x: 0, y: hiEnd ? f1 + 1e6 : f0 - 1e6 };
+      const alt = doorCentre(sg, rg, reveal, farRef);
+      const center = pointOn(sg, alt.c);
+      const wall = wallAt(center, walls, d0.between);
+      const i = doors.indexOf(d0);
+      const prev = doors[i] as Door;
+      doors[i] = { ...d0, center, hinge: alt.hinge, wallId: wall?.id ?? d0.wallId };
+      const after = deadEnd(doors);
+      if (after < dead - 1e-6) dead = after;
+      else doors[i] = prev;
+    }
   }
   return { doors, openings };
 }

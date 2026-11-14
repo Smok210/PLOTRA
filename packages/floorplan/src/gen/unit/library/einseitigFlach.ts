@@ -1,5 +1,5 @@
 import type { GRule, SizeSpec, SymbolId, UnitPattern } from '@/model';
-import { C3_WK_FL, C3_WK_FL_AFL, C3_WK_FL_DB } from './contracts';
+import { C3_WK_FL, C3_WK_FL_DB } from './contracts';
 import { S, room, split } from './dsl';
 
 /**
@@ -94,26 +94,36 @@ export const Z3_3ZI_FLACH_B: UnitPattern = {
   contract: C3_WK_FL_DB,
 };
 
-/** Variante C in einer Spiegelung: Abstellraum am Flurende unter dem Schlafen statt Nische an der Wohnküche */
-function flachC(x: boolean): GRule[] {
+
+/** Variante D in einer Spiegelung: Schlafen am Wohnungsende über die ganze Tiefe, der Flur endet an seiner Tür */
+function flachD(x: boolean): GRule[] {
+  const m = x ? 'MAINX' : 'MAIN';
   const f = x ? 'FRONTX' : 'FRONT';
+  const k = x ? 'WKBX' : 'WKB';
+  const n = x ? 'WKNX' : 'WKN';
   const b = x ? 'BACKX' : 'BACK';
   const ord = <T,>(l: T[]): T[] => (x ? [...l].reverse() : l);
   return [
-    split('U', 'across', 'fixed', [[f, FRONT_D], [b, BACK_D]], 'Raumzeile an der Fassade, Streifen an der Rückwand (C-H6, C-H1)', ['C-H6', 'C-H1'], { id: `U:${x ? 'r' : 'l'}` }),
-    split(f, 'along', 'fixed', ord<[SymbolId, SizeSpec]>([['WK', S.rest(4.75)], ['Z1', Z1_W], ['SL', SL_W]]), 'Wohnküche am Eingang, Zimmer, Schlafen am weitesten entfernt (C-H6)', ['C-H6']),
-    split(b, 'along', 'fixed', ord<[SymbolId, SizeSpec]>([['BA', { min: 2.875, pref: 3.0, max: 3.25 }], ['D', { min: 2.25, pref: 2.5, max: 3.0 }], ['FL', S.rest(2.0)], ['AB', { min: 1.0, pref: 1.5, max: 2.75 }]]), 'Bad am Schacht des Treppenkerns, Diele am Eingang, Flur zu Zimmer und Schlafen, Abstellraum am Flurende (C-H1, C-H8, B-09, EV-FLUR-STICH)', ['C-H1', 'C-H8', 'B-09']),
+    split('U', 'along', 'fixed', ord<[SymbolId, SizeSpec]>([[m, S.rest(8.0)], ['SL', { min: 3.0, pref: 3.125, max: 3.5 }]]), 'Wohnteil mit Rückstreifen, Schlafen am Wohnungsende über die ganze Tiefe (C-H6)', ['C-H6'], { id: `U:${x ? 'r' : 'l'}` }),
+    split(m, 'across', 'fixed', [[f, FRONT_D], [b, BACK_D]], 'Raumzeile an der Fassade, Streifen an der Rückwand (C-H6, C-H1)', ['C-H6', 'C-H1']),
+    split(f, 'along', 'fixed', ord<[SymbolId, SizeSpec]>([[k, S.rest(4.75)], ['Z1', Z1_W]]), 'Wohnküche am Eingang, Zimmer daneben (C-H6)', ['C-H6']),
+    split(k, 'along', 'fixed', ord<[SymbolId, SizeSpec]>([['WK', S.rest(3.1)], [n, { min: 1.125, pref: 1.125, max: 1.75 }]]), 'Wohnküche mit Nische für den Abstellraum über der Diele', ['C-S9']),
+    split(n, 'across', 'fixed', [['WKC', S.rest(1.0)], ['AB', AB_NISCHE]], 'Wohnküche über Abstellnische (Kontakt Abstellraum–Diele)', ['C-S9', 'B-09']),
+    split(b, 'along', 'fixed', ord<[SymbolId, SizeSpec]>([['BA', { min: 2.875, pref: 3.0, max: 3.25 }], ['D', { min: 2.25, pref: 2.5, max: 3.0 }], ['FL', S.rest(2.0)]]), 'Bad am Schacht, Diele am Eingang, Flur bis zur Tür des Schlafens (C-H1, C-H8, EV-FLUR-STICH)', ['C-H1', 'C-H8']),
   ];
 }
 
 /**
- * Nutzer 14.11.2026 (Staging-U, Band vor dem Eckkern 13,2 × 6,1 m): bei FLACH-b lief der Flur 2,25 m über die letzte Tür hinaus,
- * die Kürzung durfte das Schlafen nicht über die harte Höchstfläche wachsen lassen – hier schließt der Abstellraum den Flur ab.
+ * Nutzer 14.11.2026 (Staging-U, Band vor dem Eckkern 13,2 × 6,1 m): bei FLACH-b lief der Flur unter dem Schlafen 2,3–2,6 m über
+ * die letzte Tür hinaus (EV-FLUR-STICH), und die Kürzung darf das Schlafen nicht über die harte Höchstfläche wachsen lassen. Hier
+ * reicht das Schlafen über die ganze Tiefe (3,1 × 6,1 m ≈ 19 m² < 21 m²) und der Flur endet an seiner Tür.
  */
-export const Z3_3ZI_FLACH_C: UnitPattern = {
+export const Z3_3ZI_FLACH_D: UnitPattern = {
   ...Z3_3ZI_FLACH_A,
-  id: 'Z3-3Zi-FLACH-c',
-  label_de: '3 Zi einseitig flach: Wohnküche | Zimmer | Schlafen an der Fassade, Streifen Bad | Diele | Flur | Abstellraum an der Rückwand',
-  rules: [...flachC(false), ...flachC(true), ...LEAVES],
-  contract: C3_WK_FL_AFL,
+  id: 'Z3-3Zi-FLACH-d',
+  label_de: '3 Zi einseitig flach: Wohnküche (L mit Abstellnische) | Zimmer an der Fassade, Bad | Diele | Flur dahinter, Schlafen am Ende über die ganze Tiefe',
+  rules: [...flachD(false), ...flachD(true), ...LEAVES],
+  contract: C3_WK_FL_DB,
+  // vor FLACH-b: dessen Flur läuft unter dem Schlafen über die letzte Tür hinaus
+  prior: 0.05,
 };
