@@ -89,6 +89,9 @@ function flachB(x: boolean): GRule[] {
 export const Z3_3ZI_FLACH_B: UnitPattern = {
   ...Z3_3ZI_FLACH_A,
   id: 'Z3-3Zi-FLACH-b',
+  // Nutzer 14.11.2026 („zu lange Flure statt Zimmer am Ende des Flurs“): bis 7,0 m Feldtiefe plant FLACH-d kompakter (Schlafen über
+  // die ganze Tiefe, Flur endet an seiner Tür); FLACH-b nur in tieferen Bändern, wo das Schlafen über die ganze Tiefe zu groß würde
+  requires: "ctx.entrySide == 'N' && ctx.depth > 7.0 && ctx.depth <= 7.75",
   label_de: '3 Zi einseitig flach: Wohnküche (L mit Abstellnische) | Zimmer | Schlafen an der Fassade, Streifen Bad | Diele | Flur an der Rückwand',
   rules: [...flachB(false), ...flachB(true), ...LEAVES],
   contract: C3_WK_FL_DB,
@@ -122,6 +125,7 @@ export const Z3_3ZI_FLACH_D: UnitPattern = {
   ...Z3_3ZI_FLACH_A,
   id: 'Z3-3Zi-FLACH-d',
   label_de: '3 Zi einseitig flach: Wohnküche (L mit Abstellnische) | Zimmer an der Fassade, Bad | Diele | Flur dahinter, Schlafen am Ende über die ganze Tiefe',
+  requires: "ctx.entrySide == 'N' && ctx.depth <= 7.0",
   rules: [...flachD(false), ...flachD(true), ...LEAVES],
   contract: C3_WK_FL_DB,
   // vor FLACH-b: dessen Flur läuft unter dem Schlafen über die letzte Tür hinaus

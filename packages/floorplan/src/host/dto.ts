@@ -7,7 +7,7 @@
  */
 import type { Finding, GenResult, Polygon, Rect, RoomType, UnitTypeKey, Variant, Vec2, Wall, WallKind } from '@/model';
 import { buildDrawModel, roomLabel } from '@/export';
-import { toPlanPoint } from '@/geom';
+import { clipUnion, toPlanPoint } from '@/geom';
 import { planToBuilding, type BlockFrame, type PtM } from './adapter';
 
 export const FLOORPLAN_DTO_SCHEMA = 'plotra-floorplan/1' as const;
@@ -229,7 +229,7 @@ export function variantToDTO(v: Variant, frame: BlockFrame): FloorPlanVariantDTO
       woflvM2: r2(u.metrics.woflv),
       persons: u.persons,
       polygon: poly(u.polygon),
-      rooms: u.rooms.filter((r) => r.type !== 'SCHACHT').map((r) => ({ type: r.type, label: roomLabel(r).split('\n')[0]!, areaM2: r2(r.areaNet), polygon: poly(r.polygonNet) })),
+      rooms: mergeCirculation(u.rooms.filter((r) => r.type !== 'SCHACHT')).map((r) => ({ type: r.type, label: roomLabel(r).split('\n')[0]!, areaM2: r2(r.areaNet), polygon: poly(r.polygonNet) })),
       freisitze: u.freisitz.map((f) => ({ kind: f.kind, polygon: rectPts(f.rect).map(tf), areaM2: r2(f.areaWoFlV) })),
     })),
     walls: [...walls.values()].map((w) => ({ a: tf(w.a), b: tf(w.b), thicknessM: w.thickness / 1000, kind: w.kind })),
@@ -312,4 +312,32 @@ export function combinePlans(plans: FloorPlanDTO[], ctx: { buildingId: string; b
       ? `Schräge Ecke: für ${missing} von ${plans.length} Teilstücken wurde kein Grundriss gefunden.`
       : null;
   return { schema: FLOORPLAN_DTO_SCHEMA, buildingId: ctx.buildingId, blockIndex: ctx.blockIndex, variants, notice_de: notice, attribution: ctx.attribution };
+}
+
+/**
+ * Nutzer 14.11.2026 („Diele und Flur voneinander getrennt“): Diele und Flur, die ohne Wand ineinander übergehen (die Nettoflächen
+ * berühren sich), erscheinen im ausgelieferten Plan als ein Raum „Diele“ mit der Summe der Flächen. Die Prüfung des Generators
+ * bleibt unverändert (sie rechnet mit den Einzelräumen).
+ */
+function mergeCirculation<R extends { type: string; areaNet: number; polygonNet: Polygon }>(rooms: readonly R[]): R[] {
+  const out = [...rooms];
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (let i = 0; i < out.length && !changed; i++) {
+      const d = out[i] as R;
+      if (d.type !== 'DIELE') continue;
+      for (let j = 0; j < out.length; j++) {
+        const f = out[j] as R;
+        if (j === i || f.type !== 'FLUR') continue;
+        const u = clipUnion([d.polygonNet, f.polygonNet]);
+        // eine einzige Fläche ohne Loch: die beiden Räume grenzen ohne Wand aneinander
+        if (u.length !== 1 || (u[0]?.holes?.length ?? 0) > 0) continue;
+        out[i] = { ...d, areaNet: d.areaNet + f.areaNet, polygonNet: u[0] as Polygon };
+        out.splice(j, 1);
+        changed = true;
+        break;
+      }
+    }
+  }
+  return out;
 }
