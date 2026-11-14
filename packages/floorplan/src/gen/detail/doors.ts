@@ -10,7 +10,7 @@
  *    crossed in one corner). A clashing interior door is resolved by flipping its hinge, moving it along the wall
  *    (reveal ≥ design.doorReveal kept), swinging it into the other room, or – last resort – a sliding door.
  */
-import { circWaste } from '@/score/circWaste';
+import { circWaste } from '@/score';
 import type { CirculationSpace, DetailedUnit, Door, DoorIntent, Id, Mm, Opening, ProfileView, Rect, Room, Segment, SlotContext, Vec2, Wall } from '@/model';
 import { GRID_MM } from '@/model';
 import { makeId, mm } from '@/core';
@@ -466,7 +466,13 @@ export function placeDoors(
       const wall = wallAt(center, walls, d0.between);
       const i = doors.indexOf(d0);
       const prev = doors[i] as Door;
-      doors[i] = { ...d0, center, hinge: alt.hinge, wallId: wall?.id ?? d0.wallId };
+      // Nutzer 14.11.2026: die verschobene Tür darf keinen anderen Aufschlag schneiden (sonst anderer Anschlag oder bleiben)
+      const others = doors.filter((x) => x !== d0).map((x) => swingSector(x, wallById.get(x.wallId), rectsOf.get(x.swingInto))).filter((x): x is SwingSector => !!x);
+      const free = (d: Door) => { const sec = swingSector(d, wallById.get(d.wallId), rectsOf.get(d.swingInto)); return !sec || !others.some((q) => swingsCollide(sec, q)); };
+      let moved: Door = { ...d0, center, hinge: alt.hinge, wallId: wall?.id ?? d0.wallId };
+      if (!free(moved)) moved = { ...moved, hinge: moved.hinge === 'a' ? 'b' : 'a' };
+      if (!free(moved)) continue;
+      doors[i] = moved;
       const after = deadEnd(doors);
       if (after < dead - 1e-6) dead = after;
       else doors[i] = prev;

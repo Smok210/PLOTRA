@@ -12,7 +12,7 @@
  * Never reported as "Rechtsverstoß" (category design).
  */
 import { GARDEROBE_REACH_MM, fmtNum, isCirculationRoom, mm, passageBottleneck, passageCheck, placementsAreaM2, STORAGE_NICHE_MAX_AREA_M2, type PassageZone } from '@/core';
-import { maxRectDecomposition } from '@/geom';
+import { maxRectDecomposition, swingSector, swingsCollide, type SwingSector } from '@/geom';
 import type { CirculationRules, DetailedUnit, Door, Mode, Rect, Room, RoomType, RulesJson } from '@/model';
 import rulesData from '@/data/rules.json';
 import type { CheckFn, RuleOutcome } from './types';
@@ -332,7 +332,30 @@ const evFlurStich: CheckFn = (ri) => {
   return out;
 };
 
+/**
+ * EV-TUER-AUFSCHLAG (Nutzer 14.11.2026, hard): keine zwei Türflügel einer Wohnung schlagen in dieselbe Fläche (Wohnungstür, Bad-
+ * und Abstelltür in einer kleinen Diele) – dieselbe Viertelkreis-Geometrie wie die Zeichnung (geom/swing).
+ */
+const evTuerAufschlag: CheckFn = (ri) => {
+  const out: RuleOutcome[] = [];
+  const floorWalls = ri.floor.walls ?? [];
+  for (const u of sortedUnits(ri)) {
+    const wallById = new Map([...floorWalls, ...(u.walls ?? [])].map((w) => [w.id, w]));
+    const rectsOf = new Map(u.rooms.map((r) => [r.id, r.axisRects]));
+    const secs = u.doors.map((d) => swingSector(d, wallById.get(d.wallId), rectsOf.get(d.swingInto))).filter((x): x is SwingSector => !!x);
+    const pairs: [string, string][] = [];
+    for (let i = 0; i < secs.length; i++) for (let j = i + 1; j < secs.length; j++) if (swingsCollide(secs[i]!, secs[j]!)) pairs.push([secs[i]!.doorId, secs[j]!.doorId]);
+    out.push(
+      pairs.length
+        ? { status: 'fail', message_de: `${pairs.length} Paar(e) Türflügel schlagen in dieselbe Fläche – Anschlag wechseln, Tür verschieben oder Schiebetür.`, elementIds: [u.id, ...new Set(pairs.flat())], measured: pairs.length, required: 0, unit: '', idSuffix: u.id }
+        : { status: 'pass', message_de: 'Türflügel schlagen nicht ineinander.', elementIds: [u.id], measured: 0, required: 0, unit: '', idSuffix: u.id },
+    );
+  }
+  return out;
+};
+
 export const CIRCULATION_CHECKS: Readonly<Record<string, CheckFn>> = {
+  'EV-TUER-AUFSCHLAG': evTuerAufschlag,
   'EV-PASSAGE': evPassage,
   'EV-FLUR-STICH': evFlurStich,
 };

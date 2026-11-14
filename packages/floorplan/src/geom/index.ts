@@ -18,3 +18,4 @@ export {
 } from './frame';
 export { snapPolygon, nearestOf, axisPositions } from './grid';
 export { partyWallLines, sortLines, wallEndOffsets, fluchtNearMisses, FLUCHT_NEAR, FLUCHT_TOL, type WallLine } from './fluchten';
+export { swingSector, swingOverlap, swingsCollide, type SwingSector } from './swing';

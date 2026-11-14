@@ -37,7 +37,7 @@ const EXTRA_FORBIDDEN = {
 };
 const UI_ALLOWED = new Set(['model', 'core', 'export', 'worker', 'ui', 'data', 'site', 'gen/massing']);
 /** Gleiche Schicht, aber ausdrücklich erlaubt (gleicher Owner A6, gerichtete Abhängigkeit). */
-const SAME_LAYER_ALLOWED = new Set(['gen/detail->gen/assemble']);
+const SAME_LAYER_ALLOWED = new Set(['gen/detail->gen/assemble', 'gen/detail->score']);
 
 function walk(dir, out = []) {
   let entries;

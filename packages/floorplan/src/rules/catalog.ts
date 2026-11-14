@@ -78,6 +78,8 @@ const DEFS: M[] = [
   // RFC 014 (U3a/b): clear passage along the circulation (Entwurfsminimum, hard) and the Stichflur rule (Büro, hard)
   des('EV-PASSAGE', 'Lichte Durchgangsbreite entlang der Erschließung', 'unit', 'designInference', 'hard', ['design.rooms'], 'construction', ['EV-PASSAGE', 'EV-04']),
   des('EV-FLUR-STICH', 'Flur endet an der letzten Tür', 'unit', 'designInference', 'hard', ['design.rooms'], 'construction', ['EV-FLUR-STICH', 'EV-03']),
+  // Nutzer 14.11.2026: Türflügel schlagen nicht ineinander (Wohnungstür/Bad/Abstell in einer kleinen Diele)
+  des('EV-TUER-AUFSCHLAG', 'Türflügel schlagen nicht ineinander', 'unit', 'designInference', 'hard', ['design.rooms'], 'construction', ['EV-TUER-AUFSCHLAG']),
   // RFC 017 (B-10): Freisitz depth ≥ 1,40 m and area ≥ 5 m² (balcony and loggia); a balcony under the option „Loggia“ is reported
   des('EV-FREISITZ', 'Freisitz: Tiefe und Fläche', 'unit', 'designFact', 'warning', ['design.freisitz'], 'posthoc', ['B-10']),
   des('A-01', 'Raumtiefe und Tageslicht', 'room', 'designInference', 'warning', ['design.daylightDepthFactor', 'law.clearHeight'], 'construction'),
