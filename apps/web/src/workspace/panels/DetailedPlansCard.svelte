@@ -19,6 +19,8 @@
   import PlanThumb from '../PlanThumb.svelte';
   import { sectionFocus } from '../../lib/workspace/sectionFocus.svelte';
   import { commonFrame, fpVariantShape, mainAxisAngle, orient, shapeBounds, type ThumbShape } from '../../lib/workspace/planThumbs';
+  import { adoptionBlocks } from '../../lib/workspace/adoptPlan';
+  import { getWorkspace } from '../../lib/workspace/context';
 
   interface Props {
     building: BuildingObject;
@@ -36,6 +38,14 @@
   const stale = $derived(!!job && !current && !running);
   const blocks = $derived(job && current ? job.blocks : []);
   const selected = $derived(detailedPlans.selected(building));
+  const ws = getWorkspace();
+  // Grundriss → 3D und Kennzahlen: nach der Berechnung und bei jeder Variantenwahl tragen die Volumen die Wohnungen (und bei der
+  // freien Suche die Kerne) des gewählten Grundrisses – auch wenn der Dienst eine Ersatzteilung oder die freie Suche geplant hat
+  $effect(() => {
+    if (readOnly || !current || running || !selected.length) return;
+    const todo = adoptionBlocks(building, selected);
+    if (todo.length) void ws.adoptFloorplan(building, todo);
+  });
   /** Zwischenstände während der Berechnung (beste Variante bisher je Abschnitt) */
   const interim = $derived(running ? detailedPlans.previews(building) : []);
   const findings = $derived(selected.flatMap((s) => s.variant.findings.map((f) => ({ ...f, blockIndex: s.blockIndex }))));

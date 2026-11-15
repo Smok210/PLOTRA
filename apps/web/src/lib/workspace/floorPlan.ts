@@ -256,7 +256,7 @@ export function extractFloor(b: BuildingObject, floor: number): FloorPlan | null
       const tris = bottomTriangles(m.mesh.positions, m.mesh.indices);
       const rings = boundaryRings(tris).sort((x, y) => Math.abs(ringArea(y)) - Math.abs(ringArea(x)));
       const ring = rings[0];
-      if (ring) units.push({ key: `${p.blockIndex}:${p.unitIndex}`, blockIndex: p.blockIndex, unitIndex: p.unitIndex, type: p.unitTypeName ?? (p.type === 'commercial' ? 'Commercial' : 'Generic'), nia: p.netInternalArea, gfa: p.grossFloorArea, ring, rings, tris, fit: p.type === 'apartment' ? (b.detailing.blocks?.[p.blockIndex]?.teilung?.fields?.[p.unitIndex]?.fit ?? null) : null });
+      if (ring) units.push({ key: `${p.blockIndex}:${p.unitIndex}`, blockIndex: p.blockIndex, unitIndex: p.unitIndex, type: p.unitTypeName ?? (p.type === 'commercial' ? 'Commercial' : 'Generic'), nia: p.netInternalArea, gfa: p.grossFloorArea, ring, rings, tris, fit: p.type === 'apartment' && !b.detailing.blocks?.[p.blockIndex]?.floorplanKey ? (b.detailing.blocks?.[p.blockIndex]?.teilung?.fields?.[p.unitIndex]?.fit ?? null) : null });
     } else if (p.type === 'gallery' && p.floorIndex === floor) {
       galleries.push(...boundaryRings(bottomTriangles(m.mesh.positions, m.mesh.indices)));
     } else if (p.type === 'staircase') {
