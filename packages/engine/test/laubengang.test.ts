@@ -99,81 +99,132 @@ describe('Laubengang', () => {
     const res = generateOnParcel({ generativeZone: zone, inputs: { slabBuildings: true, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: false, pointHouseBuildings: false, slabDepth: 10.5, laubengang: true }, seed: 1 });
     const blocks = res.plotraObjects.filter((o) => o.type === 'building').flatMap((b: any) => b.detailing.blocks);
     expect(blocks.length).toBeGreaterThan(0);
-    // Riegel unter 17,5 m (zu kurz für einen Laubengang-Abschnitt) bleiben ein Abschnitt ohne Teilung (freie Suche)
-    const short = (bl: any) => bl.typologyId === 'Generic_straight' && Math.hypot(bl.centerline[1].x - bl.centerline[0].x, bl.centerline[1].y - bl.centerline[0].y) < 17.5;
-    expect(blocks.filter((bl: any) => !short(bl)).length).toBeGreaterThan(0);
-    for (const bl of blocks.filter((x: any) => !short(x))) {
+    for (const bl of blocks) {
       expect(isLaubengangId(bl.typologyId)).toBe(true);
       expect(bl.teilung?.access).toBe('laubengang');
       expect(bl.teilung?.galleries?.length).toBe(1);
     }
   });
 
-  it('Laubengang über Eck unter 11 m Tiefe: Eckabschnitte mit langen Schenkeln, keine Reststücke unter 14 m', () => {
-    const ring = [{ x: 0, y: 0 }, { x: 59.5, y: 0 }, { x: 59.5, y: 59.5 }, { x: 0, y: 59.5 }];
-    const segs = segmentRun(ring, true, 10.5, CFG, undefined, { laubengang: true })!;
-    const corners = segs.filter((s) => s.corner);
-    expect(corners).toHaveLength(4);
-    for (const c of corners) expect(c.length).toBeCloseTo(2 * LG_CORNER_LEG, 6);
-    for (const s of segs.filter((x) => !x.corner)) {
-      expect(s.length).toBeGreaterThanOrEqual(14 - 1e-6);
-      expect(isLaubengangId(s.typologyId)).toBe(true);
+  const ringZone = (id: string) =>
+    ({
+      id, type: 'zone', footprint: { type: 'polygon', polygon: [{ x: -35, y: -35 }, { x: 35, y: -35 }, { x: 35, y: 35 }, { x: -35, y: 35 }] },
+      transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { isLocked: true, isVisible: true, type: 'generative-zone', name: 'Z' },
+    }) as never;
+  const ring = (depth: number) => {
+    const res = generateOnParcel({ generativeZone: ringZone(`zone-lg-${depth}`), inputs: { slabBuildings: false, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: true, pointHouseBuildings: false, oDepth: depth, laubengang: true }, seed: 1 });
+    const b: any = res.plotraObjects.find((o) => o.type === 'building');
+    return { b, blocks: b.detailing.blocks as any[] };
+  };
+  /** Galerie zum Hof? (Schwerpunkt jeder Galerie näher am Ringmittelpunkt als das nächste Stück Mittellinie) */
+  const courtSide = (b: any, bl: any): boolean[] =>
+    bl.teilung.galleries.map((g: any) => {
+      const c = { x: g.rect.reduce((a: number, q: any) => a + q.x, 0) / g.rect.length, y: g.rect.reduce((a: number, q: any) => a + q.y, 0) / g.rect.length };
+      const ctr = { x: -b.transformation.position.x, y: -b.transformation.position.y };
+      // nächster Punkt der Mittellinie des Blocks
+      let best = { x: 0, y: 0 };
+      let bd = Infinity;
+      for (let i = 0; i + 1 < bl.centerline.length; i++) {
+        const A = bl.centerline[i];
+        const B = bl.centerline[i + 1];
+        const d = { x: B.x - A.x, y: B.y - A.y };
+        const t = Math.max(0, Math.min(1, ((c.x - A.x) * d.x + (c.y - A.y) * d.y) / (d.x * d.x + d.y * d.y)));
+        const q = { x: A.x + d.x * t, y: A.y + d.y * t };
+        const dd = Math.hypot(c.x - q.x, c.y - q.y);
+        if (dd < bd) { bd = dd; best = q; }
+      }
+      return Math.hypot(c.x - ctr.x, c.y - ctr.y) < Math.hypot(best.x - ctr.x, best.y - ctr.y);
+    });
+
+  it('Laubengang-Ecke unter 11 m (Regel LG-2): Eckfamilie mit je Arm Galerie und Kern, Galerien zum Hof um die Innenecke', () => {
+    for (const depth of [9.5, 10.5]) {
+      const segs = segmentRun([{ x: 0, y: 0 }, { x: 59.5, y: 0 }, { x: 59.5, y: 59.5 }, { x: 0, y: 59.5 }], true, depth, CFG, undefined, { laubengang: true })!;
+      const corners = segs.filter((s) => s.corner);
+      expect(corners).toHaveLength(4);
+      for (const c of corners) {
+        expect(c.length).toBeCloseTo(2 * LG_CORNER_LEG, 6);
+        expect(c.typologyId).toMatch(/^LG[4-6]_corner$/);
+      }
+      for (const s of segs.filter((x) => !x.corner)) expect(isLaubengangId(s.typologyId)).toBe(true);
+      const { b, blocks } = ring(depth);
+      const cornerBlocks = blocks.filter((bl) => bl.centerline.length === 3);
+      expect(cornerBlocks).toHaveLength(4);
+      for (const bl of cornerBlocks) {
+        expect(bl.teilung.access).toBe('laubengang');
+        expect(bl.teilung.galleries).toHaveLength(2);
+        expect(bl.teilung.cores).toHaveLength(2);
+      }
+      // jede Galerie aller Flügel liegt zum Hof (kein Seitenwechsel an den Ecken)
+      for (const bl of blocks) expect(courtSide(b, bl).every(Boolean)).toBe(true);
     }
     // ohne Laubengang bleibt die Segmentierung der generischen Tiefe wie bisher
-    const plain = segmentRun(ring, true, 10.5, CFG, undefined, {})!;
-    expect(plain.filter((s) => s.corner).every((c) => Math.abs(c.length - 22.7) < 1e-6)).toBe(true);
+    const plain = segmentRun([{ x: 0, y: 0 }, { x: 59.5, y: 0 }, { x: 59.5, y: 59.5 }, { x: 0, y: 59.5 }], true, 10.5, CFG, undefined, {})!;
+    expect(plain.filter((s) => s.corner).every((c) => Math.abs(c.length - 22.7) < 1e-6 && c.typologyId === 'Generic_straight')).toBe(true);
+  });
+
+  it('Laubengang-Ecke: Eckwohnung am Giebel des ersten Arms, Galerie-Flächen in 3D an beiden Armen', () => {
+    const cl = [{ x: 0, y: 30 }, { x: 0, y: 0 }, { x: 30, y: 0 }];
+    const p = planBlock({
+      centerline: cl, width: 10.5, typologyId: 'LG5_corner', variantId: '8', units: ['Studio', '1-bed', '2-bed', '1-bed', 'Studio'] as never, numberOfFloors: 5,
+      firstFloorHeight: 4, floorHeight: 3, floorFunctionIds: ['commercial', 'apartments', 'apartments', 'apartments', 'apartments'],
+      startGable: false, endGable: false, blockIndex: 0, buildingId: 'b', cfg: CFG,
+    });
+    const t = p.teilung!;
+    expect(t.access).toBe('laubengang');
+    expect(t.galleries).toHaveLength(2);
+    expect(t.cores).toHaveLength(2);
+    // Galerien an der Hofseite: Linksdrehung (Innenseite +x/+y vom Knick aus) – alle Galeriepunkte im Quadranten des Hofs
+    for (const g of t.galleries!) for (const q of g.rect) expect(q.x).toBeGreaterThan(0 - 1e-6);
+    // jeder Arm trägt mindestens eine Wohnung und einen Kern; je Wohngeschoss eine Galerie-Fläche über beide Arme
+    const gal = p.meshDatas.filter((m) => m.properties.type === 'gallery');
+    expect(gal.map((m) => m.properties.floorIndex)).toEqual([1, 2, 3, 4]);
+    expect(gal[0]!.properties.grossInternalArea).toBeGreaterThan(1.5 * 30);
+    for (const f of t.fields) expect(f.fit?.kind).toBe('gallery');
   });
 
   it('kurzer Riegel unter 17,5 m bei 9,5 m Tiefe: ein Abschnitt statt zweier Stummel', () => {
     const segs = segmentRun([{ x: 0, y: 0 }, { x: 17, y: 0 }], false, 9.5, CFG, { start: true, end: true }, { laubengang: true })!;
     expect(segs).toHaveLength(1);
     expect(segs[0]!.length).toBeCloseTo(17, 6);
+    expect(isLaubengangId(segs[0]!.typologyId)).toBe(true);
   });
 
-  it('Galerie zur Nord- bzw. Lärmseite (A-08): im Blockrand zur Straße, am Südflügel nach Norden', () => {
-    const zone = {
-      id: 'zone-lg-ring', type: 'zone', footprint: { type: 'polygon', polygon: [{ x: -35, y: -35 }, { x: 35, y: -35 }, { x: 35, y: 35 }, { x: -35, y: 35 }] },
-      transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { isLocked: true, isVisible: true, type: 'generative-zone', name: 'Z' },
-    } as never;
-    const res = generateOnParcel({ generativeZone: zone, inputs: { slabBuildings: false, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: true, pointHouseBuildings: false, oDepth: 10.5, laubengang: true }, seed: 1 });
-    const b: any = res.plotraObjects.find((o) => o.type === 'building');
-    const lgBlocks = b.detailing.blocks.filter((bl: any) => bl.teilung?.access === 'laubengang');
+  it('Galerie in allen Flügeln auf derselben Seite (Regel LG-1): ab 11 m zur Straße, auch am Südflügel', () => {
+    const { b, blocks } = ring(11.5);
+    const lgBlocks = blocks.filter((bl) => bl.teilung?.access === 'laubengang');
     expect(lgBlocks.length).toBeGreaterThanOrEqual(4);
-    const sides = lgBlocks.map((bl: any) => {
-      const g = bl.teilung.galleries[0].rect;
-      const gc = { x: g.reduce((a: number, q: any) => a + q.x, 0) / g.length, y: g.reduce((a: number, q: any) => a + q.y, 0) / g.length };
-      const a = bl.centerline[0];
-      const c = bl.centerline[bl.centerline.length - 1];
-      const m = { x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 };
-      const wing = Math.abs(m.x) > Math.abs(m.y) ? (m.x > 0 ? 'O' : 'W') : m.y > 0 ? 'N' : 'S';
-      const out = Math.hypot(gc.x, gc.y) > Math.hypot(m.x, m.y);
-      return { wing, out };
-    });
-    for (const s of sides) expect(s.out).toBe(s.wing !== 'S');
+    for (const bl of lgBlocks) expect(courtSide(b, bl).some(Boolean)).toBe(false);
   });
 
-  it('Blockrand 12 m: ohne planbare Laubengang-Variante wechselt der Abschnitt auf den Spänner; Ersatzteilung mit anderer Wohnungsfolge', () => {
-    const ring = (depth: number) => {
-      const zone = {
-        id: 'zone-lg-12', type: 'zone', footprint: { type: 'polygon', polygon: [{ x: -35, y: -35 }, { x: 35, y: -35 }, { x: 35, y: 35 }, { x: -35, y: 35 }] },
-        transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { isLocked: true, isVisible: true, type: 'generative-zone', name: 'Z' },
-      } as never;
-      const res = generateOnParcel({ generativeZone: zone, inputs: { slabBuildings: false, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: true, pointHouseBuildings: false, oDepth: depth, laubengang: true }, seed: 1 });
-      return res.plotraObjects.filter((o) => o.type === 'building').flatMap((b: any) => b.detailing.blocks);
-    };
-    const straight12 = ring(12).filter((bl: any) => bl.centerline.length === 2);
+  it('Blockrand 12 m: Laubengang bleibt Laubengang (kein Spänner-Wechsel); jede Laubengang-Teilung hat die Galerie ohne Felder als Rückfallebene', () => {
+    const straight12 = ring(12).blocks.filter((bl) => bl.centerline.length === 2);
     expect(straight12.length).toBeGreaterThan(0);
-    for (const bl of straight12) {
-      // Laubengang nur mit lauter planbaren Feldern, sonst Spänner
-      if (bl.teilung?.access === 'laubengang') expect(bl.teilung.fields.every((f: any) => f.fit?.ok)).toBe(true);
-      else expect(isLaubengangId(bl.typologyId)).toBe(false);
+    for (const bl of straight12) expect(bl.teilung?.access).toBe('laubengang');
+    let red = 0;
+    for (const depth of [10.5, 12]) {
+      for (const bl of ring(depth).blocks.filter((x) => x.teilung?.access === 'laubengang')) {
+        const chain = [bl.teilung];
+        while (chain.at(-1).alt) chain.push(chain.at(-1).alt);
+        const free = chain.filter((t: any) => !t.fields.length);
+        // genau eine Stufe ist dieselbe Galerie ohne Kerne und Felder (freie Suche an der Galerieseite, Regel LG-6)
+        expect(free).toHaveLength(1);
+        expect(free[0].cores).toHaveLength(0);
+        expect(free[0].access).toBe('laubengang');
+        expect(free[0].galleries).toEqual(chain.find((t: any) => t.fields.length).galleries);
+        const anchored = chain.filter((t: any) => t.fields.length);
+        if (!bl.teilung.fields.length) {
+          // keine Teilung mit lauter planbaren Feldern: die freie Suche zuerst, die verankerte (mit roter Ampel) danach
+          red++;
+          expect(anchored).toHaveLength(1);
+          expect(anchored[0].fields.some((f: any) => f.fit && !f.fit.ok)).toBe(true);
+        } else {
+          // sonst die freie Suche zuletzt; eine Ersatzteilung mit Feldern hat eine andere Wohnungsfolge an derselben Galerie
+          expect(chain.at(-1).fields).toHaveLength(0);
+          for (const alt of anchored.slice(1)) expect(alt.fields.map((f: any) => f.unitType).join()).not.toBe(bl.teilung.fields.map((f: any) => f.unitType).join());
+        }
+      }
     }
-    const lg = ring(10.5).filter((bl: any) => bl.teilung?.access === 'laubengang');
-    const withAlt = lg.filter((bl: any) => bl.teilung.alt);
-    expect(withAlt.length).toBeGreaterThan(0);
-    for (const bl of withAlt) {
-      expect(bl.teilung.alt.access).toBe('laubengang');
-      expect(bl.teilung.alt.fields.map((f: any) => f.unitType).join()).not.toBe(bl.teilung.fields.map((f: any) => f.unitType).join());
-    }
+    // bei 12 m trägt die Messung kein Feld mit dem Stück hinter dem Kern ohne Giebel: dort zuerst die freie Suche
+    expect(red).toBeGreaterThan(0);
   });
 });

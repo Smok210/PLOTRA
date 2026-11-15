@@ -104,8 +104,11 @@ export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
  * 4 (14.11.2026): 4-Zi-Eckmuster auch in schiefen Ecken, Ersatzteilung alt.
  * 5 (14.11.2026): Laubengang – Galerie zur Nord-/Lärmseite, Ersatzteilung alt mit anderer Wohnungsfolge, Wechsel auf den Spänner
  *   ohne planbare Laubengang-Variante (ab 11 m), Eckabschnitte mit langen Schenkeln unter 11 m Tiefe.
+ * 6 (15.11.2026): Laubengang – Laubengang-Ecke unter 11 m (Familien LG4–6_corner, je Arm Galerie und Kern, Galerien zum Hof um die
+ *   Innenecke), Galerieseite je Gebäude einheitlich (unter 11 m Hof, ab 11 m Straße), kein Wechsel auf den Spänner, Rückfallkette
+ *   endet mit der Galerie ohne Kerne und Felder, LG2 ab 14 m.
  */
-export const TEILUNG_REVISION = 5;
+export const TEILUNG_REVISION = 6;
 
 export interface PlanBlockInput {
   centerline: V[];
@@ -356,9 +359,10 @@ const LG_MIN_BAND = 3.5;
  * Felder in der gemessenen Spanne (laubengang.ts), Rettungsweg ≤ 35 m, Kern nahe der Mitte, am liebsten eine 2-Zi-Wohnung
  * mit dem Kernstück. Breiten nach den Flächenanteilen, auf die Mindestbreiten angehoben (fitWidths).
  */
-function layoutGallery(st: Strip, shares: number[], types: UnitType[], y0: number, y1: number, coreW: number, gEnd: number, coreEnd: number, depth: number, startGable: boolean, endGable: boolean): BlockLayout {
+function layoutGallery(st: Strip, shares: number[], types: UnitType[], y0: number, y1: number, coreW: number, gEnd: number, coreEnd: number, depth: number, startGable: boolean, endGable: boolean, xEnd?: number): BlockLayout & { score: number } {
   const xa = st.startFace;
-  const xb = st.len - st.endFace;
+  // xEnd: Ende der Galerie vor der Eckwohnung der Laubengang-Ecke (sonst das Strip-Ende)
+  const xb = xEnd ?? st.len - st.endFace;
   const L = xb - xa;
   const BD = y1 - gEnd;
   const H = Math.max(0, y1 - coreEnd);
@@ -415,7 +419,7 @@ function layoutGallery(st: Strip, shares: number[], types: UnitType[], y0: numbe
   }
   const tiles: Piece[][] = shares.map(() => []);
   const cores: Core[] = [];
-  if (!best) return { cores, tiles };
+  if (!best) return { cores, tiles, score: Infinity };
   const push = (u: number, x0: number, x1: number, ya: number, yb: number) => {
     if (x1 - x0 > EPS && yb - ya > EPS) tiles[u].push({ strip: st, x0, x1, y0: ya, y1: yb });
   };
@@ -441,12 +445,33 @@ function layoutGallery(st: Strip, shares: number[], types: UnitType[], y0: numbe
       x = xe;
     }
   }
-  return { cores, tiles };
+  return { cores, tiles, score: best.score };
 }
 
-/** Feldart eines Laubengang-Felds (Giebel, Kernstück) aus seinen Kacheln */
-function lgPosOf(ps: Piece[], startGable: boolean, endGable: boolean): LgPos {
-  const g = ps.some((q) => (startGable && Math.abs(q.x0 - q.strip.startFace) < 1e-3) || (endGable && Math.abs(q.x1 - (q.strip.len - q.strip.endFace)) < 1e-3));
+/**
+ * Laubengang-Ecke (Regel LG-2, 15.11.2026): zwei Strips – der erste läuft bis an die Außenecke, der zweite stößt an seine
+ * Innenseite. Die Galerien liegen an der Hofseite beider Arme und treffen sich an der Innenecke (Galerie um die Ecke); die
+ * Galerie des ersten Arms läuft im Eckquadrat an der Anschlusswand des zweiten Arms entlang bis zur Eckwohnung. Die letzte
+ * Wohnung des ersten Arms ist die Eckwohnung mit zwei Straßenfassaden (Außenseite und Giebel), Eingang von der Galerie – eine
+ * gewöhnliche Giebelwohnung am Laubengang. Jeder Arm hat seinen Kern. Die Wohnungsfolge wird an jeder Stelle auf die Arme geteilt
+ * (je Arm mindestens eine Wohnung). Messung 15.11.2026 (Blockrand 70 × 70 m, 10,5 m): mit Galerien an der Außenseite liegt das
+ * Eckquadrat hinter der Galerie ohne Hoffassade – weder verankert noch frei planbar; hofseitig plant der Generator die Ecke.
+ */
+function layoutGalleryCorner(strips: Strip[], shares: number[], types: UnitType[], y0: number, y1: number, coreW: number, gEnd: number, coreEnd: number, depth: number, startGable: boolean, endGable: boolean): BlockLayout {
+  const [a, b] = strips as [Strip, Strip];
+  let best: (BlockLayout & { score: number }) | null = null;
+  for (let k0 = 1; k0 < shares.length; k0++) {
+    const la = layoutGallery(a, shares.slice(0, k0), types.slice(0, k0), y0, y1, coreW, gEnd, coreEnd, depth, startGable, true);
+    const lb = layoutGallery(b, shares.slice(k0), types.slice(k0), y0, y1, coreW, gEnd, coreEnd, depth, false, endGable);
+    const score = la.score + lb.score;
+    if (!best || score < best.score - 1e-9) best = { cores: [...la.cores, ...lb.cores], tiles: [...la.tiles, ...lb.tiles], score };
+  }
+  return best ? { cores: best.cores, tiles: best.tiles } : { cores: [], tiles: shares.map(() => []) };
+}
+
+/** Feldart eines Laubengang-Felds (Giebel, Kernstück) aus seinen Kacheln; gableAt: liegt die Kachel an einem Giebel? */
+function lgPosOf(ps: Piece[], gableAt: (q: Piece) => boolean): LgPos {
+  const g = ps.some(gableAt);
   const l = ps.length > 1;
   return g ? (l ? 'GL' : 'G') : l ? 'L' : 'M';
 }
@@ -1521,7 +1546,24 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
     layoutCorner(strips, shares, w, y0, y1, cw, coreD, cfg.shaftWallThickness, !!input.startGable, !!input.endGable, skew, { ...acc, noL4Skew: !!input.noL4Skew });
   const eckW = coreW + ECK_STICH;
   // Laubengang (14.11.2026): gerade Abschnitte einer Laubengang-Familie – Galerie an der Kernfassade, Laubengangkern
-  const lg = !generic && isLaubengangId(input.typologyId) && strips.length === 1 && !!s0;
+  // Laubengang-Ecke (Regel LG-2): zwei Strips, Galerie an der Hofseite beider Arme
+  const lgCorner = !generic && isLaubengangId(input.typologyId) && strips.length === 2 && !!s0;
+  const lg = !generic && isLaubengangId(input.typologyId) && (strips.length === 1 || lgCorner) && !!s0;
+  // Hofseite der Ecke: der Kern (Galerie) liegt im ungespiegelten Layout an y0 (rechts der Laufrichtung) – bei einer Rechtsdrehung
+  // ist das die Innenseite, bei einer Linksdrehung wird gespiegelt
+  const lgCornerMirror = lgCorner && (() => {
+    const [p0, p1, p2] = input.centerline as [V, V, V];
+    const d0 = sub(p1, p0);
+    const d1 = sub(p2, p1);
+    return d0.x * d1.y - d0.y * d1.x > 0;
+  })();
+  /** Laubengang: liegt die Kachel an einem Giebel (Blockenden mit Giebel; an der Laubengang-Ecke auch das Ende des ersten Arms)? */
+  const lgGableAt = (q: Piece): boolean => {
+    const si = strips.indexOf(q.strip);
+    const atStart = Math.abs(q.x0 - q.strip.startFace) < 1e-3;
+    const atEnd = Math.abs(q.x1 - (q.strip.len - q.strip.endFace)) < 1e-3;
+    return (si === 0 && atStart && !!input.startGable) || (si === strips.length - 1 && atEnd && !!input.endGable) || (lgCorner && si === 0 && atEnd);
+  };
   const gEnd = y0 + sharedGalleryDepth();
   const lgCoreEnd = Math.min(y1 - 2, y0 + sharedCoreDepth('laubengang', input.floorHeight, stretcher));
   const corner = generic || lg
@@ -1547,11 +1589,14 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
     });
   let straight: BlockLayout | null = null;
   if (lg) {
-    const layGallery = (): BlockLayout => layoutGallery(s0, shares, unitTypes, y0, y1, coreW, gEnd, lgCoreEnd, w, !!input.startGable, !!input.endGable);
+    const layGallery = (): BlockLayout =>
+      lgCorner
+        ? layoutGalleryCorner(strips, shares, unitTypes, y0, y1, coreW, gEnd, lgCoreEnd, w, !!input.startGable, !!input.endGable)
+        : layoutGallery(s0, shares, unitTypes, y0, y1, coreW, gEnd, lgCoreEnd, w, !!input.startGable, !!input.endGable);
     straight = layGallery();
     // 1 Zi nur einseitig belichtet (Nutzer 13.11.2026): am Laubengang zählt die Galerieseite nicht als belichtete Fassade
     // (keine Aufenthaltsraumfenster zur Galerie, C-H7) – nur ein 1-Zi-Feld an Gartenfassade und Giebel wird 2 Zi
-    const atGable = (ps: Piece[]): boolean => ps.some((q) => (input.startGable && Math.abs(q.x0 - q.strip.startFace) < 1e-3) || (input.endGable && Math.abs(q.x1 - (q.strip.len - q.strip.endFace)) < 1e-3));
+    const atGable = (ps: Piece[]): boolean => ps.some(lgGableAt);
     const units1 = unitTypes.map((t, i) => (t === 'Studio' && atGable(straight!.tiles[i] ?? []) ? ('1-bed' as UnitType) : t));
     if (units1.some((t, i) => t !== unitTypes[i])) {
       unitTypes = units1;
@@ -1595,7 +1640,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   }
   const raw = point ?? corner?.layout ?? straight ?? { cores: [], tiles: [] };
   // flipped: mirror across the centreline (y → −y), core on the other facade; corner layouts mirror by turn direction
-  const mirror = point ? false : corner ? corner.mirror : !!input.flipped;
+  const mirror = point ? false : corner ? corner.mirror : lgCorner ? lgCornerMirror : !!input.flipped;
   const fl = <T extends { y0: number; y1: number }>(r: T): T => (mirror ? { ...r, y0: -r.y1, y1: -r.y0 } : r);
   const layout: BlockLayout = { cores: raw.cores.map(fl), tiles: raw.tiles.map((ts) => ts.map(fl)) };
   const allTiles = layout.tiles.flat();
@@ -1605,17 +1650,17 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   // Schiefer Eckknick: die Teilung für den Generator stammt aus der rektifizierten Fassung (Urbild unter host/skew.ts)
   const teilungSrc: BlockLayout = corner?.teilungLayout ? { cores: corner.teilungLayout.cores.map(fl), tiles: corner.teilungLayout.tiles.map((ts) => ts.map(fl)) } : layout;
   const teilung = generic ? null : buildTeilung(teilungSrc, unitTypes, input.typologyId, input.variantId ?? '1');
-  // Laubengang: Galerie über die ganze Abschnittslänge an der Kernfassade (Podeste der Kerne liegen darin)
-  const galleryRect = lg ? fl({ x0: s0.startFace, x1: s0.len - s0.endFace, y0, y1: gEnd }) : null;
-  if (teilung && galleryRect) {
+  // Laubengang: Galerie über die ganze Abschnittslänge an der Kernfassade (Podeste der Kerne liegen darin); an der Ecke je Arm eine
+  const galleryRects: Piece[] = lg ? strips.map((st) => ({ strip: st, ...fl({ x0: st.startFace, x1: st.len - st.endFace, y0, y1: gEnd }) })) : [];
+  if (teilung && galleryRects.length) {
     teilung.access = 'laubengang';
-    teilung.galleries = [{ id: 'g0', rect: rectToBuilding(s0, galleryRect.x0, galleryRect.x1, galleryRect.y0, galleryRect.y1) }];
+    teilung.galleries = galleryRects.map((g, i) => ({ id: `g${i}`, rect: rectToBuilding(g.strip, g.x0, g.x1, g.y0, g.y1) }));
     // Ampel je Feld nach der Laubengang-Messung: Breite an der Galerie gegen die planbare Spanne der Feldart
     const r2 = (v: number): number => Math.round(v * 100) / 100;
     raw.tiles.forEach((ps, i) => {
       const f = teilung.fields[i];
       if (!f) return;
-      const pos = lgPosOf(ps, !!input.startGable, !!input.endGable);
+      const pos = lgPosOf(ps, lgGableAt);
       const band = ps.find((q) => Math.abs(q.y0 - gEnd) < 1e-6);
       const widthM = band ? band.x1 - band.x0 : 0;
       const min = lgMinWidth(unitTypes[i], pos, w);
@@ -1749,18 +1794,20 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
       }
     });
     // Laubengang: die Galerie als eigene Fläche je Wohngeschoss (keine Wohnung, nicht in der NIA), ohne die Podeste der Kerne
-    if (galleryRect && !commercial) {
-      const g = facadeExtend({ strip: s0, ...galleryRect });
-      const cuts = layout.cores.map((c) => [c.x0, c.x1] as const).sort((a, b) => a[0] - b[0]);
+    if (galleryRects.length && !commercial) {
       const gMesh: Mesh = { positions: [], indices: [] };
-      let gx = g.x0;
       let gArea = 0;
-      for (const [c0, c1] of [...cuts, [g.x1, g.x1] as const]) {
-        if (c0 > gx + EPS) {
-          pushBox(gMesh, s0, gx, Math.min(c0, g.x1), g.y0, g.y1, z0, z1 - 0.3);
-          gArea += (Math.min(c0, g.x1) - gx) * (galleryRect.y1 - galleryRect.y0);
+      for (const gr of galleryRects) {
+        const g = facadeExtend(gr);
+        const cuts = layout.cores.filter((c) => c.strip === gr.strip).map((c) => [c.x0, c.x1] as const).sort((a, b) => a[0] - b[0]);
+        let gx = g.x0;
+        for (const [c0, c1] of [...cuts, [g.x1, g.x1] as const]) {
+          if (c0 > gx + EPS) {
+            pushBox(gMesh, gr.strip, gx, Math.min(c0, g.x1), g.y0, g.y1, z0, z1 - 0.3);
+            gArea += (Math.min(c0, g.x1) - gx) * (gr.y1 - gr.y0);
+          }
+          gx = Math.max(gx, c1);
         }
-        gx = Math.max(gx, c1);
       }
       floorMeshes.push({ properties: props({ ...base, type: 'gallery', grossInternalArea: gArea, floorIndex: f }), mesh: gMesh });
     }

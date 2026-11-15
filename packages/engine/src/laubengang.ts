@@ -11,7 +11,7 @@
  * Nachmessung 14.11.2026 mit 5 Geschossen (Aufzug ohne Krankentrage – zwischen den gemessenen 4 und 6 Geschossen; BKG_LG_DEPTHS=11,12,
  * BKG_LG_FLOORS=5, 1 264 Abschnitte): bei 11 m Tiefe 2 Zi in der Mitte erst ab 8,0 m sicher (7,5 m: 5 von 21), 1 Zi ab 4,0 m (3,5 m:
  * 3 von 31); 3 Zi in der Mitte bei 11 und 12 m nicht verlässlich (9,0 m: 4 von 11 bzw. 3 von 5) – gestrichen. Ohne planbare Variante
- * wechselt der Abschnitt ab 11 m auf den Spänner (building.ts).
+ * bleibt der Abschnitt Laubengang; die Rückfallebenen der Teilung (building.ts, Regeln LG-5/LG-6) sichern den Grundriss.
  */
 import type { UnitType } from './typologies.js';
 
@@ -37,14 +37,6 @@ function cell(type: UnitType, pos: LgPos, buildingDepth: number): Cell | null {
   let bd = Infinity;
   for (const [d, r] of TABLE) if (Math.abs(d - buildingDepth) < bd - 1e-9) { bd = Math.abs(d - buildingDepth); row = r; }
   return row[type]?.[pos] ?? null;
-}
-
-/**
- * Trägt die Gebäudetiefe ein Feld mit dem Stück hinter dem Laubengangkern ohne Giebel ('L')? Bei 12 m nicht (Messung): ein
- * Laubengang-Abschnitt ohne Giebel hat dort keine planbare Kernlage.
- */
-export function lgCoreFieldOk(buildingDepth: number): boolean {
-  return (['Studio', '1-bed', '2-bed', '3-bed', '4-bed'] as UnitType[]).some((t) => cell(t, 'L', buildingDepth) !== null);
 }
 
 /** Mindestbreite (m, an der Galerie) eines Laubengang-Felds; null = an dieser Stelle nicht planbar */

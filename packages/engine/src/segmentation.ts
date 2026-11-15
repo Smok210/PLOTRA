@@ -6,7 +6,6 @@ import { PLAN } from './defaults.js';
 import { add, dist, mul, norm, sub, type V } from './geometry.js';
 import { CORNER_IDS, GENERIC_ID, chooseFamily, usesGeneric } from './typologies.js';
 import type { BlockPlanConfig } from './types.js';
-import { lgCoreFieldOk } from './laubengang.js';
 
 export interface SegBlock {
   centerline: V[];
@@ -19,11 +18,10 @@ export interface SegBlock {
 
 /** Laubengang-Abschnitte (ein Kern je Abschnitt): bevorzugt 30 m, 17,5–40 m (Rettungsweg 35 m bei Kern in der Mitte) */
 export const LG_BLOCK = { min: 17.5, preferred: 30, max: 40 } as const;
-/** Längster Laubengang-Abschnitt mit dem Kern am Giebel (Rettungsweg 35 m − Gebäudetiefe 12 m − Reserve + Kernbreite) */
-const LG_GABLE_CORE_MAX = 24;
 /** Eckschenkel (Mittellinie ab Eckpunkt) eines Laubengang-Eckabschnitts unter 11 m Tiefe. Messung 14.11.2026 (Blockrand 70 × 70 m bei 9,5
  * und 10,5 m, L- und U-Winkel bei 10 und 10,5 m): mit 16 m planten die Ecken bei 9,5–10 m nicht, mit 20 m alle (teils über den Rückfall
- * des Servers, der die Ecke in zwei gerade Arme teilt) */
+ * des Servers, der die Ecke in zwei gerade Arme teilt). Laubengang-Ecke mit Teilung (15.11.2026): je Arm ≈ 15 m neben dem Eckquadrat für
+ * Kern und zwei Wohnungen */
 export const LG_CORNER_LEG = 20;
 
 function splitCount(r: number, generic: boolean, lg = false): number | null {
@@ -121,8 +119,8 @@ function placeBetweenCorners(r: number, leg: number, width: number, startFirst: 
 export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables = { start: true, end: true }, opts: { laubengang?: boolean } = {}): SegBlock[] | null {
   const generic = usesGeneric(width);
   // Laubengang (14.11.2026): gerade Abschnitte als Laubengang-Familien mit eigener Abschnittslänge; Ecken ab 11 m Tiefe bleiben
-  // Eckmodule (Spänner), darunter generische Eckabschnitte mit langen Schenkeln (LG_CORNER_LEG), die der Generator frei mit
-  // Laubengängen plant (Galerie um die Ecke bzw. je Arm, Kerne im Umriss)
+  // Eckmodule (Spänner), darunter Laubengang-Ecken mit langen Schenkeln (LG_CORNER_LEG, Familien LG4–6_corner: je Arm Galerie zum
+  // Hof und Kern, Regel LG-2)
   const lg = !!opts.laubengang;
   const n = pts.length;
   const sides = closed ? n : n - 1;
@@ -206,10 +204,9 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
     // Laubengang zu kurz für einen eigenen Abschnitt (unter 17,5 m) bei Tiefen ohne Spänner: ein Abschnitt über die ganze Länge
     // (der Generator plant ihn frei) statt zweier Stummel von 8–9 m, die keine Wohnung aufnehmen (Riegel 17 × 9,5 m)
     const lgShort = lg && generic && r < LG_BLOCK.min - 1e-6 && r >= PLAN.minBlockRelaxed - 1e-6 ? 1 : null;
-    // ohne planbare Kernlage zwischen zwei Nachbarn (12 m Tiefe) kein Laubengang zwischen zwei Ecken: Spänner-Abschnittslängen
-    // (am Riegelende nur, solange der Kern am Giebel den Rettungsweg von 35 m hält: Abschnitt ≤ 24 m)
-    const lgHere = lg && (lgCoreFieldOk(width) || (!(cs && ce) && r <= LG_GABLE_CORE_MAX + 1e-6));
-    const cnt = (lgHere ? splitCount(r, generic, true) : null) ?? lgShort ?? splitCount(r, generic);
+    // (Regel LG-5: Laubengang auch bei 12 m Tiefe zwischen zwei Ecken – der Nutzer hat ihn gewählt; was die verankerte Teilung
+    // dort nicht plant, fängt die Rückfallebene der freien Suche an derselben Galerie auf)
+    const cnt = (lg ? splitCount(r, generic, true) : null) ?? lgShort ?? splitCount(r, generic);
     if (cnt === null) return null;
     straights.push(new Array<number>(cnt).fill(r / cnt));
   }
@@ -273,7 +270,12 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
       corner: true,
       startGable: false,
       endGable: false,
-      typologyId: generic ? GENERIC_ID : CORNER_IDS[cornerToggle++ % 2],
+      // Laubengang-Ecke unter 11 m (Regel LG-2): Laubengang-Eckfamilie (je Arm Galerie und Kern), sonst generisch
+      typologyId: generic
+        ? lgCorner
+          ? chooseFamily({ width, length: legEnd[prev] + legStart[v % sides], startGable: false, endGable: false, corner: true, laubengang: true }, cfg)
+          : GENERIC_ID
+        : CORNER_IDS[cornerToggle++ % 2],
       length: legEnd[prev] + legStart[v % sides],
     });
   };
@@ -293,7 +295,7 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
   for (const b of blocks) {
     if (!b.corner) {
       const ctx = { width, length: b.length, startGable: b.startGable, endGable: b.endGable, corner: false };
-      b.typologyId = generic && !lg ? GENERIC_ID : chooseFamily({ ...ctx, laubengang: lg && (generic || lgCoreFieldOk(width) || b.startGable || b.endGable) }, cfg);
+      b.typologyId = generic && !lg ? GENERIC_ID : chooseFamily({ ...ctx, laubengang: lg }, cfg);
       // Laubengang zu kurz (keine Laubengang-Familie passt): ab 11 m Tiefe der übliche Spänner
       if (lg && b.typologyId === GENERIC_ID && !generic) b.typologyId = chooseFamily(ctx, cfg);
     }

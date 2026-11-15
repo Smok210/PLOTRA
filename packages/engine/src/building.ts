@@ -1,7 +1,7 @@
 /**
  * Assembly of Building objects (blocks + meshDatas) from centrelines.
  */
-import { coreContact, planBlock, type PlanBlockResult } from './floorplan.js';
+import { coreContact, planBlock, type PlanBlockResult, type Teilung } from './floorplan.js';
 import { bbox, dist, norm, perp, polylineLength, rotate, round, roundPt, signedArea, sub, type V } from './geometry.js';
 import type { SegBlock } from './segmentation.js';
 import { teilungInfeasibleFields } from './teilungCheck.js';
@@ -16,7 +16,6 @@ import {
   FAMILIES,
   familyFits,
   familyNia,
-  feasibleFamilies,
   getFamily,
   getVariant,
   isLaubengangId,
@@ -79,7 +78,7 @@ export interface BuildingSpec {
  * living rooms and the small unit in front of the core. Score per side: north component of the facade normal
  * + 0.5 if it faces the courtyard. Northern hemisphere assumed (no latitude in the engine).
  */
-export function chooseCoreSide(centerline: V[], buildingPoints: V[], rotationDeg = 0, courtyardHint?: V, opts: { gallery?: boolean } = {}): boolean {
+export function chooseCoreSide(centerline: V[], buildingPoints: V[], rotationDeg = 0, courtyardHint?: V, opts: { gallery?: boolean; courtGallery?: boolean } = {}): boolean {
   // longest segment defines the block orientation
   let dir: V = { x: 1, y: 0 };
   let mid: V = centerline[0] ?? { x: 0, y: 0 };
@@ -104,19 +103,35 @@ export function chooseCoreSide(centerline: V[], buildingPoints: V[], rotationDeg
     courtLeft = area > 0 ? 1 : -1;
     // geschlossener Blockrand (Nutzer 14.11.2026, Lärm): die Außenseite liegt an der Straße – Kern und Schlafräume zum
     // ruhigen Hof, Wohnräume zur Straße; der Hof wiegt dann schwerer als die Nordlage
-    if (isClosed(buildingPoints) || opts.gallery) courtW = 1.5;
+    if (isClosed(buildingPoints)) courtW = 1.5;
+    // Laubengang im Blockrand und im Winkel (Regel LG-1): die Galerie liegt in JEDEM Flügel auf derselben Seite – sonst wechselt
+    // sie an den Ecken die Seite und die Galerien zweier Flügel treffen sich nie. Nordlage zählt hier nicht.
+    //  - ab 11 m Tiefe (Ecken als Spänner-Eckmodul): an der Straßenseite (A-08, Nutzer 14.11.2026 „Schlafräume an den
+    //    straßenabgewandten Seiten“) – Wohnen und Schlafen ruhig zum Hof; Abwägung am Südflügel: Lärm vor Besonnung, die
+    //    Wohnräume liegen dort nach Norden zum Hof, die Küchen an der Galerie nach Süden.
+    //  - unter 11 m (Laubengang-Ecken, Regel LG-2, opts.courtGallery): an der Hofseite – die Galerien laufen um die Innenecken
+    //    durch, die Eckwohnungen haben zwei Straßenfassaden. Abwägung: an der Straßenseite liegt das Eckquadrat hinter der Galerie
+    //    ohne Hoffassade und plante bei 10,5 m weder verankert noch frei (Messung 15.11.2026); Wohnen und Schlafen liegen dafür an
+    //    der Straße (Schallschutz über die Fenster, oder ab 11 m Tiefe planen).
+    if (opts.gallery) return opts.courtGallery ? courtLeft > 0 : courtLeft < 0;
   } else if (courtyardHint) {
     const h = sub(courtyardHint, mid);
     const side = leftLocal.x * h.x + leftLocal.y * h.y;
     if (Math.abs(side) > 1e-6) courtLeft = side > 0 ? 1 : -1;
   }
-  // Laubengang (A-08, Nutzer 14.11.2026): die Galerie liegt zur Nord- bzw. Lärmseite – im Blockrand und Winkel zur Straße,
-  // damit Wohnen und Schlafen ruhig zum Hof liegen (keine Schlafraumfenster zur Galerie, C-H7); am freien Riegel zur
-  // Nordseite und weg vom Grundstücksinneren
+  // Laubengang am freien Riegel (Regel LG-1, A-08): Galerie zur Nordseite und weg vom Grundstücksinneren (Wohnen zum Garten)
   if (opts.gallery) courtLeft = -courtLeft;
   const scoreLeft = leftWorld.y + courtW * (courtLeft > 0 ? 1 : 0);
   const scoreRight = -leftWorld.y + courtW * (courtLeft < 0 ? 1 : 0);
   return scoreLeft > scoreRight + 1e-9; // true → core on the left (+y) facade = flipped
+}
+
+/**
+ * Laubengang-Teilung ohne Kerne und Felder (Regel LG-6): nur die Galerien. Der Adapter markiert damit die Galerieseite, verankert
+ * aber nichts – der Generator sucht frei mit Kernen im Umriss. Letzte Rückfallebene einer Laubengang-Teilung (Teilung.alt).
+ */
+export function galleryOnly(t: Teilung): Teilung {
+  return { schema: t.schema, revision: t.revision, cores: [], fields: [], typologyId: t.typologyId, variantId: t.variantId, access: 'laubengang', galleries: t.galleries };
 }
 
 function isClosed(pts: V[]): boolean {
@@ -163,8 +178,7 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
     const floorFunctionIds = adjustFloorFunctions(bs.floorFunctionIds, floors);
     let altPick: (() => { typologyId: string; variantId: string; units: UnitType[] }) | null = null;
     let lgAltPick: (() => { typologyId: string; variantId: string; units: UnitType[] } | null) | null = null;
-    let spAlt: (() => { pick: { typologyId: string; variantId: string; units: UnitType[] }; flip: boolean }) | null = null;
-    let flipped = bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined, { gallery: isLaubengangId(bs.typologyId) });
+    const flipped = bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined, { gallery: isLaubengangId(bs.typologyId), courtGallery: spec.width < THROUGH_MIN_DEPTH - 1e-6 });
     if (bs.typologyId !== GENERIC_ID && fam) {
       if (bs.variantId) {
         const v = getVariant(bs.typologyId, bs.variantId);
@@ -191,15 +205,16 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
         // Eckmodule: alle Varianten prüfen (die Teilung ist zwischengespeichert; die Eckteilung entscheidet, ob eine Variante geht)
         // Eckmodule: auch die Varianten der anderen Eck-Typologie (AF3_c_corner / AF3_cm_corner werden beim Segmentieren nur abwechselnd
         // vergeben; AF3_cm_corner hat drei Varianten – Staging-Ring 14.11.2026: keine davon teilte die Ecke regelkonform, viele der anderen)
-        const otherCorner = bs.corner
+        const otherCorner = bs.corner && !fam.laubengang
           ? CORNER_IDS.filter((id) => id !== v.typologyId && getFamily(id)).flatMap((id) => rankVariants(id, avail, floors - 1, counter, shares, { length, width: spec.width, cfg: spec.cfg }))
           : [];
         // Laubengang: alle Varianten aller Laubengang-Familien (die Ampel je Feld entscheidet – die Mix-Reihung allein wählt sonst
         // 3-Zi-Wohnungen, die an der Galerie nicht planbar sind), auch außerhalb der gemessenen Abschnittslänge: ein 30-m-Riegel bei
         // 11 m Tiefe ist mitunter nur mit drei Wohnungen planbar, LG3 ist aber auf 19–28 m gemessen
-        const lgCtx = { width: spec.width, length, startGable: bs.startGable, endGable: bs.endGable, corner: false, laubengang: true };
+        // (Laubengang-Ecke: nur die Laubengang-Eckfamilien)
+        const lgCtx = { width: spec.width, length, startGable: bs.startGable, endGable: bs.endGable, corner: !!bs.corner, laubengang: true };
         const otherLg = fam.laubengang
-          ? FAMILIES.filter((f) => f.laubengang && f.id !== v.typologyId)
+          ? FAMILIES.filter((f) => f.laubengang && !!f.corner === !!bs.corner && f.id !== v.typologyId)
               // gemessene Abschnittslänge zuerst, die übrigen erst danach
               .sort((a, b) => Number(!familyFits(a, lgCtx)) - Number(!familyFits(b, lgCtx))).flatMap((f) => rankVariants(f.id, familyNia(f, lgCtx, spec.cfg), floors - 1, counter, shares, { length, width: spec.width, cfg: spec.cfg }))
           : [];
@@ -231,26 +246,11 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
         }
         return { pick, bad: pickBad };
         };
-        let { pick, bad } = choose(false);
-        // Laubengang nur, wo die Galerie planbare Felder trägt (Nutzer 14.11.2026): hat keine Laubengang-Variante nur planbare
-        // Felder (z. B. 12 m Tiefe ohne Giebel – das Kernstück hinter dem Laubengangkern ist dort nicht planbar), wechselt der
-        // Abschnitt ab 11 m Tiefe auf den Spänner, wenn dieser regelkonform teilt; Kern dann wie beim Spänner zur Hofseite
-        if (fam.laubengang && bad > 0 && bs.isFlipped == null && spec.width >= THROUGH_MIN_DEPTH - 1e-6) {
-          const spCtx = { ...lgCtx, laubengang: false };
-          const spList = feasibleFamilies(spCtx).flatMap((f) => rankVariants(f.id, familyNia(f, spCtx, spec.cfg), floors - 1, counter, shares, { length, width: spec.width, cfg: spec.cfg })).slice(0, 24);
-          const spFlip = chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined);
-          const sp = spList.length ? choose(false, spList, spFlip) : null;
-          if (sp && sp.bad === 0) {
-            // die beste Laubengang-Variante bleibt Ersatzteilung (Rückfall des Servers, falls der Spänner keinen Grundriss bekommt)
-            const lgPick = pick;
-            const lgFlip = flipped;
-            spAlt = () => ({ pick: lgPick, flip: lgFlip });
-            pick = sp.pick;
-            bad = 0;
-            flipped = spFlip;
-          }
-        }
-        altPick = bs.corner ? () => choose(true).pick : null;
+        const { pick } = choose(false);
+        // Laubengang bleibt Laubengang (Regel LG-5, Prüfung 15.11.2026): kein Wechsel auf den Spänner, wenn keine Variante lauter
+        // planbare Felder hat – die Rückfallebenen der Teilung (andere Wohnungsfolge, dann freie Suche an derselben Galerie, siehe
+        // unten) sichern den Grundriss, und 3D, Kennzahlen und Grundriss zeigen dieselbe Erschließung
+        altPick = bs.corner && !fam.laubengang ? () => choose(true).pick : null;
         // Laubengang: Ersatzteilung mit einer anderen planbaren Wohnungsfolge an derselben Galerie (Rückfallebene des Servers,
         // wenn der Generator die erste Teilung nicht plant – z. B. je nach Himmelsrichtung andere Muster)
         if (isLaubengangId(pick.typologyId)) {
@@ -298,15 +298,6 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
       }).teilung;
       if (alt && JSON.stringify(alt.fields) !== JSON.stringify(plan.teilung.fields)) plan.teilung.alt = alt;
     }
-    if (spAlt && plan.teilung && !plan.teilung.alt) {
-      const { pick: a, flip } = spAlt();
-      const alt = planBlock({
-        centerline, width: spec.width, typologyId: a.typologyId, variantId: a.variantId, units: a.units, numberOfFloors: floors,
-        firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
-        blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped: flip, covered: bs.covered,
-      }).teilung;
-      if (alt) plan.teilung.alt = alt;
-    }
     if (lgAltPick && plan.teilung?.access === 'laubengang' && !plan.teilung.alt) {
       const a = lgAltPick();
       const alt = a
@@ -318,10 +309,27 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
         : null;
       if (alt && JSON.stringify(alt.fields) !== JSON.stringify(plan.teilung.fields)) plan.teilung.alt = alt;
     }
+    // letzte Rückfallebene jeder Laubengang-Teilung (Regel LG-6): dieselbe Galerie ohne Kerne und Felder – der Generator sucht dann
+    // frei an der markierten Galerieseite (Kerne im Umriss); so bleibt kein Laubengang-Abschnitt ohne Grundriss (Prüfung 15.11.2026:
+    // Riegel 30 × 11 m mit 6 Geschossen, L-Winkel 11,5 m, schiefer Blockrand – die verankerten Teilungen planten dort nicht)
+    if (plan.teilung?.access === 'laubengang' && plan.teilung.galleries?.length) {
+      // hat keine Laubengang-Teilung lauter planbare Felder (Ampel), rechnet der Server zuerst die freie Suche an der Galerie und
+      // erst danach die verankerte Teilung: deren aussichtsloser Versuch kostete 4–6 min je Block (Prüfung 15.11.2026, kurze Riegel
+      // 15–17 m). 3D und Kennzahlen bleiben bei der Teilung der Engine, die Galerie ist dieselbe.
+      const red = teilungInfeasibleFields({ teilung: plan.teilung, centerline, width: spec.width, outerWallThickness: spec.cfg.outerWallThickness, startGable: !!bs.startGable, endGable: !!bs.endGable }) > 0;
+      if (red && !plan.teilung.alt) plan.teilung = { ...galleryOnly(plan.teilung), alt: plan.teilung };
+      else {
+        let last = plan.teilung;
+        while (last.alt) last = last.alt;
+        last.alt = galleryOnly(plan.teilung);
+      }
+    }
     // Eckmodule: die Typen ergeben sich aus den Feldflächen (Regel B) – der Zähler der Wohnungsverteilung folgt dem Plan
-    if (bs.corner && plan.teilung && bs.typologyId !== GENERIC_ID && fam) {
+    // (Laubengang mit der freien Suche zuerst: die Felder stehen in der Ersatzteilung dahinter)
+    const fieldsOf = plan.teilung?.fields.length ? plan.teilung : plan.teilung?.alt;
+    if (bs.corner && fieldsOf && bs.typologyId !== GENERIC_ID && fam) {
       for (const u of units) counter[u] -= Math.max(0, floors - 1);
-      for (const f of plan.teilung.fields) counter[f.unitType as UnitType] += Math.max(0, floors - 1);
+      for (const f of fieldsOf.fields) counter[f.unitType as UnitType] += Math.max(0, floors - 1);
     }
     plans.push(plan);
     meshDatas.push(...plan.meshDatas);
