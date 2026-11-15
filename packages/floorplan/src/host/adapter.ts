@@ -7,7 +7,7 @@
  * `BlockFrame` bildet Generator-Koordinaten (Plan, mm) zurück auf gebäudelokale Meter ab.
  */
 import { MAX_SKEW_DEG, rectifyBends, rectifyTeilung, skewRoomMinScale, type SkewBend } from './skew';
-import type { FacadeNoiseInput, FacadeNoiseLevel, FacadeTag, NoiseClass, FacadeTagInput, FundingId, GenInput, MixTarget, Polygon, StateId, UnitTypeKey, Vec2 } from '@/model';
+import type { FacadeNoiseInput, FacadeNoiseLevel, FacadeSunInput, FacadeSunLevel, SiteHazardsInput, FacadeTag, NoiseClass, FacadeTagInput, FundingId, GenInput, MixTarget, Polygon, StateId, UnitTypeKey, Vec2 } from '@/model';
 import { AXIS_GRID_MM, GRID_MM, MODEL_SCHEMA_VERSION } from '@/model';
 import { splitTeilung, teilungToAnchored, type Teilung } from './teilung';
 
@@ -41,6 +41,13 @@ export interface BlockGeometry {
    * Hof ruhig).
    */
   sideNoise?: { right?: FacadeNoiseLevel; left?: FacadeNoiseLevel; start?: FacadeNoiseLevel; end?: FacadeNoiseLevel };
+  /**
+   * Besonnung/Tageslicht je Seite (UMW-B5–B8, Dok. 49): aus der Sonnenrechnung des Servers, Seiten wie sideNoise. Ohne Angabe gilt
+   * die Näherung EV-13 je Himmelsrichtung.
+   */
+  sideSun?: { right?: FacadeSunLevel; left?: FacadeSunLevel; start?: FacadeSunLevel; end?: FacadeSunLevel };
+  /** Standortgefahren des Grundstücks (UMW-H*, UMW-R1, UMW-S1, Dok. 49), für alle Blöcke des Gebäudes gleich */
+  hazards?: SiteHazardsInput;
   /** Gebäudedrehung in Grad gegen den Uhrzeigersinn (Building.transformation.rotation), Standard 0 */
   buildingRotationDeg?: number;
   /**
@@ -316,10 +323,26 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
   if (!block.partyEnds?.end) pushNoise(m, block.sideNoise?.end);
   for (let i = m + 1; i <= 2 * m; i++) pushNoise(i, sideNoise('left'));
   if (!block.partyEnds?.start) pushNoise(2 * m + 1, block.sideNoise?.start);
+  // Besonnung je Seite (UMW-B5–B8), gleiche Kantennummern; Trennwände an anschließenden Blöcken haben keine Fenster
+  const facadeSun: FacadeSunInput[] = [];
+  const pushSun = (edgeIndex: number, v: FacadeSunLevel | undefined) => {
+    if (v && (v.hours21Mar !== undefined || v.hours17Jan !== undefined || v.vscPct !== undefined)) facadeSun.push({ edgeIndex, ...v });
+  };
+  for (let i = 0; i < m; i++) pushSun(i, block.sideSun?.right);
+  if (!block.partyEnds?.end) pushSun(m, block.sideSun?.end);
+  for (let i = m + 1; i <= 2 * m; i++) pushSun(i, block.sideSun?.left);
+  if (!block.partyEnds?.start) pushSun(2 * m + 1, block.sideSun?.start);
+  const hazards = block.hazards && Object.keys(block.hazards).length ? block.hazards : undefined;
   const wind = project.windFromDeg;
+  const hasWind = typeof wind === 'number' && Number.isFinite(wind);
   // Windrichtung ist weltbezogen: der Generator rechnet Azimute mit northDeg, die Angabe gilt unverändert
-  const environment = facadeNoise.length || (typeof wind === 'number' && Number.isFinite(wind))
-    ? { ...(facadeNoise.length ? { facadeNoise } : {}), ...(typeof wind === 'number' && Number.isFinite(wind) ? { windFromDeg: wind } : {}) }
+  const environment = facadeNoise.length || hasWind || facadeSun.length || hazards
+    ? {
+        ...(facadeNoise.length ? { facadeNoise } : {}),
+        ...(hasWind ? { windFromDeg: wind } : {}),
+        ...(facadeSun.length ? { facadeSun } : {}),
+        ...(hazards ? { hazards } : {}),
+      }
     : undefined;
 
   // Nord: Azimut (im Uhrzeigersinn ab Nord) der Plan-+Y-Richtung in Weltkoordinaten
@@ -408,7 +431,9 @@ export interface EngineBuildingLike {
    * sideNoise je Block: Lärmwerte der Fassaden (Regelwerk Umweltfaktoren), z. B. vom Server aus einer Lärmkarte gesetzt;
    * right/left = rechts/links der Laufrichtung der Mittellinie, start/end = Stirnseiten. Ungültige Angaben entfallen.
    */
-  detailing: { type: string; blocks?: { centerline: PtM[]; numberOfFloors: number; firstFloorHeight: number; floorHeight: number; widths?: number[]; typologyId?: string; teilung?: Teilung; sideNoise?: unknown }[] };
+  detailing: { type: string; blocks?: { centerline: PtM[]; numberOfFloors: number; firstFloorHeight: number; floorHeight: number; widths?: number[]; typologyId?: string; teilung?: Teilung; sideNoise?: unknown; sideSun?: unknown }[] };
+  /** Standortgefahren des Grundstücks (vom Server aus öffentlichen Karten gesetzt, Dok. 49); ungültige Angaben entfallen */
+  environment?: { hazards?: unknown };
   transformation?: { rotation?: number };
 }
 
@@ -453,6 +478,8 @@ export function blocksOfBuilding(b: EngineBuildingLike): BlockGeometry[] {
     partyEnds: { start: touches(ends[i]![0], i), end: touches(ends[i]![1], i) },
     ...(ring ? { sideTags: ringSideTags(ring, bl.centerline) } : {}),
     ...sideNoiseOf(bl.sideNoise),
+    ...sideSunOf(bl.sideSun),
+    ...hazardsOf(b.environment?.hazards),
     buildingRotationDeg: b.transformation?.rotation ?? 0,
     ...(bl.teilung ? { teilung: bl.teilung } : {}),
   }));
@@ -484,6 +511,71 @@ export function sideNoiseOf(v: unknown): { sideNoise?: NonNullable<BlockGeometry
     if (n) out[k] = n;
   }
   return Object.keys(out).length ? { sideNoise: out } : {};
+}
+
+const num = (v: unknown, lo: number, hi: number): number | undefined =>
+  typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : undefined;
+
+/** Besonnungswert einer Seite aus Gebäudedaten (unbekannte Herkunft): nur gültige Felder, sonst undefined. */
+function sunLevelOf(v: unknown): FacadeSunLevel | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const o = v as Record<string, unknown>;
+  const out: FacadeSunLevel = {};
+  const h21 = num(o['hours21Mar'], 0, 24);
+  const h17 = num(o['hours17Jan'], 0, 24);
+  const vsc = num(o['vscPct'], 0, 100);
+  if (h21 !== undefined) out.hours21Mar = h21;
+  if (h17 !== undefined) out.hours17Jan = h17;
+  if (vsc !== undefined) out.vscPct = vsc;
+  if (h21 === undefined && h17 === undefined && vsc === undefined) return undefined;
+  if (typeof o['source_de'] === 'string' && o['source_de'].length <= 200) out.source_de = o['source_de'];
+  return out;
+}
+
+/** BlockGeometry.sideSun aus den Blockdaten des Gebäudes (Schnittstelle Sonnenrechnung), leer ohne gültige Angabe. */
+export function sideSunOf(v: unknown): { sideSun?: NonNullable<BlockGeometry['sideSun']> } {
+  if (!v || typeof v !== 'object') return {};
+  const o = v as Record<string, unknown>;
+  const out: NonNullable<BlockGeometry['sideSun']> = {};
+  for (const k of ['right', 'left', 'start', 'end'] as const) {
+    const n = sunLevelOf(o[k]);
+    if (n) out[k] = n;
+  }
+  return Object.keys(out).length ? { sideSun: out } : {};
+}
+
+/** BlockGeometry.hazards aus den Gebäudedaten (Schnittstelle Standortgefahren), leer ohne gültige Angabe. */
+export function hazardsOf(v: unknown): { hazards?: SiteHazardsInput } {
+  if (!v || typeof v !== 'object') return {};
+  const o = v as Record<string, unknown>;
+  const out: SiteHazardsInput = {};
+  if (typeof o['floodHQ100'] === 'boolean') out.floodHQ100 = o['floodHQ100'];
+  if (typeof o['floodHQextrem'] === 'boolean') out.floodHQextrem = o['floodHQextrem'];
+  const fd = num(o['floodDepthM'], 0, 20);
+  if (fd !== undefined) out.floodDepthM = fd;
+  const hr = num(o['heavyRainDepthM'], 0, 20);
+  if (hr !== undefined) out.heavyRainDepthM = hr;
+  const r = o['radon'];
+  if (r && typeof r === 'object') {
+    const ro = r as Record<string, unknown>;
+    const radon: NonNullable<SiteHazardsInput['radon']> = {};
+    const pot = num(ro['potential'], 0, 10000);
+    if (pot !== undefined) radon.potential = pot;
+    if (typeof ro['precautionArea'] === 'boolean') radon.precautionArea = ro['precautionArea'];
+    if (Object.keys(radon).length) out.radon = radon;
+  }
+  const sv = o['seveso'];
+  if (sv && typeof sv === 'object') {
+    const so = sv as Record<string, unknown>;
+    const d = num(so['distanceM'], 0, 1e6);
+    const g = num(so['guidanceDistanceM'], 0, 1e5);
+    if (d !== undefined) out.seveso = { distanceM: d, ...(g !== undefined ? { guidanceDistanceM: g } : {}) };
+  }
+  if (Array.isArray(o['sources_de'])) {
+    const src = o['sources_de'].filter((x): x is string => typeof x === 'string' && x.length <= 300).slice(0, 20);
+    if (src.length) out.sources_de = src;
+  }
+  return Object.keys(out).length ? { hazards: out } : {};
 }
 
 /** Geschlossener Ring der Footprint-Mittellinie (Blockrand mit Innenhof), sonst null. */
@@ -638,6 +730,16 @@ export function laubengangCornerParts(block: BlockGeometry): { parts: BlockGeome
     const { start: _s, ...rest } = B.sideNoise;
     void _s;
     B.sideNoise = rest;
+  }
+  if (A.sideSun) {
+    const { end: _e, ...rest } = A.sideSun;
+    void _e;
+    A.sideSun = rest;
+  }
+  if (B.sideSun) {
+    const { start: _s, ...rest } = B.sideSun;
+    void _s;
+    B.sideSun = rest;
   }
   // Lärmseite in schiefen Ecken: wie blockToGenInputs (Rückfall ohne Lärmangaben über skewNoise false)
   return { parts, bends: r ? r.bends : [] };

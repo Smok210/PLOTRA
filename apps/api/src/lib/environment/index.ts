@@ -1,0 +1,156 @@
+// Umweltdaten des Standorts vor der Grundrissberechnung (Dok. 49): sammelt die Anbieter Lärm, Besonnung und Gefahren,
+// schreibt das Ergebnis in die Gebäudedaten, die der Generator-Host liest (detailing.blocks[i].sideNoise / sideSun,
+// building.environment.hazards). Eigene Angaben am Gebäude (manuelle Korrektur der App) haben Vorrang. Fehlt ein Wert oder
+// fällt ein Dienst aus, bleibt es bei den bisherigen Annahmen (Rückfallebene); der Grund steht in `sources`.
+
+import crypto from 'node:crypto';
+import type { Ctx } from '../../context.js';
+import type { ContextBuilding } from '../contextBuilder.js';
+import { projectReferencePoint } from '../domain.js';
+import { fromJson } from '../../db.js';
+import { toLocal, type LonLat, type Point2 } from '../geo.js';
+import type { ProjectRow } from '../permissions.js';
+import { buildingFacades, buildingFootprints } from './geometry.js';
+import { HAZARDS_REVISION, hazardsForSite } from './hazards.js';
+import { NOISE_REVISION, noiseForFacades } from './noise.js';
+import { SUN_REVISION, sunForFacades } from './sun.js';
+import type { BlockEnvironment, EnvDeps, EnvQuery, EnvSource, SiteEnvironment } from './types.js';
+
+export type * from './types.js';
+export { buildingFacades, buildingFootprints } from './geometry.js';
+
+/** Version des Gesamtverfahrens (Cache); die Anbieter haben eigene Revisionen */
+export const ENVIRONMENT_REVISION = 1;
+
+const DEFAULT_DEPS: EnvDeps = {
+  fetch: (url, init) => fetch(url, init),
+  timeoutMs: 40_000,
+};
+
+const CACHE_MAX = 200;
+const cache = new Map<string, SiteEnvironment>();
+
+/** Umgebungsgebäude des Projekts in Projekt-Koordinaten (ausgeblendete ohne) */
+export function contextPrisms(project: Pick<ProjectRow, 'context_buildings'>, ref: LonLat): EnvQuery['context'] {
+  const out: EnvQuery['context'] = [];
+  for (const b of fromJson<ContextBuilding[]>(project.context_buildings, [])) {
+    if (!b || b.hidden) continue;
+    for (const part of b.parts ?? []) {
+      const height = (part.height ?? 0) + (b.heightDelta ?? 0);
+      if (!(height > 0)) continue;
+      for (const poly of part.footprints ?? []) {
+        const ring = poly[0];
+        if (!ring || ring.length < 3) continue;
+        out.push({ polygon: ring.map((c) => toLocal([c[0]!, c[1]!], ref)), height });
+      }
+    }
+  }
+  return out;
+}
+
+/** Abfrage aller Anbieter für ein Gebäude (Engine-Building, Projekt-Koordinaten über building.transformation). */
+export function envQueryOf(project: Pick<ProjectRow, 'context_buildings'>, ref: LonLat, building: Record<string, unknown>): EnvQuery {
+  const facades = buildingFacades(building);
+  const footprints = buildingFootprints(building);
+  const zTop = Math.max(0, ...facades.map((f) => f.zTop));
+  return { ref, facades, footprints, context: contextPrisms(project, ref), own: footprints.map((polygon) => ({ polygon, height: zTop })) };
+}
+
+function cacheKey(q: EnvQuery): string {
+  const rev = [ENVIRONMENT_REVISION, NOISE_REVISION, SUN_REVISION, HAZARDS_REVISION];
+  const r = (p: Point2) => [Math.round(p.x * 10), Math.round(p.y * 10)];
+  return crypto
+    .createHash('sha256')
+    .update(JSON.stringify({ rev, ref: q.ref.map((v) => v.toFixed(6)), f: q.facades.map((f) => [f.blockIndex, f.side, f.seg, r(f.a), r(f.b), f.zTop]), c: q.context.map((c) => [c.polygon.map(r), Math.round(c.height * 10)]) }))
+    .digest('hex');
+}
+
+function mergeBlocks(lists: (BlockEnvironment[] | undefined)[]): BlockEnvironment[] {
+  const by = new Map<number, BlockEnvironment>();
+  for (const list of lists) {
+    for (const b of list ?? []) {
+      const cur = by.get(b.blockIndex) ?? { blockIndex: b.blockIndex };
+      if (b.sideNoise) cur.sideNoise = { ...(cur.sideNoise ?? {}), ...b.sideNoise };
+      if (b.sideSun) cur.sideSun = { ...(cur.sideSun ?? {}), ...b.sideSun };
+      by.set(b.blockIndex, cur);
+    }
+  }
+  return [...by.values()].sort((a, b) => a.blockIndex - b.blockIndex);
+}
+
+/** Umweltdaten aus einer fertigen Abfrage (ohne Datenbank; Tests rufen das mit eingespielten Antworten auf). */
+export async function computeEnvironment(q: EnvQuery, deps: EnvDeps = DEFAULT_DEPS): Promise<SiteEnvironment> {
+  const key = cacheKey(q);
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const settled = await Promise.allSettled([noiseForFacades(q, deps), sunForFacades(q, deps), hazardsForSite(q, deps)]);
+  const sources: EnvSource[] = [];
+  const notes_de: string[] = [];
+  const names = ['Lärm', 'Besonnung', 'Gefahren'];
+  const vals = settled.map((s, i) => {
+    if (s.status === 'rejected') {
+      sources.push({ id: `error-${i}`, name_de: names[i]!, attribution: '', ok: false, reason_de: String((s.reason as Error)?.message ?? s.reason).slice(0, 300) });
+      return undefined;
+    }
+    sources.push(...s.value.sources);
+    notes_de.push(...(s.value.notes_de ?? []));
+    return s.value.value;
+  });
+  const env: SiteEnvironment = {
+    revision: ENVIRONMENT_REVISION,
+    blocks: mergeBlocks([vals[0] as BlockEnvironment[] | undefined, vals[1] as BlockEnvironment[] | undefined]),
+    ...(vals[2] ? { hazards: vals[2] as SiteEnvironment['hazards'] } : {}),
+    sources,
+    notes_de,
+  };
+  // nur vollständig gelungene Abfragen zwischenspeichern (ein ausgefallener Dienst soll beim nächsten Mal neu gefragt werden)
+  if (sources.every((s) => s.ok)) {
+    if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!);
+    cache.set(key, env);
+  }
+  return env;
+}
+
+/** Umweltdaten für ein Gebäude eines Projekts; null, wenn abgeschaltet (cfg.environmentData) oder ohne Blöcke. */
+export async function getSiteEnvironment(ctx: Ctx, project: ProjectRow, building: Record<string, unknown>, deps?: EnvDeps): Promise<SiteEnvironment | null> {
+  if (!ctx.cfg.environmentData) return null;
+  const q = envQueryOf(project, projectReferencePoint(ctx, project), building);
+  if (!q.facades.length) return null;
+  return computeEnvironment(q, deps);
+}
+
+/**
+ * Schreibt Umweltdaten in eine Kopie des Gebäudes: detailing.blocks[i].sideNoise / sideSun je Seite (eine vorhandene
+ * eigene Angabe derselben Seite bleibt – manuelle Korrektur hat Vorrang) und building.environment.hazards.
+ */
+export function applyEnvironment(building: Record<string, unknown>, env: SiteEnvironment | null): Record<string, unknown> {
+  if (!env) return building;
+  const out = structuredClone(building);
+  const det = out['detailing'] as { type?: string; blocks?: Record<string, unknown>[] } | undefined;
+  const strip = <T extends { detail?: unknown }>(v: T): Omit<T, 'detail'> => {
+    const { detail: _d, ...rest } = v;
+    void _d;
+    return rest;
+  };
+  for (const be of env.blocks) {
+    const bl = det?.blocks?.[be.blockIndex];
+    if (!bl) continue;
+    for (const [field, vals] of [['sideNoise', be.sideNoise], ['sideSun', be.sideSun]] as const) {
+      if (!vals) continue;
+      const own = (bl[field] ?? {}) as Record<string, unknown>;
+      const merged: Record<string, unknown> = { ...own };
+      for (const [side, v] of Object.entries(vals)) if (v && merged[side] === undefined) merged[side] = strip(v);
+      if (Object.keys(merged).length) bl[field] = merged;
+    }
+  }
+  if (env.hazards && Object.keys(env.hazards).length) {
+    const e = (out['environment'] ?? {}) as Record<string, unknown>;
+    out['environment'] = { ...e, hazards: { ...env.hazards, ...((e['hazards'] as object | undefined) ?? {}) } };
+  }
+  return out;
+}
+
+/** Nur für Tests: Zwischenspeicher leeren */
+export function clearEnvironmentCache(): void {
+  cache.clear();
+}

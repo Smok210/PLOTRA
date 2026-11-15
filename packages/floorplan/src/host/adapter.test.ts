@@ -449,3 +449,34 @@ describe('Lärmkarten-Schnittstelle am Gebäude: Block.sideNoise', () => {
     expect(r.ok && r.input.environment).toEqual({ facadeNoise: [{ edgeIndex: 0, levelDbA: 68, source_de: 'Lärmkarte Straße' }] });
   });
 });
+
+describe('Umwelt-Schnittstelle am Gebäude (Dok. 49): Block.sideSun, Building.environment.hazards', () => {
+  it('blocksOfBuilding übernimmt gültige Besonnung je Seite und Standortgefahren, verwirft ungültige; bis in GenInput.environment', () => {
+    const bs = blocksOfBuilding({
+      footprint: { type: 'polyline', width: 13 },
+      detailing: {
+        type: 'detailed',
+        blocks: [
+          {
+            centerline: [{ x: 0, y: 0 }, { x: 25, y: 0 }], numberOfFloors: 5, firstFloorHeight: 4, floorHeight: 3,
+            sideSun: { right: { hours21Mar: 6.5, hours17Jan: 2, vscPct: 31, source_de: 'Sonnenrechnung' }, left: { hours21Mar: 40 }, end: { vscPct: 12 } },
+          },
+        ],
+      },
+      environment: { hazards: { floodHQ100: true, floodDepthM: 0.8, heavyRainDepthM: 'tief', radon: { potential: 40 }, seveso: { distanceM: -1 }, sources_de: ['BfG'] } },
+      transformation: { rotation: 0 },
+    });
+    expect(bs[0]!.sideSun).toEqual({ right: { hours21Mar: 6.5, hours17Jan: 2, vscPct: 31, source_de: 'Sonnenrechnung' }, end: { vscPct: 12 } });
+    expect(bs[0]!.hazards).toEqual({ floodHQ100: true, floodDepthM: 0.8, radon: { potential: 40 }, sources_de: ['BfG'] });
+    const r = blockToGenInput(bs[0]!, { state: 'SN' });
+    expect(r.ok && r.input.environment).toEqual({
+      facadeSun: [{ edgeIndex: 0, hours21Mar: 6.5, hours17Jan: 2, vscPct: 31, source_de: 'Sonnenrechnung' }, { edgeIndex: 1, vscPct: 12 }],
+      hazards: { floodHQ100: true, floodDepthM: 0.8, radon: { potential: 40 }, sources_de: ['BfG'] },
+    });
+  });
+
+  it('ohne Umweltangaben bleibt GenInput.environment unverändert leer', () => {
+    const r = blockToGenInput(block([{ x: 0, y: 0 }, { x: 25, y: 0 }]), SN);
+    expect(r.ok && r.input.environment).toBeUndefined();
+  });
+});

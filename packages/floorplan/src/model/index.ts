@@ -690,12 +690,54 @@ export interface FacadeNoiseLevel {
 
 export interface FacadeNoiseInput extends FacadeNoiseLevel { edgeIndex: number }
 
+/**
+ * Besonnung und Tageslicht einer Fassade (Regelwerk Umweltfaktoren UMW-B5–B8, Dok. 49), aus der Sonnenrechnung des Servers
+ * mit Verschattung durch Umgebung und eigene Baukörper. Fehlt die Angabe, gilt die Näherung EV-13 je Himmelsrichtung.
+ */
+export interface FacadeSunLevel {
+  /** mögliche Sonnenstunden am 21.3. (Tag-und-Nacht-Gleiche), ungünstigstes Wohngeschoss */
+  hours21Mar?: number;
+  /** mögliche Sonnenstunden am 17.1. (DIN 5034-1), ungünstigstes Wohngeschoss */
+  hours17Jan?: number;
+  /** Vertical Sky Component in % (BRE 209), ungünstigstes Wohngeschoss */
+  vscPct?: number;
+  /** Herkunft für den Bericht */
+  source_de?: string;
+}
+
+export interface FacadeSunInput extends FacadeSunLevel { edgeIndex: number }
+
+/**
+ * Standortgefahren des Grundstücks (Regelwerk Umweltfaktoren UMW-H*, UMW-R1, UMW-S1, Dok. 49), aus öffentlichen Karten des
+ * Servers. Jede Angabe optional; fehlt sie, gilt „nicht bekannt“ (kein Befund, keine Wirkung).
+ */
+export interface SiteHazardsInput {
+  /** festgesetztes/vorläufig gesichertes Überschwemmungsgebiet (HQ100), § 76/78 WHG */
+  floodHQ100?: boolean;
+  /** Risikogebiet / Hochwassergefahrenfläche HQextrem, § 78b WHG */
+  floodHQextrem?: boolean;
+  /** Wassertiefe am Baukörper bei HQ100 (bzw. HQextrem, wenn nur diese bekannt) in m */
+  floodDepthM?: number;
+  /** größte Wassertiefe der Starkregen-Hinweiskarte (Szenario extrem) am Baukörper in m */
+  heavyRainDepthM?: number;
+  /** Radonpotential bzw. Radonvorsorgegebiet (StrlSchG § 121) */
+  radon?: { potential?: number; precautionArea?: boolean };
+  /** Abstand zum nächsten Störfall-Betriebsbereich in m (12. BImSchV) und, falls bekannt, dessen Achtungsabstand */
+  seveso?: { distanceM: number; guidanceDistanceM?: number };
+  /** Herkunft je Angabe für den Bericht (Dienst, Datenstand, Namensnennung) */
+  sources_de?: string[];
+}
+
 /** Umweltdaten der Eingabe (Regelwerk Umweltfaktoren). Fehlt das Feld, gelten nur die Fassaden-Tags. */
 export interface EnvironmentInput {
   /** Lärm je Umrisskante; überschreibt die Lärmwirkung der Tags noisy/quiet derselben Kante */
   facadeNoise?: FacadeNoiseInput[];
   /** Hauptwindrichtung (Herkunft, Azimut im Uhrzeigersinn ab Nord, Grad); Mitteleuropa meist West–Südwest (≈ 240°) */
   windFromDeg?: Deg;
+  /** Besonnung/Tageslicht je Umrisskante (UMW-B5–B8); ersetzt die Näherung EV-13 derselben Kante */
+  facadeSun?: FacadeSunInput[];
+  /** Standortgefahren (UMW-H*, UMW-R1, UMW-S1) */
+  hazards?: SiteHazardsInput;
 }
 
 export interface BuildingParams {

@@ -15,6 +15,7 @@ import { PERMISSIONS } from '../db.js';
 import { authOf, requireAuth } from '../lib/auth.js';
 import { getCredits, outOfCreditsMessage } from '../lib/credits.js';
 import { HttpError } from '../lib/errors.js';
+import { applyEnvironment, getSiteEnvironment, type SiteEnvironment } from '../lib/environment/index.js';
 import { floorplanLoadError, loadFloorplan } from '../lib/floorplans.js';
 import { requireProject } from '../lib/permissions.js';
 import { createLimiter } from '../lib/rateLimit.js';
@@ -22,6 +23,9 @@ import { objectIdSchema, parse } from '../lib/validate.js';
 
 /** Tarife mit Grundrissen */
 export const FLOORPLAN_PLANS = new Set(['PRO', 'TRIAL']);
+
+/** Höchstdauer der Umweltdaten-Abfrage vor der Grundrissberechnung (ms) */
+const ENVIRONMENT_BUDGET_MS = 45_000;
 
 export function floorplanRouter(ctx: Ctx): Router {
   const r = Router();
@@ -50,7 +54,7 @@ export function floorplanRouter(ctx: Ctx): Router {
       req.body,
     );
     const { user } = authOf(req);
-    requireProject(ctx, user.id, body.projectId, PERMISSIONS.CREATE_EVALUATION);
+    const access = requireProject(ctx, user.id, body.projectId, PERMISSIONS.CREATE_EVALUATION);
     if (!FLOORPLAN_PLANS.has(user.plan_type)) {
       throw new HttpError(461, 'Floor plans are available from the Pro plan.', { reason: 'PLAN_REQUIRED', feature: 'floor-plans' });
     }
@@ -77,10 +81,15 @@ export function floorplanRouter(ctx: Ctx): Router {
     if (!(await loadFloorplan())) {
       throw new HttpError(503, `The floor plan generator (@plotra/floorplan) is not available. Build packages/floorplan first.${floorplanLoadError() ? ` Cause: ${floorplanLoadError()}` : ''}`);
     }
+    // Umweltdaten aus öffentlichen Karten (Dok. 49); ohne Ergebnis in der Zeitgrenze gelten die bisherigen Annahmen
+    const env = await Promise.race([
+      getSiteEnvironment(ctx, access.project, body.building).catch((): SiteEnvironment | null => null),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), ENVIRONMENT_BUDGET_MS).unref()),
+    ]);
     const job = await svc.create({
       userId: user.id,
       projectId: body.projectId,
-      building: body.building,
+      building: applyEnvironment(body.building, env),
       ...(body.blockIndex !== undefined ? { blockIndex: body.blockIndex } : {}),
       project: { state: body.state, ...(body.mix ? { mix: body.mix } : {}), effort: body.effort, ...(body.windFromDeg !== undefined ? { windFromDeg: body.windFromDeg } : {}), ...(body.streetNoise ? { streetNoise: body.streetNoise } : {}) },
     });

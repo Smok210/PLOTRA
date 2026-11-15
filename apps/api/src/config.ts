@@ -39,6 +39,11 @@ export interface AppConfig {
   floorplanCost: number;
   /** Sicherheitsbremse je Teiljob (ms); darunter abgebrochene Läufe werden nicht gecacht */
   floorplanSafetyMs: number;
+  /**
+   * Umweltdaten aus öffentlichen Karten (Lärm, Besonnung, Gefahren; Dok. 49) vor der Grundrissberechnung holen. Standard: an,
+   * außer in Tests (NODE_ENV test) – Tests nutzen eingespielte Antworten, nie Live-Dienste.
+   */
+  environmentData: boolean;
   floorplanJobsPerHour: number;
   /** maximale Länge der Warteschlange (alle Nutzer) und offene Jobs je Nutzer */
   floorplanQueueMax: number;
@@ -113,6 +118,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     floorplanUnitCache: env.FLOORPLAN_UNIT_CACHE === 'off' ? '' : (env.FLOORPLAN_UNIT_CACHE ?? path.join(path.dirname(env.DB_PATH ?? path.join(API_ROOT, 'data.sqlite')), 'floorplan-units.sqlite')),
     floorplanCost: Number(env.FLOORPLAN_COST ?? 2),
     floorplanSafetyMs: Number(env.FLOORPLAN_SAFETY_MS ?? 60_000),
+    environmentData: flag(env.ENVIRONMENT_DATA, env.NODE_ENV !== 'test'),
     floorplanJobsPerHour: Number(env.FLOORPLAN_JOBS_PER_HOUR ?? 20),
     floorplanQueueMax: Number(env.FLOORPLAN_QUEUE_MAX ?? 30),
     floorplanJobsPerUser: Number(env.FLOORPLAN_JOBS_PER_USER ?? 2),
