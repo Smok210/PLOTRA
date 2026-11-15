@@ -740,7 +740,11 @@ export function skewRoomMinScale(bends: readonly SkewBend[]): number {
     const Po = lineX(C2, aDir, C4t, rot(b.dBrect, { x: 0, y: 0 }, b.delta));
     // Fläche und je Richtung (Außenfassaden des Gelenks): auch ein wachsendes Gelenk kann in einer Richtung stauchen
     const r = Math.min(ringAreaM2([b.P, C2, Po, C4t]) / (H2 * H2v), Math.hypot(Po.x - C2.x, Po.y - C2.y) / H2v, Math.hypot(C4t.x - Po.x, C4t.y - Po.y) / H2);
-    if (r < 1) k = Math.max(k, Math.min(1.12, 1 + 1.2 * (1 - r)));
+    // Tiefe je Schenkel (Gelenk 2h × 2hB): die Stauchung sammelt sich längs der kürzeren Gelenkseite, die Reserve des quadratischen
+    // Gelenks reichte nicht (Ring 80 × 62 m, 96°-Ecke 13/14 m: Wohnküche nach dem Zurückdrehen 18,4 statt 20 m²) – stärkere
+    // Reserve, gemessen: 1 + 1,6 · (1 − r), höchstens 1,2; gleich tiefe Ecken unverändert
+    const two = b.hB !== undefined && Math.abs(b.hB - b.h) > 1e-9;
+    if (r < 1) k = Math.max(k, two ? Math.min(1.2, 1 + 1.6 * (1 - r)) : Math.min(1.12, 1 + 1.2 * (1 - r)));
   }
   return Math.round(k * 1000) / 1000;
 }

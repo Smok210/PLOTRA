@@ -79,6 +79,8 @@
       { centerline: bl.centerline, typologyId: bl.typologyId, variantId: bl.variantId },
       {
         width: bl.widths?.[0] ?? building.footprint.width,
+        // Tiefe je Schenkel: Flächenschätzung einer Ecke mit der Tiefe beider Schenkel (wie die Engine)
+        ...(bl.widths?.length ? { widths: bl.widths } : {}),
         startGable: targetIndex === 0 && !closedRing,
         endGable: targetIndex === blocks.length - 1 && !closedRing,
         cfg
@@ -273,14 +275,24 @@
     });
   });
   const ownDepths = $derived(sides.some((sd) => Math.abs(sd.depth - width) > 1e-6));
+  /** Laubengang nur bei 9,5–12 m Tiefe (Engine laubengangFor); außerhalb wirkt ein gespeicherter Schalter nicht */
+  const lgPossible = (depth: number): boolean => depth >= 9.5 - 1e-6 && depth <= 12 + 1e-6;
+  /** angezeigte Erschließung: ein Laubengang-Schalter außerhalb der Laubengang-Tiefen gilt nicht → „Automatisch“ */
+  const accessValue = (sd: SideInfo): 'auto' | 'lg' | 'sp' => (sd.lg === null || (sd.lg && !lgPossible(sd.depth)) ? 'auto' : sd.lg ? 'lg' : 'sp');
 
   function setSideDepth(i: number, w: number) {
     if (building.footprint.type !== 'polyline' || !det) return;
     w = clampStep(w, 6, 30, 0.5);
     const list = sides.map((sd) => sd.depth);
     list[i] = w;
+    // Laubengang-Schalter der Seite verfällt, wenn die neue Tiefe keinen Laubengang trägt (sonst stünde er unwirksam im Modell)
+    const lg = sides.map((sd) => sd.lg);
+    if (lg[i] === true && !lgPossible(w)) lg[i] = null;
     void regenerate((b) => {
-      (b.footprint as any).widths = list;
+      const fp = b.footprint as any;
+      fp.widths = list;
+      if (lg.some((x) => x !== null)) fp.laubengang = lg;
+      else delete fp.laubengang;
     }, 'width');
   }
 
@@ -455,8 +467,8 @@
                 <Select
                   size="small"
                   ariaLabel={t('Access')}
-                  value={sd.lg === null ? 'auto' : sd.lg ? 'lg' : 'sp'}
-                  disabled={locked || busy || sd.depth < 9.5 || sd.depth > 12}
+                  value={accessValue(sd)}
+                  disabled={locked || busy || !lgPossible(sd.depth)}
                   options={[
                     { value: 'auto', label: t('Automatic') },
                     { value: 'lg', label: t('Laubengang') },

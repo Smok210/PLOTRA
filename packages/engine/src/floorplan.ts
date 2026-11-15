@@ -96,7 +96,7 @@ export interface Teilung {
   access?: 'laubengang';
   /** Laubengang: Galerie(n) an der Kernfassade (optional, Schema bleibt plotra-teilung/1) */
   galleries?: TeilungGallery[];
-  /** Ersatzteilung (schiefe Ecke mit 4-Zi-Eckmuster): der Server rechnet sie, wenn diese Teilung keinen Grundriss bekommt */
+  /** Ersatzteilung (schiefe Ecke mit 4-Zi-Eckmuster, Ecke zwischen verschieden tiefen Schenkeln): der Server rechnet sie, wenn diese Teilung keinen Grundriss bekommt */
   alt?: Teilung;
 }
 export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
@@ -104,8 +104,10 @@ export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
  * 2 (14.11.2026): Eckteilung mit Eingängen nur am Geschosspodest und Eckkern mit Stichflur – ältere Eckteilungen planen nicht mehr.
  * 3 (14.11.2026): Laubengang (access 'laubengang', galleries) als Typologie der Engine.
  * 4 (14.11.2026): 4-Zi-Eckmuster auch in schiefen Ecken, Ersatzteilung alt.
+ * 5 (15.11.2026): Tiefe je Schenkel (Felder mit eigener Tiefe je Arm), Ersatzteilung alt auch an Ecken zwischen verschieden tiefen
+ *   Schenkeln, Variantenwahl gerader Abschnitte über bis zu 40 Kandidaten.
  */
-export const TEILUNG_REVISION = 4;
+export const TEILUNG_REVISION = 5;
 
 export interface PlanBlockInput {
   centerline: V[];

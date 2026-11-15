@@ -3,7 +3,7 @@
 // miteinander verschnitten statt Trennlinie"). Weltkoordinaten.
 import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping';
 import type { PlotraObject, Point2 } from '../types';
-import { footprintPolygon, offsetPolyline, transformPoints } from '../util/geo';
+import { footprintDepths, footprintPolygon, offsetPolyline, transformPoints } from '../util/geo';
 
 const ring = (pts: Point2[]): [number, number][] => pts.map((p) => [p.x, p.y]);
 const area2 = (r: [number, number][]) => r.reduce((s, p, i) => s + p[0] * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * p[1], 0);
@@ -17,9 +17,12 @@ export function buildingPolygon(o: PlotraObject): Polygon | null {
     const closed = pts.length > 3 && Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) < 0.05;
     if (closed) {
       const al = fp.alignment ?? 'center';
-      const lD = al === 'center' ? fp.width / 2 : al === 'left' ? 0 : fp.width;
-      const a = ring(transformPoints(offsetPolyline(pts, lD).slice(0, -1), o.transformation));
-      const c = ring(transformPoints(offsetPolyline(pts, lD - fp.width).slice(0, -1), o.transformation));
+      // Tiefe je Schenkel: Versatz je Seite mit ihrer eigenen Tiefe
+      const ds = footprintDepths(fp);
+      const per = (f: (w: number) => number): number | number[] => (typeof ds === 'number' ? f(ds) : ds.map(f));
+      const lD = (w: number): number => (al === 'center' ? w / 2 : al === 'left' ? 0 : w);
+      const a = ring(transformPoints(offsetPolyline(pts, per(lD)).slice(0, -1), o.transformation));
+      const c = ring(transformPoints(offsetPolyline(pts, per((w) => lD(w) - w)).slice(0, -1), o.transformation));
       if (a.length < 3 || c.length < 3) return null;
       return Math.abs(area2(a)) >= Math.abs(area2(c)) ? [a, c] : [c, a];
     }

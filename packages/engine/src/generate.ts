@@ -1287,6 +1287,56 @@ function resegment(
   return segBlocksToSpecs(segs, floors, (p) => p, true).map((b) => ({ ...template, ...b, floorFunctionIds: template?.floorFunctionIds }));
 }
 
+/**
+ * Laubengang je Seite aus den bisherigen Abschnitten: eine Seite gilt als Laubengang, wenn ein Laubengang-Abschnitt auf ihr lag
+ * (Stichproben entlang der Seite, nächstgelegenes paralleles Segment der alten Mittellinien); sonst undefined (automatisch).
+ */
+function legacyLaubengangSides(cl: V[], blocks: readonly DetailedDetailing['blocks'][number][]): (boolean | undefined)[] | undefined {
+  if (!blocks.some((bl) => isLaubengangId(bl.typologyId))) return undefined;
+  const closed = isClosed(cl);
+  const ring = closed ? cl.slice(0, -1) : cl;
+  const sides = closed ? ring.length : ring.length - 1;
+  const segs = blocks.flatMap((bl) =>
+    bl.centerline.slice(0, -1).map((a, i) => ({ a, b: bl.centerline[i + 1], lg: isLaubengangId(bl.typologyId) })),
+  ).filter((sg) => dist(sg.a, sg.b) > 1e-6);
+  return Array.from({ length: sides }, (_, k) => {
+    const a = ring[k];
+    const b = ring[(k + 1) % ring.length];
+    const d = norm(sub(b, a));
+    let lg = false;
+    for (const t of [0.15, 0.35, 0.5, 0.65, 0.85]) {
+      const p = add(a, mul(sub(b, a), t));
+      let best: (typeof segs)[number] | null = null;
+      let bd = Infinity;
+      for (const sg of segs) {
+        const ab = sub(sg.b, sg.a);
+        const u = Math.max(0, Math.min(1, dot(sub(p, sg.a), ab) / Math.max(dot(ab, ab), 1e-9)));
+        const q = add(sg.a, mul(ab, u));
+        const score = dist(p, q) + 20 * (1 - Math.abs(dot(norm(ab), d)));
+        if (score < bd) {
+          bd = score;
+          best = sg;
+        }
+      }
+      if (best?.lg) lg = true;
+    }
+    return lg ? true : undefined;
+  });
+}
+
+/** ausdrücklicher Schalter je Seite vor dem übernommenen Laubengang der alten Abschnitte */
+function mergeLegacyLaubengang(
+  own: readonly (boolean | null | undefined)[] | undefined,
+  legacy: readonly (boolean | undefined)[] | undefined,
+): (boolean | null | undefined)[] | undefined {
+  if (!legacy?.length) return own?.slice();
+  const n = Math.max(own?.length ?? 0, legacy.length);
+  return Array.from({ length: n }, (_, k) => {
+    const v = own?.[k];
+    return v === true || v === false ? v : legacy[k];
+  });
+}
+
 function relayoutBuilding(
   b: Building,
   blockSpecs: BlockSpec[],
@@ -1365,7 +1415,9 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
   if (geometryChanged) {
     const p0 = params.get(0);
     const pl = params.get(blocks.length - 1);
-    // Laubengang bleibt beim Neuzuschnitt erhalten, wenn ein Abschnitt des Gebäudes einer war (sonst automatisch nach der Tiefe)
+    // Laubengang bleibt beim Neuzuschnitt je Seite erhalten, wenn ein Abschnitt dieser Seite einer war (sonst automatisch nach der
+    // Tiefe); ein ausdrücklicher Schalter der Seite geht vor. Früher galt „ein Laubengang-Abschnitt → alle Seiten Laubengang“ –
+    // eine automatische Seite schaltete dann bei jeder Umrissänderung stillschweigend auf Laubengang um.
     // geschlossener Ring: kein Giebel, auch wenn der Aufrufer für den ersten/letzten Abschnitt einen meldet (die App schickte
     // isStartGable/isEndGable = erster/letzter Abschnitt – die Vorschau zeigte dann eine andere Eckteilung als die gespeicherte,
     // nach der die Grundrisse geplant werden; Nutzer 14.11.2026)
@@ -1373,7 +1425,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     specs = resegment(centerline, width, floors, global, { start: !closed && (p0?.isStartGable ?? true), end: !closed && (pl?.isEndGable ?? true) }, {
       floorFunctionIds: first?.floorFunctionIds,
       roof: first?.roof,
-    }, blocks.some((bl) => isLaubengangId(bl.typologyId)) ? true : undefined, widths, lgSides);
+    }, undefined, widths, mergeLegacyLaubengang(lgSides, legacyLaubengangSides(centerline, blocks)));
     if (!specs) {
       return { plotraObjects: [b], messages: [{ message: 'The building is too short for a block plan.' }], success: false };
     }

@@ -42,7 +42,7 @@ const toWorldFn = (b: Building) => {
   return (p: V): V => add(rotate(p, r), { x: pos.x, y: pos.y });
 };
 
-/** rectangles of the strips of a centreline (corner joints extended by w/2) */
+/** rectangles of the strips of a centreline (corner joints extended by half the depth of the neighbouring leg) */
 function sectionRects(cl: V[], w0: number, ws?: readonly number[]): V[][] {
   const out: V[][] = [];
   for (let i = 0; i + 1 < cl.length; i++) {
@@ -53,8 +53,12 @@ function sectionRects(cl: V[], w0: number, ws?: readonly number[]): V[][] {
     const w = ws?.[i] ?? w0;
     const d = norm(sub(b, a));
     const n = { x: -d.y * (w / 2), y: d.x * (w / 2) };
-    const a2 = i > 0 ? sub(a, mul(d, w / 2)) : a;
-    const b2 = i + 2 < cl.length ? add(b, mul(d, w / 2)) : b;
+    // Gehrung wie buildStrips (floorplan.ts): rückwärts bis an die Innenfassade des vorigen, vorwärts bis an die Außenfassade
+    // des folgenden Schenkels – also je um die halbe Tiefe des Nachbarschenkels
+    const wPrev = ws?.[i - 1] ?? w0;
+    const wNext = ws?.[i + 1] ?? w0;
+    const a2 = i > 0 ? sub(a, mul(d, wPrev / 2)) : a;
+    const b2 = i + 2 < cl.length ? add(b, mul(d, wNext / 2)) : b;
     out.push([sub(a2, n), sub(b2, n), add(b2, n), add(a2, n)]);
   }
   return out;

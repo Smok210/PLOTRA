@@ -75,4 +75,18 @@ describe('Tiefe je Schenkel (Host)', () => {
     expect(g.ok && g.skewed).toBe(true);
     expect(skewRoomMinScale(r!.bends)).toBeGreaterThanOrEqual(1);
   });
+
+  it('Raumreserve im stauchenden Gelenk: mit zwei Tiefen stärker als mit einer (höchstens 1,2), gleich tiefe Ecken wie bisher', () => {
+    // Drehung 84° → Innenwinkel 96°: das Gelenk staucht (Ring 80 × 62 m, Ecke 13/14 m: Wohnküche sonst 18,4 statt 20 m²)
+    const turn = (84 * Math.PI) / 180;
+    const cl = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20 + 15 * Math.cos(turn), y: 15 * Math.sin(turn) }];
+    const one = rectifyBends(block(cl, { width: 13 }))!;
+    const two = rectifyBends(block(cl, { widths: [13, 14] }))!;
+    const k1 = skewRoomMinScale(one.bends);
+    const k2 = skewRoomMinScale(two.bends);
+    expect(k1).toBeGreaterThan(1);
+    expect(k1).toBeLessThanOrEqual(1.12);
+    expect(k2).toBeGreaterThan(k1);
+    expect(k2).toBeLessThanOrEqual(1.2);
+  });
 });

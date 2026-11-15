@@ -189,4 +189,51 @@ describe('roof geometry', () => {
     }
     expect([...edges.values()].every((n) => n === 2)).toBe(true);
   });
+
+  it('Tiefe je Schenkel: jede Seite mit ihrer Tiefe – Traufe auf dem Gehrungsumriss, First je Seite, überall gedeckt', () => {
+    const pts = SHAPES.angle;
+    const ws = [12, 14];
+    const tan42 = Math.tan((42 * Math.PI) / 180);
+    for (const roof of [ROOFS.gable, ROOFS.truncated, ROOFS.monopitch, ROOFS.gableAcross]) {
+      const t = roofTriangles(pts, ws, roof);
+      expect(t).not.toBeNull();
+      const ts = tris(t!);
+      const out = polylineToPolygon(pts, ws, 'center');
+      const eaves = new Set(ts.flat().filter((p) => Math.abs(p[2]) < 1e-9).map((p) => key([p[0], p[1]])));
+      for (const c of out) expect(eaves.has(key([c.x, c.y]))).toBe(true);
+      for (const p of ts.flat()) {
+        const q = { x: p[0], y: p[1] };
+        expect(inside(q, out) || distToOutline(q, out) < 1e-6).toBe(true);
+      }
+      // gedeckt über beide Schenkel mit ihrer eigenen Tiefe
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const a = pts[i];
+        const b = pts[i + 1];
+        const l = Math.hypot(b.x - a.x, b.y - a.y);
+        const d = { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
+        for (const f of [0.1, 0.5, 0.9]) for (const u of [-0.45, 0, 0.45]) {
+          const p = { x: a.x + d.x * l * f - d.y * ws[i] * u, y: a.y + d.y * l * f + d.x * ws[i] * u };
+          if (inside(p, out)) expect(heightAt(ts, p)).not.toBeNull();
+        }
+      }
+    }
+    // Satteldach: First je Schenkel auf halber eigener Tiefe × tan α
+    const ts = tris(roofTriangles(pts, ws, ROOFS.gable)!);
+    expect(heightAt(ts, { x: 20, y: 0 })).toBeCloseTo(6 * tan42, 6);
+    expect(heightAt(ts, { x: 40, y: 20 })).toBeCloseTo(7 * tan42, 6);
+    // einheitliche Liste = eine Tiefe
+    expect(roofTriangles(pts, [13, 13], ROOFS.gable)).toEqual(roofTriangles(pts, 13, ROOFS.gable));
+  });
+
+  it('Tiefe je Schenkel im Ring: Traufe auf Außen- und Hofumriss jeder Seite', () => {
+    const pts = SHAPES.ring;
+    const ws = [14, 13, 12, 13];
+    const ts = tris(roofTriangles(pts, ws, ROOFS.gable)!);
+    const poly = polylineToPolygon(pts, ws, 'center');
+    const eaves = new Set(ts.flat().filter((p) => Math.abs(p[2]) < 1e-9).map((p) => key([p[0], p[1]])));
+    for (const c of poly) expect(eaves.has(key([c.x, c.y]))).toBe(true);
+    // Südfassade 7 m vor der Mittellinie, Nordfassade 6 m
+    expect(Math.min(...ts.flat().map((p) => p[1]))).toBeCloseTo(-7, 6);
+    expect(Math.max(...ts.flat().map((p) => p[1]))).toBeCloseTo(46, 6);
+  });
 });

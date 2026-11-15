@@ -1,7 +1,7 @@
 /**
  * Assembly of Building objects (blocks + meshDatas) from centrelines.
  */
-import { coreContact, planBlock, type PlanBlockResult } from './floorplan.js';
+import { coreContact, planBlock, type PlanBlockResult, type Teilung } from './floorplan.js';
 import { bbox, dist, norm, perp, polylineLength, rotate, round, roundPt, signedArea, sub, type V } from './geometry.js';
 import type { SegBlock } from './segmentation.js';
 import { teilungInfeasibleFields } from './teilungCheck.js';
@@ -175,6 +175,11 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
     let units = getVariant(bs.typologyId, '1').units;
     const floorFunctionIds = adjustFloorFunctions(bs.floorFunctionIds, floors);
     let altPick: (() => { typologyId: string; variantId: string; units: UnitType[] }) | null = null;
+    let altFallback: ((primary: Teilung) => Teilung | undefined) | null = null;
+    const twoDepthCorner = !!bs.corner && !!widths && widths.some((x) => Math.abs(x - widths[0]) > 1e-6);
+    // Gebäude mit Tiefe je Schenkel: auch gerade Abschnitte bekommen eine Ersatzteilung (Ring 80 × 62 m, 96°: ein 13-m-Abschnitt
+    // mit der Teilung 2 Zi/1 Zi/1 Zi blieb ohne Grundriss, die nächste Variante des Mix plant)
+    const altStraight = !bs.corner && !!spec.widths?.some((x) => Math.abs(x - spec.width) > 1e-6);
     const flipped = bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined);
     if (bs.typologyId !== GENERIC_ID && fam) {
       if (bs.variantId) {
@@ -215,10 +220,7 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
         // dieselbe wie bisher, wenn eine der ersten zwölf planbar ist; sonst blieb ein rot markiertes Feld stehen, obwohl eine planbare
         // Variante existiert (Ring 72 × 58 m mit 14 m tiefem Südschenkel: Abschnitt 24,9 m mit 4-Zi-Feld 10,3 m ohne Grundriss)
         const candidates = [v, ...ranked.filter((c) => c.variantId !== v.variantId), ...otherCorner, ...otherLg].slice(0, bs.corner || fam.laubengang ? 80 : 40);
-        const choose = (noL4Skew: boolean) => {
-        let pick = v;
-        let pickBad = Infinity;
-        for (const c of candidates) {
+        const evalTrial = (c: (typeof candidates)[number], noL4Skew: boolean) => {
           const trial = planBlock({
             centerline, width: bw, widths, typologyId: c.typologyId, variantId: c.variantId, units: c.units, numberOfFloors: floors,
             firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
@@ -230,9 +232,17 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
           const noAccess = trial.teilung?.access === 'laubengang' ? 0 : trial.layout.tiles.filter((t) => t.length && coreContact(t, trial.layout.cores) < 0.99).length;
           const floor0 = trial.units[0]?.floor;
           const offBand = trial.units.filter((u) => u.floor === floor0).filter((u) => { const r = UNIT_SIZES[u.type]; return !!r && (u.area < r.min * 0.93 || u.area > r.max * 1.07); }).length;
-          const bad = (trial.teilung
+          // hart: nicht planbare Felder, Wohnungen ohne Kern, verletzte Eckregeln; dazu Wohnungen außerhalb des Flächenbands
+          const hard = (trial.teilung
             ? teilungInfeasibleFields({ teilung: trial.teilung, centerline, width: bw, outerWallThickness: spec.cfg.outerWallThickness, startGable: !!bs.startGable, endGable: !!bs.endGable })
-            : 0) + offBand + noAccess + trial.cornerViolations;
+            : 0) + noAccess + trial.cornerViolations;
+          return { trial, bad: hard + offBand, hard, offBand };
+        };
+        const choose = (noL4Skew: boolean) => {
+        let pick = v;
+        let pickBad = Infinity;
+        for (const c of candidates) {
+          const { bad } = evalTrial(c, noL4Skew);
           if (bad < pickBad) {
             pick = c;
             pickBad = bad;
@@ -243,6 +253,29 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
         };
         const pick = choose(false);
         altPick = bs.corner ? () => choose(true) : null;
+        // Ecke zwischen verschieden tiefen Schenkeln: für ihre Teilung gibt es keine Messung (Eckprüfstand nur gleich tief). Ersatz
+        // für den Server, falls die gewählte Teilung keinen Grundriss bekommt: die regelkonforme Teilung mit anderen Feldern und den
+        // wenigsten mehrteiligen (L-)Feldern, danach den wenigsten Wohnungen außerhalb des Flächenbands (Ring 80 × 62 m, 84°-Ecke
+        // 13/14 m: drei L-Felder ohne Grundriss, die Teilung 1 Zi/Studio/1 Zi/1 Zi mit einem L-Feld plant). Gerade Abschnitte eines
+        // Gebäudes mit Tiefe je Schenkel: die nächste planbare Variante des Mix mit anderen Feldern.
+        if (twoDepthCorner || (altStraight && !fam.laubengang)) {
+          altFallback = (primary: Teilung) => {
+            const key = JSON.stringify(primary.fields);
+            let best: Teilung | undefined;
+            let bestScore = Infinity;
+            for (const c of candidates) {
+              const { trial, hard, offBand } = evalTrial(c, false);
+              // regelkonform und jede Wohnung am Kern; Wohnungen außerhalb des Flächenbands sind als Ersatz zulässig (zählen nach den L-Feldern)
+              if (hard !== 0 || !trial.teilung || JSON.stringify(trial.teilung.fields) === key) continue;
+              const score = (bs.corner ? trial.teilung.fields.filter((f) => f.rects.length > 1).length * 10 : 0) + offBand;
+              if (score < bestScore) {
+                best = trial.teilung;
+                bestScore = score;
+              }
+            }
+            return best;
+          };
+        }
         typologyId = pick.typologyId;
         variantId = pick.variantId;
         units = pick.units;
@@ -281,6 +314,10 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
         blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered, noL4Skew: true,
       }).teilung;
       if (alt && JSON.stringify(alt.fields) !== JSON.stringify(plan.teilung.fields)) plan.teilung.alt = alt;
+    }
+    if (altFallback && plan.teilung && !plan.teilung.alt && plan.cornerViolations === 0) {
+      const alt = altFallback(plan.teilung);
+      if (alt) plan.teilung.alt = alt;
     }
     // Eckmodule: die Typen ergeben sich aus den Feldflächen (Regel B) – der Zähler der Wohnungsverteilung folgt dem Plan
     if (bs.corner && plan.teilung && bs.typologyId !== GENERIC_ID && fam) {

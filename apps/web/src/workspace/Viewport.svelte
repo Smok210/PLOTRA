@@ -6,7 +6,7 @@
   import { SceneView, type EditHandle } from '../lib/scene/SceneView';
   import { buildingHeight } from '../lib/workspace/statistics';
   import { basicFloors } from '../lib/workspace/factory';
-  import { polylineToPolygon } from '../lib/util/geo';
+  import { footprintDepths, polylineToPolygon } from '../lib/util/geo';
   import { snapDraggedCorner } from '../lib/scene/snap';
   import { pushPointOnWall } from '../lib/workspace/contextBuildings.svelte';
   import { axisRect, sectionAxis, sectionOutline, sectionWalls } from '../lib/workspace/sectionFaces';
@@ -747,7 +747,8 @@
         const w = [...all];
         w[i] = p;
         if (ring && i === 0) w[w.length - 1] = p;
-        view.previewOutline(polylineToPolygon(w, fp.width, fp.alignment ?? 'center'), true, snapFb);
+        // Tiefe je Schenkel: Vorschau mit der Tiefe jeder Seite
+        view.previewOutline(polylineToPolygon(w, footprintDepths({ ...fp, points: w }), fp.alignment ?? 'center'), true, snapFb);
       } else {
         const w = [...all];
         w[i] = p;

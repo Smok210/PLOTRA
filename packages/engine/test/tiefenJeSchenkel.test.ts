@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import polygonClipping from 'polygon-clipping';
-import { createDetailedBuilding, regenerateBuilding } from '../src/index.js';
+import { buildingSolid, createDetailedBuilding, regenerateBuilding } from '../src/index.js';
 import { offsetPolyline } from '../src/geometry.js';
 import { segmentRun } from '../src/segmentation.js';
 import { DEFAULT_BLOCK_PLAN_CONFIG } from '../src/defaults.js';
@@ -225,5 +225,83 @@ describe('Tiefe je Schenkel', () => {
     expect((on.footprint as PolylineFootprint).laubengang).toEqual([true, null]);
     const off = create(pts, 10.5, [10.5, 13], false, { laubengang: [false, null] });
     expect(blocksOf(off).some((bl) => isLaubengangId(bl.typologyId))).toBe(false);
+  });
+
+  it('Abstandsflächen: die Fassaden der Abstandsflächen-Geometrie liegen auf dem Baukörper, jede Seite mit ihrer Tiefe', () => {
+    // Ring 80 × 62 m, Süd 14, Ost 13, Nord 12, West 13 m (Standardtiefe 13 m): früher rechnete buildingSolid mit der Standardtiefe
+    const pts = [{ x: 0, y: 0 }, { x: 80, y: 0 }, { x: 80, y: 62 }, { x: 0, y: 62 }, { x: 0, y: 0 }];
+    const b = create(pts, 13, [14, 13, 12, 13], true);
+    const solid = buildingSolid(b)!;
+    const sp = solid.parts.flatMap((q) => q.quad);
+    const vp = volumeQuads(b).flat();
+    const ext = (xs: number[]) => [Math.min(...xs), Math.max(...xs)];
+    const [sy0, sy1] = ext(sp.map((p) => p.y));
+    const [vy0, vy1] = ext(vp.map((p) => p[1]!));
+    expect(sy0).toBeCloseTo(-7, 6);
+    expect(sy1).toBeCloseTo(68, 6);
+    expect(sy0).toBeCloseTo(vy0, 6);
+    expect(sy1).toBeCloseTo(vy1, 6);
+    // Fläche der Abstandsflächen-Teile = Gehrungsumriss mit der Tiefe je Seite (keine Überlappung, keine Lücke)
+    const union = polygonClipping.union(...solid.parts.map((q) => [q.quad.map((p) => [p.x, p.y] as [number, number])] as [number, number][][]));
+    const uArea = union.reduce((s, poly) => s + areaOf(poly[0]!) - poly.slice(1).reduce((t, h) => t + areaOf(h), 0), 0);
+    expect(uArea).toBeCloseTo(mitredArea(pts, [14, 13, 12, 13], true), 3);
+    // ohne Detaillierung (Volumen aus dem Footprint) dieselben Fassaden
+    const vol: Building = { ...b, detailing: { type: 'volume', height: 15 } as never };
+    const vy = buildingSolid(vol)!.parts.flatMap((q) => q.quad.map((p) => p.y));
+    expect(Math.min(...vy)).toBeCloseTo(-7, 6);
+    expect(Math.max(...vy)).toBeCloseTo(68, 6);
+  });
+
+  it('Laubengang je Seite bleibt beim Bearbeiten stabil: eine automatische Seite schaltet nicht auf Laubengang um', () => {
+    const pts = [{ x: 0, y: 0 }, { x: 62, y: 0 }, { x: 62, y: 45 }];
+    const b = create(pts, 11.5, [10.5, 11.5], false, { laubengang: [true, null] });
+    const side1 = (x: Building) => {
+      const pos = x.transformation.position;
+      return blocksOf(x).filter((bl) => bl.centerline.length === 2 && Math.abs(bl.centerline[0]!.x - bl.centerline[1]!.x) < 1e-6 && Math.abs(bl.centerline[0]!.x + pos.x - 62) < 1);
+    };
+    expect(side1(b).length).toBeGreaterThan(0);
+    expect(side1(b).some((bl) => isLaubengangId(bl.typologyId))).toBe(false);
+    const fp = structuredClone(b.footprint) as PolylineFootprint;
+    fp.points[2] = { x: fp.points[2]!.x, y: fp.points[2]!.y + 1 };
+    const r = regenerateBuilding({ building: b, options: { editedFootprint: fp, changedParameter: 'reference_line' } }).plotraObjects[0] as Building;
+    expect((r.footprint as PolylineFootprint).laubengang).toEqual([true, null]);
+    expect(side1(r).length).toBeGreaterThan(0);
+    expect(side1(r).some((bl) => isLaubengangId(bl.typologyId))).toBe(false);
+    // die Laubengang-Seite bleibt Laubengang
+    const side0 = blocksOf(r).filter((bl) => bl.centerline.length === 2 && Math.abs(bl.centerline[0]!.y - bl.centerline[1]!.y) < 1e-6);
+    expect(side0.length).toBeGreaterThan(0);
+    expect(side0.every((bl) => isLaubengangId(bl.typologyId))).toBe(true);
+  });
+
+  it('Laubengang ohne Schalter (ältere Gebäude): bleibt nur auf der Seite, auf der er lag', () => {
+    const pts = [{ x: 0, y: 0 }, { x: 62, y: 0 }, { x: 62, y: 45 }];
+    // ohne Liste: 10,5-m-Seite automatisch Laubengang, 11,5-m-Seite Spänner
+    const b = create(pts, 11.5, [10.5, 11.5], false);
+    const lgOn = (x: Building, horizontal: boolean) =>
+      blocksOf(x).filter((bl) => bl.centerline.length === 2 && (Math.abs(bl.centerline[0]![horizontal ? 'y' : 'x'] - bl.centerline[1]![horizontal ? 'y' : 'x']) < 1e-6)).map((bl) => isLaubengangId(bl.typologyId));
+    expect(lgOn(b, true).every(Boolean)).toBe(true);
+    expect(lgOn(b, false).some(Boolean)).toBe(false);
+    const fp = structuredClone(b.footprint) as PolylineFootprint;
+    fp.points[2] = { x: fp.points[2]!.x, y: fp.points[2]!.y + 1 };
+    const r = regenerateBuilding({ building: b, options: { editedFootprint: fp, changedParameter: 'reference_line' } }).plotraObjects[0] as Building;
+    expect(lgOn(r, true).every(Boolean)).toBe(true);
+    expect(lgOn(r, false).some(Boolean)).toBe(false);
+  });
+
+  it('Ecke zwischen verschieden tiefen Schenkeln: Ersatzteilung für den Server, regelkonform und mit anderen Feldern', () => {
+    const deg = 96;
+    const rad = (deg * Math.PI) / 180;
+    const e = { x: 62 * Math.cos(rad), y: 62 * Math.sin(rad) };
+    const pts = [{ x: 0, y: 0 }, { x: 80, y: 0 }, { x: 80 + e.x, y: e.y }, { x: e.x, y: e.y }, { x: 0, y: 0 }];
+    const b = create(pts, 13, [14, 13, 12, 13], true);
+    const corners = blocksOf(b).filter((bl) => bl.centerline.length === 3);
+    const two = corners.filter((bl) => bl.widths && Math.abs(bl.widths[0]! - bl.widths[1]!) > 1e-6);
+    expect(two.length).toBe(4);
+    const withAlt = two.filter((bl) => bl.teilung?.alt);
+    expect(withAlt.length).toBeGreaterThan(0);
+    for (const bl of withAlt) expect(JSON.stringify(bl.teilung!.alt!.fields)).not.toBe(JSON.stringify(bl.teilung!.fields));
+    // gleich tiefe Ecken bekommen keine Ersatzteilung aus dieser Regel (nur die des 4-Zi-Eckmusters)
+    const u = create(pts, 13, undefined, true);
+    for (const bl of blocksOf(u)) if (bl.teilung?.alt) expect(bl.teilung.fields.some((f) => f.unitType === '3-bed' || f.unitType === '4-bed')).toBe(true);
   });
 });

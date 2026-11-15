@@ -71,18 +71,26 @@ const isClosed = (pts: Point2[]) => pts.length > 3 && Math.hypot(pts[0].x - pts[
  * `rotated` (gable / truncated): the ridge runs across the building – per centreline segment a roof whose profile
  * spans the segment length; the eaves lie on the segment's (mitred) end lines, the long facades get the gable walls.
  */
-export function roofTriangles(centerIn: Point2[], width: number, roof: Roof | undefined, capStart = true, capEnd = true): number[] | null {
-  if (!roof || roof.type === 'flat' || width <= 0) return null;
+export function roofTriangles(centerIn: Point2[], widthIn: number | readonly number[], roof: Roof | undefined, capStart = true, capEnd = true): number[] | null {
+  // Tiefe je Schenkel: Tiefe je Segment der Mittellinie (fehlende Einträge erben den letzten Wert)
+  const wIn = (i: number): number => (typeof widthIn === 'number' ? widthIn : widthIn.length ? widthIn[Math.min(i, widthIn.length - 1)] : 0);
+  if (!roof || roof.type === 'flat') return null;
   // drop zero-length segments; a ring keeps its repeated first point
   const center: Point2[] = [];
-  for (const p of centerIn) {
+  const ws: number[] = [];
+  centerIn.forEach((p, j) => {
     const q = center[center.length - 1];
-    if (!q || Math.hypot(p.x - q.x, p.y - q.y) > 1e-6) center.push(p);
-  }
-  if (center.length < 2) return null;
+    if (!q || Math.hypot(p.x - q.x, p.y - q.y) > 1e-6) {
+      if (q) ws.push(wIn(j - 1));
+      center.push(p);
+    }
+  });
+  if (center.length < 2 || ws.some((w) => !(w > 0))) return null;
   const closed = isClosed(center);
   if (closed) center[center.length - 1] = { ...center[0] };
   const m = center.length - 1;
+  const uniform = ws.every((w) => Math.abs(w - ws[0]) < 1e-9);
+  const width = ws[0];
   const dirs = Array.from({ length: m }, (_, i) => {
     const l = Math.hypot(center[i + 1].x - center[i].x, center[i + 1].y - center[i].y);
     return { x: (center[i + 1].x - center[i].x) / l, y: (center[i + 1].y - center[i].y) / l, len: l };
@@ -91,8 +99,8 @@ export function roofTriangles(centerIn: Point2[], width: number, roof: Roof | un
   const rotated = (roof.type === 'gable' || roof.type === 'truncatedGable') && roof.rotated;
 
   if (rotated) {
-    const left = offsetPolyline(center, width / 2);
-    const right = offsetPolyline(center, -width / 2);
+    const left = offsetPolyline(center, uniform ? width / 2 : ws.map((w) => w / 2));
+    const right = offsetPolyline(center, uniform ? -width / 2 : ws.map((w) => -w / 2));
     const mix = (a: Point2, b: Point2, t: number, z: number): P3 => [a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, z];
     for (let i = 0; i < m; i++) {
       const d = dirs[i];
@@ -115,15 +123,21 @@ export function roofTriangles(centerIn: Point2[], width: number, roof: Roof | un
     return out.length ? out : null;
   }
 
-  const prof = profile(roof, width);
-  if (!prof) return null;
-  const lines = prof.map(([u]) => offsetPolyline(center, u));
+  // Querschnitt je Segment mit dessen Tiefe (gleiche Dachneigung: der tiefere Schenkel hat den höheren First); jeder Profilpunkt
+  // läuft auf der Versatzlinie mit seinem Abstand u je Segment, an Knicken auf dem Schnitt der beiden Versatzlinien
+  const raw = ws.map((w) => profile(roof, w));
+  // Krüppelwalm: wo die Kappe den First nicht erreicht, ist der Querschnitt ein Dreieck – auf vier Punkte ergänzen (doppelter First)
+  const nMax = Math.max(...raw.map((p) => p?.length ?? 0));
+  const profs = raw.map((p) => (p && p.length === 3 && nMax === 4 ? [p[0], p[1], p[2], p[2]] : p));
+  const prof = profs[0];
+  if (!prof || profs.some((p) => !p || p.length !== prof.length)) return null;
+  const lines = prof.map(([u], k) => offsetPolyline(center, uniform ? u : profs.map((p) => p![k][0])));
   for (let k = 0; k < prof.length; k++) {
     const k1 = (k + 1) % prof.length;
-    const [u0, z0] = prof[k];
-    const [u1, z1] = prof[k1];
-    if (z0 === 0 && z1 === 0) continue; // underside, hidden by the volume
     for (let i = 0; i < m; i++) {
+      const [u0, z0] = profs[i]![k];
+      const [u1, z1] = profs[i]![k1];
+      if (z0 === 0 && z1 === 0) continue; // underside, hidden by the volume
       const d = dirs[i];
       const hint: P3 = [-d.y * (z1 - z0), d.x * (z1 - z0), -(u1 - u0)];
       const A: P3 = [lines[k][i].x, lines[k][i].y, z0];
@@ -134,10 +148,17 @@ export function roofTriangles(centerIn: Point2[], width: number, roof: Roof | un
       tri(out, A, C, D, hint);
     }
   }
+  const cap = (i: number, seg: number): P3[] => profs[seg]!.map(([, z], k) => [lines[k][i].x, lines[k][i].y, z]);
+  // Knick zwischen verschieden tiefen Schenkeln: der Höhensprung der Firste wird mit Giebelflächen beider Querschnitte geschlossen
+  for (let i = closed ? 0 : 1; i < m; i++) {
+    const before = (i - 1 + m) % m;
+    if (Math.abs(ws[before] - ws[i]) < 1e-9) continue;
+    fan(out, cap(i, before), [dirs[before].x, dirs[before].y, 0]);
+    fan(out, cap(i, i), [-dirs[i].x, -dirs[i].y, 0]);
+  }
   if (!closed) {
-    const cap = (i: number): P3[] => prof.map(([, z], k) => [lines[k][i].x, lines[k][i].y, z]);
-    if (capStart) fan(out, cap(0), [-dirs[0].x, -dirs[0].y, 0]);
-    if (capEnd) fan(out, cap(m), [dirs[m - 1].x, dirs[m - 1].y, 0]);
+    if (capStart) fan(out, cap(0, 0), [-dirs[0].x, -dirs[0].y, 0]);
+    if (capEnd) fan(out, cap(m, m - 1), [dirs[m - 1].x, dirs[m - 1].y, 0]);
   }
   return out.length ? out : null;
 }
@@ -171,7 +192,7 @@ export function roofCaps(blocks: { centerline: Point2[]; roof?: Roof; top: numbe
 }
 
 /** `roofTriangles` at eaves height `top` as three geometry (x, z, −y). */
-export function roofGeometry(center: Point2[], width: number, top: number, roof: Roof | undefined, capStart = true, capEnd = true): THREE.BufferGeometry | null {
+export function roofGeometry(center: Point2[], width: number | readonly number[], top: number, roof: Roof | undefined, capStart = true, capEnd = true): THREE.BufferGeometry | null {
   const t = roofTriangles(center, width, roof, capStart, capEnd);
   if (!t) return null;
   const pos = new Float32Array(t.length);
