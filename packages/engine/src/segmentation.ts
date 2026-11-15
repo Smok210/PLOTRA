@@ -6,6 +6,7 @@ import { PLAN } from './defaults.js';
 import { add, dist, mul, norm, signedArea, sub, type V } from './geometry.js';
 import { CORNER_IDS, GENERIC_ID, chooseFamily, usesGeneric } from './typologies.js';
 import { lgSectionPlannable } from './laubengang.js';
+import { lgSectionGreen } from './lgGreen.js';
 import type { BlockPlanConfig } from './types.js';
 
 export interface SegBlock {
@@ -34,6 +35,14 @@ export const LG_CORNER_LEG = 20;
  * 0) an der Außenecke bzw. vor der Stirnwand des stoßenden Arms, ohne Überschneidung (Leipziger Zone 15.11.2026: Ecke 88,0° im
  * Ring bei 10 m – mit 1° blieb sie Eckabschnitt, der Blockrand bildete sich nicht) */
 export const LG_BUTT_MAX_DEG = 2.5;
+/*
+ * Regel LG-2f (Rettungsweg an der Stoß-Ecke, Prüfung 15.11.2026): die Galerie des durchlaufenden Arms führt auf der Tiefe des stoßenden
+ * Arms (9,5–12 m) an dessen Stirnwand vorbei und ist dort beidseitig geschlossen – kein offener Gang, sondern ein Stück notwendiger
+ * Flur. Zulässig als Stichflur nach MBO § 36 (3) (eine Fluchtrichtung höchstens 15 m): das Stück ist höchstens so lang wie die
+ * Gebäudetiefe, mündet am anderen Ende in den offenen Teil der Galerie (Rauch zieht dort ab) und liegt im Rettungsweg ≤ 35 m, den der
+ * Generator je Wohnung misst. Bauliche Anforderungen an das Stück (Wände wie notwendige Flure, feuerhemmend; Stirnwand ohne
+ * Öffnungen) gehören in die Ausführungsplanung. Test: laubengang.test.ts „Regel LG-2f“.
+ */
 /** kürzester Arm an einer Stoß-Ecke: LG2 mit Kern und zwei Wohnungen zwischen zwei Giebeln teilt ab 16 m (15 m: keine planbare Variante) */
 export const LG_BUTT_MIN_ARM = 16;
 /** kürzester Laubengang-Abschnitt, den Regel LG-8 bildet, wenn längere Abschnitte keine planbare Teilung tragen (11,5 m: 14,5–15,2 m
@@ -449,15 +458,18 @@ function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlan
     if (lg && cnt >= 1) {
       const sg = cs ? butt[k] && !inThrough(k) : gables.start;
       const eg = ce ? butt[(k + 1) % sides] && inThrough((k + 1) % sides) : gables.end;
+      // Regel LG-8c: planbar heißt auch in planBlock grün (lgGreen.ts) – die Spannenrechnung allein meldete an den Rändern ihrer
+      // Fenster planbar, wo keine Variante lauter planbare Felder hat (Blockrand 80 × 60 m bei 11,5 m: 25,85 m)
+      const plannable = (L: number, s: boolean, e: boolean): boolean => lgSectionPlannable(L, width, s, e) && lgSectionGreen(L, width, s, e, cfg);
       const fits = (c: number): boolean => {
         const L = r / c;
-        for (let i = 0; i < c; i++) if (!lgSectionPlannable(L, width, i === 0 && sg, i === c - 1 && eg)) return false;
+        for (let i = 0; i < c; i++) if (!plannable(L, i === 0 && sg, i === c - 1 && eg)) return false;
         return true;
       };
       const fitsAt = (c: number, len: number): boolean => {
         const L = len / c;
         if (L < LG_SECTION_MIN - 1e-6 || L > LG_BLOCK.max + 1e-6) return false;
-        for (let i = 0; i < c; i++) if (!lgSectionPlannable(L, width, i === 0 && sg, i === c - 1 && eg)) return false;
+        for (let i = 0; i < c; i++) if (!plannable(L, i === 0 && sg, i === c - 1 && eg)) return false;
         return true;
       };
       if (!fits(cnt)) {

@@ -120,8 +120,10 @@ export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
  *   Spänner-Ecken mit nicht planbaren Schenkeln (Regel LG-2d).
  * 11 (15.11.2026): Laubengang – Schenkel schiefer Laubengang-Ecken + 1 m (Regel LG-2e), bis zu drei Ersatzteilungen je
  *   Laubengang-Ecke (Regel LG-6a), Abschnitt ohne planbare Wohnungsfolge verschiebt Länge in die Spänner-Ecken (Regel LG-8b).
+ * 12 (15.11.2026): Laubengang – planbare Abschnittslänge heißt grün in planBlock (Regel LG-8c, lgGreen.ts), nicht nur in der
+ *   Spannenrechnung (Blockrand 80 × 60 m bei 11,5 m: 25,85 m bekam die freie Suche als erste Teilung).
  */
-export const TEILUNG_REVISION = 11;
+export const TEILUNG_REVISION = 12;
 /** Erste Revision, in der `isFlipped` eines Laubengang-Eckabschnitts die Galerieseite des zweiten Arms trägt (Regel LG-7a) */
 export const LG_CORNER_ARM_SIDE_REVISION = 9;
 

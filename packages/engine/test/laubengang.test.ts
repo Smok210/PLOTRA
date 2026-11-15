@@ -8,6 +8,7 @@ import { lgCornerArmBOuter } from '../src/generate.js';
 import { fitWidths, lgMinWidth, lgSectionPlannable } from '../src/laubengang.js';
 import { assembleBuilding, segBlocksToSpecs } from '../src/building.js';
 import { LG_SECTION_MIN, segmentRun, spaennerLegsPlannable } from '../src/segmentation.js';
+import { lgSectionGreen } from '../src/lgGreen.js';
 import { chooseFamily, isLaubengangId, laubengangFor } from '../src/typologies.js';
 
 const CFG = DEFAULT_BLOCK_PLAN_CONFIG;
@@ -308,6 +309,97 @@ describe('Laubengang', () => {
     const sq = segmentRun([{ x: 0, y: 0 }, { x: 80, y: 0 }, { x: 80, y: 60 }, { x: 0, y: 60 }], true, 11.5, CFG, undefined, { laubengang: true })!;
     expect(sq.filter((s) => s.corner)).toHaveLength(4);
     expect(sq.some((s) => s.startGable || s.endGable)).toBe(false);
+  });
+
+  const rectZone = (id: string, w: number, h: number) =>
+    ({
+      id, type: 'zone', footprint: { type: 'polygon', polygon: [{ x: -w / 2, y: -h / 2 }, { x: w / 2, y: -h / 2 }, { x: w / 2, y: h / 2 }, { x: -w / 2, y: h / 2 }] },
+      transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { isLocked: true, isVisible: true, type: 'generative-zone', name: 'Z' },
+    }) as never;
+  const block80x60 = (depth: number) => {
+    const res = generateOnParcel({ generativeZone: rectZone(`zone-lg-80x60-${depth}`, 80, 60), inputs: { slabBuildings: false, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: true, pointHouseBuildings: false, oDepth: depth, laubengang: true }, seed: 1 });
+    const b: any = res.plotraObjects.find((o) => o.type === 'building');
+    return { b, blocks: b.detailing.blocks as any[] };
+  };
+
+  it('Regel LG-8c: planbar heißt grün in planBlock – Blockrand 80 × 60 m bei 11,5 m ohne freie Suche als erste Teilung', () => {
+    // die Spannenrechnung meldete 25,85 m (zwischen zwei Spänner-Ecken) planbar, planBlock fand keine grüne Variante
+    expect(lgSectionPlannable(25.85, 11.5, false, false)).toBe(true);
+    expect(lgSectionGreen(25.85, 11.5, false, false, CFG)).toBe(false);
+    expect(lgSectionGreen(25.95, 11.5, false, false, CFG)).toBe(true);
+    const { blocks } = block80x60(11.5);
+    const lg = blocks.filter((bl) => bl.teilung?.access === 'laubengang');
+    expect(lg.length).toBeGreaterThanOrEqual(6);
+    for (const bl of lg) {
+      // erste Teilung verankert, alle Felder planbar (Ampel grün)
+      expect(bl.teilung.fields.length).toBeGreaterThan(0);
+      expect(bl.teilung.fields.every((f: any) => f.fit?.ok === true)).toBe(true);
+      const L = Math.hypot(bl.centerline[1].x - bl.centerline[0].x, bl.centerline[1].y - bl.centerline[0].y);
+      expect(lgSectionGreen(L, 11.5, false, false, CFG), `${L.toFixed(2)} m`).toBe(true);
+    }
+  });
+
+  it('Regel LG-2f: Galerie an der Stoß-Ecke – überdeckter Abschnitt vor der Stirnwand höchstens 15 m (Stichflur) und zum Hof offen', () => {
+    // MBO § 36 (3): notwendige Flure mit nur einer Fluchtrichtung höchstens 15 m. Vor der Stirnwand des stoßenden Arms ist die Galerie
+    // des durchlaufenden Arms auf dessen Tiefe beidseitig geschlossen; sie muss in den offenen Teil der Galerie (zum Hof) münden
+    for (const depth of [9.5, 10, 10.5]) {
+      const { b, blocks } = block80x60(depth);
+      const off = b.transformation.position;
+      const foot = blocks.filter((bl) => bl.centerline.length === 2).map((bl) => {
+        const [A, B] = bl.centerline;
+        const L = Math.hypot(B.x - A.x, B.y - A.y);
+        return { A, u: { x: (B.x - A.x) / L, y: (B.y - A.y) / L }, L };
+      });
+      const inside = (p: { x: number; y: number }, skip: number) =>
+        foot.some((f, i) => {
+          if (i === skip) return false;
+          const dx = p.x - f.A.x;
+          const dy = p.y - f.A.y;
+          const t = dx * f.u.x + dy * f.u.y;
+          const n = -dx * f.u.y + dy * f.u.x;
+          return t > 0 && t < f.L && Math.abs(n) < depth / 2;
+        });
+      let covered = 0;
+      blocks.forEach((bl, bi) => {
+        for (const g of bl.teilung?.galleries ?? []) {
+          const r = g.rect.map((q: any) => ({ x: q.x - off.x, y: q.y - off.y }));
+          // lange Kanten der Galerie: die äußere (nicht an den Wohnungen) ist die offene Seite
+          const e1 = [r[0], r[1]];
+          const e2 = [r[3], r[2]];
+          const len = Math.hypot(e1[1].x - e1[0].x, e1[1].y - e1[0].y);
+          const mid = { x: (r[0].x + r[2].x) / 2, y: (r[0].y + r[2].y) / 2 };
+          const c = bl.centerline;
+          const cm = { x: (c[0].x + c[1].x) / 2, y: (c[0].y + c[1].y) / 2 };
+          const open = Math.hypot((e1[0].x + e1[1].x) / 2 - cm.x, (e1[0].y + e1[1].y) / 2 - cm.y) > Math.hypot((e2[0].x + e2[1].x) / 2 - cm.x, (e2[0].y + e2[1].y) / 2 - cm.y) ? e1 : e2;
+          const nrm = { x: (open[0].x + open[1].x) / 2 - mid.x, y: (open[0].y + open[1].y) / 2 - mid.y };
+          const nl = Math.hypot(nrm.x, nrm.y) || 1;
+          let run = 0;
+          let longest = 0;
+          let free = 0;
+          // Probe 0,3 m vor der Außenkante des Baukörpers (Brüstung bzw. Außenwand der Galerie liegt dazwischen)
+          const probe = (CFG.outerWallThickness ?? 0.5) + 0.3;
+          const N = Math.ceil(len / 0.1);
+          for (let k = 0; k < N; k++) {
+            const t = (k + 0.5) / N;
+            const p = { x: open[0].x + (open[1].x - open[0].x) * t + (nrm.x / nl) * probe, y: open[0].y + (open[1].y - open[0].y) * t + (nrm.y / nl) * probe };
+            if (inside(p, bi)) {
+              run += len / N;
+              longest = Math.max(longest, run);
+            } else {
+              run = 0;
+              free += len / N;
+            }
+          }
+          if (longest > 0) covered++;
+          expect(longest, `B${bi} ${depth} m`).toBeLessThanOrEqual(15);
+          expect(longest).toBeLessThanOrEqual(depth + 0.5);
+          // der übrige Teil der Galerie ist offen (Rauch zieht ab, der Fluchtweg führt in den offenen Gang)
+          expect(free).toBeGreaterThan(len / 2);
+        }
+      });
+      // geschlossener Blockrand: an jeder der vier Stoß-Ecken läuft eine Galerie vor einer Stirnwand vorbei
+      expect(covered, `${depth} m`).toBeGreaterThanOrEqual(4);
+    }
   });
 
   it('Regel LG-8b: jeder gerade Laubengang-Abschnitt hat eine planbare Länge – Spänner-Ecken geben Schenkellänge her oder nehmen sie auf', () => {
