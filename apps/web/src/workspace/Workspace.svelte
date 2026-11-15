@@ -27,6 +27,8 @@
   import Icon from '../components/ui/Icon.svelte';
   import { WorkspaceStore } from '../lib/workspace/store.svelte';
   import { setWorkspace } from '../lib/workspace/context';
+  import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
+  import { adoptionBlocks } from '../lib/workspace/adoptPlan';
   import { persisted, notify } from '../lib/stores/ui';
   import { tooltip } from '../lib/actions/tooltip';
   import { user } from '../lib/stores/session';
@@ -68,6 +70,18 @@
   let compareIds = $state<string[]>([]);
   let clipboard: PlotraObject | null = null;
   let width = $state(typeof window !== 'undefined' ? window.innerWidth : 1280);
+
+  // Grundriss → 3D und Kennzahlen (Engine adoptFloorplan): nach der Berechnung und bei jeder Variantenwahl tragen die Volumen die
+  // Wohnungen (und bei der freien Suche die Kerne) des gewählten detaillierten Grundrisses – auch wenn der Dienst eine Ersatzteilung
+  // oder die freie Suche geplant hat, und unabhängig davon, ob die Karte „Detaillierte Grundrisse“ angezeigt wird
+  $effect(() => {
+    if (ws.readOnly) return;
+    for (const o of ws.objects) {
+      if (o.type !== 'building' || detailedPlans.running(o.id)) continue;
+      const todo = adoptionBlocks(o, detailedPlans.selected(o));
+      if (todo.length) void ws.adoptFloorplan(o, todo);
+    }
+  });
 
   $effect(() => {
     if (ws.evaluation) document.title = `${variantName(ws.evaluation.name)} · ${ws.project?.name ?? ''} · PLOTRA`;

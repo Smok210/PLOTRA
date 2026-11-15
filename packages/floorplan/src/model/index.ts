@@ -763,6 +763,12 @@ export interface GenInput {
    * Ergebnis bleibt dann leer und nennt je Wohnung ohne Grundriss eine Ablehnung 'FIELD-NO-PLAN'.
    */
   noFreeFallback?: boolean;
+  /**
+   * Laubengang (14.11.2026): Kerne nur innerhalb des Umrisses – der Umriss ist der Baukörper der Engine (Blockrand,
+   * Riegel), ein Aufzugs- oder Treppenturm vor der Galerie stünde im Straßenraum bzw. Hof und fehlte in 3D und Kennzahlen.
+   * Der Laubengang nimmt dann den Laubengangkern mit innenliegendem Aufzug ('stairLaubengang+lift') statt des Turms.
+   */
+  coresInsideOutline?: boolean;
   state: StateId;
   funding: FundingId;
   mode: Mode;

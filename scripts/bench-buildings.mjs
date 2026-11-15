@@ -9,7 +9,12 @@ const arg = (k, d) => {
 const onlyCase = arg('case');
 const only = arg('only');
 const name = arg('name', 'bench');
-const maxParts = Number(arg('maxParts', '6'));
+// --fallback: je Block wie der Server (apps/api lib/floorplans.ts) – Teilung, dann die Kette der Ersatzteilungen (Teilung.alt), solange
+// keine Variante regelkonform ist, dann (ohne jede Variante) die Ecken in gerade Arme geteilt; gezählt wird der ausgelieferte Plan:
+// die erste regelkonforme Stufe, sonst die erste mit Varianten. Ohne --fallback werden je
+// Fall höchstens --maxParts Teilstücke (Standard 6) nur mit der ersten Teilung gerechnet.
+const fallback = process.argv.includes('--fallback');
+const maxParts = Number(arg('maxParts', fallback ? '1000' : '6'));
 
 const rect = (w, h) => [{ x: -w / 2, y: -h / 2 }, { x: w / 2, y: -h / 2 }, { x: w / 2, y: h / 2 }, { x: -w / 2, y: h / 2 }];
 const makeZone = (polygon, rotation = 0, id = 'zone-test-1', position = { x: 0, y: 0 }) => ({
@@ -32,6 +37,25 @@ const CASES = [
   }))),
   // Schalter ohne eigene Tiefe (Standard 13 m): die Engine nimmt die Laubengangtiefe 10,5 m
   { name: 'lg-80x30-standardtiefe', polygon: rect(80, 30), lg: true, inputs: { slabBuildings: true, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: false, pointHouseBuildings: false, laubengang: true } },
+  // Laubengang Ende-zu-Ende: Riegel verschiedener Längen und Tiefen 9,5–12 m, L-Winkel, Blockrand (Ecken), schiefer Blockrand
+  ...[[45, 20, 9.5], [100, 30, 10], [120, 30, 11], [70, 25, 12]].map(([w, h, d]) => ({
+    name: `lg-${w}x${h}-t${d}`, polygon: rect(w, h), lg: true,
+    inputs: { slabBuildings: true, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: false, pointHouseBuildings: false, slabDepth: d, laubengang: true },
+  })),
+  ...[10.5, 11.5].map((d) => ({
+    name: `lg-L-t${d}`, polygon: [{ x: -30, y: -30 }, { x: 30, y: -30 }, { x: 30, y: -15 }, { x: -15, y: -15 }, { x: -15, y: 30 }, { x: -30, y: 30 }], lg: true,
+    inputs: { slabBuildings: false, lShapedBuildings: true, uShapedBuildings: false, oShapedBuildings: false, pointHouseBuildings: false, lDepth: d, laubengang: true },
+  })),
+  ...[10.5, 12].map((d) => ({
+    name: `lg-block-t${d}`, polygon: rect(70, 70), lg: true,
+    inputs: { slabBuildings: false, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: true, pointHouseBuildings: false, oDepth: d, laubengang: true },
+  })),
+  { name: 'lg-schief', polygon: [{ x: -35, y: -30 }, { x: 35, y: -35 }, { x: 30, y: 35 }, { x: -32, y: 28 }], lg: true, inputs: { typology: 'perimeter', oDepth: 11, laubengang: true } },
+  // 15.11.2026: Laubengang-Ecken unter 11 m (Blockrand 9,5 m, Winkel 10 m, U 10,5 m) und Blockrand 11 m (Spänner-Ecken, Galerie zur Straße)
+  { name: 'lg-block-t9.5', polygon: rect(70, 70), lg: true, inputs: { slabBuildings: false, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: true, pointHouseBuildings: false, oDepth: 9.5, laubengang: true } },
+  { name: 'lg-block-t11', polygon: rect(70, 70), lg: true, inputs: { slabBuildings: false, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: true, pointHouseBuildings: false, oDepth: 11, laubengang: true } },
+  { name: 'lg-L-t10', polygon: [{ x: -30, y: -30 }, { x: 30, y: -30 }, { x: 30, y: -15 }, { x: -15, y: -15 }, { x: -15, y: 30 }, { x: -30, y: 30 }], lg: true, inputs: { slabBuildings: false, lShapedBuildings: true, uShapedBuildings: false, oShapedBuildings: false, pointHouseBuildings: false, lDepth: 10, laubengang: true } },
+  { name: 'lg-U-t10.5', polygon: rect(60, 50), lg: true, inputs: { slabBuildings: false, lShapedBuildings: false, uShapedBuildings: true, oShapedBuildings: false, pointHouseBuildings: false, uDepth: 10.5, laubengang: true } },
 ];
 
 const pipelines = only ? [only] : ['legacy', 'v2'];
@@ -42,6 +66,36 @@ const records = [];
 const flush = () => writeFileSync(outFile, JSON.stringify(records, null, 1));
 
 const lgOnly = process.argv.includes('--lg');
+const blockRecords = [];
+/** ein Block wie der Server: Teilung → Ersatzteilungen → Ecken teilen; Ergebnis je Stufe */
+function planLikeServer(block, pipeline) {
+  const tries = [];
+  const run = (geom, settings, how) => {
+    const g = blockToGenInputs(geom, { state: 'SN', effort: 'normal', ...settings });
+    if (g.ok === false) return { how, ok: false, conform: false, ms: 0, parts: 0, skipped: g.reason_de };
+    let ok = true;
+    let conform = true;
+    const t0 = performance.now();
+    for (const part of g.parts) {
+      resetDeriveMemo();
+      const r = generate({ ...part.input, pipeline }, { caches: newCaches() });
+      if (!r.variants.length) ok = false;
+      if (!r.variants.some((v) => v.report.hard.length === 0)) conform = false;
+    }
+    return { how, ok, conform: ok && conform, ms: Math.round(performance.now() - t0), parts: g.parts.length };
+  };
+  let geom = block;
+  tries.push(run(geom, {}, 'Teilung'));
+  for (let k = 1; k <= 4 && !tries.at(-1).conform && geom.teilung?.alt; k++) {
+    geom = { ...geom, teilung: geom.teilung.alt };
+    tries.push(run(geom, {}, `Ersatz ${k}${geom.teilung.fields?.length ? '' : ' (freie Suche an der Galerie)'}`));
+  }
+  // Ecken teilen nur ohne jede Variante (Server: needsSplit)
+  if (!tries.at(-1).ok && block.centerline.length >= 3) tries.push(run(geom, { splitCorners: 'all' }, 'Ecke geteilt'));
+  // ausgeliefert wird wie beim Server (settle) die erste regelkonforme Stufe, sonst die erste mit Varianten
+  const final = tries.find((t) => t.conform) ?? tries.find((t) => t.ok) ?? tries.at(-1);
+  return { tries, final };
+}
 for (const c of CASES) {
   if (onlyCase && c.name !== onlyCase) continue;
   if (!onlyCase && !!c.lg !== lgOnly) continue;
@@ -51,6 +105,19 @@ for (const c of CASES) {
   let measured = 0;
   for (let bIndex = 0; bIndex < buildings.length; bIndex++) {
     const blocks = blocksOfBuilding(buildings[bIndex]);
+    if (fallback) {
+      for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
+        for (const pipeline of pipelines) {
+          const { tries, final: last } = planLikeServer(blocks[blockIndex], pipeline);
+          const typ = buildings[bIndex].detailing.blocks[blockIndex]?.typologyId;
+          const rec = { case: c.name, building: bIndex, block: blockIndex, pipeline, typologyId: typ, ok: last.ok, conform: last.conform, final: last.how, ms: tries.reduce((t, x) => t + x.ms, 0), tries };
+          blockRecords.push(rec);
+          writeFileSync(new URL(`${name}.blocks.json`, outDir), JSON.stringify(blockRecords, null, 1));
+          console.log(`${c.name} g${bIndex} b${blockIndex} ${pipeline.padEnd(6)} ${typ}  ${last.conform ? 'konform' : last.ok ? 'NICHT KONFORM' : 'OHNE PLAN'} über ${last.how}  ${rec.ms} ms  (${tries.map((x) => `${x.how}: ${x.conform ? 'k' : x.ok ? 'n' : '-'} ${x.ms} ms`).join(' | ')})`);
+        }
+      }
+      continue;
+    }
     for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
       const g = blockToGenInputs(blocks[blockIndex], { state: 'SN', effort: 'normal' });
       if (g.ok === false) {
@@ -105,6 +172,12 @@ for (const c of CASES) {
 }
 
 for (const pipeline of pipelines) {
+  if (fallback) {
+    const bs = blockRecords.filter((r) => r.pipeline === pipeline);
+    const first = bs.filter((r) => r.tries[0].conform).length;
+    console.log(`SUMME ${pipeline.padEnd(6)} Blöcke ${bs.length}  konform ${bs.filter((r) => r.conform).length} (davon mit der ersten Teilung ${first})  nicht konform ${bs.filter((r) => r.ok && !r.conform).length}  ohne Plan ${bs.filter((r) => !r.ok).length}  Rechenzeit ${bs.reduce((t, r) => t + r.ms, 0)} ms (längster Block ${Math.max(0, ...bs.map((r) => r.ms))} ms)`);
+    continue;
+  }
   const rs = records.filter((r) => r.pipeline === pipeline && !r.error);
   const scored = rs.filter((r) => r.topScore !== null);
   const mean = scored.length ? Math.round((scored.reduce((s, r) => s + r.topScore, 0) / scored.length) * 1000) / 1000 : null;

@@ -95,14 +95,22 @@ const PACKAGE_VERSION = '0.1.0';
 /**
  * Bei jeder Änderung am Inhalt des FloorPlanDTO erhöhen. Änderungen am Verhalten des Generators müssen hier NICHT mehr
  * eingetragen werden: der Build bettet einen Hash aller gebündelten Quelldateien ein (BUILD_HASH, scripts/build.mjs),
- * der in generatorVersion einfließt. 7 = Qualitätsstufe (grade) statt Bewertungszahl im DTO, 12.11.2026. 8 = leicht schiefe Ecken (≤ 12°) rechtwinklig geplant und zurückgedreht (Trapezwohnung), 12.11.2026. 12 = EK-4Zi-L-a mit
- * schmalem Gang in der Flucht der Diele (Planinhalt ändert sich, Server-Cache neu), 14.11.2026. 13 = schiefe Ecke:
- * Hilfspunkte der Verdichtung auf geraden Kanten entfallen (Raumpolygone ohne Kleinstkanten), Bad/Abstell/HWR im kleinsten
- * Schnitt nur noch als letzter Ausgleichsraum, 15.11.2026. 14 = EK-4Zi-L-a bei tiefer Kerbe mit breitem Bad (Achsmaß 1,875 m,
- * Qualitätsziel D3) statt Schlauchbad 1 : 2; Zeichnungslinien der schiefen Ecke als offene Linien bereinigt, 15.11.2026.
- * 15 = EK-4Zi-L-a: breites Bad auch bei Kerbkanten abseits des Rasters (1,875 / 2,0 / 2,125 m fest; Eck-Matrix), 15.11.2026.
- * Zweig umwelt: der in generatorVersion einfließt. 7 = Qualitätsstufe (grade) statt Bewertungszahl im DTO, 12.11.2026. 8 = leicht schiefe Ecken (≤ 12°) rechtwinklig geplant und zurückgedreht (Trapezwohnung), 12.11.2026. 12 = Regelwerk Umweltfaktoren (UMW-*-Befunde, Lärmseite in schiefen Ecken), 14.11.2026. 13 = UMW-L2 mit Lärmstufe mäßig, Bad-Abwägung nur in Schachtreichweite, 15.11.2026. 14 = UMW-L1 Musterableitung einfach, Hinweis bei Nebenräumen an der ruhigen Fassade, 15.11.2026. 15 = UMW-L1/L3 im Bericht ab Stufe mäßig, Projekteinstellung Straßenlärm (streetNoise), 15.11.2026.
- * Zweig tiefen: der in generatorVersion einfließt. 7 = Qualitätsstufe (grade) statt Bewertungszahl im DTO, 12.11.2026. 8 = leicht schiefe Ecken (≤ 12°) rechtwinklig geplant und zurückgedreht (Trapezwohnung), 12.11.2026. 12 = Tiefe je Schenkel (Block.widths: Umriss mit Gehrung je Segmenttiefe, schiefe Ecken mit zwei Tiefen), 14.11.2026. 13 = stärkere Raumreserve im Gelenk schiefer Ecken mit zwei Tiefen, 15.11.2026.
+ * der in generatorVersion einfließt. 7 = Qualitätsstufe (grade) statt Bewertungszahl im DTO, 12.11.2026. 8 = leicht schiefe
+ * Ecken (≤ 12°) rechtwinklig geplant und zurückgedreht (Trapezwohnung), 12.11.2026.
+ * 12–18 wurden am 14./15.11.2026 in vier parallelen Zweigen unabhängig vergeben (Werte überschneiden sich):
+ * - Zweig Diele: 12 = EK-4Zi-L-a mit schmalem Gang in der Flucht der Diele; 13 = schiefe Ecke ohne Kleinstkanten, Bad/Abstell/HWR
+ *   nur noch letzter Ausgleichsraum; 14 = EK-4Zi-L-a bei tiefer Kerbe mit breitem Bad statt Schlauchbad 1 : 2, Zeichnungslinien der
+ *   schiefen Ecke offen; 15 = breites Bad auch bei Kerbkanten abseits des Rasters.
+ * - Zweig Umweltfaktoren: 12 = Regelwerk Umweltfaktoren (UMW-*-Befunde, Lärmseite in schiefen Ecken); 13 = UMW-L2 mit Stufe mäßig,
+ *   Bad-Abwägung nur in Schachtreichweite; 14 = UMW-L1 in der Musterableitung, Hinweis bei Nebenräumen; 15 = UMW-L1/L3 ab Stufe
+ *   mäßig, Projekteinstellung Straßenlärm (streetNoise); 16 = Stufe mäßig in Generator und Bericht mit gleicher Schwelle.
+ * - Zweig Tiefe je Schenkel: 12 = Block.widths (Umriss mit Gehrung je Segmenttiefe, schiefe Ecken mit zwei Tiefen); 13 = stärkere
+ *   Raumreserve im Gelenk schiefer Ecken mit zwei Tiefen.
+ * - Zweig Laubengang: 12 = Kerne nur im Umriss; 13 = Galerie-Tag je Arm; 14 = Laubengang-Ecke als Stoß (Blockanfang an der
+ *   Längsseite ist Trennwand); 15 = Eckabschnitt als Stoß zweier gerader Teilstücke, ein Kern je ≥ 17,5 m Galerie;
+ *   16 = Mindestausdehnungen der Muster je Parametersatz, Felder auf ihr Teilstück zugeschnitten; 17 = Gangende einer mehrteiligen
+ *   Diele mit Tür (LG-6c); 18 = Brandwand nie Tag-/Nachtseite der Laubengangwohnung.
+ * 19 = Zusammenführung der vier Zweige (Diele, Umweltfaktoren, Tiefe je Schenkel, Laubengang), 15.11.2026.
  */
 const DTO_REVISION = 19;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;

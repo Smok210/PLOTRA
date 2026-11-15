@@ -40,11 +40,13 @@ import { buildingSolid, contextSolids, mergeComplexes, roofAdditionParts } from 
 import { checkSetbacks, insetPolygonVar, partRoof, setbackAreas, resolveSetbackRules, setbackDepth, storeyHeight, streetHalfFor, type SetbackBuilding, type SetbackRules } from './abstand.js';
 import { createRng, hashString, type Rng } from './random.js';
 import { segmentRun } from './segmentation.js';
+import { LG_CORNER_ARM_SIDE_REVISION } from './floorplan.js';
 import { emptyCounter, isLaubengangId, laubengangFor } from './typologies.js';
 
 /** Gebäudetiefe, wenn der Laubengang gewählt ist und die eingestellte Tiefe außerhalb seines Bands liegt (Bench 14.11.2026 konform) */
 const LG_DEFAULT_DEPTH = 10.5;
 import type {
+  Block,
   Building,
   ComputeMessage,
   ComputeResult,
@@ -746,14 +748,16 @@ function generateZone(
       ? simplifyInside(freeZone, 8)
       : freeZone;
   fronts = streetFronts(genZone, (a, b) => streetHalfFor(a, b, rules.streets) > 0, edgeKey);
+  // Nordrichtung im Zonenrahmen (Galerieseite des Laubengangs je Arm, Regel LG-7)
+  const north = rotate({ x: 0, y: 1 }, -frame.rotation);
   const choose = (shapes: Set<Shape>, noneFlag: boolean): ScoredLayout | null | 'empty' => {
     if (!rules.enabled) {
-      const ls = generateCandidates(genZone, { inputs, cfg, allowed: shapes, depth, point, obstacles });
+      const ls = generateCandidates(genZone, { inputs, cfg, allowed: shapes, depth, point, obstacles, north });
       return ls.length ? scoreLayouts(ls, zoneArea, inputs, rng, noneFlag, variation) : 'empty';
     }
     return chooseWithSetbacks(genZone, zoneArea, T, inputs, rules, rng, noneFlag, (zoneIn, gaps) =>
       // own setback depth of this height cap (gable gap = 2 · depth incl. the full roof) as distance to the neighbours
-      generateCandidates(zoneIn, { inputs, cfg, allowed: shapes, depth, point, gaps, obstacles }),
+      generateCandidates(zoneIn, { inputs, cfg, allowed: shapes, depth, point, gaps, obstacles, north }),
       align,
       variation,
       existing,
@@ -1276,13 +1280,15 @@ function resegment(
   widths?: readonly number[],
   /** Laubengang-Schalter je Seite (null/fehlend: `laubengang` bzw. automatisch nach Tiefe) */
   lgSides?: readonly (boolean | null | undefined)[],
+  rotationDeg = 0,
 ): BlockSpec[] | null {
   const closed = isClosed(pts);
   const ring = closed ? pts.slice(0, -1) : pts;
   const sides = closed ? ring.length : ring.length - 1;
   const wOf = (k: number): number => widths?.[k] ?? width;
   const lg = Array.from({ length: Math.max(0, sides) }, (_, k) => laubengangFor(wOf(k), lgSides?.[k] ?? laubengang));
-  const segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: lg, ...(widths?.length ? { widths } : {}) });
+  // Nordrichtung im Gebäuderahmen (Galerieseite des Laubengangs je Arm, Regel LG-7)
+  const segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: lg, ...(widths?.length ? { widths } : {}), north: rotate({ x: 0, y: 1 }, -rotationDeg) });
   if (!segs) return null;
   return segBlocksToSpecs(segs, floors, (p) => p, true).map((b) => ({ ...template, ...b, floorFunctionIds: template?.floorFunctionIds }));
 }
@@ -1472,7 +1478,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     specs = resegment(centerline, width, floors, global, { start: !closed && (p0?.isStartGable ?? true), end: !closed && (pl?.isEndGable ?? true) }, {
       floorFunctionIds: first?.floorFunctionIds,
       roof: first?.roof,
-    }, undefined, widths, mergeLegacyLaubengang(lgSides, legacyLaubengangSides(centerline, blocks)));
+    }, undefined, widths, mergeLegacyLaubengang(lgSides, legacyLaubengangSides(centerline, blocks)), b.transformation.rotation ?? 0);
     if (!specs) {
       return { plotraObjects: [b], messages: [{ message: 'The building is too short for a block plan.' }], success: false };
     }
@@ -1535,8 +1541,16 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         corner: bl.centerline.length >= 3,
         numberOfFloors: bl.numberOfFloors,
         floorFunctionIds: adjustFloorFunctions(bl.floorFunctionIds, bl.numberOfFloors),
-        // geschlossener Blockrand: Kernseite neu wählen (Hof = ruhige Seite, chooseCoreSide) – sie ist nicht vom Nutzer gesetzt
-        isFlipped: ringClosed ? null : bl.isFlipped,
+        // geschlossener Blockrand: Kernseite neu wählen (Hof = ruhige Seite, chooseCoreSide) – sie ist nicht vom Nutzer gesetzt.
+        // Laubengang: Galerieseite bleibt (sie hängt an der Segmentierung, Stoß-Ecken Regel LG-2/LG-7)
+        // Laubengang-Eckabschnitt: `isFlipped` trägt erst ab LG_CORNER_ARM_SIDE_REVISION die Galerieseite des zweiten Arms (Regel
+        // LG-7a); ältere Ecken (und Ecken ohne gespeicherte Teilung) übernehmen sie vom geraden Abschnitt, der den zweiten Arm
+        // fortsetzt – sonst wechselte die Galerie im Flügel die Seite (Prüfung 15.11.2026)
+        isFlipped: ringClosed && !isLaubengangId(bl.typologyId)
+          ? null
+          : isLaubengangId(bl.typologyId) && bl.centerline.length >= 3 && (bl.teilung?.revision ?? 0) < LG_CORNER_ARM_SIDE_REVISION
+            ? lgCornerArmBOuter(blocks, i)
+            : bl.isFlipped,
         isMirrored: bl.isMirrored,
         zOffset: bl.zOffset,
         floorsBelowLevelZero: bl.floorsBelowLevelZero,
@@ -1557,6 +1571,42 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
   if (lgSides?.some((v) => v !== null && v !== undefined)) ofp.laubengang = lgSides.slice();
   else delete ofp.laubengang;
   return { plotraObjects: [out], messages: [], success: true };
+}
+
+/**
+ * Galerieseite des zweiten Arms eines Laubengang-Eckabschnitts aus einer Teilung vor LG_CORNER_ARM_SIDE_REVISION (Regel LG-7a):
+ * true = Außenseite der Drehung, wie der gerade Laubengang-Abschnitt, der den Arm fortsetzt (Galerie seiner gespeicherten Teilung,
+ * sonst seine Kernseite `isFlipped` = links). Ohne solchen Abschnitt: Innenseite (bisherige Ecken).
+ */
+export function lgCornerArmBOuter(blocks: readonly Block[], i: number): boolean {
+  const cl = blocks[i]!.centerline;
+  const [a, p, q] = [cl[0]!, cl[1]!, cl[cl.length - 1]!];
+  const dA = norm(sub(p, a));
+  const dB = norm(sub(q, p));
+  const turnLeft = dA.x * dB.y - dA.y * dB.x > 0;
+  const crossB = (v: V) => dB.x * (v.y - p.y) - dB.y * (v.x - p.x);
+  let best: { d: number; left: boolean } | null = null;
+  blocks.forEach((bl, j) => {
+    if (j === i || bl.centerline.length !== 2 || !isLaubengangId(bl.typologyId)) return;
+    const [c0, c1] = [bl.centerline[0]!, bl.centerline[1]!];
+    // auf der Linie des zweiten Arms, hinter der Ecke
+    if (Math.abs(crossB(c0)) > 0.5 || Math.abs(crossB(c1)) > 0.5) return;
+    const m = mul(add(c0, c1), 0.5);
+    const d = dot(sub(m, p), dB);
+    if (d <= 0) return;
+    const g = bl.teilung?.galleries?.[0]?.rect;
+    let left: boolean;
+    if (g?.length) {
+      const gc = g.reduce((s2: V, v: V) => add(s2, mul(v, 1 / g.length)), { x: 0, y: 0 });
+      left = crossB(gc) > 0;
+    } else {
+      const same = dot(norm(sub(c1, c0)), dB) > 0;
+      left = (bl.isFlipped ?? false) === same;
+    }
+    if (!best || d < best.d) best = { d, left };
+  });
+  const found = best as { d: number; left: boolean } | null;
+  return found ? found.left !== turnLeft : false;
 }
 
 /** /compute/generate-on-block – re-plan the building honouring the (possibly changed) typology of one block. */
@@ -1588,7 +1638,7 @@ export function createDetailedBuilding(req: CreateDetailedBuildingRequest): Comp
   const specs = resegment(pts, width, floors, global, { start: spec.startIsGable, end: spec.endIsGable }, {
     floorFunctionIds: spec.floorFunctionIds,
     roof: spec.roof,
-  }, undefined, widths, lgSides);
+  }, undefined, widths, lgSides, req.transformation.rotation ?? 0);
   if (!specs) return { plotraObjects: [], messages: [{ message: 'The building is too short for a block plan.' }], success: false };
   const rng = createRng(req.seed ?? hashString(JSON.stringify(req.footprint)));
   const res = assembleBuilding({

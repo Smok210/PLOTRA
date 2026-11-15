@@ -37,6 +37,7 @@
   const stale = $derived(!!job && !current && !running);
   const blocks = $derived(job && current ? job.blocks : []);
   const selected = $derived(detailedPlans.selected(building));
+  // Grundriss → 3D und Kennzahlen: übernimmt der Arbeitsbereich (Workspace.svelte), auch wenn diese Karte nicht angezeigt wird
   /** Zwischenstände während der Berechnung (beste Variante bisher je Abschnitt) */
   const interim = $derived(running ? detailedPlans.previews(building) : []);
   const findings = $derived(selected.flatMap((s) => s.variant.findings.map((f) => ({ ...f, blockIndex: s.blockIndex }))));

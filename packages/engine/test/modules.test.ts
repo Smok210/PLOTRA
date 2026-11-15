@@ -263,10 +263,12 @@ describe('floor plan per block', () => {
           cfg: DEFAULT_BLOCK_PLAN_CONFIG,
         });
         // Laubengang: jede Wohnung liegt mit mindestens einer Türbreite an der Galerie (nicht am Kern)
+        // (die Laubengang-Ecke liegt gespiegelt: Galerie an der Hofseite, d. h. an y1 bei einer Linksdrehung)
         const gal = p.teilung?.access === 'laubengang' ? -c.w / 2 + DEFAULT_BLOCK_PLAN_CONFIG.outerWallThickness + 1.35 : null;
         p.layout.tiles.forEach((unit, i) => {
           if (gal !== null) {
-            const front = unit.filter((t) => Math.abs(t.y0 - gal) < 1e-6).reduce((s, t) => s + t.x1 - t.x0, 0);
+            const at = (lo: boolean) => unit.filter((t) => Math.abs((lo ? t.y0 : -t.y1) - gal) < 1e-6).reduce((s, t) => s + t.x1 - t.x0, 0);
+            const front = Math.max(at(true), at(false));
             if (front < 1.25) throw new Error(`${c.id} w=${c.w} unit ${i} (${c.units[i]}) an der Galerie nur ${front.toFixed(2)} m`);
             return;
           }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockToGenInput, blockToGenInputs, blocksOfBuilding, planToBuilding, splitObliqueCorners, toMix, type BlockGeometry } from './adapter';
+import { blockToGenInput, blockToGenInputs, blocksOfBuilding, laubengangCornerParts, planToBuilding, splitObliqueCorners, toMix, type BlockGeometry } from './adapter';
 import type { FacadeTag } from '@/model';
 
 const block = (centerline: { x: number; y: number }[], extra: Partial<BlockGeometry> = {}): BlockGeometry => ({
@@ -38,6 +38,24 @@ describe('blockToGenInput', () => {
     expect(left.ok && left.input.facadeTags).toEqual([{ edgeIndex: 2, tags: ['gallery'] }]);
     const right = blockToGenInput(block([{ x: 0, y: 0 }, { x: 30, y: 0 }], { width: 10.5, teilung: teilung(-4.75) }), SN);
     expect(right.ok && right.input.facadeTags).toEqual([{ edgeIndex: 0, tags: ['gallery'] }]);
+  });
+
+  it('Laubengang-Ecke: der Galerie-Tag folgt der Seite jeder Galerie an ihrem Arm (nicht dem Schwerpunkt aller Galerien)', () => {
+    // Winkel +x, dann +y (Linksdrehung): Hofseite links. Galerie des ersten Arms an seiner linken Seite (y > 0), des zweiten an seiner
+    // linken Seite (x < 20) – der gemeinsame Schwerpunkt läge im Rahmen des ersten Segments ebenfalls links, die Seite muss aber je
+    // Arm stimmen, auch wenn der zweite Arm lang ist
+    const rect = (x0: number, y0: number, x1: number, y1: number) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+    const teilung = (g: { x: number; y: number }[][]) => ({
+      schema: 'plotra-teilung/1' as const, revision: 6, typologyId: 'LG5_corner', variantId: '1', access: 'laubengang' as const,
+      cores: [], fields: [], galleries: g.map((r, i) => ({ id: `g${i}`, rect: r })),
+    });
+    const cl = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 40 }];
+    const inner = blockToGenInput(block(cl, { width: 10.5, teilung: teilung([rect(0, 3.4, 24.6, 4.9), rect(15.1, 5.25, 16.6, 40)]) }), SN);
+    expect(inner.ok && inner.input.facadeTags?.filter((t) => t.tags.includes('gallery')).map((t) => t.edgeIndex)).toEqual([3, 4]);
+    // dieselbe Ecke mit den Galerien außen (rechts der Laufrichtung): obwohl der zweite Arm den gemeinsamen Schwerpunkt nach
+    // links (y > 0) zieht, gehört der Tag an die rechten Kanten 0 und 1
+    const outer = blockToGenInput(block(cl, { width: 10.5, teilung: teilung([rect(0, -4.9, 25, -3.4), rect(23.4, 5.25, 24.9, 40)]) }), SN);
+    expect(outer.ok && outer.input.facadeTags?.filter((t) => t.tags.includes('gallery')).map((t) => t.edgeIndex)).toEqual([0, 1]);
   });
 
   it('Riegel entlang +y: Plan-+Y zeigt nach Westen (270°); Gebäudedrehung wird berücksichtigt', () => {
@@ -112,6 +130,24 @@ describe('blocksOfBuilding', () => {
     expect(bs.every((b) => b.sideTags === undefined)).toBe(true);
   });
 
+  it('Stoß (Laubengang-Ecke): Blockanfang auf der Längsseite eines anderen Blocks ist Trennwand, dessen Ende an der Außenecke nicht', () => {
+    const mk = (cl: { x: number; y: number }[]) => ({ centerline: cl, numberOfFloors: 5, firstFloorHeight: 4, floorHeight: 3 });
+    // Tiefe 10: ankommender Arm bis zur Außenecke (x = 45), abgehender beginnt an dessen Hofseite (y = 5)
+    const bs = blocksOfBuilding({
+      footprint: { type: 'polyline', width: 10 },
+      detailing: { type: 'detailed', blocks: [mk([{ x: 0, y: 0 }, { x: 45, y: 0 }]), mk([{ x: 40, y: 5 }, { x: 40, y: 35 }])] },
+      transformation: { rotation: 0 },
+    });
+    expect(bs.map((b) => b.partyEnds)).toEqual([{ start: false, end: false }, { start: true, end: false }]);
+    // ein Ende neben dem Block (über 0,5 m von der Längsseite) bleibt Giebel
+    const free = blocksOfBuilding({
+      footprint: { type: 'polyline', width: 10 },
+      detailing: { type: 'detailed', blocks: [mk([{ x: 0, y: 0 }, { x: 45, y: 0 }]), mk([{ x: 40, y: 6 }, { x: 40, y: 35 }])] },
+      transformation: { rotation: 0 },
+    });
+    expect(free[1]!.partyEnds).toEqual({ start: false, end: false });
+  });
+
   it('geschlossener Blockrand: Außenseite laut (Straße), Hofseite ruhig – unabhängig von der Laufrichtung', () => {
     const mk = (cl: { x: number; y: number }[]) => ({ centerline: cl, numberOfFloors: 5, firstFloorHeight: 4, floorHeight: 3 });
     const ring = [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 40 }, { x: 0, y: 40 }, { x: 0, y: 0 }];
@@ -123,6 +159,171 @@ describe('blocksOfBuilding', () => {
     });
     expect(bs[0]!.sideTags).toEqual({ left: ['court', 'quiet'], right: ['street', 'noisy'] });
     expect(bs[1]!.sideTags).toEqual({ left: ['street', 'noisy'], right: ['court', 'quiet'] });
+  });
+});
+
+describe('laubengangCornerParts (Regel LG-2c)', () => {
+  const rect = (x0: number, y0: number, x1: number, y1: number) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+  // Laubengang-Ecke der Engine: erster Arm +x bis zum Knick (20, 0), zweiter +y; Hof links (Linksdrehung), Galerien hofseitig, je Arm ein
+  // Kern und Felder
+  const teilung = {
+    schema: 'plotra-teilung/1' as const, revision: 7, typologyId: 'LG5_corner', variantId: '1', access: 'laubengang' as const,
+    cores: [
+      { id: 'c0', kind: 'stair+lift' as const, rect: rect(6, 3.75, 9, 0) },
+      { id: 'c1', kind: 'stair+lift' as const, rect: rect(12.25, 30, 15.25, 33) },
+    ],
+    fields: [
+      { id: 'f0', unitType: '1-bed', rects: [rect(0, -5.25, 6, 3.75)] },
+      { id: 'f1', unitType: '1-bed', rects: [rect(9, -5.25, 25.25, 3.75)] },
+      { id: 'f2', unitType: 'Studio', rects: [rect(15.25, 5.25, 25.25, 20)] },
+      { id: 'f3', unitType: '1-bed', rects: [rect(15.25, 20, 25.25, 40)] },
+    ],
+    galleries: [{ id: 'g0', rect: rect(0, 3.75, 25.25, 5.25) }, { id: 'g1', rect: rect(13.75, 5.25, 15.25, 40) }],
+  };
+  const cl = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 40 }];
+
+  it('rechtwinklig: erster Arm bis zur Außenecke, zweiter beginnt an dessen Hofseite (Trennwand), je Teilstück Kern und Galerie', () => {
+    const r = laubengangCornerParts(block(cl, { width: 10.5, teilung: teilung as never }))!;
+    expect(r).not.toBeNull();
+    expect(r.bends).toHaveLength(0);
+    const [a, b] = r.parts as [BlockGeometry, BlockGeometry];
+    expect(a.centerline).toEqual([{ x: 0, y: 0 }, { x: 25.25, y: 0 }]);
+    expect(b.centerline).toEqual([{ x: 20, y: 5.25 }, { x: 20, y: 40 }]);
+    expect(a.partyEnds).toEqual({ start: false, end: false });
+    expect(b.partyEnds).toEqual({ start: true, end: false });
+    for (const p of r.parts) {
+      expect(p.teilung!.cores).toHaveLength(1);
+      expect(p.teilung!.galleries!.length).toBeGreaterThan(0);
+      expect(p.teilung!.fields.length).toBeGreaterThan(0);
+    }
+    // blockToGenInputs plant beide Teilstücke als gerade Laubengänge (je eine Galerie-Seite)
+    const g = blockToGenInputs(block(cl, { width: 10.5, teilung: teilung as never }), SN);
+    expect(g.ok && g.parts.length).toBe(2);
+    if (g.ok) for (const p of g.parts) expect(p.input.facadeTags?.filter((t) => t.tags.includes('gallery'))).toHaveLength(1);
+  });
+
+  // schiefe Ecke (98° innen, Prüfung 15.11.2026): zweiter Arm um 8° weniger gedreht; Felder/Kern/Galerie des zweiten Arms in dessen Rahmen
+  // (s längs ab dem Knick, t nach links = Hof); das erste Feld beginnt schräg vor der Hofseite des ersten Arms (s = 4 statt 5,25)
+  const skewTeilung = (galleryOuter: boolean) => {
+    const d = (82 * Math.PI) / 180;
+    const dB = { x: Math.cos(d), y: Math.sin(d) };
+    const L = { x: -dB.y, y: dB.x };
+    const P = (s: number, t: number) => ({ x: 20 + dB.x * s + L.x * t, y: dB.y * s + L.y * t });
+    const R = (s0: number, t0: number, s1: number, t1: number) => [P(s0, t0), P(s1, t0), P(s1, t1), P(s0, t1)];
+    const gT: [number, number] = galleryOuter ? [-5.25, -3.75] : [3.75, 5.25];
+    const fT: [number, number] = galleryOuter ? [-3.75, 5.25] : [-5.25, 3.75];
+    return {
+      cl: [{ x: 0, y: 0 }, { x: 20, y: 0 }, P(40, 0)],
+      dB,
+      teilung: {
+        ...teilung,
+        cores: [teilung.cores[0]!, { id: 'c1', kind: 'stair+lift' as const, rect: R(30, galleryOuter ? -3.75 : 0.75, 33, galleryOuter ? -0.75 : 3.75) }],
+        fields: [teilung.fields[0]!, teilung.fields[1]!, { id: 'f2', unitType: 'Studio', rects: [R(4, fT[0], 20, fT[1])] }, { id: 'f3', unitType: '1-bed', rects: [R(20, fT[0], 40, fT[1])] }],
+        galleries: [teilung.galleries[0]!, { id: 'g1', rect: R(5.25, gT[0], 40, gT[1]) }],
+      },
+    };
+  };
+
+  it('schief (98°): Zurückdrehen je Teilstück, Felder auf ihr Teilstück zugeschnitten, Reserve nur im ersten Arm', () => {
+    const { cl, teilung: t } = skewTeilung(false);
+    const r = laubengangCornerParts(block(cl, { width: 10.5, teilung: t as never, sideTags: { left: ['court'], right: ['street'] } as never }))!;
+    expect(r).not.toBeNull();
+    expect(r.bends).toHaveLength(1);
+    const [a, b] = r.parts as [BlockGeometry, BlockGeometry];
+    // Lärmseite bleibt in der schiefen Ecke (Umweltfaktoren, wie blockToGenInputs; Rückfall ohne sie über skewNoise false), je
+    // Teilstück ein Kern
+    for (const p of r.parts) {
+      expect(p.sideTags).toEqual({ left: ['court'], right: ['street'] });
+      expect(p.teilung!.cores).toHaveLength(1);
+      expect(p.teilung!.galleries).toHaveLength(1);
+    }
+    // rechtwinklige Fassung: der zweite Arm beginnt an der Hofseite des ersten, kein Feldpunkt liegt davor (Keil abgeschnitten)
+    const b0 = b.centerline[0]!;
+    const b1 = b.centerline[1]!;
+    const len = Math.hypot(b1.x - b0.x, b1.y - b0.y);
+    const db = { x: (b1.x - b0.x) / len, y: (b1.y - b0.y) / len };
+    expect(Math.abs(db.x * (a.centerline[1]!.x - a.centerline[0]!.x) + db.y * (a.centerline[1]!.y - a.centerline[0]!.y))).toBeLessThan(1e-6);
+    for (const f of b.teilung!.fields) for (const ring of f.rects) for (const q of ring) expect((q.x - b0.x) * db.x + (q.y - b0.y) * db.y).toBeGreaterThan(-1e-6);
+    const a1 = a.centerline[1]!;
+    const da = { x: a1.x - a.centerline[0]!.x, y: a1.y - a.centerline[0]!.y };
+    for (const f of a.teilung!.fields) for (const ring of f.rects) for (const q of ring) expect((q.x - a1.x) * da.x + (q.y - a1.y) * da.y).toBeLessThan(1e-6);
+    // blockToGenInputs: beide Teilstücke mit Knickdaten zum Zurückdrehen; die Reserve auf die Mindestmaße nur im ersten Arm (nur
+    // dessen Eckquadrat wird verzogen, der zweite Arm dreht starr)
+    const g = blockToGenInputs(block(cl, { width: 10.5, teilung: t as never }), SN);
+    expect(g.ok && g.skewed).toBe(true);
+    if (!g.ok) return;
+    expect(g.parts).toHaveLength(2);
+    for (const p of g.parts) expect(p.skew).toHaveLength(1);
+    expect(g.parts[0]!.input.options?.skewRoomMinScale ?? 1).toBeGreaterThan(1);
+    expect(g.parts[1]!.input.options?.skewRoomMinScale).toBeUndefined();
+  });
+
+  it('schief mit Lärmseite: zuerst mit Lärmangaben (quietRetry), skewNoise false plant beide Teilstücke ohne; skewReserve false ohne Reserve', () => {
+    const { cl, teilung: t } = skewTeilung(false);
+    const b = block(cl, { width: 10.5, teilung: t as never, sideTags: { left: ['court', 'quiet'], right: ['street', 'noisy'] } });
+    const g = blockToGenInputs(b, SN);
+    expect(g.ok && g.skewed).toBe(true);
+    if (!g.ok) return;
+    expect(g.quietRetry).toBe(true);
+    expect(g.reserved).toBe(true);
+    expect(g.parts.some((p) => (p.input.facadeTags ?? []).some((x) => x.tags.includes('noisy')))).toBe(true);
+    const q = blockToGenInputs(b, { ...SN, skewNoise: false, skewReserve: false });
+    if (!q.ok) throw new Error('kein Teilstück');
+    expect(q.quietRetry).toBeUndefined();
+    expect(q.reserved).toBeUndefined();
+    for (const p of q.parts) {
+      expect((p.input.facadeTags ?? []).some((x) => x.tags.includes('noisy') || x.tags.includes('quiet'))).toBe(false);
+      expect(p.input.options?.skewRoomMinScale).toBeUndefined();
+      // die Galerie-Seite bleibt markiert
+      expect(p.input.facadeTags?.filter((x) => x.tags.includes('gallery'))).toHaveLength(1);
+    }
+  });
+
+  it('Tiefe je Schenkel: erster Arm reicht um die halbe Tiefe des zweiten über den Knick, zweiter beginnt hinter der Hofseite des ersten', () => {
+    const r = laubengangCornerParts(block(cl, { width: 10.5, widths: [10.5, 9.5], teilung: teilung as never }))!;
+    expect(r).not.toBeNull();
+    const [a, b] = r.parts as [BlockGeometry, BlockGeometry];
+    expect(a.centerline[1]).toEqual({ x: 24.75, y: 0 });
+    expect(b.centerline[0]).toEqual({ x: 20, y: 5.25 });
+    expect([a.width, a.widths]).toEqual([10.5, [10.5]]);
+    expect([b.width, b.widths]).toEqual([9.5, [9.5]]);
+    const g = blockToGenInputs(block(cl, { width: 10.5, widths: [10.5, 9.5], teilung: teilung as never }), SN);
+    expect(g.ok && g.parts.length).toBe(2);
+  });
+
+  it('Stoß an einen anders tiefen Nachbarblock: Trennwand nach dessen Tiefe (blocksOfBuilding)', () => {
+    const bs = blocksOfBuilding({
+      footprint: { type: 'polyline', width: 10 },
+      detailing: {
+        type: 'detailed',
+        blocks: [
+          { centerline: [{ x: 0, y: 0 }, { x: 30, y: 0 }], widths: [12], numberOfFloors: 5, firstFloorHeight: 4, floorHeight: 3 },
+          { centerline: [{ x: 20, y: 6 }, { x: 20, y: 30 }], numberOfFloors: 5, firstFloorHeight: 4, floorHeight: 3 },
+        ],
+      },
+      transformation: { rotation: 0 },
+    });
+    expect(bs[1]!.partyEnds).toEqual({ start: true, end: false });
+  });
+
+  it('Galerie des zweiten Arms an der Außenseite (Regel LG-7a): sein Teilstück trägt den Galerie-Tag auf der anderen Längsseite', () => {
+    const side = (outer: boolean) => {
+      const { cl, teilung: t } = skewTeilung(outer);
+      const g = blockToGenInputs(block(cl, { width: 10.5, teilung: t as never }), SN);
+      if (!g.ok) throw new Error('kein Teilstück');
+      return g.parts.map((p) => p.input.facadeTags?.find((x) => x.tags.includes('gallery'))?.edgeIndex);
+    };
+    const inner = side(false);
+    const outer = side(true);
+    // erster Arm unverändert (Hof links: Kante 2), zweiter Arm links (2) bzw. rechts (0)
+    expect(inner).toEqual([2, 2]);
+    expect(outer).toEqual([2, 0]);
+  });
+
+  it('Spänner-Ecke (ohne Laubengang) und Rückfall „alle Ecken teilen“ bleiben unberührt', () => {
+    expect(laubengangCornerParts(block(cl, { width: 10.5 }))).toBeNull();
+    const g = blockToGenInputs(block(cl, { width: 10.5, teilung: teilung as never }), { ...SN, splitCorners: 'all' } as never);
+    expect(g.ok && g.split).toBe(true);
   });
 });
 

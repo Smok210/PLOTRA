@@ -18,6 +18,8 @@ const PASSWORD = 'demo-password-123';
 type In = { x: number; t: string; noise: boolean };
 /** Eingaben, die eine Variante liefern (je Test gesetzt) */
 let okKeys = new Set<string>();
+/** davon Eingaben, deren Variante nicht regelkonform ist (conform false, Kette des Zweigs Laubengang) */
+let ncKeys = new Set<string>();
 /** Reihenfolge der gerechneten Eingaben */
 let calls: string[] = [];
 /** zuletzt an blockToGenInputs übergebene Einstellungen */
@@ -43,14 +45,14 @@ const stub: FloorplanModule = {
       const k = keyOf(input as In);
       calls.push(k);
       const result = new Promise<{ variants: unknown[]; stats: { safetyBrakeHit?: boolean } }>((resolve) =>
-        setTimeout(() => resolve({ variants: okKeys.has(k) ? [{ k }] : [], stats: { safetyBrakeHit: false } }), 2));
+        setTimeout(() => resolve({ variants: okKeys.has(k) ? [{ k, conform: !ncKeys.has(k) }] : [], stats: { safetyBrakeHit: false } }), 2));
       return { result, onProgress: () => () => {}, cancel: () => {} };
     },
     dispose: () => {},
   }),
   resultToDTO: (r, _f, c) => ({
     schema: 'plotra-floorplan/1', buildingId: c.buildingId, blockIndex: c.blockIndex, notice_de: r.variants.length ? null : 'kein Grundriss', attribution: c.attribution,
-    variants: (r.variants as { k: string }[]).map((v) => ({ key: v.k, aborted: false })),
+    variants: (r.variants as { k: string; conform: boolean }[]).map((v) => ({ key: v.k, aborted: false, conform: v.conform })),
   }),
   placeDTO: <T,>(dto: T): T => structuredClone(dto),
   attributionText: () => null,
@@ -153,6 +155,29 @@ describe('Rückfallkette Lärmseite → Ersatzteilung', () => {
     expect(calls).toEqual(['T0', 'T1']);
     expect(job.blocks[0].status).toBe('done');
     expect(job.blocks[0].plan.variants).toEqual([]);
+  });
+
+  // Zusammenführung mit dem Zweig Laubengang (15.11.2026): ein Plan ohne regelkonforme Variante führt zur nächsten Ersatzteilung
+  // (kein Rückfall ohne Lärmangaben – der gilt nur ohne Plan); ohne regelkonforme Stufe gilt der erste Plan mit Varianten
+  it('nicht regelkonformer Plan mit Lärmseite: Ersatzteilung mit Lärm; regelkonform gefunden → ausgeliefert', async () => {
+    calls = [];
+    okKeys = new Set(['T0+L', 'T1+L']);
+    ncKeys = new Set(['T0+L']);
+    const { job } = await run(building('q6', 500, true, true));
+    expect(calls).toEqual(['T0+L', 'T1+L']);
+    expect(job.blocks[0].plan.variants.map((v: { key: string; conform: boolean }) => [v.key, v.conform])).toEqual([['T1+L', true]]);
+    ncKeys = new Set();
+  });
+
+  it('keine Stufe regelkonform: der erste Plan mit Varianten (Lärmrückfall nur für die Stufen ohne Plan)', async () => {
+    calls = [];
+    okKeys = new Set(['T0+L']);
+    ncKeys = new Set(['T0+L']);
+    const { job } = await run(building('q7', 600, true, true));
+    expect(calls).toEqual(['T0+L', 'T1+L', 'T1']);
+    expect(job.blocks[0].status).toBe('done');
+    expect(job.blocks[0].plan.variants.map((v: { key: string; conform: boolean }) => [v.key, v.conform])).toEqual([['T0+L', false]]);
+    ncKeys = new Set();
   });
 });
 

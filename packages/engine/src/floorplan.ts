@@ -107,12 +107,47 @@ export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
  * 2 (14.11.2026): Eckteilung mit Eingängen nur am Geschosspodest und Eckkern mit Stichflur – ältere Eckteilungen planen nicht mehr.
  * 3 (14.11.2026): Laubengang (access 'laubengang', galleries) als Typologie der Engine.
  * 4 (14.11.2026): 4-Zi-Eckmuster auch in schiefen Ecken, Ersatzteilung alt.
- * 5 (15.11.2026): Tiefe je Schenkel (Felder mit eigener Tiefe je Arm), Ersatzteilung alt auch an Ecken zwischen verschieden tiefen
- *   Schenkeln, Variantenwahl gerader Abschnitte über bis zu 40 Kandidaten.
- * 6 (15.11.2026): Tiefe je Schenkel – Richtung der Ecken nach dem Schenkelfenster (langer Schenkel zuerst, wo nötig), gerade
- *   Abschnitte auch mit anderen Spänner-Familien, Kette von Ersatzteilungen (alt.alt …) mit anderen Feldaufteilungen der Ecke.
+ * Die Revisionen 5–12 entstanden getrennt in zwei Zweigen und wurden nie ausgeliefert (Staging lief bis zur Zusammenführung mit 4);
+ * dieselbe Nummer bedeutet je Zweig etwas anderes:
+ * Zweig Tiefe je Schenkel 5–6:
+ *   5 (15.11.2026): Tiefe je Schenkel (Felder mit eigener Tiefe je Arm), Ersatzteilung alt auch an Ecken zwischen verschieden tiefen
+ *     Schenkeln, Variantenwahl gerader Abschnitte über bis zu 40 Kandidaten.
+ *   6 (15.11.2026): Tiefe je Schenkel – Richtung der Ecken nach dem Schenkelfenster (langer Schenkel zuerst, wo nötig), gerade
+ *     Abschnitte auch mit anderen Spänner-Familien, Kette von Ersatzteilungen (alt.alt …) mit anderen Feldaufteilungen der Ecke.
+ * Zweig Laubengang 5–12:
+ *   5 (14.11.2026): Laubengang – Galerie zur Nord-/Lärmseite, Ersatzteilung alt mit anderer Wohnungsfolge, Wechsel auf den Spänner
+ *     ohne planbare Laubengang-Variante (ab 11 m), Eckabschnitte mit langen Schenkeln unter 11 m Tiefe.
+ *   6 (15.11.2026): Laubengang – Laubengang-Ecke unter 11 m (Familien LG4–6_corner, je Arm Galerie und Kern, Galerien zum Hof um die
+ *     Innenecke), Galerieseite je Gebäude einheitlich (unter 11 m Hof, ab 11 m Straße), kein Wechsel auf den Spänner, Rückfallkette
+ *     endet mit der Galerie ohne Kerne und Felder, LG2 ab 14 m.
+ *   7 (15.11.2026): Laubengang – rechtwinklige Ecken unter 11 m als Stoß zweier gerader Abschnitte (kein Eckabschnitt), übrige
+ *     Laubengang-Eckabschnitte zuerst mit der freien Suche an der Galerie.
+ *   8 (15.11.2026): Laubengang – Galerieseite je Arm nach Lärm und Besonnung (Regel LG-7), Stoß-Ecken bis 2,5° schief, Laubengang-
+ *     Eckabschnitte wieder zuerst verankert (Host-Adapter plant sie als Stoß, Regel LG-2c), Abschnittszahl nach planbarer Teilung
+ *     (Regel LG-8), 2 Zi in der Mitte ab 8,0 m auch bei 11,5 und 12 m.
+ *   9 (15.11.2026): Laubengang-Eckabschnitt mit Galerieseite je Arm (Regel LG-7a: der zweite Arm übernimmt die Seite seines
+ *     Flügels, `flipped` = Galerie des zweiten Arms an der Außenseite der Drehung), Breite des ersten Felds im zweiten Arm ab dem
+ *     rechtwinkligen Schnitt an der Innenecke (wie der Host-Adapter plant).
+ *   10 (15.11.2026): Laubengang – Galerieseite mit Nordsektor-Zuschlag (Regel LG-7b: Wohnräume nicht nach Norden an die Straße),
+ *     Schenkel einer Laubengang-Ecke nimmt den Rest eines Arms mit Straßengalerie auf (bis 28 m), ab 11 m Tiefe Stoß-Ecken statt
+ *     Spänner-Ecken mit nicht planbaren Schenkeln (Regel LG-2d).
+ *   11 (15.11.2026): Laubengang – Schenkel schiefer Laubengang-Ecken + 1 m (Regel LG-2e), bis zu drei Ersatzteilungen je
+ *     Laubengang-Ecke (Regel LG-6a), Abschnitt ohne planbare Wohnungsfolge verschiebt Länge in die Spänner-Ecken (Regel LG-8b).
+ *   12 (15.11.2026): Laubengang – planbare Abschnittslänge heißt grün in planBlock (Regel LG-8c, lgGreen.ts), nicht nur in der
+ *     Spannenrechnung (Blockrand 80 × 60 m bei 11,5 m: 25,85 m bekam die freie Suche als erste Teilung).
+ * 13 (15.11.2026): Zusammenführung Tiefe je Schenkel und Laubengang – Laubengang je Seite mit eigener Tiefe; Laubengang-Ecken (Stoß
+ *   und Eckabschnitt) nur bei gleicher Tiefe beider Schenkel, sonst Spänner-Eckmodul bzw. generische Ecke (segmentation.ts);
+ *   Laubengang-Eckabschnitt mit Galerie, Kern und Ampel je Arm nach dessen Tiefe.
  */
-export const TEILUNG_REVISION = 6;
+export const TEILUNG_REVISION = 13;
+/**
+ * Erste Revision, in der `isFlipped` eines Laubengang-Eckabschnitts die Galerieseite des zweiten Arms trägt (Regel LG-7a).
+ * Bleibt 9 (Zusammenführung 15.11.2026): ausgeliefert wurde nur Revision 4 (keine Laubengang-Eckabschnitte). Laubengang-Eckabschnitte
+ * (LG4–6_corner) gibt es nur im Zweig Laubengang; dort tragen die Revisionen 9–12 die Galerieseite des zweiten Arms, 5–8 nicht. Der
+ * Zweig Tiefe je Schenkel (Revisionen 5–6) hat keine Laubengang-Eckabschnitte gespeichert – seine gleich nummerierten Revisionen
+ * fallen unter 9 und würden ohnehin neu abgeleitet. Ab 13 (Zusammenführung) gilt die Bedeutung wie ab 9.
+ */
+export const LG_CORNER_ARM_SIDE_REVISION = 9;
 
 export interface PlanBlockInput {
   centerline: V[];
@@ -384,9 +419,10 @@ const LG_MIN_BAND = 3.5;
  * Felder in der gemessenen Spanne (laubengang.ts), Rettungsweg ≤ 35 m, Kern nahe der Mitte, am liebsten eine 2-Zi-Wohnung
  * mit dem Kernstück. Breiten nach den Flächenanteilen, auf die Mindestbreiten angehoben (fitWidths).
  */
-function layoutGallery(st: Strip, shares: number[], types: UnitType[], y0: number, y1: number, coreW: number, gEnd: number, coreEnd: number, depth: number, startGable: boolean, endGable: boolean): BlockLayout {
+function layoutGallery(st: Strip, shares: number[], types: UnitType[], y0: number, y1: number, coreW: number, gEnd: number, coreEnd: number, depth: number, startGable: boolean, endGable: boolean, xEnd?: number): BlockLayout & { score: number } {
   const xa = st.startFace;
-  const xb = st.len - st.endFace;
+  // xEnd: Ende der Galerie vor der Eckwohnung der Laubengang-Ecke (sonst das Strip-Ende)
+  const xb = xEnd ?? st.len - st.endFace;
   const L = xb - xa;
   const BD = y1 - gEnd;
   const H = Math.max(0, y1 - coreEnd);
@@ -443,7 +479,7 @@ function layoutGallery(st: Strip, shares: number[], types: UnitType[], y0: numbe
   }
   const tiles: Piece[][] = shares.map(() => []);
   const cores: Core[] = [];
-  if (!best) return { cores, tiles };
+  if (!best) return { cores, tiles, score: Infinity };
   const push = (u: number, x0: number, x1: number, ya: number, yb: number) => {
     if (x1 - x0 > EPS && yb - ya > EPS) tiles[u].push({ strip: st, x0, x1, y0: ya, y1: yb });
   };
@@ -469,12 +505,57 @@ function layoutGallery(st: Strip, shares: number[], types: UnitType[], y0: numbe
       x = xe;
     }
   }
-  return { cores, tiles };
+  return { cores, tiles, score: best.score };
 }
 
-/** Feldart eines Laubengang-Felds (Giebel, Kernstück) aus seinen Kacheln */
-function lgPosOf(ps: Piece[], startGable: boolean, endGable: boolean): LgPos {
-  const g = ps.some((q) => (startGable && Math.abs(q.x0 - q.strip.startFace) < 1e-3) || (endGable && Math.abs(q.x1 - (q.strip.len - q.strip.endFace)) < 1e-3));
+/**
+ * Laubengang-Ecke (Regel LG-2, 15.11.2026): zwei Strips – der erste läuft bis an die Außenecke, der zweite stößt an seine
+ * Innenseite. Die Galerien liegen an der Hofseite beider Arme und treffen sich an der Innenecke (Galerie um die Ecke); die
+ * Galerie des ersten Arms läuft im Eckquadrat an der Anschlusswand des zweiten Arms entlang bis zur Eckwohnung. Die letzte
+ * Wohnung des ersten Arms ist die Eckwohnung mit zwei Straßenfassaden (Außenseite und Giebel), Eingang von der Galerie – eine
+ * gewöhnliche Giebelwohnung am Laubengang. Jeder Arm hat seinen Kern. Die Wohnungsfolge wird an jeder Stelle auf die Arme geteilt
+ * (je Arm mindestens eine Wohnung). Messung 15.11.2026 (Blockrand 70 × 70 m, 10,5 m): mit Galerien an der Außenseite liegt das
+ * Eckquadrat hinter der Galerie ohne Hoffassade – weder verankert noch frei planbar; hofseitig plant der Generator die Ecke.
+ */
+function layoutGalleryCorner(strips: Strip[], shares: number[], types: UnitType[], geo: (st: Strip) => LgStripGeo, coreW: number, startGable: boolean, endGable: boolean, cutB?: number): BlockLayout {
+  const [a, b] = strips as [Strip, Strip];
+  // Tiefe je Schenkel (Zusammenführung 15.11.2026): jeder Arm mit Querlage, Galerie- und Kerntiefe seines Strips
+  const ga = geo(a);
+  const gb = geo(b);
+  // schiefe Ecke (Prüfung 15.11.2026, Trapez-Blockrand 80,5°): der Host-Adapter plant den zweiten Arm ab dem rechtwinkligen Schnitt
+  // durch die Innenecke (Regel LG-2c, der Keil bis zur schrägen Stirnwand fällt beim Zurückdrehen an das Eckquadrat des ersten
+  // Arms bzw. kommt von dort). Die Breiten des zweiten Arms werden deshalb ab diesem Schnitt bemessen; die Kacheln behalten die
+  // schräge Stirnwand (3D). Mit einem Kern am Armanfang bleibt die bisherige Bemessung (der Kern bliebe sonst nicht rechtwinklig).
+  const bCut: Strip | null = cutB !== undefined && Math.abs(cutB - b.startFace) > 1e-6 ? { ...b, startFace: cutB, k0: 0 } : null;
+  const layB = (sh: number[], ty: UnitType[]): BlockLayout & { score: number } => {
+    const plain = layoutGallery(b, sh, ty, gb.y0, gb.y1, coreW, gb.gEnd, gb.coreEnd, b.w, false, endGable);
+    if (!bCut) return plain;
+    const cut = layoutGallery(bCut, sh, ty, gb.y0, gb.y1, coreW, gb.gEnd, gb.coreEnd, b.w, false, endGable);
+    if (cut.cores.some((c) => Math.abs(c.x0 - bCut.startFace) < 1e-6)) return plain;
+    const back = <T extends Slot>(q: T): T => ({ ...q, strip: b, x0: Math.abs(q.x0 - bCut.startFace) < 1e-6 ? b.startFace : q.x0 });
+    return { cores: cut.cores.map(back), tiles: cut.tiles.map((ps) => ps.map(back)), score: cut.score };
+  };
+  let best: (BlockLayout & { score: number }) | null = null;
+  for (let k0 = 1; k0 < shares.length; k0++) {
+    const la = layoutGallery(a, shares.slice(0, k0), types.slice(0, k0), ga.y0, ga.y1, coreW, ga.gEnd, ga.coreEnd, a.w, startGable, true);
+    const lb = layB(shares.slice(k0), types.slice(k0));
+    const score = la.score + lb.score;
+    if (!best || score < best.score - 1e-9) best = { cores: [...la.cores, ...lb.cores], tiles: [...la.tiles, ...lb.tiles], score };
+  }
+  return best ? { cores: best.cores, tiles: best.tiles } : { cores: [], tiles: shares.map(() => []) };
+}
+
+/** Laubengang: Querlage eines Strips (Innenkanten), Ende der Galerie und des Laubengangkerns (Tiefe je Schenkel: je Strip) */
+interface LgStripGeo {
+  y0: number;
+  y1: number;
+  gEnd: number;
+  coreEnd: number;
+}
+
+/** Feldart eines Laubengang-Felds (Giebel, Kernstück) aus seinen Kacheln; gableAt: liegt die Kachel an einem Giebel? */
+function lgPosOf(ps: Piece[], gableAt: (q: Piece) => boolean): LgPos {
+  const g = ps.some(gableAt);
   const l = ps.length > 1;
   return g ? (l ? 'GL' : 'G') : l ? 'L' : 'M';
 }
@@ -1584,9 +1665,37 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
     layoutCorner(strips, shares, w, y0, y1, cw, coreD, cfg.shaftWallThickness, !!input.startGable, !!input.endGable, skew, { ...acc, noL4Skew: !!input.noL4Skew, ...(input.excludeCorner?.length ? { exclude: input.excludeCorner } : {}) });
   const eckW = coreW + ECK_STICH;
   // Laubengang (14.11.2026): gerade Abschnitte einer Laubengang-Familie – Galerie an der Kernfassade, Laubengangkern
-  const lg = !generic && isLaubengangId(input.typologyId) && strips.length === 1 && !!s0;
+  // Laubengang-Ecke (Regel LG-2): zwei Strips, Galerie an der Hofseite beider Arme
+  const lgCorner = !generic && isLaubengangId(input.typologyId) && strips.length === 2 && !!s0;
+  const lg = !generic && isLaubengangId(input.typologyId) && (strips.length === 1 || lgCorner) && !!s0;
+  // Hofseite der Ecke: der Kern (Galerie) liegt im ungespiegelten Layout an y0 (rechts der Laufrichtung) – bei einer Rechtsdrehung
+  // ist das die Innenseite, bei einer Linksdrehung wird gespiegelt
+  const lgCornerMirror = lgCorner && (() => {
+    const [p0, p1, p2] = input.centerline as [V, V, V];
+    const d0 = sub(p1, p0);
+    const d1 = sub(p2, p1);
+    return d0.x * d1.y - d0.y * d1.x > 0;
+  })();
+  // Regel LG-7a: `flipped` legt die Galerie des zweiten Arms an die Außenseite der Drehung (sein Flügel hat die Galerie an der
+  // Straße bzw. an der Hofseite einer zur Straße drehenden Ecke); der erste Arm läuft bis an die Außenecke, Galerie innen
+  const lgMirrorB = lgCorner && lgCornerMirror !== !!input.flipped;
+  // rechtwinkliger Schnitt des zweiten Arms durch die Innenecke (Strip-x), wie der Host-Adapter ihn plant (Regel LG-2c)
+  // (Tiefe je Schenkel: die Innenecke liegt an der Fassade des zweiten Strips, halbe Tiefe dieses Strips)
+  const lgCutB = lgCorner && strips[1] ? strips[1].startFace + (lgCornerMirror ? 1 : -1) * (strips[1].w / 2) * (strips[1].k0 ?? 0) : undefined;
+  /** Laubengang: liegt die Kachel an einem Giebel (Blockenden mit Giebel; an der Laubengang-Ecke auch das Ende des ersten Arms)? */
+  const lgGableAt = (q: Piece): boolean => {
+    const si = strips.indexOf(q.strip);
+    const atStart = Math.abs(q.x0 - q.strip.startFace) < 1e-3;
+    const atEnd = Math.abs(q.x1 - (q.strip.len - q.strip.endFace)) < 1e-3;
+    return (si === 0 && atStart && !!input.startGable) || (si === strips.length - 1 && atEnd && !!input.endGable) || (lgCorner && si === 0 && atEnd);
+  };
   const gEnd = y0 + sharedGalleryDepth();
   const lgCoreEnd = Math.min(y1 - 2, y0 + sharedCoreDepth('laubengang', input.floorHeight, stretcher));
+  /** Laubengang je Strip (Tiefe je Schenkel: der zweite Arm einer Laubengang-Ecke hat seine eigene Tiefe); für den ersten Strip wie oben */
+  const lgGeo = (st: Strip): LgStripGeo => {
+    const [a, b] = yIn(st);
+    return { y0: a, y1: b, gEnd: a + sharedGalleryDepth(), coreEnd: Math.min(b - 2, a + sharedCoreDepth('laubengang', input.floorHeight, stretcher)) };
+  };
   const corner = generic || lg
     ? null
     : shares.length >= 4
@@ -1610,11 +1719,14 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
     });
   let straight: BlockLayout | null = null;
   if (lg) {
-    const layGallery = (): BlockLayout => layoutGallery(s0, shares, unitTypes, y0, y1, coreW, gEnd, lgCoreEnd, w, !!input.startGable, !!input.endGable);
+    const layGallery = (): BlockLayout =>
+      lgCorner
+        ? layoutGalleryCorner(strips, shares, unitTypes, lgGeo, coreW, !!input.startGable, !!input.endGable, lgCutB)
+        : layoutGallery(s0, shares, unitTypes, y0, y1, coreW, gEnd, lgCoreEnd, w, !!input.startGable, !!input.endGable);
     straight = layGallery();
     // 1 Zi nur einseitig belichtet (Nutzer 13.11.2026): am Laubengang zählt die Galerieseite nicht als belichtete Fassade
     // (keine Aufenthaltsraumfenster zur Galerie, C-H7) – nur ein 1-Zi-Feld an Gartenfassade und Giebel wird 2 Zi
-    const atGable = (ps: Piece[]): boolean => ps.some((q) => (input.startGable && Math.abs(q.x0 - q.strip.startFace) < 1e-3) || (input.endGable && Math.abs(q.x1 - (q.strip.len - q.strip.endFace)) < 1e-3));
+    const atGable = (ps: Piece[]): boolean => ps.some(lgGableAt);
     const units1 = unitTypes.map((t, i) => (t === 'Studio' && atGable(straight!.tiles[i] ?? []) ? ('1-bed' as UnitType) : t));
     if (units1.some((t, i) => t !== unitTypes[i])) {
       unitTypes = units1;
@@ -1658,8 +1770,9 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   }
   const raw = point ?? corner?.layout ?? straight ?? { cores: [], tiles: [] };
   // flipped: mirror across the centreline (y → −y), core on the other facade; corner layouts mirror by turn direction
-  const mirror = point ? false : corner ? corner.mirror : !!input.flipped;
-  const fl = <T extends { y0: number; y1: number }>(r: T): T => (mirror ? { ...r, y0: -r.y1, y1: -r.y0 } : r);
+  const mirror = point ? false : corner ? corner.mirror : lgCorner ? lgCornerMirror : !!input.flipped;
+  const mirrorOf = (st?: Strip): boolean => (lgCorner && st === strips[1] ? lgMirrorB : mirror);
+  const fl = <T extends { y0: number; y1: number; strip?: Strip }>(r: T): T => (mirrorOf(r.strip) ? { ...r, y0: -r.y1, y1: -r.y0 } : r);
   const layout: BlockLayout = { cores: raw.cores.map(fl), tiles: raw.tiles.map((ts) => ts.map(fl)) };
   const allTiles = layout.tiles.flat();
   const aptTiles = joinCornerWalls(shrinkTiles(layout.tiles, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness), strips, t, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness);
@@ -1668,22 +1781,27 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   // Schiefer Eckknick: die Teilung für den Generator stammt aus der rektifizierten Fassung (Urbild unter host/skew.ts)
   const teilungSrc: BlockLayout = corner?.teilungLayout ? { cores: corner.teilungLayout.cores.map(fl), tiles: corner.teilungLayout.tiles.map((ts) => ts.map(fl)) } : layout;
   const teilung = generic ? null : buildTeilung(teilungSrc, unitTypes, input.typologyId, input.variantId ?? '1');
-  // Laubengang: Galerie über die ganze Abschnittslänge an der Kernfassade (Podeste der Kerne liegen darin)
-  const galleryRect = lg ? fl({ x0: s0.startFace, x1: s0.len - s0.endFace, y0, y1: gEnd }) : null;
-  if (teilung && galleryRect) {
+  // Laubengang: Galerie über die ganze Abschnittslänge an der Kernfassade (Podeste der Kerne liegen darin); an der Ecke je Arm eine
+  const galleryRects: Piece[] = lg ? strips.map((st) => fl({ strip: st, x0: st.startFace, x1: st.len - st.endFace, y0: lgGeo(st).y0, y1: lgGeo(st).gEnd })) : [];
+  if (teilung && galleryRects.length) {
     teilung.access = 'laubengang';
-    teilung.galleries = [{ id: 'g0', rect: rectToBuilding(s0, galleryRect.x0, galleryRect.x1, galleryRect.y0, galleryRect.y1) }];
+    teilung.galleries = galleryRects.map((g, i) => ({ id: `g${i}`, rect: rectToBuilding(g.strip, g.x0, g.x1, g.y0, g.y1) }));
     // Ampel je Feld nach der Laubengang-Messung: Breite an der Galerie gegen die planbare Spanne der Feldart
     const r2 = (v: number): number => Math.round(v * 100) / 100;
     raw.tiles.forEach((ps, i) => {
       const f = teilung.fields[i];
       if (!f) return;
-      const pos = lgPosOf(ps, !!input.startGable, !!input.endGable);
-      const band = ps.find((q) => Math.abs(q.y0 - gEnd) < 1e-6);
-      const widthM = band ? band.x1 - band.x0 : 0;
-      const min = lgMinWidth(unitTypes[i], pos, w);
-      const ok = min !== null && widthM >= min - 0.05 && widthM <= lgMaxWidth(unitTypes[i], pos, w) + 0.05;
-      f.fit = { ok, kind: 'gallery', widthM: r2(widthM), depthM: r2(y1 - gEnd), range: lgRange(unitTypes[i], pos, w) };
+      const pos = lgPosOf(ps, lgGableAt);
+      const band = ps.find((q) => Math.abs(q.y0 - lgGeo(q.strip).gEnd) < 1e-6);
+      // Tiefe je Schenkel: Messung nach der Tiefe des Strips, an dem das Feld die Galerie berührt
+      const bw = band?.strip.w ?? w;
+      const bg = band ? lgGeo(band.strip) : lgGeo(s0!);
+      // erstes Feld im zweiten Arm der Laubengang-Ecke: Breite ab dem rechtwinkligen Schnitt an der Innenecke (wie geplant)
+      const x0 = band && lgCutB !== undefined && band.strip === strips[1] && Math.abs(band.x0 - band.strip.startFace) < 1e-6 ? lgCutB : band?.x0 ?? 0;
+      const widthM = band ? band.x1 - x0 : 0;
+      const min = lgMinWidth(unitTypes[i], pos, bw);
+      const ok = min !== null && widthM >= min - 0.05 && widthM <= lgMaxWidth(unitTypes[i], pos, bw) + 0.05;
+      f.fit = { ok, kind: 'gallery', widthM: r2(widthM), depthM: r2(bg.y1 - bg.gEnd), range: lgRange(unitTypes[i], pos, bw) };
     });
   }
   if (teilung && skew && corner?.preimage) {
@@ -1812,18 +1930,20 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
       }
     });
     // Laubengang: die Galerie als eigene Fläche je Wohngeschoss (keine Wohnung, nicht in der NIA), ohne die Podeste der Kerne
-    if (galleryRect && !commercial) {
-      const g = facadeExtend({ strip: s0, ...galleryRect });
-      const cuts = layout.cores.map((c) => [c.x0, c.x1] as const).sort((a, b) => a[0] - b[0]);
+    if (galleryRects.length && !commercial) {
       const gMesh: Mesh = { positions: [], indices: [] };
-      let gx = g.x0;
       let gArea = 0;
-      for (const [c0, c1] of [...cuts, [g.x1, g.x1] as const]) {
-        if (c0 > gx + EPS) {
-          pushBox(gMesh, s0, gx, Math.min(c0, g.x1), g.y0, g.y1, z0, z1 - 0.3);
-          gArea += (Math.min(c0, g.x1) - gx) * (galleryRect.y1 - galleryRect.y0);
+      for (const gr of galleryRects) {
+        const g = facadeExtend(gr);
+        const cuts = layout.cores.filter((c) => c.strip === gr.strip).map((c) => [c.x0, c.x1] as const).sort((a, b) => a[0] - b[0]);
+        let gx = g.x0;
+        for (const [c0, c1] of [...cuts, [g.x1, g.x1] as const]) {
+          if (c0 > gx + EPS) {
+            pushBox(gMesh, gr.strip, gx, Math.min(c0, g.x1), g.y0, g.y1, z0, z1 - 0.3);
+            gArea += (Math.min(c0, g.x1) - gx) * (gr.y1 - gr.y0);
+          }
+          gx = Math.max(gx, c1);
         }
-        gx = Math.max(gx, c1);
       }
       floorMeshes.push({ properties: props({ ...base, type: 'gallery', grossInternalArea: gArea, floorIndex: f }), mesh: gMesh });
     }

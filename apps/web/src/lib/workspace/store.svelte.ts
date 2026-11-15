@@ -5,6 +5,7 @@ import { ContextBuildingsStore, type Command } from './contextBuildings.svelte';
 import { ParcelPicker, combineStreetHalves, orientedZoneFrame, streetHalfWidths, streetHalfWidthsFromRoads } from './parcels.svelte';
 import { basicFloors, createFromDraw, registerBuildingNumbering } from './factory';
 import type { JoinResult } from './joinBuildings';
+import type { AdoptBlock } from './adoptPlan';
 import { ContextTreesStore } from './contextTrees.svelte';
 import type { SceneLayers } from '../scene/layers/sceneLayers.svelte';
 import type { ReferenceSync } from '../scene/layers/imageOverlays';
@@ -67,9 +68,11 @@ const UNDO_LIMIT = 50;
 /** Felder, die nicht persistiert werden (Server entfernt sie ebenfalls). */
 function persistable(objects: PlotraObject[]): PlotraObject[] {
   return objects.map((o) => {
-    if (o.type === 'building' && o.detailing.type === 'detailed' && (o.detailing.meshDatas || o.detailing.lineDatas)) {
+    if (o.type === 'building' && o.detailing.type === 'detailed' && (o.detailing.meshDatas || o.detailing.lineDatas || o.detailing.blocks.some((bl) => bl.floorplanKey))) {
       const { meshDatas: _m, lineDatas: _l, ...rest } = o.detailing;
-      return { ...o, detailing: rest } as PlotraObject;
+      // übernommener Grundriss (floorplanKey) gilt nur für die Volumen dieser Sitzung – sie werden beim Laden aus der Teilung neu gebaut
+      const blocks = rest.blocks.map(({ floorplanKey: _k, ...bl }) => bl);
+      return { ...o, detailing: { ...rest, blocks } } as PlotraObject;
     }
     return o;
   });
@@ -591,6 +594,27 @@ export class WorkspaceStore {
       this.computing = null;
     }
   }
+
+  /**
+   * Wohnungen (und bei der freien Suche die Kerne) der gewählten detaillierten Grundrisse in 3D und Kennzahlen übernehmen (Engine
+   * adoptFloorplan): die Volumen zeigen danach dieselbe Teilung wie der Grundriss. Rein abgeleitet, ohne Undo-Schritt; die Teilung
+   * (Eingabe des Grundriss-Dienstes) bleibt. Ändert sich der Baukörper inzwischen, wird nichts übernommen.
+   */
+  async adoptFloorplan(b: BuildingObject, blocks: AdoptBlock[]): Promise<boolean> {
+    if (this.readOnly || !blocks.length || this.adopting.has(b.id)) return false;
+    this.adopting.add(b.id);
+    try {
+      const r = await previewCompute('adoptFloorplan', { building: b, blocks });
+      const nb = r?.success ? (r.plotraObjects.find((o) => o.type === 'building') as BuildingObject | undefined) : undefined;
+      if (!nb || this.objects.find((o) => o.id === b.id) !== b) return false;
+      this.commit(this.objects.map((o) => (o.id === b.id ? { ...nb, id: b.id } : o)), { record: false, save: false });
+      return true;
+    } finally {
+      this.adopting.delete(b.id);
+    }
+  }
+  /** Gebäude, deren Grundriss-Übernahme gerade läuft (kein zweiter Auftrag für denselben Stand) */
+  private adopting = new Set<string>();
 
   /** turn section k of a detailed building into its own rectangular building (rect = world rectangle) */
   async sectionToTower(b: BuildingObject, k: number, rect?: Point2[]): Promise<boolean> {

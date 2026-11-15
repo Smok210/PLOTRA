@@ -167,6 +167,8 @@ const B4: UnitType = '4-bed';
 const MID: [number, number] = [THROUGH_MIN_DEPTH, 14.5];
 /** Gebäudetiefe des Laubengangs einschließlich Galerie (m) */
 export const LG_W: [number, number] = [9.5, 12];
+/** Tiefen der Laubengang-Ecke: unter 11 m (ab 11 m Spänner-Eckmodul, Regel LG-2) */
+export const LG_CORNER_W: [number, number] = [9.5, THROUGH_MIN_DEPTH - 0.01];
 const DEEP: [number, number] = [14.5, 17];
 const DEEPX: [number, number] = [14.5, 18.5];
 
@@ -200,11 +202,21 @@ export const FAMILIES: Family[] = [
   { id: 'BO4_E2_a', spans: 4, units: [S, B1, B2, B3], variantCount: 11, ranges: [{ w: DEEPX, L: [20, 32] }], prior: 0.02 },
   // Laubengang (14.11.2026): Tiefe 9,5–12 m einschließlich Galerie, 1–3 Zi (der Generator plant am Laubengang keine
   // 4-Zi-Wohnungen in der Standardtiefe); Längen nach Wohnungszahl, ein Kern je Abschnitt (Abschnitt ≤ 40 m: Rettungsweg)
-  { id: 'LG2_a', spans: 2, units: [S, B1, B2], variantCount: 6, ranges: [{ w: LG_W, L: [17.5, 22] }], laubengang: true, prior: 0.01 },
+  // (LG2 ab 14 m: kurze Riegel und Reststücke zwischen Ecken bekommen eine Teilung mit Galerie statt der freien Suche ohne Galerie in
+  // 3D – der Generator plante sie frei ohnehin als Laubengang mit zwei Wohnungen, Prüfung 15.11.2026)
+  { id: 'LG2_a', spans: 2, units: [S, B1, B2], variantCount: 6, ranges: [{ w: LG_W, L: [14, 22] }], laubengang: true, prior: 0.01 },
   { id: 'LG3_a', spans: 3, units: [S, B1, B2], variantCount: 10, ranges: [{ w: LG_W, L: [19, 28] }], laubengang: true, prior: 0 },
   { id: 'LG4_a', spans: 4, units: [S, B1, B2], variantCount: 15, ranges: [{ w: LG_W, L: [22, 34] }], laubengang: true, prior: 0 },
   { id: 'LG5_a', spans: 5, units: [S, B1, B2], variantCount: 21, ranges: [{ w: LG_W, L: [28, 40] }], laubengang: true, prior: 0 },
   { id: 'LG6_a', spans: 6, units: [S, B1, B2], variantCount: 28, ranges: [{ w: LG_W, L: [33, 40] }], laubengang: true, prior: 0.01 },
+  // Laubengang-Eckabschnitt (Regel LG-2, 15.11.2026) unter 11 m Tiefe – nur noch an schiefen und zur Straße drehenden Ecken
+  // (rechtwinklige Ecken sind ein Stoß zweier gerader Abschnitte, segmentation.ts): der erste Arm läuft bis an die
+  // Außenecke (Eckwohnung mit zwei Straßenfassaden), der zweite stößt an; je Arm eine Galerie an der Hofseite (um die Innenecke)
+  // und ein Laubengangkern; Wohnungen je Arm nach der Abschnittslänge (planBlock teilt die Wohnungsfolge auf die Arme). Längen: Eckschenkel
+  // 2 × 20 m (segmentation.ts LG_CORNER_LEG) plus Reststücke unter 14 m
+  { id: 'LG4_corner', spans: 4, units: [S, B1, B2], variantCount: 15, ranges: [{ w: LG_CORNER_W, L: [36, 46] }], corner: true, laubengang: true, prior: 0.01 },
+  { id: 'LG5_corner', spans: 5, units: [S, B1, B2], variantCount: 21, ranges: [{ w: LG_CORNER_W, L: [40, 52] }], corner: true, laubengang: true, prior: 0 },
+  { id: 'LG6_corner', spans: 6, units: [S, B1, B2], variantCount: 28, ranges: [{ w: LG_CORNER_W, L: [46, 56] }], corner: true, laubengang: true, prior: 0.01 },
   // corner modules (22.7 m legs)
   { id: 'AF3_c_corner', spans: 3, units: [S, B1, B2, B3], variantCount: 3, ranges: [{ w: [THROUGH_MIN_DEPTH, 16], L: [18, 40] }], corner: true, prior: 0 },
   { id: 'AF3_cm_corner', spans: 3, units: [S, B1, B2, B3], variantCount: 3, ranges: [{ w: [THROUGH_MIN_DEPTH, 16], L: [18, 40] }], corner: true, prior: 0 },
@@ -252,7 +264,7 @@ export function getVariants(typologyId: string): Variant[] {
     // Variantenreihenfolge unabhängig von der erweiterten Untergrenze (11 m): Mitte wie bei Untergrenze 12 m
     const midW = Math.min(16, (Math.max(12, r.w[0]) + r.w[1]) / 2);
     const avail = fam.laubengang
-      ? estimateFloorNia(midL, (r.w[0] + r.w[1]) / 2, DEFAULT_BLOCK_PLAN_CONFIG, fam.spans, true, true, false, true)
+      ? estimateFloorNia(midL, (r.w[0] + r.w[1]) / 2, DEFAULT_BLOCK_PLAN_CONFIG, fam.spans, !fam.corner, !fam.corner, !!fam.corner, true)
       : estimateFloorNia(midL, midW, DEFAULT_BLOCK_PLAN_CONFIG, fam.spans, true, true, !!fam.corner);
     const sets = multisets(fam.units, fam.spans).sort((a, b) => {
       const da = Math.abs(nominalSum(a) - avail);
@@ -265,7 +277,7 @@ export function getVariants(typologyId: string): Variant[] {
       // interleave large and small units so cores are flanked evenly (plan order)
       list.push({ typologyId, variantId: String(i + 1), units: arrangeUnits(set) });
     }
-    if (fam.corner) {
+    if (fam.corner && !fam.laubengang) {
       // Eckmodule mit vier Wohnungen am Eckkern (Nutzer 12.11.2026: übergroße Eckwohnungen durch mehr Wohnungen je Kern auflösen)
       const base = nominalSum(list[0].units);
       for (const k of [4, 5]) {
@@ -329,7 +341,7 @@ export function estimateFloorNia(
   units: number,
   startGable: boolean,
   endGable: boolean,
-  _corner = false,
+  corner = false,
   laubengang = false,
 ): number {
   const t = cfg.outerWallThickness;
@@ -341,7 +353,8 @@ export function estimateFloorNia(
     const g = sharedGalleryDepth();
     const intr = Math.max(0, sharedCoreDepth('laubengang', DEFAULT_FLOOR_HEIGHT, false) - g);
     const walls = Math.max(0, units - 1) * cfg.unitSeparatingWallThickness * (innerW - g);
-    return Math.max(0, innerL * (innerW - g) - coreW * intr - walls);
+    // Laubengang-Ecke: je Arm ein Kern
+    return Math.max(0, innerL * (innerW - g) - (corner ? 2 : 1) * coreW * intr - walls);
   }
   // Schätzung: Querkern bei Standard-Geschosshöhe mit Krankentragen-Aufzug (konservativ)
   const coreD = Math.min(innerW - 1, sharedCoreDepth('quer', DEFAULT_FLOOR_HEIGHT, true));

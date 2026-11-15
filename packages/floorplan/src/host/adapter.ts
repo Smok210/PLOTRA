@@ -6,7 +6,7 @@
  * Der Umriss wird in diesem Rahmen achsparallel aufgebaut, auf das 125-mm-Raster gerundet und an (0, 0) verschoben.
  * `BlockFrame` bildet Generator-Koordinaten (Plan, mm) zurück auf gebäudelokale Meter ab.
  */
-import { rectifyBends, rectifyTeilung, skewRoomMinScale, type SkewBend } from './skew';
+import { MAX_SKEW_DEG, rectifyBends, rectifyTeilung, skewRoomMinScale, type SkewBend } from './skew';
 import type { FacadeNoiseInput, FacadeNoiseLevel, FacadeTag, NoiseClass, FacadeTagInput, FundingId, GenInput, MixTarget, Polygon, StateId, UnitTypeKey, Vec2 } from '@/model';
 import { AXIS_GRID_MM, GRID_MM, MODEL_SCHEMA_VERSION } from '@/model';
 import { splitTeilung, teilungToAnchored, type Teilung } from './teilung';
@@ -346,6 +346,7 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
     seed: project.seed ?? 20261110,
     effort: project.effort ?? 'normal',
     exploration: false,
+    coresInsideOutline: true,
     ...(project.safetyMs ? { budgetOverride: { safetyMs: project.safetyMs } } : {}),
   };
   const frame: BlockFrame = { origin: { ...cl[0]! }, ex, ey, shift: { x: minX, y: minY }, ...(cuts.length ? { cuts } : {}) };
@@ -369,16 +370,35 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
 }
 
 /**
- * Längsseite des Blocks mit dem Laubengang der Teilung (Schwerpunkt der Galerie links/rechts der Mittellinie im Blockrahmen);
- * null ohne Galerie.
+ * Längsseite des Blocks mit dem Laubengang der Teilung; null ohne Galerie. Jede Galerie zählt auf der Seite des
+ * Mittellinien-Segments, dem ihr Schwerpunkt am nächsten liegt (Laubengang-Ecke, Regel LG-2: je Arm eine Galerie an der
+ * Hofseite – der gemeinsame Schwerpunkt beider Galerien läge im Rahmen des ersten Segments auf der falschen Seite). `origin`/`ey`
+ * (Rahmen des ersten Segments) gelten nur für eine Mittellinie ohne Segment.
  */
-export function galleryFacadeSide(block: Pick<BlockGeometry, 'teilung'>, origin: PtM, ey: PtM): 'left' | 'right' | null {
+export function galleryFacadeSide(block: Pick<BlockGeometry, 'teilung' | 'centerline'>, origin: PtM, ey: PtM): 'left' | 'right' | null {
   const gs = block.teilung?.access === 'laubengang' ? block.teilung.galleries ?? [] : [];
-  const pts = gs.flatMap((g) => g.rect);
-  if (!pts.length) return null;
-  const c = { x: pts.reduce((a, p) => a + p.x, 0) / pts.length, y: pts.reduce((a, p) => a + p.y, 0) / pts.length };
-  const v = dot(sub(c, origin), ey);
-  return Math.abs(v) < 1e-6 ? null : v > 0 ? 'left' : 'right';
+  if (!gs.length) return null;
+  const cl = simplify(block.centerline);
+  let vote = 0;
+  for (const g of gs) {
+    if (!g.rect.length) continue;
+    const c = { x: g.rect.reduce((a, p) => a + p.x, 0) / g.rect.length, y: g.rect.reduce((a, p) => a + p.y, 0) / g.rect.length };
+    let side = 0;
+    let bd = Infinity;
+    for (let i = 0; i + 1 < cl.length; i++) {
+      const a = cl[i]!;
+      const d = sub(cl[i + 1]!, a);
+      const t = Math.max(0, Math.min(1, dot(sub(c, a), d) / (dot(d, d) || 1)));
+      const dd = len(sub(c, { x: a.x + d.x * t, y: a.y + d.y * t }));
+      if (dd < bd - 1e-9) {
+        bd = dd;
+        side = d.x * (c.y - a.y) - d.y * (c.x - a.x);
+      }
+    }
+    if (cl.length < 2) side = dot(sub(c, origin), ey);
+    vote += Math.sign(side);
+  }
+  return vote === 0 ? null : vote > 0 ? 'left' : 'right';
 }
 
 /** Minimale Form eines Engine-Gebäudes (Building mit detailing 'detailed'), unabhängig vom Engine-Paket. */
@@ -394,14 +414,34 @@ export interface EngineBuildingLike {
 
 /**
  * Blöcke eines Engine-Gebäudes als BlockGeometry. Ein Blockende, das mit dem Ende eines anderen Blocks
- * zusammenfällt (≤ 0,5 m), gilt als Trennwand zum Nachbarblock (keine Fenster).
+ * zusammenfällt (≤ 0,5 m) oder auf dessen Längsseite liegt (Stoß), gilt als Trennwand zum Nachbarblock (keine Fenster).
  */
 export function blocksOfBuilding(b: EngineBuildingLike): BlockGeometry[] {
   const blocks = b.detailing.type === 'detailed' ? (b.detailing.blocks ?? []) : [];
   const width = b.footprint.width;
   if (!width) return [];
   const ends = blocks.map((bl) => [bl.centerline[0]!, bl.centerline[bl.centerline.length - 1]!] as const);
-  const touches = (p: PtM, self: number): boolean => ends.some((e, j) => j !== self && (len(sub(e[0], p)) <= 0.5 || len(sub(e[1], p)) <= 0.5));
+  // Blockende am Ende eines anderen Blocks – oder auf dessen Längsseite (Laubengang-Ecke als Stoß, Engine Regel LG-2: der abgehende
+  // Arm stößt mit seinem Anfang an die Hofseite des ankommenden, der bis an die Außenecke läuft)
+  // Tiefe je Schenkel: Abstand der Hofseite nach der Tiefe des jeweiligen Segments des Nachbarblocks (Block.widths)
+  const onSide = (p: PtM, cl: readonly PtM[], ws?: readonly number[]): boolean => {
+    for (let i = 0; i + 1 < cl.length; i++) {
+      const half = (ws?.[i] ?? width) / 2;
+      const a = cl[i]!;
+      const d = sub(cl[i + 1]!, a);
+      const l2 = dot(d, d);
+      if (l2 < 1e-9) continue;
+      const t = dot(sub(p, a), d) / l2;
+      const along = Math.sqrt(l2);
+      // nur innerhalb der Längsseite (nicht an den Enden – dort gilt der Abstand der Endpunkte)
+      if (t * along < 0.5 || (1 - t) * along < 0.5) continue;
+      const off = len(sub(p, { x: a.x + d.x * t, y: a.y + d.y * t }));
+      if (Math.abs(off - half) <= 0.5) return true;
+    }
+    return false;
+  };
+  const touches = (p: PtM, self: number): boolean =>
+    ends.some((e, j) => j !== self && (len(sub(e[0], p)) <= 0.5 || len(sub(e[1], p)) <= 0.5)) || blocks.some((bl, j) => j !== self && onSide(p, bl.centerline, bl.widths));
   const ring = closedRing(b.footprint);
   return blocks.map((bl, i) => ({
     centerline: bl.centerline.map((p) => ({ x: p.x, y: p.y })),
@@ -540,12 +580,138 @@ export function splitObliqueCorners(block: BlockGeometry, all = false): BlockGeo
 }
 
 /**
+ * Laubengang-Eckabschnitt (Engine LG4–6_corner, eine Ecke, Teilung mit Zugang 'laubengang') als Stoß zweier gerader Teilstücke
+ * (Regel LG-2c, Prüfung 15.11.2026): der Generator plant den Laubengang über Eck weder verankert (feste Kerne an zwei Armen, A-16)
+ * noch frei in vertretbarer Zeit (96–111 s, fast nur 1-Zi-Wohnungen). Wie an den rechtwinkligen Stoß-Ecken der Engine wird die Ecke
+ * deshalb in der rechtwinkligen Fassung geteilt: der erste Arm läuft bis an die Außenecke (Giebel, Eckwohnung mit zwei
+ * Straßenfassaden), der zweite beginnt an dessen Hofseite (Trennwand vor der Galerie des ersten). Jedes Teilstück trägt Kerne,
+ * Felder und Galerie seines Arms (splitTeilung) und plant als gerader Laubengang. An einer schiefen Ecke (bis MAX_SKEW_DEG) bekommen
+ * beide Teilstücke den Knick zum Zurückdrehen: der zweite Arm dreht starr um die Innenecke, das Eckquadrat des ersten wird auf das
+ * echte Viereck verzogen – die Stirnwand des zweiten Arms liegt danach genau auf der verzogenen Hofseite des ersten.
+ * null: kein Laubengang-Eckabschnitt (oder Knick zu schief).
+ */
+export function laubengangCornerParts(block: BlockGeometry): { parts: BlockGeometry[]; bends: SkewBend[] } | null {
+  if (block.teilung?.access !== 'laubengang') return null;
+  const { pts: cl0, ws: depth0 } = simplifyW(block.centerline, blockDepths(block));
+  if (cl0.length !== 3) return null;
+  const dA0 = unit(sub(cl0[1]!, cl0[0]!));
+  const dB0 = unit(sub(cl0[2]!, cl0[1]!));
+  const dev = Math.abs((Math.acos(Math.max(-1, Math.min(1, dot(dA0, dB0)))) * 180) / Math.PI - 90);
+  if (dev > MAX_SKEW_DEG) return null;
+  const blk: BlockGeometry = { ...block, centerline: cl0, ...(block.widths ? { widths: depth0 } : {}) };
+  const r = rectifyBends(blk);
+  const rect: BlockGeometry = r ? { ...r.block, teilung: rectifyTeilung(block.teilung, blk, r.bends) } : blk;
+  const [a, K, b] = rect.centerline as [PtM, PtM, PtM];
+  // Tiefe je Schenkel: der erste Arm reicht um die halbe Tiefe des zweiten über den Knick (bis an dessen Außenfassade), der zweite
+  // beginnt um die halbe Tiefe des ersten hinter dem Knick (an dessen Hofseite); jedes Teilstück behält die Tiefe seines Arms
+  const [wA, wB] = depth0 as [number, number];
+  const dA = unit(sub(K, a));
+  const dB = unit(sub(b, K));
+  const { widths: _w, ...base } = rect;
+  void _w;
+  const own = (w: number): Pick<BlockGeometry, 'width' | 'widths'> => (Math.abs(wA - wB) < 1e-6 ? { width: block.width } : { width: w, widths: [w] });
+  const A: BlockGeometry = { ...base, ...own(wA), teilung: undefined, centerline: [a, { x: K.x + dA.x * (wB / 2), y: K.y + dA.y * (wB / 2) }], partyEnds: { start: block.partyEnds?.start ?? false, end: false } };
+  const B: BlockGeometry = { ...base, ...own(wB), teilung: undefined, centerline: [{ x: K.x + dB.x * (wA / 2), y: K.y + dB.y * (wA / 2) }, b], partyEnds: { start: true, end: block.partyEnds?.end ?? false } };
+  const parts = [A, B];
+  const split = splitTeilung(rect.teilung!, parts.map((p) => p.centerline));
+  // Felder auf das eigene Teilstück zuschneiden (Prüfung 15.11.2026, Trapez-Blockrand 80,5°): an der spitzen Ecke ragt das erste Feld
+  // des zweiten Arms nach dem Zurückdrehen mit seiner schrägen Stirnwand bis 1,4 m in das Eckquadrat des ersten Arms; mit dem
+  // überstehenden Feld legte der Generator dort ein zu großes Schlafen mit zu kleinem Fenster (LBO-FENSTER) und die Ecke fiel auf
+  // die freie Suche. Der Keil gehört im Grundriss zum Eckquadrat des ersten Arms (er wird beim Zurückdrehen dorthin verzogen).
+  const cut = (t: Teilung | undefined, p0: PtM, n: PtM): Teilung | undefined =>
+    t && { ...t, fields: t.fields.map((f) => ({ ...f, rects: f.rects.map((q) => clipHalfPlane(q, p0, n)).filter((q) => q.length >= 3) })) };
+  const startB = B.centerline[0]!;
+  const endA = A.centerline[1]!;
+  split[0] = cut(split[0], endA, { x: -dA.x, y: -dA.y });
+  split[1] = cut(split[1], startB, dB);
+  parts.forEach((p, i) => {
+    p.teilung = split[i];
+    p.fromTeilung = true;
+  });
+  // Lärmwerte der Stirnseiten: die Außenecke (Ende des ersten Arms) und der Stoß (Anfang des zweiten) sind keine Blockenden
+  if (A.sideNoise) {
+    const { end: _e, ...rest } = A.sideNoise;
+    void _e;
+    A.sideNoise = rest;
+  }
+  if (B.sideNoise) {
+    const { start: _s, ...rest } = B.sideNoise;
+    void _s;
+    B.sideNoise = rest;
+  }
+  // Lärmseite in schiefen Ecken: wie blockToGenInputs (Rückfall ohne Lärmangaben über skewNoise false)
+  return { parts, bends: r ? r.bends : [] };
+}
+
+/** Polygon auf die Halbebene dot(q − p0, n) ≥ 0 zuschneiden (Sutherland–Hodgman, konvexe und einfache Polygone). */
+export function clipHalfPlane(poly: readonly PtM[], p0: PtM, n: PtM): PtM[] {
+  const side = (q: PtM): number => dot(sub(q, p0), n);
+  const out: PtM[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]!;
+    const b = poly[(i + 1) % poly.length]!;
+    const sa = side(a);
+    const sb = side(b);
+    if (sa >= -1e-9) out.push(a);
+    if ((sa >= -1e-9) !== (sb >= -1e-9)) {
+      const t = sa / (sa - sb);
+      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    }
+  }
+  return out;
+}
+
+/**
  * Block → ein oder mehrere Generator-Eingaben. Knicke, die höchstens MAX_SKEW_DEG vom rechten Winkel abweichen, werden
  * nicht geteilt: der Block wird rechtwinklig geplant (Teilung mitgedreht) und danach über `parts[0].skew` zurückgedreht
  * (`placeDTO(dto, frame, skew)`); die Übergangswohnung des zweiten Schenkels wird zum Trapez. Liegt ein Knick darüber,
  * wird wie bisher geteilt (siehe splitObliqueCorners).
  */
 export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings): { ok: true; parts: (Extract<AdapterResult, { ok: true }> & { skew?: SkewBend[] })[]; split: boolean; skewed?: boolean; /** schiefe Ecke mit Lärmangaben: ohne Grundriss mit skewNoise false erneut rechnen */ quietRetry?: true; /** spitzes Gelenk mit Reserve geplant (skewRoomMinScale); Rückfall ohne Reserve möglich */ reserved?: boolean } | { ok: false; reason_de: string } {
+  const lg = project.splitCorners !== 'all' ? laubengangCornerParts(block) : null;
+  if (lg) {
+    const parts: (Extract<AdapterResult, { ok: true }> & { skew?: SkewBend[] })[] = [];
+    // schiefe Laubengang-Ecke: Lärmseite wie in den übrigen schiefen Ecken (Umweltfaktoren) – mit Lärmangaben zuerst, Rückfall des
+    // Servers ohne sie (skewNoise false, quietRetry)
+    const quiet = lg.bends.length > 0 && project.skewNoise === false;
+    const hasNoise = lg.bends.length > 0 && lg.parts.some((p) => !!(p.sideTags || p.sideNoise));
+    let reserved = false;
+    for (const [pi, p0] of lg.parts.entries()) {
+      let p = p0;
+      if (quiet) {
+        const { sideTags: _t, sideNoise: _n, ...stripped } = p0;
+        void _t;
+        void _n;
+        p = stripped;
+      }
+      const a = blockToGenInput(p, project);
+      if (!a.ok) return a;
+      if (!lg.bends.length) {
+        parts.push(a);
+        continue;
+      }
+      const i = a.input;
+      const profile: Record<string, unknown> = { state: i.state, funding: i.funding, mode: i.mode };
+      for (const k of ['municipality', 'projectOverrides', 'overrideJustifications', 'ruleOverrides', 'deviations'] as const) if (i[k] !== undefined) profile[k] = i[k];
+      // Reserve auf die Mindestmaße nur für den ersten Arm: nur sein Eckquadrat wird beim Zurückdrehen verzogen, der zweite Arm
+      // dreht starr (Prüfung 15.11.2026, Trapez-Blockrand 80,5°/99,5°: mit der Reserve fanden die 1-Zi-Felder von 4,9–5,5 m beider
+      // Arme keinen Grundriss, die Ecken fielen auf die freie Suche). Die Regelprüfung nach dem Zurückdrehen (skewAcceptor) bleibt.
+      // Rückfall des Servers ohne Reserve (skewReserve false) wie bei den übrigen schiefen Ecken.
+      const k = pi === 0 ? skewRoomMinScale(lg.bends) : 1;
+      const reserve = k > 1 && project.skewReserve !== false;
+      if (reserve) reserved = true;
+      const input = reserve ? { ...a.input, options: { ...(a.input.options ?? {}), skewRoomMinScale: k } } : a.input;
+      parts.push({ ...a, input, skew: lg.bends.map((bd) => ({ ...bd, profile })) });
+    }
+    return {
+      ok: true,
+      parts,
+      split: false,
+      ...(lg.bends.length ? { skewed: true } : {}),
+      ...(hasNoise && !quiet ? { quietRetry: true as const } : {}),
+      ...(reserved ? { reserved: true } : {}),
+    };
+  }
   if (project.splitCorners !== 'all') {
     const r = rectifyBends(block);
     if (r) {

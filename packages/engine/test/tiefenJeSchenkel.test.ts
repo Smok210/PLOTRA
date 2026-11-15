@@ -10,7 +10,7 @@ import { buildingSolid, createDetailedBuilding, regenerateBuilding } from '../sr
 import { offsetPolyline } from '../src/geometry.js';
 import { cornerPairOk, segmentRun } from '../src/segmentation.js';
 import { planBlock } from '../src/floorplan.js';
-import { getVariant } from '../src/typologies.js';
+import { GENERIC_ID, getVariant } from '../src/typologies.js';
 import { DEFAULT_BLOCK_PLAN_CONFIG } from '../src/defaults.js';
 import { isLaubengangId } from '../src/typologies.js';
 import type { Building, DetailedDetailing, Point2, PolylineFootprint } from '../src/types.js';
@@ -244,7 +244,7 @@ describe('Tiefe je Schenkel', () => {
     expect(sy0).toBeCloseTo(vy0, 6);
     expect(sy1).toBeCloseTo(vy1, 6);
     // Fläche der Abstandsflächen-Teile = Gehrungsumriss mit der Tiefe je Seite (keine Überlappung, keine Lücke)
-    const union = polygonClipping.union(...solid.parts.map((q) => [q.quad.map((p) => [p.x, p.y] as [number, number])] as [number, number][][]));
+    const union = polygonClipping.union(...(solid.parts.map((q) => [q.quad.map((p) => [p.x, p.y] as [number, number])] as [number, number][][]) as [Parameters<typeof polygonClipping.union>[0], ...Parameters<typeof polygonClipping.union>[0][]]));
     const uArea = union.reduce((s, poly) => s + areaOf(poly[0]!) - poly.slice(1).reduce((t, h) => t + areaOf(h), 0), 0);
     expect(uArea).toBeCloseTo(mitredArea(pts, [14, 13, 12, 13], true), 3);
     // ohne Detaillierung (Volumen aus dem Footprint) dieselben Fassaden
@@ -351,7 +351,7 @@ describe('Tiefe je Schenkel', () => {
     const base = {
       centerline: bl.centerline, width: bl.widths![0]!, widths: bl.widths, typologyId: bl.typologyId, variantId: bl.variantId, units: v.units,
       numberOfFloors: bl.numberOfFloors, firstFloorHeight: 4, floorHeight: 3, floorFunctionIds: bl.floorFunctionIds, startGable: false, endGable: false,
-      blockIndex: 0, buildingId: 'b', cfg: DEFAULT_BLOCK_PLAN_CONFIG, flipped: bl.isFlipped,
+      blockIndex: 0, buildingId: 'b', cfg: DEFAULT_BLOCK_PLAN_CONFIG, flipped: bl.isFlipped ?? undefined,
     };
     const p0 = planBlock(base);
     expect(p0.cornerSig).toBeTruthy();
@@ -360,5 +360,99 @@ describe('Tiefe je Schenkel', () => {
     else expect(p1.cornerViolations).toBeGreaterThan(0);
     // ohne Ausschluss unverändert (Zwischenspeicher der Eckteilung)
     expect(planBlock(base).cornerSig).toBe(p0.cornerSig);
+  });
+});
+
+describe('Tiefe je Schenkel und Laubengang (Zusammenführung 15.11.2026)', () => {
+  const CFG = DEFAULT_BLOCK_PLAN_CONFIG;
+  const sq = [{ x: 0, y: 0 }, { x: 70, y: 0 }, { x: 70, y: 70 }, { x: 0, y: 70 }];
+
+  it('eine Tiefe als Liste: dieselbe Segmentierung wie ohne Liste (Stoß-Ecken, Galerieseite je Arm), Tiefen an allen Abschnitten', () => {
+    const plain = segmentRun(sq, true, 10, CFG, undefined, { laubengang: true })!;
+    const list = segmentRun(sq, true, 12, CFG, undefined, { laubengang: [true, true, true, true], widths: [10, 10, 10, 10] })!;
+    const strip = (x: typeof plain) => x.map((b) => ({ cl: b.centerline, t: b.typologyId, g: b.courtGallery, o: b.lgArmBOuter, s: b.startGable, e: b.endGable }));
+    expect(strip(list)).toEqual(strip(plain));
+    // Stoß-Ecken unter 11 m: nur gerade Laubengang-Abschnitte, jeder mit der Tiefe 10 m
+    expect(list.every((b) => !b.corner && isLaubengangId(b.typologyId) && b.laubengang === true)).toBe(true);
+    expect(list.every((b) => b.widths.length === b.centerline.length - 1 && b.widths.every((w) => w === 10))).toBe(true);
+  });
+
+  it('verschieden tiefe Laubengang-Seiten: kein Stoß und kein Laubengang-Eckabschnitt, Ecken Spänner bzw. generisch, Laubengang in den geraden Abschnitten', () => {
+    // unter 11 m (10/9,5 m): generische Ecken; ab 11 m (11,5/12 m): Spänner-Eckmodule
+    for (const ws of [[10, 9.5, 10, 9.5], [11.5, 12, 11.5, 12]]) {
+      const segs = segmentRun(sq, true, ws[0]!, CFG, undefined, { laubengang: true, widths: ws })!;
+      expect(segs, ws.join('/')).not.toBeNull();
+      const corners = segs.filter((b) => b.corner);
+      expect(corners).toHaveLength(4);
+      for (const c of corners) {
+        expect(isLaubengangId(c.typologyId)).toBe(false);
+        expect(c.lgArmBOuter).toBeUndefined();
+        expect([...c.widths].sort()).toEqual([...new Set(ws)].sort());
+      }
+      const straight = segs.filter((b) => !b.corner);
+      expect(straight.length).toBeGreaterThan(0);
+      expect(straight.some((b) => isLaubengangId(b.typologyId))).toBe(true);
+      for (const b of straight) {
+        expect(b.widths).toHaveLength(1);
+        expect(b.startGable || b.endGable).toBe(false);
+        if (isLaubengangId(b.typologyId)) expect(b.laubengang).toBe(true);
+      }
+    }
+  });
+
+  it('Gebäude mit verschieden tiefen Laubengang-Seiten: jeder Abschnitt hat eine Teilung, Laubengang-Abschnitte mit Galerie nach ihrer Tiefe', () => {
+    for (const [w, ws] of [[10, [10, 9.5, 10, 9.5]], [11.5, [11.5, 12, 11.5, 12]]] as const) {
+      const pts = [...sq, sq[0]!];
+      const b = create(pts, w, [...ws], true, { laubengang: [true, true, true, true] });
+      expect((b.footprint as PolylineFootprint).widths).toEqual([...ws]);
+      let lg = 0;
+      for (const bl of blocksOf(b)) {
+        // unter 11 m sind die Ecken generisch (freie Suche, keine Teilung der Engine), alle übrigen Abschnitte haben eine
+        if (bl.typologyId !== GENERIC_ID) expect(bl.teilung, `${w}: ${bl.typologyId}`).toBeTruthy();
+        if (bl.teilung?.access !== 'laubengang') continue;
+        lg++;
+        expect(bl.centerline).toHaveLength(2);
+        const d = bl.widths?.[0] ?? w;
+        // Galerie an der Fassade des eigenen Abschnitts (Tiefe d): ein Galeriepunkt liegt d/2 von der Mittellinie
+        const [a, c] = bl.centerline as [Point2, Point2];
+        const len = Math.hypot(c.x - a.x, c.y - a.y);
+        const nrm = { x: -(c.y - a.y) / len, y: (c.x - a.x) / len };
+        const off = bl.teilung.galleries![0]!.rect.map((q) => Math.abs((q.x - a.x) * nrm.x + (q.y - a.y) * nrm.y));
+        expect(Math.max(...off)).toBeCloseTo(d / 2 - CFG.outerWallThickness, 6);
+        // Rückfallebene in der Kette: die Galerie ohne Kerne und Felder (Regel LG-6; ohne grüne Teilung als erste Stufe)
+        const chain = [];
+        for (let t: typeof bl.teilung | undefined = bl.teilung; t; t = t.alt) chain.push(t);
+        expect(chain.some((t) => t.fields.length === 0 && t.cores.length === 0)).toBe(true);
+        expect(chain.some((t) => t.fields.length > 0)).toBe(true);
+      }
+      expect(lg, String(w)).toBeGreaterThan(0);
+      expectCleanOutline(b, pts, [...ws], true);
+    }
+  });
+
+  it('Laubengang-Eckabschnitt mit verschieden tiefen Armen (z. B. von Hand): Galerie, Kern und Ampel je Arm nach dessen Tiefe', () => {
+    const cl = [{ x: 0, y: 30 }, { x: 0, y: 0 }, { x: 30, y: 0 }];
+    const base = {
+      centerline: cl, width: 10.5, typologyId: 'LG5_corner', variantId: '8', units: ['Studio', '1-bed', '2-bed', '1-bed', 'Studio'] as never, numberOfFloors: 5,
+      firstFloorHeight: 4, floorHeight: 3, floorFunctionIds: ['commercial', 'apartments', 'apartments', 'apartments', 'apartments'],
+      startGable: false, endGable: false, blockIndex: 0, buildingId: 'b', cfg: CFG,
+    };
+    const same = planBlock(base).teilung!;
+    const two = planBlock({ ...base, widths: [10.5, 9.5] }).teilung!;
+    expect(two.access).toBe('laubengang');
+    expect(two.galleries).toHaveLength(2);
+    expect(two.cores).toHaveLength(2);
+    expect(two.fields.length).toBe(same.fields.length);
+    // zweiter Arm (y = 0): Hofseite bei y > 0, Galerie bis an seine eigene Innenkante (9,5 / 2 − Außenwand)
+    const t = CFG.outerWallThickness;
+    const gB = two.galleries![1]!.rect.map((q) => q.y);
+    expect(Math.max(...gB)).toBeCloseTo(9.5 / 2 - t, 6);
+    expect(Math.max(...same.galleries![1]!.rect.map((q) => q.y))).toBeCloseTo(10.5 / 2 - t, 6);
+    // erster Arm (x = 0) unverändert an seiner Innenkante
+    expect(Math.max(...two.galleries![0]!.rect.map((q) => q.x))).toBeCloseTo(10.5 / 2 - t, 6);
+    // Ampel je Feld gemessen (Galerie-Messung), Feldtiefe im zweiten Arm nach dessen Tiefe
+    for (const f of two.fields) expect(f.fit?.kind).toBe('gallery');
+    const depths = new Set(two.fields.map((f) => (f.fit as { depthM?: number }).depthM));
+    expect(depths.size).toBe(2);
   });
 });

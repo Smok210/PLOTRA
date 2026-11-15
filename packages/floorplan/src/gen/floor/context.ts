@@ -339,8 +339,14 @@ export function buildSlotContexts(part: SlotPartition, sk: Skeleton, sp: ShaftPl
         labels.push({ id: makeId('lbl', 'SHAFT', n++), kind: 'SHAFT', side: null, interval: { lo: li.x0, hi: li.x1 }, rect: { ...li } });
       }
     }
-    // best facade (argmax weight · sunHours, A-10 tie-break W before E, then length), never the gallery side
-    const facs = labels.filter((l) => l.kind === 'FACADE' && !(l.tags ?? []).includes('gallery'));
+    // best facade (argmax weight · sunHours, A-10 tie-break W before E, then length), never the gallery side. Laubengang
+    // (Prüfung 15.11.2026, Blockrand 80 × 60 m bei 11,5 m): auch nie eine Brandwand (Tag noWindows) – am Nordflügel hat der Garten
+    // 0 Sonnenstunden, die fensterlose Stirnwand am Stoß zum Nachbarabschnitt wurde Tagseite der Endwohnung, der Rahmen drehte, die
+    // Laubengangmuster (Eingang im Norden des Rahmens) fielen aus und die Suche legte das Schlafen an Galerie und Brandwand.
+    // Nur am Laubengang: bei Spännern trägt die Brandwand als Tagseite die Rahmenwahl einiger Eckwohnungen (Eck-Matrix 84°, 13 m:
+    // ohne sie kein Plan) – dort bleibt es beim Bisherigen.
+    const blindDay = (l: BoundaryLabel): boolean => galleryFacadeSide !== undefined && (l.tags ?? []).includes('noWindows');
+    const facs = labels.filter((l) => l.kind === 'FACADE' && !(l.tags ?? []).includes('gallery') && !blindDay(l));
     const val = (l: BoundaryLabel) => (l.weight ?? 0) * (l.sunHours ?? 0);
     const tieRank = (l: BoundaryLabel) => (l.sector === 'W' || l.sector === 'SW' ? 0 : 1);
     const lenOf = (l: BoundaryLabel) => l.interval.hi - l.interval.lo;

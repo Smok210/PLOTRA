@@ -41,6 +41,18 @@ export interface FloorplanModule {
   IDENTITY_FRAME: unknown;
 }
 
+/**
+ * Längste Kette von Ersatzteilungen (Teilung.alt → alt.alt …), die der Dienst je Block nacheinander rechnet, bevor an den Ecken geteilt
+ * wird: 4 = Laubengang-Ecke mit drei Ersatzteilungen und der Galerie ohne Kerne und Felder (Regel LG-6a, engine building.ts
+ * LG_CORNER_ALTS); die Kette der Tiefe je Schenkel hat höchstens drei (engine MAX_ALT_CHAIN)
+ */
+const MAX_ALT = 4;
+
+/** Plan mit mindestens einer regelkonformen Variante (ältere DTOs ohne Feld `conform` gelten als regelkonform) */
+function conformPlan(p: FloorplanDTO | undefined): boolean {
+  return !!p?.variants.some((v) => v.conform !== false);
+}
+
 let override: FloorplanModule | null | undefined;
 let cached: FloorplanModule | null = null;
 let lastError: string | null = null;
@@ -84,7 +96,8 @@ export interface BlockJob {
   settings?: Record<string, unknown>;
   /** Rückfall bereits versucht */
   retried?: boolean;
-  /** Anzahl der schon versuchten Ersatzteilungen (Teilung.alt, dessen alt …; höchstens MAX_ALT) */
+  /** Anzahl der schon versuchten Ersatzteilungen (Teilung.alt, dessen alt …; höchstens MAX_ALT; Laubengang: andere Wohnungsfolge,
+   * dann dieselbe Galerie ohne Kerne und Felder für die freie Suche) */
   altTried?: number;
   /** Geometrie mit der gewählten Teilung (vor den Ersatzteilungen) – für den Lauf ohne Reserve der schiefen Ecke */
   geom0?: FloorplanBlockGeometry;
@@ -92,8 +105,12 @@ export interface BlockJob {
   reserved?: boolean;
   /** Lauf ohne diese Reserve schon versucht */
   noReserveTried?: boolean;
-  /** bester bisheriger Plan der Kette (kleinster Erschließungsanteil), solange weitere Ersatzteilungen gerechnet werden */
-  best?: { plan: FloorplanDTO; share: number; split?: boolean; status: BlockStatus };
+  /**
+   * bester bisheriger Plan der Kette, solange weitere Ersatzteilungen gerechnet werden: ein regelkonformer vor einem nicht
+   * regelkonformen; unter regelkonformen der mit dem kleinsten Erschließungsanteil, unter nicht regelkonformen der erste (er passt zur
+   * Teilung, die 3D und Kennzahlen zeigen)
+   */
+  best?: { plan: FloorplanDTO; share: number; conform: boolean; split?: boolean; status: BlockStatus };
   /** schiefe Ecke mit Lärmseite (UMW-L*): ohne Grundriss noch einmal ohne Lärmangaben rechnen (skewNoise false) */
   quietRetry?: boolean;
   /** Rückfall ohne Lärmangaben für die aktuelle Teilung schon versucht */
@@ -161,8 +178,6 @@ export interface FloorplanServiceDeps {
 }
 
 const KEEP_FINISHED_MS = 60 * 60 * 1000;
-/** höchstens so viele Ersatzteilungen (Kette Teilung.alt → alt.alt …) je Block, bevor an den Ecken geteilt wird */
-const MAX_ALT = 3;
 /**
  * Erschließungsanteil (Diele + Flur ≤ ~15 % der Wohnfläche, Qualitätsmaß des Nutzers), ab dem der Server nach einem gelieferten Plan
  * die übrigen Ersatzteilungen der Kette ebenfalls rechnet und den kompaktesten nimmt (wie CIRCULATION_SHARE_LIMIT in @plotra/floorplan)
@@ -308,8 +323,11 @@ export class FloorplanService {
    * Rückfallkette nach einem fertig zusammengesetzten Plan (finishBlock). Reihenfolge:
    * 0. ohne Plan, schiefe Ecke mit Lärmseite (Regelwerk Umweltfaktoren, `quietRetry`): dieselbe Teilung ohne Lärmangaben
    *    (skewNoise false) – wie vor dem Regelwerk; je Teilung einmal (quietTried wird bei der nächsten Ersatzteilung zurückgesetzt);
-   * 1. Ersatzteilungen der Engine (Teilung.alt → alt.alt …, höchstens MAX_ALT), wenn der Plan keine Variante hat oder seine
-   *    Erschließung über CIRCULATION_LIMIT liegt – von den gelieferten Plänen gilt am Ende der mit dem kleinsten Anteil;
+   * 1. Ersatzteilungen der Engine (Teilung.alt → alt.alt …, höchstens MAX_ALT), solange kein Plan der Kette regelkonform ist
+   *    (keine Variante oder keine regelkonforme, Zweig Laubengang) oder seine Erschließung über CIRCULATION_LIMIT liegt (Zweig Tiefe
+   *    je Schenkel). Laubengang: andere Wohnungsfolge an derselben Galerie, zuletzt dieselbe Galerie ohne Kerne und Felder (freie
+   *    Suche an der Galerieseite, Regel LG-6). Von den gelieferten Plänen gilt am Ende ein regelkonformer mit dem kleinsten Anteil,
+   *    ohne regelkonformen der erste mit Varianten (gleiche Erschließung wie die Teilung in 3D);
    * 2. ohne Plan (nicht nach SKEW-UNSAFE): die gewählte Teilung ohne Reserve der spitzen schiefen Ecke (die Regelprüfung nach dem
    *    Zurückdrehen bleibt);
    * 3. ohne Plan: an den Ecken in gerade Arme teilen (nicht bei SKEW-UNSAFE, Nutzervorgabe).
@@ -319,7 +337,9 @@ export class FloorplanService {
     const has = !!b.plan?.variants.length;
     if (has) {
       const share = mod.planCirculationShare?.(b.plan!) ?? 0;
-      if (!b.best || share < b.best.share - 1e-9) b.best = { plan: b.plan!, share, ...(b.split ? { split: true } : {}), status: b.status };
+      const conform = conformPlan(b.plan);
+      const better = !b.best || (conform && !b.best.conform) || (conform && b.best.conform && share < b.best.share - 1e-9);
+      if (better) b.best = { plan: b.plan!, share, conform, ...(b.split ? { split: true } : {}), status: b.status };
     }
     const restart = (geom: FloorplanBlockGeometry, s: Record<string, unknown>): boolean => {
       b.status = 'pending';
@@ -332,7 +352,7 @@ export class FloorplanService {
       if (restart(b.geom!, { ...settings, skewNoise: false })) return true;
     }
     const alt = (b.geom?.['teilung'] as { alt?: unknown } | undefined)?.alt;
-    if ((!b.best || b.best.share > CIRCULATION_LIMIT) && alt && (b.altTried ?? 0) < MAX_ALT) {
+    if ((!b.best || !b.best.conform || b.best.share > CIRCULATION_LIMIT) && alt && (b.altTried ?? 0) < MAX_ALT) {
       b.altTried = (b.altTried ?? 0) + 1;
       b.quietTried = false;
       if (restart({ ...b.geom!, teilung: alt }, settings)) return true;
@@ -482,7 +502,8 @@ export class FloorplanService {
         }
         this.finishBlock(mod, b, job.buildingId, fresh ? 'done' : 'cached');
         if (fresh) computed++;
-        // Rückfallkette: ohne Lärmangaben, Ersatzteilungen, ohne Reserve der schiefen Ecke, Ecken teilen Lärmseite, Ecken teilen (siehe nextStage)
+        // Rückfallkette: ohne Lärmangaben, Ersatzteilungen (auch bei nicht regelkonformen Plänen), ohne Reserve der schiefen Ecke,
+        // Ecken teilen (siehe nextStage)
         if (this.nextStage(mod, b, b.settings ?? {})) retry.push(b);
       } catch (err) {
         if ((job.status as JobStatus) === 'cancelled') {
