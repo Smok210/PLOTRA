@@ -39,7 +39,7 @@ export const ENVIRONMENT_RULES: readonly EnvironmentRule[] = Object.freeze([
     regel_de: 'Schlafen und Zimmer (Kinderzimmer) liegen an der lärmabgewandten Fassade, wenn die Wohnung eine ruhige Fassade hat. Ein Schlafraum nur an lärmbelasteten Fassaden (mäßig, laut oder sehr laut – dieselbe Schwelle wie die Tagseite nach UMW-L2), während an der ruhigen Fassade ein Wohn- oder Kochraum liegt, ist eine Abweichung (direkter Tausch möglich); liegen dort nur Neben- oder Nassräume, ist es ein Hinweis.',
     begruendung_de: 'Nachtschlaf ist die lärmempfindlichste Nutzung; der passive Schallschutz der Außenbauteile wirkt nur bei geschlossenem Fenster. Eine lärmabgewandte Seite erlaubt Lüften bei offenem Fenster.',
     quellen: ['DIN 4109-1:2018-01, 7.1 (Gl. 6, Tab. 7)', 'DIN 4109-2:2018-01, 4.4.5 (Nachtschlaf: Nachtpegel + 3 dB(A) + 10 dB)', 'TA Lärm 6.1 (Nachtwerte 15 dB(A) unter den Tagwerten)', 'Nutzer 14.11.2026 (Blockrand: Schlafräume an den straßenabgewandten Seiten)'],
-    wirkung_de: 'gen/unit/noise.ts noiseCost: Kosten je Schlafraum an lauter Fassade, Stärke je Lärmstufe, in der Zonen-Suche (zones.ts) doppelt bei ruhiger Fassade in der Wohnung, in der Musterableitung (engine/roomCost.ts) einfach – die Handmuster legen Tag- und Nachtseite fest, die Verdopplung verschob dort nur die Rangfolge der Spiegelvarianten (Leipziger 1, B1: schlechterer Grundriss bei gleicher Lärmlage); engine/design.ts dropFlagged: ein Grundriss mit Bad abseits des Schachts bleibt vor D5 „Bad am Schacht“, wenn er mindestens 1,0 Schlafraumlärm spart und das Bad in Schachtreichweite liegt (kein eigener Schacht); Bericht checks/environment.ts, Score-Abzug Gruppe Licht/Ruhe (score.ts DESIGN_PENALTY). Liegen an der ruhigen Fassade nur Neben- oder Nassräume (Bad, WC, HWR, Abstell, Diele, Flur), meldet der Bericht nur einen Hinweis ohne Score-Abzug: die Lage folgt Schacht und Erschließung (z. B. Leipziger 1, Mittelblöcke, Wohnung hinter dem Podest: auch mit 20-facher Lärmgewichtung findet die Zonen-Suche keinen Grundriss mit beiden Schlafräumen am Hof).',
+    wirkung_de: 'gen/unit/noise.ts noiseCost: Kosten je Schlafraum an lauter Fassade, Stärke je Lärmstufe (mit ruhiger Fassade in der Wohnung zählt mäßig wie laut, dieselbe Schwelle wie der Bericht, noiseStrength), in der Zonen-Suche (zones.ts) doppelt bei ruhiger Fassade in der Wohnung, in der Musterableitung (engine/roomCost.ts) einfach – die Handmuster legen Tag- und Nachtseite fest, die Verdopplung verschob dort nur die Rangfolge der Spiegelvarianten (Leipziger 1, B1: schlechterer Grundriss bei gleicher Lärmlage); engine/design.ts dropFlagged: ein Grundriss mit Bad abseits des Schachts bleibt vor D5 „Bad am Schacht“, wenn er mindestens 1,0 Schlafraumlärm spart und das Bad in Schachtreichweite liegt (kein eigener Schacht); Bericht checks/environment.ts, Score-Abzug Gruppe Licht/Ruhe (score.ts DESIGN_PENALTY). Liegen an der ruhigen Fassade nur Neben- oder Nassräume (Bad, WC, HWR, Abstell, Diele, Flur), meldet der Bericht nur einen Hinweis ohne Score-Abzug: die Lage folgt Schacht und Erschließung (z. B. Leipziger 1, Mittelblöcke, Wohnung hinter dem Podest: auch mit 20-facher Lärmgewichtung findet die Zonen-Suche keinen Grundriss mit beiden Schlafräumen am Hof).',
     pruefung: 'bericht',
   },
   {
@@ -181,7 +181,8 @@ export function noiseTags(c: NoiseClass): FacadeTag[] {
 
 /**
  * UMW-L1, Kosten eines Schlafraums an einer lauten Fassade (Ableitungskosten). Basis laut: Schlafen 0,8, Zimmer 0,4
- * (Nutzer 14.11.2026, vorher 0,15). Stärke je Stufe: mäßig × 0,5, laut × 1, sehr laut × 1,75.
+ * (Nutzer 14.11.2026, vorher 0,15). Stärke je Stufe: mäßig × 0,5, laut × 1, sehr laut × 1,75; mit ruhiger Fassade in der
+ * Wohnung mäßig wie laut (noiseStrength).
  * Hat die Wohnung eine ruhige Fassade (lärmabgewandte Seite), verdoppelt sich die Kostenstufe in der Zonen-Suche: dann
  * ist die Lage am Lärm vermeidbar (Leipziger 1, 14.11.2026: mit 0,8 + 0,4 wog ein Schlafraum neben dem Schacht schwerer
  * als beide Schlafräume zur Straße). Die Musterableitung rechnet einfach (gen/unit/noise.ts patternSleepNoiseCost):
@@ -191,10 +192,23 @@ export const NOISE_SLEEP_COST = Object.freeze({ SCHLAFEN: 0.8, ZIMMER: 0.4 });
 export const NOISE_STRENGTH: Readonly<Record<NoiseClass, number>> = Object.freeze({ quiet: 0, moderate: 0.5, loud: 1, very_loud: 1.75 });
 export const QUIET_SIDE_FACTOR = 2;
 
+/**
+ * Stärke einer Lärmstufe für UMW-L1. Hat die Wohnung eine ruhige Fassade, zählt jede lärmbelastete Stufe (ab mäßig,
+ * isNoisy) mindestens wie laut: der Bericht meldet dann jeden Schlafraum nur am Lärm als Abweichung, gleich welche
+ * Stufe – der Generator muss dieselbe Lage vermeiden (Prüfung 15.11.2026, Leipziger 1 mit streetNoise = mäßig: B2
+ * wählte mit halbem Gewicht den Grundriss mit 2 UMW-L1-Abweichungen, die die Standardeinstellung nicht hat). Ohne
+ * ruhige Fassade bleibt die Abstufung (die Nachtseite meidet die lautere Fassade, UMW-L2).
+ */
+export function noiseStrength(cls: NoiseClass, quietSide: boolean): number {
+  const s = NOISE_STRENGTH[cls];
+  return quietSide && isNoisy(cls) ? Math.max(s, NOISE_STRENGTH.loud) : s;
+}
+
+/** Kosten in der Zonen-Suche: Stärke nach noiseStrength, bei ruhiger Fassade × QUIET_SIDE_FACTOR. */
 export function noiseCost(type: RoomType, cls: NoiseClass | null, quietSide: boolean): number {
   if (!cls) return 0;
   const base = type === 'SCHLAFEN' ? NOISE_SLEEP_COST.SCHLAFEN : NOISE_SLEEP_COST.ZIMMER;
-  return base * NOISE_STRENGTH[cls] * (quietSide ? QUIET_SIDE_FACTOR : 1);
+  return base * noiseStrength(cls, quietSide) * (quietSide ? QUIET_SIDE_FACTOR : 1);
 }
 
 /**

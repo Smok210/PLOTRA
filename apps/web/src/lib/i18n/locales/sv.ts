@@ -1416,7 +1416,7 @@ const dict: Record<string, string> = {
   "That parcel does not adjoin – started a new selection.": "Fastigheten angränsar inte – ett nytt urval påbörjades.",
   "The assistant could not answer. Please try again.": "Assistenten kunde inte svara. Försök igen.",
   "The assistant sent no answer": "Assistenten skickade inget svar",
-  "The building has changed – calculate the floor plans again.": "Byggnaden har ändrats – beräkna planritningarna igen.",
+  "The building or the settings have changed – calculate the floor plans again.": "Byggnaden eller inställningarna har ändrats – beräkna planritningarna igen.",
   "The building is too short for a block plan.": "Byggnaden är för kort för en kvartersplan.",
   "The building was closed into a ring.": "Byggnaden stängdes till en ring.",
   "The Claude API key is invalid or not authorised.": "Claude-API-nyckeln är ogiltig eller saknar behörighet.",

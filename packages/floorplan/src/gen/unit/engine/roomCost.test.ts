@@ -50,5 +50,8 @@ describe('UMW-L1 in der Musterableitung (roomEval)', () => {
     expect(sleepNoiseCost('SCHLAFEN', ['loud'], true)).toBe(noiseCost('SCHLAFEN', 'loud', true));
     expect(patternSleepNoiseCost('SCHLAFEN', ['quiet', 'loud'])).toBe(noiseCost('SCHLAFEN', 'loud', false));
     expect(patternSleepNoiseCost('ZIMMER', ['very_loud'])).toBe(noiseCost('ZIMMER', 'very_loud', false));
+    // mit ruhiger Fassade: mäßig wie laut, aber ohne Verdopplung
+    expect(patternSleepNoiseCost('SCHLAFEN', ['moderate'], true)).toBe(noiseCost('SCHLAFEN', 'loud', false));
+    expect(patternSleepNoiseCost('SCHLAFEN', ['moderate'], false)).toBe(noiseCost('SCHLAFEN', 'moderate', false));
   });
 });

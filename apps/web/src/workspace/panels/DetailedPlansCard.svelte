@@ -174,7 +174,7 @@
   {/if}
 
   {#if stale}
-    <p class="warn"><Icon name="alert" size={13} />{t('The building has changed – calculate the floor plans again.')}</p>
+    <p class="warn"><Icon name="alert" size={13} />{t('The building or the settings have changed – calculate the floor plans again.')}</p>
   {/if}
 
   {#if blocks.length}

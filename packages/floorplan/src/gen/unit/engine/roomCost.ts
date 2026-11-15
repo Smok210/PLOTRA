@@ -284,7 +284,7 @@ export function roomEval(type: RoomType, r: Rect, f: FCtx, params: UnitParams, o
     // Lärmseite (UMW-L1, Nutzer 14.11.2026): Stufe der lautesten berührten Fassade, in einfacher Stärke (die
     // Verdopplung bei ruhiger Fassade gilt nur in der Zonen-Suche, siehe noise.ts patternSleepNoiseCost)
     const quietSide = f.facades.some((l) => !l.gallery && l.noise === 'quiet');
-    const nc = patternSleepNoiseCost(type, f.facades.filter((l) => contactLen(r, l) > 0).map((l) => l.noise));
+    const nc = patternSleepNoiseCost(type, f.facades.filter((l) => contactLen(r, l) > 0).map((l) => l.noise), quietSide);
     // mit ruhiger Fassade eigener Term (NOISE_QUIET_TERM): er wiegt in dropFlagged gegen „Bad am Schacht“
     if (quietSide && nc > 0) terms[NOISE_QUIET_TERM] = nc;
     else ac += nc;

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { RULE_METAS } from './catalog';
 import { CHECKS } from './checks';
 import {
-  ENVIRONMENT_RULES, LPB_LA_DB, QUIET_SIDE_FACTOR, facesWind, laOfLevel, lpbOfDbA, noiseClassOf, noiseClassOfLevel, noiseCost, noiseTags, requiredRwGes,
+  ENVIRONMENT_RULES, LPB_LA_DB, QUIET_SIDE_FACTOR, facesWind, laOfLevel, lpbOfDbA, noiseClassOf, noiseClassOfLevel, noiseCost, noiseStrength, noiseTags, requiredRwGes,
 } from './environment';
 import { NOISE_SLEEP_COST } from './environment';
 
@@ -48,6 +48,14 @@ describe('Regelwerk Umweltfaktoren', () => {
     expect(noiseCost('SCHLAFEN', 'very_loud', false)).toBeGreaterThan(noiseCost('SCHLAFEN', 'loud', false));
     expect(noiseCost('SCHLAFEN', 'quiet', true)).toBe(0);
     expect(noiseCost('SCHLAFEN', null, true)).toBe(0);
+  });
+
+  it('UMW-L1: mit ruhiger Fassade zählt mäßig wie laut (gleiche Schwelle wie der Bericht)', () => {
+    expect(noiseStrength('moderate', true)).toBe(noiseStrength('loud', true));
+    expect(noiseCost('SCHLAFEN', 'moderate', true)).toBe(noiseCost('SCHLAFEN', 'loud', true));
+    expect(noiseStrength('very_loud', true)).toBeGreaterThan(noiseStrength('loud', true));
+    expect(noiseStrength('moderate', false)).toBeLessThan(noiseStrength('loud', false));
+    expect(noiseStrength('quiet', true)).toBe(0);
   });
 
   it('R′w,ges = La − 30 dB, mindestens 30 dB, über 50 dB bzw. La > 80 örtlich', () => {

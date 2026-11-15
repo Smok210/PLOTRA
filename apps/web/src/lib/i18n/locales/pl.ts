@@ -1416,7 +1416,7 @@ const dict: Record<string, string> = {
   "That parcel does not adjoin – started a new selection.": "Ta działka nie sąsiaduje – rozpoczęto nowy wybór.",
   "The assistant could not answer. Please try again.": "Asystent nie mógł odpowiedzieć. Spróbuj ponownie.",
   "The assistant sent no answer": "Asystent nie wysłał odpowiedzi",
-  "The building has changed – calculate the floor plans again.": "Budynek się zmienił – oblicz rzuty ponownie.",
+  "The building or the settings have changed – calculate the floor plans again.": "Budynek lub ustawienia się zmieniły – oblicz rzuty ponownie.",
   "The building is too short for a block plan.": "Budynek jest zbyt krótki dla rzutu blokowego.",
   "The building was closed into a ring.": "Budynek został zamknięty w pierścień.",
   "The Claude API key is invalid or not authorised.": "Klucz API Claude jest nieprawidłowy lub nieuprawniony.",

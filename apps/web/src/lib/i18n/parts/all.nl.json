@@ -1139,7 +1139,7 @@
   "That parcel does not adjoin – started a new selection.": "Dat perceel grenst er niet aan – nieuwe selectie gestart.",
   "The assistant could not answer. Please try again.": "De assistent kon niet antwoorden. Probeer het opnieuw.",
   "The assistant sent no answer": "De assistent heeft geen antwoord verzonden",
-  "The building has changed – calculate the floor plans again.": "Het gebouw is gewijzigd – bereken de plattegronden opnieuw.",
+  "The building or the settings have changed – calculate the floor plans again.": "Het gebouw of de instellingen zijn gewijzigd – bereken de plattegronden opnieuw.",
   "The building is too short for a block plan.": "Het gebouw is te kort voor een blokplan.",
   "The building was closed into a ring.": "Het gebouw is tot een ring gesloten.",
   "The Claude API key is invalid or not authorised.": "De Claude-API-sleutel is ongeldig of niet gemachtigd.",

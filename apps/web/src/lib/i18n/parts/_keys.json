@@ -1415,7 +1415,7 @@
  "That parcel does not adjoin – started a new selection.",
  "The assistant could not answer. Please try again.",
  "The assistant sent no answer",
- "The building has changed – calculate the floor plans again.",
+ "The building or the settings have changed – calculate the floor plans again.",
  "The building is too short for a block plan.",
  "The building was closed into a ring.",
  "The Claude API key is invalid or not authorised.",

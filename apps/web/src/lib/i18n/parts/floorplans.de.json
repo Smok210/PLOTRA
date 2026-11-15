@@ -9,7 +9,7 @@
   "Calculate floor plans": "Grundrisse berechnen",
   "2 credits per building · unchanged sections come from the cache for free": "2 Credits je Gebäude · unveränderte Abschnitte kostenlos aus dem Speicher",
   "Available from the Pro plan": "Verfügbar ab dem Pro-Tarif",
-  "The building has changed – calculate the floor plans again.": "Der Baukörper wurde geändert – Grundrisse bitte neu berechnen.",
+  "The building or the settings have changed – calculate the floor plans again.": "Baukörper oder Einstellungen wurden geändert – Grundrisse bitte neu berechnen.",
   "living area": "Wohnfläche",
   "{n} hard findings": "{n} harte Befunde",
   "law checks passed": "Rechtsprüfung bestanden",

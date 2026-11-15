@@ -94,8 +94,35 @@ Diagnose: `DIAG=1 [DIAG_ONLY=…] npx vitest run test/smoke/diag-winkel.test.ts`
 - Projekteinstellung Straßenlärm: `ProjectSettings.streetNoise` (Stufe ruhig/mäßig/laut/sehr laut) gilt für Längsseiten
   mit Tag `street` ohne eigene `sideNoise`-Angabe. Die App (Karte „Detaillierte Grundrisse“) sendet `streetNoise` und
   `windFromDeg` an `POST /api/compute/floor-plans`, nur wenn gesetzt (ohne Angabe bleibt der Cache-Schlüssel gleich).
-- UMW-L1/UMW-L3 werten im Bericht ab Stufe mäßig (dieselbe Schwelle wie die Tagseite nach UMW-L2).
-- Offen: Lärmkarten-Werte je Fassade (`sideNoise`) erfasst die App noch nicht; Host und API nehmen sie an.
+- UMW-L1/UMW-L3 werten im Bericht ab Stufe mäßig (dieselbe Schwelle wie die Tagseite nach UMW-L2). Der Generator nutzt
+  dieselbe Schwelle: hat die Wohnung eine ruhige Fassade, zählt „mäßig“ in Zonen-Suche und Musterableitung wie „laut“
+  (`noiseStrength`); die Abstufung mäßig < laut < sehr laut wirkt nur ohne ruhige Fassade. Leipziger 1 mit
+  `streetNoise = moderate` liefert damit denselben Grundriss wie die Standardeinstellung (0 UMW-L1-Abweichungen,
+  SCHLAFEN 15/22 und ZIMMER 4/16 zum Hof; vorher B2 mit 2 Abweichungen, 14/22 und 3/16).
+- App: Ein Ergebnis gilt als veraltet, sobald sich Baukörper, Lärmkarten-Werte am Gebäude (`sideNoise`), Bundesland,
+  Straßenlärm oder Windrichtung ändern (`planSignature`).
+
+Grenzen (begründet offen, Prüfung 15.11.2026):
+- Lärmkarten-Werte je Fassade (`sideNoise`) erfasst die App nicht selbst. Host und API nehmen sie am Gebäude an und die
+  App rechnet sie in die Signatur ein. Eine Eingabe je Fassade braucht eine Fassadenwahl in der Karte und den Import
+  einer Lärmkarte (Pegel/LPB je Kante). Ein Auswahlfeld je Block und Seite (rechts/links/Anfang/Ende der Mittellinie)
+  wäre für Nutzer nicht zuordenbar. Bis dahin gilt die Projekteinstellung Straßenlärm.
+- Wirkung in Leipziger 1: 7 von 22 SCHLAFEN und 12 von 16 ZIMMER liegen zur Straße, auch mit „sehr laut“. Sie liegen in
+  Wohnungen hinter dem Podest der Mittelblöcke und in 3-/4-Zi-Wohnungen, deren Hofseite Schacht, Bad und Diele aufnimmt.
+  Dort meldet der Bericht nur einen Hinweis (UMW-L1 info, an der ruhigen Fassade liegen nur Neben-/Nassräume). Auch mit
+  20-facher Lärmgewichtung findet die Zonen-Suche dort keinen Grundriss mit beiden Schlafräumen am Hof. Spiegelungen
+  sind schon abgedeckt: Handmuster in beiden Spiegellagen, Zonen-Suche in allen 8 Lagen. Eine Drehung der Muster würde
+  die Tagseite S (C-S9) verletzen. Mehr Schlafräume zum Hof bräuchte eine andere Lage von Schacht und Erschließung,
+  also eine Änderung im Geschossgerüst. Das gehört nicht in das Regelwerk.
+- Schiefe Ecken: In 13 von 68 schiefen Abschnitten der Eck-Matrix findet der Generator mit Lärmseite keinen Grundriss.
+  Ursache ist meist das 4-Zi-Feld 9,15 × 12,15 m, in a-O-96 der Baukörper. Dann rechnen Server und Matrix die Ecke ohne
+  Lärmangaben (`quietRetry`), damit kein Block ohne Grundriss bleibt. Für diese Ecken gilt die Lärmregel nicht. Der
+  zweite Lauf ist nur nötig, wenn der erste nichts liefert. Die Matrix nennt je Abschnitt den Grund.
+- Kleine Abstellnischen (≈ 1,2 m² in Leipziger 1, B0 2 Zi und Süd-Eckblock) und Dielen mit 15,1 bis 15,2 m² stammen aus
+  dem Muster STREIFEN_TIEF und der Wandfeinabstimmung (polish, tree.ts). Die Wandfeinabstimmung verschiebt Wände
+  unabhängig vom Mindestmaß des Musters. In B0 schneidet zusätzlich das Zurückdrehen der schiefen Ecke die Nische (roh
+  1,37 m² → 1,11 m²). Sechs Fassungen in tiefeFelder.ts haben B0 nur behoben, wenn B1 das Muster verlor oder die
+  4-Zi-Diele auf 16,9 m² wuchs. Das ist kein Umweltthema. Es gehört zum Paket Grundrissqualität (Mindestmaße in polish).
 
 ## Leistung (10.11.2026)
 
