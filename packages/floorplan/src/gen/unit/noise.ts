@@ -4,7 +4,7 @@
  * der Fassade (mäßig/laut/sehr laut) und verdoppelt sich, wenn die Wohnung eine ruhige Fassade hat.
  */
 import type { NoiseClass, RoomType } from '@/model';
-import { NOISE_RANK, NOISE_SLEEP_COST, noiseCost } from '@/rules/environment';
+import { NOISE_RANK, NOISE_SLEEP_COST, noiseCost } from '@/rules';
 
 /** Kosten bei lauter Fassade ohne ruhige Seite (Stand vor dem Regelwerk, Golden-Fälle mit Tag 'noisy'). */
 export const NOISY_SCHLAFEN = NOISE_SLEEP_COST.SCHLAFEN;

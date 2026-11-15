@@ -215,3 +215,23 @@ describe('Regelwerk Umweltfaktoren: Lärm- und Windschnittstelle', () => {
     expect(q.parts[0]!.input.environment).toBeUndefined();
   });
 });
+
+describe('Lärmkarten-Schnittstelle am Gebäude: Block.sideNoise', () => {
+  it('blocksOfBuilding übernimmt gültige Lärmwerte je Seite, verwirft ungültige; bis in environment.facadeNoise', () => {
+    const bs = blocksOfBuilding({
+      footprint: { type: 'polyline', width: 13 },
+      detailing: {
+        type: 'detailed',
+        blocks: [
+          { centerline: [{ x: 0, y: 0 }, { x: 25, y: 0 }], numberOfFloors: 5, firstFloorHeight: 4, floorHeight: 3, sideNoise: { right: { levelDbA: 68, source_de: 'Lärmkarte Straße' }, left: { lpb: 'IX', class: 'leise' }, end: { levelDbA: 'laut' } } },
+          { centerline: [{ x: 40, y: 0 }, { x: 65, y: 0 }], numberOfFloors: 5, firstFloorHeight: 4, floorHeight: 3, sideNoise: 'laut' },
+        ],
+      },
+      transformation: { rotation: 0 },
+    });
+    expect(bs[0]!.sideNoise).toEqual({ right: { levelDbA: 68, source_de: 'Lärmkarte Straße' } });
+    expect(bs[1]!.sideNoise).toBeUndefined();
+    const r = blockToGenInput(bs[0]!, { state: 'SN' });
+    expect(r.ok && r.input.environment).toEqual({ facadeNoise: [{ edgeIndex: 0, levelDbA: 68, source_de: 'Lärmkarte Straße' }] });
+  });
+});

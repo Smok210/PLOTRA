@@ -1,5 +1,5 @@
 import type { BoxSide, D4, FacadeTag, LabelKind, Mm, Mode, NoiseClass, Rect, SlotContext, SlotKind, Transform2, Typology, UnitTypeKey, Vec2 } from '@/model';
-import { noiseClassOf } from '@/rules/environment';
+import { noiseClassOf } from '@/rules';
 import { GRID_MM } from '@/model';
 import { applyD4Linear, applyD4Point, applyD4Rect, applyD4Side, composeT, d4ToOrigin, invertT, intersection, areaMm2 } from '@/geom';
 import { alignHintsOf, mapHints, type AlignHint } from './align';

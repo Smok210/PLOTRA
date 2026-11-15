@@ -17,7 +17,7 @@ import {
   localFrameOrigin, maxRectDecomposition, normalizePolygon, outwardAzimuth, polygonArea, polygonBBox, polygonEdges, rect,
   rectsToPolygons, sector8, snapPolygon, toLocal,
 } from '@/geom';
-import { facesWind, laOfLevel, noiseClassOfLevel, noiseTags } from '@/rules/environment';
+import { facesWind, laOfLevel, noiseClassOfLevel, noiseTags } from '@/rules';
 import { floorFinding } from './findings';
 import { minUnitWidth, orientationWeightOf, outerWall, sunHoursOf } from './util';
 

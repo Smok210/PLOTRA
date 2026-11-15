@@ -1,0 +1,168 @@
+/**
+ * Rückfallkette der Grundriss-Aufträge (FloorplanService.fallback) mit einem Ersatz-Generator: schiefe Ecke mit
+ * Lärmseite (Regelwerk Umweltfaktoren, quietRetry) erst mit, dann ohne Lärmangaben; danach die Ersatzteilung der
+ * Engine (teilung.alt) wieder mit und ohne Lärmangaben – im Rechenlauf und vollständig aus dem Cache.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeContext, createApp, createContext } from '../src/app.js';
+import type { Ctx } from '../src/context.js';
+import { setFloorplanOverride, type FloorplanModule } from '../src/lib/floorplans.js';
+import { DEMO_EMAIL } from '../src/seed.js';
+
+const PASSWORD = 'demo-password-123';
+
+type In = { x: number; t: string; noise: boolean };
+/** Eingaben, die eine Variante liefern (je Test gesetzt) */
+let okKeys = new Set<string>();
+/** Reihenfolge der gerechneten Eingaben */
+let calls: string[] = [];
+/** zuletzt an blockToGenInputs übergebene Einstellungen */
+let lastSettings: Record<string, unknown> = {};
+const keyOf = (i: In) => `${i.t}${i.noise ? '+L' : ''}`;
+
+type Geom = { centerline: { x: number; y: number }[]; skew?: boolean; teilung?: { id: string; alt?: { id: string } } };
+const stub: FloorplanModule = {
+  blocksOfBuilding: (b) => ((b as { detailing: { blocks: Geom[] } }).detailing.blocks ?? []).map((bl) => ({
+    centerline: bl.centerline, width: 12, numberOfFloors: 4, firstFloorHeight: 3, floorHeight: 3,
+    ...(bl.skew ? { skew: true } : {}), ...(bl.teilung ? { teilung: bl.teilung } : {}),
+  })),
+  blockToGenInputs: (g, settings) => {
+    lastSettings = settings as Record<string, unknown>;
+    const geom = g as unknown as Geom;
+    const noise = !!geom.skew && (settings as { skewNoise?: boolean }).skewNoise !== false;
+    const input: In = { x: geom.centerline[0]!.x, t: geom.teilung?.id ?? '-', noise };
+    return { ok: true, split: false, skewed: !!geom.skew, ...(noise ? { quietRetry: true } : {}), parts: [{ input, frame: { dx: input.x } }] };
+  },
+  combinePlans: (plans, c) => ({ ...plans[0]!, buildingId: c.buildingId, blockIndex: c.blockIndex, attribution: c.attribution }),
+  createServerGenerator: () => ({
+    generate: (input) => {
+      const k = keyOf(input as In);
+      calls.push(k);
+      const result = new Promise<{ variants: unknown[]; stats: { safetyBrakeHit?: boolean } }>((resolve) =>
+        setTimeout(() => resolve({ variants: okKeys.has(k) ? [{ k }] : [], stats: { safetyBrakeHit: false } }), 2));
+      return { result, onProgress: () => () => {}, cancel: () => {} };
+    },
+    dispose: () => {},
+  }),
+  resultToDTO: (r, _f, c) => ({
+    schema: 'plotra-floorplan/1', buildingId: c.buildingId, blockIndex: c.blockIndex, notice_de: r.variants.length ? null : 'kein Grundriss', attribution: c.attribution,
+    variants: (r.variants as { k: string }[]).map((v) => ({ key: v.k, aborted: false })),
+  }),
+  placeDTO: <T,>(dto: T): T => structuredClone(dto),
+  attributionText: () => null,
+  generatorVersion: () => 'test-fallback-1',
+  IDENTITY_FRAME: { dx: 0 },
+};
+
+const building = (id: string, x: number, skew: boolean, alt: boolean) => ({
+  id, type: 'building', footprint: { type: 'polyline', width: 12 },
+  detailing: { type: 'detailed', blocks: [{ centerline: [{ x, y: 0 }, { x: x + 30, y: 0 }], ...(skew ? { skew: true } : {}), teilung: { id: 'T0', ...(alt ? { alt: { id: 'T1' } } : {}) } }] },
+});
+
+let ctx: Ctx;
+let app: ReturnType<typeof createApp>;
+let filesDir: string;
+let projectId: string;
+let h: Record<string, string>;
+
+async function run(b: ReturnType<typeof building>) {
+  const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: b }).expect(202);
+  let job = r.body;
+  for (let i = 0; i < 300 && ['queued', 'running'].includes(job.status); i++) {
+    await new Promise((res) => setTimeout(res, 10));
+    job = (await request(app).get(`/api/compute/floor-plans/${r.body.id}`).set(h).expect(200)).body;
+  }
+  return { first: r.body, job };
+}
+
+beforeAll(async () => {
+  setFloorplanOverride(stub);
+  filesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'plotra-fp-fallback-'));
+  ctx = createContext({ dbPath: ':memory:', filesDir, contextDelayMs: 20, seedPassword: PASSWORD, cookieSecure: false, offlineLayers: true, anthropicApiKey: null, loginPer15Min: 1000, floorplanJobsPerHour: 1000 }, { seed: true });
+  app = createApp(ctx);
+  const userId = (ctx.db.prepare('SELECT id FROM users WHERE email = ?').get(DEMO_EMAIL) as { id: string }).id;
+  ctx.db.prepare("UPDATE users SET plan_type = 'PRO', credits_license = 500 WHERE id = ?").run(userId);
+  projectId = (ctx.db.prepare('SELECT project_id AS id FROM project_members WHERE user_id = ? LIMIT 1').get(userId) as { id: string }).id;
+  const login = await request(app).post('/api/auth/login').send({ email: DEMO_EMAIL, password: PASSWORD }).expect(200);
+  h = { Authorization: `Bearer ${login.body.accessToken as string}` };
+});
+
+afterAll(() => {
+  closeContext(ctx);
+  setFloorplanOverride(undefined);
+  fs.rmSync(filesDir, { recursive: true, force: true });
+});
+
+describe('Rückfallkette Lärmseite → Ersatzteilung', () => {
+  it('schiefe Ecke mit Lärmseite ohne Grundriss: dieselbe Teilung ohne Lärmangaben', async () => {
+    calls = [];
+    okKeys = new Set(['T0']);
+    const { job } = await run(building('q1', 0, true, true));
+    expect(calls).toEqual(['T0+L', 'T0']);
+    expect(job.status).toBe('done');
+    expect(job.blocks[0].status).toBe('done');
+    expect(job.blocks[0].plan.variants.map((v: { key: string }) => v.key)).toEqual(['T0']);
+  });
+
+  it('Reihenfolge: Teilung mit/ohne Lärm, dann Ersatzteilung mit/ohne Lärm; mit Lärm gefundene Ersatzteilung bleibt', async () => {
+    calls = [];
+    okKeys = new Set(['T1+L', 'T1']);
+    const a = await run(building('q2', 100, true, true));
+    expect(calls).toEqual(['T0+L', 'T0', 'T1+L']);
+    expect(a.job.blocks[0].plan.variants.map((v: { key: string }) => v.key)).toEqual(['T1+L']);
+    calls = [];
+    okKeys = new Set(['T1']);
+    const b = await run(building('q3', 200, true, true));
+    expect(calls).toEqual(['T0+L', 'T0', 'T1+L', 'T1']);
+    expect(b.job.blocks[0].plan.variants.map((v: { key: string }) => v.key)).toEqual(['T1']);
+  });
+
+  it('zweiter Auftrag: ganze Kette aus dem Cache, kein Rechenlauf, keine Credits', async () => {
+    calls = [];
+    const { first } = await run(building('q3', 200, true, true));
+    expect(calls).toEqual([]);
+    expect(first.status).toBe('done');
+    expect(first.cost).toBe(0);
+    expect(first.blocks[0].status).toBe('cached');
+    expect(first.blocks[0].plan.variants.map((v: { key: string }) => v.key)).toEqual(['T1']);
+  });
+
+  it('Cache nur teilweise: Kette läuft im Rechenlauf weiter', async () => {
+    // T0+L und T0 an x = 300 noch nicht gerechnet, T1 erst recht nicht
+    calls = [];
+    okKeys = new Set();
+    await run(building('q4', 300, true, false));
+    expect(calls).toEqual(['T0+L', 'T0']);
+    // gleicher Block mit Ersatzteilung: T0+L/T0 aus dem Cache, T1+L und T1 gerechnet
+    calls = [];
+    okKeys = new Set(['T1']);
+    const { first, job } = await run(building('q4', 300, true, true));
+    expect(['queued', 'running']).toContain(first.status);
+    expect(calls).toEqual(['T1+L', 'T1']);
+    expect(job.blocks[0].plan.variants.map((v: { key: string }) => v.key)).toEqual(['T1']);
+  });
+
+  it('ohne Lärmseite (gerade Ecke) kein Rückfall ohne Lärm; ohne jede Variante endet die Kette', async () => {
+    calls = [];
+    okKeys = new Set();
+    const { job } = await run(building('q5', 400, false, true));
+    expect(calls).toEqual(['T0', 'T1']);
+    expect(job.blocks[0].status).toBe('done');
+    expect(job.blocks[0].plan.variants).toEqual([]);
+  });
+});
+
+describe('Hauptwindrichtung (UMW-W1)', () => {
+  it('windFromDeg der Anfrage erreicht die Host-Einstellungen; ungültige Werte werden abgewiesen', async () => {
+    okKeys = new Set(['-']);
+    const b = { id: 'w1', type: 'building', footprint: { type: 'polyline', width: 12 }, detailing: { type: 'detailed', blocks: [{ centerline: [{ x: 500, y: 0 }, { x: 530, y: 0 }] }] } };
+    const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: b, windFromDeg: 240 }).expect(202);
+    expect(lastSettings['windFromDeg']).toBe(240);
+    for (let i = 0; i < 300 && ['queued', 'running'].includes((await request(app).get(`/api/compute/floor-plans/${r.body.id}`).set(h)).body.status); i++) await new Promise((res) => setTimeout(res, 10));
+    await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: b, windFromDeg: 400 }).expect(400);
+  });
+});

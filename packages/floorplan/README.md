@@ -81,6 +81,11 @@ Diagnose: `DIAG=1 [DIAG_ONLY=…] npx vitest run test/smoke/diag-winkel.test.ts`
   `BlockGeometry.sideNoise` (`{ right, left, start, end }`, je `{ levelDbA | lpb | class, source_de }`) setzt der
   Host `GenInput.environment.facadeNoise`; die Stufe (ruhig/mäßig/laut/sehr laut nach Lärmpegelbereich) bestimmt die
   Kosten der Schlafräume, die Tags und den Freisitz. `ProjectSettings.windFromDeg` → `environment.windFromDeg` (UMW-W1).
+  Lärmkarten-Werte kommen mit dem Gebäude: `detailing.blocks[i].sideNoise` (gleiche Form) übernimmt
+  `blocksOfBuilding` nach Prüfung der Felder; die API reicht `windFromDeg` aus `POST /api/compute/floor-plans` durch.
+- UMW-L2: eine mäßige, laute oder sehr laute Seite gegenüber einer ruhigen wird Tagseite (lauteste zuerst); UMW-L4:
+  mäßig zählt für die Kernseite wie laut. Bad abseits des Schachts zugunsten ruhiger Schlafräume (dropFlagged) nur in
+  Schachtreichweite, nie mit eigenem Schacht.
 - Leicht schiefe Ecken behalten die Lärmseite; ohne Grundriss rechnen Server und Eck-Matrix die Ecke mit
   `skewNoise: false` ohne Lärmangaben (Rückfall, `blockToGenInputs(…).quietRetry`).
 

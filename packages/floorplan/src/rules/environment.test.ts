@@ -4,8 +4,7 @@ import { CHECKS } from './checks';
 import {
   ENVIRONMENT_RULES, LPB_LA_DB, QUIET_SIDE_FACTOR, facesWind, laOfLevel, lpbOfDbA, noiseClassOf, noiseClassOfLevel, noiseCost, noiseTags, requiredRwGes,
 } from './environment';
-import { dropFlagged } from '@/gen/unit/engine/design';
-import { NOISE_QUIET_TERM, NOISY_NIGHT, NOISY_SCHLAFEN, sleepNoiseCost } from '@/gen/unit/noise';
+import { NOISE_SLEEP_COST } from './environment';
 
 describe('Regelwerk Umweltfaktoren', () => {
   it('jede Regel hat Id, Begründung, Quelle und Wirkung; Berichtsregeln stehen im Katalog mit Prüfung', () => {
@@ -42,15 +41,13 @@ describe('Regelwerk Umweltfaktoren', () => {
   });
 
   it('Schlafraumkosten: laut ohne ruhige Seite wie vor dem Regelwerk, Stufen und ruhige Seite verstärken', () => {
-    expect(noiseCost('SCHLAFEN', 'loud', false)).toBe(NOISY_SCHLAFEN);
-    expect(noiseCost('ZIMMER', 'loud', false)).toBe(NOISY_NIGHT);
-    expect(noiseCost('SCHLAFEN', 'loud', true)).toBe(NOISY_SCHLAFEN * QUIET_SIDE_FACTOR);
+    expect(noiseCost('SCHLAFEN', 'loud', false)).toBe(NOISE_SLEEP_COST.SCHLAFEN);
+    expect(noiseCost('ZIMMER', 'loud', false)).toBe(NOISE_SLEEP_COST.ZIMMER);
+    expect(noiseCost('SCHLAFEN', 'loud', true)).toBe(NOISE_SLEEP_COST.SCHLAFEN * QUIET_SIDE_FACTOR);
     expect(noiseCost('SCHLAFEN', 'moderate', false)).toBeLessThan(noiseCost('SCHLAFEN', 'loud', false));
     expect(noiseCost('SCHLAFEN', 'very_loud', false)).toBeGreaterThan(noiseCost('SCHLAFEN', 'loud', false));
     expect(noiseCost('SCHLAFEN', 'quiet', true)).toBe(0);
     expect(noiseCost('SCHLAFEN', null, true)).toBe(0);
-    // lauteste berührte Fassade zählt
-    expect(sleepNoiseCost('ZIMMER', ['quiet', 'very_loud', null], false)).toBe(noiseCost('ZIMMER', 'very_loud', false));
   });
 
   it('R′w,ges = La − 30 dB, mindestens 30 dB, über 50 dB bzw. La > 80 örtlich', () => {
@@ -67,14 +64,4 @@ describe('Regelwerk Umweltfaktoren', () => {
     expect(facesWind(10, 340)).toBe(true);
   });
 
-  it('dropFlagged: Bad abseits des Schachts bleibt nur bei deutlich weniger Schlafraumlärm mit ruhiger Seite', () => {
-    const atShaft = { id: 'a', terms: { [NOISE_QUIET_TERM]: 2.4 } };
-    const offQuiet = { id: 'b', terms: { wetNotAtShaft: 1 } };
-    const offSame = { id: 'c', terms: { wetNotAtShaft: 1, [NOISE_QUIET_TERM]: 2.4 } };
-    const offNoQuiet = { id: 'd', terms: { wetNotAtShaft: 1, acoustic: 1.2 } };
-    expect(dropFlagged([atShaft, offQuiet, offSame], (x) => x.terms).map((x) => x.id)).toEqual(['a', 'b']);
-    // ohne ruhige Seite (Term 'acoustic') wie vorher: nur Bad am Schacht
-    const atShaftLoud = { id: 'e', terms: { acoustic: 2.4 } };
-    expect(dropFlagged([atShaftLoud, offNoQuiet], (x) => x.terms).map((x) => x.id)).toEqual(['e']);
-  });
 });

@@ -14,3 +14,8 @@ export { RULE_METAS, RULE_ALIASES, rulesUsingParam } from './catalog';
 export { evaluateRules, barrierFreeUnitsRequired } from './evaluate';
 export { ASPECT_SEVERE, fundingCapFor, gebaeudeklasse, hwrWetWall, linearDeadEnd, RESCUE_FRAME_DEDUCTION_MM, unitNicheM2, flurOvershoots, unitPassageQuery } from './checks';
 export { ASSUMPTION_REF } from './paramMap';
+export {
+  ENVIRONMENT_RULES, FREISITZ_NOISE_FACTOR, FREISITZ_WIND_FACTOR, LPB_CLASS, LPB_LA_DB, NOISE_RANK, NOISE_SLEEP_COST, NOISE_STRENGTH, QUIET_SIDE_FACTOR,
+  facesWind, isLoud, laOfLevel, lpbOfDbA, noiseClassOf, noiseClassOfLevel, noiseCost, noiseTags, requiredRwGes,
+  type EnvironmentRule, type EnvironmentRuleId,
+} from './environment';

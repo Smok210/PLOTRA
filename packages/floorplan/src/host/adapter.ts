@@ -328,7 +328,11 @@ export function galleryFacadeSide(block: Pick<BlockGeometry, 'teilung'>, origin:
 /** Minimale Form eines Engine-Gebäudes (Building mit detailing 'detailed'), unabhängig vom Engine-Paket. */
 export interface EngineBuildingLike {
   footprint: { type: string; width?: number; points?: PtM[] };
-  detailing: { type: string; blocks?: { centerline: PtM[]; numberOfFloors: number; firstFloorHeight: number; floorHeight: number; typologyId?: string; teilung?: Teilung }[] };
+  /**
+   * sideNoise je Block: Lärmwerte der Fassaden (Regelwerk Umweltfaktoren), z. B. vom Server aus einer Lärmkarte gesetzt;
+   * right/left = rechts/links der Laufrichtung der Mittellinie, start/end = Stirnseiten. Ungültige Angaben entfallen.
+   */
+  detailing: { type: string; blocks?: { centerline: PtM[]; numberOfFloors: number; firstFloorHeight: number; floorHeight: number; typologyId?: string; teilung?: Teilung; sideNoise?: unknown }[] };
   transformation?: { rotation?: number };
 }
 
@@ -351,9 +355,38 @@ export function blocksOfBuilding(b: EngineBuildingLike): BlockGeometry[] {
     floorHeight: bl.floorHeight,
     partyEnds: { start: touches(ends[i]![0], i), end: touches(ends[i]![1], i) },
     ...(ring ? { sideTags: ringSideTags(ring, bl.centerline) } : {}),
+    ...sideNoiseOf(bl.sideNoise),
     buildingRotationDeg: b.transformation?.rotation ?? 0,
     ...(bl.teilung ? { teilung: bl.teilung } : {}),
   }));
+}
+
+const LPB_IDS = new Set(['I', 'II', 'III', 'IV', 'V', 'VI', 'VII']);
+const NOISE_CLASSES = new Set(['quiet', 'moderate', 'loud', 'very_loud']);
+
+/** Lärmwert einer Seite aus Gebäudedaten (unbekannte Herkunft): nur gültige Felder, sonst undefined. */
+function noiseLevelOf(v: unknown): FacadeNoiseLevel | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const o = v as Record<string, unknown>;
+  const out: FacadeNoiseLevel = {};
+  if (typeof o['levelDbA'] === 'number' && Number.isFinite(o['levelDbA']) && o['levelDbA'] >= 0 && o['levelDbA'] <= 140) out.levelDbA = o['levelDbA'];
+  if (typeof o['lpb'] === 'string' && LPB_IDS.has(o['lpb'])) out.lpb = o['lpb'] as FacadeNoiseLevel['lpb'];
+  if (typeof o['class'] === 'string' && NOISE_CLASSES.has(o['class'])) out.class = o['class'] as FacadeNoiseLevel['class'];
+  if (out.levelDbA === undefined && out.lpb === undefined && out.class === undefined) return undefined;
+  if (typeof o['source_de'] === 'string' && o['source_de'].length <= 200) out.source_de = o['source_de'];
+  return out;
+}
+
+/** BlockGeometry.sideNoise aus den Blockdaten des Gebäudes (Schnittstelle für Lärmkarten), leer ohne gültige Angabe. */
+export function sideNoiseOf(v: unknown): { sideNoise?: NonNullable<BlockGeometry['sideNoise']> } {
+  if (!v || typeof v !== 'object') return {};
+  const o = v as Record<string, unknown>;
+  const out: NonNullable<BlockGeometry['sideNoise']> = {};
+  for (const k of ['right', 'left', 'start', 'end'] as const) {
+    const n = noiseLevelOf(o[k]);
+    if (n) out[k] = n;
+  }
+  return Object.keys(out).length ? { sideNoise: out } : {};
 }
 
 /** Geschlossener Ring der Footprint-Mittellinie (Blockrand mit Innenhof), sonst null. */

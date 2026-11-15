@@ -138,7 +138,8 @@ export interface JobRequest {
   projectId: string;
   building: Record<string, unknown> & { id?: string };
   blockIndex?: number;
-  project: { state: 'SN' | 'BY'; mix?: Record<string, number>; effort?: 'fast' | 'normal' };
+  /** windFromDeg: Hauptwindrichtung (UMW-W1); Lärmwerte je Fassade kommen mit dem Gebäude (Block.sideNoise, siehe blocksOfBuilding) */
+  project: { state: 'SN' | 'BY'; mix?: Record<string, number>; effort?: 'fast' | 'normal'; windFromDeg?: number };
 }
 
 export interface FloorplanServiceDeps {
@@ -180,33 +181,18 @@ export class FloorplanService {
     const buildingId = String(req.building.id ?? '');
     const geoms = mod.blocksOfBuilding(req.building);
     const picked = req.blockIndex === undefined ? geoms.map((g, i) => [i, g] as const) : geoms[req.blockIndex] ? [[req.blockIndex, geoms[req.blockIndex]!] as const] : [];
-    const settings = { state: req.project.state, mix: req.project.mix, effort: req.project.effort ?? 'normal', nVariants: 10, safetyMs: this.ctx.cfg.floorplanSafetyMs };
+    const settings = {
+      state: req.project.state, mix: req.project.mix, effort: req.project.effort ?? 'normal', nVariants: 10, safetyMs: this.ctx.cfg.floorplanSafetyMs,
+      ...(req.project.windFromDeg !== undefined ? { windFromDeg: req.project.windFromDeg } : {}),
+    };
     const blocks: BlockJob[] = picked.map(([blockIndex, g]) => {
       const b: BlockJob = { blockIndex, status: 'pending', parts: [], geom: g, settings };
       if (!this.plan(mod, b, settings)) return b;
       if (b.parts.every((p) => p.plan)) {
         this.finishBlock(mod, b, buildingId, 'cached');
-        // Winkel ohne Variante im Cache: Rückfall sofort aus dem Cache, sonst in die Warteschlange
-        if (this.quietFallback(mod, b) && b.parts.every((p) => p.plan)) this.finishBlock(mod, b, buildingId, 'cached');
-        const alt = (b.geom?.['teilung'] as { alt?: unknown } | undefined)?.alt;
-        if (b.status !== 'pending' && !b.plan?.variants.length && alt && !b.altTried) {
-          // Ersatzteilung der Engine (schiefe Ecke mit 4-Zi-Eckmuster ohne Grundriss): die bisherige Teilung rechnen
-          b.altTried = true;
-          b.quietTried = false;
-          b.status = 'pending';
-          delete b.plan;
-          b.geom = { ...b.geom!, teilung: alt };
-          this.plan(mod, b, settings);
-          if (b.parts.every((p) => p.plan)) this.finishBlock(mod, b, buildingId, 'cached');
-          if (b.status !== 'pending' && this.quietFallback(mod, b) && b.parts.every((p) => p.plan)) this.finishBlock(mod, b, buildingId, 'cached');
-        }
-        if (b.status !== 'pending' && this.needsSplit(b)) {
-          b.retried = true;
-          b.status = 'pending';
-          delete b.plan;
-          this.plan(mod, b, { ...settings, splitCorners: 'all' });
-          if (b.parts.every((p) => p.plan)) this.finishBlock(mod, b, buildingId, 'cached');
-        }
+        // ohne Variante: Rückfallkette (fallback) sofort aus dem Cache, solange alle Teilstücke dort liegen; sonst bleibt
+        // der Block 'pending' und runJob setzt die Kette fort
+        while (this.fallback(mod, b) && b.parts.every((p) => p.plan)) this.finishBlock(mod, b, buildingId, 'cached');
       }
       return b;
     });
@@ -296,16 +282,38 @@ export class FloorplanService {
   }
 
   /**
-   * Rückfall Lärmseite (Regelwerk Umweltfaktoren): eine leicht schiefe Ecke mit Lärmangaben ohne Grundriss wird ohne
-   * Lärmangaben neu angelegt (skewNoise false) – wie vor dem Regelwerk. true = Block neu angelegt (status 'pending').
+   * Rückfallkette eines Blocks ohne Variante, ein Schritt je Aufruf (true = Block neu angelegt, status 'pending'):
+   *  1. schiefe Ecke mit Lärmseite (Regelwerk Umweltfaktoren, `quietRetry`): dieselbe Teilung ohne Lärmangaben
+   *     (skewNoise false) – wie vor dem Regelwerk;
+   *  2. Ersatzteilung der Engine (`teilung.alt`, schiefe Ecke mit 4-Zi-Eckmuster): die bisherige Teilung, wieder erst
+   *     mit, dann ohne Lärmangaben (quietTried zurückgesetzt);
+   *  3. Winkel: an den Ecken in gerade Arme teilen (splitCorners 'all').
+   * Jeder Schritt setzt seine Marke (quietTried, altTried, retried), die Kette endet also nach höchstens vier Schritten.
+   * Ist die Rückfall-Eingabe nicht unterstützt, bleibt der Block 'unsupported' (false).
    */
-  private quietFallback(mod: FloorplanModule, b: BlockJob): boolean {
-    if (b.plan?.variants.length || !b.quietRetry || b.quietTried) return false;
-    b.quietTried = true;
-    b.status = 'pending';
-    delete b.plan;
-    this.plan(mod, b, { ...(b.settings ?? {}), skewNoise: false });
-    return true;
+  private fallback(mod: FloorplanModule, b: BlockJob): boolean {
+    if (b.plan?.variants.length) return false;
+    const renew = (settings: Record<string, unknown>): boolean => {
+      b.status = 'pending';
+      delete b.plan;
+      return this.plan(mod, b, settings);
+    };
+    if (b.quietRetry && !b.quietTried) {
+      b.quietTried = true;
+      return renew({ ...(b.settings ?? {}), skewNoise: false });
+    }
+    const alt = (b.geom?.['teilung'] as { alt?: unknown } | undefined)?.alt;
+    if (alt && !b.altTried) {
+      b.altTried = true;
+      b.quietTried = false;
+      b.geom = { ...b.geom!, teilung: alt };
+      return renew(b.settings ?? {});
+    }
+    if (this.needsSplit(b)) {
+      b.retried = true;
+      return renew({ ...(b.settings ?? {}), splitCorners: 'all' });
+    }
+    return false;
   }
 
   /** Winkel (Knick in der Mittellinie) ohne Variante und ohne Rückfall-Versuch */
@@ -431,27 +439,8 @@ export class FloorplanService {
         }
         this.finishBlock(mod, b, job.buildingId, fresh ? 'done' : 'cached');
         if (fresh) computed++;
-        const alt = (b.geom?.['teilung'] as { alt?: unknown } | undefined)?.alt;
-        if (this.quietFallback(mod, b)) {
-          // schiefe Ecke mit Lärmseite ohne Grundriss: dieselbe Teilung ohne Lärmangaben
-          retry.push(b);
-        } else if (!b.plan?.variants.length && alt && !b.altTried) {
-          // Ersatzteilung der Engine (schiefe Ecke mit 4-Zi-Eckmuster ohne Grundriss): die bisherige Teilung rechnen
-          b.altTried = true;
-          b.quietTried = false;
-          b.status = 'pending';
-          delete b.plan;
-          b.geom = { ...b.geom!, teilung: alt };
-          this.plan(mod, b, b.settings ?? {});
-          retry.push(b);
-        } else if (this.needsSplit(b)) {
-          // Rückfall: Winkel ohne Variante → an den Ecken in gerade Arme teilen und erneut rechnen
-          b.retried = true;
-          b.status = 'pending';
-          delete b.plan;
-          this.plan(mod, b, { ...b.settings, splitCorners: 'all' });
-          retry.push(b);
-        }
+        // ohne Variante: nächster Schritt der Rückfallkette (Lärmseite, Ersatzteilung, Ecken teilen)
+        if (this.fallback(mod, b)) retry.push(b);
       } catch (err) {
         if ((job.status as JobStatus) === 'cancelled') {
           b.status = 'cancelled';

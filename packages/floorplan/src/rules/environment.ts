@@ -39,16 +39,16 @@ export const ENVIRONMENT_RULES: readonly EnvironmentRule[] = Object.freeze([
     regel_de: 'Schlafen und Zimmer (Kinderzimmer) liegen an der lärmabgewandten Fassade, wenn die Wohnung eine ruhige Fassade hat. Ein Schlafraum nur an der lauten Fassade, während an der ruhigen Fassade ein Wohn-, Koch- oder Nebenraum liegt, ist eine Abweichung.',
     begruendung_de: 'Nachtschlaf ist die lärmempfindlichste Nutzung; der passive Schallschutz der Außenbauteile wirkt nur bei geschlossenem Fenster. Eine lärmabgewandte Seite erlaubt Lüften bei offenem Fenster.',
     quellen: ['DIN 4109-1:2018-01, 7.1 (Gl. 6, Tab. 7)', 'DIN 4109-2:2018-01, 4.4.5 (Nachtschlaf: Nachtpegel + 3 dB(A) + 10 dB)', 'TA Lärm 6.1 (Nachtwerte 15 dB(A) unter den Tagwerten)', 'Nutzer 14.11.2026 (Blockrand: Schlafräume an den straßenabgewandten Seiten)'],
-    wirkung_de: 'gen/unit/noise.ts noiseCost: Kosten je Schlafraum an lauter Fassade, Stärke je Lärmstufe, doppelt bei ruhiger Fassade in der Wohnung (Zonen-Suche zones.ts, Musterkosten engine/roomCost.ts); Bericht checks/environment.ts, Score-Abzug Gruppe Licht/Ruhe (score.ts DESIGN_PENALTY).',
+    wirkung_de: 'gen/unit/noise.ts noiseCost: Kosten je Schlafraum an lauter Fassade, Stärke je Lärmstufe, doppelt bei ruhiger Fassade in der Wohnung (Zonen-Suche zones.ts, Musterkosten engine/roomCost.ts); engine/design.ts dropFlagged: ein Grundriss mit Bad abseits des Schachts bleibt vor D5 „Bad am Schacht“, wenn er mindestens 1,0 Schlafraumlärm spart und das Bad in Schachtreichweite liegt (kein eigener Schacht); Bericht checks/environment.ts, Score-Abzug Gruppe Licht/Ruhe (score.ts DESIGN_PENALTY). Geometrisch zwingende Abweichungen bleiben als Warnung im Bericht (z. B. Leipziger 1, Mittelblöcke: Hoffront 6,0 m hinter dem Podest, Schlafen ≥ 14 m² und Zimmer ≥ 10 m² bei 4,05 m lichter Tiefe brauchen mit Wänden 6,5 m Front).',
     pruefung: 'bericht',
   },
   {
     id: 'UMW-L2', thema: 'Lärm',
     title_de: 'Wohnräume dürfen zur lauten Seite',
-    regel_de: 'Liegt eine Seite laut und eine andere ruhig, ist die laute Seite die Tagseite: Wohnen, Wohnküche und Essen gehen dorthin, die ruhige Seite wird Nachtseite – vor der Besonnung.',
+    regel_de: 'Liegt eine Seite am Lärm (mäßig, laut oder sehr laut) und eine andere ruhig, ist die lauteste Seite die Tagseite: Wohnen, Wohnküche und Essen gehen dorthin, die ruhige Seite wird Nachtseite – vor der Besonnung. Ohne ruhige Seite (z. B. laut gegenüber mäßig) entscheidet die Besonnung über die Tagseite; die Nachtseite meidet die lautere Fassade (Kosten nach UMW-L1).',
     begruendung_de: 'Tagnutzungen sind weniger empfindlich (Tagwert); so bleibt die ruhige Fassade den Schlafräumen.',
     quellen: ['DIN 4109-1:2018-01, 7.1 (gleiche Anforderung für alle Aufenthaltsräume, Schlafräume nachts strenger nach DIN 4109-2, 4.4.5)', 'Nutzer 14.11.2026 (Wohnräume zur Straße)'],
-    wirkung_de: 'gen/floor/context.ts: Tagseite = laute Seite, wenn eine andere Seite ruhig ist.',
+    wirkung_de: 'gen/floor/context.ts: Tagseite = lauteste Seite (Stufe vor Länge), wenn eine andere Seite ruhig ist; nightScore: ruhig +2, mäßig −1, laut −2, sehr laut −3.',
     pruefung: 'ableitung',
   },
   {
@@ -66,7 +66,7 @@ export const ENVIRONMENT_RULES: readonly EnvironmentRule[] = Object.freeze([
     regel_de: 'Treppenhaus, Laubengang, Bäder und Abstellräume liegen bevorzugt an der lauten (oder nördlichen) Fassade; sie schirmen die Aufenthaltsräume ab.',
     begruendung_de: 'Räume ohne Schutzanspruch als Puffer zur Lärmquelle (Grundrissorientierung als aktiver Schallschutz).',
     quellen: ['DIN 4109-2:2018-01, 4.4.1 (unterschiedlich orientierte Außenbauteile)', 'Regelwerk A-08 / A-16 / D-05'],
-    wirkung_de: 'gen/floor/skeleton.ts coreSideValue (laut/Galerie +, ruhig −); Engine building.ts chooseCoreSide (Blockrand: Kern zum Hof hat Vorrang vor der Nordlage, Nutzer 14.11.2026).',
+    wirkung_de: 'gen/floor/skeleton.ts sideScore (mäßig/laut/sehr laut oder Galerie +, ruhig −); Engine building.ts chooseCoreSide (Blockrand: Kern zum Hof hat Vorrang vor der Nordlage, Nutzer 14.11.2026).',
     pruefung: 'ableitung',
   },
   {

@@ -16,6 +16,7 @@ import { UNIT_NET_TARGET_M2, cmpNum, cmpStr, fmtM, hashHex, innerCorner, jointEd
 import { applyD4Rect, applyD4Side, areaMm2, bboxOf, polygonBBox, rect, rectEquals } from '@/geom';
 import { floorGraphTemplate } from '@/graph';
 import { buildCoreBaustein, coreKindsFor } from './coreBaustein';
+import { noiseClassOf } from '@/rules';
 import { applicableProductions, typologyMixBonus, type FloorGuardCtx, type FloorProduction } from './floorGrammar';
 import { LG_CORE_DAY_COL_MM, LG_DEEP_MID3_MAX_MM, LG_DEEP_MID3_MIN_MM, LG_DEEP_MID_MAX_MM, LG_DEEP_MID_MIN_MM, LG_END_BODY_MM, MG_CORE_MAX_DEPTH_MM, MG_CORRIDOR_MM, MG_ENTRY_MAX_MM, MG_GANG_END_MM, MG_NORTH_MIN_MM, MG_SOUTH_MIN_MM, MIN_PIECE_MM, Z4_FLAP_MAX_MM } from './layout';
 import { LG_DEEP_FROM_M, facadesOnRectSide, fixedJointCore, typologyRestriction, wallHalfOf } from './plate';
@@ -117,14 +118,18 @@ function positionOf(plate: PlateContext, arm: Arm, s: ArmSide): CorePosition {
   return 'facadeOther';
 }
 
-/** Desirability of a core/gallery side: north or noisy good, quiet or south bad (A-08, A-16, D-05). */
+/**
+ * Desirability of a core/gallery side: north or noisy good, quiet or south bad (A-08, A-16, D-05; UMW-L4: with noise
+ * data a moderate facade (Lärmpegelbereich III) counts as noisy, the tags noisy/quiet otherwise).
+ */
 function sideScore(plate: PlateContext, arm: Arm, s: ArmSide): number {
   const fs = sideFacades(plate, arm, s);
   if (!fs.length) return -1;
   let v = 0;
+  const cls = (f: (typeof fs)[number]) => noiseClassOf(f.tags, f.noise);
   if (fs.some((f) => isNorthish(f.sector))) v += 0.05;
-  if (fs.some((f) => f.tags.includes('noisy') || f.tags.includes('gallery'))) v += 0.05;
-  if (fs.some((f) => f.tags.includes('quiet'))) v -= 0.05;
+  if (fs.some((f) => f.tags.includes('gallery') || (cls(f) !== null && cls(f) !== 'quiet'))) v += 0.05;
+  if (fs.some((f) => cls(f) === 'quiet')) v -= 0.05;
   if (fs.some((f) => f.sector === 'S' || f.sector === 'SE' || f.sector === 'SW')) v -= 0.08;
   return v;
 }
