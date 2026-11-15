@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fails, makeRuleInput, run } from '../ruleInput.testkit';
+import { fails, makeRuleInput, profileFor, run } from '../ruleInput.testkit';
+import { umwL1 } from './environment';
 import { SLEEPING } from './util';
 
 /** G1-Fixture (Nordfassade 'noisy'); `quietSouth` markiert die Südfassade ruhig, `db` setzt Pegel je Sektor. */
@@ -52,6 +53,72 @@ describe('UMW-L1 Schlafräume zur ruhigen Seite', () => {
     const fs = fails(run('UMW-L1', r)).filter((f) => u0.rooms.some((x) => x.id === f.elementIds[0]));
     expect(fs.length).toBe(u0.rooms.filter((x) => SLEEPING.has(x.type) && x.facadeIds.length).length);
     expect(fs[0]!.message_de).toMatch(/ruhigen Seite tauschen/);
+  });
+});
+
+describe('UMW-L1 Neben- und Nassräume an der ruhigen Fassade', () => {
+  it('nur Bad/Abstell an der ruhigen Seite: Hinweis (info) statt Warnung, ohne Tausch-Aufforderung', () => {
+    const r = ri({ quietSouth: true });
+    const southId = r.plate.facades.find((f) => f.sector === 'S')!.id;
+    const north = r.plate.facades.find((f) => f.sector === 'N')!.id;
+    const u0 = r.floor.units[0]!;
+    // Schlaf-, Wohn- und Kochräume an die laute Nordfassade, Bad und Abstell an die ruhige Südfassade
+    const nebenraum = new Set(['BAD', 'ABSTELL']);
+    r.floor = {
+      ...r.floor,
+      units: r.floor.units.map((u) => u !== u0 ? u : {
+        ...u,
+        rooms: u.rooms.map((x) => (nebenraum.has(x.type) ? { ...x, facadeIds: [southId] } : x.facadeIds.length ? { ...x, facadeIds: [north] } : x)),
+      }),
+    };
+    const own = run('UMW-L1', r).filter((f) => u0.rooms.some((x) => x.id === f.elementIds[0]));
+    const sleeping = u0.rooms.filter((x) => SLEEPING.has(x.type) && x.facadeIds.length);
+    expect(own.length).toBe(sleeping.length);
+    for (const f of own) {
+      expect(f.status).toBe('fail');
+      expect(f.severity).toBe('info');
+      expect(f.message_de).toMatch(/nur Neben- oder Nassräume/);
+      expect(f.message_de).not.toMatch(/tauschen/);
+    }
+  });
+
+  it('Pass-Befunde tragen keine Schweregrad-Kappung', () => {
+    const outcomes = umwL1(ri({ quietSouth: true }), profileFor(ri({ quietSouth: true })));
+    expect(outcomes.filter((o) => o.status === 'pass').every((o) => o.severityCap === undefined)).toBe(true);
+  });
+});
+
+describe('UMW-L3 Freisitz nicht an der lauten Fassade', () => {
+  it('ohne Lärmunterschied keine Bewertung', () => {
+    expect(run('UMW-L3', ri())).toEqual([]);
+  });
+
+  it('Balkon an der ruhigen Südfassade: kein Verstoß', () => {
+    const fs = run('UMW-L3', ri({ quietSouth: true }));
+    expect(fs.length).toBe(2);
+    expect(fs.every((f) => f.status === 'pass' && /ruhigen Fassade/.test(f.message_de))).toBe(true);
+  });
+
+  it('Balkon an der lauten Nordfassade, Wohnraum mit ruhiger Südfassade: Verstoß (Warnung)', () => {
+    const r = ri({ quietSouth: true });
+    const ny = r.plate.facades.find((f) => f.sector === 'N')!.seg.a.y;
+    const u0 = r.floor.units[0]!;
+    // Balkon des Wohnraums an die Nordfassade verlegen (Wohnraum behält seine Südfassade)
+    r.floor = {
+      ...r.floor,
+      units: r.floor.units.map((u) => u !== u0 ? u : {
+        ...u,
+        freisitz: u.freisitz.map((fs) => ({ ...fs, rect: { x0: fs.rect.x0, y0: ny, x1: fs.rect.x1, y1: ny + 1600 }, axisRect: undefined, openSides: ['N'] })),
+      }),
+    };
+    const fs = run('UMW-L3', r);
+    const bad = fails(fs);
+    expect(bad.length).toBe(1);
+    expect(bad[0]!.elementIds[0]).toBe(u0.freisitz[0]!.id);
+    expect(bad[0]!.severity).toBe('warning');
+    expect(bad[0]!.message_de).toMatch(/Balkon an der lauten Fassade/);
+    // die zweite Wohnung behält ihren Balkon an der ruhigen Seite
+    expect(fs.filter((f) => f.status === 'pass').length).toBe(1);
   });
 });
 

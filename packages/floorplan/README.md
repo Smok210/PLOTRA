@@ -88,6 +88,10 @@ Diagnose: `DIAG=1 [DIAG_ONLY=…] npx vitest run test/smoke/diag-winkel.test.ts`
   Schachtreichweite, nie mit eigenem Schacht.
 - Leicht schiefe Ecken behalten die Lärmseite; ohne Grundriss rechnen Server und Eck-Matrix die Ecke mit
   `skewNoise: false` ohne Lärmangaben (Rückfall, `blockToGenInputs(…).quietRetry`).
+- UMW-L1 wirkt in der Zonen-Suche doppelt, wenn die Wohnung eine ruhige Fassade hat, in der Musterableitung einfach
+  (die Handmuster legen Tag- und Nachtseite fest; doppelt verschlechterte sich Leipziger 1, B1 ohne Lärmgewinn).
+  Liegen an der ruhigen Fassade nur Neben- oder Nassräume, meldet der Bericht einen Hinweis (info) ohne Score-Abzug.
+- Offen: die App (`apps/web`) liefert noch keine `sideNoise`- und `windFromDeg`-Werte; Host und API nehmen sie an.
 
 ## Leistung (10.11.2026)
 

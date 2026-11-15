@@ -1,4 +1,4 @@
-import { NOISE_QUIET_TERM, sleepNoiseCost } from '../noise';
+import { NOISE_QUIET_TERM, patternSleepNoiseCost } from '../noise';
 import type { BoxSide, ContactGroup, CostTerms, ProfileView, Rect, Rejection, RoomType, RuleId, SlotContext } from '@/model';
 import { fmtM, fmtM2, rejection, roundScore, roomHardCap, roomHardPctDe } from '@/core';
 import type { Mm } from '@/model';
@@ -281,10 +281,10 @@ export function roomEval(type: RoomType, r: Rect, f: FCtx, params: UnitParams, o
   if (night) {
     let ac = 0;
     for (const l of f.acoustic) ac += (contactLen(r, l) / 1000) * 0.05 * l.acoustic;
-    // Lärmseite (UMW-L1, Nutzer 14.11.2026), gleiche Gewichte wie die Zonen-Suche: Stufe der lautesten berührten
-    // Fassade, doppelt, wenn die Wohnung eine ruhige Fassade hat
+    // Lärmseite (UMW-L1, Nutzer 14.11.2026): Stufe der lautesten berührten Fassade, in einfacher Stärke (die
+    // Verdopplung bei ruhiger Fassade gilt nur in der Zonen-Suche, siehe noise.ts patternSleepNoiseCost)
     const quietSide = f.facades.some((l) => !l.gallery && l.noise === 'quiet');
-    const nc = sleepNoiseCost(type, f.facades.filter((l) => contactLen(r, l) > 0).map((l) => l.noise), quietSide);
+    const nc = patternSleepNoiseCost(type, f.facades.filter((l) => contactLen(r, l) > 0).map((l) => l.noise));
     // mit ruhiger Fassade eigener Term (NOISE_QUIET_TERM): er wiegt in dropFlagged gegen „Bad am Schacht“
     if (quietSide && nc > 0) terms[NOISE_QUIET_TERM] = nc;
     else ac += nc;

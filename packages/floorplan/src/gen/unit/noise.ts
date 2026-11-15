@@ -1,7 +1,8 @@
 /**
  * Kosten eines Schlafraums an einer lauten Fassade (Regelwerk Umweltfaktoren UMW-L1, rules/environment.ts).
  * Nutzer 14.11.2026: Schlafräume zur straßenabgewandten Seite, Wohnräume zur Straße. Die Stärke folgt der Lärmstufe
- * der Fassade (mäßig/laut/sehr laut) und verdoppelt sich, wenn die Wohnung eine ruhige Fassade hat.
+ * der Fassade (mäßig/laut/sehr laut). In der Zonen-Suche verdoppelt sie sich, wenn die Wohnung eine ruhige Fassade hat
+ * (sleepNoiseCost); in der Musterableitung wirkt sie einfach (patternSleepNoiseCost).
  */
 import type { NoiseClass, RoomType } from '@/model';
 import { NOISE_RANK, NOISE_SLEEP_COST, noiseCost } from '@/rules';
@@ -17,9 +18,20 @@ export function loudestOf(cs: Iterable<NoiseClass | null>): NoiseClass | null {
   return best;
 }
 
-/** Kosten eines Schlafraums (SCHLAFEN, sonst Zimmer-Satz) an Fassaden der Klassen `touched`. */
+/** Kosten eines Schlafraums (SCHLAFEN, sonst Zimmer-Satz) an Fassaden der Klassen `touched` (Zonen-Suche). */
 export function sleepNoiseCost(type: RoomType, touched: Iterable<NoiseClass | null>, quietSide: boolean): number {
   return noiseCost(type, loudestOf(touched), quietSide);
+}
+
+/**
+ * Musterableitung (engine/roomCost.ts): Kosten in einfacher Stärke, auch wenn die Wohnung eine ruhige Fassade hat.
+ * Die Handmuster legen Tag- und Nachtseite fest (Spiegellagen mit Tagseite S, C-S9) – die Verdopplung verschob dort nur
+ * die Rangfolge der Spiegelvarianten und darüber die Schachtlage des Geschosses, ohne einen Schlafraum vom Lärm zu nehmen
+ * (Leipziger 1, B1, Prüfung 15.11.2026: letzte Wohnung Z2-2Zi-STREIFEN_TIEF-a → Z2-2Zi-DIELE-a-kn, Abstell 1,9 → 6,2 m²
+ * an der Hoffassade, Diele 5,6 → 8,0 m², Schlafen in beiden Fällen am Hof, Blockscore 0,634 → 0,610).
+ */
+export function patternSleepNoiseCost(type: RoomType, touched: Iterable<NoiseClass | null>): number {
+  return noiseCost(type, loudestOf(touched), false);
 }
 
 /**

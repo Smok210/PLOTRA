@@ -6,7 +6,7 @@
 import type { FacadeEdge, NoiseClass, Rect, Room, RuleInput } from '@/model';
 import { NOISE_RANK, isLoud, lpbOfDbA, noiseClassOf, requiredRwGes } from '../environment';
 import type { CheckFn, RuleOutcome } from './types';
-import { SLEEPING, isHabitable, roomCount, sortedRooms, sortedUnits } from './util';
+import { KITCHEN, SLEEPING, isHabitable, roomCount, roomHasType, sortedRooms, sortedUnits } from './util';
 
 const NOISE_DE: Readonly<Record<NoiseClass, string>> = { quiet: 'ruhig', moderate: 'mäßig laut', loud: 'laut', very_loud: 'sehr laut' };
 
@@ -30,15 +30,24 @@ function noiseView(ri: RuleInput): NoiseView | null {
 
 const roomFacades = (r: Room, v: NoiseView): string[] => r.facadeIds.filter(v.usable);
 
-/** UMW-L1: Schlafraum nur an lauter Fassade, während an der ruhigen Fassade derselben Wohnung ein anderer Raum liegt. */
+/**
+ * UMW-L1: Schlafraum nur an lauter Fassade, während die ruhige Fassade derselben Wohnung anders belegt ist.
+ * Abweichung (Warnung), wenn dort ein Wohn- oder Kochraum liegt – ein direkter Tausch ist möglich. Liegen dort nur
+ * Neben- oder Nassräume (Bad, WC, HWR, Abstell, Diele, Flur), folgt die Lage Schacht und Erschließung: Hinweis ohne
+ * Score-Abzug (Prüfung 15.11.2026: in Leipziger 1, Mittelblöcke, war „Schlafraum zur ruhigen Seite tauschen“ neben dem Bad
+ * irreführend – die Zonen-Suche findet dort auch mit 20-facher Lärmgewichtung keine Lage am Hof).
+ */
 export const umwL1: CheckFn = (ri) => {
   const v = noiseView(ri);
   if (!v) return [];
   const out: RuleOutcome[] = [];
   for (const u of sortedUnits(ri)) {
     const rooms = sortedRooms(u);
-    const quietOthers = rooms.filter((r) => !SLEEPING.has(r.type) && r.type !== 'FREISITZ' && roomFacades(r, v).some((id) => v.cls(id) === 'quiet'));
-    const hasQuiet = rooms.some((r) => roomFacades(r, v).some((id) => v.cls(id) === 'quiet'));
+    const atQuiet = (r: Room) => roomFacades(r, v).some((id) => v.cls(id) === 'quiet');
+    const quietOthers = rooms.filter((r) => !SLEEPING.has(r.type) && r.type !== 'FREISITZ' && atQuiet(r));
+    /** Tagräume (Wohnen, Wohnküche, Essen, Küche, Kochnische): mit einem Schlafraum tauschbar */
+    const quietDay = quietOthers.filter((r) => isHabitable(u, r) || roomHasType(u, r, KITCHEN));
+    const hasQuiet = rooms.some(atQuiet);
     for (const r of rooms) {
       if (!SLEEPING.has(r.type)) continue;
       const ids = roomFacades(r, v);
@@ -50,12 +59,18 @@ export const umwL1: CheckFn = (ri) => {
         continue;
       }
       const lvl = NOISE_DE[loudest ?? 'loud'];
-      if (quietOthers.length) {
-        const names = [...new Set(quietOthers.map((q) => q.label_de))].join(', ');
+      const names = (xs: readonly Room[]) => [...new Set(xs.map((q) => q.label_de))].join(', ');
+      if (quietDay.length) {
         out.push({
           status: 'fail',
-          message_de: `${r.label_de} nur zur ${lvl}en Fassade, an der ruhigen Fassade der Wohnung liegt ${names} – Schlafraum zur ruhigen Seite tauschen.`,
-          elementIds: [r.id, ...quietOthers.map((q) => q.id)], measured: lvl, required: 'ruhig', idSuffix: r.id,
+          message_de: `${r.label_de} nur zur ${lvl}en Fassade, an der ruhigen Fassade der Wohnung liegt ${names(quietDay)} – Schlafraum zur ruhigen Seite tauschen.`,
+          elementIds: [r.id, ...quietDay.map((q) => q.id)], measured: lvl, required: 'ruhig', idSuffix: r.id,
+        });
+      } else if (quietOthers.length) {
+        out.push({
+          status: 'fail',
+          message_de: `${r.label_de} nur zur ${lvl}en Fassade; an der ruhigen Fassade der Wohnung liegen nur Neben- oder Nassräume (${names(quietOthers)}) – ein Tausch verlangt eine andere Lage von Schacht oder Erschließung.`,
+          elementIds: [r.id, ...quietOthers.map((q) => q.id)], measured: lvl, required: 'ruhig', idSuffix: r.id, severityCap: 'info',
         });
       } else {
         out.push({
@@ -63,7 +78,7 @@ export const umwL1: CheckFn = (ri) => {
           message_de: hasQuiet
             ? `${r.label_de} zur ${lvl}en Fassade; die ruhige Fassade der Wohnung ist schon mit Schlafräumen belegt.`
             : `${r.label_de} zur ${lvl}en Fassade; die Wohnung hat keine ruhige Fassade (Lage im Baukörper).`,
-          elementIds: [r.id], measured: lvl, idSuffix: r.id, severityCap: 'info',
+          elementIds: [r.id], measured: lvl, idSuffix: r.id,
         });
       }
     }
