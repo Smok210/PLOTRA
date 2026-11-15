@@ -201,6 +201,75 @@ describe('laubengangCornerParts (Regel LG-2c)', () => {
     if (g.ok) for (const p of g.parts) expect(p.input.facadeTags?.filter((t) => t.tags.includes('gallery'))).toHaveLength(1);
   });
 
+  // schiefe Ecke (98° innen, Prüfung 15.11.2026): zweiter Arm um 8° weniger gedreht; Felder/Kern/Galerie des zweiten Arms in dessen Rahmen
+  // (s längs ab dem Knick, t nach links = Hof); das erste Feld beginnt schräg vor der Hofseite des ersten Arms (s = 4 statt 5,25)
+  const skewTeilung = (galleryOuter: boolean) => {
+    const d = (82 * Math.PI) / 180;
+    const dB = { x: Math.cos(d), y: Math.sin(d) };
+    const L = { x: -dB.y, y: dB.x };
+    const P = (s: number, t: number) => ({ x: 20 + dB.x * s + L.x * t, y: dB.y * s + L.y * t });
+    const R = (s0: number, t0: number, s1: number, t1: number) => [P(s0, t0), P(s1, t0), P(s1, t1), P(s0, t1)];
+    const gT: [number, number] = galleryOuter ? [-5.25, -3.75] : [3.75, 5.25];
+    const fT: [number, number] = galleryOuter ? [-3.75, 5.25] : [-5.25, 3.75];
+    return {
+      cl: [{ x: 0, y: 0 }, { x: 20, y: 0 }, P(40, 0)],
+      dB,
+      teilung: {
+        ...teilung,
+        cores: [teilung.cores[0]!, { id: 'c1', kind: 'stair+lift' as const, rect: R(30, galleryOuter ? -3.75 : 0.75, 33, galleryOuter ? -0.75 : 3.75) }],
+        fields: [teilung.fields[0]!, teilung.fields[1]!, { id: 'f2', unitType: 'Studio', rects: [R(4, fT[0], 20, fT[1])] }, { id: 'f3', unitType: '1-bed', rects: [R(20, fT[0], 40, fT[1])] }],
+        galleries: [teilung.galleries[0]!, { id: 'g1', rect: R(5.25, gT[0], 40, gT[1]) }],
+      },
+    };
+  };
+
+  it('schief (98°): Zurückdrehen je Teilstück, Felder auf ihr Teilstück zugeschnitten, Reserve nur im ersten Arm', () => {
+    const { cl, teilung: t } = skewTeilung(false);
+    const r = laubengangCornerParts(block(cl, { width: 10.5, teilung: t as never, sideTags: { left: ['court'], right: ['street'] } as never }))!;
+    expect(r).not.toBeNull();
+    expect(r.bends).toHaveLength(1);
+    const [a, b] = r.parts as [BlockGeometry, BlockGeometry];
+    // Lärmseite fällt in der schiefen Ecke weg (wie bei rectifyBends), je Teilstück ein Kern
+    for (const p of r.parts) {
+      expect(p.sideTags).toBeUndefined();
+      expect(p.teilung!.cores).toHaveLength(1);
+      expect(p.teilung!.galleries).toHaveLength(1);
+    }
+    // rechtwinklige Fassung: der zweite Arm beginnt an der Hofseite des ersten, kein Feldpunkt liegt davor (Keil abgeschnitten)
+    const b0 = b.centerline[0]!;
+    const b1 = b.centerline[1]!;
+    const len = Math.hypot(b1.x - b0.x, b1.y - b0.y);
+    const db = { x: (b1.x - b0.x) / len, y: (b1.y - b0.y) / len };
+    expect(Math.abs(db.x * (a.centerline[1]!.x - a.centerline[0]!.x) + db.y * (a.centerline[1]!.y - a.centerline[0]!.y))).toBeLessThan(1e-6);
+    for (const f of b.teilung!.fields) for (const ring of f.rects) for (const q of ring) expect((q.x - b0.x) * db.x + (q.y - b0.y) * db.y).toBeGreaterThan(-1e-6);
+    const a1 = a.centerline[1]!;
+    const da = { x: a1.x - a.centerline[0]!.x, y: a1.y - a.centerline[0]!.y };
+    for (const f of a.teilung!.fields) for (const ring of f.rects) for (const q of ring) expect((q.x - a1.x) * da.x + (q.y - a1.y) * da.y).toBeLessThan(1e-6);
+    // blockToGenInputs: beide Teilstücke mit Knickdaten zum Zurückdrehen; die Reserve auf die Mindestmaße nur im ersten Arm (nur
+    // dessen Eckquadrat wird verzogen, der zweite Arm dreht starr)
+    const g = blockToGenInputs(block(cl, { width: 10.5, teilung: t as never }), SN);
+    expect(g.ok && g.skewed).toBe(true);
+    if (!g.ok) return;
+    expect(g.parts).toHaveLength(2);
+    for (const p of g.parts) expect(p.skew).toHaveLength(1);
+    expect(g.parts[0]!.input.options?.skewRoomMinScale ?? 1).toBeGreaterThan(1);
+    expect(g.parts[1]!.input.options?.skewRoomMinScale).toBeUndefined();
+  });
+
+  it('Galerie des zweiten Arms an der Außenseite (Regel LG-7a): sein Teilstück trägt den Galerie-Tag auf der anderen Längsseite', () => {
+    const side = (outer: boolean) => {
+      const { cl, teilung: t } = skewTeilung(outer);
+      const g = blockToGenInputs(block(cl, { width: 10.5, teilung: t as never }), SN);
+      if (!g.ok) throw new Error('kein Teilstück');
+      return g.parts.map((p) => p.input.facadeTags?.find((x) => x.tags.includes('gallery'))?.edgeIndex);
+    };
+    const inner = side(false);
+    const outer = side(true);
+    // erster Arm unverändert (Hof links: Kante 2), zweiter Arm links (2) bzw. rechts (0)
+    expect(inner).toEqual([2, 2]);
+    expect(outer).toEqual([2, 0]);
+  });
+
   it('Spänner-Ecke (ohne Laubengang) und Rückfall „alle Ecken teilen“ bleiben unberührt', () => {
     expect(laubengangCornerParts(block(cl, { width: 10.5 }))).toBeNull();
     const g = blockToGenInputs(block(cl, { width: 10.5, teilung: teilung as never }), { ...SN, splitCorners: 'all' } as never);

@@ -475,6 +475,16 @@ export function laubengangCornerParts(block: BlockGeometry): { parts: BlockGeome
   const B: BlockGeometry = { ...rect, teilung: undefined, centerline: [{ x: K.x + dB.x * h, y: K.y + dB.y * h }, b], partyEnds: { start: true, end: block.partyEnds?.end ?? false } };
   const parts = [A, B];
   const split = splitTeilung(rect.teilung!, parts.map((p) => p.centerline));
+  // Felder auf das eigene Teilstück zuschneiden (Prüfung 15.11.2026, Trapez-Blockrand 80,5°): an der spitzen Ecke ragt das erste Feld
+  // des zweiten Arms nach dem Zurückdrehen mit seiner schrägen Stirnwand bis 1,4 m in das Eckquadrat des ersten Arms; mit dem
+  // überstehenden Feld legte der Generator dort ein zu großes Schlafen mit zu kleinem Fenster (LBO-FENSTER) und die Ecke fiel auf
+  // die freie Suche. Der Keil gehört im Grundriss zum Eckquadrat des ersten Arms (er wird beim Zurückdrehen dorthin verzogen).
+  const cut = (t: Teilung | undefined, p0: PtM, n: PtM): Teilung | undefined =>
+    t && { ...t, fields: t.fields.map((f) => ({ ...f, rects: f.rects.map((q) => clipHalfPlane(q, p0, n)).filter((q) => q.length >= 3) })) };
+  const startB = B.centerline[0]!;
+  const endA = A.centerline[1]!;
+  split[0] = cut(split[0], endA, { x: -dA.x, y: -dA.y });
+  split[1] = cut(split[1], startB, dB);
   parts.forEach((p, i) => {
     p.teilung = split[i];
     p.fromTeilung = true;
@@ -482,6 +492,24 @@ export function laubengangCornerParts(block: BlockGeometry): { parts: BlockGeome
   // Lärmseite nicht in schiefen Ecken (wie blockToGenInputs)
   if (r) for (const p of parts) delete p.sideTags;
   return { parts, bends: r ? r.bends : [] };
+}
+
+/** Polygon auf die Halbebene dot(q − p0, n) ≥ 0 zuschneiden (Sutherland–Hodgman, konvexe und einfache Polygone). */
+export function clipHalfPlane(poly: readonly PtM[], p0: PtM, n: PtM): PtM[] {
+  const side = (q: PtM): number => dot(sub(q, p0), n);
+  const out: PtM[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]!;
+    const b = poly[(i + 1) % poly.length]!;
+    const sa = side(a);
+    const sb = side(b);
+    if (sa >= -1e-9) out.push(a);
+    if ((sa >= -1e-9) !== (sb >= -1e-9)) {
+      const t = sa / (sa - sb);
+      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    }
+  }
+  return out;
 }
 
 /**
@@ -494,7 +522,7 @@ export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings)
   const lg = project.splitCorners !== 'all' ? laubengangCornerParts(block) : null;
   if (lg) {
     const parts: (Extract<AdapterResult, { ok: true }> & { skew?: SkewBend[] })[] = [];
-    for (const p of lg.parts) {
+    for (const [pi, p] of lg.parts.entries()) {
       const a = blockToGenInput(p, project);
       if (!a.ok) return a;
       if (!lg.bends.length) {
@@ -504,7 +532,10 @@ export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings)
       const i = a.input;
       const profile: Record<string, unknown> = { state: i.state, funding: i.funding, mode: i.mode };
       for (const k of ['municipality', 'projectOverrides', 'overrideJustifications', 'ruleOverrides', 'deviations'] as const) if (i[k] !== undefined) profile[k] = i[k];
-      const k = skewRoomMinScale(lg.bends);
+      // Reserve auf die Mindestmaße nur für den ersten Arm: nur sein Eckquadrat wird beim Zurückdrehen verzogen, der zweite Arm
+      // dreht starr (Prüfung 15.11.2026, Trapez-Blockrand 80,5°/99,5°: mit der Reserve fanden die 1-Zi-Felder von 4,9–5,5 m beider
+      // Arme keinen Grundriss, die Ecken fielen auf die freie Suche). Die Regelprüfung nach dem Zurückdrehen (skewAcceptor) bleibt.
+      const k = pi === 0 ? skewRoomMinScale(lg.bends) : 1;
       const input = k > 1 ? { ...a.input, options: { ...(a.input.options ?? {}), skewRoomMinScale: k } } : a.input;
       parts.push({ ...a, input, skew: lg.bends.map((bd) => ({ ...bd, profile })) });
     }

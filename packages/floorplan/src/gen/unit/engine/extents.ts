@@ -68,16 +68,28 @@ export function compilePattern(p: UnitPattern): CPattern {
   return cp;
 }
 
-const EXT_MEMO = new WeakMap<CPattern, Map<string, { mx: Mm; my: Mm }>>();
+/**
+ * Memo per pattern AND per parameter set: the extents depend on the room minima of `params`, which besides the mode also
+ * follow the resolved project options (storage room, skewRoomMinScale of a skewed corner, unitParams caches one object per
+ * profile view and options). Keyed by mode alone (bis 15.11.2026), a skewed corner part (minima × 1,05) left its larger
+ * extents for every later block of the same worker – the next straight Laubengang section found no layout
+ * („Grammatik ohne Ableitung“) and fell to the free search (Leipziger Zone 10 m, Prüfung 15.11.2026).
+ */
+const EXT_MEMO = new WeakMap<CPattern, WeakMap<UnitParams, Map<string, { mx: Mm; my: Mm }>>>();
 
 /** Lower bounds of the extents (along = x, across = y; axis mm incl. one inner wall) of a symbol – Stockmeyer, bottom-up. */
 export function extentsOf(cp: CPattern, sym: SymbolId, params: UnitParams, zimmer: number, stack: string[] = []): { mx: Mm; my: Mm } {
-  let memo = EXT_MEMO.get(cp);
+  let byParams = EXT_MEMO.get(cp);
+  if (!byParams) {
+    byParams = new WeakMap();
+    EXT_MEMO.set(cp, byParams);
+  }
+  let memo = byParams.get(params);
   if (!memo) {
     memo = new Map();
-    EXT_MEMO.set(cp, memo);
+    byParams.set(params, memo);
   }
-  const key = `${sym}|${params.mode}|${zimmer}`;
+  const key = `${sym}|${zimmer}`;
   const hit = memo.get(key);
   if (hit) return hit;
   if (stack.includes(sym)) throw new InvariantError(`${cp.p.id}: zyklische Produktion über '${sym}'`);
