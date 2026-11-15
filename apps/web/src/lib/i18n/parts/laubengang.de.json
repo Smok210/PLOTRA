@@ -1,5 +1,5 @@
 {
  "Laubengang": "Laubengang",
- "Straight sections with gallery access at 9.5–12 m depth: units side by side, entered from an open gallery on the core side. Below 11 m depth it is used automatically.": "Gerade Abschnitte als Laubengang bei 9,5–12 m Gebäudetiefe: Wohnungen nebeneinander, Eingang von einer offenen Galerie an der Kernseite. Unter 11 m Tiefe wird er automatisch verwendet.",
+ "Gallery access at 9.5–12 m depth: units side by side, entered from an open gallery. Below 11 m it is used automatically and also turns the corners (galleries on the courtyard side); from 11 m the corners are stair-core corner modules and the galleries face the street.": "Laubengang bei 9,5–12 m Gebäudetiefe: Wohnungen nebeneinander, Eingang von einer offenen Galerie. Unter 11 m wird er automatisch verwendet und läuft auch um die Ecken (Galerien zum Hof); ab 11 m sind die Ecken Spänner-Eckmodule und die Galerien liegen zur Straße.",
  "unit at the gallery": "Wohnung am Laubengang"
 }
