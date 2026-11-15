@@ -284,16 +284,35 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
 }
 
 /**
- * Längsseite des Blocks mit dem Laubengang der Teilung (Schwerpunkt der Galerie links/rechts der Mittellinie im Blockrahmen);
- * null ohne Galerie.
+ * Längsseite des Blocks mit dem Laubengang der Teilung; null ohne Galerie. Jede Galerie zählt auf der Seite des
+ * Mittellinien-Segments, dem ihr Schwerpunkt am nächsten liegt (Laubengang-Ecke, Regel LG-2: je Arm eine Galerie an der
+ * Hofseite – der gemeinsame Schwerpunkt beider Galerien läge im Rahmen des ersten Segments auf der falschen Seite). `origin`/`ey`
+ * (Rahmen des ersten Segments) gelten nur für eine Mittellinie ohne Segment.
  */
-export function galleryFacadeSide(block: Pick<BlockGeometry, 'teilung'>, origin: PtM, ey: PtM): 'left' | 'right' | null {
+export function galleryFacadeSide(block: Pick<BlockGeometry, 'teilung' | 'centerline'>, origin: PtM, ey: PtM): 'left' | 'right' | null {
   const gs = block.teilung?.access === 'laubengang' ? block.teilung.galleries ?? [] : [];
-  const pts = gs.flatMap((g) => g.rect);
-  if (!pts.length) return null;
-  const c = { x: pts.reduce((a, p) => a + p.x, 0) / pts.length, y: pts.reduce((a, p) => a + p.y, 0) / pts.length };
-  const v = dot(sub(c, origin), ey);
-  return Math.abs(v) < 1e-6 ? null : v > 0 ? 'left' : 'right';
+  if (!gs.length) return null;
+  const cl = simplify(block.centerline);
+  let vote = 0;
+  for (const g of gs) {
+    if (!g.rect.length) continue;
+    const c = { x: g.rect.reduce((a, p) => a + p.x, 0) / g.rect.length, y: g.rect.reduce((a, p) => a + p.y, 0) / g.rect.length };
+    let side = 0;
+    let bd = Infinity;
+    for (let i = 0; i + 1 < cl.length; i++) {
+      const a = cl[i]!;
+      const d = sub(cl[i + 1]!, a);
+      const t = Math.max(0, Math.min(1, dot(sub(c, a), d) / (dot(d, d) || 1)));
+      const dd = len(sub(c, { x: a.x + d.x * t, y: a.y + d.y * t }));
+      if (dd < bd - 1e-9) {
+        bd = dd;
+        side = d.x * (c.y - a.y) - d.y * (c.x - a.x);
+      }
+    }
+    if (cl.length < 2) side = dot(sub(c, origin), ey);
+    vote += Math.sign(side);
+  }
+  return vote === 0 ? null : vote > 0 ? 'left' : 'right';
 }
 
 /** Minimale Form eines Engine-Gebäudes (Building mit detailing 'detailed'), unabhängig vom Engine-Paket. */

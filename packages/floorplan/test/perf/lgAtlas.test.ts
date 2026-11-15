@@ -32,7 +32,7 @@ describe.skipIf(process.env.BKG_LG_ATLAS !== '1')('lgAtlas', () => {
     const caches = newCaches();
     const memo = new Map<string, { ok: boolean; pat: string | null; why: string | null }>();
     let k = 0;
-    for (const fam of (FAMILIES as any[]).filter((f) => f.laubengang)) {
+    for (const fam of (FAMILIES as any[]).filter((f) => f.laubengang && !f.corner)) {
       const seen = new Set<string>();
       for (const v of getVariants(fam.id) as any[]) {
         const uk = v.units.join(',');

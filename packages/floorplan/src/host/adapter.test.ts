@@ -39,6 +39,24 @@ describe('blockToGenInput', () => {
     expect(right.ok && right.input.facadeTags).toEqual([{ edgeIndex: 0, tags: ['gallery'] }]);
   });
 
+  it('Laubengang-Ecke: der Galerie-Tag folgt der Seite jeder Galerie an ihrem Arm (nicht dem Schwerpunkt aller Galerien)', () => {
+    // Winkel +x, dann +y (Linksdrehung): Hofseite links. Galerie des ersten Arms an seiner linken Seite (y > 0), des zweiten an seiner
+    // linken Seite (x < 20) – der gemeinsame Schwerpunkt läge im Rahmen des ersten Segments ebenfalls links, die Seite muss aber je
+    // Arm stimmen, auch wenn der zweite Arm lang ist
+    const rect = (x0: number, y0: number, x1: number, y1: number) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+    const teilung = (g: { x: number; y: number }[][]) => ({
+      schema: 'plotra-teilung/1' as const, revision: 6, typologyId: 'LG5_corner', variantId: '1', access: 'laubengang' as const,
+      cores: [], fields: [], galleries: g.map((r, i) => ({ id: `g${i}`, rect: r })),
+    });
+    const cl = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 40 }];
+    const inner = blockToGenInput(block(cl, { width: 10.5, teilung: teilung([rect(0, 3.4, 24.6, 4.9), rect(15.1, 5.25, 16.6, 40)]) }), SN);
+    expect(inner.ok && inner.input.facadeTags?.filter((t) => t.tags.includes('gallery')).map((t) => t.edgeIndex)).toEqual([3, 4]);
+    // dieselbe Ecke mit den Galerien außen (rechts der Laufrichtung): obwohl der zweite Arm den gemeinsamen Schwerpunkt nach
+    // links (y > 0) zieht, gehört der Tag an die rechten Kanten 0 und 1
+    const outer = blockToGenInput(block(cl, { width: 10.5, teilung: teilung([rect(0, -4.9, 25, -3.4), rect(23.4, 5.25, 24.9, 40)]) }), SN);
+    expect(outer.ok && outer.input.facadeTags?.filter((t) => t.tags.includes('gallery')).map((t) => t.edgeIndex)).toEqual([0, 1]);
+  });
+
   it('Riegel entlang +y: Plan-+Y zeigt nach Westen (270°); Gebäudedrehung wird berücksichtigt', () => {
     const r = blockToGenInput(block([{ x: 0, y: 0 }, { x: 0, y: 20 }]), SN);
     expect(r.ok && r.input.northDeg).toBe(270);

@@ -120,9 +120,16 @@ export function splitTeilung(teilung: Teilung, partCenterlines: PtM[][]): (Teilu
   // Abschnitts bleibt so ein lückenloses Pflaster (die Segment-DP braucht zusammenhängende Felder). Macht die
   // Ungenauigkeit einen Abschnitt im Einzelfall unausplanbar, trägt ihn der bestehende Nie-0-Rückfall (freie Suche).
   for (const f of teilung.fields) fields[nearestPart(fieldCentroid(f.rects), partCenterlines)]!.push(f);
-  return partCenterlines.map((_, i) =>
-    cores[i]!.length || fields[i]!.length ? { ...teilung, cores: cores[i]!, fields: fields[i]! } : undefined,
-  );
+  // Laubengang: jede Galerie an das Teilstück ihres Arms (Seite des Fassaden-Tags je Teilstück). Eine Teilung nur aus Galerien
+  // (Rückfallebene „freie Suche an der Galerie“, Regel LG-6) bleibt je Teilstück eine solche – sonst plante das Teilstück gar nicht
+  const galleries: NonNullable<Teilung['galleries']>[] = partCenterlines.map(() => []);
+  for (const g of teilung.galleries ?? []) galleries[nearestPart(centroidOf(g.rect), partCenterlines)]!.push(g);
+  const galleryOnly = !teilung.cores.length && !teilung.fields.length;
+  return partCenterlines.map((_, i) => {
+    const gs = teilung.galleries ? { galleries: galleries[i]! } : {};
+    if (cores[i]!.length || fields[i]!.length) return { ...teilung, cores: cores[i]!, fields: fields[i]!, ...gs };
+    return galleryOnly && galleries[i]!.length ? { ...teilung, cores: [], fields: [], galleries: galleries[i]! } : undefined;
+  });
 }
 
 /**
