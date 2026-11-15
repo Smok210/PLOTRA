@@ -39,6 +39,9 @@ export interface FloorplanModule {
   IDENTITY_FRAME: unknown;
 }
 
+/** Längste Kette von Ersatzteilungen (Teilung.alt), die der Dienst nacheinander rechnet */
+const MAX_ALT = 4;
+
 let override: FloorplanModule | null | undefined;
 let cached: FloorplanModule | null = null;
 let lastError: string | null = null;
@@ -82,8 +85,9 @@ export interface BlockJob {
   settings?: Record<string, unknown>;
   /** Rückfall bereits versucht */
   retried?: boolean;
-  /** Ersatzteilung (Teilung.alt) schon versucht */
-  altTried?: boolean;
+  /** Anzahl der schon versuchten Ersatzteilungen (Kette Teilung.alt → .alt.alt …; Laubengang: andere Wohnungsfolge, dann
+   * dieselbe Galerie ohne Kerne und Felder für die freie Suche) */
+  altTried?: number;
   /** vorläufige beste Auswahl während der Berechnung (wird beim Abschluss durch `plan` ersetzt) */
   preview?: FloorplanDTO;
 }
@@ -183,15 +187,13 @@ export class FloorplanService {
       if (b.parts.every((p) => p.plan)) {
         this.finishBlock(mod, b, buildingId, 'cached');
         // Winkel ohne Variante im Cache: Rückfall sofort aus dem Cache, sonst in die Warteschlange
-        const alt = (b.geom?.['teilung'] as { alt?: unknown } | undefined)?.alt;
-        if (!b.plan?.variants.length && alt && !b.altTried) {
-          // Ersatzteilung der Engine (schiefe Ecke mit 4-Zi-Eckmuster ohne Grundriss): die bisherige Teilung rechnen
-          b.altTried = true;
+        // Ersatzteilungen der Engine nacheinander, solange sie im Cache liegen (sonst in die Warteschlange)
+        while (!b.plan?.variants.length && this.nextAlt(b)) {
           b.status = 'pending';
           delete b.plan;
-          b.geom = { ...b.geom!, teilung: alt };
           this.plan(mod, b, settings);
-          if (b.parts.every((p) => p.plan)) this.finishBlock(mod, b, buildingId, 'cached');
+          if (!b.parts.every((p) => p.plan)) break;
+          this.finishBlock(mod, b, buildingId, 'cached');
         }
         if (b.status !== 'pending' && this.needsSplit(b)) {
           b.retried = true;
@@ -283,6 +285,19 @@ export class FloorplanService {
     });
     b.split = a.split || undefined;
     if (!b.split) delete b.split;
+    return true;
+  }
+
+  /**
+   * Nächste Ersatzteilung der Engine in die Geometrie setzen (Kette Teilung.alt, höchstens MAX_ALT): schiefe Ecke mit 4-Zi-Eckmuster
+   * → Teilung ohne Muster; Laubengang → andere Wohnungsfolge an derselben Galerie, zuletzt dieselbe Galerie ohne Kerne und Felder
+   * (freie Suche an der Galerieseite, Regel LG-6). false = keine weitere.
+   */
+  private nextAlt(b: BlockJob): boolean {
+    const alt = (b.geom?.['teilung'] as { alt?: unknown } | undefined)?.alt;
+    if (!alt || (b.altTried ?? 0) >= MAX_ALT) return false;
+    b.altTried = (b.altTried ?? 0) + 1;
+    b.geom = { ...b.geom!, teilung: alt };
     return true;
   }
 
@@ -409,13 +424,10 @@ export class FloorplanService {
         }
         this.finishBlock(mod, b, job.buildingId, fresh ? 'done' : 'cached');
         if (fresh) computed++;
-        const alt = (b.geom?.['teilung'] as { alt?: unknown } | undefined)?.alt;
-        if (!b.plan?.variants.length && alt && !b.altTried) {
-          // Ersatzteilung der Engine (schiefe Ecke mit 4-Zi-Eckmuster ohne Grundriss): die bisherige Teilung rechnen
-          b.altTried = true;
+        if (!b.plan?.variants.length && this.nextAlt(b)) {
+          // nächste Ersatzteilung der Engine rechnen
           b.status = 'pending';
           delete b.plan;
-          b.geom = { ...b.geom!, teilung: alt };
           this.plan(mod, b, b.settings ?? {});
           retry.push(b);
         } else if (this.needsSplit(b)) {
