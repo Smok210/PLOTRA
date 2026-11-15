@@ -67,6 +67,8 @@ export interface Block {
   coveredSides?: { side: 'x0' | 'x1' | 'y0' | 'y1'; floors: number }[];
   /** verankerte Teilung des Blocks (Konzept Schritt 2a): Kerne + Felder + Typ je Feld, gebäude-lokale Meter */
   teilung?: Teilung;
+  /** Wohnungs- und Kernvolumen aus diesem Grundriss übernommen (adoptFloorplan); fehlt = aus der Teilung */
+  floorplanKey?: string;
 }
 
 /** 'gallery': Laubengang je Wohngeschoss (Erschließungsfläche, keine Wohnung) */
