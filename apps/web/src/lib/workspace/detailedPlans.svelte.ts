@@ -35,8 +35,9 @@ interface Entry {
 }
 
 /**
- * Geometrie und Gebäudedaten, die das Ergebnis bestimmen: Mittellinien, Tiefe, Geschosse, Drehung, Wohnungsmix und
- * Lärmkarten-Werte je Fassade (detailing.blocks[i].sideNoise, vom Host als Lärmangabe übernommen)
+ * Geometrie und Gebäudedaten, die das Ergebnis bestimmen: Mittellinien, Tiefe, Geschosse, Drehung, Wohnungsmix sowie
+ * Lärm- und Besonnungswerte je Fassade am Gebäude (detailing.blocks[i].sideNoise / sideSun: eigene Korrekturen aus dem
+ * Panel „Umwelt“, die der Server vor seinen Umweltdaten übernimmt; eine Korrektur macht das Ergebnis veraltet)
  */
 export function buildingSignature(b: BuildingObject): string {
   const blocks = b.detailing.type === 'detailed' ? b.detailing.blocks : [];
@@ -48,7 +49,8 @@ export function buildingSignature(b: BuildingObject): string {
     r: b.transformation.rotation,
     b: blocks.map((bl) => [bl.centerline.map((p) => [Math.round(p.x * 100), Math.round(p.y * 100)]), bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight, bl.widths ?? null]),
     m: b.targets?.targetUnitDistribution?.targetDistribution ?? null,
-    n: blocks.map((bl) => (bl as { sideNoise?: unknown }).sideNoise ?? null)
+    n: blocks.map((bl) => (bl as { sideNoise?: unknown }).sideNoise ?? null),
+    s: blocks.map((bl) => (bl as { sideSun?: unknown }).sideSun ?? null)
   });
 }
 

@@ -34,4 +34,9 @@ describe('Signatur eines Grundriss-Ergebnisses', () => {
   it('Lärmkarten-Werte je Fassade (sideNoise) gehören zur Gebäudesignatur', () => {
     expect(buildingSignature(building({ right: { lpb: 'IV' } }))).not.toBe(buildingSignature(building()));
   });
+
+  it('Besonnungswerte je Fassade (sideSun, Korrektur im Panel „Umwelt“) gehören zur Gebäudesignatur', () => {
+    const withSun = { ...building(), detailing: { ...building().detailing, blocks: [{ ...(building().detailing as { blocks: object[] }).blocks[0], sideSun: { left: { hours21Mar: 2 } } }] } } as unknown as BuildingObject;
+    expect(buildingSignature(withSun)).not.toBe(buildingSignature(building()));
+  });
 });

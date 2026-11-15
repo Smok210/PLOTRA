@@ -37,6 +37,7 @@ import { spendCredits, storePendingSave, planType } from '../stores/session';
 import { get } from 'svelte/store';
 import type { ColorBy, SceneView } from '../scene/SceneView';
 import type { AnalysisResult } from '../scene/sunAnalysis';
+import { carryOverrides } from './environment';
 import type { DrawSnapshot } from '../scene/drawTool';
 import type { Dem, TerrainMode } from '../scene/terrain';
 
@@ -572,7 +573,7 @@ export class WorkspaceStore {
     // sofortige Vorschau im Browser; das Server-Ergebnis ersetzt sie (ohne eigenen Undo-Schritt)
     const preview = this.startPreview('regenerateBuilding', req, (r) => {
       const nb = r.plotraObjects.find((o) => o.type === 'building') as BuildingObject | undefined;
-      return nb ? before.map((o) => (o.id === b.id ? { ...nb, id: b.id } : o)) : null;
+      return nb ? before.map((o) => (o.id === b.id ? carryOverrides(b, { ...nb, id: b.id }) : o)) : null;
     });
     try {
       const res = await computeApi.regenerateBuilding(req);
@@ -582,7 +583,8 @@ export class WorkspaceStore {
         return false;
       }
       const nb = res.plotraObjects.find((o) => o.type === 'building') as BuildingObject | undefined;
-      if (nb) this.commit(this.objects.map((o) => (o.id === b.id ? { ...nb, id: b.id } : o)));
+      // eigene Umwelt-Korrekturen je Fassadenseite (Panel „Umwelt“) bleiben bei gleicher Blockzahl erhalten
+      if (nb) this.commit(this.objects.map((o) => (o.id === b.id ? carryOverrides(b, { ...nb, id: b.id }) : o)));
       return true;
     } catch (e) {
       preview.settle(before);

@@ -12,6 +12,7 @@ import { errorHandler, HttpError, notFoundHandler } from './lib/errors.js';
 import { authRouter } from './routes/auth.js';
 import { chatRouter } from './routes/chat.js';
 import { computeRouter } from './routes/compute.js';
+import { environmentRouter } from './routes/environment.js';
 import { floorplanRouter } from './routes/floorplans.js';
 import { chargeCredits } from './lib/credits.js';
 import { FloorplanService, loadFloorplan } from './lib/floorplans.js';
@@ -144,6 +145,7 @@ export function createApp(ctx: Ctx) {
   api.use(projectRouter(ctx));
   api.use(evaluationRouter(ctx));
   api.use(floorplanRouter(ctx));
+  api.use(environmentRouter(ctx));
   api.use(computeRouter(ctx));
   api.use(shareRouter(ctx));
   api.use(renderRouter(ctx));

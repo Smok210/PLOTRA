@@ -156,6 +156,12 @@ export const floorPlanApi = {
   library: () => http.get<import('../workspace/patternLibrary').PatternCatalog>('/floor-plan-library')
 };
 
+/** Umweltdaten je Gebäude (Dok. 49): Lärm und Besonnung je Fassade, Gefahren, Quellen; Pro, ohne Credits */
+export const environmentApi = {
+  get: (body: { projectId: string; building: unknown }) =>
+    http.post<import('../workspace/environment').EnvironmentResponse>('/compute/environment', body, { timeout: TIMEOUT.long })
+};
+
 export const computeApi = {
   /** Abstandsflächen check (SächsBO § 6) */
   setbackCheck: (plotraObjects: PlotraObject[], rules?: { factor?: number; minDepth?: number; overlapSameBuilding?: boolean }, signal?: AbortSignal, context?: ContextSolidJson[]) =>
