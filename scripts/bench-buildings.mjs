@@ -9,8 +9,9 @@ const arg = (k, d) => {
 const onlyCase = arg('case');
 const only = arg('only');
 const name = arg('name', 'bench');
-// --fallback: je Block wie der Server (apps/api lib/floorplans.ts) – Teilung, dann die Kette der Ersatzteilungen (Teilung.alt), dann
-// die Ecken in gerade Arme geteilt; gezählt wird, ob der Block am Ende einen (konformen) Grundriss hat. Ohne --fallback werden je
+// --fallback: je Block wie der Server (apps/api lib/floorplans.ts) – Teilung, dann die Kette der Ersatzteilungen (Teilung.alt), solange
+// keine Variante regelkonform ist, dann (ohne jede Variante) die Ecken in gerade Arme geteilt; gezählt wird der ausgelieferte Plan:
+// die erste regelkonforme Stufe, sonst die erste mit Varianten. Ohne --fallback werden je
 // Fall höchstens --maxParts Teilstücke (Standard 6) nur mit der ersten Teilung gerechnet.
 const fallback = process.argv.includes('--fallback');
 const maxParts = Number(arg('maxParts', fallback ? '1000' : '6'));
@@ -89,8 +90,11 @@ function planLikeServer(block, pipeline) {
     geom = { ...geom, teilung: geom.teilung.alt };
     tries.push(run(geom, {}, `Ersatz ${k}${geom.teilung.fields?.length ? '' : ' (freie Suche an der Galerie)'}`));
   }
-  if (!tries.at(-1).conform && block.centerline.length >= 3) tries.push(run(geom, { splitCorners: 'all' }, 'Ecke geteilt'));
-  return tries;
+  // Ecken teilen nur ohne jede Variante (Server: needsSplit)
+  if (!tries.at(-1).ok && block.centerline.length >= 3) tries.push(run(geom, { splitCorners: 'all' }, 'Ecke geteilt'));
+  // ausgeliefert wird wie beim Server (settle) die erste regelkonforme Stufe, sonst die erste mit Varianten
+  const final = tries.find((t) => t.conform) ?? tries.find((t) => t.ok) ?? tries.at(-1);
+  return { tries, final };
 }
 for (const c of CASES) {
   if (onlyCase && c.name !== onlyCase) continue;
@@ -104,8 +108,7 @@ for (const c of CASES) {
     if (fallback) {
       for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
         for (const pipeline of pipelines) {
-          const tries = planLikeServer(blocks[blockIndex], pipeline);
-          const last = tries.at(-1);
+          const { tries, final: last } = planLikeServer(blocks[blockIndex], pipeline);
           const typ = buildings[bIndex].detailing.blocks[blockIndex]?.typologyId;
           const rec = { case: c.name, building: bIndex, block: blockIndex, pipeline, typologyId: typ, ok: last.ok, conform: last.conform, final: last.how, ms: tries.reduce((t, x) => t + x.ms, 0), tries };
           blockRecords.push(rec);

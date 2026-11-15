@@ -42,6 +42,11 @@ export interface FloorplanModule {
 /** Längste Kette von Ersatzteilungen (Teilung.alt), die der Dienst nacheinander rechnet */
 const MAX_ALT = 4;
 
+/** Plan mit mindestens einer regelkonformen Variante (ältere DTOs ohne Feld `conform` gelten als regelkonform) */
+function conformPlan(p: FloorplanDTO | undefined): boolean {
+  return !!p?.variants.some((v) => v.conform !== false);
+}
+
 let override: FloorplanModule | null | undefined;
 let cached: FloorplanModule | null = null;
 let lastError: string | null = null;
@@ -88,6 +93,9 @@ export interface BlockJob {
   /** Anzahl der schon versuchten Ersatzteilungen (Kette Teilung.alt → .alt.alt …; Laubengang: andere Wohnungsfolge, dann
    * dieselbe Galerie ohne Kerne und Felder für die freie Suche) */
   altTried?: number;
+  /** erster Plan mit Varianten, aber ohne regelkonforme, aus einer früheren Stufe der Kette (wird ausgeliefert, wenn keine spätere
+   * Stufe regelkonform plant – er passt zur Teilung, die 3D und Kennzahlen zeigen) */
+  fallback?: { plan: FloorplanDTO; split?: boolean };
   /** vorläufige beste Auswahl während der Berechnung (wird beim Abschluss durch `plan` ersetzt) */
   preview?: FloorplanDTO;
 }
@@ -188,7 +196,7 @@ export class FloorplanService {
         this.finishBlock(mod, b, buildingId, 'cached');
         // Winkel ohne Variante im Cache: Rückfall sofort aus dem Cache, sonst in die Warteschlange
         // Ersatzteilungen der Engine nacheinander, solange sie im Cache liegen (sonst in die Warteschlange)
-        while (!b.plan?.variants.length && this.nextAlt(b)) {
+        while (!conformPlan(b.plan) && this.nextAlt(b)) {
           b.status = 'pending';
           delete b.plan;
           this.plan(mod, b, settings);
@@ -202,6 +210,7 @@ export class FloorplanService {
           this.plan(mod, b, { ...settings, splitCorners: 'all' });
           if (b.parts.every((p) => p.plan)) this.finishBlock(mod, b, buildingId, 'cached');
         }
+        if (b.status !== 'pending') this.settle(b);
       }
       return b;
     });
@@ -296,9 +305,24 @@ export class FloorplanService {
   private nextAlt(b: BlockJob): boolean {
     const alt = (b.geom?.['teilung'] as { alt?: unknown } | undefined)?.alt;
     if (!alt || (b.altTried ?? 0) >= MAX_ALT) return false;
+    // nicht regelkonformer Plan der bisherigen Stufe: merken (Rückgriff, wenn keine Ersatzteilung regelkonform plant)
+    if (b.plan?.variants.length && !b.fallback) b.fallback = { plan: b.plan, ...(b.split ? { split: true } : {}) };
     b.altTried = (b.altTried ?? 0) + 1;
     b.geom = { ...b.geom!, teilung: alt };
     return true;
+  }
+
+  /**
+   * Ende der Kette: plant die letzte Stufe nicht regelkonform, gilt der gemerkte Plan der früheren Stufe (gleiche Erschließung wie
+   * die Teilung in 3D); ohne regelkonformen Plan bleibt es beim ersten Plan mit Varianten.
+   */
+  private settle(b: BlockJob) {
+    const f = b.fallback;
+    delete b.fallback;
+    if (!f || conformPlan(b.plan)) return;
+    b.plan = f.plan;
+    if (f.split) b.split = true;
+    else delete b.split;
   }
 
   /** Winkel (Knick in der Mittellinie) ohne Variante und ohne Rückfall-Versuch */
@@ -424,8 +448,8 @@ export class FloorplanService {
         }
         this.finishBlock(mod, b, job.buildingId, fresh ? 'done' : 'cached');
         if (fresh) computed++;
-        if (!b.plan?.variants.length && this.nextAlt(b)) {
-          // nächste Ersatzteilung der Engine rechnen
+        if (!conformPlan(b.plan) && this.nextAlt(b)) {
+          // ohne regelkonforme Variante die nächste Ersatzteilung der Engine rechnen (wie der Benchmark --fallback)
           b.status = 'pending';
           delete b.plan;
           this.plan(mod, b, b.settings ?? {});
@@ -437,7 +461,7 @@ export class FloorplanService {
           delete b.plan;
           this.plan(mod, b, { ...b.settings, splitCorners: 'all' });
           retry.push(b);
-        }
+        } else this.settle(b);
       } catch (err) {
         if ((job.status as JobStatus) === 'cancelled') {
           b.status = 'cancelled';

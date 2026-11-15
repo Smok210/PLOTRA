@@ -19,7 +19,10 @@ const PASSWORD = 'demo-password-123';
 let generateCalls = 0;
 let delayMs = 5;
 const stub: FloorplanModule = {
-  blocksOfBuilding: (b) => ((b as { detailing: { blocks: { centerline: { x: number; y: number }[] }[] } }).detailing.blocks ?? []).map((bl) => ({ centerline: bl.centerline, width: 12, numberOfFloors: 4, firstFloorHeight: 3, floorHeight: 3 })),
+  blocksOfBuilding: (b) =>
+    ((b as { detailing: { blocks: { centerline: { x: number; y: number }[]; teilung?: unknown }[] } }).detailing.blocks ?? []).map((bl) => ({
+      centerline: bl.centerline, width: 12, numberOfFloors: 4, firstFloorHeight: 3, floorHeight: 3, ...(bl.teilung ? { teilung: bl.teilung } : {}),
+    })),
   blockToGenInputs: (g, settings) => {
     if (g.centerline.length > 3) return { ok: false, reason_de: 'Knick nicht rechtwinklig' };
     if (g.centerline.length === 3) {
@@ -28,27 +31,34 @@ const stub: FloorplanModule = {
         return { ok: true, split: true, parts: [0, 1].map((k) => ({ input: { arm: k, x: g.centerline[0]!.x }, frame: { dx: g.centerline[k]!.x } })) };
       return { ok: true, split: false, parts: [{ input: { L: true, x: g.centerline[0]!.x }, frame: { dx: g.centerline[0]!.x } }] };
     }
-    return { ok: true, split: false, parts: [{ input: { len: g.centerline[1]!.x - g.centerline[0]!.x }, frame: { dx: g.centerline[0]!.x } }] };
+    // Teilung mit Kennung (Kette der Ersatzteilungen): 'nc…' plant nicht regelkonform, 'none…' ohne Variante
+    const t = (g as { teilung?: { tag?: string } }).teilung?.tag;
+    return { ok: true, split: false, parts: [{ input: { len: g.centerline[1]!.x - g.centerline[0]!.x, ...(t ? { t } : {}) }, frame: { dx: g.centerline[0]!.x } }] };
   },
   combinePlans: (plans, c) => ({ ...plans[0]!, variants: plans.flatMap((p) => p.variants).slice(0, Math.max(...plans.map((p) => p.variants.length))), buildingId: c.buildingId, blockIndex: c.blockIndex, attribution: c.attribution }),
   createServerGenerator: () => ({
     generate: (input) => {
       generateCalls++;
-      const empty = !!(input as { L?: boolean }).L;
+      const t = String((input as { t?: string }).t ?? '');
+      const empty = !!(input as { L?: boolean }).L || t.startsWith('none');
       let cb: ((p: { phase: string; jobsDone: number; jobsTotal: number }) => void) | null = null;
       let cancelled = false;
       const result = new Promise<{ variants: unknown[]; stats: { safetyBrakeHit?: boolean } }>((resolve, reject) =>
         setTimeout(() => {
           if (cancelled) return reject(new Error('Generierung abgebrochen'));
           cb?.({ phase: 'final', jobsDone: 1, jobsTotal: 1 });
-          resolve({ variants: empty ? [] : [{}], stats: { safetyBrakeHit: false } });
+          resolve({ variants: empty ? [] : [{ conform: !t.startsWith('nc'), ...(t ? { t } : {}) }], stats: { safetyBrakeHit: false } });
         }, delayMs),
       );
       return { result, onProgress: (c) => ((cb = c), () => (cb = null)), cancel: () => (cancelled = true) };
     },
     dispose: () => {},
   }),
-  resultToDTO: (r, _f, c) => ({ schema: 'plotra-floorplan/1', buildingId: c.buildingId, blockIndex: c.blockIndex, notice_de: r.variants.length ? null : 'kein Grundriss', attribution: c.attribution, variants: r.variants.length ? [{ key: 'v1', aborted: false, outline: [{ x: 1, y: 2 }] }] : [] }),
+  resultToDTO: (r, _f, c) => {
+    const v0 = r.variants[0] as { conform?: boolean; t?: string } | undefined;
+    return { schema: 'plotra-floorplan/1', buildingId: c.buildingId, blockIndex: c.blockIndex, notice_de: r.variants.length ? null : 'kein Grundriss', attribution: c.attribution,
+      variants: v0 ? [{ key: 'v1', aborted: false, outline: [{ x: 1, y: 2 }], conform: v0.conform !== false, ...(v0.t ? { t: v0.t } : {}) }] : [] };
+  },
   placeDTO: <T,>(dto: T, frame: unknown): T => {
     const dx = (frame as { dx: number }).dx;
     const d = structuredClone(dto) as unknown as { variants: { outline: { x: number; y: number }[] }[] };
@@ -194,6 +204,49 @@ describe('Grundriss-Aufträge', () => {
     expect(again.body.status).toBe('done');
     expect(again.body.blocks[0]).toMatchObject({ status: 'cached', split: true });
     expect(generateCalls - before).toBe(3);
+  });
+
+  // Kette der Ersatzteilungen (Teilung.alt): der Dienst rechnet weiter, solange keine Variante regelkonform ist (wie der Benchmark
+  // scripts/bench-buildings.mjs --fallback), und liefert sonst den ersten Plan mit Varianten
+  const withTeilung = (id: string, x0: number, teilung: unknown) => {
+    const b = building(id, [x0, x0 + 30]);
+    (b.detailing.blocks[0] as { teilung?: unknown }).teilung = teilung;
+    return b;
+  };
+  const tagOf = (done: { blocks: { plan: { variants: { t?: string; conform?: boolean }[] } }[] }) => done.blocks[0]!.plan.variants[0];
+
+  it('Ersatzteilung: erste Teilung nicht regelkonform → die regelkonforme Ersatzteilung wird ausgeliefert', async () => {
+    const h = await token();
+    const before = generateCalls;
+    const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: withTeilung('b-alt1', 300, { tag: 'nc-a1', alt: { tag: 'ok-a2' } }) }).expect(202);
+    const done = await waitDone(h, r.body.id);
+    expect(done.blocks[0].status).toBe('done');
+    expect(tagOf(done)).toMatchObject({ t: 'ok-a2', conform: true });
+    expect(generateCalls - before).toBe(2);
+    // zweiter Auftrag: ganze Kette aus dem Cache, gleiches Ergebnis
+    const again = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: withTeilung('b-alt1b', 300, { tag: 'nc-a1', alt: { tag: 'ok-a2' } }) }).expect(202);
+    expect(again.body.status).toBe('done');
+    expect(tagOf(again.body)).toMatchObject({ t: 'ok-a2', conform: true });
+    expect(generateCalls - before).toBe(2);
+  });
+
+  it('Ersatzteilung: keine Stufe regelkonform → der erste Plan mit Varianten (passt zur Teilung in 3D)', async () => {
+    const h = await token();
+    const before = generateCalls;
+    const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: withTeilung('b-alt2', 400, { tag: 'nc-b1', alt: { tag: 'nc-b2', alt: { tag: 'none-b3' } } }) }).expect(202);
+    const done = await waitDone(h, r.body.id);
+    expect(done.blocks[0].status).toBe('done');
+    expect(tagOf(done)).toMatchObject({ t: 'nc-b1', conform: false });
+    expect(generateCalls - before).toBe(3);
+  });
+
+  it('Ersatzteilung: regelkonforme erste Teilung → keine weitere Stufe', async () => {
+    const h = await token();
+    const before = generateCalls;
+    const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: withTeilung('b-alt3', 500, { tag: 'ok-c1', alt: { tag: 'ok-c2' } }) }).expect(202);
+    const done = await waitDone(h, r.body.id);
+    expect(tagOf(done)).toMatchObject({ t: 'ok-c1', conform: true });
+    expect(generateCalls - before).toBe(1);
   });
 
   it('fremde Aufträge sind nicht sichtbar', async () => {
