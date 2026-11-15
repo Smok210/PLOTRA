@@ -46,6 +46,7 @@ import { emptyCounter, isLaubengangId, laubengangFor } from './typologies.js';
 /** Gebäudetiefe, wenn der Laubengang gewählt ist und die eingestellte Tiefe außerhalb seines Bands liegt (Bench 14.11.2026 konform) */
 const LG_DEFAULT_DEPTH = 10.5;
 import type {
+  Block,
   Building,
   ComputeMessage,
   ComputeResult,
@@ -1380,11 +1381,12 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         // geschlossener Blockrand: Kernseite neu wählen (Hof = ruhige Seite, chooseCoreSide) – sie ist nicht vom Nutzer gesetzt.
         // Laubengang: Galerieseite bleibt (sie hängt an der Segmentierung, Stoß-Ecken Regel LG-2/LG-7)
         // Laubengang-Eckabschnitt: `isFlipped` trägt erst ab LG_CORNER_ARM_SIDE_REVISION die Galerieseite des zweiten Arms (Regel
-        // LG-7a); ältere Ecken hatten beide Galerien an der Innenseite
+        // LG-7a); ältere Ecken (und Ecken ohne gespeicherte Teilung) übernehmen sie vom geraden Abschnitt, der den zweiten Arm
+        // fortsetzt – sonst wechselte die Galerie im Flügel die Seite (Prüfung 15.11.2026)
         isFlipped: ringClosed && !isLaubengangId(bl.typologyId)
           ? null
           : isLaubengangId(bl.typologyId) && bl.centerline.length >= 3 && (bl.teilung?.revision ?? 0) < LG_CORNER_ARM_SIDE_REVISION
-            ? false
+            ? lgCornerArmBOuter(blocks, i)
             : bl.isFlipped,
         isMirrored: bl.isMirrored,
         zOffset: bl.zOffset,
@@ -1401,6 +1403,42 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     (out.footprint as PolylineFootprint).width = width;
   }
   return { plotraObjects: [out], messages: [], success: true };
+}
+
+/**
+ * Galerieseite des zweiten Arms eines Laubengang-Eckabschnitts aus einer Teilung vor LG_CORNER_ARM_SIDE_REVISION (Regel LG-7a):
+ * true = Außenseite der Drehung, wie der gerade Laubengang-Abschnitt, der den Arm fortsetzt (Galerie seiner gespeicherten Teilung,
+ * sonst seine Kernseite `isFlipped` = links). Ohne solchen Abschnitt: Innenseite (bisherige Ecken).
+ */
+export function lgCornerArmBOuter(blocks: readonly Block[], i: number): boolean {
+  const cl = blocks[i]!.centerline;
+  const [a, p, q] = [cl[0]!, cl[1]!, cl[cl.length - 1]!];
+  const dA = norm(sub(p, a));
+  const dB = norm(sub(q, p));
+  const turnLeft = dA.x * dB.y - dA.y * dB.x > 0;
+  const crossB = (v: V) => dB.x * (v.y - p.y) - dB.y * (v.x - p.x);
+  let best: { d: number; left: boolean } | null = null;
+  blocks.forEach((bl, j) => {
+    if (j === i || bl.centerline.length !== 2 || !isLaubengangId(bl.typologyId)) return;
+    const [c0, c1] = [bl.centerline[0]!, bl.centerline[1]!];
+    // auf der Linie des zweiten Arms, hinter der Ecke
+    if (Math.abs(crossB(c0)) > 0.5 || Math.abs(crossB(c1)) > 0.5) return;
+    const m = mul(add(c0, c1), 0.5);
+    const d = dot(sub(m, p), dB);
+    if (d <= 0) return;
+    const g = bl.teilung?.galleries?.[0]?.rect;
+    let left: boolean;
+    if (g?.length) {
+      const gc = g.reduce((s2: V, v: V) => add(s2, mul(v, 1 / g.length)), { x: 0, y: 0 });
+      left = crossB(gc) > 0;
+    } else {
+      const same = dot(norm(sub(c1, c0)), dB) > 0;
+      left = (bl.isFlipped ?? false) === same;
+    }
+    if (!best || d < best.d) best = { d, left };
+  });
+  const found = best as { d: number; left: boolean } | null;
+  return found ? found.left !== turnLeft : false;
 }
 
 /** /compute/generate-on-block – re-plan the building honouring the (possibly changed) typology of one block. */

@@ -3,10 +3,11 @@
  * Eingang von der Galerie; Teilung mit access/galleries (Revision 3); Auswahl über die Eingabe `laubengang`.
  */
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_BLOCK_PLAN_CONFIG, DEFAULT_UNIT_DISTRIBUTION, TEILUNG_REVISION, generateOnParcel, planBlock, sharedCoreDepth, sharedGalleryDepth } from '../src/index.js';
+import { DEFAULT_BLOCK_PLAN_CONFIG, DEFAULT_UNIT_DISTRIBUTION, TEILUNG_REVISION, generateOnParcel, planBlock, regenerateBuilding, sharedCoreDepth, sharedGalleryDepth } from '../src/index.js';
+import { lgCornerArmBOuter } from '../src/generate.js';
 import { fitWidths, lgMinWidth, lgSectionPlannable } from '../src/laubengang.js';
 import { assembleBuilding, segBlocksToSpecs } from '../src/building.js';
-import { segmentRun } from '../src/segmentation.js';
+import { LG_SECTION_MIN, segmentRun, spaennerLegsPlannable } from '../src/segmentation.js';
 import { chooseFamily, isLaubengangId, laubengangFor } from '../src/typologies.js';
 
 const CFG = DEFAULT_BLOCK_PLAN_CONFIG;
@@ -256,8 +257,57 @@ describe('Laubengang', () => {
     for (const sides of bySide.values()) expect(sides.size).toBe(1);
     // die Seitenwahl nach Lärm und Besonnung greift auch an den Eckabschnitten (nicht alles zum Hof)
     expect(street).toBeGreaterThan(0);
+    // Regel LG-7b (A-08): der Nordflügel (Seite y = 30) hat die Galerie an der Straße, Wohnen und Schlafen liegen zum Hof (Süden) –
+    // vorher kippte die Schiefe die Belegung zur Hofgalerie am Nordflügel (5 Wohnungen je Geschoss nur nach Norden zur Straße)
+    const northSide = ringPts.findIndex((A, i) => {
+      const B = ringPts[(i + 1) % ringPts.length]!;
+      return Math.abs(A.y - B.y) < 1e-6 && A.y > 0;
+    });
+    expect(northSide).toBeGreaterThanOrEqual(0);
+    expect([...bySide.get(northSide)!]).toEqual([false]);
     // jeder Eckabschnitt mit lauter planbaren Feldern (der Host-Adapter plant ihn verankert als Stoß)
     for (const c of corners) expect(c.teilung.fields.every((f: any) => f.fit?.ok)).toBe(true);
+  });
+
+  it('Regel LG-7b/LG-2d: keine Wohnräume nach Norden zur Straße; ab 11 m Stoß statt nicht planbarer Spänner-Ecken', () => {
+    // Viereck wie die Leipziger Zone (Prüfung 15.11.2026): 66/38/65/31 m, Ecken 84°/90°/90°/92°, Norden 35° gedreht. Die Stoß-Ecke
+    // zwischen NNW- und ONO-Flügel verlangt an einem der beiden eine Hofgalerie; vorher lag sie am NNW-Flügel (Wohnräume 34° von
+    // Norden an der Straße), bei 11,5 m blieben zwei Spänner-Ecken mit 15,5-m-Schenkeln ohne Grundriss
+    const pts = [{ x: 0, y: 0 }, { x: -6.7, y: -66 }, { x: 31.2, y: -66 }, { x: 31.2, y: -1 }];
+    const north = { x: 0.581, y: 0.814 };
+    const ts = 1; // gegen den Uhrzeigersinn: Hof links
+    const northStreet = (d: { x: number; y: number }, courtGallery: boolean) => {
+      const nc = { x: -d.y * ts, y: d.x * ts };
+      const living = courtGallery ? { x: -nc.x, y: -nc.y } : nc;
+      // Nordsektor ±45°
+      return courtGallery && living.x * north.x + living.y * north.y > Math.SQRT1_2;
+    };
+    const dir = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+      const l = Math.hypot(b.x - a.x, b.y - a.y);
+      return { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
+    };
+    for (const depth of [10, 11.5]) {
+      const segs = segmentRun(pts, true, depth, CFG, undefined, { laubengang: true, north })!;
+      expect(segs, `${depth}`).toBeTruthy();
+      for (const s of segs) {
+        if (!s.corner) expect(northStreet(dir(s.centerline[0]!, s.centerline[1]!), !!s.courtGallery), `${depth} ${s.typologyId}`).toBe(false);
+        else if (s.lgArmBOuter !== undefined) {
+          // zweiter Arm des Laubengang-Eckabschnitts: Hofgalerie, wenn nicht außen
+          const cl = s.centerline;
+          expect(northStreet(dir(cl[1]!, cl[2]!), !s.lgArmBOuter)).toBe(false);
+        }
+      }
+      if (depth === 11.5) {
+        // Spänner-Ecken nur mit Schenkeln, die der Generator plant; die übrigen Ecken sind Stöße (Giebel am durchlaufenden Arm)
+        expect(segs.filter((s) => s.corner).every((s) => spaennerLegsPlannable(s.centerline, depth))).toBe(true);
+        expect(segs.some((s) => !s.corner && (s.startGable || s.endGable))).toBe(true);
+        expect(segs.filter((s) => !s.corner).every((s) => s.length >= LG_SECTION_MIN - 1e-6)).toBe(true);
+      }
+    }
+    // ohne Rückfall (Ecken mit planbaren Schenkeln) bleibt der Blockrand ab 11 m bei Spänner-Ecken
+    const sq = segmentRun([{ x: 0, y: 0 }, { x: 80, y: 0 }, { x: 80, y: 60 }, { x: 0, y: 60 }], true, 11.5, CFG, undefined, { laubengang: true })!;
+    expect(sq.filter((s) => s.corner)).toHaveLength(4);
+    expect(sq.some((s) => s.startGable || s.endGable)).toBe(false);
   });
 
   it('Laubengang-Eckabschnitt mit `flipped`: Galerie des zweiten Arms an der Außenseite, erster Arm unverändert', () => {
@@ -282,6 +332,33 @@ describe('Laubengang', () => {
     const coreY = (t: typeof inner) => t.cores.map((c) => c.rect.reduce((a, q) => a + q.y, 0) / c.rect.length).filter((y) => Math.abs(y) < 6);
     expect(coreY(outer).some((y) => y < 0)).toBe(true);
     expect(outer.fields.map((f) => f.unitType)).toEqual(inner.fields.map((f) => f.unitType));
+  });
+
+  it('Neuberechnen älterer Laubengang-Ecken (Teilung vor Revision 9 oder ohne Teilung): Galerie des zweiten Arms wie der Flügel', () => {
+    // Prüfung 15.11.2026: vorher bekamen sie pauschal die Innenseite, die geraden Abschnitte des Flügels behielten ihre Seite
+    const zone = {
+      id: 'zone-lg-trapez2', type: 'zone', footprint: { type: 'polygon', polygon: [{ x: -45, y: -30 }, { x: 45, y: -30 }, { x: 35, y: 30 }, { x: -35, y: 30 }] },
+      transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { isLocked: true, isVisible: true, type: 'generative-zone', name: 'Z' },
+    } as never;
+    const res = generateOnParcel({ generativeZone: zone, inputs: { slabBuildings: false, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: true, pointHouseBuildings: false, oDepth: 10, laubengang: true } as never, seed: 1 });
+    const b: any = res.plotraObjects.find((o: any) => o.type === 'building');
+    const corners = (b.detailing.blocks as any[]).map((bl, i) => [bl, i] as const).filter(([bl]) => bl.centerline.length === 3);
+    expect(corners.length).toBeGreaterThan(0);
+    // mindestens eine Ecke mit der Galerie des zweiten Arms außen (Flügel mit Straßengalerie)
+    expect(corners.some(([bl]) => bl.isFlipped === true)).toBe(true);
+    for (const [bl, i] of corners) expect(lgCornerArmBOuter(b.detailing.blocks, i)).toBe(bl.isFlipped);
+    // ältere Teilung mit falscher Seite bzw. ohne Teilung: das Neuberechnen stellt die Seite des Flügels her
+    for (const mode of ['alt', 'ohne'] as const) {
+      const old = JSON.parse(JSON.stringify(b));
+      for (const [, i] of corners) {
+        const bl = old.detailing.blocks[i];
+        bl.isFlipped = !bl.isFlipped;
+        if (mode === 'alt') bl.teilung.revision = 8;
+        else delete bl.teilung;
+      }
+      const nb: any = regenerateBuilding({ building: old, options: {} }).plotraObjects[0];
+      for (const [bl, i] of corners) expect(nb.detailing.blocks[i].isFlipped, `${mode} B${i}`).toBe(bl.isFlipped);
+    }
   });
 
   it('Laubengang-Ecke: Eckwohnung am Giebel des ersten Arms, Galerie-Flächen in 3D an beiden Armen', () => {

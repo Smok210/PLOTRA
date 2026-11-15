@@ -40,10 +40,19 @@ export const LG_BUTT_MIN_ARM = 16;
  * mit 2-Zi-Wohnung am Kern und 1-Zi-Wohnung planen verankert in Sekunden, Prüfung 15.11.2026) */
 export const LG_SECTION_MIN = 14.5;
 /** längster Eckschenkel einer Laubengang-Ecke, der einen zu kurzen Arm neben einer Stoß-Ecke aufnimmt (Regel LG-2b) */
-export const LG_CORNER_LEG_MAX = 26;
+export const LG_CORNER_LEG_MAX = 28;
 /** Gewichte der Galerieseite (Regel LG-7): Wohnräume an der Straße (Lärm) und Wohnräume nach Norden (Besonnung) */
 export const LG_NOISE_WEIGHT = { closed: 2, open: 1 } as const;
 export const LG_SUN_WEIGHT = 1;
+/** Regel LG-7b (Prüfung 15.11.2026, Trapez-Blockrand und leip-t10): Laubengangwohnungen sind einseitig orientiert (die Galerie trägt
+ * keine Aufenthaltsraumfenster, C-H7). Liegen ihre Wohnräume an der Straße UND im Nordsektor, ist die Wohnung laut und dunkel und
+ * die Galerie läge zum sonnigen, ruhigen Hof – das Gegenteil von A-08. Zusatzkosten LG_NORTH_STREET_WEIGHT × Rampe des Nordanteils
+ * von 60° (0) bis 30° (1) Abweichung von Norden. Ohne diesen Term ist der rechteckige Blockrand ein Gleichstand (Nord-/Südgalerie
+ * an der Straße gegen Ost-/Westgalerie an der Straße, beide 5); schon eine leichte Schiefe kippte ihn zur Hofgalerie am Nordflügel
+ * (Trapez: 5 Wohnungen je Geschoss nur nach Norden zur Straße). In leip-t10 verlangt die Stoß-Ecke zwischen NNW- und ONO-Flügel
+ * eine Hofgalerie an einem der beiden (Wohnräume an der Straße 34° bzw. 54° von Norden): gewählt wird jetzt der ONO-Flügel. */
+export const LG_NORTH_STREET_WEIGHT = 3;
+const LG_NORTH_RAMP = [Math.cos(Math.PI / 3), Math.cos(Math.PI / 6)] as const;
 
 /** Bevorzugte Laubengang-Abschnittslänge ab 11,75 m Tiefe: die Messung trägt dort kein Feld mit dem Stück hinter dem Kern ohne
  * Giebel, der Abschnitt plant über die freie Suche an der Galerie – mit 35 m zwischen zwei Ecken bei 12 m nicht konform, mit ≈ 18 m
@@ -143,6 +152,34 @@ function placeBetweenCorners(r: number, leg: number, width: number, startFirst: 
  * @param pts polyline points; for closed rings pass the ring vertices WITHOUT repeating the first point.
  */
 export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables = { start: true, end: true }, opts: { laubengang?: boolean; north?: V } = {}): SegBlock[] | null {
+  const segs = segmentRunWith(pts, closed, width, cfg, gables, opts, false);
+  // Regel LG-2d (Prüfung 15.11.2026, Leipziger Zone bei 11,5 m): ab 11 m Tiefe sind die Ecken eines Laubengangs Spänner-Eckmodule.
+  // Verlangt eine Seite zwischen zwei Ecken Eckschenkel, die der Generator nicht plant (spaennerLegsPlannable: 32,5-m-Seite mit zwei
+  // 15,5-m-Schenkeln, die Ecken blieben ohne Grundriss, auch verankert-frei und geteilt), werden die fast rechtwinkligen, zum Hof
+  // drehenden Ecken wie unter 11 m zum Stoß zweier gerader Laubengang-Abschnitte (Regel LG-2); die übrigen bleiben Spänner-Ecken
+  if (!opts.laubengang || usesGeneric(width) || !segs) return segs;
+  const bad = (x: SegBlock[]) => x.filter((b) => b.corner && !spaennerLegsPlannable(b.centerline, width)).length;
+  if (!bad(segs)) return segs;
+  const alt = segmentRunWith(pts, closed, width, cfg, gables, opts, true);
+  return alt && bad(alt) < bad(segs) ? alt : segs;
+}
+
+/**
+ * Längster Eckschenkel einer Spänner-Ecke, den der Grundrissgenerator plant. Die Engine-Messung (CORNER_LEG_MAX_FIRST, planBlock)
+ * erlaubt bei 11,5 m bis 18,5 m; der Generator plant an der schiefen Ecke (86°, Leipziger Zone, Prüfung 15.11.2026) erste Schenkel bis
+ * 13,5 m (2/3/2 Zi bzw. 3/3/2 Zi), ab 14,5 m nicht mehr (4-Zi-Feld 8,8 × 10,8 m, 2-Zi-Feld 5,5 m breit). Darüber: Werte der Engine.
+ */
+export const spaennerLegMaxFirst = (w: number): number => (w <= 11.6 ? 13.5 : cornerLegMaxFirst(w));
+/** Spänner-Eckabschnitt mit Schenkeln, die der Generator plant (erster Schenkel = erstes Stück der Mittellinie) */
+export function spaennerLegsPlannable(cl: readonly V[], width: number): boolean {
+  if (cl.length < 3) return true;
+  const a = dist(cl[0]!, cl[1]!);
+  const b = dist(cl[1]!, cl[2]!);
+  return a <= spaennerLegMaxFirst(width) + 1e-6 && b <= cornerLegMaxSecond(width, a) + 1e-6;
+}
+
+/** segmentRun; `lgButt`: Stoß-Ecken eines Laubengangs auch ab 11 m Tiefe (Regel LG-2d) */
+function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables: { start: boolean; end: boolean }, opts: { laubengang?: boolean; north?: V }, lgButtDeep: boolean): SegBlock[] | null {
   const generic = usesGeneric(width);
   // Laubengang (14.11.2026): gerade Abschnitte als Laubengang-Familien mit eigener Abschnittslänge; Ecken ab 11 m Tiefe bleiben
   // Eckmodule (Spänner), darunter Laubengang-Ecken mit langen Schenkeln (LG_CORNER_LEG, Familien LG4–6_corner: je Arm Galerie zum
@@ -159,6 +196,14 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
   // lange Stummel, für die der Generator keine Erschließung findet
   const lgCorner = lg && generic;
   const leg = lgCorner ? LG_CORNER_LEG : PLAN.cornerBlockLength / 2 + (width >= 13.9 ? 0.25 : 0);
+  // Stoß-Ecken: unter 11 m immer (Regel LG-2), ab 11 m nur im Rückfall (Regel LG-2d, Ecken sonst Spänner-Eckmodule)
+  const lgButt = lgCorner || (lg && lgButtDeep);
+  /** längster Eckschenkel, der einen zu kurzen Arm neben einer Stoß-Ecke aufnimmt (Regel LG-2b) */
+  const absorbMax = lgCorner ? LG_CORNER_LEG_MAX : spaennerLegMaxFirst(width);
+  /** kürzester Arm an einer Stoß-Ecke; ab 11 m plant LG2 (Kern, 2 Zi und 1 Zi) schon ab LG_SECTION_MIN */
+  const buttMinArm = lgCorner ? LG_BUTT_MIN_ARM : LG_SECTION_MIN;
+  /** kürzester Schenkel einer Ecke neben einem Stoß-Arm: Spänner-Ecken (ab 11 m) geben bis CORNER_LEG_MIN her, damit der Arm reicht */
+  const legMin = lgButt && !lgCorner ? Math.min(leg, CORNER_LEG_MIN) : leg;
   // dort auch keine Reststücke unter 14 m zwischen den Ecken (zu kurz für Kern und zwei Wohnungen): sie gehen an die Schenkel
   const minStraightAt = (cs: boolean, ce: boolean): number => (lgCorner && (cs || ce) ? PLAN.minBlockRelaxed : generic ? 8 : PLAN.minBlock);
   const dirs: V[] = [];
@@ -228,7 +273,7 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
     });
   };
   const buttEnd = (k: number): number => (inThrough((k + 1) % sides) ? buttGeom(k + 1).inThrough : buttGeom(k + 1).inButt);
-  if (lgCorner) {
+  if (lgButt) {
     const turnSign = Math.sign(signedArea(pts));
     for (let v = closed ? 0 : 1; v < sides; v++) {
       const d0 = dirs[(v - 1 + sides) % sides];
@@ -237,7 +282,7 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
       const cross = d0.x * d1.y - d0.y * d1.x;
       butt[v] = Math.abs(cos) <= Math.sin((LG_BUTT_MAX_DEG * Math.PI) / 180) && turnSign !== 0 && Math.sign(cross) === turnSign;
     }
-    // jeder Arm an einer Stoß-Ecke braucht Platz für einen eigenen Abschnitt (mindestens LG_BUTT_MIN_ARM), sonst bleibt die Ecke ein
+    // jeder Arm an einer Stoß-Ecke braucht Platz für einen eigenen Abschnitt (mindestens buttMinArm), sonst bleibt die Ecke ein
     // Eckabschnitt. Ausnahme (Regel LG-2b, Leipziger Zone 15.11.2026: 27-m-Seite zwischen einer Stoß-Ecke und einer schiefen Ecke):
     // liegt am anderen Ende eine Laubengang-Ecke, nimmt deren Schenkel den ganzen Arm auf (bis LG_CORNER_LEG_MAX) – vorher fiel der
     // Stoß weg, zwei 20-m-Schenkel passten nicht auf die Seite und der Blockrand bildete sich nicht
@@ -260,21 +305,25 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
         const kp = (k - 1 + sides) % sides;
         const kn = (k + 1) % sides;
         if (!(cs && butt[k]) && !(ce && butt[kn])) continue;
-        const ls = cs ? (butt[k] ? buttStart(k) : leg) : 0;
-        const le = ce ? (butt[kn] ? buttEnd(k) : leg) : 0;
-        if (lens[k] - ls - le >= LG_BUTT_MIN_ARM - 1e-6) continue;
+        const ls = cs ? (butt[k] ? buttStart(k) : legMin) : 0;
+        const le = ce ? (butt[kn] ? buttEnd(k) : legMin) : 0;
+        if (lens[k] - ls - le >= buttMinArm - 1e-6) continue;
+        const absorbStart = cs && ce && butt[kn] && !butt[k] && lens[k] - le <= absorbMax + 1e-6 && lens[k] - le >= leg - 1e-6;
+        const absorbEnd = cs && ce && butt[k] && !butt[kn] && lens[k] - ls <= absorbMax + 1e-6 && lens[k] - ls >= leg - 1e-6;
+        // Regel LG-7b: hat der Arm nach Lärm und Besonnung die Galerie an der Straße, nimmt zuerst der Schenkel der Laubengang-Ecke am
+        // anderen Ende den Rest auf (Galerieseite bleibt) – das Durchlaufen erzwänge die Hofgalerie (leip-t10: NNW-Flügel mit 32,5 m,
+        // Wohnräume sonst nach Norden zur Straße)
+        if ((absorbStart || absorbEnd) && court && !court[k]) continue;
         // Arm k an seinen Stoß-Ecken durchlaufen lassen (Anfang: k Hof, Vorgänger Straße; Ende: k Hof)
         const lsT = cs && butt[k] ? buttGeom(k).outThrough : ls;
         const leT = ce && butt[kn] ? buttGeom(k + 1).inThrough : le;
         const needPrevStreet = cs && butt[k] && ls > 0;
-        if (lens[k] - lsT - leT >= LG_BUTT_MIN_ARM - 1e-6 && fixed[k] !== false && !(needPrevStreet && fixed[kp] === true) && !(fixed[k] === true && (!needPrevStreet || fixed[kp] === false))) {
+        if (lens[k] - lsT - leT >= buttMinArm - 1e-6 && fixed[k] !== false && !(needPrevStreet && fixed[kp] === true) && !(fixed[k] === true && (!needPrevStreet || fixed[kp] === false))) {
           fixed[k] = true;
           if (needPrevStreet) fixed[kp] = false;
           changed = true;
           break;
         }
-        const absorbStart = cs && ce && butt[kn] && !butt[k] && lens[k] - le <= LG_CORNER_LEG_MAX + 1e-6 && lens[k] - le >= leg - 1e-6;
-        const absorbEnd = cs && ce && butt[k] && !butt[kn] && lens[k] - ls <= LG_CORNER_LEG_MAX + 1e-6 && lens[k] - ls >= leg - 1e-6;
         if (absorbStart || absorbEnd) continue;
         if (cs) butt[k] = false;
         if (ce) butt[kn] = false;
@@ -300,15 +349,25 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
     legStart[k] = cs ? (butt[k] ? buttStart(k) : leg) : 0;
     legEnd[k] = ce ? (butt[(k + 1) % sides] ? buttEnd(k) : leg) : 0;
     let r = lens[k] - legStart[k] - legEnd[k];
+    // Stoß an einem Ende, Spänner-Ecke am anderen (Regel LG-2d): reicht der Arm erst mit einem kürzeren Eckschenkel (bis legMin), gibt
+    // die Ecke her (Leipziger Zone bei 11,5 m: 31-m-Seite, Arm 13,9 m mit 11,35-m-Schenkel, 14,75 m mit 10,5 m)
+    if (lgButt && !lgCorner && cs && ce && butt[k] !== butt[(k + 1) % sides] && r < buttMinArm - 1e-6 && r + leg - legMin >= buttMinArm - 1e-6) {
+      const d = buttMinArm - r;
+      if (butt[k]) legEnd[k] -= d;
+      else legStart[k] -= d;
+      r = buttMinArm;
+    }
     // Stoß an einem Ende, Laubengang-Ecke am anderen: der Rest gehört ganz zum Eckschenkel (Regel LG-2b)
-    if (lgCorner && cs && ce && butt[k] !== butt[(k + 1) % sides] && r < LG_BUTT_MIN_ARM - 1e-6) {
+    if (lgButt && cs && ce && butt[k] !== butt[(k + 1) % sides] && r < buttMinArm - 1e-6 && (butt[k] ? legEnd[k] : legStart[k]) + r <= absorbMax + 1e-6) {
       if (butt[k]) legEnd[k] += r;
       else legStart[k] += r;
       straights.push([]);
       continue;
     }
     if (r < -1e-6) return null;
-    if (r < minStraightAt(cs, ce) - 1e-6) {
+    // Arm an einer Stoß-Ecke ab 11 m (Regel LG-2d): ein Laubengang-Abschnitt ab buttMinArm, kein Reststück für die Eckschenkel
+    const buttArm = lgButt && !lgCorner && ((cs && butt[k]) || (ce && butt[(k + 1) % sides]));
+    if (r < (buttArm ? Math.min(buttMinArm, minStraightAt(cs, ce)) : minStraightAt(cs, ce)) - 1e-6) {
       if (r > 1e-6) {
         let rem = generic ? null : cs && ce ? placeBetweenCorners(r, leg, width, rev[k], !rev[(k + 1) % sides]) : placeRemainder(r, cs, ce, leg, width);
         // zwischen zwei Ecken zu kurz für einen eigenen Abschnitt und zu lang für die Schenkel: die Ecke am Seitenanfang
@@ -462,7 +521,7 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
     // Stoß: das Ende des durchlaufenden Arms an der Außenecke ist Giebel (Straßenfassade)
     const endsInButt = (closed || k < sides - 1) && butt[(k + 1) % sides] && inThrough((k + 1) % sides);
     const startsInButt = (closed || k > 0) && butt[k] && !inThrough(k);
-    const courtGallery = lgCorner && court ? court[k] : undefined;
+    const courtGallery = lgButt && court ? court[k] : undefined;
     straights[k].forEach((L, i) => {
       const nxt = add(cur, mul(dirs[k], L));
       blocks.push({
@@ -497,7 +556,9 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
  * die Grundrissermittlung“). Je Arm kostet die Lage der Wohnräume (der Galerie gegenüber):
  *  - an der Straße (Außenseite, Lärm, A-08): LG_NOISE_WEIGHT (geschlossener Blockrand 2, offener Winkel 1 – dort ist die Außenseite
  *    nicht sicher Straße),
- *  - nach Norden: LG_SUN_WEIGHT × Nordanteil der Fassadennormalen (Besonnung, DIN 5034-1).
+ *  - nach Norden: LG_SUN_WEIGHT × Nordanteil der Fassadennormalen (Besonnung, DIN 5034-1),
+ *  - an der Straße und im Nordsektor zugleich: zusätzlich LG_NORTH_STREET_WEIGHT (Rampe 60°–30° von Norden; Regel LG-7b, A-08:
+ *    ein Nordflügel bekommt die Galerie nicht zum sonnigen, ruhigen Hof).
  * Zwangsbedingung an jeder Stoß-Ecke (Regel LG-2): der durchlaufende Arm hat die Galerie zum Hof – seine Eckwohnung braucht neben
  * der Galerie Straße und Giebel als Fensterseiten; mit der Galerie an der Straße blieben ihr nur der Giebel (Messung 15.11.2026:
  * Schlafen ohne Fenster). Gesucht ist die günstigste Belegung, in der an jeder Stoß-Ecke mindestens ein Arm die Galerie zum Hof hat
@@ -519,7 +580,9 @@ export function assignGalleries(dirs: V[], closed: boolean, butt: boolean[], tur
     // Hofnormale (Innenseite der Drehung)
     const nc = { x: -d.y * turnSign, y: d.x * turnSign };
     const living = courtGal ? { x: -nc.x, y: -nc.y } : nc;
-    return (courtGal ? wn : 0) + LG_SUN_WEIGHT * Math.max(0, living.x * north.x + living.y * north.y);
+    const n = Math.max(0, living.x * north.x + living.y * north.y);
+    const sector = Math.min(1, Math.max(0, (n - LG_NORTH_RAMP[0]) / (LG_NORTH_RAMP[1] - LG_NORTH_RAMP[0])));
+    return (courtGal ? wn + LG_NORTH_STREET_WEIGHT * sector : 0) + LG_SUN_WEIGHT * n;
   };
   // [Arm vor der Ecke, Arm danach, Innenseite = Hof?]
   const cons: [number, number, boolean][] = [];
