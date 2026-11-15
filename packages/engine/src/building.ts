@@ -130,6 +130,9 @@ export function adjustFloorFunctions(ids: string[] | undefined, floors: number):
   return out;
 }
 
+/** längste Kette von Ersatzteilungen (Teilung.alt → alt.alt …); der Server versucht ebenso viele (apps/api floorplans.ts MAX_ALT) */
+const MAX_ALT_CHAIN = 3;
+
 export interface AssembledBuilding {
   building: Building;
   plans: PlanBlockResult[];
@@ -175,7 +178,7 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
     let units = getVariant(bs.typologyId, '1').units;
     const floorFunctionIds = adjustFloorFunctions(bs.floorFunctionIds, floors);
     let altPick: (() => { typologyId: string; variantId: string; units: UnitType[] }) | null = null;
-    let altFallback: ((primary: Teilung) => Teilung | undefined) | null = null;
+    let altFallback: ((primary: Teilung, primarySig?: string) => Teilung[]) | null = null;
     const twoDepthCorner = !!bs.corner && !!widths && widths.some((x) => Math.abs(x - widths[0]) > 1e-6);
     // Gebäude mit Tiefe je Schenkel: auch gerade Abschnitte bekommen eine Ersatzteilung (Ring 80 × 62 m, 96°: ein 13-m-Abschnitt
     // mit der Teilung 2 Zi/1 Zi/1 Zi blieb ohne Grundriss, die nächste Variante des Mix plant)
@@ -219,13 +222,27 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
         // gerade Abschnitte: bis 40 Varianten in der Reihenfolge des Mix (vorher 12). Die erste ohne nicht planbares Feld gewinnt –
         // dieselbe wie bisher, wenn eine der ersten zwölf planbar ist; sonst blieb ein rot markiertes Feld stehen, obwohl eine planbare
         // Variante existiert (Ring 72 × 58 m mit 14 m tiefem Südschenkel: Abschnitt 24,9 m mit 4-Zi-Feld 10,3 m ohne Grundriss)
-        const candidates = [v, ...ranked.filter((c) => c.variantId !== v.variantId), ...otherCorner, ...otherLg].slice(0, bs.corner || fam.laubengang ? 80 : 40);
-        const evalTrial = (c: (typeof candidates)[number], noL4Skew: boolean) => {
-          const trial = planBlock({
+        // Gebäude mit Tiefe je Schenkel: gerade Abschnitte auch mit den anderen Spänner-Familien dieser Länge und Tiefe (nach der eigenen
+        // Familie). Die Abschnittslängen ergeben sich an Ecken zwischen verschieden tiefen Schenkeln anders als bei einheitlicher Tiefe
+        // (Leipziger 1 mit 12/14 m: Abschnitt 17,0 m × 14 m als Zweispänner mit zwei 4-Zi-Feldern 9,5 × 13,3 m ohne Grundriss, der
+        // Dreispänner plant)
+        const spCtx = { width: bw, length, startGable: bs.startGable, endGable: bs.endGable, corner: false, laubengang: false };
+        const otherSp = altStraight && !fam.laubengang
+          ? feasibleFamilies(spCtx).filter((f) => f.id !== v.typologyId && !f.laubengang).flatMap((f) => rankVariants(f.id, familyNia(f, spCtx, spec.cfg), floors - 1, counter, shares, { length, width: bw, cfg: spec.cfg }).slice(0, 12))
+          : [];
+        const own = [v, ...ranked.filter((c) => c.variantId !== v.variantId)];
+        const candidates = [...own.slice(0, otherSp.length ? 28 : own.length), ...otherCorner, ...otherLg, ...otherSp].slice(0, bs.corner || fam.laubengang ? 80 : 40);
+        // Probeläufe zwischengespeichert: die Ersatzteilung (unten) und die Wahl ohne 4-Zi-Eckmuster prüfen dieselben Kandidaten
+        const trials = new Map<string, ReturnType<typeof planBlock>>();
+        const evalTrial = (c: (typeof candidates)[number], noL4Skew: boolean, excludeCorner?: string[]) => {
+          const tk = `${c.typologyId}|${c.variantId}|${noL4Skew ? 1 : 0}${excludeCorner?.length ? '|' + excludeCorner.join('/') : ''}`;
+          const trial = trials.get(tk) ?? planBlock({
             centerline, width: bw, widths, typologyId: c.typologyId, variantId: c.variantId, units: c.units, numberOfFloors: floors,
             firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
             blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered, noL4Skew,
+            ...(excludeCorner?.length ? { excludeCorner } : {}),
           });
+          trials.set(tk, trial);
           // übergroße oder zu kleine Wohnungen (z. B. am Eckkern) zählen wie nicht planbare Felder
           // Wohnungen ohne Kernkontakt (z. B. vier Wohnungen in einer zu kurzen Ecke) zählen ebenso
           // Laubengang: jede Wohnung liegt an der Galerie (Eingang dort), nicht am Kern
@@ -259,21 +276,54 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
         // 13/14 m: drei L-Felder ohne Grundriss, die Teilung 1 Zi/Studio/1 Zi/1 Zi mit einem L-Feld plant). Gerade Abschnitte eines
         // Gebäudes mit Tiefe je Schenkel: die nächste planbare Variante des Mix mit anderen Feldern.
         if (twoDepthCorner || (altStraight && !fam.laubengang)) {
-          altFallback = (primary: Teilung) => {
-            const key = JSON.stringify(primary.fields);
-            let best: Teilung | undefined;
-            let bestScore = Infinity;
+          altFallback = (primary: Teilung, primarySig?: string) => {
+            const primaryKey = JSON.stringify(primary.fields);
+            const found: { t: Teilung; score: number; order: number }[] = [];
+            const keys = new Set<string>([primaryKey]);
+            const score = (t: Teilung, offBand: number): number => (bs.corner ? t.fields.filter((f) => f.rects.length > 1).length * 10 : 0) + offBand;
+            const consider = (trial: ReturnType<typeof planBlock>, hard: number, offBand: number) => {
+              if (hard !== 0 || !trial.teilung) return;
+              const k = JSON.stringify(trial.teilung.fields);
+              if (keys.has(k)) return;
+              keys.add(k);
+              found.push({ t: trial.teilung, score: score(trial.teilung, offBand), order: found.length });
+            };
+            // Laufzeit: nach einem Fund höchstens noch einige neue Probeläufe (die Kandidaten stehen in der Reihenfolge des Mix)
+            let fresh = 0;
             for (const c of candidates) {
+              if (found.length && fresh >= (bs.corner ? 16 : 8)) break;
+              if (!trials.has(`${c.typologyId}|${c.variantId}|0`)) fresh++;
               const { trial, hard, offBand } = evalTrial(c, false);
-              // regelkonform und jede Wohnung am Kern; Wohnungen außerhalb des Flächenbands sind als Ersatz zulässig (zählen nach den L-Feldern)
-              if (hard !== 0 || !trial.teilung || JSON.stringify(trial.teilung.fields) === key) continue;
-              const score = (bs.corner ? trial.teilung.fields.filter((f) => f.rects.length > 1).length * 10 : 0) + offBand;
-              if (score < bestScore) {
-                best = trial.teilung;
-                bestScore = score;
+              consider(trial, hard, offBand);
+              // ohne L-Feld und ohne Wohnung außerhalb des Flächenbands gibt es keine bessere (spart Probeläufe)
+              if (!bs.corner && found.some((f) => f.score === 0)) break;
+            }
+            // Ecke: die anderen Feldaufteilungen derselben Ecke (die Eckteilung leitet die Typen aus den Flächen ab – oft ergeben alle
+            // Varianten dieselbe Aufteilung). Bis zu drei Runden; jede schließt die schon gefundenen aus (Leipziger 1 mit 12/14 m, 84°-Ecke:
+            // die gewählte Teilung und die ohne L-Feld planen nicht, die beiden mit einem 2-Zi-L-Feld schon)
+            if (bs.corner && primarySig && found.length < MAX_ALT_CHAIN) {
+              const seenShares = new Set<string>();
+              const distinct = candidates.filter((c) => {
+                const k = c.units.map((u) => UNIT_SIZES[u].nominal).sort((a, b) => a - b).join(',');
+                if (seenShares.has(k)) return false;
+                seenShares.add(k);
+                return true;
+              }).slice(0, 4);
+              const excl = [primarySig];
+              for (let round = 0; round < 3 && found.length < MAX_ALT_CHAIN; round++) {
+                const sigs: string[] = [];
+                for (const c of distinct) {
+                  const { trial, hard, offBand } = evalTrial(c, false, excl.slice());
+                  if (!trial.cornerSig) continue;
+                  if (!excl.includes(trial.cornerSig) && !sigs.includes(trial.cornerSig)) sigs.push(trial.cornerSig);
+                  consider(trial, hard, offBand);
+                }
+                if (!sigs.length) break;
+                excl.push(...sigs);
               }
             }
-            return best;
+            // Kette für den Server: die besten (wenigsten L-Felder, dann Wohnungen außerhalb des Flächenbands, dann Mix-Reihenfolge)
+            return found.sort((a, b) => a.score - b.score || a.order - b.order).slice(0, MAX_ALT_CHAIN).map((f) => f.t);
           };
         }
         typologyId = pick.typologyId;
@@ -315,9 +365,25 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
       }).teilung;
       if (alt && JSON.stringify(alt.fields) !== JSON.stringify(plan.teilung.fields)) plan.teilung.alt = alt;
     }
-    if (altFallback && plan.teilung && !plan.teilung.alt && plan.cornerViolations === 0) {
-      const alt = altFallback(plan.teilung);
-      if (alt) plan.teilung.alt = alt;
+    // Ersatzteilungen der Tiefe je Schenkel an die Kette hängen (hinter die des 4-Zi-Eckmusters), höchstens MAX_ALT_CHAIN insgesamt
+    if (altFallback && plan.teilung && plan.cornerViolations === 0) {
+      let tail: Teilung = plan.teilung;
+      let n = 0;
+      const have = new Set<string>([JSON.stringify(plan.teilung.fields)]);
+      while (tail.alt && n < MAX_ALT_CHAIN) {
+        tail = tail.alt;
+        have.add(JSON.stringify(tail.fields));
+        n++;
+      }
+      for (const a of altFallback(plan.teilung, plan.cornerSig)) {
+        if (n >= MAX_ALT_CHAIN) break;
+        if (have.has(JSON.stringify(a.fields))) continue;
+        const copy: Teilung = { ...a };
+        delete copy.alt;
+        tail.alt = copy;
+        tail = copy;
+        n++;
+      }
     }
     // Eckmodule: die Typen ergeben sich aus den Feldflächen (Regel B) – der Zähler der Wohnungsverteilung folgt dem Plan
     if (bs.corner && plan.teilung && bs.typologyId !== GENERIC_ID && fam) {

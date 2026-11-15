@@ -183,10 +183,10 @@ export function segmentRun(
    * Verteilung zulässt; die Mittellinie des Eckblocks läuft dann rückwärts.
    */
   const rev = new Array<boolean>(sides).fill(false);
-  // Ecke zwischen verschieden tiefen Schenkeln: der flachere Schenkel wird ihr erster (mit dem Kern). Das Eckquadrat ist so lang wie
-  // der zweite Schenkel tief – mit dem tieferen als zweitem bleibt neben dem Kern Platz für ein Feld, das der Generator plant
-  // (Ring 72 × 58 m, 14/12 m: mit dem 14-m-Schenkel zuerst blieb neben dem Kern ein 3-Zi-Feld 6,15 × 13,15 m ohne Grundriss)
-  for (let v = closed ? 0 : 1; v < sides; v++) if (!genCorner(v) && wOf(v - 1) > wOf(v) + 1e-6) rev[v] = true;
+  // Ecke zwischen verschieden tiefen Schenkeln: zunächst der flachere Schenkel als erster (mit dem Kern, siehe unten); die Verteilung
+  // der Reste darf das zurücknehmen, wenn die Schenkel sonst nicht ins Fenster passen
+  const preferRev = new Array<boolean>(sides).fill(false);
+  for (let v = closed ? 0 : 1; v < sides; v++) if (!genCorner(v) && wOf(v - 1) > wOf(v) + 1e-6) rev[v] = preferRev[v] = true;
   const straights: number[][] = [];
   for (let k = 0; k < sides; k++) {
     const cs = closed || k > 0;
@@ -210,6 +210,20 @@ export function segmentRun(
           if (alt) {
             rev[k] = true;
             rem = alt;
+          }
+        }
+        // die Ecke am Seitenende war nur der Tiefen wegen umgedreht (flacherer Schenkel zuerst): ihr Schenkel auf dieser Seite wird
+        // wieder ihr erster, wenn der Rest dann passt (Leipziger 1 mit 12/13 m: kurze Seite zwischen zwei Ecken)
+        const kn = (k + 1) % sides;
+        if (!rem && !generic && cs && ce && rev[kn] && preferRev[kn] && (kn !== 0 || !closed)) {
+          const canFlipStart = k === 0 ? closed : legOk(legEnd[k - 1], cornerLegMaxSecond(wOf(k - 1), legOf(k - 1)));
+          for (const sf of rev[k] ? [true] : canFlipStart ? [false, true] : [false]) {
+            const alt = placeBetweenCorners(r, leg, width, sf, true);
+            if (!alt) continue;
+            rev[k] = sf;
+            rev[kn] = false;
+            rem = alt;
+            break;
           }
         }
         if (!rem && !generic && cs && ce) rem = placeRemainder(r, cs, ce, leg, width);
@@ -291,6 +305,30 @@ export function segmentRun(
         legStart[v] = best[1];
       }
     }
+  }
+
+  // Ecke zwischen verschieden tiefen Schenkeln: der flachere Schenkel wird ihr erster (mit dem Kern), wenn das Schenkelpaar so im
+  // Fenster liegt. Das Eckquadrat ist so lang wie der zweite Schenkel tief – mit dem tieferen als zweitem bleibt neben dem Kern
+  // Platz für ein Feld, das der Generator plant (Ring 72 × 58 m, 14/12 m: mit dem 14-m-Schenkel zuerst blieb neben dem Kern ein
+  // 3-Zi-Feld 6,15 × 13,15 m ohne Grundriss). Liegt nur die andere Richtung im Fenster (oder näher daran), bleibt die Richtung der
+  // Verteilung: ein langer Schenkel muss der erste sein (Leipziger 1 mit 13/12 m: kurze 13-m-Seite zwischen zwei Ecken, Schenkel
+  // 16,4 m – als zweiter Schenkel ein 4-Zi-L-Feld 13 × 17 m ohne Grundriss). Geprüft wird mit den gleichwertigen Längen.
+  const pairViol = (wF: number, a: number, wS: number, b: number): number =>
+    Math.max(0, a - cornerLegMaxFirst(wF)) + Math.max(0, b - cornerLegMaxSecond(wS, a)) + Math.max(0, CORNER_LEG_MIN - a) + Math.max(0, CORNER_LEG_MIN - b);
+  for (let v = closed ? 0 : 1; v < sides; v++) {
+    const prev = (v - 1 + sides) % sides;
+    if (genCorner(v) || Math.abs(wOf(prev) - wOf(v)) < 1e-6) continue;
+    // offene Läufe: Ecken an freien Giebelenden behalten die Richtung (eigene Giebelfenster, oben schon eingepasst)
+    if (!closed && ((prev === 0 && straights[0].length === 0) || (v === sides - 1 && straights[v].length === 0))) continue;
+    const a = legEnd[prev];
+    const b = legStart[v];
+    const vPrevFirst = pairViol(wOf(prev), a, wOf(v), b);
+    const vNextFirst = pairViol(wOf(v), b, wOf(prev), a);
+    const shallowNext = wOf(v) < wOf(prev);
+    const vShallow = shallowNext ? vNextFirst : vPrevFirst;
+    const vDeep = shallowNext ? vPrevFirst : vNextFirst;
+    if (vShallow <= 1e-9 || vShallow < vDeep - 1e-9) rev[v] = shallowNext;
+    else if (vDeep < vShallow - 1e-9) rev[v] = !shallowNext;
   }
 
   // gleichwertige → echte Schenkellängen an Ecken zwischen verschieden tiefen Schenkeln (siehe delta)

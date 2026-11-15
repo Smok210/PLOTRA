@@ -1324,6 +1324,45 @@ function legacyLaubengangSides(cl: V[], blocks: readonly DetailedDetailing['bloc
   });
 }
 
+/**
+ * Stimmen die Tiefen der bisherigen Abschnitte mit den Tiefen je Seite überein? Jedes Segment einer Abschnitts-Mittellinie wird der
+ * nächstgelegenen parallelen Seite zugeordnet; seine Tiefe (Block.widths, sonst die bisherige Gebäudetiefe `oldWidth`) muss der Tiefe
+ * dieser Seite (`widths`, sonst `width`) entsprechen. Nein, wenn der Footprint Tiefen trägt, mit denen die Abschnitte nicht
+ * zugeschnitten sind (z. B. eine Liste ohne changedParameter 'width') – dann wird neu zugeschnitten statt einen widersprüchlichen
+ * Zustand zu liefern.
+ */
+function blocksMatchSideWidths(cl: V[], blocks: readonly DetailedDetailing['blocks'][number][], widths: readonly number[] | undefined, width: number, oldWidth: number): boolean {
+  const closed = isClosed(cl);
+  const ring = closed ? cl.slice(0, -1) : cl;
+  const sides = closed ? ring.length : ring.length - 1;
+  if (sides < 1) return true;
+  const sideSegs = Array.from({ length: sides }, (_, k) => ({ a: ring[k], b: ring[(k + 1) % ring.length] }));
+  for (const bl of blocks) {
+    for (let i = 0; i + 1 < bl.centerline.length; i++) {
+      const a = bl.centerline[i];
+      const b = bl.centerline[i + 1];
+      if (dist(a, b) < 1e-6) continue;
+      const d = norm(sub(b, a));
+      const m = mul(add(a, b), 0.5);
+      let best = 0;
+      let bd = Infinity;
+      sideSegs.forEach((sg, k) => {
+        const ab = sub(sg.b, sg.a);
+        const u = Math.max(0, Math.min(1, dot(sub(m, sg.a), ab) / Math.max(dot(ab, ab), 1e-9)));
+        const score = dist(m, add(sg.a, mul(ab, u))) + 20 * (1 - Math.abs(dot(norm(ab), d)));
+        if (score < bd) {
+          bd = score;
+          best = k;
+        }
+      });
+      const want = widths?.[best] ?? width;
+      const have = bl.widths?.[i] ?? oldWidth;
+      if (Math.abs(want - have) > 1e-3) return false;
+    }
+  }
+  return true;
+}
+
 /** ausdrücklicher Schalter je Seite vor dem übernommenen Laubengang der alten Abschnitte */
 function mergeLegacyLaubengang(
   own: readonly (boolean | null | undefined)[] | undefined,
@@ -1410,7 +1449,15 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
   const workBuilding: Building = { ...b, footprint: fp, targets: { ...(b.targets ?? {}), targetUnitDistribution: distribution } };
 
   const geometryChanged =
-    !!opts.editedFootprint || cp === 'width' || cp === 'alignment' || cp === 'reference_line' || cp === 'orientation' || blocks.length === 0;
+    !!opts.editedFootprint ||
+    cp === 'width' ||
+    cp === 'alignment' ||
+    cp === 'reference_line' ||
+    cp === 'orientation' ||
+    blocks.length === 0 ||
+    // Tiefen je Seite, mit denen die Abschnitte nicht zugeschnitten sind (Prüfbefund 15.11.2026: sonst footprint.widths
+    // [12, 14, 12, 14] neben 13 m tiefen Abschnitten)
+    !blocksMatchSideWidths(centerline, blocks, widths, width, oldFp?.width ?? width);
   let specs: BlockSpec[] | null;
   if (geometryChanged) {
     const p0 = params.get(0);

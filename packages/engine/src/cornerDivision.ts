@@ -118,6 +118,11 @@ export interface CornerGeom {
   stich?: number;
   /** zusätzliche Bedingung an jedes Feld (z. B. Verträglichkeit mit der Rektifizierung schiefer Ecken); `variant` fließt in den Cache-Schlüssel */
   fieldOk?: (rects: CRect[]) => boolean;
+  /**
+   * Feldaufteilungen, die nicht gewählt werden dürfen ({@link divisionSignature}) – für die Ersatzteilung einer Ecke, wenn alle
+   * Varianten dieselbe Aufteilung ergeben (Ecken mit zwei Tiefen, Leipziger 1)
+   */
+  exclude?: string[];
   variant?: string;
   /** 4-Zi-Eckmuster (EK-4Zi-L-a) erlaubt; ohne Angabe ja (rechtwinklige Ecke), bei spitzen schiefen Ecken nein */
   l4Ok?: boolean;
@@ -139,6 +144,14 @@ export interface CornerField {
 }
 
 const rectArea = (r: CRect): number => (r.x1 - r.x0) * (r.y1 - r.y0);
+
+/** Kennung einer Feldaufteilung (nur die Geometrie der Felder, ohne Typen) */
+export function divisionSignature(fields: readonly { rects: readonly CRect[] }[]): string {
+  return fields
+    .map((f) => f.rects.map((r) => `${r.f}:${r.x0.toFixed(2)},${r.x1.toFixed(2)},${r.y0.toFixed(2)},${r.y1.toFixed(2)}`).sort().join('+'))
+    .sort()
+    .join('|');
+}
 
 /**
  * Typ nach Fläche (Regel B): der Typ, dessen Flächenband die Feldfläche enthält. Wo sich Bänder überlappen, gilt der
@@ -307,15 +320,31 @@ function contactOf(g: CornerGeom, r: CRect, tol = 0.5): number {
 /** Zerlegung der Vereinigung von Rechtecken (Rahmen 0) in ≤ 2 Rechtecke; bevorzugt die mit der größten kleinsten Seite */
 function decompose(cells: CRect[]): CRect[] | null {
   if (!cells.length) return [];
-  const bb = (rs: CRect[]): CRect => ({ f: 0, x0: Math.min(...rs.map((r) => r.x0)), x1: Math.max(...rs.map((r) => r.x1)), y0: Math.min(...rs.map((r) => r.y0)), y1: Math.max(...rs.map((r) => r.y1)) });
+  const bb = (rs: CRect[]): CRect => {
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    let y0 = Infinity;
+    let y1 = -Infinity;
+    for (const r of rs) {
+      if (r.x0 < x0) x0 = r.x0;
+      if (r.x1 > x1) x1 = r.x1;
+      if (r.y0 < y0) y0 = r.y0;
+      if (r.y1 > y1) y1 = r.y1;
+    }
+    return { f: 0, x0, x1, y0, y1 };
+  };
   const total = cells.reduce((s, r) => s + rectArea(r), 0);
   const whole = bb(cells);
   if (Math.abs(rectArea(whole) - total) < 1e-4) return [whole];
   let best: CRect[] | null = null;
   let bestShort = -1;
   const tryCut = (axis: 'x' | 'y', at: number): void => {
-    const lo = cells.filter((r) => (axis === 'x' ? r.x1 <= at + EPS : r.y1 <= at + EPS));
-    const hi = cells.filter((r) => (axis === 'x' ? r.x0 >= at - EPS : r.y0 >= at - EPS));
+    const lo: CRect[] = [];
+    const hi: CRect[] = [];
+    for (const r of cells) {
+      if (axis === 'x' ? r.x1 <= at + EPS : r.y1 <= at + EPS) lo.push(r);
+      if (axis === 'x' ? r.x0 >= at - EPS : r.y0 >= at - EPS) hi.push(r);
+    }
     if (lo.length + hi.length !== cells.length || !lo.length || !hi.length) return;
     const a = bb(lo);
     const b = bb(hi);
@@ -464,18 +493,26 @@ const cache = new Map<string, CornerField[] | null>();
  * Nennwerte `shares`. Zuerst mit dem gemessenen Bein der Arm-1-Wohnung (strict), sonst mit beliebigem Bein.
  */
 export function divideCorner(g: CornerGeom, shares: number[]): CornerField[] | null {
-  const key = [g.xa, g.xs, g.xb, g.cx0, g.cx1, g.y0, g.y1, g.fyi, g.coreY0, g.arm1, g.armD ?? -1, g.startGable, g.endGable, g.door, g.landD ?? -1, g.stich ?? 0, g.variant ?? '', g.l4Ok === false ? 'no4' : '', ...shares].map((v) => (typeof v === 'number' ? v.toFixed(3) : String(v))).join('|');
+  const gKey = [g.xa, g.xs, g.xb, g.cx0, g.cx1, g.y0, g.y1, g.fyi, g.coreY0, g.arm1, g.armD ?? -1, g.startGable, g.endGable, g.door, g.landD ?? -1, g.stich ?? 0, g.variant ?? '', g.l4Ok === false ? 'no4' : ''].map((v) => (typeof v === 'number' ? v.toFixed(3) : String(v))).join('|');
+  const key = [gKey, ...(g.exclude ?? []).map((x) => `x${x}`), ...shares.map((v) => v.toFixed(3))].join('|');
   if (cache.has(key)) return cache.get(key)!;
   // schiefe Ecke (rektifizierter Rahmen, `variant` gesetzt): zuerst das Streifen-Bein – das gemessene L-Bein (4,35 m) plant der
   // Generator nach dem Zurückdrehen seltener (Matrix 12.11.2026: 75 statt 74 saubere Abschnitte, Tiefe 11,5 m / 96°)
   const res = g.variant
-    ? search(g, shares, 'strip') ?? search(g, shares, 'measured') ?? search(g, shares, 'free')
-    : search(g, shares, 'measured') ?? search(g, shares, 'strip') ?? search(g, shares, 'free');
+    ? search(g, shares, 'strip', gKey) ?? search(g, shares, 'measured', gKey) ?? search(g, shares, 'free', gKey)
+    : search(g, shares, 'measured', gKey) ?? search(g, shares, 'strip', gKey) ?? search(g, shares, 'free', gKey);
   cache.set(key, res);
   return res;
 }
 
-function search(g: CornerGeom, shares: number[], mode: SearchMode): CornerField[] | null {
+/**
+ * Bewertete Feldgruppen je Geometrie, Suchmodus und Zellraster – unabhängig von den Nennwerten `shares`. Die Variantenwahl
+ * (building.ts) teilt dieselbe Ecke mit vielen Nennwert-Sätzen; ohne diesen Speicher wurde jede Gruppe für jeden Satz neu
+ * bewertet (Ecken mit zwei Tiefen: über 1 s je Gebäude).
+ */
+const groupCache = new Map<string, Map<number, CornerField | null>>();
+
+function search(g: CornerGeom, shares: number[], mode: SearchMode, gKey?: string): CornerField[] | null {
   const N = shares.length;
   const D = g.y1 - g.y0;
   const DA = g.armD ?? D;
@@ -534,17 +571,27 @@ function search(g: CornerGeom, shares: number[], mode: SearchMode): CornerField[
     cells.push(armT);
     const n = cells.length;
     if (n < N) continue;
-    const memo = new Map<number, CornerField | null>();
+    const memoKey = gKey === undefined ? null : `${gKey}|${mode}|${cuts.join(',')}|${ym ?? 'n'}`;
+    let memo = memoKey === null ? undefined : groupCache.get(memoKey);
+    if (!memo) {
+      memo = new Map<number, CornerField | null>();
+      if (memoKey !== null) {
+        if (groupCache.size > 4000) groupCache.clear();
+        groupCache.set(memoKey, memo);
+      }
+    }
+    const groups = memo;
     const groupOf = (mask: number): CornerField | null => {
-      if (memo.has(mask)) return memo.get(mask)!;
+      if (groups.has(mask)) return groups.get(mask)!;
       const r = evaluateGroup(g, cells.filter((_, i) => mask & (1 << i)), mode);
-      memo.set(mask, r);
+      groups.set(mask, r);
       return r;
     };
     const chosen: CornerField[] = [];
     const rec = (remaining: number): void => {
       if (remaining === 0) {
         if (chosen.length !== N) return;
+        if (g.exclude?.length && g.exclude.includes(divisionSignature(chosen))) return;
         let fieldsOk: CornerField[] = chosen;
         if (g.variant && g.y1 - g.y0 >= NET_CHECK_FROM_DEPTH - EPS) {
           const fit = fitProgram(g, chosen);

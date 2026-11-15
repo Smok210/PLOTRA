@@ -8,7 +8,7 @@ import { annotateTeilungFit, sectionRange } from './teilungCheck.js';
 import { add, dist, dot, mul, norm, perp, round, sub, type V } from './geometry.js';
 import { GENERIC_ID, UNIT_SIZES, UNIT_TYPES, isLaubengangId, type UnitType } from './typologies.js';
 import { ECK_STICH, sharedCoreDepth, sharedGalleryDepth, sharedLandingDepth } from './coreDepth.js';
-import { cornerFieldType, divideCorner, fieldViolations, type CornerGeom, type CRect } from './cornerDivision.js';
+import { cornerFieldType, divideCorner, divisionSignature, fieldViolations, type CornerGeom, type CRect } from './cornerDivision.js';
 import { fitWidths, lgMaxWidth, lgMinWidth, lgRange, type LgPos } from './laubengang.js';
 import type { BlockPlanConfig, LineData, LineType, Mesh, MeshData, MeshProperties, MeshType } from './types.js';
 
@@ -96,7 +96,10 @@ export interface Teilung {
   access?: 'laubengang';
   /** Laubengang: Galerie(n) an der Kernfassade (optional, Schema bleibt plotra-teilung/1) */
   galleries?: TeilungGallery[];
-  /** Ersatzteilung (schiefe Ecke mit 4-Zi-Eckmuster, Ecke zwischen verschieden tiefen Schenkeln): der Server rechnet sie, wenn diese Teilung keinen Grundriss bekommt */
+  /**
+   * Ersatzteilung (schiefe Ecke mit 4-Zi-Eckmuster, Ecke zwischen verschieden tiefen Schenkeln): der Server rechnet sie, wenn diese
+   * Teilung keinen Grundriss bekommt. Eine Ersatzteilung kann ihrerseits eine haben (Kette, der Server versucht höchstens drei).
+   */
   alt?: Teilung;
 }
 export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
@@ -106,8 +109,10 @@ export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
  * 4 (14.11.2026): 4-Zi-Eckmuster auch in schiefen Ecken, Ersatzteilung alt.
  * 5 (15.11.2026): Tiefe je Schenkel (Felder mit eigener Tiefe je Arm), Ersatzteilung alt auch an Ecken zwischen verschieden tiefen
  *   Schenkeln, Variantenwahl gerader Abschnitte über bis zu 40 Kandidaten.
+ * 6 (15.11.2026): Tiefe je Schenkel – Richtung der Ecken nach dem Schenkelfenster (langer Schenkel zuerst, wo nötig), gerade
+ *   Abschnitte auch mit anderen Spänner-Familien, Kette von Ersatzteilungen (alt.alt …) mit anderen Feldaufteilungen der Ecke.
  */
-export const TEILUNG_REVISION = 5;
+export const TEILUNG_REVISION = 6;
 
 export interface PlanBlockInput {
   centerline: V[];
@@ -135,6 +140,8 @@ export interface PlanBlockInput {
   covered?: { side: 'x0' | 'x1' | 'y0' | 'y1'; floors: number }[];
   /** intern: in schiefen Ecken kein 4-Zi-Eckmuster (für die Ersatzteilung Teilung.alt) */
   noL4Skew?: boolean;
+  /** intern: Eckmodul – diese Feldaufteilungen nicht wählen (PlanBlockResult.cornerSig; Ersatzteilung Teilung.alt) */
+  excludeCorner?: string[];
 }
 
 export interface PlanBlockResult {
@@ -156,6 +163,8 @@ export interface PlanBlockResult {
   cornerViolations: number;
   /** schiefe Ecke mit 4-Zi-L-Feld (Ersatzteilung ohne 4-Zi-Eckmuster nötig, siehe building.ts) */
   skewL4?: boolean;
+  /** Eckmodul mit regelkonformer Teilung: Kennung der Feldaufteilung (divisionSignature) */
+  cornerSig?: string;
 }
 
 export function blockHeight(floors: number, firstFloorHeight: number, floorHeight: number): number {
@@ -1377,8 +1386,8 @@ function layoutCorner(
   endGable: boolean,
   skew: CornerSkew | null,
   /** Podeststreifen (Tiefe ab Kernunterkante) und Stichflur des Eckkerns – siehe CornerGeom.landD/stich */
-  access: { landD?: number; stich?: number; noLegacy?: boolean; legacyOnly?: boolean; noL4Skew?: boolean } = {},
-): { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number; teilungLayout?: BlockLayout; preimage?: boolean[] } | null {
+  access: { landD?: number; stich?: number; noLegacy?: boolean; legacyOnly?: boolean; noL4Skew?: boolean; exclude?: string[] } = {},
+): { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number; teilungLayout?: BlockLayout; preimage?: boolean[]; sig?: string } | null {
   if (strips.length !== 2 || shares.length < 2 || shares.length > 5) return null;
   const [s0, s1] = strips;
   const cross = s0.dir.x * s1.dir.y - s0.dir.y * s1.dir.x;
@@ -1400,6 +1409,7 @@ function layoutCorner(
   if (Math.abs(DB - (y1 - y0)) > 1e-6) geom.armD = DB;
   if (access.landD !== undefined) geom.landD = access.landD;
   if (access.stich) geom.stich = access.stich;
+  if (access.exclude?.length) geom.exclude = access.exclude;
   const tools = skew ? skewTools(skew) : null;
   const mirrored = cross < 0;
   // Eckkern mit Stichflur: das Feld im zweiten Arm reicht bis an die Kernoberkante (Wandzone der Innenfassade des ersten
@@ -1441,11 +1451,12 @@ function layoutCorner(
           f.rects.map((r) => (r.f === 1 ? { strip: a1, x0: armX0(a1), x1: a1.len - a1.endFace, y0: b0, y1: b1 } : { strip: a0, x0: mapX(r.x0), x1: mapX(r.x1), y0: r.y0, y1: r.y1 })),
         );
       const cores: Core[] = [{ strip: s0, x0: xs, x1: xs + coreW, y0: y1 - coreD, y1 }];
-      const res: { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number; teilungLayout?: BlockLayout; preimage?: boolean[] } = {
+      const res: { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number; teilungLayout?: BlockLayout; preimage?: boolean[]; sig?: string } = {
         layout: { cores, tiles: mk(s0, s1, mx) },
         mirror: cross < 0,
         types: fields.map((f) => f.type),
         violations: 0,
+        sig: divisionSignature(fields),
       };
       if (skew) {
         const plans = fields.map((f) => plan(f.rects)!);
@@ -1570,7 +1581,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   // ohne regelkonforme Teilung die alte Teilung mit Querkern
   const landD = sharedLandingDepth();
   const lc = (cw: number, acc: { landD?: number; stich?: number; noLegacy?: boolean; legacyOnly?: boolean }) =>
-    layoutCorner(strips, shares, w, y0, y1, cw, coreD, cfg.shaftWallThickness, !!input.startGable, !!input.endGable, skew, { ...acc, noL4Skew: !!input.noL4Skew });
+    layoutCorner(strips, shares, w, y0, y1, cw, coreD, cfg.shaftWallThickness, !!input.startGable, !!input.endGable, skew, { ...acc, noL4Skew: !!input.noL4Skew, ...(input.excludeCorner?.length ? { exclude: input.excludeCorner } : {}) });
   const eckW = coreW + ECK_STICH;
   // Laubengang (14.11.2026): gerade Abschnitte einer Laubengang-Familie – Galerie an der Kernfassade, Laubengangkern
   const lg = !generic && isLaubengangId(input.typologyId) && strips.length === 1 && !!s0;
@@ -1938,6 +1949,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
     layout,
     cornerViolations: corner?.violations ?? 0,
     ...(skewL4 ? { skewL4 } : {}),
+    ...(corner?.sig ? { cornerSig: corner.sig } : {}),
     ...(teilung ? { teilung } : {}),
   };
 }

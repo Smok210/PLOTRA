@@ -82,8 +82,8 @@ export interface BlockJob {
   settings?: Record<string, unknown>;
   /** Rückfall bereits versucht */
   retried?: boolean;
-  /** Ersatzteilung (Teilung.alt) schon versucht */
-  altTried?: boolean;
+  /** Anzahl der schon versuchten Ersatzteilungen (Teilung.alt, dessen alt …; höchstens MAX_ALT) */
+  altTried?: number;
   /** vorläufige beste Auswahl während der Berechnung (wird beim Abschluss durch `plan` ersetzt) */
   preview?: FloorplanDTO;
 }
@@ -143,6 +143,8 @@ export interface FloorplanServiceDeps {
 }
 
 const KEEP_FINISHED_MS = 60 * 60 * 1000;
+/** höchstens so viele Ersatzteilungen (Kette Teilung.alt → alt.alt …) je Block, bevor an den Ecken geteilt wird */
+const MAX_ALT = 3;
 const PROGRESS_MIN_MS = 500;
 /** vorläufige Auswahl höchstens alle 2 s umrechnen (DTO + Zeichnung kosten Zeit im Hauptthread) */
 const PREVIEW_MIN_MS = 2000;
@@ -183,10 +185,12 @@ export class FloorplanService {
       if (b.parts.every((p) => p.plan)) {
         this.finishBlock(mod, b, buildingId, 'cached');
         // Winkel ohne Variante im Cache: Rückfall sofort aus dem Cache, sonst in die Warteschlange
-        const alt = (b.geom?.['teilung'] as { alt?: unknown } | undefined)?.alt;
-        if (!b.plan?.variants.length && alt && !b.altTried) {
-          // Ersatzteilung der Engine (schiefe Ecke mit 4-Zi-Eckmuster ohne Grundriss): die bisherige Teilung rechnen
-          b.altTried = true;
+        // Ersatzteilungen der Engine (schiefe Ecke mit 4-Zi-Eckmuster, Ecken mit zwei Tiefen …) der Reihe nach, solange sie aus dem
+        // Cache kommen; die erste nicht zwischengespeicherte rechnet die Warteschlange
+        for (;;) {
+          const alt = (b.geom?.['teilung'] as { alt?: unknown } | undefined)?.alt;
+          if (b.status === 'pending' || b.plan?.variants.length || !alt || (b.altTried ?? 0) >= MAX_ALT) break;
+          b.altTried = (b.altTried ?? 0) + 1;
           b.status = 'pending';
           delete b.plan;
           b.geom = { ...b.geom!, teilung: alt };
@@ -410,9 +414,9 @@ export class FloorplanService {
         this.finishBlock(mod, b, job.buildingId, fresh ? 'done' : 'cached');
         if (fresh) computed++;
         const alt = (b.geom?.['teilung'] as { alt?: unknown } | undefined)?.alt;
-        if (!b.plan?.variants.length && alt && !b.altTried) {
-          // Ersatzteilung der Engine (schiefe Ecke mit 4-Zi-Eckmuster ohne Grundriss): die bisherige Teilung rechnen
-          b.altTried = true;
+        if (!b.plan?.variants.length && alt && (b.altTried ?? 0) < MAX_ALT) {
+          // Ersatzteilung der Engine (schiefe Ecke mit 4-Zi-Eckmuster, Ecken mit zwei Tiefen …): die nächste Teilung der Kette rechnen
+          b.altTried = (b.altTried ?? 0) + 1;
           b.status = 'pending';
           delete b.plan;
           b.geom = { ...b.geom!, teilung: alt };

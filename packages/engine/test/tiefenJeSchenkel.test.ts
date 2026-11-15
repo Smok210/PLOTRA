@@ -8,7 +8,9 @@ import { describe, expect, it } from 'vitest';
 import polygonClipping from 'polygon-clipping';
 import { buildingSolid, createDetailedBuilding, regenerateBuilding } from '../src/index.js';
 import { offsetPolyline } from '../src/geometry.js';
-import { segmentRun } from '../src/segmentation.js';
+import { cornerPairOk, segmentRun } from '../src/segmentation.js';
+import { planBlock } from '../src/floorplan.js';
+import { getVariant } from '../src/typologies.js';
 import { DEFAULT_BLOCK_PLAN_CONFIG } from '../src/defaults.js';
 import { isLaubengangId } from '../src/typologies.js';
 import type { Building, DetailedDetailing, Point2, PolylineFootprint } from '../src/types.js';
@@ -303,5 +305,60 @@ describe('Tiefe je Schenkel', () => {
     // gleich tiefe Ecken bekommen keine Ersatzteilung aus dieser Regel (nur die des 4-Zi-Eckmusters)
     const u = create(pts, 13, undefined, true);
     for (const bl of blocksOf(u)) if (bl.teilung?.alt) expect(bl.teilung.fields.some((f) => f.unitType === '3-bed' || f.unitType === '4-bed')).toBe(true);
+  });
+
+  it('Segmentierung: kurze tiefe Seite zwischen zwei Ecken – ihr langer Schenkel bleibt der erste (mit dem Kern)', () => {
+    // 13 m tiefe Seite von 32,7 m zwischen zwei Ecken, die anderen Seiten 12 m (wie Leipziger 1): der Rest passt auf keine Weise ins
+    // Fenster; als zweiter Schenkel (flacherer zuerst) läge der lange Schenkel 4,4 m darüber, als erster 0,5 m
+    const pts = [{ x: 0, y: 0 }, { x: 32.7, y: 0 }, { x: 32.7, y: 60 }, { x: 0, y: 60 }];
+    const segs = segmentRun(pts, true, 13, DEFAULT_BLOCK_PLAN_CONFIG, { start: false, end: false }, { widths: [13, 12, 13, 12] })!;
+    const corners = segs.filter((s) => s.corner);
+    expect(corners).toHaveLength(4);
+    const d = (a: Point2, b: Point2) => Math.hypot(a.x - b.x, a.y - b.y);
+    for (const c of corners) {
+      const [a, p, b] = c.centerline as [Point2, Point2, Point2];
+      expect(c.widths).toEqual([13, 12]);
+      expect(d(a, p)).toBeGreaterThan(d(p, b));
+    }
+    // passt die flachere Richtung ins Fenster, gilt sie weiter (Seite 34 m: Schenkel beim Sollmaß, alle Paare regelkonform)
+    const ok = segmentRun([{ x: 0, y: 0 }, { x: 34, y: 0 }, { x: 34, y: 60 }, { x: 0, y: 60 }], true, 13, DEFAULT_BLOCK_PLAN_CONFIG, { start: false, end: false }, { widths: [13, 12, 13, 12] })!;
+    for (const c of ok.filter((s) => s.corner)) {
+      const [a, p, b] = c.centerline as [Point2, Point2, Point2];
+      const [wf, wsec] = c.widths as [number, number];
+      expect(wf).toBe(12);
+      expect(cornerPairOk(wf, d(a, p) + (wf - wsec) / 2, d(p, b) - (wf - wsec) / 2, wsec)).toBe(true);
+    }
+  });
+
+  it('Bearbeiten ohne Geometrieänderung: Tiefen am Footprint, mit denen die Abschnitte nicht zugeschnitten sind, werden angewendet', () => {
+    const b = create(RING(90), 13, undefined, true);
+    const fp = { ...(b.footprint as PolylineFootprint), widths: [12, 14, 12, 14] };
+    const r = regenerateBuilding({ building: { ...b, footprint: fp }, options: { targetUnitDistribution: DIST } }).plotraObjects[0] as Building;
+    expect((r.footprint as PolylineFootprint).widths).toEqual([12, 14, 12, 14]);
+    expect(blocksOf(r).some((bl) => bl.widths?.includes(14))).toBe(true);
+    // stimmig zugeschnitten: ein zweiter Lauf ändert die Abschnitte nicht
+    const r2 = regenerateBuilding({ building: r, options: { targetUnitDistribution: DIST } }).plotraObjects[0] as Building;
+    expect(blocksOf(r2).map((bl) => bl.centerline)).toEqual(blocksOf(r).map((bl) => bl.centerline));
+    // einheitliche Tiefe: die Abschnitte bleiben wie sie sind (keine neue Segmentierung)
+    const u = regenerateBuilding({ building: b, options: { targetUnitDistribution: DIST } }).plotraObjects[0] as Building;
+    expect(blocksOf(u).map((bl) => bl.centerline)).toEqual(blocksOf(b).map((bl) => bl.centerline));
+  });
+
+  it('Eckteilung mit ausgeschlossener Feldaufteilung: eine andere Aufteilung oder keine regelkonforme', () => {
+    const b = create(RING(90), 12, [14, 14, 12, 12], true);
+    const bl = blocksOf(b).find((x) => x.centerline.length === 3 && x.widths && x.widths[0] !== x.widths[1])!;
+    const v = getVariant(bl.typologyId, bl.variantId);
+    const base = {
+      centerline: bl.centerline, width: bl.widths![0]!, widths: bl.widths, typologyId: bl.typologyId, variantId: bl.variantId, units: v.units,
+      numberOfFloors: bl.numberOfFloors, firstFloorHeight: 4, floorHeight: 3, floorFunctionIds: bl.floorFunctionIds, startGable: false, endGable: false,
+      blockIndex: 0, buildingId: 'b', cfg: DEFAULT_BLOCK_PLAN_CONFIG, flipped: bl.isFlipped,
+    };
+    const p0 = planBlock(base);
+    expect(p0.cornerSig).toBeTruthy();
+    const p1 = planBlock({ ...base, excludeCorner: [p0.cornerSig!] });
+    if (p1.cornerSig) expect(p1.cornerSig).not.toBe(p0.cornerSig);
+    else expect(p1.cornerViolations).toBeGreaterThan(0);
+    // ohne Ausschluss unverändert (Zwischenspeicher der Eckteilung)
+    expect(planBlock(base).cornerSig).toBe(p0.cornerSig);
   });
 });
