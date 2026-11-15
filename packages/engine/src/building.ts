@@ -319,8 +319,9 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
       // 15–17 m). 3D und Kennzahlen bleiben bei der Teilung der Engine, die Galerie ist dieselbe.
       // Laubengang-Eckabschnitte (nur noch schiefe und zur Straße drehende Ecken, Regel LG-2) plant der Generator verankert nicht
       // (feste Kerne an zwei Armen, A-16; Prüfung 15.11.2026: 11 von 12 Ecken ohne Plan nach 90–160 s) – dort immer zuerst frei
-      const red = !!bs.corner || teilungInfeasibleFields({ teilung: plan.teilung, centerline, width: spec.width, outerWallThickness: spec.cfg.outerWallThickness, startGable: !!bs.startGable, endGable: !!bs.endGable }) > 0;
-      if (red && !plan.teilung.alt) plan.teilung = { ...galleryOnly(plan.teilung), alt: plan.teilung };
+      // (eine Ersatzteilung gibt es an geraden Abschnitten nur mit lauter planbaren Feldern – sie kommt dann vor der freien Suche)
+      const red = teilungInfeasibleFields({ teilung: plan.teilung, centerline, width: spec.width, outerWallThickness: spec.cfg.outerWallThickness, startGable: !!bs.startGable, endGable: !!bs.endGable }) > 0;
+      if (bs.corner || (red && !plan.teilung.alt)) plan.teilung = { ...galleryOnly(plan.teilung), alt: plan.teilung };
       else {
         let last = plan.teilung;
         while (last.alt) last = last.alt;

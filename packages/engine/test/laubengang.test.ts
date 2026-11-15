@@ -167,6 +167,18 @@ describe('Laubengang', () => {
     const skew = segmentRun([{ x: 0, y: 0 }, { x: 59.5, y: 0 }, { x: 59.5 + 6, y: 59.5 }, { x: 0, y: 59.5 }], true, 10.5, CFG, undefined, { laubengang: true })!;
     expect(skew.filter((s) => s.corner).length).toBeGreaterThan(0);
     for (const c of skew.filter((s) => s.corner)) expect(c.typologyId).toMatch(/^LG[4-6]_corner$/);
+    // Laubengang-Eckabschnitt im Gebäude (schiefer Blockrand): zuerst die freie Suche an der Galerie, die verankerte Teilung dahinter
+    const sk = generateOnParcel({
+      generativeZone: { id: 'zone-lg-skew', type: 'zone', footprint: { type: 'polygon', polygon: [{ x: -35, y: -30 }, { x: 35, y: -35 }, { x: 30, y: 35 }, { x: -32, y: 28 }] }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { isLocked: true, isVisible: true, type: 'generative-zone', name: 'Z' } } as never,
+      inputs: { typology: 'perimeter', laubengang: true } as never, seed: 1,
+    });
+    const lgCorners = sk.plotraObjects.filter((o: any) => o.type === 'building').flatMap((o: any) => o.detailing.blocks).filter((bl: any) => /^LG[4-6]_corner$/.test(bl.typologyId));
+    expect(lgCorners.length).toBeGreaterThan(0);
+    for (const bl of lgCorners) {
+      expect(bl.teilung.fields).toHaveLength(0);
+      expect(bl.teilung.galleries.length).toBeGreaterThan(0);
+      expect(bl.teilung.alt.fields.length).toBeGreaterThan(0);
+    }
     // zu kurzer Arm (unter LG_BUTT_MIN_ARM): kein Stoß
     const stub = segmentRun([{ x: 0, y: 0 }, { x: 0, y: 10 }, { x: -55, y: 10 }], false, 10, CFG, undefined, { laubengang: true });
     expect(stub === null || stub.some((s) => s.corner)).toBe(true);
