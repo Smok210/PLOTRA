@@ -107,8 +107,10 @@ export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
  * 6 (15.11.2026): Laubengang – Laubengang-Ecke unter 11 m (Familien LG4–6_corner, je Arm Galerie und Kern, Galerien zum Hof um die
  *   Innenecke), Galerieseite je Gebäude einheitlich (unter 11 m Hof, ab 11 m Straße), kein Wechsel auf den Spänner, Rückfallkette
  *   endet mit der Galerie ohne Kerne und Felder, LG2 ab 14 m.
+ * 7 (15.11.2026): Laubengang – rechtwinklige Ecken unter 11 m als Stoß zweier gerader Abschnitte (kein Eckabschnitt), übrige
+ *   Laubengang-Eckabschnitte zuerst mit der freien Suche an der Galerie.
  */
-export const TEILUNG_REVISION = 6;
+export const TEILUNG_REVISION = 7;
 
 export interface PlanBlockInput {
   centerline: V[];

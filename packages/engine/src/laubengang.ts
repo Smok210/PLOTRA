@@ -44,15 +44,29 @@ export function lgMinWidth(type: UnitType, pos: LgPos, buildingDepth: number): n
   return cell(type, pos, buildingDepth)?.[0] ?? null;
 }
 
-/** gemessene Höchstbreite (m) oder Infinity */
+/**
+ * Höchstbreite ohne Kernstück (Feldarten 'M' und 'G'), wo die Messung keine nennt: breitere Wohnungen bekommen eine Diele, die über
+ * die letzte Tür hinausläuft (Prüfung 15.11.2026, Laubengang zwischen schiefen Ecken bei 10,5 m: 2 Zi mit 9,3 m am Giebel und 9,47 m
+ * in der Mitte, 3 Zi mit 10,33 m in der Mitte nicht regelkonform, EV-FLUR-STICH; 2 Zi bis 8,3 m und 3 Zi mit 9,48 m regelkonform) –
+ * die Teilung nimmt dann eine Wohnung mehr. Nie unter der gemessenen Mindestbreite.
+ */
+const WIDTH_CAP: Partial<Record<LgPos, Partial<Record<UnitType, number>>>> = { M: { '1-bed': 8.75, '2-bed': 9.75 }, G: { '1-bed': 8.75 } };
+const capOf = (type: UnitType, pos: LgPos, min: number): number | null => {
+  const c = WIDTH_CAP[pos]?.[type];
+  return c === undefined ? null : Math.max(min, c);
+};
+
+/** gemessene Höchstbreite (m), ohne Messung höchstens WIDTH_CAP, sonst Infinity */
 export function lgMaxWidth(type: UnitType, pos: LgPos, buildingDepth: number): number {
-  return cell(type, pos, buildingDepth)?.[1] ?? Infinity;
+  const c = cell(type, pos, buildingDepth);
+  if (!c) return Infinity;
+  return c[1] ?? capOf(type, pos, c[0]) ?? Infinity;
 }
 
 /** planbare Breitenspanne eines Laubengang-Felds (m); null = nicht planbar */
 export function lgRange(type: UnitType, pos: LgPos, buildingDepth: number): [number, number] | null {
   const c = cell(type, pos, buildingDepth);
-  return c ? [c[0], c[1] ?? Math.max(c[0], SHOW_MAX[type])] : null;
+  return c ? [c[0], c[1] ?? capOf(type, pos, c[0]) ?? Math.max(c[0], SHOW_MAX[type])] : null;
 }
 
 /**

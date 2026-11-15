@@ -109,10 +109,11 @@ export function chooseCoreSide(centerline: V[], buildingPoints: V[], rotationDeg
     //  - ab 11 m Tiefe (Ecken als Spänner-Eckmodul): an der Straßenseite (A-08, Nutzer 14.11.2026 „Schlafräume an den
     //    straßenabgewandten Seiten“) – Wohnen und Schlafen ruhig zum Hof; Abwägung am Südflügel: Lärm vor Besonnung, die
     //    Wohnräume liegen dort nach Norden zum Hof, die Küchen an der Galerie nach Süden.
-    //  - unter 11 m (Laubengang-Ecken, Regel LG-2, opts.courtGallery): an der Hofseite – die Galerien laufen um die Innenecken
-    //    durch, die Eckwohnungen haben zwei Straßenfassaden. Abwägung: an der Straßenseite liegt das Eckquadrat hinter der Galerie
-    //    ohne Hoffassade und plante bei 10,5 m weder verankert noch frei (Messung 15.11.2026); Wohnen und Schlafen liegen dafür an
-    //    der Straße (Schallschutz über die Fenster, oder ab 11 m Tiefe planen).
+    //  - unter 11 m (Laubengang-Ecken als Stoß, Regel LG-2, opts.courtGallery): an der Hofseite – der abgehende Arm stößt an die
+    //    Galerie des ankommenden, die Galerien gehen um die Innenecke ineinander über, die Eckwohnung am Giebel des ankommenden Arms
+    //    hat zwei Straßenfassaden. Abwägung (offen für den Nutzer): an der Straßenseite stieße der abgehende Arm an die Hoffassade der
+    //    Wohnungen im Eckquadrat; sie hätten nur noch den Giebel als Fenster und planen nicht (Messung 15.11.2026: Schlafen ohne
+    //    Fenster). Wohnen und Schlafen liegen dafür unter 11 m an der Straße (Schallschutz über die Fenster, oder ab 11 m planen).
     if (opts.gallery) return opts.courtGallery ? courtLeft > 0 : courtLeft < 0;
   } else if (courtyardHint) {
     const h = sub(courtyardHint, mid);
@@ -316,7 +317,9 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
       // hat keine Laubengang-Teilung lauter planbare Felder (Ampel), rechnet der Server zuerst die freie Suche an der Galerie und
       // erst danach die verankerte Teilung: deren aussichtsloser Versuch kostete 4–6 min je Block (Prüfung 15.11.2026, kurze Riegel
       // 15–17 m). 3D und Kennzahlen bleiben bei der Teilung der Engine, die Galerie ist dieselbe.
-      const red = teilungInfeasibleFields({ teilung: plan.teilung, centerline, width: spec.width, outerWallThickness: spec.cfg.outerWallThickness, startGable: !!bs.startGable, endGable: !!bs.endGable }) > 0;
+      // Laubengang-Eckabschnitte (nur noch schiefe und zur Straße drehende Ecken, Regel LG-2) plant der Generator verankert nicht
+      // (feste Kerne an zwei Armen, A-16; Prüfung 15.11.2026: 11 von 12 Ecken ohne Plan nach 90–160 s) – dort immer zuerst frei
+      const red = !!bs.corner || teilungInfeasibleFields({ teilung: plan.teilung, centerline, width: spec.width, outerWallThickness: spec.cfg.outerWallThickness, startGable: !!bs.startGable, endGable: !!bs.endGable }) > 0;
       if (red && !plan.teilung.alt) plan.teilung = { ...galleryOnly(plan.teilung), alt: plan.teilung };
       else {
         let last = plan.teilung;

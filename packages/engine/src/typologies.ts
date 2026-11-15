@@ -209,7 +209,8 @@ export const FAMILIES: Family[] = [
   { id: 'LG4_a', spans: 4, units: [S, B1, B2], variantCount: 15, ranges: [{ w: LG_W, L: [22, 34] }], laubengang: true, prior: 0 },
   { id: 'LG5_a', spans: 5, units: [S, B1, B2], variantCount: 21, ranges: [{ w: LG_W, L: [28, 40] }], laubengang: true, prior: 0 },
   { id: 'LG6_a', spans: 6, units: [S, B1, B2], variantCount: 28, ranges: [{ w: LG_W, L: [33, 40] }], laubengang: true, prior: 0.01 },
-  // Laubengang-Ecke (Regel LG-2, 15.11.2026) unter 11 m Tiefe (dort gibt es keine Spänner-Eckteilung): der erste Arm läuft bis an die
+  // Laubengang-Eckabschnitt (Regel LG-2, 15.11.2026) unter 11 m Tiefe – nur noch an schiefen und zur Straße drehenden Ecken
+  // (rechtwinklige Ecken sind ein Stoß zweier gerader Abschnitte, segmentation.ts): der erste Arm läuft bis an die
   // Außenecke (Eckwohnung mit zwei Straßenfassaden), der zweite stößt an; je Arm eine Galerie an der Hofseite (um die Innenecke)
   // und ein Laubengangkern; Wohnungen je Arm nach der Abschnittslänge (planBlock teilt die Wohnungsfolge auf die Arme). Längen: Eckschenkel
   // 2 × 20 m (segmentation.ts LG_CORNER_LEG) plus Reststücke unter 14 m

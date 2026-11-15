@@ -3,7 +3,7 @@
  * straight blocks of 15–28 m (preferred ~21 m), remainders absorbed by neighbouring corner legs.
  */
 import { PLAN } from './defaults.js';
-import { add, dist, mul, norm, sub, type V } from './geometry.js';
+import { add, dist, mul, norm, signedArea, sub, type V } from './geometry.js';
 import { CORNER_IDS, GENERIC_ID, chooseFamily, usesGeneric } from './typologies.js';
 import type { BlockPlanConfig } from './types.js';
 
@@ -23,6 +23,10 @@ export const LG_BLOCK = { min: 17.5, preferred: 30, max: 40 } as const;
  * des Servers, der die Ecke in zwei gerade Arme teilt). Laubengang-Ecke mit Teilung (15.11.2026): je Arm ≈ 15 m neben dem Eckquadrat für
  * Kern und zwei Wohnungen */
 export const LG_CORNER_LEG = 20;
+/** Laubengang-Ecke als Stoß zweier gerader Abschnitte (Regel LG-2): größte Abweichung vom rechten Winkel (Grad) */
+export const LG_BUTT_MAX_DEG = 1;
+/** kürzester Arm an einer Stoß-Ecke: LG2 mit Kern und zwei Wohnungen zwischen zwei Giebeln teilt ab 16 m (15 m: keine planbare Variante) */
+export const LG_BUTT_MIN_ARM = 16;
 
 /** Bevorzugte Laubengang-Abschnittslänge ab 11,75 m Tiefe: die Messung trägt dort kein Feld mit dem Stück hinter dem Kern ohne
  * Giebel, der Abschnitt plant über die freie Suche an der Galerie – mit 35 m zwischen zwei Ecken bei 12 m nicht konform, mit ≈ 18 m
@@ -148,6 +152,42 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
     dirs.push(norm(sub(b, a)));
     lens.push(dist(a, b));
   }
+  // Laubengang-Ecke als Stoß (Regel LG-2, Prüfung 15.11.2026): an rechtwinkligen Ecken, die zum Hof drehen, entsteht kein Eckabschnitt,
+  // sondern zwei gerade Laubengang-Abschnitte. Der ankommende Arm läuft bis an die Außenecke (sein Ende ist Giebel: Eckwohnung mit
+  // zwei Straßenfassaden), der abgehende stößt mit seinem Anfang an dessen Hofseite (Trennwand). Die Galerien liegen an der Hofseite
+  // (building.ts chooseCoreSide) und gehen um die Innenecke ineinander über; die Galerie des ankommenden Arms läuft im Eckquadrat bis
+  // zur Straße durch (offenes Galerieende, Querlüftung, zweiter Ausgang). Jeder Arm ist ein gewöhnlicher gerader Laubengang mit
+  // Kern und Teilung – der Generator plant ihn verankert in Sekunden; die Eckabschnitte über zwei Arme planten verankert nicht
+  // (feste Kerne nicht an einer gemeinsamen Längsfassade, A-16) und frei erst nach 1–5 min mit lauter 1-Zi-Wohnungen.
+  // Schiefe (über LG_BUTT_MAX_DEG) und zur Straße drehende Ecken bleiben Laubengang-Eckabschnitte (LG4–6_corner).
+  const butt = new Array<boolean>(sides).fill(false);
+  if (lgCorner) {
+    const turnSign = Math.sign(signedArea(pts));
+    for (let v = closed ? 0 : 1; v < sides; v++) {
+      const d0 = dirs[(v - 1 + sides) % sides];
+      const d1 = dirs[v];
+      const cos = d0.x * d1.x + d0.y * d1.y;
+      const cross = d0.x * d1.y - d0.y * d1.x;
+      butt[v] = Math.abs(cos) <= Math.sin((LG_BUTT_MAX_DEG * Math.PI) / 180) && turnSign !== 0 && Math.sign(cross) === turnSign;
+    }
+    // jeder Arm an einer Stoß-Ecke braucht Platz für einen eigenen Abschnitt (mindestens LG_BUTT_MIN_ARM), sonst bleibt die Ecke ein
+    // Eckabschnitt
+    for (let changed = true; changed; ) {
+      changed = false;
+      for (let k = 0; k < sides; k++) {
+        const cs = closed || k > 0;
+        const ce = closed || k < sides - 1;
+        const kn = (k + 1) % sides;
+        if (!(cs && butt[k]) && !(ce && butt[kn])) continue;
+        const ls = cs ? (butt[k] ? width / 2 : leg) : 0;
+        const le = ce ? (butt[kn] ? -width / 2 : leg) : 0;
+        if (lens[k] - ls - le >= LG_BUTT_MIN_ARM - 1e-6) continue;
+        if (cs) butt[k] = false;
+        if (ce) butt[kn] = false;
+        changed = true;
+      }
+    }
+  }
   const legStart = new Array<number>(sides).fill(0);
   const legEnd = new Array<number>(sides).fill(0);
   /**
@@ -160,8 +200,10 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
   for (let k = 0; k < sides; k++) {
     const cs = closed || k > 0;
     const ce = closed || k < sides - 1;
-    legStart[k] = cs ? leg : 0;
-    legEnd[k] = ce ? leg : 0;
+    // Stoß: der abgehende Arm beginnt an der Hofseite des ankommenden (halbe Tiefe nach dem Eckpunkt), der ankommende endet an der
+    // Außenecke (halbe Tiefe über den Eckpunkt hinaus)
+    legStart[k] = cs ? (butt[k] ? width / 2 : leg) : 0;
+    legEnd[k] = ce ? (butt[(k + 1) % sides] ? -width / 2 : leg) : 0;
     let r = lens[k] - legStart[k] - legEnd[k];
     if (r < -1e-6) return null;
     if (r < minStraightAt(cs, ce) - 1e-6) {
@@ -285,13 +327,15 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
     });
   };
   for (let k = 0; k < sides; k++) {
-    if (closed || k > 0) cornerBlock(k);
+    if ((closed || k > 0) && !butt[k]) cornerBlock(k);
     let cur = add(pts[k], mul(dirs[k], legStart[k]));
-    for (const L of straights[k]) {
+    const endsInButt = (closed || k < sides - 1) && butt[(k + 1) % sides];
+    straights[k].forEach((L, i) => {
       const nxt = add(cur, mul(dirs[k], L));
-      blocks.push({ centerline: [cur, nxt], corner: false, startGable: false, endGable: false, typologyId: '', length: L });
+      // Stoß: das Ende des ankommenden Arms ist Giebel (Außenecke mit Straßenfassade)
+      blocks.push({ centerline: [cur, nxt], corner: false, startGable: false, endGable: endsInButt && i === straights[k].length - 1, typologyId: '', length: L });
       cur = nxt;
-    }
+    });
   }
   if (!closed && blocks.length) {
     blocks[0].startGable = gables.start;

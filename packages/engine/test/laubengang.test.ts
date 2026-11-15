@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_BLOCK_PLAN_CONFIG, TEILUNG_REVISION, generateOnParcel, planBlock, sharedCoreDepth, sharedGalleryDepth } from '../src/index.js';
 import { fitWidths, lgMinWidth } from '../src/laubengang.js';
-import { LG_CORNER_LEG, segmentRun } from '../src/segmentation.js';
+import { segmentRun } from '../src/segmentation.js';
 import { chooseFamily, isLaubengangId, laubengangFor } from '../src/typologies.js';
 
 const CFG = DEFAULT_BLOCK_PLAN_CONFIG;
@@ -136,27 +136,40 @@ describe('Laubengang', () => {
       return Math.hypot(c.x - ctr.x, c.y - ctr.y) < Math.hypot(best.x - ctr.x, best.y - ctr.y);
     });
 
-  it('Laubengang-Ecke unter 11 m (Regel LG-2): Eckfamilie mit je Arm Galerie und Kern, Galerien zum Hof um die Innenecke', () => {
+  it('Laubengang-Ecke unter 11 m (Regel LG-2): Stoß zweier gerader Abschnitte, Galerien zum Hof um die Innenecke', () => {
+    const sq = [{ x: 0, y: 0 }, { x: 59.5, y: 0 }, { x: 59.5, y: 59.5 }, { x: 0, y: 59.5 }];
     for (const depth of [9.5, 10.5]) {
-      const segs = segmentRun([{ x: 0, y: 0 }, { x: 59.5, y: 0 }, { x: 59.5, y: 59.5 }, { x: 0, y: 59.5 }], true, depth, CFG, undefined, { laubengang: true })!;
-      const corners = segs.filter((s) => s.corner);
-      expect(corners).toHaveLength(4);
-      for (const c of corners) {
-        expect(c.length).toBeCloseTo(2 * LG_CORNER_LEG, 6);
-        expect(c.typologyId).toMatch(/^LG[4-6]_corner$/);
+      const segs = segmentRun(sq, true, depth, CFG, undefined, { laubengang: true })!;
+      // keine Eckabschnitte: nur gerade Laubengang-Abschnitte; je Ecke endet einer mit Giebel an der Außenecke
+      expect(segs.filter((s) => s.corner)).toHaveLength(0);
+      for (const s of segs) {
+        expect(isLaubengangId(s.typologyId)).toBe(true);
+        expect(s.centerline).toHaveLength(2);
+        expect(s.startGable).toBe(false);
       }
-      for (const s of segs.filter((x) => !x.corner)) expect(isLaubengangId(s.typologyId)).toBe(true);
+      expect(segs.filter((s) => s.endGable)).toHaveLength(4);
+      // Abschnitte überdecken den Ring lückenlos: ankommender Arm bis zur Außenecke (halbe Tiefe über den Eckpunkt), abgehender
+      // beginnt an dessen Hofseite (halbe Tiefe nach dem Eckpunkt)
+      const total = segs.reduce((t, s) => t + s.length, 0);
+      expect(total).toBeCloseTo(4 * 59.5, 6);
+      for (const s of segs.filter((x) => x.endGable)) {
+        const e = s.centerline[1]!;
+        expect(sq.some((v) => Math.abs(Math.hypot(e.x - v.x, e.y - v.y) - depth / 2) < 1e-6)).toBe(true);
+      }
       const { b, blocks } = ring(depth);
-      const cornerBlocks = blocks.filter((bl) => bl.centerline.length === 3);
-      expect(cornerBlocks).toHaveLength(4);
-      for (const bl of cornerBlocks) {
-        expect(bl.teilung.access).toBe('laubengang');
-        expect(bl.teilung.galleries).toHaveLength(2);
-        expect(bl.teilung.cores).toHaveLength(2);
-      }
+      expect(blocks.every((bl) => bl.centerline.length === 2 && bl.teilung?.access === 'laubengang' && bl.teilung.cores.length === 1)).toBe(true);
+      // jede Teilung mit planbaren Feldern (Ampel), damit der Generator verankert plant
+      for (const bl of blocks) expect(bl.teilung.fields.every((f: any) => f.fit?.ok !== false)).toBe(true);
       // jede Galerie aller Flügel liegt zum Hof (kein Seitenwechsel an den Ecken)
       for (const bl of blocks) expect(courtSide(b, bl).every(Boolean)).toBe(true);
     }
+    // schiefe Ecke (über LG_BUTT_MAX_DEG): bleibt ein Laubengang-Eckabschnitt
+    const skew = segmentRun([{ x: 0, y: 0 }, { x: 59.5, y: 0 }, { x: 59.5 + 6, y: 59.5 }, { x: 0, y: 59.5 }], true, 10.5, CFG, undefined, { laubengang: true })!;
+    expect(skew.filter((s) => s.corner).length).toBeGreaterThan(0);
+    for (const c of skew.filter((s) => s.corner)) expect(c.typologyId).toMatch(/^LG[4-6]_corner$/);
+    // zu kurzer Arm (unter LG_BUTT_MIN_ARM): kein Stoß
+    const stub = segmentRun([{ x: 0, y: 0 }, { x: 0, y: 10 }, { x: -55, y: 10 }], false, 10, CFG, undefined, { laubengang: true });
+    expect(stub === null || stub.some((s) => s.corner)).toBe(true);
     // ohne Laubengang bleibt die Segmentierung der generischen Tiefe wie bisher
     const plain = segmentRun([{ x: 0, y: 0 }, { x: 59.5, y: 0 }, { x: 59.5, y: 59.5 }, { x: 0, y: 59.5 }], true, 10.5, CFG, undefined, {})!;
     expect(plain.filter((s) => s.corner).every((c) => Math.abs(c.length - 22.7) < 1e-6 && c.typologyId === 'Generic_straight')).toBe(true);
