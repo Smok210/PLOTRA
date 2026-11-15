@@ -95,9 +95,14 @@ const PACKAGE_VERSION = '0.1.0';
 /**
  * Bei jeder Änderung am Inhalt des FloorPlanDTO erhöhen. Änderungen am Verhalten des Generators müssen hier NICHT mehr
  * eingetragen werden: der Build bettet einen Hash aller gebündelten Quelldateien ein (BUILD_HASH, scripts/build.mjs),
- * der in generatorVersion einfließt. 7 = Qualitätsstufe (grade) statt Bewertungszahl im DTO, 12.11.2026. 8 = leicht schiefe Ecken (≤ 12°) rechtwinklig geplant und zurückgedreht (Trapezwohnung), 12.11.2026.
+ * der in generatorVersion einfließt. 7 = Qualitätsstufe (grade) statt Bewertungszahl im DTO, 12.11.2026. 8 = leicht schiefe Ecken (≤ 12°) rechtwinklig geplant und zurückgedreht (Trapezwohnung), 12.11.2026. 12 = EK-4Zi-L-a mit
+ * schmalem Gang in der Flucht der Diele (Planinhalt ändert sich, Server-Cache neu), 14.11.2026. 13 = schiefe Ecke:
+ * Hilfspunkte der Verdichtung auf geraden Kanten entfallen (Raumpolygone ohne Kleinstkanten), Bad/Abstell/HWR im kleinsten
+ * Schnitt nur noch als letzter Ausgleichsraum, 15.11.2026. 14 = EK-4Zi-L-a bei tiefer Kerbe mit breitem Bad (Achsmaß 1,875 m,
+ * Qualitätsziel D3) statt Schlauchbad 1 : 2; Zeichnungslinien der schiefen Ecke als offene Linien bereinigt, 15.11.2026.
+ * 15 = EK-4Zi-L-a: breites Bad auch bei Kerbkanten abseits des Rasters (1,875 / 2,0 / 2,125 m fest; Eck-Matrix), 15.11.2026.
  */
-const DTO_REVISION = 11;
+const DTO_REVISION = 15;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
@@ -166,6 +171,10 @@ function skewTry(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undef
   const after = (skewDTOAll({ variants: [v] }, skew, skewOptionsOf(rules)) as { variants: unknown[] }).variants[0]!;
   const c = checkSkewVariant(v, after, skew, rules);
   if (c.ok) return { after };
+  // die Ausgleichsräume aus dem kleinsten Schnitt halten die Regeln nicht (z. B. spitzes Gelenk: ein WC schrumpft unter die
+  // Mindestbreite): die frühere schrittweise Wahl, dann die gleichmäßige Verzerrung
+  const afterG = (skewDTOAll({ variants: [v] }, skew, { ...skewOptionsOf(rules), solver: 'greedy' }) as { variants: unknown[] }).variants[0]!;
+  if (checkSkewVariant(v, afterG, skew, rules).ok) return { after: afterG };
   const after2 = (skewDTOAll({ variants: [v] }, skew, { ...skewOptionsOf(rules), rigid: false }) as { variants: unknown[] }).variants[0]!;
   const c2 = checkSkewVariant(v, after2, skew, rules);
   return c2.ok ? { after: after2 } : { violations: c.violations };
