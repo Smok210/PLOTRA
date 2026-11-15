@@ -40,6 +40,7 @@ import { buildingSolid, contextSolids, mergeComplexes, roofAdditionParts } from 
 import { checkSetbacks, insetPolygonVar, partRoof, setbackAreas, resolveSetbackRules, setbackDepth, storeyHeight, streetHalfFor, type SetbackBuilding, type SetbackRules } from './abstand.js';
 import { createRng, hashString, type Rng } from './random.js';
 import { segmentRun } from './segmentation.js';
+import { LG_CORNER_ARM_SIDE_REVISION } from './floorplan.js';
 import { emptyCounter, isLaubengangId, laubengangFor } from './typologies.js';
 
 /** Gebäudetiefe, wenn der Laubengang gewählt ist und die eingestellte Tiefe außerhalb seines Bands liegt (Bench 14.11.2026 konform) */
@@ -1378,7 +1379,13 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         floorFunctionIds: adjustFloorFunctions(bl.floorFunctionIds, bl.numberOfFloors),
         // geschlossener Blockrand: Kernseite neu wählen (Hof = ruhige Seite, chooseCoreSide) – sie ist nicht vom Nutzer gesetzt.
         // Laubengang: Galerieseite bleibt (sie hängt an der Segmentierung, Stoß-Ecken Regel LG-2/LG-7)
-        isFlipped: ringClosed && !isLaubengangId(bl.typologyId) ? null : bl.isFlipped,
+        // Laubengang-Eckabschnitt: `isFlipped` trägt erst ab LG_CORNER_ARM_SIDE_REVISION die Galerieseite des zweiten Arms (Regel
+        // LG-7a); ältere Ecken hatten beide Galerien an der Innenseite
+        isFlipped: ringClosed && !isLaubengangId(bl.typologyId)
+          ? null
+          : isLaubengangId(bl.typologyId) && bl.centerline.length >= 3 && (bl.teilung?.revision ?? 0) < LG_CORNER_ARM_SIDE_REVISION
+            ? false
+            : bl.isFlipped,
         isMirrored: bl.isMirrored,
         zOffset: bl.zOffset,
         floorsBelowLevelZero: bl.floorsBelowLevelZero,

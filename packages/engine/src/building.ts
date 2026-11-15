@@ -47,6 +47,9 @@ export interface BlockSpec {
   allowFamilyChange?: boolean;
   /** Laubengang unter 11 m: Galerie an der Hofseite (true) oder Straßenseite (false), aus der Segmentierung (Regel LG-7) */
   courtGallery?: boolean;
+  /** Laubengang-Eckabschnitt: Galerie des zweiten Arms an der Außenseite der Drehung (Regel LG-7a, segmentation.ts); wird als
+   * `isFlipped` des Blocks gespeichert */
+  lgArmBOuter?: boolean;
   /** Sides covered by abutting parts up to a storey count (point tower next to a lower wing) */
   covered?: { side: 'x0' | 'x1' | 'y0' | 'y1'; floors: number }[];
 }
@@ -113,7 +116,9 @@ export function chooseCoreSide(centerline: V[], buildingPoints: V[], rotationDeg
     //    Wohnräume liegen dort nach Norden zum Hof, die Küchen an der Galerie nach Süden.
     //  - unter 11 m (Laubengang-Ecken als Stoß, Regel LG-2): je Arm aus der Segmentierung (opts.courtGallery, Regel LG-7
     //    segmentation.ts assignGalleries): Lärm und Besonnung je Arm abgewogen, der an einer Stoß-Ecke durchlaufende Arm hat die
-    //    Galerie zum Hof (seine Eckwohnung braucht Straße und Giebel als Fensterseiten). Ohne Angabe: zum Hof.
+    //    Galerie zum Hof (seine Eckwohnung braucht Straße und Giebel als Fensterseiten); im Rechteck-Blockrand liegen damit die
+    //    Galerien des Nord- und Südflügels an der Straße. Laubengang-Eckabschnitte binden ebenso (Regel LG-7a, Galerie des zweiten
+    //    Arms über `lgArmBOuter`). Ohne Angabe aus der Segmentierung (Baukörper von Hand): zum Hof.
     if (opts.gallery) return opts.courtGallery ? courtLeft > 0 : courtLeft < 0;
   } else if (courtyardHint) {
     const h = sub(courtyardHint, mid);
@@ -179,7 +184,10 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
     const floorFunctionIds = adjustFloorFunctions(bs.floorFunctionIds, floors);
     let altPick: (() => { typologyId: string; variantId: string; units: UnitType[] }) | null = null;
     let lgAltPick: (() => { typologyId: string; variantId: string; units: UnitType[] } | null) | null = null;
-    const flipped = bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined, { gallery: isLaubengangId(bs.typologyId), courtGallery: bs.courtGallery ?? spec.width < THROUGH_MIN_DEPTH - 1e-6 });
+    // Laubengang-Eckabschnitt: `flipped` legt die Galerie des zweiten Arms an die Außenseite der Drehung (Regel LG-7a; der erste Arm
+    // hat sie immer an der Innenseite, floorplan.ts); ohne Angabe beide an der Innenseite
+    const lgCornerBlock = !!bs.corner && isLaubengangId(bs.typologyId);
+    const flipped = lgCornerBlock ? (bs.lgArmBOuter ?? bs.isFlipped ?? false) : bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined, { gallery: isLaubengangId(bs.typologyId), courtGallery: bs.courtGallery ?? spec.width < THROUGH_MIN_DEPTH - 1e-6 });
     if (bs.typologyId !== GENERIC_ID && fam) {
       if (bs.variantId) {
         const v = getVariant(bs.typologyId, bs.variantId);
@@ -380,5 +388,6 @@ export function segBlocksToSpecs(blocks: SegBlock[], floors: number, toWorld: (p
     isMirrored: b.typologyId === 'AF3_cm_corner',
     allowFamilyChange,
     ...(b.courtGallery !== undefined ? { courtGallery: b.courtGallery } : {}),
+    ...(b.lgArmBOuter !== undefined ? { lgArmBOuter: b.lgArmBOuter } : {}),
   }));
 }

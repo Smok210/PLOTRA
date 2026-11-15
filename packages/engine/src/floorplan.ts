@@ -112,8 +112,13 @@ export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
  * 8 (15.11.2026): Laubengang – Galerieseite je Arm nach Lärm und Besonnung (Regel LG-7), Stoß-Ecken bis 2,5° schief, Laubengang-
  *   Eckabschnitte wieder zuerst verankert (Host-Adapter plant sie als Stoß, Regel LG-2c), Abschnittszahl nach planbarer Teilung
  *   (Regel LG-8), 2 Zi in der Mitte ab 8,0 m auch bei 11,5 und 12 m.
+ * 9 (15.11.2026): Laubengang-Eckabschnitt mit Galerieseite je Arm (Regel LG-7a: der zweite Arm übernimmt die Seite seines
+ *   Flügels, `flipped` = Galerie des zweiten Arms an der Außenseite der Drehung), Breite des ersten Felds im zweiten Arm ab dem
+ *   rechtwinkligen Schnitt an der Innenecke (wie der Host-Adapter plant).
  */
-export const TEILUNG_REVISION = 8;
+export const TEILUNG_REVISION = 9;
+/** Erste Revision, in der `isFlipped` eines Laubengang-Eckabschnitts die Galerieseite des zweiten Arms trägt (Regel LG-7a) */
+export const LG_CORNER_ARM_SIDE_REVISION = 9;
 
 export interface PlanBlockInput {
   centerline: V[];
@@ -462,12 +467,25 @@ function layoutGallery(st: Strip, shares: number[], types: UnitType[], y0: numbe
  * (je Arm mindestens eine Wohnung). Messung 15.11.2026 (Blockrand 70 × 70 m, 10,5 m): mit Galerien an der Außenseite liegt das
  * Eckquadrat hinter der Galerie ohne Hoffassade – weder verankert noch frei planbar; hofseitig plant der Generator die Ecke.
  */
-function layoutGalleryCorner(strips: Strip[], shares: number[], types: UnitType[], y0: number, y1: number, coreW: number, gEnd: number, coreEnd: number, depth: number, startGable: boolean, endGable: boolean): BlockLayout {
+function layoutGalleryCorner(strips: Strip[], shares: number[], types: UnitType[], y0: number, y1: number, coreW: number, gEnd: number, coreEnd: number, depth: number, startGable: boolean, endGable: boolean, cutB?: number): BlockLayout {
   const [a, b] = strips as [Strip, Strip];
+  // schiefe Ecke (Prüfung 15.11.2026, Trapez-Blockrand 80,5°): der Host-Adapter plant den zweiten Arm ab dem rechtwinkligen Schnitt
+  // durch die Innenecke (Regel LG-2c, der Keil bis zur schrägen Stirnwand fällt beim Zurückdrehen an das Eckquadrat des ersten
+  // Arms bzw. kommt von dort). Die Breiten des zweiten Arms werden deshalb ab diesem Schnitt bemessen; die Kacheln behalten die
+  // schräge Stirnwand (3D). Mit einem Kern am Armanfang bleibt die bisherige Bemessung (der Kern bliebe sonst nicht rechtwinklig).
+  const bCut: Strip | null = cutB !== undefined && Math.abs(cutB - b.startFace) > 1e-6 ? { ...b, startFace: cutB, k0: 0 } : null;
+  const layB = (sh: number[], ty: UnitType[]): BlockLayout & { score: number } => {
+    const plain = layoutGallery(b, sh, ty, y0, y1, coreW, gEnd, coreEnd, depth, false, endGable);
+    if (!bCut) return plain;
+    const cut = layoutGallery(bCut, sh, ty, y0, y1, coreW, gEnd, coreEnd, depth, false, endGable);
+    if (cut.cores.some((c) => Math.abs(c.x0 - bCut.startFace) < 1e-6)) return plain;
+    const back = <T extends Slot>(q: T): T => ({ ...q, strip: b, x0: Math.abs(q.x0 - bCut.startFace) < 1e-6 ? b.startFace : q.x0 });
+    return { cores: cut.cores.map(back), tiles: cut.tiles.map((ps) => ps.map(back)), score: cut.score };
+  };
   let best: (BlockLayout & { score: number }) | null = null;
   for (let k0 = 1; k0 < shares.length; k0++) {
     const la = layoutGallery(a, shares.slice(0, k0), types.slice(0, k0), y0, y1, coreW, gEnd, coreEnd, depth, startGable, true);
-    const lb = layoutGallery(b, shares.slice(k0), types.slice(k0), y0, y1, coreW, gEnd, coreEnd, depth, false, endGable);
+    const lb = layB(shares.slice(k0), types.slice(k0));
     const score = la.score + lb.score;
     if (!best || score < best.score - 1e-9) best = { cores: [...la.cores, ...lb.cores], tiles: [...la.tiles, ...lb.tiles], score };
   }
@@ -1562,6 +1580,11 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
     const d1 = sub(p2, p1);
     return d0.x * d1.y - d0.y * d1.x > 0;
   })();
+  // Regel LG-7a: `flipped` legt die Galerie des zweiten Arms an die Außenseite der Drehung (sein Flügel hat die Galerie an der
+  // Straße bzw. an der Hofseite einer zur Straße drehenden Ecke); der erste Arm läuft bis an die Außenecke, Galerie innen
+  const lgMirrorB = lgCorner && lgCornerMirror !== !!input.flipped;
+  // rechtwinkliger Schnitt des zweiten Arms durch die Innenecke (Strip-x), wie der Host-Adapter ihn plant (Regel LG-2c)
+  const lgCutB = lgCorner && strips[1] ? strips[1].startFace + (lgCornerMirror ? 1 : -1) * (w / 2) * (strips[1].k0 ?? 0) : undefined;
   /** Laubengang: liegt die Kachel an einem Giebel (Blockenden mit Giebel; an der Laubengang-Ecke auch das Ende des ersten Arms)? */
   const lgGableAt = (q: Piece): boolean => {
     const si = strips.indexOf(q.strip);
@@ -1596,7 +1619,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   if (lg) {
     const layGallery = (): BlockLayout =>
       lgCorner
-        ? layoutGalleryCorner(strips, shares, unitTypes, y0, y1, coreW, gEnd, lgCoreEnd, w, !!input.startGable, !!input.endGable)
+        ? layoutGalleryCorner(strips, shares, unitTypes, y0, y1, coreW, gEnd, lgCoreEnd, w, !!input.startGable, !!input.endGable, lgCutB)
         : layoutGallery(s0, shares, unitTypes, y0, y1, coreW, gEnd, lgCoreEnd, w, !!input.startGable, !!input.endGable);
     straight = layGallery();
     // 1 Zi nur einseitig belichtet (Nutzer 13.11.2026): am Laubengang zählt die Galerieseite nicht als belichtete Fassade
@@ -1646,7 +1669,8 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   const raw = point ?? corner?.layout ?? straight ?? { cores: [], tiles: [] };
   // flipped: mirror across the centreline (y → −y), core on the other facade; corner layouts mirror by turn direction
   const mirror = point ? false : corner ? corner.mirror : lgCorner ? lgCornerMirror : !!input.flipped;
-  const fl = <T extends { y0: number; y1: number }>(r: T): T => (mirror ? { ...r, y0: -r.y1, y1: -r.y0 } : r);
+  const mirrorOf = (st?: Strip): boolean => (lgCorner && st === strips[1] ? lgMirrorB : mirror);
+  const fl = <T extends { y0: number; y1: number; strip?: Strip }>(r: T): T => (mirrorOf(r.strip) ? { ...r, y0: -r.y1, y1: -r.y0 } : r);
   const layout: BlockLayout = { cores: raw.cores.map(fl), tiles: raw.tiles.map((ts) => ts.map(fl)) };
   const allTiles = layout.tiles.flat();
   const aptTiles = joinCornerWalls(shrinkTiles(layout.tiles, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness), strips, w, t, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness);
@@ -1656,7 +1680,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   const teilungSrc: BlockLayout = corner?.teilungLayout ? { cores: corner.teilungLayout.cores.map(fl), tiles: corner.teilungLayout.tiles.map((ts) => ts.map(fl)) } : layout;
   const teilung = generic ? null : buildTeilung(teilungSrc, unitTypes, input.typologyId, input.variantId ?? '1');
   // Laubengang: Galerie über die ganze Abschnittslänge an der Kernfassade (Podeste der Kerne liegen darin); an der Ecke je Arm eine
-  const galleryRects: Piece[] = lg ? strips.map((st) => ({ strip: st, ...fl({ x0: st.startFace, x1: st.len - st.endFace, y0, y1: gEnd }) })) : [];
+  const galleryRects: Piece[] = lg ? strips.map((st) => fl({ strip: st, x0: st.startFace, x1: st.len - st.endFace, y0, y1: gEnd })) : [];
   if (teilung && galleryRects.length) {
     teilung.access = 'laubengang';
     teilung.galleries = galleryRects.map((g, i) => ({ id: `g${i}`, rect: rectToBuilding(g.strip, g.x0, g.x1, g.y0, g.y1) }));
@@ -1667,7 +1691,9 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
       if (!f) return;
       const pos = lgPosOf(ps, lgGableAt);
       const band = ps.find((q) => Math.abs(q.y0 - gEnd) < 1e-6);
-      const widthM = band ? band.x1 - band.x0 : 0;
+      // erstes Feld im zweiten Arm der Laubengang-Ecke: Breite ab dem rechtwinkligen Schnitt an der Innenecke (wie geplant)
+      const x0 = band && lgCutB !== undefined && band.strip === strips[1] && Math.abs(band.x0 - band.strip.startFace) < 1e-6 ? lgCutB : band?.x0 ?? 0;
+      const widthM = band ? band.x1 - x0 : 0;
       const min = lgMinWidth(unitTypes[i], pos, w);
       const ok = min !== null && widthM >= min - 0.05 && widthM <= lgMaxWidth(unitTypes[i], pos, w) + 0.05;
       f.fit = { ok, kind: 'gallery', widthM: r2(widthM), depthM: r2(y1 - gEnd), range: lgRange(unitTypes[i], pos, w) };

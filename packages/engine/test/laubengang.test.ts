@@ -209,6 +209,81 @@ describe('Laubengang', () => {
     expect(plain.filter((s) => s.corner).every((c) => Math.abs(c.length - 22.7) < 1e-6 && c.typologyId === 'Generic_straight')).toBe(true);
   });
 
+  it('Regel LG-7a: schiefer Blockrand – jede Seite hat EINE Galerieseite, auch an den Laubengang-Eckabschnitten', () => {
+    // Trapez 90 × 60 m (Ecken 80,5°/99,5°, Prüfung 15.11.2026): vorher lagen die Eckabschnitte fest am Hof und der gerade Abschnitt
+    // dazwischen an der Straße – die Galerie wechselte im Flügel die Seite
+    const zone = {
+      id: 'zone-lg-trapez', type: 'zone', footprint: { type: 'polygon', polygon: [{ x: -45, y: -30 }, { x: 45, y: -30 }, { x: 35, y: 30 }, { x: -35, y: 30 }] },
+      transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { isLocked: true, isVisible: true, type: 'generative-zone', name: 'Z' },
+    } as never;
+    const res = generateOnParcel({ generativeZone: zone, inputs: { slabBuildings: false, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: true, pointHouseBuildings: false, oDepth: 10, laubengang: true } as never, seed: 1 });
+    const b: any = res.plotraObjects.find((o: any) => o.type === 'building');
+    const blocks = b.detailing.blocks as any[];
+    const corners = blocks.filter((bl) => bl.centerline.length === 3);
+    expect(corners.length).toBeGreaterThan(0);
+    for (const c of corners) expect(c.typologyId).toMatch(/^LG[4-6]_corner$/);
+    // Ringseiten der Mittellinie (geschlossen: letzter Punkt = erster)
+    const ringPts = (b.footprint.points as { x: number; y: number }[]).slice(0, -1);
+    const sideOf = (q: { x: number; y: number }): number => {
+      let bi = 0;
+      let bd = Infinity;
+      ringPts.forEach((A, i) => {
+        const B = ringPts[(i + 1) % ringPts.length]!;
+        const d = { x: B.x - A.x, y: B.y - A.y };
+        const t = Math.max(0, Math.min(1, ((q.x - A.x) * d.x + (q.y - A.y) * d.y) / (d.x * d.x + d.y * d.y)));
+        const dd = Math.hypot(q.x - A.x - d.x * t, q.y - A.y - d.y * t);
+        if (dd < bd) {
+          bd = dd;
+          bi = i;
+        }
+      });
+      return bi;
+    };
+    const bySide = new Map<number, Set<boolean>>();
+    let street = 0;
+    for (const bl of blocks) {
+      const court = courtSide(b, bl);
+      bl.teilung.galleries.forEach((g: any, i: number) => {
+        const c = { x: g.rect.reduce((a: number, q: any) => a + q.x, 0) / g.rect.length, y: g.rect.reduce((a: number, q: any) => a + q.y, 0) / g.rect.length };
+        const k = sideOf(c);
+        bySide.set(k, (bySide.get(k) ?? new Set()).add(court[i]!));
+        if (!court[i]) street++;
+      });
+      // Eckabschnitt: der erste Arm läuft bis an die Außenecke, seine Galerie liegt am Hof
+      if (bl.centerline.length === 3) expect(court[0]).toBe(true);
+    }
+    expect(bySide.size).toBe(4);
+    for (const sides of bySide.values()) expect(sides.size).toBe(1);
+    // die Seitenwahl nach Lärm und Besonnung greift auch an den Eckabschnitten (nicht alles zum Hof)
+    expect(street).toBeGreaterThan(0);
+    // jeder Eckabschnitt mit lauter planbaren Feldern (der Host-Adapter plant ihn verankert als Stoß)
+    for (const c of corners) expect(c.teilung.fields.every((f: any) => f.fit?.ok)).toBe(true);
+  });
+
+  it('Laubengang-Eckabschnitt mit `flipped`: Galerie des zweiten Arms an der Außenseite, erster Arm unverändert', () => {
+    const cl = [{ x: 0, y: 30 }, { x: 0, y: 0 }, { x: 30, y: 0 }];
+    const plan = (flipped: boolean) =>
+      planBlock({
+        centerline: cl, width: 10.5, typologyId: 'LG5_corner', variantId: '8', units: ['Studio', '1-bed', '2-bed', '1-bed', 'Studio'] as never, numberOfFloors: 5,
+        firstFloorHeight: 4, floorHeight: 3, floorFunctionIds: ['commercial', 'apartments', 'apartments', 'apartments', 'apartments'],
+        startGable: false, endGable: false, blockIndex: 0, buildingId: 'b', cfg: CFG, flipped,
+      }).teilung!;
+    const inner = plan(false);
+    const outer = plan(true);
+    const cy = (g: { rect: { x: number; y: number }[] }) => g.rect.reduce((a, q) => a + q.y, 0) / g.rect.length;
+    const cx = (g: { rect: { x: number; y: number }[] }) => g.rect.reduce((a, q) => a + q.x, 0) / g.rect.length;
+    // erster Arm (x = 0, Hof bei x > 0): Galerie in beiden Fällen innen
+    expect(cx(inner.galleries![0]!)).toBeGreaterThan(0);
+    expect(cx(outer.galleries![0]!)).toBeGreaterThan(0);
+    // zweiter Arm (y = 0, Hof bei y > 0): innen bzw. außen
+    expect(cy(inner.galleries![1]!)).toBeGreaterThan(0);
+    expect(cy(outer.galleries![1]!)).toBeLessThan(0);
+    // Kern des zweiten Arms an seiner Galerie
+    const coreY = (t: typeof inner) => t.cores.map((c) => c.rect.reduce((a, q) => a + q.y, 0) / c.rect.length).filter((y) => Math.abs(y) < 6);
+    expect(coreY(outer).some((y) => y < 0)).toBe(true);
+    expect(outer.fields.map((f) => f.unitType)).toEqual(inner.fields.map((f) => f.unitType));
+  });
+
   it('Laubengang-Ecke: Eckwohnung am Giebel des ersten Arms, Galerie-Flächen in 3D an beiden Armen', () => {
     const cl = [{ x: 0, y: 30 }, { x: 0, y: 0 }, { x: 30, y: 0 }];
     const p = planBlock({

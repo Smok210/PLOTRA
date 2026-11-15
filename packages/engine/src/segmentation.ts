@@ -17,6 +17,9 @@ export interface SegBlock {
   length: number;
   /** Laubengang unter 11 m Tiefe: Galerie an der Hofseite (sonst an der Straßenseite), Regel LG-7 */
   courtGallery?: boolean;
+  /** Laubengang-Eckabschnitt (Regel LG-7a): Galerie des zweiten Arms an der Außenseite der Drehung (der erste läuft bis an die
+   * Außenecke, seine Galerie liegt immer an der Innenseite) */
+  lgArmBOuter?: boolean;
 }
 
 /** Laubengang-Abschnitte (ein Kern je Abschnitt): bevorzugt 30 m, 17,5–40 m (Rettungsweg 35 m bei Kern in der Mitte) */
@@ -208,6 +211,22 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
     };
   };
   const buttStart = (k: number): number => (inThrough(k) ? buttGeom(k).outButt : buttGeom(k).outThrough);
+  /**
+   * Laubengang-Eckabschnitte je Ecke (Regel LG-7a): 1 – Ecke dreht zum Hof, −1 – zur Straße, 0 – kein Eckabschnitt (Stoß, Laufende,
+   * kein Laubengang unter 11 m). Der erste Arm des Eckabschnitts läuft bis an die Außenecke; seine Galerie liegt an der Innenseite
+   * der Drehung (Eckwohnung mit Außenfassade und Giebel), die des zweiten Arms ist frei (Lärm und Besonnung wie ein gerader Arm).
+   */
+  let lgTurn: number[] = new Array<number>(sides).fill(0);
+  const lgCornerTurns = (): number[] => {
+    const ts = Math.sign(signedArea(pts));
+    return dirs.map((_, v) => {
+      if (!lgCorner || butt[v] || (!closed && v === 0)) return 0;
+      const d0 = dirs[(v - 1 + sides) % sides];
+      const d1 = dirs[v];
+      const cross = d0.x * d1.y - d0.y * d1.x;
+      return Math.abs(cross) < 1e-9 ? 0 : Math.sign(cross) === ts ? 1 : -1;
+    });
+  };
   const buttEnd = (k: number): number => (inThrough((k + 1) % sides) ? buttGeom(k + 1).inThrough : buttGeom(k + 1).inButt);
   if (lgCorner) {
     const turnSign = Math.sign(signedArea(pts));
@@ -228,11 +247,12 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
     const north = opts.north ?? { x: 0, y: 1 };
     for (let changed = true; changed; ) {
       changed = false;
-      court = turnSign !== 0 ? assignGalleries(dirs, closed, butt, turnSign, north, fixed) : null;
+      lgTurn = lgCornerTurns();
+      court = turnSign !== 0 ? assignGalleries(dirs, closed, butt, turnSign, north, fixed, lgTurn) : null;
       if (turnSign !== 0 && !court) {
         // widersprüchliche Vorgaben: ohne sie neu belegen (die betroffenen Stöße fallen unten weg)
         fixed.fill(undefined);
-        court = assignGalleries(dirs, closed, butt, turnSign, north, fixed);
+        court = assignGalleries(dirs, closed, butt, turnSign, north, fixed, lgTurn);
       }
       for (let k = 0; k < sides; k++) {
         const cs = closed || k > 0;
@@ -410,6 +430,15 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
   const cornerBlock = (v: number) => {
     const prev = (v - 1 + sides) % sides;
     const p = pts[v % n];
+    // Laubengang-Eckabschnitt (Regel LG-7a): der Arm mit der Galerie an der Innenseite der Drehung läuft durch (erster Arm); hat sie
+    // nur der abgehende Arm, läuft die Mittellinie rückwärts. Der zweite Arm behält die Galerieseite seiner Seite.
+    let lgArmBOuter: boolean | undefined;
+    const tv = lgTurn[v % sides];
+    if (lgCorner && court && tv !== 0) {
+      const inner = (k: number): boolean => (tv > 0 ? court![k] : !court![k]);
+      if (!inner(prev) && inner(v % sides)) rev[v % sides] = true;
+      lgArmBOuter = rev[v % sides] ? !inner(prev) : !inner(v % sides);
+    }
     const a = sub(p, mul(dirs[prev], legEnd[prev]));
     const b = add(p, mul(dirs[v % sides], legStart[v % sides]));
     blocks.push({
@@ -424,6 +453,7 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
           : GENERIC_ID
         : CORNER_IDS[cornerToggle++ % 2],
       length: legEnd[prev] + legStart[v % sides],
+      ...(lgArmBOuter !== undefined ? { lgArmBOuter } : {}),
     });
   };
   for (let k = 0; k < sides; k++) {
@@ -475,8 +505,13 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
  * Galerien des Nord- und Südflügels an der Straße (Wohnen und Schlafen ruhig zum Hof), die des Ost- und Westflügels am Hof.
  * Über 14 Seiten: alle Galerien zum Hof (bisherige Regel). `fixed` gibt Seiten vor (Arm muss durchlaufen, siehe segmentRun);
  * ohne zulässige Belegung: null.
+ * Regel LG-7a (Prüfung 15.11.2026, leip-t10 und schiefer Blockrand): Laubengang-Eckabschnitte (`lgTurn` je Ecke, siehe segmentRun)
+ * binden wie eine Stoß-Ecke – ein Arm hat die Galerie an der Innenseite der Drehung (zum Hof bzw. an einer zur Straße drehenden Ecke
+ * zur Straße) und läuft durch, der andere wählt frei. Jede Seite hat damit EINE Galerieseite für alle ihre Abschnitte und den Arm
+ * des Eckabschnitts – vorher lag die Galerie des Eckabschnitts fest am Hof und der gerade Abschnitt dazwischen an der Straße, die
+ * Galerie wechselte im Flügel die Seite.
  */
-export function assignGalleries(dirs: V[], closed: boolean, butt: boolean[], turnSign: number, north: V, fixed: readonly (boolean | undefined)[] = []): boolean[] | null {
+export function assignGalleries(dirs: V[], closed: boolean, butt: boolean[], turnSign: number, north: V, fixed: readonly (boolean | undefined)[] = [], lgTurn: readonly number[] = []): boolean[] | null {
   const sides = dirs.length;
   const wn = closed ? LG_NOISE_WEIGHT.closed : LG_NOISE_WEIGHT.open;
   const cost = (k: number, courtGal: boolean): number => {
@@ -486,17 +521,26 @@ export function assignGalleries(dirs: V[], closed: boolean, butt: boolean[], tur
     const living = courtGal ? { x: -nc.x, y: -nc.y } : nc;
     return (courtGal ? wn : 0) + LG_SUN_WEIGHT * Math.max(0, living.x * north.x + living.y * north.y);
   };
-  const cons: [number, number][] = [];
-  for (let v = closed ? 0 : 1; v < sides; v++) if (butt[v]) cons.push([(v - 1 + sides) % sides, v]);
+  // [Arm vor der Ecke, Arm danach, Innenseite = Hof?]
+  const cons: [number, number, boolean][] = [];
+  for (let v = closed ? 0 : 1; v < sides; v++) {
+    if (butt[v]) cons.push([(v - 1 + sides) % sides, v, true]);
+    else if (lgTurn[v]) cons.push([(v - 1 + sides) % sides, v, lgTurn[v]! > 0]);
+  }
   const pref = dirs.map((_, k) => fixed[k] ?? cost(k, true) < cost(k, false) - 1e-9);
   if (!cons.length) return pref;
-  if (sides > 14) return fixed.some((f) => f === false) ? null : dirs.map(() => true);
+  if (sides > 14) {
+    // bisherige Regel: alle zum Hof; zur Straße drehende Laubengang-Ecken verlangen dort eine Straßengalerie
+    const all = dirs.map(() => true);
+    for (const [a, b, inner] of cons) if (!inner && all[a] && all[b]) all[b] = false;
+    return all.some((x, k) => fixed[k] !== undefined && fixed[k] !== x) || !cons.every(([a, b, inner]) => (inner ? all[a] || all[b] : !all[a] || !all[b])) ? null : all;
+  }
   let best: boolean[] | null = null;
   let bestSum = Infinity;
   let bestSq = Infinity;
   for (let mask = 0; mask < 1 << sides; mask++) {
     const c = dirs.map((_, k) => ((mask >> k) & 1) === 1);
-    if (!cons.every(([a, b]) => c[a] || c[b]) || c.some((x, k) => fixed[k] !== undefined && fixed[k] !== x)) continue;
+    if (!cons.every(([a, b, inner]) => (inner ? c[a] || c[b] : !c[a] || !c[b])) || c.some((x, k) => fixed[k] !== undefined && fixed[k] !== x)) continue;
     let sum = 0;
     let sq = 0;
     for (let k = 0; k < sides; k++) {
