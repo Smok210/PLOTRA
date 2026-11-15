@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockToGenInput, blockToGenInputs, blocksOfBuilding, planToBuilding, splitObliqueCorners, toMix, type BlockGeometry } from './adapter';
+import { blockToGenInput, blockToGenInputs, blocksOfBuilding, laubengangCornerParts, planToBuilding, splitObliqueCorners, toMix, type BlockGeometry } from './adapter';
 
 const block = (centerline: { x: number; y: number }[], extra: Partial<BlockGeometry> = {}): BlockGeometry => ({
   centerline,
@@ -158,6 +158,53 @@ describe('blocksOfBuilding', () => {
     });
     expect(bs[0]!.sideTags).toEqual({ left: ['court', 'quiet'], right: ['street', 'noisy'] });
     expect(bs[1]!.sideTags).toEqual({ left: ['street', 'noisy'], right: ['court', 'quiet'] });
+  });
+});
+
+describe('laubengangCornerParts (Regel LG-2c)', () => {
+  const rect = (x0: number, y0: number, x1: number, y1: number) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+  // Laubengang-Ecke der Engine: erster Arm +x bis zum Knick (20, 0), zweiter +y; Hof links (Linksdrehung), Galerien hofseitig, je Arm ein
+  // Kern und Felder
+  const teilung = {
+    schema: 'plotra-teilung/1' as const, revision: 7, typologyId: 'LG5_corner', variantId: '1', access: 'laubengang' as const,
+    cores: [
+      { id: 'c0', kind: 'stair+lift' as const, rect: rect(6, 3.75, 9, 0) },
+      { id: 'c1', kind: 'stair+lift' as const, rect: rect(12.25, 30, 15.25, 33) },
+    ],
+    fields: [
+      { id: 'f0', unitType: '1-bed', rects: [rect(0, -5.25, 6, 3.75)] },
+      { id: 'f1', unitType: '1-bed', rects: [rect(9, -5.25, 25.25, 3.75)] },
+      { id: 'f2', unitType: 'Studio', rects: [rect(15.25, 5.25, 25.25, 20)] },
+      { id: 'f3', unitType: '1-bed', rects: [rect(15.25, 20, 25.25, 40)] },
+    ],
+    galleries: [{ id: 'g0', rect: rect(0, 3.75, 25.25, 5.25) }, { id: 'g1', rect: rect(13.75, 5.25, 15.25, 40) }],
+  };
+  const cl = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 40 }];
+
+  it('rechtwinklig: erster Arm bis zur Außenecke, zweiter beginnt an dessen Hofseite (Trennwand), je Teilstück Kern und Galerie', () => {
+    const r = laubengangCornerParts(block(cl, { width: 10.5, teilung: teilung as never }))!;
+    expect(r).not.toBeNull();
+    expect(r.bends).toHaveLength(0);
+    const [a, b] = r.parts as [BlockGeometry, BlockGeometry];
+    expect(a.centerline).toEqual([{ x: 0, y: 0 }, { x: 25.25, y: 0 }]);
+    expect(b.centerline).toEqual([{ x: 20, y: 5.25 }, { x: 20, y: 40 }]);
+    expect(a.partyEnds).toEqual({ start: false, end: false });
+    expect(b.partyEnds).toEqual({ start: true, end: false });
+    for (const p of r.parts) {
+      expect(p.teilung!.cores).toHaveLength(1);
+      expect(p.teilung!.galleries!.length).toBeGreaterThan(0);
+      expect(p.teilung!.fields.length).toBeGreaterThan(0);
+    }
+    // blockToGenInputs plant beide Teilstücke als gerade Laubengänge (je eine Galerie-Seite)
+    const g = blockToGenInputs(block(cl, { width: 10.5, teilung: teilung as never }), SN);
+    expect(g.ok && g.parts.length).toBe(2);
+    if (g.ok) for (const p of g.parts) expect(p.input.facadeTags?.filter((t) => t.tags.includes('gallery'))).toHaveLength(1);
+  });
+
+  it('Spänner-Ecke (ohne Laubengang) und Rückfall „alle Ecken teilen“ bleiben unberührt', () => {
+    expect(laubengangCornerParts(block(cl, { width: 10.5 }))).toBeNull();
+    const g = blockToGenInputs(block(cl, { width: 10.5, teilung: teilung as never }), { ...SN, splitCorners: 'all' } as never);
+    expect(g.ok && g.split).toBe(true);
   });
 });
 

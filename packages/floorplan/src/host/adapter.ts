@@ -6,7 +6,7 @@
  * Der Umriss wird in diesem Rahmen achsparallel aufgebaut, auf das 125-mm-Raster gerundet und an (0, 0) verschoben.
  * `BlockFrame` bildet Generator-Koordinaten (Plan, mm) zurück auf gebäudelokale Meter ab.
  */
-import { rectifyBends, rectifyTeilung, skewRoomMinScale, type SkewBend } from './skew';
+import { MAX_SKEW_DEG, rectifyBends, rectifyTeilung, skewRoomMinScale, type SkewBend } from './skew';
 import type { FacadeTag, FacadeTagInput, FundingId, GenInput, MixTarget, Polygon, StateId, UnitTypeKey, Vec2 } from '@/model';
 import { AXIS_GRID_MM, GRID_MM, MODEL_SCHEMA_VERSION } from '@/model';
 import { splitTeilung, teilungToAnchored, type Teilung } from './teilung';
@@ -447,12 +447,69 @@ export function splitObliqueCorners(block: BlockGeometry, all = false): BlockGeo
 }
 
 /**
+ * Laubengang-Eckabschnitt (Engine LG4–6_corner, eine Ecke, Teilung mit Zugang 'laubengang') als Stoß zweier gerader Teilstücke
+ * (Regel LG-2c, Prüfung 15.11.2026): der Generator plant den Laubengang über Eck weder verankert (feste Kerne an zwei Armen, A-16)
+ * noch frei in vertretbarer Zeit (96–111 s, fast nur 1-Zi-Wohnungen). Wie an den rechtwinkligen Stoß-Ecken der Engine wird die Ecke
+ * deshalb in der rechtwinkligen Fassung geteilt: der erste Arm läuft bis an die Außenecke (Giebel, Eckwohnung mit zwei
+ * Straßenfassaden), der zweite beginnt an dessen Hofseite (Trennwand vor der Galerie des ersten). Jedes Teilstück trägt Kerne,
+ * Felder und Galerie seines Arms (splitTeilung) und plant als gerader Laubengang. An einer schiefen Ecke (bis MAX_SKEW_DEG) bekommen
+ * beide Teilstücke den Knick zum Zurückdrehen: der zweite Arm dreht starr um die Innenecke, das Eckquadrat des ersten wird auf das
+ * echte Viereck verzogen – die Stirnwand des zweiten Arms liegt danach genau auf der verzogenen Hofseite des ersten.
+ * null: kein Laubengang-Eckabschnitt (oder Knick zu schief).
+ */
+export function laubengangCornerParts(block: BlockGeometry): { parts: BlockGeometry[]; bends: SkewBend[] } | null {
+  if (block.teilung?.access !== 'laubengang') return null;
+  const cl0 = simplify(block.centerline);
+  if (cl0.length !== 3) return null;
+  const dA0 = unit(sub(cl0[1]!, cl0[0]!));
+  const dB0 = unit(sub(cl0[2]!, cl0[1]!));
+  const dev = Math.abs((Math.acos(Math.max(-1, Math.min(1, dot(dA0, dB0)))) * 180) / Math.PI - 90);
+  if (dev > MAX_SKEW_DEG) return null;
+  const r = rectifyBends({ ...block, centerline: cl0 });
+  const rect: BlockGeometry = r ? { ...r.block, teilung: rectifyTeilung(block.teilung, { ...block, centerline: cl0 }, r.bends) } : { ...block, centerline: cl0 };
+  const [a, K, b] = rect.centerline as [PtM, PtM, PtM];
+  const h = block.width / 2;
+  const dA = unit(sub(K, a));
+  const dB = unit(sub(b, K));
+  const A: BlockGeometry = { ...rect, teilung: undefined, centerline: [a, { x: K.x + dA.x * h, y: K.y + dA.y * h }], partyEnds: { start: block.partyEnds?.start ?? false, end: false } };
+  const B: BlockGeometry = { ...rect, teilung: undefined, centerline: [{ x: K.x + dB.x * h, y: K.y + dB.y * h }, b], partyEnds: { start: true, end: block.partyEnds?.end ?? false } };
+  const parts = [A, B];
+  const split = splitTeilung(rect.teilung!, parts.map((p) => p.centerline));
+  parts.forEach((p, i) => {
+    p.teilung = split[i];
+    p.fromTeilung = true;
+  });
+  // Lärmseite nicht in schiefen Ecken (wie blockToGenInputs)
+  if (r) for (const p of parts) delete p.sideTags;
+  return { parts, bends: r ? r.bends : [] };
+}
+
+/**
  * Block → ein oder mehrere Generator-Eingaben. Knicke, die höchstens MAX_SKEW_DEG vom rechten Winkel abweichen, werden
  * nicht geteilt: der Block wird rechtwinklig geplant (Teilung mitgedreht) und danach über `parts[0].skew` zurückgedreht
  * (`placeDTO(dto, frame, skew)`); die Übergangswohnung des zweiten Schenkels wird zum Trapez. Liegt ein Knick darüber,
  * wird wie bisher geteilt (siehe splitObliqueCorners).
  */
 export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings): { ok: true; parts: (Extract<AdapterResult, { ok: true }> & { skew?: SkewBend[] })[]; split: boolean; skewed?: boolean } | { ok: false; reason_de: string } {
+  const lg = project.splitCorners !== 'all' ? laubengangCornerParts(block) : null;
+  if (lg) {
+    const parts: (Extract<AdapterResult, { ok: true }> & { skew?: SkewBend[] })[] = [];
+    for (const p of lg.parts) {
+      const a = blockToGenInput(p, project);
+      if (!a.ok) return a;
+      if (!lg.bends.length) {
+        parts.push(a);
+        continue;
+      }
+      const i = a.input;
+      const profile: Record<string, unknown> = { state: i.state, funding: i.funding, mode: i.mode };
+      for (const k of ['municipality', 'projectOverrides', 'overrideJustifications', 'ruleOverrides', 'deviations'] as const) if (i[k] !== undefined) profile[k] = i[k];
+      const k = skewRoomMinScale(lg.bends);
+      const input = k > 1 ? { ...a.input, options: { ...(a.input.options ?? {}), skewRoomMinScale: k } } : a.input;
+      parts.push({ ...a, input, skew: lg.bends.map((bd) => ({ ...bd, profile })) });
+    }
+    return { ok: true, parts, split: false, ...(lg.bends.length ? { skewed: true } : {}) };
+  }
   if (project.splitCorners !== 'all') {
     const r = rectifyBends(block);
     if (r) {

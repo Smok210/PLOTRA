@@ -25,6 +25,8 @@ import {
   subtractRects, unitBand, type ArmFrame, type ArmSide,
 } from './util';
 
+/** kürzeste Galerie je Laubengangkern in Baukörpern der Engine (mm), wie der kürzeste Laubengang-Abschnitt der Engine (17,5 m) */
+export const LG_MIN_GALLERY_PER_CORE_MM = 17_500;
 const ESCAPE_REF_KEYS = ['law.escape.maxDistance'] as const;
 
 interface CoreDraft {
@@ -337,6 +339,9 @@ function armOptions(env: ArmEnv, arm: Arm, armProd: FloorProduction): ArmOption[
           // RFC 023 (Nutzer 05.11.2026: „Anzahl an notwendigen Kernen durch maximale Fluchtweglänge“): the tower in front of
           // the gallery costs no unit area – the escape route alone sets the count
           counts = lgDeep ? [nMin] : [nMin, nMin + 1];
+          // Baukörper der Engine (Umriss fest, Prüfung 15.11.2026: zwei Laubengangkerne für drei Wohnungen in einem 20-m-Abschnitt):
+          // ein weiterer Kern nur, wenn jeder Kern mindestens LG_MIN_GALLERY_PER_CORE_MM Galerie bedient (Engine LG_BLOCK.min)
+          if (input.coresInsideOutline) counts = counts.filter((n) => n === nMin || L / n >= LG_MIN_GALLERY_PER_CORE_MM);
           // RFC 024 L3: second escape route built – at least two stairs on the gallery
           if (escapeBuilt) counts = [...new Set([...counts, ...counts.map((n) => Math.max(2, n))])].sort(cmpNum);
         }

@@ -55,7 +55,7 @@ describe('Laubengang der Teilung (v2)', () => {
     }, 120_000);
   }
 
-  it('Baukörper ohne Teilung (freie Suche, Tiefe 10 m): Kerne nur im Umriss, kein Aufzugsturm vor der Galerie', () => {
+  it('Baukörper ohne Teilung (freie Suche, Tiefe 10 m): ein Kern im Umriss, kein Aufzugsturm vor der Galerie', () => {
     const centerline = [{ x: 0, y: 0 }, { x: 30, y: 0 }];
     const g = blockToGenInputs({ centerline, width: 10, numberOfFloors: 5, firstFloorHeight: 3, floorHeight: 3 } as never, { state: 'SN', effort: 'normal' });
     if (!g.ok) throw new Error(g.reason_de);
@@ -67,6 +67,9 @@ describe('Laubengang der Teilung (v2)', () => {
     const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
     expect(r.variants.length).toBeGreaterThan(0);
     for (const v of r.variants as any[]) {
+      // ein Kern: ein zweiter bediente nur 15 m Galerie (unter LG_MIN_GALLERY_PER_CORE_MM, Prüfung 15.11.2026: zwei Kerne für drei
+      // Wohnungen, 3D zeigte die Teilung der Engine mit einem)
+      expect(v.floor.cores).toHaveLength(1);
       for (const c of v.floor.cores) {
         expect(c.placement.baustein.kind).not.toBe('stairLaubengang+liftOutside');
         expect(c.placement.baustein.kind).not.toBe('liftOutside');
