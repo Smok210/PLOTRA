@@ -24,8 +24,13 @@ export const LG_BLOCK = { min: 17.5, preferred: 30, max: 40 } as const;
  * Kern und zwei Wohnungen */
 export const LG_CORNER_LEG = 20;
 
-function splitCount(r: number, generic: boolean, lg = false): number | null {
-  const pref = lg ? LG_BLOCK.preferred : generic ? PLAN.genericBlock : PLAN.preferredBlock;
+/** Bevorzugte Laubengang-Abschnittslänge ab 11,75 m Tiefe: die Messung trägt dort kein Feld mit dem Stück hinter dem Kern ohne
+ * Giebel, der Abschnitt plant über die freie Suche an der Galerie – mit 35 m zwischen zwei Ecken bei 12 m nicht konform, mit ≈ 18 m
+ * schon (Prüfung 15.11.2026) */
+const LG_DEEP_PREFERRED = 20;
+
+function splitCount(r: number, generic: boolean, lg = false, width = 0): number | null {
+  const pref = lg ? (width >= 11.75 - 1e-6 ? LG_DEEP_PREFERRED : LG_BLOCK.preferred) : generic ? PLAN.genericBlock : PLAN.preferredBlock;
   const minB = lg ? LG_BLOCK.min : generic ? 8 : PLAN.minBlockRelaxed;
   const maxB = lg ? LG_BLOCK.max : generic ? 14 : PLAN.maxBlock;
   const kmin = Math.max(1, Math.ceil(r / maxB - 1e-9));
@@ -206,7 +211,7 @@ export function segmentRun(pts: V[], closed: boolean, width: number, cfg: BlockP
     const lgShort = lg && generic && r < LG_BLOCK.min - 1e-6 && r >= PLAN.minBlockRelaxed - 1e-6 ? 1 : null;
     // (Regel LG-5: Laubengang auch bei 12 m Tiefe zwischen zwei Ecken – der Nutzer hat ihn gewählt; was die verankerte Teilung
     // dort nicht plant, fängt die Rückfallebene der freien Suche an derselben Galerie auf)
-    const cnt = (lg ? splitCount(r, generic, true) : null) ?? lgShort ?? splitCount(r, generic);
+    const cnt = (lg ? splitCount(r, generic, true, width) : null) ?? lgShort ?? splitCount(r, generic);
     if (cnt === null) return null;
     straights.push(new Array<number>(cnt).fill(r / cnt));
   }
