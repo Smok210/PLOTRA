@@ -95,9 +95,9 @@ const PACKAGE_VERSION = '0.1.0';
 /**
  * Bei jeder Änderung am Inhalt des FloorPlanDTO erhöhen. Änderungen am Verhalten des Generators müssen hier NICHT mehr
  * eingetragen werden: der Build bettet einen Hash aller gebündelten Quelldateien ein (BUILD_HASH, scripts/build.mjs),
- * der in generatorVersion einfließt. 7 = Qualitätsstufe (grade) statt Bewertungszahl im DTO, 12.11.2026. 8 = leicht schiefe Ecken (≤ 12°) rechtwinklig geplant und zurückgedreht (Trapezwohnung), 12.11.2026. 12 = Laubengang: Kerne nur im Umriss (coresInsideOutline), 14.11.2026. 13 = Laubengang: Galerie-Tag je Arm nach dem nächsten Mittellinien-Segment (Laubengang-Ecke), Teilstücke behalten ihre Galerie, 15.11.2026.
+ * der in generatorVersion einfließt. 7 = Qualitätsstufe (grade) statt Bewertungszahl im DTO, 12.11.2026. 8 = leicht schiefe Ecken (≤ 12°) rechtwinklig geplant und zurückgedreht (Trapezwohnung), 12.11.2026. 12 = Laubengang: Kerne nur im Umriss (coresInsideOutline), 14.11.2026. 13 = Laubengang: Galerie-Tag je Arm nach dem nächsten Mittellinien-Segment (Laubengang-Ecke), Teilstücke behalten ihre Galerie, 15.11.2026. 14 = Laubengang-Ecke als Stoß: Blockanfang auf der Längsseite eines anderen Blocks ist Trennwand, 15.11.2026.
  */
-const DTO_REVISION = 13;
+const DTO_REVISION = 14;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

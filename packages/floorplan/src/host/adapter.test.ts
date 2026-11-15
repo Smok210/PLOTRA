@@ -129,6 +129,24 @@ describe('blocksOfBuilding', () => {
     expect(bs.every((b) => b.sideTags === undefined)).toBe(true);
   });
 
+  it('Stoß (Laubengang-Ecke): Blockanfang auf der Längsseite eines anderen Blocks ist Trennwand, dessen Ende an der Außenecke nicht', () => {
+    const mk = (cl: { x: number; y: number }[]) => ({ centerline: cl, numberOfFloors: 5, firstFloorHeight: 4, floorHeight: 3 });
+    // Tiefe 10: ankommender Arm bis zur Außenecke (x = 45), abgehender beginnt an dessen Hofseite (y = 5)
+    const bs = blocksOfBuilding({
+      footprint: { type: 'polyline', width: 10 },
+      detailing: { type: 'detailed', blocks: [mk([{ x: 0, y: 0 }, { x: 45, y: 0 }]), mk([{ x: 40, y: 5 }, { x: 40, y: 35 }])] },
+      transformation: { rotation: 0 },
+    });
+    expect(bs.map((b) => b.partyEnds)).toEqual([{ start: false, end: false }, { start: true, end: false }]);
+    // ein Ende neben dem Block (über 0,5 m von der Längsseite) bleibt Giebel
+    const free = blocksOfBuilding({
+      footprint: { type: 'polyline', width: 10 },
+      detailing: { type: 'detailed', blocks: [mk([{ x: 0, y: 0 }, { x: 45, y: 0 }]), mk([{ x: 40, y: 6 }, { x: 40, y: 35 }])] },
+      transformation: { rotation: 0 },
+    });
+    expect(free[1]!.partyEnds).toEqual({ start: false, end: false });
+  });
+
   it('geschlossener Blockrand: Außenseite laut (Straße), Hofseite ruhig – unabhängig von der Laufrichtung', () => {
     const mk = (cl: { x: number; y: number }[]) => ({ centerline: cl, numberOfFloors: 5, firstFloorHeight: 4, floorHeight: 3 });
     const ring = [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 40 }, { x: 0, y: 40 }, { x: 0, y: 0 }];

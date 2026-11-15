@@ -324,14 +324,32 @@ export interface EngineBuildingLike {
 
 /**
  * Blöcke eines Engine-Gebäudes als BlockGeometry. Ein Blockende, das mit dem Ende eines anderen Blocks
- * zusammenfällt (≤ 0,5 m), gilt als Trennwand zum Nachbarblock (keine Fenster).
+ * zusammenfällt (≤ 0,5 m) oder auf dessen Längsseite liegt (Stoß), gilt als Trennwand zum Nachbarblock (keine Fenster).
  */
 export function blocksOfBuilding(b: EngineBuildingLike): BlockGeometry[] {
   const blocks = b.detailing.type === 'detailed' ? (b.detailing.blocks ?? []) : [];
   const width = b.footprint.width;
   if (!width) return [];
   const ends = blocks.map((bl) => [bl.centerline[0]!, bl.centerline[bl.centerline.length - 1]!] as const);
-  const touches = (p: PtM, self: number): boolean => ends.some((e, j) => j !== self && (len(sub(e[0], p)) <= 0.5 || len(sub(e[1], p)) <= 0.5));
+  // Blockende am Ende eines anderen Blocks – oder auf dessen Längsseite (Laubengang-Ecke als Stoß, Engine Regel LG-2: der abgehende
+  // Arm stößt mit seinem Anfang an die Hofseite des ankommenden, der bis an die Außenecke läuft)
+  const onSide = (p: PtM, cl: readonly PtM[]): boolean => {
+    for (let i = 0; i + 1 < cl.length; i++) {
+      const a = cl[i]!;
+      const d = sub(cl[i + 1]!, a);
+      const l2 = dot(d, d);
+      if (l2 < 1e-9) continue;
+      const t = dot(sub(p, a), d) / l2;
+      const along = Math.sqrt(l2);
+      // nur innerhalb der Längsseite (nicht an den Enden – dort gilt der Abstand der Endpunkte)
+      if (t * along < 0.5 || (1 - t) * along < 0.5) continue;
+      const off = len(sub(p, { x: a.x + d.x * t, y: a.y + d.y * t }));
+      if (Math.abs(off - width / 2) <= 0.5) return true;
+    }
+    return false;
+  };
+  const touches = (p: PtM, self: number): boolean =>
+    ends.some((e, j) => j !== self && (len(sub(e[0], p)) <= 0.5 || len(sub(e[1], p)) <= 0.5)) || blocks.some((bl, j) => j !== self && onSide(p, bl.centerline));
   const ring = closedRing(b.footprint);
   return blocks.map((bl, i) => ({
     centerline: bl.centerline.map((p) => ({ x: p.x, y: p.y })),
