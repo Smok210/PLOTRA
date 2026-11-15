@@ -152,6 +152,32 @@ describe('buildSlotContexts', () => {
     }
   });
 
+  it('Laubengang mit Garten nach Norden: eine Brandwand (noWindows) ist nie Tag- oder Nachtseite einer Laubengangwohnung', () => {
+    // Prüfung 15.11.2026 (Laubengang-Blockrand bei 11,5 m, Nordflügel): der Garten hat 0 Sonnenstunden, die fensterlose Stirnwand am
+    // Stoß zum Nachbarabschnitt wurde Tagseite, der Rahmen drehte und die Suche legte das Schlafen an Galerie und Brandwand
+    const base = makeGenInput('G3-LG-40x11');
+    const input = { ...base, northDeg: 180, facadeTags: [...(base.facadeTags ?? []), { edgeIndex: 1, tags: ['noWindows' as const] }, { edgeIndex: 3, tags: ['noWindows' as const] }], options: { liftFromStoreys: null } };
+    const P = makeProfileView('SN');
+    const plate = analysePlate(input, P);
+    const pre = precheck(plate, input, P);
+    const { skeletons } = enumerateSkeletons(plate, pre, P, input, resolveBudget('normal'));
+    const sk = skeletons.find((s) => s.key.startsWith('Laubengang'))!;
+    expect(sk).toBeTruthy();
+    const part = partitionSkeleton(sk, plate, P, input.mix, { K: 6, pass: 1 }).partitions[0]!;
+    const ctxs = buildSlotContexts(part, sk, planShafts(part, sk, plate, P), plate, P.track('slotContext'), input.seed);
+    const blind = (c: SlotContext, side: string) => c.labels.some((l) => l.kind === 'FACADE' && l.side === side && (l.tags ?? []).includes('noWindows'));
+    let ends = 0;
+    for (const c of ctxs) {
+      if (c.labels.some((l) => l.kind === 'FACADE' && (l.tags ?? []).includes('noWindows'))) ends++;
+      expect(c.labels.filter((l) => l.best).every((l) => !(l.tags ?? []).includes('noWindows'))).toBe(true);
+      expect(blind(c, c.daySide)).toBe(false);
+      expect(c.daySide).toBe('S');
+      if (c.nightSide !== c.daySide) expect(blind(c, c.nightSide)).toBe(false);
+    }
+    // die Endwohnungen liegen an den Brandwänden
+    expect(ends).toBeGreaterThanOrEqual(2);
+  });
+
   it('G5 Punkthaus: four corner contexts with two facades each, lift labelled', () => {
     const { ctxs } = contexts('G5-PH-22x22', 'Punkthaus|centre@y|stairPunkthaus|none', 'BY');
     expect(ctxs).toHaveLength(4);
