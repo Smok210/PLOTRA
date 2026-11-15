@@ -74,6 +74,13 @@ export interface ProjectSettings {
   freeFallback?: boolean;
   /** Ecken teilen: nur schiefe (Standard) oder alle – Rückfall, wenn ein Winkel keine Variante liefert */
   splitCorners?: 'oblique' | 'all';
+  /**
+   * Reserve auf die Mindestmaße der Räume in einem spitzen schiefen Eckgelenk (skewRoomMinScale); Standard: an. Rückfall des Servers,
+   * wenn die Ecke mit Reserve keinen Grundriss bekommt: die Reserve gilt für alle Wohnungen des Abschnitts, auch für die außerhalb des
+   * Gelenks, deren Räume beim Zurückdrehen nicht schrumpfen (Leipziger 1 mit 13/12 m, 84°-Ecke: 2-Zi-Feld 9,53 × 5,78 m am Ende des
+   * ersten Schenkels nur ohne Reserve planbar). Die Regelprüfung nach dem Zurückdrehen (skewAcceptor) bleibt in beiden Fällen.
+   */
+  skewReserve?: boolean;
 }
 
 /** Rückabbildung Generator-Plan (mm) → gebäudelokale Meter. */
@@ -466,7 +473,7 @@ export function splitObliqueCorners(block: BlockGeometry, all = false): BlockGeo
  * (`placeDTO(dto, frame, skew)`); die Übergangswohnung des zweiten Schenkels wird zum Trapez. Liegt ein Knick darüber,
  * wird wie bisher geteilt (siehe splitObliqueCorners).
  */
-export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings): { ok: true; parts: (Extract<AdapterResult, { ok: true }> & { skew?: SkewBend[] })[]; split: boolean; skewed?: boolean } | { ok: false; reason_de: string } {
+export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings): { ok: true; parts: (Extract<AdapterResult, { ok: true }> & { skew?: SkewBend[] })[]; split: boolean; skewed?: boolean; reserved?: boolean } | { ok: false; reason_de: string } {
   if (project.splitCorners !== 'all') {
     const r = rectifyBends(block);
     if (r) {
@@ -483,8 +490,9 @@ export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings)
         for (const k of ['municipality', 'projectOverrides', 'overrideJustifications', 'ruleOverrides', 'deviations'] as const) if (i[k] !== undefined) profile[k] = i[k];
         // spitzes Gelenk: Reserve auf die Mindestmaße der Räume (sie schrumpfen beim Zurückdrehen), siehe skewRoomMinScale
         const k = skewRoomMinScale(r.bends);
-        const input = k > 1 ? { ...a.input, options: { ...(a.input.options ?? {}), skewRoomMinScale: k } } : a.input;
-        return { ok: true, parts: [{ ...a, input, skew: r.bends.map((b) => ({ ...b, profile })) }], split: false, skewed: true };
+        const reserve = k > 1 && project.skewReserve !== false;
+        const input = reserve ? { ...a.input, options: { ...(a.input.options ?? {}), skewRoomMinScale: k } } : a.input;
+        return { ok: true, parts: [{ ...a, input, skew: r.bends.map((b) => ({ ...b, profile })) }], split: false, skewed: true, ...(reserve ? { reserved: true } : {}) };
       }
     }
   }

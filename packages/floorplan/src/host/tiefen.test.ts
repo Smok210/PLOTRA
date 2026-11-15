@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { blockToGenInput, blockToGenInputs, blockDepths, blocksOfBuilding, splitObliqueCorners, type BlockGeometry } from './adapter';
 import { rectifyBends, skewRoomMinScale } from './skew';
+import { planCirculationShare, type FloorPlanDTO } from './dto';
 
 const block = (centerline: { x: number; y: number }[], extra: Partial<BlockGeometry> = {}): BlockGeometry => ({
   centerline,
@@ -88,5 +89,33 @@ describe('Tiefe je Schenkel (Host)', () => {
     expect(k1).toBeLessThanOrEqual(1.12);
     expect(k2).toBeGreaterThan(k1);
     expect(k2).toBeLessThanOrEqual(1.2);
+  });
+
+  it('Rückfall ohne Reserve (skewReserve: false): spitzes Gelenk ohne skewRoomMinScale, Standard mit; Regelprüfung bleibt Sache des Aufrufers', () => {
+    const turn = (84 * Math.PI) / 180;
+    const cl = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20 + 15 * Math.cos(turn), y: 15 * Math.sin(turn) }];
+    const withRes = blockToGenInputs(block(cl, { widths: [13, 14] }), SN);
+    const noRes = blockToGenInputs(block(cl, { widths: [13, 14] }), { ...SN, skewReserve: false });
+    expect(withRes.ok && noRes.ok).toBe(true);
+    if (!withRes.ok || !noRes.ok) return;
+    expect(withRes.reserved).toBe(true);
+    expect((withRes.parts[0]!.input.options as { skewRoomMinScale?: number } | undefined)?.skewRoomMinScale).toBeGreaterThan(1);
+    expect(noRes.reserved).toBeUndefined();
+    expect((noRes.parts[0]!.input.options as { skewRoomMinScale?: number } | undefined)?.skewRoomMinScale).toBeUndefined();
+    // dieselbe Rektifizierung (gleiche Knickdaten, nur die Reserve fehlt)
+    expect(noRes.skewed).toBe(true);
+    expect(noRes.parts[0]!.skew).toEqual(withRes.parts[0]!.skew);
+    // stumpfes Gelenk (wächst): keine Reserve, also auch kein Rückfall nötig
+    const obtuse = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20 - 15 * Math.cos(turn), y: 15 * Math.sin(turn) }];
+    const o = blockToGenInputs(block(obtuse, { width: 13 }), SN);
+    expect(o.ok && o.skewed).toBe(true);
+    expect(o.ok && o.reserved).toBeFalsy();
+  });
+
+  it('Erschließungsanteil: größter Anteil von Diele + Flur an der Wohnfläche über die Wohnungen der ersten Variante', () => {
+    const unit = (woflvM2: number, rooms: [string, number][]) => ({ woflvM2, rooms: rooms.map(([type, areaM2]) => ({ type, areaM2 })) });
+    const plan = { variants: [{ units: [unit(80, [['DIELE', 8], ['WOHNEN', 30]]), unit(100, [['DIELE', 12], ['FLUR', 9], ['BAD', 5]])] }, { units: [unit(50, [['DIELE', 40]])] }] } as unknown as FloorPlanDTO;
+    expect(planCirculationShare(plan)).toBe(0.21);
+    expect(planCirculationShare({ variants: [] } as unknown as FloorPlanDTO)).toBe(0);
   });
 });

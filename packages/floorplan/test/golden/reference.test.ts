@@ -10,6 +10,7 @@ import type { GenInput, WorkerInitData } from '@/model';
 import { makeRulesJson, makeStateProfiles } from '../fixtures/builders';
 import { PIPELINE_READY } from '../integration/ready';
 import { goldenCase } from './fixtures';
+import { GOLDEN_TIMEOUT_MS } from './timeout';
 
 const INIT: WorkerInitData = { rules: makeRulesJson(), stateProfiles: makeStateProfiles() };
 const UPDATE = process.env.GOLDEN_UPDATE === '1';
@@ -48,6 +49,6 @@ describe.skipIf(!PIPELINE_READY || !existsSync(LIB))('golden · Referenzmodus AN
       if (UPDATE) updated[c.key] = top3;
       else expect(stored[c.key], `${c.key}: hashes-ref.json fehlt (npm run golden:update)`).toBeDefined();
       if (!UPDATE) expect(top3, `${c.key}: resultHashes (npm run golden:update nach bewusster Änderung)`).toEqual(stored[c.key]);
-    }, 300_000);
+    }, GOLDEN_TIMEOUT_MS);
   }
 });
