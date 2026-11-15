@@ -100,8 +100,9 @@ const PACKAGE_VERSION = '0.1.0';
  * Hilfspunkte der Verdichtung auf geraden Kanten entfallen (Raumpolygone ohne Kleinstkanten), Bad/Abstell/HWR im kleinsten
  * Schnitt nur noch als letzter Ausgleichsraum, 15.11.2026. 14 = EK-4Zi-L-a bei tiefer Kerbe mit breitem Bad (Achsmaß 1,875 m,
  * Qualitätsziel D3) statt Schlauchbad 1 : 2; Zeichnungslinien der schiefen Ecke als offene Linien bereinigt, 15.11.2026.
+ * 15 = EK-4Zi-L-a: breites Bad auch bei Kerbkanten abseits des Rasters (1,875 / 2,0 / 2,125 m fest; Eck-Matrix), 15.11.2026.
  */
-const DTO_REVISION = 14;
+const DTO_REVISION = 15;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

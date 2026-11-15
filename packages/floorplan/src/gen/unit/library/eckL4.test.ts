@@ -40,6 +40,9 @@ function shallower(ctx: SlotContext, dy: number): SlotContext {
 const cases: [string, () => SlotContext, boolean, boolean][] = [
   ['Leipziger 1 B0 (Kerbe 3,25 m)', () => load('leipziger1-b0-4zi-eckL.ctx.json'), true, true],
   ['Leipziger 1 B1 (Kerbe 3,25 m)', () => load('leipziger1-b1-4zi-eckL.ctx.json'), true, true],
+  // Eck-Matrix a-O-90-70x70/g0b3 (Prüfung 15.11.2026): Kerbe 5,375 × 3,25 m, Kerbkante abseits des Rasters – vorher gewann
+  // das schmale Rückfallbad 1,625 × 3,25 m neben einem Abstellraum von 1,53 m
+  ['Eck-Matrix a-O-90-70x70 (Kerbe 5,375 × 3,25 m)', () => load('eckmatrix-a-O-90-70x70-g0b3-4zi-eckL.ctx.json'), true, true],
   ['Kerbe 2,5 m, Tiefe 8,4 m', () => shallower(load('leipziger1-b1-4zi-eckL.ctx.json'), 750), true, false],
   ['Regelfall Kerbe 2,25 m, Tiefe 8,15 m', () => shallower(load('leipziger1-b1-4zi-eckL.ctx.json'), 1000), false, false],
 ];
@@ -84,6 +87,8 @@ describe('EK-4Zi-L-a: kompakte Diele im Eck-L-Feld', () => {
           if (q.tag === 'a') {
             const lo = Math.min(b.x1 - b.x0, b.y1 - b.y0);
             if (wide) expect(lo, `Abstellraum ${JSON.stringify(b)}`).toBeGreaterThanOrEqual(1250);
+            // kompakt: die Mehrlänge geht ins Bad (bis 2,125 m), nicht in einen langen Abstellraum
+            if (wide) expect(lo, `Abstellraum ${JSON.stringify(b)}`).toBeLessThanOrEqual(1375);
             expect(Math.max(b.x1 - b.x0, b.y1 - b.y0) / lo, `Abstellraum ${JSON.stringify(b)}`).toBeLessThanOrEqual(3.0);
           }
         }
