@@ -27,7 +27,7 @@
   import { joinDrawnBuilding } from '../lib/workspace/joinBuildings';
   import { buildAnalysisOverlay } from '../lib/scene/sunAnalysis';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
-  import { facadeBands } from '../lib/workspace/environment';
+  import { facadeStrips } from '../lib/workspace/environment';
   import { getWorkspace } from '../lib/workspace/context';
   import { createFromDraw } from '../lib/workspace/factory';
   import { projectApi, shareApi } from '../lib/api/endpoints';
@@ -336,7 +336,7 @@
         ? []
         : ws.objects
             .filter((o): o is BuildingObject => o.type === 'building' && o.detailing.type === 'detailed' && o.properties?.isVisible !== false)
-            .map((b) => ({ id: b.id, position: b.transformation.position, rotation: b.transformation.rotation, bands: facadeBands(b, environmentData.of(b), mode) }));
+            .map((b) => ({ id: b.id, position: b.transformation.position, rotation: b.transformation.rotation, bands: facadeStrips(b, environmentData.of(b), mode) }));
     view.setFacadeBands(items);
     view.invalidate();
   });

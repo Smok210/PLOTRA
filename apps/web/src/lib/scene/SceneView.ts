@@ -2502,7 +2502,8 @@ export class SceneView {
    * Farbsaum je Fassadenseite (gebäude-lokale Kanten mit Außennormale): ein Streifen auf dem Gelände vor der Fassade und
    * ein Sockelband an der Fassade. Steht mit dem Gebäude auf dem Gelände (solidOf); nicht wählbar.
    */
-  setFacadeBands(items: { id: string; position: Point2; rotation: number; bands: { a: Point2; b: Point2; outward: Point2; color: string }[] }[]) {
+  /** Farbsaum der Fassaden (Umwelt, Dok. 49): Streifen und Sockellinien gebäude-lokal, mit Gehrung (environment.facadeStrips) */
+  setFacadeBands(items: { id: string; position: Point2; rotation: number; bands: { color: string; ground: [Point2, Point2, Point2, Point2]; plinth: [Point2, Point2] }[] }[]) {
     disposeObject(this.envBands);
     this.envBands.clear();
     const quad = (p: THREE.Vector3[]) => {
@@ -2520,10 +2521,9 @@ export class SceneView {
       grp.userData.category = 'analysis-env';
       const byColor = new Map<string, THREE.BufferGeometry[]>();
       for (const b of it.bands) {
-        const off = (p: Point2, d: number) => ({ x: p.x + b.outward.x * d, y: p.y + b.outward.y * d });
-        const [a0, b0, b1, a1] = [off(b.a, 0.3), off(b.b, 0.3), off(b.b, 2.3), off(b.a, 2.3)];
+        const [a0, b0, b1, a1] = b.ground;
         const ground = quad([toV3(a0.x, a0.y, 0.06), toV3(b0.x, b0.y, 0.06), toV3(b1.x, b1.y, 0.06), toV3(a1.x, a1.y, 0.06)]);
-        const [pa, pb] = [off(b.a, 0.06), off(b.b, 0.06)];
+        const [pa, pb] = b.plinth;
         const plinth = quad([toV3(pa.x, pa.y, 0), toV3(pb.x, pb.y, 0), toV3(pb.x, pb.y, 1.2), toV3(pa.x, pa.y, 1.2)]);
         const list = byColor.get(b.color) ?? [];
         list.push(ground, plinth);

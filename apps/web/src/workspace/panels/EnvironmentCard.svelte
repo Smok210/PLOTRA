@@ -16,12 +16,14 @@
     NOISE_COLORS,
     SUN_COLORS,
     SUN_OVERRIDE_HOURS,
-    compassLabel,
-    compassOf,
+    clearOverrides,
     effective,
     facadeEdges,
     facadeSidesOf,
     hazardHints,
+    hazardStatusLines,
+    originLabel,
+    sideLabel,
     noiseClassLabel,
     noiseClassOf,
     noiseText,
@@ -58,27 +60,29 @@
   const focus = $derived(sectionFocus.of(building.id, blockCount) ?? (blockCount === 1 ? 0 : null));
   const corrections = $derived(overrideCount(building));
   const hints = $derived(hazardHints(env?.hazards));
+  // Entwarnung nur für Themen, deren Dienst geantwortet hat; Ausfall und „nicht geprüft“ werden genannt
+  const hazardStatus = $derived(env ? hazardStatusLines(env, hints) : []);
   const sources = $derived(env?.sources ?? []);
 
   interface SideRow {
     side: FacadeSide;
     label: string;
-    noise: { value: ReturnType<typeof noiseClassOf>; text: string; origin: Origin; own: NoiseClass | 'auto' };
-    sun: { hours: number | null; text: string; origin: Origin; own: number | 'auto' };
+    noise: { value: ReturnType<typeof noiseClassOf>; text: string; origin: Origin; source: string; own: NoiseClass | 'auto' };
+    sun: { hours: number | null; text: string; origin: Origin; source: string; own: number | 'auto' };
   }
   function rowsOf(i: number): SideRow[] {
     return facadeSidesOf(edges, i).map((side) => {
       const n = effective(building, env, i, 'sideNoise', side);
       const s = effective(building, env, i, 'sideSun', side);
-      const kind = side === 'start' || side === 'end' ? t('gable end') : t('long side');
       return {
         side,
-        label: `${compassLabel(compassOf(building, edges, i, side))} · ${kind}`,
-        noise: { value: noiseClassOf(n.value), text: noiseText(n.value), origin: n.origin, own: n.origin === 'override' ? (noiseClassOf(n.value) ?? 'auto') : 'auto' },
+        label: sideLabel(building, edges, i, side),
+        noise: { value: noiseClassOf(n.value), text: noiseText(n.value), origin: n.origin, source: n.value?.source_de ?? '', own: n.origin === 'override' ? (noiseClassOf(n.value) ?? 'auto') : 'auto' },
         sun: {
           hours: typeof s.value?.hours21Mar === 'number' ? s.value.hours21Mar : null,
           text: sunText(s.value),
           origin: s.origin,
+          source: s.value?.source_de ?? '',
           own: s.origin === 'override' && typeof s.value?.hours21Mar === 'number' ? s.value.hours21Mar : 'auto'
         }
       };
@@ -87,7 +91,7 @@
   const sections = $derived(Array.from({ length: blockCount }, (_, i) => ({ i, rows: rowsOf(i) })));
   const focusRows = $derived(focus === null ? [] : (sections[focus]?.rows ?? []));
 
-  const originText = (o: Origin) => (o === 'override' ? t('own correction') : o === 'computed' ? t('from maps') : t('standard assumption'));
+  const originText = originLabel;
 
   function load() {
     if (!pro) return openUpgrade('feature_gate');
@@ -101,13 +105,10 @@
     if (readOnly) return;
     ws.update(building.id, (o) => withOverride(o as BuildingObject, i, 'sideSun', side, v === 'auto' ? null : v));
   }
+  /** alle Korrekturen, auch an Seiten, die nicht (mehr) als Fassade angezeigt werden */
   function resetAll() {
     if (readOnly) return;
-    ws.update(building.id, (o) => {
-      let b = o as BuildingObject;
-      for (const s of sections) for (const r of s.rows) b = withOverride(withOverride(b, s.i, 'sideNoise', r.side, null), s.i, 'sideSun', r.side, null);
-      return b;
-    });
+    ws.update(building.id, (o) => clearOverrides(o as BuildingObject));
   }
   function toggleSection(i: number) {
     sectionFocus.set(building.id, focus === i && blockCount > 1 ? null : i);
@@ -203,7 +204,7 @@
           </div>
           <span class="f-val">
             {#if r.noise.value}<i style:background={NOISE_COLORS[r.noise.value]}></i>{/if}<span>{r.noise.text}</span>
-            <span class="origin" class:own={r.noise.origin === 'override'}>{originText(r.noise.origin)}</span>
+            <span class="origin" class:own={r.noise.origin === 'override'} title={r.noise.source || undefined}>{originText(r.noise.origin, 'noise')}</span>
           </span>
           <div class="f-row">
             <span class="f-kind"><Icon name="sun" size={13} />{t('Sun')}</span>
@@ -211,7 +212,7 @@
           </div>
           <span class="f-val">
             {#if r.sun.hours !== null}<i style:background={sunColor(r.sun.hours)}></i>{/if}<span>{r.sun.text}</span>
-            <span class="origin" class:own={r.sun.origin === 'override'}>{originText(r.sun.origin)}</span>
+            <span class="origin" class:own={r.sun.origin === 'override'} title={r.sun.source || undefined}>{originText(r.sun.origin, 'sun')}</span>
           </span>
         </div>
       {/each}
@@ -236,9 +237,12 @@
             <li class={h.severity}><Icon name={h.severity === 'info' ? 'info' : 'alert'} size={13} /><span>{h.text}</span></li>
           {/each}
         </ul>
-      {:else}
-        <p class="muted">{t('No flood, heavy rain, radon or major-accident hazards known for this site.')}</p>
       {/if}
+      {#each hazardStatus as l (l.kind)}
+        <p class="status {l.kind}" data-testid="hazard-{l.kind}">
+          <Icon name={l.kind === 'clear' ? 'check' : l.kind === 'failed' ? 'alert' : 'info'} size={13} /><span>{l.text}</span>
+        </p>
+      {/each}
     </div>
 
     <Disclosure id="env-sources" icon="file" title={t('Sources')} summary={t('{n} services', { n: sources.length })} tone={sources.some((s) => !s.ok) ? 'warn' : 'default'}>
@@ -474,6 +478,17 @@
   }
   .hazards li.medium {
     border-left-color: var(--ui-warn, #8a6d1f);
+  }
+  .status {
+    display: flex;
+    gap: 6px;
+    align-items: flex-start;
+    margin: 0;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  .status.failed {
+    color: var(--ui-warn, #8a6d1f);
   }
   .sources li {
     display: flex;
