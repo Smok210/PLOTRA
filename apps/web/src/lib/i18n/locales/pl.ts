@@ -565,7 +565,7 @@ const dict: Record<string, string> = {
   "Function name": "Nazwa funkcji",
   "Furniture": "Umeblowanie",
   "Gable": "Dwuspadowy",
-  "Gallery access at 9.5–12 m depth: units side by side, entered from an open gallery. Below 11 m it is used automatically and also turns the corners (galleries on the courtyard side); from 11 m the corners are stair-core corner modules and the galleries face the street.": "Dostęp galeriowy przy głębokości 9,5–12 m: mieszkania obok siebie, wejście z otwartej galerii. Poniżej 11 m stosowany automatycznie, również na narożnikach (galerie od strony dziedzińca); od 11 m narożniki to moduły z klatką schodową, a galerie są od ulicy.",
+  "Gallery access at 9.5–12 m depth: units side by side, entered from an open gallery. Below 11 m it is used automatically, also at the corners; each wing has its gallery on one side, chosen for noise and daylight (living rooms and bedrooms towards the quiet or sunny side), and the wing that runs through to the outer corner keeps it on the courtyard side. From 11 m the corners are stair-core corner modules and the galleries face the street.": "Dostęp galeriowy przy głębokości 9,5–12 m: mieszkania obok siebie, wejście z otwartej galerii. Poniżej 11 m stosowany automatycznie, również na narożnikach; każde skrzydło ma galerię po jednej stronie, wybranej ze względu na hałas i nasłonecznienie (pokoje dzienne i sypialnie od strony cichej lub słonecznej), a skrzydło dochodzące do zewnętrznego narożnika zachowuje ją od strony dziedzińca. Od 11 m narożniki to moduły z klatką schodową, a galerie są od ulicy.",
   "General": "Ogólne",
   "Generate": "Generuj",
   "Generate and draw buildings, parking": "Generuj i rysuj budynki, parkowanie",

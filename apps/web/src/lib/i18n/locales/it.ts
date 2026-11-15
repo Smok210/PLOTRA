@@ -565,7 +565,7 @@ const dict: Record<string, string> = {
   "Function name": "Nome della destinazione d'uso",
   "Furniture": "Arredo",
   "Gable": "A capanna",
-  "Gallery access at 9.5–12 m depth: units side by side, entered from an open gallery. Below 11 m it is used automatically and also turns the corners (galleries on the courtyard side); from 11 m the corners are stair-core corner modules and the galleries face the street.": "Ballatoio con profondità 9,5–12 m: alloggi affiancati con ingresso da un ballatoio aperto. Sotto 11 m viene usato automaticamente, anche negli angoli (ballatoi verso la corte); da 11 m gli angoli sono moduli con nucleo scala e i ballatoi danno sulla strada.",
+  "Gallery access at 9.5–12 m depth: units side by side, entered from an open gallery. Below 11 m it is used automatically, also at the corners; each wing has its gallery on one side, chosen for noise and daylight (living rooms and bedrooms towards the quiet or sunny side), and the wing that runs through to the outer corner keeps it on the courtyard side. From 11 m the corners are stair-core corner modules and the galleries face the street.": "Ballatoio con profondità 9,5–12 m: alloggi affiancati con ingresso da un ballatoio aperto. Sotto 11 m viene usato automaticamente, anche negli angoli; ogni ala ha il ballatoio su un solo lato, scelto in base a rumore e soleggiamento (soggiorni e camere verso il lato tranquillo o soleggiato), e l’ala che arriva fino all’angolo esterno lo tiene verso la corte. Da 11 m gli angoli sono moduli con nucleo scala e i ballatoi danno sulla strada.",
   "General": "Generale",
   "Generate": "Genera",
   "Generate and draw buildings, parking": "Generare e disegnare edifici, parcheggi",

@@ -144,7 +144,7 @@
     />
     <p class="hint">{TYPES.some(([k]) => !!inputs[k]) ? t('Only the marked shapes are used.') : t('None selected lets PLOTRA mix shapes.')}</p>
     <div class="box-head">
-      <span class="mini-lbl" use:tooltip={{ text: t('Laubengang'), description: t('Gallery access at 9.5–12 m depth: units side by side, entered from an open gallery. Below 11 m it is used automatically and also turns the corners (galleries on the courtyard side); from 11 m the corners are stair-core corner modules and the galleries face the street.') }}><Icon name="slab" size={18} />{t('Laubengang')}</span>
+      <span class="mini-lbl" use:tooltip={{ text: t('Laubengang'), description: t('Gallery access at 9.5–12 m depth: units side by side, entered from an open gallery. Below 11 m it is used automatically, also at the corners; each wing has its gallery on one side, chosen for noise and daylight (living rooms and bedrooms towards the quiet or sunny side), and the wing that runs through to the outer corner keeps it on the courtyard side. From 11 m the corners are stair-core corner modules and the galleries face the street.') }}><Icon name="slab" size={18} />{t('Laubengang')}</span>
       <Toggle checked={inputs.laubengang === true} label={t('Laubengang')} hideLabel disabled={locked} onchange={(v) => (inputs.laubengang = v ? true : undefined)} />
     </div>
     {#if showDetails}

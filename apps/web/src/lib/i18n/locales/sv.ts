@@ -565,7 +565,7 @@ const dict: Record<string, string> = {
   "Function name": "Användningens namn",
   "Furniture": "Möblering",
   "Gable": "Sadeltak",
-  "Gallery access at 9.5–12 m depth: units side by side, entered from an open gallery. Below 11 m it is used automatically and also turns the corners (galleries on the courtyard side); from 11 m the corners are stair-core corner modules and the galleries face the street.": "Loftgång vid 9,5–12 m djup: lägenheter sida vid sida med entré från en öppen loftgång. Under 11 m används den automatiskt, även i hörnen (loftgångar mot gården); från 11 m är hörnen trapphusmoduler och loftgångarna ligger mot gatan.",
+  "Gallery access at 9.5–12 m depth: units side by side, entered from an open gallery. Below 11 m it is used automatically, also at the corners; each wing has its gallery on one side, chosen for noise and daylight (living rooms and bedrooms towards the quiet or sunny side), and the wing that runs through to the outer corner keeps it on the courtyard side. From 11 m the corners are stair-core corner modules and the galleries face the street.": "Loftgång vid 9,5–12 m djup: lägenheter sida vid sida med entré från en öppen loftgång. Under 11 m används den automatiskt, även i hörnen; varje flygel har sin loftgång på en sida, vald efter buller och solljus (vardagsrum och sovrum mot den tysta eller soliga sidan), och flygeln som löper fram till ytterhörnet behåller den mot gården. Från 11 m är hörnen trapphusmoduler och loftgångarna ligger mot gatan.",
   "General": "Allmänt",
   "Generate": "Generera",
   "Generate and draw buildings, parking": "Generera och rita byggnader, parkering",
