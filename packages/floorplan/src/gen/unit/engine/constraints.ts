@@ -360,7 +360,7 @@ export function buildConstraintsT(
 
 /** RFC 017: the four sides of a loggia leaf as facade pieces seen from a room touching it from outside. */
 export function loggiaSides(s: Rect): FLabel[] {
-  const base = { kind: 'FACADE' as const, tags: [], weight: 0.6, sunHours: 0, best: false, acoustic: 0, gallery: false };
+  const base = { kind: 'FACADE' as const, tags: [], noise: null, weight: 0.6, sunHours: 0, best: false, acoustic: 0, gallery: false };
   return [
     { ...base, id: 'loggia:W', side: 'E', c: s.x0, lo: s.y0, hi: s.y1 },
     { ...base, id: 'loggia:E', side: 'W', c: s.x1, lo: s.y0, hi: s.y1 },
@@ -371,7 +371,7 @@ export function loggiaSides(s: Rect): FLabel[] {
 
 /** The four sides of a shaft rect as line pieces seen from a room touching it from outside. */
 export function shaftSides(s: Rect): FLabel[] {
-  const base = { kind: 'SHAFT' as const, tags: [], weight: 0, sunHours: 0, best: false, acoustic: 0, gallery: false };
+  const base = { kind: 'SHAFT' as const, tags: [], noise: null, weight: 0, sunHours: 0, best: false, acoustic: 0, gallery: false };
   return [
     { ...base, id: 'shaft:W', side: 'E', c: s.x0, lo: s.y0, hi: s.y1 }, // room west of the shaft: its E edge at s.x0
     { ...base, id: 'shaft:E', side: 'W', c: s.x1, lo: s.y0, hi: s.y1 },

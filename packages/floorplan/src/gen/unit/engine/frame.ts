@@ -1,4 +1,5 @@
-import type { BoxSide, D4, FacadeTag, LabelKind, Mm, Mode, Rect, SlotContext, SlotKind, Transform2, Typology, UnitTypeKey, Vec2 } from '@/model';
+import type { BoxSide, D4, FacadeTag, LabelKind, Mm, Mode, NoiseClass, Rect, SlotContext, SlotKind, Transform2, Typology, UnitTypeKey, Vec2 } from '@/model';
+import { noiseClassOf } from '@/rules';
 import { GRID_MM } from '@/model';
 import { applyD4Linear, applyD4Point, applyD4Rect, applyD4Side, composeT, d4ToOrigin, invertT, intersection, areaMm2 } from '@/geom';
 import { alignHintsOf, mapHints, type AlignHint } from './align';
@@ -17,6 +18,8 @@ export interface FLabel {
   hi: Mm;
   rect?: Rect;
   tags: FacadeTag[];
+  /** Lärmklasse (UMW-L1): Stufe der Eingabe, sonst aus den Tags noisy/quiet; null = keine Lärmangabe */
+  noise: NoiseClass | null;
   weight: number;
   sunHours: number;
   best: boolean;
@@ -113,6 +116,7 @@ function mapContext(ctx: SlotContext, t: Transform2): RawFrame {
       id: l.id,
       kind: l.kind,
       tags: [...(l.tags ?? [])],
+      noise: l.kind === 'FACADE' ? noiseClassOf(l.tags, l.noise) : null,
       weight: l.weight ?? 0,
       sunHours: l.sunHours ?? 0,
       best: l.best === true,
@@ -132,7 +136,7 @@ function mapContext(ctx: SlotContext, t: Transform2): RawFrame {
   const e = ctx.entry;
   const ec = resolveSideCoord(e.side, e.interval.lo, e.interval.hi, ctx.box, ctx.voids);
   const em = mapSeg(t, e.side, ec, e.interval.lo, e.interval.hi);
-  const entry: FLabel = { id: 'entry', kind: 'ENTRY', ...em, tags: [], weight: 0, sunHours: 0, best: false, acoustic: 0, gallery: false };
+  const entry: FLabel = { id: 'entry', kind: 'ENTRY', ...em, tags: [], noise: null, weight: 0, sunHours: 0, best: false, acoustic: 0, gallery: false };
   const axis: { side: BoxSide; pos: Mm[] }[] = [];
   for (const g of ctx.facadeAxisGrid) {
     const c = g.side === 'S' ? ctx.box.y0 : g.side === 'N' ? ctx.box.y1 : g.side === 'W' ? ctx.box.x0 : ctx.box.x1;

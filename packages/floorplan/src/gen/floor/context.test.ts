@@ -163,3 +163,30 @@ describe('buildSlotContexts', () => {
     expect(ctxs.some((c) => c.labels.some((l) => l.kind === 'CORE_LIFT' && l.acousticWeight === 2))).toBe(true);
   });
 });
+
+describe('Regelwerk Umweltfaktoren UMW-L2: Tagseite zur lauteren Seite', () => {
+  const dayOf = (environment: unknown) => {
+    const input = { ...makeGenInput('G1-Z2-25x13'), options: { liftFromStoreys: null }, environment } as ReturnType<typeof makeGenInput>;
+    const P = makeProfileView('SN');
+    const plate = analysePlate(input, P);
+    const pre = precheck(plate, input, P);
+    const sk = enumerateSkeletons(plate, pre, P, input, resolveBudget('normal')).skeletons.find((s) => s.key.startsWith('Zweispaenner'))!;
+    const part = partitionSkeleton(sk, plate, P, input.mix, { K: 6, pass: 1 }).partitions[0]!;
+    const c = buildSlotContexts(part, sk, planShafts(part, sk, plate, P), plate, P.track('slotContext'), input.seed)[0]!;
+    const fac = (cls: string) => c.labels.find((l) => l.kind === 'FACADE' && l.noise === cls);
+    return { c, fac };
+  };
+
+  it('mäßig (Lärmpegelbereich III) gegenüber ruhig: die mäßige Seite wird Tagseite, die ruhige Nachtseite', () => {
+    // Kante 2 = Nord (vorher Tag noisy), Kante 0 = Süd (sonnig)
+    const { c, fac } = dayOf({ facadeNoise: [{ edgeIndex: 2, levelDbA: 63 }, { edgeIndex: 0, lpb: 'I' }] });
+    expect(fac('moderate')!.side).toBe(c.daySide);
+    expect(fac('quiet')!.side).toBe(c.nightSide);
+  });
+
+  it('mäßig ohne ruhige Gegenseite: Tagseite nach der Besonnung (Süd)', () => {
+    const { c, fac } = dayOf({ facadeNoise: [{ edgeIndex: 2, levelDbA: 63 }] });
+    expect(fac('moderate')!.side).not.toBe(c.daySide);
+    expect(c.labels.find((l) => l.kind === 'FACADE' && l.best)!.side).toBe(c.daySide);
+  });
+});

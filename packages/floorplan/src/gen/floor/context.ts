@@ -19,6 +19,7 @@ import {
   applyD4Point, applyD4Rect, applyD4Side, canonicalD4, composeT, intersection, invertT, translate,
 } from '@/geom';
 import { facadeInnerLine, wallHalfOf } from './plate';
+import { NOISE_RANK, noiseClassOf } from '@/rules';
 import { galleryWidth, isNorthish, roomsOf, subtractRects, unitBand } from './util';
 
 /** Version of the context encoding; bump when the key layout changes. */
@@ -204,7 +205,7 @@ function encodeContext(c: CtxCore, t: Transform2): string {
     .map((l) => {
       const m = mapLabel(t, c.box, l);
       return JSON.stringify([
-        l.kind, m.side ?? '-', q(m.interval.lo), q(m.interval.hi), m.rect ? rr(l.rect as Rect) : null, l.sector ? SECTOR_CLASS[l.sector].sector : '', (l.tags ?? []).join('+'),
+        l.kind, m.side ?? '-', q(m.interval.lo), q(m.interval.hi), m.rect ? rr(l.rect as Rect) : null, l.sector ? SECTOR_CLASS[l.sector].sector : '', (l.tags ?? []).join('+') + (l.noise ? `~${l.noise}` : ''),
         l.weight ?? null, l.sunHours ?? null, l.best ?? null, l.acousticWeight ?? null,
       ]);
     })
@@ -283,6 +284,7 @@ export function buildSlotContexts(part: SlotPartition, sk: Skeleton, sp: ShaftPl
             labels.push({
               id: makeId('lbl', 'FACADE', n++), kind: 'FACADE', side: p.side, interval: toLocalIv(p, c.lo, c.hi), facadeId: fac.id,
               azimuth: fac.outwardAzimuth, sector: fac.sector, tags: [...new Set([...fac.tags, 'gallery' as const])].sort(cmpStr),
+              ...(fac.noise ? { noise: fac.noise } : {}),
               weight: fac.orientationWeight, sunHours: fac.sunHours, best: false,
             });
           }
@@ -309,7 +311,8 @@ export function buildSlotContexts(part: SlotPartition, sk: Skeleton, sp: ShaftPl
           // GALLERY space in between – the end unit beyond the end of a shortened gallery) is an ordinary facade
           labels.push({
             id: makeId('lbl', 'FACADE', n++), kind: 'FACADE', side: p.side, interval: toLocalIv(p, lo, hi), facadeId: f.id,
-            azimuth: f.outwardAzimuth, sector: f.sector, tags: f.tags.filter((t) => t !== 'gallery'), weight: f.orientationWeight, sunHours: f.sunHours, best: false,
+            azimuth: f.outwardAzimuth, sector: f.sector, tags: f.tags.filter((t) => t !== 'gallery'), ...(f.noise ? { noise: f.noise } : {}),
+            weight: f.orientationWeight, sunHours: f.sunHours, best: false,
           });
           next.push(...subtract([iv], { lo, hi }));
         }
@@ -343,11 +346,15 @@ export function buildSlotContexts(part: SlotPartition, sk: Skeleton, sp: ShaftPl
     const lenOf = (l: BoundaryLabel) => l.interval.hi - l.interval.lo;
     const bestL = [...facs].sort((a, b) => val(b) - val(a) || tieRank(a) - tieRank(b) || lenOf(b) - lenOf(a) || cmpStr(a.id, b.id))[0];
     if (bestL) for (const l of facs) if (l.facadeId === bestL.facadeId && l.side === bestL.side) l.best = true;
-    // Lärm (Nutzer 14.11.2026): liegt eine Seite an der lauten Straße und eine andere ruhig, gehen die Wohnräume zur
-    // Straße und die Schlafräume zur ruhigen Seite – vor der Besonnung
-    const tagged = (l: BoundaryLabel, t: string) => (l.tags ?? []).includes(t as never);
-    const noisyL = [...facs].filter((l) => tagged(l, 'noisy')).sort((a, b) => lenOf(b) - lenOf(a) || cmpStr(a.id, b.id))[0];
-    const quietOther = !!noisyL && facs.some((l) => tagged(l, 'quiet') && l.side !== noisyL.side);
+    // Lärm (Nutzer 14.11.2026, Regel UMW-L2): liegt eine Seite am Lärm (mäßig, laut oder sehr laut) und eine andere
+    // ruhig, gehen die Wohnräume zur lauteren Seite und die Schlafräume zur ruhigen – vor der Besonnung. Lauteste Stufe
+    // zuerst, dann die längste Fassade (nur mit Tags: 'noisy' = laut, 'quiet' = ruhig wie bisher)
+    const rankOf = (l: BoundaryLabel) => {
+      const c = noiseClassOf(l.tags, l.noise);
+      return c === null ? -1 : NOISE_RANK[c];
+    };
+    const noisyL = [...facs].filter((l) => rankOf(l) > 0).sort((a, b) => rankOf(b) - rankOf(a) || lenOf(b) - lenOf(a) || cmpStr(a.id, b.id))[0];
+    const quietOther = !!noisyL && facs.some((l) => rankOf(l) === 0 && l.side !== noisyL.side);
     const daySide: BoxSide = quietOther && noisyL!.side ? noisyL!.side : bestL?.side ?? opposite(slot.entry.side);
     // night side: quiet, not noisy/gallery, east preferred (A-10), never the day side if another facade exists
     const nightScore = (l: BoundaryLabel) => {
@@ -355,6 +362,9 @@ export function buildSlotContexts(part: SlotPartition, sk: Skeleton, sp: ShaftPl
       let v = 0;
       if (tags.includes('quiet')) v += 2;
       if (tags.includes('noisy')) v -= 2;
+      // UMW-L1: mäßig belastete Fassade (Lärmpegelbereich III, nur mit Lärmangabe) zwischen ruhig und laut
+      if (l.noise === 'moderate') v -= 1;
+      if (l.noise === 'very_loud') v -= 1;
       if (tags.includes('gallery')) v -= 3;
       if (l.sector === 'E' || l.sector === 'NE') v += 0.3;
       if (l.sector && isNorthish(l.sector)) v += 0.1;

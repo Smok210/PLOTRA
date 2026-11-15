@@ -6,8 +6,9 @@
   import Icon from '../../components/ui/Icon.svelte';
   import Button from '../../components/ui/Button.svelte';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
+  import Select from '../../components/ui/Select.svelte';
   import Disclosure from '../../components/ui/Disclosure.svelte';
-  import { detailedPlans, type LegalState } from '../../lib/workspace/detailedPlans.svelte';
+  import { detailedPlans, type LegalState, type StreetNoiseSetting, type WindSetting } from '../../lib/workspace/detailedPlans.svelte';
   import { plan } from '../../lib/workspace/planState.svelte';
   import { ZI_TO_UNIT } from '../../lib/workspace/floorPlanDto';
   import { unitTypeColor } from '../../lib/scene/SceneView';
@@ -103,6 +104,43 @@
     />
   </div>
 
+  <!-- Umweltfaktoren (Regelwerk UMW-* des Generators): Straßenlärm im Blockrand, Hauptwindrichtung für Freisitze -->
+  <div class="env">
+    <Select
+      label={t('Street noise')}
+      size="small"
+      stretch
+      value={detailedPlans.streetNoise}
+      options={[
+        { value: 'auto', label: t('Standard (street loud, courtyard quiet)') },
+        { value: 'quiet', label: t('quiet street') },
+        { value: 'moderate', label: t('moderate (noise level range III)') },
+        { value: 'loud', label: t('loud (noise level range IV)') },
+        { value: 'very_loud', label: t('very loud (noise level range V and above)') }
+      ]}
+      onchange={(v: StreetNoiseSetting) => detailedPlans.setStreetNoise(v)}
+    />
+    <Select
+      label={t('Main wind direction')}
+      size="small"
+      stretch
+      value={detailedPlans.windFromDeg}
+      options={[
+        { value: null, label: t('not specified') },
+        { value: 0, label: t('from the north') },
+        { value: 45, label: t('from the north-east') },
+        { value: 90, label: t('from the east') },
+        { value: 135, label: t('from the south-east') },
+        { value: 180, label: t('from the south') },
+        { value: 225, label: t('from the south-west') },
+        { value: 270, label: t('from the west') },
+        { value: 315, label: t('from the north-west') }
+      ]}
+      onchange={(v: WindSetting) => detailedPlans.setWindFromDeg(v)}
+    />
+  </div>
+  <p class="hint">{t('Street noise acts on the street side of closed perimeter blocks: bedrooms go to the quiet side, living rooms may face the street. The wind direction keeps balconies out of the wind.')}</p>
+
   {#if running && job}
     <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={progressPct} aria-label={t('Calculating floor plans')}>
       <div class="bar"><span style:width="{progressPct}%"></span></div>
@@ -136,7 +174,7 @@
   {/if}
 
   {#if stale}
-    <p class="warn"><Icon name="alert" size={13} />{t('The building has changed – calculate the floor plans again.')}</p>
+    <p class="warn"><Icon name="alert" size={13} />{t('The building or the settings have changed – calculate the floor plans again.')}</p>
   {/if}
 
   {#if blocks.length}
@@ -308,6 +346,11 @@
   .opt {
     font-size: var(--ui-fs-2);
     color: var(--ui-text-2);
+  }
+  .env {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
   }
   .progress .bar {
     height: 6px;

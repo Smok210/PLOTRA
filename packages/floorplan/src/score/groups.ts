@@ -53,6 +53,8 @@ export const RULE_GROUP: Readonly<Record<string, ScoreGroupId>> = {
   'EV-KUECHE-GESCHLOSSEN': 'nutzung', 'EV-KUECHE-ZONE': 'nutzung',
   // EV-FLUCHT is measured in technik (s_fluchten) since RFC 020
   'EV-17': 'technik',
+  // Regelwerk Umweltfaktoren: Ruhe und Besonnung (Gruppe Licht, darin s_acoustic/s_sun)
+  'UMW-L1': 'licht', 'UMW-L3': 'licht', 'UMW-B3': 'licht',
 };
 export const GROUP_PENALTY_SCALE: Readonly<Record<ScoreGroupId, number>> = {
   // measured 04.11.2026: 2,5 / 3 / 4 drove nutzung to 0 on G4/G5 together with the listed deviations (no separation left)

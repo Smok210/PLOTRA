@@ -1,6 +1,6 @@
 // Detaillierte Grundrisse je Gebäude (Pro): Auftrag an den Server, Fortschritt per Socket, Variantenwahl je Block.
 // Der Generator läuft ausschließlich auf dem Server; hier liegen nur Ergebnisse (FpPlan) und die Auswahl.
-import { floorPlanApi } from '../api/endpoints';
+import { floorPlanApi, type StreetNoise } from '../api/endpoints';
 import { ApiError } from '../api/http';
 import { on } from '../socket';
 import { notify, openUpgrade, storage } from '../stores/ui';
@@ -9,17 +9,35 @@ import type { BuildingObject } from '../types';
 import type { FpJob, FpPlan, FpVariant } from './floorPlanDto';
 
 export type LegalState = 'SN' | 'BY';
+/** Straßenlärm im geschlossenen Blockrand: 'auto' = Standard des Generators (Straßenseite laut, Hof ruhig) */
+export type StreetNoiseSetting = 'auto' | StreetNoise;
+/** Hauptwindrichtung (Herkunft, Grad ab Nord) oder null = keine Windregel */
+export type WindSetting = number | null;
+
+const STREET_NOISE: readonly StreetNoiseSetting[] = ['auto', 'quiet', 'moderate', 'loud', 'very_loud'];
+const WIND_DIRS: readonly number[] = [0, 45, 90, 135, 180, 225, 270, 315];
+
+/** Umweltangaben der Anfrage (nur gesetzte Werte, damit Cache-Schlüssel ohne Angaben unverändert bleiben) */
+export function environmentBody(streetNoise: StreetNoiseSetting, windFromDeg: WindSetting): { streetNoise?: StreetNoise; windFromDeg?: number } {
+  return {
+    ...(streetNoise !== 'auto' ? { streetNoise } : {}),
+    ...(windFromDeg !== null ? { windFromDeg } : {})
+  };
+}
 
 interface Entry {
   job: FpJob | null;
-  /** Signatur der Blockgeometrie, für die das Ergebnis gilt (Änderung am Baukörper → veraltet) */
+  /** Signatur von Blockgeometrie und Einstellungen, für die das Ergebnis gilt (Änderung → veraltet) */
   signature: string;
   /** gewählte Variante je Block (Index in plan.variants) */
   choice: Record<number, number>;
   error: string | null;
 }
 
-/** Geometrie, die das Ergebnis bestimmt: Mittellinien, Tiefe, Geschosse, Drehung, Wohnungsmix */
+/**
+ * Geometrie und Gebäudedaten, die das Ergebnis bestimmen: Mittellinien, Tiefe, Geschosse, Drehung, Wohnungsmix und
+ * Lärmkarten-Werte je Fassade (detailing.blocks[i].sideNoise, vom Host als Lärmangabe übernommen)
+ */
 export function buildingSignature(b: BuildingObject): string {
   const blocks = b.detailing.type === 'detailed' ? b.detailing.blocks : [];
   const fp = b.footprint as { width?: number };
@@ -27,13 +45,32 @@ export function buildingSignature(b: BuildingObject): string {
     w: fp.width ?? null,
     r: b.transformation.rotation,
     b: blocks.map((bl) => [bl.centerline.map((p) => [Math.round(p.x * 100), Math.round(p.y * 100)]), bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight]),
-    m: b.targets?.targetUnitDistribution?.targetDistribution ?? null
+    m: b.targets?.targetUnitDistribution?.targetDistribution ?? null,
+    n: blocks.map((bl) => (bl as { sideNoise?: unknown }).sideNoise ?? null)
   });
+}
+
+/**
+ * Signatur eines Ergebnisses: Gebäude plus die Einstellungen der Anfrage (Bundesland, Straßenlärm, Windrichtung).
+ * Prüfung 15.11.2026: vorher blieb ein Ergebnis nach geänderter Lärm- oder Windeinstellung „aktuell“.
+ */
+export function planSignature(b: BuildingObject, legalState: LegalState, streetNoise: StreetNoiseSetting, windFromDeg: WindSetting): string {
+  return `${buildingSignature(b)}|${JSON.stringify([legalState, environmentBody(streetNoise, windFromDeg)])}`;
+}
+
+function validStreetNoise(v: unknown): StreetNoiseSetting {
+  return STREET_NOISE.includes(v as StreetNoiseSetting) ? (v as StreetNoiseSetting) : 'auto';
+}
+
+function validWind(v: unknown): WindSetting {
+  return typeof v === 'number' && WIND_DIRS.includes(v) ? v : null;
 }
 
 class DetailedPlans {
   entries = $state<Record<string, Entry>>({});
   legalState = $state<LegalState>(storage.get<LegalState>('fpLegalState', 'SN'));
+  streetNoise = $state<StreetNoiseSetting>(validStreetNoise(storage.get<unknown>('fpStreetNoise', 'auto')));
+  windFromDeg = $state<WindSetting>(validWind(storage.get<unknown>('fpWindFromDeg', null)));
   private wired = false;
 
   setLegalState(s: LegalState) {
@@ -41,14 +78,29 @@ class DetailedPlans {
     storage.set('fpLegalState', s);
   }
 
+  setStreetNoise(s: StreetNoiseSetting) {
+    this.streetNoise = validStreetNoise(s);
+    storage.set('fpStreetNoise', this.streetNoise);
+  }
+
+  setWindFromDeg(d: WindSetting) {
+    this.windFromDeg = validWind(d);
+    storage.set('fpWindFromDeg', this.windFromDeg);
+  }
+
+  /** Signatur für den Baukörper mit den aktuellen Einstellungen */
+  signatureOf(b: BuildingObject): string {
+    return planSignature(b, this.legalState, this.streetNoise, this.windFromDeg);
+  }
+
   entry(buildingId: string): Entry | undefined {
     return this.entries[buildingId];
   }
 
-  /** Ergebnis gilt noch für den aktuellen Baukörper */
+  /** Ergebnis gilt noch für den aktuellen Baukörper und die aktuellen Einstellungen */
   isCurrent(b: BuildingObject): boolean {
     const e = this.entries[b.id];
-    return !!e?.job && e.signature === buildingSignature(b);
+    return !!e?.job && e.signature === this.signatureOf(b);
   }
 
   running(buildingId: string): boolean {
@@ -71,7 +123,7 @@ class DetailedPlans {
   /** vorläufige beste Variante je Block, solange gerechnet wird (Zwischenstand des Generators) */
   previews(b: BuildingObject): { blockIndex: number; plan: FpPlan; variant: FpVariant }[] {
     const e = this.entries[b.id];
-    if (!e?.job || !this.running(b.id) || e.signature !== buildingSignature(b)) return [];
+    if (!e?.job || !this.running(b.id) || e.signature !== this.signatureOf(b)) return [];
     const out: { blockIndex: number; plan: FpPlan; variant: FpVariant }[] = [];
     for (const bl of e.job.blocks) {
       const p = bl.plan ?? bl.preview ?? null;
@@ -88,11 +140,18 @@ class DetailedPlans {
 
   async start(projectId: string, b: BuildingObject, effort: 'fast' | 'normal' = 'normal') {
     this.wire();
-    const signature = buildingSignature(b);
+    const signature = this.signatureOf(b);
     const mix = Object.fromEntries((b.targets?.targetUnitDistribution?.targetDistribution ?? []).filter((d) => d.percentage > 0).map((d) => [d.name, d.percentage]));
     this.entries[b.id] = { job: null, signature, choice: {}, error: null };
     try {
-      const job = await floorPlanApi.create({ projectId, building: $state.snapshot(b), state: this.legalState, effort, ...(Object.keys(mix).length ? { mix } : {}) });
+      const job = await floorPlanApi.create({
+        projectId,
+        building: $state.snapshot(b),
+        state: this.legalState,
+        effort,
+        ...(Object.keys(mix).length ? { mix } : {}),
+        ...environmentBody(this.streetNoise, this.windFromDeg)
+      });
       this.entries[b.id] = { ...this.entries[b.id]!, job };
       this.poll(job.id);
     } catch (err) {

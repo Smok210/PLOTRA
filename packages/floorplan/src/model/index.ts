@@ -117,6 +117,14 @@ export type Effort = 'fast' | 'normal' | 'thorough';
 
 export type FacadeTag = 'quiet' | 'noisy' | 'gallery' | 'street' | 'court' | 'noWindows';
 
+/**
+ * Lärmklasse einer Fassade (Regelwerk Umweltfaktoren, rules/environment.ts): ruhig (Lärmpegelbereich I–II,
+ * maßgeblicher Außenlärmpegel ≤ 60 dB(A)), mäßig (III, 61–65), laut (IV, 66–70), sehr laut (V–VII, > 70).
+ */
+export type NoiseClass = 'quiet' | 'moderate' | 'loud' | 'very_loud';
+/** Lärmpegelbereich nach DIN 4109-1:2018-01, Tabelle 7 */
+export type Laermpegelbereich = 'I' | 'II' | 'III' | 'IV' | 'V' | 'VI' | 'VII';
+
 // =====================================================================================
 // 2. Raw data files (typed views; validated by rules/loader with zod)
 // =====================================================================================
@@ -667,6 +675,29 @@ export interface FixedCore {
 
 export interface FacadeTagInput { edgeIndex: number; tags: FacadeTag[] }
 
+/**
+ * Lärmwert einer Fassade (UMW-L*, Schnittstelle für Lärmkarten der App/des Servers). Eine der Angaben genügt; Vorrang:
+ * levelDbA vor lpb vor class. levelDbA = maßgeblicher Außenlärmpegel La in dB(A) (DIN 4109-2, Tag; bei Schlafräumen
+ * der um 3 dB erhöhte Nachtwert, wenn höher).
+ */
+export interface FacadeNoiseLevel {
+  levelDbA?: number;
+  lpb?: Laermpegelbereich;
+  class?: NoiseClass;
+  /** Herkunft für den Bericht (z. B. 'Lärmkarte Straßenverkehr 2022') */
+  source_de?: string;
+}
+
+export interface FacadeNoiseInput extends FacadeNoiseLevel { edgeIndex: number }
+
+/** Umweltdaten der Eingabe (Regelwerk Umweltfaktoren). Fehlt das Feld, gelten nur die Fassaden-Tags. */
+export interface EnvironmentInput {
+  /** Lärm je Umrisskante; überschreibt die Lärmwirkung der Tags noisy/quiet derselben Kante */
+  facadeNoise?: FacadeNoiseInput[];
+  /** Hauptwindrichtung (Herkunft, Azimut im Uhrzeigersinn ab Nord, Grad); Mitteleuropa meist West–Südwest (≈ 240°) */
+  windFromDeg?: Deg;
+}
+
 export interface BuildingParams {
   storeys: number;                    // above ground incl. ground floor
   storeyHeight: Mm;                   // floor-to-floor, default 3000
@@ -715,6 +746,8 @@ export interface GenInput {
   /** azimuth (clockwise from north) of the plan +Y direction; 0 = plan up is north */
   northDeg: Deg;
   facadeTags?: FacadeTagInput[];
+  /** Regelwerk Umweltfaktoren: Lärmwerte je Fassade, Hauptwindrichtung */
+  environment?: EnvironmentInput;
   fixedCores?: FixedCore[];
   fixedShafts?: Polygon[];
   /** Konzept Schritt 2: verankerte Teilung des Baukörpers (Felder + Typ je Feld). Undefiniert = freie Suche. */
@@ -886,6 +919,12 @@ export interface FacadeEdge {
   outwardAzimuth: Deg;
   sector: Sector8;
   tags: FacadeTag[];
+  /** Lärmklasse aus GenInput.environment.facadeNoise (nur wenn angegeben; sonst gilt der Tag noisy/quiet) */
+  noise?: NoiseClass;
+  /** Lärmpegel dB(A) der Eingabe, falls angegeben (UMW-L5 Schallschutznachweis) */
+  noiseDbA?: number;
+  /** Fassade zur Hauptwindrichtung (UMW-W1, nur mit GenInput.environment.windFromDeg) */
+  windExposed?: true;
   sunHours: number;                   // EV-13 approximation (21.3., no shading)
   orientationWeight: number;          // S 1.0, E/W 0.6, N 0.4 (rules.orientation)
   kind: 'facade' | 'gable';
@@ -1105,6 +1144,8 @@ export interface BoundaryLabel {
   azimuth?: Deg;
   sector?: Sector8;
   tags?: FacadeTag[];
+  /** Lärmklasse der Fassade (nur wenn in der Eingabe angegeben; sonst Tag noisy → laut, quiet → ruhig) */
+  noise?: NoiseClass;
   weight?: number;                    // orientation weight
   sunHours?: number;
   best?: boolean;                     // argmax(weight·sunHours) among facade labels of this slot

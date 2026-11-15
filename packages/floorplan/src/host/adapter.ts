@@ -7,7 +7,7 @@
  * `BlockFrame` bildet Generator-Koordinaten (Plan, mm) zurück auf gebäudelokale Meter ab.
  */
 import { rectifyBends, rectifyTeilung, skewRoomMinScale, type SkewBend } from './skew';
-import type { FacadeTag, FacadeTagInput, FundingId, GenInput, MixTarget, Polygon, StateId, UnitTypeKey, Vec2 } from '@/model';
+import type { FacadeNoiseInput, FacadeNoiseLevel, FacadeTag, NoiseClass, FacadeTagInput, FundingId, GenInput, MixTarget, Polygon, StateId, UnitTypeKey, Vec2 } from '@/model';
 import { AXIS_GRID_MM, GRID_MM, MODEL_SCHEMA_VERSION } from '@/model';
 import { splitTeilung, teilungToAnchored, type Teilung } from './teilung';
 
@@ -29,6 +29,13 @@ export interface BlockGeometry {
   partyEnds?: { start?: boolean; end?: boolean };
   /** Fassaden-Tags je Längsseite: right = rechts der Laufrichtung (Strip y0), left = links (y1) */
   sideTags?: { right?: FacadeTag[]; left?: FacadeTag[] };
+  /**
+   * Lärmwerte je Seite (Regelwerk Umweltfaktoren UMW-L*): Schnittstelle für Lärmkarten der App/des Servers (Pegel in
+   * dB(A), Lärmpegelbereich oder Klasse). right/left = Längsseiten wie sideTags, start/end = Stirnseiten. Eine Angabe
+   * ersetzt die Lärmwirkung der Tags noisy/quiet derselben Seite; ohne Angabe gelten die Tags (Blockrand: außen laut,
+   * Hof ruhig).
+   */
+  sideNoise?: { right?: FacadeNoiseLevel; left?: FacadeNoiseLevel; start?: FacadeNoiseLevel; end?: FacadeNoiseLevel };
   /** Gebäudedrehung in Grad gegen den Uhrzeigersinn (Building.transformation.rotation), Standard 0 */
   buildingRotationDeg?: number;
   /**
@@ -69,6 +76,19 @@ export interface ProjectSettings {
   freeFallback?: boolean;
   /** Ecken teilen: nur schiefe (Standard) oder alle – Rückfall, wenn ein Winkel keine Variante liefert */
   splitCorners?: 'oblique' | 'all';
+  /**
+   * Lärmseite (sideTags/sideNoise) auch in leicht schiefen Ecken (Standard: ja). Liefert die Ecke damit keinen
+   * Grundriss, rechnen Server und Eck-Matrix sie mit `false` noch einmal ohne Lärmangaben (Rückfall, siehe
+   * blockToGenInputs `quietRetry`).
+   */
+  skewNoise?: boolean;
+  /** Hauptwindrichtung (Herkunft, Grad ab Nord im Uhrzeigersinn) für die Freisitzlage (UMW-W1); ohne: keine Windregel */
+  windFromDeg?: number;
+  /**
+   * Lärmstufe der Straßenseite (Projekteinstellung der App, UMW-L*): gilt für jede Seite mit Tag 'street' (geschlossener
+   * Blockrand, ringSideTags), die keine eigene Lärmangabe (sideNoise) hat. Ohne Angabe gilt das Tag (laut).
+   */
+  streetNoise?: NoiseClass;
 }
 
 /** Rückabbildung Generator-Plan (mm) → gebäudelokale Meter. */
@@ -236,6 +256,24 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
   push(m, block.partyEnds?.end ? ['noWindows'] : undefined);
   for (let i = m + 1; i <= 2 * m; i++) push(i, withGallery(block.sideTags?.left, 'left'));
   push(2 * m + 1, block.partyEnds?.start ? ['noWindows'] : undefined);
+  // Lärmwerte je Seite (UMW-L*), gleiche Kantennummern wie die Tags
+  const facadeNoise: FacadeNoiseInput[] = [];
+  const pushNoise = (edgeIndex: number, n: FacadeNoiseLevel | undefined) => {
+    if (n && (n.levelDbA !== undefined || n.lpb !== undefined || n.class !== undefined)) facadeNoise.push({ edgeIndex, ...n });
+  };
+  // Projekteinstellung Straßenlärm: Längsseiten mit Tag 'street' ohne eigene Lärmangabe
+  const street = project.streetNoise && NOISE_CLASSES.has(project.streetNoise) ? { class: project.streetNoise, source_de: 'Projekteinstellung Straßenlärm' } : undefined;
+  const sideNoise = (side: 'right' | 'left'): FacadeNoiseLevel | undefined =>
+    block.sideNoise?.[side] ?? (street && block.sideTags?.[side]?.includes('street') ? street : undefined);
+  for (let i = 0; i < m; i++) pushNoise(i, sideNoise('right'));
+  if (!block.partyEnds?.end) pushNoise(m, block.sideNoise?.end);
+  for (let i = m + 1; i <= 2 * m; i++) pushNoise(i, sideNoise('left'));
+  if (!block.partyEnds?.start) pushNoise(2 * m + 1, block.sideNoise?.start);
+  const wind = project.windFromDeg;
+  // Windrichtung ist weltbezogen: der Generator rechnet Azimute mit northDeg, die Angabe gilt unverändert
+  const environment = facadeNoise.length || (typeof wind === 'number' && Number.isFinite(wind))
+    ? { ...(facadeNoise.length ? { facadeNoise } : {}), ...(typeof wind === 'number' && Number.isFinite(wind) ? { windFromDeg: wind } : {}) }
+    : undefined;
 
   // Nord: Azimut (im Uhrzeigersinn ab Nord) der Plan-+Y-Richtung in Weltkoordinaten
   const rot = ((block.buildingRotationDeg ?? 0) * Math.PI) / 180;
@@ -250,6 +288,7 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
     outline,
     northDeg,
     ...(facadeTags.length ? { facadeTags } : {}),
+    ...(environment ? { environment } : {}),
     state: project.state,
     funding: project.funding ?? 'free',
     mode: 'standard',
@@ -298,7 +337,11 @@ export function galleryFacadeSide(block: Pick<BlockGeometry, 'teilung'>, origin:
 /** Minimale Form eines Engine-Gebäudes (Building mit detailing 'detailed'), unabhängig vom Engine-Paket. */
 export interface EngineBuildingLike {
   footprint: { type: string; width?: number; points?: PtM[] };
-  detailing: { type: string; blocks?: { centerline: PtM[]; numberOfFloors: number; firstFloorHeight: number; floorHeight: number; typologyId?: string; teilung?: Teilung }[] };
+  /**
+   * sideNoise je Block: Lärmwerte der Fassaden (Regelwerk Umweltfaktoren), z. B. vom Server aus einer Lärmkarte gesetzt;
+   * right/left = rechts/links der Laufrichtung der Mittellinie, start/end = Stirnseiten. Ungültige Angaben entfallen.
+   */
+  detailing: { type: string; blocks?: { centerline: PtM[]; numberOfFloors: number; firstFloorHeight: number; floorHeight: number; typologyId?: string; teilung?: Teilung; sideNoise?: unknown }[] };
   transformation?: { rotation?: number };
 }
 
@@ -321,9 +364,38 @@ export function blocksOfBuilding(b: EngineBuildingLike): BlockGeometry[] {
     floorHeight: bl.floorHeight,
     partyEnds: { start: touches(ends[i]![0], i), end: touches(ends[i]![1], i) },
     ...(ring ? { sideTags: ringSideTags(ring, bl.centerline) } : {}),
+    ...sideNoiseOf(bl.sideNoise),
     buildingRotationDeg: b.transformation?.rotation ?? 0,
     ...(bl.teilung ? { teilung: bl.teilung } : {}),
   }));
+}
+
+const LPB_IDS = new Set(['I', 'II', 'III', 'IV', 'V', 'VI', 'VII']);
+const NOISE_CLASSES = new Set(['quiet', 'moderate', 'loud', 'very_loud']);
+
+/** Lärmwert einer Seite aus Gebäudedaten (unbekannte Herkunft): nur gültige Felder, sonst undefined. */
+function noiseLevelOf(v: unknown): FacadeNoiseLevel | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const o = v as Record<string, unknown>;
+  const out: FacadeNoiseLevel = {};
+  if (typeof o['levelDbA'] === 'number' && Number.isFinite(o['levelDbA']) && o['levelDbA'] >= 0 && o['levelDbA'] <= 140) out.levelDbA = o['levelDbA'];
+  if (typeof o['lpb'] === 'string' && LPB_IDS.has(o['lpb'])) out.lpb = o['lpb'] as FacadeNoiseLevel['lpb'];
+  if (typeof o['class'] === 'string' && NOISE_CLASSES.has(o['class'])) out.class = o['class'] as FacadeNoiseLevel['class'];
+  if (out.levelDbA === undefined && out.lpb === undefined && out.class === undefined) return undefined;
+  if (typeof o['source_de'] === 'string' && o['source_de'].length <= 200) out.source_de = o['source_de'];
+  return out;
+}
+
+/** BlockGeometry.sideNoise aus den Blockdaten des Gebäudes (Schnittstelle für Lärmkarten), leer ohne gültige Angabe. */
+export function sideNoiseOf(v: unknown): { sideNoise?: NonNullable<BlockGeometry['sideNoise']> } {
+  if (!v || typeof v !== 'object') return {};
+  const o = v as Record<string, unknown>;
+  const out: NonNullable<BlockGeometry['sideNoise']> = {};
+  for (const k of ['right', 'left', 'start', 'end'] as const) {
+    const n = noiseLevelOf(o[k]);
+    if (n) out[k] = n;
+  }
+  return Object.keys(out).length ? { sideNoise: out } : {};
 }
 
 /** Geschlossener Ring der Footprint-Mittellinie (Blockrand mit Innenhof), sonst null. */
@@ -414,15 +486,20 @@ export function splitObliqueCorners(block: BlockGeometry, all = false): BlockGeo
  * (`placeDTO(dto, frame, skew)`); die Übergangswohnung des zweiten Schenkels wird zum Trapez. Liegt ein Knick darüber,
  * wird wie bisher geteilt (siehe splitObliqueCorners).
  */
-export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings): { ok: true; parts: (Extract<AdapterResult, { ok: true }> & { skew?: SkewBend[] })[]; split: boolean; skewed?: boolean } | { ok: false; reason_de: string } {
+export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings): { ok: true; parts: (Extract<AdapterResult, { ok: true }> & { skew?: SkewBend[] })[]; split: boolean; skewed?: boolean; /** schiefe Ecke mit Lärmangaben: ohne Grundriss mit skewNoise false erneut rechnen */ quietRetry?: true } | { ok: false; reason_de: string } {
   if (project.splitCorners !== 'all') {
     const r = rectifyBends(block);
     if (r) {
       const rect0: BlockGeometry = block.teilung ? { ...r.block, teilung: rectifyTeilung(block.teilung, block, r.bends) } : r.block;
-      // Lärmseite (sideTags) nicht in schiefen Ecken: mit ihr verwarf das Zurückdrehen in der Eck-Matrix 14.11.2026 alle Kandidaten
-      // dreier 84°-Ecken, die ohne sie planten
-      const { sideTags: _noise, ...rect } = rect0;
-      void _noise;
+      // Lärmseite (UMW-L*) auch in leicht schiefen Ecken; mit ihr verwarf das Zurückdrehen in der Eck-Matrix 14.11.2026
+      // alle Kandidaten dreier 84°-Ecken, die ohne sie planten – daher der Rückfall ohne Lärmangaben (skewNoise false,
+      // Server/Eck-Matrix rechnen die Ecke dann noch einmal, wenn sie keinen Grundriss bekommt)
+      const hasNoise = !!(rect0.sideTags || rect0.sideNoise);
+      const quiet = project.skewNoise === false;
+      const { sideTags: _t, sideNoise: _n, ...stripped } = rect0;
+      void _t;
+      void _n;
+      const rect: BlockGeometry = quiet ? stripped : rect0;
       const a = blockToGenInput(rect, project);
       if (a.ok) {
         // Profil-Eingaben mitgeben: die Regelprüfung nach dem Zurückdrehen holt ihre Schwellen aus demselben Profil wie der Generator
@@ -432,7 +509,7 @@ export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings)
         // spitzes Gelenk: Reserve auf die Mindestmaße der Räume (sie schrumpfen beim Zurückdrehen), siehe skewRoomMinScale
         const k = skewRoomMinScale(r.bends);
         const input = k > 1 ? { ...a.input, options: { ...(a.input.options ?? {}), skewRoomMinScale: k } } : a.input;
-        return { ok: true, parts: [{ ...a, input, skew: r.bends.map((b) => ({ ...b, profile })) }], split: false, skewed: true };
+        return { ok: true, parts: [{ ...a, input, skew: r.bends.map((b) => ({ ...b, profile })) }], split: false, skewed: true, ...(hasNoise && !quiet ? { quietRetry: true as const } : {}) };
       }
     }
   }

@@ -101,8 +101,9 @@ const PACKAGE_VERSION = '0.1.0';
  * Schnitt nur noch als letzter Ausgleichsraum, 15.11.2026. 14 = EK-4Zi-L-a bei tiefer Kerbe mit breitem Bad (Achsmaß 1,875 m,
  * Qualitätsziel D3) statt Schlauchbad 1 : 2; Zeichnungslinien der schiefen Ecke als offene Linien bereinigt, 15.11.2026.
  * 15 = EK-4Zi-L-a: breites Bad auch bei Kerbkanten abseits des Rasters (1,875 / 2,0 / 2,125 m fest; Eck-Matrix), 15.11.2026.
+ * Zweig umwelt: der in generatorVersion einfließt. 7 = Qualitätsstufe (grade) statt Bewertungszahl im DTO, 12.11.2026. 8 = leicht schiefe Ecken (≤ 12°) rechtwinklig geplant und zurückgedreht (Trapezwohnung), 12.11.2026. 12 = Regelwerk Umweltfaktoren (UMW-*-Befunde, Lärmseite in schiefen Ecken), 14.11.2026. 13 = UMW-L2 mit Lärmstufe mäßig, Bad-Abwägung nur in Schachtreichweite, 15.11.2026. 14 = UMW-L1 Musterableitung einfach, Hinweis bei Nebenräumen an der ruhigen Fassade, 15.11.2026. 15 = UMW-L1/L3 im Bericht ab Stufe mäßig, Projekteinstellung Straßenlärm (streetNoise), 15.11.2026.
  */
-const DTO_REVISION = 15;
+const DTO_REVISION = 19;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

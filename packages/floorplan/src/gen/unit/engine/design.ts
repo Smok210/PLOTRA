@@ -16,6 +16,7 @@
 import type { CostTerms, Mm, RoomType } from '@/model';
 import { HWR_TAG } from '@/model';
 import type { UnitParams } from './params';
+import { NOISE_BEFORE_SHAFT, NOISE_QUIET_TERM } from '../noise';
 
 export const FX2 = 'fx2:';
 export const FX2_RULES = ['wetDay', 'dieleOverLiving', 'diele', 'hier', 'hwr'] as const;
@@ -84,6 +85,10 @@ export function flagsOf(terms: CostTerms | undefined): Fx2Rule[] {
 export const WET_OFF_SHAFT = 'wetOffShaft';
 /** Wet room / kitchen beyond the shaft reach (C-H8): it needs a shaft of its own – a cost (Nutzer 03.11.2026). [ANNAHME BKG-H] */
 export const SHAFT_FAR_COST = 0.3;
+/** Kostenterm: Nassraum/Küche außerhalb der Schachtreichweite (zones.ts, derive.ts; C-H8). */
+export const SHAFT_FAR_TERM = 'shaftFar';
+/** Kostenterm: Bad mit eigenem Schacht (derive.ts, = intents.ts OWN_SHAFT). */
+export const OWN_SHAFT_TERM = 'ownShaft';
 /** Zone search: the bath shares no wall with a shaft of the slot (was hard in tiers 0–2, 3 in tier 3). [ANNAHME BKG-H] */
 export const WET_OFF_COST = 1;
 
@@ -102,6 +107,15 @@ export function dropFlagged<T>(items: readonly T[], termsOf: (x: T) => CostTerms
     if (without.length && without.length < cur.length) cur = without;
   }
   const atShaft = cur.filter((x) => !wetOff(x));
-  if (atShaft.length && atShaft.length < cur.length) cur = atShaft;
+  if (atShaft.length && atShaft.length < cur.length) {
+    // Regelwerk Umweltfaktoren (UMW-L1 vor D5): ein Grundriss mit Bad abseits des Schachts bleibt, wenn er bei ruhiger
+    // Fassade der Wohnung deutlich weniger Schlafraumlärm hat als jeder mit Bad am Schacht (Leipziger 1, B2: beide
+    // Schlafräume zur Straße, weil nur so das Bad am Kernschacht lag). Begrenzt auf Bäder in Reichweite eines Schachts
+    // (kein 'shaftFar', kein eigener Schacht 'ownShaft'): die Leitung bleibt kurz, ein neuer Schacht entsteht dafür nie
+    const noise = (x: T) => termsOf(x)?.[NOISE_QUIET_TERM] ?? 0;
+    const inReach = (x: T) => termsOf(x)?.[SHAFT_FAR_TERM] === undefined && termsOf(x)?.[OWN_SHAFT_TERM] === undefined;
+    const best = Math.min(...atShaft.map(noise));
+    cur = cur.filter((x) => !wetOff(x) || (inReach(x) && noise(x) <= best - NOISE_BEFORE_SHAFT));
+  }
   return cur;
 }

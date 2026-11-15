@@ -17,6 +17,7 @@ import {
   localFrameOrigin, maxRectDecomposition, normalizePolygon, outwardAzimuth, polygonArea, polygonBBox, polygonEdges, rect,
   rectsToPolygons, sector8, snapPolygon, toLocal,
 } from '@/geom';
+import { facesWind, laOfLevel, noiseClassOfLevel, noiseTags } from '@/rules';
 import { floorFinding } from './findings';
 import { minUnitWidth, orientationWeightOf, outerWall, sunHoursOf } from './util';
 
@@ -101,11 +102,26 @@ function facadeEdges(work: Polygon, original: Polygon, input: GenInput, rotDeg: 
     if (a.x === b.x && a.y === b.y) continue;
     origEdges.push({ seg: ccw ? { a, b } : { a: b, b: a }, idx: i });
   }
+  // Regelwerk Umweltfaktoren (UMW-L*): eine Lärmangabe der Kante ersetzt die Lärm-Tags noisy/quiet der Kante und
+  // setzt sie neu aus ihrer Stufe (laut/sehr laut → noisy, ruhig → quiet, mäßig → keiner), damit Tag-/Kernseite und
+  // Freisitz der Stufe folgen; die Stufe selbst steht in FacadeEdge.noise (Kosten je Stufe)
+  const noiseOf = (idx: number) => {
+    const n = (input.environment?.facadeNoise ?? []).find((x) => x.edgeIndex === idx);
+    const cls = n ? noiseClassOfLevel(n) : null;
+    return n && cls ? { cls, la: laOfLevel(n) } : null;
+  };
   const tagsOf = (idx: number): FacadeTag[] => {
     const ts = new Set<FacadeTag>();
     for (const t of input.facadeTags ?? []) if (t.edgeIndex === idx) for (const x of t.tags) ts.add(x);
+    const n = noiseOf(idx);
+    if (n) {
+      ts.delete('noisy');
+      ts.delete('quiet');
+      for (const x of noiseTags(n.cls)) ts.add(x);
+    }
     return [...ts].sort(cmpStr);
   };
+  const wind = input.environment?.windFromDeg;
   const n = edges.length;
   const out: FacadeEdge[] = [];
   for (let i = 0; i < n; i++) {
@@ -146,12 +162,16 @@ function facadeEdges(work: Polygon, original: Polygon, input: GenInput, rotDeg: 
     const approximated = !best || best.dist > GRID_MM;
     const az = outwardAzimuth(seg, input.northDeg, rotDeg);
     const sector = sector8(az);
+    const noise = noiseOf(srcIdx);
     out.push({
       id: makeId('fac', i),
       seg,
       outwardAzimuth: az,
       sector,
       tags: tagsOf(srcIdx),
+      ...(noise ? { noise: noise.cls } : {}),
+      ...(noise && noise.la !== null ? { noiseDbA: noise.la } : {}),
+      ...(typeof wind === 'number' && Number.isFinite(wind) && facesWind(az, wind) ? { windExposed: true as const } : {}),
       sunHours: sunHoursOf(sector),
       orientationWeight: orientationWeightOf(sector, P),
       kind: 'facade',
