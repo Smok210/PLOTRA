@@ -6,7 +6,7 @@ import type { FpPlan, FpVariant } from './floorPlanDto';
 export interface AdoptBlock {
   blockIndex: number;
   key: string;
-  units: { unitType: string; polygon: Point2[] }[];
+  units: { unitType: string; polygon: Point2[]; woflvM2?: number }[];
   cores?: Point2[][];
 }
 
@@ -52,7 +52,7 @@ export function adoptionBlocks(b: BuildingObject, selected: { blockIndex: number
     out.push({
       blockIndex: s.blockIndex,
       key,
-      units: s.variant.units.map((u) => ({ unitType: u.unitType, polygon: u.polygon })),
+      units: s.variant.units.map((u) => ({ unitType: u.unitType, polygon: u.polygon, ...(u.woflvM2 > 0 ? { woflvM2: u.woflvM2 } : {}) })),
       ...(same ? {} : { cores: pCores }),
     });
   }

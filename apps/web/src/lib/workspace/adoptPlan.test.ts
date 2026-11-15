@@ -25,12 +25,14 @@ describe('Grundriss → 3D und Kennzahlen (adoptFloorplan)', () => {
     const ys = all.map((p) => p.y);
     const rest = [{ x: Math.min(...xs), y: Math.min(...ys) }, { x: Math.max(...xs), y: Math.min(...ys) }, { x: Math.max(...xs), y: Math.max(...ys) }, { x: Math.min(...xs), y: Math.max(...ys) }];
     const core = { stair: [{ x: 100, y: 0 }, { x: 102.6, y: 0 }, { x: 102.6, y: 3 }, { x: 100, y: 3 }], landing: [{ x: 100, y: 3 }, { x: 102.6, y: 3 }, { x: 102.6, y: 5 }, { x: 100, y: 5 }] };
-    const variant = { key: 'v7', units: [{ index: 0, unitType: '2Zi', polygon: fields[0]!.rects[0]! }, { index: 1, unitType: '3Zi', polygon: rest }], cores: [core] } as unknown as FpVariant;
+    const variant = { key: 'v7', units: [{ index: 0, unitType: '2Zi', polygon: fields[0]!.rects[0]!, woflvM2: 51.5 }, { index: 1, unitType: '3Zi', polygon: rest, woflvM2: 0 }], cores: [core] } as unknown as FpVariant;
     const plan = { blockIndex: 0, variants: [variant] } as unknown as FpPlan;
     const todo = adoptionBlocks(b, [{ blockIndex: 0, plan, variant }]);
     expect(todo).toHaveLength(1);
     expect(todo[0]!.key).toBe(planKey(plan, variant));
     expect(todo[0]!.cores).toHaveLength(1);
+    // Wohnfläche des Grundrisses geht mit (NIA in 3D und Kennzahlen); ohne Angabe rechnet die Engine mit der Umrissfläche
+    expect(todo[0]!.units.map((u) => u.woflvM2)).toEqual([51.5, undefined]);
     const res = eng.adoptFloorplan({ building: b as never, blocks: todo as never });
     expect(res.success).toBe(true);
     const nb = res.plotraObjects[0] as unknown as BuildingObject;
@@ -40,6 +42,7 @@ describe('Grundriss → 3D und Kennzahlen (adoptFloorplan)', () => {
     const units = fp.units.filter((u) => u.blockIndex === 0);
     expect(units.map((u) => u.type)).toEqual(['1-bed', '2-bed']);
     expect(units.every((u) => u.fit === null)).toBe(true);
+    expect(units[0]!.nia).toBeCloseTo(51.5, 3);
     // übernommen: kein weiterer Auftrag für diesen Abschnitt
     expect(adoptionBlocks(nb, [{ blockIndex: 0, plan, variant }])).toHaveLength(0);
   });
