@@ -389,6 +389,8 @@ export interface CandidateOptions {
   obstacles?: V[][];
   /** distance new buildings keep from the obstacles (their own setback depth) */
   obstacleClearance?: number;
+  /** Nordrichtung in Zonenkoordinaten (Galerieseite des Laubengangs, Regel LG-7); Standard +y */
+  north?: V;
 }
 
 /** All valid layouts (perimeter topologies + point-house-only layouts). */
@@ -488,7 +490,7 @@ function buildTopology(ctx: ZoneCtx, t: Topology, opts: CandidateOptions): Layou
       for (const s of r.sides) if (ctx.angles[s] < 60 || ctx.angles[s] > 120) return null;
       // courtyard
       for (let i = 0; i < n; i++) if (dist(rg[i], rg[(i + 1) % n]) < w + (ctx.gaps.courtyard ?? ctx.gaps.facing)) return null;
-      const blocks = segmentRun(rg, true, w, opts.cfg, undefined, { laubengang: laubengangFor(w, opts.inputs.laubengang) });
+      const blocks = segmentRun(rg, true, w, opts.cfg, undefined, { laubengang: laubengangFor(w, opts.inputs.laubengang), north: opts.north });
       if (!blocks) return null;
       const b = makeBuilding('O', [...rg, rg[0]], true, w, blocks);
       if (!buildingInside(b, ctx.zone, ctx.obstacles, ctx.clearance)) return null;
@@ -516,7 +518,7 @@ function buildTopology(ctx: ZoneCtx, t: Topology, opts: CandidateOptions): Layou
       const s = r.sides[i];
       if (dist(rg[s], rg[(s + 1) % n]) < w + (ctx.gaps.courtyard ?? ctx.gaps.facing)) return null;
     }
-    const blocks = segmentRun(pts, false, w, opts.cfg, undefined, { laubengang: laubengangFor(w, opts.inputs.laubengang) });
+    const blocks = segmentRun(pts, false, w, opts.cfg, undefined, { laubengang: laubengangFor(w, opts.inputs.laubengang), north: opts.north });
     if (!blocks) return null;
     const b = makeBuilding(r.shape, pts, false, w, blocks);
     if (!buildingInside(b, ctx.zone, ctx.obstacles, ctx.clearance)) return null;

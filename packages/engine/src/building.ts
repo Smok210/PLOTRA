@@ -45,6 +45,8 @@ export interface BlockSpec {
   roof?: Roof;
   /** allow switching to another family of the same depth/length when choosing the variant */
   allowFamilyChange?: boolean;
+  /** Laubengang unter 11 m: Galerie an der Hofseite (true) oder Straßenseite (false), aus der Segmentierung (Regel LG-7) */
+  courtGallery?: boolean;
   /** Sides covered by abutting parts up to a storey count (point tower next to a lower wing) */
   covered?: { side: 'x0' | 'x1' | 'y0' | 'y1'; floors: number }[];
 }
@@ -109,11 +111,9 @@ export function chooseCoreSide(centerline: V[], buildingPoints: V[], rotationDeg
     //  - ab 11 m Tiefe (Ecken als Spänner-Eckmodul): an der Straßenseite (A-08, Nutzer 14.11.2026 „Schlafräume an den
     //    straßenabgewandten Seiten“) – Wohnen und Schlafen ruhig zum Hof; Abwägung am Südflügel: Lärm vor Besonnung, die
     //    Wohnräume liegen dort nach Norden zum Hof, die Küchen an der Galerie nach Süden.
-    //  - unter 11 m (Laubengang-Ecken als Stoß, Regel LG-2, opts.courtGallery): an der Hofseite – der abgehende Arm stößt an die
-    //    Galerie des ankommenden, die Galerien gehen um die Innenecke ineinander über, die Eckwohnung am Giebel des ankommenden Arms
-    //    hat zwei Straßenfassaden. Abwägung (offen für den Nutzer): an der Straßenseite stieße der abgehende Arm an die Hoffassade der
-    //    Wohnungen im Eckquadrat; sie hätten nur noch den Giebel als Fenster und planen nicht (Messung 15.11.2026: Schlafen ohne
-    //    Fenster). Wohnen und Schlafen liegen dafür unter 11 m an der Straße (Schallschutz über die Fenster, oder ab 11 m planen).
+    //  - unter 11 m (Laubengang-Ecken als Stoß, Regel LG-2): je Arm aus der Segmentierung (opts.courtGallery, Regel LG-7
+    //    segmentation.ts assignGalleries): Lärm und Besonnung je Arm abgewogen, der an einer Stoß-Ecke durchlaufende Arm hat die
+    //    Galerie zum Hof (seine Eckwohnung braucht Straße und Giebel als Fensterseiten). Ohne Angabe: zum Hof.
     if (opts.gallery) return opts.courtGallery ? courtLeft > 0 : courtLeft < 0;
   } else if (courtyardHint) {
     const h = sub(courtyardHint, mid);
@@ -179,7 +179,7 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
     const floorFunctionIds = adjustFloorFunctions(bs.floorFunctionIds, floors);
     let altPick: (() => { typologyId: string; variantId: string; units: UnitType[] }) | null = null;
     let lgAltPick: (() => { typologyId: string; variantId: string; units: UnitType[] } | null) | null = null;
-    const flipped = bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined, { gallery: isLaubengangId(bs.typologyId), courtGallery: spec.width < THROUGH_MIN_DEPTH - 1e-6 });
+    const flipped = bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined, { gallery: isLaubengangId(bs.typologyId), courtGallery: bs.courtGallery ?? spec.width < THROUGH_MIN_DEPTH - 1e-6 });
     if (bs.typologyId !== GENERIC_ID && fam) {
       if (bs.variantId) {
         const v = getVariant(bs.typologyId, bs.variantId);
@@ -317,11 +317,12 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
       // hat keine Laubengang-Teilung lauter planbare Felder (Ampel), rechnet der Server zuerst die freie Suche an der Galerie und
       // erst danach die verankerte Teilung: deren aussichtsloser Versuch kostete 4–6 min je Block (Prüfung 15.11.2026, kurze Riegel
       // 15–17 m). 3D und Kennzahlen bleiben bei der Teilung der Engine, die Galerie ist dieselbe.
-      // Laubengang-Eckabschnitte (nur noch schiefe und zur Straße drehende Ecken, Regel LG-2) plant der Generator verankert nicht
-      // (feste Kerne an zwei Armen, A-16; Prüfung 15.11.2026: 11 von 12 Ecken ohne Plan nach 90–160 s) – dort immer zuerst frei
-      // (eine Ersatzteilung gibt es an geraden Abschnitten nur mit lauter planbaren Feldern – sie kommt dann vor der freien Suche)
+      // Laubengang-Eckabschnitte (schiefe und zur Straße drehende Ecken, Regel LG-2) wie gerade Abschnitte: der Host-Adapter plant die
+      // verankerte Eckteilung als Stoß zweier gerader Teilstücke (Regel LG-2c, packages/floorplan host/adapter.ts
+      // laubengangCornerParts) in Sekunden mit dem Mix der Teilung – die freie Suche über Eck brauchte 96–111 s und lieferte fast nur
+      // 1-Zi-Wohnungen (Prüfung 15.11.2026). Eine Ersatzteilung gibt es nur mit lauter planbaren Feldern, sie kommt vor der freien Suche.
       const red = teilungInfeasibleFields({ teilung: plan.teilung, centerline, width: spec.width, outerWallThickness: spec.cfg.outerWallThickness, startGable: !!bs.startGable, endGable: !!bs.endGable }) > 0;
-      if (bs.corner || (red && !plan.teilung.alt)) plan.teilung = { ...galleryOnly(plan.teilung), alt: plan.teilung };
+      if (red && !plan.teilung.alt) plan.teilung = { ...galleryOnly(plan.teilung), alt: plan.teilung };
       else {
         let last = plan.teilung;
         while (last.alt) last = last.alt;
@@ -378,5 +379,6 @@ export function segBlocksToSpecs(blocks: SegBlock[], floors: number, toWorld: (p
     numberOfFloors: floors,
     isMirrored: b.typologyId === 'AF3_cm_corner',
     allowFamilyChange,
+    ...(b.courtGallery !== undefined ? { courtGallery: b.courtGallery } : {}),
   }));
 }

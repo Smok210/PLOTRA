@@ -746,14 +746,16 @@ function generateZone(
       ? simplifyInside(freeZone, 8)
       : freeZone;
   fronts = streetFronts(genZone, (a, b) => streetHalfFor(a, b, rules.streets) > 0, edgeKey);
+  // Nordrichtung im Zonenrahmen (Galerieseite des Laubengangs je Arm, Regel LG-7)
+  const north = rotate({ x: 0, y: 1 }, -frame.rotation);
   const choose = (shapes: Set<Shape>, noneFlag: boolean): ScoredLayout | null | 'empty' => {
     if (!rules.enabled) {
-      const ls = generateCandidates(genZone, { inputs, cfg, allowed: shapes, depth, point, obstacles });
+      const ls = generateCandidates(genZone, { inputs, cfg, allowed: shapes, depth, point, obstacles, north });
       return ls.length ? scoreLayouts(ls, zoneArea, inputs, rng, noneFlag, variation) : 'empty';
     }
     return chooseWithSetbacks(genZone, zoneArea, T, inputs, rules, rng, noneFlag, (zoneIn, gaps) =>
       // own setback depth of this height cap (gable gap = 2 · depth incl. the full roof) as distance to the neighbours
-      generateCandidates(zoneIn, { inputs, cfg, allowed: shapes, depth, point, gaps, obstacles }),
+      generateCandidates(zoneIn, { inputs, cfg, allowed: shapes, depth, point, gaps, obstacles, north }),
       align,
       variation,
       existing,
@@ -1230,10 +1232,12 @@ function resegment(
   gables: { start: boolean; end: boolean },
   template?: Partial<BlockSpec>,
   laubengang?: boolean,
+  rotationDeg = 0,
 ): BlockSpec[] | null {
   const closed = isClosed(pts);
   const ring = closed ? pts.slice(0, -1) : pts;
-  const segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: laubengangFor(width, laubengang) });
+  // Nordrichtung im Gebäuderahmen (Galerieseite des Laubengangs je Arm, Regel LG-7)
+  const segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: laubengangFor(width, laubengang), north: rotate({ x: 0, y: 1 }, -rotationDeg) });
   if (!segs) return null;
   return segBlocksToSpecs(segs, floors, (p) => p, true).map((b) => ({ ...template, ...b, floorFunctionIds: template?.floorFunctionIds }));
 }
@@ -1310,7 +1314,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     specs = resegment(centerline, width, floors, global, { start: !closed && (p0?.isStartGable ?? true), end: !closed && (pl?.isEndGable ?? true) }, {
       floorFunctionIds: first?.floorFunctionIds,
       roof: first?.roof,
-    }, blocks.some((bl) => isLaubengangId(bl.typologyId)) ? true : undefined);
+    }, blocks.some((bl) => isLaubengangId(bl.typologyId)) ? true : undefined, b.transformation.rotation ?? 0);
     if (!specs) {
       return { plotraObjects: [b], messages: [{ message: 'The building is too short for a block plan.' }], success: false };
     }
@@ -1372,8 +1376,9 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         corner: bl.centerline.length >= 3,
         numberOfFloors: bl.numberOfFloors,
         floorFunctionIds: adjustFloorFunctions(bl.floorFunctionIds, bl.numberOfFloors),
-        // geschlossener Blockrand: Kernseite neu wählen (Hof = ruhige Seite, chooseCoreSide) – sie ist nicht vom Nutzer gesetzt
-        isFlipped: ringClosed ? null : bl.isFlipped,
+        // geschlossener Blockrand: Kernseite neu wählen (Hof = ruhige Seite, chooseCoreSide) – sie ist nicht vom Nutzer gesetzt.
+        // Laubengang: Galerieseite bleibt (sie hängt an der Segmentierung, Stoß-Ecken Regel LG-2/LG-7)
+        isFlipped: ringClosed && !isLaubengangId(bl.typologyId) ? null : bl.isFlipped,
         isMirrored: bl.isMirrored,
         zOffset: bl.zOffset,
         floorsBelowLevelZero: bl.floorsBelowLevelZero,
@@ -1416,7 +1421,7 @@ export function createDetailedBuilding(req: CreateDetailedBuildingRequest): Comp
   const specs = resegment(pts, width, floors, global, { start: spec.startIsGable, end: spec.endIsGable }, {
     floorFunctionIds: spec.floorFunctionIds,
     roof: spec.roof,
-  });
+  }, undefined, req.transformation.rotation ?? 0);
   if (!specs) return { plotraObjects: [], messages: [{ message: 'The building is too short for a block plan.' }], success: false };
   const rng = createRng(req.seed ?? hashString(JSON.stringify(req.footprint)));
   const res = assembleBuilding({

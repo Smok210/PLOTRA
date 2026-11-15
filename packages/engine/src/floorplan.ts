@@ -109,8 +109,11 @@ export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
  *   endet mit der Galerie ohne Kerne und Felder, LG2 ab 14 m.
  * 7 (15.11.2026): Laubengang – rechtwinklige Ecken unter 11 m als Stoß zweier gerader Abschnitte (kein Eckabschnitt), übrige
  *   Laubengang-Eckabschnitte zuerst mit der freien Suche an der Galerie.
+ * 8 (15.11.2026): Laubengang – Galerieseite je Arm nach Lärm und Besonnung (Regel LG-7), Stoß-Ecken bis 2,5° schief, Laubengang-
+ *   Eckabschnitte wieder zuerst verankert (Host-Adapter plant sie als Stoß, Regel LG-2c), Abschnittszahl nach planbarer Teilung
+ *   (Regel LG-8), 2 Zi in der Mitte ab 8,0 m auch bei 11,5 und 12 m.
  */
-export const TEILUNG_REVISION = 7;
+export const TEILUNG_REVISION = 8;
 
 export interface PlanBlockInput {
   centerline: V[];
