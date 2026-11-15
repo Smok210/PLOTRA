@@ -97,6 +97,34 @@ describe('skewDTO – Gelenk bilinear, zweiter Schenkel starr um die Innenecke',
     for (const q of zTop) expect(q.y).toBeCloseTo(-0.8, 2);
   });
 
+  it('keine Hilfspunkte der Verdichtung auf geraden Kanten: jeder Eckpunkt eines Raums ist ein Knick (> 2,5 mm) oder ein Versprung', () => {
+    const out = skewDTO(dieleZwischenKernUndFassade(), bend());
+    for (const r of roomsOf(out)) {
+      const poly = r.polygon;
+      for (let k = 0; k < poly.length; k++) {
+        const a = poly[(k - 1 + poly.length) % poly.length]!, p = poly[k]!, b = poly[(k + 1) % poly.length]!;
+        const L = Math.hypot(b.x - a.x, b.y - a.y);
+        const t = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (L * L);
+        const off = Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / L;
+        expect(t < 0 || t > 1 || off > 0.0025, `${r.type} Punkt ${k} ${JSON.stringify(p)} liegt auf der Kante ${JSON.stringify([a, b])}`).toBe(true);
+      }
+    }
+  });
+
+  it('Bad an der Stelle des WC: das Bad bleibt rechteckig (gleiche Fläche), die Schräge nimmt ein anderer Raum auf', () => {
+    const plan = dieleZwischenKernUndFassade();
+    const rooms = roomsOf(plan);
+    const wc = rooms.find((r) => r.type === 'WC')!;
+    wc.type = 'BAD';
+    const out = skewDTO(plan, bend());
+    const bad = roomsOf(out).find((r) => r.type === 'BAD' && Math.abs(ringAreaM2(r.polygon) - ringAreaM2(rect(-0.9, 1.0, 0.9, 2.8))) < 0.5)!;
+    expect(bad, JSON.stringify(roomsOf(out).map((r) => r.type))).toBeDefined();
+    expect(rightAngles(bad.polygon), JSON.stringify(bad.polygon)).toBe(true);
+    expect(ringAreaM2(bad.polygon)).toBeCloseTo(ringAreaM2(rect(-0.9, 1.0, 0.9, 2.8)), 2);
+    // irgendein anderer Raum ist Ausgleichsraum (nicht rechtwinklig)
+    expect(roomsOf(out).some((r) => r !== bad && !rightAngles(r.polygon))).toBe(true);
+  });
+
   it("frühere Wahl ('greedy', Rückfall): dieselbe Diele wird zum Keil", () => {
     const out = skewDTO(dieleZwischenKernUndFassade(), bend(), { solver: 'greedy' });
     expect(rightAngles(roomsOf(out).find((r) => r.type === 'DIELE')!.polygon)).toBe(false);

@@ -71,6 +71,14 @@ describe('EK-4Zi-L-a: kompakte Diele im Eck-L-Feld', () => {
           expect(b.y1 - b.y0, `${q.tag} ${JSON.stringify(b)}`).toBeLessThanOrEqual(3400);
           // bündig: so tief wie die Kerbe, der Gang in einer Flucht (kein Versprung zwischen Diele und Flur)
           if (flush) expect([b.y0, b.y1], `${q.tag} ${JSON.stringify(b)} / Kerbe ${JSON.stringify(v)}`).toEqual([v.y0, v.y1]);
+          // Bad (Prüfung 15.11.2026: „Schlauchbad“ 1,6 × 3,25 m in B0/B1): der Feinschliff verkleinert das Bad auf die Zielfläche
+          // (D3 kompaktes Bad), bis die weiche Grenze des Seitenverhältnisses 1 : 2 erreicht ist – darüber hinaus nie; Achsmaß
+          // mindestens 1,625 m (netto ≥ 1,50 m Mindestbreite)
+          if (q.tag === 'b') {
+            const lo = Math.min(b.x1 - b.x0, b.y1 - b.y0);
+            expect(lo, `Bad ${JSON.stringify(b)}`).toBeGreaterThanOrEqual(1625);
+            expect(Math.max(b.x1 - b.x0, b.y1 - b.y0) / lo, `Bad ${JSON.stringify(b)}`).toBeLessThanOrEqual(2.0);
+          }
         }
         if (flush) expect(new Set(gang.map((q) => q.y0)).size, JSON.stringify(gang)).toBe(1);
       }

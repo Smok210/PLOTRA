@@ -96,9 +96,11 @@ const PACKAGE_VERSION = '0.1.0';
  * Bei jeder Änderung am Inhalt des FloorPlanDTO erhöhen. Änderungen am Verhalten des Generators müssen hier NICHT mehr
  * eingetragen werden: der Build bettet einen Hash aller gebündelten Quelldateien ein (BUILD_HASH, scripts/build.mjs),
  * der in generatorVersion einfließt. 7 = Qualitätsstufe (grade) statt Bewertungszahl im DTO, 12.11.2026. 8 = leicht schiefe Ecken (≤ 12°) rechtwinklig geplant und zurückgedreht (Trapezwohnung), 12.11.2026. 12 = EK-4Zi-L-a mit
- * schmalem Gang in der Flucht der Diele (Planinhalt ändert sich, Server-Cache neu), 14.11.2026.
+ * schmalem Gang in der Flucht der Diele (Planinhalt ändert sich, Server-Cache neu), 14.11.2026. 13 = schiefe Ecke:
+ * Hilfspunkte der Verdichtung auf geraden Kanten entfallen (Raumpolygone ohne Kleinstkanten), Bad/Abstell/HWR im kleinsten
+ * Schnitt nur noch als letzter Ausgleichsraum, 15.11.2026.
  */
-const DTO_REVISION = 12;
+const DTO_REVISION = 13;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

@@ -307,6 +307,37 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
   };
   const isPt = (v: unknown): v is PtM => !!v && typeof v === 'object' && Object.keys(v).length === 2 && typeof (v as PtM).x === 'number' && typeof (v as PtM).y === 'number';
   const isPtList = (v: unknown): v is PtM[] => Array.isArray(v) && v.length > 0 && v.every(isPt);
+  /**
+   * Hilfspunkte der Verdichtung (densify), die nach der Abbildung auf einer Geraden liegen (Abweichung ≤ COLLINEAR_TOL), fallen
+   * wieder weg (Prüfung 15.11.2026, Leipziger 1 B0: Kanten von 7–14 cm mit 1 mm Rundungsversatz an Wandanschlüssen erschienen
+   * im Plan als Kleinstversprünge mit 3–4° Abweichung). Echte Knicke – über COLLINEAR_TOL – und echte Versprünge bleiben.
+   */
+  const COLLINEAR_TOL = 0.0025;
+  const dropCollinear = (pts: PtM[], closed: boolean): PtM[] => {
+    if (pts.length < 3) return pts;
+    const off = (p: PtM, a: PtM, b: PtM): number => {
+      const L = Math.hypot(b.x - a.x, b.y - a.y);
+      if (L < EPS) return Math.hypot(p.x - a.x, p.y - a.y);
+      // Abstand von der Geraden a–b, nur zwischen a und b (sonst wäre ein Rücksprung „kollinear“)
+      const t = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (L * L);
+      if (t < 0 || t > 1) return Infinity;
+      return Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / L;
+    };
+    const out = [...pts];
+    for (let changed = true; changed && out.length > (closed ? 3 : 2); ) {
+      changed = false;
+      for (let i = closed ? 0 : 1; i < (closed ? out.length : out.length - 1) && out.length > (closed ? 3 : 2); i++) {
+        const a = out[(i - 1 + out.length) % out.length]!;
+        const b = out[(i + 1) % out.length]!;
+        if (off(out[i]!, a, b) <= COLLINEAR_TOL) {
+          out.splice(i, 1);
+          changed = true;
+          i--;
+        }
+      }
+    }
+    return out;
+  };
 
   // Kerne starr: Verschiebung des Schwerpunkts; im zweiten Schenkel zusätzlich die Drehung um Δ
   type Frame = { c0: PtM; m0: PtM; theta: number; lo: PtM; hi: PtM };
@@ -496,8 +527,12 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     // Eignung als Ausgleichsraum (Kosten = Fläche / Eignung): Aufenthaltsräume an der Fassade zuerst, dann innen; Diele und Flur
     // erst, wenn kein Aufenthaltsraum die Schräge aufnehmen kann (Nutzer 14.11.2026, Leipziger 1 B0: „keine schrägen Dielenwände“),
     // Nebenräume zuletzt. Im Schnitt ('cut') zählt die Summe: eine Diele von 11 m² (27,5) wiegt mehr als zwei Zimmer an der
-    // Fassade und ein WC (3,7 + 3,6 + 10,5).
-    const pref = (o: JObj): number => (o.core || !o.inJ ? 0 : HABIT.has(o.type) ? (o.fac ? 3 : 1.5) : o.type === 'DIELE' || o.type === 'FLUR' ? (opts?.solver === 'greedy' ? 1 : 0.4) : 0.2);
+    // Fassade und ein WC (3,7 + 3,6 + 10,5). Bad, Abstellraum und HWR bleiben rechteckig, solange es irgend anders geht (Eignung
+    // 0,02: ein Bad von 4,5 m² kostet 225 – mehr als jede Diele); Prüfung 15.11.2026: mit 0,2 wurde in der Eck-Matrix bei 84° und
+    // 92° das Bad statt der Diele bzw. eines Zimmers zum Trapez, wo die frühere Wahl es rechteckig hielt.
+    const SERVICE_RIGID = new Set(['BAD', 'ABSTELL', 'HWR']);
+    const pref = (o: JObj): number =>
+      o.core || !o.inJ ? 0 : HABIT.has(o.type) ? (o.fac ? 3 : 1.5) : o.type === 'DIELE' || o.type === 'FLUR' ? (opts?.solver === 'greedy' ? 1 : 0.4) : SERVICE_RIGID.has(o.type) && opts?.solver !== 'greedy' ? 0.02 : 0.2;
     const adj: [number, number][] = [];
     for (let i = 0; i < objs.length; i++) for (let j = i + 1; j < objs.length; j++) if ((objs[i]!.inJ || objs[j]!.inJ) && objDist(objs[i]!, objs[j]!) < ADJ) adj.push([i, j]);
     const opensMemo = new Map<string, boolean>();
@@ -730,7 +765,7 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     return out;
   };
   const walk: Walk = (v) => {
-    if (isPtList(v)) return densify(v, v.length > 2).map(map);
+    if (isPtList(v)) return dropCollinear(densify(v, v.length > 2).map(map), v.length > 2);
     if (Array.isArray(v)) return v.flatMap((x) => (isSegment(x) ? splitSegment(x) : [walk(x)]));
     if (isPt(v)) return map(v);
     if (v && typeof v === 'object' && Array.isArray((v as { units?: unknown }).units) && Array.isArray((v as { cores?: unknown }).cores) && !RIGID_OFF && opts?.rigid !== false) {
