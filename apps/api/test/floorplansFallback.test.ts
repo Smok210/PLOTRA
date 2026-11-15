@@ -166,3 +166,14 @@ describe('Hauptwindrichtung (UMW-W1)', () => {
     await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: b, windFromDeg: 400 }).expect(400);
   });
 });
+
+describe('Straßenlärm (UMW-L*)', () => {
+  it('streetNoise der Anfrage erreicht die Host-Einstellungen; unbekannte Stufen werden abgewiesen', async () => {
+    okKeys = new Set(['-']);
+    const b = { id: 's1', type: 'building', footprint: { type: 'polyline', width: 12 }, detailing: { type: 'detailed', blocks: [{ centerline: [{ x: 600, y: 0 }, { x: 630, y: 0 }] }] } };
+    const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: b, streetNoise: 'very_loud' }).expect(202);
+    expect(lastSettings['streetNoise']).toBe('very_loud');
+    for (let i = 0; i < 300 && ['queued', 'running'].includes((await request(app).get(`/api/compute/floor-plans/${r.body.id}`).set(h)).body.status); i++) await new Promise((res) => setTimeout(res, 10));
+    await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: b, streetNoise: 'ohrenbetäubend' }).expect(400);
+  });
+});

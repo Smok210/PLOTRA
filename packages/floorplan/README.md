@@ -82,7 +82,7 @@ Diagnose: `DIAG=1 [DIAG_ONLY=…] npx vitest run test/smoke/diag-winkel.test.ts`
   Host `GenInput.environment.facadeNoise`; die Stufe (ruhig/mäßig/laut/sehr laut nach Lärmpegelbereich) bestimmt die
   Kosten der Schlafräume, die Tags und den Freisitz. `ProjectSettings.windFromDeg` → `environment.windFromDeg` (UMW-W1).
   Lärmkarten-Werte kommen mit dem Gebäude: `detailing.blocks[i].sideNoise` (gleiche Form) übernimmt
-  `blocksOfBuilding` nach Prüfung der Felder; die API reicht `windFromDeg` aus `POST /api/compute/floor-plans` durch.
+  `blocksOfBuilding` nach Prüfung der Felder; die API reicht `windFromDeg` und `streetNoise` aus `POST /api/compute/floor-plans` durch.
 - UMW-L2: eine mäßige, laute oder sehr laute Seite gegenüber einer ruhigen wird Tagseite (lauteste zuerst); UMW-L4:
   mäßig zählt für die Kernseite wie laut. Bad abseits des Schachts zugunsten ruhiger Schlafräume (dropFlagged) nur in
   Schachtreichweite, nie mit eigenem Schacht.
@@ -91,7 +91,11 @@ Diagnose: `DIAG=1 [DIAG_ONLY=…] npx vitest run test/smoke/diag-winkel.test.ts`
 - UMW-L1 wirkt in der Zonen-Suche doppelt, wenn die Wohnung eine ruhige Fassade hat, in der Musterableitung einfach
   (die Handmuster legen Tag- und Nachtseite fest; doppelt verschlechterte sich Leipziger 1, B1 ohne Lärmgewinn).
   Liegen an der ruhigen Fassade nur Neben- oder Nassräume, meldet der Bericht einen Hinweis (info) ohne Score-Abzug.
-- Offen: die App (`apps/web`) liefert noch keine `sideNoise`- und `windFromDeg`-Werte; Host und API nehmen sie an.
+- Projekteinstellung Straßenlärm: `ProjectSettings.streetNoise` (Stufe ruhig/mäßig/laut/sehr laut) gilt für Längsseiten
+  mit Tag `street` ohne eigene `sideNoise`-Angabe. Die App (Karte „Detaillierte Grundrisse“) sendet `streetNoise` und
+  `windFromDeg` an `POST /api/compute/floor-plans`, nur wenn gesetzt (ohne Angabe bleibt der Cache-Schlüssel gleich).
+- UMW-L1/UMW-L3 werten im Bericht ab Stufe mäßig (dieselbe Schwelle wie die Tagseite nach UMW-L2).
+- Offen: Lärmkarten-Werte je Fassade (`sideNoise`) erfasst die App noch nicht; Host und API nehmen sie an.
 
 ## Leistung (10.11.2026)
 

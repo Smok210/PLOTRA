@@ -1348,5 +1348,22 @@
   "Zoom in to create project": "Zoomez pour créer un projet",
   "Zoom in to pick your site from cadastral parcels (optional).": "Zoomez pour choisir votre site parmi les parcelles cadastrales (facultatif).",
   "Zoom out": "Dézoomer",
-  "Zoom to cursor": "Zoomer vers le curseur"
+  "Zoom to cursor": "Zoomer vers le curseur",
+  "Street noise": "Bruit de la rue",
+  "Standard (street loud, courtyard quiet)": "Standard (rue bruyante, cour calme)",
+  "quiet street": "rue calme",
+  "moderate (noise level range III)": "modéré (zone de bruit III)",
+  "loud (noise level range IV)": "bruyant (zone de bruit IV)",
+  "very loud (noise level range V and above)": "très bruyant (zone de bruit V et plus)",
+  "Main wind direction": "Vent dominant",
+  "not specified": "non indiqué",
+  "from the north": "du nord",
+  "from the north-east": "du nord-est",
+  "from the east": "de l'est",
+  "from the south-east": "du sud-est",
+  "from the south": "du sud",
+  "from the south-west": "du sud-ouest",
+  "from the west": "de l'ouest",
+  "from the north-west": "du nord-ouest",
+  "Street noise acts on the street side of closed perimeter blocks: bedrooms go to the quiet side, living rooms may face the street. The wind direction keeps balconies out of the wind.": "Le bruit de la rue s'applique au côté rue des îlots fermés : les chambres vont du côté calme, les séjours peuvent donner sur la rue. La direction du vent protège les balcons du vent."
 }

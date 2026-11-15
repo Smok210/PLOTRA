@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blockToGenInput, blockToGenInputs, blocksOfBuilding, planToBuilding, splitObliqueCorners, toMix, type BlockGeometry } from './adapter';
+import type { FacadeTag } from '@/model';
 
 const block = (centerline: { x: number; y: number }[], extra: Partial<BlockGeometry> = {}): BlockGeometry => ({
   centerline,
@@ -188,6 +189,18 @@ describe('Regelwerk Umweltfaktoren: Lärm- und Windschnittstelle', () => {
       facadeNoise: [{ edgeIndex: 0, levelDbA: 72, source_de: 'Lärmkarte' }, { edgeIndex: 2, lpb: 'II' }, { edgeIndex: 3, class: 'moderate' }],
       windFromDeg: 240,
     });
+  });
+
+  it('streetNoise (Projekteinstellung der App) gilt für Seiten mit Tag street ohne eigene Lärmangabe', () => {
+    const tags = { right: ['street', 'noisy'] as FacadeTag[], left: ['court', 'quiet'] as FacadeTag[] };
+    const r = blockToGenInput(block([{ x: 0, y: 0 }, { x: 25, y: 0 }], { sideTags: tags }), { ...SN, streetNoise: 'very_loud' });
+    expect(r.ok && r.input.environment).toEqual({ facadeNoise: [{ edgeIndex: 0, class: 'very_loud', source_de: 'Projekteinstellung Straßenlärm' }] });
+    // eigene Lärmangabe der Seite (Lärmkarte) hat Vorrang
+    const k = blockToGenInput(block([{ x: 0, y: 0 }, { x: 25, y: 0 }], { sideTags: tags, sideNoise: { right: { levelDbA: 66 } } }), { ...SN, streetNoise: 'very_loud' });
+    expect(k.ok && k.input.environment).toEqual({ facadeNoise: [{ edgeIndex: 0, levelDbA: 66 }] });
+    // ohne Straßenseite (kein Blockrand) keine Wirkung
+    const o = blockToGenInput(block([{ x: 0, y: 0 }, { x: 25, y: 0 }]), { ...SN, streetNoise: 'loud' });
+    expect(o.ok && o.input.environment).toBeUndefined();
   });
 
   it('ohne Lärm- und Winddaten kein environment (Eingabe und Cache-Schlüssel wie vorher)', () => {

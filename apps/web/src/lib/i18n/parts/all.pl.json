@@ -1348,5 +1348,22 @@
   "Zoom in to create project": "Przybliż, aby utworzyć projekt",
   "Zoom in to pick your site from cadastral parcels (optional).": "Przybliż, aby wybrać teren spośród działek ewidencyjnych (opcjonalnie).",
   "Zoom out": "Oddal",
-  "Zoom to cursor": "Przybliżaj do kursora"
+  "Zoom to cursor": "Przybliżaj do kursora",
+  "Street noise": "Hałas uliczny",
+  "Standard (street loud, courtyard quiet)": "Standard (ulica głośna, podwórze ciche)",
+  "quiet street": "cicha ulica",
+  "moderate (noise level range III)": "umiarkowany (strefa hałasu III)",
+  "loud (noise level range IV)": "głośny (strefa hałasu IV)",
+  "very loud (noise level range V and above)": "bardzo głośny (strefa hałasu V i wyższa)",
+  "Main wind direction": "Dominujący kierunek wiatru",
+  "not specified": "nie podano",
+  "from the north": "z północy",
+  "from the north-east": "z północnego wschodu",
+  "from the east": "ze wschodu",
+  "from the south-east": "z południowego wschodu",
+  "from the south": "z południa",
+  "from the south-west": "z południowego zachodu",
+  "from the west": "z zachodu",
+  "from the north-west": "z północnego zachodu",
+  "Street noise acts on the street side of closed perimeter blocks: bedrooms go to the quiet side, living rooms may face the street. The wind direction keeps balconies out of the wind.": "Hałas uliczny działa na stronę ulicy w zamkniętej zabudowie obrzeżnej: sypialnie trafiają na cichą stronę, pokoje dzienne mogą wychodzić na ulicę. Kierunek wiatru chroni balkony przed wiatrem."
 }

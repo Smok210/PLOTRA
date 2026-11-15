@@ -3,16 +3,35 @@ import { fails, makeRuleInput, profileFor, run } from '../ruleInput.testkit';
 import { umwL1 } from './environment';
 import { SLEEPING } from './util';
 
-/** G1-Fixture (Nordfassade 'noisy'); `quietSouth` markiert die Südfassade ruhig, `db` setzt Pegel je Sektor. */
-function ri(opts: { quietSouth?: boolean; db?: Partial<Record<'N' | 'S', number>> } = {}) {
+/**
+ * G1-Fixture (Nordfassade 'noisy'); `quietSouth` markiert die Südfassade ruhig, `db` setzt Pegel je Sektor,
+ * `moderateNorth` ersetzt das Tag der Nordfassade durch die Lärmstufe „mäßig“ (Lärmangabe).
+ */
+function ri(opts: { quietSouth?: boolean; moderateNorth?: boolean; db?: Partial<Record<'N' | 'S', number>> } = {}) {
   const r = makeRuleInput('SN');
   r.plate.facades = r.plate.facades.map((f) => {
     const s = f.sector;
-    const tags = opts.quietSouth && s === 'S' ? [...new Set([...f.tags, 'quiet' as const])] : f.tags;
+    let tags = opts.quietSouth && s === 'S' ? [...new Set([...f.tags, 'quiet' as const])] : f.tags;
+    if (opts.moderateNorth && s === 'N') tags = tags.filter((t) => t !== 'noisy');
     const db = s === 'N' || s === 'S' ? opts.db?.[s] : undefined;
-    return { ...f, tags, ...(db !== undefined ? { noiseDbA: db } : {}) };
+    return { ...f, tags, ...(db !== undefined ? { noiseDbA: db } : {}), ...(opts.moderateNorth && s === 'N' ? { noise: 'moderate' as const } : {}) };
   });
   return r;
+}
+
+/** Schlafräume der ersten Wohnung an die Nordfassade, alle übrigen Räume mit Fassade an die Südfassade. */
+function sleepNorth(r: ReturnType<typeof ri>) {
+  const southId = r.plate.facades.find((f) => f.sector === 'S')!.id;
+  const north = r.plate.facades.find((f) => f.sector === 'N')!.id;
+  const u0 = r.floor.units[0]!;
+  r.floor = {
+    ...r.floor,
+    units: r.floor.units.map((u) => u !== u0 ? u : {
+      ...u,
+      rooms: u.rooms.map((x) => (x.facadeIds.length ? { ...x, facadeIds: SLEEPING.has(x.type) ? [north] : [southId] } : x)),
+    }),
+  };
+  return u0;
 }
 
 describe('UMW-L1 Schlafräume zur ruhigen Seite', () => {
@@ -53,6 +72,44 @@ describe('UMW-L1 Schlafräume zur ruhigen Seite', () => {
     const fs = fails(run('UMW-L1', r)).filter((f) => u0.rooms.some((x) => x.id === f.elementIds[0]));
     expect(fs.length).toBe(u0.rooms.filter((x) => SLEEPING.has(x.type) && x.facadeIds.length).length);
     expect(fs[0]!.message_de).toMatch(/ruhigen Seite tauschen/);
+  });
+});
+
+describe('UMW-L1/UMW-L3 mit Lärmstufe „mäßig“ (gleiche Schwelle wie die Tagseite nach UMW-L2)', () => {
+  it('mäßige Nordfassade gegenüber ruhiger Südfassade: Lärmregeln werten', () => {
+    expect(run('UMW-L1', ri({ quietSouth: true, moderateNorth: true })).length).toBeGreaterThan(0);
+    expect(run('UMW-L3', ri({ quietSouth: true, moderateNorth: true })).length).toBeGreaterThan(0);
+  });
+
+  it('mäßige Nordfassade ohne ruhige Fassade: kein Lärmunterschied, keine Bewertung', () => {
+    expect(run('UMW-L1', ri({ moderateNorth: true }))).toEqual([]);
+    expect(run('UMW-L3', ri({ moderateNorth: true }))).toEqual([]);
+  });
+
+  it('Schlafraum nur an der mäßigen Fassade, Wohnraum an der ruhigen: Verstoß mit Stufe „mäßig laut“', () => {
+    const r = ri({ quietSouth: true, moderateNorth: true });
+    const u0 = sleepNorth(r);
+    const fs = fails(run('UMW-L1', r)).filter((f) => u0.rooms.some((x) => x.id === f.elementIds[0]));
+    expect(fs.length).toBe(u0.rooms.filter((x) => SLEEPING.has(x.type) && x.facadeIds.length).length);
+    expect(fs[0]!.severity).toBe('warning');
+    expect(fs[0]!.message_de).toMatch(/mäßig lauten Fassade/);
+    expect(fs[0]!.measured).toBe('mäßig laut');
+  });
+
+  it('Balkon an der mäßigen Nordfassade, Wohnraum mit ruhiger Südfassade: Verstoß', () => {
+    const r = ri({ quietSouth: true, moderateNorth: true });
+    const ny = r.plate.facades.find((f) => f.sector === 'N')!.seg.a.y;
+    const u0 = r.floor.units[0]!;
+    r.floor = {
+      ...r.floor,
+      units: r.floor.units.map((u) => u !== u0 ? u : {
+        ...u,
+        freisitz: u.freisitz.map((fs) => ({ ...fs, rect: { x0: fs.rect.x0, y0: ny, x1: fs.rect.x1, y1: ny + 1600 }, axisRect: undefined, openSides: ['N'] })),
+      }),
+    };
+    const bad = fails(run('UMW-L3', r));
+    expect(bad.length).toBe(1);
+    expect(bad[0]!.message_de).toMatch(/Balkon an der mäßig lauten Fassade/);
   });
 });
 

@@ -1348,5 +1348,22 @@
   "Zoom in to create project": "Zoom in om een project aan te maken",
   "Zoom in to pick your site from cadastral parcels (optional).": "Zoom in om uw locatie te kiezen uit kadastrale percelen (optioneel).",
   "Zoom out": "Uitzoomen",
-  "Zoom to cursor": "Zoomen naar cursor"
+  "Zoom to cursor": "Zoomen naar cursor",
+  "Street noise": "Straatlawaai",
+  "Standard (street loud, courtyard quiet)": "Standaard (straat lawaaiig, binnenhof rustig)",
+  "quiet street": "rustige straat",
+  "moderate (noise level range III)": "matig (geluidsniveauzone III)",
+  "loud (noise level range IV)": "lawaaiig (geluidsniveauzone IV)",
+  "very loud (noise level range V and above)": "zeer lawaaiig (geluidsniveauzone V en hoger)",
+  "Main wind direction": "Overheersende windrichting",
+  "not specified": "niet opgegeven",
+  "from the north": "uit het noorden",
+  "from the north-east": "uit het noordoosten",
+  "from the east": "uit het oosten",
+  "from the south-east": "uit het zuidoosten",
+  "from the south": "uit het zuiden",
+  "from the south-west": "uit het zuidwesten",
+  "from the west": "uit het westen",
+  "from the north-west": "uit het noordwesten",
+  "Street noise acts on the street side of closed perimeter blocks: bedrooms go to the quiet side, living rooms may face the street. The wind direction keeps balconies out of the wind.": "Straatlawaai werkt op de straatzijde van gesloten bouwblokken: slaapkamers gaan naar de rustige zijde, woonkamers mogen aan de straat liggen. De windrichting houdt balkons uit de wind."
 }

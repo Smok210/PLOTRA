@@ -288,6 +288,8 @@ function measureCorner(c, bIndex, raw, geom, blockIndex, depthM, shape, settings
   if (g.quietRetry && !parts.some((q) => q.shipped > 0)) {
     const rq = measureCorner(c, bIndex, raw, geom, blockIndex, depthM, shape, { ...settings, skewNoise: false });
     rq.quietUsed = true;
+    // warum der Versuch mit Lärmseite nichts lieferte (Hinweis bzw. Ablehnungen des ersten Teilstücks)
+    rq.noiseAttempt = parts.map((q) => q.notice ?? q.rejections?.[0] ?? q.error ?? `${q.variants ?? 0} Varianten, ${q.shipped ?? 0} ausgeliefert`).join(' | ').slice(0, 300);
     return rq;
   }
   // wie der Server: ohne Grundriss die Ersatzteilung der Engine (Teilung.alt) rechnen
@@ -361,6 +363,12 @@ function summarize(records) {
     'kein Plan ausgeliefert': corners.filter((r) => !r.hasPlan).length,
     'keine konforme Variante': corners.filter((r) => !r.conform).length,
   };
+  // Regelwerk Umweltfaktoren: schiefe Ecken, die erst im Rückfall ohne Lärmangaben (skewNoise: false) einen Grundriss
+  // bekamen, mit dem Grund aus dem Versuch mit Lärmseite (rec.noiseAttempt)
+  const skewed = corners.filter((r) => r.adapter?.skewed);
+  const retry = corners.filter((r) => r.quietUsed);
+  console.log(`Lärmseite in schiefen Ecken: Rückfall ohne Lärmangaben in ${retry.length}/${skewed.length} schiefen Abschnitten${retry.length ? ':' : ''}`);
+  for (const r of retry) console.log(`    ${r.id}: ${r.hasPlan ? 'Rückfall mit Plan' : 'auch im Rückfall ohne Plan'} – ${r.noiseAttempt ?? '?'}`);
   console.log('Kriterien einzeln (unabhängig gezählt): ' + Object.entries(crit).map(([k, v]) => `${k} ${v}`).join(' | '));
   const bAngle = new Map();
   for (const r of corners) {

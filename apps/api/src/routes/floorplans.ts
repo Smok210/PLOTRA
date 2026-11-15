@@ -44,6 +44,8 @@ export function floorplanRouter(ctx: Ctx): Router {
         effort: z.enum(['fast', 'normal']).default('normal'),
         /** Hauptwindrichtung (Herkunft, Grad ab Nord) für die Freisitzlage, Regel UMW-W1 */
         windFromDeg: z.number().min(0).max(360).optional(),
+        /** Lärmstufe der Straßenseite im geschlossenen Blockrand (Regeln UMW-L*); ohne Angabe laut wie bisher */
+        streetNoise: z.enum(['quiet', 'moderate', 'loud', 'very_loud']).optional(),
       }),
       req.body,
     );
@@ -80,7 +82,7 @@ export function floorplanRouter(ctx: Ctx): Router {
       projectId: body.projectId,
       building: body.building,
       ...(body.blockIndex !== undefined ? { blockIndex: body.blockIndex } : {}),
-      project: { state: body.state, ...(body.mix ? { mix: body.mix } : {}), effort: body.effort, ...(body.windFromDeg !== undefined ? { windFromDeg: body.windFromDeg } : {}) },
+      project: { state: body.state, ...(body.mix ? { mix: body.mix } : {}), effort: body.effort, ...(body.windFromDeg !== undefined ? { windFromDeg: body.windFromDeg } : {}), ...(body.streetNoise ? { streetNoise: body.streetNoise } : {}) },
     });
     if (!job.blocks.length) throw new HttpError(400, 'The building has no detailed blocks.');
     res.status(202).json(svc.view(job));

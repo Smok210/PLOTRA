@@ -42,5 +42,22 @@
   "Preview: only the unit outlines of the massing. Calculate detailed floor plans in the panel on the left.": "Vorschau: nur die Wohnungsumrisse aus dem Baukörper. Detaillierte Grundrisse berechnen Sie im Bereich links.",
   "Interim result while calculating: the best variant found so far. Final variants follow when the calculation is done.": "Zwischenstand während der Berechnung: die bisher beste Grundrissvariante. Die endgültigen Grundrissvarianten folgen, wenn die Berechnung fertig ist.",
   "running": "Laufzeit",
-  "best so far": "bisher am besten"
+  "best so far": "bisher am besten",
+  "Street noise": "Straßenlärm",
+  "Standard (street loud, courtyard quiet)": "Standard (Straße laut, Hof ruhig)",
+  "quiet street": "ruhige Straße",
+  "moderate (noise level range III)": "mäßig (Lärmpegelbereich III)",
+  "loud (noise level range IV)": "laut (Lärmpegelbereich IV)",
+  "very loud (noise level range V and above)": "sehr laut (Lärmpegelbereich V und höher)",
+  "Main wind direction": "Hauptwindrichtung",
+  "not specified": "keine Angabe",
+  "from the north": "aus Norden",
+  "from the north-east": "aus Nordosten",
+  "from the east": "aus Osten",
+  "from the south-east": "aus Südosten",
+  "from the south": "aus Süden",
+  "from the south-west": "aus Südwesten",
+  "from the west": "aus Westen",
+  "from the north-west": "aus Nordwesten",
+  "Street noise acts on the street side of closed perimeter blocks: bedrooms go to the quiet side, living rooms may face the street. The wind direction keeps balconies out of the wind.": "Straßenlärm wirkt auf die Straßenseite im geschlossenen Blockrand: Schlafräume gehen zur ruhigen Seite, Wohnräume dürfen zur Straße. Die Windrichtung hält Balkone aus dem Wind."
 }

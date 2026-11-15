@@ -1348,5 +1348,22 @@
   "Zoom in to create project": "Ingrandisci per creare un progetto",
   "Zoom in to pick your site from cadastral parcels (optional).": "Ingrandisci per scegliere il lotto dalle particelle catastali (facoltativo).",
   "Zoom out": "Riduci",
-  "Zoom to cursor": "Zoom sul cursore"
+  "Zoom to cursor": "Zoom sul cursore",
+  "Street noise": "Rumore stradale",
+  "Standard (street loud, courtyard quiet)": "Standard (strada rumorosa, corte tranquilla)",
+  "quiet street": "strada tranquilla",
+  "moderate (noise level range III)": "moderato (fascia di rumore III)",
+  "loud (noise level range IV)": "rumoroso (fascia di rumore IV)",
+  "very loud (noise level range V and above)": "molto rumoroso (fascia di rumore V e oltre)",
+  "Main wind direction": "Vento dominante",
+  "not specified": "non indicato",
+  "from the north": "da nord",
+  "from the north-east": "da nord-est",
+  "from the east": "da est",
+  "from the south-east": "da sud-est",
+  "from the south": "da sud",
+  "from the south-west": "da sud-ovest",
+  "from the west": "da ovest",
+  "from the north-west": "da nord-ovest",
+  "Street noise acts on the street side of closed perimeter blocks: bedrooms go to the quiet side, living rooms may face the street. The wind direction keeps balconies out of the wind.": "Il rumore stradale agisce sul lato strada degli isolati chiusi: le camere vanno sul lato tranquillo, i soggiorni possono affacciarsi sulla strada. La direzione del vento tiene i balconi al riparo dal vento."
 }

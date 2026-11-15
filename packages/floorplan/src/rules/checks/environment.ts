@@ -1,10 +1,11 @@
 /**
  * Regelwerk Umweltfaktoren (rules/environment.ts): Prüfungen im Regelbericht. Die Lärmregeln werten nur, wenn das
- * Geschoss eine laute UND eine ruhige Fassade hat (Lärmdaten oder Blockrand-Tags) – ohne Lärmunterschied gibt es keine
+ * Geschoss eine lärmbelastete (mäßig, laut, sehr laut – wie die Tagseite nach UMW-L2) UND eine ruhige Fassade hat
+ * (Lärmdaten oder Blockrand-Tags) – ohne Lärmunterschied gibt es keine
  * lärmabgewandte Seite und damit nichts zu bewerten. UMW-L5 nur für Fassaden mit Pegelangabe.
  */
 import type { FacadeEdge, NoiseClass, Rect, Room, RuleInput } from '@/model';
-import { NOISE_RANK, isLoud, lpbOfDbA, noiseClassOf, requiredRwGes } from '../environment';
+import { NOISE_RANK, isNoisy, lpbOfDbA, noiseClassOf, requiredRwGes } from '../environment';
 import type { CheckFn, RuleOutcome } from './types';
 import { KITCHEN, SLEEPING, isHabitable, roomCount, roomHasType, sortedRooms, sortedUnits } from './util';
 
@@ -12,7 +13,7 @@ const NOISE_DE: Readonly<Record<NoiseClass, string>> = { quiet: 'ruhig', moderat
 
 interface NoiseView { cls: (id: string) => NoiseClass | null; usable: (id: string) => boolean }
 
-/** Lärmsicht des Geschosses, null ohne Lärmunterschied (keine laute oder keine ruhige Fassade). */
+/** Lärmsicht des Geschosses, null ohne Lärmunterschied (keine lärmbelastete oder keine ruhige Fassade). */
 function noiseView(ri: RuleInput): NoiseView | null {
   const byId = new Map<string, FacadeEdge>(ri.plate.facades.map((f) => [f.id, f]));
   const cls = (id: string): NoiseClass | null => {
@@ -24,14 +25,14 @@ function noiseView(ri: RuleInput): NoiseView | null {
     return !!f && !f.tags.includes('noWindows') && !f.tags.includes('gallery');
   };
   const cs = ri.plate.facades.filter((f) => usable(f.id)).map((f) => cls(f.id));
-  if (!cs.some(isLoud) || !cs.includes('quiet')) return null;
+  if (!cs.some(isNoisy) || !cs.includes('quiet')) return null;
   return { cls, usable };
 }
 
 const roomFacades = (r: Room, v: NoiseView): string[] => r.facadeIds.filter(v.usable);
 
 /**
- * UMW-L1: Schlafraum nur an lauter Fassade, während die ruhige Fassade derselben Wohnung anders belegt ist.
+ * UMW-L1: Schlafraum nur an lärmbelasteter Fassade (mäßig, laut, sehr laut), während die ruhige Fassade derselben Wohnung anders belegt ist.
  * Abweichung (Warnung), wenn dort ein Wohn- oder Kochraum liegt – ein direkter Tausch ist möglich. Liegen dort nur
  * Neben- oder Nassräume (Bad, WC, HWR, Abstell, Diele, Flur), folgt die Lage Schacht und Erschließung: Hinweis ohne
  * Score-Abzug (Prüfung 15.11.2026: in Leipziger 1, Mittelblöcke, war „Schlafraum zur ruhigen Seite tauschen“ neben dem Bad
@@ -53,7 +54,7 @@ export const umwL1: CheckFn = (ri) => {
       const ids = roomFacades(r, v);
       if (!ids.length) continue;
       const loudest = ids.map(v.cls).reduce<NoiseClass | null>((m, c) => (c && (m === null || NOISE_RANK[c] > NOISE_RANK[m]) ? c : m), null);
-      const onlyLoud = ids.every((id) => isLoud(v.cls(id)));
+      const onlyLoud = ids.every((id) => isNoisy(v.cls(id)));
       if (!onlyLoud) {
         if (hasQuiet) out.push({ status: 'pass', message_de: `${r.label_de}: an der ruhigen Seite.`, elementIds: [r.id], idSuffix: r.id });
         continue;
@@ -103,7 +104,7 @@ function freisitzFacade(rect: Rect, facades: readonly FacadeEdge[]): FacadeEdge 
   return best?.f ?? null;
 }
 
-/** UMW-L3: Freisitz an lauter Fassade, obwohl der Wohnraum eine ruhigere Fassade hat. */
+/** UMW-L3: Freisitz an lärmbelasteter Fassade, obwohl der Wohnraum eine ruhigere Fassade hat. */
 export const umwL3: CheckFn = (ri) => {
   const v = noiseView(ri);
   if (!v) return [];
@@ -117,10 +118,10 @@ export const umwL3: CheckFn = (ri) => {
     const room = u.rooms.find((r) => r.id === fs.attachedRoomId);
     const better = room ? roomFacades(room, v).filter((id) => id !== f.id && c !== null && (v.cls(id) === 'quiet' || (v.cls(id) !== null && NOISE_RANK[v.cls(id)!] < NOISE_RANK[c]))) : [];
     const name = fs.kind === 'balcony' ? 'Balkon' : 'Loggia';
-    if (isLoud(c) && better.length) {
+    if (isNoisy(c) && better.length) {
       out.push({ status: 'fail', message_de: `${name} an der ${NOISE_DE[c!]}en Fassade, der ${room?.label_de ?? 'Wohnraum'} hat eine ruhigere Fassade.`, elementIds: [fs.id, ...(room ? [room.id] : [])], measured: NOISE_DE[c!], required: 'ruhig', idSuffix: u.id });
     } else if (c !== null) {
-      out.push({ status: 'pass', message_de: `${name} an der ${NOISE_DE[c]}en Fassade${isLoud(c) ? ' (keine ruhigere Fassade am Wohnraum)' : ''}.`, elementIds: [fs.id], measured: NOISE_DE[c], idSuffix: u.id });
+      out.push({ status: 'pass', message_de: `${name} an der ${NOISE_DE[c]}en Fassade${isNoisy(c) ? ' (keine ruhigere Fassade am Wohnraum)' : ''}.`, elementIds: [fs.id], measured: NOISE_DE[c], idSuffix: u.id });
     }
   }
   return out;

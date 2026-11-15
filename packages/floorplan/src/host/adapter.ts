@@ -7,7 +7,7 @@
  * `BlockFrame` bildet Generator-Koordinaten (Plan, mm) zurück auf gebäudelokale Meter ab.
  */
 import { rectifyBends, rectifyTeilung, skewRoomMinScale, type SkewBend } from './skew';
-import type { FacadeNoiseInput, FacadeNoiseLevel, FacadeTag, FacadeTagInput, FundingId, GenInput, MixTarget, Polygon, StateId, UnitTypeKey, Vec2 } from '@/model';
+import type { FacadeNoiseInput, FacadeNoiseLevel, FacadeTag, NoiseClass, FacadeTagInput, FundingId, GenInput, MixTarget, Polygon, StateId, UnitTypeKey, Vec2 } from '@/model';
 import { AXIS_GRID_MM, GRID_MM, MODEL_SCHEMA_VERSION } from '@/model';
 import { splitTeilung, teilungToAnchored, type Teilung } from './teilung';
 
@@ -84,6 +84,11 @@ export interface ProjectSettings {
   skewNoise?: boolean;
   /** Hauptwindrichtung (Herkunft, Grad ab Nord im Uhrzeigersinn) für die Freisitzlage (UMW-W1); ohne: keine Windregel */
   windFromDeg?: number;
+  /**
+   * Lärmstufe der Straßenseite (Projekteinstellung der App, UMW-L*): gilt für jede Seite mit Tag 'street' (geschlossener
+   * Blockrand, ringSideTags), die keine eigene Lärmangabe (sideNoise) hat. Ohne Angabe gilt das Tag (laut).
+   */
+  streetNoise?: NoiseClass;
 }
 
 /** Rückabbildung Generator-Plan (mm) → gebäudelokale Meter. */
@@ -256,9 +261,13 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
   const pushNoise = (edgeIndex: number, n: FacadeNoiseLevel | undefined) => {
     if (n && (n.levelDbA !== undefined || n.lpb !== undefined || n.class !== undefined)) facadeNoise.push({ edgeIndex, ...n });
   };
-  for (let i = 0; i < m; i++) pushNoise(i, block.sideNoise?.right);
+  // Projekteinstellung Straßenlärm: Längsseiten mit Tag 'street' ohne eigene Lärmangabe
+  const street = project.streetNoise && NOISE_CLASSES.has(project.streetNoise) ? { class: project.streetNoise, source_de: 'Projekteinstellung Straßenlärm' } : undefined;
+  const sideNoise = (side: 'right' | 'left'): FacadeNoiseLevel | undefined =>
+    block.sideNoise?.[side] ?? (street && block.sideTags?.[side]?.includes('street') ? street : undefined);
+  for (let i = 0; i < m; i++) pushNoise(i, sideNoise('right'));
   if (!block.partyEnds?.end) pushNoise(m, block.sideNoise?.end);
-  for (let i = m + 1; i <= 2 * m; i++) pushNoise(i, block.sideNoise?.left);
+  for (let i = m + 1; i <= 2 * m; i++) pushNoise(i, sideNoise('left'));
   if (!block.partyEnds?.start) pushNoise(2 * m + 1, block.sideNoise?.start);
   const wind = project.windFromDeg;
   // Windrichtung ist weltbezogen: der Generator rechnet Azimute mit northDeg, die Angabe gilt unverändert

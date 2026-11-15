@@ -1,6 +1,6 @@
 // Detaillierte Grundrisse je Gebäude (Pro): Auftrag an den Server, Fortschritt per Socket, Variantenwahl je Block.
 // Der Generator läuft ausschließlich auf dem Server; hier liegen nur Ergebnisse (FpPlan) und die Auswahl.
-import { floorPlanApi } from '../api/endpoints';
+import { floorPlanApi, type StreetNoise } from '../api/endpoints';
 import { ApiError } from '../api/http';
 import { on } from '../socket';
 import { notify, openUpgrade, storage } from '../stores/ui';
@@ -9,6 +9,21 @@ import type { BuildingObject } from '../types';
 import type { FpJob, FpPlan, FpVariant } from './floorPlanDto';
 
 export type LegalState = 'SN' | 'BY';
+/** Straßenlärm im geschlossenen Blockrand: 'auto' = Standard des Generators (Straßenseite laut, Hof ruhig) */
+export type StreetNoiseSetting = 'auto' | StreetNoise;
+/** Hauptwindrichtung (Herkunft, Grad ab Nord) oder null = keine Windregel */
+export type WindSetting = number | null;
+
+const STREET_NOISE: readonly StreetNoiseSetting[] = ['auto', 'quiet', 'moderate', 'loud', 'very_loud'];
+const WIND_DIRS: readonly number[] = [0, 45, 90, 135, 180, 225, 270, 315];
+
+/** Umweltangaben der Anfrage (nur gesetzte Werte, damit Cache-Schlüssel ohne Angaben unverändert bleiben) */
+export function environmentBody(streetNoise: StreetNoiseSetting, windFromDeg: WindSetting): { streetNoise?: StreetNoise; windFromDeg?: number } {
+  return {
+    ...(streetNoise !== 'auto' ? { streetNoise } : {}),
+    ...(windFromDeg !== null ? { windFromDeg } : {})
+  };
+}
 
 interface Entry {
   job: FpJob | null;
@@ -31,14 +46,34 @@ export function buildingSignature(b: BuildingObject): string {
   });
 }
 
+function validStreetNoise(v: unknown): StreetNoiseSetting {
+  return STREET_NOISE.includes(v as StreetNoiseSetting) ? (v as StreetNoiseSetting) : 'auto';
+}
+
+function validWind(v: unknown): WindSetting {
+  return typeof v === 'number' && WIND_DIRS.includes(v) ? v : null;
+}
+
 class DetailedPlans {
   entries = $state<Record<string, Entry>>({});
   legalState = $state<LegalState>(storage.get<LegalState>('fpLegalState', 'SN'));
+  streetNoise = $state<StreetNoiseSetting>(validStreetNoise(storage.get<unknown>('fpStreetNoise', 'auto')));
+  windFromDeg = $state<WindSetting>(validWind(storage.get<unknown>('fpWindFromDeg', null)));
   private wired = false;
 
   setLegalState(s: LegalState) {
     this.legalState = s;
     storage.set('fpLegalState', s);
+  }
+
+  setStreetNoise(s: StreetNoiseSetting) {
+    this.streetNoise = validStreetNoise(s);
+    storage.set('fpStreetNoise', this.streetNoise);
+  }
+
+  setWindFromDeg(d: WindSetting) {
+    this.windFromDeg = validWind(d);
+    storage.set('fpWindFromDeg', this.windFromDeg);
   }
 
   entry(buildingId: string): Entry | undefined {
@@ -92,7 +127,14 @@ class DetailedPlans {
     const mix = Object.fromEntries((b.targets?.targetUnitDistribution?.targetDistribution ?? []).filter((d) => d.percentage > 0).map((d) => [d.name, d.percentage]));
     this.entries[b.id] = { job: null, signature, choice: {}, error: null };
     try {
-      const job = await floorPlanApi.create({ projectId, building: $state.snapshot(b), state: this.legalState, effort, ...(Object.keys(mix).length ? { mix } : {}) });
+      const job = await floorPlanApi.create({
+        projectId,
+        building: $state.snapshot(b),
+        state: this.legalState,
+        effort,
+        ...(Object.keys(mix).length ? { mix } : {}),
+        ...environmentBody(this.streetNoise, this.windFromDeg)
+      });
       this.entries[b.id] = { ...this.entries[b.id]!, job };
       this.poll(job.id);
     } catch (err) {

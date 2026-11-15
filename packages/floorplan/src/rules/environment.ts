@@ -36,7 +36,7 @@ export const ENVIRONMENT_RULES: readonly EnvironmentRule[] = Object.freeze([
   {
     id: 'UMW-L1', thema: 'Lärm',
     title_de: 'Schlafräume zur ruhigen Seite',
-    regel_de: 'Schlafen und Zimmer (Kinderzimmer) liegen an der lärmabgewandten Fassade, wenn die Wohnung eine ruhige Fassade hat. Ein Schlafraum nur an der lauten Fassade, während an der ruhigen Fassade ein Wohn- oder Kochraum liegt, ist eine Abweichung (direkter Tausch möglich); liegen dort nur Neben- oder Nassräume, ist es ein Hinweis.',
+    regel_de: 'Schlafen und Zimmer (Kinderzimmer) liegen an der lärmabgewandten Fassade, wenn die Wohnung eine ruhige Fassade hat. Ein Schlafraum nur an lärmbelasteten Fassaden (mäßig, laut oder sehr laut – dieselbe Schwelle wie die Tagseite nach UMW-L2), während an der ruhigen Fassade ein Wohn- oder Kochraum liegt, ist eine Abweichung (direkter Tausch möglich); liegen dort nur Neben- oder Nassräume, ist es ein Hinweis.',
     begruendung_de: 'Nachtschlaf ist die lärmempfindlichste Nutzung; der passive Schallschutz der Außenbauteile wirkt nur bei geschlossenem Fenster. Eine lärmabgewandte Seite erlaubt Lüften bei offenem Fenster.',
     quellen: ['DIN 4109-1:2018-01, 7.1 (Gl. 6, Tab. 7)', 'DIN 4109-2:2018-01, 4.4.5 (Nachtschlaf: Nachtpegel + 3 dB(A) + 10 dB)', 'TA Lärm 6.1 (Nachtwerte 15 dB(A) unter den Tagwerten)', 'Nutzer 14.11.2026 (Blockrand: Schlafräume an den straßenabgewandten Seiten)'],
     wirkung_de: 'gen/unit/noise.ts noiseCost: Kosten je Schlafraum an lauter Fassade, Stärke je Lärmstufe, in der Zonen-Suche (zones.ts) doppelt bei ruhiger Fassade in der Wohnung, in der Musterableitung (engine/roomCost.ts) einfach – die Handmuster legen Tag- und Nachtseite fest, die Verdopplung verschob dort nur die Rangfolge der Spiegelvarianten (Leipziger 1, B1: schlechterer Grundriss bei gleicher Lärmlage); engine/design.ts dropFlagged: ein Grundriss mit Bad abseits des Schachts bleibt vor D5 „Bad am Schacht“, wenn er mindestens 1,0 Schlafraumlärm spart und das Bad in Schachtreichweite liegt (kein eigener Schacht); Bericht checks/environment.ts, Score-Abzug Gruppe Licht/Ruhe (score.ts DESIGN_PENALTY). Liegen an der ruhigen Fassade nur Neben- oder Nassräume (Bad, WC, HWR, Abstell, Diele, Flur), meldet der Bericht nur einen Hinweis ohne Score-Abzug: die Lage folgt Schacht und Erschließung (z. B. Leipziger 1, Mittelblöcke, Wohnung hinter dem Podest: auch mit 20-facher Lärmgewichtung findet die Zonen-Suche keinen Grundriss mit beiden Schlafräumen am Hof).',
@@ -54,7 +54,7 @@ export const ENVIRONMENT_RULES: readonly EnvironmentRule[] = Object.freeze([
   {
     id: 'UMW-L3', thema: 'Lärm',
     title_de: 'Freisitz nicht an der lauten Fassade',
-    regel_de: 'Balkon/Loggia liegen bevorzugt an der ruhigen Fassade; an einer lauten Fassade nur, wenn die Wohnung keine ruhigere Fassade am Wohnraum hat.',
+    regel_de: 'Balkon/Loggia liegen bevorzugt an der ruhigen Fassade; an einer lärmbelasteten Fassade (ab mäßig) nur, wenn die Wohnung keine ruhigere Fassade am Wohnraum hat.',
     begruendung_de: 'Der Freisitz ist ungeschützter Außenraum; Lärmschutz wirkt dort nicht.',
     quellen: ['DIN 18005 Beiblatt 1 (Orientierungswerte für Außenwohnbereiche)', 'Raumpilot Wohnen (Freisitz: Ruhe, Besonnung)'],
     wirkung_de: 'gen/detail/freisitz.ts contactValue: Faktor je Lärmstufe (laut × 0,5, sehr laut × 0,25); Bericht checks/environment.ts.',
@@ -197,9 +197,13 @@ export function noiseCost(type: RoomType, cls: NoiseClass | null, quietSide: boo
   return base * NOISE_STRENGTH[cls] * (quietSide ? QUIET_SIDE_FACTOR : 1);
 }
 
-/** Lärmklassen, ab denen eine Fassade für die Schlafraumregel als laut gilt (UMW-L1, UMW-L3). */
-export function isLoud(c: NoiseClass | null): boolean {
-  return c === 'loud' || c === 'very_loud';
+/**
+ * Lärmbelastete Fassade (mäßig, laut, sehr laut) für die Berichtsprüfungen UMW-L1/UMW-L3 – dieselbe Schwelle wie die
+ * Tagseite nach UMW-L2 (context.ts: Stufe > ruhig). Prüfung 15.11.2026: vorher zählte „mäßig“ im Bericht nicht, obwohl
+ * eine mäßige Fassade gegenüber einer ruhigen schon Tagseite wird.
+ */
+export function isNoisy(c: NoiseClass | null): boolean {
+  return c !== null && NOISE_RANK[c] > NOISE_RANK.quiet;
 }
 
 /** UMW-L3: Faktor auf den Wert einer Freisitz-Fassade je Lärmstufe. */

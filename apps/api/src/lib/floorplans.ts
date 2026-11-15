@@ -138,8 +138,11 @@ export interface JobRequest {
   projectId: string;
   building: Record<string, unknown> & { id?: string };
   blockIndex?: number;
-  /** windFromDeg: Hauptwindrichtung (UMW-W1); Lärmwerte je Fassade kommen mit dem Gebäude (Block.sideNoise, siehe blocksOfBuilding) */
-  project: { state: 'SN' | 'BY'; mix?: Record<string, number>; effort?: 'fast' | 'normal'; windFromDeg?: number };
+  /**
+   * windFromDeg: Hauptwindrichtung (UMW-W1); streetNoise: Lärmstufe der Straßenseite im geschlossenen Blockrand (UMW-L*,
+   * Projekteinstellung der App); Lärmwerte je Fassade kommen mit dem Gebäude (Block.sideNoise, siehe blocksOfBuilding)
+   */
+  project: { state: 'SN' | 'BY'; mix?: Record<string, number>; effort?: 'fast' | 'normal'; windFromDeg?: number; streetNoise?: 'quiet' | 'moderate' | 'loud' | 'very_loud' };
 }
 
 export interface FloorplanServiceDeps {
@@ -184,6 +187,7 @@ export class FloorplanService {
     const settings = {
       state: req.project.state, mix: req.project.mix, effort: req.project.effort ?? 'normal', nVariants: 10, safetyMs: this.ctx.cfg.floorplanSafetyMs,
       ...(req.project.windFromDeg !== undefined ? { windFromDeg: req.project.windFromDeg } : {}),
+      ...(req.project.streetNoise ? { streetNoise: req.project.streetNoise } : {}),
     };
     const blocks: BlockJob[] = picked.map(([blockIndex, g]) => {
       const b: BlockJob = { blockIndex, status: 'pending', parts: [], geom: g, settings };
