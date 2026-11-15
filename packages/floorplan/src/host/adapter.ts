@@ -20,6 +20,11 @@ export interface BlockGeometry {
   centerline: PtM[];
   /** Gebäudetiefe in m (Footprint.width) */
   width: number;
+  /**
+   * Tiefe je Segment der Mittellinie (Block.widths, Tiefe je Schenkel, Nutzer 14.11.2026); fehlt = `width` überall. An Knicken
+   * zwischen verschieden tiefen Schenkeln schneiden sich die Versatzlinien (Gehrung) – kein Versatz in der Fassade.
+   */
+  widths?: number[];
   numberOfFloors: number;
   /** m */
   firstFloorHeight: number;
@@ -89,6 +94,13 @@ export interface ProjectSettings {
    * Blockrand, ringSideTags), die keine eigene Lärmangabe (sideNoise) hat. Ohne Angabe gilt das Tag (laut).
    */
   streetNoise?: NoiseClass;
+  /**
+   * Reserve auf die Mindestmaße der Räume in einem spitzen schiefen Eckgelenk (skewRoomMinScale); Standard: an. Rückfall des Servers,
+   * wenn die Ecke mit Reserve keinen Grundriss bekommt: die Reserve gilt für alle Wohnungen des Abschnitts, auch für die außerhalb des
+   * Gelenks, deren Räume beim Zurückdrehen nicht schrumpfen (Leipziger 1 mit 13/12 m, 84°-Ecke: 2-Zi-Feld 9,53 × 5,78 m am Ende des
+   * ersten Schenkels nur ohne Reserve planbar). Die Regelprüfung nach dem Zurückdrehen (skewAcceptor) bleibt in beiden Fällen.
+   */
+  skewReserve?: boolean;
 }
 
 /** Rückabbildung Generator-Plan (mm) → gebäudelokale Meter. */
@@ -153,19 +165,51 @@ export function toMix(mix: Record<string, number> | undefined): MixTarget[] {
 
 /** Entfernt doppelte und kollineare Mittellinienpunkte. */
 function simplify(cl: PtM[]): PtM[] {
+  return simplifyW(cl).pts;
+}
+
+/** Tiefe je Segment eines Blocks (Länge = Segmente der Mittellinie) */
+export function blockDepths(block: Pick<BlockGeometry, 'centerline' | 'width' | 'widths'>): number[] {
+  const n = Math.max(0, block.centerline.length - 1);
+  return Array.from({ length: n }, (_, i) => {
+    const v = block.widths?.[i];
+    return typeof v === 'number' && v > 0 ? v : block.width;
+  });
+}
+
+/** Wie simplify, führt die Tiefe je Segment mit (ein kollinearer Punkt zwischen verschieden tiefen Segmenten bleibt) */
+function simplifyW(cl: PtM[], wsIn?: number[]): { pts: PtM[]; ws: number[] } {
   const pts: PtM[] = [];
-  for (const p of cl) if (!pts.length || len(sub(p, pts[pts.length - 1]!)) > 1e-3) pts.push(p);
+  const ws0: number[] = [];
+  cl.forEach((p, i) => {
+    if (!pts.length || len(sub(p, pts[pts.length - 1]!)) > 1e-3) {
+      if (pts.length) ws0.push(wsIn?.[i - 1] ?? 0);
+      pts.push(p);
+    }
+  });
   const out: PtM[] = [];
+  const ws: number[] = [];
   for (let i = 0; i < pts.length; i++) {
     const p = pts[i]!;
     if (i > 0 && i < pts.length - 1) {
       const d0 = unit(sub(p, pts[i - 1]!));
       const d1 = unit(sub(pts[i + 1]!, p));
-      if (Math.abs(d0.x * d1.y - d0.y * d1.x) < 1e-3 && dot(d0, d1) > 0) continue;
+      if (Math.abs(d0.x * d1.y - d0.y * d1.x) < 1e-3 && dot(d0, d1) > 0 && Math.abs((ws0[i - 1] ?? 0) - (ws0[i] ?? 0)) < 1e-6) continue;
     }
+    if (out.length) ws.push(ws0[i - 1] ?? 0);
     out.push(p);
   }
-  return out;
+  return { pts: out, ws };
+}
+
+/**
+ * Gehrungspunkt am Knick zwischen einem Segment mit Normale nIn/Abstand hIn und einem mit nOut/hOut: Punkt m (relativ zum
+ * Mittellinienpunkt) mit m·nIn = hIn und m·nOut = hOut. Bei gleichem Abstand ist das (nIn + nOut)·h / (1 + nIn·nOut).
+ */
+function miterOffset(nIn: PtM, nOut: PtM, hIn: number, hOut: number): PtM {
+  const det = nIn.x * nOut.y - nIn.y * nOut.x;
+  if (Math.abs(det) < 1e-9) return { x: nIn.x * hIn, y: nIn.y * hIn };
+  return { x: (hIn * nOut.y - hOut * nIn.y) / det, y: (nIn.x * hOut - nOut.x * hIn) / det };
 }
 
 /**
@@ -173,9 +217,9 @@ function simplify(cl: PtM[]): PtM[] {
  * schräger Umriss übergeben und vom Generator angenähert (`approximated`); spitzere/flachere liefern `ok: false`.
  */
 export function blockToGenInput(block: BlockGeometry, project: ProjectSettings): AdapterResult {
-  const cl = simplify(block.centerline);
+  const { pts: cl, ws: depth } = simplifyW(block.centerline, blockDepths(block));
   if (cl.length < 2) return { ok: false, reason_de: 'Mittellinie zu kurz' };
-  if (!(block.width > 3)) return { ok: false, reason_de: 'Gebäudetiefe unter 3 m' };
+  if (!(block.width > 3) || depth.some((d) => !(d > 3))) return { ok: false, reason_de: 'Gebäudetiefe unter 3 m' };
   const ex = unit(sub(cl[1]!, cl[0]!));
   const ey = { x: -ex.y, y: ex.x };
   // Mittellinie im Blockrahmen
@@ -216,15 +260,18 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
     const b = dirs[i]!;
     if (Math.abs(a.x * b.y - a.y * b.x) < 0.5) return { ok: false, reason_de: `Knick an Punkt ${i + 1} ist zu spitz oder zu flach` };
   }
-  const h = block.width / 2;
   const left = (d: PtM): PtM => ({ x: -d.y, y: d.x });
-  /** Versatz um h nach links (s = 1) bzw. rechts (s = −1); an Knicken Gehrung: (n_in + n_out) / (1 + n_in·n_out) */
+  /** halbe Tiefe je Segment (Tiefe je Schenkel) */
+  const hs = depth.map((d) => d / 2);
+  /** Versatz um die halbe Tiefe nach links (s = 1) bzw. rechts (s = −1); an Knicken Gehrung der beiden Versatzlinien */
   const offset = (i: number, s: 1 | -1): PtM => {
     const nIn = i > 0 ? left(dirs[i - 1]!) : null;
     const nOut = i < dirs.length ? left(dirs[i]!) : null;
-    const m = nIn && nOut ? (() => { const k = 1 + dot(nIn, nOut); return { x: (nIn.x + nOut.x) / k, y: (nIn.y + nOut.y) / k }; })() : (nIn ?? nOut)!;
+    const hIn = i > 0 ? hs[i - 1]! : hs[0]!;
+    const hOut = i < dirs.length ? hs[i]! : hIn;
+    const m = nIn && nOut ? miterOffset(nIn, nOut, hIn, hOut) : nIn ? { x: nIn.x * hIn, y: nIn.y * hIn } : { x: nOut!.x * hOut, y: nOut!.y * hOut };
     const p = loc[i]!;
-    return { x: p.x + s * h * m.x, y: p.y + s * h * m.y };
+    return { x: p.x + s * m.x, y: p.y + s * m.y };
   };
   const right = loc.map((_, i) => offset(i, -1));
   const leftPts = loc.map((_, i) => offset(i, 1)).reverse();
@@ -341,7 +388,7 @@ export interface EngineBuildingLike {
    * sideNoise je Block: Lärmwerte der Fassaden (Regelwerk Umweltfaktoren), z. B. vom Server aus einer Lärmkarte gesetzt;
    * right/left = rechts/links der Laufrichtung der Mittellinie, start/end = Stirnseiten. Ungültige Angaben entfallen.
    */
-  detailing: { type: string; blocks?: { centerline: PtM[]; numberOfFloors: number; firstFloorHeight: number; floorHeight: number; typologyId?: string; teilung?: Teilung; sideNoise?: unknown }[] };
+  detailing: { type: string; blocks?: { centerline: PtM[]; numberOfFloors: number; firstFloorHeight: number; floorHeight: number; widths?: number[]; typologyId?: string; teilung?: Teilung; sideNoise?: unknown }[] };
   transformation?: { rotation?: number };
 }
 
@@ -358,7 +405,8 @@ export function blocksOfBuilding(b: EngineBuildingLike): BlockGeometry[] {
   const ring = closedRing(b.footprint);
   return blocks.map((bl, i) => ({
     centerline: bl.centerline.map((p) => ({ x: p.x, y: p.y })),
-    width,
+    width: bl.widths?.[0] ?? width,
+    ...(bl.widths?.length ? { widths: bl.widths.slice() } : {}),
     numberOfFloors: bl.numberOfFloors,
     firstFloorHeight: bl.firstFloorHeight,
     floorHeight: bl.floorHeight,
@@ -434,13 +482,20 @@ function ringSideTags(ring: readonly PtM[], cl: readonly PtM[]): NonNullable<Blo
  * Die Trennstellen werden als Trennwand ohne Fenster markiert. Ohne schiefe Knicke: [block].
  */
 export function splitObliqueCorners(block: BlockGeometry, all = false): BlockGeometry[] {
-  const cl = simplify(block.centerline);
+  const { pts: cl, ws: depth } = simplifyW(block.centerline, blockDepths(block));
   if (cl.length < 3) return [block];
-  const h = block.width / 2;
+  const uniform = depth.every((d) => Math.abs(d - depth[0]!) < 1e-6);
   const parts: BlockGeometry[] = [];
   let start: PtM = cl[0]!;
   let pts: PtM[] = [start];
+  let ptsW: number[] = [];
   let startParty = block.partyEnds?.start ?? false;
+  /** Teilstück mit eigener Tiefe je Segment (Tiefe je Schenkel); bei einheitlicher Tiefe wie bisher ohne Liste */
+  const piece = (centerline: PtM[], ws: number[], partyEnds: BlockGeometry['partyEnds']): BlockGeometry => {
+    const { widths: _w, ...rest } = block;
+    void _w;
+    return uniform ? { ...block, teilung: undefined, centerline, partyEnds } : { ...rest, teilung: undefined, centerline, partyEnds, width: ws[0]!, widths: ws };
+  };
   for (let k = 1; k < cl.length - 1; k++) {
     const p = cl[k]!;
     const dIn = unit(sub(p, cl[k - 1]!));
@@ -449,27 +504,31 @@ export function splitObliqueCorners(block: BlockGeometry, all = false): BlockGeo
     const cos = dot(dIn, dOut);
     const orthogonal = Math.abs(cos) < 0.0175; // ≈ 1°
     if ((orthogonal && !all) || Math.abs(cross) < 1e-6) {
+      ptsW.push(depth[k - 1]!);
       pts.push(p);
       continue;
     }
-    // innere Ecke: Gehrungspunkt auf der Innenseite der Drehung (links bei Linksdrehung)
+    // innere Ecke: Gehrungspunkt auf der Innenseite der Drehung (links bei Linksdrehung); bei verschieden tiefen Schenkeln der
+    // Schnitt der beiden Innenfassaden
     const s = cross > 0 ? 1 : -1;
     const nIn = { x: -dIn.y, y: dIn.x };
     const nOut = { x: -dOut.y, y: dOut.x };
-    const kk = 1 + dot(nIn, nOut);
-    const inner = { x: p.x + (s * h * (nIn.x + nOut.x)) / kk, y: p.y + (s * h * (nIn.y + nOut.y)) / kk };
+    const m = miterOffset(nIn, nOut, depth[k - 1]! / 2, depth[k]! / 2);
+    const inner = { x: p.x + s * m.x, y: p.y + s * m.y };
     const eIn = dot(sub(inner, p), dIn); // ≤ 0: Teilstück endet vor dem Knick
     const eOut = dot(sub(inner, p), dOut); // ≥ 0: nächstes beginnt nach dem Knick
     const end = { x: p.x + dIn.x * eIn, y: p.y + dIn.y * eIn };
     // Teilung wird unten auf die Teilstücke verteilt (jedes Stück trägt die Kerne/Felder seines Arms, eigener Rahmen)
-    parts.push({ ...block, teilung: undefined, centerline: [...pts, end], partyEnds: { start: startParty, end: true } });
+    parts.push(piece([...pts, end], [...ptsW, depth[k - 1]!], { start: startParty, end: true }));
     start = { x: p.x + dOut.x * eOut, y: p.y + dOut.y * eOut };
     pts = [start];
+    ptsW = [];
     startParty = true;
   }
   if (!parts.length) return [block];
   pts.push(cl[cl.length - 1]!);
-  parts.push({ ...block, teilung: undefined, centerline: pts, partyEnds: { start: startParty, end: block.partyEnds?.end ?? false } });
+  ptsW.push(depth[depth.length - 1]!);
+  parts.push(piece(pts, ptsW, { start: startParty, end: block.partyEnds?.end ?? false }));
   // verankerte Teilung über die schiefe Ecke retten: jeder Kern/jedes Feld an das Teilstück seines Arms (Schwerpunkt),
   // damit jedes Stück mit fixedCores + anchoredDivision schnell plant (≈1 Skelett statt der freien Suche über 12).
   if (block.teilung) {
@@ -486,7 +545,7 @@ export function splitObliqueCorners(block: BlockGeometry, all = false): BlockGeo
  * (`placeDTO(dto, frame, skew)`); die Übergangswohnung des zweiten Schenkels wird zum Trapez. Liegt ein Knick darüber,
  * wird wie bisher geteilt (siehe splitObliqueCorners).
  */
-export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings): { ok: true; parts: (Extract<AdapterResult, { ok: true }> & { skew?: SkewBend[] })[]; split: boolean; skewed?: boolean; /** schiefe Ecke mit Lärmangaben: ohne Grundriss mit skewNoise false erneut rechnen */ quietRetry?: true } | { ok: false; reason_de: string } {
+export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings): { ok: true; parts: (Extract<AdapterResult, { ok: true }> & { skew?: SkewBend[] })[]; split: boolean; skewed?: boolean; /** schiefe Ecke mit Lärmangaben: ohne Grundriss mit skewNoise false erneut rechnen */ quietRetry?: true; /** spitzes Gelenk mit Reserve geplant (skewRoomMinScale); Rückfall ohne Reserve möglich */ reserved?: boolean } | { ok: false; reason_de: string } {
   if (project.splitCorners !== 'all') {
     const r = rectifyBends(block);
     if (r) {
@@ -508,8 +567,9 @@ export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings)
         for (const k of ['municipality', 'projectOverrides', 'overrideJustifications', 'ruleOverrides', 'deviations'] as const) if (i[k] !== undefined) profile[k] = i[k];
         // spitzes Gelenk: Reserve auf die Mindestmaße der Räume (sie schrumpfen beim Zurückdrehen), siehe skewRoomMinScale
         const k = skewRoomMinScale(r.bends);
-        const input = k > 1 ? { ...a.input, options: { ...(a.input.options ?? {}), skewRoomMinScale: k } } : a.input;
-        return { ok: true, parts: [{ ...a, input, skew: r.bends.map((b) => ({ ...b, profile })) }], split: false, skewed: true, ...(hasNoise && !quiet ? { quietRetry: true as const } : {}) };
+        const reserve = k > 1 && project.skewReserve !== false;
+        const input = reserve ? { ...a.input, options: { ...(a.input.options ?? {}), skewRoomMinScale: k } } : a.input;
+        return { ok: true, parts: [{ ...a, input, skew: r.bends.map((b) => ({ ...b, profile })) }], split: false, skewed: true, ...(hasNoise && !quiet ? { quietRetry: true as const } : {}), ...(reserve ? { reserved: true } : {}) };
       }
     }
   }

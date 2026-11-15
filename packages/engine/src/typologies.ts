@@ -799,7 +799,10 @@ export interface SectionVariant {
 }
 
 export interface SectionVariantsOptions {
+  /** Tiefe (m); bei Tiefe je Schenkel die des ersten Segments (Familienwahl wie assembleBuilding) */
   width: number;
+  /** Tiefe je Segment der Mittellinie (Tiefe je Schenkel); die Flächenschätzung einer Ecke nimmt die nach Länge gewichtete Tiefe */
+  widths?: readonly number[];
   startGable: boolean;
   endGable: boolean;
   cfg?: BlockPlanConfig;
@@ -830,8 +833,22 @@ export function sectionVariants(
   const maxFit = opts.maxFit ?? 0.6;
   const out: SectionVariant[] = [];
   const seen = new Set<string>();
+  // Flächenschätzung wie assembleBuilding: Ecke mit verschieden tiefen Schenkeln → nach Schenkellänge gewichtete Tiefe
+  const ws = opts.widths;
+  let wEff = width;
+  if (ws && ws.length > 1 && pts.length === ws.length + 1) {
+    let sl = 0;
+    let sw = 0;
+    for (let i = 0; i < ws.length; i++) {
+      const l = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+      sl += l;
+      sw += l * ws[i];
+    }
+    if (sl > 0) wEff = sw / sl;
+  }
+  const niaCtx: BlockContext = { ...ctx, width: wEff };
   for (const f of feasibleFamilies(ctx)) {
-    const avail = familyNia(f, ctx, cfg);
+    const avail = familyNia(f, niaCtx, cfg);
     const localSeen = new Set<string>();
     for (const v of getVariants(f.id)) {
       const mixKey = v.units.join(',');

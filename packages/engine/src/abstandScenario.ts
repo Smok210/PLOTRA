@@ -31,7 +31,7 @@ export function roofAdditionParts(roof: Roof | undefined, depth: number): { eave
 
 const toWorld = (t: { position: V; rotation?: number }) => (p: V): V => add(t.position, rotate(p, t.rotation ?? 0));
 
-function stripQuads(center: V[], w: number, openStart: boolean, openEnd: boolean): V[][] {
+function stripQuads(center: V[], w: number | readonly number[], openStart: boolean, openEnd: boolean): V[][] {
   // exact outline pieces, mitred at the corners: rectangles extended by w/2 overshoot oblique corners and threw
   // Abstandsflächen from wall pieces that do not exist. Ends (gables and the straight joints between blocks) are cut
   // square; exposedWalls drops the shared joints.
@@ -42,10 +42,22 @@ function stripQuads(center: V[], w: number, openStart: boolean, openEnd: boolean
 
 const closedLine = (pts: V[]) => pts.length > 3 && Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) < 0.05;
 
-function centerline(points: V[], w: number, alignment: string): V[] {
-  if (alignment === 'left') return offsetPolyline(points, -w / 2);
-  if (alignment === 'right') return offsetPolyline(points, w / 2);
+function centerline(points: V[], w: number | readonly number[], alignment: string): V[] {
+  // Tiefe je Schenkel: bei Bezugslinie an einer Fassade rückt jede Seite um ihre halbe Tiefe (wie generate.ts centerlineFromFootprint)
+  const half = typeof w === 'number' ? w / 2 : w.map((x) => x / 2);
+  const neg = typeof half === 'number' ? -half : half.map((x) => -x);
+  if (alignment === 'left') return offsetPolyline(points, neg);
+  if (alignment === 'right') return offsetPolyline(points, half);
   return points;
+}
+
+/** Tiefe je Seite eines Footprints (fehlende/ungültige Einträge: `width`) oder die einheitliche Tiefe */
+function sideWidths(fp: { points: V[]; width: number; widths?: number[] }): number | number[] {
+  if (!fp.widths?.length) return fp.width;
+  return Array.from({ length: Math.max(1, fp.points.length - 1) }, (_, i) => {
+    const v = fp.widths![i];
+    return typeof v === 'number' && v > 3 ? v : fp.width;
+  });
 }
 
 /** A scenario building as solids in world coordinates. */
@@ -60,7 +72,7 @@ export function buildingSolid(b: Building): SetbackBuilding | null {
       const closed = closedLine(all);
       d.blocks.forEach((bl, bi) => {
         const H = blockHeight(bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight) + (bl.zOffset ?? 0);
-        const quads = stripQuads(bl.centerline, fp.width, !closed && bi === 0, !closed && bi === d.blocks.length - 1);
+        const quads = stripQuads(bl.centerline, bl.widths?.length ? bl.widths : fp.width, !closed && bi === 0, !closed && bi === d.blocks.length - 1);
         for (const q of quads) {
           const quad = q.map(w2);
           parts.push({ quad, height: H, roof: partRoof(bl.roof, quad) });
@@ -69,9 +81,10 @@ export function buildingSolid(b: Building): SetbackBuilding | null {
     } else {
       const H = d.type === 'basic' ? d.floors.reduce((s, f) => s + f.height, 0) : d.type === 'volume' ? d.height : 0;
       const roof = d.type !== 'detailed' ? d.roof : undefined;
-      const c = centerline(fp.points, fp.width, fp.alignment);
+      const ws = sideWidths(fp);
+      const c = centerline(fp.points, ws, fp.alignment);
       const closed = closedLine(c);
-      for (const q of stripQuads(c, fp.width, !closed, !closed)) {
+      for (const q of stripQuads(c, ws, !closed, !closed)) {
         const quad = q.map(w2);
         parts.push({ quad, height: H, roof: partRoof(roof, quad) });
       }

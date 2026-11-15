@@ -42,17 +42,23 @@ const toWorldFn = (b: Building) => {
   return (p: V): V => add(rotate(p, r), { x: pos.x, y: pos.y });
 };
 
-/** rectangles of the strips of a centreline (corner joints extended by w/2) */
-function sectionRects(cl: V[], w: number): V[][] {
+/** rectangles of the strips of a centreline (corner joints extended by half the depth of the neighbouring leg) */
+function sectionRects(cl: V[], w0: number, ws?: readonly number[]): V[][] {
   const out: V[][] = [];
   for (let i = 0; i + 1 < cl.length; i++) {
     const a = cl[i];
     const b = cl[i + 1];
     if (dist(a, b) < 1e-6) continue;
+    // Tiefe je Schenkel: eigene Tiefe des Segments
+    const w = ws?.[i] ?? w0;
     const d = norm(sub(b, a));
     const n = { x: -d.y * (w / 2), y: d.x * (w / 2) };
-    const a2 = i > 0 ? sub(a, mul(d, w / 2)) : a;
-    const b2 = i + 2 < cl.length ? add(b, mul(d, w / 2)) : b;
+    // Gehrung wie buildStrips (floorplan.ts): rückwärts bis an die Innenfassade des vorigen, vorwärts bis an die Außenfassade
+    // des folgenden Schenkels – also je um die halbe Tiefe des Nachbarschenkels
+    const wPrev = ws?.[i - 1] ?? w0;
+    const wNext = ws?.[i + 1] ?? w0;
+    const a2 = i > 0 ? sub(a, mul(d, wPrev / 2)) : a;
+    const b2 = i + 2 < cl.length ? add(b, mul(d, wNext / 2)) : b;
     out.push([sub(a2, n), sub(b2, n), add(b2, n), add(a2, n)]);
   }
   return out;
@@ -128,7 +134,7 @@ export function sectionToTower(b: Building, k: number, opts: TowerOptions): Towe
     const cl = cls[k];
     const axis = norm(sub(cl[1], cl[0]));
     const nrm = { x: -axis.y, y: axis.x };
-    const corners = sectionRects(cl, w).flat();
+    const corners = sectionRects(cl, w, bl.widths).flat();
     const u = corners.map((p) => dot(p, axis));
     const v = corners.map((p) => dot(p, nrm));
     let [u0, u1, v0, v1] = [Math.min(...u), Math.max(...u), Math.min(...v), Math.max(...v)];
@@ -136,7 +142,7 @@ export function sectionToTower(b: Building, k: number, opts: TowerOptions): Towe
     const c = mul(pts.reduce((s, p) => add(s, p), { x: 0, y: 0 }), 1 / pts.length);
     const mid = mul(add(cl[0], cl[cl.length - 1]), 0.5);
     const inward = dot(sub(c, mid), nrm) >= 0 ? 1 : -1;
-    const others = cls.flatMap((o, i) => (i === k ? [] : sectionRects(o, w)));
+    const others = cls.flatMap((o, i) => (i === k ? [] : sectionRects(o, w, blocks[i].widths)));
     const rectOf = (a0: number, a1: number, b0: number, b1: number) =>
       [
         { u: a0, v: b0 },
@@ -162,7 +168,7 @@ export function sectionToTower(b: Building, k: number, opts: TowerOptions): Towe
   const point = isPointBlock(1, bar.length, bar.width, true, true);
   // sides of the tower against the remaining sections: covered up to their storeys (those storeys get a plan whose
   // units all keep a free facade – see floorplan.ts layoutPointCovered)
-  const covered = coveredSides(bar, cls.map((cl, j) => ({ rects: j === k ? [] : sectionRects(cl, w), floors: blocks[j].numberOfFloors })));
+  const covered = coveredSides(bar, cls.map((cl, j) => ({ rects: j === k ? [] : sectionRects(cl, w, blocks[j].widths), floors: blocks[j].numberOfFloors })));
   const towerSpec: BlockSpec = {
     centerline: bar.centerline,
     // square-ish → point house (inner core); otherwise the slab family chooses by length/depth
@@ -207,6 +213,7 @@ export function sectionToTower(b: Building, k: number, opts: TowerOptions): Towe
       const o = blocks[j];
       return {
         centerline: cls[j],
+        ...(o.widths?.length ? { widths: o.widths.slice() } : {}),
         typologyId: o.typologyId,
         variantId: o.variantId,
         // ends at the tower abut it; the building's own ends stay gables

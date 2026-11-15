@@ -45,7 +45,7 @@
       const d = o.detailing;
       if (d.type === 'detailed' && d.blocks.length && o.footprint.type === 'polyline') {
         for (const bl of d.blocks) {
-          const poly = transformPoints(polylineToPolygon(bl.centerline, o.footprint.width, 'center'), o.transformation);
+          const poly = transformPoints(polylineToPolygon(bl.centerline, bl.widths?.length ? bl.widths : o.footprint.width, 'center'), o.transformation);
           out.push({ polygon: poly, height: bl.firstFloorHeight + Math.max(0, bl.numberOfFloors - 1) * bl.floorHeight, scenario: true });
         }
       } else out.push({ polygon: transformPoints(footprintPolygon(o.footprint), o.transformation), height: buildingHeight(o), scenario: true });

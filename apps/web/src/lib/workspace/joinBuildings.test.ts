@@ -50,4 +50,30 @@ describe('joining a drawn building with existing ones', () => {
     s.properties.isLocked = true;
     expect(joinDrawnBuilding({ points: [{ x: 30, y: 0 }, { x: 30, y: 20 }], width: 13, alignment: 'center' }, [s])).toBeNull();
   });
+  it('Tiefe je Schenkel: die Tiefen und Erschließung der bestehenden Seiten bleiben, die neue Seite hat die Standardtiefe', () => {
+    const l = host([{ x: 0, y: 30 }, { x: 0, y: 0 }, { x: 40, y: 0 }]);
+    if (l.footprint.type === 'polyline') {
+      l.footprint.widths = [12, 14];
+      l.footprint.laubengang = [true, null];
+    }
+    // vom freien Ende des 14-m-Schenkels weiter nach Norden
+    const j = joinDrawnBuilding({ points: [{ x: 40, y: 0 }, { x: 40, y: 30 }], width: 13, alignment: 'center' }, [l])!;
+    const fp = j.building.footprint;
+    expect(fp.type).toBe('polyline');
+    if (fp.type !== 'polyline') return;
+    expect(round(fp.points)).toEqual([{ x: 0, y: 30 }, { x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 30 }]);
+    expect(fp.widths).toEqual([12, 14, 13]);
+    expect(fp.laubengang).toEqual([true, null, null]);
+  });
+  it('Tiefe je Schenkel: Ring aus einem U behält die Tiefen der Schenkel', () => {
+    const u = host([{ x: 0, y: 30 }, { x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 30 }]);
+    if (u.footprint.type === 'polyline') u.footprint.widths = [12, 14, 12];
+    const j = joinDrawnBuilding({ points: [{ x: -6.5, y: 30 }, { x: 46.5, y: 30 }], width: 13, alignment: 'right' }, [u])!;
+    expect(j.closed).toBe(true);
+    const fp = j.building.footprint;
+    if (fp.type !== 'polyline') return;
+    expect(fp.points.length - 1).toBe(4);
+    // Seiten des Rings: Ost (12, umgekehrt), Süd (14), West (12), Nord (neu, Standardtiefe 13)
+    expect([...(fp.widths ?? [])].sort()).toEqual([12, 12, 13, 14]);
+  });
 });

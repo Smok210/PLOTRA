@@ -271,6 +271,27 @@ export function resultToDTO(r: GenResult, frame: BlockFrame, ctx: { buildingId: 
 }
 
 /**
+ * Erschließungsanteil eines Plans (Qualitätsmaß des Nutzers: Diele + Flur ≤ ~15 % der Wohnfläche): größter Anteil von Diele und Flur
+ * an der Wohnfläche über die Wohnungen der ersten Variante; 0 ohne Variante. Der Server nimmt damit von mehreren Ersatzteilungen die
+ * mit der kompaktesten Erschließung, statt der ersten, die einen Grundriss liefert (Ring 80 × 62 m, 96°: Diele 21 m² = 22 % in der
+ * ersten Ersatzteilung, 16–17 % in den folgenden).
+ */
+export function planCirculationShare(plan: Pick<FloorPlanDTO, 'variants'>): number {
+  const v = plan.variants[0];
+  if (!v) return 0;
+  let worst = 0;
+  for (const u of v.units) {
+    if (!(u.woflvM2 > 0)) continue;
+    const circ = u.rooms.reduce((s, r) => s + (r.type === 'DIELE' || r.type === 'FLUR' ? r.areaM2 : 0), 0);
+    worst = Math.max(worst, circ / u.woflvM2);
+  }
+  return Math.round(worst * 1000) / 1000;
+}
+
+/** Grenze des Erschließungsanteils je Wohnung (planCirculationShare), ab der der Server weitere Ersatzteilungen probiert */
+export const CIRCULATION_SHARE_LIMIT = 0.15;
+
+/**
  * Führt die (bereits platzierten) Pläne der Teilstücke eines Blocks zu einem Plan zusammen: Variante i = Variante i
  * jedes Teilstücks (fehlt sie, trägt das Teilstück nichts bei). Wohnungen werden fortlaufend nummeriert.
  */

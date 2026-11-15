@@ -11,6 +11,7 @@ import { makeProfileView, makeRulesJson, makeStateProfiles } from '../fixtures/b
 import { NOT_READY_REASON, PIPELINE_READY } from '../integration/ready';
 import { GOLDEN_MILESTONE, type GoldenCase, type GoldenGapKey, goldenMatrix, hashKey } from './fixtures';
 import { allFindings, checkVariant, plausibilityViolations, doorSwingOverlaps, fallbackShare, floorGraphConnected, unbackedDoors, unitShaftsOnFacade, variantTypologies, wetNotAtShaft } from './invariants';
+import { GOLDEN_TIMEOUT_MS } from './timeout';
 
 const INIT: WorkerInitData = { rules: makeRulesJson(), stateProfiles: makeStateProfiles() };
 const UPDATE = process.env.GOLDEN_UPDATE === '1';
@@ -210,7 +211,7 @@ describe.skipIf(!PIPELINE_READY)('golden floors · generateSync', () => {
       const ms = performance.now() - t0;
       const plate = c.extra.plate ? prepare(c.input, INIT, 0).plate : null;
       checkCase(c, r, ms, plate ? { arms: plate.arms.length, joints: plate.joints.length } : null);
-    }, 180_000);
+    }, GOLDEN_TIMEOUT_MS);
   }
 });
 

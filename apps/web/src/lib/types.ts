@@ -10,7 +10,16 @@ export interface Transformation3D { position: Point2 & { z?: number }; rotation:
 export type Alignment = 'left' | 'center' | 'right';
 
 export interface PolygonFootprint { type: 'polygon'; polygon: Point2[] }
-export interface PolylineFootprint { type: 'polyline'; points: Point2[]; width: number; alignment: Alignment }
+export interface PolylineFootprint {
+  type: 'polyline';
+  points: Point2[];
+  width: number;
+  alignment: Alignment;
+  /** Tiefe je Seite (Segment i von points[i] nach points[i+1]); fehlend = width */
+  widths?: number[];
+  /** Erschließung je Seite: true = Laubengang, false = Spänner, null = automatisch nach Tiefe */
+  laubengang?: (boolean | null)[];
+}
 export type Footprint = PolygonFootprint | PolylineFootprint;
 
 export interface BaseProperties { isLocked: boolean; isVisible: boolean; [k: string]: unknown }
@@ -23,6 +32,8 @@ export type Roof =
 
 export interface Block {
   centerline: Point2[];
+  /** Tiefe je Segment der Mittellinie (Tiefe je Schenkel); nur gesetzt, wenn sie von footprint.width abweicht */
+  widths?: number[];
   typologyId: string;
   variantId: string;
   numberOfFloors: number;

@@ -13,7 +13,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import type { BuildingFunction, BuildingObject, ContextBuildingNormalized, ContextTreeNormalized, PlotraObject, MeshData, Point2 } from '../types';
-import { footprintPolygon, offsetPolyline, polylineToPolygon, rotationToRad, isClockwise, transformPoints } from '../util/geo';
+import { footprintDepths, footprintPolygon, offsetPolyline, polylineToPolygon, rotationToRad, isClockwise, transformPoints } from '../util/geo';
 import { roofCaps, roofGeometry } from './roofs';
 import { buildingHeight } from '../workspace/statistics';
 import { boxCount, dropSeamSegments, meshOutline } from './unitOutline';
@@ -2110,7 +2110,7 @@ export class SceneView {
         const width = b.footprint.type === 'polyline' ? b.footprint.width : 13;
         for (const [bi, bl] of d.blocks.entries()) {
           curBlock = bi;
-          const poly = polylineToPolygon(bl.centerline, width, 'center');
+          const poly = polylineToPolygon(bl.centerline, bl.widths?.length ? bl.widths : width, 'center');
           let z = bl.zOffset ?? 0;
           for (let f = 0; f < bl.numberOfFloors; f++) {
             const h = f === 0 ? bl.firstFloorHeight : bl.floorHeight;
@@ -2141,14 +2141,18 @@ export class SceneView {
         const caps = roofCaps(d.blocks.map((bl, bi) => ({ centerline: bl.centerline, roof: bl.roof, top: tops[bi] })));
         d.blocks.forEach((bl, bi) => {
           if (!bl.roof || bl.roof.type === 'flat') return;
-          const g = roofGeometry(bl.centerline, fp.width, tops[bi], bl.roof, caps[bi].start, caps[bi].end);
+          const g = roofGeometry(bl.centerline, bl.widths?.length ? bl.widths : fp.width, tops[bi], bl.roof, caps[bi].start, caps[bi].end);
           if (!g) return;
           SceneView.edgeSegments(g, roofEdges);
           addMesh(g, SceneView.lambert(roofColor), 'building-roof').userData.blockIndex = bi;
         });
       } else if (d.roof && d.roof.type !== 'flat') {
-        const c = fp.alignment === 'left' ? offsetPolyline(fp.points, -fp.width / 2) : fp.alignment === 'right' ? offsetPolyline(fp.points, fp.width / 2) : fp.points;
-        const g = roofGeometry(c, fp.width, buildingHeight(b) || 3, d.roof);
+        // Tiefe je Schenkel: jede Seite rückt um ihre halbe Tiefe, das Dach hat je Seite deren Tiefe
+        const ds = footprintDepths(fp);
+        const half = typeof ds === 'number' ? ds / 2 : ds.map((x) => x / 2);
+        const neg = typeof half === 'number' ? -half : half.map((x) => -x);
+        const c = fp.alignment === 'left' ? offsetPolyline(fp.points, neg) : fp.alignment === 'right' ? offsetPolyline(fp.points, half) : fp.points;
+        const g = roofGeometry(c, ds, buildingHeight(b) || 3, d.roof);
         if (g) {
           SceneView.edgeSegments(g, roofEdges);
           addMesh(g, SceneView.lambert(roofColor), 'building-roof');

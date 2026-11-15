@@ -113,10 +113,17 @@ function buildingParts(points: V[], closed: boolean, w: number): { quad: V[]; di
 }
 
 /** Exact outline pieces (mitred at the corners) – for the inside-zone test; setbacks keep the rectangles. */
-export function mitredParts(points: V[], closed: boolean, w: number): { quad: V[]; dir: V }[] {
-  // segments of the centreline (zero-length ones dropped)
+export function mitredParts(points: V[], closed: boolean, w0: number | readonly number[]): { quad: V[]; dir: V }[] {
+  // segments of the centreline (zero-length ones dropped); Tiefe je Schenkel: jede Seite mit ihrer eigenen Tiefe (Liste je
+  // Segment der Mittellinie, fehlende Einträge erben den letzten Wert)
   const segs: [V, V][] = [];
-  for (let i = 0; i + 1 < points.length; i++) if (dist(points[i], points[i + 1]) >= 1e-6) segs.push([points[i], points[i + 1]]);
+  const ws: number[] = [];
+  const wAt = (i: number): number => (typeof w0 === 'number' ? w0 : w0.length ? w0[Math.min(i, w0.length - 1)] : 13);
+  for (let i = 0; i + 1 < points.length; i++)
+    if (dist(points[i], points[i + 1]) >= 1e-6) {
+      segs.push([points[i], points[i + 1]]);
+      ws.push(wAt(i));
+    }
   const m = segs.length;
   // corner point of the facade on side s (+1 left, −1 right) between segment i−1 and i: intersection of the two offset
   // lines (mitre). Right-angled corners give the same rectangles as before; oblique corners no longer overshoot.
@@ -124,7 +131,7 @@ export function mitredParts(points: V[], closed: boolean, w: number): { quad: V[
     const [a, b] = segs[k];
     const d = norm(sub(b, a));
     const nrm = { x: -d.y * sgn, y: d.x * sgn };
-    return { p: add(a, mul(nrm, w / 2)), d };
+    return { p: add(a, mul(nrm, ws[k] / 2)), d };
   };
   const miter = (k0: number, k1: number, sgn: number, at: V): V | null => {
     const A = side(k0, sgn);
@@ -134,7 +141,7 @@ export function mitredParts(points: V[], closed: boolean, w: number): { quad: V[
     const wv = sub(B.p, A.p);
     const t = (wv.x * B.d.y - wv.y * B.d.x) / den;
     const x = add(A.p, mul(A.d, t));
-    return dist(x, at) <= 1.5 * w ? x : null; // very sharp corners: no long spike
+    return dist(x, at) <= 1.5 * Math.max(ws[k0], ws[k1]) ? x : null; // very sharp corners: no long spike
   };
   const rectCorner = (k: number, sgn: number, at: V, ext: number): V => {
     const S = side(k, sgn);
@@ -149,10 +156,10 @@ export function mitredParts(points: V[], closed: boolean, w: number): { quad: V[
     const hasNext = closed || k < m - 1;
     const kp = (k - 1 + m) % m;
     const kn = (k + 1) % m;
-    const aL = (hasPrev && miter(kp, k, 1, a)) || rectCorner(k, 1, a, hasPrev ? -w / 2 : 0);
-    const aR = (hasPrev && miter(kp, k, -1, a)) || rectCorner(k, -1, a, hasPrev ? -w / 2 : 0);
-    const bL = (hasNext && miter(k, kn, 1, b)) || rectCorner(k, 1, b, hasNext ? w / 2 : 0);
-    const bR = (hasNext && miter(k, kn, -1, b)) || rectCorner(k, -1, b, hasNext ? w / 2 : 0);
+    const aL = (hasPrev && miter(kp, k, 1, a)) || rectCorner(k, 1, a, hasPrev ? -ws[kp] / 2 : 0);
+    const aR = (hasPrev && miter(kp, k, -1, a)) || rectCorner(k, -1, a, hasPrev ? -ws[kp] / 2 : 0);
+    const bL = (hasNext && miter(k, kn, 1, b)) || rectCorner(k, 1, b, hasNext ? ws[kn] / 2 : 0);
+    const bR = (hasNext && miter(k, kn, -1, b)) || rectCorner(k, -1, b, hasNext ? ws[kn] / 2 : 0);
     parts.push({ quad: [aR, bR, bL, aL], dir: d });
   }
   return parts;
@@ -289,6 +296,7 @@ export function pointHouseAt(c: V, dir: V, spec: PointSpec, cfg: BlockPlanConfig
     const nxt = add(cur, mul(dir, bl.length));
     blocks.push({
       centerline: [cur, nxt],
+      widths: [spec.width],
       corner: false,
       startGable: i === 0,
       endGable: i === spec.blocks.length - 1,

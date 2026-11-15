@@ -250,8 +250,11 @@ export function polylineLength(pts: V[]): number {
 /**
  * Offset an open polyline sideways by d (positive = left) with mitred joins.
  */
-export function offsetPolyline(pts: V[], d: number): V[] {
-  if (Math.abs(d) < EPS || pts.length < 2) return pts.map((p) => ({ ...p }));
+/** Versatz einer Polylinie um d (links positiv); `d` je Segment möglich (Tiefe je Schenkel), Ecken als Schnitt der Versatzlinien */
+export function offsetPolyline(pts: V[], dist0: number | readonly number[]): V[] {
+  const dOf = (i: number): number => (typeof dist0 === 'number' ? dist0 : dist0.length ? dist0[Math.min(i, dist0.length - 1)] : 0);
+  const allZero = typeof dist0 === 'number' ? Math.abs(dist0) < EPS : dist0.every((x) => Math.abs(x) < EPS);
+  if (allZero || pts.length < 2) return pts.map((p) => ({ ...p }));
   const closed = pts.length > 2 && dist(pts[0], pts[pts.length - 1]) < 1e-6;
   const base = closed ? pts.slice(0, -1) : pts;
   const n = base.length;
@@ -261,7 +264,7 @@ export function offsetPolyline(pts: V[], d: number): V[] {
     const a = base[i];
     const b = base[(i + 1) % n];
     const dir = norm(sub(b, a));
-    lines.push({ p: add(a, mul(perp(dir), d)), dir });
+    lines.push({ p: add(a, mul(perp(dir), dOf(i))), dir });
   }
   const out: V[] = [];
   for (let i = 0; i < n; i++) {
@@ -270,7 +273,7 @@ export function offsetPolyline(pts: V[], d: number): V[] {
       continue;
     }
     if (!closed && i === n - 1) {
-      out.push(add(base[n - 1], mul(perp(lines[segs - 1].dir), d)));
+      out.push(add(base[n - 1], mul(perp(lines[segs - 1].dir), dOf(segs - 1))));
       continue;
     }
     const prev = lines[(i - 1 + segs) % segs];

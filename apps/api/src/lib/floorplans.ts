@@ -25,7 +25,9 @@ interface GeneratorLike { generate(input: unknown, ro?: { accept?: (v: any) => b
 export interface FloorplanModule {
   blocksOfBuilding(b: unknown): FloorplanBlockGeometry[];
   /** ein oder mehrere Eingaben je Block (schiefe Ecken werden in gerade Teilstücke geteilt) */
-  blockToGenInputs(block: FloorplanBlockGeometry, project: unknown): { ok: true; parts: { input: unknown; frame: unknown; skew?: unknown[] }[]; split: boolean; skewed?: boolean; quietRetry?: boolean } | { ok: false; reason_de: string };
+  blockToGenInputs(block: FloorplanBlockGeometry, project: unknown): { ok: true; parts: { input: unknown; frame: unknown; skew?: unknown[] }[]; split: boolean; skewed?: boolean; quietRetry?: boolean; reserved?: boolean } | { ok: false; reason_de: string };
+  /** Erschließungsanteil (Diele + Flur je Wohnung, größter Wert der ersten Variante); optional (ältere Pakete: keine Auswahl danach) */
+  planCirculationShare?(plan: FloorplanDTO): number;
   combinePlans(plans: FloorplanDTO[], ctx: { buildingId: string; blockIndex: number; attribution: string | null }): FloorplanDTO;
   createServerGenerator(o?: { workers?: number; deriveStorePath?: string }): GeneratorLike;
   resultToDTO(r: GenResultLike, frame: unknown, ctx: { buildingId: string; blockIndex: number; attribution: string | null; maxVariants?: number }): FloorplanDTO;
@@ -82,11 +84,19 @@ export interface BlockJob {
   settings?: Record<string, unknown>;
   /** Rückfall bereits versucht */
   retried?: boolean;
-  /** Ersatzteilung (Teilung.alt) schon versucht */
-  altTried?: boolean;
+  /** Anzahl der schon versuchten Ersatzteilungen (Teilung.alt, dessen alt …; höchstens MAX_ALT) */
+  altTried?: number;
+  /** Geometrie mit der gewählten Teilung (vor den Ersatzteilungen) – für den Lauf ohne Reserve der schiefen Ecke */
+  geom0?: FloorplanBlockGeometry;
+  /** Teilstück mit Reserve der spitzen schiefen Ecke geplant (skewRoomMinScale) */
+  reserved?: boolean;
+  /** Lauf ohne diese Reserve schon versucht */
+  noReserveTried?: boolean;
+  /** bester bisheriger Plan der Kette (kleinster Erschließungsanteil), solange weitere Ersatzteilungen gerechnet werden */
+  best?: { plan: FloorplanDTO; share: number; split?: boolean; status: BlockStatus };
   /** schiefe Ecke mit Lärmseite (UMW-L*): ohne Grundriss noch einmal ohne Lärmangaben rechnen (skewNoise false) */
   quietRetry?: boolean;
-  /** Rückfall ohne Lärmangaben schon versucht */
+  /** Rückfall ohne Lärmangaben für die aktuelle Teilung schon versucht */
   quietTried?: boolean;
   /** vorläufige beste Auswahl während der Berechnung (wird beim Abschluss durch `plan` ersetzt) */
   preview?: FloorplanDTO;
@@ -151,6 +161,13 @@ export interface FloorplanServiceDeps {
 }
 
 const KEEP_FINISHED_MS = 60 * 60 * 1000;
+/** höchstens so viele Ersatzteilungen (Kette Teilung.alt → alt.alt …) je Block, bevor an den Ecken geteilt wird */
+const MAX_ALT = 3;
+/**
+ * Erschließungsanteil (Diele + Flur ≤ ~15 % der Wohnfläche, Qualitätsmaß des Nutzers), ab dem der Server nach einem gelieferten Plan
+ * die übrigen Ersatzteilungen der Kette ebenfalls rechnet und den kompaktesten nimmt (wie CIRCULATION_SHARE_LIMIT in @plotra/floorplan)
+ */
+const CIRCULATION_LIMIT = 0.15;
 const PROGRESS_MIN_MS = 500;
 /** vorläufige Auswahl höchstens alle 2 s umrechnen (DTO + Zeichnung kosten Zeit im Hauptthread) */
 const PREVIEW_MIN_MS = 2000;
@@ -190,13 +207,13 @@ export class FloorplanService {
       ...(req.project.streetNoise ? { streetNoise: req.project.streetNoise } : {}),
     };
     const blocks: BlockJob[] = picked.map(([blockIndex, g]) => {
-      const b: BlockJob = { blockIndex, status: 'pending', parts: [], geom: g, settings };
+      const b: BlockJob = { blockIndex, status: 'pending', parts: [], geom: g, geom0: g, settings };
       if (!this.plan(mod, b, settings)) return b;
-      if (b.parts.every((p) => p.plan)) {
+      // Rückfallkette (nextStage) sofort aus dem Cache, solange ihre Stufen dort liegen; die erste nicht zwischengespeicherte rechnet
+      // die Warteschlange
+      while (b.status === 'pending' && b.parts.every((p) => p.plan)) {
         this.finishBlock(mod, b, buildingId, 'cached');
-        // ohne Variante: Rückfallkette (fallback) sofort aus dem Cache, solange alle Teilstücke dort liegen; sonst bleibt
-        // der Block 'pending' und runJob setzt die Kette fort
-        while (this.fallback(mod, b) && b.parts.every((p) => p.plan)) this.finishBlock(mod, b, buildingId, 'cached');
+        this.nextStage(mod, b, settings);
       }
       return b;
     });
@@ -282,40 +299,62 @@ export class FloorplanService {
     if (!b.split) delete b.split;
     b.quietRetry = a.quietRetry || undefined;
     if (!b.quietRetry) delete b.quietRetry;
+    b.reserved = a.reserved || undefined;
+    if (!b.reserved) delete b.reserved;
     return true;
   }
 
   /**
-   * Rückfallkette eines Blocks ohne Variante, ein Schritt je Aufruf (true = Block neu angelegt, status 'pending'):
-   *  1. schiefe Ecke mit Lärmseite (Regelwerk Umweltfaktoren, `quietRetry`): dieselbe Teilung ohne Lärmangaben
-   *     (skewNoise false) – wie vor dem Regelwerk;
-   *  2. Ersatzteilung der Engine (`teilung.alt`, schiefe Ecke mit 4-Zi-Eckmuster): die bisherige Teilung, wieder erst
-   *     mit, dann ohne Lärmangaben (quietTried zurückgesetzt);
-   *  3. Winkel: an den Ecken in gerade Arme teilen (splitCorners 'all').
-   * Jeder Schritt setzt seine Marke (quietTried, altTried, retried), die Kette endet also nach höchstens vier Schritten.
-   * Ist die Rückfall-Eingabe nicht unterstützt, bleibt der Block 'unsupported' (false).
+   * Rückfallkette nach einem fertig zusammengesetzten Plan (finishBlock). Reihenfolge:
+   * 0. ohne Plan, schiefe Ecke mit Lärmseite (Regelwerk Umweltfaktoren, `quietRetry`): dieselbe Teilung ohne Lärmangaben
+   *    (skewNoise false) – wie vor dem Regelwerk; je Teilung einmal (quietTried wird bei der nächsten Ersatzteilung zurückgesetzt);
+   * 1. Ersatzteilungen der Engine (Teilung.alt → alt.alt …, höchstens MAX_ALT), wenn der Plan keine Variante hat oder seine
+   *    Erschließung über CIRCULATION_LIMIT liegt – von den gelieferten Plänen gilt am Ende der mit dem kleinsten Anteil;
+   * 2. ohne Plan (nicht nach SKEW-UNSAFE): die gewählte Teilung ohne Reserve der spitzen schiefen Ecke (die Regelprüfung nach dem
+   *    Zurückdrehen bleibt);
+   * 3. ohne Plan: an den Ecken in gerade Arme teilen (nicht bei SKEW-UNSAFE, Nutzervorgabe).
+   * true = neue Stufe angelegt (Status pending; ihre Teilstücke können schon aus dem Cache kommen).
    */
-  private fallback(mod: FloorplanModule, b: BlockJob): boolean {
-    if (b.plan?.variants.length) return false;
-    const renew = (settings: Record<string, unknown>): boolean => {
+  private nextStage(mod: FloorplanModule, b: BlockJob, settings: Record<string, unknown>): boolean {
+    const has = !!b.plan?.variants.length;
+    if (has) {
+      const share = mod.planCirculationShare?.(b.plan!) ?? 0;
+      if (!b.best || share < b.best.share - 1e-9) b.best = { plan: b.plan!, share, ...(b.split ? { split: true } : {}), status: b.status };
+    }
+    const restart = (geom: FloorplanBlockGeometry, s: Record<string, unknown>): boolean => {
       b.status = 'pending';
       delete b.plan;
-      return this.plan(mod, b, settings);
+      b.geom = geom;
+      return this.plan(mod, b, s);
     };
-    if (b.quietRetry && !b.quietTried) {
+    if (!has && b.quietRetry && !b.quietTried) {
       b.quietTried = true;
-      return renew({ ...(b.settings ?? {}), skewNoise: false });
+      if (restart(b.geom!, { ...settings, skewNoise: false })) return true;
     }
     const alt = (b.geom?.['teilung'] as { alt?: unknown } | undefined)?.alt;
-    if (alt && !b.altTried) {
-      b.altTried = true;
+    if ((!b.best || b.best.share > CIRCULATION_LIMIT) && alt && (b.altTried ?? 0) < MAX_ALT) {
+      b.altTried = (b.altTried ?? 0) + 1;
       b.quietTried = false;
-      b.geom = { ...b.geom!, teilung: alt };
-      return renew(b.settings ?? {});
+      if (restart({ ...b.geom!, teilung: alt }, settings)) return true;
+    }
+    if (b.best) {
+      // bester gelieferter Plan der Kette
+      b.plan = b.best.plan;
+      b.status = b.best.status === 'done' || b.status === 'done' ? 'done' : b.best.status;
+      if (b.best.split) b.split = true;
+      else delete b.split;
+      delete b.best;
+      delete b.preview;
+      return false;
+    }
+    // nicht nach SKEW-UNSAFE: ohne Reserve ließe sich der Grundriss noch schlechter zurückdrehen; die Meldung bleibt (kein Teilen)
+    if (b.reserved && !b.noReserveTried && b.geom0 && !b.plan?.notice_de?.startsWith('SKEW-UNSAFE')) {
+      b.noReserveTried = true;
+      if (restart(b.geom0, { ...settings, skewReserve: false })) return true;
     }
     if (this.needsSplit(b)) {
       b.retried = true;
-      return renew({ ...(b.settings ?? {}), splitCorners: 'all' });
+      return restart(b.geom ?? b.geom0!, { ...settings, splitCorners: 'all' });
     }
     return false;
   }
@@ -443,8 +482,8 @@ export class FloorplanService {
         }
         this.finishBlock(mod, b, job.buildingId, fresh ? 'done' : 'cached');
         if (fresh) computed++;
-        // ohne Variante: nächster Schritt der Rückfallkette (Lärmseite, Ersatzteilung, Ecken teilen)
-        if (this.fallback(mod, b)) retry.push(b);
+        // Rückfallkette: ohne Lärmangaben, Ersatzteilungen, ohne Reserve der schiefen Ecke, Ecken teilen Lärmseite, Ecken teilen (siehe nextStage)
+        if (this.nextStage(mod, b, b.settings ?? {})) retry.push(b);
       } catch (err) {
         if ((job.status as JobStatus) === 'cancelled') {
           b.status = 'cancelled';

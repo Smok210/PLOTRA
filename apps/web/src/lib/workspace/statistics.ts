@@ -130,7 +130,10 @@ export function buildingTotals(b: BuildingObject, outerWall = 0.5, targetShares?
       const width = b.footprint.type === 'polyline' ? b.footprint.width : 13;
       for (const bl of d.blocks) {
         const len = polylineLength(bl.centerline);
-        const fa = len * width;
+        // Tiefe je Schenkel: Fläche je Segment mit dessen Tiefe
+        const fa = bl.widths?.length
+          ? bl.centerline.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - bl.centerline[i].x, p.y - bl.centerline[i].y) * (bl.widths![Math.min(i, bl.widths!.length - 1)] ?? width), 0)
+          : len * width;
         const gfa = fa * bl.numberOfFloors;
         t.footprint += fa;
         t.gfa += gfa;

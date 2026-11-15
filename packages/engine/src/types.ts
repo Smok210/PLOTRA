@@ -34,8 +34,17 @@ export type Alignment = 'left' | 'center' | 'right';
 export interface PolylineFootprint {
   type: 'polyline';
   points: Point2[];
+  /** Gebäudetiefe (m); bei Tiefe je Schenkel die Standardtiefe für Seiten ohne eigenen Wert */
   width: number;
   alignment: Alignment;
+  /**
+   * Tiefe je Seite (Segment i von points[i] nach points[i+1]; Nutzer 14.11.2026, z. B. Blockrand mit 12 m tiefem Nord- und 14 m
+   * tiefem Südschenkel). Fehlt das Feld oder ein Eintrag, gilt `width`. Bei alignment left/right bleibt die Bezugslinie die Fassade,
+   * die Tiefe wächst nach innen.
+   */
+  widths?: number[];
+  /** Erschließung je Seite: true = Laubengang (Tiefe 9,5–12 m), false = Spänner, null/fehlend = automatisch nach Tiefe */
+  laubengang?: (boolean | null)[];
 }
 
 export type Footprint = PolygonFootprint | PolylineFootprint;
@@ -48,6 +57,8 @@ export type Roof =
 
 export interface Block {
   centerline: Point2[];
+  /** Tiefe je Segment der Mittellinie (Tiefe je Schenkel); nur gesetzt, wenn sie von footprint.width abweicht */
+  widths?: number[];
   typologyId: string;
   variantId: string;
   numberOfFloors: number;

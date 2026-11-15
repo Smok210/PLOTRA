@@ -19,8 +19,15 @@ const PASSWORD = 'demo-password-123';
 let generateCalls = 0;
 let delayMs = 5;
 const stub: FloorplanModule = {
-  blocksOfBuilding: (b) => ((b as { detailing: { blocks: { centerline: { x: number; y: number }[] }[] } }).detailing.blocks ?? []).map((bl) => ({ centerline: bl.centerline, width: 12, numberOfFloors: 4, firstFloorHeight: 3, floorHeight: 3 })),
+  blocksOfBuilding: (b) => ((b as { detailing: { blocks: { centerline: { x: number; y: number }[]; teilung?: unknown }[] } }).detailing.blocks ?? []).map((bl) => ({ centerline: bl.centerline, width: 12, numberOfFloors: 4, firstFloorHeight: 3, floorHeight: 3, ...(bl.teilung ? { teilung: bl.teilung } : {}) })),
   blockToGenInputs: (g, settings) => {
+    // Block mit Teilung (Rückfallkette): Ergebnis und Erschließungsanteil stehen in der Teilung; `reserve` = spitze schiefe Ecke
+    const t = g['teilung'] as StubTeilung | undefined;
+    if (t) {
+      const noRes = (settings as { skewReserve?: boolean }).skewReserve === false;
+      const plans = noRes ? !!t.planNoReserve : t.plan;
+      return { ok: true, split: false, ...(t.reserve && !noRes ? { reserved: true } : {}), parts: [{ input: { t: t.id, plans, share: t.share, x: g.centerline[0]!.x, noRes, ...(t.unsafe ? { unsafe: true } : {}) }, frame: { dx: g.centerline[0]!.x } }] };
+    }
     if (g.centerline.length > 3) return { ok: false, reason_de: 'Knick nicht rechtwinklig' };
     if (g.centerline.length === 3) {
       // Winkel: als Ganzes ohne Variante; Rückfall „alle Ecken teilen“ → zwei Arme
@@ -34,21 +41,22 @@ const stub: FloorplanModule = {
   createServerGenerator: () => ({
     generate: (input) => {
       generateCalls++;
-      const empty = !!(input as { L?: boolean }).L;
+      const empty = !!(input as { L?: boolean }).L || (input as { plans?: boolean }).plans === false;
       let cb: ((p: { phase: string; jobsDone: number; jobsTotal: number }) => void) | null = null;
       let cancelled = false;
       const result = new Promise<{ variants: unknown[]; stats: { safetyBrakeHit?: boolean } }>((resolve, reject) =>
         setTimeout(() => {
           if (cancelled) return reject(new Error('Generierung abgebrochen'));
           cb?.({ phase: 'final', jobsDone: 1, jobsTotal: 1 });
-          resolve({ variants: empty ? [] : [{}], stats: { safetyBrakeHit: false } });
+          resolve({ variants: empty ? [] : [{ share: (input as { share?: number }).share ?? 0 }], stats: { safetyBrakeHit: false }, ...((input as { unsafe?: boolean }).unsafe ? { unsafe: true } : {}) });
         }, delayMs),
       );
       return { result, onProgress: (c) => ((cb = c), () => (cb = null)), cancel: () => (cancelled = true) };
     },
     dispose: () => {},
   }),
-  resultToDTO: (r, _f, c) => ({ schema: 'plotra-floorplan/1', buildingId: c.buildingId, blockIndex: c.blockIndex, notice_de: r.variants.length ? null : 'kein Grundriss', attribution: c.attribution, variants: r.variants.length ? [{ key: 'v1', aborted: false, outline: [{ x: 1, y: 2 }] }] : [] }),
+  resultToDTO: (r, _f, c) => ({ schema: 'plotra-floorplan/1', buildingId: c.buildingId, blockIndex: c.blockIndex, notice_de: r.variants.length ? null : (r as { unsafe?: boolean }).unsafe ? 'SKEW-UNSAFE: nicht zurückdrehbar' : 'kein Grundriss', attribution: c.attribution, variants: r.variants.length ? [{ key: 'v1', aborted: false, outline: [{ x: 1, y: 2 }], share: (r.variants[0] as { share: number }).share }] : [] }),
+  planCirculationShare: (plan) => (plan.variants[0] as { share?: number } | undefined)?.share ?? 0,
   placeDTO: <T,>(dto: T, frame: unknown): T => {
     const dx = (frame as { dx: number }).dx;
     const d = structuredClone(dto) as unknown as { variants: { outline: { x: number; y: number }[] }[] };
@@ -60,6 +68,8 @@ const stub: FloorplanModule = {
   patternCatalog: () => ({ schema: 'plotra-pattern-catalog/1', patterns: [{ id: 'T-2Zi-a', label_de: 'Testmuster', unitTypes: ['2Zi'], preview: null }] }),
   IDENTITY_FRAME: { dx: 0 },
 };
+
+interface StubTeilung { id: string; plan: boolean; share?: number; reserve?: boolean; planNoReserve?: boolean; unsafe?: boolean; alt?: StubTeilung }
 
 const building = (id: string, xs: number[] = [0, 30]) => ({
   id,
@@ -194,6 +204,64 @@ describe('Grundriss-Aufträge', () => {
     expect(again.body.status).toBe('done');
     expect(again.body.blocks[0]).toMatchObject({ status: 'cached', split: true });
     expect(generateCalls - before).toBe(3);
+  });
+
+  it('Ersatzteilungen: weiter, solange die Erschließung über 15 % liegt; ausgeliefert wird der kompakteste Plan', async () => {
+    const h = await token();
+    const before = generateCalls;
+    const b = building('b-chain', [300, 330]);
+    const alt2: StubTeilung = { id: 'c3', plan: true, share: 0.18 };
+    const alt1: StubTeilung = { id: 'c2', plan: true, share: 0.14, alt: alt2 };
+    (b.detailing.blocks[0] as { teilung?: StubTeilung }).teilung = { id: 'c1', plan: true, share: 0.22, alt: alt1 };
+    const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: b }).expect(202);
+    const done = await waitDone(h, r.body.id);
+    expect(done.blocks[0].status).toBe('done');
+    expect(done.blocks[0].plan.variants[0].share).toBe(0.14);
+    expect(generateCalls - before).toBe(2); // gewählte Teilung (22 %) + erste Ersatzteilung (14 % ≤ 15 %), die zweite nicht
+    // zweiter Auftrag: dieselbe Kette komplett aus dem Cache
+    const again = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: b }).expect(202);
+    expect(again.body.status).toBe('done');
+    expect(again.body.blocks[0]).toMatchObject({ status: 'cached' });
+    expect(again.body.blocks[0].plan.variants[0].share).toBe(0.14);
+    expect(generateCalls - before).toBe(2);
+  });
+
+  it('Ersatzteilungen alle über 15 %: der Plan mit dem kleinsten Anteil, auch wenn eine Ersatzteilung keinen liefert', async () => {
+    const h = await token();
+    const before = generateCalls;
+    const b = building('b-chain2', [400, 430]);
+    (b.detailing.blocks[0] as { teilung?: StubTeilung }).teilung = { id: 'd1', plan: true, share: 0.21, alt: { id: 'd2', plan: false, alt: { id: 'd3', plan: true, share: 0.17, alt: { id: 'd4', plan: true, share: 0.19 } } } };
+    const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: b }).expect(202);
+    const done = await waitDone(h, r.body.id);
+    expect(done.blocks[0].status).toBe('done');
+    expect(done.blocks[0].plan.variants[0].share).toBe(0.17);
+    expect(generateCalls - before).toBe(4); // gewählte Teilung + drei Ersatzteilungen (MAX_ALT)
+  });
+
+  it('spitze schiefe Ecke ohne Plan, auch nicht mit den Ersatzteilungen: die gewählte Teilung ohne Reserve, vor dem Teilen der Ecke', async () => {
+    const h = await token();
+    const before = generateCalls;
+    const b = building('b-res', [500, 530]);
+    (b.detailing.blocks[0] as { teilung?: StubTeilung }).teilung = { id: 'e1', plan: false, reserve: true, planNoReserve: true, alt: { id: 'e2', plan: false, reserve: true } };
+    const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: b }).expect(202);
+    const done = await waitDone(h, r.body.id);
+    expect(done.blocks[0].status).toBe('done');
+    expect(done.blocks[0].plan.variants.length).toBe(1);
+    expect(done.blocks[0].split ?? false).toBe(false);
+    expect(generateCalls - before).toBe(3); // gewählte Teilung, Ersatzteilung, gewählte Teilung ohne Reserve
+  });
+
+  it('SKEW-UNSAFE: kein Lauf ohne Reserve und kein Teilen, die Meldung wird ausgeliefert', async () => {
+    const h = await token();
+    const before = generateCalls;
+    const b = building('b-unsafe', [600, 630]);
+    (b.detailing.blocks[0] as { centerline: unknown[] }).centerline = [{ x: 600, y: 0 }, { x: 622, y: 0 }, { x: 622, y: 22 }];
+    (b.detailing.blocks[0] as { teilung?: StubTeilung }).teilung = { id: 'u1', plan: false, reserve: true, planNoReserve: true, unsafe: true };
+    const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: b }).expect(202);
+    const done = await waitDone(h, r.body.id);
+    expect(done.blocks[0].plan.variants).toHaveLength(0);
+    expect(done.blocks[0].plan.notice_de).toMatch(/^SKEW-UNSAFE/);
+    expect(generateCalls - before).toBe(1);
   });
 
   it('fremde Aufträge sind nicht sichtbar', async () => {

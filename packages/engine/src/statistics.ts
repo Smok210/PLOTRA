@@ -62,7 +62,15 @@ function footprintArea(b: Building): { area: number; perimeter: number } {
     return { area: polygonArea(fp.polygon), perimeter: per };
   }
   const L = polylineLength(fp.points);
-  return { area: L * fp.width, perimeter: 2 * L + 2 * fp.width };
+  // geschlossener Ring: keine Giebel
+  const ringClosed = fp.points.length > 3 && Math.hypot(fp.points[0].x - fp.points[fp.points.length - 1].x, fp.points[0].y - fp.points[fp.points.length - 1].y) < 0.05;
+  if (fp.widths?.length) {
+    // Tiefe je Schenkel: Fläche je Seite mit ihrer Tiefe
+    let area = 0;
+    for (let i = 0; i + 1 < fp.points.length; i++) area += Math.hypot(fp.points[i + 1].x - fp.points[i].x, fp.points[i + 1].y - fp.points[i].y) * (fp.widths[i] ?? fp.width);
+    return { area, perimeter: 2 * L + (ringClosed ? 0 : (fp.widths[0] ?? fp.width) + (fp.widths[fp.points.length - 2] ?? fp.width)) };
+  }
+  return { area: L * fp.width, perimeter: 2 * L + (ringClosed ? 0 : 2 * fp.width) };
 }
 
 /** Recompute meshes for detailed buildings saved without meshDatas (they are stripped on save). */
@@ -76,7 +84,8 @@ export function detailedMeshes(b: Building): MeshData[] {
     const units = bl.typologyId === GENERIC_ID || !fam ? [] : getVariant(bl.typologyId, bl.variantId).units;
     const plan = planBlock({
       centerline: bl.centerline,
-      width,
+      width: bl.widths?.[0] ?? width,
+      ...(bl.widths?.length ? { widths: bl.widths } : {}),
       typologyId: bl.typologyId,
       units,
       numberOfFloors: bl.numberOfFloors,

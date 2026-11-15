@@ -40,11 +40,13 @@ interface Entry {
  */
 export function buildingSignature(b: BuildingObject): string {
   const blocks = b.detailing.type === 'detailed' ? b.detailing.blocks : [];
-  const fp = b.footprint as { width?: number };
+  const fp = b.footprint as { width?: number; widths?: number[] };
   return JSON.stringify({
     w: fp.width ?? null,
+    // Tiefe je Schenkel: eine geänderte Seitentiefe macht die Grundrisse veraltet, auch wenn die Mittellinien gleich bleiben
+    ws: fp.widths ?? null,
     r: b.transformation.rotation,
-    b: blocks.map((bl) => [bl.centerline.map((p) => [Math.round(p.x * 100), Math.round(p.y * 100)]), bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight]),
+    b: blocks.map((bl) => [bl.centerline.map((p) => [Math.round(p.x * 100), Math.round(p.y * 100)]), bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight, bl.widths ?? null]),
     m: b.targets?.targetUnitDistribution?.targetDistribution ?? null,
     n: blocks.map((bl) => (bl as { sideNoise?: unknown }).sideNoise ?? null)
   });

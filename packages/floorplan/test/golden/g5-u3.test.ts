@@ -16,6 +16,7 @@ import type { Door, GenResult, Opening, Polygon, Unit, Window, WorkerInitData } 
 import { makeGenInput, makeRulesJson, makeStateProfiles } from '../fixtures/builders';
 import { PIPELINE_READY } from '../integration/ready';
 import { type Link, type PassageInput, checkPassage, checkStich, circulationShare, isCornerUnit, maxPassageWidth, passageInputOf } from './circulation';
+import { GOLDEN_TIMEOUT_MS } from './timeout';
 
 const STRICT = process.env.BKG_STRICT_GOLDEN === '1';
 const INIT: WorkerInitData = { rules: makeRulesJson(), stateProfiles: makeStateProfiles() };
@@ -146,6 +147,6 @@ describe.skipIf(!PIPELINE_READY)('G5-U3 Punkthaus-Checkliste (4-Zi-Eckwohnungen,
           }
         }
       }
-    }, 300_000);
+    }, GOLDEN_TIMEOUT_MS);
   }
 });
