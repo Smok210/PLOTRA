@@ -46,6 +46,29 @@ describe('skewDTO – Gelenk bilinear, zweiter Schenkel starr um die Innenecke',
     }
   });
 
+  it('Zeichnungslinien bleiben offen: Endpunkte und Rücksprung bleiben, feine Bögen werden nicht zur Sehne', () => {
+    const dto = plan() as ReturnType<typeof plan> & { variants: { drawing?: { s: string; k: 'line' | 'poly'; p: P[] }[] }[] };
+    // Linienzug, dessen Endpunkt auf der Verbindung zum Anfang liegt: als geschlossene Folge fiele er weg
+    const back = [{ x: -12, y: 3 }, { x: -8, y: 3 }, { x: -8, y: 4 }, { x: -12, y: 4 }, { x: -12, y: 3.5 }];
+    // Bogen r = 0,12 m in 10°-Schritten (Sehnenhöhe je Doppelschritt 1,8 mm < 2,5 mm) im ersten Schenkel
+    const arc = Array.from({ length: 19 }, (_, i) => ({ x: -12 + 0.12 * Math.cos((i * 10 * Math.PI) / 180), y: 5 + 0.12 * Math.sin((i * 10 * Math.PI) / 180) }));
+    dto.variants[0]!.drawing = [{ s: 'furniture', k: 'line', p: back }, { s: 'furniture', k: 'line', p: arc }];
+    const out = skewDTO(dto, shrink()) as typeof dto;
+    const [l0, l1] = out.variants[0]!.drawing!;
+    const near = (a: P, b: P) => Math.hypot(a.x - b.x, a.y - b.y) < 2e-3;
+    expect(l0!.p.length, JSON.stringify(l0!.p)).toBe(5);
+    expect(l0!.p.every((q, k) => near(q, back[k]!)), JSON.stringify(l0!.p)).toBe(true);
+    // Endpunkte des Bogens bleiben; jeder ursprüngliche Bogenpunkt liegt höchstens 2,5 mm (+1 mm Rundung) neben der Polylinie
+    expect(near(l1!.p[0]!, arc[0]!) && near(l1!.p[l1!.p.length - 1]!, arc[18]!), JSON.stringify(l1!.p)).toBe(true);
+    expect(l1!.p.length).toBeLessThan(arc.length);
+    const segDist = (q: P, a: P, b: P) => {
+      const L2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+      const t = L2 > 0 ? Math.max(0, Math.min(1, ((q.x - a.x) * (b.x - a.x) + (q.y - a.y) * (b.y - a.y)) / L2)) : 0;
+      return Math.hypot(q.x - a.x - t * (b.x - a.x), q.y - a.y - t * (b.y - a.y));
+    };
+    for (const q of arc) expect(Math.min(...l1!.p.slice(1).map((b, k) => segDist(q, l1!.p[k]!, b)))).toBeLessThanOrEqual(0.0035);
+  });
+
   /**
    * Nutzer 14.11.2026, Leipziger 1 B0 (schiefe Ecke 95,7°): die Diele liegt zwischen dem Kern (Lage A, am ersten Schenkel) und
    * den Zimmern an der Fassade des zweiten Schenkels; an ihrem Ende ein WC, das an einen Raum des zweiten Schenkels stößt.

@@ -36,15 +36,16 @@ function shallower(ctx: SlotContext, dy: number): SlotContext {
   return c;
 }
 
-const cases: [string, () => SlotContext, boolean][] = [
-  ['Leipziger 1 B0 (Kerbe 3,25 m)', () => load('leipziger1-b0-4zi-eckL.ctx.json'), true],
-  ['Leipziger 1 B1 (Kerbe 3,25 m)', () => load('leipziger1-b1-4zi-eckL.ctx.json'), true],
-  ['Kerbe 2,5 m, Tiefe 8,4 m', () => shallower(load('leipziger1-b1-4zi-eckL.ctx.json'), 750), true],
-  ['Regelfall Kerbe 2,25 m, Tiefe 8,15 m', () => shallower(load('leipziger1-b1-4zi-eckL.ctx.json'), 1000), false],
+/** [Name, Kontext, bündig, breites Bad (Qualitätsziel D3)] */
+const cases: [string, () => SlotContext, boolean, boolean][] = [
+  ['Leipziger 1 B0 (Kerbe 3,25 m)', () => load('leipziger1-b0-4zi-eckL.ctx.json'), true, true],
+  ['Leipziger 1 B1 (Kerbe 3,25 m)', () => load('leipziger1-b1-4zi-eckL.ctx.json'), true, true],
+  ['Kerbe 2,5 m, Tiefe 8,4 m', () => shallower(load('leipziger1-b1-4zi-eckL.ctx.json'), 750), true, false],
+  ['Regelfall Kerbe 2,25 m, Tiefe 8,15 m', () => shallower(load('leipziger1-b1-4zi-eckL.ctx.json'), 1000), false, false],
 ];
 
 describe('EK-4Zi-L-a: kompakte Diele im Eck-L-Feld', () => {
-  for (const [name, mk, flush] of cases) {
+  for (const [name, mk, flush, wide] of cases) {
     it(`${name}: Diele + Flur ≤ 15 % als gerader Gang, Bad und Abstellraum rechteckig${flush ? ' und bündig an der Kernwand' : ', Nassspalte höchstens 3,3 m tief'}`, () => {
       const ctx = mk();
       const r = deriveUnit(ctx, pat, makeCertFromLibrary(pat), P, BUDGETS.normal);
@@ -71,13 +72,19 @@ describe('EK-4Zi-L-a: kompakte Diele im Eck-L-Feld', () => {
           expect(b.y1 - b.y0, `${q.tag} ${JSON.stringify(b)}`).toBeLessThanOrEqual(3400);
           // bündig: so tief wie die Kerbe, der Gang in einer Flucht (kein Versprung zwischen Diele und Flur)
           if (flush) expect([b.y0, b.y1], `${q.tag} ${JSON.stringify(b)} / Kerbe ${JSON.stringify(v)}`).toEqual([v.y0, v.y1]);
-          // Bad (Prüfung 15.11.2026: „Schlauchbad“ 1,6 × 3,25 m in B0/B1): der Feinschliff verkleinert das Bad auf die Zielfläche
-          // (D3 kompaktes Bad), bis die weiche Grenze des Seitenverhältnisses 1 : 2 erreicht ist – darüber hinaus nie; Achsmaß
-          // mindestens 1,625 m (netto ≥ 1,50 m Mindestbreite)
+          // Bad (Prüfung 15.11.2026: „Schlauchbad“ 1,625 × 3,25 m in B0/B1, genau 1 : 2 – der Feinschliff verkleinerte das Bad
+          // auf die Zielfläche): bei tiefer Kerbe Achsmaß 1,875 m fest, netto ≈ 1,78 m ≥ Qualitätsziel 1,70 m (D3, Wanne quer),
+          // Seitenverhältnis ≤ 1 : 1,75; sonst (Rückfall, flache Kerbe) mindestens 1,625 m (netto ≥ 1,50 m) und ≤ 1 : 2
           if (q.tag === 'b') {
             const lo = Math.min(b.x1 - b.x0, b.y1 - b.y0);
-            expect(lo, `Bad ${JSON.stringify(b)}`).toBeGreaterThanOrEqual(1625);
-            expect(Math.max(b.x1 - b.x0, b.y1 - b.y0) / lo, `Bad ${JSON.stringify(b)}`).toBeLessThanOrEqual(2.0);
+            expect(lo, `Bad ${JSON.stringify(b)}`).toBeGreaterThanOrEqual(wide ? 1875 : 1625);
+            expect(Math.max(b.x1 - b.x0, b.y1 - b.y0) / lo, `Bad ${JSON.stringify(b)}`).toBeLessThanOrEqual(wide ? 1.75 : 2.0);
+          }
+          // Abstellraum: begehbar (Achsmaß ≥ 1,25 m bei tiefer Kerbe), höchstens 1 : 3 (B2-ASPECT)
+          if (q.tag === 'a') {
+            const lo = Math.min(b.x1 - b.x0, b.y1 - b.y0);
+            if (wide) expect(lo, `Abstellraum ${JSON.stringify(b)}`).toBeGreaterThanOrEqual(1250);
+            expect(Math.max(b.x1 - b.x0, b.y1 - b.y0) / lo, `Abstellraum ${JSON.stringify(b)}`).toBeLessThanOrEqual(3.0);
           }
         }
         if (flush) expect(new Set(gang.map((q) => q.y0)).size, JSON.stringify(gang)).toBe(1);

@@ -323,20 +323,25 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
       if (t < 0 || t > 1) return Infinity;
       return Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / L;
     };
-    const out = [...pts];
-    for (let changed = true; changed && out.length > (closed ? 3 : 2); ) {
+    // Indizes der verbleibenden Punkte; ein Punkt fällt nur weg, wenn auch alle schon entfallenen Punkte zwischen seinen
+    // Nachbarn auf deren Verbindung liegen (sonst würde ein feiner Bogen Schritt für Schritt zur Sehne)
+    const n = pts.length;
+    const keep = pts.map((_, i) => i);
+    const spanOk = (ia: number, ib: number): boolean => {
+      for (let j = (ia + 1) % n; j !== ib; j = (j + 1) % n) if (off(pts[j]!, pts[ia]!, pts[ib]!) > COLLINEAR_TOL) return false;
+      return true;
+    };
+    for (let changed = true; changed && keep.length > (closed ? 3 : 2); ) {
       changed = false;
-      for (let i = closed ? 0 : 1; i < (closed ? out.length : out.length - 1) && out.length > (closed ? 3 : 2); i++) {
-        const a = out[(i - 1 + out.length) % out.length]!;
-        const b = out[(i + 1) % out.length]!;
-        if (off(out[i]!, a, b) <= COLLINEAR_TOL) {
-          out.splice(i, 1);
+      for (let i = closed ? 0 : 1; i < (closed ? keep.length : keep.length - 1) && keep.length > (closed ? 3 : 2); i++) {
+        if (spanOk(keep[(i - 1 + keep.length) % keep.length]!, keep[(i + 1) % keep.length]!)) {
+          keep.splice(i, 1);
           changed = true;
           i--;
         }
       }
     }
-    return out;
+    return keep.map((i) => pts[i]!);
   };
 
   // Kerne starr: Verschiebung des Schwerpunkts; im zweiten Schenkel zusätzlich die Drehung um Δ
@@ -765,6 +770,8 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     return out;
   };
   const walk: Walk = (v) => {
+    // übrige Punktlisten des DTO (Umriss, Raum-, Wohnungs-, Kern-, Schacht- und Erschließungspolygone, Zeichnungsflächen
+    // k: 'poly'): ab drei Punkten geschlossene Polygone; offene Zeichnungslinien fängt der Objektfall weiter unten (k: 'line') ab
     if (isPtList(v)) return dropCollinear(densify(v, v.length > 2).map(map), v.length > 2);
     if (Array.isArray(v)) return v.flatMap((x) => (isSegment(x) ? splitSegment(x) : [walk(x)]));
     if (isPt(v)) return map(v);
@@ -842,7 +849,8 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
         const fr = frameOf(oc.polygon);
         if (fr) return { ...oc, polygon: oc.polygon.map((q) => rigid(q, fr)) };
       }
-      if (o.k === 'line' && isPtList(o.p)) return { ...o, p: densify(o.p, false).map(map) };
+      // Zeichnungslinie (k: 'line', auch Bögen als Polylinie): offen – Endpunkte bleiben, die Schlusskante zählt nicht
+      if (o.k === 'line' && isPtList(o.p)) return { ...o, p: dropCollinear(densify(o.p, false).map(map), false) };
       // Türen/Fenster: Länge bleibt erhalten, Lage am Mittelpunkt
       if (isPt(o.a) && isPt(o.b) && ('swing' in o || 'sillM' in o)) {
         const out: Record<string, unknown> = {};

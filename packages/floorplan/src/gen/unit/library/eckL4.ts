@@ -19,6 +19,10 @@ import { S, choice, room, split, voidRule } from './dsl';
  *  (a) bündig (bevorzugt): ein Gang von 1,2–1,8 m über die ganze Länge in einer Flucht; Abstellraum und Bad schließen bündig
  *      an die Kernwand an und sind so tief wie die Kerbe (höchstens 3,4 m). Die übrige Tiefe geht an die Aufenthaltsräume an
  *      der Fassade. Bei flacher Kerbe wird das Bad länger (Kern- und Gangwand kosten Tiefe).
+ * Bad bei tiefer Kerbe (ab 2,7 m, Prüfung 15.11.2026: in Leipziger 1 B0/B1 und allen Eck-Matrix-Fällen ein Schlauchbad
+ * 1,625 × 3,25 m, genau 1 : 2, weil der Feinschliff das Bad auf die Zielfläche verkleinerte): Achsmaß fest 1,875 m (netto
+ * ≈ 1,78 m ≥ Qualitätsziel 1,70 m, D3 – Wanne quer, WC und Waschtisch längs), Abstellraum mindestens 1,25 m (begehbar, ≤ 1 : 3).
+ * Wo das breite Bad Schlafen unter die Mindestfläche drückt, bleibt das schmale Bad als Rückfall mit Aufschlag.
  *  (b) Nassspalte vor der Kernwand, wenn (a) Bad oder Schlafen zu klein macht (flache Kerbe um 2,25 m): Diele über der Kerbe
  *      1,4–2,0 m, Gang hinter der Kerbe höchstens 1,65 m, Bad und Abstellraum höchstens 3,3 m tief. Die Wand des Gangs zu den
  *      Aufenthaltsräumen läuft durch; an der Kernseite springt die Nassspalte um ihre Mehrtiefe vor die Kernwand.
@@ -31,6 +35,13 @@ const NOTCH: SizeSpec = { min: 3.0, pref: 5.6, max: 7.2 };
 const GANG: SizeSpec = { min: 1.2, pref: 1.5, max: 1.8 };
 const WC: SizeSpec = { min: 1.3, pref: 1.4, max: 1.7 };
 const AB: SizeSpec = { min: 0.8, pref: 1.0, max: 1.3 };
+/** Bad bei tiefer Kerbe: Achsmaß 1,875 m fest (netto ≈ 1,78 m ≥ Qualitätsziel 1,70 m, D3: Wanne quer) – min = max sperrt die Breite gegen den Feinschliff */
+const BAD_TIEF: SizeSpec = { min: 1.875, pref: 1.875, max: 1.875 };
+/** Abstellraum daneben: begehbar 1,25 m (netto ≈ 3,6 m² bei 3,25 m Tiefe); bis 1,375 m, damit eine Kerbkante abseits des
+ *  125-mm-Rasters aufgeht – ohne diese Grenze schob die Ableitung die Mehrbreite in den Abstellraum statt ins Schlafen */
+const AB_TIEF: SizeSpec = { min: 1.25, pref: 1.25, max: 1.375 };
+/** Aufschlag des schmalen Bads (Rückfall), damit die Suche das breite Bad zuerst probiert */
+const BAD_SCHMAL_COST = 0.5;
 
 export const EK_4ZI_L_A: UnitPattern = {
   id: 'EK-4Zi-L-a',
@@ -51,7 +62,9 @@ export const EK_4ZI_L_A: UnitPattern = {
     split('VM', 'across', 'fixed', [['SP', GANG], ['LO', S.rest(0.9)]], 'Gang (höchstens 1,8 m) in einer Flucht über die ganze Länge | Kerbe und Nebenräume bündig an der Kernwand', ['C-H1', 'C-H8']),
     split('SP', 'along', 'fixed', [['WC', WC], ['D', S.rest(2.6)], ['FL', { min: 1.2, pref: 1.8, max: 2.4 }]], 'WC am Gangende | Diele am Eingang bis an die Wohnküche | Flur zu Bad und Schlafen', ['C-H1', 'C-H9']),
     split('LO', 'along', 'fixed', [['VN', NOTCH], ['WET', S.rest(2.45)]], 'Kerbe | Nebenräume so tief wie die Kerbe', ['C-H8']),
-    split('WET', 'along', 'fixed', [['AB', AB], ['BA', S.rest(1.65)]], 'Abstellraum an der Diele | Bad am Flur', ['C-H8', 'B-09'], { guard: 'box.h >= 2.7', id: 'WET:tief' }),
+    split('WET', 'along', 'fixed', [['AB', AB_TIEF], ['BA', BAD_TIEF]], 'Abstellraum an der Diele | Bad am Flur, so breit wie das Qualitätsziel (D3, fest)', ['C-H8', 'B-09'], { guard: 'box.h >= 2.7', id: 'WET:tief' }),
+    // Rückfall, wenn das breite Bad Schlafen unter die Mindestfläche drückt: schmales Bad (Achsmaß ≥ 1,65 m) mit Aufschlag
+    split('WET', 'along', 'fixed', [['AB', AB], ['BA', S.rest(1.65)]], 'Abstellraum an der Diele | schmales Bad am Flur (Rückfall)', ['C-H8', 'B-09'], { guard: 'box.h >= 2.7', id: 'WET:tief-schmal', cost: BAD_SCHMAL_COST }),
     // flache Kerbe: Kernwand und Gangwand kosten Tiefe – das Bad wird länger, damit es netto die Mindestfläche hält
     split('WET', 'along', 'fixed', [['AB', AB], ['BA', S.rest(2.125)]], 'Abstellraum an der Diele | Bad am Flur (flache Kerbe)', ['C-H8', 'B-09'], { guard: 'box.h < 2.7', id: 'WET:flach' }),
     // (b) flache Kerbe, sonst zu kleines Bad oder Schlafen: Nassspalte bis 3,3 m tief vor der Kernwand, Diele über der Kerbe
@@ -61,7 +74,9 @@ export const EK_4ZI_L_A: UnitPattern = {
     split('SPV', 'along', 'mirrorable', [['WC', WC], ['D', S.rest(2.6)]], 'WC am Gangende | Diele am Eingang', ['C-H1', 'C-H9']),
     split('MID', 'across', 'fixed', [['SPM', { min: 1.2, pref: 1.5, max: 1.65 }], ['WES', { min: 1.8, pref: 2.6, max: 3.3 }]], 'Gang höchstens 1,65 m (neben der breiteren Diele über der Kerbe) | Nassspalte höchstens 3,3 m tief', ['C-H8']),
     split('SPM', 'along', 'fixed', [['D2', { min: 0.9, pref: 1.0, max: 1.4 }], ['FL', S.rest(1.2)]], 'Dielenstück zur Wohnküche | Flur', ['C-H1']),
-    split('WES', 'along', 'fixed', [['AB', AB], ['BA', S.rest(1.65)]], 'Abstellraum an der Diele | Bad am Flur', ['C-H8', 'B-09']),
+    split('WES', 'along', 'fixed', [['AB', AB_TIEF], ['BA', BAD_TIEF]], 'Abstellraum an der Diele | Bad am Flur, so breit wie das Qualitätsziel (D3, fest)', ['C-H8', 'B-09'], { guard: 'box.h >= 2.7', id: 'WES:tief' }),
+    split('WES', 'along', 'fixed', [['AB', AB], ['BA', S.rest(1.65)]], 'Abstellraum an der Diele | schmales Bad am Flur (Rückfall)', ['C-H8', 'B-09'], { guard: 'box.h >= 2.7', id: 'WES:tief-schmal', cost: BAD_SCHMAL_COST }),
+    split('WES', 'along', 'fixed', [['AB', AB], ['BA', S.rest(1.65)]], 'Abstellraum an der Diele | Bad am Flur (flache Nassspalte, das Bad liegt quer)', ['C-H8', 'B-09'], { guard: 'box.h < 2.7', id: 'WES:flach' }),
     voidRule('VN'),
     room('D', 'DIELE', 'd', 'Diele am Eingang über der Kerbe', ['C-H1']),
     room('D2', 'DIELE', 'd', 'Dielenstück bis an die Wohnküche', ['C-H1']),
