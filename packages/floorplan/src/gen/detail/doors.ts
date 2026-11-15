@@ -137,6 +137,8 @@ export const GARDEROBE_ZONE_MM = 1250;
 /** Flurende: die gemeinsame Wand reicht höchstens so weit davor (mm) – Überstand des Flurs über die Tür, ab dem sie ans Ende rückt */
 const FLUR_END_REACH = 400;
 const FLUR_END_TOL = 600;
+/** Gangende eines Stücks einer mehrteiligen Diele (Regel LG-6c): wie EV-FLUR-STICH (params.stichMax 0,30 m) */
+const FLUR_PIECE_TOL = 300;
 
 function doorCentre(seg: Segment, rough: Mm, reveal: Mm, ref: Vec2 | null): { c: Mm; hinge: 'a' | 'b'; tight: boolean } {
   const { lo, hi, h } = along(seg);
@@ -435,12 +437,15 @@ export function placeDoors(
   let dead = ref ? deadEnd(doors) : 0;
   if (ref && dead > 0.01) {
     const bbOf = (r: Room) => r.axisRects.reduce((q, x) => ({ x0: Math.min(q.x0, x.x0), y0: Math.min(q.y0, x.y0), x1: Math.max(q.x1, x.x1), y1: Math.max(q.y1, x.y1) }), { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
-    for (const F of u.rooms) {
-      const bb = bbOf(F);
+    // Regel LG-6c (Prüfung 15.11.2026, Laubengang-Ecke 87°): auch das langgestreckte Stück einer mehrteiligen Diele (L-Diele um den
+    // Kern: Eingangsstück an der Galerie, Gang zu den Zimmern) – ihr Gangende lief 0,55 m über die letzte Tür hinaus, die Variante
+    // fiel (EV-FLUR-STICH) und mit ihr die verankerte Ecke auf die freie Suche
+    const pieces = u.rooms.flatMap((F) => (F.type === 'DIELE' && F.axisRects.length > 1 ? F.axisRects.map((r) => ({ F, bb: r, piece: true })) : [{ F, bb: bbOf(F), piece: false }]));
+    for (const { F, bb, piece } of pieces) {
       const h = bb.x1 - bb.x0 >= bb.y1 - bb.y0;
       const long = h ? bb.x1 - bb.x0 : bb.y1 - bb.y0;
       const short = h ? bb.y1 - bb.y0 : bb.x1 - bb.x0;
-      if (!(F.type === 'FLUR' || (F.type === 'DIELE' && F.axisRects.length === 1 && long >= 2 * short))) continue;
+      if (!(F.type === 'FLUR' || (F.type === 'DIELE' && (F.axisRects.length === 1 || piece) && long >= 2 * short))) continue;
       const [f0, f1] = h ? [bb.x0, bb.x1] : [bb.y0, bb.y1];
       const r0 = h ? ref.x : ref.y;
       const hiEnd = Math.abs(r0 - f0) <= Math.abs(r0 - f1);
@@ -451,7 +456,8 @@ export function placeDoors(
       for (const o of openings) if (o.between.includes(F.id)) far = hiEnd ? Math.max(far, pos(o.seg.a), pos(o.seg.b)) : Math.min(far, pos(o.seg.a), pos(o.seg.b));
       if (!Number.isFinite(far)) continue;
       const over = hiEnd ? f1 - far : far - f0;
-      if (over <= FLUR_END_TOL) continue;
+      // Stück einer mehrteiligen Diele: die Schwelle des Berichts (EV-FLUR-STICH, 0,30 m über die letzte Tür)
+      if (over <= (piece ? FLUR_PIECE_TOL : FLUR_END_TOL)) continue;
       // Kandidat: Tür, deren Wandstück bis ans Flurende reicht (die weiteste zuerst)
       const cands = mine.filter((d) => d.kind === 'interior' && doorSeg.has(d.id)).filter((d) => {
         const { lo, hi } = along((doorSeg.get(d.id) as { seg: Segment }).seg);
