@@ -41,7 +41,24 @@ export const LG_BUTT_MIN_ARM = 16;
 export const LG_SECTION_MIN = 14.5;
 /** längster Eckschenkel einer Laubengang-Ecke, der einen zu kurzen Arm neben einer Stoß-Ecke aufnimmt (Regel LG-2b) */
 export const LG_CORNER_LEG_MAX = 28;
-/** Gewichte der Galerieseite (Regel LG-7): Wohnräume an der Straße (Lärm) und Wohnräume nach Norden (Besonnung) */
+/**
+ * Regel LG-2e (Prüfung 15.11.2026, Trapez-Blockrand 82°/98° und schiefer Blockrand 87°/93° bei 10 m): Zuschlag auf beide Schenkel einer
+ * schiefen Laubengang-Ecke (über LG_BUTT_MAX_DEG). An der Schräge verliert ein Arm an der Galerieseite bis Tiefe · tan(Abweichung); mit
+ * 20-m-Schenkeln lagen die Felder des zweiten Arms 0,1–0,4 m unter den gemessenen Mindestbreiten (Ampel rot, keine Variante grün) bzw.
+ * trug nur eine Wohnungsfolge – die Ecke fiel auf die freie Suche mit fast nur 1-Zi-Wohnungen (Wohnräume 30–37 m²). Mit 21 m sind an
+ * beiden Ecken fünf bis sechs Wohnungsfolgen grün (Messung planBlock über LG4–6_corner, Schenkel +0 / +0,5 / +1 m).
+ */
+export const LG_CORNER_LEG_SKEW = 1;
+/**
+ * Gewichte der Galerieseite (Regel LG-7): Wohnräume an der Straße (Lärm) und Wohnräume nach Norden (Besonnung).
+ * Abwägung Lärm vor Besonnung (Stand 15.11.2026, offen zur Entscheidung durch den Nutzer): am Südflügel eines geschlossenen
+ * Blockrands liegt die Galerie damit an der Straße (Süden), Wohnen und Schlafen der einseitig orientierten Laubengangwohnungen gehen
+ * ruhig, aber nach Norden zum Hof (Rechteck 0°, Trapez 3° von Norden; Kosten 1 gegen 2 für die Hofgalerie). Mit LG_SUN_WEIGHT ≥
+ * LG_NOISE_WEIGHT.closed kippt der Südflügel zur Hofgalerie (Wohnräume sonnig an der Straße), dann verlangen die Stoß-Ecken des
+ * Nordflügels Hofgalerien an Ost- und Westflügel. Zwangslagen der Stoß-Ecken (leip-t10, leip-t11.5: ein Flügel zwischen zwei
+ * Stoß-Ecken trägt beide, er bekommt die Hofgalerie, Wohnräume 54° von Norden an der Straße – die Alternative legte sie am Nachbarflügel
+ * 34° von Norden an die Straße) entscheidet die Summe der Kosten je Seite.
+ */
 export const LG_NOISE_WEIGHT = { closed: 2, open: 1 } as const;
 export const LG_SUN_WEIGHT = 1;
 /** Regel LG-7b (Prüfung 15.11.2026, Trapez-Blockrand und leip-t10): Laubengangwohnungen sind einseitig orientiert (die Galerie trägt
@@ -332,6 +349,14 @@ function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlan
       }
     }
   }
+  /** Abweichung der Ecke v vom rechten Winkel (Grad) */
+  const skewOf = (v: number): number => {
+    const d0 = dirs[(v - 1 + sides) % sides];
+    const d1 = dirs[v % sides];
+    return Math.abs(90 - (Math.acos(Math.max(-1, Math.min(1, d0.x * d1.x + d0.y * d1.y))) * 180) / Math.PI);
+  };
+  /** Sollschenkel an Ecke v (Regel LG-2e: schiefe Laubengang-Ecken länger) */
+  const legAt = (v: number): number => (lgCorner && skewOf(v) > LG_BUTT_MAX_DEG + 1e-6 ? leg + LG_CORNER_LEG_SKEW : leg);
   const legStart = new Array<number>(sides).fill(0);
   const legEnd = new Array<number>(sides).fill(0);
   /**
@@ -346,8 +371,8 @@ function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlan
     const ce = closed || k < sides - 1;
     // Stoß: der abgehende Arm beginnt an der Hofseite des ankommenden (halbe Tiefe nach dem Eckpunkt), der ankommende endet an der
     // Außenecke (halbe Tiefe über den Eckpunkt hinaus)
-    legStart[k] = cs ? (butt[k] ? buttStart(k) : leg) : 0;
-    legEnd[k] = ce ? (butt[(k + 1) % sides] ? buttEnd(k) : leg) : 0;
+    legStart[k] = cs ? (butt[k] ? buttStart(k) : legAt(k)) : 0;
+    legEnd[k] = ce ? (butt[(k + 1) % sides] ? buttEnd(k) : legAt(k + 1)) : 0;
     let r = lens[k] - legStart[k] - legEnd[k];
     // Stoß an einem Ende, Spänner-Ecke am anderen (Regel LG-2d): reicht der Arm erst mit einem kürzeren Eckschenkel (bis legMin), gibt
     // die Ecke her (Leipziger Zone bei 11,5 m: 31-m-Seite, Arm 13,9 m mit 11,35-m-Schenkel, 14,75 m mit 10,5 m)
@@ -429,9 +454,52 @@ function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlan
         for (let i = 0; i < c; i++) if (!lgSectionPlannable(L, width, i === 0 && sg, i === c - 1 && eg)) return false;
         return true;
       };
+      const fitsAt = (c: number, len: number): boolean => {
+        const L = len / c;
+        if (L < LG_SECTION_MIN - 1e-6 || L > LG_BLOCK.max + 1e-6) return false;
+        for (let i = 0; i < c; i++) if (!lgSectionPlannable(L, width, i === 0 && sg, i === c - 1 && eg)) return false;
+        return true;
+      };
       if (!fits(cnt)) {
         const alt = [cnt + 1, cnt - 1].find((c) => c >= 1 && r / c >= LG_SECTION_MIN - 1e-6 && r / c <= LG_BLOCK.max + 1e-6 && fits(c));
         if (alt !== undefined) cnt = alt;
+        // Regel LG-8b (Prüfung 15.11.2026, Leipziger Zone bei 11,5 m: 20,8-m-Abschnitt zwischen Spänner-Ecke und Stoß – keine
+        // Wohnungsfolge mit lauter planbaren Feldern, eine Abschnittszahl mehr oder weniger geht nicht, die freie Suche plante drei
+        // 1-Zi-Wohnungen mit Wohnräumen bis 47 m²): die Spänner-Ecken an den Enden geben Schenkellänge her oder nehmen sie auf, im
+        // gemessenen Fenster (CORNER_LEG_MIN bis zum kleineren der beiden Höchstmaße, spaennerLegsPlannable), kleinste Verschiebung
+        // zuerst
+        else if (!generic) {
+          const kn = (k + 1) % sides;
+          const legMax = Math.min(spaennerLegMaxFirst(width), cornerLegMaxSecond(width, leg));
+          const adjS = cs && !butt[k];
+          const adjE = ce && !butt[kn];
+          // Spielraum je Ende: + Schenkel länger (Abschnitt kürzer), − Schenkel kürzer
+          const upS = adjS ? Math.max(0, legMax - legStart[k]) : 0;
+          const dnS = adjS ? Math.max(0, legStart[k] - CORNER_LEG_MIN) : 0;
+          const upE = adjE ? Math.max(0, legMax - legEnd[k]) : 0;
+          const dnE = adjE ? Math.max(0, legEnd[k] - CORNER_LEG_MIN) : 0;
+          let found: { d: number; c: number } | null = null;
+          for (let step = 1; step * 0.05 <= Math.max(upS + upE, dnS + dnE) + 1e-9 && !found; step++) {
+            for (const d of [step * 0.05, -step * 0.05]) {
+              if ((d > 0 && d > upS + upE + 1e-9) || (d < 0 && -d > dnS + dnE + 1e-9)) continue;
+              const c = [cnt, cnt + 1, cnt - 1].find((x) => x >= 1 && fitsAt(x, r - d));
+              if (c !== undefined) {
+                found = { d, c };
+                break;
+              }
+            }
+          }
+          if (found) {
+            const { d } = found;
+            const capS = d > 0 ? upS : dnS;
+            const capE = d > 0 ? upE : dnE;
+            const sS = Math.sign(d) * Math.min(Math.abs(d) * (capS / (capS + capE || 1)), capS);
+            legStart[k] += sS;
+            legEnd[k] += d - sS;
+            r -= d;
+            cnt = found.c;
+          }
+        }
       }
     }
     straights.push(new Array<number>(cnt).fill(r / cnt));

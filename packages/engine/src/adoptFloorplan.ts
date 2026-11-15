@@ -6,7 +6,9 @@
  * Teilung ab, aus der die Engine Wohnungs- und Kernvolumen gebaut hat (trapez-t10 B3: Grundriss 3 × 1 Zi und 3 × 2 Zi, 3D 4 × 1 Zi,
  * 1 × 2 Zi und 1 × 3 Zi; leip-t11.5 B7: 3 statt 2 Wohnungen). `adoptFloorplan` übernimmt die Wohnungen (und bei der freien Suche die
  * Kerne) des gewählten Grundrisses in die Volumen des Blocks: Wohnungen je Wohngeschoss als Prismen der Grundriss-Umrisse, Typ aus
- * der Zimmerzahl, NIA aus der Fläche. Die Teilung selbst bleibt unverändert – sie ist die Eingabe des Grundriss-Dienstes und
+ * der Zimmerzahl, NIA aus der Wohnfläche des Grundrisses (WoFlV, `woflvM2`; ohne Angabe die Umrissfläche), GIA aus der Umrissfläche.
+ * Die Bruttofläche des Blockvolumens (Geschossfläche × Geschosse) hängt nicht an der Wohnungsteilung und bleibt; die NIA von Geschoss
+ * und Block folgt den übernommenen Wohnungen. Die Teilung selbst bleibt unverändert – sie ist die Eingabe des Grundriss-Dienstes und
  * bestimmt dessen Cache-Schlüssel; ein erneuter Auftrag liefert so denselben Grundriss. `Block.floorplanKey` merkt, welcher
  * Grundriss übernommen ist; jede Neuberechnung des Baukörpers (regenerateBuilding) baut die Volumen wieder aus der Teilung.
  */
@@ -21,7 +23,7 @@ export interface AdoptFloorplanBlock {
   /** Kennung des übernommenen Grundrisses (z. B. Variantenschlüssel), landet in Block.floorplanKey */
   key: string;
   /** Wohnungen eines Wohngeschosses, gebäude-lokale Meter (derselbe Rahmen wie meshDatas) */
-  units: { unitType: string; polygon: V[] }[];
+  units: { unitType: string; polygon: V[]; /** Wohnfläche nach WoFlV (m²) aus dem Grundriss; ohne Angabe die Umrissfläche */ woflvM2?: number }[];
   /** Treppenräume des Grundrisses, je Kern die Punkte von Treppe, Podest und Aufzug (Volumen = konvexe Hülle); nur wenn sie von den
    * Kernen der Teilung abweichen (freie Suche) */
   cores?: V[][];
@@ -62,7 +64,8 @@ export function adoptFloorplan(req: AdoptFloorplanRequest): ComputeResult {
     }
     const tmpl = apts[0]!.properties;
     const areas = units.map((u) => Math.abs(signedArea(u.polygon)));
-    const niaFloor = areas.reduce((s, x) => s + x, 0);
+    const nias = units.map((u, i) => (u.woflvM2 !== undefined && u.woflvM2 > 0 ? u.woflvM2 : areas[i]!));
+    const niaFloor = nias.reduce((s, x) => s + x, 0);
     const fresh: MeshData[] = [];
     const wallLines: number[][] = [];
     for (const [f, fl] of [...floors.entries()].sort((x, y) => x[0] - y[0])) {
@@ -70,7 +73,7 @@ export function adoptFloorplan(req: AdoptFloorplanRequest): ComputeResult {
         const mesh: Mesh = { positions: [], indices: [] };
         pushPrism(mesh, u.polygon, fl.z0, fl.z1);
         fresh.push({
-          properties: { ...tmpl, type: 'apartment', netInternalArea: round(areas[ui]!, 3), grossInternalArea: round(areas[ui]!, 3), floorIndex: f, unitIndex: ui, unitTypeName: ZI_TO_UNIT_TYPE[u.unitType] ?? u.unitType },
+          properties: { ...tmpl, type: 'apartment', netInternalArea: round(nias[ui]!, 3), grossInternalArea: round(areas[ui]!, 3), floorIndex: f, unitIndex: ui, unitTypeName: ZI_TO_UNIT_TYPE[u.unitType] ?? u.unitType },
           mesh,
         });
         const ring = ccw(u.polygon);

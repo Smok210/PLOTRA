@@ -95,6 +95,29 @@ describe('adoptFloorplan', () => {
     expect(walls[0].polylines).toHaveLength(units.length * aptFloors.size);
   });
 
+  it('NIA aus der Wohnfläche des Grundrisses (WoFlV), GIA aus dem Umriss; Bruttofläche des Blocks bleibt', () => {
+    const b = riegel();
+    const fields = b.detailing.blocks[0].teilung.fields as { rects: { x: number; y: number }[][] }[];
+    const units = fields.map((f, i) => ({ unitType: i === 0 ? '2Zi' : '1Zi', polygon: f.rects[0]!, woflvM2: 30 + i }));
+    const aptFloors = new Set(b.detailing.meshDatas.filter((m: any) => m.properties.blockIndex === 0 && m.properties.type === 'apartment').map((m: any) => m.properties.floorIndex));
+    const res = adoptFloorplan({ building: b, blocks: [{ blockIndex: 0, key: 'w', units }] });
+    const nb: any = res.plotraObjects[0];
+    const apts = nb.detailing.meshDatas.filter((m: any) => m.properties.blockIndex === 0 && m.properties.type === 'apartment');
+    for (const m of apts) {
+      const u = units[m.properties.unitIndex]!;
+      expect(m.properties.netInternalArea).toBeCloseTo(u.woflvM2, 6);
+      expect(m.properties.grossInternalArea).toBeCloseTo(polyArea(u.polygon), 2);
+    }
+    const niaFloor = units.reduce((s, u) => s + u.woflvM2, 0);
+    for (const f of aptFloors) {
+      const nia = nb.detailing.meshDatas.find((m: any) => m.properties.blockIndex === 0 && m.properties.type === 'NIA' && m.properties.floorIndex === f);
+      if (nia) expect(nia.properties.netInternalArea).toBeCloseTo(niaFloor, 1);
+    }
+    const vol = (o: any) => o.detailing.meshDatas.find((m: any) => m.properties.blockIndex === 0 && m.properties.type === 'block-volume')!.properties;
+    expect(vol(nb).grossInternalArea).toBe(vol(b).grossInternalArea);
+    expect(buildingTotals(nb).gfa).toBeCloseTo(buildingTotals(b).gfa, 6);
+  });
+
   it('ohne Wohnungen oder bei einem Block ohne Wohngeschosse: Baukörper unverändert, Hinweis', () => {
     const b = riegel();
     const res = adoptFloorplan({ building: b, blocks: [{ blockIndex: 0, key: 'x', units: [] }, { blockIndex: 9, key: 'y', units: [{ unitType: '1Zi', polygon: [{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 5, y: 5 }] }] }] });

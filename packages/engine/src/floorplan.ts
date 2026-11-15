@@ -118,8 +118,10 @@ export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
  * 10 (15.11.2026): Laubengang – Galerieseite mit Nordsektor-Zuschlag (Regel LG-7b: Wohnräume nicht nach Norden an die Straße),
  *   Schenkel einer Laubengang-Ecke nimmt den Rest eines Arms mit Straßengalerie auf (bis 28 m), ab 11 m Tiefe Stoß-Ecken statt
  *   Spänner-Ecken mit nicht planbaren Schenkeln (Regel LG-2d).
+ * 11 (15.11.2026): Laubengang – Schenkel schiefer Laubengang-Ecken + 1 m (Regel LG-2e), bis zu drei Ersatzteilungen je
+ *   Laubengang-Ecke (Regel LG-6a), Abschnitt ohne planbare Wohnungsfolge verschiebt Länge in die Spänner-Ecken (Regel LG-8b).
  */
-export const TEILUNG_REVISION = 10;
+export const TEILUNG_REVISION = 11;
 /** Erste Revision, in der `isFlipped` eines Laubengang-Eckabschnitts die Galerieseite des zweiten Arms trägt (Regel LG-7a) */
 export const LG_CORNER_ARM_SIDE_REVISION = 9;
 

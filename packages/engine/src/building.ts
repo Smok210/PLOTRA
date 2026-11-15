@@ -133,6 +133,12 @@ export function chooseCoreSide(centerline: V[], buildingPoints: V[], rotationDeg
 }
 
 /**
+ * Ersatzteilungen einer Laubengang-Ecke mit anderer Wohnungsfolge (Regel LG-6a). Mit der Teilung selbst und der freien Suche am Ende
+ * bleibt die Kette im Rahmen des Servers (apps/api MAX_ALT = 4 Ersatzstufen).
+ */
+export const LG_CORNER_ALTS = 3;
+
+/**
  * Laubengang-Teilung ohne Kerne und Felder (Regel LG-6): nur die Galerien. Der Adapter markiert damit die Galerieseite, verankert
  * aber nichts – der Generator sucht frei mit Kernen im Umriss. Letzte Rückfallebene einer Laubengang-Teilung (Teilung.alt).
  */
@@ -183,7 +189,7 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
     let units = getVariant(bs.typologyId, '1').units;
     const floorFunctionIds = adjustFloorFunctions(bs.floorFunctionIds, floors);
     let altPick: (() => { typologyId: string; variantId: string; units: UnitType[] }) | null = null;
-    let lgAltPick: (() => { typologyId: string; variantId: string; units: UnitType[] } | null) | null = null;
+    let lgAltPick: (() => { typologyId: string; variantId: string; units: UnitType[] }[]) | null = null;
     // Laubengang-Eckabschnitt: `flipped` legt die Galerie des zweiten Arms an die Außenseite der Drehung (Regel LG-7a; der erste Arm
     // hat sie immer an der Innenseite, floorplan.ts); ohne Angabe beide an der Innenseite
     const lgCornerBlock = !!bs.corner && isLaubengangId(bs.typologyId);
@@ -262,11 +268,22 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
         altPick = bs.corner && !fam.laubengang ? () => choose(true).pick : null;
         // Laubengang: Ersatzteilung mit einer anderen planbaren Wohnungsfolge an derselben Galerie (Rückfallebene des Servers,
         // wenn der Generator die erste Teilung nicht plant – z. B. je nach Himmelsrichtung andere Muster)
+        // Laubengang-Ecken (Regel LG-6a, Prüfung 15.11.2026: schiefe Ecken bei 10 m): bis zu LG_CORNER_ALTS Ersatzteilungen mit je
+        // anderer Wohnungsfolge und lauter planbaren Feldern – die Ampel misst gerade Felder; an der schiefen Ecke scheiterte der
+        // Generator mitunter an einem grünen Eckfeld (3-Zi-Feld 9,8 × 7,8 m mit Schräge, Diele über die letzte Tür hinaus), und mit nur
+        // einer Ersatzteilung fiel die Ecke auf die freie Suche mit fast nur 1-Zi-Wohnungen
         if (isLaubengangId(pick.typologyId)) {
-          const first = pick.units.join(',');
+          const seen = new Set([pick.units.join(',')]);
+          const lgList = candidates.filter((c) => isLaubengangId(c.typologyId));
           lgAltPick = () => {
-            const r = choose(false, candidates.filter((c) => isLaubengangId(c.typologyId)), flipped, (c) => c.units.join(',') === first);
-            return r.bad === 0 ? r.pick : null;
+            const out: { typologyId: string; variantId: string; units: UnitType[] }[] = [];
+            for (let i = 0; i < (bs.corner ? LG_CORNER_ALTS : 1); i++) {
+              const r = choose(false, lgList, flipped, (c) => seen.has(c.units.join(',')));
+              if (r.bad !== 0) break;
+              seen.add(r.pick.units.join(','));
+              out.push(r.pick);
+            }
+            return out;
           };
         }
         typologyId = pick.typologyId;
@@ -308,15 +325,19 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
       if (alt && JSON.stringify(alt.fields) !== JSON.stringify(plan.teilung.fields)) plan.teilung.alt = alt;
     }
     if (lgAltPick && plan.teilung?.access === 'laubengang' && !plan.teilung.alt) {
-      const a = lgAltPick();
-      const alt = a
-        ? planBlock({
-            centerline, width: spec.width, typologyId: a.typologyId, variantId: a.variantId, units: a.units, numberOfFloors: floors,
-            firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
-            blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered,
-          }).teilung
-        : null;
-      if (alt && JSON.stringify(alt.fields) !== JSON.stringify(plan.teilung.fields)) plan.teilung.alt = alt;
+      let last = plan.teilung;
+      const seenFields = new Set([JSON.stringify(plan.teilung.fields)]);
+      for (const a of lgAltPick()) {
+        const alt = planBlock({
+          centerline, width: spec.width, typologyId: a.typologyId, variantId: a.variantId, units: a.units, numberOfFloors: floors,
+          firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
+          blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered,
+        }).teilung;
+        if (!alt || seenFields.has(JSON.stringify(alt.fields))) continue;
+        seenFields.add(JSON.stringify(alt.fields));
+        last.alt = alt;
+        last = alt;
+      }
     }
     // letzte Rückfallebene jeder Laubengang-Teilung (Regel LG-6): dieselbe Galerie ohne Kerne und Felder – der Generator sucht dann
     // frei an der markierten Galerieseite (Kerne im Umriss); so bleibt kein Laubengang-Abschnitt ohne Grundriss (Prüfung 15.11.2026:

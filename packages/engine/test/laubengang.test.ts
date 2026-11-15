@@ -310,6 +310,51 @@ describe('Laubengang', () => {
     expect(sq.some((s) => s.startGable || s.endGable)).toBe(false);
   });
 
+  it('Regel LG-8b: jeder gerade Laubengang-Abschnitt hat eine planbare Länge – Spänner-Ecken geben Schenkellänge her oder nehmen sie auf', () => {
+    // Leipziger Zone bei 11,5 m (Prüfung 15.11.2026): der SSO-Arm zwischen Spänner-Ecke und Stoß war 20,8 m lang – keine Wohnungsfolge
+    // mit lauter planbaren Feldern (Lücke 19,5–21,5 m), die freie Suche plante drei 1-Zi-Wohnungen mit Wohnräumen bis 47 m²
+    const pts = [{ x: -31.9, y: 20.2 }, { x: 1, y: -37.4 }, { x: 31.9, y: -15.4 }, { x: -6.1, y: 37.4 }];
+    const w = 11.5;
+    const segs = segmentRun(pts, true, w, CFG, undefined, { laubengang: true, north: { x: 0, y: 1 } })!;
+    expect(segs).toBeTruthy();
+    const straight = segs.filter((s) => !s.corner);
+    expect(straight.length).toBeGreaterThan(4);
+    for (const s of straight) expect(lgSectionPlannable(s.length, w, s.startGable, s.endGable), `${s.length.toFixed(2)} m`).toBe(true);
+    // die Spänner-Ecken bleiben im gemessenen Fenster
+    expect(segs.filter((s) => s.corner).every((s) => spaennerLegsPlannable(s.centerline, w))).toBe(true);
+    // aufeinanderfolgende Blöcke stoßen an der Mittellinie aneinander (Längenverschiebung ohne Lücke)
+    for (let i = 0; i + 1 < segs.length; i++) {
+      const a = segs[i]!.centerline.at(-1)!;
+      const b = segs[i + 1]!.centerline[0]!;
+      if (segs[i]!.endGable || segs[i + 1]!.startGable) continue;
+      expect(Math.hypot(a.x - b.x, a.y - b.y), `${i}`).toBeLessThan(1e-6);
+    }
+  });
+
+  it('Regel LG-2e/LG-6a: schiefe Laubengang-Ecken mit längeren Schenkeln und mehreren Ersatzteilungen, alle mit planbaren Feldern', () => {
+    // Trapez-Blockrand 80 × 60 m bei 10 m (Ecken 82°/98°): mit 20-m-Schenkeln lag an zwei Ecken kein Feld der zweiten Arme in der
+    // gemessenen Spanne, mit nur einer Ersatzteilung fielen die Ecken auf die freie Suche (fast nur 1-Zi-Wohnungen)
+    const z = { id: 'z', type: 'zone', footprint: { type: 'polygon', polygon: [{ x: -40, y: -30 }, { x: 40, y: -30 }, { x: 32, y: 30 }, { x: -36, y: 30 }] }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { isLocked: true, isVisible: true, type: 'generative-zone', name: 'z' } };
+    const res = generateOnParcel({ generativeZone: z as never, inputs: { slabBuildings: false, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: true, pointHouseBuildings: false, oDepth: 10, laubengang: true } as never, plotraObjects: [], seed: 1 });
+    const b = res.plotraObjects.find((o: any) => o.type === 'building') as any;
+    const corners = b.detailing.blocks.filter((bl: any) => bl.centerline.length === 3);
+    expect(corners.length).toBe(4);
+    for (const bl of corners) {
+      const [a, k, c] = bl.centerline;
+      // Schenkel 21 m (+ Rest der Seite), nicht 20 m
+      expect(Math.min(Math.hypot(a.x - k.x, a.y - k.y), Math.hypot(c.x - k.x, c.y - k.y))).toBeGreaterThanOrEqual(21 - 1e-6);
+      // Teilung und Ersatzteilungen: lauter planbare Felder, je andere Wohnungsfolge; am Ende die Galerie ohne Felder (freie Suche)
+      const chain: any[] = [];
+      for (let t = bl.teilung; t; t = t.alt) chain.push(t);
+      const anchored = chain.filter((t) => t.fields.length);
+      expect(anchored.length).toBeGreaterThanOrEqual(2);
+      for (const t of anchored) expect(t.fields.every((f: any) => f.fit?.ok !== false)).toBe(true);
+      expect(new Set(anchored.map((t) => t.fields.map((f: any) => f.unitType).join(','))).size).toBe(anchored.length);
+      expect(chain.at(-1).fields).toHaveLength(0);
+      expect(chain.length).toBeLessThanOrEqual(5);
+    }
+  });
+
   it('Laubengang-Eckabschnitt mit `flipped`: Galerie des zweiten Arms an der Außenseite, erster Arm unverändert', () => {
     const cl = [{ x: 0, y: 30 }, { x: 0, y: 0 }, { x: 30, y: 0 }];
     const plan = (flipped: boolean) =>
