@@ -27,3 +27,7 @@ export {
   FAMILY_MIN_ROOMS, LARGE_LIVING_M2, SUN_DIN_REC_H, SUN_FAMILY_COST, SUN_JAN_MIN_H, SUN_MIN_COST, SUN_MIN_H, SUN_RULES, SUN_TARGET_H, VSC_DEPTH_COST,
   SUN_CONTACT_MIN, VSC_DEPTH_MAX_MM, VSC_GOOD_PCT, VSC_LOW_PCT, WEST_SECTOR_DEG, WEST_SLEEP_COST, inWestSector, measuredSunHours, type SunRuleId,
 } from './environment.sun';
+export {
+  HAZARD_RULES, FLOOD_FREEBOARD_M, HEAVY_RAIN_HINT_M, RADON_POTENTIAL_HINT, floodAffected, groundSleepingConcern, hazardMassFindings, isGroundStorey,
+  planServesGround, requiredGroundFloorM, sleepingPlaces, type HazardMassFinding, type HazardRule, type HazardRuleId,
+} from './environment.hazards';

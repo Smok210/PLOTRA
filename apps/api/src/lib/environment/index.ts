@@ -146,9 +146,13 @@ export async function getSiteEnvironment(ctx: Ctx, project: ProjectRow, building
   return computeEnvironment(q, deps);
 }
 
+/** Gefahrenwerte, die der Server je Block liefert (hazards.blocks) */
+const BLOCK_HAZARD_FIELDS = ['floodHQ100', 'floodHQextrem', 'floodDesignated', 'heavyRainDepthM'] as const;
+
 /**
  * Schreibt Umweltdaten in eine Kopie des Gebäudes: detailing.blocks[i].sideNoise / sideSun je Seite (eine vorhandene
- * eigene Angabe derselben Seite bleibt – manuelle Korrektur hat Vorrang) und building.environment.hazards.
+ * eigene Angabe derselben Seite bleibt – manuelle Korrektur hat Vorrang) und building.environment.hazards (eigene Angaben am
+ * Gebäude haben Vorrang, auch vor den Werten je Block).
  */
 export function applyEnvironment(building: Record<string, unknown>, env: SiteEnvironment | null): Record<string, unknown> {
   if (!env) return building;
@@ -172,7 +176,19 @@ export function applyEnvironment(building: Record<string, unknown>, env: SiteEnv
   }
   if (env.hazards && Object.keys(env.hazards).length) {
     const e = (out['environment'] ?? {}) as Record<string, unknown>;
-    out['environment'] = { ...e, hazards: { ...env.hazards, ...((e['hazards'] as object | undefined) ?? {}) } };
+    const own = (e['hazards'] ?? {}) as Record<string, unknown>;
+    const hazards: Record<string, unknown> = { ...env.hazards, ...own };
+    // Der Generator nimmt Hochwasser/Starkregen je Block aus hazards.blocks: eine eigene Angabe am Gebäude gilt dort für jeden Block
+    const manual = BLOCK_HAZARD_FIELDS.filter((k) => own[k] !== undefined);
+    if (env.hazards.blocks && manual.length && !Array.isArray(own['blocks'])) {
+      const n = Math.max(det?.blocks?.length ?? 0, ...env.hazards.blocks.map((b) => b.blockIndex + 1));
+      hazards['blocks'] = Array.from({ length: n }, (_, i) => {
+        const b: Record<string, unknown> = { ...(env.hazards!.blocks!.find((x) => x.blockIndex === i) ?? { blockIndex: i }) };
+        for (const k of manual) b[k] = own[k];
+        return b;
+      });
+    }
+    out['environment'] = { ...e, hazards };
   }
   return out;
 }

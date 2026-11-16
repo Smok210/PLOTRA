@@ -481,7 +481,7 @@ export function blocksOfBuilding(b: EngineBuildingLike): BlockGeometry[] {
     ...(ring ? { sideTags: ringSideTags(ring, bl.centerline) } : {}),
     ...sideNoiseOf(bl.sideNoise),
     ...sideSunOf(bl.sideSun),
-    ...hazardsOf(b.environment?.hazards),
+    ...hazardsOf(b.environment?.hazards, i),
     buildingRotationDeg: b.transformation?.rotation ?? 0,
     ...(bl.teilung ? { teilung: bl.teilung } : {}),
   }));
@@ -627,13 +627,27 @@ export function sideSunOf(v: unknown): { sideSun?: NonNullable<BlockGeometry['si
   return Object.keys(out).length ? { sideSun: out } : {};
 }
 
-/** BlockGeometry.hazards aus den Gebäudedaten (Schnittstelle Standortgefahren), leer ohne gültige Angabe. */
-export function hazardsOf(v: unknown): { hazards?: SiteHazardsInput } {
+/**
+ * BlockGeometry.hazards aus den Gebäudedaten (Schnittstelle Standortgefahren), leer ohne gültige Angabe. Mit `blockIndex`
+ * gelten die Hochwasser- und Starkregenwerte des Blocks aus `hazards.blocks` (Werte am jeweiligen Baukörper, Paket U3) vor
+ * denen des Gebäudes; Radon und Störfall gelten für das ganze Gebäude. Eine eigene Angabe am Gebäude (manuelle Korrektur)
+ * schreibt der Server (apps/api applyEnvironment) in jeden Eintrag von `hazards.blocks`, sie hat so auch hier Vorrang.
+ */
+export function hazardsOf(v: unknown, blockIndex?: number): { hazards?: SiteHazardsInput } {
   if (!v || typeof v !== 'object') return {};
-  const o = v as Record<string, unknown>;
+  const site = v as Record<string, unknown>;
+  const per = blockIndex !== undefined && Array.isArray(site['blocks'])
+    ? (site['blocks'] as unknown[]).find((x): x is Record<string, unknown> => !!x && typeof x === 'object' && (x as Record<string, unknown>)['blockIndex'] === blockIndex)
+    : undefined;
+  // Liste vorhanden, aber ohne Eintrag des Blocks: Hochwasser/Starkregen dieses Blocks nicht bekannt (keine Wirkung)
+  const blockList = blockIndex !== undefined && Array.isArray(site['blocks']);
+  const o: Record<string, unknown> = blockList
+    ? { ...site, floodHQ100: per?.['floodHQ100'], floodHQextrem: per?.['floodHQextrem'], floodDesignated: per?.['floodDesignated'], heavyRainDepthM: per?.['heavyRainDepthM'] }
+    : site;
   const out: SiteHazardsInput = {};
   if (typeof o['floodHQ100'] === 'boolean') out.floodHQ100 = o['floodHQ100'];
   if (typeof o['floodHQextrem'] === 'boolean') out.floodHQextrem = o['floodHQextrem'];
+  if (typeof o['floodDesignated'] === 'boolean') out.floodDesignated = o['floodDesignated'];
   const fd = num(o['floodDepthM'], 0, 20);
   if (fd !== undefined) out.floodDepthM = fd;
   const hr = num(o['heavyRainDepthM'], 0, 20);

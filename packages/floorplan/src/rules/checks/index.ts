@@ -4,6 +4,7 @@ import { DESIGN_CHECKS } from './design';
 import { ENVIRONMENT_CHECKS } from './environment';
 import { NOISE_MAP_CHECKS } from './environment.noise';
 import { SUN_CHECKS } from './environment.sun';
+import { HAZARD_CHECKS } from './environment.hazards';
 import { FUNDING_CHECKS } from './funding';
 import { GRAPH_CHECKS } from './graph';
 import { LAW_CHECKS } from './law';
@@ -27,4 +28,5 @@ export const CHECKS: Readonly<Record<string, CheckFn>> = Object.freeze({
   ...ENVIRONMENT_CHECKS,
   ...NOISE_MAP_CHECKS,
   ...SUN_CHECKS,
+  ...HAZARD_CHECKS,
 });

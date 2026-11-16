@@ -202,3 +202,18 @@ describe('Kerne liegen im Baukörper (auch bei schrägen Flügeln)', () => {
     }
   });
 });
+
+describe('Massenbefunde Standortgefahren (Dok. 49, Paket U3)', () => {
+  it('HQ100 (festgesetzt) rot statt des gelben Hinweises aus dem Planungsrecht; Radon und Störfall als eigene Befunde', () => {
+    const { site, law } = load('dresden-848');
+    const v0 = generateMassings(site, law, { maxResults: 1 }).variants[0]!;
+    const hw0 = v0.findings.filter((f) => f.ruleId === 'MASS-HOCHWASSER');
+    expect(hw0.map((f) => f.ampel)).toEqual(law.floodZone?.value ? ['gelb'] : []);
+    const v = generateMassings(site, law, { maxResults: 1, hazards: { floodHQ100: true, floodDesignated: true, radon: { precautionArea: true }, seveso: { distanceM: 900 } } }).variants[0]!;
+    const by = (id: string) => v.findings.filter((f) => f.ruleId === id).map((f) => f.ampel);
+    expect(by('MASS-HOCHWASSER')).toEqual(['rot']);
+    expect(v.findings.find((f) => f.ruleId === 'MASS-HOCHWASSER')!.message_de).toMatch(/§ 78 Abs\. 5 WHG/);
+    expect(by('MASS-RADON')).toEqual(['gelb']);
+    expect(by('MASS-STOERFALL')).toEqual(['gelb']);
+  });
+});

@@ -35,14 +35,15 @@ describe('Umweltdaten (Dok. 49): Vertrag Phase 0', () => {
     expect(ctx[0]!.polygon[0]).toEqual({ x: 0, y: 0 });
   });
 
-  it('ohne Umgebungsgebäude keine Abfrage; nur die Besonnung rechnet lokal mit den eigenen Baukörpern (Paket U2)', async () => {
+  it('alle Dienste ausgefallen: Lärm und Gefahren leer mit Gründen, nur die Besonnung rechnet lokal mit den eigenen Baukörpern', async () => {
     let calls = 0;
     const env = await computeEnvironment(envQueryOf({ context_buildings: '[]' }, [12.37, 51.34], building()), { fetch: async () => { calls++; return { ok: false, status: 500, text: async () => '' }; }, timeoutMs: 10 });
-    // Lärm (U1) fragt den Dienst; ohne Antwort bleibt es beim leeren Lärmergebnis (Rückfall). Die Besonnung (U2) rechnet lokal
-    // mit den eigenen Baukörpern und liefert sideSun auch ohne Umgebungsgebäude.
+    // Lärm (U1) und Gefahren (U3) fragen die Dienste; ohne Antwort bleibt es bei leeren Ergebnissen (Rückfall).
+    // Die Besonnung (U2) braucht keinen Dienst und liefert sideSun auch ohne Umgebungsgebäude.
     expect(calls).toBeGreaterThan(0);
     for (const b of env.blocks) expect(Object.keys(b).sort()).toEqual(['blockIndex', 'sideSun']);
     expect(env.hazards).toBeUndefined();
+    expect(env.sources.filter((s) => s.id !== 'sun').every((s) => !s.ok)).toBe(true);
     // ohne Ergebnis lässt applyEnvironment das Gebäude unverändert
     expect(applyEnvironment(building(), { ...env, blocks: [] })).toEqual(building());
   });

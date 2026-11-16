@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<FeatureInfoResponse xmlns:esri_wms="http://www.esri.com/wms" xmlns="http://www.esri.com/wms">
+<FIELDS OBJECTID="35091" Shape="Polygon" LikelihoodOfOccurrence="low/extrem" NaturalHazardCategory="flood" SpecificHazardType="fluvial" SHAPE_Length="4,88898" SHAPE_Area="0,004667"></FIELDS>
+<FIELDS OBJECTID="99192" Shape="Polygon" LikelihoodOfOccurrence="medium" NaturalHazardCategory="flood" SpecificHazardType="fluvial" SHAPE_Length="7,446373" SHAPE_Area="0,006386"></FIELDS>
+</FeatureInfoResponse>

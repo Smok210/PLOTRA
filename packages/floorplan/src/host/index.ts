@@ -115,6 +115,7 @@ const PACKAGE_VERSION = '0.1.0';
  *    UMW-L10 nur mit Kartenwerten, 16.11.2026.
  * 20 (Zweig sonne) = Sonnenstunden je Kante aus der Sonnenrechnung (facadeSun, UMW-B5) statt EV-13, Kosten UMW-B6 (Mindestbesonnung),
  *   Prüfungen UMW-B5–B8; Kosten B6–B8 nur mit Sonnenrechnung, West-Kennzeichen (UMW-B8) im Cache-Schlüssel.
+ * 20 (Zweig gefahr) = Standortgefahren UMW-H1–H4/R1/S1 im Bericht (UMW-H3: Schlafplätze im EG als Warnung, Grundriss unverändert), 16.11.2026.
  */
 const DTO_REVISION = 20;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
