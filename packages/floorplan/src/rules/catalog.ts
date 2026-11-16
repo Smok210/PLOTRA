@@ -121,6 +121,11 @@ const DEFS: M[] = [
   des('UMW-L9', 'Lärm: Nachtpegel für Schlafräume', 'room', 'designInference', 'info', [], 'construction', ['UMW-L9', 'DIN 18005 Bbl. 1', 'VDI 2719']),
   des('UMW-L10', 'Lärm: Schallschutz-Grundriss (Schlafraum zur ruhigen Seite ab LPB IV)', 'unit', 'designInference', 'warning', [], 'construction', ['UMW-L10', 'DIN 4109-1']),
   des('UMW-L11', 'Lärm: Freisitz nicht an Fassaden über 65 dB(A) Lden', 'unit', 'designInference', 'warning', [], 'posthoc', ['UMW-L11', 'UMW-L3', 'B-10']),
+  // Besonnung aus der Sonnenrechnung (Dok. 49, Paket U2, rules/environment.sun.ts): nur mit GenInput.environment.facadeSun
+  des('UMW-B5', 'Besonnung: Sonnenstunden je Fassade (Sonnenrechnung)', 'floor', 'designFact', 'info', [], 'posthoc', ['UMW-B5', 'DIN 5034-1', 'DIN EN 17037']),
+  des('UMW-B6', 'Besonnung: Mindestbesonnung je Wohnung (1,5 h am 21.3., Familienwohnung: Wohnraum)', 'unit', 'designInference', 'warning', [], 'construction', ['UMW-B6', 'DIN EN 17037', 'DIN 5034-1']),
+  des('UMW-B7', 'Tageslicht: Vertical Sky Component je Fassade', 'floor', 'designInference', 'warning', [], 'construction', ['UMW-B7', 'BRE 209']),
+  des('UMW-B8', 'Sommerlicher Wärmeschutz: Westlage und Sonnenschutz', 'unit', 'designInference', 'info', [], 'construction', ['UMW-B8', 'DIN 4108-2:2013-02']),
   // ---------- Plattenanalyse (S1, gen/floor) ----------
   des('N1', 'Rechtwinkel-Näherung des Umrisses', 'floor', 'designInference', 'warning', [], 'construction'),
   des('PLATTE-FORM', 'Plattenform', 'floor', 'designInference', 'info', [], 'construction', ['A-11']),

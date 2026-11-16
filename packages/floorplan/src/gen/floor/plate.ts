@@ -17,7 +17,7 @@ import {
   localFrameOrigin, maxRectDecomposition, normalizePolygon, outwardAzimuth, polygonArea, polygonBBox, polygonEdges, rect,
   rectsToPolygons, sector8, snapPolygon, toLocal,
 } from '@/geom';
-import { facesWind, laOfLevel, ldenOfLevel, nightClassOfLevel, noiseClassOfLevel, noiseTags } from '@/rules';
+import { facesWind, laOfLevel, ldenOfLevel, measuredSunHours, nightClassOfLevel, noiseClassOfLevel, noiseTags } from '@/rules';
 import { floorFinding } from './findings';
 import { minUnitWidth, orientationWeightOf, outerWall, sunHoursOf } from './util';
 
@@ -122,6 +122,18 @@ function facadeEdges(work: Polygon, original: Polygon, input: GenInput, rotDeg: 
     }
     return [...ts].sort(cmpStr);
   };
+  // Besonnung (UMW-B5): Sonnenstunden der Sonnenrechnung je Kante statt der Näherung EV-13 je Himmelsrichtung
+  const sunOf = (idx: number) => {
+    const s = (input.environment?.facadeSun ?? []).find((x) => x.edgeIndex === idx);
+    const h = s ? measuredSunHours(s) : null;
+    if (!s || h === null) return null;
+    return {
+      sunHours: h,
+      sunMeasured: true as const,
+      ...(typeof s.hours17Jan === 'number' && Number.isFinite(s.hours17Jan) ? { sunHours17Jan: Math.round(s.hours17Jan * 10) / 10 } : {}),
+      ...(typeof s.vscPct === 'number' && Number.isFinite(s.vscPct) ? { vscPct: Math.round(s.vscPct * 10) / 10 } : {}),
+    };
+  };
   const wind = input.environment?.windFromDeg;
   const n = edges.length;
   const out: FacadeEdge[] = [];
@@ -176,6 +188,7 @@ function facadeEdges(work: Polygon, original: Polygon, input: GenInput, rotDeg: 
       ...(noise && noise.den !== null ? { noiseDenDbA: noise.den } : {}),
       ...(typeof wind === 'number' && Number.isFinite(wind) && facesWind(az, wind) ? { windExposed: true as const } : {}),
       sunHours: sunHoursOf(sector),
+      ...(sunOf(srcIdx) ?? {}),
       orientationWeight: orientationWeightOf(sector, P),
       kind: 'facade',
       sourceEdgeIndex: srcIdx,

@@ -43,9 +43,10 @@ export interface BlockGeometry {
   sideNoise?: { right?: FacadeNoiseLevel; left?: FacadeNoiseLevel; start?: FacadeNoiseLevel; end?: FacadeNoiseLevel };
   /**
    * Besonnung/Tageslicht je Seite (UMW-B5–B8, Dok. 49): aus der Sonnenrechnung des Servers, Seiten wie sideNoise. Ohne Angabe gilt
-   * die Näherung EV-13 je Himmelsrichtung.
+   * die Näherung EV-13 je Himmelsrichtung. `bySeg`: Werte je Mittellinien-Segment (Gebäudekoordinaten), über die Lage den
+   * Umrisskanten zugeordnet (sideSunOfEdge).
    */
-  sideSun?: { right?: FacadeSunLevel; left?: FacadeSunLevel; start?: FacadeSunLevel; end?: FacadeSunLevel };
+  sideSun?: { right?: SideSunLevel; left?: SideSunLevel; start?: SideSunLevel; end?: SideSunLevel };
   /** Standortgefahren des Grundstücks (UMW-H*, UMW-R1, UMW-S1, Dok. 49), für alle Blöcke des Gebäudes gleich */
   hazards?: SiteHazardsInput;
   /** Gebäudedrehung in Grad gegen den Uhrzeigersinn (Building.transformation.rotation), Standard 0 */
@@ -328,10 +329,11 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
   const pushSun = (edgeIndex: number, v: FacadeSunLevel | undefined) => {
     if (v && (v.hours21Mar !== undefined || v.hours17Jan !== undefined || v.vscPct !== undefined)) facadeSun.push({ edgeIndex, ...v });
   };
-  for (let i = 0; i < m; i++) pushSun(i, block.sideSun?.right);
-  if (!block.partyEnds?.end) pushSun(m, block.sideSun?.end);
-  for (let i = m + 1; i <= 2 * m; i++) pushSun(i, block.sideSun?.left);
-  if (!block.partyEnds?.start) pushSun(2 * m + 1, block.sideSun?.start);
+  // Längsseiten: Wert des Segments mit derselben Lage (bySeg), sonst der Seite; linke Kanten laufen rückwärts (Kante m+1+k = Segment m−1−k)
+  for (let i = 0; i < m; i++) pushSun(i, sideSunOfEdge(block.sideSun?.right, cl[i]!, cl[i + 1]!));
+  if (!block.partyEnds?.end) pushSun(m, levelOnly(block.sideSun?.end));
+  for (let i = m + 1; i <= 2 * m; i++) pushSun(i, sideSunOfEdge(block.sideSun?.left, cl[2 * m - i]!, cl[2 * m - i + 1]!));
+  if (!block.partyEnds?.start) pushSun(2 * m + 1, levelOnly(block.sideSun?.start));
   const hazards = block.hazards && Object.keys(block.hazards).length ? block.hazards : undefined;
   const wind = project.windFromDeg;
   const hasWind = typeof wind === 'number' && Number.isFinite(wind);
@@ -521,11 +523,64 @@ export function sideNoiseOf(v: unknown): { sideNoise?: NonNullable<BlockGeometry
 const num = (v: unknown, lo: number, hi: number): number | undefined =>
   typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : undefined;
 
+/** Besonnung eines Mittellinien-Segments (Gebäudekoordinaten a → b) */
+export interface SunSegmentLevel {
+  a: PtM;
+  b: PtM;
+  hours21Mar?: number;
+  hours17Jan?: number;
+  vscPct?: number;
+}
+/** Besonnung einer Seite, optional je Segment */
+export type SideSunLevel = FacadeSunLevel & { bySeg?: SunSegmentLevel[] };
+
+/** Höchster Abstand (m) zwischen Kantenmitte und Segment der Sonnenrechnung (Teilstücke, gerade gerückte schiefe Ecken) */
+const SUN_SEG_MATCH_M = 3;
+/** Mindestübereinstimmung der Richtung (cos ≈ 25°: gerade gerückte schiefe Ecken bis MAX_SKEW_DEG) */
+const SUN_SEG_MATCH_COS = 0.9;
+
+function distPointSegM(p: PtM, a: PtM, b: PtM): number {
+  const d = sub(b, a);
+  const l2 = dot(d, d);
+  const t = l2 > 0 ? Math.max(0, Math.min(1, dot(sub(p, a), d) / l2)) : 0;
+  return len(sub(p, { x: a.x + d.x * t, y: a.y + d.y * t }));
+}
+
+function levelOnly(v: SideSunLevel | undefined): FacadeSunLevel | undefined {
+  if (!v) return undefined;
+  const { bySeg: _b, ...rest } = v;
+  void _b;
+  return rest;
+}
+
+/**
+ * Besonnung einer Längskante (Mittellinien-Segment p → q des Teilstücks, Gebäudekoordinaten): das Segment der Sonnenrechnung mit
+ * gleicher Richtung, das der Kantenmitte am nächsten liegt (≤ SUN_SEG_MATCH_M); sonst der Wert der Seite.
+ */
+export function sideSunOfEdge(v: SideSunLevel | undefined, p: PtM, q: PtM): FacadeSunLevel | undefined {
+  if (!v) return undefined;
+  const base = levelOnly(v)!;
+  if (!v.bySeg?.length) return base;
+  const d = unit(sub(q, p));
+  const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+  let best: { s: SunSegmentLevel; dist: number } | null = null;
+  for (const s of v.bySeg) {
+    if (dot(unit(sub(s.b, s.a)), d) < SUN_SEG_MATCH_COS) continue;
+    const dist = distPointSegM(mid, s.a, s.b);
+    if (dist <= SUN_SEG_MATCH_M && (!best || dist < best.dist)) best = { s, dist };
+  }
+  if (!best) return base;
+  const { a: _a, b: _bb, ...vals } = best.s;
+  void _a;
+  void _bb;
+  return { ...base, ...vals };
+}
+
 /** Besonnungswert einer Seite aus Gebäudedaten (unbekannte Herkunft): nur gültige Felder, sonst undefined. */
-function sunLevelOf(v: unknown): FacadeSunLevel | undefined {
+function sunLevelOf(v: unknown): SideSunLevel | undefined {
   if (!v || typeof v !== 'object') return undefined;
   const o = v as Record<string, unknown>;
-  const out: FacadeSunLevel = {};
+  const out: SideSunLevel = {};
   const h21 = num(o['hours21Mar'], 0, 24);
   const h17 = num(o['hours17Jan'], 0, 24);
   const vsc = num(o['vscPct'], 0, 100);
@@ -534,6 +589,29 @@ function sunLevelOf(v: unknown): FacadeSunLevel | undefined {
   if (vsc !== undefined) out.vscPct = vsc;
   if (h21 === undefined && h17 === undefined && vsc === undefined) return undefined;
   if (typeof o['source_de'] === 'string' && o['source_de'].length <= 200) out.source_de = o['source_de'];
+  const pt = (x: unknown): PtM | undefined => {
+    const r = x as { x?: unknown; y?: unknown } | null;
+    return r && typeof r.x === 'number' && typeof r.y === 'number' && Number.isFinite(r.x) && Number.isFinite(r.y) ? { x: r.x, y: r.y } : undefined;
+  };
+  if (Array.isArray(o['bySeg'])) {
+    const segs: SunSegmentLevel[] = [];
+    for (const e of (o['bySeg'] as unknown[]).slice(0, 64)) {
+      if (!e || typeof e !== 'object') continue;
+      const r = e as Record<string, unknown>;
+      const a = pt(r['a']);
+      const b = pt(r['b']);
+      if (!a || !b) continue;
+      const s: SunSegmentLevel = { a, b };
+      const sh21 = num(r['hours21Mar'], 0, 24);
+      const sh17 = num(r['hours17Jan'], 0, 24);
+      const sv = num(r['vscPct'], 0, 100);
+      if (sh21 !== undefined) s.hours21Mar = sh21;
+      if (sh17 !== undefined) s.hours17Jan = sh17;
+      if (sv !== undefined) s.vscPct = sv;
+      if (sh21 !== undefined || sh17 !== undefined || sv !== undefined) segs.push(s);
+    }
+    if (segs.length) out.bySeg = segs;
+  }
   return out;
 }
 

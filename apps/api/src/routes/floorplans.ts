@@ -50,6 +50,11 @@ export function floorplanRouter(ctx: Ctx): Router {
         windFromDeg: z.number().min(0).max(360).optional(),
         /** Lärmstufe der Straßenseite im geschlossenen Blockrand (Regeln UMW-L*); ohne Angabe laut wie bisher */
         streetNoise: z.enum(['quiet', 'moderate', 'loud', 'very_loud']).optional(),
+        /** Baukörper der übrigen Gebäude des Szenarios (Projekt-Koordinaten, Traufhöhe) für die Besonnung (UMW-B5) */
+        scenarioPrisms: z
+          .array(z.object({ polygon: z.array(z.object({ x: z.number().finite(), y: z.number().finite() })).min(3).max(400), height: z.number().min(0).max(1000) }))
+          .max(500)
+          .optional(),
       }),
       req.body,
     );
@@ -83,7 +88,7 @@ export function floorplanRouter(ctx: Ctx): Router {
     }
     // Umweltdaten aus öffentlichen Karten (Dok. 49); ohne Ergebnis in der Zeitgrenze gelten die bisherigen Annahmen
     const env = await Promise.race([
-      getSiteEnvironment(ctx, access.project, body.building).catch((): SiteEnvironment | null => null),
+      getSiteEnvironment(ctx, access.project, body.building, undefined, body.scenarioPrisms ?? []).catch((): SiteEnvironment | null => null),
       new Promise<null>((resolve) => setTimeout(() => resolve(null), ENVIRONMENT_BUDGET_MS).unref()),
     ]);
     const job = await svc.create({

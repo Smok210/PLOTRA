@@ -15,7 +15,7 @@ import { DEMO_EMAIL } from '../src/seed.js';
 
 const PASSWORD = 'demo-password-123';
 
-type In = { x: number; t: string; noise: boolean };
+type In = { x: number; t: string; noise: boolean; sun?: boolean };
 /** Eingaben, die eine Variante liefern (je Test gesetzt) */
 let okKeys = new Set<string>();
 /** davon Eingaben, deren Variante nicht regelkonform ist (conform false, Kette des Zweigs Laubengang) */
@@ -24,19 +24,19 @@ let ncKeys = new Set<string>();
 let calls: string[] = [];
 /** zuletzt an blockToGenInputs übergebene Einstellungen */
 let lastSettings: Record<string, unknown> = {};
-const keyOf = (i: In) => `${i.t}${i.noise ? '+L' : ''}`;
+const keyOf = (i: In) => `${i.t}${i.noise ? '+L' : ''}${i.sun ? '+S' : ''}`;
 
-type Geom = { centerline: { x: number; y: number }[]; skew?: boolean; teilung?: { id: string; alt?: { id: string } } };
+type Geom = { centerline: { x: number; y: number }[]; skew?: boolean; sideSun?: unknown; teilung?: { id: string; alt?: { id: string } } };
 const stub: FloorplanModule = {
   blocksOfBuilding: (b) => ((b as { detailing: { blocks: Geom[] } }).detailing.blocks ?? []).map((bl) => ({
     centerline: bl.centerline, width: 12, numberOfFloors: 4, firstFloorHeight: 3, floorHeight: 3,
-    ...(bl.skew ? { skew: true } : {}), ...(bl.teilung ? { teilung: bl.teilung } : {}),
+    ...(bl.skew ? { skew: true } : {}), ...(bl.teilung ? { teilung: bl.teilung } : {}), ...(bl.sideSun ? { sideSun: bl.sideSun } : {}),
   })),
   blockToGenInputs: (g, settings) => {
     lastSettings = settings as Record<string, unknown>;
     const geom = g as unknown as Geom;
     const noise = !!geom.skew && (settings as { skewNoise?: boolean }).skewNoise !== false;
-    const input: In = { x: geom.centerline[0]!.x, t: geom.teilung?.id ?? '-', noise };
+    const input: In = { x: geom.centerline[0]!.x, t: geom.teilung?.id ?? '-', noise, ...(geom.sideSun ? { sun: true } : {}) };
     return { ok: true, split: false, skewed: !!geom.skew, ...(noise ? { quietRetry: true } : {}), parts: [{ input, frame: { dx: input.x } }] };
   },
   combinePlans: (plans, c) => ({ ...plans[0]!, buildingId: c.buildingId, blockIndex: c.blockIndex, attribution: c.attribution }),
@@ -178,6 +178,35 @@ describe('Rückfallkette Lärmseite → Ersatzteilung', () => {
     expect(job.blocks[0].status).toBe('done');
     expect(job.blocks[0].plan.variants.map((v: { key: string; conform: boolean }) => [v.key, v.conform])).toEqual([['T0+L', false]]);
     ncKeys = new Set();
+  });
+});
+
+describe('Rückfall ohne Werte der Sonnenrechnung (UMW-B5)', () => {
+  const sunny = (id: string, x: number) => {
+    const b = building(id, x, false, true);
+    (b.detailing.blocks[0] as Record<string, unknown>)['sideSun'] = { right: { hours21Mar: 0.5 } };
+    return b;
+  };
+
+  it('Block mit Sonnenwerten ohne Grundriss: dieselbe Teilung ohne sie, dann die Ersatzteilung ohne sie', async () => {
+    calls = [];
+    okKeys = new Set(['T0']);
+    const a = await run(sunny('s1', 700));
+    expect(calls).toEqual(['T0+S', 'T0']);
+    expect(a.job.blocks[0].plan.variants.map((v: { key: string }) => v.key)).toEqual(['T0']);
+    calls = [];
+    okKeys = new Set(['T1']);
+    const b = await run(sunny('s2', 800));
+    expect(calls).toEqual(['T0+S', 'T0', 'T1']);
+    expect(b.job.blocks[0].plan.variants.map((v: { key: string }) => v.key)).toEqual(['T1']);
+  });
+
+  it('mit Sonnenwerten gefundener Plan bleibt (kein Rückfall)', async () => {
+    calls = [];
+    okKeys = new Set(['T0+S']);
+    const { job } = await run(sunny('s3', 900));
+    expect(calls).toEqual(['T0+S']);
+    expect(job.blocks[0].plan.variants.map((v: { key: string }) => v.key)).toEqual(['T0+S']);
   });
 });
 

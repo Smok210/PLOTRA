@@ -140,7 +140,8 @@ class DetailedPlans {
     if (e) e.choice = { ...e.choice, [blockIndex]: variant };
   }
 
-  async start(projectId: string, b: BuildingObject, effort: 'fast' | 'normal' = 'normal') {
+  /** `scenarioPrisms`: Baukörper der übrigen Gebäude des Szenarios (Besonnung des Grundrisses, UMW-B5) */
+  async start(projectId: string, b: BuildingObject, effort: 'fast' | 'normal' = 'normal', scenarioPrisms: { polygon: { x: number; y: number }[]; height: number }[] = []) {
     this.wire();
     const signature = this.signatureOf(b);
     const mix = Object.fromEntries((b.targets?.targetUnitDistribution?.targetDistribution ?? []).filter((d) => d.percentage > 0).map((d) => [d.name, d.percentage]));
@@ -152,7 +153,8 @@ class DetailedPlans {
         state: this.legalState,
         effort,
         ...(Object.keys(mix).length ? { mix } : {}),
-        ...environmentBody(this.streetNoise, this.windFromDeg)
+        ...environmentBody(this.streetNoise, this.windFromDeg),
+        ...(scenarioPrisms.length ? { scenarioPrisms } : {})
       });
       this.entries[b.id] = { ...this.entries[b.id]!, job };
       this.poll(job.id);

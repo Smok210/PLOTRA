@@ -25,6 +25,10 @@
     "./garage": {
       "types": "./dist/garage.d.ts",
       "import": "./dist/garage.js"
+    },
+    "./sun": {
+      "types": "./dist/environment/sun.d.ts",
+      "import": "./dist/environment/sun.js"
     }
   },
   "files": [

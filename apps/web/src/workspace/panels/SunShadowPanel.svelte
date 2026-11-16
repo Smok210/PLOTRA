@@ -9,8 +9,7 @@
   import Button from '../../components/ui/Button.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { runAnalysis, SUN_PALETTE, VSC_PALETTE, type Prism } from '../../lib/scene/sunAnalysis';
-  import { footprintPolygon, polylineToPolygon, transformPoints } from '../../lib/util/geo';
-  import { buildingHeight } from '../../lib/workspace/statistics';
+  import { scenarioPrisms } from '../../lib/scene/scenarioPrisms';
   import type { ContextBuildingNormalized } from '../../lib/types';
   import type { SunMode } from '../../lib/workspace/store.svelte';
   import { t } from '../../lib/i18n/index.svelte';
@@ -39,17 +38,7 @@
   };
 
   function prisms(): Prism[] {
-    const out: Prism[] = [];
-    for (const o of ws.objects) {
-      if (o.type !== 'building' || o.properties.isVisible === false) continue;
-      const d = o.detailing;
-      if (d.type === 'detailed' && d.blocks.length && o.footprint.type === 'polyline') {
-        for (const bl of d.blocks) {
-          const poly = transformPoints(polylineToPolygon(bl.centerline, bl.widths?.length ? bl.widths : o.footprint.width, 'center'), o.transformation);
-          out.push({ polygon: poly, height: bl.firstFloorHeight + Math.max(0, bl.numberOfFloors - 1) * bl.floorHeight, scenario: true });
-        }
-      } else out.push({ polygon: transformPoints(footprintPolygon(o.footprint), o.transformation), height: buildingHeight(o), scenario: true });
-    }
+    const out: Prism[] = scenarioPrisms(ws.objects);
     if (ws.showContext) for (const b of contextBuildings) out.push({ polygon: b.polygon, height: b.height, scenario: false });
     return out;
   }

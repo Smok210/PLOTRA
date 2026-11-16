@@ -982,7 +982,13 @@ export interface FacadeEdge {
   noiseDenDbA?: number;
   /** Fassade zur Hauptwindrichtung (UMW-W1, nur mit GenInput.environment.windFromDeg) */
   windExposed?: true;
-  sunHours: number;                   // EV-13 approximation (21.3., no shading)
+  sunHours: number;                   // EV-13 approximation (21.3., no shading); with sunMeasured: hours21Mar of GenInput.environment.facadeSun
+  /** sunHours stammt aus der Sonnenrechnung (GenInput.environment.facadeSun, UMW-B5), nicht aus EV-13 */
+  sunMeasured?: true;
+  /** mögliche Sonnenstunden am 17.1. der Sonnenrechnung (UMW-B6, DIN 5034-1) */
+  sunHours17Jan?: number;
+  /** Vertical Sky Component in % der Sonnenrechnung (UMW-B7) */
+  vscPct?: number;
   orientationWeight: number;          // S 1.0, E/W 0.6, N 0.4 (rules.orientation)
   kind: 'facade' | 'gable';
   sourceEdgeIndex: number;            // index in input outline
@@ -1207,6 +1213,15 @@ export interface BoundaryLabel {
   noiseNight?: NoiseClass;
   weight?: number;                    // orientation weight
   sunHours?: number;
+  /** sunHours stammt aus der Sonnenrechnung (FacadeEdge.sunMeasured, UMW-B5); nur dann wirken die Kosten UMW-B6–B8 */
+  sunMeasured?: true;
+  /** Vertical Sky Component der Fassade in % (FacadeEdge.vscPct, UMW-B7) */
+  vscPct?: number;
+  /**
+   * Außennormale im West-Sektor von UMW-B8 (rules inWestSector), nur mit sunMeasured. Eigenes Kennzeichen, weil
+   * canonicalizeContext() azimuth/sector auf den Vertreter der Spiegelklasse (W→E, SW→SE) setzt; es steht im Cache-Schlüssel.
+   */
+  westFacing?: true;
   best?: boolean;                     // argmax(weight·sunHours) among facade labels of this slot
   neighbourSlotId?: Id;               // PARTY
   acousticWeight?: number;            // CORE_LIFT 2.0, CORE_STAIR 1.5, foreign PARTY 1.0 (EV-16)
