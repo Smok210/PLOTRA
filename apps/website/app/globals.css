@@ -956,3 +956,5 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 .artikelkopf__bild { margin-top: calc(32 * var(--px)); max-width: 52em; }
 .artikelkopf__bild img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border: 1px solid var(--linie); border-radius: var(--r-karte); }
 .grafik img { background: #fff; }
+/* lange deutsche Komposita in Titeln auf schmalen Bildschirmen trennen */
+.artikel__titel, .artikelkarte .untertitel { hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word; }

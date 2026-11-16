@@ -1,0 +1,183 @@
+---
+title: "Floor Plan Efficiency Metrics: Net-to-Gross, Core Ratio and Facade per Unit"
+description: "How to measure floor plan efficiency: net-to-gross ratio, circulation and core ratio, facade length per unit – with worked examples on core type and depth."
+translationKey: floor-plan-efficiency
+primaryKeyword: floor plan efficiency
+secondaryKeywords: [net to gross ratio, building efficiency ratio, core to floor ratio, facade length per unit, residential floor plan metrics, circulation area ratio, building depth efficiency, gallery access vs stair core, surface to volume ratio]
+cluster: grundrisse
+funnel: TOFU
+publishedAt: 2026-11-16
+updatedAt: 2026-11-16
+author: plotra
+pillar: false
+draft: false
+legal: false
+image: /img/blog/titel-flaecheneffizienz.svg
+imageAlt: "Floor plan efficiency: living area, stair cores and walls of one floor"
+relatedPosts: [parametric-floor-plan-generator, residualwert, unit-mix-optimization]
+cta:
+  titel: "Compare the efficiency of your options"
+  text: "Place massing on a real site, split it into apartments and compare GFA, net-to-gross and unit mix side by side. Floor plans are included from the Pro plan."
+  knopf: "Try for free"
+  ziel: app
+faq:
+  - frage: "How do you calculate the net-to-gross ratio?"
+    antwort: "Usable area divided by gross floor area (GFA). In Germany, usable area is either living area under the living space ordinance (WoFlV) or usable floor area (NUF) under DIN 277. They give different results, so every figure needs its reference areas."
+  - frage: "What is the core-to-floor ratio?"
+    antwort: "The area of the circulation cores – stair, lift and their enclosing walls – divided by the GFA of the floor. It shows what vertical circulation costs and falls as each core serves more units."
+  - frage: "Is gallery access more efficient than a stair core serving two units?"
+    antwort: "Measured against enclosed GFA, usually yes, because fewer cores are needed. But under DIN 277 the open gallery is a separate category of area. Include it and the advantage can disappear, so always compare with the same GFA definition."
+  - frage: "Does a deeper building make the floor plan more efficient?"
+    antwort: "Net-to-gross usually rises with depth, because cores and external walls are spread over more area. At the same time, facade length per square metre falls, and units become deeper and harder to daylight."
+---
+
+**Floor plan efficiency** comes down to a few metrics: the <Begriff id="net-to-gross">net-to-gross ratio</Begriff> (usable area ÷ <Begriff id="bgf">gross floor area</Begriff>), the circulation share, the core-to-floor ratio and the facade length per unit. They only mean something when numerator and denominator are named. A net-to-gross figure that doesn't say whether it uses living area or usable floor area can't be compared with anything.
+
+This article defines the metrics, works them through on one apartment block and shows how <Begriff id="erschliessungstyp">circulation type</Begriff>, building depth, unit size and construction move them. PLOTRA starts with German regulations, so the area definitions are German (DIN 277, WoFlV), but the mechanics apply anywhere. All figures are our own assumptions, not benchmarks.
+
+## Residential floor plan metrics at a glance
+
+| Metric | Formula | What it shows |
+|---|---|---|
+| Net-to-gross ratio | living area or NUF ÷ GFA | how much of what you build can be used or sold |
+| Circulation share | circulation area ÷ GFA | what stairs, lifts and corridors cost |
+| Core-to-floor ratio | core area ÷ GFA of the floor | what vertical circulation costs |
+| Facade length per unit | daylit facade ÷ number of units | how much window frontage each unit gets |
+| Surface-to-volume (A/V) | envelope area ÷ enclosed volume | how compact the building is |
+
+<Grafik bild="/img/blog/flaechenarten-regelgeschoss-en.svg" breite={1200} hoehe={460} alt="Floor plan efficiency metrics: typical floor of an apartment block with structure, circulation, core, usable area and facade length highlighted" unterschrift="Which area counts where: walls, stairs, units, facade." />
+
+### Net-to-gross: which reference area?
+
+There are two candidates for the numerator. **Living area under the German living space ordinance (WoFlV)** is measured between finished surfaces, reduced under low ceilings and counts balconies at usually a quarter. **<Begriff id="nuf">Usable floor area (NUF)</Begriff>** under DIN 277 has neither the height reduction nor balcony shares. On a typical floor without sloping ceilings they are close; in an attic they are far apart. The rules are explained in the [German article on living area, GFA and NUF](/de/blog/wohnflaeche-berechnen-bgf-nuf/) (in German).
+
+That article's example – two blocks of 25 × 12 m, 600 m² GFA per floor – gives 454 m² NUF on the typical floor, so NUF ÷ GFA = 0.76. Over the whole building with attic and balconies, living area ÷ GFA is 0.74. Same building, two values, both correct.
+
+The denominator needs a definition too: GFA of fully enclosed areas only (DIN 277 standard case R), or including areas that are not fully enclosed (special case S)? With or without the basement? Or the planning-law floor area under the Land Use Ordinance (BauNVO), which counts full storeys only?
+
+### Circulation share and core area
+
+Circulation area (VF) under DIN 277 covers access outside the units: stairs, lifts, corridors, galleries. We define the **core** more narrowly: stair and lift including their enclosing walls. The core-to-floor ratio is a working metric, not a standard term. It isolates the part of circulation that repeats with every additional stair core.
+
+### Facade length per unit
+
+Facade length per unit is the external wall length where windows are possible, divided by the number of units. We deduct the facade in front of stair cores. It is the counterweight to net-to-gross: deep plans are efficient, but every unit gets less window frontage per square metre.
+
+### Surface-to-volume ratio (A/V)
+
+A/V relates the area of the building envelope (external walls, roof, lowest floor) to the enclosed volume, in m⁻¹. The lower the value, the more compact the building: less envelope to build, insulate and maintain. For floor plans, A/V is a pointer, not an efficiency metric in the narrow sense. We don't work it through here.
+
+## Worked example: a 60 × 13 m block, paired cores vs gallery access
+
+We take the block from <Artikel k="parametric-floor-plan-generator">Parametric Floor Plan Generator</Artikel> and compare one typical floor in two circulation types. All values are **assumptions for the example**.
+
+| Assumption | Value |
+|---|---:|
+| Building | 60 × 13 m, GFA (R) 780 m² per floor |
+| External walls | 0.40 m, giving 58 m² structural area |
+| Core (stair with lift) | 4 × 6 m = 24 m² circulation, core walls 6 m² |
+| Party wall | 0.25 m × 12.2 m ≈ 3 m² |
+| Internal walls within a unit | flat 6 m² per unit |
+| Shafts (technical area) | 1 m² per unit |
+| Hallways inside units | count as part of the unit (NUF) |
+| Units per floor | 6 in both options |
+
+**Paired cores** (German *Zweispänner*): three cores, each between two units. **Gallery access** (*Laubengang*): one core inside the block, with an open gallery of 60 × 1.50 m in front. Whether one stair is enough for a 60 m gallery is a fire safety question; see the [German article on building classes and escape routes](/de/blog/gebaeudeklassen-rettungswege-mbo/) (in German).
+
+<Kasten titel="Calculation, typical floor">
+
+**Paired cores (3 cores)**
+- Structure: 58 + 3 × 6 (cores) + 2 × 3 (party walls) + 6 × 6 (internal walls) = **118 m²**
+- Circulation: 3 × 24 = **72 m²**, technical: **6 m²**
+- NUF: 780 − 118 − 72 − 6 = **584 m²**
+
+**Gallery access (1 core)**
+- Structure: 58 + 6 + 4 × 3 + 6 × 6 = **112 m²**
+- Circulation (R): **24 m²**, technical: **6 m²**
+- NUF: 780 − 112 − 24 − 6 = **638 m²**
+- open gallery: 60 × 1.50 = **90 m²**, special case (S)
+
+</Kasten>
+
+| Metric | Paired cores | Gallery, GFA (R) | Gallery, GFA (R+S) |
+|---|---:|---:|---:|
+| GFA | 780 m² | 780 m² | 870 m² |
+| NUF ÷ GFA | 0.75 | 0.82 | 0.73 |
+| Circulation share | 9.2 % | 3.1 % | 13.1 % |
+| Core-to-floor ratio | 11.5 % | 3.8 % | 3.4 % |
+| Facade per unit | 22.3 m | 23.7 m | 23.7 m |
+
+Against enclosed GFA, gallery access is seven hundredths ahead. Include the gallery and it falls just behind the paired cores. Under DIN 277 (2016 edition, paraphrased), areas structurally connected to the building but not fully enclosed belong to special case S; the standard names loggias, balconies and external stairs, and an open gallery fits the same definition. The gallery costs money to build, so it belongs in the comparison. And the facade per unit is only larger on paper: one long side sits behind the gallery, overlooked and shaded.
+
+<Grafik bild="/img/blog/zweispaenner-laubengang-en.svg" breite={1200} hoehe={680} alt="Floor plan efficiency compared: 60 × 13 m block with three paired stair cores and with gallery access and one core, net-to-gross ratio per option" unterschrift="The access gallery saves cores, but the gallery itself counts as a special case (assumptions)." />
+
+## Building depth: 12, 13 or 14 m
+
+Now we keep paired cores, three cores and six units, and change only the depth. Cores, internal walls and shafts stay the same (assumption); external and party walls grow.
+
+| Depth | GFA | Structure | NUF | NUF ÷ GFA | Core ratio | Facade per 100 m² NUF |
+|---|---:|---:|---:|---:|---:|---:|
+| 12 m | 720 m² | 117 m² | 525 m² | 0.73 | 12.5 % | 25.1 m |
+| 13 m | 780 m² | 118 m² | 584 m² | 0.75 | 11.5 % | 22.9 m |
+| 14 m | 840 m² | 120 m² | 642 m² | 0.76 | 10.7 % | 21.2 m |
+
+The mechanism: fixed circulation is spread over more area, so efficiency rises. At the same time, window frontage per square metre falls by just over 15 % from 12 to 14 m. The average unit grows from 88 to 107 m² NUF; whether the deeper zones can be daylit properly only shows up in the floor plan.
+
+<Grafik bild="/img/blog/tiefe-effizienz-en.svg" breite={1200} hoehe={490} alt="Building depth and floor plan efficiency: net-to-gross ratio and facade length per 100 m² usable area at 12, 13 and 14 m depth" unterschrift="Deeper means more efficient, but with less facade per usable area (assumptions)." />
+
+## Unit size: more units, more walls
+
+With gallery access and one core, the number of units is easy to change. Each extra unit brings a party wall, internal walls and a shaft (assumptions as above).
+
+| Units per floor | 6 | 8 | 10 | 12 |
+|---|---:|---:|---:|---:|
+| Average unit (NUF) | 106 m² | 77 m² | 60 m² | 48 m² |
+| NUF ÷ GFA (R) | 0.82 | 0.79 | 0.77 | 0.74 |
+| Facade per unit | 23.7 m | 17.8 m | 14.2 m | 11.8 m |
+
+From six to twelve units, efficiency drops by eight hundredths without any change to massing or circulation. How to weigh unit count against mix: <Artikel k="unit-mix-optimization">Unit Mix Optimization</Artikel>.
+
+## Construction: the external wall counts
+
+GFA is measured to the outside face, NUF between finished surfaces. Thicker external walls therefore cost usable area at the same GFA. Paired cores, 13 m deep:
+
+| External wall thickness | 0.30 m | 0.40 m | 0.50 m |
+|---|---:|---:|---:|
+| Structural area, external walls | 43 m² | 58 m² | 72 m² |
+| NUF ÷ GFA | 0.77 | 0.75 | 0.73 |
+
+The same applies to cores with thick concrete walls or wide service shafts. If your options differ in construction, say so.
+
+## Comparability: same reference areas
+
+Metrics from different projects or tools are only comparable when these match:
+
+- **Numerator:** living area (WoFlV) or NUF (DIN 277)? Balconies at a quarter, half or not at all?
+- **Denominator:** GFA (R) or GFA (R+S)? With basement and attic? Or BauNVO floor area?
+- **Level:** typical floor or whole building?
+- **Allocation:** hallways inside units counted with the unit or with circulation?
+
+## Pitfalls
+
+1. **Living area over planning-law floor area.** Without the attic in the denominator, the ratio looks better than the building is.
+2. **Leaving out open galleries.** Gallery access then looks more efficient than it costs to build.
+3. **Selling NUF as living area.** In the attic they differ markedly.
+4. **Efficiency without quality.** A high value from deep, single-aspect units is no gain.
+5. **Borrowing benchmarks.** A percentage without its reference areas is no yardstick for your project.
+
+## Why floor plan efficiency is money
+
+On the series' example site with 2,400 m² GFA, one hundredth of net-to-gross is 24 m². In <Artikel k="residualwert">Residual Land Value</Artikel>, moving from 0.72 to 0.78 (there: living area ÷ GFA) shifts the affordable land price by about €751,000 – on assumptions, not market values. The options above land inside and outside that range through circulation, depth and unit count alone. That is why efficiency is worth checking on a floor plan while the massing is still open; see <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel> and <Artikel k="volumenstudie-machbarkeitsstudie">Massing Study vs Feasibility Study</Artikel>.
+
+## What PLOTRA does and does not do
+
+We are building PLOTRA, a browser tool for early-stage site studies, starting with German regulations. GFA, FAR and unit mix update with every building. From the Pro plan, PLOTRA splits the massing into apartments and generates floor plates with stair cores and party walls. The statistics panel then shows NUF/GFA as space efficiency; NUF is an approximation from the unit layout based on DIN 277, not living area under WoFlV. It also shows units per circulation core.
+
+Living area under WoFlV is in development. PLOTRA does not report core ratio, facade length per unit or A/V as separate metrics; export the area figures as XLSX or CSV into your own calculation.
+
+## Further reading
+
+- <Artikel k="parametric-floor-plan-generator">Parametric Floor Plan Generator</Artikel>
+- <Artikel k="unit-mix-optimization">Unit Mix Optimization</Artikel>
+- <Artikel k="residualwert">Residual Land Value</Artikel>
+- [Living area, GFA and NUF explained](/de/blog/wohnflaeche-berechnen-bgf-nuf/) (in German)

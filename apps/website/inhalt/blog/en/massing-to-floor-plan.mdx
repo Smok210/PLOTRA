@@ -1,0 +1,174 @@
+---
+title: "From Massing to Floor Plan: Closing the Gap Between Volume Studies and Unit Layouts"
+description: "From massing to floor plan: why rule-of-thumb efficiency misses the unit count, which geometric drivers matter and how to turn a massing into floor plates."
+translationKey: massing-to-floor-plan
+primaryKeyword: massing to floor plan
+secondaryKeywords: [test fit, residential test fit, building depth residential, unit layout from massing, floor plate planning, apartments per floor, unit count estimate, two-unit core, three-unit core, massing study floor plate]
+cluster: grundrisse
+funnel: MOFU
+publishedAt: 2026-11-16
+updatedAt: 2026-11-16
+author: plotra
+pillar: false
+draft: false
+legal: false
+image: /img/blog/titel-volumen-grundriss.svg
+imageAlt: "Massing to floor plan: building volume with the floor plate of units and a stair core above it"
+relatedPosts: [parametric-floor-plan-generator, volumenstudie-machbarkeitsstudie, unit-mix-optimization]
+cta:
+  titel: "Turn your massing into floor plates"
+  text: "Place buildings on your site, divide them into apartments and generate floor plates with stair cores and party walls. Floor plans are included from the Pro plan."
+  knopf: "Try for free"
+  ziel: app
+faq:
+  - frage: "How many apartments fit into a building massing?"
+    antwort: "Area alone can't tell you reliably. The count depends on how many units each stair core serves per floor, on the depth and length of the building and on how many cores it needs. A simple floor-by-floor division gives a more robust number than area divided by an average unit size."
+  - frage: "What is a test fit in residential design?"
+    antwort: "A test fit lays out one floor or one building to check whether the assumed unit mix fits the massing and which net-to-gross efficiency is achievable. It is the step between massing study and design, replacing rules of thumb with an actual division."
+  - frage: "Does a deeper building give you more apartments?"
+    antwort: "Not automatically. If circulation and gross floor area stay the same, a deeper building gets shorter, and units become deeper and narrower rather than more numerous. The count only rises when the division changes as well."
+  - frage: "When should you move from massing to floor plan?"
+    antwort: "As soon as a unit count feeds into a decision, such as a land bid or a unit mix discussion. Floor plans are most useful while the massing can still change."
+---
+
+Going **from massing to floor plan** is where many feasibility studies go wrong. The massing study gives you floor area; the unit count is then derived by rule of thumb: area times an efficiency factor, divided by an average unit size. Whether that number holds only becomes clear once the massing is divided into apartments, and that division depends on building depth, length, corners, stair cores and daylight.
+
+This article explains why rules of thumb miss the unit count, works through an example site to show how large the gap can be, sets out the geometric drivers and describes a workflow in which massing and floor plan improve each other. PLOTRA starts with German regulations, so the example sits on a German site, but the geometry applies anywhere.
+
+## Why the massing study misses the unit count
+
+A massing study works with volumes. It knows how much <Begriff id="bgf">gross floor area (GFA)</Begriff> it creates, but not how that area breaks down into apartments. The gap is filled with assumptions, and five of them are particularly fragile.
+
+**A flat net-to-gross ratio.** A factor such as 0.75 for living area per GFA assumes every massing divides equally well. But the <Begriff id="net-to-gross">net-to-gross ratio</Begriff> is a result of the floor plan, not a property of the area: it depends on cores, walls and unit sizes.
+
+**Building depth.** Depth decides whether units can run through from facade to facade, how much interior zone without daylight you get and which unit types fit at all. The area calculation knows square metres, not depth.
+
+**Corners.** Building corners create poorly lit interior zones and awkwardly shaped units. An L-shaped block has the same GFA as two straight bars, but not the same apartments.
+
+**Cores.** Every stair core costs area and serves only a limited number of units per floor. That makes the <Begriff id="erschliessungstyp">circulation type</Begriff> a stronger driver of unit count than area.
+
+**Daylight.** North-only units can be fitted on paper but are often not what the scheme wants to sell or let. Avoiding them in the layout costs units compared with the rule of thumb.
+
+## Worked example: from massing to floor plan for option A
+
+We use the example site of this series: 2,000 m², a general residential zone (WA, *allgemeines Wohngebiet*), a <Begriff id="gfz">floor area ratio (FAR, German GFZ)</Begriff> of 1.2 and at most four full storeys. Option A from the <Artikel k="volumenstudie-machbarkeitsstudie">massing study</Artikel> consists of two bars of 25 × 12 m with four storeys each, 2,400 m² of floor area in total. All further values are **assumptions for the example**, not benchmarks.
+
+<Kasten titel="Rule-of-thumb estimate">
+
+- Above-ground GFA: 2,400 m²
+- Assumed net-to-gross ratio: 0.75 → 1,800 m² living area
+- Assumed average unit size: 70 m²
+- Unit count: 1,800 ÷ 70 ≈ **25 units**
+
+</Kasten>
+
+Now we divide the same bars floor by floor, using simple, explicitly assumed element sizes:
+
+| Assumption for the division | Value |
+|---|---:|
+| GFA per floor and bar | 25 × 12 m = 300 m² |
+| External wall | 0.40 m → area inside: 24.2 × 11.2 m ≈ 271 m² |
+| Stair core (stair, landing, shaft, core walls) | 25 m² per core |
+| Party wall between units | 0.25 m × 11.2 m ≈ 2.8 m² per wall |
+| Internal walls | 6 m² per unit |
+| Unit area | area inside the units, simplified, excluding balconies and German WoFlV deductions |
+
+With these assumptions, three obvious divisions per bar and floor give:
+
+| Division per bar | Cores | Units per floor | Unit area per floor | Avg. unit | Total units | Net-to-gross |
+|---|---:|---:|---:|---:|---:|---:|
+| Rule of thumb | – | – | – | 70 m² | 25 | 0.75 |
+| Two-unit core | 1 | 2 | 231.2 m² | 116 m² | 16 | 0.77 |
+| Three-unit core | 1 | 3 | 222.4 m² | 74 m² | 24 | 0.74 |
+| Two two-unit cores | 2 | 4 | 188.6 m² | 47 m² | 32 | 0.63 |
+
+How the three-unit core is calculated: 271 − 25 (core) − 2 × 2.8 (party walls) − 3 × 6 (internal walls) = 222.4 m² per floor and bar. Times eight floors (two bars of four) gives 1,779 m²; divided by 2,400 m² of GFA, a ratio of 0.74.
+
+<Grafik bild="/img/blog/riegel-teilungen-en.svg" breite={1200} hoehe={420} alt="From massing to floor plan: the same 25 × 12 m bar divided with a two-unit core, a three-unit core and two cores, with unit sizes for each division" unterschrift="Same area, three divisions: the unit count depends on the circulation type (assumptions)." />
+
+Three observations:
+
+1. **The area holds, the unit count doesn't.** The two-unit and three-unit cores land close to the rule-of-thumb efficiency. Yet the two-unit core yields 16 instead of 25 apartments, because one core per floor serves only two units.
+2. **More units cost area.** With a second core per bar the count rises to 32 and efficiency drops to 0.63. Cores, party walls and internal walls grow with the number of units; the envelope doesn't. How strongly that feeds into the land price is shown in <Artikel k="residualwert">Residual Land Value</Artikel>: there, 0.72 instead of 0.78 moves the affordable price by about €750,000.
+3. **The 25 units of the estimate are not a natural division.** The three-unit core gets to 24. Reaching 25 means dividing one floor differently, for example into four smaller units, and that changes the <Begriff id="unit-mix">unit mix</Begriff> too.
+
+Real projects add more. In the three-unit core, the middle unit sits in front of the core and faces one way only. And the landing has to take three front doors, which in a real design often makes the core larger than assumed.
+
+### Variation: building depth 13 m instead of 12 m
+
+Is a deeper building the answer? We recalculate the three-unit core at 13 m depth, all other assumptions unchanged.
+
+| Bar | Total floor area | Area inside per floor | Unit area per floor | Total units | Avg. unit |
+|---|---:|---:|---:|---:|---:|
+| 25 × 12 m | 2,400 m² | 271.0 m² | 222.4 m² | 24 | 74 m² |
+| 25 × 13 m | 2,600 m² | 295.2 m² | 246.6 m² | 24 | 82 m² |
+| 23 × 13 m | 2,392 m² | 270.8 m² | 222.2 m² | 24 | 74 m² |
+
+The 25 m bar at 13 m depth exceeds the permitted 2,400 m² of floor area at FAR 1.2. The rule of thumb would have promised about 28 units for it (2,600 × 0.75 ÷ 70); the division still delivers 24, just larger ones. Staying within the FAR means a shorter bar, and units of the same size become deeper and narrower: more interior zone, less facade per unit.
+
+So here depth is not a lever for unit count but for unit shape and size. It becomes a lever for the count when it enables a different division, such as a unit type that can't be lit sensibly at 12 m.
+
+<Grafik bild="/img/blog/riegel-tiefe-en.svg" breite={1200} hoehe={400} alt="Building depth in residential design: bars of 25 × 12 m, 25 × 13 m and 23 × 13 m compared by floor area and unit size with a three-unit core" unterschrift="More depth changes unit layout and size, not unit count (assumptions)." />
+
+## The geometric drivers of floor plate planning
+
+Dividing a massing into apartments is governed by a handful of geometric parameters. Knowing them lets you choose volumes that divide well while you are still in the massing study.
+
+### Building depth
+
+Depth determines how the unit is organised: through from facade to facade, single-aspect, or with an interior zone for bathroom, hallway and storage. It also determines which unit types result at which width. There is no universally "right" depth; it depends on circulation type and mix.
+
+### Length and structural grid
+
+A bar's length has to divide into cores and unit widths. A bar too long for three units and too short for four produces either oversized units or leftover space. A structural or parking grid narrows the possible unit widths further.
+
+### Corners and angles
+
+Corners join two wings and offer room for a shared core. At the same time, the inside of the angle creates a poorly lit zone, and acute or obtuse angles make that worse. An L-shaped block therefore needs its own division, not that of a straight bar.
+
+### Circulation type
+
+Two-unit core, three-unit core, access gallery or central corridor: the type determines how many units a stair reaches per floor, how much circulation area you lose and whether units get two aspects. In the worked example it is the strongest driver.
+
+### Floor-to-floor height
+
+Floor-to-floor height doesn't change the unit count directly, but it changes building height. In Germany, setback distances (*Abstandsflächen*) and building class depend on that height, and with them whether an extra storey or bar fits on the site. How height feeds into setbacks is covered in our [article on setback distances in all 16 German states](/de/blog/abstandsflaechen-berechnen-bundeslaender/) (in German).
+
+## The loop between massing and floor plan
+
+The usual workflow is linear: massing study, then test fit, then design. A loop works better, one in which the floor plan is allowed to change the massing.
+
+1. **Set out the massing within the legal envelope:** FAR, site coverage, storeys and setbacks, two or three options.
+2. **Divide each option into apartments:** place cores, form units per floor, read off unit mix and net-to-gross.
+3. **Read the deviations:** where does the division miss the target mix? Where do leftover areas, north-only units or unusable corners appear?
+4. **Adjust the massing, not just the division:** bring the length to a multiple of the unit width, change the depth, shift a corner, move a core.
+5. **Repeat** until unit count, mix and efficiency suit the project. Only then pass the option to the financial appraisal.
+
+<Grafik bild="/img/blog/schleife-baukoerper-grundriss-en.svg" breite={1200} hoehe={520} alt="Unit layout from massing: loop of placing the massing, dividing into units, reading the metrics and adjusting the massing" unterschrift="Massing and floor plan in one loop instead of one after the other." />
+
+This loop is the core of a good residential test fit. It only pays off while the massing is still open; once it is fixed, all you can do is make units smaller or larger. How rules automate such a loop is the topic of <Artikel k="constraint-based-design">Constraint-Based Design</Artikel>; how a generator produces the division is explained in our guide to the <Artikel k="parametric-floor-plan-generator">parametric floor plan generator</Artikel>. There, a 60 m long, 13 m deep bar shows how two unit mixes lead to 10 and 9 units per floor.
+
+## Common mistakes in the transition
+
+- **Unit count from area divided by average size.** The example shows: at almost the same net-to-gross ratio you get 16 or 24 units, depending on circulation.
+- **One efficiency factor for every option.** If bars, L-shapes and point blocks all use the same factor, you are comparing the assumption, not the options.
+- **Confusing unit area with living area.** The area inside the units is not living area under the German WoFlV, which treats balconies, sloped ceilings and storage differently. The differences are explained in our [article on GFA, usable area and living area](/de/blog/wohnflaeche-berechnen-bgf-nuf/) (in German).
+- **Cores too small or added too late.** A core that grows in the test fit takes area from every floor.
+- **Increasing depth without checking FAR.** A deeper bar of the same length has more floor area. If the option already sits at the FAR limit, it has to get shorter.
+- **Floor plans only after the bid.** If the unit count is tested after the acquisition, the deviation is already priced in.
+
+How to trade mix against unit count is covered in <Artikel k="unit-mix-optimization">Unit Mix Optimization</Artikel>, how to measure efficiency in <Artikel k="floor-plan-efficiency">Floor Plan Efficiency</Artikel>.
+
+## What PLOTRA does and doesn't do
+
+We build PLOTRA, a browser-based tool for early-stage housing studies that starts with German regulations. Massing and floor plans live in the same model: you place or generate buildings on the site, and from the Pro plan PLOTRA divides them into apartments and generates the floor plate with stair cores and party walls. Rooms are zoned schematically. When you change the massing, you see the effect on units, mix and metrics in the same step.
+
+Still in progress: furnishing, dimensioning, living area according to the German WoFlV, daylight and facades derived from the floor plan. The division is therefore a feasibility statement, not a design.
+
+## Further reading
+
+- <Artikel k="parametric-floor-plan-generator">What Is a Parametric Floor Plan Generator?</Artikel>
+- <Artikel k="volumenstudie-machbarkeitsstudie">Massing Study vs. Feasibility Study</Artikel>
+- <Artikel k="unit-mix-optimization">Unit Mix Optimization</Artikel>
+- <Artikel k="floor-plan-efficiency">Floor Plan Efficiency</Artikel>
+- <Artikel k="residualwert">Residual Land Value</Artikel>

@@ -1,0 +1,183 @@
+---
+title: "Flächeneffizienz im Grundriss: Netto-Brutto, Kernanteil und Fassade je Wohnung"
+description: "Flächeneffizienz im Grundriss messen: Netto-Brutto-Verhältnis, Verkehrsflächen- und Kernanteil, Fassade je Wohnung – mit Rechnungen zu Erschließung und Tiefe."
+translationKey: floor-plan-efficiency
+primaryKeyword: Flächeneffizienz Grundriss
+secondaryKeywords: [Netto-Brutto-Verhältnis berechnen, Flächeneffizienz Wohnungsbau, Verkehrsfläche Anteil, Kernfläche, Fassadenlänge je Wohnung, Gebäudetiefe Effizienz, A/V-Verhältnis, NUF BGF Verhältnis, Laubengang Zweispänner Vergleich]
+cluster: grundrisse
+funnel: TOFU
+publishedAt: 2026-11-16
+updatedAt: 2026-11-16
+author: plotra
+pillar: false
+draft: false
+legal: false
+image: /img/blog/titel-flaecheneffizienz.svg
+imageAlt: "Flächeneffizienz im Grundriss: Wohnfläche, Treppenkerne und Wände eines Geschosses"
+relatedPosts: [wohnflaeche-bgf, residualwert, parametric-floor-plan-generator]
+cta:
+  titel: "Flächeneffizienz Ihrer Varianten vergleichen"
+  text: "Baukörper auf dem Grundstück setzen, in Wohnungen teilen und BGF, NUF/BGF und Wohnungsmix je Variante nebeneinanderlegen. Grundrisse sind ab dem Tarif Pro enthalten."
+  knopf: "Kostenlos testen"
+  ziel: app
+faq:
+  - frage: "Wie berechnet man das Netto-Brutto-Verhältnis?"
+    antwort: "Nutzbare Fläche geteilt durch Brutto-Grundfläche (BGF). Als nutzbare Fläche dient entweder die Wohnfläche nach WoFlV oder die Nutzungsfläche (NUF) nach DIN 277. Beide ergeben unterschiedliche Werte, deshalb gehört die Bezugsgröße zu jeder Angabe dazu."
+  - frage: "Was ist der Kernanteil eines Geschosses?"
+    antwort: "Die Fläche der Erschließungskerne – Treppenraum, Aufzug und ihre Wände – geteilt durch die BGF des Geschosses. Er zeigt, wie viel Fläche die vertikale Erschließung kostet, und sinkt, je mehr Wohnungen ein Kern versorgt."
+  - frage: "Ist ein Laubengang effizienter als ein Zweispänner?"
+    antwort: "Bezogen auf die geschlossene BGF meist ja, weil weniger Kerne nötig sind. Der offene Gang fällt nach DIN 277 aber in den Sonderfall (S). Rechnet man ihn mit, kann der Vorteil verschwinden. Vergleichen Sie deshalb immer mit derselben BGF-Abgrenzung."
+  - frage: "Macht eine größere Gebäudetiefe den Grundriss effizienter?"
+    antwort: "Meist steigt das Netto-Brutto-Verhältnis mit der Tiefe, weil Kerne und Außenwände auf mehr Fläche verteilt werden. Gleichzeitig sinkt die Fassadenlänge je Quadratmeter Wohnfläche, die Wohnungen werden tiefer und schwerer zu belichten."
+---
+
+Die **Flächeneffizienz im Grundriss** messen Sie mit wenigen Kennzahlen: dem <Begriff id="net-to-gross">Netto-Brutto-Verhältnis</Begriff> (nutzbare Fläche ÷ <Begriff id="bgf">BGF</Begriff>), dem Anteil der Verkehrsfläche, dem Kernanteil je Geschoss und der Fassadenlänge je Wohnung. Aussagekräftig sind diese Werte nur, wenn Zähler und Nenner klar benannt sind. Ein Netto-Brutto-Verhältnis ohne Angabe, ob Wohnfläche oder Nutzungsfläche gemeint ist, lässt sich mit keinem anderen Wert vergleichen.
+
+Dieser Artikel definiert die Kennzahlen, rechnet sie an einem Riegel durch und zeigt, wie <Begriff id="erschliessungstyp">Erschließungstyp</Begriff>, Gebäudetiefe, Wohnungsgröße und Konstruktion sie verschieben. Alle Zahlen sind eigene Annahmen, keine Richtwerte.
+
+## Die Kennzahlen der Flächeneffizienz
+
+| Kennzahl | Rechnung | Was sie zeigt |
+|---|---|---|
+| Netto-Brutto-Verhältnis | Wohnfläche oder NUF ÷ BGF | wie viel der gebauten Fläche genutzt oder verkauft werden kann |
+| Verkehrsflächenanteil | VF ÷ BGF | was Treppenräume, Aufzüge und Gänge kosten |
+| Kernanteil je Geschoss | Kernfläche ÷ BGF des Geschosses | was die vertikale Erschließung kostet |
+| Fassadenlänge je Wohnung | belichtbare Fassade ÷ Zahl der Wohnungen | wie viel Licht und Fensterfront jede Wohnung bekommt |
+| Hüllfläche/Volumen (A/V) | Fläche der Gebäudehülle ÷ umschlossenes Volumen | wie kompakt der Baukörper ist |
+
+<Grafik bild="/img/blog/flaechenarten-regelgeschoss-de.svg" breite={1200} hoehe={460} alt="Flächeneffizienz im Grundriss: Regelgeschoss eines Riegels mit farbig markierter Konstruktionsfläche, Verkehrsfläche, Kernfläche, Nutzungsfläche und Fassadenabwicklung" unterschrift="Welche Fläche wohin zählt: Wände, Treppenräume, Wohnungen, Fassade." />
+
+### Netto-Brutto-Verhältnis berechnen: welche Bezugsgröße?
+
+Für den Zähler gibt es zwei Kandidaten. Die **Wohnfläche nach Wohnflächenverordnung** wird nach lichten Maßen gemessen, nach Raumhöhe gemindert und rechnet Balkone in der Regel zu einem Viertel an. Die <Begriff id="nuf">Nutzungsfläche (NUF)</Begriff> nach DIN 277 kennt weder Höhenminderung noch Balkonanteile. Im Regelgeschoss ohne Schrägen liegen beide nah beieinander, im Dachgeschoss weit auseinander. Die Regeln im Einzelnen erklärt <Artikel k="wohnflaeche-bgf">Wohnfläche berechnen: BGF, NUF und WoFlV</Artikel>.
+
+Dort ergibt das Beispiel der Reihe – zwei Riegel 25 × 12 m, 600 m² BGF je Geschoss – im Regelgeschoss 454 m² NUF, also NUF ÷ BGF = 0,76. Über das ganze Gebäude mit Dachgeschoss und Balkonen liegt Wohnfläche ÷ BGF bei 0,74. Dasselbe Haus, zwei Werte, beide richtig.
+
+Auch der Nenner braucht eine Abgrenzung: BGF nur der allseitig umschlossenen Bereiche (Regelfall R) oder einschließlich der nicht umschlossenen (Sonderfall S)? Mit oder ohne Untergeschoss? Oder gar die Geschossfläche nach BauNVO, die nur Vollgeschosse zählt?
+
+### Verkehrsflächenanteil und Kernfläche
+
+Die Verkehrsfläche (VF) nach DIN 277 umfasst die Erschließung außerhalb der Wohnungen: Treppenräume, Aufzüge, Flure, Gänge. Die **Kernfläche** fassen wir hier enger: Treppenraum und Aufzug einschließlich der Wände, die sie umschließen. Der Kernanteil ist damit keine Normgröße, sondern eine Arbeitskennzahl. Sie isoliert den Teil der Erschließung, der sich mit jedem zusätzlichen Treppenhaus wiederholt.
+
+### Fassadenlänge je Wohnung
+
+Die Fassadenlänge je Wohnung ist die abgewickelte Außenwand, an der Fenster möglich sind, geteilt durch die Zahl der Wohnungen. Fassadenabschnitte vor Treppenräumen ziehen wir ab. Die Kennzahl ist ein Gegengewicht zum Netto-Brutto-Verhältnis: Tiefe Baukörper sind effizient, aber jede Wohnung bekommt weniger Fensterfront je Quadratmeter.
+
+### Hüllfläche zu Volumen (A/V-Verhältnis)
+
+Das A/V-Verhältnis setzt die Fläche der Gebäudehülle (Außenwände, Dach, unterer Abschluss) ins Verhältnis zum umschlossenen Volumen, in m⁻¹. Je kleiner der Wert, desto kompakter der Baukörper: weniger Hülle, die gebaut, gedämmt und unterhalten werden muss. Für den Grundriss ist A/V ein Hinweis, keine Effizienzkennzahl im engeren Sinn. Wir rechnen es hier nicht weiter durch.
+
+## Rechenbeispiel: Riegel 60 × 13 m, Zweispänner gegen Laubengang
+
+Wir nehmen den Riegel aus dem Artikel <Artikel k="parametric-floor-plan-generator">Parametrischer Grundriss-Generator</Artikel> und vergleichen ein Regelgeschoss in zwei Erschließungstypen. Alle Werte sind **Annahmen für das Beispiel**.
+
+| Annahme | Wert |
+|---|---:|
+| Baukörper | 60 × 13 m, BGF (R) 780 m² je Geschoss |
+| Außenwände | 0,40 m, ergibt 58 m² KGF |
+| Kern (Treppenraum mit Aufzug) | 4 × 6 m = 24 m² VF, Kernwände 6 m² |
+| Wohnungstrennwand | 0,25 m × 12,2 m ≈ 3 m² |
+| Innenwände in der Wohnung | pauschal 6 m² je Wohnung |
+| Schächte (TF) | 1 m² je Wohnung |
+| Flure innerhalb der Wohnungen | zählen zur Wohnung (NUF) |
+| Wohnungen je Geschoss | 6 in beiden Varianten |
+
+**Zweispänner:** drei Kerne, je einer zwischen zwei Wohnungen. **Laubengang:** ein Kern im Baukörper, davor ein offener Gang 60 × 1,50 m. Ob ein Treppenraum für einen 60 m langen Laubengang genügt, entscheidet das Brandschutzkonzept; siehe <Artikel k="gebaeudeklassen-mbo">Gebäudeklassen und Rettungswege nach MBO</Artikel>.
+
+<Kasten titel="Rechenweg Regelgeschoss">
+
+**Zweispänner (3 Kerne)**
+- KGF: 58 + 3 × 6 (Kerne) + 2 × 3 (Trennwände) + 6 × 6 (Innenwände) = **118 m²**
+- VF: 3 × 24 = **72 m²**, TF: **6 m²**
+- NUF: 780 − 118 − 72 − 6 = **584 m²**
+
+**Laubengang (1 Kern)**
+- KGF: 58 + 6 + 4 × 3 + 6 × 6 = **112 m²**
+- VF (R): **24 m²**, TF: **6 m²**
+- NUF: 780 − 112 − 24 − 6 = **638 m²**
+- offener Gang: 60 × 1,50 = **90 m²**, Sonderfall (S)
+
+</Kasten>
+
+| Kennzahl | Zweispänner | Laubengang, BGF (R) | Laubengang, BGF (R+S) |
+|---|---:|---:|---:|
+| BGF | 780 m² | 780 m² | 870 m² |
+| NUF ÷ BGF | 0,75 | 0,82 | 0,73 |
+| Verkehrsflächenanteil | 9,2 % | 3,1 % | 13,1 % |
+| Kernanteil | 11,5 % | 3,8 % | 3,4 % |
+| Fassade je Wohnung | 22,3 m | 23,7 m | 23,7 m |
+
+Bezogen auf die geschlossene BGF liegt der Laubengang sieben Hundertstel vorn. Rechnet man den Gang mit, liegt er knapp hinter dem Zweispänner. Nach DIN 277 (Ausgabe 2016, sinngemäß) gehört ein mit dem Bauwerk konstruktiv verbundener, aber nicht vollständig umschlossener Bereich zum Sonderfall (S); die Norm nennt Loggien, Balkone und Außentreppen als Beispiele, ein offener Laubengang fällt nach dieser Definition ebenfalls darunter. Kostet der Gang Geld – er tut es –, gehört er in den Vergleich. Und die Fassade je Wohnung ist beim Laubengang nur auf dem Papier größer: Eine Längsseite liegt hinter dem Gang, mit Einblick und Verschattung.
+
+<Grafik bild="/img/blog/zweispaenner-laubengang-de.svg" breite={1200} hoehe={680} alt="Flächeneffizienz Wohnungsbau: Riegel 60 × 13 m als Zweispänner mit drei Kernen und als Laubengang mit einem Kern, Netto-Brutto-Verhältnis je Variante" unterschrift="Der Laubengang spart Kerne, doch sein Gang zählt als Sonderfall mit (Annahmen)." />
+
+## Gebäudetiefe und Effizienz: 12, 13 oder 14 m
+
+Jetzt bleibt der Zweispänner mit drei Kernen und sechs Wohnungen, nur die Tiefe ändert sich. Kerne, Innenwände und Schächte bleiben gleich (Annahme), Außen- und Trennwände wachsen mit.
+
+| Tiefe | BGF | KGF | NUF | NUF ÷ BGF | Kernanteil | Fassade je 100 m² NUF |
+|---|---:|---:|---:|---:|---:|---:|
+| 12 m | 720 m² | 117 m² | 525 m² | 0,73 | 12,5 % | 25,1 m |
+| 13 m | 780 m² | 118 m² | 584 m² | 0,75 | 11,5 % | 22,9 m |
+| 14 m | 840 m² | 120 m² | 642 m² | 0,76 | 10,7 % | 21,2 m |
+
+Der Mechanismus: Die feste Erschließung verteilt sich auf mehr Fläche, die Effizienz steigt. Gleichzeitig sinkt die Fensterfront je Quadratmeter um gut 15 % von 12 auf 14 m. Die mittlere Wohnung wächst von 88 auf 107 m² NUF; ob die tieferen Zonen sinnvoll belichtet werden können, zeigt erst der Grundriss.
+
+<Grafik bild="/img/blog/tiefe-effizienz-de.svg" breite={1200} hoehe={490} alt="Gebäudetiefe und Effizienz: Netto-Brutto-Verhältnis und Fassadenlänge je 100 m² Nutzungsfläche bei 12, 13 und 14 m Tiefe" unterschrift="Tiefer heißt effizienter, aber mit weniger Fassade je Wohnfläche (Annahmen)." />
+
+## Wohnungsgröße: mehr Wohnungen, mehr Wände
+
+Beim Laubengang mit einem Kern lässt sich die Wohnungszahl leicht ändern. Jede zusätzliche Wohnung bringt eine Trennwand, Innenwände und einen Schacht mit (Annahmen wie oben).
+
+| Wohnungen je Geschoss | 6 | 8 | 10 | 12 |
+|---|---:|---:|---:|---:|
+| mittlere Wohnung (NUF) | 106 m² | 77 m² | 60 m² | 48 m² |
+| NUF ÷ BGF (R) | 0,82 | 0,79 | 0,77 | 0,74 |
+| Fassade je Wohnung | 23,7 m | 17,8 m | 14,2 m | 11,8 m |
+
+Von sechs auf zwölf Wohnungen sinkt die Effizienz um acht Hundertstel, ohne dass sich an Baukörper oder Erschließung etwas ändert. Wie man Wohnungszahl und Mix gegeneinander abwägt, beschreibt <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel>.
+
+## Konstruktion: die Außenwand zählt mit
+
+Die BGF wird nach Außenmaßen gemessen, die NUF zwischen den Bauteilen. Dickere Außenwände kosten deshalb Nutzfläche bei gleicher BGF. Im Zweispänner, 13 m tief:
+
+| Außenwanddicke | 0,30 m | 0,40 m | 0,50 m |
+|---|---:|---:|---:|
+| KGF Außenwände | 43 m² | 58 m² | 72 m² |
+| NUF ÷ BGF | 0,77 | 0,75 | 0,73 |
+
+Gleiches gilt für Kerne mit dicken Betonwänden oder breite Installationsschächte. Wer Varianten mit unterschiedlicher Konstruktion vergleicht, sollte das ausweisen.
+
+## Vergleichbarkeit: gleiche Bezugsgrößen
+
+Kennzahlen aus verschiedenen Projekten oder Werkzeugen lassen sich nur vergleichen, wenn diese Punkte übereinstimmen:
+
+- **Zähler:** Wohnfläche nach WoFlV oder NUF nach DIN 277? Balkone mit einem Viertel, der Hälfte oder gar nicht?
+- **Nenner:** BGF (R) oder BGF (R+S)? Mit Untergeschoss und Dachgeschoss? Oder Geschossfläche nach BauNVO?
+- **Ebene:** Regelgeschoss oder ganzes Gebäude?
+- **Zuordnung:** Flure innerhalb der Wohnungen zur Wohnung oder zur Verkehrsfläche?
+
+## Fallstricke
+
+1. **Wohnfläche auf die Geschossfläche beziehen.** Ohne Dachgeschoss im Nenner sieht die Quote besser aus, als das Haus ist.
+2. **Offene Gänge weglassen.** Der Laubengang wirkt dann effizienter, als er gebaut kostet.
+3. **NUF als Wohnfläche verkaufen.** Im Dachgeschoss weicht sie deutlich ab.
+4. **Effizienz ohne Qualität bewerten.** Ein hoher Wert durch tiefe, einseitig belichtete Wohnungen ist kein Gewinn.
+5. **Fremde Benchmarks übernehmen.** Ein Prozentwert ohne Bezugsgröße ist kein Maßstab für Ihr Projekt.
+
+## Warum die Flächeneffizienz im Grundriss Geld ist
+
+Ein Hundertstel Netto-Brutto entspricht beim Beispielgrundstück der Reihe mit 2.400 m² BGF 24 m² Fläche. Im Artikel <Artikel k="residualwert">Residualwert trifft Grundriss</Artikel> verschiebt die Spanne 0,72 bis 0,78 (dort Wohnfläche ÷ BGF) den tragbaren Grundstückspreis um rund 751.000 € – mit Annahmen, keine Marktwerte. Die Varianten oben liegen innerhalb und außerhalb dieser Spanne, allein durch Erschließung, Tiefe und Wohnungszahl. Deshalb lohnt es, die Effizienz am Grundriss zu prüfen, solange der Baukörper noch offen ist; siehe <Artikel k="massing-to-floor-plan">Von der Volumenstudie zum Grundriss</Artikel> und <Artikel k="volumenstudie-machbarkeitsstudie">Volumenstudie, Machbarkeitsstudie, Bebauungsstudie</Artikel>.
+
+## Was PLOTRA dabei übernimmt und was nicht
+
+Wir entwickeln PLOTRA, ein Werkzeug im Browser für die frühe Bebauungsstudie. BGF, GFZ und Wohnungsmix ändern sich mit jedem Baukörper. Ab dem Tarif Pro teilt PLOTRA die Baukörper in Wohnungen und erzeugt Geschosspläne mit Treppenkernen und Wohnungstrennwänden. Das Statistik-Panel weist dann NUF/BGF als Flächeneffizienz aus; die NUF ist dabei eine Näherung aus der Wohnungsteilung in Anlehnung an DIN 277, keine Wohnfläche nach WoFlV. Dazu kommt die Zahl der Wohnungen je Erschließungskern.
+
+Die Wohnfläche nach WoFlV ist in Arbeit. Kernanteil, Fassadenlänge je Wohnung und A/V weist PLOTRA nicht als eigene Kennzahlen aus; die Flächenwerte exportieren Sie als XLSX oder CSV in Ihre eigene Rechnung.
+
+## Weiterlesen
+
+- <Artikel k="parametric-floor-plan-generator">Parametrischer Grundriss-Generator</Artikel>
+- <Artikel k="wohnflaeche-bgf">Wohnfläche berechnen: BGF, NUF und WoFlV</Artikel>
+- <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel>
+- <Artikel k="residualwert">Residualwert trifft Grundriss</Artikel>
