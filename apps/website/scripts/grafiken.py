@@ -607,6 +607,10 @@ def main():
     grafiken_baurecht.main()
     import grafiken_paket1  # Zeichnungen Paket 1 (Artikel #9, #11, #12, #13, #15)
     grafiken_paket1.main()
+    import grafiken_paket2  # Zeichnungen Paket 2 (Artikel #14, #16, #17, #19, #21)
+    grafiken_paket2.main()
+    import grafiken_paket2b  # Zeichnungen im Text, Paket 2
+    grafiken_paket2b.main()
     print('Zeichnungen geschrieben nach', os.path.normpath(OUT))
 
 
