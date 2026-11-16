@@ -126,8 +126,11 @@ const PACKAGE_VERSION = '0.1.0';
  *    nicht schlechter), Zonen-Suche mit Kosten für Diele + Flur über 12 m², Türen/Aufschläge/Möbel beim Zurückdrehen starr,
  *    neue Berichtsregeln EV-AUFENTHALT-STREIFEN, EV-DIELE-MAX, EV-ABSTELL-NUTZBAR, EV-TUER-MOEBEL, EV-DIELE-TUEREN (alle
  *    Türen), EV-BAD-FASSADE.
+ * 22 (Zweig teilung) = Regelbericht mit UMW-L12 (Wohnung mit Schlafraum nur an der lauten Seite, Ergebnis der Teilung nach Lärm);
+ *   Grundrisse unverändert, nur der Bericht der Pläne im Cache bekäme den Eintrag sonst nicht.
+ * 23 = Zusammenführung grundriss + teilung (beide 22).
  */
-const DTO_REVISION = 22;
+const DTO_REVISION = 23;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

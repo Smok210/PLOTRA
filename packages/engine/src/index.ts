@@ -29,7 +29,7 @@ export {
 export type { SectionVariant, SectionVariantsOptions, Loaded } from './typologies.js';
 export { planBlock, blockHeight, coreContact, buildTeilung, TEILUNG_SCHEMA, TEILUNG_REVISION } from './floorplan.js';
 export type { Teilung, TeilungCore, TeilungField, TeilungPt } from './floorplan.js';
-export { chooseCoreSide } from './building.js';
+export { chooseCoreSide, adoptTeilungAlternatives, type TeilungAltPick } from './building.js';
 export { adoptFloorplan, ZI_TO_UNIT_TYPE, type AdoptFloorplanRequest, type AdoptFloorplanBlock } from './adoptFloorplan.js';
 export { DEFAULT_INPUTS, DEFAULT_BLOCK_PLAN_CONFIG, DEFAULT_PARKING_CONFIG, DEFAULT_UNIT_DISTRIBUTION, resolveInputs, resolveGlobalInputs } from './defaults.js';
 export { insetPolygon, polygonArea, pointInPolygon, offsetPolyline, rotate, polylineLength } from './geometry.js';
@@ -48,3 +48,7 @@ export type { ParkingLayout, ParkingProps, ParkingTypology } from './parking.js'
 export { sectionToTower, rectToBar } from './tower.js';
 export type { TowerOptions, TowerResult } from './tower.js';
 export { sharedCoreDepth, sharedGalleryDepth, sharedLandingDepth, stairRun, ECK_STICH } from './coreDepth.js';
+export { blockNoisePlan, mergeSideNoise, sleepNoiseLevel, NOISE_LOUD_NIGHT_DB, NOISE_LOUD_LA_DB, NOISE_VERY_HIGH_NIGHT_DB, NOISE_VERY_HIGH_LA_DB, NOISE_QUIETER_DB } from './noiseDivision.js';
+export type { SideNoiseValue, SideNoiseMap, BlockNoisePlan, TeilungNoise } from './noiseDivision.js';
+export { laubengangNoiseAlternative } from './noiseAlternative.js';
+export type { NoiseAlternative, NoiseVariantMetrics } from './noiseAlternative.js';

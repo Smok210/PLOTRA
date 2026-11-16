@@ -79,7 +79,11 @@ export interface FpJob {
   position: number;
   error: string | null;
   /** `preview`: vorläufige beste Auswahl, solange der Block rechnet */
-  blocks: { blockIndex: number; status: FpBlockStatus; reason: string | null; split?: boolean; plan: FpPlan | null; preview?: FpPlan | null }[];
+  blocks: { blockIndex: number; status: FpBlockStatus; reason: string | null; split?: boolean; plan: FpPlan | null; preview?: FpPlan | null; /** Grundriss aus der Ersatzteilung dieser Stufe (Teilung.alt) */ teilungAlt?: number }[];
+  /** Blöcke, deren Ersatzteilung der Server in das Gebäude übernommen hat (Antwort mit `building`) */
+  teilungAdopted?: number[];
+  /** Regel UMW-L12: Blöcke, deren Teilung der Server mit den Lärmwerten neu abgeleitet hat, und die bewertete Laubengang-Alternative */
+  noiseTeilung?: { blocks: number[]; alternative: { kind: string; selected: boolean; summary_de: string; depthReducedM: number } | null } | null;
 }
 
 /** Zimmerzahl des Generators → Wohnungstyp der Engine (Farben, Legende) */

@@ -32,6 +32,13 @@ interface Entry {
   /** gewählte Variante je Block (Index in plan.variants) */
   choice: Record<number, number>;
   error: string | null;
+  /**
+   * Regel UMW-L12: Laubengang-Fassung an der Lärmseite, die der Server bewertet und nicht gewählt hat (Gebäude und Bewertung), zum
+   * Übernehmen in der Karte
+   */
+  noiseAlternative?: { building: BuildingObject; summary_de: string } | null;
+  /** Übernahme eines Gebäudes vom Server (Teilung nach Lärm, genutzte Ersatzteilungen) – siehe start `opts` */
+  adopt?: { adopt: (nb: BuildingObject) => void; current?: () => BuildingObject | undefined; done?: boolean };
 }
 
 /**
@@ -142,8 +149,20 @@ class DetailedPlans {
     if (e) e.choice = { ...e.choice, [blockIndex]: variant };
   }
 
-  /** `scenarioPrisms`: Baukörper der übrigen Gebäude des Szenarios (Besonnung des Grundrisses, UMW-B5) */
-  async start(projectId: string, b: BuildingObject, effort: 'fast' | 'normal' = 'normal', scenarioPrisms: { polygon: { x: number; y: number }[]; height: number }[] = []) {
+  /**
+   * `scenarioPrisms`: Baukörper der übrigen Gebäude des Szenarios (Besonnung des Grundrisses, UMW-B5). `opts.adopt`: übernimmt das
+   * Gebäude, wenn der Server die Teilung mit den Lärmwerten neu abgeleitet hat (Regel UMW-L12) – 3D, Kennzahlen und Grundrisse zeigen
+   * dann dieselbe Teilung. `opts.current` liefert das Gebäude, wie es jetzt im Arbeitsbereich steht: hat der Nutzer es während der
+   * Anfrage geändert, wird nichts übernommen (seine Änderung bleibt, das Ergebnis gilt dann als veraltet). `opts.userProjectDefaults`:
+   * Projekteinstellungen der Engine für diese Neuberechnung.
+   */
+  async start(
+    projectId: string,
+    b: BuildingObject,
+    effort: 'fast' | 'normal' = 'normal',
+    scenarioPrisms: { polygon: { x: number; y: number }[]; height: number }[] = [],
+    opts: { adopt?: (nb: BuildingObject) => void; current?: () => BuildingObject | undefined; userProjectDefaults?: unknown } = {}
+  ) {
     this.wire();
     const signature = this.signatureOf(b);
     const mix = Object.fromEntries((b.targets?.targetUnitDistribution?.targetDistribution ?? []).filter((d) => d.percentage > 0).map((d) => [d.name, d.percentage]));
@@ -156,9 +175,22 @@ class DetailedPlans {
         effort,
         ...(Object.keys(mix).length ? { mix } : {}),
         ...environmentBody(this.streetNoise, this.windFromDeg),
-        ...(scenarioPrisms.length ? { scenarioPrisms } : {})
+        ...(scenarioPrisms.length ? { scenarioPrisms } : {}),
+        ...(opts.userProjectDefaults ? { userProjectDefaults: opts.userProjectDefaults } : {})
       });
-      this.entries[b.id] = { ...this.entries[b.id]!, job };
+      const { building: adopted, alternativeBuilding, ...jobView } = job;
+      let sig = signature;
+      if (adopted) {
+        const nb = { ...(adopted as BuildingObject), id: b.id };
+        // die Grundrisse entstehen aus diesem Gebäude; übernommen wird es nur, wenn das Gebäude seit der Anfrage unverändert ist
+        sig = this.signatureOf(nb);
+        const now = opts.current?.();
+        if (opts.adopt && (!now || this.signatureOf(now) === signature)) opts.adopt(nb);
+        else if (opts.adopt) notify.info(t('The building changed during the request – the noise-based division was not adopted. Calculate the floor plans again.'), t('Floor plans'));
+      }
+      const alt = jobView.noiseTeilung?.alternative;
+      const noiseAlternative = alternativeBuilding && alt && !alt.selected ? { building: { ...(alternativeBuilding as BuildingObject), id: b.id }, summary_de: alt.summary_de } : null;
+      this.entries[b.id] = { ...this.entries[b.id]!, job: jobView, signature: sig, noiseAlternative, ...(opts.adopt ? { adopt: { adopt: opts.adopt, current: opts.current } } : {}) };
       this.poll(job.id);
     } catch (err) {
       const e = this.entries[b.id]!;
@@ -198,9 +230,19 @@ class DetailedPlans {
     const bid = Object.keys(this.entries).find((k) => this.entries[k]?.job?.id === jobId);
     if (!bid) return;
     try {
-      const job = await floorPlanApi.get(jobId);
-      const was = this.entries[bid]!.job?.status;
-      this.entries[bid] = { ...this.entries[bid]!, job };
+      const { building: adopted, ...job } = await floorPlanApi.get(jobId);
+      const e = this.entries[bid]!;
+      const was = e.job?.status;
+      // Block mit Grundriss aus einer Ersatzteilung: der Server schickt das Gebäude mit dieser Teilung (Befund, Lärm- und Mixangaben
+      // passen dann zum Grundriss); übernommen nur, wenn das Gebäude seit der Anfrage unverändert ist, und nur einmal je Auftrag
+      let adopt = e.adopt;
+      if (adopted && job.status === 'done' && adopt && !adopt.done) {
+        const nb = { ...(adopted as BuildingObject), id: bid };
+        const now = adopt.current?.();
+        if (!now || this.signatureOf(now) === e.signature) adopt.adopt(nb);
+        adopt = { ...adopt, done: true };
+      }
+      this.entries[bid] = { ...e, job, ...(adopt ? { adopt } : {}) };
       if (job.status === 'failed' && was !== 'failed') notify.warning(job.error ?? t('No floor plan was found for this building.'), t('Floor plans'));
     } catch (err) {
       this.entries[bid]!.error = err instanceof Error ? err.message : String(err);

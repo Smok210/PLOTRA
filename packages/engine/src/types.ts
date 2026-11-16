@@ -3,6 +3,8 @@
  * All coordinates are local metres ({x,y}) relative to Evaluation.referencePoint.
  */
 import type { Teilung } from './floorplan.js';
+import type { SideNoiseMap } from './noiseDivision.js';
+import type { NoiseAlternative } from './noiseAlternative.js';
 
 export interface Point2 {
   x: number;
@@ -80,6 +82,11 @@ export interface Block {
   teilung?: Teilung;
   /** Wohnungs- und Kernvolumen aus diesem Grundriss übernommen (adoptFloorplan); fehlt = aus der Teilung */
   floorplanKey?: string;
+  /**
+   * Lärmwerte je Seite (eigene Korrektur der App, Panel „Umwelt“; Vorrang vor den Werten des Umweltdienstes). Die Teilung liest sie
+   * (Regel UMW-L12, noiseDivision.ts); die Engine übernimmt sie beim Neuberechnen auf die Blöcke an gleicher Lage.
+   */
+  sideNoise?: SideNoiseMap;
 }
 
 /** 'gallery': Laubengang je Wohngeschoss (Erschließungsfläche, keine Wohnung) */
@@ -395,6 +402,8 @@ export interface ComputeResult {
   plotraObjects: PlotraObject[];
   messages: ComputeMessage[];
   success: boolean;
+  /** bewertete Alternativen, die nicht übernommen wurden (Regel UMW-L12: Laubengang an der Lärmseite, noiseAlternative.ts) */
+  alternatives?: NoiseAlternative[];
 }
 
 export interface BlockPlanGenerationParams {
@@ -431,6 +440,13 @@ export interface RegenerateBuildingRequest {
   userProjectDefaults?: Partial<GlobalInputs>;
   options?: RegenerateBuildingOptions;
   seed?: number;
+  /**
+   * Lärmwerte des Umweltdienstes je Block und Seite (Server, Dok. 49; Blockindex des übergebenen Gebäudes). Die Teilung nutzt sie
+   * unter den eigenen Angaben am Block (Block.sideNoise, Vorrang) für die Regel UMW-L12; sie werden nicht am Gebäude gespeichert.
+   */
+  environment?: { blocks: { blockIndex: number; sideNoise?: SideNoiseMap }[] };
+  /** Laubengang-Alternative bei sehr hohem Lärm prüfen (Regel UMW-L12, noiseAlternative.ts); nur mit true (Server vor den Grundrissen) */
+  noiseAlternative?: boolean;
 }
 
 export interface GenerateOnBlockRequest {

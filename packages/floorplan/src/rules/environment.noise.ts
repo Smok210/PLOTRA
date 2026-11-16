@@ -1,5 +1,6 @@
 /**
- * Regelwerk Umweltfaktoren, Lärm aus Lärmkarten (Dok. 49, Abschnitt 3.1, Regeln UMW-L6–L11, Paket U1).
+ * Regelwerk Umweltfaktoren, Lärm aus Lärmkarten (Dok. 49, Abschnitt 3.1, Regeln UMW-L6–L11, Paket U1) und Schallschutz-Grundriss
+ * in der Teilung (UMW-L12, Dok. 50).
  *
  * Die Werte je Fassade ermittelt der Server aus der EU-Lärmkartierung (apps/api/src/lib/environment/noise.ts: Stützpunkte
  * vor der Fassade, Eigenabschirmung, maßgeblicher Außenlärmpegel La nach DIN 4109-2) und gibt sie als FacadeNoiseLevel an
@@ -12,7 +13,7 @@
 import type { FacadeNoiseLevel, NoiseClass } from '@/model';
 import type { EnvironmentRule } from './environment';
 
-export const NOISE_MAP_RULES: readonly EnvironmentRule[] = Object.freeze([
+const MAP_RULES_L6_L11: readonly EnvironmentRule[] = Object.freeze([
   {
     id: 'UMW-L6', thema: 'Lärm',
     title_de: 'Fassadenpegel aus der Lärmkarte',
@@ -100,3 +101,35 @@ export const L11_FREISITZ_LDEN_DB = 65;
 export const FREISITZ_L11_FACTOR = 0.1;
 /** UMW-L9: Lnight, ab dem der Bericht für einen Schlafraum schallgedämmte Lüftung nennt */
 export const L9_VENT_LNIGHT_DB = 45;
+
+
+// ---------- UMW-L12 Schallschutz-Grundriss in der Teilung (Nutzer 16.11.2026, Rang nach UMW-L10) ----------
+/**
+ * UMW-L12: Schwellen wie die Teilung der Engine (packages/engine/src/noiseDivision.ts): laut ab Lnight 50 dB(A), ohne Nachtwert ab
+ * La 66 dB(A) (Lärmpegelbereich IV); ruhigere Seite mindestens 10 dB leiser bzw. nicht laut.
+ */
+export const L12_LOUD_LNIGHT_DB = 50;
+export const L12_LOUD_LA_DB = 66;
+export const L12_QUIETER_DB = 10;
+
+/**
+ * UMW-L12 als Regeltext des Regelwerks (Dok. 49/50) und Eintrag im Prüfkatalog (catalog.ts). Die Regel wirkt in der Teilung der Engine,
+ * bevor der Generator Räume legt (der Generator kann Schlafräume nur innerhalb eines Felds zur ruhigen Seite legen); der Regelbericht
+ * prüft ihr Ergebnis am Grundriss (checks/environment.noise.ts umwL12): je Wohnung mit Schlafraum, ob eine Fenster-Fassade an der ruhigeren
+ * Seite liegt. Der Befund der Teilung selbst (Messwerte, Alternativen) steht an Teilung.noise.befund_de und in der App.
+ */
+export const TEILUNG_NOISE_RULE: EnvironmentRule = Object.freeze({
+  id: 'UMW-L12',
+  thema: 'Lärm',
+  title_de: 'Schallschutz-Grundriss in der Teilung',
+  regel_de:
+    'Liegt an einer Blockseite Lnight ≥ 50 dB(A) (ohne Nachtwert La ≥ 66 dB(A), Lärmpegelbereich IV) und ist die andere Seite mindestens 10 dB leiser bzw. nicht laut, teilt die Engine so, dass keine Wohnung mit Schlafräumen nur Fassaden an der lauten Seite hat: zuerst ohne solche Felder, dann nur 1-Zi-Felder dort, zuletzt mit möglichst wenigen Wohnungen mit Schlafraum und Schlafräumen ohne Fenster zur ruhigen Seite (Befund). Gerade Drei- und Mehrspänner legen den Kern als Puffer an die laute Seite, wenn die einseitige Wohnung vor dem Kern sonst nur dort läge; Zweispänner behalten den Kern zum Hof. Eckmodule mit der lauten Seite außen prüfen auch den Kern an der Außenfassade (in der Flucht der Innenecke und in der Außenecke) und nehmen ihn, wenn er weniger Wohnungen mit Schlafraum nur an der lauten Seite ergibt. Eckmodule ändern ihre Wohnungstypen nach Lärm, solange der Wohnungsmix ±10 % hält (bzw. nicht schlechter als ohne Lärm); sonst behalten so wenige Eckmodule wie nötig die Typen der Teilung ohne Lärm (Befund mit den Werten bei freien Typen, anderer Kernlage und einer Wohnung mehr oder weniger). Bei sehr hohem Lärm (Lnight ≥ 60 dB(A) bzw. La ≥ 76 dB(A)) nimmt ein Eckmodul eine Wohnung mehr oder weniger, wenn das weniger Wohnungen mit Schlafraum nur an der lauten Seite ergibt – auch wenn der Wohnungsmix dann ±10 % verlässt (Nutzerentscheid 16.11.2026: Schallschutz vor Mix); der Befund nennt die Abweichung je Typ in Prozentpunkten („Mix zugunsten des Schallschutzes verlassen“), die Teilung mit gehaltenem Mix ist erste Ersatzteilung. Die Teilung ohne Lärm bleibt Ersatzteilung (kein Block ohne Plan). Bei sehr hohem Lärm (Lnight ≥ 60 dB(A) bzw. La ≥ 76 dB(A), Lärmpegelbereich VI) bewertet die Engine zusätzlich den Laubengang mit der Galerie an der lauten Seite (Wohn- und Schlafräume und Freisitze zum Hof, UMW-L11) und wählt ihn, wenn er den Baukörper nicht ändert, die Regel besser erfüllt, den Mix hält, mindestens 97 % der Wohnfläche erreicht und nicht mehr Blöcke ohne planbaren Feldsatz hat; sonst ist er ein Vorschlag. Der Regelbericht nennt jede Wohnung mit Schlafraum ohne Fenster an der ruhigeren Seite.',
+  begruendung_de:
+    'Schlafen bei gekipptem Fenster ist nach VDI 2719 schon ab Lnight > 45 dB(A) nicht mehr ungestört möglich (Innenpegel um 30 dB(A)); dafür nennt UMW-L9 schallgedämmte Lüftung. Die Teilung stellt erst ab 50 dB(A) nachts um (5 dB über dem Orientierungswert der DIN 18005 Beiblatt 1 für WA, ab dem Bebauungspläne üblicherweise die Grundrissorientierung festsetzen), weil sie Wohnungstypen und Lage ändert. Der Generator kann Schlafräume nur innerhalb eines Felds zur ruhigen Seite legen – ein Feld ohne ruhige Fassade muss schon in der Teilung vermieden werden. Ab 60 dB(A) nachts besteht nach der Lärmaktionsplanung vordringlicher Handlungsbedarf.',
+  quellen: ['DIN 4109-1:2018-01 (Lärmpegelbereiche, Tabelle 7)', 'VDI 2719 (Schalldämmung von Fenstern, Lüftung von Schlafräumen)', 'DIN 18005 Beiblatt 1:2023-07 (WA nachts 45 dB(A))', 'LAI-Hinweise zur Lärmaktionsplanung (70/60 dB(A) Lden/Lnight)', 'Bebauungsplan-Praxis „Grundrissorientierung“ (§ 9 Abs. 1 Nr. 24 BauGB)'],
+  wirkung_de: 'packages/engine: noiseDivision.ts (Schwellen, Lärmlage je Block), cornerDivision.ts (Eckteilung nach Lärm, Stufen strict/studio/min, Kernlagen coreAt), floorplan.ts (Teilung.noise mit Befund), building.ts (Kern als Puffer, Mixprüfung, Ersatzteilung ohne Lärm), noiseAlternative.ts (Laubengang-Alternative); apps/api: Teilung nach Lärm vor den Grundrissen (environment/teilung.ts); apps/web: Befund je Abschnitt (DetailedPlansCard); Regelbericht checks/environment.noise.ts umwL12.',
+  pruefung: 'bericht',
+});
+
+/** Lärmkarten-Regeln UMW-L6–L11 und UMW-L12 (Teilung) für ENVIRONMENT_RULES und den Prüfkatalog */
+export const NOISE_MAP_RULES: readonly EnvironmentRule[] = Object.freeze([...MAP_RULES_L6_L11, TEILUNG_NOISE_RULE]);

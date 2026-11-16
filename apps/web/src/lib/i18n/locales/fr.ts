@@ -1732,6 +1732,12 @@ const dict: Record<string, string> = {
   "Zoom in to create project": "Zoomez pour créer un projet",
   "Zoom in to pick your site from cadastral parcels (optional).": "Zoomez pour choisir votre site parmi les parcelles cadastrales (facultatif).",
   "Zoom out": "Dézoomer",
-  "Zoom to cursor": "Zoomer vers le curseur"
+  "Zoom to cursor": "Zoomer vers le curseur",
+  "The building changed during the request – the noise-based division was not adopted. Calculate the floor plans again.": "Le bâtiment a changé pendant la requête – la division selon le bruit n'a pas été reprise. Recalculez les plans.",
+  "Noise-based division: sections {list} were divided with the noise levels (bedrooms to the quiet side).": "Division selon le bruit : les sections {list} ont été divisées avec les niveaux sonores (chambres côté calme).",
+  "Noise in the division: {n} sections with remarks": "Bruit dans la division : {n} sections avec remarque",
+  "Gallery access on the noisy side": "Coursive côté bruyant",
+  "Adopt gallery-access version": "Adopter la version à coursive",
+  "Replaces the building (can be undone). Calculate the floor plans afterwards – only then does it show whether every section gets a plan.": "Remplace le bâtiment (annulable). Recalculez ensuite les plans – c'est seulement alors que l'on voit si chaque section obtient un plan."
 };
 export default dict;

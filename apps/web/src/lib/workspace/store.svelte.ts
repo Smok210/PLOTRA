@@ -37,7 +37,8 @@ import { spendCredits, storePendingSave, planType } from '../stores/session';
 import { get } from 'svelte/store';
 import type { ColorBy, SceneView } from '../scene/SceneView';
 import type { AnalysisResult } from '../scene/sunAnalysis';
-import { carryOverrides } from './environment';
+import { carryOverrides, noiseEnvironmentOf } from './environment';
+import { environmentData } from './environmentData.svelte';
 import type { DrawSnapshot } from '../scene/drawTool';
 import type { Dem, TerrainMode } from '../scene/terrain';
 
@@ -563,12 +564,15 @@ export class WorkspaceStore {
   async regenerateBuilding(b: BuildingObject, options: Record<string, unknown>): Promise<boolean> {
     this.computing = 'building';
     const before = this.objects;
+    const noiseEnv = noiseEnvironmentOf(environmentData.of(b));
     const req = {
       projectId: this.projectId,
       building: persistable([b])[0] as BuildingObject,
       blockPlanGenerationParamsList: this.gableParams(b),
       userProjectDefaults: this.globalInputs,
-      options: { targetUnitDistribution: b.targets?.targetUnitDistribution, ...options }
+      options: { targetUnitDistribution: b.targets?.targetUnitDistribution, ...options },
+      // Regel UMW-L12: geladene Lärmwerte des Umweltdienstes für die Teilung (Vorschau und Server teilen wie die Grundrisse)
+      ...(noiseEnv ? { environment: noiseEnv } : {})
     };
     // sofortige Vorschau im Browser; das Server-Ergebnis ersetzt sie (ohne eigenen Undo-Schritt)
     const preview = this.startPreview('regenerateBuilding', req, (r) => {

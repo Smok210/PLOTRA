@@ -41,6 +41,8 @@ import { checkSetbacks, insetPolygonVar, partRoof, setbackAreas, resolveSetbackR
 import { createRng, hashString, type Rng } from './random.js';
 import { segmentRun } from './segmentation.js';
 import { LG_CORNER_ARM_SIDE_REVISION } from './floorplan.js';
+import type { SideNoiseMap } from './noiseDivision.js';
+import { laubengangNoiseAlternative } from './noiseAlternative.js';
 import { emptyCounter, isLaubengangId, laubengangFor } from './typologies.js';
 
 /** Gebäudetiefe, wenn der Laubengang gewählt ist und die eingestellte Tiefe außerhalb seines Bands liegt (Bench 14.11.2026 konform) */
@@ -1382,6 +1384,89 @@ function mergeLegacyLaubengang(
   });
 }
 
+/**
+ * Lärmwerte je Seite eines alten Blocks an gleicher Lage für einen neuen Abschnitt (Regel UMW-L12): wie die App (environment.ts
+ * carryOverrides) – Anfangs- und Endpunkt der Mittellinie höchstens 3 m bzw. ein Viertel der Blocklänge entfernt, bei umgekehrtem Lauf
+ * tauschen links/rechts und Anfang/Ende. Ohne passenden Block entfallen sie (nie an einem falschen Abschnitt).
+ */
+export function carryNoise(blocks: readonly Block[], service: readonly (SideNoiseMap | undefined)[], cl: readonly V[]): { sideNoise?: SideNoiseMap; serviceNoise?: SideNoiseMap } {
+  const hit = noiseSourceBlock(blocks, service, cl);
+  if (!hit) return {};
+  const swap: Record<string, string> = { left: 'right', right: 'left', start: 'end', end: 'start' };
+  const map = (r: SideNoiseMap | undefined): SideNoiseMap | undefined =>
+    r && hit.reversed ? (Object.fromEntries(Object.entries(r).map(([k, v]) => [swap[k] ?? k, v])) as SideNoiseMap) : r;
+  // eigene Angaben nur bei gleicher Lage (wie die App), Werte des Umweltdienstes auch über die Seitenlage (nicht gespeichert)
+  const own = hit.loose ? undefined : map(blocks[hit.i]!.sideNoise);
+  const svc = map(service[hit.i]);
+  return { ...(own ? { sideNoise: own } : {}), ...(svc ? { serviceNoise: svc } : {}) };
+}
+
+/**
+ * Alter Block, dessen Lärmwerte ein neuer Abschnitt übernimmt (carryNoise): gleiche Lage (`loose` fehlt) oder überdeckende Strecke
+ * (`loose`, nur Werte des Umweltdienstes); `reversed`: umgekehrter Lauf (links/rechts und Anfang/Ende tauschen). null ohne Treffer.
+ */
+export function noiseSourceBlock(blocks: readonly Block[], service: readonly (SideNoiseMap | undefined)[], cl: readonly V[]): { i: number; reversed: boolean; loose?: true } | null {
+  if (cl.length < 2) return null;
+  const n0 = cl[0]!;
+  const n1 = cl[cl.length - 1]!;
+  let best: { i: number; reversed: boolean; err: number; loose?: true } | null = null;
+  blocks.forEach((bl, i) => {
+    if (!bl.sideNoise && !service[i]) return;
+    const p = bl.centerline;
+    if (p.length < 2) return;
+    const p0 = p[0]!;
+    const p1 = p[p.length - 1]!;
+    const tol = Math.max(3, dist(p0, p1) / 4);
+    const fw = Math.max(dist(p0, n0), dist(p1, n1));
+    const rv = Math.max(dist(p0, n1), dist(p1, n0));
+    const m = fw <= tol && fw <= rv ? { reversed: false, err: fw } : rv <= tol ? { reversed: true, err: rv } : null;
+    if (m && (!best || m.err < best.err)) best = { i, ...m };
+  });
+  const hit = (best as { i: number; reversed: boolean; err: number; loose?: true } | null) ?? looseNoiseMatch(blocks, service, cl);
+  return hit ? { i: hit.i, reversed: hit.reversed, ...(hit.loose ? { loose: true as const } : {}) } : null;
+}
+
+/**
+ * Werte des Umweltdienstes für einen neu zugeschnittenen Abschnitt ohne alten Block an gleicher Lage (z. B. Laubengang-Alternative
+ * mit anderen Abschnittsgrenzen): der alte Block, dessen parallele Segmente die meiste Länge des neuen Abschnitts überdecken (Abstand
+ * der Mittellinien ≤ 2 m); Laufrichtung nach dem Skalarprodukt.
+ */
+function looseNoiseMatch(blocks: readonly Block[], service: readonly (SideNoiseMap | undefined)[], cl: readonly V[]): { i: number; reversed: boolean; err: number; loose: true } | null {
+  let best: { i: number; reversed: boolean; cover: number } | null = null;
+  blocks.forEach((bl, i) => {
+    if (!service[i]) return;
+    let cover = 0;
+    let dirSum = 0;
+    for (let k = 0; k + 1 < cl.length; k++) {
+      const a = cl[k]!;
+      const b = cl[k + 1]!;
+      const len = dist(a, b);
+      if (len < 1e-6) continue;
+      const d = norm(sub(b, a));
+      for (let j = 0; j + 1 < bl.centerline.length; j++) {
+        const p = bl.centerline[j]!;
+        const q = bl.centerline[j + 1]!;
+        const lq = dist(p, q);
+        if (lq < 1e-6) continue;
+        const e = norm(sub(q, p));
+        const c = dot(d, e);
+        if (Math.abs(c) < 0.95) continue;
+        // seitlicher Abstand und Überdeckung längs
+        const lat = Math.abs((a.x - p.x) * e.y - (a.y - p.y) * e.x);
+        if (lat > 2) continue;
+        const t0 = dot(sub(a, p), e);
+        const t1 = dot(sub(b, p), e);
+        const ov = Math.max(0, Math.min(Math.max(t0, t1), lq) - Math.max(Math.min(t0, t1), 0));
+        cover += ov;
+        dirSum += c * ov;
+      }
+    }
+    if (cover > 1 && (!best || cover > best.cover)) best = { i, reversed: dirSum < 0, cover };
+  });
+  const b = best as { i: number; reversed: boolean; cover: number } | null;
+  return b ? { i: b.i, reversed: b.reversed, err: 0, loose: true } : null;
+}
+
 function relayoutBuilding(
   b: Building,
   blockSpecs: BlockSpec[],
@@ -1453,6 +1538,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
   const centerline = centerlineFromFootprint(fp, widths);
   const distribution = opts.targetUnitDistribution ?? b.targets?.targetUnitDistribution;
   const workBuilding: Building = { ...b, footprint: fp, targets: { ...(b.targets ?? {}), targetUnitDistribution: distribution } };
+  // Lärmwerte des Umweltdienstes je bisherigem Block (Regel UMW-L12; nur für die Teilung, nicht gespeichert)
+  const serviceNoise = blocks.map((_, i) => req.environment?.blocks?.find((e) => e.blockIndex === i)?.sideNoise);
 
   const geometryChanged =
     !!opts.editedFootprint ||
@@ -1524,6 +1611,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
           zOffset: best.zOffset ?? sp.zOffset,
         };
       });
+      // Lärmwerte je Seite (eigene Angabe und Umweltdienst) auf die neuen Abschnitte an gleicher Lage (Regel UMW-L12)
+      specs = specs.map((sp) => ({ ...sp, ...carryNoise(blocks, serviceNoise, sp.centerline) }));
     }
   } else {
     const n = blocks.length;
@@ -1556,6 +1645,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         floorsBelowLevelZero: bl.floorsBelowLevelZero,
         roof: bl.roof,
         covered: bl.coveredSides,
+        ...(bl.sideNoise ? { sideNoise: bl.sideNoise } : {}),
+        ...(serviceNoise[i] ? { serviceNoise: serviceNoise[i] } : {}),
       };
     });
   }
@@ -1570,7 +1661,19 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
   else delete ofp.widths;
   if (lgSides?.some((v) => v !== null && v !== undefined)) ofp.laubengang = lgSides.slice();
   else delete ofp.laubengang;
-  return { plotraObjects: [out], messages: [], success: true };
+  const result: ComputeResult = { plotraObjects: [out], messages: [], success: true };
+  // Regel UMW-L12: bei sehr hohem Lärm die Laubengang-Fassung an der Lärmseite bewerten (gewählt oder als Alternative). Nur auf Anfrage
+  // (Server vor den Grundrissen, environment/teilung.ts): die zweite Neuberechnung kostet mehrere Sekunden und gehört nicht in jede
+  // Änderung am Baukörper oder die Vorschau im Browser (Prüfung 16.11.2026: Leipziger 1 kalt 5,7–6,8 s statt 2,1 s)
+  if (req.noiseAlternative === true) {
+    const alt = laubengangNoiseAlternative(req, out, (r) => regenerateBuilding({ ...r, noiseAlternative: false }));
+    if (alt) {
+      result.messages.push({ message: alt.summary_de });
+      if (alt.selected) result.plotraObjects = [alt.building];
+      else result.alternatives = [alt];
+    }
+  }
+  return result;
 }
 
 /**

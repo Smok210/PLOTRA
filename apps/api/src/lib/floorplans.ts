@@ -76,6 +76,33 @@ export function addedEnvironmentValues(g: FloorplanBlockGeometry | undefined, us
   return ENV_FIELDS.some((k) => JSON.stringify(g[k]) !== JSON.stringify(user[k]));
 }
 
+/**
+ * Lärmregel der Teilung einer Stufe (Regel UMW-L12, Teilung.noise): Wohnungen mit Schlafraum nur an der lauten Seite und Schlafräume
+ * ohne Fenster zur ruhigen Seite; null ohne Teilung.noise (Regel greift nicht)
+ */
+type NoiseKey = [number, number];
+export function noiseKeyOf(g: FloorplanBlockGeometry | undefined): NoiseKey | null {
+  const n = (g?.['teilung'] as { noise?: { loudOnlyBedroomUnits?: number; loudBedrooms?: number } } | undefined)?.noise;
+  return n ? [n.loudOnlyBedroomUnits ?? 0, n.loudBedrooms ?? 0] : null;
+}
+
+/**
+ * Ist der Plan einer Stufe besser als der bisher beste der Kette? Regelkonform vor nicht regelkonform; unter regelkonformen mit Lärmregel
+ * an beiden Teilungen (Nutzervorgabe 17.11.2026) zuerst weniger Wohnungen mit Schlafraum nur an der lauten Seite, dann weniger
+ * Schlafräume ohne Fenster zur ruhigen Seite, erst dann der kleinere Erschließungsanteil; ohne Lärmregel nur der Anteil. Unter nicht
+ * regelkonformen bleibt der erste.
+ */
+export function betterStage(cur: { conform: boolean; share: number; noise: NoiseKey | null }, best: { conform: boolean; share: number; noise: NoiseKey | null } | undefined): boolean {
+  if (!best) return true;
+  if (cur.conform !== best.conform) return cur.conform;
+  if (!cur.conform) return false;
+  if (cur.noise && best.noise) {
+    if (cur.noise[0] !== best.noise[0]) return cur.noise[0] < best.noise[0];
+    if (cur.noise[1] !== best.noise[1]) return cur.noise[1] < best.noise[1];
+  }
+  return cur.share < best.share - 1e-9;
+}
+
 /** Plan mit mindestens einer regelkonformen Variante (ältere DTOs ohne Feld `conform` gelten als regelkonform) */
 function conformPlan(p: FloorplanDTO | undefined): boolean {
   return !!p?.variants.some((v) => v.conform !== false);
@@ -138,7 +165,12 @@ export interface BlockJob {
    * regelkonformen; unter regelkonformen der mit dem kleinsten Erschließungsanteil, unter nicht regelkonformen der erste (er passt zur
    * Teilung, die 3D und Kennzahlen zeigen)
    */
-  best?: { plan: FloorplanDTO; share: number; conform: boolean; split?: boolean; status: BlockStatus };
+  best?: { plan: FloorplanDTO; share: number; conform: boolean; split?: boolean; status: BlockStatus; depth: number; noise: NoiseKey | null };
+  /**
+   * ausgelieferter Plan aus einer Ersatzteilung: Stufe der Kette Teilung.alt (1 = erste Ersatzteilung); fehlt = Teilung des Blocks.
+   * Das Gebäude übernimmt diese Teilung (engine adoptTeilungAlternatives, routes/floorplans.ts).
+   */
+  teilungAlt?: number;
   /** schiefe Ecke mit Lärmseite (UMW-L*): ohne Grundriss noch einmal ohne Lärmangaben rechnen (skewNoise false) */
   quietRetry?: boolean;
   /** Rückfall ohne Lärmangaben für die aktuelle Teilung schon versucht */
@@ -175,6 +207,12 @@ export interface FloorplanJob {
   charged: boolean;
   error?: string;
   progress: JobProgress | null;
+  /** Teilung nach Lärm (Regel UMW-L12), siehe JobRequest.noise */
+  noise?: JobNoise;
+  /** Gebäude, aus dem die Grundrisse entstehen (ohne Kartenwerte), für die Übernahme genutzter Ersatzteilungen (siehe JobRequest.adoptBase) */
+  adoptBase?: Record<string, unknown>;
+  /** Gebäude mit den übernommenen Ersatzteilungen (einmal berechnet, routes/floorplans.ts); null = nichts zu übernehmen */
+  adopted?: { building: Record<string, unknown>; blocks: number[] } | null;
 }
 
 /**
@@ -207,6 +245,22 @@ export interface JobRequest {
    * Projekteinstellung der App); Lärmwerte je Fassade kommen mit dem Gebäude (Block.sideNoise, siehe blocksOfBuilding)
    */
   project: { state: 'SN' | 'BY'; mix?: Record<string, number>; effort?: 'fast' | 'normal'; windFromDeg?: number; streetNoise?: 'quiet' | 'moderate' | 'loud' | 'very_loud' };
+  /**
+   * Regel UMW-L12: der Server hat die Teilung dieser Blöcke mit den Lärmwerten neu abgeleitet (routes/floorplans.ts, environment/teilung.ts);
+   * `alternative`: bewertete Laubengang-Fassung bei sehr hohem Lärm (ohne ihr Gebäude)
+   */
+  noise?: JobNoise;
+  /**
+   * Gebäude, aus dem die Grundrisse entstehen, wie es die App bekommt (ohne Kartenwerte): plant ein Block erst mit einer Ersatzteilung,
+   * übernimmt die Antwort sie in dieses Gebäude (Befund, Teilung.noise und Mixangaben passen dann zum Grundriss)
+   */
+  adoptBase?: Record<string, unknown>;
+}
+
+/** Teilung nach Lärm im Auftrag (Regel UMW-L12) */
+export interface JobNoise {
+  blocks: number[];
+  alternative?: { kind: string; selected: boolean; summary_de: string; base: unknown; alt: unknown; depthReducedM: number };
 }
 
 export interface FloorplanServiceDeps {
@@ -282,6 +336,8 @@ export class FloorplanService {
       cost: pending ? this.ctx.cfg.floorplanCost : 0,
       charged: false,
       progress: null,
+      ...(req.noise ? { noise: req.noise } : {}),
+      ...(req.adoptBase ? { adoptBase: req.adoptBase } : {}),
       ...(pending ? {} : { finishedAt: nowIso() }),
     };
     this.jobs.set(job.id, job);
@@ -324,7 +380,9 @@ export class FloorplanService {
       progress: job.progress,
       position: job.status === 'queued' ? this.queue.indexOf(job) + 1 : 0,
       error: job.error ?? null,
-      blocks: job.blocks.map((b) => ({ blockIndex: b.blockIndex, status: b.status, reason: b.reason ?? null, split: b.split ?? false, plan: b.plan ?? null, preview: b.plan ? null : (b.preview ?? null) })),
+      // Regel UMW-L12: Blöcke mit neu abgeleiteter Teilung und Laubengang-Alternative (Bericht)
+      noiseTeilung: job.noise ? { blocks: job.noise.blocks, alternative: job.noise.alternative ?? null } : null,
+      blocks: job.blocks.map((b) => ({ blockIndex: b.blockIndex, status: b.status, reason: b.reason ?? null, split: b.split ?? false, plan: b.plan ?? null, preview: b.plan ? null : (b.preview ?? null), ...(b.teilungAlt ? { teilungAlt: b.teilungAlt } : {}) })),
     };
   }
 
@@ -379,8 +437,8 @@ export class FloorplanService {
     if (has) {
       const share = mod.planCirculationShare?.(b.plan!) ?? 0;
       const conform = conformPlan(b.plan);
-      const better = !b.best || (conform && !b.best.conform) || (conform && b.best.conform && share < b.best.share - 1e-9);
-      if (better) b.best = { plan: b.plan!, share, conform, ...(b.split ? { split: true } : {}), status: b.status };
+      const noise = noiseKeyOf(b.geom);
+      if (betterStage({ conform, share, noise }, b.best)) b.best = { plan: b.plan!, share, conform, ...(b.split ? { split: true } : {}), status: b.status, depth: b.altTried ?? 0, noise };
     }
     const restart = (geom: FloorplanBlockGeometry, s: Record<string, unknown>): boolean => {
       b.status = 'pending';
@@ -409,6 +467,8 @@ export class FloorplanService {
       b.status = b.best.status === 'done' || b.status === 'done' ? 'done' : b.best.status;
       if (b.best.split) b.split = true;
       else delete b.split;
+      if (b.best.depth > 0) b.teilungAlt = b.best.depth;
+      else delete b.teilungAlt;
       delete b.best;
       delete b.preview;
       return false;

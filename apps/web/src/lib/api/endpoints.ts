@@ -150,9 +150,11 @@ export const floorPlanApi = {
     streetNoise?: StreetNoise;
     /** Baukörper der übrigen Gebäude des Szenarios (Projekt-Koordinaten, Traufhöhe) für die Besonnung (UMW-B5) */
     scenarioPrisms?: { polygon: { x: number; y: number }[]; height: number }[];
+    /** Projekteinstellungen der Engine für die Teilung nach Lärm (Regel UMW-L12) */
+    userProjectDefaults?: unknown;
   }) =>
-    http.post<import('../workspace/floorPlanDto').FpJob>('/compute/floor-plans', body, { timeout: TIMEOUT.long }),
-  get: (jobId: string) => http.get<import('../workspace/floorPlanDto').FpJob>(`/compute/floor-plans/${jobId}`),
+    http.post<import('../workspace/floorPlanDto').FpJob & { building?: unknown; alternativeBuilding?: unknown }>('/compute/floor-plans', body, { timeout: TIMEOUT.long }),
+  get: (jobId: string) => http.get<import('../workspace/floorPlanDto').FpJob & { building?: unknown }>(`/compute/floor-plans/${jobId}`),
   cancel: (jobId: string) => http.del<import('../workspace/floorPlanDto').FpJob>(`/compute/floor-plans/${jobId}`),
   /** Grundrissbibliothek: Musterverzeichnis des Generators (nur Lesen) */
   library: () => http.get<import('../workspace/patternLibrary').PatternCatalog>('/floor-plan-library')
@@ -189,6 +191,8 @@ export const computeApi = {
     blockPlanGenerationParamsList: { buildingId: string; blockIndex: number; isStartGable: boolean; isEndGable: boolean }[];
     userProjectDefaults: GlobalInputs;
     options: AnyObj;
+    /** Regel UMW-L12: Lärmwerte des Umweltdienstes je Block für die Teilung (environment.ts noiseEnvironmentOf) */
+    environment?: { blocks: { blockIndex: number; sideNoise: AnyObj }[] };
   }) => http.post<ComputeResult>('/compute/regenerate-building', body, { timeout: TIMEOUT.long }),
   streetNetwork: (body: AnyObj) => http.post<AnyObj>('/compute/street-network', body, { timeout: TIMEOUT.long }),
   /** one section → free-standing rectangular building (point house with inner core when square-ish) */

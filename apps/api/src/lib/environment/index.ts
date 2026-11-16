@@ -29,6 +29,19 @@ const DEFAULT_DEPS: EnvDeps = {
 
 const CACHE_MAX = 200;
 const cache = new Map<string, SiteEnvironment>();
+/**
+ * Lärmwerte je Block nach Lage der Fassaden (ohne Besonnungs-Kontext): für die Teilung beim Neuberechnen des Baukörpers
+ * (cachedNoise, Regel UMW-L12) – nur Werte, die der Server schon abgefragt hat, nie eine neue Abfrage.
+ */
+const noiseCache = new Map<string, BlockEnvironment[]>();
+
+function noiseKey(q: Pick<EnvQuery, 'ref' | 'facades'>): string {
+  const r = (p: Point2) => [Math.round(p.x * 10), Math.round(p.y * 10)];
+  return crypto
+    .createHash('sha256')
+    .update(JSON.stringify({ rev: [ENVIRONMENT_REVISION, NOISE_REVISION], ref: q.ref.map((v) => v.toFixed(6)), f: q.facades.map((f) => [f.blockIndex, f.side, f.seg, r(f.a), r(f.b), f.zTop, f.numberOfFloors]) }))
+    .digest('hex');
+}
 
 /**
  * Umgebungsgebäude des Projekts in Projekt-Koordinaten (ausgeblendete ohne). Die gespeicherten Umgebungsgebäude kennen nur
@@ -130,6 +143,12 @@ export async function computeEnvironment(q: EnvQuery, deps: EnvDeps = DEFAULT_DE
     sources,
     notes_de,
   };
+  // Lärmwerte für die Teilung (Regel UMW-L12) auch dann, wenn nur der Lärmdienst geantwortet hat
+  const noiseBlocks = (vals[0] as BlockEnvironment[] | undefined)?.filter((b) => b.sideNoise && Object.keys(b.sideNoise).length);
+  if (noiseBlocks?.length) {
+    if (noiseCache.size >= CACHE_MAX) noiseCache.delete(noiseCache.keys().next().value!);
+    noiseCache.set(noiseKey(q), noiseBlocks.map((b) => ({ blockIndex: b.blockIndex, sideNoise: b.sideNoise! })));
+  }
   // nur vollständig gelungene Abfragen zwischenspeichern (ein ausgefallener Dienst soll beim nächsten Mal neu gefragt werden)
   if (sources.every((s) => s.ok)) {
     if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!);
@@ -144,6 +163,17 @@ export async function getSiteEnvironment(ctx: Ctx, project: ProjectRow, building
   const q = envQueryOf(project, projectReferencePoint(ctx, project), building, others);
   if (!q.facades.length) return null;
   return computeEnvironment(q, deps);
+}
+
+/**
+ * Lärmwerte je Block, die der Server für genau diese Fassaden schon ermittelt hat (ohne Abfrage); null ohne Treffer oder abgeschaltet.
+ * Für die Teilung beim Neuberechnen des Baukörpers (routes/compute.ts, Regel UMW-L12).
+ */
+export function cachedNoise(ctx: Ctx, project: ProjectRow, building: Record<string, unknown>): BlockEnvironment[] | null {
+  if (!ctx.cfg.environmentData) return null;
+  const facades = buildingFacades(building);
+  if (!facades.length) return null;
+  return noiseCache.get(noiseKey({ ref: projectReferencePoint(ctx, project), facades })) ?? null;
 }
 
 /** Gefahrenwerte, die der Server je Block liefert (hazards.blocks) */
@@ -196,4 +226,5 @@ export function applyEnvironment(building: Record<string, unknown>, env: SiteEnv
 /** Nur für Tests: Zwischenspeicher leeren */
 export function clearEnvironmentCache(): void {
   cache.clear();
+  noiseCache.clear();
 }

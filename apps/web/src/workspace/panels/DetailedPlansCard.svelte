@@ -61,6 +61,12 @@
   });
   // ---- Typengrundrisse des angewählten Abschnitts ----
   const blockCount = $derived(building.detailing.type === 'detailed' ? building.detailing.blocks.length : 0);
+  /** Regel UMW-L12: Befund der Teilung je Abschnitt (Wohnungen bzw. Schlafräume, die an der lauten Seite bleiben) */
+  const noiseFindings = $derived(
+    building.detailing.type === 'detailed'
+      ? building.detailing.blocks.flatMap((bl, i) => (bl.teilung?.noise?.befund_de ? [{ blockIndex: i, text: bl.teilung.noise.befund_de }] : []))
+      : []
+  );
   /** angewählter Abschnitt; ein Gebäude mit nur einem Abschnitt ist selbst der Abschnitt */
   const focus = $derived(sectionFocus.of(building.id, blockCount) ?? (blockCount === 1 ? 0 : null));
   /** ausgerichtete Zeichnungen je Abschnitt und Variante (Hauptachse aus der ersten Variante des Abschnitts) */
@@ -87,7 +93,21 @@
 
   function start(effort: 'fast' | 'normal') {
     if (!pro) return openUpgrade('feature_gate');
-    void detailedPlans.start(projectId, building, effort, ws ? scenarioPrismsBody(ws.objects, building.id) : []);
+    void detailedPlans.start(projectId, building, effort, ws ? scenarioPrismsBody(ws.objects, building.id) : [], {
+      // Regel UMW-L12: Teilung nach Lärm vom Server übernehmen – als eigener Schritt (rückgängig zu machen), nur wenn das Gebäude seit
+      // der Anfrage unverändert ist
+      adopt: ws ? (nb) => ws.update(building.id, () => nb) : undefined,
+      current: ws ? () => ws.objects.find((o) => o.id === building.id) as BuildingObject | undefined : undefined,
+      userProjectDefaults: ws?.globalInputs
+    });
+  }
+
+  /** Regel UMW-L12: Laubengang-Fassung an der Lärmseite übernehmen (rückgängig zu machen; die Grundrisse sind danach neu zu rechnen) */
+  function adoptNoiseAlternative() {
+    const alt = entry?.noiseAlternative;
+    if (!ws || !alt) return;
+    ws.update(building.id, () => alt.building);
+    detailedPlans.entries[building.id] = { ...entry!, noiseAlternative: null };
   }
 </script>
 
@@ -179,6 +199,35 @@
 
   {#if stale}
     <p class="warn"><Icon name="alert" size={13} />{t('The building or the settings have changed – calculate the floor plans again.')}</p>
+  {/if}
+
+  <!-- Regel UMW-L12: Teilung nach Lärm und Laubengang-Fassung an der Lärmseite (Bewertung des Servers) -->
+  {#if job?.noiseTeilung?.blocks?.length}
+    <p class="hint">{t('Noise-based division: sections {list} were divided with the noise levels (bedrooms to the quiet side).', { list: job.noiseTeilung.blocks.map((i) => i + 1).join(', ') })}</p>
+  {/if}
+  {#if noiseFindings.length}
+    <details class="noise-findings">
+      <summary>{t('Noise in the division: {n} sections with remarks', { n: noiseFindings.length })}</summary>
+      <ul>
+        {#each noiseFindings as f (f.blockIndex)}
+          <li><span class="muted">{t('Section {n}', { n: f.blockIndex + 1 })}:</span> <span lang="de">{f.text}</span></li>
+        {/each}
+      </ul>
+    </details>
+  {/if}
+  {#if !entry?.noiseAlternative && job?.noiseTeilung?.alternative && !job.noiseTeilung.alternative.selected}
+    <div class="noise-alt">
+      <span class="title">{t('Gallery access on the noisy side')}</span>
+      <p class="hint" lang="de">{job.noiseTeilung.alternative.summary_de}</p>
+    </div>
+  {/if}
+  {#if entry?.noiseAlternative && !readOnly}
+    <div class="noise-alt">
+      <span class="title">{t('Gallery access on the noisy side')}</span>
+      <p class="hint" lang="de">{entry.noiseAlternative.summary_de}</p>
+      <Button variant="secondary" size="small" stretch onclick={adoptNoiseAlternative}>{t('Adopt gallery-access version')}</Button>
+      <p class="hint">{t('Replaces the building (can be undone). Calculate the floor plans afterwards – only then does it show whether every section gets a plan.')}</p>
+    </div>
   {/if}
 
   {#if blocks.length}
@@ -387,6 +436,28 @@
     align-items: center;
     font-size: var(--ui-fs-1);
     color: var(--ui-warn, #8a6d1f);
+  }
+  .noise-findings {
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  .noise-findings ul {
+    margin: 4px 0 0;
+    padding-left: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .noise-alt {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--ui-line);
+  }
+  .noise-alt .title {
+    font-size: var(--ui-fs-1);
+    font-weight: 600;
   }
   .sum-row {
     font-size: var(--ui-fs-1);
