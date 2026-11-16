@@ -298,9 +298,10 @@ describe('Anbieter Lärm mit eingespielten Antworten', () => {
     expect(deps.asked.some((a) => a.hlq)).toBe(false);
     const b = row();
     const env = await computeEnvironment(envQueryOf({ context_buildings: '[]' }, REF, b), fakeDeps(() => new Error('ECONNREFUSED')));
-    expect(env.blocks).toEqual([]);
+    // ohne Lärmwerte; die Besonnung (U2) rechnet lokal und braucht keinen Dienst
+    for (const blk of env.blocks) expect(blk.sideNoise).toBeUndefined();
     expect(env.sources.some((s) => !s.ok && /Netzfehler/.test(s.reason_de ?? ''))).toBe(true);
-    expect(applyEnvironment(b, env)).toEqual(b);
+    expect(applyEnvironment(b, { ...env, blocks: [] })).toEqual(b);
   });
 
   it('teilweiser Ausfall: Seite ohne Antwort der Hauptverkehrs-Ebenen bleibt ohne Wert (keine Unterschätzung), Hinweis', async () => {
