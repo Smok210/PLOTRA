@@ -13,6 +13,8 @@
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
   import { ZI_TO_UNIT } from '../lib/workspace/floorPlanDto';
   import DetailedPlanLayer from './DetailedPlanLayer.svelte';
+  import { environmentData } from '../lib/workspace/environmentData.svelte';
+  import { facadeBands, originLabel } from '../lib/workspace/environment';
   import { unitTypeColor } from '../lib/scene/SceneView';
   import { formatNumber } from '../lib/util/math';
   import type { BuildingObject } from '../lib/types';
@@ -68,6 +70,8 @@
     return fp.units.filter((u) => !done.has(u.blockIndex)).map((u) => ({ u, s: null as ReturnType<typeof roomSchema> | null }));
   });
   const progress = $derived(fpJob?.progress ?? null);
+  /** Farbsaum der Fassaden nach Lärm bzw. Besonnung (Panel „Umwelt“), gebäude-lokal wie der Umriss */
+  const envBands = $derived(building ? facadeBands(building, environmentData.of(building), environmentData.bandMode, 0.9) : []);
   const fmtInt = (n: number) => formatNumber(n, 0);
   const hasNoFit = $derived(overview ? houses.some((h) => (h.fp?.units ?? []).some((u) => u.fit && !u.fit.ok)) : (fp?.units ?? []).some((u) => u.fit && !u.fit.ok));
   const legendTypes = $derived(overview ? [...new Set(houses.flatMap((h) => (h.det.length ? h.det.flatMap((x) => x.variant.units.map((u) => ZI_TO_UNIT[u.unitType])) : (h.fp?.units ?? []).map((u) => u.type))))] : detailed.length ? [...new Set(detailed.flatMap((x) => x.variant.units.map((u) => ZI_TO_UNIT[u.unitType])))] : [...new Set((fp?.units ?? []).map((u) => u.type))]);
@@ -362,6 +366,11 @@
           {/each}
         {:else if fp}
         <!-- Wände weiß mit dunkler Kontur: ein Gebäudeumriss (Höfe als Löcher), Wohnungen mit Kontur darauf (Nutzer 11.11.2026) -->
+        {#each envBands as eb, i (i)}
+          {@const [x0, y0] = rot(eb.a.x, eb.a.y)}
+          {@const [x1, y1] = rot(eb.b.x, eb.b.y)}
+          <line class="env-band" x1={x0} y1={y0} x2={x1} y2={y1} stroke={eb.color} stroke-width="1.2" stroke-opacity="0.9" stroke-linecap="round"><title>{originLabel(eb.origin, environmentData.bandMode === 'sun' ? 'sun' : 'noise')}</title></line>
+        {/each}
         <path d={rp(fp.outline)} fill="#ffffff" fill-rule="evenodd" stroke="#16332f" stroke-width="1.6" vector-effect="non-scaling-stroke" />
         {#each zoned as { u, s } (u.key)}
           <g class="unit" class:sel={plan.unitKey === u.key} class:nofit={u.fit && !u.fit.ok} role="button" tabindex="0" aria-label={`${t(u.type)} ${formatNumber(u.nia, 0)} m²${u.fit && !u.fit.ok ? `, ${t('not plannable')}` : ''}`} onclick={() => (plan.unitKey = plan.unitKey === u.key ? null : u.key)} onkeydown={(e) => e.key === 'Enter' && (plan.unitKey = u.key)}>

@@ -376,6 +376,8 @@ export class SceneView {
   /** Abstandsflächen layer */
   setbackGroup = new THREE.Group();
   analysis = new THREE.Group();
+  /** Farbsaum der Fassaden nach Lärm bzw. Besonnung (Panel „Umwelt“, Dok. 49) */
+  envBands = new THREE.Group();
   /** NN height labels ("Höhen" display mode): roof, terrain and neighbour heights above sea level */
   private heightLabels = new THREE.Group();
 
@@ -442,7 +444,7 @@ export class SceneView {
     this.sun.shadow.radius = 6;
     this.sun.castShadow = true;
     this.scene.add(this.sun, this.sun.target);
-    this.scene.add(this.surround, this.ground, this.context, this.objects, this.overlay, this.analysis, this.parcelGroup, this.setbackGroup);
+    this.scene.add(this.surround, this.ground, this.context, this.objects, this.overlay, this.analysis, this.envBands, this.parcelGroup, this.setbackGroup);
     this.heightLabels.visible = false;
     this.scene.add(this.heightLabels);
 
@@ -959,7 +961,7 @@ export class SceneView {
   private reliefPass() {
     const h = this.relief!;
     let any = false;
-    for (const root of [this.objects, this.context, this.setbackGroup, this.parcelGroup, this.analysis, this.overlay, this.hoverGroup, ...this.drapedRoots]) {
+    for (const root of [this.objects, this.context, this.setbackGroup, this.parcelGroup, this.analysis, this.envBands, this.overlay, this.hoverGroup, ...this.drapedRoots]) {
       for (const c of root.children) {
         if (c.userData.reliefDone) continue;
         c.userData.reliefDone = true;
@@ -2495,6 +2497,52 @@ export class SceneView {
     return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
   }
 
+  // ---------------- Farbsaum Umwelt ----------------
+  /**
+   * Farbsaum je Fassadenseite (gebäude-lokale Kanten mit Außennormale): ein Streifen auf dem Gelände vor der Fassade und
+   * ein Sockelband an der Fassade. Steht mit dem Gebäude auf dem Gelände (solidOf); nicht wählbar.
+   */
+  /** Farbsaum der Fassaden (Umwelt, Dok. 49): Streifen und Sockellinien gebäude-lokal, mit Gehrung (environment.facadeStrips) */
+  setFacadeBands(items: { id: string; position: Point2; rotation: number; bands: { color: string; ground: [Point2, Point2, Point2, Point2]; plinth: [Point2, Point2] }[] }[]) {
+    disposeObject(this.envBands);
+    this.envBands.clear();
+    const quad = (p: THREE.Vector3[]) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(p.flatMap((v) => [v.x, v.y, v.z]), 3));
+      g.setIndex([0, 1, 2, 0, 2, 3]);
+      return g;
+    };
+    for (const it of items) {
+      if (!it.bands.length) continue;
+      const grp = new THREE.Group();
+      grp.position.copy(toV3(it.position.x, it.position.y, 0));
+      grp.rotation.y = rotationToRad(it.rotation);
+      grp.userData.solidOf = it.id;
+      grp.userData.category = 'analysis-env';
+      const byColor = new Map<string, THREE.BufferGeometry[]>();
+      for (const b of it.bands) {
+        const [a0, b0, b1, a1] = b.ground;
+        const ground = quad([toV3(a0.x, a0.y, 0.06), toV3(b0.x, b0.y, 0.06), toV3(b1.x, b1.y, 0.06), toV3(a1.x, a1.y, 0.06)]);
+        const [pa, pb] = b.plinth;
+        const plinth = quad([toV3(pa.x, pa.y, 0), toV3(pb.x, pb.y, 0), toV3(pb.x, pb.y, 1.2), toV3(pa.x, pa.y, 1.2)]);
+        const list = byColor.get(b.color) ?? [];
+        list.push(ground, plinth);
+        byColor.set(b.color, list);
+      }
+      for (const [color, geoms] of byColor) {
+        const g = mergeGeometries(geoms);
+        geoms.forEach((x) => x.dispose());
+        if (!g) continue;
+        const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+        m.userData.category = 'analysis-env';
+        m.renderOrder = 4;
+        grp.add(m);
+      }
+      this.envBands.add(grp);
+    }
+    this.dirty = true;
+  }
+
   // ---------------- Overlay (Zeichenwerkzeuge) ----------------
   clearOverlay() {
     disposeObject(this.overlay);
@@ -3009,7 +3057,7 @@ export class SceneView {
     cancelAnimationFrame(this.raf);
     this.ro.disconnect();
     this.controls.dispose();
-    for (const g of [this.ground, this.context, this.objects, this.overlay, this.analysis]) disposeObject(g);
+    for (const g of [this.ground, this.context, this.objects, this.overlay, this.analysis, this.envBands]) disposeObject(g);
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

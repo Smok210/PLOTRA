@@ -7,6 +7,7 @@
   import Toggle from '../../components/ui/Toggle.svelte';
   import Disclosure from '../../components/ui/Disclosure.svelte';
   import DetailedPlansCard from './DetailedPlansCard.svelte';
+  import EnvironmentCard from './EnvironmentCard.svelte';
   import PatternLibrary from './PatternLibrary.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { objectLabel } from '../../lib/workspace/factory';
@@ -168,6 +169,7 @@
   </div>
   {:else}
   <DetailedPlansCard {building} projectId={ws.projectId} readOnly={ws.readOnly} {order} />
+  <EnvironmentCard {building} projectId={ws.projectId} readOnly={ws.readOnly} />
 
   <!-- unit division of this floor -->
   <div class="group">

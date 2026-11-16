@@ -26,6 +26,8 @@
   import { DrawTool, type DrawResult } from '../lib/scene/drawTool';
   import { joinDrawnBuilding } from '../lib/workspace/joinBuildings';
   import { buildAnalysisOverlay } from '../lib/scene/sunAnalysis';
+  import { environmentData } from '../lib/workspace/environmentData.svelte';
+  import { facadeStrips } from '../lib/workspace/environment';
   import { getWorkspace } from '../lib/workspace/context';
   import { createFromDraw } from '../lib/workspace/factory';
   import { projectApi, shareApi } from '../lib/api/endpoints';
@@ -323,6 +325,20 @@
     void ws.objects;
     const id = ws.selectedId;
     view?.setSectionFocus(id, sectionFocus.of(id));
+  });
+
+  // ---- Farbsaum der Fassaden nach Lärm bzw. Besonnung (Panel „Umwelt“) ----
+  $effect(() => {
+    if (!view) return;
+    const mode = environmentData.bandMode;
+    const items =
+      mode === 'off'
+        ? []
+        : ws.objects
+            .filter((o): o is BuildingObject => o.type === 'building' && o.detailing.type === 'detailed' && o.properties?.isVisible !== false)
+            .map((b) => ({ id: b.id, position: b.transformation.position, rotation: b.transformation.rotation, bands: facadeStrips(b, environmentData.of(b), mode) }));
+    view.setFacadeBands(items);
+    view.invalidate();
   });
 
   // ---- Uploads (image overlays): persist changes + shared stack order with map layers ----

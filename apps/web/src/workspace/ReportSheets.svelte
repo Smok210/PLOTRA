@@ -30,6 +30,8 @@
   import type { BuildingObject, ContextBuildingNormalized } from '../lib/types';
   import { t } from '../lib/i18n/index.svelte';
   import { variantName } from '../lib/workspace/variants';
+  import { environmentData } from '../lib/workspace/environmentData.svelte';
+  import { environmentReportRows, hazardHints, hazardStatusLines, originLabel, overrideCount } from '../lib/workspace/environment';
 
   interface Props {
     open: boolean;
@@ -119,16 +121,33 @@
   });
   const floorLabel = (f: number) => (f === 0 ? t('Ground floor') : t('{n}. floor', { n: f }));
 
+  /**
+   * Umwelt (Dok. 49, Paket U4): Fassadenwerte, Standortgefahren und Quellen eines Gebäudes mit geladenen Umweltdaten oder
+   * eigenen Korrekturen – das im Schritt „Grundrisse“ gewählte, sonst das erste. Orientierend, ersetzt kein Gutachten.
+   */
+  const ENV_ROWS_MAX = 20;
+  const envBuildings = $derived(
+    ws.objects.filter((o): o is BuildingObject => o.type === 'building' && o.detailing.type === 'detailed' && (!!environmentData.of(o as BuildingObject) || overrideCount(o as BuildingObject) > 0))
+  );
+  const envBuilding = $derived(envBuildings.find((b) => b.id === plan.buildingId) ?? envBuildings[0]);
+  const envData = $derived(envBuilding ? environmentData.of(envBuilding) : null);
+  const envRows = $derived(envBuilding ? environmentReportRows(envBuilding, envData) : []);
+  const envHints = $derived(hazardHints(envData?.hazards));
+  const envStatus = $derived(envData ? hazardStatusLines(envData, envHints) : []);
+
   // ---- Blätter ------------------------------------------------------------
-  type SheetKey = 'site' | 'areas' | 'view' | 'plans';
+  type SheetKey = 'site' | 'areas' | 'view' | 'plans' | 'env';
   const SHEETS = $derived<{ key: SheetKey; icon: string; title: string; available: boolean }[]>([
     { key: 'site', icon: 'potential', title: t('Site potential'), available: true },
     { key: 'areas', icon: 'area', title: t('Areas and apartments'), available: Q.numberOfBuildings > 0 },
     { key: 'view', icon: 'cube', title: t('Visualisation'), available: true },
-    { key: 'plans', icon: 'step-plans', title: t('Floor plan'), available: !!fp }
+    { key: 'plans', icon: 'step-plans', title: t('Floor plan'), available: !!fp },
+    { key: 'env', icon: 'globe', title: t('Environment'), available: !!envBuilding }
   ]);
-  const chosen = persisted<Record<SheetKey, boolean>>('reportSheets', { site: true, areas: true, view: true, plans: true });
-  const pages = $derived(SHEETS.filter((s) => s.available && $chosen[s.key]));
+  const chosen = persisted<Partial<Record<SheetKey, boolean>>>('reportSheets', { site: true, areas: true, view: true, plans: true, env: true });
+  /** gespeicherte Auswahl älterer Fassung kennt neue Blätter nicht: dann gewählt */
+  const isChosen = (k: SheetKey) => $chosen[k] ?? true;
+  const pages = $derived(SHEETS.filter((s) => s.available && isChosen(s.key)));
   const pageNo = (k: SheetKey) => pages.findIndex((p) => p.key === k) + 1;
   const format = persisted<'a3' | 'a4'>('reportFormat', 'a3');
 
@@ -269,11 +288,11 @@
         {#each SHEETS as s (s.key)}
           <button
             class="pick"
-            class:on={s.available && $chosen[s.key]}
+            class:on={s.available && isChosen(s.key)}
             disabled={!s.available}
-            aria-pressed={s.available && $chosen[s.key]}
+            aria-pressed={s.available && isChosen(s.key)}
             title={s.available ? s.title : t('{sheet}: nothing to show yet', { sheet: s.title })}
-            onclick={() => chosen.update((c) => ({ ...c, [s.key]: !c[s.key] }))}
+            onclick={() => chosen.update((c) => ({ ...c, [s.key]: !(c[s.key] ?? true) }))}
           >
             <Icon name={s.icon} size={16} /><span>{s.title}</span>
           </button>
@@ -487,6 +506,55 @@
                       </table>
                     </section>
                     <p class="hint small">{t('Room zoning stage 1 (schematic): living rooms on the facade, bath and hall on the core side. Furniture, WoFlV and daylight follow.')}</p>
+                  </div>
+                </div>
+              {:else if pg.key === 'env' && envBuilding}
+                <div class="p-body env" data-testid="report-environment">
+                  <section class="env-main">
+                    <h3><Icon name="building" size={18} />{objectLabel(envBuilding)}<span class="aside">{t('Noise and sunlight per facade')}</span></h3>
+                    <table class="tbl env-tbl">
+                      <thead>
+                        <tr><th>{t('Section')}</th><th>{t('Facade')}</th><th>{t('Noise')}</th><th>{t('Sun')}</th></tr>
+                      </thead>
+                      <tbody>
+                        {#each envRows.slice(0, ENV_ROWS_MAX) as r (`${r.blockIndex}-${r.side}`)}
+                          <tr>
+                            <td>{r.blockIndex + 1}</td>
+                            <td>{r.label}</td>
+                            <td><span class="ev">{#if r.noiseColor}<i style:background={r.noiseColor}></i>{/if}{r.noise}<small class="eo">{originLabel(r.noiseOrigin, 'noise')}</small></span></td>
+                            <td><span class="ev">{#if r.sunColor}<i style:background={r.sunColor}></i>{/if}{r.sun}<small class="eo">{originLabel(r.sunOrigin, 'sun')}</small></span></td>
+                          </tr>
+                        {/each}
+                      </tbody>
+                    </table>
+                    {#if envRows.length > ENV_ROWS_MAX}
+                      <p class="hint small">{t('{n} more facades – see the panel “Environment” in the app.', { n: envRows.length - ENV_ROWS_MAX })}</p>
+                    {/if}
+                    {#if !envData}
+                      <p class="hint small">{t('Environmental data not loaded – only your own corrections and the standard assumptions are shown.')}</p>
+                    {/if}
+                  </section>
+                  <div class="side">
+                    <section class="blk">
+                      <h3>{t('Site hazards')}</h3>
+                      <ul class="env-list">
+                        {#each envHints as h (h.id)}<li class={h.severity}>{h.text}</li>{/each}
+                        {#each envStatus as l (l.kind)}<li class="st {l.kind}">{l.text}</li>{/each}
+                        {#if !envData}<li class="st unchecked">{t('Not checked: environmental data not loaded.')}</li>{/if}
+                      </ul>
+                    </section>
+                    {#if envData}
+                      <section class="blk">
+                        <h3>{t('Sources')}</h3>
+                        <ul class="env-list src">
+                          {#each envData.sources as s (s.id)}
+                            <li class:bad={!s.ok}><strong>{s.name_de}</strong>{s.attribution ? ` · ${s.attribution}` : ''}{!s.ok ? ` – ${t('not available')}${s.reason_de ? `: ${s.reason_de}` : ''}` : ''}</li>
+                          {/each}
+                          {#if !envData.sources.length}<li class="st unchecked">{t('No map service answered for this site.')}</li>{/if}
+                        </ul>
+                      </section>
+                    {/if}
+                    <p class="hint small">{t('Derived values for orientation only – they do not replace a noise, daylight or flood expert report.')}</p>
                   </div>
                 </div>
               {/if}
@@ -949,6 +1017,66 @@
   .strip :global(.fig:first-child) {
     padding-left: 0;
     border-left: none;
+  }
+
+  /* Blatt Umwelt */
+  .env-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .env-tbl {
+    font-size: 13px;
+  }
+  .tbl.env-tbl td {
+    padding: 5px 10px 5px 0;
+    vertical-align: top;
+  }
+  .ev {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .ev i {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    flex-shrink: 0;
+  }
+  .tbl .eo {
+    margin-left: 2px;
+    font-size: 11px;
+  }
+  .env-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .env-list li {
+    padding-left: 8px;
+    border-left: 2px solid var(--ui-line);
+  }
+  .env-list li.high {
+    border-left-color: var(--ui-danger, #a33a3a);
+  }
+  .env-list li.medium,
+  .env-list li.failed,
+  .env-list li.bad {
+    border-left-color: var(--ui-warn, #8a6d1f);
+  }
+  .env-list li.st {
+    color: var(--ui-text-2);
+  }
+  .env-list.src {
+    font-size: 12px;
   }
 
   /* Blatt 4 */
