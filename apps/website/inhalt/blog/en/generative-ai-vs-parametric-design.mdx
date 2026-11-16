@@ -1,0 +1,161 @@
+---
+title: "Generative AI vs. Parametric Design: What LLMs Can and Can't Do with Floor Plans"
+description: "Generative AI vs. parametric design: what language models do well in planning, where they miscalculate, and how to combine an LLM with a parametric engine."
+translationKey: generative-ai-vs-parametric
+primaryKeyword: generative AI vs parametric design
+secondaryKeywords: [generative design vs generative AI, generative design architecture, LLM in architecture, large language models for architects, AI room schedule, summarize zoning code with AI, LLM Grasshopper script, AI hallucination building codes, AI data privacy architecture firm, LLM floor plan]
+cluster: daten
+funnel: TOFU
+publishedAt: 2026-11-16
+updatedAt: 2026-11-16
+author: plotra
+pillar: false
+draft: false
+legal: false
+image: /img/blog/titel-genai-parametrisch.svg
+imageAlt: "Generative AI vs parametric design: language model proposal, check and floor plate to scale"
+relatedPosts: [ai-floor-plan-generator, parametric-floor-plan-generator, constraint-based-design]
+cta:
+  titel: "Let the tool calculate, not guess"
+  text: "Start from an address, draw buildings or generate them to a target FAR. FAR, site coverage, GFA and unit mix update with every building."
+  knopf: "Try for free"
+  ziel: app
+faq:
+  - frage: "What is the difference between generative design and generative AI?"
+    antwort: "Generative design produces variants from explicit parameters and rules and ranks them against goals; the same inputs lead to traceable results. Generative AI means learned models that produce text or images from patterns in training data. Their output can be plausible and still wrong."
+  - frage: "Can a large language model design a floor plan?"
+    antwort: "It can write a room schedule, output coordinates or write a script that draws a plan. Dimensional accuracy, area totals and code values are not guaranteed. The result becomes reliable only when a calculation tool produces the geometry and rules check it."
+  - frage: "What are LLMs good for in architecture?"
+    antwort: "Work that is mostly language: turning a brief into a structured room schedule, summarizing long zoning texts, drafting Grasshopper or Python scripts, writing reports and describing design options. Every number and every legal statement has to be checked against the source or a calculation."
+  - frage: "Can I put project data into cloud AI services?"
+    antwort: "That depends on the data, your contract with the client and the service's terms. Personal data falls under data protection law, confidential project data often under contractual confidentiality. Clarify this beforehand with your data protection officer or legal counsel."
+---
+
+**Generative AI vs. parametric design** is not a contest; the two solve different problems. A parametric or generative design tool calculates: it produces geometry from rules, and every area can be measured. A large language model (LLM) writes: it translates requirements, summarizes texts and drafts scripts, but without a tool it doesn't calculate reliably. In planning, they work best together when the LLM translates and the engine computes.
+
+The tool categories for floor plans, from image models to rule-based generators, are covered in <Artikel k="ai-floor-plan-generator">AI Floor Plan Generator vs. Parametric Floor Plans</Artikel>. This article is about the method: what language models do well in planning, where they fail, and how to check that with a worked example.
+
+## Generative design vs. generative AI: the terms
+
+The two terms sound alike and mean different things.
+
+**Generative design** is a design method. A program produces many variants from parameters and rules, scores them against goals – unit count, <Begriff id="net-to-gross">net-to-gross ratio</Begriff>, daylight – and ranks them. It builds on **parametric design**: geometry depends on inputs through rules and adapts when an input changes. The same inputs lead to traceable results, and every wall can be traced back to a rule. How such a generator works in housing is explained in <Artikel k="parametric-floor-plan-generator">What Is a Parametric Floor Plan Generator?</Artikel>, and the broader method in <Artikel k="parametric-design-architecture">Parametric Design in Architecture</Artikel>.
+
+**Generative AI** means learned models that create new content: language models for text and code, image models for pictures. A language model produces text piece by piece according to probabilities learned from training data. It has no built-in geometry, no built-in arithmetic check and no guaranteed up-to-date knowledge of regulations.
+
+| | generative / parametric design | generative AI (language model) |
+|---|---|---|
+| Basis | explicit parameters and rules | patterns learned from examples |
+| Output | geometry, metrics | text, code, tables, images |
+| Same input | same or traceable result | result may differ between runs |
+| Typical failure | rule missing or wrongly encoded | plausible but false statement |
+| Strength | dimensional accuracy, checkability | language, structure, translation |
+
+<Grafik bild="/img/blog/genai-vergleich-en.svg" breite={1200} hoehe={520} alt="Generative AI vs parametric design compared: two workflows side by side, parameters and rules to variants with metrics on the left, training data and prompt to text or image on the right" unterschrift="Generative design computes from parameters and rules; generative AI continues learned patterns." />
+
+## What LLMs do well in planning
+
+Language models are strong where the work is language and the result is easy to check.
+
+- **Structuring a room schedule from a brief.** A client writes two pages of prose; the model turns it into a table of unit types, size ranges and shares – the starting point for a <Begriff id="unit-mix">unit mix</Begriff>. The structure saves time; the numbers are yours to check.
+- **Summarizing zoning texts.** The written provisions of a German zoning plan (<Begriff id="bebauungsplan">Bebauungsplan</Begriff>), a design code or a parking bylaw: the model can organize them and pull out what matters for the design. Every statement must be checked against the original text, with section and version. For the German framework, see <Artikel k="german-building-code">The German Building Code Explained</Artikel>.
+- **Drafting scripts.** For Grasshopper, Python or spreadsheets, LLMs write useful first drafts. Whether the script calculates correctly only shows in a test with known values; see <Artikel k="grasshopper-floor-plan">Grasshopper Floor Plan Generator</Artikel>.
+- **Writing reports.** Turning metrics that a calculation tool produced into readable text for a client or committee.
+- **Describing design options.** Putting the differences between three massing options into words, listing pros and cons.
+
+What these have in common: the model produces text, and a person or a tool can check it against a source or a calculation.
+
+## What LLMs can't do reliably
+
+- **Dimensionally accurate geometry.** A language model can output coordinates, but it doesn't check whether rooms overlap, whether walls connect or whether unit widths fit the facade length.
+- **Areas and totals without a calculator.** Sums over long tables, percentages, converting <Begriff id="bgf">GFA</Begriff> to living area: without a connected calculator, the result can be wrong and still sound convincing. Some systems call calculation or code tools for this; then the tool does the maths, not the model.
+- **Codes "from memory".** A model reproduces code values from what appeared often in its training data. That can be an outdated version, another jurisdiction's rule or an invented value (a hallucination). German state building codes change regularly; the Bavarian code (BayBO), for example, was last amended by a law of 23 April 2026.
+- **Versions in force.** A model doesn't know by itself which version of a bylaw applies today, and it doesn't know about changes after its training cut-off.
+
+## Constructed example: a room schedule for a 60 × 13 m bar
+
+The following example is **constructed**, not the output of any particular model. It shows typical failure types with numbers that are easy to recheck. The building and unit mix come from the worked example in the parametric floor plan generator article.
+
+<Kasten titel="Assumptions for the example">
+Bar building 60 × 13 m, 4 storeys, GFA per floor 780 m². Assumed net-to-gross ratio 0.75, so 585 m² living area per floor. Target Mix A: 20 % studios (35 m²), 40 % 1-beds (50 m²), 30 % 2-beds (70 m²), 10 % 3-beds (90 m²).
+</Kasten>
+
+The prompt: "Propose a room schedule per floor for this bar with Mix A." The constructed answer:
+
+> 12 apartments per floor: 3 studios at 35 m², 5 one-beds at 50 m², 3 two-beds at 70 m², 1 three-bed at 90 m². Total 715 m², which is below 780 m² GFA, so it fits. Mix A is met. 48 apartments in total. Setbacks: 0.4 H, at least 3 m, the same in every German state.
+
+Sounds coherent. The recheck:
+
+| Check | Statement in the text | recalculated | Result |
+|---|---|---|---|
+| Sum of unit areas | 715 m² | 105 + 250 + 210 + 90 = 655 m² | arithmetic error |
+| Reference area | "below 780 m² GFA" | the limit is living area: 780 × 0.75 = 585 m² | 655 m² is 70 m² over |
+| Mix | "Mix A is met" | 3/12 = 25 %, 5/12 ≈ 42 %, 3/12 = 25 %, 1/12 ≈ 8 % | 2-beds 5 points short |
+| Unit count | 48 | 10 per floor fit in 585 m², so 40 | 8 units (20 %) too many |
+| Setbacks | "same in every state" | Bavaria has a special case with 1 H in municipalities over 250,000 inhabitants (Art. 6(5a) BayBO) | not correct as stated |
+
+<Kasten titel="Calculation: corrected room schedule">
+
+- 2 × 35 + 4 × 50 + 3 × 70 + 1 × 90 = 70 + 200 + 210 + 90 = **570 m²** ≤ 585 m²
+- shares 20 / 40 / 30 / 10 %, matching Mix A
+- **10 apartments per floor, 40 in total**
+
+</Kasten>
+
+Three things stand out. The arithmetic error alone would not have changed the unit count; what mattered was confusing GFA with living area. "Mix A is met" is a claim, not a calculation. And the setback rule is right for most cases but wrong as a general statement; the state-by-state differences are covered in the [German article on setback distances](/de/blog/abstandsflaechen-berechnen-bundeslaender/) (in German).
+
+Even the corrected number is still an estimate. Whether ten apartments really fit into the bar depends on unit widths, stair cores and facade length – that is, on the floor plate, which only a geometry tool produces.
+
+<Grafik bild="/img/blog/genai-faktencheck-en.svg" breite={1200} hoehe={510} alt="Constructed generative AI fact check: 60 × 13 m bar, claimed 715 m² and 12 units per floor against recalculated 655 m², a 585 m² living area budget and a corrected 10 units" unterschrift="Constructed example: the claimed total exceeds the 585 m² budget; corrected, 10 units fit per floor." />
+
+## Combining generative AI and parametric design: the LLM translates, the engine calculates
+
+The example suggests a division of labour that uses both strengths:
+
+1. **Translate.** The language model turns a brief or zoning text into structured parameters: mix as ranges, target sizes, provisions as values with a source reference.
+2. **Check the translation.** A person compares the parameters with the source before anything is calculated.
+3. **Calculate.** A parametric engine produces buildings, floor plates and metrics from them.
+4. **Check rules.** Explicit rules check the geometry – setbacks, minimum dimensions, escape routes, as far as encoded. How that works is explained in <Artikel k="constraint-based-design">Constraint-Based Design Explained</Artikel>; how building codes become checkable rules in <Artikel k="rules-as-code">Rules as Code</Artikel>.
+5. **Explain.** The language model writes the report, but only with numbers from steps 3 and 4.
+
+What matters is who has the final say: numbers come from the calculation, not from the text.
+
+<Grafik bild="/img/blog/genai-ablauf-en.svg" breite={1200} hoehe={400} alt="Generative AI and parametric design combined: workflow from brief via language model as translator, human check, parametric engine and rule check to the report" unterschrift="Division of labour: the language model translates and reports, numbers come from the engine and the rule check." />
+
+## Decision table: which tool for which task
+
+| Task | suitable | watch out for |
+|---|---|---|
+| Turn a brief into a room schedule | language model | recalculate totals and shares |
+| Summarize a bylaw or zoning provisions | language model | check against original and version in force |
+| Look up a code or limit value | original source | never take it from a model's memory |
+| Calculate areas, unit count, FAR | parametric tool, spreadsheet | name the area definition |
+| Produce dimensionally accurate floor plates | parametric generator, CAD | disclose rules and assumptions |
+| Generate and score many variants | generative design | define the scoring criteria |
+| Script for Grasshopper or Python | language model as a draft | test with known values |
+| Report, option description | language model | numbers only from the calculation |
+| Mood image, visualization | image model | it is not a plan |
+
+## Data privacy and confidentiality of project data
+
+Entering project data into a cloud AI service means passing it to a third party. Regardless of provider, this touches three levels:
+
+- **Personal data.** Names of owners, tenants or neighbours, contact details and in some cases address or parcel data linked to a person fall under data protection law (in the EU, the GDPR). Whether and how you may pass them to a service is a question for your data protection officer.
+- **Confidentiality towards the client.** Purchase prices, appraisals and unpublished plans are often protected by contract. Check whether your contract allows sharing.
+- **The service's terms.** Read whether inputs are stored or used for training, where they are processed, and whether settings or agreements exclude that.
+
+In practice, it helps to reduce data before entering it: zoning texts are usually public, while purchase prices and names don't need to be in the text for a summary. This is not legal advice; if in doubt, ask your legal counsel.
+
+## What PLOTRA does and doesn't do
+
+We build PLOTRA, a browser-based tool for early-stage housing studies that starts with German regulations. Buildings can be drawn, assembled from building forms or generated to a target <Begriff id="gfz">FAR</Begriff>; on our home page this massing generator is called the "AI generator". An AI assistant generates variants, changes buildings and checks metrics and <Begriff id="abstandsflaeche">setback distances</Begriff>. We don't describe here how the generator or the assistant work technically. <Begriff id="grz">Site coverage</Begriff>, FAR, GFA and unit mix update with every building; setbacks are checked wall by wall using the basic rule of the German model building code (MBO), and separate rule sets per state don't exist yet.
+
+PLOTRA does not summarize bylaws or match zoning provisions automatically; zoning plans are available only as a map layer for Berlin and Hamburg. Escape routes, accessibility and living area under the German living space ordinance (WoFlV) are not checked. Reading the sources remains a design task.
+
+## Further reading
+
+- <Artikel k="ai-floor-plan-generator">AI Floor Plan Generator vs. Parametric Floor Plans</Artikel>
+- <Artikel k="parametric-floor-plan-generator">What Is a Parametric Floor Plan Generator?</Artikel>
+- <Artikel k="constraint-based-design">Constraint-Based Design Explained</Artikel>
+- <Artikel k="rules-as-code">Rules as Code: How Building Codes Become Parametric Constraints</Artikel>
+- <Artikel k="unit-mix-optimization">Unit Mix Optimization</Artikel>

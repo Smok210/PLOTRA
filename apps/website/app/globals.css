@@ -906,6 +906,8 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 .prosa > :first-child { margin-top: 0; }
 .prosa p, .prosa li { text-wrap: pretty; }
 .prosa ul, .prosa ol { padding-left: calc(22 * var(--px)); }
+.prosa pre { max-width: 100%; overflow-x: auto; padding: calc(16 * var(--px)) calc(18 * var(--px)); border: 1px solid var(--linie, #DDE3E1); border-radius: 8px; background: #F6F8F7; font-size: calc(14 * var(--px)); line-height: 1.55; }
+.prosa pre code { font-family: var(--font-mono, ui-monospace, monospace); white-space: pre; }
 .prosa ul { list-style: disc; }
 .prosa ol { list-style: decimal; }
 .prosa li + li { margin-top: calc(6 * var(--px)); }

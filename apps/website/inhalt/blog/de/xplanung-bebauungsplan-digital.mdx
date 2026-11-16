@@ -1,0 +1,202 @@
+---
+title: "XPlanung erklärt: Bebauungspläne als maschinenlesbare Daten"
+description: "XPlanung erklärt: wie ein Bebauungsplan als XPlanGML-Datensatz aussieht, was verbindlich ist, wo die Grenzen liegen und was das für die Machbarkeit bedeutet."
+translationKey: xplanung
+primaryKeyword: XPlanung
+secondaryKeywords: [XPlanGML, XPlanung Bebauungsplan, XPlanung Standard, XPlanung Pflicht, XLeitstelle, Bebauungsplan maschinenlesbar, Bebauungsplan Vektordaten, Bebauungsplan WFS, Bauleitplanung digital, XPlanung Validator, Rasterplan Bebauungsplan]
+cluster: daten
+funnel: TOFU
+publishedAt: 2026-11-16
+updatedAt: 2026-11-16
+author: plotra
+pillar: false
+draft: false
+legal: true
+image: /img/blog/titel-xplanung.svg
+imageAlt: "XPlanung: Bebauungsplan als Zeichnung und als strukturierte Daten"
+relatedPosts: [bebauungsplan-grz-gfz, geodaten-alkis-lod2, volumenstudie-machbarkeitsstudie]
+cta:
+  titel: "Kennzahlen aus dem Bebauungsplan am Baukörper prüfen"
+  text: "Grundstück über Adresse oder Flurstück wählen, Baukörper setzen und sehen, wie sich GRZ, GFZ und BGF mit jeder Änderung verschieben. Die Festsetzungen tragen Sie selbst aus dem Plan ein."
+  knopf: "Kostenlos testen"
+  ziel: app
+faq:
+  - frage: "Was ist XPlanung?"
+    antwort: "XPlanung ist ein Datenmodell und Austauschstandard für raumbezogene Planwerke, darunter Bebauungspläne und Flächennutzungspläne. Festsetzungen werden darin als Objekte mit Geometrie und Attributen beschrieben, etwa ein Baugebiet mit GRZ, GFZ und Zahl der Vollgeschosse oder eine Baugrenze als Linie. Gepflegt und weiterentwickelt wird der Standard von der XLeitstelle."
+  - frage: "Was ist der Unterschied zwischen XPlanung und XPlanGML?"
+    antwort: "XPlanung bezeichnet das semantische Datenmodell, XPlanGML das daraus abgeleitete Austauschformat auf Basis von GML 3.2. Eine Datei, die ein Plan von einem System ins andere trägt, ist also eine XPlanGML-Datei. Die aktuelle Version ist 6.1."
+  - frage: "Ist XPlanung Pflicht?"
+    antwort: "Der IT-Planungsrat hat am 5. Oktober 2017 die verbindliche Anwendung von XPlanung beschlossen (Entscheidung 2017/37). Die Pflicht richtet sich an IT-Verfahren der Verwaltung: sofort für neue oder wesentlich überarbeitete Verfahren, für die übrigen spätestens fünf Jahre nach dem Beschluss. Daraus folgt nicht, dass jeder bestehende Bebauungsplan bereits vollständig als Vektordaten vorliegt."
+  - frage: "Ist ein XPlanung-Datensatz rechtsverbindlich?"
+    antwort: "Rechtsverbindlich ist der Bebauungsplan, den die Gemeinde beschlossen und nach § 10 Abs. 3 BauGB bekannt gemacht hat. Ein XPlanGML-Datensatz kann diesen Plan inhaltlich abbilden, ob er das vollständig und richtig tut, lässt sich aber nicht allein durch Software prüfen. Für eine Ankaufsentscheidung oder einen Bauantrag gleichen Sie die Daten mit dem bekanntgemachten Plan ab."
+---
+
+**XPlanung** ist der Datenstandard, mit dem ein <Begriff id="bebauungsplan">Bebauungsplan</Begriff> nicht als Bild, sondern als Sammlung von Objekten mit Geometrie und Attributen beschrieben wird. Ein Baugebiet trägt dann seine GRZ, GFZ und Zahl der Vollgeschosse als Werte, eine Baugrenze ist eine Linie mit Bedeutung. Das macht Pläne maschinenlesbar und auswertbar, aber nur, wenn ein Plan tatsächlich vollvektoriell erfasst ist. Viele ältere Pläne liegen bis heute nur als gescanntes Bild mit digitalem Umring vor.
+
+Dieser Artikel erklärt, was der Standard regelt und wer ihn pflegt, zeigt an einem konstruierten Beispiel, wie ein Bebauungsplan als XPlanGML-Datensatz aussieht, und ordnet ein, was davon verbindlich ist. Am Ende steht, was das für eine frühe Machbarkeitsstudie bedeutet und wo Sie solche Daten finden. Grundlage sind die Dokumente der XLeitstelle zur Version 6.1, der Beschluss 2017/37 des IT-Planungsrats und das Baugesetzbuch (BauGB) in der amtlichen Fassung, abgerufen am 13. November 2026.
+
+## Was XPlanung ist: Datenmodell, Austauschformat, Pflege
+
+Nach der Beschreibung der XLeitstelle werden seit 2003 zwei Dinge entwickelt: ein **semantisches Datenmodell XPlanung** und das daraus abgeleitete, objektorientierte **Austauschformat XPlanGML**. XPlanGML basiert auf GML 3.2.2 und orientiert sich am Modell des amtlichen Liegenschaftskatasters (ALKIS/NAS), ohne dessen Komponenten direkt zu übernehmen. Die XLeitstelle beschreibt sich selbst als zentrale Geschäfts- und Koordinierungsstelle für die Pflege und Weiterentwicklung der Standards XPlanung, XBau, XTrasse und XBreitband.
+
+Die Version 6.1 deckt vier Plantypen ab:
+
+| Plantyp | Rechtsgrundlage laut XLeitstelle | Plan-Klasse |
+|---|---|---|
+| Bebauungsplan | BauGB, BauNVO | BP_Plan |
+| Flächennutzungsplan | BauGB, BauNVO | FP_Plan |
+| Regionalplan, landesweiter Raumordnungsplan | Raumordnungsgesetze von Bund und Ländern | RP_Plan |
+| Landschaftsplanung (Kernmodell) | Bundesnaturschutzgesetz | LP_Plan |
+
+Dazu kommt ein Bereich für sonstige Planwerke (SO_Plan), etwa nachrichtliche Übernahmen aus anderen Rechtsbereichen. Die aktuell gültige Version ist **XPlanGML 6.1**; Schema und Dokumentation veröffentlicht die XLeitstelle auf xleitstelle.de, die Dateien zur Version 6.1 stammen vom 4. April 2025, das Schema wurde am 18. Juli 2025 aktualisiert (Stand: November 2026).
+
+### Aufbau: Plan, Bereich, Objekt
+
+Das Modell ist dreistufig. Ein **Plan** (beim Bebauungsplan BP_Plan) trägt die Metadaten: Name, Gemeinde, Planart, Rechtsstand, Verfahrensdaten wie Aufstellungsbeschluss und Inkrafttreten, und als Pflichtangabe die Fläche des räumlichen Geltungsbereichs. Ein Plan hat einen oder mehrere **Bereiche** (BP_Bereich), die ihn räumlich oder inhaltlich gliedern. Den Bereichen sind die eigentlichen **Planinhalte** zugeordnet, also die Festsetzungen als Fachobjekte.
+
+Für die Machbarkeit wichtig sind vor allem diese Objektklassen:
+
+| Festsetzung im Plan | XPlanung-Klasse | Beispiele für Attribute |
+|---|---|---|
+| Baugebiet (Art und Maß der Nutzung) | BP_BaugebietsTeilFlaeche | besondereArtDerBaulNutzung, GRZ, GFZ, Z, bauweise |
+| <Begriff id="baugrenze">Baugrenze</Begriff> | BP_BauGrenze | Linie, optional geschossMin, geschossMax |
+| <Begriff id="baulinie">Baulinie</Begriff> | BP_BauLinie | Linie |
+| Überbaubare Grundstücksfläche | BP_UeberbaubareGrundstuecksFlaeche | Fläche, Maßfestsetzungen für Teilbereiche |
+| Textliche Festsetzung | XP_TextAbschnitt | text oder refText, Bezug auf Plan, Bereich oder Objekt |
+
+Das Attribut **Z** beschreibt laut Schema die Maximalzahl der oberirdischen Vollgeschosse, **GRZ** die maximal zulässige Grundflächenzahl. Daneben gibt es Varianten wie GRZmin und GRZmax für Spannen oder Zzwingend für eine zwingende Geschosszahl. Die Art der Nutzung steht als Schlüsselzahl im Datensatz: 1200 bedeutet laut Schema „Allgemeines Wohngebiet nach § 4 BauNVO“.
+
+## Wie ein Bebauungsplan als Daten aussieht
+
+Nehmen wir das Beispielgrundstück unserer Reihe aus dem Artikel <Artikel k="bebauungsplan-grz-gfz">Bebauungsplan lesen, GRZ und GFZ berechnen</Artikel>.
+
+<Kasten titel="Konstruiertes Beispiel">
+Grundstück 2.000 m², vollständig im Bauland. Festsetzungen: allgemeines Wohngebiet (WA), <Begriff id="grz">GRZ</Begriff> 0,4, <Begriff id="gfz">GFZ</Begriff> 1,2, höchstens IV Vollgeschosse, offene Bauweise. Baufenster 45 m × 16 m, umschlossen von einer Baugrenze. Der Plan ist in Kraft getreten.
+</Kasten>
+
+Im gescannten Plan steht das in der Nutzungsschablone und als blaue Linie in der Zeichnung. In XPlanGML sieht derselbe Inhalt vereinfacht so aus:
+
+```xml
+<!-- Konstruiertes, stark vereinfachtes Beispiel, XPlanGML 6.1.
+     Geometrien, Namensräume und gml:featureMember-Hüllen weggelassen;
+     so ist die Datei nicht schemakonform. -->
+<xplan:BP_Plan gml:id="GML_plan">
+  <xplan:name>Bebauungsplan Beispielstraße</xplan:name>
+  <xplan:raeumlicherGeltungsbereich>…Fläche…</xplan:raeumlicherGeltungsbereich>
+  <xplan:gemeinde>…</xplan:gemeinde>
+  <xplan:planArt>1000</xplan:planArt>         <!-- BPlan -->
+  <xplan:rechtsstand>4000</xplan:rechtsstand> <!-- in Kraft getreten -->
+</xplan:BP_Plan>
+
+<xplan:BP_BaugebietsTeilFlaeche gml:id="GML_wa">
+  <xplan:rechtscharakter>1000</xplan:rechtscharakter> <!-- Festsetzung -->
+  <xplan:position>…Fläche des Baugebiets…</xplan:position>
+  <xplan:flaechenschluss>true</xplan:flaechenschluss>
+  <xplan:GFZ>1.2</xplan:GFZ>
+  <xplan:GRZ>0.4</xplan:GRZ>
+  <xplan:Z>4</xplan:Z>
+  <xplan:allgArtDerBaulNutzung>1000</xplan:allgArtDerBaulNutzung>             <!-- Wohnbaufläche -->
+  <xplan:besondereArtDerBaulNutzung>1200</xplan:besondereArtDerBaulNutzung>   <!-- WA -->
+  <xplan:bauweise>1000</xplan:bauweise>       <!-- offene Bauweise -->
+</xplan:BP_BaugebietsTeilFlaeche>
+
+<xplan:BP_BauGrenze gml:id="GML_baugrenze">
+  <xplan:rechtscharakter>1000</xplan:rechtscharakter>
+  <xplan:position>…Linie um das Baufenster 45 × 16 m…</xplan:position>
+</xplan:BP_BauGrenze>
+```
+
+Alle Element- und Attributnamen und die Schlüsselzahlen stammen aus dem XML-Schema 6.1 der XLeitstelle; die Werte und Kennungen sind erfunden. Ein echter Datensatz enthält zusätzlich die Geometrien in Landeskoordinaten, die Zuordnung der Objekte zum Bereich, Verfahrensdaten und meist viele weitere Objekte wie Verkehrsflächen, Grünflächen und textliche Festsetzungen.
+
+<Grafik bild="/img/blog/xplanung-modell-de.svg" breite={1200} hoehe={600} alt="XPlanung Datenmodell am Beispiel: Bebauungsplan mit Plan, Bereich, Baugebietsteilfläche WA mit GRZ 0,4, GFZ 1,2, IV Vollgeschossen und Baugrenze als Objekte" unterschrift="Konstruiertes Beispiel: Baugebiet, Baugrenze und Textabschnitt werden zu Objekten mit Attributen." />
+
+### Was die Daten zum Rechnen hergeben
+
+Liegt der Plan so vor, lassen sich die ersten Kennzahlen ohne Abtippen ableiten. Die Grundstücksfläche selbst kommt dabei nicht aus dem Bebauungsplan, sondern aus dem Liegenschaftskataster; wie Sie die bekommen, steht in <Artikel k="geodaten-alkis-lod2">Geodaten: ALKIS, LoD2 und Bodenrichtwerte</Artikel>.
+
+<Kasten titel="Rechenweg (Annahme für das Beispiel)">
+
+- zulässige Grundfläche: GRZ × Grundstücksfläche = 0,4 × 2.000 m² = **800 m²**
+- zulässige Geschossfläche: GFZ × Grundstücksfläche = 1,2 × 2.000 m² = **2.400 m²**
+- Baufenster aus der Geometrie der Baugrenze: 45 m × 16 m = **720 m²**
+- bei Z = 4 im Mittel höchstens 2.400 ÷ 4 = **600 m²** Grundfläche je Vollgeschoss
+
+</Kasten>
+
+Die GFZ begrenzt hier stärker als GRZ und Baufenster, das Ergebnis deckt sich mit dem Rechenbeispiel im Hauptartikel. Der Unterschied liegt nicht in der Rechnung, sondern in der Quelle: Die Werte kommen aus Attributen und Geometrien statt aus einem abgelesenen Scan. Was die Daten nicht liefern, ist die Bewertung, etwa ob die Grundstücksfläche hinter der Straßenbegrenzungslinie vollständig maßgeblich ist, welche Überschreitungen der Grundfläche zulässig sind und was das Landesrecht als Vollgeschoss zählt.
+
+## Wie verbindlich XPlanung ist
+
+### Beschluss des IT-Planungsrats
+
+Der IT-Planungsrat hat am 5. Oktober 2017 die verbindliche Anwendung von XBau und XPlanung beschlossen (Entscheidung 2017/37). Die Fristen beziehen sich auf **IT-Verfahren**: Neue oder in wesentlichem Umfang überarbeitete Verfahren müssen den Standard mit der Beschlussfassung einhalten, alle anderen spätestens fünf Jahre danach. Die XLeitstelle bezeichnet XPlanung entsprechend als gesetzlich verbindlichen Datenstandard und zentrales Austauschformat für IT-Verfahren im Bereich Planen und Bauen.
+
+Gebunden ist damit die Software der Verwaltung, also die Frage, in welchem Format Pläne zwischen Systemen ausgetauscht werden. Der Beschluss verpflichtet nicht ausdrücklich dazu, jeden bestehenden Plan nachträglich vollständig zu digitalisieren.
+
+### Was das BauGB zur Veröffentlichung sagt
+
+Das BauGB nennt XPlanung in der gelesenen Fassung nicht. Es regelt aber die Veröffentlichung im Internet:
+
+- **Entwürfe:** Nach § 3 Abs. 2 BauGB sind die Entwürfe der Bauleitpläne mit Begründung und den wesentlichen umweltbezogenen Stellungnahmen für einen Monat, mindestens 30 Tage, im Internet zu veröffentlichen. Zusätzlich muss es mindestens eine andere leicht zu erreichende Zugangsmöglichkeit geben, etwa eine öffentliche Auslegung. Die Unterlagen und die Bekanntmachung sind über ein zentrales Internetportal des Landes zugänglich zu machen.
+- **Beschlossene Pläne:** Nach § 10 Abs. 3 BauGB ist der Bebauungsplan mit Begründung zu jedermanns Einsicht bereitzuhalten; mit der Bekanntmachung tritt er in Kraft. Nach § 10a Abs. 2 BauGB soll der in Kraft getretene Plan mit Begründung und zusammenfassender Erklärung ergänzend auch ins Internet eingestellt und über ein zentrales Internetportal des Landes zugänglich gemacht werden.
+
+Das Gesetz verlangt also die Veröffentlichung, schreibt aber kein maschinenlesbares Format vor. Ein PDF im Landesportal erfüllt die Vorschrift ebenso wie ein XPlanGML-Datensatz.
+
+## Grenzen: Raster, Umring und Text
+
+### Rasterplan mit Umring oder vollvektorieller Plan
+
+XPlanung kennt ausdrücklich zwei Arten, einen Planinhalt abzubilden. Bei der **Rasterdarstellung** sind nur der Geltungsbereich und die wichtigsten Metadaten als Vektordaten erfasst, der Inhalt liegt als georeferenziertes Rasterbild vor, auf das das Attribut refScan verweist. Die XLeitstelle begründet das damit, dass die vollständige vektorielle Erfassung vieler Bestandspläne sehr aufwändig und oft wirtschaftlich nicht durchführbar sei. Bei der **Vektordarstellung** sind die Festsetzungen als Fachobjekte erfasst, wie im Beispiel oben.
+
+Für Sie heißt das: „Liegt in XPlanung vor“ kann bedeuten, dass nur der Umring digital ist. Dann finden Sie das Grundstück im richtigen Plan, die GRZ müssen Sie aber weiterhin vom Bild ablesen. Auch das Land Berlin spricht in der Beschreibung seines Projekts DiPlan von der Veröffentlichung „XPlan-konformen Bebauungsplänen bzw. Umringen“.
+
+<Grafik bild="/img/blog/xplanung-stufen-de.svg" breite={1200} hoehe={450} alt="XPlanung Rasterplan, Umring und Vektorplan im Vergleich: welche Festsetzungen eines Bebauungsplans jeweils maschinenlesbar sind" unterschrift="Nur der vollvektorielle Plan macht Festsetzungen maschinenlesbar; die Bewertung bleibt beim Menschen." />
+
+### Textliche Festsetzungen bleiben Text
+
+Textliche Festsetzungen bildet XPlanung als Textabschnitte ab (XP_TextAbschnitt), die mit dem Plan, einem Bereich oder einzelnen Fachobjekten verknüpft sind. Der Standard verlangt, Planaussagen nach Möglichkeit über Fachobjekte und Attribute zu formalisieren, und erlaubt die textliche Form nur, wo das nicht geht. Was als Text bleibt, ist aber keine ausrechenbare Regel. „Ausnahmsweise zulässig“ oder ein „geringfügiges Vortreten“ von Gebäudeteilen verlangt eine Bewertung, auch wenn der Satz sauber im Datensatz steht.
+
+### Gültige Datei heißt nicht richtiger Plan
+
+Die XLeitstelle unterscheidet formale und informelle Konformität. Formal prüfbar ist, ob eine Datei gegen das Schema validiert und die Konformitätsbedingungen erfüllt. Auf ihrer Website bietet die XLeitstelle dafür den XPlanValidator an, der prüft, ob XPlanGML-Dateien technisch fehlerfrei sind, und nach eigener Angabe keine inhaltlich-fachliche Prüfung ersetzt. Ob der Planinhalt inhaltlich korrekt und vollständig abgebildet ist, lässt sich laut XLeitstelle prinzipiell nicht automatisch prüfen, dafür ist der Planersteller verantwortlich.
+
+Rechtsverbindlich ist der beschlossene und bekanntgemachte Bebauungsplan. Prüfen Sie im Datensatz deshalb mindestens den Rechtsstand (rechtsstand), das Datum des Inkrafttretens und die Verweise auf Änderungspläne (wurdeGeaendertVonPlan), und gleichen Sie für Entscheidungen mit dem bekanntgemachten Plan ab. Ob die Gemeinde den Datensatz selbst als verbindlich oder nur als Information bereitstellt, steht in den Nutzungshinweisen des jeweiligen Portals.
+
+## Was XPlanung für Machbarkeitsstudien bedeutet
+
+In einer frühen <Artikel k="volumenstudie-machbarkeitsstudie">Volumenstudie oder Machbarkeitsstudie</Artikel> verändert ein vollvektorieller Plan vor allem drei Arbeitsschritte:
+
+| Arbeitsschritt | mit Scan | mit vollvektoriellem XPlanGML |
+|---|---|---|
+| richtigen Plan zum Grundstück finden | Übersichtskarte, Planliste der Gemeinde | Geltungsbereich mit Flurstück verschneiden |
+| Maßzahlen erfassen | aus der Nutzungsschablone abtippen | GRZ, GFZ, Z als Attribute auslesen |
+| Baufenster übernehmen | Scan georeferenzieren, nachzeichnen | Geometrie der Baugrenze direkt übernehmen |
+| Ausnahmen, Text, Landesrecht | lesen und bewerten | lesen und bewerten |
+
+Die ersten drei Zeilen sind Handarbeit, die bei jedem Grundstück anfällt und Fehler beim Abtippen oder Nachzeichnen erzeugt. Die letzte Zeile ändert sich nicht. Ein maschinenlesbarer Plan macht die Prüfung von Varianten gegen die Festsetzungen technisch möglich, wie sie <Artikel k="constraint-based-design">regelbasierte Grundrissplanung</Artikel> für Grundrisse beschreibt. Wo kein Bebauungsplan gilt, hilft XPlanung nicht; dann richtet sich die Zulässigkeit nach der Umgebung, siehe <Artikel k="paragraf-34-baugb">§ 34 BauGB</Artikel>.
+
+<Grafik bild="/img/blog/xplanung-ablauf-de.svg" breite={1200} hoehe={450} alt="XPlanung in der Machbarkeitsstudie: Ablauf vom Flurstück über den Bebauungsplan als Daten zu GRZ, GFZ und Baufenster, mit manuell zu bewertenden Schritten" unterschrift="Mit Vektordaten lassen sich GRZ, GFZ und Baufenster übernehmen, ohne Vektordaten bleibt es Handarbeit." />
+
+## Wo Sie XPlanung-Daten finden
+
+Ein bundesweites Verzeichnis aller Bebauungspläne als XPlanGML haben wir nicht geprüft. Drei Wege führen in der Regel zum Ziel:
+
+- **Zentrales Internetportal des Landes.** Nach § 10a Abs. 2 BauGB soll der in Kraft getretene Bebauungsplan mit Begründung ergänzend ins Internet eingestellt und über ein zentrales Internetportal des Landes zugänglich gemacht werden. Ob dort nur PDFs oder auch XPlanGML-Daten liegen, unterscheidet sich je Land und Gemeinde. Ein Beispiel mit Vektordaten: Das Transparenzportal Hamburg führt den Datensatz „Vektordaten Bebauungspläne Hamburg“, erfasst nach dem XPlanung-Standard, als Downloaddienst (WFS) unter DL-DE BY 2.0. Der Datensatz gibt nach eigener Beschreibung einen Überblick über das geltende Planrecht, ersetzt es aber nicht (Stand: November 2026).
+- **Geodatendienste von Land und Kommune.** Hamburg weist darauf hin, dass Planinhalte über OGC-konforme Darstellungsdienste (WMS) und Downloaddienste (WFS) bereitgestellt werden können. Berlin beschreibt für sein Projekt DiPlan, dass Pläne im Datenstandard XPlanGML bereitstehen, validiert und als WMS- und WFS-Dienste veröffentlicht werden sollen. Über die Geodatensuche Berlin (gdi.berlin.de) ist zudem ein Downloaddienst „Geplante Bodennutzung im INSPIRE-Datenmodell (Bebauungspläne)“ unter der Datenlizenz Deutschland – Zero 2.0 verzeichnet; das ist das INSPIRE-Modell, nicht XPlanGML.
+- **Die Gemeinde.** Wenn kein Datensatz veröffentlicht ist, fragen Sie beim Stadtplanungsamt nach, ob der Plan in XPlanGML vorliegt und ob als Raster- oder Vektordarstellung.
+
+Testdaten zum Ausprobieren stellt die XLeitstelle auf OpenCoDE bereit (gitlab.opencode.de/xleitstelle); das sind Beispieldaten, keine geltenden Pläne.
+
+## Was PLOTRA dabei übernimmt und was nicht
+
+Wir entwickeln PLOTRA, ein Werkzeug im Browser für die frühe Bebauungsstudie, das mit deutschem Baurecht beginnt. Sie wählen das Grundstück über Adresse oder Flurstück, setzen Baukörper und sehen, wie sich GRZ, GFZ, BGF, Wohnungsmix und Stellplätze mit jeder Änderung verschieben. Abstandsflächen prüft PLOTRA wandweise nach der Grundregel der MBO, dazu die Hochhausgrenze von 22 m.
+
+Was PLOTRA nicht übernimmt: PLOTRA liest keine XPlanung-Daten aus und gleicht Baukörper nicht automatisch mit den Festsetzungen eines Bebauungsplans ab. Die Bebauungspläne von Berlin und Hamburg zeigt PLOTRA als Kartenebene; die Werte für GRZ, GFZ, Geschosse und Baufenster lesen Sie selbst aus dem Plan und vergleichen sie mit den Kennzahlen Ihres Entwurfs. Textliche Festsetzungen, Ausnahmen und die Frage, welche Fassung eines Plans gilt, bleiben bei Ihnen.
+
+## Weiterlesen
+
+- <Artikel k="bebauungsplan-grz-gfz">Bebauungsplan lesen, GRZ und GFZ berechnen</Artikel>
+- <Artikel k="geodaten-alkis-lod2">Geodaten in Deutschland: ALKIS, LoD2 und Bodenrichtwerte</Artikel>
+- <Artikel k="paragraf-34-baugb">§ 34 BauGB: Machbarkeit im unbeplanten Innenbereich</Artikel>
+- <Artikel k="volumenstudie-machbarkeitsstudie">Volumenstudie, Machbarkeitsstudie, Bebauungsstudie</Artikel>
+- Glossar: <Begriff id="bebauungsplan">Bebauungsplan</Begriff>, <Begriff id="grz">GRZ</Begriff>, <Begriff id="gfz">GFZ</Begriff>, <Begriff id="baugrenze">Baugrenze</Begriff>, <Begriff id="baulinie">Baulinie</Begriff>
