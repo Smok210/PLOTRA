@@ -5,7 +5,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createDetailedBuilding, regenerateBuilding } from '../src/index.js';
-import { bedroomsOf, cornerQuietBound, divideCorner, loudBedrooms, quietFacade, type CornerGeom } from '../src/cornerDivision.js';
+import { bedroomsOf, cornerCoreRect, cornerQuietBound, divideCorner, loudBedrooms, quietFacade, type CornerGeom } from '../src/cornerDivision.js';
+import { readFileSync } from 'node:fs';
 import { carryNoise, noiseSourceBlock } from '../src/generate.js';
 import { chooseNoiseAlternative, type NoiseVariantMetrics } from '../src/noiseAlternative.js';
 import { blockNoisePlan, mergeSideNoise, sleepNoiseLevel, type SideNoiseMap } from '../src/noiseDivision.js';
@@ -106,6 +107,49 @@ describe('Eckteilung nach Lärm (Leipziger 1, B0)', () => {
     expect(f.map((x) => x.type).sort().join(',')).toBe(keep);
     expect(lb(loud('min'), f)).toBeLessThan(lb(loud('min'), blind));
     expect(f.filter((x) => !quietFacade(loud('min'), x.rects)).length).toBeLessThanOrEqual(2);
+  });
+
+  it('Kern als Puffer an der Außenfassade (Flucht der Innenecke, Außenecke): keine regelkonforme Teilung, auch ohne Podestgrenze', () => {
+    // Prüfung 16.11.2026: der Rest des ersten Arms (9,03 m) und die Spalte bis zum Kern erreichen den Kern nur über eine Kernseite von
+    // 5,6 m – die Felder würden größer als 4 Zi oder bekämen keinen Eingang; über dem Kern bleibt ein Feld ohne Fassade (Innenecke)
+    const sets = [[60, 88], [60, 76, 88], [40, 88, 76, 60], [52, 60, 60, 76], [40, 60, 60, 60, 76]];
+    for (const coreAt of ['street', 'outer'] as const)
+      for (const land of [true, false])
+        for (const sh of sets) {
+          const { stich: _s, landD: _l, ...rest } = B0;
+          void _s;
+          void _l;
+          const g: CornerGeom = { ...rest, ...(land ? { landD: 1.75 } : {}), coreAt };
+          expect(divideCorner(g, sh)).toBeNull();
+        }
+  });
+
+  it('die 4-Zi-Eckwohnung erreicht in keiner Teilung und keiner Kernlage die Hofseite (l4QuietOnly)', () => {
+    for (const sh of [SHARES, [60, 88, 76, 76], [60, 88, 60, 60], [40, 60, 60, 88], [40, 40, 60, 60, 88]])
+      for (const coreAt of [undefined, 'street', 'outer'] as const) {
+        const { stich: _s, ...rest } = B0;
+        void _s;
+        const g: CornerGeom = coreAt ? { ...rest, coreAt } : B0;
+        const f = divideCorner({ ...g, l4QuietOnly: true, noise: { loud: 'y0', gableQuiet: [false, false], stage: 'min' } }, sh);
+        expect((f ?? []).some((x) => x.type === '3-bed')).toBe(false);
+      }
+  });
+});
+
+describe('Kern in der Außenecke (cornerDivision coreAt)', () => {
+  // kurzer erster Arm (3,85 m) und kurzer zweiter Arm: der Kern in der Außenecke erschließt eine durchgesteckte 4-Zi-Wohnung über seine
+  // linke Seite und die L-Wohnung aus dem Stück über dem Kern und dem zweiten Arm über seine Oberkante
+  const G: CornerGeom = { xa: 0.15, xs: 4, xb: 15, cx0: 4, cx1: 9.5, y0: -5, y1: 5, fyi: 0.7, coreY0: 1, arm1: 4, startGable: false, endGable: false, door: 1.25 };
+  it('teilt, wo die Innenecke nicht teilt; alle Wohnungen mit Fassade an der ruhigen Seite', () => {
+    expect(divideCorner(G, [88, 76])).toBeNull();
+    const f = divideCorner({ ...G, coreAt: 'outer' }, [88, 76])!;
+    expect(f.map((x) => x.type)).toEqual(['3-bed', '2-bed']);
+    expect(f[0]!.rects).toEqual([{ f: 0, x0: 0.15, x1: 9.5, y0: -5, y1: 5 }]);
+    const gq: CornerGeom = { ...G, coreAt: 'outer', noise: { loud: 'y0', gableQuiet: [false, false], stage: 'min' } };
+    expect(f.every((x) => quietFacade(gq, x.rects))).toBe(true);
+    // Kern an der Außenseite: Kernrechteck an y0 mit denselben Maßen
+    expect(cornerCoreRect({ ...G, coreAt: 'outer' })).toEqual({ x0: 9.5, x1: 15, y0: -5, y1: -1 });
+    expect(cornerCoreRect({ ...G, coreAt: 'street' })).toEqual({ x0: 4, x1: 9.5, y0: -5, y1: -1 });
   });
 });
 
@@ -284,7 +328,7 @@ describe('Laubengang-Fassung außerhalb des Blockrands (Riegel, Prüfung 16.11.2
 });
 
 describe('Auswahl der Laubengang-Fassung (chooseNoiseAlternative)', () => {
-  const m = (o: Partial<NoiseVariantMetrics>): NoiseVariantMetrics => ({ units: 80, nia: 5000, mixDeviationPp: 8, loudOnly: 8, loudBedrooms: 12, galleryAtLoud: [0, 0], ...o });
+  const m = (o: Partial<NoiseVariantMetrics>): NoiseVariantMetrics => ({ units: 80, nia: 5000, mixDeviationPp: 8, loudOnly: 8, loudBedrooms: 12, galleryAtLoud: [0, 0], atRisk: 0, ...o });
   it('gewählt, wenn der Baukörper bleibt, die Regel besser erfüllt ist und Mix und Fläche halten', () => {
     expect(chooseNoiseAlternative(m({}), m({ loudBedrooms: 6, nia: 4900 }), 0)).toMatchObject({ selected: true });
     // Gleichstand bei den Schlafräumen: weniger Wohnungen nur an der lauten Seite entscheidet
@@ -300,6 +344,10 @@ describe('Auswahl der Laubengang-Fassung (chooseNoiseAlternative)', () => {
     // Mix schon ohne Laubengang über 10: nicht schlechter genügt
     expect(chooseNoiseAlternative(m({ mixDeviationPp: 14 }), m({ loudBedrooms: 6, mixDeviationPp: 13 }), 0).selected).toBe(true);
     expect(chooseNoiseAlternative(m({}), m({ loudBedrooms: 6, nia: 4800 }), 0).why).toContain('97 %');
+    // kein Block ohne Plan: mehr Blöcke ohne planbaren Feldsatz als die Spänner-Fassung → nicht gewählt
+    expect(chooseNoiseAlternative(m({}), m({ loudBedrooms: 6, atRisk: 1 }), 0)).toMatchObject({ selected: false });
+    expect(chooseNoiseAlternative(m({}), m({ loudBedrooms: 6, atRisk: 1 }), 0).why).toContain('keinen planbaren Feldsatz');
+    expect(chooseNoiseAlternative(m({ atRisk: 1 }), m({ loudBedrooms: 6, atRisk: 1 }), 0).selected).toBe(true);
   });
 });
 
@@ -344,5 +392,45 @@ describe('Lärmwerte auf neue Abschnitte (carryNoise)', () => {
     // seitlich zu weit (> 2 m) oder ohne Werte: nichts
     expect(carryNoise(blocks, svc, [{ x: 12, y: 5 }, { x: 26, y: 5 }])).toEqual({});
     expect(carryNoise(blocks, [undefined, undefined], [{ x: 12, y: 0 }, { x: 26, y: 0 }])).toEqual({});
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Realer Testfall Leipziger 1 (test/fixtures/leipziger1-laerm.json, Übergabe 15.11.2026: Gebäude mit und ohne Lärmkarte)
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+describe('Leipziger 1 mit Lärmkarte (Kennzahlen der Teilung, Prüfung 16.11.2026)', () => {
+  const fx = JSON.parse(readFileSync(new URL('./fixtures/leipziger1-laerm.json', import.meta.url), 'utf8')) as { env: Building; base: Building };
+  const regen = (b: Building): Block[] => {
+    const r = regenerateBuilding({ building: b, options: { targetUnitDistribution: b.targets!.targetUnitDistribution }, seed: 1 });
+    expect(r.success).toBe(true);
+    return blocksOf(r.plotraObjects.find((o) => (o as { type?: string }).type === 'building') as Building);
+  };
+  it('alle 8 Blöcke geteilt; je Geschoss 7 Wohnungen mit Schlafraum nur an der Straße, nur in den Eckmodulen, mit gemessener Begründung', () => {
+    const env = regen(fx.env);
+    expect(env).toHaveLength(8);
+    for (const bl of env) expect(chain(bl.teilung).some((t) => t.fields.length > 0)).toBe(true);
+    expect(env.map((bl) => bl.teilung?.noise?.loudOnlyBedroomUnits ?? 0)).toEqual([2, 2, 0, 0, 1, 2, 0, 0]);
+    for (const i of [0, 1, 4, 5]) {
+      const n = env[i]!.teilung!.noise!;
+      // andere Kernlagen gemessen: keine regelkonforme Teilung
+      expect(n.coreAlt).toEqual({ street: null, outer: null });
+      expect(n.coreAt).toBeUndefined();
+      expect(n.befund_de).toContain('Kern an der Außenfassade geprüft');
+    }
+    // B0/B1: die 4-Zi-Eckwohnung (Wohnungsmix) erreicht die Hofseite in keiner Teilung
+    for (const i of [0, 1]) {
+      expect(env[i]!.teilung!.fields.map((f) => f.unitType)).toContain('3-bed');
+      expect(env[i]!.teilung!.noise!.l4Quiet).toBe(false);
+    }
+    // gerade Zweispänner: beide Wohnungen durchgesteckt
+    for (const i of [2, 3, 6, 7]) expect(env[i]!.teilung!.noise!.loudOnly).toBe(0);
+  });
+  it('Wohnungsmix nicht schlechter als ohne Lärm; ohne Lärmkarte keine Teilung nach Lärm', () => {
+    const shares = targetShares(fx.env.targets!.targetUnitDistribution);
+    const env = regen(fx.env);
+    const base = regen(fx.base);
+    expect(mixDeviation(env, shares)).toBeLessThanOrEqual(Math.max(10, mixDeviation(base, shares)) + 1e-9);
+    expect(base.every((bl) => !bl.teilung?.noise)).toBe(true);
   });
 });

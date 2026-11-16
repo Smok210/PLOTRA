@@ -121,6 +121,8 @@ const DEFS: M[] = [
   des('UMW-L9', 'Lärm: Nachtpegel für Schlafräume', 'room', 'designInference', 'info', [], 'construction', ['UMW-L9', 'DIN 18005 Bbl. 1', 'VDI 2719']),
   des('UMW-L10', 'Lärm: Schallschutz-Grundriss (Schlafraum zur ruhigen Seite ab LPB IV)', 'unit', 'designInference', 'warning', [], 'construction', ['UMW-L10', 'DIN 4109-1']),
   des('UMW-L11', 'Lärm: Freisitz nicht an Fassaden über 65 dB(A) Lden', 'unit', 'designInference', 'warning', [], 'posthoc', ['UMW-L11', 'UMW-L3', 'B-10']),
+  // UMW-L12 (rules/environment.noise.ts TEILUNG_NOISE_RULE): wirkt in der Teilung der Engine; der Bericht prüft ihr Ergebnis je Wohnung
+  des('UMW-L12', 'Lärm: Schallschutz-Grundriss in der Teilung (Wohnung mit Schlafraum nicht nur an der lauten Seite)', 'unit', 'designInference', 'warning', [], 'posthoc', ['UMW-L12', 'DIN 4109-1', 'VDI 2719', 'DIN 18005 Bbl. 1']),
   // Besonnung aus der Sonnenrechnung (Dok. 49, Paket U2, rules/environment.sun.ts): nur mit GenInput.environment.facadeSun
   des('UMW-B5', 'Besonnung: Sonnenstunden je Fassade (Sonnenrechnung)', 'floor', 'designFact', 'info', [], 'posthoc', ['UMW-B5', 'DIN 5034-1', 'DIN EN 17037']),
   des('UMW-B6', 'Besonnung: Mindestbesonnung je Wohnung (1,5 h am 21.3., Familienwohnung: Wohnraum)', 'unit', 'designInference', 'warning', [], 'construction', ['UMW-B6', 'DIN EN 17037', 'DIN 5034-1']),

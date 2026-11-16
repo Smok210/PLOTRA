@@ -11,7 +11,8 @@
  * Bewertet werden beide Fassungen mit denselben Maßen wie die Teilung: Wohnungen, Wohnungsmix (Abweichung vom Ziel), Wohnfläche
  * (NUF der Teilung), Felder nur an der lauten Seite und geschätzte Schlafräume ohne Fenster zur ruhigen Seite. Die Alternative wird
  * nur dann automatisch gewählt, wenn sie den Baukörper nicht ändert (Tiefe schon im Laubengang-Band), die Lärmregel besser erfüllt,
- * den Wohnungsmix hält (±10 % bzw. nicht schlechter als die Spänner-Fassung) und mindestens 97 % der Wohnfläche erreicht; sonst bleibt
+ * den Wohnungsmix hält (±10 % bzw. nicht schlechter als die Spänner-Fassung), mindestens 97 % der Wohnfläche erreicht und nicht mehr
+ * Blöcke ohne planbaren Feldsatz hat als die Spänner-Fassung (NoiseVariantMetrics.atRisk); sonst bleibt
  * sie ein Vorschlag (ComputeResult.alternatives).
  */
 import { mixDeviation } from './building.js';
@@ -19,6 +20,7 @@ import { carryNoise, noiseSourceBlock } from './generate.js';
 import { blockNoisePlan, mergeSideNoise, type SideNoiseMap } from './noiseDivision.js';
 import { LG_W, isLaubengangId, targetShares } from './typologies.js';
 import type { Block, Building, DetailedDetailing, PolylineFootprint, RegenerateBuildingRequest } from './types.js';
+import type { Teilung } from './floorplan.js';
 import { dist, dot, norm, sub, type V } from './geometry.js';
 
 /** Kennzahlen einer Fassung für den Vergleich */
@@ -35,6 +37,11 @@ export interface NoiseVariantMetrics {
   loudBedrooms: number;
   /** Laubengang-Abschnitte mit der Galerie an der lauten Seite / alle Laubengang-Abschnitte */
   galleryAtLoud: [number, number];
+  /**
+   * Blöcke mit Wohnungen, deren Teilung samt Ersatzteilungen (Teilung.alt …) keinen Feldsatz ohne rote Ampel hat (Feld außerhalb der
+   * gemessenen Spannen, verletzte Eckregeln, Laubengang-Messung) oder keine Felder – Vorhersage „Block ohne Grundriss“ der Engine
+   */
+  atRisk: number;
 }
 
 export interface NoiseAlternative {
@@ -74,8 +81,14 @@ function metricsOf(b: Building): NoiseVariantMetrics {
   let loudBedrooms = 0;
   let gal = 0;
   let galLoud = 0;
+  let atRisk = 0;
   for (const bl of blocks) {
     const floors = bl.floorFunctionIds.filter((f) => f === 'apartments').length;
+    if (floors > 0) {
+      let ok = false;
+      for (let t: Teilung | undefined = bl.teilung; t && !ok; t = t.alt) ok = t.fields.length > 0 && t.fields.every((f) => !f.fit || f.fit.ok);
+      if (!ok) atRisk++;
+    }
     const t = bl.teilung?.fields.length ? bl.teilung : bl.teilung?.alt;
     units += (t?.fields.length ?? 0) * floors;
     const n = bl.teilung?.noise ?? bl.teilung?.alt?.noise;
@@ -89,7 +102,7 @@ function metricsOf(b: Building): NoiseVariantMetrics {
     }
   }
   const nia = (det.meshDatas ?? []).filter((m) => m.properties.type === 'apartment').reduce((s, m) => s + m.properties.netInternalArea, 0);
-  return { units, nia: Math.round(nia), mixDeviationPp: Math.round(mixDeviation(blocks, targetShares(b.targets?.targetUnitDistribution)) * 10) / 10, loudOnly, loudBedrooms, galleryAtLoud: [galLoud, gal] };
+  return { units, nia: Math.round(nia), mixDeviationPp: Math.round(mixDeviation(blocks, targetShares(b.targets?.targetUnitDistribution)) * 10) / 10, loudOnly, loudBedrooms, galleryAtLoud: [galLoud, gal], atRisk };
 }
 
 /**
@@ -101,7 +114,10 @@ export function chooseNoiseAlternative(mb: NoiseVariantMetrics, ma: NoiseVariant
   const better = ma.loudBedrooms < mb.loudBedrooms || (ma.loudBedrooms === mb.loudBedrooms && ma.loudOnly < mb.loudOnly);
   const mixOk = ma.mixDeviationPp <= Math.max(MIX_TOL, mb.mixDeviationPp) + 1e-9;
   const areaOk = ma.nia >= NIA_MIN * mb.nia;
-  const selected = reducedM < 1e-6 && better && mixOk && areaOk;
+  // Nutzervorgabe „kein Block ohne Plan“: nicht mehr Blöcke ohne planbaren Feldsatz als die Spänner-Fassung (Vorhersage der Engine; ob
+  // der Generator jeden Block plant, zeigt erst die Grundrissberechnung – dort greift die Rückfallkette der Teilung)
+  const planOk = ma.atRisk <= mb.atRisk;
+  const selected = reducedM < 1e-6 && better && mixOk && areaOk && planOk;
   const why = selected
     ? 'gewählt: erfüllt die Lärmregel besser und hält Mix und Fläche'
     : reducedM > 1e-6
@@ -110,7 +126,9 @@ export function chooseNoiseAlternative(mb: NoiseVariantMetrics, ma: NoiseVariant
         ? 'Vorschlag: die Laubengang-Fassung verbessert die Lärmregel nicht'
         : !mixOk
           ? 'Vorschlag: die Laubengang-Fassung verlässt den Wohnungsmix (±10 %)'
-          : 'Vorschlag: die Laubengang-Fassung hat weniger als 97 % der Wohnfläche';
+          : !areaOk
+            ? 'Vorschlag: die Laubengang-Fassung hat weniger als 97 % der Wohnfläche'
+            : `Vorschlag: in der Laubengang-Fassung haben ${ma.atRisk} Block/Blöcke keinen planbaren Feldsatz (Spänner: ${mb.atRisk})`;
   return { selected, adoptable: mixOk, why };
 }
 
@@ -225,7 +243,7 @@ export function laubengangNoiseAlternative(
   const mb = metricsOf(base);
   const ma = metricsOf(altB);
   const { selected, adoptable, why } = chooseNoiseAlternative(mb, ma, reduced);
-  const f = (m: NoiseVariantMetrics) => `${m.units} Wohnungen, ${m.nia} m² Wohnfläche, Mixabweichung ${m.mixDeviationPp.toFixed(1).replace('.', ',')} %-Punkte, ${m.loudOnly} Wohnung(en) je Geschoss nur an der lauten Seite, etwa ${m.loudBedrooms} Schlafräume je Geschoss ohne Fenster zur ruhigen Seite`;
+  const f = (m: NoiseVariantMetrics) => `${m.units} Wohnungen, ${m.nia} m² Wohnfläche, Mixabweichung ${m.mixDeviationPp.toFixed(1).replace('.', ',')} %-Punkte, ${m.loudOnly} Wohnung(en) je Geschoss nur an der lauten Seite, etwa ${m.loudBedrooms} Schlafräume je Geschoss ohne Fenster zur ruhigen Seite${m.atRisk ? `, ${m.atRisk} Block/Blöcke ohne planbaren Feldsatz (Vorhersage)` : ''}`;
   return {
     kind: 'laubengang',
     rule: 'UMW-L12',

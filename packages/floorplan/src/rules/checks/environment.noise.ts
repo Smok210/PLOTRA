@@ -5,7 +5,7 @@
  * U1. Die Werte sind orientierend und ersetzen kein Schallgutachten.
  */
 import type { FacadeEdge, Room, RuleInput } from '@/model';
-import { L10_QUIET_LA_DB, L10_TRIGGER_LA_DB, L11_FREISITZ_LDEN_DB, L9_VENT_LNIGHT_DB } from '../environment.noise';
+import { L10_QUIET_LA_DB, L10_TRIGGER_LA_DB, L11_FREISITZ_LDEN_DB, L12_LOUD_LA_DB, L12_LOUD_LNIGHT_DB, L12_QUIETER_DB, L9_VENT_LNIGHT_DB } from '../environment.noise';
 import { lpbOfDbA } from '../environment';
 import { freisitzFacade } from './environment';
 import type { CheckFn, RuleOutcome } from './types';
@@ -105,6 +105,44 @@ export const umwL11: CheckFn = (ri) => {
   return out;
 };
 
+/**
+ * UMW-L12 (Schallschutz-Grundriss in der Teilung): Wohnung mit Schlafraum, deren Fenster-Fassaden alle an der lauten Seite liegen
+ * (Lnight ≥ 50 dB(A), ohne Nachtwert La ≥ 66 dB(A)), obwohl das Geschoss eine ruhigere Fassade hat (≥ 10 dB leiser bzw. nicht laut) –
+ * das Ergebnis der Teilung am Grundriss. Nur mit Werten der Lärmkarte (wie UMW-L10); 1-Zi-Wohnungen ohne Schlafraum zählen nicht.
+ */
+const loudOf = (f: FacadeEdge): number | null => (typeof f.noiseNightDbA === 'number' ? f.noiseNightDbA : typeof f.noiseDbA === 'number' ? f.noiseDbA : null);
+const isLoud = (f: FacadeEdge): boolean =>
+  typeof f.noiseNightDbA === 'number' ? f.noiseNightDbA >= L12_LOUD_LNIGHT_DB : typeof f.noiseDbA === 'number' && f.noiseDbA >= L12_LOUD_LA_DB;
+export const umwL12: CheckFn = (ri) => {
+  const byId = facadeMap(ri);
+  const mapped = ri.plate.facades.filter((f) => !f.tags.includes('noWindows') && !f.tags.includes('gallery') && (typeof f.noiseNightDbA === 'number' || typeof f.noiseDenDbA === 'number'));
+  const loud = mapped.filter(isLoud);
+  if (!loud.length) return [];
+  const night = loud.every((f) => typeof f.noiseNightDbA === 'number');
+  const worst = Math.max(...loud.map((f) => loudOf(f) ?? 0));
+  const quieter = (f: FacadeEdge): boolean => {
+    if (!isLoud(f) && loudOf(f) !== null) return true;
+    const v = night ? f.noiseNightDbA : f.noiseDbA;
+    return typeof v === 'number' && v <= worst - L12_QUIETER_DB;
+  };
+  if (!mapped.some(quieter)) return [];
+  const what = night ? `Lnight ${db(worst)}` : `La ${db(worst)}`;
+  const out: RuleOutcome[] = [];
+  for (const u of sortedUnits(ri)) {
+    const rooms = sortedRooms(u);
+    if (!rooms.some((r) => SLEEPING.has(r.type))) continue;
+    const facades = rooms.flatMap((r) => windowFacades(r, byId));
+    if (!facades.length || !facades.some((f) => loudOf(f) !== null)) continue;
+    const q = facades.find(quieter);
+    out.push(
+      q
+        ? { status: 'pass', message_de: `${u.unitType.replace('Zi', ' Zi')}: Fassade an der ruhigeren Seite (${db(loudOf(q) ?? 0)})${ORIENT}.`, elementIds: [u.id], idSuffix: u.id }
+        : { status: 'fail', message_de: `${u.unitType.replace('Zi', ' Zi')} mit Schlafraum nur an der lauten Seite (${what}) – Teilung ohne Fassade zur ruhigeren Seite; Schallschutzfenster mit fensterunabhängiger Lüftung (VDI 2719)${ORIENT}.`, elementIds: [u.id], measured: Math.round(worst), required: night ? L12_LOUD_LNIGHT_DB : L12_LOUD_LA_DB, idSuffix: u.id },
+    );
+  }
+  return out;
+};
+
 const documented: CheckFn = () => [];
 
 export const NOISE_MAP_CHECKS: Readonly<Record<string, CheckFn>> = {
@@ -114,4 +152,5 @@ export const NOISE_MAP_CHECKS: Readonly<Record<string, CheckFn>> = {
   'UMW-L9': umwL9,
   'UMW-L10': umwL10,
   'UMW-L11': umwL11,
+  'UMW-L12': umwL12,
 };

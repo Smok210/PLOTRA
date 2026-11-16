@@ -120,8 +120,10 @@ const PACKAGE_VERSION = '0.1.0';
  * - Zweig Dielen (U5): Z3-3Zi-FLACH-e (Bad in eigener Spalte, Gang 1,625 m, bis 6,6 m Tiefe), Z2-3Zi-TIEF-a ab 12,0 m Tiefe;
  *   Schacht am Bad: ein Tageslichtbad umschließt einen in es verlegten Schacht, sonst einmal wiederholter Schachtplan.
  * 21 = Zusammenführung der Umwelt-Zweige (Lärm, Sonne, Gefahren, Dielen, App), 16.11.2026.
+ * 22 (Zweig teilung) = Regelbericht mit UMW-L12 (Wohnung mit Schlafraum nur an der lauten Seite, Ergebnis der Teilung nach Lärm);
+ *   Grundrisse unverändert, nur der Bericht der Pläne im Cache bekäme den Eintrag sonst nicht.
  */
-const DTO_REVISION = 21;
+const DTO_REVISION = 22;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

@@ -116,8 +116,12 @@ export interface NoiseTeilungResult {
 /**
  * Baukörper mit der Engine neu rechnen, damit die Teilung den Lärm kennt (gleiche Abschnitte, Typologien und Varianten). null, wenn
  * nichts zu tun ist, die Engine die Funktion nicht hat oder die Neuberechnung scheitert (dann bleibt die Teilung der App).
+ * `opts.alternative` false: ohne Laubengang-Alternative (Auftrag für einen einzelnen Block – seine Nummer gilt nur für die Abschnitte
+ * des übergebenen Gebäudes, und die Bewertung kostet eine zweite volle Neuberechnung: Leipziger 1 kalt 5,7–6,8 s statt 0,6–0,8 s).
+ * Die Neuberechnung läuft nur, solange die Teilung nicht zu den Lärmwerten passt (staleNoiseBlocks): die App übernimmt das Gebäude aus
+ * der Antwort, der nächste Auftrag findet die passende Teilung und rechnet nicht neu.
  */
-export async function noiseTeilung(engine: NoiseTeilungEngine, building: Rec, env: SiteEnvironment | null, userProjectDefaults?: Rec): Promise<NoiseTeilungResult | null> {
+export async function noiseTeilung(engine: NoiseTeilungEngine, building: Rec, env: SiteEnvironment | null, userProjectDefaults?: Rec, opts: { alternative?: boolean } = {}): Promise<NoiseTeilungResult | null> {
   if (!engine.regenerateBuilding) return null;
   const props = building['properties'] as { isLocked?: boolean } | undefined;
   if (props?.isLocked) return null;
@@ -135,8 +139,8 @@ export async function noiseTeilung(engine: NoiseTeilungEngine, building: Rec, en
       ...(userProjectDefaults ? { userProjectDefaults } : {}),
       options: targets?.targetUnitDistribution ? { targetUnitDistribution: targets.targetUnitDistribution } : {},
       environment: { blocks: serviceNoiseOf(env) },
-      // Laubengang-Alternative bei sehr hohem Lärm (gewählt oder als Vorschlag für die App)
-      noiseAlternative: true,
+      // Laubengang-Alternative bei sehr hohem Lärm (gewählt oder als Vorschlag für die App); nicht für Aufträge eines einzelnen Blocks
+      ...(opts.alternative === false ? {} : { noiseAlternative: true }),
     })) as typeof res;
   } catch (err) {
     console.warn('[api] noise teilung failed', err instanceof Error ? err.message : err);

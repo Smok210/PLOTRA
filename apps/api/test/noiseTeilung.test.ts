@@ -158,4 +158,22 @@ describe('Teilung nach Lärm vor den Grundrissen (UMW-L12)', () => {
     const fake2: NoiseTeilungEngine = { ...fake, regenerateBuilding: () => ({ success: true, plotraObjects: [newB], alternatives: [{ kind: 'laubengang', selected: true, sourceBlocks: [src[0]], building: newB }] }) };
     expect((await noiseTeilung(fake2, old, env))!.env).toBeNull();
   });
+
+  it('Auftrag für einen einzelnen Block: Neuberechnung ohne Laubengang-Alternative', async () => {
+    const seen: unknown[] = [];
+    const nb = { type: 'building', detailing: { type: 'detailed', blocks: [{}] } };
+    const fake: NoiseTeilungEngine = {
+      blockNoisePlan: (sn) => (sn ? { sig: JSON.stringify(sn) } : null),
+      mergeSideNoise: (a, b2) => a ?? b2,
+      regenerateBuilding: (req) => {
+        seen.push((req as { noiseAlternative?: boolean }).noiseAlternative);
+        return { success: true, plotraObjects: [nb] };
+      },
+    };
+    const old = { id: 'b2', detailing: { type: 'detailed', blocks: [{ teilung: { fields: [] } }] } };
+    const env = { revision: 1, sources: [], notes_de: [], blocks: [{ blockIndex: 0, sideNoise: { left: { levelNightDbA: 66 } } }] } as never;
+    await noiseTeilung(fake, old, env, undefined, { alternative: false });
+    await noiseTeilung(fake, old, env);
+    expect(seen).toEqual([undefined, true]);
+  });
 });

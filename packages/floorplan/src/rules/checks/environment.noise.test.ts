@@ -51,7 +51,7 @@ describe('UMW-L9 Nachtstufen und Schlafraumkosten', () => {
   });
 
   it('jede Lärmkarten-Regel hat eine Prüfung im Katalog', () => {
-    expect(NOISE_MAP_RULES.map((r) => r.id)).toEqual(['UMW-L6', 'UMW-L7', 'UMW-L8', 'UMW-L9', 'UMW-L10', 'UMW-L11']);
+    expect(NOISE_MAP_RULES.map((r) => r.id)).toEqual(['UMW-L6', 'UMW-L7', 'UMW-L8', 'UMW-L9', 'UMW-L10', 'UMW-L11', 'UMW-L12']);
     for (const r of NOISE_MAP_RULES) expect(CHECKS[r.id], r.id).toBeTypeOf('function');
   });
 });
@@ -161,5 +161,21 @@ describe('Bericht UMW-L9–L11', () => {
     }
     const quiet = run('UMW-L11', ri({ north: HOF, south: HOF }));
     expect(fails(quiet)).toEqual([]);
+  });
+  it('UMW-L12: Wohnung mit Schlafraum nur an der lauten Seite (Lnight ≥ 50, Hof ≥ 10 dB leiser) → Befund; mit Hoffenster bestanden', () => {
+    const r = ri({ north: LOUD, south: HOF });
+    const north = r.plate.facades.find((f) => f.sector === 'N')!.id;
+    const south = r.plate.facades.find((f) => f.sector === 'S')!.id;
+    const u0 = r.floor.units[0]!;
+    const only = (side: string) => ({ ...r, floor: { ...r.floor, units: r.floor.units.map((u) => (u !== u0 ? u : { ...u, rooms: u.rooms.map((x) => (x.facadeIds.length ? { ...x, facadeIds: [side] } : x)) })) } });
+    const bad = run('UMW-L12', only(north)).find((f) => f.elementIds[0] === u0.id)!;
+    expect(fails([bad]).length).toBe(1);
+    expect(bad.severity).toBe('warning');
+    expect(bad.message_de).toContain('nur an der lauten Seite (Lnight 67 dB(A))');
+    const good = run('UMW-L12', only(south)).find((f) => f.elementIds[0] === u0.id)!;
+    expect(fails([good]).length).toBe(0);
+    // ohne ruhigere Seite (beide laut, kaum Unterschied) und ohne Lärmkarte keine Einträge
+    expect(run('UMW-L12', ri({ north: LOUD, south: { la: 75, night: 62, den: 72 } }))).toEqual([]);
+    expect(run('UMW-L12', makeRuleInput('SN'))).toEqual([]);
   });
 });

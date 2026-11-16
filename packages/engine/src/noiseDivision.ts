@@ -13,8 +13,10 @@
  *  - meidet die Eckteilung Felder, deren Fassaden alle an der lauten Seite liegen (gestuft: keines → nur 1 Zi → möglichst wenige
  *    Wohnungen mit Schlafraum und Schlafräume ohne ruhigen Fensterplatz, cornerDivision.ts `noise`); Lage und Länge der ruhigen Fassade
  *    eines Eckmoduls beschreibt cornerQuietBound (cornerDivision.ts),
- *  - gleicht der Wohnungsmix die Typen aus, die die Ecken abgeben (gerade Abschnitte mit Lärmlage), sonst behalten Ecken die Typen der
- *    Teilung ohne Lärm (building.ts, Mix ±10 %),
+ *  - prüft im Eckmodul mit der lauten Seite außen auch den Kern als Puffer an der Außenfassade (in der Flucht der Innenecke bzw. in der
+ *    Außenecke, cornerDivision.ts `coreAt`) und wählt ihn, wenn er weniger Wohnungen mit Schlafraum nur an der lauten Seite ergibt,
+ *  - behalten Ecken die Wohnungstypen der Teilung ohne Lärm, wenn der Wohnungsmix sonst ±10 % verließe (building.ts keepNoiseTypes; ein
+ *    Ausgleich über die geraden Abschnitte ist geprüft und nicht eingebaut),
  *  - bewertet die Engine bei sehr hohem Lärm den Laubengang mit Galerie an der lauten Seite (laubengangNoiseAlternative, nur auf
  *    Anfrage: RegenerateBuildingRequest.noiseAlternative).
  * Teilung.noise.stage 'core' steht an geraden Abschnitten, deren Kern (Laubengang: Galerie) an der lauten Seite liegt.
@@ -171,6 +173,22 @@ export interface TeilungNoise {
    * Seite und Schlafräume ohne Fenster zur ruhigen Seite, die die Teilung mit freien Typen hätte (Befund)
    */
   mixKept?: { loudOnlyBedroomUnits: number; loudBedrooms: number };
+  /**
+   * Eckmodul mit der lauten Seite außen (Prüfung 16.11.2026): Wohnungen mit Schlafraum nur an der lauten Seite bei anderer Kernlage
+   * (cornerDivision.ts CornerGeom.coreAt: 'street' Kern an der Außenfassade in der Flucht der Innenecke, 'outer' Kern in der Außenecke) –
+   * null: keine regelkonforme Teilung mit dieser Kernlage. Eine Kernlage mit weniger solchen Wohnungen wird gewählt (`coreAt`).
+   */
+  coreAlt?: { street: number | null; outer: number | null };
+  /** gewählte Kernlage, wenn nicht die Innenecke (siehe coreAlt) */
+  coreAt?: 'street' | 'outer';
+  /**
+   * Eckmodul mit 4-Zi-Wohnung nur an der lauten Seite: false, wenn keine Teilung des Moduls (gleiche Wohnungszahl, jede geprüfte Kernlage)
+   * eine 4-Zi-Wohnung mit ruhiger Fassade hat – die 4-Zi-Formen, die der Generator plant (Rechteck mit genug Fensterplätzen oder das flache
+   * L EK-4Zi-L-a mit der Kerbe am Kern), erreichen die Hoffassade dann nicht
+   */
+  l4Quiet?: boolean;
+  /** Eckmodul: Wohnungen mit Schlafraum nur an der lauten Seite mit einer Wohnung mehr bzw. weniger (freie Typen; null: keine Teilung) */
+  unitsAlt?: { fewer: number | null; more: number | null };
   /** Befund für App und Grundrissbericht (nur, wenn Wohnungen oder Schlafräume an der lauten Seite bleiben) */
   befund_de?: string;
 }

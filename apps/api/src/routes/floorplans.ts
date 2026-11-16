@@ -101,7 +101,9 @@ export function floorplanRouter(ctx: Ctx): Router {
     let noise: NoiseTeilungResult | null = null;
     const engine = await loadEngine();
     if (engine) {
-      noise = await noiseTeilung(engine as NoiseTeilungEngine, body.building, env, body.userProjectDefaults);
+      // Auftrag für einen Block: ohne Laubengang-Alternative (andere Abschnitte gäben der Blocknummer eine andere Bedeutung; spart die
+      // zweite volle Neuberechnung vor dem Anlegen des Auftrags)
+      noise = await noiseTeilung(engine as NoiseTeilungEngine, body.building, env, body.userProjectDefaults, { alternative: body.blockIndex === undefined });
       if (noise) building = noise.building;
     }
     const job = await svc.create({
