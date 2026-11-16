@@ -140,6 +140,7 @@ const DEFS: M[] = [
   des('EV-DIELE-TUEREN', 'Diele nicht mit Türen überladen', 'room', 'designInference', 'warning', ['design.rooms'], 'posthoc', ['EV-DIELE-TUEREN', 'C-H1']),
   des('EV-DIELE-MAX', 'Diele (mit offenem Flur) höchstens 12 m²', 'unit', 'designInference', 'warning', ['design.rooms'], 'construction', ['EV-DIELE-MAX', 'C-S5']),
   des('EV-AUFENTHALT-STREIFEN', 'Kein Raumteil eines Aufenthaltsraums schmaler als 1,25 m', 'room', 'designInference', 'warning', ['design.rooms'], 'construction', ['EV-AUFENTHALT-STREIFEN', 'B2-MINWIDTH']),
+  des('EV-BAD-FASSADE', 'Bad/WC nicht zwischen Aufenthaltsräumen an der Fassade', 'room', 'designInference', 'warning', ['design.rooms'], 'posthoc', ['EV-BAD-FASSADE', 'C-S9']),
   // ---------- Plattenanalyse (S1, gen/floor) ----------
   des('N1', 'Rechtwinkel-Näherung des Umrisses', 'floor', 'designInference', 'warning', [], 'construction'),
   des('PLATTE-FORM', 'Plattenform', 'floor', 'designInference', 'info', [], 'construction', ['A-11']),

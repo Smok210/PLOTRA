@@ -6,16 +6,23 @@
  *    erprobt und verworfen (sie kosteten in der Eck-Matrix drei Pläne bei 96°) – vorerst nur Befund.
  *  - EV-TUER-MOEBEL: ein Türflügel schlägt über eine gestellte Möblierung im Raum, in den er aufgeht (Bett, Schrank,
  *    Küchenzeile, Essplatz, Sofa, Arbeitsplatz) – dieselbe Viertelkreis-Geometrie wie EV-TUER-AUFSCHLAG und die Zeichnung.
- *  - EV-DIELE-TUEREN: eine kleine Diele mit vielen Türen (ab 5 Türen und weniger als 1,2 m² je Tür) – die Aufschläge liegen
- *    dicht gedrängt, auch wenn sie sich nicht schneiden (Bild 1: Diele 5,0 m² mit fünf Türen).
+ *  - EV-DIELE-TUEREN: eine kleine Diele mit vielen Türen (ab 5 Türen einschließlich Wohnungs- und Schiebetür und weniger als
+ *    1,2 m² je Tür) – die Türen liegen dicht gedrängt, auch wenn sich die Aufschläge nicht schneiden (Bild 1: Diele 5,0 m² mit
+ *    fünf Türen; Prüfung 16.11.2026: die Schiebetür des Abstellraums zählte nicht, die Diele von 4,7 m² blieb ohne Befund).
  *  - EV-AUFENTHALT-STREIFEN: kein Teil eines Aufenthaltsraums schmaler als STREIFEN_MIN_MM (Bild 2: neben der Diele fester Breite
  *    blieb ein 0,45 m breiter, 5–9 m langer Streifen der Wohnküche bis zum Kern – unmöblierbar). Gemessen wird die Fläche, die
  *    kein Quadrat der Kantenlänge STREIFEN_MIN_MM innerhalb des Raums erreicht (thinPartArea): eine Nische, die sich mit ihrer
  *    Langseite zum Raum öffnet, zählt nicht; ein Schlauch, der nur mit seiner Schmalseite am Raum hängt, zählt ganz. Die
  *    Zonen-Suche des Generators (gen/unit/zones evaluate) verwirft solche Raumteile in den Stufen 0–2 und bestraft sie in Stufe 3.
  *  - EV-DIELE-MAX: Diele und Flur zusammen (im ausgelieferten Plan ein Raum) höchstens 12 m² netto (Nutzervorgabe „keine Dielen
- *    über 12 m²“; Vierspänner mit 4-Zi Z2-4Zi-MITTELZONE-a, Diele 14,6 m²). Der Generator verwirft solche Grundrisse, wo eine
- *    Alternative besteht (Entwurfsflag dieleMax, gen/unit/engine/design) – bleibt keine, steht der Befund hier.
+ *    über 12 m²“; Vierspänner mit 4-Zi Z2-4Zi-MITTELZONE-a, Diele 14,6 m²). Die Zonen-Suche bewertet Grundrisse darüber mit
+ *    Kosten (gen/unit/zones evaluate, Term dieleMax). Für Muster wurden am 16.11.2026 eine Auswahlregel (Muster darüber fallen
+ *    weg, sonst Zonen-Suche) und Ableitungskosten erprobt und verworfen: auf den Goldens stieg die Zahl der Dielen über 12 m²
+ *    im Geschoss (70 → 75/76 von 251 Wohnungen, die Geschossauswahl wich auf andere Felder aus), und die Kosten verzogen in
+ *    Leipziger 1 B5 die Eckwohnung beim Zurückdrehen. Bleibt eine Diele darüber, steht der Befund hier.
+ *  - EV-BAD-FASSADE: ein Bad oder WC mit mindestens 1,5 m Fassade zwischen zwei Aufenthaltsräumen an der Fassade (es nimmt einen
+ *    Fassadenplatz, den ein Aufenthaltsraum brauchen könnte; Bild 2, Leipziger 1: 14 Bäder an der Fassade). Nur Hinweis – ein
+ *    Tageslichtbad ist zulässig und oft gewollt.
  */
 import { swingSector, type SwingSector } from '@/geom';
 import type { DetailedUnit, Rect } from '@/model';
@@ -155,14 +162,14 @@ const evDieleTueren: CheckFn = (ri) => {
   for (const u of sortedUnits(ri)) {
     for (const r of u.rooms) {
       if (r.type !== 'DIELE') continue;
-      const n = u.doors.filter((d) => d.between.includes(r.id) && d.swing !== 'sliding').length;
+      const n = u.doors.filter((d) => d.between.includes(r.id)).length;
       const perDoor = n > 0 ? r.areaNet / n : Infinity;
       const fail = n >= DIELE_DOORS_MIN && perDoor < DIELE_M2_PER_DOOR;
       out.push({
         status: fail ? 'fail' : 'pass',
         message_de: fail
-          ? `Diele ${fm2(r.areaNet)} mit ${n} Drehflügeltüren (${fm2(perDoor)} je Tür < ${fm2(DIELE_M2_PER_DOOR)}): Aufschläge dicht gedrängt – Abstellraum als Schiebetür oder Nische, Diele größer.`
-          : `Diele ${fm2(r.areaNet)} mit ${n} Drehflügeltüren.`,
+          ? `Diele ${fm2(r.areaNet)} mit ${n} Türen (${fm2(perDoor)} je Tür < ${fm2(DIELE_M2_PER_DOOR)}): Türen dicht gedrängt – Abstellraum als Nische oder Einbauschrank, Diele größer.`
+          : `Diele ${fm2(r.areaNet)} mit ${n} Türen.`,
         elementIds: [u.id, r.id],
         measured: Number.isFinite(perDoor) ? Math.round(perDoor * 100) / 100 : 0,
         required: DIELE_M2_PER_DOOR,
@@ -215,10 +222,50 @@ const evDieleMax: CheckFn = (ri) => sortedUnits(ri).flatMap((u): RuleOutcome[] =
   }];
 });
 
+/** Bad/WC: ab dieser Fassadenlänge (mm) nimmt es einen Fassadenplatz (EV-BAD-FASSADE) */
+export const BAD_FASSADE_MIN_MM = 1500;
+const HABITABLE: ReadonlySet<string> = new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'SCHLAFEN', 'ZIMMER', 'KUECHE']);
+/** gemeinsame Kantenlänge zweier Rechteckvereinigungen (mm), Wandabstand bis 300 mm */
+function sharedEdge(a: readonly Rect[], b: readonly Rect[]): number {
+  let t = 0;
+  for (const p of a) for (const q of b) {
+    const ox = Math.min(p.x1, q.x1) - Math.max(p.x0, q.x0);
+    const oy = Math.min(p.y1, q.y1) - Math.max(p.y0, q.y0);
+    if (ox > 0 && (Math.abs(p.y1 - q.y0) <= 300 || Math.abs(q.y1 - p.y0) <= 300)) t += ox;
+    else if (oy > 0 && (Math.abs(p.x1 - q.x0) <= 300 || Math.abs(q.x1 - p.x0) <= 300)) t += oy;
+  }
+  return t;
+}
+
+const evBadFassade: CheckFn = (ri) => {
+  const out: RuleOutcome[] = [];
+  for (const u of sortedUnits(ri)) {
+    for (const r of u.rooms) {
+      if ((r.type !== 'BAD' && r.type !== 'WC') || r.facadeLength < BAD_FASSADE_MIN_MM) continue;
+      // Aufenthaltsräume an der Fassade, die mit dem Bad eine Wand teilen (≥ 0,5 m): zwei davon = das Bad liegt zwischen ihnen
+      const flank = u.rooms.filter((o) => HABITABLE.has(o.type) && o.facadeLength > 0 && sharedEdge(r.axisRects, o.axisRects) >= 500);
+      const fail = flank.length >= 2;
+      out.push({
+        status: fail ? 'fail' : 'pass',
+        message_de: fail
+          ? `${r.label_de} mit ${fm(r.facadeLength / 1000)} Fassade zwischen ${flank.map((o) => o.label_de).join(' und ')}: Fassadenplatz eines Aufenthaltsraums – Bad nach innen an die Diele legen, wenn der Aufenthaltsraum die Fassade braucht.`
+          : `${r.label_de} mit ${fm(r.facadeLength / 1000)} Fassade nicht zwischen zwei Aufenthaltsräumen.`,
+        elementIds: [u.id, r.id, ...(fail ? flank.map((o) => o.id) : [])],
+        measured: Math.round(r.facadeLength) / 1000,
+        required: 0,
+        unit: 'm',
+        idSuffix: r.id,
+      });
+    }
+  }
+  return out;
+};
+
 export const GRUNDRISS_CHECKS: Readonly<Record<string, CheckFn>> = {
   'EV-DIELE-MAX': evDieleMax,
   'EV-AUFENTHALT-STREIFEN': evAufenthaltStreifen,
   'EV-ABSTELL-NUTZBAR': evAbstellNutzbar,
   'EV-TUER-MOEBEL': evTuerMoebel,
   'EV-DIELE-TUEREN': evDieleTueren,
+  'EV-BAD-FASSADE': evBadFassade,
 };

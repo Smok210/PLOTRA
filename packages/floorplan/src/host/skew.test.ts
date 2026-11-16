@@ -52,7 +52,8 @@ describe('skewDTO – Gelenk bilinear, zweiter Schenkel starr um die Innenecke',
     const back = [{ x: -12, y: 3 }, { x: -8, y: 3 }, { x: -8, y: 4 }, { x: -12, y: 4 }, { x: -12, y: 3.5 }];
     // Bogen r = 0,12 m in 10°-Schritten (Sehnenhöhe je Doppelschritt 1,8 mm < 2,5 mm) im ersten Schenkel
     const arc = Array.from({ length: 19 }, (_, i) => ({ x: -12 + 0.12 * Math.cos((i * 10 * Math.PI) / 180), y: 5 + 0.12 * Math.sin((i * 10 * Math.PI) / 180) }));
-    dto.variants[0]!.drawing = [{ s: 'furniture', k: 'line', p: back }, { s: 'furniture', k: 'line', p: arc }];
+    // Stil 'window': Punkt für Punkt abgebildet (Türen, Aufschläge und Möbel gehen starr, siehe unten)
+    dto.variants[0]!.drawing = [{ s: 'window', k: 'line', p: back }, { s: 'window', k: 'line', p: arc }];
     const out = skewDTO(dto, shrink()) as typeof dto;
     const [l0, l1] = out.variants[0]!.drawing!;
     const near = (a: P, b: P) => Math.hypot(a.x - b.x, a.y - b.y) < 2e-3;

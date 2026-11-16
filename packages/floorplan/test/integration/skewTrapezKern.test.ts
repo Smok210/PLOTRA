@@ -5,6 +5,9 @@
  * wenn er nur an Räumen der anderen Lage lag: Dielenwand und Abstellraum knickten auf die Kernlage (Diele 77°/98°,
  * Abstellraum als Trapez), ebenso Diele, Bad und Abstellraum der 4-Zi auf der anderen Kernseite. Jetzt gilt die
  * Trapezkern-Regel (der Keil wird Kernwand) auch außerhalb des Gelenks für Punkte, die an keinem Ausgleichsraum liegen.
+ * Prüfung 16.11.2026: damit hält der kleinste Schnitt die Regeln, und in der 4-Zi auf der anderen Kernseite (EK-4Zi-L-a) nehmen
+ * WC und beide Zimmer den Knick auf (Entscheidung 14.11.2026: die Diele bleibt gerade). Türflügel, Aufschläge und Möbel sind
+ * starr abgebildet (Angel an der Laibung) – vorher wurden sie in diesen Ausgleichsräumen krumm bzw. zu Parallelogrammen.
  * Nutzerklarstellung mit Skizze: die Wohnungsgrenze zum Treppenhaus ist eine gerade, rechtwinklige Linie, der Keil gehört in
  * das Treppenhaus. Der Abstellraum derselben Wohnung (1,2 m²) bleibt ein Befund (EV-ABSTELL-NUTZBAR): Ableitungskosten für
  * Abstellräume unter 1,5 m² bzw. große Schlafräume kleiner Wohnungen kosteten in der Eck-Matrix drei Pläne bei 96°.
@@ -34,7 +37,7 @@ function skewedAngles(poly: readonly P[]): number[] {
 }
 
 describe('Leipziger 1 B0: Trapezkern auch außerhalb des Gelenks', () => {
-  it('Dielen, Bäder und Abstellräume bleiben rechtwinklig; die Schräge liegt in Aufenthaltsräumen und WC', () => {
+  it('Bild-1-Wohnung rechtwinklig, Bäder und Abstellräume rechtwinklig; Türflügel gerade, Aufschläge Kreisbögen an der Laibung', () => {
     resetDeriveMemo();
     expect(fx.skew?.length).toBe(1);
     const accept = skewAcceptor(fx.frame, fx.skew);
@@ -43,15 +46,34 @@ describe('Leipziger 1 B0: Trapezkern auch außerhalb des Gelenks', () => {
     const v = dto.variants[0]!;
     expect(v, 'B0 ohne Plan').toBeDefined();
     expect(v.conform).toBe(true);
+    const gen = res.variants[0]!.floor.units;
     const bad: string[] = [];
-    for (const u of v.units) for (const r of u.rooms) {
-      if (!/^(DIELE|FLUR|BAD|ABSTELL|HWR)$/.test(r.type)) continue;
-      const s = skewedAngles(r.polygon);
-      if (s.length) bad.push(`${u.unitType} ${r.type} ${r.areaM2.toFixed(1)} [${s.join(', ')}]`);
-    }
+    v.units.forEach((u, k) => {
+      const pid = gen[k]?.patternId ?? '';
+      for (const r of u.rooms) {
+        // Nebenräume überall, in der Wohnung aus Bild 1 jeder Raum außer dem Schlafen an der schiefen Fassade
+        const strict = /^(BAD|ABSTELL|HWR)$/.test(r.type) || (pid === 'Z2-2Zi-STREIFEN_TIEF-a' && r.type !== 'SCHLAFEN');
+        if (!strict) continue;
+        const s = skewedAngles(r.polygon);
+        if (s.length) bad.push(`${pid} ${r.type} ${r.areaM2.toFixed(1)} [${s.join(', ')}]`);
+      }
+    });
     expect(bad, bad.join(' | ')).toEqual([]);
+    // Zeichnung: jeder Türflügel behält seine Länge (≈ Türbreite), jeder Aufschlag ist ein Kreisbogen, dessen Mitte an einer Laibung liegt
+    const jambs = v.doors.flatMap((d) => [d.a, d.b]);
+    const near = (p: P) => Math.min(...jambs.map((q) => Math.hypot(q.x - p.x, q.y - p.y)));
+    const arcs = v.drawing.filter((d) => d.s === 'doorSwing' && d.p.length >= 3);
+    expect(arcs.length).toBeGreaterThan(10);
+    for (const d of arcs) {
+      const a = d.p[0]!, m = d.p[Math.floor(d.p.length / 2)]!, c = d.p[d.p.length - 1]!;
+      const D = 2 * (a.x * (m.y - c.y) + m.x * (c.y - a.y) + c.x * (a.y - m.y));
+      const ctr = { x: ((a.x ** 2 + a.y ** 2) * (m.y - c.y) + (m.x ** 2 + m.y ** 2) * (c.y - a.y) + (c.x ** 2 + c.y ** 2) * (a.y - m.y)) / D, y: ((a.x ** 2 + a.y ** 2) * (c.x - m.x) + (m.x ** 2 + m.y ** 2) * (a.x - c.x) + (c.x ** 2 + c.y ** 2) * (m.x - a.x)) / D };
+      const rs = d.p.map((q) => Math.hypot(q.x - ctr.x, q.y - ctr.y));
+      expect(Math.max(...rs) - Math.min(...rs), 'Aufschlag kein Kreisbogen').toBeLessThan(0.01);
+      expect(near(ctr), 'Angel nicht an einer Laibung (Wandachse bis Wandfläche)').toBeLessThan(0.2);
+    }
     // dieselbe 2-Zi (Bild 1) bleibt geplant
-    const streifen = res.variants[0]!.floor.units.find((u) => u.patternId === 'Z2-2Zi-STREIFEN_TIEF-a');
+    const streifen = gen.find((u) => u.patternId === 'Z2-2Zi-STREIFEN_TIEF-a');
     expect(streifen, 'Streifen-2-Zi fehlt').toBeDefined();
     const area = (t: string) => streifen!.rooms.filter((r) => r.type === t).reduce((a, r) => a + r.areaNet, 0);
     expect(area('ABSTELL')).toBeGreaterThanOrEqual(1.0);

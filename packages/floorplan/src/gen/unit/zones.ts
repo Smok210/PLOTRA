@@ -2776,6 +2776,22 @@ function zoneDeriveOver(ctx: SlotContext, cert: LibraryCertification, P: Profile
   };
   runTiers(tiers, !loggiaOnly);
   if (lo && !loggiaOnly && !bandFound) runTiers(tiers.filter((t) => t > usedTier), false);
+  // Nutzer 16.11.2026 (Bild 2, zum zweiten Mal gemeldet): ein Schlauch eines Aufenthaltsraums (EV-AUFENTHALT-STREIFEN, in Stufe 3
+  // nur Kosten) wird nicht ausgeliefert, solange ein Grundriss ohne ihn besteht, der nach Kosten nicht schlechter ist – vor allen
+  // übrigen Stufen der Auswahl (Bad am Schacht, Kappungen, Entwurfsflags), die sonst den Schlauch gegen den billigeren Grundriss
+  // mit Gang an der Kerbkante behielten (Blockrand 70, B1U3: 6,5 gegen 13,0). Ist jeder Grundriss ohne Schlauch teurer, bleibt
+  // die bisherige Auswahl (der Schlauch steht dann als Befund im Bericht – lieber ein Befund als ein fehlender Plan)
+  {
+    const isStrip = (c: (typeof all)[number]) => c.ev.terms['livingStrip'] !== undefined;
+    const free = all.filter((c) => !isStrip(c));
+    const strips = all.filter(isStrip);
+    // nur wenn ein Grundriss ohne Schlauch auch nach Kosten (der Schlauch kostet LIVING_STRIP_COST + seine Fläche) nicht
+    // schlechter ist; sonst bleibt die bisherige Auswahl (Leipziger 1 B2U1: die Grundrisse ohne den 1,13-m-Zimmerschlauch
+    // kosten 11 mehr und überschreiten im Detail die harte Höchstfläche des Zimmers – das Geschoss hätte keinen Plan)
+    if (free.length && strips.length && Math.min(...free.map((c) => c.ev.cost)) <= Math.min(...strips.map((c) => c.ev.cost))) {
+      for (let i = all.length - 1; i >= 0; i--) if (isStrip(all[i] as (typeof all)[number])) all.splice(i, 1);
+    }
+  }
   if (usedTier === 3 && all.some((c) => c.ev.wetTier)) {
     for (let i = all.length - 1; i >= 0; i--) if (!(all[i] as (typeof all)[number]).ev.wetTier) all.splice(i, 1);
     usedTier = 2;

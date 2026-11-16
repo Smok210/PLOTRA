@@ -779,6 +779,49 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     if (onOutline(p)) return baseMap(p);
     return mapAtCore(p, false) ?? baseMap(p);
   };
+  /** Türpunkte (Laibungen) der Variante, die gerade abgebildet wird – Drehpunkt für Türflügel und Aufschlag */
+  let doorPts: PtM[] = [];
+  const circumcenter = (a: PtM, b: PtM, c: PtM): PtM | null => {
+    const d = 2 * (a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y));
+    if (Math.abs(d) < 1e-9) return null;
+    const a2 = a.x * a.x + a.y * a.y;
+    const b2 = b.x * b.x + b.y * b.y;
+    const c2 = c.x * c.x + c.y * c.y;
+    return { x: (a2 * (b.y - c.y) + b2 * (c.y - a.y) + c2 * (a.y - b.y)) / d, y: (a2 * (c.x - b.x) + b2 * (a.x - c.x) + c2 * (b.x - a.x)) / d };
+  };
+  /**
+   * Zeichenelement starr verschoben und gedreht: Bezugspunkt bei Türflügel und Aufschlag die Angel (der Elementpunkt bzw. die
+   * Bogenmitte an einer Laibung), sonst die Mitte; Drehung die der Abbildung am Bezugspunkt (Mittel beider Achsrichtungen)
+   */
+  const rigidPts = (pts: readonly PtM[], door: boolean): PtM[] => {
+    let c = { x: pts.reduce((t, q) => t + q.x, 0) / pts.length, y: pts.reduce((t, q) => t + q.y, 0) / pts.length };
+    if (door && doorPts.length) {
+      const cands = [...pts];
+      if (pts.length >= 3) {
+        const cc = circumcenter(pts[0]!, pts[Math.floor(pts.length / 2)]!, pts[pts.length - 1]!);
+        if (cc) cands.push(cc);
+      }
+      let bd = 0.3;
+      for (const q of cands) for (const d of doorPts) {
+        const dd = Math.hypot(q.x - d.x, q.y - d.y);
+        if (dd < bd) {
+          bd = dd;
+          c = q;
+        }
+      }
+    }
+    const m = map(c);
+    const D = 0.3;
+    const mx = map({ x: c.x + D, y: c.y });
+    const my = map({ x: c.x, y: c.y + D });
+    const ax = Math.atan2(mx.y - m.y, mx.x - m.x);
+    const ay = Math.atan2(my.y - m.y, my.x - m.x) - Math.PI / 2;
+    // Mittel zweier Winkel (über den Einheitskreis, ohne Sprung bei ±π)
+    const th = Math.atan2(Math.sin(ax) + Math.sin(ay), Math.cos(ax) + Math.cos(ay));
+    const cs = Math.cos(th);
+    const sn = Math.sin(th);
+    return pts.map((q) => round({ x: m.x + (q.x - c.x) * cs - (q.y - c.y) * sn, y: m.y + (q.x - c.x) * sn + (q.y - c.y) * cs }));
+  };
   const isSegment = (x: unknown): x is { a: PtM; b: PtM; thicknessM: number; kind?: string } =>
     !!x && typeof x === 'object' && isPt((x as { a: unknown }).a) && isPt((x as { b: unknown }).b) && typeof (x as { thicknessM?: unknown }).thicknessM === 'number';
   const splitSegment = (w: { a: PtM; b: PtM; thicknessM: number; kind?: string }): unknown[] => {
@@ -801,6 +844,8 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     if (v && typeof v === 'object' && Array.isArray((v as { units?: unknown }).units) && Array.isArray((v as { cores?: unknown }).cores) && !RIGID_OFF && opts?.rigid !== false) {
       // eine Variante: starre Räume/Kerne im Gelenk bestimmen, Kernlagen danach setzen
       const prevObjs = jobjs;
+      const prevDoors = doorPts;
+      doorPts = ((v as { doors?: { a?: unknown; b?: unknown }[] }).doors ?? []).flatMap((d) => [d.a, d.b]).filter(isPt);
       jobjs = jointObjects(v as never);
       const saved = coreFrames.map((fr) => ({ ...fr }));
       if (jobjs) {
@@ -850,6 +895,7 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
       prevPairs.forEach((x) => trapezPairs.add(x));
       coreFrames.forEach((fr, i) => Object.assign(fr, saved[i]));
       jobjs = prevObjs;
+      doorPts = prevDoors;
       return out;
     }
     if (v && typeof v === 'object') {
@@ -872,6 +918,10 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
         const fr = frameOf(oc.polygon);
         if (fr) return { ...oc, polygon: oc.polygon.map((q) => rigid(q, fr)) };
       }
+      // Türflügel, Aufschlagbögen und Möbel (Prüfung 16.11.2026, Leipziger 1 B0U2): starr verschoben und gedreht – Punkt für Punkt
+      // abgebildet wurden die Bögen in einem Ausgleichsraum krumm und die Betten zu Parallelogrammen. Bezugspunkt ist die Mitte des
+      // Zeichenelements bzw. die Angel der Tür (rigidPts)
+      if ((o.s === 'door' || o.s === 'doorSwing' || o.s === 'furniture') && isPtList(o.p)) return { ...o, p: rigidPts(o.p, o.s !== 'furniture') };
       // Zeichnungslinie (k: 'line', auch Bögen als Polylinie): offen – Endpunkte bleiben, die Schlusskante zählt nicht
       if (o.k === 'line' && isPtList(o.p)) return { ...o, p: dropCollinear(densify(o.p, false).map(map), false) };
       // Türen/Fenster: Länge bleibt erhalten, Lage am Mittelpunkt

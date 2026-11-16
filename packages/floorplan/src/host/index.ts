@@ -122,8 +122,10 @@ const PACKAGE_VERSION = '0.1.0';
  * 21 = Zusammenführung der Umwelt-Zweige (Lärm, Sonne, Gefahren, Dielen, App), 16.11.2026.
  * 22 (Zweig grundriss) = Grundrissfehler aus den Nutzer-Screenshots 16.11.2026: Trapezkern auch außerhalb des Gelenks (Keil ins
  *    Treppenhaus, Wohnungsgrenze am Podest gerade; nur mit schmalem Keil in der eigenen Schenkellage), Zonen-Suche ohne Schläuche
- *    < 1,25 m in Aufenthaltsräumen (Stufe 0–2 hart, Stufe 3 Kosten), Zonen-Suche mit Kosten für Diele + Flur über 12 m², neue
- *    Berichtsregeln EV-AUFENTHALT-STREIFEN, EV-DIELE-MAX, EV-ABSTELL-NUTZBAR, EV-TUER-MOEBEL, EV-DIELE-TUEREN.
+ *    < 1,25 m in Aufenthaltsräumen (Stufe 0–2 hart, Stufe 3 Kosten; in Stufe 3 Vorrang vor der übrigen Auswahl, wenn nach Kosten
+ *    nicht schlechter), Zonen-Suche mit Kosten für Diele + Flur über 12 m², Türen/Aufschläge/Möbel beim Zurückdrehen starr,
+ *    neue Berichtsregeln EV-AUFENTHALT-STREIFEN, EV-DIELE-MAX, EV-ABSTELL-NUTZBAR, EV-TUER-MOEBEL, EV-DIELE-TUEREN (alle
+ *    Türen), EV-BAD-FASSADE.
  */
 const DTO_REVISION = 22;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
