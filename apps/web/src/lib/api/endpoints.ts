@@ -150,8 +150,10 @@ export const floorPlanApi = {
     streetNoise?: StreetNoise;
     /** Baukörper der übrigen Gebäude des Szenarios (Projekt-Koordinaten, Traufhöhe) für die Besonnung (UMW-B5) */
     scenarioPrisms?: { polygon: { x: number; y: number }[]; height: number }[];
+    /** Projekteinstellungen der Engine für die Teilung nach Lärm (Regel UMW-L12) */
+    userProjectDefaults?: unknown;
   }) =>
-    http.post<import('../workspace/floorPlanDto').FpJob>('/compute/floor-plans', body, { timeout: TIMEOUT.long }),
+    http.post<import('../workspace/floorPlanDto').FpJob & { building?: unknown }>('/compute/floor-plans', body, { timeout: TIMEOUT.long }),
   get: (jobId: string) => http.get<import('../workspace/floorPlanDto').FpJob>(`/compute/floor-plans/${jobId}`),
   cancel: (jobId: string) => http.del<import('../workspace/floorPlanDto').FpJob>(`/compute/floor-plans/${jobId}`),
   /** Grundrissbibliothek: Musterverzeichnis des Generators (nur Lesen) */

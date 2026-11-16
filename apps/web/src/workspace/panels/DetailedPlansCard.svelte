@@ -87,7 +87,11 @@
 
   function start(effort: 'fast' | 'normal') {
     if (!pro) return openUpgrade('feature_gate');
-    void detailedPlans.start(projectId, building, effort, ws ? scenarioPrismsBody(ws.objects, building.id) : []);
+    void detailedPlans.start(projectId, building, effort, ws ? scenarioPrismsBody(ws.objects, building.id) : [], {
+      // Regel UMW-L12: Teilung nach Lärm vom Server übernehmen (ohne eigenen Undo-Schritt, sie gehört zur Grundrissberechnung)
+      adopt: ws ? (nb) => ws.update(building.id, () => nb, { record: false }) : undefined,
+      userProjectDefaults: ws?.globalInputs
+    });
   }
 </script>
 

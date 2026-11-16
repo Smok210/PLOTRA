@@ -48,3 +48,7 @@ export type { ParkingLayout, ParkingProps, ParkingTypology } from './parking.js'
 export { sectionToTower, rectToBar } from './tower.js';
 export type { TowerOptions, TowerResult } from './tower.js';
 export { sharedCoreDepth, sharedGalleryDepth, sharedLandingDepth, stairRun, ECK_STICH } from './coreDepth.js';
+export { blockNoisePlan, mergeSideNoise, sleepNoiseLevel, NOISE_LOUD_NIGHT_DB, NOISE_LOUD_LA_DB, NOISE_VERY_HIGH_NIGHT_DB, NOISE_VERY_HIGH_LA_DB, NOISE_QUIETER_DB } from './noiseDivision.js';
+export type { SideNoiseValue, SideNoiseMap, BlockNoisePlan, TeilungNoise } from './noiseDivision.js';
+export { laubengangNoiseAlternative } from './noiseAlternative.js';
+export type { NoiseAlternative, NoiseVariantMetrics } from './noiseAlternative.js';

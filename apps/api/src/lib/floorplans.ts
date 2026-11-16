@@ -175,6 +175,8 @@ export interface FloorplanJob {
   charged: boolean;
   error?: string;
   progress: JobProgress | null;
+  /** Teilung nach Lärm (Regel UMW-L12), siehe JobRequest.noise */
+  noise?: JobNoise;
 }
 
 /**
@@ -207,6 +209,17 @@ export interface JobRequest {
    * Projekteinstellung der App); Lärmwerte je Fassade kommen mit dem Gebäude (Block.sideNoise, siehe blocksOfBuilding)
    */
   project: { state: 'SN' | 'BY'; mix?: Record<string, number>; effort?: 'fast' | 'normal'; windFromDeg?: number; streetNoise?: 'quiet' | 'moderate' | 'loud' | 'very_loud' };
+  /**
+   * Regel UMW-L12: der Server hat die Teilung dieser Blöcke mit den Lärmwerten neu abgeleitet (routes/floorplans.ts, environment/teilung.ts);
+   * `alternative`: bewertete Laubengang-Fassung bei sehr hohem Lärm (ohne ihr Gebäude)
+   */
+  noise?: JobNoise;
+}
+
+/** Teilung nach Lärm im Auftrag (Regel UMW-L12) */
+export interface JobNoise {
+  blocks: number[];
+  alternative?: { kind: string; selected: boolean; summary_de: string; base: unknown; alt: unknown; depthReducedM: number };
 }
 
 export interface FloorplanServiceDeps {
@@ -282,6 +295,7 @@ export class FloorplanService {
       cost: pending ? this.ctx.cfg.floorplanCost : 0,
       charged: false,
       progress: null,
+      ...(req.noise ? { noise: req.noise } : {}),
       ...(pending ? {} : { finishedAt: nowIso() }),
     };
     this.jobs.set(job.id, job);
@@ -324,6 +338,8 @@ export class FloorplanService {
       progress: job.progress,
       position: job.status === 'queued' ? this.queue.indexOf(job) + 1 : 0,
       error: job.error ?? null,
+      // Regel UMW-L12: Blöcke mit neu abgeleiteter Teilung und Laubengang-Alternative (Bericht)
+      noiseTeilung: job.noise ? { blocks: job.noise.blocks, alternative: job.noise.alternative ?? null } : null,
       blocks: job.blocks.map((b) => ({ blockIndex: b.blockIndex, status: b.status, reason: b.reason ?? null, split: b.split ?? false, plan: b.plan ?? null, preview: b.plan ? null : (b.preview ?? null) })),
     };
   }

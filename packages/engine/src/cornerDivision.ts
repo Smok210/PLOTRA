@@ -82,6 +82,10 @@ const LEG_HEIGHTS = [4.35];
  */
 const STRIP_HEIGHTS = [2, 2.25, 2.5];
 const ASC: UnitType[] = ['Studio', '1-bed', '2-bed', '3-bed'];
+/** Strafe je Feld nur an der lauten Seite (Regel UMW-L12, Stufe 'studio') in der Auswahl der Teilung */
+const NOISE_LOUD_PENALTY = 0.5;
+/** Strafe je Schlafraum ohne Fensterplatz an der ruhigen Seite (Regel UMW-L12) */
+const NOISE_BEDROOM_PENALTY = 0.25;
 
 export interface CornerGeom {
   xa: number;
@@ -126,6 +130,15 @@ export interface CornerGeom {
   variant?: string;
   /** 4-Zi-Eckmuster (EK-4Zi-L-a) erlaubt; ohne Angabe ja (rechtwinklige Ecke), bei spitzen schiefen Ecken nein */
   l4Ok?: boolean;
+  /**
+   * Schallschutz-Grundriss in der Teilung (Regel UMW-L12, noiseDivision.ts): `loud` ist die laute Seite des Rahmens ('y0' Außenseite
+   * der Drehung mit der äußeren Fassade des zweiten Arms, 'y1' Innenseite mit der inneren Fassade des zweiten Arms), `gableQuiet` sagt,
+   * ob die Giebel (Anfang / Ende) als ruhige Fassade zählen. Stufe 'strict': kein Feld nur an der lauten Seite; 'studio': nur 1-Zi-
+   * Felder (ohne eigenen Schlafraum) dürfen nur an der lauten Seite liegen; 'min': keine harte Bedingung, die Auswahl meidet
+   * Schlafräume ohne Fensterplatz an der ruhigen Seite (loudBedrooms). `keepTypes`: nur Teilungen mit genau diesen Wohnungstypen
+   * (sortiert, durch Komma getrennt – Wohnungsmix wie die Teilung ohne Lärm). Ohne Angabe: wie bisher (bitgleich).
+   */
+  noise?: { loud: 'y0' | 'y1'; gableQuiet: [boolean, boolean]; stage: 'strict' | 'studio' | 'min'; keepTypes?: string };
 }
 
 export interface CRect {
@@ -181,25 +194,61 @@ function facadeOf(g: CornerGeom, r: CRect): number {
 }
 
 type Seg = [number, number, number, number];
+/** Seite einer Fassadenstrecke: außen (y0 und Außenfassade des zweiten Arms), innen (Hof der Drehung), Giebel am Anfang / Ende */
+type SegSide = 'outer' | 'inner' | 'gable0' | 'gable1';
 
-/** Fassadenstrecken eines Rechtecks (wie facadeOf, aber als Strecken) */
-function facadeSegs(g: CornerGeom, r: CRect): Seg[] {
-  const out: Seg[] = [];
+/** Fassadenstrecken eines Rechtecks mit ihrer Seite (wie facadeOf, aber als Strecken) */
+function facadeSegsSided(g: CornerGeom, r: CRect): { sg: Seg; side: SegSide }[] {
+  const out: { sg: Seg; side: SegSide }[] = [];
   if (r.f === 0) {
-    if (Math.abs(r.y0 - g.y0) < EPS) out.push([r.x0, r.y0, r.x1, r.y0]);
-    if (Math.abs(r.y1 - g.y1) < EPS && r.x1 <= g.xs + EPS) out.push([r.x0, r.y1, r.x1, r.y1]);
-    if (g.startGable && Math.abs(r.x0 - g.xa) < EPS) out.push([r.x0, r.y0, r.x0, r.y1]);
-    if (Math.abs(r.x1 - g.xb) < EPS) out.push([r.x1, r.y0, r.x1, r.y1]);
+    if (Math.abs(r.y0 - g.y0) < EPS) out.push({ sg: [r.x0, r.y0, r.x1, r.y0], side: 'outer' });
+    if (Math.abs(r.y1 - g.y1) < EPS && r.x1 <= g.xs + EPS) out.push({ sg: [r.x0, r.y1, r.x1, r.y1], side: 'inner' });
+    if (g.startGable && Math.abs(r.x0 - g.xa) < EPS) out.push({ sg: [r.x0, r.y0, r.x0, r.y1], side: 'gable0' });
+    if (Math.abs(r.x1 - g.xb) < EPS) out.push({ sg: [r.x1, r.y0, r.x1, r.y1], side: 'outer' });
   } else {
-    out.push([r.x0, r.y0, r.x0, r.y1], [r.x1, r.y0, r.x1, r.y1]);
-    if (g.endGable && Math.abs(r.y1 - (g.y1 + g.arm1)) < EPS) out.push([r.x0, r.y1, r.x1, r.y1]);
+    out.push({ sg: [r.x0, r.y0, r.x0, r.y1], side: 'inner' }, { sg: [r.x1, r.y0, r.x1, r.y1], side: 'outer' });
+    if (g.endGable && Math.abs(r.y1 - (g.y1 + g.arm1)) < EPS) out.push({ sg: [r.x0, r.y1, r.x1, r.y1], side: 'gable1' });
   }
   return out;
 }
 
-/** Fensterplätze eines Felds: je zusammenhängendem Fassadenabschnitt floor((Länge − 0,25) / 2,9) */
-export function windowPlaces(g: CornerGeom, cells: CRect[]): number {
-  const segs = cells.flatMap((c) => facadeSegs(g, c));
+/** Fassadenstrecken eines Rechtecks (wie facadeOf, aber als Strecken) */
+function facadeSegs(g: CornerGeom, r: CRect): Seg[] {
+  return facadeSegsSided(g, r).map((x) => x.sg);
+}
+
+/** ruhige Seite einer Fassadenstrecke nach Regel UMW-L12 (ohne Lärmangabe: jede) */
+function quietSide(g: CornerGeom, side: SegSide): boolean {
+  const n = g.noise;
+  if (!n) return true;
+  if (side === 'outer') return n.loud !== 'y0';
+  if (side === 'inner') return n.loud !== 'y1';
+  return side === 'gable0' ? n.gableQuiet[0] : n.gableQuiet[1];
+}
+
+/**
+ * Hat das Feld eine Fassade an einer ruhigen Seite (Regel UMW-L12)? Seiten: im ersten Arm y0 und die Außenfassade des zweiten Arms
+ * (x = xb) außen, y1 (bis xs) innen; im zweiten Arm x = xb außen, x = xb − D innen; Giebel nach `gableQuiet`.
+ */
+export function quietFacade(g: CornerGeom, cells: readonly CRect[]): boolean {
+  return !g.noise || cells.some((c) => facadeSegsSided(g, c).some((x) => quietSide(g, x.side)));
+}
+
+/** Schlafräume je Typ (Aufenthaltsräume ohne den Wohnraum bzw. die Wohnküche): 1 Zi 0 … 4 Zi 3 */
+const BEDROOMS: Record<string, number> = { Studio: 0, '1-bed': 1, '2-bed': 2, '3-bed': 3 };
+
+/**
+ * Schlafräume eines Felds, die keinen Fensterplatz an einer ruhigen Fassade finden (Regel UMW-L12, Schätzung wie Regel D:
+ * Fensterplätze je zusammenhängendem ruhigen Fassadenabschnitt). 0 ohne Lärmangabe.
+ */
+export function loudBedrooms(g: CornerGeom, cells: readonly CRect[], type: UnitType): number {
+  if (!g.noise) return 0;
+  return Math.max(0, (BEDROOMS[type] ?? 0) - windowPlaces(g, cells as CRect[], (side) => quietSide(g, side)));
+}
+
+/** Fensterplätze eines Felds: je zusammenhängendem Fassadenabschnitt floor((Länge − 0,25) / 2,9); `keep` wählt die Seiten */
+export function windowPlaces(g: CornerGeom, cells: CRect[], keep?: (side: SegSide) => boolean): number {
+  const segs = cells.flatMap((c) => facadeSegsSided(g, c)).filter((x) => !keep || keep(x.side)).map((x) => x.sg);
   const parent = segs.map((_, i) => i);
   const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i] as number)));
   const touch = (a: Seg, b: Seg): boolean => {
@@ -277,6 +326,17 @@ export function l4FlatFits(g: CornerGeom, cells: CRect[]): boolean {
   const cover = cells.reduce((s, c) => s + rectArea(c), 0) / (w * h);
   return long >= L4_FLAT_LONG[0] - EPS && long <= L4_FLAT_LONG[1] + EPS && short >= L4_FLAT_SHORT[0] - EPS && short <= L4_FLAT_SHORT[1] + EPS && cover >= 0.78 && cover <= 0.9;
 }
+/** Liegt der Kern in der Kerbe des L-Felds (Hüllrechteck des Felds überdeckt den Kern um mehr als 0,5 m)? */
+function l4NotchAtCore(g: CornerGeom, rects: readonly CRect[]): boolean {
+  const f0 = rects.filter((r) => r.f === 0);
+  if (!f0.length) return false;
+  const x0 = Math.min(...f0.map((r) => r.x0));
+  const x1 = Math.max(...f0.map((r) => r.x1));
+  const y0 = Math.min(...f0.map((r) => r.y0));
+  const y1 = Math.max(...f0.map((r) => r.y1));
+  return Math.min(x1, g.cx1) - Math.max(x0, g.cx0) > 0.5 && Math.min(y1, g.y1) - Math.max(y0, g.coreY0) > 0.5;
+}
+
 // Maßfamilie, die der Generator nachweislich plant (Eck-Matrix 14.11.2026: 9,0 × 6,1–6,35 m + 5,75 × 5,65–5,9 m, Umriss ≈ 12 × 9 m);
 // andere L-Formen (12,5 × 7,65, 3,98 × 12 + 5,5 × 6,35 …) planten nicht
 const L4_FLAT_LONG: [number, number] = [11.7, 12.4];
@@ -422,13 +482,18 @@ function evaluateGroup(g: CornerGeom, cells: CRect[], mode: SearchMode): CornerF
   const lastResortL4 = false;
   const type = lastResortL4 ? ('3-bed' as UnitType) : typeForField(g, cells, area);
   if (!type) return null;
-  if ((unitTypeForArea(area) === '3-bed' || type === '3-bed') && rects.length > 1 && !l4FlatFits(g, cells)) return null; // kein 4-Zi-L-Feld ableitbar (Messung); gilt auch, wenn der Typ tiefenbewusst zurückgestuft würde (Messung 13.11.2026: L-Feld > 84 m² als 3 Zi, 4,45 m Streifen + Feld vor dem Kern, 88 m², 9,65 × 12,80 m, plant nicht); nur im freien Durchgang bleibt ein echtes 4-Zi-L-Feld erlaubt
+  if ((unitTypeForArea(area) === '3-bed' || type === '3-bed') && rects.length > 1 && !l4FlatFits(g, cells)) return null;
+  // Regel UMW-L12: ein 4-Zi-L-Feld nur mit der Kerbe am Kern (wie EK-4Zi-L-a); ein flaches L mit der Kerbe an einer Nachbarwohnung
+  // plant der Generator nicht (Leipziger 1, B0 16.11.2026: 9,03 × 12,30 m „kein Grundriss“)
+  if (g.noise && type === '3-bed' && rects.length > 1 && !l4NotchAtCore(g, rects)) return null; // kein 4-Zi-L-Feld ableitbar (Messung); gilt auch, wenn der Typ tiefenbewusst zurückgestuft würde (Messung 13.11.2026: L-Feld > 84 m² als 3 Zi, 4,45 m Streifen + Feld vor dem Kern, 88 m², 9,65 × 12,80 m, plant nicht); nur im freien Durchgang bleibt ein echtes 4-Zi-L-Feld erlaubt
   if (Math.max(...rects.map((r) => contactOf(g, r))) < g.door - EPS) return null;
   // Fassadenlänge: Summe über die Zellen (die Zerlegung teilt Fassadenkanten nicht)
   const facade = cells.reduce((s, c) => s + facadeOf(g, c), 0);
   const need = ASC.indexOf(type) >= 2 ? FACADE_MIN_LARGE : FACADE_MIN_SMALL;
   if (facade < need - EPS) return null;
   if (g.fieldOk && !g.fieldOk(rects)) return null;
+  // Regel UMW-L12: kein Feld nur an der lauten Seite (Stufe 'studio': außer 1-Zi-Feldern ohne eigenen Schlafraum)
+  if (g.noise && g.noise.stage !== 'min' && !quietFacade(g, cells) && (g.noise.stage === 'strict' || type !== 'Studio')) return null;
   groupCells.set(rects, cells);
   return { rects, area, type, facade };
 }
@@ -493,7 +558,7 @@ const cache = new Map<string, CornerField[] | null>();
  * Nennwerte `shares`. Zuerst mit dem gemessenen Bein der Arm-1-Wohnung (strict), sonst mit beliebigem Bein.
  */
 export function divideCorner(g: CornerGeom, shares: number[]): CornerField[] | null {
-  const gKey = [g.xa, g.xs, g.xb, g.cx0, g.cx1, g.y0, g.y1, g.fyi, g.coreY0, g.arm1, g.armD ?? -1, g.startGable, g.endGable, g.door, g.landD ?? -1, g.stich ?? 0, g.variant ?? '', g.l4Ok === false ? 'no4' : ''].map((v) => (typeof v === 'number' ? v.toFixed(3) : String(v))).join('|');
+  const gKey = [g.xa, g.xs, g.xb, g.cx0, g.cx1, g.y0, g.y1, g.fyi, g.coreY0, g.arm1, g.armD ?? -1, g.startGable, g.endGable, g.door, g.landD ?? -1, g.stich ?? 0, g.variant ?? '', g.l4Ok === false ? 'no4' : '', ...(g.noise ? [`n${g.noise.loud}${g.noise.gableQuiet.map(Number).join('')}${g.noise.stage}${g.noise.keepTypes ?? ''}`] : [])].map((v) => (typeof v === 'number' ? v.toFixed(3) : String(v))).join('|');
   const key = [gKey, ...(g.exclude ?? []).map((x) => `x${x}`), ...shares.map((v) => v.toFixed(3))].join('|');
   if (cache.has(key)) return cache.get(key)!;
   // schiefe Ecke (rektifizierter Rahmen, `variant` gesetzt): zuerst das Streifen-Bein – das gemessene L-Bein (4,35 m) plant der
@@ -549,12 +614,21 @@ function search(g: CornerGeom, shares: number[], mode: SearchMode, gKey?: string
   const sumShares = shares.reduce((a, b) => a + b, 0) || 1;
   const wantSorted = shares.map((s) => (totalArea * s) / sumShares).sort((a, b) => a - b);
   let best: { cost: number; fields: CornerField[] } | null = null;
-  for (const cuts of cutSets) for (const ym of ymOpts) {
+  // Regel UMW-L12: zusätzlich Schnitte im Stück vor dem Kern (xa … xs), damit dort durchgesteckte Felder entstehen, die ein Band an
+  // der lauten Seite bis an den Kern mitnehmen (L-Feld mit Fassade an der ruhigen Seite)
+  const leftOpts: (number | null)[] = [null];
+  if (g.noise) for (const v of [g.xa + MIN_PIECE, g.xs - MIN_PIECE, (g.xa + g.xs) / 2, g.xs - 4.5, g.xs - 5.5]) {
+    const c = r3(v);
+    if (c - g.xa >= MIN_PIECE - EPS && g.xs - c >= MIN_PIECE - EPS && !leftOpts.some((o) => o !== null && Math.abs(o - c) < 0.05)) leftOpts.push(c);
+  }
+  for (const xl of leftOpts) for (const cuts of cutSets) for (const ym of ymOpts) {
     const lowerB = [g.xs, ...cuts, g.xb];
     const cells: CRect[] = [];
     if (g.xs - g.xa > EPS) {
-      cells.push({ f: 0, x0: g.xa, x1: g.xs, y0: g.y0, y1: g.fyi });
-      cells.push({ f: 0, x0: g.xa, x1: g.xs, y0: g.fyi, y1: g.y1 });
+      for (const [a, b] of xl === null ? [[g.xa, g.xs]] : [[g.xa, xl], [xl, g.xs]]) {
+        cells.push({ f: 0, x0: a as number, x1: b as number, y0: g.y0, y1: g.fyi });
+        cells.push({ f: 0, x0: a as number, x1: b as number, y0: g.fyi, y1: g.y1 });
+      }
     }
     for (let i = 0; i + 1 < lowerB.length; i++) cells.push({ f: 0, x0: lowerB[i] as number, x1: lowerB[i + 1] as number, y0: g.y0, y1: g.fyi });
     const upperB = [g.cx1, ...cuts.filter((c) => c > g.cx1 + EPS), g.xb];
@@ -571,7 +645,7 @@ function search(g: CornerGeom, shares: number[], mode: SearchMode, gKey?: string
     cells.push(armT);
     const n = cells.length;
     if (n < N) continue;
-    const memoKey = gKey === undefined ? null : `${gKey}|${mode}|${cuts.join(',')}|${ym ?? 'n'}`;
+    const memoKey = gKey === undefined ? null : `${gKey}|${mode}|${cuts.join(',')}|${ym ?? 'n'}${xl === null ? '' : `|l${xl}`}`;
     let memo = memoKey === null ? undefined : groupCache.get(memoKey);
     if (!memo) {
       memo = new Map<number, CornerField | null>();
@@ -592,6 +666,7 @@ function search(g: CornerGeom, shares: number[], mode: SearchMode, gKey?: string
       if (remaining === 0) {
         if (chosen.length !== N) return;
         if (g.exclude?.length && g.exclude.includes(divisionSignature(chosen))) return;
+        if (g.noise?.keepTypes !== undefined && chosen.map((f) => f.type).sort().join(',') !== g.noise.keepTypes) return;
         let fieldsOk: CornerField[] = chosen;
         if (g.variant && g.y1 - g.y0 >= NET_CHECK_FROM_DEPTH - EPS) {
           const fit = fitProgram(g, chosen);
@@ -602,7 +677,9 @@ function search(g: CornerGeom, shares: number[], mode: SearchMode, gKey?: string
         const cost =
           areas.reduce((s, a, i) => s + ((a - (wantSorted[i] as number)) / (wantSorted[i] as number)) ** 2, 0) +
           0.03 * chosen.filter((f) => f.rects.length > 1).length +
-          L4_PENALTY * chosen.filter((f) => f.rects.length > 1 && f.type === '3-bed' && !l4FlatFits(g, f.rects)).length;
+          L4_PENALTY * chosen.filter((f) => f.rects.length > 1 && f.type === '3-bed' && !l4FlatFits(g, f.rects)).length +
+          // Regel UMW-L12: so wenige Felder nur an der lauten Seite und Schlafräume ohne ruhigen Fensterplatz wie möglich
+          (g.noise ? chosen.reduce((sum, f) => { const c = groupCells.get(f.rects) ?? f.rects; return sum + (quietFacade(g, c) ? 0 : NOISE_LOUD_PENALTY) + NOISE_BEDROOM_PENALTY * loudBedrooms(g, c, f.type); }, 0) : 0);
         if (!best || cost < best.cost - 1e-9) best = { cost, fields: fieldsOk.map((f) => ({ ...f })) };
         return;
       }

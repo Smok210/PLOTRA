@@ -1,0 +1,154 @@
+/**
+ * Schallschutz-Grundriss in der Teilung (Regel UMW-L12, Regelwerk Umweltfaktoren Dok. 49/50, Nutzer 16.11.2026: „Sollte der Lärm
+ * enorm sein, sollten Dinge wie Laubengangerschließung auf der Lärmseite mit kleinen Wohnungen zumindest in Betracht gezogen
+ * werden, die alle ihre Schlafräume zum Hof hin haben“).
+ *
+ * Die Teilung der Engine kennt die Lärmwerte je Blockseite (Block.sideNoise: eigene Korrektur der App; dazu die Werte des
+ * Umweltdienstes, die der Server beim Neuberechnen mitgibt). Liegt an einer Seite ein Nachtpegel, der Schlafen bei offenem
+ * Fenster ausschließt, und gibt es eine deutlich ruhigere Seite, dann
+ *  - liegt der Treppenkern gerader Spänner-Abschnitte an der lauten Seite (Puffer, die ruhige Seite bleibt für Schlafräume),
+ *  - meidet die Eckteilung Felder, deren Fassaden alle an der lauten Seite liegen (gestuft: keines → nur 1 Zi → möglichst wenige
+ *    Schlafräume ohne ruhigen Fensterplatz, cornerDivision.ts `noise`),
+ *  - schlägt die Engine bei sehr hohem Lärm den Laubengang mit Galerie an der lauten Seite vor (laubengangNoiseAlternative).
+ * Ohne Lärmwerte ändert sich nichts (bitgleiche Teilung).
+ *
+ * Alle Werte sind orientierend (Lärmkarten, Eigenabschirmung als Näherung) und ersetzen kein Schallgutachten.
+ */
+
+/** Lärmwert einer Blockseite (wie FacadeNoiseLevel des Grundrissgenerators und SideNoise des Umweltdienstes) */
+export interface SideNoiseValue {
+  /** maßgeblicher Außenlärmpegel La (DIN 4109-2) in dB(A) */
+  levelDbA?: number;
+  /** Lnight in dB(A) (Lärmkarte, mit Eigenabschirmung) */
+  levelNightDbA?: number;
+  /** Lden in dB(A) */
+  levelDenDbA?: number;
+  lpb?: 'I' | 'II' | 'III' | 'IV' | 'V' | 'VI' | 'VII';
+  class?: 'quiet' | 'moderate' | 'loud' | 'very_loud';
+  source_de?: string;
+  [k: string]: unknown;
+}
+
+export type NoiseSide = 'left' | 'right' | 'start' | 'end';
+export type SideNoiseMap = Partial<Record<NoiseSide, SideNoiseValue>>;
+
+/**
+ * Schwelle „laut“ für Schlafräume: Lnight ≥ 50 dB(A). DIN 18005 Beiblatt 1 nennt für allgemeine Wohngebiete nachts 45 dB(A)
+ * (Verkehr); ab 50 dB(A) nachts ist nach VDI 2719 Schlafen bei gekipptem Fenster nicht mehr möglich (Innenpegel > 30–35 dB(A)),
+ * und Bebauungspläne setzen dann die Grundrissorientierung fest (DIN 4109-1: Lärmpegelbereich IV ab La 66 dB(A)).
+ */
+export const NOISE_LOUD_NIGHT_DB = 50;
+/** dasselbe ohne Nachtwert: La ≥ 66 dB(A) = Lärmpegelbereich IV (DIN 4109-1:2018 Tabelle 7) */
+export const NOISE_LOUD_LA_DB = 66;
+/**
+ * Schwelle „sehr hoher Lärm“ (Laubengang an der Lärmseite als Alternative): Lnight ≥ 60 dB(A) – Auslösewert für vordringlichen
+ * Handlungsbedarf der Lärmaktionsplanung (LAI-Hinweise zur Lärmaktionsplanung, 2. Aktualisierung 2022: 70 dB(A) Lden / 60 dB(A)
+ * Lnight) – bzw. ohne Nachtwert La ≥ 76 dB(A) = Lärmpegelbereich VI (DIN 4109-1).
+ */
+export const NOISE_VERY_HIGH_NIGHT_DB = 60;
+export const NOISE_VERY_HIGH_LA_DB = 76;
+/** ruhigere Seite: mindestens 10 dB weniger (Pegelminderung, die die Grundrissorientierung in B-Plänen verlangt) oder Stufe ruhig/mäßig */
+export const NOISE_QUIETER_DB = 10;
+
+const LPB_LA: Record<string, number> = { I: 55, II: 60, III: 65, IV: 70, V: 75, VI: 80, VII: 85 };
+
+/** Nachtpegel einer Seite (dB(A)) oder null */
+function night(v: SideNoiseValue | undefined): number | null {
+  return v && typeof v.levelNightDbA === 'number' && Number.isFinite(v.levelNightDbA) ? v.levelNightDbA : null;
+}
+
+/** maßgeblicher Außenlärmpegel einer Seite (dB(A)): La, sonst Obergrenze des Lärmpegelbereichs; null ohne Angabe */
+function la(v: SideNoiseValue | undefined): number | null {
+  if (!v) return null;
+  if (typeof v.levelDbA === 'number' && Number.isFinite(v.levelDbA)) return v.levelDbA;
+  if (v.lpb && LPB_LA[v.lpb] !== undefined) return LPB_LA[v.lpb]!;
+  return null;
+}
+
+/** Stufe einer Seite für Schlafräume: 'very' sehr hoch, 'loud' laut, 'ok' nicht laut, null ohne verwertbare Angabe */
+export function sleepNoiseLevel(v: SideNoiseValue | undefined): 'very' | 'loud' | 'ok' | null {
+  if (!v) return null;
+  const n = night(v);
+  if (n !== null) return n >= NOISE_VERY_HIGH_NIGHT_DB - 1e-9 ? 'very' : n >= NOISE_LOUD_NIGHT_DB - 1e-9 ? 'loud' : 'ok';
+  const a = la(v);
+  if (a !== null) return a >= NOISE_VERY_HIGH_LA_DB - 1e-9 ? 'very' : a >= NOISE_LOUD_LA_DB - 1e-9 ? 'loud' : 'ok';
+  if (v.class === 'very_loud') return 'very';
+  if (v.class === 'loud') return 'loud';
+  if (v.class === 'quiet' || v.class === 'moderate') return 'ok';
+  return null;
+}
+
+/** Ist `q` gegenüber der lauten Seite `l` deutlich ruhiger (≥ 10 dB, gleiche Größe verglichen) bzw. ruhig/mäßig? */
+function quieter(l: SideNoiseValue, q: SideNoiseValue | undefined): boolean {
+  if (!q) return false;
+  const nl = night(l);
+  const nq = night(q);
+  if (nl !== null && nq !== null) return nq <= nl - NOISE_QUIETER_DB + 1e-9 || nq < NOISE_LOUD_NIGHT_DB - 1e-9;
+  const al = la(l);
+  const aq = la(q);
+  if (al !== null && aq !== null) return aq <= al - NOISE_QUIETER_DB + 1e-9 || aq < NOISE_LOUD_LA_DB - 1e-9;
+  return sleepNoiseLevel(q) === 'ok';
+}
+
+/**
+ * Lärmlage eines Blocks für die Teilung: laute Längsseite (links/rechts der Mittellinie), ob die andere Seite ruhiger ist, sehr hoher
+ * Lärm, ruhige Giebel. null, wenn die Regel nicht greift (keine laute Längsseite, beide laut ohne ruhigere oder keine Angaben).
+ */
+export interface BlockNoisePlan {
+  loud: 'left' | 'right';
+  veryHigh: boolean;
+  /** Giebel (Anfang, Ende) mit ruhiger Fassade (Angabe vorhanden und nicht laut) */
+  gableQuiet: [boolean, boolean];
+  /** Kennung der verwendeten Werte (Teilung.noise.sig) */
+  sig: string;
+}
+
+export function blockNoisePlan(sn: SideNoiseMap | undefined): BlockNoisePlan | null {
+  if (!sn) return null;
+  const L = sn.left;
+  const R = sn.right;
+  const lv = sleepNoiseLevel(L);
+  const rv = sleepNoiseLevel(R);
+  const loudL = lv === 'loud' || lv === 'very';
+  const loudR = rv === 'loud' || rv === 'very';
+  let loud: 'left' | 'right' | null = null;
+  if (loudL && !loudR && quieter(L!, R)) loud = 'left';
+  else if (loudR && !loudL && quieter(R!, L)) loud = 'right';
+  else if (loudL && loudR) {
+    // beide Seiten laut: die lautere gilt als Lärmseite, wenn die andere mindestens 10 dB leiser ist
+    const nl = night(L) ?? la(L);
+    const nr = night(R) ?? la(R);
+    if (nl !== null && nr !== null) loud = nl >= nr ? (quieter(L!, R) ? 'left' : null) : quieter(R!, L) ? 'right' : null;
+  }
+  if (!loud) return null;
+  const veryHigh = (loud === 'left' ? lv : rv) === 'very';
+  const gq = (v: SideNoiseValue | undefined): boolean => sleepNoiseLevel(v) === 'ok';
+  const pick = (v: SideNoiseValue | undefined) => (v ? [night(v), la(v), v.class ?? null] : null);
+  return { loud, veryHigh, gableQuiet: [gq(sn.start), gq(sn.end)], sig: JSON.stringify({ l: pick(L), r: pick(R), s: pick(sn.start), e: pick(sn.end) }) };
+}
+
+/** eigene Angaben (Block.sideNoise, Vorrang) über den Werten des Umweltdienstes, je Seite */
+export function mergeSideNoise(own: SideNoiseMap | undefined, service: SideNoiseMap | undefined): SideNoiseMap | undefined {
+  if (!own && !service) return undefined;
+  const out: SideNoiseMap = { ...(service ?? {}) };
+  for (const [k, v] of Object.entries(own ?? {})) if (v && typeof v === 'object') out[k as NoiseSide] = v;
+  return Object.keys(out).length ? out : undefined;
+}
+
+/**
+ * Ergebnis der Regel in der Teilung (Teilung.noise): Regel, laute Seite, Stufe der Eckteilung und Befund. `loudOnly` = Felder mit
+ * Fassaden nur an der lauten Seite, `loudBedrooms` = geschätzte Schlafräume ohne Fensterplatz an der ruhigen Seite.
+ */
+export interface TeilungNoise {
+  rule: 'UMW-L12';
+  loud: 'left' | 'right';
+  veryHigh: boolean;
+  /** Eckteilung: 'strict' keine Felder nur an der lauten Seite, 'studio' nur 1 Zi, 'min' möglichst wenige Schlafräume dort; gerader
+   *  Abschnitt: 'core' Kern an der lauten Seite; 'none' Regel nicht anwendbar (Teilung wie ohne Lärm) */
+  stage: 'strict' | 'studio' | 'min' | 'core' | 'none';
+  loudOnly: number;
+  loudBedrooms: number;
+  /** Kennung der verwendeten Lärmwerte (blockNoisePlan.sig) */
+  sig: string;
+  befund_de?: string;
+}

@@ -16,6 +16,8 @@ import { authOf, requireAuth } from '../lib/auth.js';
 import { getCredits, outOfCreditsMessage } from '../lib/credits.js';
 import { HttpError } from '../lib/errors.js';
 import { applyEnvironment, getSiteEnvironment, type SiteEnvironment } from '../lib/environment/index.js';
+import { noiseTeilung, type NoiseTeilungEngine, type NoiseTeilungResult } from '../lib/environment/teilung.js';
+import { loadEngine } from '../engine.js';
 import { floorplanLoadError, loadFloorplan } from '../lib/floorplans.js';
 import { requireProject } from '../lib/permissions.js';
 import { createLimiter } from '../lib/rateLimit.js';
@@ -55,6 +57,8 @@ export function floorplanRouter(ctx: Ctx): Router {
           .array(z.object({ polygon: z.array(z.object({ x: z.number().finite(), y: z.number().finite() })).min(3).max(400), height: z.number().min(0).max(1000) }))
           .max(500)
           .optional(),
+        /** Projekteinstellungen der Engine (Wandstärken, Kerne) für die Teilung nach Lärm (Regel UMW-L12), wie bei regenerate-building */
+        userProjectDefaults: z.record(z.string(), z.unknown()).optional(),
       }),
       req.body,
     );
@@ -91,16 +95,27 @@ export function floorplanRouter(ctx: Ctx): Router {
       getSiteEnvironment(ctx, access.project, body.building, undefined, body.scenarioPrisms ?? []).catch((): SiteEnvironment | null => null),
       new Promise<null>((resolve) => setTimeout(() => resolve(null), ENVIRONMENT_BUDGET_MS).unref()),
     ]);
+    // Regel UMW-L12: passt die Teilung nicht zu den jetzt bekannten Lärmwerten, rechnet die Engine den Baukörper mit ihnen neu (gleiche
+    // Abschnitte und Varianten); die Grundrisse entstehen aus dieser Teilung, und die App übernimmt das Gebäude aus der Antwort
+    let building = body.building;
+    let noise: NoiseTeilungResult | null = null;
+    const engine = await loadEngine();
+    if (engine) {
+      noise = await noiseTeilung(engine as NoiseTeilungEngine, body.building, env, body.userProjectDefaults);
+      if (noise) building = noise.building;
+    }
     const job = await svc.create({
       userId: user.id,
       projectId: body.projectId,
-      building: applyEnvironment(body.building, env),
-      userBuilding: body.building,
+      building: applyEnvironment(building, env),
+      userBuilding: building,
+      ...(noise ? { noise: { blocks: noise.blocks, ...(noise.alternative ? { alternative: noise.alternative } : {}) } } : {}),
       ...(body.blockIndex !== undefined ? { blockIndex: body.blockIndex } : {}),
       project: { state: body.state, ...(body.mix ? { mix: body.mix } : {}), effort: body.effort, ...(body.windFromDeg !== undefined ? { windFromDeg: body.windFromDeg } : {}), ...(body.streetNoise ? { streetNoise: body.streetNoise } : {}) },
     });
     if (!job.blocks.length) throw new HttpError(400, 'The building has no detailed blocks.');
-    res.status(202).json(svc.view(job));
+    // Gebäude mit der Teilung nach Lärm nur in dieser Antwort (die Abfragen des Stands bleiben klein)
+    res.status(202).json({ ...svc.view(job), ...(noise ? { building: noise.building } : {}) });
   });
 
   // Grundrissbibliothek: unsere Grundmuster mit Beschreibung, Anwendungsbereich und Beispielgrundriss (ohne Grammatik)

@@ -11,6 +11,8 @@ import { HttpError } from '../lib/errors.js';
 import { createLimiter, rateLimit } from '../lib/rateLimit.js';
 import { requireProject } from '../lib/permissions.js';
 import { objectIdSchema, parse } from '../lib/validate.js';
+import { cachedNoise } from '../lib/environment/index.js';
+import { serviceNoiseOf } from '../lib/environment/teilung.js';
 
 const P = PERMISSIONS;
 const obj = z.record(z.string(), z.unknown());
@@ -105,10 +107,14 @@ export function computeRouter(ctx: Ctx): Router {
         .passthrough(),
       req.body,
     );
-    projectAccess(req, body.projectId);
+    const access = projectAccess(req, body.projectId);
     const engine = await engineOrFail();
     const regen = fn(engine, 'regenerateBuilding');
-    await run(res, () => regen(body), normalizeComputeResult);
+    // Regel UMW-L12: Lärmwerte, die der Server für diese Fassaden schon kennt (keine neue Abfrage), gehen in die Teilung ein – sonst
+    // fiele die Teilung nach Lärm bei jeder Änderung am Baukörper auf die Teilung ohne Lärm zurück
+    const known = cachedNoise(ctx, access.project, body.building);
+    const environment = known ? { blocks: serviceNoiseOf({ blocks: known }) } : null;
+    await run(res, () => regen(environment?.blocks.length ? { ...body, environment } : body), normalizeComputeResult);
   });
 
   // one section of a detailed building → free-standing point tower (inner core); the rest of the

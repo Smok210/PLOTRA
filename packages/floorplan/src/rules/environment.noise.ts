@@ -100,3 +100,22 @@ export const L11_FREISITZ_LDEN_DB = 65;
 export const FREISITZ_L11_FACTOR = 0.1;
 /** UMW-L9: Lnight, ab dem der Bericht für einen Schlafraum schallgedämmte Lüftung nennt */
 export const L9_VENT_LNIGHT_DB = 45;
+
+/**
+ * UMW-L12 Schallschutz-Grundriss in der Teilung (Nutzer 16.11.2026, Rang nach UMW-L10). Die Regel wirkt in der Teilung der Engine
+ * (packages/engine/src/noiseDivision.ts, cornerDivision.ts `noise`, noiseAlternative.ts), bevor der Generator Räume legt; ihr Befund
+ * steht an der Teilung (Teilung.noise.befund_de). Sie steht deshalb nicht im Prüfkatalog (catalog.ts verlangt eine Prüfung je Regel
+ * im Generator) und nicht in ENVIRONMENT_RULES (Regel-IDs des Generators), sondern hier zur Dokumentation des Regelwerks.
+ */
+export const TEILUNG_NOISE_RULE = Object.freeze({
+  id: 'UMW-L12' as const,
+  thema: 'Lärm' as const,
+  title_de: 'Schallschutz-Grundriss in der Teilung',
+  regel_de:
+    'Liegt an einer Blockseite Lnight ≥ 50 dB(A) (ohne Nachtwert La ≥ 66 dB(A), Lärmpegelbereich IV) und ist die andere Seite mindestens 10 dB leiser bzw. nicht laut, teilt die Engine so, dass keine Wohnung mit Schlafräumen nur Fassaden an der lauten Seite hat: zuerst ohne solche Felder, dann nur 1-Zi-Felder dort, zuletzt mit möglichst wenigen Schlafräumen ohne Fenster zur ruhigen Seite (Befund). Eckmodule ändern ihre Wohnungstypen nur, solange der Wohnungsmix ±10 % hält; die Teilung ohne Lärm bleibt Ersatzteilung (kein Block ohne Plan). Bei sehr hohem Lärm (Lnight ≥ 60 dB(A) bzw. La ≥ 76 dB(A), Lärmpegelbereich VI) bewertet die Engine zusätzlich den Laubengang mit der Galerie an der lauten Seite (Wohn- und Schlafräume und Freisitze zum Hof, UMW-L11) und wählt ihn, wenn er den Baukörper nicht ändert, die Regel besser erfüllt, den Mix hält und mindestens 97 % der Wohnfläche erreicht; sonst ist er ein Vorschlag.',
+  begruendung_de:
+    'Ab 50 dB(A) nachts ist Schlafen bei gekipptem Fenster nicht mehr möglich (VDI 2719); Bebauungspläne setzen dann die Grundrissorientierung fest. Der Generator kann Schlafräume nur innerhalb eines Felds zur ruhigen Seite legen – ein Feld ohne ruhige Fassade muss schon in der Teilung vermieden werden. Ab 60 dB(A) nachts besteht nach der Lärmaktionsplanung vordringlicher Handlungsbedarf.',
+  quellen: ['DIN 4109-1:2018-01 (Lärmpegelbereiche, Tabelle 7)', 'VDI 2719 (Schalldämmung von Fenstern, Lüftung von Schlafräumen)', 'DIN 18005 Beiblatt 1:2023-07 (WA nachts 45 dB(A))', 'LAI-Hinweise zur Lärmaktionsplanung (70/60 dB(A) Lden/Lnight)', 'Bebauungsplan-Praxis „Grundrissorientierung“ (§ 9 Abs. 1 Nr. 24 BauGB)'],
+  wirkung_de: 'packages/engine: noiseDivision.ts (Schwellen, Lärmlage je Block), cornerDivision.ts (Eckteilung nach Lärm, Stufen strict/studio/min), building.ts (Mix-Prüfung, Ersatzteilung ohne Lärm), noiseAlternative.ts (Laubengang-Alternative); apps/api: Teilung nach Lärm vor den Grundrissen (environment/teilung.ts).',
+  pruefung: 'teilung' as const,
+});

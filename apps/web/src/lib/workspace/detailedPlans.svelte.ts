@@ -142,8 +142,18 @@ class DetailedPlans {
     if (e) e.choice = { ...e.choice, [blockIndex]: variant };
   }
 
-  /** `scenarioPrisms`: Baukörper der übrigen Gebäude des Szenarios (Besonnung des Grundrisses, UMW-B5) */
-  async start(projectId: string, b: BuildingObject, effort: 'fast' | 'normal' = 'normal', scenarioPrisms: { polygon: { x: number; y: number }[]; height: number }[] = []) {
+  /**
+   * `scenarioPrisms`: Baukörper der übrigen Gebäude des Szenarios (Besonnung des Grundrisses, UMW-B5). `opts.adopt`: übernimmt das
+   * Gebäude, wenn der Server die Teilung mit den Lärmwerten neu abgeleitet hat (Regel UMW-L12) – 3D, Kennzahlen und Grundrisse zeigen
+   * dann dieselbe Teilung; `opts.userProjectDefaults`: Projekteinstellungen der Engine für diese Neuberechnung.
+   */
+  async start(
+    projectId: string,
+    b: BuildingObject,
+    effort: 'fast' | 'normal' = 'normal',
+    scenarioPrisms: { polygon: { x: number; y: number }[]; height: number }[] = [],
+    opts: { adopt?: (nb: BuildingObject) => void; userProjectDefaults?: unknown } = {}
+  ) {
     this.wire();
     const signature = this.signatureOf(b);
     const mix = Object.fromEntries((b.targets?.targetUnitDistribution?.targetDistribution ?? []).filter((d) => d.percentage > 0).map((d) => [d.name, d.percentage]));
@@ -156,9 +166,17 @@ class DetailedPlans {
         effort,
         ...(Object.keys(mix).length ? { mix } : {}),
         ...environmentBody(this.streetNoise, this.windFromDeg),
-        ...(scenarioPrisms.length ? { scenarioPrisms } : {})
+        ...(scenarioPrisms.length ? { scenarioPrisms } : {}),
+        ...(opts.userProjectDefaults ? { userProjectDefaults: opts.userProjectDefaults } : {})
       });
-      this.entries[b.id] = { ...this.entries[b.id]!, job };
+      const { building: adopted, ...jobView } = job;
+      let sig = signature;
+      if (adopted && opts.adopt) {
+        const nb = { ...(adopted as BuildingObject), id: b.id };
+        opts.adopt(nb);
+        sig = this.signatureOf(nb);
+      }
+      this.entries[b.id] = { ...this.entries[b.id]!, job: jobView, signature: sig };
       this.poll(job.id);
     } catch (err) {
       const e = this.entries[b.id]!;
