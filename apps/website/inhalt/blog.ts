@@ -65,6 +65,8 @@ export const PFAD = {
   thema: (l: Sprache, c: ClusterId) => `/${l}/blog/thema/${CLUSTER[c][l].slug}/`,
   artikel: (l: Sprache, slug: string) => `/${l}/blog/${slug}/`,
   feed: (l: Sprache) => `/${l}/blog/feed.xml`,
+  /** Vorschaubild (OpenGraph, Twitter, JSON-LD) je Artikel, 1200 × 630 PNG */
+  ogArtikel: (l: Sprache, slug: string) => `/og/blog/${l}/${slug}.png`,
   glossar: (l: Sprache) => (l === 'de' ? '/de/glossar/' : '/en/glossary/'),
   begriff: (l: Sprache, slug: string) => `${l === 'de' ? '/de/glossar/' : '/en/glossary/'}${slug}/`,
 };
@@ -98,6 +100,9 @@ export type Artikel = {
   cta?: Aufruf;
   /** Ein Satz unter der Überschrift; fehlt er, steht dort die description. */
   lead?: string;
+  /** Titelbild (SVG/PNG unter /img/blog/), Karte und Artikelkopf */
+  image?: string;
+  imageAlt?: string;
   ueberschriften: Ueberschrift[];
   woerter: number;
 };
@@ -182,6 +187,8 @@ const liste = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
 
 /* ---------- Artikel ---------- */
 
+/* Zwischenspeicher nur im Build; in der Entwicklung erscheinen neue Dateien sofort. */
+const CACHE = process.env.NODE_ENV === 'production';
 let artikelCache: Artikel[] | null = null;
 
 /** Alle Artikel beider Sprachen, auch Entwürfe. Für Seiten: `artikel()` verwenden. */
@@ -216,12 +223,14 @@ export function alleArtikel(): Artikel[] {
         faq: Array.isArray(k.faq) ? (k.faq as Faq[]) : [],
         cta: k.cta as Aufruf | undefined,
         lead: k.lead ? String(k.lead) : undefined,
+        image: k.image ? String(k.image) : undefined,
+        imageAlt: k.imageAlt ? String(k.imageAlt) : undefined,
         ueberschriften: ueberschriftenAus(zeilen),
         woerter,
       });
     }
   }
-  artikelCache = ergebnis;
+  if (CACHE) artikelCache = ergebnis;
   return ergebnis;
 }
 
@@ -295,7 +304,7 @@ export function alleBegriffe(): Begriff[] {
       });
     }
   }
-  begriffCache = ergebnis;
+  if (CACHE) begriffCache = ergebnis;
   return ergebnis;
 }
 

@@ -27,7 +27,7 @@ export function Brotkrumen({ lang, pfad }: { lang: Sprache; pfad: Krume[] }) {
       <nav className="krumen beschriftung" aria-label={texte(lang).brotkrumen}>
         <ol>
           {pfad.map((k, i) => (
-            <li key={k.href}>
+            <li key={`${i}-${k.href}`}>
               {i < pfad.length - 1 ? <a href={k.href}>{k.name}</a> : <span aria-current="page">{k.name}</span>}
             </li>
           ))}
@@ -79,6 +79,7 @@ export function ArtikelKarte({ a, ueberschrift = 'h2' }: { a: Artikel; ueberschr
   const H = ueberschrift;
   return (
     <a className="karte artikelkarte" href={PFAD.artikel(a.lang, a.slug)}>
+      {a.image ? <img className="artikelkarte__bild" src={a.image} alt="" width={1200} height={675} loading="lazy" decoding="async" /> : null}
       <span className="markenreihe">
         <span className="marke marke--still">{CLUSTER[a.cluster][a.lang].name}</span>
         {a.pillar ? <span className="marke">{t.hauptseite}</span> : null}
@@ -212,7 +213,7 @@ export function Grafik({ alt, todo, bild, breite, hoehe, unterschrift }: { alt: 
   return (
     <figure className="grafik">
       {bild ? (
-        <img src={bild} alt={alt} width={breite} height={hoehe} loading="lazy" />
+        <img src={bild} alt={alt} width={breite} height={hoehe} loading="lazy" decoding="async" />
       ) : (
         <div className="grafik__platz" role="img" aria-label={alt}>
           <span className="kennung">TODO: Grafik</span>

@@ -16,18 +16,20 @@ type Angaben = {
   gegenstueck?: string;
   artikel?: { veroeffentlicht: string; aktualisiert: string; autor: string; schlagworte: string[] };
   noindex?: boolean;
+  /** eigenes Vorschaubild (Pfad, 1200 × 630) und Beschreibung */
+  bild?: { url: string; alt: string };
 };
 
 /**
  * Self-referencing Canonical. hreflang nur bei echtem Gegenstück; x-default zeigt dann auf die englische Fassung,
  * ohne Gegenstück auf die Seite selbst.
  */
-export function meta({ lang, pfad, titel, beschreibung, gegenstueck, artikel, noindex }: Angaben): Metadata {
+export function meta({ lang, pfad, titel, beschreibung, gegenstueck, artikel, noindex, bild: eigenes }: Angaben): Metadata {
   const sprachen: Record<string, string> = { [lang]: pfad };
   if (gegenstueck) sprachen[lang === 'de' ? 'en' : 'de'] = gegenstueck;
   sprachen['x-default'] = gegenstueck ? (lang === 'en' ? pfad : gegenstueck) : pfad;
 
-  const bild = { url: OG_BILD[lang], width: 1200, height: 630, alt: 'PLOTRA' };
+  const bild = { url: eigenes?.url ?? OG_BILD[lang], width: 1200, height: 630, alt: eigenes?.alt ?? 'PLOTRA' };
   return {
     title: titel,
     description: beschreibung,

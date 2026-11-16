@@ -188,8 +188,12 @@ for (const x of [...artikel, ...begriffe]) {
       const p = m[1].endsWith('/') || m[1].includes('.') ? m[1] : `${m[1]}/`;
       if (!bekanntePfade.has(p)) F(x.datei, `Zeile ${nr}: interner Link ${m[1]} zeigt auf keine bekannte Seite`);
     }
+    for (const m of z.matchAll(/bild="([^"]+)"/g)) if (!fs.existsSync(path.join(WURZEL, 'public', m[1]))) F(x.datei, `Zeile ${nr}: Bild ${m[1]} fehlt in public/`);
+    if (/<Grafik(?![^>]*bild=)[^>]*>/.test(z)) W(x.datei, `Zeile ${nr}: Grafik ohne Bild (Platzhalter)`);
     for (const m of z.matchAll(/<Todo>([\s\S]*?)<\/Todo>|TODO:\s*([^<}\n]*)/g)) todos.push({ datei: rel(x.datei), nr, text: (m[1] ?? m[2]).trim() });
   }
+  if (x.kopf.image && !fs.existsSync(path.join(WURZEL, 'public', String(x.kopf.image)))) F(x.datei, `Titelbild ${x.kopf.image} fehlt in public/`);
+  if (!x.kopf.image && x.kopf.title && !x.kopf.term && !x.kopf.draft) W(x.datei, 'kein Titelbild (image) im Frontmatter');
   if (x.kopf.relatedPosts) for (const k of x.kopf.relatedPosts) if (!ak.has(k)) fehlendeArtikel.push({ datei: rel(x.datei), nr: 'relatedPosts', key: k, text: '' });
 }
 

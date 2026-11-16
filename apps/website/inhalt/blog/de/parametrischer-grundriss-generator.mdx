@@ -1,0 +1,266 @@
+---
+title: "Parametrischer Grundriss-Generator: Funktionsweise, Grenzen und Einsatz in der Praxis"
+description: "Wie ein parametrischer Grundriss-Generator aus Regeln Wohnungsgrundrisse erzeugt, wo er in der Machbarkeit hilft und woran Sie ein gutes Werkzeug erkennen."
+translationKey: parametric-floor-plan-generator
+primaryKeyword: Grundriss Generator parametrisch
+secondaryKeywords: [Grundriss Generator, Grundrisse automatisch erstellen, Grundriss Software Architekten, Grundrissplanung Software, Grundrissplaner Mehrfamilienhaus, parametrische Grundrisse, generative Grundrissplanung, Grundrissoptimierung, Grundrissvarianten, Wohnungsgrundrisse]
+cluster: grundrisse
+funnel: TOFU
+publishedAt: 2026-11-16
+updatedAt: 2026-11-16
+author: plotra
+pillar: true
+draft: false
+legal: true
+relatedPosts: [ai-floor-plan-generator, massing-to-floor-plan, constraint-based-design]
+image: /img/blog/titel-grundriss-generator.svg
+imageAlt: "Ergebnis eines parametrischen Grundriss-Generators: Geschossplan eines Mehrfamilienhauses mit Wohnungen nach Zimmerzahl und zwei Treppenkernen"
+cta:
+  titel: "Grundrissvarianten für Ihr Grundstück erzeugen"
+  text: "Mit der Adresse beginnen, Baukörper setzen, in Wohnungen teilen und Geschosspläne erzeugen. Grundrisse sind ab dem Tarif Pro enthalten."
+  knopf: "Kostenlos testen"
+  ziel: app
+faq:
+  - frage: "Was ist ein parametrischer Grundriss-Generator?"
+    antwort: "Eine Software, die Grundrisse aus Parametern und Regeln erzeugt – Gebäudetiefe, Erschließungstyp, Wohnungsmix, Mindestmaße, Vorschriften –, statt jeden Plan von Hand zu zeichnen. Ändert sich ein Parameter, passen sich die Pläne an."
+  - frage: "Ist ein parametrischer Grundriss-Generator dasselbe wie ein KI-Grundriss-Generator?"
+    antwort: "Nein. Parametrische Generatoren folgen ausdrücklichen Regeln, ihre Ergebnisse lassen sich auf diese Regeln zurückführen. Viele KI-Generatoren erzeugen Bilder oder Layouts, die aus Beispielen gelernt sind, ohne dass Maße, Rettungswege oder Normen garantiert eingehalten werden."
+  - frage: "Ersetzt ein Grundriss-Generator die Entwurfsplanung?"
+    antwort: "Nein. Er beschleunigt den frühen, wiederkehrenden Teil – die Frage, ob ein Wohnungsmix in einen Baukörper passt. Die erzeugten Grundrisse sind schematisch und werden im Entwurf weiterentwickelt."
+  - frage: "Welche Vorschriften prüft ein Grundriss-Generator?"
+    antwort: "Nur die, die in ihm abgebildet sind. Bauordnungen unterscheiden sich je Land, Normen wie DIN 18040-2 kommen hinzu. Fragen Sie deshalb immer nach einer Liste der umgesetzten Regeln."
+---
+
+Ein **parametrischer Grundriss-Generator** erzeugt Wohnungsgrundrisse aus Parametern und Regeln, statt dass jeder Plan von Hand gezeichnet wird. Sie geben den Baukörper vor – Tiefe, Länge, Geschosse, Erschließung – und das Programm – Wohnungsmix, Größen, Anforderungen –, und der Generator ordnet Wohnungen, Treppenhäuser und Räume so an, dass die Regeln erfüllt sind. Ändert sich ein Parameter, ändern sich die Grundrisse mit.
+
+Der Nutzen liegt in der frühen Phase, vor allem im Geschosswohnungsbau und bei Mehrfamilienhäusern. Die Frage „Wie viele Wohnungen welchen Typs passen in diesen Baukörper?“ lässt sich damit in Minuten statt in Tagen beantworten. Dieser Leitfaden erklärt, wie solche Generatoren arbeiten, wo sie in Architekturbüro und Projektentwicklung helfen, wo ihre Grenzen liegen und woran Sie ein brauchbares Werkzeug erkennen.
+
+## Was ist ein parametrischer Grundriss-Generator?
+
+„Parametrisch“ heißt: Der Entwurf wird von Parametern gesteuert, die über Regeln verknüpft sind. Eine Wand steht nicht an einer festen Koordinate, sondern dort, wo die Regel „Wohnungsbreite 7,20 m ab Treppenhaus“ sie hinsetzt. Ändert sich die Regel oder die Eingabe, wandert alles Abhängige mit.
+
+Ein parametrischer Grundriss-Generator überträgt dieses Prinzip auf den Wohnungsbau. Typische Eingaben sind:
+
+- **Geometrie:** der Umriss des Baukörpers aus der Volumenstudie, Zahl der Geschosse, Geschosshöhe
+- **Erschließung:** der <Begriff id="erschliessungstyp">Erschließungstyp</Begriff>, etwa Zweispänner, Laubengang oder Mittelgang
+- **Programm:** der gewünschte <Begriff id="unit-mix">Wohnungsmix</Begriff> und Größenspannen je Wohnungstyp
+- **Regeln:** Mindestgrößen und -breiten von Räumen, Belichtung, Rettungswege, Barrierefreiheit, Achsraster
+
+Das Ergebnis sind Geschosspläne mit Wohnungen, Treppenhäusern und – je nach Werkzeug – Räumen, Wänden, Türen und Möblierung, dazu Kennzahlen: Zahl der Wohnungen, Mix, Wohnfläche, <Begriff id="net-to-gross">Netto-Brutto-Verhältnis</Begriff>.
+
+### Parametrisch, generativ, KI: drei Begriffe, oft verwechselt
+
+| Ansatz | Wie Grundrisse entstehen | Stärke | Schwäche |
+|---|---|---|---|
+| Parametrisch | ausdrückliche Regeln und Parameter | nachvollziehbar, konsistent, normgerecht prüfbar | nur so gut wie die Regeln |
+| Generatives Design | viele Varianten erzeugen und nach Zielen bewerten | erkundet einen großen Lösungsraum | braucht gute Bewertungskriterien |
+| KI-Bild- oder Layoutmodelle | Muster aus Beispielgrundrissen gelernt | schnell, sieht plausibel aus | keine Gewähr für Maße oder Vorschriften |
+
+Die meisten ernsthaften Werkzeuge verbinden die ersten beiden: Regeln legen fest, was gültig ist, eine generative Schleife sucht unter den gültigen Lösungen die besten. Warum Regeln für baubare Grundrisse wichtiger sind als Pixel, vertieft der Artikel <Artikel k="ai-floor-plan-generator">KI-Grundriss-Generator oder parametrische Grundrisse</Artikel>.
+
+## So arbeitet ein Grundriss-Generator
+
+Die meisten Generatoren arbeiten in Stufen. Jede Stufe schränkt die Möglichkeiten ein, bevor die nächste Details ergänzt. Alles auf einmal zu lösen – Räume, Türen, Treppenhäuser, Mix – wird schnell unbeherrschbar.
+
+<Grafik bild="/img/blog/grundriss-pipeline-de.svg" breite={1200} hoehe={380} alt="So arbeitet ein parametrischer Grundriss-Generator in fünf Stufen: Grundgerüst mit Treppenkernen, Teilung in Wohnungen, Raumzonierung, Wände und Türen, Auswertung mit Kennzahlen" unterschrift="Fünf Stufen vom Baukörper zum Geschossplan: Jede Stufe schränkt ein, bevor die nächste Details ergänzt." />
+
+### Stufe 1: Grundgerüst aus Treppenhäusern und Tragwerk
+
+Zuerst legt der Generator fest, wo die vertikale Erschließung liegt. Die Lage der Treppenhäuser hängt vom Erschließungstyp, von Rettungsweglängen und von der Gebäudelänge ab. Beim Zweispänner wiederholen sich die Treppenhäuser im Abstand von zwei Wohnungsbreiten; beim Laubengang versorgen wenige Treppenhäuser einen langen Gang. Ein vorgegebenes Achsraster wird hier ebenfalls gesetzt.
+
+### Stufe 2: Teilung in Wohnungen
+
+Danach wird jedes Geschoss in Wohnungen geteilt. Hier kommt der Wohnungsmix ins Spiel. Der Generator probiert Kombinationen von Wohnungstypen entlang der Fassade und bewertet sie nach Zielmix, Mindestbreiten und verfügbarer Tiefe. Ein 13 m tiefer Baukörper erlaubt andere Wohnungen als ein 10 m tiefer; eine Gebäudeecke erlaubt Typen, die im geraden Riegel nicht gehen.
+
+### Stufe 3: Raumaufteilung
+
+Innerhalb jeder Wohnung werden die Räume angeordnet: Wohnräume an der Fassade, Bad und Abstellraum zum Treppenhaus hin, Schlafräume dort, wo Licht und Ruhe passen. Gute Generatoren arbeiten mit Raumvorlagen je Wohnungstyp und passen sie an die tatsächliche Breite und Tiefe an, statt Grundrisse frei zu erfinden.
+
+### Stufe 4: Wände, Türen, Möblierung
+
+Wände bekommen Dicken, Türen Lage und Aufschlagrichtung, die Möblierung prüft, ob Räume nutzbar sind. Ein Schlafzimmer, in das kein Bett passt, ist kein Schlafzimmer. Erst diese Stufe macht aus einem Zonierungsschema etwas, das ein Architekt als Grundriss erkennt.
+
+### Stufe 5: Auswertung
+
+Zum Schluss misst der Generator, was er erzeugt hat: Wohnungen nach Zimmerzahl, Wohnfläche, Netto-Brutto-Verhältnis, Einhaltung der Regeln. Wurden mehrere Varianten erzeugt, werden sie gereiht. Entscheidend ist: Die Kennzahlen stammen aus dem tatsächlichen Grundriss, nicht aus einem Pauschalfaktor auf die <Begriff id="bgf">BGF</Begriff>.
+
+## Parameter und Regeln, auf die es ankommt
+
+Wie gut ein Generator ist, hängt davon ab, welche Regeln er tatsächlich versteht. Eine nützliche Gliederung:
+
+| Bereich | Beispiele | Warum es zählt |
+|---|---|---|
+| Geometrie | Gebäudetiefe, Wohnungsbreite, Achsraster, Ecken | entscheidet, welche Wohnungstypen überhaupt passen |
+| Erschließung | Treppenhaustyp, Rettungsweglängen, Flurbreiten | entscheidet, wie viel Fläche an Verkehr verloren geht |
+| Programm | Wohnungsmix, Größenspannen, Anteil barrierefreier Wohnungen | entscheidet, ob das Produkt zum Markt passt |
+| Vorschriften | Mindestmaße, Belichtung, Rettungswege, Barrierefreiheit | entscheidet, ob der Grundriss genehmigungsfähig ist |
+| Effizienz | Netto-Brutto-Verhältnis, Fassadenlänge je Wohnung | entscheidet, ob sich das Projekt rechnet |
+
+<Grafik bild="/img/blog/erschliessungstypen-de.svg" breite={1200} hoehe={350} alt="Erschließungstypen für Wohnungsgrundrisse: Zweispänner, Dreispänner, Laubengang und Mittelgang im Schema" unterschrift="Der Erschließungstyp ist einer der ersten Parameter: Er bestimmt Gebäudetiefe, Effizienz und Belichtung." />
+
+Bei den Vorschriften unterscheiden sich Generatoren am stärksten. Ein Werkzeug, das für den amerikanischen Markt gebaut wurde, kennt weder die Abstandsflächen der Landesbauordnungen noch DIN 18040-2. Umgekehrt gilt das Gleiche. Und selbst innerhalb Deutschlands reicht es nicht, eine Bauordnung abzubilden: Mindestmaße, Dachanrechnung und Sonderregeln unterscheiden sich zwischen den 16 Ländern.
+
+### Was das deutsche Baurecht von einem Generator verlangt
+
+Für Grundrisse in Deutschland wirken mehrere Regelebenen zusammen:
+
+- **Bauplanungsrecht:** <Begriff id="grz">GRZ</Begriff> und <Begriff id="gfz">GFZ</Begriff> begrenzen die Dichte. Der Generator wendet sie nicht direkt an, aber der Baukörper, den er erhält, muss sie einhalten.
+- **Landesbauordnung:** <Begriff id="abstandsflaeche">Abstandsflächen</Begriff>, Brandschutz nach <Begriff id="gebaeudeklasse">Gebäudeklasse</Begriff> und Rettungswege. Ob der zweite Rettungsweg über Leitern der Feuerwehr gesichert werden kann oder ein zweites Treppenhaus nötig ist, verändert die Erschließung und damit den ganzen Geschossplan. Details zu Gebäudeklassen und Rettungswegen stehen im Artikel <Artikel k="gebaeudeklassen-mbo">Gebäudeklassen und Rettungswege nach MBO</Artikel>.
+<Grafik bild="/img/blog/gebaeudeklassen-de.svg" breite={1200} hoehe={560} alt="Gebäudeklassen nach MBO in der Höhe: bis 7 m, bis 13 m, darüber und Hochhaus ab 22 m, gemessen am Fußboden des obersten Aufenthaltsgeschosses" unterschrift="Die Gebäudeklasse folgt aus der Fußbodenhöhe des obersten Aufenthaltsgeschosses und bestimmt das Rettungswegkonzept." />
+
+- **Barrierefreiheit:** Nach § 50 Abs. 1 MBO müssen in Gebäuden mit mehr als zwei Wohnungen die Wohnungen eines Geschosses barrierefrei erreichbar sein; Aufenthaltsräume, Toilette, Bad und Küche müssen barrierefrei nutzbar sein. Mehrere Länder gehen weiter: Nordrhein-Westfalen verlangt in den Gebäudeklassen 3 bis 5 alle Wohnungen barrierefrei, Bayern und Hamburg bei vorhandenem Aufzug ein Drittel, Berlin die Hälfte. Die technischen Anforderungen kommen aus DIN 18040-2. Was ein Generator dafür prüfen muss, beschreibt <Artikel k="din-18040-2-grundriss">Barrierefreie Grundrisse nach DIN 18040-2</Artikel>.
+- **Flächenberechnung:** Für Miete und Verkauf zählt meist die Wohnfläche nach Wohnflächenverordnung, für Kostenvergleiche die <Begriff id="nuf">Nutzungsfläche</Begriff> nach DIN 277. Ein Generator sollte angeben, welche er ausweist; siehe <Artikel k="wohnflaeche-bgf">BGF, NUF, Wohnfläche: DIN 277 vs. WoFlV</Artikel>.
+- **Örtliche Satzungen:** Stellplätze, Fahrradräume und Gestaltungsvorgaben kommen aus der Gemeinde und unterscheiden sich stark; siehe <Artikel k="stellplatzsatzung">Stellplatzsatzung, Fahrradräume, Technik</Artikel>.
+
+Wie sich solche Vorschriften in prüfbare Regeln übersetzen lassen, beschreibt der Artikel <Artikel k="constraint-based-design">Regelbasierte Grundrissplanung erklärt</Artikel>.
+
+## Rechenbeispiel: ein Baukörper, zwei Wohnungsmixe
+
+Was ein parametrischer Grundriss-Generator verändert, zeigt ein einfacher Riegel. Alle Werte sind **Annahmen für das Beispiel**, keine Richtwerte.
+
+| Eingabe | Wert |
+|---|---:|
+| Baukörper | 60 m × 13 m |
+| Vollgeschosse | IV |
+| BGF je Geschoss | 780 m² |
+| BGF gesamt (oberirdisch) | 3.120 m² |
+| angenommenes Netto-Brutto-Verhältnis | 0,75 |
+| Wohnfläche je Geschoss | 585 m² |
+
+Dazu zwei Zielmixe mit angenommenen mittleren Größen je Wohnungstyp:
+
+| Wohnungstyp | Größe (Annahme) | Mix A | Mix B |
+|---|---:|---:|---:|
+| 1 Zimmer | 35 m² | 20 % | 10 % |
+| 2 Zimmer | 50 m² | 40 % | 30 % |
+| 3 Zimmer | 70 m² | 30 % | 40 % |
+| 4 Zimmer | 90 m² | 10 % | 20 % |
+| **mittlere Größe** | | **57 m²** | **64,5 m²** |
+
+<Kasten titel="Überschlag mit Pauschalwerten">
+
+- Mix A: 585 m² ÷ 57 m² ≈ **10 Wohnungen je Geschoss**, 40 insgesamt
+- Mix B: 585 m² ÷ 64,5 m² ≈ **9 Wohnungen je Geschoss**, 36 insgesamt
+
+</Kasten>
+
+Dieser Überschlag unterstellt, dass das Netto-Brutto-Verhältnis bei beiden Mixen gleich bleibt. Das stimmt nicht. Kleine Wohnungen brauchen je Quadratmeter mehr Wände, Bäder und Eingänge; große Wohnungen brauchen Fassadenlänge, und davon hat ein 60 m langer Riegel nur begrenzt. Ob zehn Wohnungen je Geschoss wirklich passen, hängt von den Wohnungsbreiten, der Lage der Treppenhäuser und davon ab, ob die 4-Zimmer-Wohnungen über Eck oder durchgesteckt liegen können.
+
+Genau das beantwortet der Generator. Er legt beide Mixe auf den tatsächlichen Geschossplan und zeigt, was passt: Vielleicht erreicht Mix A seine Zahl, aber die 1-Zimmer-Wohnungen liegen alle nach Norden. Vielleicht verliert Mix B eine 4-Zimmer-Wohnung, weil die Ecke sie nicht aufnehmen kann. Aus der Annahme wird ein Ergebnis.
+
+<Grafik bild="/img/blog/wohnungsmix-de.svg" breite={1200} hoehe={620} alt="Grundrisse automatisch erstellen am Beispiel: derselbe Riegel 60 mal 13 Meter mit Wohnungsmix A (10 Wohnungen) und Wohnungsmix B (9 Wohnungen), Wohnungen nach Zimmerzahl" unterschrift="Derselbe Baukörper, zwei Wohnungsmixe: Was passt, ergibt sich aus dem Grundriss, nicht aus einem Pauschalwert (schematisch)." />
+
+Wie man Mix, Wohnungszahl und Qualität gegeneinander abwägt, beschreibt <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel>. Wie man Effizienz sauber misst: <Artikel k="floor-plan-efficiency">Flächeneffizienz im Grundriss</Artikel>.
+
+## Was ein Grundriss-Generator von Ihnen braucht
+
+Ein Generator ist nur so gut wie die Eingaben, mit denen er arbeitet. Vor dem ersten Lauf sollten diese Punkte geklärt sein:
+
+- **Ein belastbarer Baukörper.** Umriss, Geschosszahl und Geschosshöhe sollten aus einer Volumenstudie stammen, die Abstandsflächen, GRZ und GFZ bereits einhält. Sonst optimiert der Generator Wohnungen für ein Gebäude, das nicht gebaut werden darf.
+- **Ein Zielmix mit Spielraum.** Formulieren Sie Anteile als Spannen und Wohnungsgrößen als Bandbreiten. Je enger die Vorgaben, desto häufiger gibt es keine gültige Lösung.
+- **Klare Prioritäten.** Was ist wichtiger, wenn nicht alles geht: die Zahl der Wohnungen, der genaue Mix oder die Qualität, etwa zweiseitig orientierte Familienwohnungen? Ein Generator kann zwischen Zielen abwägen, aber nur, wenn die Gewichtung bekannt ist.
+- **Die geltenden Vorschriften.** Bundesland, Gebäudeklasse, Anforderungen an barrierefreie Wohnungen und örtliche Satzungen. Je mehr davon im Werkzeug hinterlegt ist, desto weniger müssen Sie von Hand nachprüfen.
+- **Vorgaben aus Förderung oder Vertrag.** Geförderter Wohnungsbau bringt oft eigene Größengrenzen je Haushaltsgröße mit. Gehören sie zum Projekt, müssen sie in den Mix.
+
+Fehlt einer dieser Punkte, liefert der Generator trotzdem ein Ergebnis – aber eines, das bei der ersten Abstimmung wieder aufgemacht wird.
+
+## Begriffe kurz erklärt
+
+- **Geschossplan:** die Aufteilung eines Geschosses in Wohnungen, Treppenhäuser und Flure.
+- **Wohnungsmix:** die Verteilung der Wohnungen nach Zimmerzahl und Größe, siehe <Begriff id="unit-mix">Wohnungsmix</Begriff>.
+- **Erschließungstyp:** wie die Wohnungen vom Treppenhaus erreicht werden, siehe <Begriff id="erschliessungstyp">Erschließungstyp</Begriff>.
+- **Netto-Brutto-Verhältnis:** nutzbare Fläche geteilt durch BGF, siehe <Begriff id="net-to-gross">Netto-Brutto-Verhältnis</Begriff>.
+- **Durchgesteckte Wohnung:** eine Wohnung, die von Fassade zu Fassade reicht; gut belichtet und querlüftbar, braucht aber Fassadenlänge.
+- **Regel (Constraint):** eine Bedingung, die ein gültiger Grundriss erfüllen muss, etwa eine Mindestbreite für Schlafzimmer oder eine höchstzulässige Rettungsweglänge.
+
+## Grundriss-Software für Architekten und Projektentwickler: wo sie hilft
+
+### Grundstücksankauf und Machbarkeitsstudie
+
+Vor dem Ankauf braucht die Projektentwicklung eine Wohnungszahl, die sie vertreten kann. Die Volumenstudie liefert Fläche; der Generator macht daraus Wohnungen, mit weniger Annahmen. Die Lücke zwischen Baukörper und Grundriss ist die Stelle, an der viele Machbarkeitsstudien danebenliegen; mehr dazu in <Artikel k="massing-to-floor-plan">Von der Volumenstudie zum Grundriss</Artikel> und im Übersichtsartikel <Artikel k="volumenstudie-machbarkeitsstudie">Volumenstudie, Machbarkeitsstudie, Bebauungsstudie</Artikel>.
+
+### Entscheidungen zum Wohnungsmix
+
+Einen Mix von Hand zu ändern heißt, Geschosspläne neu zu zeichnen. Mit einem Generator heißt es, einen Parameter zu ändern. Damit wird es realistisch, fünf Mixe statt einem zu vergleichen und dem Bauherrn zu zeigen, was jeder an Wohnungen oder Fläche kostet.
+
+### Gebäudetiefe und Bauform testen
+
+Die Gebäudetiefe ist einer der stärksten Hebel für Effizienz und Wohnqualität. Ein Generator kann denselben Mix auf 12, 13 und 14 m Tiefe legen und zeigen, was das für Wohnungszahl und Belichtung bedeutet – bevor der Baukörper feststeht.
+
+### Wettbewerbe und Vorentwurf
+
+Im Wettbewerb muss ein Team zeigen, dass ein Baukörper als Wohnungsbau funktioniert. Erzeugte Geschosspläne liefern diesen Nachweis schnell und lassen Zeit für den eigentlichen Entwurf.
+
+### Kommunen und Konzeptvergaben
+
+Stadtplanungsämter können prüfen, was eine angestrebte Dichte in Wohnungen bedeutet. Das hilft, wenn über Quoten für geförderten Wohnraum oder familiengerechte Wohnungen verhandelt wird.
+
+## Grenzen eines Grundriss-Generators
+
+Die Grenzen sollten Sie kennen, bevor Sie sich auf Ergebnisse verlassen:
+
+- **Erzeugte Grundrisse sind schematisch.** Sie genügen, um Wohnungen zu zählen und Effizienz zu beurteilen, nicht für den Bauantrag.
+- **Regeln sind nur so gut wie ihre Umsetzung.** Was nicht abgebildet ist, wird nicht geprüft. Fragen Sie nach.
+- **Ungewöhnliche Geometrie ist schwierig.** Spitze Winkel, gekrümmte Fassaden und komplexer Bestand fordern jeden Generator.
+- **Entwurfsqualität ist kein Parameter.** Atmosphäre, Ausblicke, die Abfolge vom Eingang zum Wohnraum – dafür braucht es Architektinnen und Architekten.
+
+Ein Generator ist ein Werkzeug der Machbarkeit, kein Ersatz für den Entwurf. So eingesetzt, schafft er Zeit für die Entscheidungen, die fachliches Urteil brauchen.
+
+Hinzu kommt die Verantwortung. Ein erzeugter Grundriss ist eine Planungsgrundlage, keine geprüfte Planung. Wer ihn an Bauherrn, Bank oder Behörde weitergibt, sollte die Annahmen benennen und offen sagen, welche Vorschriften geprüft wurden und welche nicht. Genau das unterscheidet eine belastbare Machbarkeitsstudie von einer schönen Grafik: Man weiß, worauf sich jede Zahl stützt.
+
+## Woran Sie einen guten Grundriss-Generator erkennen
+
+Vorführungen zeigen meist den besten Fall. Diese Fragen helfen herauszufinden, wie sich ein Werkzeug bei Ihren Projekten verhält:
+
+1. **Welche Vorschriften sind abgebildet, für welches Land?** Lassen Sie sich eine Liste zeigen, kein Versprechen.
+2. **Startet der Generator von Ihrem Baukörper oder von einer leeren Box?** Ein Werkzeug, das Ihren Umriss nicht übernimmt, passt nicht in Ihren Ablauf.
+3. **Lassen sich die Ergebnisse bearbeiten?** Sie werden eine Wand verschieben oder zwei Wohnungen tauschen wollen, ohne neu zu beginnen.
+4. **Woher stammen die Kennzahlen?** Wohnungszahl und Flächen sollten aus dem erzeugten Grundriss kommen, nach einer benannten Norm gemessen.
+5. **Was passiert, wenn nichts passt?** Ein gutes Werkzeug sagt, warum – zu flach, Mix nicht erreichbar –, statt still einen schlechten Plan zu liefern.
+6. **Was lässt sich exportieren?** DXF, Rhino oder IFC für die Weiterplanung, Tabellen für die Kalkulation.
+7. **Lässt sich ein Ergebnis auf seine Eingaben zurückführen?** Wenn der Bauherr fragt, warum es 36 und nicht 40 Wohnungen sind, brauchen Sie eine Antwort.
+
+Einen Marktüberblick gibt der Artikel <Artikel k="floor-plan-generator-comparison">Grundriss-Software im Vergleich</Artikel>.
+
+## Selbst programmieren oder Software nutzen?
+
+Viele Büros arbeiten bereits mit Grasshopper oder Dynamo. Ein eigener Generator gibt volle Kontrolle und passt zu Bürostandards, kostet aber Zeit in Aufbau und Pflege – vor allem, sobald Bauordnungen ins Spiel kommen, die sich je Land und regelmäßig ändern. Fertige Software tauscht etwas Kontrolle gegen vorhandene Regeln, Geodaten und Wartung. Was sich lohnt, hängt von Projektzahl und Programmierkenntnissen im Büro ab.
+
+| Kriterium | eigenes Skript (z. B. Grasshopper) | fertige Software |
+|---|---|---|
+| Kontrolle über Regeln und Ablauf | vollständig | begrenzt auf das Angebot |
+| Aufwand für Aufbau | hoch, oft Wochen bis Monate | gering |
+| Pflege bei Rechtsänderungen | im Büro | beim Anbieter |
+| Geodaten, Gelände, Bestand | selbst beschaffen und aufbereiten | je nach Werkzeug enthalten |
+| Abhängigkeit | von einzelnen Personen im Büro | vom Anbieter |
+
+Viele Büros kombinieren beides: Software für die schnelle Machbarkeit, eigene Skripte für Sonderfälle und Wettbewerbe. Wichtig ist dann nur, dass beide mit denselben Definitionen für Flächen und Kennzahlen rechnen, sonst lassen sich die Ergebnisse nicht vergleichen.
+
+## Ein praktischer Ablauf
+
+Für den Einsatz in einer echten Machbarkeitsstudie hat sich diese Reihenfolge bewährt:
+
+1. **Zuerst den rechtlichen Rahmen klären:** Dichte, Höhe, Abstandsflächen und Baufenster aus Bebauungsplan oder Umgebung.
+2. **Zwei bis drei Baukörpervarianten** in diesem Rahmen erzeugen oder zeichnen. Grundrisse für einen nicht genehmigungsfähigen Baukörper zu optimieren, lohnt nicht.
+3. **Das Programm als Spannen formulieren:** „1-Zimmer-Wohnungen 10 bis 20 %“ lässt dem Generator Raum; „genau 17 %“ selten.
+4. **Für jede Baukörpervariante Geschosspläne erzeugen** und Wohnungszahl, Mix und Effizienz nebeneinanderstellen.
+5. **Den Baukörper anpassen, nicht nur den Grundriss.** Wenn die 4-Zimmer-Wohnungen nicht passen, löst ein tieferer Flügel oder eine Ecke das oft besser als kleinere Wohnungen.
+6. **Die gewählte Variante exportieren:** ins CAD für die Weiterplanung, als Tabelle in die Kalkulation.
+
+Der Gewinn liegt in der Schleife zwischen Schritt 2 und 5. Ein Generator ist am wertvollsten, solange der Baukörper noch offen ist und seine Ergebnisse ihn verändern können.
+
+## Wie PLOTRA Grundrisse erzeugt
+
+Wir entwickeln PLOTRA, ein Werkzeug im Browser für die frühe Bebauungsstudie im Wohnungsbau. Die Grundrisse bauen auf den Baukörpern auf: Sie setzen oder generieren Gebäude auf einem echten Grundstück, PLOTRA teilt sie in Wohnungen und erzeugt daraus den Geschossplan mit Treppenkernen und Wohnungstrennwänden. Die Räume werden schematisch zoniert – Wohnräume an der Fassade, Bad und Flur an der Kernseite –, und die Zahl der Wohnungen nach Zimmern ändert sich mit der Teilung.
+
+Noch in Arbeit sind, wie auf unseren Produktseiten angegeben: Möblierung, Bemaßung, Wohnfläche nach WoFlV, Tageslicht je Wohnung und die Fassade aus dem Grundriss. Grundrisse sind ab dem Tarif Pro enthalten.
+
+## Weiterlesen in dieser Reihe
+
+Dieser Artikel ist der Übersichtsartikel zur Gruppe Parametrische Grundrisse:
+
+- <Artikel k="ai-floor-plan-generator">KI-Grundriss-Generator oder parametrische Grundrisse: Warum Regeln wichtiger sind als Pixel</Artikel>
+- <Artikel k="massing-to-floor-plan">Von der Volumenstudie zum Grundriss</Artikel>
+- <Artikel k="unit-mix-optimization">Wohnungsmix optimieren: mehr und bessere Wohnungen je Geschoss</Artikel>
+- <Artikel k="constraint-based-design">Regelbasierte Grundrissplanung erklärt</Artikel>
+- <Artikel k="floor-plan-efficiency">Flächeneffizienz im Grundriss: Netto-Brutto, Kernanteil, Fassade je Wohnung</Artikel>

@@ -946,3 +946,13 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 .begriffe dd { margin: 0; }
 .todo { padding: 0 calc(4 * var(--px)); border-radius: calc(3 * var(--px)); background: #FBF5D6; outline: 1px dashed var(--gelb); color: var(--tinte); font: 500 0.8em/1.5 var(--mono); }
 @media (max-width: 999px) { .artikel__seite--nachher { order: 2; } }
+/* Breite Tabellen und lange Brotkrumen dürfen die Spalte nicht aufweiten */
+.artikel__haupt, .seitenkopf__text { grid-template-columns: minmax(0, 1fr); }
+.krumen li { min-width: 0; }
+.krumen [aria-current="page"] { max-width: min(28em, 100%); }
+@media (max-width: 699px) { .krumen [aria-current="page"] { white-space: normal; } }
+/* Titelbilder */
+.artikelkarte__bild { width: calc(100% + 2 * calc(24 * var(--px))); max-width: none; margin: calc(-24 * var(--px)) calc(-24 * var(--px)) calc(4 * var(--px)); aspect-ratio: 16 / 9; object-fit: cover; border-bottom: 1px solid var(--linie); border-radius: var(--r-karte) var(--r-karte) 0 0; }
+.artikelkopf__bild { margin-top: calc(32 * var(--px)); max-width: 52em; }
+.artikelkopf__bild img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border: 1px solid var(--linie); border-radius: var(--r-karte); }
+.grafik img { background: #fff; }

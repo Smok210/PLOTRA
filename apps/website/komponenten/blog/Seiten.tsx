@@ -9,7 +9,7 @@ import {
   ANDERE, AUTOREN, CLUSTER, CLUSTER_IDS, PFAD, PRO_SEITE, artikel, begriffe, begriffZuSchluessel, findeArtikel, findeBegriff,
   gegenstueck, hauptseite, ladeArtikelInhalt, ladeBegriffInhalt, seitenzahl, verwandte, type ClusterId, type Sprache,
 } from '@/inhalt/blog';
-import { absolut, meta, OG_BILD } from '@/inhalt/meta';
+import { absolut, meta } from '@/inhalt/meta';
 import { WEBSITE_URL } from '@/inhalt/seiten';
 import { datumText, texte } from '@/inhalt/texte';
 import {
@@ -31,10 +31,9 @@ const sprachKomponenten = (lang: Sprache) => ({
   Artikel: (p: { k: string; children?: React.ReactNode }) => <ArtikelLink lang={lang} {...p} />,
 });
 
-const krumenBlog = (lang: Sprache): Krume[] => [
-  { name: texte(lang).start, href: lang === 'de' ? '/' : PFAD.blog('en') },
-  { name: texte(lang).blog, href: PFAD.blog(lang) },
-];
+/* Englisch hat keine eigene Startseite: die Brotkrumen beginnen dort beim Blog. */
+const krumenBlog = (lang: Sprache): Krume[] =>
+  lang === 'de' ? [{ name: texte(lang).start, href: '/' }, { name: texte(lang).blog, href: PFAD.blog(lang) }] : [{ name: texte(lang).blog, href: PFAD.blog(lang) }];
 
 /* ================= Blog-Übersicht ================= */
 
@@ -123,6 +122,7 @@ export function metaArtikel(lang: Sprache, slug: string): Metadata {
     gegenstueck: g ? PFAD.artikel(g.lang, g.slug) : undefined,
     artikel: { veroeffentlicht: a.publishedAt, aktualisiert: a.updatedAt, autor: AUTOREN[a.author]?.[lang].name ?? a.author, schlagworte: [a.primaryKeyword, ...a.secondaryKeywords] },
     noindex: a.draft,
+    bild: { url: PFAD.ogArtikel(lang, a.slug), alt: a.imageAlt ?? a.title },
   });
 }
 
@@ -151,6 +151,11 @@ export async function ArtikelAnsicht({ lang, slug }: { lang: Sprache; slug: stri
               <Datumszeile a={a} />
             </div>
           </div>
+          {a.image ? (
+            <figure className="artikelkopf__bild">
+              <img src={a.image} alt={a.imageAlt ?? ''} width={1200} height={675} fetchPriority="high" decoding="async" />
+            </figure>
+          ) : null}
         </div>
       </header>
 
@@ -195,7 +200,7 @@ export async function ArtikelAnsicht({ lang, slug }: { lang: Sprache; slug: stri
           articleSection: CLUSTER[a.cluster][lang].name,
           mainEntityOfPage: { '@type': 'WebPage', '@id': url },
           url,
-          image: absolut(OG_BILD[lang]),
+          image: [absolut(PFAD.ogArtikel(lang, a.slug)), ...(a.image ? [{ '@type': 'ImageObject', url: absolut(a.image), caption: a.imageAlt ?? a.title }] : [])],
           author: { '@type': 'Organization', name: autor.name, url: WEBSITE_URL },
           publisher: { '@type': 'Organization', name: 'PLOTRA', url: WEBSITE_URL, logo: { '@type': 'ImageObject', url: absolut('/brand/plotra_symbol.svg') } },
         }}
@@ -207,7 +212,7 @@ export async function ArtikelAnsicht({ lang, slug }: { lang: Sprache; slug: stri
 /* ================= Glossar ================= */
 
 const krumenGlossar = (lang: Sprache): Krume[] => [
-  { name: texte(lang).start, href: lang === 'de' ? '/' : PFAD.blog('en') },
+  lang === 'de' ? { name: texte(lang).start, href: '/' } : { name: texte(lang).blog, href: PFAD.blog('en') },
   { name: texte(lang).glossar, href: PFAD.glossar(lang) },
 ];
 

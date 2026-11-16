@@ -35,6 +35,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       liste.push({
         url: url(PFAD.artikel(lang, a.slug)),
         lastModified: a.updatedAt,
+        images: a.image ? [url(a.image), url(PFAD.ogArtikel(lang, a.slug))] : [url(PFAD.ogArtikel(lang, a.slug))],
         alternates: echt ? (lang === 'de' ? paar(PFAD.artikel('de', a.slug), PFAD.artikel('en', g.slug)) : paar(PFAD.artikel('de', g.slug), PFAD.artikel('en', a.slug))) : undefined,
       });
     }
