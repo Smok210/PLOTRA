@@ -1,0 +1,168 @@
+---
+title: "Machbarkeitsstudie Software in Deutschland: Marktüberblick nach Werkzeugarten"
+description: "Machbarkeitsstudie Software in Deutschland: welche Werkzeugarten Geodaten, Planungsrecht, Baukörper, CAD und Kalkulation abdecken, mit Checkliste zur Auswahl."
+translationKey: machbarkeitsstudie-software
+primaryKeyword: Machbarkeitsstudie Software
+secondaryKeywords: [Software Machbarkeitsstudie Immobilien, Bebauungsstudie Software, Volumenstudie Software, Massing Software, Software Projektentwicklung Grundstück, Software Grundstücksanalyse, Feasibility Software Immobilien, Baukörperstudie Software, Machbarkeitsstudie Tool, Software Ankaufsprüfung]
+cluster: vergleiche
+funnel: BOFU
+publishedAt: 2026-11-16
+updatedAt: 2026-11-16
+author: plotra
+pillar: false
+draft: false
+legal: false
+image: /img/blog/titel-machbarkeit-software.svg
+imageAlt: "Machbarkeitsstudie Software: Ablauf mit Werkzeugarten je Schritt"
+relatedPosts: [floor-plan-generator-comparison, volumenstudie-machbarkeitsstudie, machbarkeitsstudie-kosten]
+cta:
+  titel: "Den Baukörperschritt im Browser testen"
+  text: "Grundstück über Adresse oder Flurstück wählen, Baukörper zeichnen oder generieren und GRZ, GFZ, BGF und Abstandsflächen ablesen. Die Kennzahlen gehen als XLSX in Ihre Kalkulation."
+  knopf: "Kostenlos testen"
+  ziel: app
+faq:
+  - frage: "Welche Software brauche ich für eine Machbarkeitsstudie?"
+    antwort: "Meist mehrere Werkzeuge: amtliche Geoportale für Grundstück und Bodenrichtwert, die Planportale der Länder oder Gemeinden für den Bebauungsplan, ein Werkzeug für Baukörper und Kennzahlen, eine Tabellenkalkulation für Kosten und Residualwert und bei Bedarf CAD oder BIM für den Testentwurf. Ein Werkzeug, das alle Schritte für deutsches Baurecht abdeckt, haben wir bei unserer Recherche nicht gefunden."
+  - frage: "Gibt es Software, die den Bebauungsplan automatisch prüft?"
+    antwort: "Nur dort, wo der Plan als vollvektorieller XPlanung-Datensatz vorliegt, lassen sich Festsetzungen maschinell lesen. Viele Bebauungspläne liegen dagegen als PDF oder Rasterbild vor. Textliche Festsetzungen und Ermessensfragen bleiben in jedem Fall eine fachliche Prüfung."
+  - frage: "Ist eine Massing-Software aus den USA für deutsche Projekte geeignet?"
+    antwort: "Für Baukörper, Flächen und Varianten oft ja. Ob deutsche Kennzahlen wie GRZ und GFZ nach BauNVO oder Abstandsflächen nach Landesbauordnung abgebildet sind, sollten Sie auf der Herstellerseite oder im Test prüfen. Die Hersteller, die wir uns angesehen haben, nennen das auf ihren Startseiten nicht."
+  - frage: "Was muss ich beim Datenschutz von Cloud-Software beachten?"
+    antwort: "Sobald personenbezogene Daten verarbeitet werden, etwa Namen von Eigentümern oder Ansprechpartnern, gilt die DSGVO. Arbeitet ein Anbieter in Ihrem Auftrag mit solchen Daten, verlangt Art. 28 DSGVO einen Vertrag zur Auftragsverarbeitung. Für Ihren Einzelfall fragen Sie Ihre Datenschutzbeauftragten; dieser Artikel ist keine Rechtsberatung."
+---
+
+**Machbarkeitsstudie Software** ist in Deutschland kein einzelnes Produkt, sondern eine Kette von Werkzeugen: amtliche Geoportale für das Grundstück, Planportale für das Planungsrecht, ein Werkzeug für Baukörper und Kennzahlen, CAD oder BIM für den Testentwurf, eine Tabellenkalkulation für Kosten und Grundstückswert. Welche Werkzeugart Sie brauchen, hängt davon ab, welcher Schritt in Ihrem Ablauf am meisten Zeit kostet. Ein Werkzeug, das alle Schritte für deutsches Baurecht abdeckt, haben wir bei unserer Recherche nicht gefunden.
+
+Offenlegung vorweg: Wir entwickeln PLOTRA, ein Werkzeug für den Baukörperschritt. Dieser Überblick ist deshalb nicht neutral. Er soll aber fair sein: Wir nennen die Stärken anderer Werkzeuge, sagen, wo PLOTRA nicht hilft, und beschreiben fremde Produkte nur so, wie es ihre Hersteller auf ihren offiziellen Seiten tun (Stand: November 2026).
+
+## Der Ablauf einer Machbarkeitsstudie und die Werkzeuge je Schritt
+
+Was in eine Machbarkeitsstudie gehört, beschreibt der Übersichtsartikel <Artikel k="volumenstudie-machbarkeitsstudie">Volumenstudie, Machbarkeitsstudie, Bebauungsstudie</Artikel>. Für die Werkzeugwahl genügt eine verkürzte Kette aus sechs Schritten:
+
+| Schritt | Kernfrage | Werkzeugart |
+|---|---|---|
+| 1. Grundstück | Welche Fläche, welcher Bestand, welcher Bodenwert? | amtliche Geoportale, BORIS |
+| 2. Planungsrecht | Was darf gebaut werden? | Planportale, XPlanung-Daten, Satzungen |
+| 3. Baukörper und Varianten | Wie viel passt hin, in welcher Form? | Massing-Software (meist SaaS) |
+| 4. Testentwurf | Funktionieren Geschosse und Wohnungen? | CAD/BIM, Grundrisswerkzeuge |
+| 5. Wirtschaftlichkeit | Was darf das Grundstück kosten? | Tabellenkalkulation, Residualwertmodell |
+| 6. Bewertung und Abstimmung | Weiterverfolgen, anpassen, verwerfen? | Bericht, Gespräch, oft Dienstleister |
+
+<Grafik bild="/img/blog/ms-software-ablauf-de.svg" breite={1200} hoehe={520} alt="Machbarkeitsstudie Software je Arbeitsschritt: Ablauf von Grundstück über Planungsrecht, Baukörper, Testentwurf und Wirtschaftlichkeit bis zur Bewertung mit den passenden Werkzeugarten" unterschrift="Jeder Arbeitsschritt hat seine Werkzeugart; Übergaben laufen über Dateien." />
+
+Die Schritte 1, 2 und 6 sind in Deutschland stark von Behörden geprägt. Für die Schritte 3 bis 5 gibt es einen Softwaremarkt. Zeit geht vor allem an den Übergängen verloren: wenn Flächen aus dem Massing-Werkzeug von Hand in die Kalkulation übertragen oder Baukörper im CAD neu gezeichnet werden.
+
+## Die Werkzeugarten im Einzelnen
+
+### Geodaten und Grundstück: amtliche Portale und BORIS
+
+**Was sie leisten:** Die Vermessungsverwaltungen der Länder stellen Flurstücke und Gebäude aus dem Liegenschaftskataster (ALKIS), 3D-Gebäudemodelle (LoD2), Geländemodelle und Luftbilder bereit, in vielen Ländern kostenfrei. Bodenrichtwerte veröffentlichen die Gutachterausschüsse über die BORIS-Portale der Länder. Ergänzend gibt es BORIS-D, nach eigener Beschreibung ein Gemeinschaftsprojekt mehrerer Bundesländer, das die Bodenrichtwerte länderübergreifend einheitlich und kostenfrei zugänglich macht, neben den Portalen der Länder (Stand: November 2026).
+
+**Was sie nicht leisten:** Sie rechnen nichts für Ihr Vorhaben. Eigentümer, Baulasten und Grundbuchbelastungen stehen nicht in den offenen Daten. Formate und Lizenzen unterscheiden sich je Land. Welche Länder was offen anbieten, zeigt der Artikel <Artikel k="geodaten-alkis-lod2">Geodaten in Deutschland: ALKIS, LoD2, Bodenrichtwerte</Artikel>.
+
+**Typische Vertreter:** die Geoportale und Open-Data-Portale der Länder, BORIS der Länder, BORIS-D.
+
+### Planungsrecht: Planportale und XPlanung
+
+**Was sie leisten:** Nach § 10a Abs. 2 BauGB soll ein in Kraft getretener <Begriff id="bebauungsplan">Bebauungsplan</Begriff> zusätzlich ins Internet gestellt und über ein zentrales Internetportal des Landes zugänglich gemacht werden. Wo Gemeinden ihre Pläne im Standard XPlanung als Vektordaten bereitstellen, lassen sich Geltungsbereich und Festsetzungen maschinell lesen.
+
+**Was sie nicht leisten:** Das Gesetz schreibt kein maschinenlesbares Format vor; ein PDF erfüllt die Vorschrift ebenso. Viele Pläne liegen deshalb als PDF oder als Rasterplan vor, bei dem nur der Umring als Vektor erfasst ist. Textliche Festsetzungen bleiben auch im XPlanung-Datensatz Text. Ohne Bebauungsplan, also nach § 34 BauGB, gibt es ohnehin keine Festsetzungen, die man auslesen könnte. Einzelheiten im Artikel <Artikel k="xplanung">XPlanung: Bebauungspläne als Daten</Artikel>.
+
+**Typische Vertreter:** die Bauleitplanportale der Länder und Gemeinden; der Standard XPlanung mit der XLeitstelle als Pflegestelle.
+
+### Baukörper und Varianten: Massing-Software
+
+**Was sie leistet:** Baukörper auf einem georeferenzierten Grundstück setzen, Varianten erzeugen und Kennzahlen wie Geschossfläche und Wohnungszahl laufend mitrechnen. Die meisten Werkzeuge dieser Art laufen im Browser und laden Umgebung und Gelände automatisch.
+
+**Was sie nicht leistet:** Sie ersetzt keine planungsrechtliche Prüfung und keine Kostenschätzung. Wie weit deutsches Baurecht abgebildet ist, etwa <Begriff id="grz">GRZ</Begriff> und <Begriff id="gfz">GFZ</Begriff> nach BauNVO oder <Begriff id="abstandsflaeche">Abstandsflächen</Begriff> nach Landesbauordnung, unterscheidet sich stark und ist auf den Herstellerseiten oft nicht angegeben.
+
+Drei Beispiele, beschrieben nach den Startseiten der Hersteller (Stand: November 2026):
+
+| Produkt | Schwerpunkt laut Hersteller | Planungsrecht Deutschland | Übergabe | Preismodell |
+|---|---|---|---|---|
+| Autodesk Forma Site Design | KI-gestützte Cloud-Software für Geländeplanung und -analyse; Körpermodelle, Umweltanalysen, Forma Board | nicht öffentlich angegeben | Vorschlag direkt an Revit als georeferenziertes Modell; Integrationen mit Rhino und Dynamo | Abonnement, Preis öffentlich; auch Teil der AEC Collection; 30 Tage Testversion |
+| TestFit | Machbarkeitsplattform für Site Planning mit Site Solver, Parking Solver und Urban Planner; Typologien von Multi-Family bis Rechenzentrum | nicht öffentlich angegeben | Revit, AutoCAD, SketchUp, Excel, PDF | Preise je Produkt öffentlich, für Site Solver „ab“-Preis mit Demo-Anfrage |
+| Hektar | Volumenstudien mit KI-Szenarien; Umgebung, Gelände und Grundstücksgrenzen laden automatisch; Fläche, Wohnungszahl, Sonne und Tageslicht je Variante | nicht öffentlich angegeben; Büros in Göteborg und Stockholm | Rhino, OBJ, IFC; Berichte | kostenlose Registrierung, kostenpflichtige Tarife |
+
+<Todo>verifizieren – Angaben zu Autodesk Forma Site Design laut https://www.autodesk.com/de/products/forma-site-design/overview, zu TestFit laut https://www.testfit.io/ und https://www.testfit.io/pricing, zu Hektar laut https://www.hektar.ai/, Stand November 2026</Todo>
+
+Die Stärken liegen offen: Forma bringt Umweltanalysen und den direkten Weg nach Revit mit, für Büros, die ohnehin im Autodesk-Umfeld arbeiten. TestFit deckt Parken und viele Gebäudetypen ab und verknüpft Layouts mit einer Finanzrechnung. Hektar verbindet Volumenstudie, Tageslicht und Wohnungsverteilung in einer Browseranwendung. Die Einzelvergleiche stehen in <Artikel k="plotra-vs-forma">PLOTRA vs. Forma</Artikel>, <Artikel k="plotra-vs-testfit">PLOTRA vs. TestFit</Artikel> und <Artikel k="plotra-vs-hektar">PLOTRA vs. Hektar</Artikel>. Wer vor allem Grundrisswerkzeuge vergleichen will, findet sie im Überblick <Artikel k="floor-plan-generator-comparison">Grundriss-Software im Vergleich</Artikel>.
+
+### Testentwurf: CAD und BIM
+
+**Was sie leisten:** CAD- und BIM-Programme sind das Werkzeug für maßhaltige Geschosse, Wohnungen und Pläne. Graphisoft beschreibt Archicad als BIM-Plattform mit Werkzeugen auch für frühe Körpermodell- und Variantenstudien, auf Windows und macOS, mit IFC als offenem Austauschformat. Autodesk beschreibt Revit als BIM-Software mit parametrischen Bauteilen, die unter anderem IFC, 3DM und OBJ importiert und exportiert. Allplan bietet BIM-Software für Gebäude und Infrastruktur an (alle Angaben Stand: November 2026).
+
+**Was sie nicht leisten:** Sie sind für die Ausarbeitung gebaut, nicht für das schnelle Durchspielen vieler Grundstücksvarianten. Kennzahlen nach BauNVO, Abstandsflächen und Wohnungsmix entstehen im CAD meist erst über eigene Vorlagen, Skripte oder Erweiterungen.
+
+<Todo>verifizieren – Angaben zu Archicad laut https://www.graphisoft.com/de/archicad/, zu Revit laut https://www.autodesk.com/de/products/revit/overview, zu Allplan laut https://www.allplan.com/de/, Stand November 2026</Todo>
+
+### Wirtschaftlichkeit: Tabellenkalkulation und Residualwert
+
+**Was sie leistet:** Die Tabellenkalkulation ist in der Wirtschaftlichkeit das verbreitetste Werkzeug, weil jedes Unternehmen eigene Kostenkennwerte, Erlösannahmen und Prüfschemata hat. Das Residualwertverfahren rechnet vom Erlös zurück auf den tragbaren Grundstückspreis; den Aufbau zeigt <Artikel k="residualwert">Residualwertverfahren: tragbaren Grundstückspreis berechnen</Artikel>.
+
+**Was sie nicht leistet:** Sie weiß nichts von Geometrie. Jede Fläche kommt von außen, und genau dort entstehen Fehler.
+
+<Kasten titel="Rechenweg: wo der Medienbruch kostet">
+
+Annahme für das Beispiel: Grundstück 2.000 m², WA, GRZ 0,4, GFZ 1,2, IV Vollgeschosse; Variante A mit zwei Riegeln 25 × 12 m.
+
+- Geschossfläche aus dem Massing-Werkzeug: 2 × 25 m × 12 m × 4 Geschosse = **2.400 m²**
+- Wohnfläche bei einem angenommenen <Begriff id="net-to-gross">Netto-Brutto-Verhältnis</Begriff> von 0,75: 2.400 × 0,75 = **1.800 m²**, bei 70 m² je Wohnung rund **25 WE**
+- Ändert sich im Entwurf eine Riegeltiefe von 12 auf 11 m, sinkt die Geschossfläche auf 2 × 25 × 11 × 4 = **2.200 m²**, die Wohnfläche auf **1.650 m²**, also abgerundet 23 statt 25 WE
+- Wird die Kalkulation nicht nachgeführt, rechnet sie mit 150 m² Wohnfläche zu viel
+
+</Kasten>
+
+Der Mechanismus ist wichtiger als die Zahl: Wenn Flächen per Export in die Kalkulation gehen statt per Abtippen, bleibt die Rechnung bei jeder Variante synchron. Prüfen Sie bei jedem Werkzeug, ob es Kennzahlen als XLSX oder CSV ausgibt und ob die Spalten über Varianten hinweg stabil bleiben.
+
+### Dienstleister
+
+**Was sie leisten:** Architekturbüros, Projektsteuerer und Gutachter bringen, was keine Software liefert: Ortskenntnis, Erfahrung mit dem Stadtplanungsamt, Haftung, Fachgutachten zu Schall, Baugrund oder Verkehr. Bei einer Bauvoranfrage oder einer Investitionsentscheidung sind sie meist nicht zu ersetzen.
+
+**Was sie nicht leisten:** Viele Varianten in kurzer Zeit sind teuer, wenn jede einzeln gezeichnet und gerechnet wird. Wie sich Aufwand und Honorar zusammensetzen, zeigt <Artikel k="machbarkeitsstudie-kosten">Was kostet eine Machbarkeitsstudie?</Artikel>.
+
+<Grafik bild="/img/blog/ms-software-matrix-de.svg" breite={1200} hoehe={580} alt="Abdeckungsmatrix Machbarkeitsstudie Software: sechs Werkzeugarten gegen sechs Arbeitsschritte, mit voller, teilweiser und fehlender Abdeckung" unterschrift="Keine Werkzeugart deckt alle Schritte ab – schematisch, je Werkzeugart." />
+
+## Deutsche Besonderheiten bei der Software-Auswahl
+
+### 16 Landesbauordnungen
+
+Bauordnungsrecht ist Landesrecht. Die Musterbauordnung gibt für die Abstandsfläche 0,4 H, mindestens 3 m vor; Hamburg setzt das Mindestmaß bei 2,50 m an, Baden-Württemberg rechnet Dächer über 45° zu einem Viertel an, die MBO Dächer unter 70° zu einem Drittel. Eine Software, die „Abstandsflächen prüft“, kann deshalb eine einzige Grundregel meinen oder sechzehn Regelsätze. Fragen Sie nach, welche. Den Ländervergleich zeigt <Artikel k="abstandsflaechen-bundeslaender">Abstandsflächen in allen 16 Bundesländern</Artikel>.
+
+### Bebauungspläne oft als PDF
+
+Werkzeuge, die mit einem „automatischen Abgleich mit dem Bebauungsplan“ werben, brauchen maschinenlesbare Festsetzungen. Wo nur ein PDF oder ein Rasterplan vorliegt, muss jemand die Werte abtippen und die textlichen Festsetzungen lesen. Fragen Sie, aus welcher Quelle die Festsetzungen stammen und für welche Gemeinden das funktioniert.
+
+### Datenlizenzen
+
+Amtliche Geodaten stehen je Land unter unterschiedlichen Lizenzen, etwa der Datenlizenz Deutschland Zero oder Namensnennung oder CC BY 4.0. Bei Namensnennung gehört der Quellenvermerk auf jeden Plan, der Ihr Haus verlässt. Prüfen Sie, ob ein Werkzeug die Quellen der geladenen Daten ausweist, und ob es die Vermerke im Export mitführt.
+
+### DSGVO bei Cloud-Werkzeugen
+
+Die meisten Massing-Werkzeuge laufen in der Cloud. Grundstücksgeometrie und Baukörper sind in der Regel keine personenbezogenen Daten; Namen von Eigentümern, Ansprechpartnern oder Nutzern sind es. Wer solche Daten durch einen Anbieter in seinem Auftrag verarbeiten lässt, braucht nach Art. 28 DSGVO einen Vertrag zur Auftragsverarbeitung. Übermittlungen in Drittländer sind nach Art. 44 DSGVO nur unter den Bedingungen des Kapitels V zulässig. Fragen Sie deshalb nach Serverstandort, Unterauftragsverarbeitern und Vertrag. Das ist ein allgemeiner Hinweis, keine Rechtsberatung; den Einzelfall klären Ihre Datenschutzbeauftragten.
+
+## Checkliste: Machbarkeitsstudie Software auswählen
+
+1. **Engpass benennen.** Welcher der sechs Schritte kostet heute die meiste Zeit? Kaufen Sie für diesen Schritt, nicht für alle.
+2. **Deutsches Baurecht konkret abfragen.** GRZ und GFZ nach BauNVO? Abstandsflächen nach welcher Regel, für welche Länder? Stellplätze aus einem Schlüssel?
+3. **Datenquelle klären.** Woher kommen Flurstücke, Gelände und Nachbargebäude in Ihrem Land? Werden Lizenzen und Quellen ausgewiesen?
+4. **Bebauungsplan ehrlich einordnen.** Kartenebene, abgetippte Werte oder echter Abgleich mit XPlanung-Daten? Für welche Gemeinden?
+5. **Übergaben testen.** Kommen Kennzahlen als XLSX oder CSV, Geometrie als DXF, 3DM oder IFC in Ihre Werkzeuge?
+6. **Ebene prüfen.** Endet das Werkzeug beim Baukörper, oder liefert es Geschosse und Wohnungen?
+7. **Datenschutz und Vertrag.** Serverstandort, Auftragsverarbeitung, Kündigung und Datenexport.
+8. **Mit einem eigenen Grundstück testen**, dessen Ergebnis Sie schon kennen.
+
+## Was PLOTRA dabei übernimmt und was nicht
+
+Wir entwickeln PLOTRA, ein Werkzeug im Browser für die frühe Bebauungsstudie, das mit deutschem Baurecht beginnt. In der Kette oben deckt PLOTRA den Baukörperschritt ab und Teile der Nachbarschritte: Grundstück über Adresse oder Flurstück, Karte, Gelände und Umgebung; Baukörper zeichnen, aus Bauformen zusammensetzen oder mit dem KI-Generator zu einer Ziel-GFZ erzeugen; GRZ, GFZ, <Begriff id="bgf">BGF</Begriff>, <Begriff id="unit-mix">Wohnungsmix</Begriff> und Stellplätze ändern sich mit jedem Baukörper. Abstandsflächen werden wandweise nach der MBO-Grundregel gezeigt und Überschneidungen markiert, die Hochhausgrenze von 22 m wird geprüft. Ab dem Tarif Pro teilt PLOTRA Baukörper in Wohnungen und erzeugt schematische Geschosspläne. Export als PDF, PNG, SVG, DXF, Rhino 3DM, OBJ, XLSX und CSV.
+
+Was PLOTRA nicht übernimmt: Länderregelsätze für Abstandsflächen gibt es noch nicht, nur die MBO-Grundregel. Bebauungspläne erscheinen nur für Berlin und Hamburg als Kartenebene, ohne Abgleich mit den Festsetzungen. Grundrisse sind schematisch; Möblierung, Bemaßung und Wohnfläche nach WoFlV sind in Arbeit. Bodenrichtwerte, Kosten, Erlöse und Residualwert rechnen Sie weiter in Ihrer Kalkulation. PLOTRA ist ein junges Produkt mit Fokus auf Deutschland. Wer Umweltanalysen und einen direkten Weg nach Revit braucht oder Projekte außerhalb Deutschlands prüft, ist mit einem der oben genannten Werkzeuge derzeit besser bedient.
+
+## Weiterlesen
+
+- <Artikel k="floor-plan-generator-comparison">Grundriss-Software im Vergleich</Artikel>
+- <Artikel k="volumenstudie-machbarkeitsstudie">Volumenstudie, Machbarkeitsstudie, Bebauungsstudie</Artikel>
+- <Artikel k="machbarkeitsstudie-kosten">Was kostet eine Machbarkeitsstudie?</Artikel>
+- <Artikel k="geodaten-alkis-lod2">Geodaten in Deutschland: ALKIS, LoD2, Bodenrichtwerte</Artikel>
+- <Artikel k="xplanung">XPlanung: Bebauungspläne als Daten</Artikel>
+- <Artikel k="residualwert">Residualwertverfahren</Artikel>
