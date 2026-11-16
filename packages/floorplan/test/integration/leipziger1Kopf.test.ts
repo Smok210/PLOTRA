@@ -5,7 +5,10 @@
  * (Diele ≈ 11 m²) leitete zwar ab, aber nur mit einem Bad, das auf einen eigenen Schacht wartet. Der Schachtplan „Schacht
  * am Bad“ fiel zweimal weg – der neue Schacht stand halb in der Diele (die Suche verschob die Mittelzone um einen
  * Rasterschritt) bzw. beim Nachbarn in der Ecke zwischen Diele und Zimmer (gen/pipeline movedShaftsUsed, core.shaftSeated).
- * Jetzt bekommt im Schachtplan für das Tageslichtbad nur dieses Bad einen eigenen Schacht, der Nachbar behält seinen.
+ * Jetzt umschließt das Tageslichtbad den verlegten Schacht (engine/constraints seatInteriorShaft), und ist jedes Geschoss
+ * des Schachtplans unbrauchbar, wird er einmal wiederholt: nur das Tageslichtbad bekommt einen eigenen Schacht, der
+ * Nachbar behält seinen (gen/pipeline, Wiederholung jenseits MAX_WET_PLANS). Beides ist so eng gefasst, dass die
+ * Goldens G1–G11 unverändert bleiben.
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

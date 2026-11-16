@@ -1,4 +1,5 @@
 import { isGalleryRecess, SHAFT_HOST } from '@/core';
+import { GRID_MM } from '@/model';
 import type { ContactGroup, CutVar, DoorIntent, GuillotineTree, LinearConstraint, Mm, ParamKey, ProfileView, Rect, RoomType, RuleId, SlotContext } from '@/model';
 import { contactLen, frameOf, type FCtx, type FLabel } from './frame';
 import { unitParams, windowNeed, type UnitParams } from './params';
@@ -179,25 +180,41 @@ export function buildConstraintsT(
   // ---------- intents ----------
   const leavesOf = (tag: string): number[] => byTag.get(tag) ?? [];
   // Schacht im Bad (Zweig dielen, 16.11.2026): a shaft inside the slot (not on its edge – the wet-led plan moves one into
-  // the bath, gen/floor planShaftsAtWet) that the wet room overlaps while it also stands in a room that cannot host it
-  // (Diele, Flur, living/bed room; core.SHAFT_HOST) is pulled completely into the wet room. Without the pull the search
-  // shifted the Mittelzone of Z2-3Zi-TIEF-a by a cut step around the moved shaft, the shaft stood half in the Diele
-  // (core.shaftSeated fails in gen/pipeline movedShaftsUsed), and in Leipziger 1 B3 the zone search with a 12,9-m²
-  // Diele won. Linearised at the current geometry like the other contact constraints.
+  // the bath, gen/floor planShaftsAtWet) that a Tageslichtbad misses by at most one grid step while the rest stands in a
+  // room that cannot host it (Diele, Flur, living/bed room; core.SHAFT_HOST) is pulled completely into the bath. Without
+  // the pull the search shifted the Mittelzone of Z2-3Zi-TIEF-a by a cut step around the moved shaft, the shaft stood
+  // half in the Diele (core.shaftSeated fails in gen/pipeline movedShaftsUsed), and in Leipziger 1 B3 the zone search
+  // with a 12,9-m² Diele won. Narrow on purpose – applied to every Bad/WC or to shafts further beside the bath it moved
+  // shafts in G1/G2/G11 (other layouts, left to the cost terms). Only one room can pull a shaft: a WC or an inner bath
+  // never does, and of two Tageslichtbäder within one grid step of the same shaft the larger overlap (tie: smaller tag)
+  // wins – two enclosures of one shaft would contradict each other and the derivation would fail silently.
+  // Linearised at the current geometry like the other contact constraints.
+  const overhang = (r: Rect, sh: Rect): number =>
+    Math.max(0, r.x0 - sh.x0) + Math.max(0, sh.x1 - r.x1) + Math.max(0, r.y0 - sh.y0) + Math.max(0, sh.y1 - r.y1);
   const seatInteriorShaft = (wetLeaves: readonly number[], tag: string): void => {
     for (const sh of f.shafts) {
       if (sh.x0 <= f.box.x0 || sh.y0 <= f.box.y0 || sh.x1 >= f.box.x1 || sh.y1 >= f.box.y1) continue;
-      const over = (r: Rect): boolean => Math.min(r.x1, sh.x1) - Math.max(r.x0, sh.x0) > 0 && Math.min(r.y1, sh.y1) - Math.max(r.y0, sh.y0) > 0;
-      const host = wetLeaves.find((l) => over(rectOf(l)));
-      if (host === undefined) continue;
+      const ov = (r: Rect): number => Math.max(0, Math.min(r.x1, sh.x1) - Math.max(r.x0, sh.x0)) * Math.max(0, Math.min(r.y1, sh.y1) - Math.max(r.y0, sh.y0));
+      const host = wetLeaves.find((l) => ov(rectOf(l)) > 0);
+      if (host === undefined || overhang(rectOf(host), sh) > GRID_MM) continue;
+      const mine = ov(rectOf(host));
       let foreign = false;
+      let rival = false;
       for (const [t, ls] of byTag) {
         if (t === tag) continue;
         const ty = typeOfTagT.get(t);
+        if (ty === 'BAD' || ty === 'WC') {
+          if (!ownShaftBath(ty, ls.map(rectOf), f, params)) continue;
+          for (const l of ls) {
+            const o = ov(rectOf(l));
+            if (o > 0 && overhang(rectOf(l), sh) <= GRID_MM && (o > mine || (o === mine && t < tag))) rival = true;
+          }
+          continue;
+        }
         if (!ty || SHAFT_HOST({ type: ty, tag: t })) continue;
-        if (ls.some((l) => over(rectOf(l)))) foreign = true;
+        if (ls.some((l) => ov(rectOf(l)) > 0)) foreign = true;
       }
-      if (!foreign) continue;
+      if (!foreign || rival) continue;
       const e = topo.edges[host] as EdgeExpr[];
       push(diff(constE(sh.x0), e[0] as EdgeExpr), 0, 'shaft', 'C-H8', [tag]);
       push(diff(constE(sh.y0), e[1] as EdgeExpr), 0, 'shaft', 'C-H8', [tag]);
@@ -238,7 +255,7 @@ export function buildConstraintsT(
             if (!best || g < best.g) best = { l, s: sh, g };
           }
         }
-        if (best && best.g === 0 && (type === 'BAD' || type === 'WC')) {
+        if (best && best.g === 0 && ownShaftBath(type, leavesOf(it.a).map(rectOf), f, params)) {
           seatInteriorShaft(leavesOf(it.a), it.a);
           continue;
         }

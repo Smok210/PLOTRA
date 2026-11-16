@@ -26,9 +26,10 @@ const NOTCH_W: SizeSpec = { min: 2.9, pref: 3.125, max: 3.4 };
  * Diele ≤ 12 m²); mit dem Muster Diele ≈ 11 m² (gemessen 16.11.2026). Im Nachbarblock B3 (gleicher Kopf, Bad an der
  * Giebelwand, deshalb Tageslichtbad mit eigenem Schacht) gewann trotz des Musters die Zonen-Suche (Diele 12,9 m²): der
  * Schachtplan „Schacht am Bad“ fiel weg, weil die Suche das Bad vom neuen Schacht wegschob und der Nachbar seinen Schacht
- * in die Ecke zwischen Diele und Zimmer bekam (behoben in engine/constraints seatInteriorShaft und gen/pipeline: im
- * Schachtplan für das Tageslichtbad behalten die anderen Wohnungen ihre Schächte; Tests dreizimmerTief.test.ts und
- * test/integration/leipziger1Kopf.test.ts).
+ * in die Ecke zwischen Diele und Zimmer bekam (behoben in engine/constraints seatInteriorShaft – nur ein Tageslichtbad,
+ * höchstens einen Rasterschritt neben dem Schacht – und gen/pipeline: ist jedes Geschoss des Schachtplans unbrauchbar,
+ * wird er einmal wiederholt, die anderen Wohnungen behalten ihre Schächte; Goldens unverändert; Tests
+ * dreizimmerTief.test.ts, engine/constraints.shaft.test.ts und test/integration/leipziger1Kopf.test.ts).
  */
 export const Z2_3ZI_TIEF_A: UnitPattern = {
   id: 'Z2-3Zi-TIEF-a',

@@ -203,6 +203,12 @@ export const Z3_3ZI_FLACH_E: UnitPattern = {
  * Küchenvarianten von E von Hand (kitchenVariants.ts NO_VARIANT): die Küche liegt vor dem Bad über die Bandtiefe (2,0–2,5 m
  * breit, Fenster zur Fassade), Wohnen/Essen ist der Rest der Wohnküche (L um die Abstellnische). Die automatische Variante
  * schnitte die Küche aus der Hauptfläche der Wohnküche und fände neben Nische und Zimmer keinen Platz.
+ *
+ * Fachlich knapp, Freigabe durch den Architekten offen (Prüfung 16.11.2026, Leipziger 1 B0/B1): die Küche ist 2,0 m
+ * Achsmaß breit, netto ≈ 1,85 m – eine einzeilige Küche braucht 0,60 m Stellfläche + 1,20 m Bewegungsfläche = 1,80 m.
+ * In -kg ist die Küche nur über Wohnen/Essen erreichbar (geschlossene Küche am Essplatz, keine Tür zur Diele). Das Bad
+ * hält mit 3,8–4,0 m² genau die Bürovorgabe (BAD.minArea 3,8 m²), die Abstellnischen haben 1,1–1,7 m². Eine breitere
+ * Badspalte (2,25 m) hebt die Mindestbreite von E auf 12,375 m Grammatik und schließt B0 (12,525 m) praktisch aus.
  */
 function flachEKitchen(kind: KitchenKind): UnitPattern {
   const v = kitchenVariant(Z3_3ZI_FLACH_E, kind);

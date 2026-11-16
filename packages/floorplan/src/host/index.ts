@@ -112,8 +112,8 @@ const PACKAGE_VERSION = '0.1.0';
  *   Diele mit Tür (LG-6c); 18 = Brandwand nie Tag-/Nachtseite der Laubengangwohnung.
  * 19 = Zusammenführung der vier Zweige (Diele, Umweltfaktoren, Tiefe je Schenkel, Laubengang), 15.11.2026.
  * 20 (Zweig dielen) = kompakte Dielen: Z3-3Zi-FLACH-e (Bad in eigener Spalte, Gang 1,625 m, bis 6,6 m Tiefe) und Z2-3Zi-TIEF-a ab 12,0 m Tiefe;
- *    Schacht am Bad: das Bad umschließt einen in es verlegten Schacht, im Schachtplan für ein Tageslichtbad behalten die
- *    anderen Wohnungen ihre Schächte, 16.11.2026.
+ *    Schacht am Bad: ein Tageslichtbad umschließt einen in es verlegten Schacht; ist jedes Geschoss des Schachtplans für
+ *    ein Tageslichtbad unbrauchbar, wird er einmal wiederholt, in dem die anderen Wohnungen ihre Schächte behalten, 16.11.2026.
  */
 const DTO_REVISION = 20;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
