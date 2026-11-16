@@ -189,7 +189,7 @@ export function laubengangNoiseAlternative(
   const mb = metricsOf(base);
   const ma = metricsOf(altB);
   const { selected, why } = chooseNoiseAlternative(mb, ma, reduced);
-  const f = (m: NoiseVariantMetrics) => `${m.units} Wohnungen, ${m.nia} m² Wohnfläche, Mixabweichung ${m.mixDeviationPp.toFixed(1)} %-Punkte, ${m.loudOnly} Wohnung(en) je Geschoss nur an der lauten Seite, etwa ${m.loudBedrooms} Schlafräume je Geschoss ohne Fenster zur ruhigen Seite`;
+  const f = (m: NoiseVariantMetrics) => `${m.units} Wohnungen, ${m.nia} m² Wohnfläche, Mixabweichung ${m.mixDeviationPp.toFixed(1).replace('.', ',')} %-Punkte, ${m.loudOnly} Wohnung(en) je Geschoss nur an der lauten Seite, etwa ${m.loudBedrooms} Schlafräume je Geschoss ohne Fenster zur ruhigen Seite`;
   return {
     kind: 'laubengang',
     rule: 'UMW-L12',
