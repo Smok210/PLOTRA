@@ -1,8 +1,9 @@
 /**
  * Realer Testfall Leipziger 1 mit Lärmkarte (Regel UMW-L12) über die API mit @plotra/floorplan: der Server teilt nach Lärm neu
  * (eigene Lärmwerte je Blockseite am Gebäude, ohne Umweltdienst), der Generator rechnet alle 8 Blöcke mit der Rückfallkette.
- * Schreibt die Kennzahlen fest: jeder Block bekommt einen Grundriss, je Geschoss 7 Wohnungen mit Schlafraum nur an der Straße
- * (Eckmodule B0 2, B1 2, B4 1, B5 2 – siehe packages/engine/test/noiseDivision.test.ts), der Regelbericht nennt sie unter UMW-L12.
+ * Schreibt die Kennzahlen fest: jeder Block bekommt einen Grundriss, je Geschoss 5 Wohnungen mit Schlafraum nur an der Straße
+ * (Eckmodule B0 1, B1 2, B4 1, B5 1 – B0/B5 mit einer Wohnung mehr, Mix zugunsten des Schallschutzes verlassen, Nutzerentscheid
+ * 16.11.2026; siehe packages/engine/test/noiseDivision.test.ts), der Regelbericht nennt sie unter UMW-L12.
  * Dauert mehrere Minuten, deshalb nur mit REAL_FLOORPLAN=1. Voraussetzung: dist von packages/engine und packages/floorplan gebaut.
  */
 import fs from 'node:fs';
@@ -32,7 +33,7 @@ afterAll(() => {
 type Rec = Record<string, unknown>;
 
 describe.skipIf(!process.env.REAL_FLOORPLAN)('Leipziger 1 mit Lärmkarte: Teilung nach Lärm und Grundrisse', () => {
-  it('alle 8 Blöcke mit Grundriss; 7 Wohnungen je Geschoss mit Schlafraum nur an der Straße, im Regelbericht unter UMW-L12', async () => {
+  it('alle 8 Blöcke mit Grundriss; 5 Wohnungen je Geschoss mit Schlafraum nur an der Straße, im Regelbericht unter UMW-L12', async () => {
     const fx = JSON.parse(fs.readFileSync(new URL('../../../packages/engine/test/fixtures/leipziger1-laerm.json', import.meta.url), 'utf8')) as { env: Rec };
     const userId = (ctx.db.prepare('SELECT id FROM users WHERE email = ?').get(DEMO_EMAIL) as { id: string }).id;
     ctx.db.prepare("UPDATE users SET plan_type = 'PRO', credits_license = 50 WHERE id = ?").run(userId);
@@ -41,9 +42,10 @@ describe.skipIf(!process.env.REAL_FLOORPLAN)('Leipziger 1 mit Lärmkarte: Teilun
     const h = { Authorization: `Bearer ${login.body.accessToken as string}` };
     const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: fx.env, effort: 'normal' }).expect(202);
     // der Server hat nach Lärm neu geteilt und gibt das Gebäude zurück
-    const blocks = (r.body.building?.detailing?.blocks ?? []) as { teilung?: { noise?: { loudOnlyBedroomUnits?: number } } }[];
+    const blocks = (r.body.building?.detailing?.blocks ?? []) as { teilung?: { fields: unknown[]; noise?: { loudOnlyBedroomUnits?: number; mixLeft?: unknown } } }[];
     expect(blocks).toHaveLength(8);
-    expect(blocks.map((b) => b.teilung?.noise?.loudOnlyBedroomUnits ?? 0)).toEqual([2, 2, 0, 0, 1, 2, 0, 0]);
+    expect(blocks.map((b) => b.teilung?.noise?.loudOnlyBedroomUnits ?? 0)).toEqual([1, 2, 0, 0, 1, 1, 0, 0]);
+    expect(blocks.map((b) => (b.teilung?.noise?.mixLeft ? 1 : 0))).toEqual([1, 0, 0, 0, 0, 1, 0, 0]);
     let job = r.body;
     while (job.status === 'queued' || job.status === 'running') {
       await new Promise((res) => setTimeout(res, 1000));
@@ -56,6 +58,9 @@ describe.skipIf(!process.env.REAL_FLOORPLAN)('Leipziger 1 mit Lärmkarte: Teilun
       expect(['done', 'cached'], `Block ${b.blockIndex}`).toContain(b.status);
       expect(b.plan?.variants.some((v) => !v.aborted && v.units.length > 0), `Block ${b.blockIndex}`).toBe(true);
     }
+    // Wohnungen je Geschoss im ersten Plan je Block (B0/B5: 5 = Teilung mit einer Wohnung mehr geplant, 4 = Rückfall auf die Teilung
+    // mit gehaltenem Mix)
+    console.log('Wohnungen je Block (erste Variante):', jb.map((b) => `${b.blockIndex}:${b.plan?.variants[0]?.units.length ?? 0}`).join(' '));
     // Regelbericht: die Eckmodule mit Wohnungen nur an der Straße haben einen Befund UMW-L12 (Ergebnis der Teilung am Grundriss)
     const l12 = jb.filter((b) => b.plan?.variants[0]?.findings.some((f) => f.refs.includes('UMW-L12'))).map((b) => b.blockIndex);
     expect(l12.length).toBeGreaterThan(0);

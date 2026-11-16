@@ -218,21 +218,100 @@ export const MIX_TOLERANCE_PP = 10;
  * geraden Abschnitte (sie nähmen die abgegebenen Typen als durchgesteckte Wohnungen auf) ist geprüft und nicht eingebaut: in Leipziger 1
  * nimmt kein gerader Zweispänner (16,3 × 12 m) eine 4-Zi-Wohnung auf (Variante 4 Zi + 3 Zi mit einem Feld außerhalb der gemessenen
  * Spanne), in den Ringen der Tests tritt die Zurücknahme nicht auf (Prüfung 16.11.2026).
+ * Danach (Nutzerentscheid 16.11.2026 „Mix kann verlassen werden“): Eckmodule mit sehr hohem Lärm nehmen eine Wohnung mehr bzw. weniger,
+ * wenn das weniger Wohnungen mit Schlafraum nur an der lauten Seite ergibt (layoutCorner, Teilung.noise.mixLeft); die Abweichung des Mix
+ * steht im Befund (reportMixLeft). Ohne solche Module bleibt die Teilung mit gehaltenem Mix.
  */
 export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
   const counter0 = spec.counter ? { ...spec.counter } : null;
   const first = assembleOnce(spec);
+  const held = holdMix(spec, first, counter0);
+  // Nutzerentscheid 16.11.2026 („Mix kann verlassen werden“): Eckmodule mit sehr hohem Lärm, deren Teilung mit einer Wohnung mehr bzw.
+  // weniger weniger Wohnungen mit Schlafraum nur an der lauten Seite hat, nehmen diese – auf der Teilung mit gehaltenem Mix (gleiche
+  // Auswahl keepNoiseTypes); nur dann wird ein weiteres Mal gerechnet
+  if (!held.res.plans.some((p) => mixLeaveCandidate(p.teilung))) return held.res;
+  if (counter0 && spec.counter) Object.assign(spec.counter, counter0);
+  return reportMixLeft(assembleOnce(spec, held.keep ?? undefined, true), targetShares(spec.targetUnitDistribution));
+}
+
+/** Eckmodul mit sehr hohem Lärm, dessen Teilung mit einer Wohnung mehr bzw. weniger weniger Wohnungen mit Schlafraum nur an der lauten Seite hat */
+function mixLeaveCandidate(t: Teilung | undefined): boolean {
+  const n = t?.noise;
+  if (!n?.veryHigh || !n.unitsAlt) return false;
+  const lob = n.loudOnlyBedroomUnits ?? 0;
+  return [n.unitsAlt.more, n.unitsAlt.fewer].some((v) => v !== null && v < lob);
+}
+
+/** Teilung mit gehaltenem Wohnungsmix (Eckmodule nach Lärm, so wenige wie nötig mit den Typen ohne Lärm; siehe assembleBuilding) */
+function holdMix(spec: BuildingSpec, first: AssembledBuilding, counter0: UnitCounter | null): { res: AssembledBuilding; keep: Set<number> | null } {
   const changed = first.plans.map((p, i) => (p.noiseTypesChanged && p.noiseBlind ? i : -1)).filter((i) => i >= 0);
-  if (!changed.length) return first;
+  if (!changed.length) return { res: first, keep: null };
   const shares = targetShares(spec.targetUnitDistribution);
   const blocks = (first.building.detailing as { blocks: Block[] }).blocks;
   const own = blocks.map((bl) => blockUnitCounts(bl));
   const blindCounts = blocks.map((bl, i) => (changed.includes(i) ? blockUnitCounts(bl, first.plans[i]!.noiseBlind!.types) : own[i]!));
   const gain = changed.map((i) => Math.max(0, first.plans[i]!.noiseBlind!.loudBedrooms - (first.plans[i]!.teilung?.noise?.loudBedrooms ?? 0)));
   const keep = keepNoiseTypes(changed, own, blindCounts, gain, shares);
-  if (!keep) return first;
+  if (!keep) return { res: first, keep: null };
   if (counter0 && spec.counter) Object.assign(spec.counter, counter0);
-  return assembleOnce(spec, keep);
+  return { res: assembleOnce(spec, keep), keep };
+}
+
+/** Wohnungstyp der Engine als Zimmerzahl (Befund) */
+const ZI: Record<string, string> = { Studio: '1 Zi', '1-bed': '2 Zi', '2-bed': '3 Zi', '3-bed': '4 Zi', '4-bed': '5 Zi' };
+const ppTxt = (v: number): string => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v).toFixed(1).replace('.', ',')}`;
+/** Wohnungstypen als „2× 2 Zi, 1× 3 Zi“ */
+function typesTxt(types: readonly string[]): string {
+  const n = new Map<string, number>();
+  for (const t of [...types].sort((a, b) => (UNIT_SIZES[a as UnitType]?.nominal ?? 0) - (UNIT_SIZES[b as UnitType]?.nominal ?? 0))) n.set(t, (n.get(t) ?? 0) + 1);
+  return [...n].map(([t, k]) => `${k}× ${ZI[t] ?? t}`).join(', ');
+}
+
+/**
+ * Regel UMW-L12, Eckmodule mit Teilung.noise.mixLeft: Abweichung des Wohnungsmix des Gebäudes je Typ (Prozentpunkte) – mit dem Wechsel
+ * und wie sie wäre, wenn alle diese Module den Mix hielten – in Teilung.noise.mixLeft und als Satz im Befund (App, Grundrissbericht)
+ */
+function reportMixLeft(res: AssembledBuilding, shares: Record<UnitType, number>): AssembledBuilding {
+  const blocks = (res.building.detailing as { blocks?: Block[] }).blocks ?? [];
+  const left = blocks.map((bl, i) => (bl.teilung?.noise?.mixLeft ? i : -1)).filter((i) => i >= 0);
+  if (!left.length) return res;
+  const counts = blocks.map((bl) => blockUnitCounts(bl));
+  const held = blocks.map((bl, i) => (left.includes(i) ? blockUnitCounts(bl, bl.teilung!.noise!.mixLeft!.typesHeld) : counts[i]!));
+  const n: Record<string, number> = {};
+  let total = 0;
+  for (const c of counts) for (const [k, v] of Object.entries(c)) {
+    n[k] = (n[k] ?? 0) + v;
+    total += v;
+  }
+  const dev: Record<string, number> = {};
+  for (const k of Object.keys(UNIT_SIZES) as UnitType[]) {
+    if (!(n[k] ?? 0) && !(shares[k] ?? 0)) continue;
+    dev[k] = Math.round((total ? (100 * (n[k] ?? 0)) / total : 0) * 10 - 1000 * (shares[k] ?? 0)) / 10;
+  }
+  const maxPp = Math.round(mixDeviationOf(counts, shares) * 10) / 10;
+  const maxHeldPp = Math.round(mixDeviationOf(held, shares) * 10) / 10;
+  const devTxt = Object.entries(dev).map(([k, v]) => `${ZI[k] ?? k} ${ppTxt(v)}`).join(', ');
+  for (const i of left) {
+    const nz = blocks[i]!.teilung!.noise!;
+    const ml = nz.mixLeft!;
+    ml.deviationPp = dev;
+    ml.maxPp = maxPp;
+    ml.maxHeldPp = maxHeldPp;
+    const plus: string[] = [...ml.types];
+    const minus: string[] = [];
+    for (const t of ml.typesHeld) {
+      const j = plus.indexOf(t);
+      if (j >= 0) plus.splice(j, 1);
+      else minus.push(t);
+    }
+    const sentence =
+      `Mix zugunsten des Schallschutzes verlassen: Eckmodul mit ${ml.types.length} statt ${ml.typesHeld.length} Wohnungen je Geschoss (${typesTxt(plus)} statt ${typesTxt(minus)}), ` +
+      `damit ${nz.loudOnlyBedroomUnits ?? 0} statt ${ml.loudOnlyBedroomUnitsHeld} Wohnung(en) mit Schlafraum nur an der lauten Seite. ` +
+      `Wohnungsmix des Gebäudes gegenüber dem Ziel: ${devTxt} Prozentpunkte; größte Abweichung ${String(maxPp).replace('.', ',')} Pp ` +
+      `(mit gehaltenem Mix ${String(maxHeldPp).replace('.', ',')} Pp, Vorgabe ±${MIX_TOLERANCE_PP} %).`;
+    nz.befund_de = nz.befund_de ? `${nz.befund_de} ${sentence}` : `Regel UMW-L12: ${sentence}`;
+  }
+  return res;
 }
 
 /**
@@ -266,7 +345,7 @@ export function keepNoiseTypes(
   return new Set(changed.filter((_, j) => j >= k || !best || best.mask & (1 << j)));
 }
 
-function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>): AssembledBuilding {
+function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, mixLeave = false): AssembledBuilding {
   const center: V = spec.position
     ? { x: spec.position.x, y: spec.position.y }
     : (() => {
@@ -547,7 +626,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>):
       flipped,
       covered: bs.covered,
       ...noiseIn,
-      ...(sideNoise ? { noiseReport: true } : {}),
+      ...(sideNoise ? { noiseReport: true, ...(mixLeave ? {} : { noiseHoldMix: true }) } : {}),
     });
     // schiefe Ecke mit 4-Zi-Eckmuster (Nutzer 14.11.2026): die Teilung, die ohne das Muster gewählt würde, als Ersatz – der Server
     // rechnet sie, wenn die Ecke mit dem 4-Zi-Muster keinen Grundriss bekommt (Eck-Matrix: 88°/92° plant, 96° nicht immer)
@@ -593,6 +672,20 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>):
         seenFields.add(JSON.stringify(alt.fields));
         last.alt = alt;
         last = alt;
+      }
+    }
+    // Regel UMW-L12, Eckmodul mit einer Wohnung mehr bzw. weniger bei sehr hohem Lärm (Teilung.noise.mixLeft): die Teilung nach Lärm mit
+    // gehaltenem Mix als erster Ersatz – der Server fällt auf sie zurück, wenn die neue Wohnungszahl keinen Grundriss bekommt
+    if (bs.corner && plan.teilung?.noise?.mixLeft) {
+      const held = planBlock({
+        centerline, width: bw, widths, typologyId, variantId, units, numberOfFloors: floors,
+        firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
+        blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered, ...noiseIn, noiseReport: true, noiseHoldMix: true,
+      }).teilung;
+      if (held && JSON.stringify(held.fields) !== JSON.stringify(plan.teilung.fields)) {
+        const copy: Teilung = { ...held, alt: plan.teilung.alt };
+        if (!copy.alt) delete copy.alt;
+        plan.teilung.alt = copy;
       }
     }
     // Regel UMW-L12: Eckteilung nach Lärm – die Teilung ohne Lärm als Ersatz direkt dahinter (hinter einer Ersatzteilung ohne

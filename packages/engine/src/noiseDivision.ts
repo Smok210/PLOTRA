@@ -17,6 +17,11 @@
  *    Außenecke, cornerDivision.ts `coreAt`) und wählt ihn, wenn er weniger Wohnungen mit Schlafraum nur an der lauten Seite ergibt,
  *  - behalten Ecken die Wohnungstypen der Teilung ohne Lärm, wenn der Wohnungsmix sonst ±10 % verließe (building.ts keepNoiseTypes; ein
  *    Ausgleich über die geraden Abschnitte ist geprüft und nicht eingebaut),
+ *  - nimmt ein Eckmodul bei sehr hohem Lärm (veryHigh: Lnight ≥ 60 dB(A) bzw. La ≥ 76 dB(A)) eine Wohnung mehr bzw. weniger, wenn das
+ *    weniger Wohnungen mit Schlafraum nur an der lauten Seite ergibt, auch wenn der Wohnungsmix dann ±10 % verlässt (Nutzerentscheid
+ *    16.11.2026 „Mix kann verlassen werden“; Teilung.noise.mixLeft mit der Abweichung je Typ, Befund; die Teilung mit gehaltenem Mix ist
+ *    erste Ersatzteilung). Gerade Abschnitte brauchen das nicht: Zweispänner sind durchgesteckt, Drei- und Mehrspänner haben den Kern als
+ *    Puffer (keine Wohnung mit Schlafraum nur an der lauten Seite),
  *  - bewertet die Engine bei sehr hohem Lärm den Laubengang mit Galerie an der lauten Seite (laubengangNoiseAlternative, nur auf
  *    Anfrage: RegenerateBuildingRequest.noiseAlternative).
  * Teilung.noise.stage 'core' steht an geraden Abschnitten, deren Kern (Laubengang: Galerie) an der lauten Seite liegt.
@@ -189,6 +194,21 @@ export interface TeilungNoise {
   l4Quiet?: boolean;
   /** Eckmodul: Wohnungen mit Schlafraum nur an der lauten Seite mit einer Wohnung mehr bzw. weniger (freie Typen; null: keine Teilung) */
   unitsAlt?: { fewer: number | null; more: number | null };
+  /**
+   * Eckmodul, das den Wohnungsmix zugunsten des Schallschutzes verlässt (Nutzerentscheid 16.11.2026 „Mix kann verlassen werden“): bei
+   * sehr hohem Lärm (veryHigh) eine Wohnung mehr bzw. weniger, weil das weniger Wohnungen mit Schlafraum nur an der lauten Seite ergibt.
+   * `types`/`typesHeld`: Wohnungstypen je Geschoss mit bzw. ohne den Wechsel; `loudOnlyBedroomUnitsHeld`: Wohnungen mit Schlafraum nur an
+   * der lauten Seite ohne den Wechsel. Gebäudeweit (building.ts): `deviationPp` Abweichung des Wohnungsmix je Typ vom Ziel
+   * (Prozentpunkte, Ist − Ziel), `maxPp` größte Abweichung, `maxHeldPp` größte Abweichung, wenn alle diese Module den Mix hielten.
+   */
+  mixLeft?: {
+    types: string[];
+    typesHeld: string[];
+    loudOnlyBedroomUnitsHeld: number;
+    deviationPp?: Record<string, number>;
+    maxPp?: number;
+    maxHeldPp?: number;
+  };
   /** Befund für App und Grundrissbericht (nur, wenn Wohnungen oder Schlafräume an der lauten Seite bleiben) */
   befund_de?: string;
 }

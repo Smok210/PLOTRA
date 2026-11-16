@@ -406,11 +406,13 @@ describe('Leipziger 1 mit Lärmkarte (Kennzahlen der Teilung, Prüfung 16.11.202
     expect(r.success).toBe(true);
     return blocksOf(r.plotraObjects.find((o) => (o as { type?: string }).type === 'building') as Building);
   };
-  it('alle 8 Blöcke geteilt; je Geschoss 7 Wohnungen mit Schlafraum nur an der Straße, nur in den Eckmodulen, mit gemessener Begründung', () => {
+  it('alle 8 Blöcke geteilt; je Geschoss 5 Wohnungen mit Schlafraum nur an der Straße, nur in den Eckmodulen, mit gemessener Begründung', () => {
     const env = regen(fx.env);
     expect(env).toHaveLength(8);
     for (const bl of env) expect(chain(bl.teilung).some((t) => t.fields.length > 0)).toBe(true);
-    expect(env.map((bl) => bl.teilung?.noise?.loudOnlyBedroomUnits ?? 0)).toEqual([2, 2, 0, 0, 1, 2, 0, 0]);
+    // B0/B5 mit einer Wohnung mehr (Mix verlassen, Nutzerentscheid 16.11.2026): 2 → 1; B1 (mehr: ebenfalls 2) und B4 (weniger: ebenfalls 1)
+    // behalten die Mix-treue Teilung
+    expect(env.map((bl) => bl.teilung?.noise?.loudOnlyBedroomUnits ?? 0)).toEqual([1, 2, 0, 0, 1, 1, 0, 0]);
     for (const i of [0, 1, 4, 5]) {
       const n = env[i]!.teilung!.noise!;
       // andere Kernlagen gemessen: keine regelkonforme Teilung
@@ -418,19 +420,55 @@ describe('Leipziger 1 mit Lärmkarte (Kennzahlen der Teilung, Prüfung 16.11.202
       expect(n.coreAt).toBeUndefined();
       expect(n.befund_de).toContain('Kern an der Außenfassade geprüft');
     }
-    // B0/B1: die 4-Zi-Eckwohnung (Wohnungsmix) erreicht die Hofseite in keiner Teilung
-    for (const i of [0, 1]) {
+    // B1: die 4-Zi-Eckwohnung (Wohnungsmix) erreicht die Hofseite in keiner Teilung
+    for (const i of [1]) {
       expect(env[i]!.teilung!.fields.map((f) => f.unitType)).toContain('3-bed');
       expect(env[i]!.teilung!.noise!.l4Quiet).toBe(false);
     }
     // gerade Zweispänner: beide Wohnungen durchgesteckt
     for (const i of [2, 3, 6, 7]) expect(env[i]!.teilung!.noise!.loudOnly).toBe(0);
   });
-  it('Wohnungsmix nicht schlechter als ohne Lärm; ohne Lärmkarte keine Teilung nach Lärm', () => {
+  it('Mix zugunsten des Schallschutzes verlassen (B0, B5): ausgewiesen, Teilung mit gehaltenem Mix als erste Ersatzteilung', () => {
     const shares = targetShares(fx.env.targets!.targetUnitDistribution);
     const env = regen(fx.env);
     const base = regen(fx.base);
-    expect(mixDeviation(env, shares)).toBeLessThanOrEqual(Math.max(10, mixDeviation(base, shares)) + 1e-9);
+    const types = (t: Teilung | undefined) => (t?.fields ?? []).map((f) => f.unitType).sort().join(',');
+    for (const i of [0, 5]) {
+      const n = env[i]!.teilung!.noise!;
+      expect(n.veryHigh).toBe(true);
+      expect(env[i]!.teilung!.fields).toHaveLength(5);
+      expect(n.mixLeft?.types).toHaveLength(5);
+      expect(n.mixLeft?.typesHeld).toHaveLength(4);
+      expect(n.mixLeft?.loudOnlyBedroomUnitsHeld).toBe(2);
+      expect(n.mixKept).toBeUndefined();
+      // Abweichung je Typ in Prozentpunkten (Ist − Ziel), gebäudeweit; mit gehaltenem Mix wie vorher
+      expect(n.mixLeft?.maxPp).toBeCloseTo(mixDeviation(env, shares), 1);
+      expect(n.mixLeft?.maxPp).toBeGreaterThan(10);
+      expect(n.mixLeft?.maxHeldPp).toBeCloseTo(10.2, 1);
+      expect(Object.keys(n.mixLeft?.deviationPp ?? {}).sort()).toEqual(['1-bed', '2-bed', '3-bed', 'Studio']);
+      expect(n.befund_de).toContain('Mix zugunsten des Schallschutzes verlassen: Eckmodul mit 5 statt 4 Wohnungen je Geschoss');
+      expect(n.befund_de).toContain('1 statt 2 Wohnung(en) mit Schlafraum nur an der lauten Seite');
+      expect(n.befund_de).toMatch(/größte Abweichung 19,1 Pp \(mit gehaltenem Mix 10,2 Pp, Vorgabe ±10 %\)/);
+      // erste Ersatzteilung: dieselbe Teilung nach Lärm mit den Typen des gehaltenen Mix (Rückfall, wenn 5 Wohnungen nicht planen)
+      expect(types(env[i]!.teilung!.alt)).toBe([...n.mixLeft!.typesHeld].sort().join(','));
+      expect(env[i]!.teilung!.alt!.noise?.mixLeft).toBeUndefined();
+    }
+    // B0: zwei 1-Zi statt der 4-Zi-Eckwohnung
+    expect(types(env[0]!.teilung)).toBe('1-bed,1-bed,2-bed,Studio,Studio');
+    expect(env[0]!.teilung!.noise!.mixLeft!.typesHeld).toContain('3-bed');
+    // andere Blöcke ohne Wechsel
+    for (const i of [1, 2, 3, 4, 6, 7]) expect(env[i]!.teilung?.noise?.mixLeft).toBeUndefined();
+    // ohne Lärmkarte: keine Teilung nach Lärm, Mix wie bisher
     expect(base.every((bl) => !bl.teilung?.noise)).toBe(true);
+    expect(mixDeviation(base, shares)).toBeCloseTo(10.24, 2);
+  });
+  it('nur „laut“ (Lnight 50–60 dB(A)): Mix bleibt gehalten', () => {
+    const shares = targetShares(fx.env.targets!.targetUnitDistribution);
+    const b = structuredClone(fx.env);
+    for (const bl of (b.detailing as DetailedDetailing).blocks) for (const v of Object.values(bl.sideNoise ?? {})) if (v && (v.levelNightDbA ?? 0) >= 60) { v.levelNightDbA = 55; v.levelDbA = 70; v.class = 'loud'; }
+    const env = regen(b);
+    expect(env.filter((bl) => bl.centerline.length >= 3 && bl.teilung?.noise && !bl.teilung.noise.veryHigh).length).toBeGreaterThan(0);
+    expect(env.every((bl) => !bl.teilung?.noise?.mixLeft)).toBe(true);
+    expect(mixDeviation(env, shares)).toBeLessThanOrEqual(Math.max(10, mixDeviation(regen(fx.base), shares)) + 1e-9);
   });
 });

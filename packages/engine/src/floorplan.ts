@@ -148,7 +148,7 @@ export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
  *   (Zweispänner behalten den Kern zum Hof); Ecken behalten die Wohnungstypen der Teilung ohne Lärm, wenn der Wohnungsmix sonst ±10 %
  *   verließe (kein Ausgleich über die geraden Abschnitte); Teilung.noise mit Befund. Ohne Lärmwerte unverändert.
  */
-export const TEILUNG_REVISION = 14;
+export const TEILUNG_REVISION = 15;
 /**
  * Erste Revision, in der `isFlipped` eines Laubengang-Eckabschnitts die Galerieseite des zweiten Arms trägt (Regel LG-7a).
  * Bleibt 9 (Zusammenführung 15.11.2026): ausgeliefert wurde nur Revision 4 (keine Laubengang-Eckabschnitte). Laubengang-Eckabschnitte
@@ -199,6 +199,11 @@ export interface PlanBlockInput {
    * die building.ts nach der Variantenwahl ablegt – die Probeläufe der Variantenwahl rechnen ohne diese Suchen (Rechenzeit).
    */
   noiseReport?: boolean;
+  /**
+   * Regel UMW-L12: Eckmodul ohne den Wechsel der Wohnungszahl bei sehr hohem Lärm (Teilung.noise.mixLeft) – für die Ersatzteilung mit
+   * gehaltenem Wohnungsmix (building.ts)
+   */
+  noiseHoldMix?: boolean;
 }
 
 export interface PlanBlockResult {
@@ -1481,7 +1486,7 @@ function skewTools(sk: CornerSkew): { after: (rects: TeilungPt[][]) => boolean; 
 }
 
 /** Kennzahlen der Eckteilung nach Lärm (Regel UMW-L12) für Teilung.noise */
-type CornerNoiseStats = Pick<TeilungNoise, 'stage' | 'loudOnly' | 'loudOnlyBedroomUnits' | 'loudBedrooms' | 'quietFacadeM' | 'quietSlots' | 'mixKept' | 'coreAlt' | 'coreAt' | 'l4Quiet' | 'unitsAlt'>;
+type CornerNoiseStats = Pick<TeilungNoise, 'stage' | 'loudOnly' | 'loudOnlyBedroomUnits' | 'loudBedrooms' | 'quietFacadeM' | 'quietSlots' | 'mixKept' | 'coreAlt' | 'coreAt' | 'l4Quiet' | 'unitsAlt' | 'mixLeft'>;
 
 function layoutCorner(
   strips: Strip[],
@@ -1496,7 +1501,7 @@ function layoutCorner(
   endGable: boolean,
   skew: CornerSkew | null,
   /** Podeststreifen (Tiefe ab Kernunterkante) und Stichflur des Eckkerns – siehe CornerGeom.landD/stich */
-  access: { landD?: number; stich?: number; noLegacy?: boolean; legacyOnly?: boolean; noL4Skew?: boolean; exclude?: string[]; noise?: BlockNoisePlan | null; noiseKeep?: boolean; noiseReport?: boolean } = {},
+  access: { landD?: number; stich?: number; noLegacy?: boolean; legacyOnly?: boolean; noL4Skew?: boolean; exclude?: string[]; noise?: BlockNoisePlan | null; noiseKeep?: boolean; noiseReport?: boolean; noiseHoldMix?: boolean } = {},
 ): { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number; teilungLayout?: BlockLayout; preimage?: boolean[]; sig?: string; noise?: CornerNoiseStats; noiseTypesChanged?: boolean; noiseBlind?: { types: UnitType[]; loudBedrooms: number } } | null {
   if (strips.length !== 2 || shares.length < 2 || shares.length > 5) return null;
   const [s0, s1] = strips;
@@ -1596,6 +1601,7 @@ function layoutCorner(
     let coreAlt: TeilungNoise['coreAlt'];
     let l4Quiet: boolean | undefined;
     let unitsAlt: TeilungNoise['unitsAlt'];
+    let mixLeft: TeilungNoise['mixLeft'];
     if (nz && fields && access.noiseReport) {
       const lobOf = (fs: readonly { rects: CRect[]; type: UnitType }[], at?: 'street' | 'outer'): number => {
         const gq: CornerGeom = { ...geom, ...(at ? { coreAt: at } : {}), noise: { ...nz, stage: 'min' } };
@@ -1646,6 +1652,35 @@ function layoutCorner(
         const fewer = shares.length > 2 ? staged(geom, (() => { const i = shares.indexOf(min); return shares.filter((_, j) => j !== i); })()) : null;
         const more = shares.length < 5 ? staged(geom, [...shares, min]) : null;
         unitsAlt = { fewer: fewer ? lobOf(fewer.fields) : null, more: more ? lobOf(more.fields) : null };
+        // Nutzerentscheid 16.11.2026 („Mix kann verlassen werden“): bei sehr hohem Lärm an der lauten Seite (Lnight ≥ 60 dB(A) bzw.
+        // La ≥ 76 dB(A), BlockNoisePlan.veryHigh) nimmt das Eckmodul die Teilung mit einer Wohnung mehr bzw. weniger, wenn sie weniger
+        // Wohnungen mit Schlafraum nur an der lauten Seite ergibt – auch wenn der Wohnungsmix dann ±10 % verlässt (building.ts weist die
+        // Abweichung aus und nimmt diese Module nicht in die Mixprüfung keepNoiseTypes). Gleich viele: die Mix-treue Teilung bleibt.
+        // `noiseHoldMix`: Ersatzteilung mit gehaltenem Mix (building.ts, Rückfall des Servers, wenn die neue Teilung nicht plant)
+        if (access.noise!.veryHigh && !access.noiseHoldMix) {
+          const lbOf = (fs: readonly { rects: CRect[]; type: UnitType }[]): number => {
+            const gN: CornerGeom = { ...geom, noise: { ...nz, stage: 'min' } };
+            return fs.reduce((s, f) => s + loudBedrooms(gN, f.rects, f.type), 0);
+          };
+          let best: { r: NonNullable<ReturnType<typeof staged>>; lob: number; lb: number } | null = null;
+          for (const r of [more, fewer]) {
+            if (!r) continue;
+            const lob = lobOf(r.fields);
+            const lb = lbOf(r.fields);
+            if (lob < lobNow && (!best || lob < best.lob || (lob === best.lob && lb < best.lb))) best = { r, lob, lb };
+          }
+          if (best) {
+            mixLeft = { types: best.r.fields.map((f) => f.type), typesHeld: fields.map((f) => f.type), loudOnlyBedroomUnitsHeld: lobNow };
+            fields = best.r.fields;
+            noiseStage = best.r.stage;
+            coreAt = undefined;
+            lobNow = best.lob;
+            freeInfo = undefined;
+            // Befund zur 4-Zi-Wohnung nur, wenn die gewählte Teilung noch eine 4-Zi-Wohnung nur an der lauten Seite hat
+            const gq2: CornerGeom = { ...geom, noise: { ...nz, stage: 'min' } };
+            if (!fields.some((f) => f.type === '3-bed' && !quietFacade(gq2, f.rects))) l4Quiet = undefined;
+          }
+        }
       }
     }
     if (nz && fields && blindInfo) typesChanged = fields.map((f) => f.type).sort().join(',') !== [...blindInfo.types].sort().join(',');
@@ -1684,6 +1719,7 @@ function layoutCorner(
           ...(coreAt ? { coreAt } : {}),
           ...(l4Quiet !== undefined ? { l4Quiet } : {}),
           ...(unitsAlt ? { unitsAlt } : {}),
+          ...(mixLeft ? { mixLeft } : {}),
         };
       }
       if (skew) {
@@ -1826,7 +1862,7 @@ function teilungNoise(
           (out.coreAt ? ` Kern als Puffer an der Außenfassade (${out.coreAt === 'outer' ? 'Außenecke' : 'Flucht der Innenecke'}) gewählt.` : '') +
           (ca ? ` Kern an der Außenfassade geprüft – in der Flucht der Innenecke: ${caTxt(ca.street)}, in der Außenecke: ${caTxt(ca.outer)}.` : '') +
           (out.l4Quiet === false ? ' Die 4-Zi-Wohnung erreicht in keiner geprüften Teilung die ruhige Seite (planbar sind ein Rechteck mit vier Fensterplätzen oder das flache L EK-4Zi-L-a mit der Kerbe am Kern).' : '') +
-          (out.unitsAlt ? ` Mit einer Wohnung ${[out.unitsAlt.more !== null ? `mehr: ${out.unitsAlt.more}` : '', out.unitsAlt.fewer !== null ? `weniger: ${out.unitsAlt.fewer}` : ''].filter(Boolean).join(', ') || 'mehr oder weniger: keine regelkonforme Teilung'} Wohnung(en) mit Schlafraum nur an der lauten Seite (andere Typen, Wohnungsmix).` : '')
+          (out.unitsAlt && !out.mixLeft ? ` Mit einer Wohnung ${[out.unitsAlt.more !== null ? `mehr: ${out.unitsAlt.more}` : '', out.unitsAlt.fewer !== null ? `weniger: ${out.unitsAlt.fewer}` : ''].filter(Boolean).join(', ') || 'mehr oder weniger: keine regelkonforme Teilung'} Wohnung(en) mit Schlafraum nur an der lauten Seite (andere Typen, Wohnungsmix).` : '')
         : '';
     const mix = out.mixKept
       ? ` Mit freien Wohnungstypen wären es ${out.mixKept.loudOnlyBedroomUnits} Wohnung(en) und etwa ${out.mixKept.loudBedrooms} Schlafräume – die Typen der Teilung ohne Lärm bleiben, weil der Wohnungsmix sonst ±10 % verließe.`
@@ -1884,7 +1920,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   // Regel UMW-L12: laute und ruhigere Längsseite des Blocks (null: Teilung wie ohne Lärm)
   const noisePlan = generic ? null : blockNoisePlan(input.sideNoise);
   const lc = (cw: number, acc: { landD?: number; stich?: number; noLegacy?: boolean; legacyOnly?: boolean }) =>
-    layoutCorner(strips, shares, w, y0, y1, cw, coreD, cfg.shaftWallThickness, !!input.startGable, !!input.endGable, skew, { ...acc, noL4Skew: !!input.noL4Skew, ...(input.excludeCorner?.length ? { exclude: input.excludeCorner } : {}), ...(noisePlan ? { noise: noisePlan, noiseKeep: !!input.noiseKeepTypes, noiseReport: !!input.noiseReport } : {}) });
+    layoutCorner(strips, shares, w, y0, y1, cw, coreD, cfg.shaftWallThickness, !!input.startGable, !!input.endGable, skew, { ...acc, noL4Skew: !!input.noL4Skew, ...(input.excludeCorner?.length ? { exclude: input.excludeCorner } : {}), ...(noisePlan ? { noise: noisePlan, noiseKeep: !!input.noiseKeepTypes, noiseReport: !!input.noiseReport, noiseHoldMix: !!input.noiseHoldMix } : {}) });
   const eckW = coreW + ECK_STICH;
   // Laubengang (14.11.2026): gerade Abschnitte einer Laubengang-Familie – Galerie an der Kernfassade, Laubengangkern
   // Laubengang-Ecke (Regel LG-2): zwei Strips, Galerie an der Hofseite beider Arme
