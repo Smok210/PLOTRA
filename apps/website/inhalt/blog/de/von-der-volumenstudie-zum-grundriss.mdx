@@ -1,9 +1,9 @@
 ---
-title: "Von der Volumenstudie zum Grundriss: die Lücke zwischen Baukörper und Wohnung schließen"
-description: "Von der Volumenstudie zum Grundriss: warum Pauschalwerte die Wohnungszahl verfehlen, welche Stellgrößen zählen und wie Sie Baukörper in Wohnungen teilen."
+title: "Von der Volumenstudie zum Grundriss: wie viele Wohnungen passen wirklich?"
+description: "Von der Volumenstudie zum Grundriss: warum Fläche geteilt durch Wohnungsgröße die Wohnungszahl verfehlt und welche drei Stellgrößen wirklich zählen."
 translationKey: massing-to-floor-plan
 primaryKeyword: von der Volumenstudie zum Grundriss
-secondaryKeywords: [Testentwurf, Grundrissstudie, Gebäudetiefe Wohnungsbau, Baukörper in Wohnungen teilen, Grundriss aus Baukörper, Wohnungen pro Geschoss, Wohnungszahl berechnen, Zweispänner Dreispänner, Geschossplan Wohnungsbau, Achsraster Wohnungsbau]
+secondaryKeywords: [Testentwurf, Grundrissstudie, Gebäudetiefe Wohnungsbau, Baukörper in Wohnungen teilen, Grundriss aus Baukörper, Wohnungen pro Geschoss, Wohnungszahl berechnen, Zweispänner Dreispänner]
 cluster: grundrisse
 funnel: MOFU
 publishedAt: 2026-11-16
@@ -17,158 +17,78 @@ imageAlt: "Von der Volumenstudie zum Grundriss: Baukörper und darüber der Gesc
 relatedPosts: [parametric-floor-plan-generator, volumenstudie-machbarkeitsstudie, unit-mix-optimization]
 cta:
   titel: "Baukörper in Wohnungen teilen"
-  text: "Baukörper auf Ihrem Grundstück setzen, in Wohnungen teilen und den Geschossplan mit Treppenkernen und Wohnungstrennwänden erzeugen. Grundrisse sind ab dem Tarif Pro enthalten."
+  text: "Setzen Sie Baukörper auf Ihr Grundstück und lassen Sie PLOTRA sie in Wohnungen teilen. Grundrisse sind ab dem Tarif Pro enthalten."
   knopf: "Kostenlos testen"
   ziel: app
 faq:
   - frage: "Wie viele Wohnungen passen in einen Baukörper?"
-    antwort: "Das lässt sich aus der Fläche allein nicht sicher sagen. Die Zahl hängt davon ab, wie viele Wohnungen ein Treppenhaus je Geschoss erschließt, wie tief und lang der Baukörper ist und wie viele Kerne er braucht. Eine einfache Teilung je Geschoss liefert eine belastbarere Zahl als Fläche geteilt durch eine mittlere Wohnungsgröße."
+    antwort: "Aus der Fläche allein lässt sich das nicht sicher sagen. Entscheidend ist, wie viele Wohnungen ein Treppenhaus je Geschoss erschließt und wie Länge und Tiefe des Baukörpers sich teilen lassen. Eine Teilung je Geschoss liefert eine belastbarere Zahl als Fläche geteilt durch eine mittlere Wohnungsgröße."
   - frage: "Was ist ein Testentwurf?"
-    antwort: "Ein Testentwurf zeigt für ein Geschoss oder ein Gebäude, ob der angenommene Wohnungsmix in den Baukörper passt und welche Flächeneffizienz erreichbar ist. Er ist der Übergang von der Volumenstudie zum Entwurf und ersetzt Pauschalwerte durch eine konkrete Teilung."
+    antwort: "Ein Testentwurf teilt ein Geschoss oder ein Gebäude probeweise in Wohnungen. Er zeigt, ob der geplante Wohnungsmix in den Baukörper passt und welche Flächeneffizienz erreichbar ist."
   - frage: "Bringt ein tieferer Baukörper mehr Wohnungen?"
-    antwort: "Nicht automatisch. Bleiben Erschließung und Geschossfläche gleich, wird ein tieferer Baukörper kürzer, und die Wohnungen werden tiefer und schmaler statt zahlreicher. Mehr Wohnungen entstehen erst, wenn sich auch die Teilung ändert."
-  - frage: "Wann sollte man von der Volumenstudie zum Grundriss wechseln?"
-    antwort: "Sobald eine Wohnungszahl in eine Entscheidung eingeht, etwa ein Grundstücksgebot oder eine Abstimmung zum Wohnungsmix. Am meisten nützt der Grundriss, solange der Baukörper noch geändert werden kann."
+    antwort: "Nicht automatisch. Bei gleicher Geschossfläche wird ein tieferer Baukörper kürzer, und die Wohnungen werden tiefer statt zahlreicher. Mehr Wohnungen entstehen erst, wenn sich auch die Teilung ändert."
 ---
 
-Der Schritt **von der Volumenstudie zum Grundriss** ist die Stelle, an der viele Machbarkeitsstudien danebenliegen. Die Volumenstudie liefert Geschossfläche, die Wohnungszahl wird daraus meist pauschal abgeleitet: Fläche mal Effizienzfaktor, geteilt durch eine mittlere Wohnungsgröße. Ob diese Zahl stimmt, zeigt erst eine Teilung des Baukörpers in Wohnungen, und die hängt an Gebäudetiefe, Länge, Ecken, Treppenkernen und Belichtung.
+Der Schritt **von der Volumenstudie zum Grundriss** entscheidet, ob die Wohnungszahl einer Machbarkeitsstudie stimmt. Die Volumenstudie liefert Geschossfläche. Wie viele Wohnungen daraus werden, zeigt erst die Teilung des Baukörpers – und die hängt an Treppenkernen, Länge und Tiefe.
 
-Dieser Artikel erklärt, warum Pauschalwerte die Wohnungszahl verfehlen, rechnet am Beispielgrundstück der Reihe nach, wie groß der Unterschied sein kann, beschreibt die geometrischen Stellgrößen und zeigt einen Ablauf, in dem Baukörper und Grundriss sich gegenseitig verbessern.
+<Kasten titel="Kurz gesagt">
 
-## Warum die Volumenstudie die Wohnungszahl verfehlt
-
-Eine Volumenstudie arbeitet mit Baukörpern. Sie weiß, wie viel <Begriff id="bgf">BGF</Begriff> entsteht, aber nicht, wie diese Fläche in Wohnungen zerfällt. Die Lücke wird mit Annahmen gefüllt. Fünf davon sind besonders fehleranfällig.
-
-**Pauschales Netto-Brutto-Verhältnis.** Ein Faktor wie 0,75 für Wohnfläche je BGF unterstellt, dass jeder Baukörper gleich effizient geteilt werden kann. Das <Begriff id="net-to-gross">Netto-Brutto-Verhältnis</Begriff> ist aber ein Ergebnis des Grundrisses, keine Eigenschaft der Fläche: Es hängt an Kernen, Wänden und Wohnungsgrößen.
-
-**Gebäudetiefe.** Die Tiefe entscheidet, ob Wohnungen durchgesteckt werden können, wie viel Innenzone ohne Tageslicht entsteht und welche Wohnungstypen überhaupt hineinpassen. Die Flächenrechnung kennt nur Quadratmeter, keine Tiefe.
-
-**Ecken.** An Gebäudeecken entstehen Innenzonen, die schlecht belichtet sind, und Wohnungen mit ungewöhnlichem Zuschnitt. Ein Winkelbau hat dieselbe BGF wie zwei gerade Riegel, aber nicht dieselben Wohnungen.
-
-**Kerne.** Jedes Treppenhaus kostet Fläche und erschließt nur eine begrenzte Zahl von Wohnungen je Geschoss. Damit legt der <Begriff id="erschliessungstyp">Erschließungstyp</Begriff> die Wohnungszahl stärker fest als die Fläche.
-
-**Belichtung.** Wohnungen, die nur nach Norden orientiert sind, lassen sich rechnerisch unterbringen, sind aber oft nicht das, was das Projekt verkaufen oder vermieten will. Wer sie im Grundriss vermeidet, verliert Wohnungen gegenüber der Pauschalrechnung.
-
-## Rechenbeispiel: von der Volumenstudie zum Grundriss für Variante A
-
-Wir nehmen das Beispielgrundstück der Reihe: 2.000 m², allgemeines Wohngebiet, <Begriff id="gfz">GFZ</Begriff> 1,2, höchstens vier Vollgeschosse. Variante A aus der <Artikel k="volumenstudie-machbarkeitsstudie">Volumenstudie</Artikel> besteht aus zwei Riegeln mit je 25 × 12 m und vier Geschossen, zusammen 2.400 m² Geschossfläche. Alle weiteren Werte sind **Annahmen für das Beispiel**, keine Richtwerte.
-
-<Kasten titel="Überschlag mit Pauschalwert">
-
-- BGF oberirdisch: 2.400 m²
-- Annahme Netto-Brutto-Verhältnis: 0,75 → 1.800 m² Wohnfläche
-- Annahme mittlere Wohnungsgröße: 70 m²
-- Wohnungszahl: 1.800 ÷ 70 ≈ **25 WE**
+- Fläche × Effizienzfaktor ÷ Wohnungsgröße ist ein Schätzwert, keine Wohnungszahl.
+- Die stärkste Stellgröße ist der Erschließungstyp: wie viele Wohnungen ein Kern je Geschoss erreicht.
+- Teilen Sie den Baukörper, solange Sie ihn noch ändern können – vor dem Grundstücksgebot.
 
 </Kasten>
 
-Jetzt teilen wir dieselben Riegel geschossweise. Dafür setzen wir einfache, ausdrücklich angenommene Bauteilmaße:
+## Warum die Pauschalrechnung danebenliegt
 
-| Annahme für die Teilung | Wert |
-|---|---:|
-| BGF je Geschoss und Riegel | 25 × 12 m = 300 m² |
-| Außenwand | 0,40 m → Fläche innerhalb: 24,2 × 11,2 m ≈ 271 m² |
-| Treppenkern (Treppe, Podest, Schacht, Kernwände) | 25 m² je Treppenhaus |
-| Wohnungstrennwand | 0,25 m × 11,2 m ≈ 2,8 m² je Wand |
-| Innenwände | 6 m² je Wohnung |
-| Wohnungsfläche | Fläche innerhalb der Wohnungen, vereinfacht, ohne Balkone und ohne Abzüge nach WoFlV |
+Die übliche Überschlagsrechnung lautet: <Begriff id="bgf">BGF</Begriff> × <Begriff id="net-to-gross">Netto-Brutto-Verhältnis</Begriff> ÷ mittlere Wohnungsgröße. Sie unterstellt, dass jeder Baukörper gleich gut teilbar ist. Das stimmt nicht: Kerne, Trennwände, Ecken und schlecht belichtete Innenzonen hängen von der Form ab, nicht von der Fläche.
 
-Mit diesen Annahmen ergeben drei naheliegende Teilungen je Riegel und Geschoss:
+## Rechenbeispiel: von der Volumenstudie zum Grundriss
 
-| Teilung je Riegel | Kerne | WE je Geschoss | Wohnungsfläche je Geschoss | Ø Wohnung | WE gesamt | Netto-Brutto |
-|---|---:|---:|---:|---:|---:|---:|
-| Pauschalwert | – | – | – | 70 m² | 25 | 0,75 |
-| Zweispänner | 1 | 2 | 231,2 m² | 116 m² | 16 | 0,77 |
-| Dreispänner | 1 | 3 | 222,4 m² | 74 m² | 24 | 0,74 |
-| zwei Zweispänner | 2 | 4 | 188,6 m² | 47 m² | 32 | 0,63 |
+Ein Riegel mit 34 × 12 m und vier Geschossen, zusammen 1.632 m² Geschossfläche. Der Überschlag mit 0,75 und 70 m² ergibt **rund 17 Wohnungen**. Jetzt lassen wir die Teilungs-Engine in PLOTRA denselben Riegel in Wohnungen teilen. Bei dieser Länge bildet sie zwei Abschnitte mit je einem Treppenhaus; je Abschnitt wählen wir einen Zweispänner oder einen Dreispänner:
 
-Rechenweg am Beispiel Dreispänner: 271 − 25 (Kern) − 2 × 2,8 (Trennwände) − 3 × 6 (Innenwände) = 222,4 m² je Geschoss und Riegel. Mal acht Geschosse (zwei Riegel mit je vier) ergibt 1.779 m², geteilt durch 2.400 m² BGF ein Verhältnis von 0,74.
+<Grafik bild="/img/blog/plan-zwei-zweispaenner-de.svg" breite={1200} hoehe={602} alt="Zwei Zweispänner aus der PLOTRA-Engine: Riegel 34 × 12 m mit zwei Treppenhäusern und vier 3-Zimmer-Wohnungen mit 74 und 75 m²" unterschrift="Zwei Zweispänner: vier 3-Zimmer-Wohnungen je Geschoss." />
 
-<Grafik bild="/img/blog/riegel-teilungen-de.svg" breite={1200} hoehe={420} alt="Von der Volumenstudie zum Grundriss: derselbe Riegel 25 × 12 m als Zweispänner, Dreispänner und mit zwei Treppenkernen geteilt, Wohnungsgrößen je Teilung" unterschrift="Dieselbe Fläche, drei Teilungen: Die Wohnungszahl hängt am Erschließungstyp (Annahmen)." />
+<Grafik bild="/img/blog/plan-zweispaenner-dreispaenner-de.svg" breite={1200} hoehe={602} alt="Zweispänner und Dreispänner aus der PLOTRA-Engine: Riegel 34 × 12 m mit zwei 3-Zimmer-, zwei 2-Zimmer- und einer 1-Zimmer-Wohnung" unterschrift="Zweispänner und Dreispänner: fünf Wohnungen je Geschoss." />
 
-Drei Beobachtungen:
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-de.svg" breite={1200} hoehe={602} alt="Zwei Dreispänner aus der PLOTRA-Engine: Riegel 34 × 12 m mit vier 2-Zimmer-Wohnungen mit 53 und 54 m² und zwei 1-Zimmer-Wohnungen mit 38 m²" unterschrift="Zwei Dreispänner: sechs Wohnungen je Geschoss." />
 
-1. **Die Fläche stimmt, die Wohnungszahl nicht.** Zweispänner und Dreispänner liegen beim Netto-Brutto-Verhältnis nahe am Pauschalwert. Trotzdem liefert der Zweispänner 16 statt 25 Wohnungen, weil ein Kern je Geschoss nur zwei Wohnungen erschließt.
-2. **Mehr Wohnungen kosten Fläche.** Mit einem zweiten Kern je Riegel steigt die Zahl auf 32, das Verhältnis fällt auf 0,63. Kern, Trennwände und Innenwände wachsen mit der Wohnungszahl, die Hülle nicht. Wie stark das auf den tragbaren Grundstückspreis durchschlägt, rechnet <Artikel k="residualwert">Residualwert trifft Grundriss</Artikel> vor: Dort verschieben schon 0,72 statt 0,78 den Preis um rund 750.000 €.
-3. **Die 25 WE des Überschlags sind keine natürliche Teilung.** Der Dreispänner kommt auf 24. Für 25 müsste ein Geschoss anders geteilt werden, etwa mit vier kleineren Wohnungen, und dann ändert sich auch der <Begriff id="unit-mix">Wohnungsmix</Begriff>.
+| Teilung | Wohnungen je Geschoss | Wohnungen gesamt | Ø Wohnung | Netto-Brutto |
+|---|---:|---:|---:|---:|
+| Pauschalwert | – | rund 17 | 70 m² | 0,75 |
+| zwei Zweispänner | 4 | 16 | 74 m² | 0,73 |
+| Zweispänner und Dreispänner | 5 | 20 | 59 m² | 0,72 |
+| zwei Dreispänner | 6 | 24 | 48 m² | 0,71 |
 
-Dass in der Praxis noch mehr hinzukommt, zeigt die Mitte des Dreispänners: Die mittlere Wohnung liegt vor dem Kern und ist nur einseitig orientiert. Und das Podest muss drei Wohnungstüren aufnehmen, was den Kern in einer echten Planung oft größer macht als angenommen.
+Netto-Brutto hier: Wohnungsfläche (NIA) je Geschoss geteilt durch 408 m² Geschossfläche.
 
-### Variation: Gebäudetiefe 13 statt 12 m
+Dasselbe Haus, fast dieselbe nutzbare Fläche – und trotzdem 16, 20 oder 24 Wohnungen. Die Zahl folgt aus der Erschließung: Ein Treppenhaus mit drei Wohnungen bringt eine Wohnung mehr, macht aber alle kleiner. Der Überschlag kann das nicht unterscheiden. Was das für den Grundstückspreis bedeutet, zeigt <Artikel k="residualwert">das Residualwertverfahren</Artikel>.
 
-Liegt die Lösung in einem tieferen Baukörper? Wir rechnen den Dreispänner mit 13 m Tiefe, alle übrigen Annahmen unverändert.
+## Drei Stellgrößen beim Baukörper in Wohnungen teilen
 
-| Riegel | Geschossfläche gesamt | Fläche innerhalb je Geschoss | Wohnungsfläche je Geschoss | WE gesamt | Ø Wohnung |
-|---|---:|---:|---:|---:|---:|
-| 25 × 12 m | 2.400 m² | 271,0 m² | 222,4 m² | 24 | 74 m² |
-| 25 × 13 m | 2.600 m² | 295,2 m² | 246,6 m² | 24 | 82 m² |
-| 23 × 13 m | 2.392 m² | 270,8 m² | 222,2 m² | 24 | 74 m² |
+| Stellgröße | Wirkt auf |
+|---|---|
+| **Erschließungstyp** (Zweispänner, Dreispänner, Laubengang) | Wohnungen je Kern und Geschoss, Verkehrsfläche, Ausrichtung |
+| **Länge** | ob sich der Riegel ohne Restfläche in Wohnungsbreiten teilen lässt |
+| **Gebäudetiefe** | Zuschnitt, Innenzone, durchgesteckte Wohnungen – selten die Zahl |
 
-Der 25 m lange Riegel mit 13 m Tiefe überschreitet die zulässige Geschossfläche von 2.400 m² bei GFZ 1,2. Der Pauschalwert hätte für ihn rund 28 Wohnungen versprochen (2.600 × 0,75 ÷ 70); die Teilung liefert weiter 24, nur größere. Hält man die GFZ ein, wird der Riegel kürzer, und die Wohnungen werden bei gleicher Größe tiefer und schmaler: mehr Innenzone, weniger Fassade je Wohnung.
+Ecken brauchen eine eigene Teilung: Im inneren Winkel entsteht eine schlecht belichtete Zone. Und wer die Tiefe erhöht, muss die <Begriff id="gfz">GFZ</Begriff> erneut prüfen – ein tieferer Riegel gleicher Länge hat mehr Geschossfläche.
 
-Die Tiefe ist hier also kein Hebel für die Wohnungszahl, sondern für Zuschnitt und Größe. Sie wird zum Hebel für die Zahl, wenn sie eine andere Teilung ermöglicht, etwa einen Typ, der in 12 m nicht vernünftig belichtet werden kann.
+## So sieht der Übergang in PLOTRA aus
 
-<Grafik bild="/img/blog/riegel-tiefe-de.svg" breite={1200} hoehe={400} alt="Gebäudetiefe im Wohnungsbau: Riegel 25 × 12 m, 25 × 13 m und 23 × 13 m im Vergleich mit Geschossfläche und Wohnungsgröße beim Dreispänner" unterschrift="Mehr Tiefe ändert Zuschnitt und Größe der Wohnungen, nicht ihre Zahl (Annahmen)." />
+Wir entwickeln PLOTRA. Baukörper, Wohnungsteilung und Kennzahlen liegen dort im selben Modell. Die Bilder stammen aus einem Demoprojekt in Dresden.
 
-## Die geometrischen Stellgrößen
+<Grafik bild="/img/blog/screens/plotra-baukoerper-de.webp" breite={1600} hoehe={850} alt="PLOTRA Baukörper-Generator: Blockrand auf einem Grundstück in Dresden mit Ziel-GFZ 3,0 und Geschossspanne im Seitenpanel" unterschrift="Baukörper: Ziel-GFZ, Geschossspanne, Bauform und Abstandsflächen einstellen." />
 
-Die Teilung eines Baukörpers in Wohnungen wird von wenigen geometrischen Größen bestimmt. Wer sie kennt, kann schon in der Volumenstudie Baukörper wählen, die sich gut teilen lassen.
+<Grafik bild="/img/blog/screens/plotra-kennzahlen-de.webp" breite={1600} hoehe={633} alt="PLOTRA Kennzahlen einer Variante: BGF, NUF, Zahl der Wohnungen und Stellplätze neben dem 3D-Modell" unterschrift="Auswerten: BGF, NUF, Wohnungen und Stellplätze der Variante." />
 
-### Gebäudetiefe
+Ändern Sie den Baukörper, ändern sich Wohnungszahl und Kennzahlen im selben Schritt. So wird aus der linearen Folge Volumenstudie → Testentwurf eine Schleife: Baukörper setzen, teilen, Abweichungen lesen, Baukörper anpassen.
 
-Die Tiefe legt fest, wie die Wohnung organisiert wird: durchgesteckt von Fassade zu Fassade, einseitig orientiert oder mit einer Innenzone für Bad, Flur und Abstellraum. Sie bestimmt auch, welche Wohnungstypen bei welcher Breite entstehen. Eine allgemeine „richtige“ Tiefe gibt es nicht; sie hängt vom Erschließungstyp und vom Mix ab.
-
-### Länge und Achsraster
-
-Die Länge eines Riegels muss sich in Kerne und Wohnungsbreiten aufteilen lassen. Ein Riegel, der für drei Wohnungen zu lang und für vier zu kurz ist, erzeugt entweder zu große Wohnungen oder Restflächen. Wird ein Achsraster für Tragwerk oder Tiefgarage vorgegeben, schränkt es die möglichen Wohnungsbreiten weiter ein.
-
-### Ecken und Winkel
-
-Ecken verbinden zwei Flügel und bieten Platz für einen gemeinsamen Kern. Gleichzeitig entsteht im inneren Winkel eine Zone, die schlecht belichtet ist. Spitze oder stumpfe Winkel verschärfen das. Ein Winkelbau braucht deshalb eine eigene Teilung, nicht die eines geraden Riegels.
-
-### Erschließungstyp
-
-Zweispänner, Dreispänner, Laubengang oder Mittelgang: Der Typ bestimmt, wie viele Wohnungen ein Treppenhaus je Geschoss erreicht, wie viel Verkehrsfläche anfällt und ob die Wohnungen zwei Ausrichtungen haben. Im Rechenbeispiel ist er die stärkste Stellgröße.
-
-### Geschosshöhe
-
-Die Geschosshöhe ändert die Wohnungszahl nicht direkt, aber die Gebäudehöhe. Davon hängen Abstandsflächen und Gebäudeklasse ab und damit, ob eine Geschossreihe mehr oder weniger auf das Grundstück passt. Wie die Höhe in die Abstandsflächen eingeht, beschreibt <Artikel k="abstandsflaechen-bundeslaender">Abstandsflächen in allen 16 Bundesländern</Artikel>.
-
-## Die Schleife zwischen Baukörper und Grundriss
-
-Der übliche Ablauf ist linear: erst die Volumenstudie, dann ein Testentwurf, dann der Entwurf. Besser funktioniert eine Schleife, in der der Grundriss den Baukörper verändern darf.
-
-1. **Baukörper im rechtlichen Rahmen setzen:** GFZ, GRZ, Geschosse und Abstandsflächen einhalten, zwei bis drei Varianten.
-2. **Jede Variante in Wohnungen teilen:** Kerne setzen, Wohnungen je Geschoss bilden, Wohnungsmix und Netto-Brutto-Verhältnis ablesen.
-3. **Abweichungen lesen:** Wo verfehlt die Teilung den Zielmix? Wo entstehen Restflächen, Nordwohnungen, unbrauchbare Ecken?
-4. **Den Baukörper anpassen, nicht nur die Teilung:** Länge auf ein Vielfaches der Wohnungsbreite bringen, Tiefe ändern, eine Ecke verschieben, einen Kern versetzen.
-5. **Wiederholen**, bis Wohnungszahl, Mix und Effizienz zum Projekt passen. Erst dann die Variante in die Kalkulation geben.
-
-<Grafik bild="/img/blog/schleife-baukoerper-grundriss-de.svg" breite={1200} hoehe={520} alt="Grundriss aus Baukörper ableiten: Schleife aus Baukörper setzen, in Wohnungen teilen, Abweichungen lesen und Baukörper anpassen" unterschrift="Baukörper und Grundriss in einer Schleife statt nacheinander." />
-
-Diese Schleife ist der Kern einer guten Grundrissstudie. Sie lohnt sich nur, solange der Baukörper noch offen ist. Steht er fest, bleibt nur, die Wohnungen kleiner oder größer zu machen. Wie Regeln eine solche Schleife automatisieren, beschreibt <Artikel k="constraint-based-design">Regelbasierte Grundrissplanung erklärt</Artikel>; wie ein Generator die Teilung erzeugt, der Übersichtsartikel <Artikel k="parametric-floor-plan-generator">Parametrischer Grundriss-Generator</Artikel>. Dort zeigt ein 60 m langer, 13 m tiefer Riegel, wie zwei Wohnungsmixe zu 10 und 9 Wohnungen je Geschoss führen.
-
-## Typische Fehler beim Übergang
-
-- **Wohnungszahl aus Fläche geteilt durch Durchschnittsgröße.** Das Beispiel zeigt: Bei nahezu gleichem Netto-Brutto-Verhältnis entstehen 16 oder 24 Wohnungen, je nach Erschließung.
-- **Einen Effizienzfaktor für alle Varianten.** Wer Riegel, Winkel und Punkthäuser mit demselben Faktor rechnet, vergleicht die Varianten nicht, sondern die Annahme.
-- **Wohnungsfläche mit Wohnfläche verwechseln.** Die Fläche innerhalb der Wohnungen ist nicht die Wohnfläche nach WoFlV; Balkone, Schrägen und Abstellräume werden dort anders behandelt. Die Unterschiede erklärt <Artikel k="wohnflaeche-bgf">Wohnfläche berechnen: BGF, NUF und WoFlV</Artikel>.
-- **Kerne zu klein oder zu spät.** Ein Kern, der im Testentwurf wächst, nimmt Fläche aus allen Geschossen.
-- **Tiefe erhöhen, ohne die GFZ zu prüfen.** Ein tieferer Riegel gleicher Länge hat mehr Geschossfläche. Liegt die Variante schon an der GFZ, muss er kürzer werden.
-- **Grundriss erst nach dem Gebot.** Wird die Wohnungszahl erst nach dem Ankauf mit einem Testentwurf geprüft, ist die Abweichung bereits eingepreist.
-
-Wie sich Mix und Wohnungszahl gezielt gegeneinander abwägen lassen, behandelt <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel>, die Messung der Effizienz <Artikel k="floor-plan-efficiency">Flächeneffizienz im Grundriss</Artikel>.
-
-## Was PLOTRA dabei übernimmt und was nicht
-
-Wir entwickeln PLOTRA, ein Werkzeug im Browser für die frühe Bebauungsstudie im Wohnungsbau. Baukörper und Grundrisse liegen im selben Modell: Sie setzen oder generieren Baukörper auf dem Grundstück, und ab dem Tarif Pro teilt PLOTRA sie in Wohnungen und erzeugt den Geschossplan mit Treppenkernen und Wohnungstrennwänden. Die Räume werden schematisch zoniert. Ändern Sie den Baukörper, sehen Sie die Folgen für Wohnungen, Mix und Kennzahlen im selben Schritt.
-
-Noch in Arbeit sind Möblierung, Bemaßung, Wohnfläche nach WoFlV, Tageslicht und die Fassade aus dem Grundriss. Die Teilung ist deshalb eine Machbarkeitsaussage, kein Entwurf.
+Die Teilung ist eine Machbarkeitsaussage, kein Entwurf. Entwurfs- und Genehmigungsplanung ersetzt sie nicht.
 
 ## Weiterlesen
 
-- <Artikel k="parametric-floor-plan-generator">Parametrischer Grundriss-Generator: Funktionsweise, Grenzen und Einsatz</Artikel>
-- <Artikel k="volumenstudie-machbarkeitsstudie">Volumenstudie, Machbarkeitsstudie, Bebauungsstudie</Artikel>
+- <Artikel k="parametric-floor-plan-generator">Parametrischer Grundriss-Generator</Artikel>
 - <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel>
 - <Artikel k="floor-plan-efficiency">Flächeneffizienz im Grundriss</Artikel>
-- <Artikel k="residualwert">Residualwert trifft Grundriss</Artikel>
+- <Artikel k="wohnflaeche-bgf">Wohnfläche berechnen: BGF, NUF und WoFlV</Artikel>

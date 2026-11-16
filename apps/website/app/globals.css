@@ -933,6 +933,7 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 
 .grafik { display: grid; gap: calc(8 * var(--px)); }
 .grafik img { width: 100%; border: 1px solid var(--linie); border-radius: var(--r-knopf); }
+.grafik__link { display: block; cursor: zoom-in; }
 .grafik__platz { display: grid; gap: calc(6 * var(--px)); place-content: center; justify-items: center; min-height: calc(220 * var(--px)); padding: calc(24 * var(--px)); text-align: center; border: 1px dashed var(--gruenblau-mittel); border-radius: var(--r-knopf); background-image: repeating-linear-gradient(135deg, transparent 0 calc(10 * var(--px)), var(--gruenblau-hellst) calc(10 * var(--px)) calc(11 * var(--px))); }
 .grafik__platz .klein { max-width: 30em; }
 

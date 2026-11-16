@@ -1,0 +1,54 @@
+{
+ "quelle": "PLOTRA-Engine (packages/engine, Commit 00ba8b5), Riegel 34 m aus zwei Abschnitten zu 17 m, 4 Geschosse; Netto-Brutto = Wohnungsfläche (NIA) / Geschossfläche",
+ "tiefen": [
+  11,
+  11.5,
+  12,
+  12.5,
+  13,
+  13.5,
+  14
+ ],
+ "zweispaenner": {
+  "wohnungen": 4,
+  "nb": [
+   0.697,
+   0.708,
+   0.73,
+   0.739,
+   0.747,
+   0.754,
+   0.761
+  ],
+  "groesse": [
+   64,
+   69,
+   75,
+   79,
+   83,
+   87,
+   91
+  ]
+ },
+ "dreispaenner": {
+  "wohnungen": 6,
+  "nb": [
+   0.688,
+   0.7,
+   0.71,
+   0.72,
+   0.728,
+   0.738,
+   0.745
+  ],
+  "groesse": [
+   43,
+   46,
+   48,
+   51,
+   54,
+   56,
+   59
+  ]
+ }
+}

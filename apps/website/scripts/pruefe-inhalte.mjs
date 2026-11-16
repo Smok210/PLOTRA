@@ -135,7 +135,7 @@ for (const a of artikel) {
   const n = woerter(a.zeilen);
   a.woerter = n;
   if (!k.draft) {
-    const [min, max] = k.pillar ? [2500, 3500] : [1200, 2000];
+    const [min, max] = k.pillar ? [700, 1600] : [350, 1000];
     if (n < min || n > max) W(a.datei, `${n} Wörter (Ziel ${min}–${max}${k.pillar ? ', Hauptseite' : ''})`);
     if (!k.cta) W(a.datei, 'kein cta (kontextueller Handlungsaufruf) im Frontmatter');
     if (Array.isArray(k.faq) && k.faq.length && (k.faq.length < 3 || k.faq.length > 5)) W(a.datei, `${k.faq.length} FAQ-Fragen (Ziel 3–5)`);

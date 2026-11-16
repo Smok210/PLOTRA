@@ -213,7 +213,7 @@ export function Grafik({ alt, todo, bild, breite, hoehe, unterschrift }: { alt: 
   return (
     <figure className="grafik">
       {bild ? (
-        <img src={bild} alt={alt} width={breite} height={hoehe} loading="lazy" decoding="async" />
+        <a href={bild} target="_blank" rel="noopener" className="grafik__link"><img src={bild} alt={alt} width={breite} height={hoehe} loading="lazy" decoding="async" /></a>
       ) : (
         <div className="grafik__platz" role="img" aria-label={alt}>
           <span className="kennung">TODO: Grafik</span>
