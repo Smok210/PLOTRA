@@ -82,6 +82,28 @@ function metricsOf(b: Building): NoiseVariantMetrics {
   return { units, nia: Math.round(nia), mixDeviationPp: Math.round(mixDeviation(blocks, targetShares(b.targets?.targetUnitDistribution)) * 10) / 10, loudOnly, loudBedrooms, galleryAtLoud: [galLoud, gal] };
 }
 
+/**
+ * Auswahl der Laubengang-Fassung (siehe Kopf): automatisch nur, wenn der Baukörper bleibt (`reducedM` 0), die Lärmregel besser erfüllt
+ * ist (weniger Schlafräume ohne Fenster zur ruhigen Seite, bei Gleichstand weniger Wohnungen nur an der lauten Seite), der Mix hält
+ * (±10 % bzw. nicht schlechter als die Spänner-Fassung) und mindestens 97 % der Wohnfläche bleiben; sonst Vorschlag mit Grund.
+ */
+export function chooseNoiseAlternative(mb: NoiseVariantMetrics, ma: NoiseVariantMetrics, reducedM: number): { selected: boolean; why: string } {
+  const better = ma.loudBedrooms < mb.loudBedrooms || (ma.loudBedrooms === mb.loudBedrooms && ma.loudOnly < mb.loudOnly);
+  const mixOk = ma.mixDeviationPp <= Math.max(MIX_TOL, mb.mixDeviationPp) + 1e-9;
+  const areaOk = ma.nia >= NIA_MIN * mb.nia;
+  const selected = reducedM < 1e-6 && better && mixOk && areaOk;
+  const why = selected
+    ? 'gewählt: erfüllt die Lärmregel besser und hält Mix und Fläche'
+    : reducedM > 1e-6
+      ? `Vorschlag: die Laubengang-Fassung braucht ${reducedM.toFixed(1).replace('.', ',')} m weniger Gebäudetiefe (Laubengang bis 12 m) – Baukörper und Fläche ändern sich`
+      : !better
+        ? 'Vorschlag: die Laubengang-Fassung verbessert die Lärmregel nicht'
+        : !mixOk
+          ? 'Vorschlag: die Laubengang-Fassung verlässt den Wohnungsmix (±10 %)'
+          : 'Vorschlag: die Laubengang-Fassung hat weniger als 97 % der Wohnfläche';
+  return { selected, why };
+}
+
 /** wirksame Lärmwerte je Block (eigene Angabe vor Umweltdienst) */
 function effectiveNoise(blocks: readonly Block[], req: RegenerateBuildingRequest): (SideNoiseMap | undefined)[] {
   return blocks.map((bl, i) => mergeSideNoise(bl.sideNoise, req.environment?.blocks?.find((e) => e.blockIndex === i)?.sideNoise));
@@ -166,20 +188,8 @@ export function laubengangNoiseAlternative(
   const serviceNoise = altBlocks.map((bl) => carryNoise(blocks.map((b) => ({ ...b, sideNoise: undefined }) as Block), noise, bl.centerline).serviceNoise);
   const mb = metricsOf(base);
   const ma = metricsOf(altB);
-  const better = ma.loudBedrooms < mb.loudBedrooms || (ma.loudBedrooms === mb.loudBedrooms && ma.loudOnly < mb.loudOnly);
-  const mixOk = ma.mixDeviationPp <= Math.max(MIX_TOL, mb.mixDeviationPp) + 1e-9;
-  const areaOk = ma.nia >= NIA_MIN * mb.nia;
-  const selected = reduced < 1e-6 && better && mixOk && areaOk;
+  const { selected, why } = chooseNoiseAlternative(mb, ma, reduced);
   const f = (m: NoiseVariantMetrics) => `${m.units} Wohnungen, ${m.nia} m² Wohnfläche, Mixabweichung ${m.mixDeviationPp.toFixed(1)} %-Punkte, ${m.loudOnly} Wohnung(en) je Geschoss nur an der lauten Seite, etwa ${m.loudBedrooms} Schlafräume je Geschoss ohne Fenster zur ruhigen Seite`;
-  const why = selected
-    ? 'gewählt: erfüllt die Lärmregel besser und hält Mix und Fläche'
-    : reduced > 1e-6
-      ? `Vorschlag: die Laubengang-Fassung braucht ${reduced.toFixed(1).replace('.', ',')} m weniger Gebäudetiefe (Laubengang bis 12 m) – Baukörper und Fläche ändern sich`
-      : !better
-        ? 'Vorschlag: die Laubengang-Fassung verbessert die Lärmregel nicht'
-        : !mixOk
-          ? 'Vorschlag: die Laubengang-Fassung verlässt den Wohnungsmix (±10 %)'
-          : 'Vorschlag: die Laubengang-Fassung hat weniger als 97 % der Wohnfläche';
   return {
     kind: 'laubengang',
     rule: 'UMW-L12',
@@ -189,6 +199,6 @@ export function laubengangNoiseAlternative(
     alt: ma,
     depthReducedM: Math.round(reduced * 100) / 100,
     selected,
-    summary_de: `Regel UMW-L12, sehr hoher Lärm (Lnight ≥ 60 dB(A) bzw. La ≥ 76 dB(A)): Laubengang an der Lärmseite geprüft – ${why}. Spänner: ${f(mb)}. Laubengang: ${f(ma)}. Galerie an der lauten Seite in ${ma.galleryAtLoud[0]} von ${ma.galleryAtLoud[1]} Laubengang-Abschnitten, Freisitze dann zum Hof (UMW-L11).`,
+    summary_de: `Regel UMW-L12, sehr hoher Lärm (Lnight ≥ 60 dB(A) bzw. La ≥ 76 dB(A)): Laubengang an der Lärmseite geprüft – ${why}. Spänner: ${f(mb)}. Laubengang: ${f(ma)}. Galerie an der lauten Seite in ${ma.galleryAtLoud[0]} von ${ma.galleryAtLoud[1]} Laubengang-Abschnitten, Freisitze dann zum Hof (UMW-L11); die Ecken bleiben Spänner-Eckmodule. Die Kennzahlen stammen aus der Teilung – ob jeder Block der Laubengang-Fassung einen Grundriss bekommt, zeigt erst die Grundrissberechnung nach der Übernahme.`,
   };
 }

@@ -115,7 +115,8 @@ export function floorplanRouter(ctx: Ctx): Router {
     });
     if (!job.blocks.length) throw new HttpError(400, 'The building has no detailed blocks.');
     // Gebäude mit der Teilung nach Lärm nur in dieser Antwort (die Abfragen des Stands bleiben klein)
-    res.status(202).json({ ...svc.view(job), ...(noise ? { building: noise.building } : {}) });
+    // (und die nicht gewählte Laubengang-Fassung an der Lärmseite, die die App zum Übernehmen anbietet)
+    res.status(202).json({ ...svc.view(job), ...(noise ? { building: noise.building } : {}), ...(noise?.alternativeBuilding ? { alternativeBuilding: noise.alternativeBuilding } : {}) });
   });
 
   // Grundrissbibliothek: unsere Grundmuster mit Beschreibung, Anwendungsbereich und Beispielgrundriss (ohne Grammatik)

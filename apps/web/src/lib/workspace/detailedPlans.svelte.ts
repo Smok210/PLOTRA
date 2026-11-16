@@ -32,6 +32,11 @@ interface Entry {
   /** gewählte Variante je Block (Index in plan.variants) */
   choice: Record<number, number>;
   error: string | null;
+  /**
+   * Regel UMW-L12: Laubengang-Fassung an der Lärmseite, die der Server bewertet und nicht gewählt hat (Gebäude und Bewertung), zum
+   * Übernehmen in der Karte
+   */
+  noiseAlternative?: { building: BuildingObject; summary_de: string } | null;
 }
 
 /**
@@ -145,14 +150,16 @@ class DetailedPlans {
   /**
    * `scenarioPrisms`: Baukörper der übrigen Gebäude des Szenarios (Besonnung des Grundrisses, UMW-B5). `opts.adopt`: übernimmt das
    * Gebäude, wenn der Server die Teilung mit den Lärmwerten neu abgeleitet hat (Regel UMW-L12) – 3D, Kennzahlen und Grundrisse zeigen
-   * dann dieselbe Teilung; `opts.userProjectDefaults`: Projekteinstellungen der Engine für diese Neuberechnung.
+   * dann dieselbe Teilung. `opts.current` liefert das Gebäude, wie es jetzt im Arbeitsbereich steht: hat der Nutzer es während der
+   * Anfrage geändert, wird nichts übernommen (seine Änderung bleibt, das Ergebnis gilt dann als veraltet). `opts.userProjectDefaults`:
+   * Projekteinstellungen der Engine für diese Neuberechnung.
    */
   async start(
     projectId: string,
     b: BuildingObject,
     effort: 'fast' | 'normal' = 'normal',
     scenarioPrisms: { polygon: { x: number; y: number }[]; height: number }[] = [],
-    opts: { adopt?: (nb: BuildingObject) => void; userProjectDefaults?: unknown } = {}
+    opts: { adopt?: (nb: BuildingObject) => void; current?: () => BuildingObject | undefined; userProjectDefaults?: unknown } = {}
   ) {
     this.wire();
     const signature = this.signatureOf(b);
@@ -169,14 +176,19 @@ class DetailedPlans {
         ...(scenarioPrisms.length ? { scenarioPrisms } : {}),
         ...(opts.userProjectDefaults ? { userProjectDefaults: opts.userProjectDefaults } : {})
       });
-      const { building: adopted, ...jobView } = job;
+      const { building: adopted, alternativeBuilding, ...jobView } = job;
       let sig = signature;
-      if (adopted && opts.adopt) {
+      if (adopted) {
         const nb = { ...(adopted as BuildingObject), id: b.id };
-        opts.adopt(nb);
+        // die Grundrisse entstehen aus diesem Gebäude; übernommen wird es nur, wenn das Gebäude seit der Anfrage unverändert ist
         sig = this.signatureOf(nb);
+        const now = opts.current?.();
+        if (opts.adopt && (!now || this.signatureOf(now) === signature)) opts.adopt(nb);
+        else if (opts.adopt) notify.info(t('The building changed during the request – the noise-based division was not adopted. Calculate the floor plans again.'), t('Floor plans'));
       }
-      this.entries[b.id] = { ...this.entries[b.id]!, job: jobView, signature: sig };
+      const alt = jobView.noiseTeilung?.alternative;
+      const noiseAlternative = alternativeBuilding && alt && !alt.selected ? { building: { ...(alternativeBuilding as BuildingObject), id: b.id }, summary_de: alt.summary_de } : null;
+      this.entries[b.id] = { ...this.entries[b.id]!, job: jobView, signature: sig, noiseAlternative };
       this.poll(job.id);
     } catch (err) {
       const e = this.entries[b.id]!;

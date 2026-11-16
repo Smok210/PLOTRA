@@ -5,9 +5,11 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createDetailedBuilding, regenerateBuilding } from '../src/index.js';
-import { divideCorner, loudBedrooms, quietFacade, type CornerGeom } from '../src/cornerDivision.js';
+import { bedroomsOf, cornerQuietBound, divideCorner, loudBedrooms, quietFacade, type CornerGeom } from '../src/cornerDivision.js';
+import { carryNoise } from '../src/generate.js';
+import { chooseNoiseAlternative, type NoiseVariantMetrics } from '../src/noiseAlternative.js';
 import { blockNoisePlan, mergeSideNoise, sleepNoiseLevel, type SideNoiseMap } from '../src/noiseDivision.js';
-import { mixDeviation } from '../src/building.js';
+import { keepNoiseTypes, mixDeviation } from '../src/building.js';
 import { targetShares, isLaubengangId } from '../src/typologies.js';
 import { DEFAULT_BLOCK_PLAN_CONFIG } from '../src/defaults.js';
 import type { Block, Building, DetailedDetailing, Point2 } from '../src/types.js';
@@ -66,6 +68,21 @@ describe('Eckteilung nach Lärm (Leipziger 1, B0)', () => {
     expect(lb(loud('min'), f)).toBeLessThanOrEqual(2);
     // kein 4-Zi-L-Feld mit der Kerbe an einer Nachbarwohnung (plant der Generator nicht)
     expect(f.some((x) => x.type === '3-bed' && x.rects.length > 1)).toBe(false);
+  });
+
+  it('Untergrenze des Eckmoduls: 9,03 m + 4,01 m Hoffassade = 4 Fensterplätze, bei 7 Schlafräumen mindestens 3 an der Straße', () => {
+    const b = cornerQuietBound(loud('min'));
+    expect(b.quietFacadeM).toBeCloseTo(9.031 + 4.014, 2);
+    expect(b.quietSlots).toBe(4);
+    const blind = divideCorner(B0, SHARES)!;
+    expect(bedroomsOf(blind.map((f) => f.type))).toBe(7);
+    // keine Teilung (auch nicht nach Lärm) unterschreitet die Untergrenze
+    const f = divideCorner(loud('min'), SHARES)!;
+    expect(f.reduce((s, x) => s + loudBedrooms(loud('min'), x.rects, x.type), 0)).toBeGreaterThanOrEqual(Math.max(0, bedroomsOf(f.map((x) => x.type)) - b.quietSlots));
+    // eine Wohnung weniger: kein Eckmodul mit drei Wohnungen in dieser Größe (Felder über der 4-Zi-Obergrenze)
+    for (const stage of ['strict', 'studio', 'min'] as const) expect(divideCorner(loud(stage), [88, 88, 88])).toBeNull();
+    // ohne Lärmangabe keine Untergrenze
+    expect(cornerQuietBound(B0)).toEqual({ quietFacadeM: 0, quietSlots: 0 });
   });
 
   it('mit denselben Wohnungstypen (Mix) bleibt die 4-Zi-Eckwohnung, eine Wohnung bekommt die Hofseite', () => {
@@ -175,7 +192,9 @@ describe('Gebäude mit Lärmwerten (Blockrand 13 m)', () => {
   });
 
   it('sehr hoher Lärm: Laubengang an der Lärmseite als bewertete Alternative (13 m: Tiefe 12 m nötig → Vorschlag)', () => {
-    const res = regenerateBuilding({ building: base, options: opts, environment: streetNoise(base, 66, 77) });
+    // ohne Anfrage keine Alternative (jede Änderung am Baukörper bleibt schnell)
+    expect(regenerateBuilding({ building: base, options: opts, environment: streetNoise(base, 66, 77) }).alternatives).toBeUndefined();
+    const res = regenerateBuilding({ building: base, options: opts, environment: streetNoise(base, 66, 77), noiseAlternative: true });
     const alt = res.alternatives?.[0];
     expect(alt?.kind).toBe('laubengang');
     expect(alt?.selected).toBe(false);
@@ -186,6 +205,67 @@ describe('Gebäude mit Lärmwerten (Blockrand 13 m)', () => {
     expect(alt!.alt.galleryAtLoud[0]).toBe(alt!.alt.galleryAtLoud[1]);
     expect(res.messages.some((m) => m.message.includes('UMW-L12'))).toBe(true);
     // nur laut (nicht sehr hoch): keine Alternative
-    expect(regenerateBuilding({ building: base, options: opts, environment: streetNoise(base, 55, 70) }).alternatives).toBeUndefined();
+    expect(regenerateBuilding({ building: base, options: opts, environment: streetNoise(base, 55, 70), noiseAlternative: true }).alternatives).toBeUndefined();
+  });
+});
+
+describe('Auswahl der Laubengang-Fassung (chooseNoiseAlternative)', () => {
+  const m = (o: Partial<NoiseVariantMetrics>): NoiseVariantMetrics => ({ units: 80, nia: 5000, mixDeviationPp: 8, loudOnly: 8, loudBedrooms: 12, galleryAtLoud: [0, 0], ...o });
+  it('gewählt, wenn der Baukörper bleibt, die Regel besser erfüllt ist und Mix und Fläche halten', () => {
+    expect(chooseNoiseAlternative(m({}), m({ loudBedrooms: 6, nia: 4900 }), 0)).toMatchObject({ selected: true });
+    // Gleichstand bei den Schlafräumen: weniger Wohnungen nur an der lauten Seite entscheidet
+    expect(chooseNoiseAlternative(m({}), m({ loudOnly: 4 }), 0).selected).toBe(true);
+  });
+  it('sonst Vorschlag mit Grund', () => {
+    expect(chooseNoiseAlternative(m({}), m({ loudBedrooms: 6 }), 1).why).toContain('1,0 m weniger Gebäudetiefe');
+    expect(chooseNoiseAlternative(m({}), m({}), 0).why).toContain('verbessert die Lärmregel nicht');
+    expect(chooseNoiseAlternative(m({}), m({ loudBedrooms: 6, mixDeviationPp: 12 }), 0).why).toContain('Wohnungsmix');
+    // Mix schon ohne Laubengang über 10: nicht schlechter genügt
+    expect(chooseNoiseAlternative(m({ mixDeviationPp: 14 }), m({ loudBedrooms: 6, mixDeviationPp: 13 }), 0).selected).toBe(true);
+    expect(chooseNoiseAlternative(m({}), m({ loudBedrooms: 6, nia: 4800 }), 0).why).toContain('97 %');
+  });
+});
+
+describe('Mix der Eckmodule nach Lärm (keepNoiseTypes)', () => {
+  const shares = { Studio: 0, '1-bed': 0.5, '2-bed': 0.5, '3-bed': 0, '4-bed': 0 };
+  it('Mix hält mit allen Änderungen → nichts behalten', () => {
+    const own = [{ '1-bed': 5, '2-bed': 5 }, { '1-bed': 5, '2-bed': 5 }];
+    expect(keepNoiseTypes([0, 1], own, own, [2, 2], shares)).toBeNull();
+  });
+  it('Mix verlassen → so wenige Eckmodule wie nötig, die mit der kleinsten Einbuße', () => {
+    const own = [{ '1-bed': 6, '2-bed': 4 }, { '1-bed': 6, '2-bed': 4 }, { '1-bed': 3, '2-bed': 7 }];
+    const blind = [{ '1-bed': 4, '2-bed': 6 }, { '1-bed': 4, '2-bed': 6 }, { '1-bed': 3, '2-bed': 7 }];
+    // ohne Lärm 36,7 % / 63,3 % (13,3 Pp, Grenze), mit beiden Änderungen 50/50 – hält. Mit 1-Zi-lastigen Änderungen 63,3 % 2 Zi
+    // (13,3 Pp über dem Ziel, ohne Lärm 50/50):
+    const own2 = [{ '1-bed': 7, '2-bed': 3 }, { '1-bed': 7, '2-bed': 3 }, { '1-bed': 5, '2-bed': 5 }];
+    const blind2 = [{ '1-bed': 5, '2-bed': 5 }, { '1-bed': 5, '2-bed': 5 }, { '1-bed': 5, '2-bed': 5 }];
+    expect(keepNoiseTypes([0, 1], own, blind, [1, 3], shares)).toBeNull();
+    // ein Modul zurück genügt (dann 56,7 %, 6,7 Pp): das mit der kleineren Einbuße
+    expect([...keepNoiseTypes([0, 1], own2, blind2, [1, 3], shares)!]).toEqual([0]);
+    expect([...keepNoiseTypes([0, 1], own2, blind2, [3, 1], shares)!]).toEqual([1]);
+  });
+});
+
+describe('Lärmwerte auf neue Abschnitte (carryNoise)', () => {
+  const blk = (cl: Point2[], sideNoise?: SideNoiseMap): Block => ({ centerline: cl, ...(sideNoise ? { sideNoise } : {}) }) as unknown as Block;
+  const L = street(66, 76);
+  const R = street(46, 56);
+  it('gleiche Lage: eigene Angabe und Umweltdienst; umgekehrter Lauf tauscht die Seiten', () => {
+    const own: SideNoiseMap = { left: { class: 'quiet', source_de: 'manuell' } };
+    const blocks = [blk([{ x: 0, y: 0 }, { x: 30, y: 0 }], own)];
+    const svc = [{ left: L, right: R }];
+    expect(carryNoise(blocks, svc, [{ x: 0.5, y: 0 }, { x: 29.5, y: 0 }])).toEqual({ sideNoise: own, serviceNoise: { left: L, right: R } });
+    const rev = carryNoise(blocks, svc, [{ x: 30, y: 0 }, { x: 0, y: 0 }]);
+    expect(rev.sideNoise).toEqual({ right: own.left });
+    expect(rev.serviceNoise).toEqual({ right: L, left: R });
+  });
+  it('geänderte Abschnittsgrenze: nur die Werte des Umweltdienstes über die überdeckende Strecke, nie die eigene Angabe', () => {
+    const blocks = [blk([{ x: 0, y: 0 }, { x: 30, y: 0 }], { left: { class: 'quiet' } }), blk([{ x: 30, y: 0 }, { x: 30, y: 30 }])];
+    const svc = [{ left: L, right: R }, { left: R, right: L }];
+    // neuer Abschnitt 12 … 26 m auf dem ersten Block (Enden weit entfernt), gegenläufig
+    expect(carryNoise(blocks, svc, [{ x: 26, y: 0.5 }, { x: 12, y: 0.5 }])).toEqual({ serviceNoise: { right: L, left: R } });
+    // seitlich zu weit (> 2 m) oder ohne Werte: nichts
+    expect(carryNoise(blocks, svc, [{ x: 12, y: 5 }, { x: 26, y: 5 }])).toEqual({});
+    expect(carryNoise(blocks, [undefined, undefined], [{ x: 12, y: 0 }, { x: 26, y: 0 }])).toEqual({});
   });
 });

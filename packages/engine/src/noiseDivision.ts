@@ -6,10 +6,15 @@
  * Die Teilung der Engine kennt die Lärmwerte je Blockseite (Block.sideNoise: eigene Korrektur der App; dazu die Werte des
  * Umweltdienstes, die der Server beim Neuberechnen mitgibt). Liegt an einer Seite ein Nachtpegel, der Schlafen bei offenem
  * Fenster ausschließt, und gibt es eine deutlich ruhigere Seite, dann
- *  - liegt der Treppenkern gerader Spänner-Abschnitte an der lauten Seite (Puffer, die ruhige Seite bleibt für Schlafräume),
+ *  - bleibt der Treppenkern gerader Spänner-Abschnitte an der Hofseite (building.ts: mit dem Kern an der lauten Seite legte der
+ *    Generator in Leipziger 1 die Wohnküche an den Hof und ebenso viele Schlafräume an die Straße wie vorher); gerade Spänner-Abschnitte
+ *    sind ohnehin durchgesteckt, ihre Felder haben immer eine ruhige Fassade,
  *  - meidet die Eckteilung Felder, deren Fassaden alle an der lauten Seite liegen (gestuft: keines → nur 1 Zi → möglichst wenige
- *    Schlafräume ohne ruhigen Fensterplatz, cornerDivision.ts `noise`),
- *  - schlägt die Engine bei sehr hohem Lärm den Laubengang mit Galerie an der lauten Seite vor (laubengangNoiseAlternative).
+ *    Schlafräume ohne ruhigen Fensterplatz, cornerDivision.ts `noise`); die Untergrenze, die die Geometrie eines Eckmoduls setzt,
+ *    beschreibt {@link cornerQuietBound},
+ *  - bewertet die Engine bei sehr hohem Lärm den Laubengang mit Galerie an der lauten Seite (laubengangNoiseAlternative, nur auf
+ *    Anfrage: RegenerateBuildingRequest.noiseAlternative).
+ * Teilung.noise.stage 'core' steht nur an Laubengang-Abschnitten, deren Galerie (Kernseite) an der lauten Seite liegt.
  * Ohne Lärmwerte ändert sich nichts (bitgleiche Teilung).
  *
  * Alle Werte sind orientierend (Lärmkarten, Eigenabschirmung als Näherung) und ersetzen kein Schallgutachten.
@@ -33,9 +38,12 @@ export type NoiseSide = 'left' | 'right' | 'start' | 'end';
 export type SideNoiseMap = Partial<Record<NoiseSide, SideNoiseValue>>;
 
 /**
- * Schwelle „laut“ für Schlafräume: Lnight ≥ 50 dB(A). DIN 18005 Beiblatt 1 nennt für allgemeine Wohngebiete nachts 45 dB(A)
- * (Verkehr); ab 50 dB(A) nachts ist nach VDI 2719 Schlafen bei gekipptem Fenster nicht mehr möglich (Innenpegel > 30–35 dB(A)),
- * und Bebauungspläne setzen dann die Grundrissorientierung fest (DIN 4109-1: Lärmpegelbereich IV ab La 66 dB(A)).
+ * Auslöser „laut“ für die Grundrissorientierung in der Teilung: Lnight ≥ 50 dB(A). Die Grenze für Schlafen bei gekipptem Fenster liegt
+ * nach VDI 2719 schon bei Lnight > 45 dB(A) (Innenpegel um 30 dB(A); so nutzt sie der Generator in UMW-L9, L9_VENT_LNIGHT_DB = 45:
+ * schallgedämmte Lüftung). Ab 45 dB(A) genügt die Lüftung im Raum; die Teilung wird erst 5 dB darüber umgestellt, weil sie Wohnungstypen
+ * und Lage der Wohnungen ändert – 50 dB(A) liegt 5 dB über dem Orientierungswert der DIN 18005 Beiblatt 1 für allgemeine Wohngebiete
+ * (nachts 45 dB(A), Verkehr), ab dem Bebauungspläne üblicherweise die Grundrissorientierung festsetzen (DIN 4109-1: Lärmpegelbereich IV
+ * ab La 66 dB(A)). Orientierend, ersetzt kein Schallgutachten.
  */
 export const NOISE_LOUD_NIGHT_DB = 50;
 /** dasselbe ohne Nachtwert: La ≥ 66 dB(A) = Lärmpegelbereich IV (DIN 4109-1:2018 Tabelle 7) */
@@ -150,5 +158,12 @@ export interface TeilungNoise {
   loudBedrooms: number;
   /** Kennung der verwendeten Lärmwerte (blockNoisePlan.sig) */
   sig: string;
+  /**
+   * Eckmodul: ruhige Fassade (m) und Fensterplätze an ihr im ganzen Modul (cornerDivision.ts cornerQuietBound) und die daraus folgende
+   * Untergrenze der Schlafräume ohne Fenster zur ruhigen Seite bei diesen Wohnungstypen – unabhängig von Kernlage und Feldaufteilung
+   */
+  quietFacadeM?: number;
+  quietSlots?: number;
+  minLoudBedrooms?: number;
   befund_de?: string;
 }

@@ -76,6 +76,9 @@ describe('Teilung nach Lärm vor den Grundrissen (UMW-L12)', () => {
     // sehr hoher Lärm (Lnight 66): Laubengang geprüft (13 m Tiefe → Vorschlag, nicht übernommen)
     expect(r!.alternative?.kind).toBe('laubengang');
     expect(r!.alternative?.selected).toBe(false);
+    // nicht gewählt: ihr Gebäude geht an die App (Übernehmen in der Karte), mit der Kennung des Gebäudes
+    expect(r!.alternativeBuilding?.['id']).toBe(b['id']);
+    expect(blocksOf(r!.alternativeBuilding!).some((bl) => String(bl['typologyId']).includes('aubengang') || (bl['teilung'] as { access?: string } | undefined)?.access === 'laubengang')).toBe(true);
     // die Teilung passt jetzt zu den Werten
     expect(staleNoiseBlocks(e, r!.building, env)).toEqual([]);
     expect(await noiseTeilung(e, r!.building, env)).toBeNull();

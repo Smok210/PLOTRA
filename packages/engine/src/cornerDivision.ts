@@ -234,6 +234,30 @@ export function quietFacade(g: CornerGeom, cells: readonly CRect[]): boolean {
   return !g.noise || cells.some((c) => facadeSegsSided(g, c).some((x) => quietSide(g, x.side)));
 }
 
+/**
+ * Untergrenze der Regel UMW-L12 im Eckmodul (Prüfung 16.11.2026, Leipziger 1): ruhige Fassade und Fensterplätze an ihr für das ganze
+ * Eckmodul, unabhängig von Teilung und Kernlage. Ruhig sind im Blockrand nur die Hoffassade des ersten Arms vor der Innenecke (xa … xs)
+ * und die Innenfassade des zweiten Arms (Länge arm1) – das Eckquadrat (xs … xb) hat keine Hoffassade, seine Innenseite stößt an den
+ * zweiten Arm. Kein Kernort und keine Feldaufteilung schafft mehr ruhige Fensterplätze; Schlafräume über diese Zahl hinaus liegen
+ * zwangsläufig an der lauten Seite (Leipziger 1, B0: 9,03 m + 4,01 m Hoffassade → 3 + 1 Fensterplätze für 7 Schlafräume).
+ */
+export function cornerQuietBound(g: CornerGeom): { quietFacadeM: number; quietSlots: number } {
+  if (!g.noise) return { quietFacadeM: 0, quietSlots: 0 };
+  const DA = g.armD ?? g.y1 - g.y0;
+  const cells: CRect[] = [
+    { f: 0, x0: g.xa, x1: g.xs, y0: g.y0, y1: g.y1 },
+    { f: 0, x0: g.xs, x1: g.xb, y0: g.y0, y1: g.y1 },
+    { f: 1, x0: g.xb - DA, x1: g.xb, y0: g.y1, y1: g.y1 + g.arm1 },
+  ];
+  const quietFacadeM = cells.flatMap((c) => facadeSegsSided(g, c)).filter((x) => quietSide(g, x.side)).reduce((s, x) => s + Math.hypot(x.sg[2] - x.sg[0], x.sg[3] - x.sg[1]), 0);
+  return { quietFacadeM, quietSlots: windowPlaces(g, cells, (side) => quietSide(g, side)) };
+}
+
+/** Schlafräume einer Liste von Wohnungstypen (1 Zi 0 … 4 Zi 3) */
+export function bedroomsOf(types: readonly string[]): number {
+  return types.reduce((s, t) => s + (BEDROOMS[t] ?? 0), 0);
+}
+
 /** Schlafräume je Typ (Aufenthaltsräume ohne den Wohnraum bzw. die Wohnküche): 1 Zi 0 … 4 Zi 3 */
 const BEDROOMS: Record<string, number> = { Studio: 0, '1-bed': 1, '2-bed': 2, '3-bed': 3 };
 
@@ -482,10 +506,13 @@ function evaluateGroup(g: CornerGeom, cells: CRect[], mode: SearchMode): CornerF
   const lastResortL4 = false;
   const type = lastResortL4 ? ('3-bed' as UnitType) : typeForField(g, cells, area);
   if (!type) return null;
+  // kein 4-Zi-L-Feld ableitbar (Messung); gilt auch, wenn der Typ tiefenbewusst zurückgestuft würde (Messung 13.11.2026: L-Feld > 84 m²
+  // als 3 Zi, 4,45 m Streifen + Feld vor dem Kern, 88 m², 9,65 × 12,80 m, plant nicht); nur im freien Durchgang bleibt ein echtes
+  // 4-Zi-L-Feld erlaubt
   if ((unitTypeForArea(area) === '3-bed' || type === '3-bed') && rects.length > 1 && !l4FlatFits(g, cells)) return null;
   // Regel UMW-L12: ein 4-Zi-L-Feld nur mit der Kerbe am Kern (wie EK-4Zi-L-a); ein flaches L mit der Kerbe an einer Nachbarwohnung
   // plant der Generator nicht (Leipziger 1, B0 16.11.2026: 9,03 × 12,30 m „kein Grundriss“)
-  if (g.noise && type === '3-bed' && rects.length > 1 && !l4NotchAtCore(g, rects)) return null; // kein 4-Zi-L-Feld ableitbar (Messung); gilt auch, wenn der Typ tiefenbewusst zurückgestuft würde (Messung 13.11.2026: L-Feld > 84 m² als 3 Zi, 4,45 m Streifen + Feld vor dem Kern, 88 m², 9,65 × 12,80 m, plant nicht); nur im freien Durchgang bleibt ein echtes 4-Zi-L-Feld erlaubt
+  if (g.noise && type === '3-bed' && rects.length > 1 && !l4NotchAtCore(g, rects)) return null;
   if (Math.max(...rects.map((r) => contactOf(g, r))) < g.door - EPS) return null;
   // Fassadenlänge: Summe über die Zellen (die Zerlegung teilt Fassadenkanten nicht)
   const facade = cells.reduce((s, c) => s + facadeOf(g, c), 0);

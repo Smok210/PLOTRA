@@ -1732,6 +1732,11 @@ const dict: Record<string, string> = {
   "Zoom in to create project": "Zooma in för att skapa ett projekt",
   "Zoom in to pick your site from cadastral parcels (optional).": "Zooma in för att välja din tomt bland fastigheterna (valfritt).",
   "Zoom out": "Zooma ut",
-  "Zoom to cursor": "Zooma till markör"
+  "Zoom to cursor": "Zooma till markör",
+  "The building changed during the request – the noise-based division was not adopted. Calculate the floor plans again.": "Byggnaden ändrades under förfrågan – bullerbaserad indelning övertogs inte. Beräkna planlösningarna igen.",
+  "Noise-based division: sections {list} were divided with the noise levels (bedrooms to the quiet side).": "Bullerbaserad indelning: sektionerna {list} delades med bullernivåerna (sovrum mot den tysta sidan).",
+  "Gallery access on the noisy side": "Loftgång på den bullriga sidan",
+  "Adopt gallery-access version": "Använd loftgångsversionen",
+  "Replaces the building (can be undone). Calculate the floor plans afterwards – only then does it show whether every section gets a plan.": "Ersätter byggnaden (kan ångras). Beräkna sedan planlösningarna igen – först då syns om varje sektion får en planlösning."
 };
 export default dict;

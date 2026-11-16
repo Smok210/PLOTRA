@@ -1653,8 +1653,10 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
   if (lgSides?.some((v) => v !== null && v !== undefined)) ofp.laubengang = lgSides.slice();
   else delete ofp.laubengang;
   const result: ComputeResult = { plotraObjects: [out], messages: [], success: true };
-  // Regel UMW-L12: bei sehr hohem Lärm die Laubengang-Fassung an der Lärmseite bewerten (gewählt oder als Alternative)
-  if (req.noiseAlternative !== false) {
+  // Regel UMW-L12: bei sehr hohem Lärm die Laubengang-Fassung an der Lärmseite bewerten (gewählt oder als Alternative). Nur auf Anfrage
+  // (Server vor den Grundrissen, environment/teilung.ts): die zweite Neuberechnung kostet mehrere Sekunden und gehört nicht in jede
+  // Änderung am Baukörper oder die Vorschau im Browser (Prüfung 16.11.2026: Leipziger 1 kalt 5,7–6,8 s statt 2,1 s)
+  if (req.noiseAlternative === true) {
     const alt = laubengangNoiseAlternative(req, out, (r) => regenerateBuilding({ ...r, noiseAlternative: false }));
     if (alt) {
       result.messages.push({ message: alt.summary_de });

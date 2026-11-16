@@ -445,7 +445,7 @@ export interface RegenerateBuildingRequest {
    * unter den eigenen Angaben am Block (Block.sideNoise, Vorrang) für die Regel UMW-L12; sie werden nicht am Gebäude gespeichert.
    */
   environment?: { blocks: { blockIndex: number; sideNoise?: SideNoiseMap }[] };
-  /** Laubengang-Alternative bei sehr hohem Lärm prüfen (Regel UMW-L12); Standard ja, intern false */
+  /** Laubengang-Alternative bei sehr hohem Lärm prüfen (Regel UMW-L12, noiseAlternative.ts); nur mit true (Server vor den Grundrissen) */
   noiseAlternative?: boolean;
 }
 

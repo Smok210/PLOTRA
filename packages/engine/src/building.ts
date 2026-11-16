@@ -225,10 +225,29 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
   const blocks = (first.building.detailing as { blocks: Block[] }).blocks;
   const own = blocks.map((bl) => blockUnitCounts(bl));
   const blindCounts = blocks.map((bl, i) => (changed.includes(i) ? blockUnitCounts(bl, first.plans[i]!.noiseBlind!.types) : own[i]!));
-  const limit = Math.max(MIX_TOLERANCE_PP, mixDeviationOf(blindCounts, shares)) + 1e-9;
-  if (mixDeviationOf(own, shares) <= limit) return first;
-  // kleinste Einbuße an Schlafräumen zur ruhigen Seite, mit der der Mix eingehalten wird (höchstens 2^10 Auswahlen, nur Arithmetik)
   const gain = changed.map((i) => Math.max(0, first.plans[i]!.noiseBlind!.loudBedrooms - (first.plans[i]!.teilung?.noise?.loudBedrooms ?? 0)));
+  const keep = keepNoiseTypes(changed, own, blindCounts, gain, shares);
+  if (!keep) return first;
+  if (counter0 && spec.counter) Object.assign(spec.counter, counter0);
+  return assembleOnce(spec, keep);
+}
+
+/**
+ * Welche Eckmodule behalten die Wohnungstypen der Teilung ohne Lärm (Regel UMW-L12, Mix ±10 %)? `changed`: Blöcke, deren Eckteilung
+ * mit Lärm andere Typen hat; `own`/`blindCounts`: Wohnungen je Typ und Block mit bzw. ohne die Typen nach Lärm; `gain`: gewonnene
+ * Schlafräume zur ruhigen Seite je geändertem Block. null, wenn der Mix mit allen Änderungen hält (Grenze: ±10 % bzw. die Abweichung
+ * ohne Lärm, wenn diese größer ist); sonst die Auswahl mit der kleinsten Einbuße, die den Mix hält (höchstens 2^10 Auswahlen; ab dem
+ * elften geänderten Block behalten alle weiteren ihre Typen), bzw. alle, wenn keine Auswahl reicht.
+ */
+export function keepNoiseTypes(
+  changed: readonly number[],
+  own: readonly Record<string, number>[],
+  blindCounts: readonly Record<string, number>[],
+  gain: readonly number[],
+  shares: Record<UnitType, number>,
+): Set<number> | null {
+  const limit = Math.max(MIX_TOLERANCE_PP, mixDeviationOf(blindCounts, shares)) + 1e-9;
+  if (mixDeviationOf(own, shares) <= limit) return null;
   const k = Math.min(changed.length, 10);
   let best: { mask: number; loss: number } | null = null;
   for (let mask = 1; mask < 1 << k; mask++) {
@@ -241,9 +260,7 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
     for (let j = 0; j < k; j++) if (mask & (1 << j)) loss += gain[j]! + 1e-3;
     if (!best || loss < best.loss - 1e-9) best = { mask, loss };
   }
-  const keep = new Set(changed.filter((_, j) => j >= k || !best || best.mask & (1 << j)));
-  if (counter0 && spec.counter) Object.assign(spec.counter, counter0);
-  return assembleOnce(spec, keep);
+  return new Set(changed.filter((_, j) => j >= k || !best || best.mask & (1 << j)));
 }
 
 function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>): AssembledBuilding {

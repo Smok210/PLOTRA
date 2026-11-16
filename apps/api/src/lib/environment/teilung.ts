@@ -53,11 +53,15 @@ export function staleNoiseBlocks(engine: NoiseTeilungEngine, building: Rec, env:
   return out;
 }
 
-/** Ergebnis der Neuberechnung: das Gebäude mit der Teilung nach Lärm und die bewertete Laubengang-Alternative (ohne ihr Gebäude) */
+/**
+ * Ergebnis der Neuberechnung: das Gebäude mit der Teilung nach Lärm und die bewertete Laubengang-Alternative; `alternativeBuilding`
+ * (nicht gewählte Laubengang-Fassung) geht nur in die Antwort an die App, die sie zum Übernehmen anbietet – nicht in den Auftrag
+ */
 export interface NoiseTeilungResult {
   building: Rec;
   blocks: number[];
   alternative?: { kind: string; selected: boolean; summary_de: string; base: unknown; alt: unknown; depthReducedM: number };
+  alternativeBuilding?: Rec;
 }
 
 /**
@@ -82,6 +86,8 @@ export async function noiseTeilung(engine: NoiseTeilungEngine, building: Rec, en
       ...(userProjectDefaults ? { userProjectDefaults } : {}),
       options: targets?.targetUnitDistribution ? { targetUnitDistribution: targets.targetUnitDistribution } : {},
       environment: { blocks: serviceNoiseOf(env) },
+      // Laubengang-Alternative bei sehr hohem Lärm (gewählt oder als Vorschlag für die App)
+      noiseAlternative: true,
     })) as typeof res;
   } catch (err) {
     console.warn('[api] noise teilung failed', err instanceof Error ? err.message : err);
@@ -91,6 +97,10 @@ export async function noiseTeilung(engine: NoiseTeilungEngine, building: Rec, en
   if (!nb) return null;
   const out: NoiseTeilungResult = { building: { ...nb, id: building['id'] }, blocks: stale };
   const alt = res.alternatives?.[0];
-  if (alt) out.alternative = { kind: String(alt['kind']), selected: !!alt['selected'], summary_de: String(alt['summary_de'] ?? ''), base: alt['base'], alt: alt['alt'], depthReducedM: Number(alt['depthReducedM'] ?? 0) };
+  if (alt) {
+    out.alternative = { kind: String(alt['kind']), selected: !!alt['selected'], summary_de: String(alt['summary_de'] ?? ''), base: alt['base'], alt: alt['alt'], depthReducedM: Number(alt['depthReducedM'] ?? 0) };
+    const ab = alt['building'] as Rec | undefined;
+    if (!alt['selected'] && ab && typeof ab === 'object') out.alternativeBuilding = { ...ab, id: building['id'] };
+  }
   return out;
 }
