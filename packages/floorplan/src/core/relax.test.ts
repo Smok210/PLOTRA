@@ -30,4 +30,24 @@ describe('Lockerungsleiter (core/relax)', () => {
     const r1 = withRelaxation(input, () => result(2));
     expect(r1.rejections).toEqual([]);
   });
+
+  it('UMW-H3 (Hochwasser): EG-Plan zuerst ohne Schlafräume; ohne solche Variante Rückfall auf die normale Erzeugung', () => {
+    const eg = {
+      options: {}, exploration: false, mix: [{ unitType: '2Zi', share: 1 }],
+      building: { storeys: 4, storeyHeight: 3000, storeyFFL: 0 }, environment: { hazards: { floodHQ100: true } },
+    } as unknown as GenInput;
+    const plan = (types: string[]) => ({ floor: { units: [{ rooms: types.map((type) => ({ type })) }] } });
+    const res = (vs: unknown[]): GenResult => ({ variants: vs, precheck: { ok: true }, rejections: [], profile: { warnings_de: [] } }) as unknown as GenResult;
+    const seen: string[] = [];
+    const ok = withRelaxation(eg, (i) => { seen.push(i.mix.map((m) => m.unitType).join()); return res(i.mix[0]!.unitType === '1Zi' ? [plan(['WOHNEN', 'BAD'])] : [plan(['SCHLAFEN'])]); });
+    expect(seen).toEqual(['1Zi']);
+    expect(ok.rejections.map((x) => x.ruleId)).toEqual(['UMW-H3']);
+    // die 1-Zimmer-Erzeugung liefert nur Varianten mit Schlafraum (bzw. keine): normale Erzeugung, als Rückfall markiert
+    const fb = withRelaxation(eg, (i) => res(i.mix[0]!.unitType === '1Zi' ? [] : [plan(['SCHLAFEN'])]));
+    expect(fb.variants).toHaveLength(1);
+    expect(fb.rejections.map((x) => x.ruleId)).toEqual(['UMW-H3-RUECKFALL']);
+    // Regelgeschoss (kein EG-Plan): keine Wirkung
+    const regel = { ...eg, building: { storeys: 4, storeyHeight: 3000 } } as unknown as GenInput;
+    expect(withRelaxation(regel, () => res([plan(['SCHLAFEN'])])).rejections).toEqual([]);
+  });
 });

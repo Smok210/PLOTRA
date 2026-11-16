@@ -46,15 +46,28 @@ export interface SideSun {
   detail?: Record<string, unknown>;
 }
 
+/** Gefahren am Baukörper eines Blocks (Paket U3): die Hochwasser-/Starkregenwerte gelten je Block, Radon und Störfall je Gebäude */
+export interface BlockHazards {
+  blockIndex: number;
+  floodHQ100?: boolean;
+  floodHQextrem?: boolean;
+  floodDesignated?: boolean;
+  heavyRainDepthM?: number;
+}
+
 /** Standortgefahren (wie SiteHazardsInput des Generators) */
 export interface SiteHazards {
   floodHQ100?: boolean;
   floodHQextrem?: boolean;
+  /** festgesetztes oder vorläufig gesichertes Überschwemmungsgebiet laut Landesdienst (sonst nur Gefahrenfläche HQ100) */
+  floodDesignated?: boolean;
   floodDepthM?: number;
   heavyRainDepthM?: number;
   radon?: { potential?: number; precautionArea?: boolean };
   seveso?: { distanceM: number; guidanceDistanceM?: number };
   sources_de?: string[];
+  /** Werte je Block (Hochwasser/Starkregen am jeweiligen Baukörper); die Felder oben sind das Gebäude insgesamt */
+  blocks?: BlockHazards[];
 }
 
 export interface EnvSource {

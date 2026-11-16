@@ -716,6 +716,8 @@ export interface SiteHazardsInput {
   floodHQ100?: boolean;
   /** Risikogebiet / Hochwassergefahrenfläche HQextrem, § 78b WHG */
   floodHQextrem?: boolean;
+  /** HQ100 laut Landesdienst festgesetzt bzw. vorläufig gesichert (§ 76 WHG); sonst nur Gefahrenfläche HQ100 (BfG) */
+  floodDesignated?: boolean;
   /** Wassertiefe am Baukörper bei HQ100 (bzw. HQextrem, wenn nur diese bekannt) in m */
   floodDepthM?: number;
   /** größte Wassertiefe der Starkregen-Hinweiskarte (Szenario extrem) am Baukörper in m */

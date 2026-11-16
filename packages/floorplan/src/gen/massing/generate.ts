@@ -10,8 +10,9 @@
  * Danach exakte Prüfung (Polygone) und Bewertung; Rangfolge mit Begründung.
  */
 import type {
-  Ampel, MassingBuilding, MassingFinding, MassingMetrics, MassingTypology, MassingVariant, MassingVolume, PlanningLaw, SiteModel, XY,
+  Ampel, MassingBuilding, MassingFinding, MassingMetrics, MassingTypology, MassingVariant, MassingVolume, PlanningLaw, SiteHazardsInput, SiteModel, XY,
 } from '@/model';
+import { hazardMassFindings } from '../../rules/environment.hazards';
 import {
   absArea, setbackAreas, heightProfile, intersect, longestEdge, neighbourSetbacks, offset, overlapArea, outsideArea, parkingDemand, potential,
   subtract, sumArea, union, unitsFromMix, unitsFromWf, wallSetbacks, ccw, COST_EUR_PER_BGF, PARAPET_M, STACKED_SHARE, STOREY_HEIGHT_M, UNIT_SIZE_M2,
@@ -39,6 +40,8 @@ export interface MassingOptions {
   stackedSetbackM: number;
   /** Diagnose: Ablehnungsgründe sammeln */
   debug?: string[];
+  /** Standortgefahren aus öffentlichen Karten (Dok. 49, UMW-H1/H2/H4/R1/S1) für die Massenbefunde */
+  hazards?: SiteHazardsInput;
 }
 
 export const DEFAULT_MASSING_OPTIONS: MassingOptions = {
@@ -387,6 +390,8 @@ export interface EvalContext {
   /** Stellplatzgeometrie weglassen (Kandidatensuche); withParking ergänzt sie danach */
   skipParking?: boolean;
   liftFromStoreys?: number | null;
+  /** Standortgefahren (Dok. 49): MASS-HOCHWASSER rot/gelb, MASS-STARKREGEN, MASS-RADON, MASS-STOERFALL */
+  hazards?: SiteHazardsInput;
 }
 
 /**
@@ -532,7 +537,7 @@ export function evaluateMassing(site: SiteModel, law: PlanningLaw, buildings: Ma
       : `Baukörper innerhalb der Baugrenzen (${law.buildableArea!.source.label_de})`));
   }
   if (boundaryWalls) findings.push(af('MASS-GRENZBEBAUUNG', 'grau', `Geschlossene Bauweise: ${boundaryWalls} Wand/Wände auf der seitlichen Nachbargrenze ohne Abstandsfläche (§ 6 Abs. 1 S. 3 ${site.state === 'BY' ? 'BayBO' : 'SächsBO'}) – als Brandwand ausbilden.`));
-  if (law.floodZone?.value) findings.push(af('MASS-HOCHWASSER', 'gelb', 'Überschwemmungsgefährdetes Gebiet: EG-Höhe und Tiefgarage prüfen.'));
+  for (const h of hazardMassFindings(law.floodZone?.value, ctx.hazards)) findings.push(af(h.ruleId, h.ampel, h.message_de));
   if (law.monument?.value) findings.push(af('MASS-DENKMAL', 'gelb', 'Denkmalschutz: Abstimmung mit der Denkmalbehörde.'));
   if (typology === 'blockrand' || typology === 'u' || typology === 'winkel') findings.push(af('MASS-INNENECKE', 'grau', 'Innenecken: Brandwand/Abstand an der Innenecke im Grundriss prüfen (§ 30 Abs. 6 SächsBO / Art. 28 Abs. 6 BayBO).'));
   const reasons = [

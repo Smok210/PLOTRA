@@ -35,11 +35,11 @@ describe('Umweltdaten (Dok. 49): Vertrag Phase 0', () => {
     expect(ctx[0]!.polygon[0]).toEqual({ x: 0, y: 0 });
   });
 
-  it('Platzhalter-Anbieter: leeres Ergebnis ohne Abfrage; applyEnvironment lässt das Gebäude dann unverändert', async () => {
-    let calls = 0;
-    const env = await computeEnvironment(envQueryOf({ context_buildings: '[]' }, [12.37, 51.34], building()), { fetch: async () => { calls++; return { ok: false, status: 500, text: async () => '' }; }, timeoutMs: 10 });
-    expect(calls).toBe(0);
+  it('alle Dienste ausgefallen: leeres Ergebnis mit Gründen; applyEnvironment lässt das Gebäude dann unverändert', async () => {
+    const env = await computeEnvironment(envQueryOf({ context_buildings: '[]' }, [12.37, 51.34], building()), { fetch: async () => ({ ok: false, status: 500, text: async () => '' }), timeoutMs: 10 });
     expect(env.blocks).toEqual([]);
+    expect(env.hazards).toBeUndefined();
+    expect(env.sources.every((s) => !s.ok)).toBe(true);
     expect(applyEnvironment(building(), env)).toEqual(building());
   });
 

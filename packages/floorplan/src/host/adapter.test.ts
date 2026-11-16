@@ -475,6 +475,29 @@ describe('Umwelt-Schnittstelle am Gebäude (Dok. 49): Block.sideSun, Building.en
     });
   });
 
+  it('Gefahren je Block (Paket U3): Hochwasser/Starkregen aus hazards.blocks am Baukörper, Radon/Störfall für das Gebäude', () => {
+    const cl = (y: number) => [{ x: 0, y }, { x: 25, y }];
+    const bs = blocksOfBuilding({
+      footprint: { type: 'polyline', width: 13 },
+      detailing: { type: 'detailed', blocks: [0, 40, 80].map((y) => ({ centerline: cl(y), numberOfFloors: 5, firstFloorHeight: 4, floorHeight: 3 })) },
+      environment: {
+        hazards: {
+          floodHQ100: true, floodHQextrem: true, floodDesignated: true, heavyRainDepthM: 0.4, radon: { potential: 68.7, precautionArea: false }, seveso: { distanceM: 2664 },
+          blocks: [
+            { blockIndex: 0, floodHQ100: true, floodHQextrem: true, floodDesignated: true, heavyRainDepthM: 0.4 },
+            { blockIndex: 1, floodHQ100: false, floodHQextrem: true, heavyRainDepthM: 0.06 },
+          ],
+        },
+      },
+      transformation: { rotation: 0 },
+    });
+    const site = { radon: { potential: 68.7, precautionArea: false }, seveso: { distanceM: 2664 } };
+    expect(bs[0]!.hazards).toEqual({ floodHQ100: true, floodHQextrem: true, floodDesignated: true, heavyRainDepthM: 0.4, ...site });
+    expect(bs[1]!.hazards).toEqual({ floodHQ100: false, floodHQextrem: true, heavyRainDepthM: 0.06, ...site });
+    // Block ohne Eintrag: Hochwasser/Starkregen nicht bekannt
+    expect(bs[2]!.hazards).toEqual(site);
+  });
+
   it('ohne Umweltangaben bleibt GenInput.environment unverändert leer', () => {
     const r = blockToGenInput(block([{ x: 0, y: 0 }, { x: 25, y: 0 }]), SN);
     expect(r.ok && r.input.environment).toBeUndefined();

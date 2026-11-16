@@ -114,6 +114,14 @@ const DEFS: M[] = [
   des('UMW-B3', 'Besonnung: keine reine Nordwohnung ab 3 Zimmern', 'unit', 'designInference', 'warning', ['design.orientation'], 'posthoc', ['UMW-B3', 'D-04', 'DIN 5034-1']),
   des('UMW-B4', 'Besonnung: Freisitz besonnt', 'unit', 'designInference', 'info', [], 'construction', ['UMW-B4', 'B-10']),
   des('UMW-W1', 'Wind: Freisitz nicht zur Hauptwindrichtung', 'unit', 'designInference', 'info', [], 'construction', ['UMW-W1']),
+  // ---------- Regelwerk Umweltfaktoren: Standortgefahren (rules/environment.hazards.ts, Dok. 49 Paket U3) ----------
+  // Nur mit Gefahrendaten des Servers (GenInput.environment.hazards); Befunde ohne Score-Abzug
+  des('UMW-H1', 'Hochwasser: Überschwemmungsgebiet (HQ100)', 'building', 'designFact', 'warning', [], 'posthoc', ['UMW-H1', 'WHG § 78']),
+  des('UMW-H2', 'Hochwasser: Risikogebiet HQextrem', 'building', 'designFact', 'info', [], 'posthoc', ['UMW-H2', 'WHG § 78b']),
+  des('UMW-H3', 'Hochwasser: keine Schlafräume im EG, kein Aufenthalt im UG', 'room', 'designInference', 'warning', [], 'construction', ['UMW-H3', 'Hochwasserschutzfibel']),
+  des('UMW-H4', 'Starkregen: Öffnungen und Eingang', 'building', 'designInference', 'info', [], 'posthoc', ['UMW-H4', 'DWA-M 119']),
+  des('UMW-R1', 'Radon: Schutz der Aufenthaltsräume', 'building', 'designFact', 'info', [], 'posthoc', ['UMW-R1', 'StrlSchG § 123']),
+  des('UMW-S1', 'Störfall: Achtungsabstand', 'building', 'designInference', 'warning', [], 'posthoc', ['UMW-S1', 'KAS-18']),
   // ---------- Plattenanalyse (S1, gen/floor) ----------
   des('N1', 'Rechtwinkel-Näherung des Umrisses', 'floor', 'designInference', 'warning', [], 'construction'),
   des('PLATTE-FORM', 'Plattenform', 'floor', 'designInference', 'info', [], 'construction', ['A-11']),

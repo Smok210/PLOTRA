@@ -19,3 +19,7 @@ export {
   facesWind, isNoisy, laOfLevel, lpbOfDbA, noiseClassOf, noiseClassOfLevel, noiseCost, noiseStrength, noiseTags, requiredRwGes,
   type EnvironmentRule, type EnvironmentRuleId,
 } from './environment';
+export {
+  HAZARD_RULES, FLOOD_FREEBOARD_M, HEAVY_RAIN_HINT_M, RADON_POTENTIAL_HINT, floodAffected, hazardGroundInput, hazardMassFindings, isGroundStorey,
+  noSleepingRequired, requiredGroundFloorM, withoutSleeping, type HazardMassFinding, type HazardRule, type HazardRuleId,
+} from './environment.hazards';
