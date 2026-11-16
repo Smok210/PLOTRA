@@ -1,13 +1,13 @@
 ---
 title: "Massing Study vs. Feasibility Study: Terms, Deliverables and Costs"
-description: "Massing study vs feasibility study: what each answers, what it should contain, a worked site example and what drives the cost, with notes on German practice."
+description: "Massing study vs feasibility study: what each answers, what belongs in it, a worked site example and what drives the cost, with notes on German practice."
 translationKey: volumenstudie-machbarkeitsstudie
 primaryKeyword: massing study vs feasibility study
-secondaryKeywords: [massing study, feasibility study, massing study architecture, test fit architecture, site feasibility study, real estate feasibility study, development feasibility study, capacity study, zoning envelope study, massing model]
+secondaryKeywords: [massing study, feasibility study, massing study architecture, test fit architecture, site feasibility study, real estate feasibility study, capacity study, massing model]
 cluster: machbarkeit
 funnel: TOFU
 publishedAt: 2026-11-16
-updatedAt: 2026-11-16
+updatedAt: 2026-11-17
 author: plotra
 pillar: true
 draft: false
@@ -17,135 +17,65 @@ image: /img/blog/titel-volumenstudie.svg
 imageAlt: "Massing study in axonometric view: two residential bars with setback zones on a site between existing buildings"
 cta:
   titel: "Start a massing study for your site"
-  text: "Enter an address, generate or draw buildings, and see density, coverage and setbacks update as you go. Runs in the browser, no installation."
+  text: "Enter an address, generate or draw buildings, and watch density, coverage and setbacks update. Runs in the browser, no installation."
   knopf: "Try for free"
   ziel: app
 faq:
   - frage: "What is the difference between a massing study and a feasibility study?"
-    antwort: "A massing study shows which building volumes fit on a site and how much floor area they produce. A feasibility study adds zoning and permitting risk, technical constraints, costs, revenues and a recommendation. The massing study is usually one part of the feasibility study."
+    antwort: "A massing study shows which building volumes fit on a site and how much floor area they produce. A feasibility study adds zoning and permitting risk, technical constraints, costs, revenues and a recommendation; the massing study is usually one part of it."
   - frage: "Is a test fit the same as a massing study?"
-    antwort: "Not quite. A massing study works with building volumes; a test fit checks whether a specific programme – for example a target unit mix – actually fits inside those volumes, usually with schematic floor plans."
-  - frage: "How long does a massing study take?"
-    antwort: "It depends on the site, the available data and the number of options. A first software-based option with key metrics can take hours; a coordinated feasibility study with cost plan and authority meetings usually takes weeks."
+    antwort: "Not quite. A massing study works with volumes; a test fit checks whether a specific programme, such as a target unit mix, fits inside those volumes, usually with schematic floor plans."
   - frage: "Do these terms mean the same in Germany?"
-    antwort: "Roughly. Germans speak of a Volumenstudie (massing study), Bebauungsstudie (site layout study with several options) and Machbarkeitsstudie (feasibility study). None of them is defined by law, so the scope should always be written into the contract."
+    antwort: "Roughly. Germans speak of a Volumenstudie (massing study), Bebauungsstudie (site layout study with several options) and Machbarkeitsstudie (feasibility study). None is defined by law, so write the scope into the contract."
 ---
 
-A **massing study** shows which building volumes fit on a site and how much floor area they produce. A **feasibility study** goes further: it adds zoning and permitting risk, technical constraints, costs and revenues, and answers whether a project is worth pursuing. In short, the massing study asks *how much can we build?* – the feasibility study asks *should we build it?*
+The difference in **massing study vs feasibility study** comes down to the question each answers. A massing study asks *how much can we build here?* A feasibility study adds zoning risk, technical constraints, costs and revenues, and asks *should we build it?*
 
-The terms are often used interchangeably, which causes friction between developers, investors and architects, especially when scope and fees are discussed. This guide separates the terms, lists what belongs in each deliverable, works through a site example and explains what drives cost. Because PLOTRA starts with German regulations, it also shows how the same concepts appear in German practice.
+<Kasten titel="In short">
 
-## Massing study vs. feasibility study: the terms at a glance
+- The massing study delivers volumes and floor area; the feasibility study delivers a recommendation.
+- None of these terms is defined by law or a binding standard, so put the scope in writing.
+- Floor area is not a unit count. Only dividing the building into apartments shows that.
 
-None of these terms is defined by law or by a professional standard that everyone follows. In practice, though, their focus is fairly consistent:
+</Kasten>
+
+## Massing study vs. feasibility study: the terms
 
 | Term | Core question | Typical output | When |
 |---|---|---|---|
-| Massing study | What can physically be built on the site? | Building volumes, storeys, gross floor area, density metrics | very early, often before acquisition |
-| Test fit | Does a specific programme fit inside the volume? | schematic floor plans, unit counts | after the massing study |
-| Zoning envelope study | What is the maximum the rules allow? | 3D envelope from setbacks, height and density limits | before or alongside the massing study |
-| Feasibility study | Is the project legally, technically and financially viable? | report with options, costs, revenues, risks and recommendation | before the investment decision |
+| Massing study | What can physically be built? | volumes, storeys, <Begriff id="bgf">gross floor area (GFA)</Begriff>, density | very early, often before acquisition |
+| Zoning envelope study | What is the maximum the rules allow? | 3D envelope from setbacks, height and density limits | before or with the massing study |
+| Test fit | Does a specific programme fit? | schematic floor plans, unit counts | after the massing study |
+| Feasibility study | Is the project legally, technically and financially viable? | report with options, costs, risks and recommendation | before the investment decision |
 
-You will also hear **capacity study** or **yield study** for a massing study focused on maximum units, and **massing model** for the 3D result itself. In German practice you will meet the **Volumenstudie** (massing study), the **Bebauungsstudie** (several site layout options, typically used to align with the planning department) and the **Machbarkeitsstudie** (feasibility study). A **Testentwurf** is the German test fit.
+You will also hear **capacity study** for a massing study focused on maximum units, and **massing model** for the 3D result. In Germany the equivalents are the *Volumenstudie* (massing study), the *Bebauungsstudie* (several site layout options, typically used to align with the planning department), the *Testentwurf* (test fit) and the *Machbarkeitsstudie* (feasibility study). A good massing study also shows spacing rules; in Germany these are <Begriff id="abstandsflaeche">height-based setback distances</Begriff>, which often cap height on dense sites.
 
-<Grafik bild="/img/blog/studienarten-en.svg" breite={1200} hoehe={590} alt="Feasibility study and its building blocks: massing study, site layout study and test fit, plus zoning, technical constraints, cost and revenue, and risks" unterschrift="The massing study is usually one building block of a feasibility study, not a substitute for it." />
-
-### Massing study
-
-A massing study works with **volumes**, not floor plans. It places buildings on the site, varies their form, height and position, and calculates the resulting areas: footprint, <Begriff id="bgf">gross floor area (GFA)</Begriff>, <Begriff id="gfz">floor area ratio (FAR)</Begriff> and <Begriff id="grz">site coverage</Begriff>. A good massing study also shows the spacing rules – setbacks or, in Germany, <Begriff id="abstandsflaeche">height-based setback distances</Begriff> – because on dense urban sites they often cap height before density does.
-
-### Test fit
-
-A test fit puts a programme into the massing: a target <Begriff id="unit-mix">unit mix</Begriff>, a number of parking spaces, a retail ground floor. It reveals whether the assumed efficiency is realistic. Many projects lose units at this stage because the massing was too deep, too shallow or awkwardly shaped for the desired apartments. How to close that gap faster is the subject of <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>.
-
-### Feasibility study
-
-A feasibility study usually contains a massing study and often a test fit, then adds:
-
-- **Zoning and permitting:** applicable plan, density, height, use, approvals needed, timeline
-- **Technical constraints:** access, utilities, ground conditions, contamination, noise, heritage
-- **Financials:** construction cost, revenue, return or residual land value
-- **Risks:** what is uncertain, what could delay or stop the project
-
-It ends with a **recommendation**: proceed, adjust or walk away.
+<Grafik bild="/img/blog/studienarten-en.svg" breite={1200} hoehe={590} alt="Massing study vs feasibility study: the massing study, site layout study and test fit as building blocks of a feasibility study, plus zoning, technical constraints, cost and revenue, and risks" unterschrift="The massing study is one building block of a feasibility study, not a substitute for it." />
 
 ## What a site feasibility study should contain
 
-Scope depends on the brief, but for residential projects the structure below works well. You can also use it as a checklist when commissioning a study.
+Use this structure as a checklist when you commission a study for a residential project.
 
-### 1. Site and context
+| Part | Content |
+|---|---|
+| Site | location, shape, parcels, existing buildings, ground conditions, contamination, easements, heritage, access |
+| Zoning | binding plan, use, density, height, buildable area, setbacks, local bylaws, affordable housing obligations |
+| Massing options | two to five options, metrics per option, checks for setbacks and basic fire safety, open space |
+| Areas and units | net area from GFA with a stated <Begriff id="net-to-gross">net-to-gross</Begriff> ratio, <Begriff id="unit-mix">unit mix</Begriff>, <Begriff id="erschliessungstyp">circulation type</Begriff>, parking |
+| Financials | early cost estimate, revenue, return or residual land value (see <Artikel k="residualwert">Residual Land Value</Artikel>) |
+| Evaluation | option comparison, risks, questions for the authorities, recommendation |
 
-- Location, size and shape of the site, parcels and ownership
-- Existing buildings on and around the site
-- Topography, ground conditions, suspected contamination
-- Easements, registered encumbrances, heritage protection
-- Access: road, utilities, fire brigade access
-
-### 2. Zoning and regulations
-
-- The binding plan and its rules: use, density, height, buildable area
-- Where no plan exists: an assessment of what the surroundings allow
-- Spacing and setback rules
-- Local bylaws on parking, design or tree protection
-- Obligations from subsidies or development agreements, such as an affordable housing share
-
-In Germany, the binding plan is the <Begriff id="bebauungsplan">Bebauungsplan</Begriff>; density is set by GRZ and GFZ rather than FAR, and buildable areas by <Begriff id="baugrenze">building limit lines</Begriff> and <Begriff id="baulinie">mandatory building lines</Begriff>. An overview for international readers: <Artikel k="german-building-code">German Building Regulations Explained</Artikel>.
-
-### 3. Massing options
-
-- two to five options with different building types and densities
-- metrics per option: footprint, GFA, FAR, coverage, storeys, height
-- checks for setbacks, basic fire safety and zoning compliance
-- open space, play areas, daylight in courtyards
-
-### 4. Areas and units
-
-- net or lettable area derived from GFA, with a stated <Begriff id="net-to-gross">net-to-gross</Begriff> assumption
-- unit mix and unit count
-- <Begriff id="erschliessungstyp">circulation type</Begriff> and number of cores
-- parking demand and how it is provided
-
-### 5. Financials
-
-- construction cost at an early-estimate level of detail
-- revenue from sales or rent
-- return, or the land price the scheme can carry (residual land value, see <Artikel k="residualwert">Residual Land Value Meets Floor Plan</Artikel>)
-
-### 6. Evaluation
-
-- side-by-side comparison of options
-- risks and open questions for the authorities
-- recommendation and next steps
+In Germany the binding plan is the <Begriff id="bebauungsplan">Bebauungsplan</Begriff> (local zoning plan). Density is set by <Begriff id="grz">GRZ</Begriff> (site coverage ratio) and <Begriff id="gfz">GFZ</Begriff> (floor area ratio, close to FAR), and buildable areas by <Begriff id="baugrenze">building limit lines</Begriff> and <Begriff id="baulinie">mandatory building lines</Begriff>. An overview: <Artikel k="german-building-code">German Building Code Explained</Artikel>.
 
 ## A worked massing study example
 
-Numbers make the difference between the study types tangible. All values below are **assumptions for the example**, not benchmarks.
+All values are **assumptions for the example**, not benchmarks: a 2,000 m² site in a general residential zone, GRZ 0.4, GFZ 1.2, at most four full storeys, 3.0 m floor-to-floor, flat roof.
 
-| Input | Assumption |
-|---|---:|
-| Site area | 2,000 m² |
-| Zoning | general residential |
-| Max. site coverage (GRZ) | 0.4 |
-| Max. density (GFZ, comparable to FAR) | 1.2 |
-| Max. full storeys | 4 |
-| Floor-to-floor height | 3.0 m |
-| Roof | flat |
+**What zoning allows:** 2,000 × 0.4 = **800 m²** footprint and 2,000 × 1.2 = **2,400 m²** floor area. Four storeys reach the cap with a 600 m² footprint; three storeys need the full 800 m². A detail international developers often miss: in Germany underground parking counts towards coverage, and the footprint may usually be exceeded by up to 50 % for parking, driveways and basements (here up to 1,200 m²) unless the plan says otherwise.
 
-### Step 1: what the zoning allows
+<Grafik bild="/img/blog/grz-gfz-en.svg" breite={1200} hoehe={520} alt="Massing study coverage and floor area ratio: 600 m² footprint on a 2,000 m² site gives coverage 0.3, four storeys give FAR 1.2" unterschrift="Coverage and density on the example site: area in plan, storeys in section." />
 
-<Grafik bild="/img/blog/grz-gfz-en.svg" breite={1200} hoehe={520} alt="Site coverage and floor area ratio worked example: 600 m² footprint on a 2,000 m² site gives coverage 0.3, four storeys give FAR 1.2" unterschrift="Coverage and density on the example site: area in plan, storeys in section." />
-
-- Maximum footprint: 2,000 m² × 0.4 = **800 m²**
-- Maximum floor area: 2,000 m² × 1.2 = **2,400 m²**
-- With four storeys, a 600 m² footprint reaches the density cap. With three storeys, the full 800 m² is needed.
-
-A German detail international developers often miss: underground parking counts towards site coverage. The footprint may usually be exceeded by up to 50 % for parking, driveways and basements – here up to 1,200 m² – unless the plan says otherwise.
-
-### Step 2: what spacing allows
-
-Four storeys at 3.0 m give a wall height of about 12 m. Under the German model building code, the clear zone in front of each wall is 0.4 × wall height, so **4.8 m**. Two parallel blocks therefore need at least 9.6 m between them. Each German state adjusts this rule slightly – which is why a massing tool needs to know which state the site is in.
-
-### Step 3: compare options
+**What spacing allows:** four storeys give a wall height of about 12 m. Under the German model building code (MBO), the clear zone in front of each wall is 0.4 × wall height, so **4.8 m**; two parallel bars need at least 9.6 m between them. Each state adjusts this rule slightly.
 
 | Option | Type | Footprint | Storeys | Floor area | Coverage | Density |
 |---|---|---:|---:|---:|---:|---:|
@@ -153,127 +83,62 @@ Four storeys at 3.0 m give a wall height of about 12 m. Under the German model b
 | B | L-shape, 12 m deep | 800 m² | 3 | 2,400 m² | 0.40 | 1.20 |
 | C | three point blocks 15 × 15 m | 675 m² | 3 | 2,025 m² | 0.34 | 1.01 |
 
-Option C does not use the full density. It may still be the better choice – more connected open space, more dual-aspect apartments. Weighing these trade-offs is what turns a capacity check into a design study.
+Option C leaves density unused but may still win: more connected open space, more dual-aspect apartments. Weighing that is what turns a capacity check into a design study.
 
-<Grafik bild="/img/blog/varianten-en.svg" breite={1200} hoehe={560} alt="Massing study options in site plan: two bars, an L-shaped block and three point blocks with setback zones, coverage and FAR per option" unterschrift="Three options of the same massing study, schematic. Towards the street, setback zones may extend to the street centre line." />
+<Grafik bild="/img/blog/varianten-en.svg" breite={1200} hoehe={560} alt="Massing study options in site plan: two bars, an L-shaped block and three point blocks with setback zones, coverage and FAR per option" unterschrift="Three options of the same massing study, schematic." />
 
-### Step 4: from floor area to units
+### From floor area to units
 
-<Grafik bild="/img/blog/netto-brutto-en.svg" breite={1200} hoehe={480} alt="Net-to-gross ratio of one floor: 450 m² living area on 600 m² gross floor area, the rest is circulation and structure" unterschrift="Not all gross floor area becomes living area: cores, walls and shafts take their share." />
+This is where a massing study without floor plans runs out of certainty. Take a 34 × 12 m bar with four storeys, 1,632 m² floor area in total. The rule of thumb 1,632 m² × 0.75 ÷ 70 m² gives about 17.5 units (both values are assumptions). The PLOTRA engine splits the bar into two 17 m sections with one stair core each:
 
-Floor area does not become living area without assumptions. For option A:
+| Division | Units in total | Net-to-gross |
+|---|---:|---:|
+| two two-unit cores | 16 | 0.73 |
+| one two-unit, one three-unit core | 20 | 0.72 |
+| two three-unit cores | 24 | 0.71 |
 
-<Kasten titel="Calculation for option A">
+<Grafik bild="/img/blog/plan-zweispaenner-dreispaenner-en.svg" breite={1200} hoehe={602} alt="From massing study to floor plan: 34 × 12 m bar from the PLOTRA engine with a two-unit and a three-unit core, two 2-bedroom, two 1-bedroom apartments and one studio per floor" unterschrift="One two-unit and one three-unit core: five apartments per floor." />
 
-- Above-ground GFA ≈ zoning floor area, since all storeys are full storeys: **2,400 m²**
-- Assumed net-to-gross (living area ÷ GFA): 0.75
-- Living area: 2,400 m² × 0.75 = **1,800 m²**
-- Assumed average unit size: 70 m²
-- Units: 1,800 ÷ 70 ≈ **25 units**
-- Parking at an assumed ratio of 1.0 per unit: **25 spaces**
-
-</Kasten>
-
-Each assumption moves the result. A net-to-gross of 0.70 instead of 0.75 costs 120 m² of living area in this example – almost two apartments. That is why a massing study should state its assumptions, and why it pays to test them with real floor plans early rather than relying on rules of thumb.
-
-### Step 5: what the massing study does not answer
-
-Ground conditions, contamination, noise, construction cost and revenue are outside the massing study. Nor does it replace a conversation with the authorities. For an investment decision, you need the full feasibility study.
+Net-to-gross here means apartment area (NIA) per floor ÷ 408 m². Almost the same usable area, yet 16 to 24 units: the count follows from circulation. More in <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>.
 
 ## How the regulatory context shapes the study
 
-Before the first block is placed, it has to be clear which rules apply. Three situations are common – and in Germany they correspond to three sections of the Federal Building Code (BauGB).
-
-**A binding plan exists.** Density, height, use and buildable area are fixed. The study looks for the best distribution within that frame. Read the written regulations as well as the drawing; rules on attic storeys, basements or green roofs are often only in the text.
-
-**No plan, but within a built-up area.** Many inner-city sites in Germany have no zoning plan. A project then has to fit into the character of its surroundings (§ 34 BauGB). There are no fixed metrics; the study has to derive a frame from the heights, footprints and depths nearby – and that frame stays an assessment until the authority confirms it.
-
-**Outside built-up areas.** Here only specific, privileged uses are generally permitted. Residential development usually requires a new zoning plan first, so a massing study is groundwork for a planning procedure rather than a basis for acquisition.
-
-## Common mistakes in massing studies
-
-Most studies fail on unquestioned assumptions, not geometry:
-
-1. **Mixing up zoning floor area and GFA.** Zoning density often counts only certain floors. In Germany, the GFZ only counts full storeys, so basements and set-back attic floors may not count – but they still cost money.
-2. **Forgetting underground parking in coverage.** See step 1: in Germany it counts.
-3. **Copying setback rules across jurisdictions.** Height-based setbacks differ by German state; fixed setbacks differ by city elsewhere.
-4. **Optimistic efficiency.** A flat net-to-gross assumption hides the effect of unit size, depth and circulation.
-5. **Late parking.** Underground parking needs ramps and aisles and can reduce the unit count when it is finally drawn.
-6. **Late fire safety.** Building height and fire brigade access decide whether a second stair is needed. In Germany this follows from the <Begriff id="gebaeudeklasse">building class</Begriff>.
-
-## Which study do you need?
-
-| Situation | Study | Why |
+| Situation (German Federal Building Code, BauGB) | What applies | Consequence for the massing study |
 |---|---|---|
-| Site offered, bid due in days | massing study with area estimate | order of magnitude matters: GFA, units, land price |
-| Site secured, city to be involved | site layout study with options | planners want quality and context, not just the maximum |
-| Investment committee or financing | feasibility study with financials | lenders need cost, revenue and risk |
-| Massing fixed, unit mix uncertain | test fit | only floor plans show whether mix and efficiency are achievable |
+| binding plan (§ 30) | use, density, height and buildable area are fixed | find the best distribution; read the written rules, not only the drawing |
+| built-up area without plan (§ 34) | the project must fit the character of its surroundings | derive a frame from nearby heights, footprints and depths; it stays an assessment |
+| outside built-up areas (§ 35) | only privileged uses generally permitted | housing usually needs a new plan first; the study is groundwork, not a basis for acquisition |
 
-Often the studies follow one another. A massing study that is built cleanly from the start can be reused at every stage instead of being redrawn.
+Common mistakes come from assumptions, not geometry:
 
-## Who prepares the study?
+| Mistake | Why it hurts |
+|---|---|
+| zoning floor area confused with GFA | the GFZ only counts full storeys; basements and set-back attics still cost money |
+| underground parking left out of coverage | in Germany it counts towards the footprint |
+| setback rules copied across jurisdictions | factors and minimums differ by German state |
+| optimistic efficiency | a flat ratio misses the effect of circulation, see the example above |
+| parking and fire safety too late | ramps, aisles and the <Begriff id="gebaeudeklasse">building class</Begriff> can change the unit count |
 
-Studies are produced in three places, each with a different emphasis:
+## Which study do you need, and what does it cost?
 
-- **Architects** prepare them for clients or as part of winning a commission. Their strength is the regulatory assessment, the options and the test fit.
-- **Developers** often run studies in-house, especially before acquisitions. Financials dominate; the volumes come from a quick massing exercise.
-- **Municipalities and planning departments** use site layout studies to set a frame for a site before they draft zoning rules or run a land tender.
+| Situation | Study |
+|---|---|
+| site offered, bid due in days | massing study with area estimate |
+| city to be involved | site layout study with options |
+| investment committee or financing | feasibility study with financials |
+| massing fixed, unit mix uncertain | test fit |
 
-On larger projects, specialists join: traffic, acoustics, geotechnics, fire engineering, cost planning. For international developers entering Germany, a local architect is usually needed anyway: building applications for projects of this size generally have to be signed by an architect or engineer with the required authorisation under state law (Bauvorlageberechtigung).
+There is no standard fee. In Germany, the fee regulation for architects (HOAI) lists the feasibility study among the optional special services of work stage 1 (Annex 10.1); there is no fee table for these, so the fee is agreed (§ 7(1) HOAI). Elsewhere fees are typically time-based or fixed per scope. Effort depends on scope, number of options, available data, regulatory situation and coordination. Details: <Artikel k="machbarkeitsstudie-kosten">Feasibility Study Cost</Artikel>.
 
-## What a good deliverable looks like
+## Massing studies with PLOTRA
 
-A study is only as good as its traceability. Whatever the tool, the result should include:
+We build PLOTRA, a browser-based tool for early residential site studies, starting with German regulations. You place or generate buildings; GFA, net floor area, GFZ, GRZ, units and parking update with every change. Setback zones follow the basic rule of the German model building code. From the Pro plan, PLOTRA divides buildings into apartments with a unit mix per section.
 
-- **A site plan per option** with boundaries, buildings, storeys, setback zones and access
-- **One metrics table** in which all options are calculated with the same definitions: coverage, density, GFA, living area, units, parking
-- **The assumptions** in their own section: floor-to-floor height, net-to-gross, average unit size, parking ratio
-- **The legal basis** with references: plan and version, building code, bylaws
-- **Open questions** to clarify with the planning or building authority
+PLOTRA does not calculate construction cost or revenue. Metrics export to XLSX or CSV for your appraisal, geometry to DXF or 3DM for your CAD.
 
-This structure also helps when the study is passed on – to a lender, an investor or a design team. It makes the difference between a number that gets challenged in the first meeting and one that holds.
+## Further reading
 
-## Massing study vs. feasibility study in the project timeline
-
-Both studies sit at the very start of a project, but they serve different gates. The massing study supports the **go/no-go on a site**: is there enough floor area to justify a bid? The feasibility study supports the **investment decision**: does the full picture of cost, revenue and risk justify committing capital and design fees? Between the two, the test fit checks whether the product – the apartments you want to sell or let – actually fits. Skipping that step is the most common reason why unit counts shrink between acquisition and planning application.
-
-## What does a feasibility study cost?
-
-There is no standard fee. In Germany, the fee regulation for architects (HOAI) lists the feasibility study among the optional special services of work stage 1 (Annex 10.1). There is no fee table for these services, so the fee is agreed between the parties (§ 7(1) HOAI). Elsewhere, fees are typically time-based or fixed per scope.
-
-Cost depends mainly on:
-
-- **scope:** massing only, or a full feasibility study with financials
-- **number of options** and how far each is developed
-- **data:** whether survey, zoning plan and context are available digitally
-- **regulatory situation:** a clear zoning plan is faster to evaluate than a contextual assessment
-- **coordination:** meetings with planners and authorities take time but often save more later
-
-How traditional and software-assisted studies differ in effort is covered in <Artikel k="machbarkeitsstudie-kosten">What Does a Feasibility Study Cost?</Artikel>.
-
-## Massing studies with software
-
-For years, a massing study meant a site plan, a spreadsheet and a few CAD sketches; every new option meant redrawing and recalculating. Today, tools place buildings on a geo-referenced site and update metrics instantly. Three things change:
-
-1. **More options in the same time.** When an option takes minutes, unusual building types get tested too.
-2. **Checks inside the model.** Setbacks, coverage and density are checked with every change, not at the end.
-3. **Data instead of tracing.** Parcels, terrain and neighbouring buildings come from official geodata.
-
-The limit is judgement: what the city wants on this site, what neighbours will accept and which option is genuinely good. Software delivers numbers faster and makes assumptions visible; the decision stays professional, and so does the responsibility for it.
-
-### What PLOTRA covers
-
-We build PLOTRA, a browser-based tool for this early phase, starting with German regulations. You select a site by address or parcel; map, terrain and surroundings are loaded. Buildings can be drawn, assembled from types such as bars, L-shapes, point blocks and U-shapes, or generated towards a target density. Density, coverage, GFA, unit mix and parking update with every change. Setback zones are shown around each wall and conflicts are marked. From the Pro plan, PLOTRA divides buildings into apartments and generates floor plates.
-
-What PLOTRA does not do: construction cost and revenue. Metrics export to XLSX or CSV for your own appraisal, geometry to DXF or Rhino for your CAD.
-
-## Further reading in this series
-
-This guide is the overview for our massing and feasibility series. In depth:
-
-- <Artikel k="machbarkeitsstudie-kosten">What Does a Feasibility Study Cost? Traditional vs. AI-Assisted</Artikel>
-- <Artikel k="grundstuecksbewertung-projektentwicklung">From Address to Massing Option in 15 Minutes: Data-Driven Site Acquisition</Artikel>
-- <Artikel k="residualwert">Residual Land Value Meets Floor Plan</Artikel>
-- <Artikel k="aufstockung-machbarkeit">Rooftop Extensions and Infill: Feasibility for Existing Buildings</Artikel>
-- <Artikel k="fallstudie-innenstadt">Case Study: 120 Apartments on an Inner-City Site</Artikel>
+- <Artikel k="machbarkeitsstudie-kosten">Feasibility Study Cost</Artikel>
+- <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>
+- <Artikel k="german-building-code">German Building Code Explained</Artikel>
+- <Artikel k="fallstudie-innenstadt">Case Study: An Inner-City Site with Several Options</Artikel>

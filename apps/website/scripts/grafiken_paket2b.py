@@ -157,12 +157,14 @@ def abstand_hh_by_en():
 # ---------- #21 ----------
 
 RW = {
-    'de': {'titel': 'Vom Erlös zum tragbaren Grundstückspreis (Annahmen, kein Marktwert)', 'mio': 'Mio. €',
+    'de': {'titel': 'Vom Erlös zum tragbaren Grundstückspreis: zwei Zweispänner, 34 × 12 m (Annahmen)', 'mio': 'Mio. €',
            'pos': ['Erlös', 'KG 200–600', 'KG 700', 'KG 800', 'Vertrieb', 'Wagnis, Gewinn', 'Erwerbsneben-\nkosten', 'Grundstücks-\npreis'],
-           'eff_titel': 'Flächeneffizienz und tragbarer Grundstückspreis (Annahmen)', 'eff': ['Netto-Brutto 0,72', 'Basis 0,75', 'Netto-Brutto 0,78']},
-    'en': {'titel': 'From revenue to residual land value (assumptions, not market values)', 'mio': 'm €',
+           'eff_titel': 'Teilung und tragbarer Grundstückspreis (Riegel 34 × 12 m, Annahmen)',
+           'eff': [('Überschlag', 'Netto-Brutto 0,75'), ('zwei Zweispänner', '16 WE · 0,73'), ('zwei Dreispänner', '24 WE · 0,71'), ('zwei Dreispänner', '+ 8 Stellplätze')]},
+    'en': {'titel': 'From revenue to residual land value: two-unit cores, 34 × 12 m (assumptions)', 'mio': 'm €',
            'pos': ['Revenue', 'Cost groups\n200–600', 'Fees (700)', 'Finance (800)', 'Sales', 'Risk, profit', 'Acquisition\ncosts', 'Land\nprice'],
-           'eff_titel': 'Floor plan efficiency and residual land value (assumptions)', 'eff': ['net-to-gross 0.72', 'base 0.75', 'net-to-gross 0.78']},
+           'eff_titel': 'Division and residual land value (bar 34 × 12 m, assumptions)',
+           'eff': [('Rule of thumb', 'net-to-gross 0.75'), ('Two-unit cores', '16 units · 0.73'), ('Three-unit cores', '24 units · 0.71'), ('Three-unit cores', '+ 8 parking spaces')]},
 }
 
 
@@ -174,8 +176,8 @@ def zahl(v, L):
 def residual_wasserfall(L):
     t = RW[L]
     o = [kopfzeile(1200, t['titel'])]
-    werte = [12.60, -7.20, -1.44, -0.43, -0.38, -1.89, -0.11, 1.15]
-    basis, sk, x, stand = 470, 26, 70, 0.0
+    werte = [8.34, -4.96, -0.99, -0.30, -0.25, -1.25, -0.05, 0.54]
+    basis, sk, x, stand = 470, 38, 70, 0.0
     for i, v in enumerate(werte):
         if i == 0:
             o.append(rect(x, basis - v * sk, 100, v * sk, '#fff', TINTE, 2)); stand = v
@@ -198,29 +200,19 @@ def residual_wasserfall(L):
 def effizienz_preis(L):
     t = RW[L]
     o = [kopfzeile(1200, t['eff_titel'])]
-    # links zwei Geschosse schematisch
-    for k, (n, eff) in enumerate(((8, '0,72'), (6, '0,78'))):
-        y = 110 + k * 170
-        o.append(rect(60, y, 420, 130, '#fff', TINTE, 2))
-        w = 420 / n
-        kerne = (2, 6) if n == 8 else (3,)
-        for i in range(n):
-            o.append(linie(60 + i * w, y, 60 + i * w, y + 130, TINTE, 1))
-        for kpos in kerne:
-            o.append(rect(60 + kpos * w - 14, y + 40, 28, 50, 'url(#punkte)', TINTE, 1.2))
-        lab = (f'{n} Einheiten, zwei Kerne' if L == 'de' else f'{n} units, two cores') if n == 8 else ('6 Einheiten, Zweispänner' if L == 'de' else '6 units, two-unit cores')
-        o.append(text(60, y + 154, lab + ' · ' + (eff if L == 'de' else eff.replace(',', '.')), 14, TINTE2))
-    # rechts Säulen
-    werte = [0.77, 1.15, 1.52]
-    basis, sk = 450, 200
-    for i, (v, lab) in enumerate(zip(werte, t['eff'])):
-        x = 620 + i * 170
-        o.append(rect(x, basis - v * sk, 110, v * sk, FLIEDER_HELL if i != 1 else '#fff', VIOLETT if i != 1 else TINTE, 2))
-        o.append(text(x + 55, basis - v * sk - 10, zahl(v, L) + ' ' + t['mio'], 14, TINTE, 'middle', 600, True))
-        o.append(text(x + 55, basis + 24, lab, 13, TINTE2, 'middle'))
-    o.append(linie(600, basis, 1140, basis, TINTE, 1.6))
-    o.append(linie(675, basis - 0.77 * sk - 40, 1015, basis - 1.52 * sk - 40, VIOLETT, 1.6, 'marker-end="url(#pfeil)"'))
-    o.append(text(845, basis - 1.2 * sk - 70, '+0,75 Mio. €' if L == 'de' else '+0.75 m €', 16, VIOLETT, 'middle', 700, True))
+    werte = [0.71, 0.54, 0.37, 0.04]
+    basis, sk = 400, 380
+    for i, (v, (l1, l2)) in enumerate(zip(werte, t['eff'])):
+        x = 110 + i * 260
+        ueberschlag = i == 0
+        o.append(rect(x, basis - v * sk, 150, max(v * sk, 2), '#fff' if ueberschlag else FLIEDER_HELL, TINTE if ueberschlag else VIOLETT, 2,
+                      'stroke-dasharray="6 4"' if ueberschlag else ''))
+        o.append(text(x + 75, basis - v * sk - 12, zahl(v, L) + ' ' + t['mio'], 18, TINTE, 'middle', 600, True))
+        o.append(text(x + 75, basis + 28, l1, 15, TINTE, 'middle', 600))
+        o.append(text(x + 75, basis + 50, l2, 14, TINTE2, 'middle'))
+    o.append(linie(80, basis, 1140, basis, TINTE, 1.6))
+    o.append(text(60, 480, ('Erlös 7.000 €/m² Wohnungsfläche, Kosten und Abschläge wie im Artikel; Teilungen aus der PLOTRA-Engine'
+                            if L == 'de' else 'Revenue €7,000/m² net internal area, costs and deductions as in the article; divisions from the PLOTRA engine'), 13, TINTE2))
     return svg(1200, 500, ''.join(o), t['eff_titel'])
 
 

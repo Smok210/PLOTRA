@@ -1,13 +1,13 @@
 ---
-title: "Site Acquisition Analysis: From Address to Massing Option with Data"
-description: "Site acquisition analysis step by step for German sites: parcel, zoning, standard land value, constraints, massing options and residual value up to your bid."
+title: "Site Acquisition Analysis: From Address to Bid in Germany"
+description: "Site acquisition analysis for German sites in ten steps: parcel, zoning, standard land value and constraints, then the unit count behind your bid."
 translationKey: grundstuecksbewertung-projektentwicklung
 primaryKeyword: site acquisition analysis
 secondaryKeywords: [land acquisition due diligence, site analysis for developers, development potential of a site, buying land in Germany for development, site due diligence checklist, Bodenrichtwert lookup, German land register search, Baulast Germany]
 cluster: machbarkeit
 funnel: MOFU
 publishedAt: 2026-11-16
-updatedAt: 2026-11-16
+updatedAt: 2026-11-17
 author: plotra
 pillar: false
 draft: false
@@ -17,173 +17,94 @@ imageAlt: "Site acquisition analysis: parcels, highlighted site and planned buil
 relatedPosts: [residualwert, volumenstudie-machbarkeitsstudie, machbarkeitsstudie-kosten]
 cta:
   titel: "Check a site by address"
-  text: "Load a site by address or parcel number, see terrain and neighbouring buildings in 3D, generate massing options and export the metrics as XLSX or CSV for your appraisal."
+  text: "Load a site, generate massing options and export the metrics as XLSX or CSV for your appraisal."
   knopf: "Try for free"
   ziel: app
 faq:
   - frage: "How do you analyse a development site before buying it?"
-    antwort: "In a fixed order: parcel and area from the cadastre, planning law (zoning plan or, in Germany, section 34 of the Federal Building Code), the standard land value, terrain and neighbouring buildings, and constraints such as recorded encumbrances, heritage protection, contamination, noise and flooding. Then come massing options, a unit count and a residual land value calculation that gives your maximum bid."
+    antwort: "In a fixed order: parcel and area, planning law, standard land value, terrain and neighbouring buildings, then constraints such as recorded encumbrances, heritage protection, contamination, noise and flooding. Then come massing options, a unit count and a residual land value calculation that gives your maximum bid."
   - frage: "Where can I find the land value of a site in Germany?"
-    antwort: "Local valuation boards (Gutachterausschüsse) publish standard land values (Bodenrichtwerte). Under section 196(3) of the Federal Building Code they must be published and anyone can request information on them. Many federal states offer an online portal, for example BORIS.NRW in North Rhine-Westphalia."
-  - frage: "Can anyone inspect the German register of building encumbrances?"
-    antwort: "No. Under the model building code and, for example, the North Rhine-Westphalia building code, inspection of the Baulastenverzeichnis requires a legitimate interest. A prospective buyer usually presents a power of attorney from the owner. Bavaria does not have this instrument."
+    antwort: "Local valuation boards (Gutachterausschüsse) publish standard land values (Bodenrichtwerte), and under section 196(3) of the Federal Building Code anyone can request information on them. Many states offer an online portal, for example BORIS.NRW in North Rhine-Westphalia."
   - frage: "Should I bid the standard land value?"
-    antwort: "No. The standard land value is an average for a notional reference plot. What you can pay follows from your scheme, that is from the residual land value and your return target. The standard value shows whether your bid fits the location and the seller's expectations."
+    antwort: "No. It is an average for a notional reference plot. What you can pay follows from the residual land value and your return target; the standard value shows whether your bid fits the location and the seller's expectations."
 ---
 
-A **site acquisition analysis** answers one question: how much can you bid for this site without putting your scheme at risk? The answer comes from a chain that starts with an address and runs through parcel, planning law, land value and constraints to a massing option, a unit count and a residual land value. The bid comes last.
+A **site acquisition analysis** answers one question: how much can you bid for this site without putting your scheme at risk? The answer comes from a chain that runs from the address through planning law and constraints to a massing option, a unit count and a residual land value. The bid comes last. PLOTRA starts with German regulations, so the legal references here are German; the sequence works anywhere.
 
-Below: the chain step by step for German sites, which data is open, and a worked example of a bid that lands below the published land value. PLOTRA starts with German regulations, so the legal references are German; the sequence works anywhere.
+<Kasten titel="In short">
 
-## Site acquisition analysis: a bid, not a market value
-
-A valuer looks for market value, which section 194 of the German Federal Building Code (BauGB) describes as the price achievable in ordinary business dealings. A developer looks for the ceiling up to which *their* concept works, so two bidders can reach different numbers for the same plot.
-
-That is why land acquisition due diligence contains so much design work. The land price a scheme can carry is a residual: revenue minus costs minus profit. Revenue follows saleable area, area follows the massing, and the massing follows planning law and constraints. An early error reaches the bid with leverage, see <Artikel k="residualwert">Residual Land Value</Artikel>.
-
-## The ten steps of site analysis for developers
-
-| Step | Question | Typical source | Output |
-|---|---|---|---|
-| 1. Address, parcel | Which site exactly? | Cadastral map | Parcel number, boundaries |
-| 2. Cadastre | How large, what is built? | ALKIS extract | Area, existing buildings |
-| 3. Planning law | What may be built? | Zoning plan or surroundings (§ 34) | Use and density |
-| 4. Standard land value | What does land cost here on average? | Valuation board | €/m² with characteristics |
-| 5. Terrain, 3D context | How does the site sit, what is next door? | Elevation model, LoD2 | Topography, neighbouring heights |
-| 6. Constraints | What restricts the site? | Authorities, land register | Encumbrances, heritage, contamination, noise, flooding |
-| 7. Massing options | How much floor area fits? | Massing study | Options with GRZ, FAR |
-| 8. Unit count | How many apartments? | Net-to-gross, unit mix | Saleable area, units, parking |
-| 9. Residual value | What can the scheme carry? | Own appraisal | Affordable land price |
-| 10. Bid | What do we offer? | Cross-check with step 4 | Bid with conditions |
-
-<Grafik bild="/img/blog/ankauf-ablauf-en.svg" breite={1200} hoehe={510} alt="Site acquisition analysis as a process: ten steps from address and parcel through planning law and land value to residual value and bid" unterschrift="Ten steps from address to bid, with feedback loops." />
-
-### Steps 1 and 2: parcel and cadastre
-
-An address is not a site. Several parcels (Flurstücke) can sit behind one street number, and a property in the land register can consist of several parcels. Start with the cadastral map: parcel boundaries, parcel number, official area and recorded buildings. In Germany the cadastre is kept in ALKIS, the official cadastral information system.
-
-Ownership and easements such as rights of way are not in the cadastre but in the land register (Grundbuch). You need both.
-
-### Step 3: planning law
-
-If the site lies within a qualified <Begriff id="bebauungsplan">zoning plan (Bebauungsplan)</Begriff>, anything that does not contradict its provisions is permitted (section 30(1) BauGB). You read off the type of use, <Begriff id="grz">site coverage (GRZ)</Begriff>, <Begriff id="gfz">floor area ratio (GFZ, comparable to FAR)</Begriff>, number of storeys and building limits. How to do that is covered in our [German article on reading a Bebauungsplan](/de/blog/bebauungsplan-lesen-grz-gfz-berechnen/) (in German).
-
-Within a built-up area without a zoning plan, section 34 BauGB applies: the project must fit into the character of its surroundings. Density then is not a number but a range set by the neighbouring buildings, and your bid rests on a judgement. See our [German article on § 34 BauGB](/de/blog/paragraf-34-baugb-machbarkeit/) (in German). Where you go well beyond the existing buildings, consider a preliminary building decision (Bauvorbescheid) before purchase or a purchase contract conditional on one. An overview for international readers: <Artikel k="german-building-code">German Building Regulations Explained</Artikel>.
-
-### Step 4: standard land value
-
-Under section 196(1) BauGB, standard land values (Bodenrichtwerte) are average location values for land, derived from recorded sales for zones that largely match in type and intensity of use. In built-up areas the value is determined as if the land were undeveloped. The value-relevant characteristics of the reference plot must be stated, such as the assumed use and its intensity.
-
-Under section 196(3) BauGB, standard land values must be published and anyone can request information on them from the valuation board's office. Many states run an online portal; in North Rhine-Westphalia it is BORIS.NRW, the central information system of the valuation boards.
-
-### Step 5: terrain and 3D context
-
-Slope, level changes and neighbouring heights decide how many storeys are realistic, where a car park ramp can go and how a scheme fits in under section 34. Terrain models and LoD2 building models (with roof shapes) give you that context before you visit.
-
-### Step 6: constraints
-
-This often decides whether the option from step 7 can be built at all:
-
-- **Baulasten:** public-law obligations of the owner recorded with the building authority, for example a setback or parking obligation in favour of a neighbour. They are not in the land register but in the Baulastenverzeichnis (section 83 of the model building code, MBO) and bind the buyer too.
-- **Heritage protection:** a listed building on the site or next door, possibly archaeology. Governed by each state's heritage law; the heritage authority provides information.
-- **Contamination and ground:** ask the soil protection authority about suspected sites and fill; the ground needs a geotechnical report.
-- **Noise:** roads, rail and commercial uses affect layouts, façades and possibly permissibility. Identify sources early; an acoustic report sets the requirements.
-- **Flooding:** designated flood areas (section 76(2) of the Water Resources Act, WHG) and risk areas outside them (section 78b(1) WHG) are to be noted in the zoning plan under section 9(6a) BauGB. For older plans and section 34 sites, ask the water authority.
-
-### Steps 7 and 8: massing options and unit count
-
-Only now is the massing study worth doing: building volumes under planning law, <Begriff id="abstandsflaeche">setback distances</Begriff> and constraints, in several options. The <Begriff id="net-to-gross">net-to-gross ratio</Begriff> turns floor area into saleable area, the <Begriff id="unit-mix">unit mix</Begriff> turns that into a unit count, and the unit count drives parking. In detail: <Artikel k="volumenstudie-machbarkeitsstudie">Massing Study vs. Feasibility Study</Artikel>.
-
-### Steps 9 and 10: residual value and bid
-
-The residual land value works backwards from revenue to the land price a scheme can carry. The bid sits at or below it, possibly with conditions; the standard land value is the cross-check.
-
-## Which data is openly available
-
-It differs from state to state. Two documented examples:
-
-- **North Rhine-Westphalia:** Geobasis NRW has provided standardised products as open data since early 2017 under the "Datenlizenz Deutschland – Zero – Version 2.0" licence. The download area opengeodata.nrw.de includes the NRW cadastre and 3D building models at LoD1 and LoD2.
-- **Berlin:** Berlin's geodata catalogue lists the map service "ALKIS Berlin" with the cadastral map, updated monthly, under the same licence and without access restrictions.
-
-The **Baulastenverzeichnis** is not open. Under section 83(5) MBO, anyone "who demonstrates a legitimate interest" (our translation) may inspect it; state codes adopt this, for example section 85(5) of the NRW building code and section 90(5) of the Thuringian code. In practice, a power of attorney from the owner helps a prospective buyer. Bavaria is the only state without a Baulast; there, neighbour consents or easements do what the Baulast does elsewhere.
-
-The land register is not open either: under section 12(1) of the Land Register Code (GBO), inspection is permitted to anyone who demonstrates a legitimate interest.
-
-<Grafik bild="/img/blog/ankauf-ebenen-en.svg" breite={1200} hoehe={760} alt="Site analysis for developers in layers: cadastral parcel, LoD2 context buildings, planning law and constraints stacked" unterschrift="Four data layers of a site – not all of them are openly available." />
-
-## Worked example: standard land value vs. affordable land price
-
-The series' example site: 2,000 m², general residential area (WA), GRZ 0.4, GFZ 1.2, four full storeys. Option A with two slab blocks of 25 × 12 m gives 2,400 m² of floor area; at a net-to-gross ratio of 0.75 that is about 1,800 m² of saleable area and roughly 25 apartments. <Artikel k="residualwert">Residual Land Value</Artikel> calculates an **affordable land price of about €1,145,000**, or **€573/m²**. We keep its assumptions unchanged (sales price €7,000/m² of saleable area, construction €2,500/m² GFA, 15 % profit, 10 % acquisition costs).
-
-**Assumption for the example, not a market value:** the zone's standard land value is €650/m² for a reference plot in a general residential area with comparable density.
-
-<Kasten titel="Bid decision, step by step">
-
-- Standard land value × area: €650/m² × 2,000 m² = **€1,300,000**
-- Affordable land price (from the residual): **≈ €1,145,000** (€573/m²)
-- Gap: 1,300,000 − 1,145,000 = **≈ €155,000**, about €77/m²
-- Residual needed for a €1,300,000 price: 1,300,000 × 1.10 = €1,430,000, i.e. €170,000 more than the base case (€1,260,000)
-- Each extra euro of sales price per m² yields after sales costs and profit (18 %): 1,800 m² × 0.82 = €1,476 of residual
-- Required sales price: 7,000 + 170,000 ÷ 1,476 ≈ **€7,115/m²** (+1.6 %)
-- Or required efficiency: each 0.01 of net-to-gross gives 24 m² × €7,000 × 0.82 = €137,760, so 0.75 + 170,000 ÷ 13,776,000 ≈ **0.762**
+- You are not looking for market value but for the ceiling up to which your scheme works.
+- Cadastral maps and land values are often open; the register of encumbrances and the land register need a legitimate interest.
+- Every bid rests on a unit count: in the example, the same block yields 16, 20 or 24 apartments.
 
 </Kasten>
 
-What does that mean for the bid?
+## Site acquisition analysis: a bid, not a market value
 
-| Option | Bid | Condition |
-|---|---:|---|
-| Bid on own numbers | up to ≈ €1,145,000 | Seller accepts a price below the standard land value |
-| Prove efficiency | up to ≈ €1,300,000 | Unit layout shows at least 0.762 instead of the assumed 0.75 |
-| Raise revenue assumption | up to ≈ €1,300,000 | Market analysis supports about €7,115/m² |
-| More floor area | open | Only with changed planning law or an exemption; conditional bid |
-| Walk away | – | None of the assumptions holds up |
+A valuer looks for market value, which section 194 of the German Federal Building Code (BauGB) describes as the price achievable in ordinary business dealings. A developer looks for the ceiling up to which *their* concept works. That affordable land price is a residual: revenue minus costs minus profit. Revenue follows floor area, floor area follows the massing, and the massing follows planning law and constraints. An early error reaches the bid with leverage, see <Artikel k="residualwert">Residual Land Value</Artikel>.
 
-Two caveats. The standard land value refers to a reference plot; if your site differs in density, adjust it. And in built-up areas it applies to undeveloped land, so demolition comes off your numbers on top (in the example, a lump sum in cost group 200).
+## The ten steps of site analysis for developers
 
-0.75 versus 0.762 cannot be settled with a rule of thumb, but it can with an actual unit layout.
+| Step | Question | Typical source |
+|---|---|---|
+| 1. Address, parcel | Which site exactly? | Cadastral map |
+| 2. Cadastre | How large, what is built? | ALKIS extract (official cadastre) |
+| 3. Planning law | What may be built? | Zoning plan or surroundings (§ 34 BauGB) |
+| 4. Standard land value | What does land cost here on average? | Valuation board |
+| 5. Terrain, 3D context | How does the site sit, what is next door? | Elevation model, LoD2 |
+| 6. Constraints | What restricts the site? | Encumbrances, heritage, contamination, noise, flooding |
+| 7. Massing options | How much floor area fits? | Massing study |
+| 8. Unit count | How many apartments? | Unit layout |
+| 9. Residual value | What can the scheme carry? | Own appraisal |
+| 10. Bid | What do we offer? | Cross-check with step 4 |
 
-<Grafik bild="/img/blog/ankauf-gebot-en.svg" breite={1200} hoehe={460} alt="Site acquisition analysis example: standard land value €1.30m against affordable land price €1.145m at 0.75 efficiency and €1.52m at 0.78" unterschrift="Where the bid lands: residual value against standard land value (assumptions)." />
+<Grafik bild="/img/blog/ankauf-ablauf-en.svg" breite={1200} hoehe={510} alt="Site acquisition analysis as a process: ten steps from address and parcel through planning law and land value to residual value and bid" unterschrift="Ten steps from address to bid, with feedback loops." />
 
-## Land acquisition due diligence checklist
+## Planning law and standard land value
 
-**Site and ownership**
-- Parcels, official area, boundaries, shape
-- Land register extract: owner, easements, pre-emption rights
-- Baulast information (with the owner's power of attorney)
+Within a qualified <Begriff id="bebauungsplan">zoning plan (Bebauungsplan)</Begriff>, anything that does not contradict its provisions is permitted (section 30(1) BauGB). You read off use, <Begriff id="grz">site coverage (GRZ)</Begriff>, <Begriff id="gfz">floor area ratio (GFZ)</Begriff>, storeys and building limits. In a built-up area without a plan, section 34 BauGB applies: the project must fit into its surroundings, density is a range rather than a number, and your bid rests on a judgement. Where you go well beyond the existing buildings, consider a preliminary building decision (Bauvorbescheid) before purchase or a contract conditional on one. Background: <Artikel k="german-building-code">German Building Regulations Explained</Artikel>.
 
-**Planning law**
-- Zoning plan with explanatory statement, amendments and bylaws (e.g. parking or conservation bylaws)
-- No plan: analysis of the surroundings under section 34, possibly a preliminary enquiry
-- Access and services: road, water, sewage
+Standard land values (Bodenrichtwerte) are, under section 196(1) BauGB, average location values for a reference plot with stated characteristics, determined in built-up areas as if the land were undeveloped. They are a cross-check, not a bid: if your site differs in density, adjust the value, and demolition comes off your numbers on top.
 
-**Value and market**
-- Standard land value with the reference plot's characteristics
-- Revenue assumptions from market analysis
+## Which data is open and which is not
 
-**Physical conditions**
-- Terrain, levels, neighbouring buildings
-- Ground conditions, contamination, unexploded ordnance
-- Noise, flooding, heritage
+| Data | Access |
+|---|---|
+| Cadastre, LoD2 models (North Rhine-Westphalia) | Open data since early 2017 under "Datenlizenz Deutschland – Zero – Version 2.0", opengeodata.nrw.de |
+| Cadastral map, Berlin | Map service "ALKIS Berlin", updated monthly, same licence |
+| Standard land value | Must be published; anyone may request information (section 196(3) BauGB) |
+| Baulastenverzeichnis (register of public-law encumbrances) | Legitimate interest required (section 83(5) of the model building code); buyers usually bring the owner's power of attorney; Bavaria has no Baulast |
+| Land register (Grundbuch) | Legitimate interest required (section 12(1) GBO) |
+| Heritage, contamination, flooding | Information from the competent authority |
 
-**Scheme**
-- At least two massing options with GRZ, GFZ, <Begriff id="bgf">GFA</Begriff> and setbacks
-- Saleable area, unit count, parking
-- Residual value with scenarios, cross-checked against the standard land value
+A Baulast, for example a setback or parking obligation in favour of a neighbour, binds the buyer too.
 
-## How long does site due diligence take?
+<Grafik bild="/img/blog/ankauf-ebenen-en.svg" breite={1200} hoehe={760} alt="Site analysis for developers in layers: cadastral parcel, LoD2 context buildings, planning law and constraints stacked" unterschrift="Four data layers of a site, not all of them openly available." />
 
-It depends less on the maths than on information requests. The steps with open data – cadastral map, land value, terrain and 3D context – can be done at your desk, without an application in states with open data. The steps that need an authority or the owner take longer: Baulast information, land register, contamination enquiry, preliminary decision. A first massing study with a residual value is enough for an indicative bid; a binding bid should rest on the official information. What a commissioned study costs is covered in <Artikel k="machbarkeitsstudie-kosten">Feasibility Study Cost</Artikel>.
+## Worked example: the unit count behind the bid
+
+Step 8 matters more than it looks. A slab block of 34 × 12 m on four storeys has 1,632 m² of gross floor area. The rule of thumb, 1,632 m² × 0.75 ÷ 70 m², gives about 17.5 apartments. The PLOTRA engine splits the same block into two 17 m sections, each with one stair core:
+
+| Layout | Units per floor | Units in total | Net internal area in total | Net-to-gross |
+|---|---:|---:|---:|---:|
+| Rule of thumb | – | ≈ 17.5 | 1,224 m² | 0.75 |
+| Two cores, two flats each | 4 | 16 | 1,191 m² | 0.73 |
+| One core with two, one with three | 5 | 20 | 1,175 m² | 0.72 |
+| Two cores, three flats each | 6 | 24 | 1,159 m² | 0.71 |
+
+<Grafik bild="/img/blog/plan-zweispaenner-dreispaenner-en.svg" breite={1200} hoehe={602} alt="Site acquisition analysis example: 34 × 12 m block from the PLOTRA engine with two stair cores and five apartments per floor" unterschrift="Two cores, five flats per floor: 20 apartments instead of about 17.5." />
+
+Net internal area varies by less than 3 % between layouts, the unit count by up to 50 %. Each extra apartment means one more parking space, bathroom and front door. And the rule of thumb, at 1,224 m², is above all three layouts. Whether your efficiency assumption holds cannot be settled with a rule of thumb, but it can with an actual unit layout. More in <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>.
 
 ## What PLOTRA does and does not do
 
-We are building PLOTRA, a browser-based tool for early-stage massing studies that starts with German regulations. In a site acquisition analysis it covers steps 1, 5, 7 and 8: you pick the site by address or parcel number and see the map, terrain and surroundings. Neighbouring buildings appear as 3D context but do not count towards the metrics. You draw building volumes or generate options to a target GFZ; GFZ, GRZ, GFA, unit mix and parking update with every volume, and setback distances are shown wall by wall under the basic rule of the model building code. You export the metrics as XLSX or CSV for your residual appraisal and drawings as PDF, DXF or Rhino 3DM.
+We are building PLOTRA, a browser-based tool for early-stage residential massing studies. In a site acquisition analysis it covers steps 1, 5, 7 and 8: pick the site by address or parcel, see terrain and surroundings, place building volumes or generate them to a target GFZ. <Begriff id="bgf">GFA</Begriff>, net floor area, GFZ, GRZ, units and parking update with every volume, and <Begriff id="abstandsflaeche">setback distances</Begriff> follow the basic rule of the model building code. From the Pro plan, PLOTRA splits volumes into apartments. You export the metrics as XLSX or CSV for your residual appraisal.
 
-What PLOTRA does not cover: standard land values, Baulasten, land register, contamination, heritage, noise or flood data. Zoning plans are shown only for Berlin and Hamburg as a map layer, without automatic checking against their provisions. The residual value itself stays in your own appraisal.
+It does not provide standard land values, Baulasten, land register, contamination, heritage, noise or flood data, nor the residual value itself. Zoning plans appear only for Berlin and Hamburg as a map layer, without automatic checking against their provisions.
 
 ## Further reading
 
 - <Artikel k="residualwert">Residual Land Value</Artikel>
-- <Artikel k="volumenstudie-machbarkeitsstudie">Massing Study vs. Feasibility Study</Artikel>
+- <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>
 - <Artikel k="german-building-code">German Building Regulations Explained</Artikel>
 - [§ 34 BauGB: feasibility without a zoning plan](/de/blog/paragraf-34-baugb-machbarkeit/) (in German)

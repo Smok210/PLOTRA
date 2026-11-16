@@ -1,13 +1,13 @@
 ---
 title: "Residual Land Value: Why Unit-Level Feasibility Leads to Better Land Bids"
-description: "Residual land value explained: the full appraisal structure, a worked example and why a few points of net-to-gross efficiency move your land bid so much."
+description: "Residual land value explained: the appraisal structure, a worked example with two layouts of one block and why net-to-gross efficiency moves your land bid."
 translationKey: residualwert
 primaryKeyword: residual land value
-secondaryKeywords: [residual land value calculation, residual valuation method, development appraisal, land bid feasibility, how to calculate land value for development, residual land value formula, residual land value sensitivity, residual method Germany, developer land bid]
+secondaryKeywords: [residual land value calculation, residual valuation method, development appraisal, land bid feasibility, residual land value formula, residual land value sensitivity, residual method Germany, developer land bid]
 cluster: machbarkeit
 funnel: MOFU
 publishedAt: 2026-11-16
-updatedAt: 2026-11-16
+updatedAt: 2026-11-17
 author: plotra
 pillar: false
 draft: false
@@ -17,27 +17,29 @@ imageAlt: "Residual land value: revenue minus cost blocks leaves the land value 
 relatedPosts: [volumenstudie-machbarkeitsstudie, floor-plan-efficiency, unit-mix-optimization]
 cta:
   titel: "Get unit counts and areas for your site"
-  text: "Generate massing, split it into apartments and export GFA, FAR and unit mix as XLSX or CSV into your own residual land value model."
+  text: "Split massing into apartments and export GFA, FAR and unit mix as XLSX or CSV into your own residual land value model."
   knopf: "Try for free"
   ziel: app
 faq:
   - frage: "How do you calculate residual land value?"
-    antwort: "Start with the gross development value – the expected sales revenue of the finished scheme. Deduct construction costs, professional fees, finance, sales costs and the developer's profit. What remains has to cover the land price plus acquisition costs; divide it by one plus the acquisition cost rate to get the land price you can bid."
+    antwort: "Deduct construction costs, fees, finance, sales costs and developer's profit from the gross development value. Divide what remains by one plus the acquisition cost rate to get the land price you can bid."
   - frage: "Why is residual land value so sensitive?"
-    antwort: "Because it is the difference between two large numbers. Revenue and costs run into millions, the residual is much smaller. A change of a few percent in revenue or cost changes the residual by many times that percentage."
+    antwort: "Because it is the difference between two large numbers. A change of a few percent in revenue or cost changes the residual by many times that percentage."
   - frage: "Is the residual method recognised in German valuation law?"
-    antwort: "The term does not appear in Germany's valuation ordinance, the ImmoWertV of 14 July 2021. Section 40(3) does allow land value to be derived deductively or in another suitable way when there are not enough comparable sales or no suitable standard land value. The comparison method takes priority."
-  - frage: "What is a Bodenrichtwert?"
-    antwort: "A standard land value published in Germany under section 196 of the Federal Building Code (BauGB): an average location value per square metre, derived from recorded sales for zones with largely similar type and intensity of use. It is a useful cross-check for a residual land value."
+    antwort: "The term does not appear in Germany's valuation ordinance, the ImmoWertV of 14 July 2021. Section 40(3) allows land value to be derived deductively when comparable sales or a suitable standard land value are missing; the comparison method takes priority."
 ---
 
-**Residual land value** is what a development can afford to pay for its site. You start from the scheme's expected revenue, deduct construction costs, fees, finance and the developer's profit, and what is left is the maximum land bid that still meets your return target. Because that residual is small compared with revenue and cost, the quality of your area assumptions has an outsized effect on the bid.
+**Residual land value** is what a development can afford to pay for its site: expected revenue minus costs and the developer's profit. Because that residual is small, your area assumption has an outsized effect on the bid.
 
-That is the point of this article. Revenue follows saleable area; construction cost follows gross floor area. If the ratio between the two is a rule of thumb, your appraisal guesses at its most sensitive point. In the worked example below, a net-to-gross efficiency of 0.72 instead of 0.78 shifts the affordable land price by about €750,000. PLOTRA starts with German regulations, so the example uses German cost groups and valuation law, but the logic applies anywhere.
+<Kasten titel="In short">
+
+- Revenue follows saleable area, building cost follows gross floor area. The ratio between them sits in the middle of the appraisal.
+- In the example, two hundredths of net-to-gross cut the affordable land price by about 31%.
+- A rule-of-thumb 0.75 overstates both real layouts of the example.
+
+</Kasten>
 
 ## The residual land value formula
-
-In its simplest form:
 
 <Kasten titel="Residual land value formula">
 
@@ -47,146 +49,59 @@ Land bid = residual ÷ (1 + acquisition costs and land finance rate)
 
 </Kasten>
 
-The residual must carry more than the purchase price. Transfer tax (in Germany *Grunderwerbsteuer*, set by each state), notary and land registry fees, possibly an agent's fee, and the interest on the land until sale all come out of it. That is why the residual is divided by a factor rather than read directly as the bid.
+The residual also carries transfer tax, notary fees and land interest, hence the factor. This **development appraisal** asks what a site is worth *to this scheme*, not in the market.
 
-This kind of **development appraisal** answers a different question from a valuation. It does not ask what a site is "worth" in the market; it asks what the site is worth *to this scheme*. Two bidders with different concepts will arrive at different bids for the same plot.
+| Line item | Driver |
+|---|---|
+| Residential revenue | saleable area × price per m² |
+| Building cost (cost groups 300 + 400 of DIN 276, the German cost standard) | <Begriff id="bgf">GFA</Begriff> × cost rate |
+| Site preparation, external works, underground parking | lump sums, spaces |
+| Fees, finance | % of cost |
+| Sales, developer's profit | % of revenue |
+| Acquisition costs | % of land price |
 
-## The residual valuation method in German law
+<Grafik bild="/img/blog/residualwert-wasserfall-en.svg" breite={1200} hoehe={540} alt="Residual land value waterfall: from €8.34m revenue through construction costs, sales, risk and profit to a residual land value of €0.54m" unterschrift="From revenue to land price: two-unit cores on 34 × 12 m (assumptions)." />
 
-German statutory valuation follows the ImmoWertV, the valuation ordinance of 14 July 2021 (in force since 1 January 2022). The term "residual method" does not appear in it. What the text does say:
+## The residual method in German valuation law
 
-- **Section 6(1)** names three valuation methods as the general rule: the comparison, income and cost approaches.
-- **Section 40(1)** requires land value to be determined primarily by comparison. Under section 40(2), an adjusted standard land value may be used instead.
-- **Section 40(3):** where there are not enough comparable sales or no suitable standard land value, land value "can be determined deductively or in another suitable way" (our translation). If the result does not reflect general market conditions, it must be adjusted by customary market premiums or discounts.
-- **Section 42** describes such a deductive route for land awaiting development: start from the value of serviced building land and deduct the cost of making it buildable, allowing for waiting time and delivery risk.
+The term does not appear in the ImmoWertV, Germany's valuation ordinance of 14 July 2021. Under section 40(1), land value is determined primarily by comparison; where comparables or a suitable standard land value are missing, it "can be determined deductively or in another suitable way" (section 40(3), our translation). A residual based on your own return target is not market value under section 194 of the Federal Building Code (BauGB). Cross-check it against the *Bodenrichtwert*, the standard land value per m² under section 196 BauGB, at a comparable <Begriff id="gfz">floor area ratio (FAR)</Begriff>.
 
-The residual method is that kind of backward calculation. In a formal valuation it is therefore secondary, used when comparables or a suitable standard land value are missing. In development it is the standard tool, because it is not looking for market value but for a ceiling on the bid. Section 194 of the Federal Building Code (BauGB) defines market value as the price achievable in ordinary business dealings without regard to unusual or personal circumstances. A residual value based on your own return target therefore answers a different question: what the site is worth to you, not what it would fetch in ordinary dealings. If your target return differs from what the market expects, the residual value differs from market value accordingly.
+## Worked example: one block, two layouts
 
-### Standard land values as a cross-check
+A slab block of 34 × 12 m with four storeys, 1,632 m² GFA. PLOTRA's layout engine splits it into two sections with one stair core each. Two flats per core give 16 apartments and a <Begriff id="net-to-gross">net-to-gross ratio</Begriff> of 0.73; three flats per core give 24 apartments and 0.71.
 
-Under section 196 BauGB, **standard land values** (*Bodenrichtwerte*) are determined and published as average location values for land, derived from recorded sale prices for zones with largely similar type and intensity of use. Anyone can request them (section 196(3)). The value refers to one square metre of a notional reference plot (section 13 ImmoWertV).
+<Grafik bild="/img/blog/plan-zwei-zweispaenner-en.svg" breite={1200} hoehe={602} alt="Residual land value, area side: slab block 34 × 12 m with two cores and four 2-bedroom apartments per floor, net-to-gross 0.73" unterschrift="Two flats per core: 297.8 m² of apartment area per floor." />
 
-For a bid, this is the main plausibility test. If your residual is far above the standard land value, either your revenue is optimistic or your scheme uses the site much harder than the reference plot, for example with a higher <Begriff id="gfz">floor area ratio (FAR)</Begriff>. If it is far below, bidders with other assumptions will outbid you. Compare like with like: check the intensity of use stated for the reference plot.
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-en.svg" breite={1200} hoehe={602} alt="Residual land value, area side: slab block 34 × 12 m with two cores and six apartments per floor, net-to-gross 0.71" unterschrift="Three flats per core: 289.7 m² of apartment area per floor." />
 
-## The appraisal structure, line by line
+**All euro figures are assumptions, not market values:** sales price €7,000/m² of apartment area, building cost €2,500/m² GFA, 16 underground parking spaces at €36,000 each, site preparation and external works as lump sums of €100,000 and €200,000, fees 20% and finance 5% of cost, sales 3% and profit 15% of revenue, acquisition costs 10%. Apartment area is the net internal area (NIA) from the engine, not living space under the German WoFlV ordinance.
 
-Costs can be grouped by the cost groups of DIN 276, the German cost planning standard (edition 2018-12). Its first level splits total cost into eight groups from 100 to 800. Group 100 (land) is the unknown the residual method solves for.
-
-| Line item | Driver | Typical source |
-|---|---|---|
-| Residential revenue | saleable area × price per m² | market research, agents, expert committee data |
-| Parking, commercial revenue | spaces or lettable area | market research |
-| CG 200 Site preparation | site area | demolition, utilities, ground conditions |
-| CG 300 + 400 Building | <Begriff id="bgf">GFA</Begriff> × cost rate | cost plan, benchmark projects |
-| Underground parking | spaces × cost per space | parking ratio, cost plan |
-| CG 500 External works | open space | cost plan |
-| CG 600 Fittings and artworks | lump sum | often minor in housing |
-| CG 700 Professional fees and other costs | % of CG 200–600 | fees, surveys, permits |
-| CG 800 Finance | rate × period × capital employed | cash flow |
-| Sales and marketing | % of revenue | agency fees, marketing |
-| Developer's profit and risk | % of revenue or cost | return target |
-| Acquisition costs | % of land price | transfer tax (by state), notary, registry |
-
-The second column is what matters: revenue follows saleable area, building cost follows GFA. The ratio between them – the <Begriff id="net-to-gross">net-to-gross ratio</Begriff> – sits right in the middle of the appraisal.
-
-<Grafik bild="/img/blog/residualwert-wasserfall-en.svg" breite={1200} hoehe={540} alt="Residual land value as a waterfall chart: from gross development value through construction cost, fees, finance, sales and profit to the affordable land price" unterschrift="From revenue to residual land value in the base case (assumptions, not market values)." />
-
-## Residual land value calculation: a worked example
-
-The site from this series: 2,000 m², general residential zone, site coverage 0.4, FAR 1.2, maximum four full storeys. How the massing for it is derived is shown in <Artikel k="volumenstudie-machbarkeitsstudie">Massing Study vs. Feasibility Study</Artikel>. We use option A: two slab blocks, four storeys, 2,400 m² of floor area counting towards FAR, flat roof, no further storeys. Above-ground GFA therefore equals that floor area.
-
-**All euro figures are assumptions for this example, not market values.** They are rounded so you can rerun the calculation with your own numbers.
-
-| Assumption | Value |
-|---|---:|
-| Above-ground GFA | 2,400 m² |
-| Net-to-gross (saleable area ÷ GFA) | 0.75 |
-| Sales price, residential (incl. parking) | €7,000/m² saleable |
-| Building cost CG 300 + 400 | €2,500/m² GFA |
-| Underground parking, 25 spaces | €36,000 per space |
-| CG 200 / CG 500 (lump sums) | €100,000 / €200,000 |
-| CG 700 fees and other costs | 20% of CG 200–600 |
-| CG 800 finance | 5% of CG 200–700 |
-| Sales and marketing | 3% of revenue |
-| Developer's profit and risk | 15% of revenue |
-| Acquisition costs and land finance | 10% of land price |
-
-<Kasten titel="Base case calculation">
-
-- Saleable area: 2,400 m² × 0.75 = **1,800 m²**
-- Revenue: 1,800 m² × €7,000 = **€12,600,000**
-- CG 300 + 400: 2,400 m² × €2,500 = €6,000,000
-- CG 200–600 total: 100,000 + 6,000,000 + 900,000 (parking) + 200,000 = **€7,200,000**
-- CG 700: 20% × €7,200,000 = €1,440,000
-- CG 800: 5% × €8,640,000 = €432,000
-- Sales: 3% × €12,600,000 = €378,000
-- Profit: 15% × €12,600,000 = €1,890,000
-- Residual: 12,600,000 − 8,640,000 − 432,000 − 378,000 − 1,890,000 = **€1,260,000**
-- Land bid: €1,260,000 ÷ 1.10 ≈ **€1,145,000**, about **€573/m²** of site
-
-</Kasten>
-
-## The key point: efficiency and unit mix
-
-Now change one assumption only: net-to-gross. GFA, building cost and site stay the same. A layout at 0.72 can result from many small apartments, with more walls, bathrooms and corridors per square metre, or from inefficient circulation. A layout at 0.78 uses the same envelope better.
-
-| | Efficiency 0.72 | Base 0.75 | Efficiency 0.78 |
+| | Rule of thumb 0.75 | two flats per core, 0.73 | three flats per core, 0.71 |
 |---|---:|---:|---:|
-| Saleable area | 1,728 m² | 1,800 m² | 1,872 m² |
-| Revenue | €12,096,000 | €12,600,000 | €13,104,000 |
-| Costs CG 200–800 | €9,072,000 | €9,072,000 | €9,072,000 |
-| Sales and profit | €2,177,280 | €2,268,000 | €2,358,720 |
-| Residual | €846,720 | €1,260,000 | €1,673,280 |
-| **Land bid** | **≈ €770,000** | **≈ €1,145,000** | **≈ €1,521,000** |
-| per m² of site | ≈ €385 | ≈ €573 | ≈ €761 |
+| Apartment area | 1,224.0 m² | 1,191.2 m² | 1,158.8 m² |
+| Revenue | €8,568,000 | €8,338,400 | €8,111,600 |
+| Costs incl. fees and finance | €6,244,560 | €6,244,560 | €6,244,560 |
+| Sales and profit (18%) | €1,542,240 | €1,500,912 | €1,460,088 |
+| Residual | €781,200 | €592,928 | €406,952 |
+| **Land bid** | **≈ €710,000** | **≈ €539,000** | **≈ €370,000** |
 
-Six hundredths of efficiency – 144 m² of saleable area – move the affordable land price by about **€751,000**. At 0.78 the bidder can offer almost twice as much as at 0.72, with identical site, massing and build cost.
+Costs: €4,956,000 construction, €991,200 fees, €297,360 finance. The two layouts differ by 32.4 m² of apartment area, about 2.7%. That cuts the affordable land price by about €169,000, or 31%. The rule of thumb would have overstated the bid by €171,000 to €340,000.
 
-The <Begriff id="unit-mix">unit mix</Begriff> cuts both ways. Small units can achieve higher prices per square metre but cost efficiency. Whether a larger share of studios and one-bedroom units pays off can only be answered if you know the real saleable area for each mix rather than assuming an average. How to vary the mix systematically is covered in <Artikel k="unit-mix-optimization">Unit Mix Optimization</Artikel>; the levers of efficiency in <Artikel k="floor-plan-efficiency">Floor Plan Efficiency</Artikel>.
+The second layout has eight more apartments. If each needs its own underground space (assumption: one space per unit), 24 instead of 16 spaces cost another €362,880 including fees and finance, leaving a land bid of about €40,000. Whether higher prices for small units close the gap: see <Artikel k="unit-mix-optimization">Unit Mix Optimization</Artikel>.
 
-<Grafik bild="/img/blog/effizienz-grundstueckspreis-en.svg" breite={1200} hoehe={500} alt="Residual land value and net-to-gross efficiency: affordable land price at 0.72, 0.75 and 0.78 compared" unterschrift="Six points of floor plan efficiency almost double the land price the scheme can carry (assumptions)." />
+<Grafik bild="/img/blog/effizienz-grundstueckspreis-en.svg" breite={1200} hoehe={500} alt="Residual land value by division: rule of thumb €0.71m, two-unit cores €0.54m, three-unit cores €0.37m, with eight extra parking spaces €0.04m" unterschrift="Same floor area, four division assumptions: the land price almost halves." />
 
 ## Why residual land value is so sensitive
 
-Residual land value is the difference between two large numbers, so small changes in revenue or cost have a large effect. Using the example's assumptions:
-
-| Change to one assumption | Land bid | Change |
-|---|---:|---:|
-| Base case | ≈ €1,145,000 | – |
-| Sales price + 5% (€7,350/m²) | ≈ €1,615,000 | + 41% |
-| Sales price − 5% (€6,650/m²) | ≈ €676,000 | − 41% |
-| Building cost + 5% (€2,625/m² GFA) | ≈ €802,000 | − 30% |
-| Building cost − 5% (€2,375/m² GFA) | ≈ €1,489,000 | + 30% |
-| Efficiency − 0.01 (0.74) | ≈ €1,020,000 | − 11% |
-| Efficiency + 0.03 (0.78) | ≈ €1,521,000 | + 33% |
-
-<Kasten titel="Where the leverage comes from">
-
-In the base case, revenue is about ten times the residual (€12.6m against €1.26m). If revenue rises by 5%, or €630,000, then after sales costs and profit (18% together) €516,600 more is left. That is 41% of the original residual. The leverage is roughly the ratio of revenue to residual, reduced by the revenue-linked deductions.
-
-</Kasten>
-
-Efficiency works like a revenue lever without market risk: one point of net-to-gross equals about 1.3% more revenue in the example. Unlike the sales price, it is in the hands of the design team. If you know before bidding which apartments of which size fit into the massing, you can take that risk out of the appraisal instead of paying for it with a safety margin.
-
-## Limits of the residual valuation method
-
-- **Sensitivity:** the leverage that rewards good assumptions makes bad ones expensive. Always run scenarios, not a single figure.
-- **Time:** the simple form is static. Finance that reflects construction period, sales period and cash flow needs a cash flow model.
-- **Planning risk:** the residual assumes the scheme is permissible. On German sites without a zoning plan this is a judgement call; see the [German article on § 34 BauGB](/de/blog/paragraf-34-baugb-machbarkeit/) (in German).
-- **Unknown costs:** ground conditions, contamination, demolition and utilities sit in CG 200 and can often only be estimated roughly before purchase.
-- **Not market value:** a residual with your own return target is an investment calculation. Formal valuations follow the order of methods and market adjustment of section 40 ImmoWertV.
-
-The wider acquisition process is covered in <Artikel k="grundstuecksbewertung-projektentwicklung">Site Appraisal for Property Development</Artikel>; what a feasibility study with a financial section costs in <Artikel k="machbarkeitsstudie-kosten">Feasibility Study Cost</Artikel>.
+In the 0.73 case, revenue is about 14 times the residual. Every euro of revenue you lose costs the residual 82 cents after the 18% of revenue-linked deductions. Run scenarios, and use the area of an actual layout rather than a flat factor.
 
 ## What PLOTRA does and does not do
 
-We are building PLOTRA, a browser tool for early-stage site studies, starting with German regulations. It supplies the area side of a residual land value calculation: select the site by address or parcel, draw massing or generate it to a target FAR, and FAR, site coverage, GFA, unit mix and parking update with every building. From the Pro plan, PLOTRA splits the massing into apartments and generates floor plans with stair cores, so the unit mix comes from an actual layout rather than an average. More on the method: <Artikel k="parametric-floor-plan-generator">Parametric Floor Plan Generator</Artikel>.
-
-What PLOTRA does not do: calculate revenue, construction cost or residual land value. You export the metrics as XLSX or CSV into your own appraisal. Saleable area under the German living space ordinance (WoFlV) is not calculated yet; it is in development. Until then, you set the net-to-gross ratio in your appraisal yourself, but you can check it against a concrete unit layout.
+We are building PLOTRA, a browser tool for early-stage residential site studies. It supplies the area side: GFA, net floor area, FAR, unit count and parking. From the Pro plan, PLOTRA splits massing into apartments. It does not calculate revenue, construction cost or residual land value; you export the metrics as XLSX or CSV into your own appraisal.
 
 ## Further reading
 
-- <Artikel k="volumenstudie-machbarkeitsstudie">Massing Study vs. Feasibility Study</Artikel>
+- <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>
 - <Artikel k="floor-plan-efficiency">Floor Plan Efficiency</Artikel>
 - <Artikel k="unit-mix-optimization">Unit Mix Optimization</Artikel>
-- <Artikel k="machbarkeitsstudie-kosten">Feasibility Study Cost</Artikel>
+- <Artikel k="grundstuecksbewertung-projektentwicklung">Site Appraisal for Property Development</Artikel>
