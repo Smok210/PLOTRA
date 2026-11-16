@@ -493,7 +493,10 @@ export function solveSkeleton(
         // the shaft of its own (planShaftsAtWet); the units are then derived around it like every wet-led plan
         if (!failed && (!info || info.depth < WET_ROUNDS) && derived.some((d) => d.result.derivations.some(isProvisional))) {
           const own = timer.time('S14.assemble', () => assembleFloor(sk, part, sp, plate, derived, P, budget)).find(hasOwnShaft);
-          if (own) follow(sp, own.placed, info ? info.depth + 1 : 1);
+          // Zweig dielen (16.11.2026, Leipziger 1 B3): only the Tageslichtbad gets the shaft of its own – the other units keep
+          // their shafts (a neighbour's bath moved by the same plan into the corner between Diele and Zimmer made every floor
+          // of the plan unusable, movedShaftsUsed, and the provisional unit never reached a final floor)
+          if (own) follow(sp, own.placed, info ? info.depth + 1 : 1, new Set(own.placed.filter((p) => !isProvisional(p.derivation)).map((p) => p.slotId)));
         }
         // Wandfluchten (Nutzer 03.11.2026 „Fluchten vor Mix“, the shaft follows): a unit that still ends beside a
         // neighbour line because its own bath shaft (kind 'unit', serving only it) pins the wet rooms is derived again

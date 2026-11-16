@@ -7,6 +7,8 @@
  *
  * Gemessene Grenze (Mindestflächen Schlafen 14, Zimmer 10, Wohnküche 20,86 m² netto in einer Fassadenzeile von ≈ 4,55–4,8 m
  * Tiefe): eine Ableitung mit derivationQuality.ok gibt es ab Feldbreite 11,25 m (Tiefe 6,55 m) bzw. 11,75 m (Tiefe 6,3 m).
+ * Diele + Flur (16.11.2026, Achsmaß/netto): D bei Tiefe 6,55 m und 11,875–12,25 m Breite 11,5–12,2 / 10,1–10,7 m²; E ab
+ * 12,375 m Breite 11,8–12,6 / 10,2–11,0 m² (E nur bis 6,6 m Tiefe, FLACH_E_REQ).
  */
 import { describe, expect, it } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -33,7 +35,7 @@ const PATTERNS: UnitPattern[] = [Z3_3ZI_FLACH_A, Z3_3ZI_FLACH_B, Z3_3ZI_FLACH_D,
 
 interface Case { fam: string; units: string[]; floors: number; L: number }
 const CASES: Case[] = [];
-for (const floors of [5, 6]) for (const L of [17, 17.625, 18.25, 18.875, 19.5, 20.125, 20.75, 21.375, 22]) CASES.push({ fam: 'AF3_a', units: ['2-bed', '2-bed', '2-bed'], floors, L });
+for (const floors of [5, 6]) for (const L of [17, 17.625, 18.25, 18.875, 19.5, 20.125, 20.75, 21.375, 21.5, 21.625, 21.75, 21.875, 22, 22.125, 22.25, 22.375, 22.5, 22.625, 22.75, 22.875, 23, 23.25, 23.5]) CASES.push({ fam: 'AF3_a', units: ['2-bed', '2-bed', '2-bed'], floors, L });
 for (const units of [['1-bed', '2-bed', '2-bed', '1-bed'], ['1-bed', '2-bed', '2-bed', 'Studio'], ['Studio', '2-bed', '2-bed', 'Studio']]) {
   for (const L of [22, 24.5]) CASES.push({ fam: 'AF4_a', units, floors: 5, L });
 }
@@ -110,6 +112,8 @@ describe.skipIf(process.env.BKG_PATTERN_LAB !== '1')('patternLabEinseitig', () =
             storeNetM2: q.netM2['a'] ?? 0,
             // Diele + Flur (Achsmaß, m²): Nutzer 15.11.2026 „keine 20-m²-Dielen“, Richtwert ≤ 12 m²
             circM2: round(best.rooms.filter((r) => r.tag === 'd' || r.tag === 'fl').flatMap((r) => r.rects).reduce((t, rc) => t + ((rc.x1 - rc.x0) * (rc.y1 - rc.y0)) / 1e6, 0)),
+            // netto (wie der Render) – der Richtwert 12 m² gilt für die Raumliste
+            circNetM2: round((q.netM2['d'] ?? 0) + (q.netM2['fl'] ?? 0)),
           } : null;
           return {
             pattern: p.id, applicable: run.applicable, derivations: run.derivations.length, okAny: iOk >= 0, reasons: run.reasons_de, checks,
@@ -119,7 +123,8 @@ describe.skipIf(process.env.BKG_PATTERN_LAB !== '1')('patternLabEinseitig', () =
         });
         const dr = deriveUnit(ctx, lib, cert, P, prep.budget, opts);
         const ownIds = new Set(PATTERNS.map((p) => p.id));
-        const viaEngine = dr.derivations.filter((d) => ownIds.has(d.patternId)).length;
+        // Küchenvarianten (-kg/-kn) zählen zum Stammmuster
+        const viaEngine = dr.derivations.filter((d) => ownIds.has(d.patternId.replace(/-k[gn]$/, ''))).length;
         records.push({ ...base, key, perPattern, engine: { total: dr.derivations.length, withOwnPattern: viaEngine, patternIds: [...new Set(dr.derivations.map((d) => d.patternId))] } });
       }
       }
@@ -130,7 +135,7 @@ describe.skipIf(process.env.BKG_PATTERN_LAB !== '1')('patternLabEinseitig', () =
     writeFileSync(fileURLToPath(new URL('einseitig.json', dir)), JSON.stringify(records, null, 1));
     for (const r of records as any[]) {
       if (!r.perPattern) { console.log(`${r.fam} L=${r.L} F=${r.floors}: ${r.skipped}`); continue; }
-      const s = r.perPattern.map((p: any) => `${p.pattern.slice(-1)}:${p.applicable ? p.derivations : '-'}${p.okAny ? '*' : ''}${p.checks ? `(${p.checks.circM2})` : ''}`).join(' ');
+      const s = r.perPattern.map((p: any) => `${p.pattern.slice(-1)}:${p.applicable ? p.derivations : '-'}${p.okAny ? '*' : ''}${p.checks ? `(${p.checks.circM2}/${p.checks.circNetM2})` : ''}`).join(' ');
       console.log(`${r.fam} L=${r.L} F=${r.floors} ${r.shaftPlan} ${r.kind} W=${r.width} D=${r.depth} entry=${r.entrySide}${JSON.stringify(r.entry)} | ${s} | engine own=${r.engine.withOwnPattern}/${r.engine.total}`);
     }
 

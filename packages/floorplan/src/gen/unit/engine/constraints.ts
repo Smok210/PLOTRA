@@ -1,4 +1,4 @@
-import { isGalleryRecess } from '@/core';
+import { isGalleryRecess, SHAFT_HOST } from '@/core';
 import type { ContactGroup, CutVar, DoorIntent, GuillotineTree, LinearConstraint, Mm, ParamKey, ProfileView, Rect, RoomType, RuleId, SlotContext } from '@/model';
 import { contactLen, frameOf, type FCtx, type FLabel } from './frame';
 import { unitParams, windowNeed, type UnitParams } from './params';
@@ -178,6 +178,33 @@ export function buildConstraintsT(
 
   // ---------- intents ----------
   const leavesOf = (tag: string): number[] => byTag.get(tag) ?? [];
+  // Schacht im Bad (Zweig dielen, 16.11.2026): a shaft inside the slot (not on its edge – the wet-led plan moves one into
+  // the bath, gen/floor planShaftsAtWet) that the wet room overlaps while it also stands in a room that cannot host it
+  // (Diele, Flur, living/bed room; core.SHAFT_HOST) is pulled completely into the wet room. Without the pull the search
+  // shifted the Mittelzone of Z2-3Zi-TIEF-a by a cut step around the moved shaft, the shaft stood half in the Diele
+  // (core.shaftSeated fails in gen/pipeline movedShaftsUsed), and in Leipziger 1 B3 the zone search with a 12,9-m²
+  // Diele won. Linearised at the current geometry like the other contact constraints.
+  const seatInteriorShaft = (wetLeaves: readonly number[], tag: string): void => {
+    for (const sh of f.shafts) {
+      if (sh.x0 <= f.box.x0 || sh.y0 <= f.box.y0 || sh.x1 >= f.box.x1 || sh.y1 >= f.box.y1) continue;
+      const over = (r: Rect): boolean => Math.min(r.x1, sh.x1) - Math.max(r.x0, sh.x0) > 0 && Math.min(r.y1, sh.y1) - Math.max(r.y0, sh.y0) > 0;
+      const host = wetLeaves.find((l) => over(rectOf(l)));
+      if (host === undefined) continue;
+      let foreign = false;
+      for (const [t, ls] of byTag) {
+        if (t === tag) continue;
+        const ty = typeOfTagT.get(t);
+        if (!ty || SHAFT_HOST({ type: ty, tag: t })) continue;
+        if (ls.some((l) => over(rectOf(l)))) foreign = true;
+      }
+      if (!foreign) continue;
+      const e = topo.edges[host] as EdgeExpr[];
+      push(diff(constE(sh.x0), e[0] as EdgeExpr), 0, 'shaft', 'C-H8', [tag]);
+      push(diff(constE(sh.y0), e[1] as EdgeExpr), 0, 'shaft', 'C-H8', [tag]);
+      push(diff(e[2] as EdgeExpr, constE(sh.x1)), 0, 'shaft', 'C-H8', [tag]);
+      push(diff(e[3] as EdgeExpr, constE(sh.y1)), 0, 'shaft', 'C-H8', [tag]);
+    }
+  };
   for (const it of intents) {
     if (it.kind === 'entrance') {
       const E = f.entry;
@@ -210,6 +237,10 @@ export function buildConstraintsT(
             const g = Math.max(0, sh.x0 - r.x1, r.x0 - sh.x1) + Math.max(0, sh.y0 - r.y1, r.y0 - sh.y1);
             if (!best || g < best.g) best = { l, s: sh, g };
           }
+        }
+        if (best && best.g === 0 && (type === 'BAD' || type === 'WC')) {
+          seatInteriorShaft(leavesOf(it.a), it.a);
+          continue;
         }
         if (!best || best.g === 0) continue;
         // Nutzer 03.11.2026 („Schächte vernachlässigen oder schwächer gewichten“): beyond the reach the room gets a shaft of

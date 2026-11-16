@@ -171,6 +171,18 @@ function flachE(x: boolean): GRule[] {
 }
 
 /**
+ * Einsatzbereich von E, ausdrücklich statt nur über die Mindestmaße (Prüfstand patternLabEinseitig, 16.11.2026):
+ *  - Breite ≥ 12,25 m: die Grammatik braucht mindestens Schlafen 3,0 + Badspalte 2,0 + Wohnküche 3,25 + Nische 1,125 +
+ *    Zimmer 2,75 = 12,125 m; mit den Mindestflächen leitet E erst ab 12,375 m ab (bei 12,0–12,25 m keine Ableitung).
+ *    Darunter bleibt D: bei Tiefe 6,55 m und Breite 11,875/12,0/12,125/12,25 m Diele + Flur 11,5/11,7/12,0/12,2 m² Achsmaß,
+ *    netto 10,1/10,3/10,5/10,7 m² (Richtwert ≤ 12 m² netto eingehalten).
+ *  - Tiefe ≤ 6,6 m: die Raumzeile an der Fassade wird höchstens 4,925 m tief; in tieferen Feldern (6,8 m gemessen) wuchs
+ *    der Gang auf 1,875 m und Diele + Flur auf 13,8–14,5 m² Achsmaß – mehr als bei A (12,3–12,9 m²). Dort gelten A/B/D wie
+ *    vor dem Muster.
+ */
+const FLACH_E_REQ = "ctx.entrySide == 'N' && ctx.depth <= 6.6 && ctx.width >= 12.25";
+
+/**
  * Nutzer 15.11.2026 („keine 20-m²-Dielen“, Leipziger 1: Z3-3Zi-FLACH-d mit Diele + Flur 14,1/15,2 m² in Feldern 12,5/13,3 ×
  * 6,5 m): bei D bestimmt das Bad die Tiefe des ganzen Rückstreifens – am Eingang bleiben neben der Wohnungstür nur
  * ≈ 2,4 m Badlänge, das Bad braucht deshalb ≈ 2,1 m Tiefe, und Diele + Flur werden über 6–7 m Länge ebenso tief. Hier steht
@@ -180,7 +192,7 @@ export const Z3_3ZI_FLACH_E: UnitPattern = {
   ...Z3_3ZI_FLACH_A,
   id: 'Z3-3Zi-FLACH-e',
   label_de: '3 Zi einseitig flach: Bad in eigener Spalte am Eingang, schmaler Gang Diele | Flur an der Rückwand, Wohnküche | Zimmer an der Fassade, Schlafen am Ende über die ganze Tiefe',
-  requires: "ctx.entrySide == 'N' && ctx.depth <= 7.0",
+  requires: FLACH_E_REQ,
   rules: [...flachE(false), ...flachE(true), ...LEAVES, room('WKV', 'WOHNKUECHE', 'k+e+w', 'Wohnküche vor dem Bad (Teil des Wohnraums)', ['C-S9'])],
   contract: C3_WK_FL_DB,
   // vor D: gleiche Raumfolge, kompakter Gang
