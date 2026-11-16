@@ -142,8 +142,9 @@ export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
  *   und Eckabschnitt) nur bei gleicher Tiefe beider Schenkel, sonst Spänner-Eckmodul bzw. generische Ecke (segmentation.ts);
  *   Laubengang-Eckabschnitt mit Galerie, Kern und Ampel je Arm nach dessen Tiefe.
  * 14 (16.11.2026, Zweig teilung): Schallschutz-Grundriss in der Teilung (Regel UMW-L12) – mit Lärmwerten je Blockseite
- *   (Block.sideNoise und Werte des Umweltdienstes) Kern gerader Spänner-Abschnitte an der lauten Seite, Eckteilung ohne Felder nur an
- *   der lauten Seite bzw. mit möglichst wenigen Schlafräumen dort, Teilung.noise mit Befund. Ohne Lärmwerte unverändert.
+ *   (Block.sideNoise und Werte des Umweltdienstes) Eckteilung ohne Felder nur an der lauten Seite bzw. mit möglichst wenigen Wohnungen
+ *   mit Schlafraum und Schlafräumen dort; Kern gerader Drei- und Mehrspänner als Puffer an der lauten Seite (Zweispänner behalten den
+ *   Kern zum Hof); Ausgleich des Wohnungsmix über die geraden Abschnitte; Teilung.noise mit Befund. Ohne Lärmwerte unverändert.
  */
 export const TEILUNG_REVISION = 14;
 /**
@@ -1485,7 +1486,7 @@ function layoutCorner(
   skew: CornerSkew | null,
   /** Podeststreifen (Tiefe ab Kernunterkante) und Stichflur des Eckkerns – siehe CornerGeom.landD/stich */
   access: { landD?: number; stich?: number; noLegacy?: boolean; legacyOnly?: boolean; noL4Skew?: boolean; exclude?: string[]; noise?: BlockNoisePlan | null; noiseKeep?: boolean } = {},
-): { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number; teilungLayout?: BlockLayout; preimage?: boolean[]; sig?: string; noise?: Pick<TeilungNoise, 'stage' | 'loudOnly' | 'loudBedrooms' | 'quietFacadeM' | 'quietSlots' | 'minLoudBedrooms'>; noiseTypesChanged?: boolean; noiseBlind?: { types: UnitType[]; loudBedrooms: number } } | null {
+): { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number; teilungLayout?: BlockLayout; preimage?: boolean[]; sig?: string; noise?: Pick<TeilungNoise, 'stage' | 'loudOnly' | 'loudOnlyBedroomUnits' | 'loudBedrooms' | 'quietFacadeM' | 'quietSlots' | 'mixKept'>; noiseTypesChanged?: boolean; noiseBlind?: { types: UnitType[]; loudBedrooms: number } } | null {
   if (strips.length !== 2 || shares.length < 2 || shares.length > 5) return null;
   const [s0, s1] = strips;
   const cross = s0.dir.x * s1.dir.y - s0.dir.y * s1.dir.x;
@@ -1547,6 +1548,7 @@ function layoutCorner(
     let noiseStage: TeilungNoise['stage'] = 'none';
     let typesChanged = false;
     let blindInfo: { types: UnitType[]; loudBedrooms: number } | undefined;
+    let freeInfo: TeilungNoise['mixKept'];
     if (nz) {
       // Teilung ohne Lärm als Bezug für den Wohnungsmix (`noiseKeep`: nur Teilungen mit denselben Typen, building.ts)
       const blind = divideCorner(geom, shares);
@@ -1564,6 +1566,17 @@ function layoutCorner(
       }
       if (!fields) fields = blind;
       typesChanged = !!fields && keep !== undefined && fields.map((f) => f.type).sort().join(',') !== keep;
+      // Wohnungsmix hält die Typen der Teilung ohne Lärm fest (building.ts): Kennzahlen der Teilung mit freien Typen für den Befund
+      if (access.noiseKeep && keep !== undefined) {
+        const gN: CornerGeom = { ...geom, noise: { ...nz, stage: 'min' } };
+        let free: ReturnType<typeof divideCorner> = null;
+        for (const stage of ['strict', 'studio', 'min'] as const) if (!free) free = divideCorner({ ...geom, noise: { ...nz, stage } }, shares);
+        if (free && free.map((f) => f.type).sort().join(',') !== keep)
+          freeInfo = {
+            loudOnlyBedroomUnits: free.filter((f) => !quietFacade(gN, f.rects) && bedroomsOf([f.type]) > 0).length,
+            loudBedrooms: free.reduce((s, f) => s + loudBedrooms(gN, f.rects, f.type), 0),
+          };
+      }
     } else fields = divideCorner(geom, shares);
     if (fields) {
       // echte Kacheln: rechts der Kernflanke um die Streckendifferenz zwischen echter und rektifizierter Fassung verschoben
@@ -1573,7 +1586,7 @@ function layoutCorner(
           f.rects.map((r) => (r.f === 1 ? { strip: a1, x0: armX0(a1), x1: a1.len - a1.endFace, y0: b0, y1: b1 } : { strip: a0, x0: mapX(r.x0), x1: mapX(r.x1), y0: r.y0, y1: r.y1 })),
         );
       const cores: Core[] = [{ strip: s0, x0: xs, x1: xs + coreW, y0: y1 - coreD, y1 }];
-      const res: { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number; teilungLayout?: BlockLayout; preimage?: boolean[]; sig?: string; noise?: Pick<TeilungNoise, 'stage' | 'loudOnly' | 'loudBedrooms' | 'quietFacadeM' | 'quietSlots' | 'minLoudBedrooms'>; noiseTypesChanged?: boolean; noiseBlind?: { types: UnitType[]; loudBedrooms: number } } = {
+      const res: { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number; teilungLayout?: BlockLayout; preimage?: boolean[]; sig?: string; noise?: Pick<TeilungNoise, 'stage' | 'loudOnly' | 'loudOnlyBedroomUnits' | 'loudBedrooms' | 'quietFacadeM' | 'quietSlots' | 'mixKept'>; noiseTypesChanged?: boolean; noiseBlind?: { types: UnitType[]; loudBedrooms: number } } = {
         layout: { cores, tiles: mk(s0, s1, mx) },
         mirror: cross < 0,
         types: fields.map((f) => f.type),
@@ -1588,10 +1601,11 @@ function layoutCorner(
         res.noise = {
           stage: noiseStage,
           loudOnly: fields.filter((f) => !quietFacade(gN, f.rects)).length,
+          loudOnlyBedroomUnits: fields.filter((f) => !quietFacade(gN, f.rects) && bedroomsOf([f.type]) > 0).length,
           loudBedrooms: fields.reduce((s, f) => s + loudBedrooms(gN, f.rects, f.type), 0),
           quietFacadeM: Math.round(bound.quietFacadeM * 100) / 100,
           quietSlots: bound.quietSlots,
-          minLoudBedrooms: Math.max(0, bedroomsOf(fields.map((f) => f.type)) - bound.quietSlots),
+          ...(freeInfo ? { mixKept: freeInfo } : {}),
         };
       }
       if (skew) {
@@ -1689,12 +1703,12 @@ function teilungNoise(
   wallT: number,
   startGable: boolean,
   endGable: boolean,
-  cornerStats: Pick<TeilungNoise, 'stage' | 'loudOnly' | 'loudBedrooms' | 'quietFacadeM' | 'quietSlots' | 'minLoudBedrooms'> | null | undefined,
+  cornerStats: Pick<TeilungNoise, 'stage' | 'loudOnly' | 'loudOnlyBedroomUnits' | 'loudBedrooms' | 'quietFacadeM' | 'quietSlots' | 'mixKept'> | null | undefined,
   mirror: boolean,
   /** Laubengang-Abschnitt (Teilung.access) */
   gallery: boolean,
 ): TeilungNoise {
-  const out: TeilungNoise = { rule: 'UMW-L12', loud: plan.loud, veryHigh: plan.veryHigh, stage: 'none', loudOnly: 0, loudBedrooms: 0, sig: plan.sig };
+  const out: TeilungNoise = { rule: 'UMW-L12', loud: plan.loud, veryHigh: plan.veryHigh, stage: 'none', loudOnly: 0, loudOnlyBedroomUnits: 0, loudBedrooms: 0, sig: plan.sig };
   if (cornerStats) Object.assign(out, cornerStats);
   else {
     // Kanten der ruhigen Seite je Strip (Layout schon gespiegelt: +y = links der Mittellinie)
@@ -1708,24 +1722,32 @@ function teilungNoise(
         if (plan.gableQuiet[0] && startGable && si === 0 && Math.abs(p.x0 - p.strip.startFace) < 1e-3) quiet += p.y1 - p.y0;
         if (plan.gableQuiet[1] && endGable && si === strips.length - 1 && Math.abs(p.x1 - (p.strip.len - p.strip.endFace)) < 1e-3) quiet += p.y1 - p.y0;
       }
-      if (quiet < 1e-3) out.loudOnly++;
+      if (quiet < 1e-3) {
+        out.loudOnly++;
+        if ((BEDROOMS_OF[types[i] ?? ''] ?? 0) > 0) out.loudOnlyBedroomUnits = (out.loudOnlyBedroomUnits ?? 0) + 1;
+      }
       const slots = Math.max(0, Math.floor((quiet - 0.25 + 1e-6) / 2.9));
       out.loudBedrooms += Math.max(0, (BEDROOMS_OF[types[i] ?? ''] ?? 0) - slots);
     });
-    if (cornerStats === undefined && gallery) {
-      // Laubengang: Galerie (Kernseite) ungespiegelt an −y (rechts), gespiegelt links – 'core' = Galerie an der lauten Seite. Spänner
-      // behalten den Kern zum Hof (building.ts), ihre Stufe bleibt 'none'
-      const coreLeft = mirror;
-      out.stage = (plan.loud === 'left') === coreLeft ? 'core' : 'none';
+    if (cornerStats === undefined && layout.cores.length) {
+      // Stufe 'core': Kern (Laubengang: Galerie) an der lauten Seite – Laubengang an der Lärmseite bzw. Kern als Puffer vor der
+      // einseitigen Wohnung eines Drei- und Mehrspänners (building.ts); Layout schon gespiegelt, +y = links der Mittellinie
+      const coreLeft = layout.cores.reduce((s, c) => s + (c.y0 + c.y1) / 2, 0) / layout.cores.length > 0;
+      if (gallery || types.length >= 3) out.stage = (plan.loud === 'left') === coreLeft ? 'core' : 'none';
     }
   }
   if (out.loudOnly > 0 || out.loudBedrooms > 0) {
-    // Eckmodul: Anteil, den die Geometrie erzwingt (ruhige Fassade nur vor der Innenecke und am zweiten Arm)
+    const n = (v: number) => String(v).replace('.', ',');
+    const lob = out.loudOnlyBedroomUnits ?? 0;
+    // Eckmodul: Lage der ruhigen Fassade (cornerDivision.ts cornerQuietBound) und Grund, falls der Wohnungsmix die Typen festhält
     const geo =
-      out.quietSlots !== undefined && out.minLoudBedrooms !== undefined && out.minLoudBedrooms > 0
-        ? ` Davon sind mindestens ${out.minLoudBedrooms} durch das Eckmodul vorgegeben: ${String(out.quietFacadeM ?? 0).replace('.', ',')} m Fassade an der ruhigen Seite bieten ${out.quietSlots} Fensterplätze für die Schlafräume dieser Wohnungstypen – kein Kernort und keine Feldaufteilung ändert das.`
+      out.quietSlots !== undefined
+        ? ` Eckmodul: ruhige Fassade nur vor der Innenecke und am zweiten Arm (${n(out.quietFacadeM ?? 0)} m, ${out.quietSlots} Fensterplätze); das Eckfeld neben dem Kern hat nur Fassaden an der lauten Seite, kein anderer Kernort und keine andere Wohnungszahl im Eckmodul schafft dort eine ruhige Fassade.`
         : '';
-    out.befund_de = `Regel UMW-L12: ${out.loudOnly} Wohnung(en) nur an der lauten Seite, etwa ${out.loudBedrooms} Schlafraum/-räume ohne Fenster zur ruhigen Seite – Schallschutzfenster mit fensterunabhängiger Lüftung (VDI 2719) vorsehen.${geo}`;
+    const mix = out.mixKept
+      ? ` Mit freien Wohnungstypen wären es ${out.mixKept.loudOnlyBedroomUnits} Wohnung(en) und etwa ${out.mixKept.loudBedrooms} Schlafräume – die Typen der Teilung ohne Lärm bleiben, weil der Wohnungsmix sonst ±10 % verließe.`
+      : '';
+    out.befund_de = `Regel UMW-L12: ${lob} Wohnung(en) mit Schlafraum nur an der lauten Seite (${out.loudOnly} Wohnung(en) insgesamt), etwa ${out.loudBedrooms} Schlafraum/-räume ohne Fenster zur ruhigen Seite – Schallschutzfenster mit fensterunabhängiger Lüftung (VDI 2719) vorsehen.${geo}${mix}`;
   }
   return out;
 }

@@ -61,6 +61,12 @@
   });
   // ---- Typengrundrisse des angewählten Abschnitts ----
   const blockCount = $derived(building.detailing.type === 'detailed' ? building.detailing.blocks.length : 0);
+  /** Regel UMW-L12: Befund der Teilung je Abschnitt (Wohnungen bzw. Schlafräume, die an der lauten Seite bleiben) */
+  const noiseFindings = $derived(
+    building.detailing.type === 'detailed'
+      ? building.detailing.blocks.flatMap((bl, i) => (bl.teilung?.noise?.befund_de ? [{ blockIndex: i, text: bl.teilung.noise.befund_de }] : []))
+      : []
+  );
   /** angewählter Abschnitt; ein Gebäude mit nur einem Abschnitt ist selbst der Abschnitt */
   const focus = $derived(sectionFocus.of(building.id, blockCount) ?? (blockCount === 1 ? 0 : null));
   /** ausgerichtete Zeichnungen je Abschnitt und Variante (Hauptachse aus der ersten Variante des Abschnitts) */
@@ -198,6 +204,22 @@
   <!-- Regel UMW-L12: Teilung nach Lärm und Laubengang-Fassung an der Lärmseite (Bewertung des Servers) -->
   {#if job?.noiseTeilung?.blocks?.length}
     <p class="hint">{t('Noise-based division: sections {list} were divided with the noise levels (bedrooms to the quiet side).', { list: job.noiseTeilung.blocks.map((i) => i + 1).join(', ') })}</p>
+  {/if}
+  {#if noiseFindings.length}
+    <details class="noise-findings">
+      <summary>{t('Noise in the division: {n} sections with remarks', { n: noiseFindings.length })}</summary>
+      <ul>
+        {#each noiseFindings as f (f.blockIndex)}
+          <li><span class="muted">{t('Section {n}', { n: f.blockIndex + 1 })}:</span> <span lang="de">{f.text}</span></li>
+        {/each}
+      </ul>
+    </details>
+  {/if}
+  {#if !entry?.noiseAlternative && job?.noiseTeilung?.alternative && !job.noiseTeilung.alternative.selected}
+    <div class="noise-alt">
+      <span class="title">{t('Gallery access on the noisy side')}</span>
+      <p class="hint" lang="de">{job.noiseTeilung.alternative.summary_de}</p>
+    </div>
   {/if}
   {#if entry?.noiseAlternative && !readOnly}
     <div class="noise-alt">
@@ -414,6 +436,17 @@
     align-items: center;
     font-size: var(--ui-fs-1);
     color: var(--ui-warn, #8a6d1f);
+  }
+  .noise-findings {
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  .noise-findings ul {
+    margin: 4px 0 0;
+    padding-left: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
   }
   .noise-alt {
     display: flex;

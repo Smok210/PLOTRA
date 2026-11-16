@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDetailedBuilding, regenerateBuilding } from '../src/index.js';
 import { bedroomsOf, cornerQuietBound, divideCorner, loudBedrooms, quietFacade, type CornerGeom } from '../src/cornerDivision.js';
-import { carryNoise } from '../src/generate.js';
+import { carryNoise, noiseSourceBlock } from '../src/generate.js';
 import { chooseNoiseAlternative, type NoiseVariantMetrics } from '../src/noiseAlternative.js';
 import { blockNoisePlan, mergeSideNoise, sleepNoiseLevel, type SideNoiseMap } from '../src/noiseDivision.js';
 import { keepNoiseTypes, mixDeviation } from '../src/building.js';
@@ -83,6 +83,20 @@ describe('Eckteilung nach Lärm (Leipziger 1, B0)', () => {
     for (const stage of ['strict', 'studio', 'min'] as const) expect(divideCorner(loud(stage), [88, 88, 88])).toBeNull();
     // ohne Lärmangabe keine Untergrenze
     expect(cornerQuietBound(B0)).toEqual({ quietFacadeM: 0, quietSlots: 0 });
+  });
+
+  it('Eckmodul mit einer Wohnung weniger oder mehr (Prüfung 16.11.2026): 3 Wohnungen nicht teilbar, 5 nur mit 1-Zi an der Straße', () => {
+    const lob = (f: ReturnType<typeof divideCorner>) => (f ?? []).filter((x) => !quietFacade(loud('min'), x.rects) && bedroomsOf([x.type]) > 0).length;
+    // 4 Wohnungen: mindestens zwei mit Schlafraum nur an der Straße (das Eckfeld neben dem Kern und das Band vor dem Kern)
+    expect(lob(divideCorner(loud('min'), SHARES))).toBe(2);
+    // 3 Wohnungen: keine Teilung nach den Regeln A–D (Felder über der 4-Zi-Obergrenze) – in keiner Stufe
+    for (const stage of ['strict', 'studio', 'min'] as const) expect(divideCorner(loud(stage), [76, 88, 88])).toBeNull();
+    // 5 Wohnungen: eine weniger nur an der Straße, aber nur mit zwei 1-Zi-Wohnungen an der Straße (Schlafen im Wohnraum bei LPB VI,
+    // 1 Zi ist nicht im Ziel-Mix) – nicht übernommen
+    const five = divideCorner(loud('min'), [40, 60, 76, 60, 60])!;
+    expect(lob(five)).toBe(1);
+    expect(five.filter((x) => x.type === 'Studio').length).toBe(2);
+    expect(divideCorner(loud('strict'), [40, 60, 76, 60, 60])).toBeNull();
   });
 
   it('mit denselben Wohnungstypen (Mix) bleibt die 4-Zi-Eckwohnung, eine Wohnung bekommt die Hofseite', () => {
@@ -209,6 +223,66 @@ describe('Gebäude mit Lärmwerten (Blockrand 13 m)', () => {
   });
 });
 
+describe('Kern als Puffer und Befund (Blockrand 13 m mit Dreispännern)', () => {
+  const base = ring(66, 52, 13);
+  const opts = { targetUnitDistribution: DIST };
+  it('gerade Drei- und Mehrspänner: Kern an der lauten Seite, keine Wohnung mit Schlafraum nur an der Straße; Zweispänner unverändert', () => {
+    const blind = blocksOf(regenerateBuilding({ building: base, options: opts }).plotraObjects[0] as Building);
+    const blocks = blocksOf(regenerateBuilding({ building: base, options: opts, environment: streetNoise(base) }).plotraObjects[0] as Building);
+    const straight = blocks.filter((bl) => bl.centerline.length === 2);
+    const three = straight.filter((bl) => (bl.teilung?.fields.length ?? 0) >= 3);
+    expect(three.length).toBeGreaterThan(0);
+    for (const bl of three) {
+      expect(bl.teilung?.noise?.stage).toBe('core');
+      expect(bl.teilung?.noise?.loudOnlyBedroomUnits).toBe(0);
+    }
+    // Zweispänner behalten die Kernseite der Teilung ohne Lärm
+    blocks.forEach((bl, i) => {
+      if (bl.centerline.length === 2 && (bl.teilung?.fields.length ?? 0) === 2) expect(bl.isFlipped).toBe(blind[i]!.isFlipped);
+    });
+    // Eckmodule: Befund mit Wohnungen und Schlafräumen an der lauten Seite und der Lage der ruhigen Fassade
+    const corner = blocks.find((bl) => bl.centerline.length >= 3 && (bl.teilung?.noise?.loudOnlyBedroomUnits ?? 0) > 0);
+    expect(corner?.teilung?.noise?.befund_de).toMatch(/Wohnung\(en\) mit Schlafraum nur an der lauten Seite/);
+    expect(corner?.teilung?.noise?.befund_de).toContain('VDI 2719');
+    expect(corner?.teilung?.noise?.befund_de).toContain('ruhige Fassade nur vor der Innenecke');
+  });
+});
+
+describe('Laubengang-Fassung außerhalb des Blockrands (Riegel, Prüfung 16.11.2026)', () => {
+  function riegel(width: number): Building {
+    const r = createDetailedBuilding({
+      footprint: { type: 'polyline', points: [{ x: 0, y: 0 }, { x: 60, y: 0 }], width, alignment: 'center' },
+      transformation: { position: { x: 0, y: 0 }, rotation: 0 },
+      buildingSpecification: { targetUnitDistribution: DIST, blockPlanConfig: DEFAULT_BLOCK_PLAN_CONFIG, startIsGable: true, endIsGable: true, numberOfFloors: 5, firstFloorHeight: 4, floorHeight: 3, isClosed: false },
+      seed: 3,
+    });
+    return r.plotraObjects[0] as Building;
+  }
+  for (const [width, side] of [[11, 'left'], [12, 'right'], [12, 'left']] as const) {
+    it(`Galerie an der Lärmseite (${width} m, laut ${side === 'left' ? 'links' : 'rechts'}), Zuordnung der Blöcke für die Umweltwerte`, () => {
+      const b = riegel(width);
+      const quiet = side === 'left' ? 'right' : 'left';
+      const env = { blocks: blocksOf(b).map((_, i) => ({ blockIndex: i, sideNoise: { [side]: street(66, 77), [quiet]: street(46, 56) } as SideNoiseMap })) };
+      const alt = regenerateBuilding({ building: b, options: { targetUnitDistribution: DIST }, environment: env, noiseAlternative: true }).alternatives?.[0];
+      expect(alt?.kind).toBe('laubengang');
+      expect(alt!.alt.galleryAtLoud[1]).toBeGreaterThan(0);
+      expect(alt!.alt.galleryAtLoud[0]).toBe(alt!.alt.galleryAtLoud[1]);
+      expect(alt!.alt.loudOnly).toBe(0);
+      // je Block der Alternative der alte Block, dessen Umweltwerte gelten (der Server legt sie danach um)
+      expect(alt!.sourceBlocks).toHaveLength(blocksOf(alt!.building).length);
+      expect(alt!.sourceBlocks.every((s) => s !== null && s.i >= 0 && s.i < blocksOf(b).length)).toBe(true);
+    });
+  }
+  it('noiseSourceBlock: gleiche Lage, umgekehrter Lauf, überdeckende Strecke', () => {
+    const blk = (cl: Point2[]): Block => ({ centerline: cl }) as unknown as Block;
+    const blocks = [blk([{ x: 0, y: 0 }, { x: 30, y: 0 }]), blk([{ x: 30, y: 0 }, { x: 60, y: 0 }])];
+    const svc = [{ left: street(66, 76) }, { left: street(60, 70) }];
+    expect(noiseSourceBlock(blocks, svc, [{ x: 30, y: 0 }, { x: 60, y: 0 }])).toEqual({ i: 1, reversed: false });
+    expect(noiseSourceBlock(blocks, svc, [{ x: 30, y: 0 }, { x: 0, y: 0 }])).toEqual({ i: 0, reversed: true });
+    expect(noiseSourceBlock(blocks, svc, [{ x: 35, y: 0.5 }, { x: 52, y: 0.5 }])).toEqual({ i: 1, reversed: false, loose: true });
+  });
+});
+
 describe('Auswahl der Laubengang-Fassung (chooseNoiseAlternative)', () => {
   const m = (o: Partial<NoiseVariantMetrics>): NoiseVariantMetrics => ({ units: 80, nia: 5000, mixDeviationPp: 8, loudOnly: 8, loudBedrooms: 12, galleryAtLoud: [0, 0], ...o });
   it('gewählt, wenn der Baukörper bleibt, die Regel besser erfüllt ist und Mix und Fläche halten', () => {
@@ -220,6 +294,9 @@ describe('Auswahl der Laubengang-Fassung (chooseNoiseAlternative)', () => {
     expect(chooseNoiseAlternative(m({}), m({ loudBedrooms: 6 }), 1).why).toContain('1,0 m weniger Gebäudetiefe');
     expect(chooseNoiseAlternative(m({}), m({}), 0).why).toContain('verbessert die Lärmregel nicht');
     expect(chooseNoiseAlternative(m({}), m({ loudBedrooms: 6, mixDeviationPp: 12 }), 0).why).toContain('Wohnungsmix');
+    // Übernehmen nur mit gehaltenem Wohnungsmix (Leipziger 1: 23,9 Prozentpunkte → nur Bewertung)
+    expect(chooseNoiseAlternative(m({}), m({ loudBedrooms: 6, mixDeviationPp: 12 }), 0).adoptable).toBe(false);
+    expect(chooseNoiseAlternative(m({}), m({ loudBedrooms: 6 }), 1).adoptable).toBe(true);
     // Mix schon ohne Laubengang über 10: nicht schlechter genügt
     expect(chooseNoiseAlternative(m({ mixDeviationPp: 14 }), m({ loudBedrooms: 6, mixDeviationPp: 13 }), 0).selected).toBe(true);
     expect(chooseNoiseAlternative(m({}), m({ loudBedrooms: 6, nia: 4800 }), 0).why).toContain('97 %');

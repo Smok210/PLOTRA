@@ -6,15 +6,18 @@
  * Die Teilung der Engine kennt die Lärmwerte je Blockseite (Block.sideNoise: eigene Korrektur der App; dazu die Werte des
  * Umweltdienstes, die der Server beim Neuberechnen mitgibt). Liegt an einer Seite ein Nachtpegel, der Schlafen bei offenem
  * Fenster ausschließt, und gibt es eine deutlich ruhigere Seite, dann
- *  - bleibt der Treppenkern gerader Spänner-Abschnitte an der Hofseite (building.ts: mit dem Kern an der lauten Seite legte der
- *    Generator in Leipziger 1 die Wohnküche an den Hof und ebenso viele Schlafräume an die Straße wie vorher); gerade Spänner-Abschnitte
- *    sind ohnehin durchgesteckt, ihre Felder haben immer eine ruhige Fassade,
+ *  - bleibt der Treppenkern gerader Zweispänner an der Hofseite (beide Wohnungen sind durchgesteckt; mit dem Kern an der lauten Seite
+ *    legte der Generator in Leipziger 1 die Wohnküche an den Hof und ebenso viele Schlafräume an die Straße wie vorher),
+ *  - kommt der Kern gerader Drei- und Mehrspänner als Puffer an die laute Seite, wenn die einseitige Wohnung vor dem Kern sonst nur an
+ *    der lauten Seite läge (building.ts),
  *  - meidet die Eckteilung Felder, deren Fassaden alle an der lauten Seite liegen (gestuft: keines → nur 1 Zi → möglichst wenige
- *    Schlafräume ohne ruhigen Fensterplatz, cornerDivision.ts `noise`); die Untergrenze, die die Geometrie eines Eckmoduls setzt,
- *    beschreibt {@link cornerQuietBound},
+ *    Wohnungen mit Schlafraum und Schlafräume ohne ruhigen Fensterplatz, cornerDivision.ts `noise`); Lage und Länge der ruhigen Fassade
+ *    eines Eckmoduls beschreibt cornerQuietBound (cornerDivision.ts),
+ *  - gleicht der Wohnungsmix die Typen aus, die die Ecken abgeben (gerade Abschnitte mit Lärmlage), sonst behalten Ecken die Typen der
+ *    Teilung ohne Lärm (building.ts, Mix ±10 %),
  *  - bewertet die Engine bei sehr hohem Lärm den Laubengang mit Galerie an der lauten Seite (laubengangNoiseAlternative, nur auf
  *    Anfrage: RegenerateBuildingRequest.noiseAlternative).
- * Teilung.noise.stage 'core' steht nur an Laubengang-Abschnitten, deren Galerie (Kernseite) an der lauten Seite liegt.
+ * Teilung.noise.stage 'core' steht an geraden Abschnitten, deren Kern (Laubengang: Galerie) an der lauten Seite liegt.
  * Ohne Lärmwerte ändert sich nichts (bitgleiche Teilung).
  *
  * Alle Werte sind orientierend (Lärmkarten, Eigenabschirmung als Näherung) und ersetzen kein Schallgutachten.
@@ -152,18 +155,22 @@ export interface TeilungNoise {
   loud: 'left' | 'right';
   veryHigh: boolean;
   /** Eckteilung: 'strict' keine Felder nur an der lauten Seite, 'studio' nur 1 Zi, 'min' möglichst wenige Schlafräume dort; gerader
-   *  Abschnitt: 'core' Kern an der lauten Seite; 'none' Regel nicht anwendbar (Teilung wie ohne Lärm) */
+   *  Abschnitt: 'core' Kern bzw. Galerie an der lauten Seite; 'none' Kern zur ruhigen Seite (Zweispänner) bzw. Teilung wie ohne Lärm */
   stage: 'strict' | 'studio' | 'min' | 'core' | 'none';
   loudOnly: number;
+  /** davon Wohnungen mit eigenem Schlafraum (2 Zi und größer) – das Kernmaß der Regel (Nutzerauftrag 16.11.2026) */
+  loudOnlyBedroomUnits?: number;
   loudBedrooms: number;
   /** Kennung der verwendeten Lärmwerte (blockNoisePlan.sig) */
   sig: string;
-  /**
-   * Eckmodul: ruhige Fassade (m) und Fensterplätze an ihr im ganzen Modul (cornerDivision.ts cornerQuietBound) und die daraus folgende
-   * Untergrenze der Schlafräume ohne Fenster zur ruhigen Seite bei diesen Wohnungstypen – unabhängig von Kernlage und Feldaufteilung
-   */
+  /** Eckmodul: ruhige Fassade (m) und Fensterplätze an ihr im ganzen Modul (cornerDivision.ts cornerQuietBound) */
   quietFacadeM?: number;
   quietSlots?: number;
-  minLoudBedrooms?: number;
+  /**
+   * Eckmodul, dessen Wohnungstypen der Wohnungsmix festhält (building.ts keepNoiseTypes): Wohnungen mit Schlafraum nur an der lauten
+   * Seite und Schlafräume ohne Fenster zur ruhigen Seite, die die Teilung mit freien Typen hätte (Befund)
+   */
+  mixKept?: { loudOnlyBedroomUnits: number; loudBedrooms: number };
+  /** Befund für App und Grundrissbericht (nur, wenn Wohnungen oder Schlafräume an der lauten Seite bleiben) */
   befund_de?: string;
 }

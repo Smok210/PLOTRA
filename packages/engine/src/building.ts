@@ -27,7 +27,7 @@ import {
   type UnitType,
 } from './typologies.js';
 import type { Block, BlockPlanConfig, Building, LineData, MeshData, Roof, TargetUnitDistribution } from './types.js';
-import { mergeSideNoise, type SideNoiseMap } from './noiseDivision.js';
+import { blockNoisePlan, mergeSideNoise, type SideNoiseMap } from './noiseDivision.js';
 
 export interface BlockSpec {
   /** world (evaluation-frame) centreline */
@@ -214,7 +214,10 @@ export const MIX_TOLERANCE_PP = 10;
  * Gebäude aus Abschnitten. Mit Lärmwerten (Regel UMW-L12) darf die Eckteilung die Wohnungstypen eines Eckmoduls ändern (z. B. 4 Zi an
  * der lauten Außenecke → 2 Zi). Verlässt der Wohnungsmix dadurch ±10 % (bzw. die Abweichung der Teilung ohne Lärm, wenn diese schon
  * größer ist), behalten so wenige Eckmodule wie nötig die Wohnungstypen der Teilung ohne Lärm (dort folgt nur die Lage der Felder dem
- * Lärm): gewählt wird die Auswahl, die am wenigsten der gewonnenen Schlafräume an der ruhigen Seite aufgibt.
+ * Lärm): gewählt wird die Auswahl, die am wenigsten der gewonnenen Schlafräume an der ruhigen Seite aufgibt. Ein Ausgleich über die
+ * geraden Abschnitte (sie nähmen die abgegebenen Typen als durchgesteckte Wohnungen auf) ist geprüft und nicht eingebaut: in Leipziger 1
+ * nimmt kein gerader Zweispänner (16,3 × 12 m) eine 4-Zi-Wohnung auf (Variante 4 Zi + 3 Zi mit einem Feld außerhalb der gemessenen
+ * Spanne), in den Ringen der Tests tritt die Zurücknahme nicht auf (Prüfung 16.11.2026).
  */
 export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
   const counter0 = spec.counter ? { ...spec.counter } : null;
@@ -318,7 +321,8 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>):
     // viele Schlafräume an die Straße wie vorher (Messung 16.11.2026, B2/B3/B6/B7)
     const sideNoise = mergeSideNoise(bs.sideNoise, bs.serviceNoise);
     const noiseIn = sideNoise ? { sideNoise, ...(keepNoiseTypes?.has(index) ? { noiseKeepTypes: true } : {}) } : {};
-    const flipped = lgCornerBlock ? (bs.lgArmBOuter ?? bs.isFlipped ?? false) : bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined, { gallery: isLaubengangId(bs.typologyId), courtGallery: bs.courtGallery ?? bw < THROUGH_MIN_DEPTH - 1e-6 });
+    let flipped = lgCornerBlock ? (bs.lgArmBOuter ?? bs.isFlipped ?? false) : bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined, { gallery: isLaubengangId(bs.typologyId), courtGallery: bs.courtGallery ?? bw < THROUGH_MIN_DEPTH - 1e-6 });
+    const flipped0 = flipped;
     if (bs.typologyId !== GENERIC_ID && fam) {
       if (bs.variantId) {
         const v = getVariant(bs.typologyId, bs.variantId);
@@ -375,7 +379,8 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>):
         // Probeläufe zwischengespeichert: die Ersatzteilung (unten) und die Wahl ohne 4-Zi-Eckmuster prüfen dieselben Kandidaten
         const trials = new Map<string, ReturnType<typeof planBlock>>();
         const evalTrial = (c: (typeof candidates)[number], noL4Skew: boolean, excludeCorner?: string[], flip = flipped) => {
-          const tk = `${c.typologyId}|${c.variantId}|${noL4Skew ? 1 : 0}${flip === flipped ? '' : '|f'}${excludeCorner?.length ? '|' + excludeCorner.join('/') : ''}`;
+          // Schlüssel nach der Kernseite relativ zur ersten Wahl (`flipped` kann danach wechseln: Kern als Puffer, Regel UMW-L12)
+          const tk = `${c.typologyId}|${c.variantId}|${noL4Skew ? 1 : 0}${flip === flipped0 ? '' : '|f'}${excludeCorner?.length ? '|' + excludeCorner.join('/') : ''}`;
           const trial = trials.get(tk) ?? planBlock({
             centerline, width: bw, widths, typologyId: c.typologyId, variantId: c.variantId, units: c.units, numberOfFloors: floors,
             firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
@@ -498,6 +503,29 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>):
       for (const u of units) counter[u] += Math.max(0, floors - 1);
     } else if (!fam) {
       units = [];
+    }
+    // Regel UMW-L12, Kern als Puffer: gerade Spänner-Abschnitte mit drei und mehr Wohnungen haben vor dem Kern eine Wohnung nur an
+    // einer Längsseite – mit dem Kern an der lauten Seite liegt sie zur ruhigen Seite. Die andere Kernseite gilt, wenn sie weniger
+    // Wohnungen mit Schlafraum ohne ruhige Fassade hat (bei Gleichstand weniger Wohnungen nur an der lauten Seite, auch 1 Zi) und nicht
+    // mehr Felder außerhalb der gemessenen Spannen oder ohne Kernzugang.
+    // Zweispänner behalten die Kernseite (beide Wohnungen durchgesteckt; mit dem Kern an der lauten Seite legte der Generator in
+    // Leipziger 1 die Wohnküche an den Hof, Messung 16.11.2026)
+    if (sideNoise && !bs.corner && fam && !fam.laubengang && typologyId !== GENERIC_ID && units.length >= 3 && blockNoisePlan(sideNoise)) {
+      const trialOf = (flip: boolean) => {
+        const t = planBlock({
+          centerline, width: bw, widths, typologyId, variantId, units, numberOfFloors: floors, firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight,
+          floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable, blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0,
+          flipped: flip, covered: bs.covered, ...noiseIn,
+        });
+        const hard = (t.teilung ? teilungInfeasibleFields({ teilung: t.teilung, centerline, width: bw, outerWallThickness: spec.cfg.outerWallThickness, startGable: !!bs.startGable, endGable: !!bs.endGable }) : 0) +
+          t.layout.tiles.filter((x) => x.length && coreContact(x, t.layout.cores) < 0.99).length;
+        return { lob: t.teilung?.noise?.loudOnlyBedroomUnits ?? 0, lo: t.teilung?.noise?.loudOnly ?? 0, hard };
+      };
+      const cur = trialOf(flipped);
+      if (cur.lo > 0) {
+        const other = trialOf(!flipped);
+        if ((other.lob < cur.lob || (other.lob === cur.lob && other.lo < cur.lo)) && other.hard <= cur.hard) flipped = !flipped;
+      }
     }
     const plan = planBlock({
       centerline,

@@ -191,6 +191,8 @@ export const computeApi = {
     blockPlanGenerationParamsList: { buildingId: string; blockIndex: number; isStartGable: boolean; isEndGable: boolean }[];
     userProjectDefaults: GlobalInputs;
     options: AnyObj;
+    /** Regel UMW-L12: Lärmwerte des Umweltdienstes je Block für die Teilung (environment.ts noiseEnvironmentOf) */
+    environment?: { blocks: { blockIndex: number; sideNoise: AnyObj }[] };
   }) => http.post<ComputeResult>('/compute/regenerate-building', body, { timeout: TIMEOUT.long }),
   streetNetwork: (body: AnyObj) => http.post<AnyObj>('/compute/street-network', body, { timeout: TIMEOUT.long }),
   /** one section → free-standing rectangular building (point house with inner core when square-ish) */

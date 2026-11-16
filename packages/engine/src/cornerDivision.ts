@@ -235,11 +235,13 @@ export function quietFacade(g: CornerGeom, cells: readonly CRect[]): boolean {
 }
 
 /**
- * Untergrenze der Regel UMW-L12 im Eckmodul (Prüfung 16.11.2026, Leipziger 1): ruhige Fassade und Fensterplätze an ihr für das ganze
+ * Ruhige Fassade der Regel UMW-L12 im Eckmodul (Prüfung 16.11.2026, Leipziger 1): Länge und Fensterplätze an ihr für das ganze
  * Eckmodul, unabhängig von Teilung und Kernlage. Ruhig sind im Blockrand nur die Hoffassade des ersten Arms vor der Innenecke (xa … xs)
  * und die Innenfassade des zweiten Arms (Länge arm1) – das Eckquadrat (xs … xb) hat keine Hoffassade, seine Innenseite stößt an den
- * zweiten Arm. Kein Kernort und keine Feldaufteilung schafft mehr ruhige Fensterplätze; Schlafräume über diese Zahl hinaus liegen
- * zwangsläufig an der lauten Seite (Leipziger 1, B0: 9,03 m + 4,01 m Hoffassade → 3 + 1 Fensterplätze für 7 Schlafräume).
+ * zweiten Arm. Kein Kernort schafft mehr ruhige Fassade (der Kern belegt nur das Stück zwischen seiner Flanke und der Innenecke).
+ * Welche Wohnungen die Fensterplätze nutzen, hängt von der Teilung ab: das Eckfeld neben dem Kern hat in jeder Teilung nach den Regeln
+ * A–D nur Fassaden an der Außenseite (Leipziger 1, B0: 9,03 m + 4,01 m Hoffassade → 3 + 1 Fensterplätze; mit 3, 4 oder 5 Wohnungen
+ * bleibt mindestens eine Wohnung mit Schlafraum nur an der Straße, Prüfung 16.11.2026).
  */
 export function cornerQuietBound(g: CornerGeom): { quietFacadeM: number; quietSlots: number } {
   if (!g.noise) return { quietFacadeM: 0, quietSlots: 0 };

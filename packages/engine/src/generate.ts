@@ -1390,7 +1390,23 @@ function mergeLegacyLaubengang(
  * tauschen links/rechts und Anfang/Ende. Ohne passenden Block entfallen sie (nie an einem falschen Abschnitt).
  */
 export function carryNoise(blocks: readonly Block[], service: readonly (SideNoiseMap | undefined)[], cl: readonly V[]): { sideNoise?: SideNoiseMap; serviceNoise?: SideNoiseMap } {
-  if (cl.length < 2) return {};
+  const hit = noiseSourceBlock(blocks, service, cl);
+  if (!hit) return {};
+  const swap: Record<string, string> = { left: 'right', right: 'left', start: 'end', end: 'start' };
+  const map = (r: SideNoiseMap | undefined): SideNoiseMap | undefined =>
+    r && hit.reversed ? (Object.fromEntries(Object.entries(r).map(([k, v]) => [swap[k] ?? k, v])) as SideNoiseMap) : r;
+  // eigene Angaben nur bei gleicher Lage (wie die App), Werte des Umweltdienstes auch über die Seitenlage (nicht gespeichert)
+  const own = hit.loose ? undefined : map(blocks[hit.i]!.sideNoise);
+  const svc = map(service[hit.i]);
+  return { ...(own ? { sideNoise: own } : {}), ...(svc ? { serviceNoise: svc } : {}) };
+}
+
+/**
+ * Alter Block, dessen Lärmwerte ein neuer Abschnitt übernimmt (carryNoise): gleiche Lage (`loose` fehlt) oder überdeckende Strecke
+ * (`loose`, nur Werte des Umweltdienstes); `reversed`: umgekehrter Lauf (links/rechts und Anfang/Ende tauschen). null ohne Treffer.
+ */
+export function noiseSourceBlock(blocks: readonly Block[], service: readonly (SideNoiseMap | undefined)[], cl: readonly V[]): { i: number; reversed: boolean; loose?: true } | null {
+  if (cl.length < 2) return null;
   const n0 = cl[0]!;
   const n1 = cl[cl.length - 1]!;
   let best: { i: number; reversed: boolean; err: number; loose?: true } | null = null;
@@ -1407,14 +1423,7 @@ export function carryNoise(blocks: readonly Block[], service: readonly (SideNois
     if (m && (!best || m.err < best.err)) best = { i, ...m };
   });
   const hit = (best as { i: number; reversed: boolean; err: number; loose?: true } | null) ?? looseNoiseMatch(blocks, service, cl);
-  if (!hit) return {};
-  const swap: Record<string, string> = { left: 'right', right: 'left', start: 'end', end: 'start' };
-  const map = (r: SideNoiseMap | undefined): SideNoiseMap | undefined =>
-    r && hit.reversed ? (Object.fromEntries(Object.entries(r).map(([k, v]) => [swap[k] ?? k, v])) as SideNoiseMap) : r;
-  // eigene Angaben nur bei gleicher Lage (wie die App), Werte des Umweltdienstes auch über die Seitenlage (nicht gespeichert)
-  const own = hit.loose ? undefined : map(blocks[hit.i]!.sideNoise);
-  const svc = map(service[hit.i]);
-  return { ...(own ? { sideNoise: own } : {}), ...(svc ? { serviceNoise: svc } : {}) };
+  return hit ? { i: hit.i, reversed: hit.reversed, ...(hit.loose ? { loose: true as const } : {}) } : null;
 }
 
 /**

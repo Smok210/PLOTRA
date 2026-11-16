@@ -1735,6 +1735,7 @@ const dict: Record<string, string> = {
   "Zoom to cursor": "Zooma till markör",
   "The building changed during the request – the noise-based division was not adopted. Calculate the floor plans again.": "Byggnaden ändrades under förfrågan – bullerbaserad indelning övertogs inte. Beräkna planlösningarna igen.",
   "Noise-based division: sections {list} were divided with the noise levels (bedrooms to the quiet side).": "Bullerbaserad indelning: sektionerna {list} delades med bullernivåerna (sovrum mot den tysta sidan).",
+  "Noise in the division: {n} sections with remarks": "Buller i indelningen: {n} sektioner med anmärkning",
   "Gallery access on the noisy side": "Loftgång på den bullriga sidan",
   "Adopt gallery-access version": "Använd loftgångsversionen",
   "Replaces the building (can be undone). Calculate the floor plans afterwards – only then does it show whether every section gets a plan.": "Ersätter byggnaden (kan ångras). Beräkna sedan planlösningarna igen – först då syns om varje sektion får en planlösning."

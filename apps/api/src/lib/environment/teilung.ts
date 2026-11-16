@@ -36,6 +36,9 @@ export function serviceNoiseOf(env: { blocks: BlockEnvironment[] } | null | unde
 /**
  * Blöcke, deren gespeicherte Teilung nicht zu den jetzt wirksamen Lärmwerten passt (Regel greift, aber Teilung.noise fehlt oder hat
  * andere Werte; oder Teilung.noise vorhanden, die Regel greift aber nicht mehr). Leer = nichts zu tun.
+ * Ohne Antwort des Umweltdienstes (`env` null: Ausfall oder Zeitbudget überschritten) sind dessen Werte unbekannt, nicht „keine“: eine
+ * Teilung mit Teilung.noise bleibt dann stehen (sonst kippte die Teilung bei wackligem Dienst hin und her, Prüfung 16.11.2026), neu
+ * geteilt werden nur Blöcke, deren eigene Angaben (Block.sideNoise) die Regel auslösen und deren Teilung den Lärm noch nicht kennt.
  */
 export function staleNoiseBlocks(engine: NoiseTeilungEngine, building: Rec, env: SiteEnvironment | null): number[] {
   if (!engine.blockNoisePlan || !engine.mergeSideNoise) return [];
@@ -44,12 +47,53 @@ export function staleNoiseBlocks(engine: NoiseTeilungEngine, building: Rec, env:
   const svc = serviceNoiseOf(env);
   const out: number[] = [];
   det.blocks.forEach((bl, i) => {
-    const eff = engine.mergeSideNoise!(bl['sideNoise'], svc.find((s) => s.blockIndex === i)?.sideNoise);
-    const plan = engine.blockNoisePlan!(eff);
     const t = bl['teilung'] as { noise?: { sig?: string } } | undefined;
     if (!t) return;
+    if (!env) {
+      if (!t.noise && engine.blockNoisePlan!(engine.mergeSideNoise!(bl['sideNoise'], undefined))) out.push(i);
+      return;
+    }
+    const eff = engine.mergeSideNoise!(bl['sideNoise'], svc.find((s) => s.blockIndex === i)?.sideNoise);
+    const plan = engine.blockNoisePlan!(eff);
     if (plan ? t.noise?.sig !== plan.sig : !!t.noise) out.push(i);
   });
+  return out;
+}
+
+/** Seiten tauschen bei umgekehrtem Lauf (links/rechts, Anfang/Ende) */
+function swapSides<T>(m: Partial<Record<string, T>> | undefined, reversed: boolean): Partial<Record<string, T>> | undefined {
+  if (!m || !reversed) return m;
+  const sw: Record<string, string> = { left: 'right', right: 'left', start: 'end', end: 'start' };
+  return Object.fromEntries(Object.entries(m).map(([k, v]) => [sw[k] ?? k, v]));
+}
+
+/**
+ * Umweltwerte auf die Blöcke eines Gebäudes mit anderen Abschnitten (gewählte Laubengang-Fassung, Regel UMW-L12): je neuem Block die
+ * Werte des Blocks, aus dem die Engine seine Lärmwerte genommen hat (NoiseAlternative.sourceBlocks), bei umgekehrtem Lauf mit
+ * getauschten Seiten; Blöcke ohne Quelle bekommen keine Werte. Gefahren je Block ebenso; Werte für das ganze Grundstück bleiben.
+ */
+export function remapEnvironment(env: SiteEnvironment | null, sources: readonly ({ i: number; reversed: boolean } | null)[]): SiteEnvironment | null {
+  if (!env) return null;
+  const blocks: BlockEnvironment[] = [];
+  sources.forEach((src, k) => {
+    if (!src) return;
+    const be = env.blocks.find((b) => b.blockIndex === src.i);
+    if (!be) return;
+    const sideNoise = swapSides(be.sideNoise, src.reversed) as BlockEnvironment['sideNoise'];
+    const sideSun = swapSides(be.sideSun, src.reversed) as BlockEnvironment['sideSun'];
+    blocks.push({ blockIndex: k, ...(sideNoise ? { sideNoise } : {}), ...(sideSun ? { sideSun } : {}) });
+  });
+  const out: SiteEnvironment = { ...env, blocks };
+  if (env.hazards?.blocks) {
+    const hb = env.hazards.blocks;
+    out.hazards = {
+      ...env.hazards,
+      blocks: sources.flatMap((src, k) => {
+        const h = src ? hb.find((b) => b.blockIndex === src.i) : undefined;
+        return h ? [{ ...h, blockIndex: k }] : [];
+      }),
+    };
+  }
   return out;
 }
 
@@ -60,6 +104,11 @@ export function staleNoiseBlocks(engine: NoiseTeilungEngine, building: Rec, env:
 export interface NoiseTeilungResult {
   building: Rec;
   blocks: number[];
+  /**
+   * Umweltwerte zum zurückgegebenen Gebäude: dieselben wie übergeben, außer die Engine hat die Laubengang-Fassung gewählt – deren
+   * Abschnitte sind andere, die Werte werden dann auf ihre Blöcke umgelegt (remapEnvironment). Für applyEnvironment des Auftrags.
+   */
+  env: SiteEnvironment | null;
   alternative?: { kind: string; selected: boolean; summary_de: string; base: unknown; alt: unknown; depthReducedM: number };
   alternativeBuilding?: Rec;
 }
@@ -95,12 +144,21 @@ export async function noiseTeilung(engine: NoiseTeilungEngine, building: Rec, en
   }
   const nb = res?.success ? res.plotraObjects?.find((o) => o['type'] === 'building') : undefined;
   if (!nb) return null;
-  const out: NoiseTeilungResult = { building: { ...nb, id: building['id'] }, blocks: stale };
+  const out: NoiseTeilungResult = { building: { ...nb, id: building['id'] }, blocks: stale, env };
   const alt = res.alternatives?.[0];
   if (alt) {
     out.alternative = { kind: String(alt['kind']), selected: !!alt['selected'], summary_de: String(alt['summary_de'] ?? ''), base: alt['base'], alt: alt['alt'], depthReducedM: Number(alt['depthReducedM'] ?? 0) };
     const ab = alt['building'] as Rec | undefined;
-    if (!alt['selected'] && ab && typeof ab === 'object') out.alternativeBuilding = { ...ab, id: building['id'] };
+    // zum Übernehmen nur, wenn die Fassung den Wohnungsmix hält (NoiseAlternative.adoptable; Nutzervorgabe ±10 %)
+    if (!alt['selected'] && alt['adoptable'] !== false && ab && typeof ab === 'object') out.alternativeBuilding = { ...ab, id: building['id'] };
+    if (alt['selected']) {
+      // gewählte Laubengang-Fassung (andere Abschnitte): Umweltwerte auf ihre Blöcke umlegen, alle Blöcke sind neu geteilt; ohne
+      // Zuordnung (ältere Engine) keine Umweltwerte – nie Werte am falschen Block
+      const src = alt['sourceBlocks'] as ({ i: number; reversed: boolean } | null)[] | undefined;
+      const n = (nb['detailing'] as { blocks?: unknown[] } | undefined)?.blocks?.length ?? 0;
+      out.env = Array.isArray(src) && src.length === n ? remapEnvironment(env, src) : null;
+      out.blocks = Array.from({ length: n }, (_, i) => i);
+    }
   }
   return out;
 }

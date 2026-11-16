@@ -15,7 +15,7 @@
  * sie ein Vorschlag (ComputeResult.alternatives).
  */
 import { mixDeviation } from './building.js';
-import { carryNoise } from './generate.js';
+import { carryNoise, noiseSourceBlock } from './generate.js';
 import { blockNoisePlan, mergeSideNoise, type SideNoiseMap } from './noiseDivision.js';
 import { LG_W, isLaubengangId, targetShares } from './typologies.js';
 import type { Block, Building, DetailedDetailing, PolylineFootprint, RegenerateBuildingRequest } from './types.js';
@@ -44,12 +44,22 @@ export interface NoiseAlternative {
   building: Building;
   /** Werte des Umweltdienstes je Block der Alternative (für die Grundrisse; nicht am Gebäude gespeichert) */
   serviceNoise: (SideNoiseMap | undefined)[];
+  /**
+   * je Block der Alternative der Block des übergebenen Gebäudes, dessen Umweltwerte gelten (`reversed`: umgekehrter Lauf, Seiten
+   * tauschen), oder null – der Server trägt die Umweltwerte danach ein, wenn die Alternative gewählt ist (andere Abschnitte)
+   */
+  sourceBlocks: ({ i: number; reversed: boolean } | null)[];
   base: NoiseVariantMetrics;
   alt: NoiseVariantMetrics;
   /** Gebäudetiefe für den Laubengang verringert (m), 0 = Baukörper unverändert */
   depthReducedM: number;
   /** automatisch gewählt (siehe Kopf) */
   selected: boolean;
+  /**
+   * zum Übernehmen angeboten: nur, wenn die Fassung den Wohnungsmix hält (±10 % bzw. nicht schlechter als die Spänner-Fassung,
+   * Nutzervorgabe) – sonst bleibt sie eine Bewertung ohne Übernehmen (Prüfung 16.11.2026: Leipziger 1 mit 23,9 Prozentpunkten)
+   */
+  adoptable: boolean;
   summary_de: string;
 }
 
@@ -87,7 +97,7 @@ function metricsOf(b: Building): NoiseVariantMetrics {
  * ist (weniger Schlafräume ohne Fenster zur ruhigen Seite, bei Gleichstand weniger Wohnungen nur an der lauten Seite), der Mix hält
  * (±10 % bzw. nicht schlechter als die Spänner-Fassung) und mindestens 97 % der Wohnfläche bleiben; sonst Vorschlag mit Grund.
  */
-export function chooseNoiseAlternative(mb: NoiseVariantMetrics, ma: NoiseVariantMetrics, reducedM: number): { selected: boolean; why: string } {
+export function chooseNoiseAlternative(mb: NoiseVariantMetrics, ma: NoiseVariantMetrics, reducedM: number): { selected: boolean; adoptable: boolean; why: string } {
   const better = ma.loudBedrooms < mb.loudBedrooms || (ma.loudBedrooms === mb.loudBedrooms && ma.loudOnly < mb.loudOnly);
   const mixOk = ma.mixDeviationPp <= Math.max(MIX_TOL, mb.mixDeviationPp) + 1e-9;
   const areaOk = ma.nia >= NIA_MIN * mb.nia;
@@ -101,7 +111,7 @@ export function chooseNoiseAlternative(mb: NoiseVariantMetrics, ma: NoiseVariant
         : !mixOk
           ? 'Vorschlag: die Laubengang-Fassung verlässt den Wohnungsmix (±10 %)'
           : 'Vorschlag: die Laubengang-Fassung hat weniger als 97 % der Wohnfläche';
-  return { selected, why };
+  return { selected, adoptable: mixOk, why };
 }
 
 /** wirksame Lärmwerte je Block (eigene Angabe vor Umweltdienst) */
@@ -181,24 +191,52 @@ export function laubengangNoiseAlternative(
     environment: { blocks: noise.map((n, i) => ({ blockIndex: i, ...(n ? { sideNoise: n } : {}) })) },
   };
   const res = regen(altReq);
-  const altB = res.success ? (res.plotraObjects.find((o) => (o as { type?: string }).type === 'building') as Building | undefined) : undefined;
+  let altB = res.success ? (res.plotraObjects.find((o) => (o as { type?: string }).type === 'building') as Building | undefined) : undefined;
   if (!altB || altB.detailing.type !== 'detailed') return null;
-  const altBlocks = (altB.detailing as DetailedDetailing).blocks;
+  let altBlocks = (altB.detailing as DetailedDetailing).blocks;
   if (!altBlocks.some((bl) => isLaubengangId(bl.typologyId))) return null;
-  const serviceNoise = altBlocks.map((bl) => carryNoise(blocks.map((b) => ({ ...b, sideNoise: undefined }) as Block), noise, bl.centerline).serviceNoise);
+  const bareBlocks = blocks.map((b) => ({ ...b, sideNoise: undefined }) as Block);
+  const serviceNoise = altBlocks.map((bl) => carryNoise(bareBlocks, noise, bl.centerline).serviceNoise);
+  const sourceBlocks = altBlocks.map((bl) => {
+    const h = noiseSourceBlock(bareBlocks, noise, bl.centerline);
+    return h ? { i: h.i, reversed: h.reversed } : null;
+  });
+  // Galerie an die Lärmseite (Prüfung 16.11.2026): außerhalb des geschlossenen Blockrands wählt die Segmentierung die Galerieseite nach
+  // der Lage (Riegel: Hofseite) – gerade Laubengang-Abschnitte mit Lärmlage, deren Galerie an der ruhigen Seite liegt, wechseln die
+  // Seite (gleiche Abschnitte, Lärmwerte je neuem Abschnitt)
+  // (Laubengang: die Felder stehen mitunter erst in der Ersatzteilung hinter der freien Suche, wie metricsOf)
+  const stageOf = (bl: Block) => (bl.teilung?.noise ?? bl.teilung?.alt?.noise)?.stage;
+  const wrongSide = altBlocks.map((bl, i) => isLaubengangId(bl.typologyId) && bl.centerline.length === 2 && !!blockNoisePlan(serviceNoise[i]) && !!stageOf(bl) && stageOf(bl) !== 'core');
+  if (wrongSide.some(Boolean)) {
+    const flippedB: Building = { ...altB, detailing: { ...(altB.detailing as DetailedDetailing), blocks: altBlocks.map((bl, i) => (wrongSide[i] ? { ...bl, isFlipped: !bl.isFlipped } : bl)) } };
+    const res2 = regen({
+      ...req,
+      building: flippedB,
+      options: { targetUnitDistribution: altReq.options?.targetUnitDistribution ?? src.targets?.targetUnitDistribution },
+      environment: { blocks: serviceNoise.map((n, i) => ({ blockIndex: i, ...(n ? { sideNoise: n } : {}) })) },
+    });
+    const b2 = res2.success ? (res2.plotraObjects.find((o) => (o as { type?: string }).type === 'building') as Building | undefined) : undefined;
+    const bl2 = b2?.detailing.type === 'detailed' ? (b2.detailing as DetailedDetailing).blocks : null;
+    if (b2 && bl2 && bl2.length === altBlocks.length) {
+      altB = b2;
+      altBlocks = bl2;
+    }
+  }
   const mb = metricsOf(base);
   const ma = metricsOf(altB);
-  const { selected, why } = chooseNoiseAlternative(mb, ma, reduced);
+  const { selected, adoptable, why } = chooseNoiseAlternative(mb, ma, reduced);
   const f = (m: NoiseVariantMetrics) => `${m.units} Wohnungen, ${m.nia} m² Wohnfläche, Mixabweichung ${m.mixDeviationPp.toFixed(1).replace('.', ',')} %-Punkte, ${m.loudOnly} Wohnung(en) je Geschoss nur an der lauten Seite, etwa ${m.loudBedrooms} Schlafräume je Geschoss ohne Fenster zur ruhigen Seite`;
   return {
     kind: 'laubengang',
     rule: 'UMW-L12',
     building: altB,
     serviceNoise,
+    sourceBlocks,
     base: mb,
     alt: ma,
     depthReducedM: Math.round(reduced * 100) / 100,
     selected,
-    summary_de: `Regel UMW-L12, sehr hoher Lärm (Lnight ≥ 60 dB(A) bzw. La ≥ 76 dB(A)): Laubengang an der Lärmseite geprüft – ${why}. Spänner: ${f(mb)}. Laubengang: ${f(ma)}. Galerie an der lauten Seite in ${ma.galleryAtLoud[0]} von ${ma.galleryAtLoud[1]} Laubengang-Abschnitten, Freisitze dann zum Hof (UMW-L11); die Ecken bleiben Spänner-Eckmodule. Die Kennzahlen stammen aus der Teilung – ob jeder Block der Laubengang-Fassung einen Grundriss bekommt, zeigt erst die Grundrissberechnung nach der Übernahme.`,
+    adoptable,
+    summary_de: `Regel UMW-L12, sehr hoher Lärm (Lnight ≥ 60 dB(A) bzw. La ≥ 76 dB(A)): Laubengang an der Lärmseite geprüft – ${why}. Spänner: ${f(mb)}. Laubengang: ${f(ma)}. Galerie an der lauten Seite in ${ma.galleryAtLoud[0]} von ${ma.galleryAtLoud[1]} Laubengang-Abschnitten, Freisitze dann zum Hof (UMW-L11); die Ecken bleiben Spänner-Eckmodule. Die Kennzahlen stammen aus der Teilung – ob jeder Block der Laubengang-Fassung einen Grundriss bekommt, zeigt erst die Grundrissberechnung nach der Übernahme.${adoptable || selected ? '' : ' Nicht zum Übernehmen angeboten: die Fassung verlässt den Wohnungsmix (±10 %).'}`,
   };
 }

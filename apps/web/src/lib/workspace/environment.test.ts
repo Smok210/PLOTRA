@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   carryOverrides,
+  noiseEnvironmentOf,
   clearOverrides,
   compassesOf,
   compassOf,
@@ -361,5 +362,22 @@ describe('Bericht-Abschnitt Umwelt', () => {
     expect(rows[3]!.noise).toBe('–');
     // Winkel: Stirnseiten an der Brandwand fehlen
     expect(environmentReportRows(winkel(), null).map((r) => `${r.blockIndex}${r.side}`)).toEqual(['0left', '0right', '0start', '1left', '1right', '1end']);
+  });
+});
+
+describe('Lärmwerte für die Teilung (noiseEnvironmentOf, Regel UMW-L12)', () => {
+  it('ohne Herleitung je Block, leere Blöcke entfallen, ohne Werte undefined', () => {
+    const env = {
+      revision: 1,
+      sources: [],
+      notes_de: [],
+      blocks: [
+        { blockIndex: 0, sideNoise: { left: { levelDbA: 77, levelNightDbA: 69, detail: { x: 1 } }, right: { levelNightDbA: 49 } } },
+        { blockIndex: 1, sideSun: { left: { hours21Mar: 2 } } }
+      ]
+    };
+    expect(noiseEnvironmentOf(env)).toEqual({ blocks: [{ blockIndex: 0, sideNoise: { left: { levelDbA: 77, levelNightDbA: 69 }, right: { levelNightDbA: 49 } } }] });
+    expect(noiseEnvironmentOf({ ...env, blocks: [env.blocks[1]!] })).toBeUndefined();
+    expect(noiseEnvironmentOf(null)).toBeUndefined();
   });
 });

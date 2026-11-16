@@ -107,7 +107,8 @@ export function floorplanRouter(ctx: Ctx): Router {
     const job = await svc.create({
       userId: user.id,
       projectId: body.projectId,
-      building: applyEnvironment(building, env),
+      // Umweltwerte nach den Blöcken des Gebäudes, aus dem die Grundrisse entstehen (gewählte Laubengang-Fassung: umgelegt)
+      building: applyEnvironment(building, noise ? noise.env : env),
       userBuilding: building,
       ...(noise ? { noise: { blocks: noise.blocks, ...(noise.alternative ? { alternative: noise.alternative } : {}) } } : {}),
       ...(body.blockIndex !== undefined ? { blockIndex: body.blockIndex } : {}),

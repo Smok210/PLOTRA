@@ -1735,6 +1735,7 @@ const dict: Record<string, string> = {
   "Zoom to cursor": "Zoomen naar cursor",
   "The building changed during the request – the noise-based division was not adopted. Calculate the floor plans again.": "Het gebouw is tijdens het verzoek gewijzigd – de indeling op basis van geluid is niet overgenomen. Bereken de plattegronden opnieuw.",
   "Noise-based division: sections {list} were divided with the noise levels (bedrooms to the quiet side).": "Indeling op basis van geluid: de secties {list} zijn ingedeeld met de geluidsniveaus (slaapkamers aan de stille zijde).",
+  "Noise in the division: {n} sections with remarks": "Geluid in de indeling: {n} secties met opmerking",
   "Gallery access on the noisy side": "Galerijontsluiting aan de lawaaizijde",
   "Adopt gallery-access version": "Galerijversie overnemen",
   "Replaces the building (can be undone). Calculate the floor plans afterwards – only then does it show whether every section gets a plan.": "Vervangt het gebouw (ongedaan te maken). Bereken daarna de plattegronden opnieuw – pas dan blijkt of elke sectie een plattegrond krijgt."

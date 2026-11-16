@@ -1735,6 +1735,7 @@ const dict: Record<string, string> = {
   "Zoom to cursor": "Zoom sul cursore",
   "The building changed during the request – the noise-based division was not adopted. Calculate the floor plans again.": "L'edificio è cambiato durante la richiesta: la suddivisione in base al rumore non è stata adottata. Ricalcolare le piante.",
   "Noise-based division: sections {list} were divided with the noise levels (bedrooms to the quiet side).": "Suddivisione in base al rumore: le sezioni {list} sono state suddivise con i livelli di rumore (camere verso il lato tranquillo).",
+  "Noise in the division: {n} sections with remarks": "Rumore nella suddivisione: {n} sezioni con nota",
   "Gallery access on the noisy side": "Ballatoio sul lato rumoroso",
   "Adopt gallery-access version": "Adotta la versione a ballatoio",
   "Replaces the building (can be undone). Calculate the floor plans afterwards – only then does it show whether every section gets a plan.": "Sostituisce l'edificio (annullabile). Poi ricalcolare le piante: solo allora si vede se ogni sezione ottiene una pianta."

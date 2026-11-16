@@ -16,6 +16,8 @@ export type Lpb = 'I' | 'II' | 'III' | 'IV' | 'V' | 'VI' | 'VII';
 
 export interface SideNoise {
   levelDbA?: number;
+  /** Lnight der Lärmkarte (Umweltdienst) */
+  levelNightDbA?: number;
   lpb?: Lpb;
   class?: NoiseClass;
   source_de?: string;
@@ -658,4 +660,26 @@ export function hazardStatusLines(env: SiteEnvironment | null | undefined, hints
   if (cov.failed.length) out.push({ kind: 'failed', text: t('Service not reachable, not checked: {topics} (see sources).', { topics: list(cov.failed) }) });
   if (cov.unchecked.length) out.push({ kind: 'unchecked', text: t('Not checked: {topics}.', { topics: list(cov.unchecked) }) });
   return out;
+}
+
+/**
+ * Lärmwerte des Umweltdienstes je Block für die Teilung der Engine (Regel UMW-L12, RegenerateBuildingRequest.environment): die App
+ * schickt die Werte mit, die sie für die aktuelle Geometrie geladen hat (environmentData.of), damit die Vorschau im Browser und das
+ * Server-Ergebnis von regenerate-building dieselbe Teilung zeigen wie die Grundrisse – auch wenn der Server die Werte nicht mehr im
+ * Zwischenspeicher hat (Neustart). Ohne Herleitung (`detail`); Blockindex des übergebenen Gebäudes. undefined ohne Werte.
+ */
+export function noiseEnvironmentOf(env: SiteEnvironment | null | undefined): { blocks: { blockIndex: number; sideNoise: Partial<Record<FacadeSide, Omit<SideNoise, 'detail'>>> }[] } | undefined {
+  const blocks: { blockIndex: number; sideNoise: Partial<Record<FacadeSide, Omit<SideNoise, 'detail'>>> }[] = [];
+  for (const b of env?.blocks ?? []) {
+    const sn: Partial<Record<FacadeSide, Omit<SideNoise, 'detail'>>> = {};
+    for (const side of FACADE_SIDES) {
+      const v = b.sideNoise?.[side];
+      if (!v) continue;
+      const { detail: _d, ...rest } = v;
+      void _d;
+      sn[side] = rest;
+    }
+    if (Object.keys(sn).length) blocks.push({ blockIndex: b.blockIndex, sideNoise: sn });
+  }
+  return blocks.length ? { blocks } : undefined;
 }

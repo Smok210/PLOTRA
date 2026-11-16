@@ -103,6 +103,10 @@ export function computeRouter(ctx: Ctx): Router {
           blockPlanGenerationParamsList: z.array(obj),
           userProjectDefaults: obj,
           options: obj,
+          /** Regel UMW-L12: Lärmwerte des Umweltdienstes, die die App für dieses Gebäude geladen hat (je Block und Seite) */
+          environment: z
+            .object({ blocks: z.array(z.object({ blockIndex: z.number().int().min(0).max(1000), sideNoise: z.record(z.string(), obj).optional() })).max(1000) })
+            .optional(),
         })
         .passthrough(),
       req.body,
@@ -110,11 +114,14 @@ export function computeRouter(ctx: Ctx): Router {
     const access = projectAccess(req, body.projectId);
     const engine = await engineOrFail();
     const regen = fn(engine, 'regenerateBuilding');
-    // Regel UMW-L12: Lärmwerte, die der Server für diese Fassaden schon kennt (keine neue Abfrage), gehen in die Teilung ein – sonst
-    // fiele die Teilung nach Lärm bei jeder Änderung am Baukörper auf die Teilung ohne Lärm zurück
+    // Regel UMW-L12: Lärmwerte für die Teilung – die der Server für diese Fassaden schon kennt (keine neue Abfrage), sonst die, die die
+    // App geladen hat (nach einem Neustart des Servers); ohne beide fiele die Teilung nach Lärm bei jeder Änderung am Baukörper auf die
+    // Teilung ohne Lärm zurück
     const known = cachedNoise(ctx, access.project, body.building);
-    const environment = known ? { blocks: serviceNoiseOf({ blocks: known }) } : null;
-    await run(res, () => regen(environment?.blocks.length ? { ...body, environment } : body), normalizeComputeResult);
+    const environment = known ? { blocks: serviceNoiseOf({ blocks: known }) } : body.environment ?? null;
+    const { environment: _e, ...rest } = body;
+    void _e;
+    await run(res, () => regen(environment?.blocks.length ? { ...rest, environment } : rest), normalizeComputeResult);
   });
 
   // one section of a detailed building → free-standing point tower (inner core); the rest of the
