@@ -1,13 +1,13 @@
 ---
 title: "AI Floor Plan Generator vs. Parametric Floor Plans: Why Rules Beat Pixels"
-description: "What an AI floor plan generator can do, which methods exist and why buildable apartment layouts need rules: dimensions, codes and metrics, with a worked check."
+description: "What an AI floor plan generator can do, which methods exist and why buildable apartment layouts need rules: dimensions, codes and a worked check."
 translationKey: ai-floor-plan-generator
 primaryKeyword: ai floor plan generator
-secondaryKeywords: [AI floor plan, floor plan AI tool, generative AI floor plans, AI architecture layout, AI generated floor plan, AI apartment layout, AI floor plan design, can AI design floor plans, buildable floor plan check]
+secondaryKeywords: [AI floor plan, floor plan AI tool, generative AI floor plans, AI generated floor plan, AI apartment layout, AI floor plan design, can AI design floor plans, buildable floor plan check]
 cluster: grundrisse
 funnel: TOFU
 publishedAt: 2026-11-16
-updatedAt: 2026-11-16
+updatedAt: 2026-11-17
 author: plotra
 pillar: false
 draft: false
@@ -16,153 +16,84 @@ image: /img/blog/titel-ki-grundriss.svg
 imageAlt: "AI floor plan generator: floor plate with proposal and rule check"
 relatedPosts: [parametric-floor-plan-generator, constraint-based-design, generative-ai-vs-parametric]
 cta:
-  titel: "Generate floor plan options for your site"
-  text: "Start from an address, draw or generate the massing, divide it into apartments and generate floor plates with stair cores. Floor plans are included from the Pro plan."
+  titel: "Divide your massing into apartments"
+  text: "Draw or generate buildings and divide them into apartments, with a unit mix per section. Floor plans are included from the Pro plan."
   knopf: "Try for free"
   ziel: app
 faq:
   - frage: "Can AI design floor plans?"
-    antwort: "Yes, several methods generate floor plans: image models, layout and graph models, language models and rule-based generators. Whether the result is buildable depends on whether dimensions and codes are checked as rules. A plausible image is not yet a dimensionally accurate plan."
+    antwort: "Yes: image models, layout and graph models, language models and rule-based generators all produce floor plans. Whether the result is buildable depends on whether dimensions and codes are checked as rules."
   - frage: "Are AI-generated floor plans code-compliant?"
-    antwort: "Not automatically. Learning models reproduce patterns from example data; they don't guarantee minimum widths, accessible door widths or maximum escape distances. That takes a check against explicit rules, either in the tool or by the designer."
-  - frage: "What is the difference between an AI floor plan generator and a parametric floor plan generator?"
-    antwort: "A learning generator derives layouts from examples, a parametric one from explicit rules and parameters. Parametric results can be traced back to their rules and edited. Many tools combine both."
-  - frage: "What is AI good for in floor plan design?"
-    antwort: "Ideation, inspiration for variants, questions of style, and as an interface for describing requirements in words. Unit counts, areas and code checks need geometry generated or checked by rules."
+    antwort: "Not automatically. Learning models reproduce patterns from example data; they don't guarantee accessible door widths or maximum escape distances. That takes a check against explicit rules."
+  - frage: "What is the difference between an AI and a parametric floor plan generator?"
+    antwort: "A learning generator derives layouts from examples, a parametric one from explicit rules. Parametric results can be traced back to their rules and edited."
 ---
 
-An **AI floor plan generator** produces layouts that look plausible within seconds. Whether they can be built is another matter: a model that learned from example images does not reliably respect door widths, corridor widths, clear turning spaces or escape routes. For residential feasibility, rules therefore matter more than pixels – while learning methods are strong where ideas and variants are needed.
+An **AI floor plan generator** produces layouts that look plausible in seconds. Whether they can be built is another matter: a model that learned from example images does not reliably respect door widths, corridors or escape routes. For a product comparison, see <Artikel k="floor-plan-generator-comparison">Best Floor Plan Generator Software</Artikel>. Our code examples are German; the argument is not.
 
-This article sorts the tools sold as "AI floor plan" software into five categories, sets out their strengths and weaknesses and uses a schematic check to show where a plausible-looking plan fails. We don't compare products here; that is the job of <Artikel k="floor-plan-generator-comparison">Best Floor Plan Generator Software</Artikel>. PLOTRA starts with German regulations, so the code examples are German, but the argument applies to any code.
+<Kasten titel="In short">
 
-## What an AI floor plan generator needs to deliver
+- "AI" covers five very different methods; only rule-based and hybrid ones return plans to scale.
+- Door widths and escape distances are geometry and can be checked, but only against explicit rules.
+- Learning methods help with ideas; for a unit count behind a land purchase, rules decide.
 
-A floor plan for a feasibility study has to do three things. It must be **dimensionally accurate**, so that areas and unit counts are right. It must meet the **regulations** that make it permittable. And it must be **editable**, because massing, <Begriff id="unit-mix">unit mix</Begriff> and <Begriff id="erschliessungstyp">circulation type</Begriff> keep changing in the early phase. A good-looking image meets none of these by itself.
+</Kasten>
 
-"AI" is an umbrella term. Behind it sit very different methods that differ in input, process and output.
+## Five kinds of AI floor plan generator
 
-## Five categories of AI floor plan tools
+A floor plan for a feasibility study must be **to scale**, **code-compliant** and **editable**, because massing, <Begriff id="unit-mix">unit mix</Begriff> and <Begriff id="erschliessungstyp">circulation type</Begriff> keep changing early on.
 
-<Grafik bild="/img/blog/ki-kategorien-en.svg" breite={1200} hoehe={480} alt="AI floor plan generator: five categories in a diagram – image model, layout and graph model, language model, rule-based generator and hybrid, each with input and output" unterschrift="Five kinds of AI floor plan tools – only rule-based and hybrid methods return plans to scale." />
+<Grafik bild="/img/blog/ki-kategorien-en.svg" breite={1200} hoehe={480} alt="AI floor plan generator: five categories in a diagram, image model, layout and graph model, language model, rule-based generator and hybrid, each with input and output" unterschrift="Only rule-based and hybrid methods return plans to scale." />
 
-### 1. Image-based generative models
+| Category | Output | To scale | Editable |
+|---|---|---|---|
+| Image model (GAN, diffusion) | pixel image | no | hardly |
+| Layout/graph model (rooms as nodes) | polygons | partly | limited |
+| Language model | text | not reliably | depends |
+| Rule-based (search or constraint solver) | vector plan | yes | yes |
+| Hybrid (proposal plus rule check) | usually vector | if rules check last | usually |
 
-These models learn from many example plans what a floor plan typically looks like and produce new images in that style. Common model families are generative adversarial networks and diffusion models; they are steered by an outline, a text prompt or a sketch.
+An image model knows no rule "corridor at least 1.20 m", only what its examples looked like. How rule-based generators work is covered in <Artikel k="parametric-floor-plan-generator">What Is a Parametric Floor Plan Generator?</Artikel> and <Artikel k="constraint-based-design">Constraint-Based Design Explained</Artikel>.
 
-- **Strengths:** very fast, great variety, good for mood, style and first ideas.
-- **Weaknesses:** The output is a pixel image. Walls, doors and dimensions have to be turned into geometry first. The model knows no rule "corridor at least 1.20 m", only how wide corridors tended to look in its examples. Areas written into the image are text, not measurements.
+## Why rules beat pixels
 
-### 2. Layout and graph-based learning methods
+Many requirements are pure geometry. In accessible apartments under the German standard DIN 18040-2:2011-09, corridors need at least 120 cm usable width, doors inside the apartment 80 cm and the entrance door 90 cm clear width, plus a 120 × 120 cm clear space in front of the WC, the washbasin and in the shower. Under § 35(2) of the German model building code (MBO, the template for the state building codes), an exit to a required stairwell or to the outside must be reachable within 35 m from every point of a habitable room. Escape route rules per <Begriff id="gebaeudeklasse">building class</Begriff>: [German article on building classes](/de/blog/gebaeudeklassen-rettungswege-mbo/) (in German).
 
-Here a plan is described as a structure: rooms are nodes, adjacencies and doors are edges. From such a room graph and an outline, the model generates room polygons or rectangles. The output is vector geometry, and room relationships – bathroom off the hall, kitchen next to living – hold better than in image models.
-
-- **Strengths:** structured output, controllable room sequence, variants for a given programme.
-- **Weaknesses:** Dimensions are learned, not guaranteed. What a model considers typical depends on its training data; if that comes from another housing market, room sizes and conventions won't match local requirements.
-
-### 3. Language models that describe or produce layouts
-
-Large language models can write a room programme, output coordinates or write scripts for CAD software. They make a convenient interface: requirements in words instead of forms. But they don't compute geometry reliably, and code values they quote "from memory" can be wrong. The broader topic is covered in <Artikel k="generative-ai-vs-parametric">Generative AI vs. Parametric Design</Artikel>; here only one point matters: a language model does not replace a check.
-
-### 4. Rule- and constraint-based parametric generators
-
-These generators work with explicit rules: building depth, structural grid, minimum widths, core positions, escape distances. A search method or constraint solver looks for solutions that satisfy every rule and ranks them by goals such as unit count or mix. How that works in detail is explained in <Artikel k="parametric-floor-plan-generator">What Is a Parametric Floor Plan Generator?</Artikel> and <Artikel k="constraint-based-design">Constraint-Based Design Explained</Artikel>.
-
-- **Strengths:** dimensionally accurate vector geometry, every wall traceable to a rule, metrics measured from the plan.
-- **Weaknesses:** Writing rules takes work, and whatever isn't encoded isn't checked. Results often look more schematic and less surprising.
-
-### 5. Hybrids
-
-Hybrids combine both. A learning model proposes variants, a rule check rejects or repairs invalid ones; or a rule-based generator produces valid solutions and a learned model ranks them on quality. A language model in front of a parametric engine is a hybrid too. What matters is who has the final say: if a rule checks last, the result holds as far as the rules reach.
-
-| Category | Output | Dimensionally accurate | Code check | Editable |
-|---|---|---|---|---|
-| Image model | pixel image | no | no | hardly |
-| Layout/graph model | polygons | partly | no | limited |
-| Language model | text, coordinates, script | not reliably | not reliably | depends on output |
-| Rule-based | vector plan | yes | as far as rules are encoded | yes |
-| Hybrid | usually vector plan | if rules have the final say | as far as rules are encoded | usually yes |
-
-## Why rules beat pixels in an AI floor plan
-
-**Dimensional accuracy.** An apartment labelled 60 m² in the image that measures only 54 m² changes the unit count, revenue and <Begriff id="net-to-gross">net-to-gross ratio</Begriff>. In feasibility, every centimetre of building depth counts.
-
-**Codes.** Many requirements are pure geometry and can be checked. In accessible apartments under the German standard DIN 18040-2:2011-09, corridors need a usable width of at least 120 cm, doors inside the apartment 80 cm clear width, the entrance door 90 cm, and there must be a clear space of 120 × 120 cm in front of the WC, the washbasin and in the shower area (details in the [German article on DIN 18040-2](/de/blog/din-18040-2-barrierefreie-grundrisse/), in German). Under § 35(2) of the German model building code (MBO), an exit to a required stairwell or to the outside must be reachable within 35 m from every point of a habitable room. Which escape route rules apply per <Begriff id="gebaeudeklasse">building class</Begriff> is covered in the [German article on building classes and escape routes](/de/blog/gebaeudeklassen-rettungswege-mbo/) (in German). A model that only "knows" such values statistically will meet them sometimes and miss them at other times.
-
-**Traceability.** When the client asks why there are 24 and not 26 apartments, you need a reason: not enough facade for the three-bedroom units, a second stairwell because of the 35 m rule. A rule-based generator can give one; an image model can't.
-
-**Editability.** If the building depth changes by a metre, a parametric plan adapts. A generated image has to be regenerated and will look different afterwards.
-
-**Metrics.** Living area, unit mix and efficiency can only be measured from geometry whose dimensions are right. That is the basis of every appraisal; see <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>.
+An apartment labelled 60 m² that measures 54 m² changes the unit count and the <Begriff id="net-to-gross">net-to-gross ratio</Begriff>. And only a rule-based generator can explain why there are 24 and not 26 apartments.
 
 ## Worked check: a plausible plan against the rules
 
-The following example is **schematic and constructed**, not the output of any particular product. It shows typical errors in plans that come from patterns rather than rules.
-
-<Kasten titel="Assumptions for the example">
-One-bedroom apartment (two rooms in German counting) at the end of an access gallery, building class 4, one required stairwell. The apartment is meant to be accessible, for example because it sits on the floor that must be accessible under § 50(1) MBO. Label in the image: "2 rooms, 60 m²". Internal area measured from the walls: 54 m². All dimensions are clear finished dimensions.
-</Kasten>
-
-| Check | Requirement | In the example | Result |
-|---|---|---|---|
-| Entrance door | ≥ 90 cm clear width (DIN 18040-2) | 85 cm | fails |
-| Bathroom door | ≥ 80 cm; hinged leaf must not open into the bathroom | 70 cm, opens inwards | fails |
-| Corridor in the apartment, 4.00 m long | ≥ 120 cm usable width | 1.05 m | fails |
-| Bathroom 1.70 × 2.00 m | 120 × 120 cm each in front of WC, washbasin and in the shower, overlap allowed | 0.90 m clear in front of the washbasin | fails |
-| Bedroom, double bed | 120 cm and 90 cm clear along the long sides | 0.70 m and 0.70 m | fails |
-| Escape route | exit to stairwell or outside within ≤ 35 m (§ 35(2) MBO) | farthest point in the bedroom 38 m | fails |
-| Area | measured, not labelled | 54 m² instead of 60 m² | metric wrong |
+**Schematic and constructed**, not the output of any particular product. Assumption: a one-bedroom apartment (two rooms in German counting) at the end of an access gallery, building class 4, meant to be accessible.
 
 <Grafik bild="/img/blog/ki-pruefbeispiel-en.svg" breite={1200} hoehe={500} alt="AI generated floor plan checked against rules: schematic one-bedroom apartment with marked errors in door width, corridor width, bathroom clear space and the 35 m escape distance" unterschrift="Constructed test case: six rule violations in a plan that looks plausible." />
 
-None of these errors shows in the image. Each one is found by measuring – if the tool measures. More important is what the fix costs. Using the figures from the worked example in the German DIN 18040-2 article:
+| Check | Requirement | In the example |
+|---|---|---|
+| Entrance door | ≥ 90 cm (DIN 18040-2) | 85 cm |
+| Bathroom door | ≥ 80 cm, not opening inwards | 70 cm, opens inwards |
+| Corridor | ≥ 120 cm | 1.05 m |
+| Bathroom | 120 × 120 cm in front of the washbasin | 0.90 m clear |
+| Double bed | 120 and 90 cm clear along the sides | 0.70 and 0.70 m |
+| Escape route | ≤ 35 m (§ 35(2) MBO) | 38 m |
+| Area | measured | 54 instead of labelled 60 m² |
 
-<Kasten titel="Calculation: extra area from the fix">
+None of these errors shows in the image. Fixing them costs area; the apartment no longer fits its bay, and the floor needs a new division. That is why rules belong at the start.
 
-- Corridor 4.00 m long, 1.05 → 1.20 m: + 0.60 m²
-- Bathroom 1.70 × 2.00 m = 3.40 m² → 2.20 × 2.40 m = 5.28 m²: + 1.88 m²
-- Bedroom 3.20 × 3.30 m = 10.56 m² → 3.90 × 3.50 m = 13.65 m²: + 3.09 m²
-- **total about + 5.6 m²**, a little over 10 % of 54 m²
+## Where AI helps in floor plan design
 
-</Kasten>
+Learning methods are good at ideas, variants, style and as an interface in plain words. In a hybrid, learning widens the search space and rules decide what is valid.
 
-The corrected apartment no longer fits the same bay of the building. It gets wider, the neighbouring unit narrower, or a unit drops out. If the apartment is too far from the stairwell, a second stairwell or a different circulation type is needed. An "almost finished" plan turns into a new division of the floor. That is why rules belong at the start of floor plan generation, not at the end.
-
-## Where AI does well in floor plan design
-
-None of this is an argument against learning methods. They are good at things rules capture poorly:
-
-- **Ideation:** unexpected room sequences and typologies you wouldn't have drawn yourself.
-- **Variant inspiration:** many alternatives for a room programme in a short time.
-- **Style:** atmosphere, materials, presentation for communication.
-- **Interface:** describing requirements in words, having results explained.
-
-A hybrid often makes the most sense: learning methods widen the search space, rules decide what is valid. For a unit count that a land purchase depends on, the rule check should have the final say.
-
-## Checklist: does the tool deliver buildable floor plans?
-
-1. **Vector or image?** Does the tool output walls, doors and rooms as geometry, or a picture?
-2. **Which rules are encoded?** Ask for a list: minimum widths, door sizes, clear spaces, escape distances – and for which country.
-3. **Are rules enforced during generation or only checked afterwards?** Both work if violations are made visible.
-4. **Where do the areas come from?** Measured under a named standard, or taken from a label?
-5. **Can you edit the result** without regenerating it?
-6. **Is the result reproducible?** Same input, same result – or something different every run?
-7. **Does it start from your massing?** A layout for an empty box does little for feasibility.
-8. **Does it tell you when nothing fits?** A good tool reports "mix not achievable" instead of quietly delivering a flawed plan.
-
-<Grafik bild="/img/blog/ki-hybrid-en.svg" breite={1200} hoehe={500} alt="AI apartment layout in a hybrid workflow: learned proposal, rule check, correction and metrics as a loop" unterschrift="Hybrid loop: the learned proposal is checked against rules and corrected before metrics are produced." />
+<Grafik bild="/img/blog/ki-hybrid-en.svg" breite={1200} hoehe={500} alt="AI apartment layout in a hybrid workflow: learned proposal, rule check, correction and metrics as a loop" unterschrift="The learned proposal is checked against rules and corrected before metrics are produced." />
 
 ## What PLOTRA does and doesn't do
 
-We build PLOTRA, a browser-based tool for early-stage housing studies that starts with German regulations. Buildings can be drawn, assembled from building forms or generated to a target <Begriff id="gfz">FAR</Begriff>; on our home page this massing generator is called the "AI generator". An AI assistant generates variants, changes buildings and checks metrics and <Begriff id="abstandsflaeche">setback distances</Begriff>. We don't describe here how the generator works technically. FAR, <Begriff id="grz">site coverage</Begriff>, <Begriff id="bgf">GFA</Begriff> and unit mix update with every building.
+We build PLOTRA, a browser-based tool for early-stage housing studies. On our website the massing generator is called the "AI generator". Technically it divides the building into sections with one stair core each and picks a typology and mix per section from a catalogue, deterministically. A 34 × 12 m slab becomes two 17 m sections; with a two-unit and a three-unit core it holds five apartments per floor. <Begriff id="gfz">FAR</Begriff>, <Begriff id="grz">site coverage</Begriff>, <Begriff id="bgf">GFA</Begriff>, units and parking update with every building; apartment division comes with the Pro plan.
 
-From the Pro plan, PLOTRA generates floor plates from the division into apartments: with stair cores, party walls and schematic room zoning. It does **not** check escape routes, accessibility under DIN 18040-2 or living area under the German living space ordinance (WoFlV); furniture, dimensioning, WoFlV living area, daylight and facades are in development. The checks in the example above remain a design task.
+PLOTRA does **not** check escape routes, accessibility under DIN 18040-2 or living area under the German living space ordinance (WoFlV). Those checks remain a design task.
 
 ## Further reading
 
 - <Artikel k="parametric-floor-plan-generator">What Is a Parametric Floor Plan Generator?</Artikel>
-- <Artikel k="constraint-based-design">Constraint-Based Design Explained</Artikel>
 - <Artikel k="generative-ai-vs-parametric">Generative AI vs. Parametric Design</Artikel>
 - <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>
-- <Artikel k="floor-plan-generator-comparison">Best Floor Plan Generator Software</Artikel>
-- [Accessible floor plans under DIN 18040-2](/de/blog/din-18040-2-barrierefreie-grundrisse/) (in German)
-- [Building classes and escape routes under the MBO](/de/blog/gebaeudeklassen-rettungswege-mbo/) (in German)
+- <Artikel k="constraint-based-design">Constraint-Based Design Explained</Artikel>

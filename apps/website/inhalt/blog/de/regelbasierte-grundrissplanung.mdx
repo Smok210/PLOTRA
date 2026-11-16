@@ -1,13 +1,13 @@
 ---
 title: "Regelbasierte Grundrissplanung erklärt: Wie Algorithmen Wohnungen anordnen"
-description: "Regelbasierte Grundrissplanung erklärt: harte und weiche Randbedingungen, wie Algorithmen Lösungen suchen und was passiert, wenn keine Lösung existiert."
+description: "Regelbasierte Grundrissplanung erklärt: harte und weiche Randbedingungen, Suchverfahren, Konflikte und drei gültige Teilungen desselben Riegels im Beispiel."
 translationKey: constraint-based-design
 primaryKeyword: regelbasierte Grundrissplanung
-secondaryKeywords: [Constraint-basiertes Entwerfen, Grundriss Algorithmus, automatische Grundrissplanung, Randbedingungen Entwurf, Optimierung Grundriss, harte und weiche Randbedingungen, Constraint Solver Architektur, algorithmische Grundrissplanung, Zielfunktion Entwurf, Grundrissregeln prüfen]
+secondaryKeywords: [Constraint-basiertes Entwerfen, Grundriss Algorithmus, automatische Grundrissplanung, Randbedingungen Entwurf, harte und weiche Randbedingungen, Constraint Solver Architektur, Zielfunktion Entwurf, Grundrissregeln prüfen]
 cluster: grundrisse
 funnel: TOFU
 publishedAt: 2026-11-16
-updatedAt: 2026-11-16
+updatedAt: 2026-11-17
 author: plotra
 pillar: false
 draft: false
@@ -17,182 +17,105 @@ imageAlt: "Regelbasierte Grundrissplanung: Geschossplatte mit Maßketten und erf
 relatedPosts: [parametric-floor-plan-generator, unit-mix-optimization, ai-floor-plan-generator]
 cta:
   titel: "Grundrissvarianten für Ihr Grundstück erzeugen"
-  text: "Mit der Adresse beginnen, Baukörper setzen, in Wohnungen teilen und Geschosspläne mit Treppenkernen erzeugen. Grundrisse sind ab dem Tarif Pro enthalten."
+  text: "Baukörper setzen und in Wohnungen teilen. Grundrisse sind ab dem Tarif Pro enthalten."
   knopf: "Kostenlos testen"
   ziel: app
 faq:
   - frage: "Was ist regelbasierte Grundrissplanung?"
-    antwort: "Ein Vorgehen, bei dem Anforderungen an einen Grundriss als prüfbare Regeln formuliert werden – Mindestbreiten, Flächen, Rettungswege, Wohnungsmix – und ein Algorithmus Anordnungen sucht, die alle verbindlichen Regeln erfüllen und die Ziele möglichst gut erreichen."
+    antwort: "Anforderungen an einen Grundriss werden als prüfbare Regeln formuliert, etwa Mindestbreiten, Rettungswege oder Wohnungsmix. Ein Algorithmus sucht Anordnungen, die alle verbindlichen Regeln erfüllen und die Ziele möglichst gut erreichen."
   - frage: "Was ist der Unterschied zwischen harten und weichen Randbedingungen?"
-    antwort: "Harte Randbedingungen müssen erfüllt sein, sonst ist eine Lösung ungültig, etwa eine maximale Rettungsweglänge. Weiche Randbedingungen dürfen verletzt werden, kosten dann aber Punkte in der Bewertung, etwa der Wunsch nach einer Durchsteckwohnung je Abschnitt."
+    antwort: "Harte Randbedingungen müssen erfüllt sein, sonst ist eine Lösung ungültig, etwa eine maximale Rettungsweglänge. Weiche Randbedingungen dürfen verletzt werden, kosten dann aber Punkte in der Bewertung."
   - frage: "Was passiert, wenn ein Grundriss-Algorithmus keine Lösung findet?"
-    antwort: "Dann widersprechen sich harte Regeln. Ein gutes Werkzeug zeigt, welche Regeln gemeinsam den Konflikt auslösen und welche Änderung ihn auflösen würde, zum Beispiel ein längerer Abschnitt oder eine Wohnung weniger."
-  - frage: "Ist regelbasierte Grundrissplanung dasselbe wie KI?"
-    antwort: "Nein. Regelbasierte Verfahren arbeiten mit ausdrücklich formulierten Regeln und lassen sich darauf zurückführen. Lernende Verfahren leiten Muster aus Beispielen ab. Beides lässt sich kombinieren, etwa wenn gelernte Vorschläge anschließend gegen Regeln geprüft werden."
+    antwort: "Dann widersprechen sich harte Regeln. Ein gutes Werkzeug nennt die Regeln, die gemeinsam den Konflikt auslösen, und zeigt, welche Änderung ihn auflöst, zum Beispiel ein längerer Abschnitt."
 ---
 
-**Regelbasierte Grundrissplanung** heißt: Sie formulieren, was ein Grundriss erfüllen muss und was er möglichst erfüllen soll, und ein Algorithmus sucht Anordnungen, die diese Regeln einhalten. Verbindliche Regeln trennen gültige von ungültigen Lösungen, Ziele reihen die gültigen. Gibt es keine gültige Lösung, sollte das Verfahren sagen, welche Regeln sich widersprechen.
+**Regelbasierte Grundrissplanung** heißt: Sie formulieren, was ein Grundriss erfüllen muss und was er möglichst erfüllen soll, und ein Algorithmus sucht Anordnungen, die diese Regeln einhalten. Verbindliche Regeln trennen gültige von ungültigen Lösungen, Ziele reihen die gültigen.
 
-Dieser Artikel erklärt die Begriffe hinter dem Constraint-basierten Entwerfen, zeigt typische Regeln aus dem Wohnungsbau, beschreibt, wie Algorithmen suchen, und rechnet das an einem Abschnitt zwischen zwei Treppenkernen durch – einschließlich zweier Fälle, in denen es keine Lösung gibt.
+<Kasten titel="Kurz gesagt">
 
-## Was ist regelbasierte Grundrissplanung?
-
-Im Englischen heißt das Prinzip *constraint-based design*. Ein Constraint ist eine Randbedingung: eine Aussage über den Entwurf, die wahr oder falsch sein kann oder sich mit einer Zahl bewerten lässt. Drei Arten sollten Sie auseinanderhalten:
-
-| Art | Bedeutung | Beispiel |
-|---|---|---|
-| Harte Randbedingung | muss erfüllt sein, sonst ist die Lösung ungültig | Rettungsweglänge, Breite des Abschnitts |
-| Weiche Randbedingung | soll erfüllt sein; Verletzung kostet Punkte | eine Durchsteckwohnung je Abschnitt |
-| Ziel | soll möglichst groß oder klein werden | Wohnfläche, ungenutzte Fassade |
-
-Die Unterscheidung ist keine Formsache. Harte Regeln können eine Aufgabe unlösbar machen, weiche nie. Wer jeden Wunsch als harte Regel einträgt, bekommt schnell gar kein Ergebnis. Wer Pflichten nur als weiche Regel einträgt, bekommt Grundrisse, die gut aussehen und nicht genehmigungsfähig sind.
-
-Ein regelbasiertes Verfahren besteht damit aus drei Teilen: Variablen (wo liegt welche Wohnung, wie ist sie orientiert), Randbedingungen (was ist erlaubt) und einer Bewertung (was ist besser). Das Grundprinzip parametrischer Werkzeuge beschreibt der Übersichtsartikel <Artikel k="parametric-floor-plan-generator">Parametrischer Grundriss-Generator</Artikel>.
-
-## Randbedingungen im Wohnungsbau: Normwert oder Planungsannahme
-
-Im Wohnungsbau kommen Regeln aus sehr verschiedenen Quellen. Für die regelbasierte Grundrissplanung ist entscheidend, woher eine Zahl stammt, denn davon hängt ab, ob sie hart oder weich sein darf.
-
-| Regel | Herkunft | Typ |
-|---|---|---|
-| Ausgang in einen notwendigen Treppenraum oder ins Freie in höchstens 35 m Entfernung | § 35 Abs. 2 MBO, in den Ländern entsprechend | hart |
-| <Begriff id="abstandsflaeche">Abstandsflächen</Begriff> nach MBO-Grundregel 0,4 H, mindestens 3 m | Landesbauordnung | hart, wirkt auf den Baukörper |
-| Bewegungsflächen 120 × 120 cm, Flur in der Wohnung mindestens 120 cm breit | DIN 18040-2, für barrierefrei nutzbare Wohnungen | hart, wo die Norm gefordert ist |
-| Mindestbreite einer Wohnung an der Fassade | Planungsannahme des Büros | hart oder weich, je nach Projekt |
-| Wohnungsmix als Spannen, etwa 2-Zimmer 20–40 % | Programm des Bauherrn | weich, bei Förderung teilweise hart |
-
-Die Tabelle zeigt einen wichtigen Unterschied. Die 35 m stehen im Gesetz; Details dazu im Artikel <Artikel k="gebaeudeklassen-mbo">Gebäudeklassen und Rettungswege nach MBO</Artikel>. Die Bewegungsflächen sind Normwerte, die greifen, wo barrierefreie Wohnungen verlangt sind; siehe <Artikel k="din-18040-2-grundriss">Barrierefreie Grundrisse nach DIN 18040-2</Artikel>. Eine Mindestbreite von 4,50 m je Wohnung dagegen steht in keiner Vorschrift. Sie ist eine Erfahrungsgröße des Planers. Ein gutes Werkzeug kennzeichnet beides unterschiedlich, damit niemand eine Büroregel für Baurecht hält.
-
-Abstandsflächen begrenzen den Baukörper, nicht die Wohnung. Sie gehören in die erste Stufe, in der das Gebäude entsteht. Wie der Baukörper in Geschosspläne übergeht, steht in <Artikel k="massing-to-floor-plan">Von der Volumenstudie zum Grundriss</Artikel>; wie Mix-Spannen formuliert werden, in <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel>.
-
-## Wie ein Grundriss-Algorithmus Lösungen sucht
-
-Die Suche nach Grundrissen ist ein kombinatorisches Problem. Schon die Frage, ob jede Wohnung zur Nord- oder Südfassade liegt oder durchgesteckt ist, hat bei zwölf Wohnungen 3¹² = 531.441 Möglichkeiten. Algorithmen gehen deshalb mit verschiedenen Strategien vor.
-
-### Vollständige Aufzählung
-
-Bei kleinen Teilproblemen prüft man einfach alle Möglichkeiten. Das ist langsam, aber exakt: Man findet jede gültige Lösung und kann beweisen, dass es keine gibt, wenn keine auftaucht. Der Artikel zum Wohnungsmix zählt so alle Kombinationen auf, die in einen Abschnitt passen.
-
-### Constraint-Propagation und Backtracking
-
-Propagation schränkt die möglichen Werte einer Variablen ein, bevor gesucht wird. Ist eine Wohnung durchgesteckt zu schmal, fällt „durchgesteckt“ für sie weg. Backtracking baut eine Lösung Schritt für Schritt auf und bricht einen Zweig ab, sobald eine harte Regel verletzt ist, statt ihn zu Ende zu rechnen. Beides zusammen ist der Kern klassischer Constraint-Solver.
-
-### Optimierung mit Zielfunktion
-
-Unter den gültigen Lösungen reiht eine Zielfunktion: eine gewichtete Summe aus Zielen und Strafpunkten für verletzte weiche Regeln. Mathematische Verfahren wie die ganzzahlige Optimierung können für passend formulierte Probleme die beste Lösung finden und ihre Optimalität belegen.
-
-### Heuristiken
-
-Bei großen Problemen kommen Heuristiken zum Einsatz: gierige Verfahren, lokale Suche, evolutionäre Algorithmen. Sie finden schnell gute Lösungen, garantieren aber nicht, dass es keine bessere gibt – und auch nicht, dass es keine gibt, wenn sie keine finden.
-
-### Stufenweises Vorgehen
-
-Praktisch zerlegen die meisten Generatoren die Aufgabe: Grundgerüst mit Treppenkernen, dann Wohnungen, dann Räume, dann Wände und Türen, zum Schluss die Bewertung. Jede Stufe löst ein kleineres Problem. Der Preis: Eine frühe Entscheidung, etwa die Lage der Kerne, kann spätere Lösungen ausschließen. Gute Verfahren gehen dann eine Stufe zurück.
-
-<Grafik bild="/img/blog/regelbasiert-trichter-de.svg" breite={1200} hoehe={490} alt="Regelbasierte Grundrissplanung als Trichter: alle Zuordnungen, Filter durch harte Randbedingungen, gültige Anordnungen, Bewertung mit weichen Zielen, beste Lösung" unterschrift="Rechenbeispiel: Propagation und harte Regeln verkleinern 324 Zuordnungen auf 6 gültige Anordnungen." />
-
-## Rechenbeispiel: ein Abschnitt zwischen zwei Kernen
-
-Grundlage ist der Riegel aus <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel>: 13 m tief, durch Treppenkerne in Abschnitte geteilt. Dort wurden alle Kombinationen gesucht, die nach Fläche in einen Abschnitt passen; ob sie auch nach Breite an der Fassade passen, blieb offen. Diesen Filter ergänzen wir hier. Alle Werte sind **Annahmen für das Beispiel**, keine Richtwerte.
-
-| Annahme | Wert |
-|---|---:|
-| Abschnitt zwischen zwei Kernen | 20 m lang, 13 m tief |
-| Fassade je Seite (Nord, Süd) | 20 m |
-| nutzbare Tiefe einseitig / durchgesteckt | 5 m / 10 m |
-| Flure, Wände, Schächte | pauschal in der nutzbaren Tiefe (Vereinfachung) |
-| Wohnungsgrößen | 1 Zi 35, 2 Zi 50, 3 Zi 70, 4 Zi 90 m² |
-
-Die Breite einer Wohnung an der Fassade ergibt sich aus Fläche geteilt durch nutzbare Tiefe. Eine durchgesteckte Wohnung belegt dieselbe Breite an beiden Fassaden.
-
-### Harte Randbedingungen
-
-1. **Gesamtbreite:** Je Fassade höchstens 20 m.
-2. **Mindestbreite:** 4,50 m je Wohnung (Planungsannahme, kein Normwert).
-3. **Höchstbreite:** 12 m je Wohnung; längere einseitige Wohnungen werden zu Schläuchen (Planungsannahme).
-4. **Wohnungszahl:** 3 bis 4 Wohnungen je Abschnitt (Annahme aus der Erschließung).
-5. **Fläche:** 180 bis 195 m² je Abschnitt, wie im Wohnungsmix-Artikel.
-6. **Rettungsweg:** 35 m bis zum Ausgang in einen Treppenraum. Bei 20 m Abschnittslänge mit Kernen an beiden Enden wird diese Regel hier nicht knapp; im Entwurf ist die tatsächliche Entfernung trotzdem nachzuweisen.
-
-Regel 6 ist eine *inaktive* Randbedingung: geprüft, aber nicht bestimmend. Auch das gehört in die Nachvollziehbarkeit.
-
-### Schritt 1: Propagation
-
-| Wohnung | einseitig | durchgesteckt | verbleibende Orientierung |
-|---|---:|---:|---|
-| 1 Zi, 35 m² | 7,0 m | 3,5 m – zu schmal | nur einseitig |
-| 2 Zi, 50 m² | 10,0 m | 5,0 m | beide |
-| 3 Zi, 70 m² | 14,0 m – zu breit | 7,0 m | nur durchgesteckt |
-| 4 Zi, 90 m² | 18,0 m – zu breit | 9,0 m | nur durchgesteckt |
-
-Ohne einen einzigen Suchschritt sind die Möglichkeiten schon deutlich kleiner.
-
-### Schritt 2: Suche
-
-Von den acht Kombinationen aus dem Wohnungsmix-Artikel haben sechs drei oder vier Wohnungen. Für jede Wohnung gibt es drei Orientierungen (Nord, Süd, durchgesteckt), zusammen 324 Zuordnungen. Davon halten 18 alle harten Regeln ein. Fasst man Spiegelungen und Vertauschungen zusammen, bleiben **sechs Anordnungen**.
-
-### Schritt 3: Bewertung
-
-Weiche Ziele mit Gewichten (Annahme): 1 Punkt je 10 m² Wohnfläche, 2 Punkte je Familienwohnung (3 oder 4 Zimmer), 1 Punkt je Durchsteckwohnung, minus 1 Punkt je Meter ungenutzter Fassade.
-
-| Anordnung | Wohnungen | Fläche | Fassade N/S | Punkte |
-|---|---|---:|---:|---:|
-| A | 2 Zi + 2 Zi einseitig, 4 Zi durchgesteckt | 190 m² | 19/19 m | 20 |
-| B | 2 Zi, 2 Zi, 4 Zi, alle durchgesteckt | 190 m² | 19/19 m | 22 |
-| **C** | **2 Zi, 3 Zi, 3 Zi, alle durchgesteckt** | **190 m²** | **19/19 m** | **24** |
-| D | 1 Zi + 2 Zi einseitig, zwei 2 Zi durchgesteckt | 185 m² | 17/20 m | 17,5 |
-| E | 1 Zi + drei 2 Zi, alle einseitig | 185 m² | 17/20 m | 15,5 |
-| F | zwei 1 Zi einseitig, 2 Zi + 3 Zi durchgesteckt | 190 m² | 19/19 m | 21 |
-
-Anordnung C gewinnt mit drei Wohnungen. Gibt der Bauherr zusätzlich 3 Punkte je Wohnung, liegen C und F mit je 33 Punkten gleichauf. Die Rangfolge hängt an der Gewichtung, nicht am Algorithmus. Deshalb gehört sie offen auf den Tisch.
-
-<Grafik bild="/img/blog/regelbasiert-anordnungen-de.svg" breite={1200} hoehe={710} alt="Grundriss Algorithmus am Beispiel: sechs gültige Anordnungen von Wohnungen in einem Abschnitt 20 mal 13 Meter zwischen zwei Treppenkernen, mit Punkten der Bewertung" unterschrift="Die sechs gültigen Anordnungen mit Breiten und Punktzahl; C gewinnt unter den gewählten Gewichten." />
-
-## Wenn es keine Lösung gibt
-
-Zwei Kombinationen aus dem Wohnungsmix-Artikel finden keine einzige gültige Anordnung, obwohl sie nach Fläche passen:
-
-- **35 + 70 + 90 m²:** 3- und 4-Zimmer-Wohnung sind nur durchgesteckt möglich und belegen beidseitig 7 + 9 = 16 m. Auf jeder Seite bleiben 4 m. Die 1-Zimmer-Wohnung braucht einseitig 7 m.
-- **35 + 35 + 35 + 90 m²:** Nach der 4-Zimmer-Wohnung bleiben je Seite 11 m. Drei 1-Zimmer-Wohnungen mit 7 m lassen sich nicht auf zwei Seiten verteilen, ohne dass eine Seite 14 m braucht.
-
-Der Fachbegriff ist *Infeasibility*: Die harten Regeln widersprechen sich. Hilfreich ist dann nicht die Meldung „keine Lösung“, sondern die **Konfliktmenge** – die kleinste Gruppe von Regeln, die gemeinsam unerfüllbar ist. Im ersten Fall: Fassadenbreite 20 m, Mindestbreite (kein 1-Zimmer durchgesteckt), Höchstbreite (3 und 4 Zimmer nur durchgesteckt) und die festen Wohnungsgrößen.
-
-Daraus folgen Auswege, und nicht jeder hilft. Hebt man die Höchstbreite auf 14 m an, darf die 3-Zimmer-Wohnung einseitig liegen. Dann braucht eine Seite 14 + 9 = 23 m; der Konflikt bleibt. Ein Abschnitt von 23 m Länge löst dagegen beide Fälle. Im Wohnungsmix-Artikel liegt diese Kombination in Mix C im Endabschnitt am Giebel. Dort gibt es eine dritte Fassade; ob sie reicht, wäre gesondert zu prüfen.
-
-Auch Kombinationen aus Vorgaben können unlösbar sein. Verlangt der Bauherr vier Wohnungen und zwei Familienwohnungen je Abschnitt, braucht schon die kleinste Lösung 35 + 35 + 70 + 70 = 210 m², mehr als die 195 m², die der Abschnitt hergibt. Ein gutes Werkzeug sagt genau das, statt still eine Regel zu brechen.
-
-<Grafik bild="/img/blog/regelbasiert-konflikt-de.svg" breite={1200} hoehe={470} alt="Randbedingungen Entwurf im Konflikt: Abschnitt 20 Meter mit 3-Zimmer- und 4-Zimmer-Wohnung durchgesteckt, für die 1-Zimmer-Wohnung fehlen 3 Meter Fassade" unterschrift="Ohne Lösung: 35 + 70 + 90 m² braucht 23 m Fassade. Nur ein längerer Abschnitt hilft." />
-
-## Nachvollziehbarkeit: Warum genau dieser Grundriss?
-
-Ein Ergebnis aus der regelbasierten Grundrissplanung ist nur so viel wert wie seine Begründung. Für jede Lösung sollten Sie nachlesen können:
-
-- welche Regeln geprüft wurden und woher sie stammen – Gesetz, Norm oder Planungsannahme;
-- welche Regeln die Lösung bestimmt haben (aktiv) und welche nur erfüllt waren (inaktiv);
-- wie sich die Punktzahl zusammensetzt und mit welchen Gewichten;
-- bei fehlender Lösung: die Konfliktmenge und mögliche Auswege.
-
-Damit lässt sich die Frage des Bauherrn beantworten, warum es drei und nicht vier Wohnungen sind. Im Beispiel: Vier Wohnungen gehen, kosten aber nach der gewählten Gewichtung Familienwohnungen oder Fassade. Wie sich regelbasierte und lernende Verfahren hierbei unterscheiden, beschreibt <Artikel k="ai-floor-plan-generator">KI-Grundriss-Generator oder parametrische Grundrisse</Artikel>.
-
-<Kasten titel="Was das Beispiel zeigt">
-
-- Eine Fläche, die rechnerisch passt, passt nicht automatisch an der Fassade.
-- Propagation schließt viele Varianten aus, bevor gesucht wird.
-- Die beste Lösung hängt an der Gewichtung der weichen Ziele.
-- Keine Lösung ist auch ein Ergebnis, wenn der Konflikt benannt wird.
+- Harte Regeln entscheiden, ob eine Lösung gültig ist; weiche Regeln und Ziele, welche die beste ist.
+- Dieselben Regeln lassen oft mehrere Lösungen zu: im Beispiel 16, 20 oder 24 Wohnungen im selben Riegel.
+- Keine Lösung ist auch ein Ergebnis, wenn das Werkzeug die widersprüchlichen Regeln benennt.
 
 </Kasten>
 
-## Was PLOTRA dabei übernimmt und was nicht
+## Regelbasierte Grundrissplanung: harte und weiche Randbedingungen
 
-Wir entwickeln PLOTRA, ein Werkzeug im Browser für die frühe Bebauungsstudie, beginnend mit deutschem Baurecht. Sie setzen Baukörper auf einem echten Grundstück oder lassen sie vom KI-Generator zu einer Ziel-GFZ erzeugen; Abstandsflächen werden wandweise nach der MBO-Grundregel geprüft, die Hochhausgrenze von 22 m ebenfalls. Ab dem Tarif Pro teilt PLOTRA die Baukörper in Wohnungen und erzeugt Geschosspläne mit Treppenkernen und Wohnungstrennwänden; die Räume werden schematisch zoniert.
+Im Englischen heißt das Prinzip *constraint-based design*. Eine Randbedingung ist eine Aussage über den Entwurf, die wahr oder falsch ist oder sich bewerten lässt.
 
-Die in diesem Artikel beschriebenen Suchverfahren und die Bewertung sind allgemeine Methoden, keine Beschreibung der Arbeitsweise von PLOTRA. Rettungswege, Barrierefreiheit nach DIN 18040-2 und Wohnfläche nach WoFlV prüft PLOTRA nicht; Möblierung, Bemaßung und Wohnfläche nach WoFlV sind in Arbeit.
+| Art | Bedeutung | Beispiel |
+|---|---|---|
+| harte Randbedingung | muss erfüllt sein, sonst ist die Lösung ungültig | Rettungsweglänge, Länge des Abschnitts |
+| weiche Randbedingung | soll erfüllt sein; Verletzung kostet Punkte | eine Durchsteckwohnung je Abschnitt |
+| Ziel | soll möglichst groß oder klein werden | Wohnungsfläche, Wohnungszahl |
+
+Harte Regeln können eine Aufgabe unlösbar machen, weiche nie. Wer jeden Wunsch hart einträgt, bekommt kein Ergebnis. Wer Pflichten nur weich einträgt, bekommt Grundrisse, die nicht genehmigungsfähig sind.
+
+Entscheidend ist, woher eine Zahl stammt:
+
+| Regel | Herkunft | Typ |
+|---|---|---|
+| Ausgang in einen notwendigen Treppenraum oder ins Freie in höchstens 35 m | § 35 Abs. 2 MBO, in den Ländern entsprechend | hart |
+| <Begriff id="abstandsflaeche">Abstandsflächen</Begriff> 0,4 H, mindestens 3 m | MBO-Grundregel, Landesbauordnung | hart, wirkt auf den Baukörper |
+| Bewegungsflächen 120 × 120 cm | DIN 18040-2, für barrierefrei nutzbare Wohnungen | hart, wo die Norm gefordert ist |
+| Mindestbreite einer Wohnung an der Fassade | Planungsannahme des Büros | hart oder weich |
+| <Begriff id="unit-mix">Wohnungsmix</Begriff> als Spannen | Programm des Bauherrn | weich, bei Förderung teilweise hart |
+
+Die 35 m stehen im Gesetz (<Artikel k="gebaeudeklassen-mbo">Gebäudeklassen und Rettungswege nach MBO</Artikel>). Eine Mindestbreite von 4,50 m steht in keiner Vorschrift. Ein gutes Werkzeug kennzeichnet beides unterschiedlich.
+
+## Wie ein Grundriss-Algorithmus Lösungen sucht
+
+Die Suche ist kombinatorisch: Schon die Frage, ob jede von zwölf Wohnungen nach Norden, nach Süden oder durchgesteckt liegt, hat 3¹² = 531.441 Möglichkeiten.
+
+| Verfahren | Prinzip | Garantie |
+|---|---|---|
+| vollständige Aufzählung | alle Möglichkeiten prüfen | findet jede Lösung, beweist „keine Lösung“; nur für kleine Teilprobleme |
+| Propagation und Backtracking | unmögliche Werte vorab streichen, Zweige bei Regelverstoß abbrechen | exakt; Kern klassischer Constraint-Solver |
+| ganzzahlige Optimierung | Zielfunktion über alle gültigen Lösungen | kann bei passender Formulierung die beste Lösung belegen |
+| Heuristiken | gierige Verfahren, lokale Suche, evolutionäre Algorithmen | schnell, aber ohne Garantie für Optimum oder „keine Lösung“ |
+
+Praktisch zerlegen die meisten Generatoren die Aufgabe in Stufen: Treppenkerne, dann Wohnungen, dann Räume, Wände und Türen. Eine frühe Entscheidung wie die Lage der Kerne kann spätere Lösungen ausschließen.
+
+## Rechenbeispiel: drei gültige Lösungen für denselben Riegel
+
+Ein Riegel mit 34 × 12 m und vier Geschossen, 408 m² <Begriff id="bgf">BGF</Begriff> je Geschoss, 1.632 m² gesamt. Die Teilungs-Engine in PLOTRA bildet zwei Abschnitte zu 17 m mit je einem Treppenhaus. Je Abschnitt passt ein Zweispänner oder ein Dreispänner. Dieselben Regeln ergeben drei gültige Teilungen:
+
+<Grafik bild="/img/blog/plan-zwei-zweispaenner-de.svg" breite={1200} hoehe={602} alt="Regelbasierte Grundrissplanung, Lösung 1: zwei Zweispänner im Riegel 34 × 12 m mit vier 3-Zimmer-Wohnungen" unterschrift="Lösung 1: zwei Zweispänner, vier Wohnungen je Geschoss." />
+
+<Grafik bild="/img/blog/plan-zweispaenner-dreispaenner-de.svg" breite={1200} hoehe={602} alt="Regelbasierte Grundrissplanung, Lösung 2: Zweispänner und Dreispänner im Riegel 34 × 12 m mit fünf Wohnungen von 1 bis 3 Zimmern" unterschrift="Lösung 2: Zweispänner und Dreispänner, fünf Wohnungen je Geschoss." />
+
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-de.svg" breite={1200} hoehe={602} alt="Regelbasierte Grundrissplanung, Lösung 3: zwei Dreispänner im Riegel 34 × 12 m mit je einer 1-Zimmer- und zwei 2-Zimmer-Wohnungen" unterschrift="Lösung 3: zwei Dreispänner, sechs Wohnungen je Geschoss." />
+
+| Lösung | Wohnungen je Geschoss | Wohnungen gesamt | Wohnungsfläche je Geschoss | <Begriff id="net-to-gross">Netto-Brutto</Begriff> |
+|---|---:|---:|---:|---:|
+| zwei Zweispänner | 4 | 16 | 297,8 m² | 0,73 |
+| Zweispänner und Dreispänner | 5 | 20 | 293,8 m² | 0,72 |
+| zwei Dreispänner | 6 | 24 | 289,7 m² | 0,71 |
+| zum Vergleich: Pauschalwert 0,75 und 70 m² | – | rund 17,5 | – | – |
+
+Wohnungsfläche = Wohnungsfläche (NIA) im Regelgeschoss. Netto-Brutto = NIA je Geschoss ÷ 408 m².
+
+Welche Lösung die beste ist, entscheidet die Zielfunktion. Zählt die Fläche, gewinnen zwei Zweispänner. Zählt die Wohnungszahl, gewinnen zwei Dreispänner, mit 8,1 m² weniger Wohnungsfläche je Geschoss. Die Gewichtung gehört deshalb offen auf den Tisch; mehr dazu in <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel>.
+
+## Wenn es keine Lösung gibt
+
+Ein kleines Beispiel mit **Annahmen**: Abschnitt mit 20 m Fassade je Seite, nutzbare Tiefe 5 m einseitig und 10 m durchgesteckt, Wohnungsbreite 4,50 bis 12 m (Planungsannahmen). Gesucht sind Wohnungen mit 35, 70 und 90 m².
+
+Propagation streicht zuerst Unmögliches: Die 1-Zimmer-Wohnung wäre durchgesteckt 3,5 m schmal, also nur einseitig mit 7 m. Die 3- und 4-Zimmer-Wohnung wären einseitig 14 und 18 m breit, also nur durchgesteckt mit 7 und 9 m. Zusammen belegen sie beidseitig 16 m. Je Seite bleiben 4 m, der 1-Zimmer-Wohnung fehlen 3 m.
+
+<Grafik bild="/img/blog/regelbasiert-konflikt-de.svg" breite={1200} hoehe={470} alt="Regelbasierte Grundrissplanung im Konflikt: Abschnitt 20 Meter mit 3-Zimmer- und 4-Zimmer-Wohnung durchgesteckt, für die 1-Zimmer-Wohnung fehlen 3 Meter Fassade" unterschrift="Ohne Lösung: 35 + 70 + 90 m² braucht 23 m Fassade." />
+
+Hilfreich ist dann nicht die Meldung „keine Lösung“, sondern die **Konfliktmenge**: die kleinste Gruppe von Regeln, die gemeinsam unerfüllbar ist. Nicht jeder Ausweg hilft. Eine Höchstbreite von 14 m lässt die 3-Zimmer-Wohnung einseitig zu, dann braucht eine Seite 14 + 9 = 23 m. Erst ein Abschnitt mit 23 m löst den Konflikt.
+
+## Was PLOTRA dabei übernimmt
+
+Wir entwickeln PLOTRA, ein Werkzeug im Browser für frühe Bebauungsstudien im Wohnungsbau. Sie setzen oder generieren Baukörper; Abstandsflächen nach der MBO-Grundregel und die Hochhausgrenze von 22 m werden geprüft. Ab dem Tarif Pro teilt PLOTRA Baukörper in Wohnungen, mit Wohnungsmix je Abschnitt.
+
+Die beschriebenen Suchverfahren sind allgemeine Methoden, keine Beschreibung der inneren Arbeitsweise von PLOTRA. Rettungswege, Barrierefreiheit nach DIN 18040-2 und Wohnfläche nach WoFlV prüft PLOTRA nicht.
 
 ## Weiterlesen
 
-- <Artikel k="parametric-floor-plan-generator">Parametrischer Grundriss-Generator: Funktionsweise, Grenzen und Einsatz in der Praxis</Artikel>
-- <Artikel k="unit-mix-optimization">Wohnungsmix optimieren: mehr und bessere Wohnungen je Geschoss</Artikel>
+- <Artikel k="parametric-floor-plan-generator">Parametrischer Grundriss-Generator</Artikel>
+- <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel>
 - <Artikel k="massing-to-floor-plan">Von der Volumenstudie zum Grundriss</Artikel>
 - <Artikel k="ai-floor-plan-generator">KI-Grundriss-Generator oder parametrische Grundrisse</Artikel>
-- <Artikel k="din-18040-2-grundriss">Barrierefreie Grundrisse nach DIN 18040-2</Artikel>

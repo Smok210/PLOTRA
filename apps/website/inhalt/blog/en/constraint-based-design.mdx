@@ -1,13 +1,13 @@
 ---
 title: "Constraint-Based Design Explained: How Algorithms Lay Out Apartments"
-description: "Constraint-based design explained: hard and soft constraints, how layout algorithms search for solutions and what happens when no valid floor plan exists."
+description: "Constraint-based design explained: hard and soft constraints, how layout algorithms search, what infeasibility means and three valid layouts for one building."
 translationKey: constraint-based-design
 primaryKeyword: constraint-based design
-secondaryKeywords: [constraint solver architecture, floor plan algorithm, automated layout generation, design constraints architecture, hard and soft constraints, constraint satisfaction floor plan, rule-based floor plan design, layout optimization objective function, infeasible design constraints, backtracking search layout]
+secondaryKeywords: [constraint solver architecture, floor plan algorithm, automated layout generation, design constraints architecture, hard and soft constraints, constraint satisfaction floor plan, layout optimization objective function, infeasible design constraints]
 cluster: grundrisse
 funnel: TOFU
 publishedAt: 2026-11-16
-updatedAt: 2026-11-16
+updatedAt: 2026-11-17
 author: plotra
 pillar: false
 draft: false
@@ -17,180 +17,105 @@ imageAlt: "Constraint-based design: floor plate with dimension chains and satisf
 relatedPosts: [parametric-floor-plan-generator, unit-mix-optimization, rules-as-code]
 cta:
   titel: "Generate floor plan options for your site"
-  text: "Start with an address, place buildings, divide them into apartments and generate floor plates with stair cores. Floor plans are included from the Pro plan."
+  text: "Place buildings and divide them into apartments. Floor plans are included from the Pro plan."
   knopf: "Try for free"
   ziel: app
 faq:
   - frage: "What is constraint-based design?"
-    antwort: "An approach in which the requirements for a design are written as checkable rules – minimum widths, areas, escape routes, unit mix – and an algorithm searches for arrangements that satisfy every mandatory rule and meet the goals as well as possible."
+    antwort: "The requirements for a design are written as checkable rules, such as minimum widths, escape routes or unit mix. An algorithm searches for arrangements that satisfy every mandatory rule and meet the goals as well as possible."
   - frage: "What is the difference between hard and soft constraints?"
-    antwort: "Hard constraints must be met, otherwise a solution is invalid, such as a maximum escape distance. Soft constraints may be violated but cost points in the evaluation, such as the wish for one dual-aspect apartment per segment."
+    antwort: "Hard constraints must be met, otherwise a solution is invalid, such as a maximum escape distance. Soft constraints may be violated but cost points in the evaluation."
   - frage: "What happens when a floor plan algorithm finds no solution?"
-    antwort: "Then hard rules contradict each other. A good tool shows which rules jointly cause the conflict and which change would resolve it, for example a longer segment or one apartment fewer."
-  - frage: "Is constraint-based design the same as AI?"
-    antwort: "No. Constraint-based methods work with explicitly stated rules and can be traced back to them. Learning-based methods derive patterns from examples. The two can be combined, for instance by checking learned proposals against rules."
+    antwort: "Then hard rules contradict each other. A good tool names the rules that jointly cause the conflict and shows which change resolves it, for example a longer segment."
 ---
 
-**Constraint-based design** means you state what a design must achieve and what it should achieve, and an algorithm searches for arrangements that satisfy those rules. Mandatory rules separate valid from invalid solutions; goals rank the valid ones. If no valid solution exists, the method should tell you which rules contradict each other.
+**Constraint-based design** means you state what a floor plan must achieve and what it should achieve, and an algorithm searches for arrangements that satisfy those rules. Mandatory rules separate valid from invalid solutions; goals rank the valid ones.
 
-This article explains the concepts behind constraint-based design, shows typical rules from housing design, describes how algorithms search, and works through a segment between two stair cores – including two cases where there is no solution. PLOTRA starts with German regulations, so the regulatory examples are German.
+<Kasten titel="In short">
 
-## What is constraint-based design?
+- Hard rules decide whether a solution is valid; soft rules and goals decide which one is best.
+- The same rules often allow several solutions: 16, 20 or 24 apartments in the same building in our example.
+- No solution is a result too, as long as the tool names the conflicting rules.
 
-A constraint is a statement about the design that is either true or false or can be scored with a number. Three kinds are worth keeping apart:
+</Kasten>
+
+## Constraint-based design: hard and soft constraints
+
+A constraint is a statement about the design that is either true or false or can be scored.
 
 | Kind | Meaning | Example |
 |---|---|---|
-| Hard constraint | must be met, otherwise the solution is invalid | escape distance, segment width |
-| Soft constraint | should be met; a violation costs points | one dual-aspect apartment per segment |
-| Objective | should be as large or as small as possible | living area, unused facade |
+| hard constraint | must be met, otherwise the solution is invalid | escape distance, segment length |
+| soft constraint | should be met; a violation costs points | one dual-aspect apartment per segment |
+| objective | should be as large or as small as possible | apartment area, unit count |
 
-Hard rules can make a problem unsolvable; soft rules never can. Enter every wish as a hard rule and you quickly get no result at all. Enter legal requirements only as soft rules and you get floor plans that look good and fail permitting.
+Hard rules can make a problem unsolvable; soft rules never can. Enter every wish as hard and you get no result. Enter legal requirements as soft and you get floor plans that fail permitting.
 
-A constraint-based method therefore has three parts: variables (where does each apartment go, which way does it face), constraints (what is allowed) and an evaluation (what is better). The general principle of parametric tools is covered in our guide to the <Artikel k="parametric-floor-plan-generator">parametric floor plan generator</Artikel>; how building rules become machine-checkable logic in <Artikel k="rules-as-code">rules as code</Artikel>.
-
-## Design constraints in housing: code value or planning assumption
-
-For constraint-based design, the origin of a number decides whether it may be hard or soft.
+The origin of a number decides how it may be used. PLOTRA starts with German regulations, so the examples are German:
 
 | Rule | Source | Type |
 |---|---|---|
 | exit to a protected stairwell (*notwendiger Treppenraum*) or outside within 35 m | § 35(2) of the German model building code (MBO), adopted by the states | hard |
-| <Begriff id="abstandsflaeche">setback distances</Begriff> under the MBO base rule 0.4 H, at least 3 m | state building code | hard, applies to the building mass |
-| clear turning spaces 120 × 120 cm, hallway inside the apartment at least 120 cm wide | DIN 18040-2, for accessible apartments | hard where the standard is required |
-| minimum width of an apartment at the facade | the practice's planning assumption | hard or soft, depending on the project |
-| <Begriff id="unit-mix">unit mix</Begriff> as ranges, e.g. one-bedroom 20–40 % | client brief | soft, partly hard with subsidies |
+| <Begriff id="abstandsflaeche">setback distances</Begriff> 0.4 H, at least 3 m | MBO base rule, state building code | hard, applies to the building mass |
+| clear turning spaces 120 × 120 cm | DIN 18040-2, the German standard for accessible housing | hard where the standard is required |
+| minimum apartment width at the facade | the practice's planning assumption | hard or soft |
+| <Begriff id="unit-mix">unit mix</Begriff> as ranges | client brief | soft, partly hard with subsidies |
 
-The 35 m is law; details are in our [German article on building classes and escape routes](/de/blog/gebaeudeklassen-rettungswege-mbo/) (in German). The turning spaces are values from a standard that apply where accessible apartments are required; see the [German article on DIN 18040-2](/de/blog/din-18040-2-barrierefreie-grundrisse/) (in German). A minimum width of 4.50 m per apartment, on the other hand, appears in no regulation. It is a rule of thumb. A good tool labels the two differently.
-
-Setbacks limit the building, not the apartment, and belong in the massing stage. How massing turns into floor plates is covered in <Artikel k="massing-to-floor-plan">from massing to floor plan</Artikel>; how to set mix ranges in <Artikel k="unit-mix-optimization">unit mix optimization</Artikel>.
+The 35 m is law; see our [German article on building classes and escape routes](/de/blog/gebaeudeklassen-rettungswege-mbo/) (in German). A minimum width of 4.50 m appears in no regulation. A good tool labels the two differently; how rules become machine-checkable is covered in <Artikel k="rules-as-code">rules as code</Artikel>.
 
 ## How a floor plan algorithm searches
 
-Floor plan search is combinatorial. Just deciding whether each apartment faces north, faces south or runs through the building gives 3¹² = 531,441 possibilities for twelve apartments. Algorithms use different strategies.
+Layout search is combinatorial: deciding whether each of twelve apartments faces north, faces south or runs through the building already gives 3¹² = 531,441 possibilities.
 
-### Exhaustive enumeration
+| Method | Principle | Guarantee |
+|---|---|---|
+| exhaustive enumeration | check every possibility | finds every solution, proves "no solution"; small subproblems only |
+| propagation and backtracking | strike impossible values first, abandon branches that break a rule | exact; core of classic constraint solvers |
+| integer programming | objective function over all valid solutions | can prove the best solution if suitably formulated |
+| heuristics | greedy methods, local search, evolutionary algorithms | fast, but no guarantee of an optimum or of "no solution" |
 
-For small subproblems, you check every possibility. It is slow but exact: if no valid solution appears, you have proven that none exists. The unit mix article enumerates segment combinations this way.
+In practice, most automated layout generation works in stages: stair cores, then apartments, then rooms, walls and doors. An early decision such as core positions can rule out later solutions.
 
-### Constraint propagation and backtracking
+## Worked example: three valid solutions for one building
 
-Propagation narrows a variable's possible values before searching: if an apartment would be too narrow as a through-unit, that option goes. Backtracking builds a solution step by step and abandons a branch as soon as a hard rule is broken, instead of computing it to the end. Together, these form the core of classic constraint solvers.
+A bar building of 34 × 12 m with four storeys, 408 m² <Begriff id="bgf">GFA</Begriff> per floor, 1,632 m² in total. The PLOTRA division engine splits it into two 17 m segments, each with its own stair. Each segment takes a two-unit or a three-unit core (German *Zweispänner* and *Dreispänner*: two or three apartments off one stair per floor). The same rules yield three valid layouts:
 
-### Optimization with an objective function
+<Grafik bild="/img/blog/plan-zwei-zweispaenner-en.svg" breite={1200} hoehe={602} alt="Constraint-based design, solution 1: two two-unit cores in a 34 × 12 m bar with four 2-bedroom apartments" unterschrift="Solution 1: two two-unit cores, four apartments per floor." />
 
-Among valid solutions, an objective function ranks: a weighted sum of goals and penalty points for violated soft rules. Mathematical methods such as integer programming can find the best solution for suitably formulated problems and prove its optimality.
+<Grafik bild="/img/blog/plan-zweispaenner-dreispaenner-en.svg" breite={1200} hoehe={602} alt="Constraint-based design, solution 2: a two-unit and a three-unit core in a 34 × 12 m bar with five apartments from studio to 2-bedroom" unterschrift="Solution 2: two-unit plus three-unit core, five apartments per floor." />
 
-### Heuristics
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-en.svg" breite={1200} hoehe={602} alt="Constraint-based design, solution 3: two three-unit cores in a 34 × 12 m bar, each with a studio and two 1-bedroom apartments" unterschrift="Solution 3: two three-unit cores, six apartments per floor." />
 
-Large problems call for heuristics such as greedy methods, local search or evolutionary algorithms. They find good solutions quickly but guarantee neither that no better one exists nor that none exists when they find none.
+| Solution | Units per floor | Units total | Apartment area per floor | <Begriff id="net-to-gross">Net-to-gross</Begriff> |
+|---|---:|---:|---:|---:|
+| two two-unit cores | 4 | 16 | 297.8 m² | 0.73 |
+| two-unit + three-unit core | 5 | 20 | 293.8 m² | 0.72 |
+| two three-unit cores | 6 | 24 | 289.7 m² | 0.71 |
+| for comparison: rule of thumb 0.75 and 70 m² | – | about 17.5 | – | – |
 
-### Staged approach
+Apartment area = net internal area (NIA) on a typical floor. Net-to-gross = NIA per floor ÷ 408 m².
 
-In practice, most automated layout generation splits the task: stair cores and structure first, then apartments, then rooms, then walls and doors, and finally evaluation. Each stage solves a smaller problem, but an early decision such as core positions can rule out later solutions. Good methods then step back a stage.
-
-<Grafik bild="/img/blog/regelbasiert-trichter-en.svg" breite={1200} hoehe={490} alt="Constraint-based design as a funnel: all assignments, filtering by hard constraints, valid arrangements, scoring with soft goals, best solution" unterschrift="Worked example: propagation and hard rules reduce 324 assignments to 6 valid arrangements." />
-
-## Worked example: a segment between two cores
-
-We use the bar building from <Artikel k="unit-mix-optimization">unit mix optimization</Artikel>: 13 m deep, divided into segments by stair cores. That article found every combination that fits a segment by area; whether it also fits by width along the facade was left open. We add that filter here. All values are **assumptions for the example**, not benchmarks.
-
-| Assumption | Value |
-|---|---:|
-| segment between two cores | 20 m long, 13 m deep |
-| facade per side (north, south) | 20 m |
-| usable depth single-aspect / through-unit | 5 m / 10 m |
-| hallways, walls, shafts | included in usable depth (simplification) |
-| apartment sizes | studio 35, 1-bed 50, 2-bed 70, 3-bed 90 m² |
-
-An apartment's facade width is its area divided by usable depth. A through-unit (dual-aspect, *Durchsteckwohnung*) occupies the same width on both facades.
-
-### Hard constraints
-
-1. **Total width:** at most 20 m per facade.
-2. **Minimum width:** 4.50 m per apartment (planning assumption, not a code value).
-3. **Maximum width:** 12 m per apartment; longer single-aspect units become corridors (planning assumption).
-4. **Unit count:** 3 to 4 apartments per segment (assumption from the circulation).
-5. **Area:** 180 to 195 m² per segment, as in the unit mix article.
-6. **Escape route:** 35 m to the exit into a stairwell. With a 20 m segment and cores at both ends, this rule is not tight here; the actual distance still has to be verified in the design.
-
-Rule 6 is an *inactive* constraint: checked but not decisive. That too belongs in a traceable result.
-
-### Step 1: propagation
-
-| Apartment | single-aspect | through-unit | remaining orientation |
-|---|---:|---:|---|
-| studio, 35 m² | 7.0 m | 3.5 m – too narrow | single-aspect only |
-| 1-bed, 50 m² | 10.0 m | 5.0 m | both |
-| 2-bed, 70 m² | 14.0 m – too wide | 7.0 m | through-unit only |
-| 3-bed, 90 m² | 18.0 m – too wide | 9.0 m | through-unit only |
-
-### Step 2: search
-
-Of the eight combinations in the unit mix article, six have three or four apartments. Each apartment has three orientations (north, south, through), 324 assignments in total. Of these, 18 meet every hard rule. Merging mirror images and swaps leaves **six arrangements**.
-
-### Step 3: scoring
-
-Soft goals with weights (assumption): 1 point per 10 m² of living area, 2 points per family apartment (2-bed or 3-bed), 1 point per through-unit, minus 1 point per metre of unused facade.
-
-| Arrangement | Apartments | Area | Facade N/S | Points |
-|---|---|---:|---:|---:|
-| A | 1-bed + 1-bed single-aspect, 3-bed through | 190 m² | 19/19 m | 20 |
-| B | 1-bed, 1-bed, 3-bed, all through | 190 m² | 19/19 m | 22 |
-| **C** | **1-bed, 2-bed, 2-bed, all through** | **190 m²** | **19/19 m** | **24** |
-| D | studio + 1-bed single-aspect, two 1-bed through | 185 m² | 17/20 m | 17.5 |
-| E | studio + three 1-bed, all single-aspect | 185 m² | 17/20 m | 15.5 |
-| F | two studios single-aspect, 1-bed + 2-bed through | 190 m² | 19/19 m | 21 |
-
-Arrangement C wins with three apartments. Add 3 points per apartment and C and F tie at 33 points. The ranking depends on the weighting, not the algorithm, so the weighting belongs on the table.
-
-<Grafik bild="/img/blog/regelbasiert-anordnungen-en.svg" breite={1200} hoehe={710} alt="Floor plan algorithm example: six valid arrangements of apartments in a 20 by 13 metre segment between two stair cores, with evaluation scores" unterschrift="The six valid arrangements with widths and scores; C wins under the chosen weights." />
+Which solution is best depends on the objective function. If area counts, two two-unit cores win. If unit count counts, two three-unit cores win, at 8.1 m² less apartment area per floor. That is why the weighting belongs on the table; more in <Artikel k="unit-mix-optimization">unit mix optimization</Artikel>.
 
 ## When there is no solution
 
-Two combinations from the unit mix article fit by area but have no valid arrangement:
+A small example with **assumptions**: a segment with 20 m of facade per side, usable depth 5 m single-aspect and 10 m for through-units, apartment width 4.50 to 12 m (planning assumptions). We want apartments of 35, 70 and 90 m².
 
-- **35 + 70 + 90 m²:** the 2-bed and 3-bed only work as through-units and take 7 + 9 = 16 m on both sides. That leaves 4 m per side. The studio needs 7 m single-aspect.
-- **35 + 35 + 35 + 90 m²:** after the 3-bed, 11 m remain per side. Three studios at 7 m cannot be split across two sides without one side needing 14 m.
+Propagation first strikes what is impossible. The studio would be 3.5 m wide as a through-unit, so it can only be single-aspect at 7 m. The 2-bed and 3-bed would be 14 and 18 m wide single-aspect, so they can only be through-units at 7 and 9 m. Together they take 16 m on both sides. That leaves 4 m per side; the studio is 3 m short.
 
-The technical term is *infeasibility*: the hard constraints contradict each other. What helps is not the message "no solution" but the **conflict set** – the smallest group of rules that cannot be satisfied together. In the first case: facade width 20 m, minimum width (no studio as a through-unit), maximum width (2-bed and 3-bed through-units only) and the fixed apartment sizes.
+<Grafik bild="/img/blog/regelbasiert-konflikt-en.svg" breite={1200} hoehe={470} alt="Infeasible design constraints: 20 metre segment with 2-bed and 3-bed through-units, the studio is 3 metres of facade short" unterschrift="No solution: 35 + 70 + 90 m² needs 23 m of facade." />
 
-Not every remedy works. Raise the maximum width to 14 m and the 2-bed may be single-aspect. Then one side needs 14 + 9 = 23 m; the conflict remains. A 23 m segment, by contrast, solves both cases. In the unit mix article, mix C places this combination in the end segment at the gable. There is a third facade there; whether it is enough would need a separate check.
+What helps is not the message "no solution" but the **conflict set**: the smallest group of rules that cannot be met together. Not every remedy works. A maximum width of 14 m lets the 2-bed go single-aspect, but then one side needs 14 + 9 = 23 m. Only a 23 m segment resolves the conflict.
 
-Combinations of requirements can be infeasible too. If the client wants four apartments and two family apartments per segment, the smallest solution already needs 35 + 35 + 70 + 70 = 210 m², more than the 195 m² the segment provides. A good tool says so instead of quietly breaking a rule.
+## What PLOTRA does
 
-<Grafik bild="/img/blog/regelbasiert-konflikt-en.svg" breite={1200} hoehe={470} alt="Infeasible design constraints: 20 metre segment with 2-bed and 3-bed through-units, the studio is 3 metres of facade short" unterschrift="No solution: 35 + 70 + 90 m² needs 23 m of facade. Only a longer segment helps." />
+We are building PLOTRA, a browser-based tool for early-stage housing feasibility studies. You place or generate buildings; setbacks under the MBO base rule and the 22 m high-rise threshold are checked. From the Pro plan, PLOTRA divides buildings into apartments, with a unit mix per segment.
 
-## Traceability: why this particular floor plan?
-
-A result from constraint-based design is only worth as much as its justification. For every solution you should be able to see:
-
-- which rules were checked and where they come from – law, standard or planning assumption;
-- which rules determined the solution (active) and which were merely satisfied (inactive);
-- how the score is made up and with which weights;
-- if there is no solution: the conflict set and possible remedies.
-
-That answers the client's question of why there are three apartments and not four: four are possible, but under the chosen weighting they cost family apartments or facade. How rule-based and learning-based methods differ in this respect is covered in <Artikel k="ai-floor-plan-generator">AI floor plan generator vs. parametric floor plans</Artikel>.
-
-<Kasten titel="What the example shows">
-
-- An area that fits on paper does not automatically fit along the facade.
-- Propagation rules out many options before any search.
-- The best solution depends on how the soft goals are weighted.
-- No solution is a result too, as long as the conflict is named.
-
-</Kasten>
-
-## What PLOTRA does and doesn't do
-
-We are building PLOTRA, a browser-based tool for early-stage site feasibility, starting with German regulations. You place buildings on a real site or have the AI generator create them for a target FAR (GFZ); setbacks are checked wall by wall under the MBO base rule, as is the 22 m high-rise threshold. From the Pro plan, PLOTRA divides buildings into apartments and generates floor plates with stair cores and party walls; rooms are zoned schematically.
-
-The search methods and scoring described in this article are general methods, not a description of how PLOTRA works internally. PLOTRA does not check escape routes, accessibility under DIN 18040-2 or living area under the German WoFlV; furnishing, dimensioning and WoFlV living area are in development.
+The search methods above are general methods, not a description of how PLOTRA works internally. PLOTRA does not check escape routes, accessibility under DIN 18040-2 or living area under the German floor area ordinance (WoFlV).
 
 ## Further reading
 
-- <Artikel k="parametric-floor-plan-generator">Parametric floor plan generator: how it works, limits and practical use</Artikel>
-- <Artikel k="unit-mix-optimization">Unit mix optimization: fitting more (and better) apartments on a floor plate</Artikel>
+- <Artikel k="parametric-floor-plan-generator">Parametric floor plan generator</Artikel>
+- <Artikel k="unit-mix-optimization">Unit mix optimization</Artikel>
 - <Artikel k="massing-to-floor-plan">From massing to floor plan</Artikel>
 - <Artikel k="ai-floor-plan-generator">AI floor plan generator vs. parametric floor plans</Artikel>
-- <Artikel k="rules-as-code">Rules as code</Artikel>

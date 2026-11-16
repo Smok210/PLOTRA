@@ -7,7 +7,7 @@ secondaryKeywords: [grasshopper floor plan generator, parametric floor plan gras
 cluster: grundrisse
 funnel: MOFU
 publishedAt: 2026-11-16
-updatedAt: 2026-11-16
+updatedAt: 2026-11-17
 author: plotra
 pillar: false
 draft: false
@@ -17,146 +17,99 @@ imageAlt: "Grasshopper floor plan generator: parametric node graph driving a flo
 relatedPosts: [parametric-floor-plan-generator, constraint-based-design, rules-as-code]
 cta:
   titel: "Try a ready-made generator on your site"
-  text: "Start from an address, set up the massing and divide it into apartments. Export to DXF or Rhino 3DM if you want to continue in your own scripts. Floor plans are included from the Pro plan."
+  text: "Place massing, divide it into apartments and export to DXF or Rhino 3DM for your own scripts. Floor plans from the Pro plan."
   knopf: "Try for free"
   ziel: app
 faq:
   - frage: "Can you build a floor plan generator in Grasshopper?"
-    antwort: "Yes. Grasshopper is a graphical algorithm editor included with Rhino, and it supports C# and Python scripting. Geometry is the easy part; the effort lies in encoding rules, testing edge cases and keeping the script up to date when regulations change."
-  - frage: "Is Dynamo an alternative to Grasshopper for floor plans?"
-    antwort: "Dynamo is a visual programming tool that runs inside Revit and is published under the Apache open source licence. It can drive layout logic in a similar way. The choice usually follows the office's main modelling platform, not the floor plan task."
+    antwort: "Yes. Grasshopper comes with Rhino and supports C# and Python scripting. Geometry is the easy part; the effort lies in rules, tests and maintenance when regulations change."
   - frage: "When is it worth scripting your own floor plan generator?"
-    antwort: "When you have many similar projects, office standards that no product reflects, and at least one person who can maintain the script long term. With few projects, frequently changing rules or projects spread across many German states, a ready-made tool often needs less effort – run the numbers with your own hours."
+    antwort: "When you run many similar studies, have office standards no product reflects, and at least two people who can maintain the script. Otherwise a ready-made tool often needs fewer hours; run the numbers with your own values."
   - frage: "Can I combine a SaaS floor plan tool with Grasshopper?"
-    antwort: "Yes, if the tool exports formats Rhino reads. PLOTRA exports DXF and Rhino 3DM, among others, so you can generate massing and floor plates there and continue in your own Grasshopper definitions."
+    antwort: "Yes, if the tool exports formats Rhino reads. PLOTRA exports DXF and Rhino 3DM, among others, so you can continue in your own Grasshopper definitions."
 ---
 
-Can you build a **Grasshopper floor plan** generator yourself? Yes – Grasshopper is flexible enough to lay out apartments, cores and rooms from rules. The real question is whether you should: the geometry is the quick part, while rules, tests and maintenance when regulations change decide what a scripted generator costs over its lifetime. This article helps you decide between scripting your own and using a SaaS tool, and shows a hybrid route between the two.
+Can you build a **Grasshopper floor plan** generator yourself? Yes, but the geometry is the quick part. Rules, tests and maintenance when regulations change decide what it costs over its lifetime, so the real question is build or buy.
 
-We build PLOTRA, a SaaS tool for early-stage housing studies, so read this with that in mind. We have tried to be fair: for many offices, scripting is the right answer.
+<Kasten titel="In short">
 
-## What Grasshopper and Dynamo are
-
-Both are visual programming environments: instead of writing code line by line, you connect components (nodes) into a graph that produces geometry. Change an input and everything downstream updates. Status: November 2026, according to the vendors' own pages.
-
-- **Grasshopper** is described by McNeel as "a graphical algorithm editor included with Rhino" ([rhino3d.com/features](https://www.rhino3d.com/features/#grasshopper)). It comes with Rhino. When components are not enough, McNeel's developer documentation covers scripting in **Python** and **C#** inside Grasshopper ([developer.rhino3d.com/guides/scripting](https://developer.rhino3d.com/guides/scripting/)). Third-party plugins for Rhino and Grasshopper are listed on McNeel's platform food4Rhino.
-- **Dynamo** is described on its official site as "a visual programming plugin for designers" ([dynamobim.org](https://dynamobim.org/)) and runs inside Autodesk Revit. The source code is public and, according to the project's repository, licensed under the Apache License ([github.com/DynamoDS/Dynamo](https://github.com/DynamoDS/Dynamo)).
-
-Both are mature and powerful. Offices use them for facade panelling, structural grids, area schedules and – increasingly – residential layouts. For the wider context, see <Artikel k="parametric-design-architecture">Parametric Design in Residential Architecture</Artikel>.
-
-The plugin ecosystem around both adds whole categories of capability: environmental analysis (daylight, solar radiation), structural analysis, optimisation solvers (evolutionary or single-objective), data exchange with spreadsheets and BIM, and layout or packing tools. We describe categories rather than individual plugins because availability, licensing and maintenance status change; check food4Rhino and the official Dynamo sources for the current state.
-
-## What a Grasshopper floor plan generator needs
-
-A demo definition that splits a rectangle into apartments takes an afternoon. A **grasshopper floor plan generator** you can rely on in feasibility studies needs six things. They are the same for Dynamo.
-
-<Grafik bild="/img/blog/grasshopper-bausteine-en.svg" breite={1200} hoehe={350} alt="Grasshopper floor plan generator: six building blocks from geometry logic to maintenance, with geometry as a small share of the total effort" unterschrift="Geometry logic is only one of six building blocks a production generator needs (schematic shares)." />
-
-### 1. Geometry logic
-
-Taking a building outline from the massing, placing cores, dividing the floor plate into units along the facade, zoning rooms inside each unit. Grasshopper is excellent at this. The hard cases are corners, angled wings, setbacks in upper floors and irregular sites; most of the geometry time goes there, not into the straight bar.
-
-### 2. Rules
-
-Every requirement that makes a plan valid has to become a check or a constraint: minimum unit widths, escape distances to the stair, which units must be step-free, room sizes, daylight depth. Turning written regulations into logic is its own discipline; see <Artikel k="rules-as-code">Rules as Code</Artikel> and <Artikel k="constraint-based-design">Constraint-Based Design Explained</Artikel>. In a Grasshopper definition rules are often scattered across number sliders and scripting components. Collecting them in one documented place is the first thing that separates a tool from a sketch.
-
-### 3. Data
-
-Unit types with size ranges, room templates, wall thicknesses, core types, the office's preferred bathroom layouts. Plus site data if the generator starts earlier: plot boundaries, terrain, neighbouring buildings. Somebody has to source, structure and update this.
-
-### 4. Tests
-
-A generator that silently returns a wrong plan is worse than none. You need a set of test buildings – narrow, deep, L-shaped, short, with odd angles – and a way to check after every change that results are still valid. Logic spread across a visual canvas is harder to test automatically, so offices often move core logic into C# or Python code that can be tested outside the canvas.
-
-### 5. Maintenance when rules change
-
-Regulations change, and in Germany they differ by state. There are 16 state building codes (Landesbauordnungen), modelled on the Musterbauordnung but not identical. Setback distances alone differ in the minimum depth and in special rules by state; see our comparison of [setback distances in all 16 German states](/de/blog/abstandsflaechen-berechnen-bundeslaender/) (in German). Accessibility requirements, parking bylaws and Rhino or Revit version updates add to the list. A scripted generator needs someone who tracks these changes and updates the definition.
-
-### 6. A knowledge holder in the office
-
-Most in-house generators depend on one or two people. When they leave or move to other projects, the definition becomes a black box. Documentation, a second person who understands the logic and version control for the definitions reduce that risk.
-
-## Estimating the effort: a model, not a price
-
-We don't quote market rates or project costs, because they vary too much. Instead, here is a model you can fill in with your own values. **All hours below are assumptions for the example, not measured values.** Replace them with your estimates.
-
-| Building block | Initial build (hours, assumed) | Per year (hours, assumed) |
-|---|---:|---:|
-| Geometry logic incl. corners and special shapes | 160 | 20 |
-| Rules for one state | 80 | 20 |
-| Each additional state | 40 | 10 |
-| Data (unit types, templates, office standards) | 40 | 10 |
-| Test set and checks | 60 | 20 |
-| Documentation and handover | 30 | 10 |
-| Software updates (Rhino/Revit, plugins) | – | 20 |
-
-<Kasten titel="Worked example with assumed hours">
-
-Assumption for the example: an office works in **3 German states** and runs **12 feasibility studies per year**.
-
-- Initial build: 160 + 80 + 2 × 40 + 40 + 60 + 30 = **450 hours**
-- Running effort per year: 20 + 20 + 2 × 10 + 10 + 20 + 10 + 20 = **120 hours**
-- Over three years: 450 + 3 × 120 = **810 hours**
-- Per study over three years (36 studies): 810 ÷ 36 ≈ **22.5 hours**
-
-Multiply by your internal hourly rate *h* to get a cost: total = 810 × *h*. Compare this with the time a study takes today, the time it would take with the script, and the subscription cost of a tool for the same period.
+- A demo takes an afternoon; a reliable generator needs six building blocks, of which geometry is one.
+- With assumed hours, a generator for three German states costs about 810 hours over three years.
+- Many offices do best with a hybrid: a tool for massing and division, scripts for their specifics.
 
 </Kasten>
 
-The structure matters more than the figures. Two things usually stand out when offices fill in their own numbers: the running effort is not zero, and every additional state or regulation adds both build and maintenance hours. With few studies per year, the hours per study rise quickly; with many similar studies, they fall.
+We build PLOTRA, a SaaS tool for early-stage housing studies, so read this with that in mind. For many offices, scripting is the right answer.
 
-## Build vs buy: a decision matrix
+## Grasshopper and Dynamo in brief
 
-The classic build vs buy question in design software has no general answer. These factors tip it one way or the other.
+Both are visual programming environments: you connect components into a graph that produces geometry. As of November 2026, according to the vendors' own pages:
 
-| Factor | Points towards building (Grasshopper/Dynamo) | Points towards buying (SaaS) |
+| Tool | Description | Source |
 |---|---|---|
-| Number of projects | many similar studies per year | a few studies, each different |
-| Special cases | unusual typologies no tool supports | mainly standard residential buildings |
-| Office standards | strong, specific standards for units and details | standards that can be expressed as parameters |
-| Regulatory change | one state, stable rules | several states, frequent changes |
-| In-house skills | at least two people who script and stay | scripting depends on one person or freelancers |
-| Integration | everything must live in Rhino or Revit | a browser tool with export is acceptable |
-| Time to first result | months of build time are acceptable | results are needed for the next acquisition |
+| Grasshopper | "a graphical algorithm editor included with Rhino"; scripting in Python and C#; plugins listed on food4Rhino | [rhino3d.com](https://www.rhino3d.com/features/#grasshopper), [developer.rhino3d.com](https://developer.rhino3d.com/guides/scripting/) |
+| Dynamo | "a visual programming plugin for designers", runs inside Autodesk Revit; Apache License | [dynamobim.org](https://dynamobim.org/), [GitHub](https://github.com/DynamoDS/Dynamo) |
 
-<Grafik bild="/img/blog/grasshopper-matrix-en.svg" breite={1200} hoehe={600} alt="Build vs buy decision matrix for a Grasshopper floor plan generator: number of projects against regulatory variety, with zones for scripting, SaaS and hybrid" unterschrift="Build or buy depends on how many similar studies you run and how many rule sets you face." />
+For the wider context, see <Artikel k="parametric-design-architecture">Parametric Design in Residential Architecture</Artikel>.
 
-If most of your answers land in the left column, building is a reasonable investment – and Grasshopper is a strong platform for it. If they land on the right, the hours go into reproducing rules and data that a product already maintains. Many offices land in between.
+## What a Grasshopper floor plan generator needs
 
-## Hybrid routes: SaaS for the frame, scripts for the specifics
+<Grafik bild="/img/blog/grasshopper-bausteine-en.svg" breite={1200} hoehe={350} alt="Grasshopper floor plan generator: six building blocks from geometry logic to maintenance, with geometry as a small share of the total effort" unterschrift="Geometry logic is only one of six building blocks (schematic shares)." />
 
-Build or buy is rarely all or nothing. A common pattern is to let a tool handle site, massing, density and the first division into apartments, then continue in Rhino with your own definitions for things only your office does: specific facade grids, bathroom modules, detailed area schedules.
+| Building block | What it involves |
+|---|---|
+| Geometry logic | cores, division along the facade; the hard cases are corners, angled wings and setbacks |
+| Rules | unit widths, escape distances, step-free units as checks in one documented place; see <Artikel k="rules-as-code">Rules as Code</Artikel> |
+| Data | unit types, room templates, core types, office standards |
+| Tests | a set of test buildings checked after every change, often easier in C# or Python than on the canvas |
+| Maintenance | Germany has 16 state building codes (*Landesbauordnungen*), modelled on the model code but not identical; see [setback distances in all 16 states](/de/blog/abstandsflaechen-berechnen-bundeslaender/) (in German) |
+| Knowledge holder | a second person who understands the logic, plus documentation and version control |
 
-That works if the tool exports formats your scripts can read. PLOTRA exports DXF and Rhino 3DM, as well as OBJ, PDF, PNG, SVG, XLSX and CSV. A typical sequence:
+## Estimating the effort in hours
 
-1. Find the site by address or parcel in PLOTRA and test massing options against density and setback distances.
-2. Divide the chosen massing into apartments and generate the floor plates with stair cores and party walls (Pro plan).
-3. Export to Rhino 3DM and reference the geometry in Grasshopper.
-4. Run your own definitions on top: facade, structure, detailed room layouts, office-specific checks.
-5. Export unit counts and areas to XLSX for the appraisal.
+**All hours are assumptions for the example, not measured values.**
 
-<Grafik bild="/img/blog/grasshopper-hybrid-en.svg" breite={1200} hoehe={400} alt="Hybrid workflow: Grasshopper floor plan scripts on top of massing and floor plates exported from a SaaS tool as Rhino 3DM" unterschrift="Hybrid: massing and floor plates from a SaaS tool, special cases scripted in Grasshopper." />
+| Building block | Initial build (h) | Per year (h) |
+|---|---:|---:|
+| Geometry logic incl. special shapes | 160 | 20 |
+| Rules for one state | 80 | 20 |
+| Each additional state | 40 | 10 |
+| Data | 40 | 10 |
+| Tests | 60 | 20 |
+| Documentation and handover | 30 | 10 |
+| Software updates | – | 20 |
 
-What the hybrid route does not solve: changes made in Rhino don't flow back into the SaaS model. Decide at which point the massing is frozen before you invest scripting time downstream.
+Assumption: 3 German states, 12 studies per year. Initial build: 160 + 80 + 2 × 40 + 40 + 60 + 30 = **450 h**. Per year: 20 + 20 + 2 × 10 + 10 + 20 + 10 + 20 = **120 h**. Over three years 450 + 3 × 120 = **810 h**, or 22.5 h per study. Multiply by your internal hourly rate and compare with the time a study takes today and with a subscription.
 
-## Questions to ask before you start scripting
+## Build vs buy
 
-- **Who maintains it in two years?** Name the person, and the second one.
-- **Which rules must it check, and where are they written down?** If they live only in someone's head, write them down first; that document has value even if you never script it.
-- **How many states or jurisdictions?** Each one is a rule set to build and maintain.
-- **How will you know a result is wrong?** Define test buildings before writing the first component.
-- **What do the existing tools already cover?** A comparison is in <Artikel k="floor-plan-generator-comparison">Best Floor Plan Generator Software</Artikel>; how parametric generators work in general is explained in our guide to the <Artikel k="parametric-floor-plan-generator">parametric floor plan generator</Artikel>.
+| Factor | Towards building | Towards buying |
+|---|---|---|
+| Projects | many similar studies | few, each different |
+| Regulations | one state, stable rules | several states, frequent changes |
+| Skills | two people who script and stay | depends on one person |
+| Integration | everything must live in Rhino or Revit | browser tool with export is fine |
+| Time | months of build time acceptable | results needed for the next acquisition |
 
-## What PLOTRA covers – and what it doesn't
+<Grafik bild="/img/blog/grasshopper-matrix-en.svg" breite={1200} hoehe={600} alt="Build vs buy decision matrix for a Grasshopper floor plan generator: number of projects against regulatory variety, with zones for scripting, SaaS and hybrid" unterschrift="Build or buy depends on study volume and regulatory variety." />
 
-PLOTRA is a browser-based tool for early-stage housing studies and starts with German regulations. It covers the site (address or parcel, map, terrain, surroundings), massing drawn by hand, assembled from building forms or generated to a target FAR, and metrics such as <Begriff id="gfz">FAR (GFZ)</Begriff>, <Begriff id="grz">site coverage (GRZ)</Begriff>, GFA, unit mix and parking that update with every building. Setback distances are checked wall by wall according to the model building code's base rule; separate rule sets per state don't exist yet. The high-rise threshold of 22 m is checked. From the Pro plan, floor plans divide buildings into apartments with stair cores, party walls and schematic room zoning.
+## The hybrid route
 
-What it doesn't do: no automatic check against zoning plan provisions (zoning plans are shown as a map layer for Berlin and Hamburg only), no checks of escape routes, accessibility or living area under the German WoFlV. Furnishing, dimensioning, WoFlV living area, daylight and facades are in progress. If your office needs any of these today, or a typology outside housing, a scripted extension on top of an export is a sensible complement. The general background on German rules is in <Artikel k="german-building-code">German Building Regulations Explained</Artikel>.
+A tool handles site, massing and the first division into apartments; your Grasshopper definitions add facade grids, bathroom modules or office-specific checks. In PLOTRA the engine splits a building into segments with one stair core each and picks, per segment, a typology (two-, three- or four-unit core, or gallery access) and a mix from a catalogue, deterministically. On a 34 × 12 m bar with four storeys, two segments of 17 m give, for example, 20 apartments:
+
+<Grafik bild="/img/blog/plan-zweispaenner-dreispaenner-en.svg" breite={1200} hoehe={602} alt="Grasshopper floor plan starting point: 34 × 12 m bar divided into a two-unit core and a three-unit core with five apartments per floor" unterschrift="Two segments, five apartments per floor, ready to export to Rhino." />
+
+<Grafik bild="/img/blog/grasshopper-hybrid-en.svg" breite={1200} hoehe={400} alt="Hybrid workflow: Grasshopper floor plan scripts on top of massing and floor plates exported from a SaaS tool as Rhino 3DM" unterschrift="Massing and division from a tool, special cases scripted in Grasshopper." />
+
+Changes made in Rhino don't flow back, so decide when the massing is frozen.
+
+## What PLOTRA covers
+
+PLOTRA runs in the browser. You place or generate buildings and get GFA, <Begriff id="gfz">FAR (GFZ)</Begriff>, <Begriff id="grz">site coverage (GRZ)</Begriff>, units and parking; setbacks follow the model building code's base rule, and the 22 m high-rise threshold is checked. From the Pro plan it divides buildings into apartments. Exports: PDF, PNG, SVG, DXF, 3DM, OBJ, XLSX, CSV. Zoning plans appear only as a map layer for Berlin and Hamburg, without automatic checks. Escape routes, accessibility and living area under the German WoFlV are not checked; a scripted extension can fill such gaps.
 
 ## Further reading
 
 - <Artikel k="parametric-floor-plan-generator">What Is a Parametric Floor Plan Generator?</Artikel>
 - <Artikel k="constraint-based-design">Constraint-Based Design Explained</Artikel>
-- <Artikel k="rules-as-code">Rules as Code</Artikel>
-- <Artikel k="parametric-design-architecture">Parametric Design in Residential Architecture: 10 Use Cases</Artikel>
-- <Artikel k="floor-plan-generator-comparison">Best Floor Plan Generator Software: An Honest Comparison</Artikel>
+- <Artikel k="floor-plan-generator-comparison">Best Floor Plan Generator Software</Artikel>
+- <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>
