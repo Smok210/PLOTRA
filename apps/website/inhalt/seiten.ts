@@ -28,6 +28,8 @@ export const LOESUNGEN: Eintrag[] = [
 ];
 
 export const RESSOURCEN: Eintrag[] = [
+  { name: 'Blog', href: '/de/blog/' },
+  { name: 'Glossar', href: '/de/glossar/' },
   { name: 'Beispielprojekte', href: '/ressourcen/beispielprojekte/' },
   { name: 'Hilfe und Anleitungen', href: '/ressourcen/hilfe/' },
   { name: 'Neuigkeiten', href: '/ressourcen/neuigkeiten/' },

@@ -6,7 +6,14 @@ RewriteCond %{HTTPS} off [OR]
 RewriteCond %{HTTP_HOST} ^www\. [NC]
 RewriteRule ^ https://plotra.ai%{REQUEST_URI} [R=301,L]
 
+# Sprachwurzeln ohne eigene Seite: /de/ → Startseite, /en/ → englischer Blog
+RewriteRule ^de/?$ / [R=301,L]
+RewriteRule ^en/?$ /en/blog/ [R=301,L]
+
 ErrorDocument 404 /404.html
+
+# RSS-Feeds mit passendem Typ
+AddType application/rss+xml .xml
 
 <IfModule mod_headers.c>
   # Vorabversion: nicht in Suchmaschinen aufnehmen (bei Freigabe entfernen, siehe inhalt/seiten.ts)
