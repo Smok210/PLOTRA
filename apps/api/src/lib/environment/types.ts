@@ -29,7 +29,12 @@ export type Lpb = 'I' | 'II' | 'III' | 'IV' | 'V' | 'VI' | 'VII';
 
 /** Lärmwert einer Fassadenseite (wie FacadeNoiseLevel des Generators) plus Herleitung für Bericht und App */
 export interface SideNoise {
+  /** maßgeblicher Außenlärmpegel La (DIN 4109-2, UMW-L8) */
   levelDbA?: number;
+  /** Lnight aller Quellen energetisch addiert, mit Eigenabschirmung (UMW-L9, Schlafräume) */
+  levelNightDbA?: number;
+  /** Lden aller Quellen energetisch addiert, mit Eigenabschirmung (UMW-L11, Freisitz) */
+  levelDenDbA?: number;
   lpb?: Lpb;
   class?: NoiseClass;
   source_de?: string;

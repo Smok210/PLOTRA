@@ -13,9 +13,12 @@
  * Fassaden ohne Tag und ohne Angabe haben keine Lärmangabe: an ihnen wertet keine Lärmregel.
  */
 import type { FacadeNoiseLevel, FacadeTag, Laermpegelbereich, NoiseClass, RoomType } from '@/model';
+import { NOISE_MAP_RULES } from './environment.noise';
 
 export type EnvironmentRuleId =
   | 'UMW-L1' | 'UMW-L2' | 'UMW-L3' | 'UMW-L4' | 'UMW-L5'
+  // Lärmkarten (Dok. 49 U1, rules/environment.noise.ts)
+  | 'UMW-L6' | 'UMW-L7' | 'UMW-L8' | 'UMW-L9' | 'UMW-L10' | 'UMW-L11'
   | 'UMW-B1' | 'UMW-B2' | 'UMW-B3' | 'UMW-B4'
   | 'UMW-W1';
 
@@ -123,6 +126,8 @@ export const ENVIRONMENT_RULES: readonly EnvironmentRule[] = Object.freeze([
     wirkung_de: 'gen/floor/plate.ts windExposed, gen/detail/freisitz.ts contactValue.',
     pruefung: 'ableitung',
   },
+  // Lärmkarten UMW-L6–L11 (Dok. 49 U1)
+  ...NOISE_MAP_RULES,
 ] satisfies EnvironmentRule[]);
 
 // ------------------------------------------------------------------------------------------------

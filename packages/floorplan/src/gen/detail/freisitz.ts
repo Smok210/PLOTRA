@@ -10,7 +10,7 @@ import type { BoxSide, DetailedUnit, FacadeEdge, Freisitz, Id, Mm, ProfileView, 
 import { GRID_MM } from '@/model';
 import { ceilTo, floorTo, m2, makeId, mm } from '@/core';
 import { areaMm2 } from '@/geom';
-import { FREISITZ_NOISE_FACTOR, FREISITZ_WIND_FACTOR, noiseClassOf } from '@/rules';
+import { FREISITZ_L11_FACTOR, FREISITZ_NOISE_FACTOR, FREISITZ_WIND_FACTOR, L11_FREISITZ_LDEN_DB, noiseClassOf } from '@/rules';
 import { netRect } from './rooms';
 import { facadeContacts, roomForTag, wallThicknesses, type FacadeContact } from './util';
 
@@ -71,6 +71,8 @@ function contactValue(c: FacadeContact): number {
   // UMW-L3: Freisitz nicht an der lauten Fassade – Faktor je Lärmstufe (laut × 0,5 wie bisher, sehr laut × 0,25)
   const cls = noiseClassOf(f.tags, f.noise);
   v *= cls ? FREISITZ_NOISE_FACTOR[cls] : f.tags.includes('street') ? FREISITZ_NOISE_FACTOR.loud : 1;
+  // UMW-L11 (Lärmkarten, Dok. 49 U1): kein Balkon an Fassaden über 65 dB(A) Lden – nur, wenn der Wohnraum keine andere hat
+  if (typeof f.noiseDenDbA === 'number' && f.noiseDenDbA > L11_FREISITZ_LDEN_DB) v *= FREISITZ_L11_FACTOR;
   // UMW-W1: Fassade zur Hauptwindrichtung (nur mit GenInput.environment.windFromDeg)
   if (f.windExposed) v *= FREISITZ_WIND_FACTOR;
   return v;

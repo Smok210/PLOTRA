@@ -10,7 +10,7 @@ describe('Regelwerk Umweltfaktoren', () => {
   it('jede Regel hat Id, Begründung, Quelle und Wirkung; Berichtsregeln stehen im Katalog mit Prüfung', () => {
     const ids = new Set<string>();
     for (const r of ENVIRONMENT_RULES) {
-      expect(r.id).toMatch(/^UMW-[LBW]\d$/);
+      expect(r.id).toMatch(/^UMW-[A-Z]\d{1,2}$/);
       expect(ids.has(r.id), r.id).toBe(false);
       ids.add(r.id);
       expect(r.begruendung_de.length).toBeGreaterThan(20);

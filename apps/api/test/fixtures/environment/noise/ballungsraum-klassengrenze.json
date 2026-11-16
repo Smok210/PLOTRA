@@ -1,0 +1,77 @@
+
+  {
+    "type": "FeatureCollection",
+    "features": [
+      {
+        "type": "Feature",
+        "geometry": null,
+        "properties": {
+          "OBJECTID": "253",
+          "Shape": "Polygon",
+          "id": "230100003",
+          "Lärmpegelklasse": "Lden6569",
+          "source": "railwaysInAgglomeration",
+          "Shape_Length": "688293.936782",
+          "Shape_Area": "10137989.863922"
+        },
+        "layerName": "LK_BLR_rail_Den"	
+      },
+      {
+        "type": "Feature",
+        "geometry": null,
+        "properties": {
+          "OBJECTID": "254",
+          "Shape": "Polygon",
+          "id": "230100004",
+          "Lärmpegelklasse": "Lden7074",
+          "source": "railwaysInAgglomeration",
+          "Shape_Length": "283603.796732",
+          "Shape_Area": "3484535.388302"
+        },
+        "layerName": "LK_BLR_rail_Den"	
+      },
+      {
+        "type": "Feature",
+        "geometry": null,
+        "properties": {
+          "OBJECTID": "252",
+          "Shape": "Polygon",
+          "id": "230100002",
+          "Lärmpegelklasse": "Lnight6064",
+          "source": "railwaysInAgglomeration",
+          "Shape_Length": "375728.423087",
+          "Shape_Area": "6280785.442118"
+        },
+        "layerName": "LK_BLR_rail_Night"	
+      },
+      {
+        "type": "Feature",
+        "geometry": null,
+        "properties": {
+          "OBJECTID": "253",
+          "Shape": "Polygon",
+          "id": "230100003",
+          "Lärmpegelklasse": "Lnight6569",
+          "source": "railwaysInAgglomeration",
+          "Shape_Length": "189292.938389",
+          "Shape_Area": "2781893.629018"
+        },
+        "layerName": "LK_BLR_rail_Night"	
+      },
+      {
+        "type": "Feature",
+        "geometry": null,
+        "properties": {
+          "OBJECTID": "255",
+          "Shape": "Polygon",
+          "id": "230100005",
+          "Lärmpegelklasse": "Lnight5559",
+          "source": "railwaysInAgglomeration",
+          "Shape_Length": "828258.642672",
+          "Shape_Area": "14878303.897797"
+        },
+        "layerName": "LK_BLR_rail_Night"	
+      }
+    ]
+  }
+  

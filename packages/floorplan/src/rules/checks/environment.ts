@@ -88,7 +88,7 @@ export const umwL1: CheckFn = (ri) => {
 };
 
 /** Fassade, an der ein Freisitz (außerhalb der Außenwand) anliegt: größte Überdeckung, kleinster Abstand. */
-function freisitzFacade(rect: Rect, facades: readonly FacadeEdge[]): FacadeEdge | null {
+export function freisitzFacade(rect: Rect, facades: readonly FacadeEdge[]): FacadeEdge | null {
   let best: { f: FacadeEdge; gap: number } | null = null;
   for (const f of facades) {
     const h = f.seg.a.y === f.seg.b.y;

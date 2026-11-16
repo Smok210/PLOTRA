@@ -5,7 +5,7 @@
  * (sleepNoiseCost); in der Musterableitung wirkt sie einfach (patternSleepNoiseCost).
  */
 import type { NoiseClass, RoomType } from '@/model';
-import { NOISE_RANK, NOISE_SLEEP_COST, noiseCost, noiseStrength } from '@/rules';
+import { L10_UNIT_COST, NOISE_RANK, NOISE_SLEEP_COST, NOISE_STRENGTH, QUIET_SIDE_FACTOR, noiseCost, noiseStrength } from '@/rules';
 
 /** Kosten bei lauter Fassade ohne ruhige Seite (Stand vor dem Regelwerk, Golden-Fälle mit Tag 'noisy'). */
 export const NOISY_SCHLAFEN = NOISE_SLEEP_COST.SCHLAFEN;
@@ -47,3 +47,59 @@ export function patternSleepNoiseCost(type: RoomType, touched: Iterable<NoiseCla
 export const NOISE_QUIET_TERM = 'noiseQuiet';
 /** Mindestersparnis an NOISE_QUIET_TERM (≈ ein Schlafen, zwei Zimmer an lauter Fassade bei ruhiger Seite), damit sie vor dem Bad am Schacht zählt. */
 export const NOISE_BEFORE_SHAFT = 1;
+
+// ------------------------------------------------------------------------------------------------
+// Lärmkarten (Dok. 49 U1): Nachtpegel für Schlafräume (UMW-L9), Schallschutz-Grundriss (UMW-L10)
+// ------------------------------------------------------------------------------------------------
+
+/** Fassadenlinie mit Tag- und optional Nachtstufe */
+export interface NoiseLine { noise: NoiseClass | null; noiseNight?: NoiseClass | null; gallery?: boolean }
+
+/** UMW-L9: Stufe einer Fassade für Schlafräume – die Nachtstufe, ohne sie die Tagstufe */
+export function sleepClassOf(l: NoiseLine): NoiseClass | null {
+  return l.noiseNight ?? l.noise;
+}
+
+/** Die Wohnung hat Nachtwerte aus der Lärmkarte (nur dann gelten UMW-L9/L10 in den Kosten; sonst alles wie vor U1). */
+export function hasNightData(lines: Iterable<NoiseLine>): boolean {
+  for (const l of lines) if (!l.gallery && l.noiseNight) return true;
+  return false;
+}
+
+/** Leiseste Stufe unter den Fassaden (null ohne Lärmangabe) */
+export function quietestOf(cs: Iterable<NoiseClass | null>): NoiseClass | null {
+  let best: NoiseClass | null = null;
+  for (const c of cs) if (c && (best === null || NOISE_RANK[c] < NOISE_RANK[best])) best = c;
+  return best;
+}
+
+/**
+ * UMW-L9, Kosten eines Schlafraums nach Nachtstufen: Stärke der lautesten berührten Fassade über der leisesten Nachtseite
+ * der Wohnung (NOISE_STRENGTH-Differenz), Basis wie UMW-L1 (Schlafen 0,8, Zimmer 0,4). Relativ statt absolut: liegt auch die
+ * leiseste Seite über 45 dB(A) nachts (Hof an einer Bahnstrecke, Leipziger 1: Lnight 50), bleibt sie die richtige Seite für
+ * den Schlafraum – die absolute Lage meldet der Bericht (Lüftung). Faktor: Zonen-Suche QUIET_SIDE_FACTOR (wie UMW-L1 mit
+ * ruhiger Seite), Musterableitung 1 (wie patternSleepNoiseCost).
+ */
+export function nightSleepNoiseCost(type: RoomType, touched: Iterable<NoiseClass | null>, quietest: NoiseClass | null, factor = QUIET_SIDE_FACTOR): number {
+  const cls = loudestOf(touched);
+  if (!cls || !quietest) return 0;
+  const d = NOISE_STRENGTH[cls] - NOISE_STRENGTH[quietest];
+  if (d <= 0) return 0;
+  const base = type === 'SCHLAFEN' ? NOISE_SLEEP_COST.SCHLAFEN : NOISE_SLEEP_COST.ZIMMER;
+  return base * d * factor;
+}
+
+/**
+ * UMW-L10, Kosten einer Wohnung (Zonen-Suche): eine Fassade der Wohnung laut oder sehr laut (La > 65 dB, LPB ≥ IV), eine ruhig
+ * (La ≤ 60 dB), aber kein Schlafraum an der ruhigen. `sleepAtQuiet` je Schlafraum: berührt eine ruhige Fassade.
+ */
+export function l10UnitCost(dayClasses: Iterable<NoiseClass | null>, sleepAtQuiet: readonly boolean[]): number {
+  let loud = false;
+  let quiet = false;
+  for (const c of dayClasses) {
+    if (c === 'loud' || c === 'very_loud') loud = true;
+    if (c === 'quiet') quiet = true;
+  }
+  if (!loud || !quiet || !sleepAtQuiet.length || sleepAtQuiet.some(Boolean)) return 0;
+  return L10_UNIT_COST;
+}

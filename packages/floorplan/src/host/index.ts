@@ -111,8 +111,9 @@ const PACKAGE_VERSION = '0.1.0';
  *   16 = Mindestausdehnungen der Muster je Parametersatz, Felder auf ihr Teilstück zugeschnitten; 17 = Gangende einer mehrteiligen
  *   Diele mit Tür (LG-6c); 18 = Brandwand nie Tag-/Nachtseite der Laubengangwohnung.
  * 19 = Zusammenführung der vier Zweige (Diele, Umweltfaktoren, Tiefe je Schenkel, Laubengang), 15.11.2026.
+ * 20 (Zweig laerm) = Lärmkarten (Dok. 49 U1): Lnight/Lden je Fassade, UMW-L9–L11 in Kosten und Bericht, 16.11.2026.
  */
-const DTO_REVISION = 19;
+const DTO_REVISION = 20;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
