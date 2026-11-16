@@ -3,11 +3,11 @@ title: "Abstandsflächen berechnen: alle 16 Bundesländer im Vergleich"
 description: "Abstandsflächen berechnen nach Landesrecht: Faktor, Mindesttiefe und Dachanrechnung in allen 16 Bundesländern im Vergleich, mit Rechenbeispiel und Quellen."
 translationKey: abstandsflaechen-bundeslaender
 primaryKeyword: Abstandsflächen berechnen
-secondaryKeywords: [Abstandsflächen Bundesländer, Abstandsfläche Formel, Abstandsfläche 0,4 H, Abstandsflächen Landesbauordnung, Abstandsfläche Dach anrechnen, Abstandsflächen Bayern, Abstandsflächen NRW, Abstandsflächen Baden-Württemberg, Grenzabstand Niedersachsen, Grenzgarage, Abstand zur Grundstücksgrenze]
+secondaryKeywords: [Abstandsflächen Bundesländer, Abstandsfläche Formel, Abstandsfläche 0,4 H, Abstandsflächen Landesbauordnung, Abstandsfläche Dach anrechnen, Abstandsflächen Bayern, Grenzgarage, Abstand zur Grundstücksgrenze]
 cluster: baurecht
 funnel: TOFU
 publishedAt: 2026-11-16
-updatedAt: 2026-11-16
+updatedAt: 2026-11-17
 author: plotra
 pillar: false
 draft: false
@@ -16,129 +16,106 @@ relatedPosts: [bebauungsplan-grz-gfz, gebaeudeklassen-mbo, volumenstudie-machbar
 image: /img/blog/titel-abstandsflaechen.svg
 imageAlt: "Abstandsflächen berechnen: Gebäude mit schraffierten Abstandsflächen vor jeder Außenwand auf seinem Grundstück"
 cta:
-  titel: "Abstandsflächen für Ihr Grundstück automatisch prüfen"
-  text: "Baukörper auf das Grundstück setzen und sehen, wo Abstandsflächen sich überschneiden oder über die Grenze ragen. Im Browser, ohne Installation."
+  titel: "Abstandsflächen für Ihr Grundstück prüfen"
+  text: "Baukörper auf das Grundstück setzen und sehen, wo Abstandsflächen sich überschneiden oder über die Grenze ragen."
   knopf: "Kostenlos testen"
   ziel: app
 faq:
   - frage: "Wie berechnet man die Abstandsfläche?"
-    antwort: "Man ermittelt für jede Außenwand die Wandhöhe H, rechnet Dächer nach Landesrecht anteilig hinzu und multipliziert mit dem Faktor des Landes, meist 0,4. Ist das Ergebnis kleiner als die Mindesttiefe, meist 3 m, gilt die Mindesttiefe."
+    antwort: "Für jede Außenwand die Wandhöhe H ermitteln, Dächer nach Landesrecht anteilig hinzurechnen und mit dem Faktor des Landes multiplizieren, meist 0,4. Ist das Ergebnis kleiner als die Mindesttiefe, meist 3 m, gilt die Mindesttiefe."
   - frage: "Gilt überall 0,4 H?"
     antwort: "Als Grundregel ja. Baden-Württemberg, Hamburg und Hessen haben aber eine kleinere Mindesttiefe von 2,50 m, Mecklenburg-Vorpommern nennt seit 2026 feste Tiefen je Gebäudeklasse, und Bayern verlangt in bestimmten Lagen von Großstädten 1 H."
-  - frage: "Gibt es das 16-Meter-Privileg noch?"
-    antwort: "In der Musterbauordnung nicht mehr. Unter den Landesbauordnungen findet es sich nur noch in Bayern, und dort nur im Sonderfall des Art. 6 Abs. 5a BayBO für Gemeinden mit mehr als 250.000 Einwohnern."
   - frage: "Wie weit muss ein Haus von der Grundstücksgrenze entfernt sein?"
-    antwort: "So weit wie seine Abstandsfläche tief ist: meist 0,4 × Wandhöhe, mindestens 3 m (in BW, HH und HE 2,50 m). Bei 9 m Wandhöhe und Flachdach sind das 3,60 m. Ausnahmen gelten etwa bei geschlossener Bauweise, für Grenzgaragen oder wenn der Bebauungsplan das Bauen an der Grenze vorschreibt."
-  - frage: "Dürfen Abstandsflächen auf der Straße liegen?"
-    antwort: "Ja, nach den Landesbauordnungen grundsätzlich auf öffentlichen Verkehrs-, Grün- und Wasserflächen, jedoch nur bis zu deren Mitte. Auf Nachbargrundstücke dürfen sie nur, wenn das öffentlich-rechtlich gesichert ist, etwa durch eine Baulast."
+    antwort: "So weit wie seine Abstandsfläche tief ist: meist 0,4 × Wandhöhe, mindestens 3 m (in BW, HH und HE 2,50 m). Bei 9 m Wandhöhe und Flachdach sind das 3,60 m; Ausnahmen gelten etwa für Grenzgaragen oder bei vorgeschriebener Grenzbebauung."
 ---
 
-Um **Abstandsflächen zu berechnen**, ermitteln Sie für jede Außenwand die Wandhöhe H, rechnen Dächer nach Landesrecht anteilig hinzu und multiplizieren mit dem Faktor des Landes. Fast alle Länder folgen der Musterbauordnung: **0,4 H, mindestens 3 m**, in Gewerbe- und Industriegebieten weniger. Die Unterschiede stecken im Detail – bei Mindesttiefe, Dachanrechnung und Sonderfällen.
+Um **Abstandsflächen zu berechnen**, ermitteln Sie für jede Außenwand die Wandhöhe H, rechnen Dächer nach Landesrecht anteilig hinzu und multiplizieren mit dem Faktor des Landes. Fast alle Länder folgen der Musterbauordnung: 0,4 H, mindestens 3 m. Die Unterschiede stecken in Mindesttiefe, Dachanrechnung und Sonderfällen.
 
-Dieser Artikel vergleicht alle 16 Landesbauordnungen anhand des Gesetzeswortlauts, rechnet ein Beispiel durch und zeigt, wie Software Abstandsflächen ermittelt. Die Grundbegriffe erklärt der Glossar-Eintrag <Begriff id="abstandsflaeche">Abstandsfläche</Begriff>.
+<Kasten titel="Kurz gesagt">
+
+- Formel: Tiefe = max(Faktor × H, Mindesttiefe), H = Wandhöhe + angerechnete Dachhöhe.
+- Bei gleichem Haus entscheidet die Dachanrechnung des Landes über rund einen halben Meter.
+- Mecklenburg-Vorpommern rechnet seit Juni 2026 mit festen Tiefen je Gebäudeklasse.
+
+</Kasten>
 
 ## Abstandsflächen berechnen: Formel und Grundregel
 
-Die Abstandsfläche liegt vor jeder Außenwand eines oberirdischen Gebäudes und muss von Gebäuden freigehalten werden. Nach § 6 der Musterbauordnung (MBO, Fassung 09/2024) gilt:
+Die <Begriff id="abstandsflaeche">Abstandsfläche</Begriff> liegt vor jeder Außenwand eines oberirdischen Gebäudes und ist von Gebäuden freizuhalten. Nach § 6 der Musterbauordnung (MBO, Fassung 09/2024):
 
-- **Tiefe:** 0,4 H, mindestens 3 m
-- **Gewerbe- und Industriegebiete:** 0,2 H, mindestens 3 m
-- **Wandhöhe H:** Maß von der Geländeoberfläche bis zum Schnittpunkt der Wand mit der Dachhaut oder bis zum oberen Abschluss der Wand
-- **Dächer:** Dächer mit weniger als 70° Neigung werden zu einem Drittel ihrer Höhe zur Wandhöhe hinzugerechnet, steilere voll
-- **Lage:** auf dem eigenen Grundstück; auf öffentlichen Verkehrs-, Grün- und Wasserflächen bis zu deren Mitte
-- **Kleine Wohngebäude:** Für Wohngebäude der <Begriff id="gebaeudeklasse">Gebäudeklassen</Begriff> 1 und 2 mit höchstens drei oberirdischen Geschossen genügen pauschal 3 m
+| Punkt | Regel |
+|---|---|
+| Tiefe | 0,4 H, mindestens 3 m; in Gewerbe- und Industriegebieten 0,2 H, mindestens 3 m |
+| Wandhöhe H | Geländeoberfläche bis Schnittpunkt Wand/Dachhaut oder oberer Wandabschluss |
+| Dächer | unter 70° Neigung zu einem Drittel, steilere voll |
+| Lage | eigenes Grundstück; öffentliche Verkehrs-, Grün- und Wasserflächen bis zu deren Mitte |
+| kleine Wohngebäude | <Begriff id="gebaeudeklasse">Gebäudeklassen</Begriff> 1 und 2, höchstens drei oberirdische Geschosse: pauschal 3 m |
 
-Als Formel: **Tiefe T = max(Faktor × H, Mindesttiefe)** mit H = Wandhöhe + angerechnete Dachhöhe. Für eine 12 m hohe Wand mit Flachdach ergibt das 0,4 × 12 m = 4,80 m; für eine 6 m hohe Wand rechnerisch 2,40 m, es gilt aber die Mindesttiefe von 3 m.
+Bei 12 m Wandhöhe und Flachdach: 0,4 × 12 m = 4,80 m; bei 6 m gilt statt 2,40 m die Mindesttiefe 3 m. Sie dürfen sich grundsätzlich nicht überdecken. Schreibt der <Begriff id="bebauungsplan">Bebauungsplan</Begriff> Grenzbebauung vor, kann an der Grenze gebaut werden müssen.
 
-<Grafik bild="/img/blog/abstand-aufsicht-de.svg" breite={1200} hoehe={580} alt="Abstandsflächen in der Aufsicht: schraffierte Flächen vor allen vier Außenwänden, zur Straße bis zur Straßenmitte" unterschrift="Abstandsflächen liegen vor jeder Außenwand auf dem eigenen Grundstück; zur Straße dürfen sie bis zur Straßenmitte reichen." />
-
-Die Abstandsflächen dürfen sich grundsätzlich nicht überdecken. Wie weit ein Gebäude an die Grenze heranrücken darf, hängt zudem vom <Begriff id="bebauungsplan">Bebauungsplan</Begriff> ab: Setzt er <Begriff id="baulinie">Baulinien</Begriff> oder eine geschlossene Bauweise fest, kann an der Grenze gebaut werden müssen.
+<Grafik bild="/img/blog/abstand-aufsicht-de.svg" breite={1200} hoehe={580} alt="Abstandsflächen in der Aufsicht: schraffierte Flächen vor allen vier Außenwänden, zur Straße bis zur Straßenmitte" unterschrift="Abstandsflächen liegen vor jeder Außenwand, zur Straße bis zur Straßenmitte." />
 
 ## Rechenbeispiel: ein Haus, verschiedene Länder
 
-Ein Mehrfamilienhaus mit drei Geschossen, Wandhöhe an der Traufseite **9,0 m**, Satteldach mit **42°** Neigung und **4,0 m** Dachhöhe. Kein Wohngebäude der Gebäudeklasse 1 oder 2, also keine Pauschale. Gerechnet wird die Traufseite.
+Mehrfamilienhaus, drei Geschosse, Wandhöhe an der Traufseite 9,0 m, Satteldach 42° mit 4,0 m Dachhöhe, nicht Gebäudeklasse 1 oder 2.
 
-| Regel | Länder | H | Tiefe 0,4 H |
+| Dachanrechnung | Länder | H | Tiefe 0,4 H |
 |---|---|---:|---:|
-| Dach unter 70° zu einem Drittel | MBO, HB, HH, MV, SN, ST; BY (bis einschl. 70°) | 9,0 + 4,0 ÷ 3 = 10,33 m | **4,13 m** |
-| Dach erst ab 45° anteilig | BW, HE, NW, RP, SH, SL | 9,0 m | **3,60 m** |
-| Dach geometrisch, ohne Faktor | BE, BB, NI, TH | je nach Dachform | – |
+| unter 70° zu einem Drittel | MBO, HB, HH, MV, SN, ST; BY (bis einschl. 70°) | 9,0 + 4,0 ÷ 3 = 10,33 m | **4,13 m** |
+| erst ab 45° anteilig | BW, HE, NW, RP, SH, SL | 9,0 m | **3,60 m** |
+| geometrisch, ohne Faktor | BE, BB, NI, TH | je nach Dachform | – |
 
-Dasselbe Haus braucht also je nach Land 3,60 m oder 4,13 m Abstand vor der Traufseite – ein halber Meter, der auf einem schmalen Grundstück über ein Geschoss entscheiden kann. An der Giebelseite wird das Giebeldreieck in den meisten Ländern als Teil der Wand gerechnet; die Abstandsfläche wird dort zur Mitte hin tiefer.
+In Mecklenburg-Vorpommern gelten seit dem 12. Juni 2026 feste Tiefen: 3 m für Gebäudeklasse 1 bis 3, 4 m für GK 4, 5 m für GK 5; „0,4 H“ ist laut Gesetzesbegründung nur Auffangregel (Drucksache 8/5681). Liegt das oberste Aufenthaltsgeschoss des Beispielhauses bei 6 m (GK 3), genügen dort 3 m. Ob in Gewerbe- und Industriegebieten daneben 0,2 H gilt, regelt das Gesetz nicht ausdrücklich; klären Sie das im Zweifel mit der Bauaufsicht.
 
-In Mecklenburg-Vorpommern gelten seit dem 12. Juni 2026 für Gebäude **feste Tiefen je Gebäudeklasse**: 3 m für die Gebäudeklassen 1 bis 3, 4 m für Gebäudeklasse 4 und 5 m für Gebäudeklasse 5. Die Regel „im Übrigen 0,4 H“ ist laut Gesetzesbegründung nur ein Auffangtatbestand für Anlagen, die keiner Gebäudeklasse angehören (Landtagsdrucksache 8/5681). Liegt das oberste Aufenthaltsgeschoss des Beispielhauses bei 6 m, gehört es zur Gebäudeklasse 3; in Mecklenburg-Vorpommern genügen dann 3 m. Für Gewerbe- und Industriegebiete nennt das Gesetz daneben 0,2 H, mindestens 3 m (Nr. 4), ohne das Verhältnis zu den festen Tiefen ausdrücklich zu regeln; nach der Gesetzesbegründung soll die bisherige 0,2-H-Regel dort „unverändert“ fortgelten. Der Landtagsausschuss hat § 6 nicht mehr geändert (Drucksache 8/6500). Klären Sie Vorhaben in Gewerbegebieten im Zweifel mit der Bauaufsicht.
-
-<Grafik bild="/img/blog/abstand-schnitt-de.svg" breite={1200} hoehe={620} alt="Abstandsfläche berechnen im Schnitt: Mehrfamilienhaus mit Satteldach, Tiefe vor der Traufseite 4,13 m nach der Ein-Drittel-Regel und 3,60 m nach der 45-Grad-Regel" unterschrift="Dasselbe Haus, zwei Rechenwege: Wie das Dach angerechnet wird, entscheidet über rund einen halben Meter." />
+<Grafik bild="/img/blog/abstand-schnitt-de.svg" breite={1200} hoehe={620} alt="Abstandsfläche berechnen im Schnitt: Mehrfamilienhaus mit Satteldach, Tiefe vor der Traufseite 4,13 m nach der Ein-Drittel-Regel und 3,60 m nach der 45-Grad-Regel" unterschrift="Dasselbe Haus, zwei Rechenwege: rund ein halber Meter Unterschied." />
 
 ## Abstandsflächen in allen 16 Bundesländern
 
-<Grafik bild="/img/blog/abstand-laender-de.svg" breite={1200} hoehe={680} alt="Abstandsflächen Bundesländer im Überblick: Karte der 16 Länder nach Dachanrechnung, Mindesttiefe 2,50 m in Baden-Württemberg, Hamburg und Hessen, Sonderregel in Mecklenburg-Vorpommern" unterschrift="Die Länder im Überblick: Dachanrechnung, abweichende Mindesttiefe und Sonderfall Mecklenburg-Vorpommern." />
+Gelesen am 13. und 16. November 2026 in amtlichen Fassungen; „Stand“ ist die letzte Änderung laut Portal. Für HH, ST und TH sind Änderungen Anfang 2027 angekündigt.
 
-Die Tabelle beruht auf dem Wortlaut der jeweiligen Vorschrift, gelesen am 13. und 16. November 2026 in amtlichen Fassungen bzw. auf den amtlichen Landesrechtsportalen. Die Spalte „Stand“ nennt die letzte Änderung laut Portal. Für Hamburg, Sachsen-Anhalt und Thüringen weisen die Portale auf Änderungen Anfang 2027 hin. Maßgeblich ist allein der im Gesetzblatt verkündete Text.
-
-| Land | Rechtsquelle | Tiefe | Mindesttiefe | Gewerbe/Industrie | Dachanrechnung | Stand |
+| Land | Vorschrift | Tiefe | Mindesttiefe | Gewerbe/Industrie | Dachanrechnung | Stand |
 |---|---|---|---|---|---|---|
-| Baden-Württemberg | § 5 LBO BW | 0,4 der Wandhöhe | 2,5 m; Wände bis 5 m Breite 2 m | 0,125; in Kern-, Dorf-, urbanen und besonderen Wohngebieten 0,2 | über 45° ein Viertel, über 70° voll | Neufassung 16.03.2026 |
-| Bayern | Art. 6 BayBO | 0,4 H; Sonderfall Abs. 5a: 1 H | 3 m | 0,2 H | bis einschl. 70° ein Drittel, darüber voll | zuletzt geändert 23.04.2026 |
-| Berlin | § 6 BauO Bln | 0,4 H | 3 m | 0,2 H | geometrisch (Lot von Wand und Dachhaut) | § 6 i. d. F. vom 09.07.2026 |
-| Brandenburg | § 6 BbgBO | 0,4 H | 3 m | 0,2 H | Dächer gesondert ermittelt, ohne Faktor | zuletzt geändert 29.06.2026 |
-| Bremen | § 6 BremLBO | 0,4 H | 3 m | 0,2 H | unter 70° ein Drittel, sonst voll | zuletzt geändert 01.09.2026 |
-| Hamburg | § 6 HBauO | 0,4 H | 2,50 m | 0,2 H; an Grenzen zu anderen Baugebieten 0,4 H | unter 70° ein Drittel, sonst voll | zuletzt geändert 09.09.2026 |
-| Hessen | § 6 HBO | 0,4 H | 2,50 m | 0,2 H, nicht an Grenzen zu anderen Gebieten | über 45° bis 70° ein Drittel, darüber voll | zuletzt geändert 09.10.2025 |
-| Mecklenburg-Vorpommern | § 6 LBauO M-V | feste Tiefen: GK 1–3 3 m, GK 4 4 m, GK 5 5 m; 0,4 H nur als Auffangregel | 3 m | 0,2 H | unter 70° ein Drittel, sonst voll | zuletzt geändert 08.07.2026 |
-| Niedersachsen | § 5 NBauO (Grenzabstand) | 0,4 H | 3 m | 0,2 H | geometrisch je Punkt der Außenfläche | zuletzt geändert 25.06.2025 |
+| Baden-Württemberg | § 5 LBO | 0,4 der Wandhöhe | 2,5 m; Wände bis 5 m Breite 2 m | 0,125; Kern-, Dorf-, urbane, besondere Wohngebiete 0,2 | über 45° ein Viertel, über 70° voll | Neufassung 16.03.2026 |
+| Bayern | Art. 6 BayBO | 0,4 H; Abs. 5a: 1 H | 3 m | 0,2 H | bis einschl. 70° ein Drittel, darüber voll | 23.04.2026 |
+| Berlin | § 6 BauO Bln | 0,4 H | 3 m | 0,2 H | geometrisch | § 6 i. d. F. 09.07.2026 |
+| Brandenburg | § 6 BbgBO | 0,4 H | 3 m | 0,2 H | gesondert, ohne Faktor | 29.06.2026 |
+| Bremen | § 6 BremLBO | 0,4 H | 3 m | 0,2 H | unter 70° ein Drittel | 01.09.2026 |
+| Hamburg | § 6 HBauO | 0,4 H | 2,50 m | 0,2 H; an Grenzen zu anderen Baugebieten 0,4 H | unter 70° ein Drittel | 09.09.2026 |
+| Hessen | § 6 HBO | 0,4 H | 2,50 m | 0,2 H, nicht an Grenzen zu anderen Gebieten | über 45° bis 70° ein Drittel | 09.10.2025 |
+| Mecklenburg-Vorpommern | § 6 LBauO M-V | GK 1–3: 3 m, GK 4: 4 m, GK 5: 5 m | 3 m | 0,2 H | unter 70° ein Drittel | 08.07.2026 |
+| Niedersachsen | § 5 NBauO (Grenzabstand) | 0,4 H | 3 m | 0,2 H | geometrisch je Punkt | 25.06.2025 |
 | Nordrhein-Westfalen | § 6 BauO NRW | 0,4 H | 3 m | 0,2 H; Kerngebiete 0,25 H | über 45° ein Drittel, über 70° voll | Fassung ab 01.09.2026 |
-| Rheinland-Pfalz | § 8 LBauO | 0,4 H | 3 m | 0,25 H | über 45° ein Drittel, über 70° voll | zuletzt geändert 19.11.2025 |
-| Saarland | § 7 LBO | 0,4 H | 3 m | 0,2 H | über 45° bis 70° ein Drittel, darüber voll | zuletzt geändert 27.08.2025 |
-| Sachsen | § 6 SächsBO | 0,4 H | 3 m | 0,2 H | unter 70° ein Drittel, sonst voll | zuletzt geändert 01.03.2024 |
-| Sachsen-Anhalt | § 6 BauO LSA | 0,4 H | 3 m | 0,2 H | unter 70° ein Drittel, sonst voll | zuletzt geändert 17.06.2026 |
-| Schleswig-Holstein | § 6 LBO SH | 0,4 H | 3 m | 0,2 H, nicht an Grenzen zu anderen Gebieten | über 45° ein Viertel, über 70° voll | zuletzt geändert 13.12.2024 |
-| Thüringen | § 6 ThürBO | 0,4 H | 3 m | 0,2 H, auch vergleichbare Sondergebiete | geometrisch je Punkt von Wand und Dachhaut | zuletzt geändert 06.07.2026 |
+| Rheinland-Pfalz | § 8 LBauO | 0,4 H | 3 m | 0,25 H | über 45° ein Drittel, über 70° voll | 19.11.2025 |
+| Saarland | § 7 LBO | 0,4 H | 3 m | 0,2 H | über 45° bis 70° ein Drittel | 27.08.2025 |
+| Sachsen | § 6 SächsBO | 0,4 H | 3 m | 0,2 H | unter 70° ein Drittel | 01.03.2024 |
+| Sachsen-Anhalt | § 6 BauO LSA | 0,4 H | 3 m | 0,2 H | unter 70° ein Drittel | 17.06.2026 |
+| Schleswig-Holstein | § 6 LBO SH | 0,4 H | 3 m | 0,2 H, nicht an Grenzen zu anderen Gebieten | über 45° ein Viertel, über 70° voll | 13.12.2024 |
+| Thüringen | § 6 ThürBO | 0,4 H | 3 m | 0,2 H, auch vergleichbare Sondergebiete | geometrisch je Punkt | 06.07.2026 |
+
+Sonst gelten steilere Dächer voll.
+
+<Grafik bild="/img/blog/abstand-laender-de.svg" breite={1200} hoehe={680} alt="Abstandsflächen Bundesländer im Überblick: Karte der 16 Länder nach Dachanrechnung, Mindesttiefe 2,50 m in Baden-Württemberg, Hamburg und Hessen, Sonderregel in Mecklenburg-Vorpommern" unterschrift="Die Länder im Überblick: Dachanrechnung, Mindesttiefe und Sonderfall Mecklenburg-Vorpommern." />
 
 ## Besonderheiten der Länder
 
-### Bayern: 1 H in Großstädten
+| Thema | Regel |
+|---|---|
+| Bayern, Großstädte | Art. 6 Abs. 5a BayBO: in Gemeinden über 250.000 Einwohnern 1 H, wenn die Umgebung überwiegend GK 1 bis 3 ist; vor bis zu zwei Wänden bis 16 m Länge 0,5 H, mindestens 3 m. Letzter Rest des früheren 16-m-Privilegs |
+| Bayern, Satzung | Gemeinden können auf bis 1,0 H erhöhen oder, nur über 250.000 Einwohner, bis 0,4 H verkürzen, jeweils mindestens 3 m |
+| Pauschal 3 m | MBO, SN, ST, NW, SH, SL nur für Wohngebäude der GK 1 und 2; BE, BB, HB, TH für alle Gebäude dieser Klassen; Hamburg ohne Pauschale |
+| Niedersachsen | „Grenzabstand“, gemessen je Punkt der Außenfläche; Giebeldreiecke bis 6 m Breite bleiben außer Betracht |
+| Bremen | nachbarschützend nur drei Viertel der Tiefe, mindestens 2,50 m |
+| Berlin | Wohnraum durch Umnutzung, Dachausbau oder Aufstockung um ein Geschoss: Abstandsflächen unter Bedingungen unbeachtlich (§ 6 Abs. 12) |
 
-Art. 6 Abs. 5a BayBO verlangt in Gemeinden mit mehr als 250.000 Einwohnern eine Tiefe von **1 H**, wenn die Umgebung überwiegend aus Gebäuden der Gebäudeklassen 1 bis 3 besteht; Gewerbe-, Kern-, Industrie- und festgesetzte urbane Gebiete sind ausgenommen. Vor bis zu zwei Außenwänden von nicht mehr als 16 m Länge genügen dann 0,5 H, mindestens 3 m. Das ist der letzte Rest des früheren **16-m-Privilegs**; die MBO und die übrigen Länder kennen es nicht mehr. Gemeinden können die Tiefe in Bayern per Satzung ändern: erhöhen bis 1,0 H oder – nur in Gemeinden mit mehr als 250.000 Einwohnern – verkürzen bis 0,4 H, jeweils mindestens 3 m (Art. 6 Abs. 5 Satz 2, Art. 81 Abs. 1 Nr. 6 BayBO).
+**Grenzgaragen:** Garagen und kleine Nebengebäude dürfen in allen Ländern ohne eigene Abstandsfläche an der Grenze stehen, meist bis 3 m mittlere Wandhöhe, 9 m je Grenze und 15 m insgesamt. HB, NW, SH und TH erlauben 18 m insgesamt, Rheinland-Pfalz 3,20 m, 12 m und 18 m, das Saarland 12 m je Grenze. BW und HE begrenzen die Wandfläche an der Grenze auf 25 m², BE und BB die Dachneigung auf 45°.
 
-### Kleinere Mindesttiefe in Baden-Württemberg, Hamburg und Hessen
+## Abstandsflächen in PLOTRA
 
-Statt 3 m genügen in Hamburg und Hessen 2,50 m, in Baden-Württemberg 2,5 m und bei Wänden bis 5 m Breite sogar 2 m. Baden-Württemberg hat außerdem für Gewerbe- und Industriegebiete den niedrigsten Faktor (0,125) und nimmt Aufstockungen für Wohnraum unter Bedingungen von der Anrechnung aus.
-
-### Pauschal 3 m für kleine Gebäude
-
-Für Gebäude der Gebäudeklassen 1 und 2 mit höchstens drei oberirdischen Geschossen genügen pauschal 3 m. In der MBO und in Sachsen, Sachsen-Anhalt, Nordrhein-Westfalen, Schleswig-Holstein und dem Saarland gilt das nur für Wohngebäude, in Berlin, Brandenburg, Bremen und Thüringen für alle Gebäude dieser Klassen. Hamburg kennt die Pauschale nicht.
-
-### Weitere Eigenheiten
-
-- **Niedersachsen** spricht von **Grenzabstand** statt Abstandsfläche und misst von jedem Punkt der Außenfläche; Giebeldreiecke bis 6 m Breite bleiben außer Betracht.
-- **Bremen:** Nachbarschützend sind nur drei Viertel der Tiefe, mindestens 2,50 m.
-- **Berlin:** Entsteht Wohnraum durch Umnutzung, Dachausbau oder Aufstockung um ein Geschoss, sind Abstandsflächen unter Bedingungen unbeachtlich (§ 6 Abs. 12 BauO Bln).
-- **Hessen** rundet das Maß auf volle 0,10 m ab.
-- **Nordrhein-Westfalen** setzt in Kerngebieten 0,25 H an, gegenüber öffentlichen Verkehrs-, Grün- und Wasserflächen in Kern- und urbanen Gebieten 0,2 H.
-- **Rheinland-Pfalz** verlangt in Gewerbe- und Industriegebieten 0,25 H statt 0,2 H.
-
-### Garagen und Nebengebäude an der Grenze
-
-Garagen, Carports und kleine Nebengebäude dürfen in allen Ländern ohne eigene Abstandsfläche an der Grundstücksgrenze stehen, wenn sie bestimmte Maße einhalten. Meist sind das **3 m mittlere Wandhöhe, 9 m Länge je Grenze und 15 m insgesamt**. Bremen, Nordrhein-Westfalen, Schleswig-Holstein und Thüringen erlauben 18 m insgesamt, Rheinland-Pfalz 3,20 m Wandhöhe, 12 m je Grenze und 18 m insgesamt, das Saarland 12 m je Grenze. Baden-Württemberg und Hessen begrenzen zusätzlich die Wandfläche an der Grenze auf 25 m²; Berlin und Brandenburg begrenzen die Dachneigung auf 45°.
-
-## Wie Software Abstandsflächen berechnet
-
-Von Hand werden Abstandsflächen meist als Rechtecke vor die Fassade gezeichnet. Für eine Machbarkeitsstudie mit mehreren Varianten ist das zu langsam und zu fehleranfällig. Software geht so vor:
-
-1. **Wände einzeln erfassen.** Jede Außenwand bekommt ihre eigene Höhe, bei Dächern wandweise: Traufseite mit anteiliger Dachhöhe, Giebelseite mit dem Verlauf des Giebels.
-2. **Landesregel anwenden.** Faktor, Mindesttiefe und Dachanrechnung kommen aus einem Regelsatz je Land. Ein Werkzeug, das nur die MBO kennt, liegt in Baden-Württemberg oder Hamburg systematisch falsch.
-3. **Flächen konstruieren.** Vor jeder Wand entsteht ein Polygon in der berechneten Tiefe; bei veränderlicher Höhe ein Trapez oder Fünfeck.
-4. **Lage prüfen.** Liegt die Fläche auf dem eigenen Grundstück oder auf einer Verkehrsfläche bis zu deren Mitte? Ragt sie auf ein Nachbargrundstück?
-5. **Überdeckungen finden.** Schneiden sich Abstandsflächen untereinander oder mit Gebäuden, wird das markiert.
-
-Schwierig bleiben geneigtes Gelände, Gauben und Zwerchgiebel, Baulasten und Abweichungen, die erst im Gespräch mit der Bauaufsicht entstehen. Eine automatische Prüfung ersetzt deshalb nicht die Abstimmung, aber sie zeigt früh, wo es eng wird. Wie das in den übrigen Teil einer Studie passt, beschreibt der Artikel <Artikel k="volumenstudie-machbarkeitsstudie">Volumenstudie, Machbarkeitsstudie, Bebauungsstudie</Artikel>.
-
-In PLOTRA liegt um jede Wand ihre Abstandsfläche, wandweise mit Dachanrechnung berechnet; Überschneidungen werden im Plan markiert. Gerechnet wird derzeit nach der Grundregel der Musterbauordnung: 0,4 H, mindestens 3 m, Dächer unter 70° zu einem Drittel. Eigene Regelsätze für die Länder, die davon abweichen, sind noch nicht hinterlegt.
+Wir entwickeln PLOTRA, ein Werkzeug im Browser für frühe Bebauungsstudien im Wohnungsbau. Um jede Wand liegt dort ihre Abstandsfläche, wandweise mit Dachanrechnung berechnet; Überschneidungen werden im Plan markiert. Gerechnet wird nach der MBO-Grundregel: 0,4 H, mindestens 3 m, Dächer unter 70° zu einem Drittel. Länderregelsätze sind noch nicht hinterlegt.
 
 ## Weiterlesen
 
-- Übersichtsartikel zum Baurecht: <Artikel k="bebauungsplan-grz-gfz">Bebauungsplan lesen und digital auswerten</Artikel>
+- <Artikel k="bebauungsplan-grz-gfz">Bebauungsplan lesen und digital auswerten</Artikel>
 - <Artikel k="gebaeudeklassen-mbo">Gebäudeklassen und Rettungswege nach MBO</Artikel>
 - <Artikel k="paragraf-34-baugb">§ 34 BauGB: Machbarkeit im unbeplanten Innenbereich</Artikel>
-- Glossar: <Begriff id="grz">GRZ</Begriff>, <Begriff id="gfz">GFZ</Begriff>, <Begriff id="baugrenze">Baugrenze</Begriff>
+- <Artikel k="volumenstudie-machbarkeitsstudie">Volumenstudie, Machbarkeitsstudie, Bebauungsstudie</Artikel>

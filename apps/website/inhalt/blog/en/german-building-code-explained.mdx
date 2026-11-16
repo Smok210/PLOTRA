@@ -3,11 +3,11 @@ title: "German Building Code Explained: A Guide for International Developers"
 description: "German building code explained for international developers: federal planning law, 16 state codes, density, setbacks, fire safety and the permit process."
 translationKey: german-building-code
 primaryKeyword: German building code
-secondaryKeywords: [building permit Germany, German zoning law, Bebauungsplan explained, BauGB, Landesbauordnung, setback rules Germany, building classes Germany, developing real estate in Germany, German planning permission process, Bauvorbescheid]
+secondaryKeywords: [building permit Germany, German zoning law, Bebauungsplan explained, Landesbauordnung, setback rules Germany, building classes Germany, German planning permission process, Bauvorbescheid]
 cluster: baurecht
 funnel: TOFU
 publishedAt: 2026-11-16
-updatedAt: 2026-11-16
+updatedAt: 2026-11-17
 author: plotra
 pillar: false
 draft: false
@@ -17,182 +17,105 @@ imageAlt: "German building code explained: federal law, state building code and 
 relatedPosts: [volumenstudie-machbarkeitsstudie, parametric-floor-plan-generator, rules-as-code]
 cta:
   titel: "Test a German site against density and setback rules"
-  text: "Load a site by address or parcel, place or generate buildings, and see GRZ, GFZ, gross floor area and setback zones update with every change. Runs in the browser."
+  text: "Place or generate buildings on a German site and see GRZ, GFZ, gross floor area and setback zones update with every change."
   knopf: "Try for free"
   ziel: app
 faq:
   - frage: "Is there one German building code?"
     antwort: "No. Federal planning law (BauGB and BauNVO) decides what may be built where and how densely. Each of the 16 states has its own building code (Landesbauordnung), based on a model code (MBO), which covers setbacks, fire safety, accessibility, parking and the permit procedure."
-  - frage: "What is the German equivalent of FAR?"
-    antwort: "The GFZ (Geschossflächenzahl). It works like a floor area ratio, but it only counts floor area in full storeys (Vollgeschosse), measured to the outside of the walls. Basements and attic storeys that are not full storeys do not count unless the zoning plan says so."
   - frage: "How do setback rules work in Germany?"
     antwort: "Most states use height-based setback zones (Abstandsflächen): in front of each wall, a zone of 0.4 times the wall height must stay free, with a minimum of 3 m under the model code. Hamburg, Hesse and Baden-Württemberg use a 2.50 m minimum, and some states have their own systems."
   - frage: "Can I get a binding answer before buying a site?"
-    antwort: "Yes, through a preliminary decision (Bauvorbescheid). It answers individual questions of the project, such as use, height or number of storeys, before the full application. Under the model building code it is valid for three years; state rules can differ."
+    antwort: "Yes, through a preliminary decision (Bauvorbescheid). It answers individual questions such as use, height or number of storeys before the full application. Under the model building code it is valid for three years; state rules can differ."
 ---
 
-There is no single **German building code**. What international developers call by that name is a layered system: federal planning law decides *what* may be built *where* and *how densely*; sixteen state building codes decide *how* it is built, from setbacks and fire safety to accessibility, parking and the permit procedure. Technical rules and municipal bylaws fill in the detail.
+There is no single **German building code**. What international developers call by that name is a layered system: federal planning law decides *what* may be built *where* and *how densely*; sixteen state building codes decide *how* it is built, from setbacks and fire safety to accessibility, parking and permits.
 
-This guide summarises our German-language series on building law; each section links to a deeper article in German.
+<Kasten titel="In short">
+
+- Density comes from federal law and the local zoning plan; setbacks, fire safety, parking and permits come from the state code.
+- Germany's floor area ratio (GFZ) counts only full storeys, and its setbacks depend on wall height and on the state.
+- The same building can need different setbacks in Hamburg and Bavaria.
+
+</Kasten>
 
 ## The German building code as a layered system
 
 | Level | Instruments | What it governs |
 |---|---|---|
-| Federal planning law | Baugesetzbuch (BauGB), Baunutzungsverordnung (BauNVO), Planzeichenverordnung (PlanZV) | where building is allowed, land use, density, buildable area, plan symbols |
+| Federal planning law | Baugesetzbuch (BauGB, the Federal Building Code), Baunutzungsverordnung (BauNVO, the land use ordinance) | where building is allowed, land use, density, buildable area |
 | State building law | 16 state building codes (Landesbauordnung), modelled on the Musterbauordnung (MBO) | setbacks, building classes, fire safety, accessibility, parking, permits |
-| Technical rules | DIN standards, introduced through each state's administrative regulation on technical building rules (VV TB) | how requirements are met in detail, e.g. accessible dimensions |
-| Municipal law | zoning plans, local building bylaws (örtliche Bauvorschriften) | site-specific rules: density, design, roof form, parking ratios |
+| Technical rules | DIN standards, introduced by each state | detailed requirements, e.g. accessible dimensions |
+| Municipal law | zoning plans, local building bylaws | site-specific density, design, parking ratios |
 
-The MBO is a model drafted by the states' building ministers' conference. It has no legal force itself; each state adapts it. That is why questions such as boundary distances or parking can have different answers in Hamburg and Munich.
+The MBO itself has no legal force; each state adapts it.
 
 <Grafik bild="/img/blog/baurecht-ebenen-en.svg" breite={1200} hoehe={540} alt="German building code as a layered system: federal planning law, state building codes, technical rules and municipal bylaws stacked from top to bottom" unterschrift="Four layers of rules, from federal planning law to the zoning plan of one site." />
 
-## What you may know from elsewhere – and the German equivalent
+## Familiar terms and their German equivalents
 
 | Familiar term | German equivalent | Key difference |
 |---|---|---|
-| zoning plan, zoning map | <Begriff id="bebauungsplan">Bebauungsplan</Begriff> (B-Plan) | a municipal bylaw; many inner-city sites have none |
-| floor area ratio (FAR) | <Begriff id="gfz">GFZ</Begriff> (Geschossflächenzahl) | counts only full storeys, measured externally |
-| lot or site coverage | <Begriff id="grz">GRZ</Begriff> (Grundflächenzahl) | parking, ancillary buildings and underground garages count too |
-| build-to line | <Begriff id="baulinie">Baulinie</Begriff> | the building must be placed on it |
-| building envelope, setback line | <Begriff id="baugrenze">Baugrenze</Begriff> | the building may not cross it |
-| side and rear setbacks | <Begriff id="abstandsflaeche">Abstandsfläche</Begriff> | depends on wall height and on the state |
-| occupancy or construction type | <Begriff id="gebaeudeklasse">Gebäudeklasse</Begriff> | five classes by height and unit size |
-| gross floor area (GFA) | <Begriff id="bgf">BGF</Begriff> (DIN 277) | all levels, not only full storeys |
-| net lettable residential area | Wohnfläche (WoFlV) | room areas, with reductions for low ceilings and balconies |
-| pre-application decision | Bauvorbescheid | binding answer to specific questions |
-| building permit | Baugenehmigung | the scope of the check depends on the procedure |
-| licensed architect's stamp | Bauvorlageberechtigung | right to sign the application drawings |
-| variance | Befreiung (§ 31(2) BauGB) | only if the basic principles of the plan are not affected |
+| zoning plan | <Begriff id="bebauungsplan">Bebauungsplan</Begriff> (B-Plan) | a municipal bylaw; many inner-city sites have none |
+| floor area ratio (FAR) | <Begriff id="gfz">GFZ</Begriff> | counts only full storeys, measured externally |
+| site coverage | <Begriff id="grz">GRZ</Begriff> | parking and underground garages count too |
+| side and rear setbacks | <Begriff id="abstandsflaeche">Abstandsfläche</Begriff> | depends on wall height and state |
+| construction type | <Begriff id="gebaeudeklasse">Gebäudeklasse</Begriff> | five classes by height and unit size |
+| gross floor area | <Begriff id="bgf">BGF</Begriff> (DIN 277) | all levels, not only full storeys |
 
-## Three planning situations: § 30, § 34 and § 35 BauGB
-
-Which rule applies depends on the site's location:
-
-- **§ 30 – a zoning plan exists.** A *qualified* plan fixes use, density, buildable area and local roads. A project is allowed if it does not contradict the plan and access is secured. A *simple* plan regulates only part of this; for the rest, § 34 or § 35 apply.
-- **§ 34 – no plan, inside a built-up area.** The project must fit into its surroundings in use, density, building pattern and position on the site; the benchmark is what exists nearby. See the [German article on § 34 BauGB](/de/blog/paragraf-34-baugb-machbarkeit/) (in German).
-- **§ 35 – outside built-up areas.** Mainly privileged uses such as farming are allowed.
-
-How to read a plan and its symbols: [Reading a Bebauungsplan](/de/blog/bebauungsplan-lesen-grz-gfz-berechnen/) (in German).
+Without a zoning plan, a project in a built-up area must fit into its surroundings ([§ 34 BauGB](/de/blog/paragraf-34-baugb-machbarkeit/), in German).
 
 ## Density: GRZ and GFZ instead of FAR
 
-The **GRZ** states how much of the site may be covered by buildings (§ 19 BauNVO), the **GFZ** how much floor area is allowed per square metre of site (§ 20 BauNVO). Three details catch international developers:
+The GRZ limits site coverage (§ 19 BauNVO), the GFZ floor area per square metre of site (§ 20 BauNVO). Only full storeys (Vollgeschosse), defined by state law, count. Garages, parking spaces and underground structures count towards coverage and may exceed the permitted footprint by up to 50 %, capped at a GRZ of 0.8, unless the plan says otherwise (§ 19(4) BauNVO). The plan's numbers apply ([Reading a Bebauungsplan](/de/blog/bebauungsplan-lesen-grz-gfz-berechnen/), in German).
 
-1. **Only full storeys count.** Floor area is measured externally in all full storeys (Vollgeschosse), which state law defines – a set-back attic may count in one state and not in another.
-2. **Parking counts towards coverage.** Garages, parking spaces with driveways, ancillary buildings and underground structures count too. They may exceed the permitted footprint by up to 50 %, capped at a GRZ of 0.8, unless the plan says otherwise (§ 19(4) BauNVO).
-3. **The plan rules.** § 17 BauNVO gives orientation values (GRZ 0.4, GFZ 1.2 for general residential areas), but the plan's numbers apply.
+## Setback rules in Germany
 
-## Setback rules in Germany: height-based and state-specific
+Under § 6 MBO, a clear zone of **0.4 H, at least 3 m**, must stay free in front of each external wall of height H. Roofs pitched below 70° add a third of their height to H. The states change the numbers:
 
-Most states require a clear zone in front of each external wall whose depth depends on the wall height H. Under § 6 MBO it is **0.4 H, at least 3 m**; in commercial and industrial areas 0.2 H, at least 3 m. Roofs pitched below 70° add a third of their height to H.
-
-The states change the numbers:
-
-| State | General depth | Minimum |
+| State | Depth | Minimum |
 |---|---|---|
 | Model code (MBO) | 0.4 H | 3 m |
-| Hamburg | 0.4 H | 2.50 m |
-| Hesse | 0.4 H | 2.50 m |
+| Hamburg, Hesse | 0.4 H | 2.50 m |
 | Baden-Württemberg | 0.4 of wall height | 2.5 m (2 m for walls up to 5 m wide) |
 | Bavaria | 0.4 H; 1 H in the special case of Art. 6(5a) | 3 m |
-| Mecklenburg-Western Pomerania | fixed depths: 3 m (classes 1–3), 4 m (class 4), 5 m (class 5) | – |
+| Mecklenburg-Western Pomerania | 3 m (classes 1–3), 4 m (class 4), 5 m (class 5) | – |
 
-Bavaria's special case applies in municipalities with more than 250,000 inhabitants, outside commercial, core, industrial and designated urban areas, where the surroundings are mainly buildings of classes 1 to 3. All 16 states compared: [Setback distances in all German states](/de/blog/abstandsflaechen-berechnen-bundeslaender/) (in German).
+All 16 states: [Setback distances in all German states](/de/blog/abstandsflaechen-berechnen-bundeslaender/) (in German).
 
-## Building classes Germany: fire safety starts in the massing
+## Building classes, accessibility and parking
 
-The model code sorts buildings by the floor level of the highest storey that could contain a habitable room, above average ground level, and by unit size (§ 2(3) MBO):
+The model code sorts buildings by the floor level of the highest storey with habitable rooms (§ 2(3) MBO): classes 1–3 up to 7 m, class 4 up to 13 m with units of max. 400 m², class 5 above that, high-rise above 22 m. The class sets fire resistance and escape routes ([Building classes](/de/blog/gebaeudeklassen-rettungswege-mbo/), in German).
 
-| Class | Height of top floor level | Condition |
-|---|---|---|
-| GK 1–3 | up to 7 m | by number and size of units |
-| GK 4 | up to 13 m | units of max. 400 m² each |
-| GK 5 | above that | all other buildings |
-| high-rise | above 22 m | special building |
-
-The class decides fire resistance: load-bearing walls and floors must be fire-retardant in classes 2 and 3, highly fire-retardant in class 4 and fire-resistant in class 5. Every storey with habitable rooms needs two independent escape routes; the second may run via fire brigade ladders instead of a second stair (§ 33 MBO). More in [Building classes and escape routes](/de/blog/gebaeudeklassen-rettungswege-mbo/) (in German).
-
-## Accessibility and parking: where states differ most
-
-**Accessibility.** § 50 MBO requires that in buildings with more than two dwellings, the dwellings of one storey are accessible without steps, and that their habitable rooms, a toilet, a bathroom and the kitchen are accessible. Several states go further:
-
-- **North Rhine-Westphalia:** in buildings of classes 3 to 5, all dwellings must be accessible.
-- **Berlin:** half of the dwellings where a lift is required; for applications from 2025, three quarters accessible by step-free routes.
-- **Bavaria and Hamburg:** one third of dwellings, where a lift is required.
-
-Dimensions in plan under DIN 18040-2: [Accessible floor plans to DIN 18040-2](/de/blog/din-18040-2-barrierefreie-grundrisse/) (in German).
-
-**Parking.** The model code leaves required spaces to local bylaws. Hamburg and Berlin have no statutory car parking requirement for dwellings; in Bavaria, spaces are only required where a municipal bylaw says so. Baden-Württemberg requires one space per dwelling by law; North Rhine-Westphalia and Saxony also keep a statutory requirement.
-
-## Living area vs. gross floor area
-
-Germany uses three different areas; mixing them up is a classic appraisal error:
-
-- **Floor area under the BauNVO** – full storeys only, measured externally, for checking the GFZ.
-- **Gross floor area (BGF) under DIN 277** – all levels, including basements and attics, used for cost planning. Its net usable part is the <Begriff id="nuf">NUF</Begriff>.
-- **Living area under the WoFlV** (Wohnflächenverordnung) – clear room dimensions; areas with a clear height between 1 m and 2 m count by half, balconies usually by a quarter.
-
-Worked through from gross to net: [Calculating living area, BGF and NUF](/de/blog/wohnflaeche-berechnen-bgf-nuf/) (in German).
+**Accessibility:** under § 50 MBO, the dwellings of one storey must be step-free in buildings with more than two dwellings. North Rhine-Westphalia requires all dwellings in classes 3 to 5; Bavaria and Hamburg one third where a lift is required; Berlin half where a lift is required, and three quarters for applications from 2025 ([DIN 18040-2](/de/blog/din-18040-2-barrierefreie-grundrisse/), in German). **Parking:** Hamburg and Berlin have no statutory car parking requirement for dwellings; Baden-Württemberg requires one space per dwelling.
 
 ## The German planning permission process
 
-Procedures are set by state law. The model code distinguishes:
-
-- **Permit exemption (Genehmigungsfreistellung, § 62 MBO):** inside a qualified zoning plan, if the project complies and access is secured, construction may start one month after the documents reach the municipality, unless it asks for a permit procedure.
-- **Simplified procedure (§ 63 MBO):** the authority checks planning law (§§ 29–38 BauGB), requested deviations and other requirements the permit replaces – not the building code in full.
-- **Full procedure (§ 64 MBO):** also checks the building code; for special buildings.
-
-Before buying, the key tool is the **Bauvorbescheid**: the authority decides individual questions in advance, such as use, height or number of storeys. It is valid for three years (§ 75 MBO); a permit lapses if work has not started within three years (§ 73 MBO).
-
-Application drawings for new buildings must be prepared by an authorised person – generally an architect or an engineer on the chamber's list (**Bauvorlageberechtigung**, § 65 MBO). Where a project is assessed under § 31, § 33, § 34 or § 35 BauGB, the authority decides in agreement with the municipality (**Einvernehmen**, § 36 BauGB); agreement is deemed given unless refused within two months.
+Procedures are set by state law. Inside a qualified zoning plan, a compliant project may be exempt from a permit (§ 62 MBO). The simplified procedure (§ 63) checks planning law and requested deviations, not the building code in full; the full procedure (§ 64) also checks the building code. Before buying, the key tool is the **Bauvorbescheid**, valid for three years (§ 75 MBO).
 
 <Grafik bild="/img/blog/genehmigung-ablauf-en.svg" breite={1200} hoehe={410} alt="German planning permission process: from feasibility study and Bauvorbescheid to building permit, with municipality agreement and the three-year validity periods" unterschrift="Simplified permit path under the model building code; states differ in detail." />
 
-## Recent reforms: the "Bau-Turbo"
-
-Under § 246e BauGB, until the end of 31 December 2030, deviations from the BauGB are possible with the municipality's consent if they are compatible with public interests, taking neighbours' interests into account, and serve new residential buildings, extensions creating new dwellings or conversions to housing. Treat schemes that need such a deviation as a separate option. Details: [Bau-Turbo and Gebäudetyp E](/de/blog/bau-turbo-246e-baugb-gebaeudetyp-e/) (in German).
-
 ## Worked example: the same site in Hamburg and Bavaria
 
-The running example of our series. All values are **assumptions for the example**.
-
-| Input | Assumption |
-|---|---:|
-| Site area | 2,000 m² |
-| Zoning plan | general residential (WA), GRZ 0.4, GFZ 1.2, max. IV full storeys |
-| Main building | bar, 4 full storeys, 600 m² footprint, flat roof |
-| Wall height of main building | 12.0 m |
-| Low wing | 2 storeys, wall height 6.0 m |
-| Top floor level above ground | about 9.2 m |
-
-**Planning law is identical:** max. footprint 2,000 × 0.4 = **800 m²**, max. floor area 2,000 × 1.2 = **2,400 m²**; four storeys on 600 m² use the full GFZ.
+The running example of our series; all values are **assumptions**: 2,000 m² site, general residential (WA), GRZ 0.4, GFZ 1.2, max. four full storeys. A four-storey bar with a 600 m² footprint and 12.0 m wall height uses the full 2,400 m² floor area; a two-storey wing has 6.0 m wall height.
 
 | | Hamburg (HBauO) | Bavaria (BayBO) |
 |---|---|---|
-| Setback, main building (H = 12.0 m) | 0.4 × 12.0 = **4.80 m** | **4.80 m**; in the case of Art. 6(5a): 1 H = **12.0 m** |
-| Setback, low wing (H = 6.0 m) | 0.4 × 6.0 = 2.40 m → minimum applies: **2.50 m** | 2.40 m → minimum applies: **3.00 m** |
-| Gap between two parallel main buildings | 9.60 m | 9.60 m, or up to 24 m under Art. 6(5a) |
-| Building class (top floor about 9.2 m, units below 400 m²) | GK 4 | GK 4 |
-| Accessibility | dwellings of one storey; one third if a lift is required | dwellings of one storey; one third if a lift is required |
+| Setback, main building (H = 12.0 m) | 0.4 × 12.0 = **4.80 m** | **4.80 m**; under Art. 6(5a): 1 H = **12.0 m** |
+| Setback, low wing (H = 6.0 m) | 2.40 m → minimum **2.50 m** | 2.40 m → minimum **3.00 m** |
 | Car parking for dwellings | no statutory requirement | only if a municipal bylaw requires it |
 
-The low wing differs by 50 cm per wall – enough to matter on a narrow plot. The larger risk is Bavaria's special case: in a large city with low-rise surroundings, the main setback more than doubles, although 0.5 H is enough in front of up to two walls no longer than 16 m. Local bylaws can also set different depths within limits (Art. 6(5), Art. 81 BayBO).
+Bavaria's special case applies in municipalities with more than 250,000 inhabitants, outside commercial, core, industrial and designated urban areas, where the surroundings are mainly buildings of classes 1 to 3. There the main setback more than doubles.
 
 <Grafik bild="/img/blog/abstand-hamburg-bayern-en.svg" breite={1200} hoehe={540} alt="Setback rules Germany compared: the same building section with setback zones in Hamburg (2.50 m minimum) and Bavaria (3 m minimum and 1 H special case)" unterschrift="Same building, two states: different minimum depths and a special rule for large Bavarian cities." />
 
-## What PLOTRA covers – and what it does not
+## What PLOTRA covers and what it does not
 
-We build PLOTRA, a browser tool for early site studies, starting with German regulations. You load a site by address or parcel; buildings can be drawn, assembled from bars, L-shapes, point blocks and U-shapes, or generated towards a target GFZ, and GRZ, GFZ, gross floor area, unit mix and parking update with each change. Setback zones follow the model code's basic rule (0.4 H, at least 3 m, roofs below 70° counted by a third), overlaps are marked, and the 22 m high-rise threshold is checked.
-
-Not yet included: state-specific setback rule sets, so you check values like those for Hamburg and Bavaria yourself. Zoning plans exist only as a map layer for Berlin and Hamburg, without an automatic check against their rules. Escape routes, accessibility and WoFlV living area are not checked.
+We build PLOTRA, a browser tool for early residential site studies. You place or generate buildings and read gross floor area, GRZ, GFZ, apartments and parking; from the Pro plan, it divides buildings into apartments. Setback zones follow the model code's basic rule, and the 22 m high-rise threshold is checked. State-specific setback rules, escape routes and accessibility are not checked. Zoning plans exist only as a map layer for Berlin and Hamburg, without an automatic check.
 
 ## Further reading
 
-In English:
-
 - <Artikel k="volumenstudie-machbarkeitsstudie">Massing Study vs. Feasibility Study</Artikel>
+- <Artikel k="grundstuecksbewertung-projektentwicklung">Site Acquisition Analysis</Artikel>
+- <Artikel k="rules-as-code">Rules as Code</Artikel>
 - <Artikel k="parametric-floor-plan-generator">Parametric Floor Plan Generator</Artikel>
-
-In German, the six articles linked above go deeper into each topic.

@@ -1,13 +1,13 @@
 ---
 title: "Gebäudeklassen und Rettungswege nach MBO: Brandschutz schon im ersten Entwurf"
-description: "Gebäudeklassen nach MBO bestimmen: Höhe, Flächen, Rettungswege, Treppenräume und Feuerwiderstand je Klasse, mit Rechenbeispiel für ein Haus mit fünf Geschossen."
+description: "Gebäudeklassen nach MBO bestimmen: Höhe, Flächen, Rettungswege und Feuerwiderstand je Klasse, mit Rechenbeispiel für ein Haus mit fünf Geschossen."
 translationKey: gebaeudeklassen-mbo
 primaryKeyword: Gebäudeklassen MBO
-secondaryKeywords: [Gebäudeklasse bestimmen, Gebäudeklasse 4, Gebäudeklasse 5, zweiter Rettungsweg, Rettungsweg Feuerwehr Leiter, notwendiger Treppenraum, Sicherheitstreppenraum, Hochhausgrenze 22 m, Brandschutz Entwurf, Feuerwiderstand Gebäudeklasse]
+secondaryKeywords: [Gebäudeklasse bestimmen, Gebäudeklasse 4, Gebäudeklasse 5, zweiter Rettungsweg, notwendiger Treppenraum, Sicherheitstreppenraum, Hochhausgrenze 22 m, Feuerwiderstand Gebäudeklasse]
 cluster: baurecht
 funnel: TOFU
 publishedAt: 2026-11-16
-updatedAt: 2026-11-16
+updatedAt: 2026-11-17
 author: plotra
 pillar: false
 draft: false
@@ -17,7 +17,7 @@ imageAlt: "Gebäudeklassen MBO: Mehrfamilienhaus mit Höhengrenzen 7 m, 13 m und
 relatedPosts: [bebauungsplan-grz-gfz, abstandsflaechen-bundeslaender, parametric-floor-plan-generator]
 cta:
   titel: "Geschosse und Höhen für Ihr Grundstück durchspielen"
-  text: "Baukörper setzen, Geschosse ändern und sehen, wann die Hochhausgrenze von 22 m erreicht ist – mit GFZ, GRZ und BGF zu jeder Variante. Im Browser, ohne Installation."
+  text: "Baukörper setzen, Geschosse ändern und sehen, wann die Hochhausgrenze von 22 m erreicht ist, mit GFZ, GRZ und BGF zu jeder Variante."
   knopf: "Kostenlos testen"
   ziel: app
 faq:
@@ -27,137 +27,88 @@ faq:
     antwort: "Wenn die maßgebliche Fußbodenhöhe mehr als 13 m beträgt oder eine Nutzungseinheit größer als 400 m² ist und das Gebäude nicht unter die Klassen 1 bis 3 fällt. Unterirdische Gebäude gehören ebenfalls zur Gebäudeklasse 5."
   - frage: "Wann reicht die Feuerwehrleiter als zweiter Rettungsweg?"
     antwort: "Nach § 33 Abs. 2 MBO kann der zweite Rettungsweg eine mit Rettungsgeräten der Feuerwehr erreichbare Stelle der Wohnung sein. Liegt die Brüstung der Anleiterstelle mehr als 8 m über Gelände, muss die Feuerwehr über Hubrettungsfahrzeuge verfügen, und es braucht eine Zu- oder Durchfahrt sowie Aufstellflächen."
-  - frage: "Ab welcher Höhe ist ein Gebäude ein Hochhaus?"
-    antwort: "Wenn die Fußbodenoberkante des höchsten Geschosses mit möglichem Aufenthaltsraum mehr als 22 m über der Geländeoberfläche im Mittel liegt (§ 2 Abs. 4 Nr. 1 MBO). Hochhäuser sind Sonderbauten mit zusätzlichen Anforderungen."
-  - frage: "Was ist ein Sicherheitstreppenraum?"
-    antwort: "Ein sicher erreichbarer Treppenraum, in den Feuer und Rauch nicht eindringen können. Gibt es ihn, ist nach § 33 Abs. 2 Satz 3 MBO kein zweiter Rettungsweg erforderlich."
 ---
 
-Die **Gebäudeklassen nach MBO** ordnen jedes Gebäude nach der Höhe seines obersten Aufenthaltsgeschosses und nach Zahl und Größe der Nutzungseinheiten in fünf Stufen ein. Gemessen wird nicht die Firsthöhe, sondern die Fußbodenoberkante über dem Gelände im Mittel: bis 7 m GK 1 bis 3, bis 13 m GK 4, darüber GK 5, ab mehr als 22 m Hochhaus. Von der Klasse hängen Feuerwiderstand, Treppenräume und Rettungswege ab – und damit Entscheidungen, die schon im ersten Entwurf fallen.
+Die **Gebäudeklassen nach MBO** ordnen jedes Gebäude nach der Höhe seines obersten Aufenthaltsgeschosses und nach Zahl und Größe der Nutzungseinheiten in fünf Stufen. Von der Klasse hängen Feuerwiderstand, Treppenräume und Rettungswege ab, also Entscheidungen, die schon im ersten Entwurf fallen. Grundlage hier ist die Musterbauordnung (MBO, Fassung 09/2024); maßgeblich bleibt die Landesbauordnung.
 
-Dieser Artikel stellt die Regeln der Musterbauordnung (MBO, Fassung 09/2024) im Wortlaut dar, rechnet die Gebäudeklasse eines Hauses mit fünf Geschossen durch und zeigt, was daraus für Erschließung und Lageplan folgt. Den Begriff erklärt kurz das Glossar unter <Begriff id="gebaeudeklasse">Gebäudeklasse</Begriff>.
+<Kasten titel="Kurz gesagt">
+
+- Gemessen wird die Fußbodenoberkante des obersten möglichen Aufenthaltsgeschosses über dem Gelände im Mittel, nicht der First.
+- Mehrfamilienhaus mit Wohnungen unter 400 m²: bis 7 m GK 3, bis 13 m GK 4, darüber GK 5, über 22 m Hochhaus.
+- Wenige Zentimeter Geschosshöhe entscheiden über GK 4 oder GK 5. Planen Sie die Höhen mit Reserve.
+
+</Kasten>
 
 ## Gebäudeklassen nach MBO: die fünf Stufen
 
-§ 2 Abs. 3 MBO teilt Gebäude so ein:
-
-| Klasse | Höhe | Nutzungseinheiten |
+| Klasse | Höhe | Nutzungseinheiten (§ 2 Abs. 3 MBO) |
 |---|---|---|
-| GK 1 | bis 7 m, freistehend | höchstens zwei, zusammen höchstens 400 m²; außerdem freistehende land- oder forstwirtschaftlich genutzte Gebäude |
+| GK 1 | bis 7 m, freistehend | höchstens zwei, zusammen höchstens 400 m² |
 | GK 2 | bis 7 m | höchstens zwei, zusammen höchstens 400 m² |
 | GK 3 | bis 7 m | sonstige Gebäude |
 | GK 4 | bis 13 m | jeweils höchstens 400 m² |
 | GK 5 | – | sonstige Gebäude einschließlich unterirdischer Gebäude |
 
-Drei Definitionen entscheiden über die Einstufung:
-
-- **Höhe** ist das Maß der Fußbodenoberkante des höchstgelegenen Geschosses, in dem ein Aufenthaltsraum *möglich* ist, über der Geländeoberfläche im Mittel (§ 2 Abs. 3 Satz 2). Ein Dachgeschoss, das ausgebaut werden könnte, zählt also mit.
-- **Flächen** der Nutzungseinheiten sind Brutto-Grundflächen (<Begriff id="bgf">BGF</Begriff>); Flächen in Kellergeschossen bleiben außer Betracht (Satz 3).
-- **Hochhäuser** sind Gebäude mit einer Höhe nach Absatz 3 Satz 2 von mehr als **22 m**. Sie zählen zu den Sonderbauten (§ 2 Abs. 4 Nr. 1), an die nach § 51 MBO im Einzelfall besondere Anforderungen gestellt werden können.
-
-Für Wohnungsbau heißt das: Ein Mehrfamilienhaus mit Wohnungen unter 400 m² liegt bis 7 m in GK 3, bis 13 m in GK 4 und darüber in GK 5.
+Ein ausbaufähiges Dach zählt mit, weil dort ein Aufenthaltsraum *möglich* ist (Satz 2). Flächen sind <Begriff id="bgf">BGF</Begriff> ohne Kellergeschosse (Satz 3). Über 22 m beginnt das Hochhaus, ein Sonderbau (§ 2 Abs. 4 Nr. 1). Mehr im Glossar: <Begriff id="gebaeudeklasse">Gebäudeklasse</Begriff>.
 
 <Grafik bild="/img/blog/gebaeudeklassen-de.svg" breite={1200} hoehe={560} alt="Gebäudeklassen MBO im Schnitt: Gebäude mit Geschossen, Höhenmarken 7 m, 13 m und 22 m an der Fußbodenoberkante des obersten Aufenthaltsgeschosses, Gelände im Mittel als gestrichelte Linie" unterschrift="Maßgebend ist die Fußbodenhöhe des obersten Aufenthaltsgeschosses, nicht der First." />
 
-## Gebäudeklasse bestimmen: Rechenbeispiel mit fünf Geschossen
+Die geprüften Länder (Bayern, Sachsen, Baden-Württemberg, Hamburg, Thüringen, Sachsen-Anhalt, Nordrhein-Westfalen) übernehmen die Schwellen. Abweichungen gibt es im Detail: eigene Definitionen der Geländeoberfläche in Baden-Württemberg (§ 2 Abs. 4 LBO BW) und Hamburg (§ 2 Abs. 3 HBauO), in Bayern GK 4 auch mit Teilen von Nutzungseinheiten bis 400 m², die durch Wände getrennt sind und eigene Rettungswege haben (Art. 2 Abs. 3 BayBO), in Nordrhein-Westfalen 400 m² „in einem Geschoss“ (§ 2 Abs. 3 BauO NRW).
 
-*Annahme für das Beispiel:* Das laufende Beispielgrundstück dieser Reihe hat 2.000 m² im allgemeinen Wohngebiet, GRZ 0,4, GFZ 1,2 und höchstens IV Vollgeschosse. Geplant ist ein Riegel mit vier Vollgeschossen und einem Staffelgeschoss, also fünf Geschossen mit Wohnungen. Alle Wohnungen sind kleiner als 400 m².
+## Rechenbeispiel: Gebäudeklasse bestimmen
 
-| Größe | Wert |
-|---|---|
-| Gelände an den vier Gebäudeecken | 100,10 / 100,00 / 99,40 / 99,30 m ü. NHN |
-| Gelände im Mittel (vereinfacht: Mittel der vier Ecken) | 99,70 m |
-| Fußbodenoberkante Erdgeschoss | 100,20 m |
-| Geschosshöhe | 3,00 m |
-| Fußbodenoberkante Staffelgeschoss (EG + 4 × 3,00 m) | 112,20 m |
-| **Höhe nach § 2 Abs. 3 Satz 2 MBO** | 112,20 − 99,70 = **12,50 m** |
+*Annahme:* das laufende Beispielgrundstück, 2.000 m² im allgemeinen Wohngebiet, GRZ 0,4, GFZ 1,2, höchstens IV Vollgeschosse. Ein Riegel mit vier Vollgeschossen und Staffelgeschoss, alle Wohnungen unter 400 m².
 
-Mit 12,50 m und Wohnungen unter 400 m² liegt das Haus in **Gebäudeklasse 4**. Der Abstand zur Grenze von 13 m beträgt aber nur 50 cm. Schon 15 cm mehr Geschosshöhe – 3,15 m statt 3,00 m – ergeben 100,20 + 4 × 3,15 = 112,80 m und damit 13,10 m: **Gebäudeklasse 5**. Dasselbe passiert, wenn das Erdgeschoss für einen barrierefreien Zugang anders gesetzt oder das Gelände um das Haus abgegraben wird.
+| Größe | Geschosshöhe 3,00 m | Geschosshöhe 3,15 m |
+|---|---:|---:|
+| Gelände im Mittel (vier Ecken 100,10 / 100,00 / 99,40 / 99,30) | 99,70 m | 99,70 m |
+| Fußbodenoberkante Erdgeschoss | 100,20 m | 100,20 m |
+| Fußbodenoberkante Staffelgeschoss (EG + 4 Geschosse) | 112,20 m | 112,80 m |
+| **Höhe nach § 2 Abs. 3 Satz 2 MBO** | **12,50 m** | **13,10 m** |
+| Gebäudeklasse | **GK 4** | **GK 5** |
 
-Wie das Mittel der Geländeoberfläche zu bilden ist, sagt die MBO nicht näher. Klären Sie die Methode und die maßgebliche Geländeoberfläche bei knappen Werten früh mit der Bauaufsicht. Einige Länder definieren die Geländeoberfläche eigens (siehe unten).
+15 cm mehr Geschosshöhe kippen das Haus in GK 5, ebenso ein anders gesetztes Erdgeschoss oder abgegrabenes Gelände. Wie das Mittel zu bilden ist, sagt die MBO nicht näher: Klären Sie das bei knappen Werten früh mit der Bauaufsicht.
 
 ## Feuerwiderstand je Gebäudeklasse
 
-Was die Klasse für die Konstruktion bedeutet, regeln §§ 27 bis 35 MBO. Die wichtigsten Anforderungen für oberirdische Geschosse:
-
-| Bauteil | GK 2 und 3 | GK 4 | GK 5 | Fundstelle |
+| Bauteil (oberirdisch) | GK 2 und 3 | GK 4 | GK 5 | Fundstelle |
 |---|---|---|---|---|
-| Tragende und aussteifende Wände, Stützen | feuerhemmend | hochfeuerhemmend | feuerbeständig | § 27 Abs. 1 |
+| Tragende Wände, Stützen | feuerhemmend | hochfeuerhemmend | feuerbeständig | § 27 Abs. 1 |
 | Decken | feuerhemmend | hochfeuerhemmend | feuerbeständig | § 31 Abs. 1 |
 | Wände notwendiger Treppenräume | GK 3: feuerhemmend | hochfeuerhemmend, auch unter zusätzlicher mechanischer Beanspruchung | Bauart von Brandwänden | § 35 Abs. 4 |
-| Tragende Teile notwendiger Treppen | GK 3: nichtbrennbar oder feuerhemmend | nichtbrennbar | feuerhemmend und nichtbrennbar | § 34 Abs. 4 |
-| Anstelle von Brandwänden zulässig | hochfeuerhemmende Wände (GK 1–3) | hochfeuerhemmende Wände, auch unter zusätzlicher mechanischer Beanspruchung | – (Brandwand) | § 30 Abs. 3 |
 
-Im Kellergeschoss gilt mehr: Tragende Wände, Stützen und Decken müssen in GK 3 bis 5 feuerbeständig sein (§ 27 Abs. 2, § 31 Abs. 2). Für GK 1 ist in §§ 27 und 31 für oberirdische Geschosse keine Feuerwiderstandsfähigkeit genannt.
-
-Zwei weitere Schwellen hängen an der Höhe: Notwendige Treppenräume ohne Fenster brauchen in Gebäuden über 13 m eine Sicherheitsbeleuchtung (§ 35 Abs. 7). In GK 5 ist auch bei Treppenräumen mit Fenstern an der obersten Stelle eine Öffnung zur Rauchableitung erforderlich (§ 35 Abs. 8).
-
-### Holzbau in Gebäudeklasse 4 und 5
-
-Die MBO lässt brennbare Baustoffe in hochfeuerhemmenden und feuerbeständigen Bauteilen grundsätzlich zu: Hochfeuerhemmende Bauteile müssen mindestens Bauteile mit brennbarem Tragwerk und allseitiger Brandschutzbekleidung sein (§ 26 Abs. 2 Satz 3). Andere Bauteile aus brennbaren Baustoffen sind zulässig, wenn sie den Technischen Baubestimmungen nach § 85a entsprechen (§ 26 Abs. 2 Satz 4). Ausgenommen sind Brandwände und die Treppenraumwände in GK 5, die die Bauart von Brandwänden haben müssen (Satz 5). Ein Holzbau in GK 4 oder 5 ist damit nach der MBO möglich, der Treppenkern in GK 5 aber nicht aus Holz. Maßgeblich ist dabei die Muster-Holzbaurichtlinie (M-HolzBauRL, Fassung 2024-09), die die MVV TB 2025/1 als Technische Baubestimmung aufführt; Bayern und Sachsen haben sie in ihre Technischen Baubestimmungen übernommen. Welche Fassung in einem Land gilt, steht in dessen Verwaltungsvorschrift.
+Im Keller gilt in GK 3 bis 5 feuerbeständig (§ 27 Abs. 2, § 31 Abs. 2). Holzbau ist in GK 4 und 5 möglich (§ 26 Abs. 2), der Treppenraum in GK 5 aber nicht aus Holz; maßgeblich ist die Muster-Holzbaurichtlinie (M-HolzBauRL) in der Landesfassung.
 
 ## Rettungswege nach § 33 MBO
 
-Für jede Nutzungseinheit, etwa jede Wohnung, müssen in jedem Geschoss mit Aufenthaltsräumen **zwei voneinander unabhängige Rettungswege ins Freie** vorhanden sein; beide dürfen innerhalb des Geschosses über denselben notwendigen Flur führen (§ 33 Abs. 1).
+| Regel | Inhalt | Fundstelle |
+|---|---|---|
+| Zwei Rettungswege | je Nutzungseinheit und Geschoss mit Aufenthaltsräumen, unabhängig voneinander | § 33 Abs. 1 |
+| Erster Rettungsweg | über eine notwendige Treppe | § 33 Abs. 2 Satz 1 |
+| Zweiter Rettungsweg | weitere notwendige Treppe oder für die Feuerwehr erreichbare Stelle; Fenster mindestens 0,90 × 1,20 m | § 33 Abs. 2 Satz 2, § 37 Abs. 5 |
+| Sicherheitstreppenraum | zweiter Rettungsweg nicht erforderlich | § 33 Abs. 2 Satz 3 |
+| 8-m-Schwelle | Brüstung der Anleiterstelle über 8 m: nur, wenn die Feuerwehr Hubrettungsfahrzeuge hat | § 33 Abs. 3 |
+| 35 m | höchstens 35 m von jedem Aufenthaltsraum bis zum notwendigen Treppenraum oder ins Freie | § 35 Abs. 2 |
 
-- **Erster Rettungsweg:** Liegt die Wohnung nicht zu ebener Erde, führt er über eine notwendige Treppe (§ 33 Abs. 2 Satz 1).
-- **Zweiter Rettungsweg:** eine weitere notwendige Treppe *oder* eine mit Rettungsgeräten der Feuerwehr erreichbare Stelle der Wohnung (Satz 2). Fenster, die dafür dienen, müssen im Lichten mindestens 0,90 m × 1,20 m groß sein und dürfen nicht höher als 1,20 m über der Fußbodenoberkante liegen (§ 37 Abs. 5).
-- **Sicherheitstreppenraum:** Ein zweiter Rettungsweg ist nicht erforderlich, wenn die Rettung über einen sicher erreichbaren Treppenraum möglich ist, in den Feuer und Rauch nicht eindringen können (Satz 3).
-
-### Die 8-m-Schwelle für den Rettungsweg über die Feuerwehrleiter
-
-Führt der zweite Rettungsweg über Rettungsgeräte der Feuerwehr und liegt die **Oberkante der Brüstung** der zum Anleitern bestimmten Fenster oder Stellen **mehr als 8 m** über der Geländeoberfläche, darf das Gebäude nur errichtet werden, wenn die Feuerwehr über die erforderlichen Rettungsgeräte wie Hubrettungsfahrzeuge verfügt (§ 33 Abs. 3). Bei Sonderbauten ist der Rettungsweg über die Feuerwehr nur zulässig, wenn keine Bedenken wegen der Personenrettung bestehen.
-
-Im Rechenbeispiel liegt die Brüstung im Staffelgeschoss bei rund 12,50 m plus Brüstungshöhe, also weit über 8 m. Der zweite Rettungsweg über die Feuerwehr setzt dort ein Hubrettungsfahrzeug voraus – oder es braucht einen zweiten Treppenraum beziehungsweise einen Sicherheitstreppenraum.
-
-## Notwendige Treppen und Treppenräume
-
-Jedes nicht zu ebener Erde liegende Geschoss muss über mindestens eine notwendige Treppe zugänglich sein (§ 34 Abs. 1). Sie muss in einem eigenen, durchgehenden **notwendigen Treppenraum** liegen (§ 35 Abs. 1). Ohne Treppenraum zulässig ist sie nur in GK 1 und 2, innerhalb einer Nutzungseinheit bis 200 m² über höchstens zwei Geschosse, wenn in jedem Geschoss ein anderer Rettungsweg erreichbar ist, oder als sichere Außentreppe.
-
-Für den Grundriss zählen vor allem diese Regeln:
-
-- **35 m Entfernung:** Von jeder Stelle eines Aufenthaltsraums muss mindestens ein Ausgang in einen notwendigen Treppenraum oder ins Freie in höchstens 35 m Entfernung erreichbar sein (§ 35 Abs. 2 Satz 1).
-- **Lage:** Sind mehrere notwendige Treppenräume erforderlich, sollen sie möglichst entgegengesetzt liegen (§ 35 Abs. 2 Satz 3).
-- **Ausgang:** Jeder notwendige Treppenraum braucht einen unmittelbaren Ausgang ins Freie (§ 35 Abs. 3).
-- **Belüftung:** in jedem oberirdischen Geschoss ein zu öffnendes Fenster mit mindestens 0,50 m² freiem Querschnitt oder eine Rauchableitungsöffnung an der obersten Stelle mit mindestens 1 m² (§ 35 Abs. 8).
+Im Rechenbeispiel liegt die Brüstung im Staffelgeschoss weit über 8 m: Der zweite Rettungsweg braucht ein Hubrettungsfahrzeug, einen zweiten Treppenraum oder einen Sicherheitstreppenraum.
 
 ## Was das für den ersten Entwurf bedeutet
 
-Die Gebäudeklasse ist keine Formalie, die erst im Bauantrag geklärt wird. Sie bestimmt mehrere Grundsatzentscheidungen der Studie.
-
-**Erschließungstyp.** Beim Zwei- oder Dreispänner kann der zweite Rettungsweg über Fenster oder Balkone führen, die die Feuerwehr erreicht – sofern jede Wohnung eine solche Stelle hat. Beim <Begriff id="erschliessungstyp">Erschließungstyp</Begriff> Laubengang dient der offene Gang als notwendiger Flur. Für offene Gänge mit nur einer Fluchtrichtung gelten die Anforderungen an Wände notwendiger Flure für Wände und Brüstungen entsprechend, also feuerhemmend; Fenster zum Gang sind erst ab 0,90 m Brüstungshöhe zulässig (§ 36 Abs. 5). Die Unterteilung in Rauchabschnitte nach § 36 Abs. 3 gilt für solche offenen Gänge nicht. Die tragenden Teile des Gangs unterliegen den Anforderungen der Gebäudeklasse (§ 27 Abs. 1 Satz 3 Nr. 2). Bei langen Laubengängen bestimmt die 35-m-Regel mit, wie viele Treppenräume nötig sind.
-
-**Sicherheitstreppenraum.** Er erlaubt Wohnungen ohne zweiten Rettungsweg, etwa einseitig orientierte Wohnungen zum Hof ohne Anleiterstelle. Ein notwendiger Flur mit nur einer Fluchtrichtung zu einem Sicherheitstreppenraum darf nicht länger als 15 m sein (§ 36 Abs. 3 Satz 4).
-
-**Feuerwehrzufahrt und Tiefe zum Hof.** Zu rückwärtigen Gebäuden ist von der öffentlichen Verkehrsfläche ein geradliniger Zu- oder Durchgang für die Feuerwehr zu schaffen, zu anderen Gebäuden dann, wenn der zweite Rettungsweg über Rettungsgeräte der Feuerwehr führt (§ 5 Abs. 1 Satz 1). Liegt die Brüstung der Anleiterstelle mehr als 8 m über Gelände, muss es eine Zu- oder Durchfahrt sein; für Hubrettungsfahrzeuge sind Aufstell- und Bewegungsflächen vorzusehen (Satz 2 und 3). Liegt ein Gebäude ganz oder mit Teilen mehr als 50 m von der öffentlichen Verkehrsfläche entfernt, sind Zufahrten zu den Grundstücksteilen vor und hinter dem Gebäude herzustellen, wenn der Feuerwehreinsatz das erfordert (Satz 4). Für eine Hofbebauung oder einen zweiten Riegel in der Tiefe des Grundstücks heißt das: Die Feuerwehrfläche gehört in den Lageplan, bevor Stellplätze, Spielflächen und Bäume verteilt sind.
-
-<Grafik bild="/img/blog/feuerwehr-lageplan-de.svg" breite={1200} hoehe={560} alt="Zweiter Rettungsweg über die Feuerwehr im Lageplan: Feuerwehrzufahrt, Aufstellfläche für das Hubrettungsfahrzeug und Anleiterstellen an Straßen- und Hofseite eines Gebäudes der Gebäudeklasse 4" unterschrift="Wenn die Feuerwehr den zweiten Rettungsweg sichert, gehören Zufahrt und Aufstellfläche in den Lageplan." />
-
-**Geschosshöhe und Staffel.** Wie das Rechenbeispiel zeigt, entscheiden wenige Zentimeter über GK 4 oder GK 5. Ein Staffelgeschoss, eine höhere Erdgeschosszone für Gewerbe oder ein ausbaufähiges Dach verschieben die maßgebliche Höhe. Wer GK 4 halten will, plant die Höhen von Anfang an mit Reserve.
+**Erschließungstyp.** Beim Zwei- oder Dreispänner kann der zweite Rettungsweg über Anleiterstellen führen, sofern jede Wohnung eine hat. Beim <Begriff id="erschliessungstyp">Erschließungstyp</Begriff> Laubengang ist der offene Gang notwendiger Flur: Wände und Brüstungen feuerhemmend, Fenster zum Gang ab 0,90 m Brüstung (§ 36 Abs. 5); die 35-m-Regel bestimmt die Zahl der Treppenräume. Ein Flur mit einer Fluchtrichtung zum Sicherheitstreppenraum darf höchstens 15 m lang sein (§ 36 Abs. 3 Satz 4).
 
 <Grafik bild="/img/blog/rettungswege-grundrisse-de.svg" breite={1200} hoehe={540} alt="Erschließungstyp und Rettungswege im Grundriss: Zweispänner mit Anleiterstellen, Laubengang mit 35-m-Radius zum notwendigen Treppenraum und Sicherheitstreppenraum mit 15-m-Flur" unterschrift="Drei Erschließungen, drei Rettungswegkonzepte (schematisch)." />
 
-## Abweichungen der Länder
+**Feuerwehrflächen.** Führt der zweite Rettungsweg über die Feuerwehr, braucht es einen Zu- oder Durchgang, über 8 m Brüstungshöhe eine Zu- oder Durchfahrt mit Aufstell- und Bewegungsflächen (§ 5 Abs. 1). Diese Flächen gehören in den Lageplan, bevor Stellplätze und Bäume verteilt sind.
 
-Maßgeblich ist immer die Landesbauordnung. Bei den Gebäudeklassen gelten in den geprüften Ländern Bayern, Sachsen, Baden-Württemberg, Hamburg, Thüringen, Sachsen-Anhalt und Nordrhein-Westfalen dieselben Schwellen wie in der MBO: 7 m, 13 m, 400 m² und zwei Nutzungseinheiten. Abweichungen gibt es im Detail:
+<Grafik bild="/img/blog/feuerwehr-lageplan-de.svg" breite={1200} hoehe={560} alt="Zweiter Rettungsweg über die Feuerwehr im Lageplan: Feuerwehrzufahrt, Aufstellfläche für das Hubrettungsfahrzeug und Anleiterstellen an Straßen- und Hofseite eines Gebäudes der Gebäudeklasse 4" unterschrift="Sichert die Feuerwehr den zweiten Rettungsweg, gehören Zufahrt und Aufstellfläche in den Lageplan." />
 
-| Land | Abweichung bei den Gebäudeklassen | Fundstelle |
-|---|---|---|
-| Baden-Württemberg | Regelung in Absatz 4; eigene Definitionen der Geländeoberfläche (kein künstliches Anlegen, um die Klasse zu senken), der Nutzungseinheit und von „freistehend“ | § 2 Abs. 4 LBO BW |
-| Bayern | GK 4 auch mit Teilen von Nutzungseinheiten bis 400 m², wenn sie durch Wände nach Art. 27 Abs. 2 Nr. 1 BayBO getrennt sind und eigene Rettungswege haben | Art. 2 Abs. 3 BayBO |
-| Hamburg | Höhe ab Oberkante Fertigfußboden; eigene Definition der Geländeoberfläche | § 2 Abs. 3 HBauO |
-| Nordrhein-Westfalen | GK 4: Nutzungseinheiten bis 400 m² „in einem Geschoss“ | § 2 Abs. 3 BauO NRW |
-| Thüringen | Höhe des Geschosses, in dem ein Aufenthaltsraum „möglich und zulässig“ ist | § 2 Abs. 3 ThürBO |
+## Was PLOTRA übernimmt und was nicht
 
-Auch die Rettungswegregeln übernehmen die Länder mit eigenen Nummern: in Bayern stehen sie in Art. 31 und 33 BayBO, mit der 8-m-Schwelle und der 35-m-Entfernung wie in der MBO. Baden-Württemberg regelt sie in § 15 LBO und nennt dort Mindestmaße: Zu- und Durchgänge mindestens 1,25 m breit, Zu- und Durchfahrten mindestens 3 m breit und 3,5 m hoch. Auf bereits bebauten Grundstücken greift die Zufahrtspflicht in Baden-Württemberg erst ab 80 m statt 50 m Entfernung (§ 15 Abs. 6 LBO BW). Für Abstandsflächen spielt die Gebäudeklasse ebenfalls eine Rolle, etwa in Mecklenburg-Vorpommern mit festen Tiefen je Klasse – Einzelheiten im Artikel <Artikel k="abstandsflaechen-bundeslaender">Abstandsflächen berechnen: alle 16 Bundesländer</Artikel>.
-
-## Was PLOTRA dabei übernimmt – und was nicht
-
-Wir entwickeln PLOTRA, ein Werkzeug im Browser für die frühe Bebauungsstudie. Sie setzen Baukörper auf das Grundstück, ändern Geschosse und Dachform und sehen GFZ, GRZ, BGF und Wohnungsmix zu jeder Variante. PLOTRA prüft die **Hochhausgrenze von 22 m**. Eine Einstufung in die Gebäudeklassen 1 bis 5, Rettungswege, Treppenraumabstände, Feuerwehrflächen oder Feuerwiderstände prüft PLOTRA **nicht**. Ab Tarif Pro teilt PLOTRA Baukörper in Wohnungen und erzeugt einen Geschossplan mit Treppenkernen; ob diese Kerne die Rettungswegregeln erfüllen, müssen Sie selbst oder Ihre Brandschutzplanung beurteilen. Wie aus Baukörpern Grundrisse entstehen, beschreibt der Artikel <Artikel k="parametric-floor-plan-generator">Parametrischer Grundriss-Generator</Artikel>.
+Wir entwickeln PLOTRA, ein Werkzeug im Browser für frühe Bebauungsstudien im Wohnungsbau. Es zeigt GFZ, GRZ und BGF zu jeder Variante und prüft die Hochhausgrenze von 22 m. Gebäudeklassen, Rettungswege, Feuerwehrflächen und Feuerwiderstände prüft PLOTRA **nicht**. Ab Tarif Pro teilt es Baukörper in Wohnungen mit Treppenkernen; ob diese die Rettungswegregeln erfüllen, beurteilt Ihre Brandschutzplanung.
 
 ## Weiterlesen
 
-- Übersichtsartikel zum Baurecht: <Artikel k="bebauungsplan-grz-gfz">Bebauungsplan lesen und digital auswerten</Artikel>
+- <Artikel k="bebauungsplan-grz-gfz">Bebauungsplan lesen und digital auswerten</Artikel>
+- <Artikel k="abstandsflaechen-bundeslaender">Abstandsflächen berechnen: alle 16 Bundesländer</Artikel>
 - <Artikel k="din-18040-2-grundriss">DIN 18040-2 im Grundriss: barrierefreie Wohnungen planen</Artikel>
 - <Artikel k="bau-turbo-gebaeudetyp-e">Bau-Turbo und Gebäudetyp E</Artikel>
-- Glossar: <Begriff id="gebaeudeklasse">Gebäudeklasse</Begriff>, <Begriff id="erschliessungstyp">Erschließungstyp</Begriff>, <Begriff id="gfz">GFZ</Begriff>

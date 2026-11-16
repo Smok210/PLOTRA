@@ -1,13 +1,13 @@
 ---
 title: "Wohnfläche berechnen: BGF, NUF und WoFlV verständlich erklärt"
-description: "Wohnfläche berechnen nach WoFlV, BGF und NUF nach DIN 277, Geschossfläche nach BauNVO: Unterschiede, Anrechnungsregeln und ein durchgerechnetes Beispiel."
+description: "Wohnfläche berechnen nach WoFlV, BGF und NUF nach DIN 277, Geschossfläche nach BauNVO: Unterschiede, Anrechnungsregeln und ein Beispiel in Zahlen."
 translationKey: wohnflaeche-bgf
 primaryKeyword: Wohnfläche berechnen
-secondaryKeywords: [BGF berechnen, Wohnflächenverordnung, WoFlV Balkon, Dachschräge Wohnfläche, DIN 277 Flächenarten, Nutzungsfläche NUF, Nutzfläche Wohnfläche Unterschied, Brutto-Grundfläche Wohnfläche Verhältnis, Geschossfläche BGF Unterschied, Wohnfläche Dachgeschoss berechnen]
+secondaryKeywords: [BGF berechnen, Wohnflächenverordnung, WoFlV Balkon, Dachschräge Wohnfläche, DIN 277 Flächenarten, Nutzungsfläche NUF, Geschossfläche BGF Unterschied, Wohnfläche Dachgeschoss berechnen]
 cluster: baurecht
 funnel: TOFU
 publishedAt: 2026-11-16
-updatedAt: 2026-11-16
+updatedAt: 2026-11-17
 author: plotra
 pillar: false
 draft: false
@@ -17,187 +17,117 @@ imageAlt: "Wohnfläche berechnen: Geschoss mit Wohnfläche, Verkehrsfläche, Wä
 relatedPosts: [bebauungsplan-grz-gfz, floor-plan-efficiency, volumenstudie-machbarkeitsstudie]
 cta:
   titel: "BGF und GFZ für Ihr Grundstück ermitteln"
-  text: "Baukörper auf das Grundstück setzen und Geschossfläche, BGF, GRZ und GFZ bei jeder Änderung mitlesen. Im Browser, ohne Installation."
+  text: "Baukörper auf das Grundstück setzen und BGF, GRZ und GFZ bei jeder Änderung ablesen. Im Browser, ohne Installation."
   knopf: "Kostenlos testen"
   ziel: app
 faq:
   - frage: "Wie berechnet man die Wohnfläche nach der Wohnflächenverordnung?"
-    antwort: "Man ermittelt die Grundflächen der Räume, die ausschließlich zur Wohnung gehören, nach lichten Maßen (§§ 2 und 3 WoFlV) und rechnet sie nach § 4 an: Flächen mit mindestens 2 m lichter Höhe voll, mit 1 bis unter 2 m zur Hälfte, Balkone und Terrassen in der Regel zu einem Viertel, höchstens zur Hälfte."
+    antwort: "Man ermittelt die Grundflächen der Räume, die ausschließlich zur Wohnung gehören, nach lichten Maßen (§§ 2 und 3 WoFlV) und rechnet sie nach § 4 an: ab 2 m lichter Höhe voll, von 1 bis unter 2 m zur Hälfte, Balkone und Terrassen in der Regel zu einem Viertel, höchstens zur Hälfte."
   - frage: "Wie werden Balkone nach WoFlV angerechnet?"
     antwort: "Nach § 4 Nr. 4 WoFlV in der Regel zu einem Viertel, höchstens jedoch zur Hälfte. Ein Balkon mit 8 m² zählt also in der Regel mit 2 m² zur Wohnfläche."
-  - frage: "Zählt die Fläche unter einer Dachschräge zur Wohnfläche?"
-    antwort: "Teilweise. Bei mindestens 2 m lichter Höhe voll, zwischen 1 m und unter 2 m zur Hälfte. Flächen unter 1 m lichter Höhe führt § 4 WoFlV nicht auf; sie werden nicht angerechnet."
   - frage: "Was ist der Unterschied zwischen BGF und Wohnfläche?"
-    antwort: "Die BGF nach DIN 277 umfasst alle Grundrissebenen nach Außenmaßen, einschließlich Wänden, Treppenhäusern und Technik. Die Wohnfläche nach WoFlV umfasst nur die Räume einer Wohnung nach lichten Maßen, gewichtet nach Raumhöhe, mit anteiligen Balkonen. Im Wohnungsbau liegt sie meist deutlich unter der BGF."
-  - frage: "Ist Geschossfläche dasselbe wie BGF?"
-    antwort: "Nein. Die Geschossfläche nach § 20 BauNVO zählt nur Vollgeschosse nach Außenmaßen und dient der Prüfung der GFZ. Die BGF nach DIN 277 zählt alle Ebenen, also auch Untergeschosse und Dachgeschosse, die keine Vollgeschosse sind."
+    antwort: "Die BGF nach DIN 277 umfasst alle Grundrissebenen nach Außenmaßen, einschließlich Wänden, Treppenhäusern und Technik. Die Wohnfläche nach WoFlV umfasst nur die Räume einer Wohnung nach lichten Maßen, gewichtet nach Raumhöhe und mit anteiligen Balkonen."
 ---
 
-Um die **Wohnfläche zu berechnen**, ermitteln Sie nach der Wohnflächenverordnung (WoFlV) die Grundflächen aller Räume, die ausschließlich zur Wohnung gehören, nach lichten Maßen und rechnen sie gewichtet an: ab 2 m lichter Höhe voll, zwischen 1 und 2 m zur Hälfte, Balkone und Terrassen in der Regel zu einem Viertel. Die Wohnfläche ist damit eine andere Größe als die Brutto-Grundfläche (BGF) und die Nutzungsfläche (NUF) nach DIN 277 und als die Geschossfläche nach BauNVO.
+Um die **Wohnfläche zu berechnen**, messen Sie nach der Wohnflächenverordnung (WoFlV) die Räume einer Wohnung nach lichten Maßen und rechnen sie nach Raumhöhe gewichtet an. Das ist eine andere Größe als die Brutto-Grundfläche (BGF) und die Nutzungsfläche (NUF) nach DIN 277 und als die Geschossfläche nach BauNVO. Für eine Machbarkeit brauchen Sie alle drei: die Geschossfläche für das Planungsrecht, die BGF für die Kosten, die Wohnfläche für Erlöse und Miete.
 
-Wer eine Machbarkeit rechnet, braucht alle drei: die Geschossfläche für das Planungsrecht, die BGF für die Kosten, die Wohnfläche für Erlöse und Miete. Dieser Artikel erklärt die Regelwerke, vergleicht sie in einer Tabelle und rechnet ein Gebäude von der BGF bis zur Wohnfläche durch.
+<Kasten titel="Kurz gesagt">
+
+- Geschossfläche (BauNVO), BGF und NUF (DIN 277) und Wohnfläche (WoFlV) messen Verschiedenes und sind nicht austauschbar.
+- Nach WoFlV zählen Flächen ab 2 m lichter Höhe voll, von 1 bis unter 2 m zur Hälfte, Balkone in der Regel zu einem Viertel.
+- Nennen Sie bei jeder Quote die Bezugsgröße: Im Beispiel ergibt Wohnfläche ÷ BGF 0,74, Wohnfläche ÷ Geschossfläche 0,93.
+
+</Kasten>
 
 ## Drei Regelwerke, drei Flächen
 
 | | Geschossfläche | BGF und NUF | Wohnfläche |
 |---|---|---|---|
 | Regelwerk | BauNVO, § 20 | DIN 277 (Ausgabe 2021-08) | Wohnflächenverordnung (WoFlV) |
-| Zweck | Maß der baulichen Nutzung, GFZ-Nachweis | Kostenplanung, Flächenkennwerte | Wohnraumförderung, Miete, Verkauf |
 | Gemessen | Außenmaße | BGF: Außenmaße; NRF/NUF: zwischen den Bauteilen | lichte Maße ab Vorderkante Bekleidung |
 | Welche Ebenen | nur Vollgeschosse | alle Grundrissebenen | nur Räume der Wohnung |
-| Wände, Treppenhaus | enthalten | in BGF enthalten (KGF, VF) | nicht enthalten |
 | Balkone, Loggien | nicht angerechnet | gesondert als Sonderfall (S) | in der Regel zu einem Viertel |
 | Dachschrägen | nur wenn Vollgeschoss | ohne Minderung, getrennt ermittelt | nach lichter Höhe gemindert |
-| Rechtscharakter | Verordnung | Norm (privat, vertraglich vereinbart) | Verordnung |
 
 <Grafik bild="/img/blog/flaechenarten-din277-de.svg" breite={1200} hoehe={520} alt="Wohnfläche berechnen: Geschossfläche, BGF, NUF und Wohnfläche desselben Gebäudes im Schnitt und im Grundriss verglichen" unterschrift="Die Flächenarten der DIN 277: BGF teilt sich in Konstruktions- und Netto-Raumfläche." />
 
 ## Geschossfläche nach BauNVO
 
-Die Geschossfläche ist eine planungsrechtliche Größe. Nach **§ 20 Abs. 3 Satz 1 BauNVO** ist sie „nach den Außenmaßen der Gebäude in allen Vollgeschossen zu ermitteln“. Was ein Vollgeschoss ist, bestimmt das Landesrecht (§ 20 Abs. 1 BauNVO). Der <Begriff id="bebauungsplan">Bebauungsplan</Begriff> kann festsetzen, dass Aufenthaltsräume in anderen Geschossen samt Treppenräumen und Umfassungswänden ganz oder teilweise mitzurechnen sind (§ 20 Abs. 3 Satz 2). Balkone, Loggien, Terrassen und Nebenanlagen im Sinne des § 14 bleiben unberücksichtigt (§ 20 Abs. 4).
+Nach **§ 20 Abs. 3 Satz 1 BauNVO** ist die Geschossfläche „nach den Außenmaßen der Gebäude in allen Vollgeschossen zu ermitteln“. Was ein Vollgeschoss ist, bestimmt das Landesrecht (§ 20 Abs. 1). Der <Begriff id="bebauungsplan">Bebauungsplan</Begriff> kann festsetzen, dass Aufenthaltsräume in anderen Geschossen mitzurechnen sind (§ 20 Abs. 3 Satz 2); Balkone, Loggien und Terrassen bleiben unberücksichtigt (§ 20 Abs. 4). Geteilt durch die Grundstücksfläche ergibt sie die <Begriff id="gfz">GFZ</Begriff>.
 
-Geteilt durch die Grundstücksfläche ergibt die Geschossfläche die <Begriff id="gfz">GFZ</Begriff> (§ 20 Abs. 2). Wie GFZ und <Begriff id="grz">GRZ</Begriff> im Bebauungsplan zusammenspielen, erklärt der Übersichtsartikel <Artikel k="bebauungsplan-grz-gfz">Bebauungsplan lesen: GRZ, GFZ und Festsetzungen</Artikel>.
+## BGF berechnen nach DIN 277
 
-## BGF berechnen nach DIN 277: die Flächenarten
+Aktuell ist **DIN 277:2021-08 „Grundflächen und Rauminhalte im Hochbau“**, die DIN 277-1:2016-01 ersetzt hat. Die Begriffe sind hier sinngemäß nach der Ausgabe 2016 wiedergegeben; nach Fachveröffentlichungen gelten Kürzel und Gliederung 2021 unverändert.
 
-DIN 277 regelt Grundflächen und Rauminhalte im Hochbau. Aktuell ist die Ausgabe **DIN 277:2021-08 „Grundflächen und Rauminhalte im Hochbau“**, die DIN 277-1:2016-01 ersetzt hat. Die Norm gliedert die Fläche eines Gebäudes so:
+| Kürzel | Bedeutung |
+|---|---|
+| <Begriff id="bgf">BGF</Begriff> | Brutto-Grundfläche aller Grundrissebenen, nach Außenmaßen; BGF = KGF + NRF |
+| KGF | Konstruktions-Grundfläche: Wände, Stützen, Pfeiler |
+| NRF | Netto-Raumfläche; NRF = NUF + TF + VF |
+| <Begriff id="nuf">NUF</Begriff> | Nutzungsfläche, im Wohnungsbau vor allem NUF 1 „Wohnen und Aufenthalt“ |
+| TF | Technikfläche, etwa Hausanschluss- und Heizungsraum |
+| VF | Verkehrsfläche: Treppenräume, Aufzüge, Flure außerhalb der Wohnungen |
 
-- **<Begriff id="bgf">BGF</Begriff> (Brutto-Grundfläche):** Gesamtfläche aller Grundrissebenen, nach Außenmaßen
-- **KGF (Konstruktions-Grundfläche):** die Fläche, die Wände, Stützen und Pfeiler einnehmen
-- **NRF (Netto-Raumfläche):** die Grundflächen der nutzbaren Räume; es gilt BGF = KGF + NRF
-- **<Begriff id="nuf">NUF</Begriff> (Nutzungsfläche):** der Teil der NRF, der dem Zweck des Gebäudes dient, im Wohnungsbau vor allem Nutzungsgruppe NUF 1 „Wohnen und Aufenthalt“
-- **TF (Technikfläche):** Räume für die Ver- und Entsorgung des Gebäudes, etwa Hausanschluss- und Heizungsraum
-- **VF (Verkehrsfläche):** horizontale und vertikale Erschließung, etwa Treppenräume, Aufzüge und Flure außerhalb der Wohnungen; es gilt NRF = NUF + TF + VF
+Allseitig umschlossene Räume sind der Regelfall (R), Balkone und Loggien der Sonderfall (S). DIN 277 kennt keine Minderung nach Raumhöhe; die Ausgabe 2016 verlangt nur, Flächen unter Schrägen getrennt zu ermitteln.
 
-Dazu unterscheidet die Norm nach der Raumumschließung: Der **Regelfall (R)** sind allseitig umschlossene Räume, der **Sonderfall (S)** Flächen, die mit dem Bauwerk verbunden, aber nicht allseitig umschlossen sind, etwa Balkone und Loggien. Kostenkennwerte beziehen sich meist auf die BGF (R). Die Begriffsdefinitionen sind hier sinngemäß nach der Ausgabe 2016 wiedergegeben; nach Fachveröffentlichungen gelten Kürzel und Gliederung in der Ausgabe 2021 unverändert.
+## Wohnfläche berechnen nach der WoFlV
 
-DIN 277 kennt keine Minderung nach Raumhöhe. Die Ausgabe 2016 verlangt aber, Flächen unter Schrägen getrennt zu ermitteln. Wer also aus der NUF eines Dachgeschosses auf die Wohnfläche schließt, muss die WoFlV-Regeln selbst anwenden.
+Verbindlich ist die WoFlV für die Wohnraumförderung (§ 1 Abs. 1); für Miet- und Kaufverträge sollte die Berechnungsart im Vertrag stehen.
 
-## Wohnfläche berechnen nach der Wohnflächenverordnung
+- **Was dazugehört (§ 2):** Räume, die ausschließlich zur Wohnung gehören, dazu Wintergärten, Balkone, Loggien und Terrassen der Wohnung. Nicht dazu gehören Zubehörräume wie Keller, Abstellräume außerhalb der Wohnung und Garagen sowie Geschäftsräume.
+- **Wie gemessen wird (§ 3):** lichte Maße ab Vorderkante Bekleidung. Einbaumöbel und Heizkörper werden nicht abgezogen; außer Betracht bleiben unter anderem Treppen mit mehr als drei Steigungen und Türnischen.
 
-Die WoFlV ist eine Bundesverordnung aus dem Jahr 2003. Verbindlich vorgeschrieben ist sie für die Wohnraumförderung (§ 1 Abs. 1 WoFlV). In der Praxis wird sie auch für Miet- und Kaufverträge herangezogen; welche Berechnungsart gilt, sollte deshalb im Vertrag stehen. Die Berechnung folgt drei Schritten (§ 1 Abs. 2): Was gehört dazu (§ 2), wie wird gemessen (§ 3), wie wird angerechnet (§ 4).
+| Fläche (§ 4 WoFlV) | Anrechnung |
+|---|---|
+| lichte Höhe ab 2 m | voll (Nr. 1) |
+| lichte Höhe 1 m bis unter 2 m | zur Hälfte (Nr. 2) |
+| lichte Höhe unter 1 m | nicht (in § 4 nicht aufgeführt) |
+| unbeheizbare Wintergärten, Schwimmbäder u. Ä. | zur Hälfte (Nr. 3) |
+| Balkone, Loggien, Dachgärten, Terrassen | in der Regel ein Viertel, höchstens die Hälfte (Nr. 4) |
 
-### Was zur Wohnfläche gehört (§ 2)
+## Beispiel: von 600 m² BGF zur Wohnfläche
 
-- **Dazu gehören** die Grundflächen der Räume, die ausschließlich zur Wohnung gehören (§ 2 Abs. 1), sowie Wintergärten, Schwimmbäder und ähnliche geschlossene Räume und Balkone, Loggien, Dachgärten und Terrassen, wenn sie ausschließlich zur Wohnung gehören (§ 2 Abs. 2).
-- **Nicht dazu gehören** Zubehörräume wie Kellerräume, Abstellräume und Kellerersatzräume außerhalb der Wohnung, Waschküchen, Bodenräume, Trockenräume, Heizungsräume und Garagen (§ 2 Abs. 3 Nr. 1), außerdem Räume, die das Bauordnungsrecht nicht erfüllen, und Geschäftsräume (§ 2 Abs. 3 Nr. 2 und 3).
+Laufendes Beispiel dieser Reihe, alle Werte sind **Annahmen**: Grundstück 2.000 m², WA, GRZ 0,4, GFZ 1,2, höchstens IV Vollgeschosse. Zwei Riegel je 25 × 12 m, Zweispänner mit Aufzug, EG + 3 OG, darüber ein Dachgeschoss (kein Vollgeschoss) mit Satteldach 45° und 0,60 m Kniestock. Je Vollgeschoss vier Balkone à 8 m².
 
-### Wie gemessen wird (§ 3)
+| Je Geschoss | Rechnung | Ergebnis |
+|---|---|---:|
+| BGF (R) | 2 × 25 × 12 m | 600 m² |
+| KGF | Außenwände 0,40 m ≈ 58 m² + Innenwände 36 m² (Annahme) | 94 m² |
+| NRF | 600 − 94 | 506 m² |
+| NUF | 506 − 48 VF (zwei Treppenräume) − 4 TF (Schächte) | 454 m² |
+| Wohnfläche Regelgeschoss | 454 + ¼ × 32 m² Balkone | 462 m² |
+| Wohnfläche Dachgeschoss | 454 − 35,2 (unter 1 m) − 88,0 + ½ × 88,0 (1 bis 2 m) | 374,8 m² |
 
-Gemessen wird nach den lichten Maßen zwischen den Bauteilen, ab Vorderkante der Bekleidung, also in der Regel ab Putz (§ 3 Abs. 1). Einbaumöbel, Heizkörper, Wannen und Fußleisten werden nicht abgezogen (§ 3 Abs. 2). Außer Betracht bleiben unter anderem Schornsteine, Vormauerungen und Pfeiler über 1,50 m Höhe und mehr als 0,1 m² Grundfläche, Treppen mit mehr als drei Steigungen samt Absätzen sowie Türnischen (§ 3 Abs. 3). Die Fläche darf aus einer Bauzeichnung ermittelt werden, die für ein bauaufsichtliches Verfahren gefertigt oder geeignet ist (§ 3 Abs. 4).
-
-### Wie angerechnet wird (§ 4)
-
-| Fläche | Anrechnung | Fundstelle |
-|---|---|---|
-| lichte Höhe mindestens 2 m | voll | § 4 Nr. 1 WoFlV |
-| lichte Höhe mindestens 1 m und unter 2 m | zur Hälfte | § 4 Nr. 2 WoFlV |
-| lichte Höhe unter 1 m | nicht (in § 4 nicht aufgeführt) | § 4 WoFlV |
-| unbeheizbare Wintergärten, Schwimmbäder u. Ä. | zur Hälfte | § 4 Nr. 3 WoFlV |
-| Balkone, Loggien, Dachgärten, Terrassen | in der Regel zu einem Viertel, höchstens zur Hälfte | § 4 Nr. 4 WoFlV |
-
-Die Spanne bei Balkonen ist bewusst offen. Wer mehr als ein Viertel ansetzt, sollte das begründen können, etwa mit Lage und Qualität des Freisitzes, und den Ansatz offenlegen.
-
-## Rechenbeispiel: von 600 m² BGF zur Wohnfläche
-
-Das Beispiel nimmt das Beispielgrundstück dieser Reihe auf. Alle Werte sind **Annahmen für das Beispiel**, keine Richtwerte.
-
-| Ausgangswert | Annahme |
-|---|---:|
-| Grundstück | 2.000 m², WA, GRZ 0,4, GFZ 1,2, höchstens IV Vollgeschosse |
-| Baukörper | zwei Riegel je 25 × 12 m, Zweispänner mit Aufzug |
-| BGF je Geschoss | 2 × 300 m² = 600 m² (R) |
-| Geschosse | EG + 3 OG als Vollgeschosse, darüber Dachgeschoss (kein Vollgeschoss) |
-| Dach | Satteldach 45°, Kniestock 0,60 m lichte Höhe |
-| Balkone | 4 je Vollgeschoss à 8 m² |
-
-### Schritt 1: Regelgeschoss nach DIN 277
-
-<Kasten titel="Rechenweg Regelgeschoss">
-
-- BGF (R): **600 m²**
-- KGF: Außenwände 0,40 m ≈ 58 m², Innen-, Trenn- und Treppenraumwände angenommen 36 m², zusammen **94 m²**
-- NRF: 600 − 94 = **506 m²**
-- VF: zwei Treppenräume mit Aufzug à 24 m² = **48 m²**
-- TF: Installationsschächte, angenommen **4 m²**
-- NUF: 506 − 48 − 4 = **454 m²**
-
-</Kasten>
-
-Die Außenwandfläche ergibt sich aus 600 m² minus der Innenfläche zweier Riegel von 24,2 × 11,2 m (2 × 271 m² = 542 m²). Die KGF macht damit gut 15 % der BGF aus. Wie Flure und Dielen innerhalb einer Wohnung in der Norm zugeordnet werden, beeinflusst die NUF; in der Wohnfläche nach WoFlV zählen diese Flächen in jedem Fall voll. Weisen Sie die Zuordnung in einer Studie deshalb ausdrücklich aus.
-
-### Schritt 2: Regelgeschoss nach WoFlV
-
-Im Regelgeschoss ohne Schrägen entspricht die Grundfläche der Wohnungen nach § 3 WoFlV im Beispiel der NUF (Annahme: keine Abzüge nach § 3 Abs. 3). Hinzu kommen die Balkone:
-
-- Grundfläche der Wohnungen: **454 m²**
-- Balkone: 4 × 8 m² = 32 m², davon ein Viertel nach § 4 Nr. 4 WoFlV = **8 m²**
-- Wohnfläche Regelgeschoss: **462 m²**
-
-Bei Anrechnung der Balkone zur Hälfte wären es 470 m².
-
-### Schritt 3: Dachgeschoss mit Schräge
+Annahmen: Die Grundfläche der Wohnungen nach WoFlV entspricht der NUF. Bei 45° liegt unter 1 m lichter Höhe ein 0,40 m breiter Streifen, von 1 bis 2 m ein 1,00 m breiter, auf 88 m Traufseite.
 
 <Grafik bild="/img/blog/dachschraege-woflv-de.svg" breite={1200} hoehe={540} alt="Dachschräge und Wohnfläche: Schnitt durch ein Dachgeschoss mit Kniestock 0,60 m, Zonen unter 1 m, 1 bis 2 m und ab 2 m lichter Höhe" unterschrift="Dachgeschoss nach WoFlV: Anrechnung nach lichter Höhe." />
 
-Bei 45° Neigung steigt die lichte Höhe je Meter Abstand von der Außenwand um 1 m. Mit 0,60 m Kniestock liegt der Bereich unter 1 m in den ersten 0,40 m, der Bereich von 1 bis 2 m in den folgenden 1,00 m. Annahme: Die Schräge verläuft innerhalb der Wohnungen auf 4 × 22 m = 88 m Länge (zwei Riegel, je zwei Traufseiten, ohne Treppenraum).
-
-<Kasten titel="Rechenweg Dachgeschoss">
-
-- Grundfläche der Wohnungen (wie Regelgeschoss): 454 m²
-- unter 1 m: 88 m × 0,40 m = 35,2 m² → **0 m²**
-- 1 bis unter 2 m: 88 m × 1,00 m = 88,0 m² → zur Hälfte **44,0 m²**
-- ab 2 m: 454 − 35,2 − 88,0 = **330,8 m²** → voll
-- Wohnfläche Dachgeschoss: 330,8 + 44,0 = **374,8 m²**
-
-</Kasten>
-
-Nach DIN 277 bleibt die NUF des Dachgeschosses dagegen bei 454 m². Allein die Schräge macht hier knapp 80 m² Unterschied.
-
-### Schritt 4: das ganze Gebäude
-
-| Größe | Rechnung | Ergebnis |
+| Gebäude | Rechnung | Ergebnis |
 |---|---|---:|
 | Geschossfläche (BauNVO) | 4 Vollgeschosse × 600 m² | 2.400 m² |
 | GFZ | 2.400 ÷ 2.000 | 1,20 |
-| BGF (R), oberirdisch | 5 Ebenen × 600 m² | 3.000 m² |
-| NUF | 5 × 454 m² | 2.270 m² |
+| BGF (R) | 5 Ebenen × 600 m² | 3.000 m² |
 | Wohnfläche (WoFlV) | 4 × 462 + 374,8 m² | 2.222,8 m² |
 | Wohnfläche ÷ BGF | 2.222,8 ÷ 3.000 | 0,74 |
 | Wohnfläche ÷ Geschossfläche | 2.222,8 ÷ 2.400 | 0,93 |
 
-Das Dachgeschoss zählt nicht zur Geschossfläche, aber zur BGF und, gemindert, zur Wohnfläche. Ein Untergeschoss würde die BGF weiter erhöhen; Kellerräume gehören nach § 2 Abs. 3 Nr. 1 WoFlV nicht zur Wohnfläche.
-
-## Typische Fehler
-
-1. **Geschossfläche und BGF gleichsetzen.** Bei reinen Vollgeschossen ohne Keller liegen beide nah beieinander. Sobald Dachgeschoss, Staffelgeschoss oder Untergeschoss dazukommen, weichen sie stark ab. Kosten aus der Geschossfläche abzuleiten, unterschätzt die gebaute Fläche.
-2. **Wohnfläche auf die Geschossfläche beziehen.** Im Beispiel ergäbe das 0,93 statt 0,74. Solche Quoten wirken effizient, sind aber nicht mit Werten vergleichbar, die auf die BGF bezogen sind.
-3. **NUF als Wohnfläche ausgeben.** Die NUF kennt keine Höhenminderung und keine Balkonanteile. Im Dachgeschoss liegt sie deutlich über der Wohnfläche.
-4. **Mietfläche mit Wohnfläche verwechseln.** Für gewerbliche Mietflächen gibt es eigene Regeln, etwa die Richtlinie MF-G der gif (Gesellschaft für immobilienwirtschaftliche Forschung), die von der BGF nach DIN 277 ausgeht. Eine nach MF-G ermittelte Fläche ist keine Wohnfläche nach WoFlV.
-5. **Balkone pauschal zur Hälfte.** § 4 Nr. 4 WoFlV sieht in der Regel ein Viertel vor. Wer die Hälfte ansetzt, braucht eine Begründung.
-6. **Abstellräume im Keller mitzählen.** Abstellräume außerhalb der Wohnung sind Zubehörräume und gehören nicht zur Wohnfläche.
+Das Dachgeschoss zählt nicht zur Geschossfläche, aber zur BGF und, gemindert, zur Wohnfläche. Allein die Schräge kostet dort knapp 80 m².
 
 ## Was das für die Machbarkeit bedeutet
 
-In der frühen Phase liegen weder Grundrisse noch Raummaße vor. Die Wohnfläche wird deshalb über ein <Begriff id="net-to-gross">Netto-Brutto-Verhältnis</Begriff> aus der BGF geschätzt. Das Beispiel zeigt, wie stark diese Quote von Annahmen abhängt: Wanddicken, Zahl der Treppenräume, Balkonansatz und Dachgeschoss verschieben sie um mehrere Prozentpunkte. Jeder Prozentpunkt sind bei 3.000 m² BGF 30 m² Wohnfläche, die in Erlös und tragbarem Grundstückspreis fehlen oder hinzukommen.
+In der frühen Phase wird die Wohnfläche über ein <Begriff id="net-to-gross">Netto-Brutto-Verhältnis</Begriff> aus der BGF geschätzt; jeder Prozentpunkt sind bei 3.000 m² BGF 30 m². Wie stark schon die Teilung die Quote bewegt, zeigt ein Riegel mit 34 × 12 m und vier Geschossen: Zwei Zweispänner erreichen 0,73, zwei Dreispänner 0,71. Gerechnet ist dort Wohnungsfläche je Geschoss ÷ 408 m² Geschossfläche, keine Wohnfläche nach WoFlV.
 
-Drei Regeln helfen:
+<Grafik bild="/img/blog/plan-zwei-zweispaenner-de.svg" breite={1200} hoehe={602} alt="Wohnfläche berechnen in der frühen Phase: Riegel 34 × 12 m mit zwei Zweispännern und vier 3-Zimmer-Wohnungen je Geschoss, Netto-Brutto 0,73" unterschrift="Zwei Zweispänner: 297,8 m² Wohnungsfläche auf 408 m² Geschossfläche." />
 
-- **Bezugsgröße nennen.** Immer angeben, ob eine Quote auf BGF (R), BGF mit Untergeschoss oder Geschossfläche bezogen ist.
-- **Dachgeschosse getrennt rechnen.** Die Schräge kostet Wohnfläche, die eine pauschale Quote nicht abbildet.
-- **Früh mit Grundrissen prüfen.** Erst Grundrisse zeigen, ob <Begriff id="erschliessungstyp">Erschließungstyp</Begriff> und <Begriff id="unit-mix">Wohnungsmix</Begriff> die angenommene Quote tragen.
-
-Wie Erschließung und Gebäudetiefe die Flächeneffizienz bestimmen, vertieft <Artikel k="floor-plan-efficiency">Flächeneffizienz im Grundriss</Artikel>. Wie die Wohnfläche in den tragbaren Grundstückspreis eingeht, zeigt <Artikel k="residualwert">Residualwert trifft Grundriss</Artikel>. Den Rahmen der frühen Studie beschreibt <Artikel k="volumenstudie-machbarkeitsstudie">Volumenstudie, Machbarkeitsstudie, Bebauungsstudie</Artikel>.
+Nennen Sie deshalb immer die Bezugsgröße, geben Sie die NUF nie als Wohnfläche aus, rechnen Sie Dachgeschosse getrennt und prüfen Sie die Quote früh an Grundrissen mit dem geplanten <Begriff id="erschliessungstyp">Erschließungstyp</Begriff>.
 
 ## Was PLOTRA dabei übernimmt und was nicht
 
-Wir entwickeln PLOTRA, ein Werkzeug im Browser für die frühe Bebauungsstudie. GFZ, GRZ und BGF ändern sich mit jedem Baukörper, den Sie zeichnen, aus Bauformen zusammensetzen oder zu einer Ziel-GFZ generieren. Ab dem Tarif Pro teilt PLOTRA die Baukörper in Wohnungen und erzeugt Geschosspläne mit Treppenkernen und Wohnungstrennwänden (siehe <Artikel k="parametric-floor-plan-generator">parametrischer Grundriss-Generator</Artikel>).
-
-Die Wohnfläche nach WoFlV berechnet PLOTRA heute noch nicht; sie ist in Arbeit. Bis dahin gehen die Flächenwerte als XLSX oder CSV in Ihre eigene Rechnung, in der Sie Netto-Brutto-Ansatz, Balkonanteil und Dachgeschoss selbst festlegen.
+Wir entwickeln PLOTRA, ein Werkzeug im Browser für frühe Bebauungsstudien im Wohnungsbau. BGF, NUF, GFZ und GRZ ändern sich mit jedem Baukörper, den Sie setzen oder generieren; ab dem Tarif Pro teilt PLOTRA Baukörper in Wohnungen. Eine Wohnfläche nach WoFlV berechnet PLOTRA nicht. Die Flächenwerte gehen als XLSX oder CSV in Ihre eigene Rechnung, in der Sie Balkonanteil und Dachgeschoss selbst ansetzen.
 
 ## Weiterlesen
 
 - <Artikel k="bebauungsplan-grz-gfz">Bebauungsplan lesen: GRZ, GFZ und Festsetzungen</Artikel>
 - <Artikel k="floor-plan-efficiency">Flächeneffizienz im Grundriss</Artikel>
-- <Artikel k="volumenstudie-machbarkeitsstudie">Volumenstudie, Machbarkeitsstudie, Bebauungsstudie</Artikel>
-- <Artikel k="residualwert">Residualwert trifft Grundriss</Artikel>
+- <Artikel k="massing-to-floor-plan">Von der Volumenstudie zum Grundriss</Artikel>
+- <Artikel k="residualwert">Residualwertverfahren</Artikel>
