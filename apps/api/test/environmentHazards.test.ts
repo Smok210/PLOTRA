@@ -118,6 +118,8 @@ describe('Standortgefahren: Dienste mit Fixtures', () => {
     expect(v.seveso!.distanceM).toBeLessThan(2700);
     expect(r.sources.map((s) => s.id).sort()).toEqual(['hazards-bfg', 'hazards-radon', 'hazards-sn-stoerfall', 'hazards-sn-ueg', 'hazards-starkregen']);
     expect(r.sources.every((s) => s.ok)).toBe(true);
+    // Namensnennung mit Lizenz, ohne angehängtes Abrufdatum
+    expect(r.sources.find((s) => s.id === 'hazards-bfg')!.attribution).toBe('WasserBLIcK/BfG; Zuständige Behörden der Länder, dl-de/by-2-0');
     expect(v.sources_de!.every((s) => s.includes('orientierend, ersetzt kein Gutachten') && s.length <= 300)).toBe(true);
     expect(v.sources_de!.some((s) => s.includes('dl-de/by-2-0') && s.includes('LfULG'))).toBe(true);
     expect(v.sources_de!.some((s) => /Datenstand \d\d\.\d\d\.\d{4}/.test(s))).toBe(true);
@@ -129,10 +131,11 @@ describe('Standortgefahren: Dienste mit Fixtures', () => {
     const v = r.value!;
     expect(v.floodHQ100).toBe(false);
     expect(v.floodHQextrem).toBe(false);
-    expect(v.floodDesignated).toBeUndefined();
+    // LfULG hat geantwortet: „nicht festgesetzt“ ist eine Aussage
+    expect(v.floodDesignated).toBe(false);
     expect(v.heavyRainDepthM).toBeUndefined();
     expect(v.seveso).toBeUndefined();
-    expect(v.blocks).toEqual([0, 1].map((blockIndex) => ({ blockIndex, floodHQ100: false, floodHQextrem: false })));
+    expect(v.blocks).toEqual([0, 1].map((blockIndex) => ({ blockIndex, floodHQ100: false, floodHQextrem: false, floodDesignated: false })));
     expect(r.notes_de!.join(' ')).toMatch(/kein Nachweis der Hochwasserfreiheit/);
     expect(r.notes_de!.join(' ')).toMatch(/kein Betriebsbereich/);
   });
@@ -145,9 +148,46 @@ describe('Standortgefahren: Dienste mit Fixtures', () => {
     }));
     expect(r.value!.blocks).toEqual([
       { blockIndex: 0, floodHQ100: true, floodHQextrem: true, floodDesignated: true, heavyRainDepthM: 0.01 },
-      { blockIndex: 1, floodHQ100: false, floodHQextrem: false },
+      { blockIndex: 1, floodHQ100: false, floodHQextrem: false, floodDesignated: false },
     ]);
     expect(r.notes_de![0]).toMatch(/Block 1 im festgesetzten Überschwemmungsgebiet/);
+  });
+
+  it('BfG-Gefahrenfläche HQ100 ohne Festsetzung laut LfULG: floodDesignated false (UMW-H2), Hinweis nennt den Landesdienst', async () => {
+    const r = await hazardsForSite(query(), fakeDeps({ bfg: (u) => (isWest(u) ? 'bfg-medium.xml' : 'bfg-empty.xml') }));
+    expect(r.value!.blocks![0]).toEqual({ blockIndex: 0, floodHQ100: true, floodHQextrem: true, floodDesignated: false });
+    expect(r.value!.floodDesignated).toBe(false);
+    expect(r.notes_de![0]).toMatch(/Block 1 in der Hochwassergefahrenfläche HQ100 \(laut LfULG Sachsen nicht festgesetzt/);
+    // ohne Landesdienst (Landesdienst ausgefallen) bleibt die Festsetzung offen
+    const o = await hazardsForSite(query(), fakeDeps({ bfg: 'bfg-medium.xml', snL1: 'fail', snL0: 'fail' }));
+    expect(o.value!.floodHQ100).toBe(true);
+    expect(o.value!.floodDesignated).toBeUndefined();
+    expect(o.value!.blocks![0]!.floodDesignated).toBeUndefined();
+    expect(o.notes_de![0]).toMatch(/Festsetzung bei der Wasserbehörde prüfen/);
+  });
+
+  it('Zeitbudget: ein langsamer Dienst gilt nach Ablauf als ausgefallen, die übrigen zählen, die Gesamtzeit bleibt begrenzt', async () => {
+    const base = fakeDeps({ snL1: 'sn-ueg-l1-hit.json' });
+    const slow: EnvDeps = {
+      timeoutMs: 1000,
+      fetch: async (url, init) => {
+        if (!url.includes('bafg')) return base.fetch(url, init);
+        // BfG antwortet, aber langsam (je Abfrage 80 ms, 10 Stützpunkte, 6 gleichzeitig)
+        await new Promise<void>((res, rej) => {
+          const t = setTimeout(res, 80);
+          init?.signal?.addEventListener('abort', () => { clearTimeout(t); rej(new Error('aborted')); });
+        });
+        return { ok: true, status: 200, text: async () => fx('bfg-empty.xml') };
+      },
+    };
+    const t0 = Date.now();
+    const r = await hazardsForSite(query(), slow, 100);
+    expect(Date.now() - t0).toBeLessThan(600);
+    const bfg = r.sources.find((s) => s.id === 'hazards-bfg')!;
+    expect(bfg.ok).toBe(false);
+    expect(bfg.reason_de).toMatch(/Zeitbudget der Gefahrenabfrage/);
+    expect(r.value!.floodHQ100).toBe(true);
+    expect(r.value!.floodDesignated).toBe(true);
   });
 
   it('Bayern: Festsetzung (LfU) zählt als festgesetzt; Sachsen-Dienste entfallen', async () => {
@@ -195,6 +235,23 @@ describe('Standortgefahren: Dienste mit Fixtures', () => {
     const out = applyEnvironment(building(), env) as { environment?: { hazards?: { blocks?: unknown[]; floodDesignated?: boolean } } };
     expect(out.environment?.hazards?.floodDesignated).toBe(true);
     expect(out.environment?.hazards?.blocks).toHaveLength(2);
+    clearEnvironmentCache();
+  });
+
+  it('applyEnvironment: eigene Angabe am Gebäude (manuelle Korrektur) gilt auch für die Werte je Block', async () => {
+    clearEnvironmentCache();
+    const env = await computeEnvironment(query(), fakeDeps({ snL1: (u) => (isWest(u) ? 'sn-ueg-l1-hit.json' : 'sn-ueg-l1-empty.json') }));
+    expect(env.hazards?.blocks?.[0]?.floodHQ100).toBe(true);
+    const b = { ...building(), environment: { hazards: { floodHQ100: false, floodDesignated: false } } };
+    const out = applyEnvironment(b, env) as { environment: { hazards: { floodHQ100?: boolean; blocks: Record<string, unknown>[] } } };
+    expect(out.environment.hazards.floodHQ100).toBe(false);
+    expect(out.environment.hazards.blocks.map((x) => [x['blockIndex'], x['floodHQ100'], x['floodDesignated']])).toEqual([[0, false, false], [1, false, false]]);
+    // Werte ohne eigene Angabe bleiben je Block (hier HQextrem aus Ebene 0 nicht getroffen)
+    expect(out.environment.hazards.blocks[0]!['floodHQextrem']).toBe(false);
+    // eigene Liste je Block hat Vorrang vor der des Servers
+    const own = [{ blockIndex: 0, floodHQ100: false }];
+    const out2 = applyEnvironment({ ...building(), environment: { hazards: { floodHQ100: false, blocks: own } } }, env) as { environment: { hazards: { blocks: unknown[] } } };
+    expect(out2.environment.hazards.blocks).toEqual(own);
     clearEnvironmentCache();
   });
 });

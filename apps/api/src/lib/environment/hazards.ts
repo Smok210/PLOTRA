@@ -15,16 +15,27 @@
 // - LfULG Sachsen, Betriebsbereiche nach Störfall-Verordnung (ArcGIS REST query im Umkreis 3 km, nächster Betriebsbereich).
 //   Die Klasse nach KAS-18 (Stoffe) liefert der Dienst nicht – ein Achtungsabstand ist daher nicht bekannt.
 // Ausfälle: je Abfrage eine Wiederholung, danach gilt der Dienst als ausgefallen (weitere Abfragen entfallen); der Grund
-// steht in den Quellen, die übrigen Dienste zählen weiter.
+// steht in den Quellen, die übrigen Dienste zählen weiter. Alle Dienste zusammen haben ein Zeitbudget (HAZARDS_BUDGET_MS):
+// Ein langsamer, aber nicht ausgefallener Dienst gilt nach Ablauf als ausgefallen, damit die Gesamtzeitgrenze der
+// Umweltdaten (routes/floorplans.ts, 45 s) nicht überschritten wird und Lärm und Besonnung erhalten bleiben.
+//
+// Hochwasser: festgesetzt (floodDesignated true) nur laut Landesdienst; hat ein Landesdienst geantwortet und den Block nicht
+// im festgesetzten Gebiet gesehen, ist floodDesignated false (eine HQ100-Fläche der BfG ist dann nur Gefahrenfläche, UMW-H2).
+// Ohne Landesdienst bleibt die Festsetzung offen (undefined).
 
 import { toLocal, type LonLat, type Point2 } from '../geo.js';
 import type { BlockHazards, EnvDeps, EnvQuery, EnvSource, ProviderResult, SiteHazards } from './types.js';
 
-/** 1 = erste Abfrage der Dienste (BfG, LfULG, LfU, BKG, BfS, Störfall Sachsen) */
-export const HAZARDS_REVISION = 1;
+/**
+ * 1 = erste Abfrage der Dienste (BfG, LfULG, LfU, BKG, BfS, Störfall Sachsen);
+ * 2 = Zeitbudget für alle Dienste, floodDesignated false bei Antwort eines Landesdienstes ohne Festsetzung
+ */
+export const HAZARDS_REVISION = 2;
 
-/** Zeitgrenze je Einzelabfrage (ms); die Gesamtzeit begrenzt der Aufrufer */
+/** Zeitgrenze je Einzelabfrage (ms) */
 export const HAZARD_QUERY_TIMEOUT_MS = 12_000;
+/** Zeitbudget aller Gefahrendienste zusammen (ms), unter der Gesamtzeitgrenze der Umweltdaten (45 s) */
+export const HAZARDS_BUDGET_MS = 30_000;
 /** gleichzeitige Abfragen je Dienst */
 const CONCURRENCY = 6;
 /** Suchradius Störfall-Betriebsbereiche (m); der größte Achtungsabstand nach KAS-18 ohne Detailkenntnisse ist 1.500 m */
@@ -40,7 +51,7 @@ export const URLS = {
 } as const;
 
 const ATTRIBUTION = {
-  bfg: 'WasserBLIcK/BfG; Zuständige Behörden der Länder',
+  bfg: 'WasserBLIcK/BfG; Zuständige Behörden der Länder, dl-de/by-2-0',
   snUeg: '© LfULG Sachsen, dl-de/by-2-0',
   byUeg: 'Datenquelle: Bayerisches Landesamt für Umwelt, www.lfu.bayern.de, CC BY 4.0',
   rain: '© BKG, dl-de/by-2-0, Datenquellen: https://sgx.geodatenzentrum.de/web_public/gdz/datenquellen/datenquellen_hwk_srg.pdf',
@@ -157,23 +168,35 @@ export function arcgisQueryUrl(base: string, layer: number, geometry: { rings: L
   return `${base}/${layer}/query?${qs.toString()}`;
 }
 
-/** Ein Dienst mit Ausfallzustand: nach dem ersten endgültigen Fehler entfallen weitere Abfragen. */
+/**
+ * Ein Dienst mit Ausfallzustand: nach dem ersten endgültigen Fehler entfallen weitere Abfragen. `deadline` (Date.now()-Wert)
+ * ist das Ende des gemeinsamen Zeitbudgets; danach gilt der Dienst als ausgefallen.
+ */
 class Service {
   failed: string | null = null;
-  constructor(readonly id: string, private readonly deps: EnvDeps) {}
+  constructor(readonly id: string, private readonly deps: EnvDeps, private readonly deadline: number, private readonly budgetMs: number) {}
 
   async text(url: string): Promise<string | null> {
     for (let attempt = 0; attempt < 2; attempt++) {
       if (this.failed) return null;
+      const left = this.deadline - Date.now();
+      if (left <= 0) {
+        this.failed = `Zeitbudget der Gefahrenabfrage (${Math.round(this.budgetMs / 1000)} s) überschritten`;
+        return null;
+      }
       const ctl = new AbortController();
-      const ms = Math.min(this.deps.timeoutMs, HAZARD_QUERY_TIMEOUT_MS);
+      const ms = Math.min(this.deps.timeoutMs, HAZARD_QUERY_TIMEOUT_MS, left);
       const timer = setTimeout(() => ctl.abort(), ms);
       try {
         const res = await this.deps.fetch(url, { signal: ctl.signal });
         if (res.ok) return await res.text();
         if (attempt === 1) this.failed = `HTTP ${res.status}`;
       } catch (e) {
-        if (attempt === 1) this.failed = ctl.signal.aborted ? `Zeitüberschreitung nach ${Math.round(ms / 1000)} s` : String((e as Error)?.message ?? e).slice(0, 200);
+        if (attempt === 1 || Date.now() >= this.deadline) {
+          this.failed = Date.now() >= this.deadline
+            ? `Zeitbudget der Gefahrenabfrage (${Math.round(this.budgetMs / 1000)} s) überschritten`
+            : ctl.signal.aborted ? `Zeitüberschreitung nach ${Math.round(ms / 1000)} s` : String((e as Error)?.message ?? e).slice(0, 200);
+        }
       } finally {
         clearTimeout(timer);
       }
@@ -411,8 +434,11 @@ const ORIENT = 'orientierend, ersetzt kein Gutachten';
 /** Quellenangaben für den Generator (Adapter: höchstens 300 Zeichen je Angabe) */
 const clip = (s: string) => (s.length <= 300 ? s : `${s.slice(0, 297)}…`);
 
-/** Standortgefahren am Baukörper (alle Blöcke eines Gebäudes). Dienste ohne Abdeckung des Standorts entfallen. */
-export async function hazardsForSite(q: EnvQuery, deps: EnvDeps): Promise<ProviderResult<SiteHazards>> {
+/**
+ * Standortgefahren am Baukörper (alle Blöcke eines Gebäudes). Dienste ohne Abdeckung des Standorts entfallen. `budgetMs`:
+ * Zeitbudget aller Dienste zusammen (Tests setzen es klein).
+ */
+export async function hazardsForSite(q: EnvQuery, deps: EnvDeps, budgetMs: number = HAZARDS_BUDGET_MS): Promise<ProviderResult<SiteHazards>> {
   const probes = blockProbes(q);
   if (!probes.length) return { sources: [] };
   const allRings = probes.flatMap((b) => b.rings);
@@ -422,13 +448,15 @@ export async function hazardsForSite(q: EnvQuery, deps: EnvDeps): Promise<Provid
   const inBY = probes.some((b) => b.points.some((p) => inBox(p, BY_BBOX)));
   const today = fmtDate(new Date());
 
+  const deadline = Date.now() + budgetMs;
+  const mk = (id: string) => new Service(id, deps, deadline, budgetMs);
   const svc = {
-    bfg: new Service('hazards-bfg', deps),
-    snUeg: new Service('hazards-sn-ueg', deps),
-    byUeg: new Service('hazards-by-ueg', deps),
-    rain: new Service('hazards-starkregen', deps),
-    radon: new Service('hazards-radon', deps),
-    snSeveso: new Service('hazards-sn-stoerfall', deps),
+    bfg: mk('hazards-bfg'),
+    snUeg: mk('hazards-sn-ueg'),
+    byUeg: mk('hazards-by-ueg'),
+    rain: mk('hazards-starkregen'),
+    radon: mk('hazards-radon'),
+    snSeveso: mk('hazards-sn-stoerfall'),
   };
   const [bfg, sn, by, rain, radon, seveso] = await Promise.all([
     queryBfg(svc.bfg, probes),
@@ -446,7 +474,7 @@ export async function hazardsForSite(q: EnvQuery, deps: EnvDeps): Promise<Provid
     sources.push({ id: s.id, name_de, attribution, ok: !s.failed, ...(s.failed ? { reason_de: s.failed } : {}) });
     if (!s.failed && used) sources_de.push(clip(`${name_de} – ${attribution} (${ORIENT})`));
   };
-  src(svc.bfg, `BfG Hochwassergefahrenflächen (INSPIRE NZ.HazardArea), Datenbezug ${today}`, `${ATTRIBUTION.bfg} ${today}`, true);
+  src(svc.bfg, `BfG Hochwassergefahrenflächen (INSPIRE NZ.HazardArea), Datenbezug ${today}`, ATTRIBUTION.bfg, true);
   if (sn) {
     const stand = sn.stand ? `, Datenstand ${fmtDate(new Date(sn.stand))}` : '';
     src(svc.snUeg, `LfULG Sachsen, Überschwemmungsgebiete und überschwemmungsgefährdete Gebiete${stand}${sn.names.length ? ` (${sn.names.join('; ')})` : ''}`, ATTRIBUTION.snUeg, true);
@@ -459,6 +487,9 @@ export async function hazardsForSite(q: EnvQuery, deps: EnvDeps): Promise<Provid
   // Hochwasser je Block: Treffer eines Dienstes genügt; „nein“ nur, wenn mindestens ein Hochwasserdienst geantwortet hat
   const floodServices = [{ s: svc.bfg, m: bfg }, ...(sn ? [{ s: svc.snUeg, m: sn.flags }] : []), ...(by ? [{ s: svc.byUeg, m: by }] : [])];
   const anyFloodAnswer = floodServices.some((f) => !f.s.failed);
+  // Festsetzung: nur ein Landesdienst kennt sie; hat einer geantwortet, ist „nicht festgesetzt“ eine Aussage (false). Die
+  // Landeszugehörigkeit prüft nur ein grobes Rechteck – false wirkt daher nur auf Wortlaut und Stufe des Hinweises (UMW-H2).
+  const stateAnswer = (sn && !svc.snUeg.failed) || (by && !svc.byUeg.failed);
   const blocks: BlockHazards[] = probes.map((b) => {
     const fs = floodServices.map((f) => f.m.get(b.blockIndex)).filter((x): x is FloodFlags => !!x);
     const hq100 = fs.some((f) => f.hq100);
@@ -468,7 +499,7 @@ export async function hazardsForSite(q: EnvQuery, deps: EnvDeps): Promise<Provid
     return {
       blockIndex: b.blockIndex,
       ...(anyFloodAnswer ? { floodHQ100: hq100, floodHQextrem: extrem } : {}),
-      ...(designated ? { floodDesignated: true } : {}),
+      ...(designated ? { floodDesignated: true } : stateAnswer ? { floodDesignated: false } : {}),
       ...(typeof r === 'number' ? { heavyRainDepthM: Math.round(r * 100) / 100 } : {}),
     };
   });
@@ -478,6 +509,7 @@ export async function hazardsForSite(q: EnvQuery, deps: EnvDeps): Promise<Provid
     value.floodHQ100 = blocks.some((b) => b.floodHQ100);
     value.floodHQextrem = blocks.some((b) => b.floodHQextrem);
     if (blocks.some((b) => b.floodDesignated)) value.floodDesignated = true;
+    else if (stateAnswer) value.floodDesignated = false;
   }
   const rainMax = blocks.reduce<number | null>((m, b) => (b.heavyRainDepthM === undefined ? m : Math.max(m ?? 0, b.heavyRainDepthM)), null);
   if (rainMax !== null) value.heavyRainDepthM = rainMax;
@@ -492,7 +524,9 @@ export async function hazardsForSite(q: EnvQuery, deps: EnvDeps): Promise<Provid
   if (value.floodHQ100) {
     const des = nums((b) => !!b.floodDesignated);
     const area = nums((b) => !!b.floodHQ100 && !b.floodDesignated);
-    const parts = [...(des ? [`Block ${des} im festgesetzten Überschwemmungsgebiet`] : []), ...(area ? [`Block ${area} in der Hochwassergefahrenfläche HQ100`] : [])];
+    const stateName = sn && !svc.snUeg.failed ? 'LfULG Sachsen' : 'LfU Bayern';
+    const areaNote = stateAnswer ? ` (laut ${stateName} nicht festgesetzt, Festsetzung bei der Wasserbehörde bestätigen)` : ' (Festsetzung bei der Wasserbehörde prüfen)';
+    const parts = [...(des ? [`Block ${des} im festgesetzten Überschwemmungsgebiet`] : []), ...(area ? [`Block ${area} in der Hochwassergefahrenfläche HQ100${areaNote}`] : [])];
     notes_de.push(`Hochwasser am Baukörper: ${parts.join(', ')} – ${ORIENT}.`);
   } else if (value.floodHQextrem) {
     notes_de.push(`Hochwasser: Block ${nums((b) => !!b.floodHQextrem)} am Baukörper im Risikogebiet HQextrem bzw. überschwemmungsgefährdet – ${ORIENT}.`);

@@ -716,7 +716,10 @@ export interface SiteHazardsInput {
   floodHQ100?: boolean;
   /** Risikogebiet / Hochwassergefahrenfläche HQextrem, § 78b WHG */
   floodHQextrem?: boolean;
-  /** HQ100 laut Landesdienst festgesetzt bzw. vorläufig gesichert (§ 76 WHG); sonst nur Gefahrenfläche HQ100 (BfG) */
+  /**
+   * HQ100 laut Landesdienst festgesetzt bzw. vorläufig gesichert (§ 76 WHG, UMW-H1); false: Landesdienst hat geantwortet,
+   * keine Festsetzung (HQ100 dann nur Gefahrenfläche, UMW-H2); fehlt: Festsetzung nicht bekannt (ebenfalls UMW-H2)
+   */
   floodDesignated?: boolean;
   /** Wassertiefe am Baukörper bei HQ100 (bzw. HQextrem, wenn nur diese bekannt) in m */
   floodDepthM?: number;

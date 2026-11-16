@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { GenInput, GenResult } from '@/model';
+import type { GenInput, Room } from '@/model';
 import { RULE_METAS } from './catalog';
 import { CHECKS } from './checks';
 import {
-  HAZARD_RULES, hazardGroundInput, hazardMassFindings, isGroundStorey, noSleepingRequired, requiredGroundFloorM, withoutSleeping,
+  HAZARD_RULES, groundSleepingConcern, hazardMassFindings, isGroundStorey, planServesGround, requiredGroundFloorM, sleepingPlaces,
 } from './environment.hazards';
 import { makeRuleInput, run } from './ruleInput.testkit';
 
@@ -30,49 +30,77 @@ describe('Regelwerk Umweltfaktoren: Standortgefahren (UMW-H/R/S, Paket U3)', () 
     expect(isGroundStorey(ri.input)).toBe(false);
   });
 
-  it('UMW-H3: nur im EG-Plan am Hochwasser greift „keine Schlafräume“; bekannte Wassertiefe + Freibord hebt es auf', () => {
+  it('UMW-H3: Plan im EG (EG-Plan oder Regelgeschoss für alle Geschosse) am Hochwasser; bekannte Wassertiefe + Freibord hebt es im EG-Plan auf', () => {
     const base = makeRuleInput('SN', ground).input;
-    expect(noSleepingRequired(base)).toBe(false);
+    expect(groundSleepingConcern(base)).toBe(false);
     const eg = { ...base, environment: { hazards: { ...flood } } };
-    expect(noSleepingRequired(eg)).toBe(true);
+    expect(groundSleepingConcern(eg)).toBe(true);
     const hi = { ...eg, building: { ...eg.building, storeyFFL: 1300 }, environment: { hazards: { floodHQextrem: true, floodDepthM: 0.6 } } };
     expect(requiredGroundFloorM(hi.environment.hazards)).toBe(1.1);
-    expect(noSleepingRequired(hi)).toBe(false);
+    expect(groundSleepingConcern(hi)).toBe(false);
+    // Regelgeschoss ohne eigenes storeyFFL gilt im Host für alle Geschosse, auch das EG (Fußboden auf Gelände)
     const regel = { ...eg, building: { ...eg.building, storeyFFL: undefined } };
-    expect(noSleepingRequired(regel)).toBe(false);
-    expect(hazardGroundInput(regel)).toBeNull();
-    const h = hazardGroundInput(eg)!;
-    expect(h.input.mix).toEqual([{ unitType: '1Zi', share: 1 }]);
-    expect(h.input.options?.mixStrict).toBe(true);
-    // verankerte Teilung legt die Typen fest: keine Einschränkung (Bericht meldet)
-    expect(hazardGroundInput({ ...eg, anchoredDivision: { fields: [] } as unknown as GenInput['anchoredDivision'] })).toBeNull();
+    expect(planServesGround(regel)).toBe(true);
+    expect(groundSleepingConcern(regel)).toBe(true);
+    expect(groundSleepingConcern({ ...regel, environment: { hazards: { floodHQextrem: true, floodDepthM: 0.6 } } })).toBe(true);
+    // reiner Obergeschoss-Plan (eigenes storeyFFL)
+    const og = { ...eg, building: { ...eg.building, storeyFFL: 2 * eg.building.storeyHeight } };
+    expect(planServesGround(og)).toBe(false);
+    expect(groundSleepingConcern(og)).toBe(false);
   });
 
-  it('withoutSleeping: Varianten mit Schlafraum entfallen', () => {
-    const v = (types: string[]) => ({ floor: { units: [{ rooms: types.map((type) => ({ type })) }] } });
-    const r = { variants: [v(['WOHNEN', 'BAD']), v(['WOHNEN', 'SCHLAFEN']), v(['ZIMMER'])] } as unknown as GenResult;
-    expect(withoutSleeping(r).variants).toHaveLength(1);
+  it('Schlafplätze: Schlafräume, ohne Schlafraum der größte Wohnraum (1-Zimmer-Wohnung)', () => {
+    const room = (id: string, type: string, areaNet = 10) => ({ id, type, areaNet }) as unknown as Room;
+    expect(sleepingPlaces({ rooms: [room('w', 'WOHNEN', 25), room('s', 'SCHLAFEN'), room('z', 'ZIMMER'), room('b', 'BAD')] }).map((r) => r.id)).toEqual(['s', 'z']);
+    expect(sleepingPlaces({ rooms: [room('k', 'KOCHNISCHE', 6), room('w', 'WOHNEN', 24), room('b', 'BAD')] }).map((r) => r.id)).toEqual(['w']);
+    expect(sleepingPlaces({ rooms: [room('b', 'BAD')] })).toEqual([]);
   });
 
-  it('Bericht UMW-H3: Regelgeschoss = Hinweis für EG/UG; EG-Plan = Warnung je Schlafraum', () => {
+  it('Bericht UMW-H3: Regelgeschoss für alle Geschosse = Sammelwarnung, EG-Plan = Warnung je Schlafplatz, Obergeschoss = Hinweis', () => {
     const regel = run('UMW-H3', makeRuleInput('SN', (g) => { g.environment = { hazards: { ...flood } }; }));
     expect(regel).toHaveLength(1);
-    expect(regel[0]!.severity).toBe('info');
-    expect(regel[0]!.message_de).toMatch(/im EG keine Schlafräume.*orientierend/);
+    expect(regel[0]!.severity).toBe('warning');
+    expect(regel[0]!.message_de).toMatch(/gilt für alle Geschosse, auch für das EG \(kein eigener EG-Plan\).*Schlafplätze.*orientierend/);
+    expect(regel[0]!.elementIds.length).toBeGreaterThan(0);
     const eg = run('UMW-H3', makeRuleInput('SN', (g) => { ground(g); g.environment = { hazards: { ...flood } }; }));
     const fails = eg.filter((f) => f.status === 'fail');
-    expect(fails.length).toBeGreaterThan(0);
-    expect(fails.every((f) => f.severity === 'warning')).toBe(true);
+    expect(fails.length).toBe(regel[0]!.elementIds.length);
+    expect(fails.every((f) => f.severity === 'warning' && /im Erdgeschoss am Hochwasser/.test(f.message_de))).toBe(true);
+    expect(eg.some((f) => f.status === 'pass')).toBe(false);
+    const og = run('UMW-H3', makeRuleInput('SN', (g) => { g.building.storeyFFL = 2 * g.building.storeyHeight; g.environment = { hazards: { ...flood } }; }));
+    expect(og.map((f) => f.severity)).toEqual(['info']);
+    expect(og[0]!.message_de).toMatch(/Obergeschoss/);
     // ohne Gefahrendaten keine Befunde
     expect(run('UMW-H3', makeRuleInput('SN', ground))).toEqual([]);
+  });
+
+  it('Bericht UMW-H3: eine 1-Zimmer-Wohnung im EG gilt nicht als „ohne Schlafräume“', () => {
+    const ri = makeRuleInput('SN', (g) => { ground(g); g.environment = { hazards: { ...flood } }; });
+    // alle Schlafräume entfernen: übrig bleiben Wohnungen, in denen im Wohnraum geschlafen wird
+    for (const u of ri.floor.units) u.rooms = u.rooms.filter((r) => !['SCHLAFEN', 'ZIMMER', 'SCHALTZIMMER'].includes(r.type));
+    const out = run('UMW-H3', ri);
+    expect(out.length).toBeGreaterThan(0);
+    expect(out.every((f) => f.status === 'fail' && f.severity === 'warning')).toBe(true);
+    expect(out[0]!.message_de).toMatch(/Wohn-\/Schlafraum der 1-Zimmer-Wohnung/);
   });
 
   it('Bericht UMW-H1/H2/H4/R1/S1 nach Angaben, ohne Angaben leer', () => {
     const ri = (h: object) => makeRuleInput('SN', (g) => { g.environment = { hazards: h }; });
     expect(run('UMW-H1', ri({ floodHQ100: true, floodDesignated: true }))[0]!.message_de).toMatch(/§ 78 Abs\. 5 WHG/);
-    expect(run('UMW-H1', ri({ floodHQ100: true }))[0]!.message_de).toMatch(/Festsetzung .* prüfen/);
-    expect(run('UMW-H2', ri({ floodHQ100: true, floodHQextrem: true }))).toEqual([]);
+    expect(run('UMW-H1', ri({ floodHQ100: true, floodDesignated: true }))[0]!.severity).toBe('warning');
+    // Gefahrenfläche HQ100 ohne Festsetzung gehört zu UMW-H2 (Konzept 3.3): offen = Warnung, laut Landesdienst nicht festgesetzt = Hinweis
+    expect(run('UMW-H1', ri({ floodHQ100: true }))).toEqual([]);
+    expect(run('UMW-H1', ri({ floodHQ100: true, floodDesignated: false }))).toEqual([]);
+    const open = run('UMW-H2', ri({ floodHQ100: true }));
+    expect(open[0]!.severity).toBe('warning');
+    expect(open[0]!.message_de).toMatch(/Festsetzung .* prüfen/);
+    const notDes = run('UMW-H2', ri({ floodHQ100: true, floodHQextrem: true, floodDesignated: false }));
+    expect(notDes).toHaveLength(1);
+    expect(notDes[0]!.severity).toBe('info');
+    expect(notDes[0]!.message_de).toMatch(/laut Landesdienst kein festgesetztes/);
+    expect(run('UMW-H2', ri({ floodHQ100: true, floodHQextrem: true, floodDesignated: true }))).toEqual([]);
     expect(run('UMW-H2', ri({ floodHQextrem: true }))[0]!.message_de).toMatch(/§ 78b WHG/);
+    expect(run('UMW-H2', ri({ floodHQextrem: true }))[0]!.severity).toBe('info');
     expect(run('UMW-H4', ri({ heavyRainDepthM: 0.1 }))).toEqual([]);
     expect(run('UMW-H4', ri({ heavyRainDepthM: 0.6 }))[0]!.message_de).toMatch(/höheren Seite/);
     expect(run('UMW-R1', ri({ radon: { potential: 68.7, precautionArea: false } }))[0]!.message_de).toMatch(/Erhöhtes Radonpotenzial/);
@@ -92,6 +120,9 @@ describe('Regelwerk Umweltfaktoren: Standortgefahren (UMW-H/R/S, Paket U3)', () 
     expect(h1[0]!.ampel).toBe('rot');
     expect(h1[0]!.message_de).toMatch(/§ 78 Abs\. 5 WHG.*1,70 m über Gelände/);
     expect(hazardMassFindings(false, { floodHQextrem: true })[0]!.ampel).toBe('gelb');
+    // Gefahrenfläche HQ100 ohne Festsetzung: gelb (H2), nicht rot
+    expect(hazardMassFindings(false, { floodHQ100: true })[0]!).toMatchObject({ ampel: 'gelb', message_de: expect.stringMatching(/Festsetzung .* prüfen/) });
+    expect(hazardMassFindings(false, { floodHQ100: true, floodDesignated: false })[0]!).toMatchObject({ ampel: 'gelb', message_de: expect.stringMatching(/laut Landesdienst nicht festgesetzt/) });
     expect(hazardMassFindings(false, { heavyRainDepthM: 0.35 }).map((f) => f.ruleId)).toEqual(['MASS-STARKREGEN']);
     expect(hazardMassFindings(false, { radon: { precautionArea: true } })[0]!.ruleId).toBe('MASS-RADON');
     expect(hazardMassFindings(false, { seveso: { distanceM: 120 } })[0]!.ampel).toBe('rot');

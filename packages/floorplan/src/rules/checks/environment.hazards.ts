@@ -1,15 +1,15 @@
 /**
  * Regelwerk Umweltfaktoren, Standortgefahren (rules/environment.hazards.ts, Paket U3): Prüfungen im Regelbericht.
  * Ohne GenInput.environment.hazards (bzw. ohne die jeweilige Angabe) liefern alle Prüfungen nichts. Die Befunde gelten
- * dem Baukörper (Block); UMW-H3 prüft im Erdgeschoss-Plan die Schlafräume.
+ * dem Baukörper (Block); UMW-H3 meldet die Schlafplätze, die im EG lägen (kein Eingriff in den Grundriss).
  */
-import type { SiteHazardsInput } from '@/model';
+import type { Room, SiteHazardsInput } from '@/model';
 import {
   FLOOD_FREEBOARD_M, HEAVY_RAIN_ENTRANCE_M, HEAVY_RAIN_HINT_M, RADON_POTENTIAL_HINT, SEVESO_GUIDANCE_MAX_M, SEVESO_GUIDANCE_MIN_M,
-  floodAffected, isGroundStorey, noSleepingRequired, requiredGroundFloorM,
+  floodAffected, groundSleepingConcern, isGroundStorey, planServesGround, requiredGroundFloorM, sleepingPlaces,
 } from '../environment.hazards';
 import type { CheckFn, RuleOutcome } from './types';
-import { SLEEPING, sortedRooms, sortedUnits } from './util';
+import { SLEEPING, sortedUnits } from './util';
 
 const ORIENT = ' (orientierend, ersetzt kein Gutachten)';
 const m2 = (v: number) => v.toFixed(2).replace('.', ',');
@@ -22,55 +22,68 @@ function floorText(h: SiteHazardsInput): string {
     : `Fertigfußboden EG über Bemessungswasserstand + ${m2(FLOOD_FREEBOARD_M)} m Freibord`;
 }
 
-/** UMW-H1: Überschwemmungsgebiet (HQ100) am Baukörper */
+/** UMW-H1: festgesetztes bzw. vorläufig gesichertes Überschwemmungsgebiet (HQ100, laut Landesdienst) am Baukörper */
 export const umwH1: CheckFn = (ri) => {
   const h = hz(ri);
-  if (!h?.floodHQ100) return [];
+  if (!h?.floodHQ100 || !h.floodDesignated) return [];
   return [{
-    status: 'fail',
-    message_de: h.floodDesignated
-      ? `Baukörper im festgesetzten Überschwemmungsgebiet (HQ100): Bauen nur ausnahmsweise (§ 78 Abs. 5 WHG), hochwasserangepasste Ausführung nachweisen${ORIENT}.`
-      : `Baukörper in der Hochwassergefahrenfläche HQ100: Festsetzung als Überschwemmungsgebiet bei der Wasserbehörde prüfen (§ 76, § 78 WHG)${ORIENT}.`,
-    idSuffix: 'flood',
+    status: 'fail', idSuffix: 'flood',
+    message_de: `Baukörper im festgesetzten Überschwemmungsgebiet (HQ100): Bauen nur ausnahmsweise (§ 78 Abs. 5 WHG), hochwasserangepasste Ausführung nachweisen${ORIENT}.`,
   }];
 };
 
-/** UMW-H2: Risikogebiet HQextrem (ohne HQ100) */
+/**
+ * UMW-H2: Hochwassergefahrenfläche HQ100 ohne Festsetzung (Warnung, solange die Festsetzung nicht bekannt ist; Hinweis, wenn
+ * der Landesdienst keine meldet) bzw. Risikogebiet HQextrem (Hinweis)
+ */
 export const umwH2: CheckFn = (ri) => {
   const h = hz(ri);
+  if (h?.floodHQ100 && !h.floodDesignated) {
+    const known = h.floodDesignated === false;
+    return [{
+      status: 'fail', idSuffix: 'flood', ...(known ? { severityCap: 'info' as const } : {}),
+      message_de: known
+        ? `Baukörper in der Hochwassergefahrenfläche HQ100, laut Landesdienst kein festgesetztes Überschwemmungsgebiet: Festsetzung bei der Wasserbehörde bestätigen, hochwasserangepasst bauen (§ 78b WHG)${ORIENT}.`
+        : `Baukörper in der Hochwassergefahrenfläche HQ100: Festsetzung als Überschwemmungsgebiet bei der Wasserbehörde prüfen (sonst § 78 Abs. 5 WHG), hochwasserangepasst bauen (§ 78b WHG)${ORIENT}.`,
+    }];
+  }
   if (!h?.floodHQextrem || h.floodHQ100) return [];
-  return [{ status: 'fail', message_de: `Baukörper im Risikogebiet HQextrem bzw. überschwemmungsgefährdet: hochwasserangepasst bauen (§ 78b WHG)${ORIENT}.`, idSuffix: 'flood' }];
+  return [{ status: 'fail', severityCap: 'info', message_de: `Baukörper im Risikogebiet HQextrem bzw. überschwemmungsgefährdet: hochwasserangepasst bauen (§ 78b WHG)${ORIENT}.`, idSuffix: 'flood' }];
 };
 
 /**
- * UMW-H3: im Erdgeschoss-Plan keine Schlafräume (Warnung je Schlafraum, sonst bestanden); im Regelgeschoss ein Hinweis für
- * EG und UG (der Plan gilt dort nicht unverändert).
+ * UMW-H3: Schlafplätze im EG am Hochwasser (kein Eingriff in den Grundriss). Erdgeschoss-Plan: Warnung je Schlafplatz
+ * (Schlafraum bzw. Wohn-/Schlafraum einer 1-Zimmer-Wohnung). Regelgeschoss, das für alle Geschosse gilt (Host): eine
+ * Sammelwarnung, weil dieselben Räume im EG lägen. Reiner Obergeschoss-Plan (eigenes storeyFFL): Hinweis für EG und UG.
  */
 export const umwH3: CheckFn = (ri) => {
   const h = hz(ri);
   if (!floodAffected(h)) return [];
   const ug = 'keine Aufenthaltsräume im UG, keine Tiefgarage ohne Hochwasserschutz, Haustechnik/HAR nicht im UG';
-  if (!isGroundStorey(ri.input)) {
+  if (!planServesGround(ri.input)) {
     return [{
-      status: 'fail', severityCap: 'info', idSuffix: 'regel',
-      message_de: `Hochwasser am Baukörper: der Grundriss gilt für die Obergeschosse – im EG keine Schlafräume (${floorText(h!)}), ${ug}${ORIENT}.`,
+      status: 'fail', severityCap: 'info', idSuffix: 'og',
+      message_de: `Hochwasser am Baukörper: dieser Plan ist ein Obergeschoss – im EG keine Schlafräume (${floorText(h!)}), ${ug}${ORIENT}.`,
     }];
   }
-  if (!noSleepingRequired(ri.input)) {
+  if (!groundSleepingConcern(ri.input)) {
     return [{ status: 'pass', message_de: `Erdgeschoss über dem Hochwasser: ${floorText(h!)} eingehalten – Schlafräume zulässig; ${ug}.`, idSuffix: 'eg' }];
   }
-  const out: RuleOutcome[] = [];
-  for (const u of sortedUnits(ri)) {
-    for (const r of sortedRooms(u)) {
-      if (!SLEEPING.has(r.type)) continue;
-      out.push({
-        status: 'fail', elementIds: [r.id], idSuffix: r.id, measured: r.label_de, required: 'kein Schlafraum',
-        message_de: `${r.label_de} im Erdgeschoss am Hochwasser – Schlafräume in die Obergeschosse, im EG Wohnungen ohne Schlafraum oder andere Nutzung (${floorText(h!)})${ORIENT}.`,
-      });
-    }
+  const places = sortedUnits(ri).flatMap((u) => sleepingPlaces(u));
+  const label = (r: Room) => (SLEEPING.has(r.type) ? r.label_de : `${r.label_de} (Wohn-/Schlafraum der 1-Zimmer-Wohnung)`);
+  const todo = `im EG Schlafen vermeiden (Schlafräume in die Obergeschosse, z. B. Maisonette, oder andere Nutzung des EG wie Gewerbe/Gemeinschaft) oder Fußboden anheben (${floorText(h!)}); ${ug}`;
+  if (!places.length) return [{ status: 'pass', message_de: `Erdgeschoss am Hochwasser ohne Schlafplätze; ${ug}.`, idSuffix: 'eg' }];
+  if (!isGroundStorey(ri.input)) {
+    const n = places.length;
+    return [{
+      status: 'fail', idSuffix: 'regel', elementIds: places.map((r) => r.id), measured: n, required: 0,
+      message_de: `Hochwasser am Baukörper: dieser Grundriss gilt für alle Geschosse, auch für das EG (kein eigener EG-Plan) – im EG lägen ${n} Schlafplätze (Schlafräume bzw. Wohn-/Schlafräume). Nutzung des EG prüfen: ${todo}${ORIENT}.`,
+    }];
   }
-  if (!out.length) out.push({ status: 'pass', message_de: `Erdgeschoss am Hochwasser ohne Schlafräume; ${ug}.`, idSuffix: 'eg' });
-  return out;
+  return places.map((r): RuleOutcome => ({
+    status: 'fail', elementIds: [r.id], idSuffix: r.id, measured: label(r), required: 'kein Schlafplatz im EG',
+    message_de: `${label(r)} im Erdgeschoss am Hochwasser – ${todo}${ORIENT}.`,
+  }));
 };
 
 /** UMW-H4: Starkregen (Wassertiefe am Baukörper) */

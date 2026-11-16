@@ -20,6 +20,6 @@ export {
   type EnvironmentRule, type EnvironmentRuleId,
 } from './environment';
 export {
-  HAZARD_RULES, FLOOD_FREEBOARD_M, HEAVY_RAIN_HINT_M, RADON_POTENTIAL_HINT, floodAffected, hazardGroundInput, hazardMassFindings, isGroundStorey,
-  noSleepingRequired, requiredGroundFloorM, withoutSleeping, type HazardMassFinding, type HazardRule, type HazardRuleId,
+  HAZARD_RULES, FLOOD_FREEBOARD_M, HEAVY_RAIN_HINT_M, RADON_POTENTIAL_HINT, floodAffected, groundSleepingConcern, hazardMassFindings, isGroundStorey,
+  planServesGround, requiredGroundFloorM, sleepingPlaces, type HazardMassFinding, type HazardRule, type HazardRuleId,
 } from './environment.hazards';

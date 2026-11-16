@@ -2,7 +2,7 @@
 
 Live aufgezeichnet am 16.11.2026 mit `hazardsForSite` (Leipziger 1, Dresden-Neustadt; Bayern: Regensburg/Donau bzw. München;
 Radonvorsorgegebiet: Schlettau). Nur für Tests; Inhalte © der jeweiligen Stellen:
-BfG/WasserBLIcK und Länder; LfULG Sachsen (dl-de/by-2-0); LfU Bayern (CC BY 4.0); BKG (dl-de/by-2-0); BfS (dl-de/by-2-0).
+BfG/WasserBLIcK und Länder (dl-de/by-2-0); LfULG Sachsen (dl-de/by-2-0); LfU Bayern (CC BY 4.0); BKG (dl-de/by-2-0); BfS (dl-de/by-2-0).
 
 | Datei | Dienst | Inhalt |
 |---|---|---|

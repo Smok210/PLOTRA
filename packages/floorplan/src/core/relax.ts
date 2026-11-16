@@ -1,5 +1,4 @@
 import type { GenInput, GenResult } from '@/model';
-import { hazardGroundInput, withoutSleeping } from '../rules/environment.hazards';
 import { resolveProjectOptions } from './options';
 import { rejection } from './trace';
 
@@ -46,32 +45,8 @@ export function markRelaxed(r: GenResult, note_de: string): GenResult {
   };
 }
 
-/**
- * Regelwerk Umweltfaktoren UMW-H3 (Hochwasser, rules/environment.hazards.ts): ein Erdgeschoss-Plan am Hochwasser wird zuerst
- * ohne Schlafräume versucht (vor der Lockerungsleiter, ohne sie – die Leiter höbe „Mix strikt“ auf). Ohne Ergebnis gilt die
- * normale Erzeugung (kein Geschoss ohne Grundriss); der Bericht meldet dann die Schlafräume im EG.
- */
-function markHazard(r: GenResult, note_de: string, ruleId: 'UMW-H3' | 'UMW-H3-RUECKFALL'): GenResult {
-  return {
-    ...r,
-    rejections: [...r.rejections, rejection('select', 'hazard', ruleId, note_de)],
-    profile: { ...r.profile, warnings_de: [...r.profile.warnings_de, note_de] },
-  };
-}
-const HAZARD_FALLBACK_DE = 'UMW-H3 Hochwasser: Erdgeschoss ohne Schlafräume nicht lösbar – Grundriss ohne diese Einschränkung (Schlafräume im EG siehe Bericht)';
-
 /** Runs `once` and, while it yields no variant (precheck passed), the relaxation steps of `input`. */
 export function withRelaxation(input: GenInput, once: (i: GenInput) => GenResult): GenResult {
-  const h = hazardGroundInput(input);
-  if (h) {
-    const rh = withoutSleeping(once(h.input));
-    if (rh.variants.length) return markHazard(rh, h.note_de, 'UMW-H3');
-  }
-  const r = relaxed(input, once);
-  return h && r.variants.length ? markHazard(r, HAZARD_FALLBACK_DE, 'UMW-H3-RUECKFALL') : r;
-}
-
-function relaxed(input: GenInput, once: (i: GenInput) => GenResult): GenResult {
   const r0 = once(input);
   if (r0.variants.length || !r0.precheck.ok) return r0;
   for (const s of relaxationSteps(input)) {
@@ -83,16 +58,6 @@ function relaxed(input: GenInput, once: (i: GenInput) => GenResult): GenResult {
 
 /** Async variant for the worker pool. */
 export async function withRelaxationAsync(input: GenInput, once: (i: GenInput) => Promise<GenResult>): Promise<GenResult> {
-  const h = hazardGroundInput(input);
-  if (h) {
-    const rh = withoutSleeping(await once(h.input));
-    if (rh.variants.length) return markHazard(rh, h.note_de, 'UMW-H3');
-  }
-  const r = await relaxedAsync(input, once);
-  return h && r.variants.length ? markHazard(r, HAZARD_FALLBACK_DE, 'UMW-H3-RUECKFALL') : r;
-}
-
-async function relaxedAsync(input: GenInput, once: (i: GenInput) => Promise<GenResult>): Promise<GenResult> {
   const r0 = await once(input);
   if (r0.variants.length || !r0.precheck.ok) return r0;
   for (const s of relaxationSteps(input)) {

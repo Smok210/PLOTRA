@@ -547,7 +547,8 @@ export function sideSunOf(v: unknown): { sideSun?: NonNullable<BlockGeometry['si
 /**
  * BlockGeometry.hazards aus den Gebäudedaten (Schnittstelle Standortgefahren), leer ohne gültige Angabe. Mit `blockIndex`
  * gelten die Hochwasser- und Starkregenwerte des Blocks aus `hazards.blocks` (Werte am jeweiligen Baukörper, Paket U3) vor
- * denen des Gebäudes; Radon und Störfall gelten für das ganze Gebäude.
+ * denen des Gebäudes; Radon und Störfall gelten für das ganze Gebäude. Eine eigene Angabe am Gebäude (manuelle Korrektur)
+ * schreibt der Server (apps/api applyEnvironment) in jeden Eintrag von `hazards.blocks`, sie hat so auch hier Vorrang.
  */
 export function hazardsOf(v: unknown, blockIndex?: number): { hazards?: SiteHazardsInput } {
   if (!v || typeof v !== 'object') return {};
@@ -563,7 +564,7 @@ export function hazardsOf(v: unknown, blockIndex?: number): { hazards?: SiteHaza
   const out: SiteHazardsInput = {};
   if (typeof o['floodHQ100'] === 'boolean') out.floodHQ100 = o['floodHQ100'];
   if (typeof o['floodHQextrem'] === 'boolean') out.floodHQextrem = o['floodHQextrem'];
-  if (o['floodDesignated'] === true) out.floodDesignated = true;
+  if (typeof o['floodDesignated'] === 'boolean') out.floodDesignated = o['floodDesignated'];
   const fd = num(o['floodDepthM'], 0, 20);
   if (fd !== undefined) out.floodDepthM = fd;
   const hr = num(o['heavyRainDepthM'], 0, 20);
