@@ -3,14 +3,17 @@
  * nur Fassaden mit Werten der Sonnenrechnung (FacadeEdge.sunMeasured); ohne solche Werte liefern sie nichts (Rückfall UMW-B3).
  * Fassaden ohne Fenster (Tag noWindows) und Galerieseiten zählen nicht. Werte orientierend, ersetzen kein Gutachten.
  */
-import type { DetailedUnit, FacadeEdge, Room, RuleInput } from '@/model';
+import type { DetailedUnit, FacadeEdge, Room, RuleInput, UnitNodeType } from '@/model';
 import {
-  LARGE_LIVING_M2, SOUTH_WEST_SECTOR_DEG, SUN_JAN_MIN_H, SUN_MIN_H, SUN_TARGET_H, VSC_GOOD_PCT, VSC_LOW_PCT, WEST_SECTOR_DEG,
+  FAMILY_MIN_ROOMS, LARGE_LIVING_M2, SOUTH_WEST_SECTOR_DEG, SUN_DIN_REC_H, SUN_JAN_MIN_H, SUN_MIN_H, SUN_TARGET_H, VSC_GOOD_PCT, VSC_LOW_PCT,
+  WEST_SECTOR_DEG,
 } from '../environment.sun';
 import type { CheckFn, RuleOutcome } from './types';
-import { SLEEPING, isHabitable, sortedRooms, sortedUnits, windowsOfRoom } from './util';
+import { SLEEPING, isHabitable, roomCount, roomHasType, sortedRooms, sortedUnits, windowsOfRoom } from './util';
 
 const ORIENT = ' (orientierend, ersetzt kein Gutachten)';
+/** Wohnräume für den Familienteil von UMW-B6 */
+const LIVING: ReadonlySet<UnitNodeType> = new Set<UnitNodeType>(['WOHNEN', 'WOHNKUECHE']);
 const fmtH = (h: number) => `${h.toLocaleString('de-DE', { maximumFractionDigits: 1 })} h`;
 const fmtPct = (v: number) => `${v.toLocaleString('de-DE', { maximumFractionDigits: 1 })} %`;
 
@@ -61,11 +64,12 @@ export const umwB5: CheckFn = (ri) =>
     idSuffix: `e${f.sourceEdgeIndex}`,
   }));
 
-/** Bester besonnter Aufenthaltsraum einer Wohnung (nur Räume mit Fenster) */
-function bestRoom(u: DetailedUnit, v: SunView): { room: Room; h: number; jan: number | null } | null {
+/** Bester besonnter Aufenthaltsraum einer Wohnung (nur Räume mit Fenster); `living` = nur Wohnräume (Wohnen/Wohnküche) */
+function bestRoom(u: DetailedUnit, v: SunView, living = false): { room: Room; h: number; jan: number | null } | null {
   let best: { room: Room; h: number; jan: number | null } | null = null;
   for (const r of sortedRooms(u)) {
     if (!isHabitable(u, r) || !windowsOfRoom(u, r.id).some((w) => !w.onGallery)) continue;
+    if (living && !roomHasType(u, r, LIVING)) continue;
     for (const f of roomFacades(r, v)) {
       if (!best || f.sunHours > best.h) best = { room: r, h: f.sunHours, jan: f.sunHours17Jan ?? null };
     }
@@ -73,7 +77,10 @@ function bestRoom(u: DetailedUnit, v: SunView): { room: Room; h: number; jan: nu
   return best;
 }
 
-/** UMW-B6: mindestens ein Aufenthaltsraum je Wohnung mit ≥ 1,5 h am 21.3. */
+/**
+ * UMW-B6: mindestens ein Aufenthaltsraum je Wohnung mit ≥ 1,5 h am 21.3.; Familienwohnungen (ab 3 Zimmern) zusätzlich ein
+ * Wohnraum (Wohnen/Wohnküche) mit ≥ 1,5 h. Stunden = Besonnungsdauer nach DIN 5034-1, 3.6 (Sonne ≥ 6°).
+ */
 export const umwB6: CheckFn = (ri) => {
   const v = sunView(ri);
   if (!v) return [];
@@ -82,15 +89,16 @@ export const umwB6: CheckFn = (ri) => {
     const b = bestRoom(u, v);
     if (!b) continue;
     const name = u.unitType.replace('Zi', ' Zi');
+    const unitFacades = new Set(u.rooms.flatMap((r) => roomFacades(r, v)));
+    const sunny = [...unitFacades].filter((f) => f.sunHours >= SUN_MIN_H);
+    if (roomCount(u.unitType) >= FAMILY_MIN_ROOMS) out.push(...familyOutcome(u, v, name, sunny));
     if (b.h >= SUN_MIN_H) {
       const jan = b.jan !== null && b.jan < SUN_JAN_MIN_H ? `; am 17.1. nur ${fmtH(b.jan)} (DIN 5034-1: 1 h)` : '';
-      const lvl = b.h >= SUN_TARGET_H ? 'Ziel 3 h erreicht' : 'Stufe „gering“ (Ziel 3 h)';
+      const lvl = b.h >= SUN_DIN_REC_H ? 'Ziel 3 h (DIN EN 17037) und Empfehlung 4 h (DIN 5034-1) erreicht' : b.h >= SUN_TARGET_H ? 'Ziel 3 h erreicht, unter der Empfehlung 4 h der DIN 5034-1' : 'Stufe „gering“ (Ziel 3 h, DIN 5034-1 empfiehlt 4 h)';
       out.push({ status: 'pass', message_de: `${name}: ${b.room.label_de} mit ${fmtH(b.h)} Sonne am 21.3., ${lvl}${jan}${ORIENT}.`, elementIds: [u.id, b.room.id], measured: b.h, required: SUN_MIN_H, unit: 'h', idSuffix: u.id });
       continue;
     }
     // Hat die Wohnung eine besonntere Fassade, an der kein Aufenthaltsraum liegt? Dann ist die Raumlage die Ursache
-    const unitFacades = new Set(u.rooms.flatMap((r) => roomFacades(r, v)));
-    const sunny = [...unitFacades].filter((f) => f.sunHours >= SUN_MIN_H);
     if (sunny.length) {
       out.push({
         status: 'fail',
@@ -108,6 +116,26 @@ export const umwB6: CheckFn = (ri) => {
   return out;
 };
 
+/** UMW-B6, Familienteil: Wohnraum einer Wohnung ab 3 Zimmern mit ≥ 1,5 h (eigenes Ergebnis, idSuffix `<unit>-wohnen`). */
+function familyOutcome(u: DetailedUnit, v: SunView, name: string, sunny: readonly FacadeEdge[]): RuleOutcome[] {
+  const b = bestRoom(u, v, true);
+  if (!b) return [];
+  const base = { measured: b.h, required: SUN_MIN_H, unit: 'h' as const, idSuffix: `${u.id}-wohnen` };
+  if (b.h >= SUN_MIN_H) {
+    return [{ ...base, status: 'pass', message_de: `${name} (Familienwohnung): ${b.room.label_de} mit ${fmtH(b.h)} Sonne am 21.3.${ORIENT}.`, elementIds: [u.id, b.room.id] }];
+  }
+  if (sunny.length) {
+    return [{
+      ...base, status: 'fail', elementIds: [u.id, b.room.id],
+      message_de: `${name} (Familienwohnung): ${b.room.label_de} nur ${fmtH(b.h)} Sonne am 21.3., obwohl die Wohnung eine Fassade mit ${fmtH(Math.max(...sunny.map((f) => f.sunHours)))} hat – Wohnraum dorthin legen${ORIENT}.`,
+    }];
+  }
+  return [{
+    ...base, status: 'fail', severityCap: 'info', elementIds: [u.id],
+    message_de: `${name} (Familienwohnung): keine Fassade der Wohnung erreicht 1,5 h Sonne am 21.3. – auch der Wohnraum bleibt ohne Sonne; Befund der Lage${ORIENT}.`,
+  }];
+}
+
 /** UMW-B7: VSC je Fassade. */
 export const umwB7: CheckFn = (ri) => {
   const out: RuleOutcome[] = [];
@@ -115,7 +143,7 @@ export const umwB7: CheckFn = (ri) => {
     if (typeof f.vscPct !== 'number') continue;
     const base = { elementIds: [f.id], measured: f.vscPct, unit: '' as const, idSuffix: `e${f.sourceEdgeIndex}` };
     if (f.vscPct < VSC_LOW_PCT) {
-      out.push({ ...base, status: 'fail', required: VSC_LOW_PCT, message_de: `Fassade ${f.sourceEdgeIndex + 1}: VSC ${fmtPct(f.vscPct)} – stark verbaut; Raumtiefen ≤ 5 m, breitere Fensterachsen, im EG keine Schlafräume${ORIENT}.` });
+      out.push({ ...base, status: 'fail', required: VSC_LOW_PCT, message_de: `Fassade ${f.sourceEdgeIndex + 1}: VSC ${fmtPct(f.vscPct)} – stark verbaut; Aufenthaltsräume hier höchstens 5 m tief (im Grundriss als Kosten berücksichtigt), breitere Fensterachsen, im EG keine Schlafräume (Regelgeschoss: nicht im Grundriss geprüft)${ORIENT}.` });
     } else if (f.vscPct < VSC_GOOD_PCT) {
       out.push({ ...base, status: 'fail', required: VSC_GOOD_PCT, severityCap: 'info', message_de: `Fassade ${f.sourceEdgeIndex + 1}: VSC ${fmtPct(f.vscPct)} – eingeschränktes Himmelslicht; größere Fenster bzw. Raumtiefe ≤ 5 m empfohlen${ORIENT}.` });
     } else {

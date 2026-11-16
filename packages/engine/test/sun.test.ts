@@ -55,6 +55,36 @@ describe('Fassadenbesonnung (UMW-B5)', () => {
     }
   });
 
+  it('DIN 5034-1 (Sonne ≥ 6°): freistehend Süd 21.3. ≈ 10,7 h, 17.1. ≈ 6,7 h, Nord 0 h; nie mehr als die 0,5°-Zählung', () => {
+    const [s, n, e] = facadeSun([south, north, east], [own], { lat: LAT, lon: LON });
+    for (const fl of s!) {
+      expect(fl.hours21MarDin).toBeGreaterThan(10.2);
+      expect(fl.hours21MarDin).toBeLessThan(11.2);
+      expect(fl.hours17JanDin).toBeGreaterThan(6.2);
+      expect(fl.hours17JanDin).toBeLessThan(7.2);
+      expect(fl.hours21Mar - fl.hours21MarDin).toBeGreaterThan(0.8);
+    }
+    for (const fl of n!) expect(fl.hours21MarDin).toBe(0);
+    for (const fl of e!) {
+      expect(fl.hours21MarDin).toBeLessThanOrEqual(fl.hours21Mar);
+      expect(fl.hours21MarDin).toBeGreaterThan(4.5);
+    }
+  });
+
+  it('Überbauung: Strahlen unter der Unterkante eines Prismas (base) gehen hindurch', () => {
+    // Brückenbau 10 m vor der Südfassade, Unterkante 9 m, Oberkante 15 m: die tiefe Wintersonne (17.1.) erreicht das EG
+    // unter der Brücke hindurch, ein Vollkörper gleicher Höhe nimmt sie ganz
+    const bridge: SunPrism = { polygon: rect(-20, -16, 50, -10), height: 15, base: 9 };
+    const solid: SunPrism = { polygon: rect(-20, -16, 50, -10), height: 15 };
+    const low: FacadeProbe = { ...south, heights: [1.5] };
+    const [withBridge] = facadeSun([low], [own, bridge], { lat: LAT, lon: LON });
+    const [withSolid] = facadeSun([low], [own, solid], { lat: LAT, lon: LON });
+    expect(withSolid![0]!.hours17Jan).toBe(0);
+    expect(withBridge![0]!.hours17Jan).toBeGreaterThan(6);
+    expect(withBridge![0]!.hours21Mar).toBeGreaterThanOrEqual(withSolid![0]!.hours21Mar);
+    expect(withBridge![0]!.vscPct).toBeGreaterThan(withSolid![0]!.vscPct);
+  });
+
   it('verschattet: hoher Nachbar 15 m südlich (22 m hoch) nimmt den unteren Geschossen deutlich Sonne und Himmel', () => {
     const neighbour: SunPrism = { polygon: rect(-20, -27, 50, -15), height: 22 };
     const [s] = facadeSun([south], [own, neighbour], { lat: LAT, lon: LON });

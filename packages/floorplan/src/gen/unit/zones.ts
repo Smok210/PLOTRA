@@ -25,6 +25,9 @@
  * enumeration; L-shaped rooms other than the Diele.
  */
 import { NOISE_QUIET_TERM, loudestOf, sleepNoiseCost } from './noise';
+import {
+  FAMILY_MIN_ROOMS, SUN_CONTACT_MIN, SUN_FAMILY_COST, SUN_MIN_COST, SUN_MIN_H, VSC_DEPTH_COST, VSC_DEPTH_MAX_MM, VSC_LOW_PCT, WEST_SLEEP_COST, inWestSector,
+} from '@/rules';
 import type {
   BoxSide, CertifiedInstance, CostTerms, D4, DoorIntent, GTreeNode, GenBudget, GuillotineTree, CutVar, KitchenMode, LibraryCertification,
   NoiseClass, ProfileView, ProjectOptions, Rect, Rejection, RoomRect, RoomType, SlotContext, Transform2, UnitDerivation,
@@ -228,7 +231,9 @@ function sharedWithDepth(a: readonly Rect[], b: readonly Rect[], depth: number):
 }
 
 
-interface Line { side: BoxSide; c: number; lo: number; hi: number; gallery: boolean; noisy: boolean; /** Lärmklasse (UMW-L1), null ohne Lärmangabe */ noise: NoiseClass | null; /** north sector (rules.json orientation.northSector, outward azimuth 315°–45°) */ north: boolean; /** facade tag noWindows (Brandwand): no open side of a loggia (RFC 017) */ noWin: boolean }
+interface Line { side: BoxSide; c: number; lo: number; hi: number; gallery: boolean; noisy: boolean; /** Lärmklasse (UMW-L1), null ohne Lärmangabe */ noise: NoiseClass | null; /** north sector (rules.json orientation.northSector, outward azimuth 315°–45°) */ north: boolean; /** facade tag noWindows (Brandwand): no open side of a loggia (RFC 017) */ noWin: boolean; /** Werte der Sonnenrechnung (UMW-B5–B8), nur wenn gemessen */ sun?: SunLine }
+/** Sonnenstunden 21.3. (DIN 5034-1), VSC in % und Außennormale (Grad ab Nord) einer gemessenen Fassade */
+interface SunLine { h: number; vsc: number | null; az: number | null }
 
 interface WF {
   d4: D4;
@@ -287,6 +292,7 @@ function workFrames(ctx: SlotContext): WF[] {
       noise: l.noise,
       north: northOf.get(l.id) ?? false,
       noWin: l.tags.includes('noWindows'),
+      ...(l.sunMeasured ? { sun: { h: l.sunHours, vsc: l.vscPct ?? null, az: l.azimuth ?? null } } : {}),
     }));
     if (!f.entry || f.entry.side === null) continue;
     const e = mapLine(t, { side: f.entry.side, c: f.entry.c, lo: f.entry.lo, hi: f.entry.hi });
@@ -813,12 +819,13 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
     if (lgPieces.length !== 1) return { ruleId: 'B-10', message_de: 'Loggia zerfällt in Teile' };
     const lg = lgPieces[0] as Rect;
     const fp = params.freisitz;
-    const open: { side: BoxSide; len: number; noisy: boolean; noise: NoiseClass | null; north: boolean }[] = [];
+    const open: { side: BoxSide; len: number; noisy: boolean; noise: NoiseClass | null; north: boolean; sun?: SunLine }[] = [];
     for (const s of ['S', 'N', 'W', 'E'] as BoxSide[]) {
       let len = 0;
       let noisy = false;
       const noises: (NoiseClass | null)[] = [];
       let north = true;
+      let sun: SunLine | undefined;
       for (const l of wf.fac) {
         if (l.side !== s || l.gallery || l.noWin) continue;
         const v = onLine(lg, l);
@@ -827,8 +834,9 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
         if (l.noisy) noisy = true;
         noises.push(l.noise);
         if (!l.north) north = false;
+        if (l.sun && (!sun || l.sun.h > sun.h)) sun = l.sun;
       }
-      if (len > 0) open.push({ side: s, len, noisy, noise: loudestOf(noises), north });
+      if (len > 0) open.push({ side: s, len, noisy, noise: loudestOf(noises), north, ...(sun ? { sun } : {}) });
     }
     const longest = [...open].sort((p, q) => q.len - p.len)[0];
     if (!longest || longest.len < fp.minDepth) return { ruleId: 'B-10', message_de: 'Loggia ohne offene Seite zur Fassade' };
@@ -850,7 +858,7 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
     if (open.some((o) => o.noisy)) v += 0.15;
     add('freisitz', v);
     loggiaDepth = lg.y1 - lg.y0;
-    const base = { gallery: false, noisy: longest.noisy, noise: longest.noise, north: longest.north, noWin: false };
+    const base = { gallery: false, noisy: longest.noisy, noise: longest.noise, north: longest.north, noWin: false, ...(longest.sun ? { sun: longest.sun } : {}) };
     if (!isOpen('N')) extra.push({ ...base, side: 'S', c: lg.y1, lo: lg.x0, hi: lg.x1 });
     if (!isOpen('S')) extra.push({ ...base, side: 'N', c: lg.y0, lo: lg.x0, hi: lg.x1 });
     if (!isOpen('W')) extra.push({ ...base, side: 'E', c: lg.x0, lo: lg.y0, hi: lg.y1 });
@@ -1150,6 +1158,39 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
       if (taker) {
         if (wetHard) return { ruleId: 'C-S9', message_de: `Wohnen nur nach Norden, ${taker.tag} zur Sonnenseite` };
         add('orientSwap', 2);
+      }
+    }
+  }
+  // UMW-B6–B8 (Dok. 49, rules/environment.sun.ts; wie engine/derive.ts): nur mit Werten der Sonnenrechnung
+  {
+    const meas = [...wf.fac, ...extra].filter((l) => l.sun && !l.gallery && !l.noWin);
+    if (meas.length) {
+      const touches = (tag: string, ls: readonly Line[]) => (pieces.get(tag) ?? []).some((q) => ls.some((l) => onLine(q, l) >= SUN_CONTACT_MIN));
+      // B6: ein Aufenthaltsraum an einer Fassade mit ≥ 1,5 h, in Familienwohnungen (ab 3 Zimmern) der Wohnraum
+      const sunny = meas.filter((l) => (l.sun as SunLine).h >= SUN_MIN_H);
+      const hab = it.rooms.filter((r) => r.habitable);
+      if (sunny.length && hab.length && !hab.some((r) => touches(r.tag, sunny))) add('sunMin', SUN_MIN_COST);
+      const living = it.rooms.filter((r) => r.living);
+      if (zimmer >= FAMILY_MIN_ROOMS && sunny.length && living.length && !living.some((r) => touches(r.tag, sunny))) add('sunFamily', SUN_FAMILY_COST);
+      // B7: an Fassaden mit VSC < 15 % höchstens 5 m tiefe Aufenthaltsräume (Achsmaß senkrecht zur Fassade)
+      const dark = meas.filter((l) => { const v = (l.sun as SunLine).vsc; return v !== null && v < VSC_LOW_PCT; });
+      if (dark.length) {
+        for (const r of hab) {
+          let over = 0;
+          for (const q of pieces.get(r.tag) ?? []) {
+            for (const l of dark) {
+              if (onLine(q, l) < SUN_CONTACT_MIN) continue;
+              over = Math.max(over, Math.ceil(((l.side === 'S' || l.side === 'N' ? q.y1 - q.y0 : q.x1 - q.x0) - VSC_DEPTH_MAX_MM) / 1000));
+            }
+          }
+          if (over > 0) add('vscDepth', VSC_DEPTH_COST * over);
+        }
+      }
+      // B8: Schlafraum mit Fenstern ausschließlich nach Westen
+      for (const r of it.rooms) {
+        if (!r.night) continue;
+        const ls = meas.filter((l) => touches(r.tag, [l]));
+        if (ls.length && ls.every((l) => inWestSector((l.sun as SunLine).az))) add('westSleep', WEST_SLEEP_COST);
       }
     }
   }

@@ -19,6 +19,8 @@
   import type { BuildingObject } from '../../lib/types';
   import PlanThumb from '../PlanThumb.svelte';
   import { sectionFocus } from '../../lib/workspace/sectionFocus.svelte';
+  import { getWorkspace } from '../../lib/workspace/context';
+  import { scenarioPrismsBody } from '../../lib/scene/scenarioPrisms';
   import { commonFrame, fpVariantShape, mainAxisAngle, orient, shapeBounds, type ThumbShape } from '../../lib/workspace/planThumbs';
 
   interface Props {
@@ -28,6 +30,7 @@
     order: string[];
   }
   let { building, projectId, readOnly, order }: Props = $props();
+  const ws = getWorkspace();
 
   const pro = $derived($planType === 'PRO' || $planType === 'TRIAL');
   const entry = $derived(detailedPlans.entries[building.id]);
@@ -84,7 +87,7 @@
 
   function start(effort: 'fast' | 'normal') {
     if (!pro) return openUpgrade('feature_gate');
-    void detailedPlans.start(projectId, building, effort);
+    void detailedPlans.start(projectId, building, effort, ws ? scenarioPrismsBody(ws.objects, building.id) : []);
   }
 </script>
 

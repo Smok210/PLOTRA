@@ -30,7 +30,12 @@ const DEFAULT_DEPS: EnvDeps = {
 const CACHE_MAX = 200;
 const cache = new Map<string, SiteEnvironment>();
 
-/** Umgebungsgebäude des Projekts in Projekt-Koordinaten (ausgeblendete ohne) */
+/**
+ * Umgebungsgebäude des Projekts in Projekt-Koordinaten (ausgeblendete ohne). Die gespeicherten Umgebungsgebäude kennen nur
+ * Grundriss und Höhe je Teil (keine Unterkante/min_height; Geländehöhe `elevation` ist bisher immer 0, Gelände eben, siehe
+ * contextBuilder.ts) – jedes Teil ist daher ein Vollkörper ab Gelände wie in der App. Die Sonnenrechnung kann Überbauungen
+ * (SunPrism.base), sobald die Daten eine Unterkante liefern.
+ */
 export function contextPrisms(project: Pick<ProjectRow, 'context_buildings'>, ref: LonLat): EnvQuery['context'] {
   const out: EnvQuery['context'] = [];
   for (const b of fromJson<ContextBuilding[]>(project.context_buildings, [])) {
@@ -48,12 +53,24 @@ export function contextPrisms(project: Pick<ProjectRow, 'context_buildings'>, re
   return out;
 }
 
-/** Abfrage aller Anbieter für ein Gebäude (Engine-Building, Projekt-Koordinaten über building.transformation). */
-export function envQueryOf(project: Pick<ProjectRow, 'context_buildings'>, ref: LonLat, building: Record<string, unknown>): EnvQuery {
+/** Prisma eines anderen Gebäudes des Szenarios (Projekt-Koordinaten, Traufhöhe), von der App mitgesendet */
+export interface ScenarioPrism {
+  polygon: Point2[];
+  height: number;
+}
+
+/**
+ * Abfrage aller Anbieter für ein Gebäude (Engine-Building, Projekt-Koordinaten über building.transformation). `others` =
+ * Baukörper der übrigen Gebäude des Szenarios (verschatten wie die eigenen Flügel; die App rechnet ebenso mit allen).
+ */
+export function envQueryOf(project: Pick<ProjectRow, 'context_buildings'>, ref: LonLat, building: Record<string, unknown>, others: readonly ScenarioPrism[] = []): EnvQuery {
   const facades = buildingFacades(building);
   const footprints = buildingFootprints(building);
-  // eigene Baukörper mit Gehrung und Traufhöhe je Block (Besonnung, UMW-B5)
-  const own = buildingPrisms(building).map(({ polygon, height }) => ({ polygon, height }));
+  // eigene Baukörper mit Gehrung und Traufhöhe je Block (Besonnung, UMW-B5), dazu die übrigen Gebäude des Szenarios
+  const own = [
+    ...buildingPrisms(building).map(({ polygon, height }) => ({ polygon, height })),
+    ...others.filter((o) => o.polygon.length >= 3 && o.height > 0).map((o) => ({ polygon: o.polygon.map((p) => ({ x: p.x, y: p.y })), height: o.height })),
+  ];
   return { ref, facades, footprints, context: contextPrisms(project, ref), own };
 }
 
@@ -62,7 +79,16 @@ function cacheKey(q: EnvQuery): string {
   const r = (p: Point2) => [Math.round(p.x * 10), Math.round(p.y * 10)];
   return crypto
     .createHash('sha256')
-    .update(JSON.stringify({ rev, ref: q.ref.map((v) => v.toFixed(6)), f: q.facades.map((f) => [f.blockIndex, f.side, f.seg, r(f.a), r(f.b), f.zTop]), c: q.context.map((c) => [c.polygon.map(r), Math.round(c.height * 10)]) }))
+    .update(
+      JSON.stringify({
+        rev,
+        ref: q.ref.map((v) => v.toFixed(6)),
+        // Geschosszahl, EG-Höhe und Wohngeschoss-Grenze bestimmen die Probehöhen und den Wert der Seite (ungünstigstes Wohngeschoss)
+        f: q.facades.map((f) => [f.blockIndex, f.side, f.seg, r(f.a), r(f.b), f.zTop, f.numberOfFloors, Math.round(f.zFirst * 100), Math.round(f.floorHeight * 100)]),
+        c: q.context.map((c) => [c.polygon.map(r), Math.round(c.height * 10)]),
+        o: q.own.map((c) => [c.polygon.map(r), Math.round(c.height * 10)]),
+      }),
+    )
     .digest('hex');
 }
 
@@ -113,9 +139,9 @@ export async function computeEnvironment(q: EnvQuery, deps: EnvDeps = DEFAULT_DE
 }
 
 /** Umweltdaten für ein Gebäude eines Projekts; null, wenn abgeschaltet (cfg.environmentData) oder ohne Blöcke. */
-export async function getSiteEnvironment(ctx: Ctx, project: ProjectRow, building: Record<string, unknown>, deps?: EnvDeps): Promise<SiteEnvironment | null> {
+export async function getSiteEnvironment(ctx: Ctx, project: ProjectRow, building: Record<string, unknown>, deps?: EnvDeps, others: readonly ScenarioPrism[] = []): Promise<SiteEnvironment | null> {
   if (!ctx.cfg.environmentData) return null;
-  const q = envQueryOf(project, projectReferencePoint(ctx, project), building);
+  const q = envQueryOf(project, projectReferencePoint(ctx, project), building, others);
   if (!q.facades.length) return null;
   return computeEnvironment(q, deps);
 }

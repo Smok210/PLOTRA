@@ -20,5 +20,6 @@ export {
   type EnvironmentRule, type EnvironmentRuleId,
 } from './environment';
 export {
-  LARGE_LIVING_M2, SUN_JAN_MIN_H, SUN_MIN_COST, SUN_MIN_H, SUN_RULES, SUN_TARGET_H, VSC_GOOD_PCT, VSC_LOW_PCT, measuredSunHours, type SunRuleId,
+  FAMILY_MIN_ROOMS, LARGE_LIVING_M2, SUN_DIN_REC_H, SUN_FAMILY_COST, SUN_JAN_MIN_H, SUN_MIN_COST, SUN_MIN_H, SUN_RULES, SUN_TARGET_H, VSC_DEPTH_COST,
+  SUN_CONTACT_MIN, VSC_DEPTH_MAX_MM, VSC_GOOD_PCT, VSC_LOW_PCT, WEST_SECTOR_DEG, WEST_SLEEP_COST, inWestSector, measuredSunHours, type SunRuleId,
 } from './environment.sun';

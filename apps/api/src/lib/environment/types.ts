@@ -41,7 +41,9 @@ export interface SideNoise {
 
 /** Besonnungswert einer Fassadenseite (wie FacadeSunLevel des Generators) */
 export interface SideSun {
+  /** Besonnungsdauer am 21.3. nach DIN 5034-1 (Sonne ≥ 6°), ungünstigstes Wohngeschoss */
   hours21Mar?: number;
+  /** Besonnungsdauer am 17.1. nach DIN 5034-1 (Sonne ≥ 6°), ungünstigstes Wohngeschoss */
   hours17Jan?: number;
   vscPct?: number;
   source_de?: string;
@@ -108,7 +110,11 @@ export interface EnvQuery {
   footprints: Point2[][];
   /** Umgebungsgebäude in Projekt-Koordinaten (für die Sonnenrechnung) */
   context: { polygon: Point2[]; height: number }[];
-  /** eigene Baukörper aller Gebäude des Szenarios in Projekt-Koordinaten (Verschattung durch eigene Flügel) */
+  /**
+   * eigene Baukörper aller Gebäude des Szenarios in Projekt-Koordinaten (Verschattung durch eigene Flügel und Nachbargebäude
+   * des Szenarios): die Blöcke des geplanten Gebäudes mit Gehrung, dazu die Prismen der übrigen Szenario-Gebäude, die die
+   * App mitsendet (wie die Sonnenanalyse der App)
+   */
   own: { polygon: Point2[]; height: number }[];
 }
 

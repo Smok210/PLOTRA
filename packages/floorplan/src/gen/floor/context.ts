@@ -10,7 +10,7 @@
  * share a cacheKey. seed = deriveSeed(globalSeed, cacheKey) – never the job seed.
  */
 import {
-  type BoxSide, type BoundaryLabel, type CorePlacement, type Id, type Interval, type LabelKind, type Mm, type ParamKey,
+  type BoxSide, type BoundaryLabel, type CorePlacement, type FacadeEdge, type Id, type Interval, type LabelKind, type Mm, type ParamKey,
   type PlateContext, type Rect, type Sector8, type ShaftPlan, type Skeleton, type SlotContext, type SlotPartition,
   type TrackedProfileView, type Transform2, type Typology,
 } from '@/model';
@@ -67,6 +67,12 @@ interface Piece {
   line: Mm;
   lo: Mm;
   hi: Mm;
+}
+
+/** Werte der Sonnenrechnung einer Fassade für ihr Label (UMW-B5–B8); ohne Sonnenrechnung nichts (Label wie bisher) */
+function sunExtra(f: Pick<FacadeEdge, 'sunMeasured' | 'vscPct'>): Pick<BoundaryLabel, 'sunMeasured' | 'vscPct'> {
+  if (!f.sunMeasured) return {};
+  return { sunMeasured: true, ...(typeof f.vscPct === 'number' ? { vscPct: f.vscPct } : {}) };
 }
 
 function q(x: number): number {
@@ -207,6 +213,8 @@ function encodeContext(c: CtxCore, t: Transform2): string {
       return JSON.stringify([
         l.kind, m.side ?? '-', q(m.interval.lo), q(m.interval.hi), m.rect ? rr(l.rect as Rect) : null, l.sector ? SECTOR_CLASS[l.sector].sector : '', (l.tags ?? []).join('+') + (l.noise ? `~${l.noise}` : ''),
         l.weight ?? null, l.sunHours ?? null, l.best ?? null, l.acousticWeight ?? null,
+        // Sonnenrechnung (UMW-B5–B8): nur mit Werten angehängt, damit Schlüssel ohne Umweltdaten unverändert bleiben
+        ...(l.sunMeasured ? ['sun', l.vscPct ?? null] : []),
       ]);
     })
     .sort(cmpStr);
@@ -285,7 +293,7 @@ export function buildSlotContexts(part: SlotPartition, sk: Skeleton, sp: ShaftPl
               id: makeId('lbl', 'FACADE', n++), kind: 'FACADE', side: p.side, interval: toLocalIv(p, c.lo, c.hi), facadeId: fac.id,
               azimuth: fac.outwardAzimuth, sector: fac.sector, tags: [...new Set([...fac.tags, 'gallery' as const])].sort(cmpStr),
               ...(fac.noise ? { noise: fac.noise } : {}),
-              weight: fac.orientationWeight, sunHours: fac.sunHours, best: false,
+              weight: fac.orientationWeight, sunHours: fac.sunHours, ...sunExtra(fac), best: false,
             });
           }
         }
@@ -312,7 +320,7 @@ export function buildSlotContexts(part: SlotPartition, sk: Skeleton, sp: ShaftPl
           labels.push({
             id: makeId('lbl', 'FACADE', n++), kind: 'FACADE', side: p.side, interval: toLocalIv(p, lo, hi), facadeId: f.id,
             azimuth: f.outwardAzimuth, sector: f.sector, tags: f.tags.filter((t) => t !== 'gallery'), ...(f.noise ? { noise: f.noise } : {}),
-            weight: f.orientationWeight, sunHours: f.sunHours, best: false,
+            weight: f.orientationWeight, sunHours: f.sunHours, ...sunExtra(f), best: false,
           });
           next.push(...subtract([iv], { lo, hi }));
         }

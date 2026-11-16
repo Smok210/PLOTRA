@@ -23,7 +23,7 @@ import { furnitureCost, HARD_IN_BF, runProbesP, type ProbeRoom } from '../probes
 import { buildConstraintsT, slack, type FastCon } from './constraints';
 import { compilePattern, type CPattern } from './extents';
 import { expand, slotGuardEnv, type Part, type XCtx } from './expand';
-import { contactLen, facadeContact, rectContact, voidArea, type FCtx } from './frame';
+import { contactLen, facadeContact, rectContact, voidArea, type FCtx, type FLabel } from './frame';
 import { addDesignFlags, designFlags, SHAFT_FAR_COST, WET_OFF_SHAFT } from './design';
 import { compileGuard } from './guards';
 import { evalIntents, OWN_SHAFT, ownShaftBath, shaftContactOf, shaftGapOf, shaftRule } from './intents';
@@ -35,7 +35,7 @@ import { freisitzEval, hasCorridorDiele, netDims, roomEval, roomLabel } from './
 import { NIGHT_TYPES, hasKitchen, isLiving } from './tags';
 import { bestDecomposition, carveVoids, decompositions, locksHold, mainDecomposition, cutValues, layoutValid, leafRect, rectsByTag, roomRects, toModelTree, toTopo, type Topo } from './tree';
 import type { ProfileView } from '@/model';
-import { SUN_MIN_COST, SUN_MIN_H } from '@/rules';
+import { FAMILY_MIN_ROOMS, SUN_CONTACT_MIN, SUN_FAMILY_COST, SUN_MIN_COST, SUN_MIN_H, VSC_DEPTH_COST, VSC_DEPTH_MAX_MM, VSC_LOW_PCT, WEST_SLEEP_COST, inWestSector } from '@/rules';
 
 /** Pattern as run by the engine (authored pattern or generated GENERIC grammar). */
 export interface RunSpec {
@@ -319,12 +319,39 @@ export function evaluate(topo: Topo, vals: readonly number[], f: FCtx, params: U
       terms[k] = (terms[k] ?? 0) + v;
       cost += v;
     };
-    // UMW-B6 Mindestbesonnung (Dok. 49, rules/environment.sun.ts): hat die Wohnung eine Fensterfassade mit ≥ 1,5 h am 21.3.,
-    // soll ein Aufenthaltsraum dort liegen
+    // UMW-B6–B8 (Dok. 49, rules/environment.sun.ts): nur mit Werten der Sonnenrechnung (Label.sunMeasured); mit der
+    // Näherung EV-13 bleibt alles wie bisher
     {
-      const sunny = f.facades.filter((l) => !l.gallery && !l.tags.includes('noWindows') && l.sunHours >= SUN_MIN_H);
+      const measured = f.facades.filter((l) => l.sunMeasured && !l.gallery && !l.tags.includes('noWindows'));
+      const touches = (r: { rects: readonly Rect[] }, ls: readonly FLabel[]) => r.rects.some((q) => ls.some((l) => contactLen(q, l) >= SUN_CONTACT_MIN));
+      // B6: hat die Wohnung eine Fensterfassade mit ≥ 1,5 h am 21.3., soll ein Aufenthaltsraum dort liegen …
+      const sunny = measured.filter((l) => l.sunHours >= SUN_MIN_H);
       const hab = list.filter((r) => SUN_HABITABLE.has(r.type));
-      if (sunny.length && hab.length && !hab.some((r) => r.rects.some((q) => sunny.some((l) => contactLen(q, l) >= LIVING_NORTH_MIN_CONTACT)))) add('sunMin', SUN_MIN_COST);
+      if (sunny.length && hab.length && !hab.some((r) => touches(r, sunny))) add('sunMin', SUN_MIN_COST);
+      // … in Familienwohnungen (ab 3 Zimmern) der Wohnraum selbst
+      const living = list.filter((r) => isLiving(r.type));
+      if (zimmer >= FAMILY_MIN_ROOMS && sunny.length && living.length && !living.some((r) => touches(r, sunny))) add('sunFamily', SUN_FAMILY_COST);
+      // B7: an stark verbauten Fassaden (VSC < 15 %) flache Aufenthaltsräume (Tiefe senkrecht zur Fassade ≤ 5 m, Achsmaß)
+      const dark = measured.filter((l) => typeof l.vscPct === 'number' && l.vscPct < VSC_LOW_PCT && l.side !== null);
+      if (dark.length) {
+        for (const r of hab) {
+          let over = 0;
+          for (const q of r.rects) {
+            for (const l of dark) {
+              if (contactLen(q, l) < SUN_CONTACT_MIN) continue;
+              const depth = l.side === 'S' || l.side === 'N' ? q.y1 - q.y0 : q.x1 - q.x0;
+              over = Math.max(over, Math.ceil((depth - VSC_DEPTH_MAX_MM) / 1000));
+            }
+          }
+          if (over > 0) add('vscDepth', VSC_DEPTH_COST * over);
+        }
+      }
+      // B8: Schlafraum mit Fenstern ausschließlich nach Westen (sommerliche Überwärmung)
+      for (const r of list) {
+        if (!NIGHT_TYPES.has(r.type)) continue;
+        const ls = measured.filter((l) => touches(r, [l]));
+        if (ls.length && ls.every((l) => inWestSector(l.azimuth))) add('westSleep', WEST_SLEEP_COST);
+      }
     }
     for (const r of list) {
       // KUECHE.windowlessRequires 'mechVent+shaft': a Küche of its own with less frontage than one window (0,885 m +

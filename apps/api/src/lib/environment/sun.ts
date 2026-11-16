@@ -3,6 +3,12 @@
 // Baukörper aller Blöcke. Dieselbe Rechnung wie die Sonnenanalyse der App (@plotra/engine/sun: Sonnenstand NOAA,
 // Höhenraster 1 m, Ray-Marching, 10-min-Schritte).
 //
+// Zählung: die Werte für den Generator (hours21Mar, hours17Jan) sind die Besonnungsdauer nach DIN 5034-1:2011-07, 3.6
+// (Sonne mindestens 6° über dem Horizont), weil der Generator sie mit den Normschwellen vergleicht (UMW-B6: 1,5 h, DIN 5034-1
+// 4.4: 4 h am 21.3., 1 h am 17.1.). Die astronomisch möglichen Stunden (Sonne über 0,5°, wie die Anzeige der App) stehen je
+// Geschoss in der Herleitung (`detail`, Felder hours21MarAstro/hours17JanAstro); sie liegen bei freier Sicht am 21.3. rund
+// 1 h, am 17.1. rund 1,3 h über der DIN-Zählung.
+//
 // Wert einer Seite: je Mittellinien-Segment das ungünstigste Wohngeschoss (Geschosse ab FacadeSegment.zFirst), Mittel über
 // die Probepunkte des Abschnitts (alle 3 m, 0,35 m vor der Fassade, 1,5 m über Fußboden); die Seite selbst als
 // längengewichtetes Mittel ihrer Abschnitte, die Abschnitte einzeln in `bySeg` mit ihrer Lage (Kante → Label im Generator).
@@ -12,8 +18,8 @@
 import { facadeSun, type FacadeFloorSun, type FacadeProbe } from '@plotra/engine/sun';
 import type { BlockEnvironment, EnvDeps, EnvQuery, FacadeSegment, FacadeSide, ProviderResult, SideSun } from './types.js';
 
-/** 1 = erste Rechnung (Dok. 49, Paket U2) */
-export const SUN_REVISION = 1;
+/** 1 = erste Rechnung (Dok. 49, Paket U2); 2 = Zählung nach DIN 5034-1 (Sonne ≥ 6°), Prismen-Unterkante, Nachbargebäude des Szenarios */
+export const SUN_REVISION = 2;
 
 /** Höhe des Bezugspunkts über dem Fußboden (Fenstermitte; DIN EN 17037: mindestens 1,2 m) */
 export const SUN_WINDOW_Z_M = 1.5;
@@ -38,7 +44,7 @@ interface SegValue {
   hours21Mar: number;
   hours17Jan: number;
   vscPct: number;
-  floors: { floor: number; z: number; hours21Mar: number; hours21MarMin: number; hours21MarMax: number; hours17Jan: number; vscPct: number; residential: boolean }[];
+  floors: { floor: number; z: number; hours21Mar: number; hours17Jan: number; hours21MarAstro: number; hours21MarAstroMin: number; hours21MarAstroMax: number; hours17JanAstro: number; vscPct: number; residential: boolean }[];
 }
 
 /** Ungünstigstes Wohngeschoss je Kennwert; ohne Wohngeschoss mit gültigem Punkt null */
@@ -48,10 +54,12 @@ function segValue(f: FacadeSegment, rows: FacadeFloorSun[]): SegValue | null {
   const floors = rows.map((r, k) => ({
     floor: k,
     z: r.z,
-    hours21Mar: r.hours21Mar,
-    hours21MarMin: r.hours21MarMin,
-    hours21MarMax: r.hours21MarMax,
-    hours17Jan: r.hours17Jan,
+    hours21Mar: r.hours21MarDin,
+    hours17Jan: r.hours17JanDin,
+    hours21MarAstro: r.hours21Mar,
+    hours21MarAstroMin: r.hours21MarMin,
+    hours21MarAstroMax: r.hours21MarMax,
+    hours17JanAstro: r.hours17Jan,
     vscPct: r.vscPct,
     residential: (levels[k] ?? 0) >= f.zFirst - 1e-6,
   }));
@@ -76,7 +84,7 @@ function sideValue(segs: SegValue[]): SideSun {
   const withCenter = segs.filter((s) => s.center);
   if (withCenter.length > 1) out.bySeg = withCenter.map((s) => ({ a: s.center!.a, b: s.center!.b, hours21Mar: r1(s.hours21Mar), hours17Jan: r1(s.hours17Jan), vscPct: r1(s.vscPct) }));
   out.detail = {
-    verfahren: 'je Abschnitt ungünstigstes Wohngeschoss (Mittel der Probepunkte), Seite längengewichtet',
+    verfahren: 'je Abschnitt ungünstigstes Wohngeschoss (Mittel der Probepunkte), Seite längengewichtet; Stunden nach DIN 5034-1 (Sonne ≥ 6°), *Astro = Sonne über 0,5° wie die App-Anzeige',
     abschnitte: segs.map((s) => ({ seg: s.seg, laengeM: r1(s.len), geschosse: s.floors })),
   };
   return out;

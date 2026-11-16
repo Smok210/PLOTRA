@@ -148,6 +148,8 @@ export const floorPlanApi = {
     windFromDeg?: number;
     /** Lärmstufe der Straßenseite im geschlossenen Blockrand (Regeln UMW-L*); ohne Angabe laut */
     streetNoise?: StreetNoise;
+    /** Baukörper der übrigen Gebäude des Szenarios (Projekt-Koordinaten, Traufhöhe) für die Besonnung (UMW-B5) */
+    scenarioPrisms?: { polygon: { x: number; y: number }[]; height: number }[];
   }) =>
     http.post<import('../workspace/floorPlanDto').FpJob>('/compute/floor-plans', body, { timeout: TIMEOUT.long }),
   get: (jobId: string) => http.get<import('../workspace/floorPlanDto').FpJob>(`/compute/floor-plans/${jobId}`),

@@ -1202,6 +1202,10 @@ export interface BoundaryLabel {
   noise?: NoiseClass;
   weight?: number;                    // orientation weight
   sunHours?: number;
+  /** sunHours stammt aus der Sonnenrechnung (FacadeEdge.sunMeasured, UMW-B5); nur dann wirken die Kosten UMW-B6–B8 */
+  sunMeasured?: true;
+  /** Vertical Sky Component der Fassade in % (FacadeEdge.vscPct, UMW-B7) */
+  vscPct?: number;
   best?: boolean;                     // argmax(weight·sunHours) among facade labels of this slot
   neighbourSlotId?: Id;               // PARTY
   acousticWeight?: number;            // CORE_LIFT 2.0, CORE_STAIR 1.5, foreign PARTY 1.0 (EV-16)

@@ -51,16 +51,26 @@ describe('Besonnung je Fassadenseite (UMW-B5, Paket U2)', () => {
     expect(p!.polygon.some((q) => Math.abs(q.x - 46) < 1e-9 && Math.abs(q.y + 6) < 1e-9)).toBe(true);
   });
 
-  it('plausibel: freistehende Südfassade 21.3. ≈ 11–12 h, Nordfassade 0 h, VSC unverbaut ≈ 39,6 %', async () => {
+  it('plausibel: freistehende Südfassade 21.3. ≈ 11–12 h (Sonne > 0,5°, wie App) bzw. ≈ 10,7 h nach DIN 5034-1 (≥ 6°), Nordfassade 0 h, VSC ≈ 39,6 %', async () => {
     const r = await sunForFacades(envQueryOf(project(far), REF, riegel()), deps);
     const s = r.value![0]!.sideSun!;
-    expect(s.right!.hours21Mar).toBeGreaterThanOrEqual(11);
-    expect(s.right!.hours21Mar).toBeLessThanOrEqual(12.3);
-    expect(s.right!.hours17Jan).toBeGreaterThan(7);
+    // Wert für den Generator: DIN 5034-1, 3.6 (Sonne ≥ 6°)
+    expect(s.right!.hours21Mar).toBeGreaterThan(10.2);
+    expect(s.right!.hours21Mar).toBeLessThan(11.2);
+    expect(s.right!.hours17Jan).toBeGreaterThan(6.2);
+    expect(s.right!.hours17Jan).toBeLessThan(7.2);
+    // astronomisch mögliche Stunden (Anzeige der App) in der Herleitung je Geschoss
+    const fl = (s.right!.detail!['abschnitte'] as { geschosse: { hours21MarAstro: number; hours17JanAstro: number; hours21Mar: number }[] }[])[0]!.geschosse;
+    for (const g of fl) {
+      expect(g.hours21MarAstro).toBeGreaterThanOrEqual(11);
+      expect(g.hours21MarAstro).toBeLessThanOrEqual(12.3);
+      expect(g.hours17JanAstro).toBeGreaterThan(7);
+      expect(g.hours21MarAstro - g.hours21Mar).toBeGreaterThan(0.8);
+    }
     expect(s.right!.vscPct).toBeGreaterThan(39);
     expect(s.left!.hours21Mar).toBe(0);
-    expect(s.end!.hours21Mar).toBeGreaterThan(5);
-    expect(s.end!.hours21Mar).toBeLessThan(7);
+    expect(s.end!.hours21Mar).toBeGreaterThan(4.5);
+    expect(s.end!.hours21Mar).toBeLessThan(6.5);
     expect(r.sources[0]!.ok).toBe(true);
     expect(r.sources[0]!.attribution).toContain('dl-de/by-2-0');
   });
@@ -83,12 +93,41 @@ describe('Besonnung je Fassadenseite (UMW-B5, Paket U2)', () => {
     const right = r.value![0]!.sideSun!.right!;
     expect(right.bySeg).toHaveLength(2);
     expect(right.bySeg![1]).toMatchObject({ a: { x: 40, y: 0 }, b: { x: 40, y: 40 } });
-    expect(right.bySeg![0]!.hours21Mar!).toBeGreaterThan(10.5);
-    expect(right.bySeg![1]!.hours21Mar!).toBeGreaterThan(5);
+    expect(right.bySeg![0]!.hours21Mar!).toBeGreaterThan(10.2);
+    expect(right.bySeg![1]!.hours21Mar!).toBeGreaterThan(4.5);
     expect(right.bySeg![1]!.hours21Mar!).toBeLessThan(7.5);
     // Innenseite des Ostschenkels (nach Westen) liegt im Hof des L und wird vom Südschenkel nicht verdeckt, die des Südschenkels zeigt nach Norden
     const left = r.value![0]!.sideSun!.left!;
     expect(left.bySeg![0]!.hours21Mar).toBe(0);
+  });
+
+  it('übrige Gebäude des Szenarios verschatten wie in der App (EnvQuery.own)', async () => {
+    // zweites Gebäude des Szenarios 14 m südlich, 24 m hoch
+    const other = { polygon: [{ x: -20, y: -32 }, { x: 50, y: -32 }, { x: 50, y: -20 }, { x: -20, y: -20 }], height: 24 };
+    const q = envQueryOf(project(far), REF, riegel(), [other]);
+    expect(q.own).toHaveLength(2);
+    const alone = (await sunForFacades(envQueryOf(project(far), REF, riegel()), deps)).value![0]!.sideSun!.right!;
+    const shaded = (await sunForFacades(q, deps)).value![0]!.sideSun!.right!;
+    expect(shaded.hours21Mar!).toBeLessThan(alone.hours21Mar! - 4);
+    // ungültige Prismen (zu wenige Punkte, Höhe 0) werden übergangen
+    expect(envQueryOf(project(far), REF, riegel(), [{ polygon: other.polygon.slice(0, 2), height: 10 }, { ...other, height: 0 }]).own).toHaveLength(1);
+  });
+
+  it('Cache-Schlüssel: andere Geschosszahl bei gleicher Traufhöhe und andere Szenario-Gebäude rechnen neu', async () => {
+    clearEnvironmentCache();
+    const b5 = riegel();
+    // gleiche Traufhöhe 16 m: 5 Geschosse (EG 4 m + 4 × 3 m) bzw. 4 Geschosse (EG 4 m + 3 × 4 m)
+    const b4 = riegel();
+    b4.detailing.blocks[0] = { ...b4.detailing.blocks[0]!, numberOfFloors: 4, floorHeight: 4 };
+    const e5 = await computeEnvironment(envQueryOf(project(far), REF, b5), deps);
+    const e4 = await computeEnvironment(envQueryOf(project(far), REF, b4), deps);
+    const floorsOf = (e: typeof e5) => ((e.blocks[0]!.sideSun!.right!.detail!['abschnitte'] as { geschosse: unknown[] }[])[0]!.geschosse).length;
+    expect(floorsOf(e5)).toBe(5);
+    expect(floorsOf(e4)).toBe(4);
+    const other = { polygon: [{ x: -20, y: -32 }, { x: 50, y: -32 }, { x: 50, y: -20 }, { x: -20, y: -20 }], height: 24 };
+    const eo = await computeEnvironment(envQueryOf(project(far), REF, b5, [other]), deps);
+    expect(eo).not.toBe(e5);
+    expect(eo.blocks[0]!.sideSun!.right!.hours21Mar!).toBeLessThan(e5.blocks[0]!.sideSun!.right!.hours21Mar!);
   });
 
   it('ohne Umgebungsgebäude: keine Werte (Rückfall EV-13), Hinweis', async () => {

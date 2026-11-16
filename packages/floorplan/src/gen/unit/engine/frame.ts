@@ -22,6 +22,12 @@ export interface FLabel {
   noise: NoiseClass | null;
   weight: number;
   sunHours: number;
+  /** Sonnenstunden aus der Sonnenrechnung (UMW-B5); ohne: EV-13-Näherung, dann keine Kosten UMW-B6–B8 */
+  sunMeasured?: boolean;
+  /** VSC in % (UMW-B7), nur mit Sonnenrechnung */
+  vscPct?: number;
+  /** Außennormale der Fassade, Grad ab Nord (UMW-B8) */
+  azimuth?: number;
   best: boolean;
   acoustic: number;
   gallery: boolean;
@@ -119,6 +125,9 @@ function mapContext(ctx: SlotContext, t: Transform2): RawFrame {
       noise: l.kind === 'FACADE' ? noiseClassOf(l.tags, l.noise) : null,
       weight: l.weight ?? 0,
       sunHours: l.sunHours ?? 0,
+      ...(l.sunMeasured ? { sunMeasured: true } : {}),
+      ...(typeof l.vscPct === 'number' ? { vscPct: l.vscPct } : {}),
+      ...(typeof l.azimuth === 'number' ? { azimuth: l.azimuth } : {}),
       best: l.best === true,
       acoustic: l.acousticWeight ?? (l.kind === 'CORE_LIFT' ? 2 : l.kind === 'CORE_STAIR' ? 1.5 : 0),
       gallery: l.kind === 'GALLERY' || (l.tags ?? []).includes('gallery'),

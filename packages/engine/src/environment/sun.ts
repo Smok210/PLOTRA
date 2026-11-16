@@ -97,7 +97,10 @@ export function pointInPolygon(pt: Pt, poly: readonly Pt[]): boolean {
 // Höhenraster und Sichtprüfung
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** Prisma (Grundriss + Traufhöhe über Gelände); `scenario` = eigener Baukörper (App: Fassadenproben nur an diesen). */
+/**
+ * Prisma (Grundriss + Traufhöhe über Gelände); `base` = Unterkante über Gelände (Überbauung, Durchfahrt; Standard 0);
+ * `scenario` = eigener Baukörper (App: Fassadenproben nur an diesen).
+ */
 export interface SunPrism {
   polygon: Pt[];
   height: number;
@@ -105,9 +108,16 @@ export interface SunPrism {
   scenario?: boolean;
 }
 
-/** Höhenraster: je Zelle die größte Höhe der Prismen, deren Grundriss den Zellmittelpunkt enthält. */
+/**
+ * Höhenraster: je Zelle die größte Oberkante und die kleinste Unterkante der Prismen, deren Grundriss den Zellmittelpunkt
+ * enthält. Ein Strahl ist in einer Zelle verdeckt, wenn er zwischen Unter- und Oberkante liegt; unter einer Überbauung
+ * (base > 0) geht er hindurch. Überlagern sich in einer Zelle mehrere Prismen, gilt die Hülle (sichere Seite: eher zu viel
+ * Schatten). Ohne `base` (Regelfall, Umgebungsdaten ohne Unterkante) wie bisher ein Vollkörper ab Gelände.
+ */
 export class HeightField {
   data: Float32Array;
+  /** Unterkante je Zelle (nur angelegt, wenn ein Prisma eine Unterkante > 0 hat) */
+  low: Float32Array | null;
   nx: number;
   ny: number;
   constructor(
@@ -121,6 +131,7 @@ export class HeightField {
     this.nx = Math.ceil(w / cell);
     this.ny = Math.ceil(h / cell);
     this.data = new Float32Array(this.nx * this.ny);
+    this.low = prisms.some((p) => (p.base ?? 0) > 0) ? new Float32Array(this.nx * this.ny).fill(Infinity) : null;
     for (const pr of prisms) {
       let minX = Infinity;
       let minY = Infinity;
@@ -132,6 +143,8 @@ export class HeightField {
         maxX = Math.max(maxX, p.x);
         maxY = Math.max(maxY, p.y);
       }
+      const base = Math.max(0, pr.base ?? 0);
+      if (!(pr.height > base)) continue;
       const i0 = Math.max(0, Math.floor((minX - x0) / cell));
       const i1 = Math.min(this.nx - 1, Math.floor((maxX - x0) / cell));
       const j0 = Math.max(0, Math.floor((minY - y0) / cell));
@@ -142,6 +155,7 @@ export class HeightField {
           if (pointInPolygon(c, pr.polygon)) {
             const k = j * this.nx + i;
             if (pr.height > this.data[k]!) this.data[k] = pr.height;
+            if (this.low && base < this.low[k]!) this.low[k] = base;
           }
         }
       }
@@ -153,7 +167,16 @@ export class HeightField {
     if (i < 0 || j < 0 || i >= this.nx || j >= this.ny) return 0;
     return this.data[j * this.nx + i]!;
   }
-  /** Ist der Himmel aus Punkt p (Höhe z) in Richtung (dx,dy horizontal normiert, tanAlt) frei? */
+  /** Unterkante der Zelle (0 ohne Überbauung) */
+  baseAt(x: number, y: number): number {
+    if (!this.low) return 0;
+    const i = Math.floor((x - this.x0) / this.cell);
+    const j = Math.floor((y - this.y0) / this.cell);
+    if (i < 0 || j < 0 || i >= this.nx || j >= this.ny) return 0;
+    const v = this.low[j * this.nx + i]!;
+    return Number.isFinite(v) ? v : 0;
+  }
+  /** Ist der Himmel/die Sonne von p (Höhe z) in Richtung (dx, dy) mit Steigung tanAlt frei? */
   visible(p: Pt, z: number, dx: number, dy: number, tanAlt: number, maxH: number): boolean {
     const step = this.cell * 0.9;
     const maxDist = tanAlt > 0.001 ? Math.min(1500, (maxH - z) / tanAlt) : 1500;
@@ -161,7 +184,8 @@ export class HeightField {
       const x = p.x + dx * d;
       const y = p.y + dy * d;
       if (x < this.x0 || y < this.y0 || x > this.x0 + this.w || y > this.y0 + this.h) return true;
-      if (this.at(x, y) > z + d * tanAlt) return false;
+      const zr = z + d * tanAlt;
+      if (this.at(x, y) > zr && (!this.low || this.baseAt(x, y) <= zr)) return false;
     }
     return true;
   }
@@ -204,6 +228,14 @@ export interface SunDir {
   uz: number;
 }
 
+/**
+ * Mindesthöhe der Sonne für die Besonnungsdauer nach DIN 5034-1:2011-07, 3.6 (Sonne mindestens 6° über dem wahren
+ * Horizont). Die Anzeige der App zählt wie bisher jede Sonne über 0,5° („astronomisch mögliche“ Sonnenstunden); der Server
+ * liefert beide Werte, Normvergleiche (UMW-B6, DIN 5034-1 4.4) nutzen die DIN-Zählung.
+ */
+export const SUN_DIN_MIN_ALTITUDE_DEG = 6;
+const TAN_DIN = Math.tan(SUN_DIN_MIN_ALTITUDE_DEG * DEG);
+
 /** Zeitschritt der Sonnenstunden (min), App und Server gleich (die App rechnete bis Dok. 49 mit 30 min). */
 export const SUN_STEP_MINUTES = 10;
 /** Rasterweite des Höhenrasters (m), App und Server gleich (die App rechnete bis Dok. 49 mit 2 m). */
@@ -235,6 +267,23 @@ export function sunHoursAt(hf: HeightField, p: Pt, z: number, normal: Pt | null,
     if (hf.visible(p, z, d.dx, d.dy, d.tan, maxH)) hrs += hoursPer;
   }
   return hrs;
+}
+
+/**
+ * Wie sunHoursAt, zählt aber in einem Durchgang zusätzlich nur die Sonnenstände ab SUN_DIN_MIN_ALTITUDE_DEG:
+ * [alle Richtungen aus `dirs`, davon DIN 5034-1].
+ */
+export function sunHoursAtDin(hf: HeightField, p: Pt, z: number, normal: Pt | null, dirs: readonly SunDir[], hoursPer: number, maxH: number): [number, number] {
+  let all = 0;
+  let din = 0;
+  for (const d of dirs) {
+    if (normal && d.ux * normal.x + d.uy * normal.y <= 0) continue;
+    if (hf.visible(p, z, d.dx, d.dy, d.tan, maxH)) {
+      all += hoursPer;
+      if (d.tan >= TAN_DIN) din += hoursPer;
+    }
+  }
+  return [all, din];
 }
 
 export interface SkyRay {
@@ -438,6 +487,9 @@ export interface FacadeFloorSun {
   hours21MarMin: number;
   hours21MarMax: number;
   hours17Jan: number;
+  /** Besonnungsdauer nach DIN 5034-1 (Sonne ≥ 6°), Mittel über die Probepunkte */
+  hours21MarDin: number;
+  hours17JanDin: number;
   vscPct: number;
   vscPctMin: number;
 }
@@ -519,8 +571,10 @@ export function facadeSun(facades: readonly FacadeProbe[], prisms: readonly SunP
     const out: FacadeFloorSun[] = [];
     if (!origins.length) return out;
     for (const z of f.heights) {
-      const m = origins.map((p) => sunHoursAt(hf, p, z, f.outward, mar, hoursPer, maxH));
-      const j = origins.map((p) => sunHoursAt(hf, p, z, f.outward, jan, hoursPer, maxH));
+      const mm = origins.map((p) => sunHoursAtDin(hf, p, z, f.outward, mar, hoursPer, maxH));
+      const jj = origins.map((p) => sunHoursAtDin(hf, p, z, f.outward, jan, hoursPer, maxH));
+      const m = mm.map((x) => x[0]);
+      const j = jj.map((x) => x[0]);
       const v = doVsc ? origins.map((p) => vscAt(hf, p, z, f.outward, maxH)) : [];
       const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / (xs.length || 1);
       out.push({
@@ -530,6 +584,8 @@ export function facadeSun(facades: readonly FacadeProbe[], prisms: readonly SunP
         hours21MarMin: round(Math.min(...m), 0.05),
         hours21MarMax: round(Math.max(...m), 0.05),
         hours17Jan: round(mean(j), 0.05),
+        hours21MarDin: round(mean(mm.map((x) => x[1])), 0.05),
+        hours17JanDin: round(mean(jj.map((x) => x[1])), 0.05),
         vscPct: doVsc ? round(mean(v), 0.1) : NaN,
         vscPctMin: doVsc ? round(Math.min(...v), 0.1) : NaN,
       });
