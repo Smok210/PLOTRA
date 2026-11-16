@@ -20,7 +20,7 @@ import { activeLibrary, deriveUnit } from '@/gen/unit';
 import { derivationQuality, derivePatternOnly } from '@/gen/unit/library/derivability';
 import { contactLen, frameOf } from '@/gen/unit/engine/frame';
 import { unitParams } from '@/gen/unit/engine/params';
-import { Z3_3ZI_FLACH_A, Z3_3ZI_FLACH_B } from '@/gen/unit/library/einseitigFlach';
+import { Z3_3ZI_FLACH_A, Z3_3ZI_FLACH_B, Z3_3ZI_FLACH_D, Z3_3ZI_FLACH_E } from '@/gen/unit/library/einseitigFlach';
 import { certifyLibrary } from '@/graph';
 import { resolveProjectOptions } from '@/core';
 import { profileView } from '@/rules';
@@ -29,7 +29,7 @@ import { makeProfileView, makeRulesJson } from '../fixtures/builders';
 
 const CFG = DEFAULT_BLOCK_PLAN_CONFIG;
 const BLD_DEPTH = 13;
-const PATTERNS: UnitPattern[] = [Z3_3ZI_FLACH_A, Z3_3ZI_FLACH_B];
+const PATTERNS: UnitPattern[] = [Z3_3ZI_FLACH_A, Z3_3ZI_FLACH_B, Z3_3ZI_FLACH_D, Z3_3ZI_FLACH_E];
 
 interface Case { fam: string; units: string[]; floors: number; L: number }
 const CASES: Case[] = [];
@@ -108,6 +108,8 @@ describe.skipIf(process.env.BKG_PATTERN_LAB !== '1')('patternLabEinseitig', () =
             badMinSideM: Math.min(...best.rooms.filter((r) => r.type === 'BAD').flatMap((r) => r.rects.map((rc) => Math.min(rc.x1 - rc.x0, rc.y1 - rc.y0) / 1000))),
             badNetM2: q.netM2['b'] ?? 0,
             storeNetM2: q.netM2['a'] ?? 0,
+            // Diele + Flur (Achsmaß, m²): Nutzer 15.11.2026 „keine 20-m²-Dielen“, Richtwert ≤ 12 m²
+            circM2: round(best.rooms.filter((r) => r.tag === 'd' || r.tag === 'fl').flatMap((r) => r.rects).reduce((t, rc) => t + ((rc.x1 - rc.x0) * (rc.y1 - rc.y0)) / 1e6, 0)),
           } : null;
           return {
             pattern: p.id, applicable: run.applicable, derivations: run.derivations.length, okAny: iOk >= 0, reasons: run.reasons_de, checks,
@@ -128,7 +130,7 @@ describe.skipIf(process.env.BKG_PATTERN_LAB !== '1')('patternLabEinseitig', () =
     writeFileSync(fileURLToPath(new URL('einseitig.json', dir)), JSON.stringify(records, null, 1));
     for (const r of records as any[]) {
       if (!r.perPattern) { console.log(`${r.fam} L=${r.L} F=${r.floors}: ${r.skipped}`); continue; }
-      const s = r.perPattern.map((p: any) => `${p.pattern.slice(-1)}:${p.applicable ? p.derivations : '-'}${p.okAny ? '*' : ''}`).join(' ');
+      const s = r.perPattern.map((p: any) => `${p.pattern.slice(-1)}:${p.applicable ? p.derivations : '-'}${p.okAny ? '*' : ''}${p.checks ? `(${p.checks.circM2})` : ''}`).join(' ');
       console.log(`${r.fam} L=${r.L} F=${r.floors} ${r.shaftPlan} ${r.kind} W=${r.width} D=${r.depth} entry=${r.entrySide}${JSON.stringify(r.entry)} | ${s} | engine own=${r.engine.withOwnPattern}/${r.engine.total}`);
     }
 

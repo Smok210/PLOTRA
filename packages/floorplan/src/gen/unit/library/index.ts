@@ -2,7 +2,7 @@ import type { ProjectOptions, UnitPattern } from '@/model';
 import { bundledDataPatterns, type DataPatternSet } from './data';
 import { EK_2ZI_SUED_A, EK_3ZI_STREIFEN_A, LG_1ZI_A, LG_2ZI_A, LG_2ZI_DS_A, LG_3ZI_A, LG_3ZI_DS_A, VS_2ZI_KOMPAKT_A, Z3_2ZI_EINSEITIG_A, Z3_2ZI_MITTE_A, Z3_2ZI_MITTE_A_LO } from './einseitig';
 import { LG_2ZI_DS_B } from './laubengangDS';
-import { Z3_3ZI_FLACH_B, Z3_3ZI_FLACH_D } from './einseitigFlach';
+import { Z3_3ZI_FLACH_B, Z3_3ZI_FLACH_D, Z3_3ZI_FLACH_E, Z3_3ZI_FLACH_E_KG, Z3_3ZI_FLACH_E_KN } from './einseitigFlach';
 import { MG_2ZI_SUED_A, MG_3ZI_NORD_A, MG_3ZI_NORD_C, MG_3ZI_SUED_A } from './giebel';
 import { Z2_4ZI_MITTELZONE_A } from './vierzimmerMittelzone';
 import { Z2_4ZI_TIEF_SCHMAL_A } from './vierzimmerTiefSchmal';
@@ -34,7 +34,7 @@ export { buildDataPatterns, parseAcceptedFile, parseCandidatesFile, PatternDataE
 export { candidateReviewHash, guardrailViolations, SITE_SHARE_MAX, type PatternCandidate, type PatternCandidatesFile } from './dataSchemas';
 
 /** Version of the authored hand library (part of LIBRARY_VERSION). */
-export const HAND_LIBRARY_VERSION = 'lib-2026-11-14.7';
+export const HAND_LIBRARY_VERSION = 'lib-2026-11-16.1';
 
 /** Authored base patterns (kitchen as authored: 'k+e' beside Wohnen or Wohnküche 'k+e+w'). */
 const BASE: readonly UnitPattern[] = [
@@ -88,6 +88,9 @@ const BASE: readonly UnitPattern[] = [
   // Skizzen-Variante Z3_3ZI_FLACH_A (Bad am Flurende) ist nicht eingehängt: ihr Bad erreicht keinen Schacht.
   Z3_3ZI_FLACH_B,
   Z3_3ZI_FLACH_D,
+  Z3_3ZI_FLACH_E,
+  Z3_3ZI_FLACH_E_KG,
+  Z3_3ZI_FLACH_E_KN,
   // durchgesteckte 4 Zi im schmalen tiefen Feld (Breite < 9,4 m, Tiefe 12–12,5 m): zwei Räume je Fassade, Nebenräume in
   // der unbelichteten Mittelzone (Büroregel 11.11.2026)
   Z2_4ZI_MITTELZONE_A,

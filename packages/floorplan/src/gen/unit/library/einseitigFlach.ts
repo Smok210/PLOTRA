@@ -1,6 +1,7 @@
 import type { GRule, SizeSpec, SymbolId, UnitPattern } from '@/model';
 import { C3_WK_FL, C3_WK_FL_DB } from './contracts';
 import { S, room, split } from './dsl';
+import { kitchenVariant } from './kitchenVariants';
 
 /**
  * Einseitige 3-Zi-Wohnung im FLACHEN Feld vor dem Treppenkern (Büroskizze 12.11.2026, Vierspänner Ost-West, Abschnitt
@@ -131,3 +132,73 @@ export const Z3_3ZI_FLACH_D: UnitPattern = {
   // vor FLACH-b: dessen Flur läuft unter dem Schlafen über die letzte Tür hinaus
   prior: 0.05,
 };
+
+/**
+ * Gang der Variante E (Diele und Flur an der Rückwand) fest 1,625 m Achsmaß: netto ≈ 1,45 m ≥ Dielen-Mindestbreite 1,40 m
+ * (Freifläche 1,40 × 1,70 m an der Wohnungstür). Fest, damit die Politur die Mehrfläche nicht wieder in den Gang schiebt.
+ */
+const GANG_E: SizeSpec = { min: 1.625, pref: 1.625, max: 1.625 };
+
+type KitchenKind = 'bay' | 'closed';
+/** Zimmer der Variante E: mit dem schmalen Gang ist die Raumzeile ≈ 4,9 m tief – unter 2,75 m Breite würde das Zimmer zu schlank (B2-ASPECT). */
+const Z1_E: SizeSpec = { min: 2.75, pref: 3.0, max: 3.5 };
+
+/**
+ * Variante E in einer Spiegelung: wie D (Schlafen am Ende über die ganze Tiefe, Abstellnische an der Diele), das Bad steht
+ * aber in einer eigenen Spalte am Eingangsende und ist tiefer als der Gang (bis zur Flucht der Abstellnische). Vor dem Bad
+ * liegt an der Fassade ein Teil der Wohnküche bzw. in den Küchenvarianten die Küche über die Bandtiefe.
+ */
+function flachE(x: boolean): GRule[] {
+  const m = x ? 'MAINX' : 'MAIN';
+  const c = x ? 'KCOLX' : 'KCOL';
+  const r = x ? 'RESTX' : 'REST';
+  const f = x ? 'FRONTX' : 'FRONT';
+  const k = x ? 'WKBX' : 'WKB';
+  const n = x ? 'WKNX' : 'WKN';
+  const b = x ? 'BACKX' : 'BACK';
+  const ord = <T,>(l: T[]): T[] => (x ? [...l].reverse() : l);
+  return [
+    split('U', 'along', 'fixed', ord<[SymbolId, SizeSpec]>([[m, S.rest(8.0)], ['SL', { min: 3.0, pref: 3.125, max: 3.5 }]]), 'Wohnteil, Schlafen am Wohnungsende über die ganze Tiefe (C-H6)', ['C-H6'], { id: `U:${x ? 'r' : 'l'}` }),
+    split(m, 'along', 'fixed', ord<[SymbolId, SizeSpec]>([[c, { min: 2.0, pref: 2.0, max: 2.5 }], [r, S.rest(5.5)]]), 'Badspalte am Eingangsende, daneben Raumzeile und Gang (C-H8)', ['C-H8']),
+    split(c, 'across', 'fixed', [['WKV', S.rest(3.25)], ['BA', { min: 2.25, pref: 2.75, max: 3.0 }]], 'Wohnküche bzw. Küche an der Fassade, Bad an der Rückwand, tiefer als der Gang', ['C-S9', 'C-H8']),
+    split(r, 'across', 'fixed', [[f, FRONT_D], [b, GANG_E]], 'Raumzeile an der Fassade, schmaler Gang an der Rückwand (C-H6, C-H1)', ['C-H6', 'C-H1']),
+    split(f, 'along', 'fixed', ord<[SymbolId, SizeSpec]>([[k, S.rest(3.0)], ['Z1', Z1_E]]), 'Wohnküche am Eingang, Zimmer daneben (C-H6)', ['C-H6']),
+    split(k, 'along', 'fixed', ord<[SymbolId, SizeSpec]>([['WK', S.rest(3.25)], [n, { min: 1.125, pref: 1.125, max: 1.75 }]]), 'Wohnküche mit Nische für den Abstellraum an der Diele', ['C-S9']),
+    split(n, 'across', 'fixed', [['WKC', S.rest(1.0)], ['AB', AB_NISCHE]], 'Wohnküche über Abstellnische (Kontakt Abstellraum–Diele)', ['C-S9', 'B-09']),
+    // Diele und Flur sind ein offener Gang (der Plan führt sie als eine Diele): die Grenze folgt der Abstellnische
+    split(b, 'along', 'fixed', ord<[SymbolId, SizeSpec]>([['D', { min: 2.0, pref: 4.5, max: 6.0 }], ['FL', S.rest(1.0)]]), 'Diele am Eingang, Flur bis zur Tür des Schlafens (C-H1, EV-FLUR-STICH)', ['C-H1']),
+  ];
+}
+
+/**
+ * Nutzer 15.11.2026 („keine 20-m²-Dielen“, Leipziger 1: Z3-3Zi-FLACH-d mit Diele + Flur 14,1/15,2 m² in Feldern 12,5/13,3 ×
+ * 6,5 m): bei D bestimmt das Bad die Tiefe des ganzen Rückstreifens – am Eingang bleiben neben der Wohnungstür nur
+ * ≈ 2,4 m Badlänge, das Bad braucht deshalb ≈ 2,1 m Tiefe, und Diele + Flur werden über 6–7 m Länge ebenso tief. Hier steht
+ * das Bad in einer eigenen Spalte (2,0 × 2,75 m), der Gang bleibt 1,625 m und die Fläche geht in Wohnküche und Zimmer.
+ */
+export const Z3_3ZI_FLACH_E: UnitPattern = {
+  ...Z3_3ZI_FLACH_A,
+  id: 'Z3-3Zi-FLACH-e',
+  label_de: '3 Zi einseitig flach: Bad in eigener Spalte am Eingang, schmaler Gang Diele | Flur an der Rückwand, Wohnküche | Zimmer an der Fassade, Schlafen am Ende über die ganze Tiefe',
+  requires: "ctx.entrySide == 'N' && ctx.depth <= 7.0",
+  rules: [...flachE(false), ...flachE(true), ...LEAVES, room('WKV', 'WOHNKUECHE', 'k+e+w', 'Wohnküche vor dem Bad (Teil des Wohnraums)', ['C-S9'])],
+  contract: C3_WK_FL_DB,
+  // vor D: gleiche Raumfolge, kompakter Gang
+  prior: 0,
+};
+
+/**
+ * Küchenvarianten von E von Hand (kitchenVariants.ts NO_VARIANT): die Küche liegt vor dem Bad über die Bandtiefe (2,0–2,5 m
+ * breit, Fenster zur Fassade), Wohnen/Essen ist der Rest der Wohnküche (L um die Abstellnische). Die automatische Variante
+ * schnitte die Küche aus der Hauptfläche der Wohnküche und fände neben Nische und Zimmer keinen Platz.
+ */
+function flachEKitchen(kind: KitchenKind): UnitPattern {
+  const v = kitchenVariant(Z3_3ZI_FLACH_E, kind);
+  if (!v) throw new Error('Z3-3Zi-FLACH-e: keine Küchenvariante');
+  const why = kind === 'bay' ? 'Küchennische an der Fassade vor dem Bad, offen zum Wohnen/Essen (D4)' : 'Küche an der Fassade vor dem Bad, Tür zum Wohnen/Essen (D4)';
+  const leaves = LEAVES.map((r) => (r.lhs === 'WK' || r.lhs === 'WKC' ? room(r.lhs, 'WOHNEN', 'e+w', r.lhs === 'WK' ? 'Wohnen/Essen an der Fassade (C-S9)' : 'Wohnen/Essen über der Abstellnische (Teil des L)', ['C-S9']) : r));
+  return { ...v, rules: [...flachE(false), ...flachE(true), ...leaves, room('WKV', 'KUECHE', 'k', why, ['D-07'])] };
+}
+
+export const Z3_3ZI_FLACH_E_KN: UnitPattern = flachEKitchen('bay');
+export const Z3_3ZI_FLACH_E_KG: UnitPattern = flachEKitchen('closed');

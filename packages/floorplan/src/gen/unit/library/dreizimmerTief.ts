@@ -17,9 +17,12 @@ const MID_H: SizeSpec = { min: 2.6, pref: 3.0, max: 3.6 };
 const NOTCH_W: SizeSpec = { min: 2.9, pref: 3.125, max: 3.4 };
 
 /**
- * Durchgesteckte 3 Zi im 6,5–7,6 m breiten, 12,5–13,6 m tiefen Feld neben dem Treppenkern: Mittelzone am Eingang
+ * Durchgesteckte 3 Zi im 6,5–7,6 m breiten, 12,0–13,6 m tiefen Feld neben dem Treppenkern: Mittelzone am Eingang
  * (Diele | Bad über Abstellraum), davor und dahinter je ein Band; ein Band trägt die Wohnküche über die volle Breite, das
  * andere Zimmer | Schlafen (welches vorn liegt, entscheidet die Lage des Eingangs, Wahl durch die Suche).
+ * Ab 12,0 m (bis 15.11.2026 ab 12,5 m): Leipziger 1, Zweispänner-Kopf 6,9 × 12,3 m – ohne das Muster plante die Zonen-Suche
+ * eine 3 m breite Mittelzone mit Diele 12,9 m² und einem 6,8-m²-Abstellraum an der Giebelfassade (Nutzer 15.11.2026:
+ * Diele ≤ 12 m²); mit dem Muster Diele ≈ 11 m² (gemessen 16.11.2026).
  */
 export const Z2_3ZI_TIEF_A: UnitPattern = {
   id: 'Z2-3Zi-TIEF-a',
@@ -29,7 +32,7 @@ export const Z2_3ZI_TIEF_A: UnitPattern = {
   typologies: ['Zweispaenner', 'Dreispaenner', 'Vierspaenner', 'Einspaenner'],
   slotKinds: ['dual'],
   modes: ['standard', 'BF', 'R'],
-  requires: "ctx.dual && (ctx.entrySide == 'W' || ctx.entrySide == 'E') && ctx.width >= 6.5 && ctx.width <= 7.6 && ctx.depth >= 12.5 && ctx.depth <= 13.6",
+  requires: "ctx.dual && (ctx.entrySide == 'W' || ctx.entrySide == 'E') && ctx.width >= 6.5 && ctx.width <= 7.6 && ctx.depth >= 12.0 && ctx.depth <= 13.6",
   axiom: 'U',
   rules: [
     choice('U', [['UA', 0], ['UB', 0]], 'Wohnküchenband auf der ersten oder zweiten Seite der Mittelzone'),
