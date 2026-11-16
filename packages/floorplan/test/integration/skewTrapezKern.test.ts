@@ -1,0 +1,60 @@
+/**
+ * Leipziger 1 (Dresden-Neustadt), Block B0 mit schiefer Ecke (Δ = 5,7°), Nutzer-Screenshot 16.11.2026: Die 2-Zi im tiefen
+ * Streifen neben dem Eckkern (Z2-2Zi-STREIFEN_TIEF-a) liegt starr im zweiten Schenkel, der Kern im ersten. Ihre Diele stößt
+ * mit der Wohnungstür ans Podest – knapp außerhalb des Gelenks. Dort ging jeder Punkt an der Kernkontur mit dem Kern, auch
+ * wenn er nur an Räumen der anderen Lage lag: Dielenwand und Abstellraum knickten auf die Kernlage (Diele 77°/98°,
+ * Abstellraum als Trapez), ebenso Diele, Bad und Abstellraum der 4-Zi auf der anderen Kernseite. Jetzt gilt die
+ * Trapezkern-Regel (der Keil wird Kernwand) auch außerhalb des Gelenks für Punkte, die an keinem Ausgleichsraum liegen.
+ * Nutzerklarstellung mit Skizze: die Wohnungsgrenze zum Treppenhaus ist eine gerade, rechtwinklige Linie, der Keil gehört in
+ * das Treppenhaus. Der Abstellraum derselben Wohnung (1,2 m²) bleibt ein Befund (EV-ABSTELL-NUTZBAR): Ableitungskosten für
+ * Abstellräume unter 1,5 m² bzw. große Schlafräume kleiner Wohnungen kosteten in der Eck-Matrix drei Pläne bei 96°.
+ * Eingabe wie sie der Server aus dem Gebäude baut (blockToGenInputs, mit Knickdaten).
+ */
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { generate, newCaches, resetDeriveMemo, resultToDTO, placeDTO, IDENTITY_FRAME, skewAcceptor } from '@/host';
+
+const fx = JSON.parse(readFileSync(fileURLToPath(new URL('../fixtures/leipziger1/leipziger1-b0.skew.json', import.meta.url)), 'utf8'));
+
+type P = { x: number; y: number };
+/** Innenwinkel, die mehr als 1° von 90°/180°/270° abweichen */
+function skewedAngles(poly: readonly P[]): number[] {
+  const out: number[] = [];
+  const n = poly.length;
+  for (let i = 0; i < n; i++) {
+    const a = poly[(i - 1 + n) % n]!, p = poly[i]!, c = poly[(i + 1) % n]!;
+    const u = { x: a.x - p.x, y: a.y - p.y }, v = { x: c.x - p.x, y: c.y - p.y };
+    const lu = Math.hypot(u.x, u.y), lv = Math.hypot(v.x, v.y);
+    if (lu < 0.05 || lv < 0.05) continue;
+    const ang = (Math.acos(Math.max(-1, Math.min(1, (u.x * v.x + u.y * v.y) / lu / lv))) * 180) / Math.PI;
+    if (Math.min(Math.abs(ang - 90), Math.abs(ang - 180)) > 1) out.push(Math.round(ang * 10) / 10);
+  }
+  return out;
+}
+
+describe('Leipziger 1 B0: Trapezkern auch außerhalb des Gelenks', () => {
+  it('Dielen, Bäder und Abstellräume bleiben rechtwinklig; die Schräge liegt in Aufenthaltsräumen und WC', () => {
+    resetDeriveMemo();
+    expect(fx.skew?.length).toBe(1);
+    const accept = skewAcceptor(fx.frame, fx.skew);
+    const res = generate({ ...fx.input, pipeline: 'v2' }, { caches: newCaches(), ...(accept ? { accept } : {}) } as never);
+    const dto = placeDTO(resultToDTO(res, IDENTITY_FRAME, { buildingId: '', blockIndex: 0, attribution: null, maxVariants: 1 }), fx.frame, fx.skew);
+    const v = dto.variants[0]!;
+    expect(v, 'B0 ohne Plan').toBeDefined();
+    expect(v.conform).toBe(true);
+    const bad: string[] = [];
+    for (const u of v.units) for (const r of u.rooms) {
+      if (!/^(DIELE|FLUR|BAD|ABSTELL|HWR)$/.test(r.type)) continue;
+      const s = skewedAngles(r.polygon);
+      if (s.length) bad.push(`${u.unitType} ${r.type} ${r.areaM2.toFixed(1)} [${s.join(', ')}]`);
+    }
+    expect(bad, bad.join(' | ')).toEqual([]);
+    // dieselbe 2-Zi (Bild 1) bleibt geplant
+    const streifen = res.variants[0]!.floor.units.find((u) => u.patternId === 'Z2-2Zi-STREIFEN_TIEF-a');
+    expect(streifen, 'Streifen-2-Zi fehlt').toBeDefined();
+    const area = (t: string) => streifen!.rooms.filter((r) => r.type === t).reduce((a, r) => a + r.areaNet, 0);
+    expect(area('ABSTELL')).toBeGreaterThanOrEqual(1.0);
+    expect(area('WOHNKUECHE')).toBeGreaterThanOrEqual(22);
+  }, 300_000);
+});

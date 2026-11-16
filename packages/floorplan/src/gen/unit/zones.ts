@@ -33,7 +33,7 @@ import type {
   NoiseClass, ProfileView, ProjectOptions, Rect, Rejection, RoomRect, RoomType, SlotContext, Transform2, UnitDerivation,
 } from '@/model';
 import { GRID_MM, HWR_TAG } from '@/model';
-import { fmtM, makeId, rejection, HARD_CAP_TYPES, ROOM_OVER_HARD_FACTOR, roomHardCap, roomHardPctDe, hardCapApplies, roundScore, shaftSeated, STORAGE_NICHE_MAX_AREA_M2, STORAGE_NICHE_MAX_DEPTH_MM, trace } from '@/core';
+import { fmtM, fmtM2, makeId, rejection, HARD_CAP_TYPES, ROOM_OVER_HARD_FACTOR, roomHardCap, roomHardPctDe, hardCapApplies, roundScore, shaftSeated, STORAGE_NICHE_MAX_AREA_M2, STORAGE_NICHE_MAX_DEPTH_MM, trace } from '@/core';
 import { applyD4Point, applyD4Rect, applyD4Side, d4ToOrigin, invertT, sharedLength } from '@/geom';
 import { addDesignFlags, designFlags, dropFlagged, SHAFT_FAR_COST, WET_OFF_COST } from './engine/design';
 import { frameOf } from './engine/frame';
@@ -43,6 +43,7 @@ import { CIRC_TYPES, DAY_TYPES, NIGHT_TYPES, NON_LEAF_TYPES, isLiving } from './
 import { instanceIntents } from './generic';
 import { AUTO_KINDS, diverseByKind, kitchenAccepts, kitchenKindOf, kitchenRank, kochnischeBelow, type KitchenKind } from './kitchen';
 import { LOGGIA_DEPTH_MM, loggiaSituation, type LoggiaSituation } from './loggiaTrigger';
+import { DIELE_MAX_M2, STREIFEN_MIN_AREA_M2, STREIFEN_MIN_MM, STREIFEN_TYPES, thinPartArea } from '@/rules/checks/grundriss';
 
 const G = GRID_MM;
 /** wall allowance per room along a band (two half inner/party walls), only for the allocation estimate */
@@ -94,6 +95,11 @@ const DOOR_MIN_DEPTH = 200;
 const DOOR_MIN_DEPTH_STORE = 400;
 /** room pieces thinner than this are slivers (no usable floor, no door backing) */
 const SLIVER = 600;
+/** Diele mit Flur über DIELE_MAX_M2 (EV-DIELE-MAX): Grundkosten und Kosten je m² darüber */
+const DIELE_MAX_COST = 1.0;
+const DIELE_MAX_COST_M2 = 0.5;
+/** Schlauch eines Aufenthaltsraums in Stufe 3 (EV-AUFENTHALT-STREIFEN): Grundkosten, dazu 1 je m² */
+const LIVING_STRIP_COST = 3.0;
 /** distance (axis rects) up to which a wet room counts as "at the shaft" – one wall in between */
 const SHAFT_TOUCH = 250;
 /** rules.json dimensions.circulationPathWidth (0,90 m): Diele/Flur pieces narrower than this are no walkway (EV-04) */
@@ -909,6 +915,16 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
       if (firm) return { ruleId: 'B2-MINWIDTH', message_de: `${r.tag}: Raumstreifen schmaler als ${fmtM(SLIVER)}` };
       add('sliver', 1.0 * thin);
     }
+    // Nutzer 16.11.2026 (Bild 2, „wegen der festen Dielenbreite ein sehr schmaler Streifen WK“): ein Aufenthaltsraum hat keinen
+    // Schlauch schmaler als STREIFEN_MIN_MM – etwa der Rest zwischen einem Gang fester Breite und der Kerbe der Nachbarwohnung.
+    // Verworfen bis Stufe 2 (die Bandstrukturen mit der Gangkante auf der Kerbkante bzw. breiterem Gang rücken nach), danach Kosten
+    if (STREIFEN_TYPES.has(r.type) && ps.length > 1 && r.tag !== LOGGIA_TAG) {
+      const strip = thinPartArea(ps) / 1e6;
+      if (strip >= STREIFEN_MIN_AREA_M2) {
+        if (wetHard) return { ruleId: 'EV-AUFENTHALT-STREIFEN', message_de: `${r.tag}: ${fmtM2(strip)} schmaler als ${fmtM(STREIFEN_MIN_MM)} (Schlauch)` };
+        add('livingStrip', LIVING_STRIP_COST + strip);
+      }
+    }
     // Nutzer 14.11.2026 („seltsame Restflächen“): Bad, WC, Abstellraum und HWR sind ein Rechteck – kein L um eine Kernecke oder
     // einen Vorsprung (ein Streifen neben dem Kern ist unbrauchbar). Hart bis Stufe 2, danach Kosten
     if (r.type === 'BAD' || r.type === 'WC' || r.type === 'ABSTELL') {
@@ -1315,6 +1331,9 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
       add('circUnit', 2 + 4 * ((circArea - lim) / lim));
     }
   }
+  // Nutzervorgabe „keine Dielen über 12 m²“ (Diele und Flur zusammen, netto – im Plan ein Raum, EV-DIELE-MAX): Kosten, damit
+  // die Suche Grundrisse darunter bevorzugt
+  if (circArea > DIELE_MAX_M2 * 1e6) add('dieleMax', DIELE_MAX_COST + DIELE_MAX_COST_M2 * ((circArea - DIELE_MAX_M2 * 1e6) / 1e6));
   // circulation share (C-S5 / s_circ, review round 2: no 14-m² Diele in a 38-m² 1Zi)
   if (firm && circShare > CIRC_MAX) return { ruleId: 'C-S5', message_de: `Verkehrsfläche ${Math.round(circShare * 100)} % > ${Math.round(CIRC_MAX * 100)} %` };
   // Bürovorgabe (02.11.2026): low circulation is one of the most important rules – steep above CIRC_GOOD

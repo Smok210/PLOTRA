@@ -742,27 +742,42 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     }
     return null;
   };
+  /**
+   * Punkt an der Kernkontur: geht mit dem Kern (sonst überlappt ein Ausgleichsraum den Kern) – außer beim Trapezkern: ein Punkt
+   * allein an Räumen der anderen Lage geht mit ihnen (der Keil zum Kern wird Kernwand). null: Punkt liegt an keinem Kern.
+   * Auch außerhalb des Gelenks (Nutzer-Screenshot 16.11.2026, Leipziger 1 B0: die Dielenwand am Podest knickte dort, wo sie das
+   * Gelenk verlässt, auf die Kernlage und machte Diele und Abstellraum zum Trapez).
+   */
+  const touchesX = (p: PtM): boolean =>
+    (jobjs ?? []).some((o) => o.frame === 'X' && p.x >= o.lo.x - ADJ && p.x <= o.hi.x + ADJ && p.y >= o.lo.y - ADJ && p.y <= o.hi.y + ADJ && o.polys.some((q) => ptPolyDist(p, q) < ADJ));
+  const mapAtCore = (p: PtM, inJoint: boolean): PtM | null => {
+    for (const fr of coreFrames) {
+      if (p.x >= fr.lo.x + 0.5 - SNAP && p.x <= fr.hi.x - 0.5 + SNAP && p.y >= fr.lo.y + 0.5 - SNAP && p.y <= fr.hi.y - 0.5 + SNAP) {
+        // außerhalb des Gelenks nur Punkte, die an keinem Ausgleichsraum liegen (dessen Wände folgen weiter dem Kern)
+        const rf = trapezPairs.size && jobjs && (inJoint || !touchesX(p)) ? frameAt(p, true) : null;
+        const rg = rigid(p, fr);
+        if (rf && rf !== (fr.theta === 0 ? 'A' : 'B') && trapezPairs.has(`${fr.c0.x},${fr.c0.y}:${rf}`)) {
+          const q = rf === 'A' ? round(p) : rotP(p);
+          // außerhalb des Gelenks nur, wo der Punkt in seinem Schenkel liegt (dort ist die Lage der Räume die Grundabbildung)
+          // und der Keil zum Kern schmal bleibt – sonst bliebe ein Punkt mit fremder Lage weit vom Kern zurück
+          if (inJoint || (Math.hypot(q.x - rg.x, q.y - rg.y) <= TRAPEZ_MAX_M && Math.hypot(q.x - baseMap(p).x, q.y - baseMap(p).y) < 0.05)) return q;
+        }
+        return rg;
+      }
+    }
+    return null;
+  };
   const map = (p: PtM): PtM => {
     if (jobjs && inJointWide(p)) {
-      // an der Kernkontur geht der Punkt immer mit dem Kern (sonst überlappt ein Ausgleichsraum den Kern)
-      for (const fr of coreFrames) {
-        if (p.x >= fr.lo.x + 0.5 - SNAP && p.x <= fr.hi.x - 0.5 + SNAP && p.y >= fr.lo.y + 0.5 - SNAP && p.y <= fr.hi.y - 0.5 + SNAP) {
-          // Trapezkern: ein Punkt allein an Räumen der anderen Lage geht mit ihnen (der Keil zum Kern wird Kernwand)
-          const rf = trapezPairs.size ? frameAt(p, true) : null;
-          if (rf && rf !== (fr.theta === 0 ? 'A' : 'B') && trapezPairs.has(`${fr.c0.x},${fr.c0.y}:${rf}`)) return rf === 'A' ? round(p) : rotP(p);
-          return rigid(p, fr);
-        }
-      }
+      const c = mapAtCore(p, true);
+      if (c) return c;
       const f = frameAt(p);
       if (f === 'A') return round(p);
       if (f === 'B') return rotP(p);
       return facadeSlide(p) ?? baseMap(p);
     }
     if (onOutline(p)) return baseMap(p);
-    for (const fr of coreFrames) {
-      if (p.x >= fr.lo.x + 0.5 - SNAP && p.x <= fr.hi.x - 0.5 + SNAP && p.y >= fr.lo.y + 0.5 - SNAP && p.y <= fr.hi.y - 0.5 + SNAP) return rigid(p, fr);
-    }
-    return baseMap(p);
+    return mapAtCore(p, false) ?? baseMap(p);
   };
   const isSegment = (x: unknown): x is { a: PtM; b: PtM; thicknessM: number; kind?: string } =>
     !!x && typeof x === 'object' && isPt((x as { a: unknown }).a) && isPt((x as { b: unknown }).b) && typeof (x as { thicknessM?: unknown }).thicknessM === 'number';

@@ -134,6 +134,12 @@ const DEFS: M[] = [
   des('UMW-H4', 'Starkregen: Öffnungen und Eingang', 'building', 'designInference', 'info', [], 'posthoc', ['UMW-H4', 'DWA-M 119']),
   des('UMW-R1', 'Radon: Schutz der Aufenthaltsräume', 'building', 'designFact', 'info', [], 'posthoc', ['UMW-R1', 'StrlSchG § 123']),
   des('UMW-S1', 'Störfall: Achtungsabstand', 'building', 'designInference', 'warning', [], 'posthoc', ['UMW-S1', 'KAS-18']),
+  // ---------- Grundrissfehler aus den Nutzer-Screenshots 16.11.2026 (rules/checks/grundriss.ts) ----------
+  des('EV-ABSTELL-NUTZBAR', 'Abstellraum nutzbar (ab 1,5 m²)', 'room', 'designInference', 'warning', ['design.rooms'], 'construction', ['EV-ABSTELL-NUTZBAR', 'B-09']),
+  des('EV-TUER-MOEBEL', 'Türflügel schlagen nicht über Möbel', 'unit', 'designInference', 'warning', ['design.rooms'], 'posthoc', ['EV-TUER-MOEBEL', 'EV-TUER-AUFSCHLAG']),
+  des('EV-DIELE-TUEREN', 'Diele nicht mit Türen überladen', 'room', 'designInference', 'warning', ['design.rooms'], 'posthoc', ['EV-DIELE-TUEREN', 'C-H1']),
+  des('EV-DIELE-MAX', 'Diele (mit offenem Flur) höchstens 12 m²', 'unit', 'designInference', 'warning', ['design.rooms'], 'construction', ['EV-DIELE-MAX', 'C-S5']),
+  des('EV-AUFENTHALT-STREIFEN', 'Kein Raumteil eines Aufenthaltsraums schmaler als 1,25 m', 'room', 'designInference', 'warning', ['design.rooms'], 'construction', ['EV-AUFENTHALT-STREIFEN', 'B2-MINWIDTH']),
   // ---------- Plattenanalyse (S1, gen/floor) ----------
   des('N1', 'Rechtwinkel-Näherung des Umrisses', 'floor', 'designInference', 'warning', [], 'construction'),
   des('PLATTE-FORM', 'Plattenform', 'floor', 'designInference', 'info', [], 'construction', ['A-11']),

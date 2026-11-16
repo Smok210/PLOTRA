@@ -120,8 +120,12 @@ const PACKAGE_VERSION = '0.1.0';
  * - Zweig Dielen (U5): Z3-3Zi-FLACH-e (Bad in eigener Spalte, Gang 1,625 m, bis 6,6 m Tiefe), Z2-3Zi-TIEF-a ab 12,0 m Tiefe;
  *   Schacht am Bad: ein Tageslichtbad umschließt einen in es verlegten Schacht, sonst einmal wiederholter Schachtplan.
  * 21 = Zusammenführung der Umwelt-Zweige (Lärm, Sonne, Gefahren, Dielen, App), 16.11.2026.
+ * 22 (Zweig grundriss) = Grundrissfehler aus den Nutzer-Screenshots 16.11.2026: Trapezkern auch außerhalb des Gelenks (Keil ins
+ *    Treppenhaus, Wohnungsgrenze am Podest gerade; nur mit schmalem Keil in der eigenen Schenkellage), Zonen-Suche ohne Schläuche
+ *    < 1,25 m in Aufenthaltsräumen (Stufe 0–2 hart, Stufe 3 Kosten), Zonen-Suche mit Kosten für Diele + Flur über 12 m², neue
+ *    Berichtsregeln EV-AUFENTHALT-STREIFEN, EV-DIELE-MAX, EV-ABSTELL-NUTZBAR, EV-TUER-MOEBEL, EV-DIELE-TUEREN.
  */
-const DTO_REVISION = 21;
+const DTO_REVISION = 22;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
