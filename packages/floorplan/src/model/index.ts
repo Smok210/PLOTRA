@@ -973,7 +973,13 @@ export interface FacadeEdge {
   noiseDbA?: number;
   /** Fassade zur Hauptwindrichtung (UMW-W1, nur mit GenInput.environment.windFromDeg) */
   windExposed?: true;
-  sunHours: number;                   // EV-13 approximation (21.3., no shading)
+  sunHours: number;                   // EV-13 approximation (21.3., no shading); with sunMeasured: hours21Mar of GenInput.environment.facadeSun
+  /** sunHours stammt aus der Sonnenrechnung (GenInput.environment.facadeSun, UMW-B5), nicht aus EV-13 */
+  sunMeasured?: true;
+  /** mögliche Sonnenstunden am 17.1. der Sonnenrechnung (UMW-B6, DIN 5034-1) */
+  sunHours17Jan?: number;
+  /** Vertical Sky Component in % der Sonnenrechnung (UMW-B7) */
+  vscPct?: number;
   orientationWeight: number;          // S 1.0, E/W 0.6, N 0.4 (rules.orientation)
   kind: 'facade' | 'gable';
   sourceEdgeIndex: number;            // index in input outline

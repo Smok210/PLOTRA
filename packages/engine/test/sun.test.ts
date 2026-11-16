@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest';
+import {
+  VSC_MAX_PCT, facadeSun, localTimeToUTC, runSunAnalysis, sunPosition, type FacadeProbe, type SunPrism,
+} from '../src/environment/sun.js';
+
+// Dresden-Neustadt (Leipziger Straße), wie der reale Testfall Leipziger 1
+const LAT = 51.0638;
+const LON = 13.7358;
+
+const rect = (x0: number, y0: number, x1: number, y1: number): { x: number; y: number }[] => [
+  { x: x0, y: y0 },
+  { x: x1, y: y0 },
+  { x: x1, y: y1 },
+  { x: x0, y: y1 },
+];
+
+/** Riegel 30 × 12 m (Ost–West), 5 Geschosse à 3 m, Südfassade y = 0, Nordfassade y = 12 */
+const own: SunPrism = { polygon: rect(0, 0, 30, 12), height: 15, scenario: true };
+const heights = [1.5, 4.5, 7.5, 10.5, 13.5];
+const south: FacadeProbe = { a: { x: 0, y: 0 }, b: { x: 30, y: 0 }, outward: { x: 0, y: -1 }, heights };
+const north: FacadeProbe = { a: { x: 30, y: 12 }, b: { x: 0, y: 12 }, outward: { x: 0, y: 1 }, heights };
+const east: FacadeProbe = { a: { x: 30, y: 0 }, b: { x: 30, y: 12 }, outward: { x: 1, y: 0 }, heights };
+const west: FacadeProbe = { a: { x: 0, y: 12 }, b: { x: 0, y: 0 }, outward: { x: -1, y: 0 }, heights };
+
+describe('Sonnenstand (NOAA)', () => {
+  it('Mittag 21.6. in Dresden ≈ 62,4°, Mitternacht unter dem Horizont, Aufgang im Osten', () => {
+    const p = sunPosition(new Date(Date.UTC(2026, 5, 21, 11, 7)), 51.05, 13.74);
+    expect(p.altitude).toBeGreaterThan(61.5);
+    expect(p.altitude).toBeLessThan(63);
+    expect(Math.abs(p.azimuth - 180)).toBeLessThan(3);
+    expect(sunPosition(new Date(Date.UTC(2026, 5, 21, 22, 0)), 51.05, 13.74).altitude).toBeLessThan(0);
+    const morning = sunPosition(localTimeToUTC(2026, 2, 21, 7 * 60, LON), LAT, LON);
+    expect(morning.azimuth).toBeGreaterThan(90);
+    expect(morning.azimuth).toBeLessThan(120);
+  });
+});
+
+describe('Fassadenbesonnung (UMW-B5)', () => {
+  it('freistehend: Süd 21.3. ≈ 11–12 h, Nord 0 h, Ost/West je ≈ 6 h; 17.1. Süd ≈ 8 h', () => {
+    const [s, n, e, w] = facadeSun([south, north, east, west], [own], { lat: LAT, lon: LON });
+    for (const fl of s!) {
+      expect(fl.hours21Mar).toBeGreaterThanOrEqual(11);
+      expect(fl.hours21Mar).toBeLessThanOrEqual(12.3);
+      expect(fl.hours17Jan).toBeGreaterThan(7);
+      expect(fl.hours17Jan).toBeLessThan(9);
+      expect(fl.vscPct).toBeCloseTo(VSC_MAX_PCT, 0);
+    }
+    for (const fl of n!) {
+      expect(fl.hours21Mar).toBe(0);
+      expect(fl.hours17Jan).toBe(0);
+    }
+    for (const fl of [...e!, ...w!]) {
+      expect(fl.hours21Mar).toBeGreaterThan(5.5);
+      expect(fl.hours21Mar).toBeLessThan(6.5);
+    }
+  });
+
+  it('verschattet: hoher Nachbar 15 m südlich (22 m hoch) nimmt den unteren Geschossen deutlich Sonne und Himmel', () => {
+    const neighbour: SunPrism = { polygon: rect(-20, -27, 50, -15), height: 22 };
+    const [s] = facadeSun([south], [own, neighbour], { lat: LAT, lon: LON });
+    const free = facadeSun([south], [own], { lat: LAT, lon: LON })[0]!;
+    expect(s![0]!.hours21Mar).toBeLessThan(free[0]!.hours21Mar - 4);
+    expect(s![0]!.hours21Mar).toBeLessThan(s![4]!.hours21Mar);
+    expect(s![0]!.vscPct).toBeLessThan(27);
+    expect(s![0]!.hours21MarMin).toBeLessThanOrEqual(s![0]!.hours21Mar);
+    expect(s![0]!.hours21MarMax).toBeGreaterThanOrEqual(s![0]!.hours21Mar);
+  });
+
+  it('Innenecke: der Flügel eines L verschattet die anschließende Fassade', () => {
+    // L: Riegel wie oben + Flügel nach Süden am Westende (x 0–12, y −20–0)
+    const wing: SunPrism = { polygon: rect(0, -20, 12, 0), height: 15 };
+    const southPart: FacadeProbe = { a: { x: 12, y: 0 }, b: { x: 30, y: 0 }, outward: { x: 0, y: -1 }, heights: [1.5] };
+    const [withWing] = facadeSun([southPart], [own, wing], { lat: LAT, lon: LON });
+    const [alone] = facadeSun([southPart], [own], { lat: LAT, lon: LON });
+    expect(withWing![0]!.hours21Mar).toBeLessThan(alone![0]!.hours21Mar - 1);
+  });
+
+  it('Probepunkte in einem anschließenden Baukörper zählen nicht (Stirnseite am Nachbarblock)', () => {
+    const next: SunPrism = { polygon: rect(30, 0, 60, 12), height: 15 };
+    const [e] = facadeSun([east], [own, next], { lat: LAT, lon: LON });
+    expect(e).toEqual([]);
+  });
+
+  it('App und Server rechnen gleich: Panel-Analyse (Standardwerte, ganzer Tag) und Fassadenauswertung ± 0,25 h', () => {
+    const neighbour: SunPrism = { polygon: rect(-10, -30, 40, -18), height: 24 };
+    const east2: SunPrism = { polygon: rect(45, -5, 60, 20), height: 18 };
+    const prisms = [own, neighbour, east2];
+    const app = runSunAnalysis('sun', prisms, { w: 300, h: 300, cx: 15, cy: 0 }, { year: 2026, month: 2, day: 21, fromMinutes: 0, toMinutes: 24 * 60 - 10, lat: LAT, lon: LON }, 20);
+    const probes = [south, north, east, west];
+    const server = facadeSun(probes, prisms, { lat: LAT, lon: LON, vsc: false });
+    let compared = 0;
+    probes.forEach((f, fi) => {
+      for (const [hi, z] of f.heights.entries()) {
+        // App-Proben dieser Fassade und Höhe (gleiche Normale, gleiche Höhe)
+        const xs = app.facades.filter((s) => s.z === z && s.normal!.x === f.outward.x && s.normal!.y === f.outward.y);
+        if (!xs.length) continue;
+        const appMean = xs.reduce((a, s) => a + s.value, 0) / xs.length;
+        expect(Math.abs(appMean - server[fi]![hi]!.hours21Mar), `Fassade ${fi}, z ${z}`).toBeLessThanOrEqual(0.25);
+        compared++;
+      }
+    });
+    expect(compared).toBe(20);
+  });
+
+  it('Laufzeit: Blockrand 8 Blöcke × 5 Geschosse mit 50 Nachbarn unter 2 s', () => {
+    const prisms: SunPrism[] = [];
+    const probes: FacadeProbe[] = [];
+    // Ring 80 × 60 m, Tiefe 12 m, als 4 Riegel; je Riegel zwei Längsseiten in je 2 Abschnitten
+    const ring = [rect(0, 0, 80, 12), rect(68, 12, 80, 60), rect(0, 48, 68, 60), rect(0, 12, 12, 48)];
+    for (const r of ring) prisms.push({ polygon: r, height: 16 });
+    for (const r of ring) {
+      const [a, b, c, d] = r as [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }, { x: number; y: number }];
+      for (const [p, q, o] of [[a, b, { x: 0, y: -1 }], [c, d, { x: 0, y: 1 }], [b, c, { x: 1, y: 0 }], [d, a, { x: -1, y: 0 }]] as const) {
+        const m = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+        probes.push({ a: p, b: m, outward: o, heights: [1.5, 5.5, 8.7, 11.9, 15.1] }, { a: m, b: q, outward: o, heights: [1.5, 5.5, 8.7, 11.9, 15.1] });
+      }
+    }
+    for (let i = 0; i < 50; i++) {
+      const x = -120 + (i % 10) * 35;
+      const y = -100 + Math.floor(i / 10) * 60;
+      if (x > -20 && x < 100 && y > -20 && y < 80) continue;
+      prisms.push({ polygon: rect(x, y, x + 20, y + 14), height: 12 + (i % 5) * 4 });
+    }
+    const t0 = performance.now();
+    const res = facadeSun(probes, prisms, { lat: LAT, lon: LON });
+    const ms = performance.now() - t0;
+    expect(res.length).toBe(probes.length);
+    expect(ms).toBeLessThan(2000);
+  });
+});

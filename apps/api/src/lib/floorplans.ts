@@ -115,6 +115,8 @@ export interface BlockJob {
   quietRetry?: boolean;
   /** Rückfall ohne Lärmangaben für die aktuelle Teilung schon versucht */
   quietTried?: boolean;
+  /** Rückfall ohne die Werte der Sonnenrechnung (Block.sideSun, UMW-B5) schon versucht */
+  sunTried?: boolean;
   /** vorläufige beste Auswahl während der Berechnung (wird beim Abschluss durch `plan` ersetzt) */
   preview?: FloorplanDTO;
 }
@@ -323,6 +325,8 @@ export class FloorplanService {
    * Rückfallkette nach einem fertig zusammengesetzten Plan (finishBlock). Reihenfolge:
    * 0. ohne Plan, schiefe Ecke mit Lärmseite (Regelwerk Umweltfaktoren, `quietRetry`): dieselbe Teilung ohne Lärmangaben
    *    (skewNoise false) – wie vor dem Regelwerk; je Teilung einmal (quietTried wird bei der nächsten Ersatzteilung zurückgesetzt);
+   * 0b. ohne Plan, Block mit Werten der Sonnenrechnung (sideSun, Dok. 49 UMW-B5): dieselbe Teilung ohne sie (Näherung EV-13) –
+   *    Umweltwerte dürfen die Räume nur umsortieren, nie einen Block ohne Grundriss lassen; die folgenden Stufen rechnen ohne sie;
    * 1. Ersatzteilungen der Engine (Teilung.alt → alt.alt …, höchstens MAX_ALT), solange kein Plan der Kette regelkonform ist
    *    (keine Variante oder keine regelkonforme, Zweig Laubengang) oder seine Erschließung über CIRCULATION_LIMIT liegt (Zweig Tiefe
    *    je Schenkel). Laubengang: andere Wohnungsfolge an derselben Galerie, zuletzt dieselbe Galerie ohne Kerne und Felder (freie
@@ -350,6 +354,13 @@ export class FloorplanService {
     if (!has && b.quietRetry && !b.quietTried) {
       b.quietTried = true;
       if (restart(b.geom!, { ...settings, skewNoise: false })) return true;
+    }
+    if (!has && !b.sunTried && b.geom?.['sideSun']) {
+      b.sunTried = true;
+      const { sideSun: _s, ...withoutSun } = b.geom;
+      void _s;
+      b.quietTried = false;
+      if (restart(withoutSun as FloorplanBlockGeometry, settings)) return true;
     }
     const alt = (b.geom?.['teilung'] as { alt?: unknown } | undefined)?.alt;
     if ((!b.best || !b.best.conform || b.best.share > CIRCULATION_LIMIT) && alt && (b.altTried ?? 0) < MAX_ALT) {

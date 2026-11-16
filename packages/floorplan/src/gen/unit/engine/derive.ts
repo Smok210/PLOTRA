@@ -35,6 +35,7 @@ import { freisitzEval, hasCorridorDiele, netDims, roomEval, roomLabel } from './
 import { NIGHT_TYPES, hasKitchen, isLiving } from './tags';
 import { bestDecomposition, carveVoids, decompositions, locksHold, mainDecomposition, cutValues, layoutValid, leafRect, rectsByTag, roomRects, toModelTree, toTopo, type Topo } from './tree';
 import type { ProfileView } from '@/model';
+import { SUN_MIN_COST, SUN_MIN_H } from '@/rules';
 
 /** Pattern as run by the engine (authored pattern or generated GENERIC grammar). */
 export interface RunSpec {
@@ -107,6 +108,8 @@ export const LIVING_NORTH_COST = 0.8;
 const NORTH_SUN_MAX_H = 2;
 /** facade contact that counts as a window side of the living room (mm) */
 const LIVING_NORTH_MIN_CONTACT = 1000;
+/** Aufenthaltsräume für UMW-B6 (Mindestbesonnung) */
+const SUN_HABITABLE: ReadonlySet<string> = new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'SCHLAFEN', 'ZIMMER', 'SCHALTZIMMER']);
 /** smallest bath window (rough, gen/detail) and the cost of a bath facade strip too short for it */
 const BATH_WINDOW_NET = 885;
 const BATH_BLIND_COST = 0.4;
@@ -316,6 +319,13 @@ export function evaluate(topo: Topo, vals: readonly number[], f: FCtx, params: U
       terms[k] = (terms[k] ?? 0) + v;
       cost += v;
     };
+    // UMW-B6 Mindestbesonnung (Dok. 49, rules/environment.sun.ts): hat die Wohnung eine Fensterfassade mit ≥ 1,5 h am 21.3.,
+    // soll ein Aufenthaltsraum dort liegen
+    {
+      const sunny = f.facades.filter((l) => !l.gallery && !l.tags.includes('noWindows') && l.sunHours >= SUN_MIN_H);
+      const hab = list.filter((r) => SUN_HABITABLE.has(r.type));
+      if (sunny.length && hab.length && !hab.some((r) => r.rects.some((q) => sunny.some((l) => contactLen(q, l) >= LIVING_NORTH_MIN_CONTACT)))) add('sunMin', SUN_MIN_COST);
+    }
     for (const r of list) {
       // KUECHE.windowlessRequires 'mechVent+shaft': a Küche of its own with less frontage than one window (0,885 m +
       // piers) is windowless and must touch a shaft (G1/SN: 1,8 m of south facade without a window, 2 m from the shaft)

@@ -22,6 +22,8 @@ export interface FacadeSegment {
   zTop: number;
   numberOfFloors: number;
   floorHeight: number;
+  /** Mittellinien-Segment im Gebäude-Koordinatensystem (detailing.blocks[i].centerline), Längsseiten; für die Zuordnung je Abschnitt */
+  center?: { a: Point2; b: Point2 };
 }
 
 export type NoiseClass = 'quiet' | 'moderate' | 'loud' | 'very_loud';
@@ -43,7 +45,22 @@ export interface SideSun {
   hours17Jan?: number;
   vscPct?: number;
   source_de?: string;
+  /**
+   * Werte je Mittellinien-Segment der Seite (Längsseiten mit Knick haben je Abschnitt eine eigene Lage zur Sonne), mit dem
+   * Segment im Gebäude-Koordinatensystem (a, b wie detailing.blocks[i].centerline). Der Host-Adapter ordnet sie über die Lage
+   * den Umrisskanten zu (auch nach Teilung an schiefen Ecken); ohne passenden Eintrag gilt der Wert der Seite.
+   */
+  bySeg?: SunSegment[];
   detail?: Record<string, unknown>;
+}
+
+/** Besonnung eines Mittellinien-Segments (SideSun.bySeg) */
+export interface SunSegment {
+  a: Point2;
+  b: Point2;
+  hours21Mar?: number;
+  hours17Jan?: number;
+  vscPct?: number;
 }
 
 /** Standortgefahren (wie SiteHazardsInput des Generators) */

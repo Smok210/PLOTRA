@@ -19,3 +19,6 @@ export {
   facesWind, isNoisy, laOfLevel, lpbOfDbA, noiseClassOf, noiseClassOfLevel, noiseCost, noiseStrength, noiseTags, requiredRwGes,
   type EnvironmentRule, type EnvironmentRuleId,
 } from './environment';
+export {
+  LARGE_LIVING_M2, SUN_JAN_MIN_H, SUN_MIN_COST, SUN_MIN_H, SUN_RULES, SUN_TARGET_H, VSC_GOOD_PCT, VSC_LOW_PCT, measuredSunHours, type SunRuleId,
+} from './environment.sun';

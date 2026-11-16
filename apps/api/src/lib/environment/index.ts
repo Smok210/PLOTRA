@@ -10,14 +10,14 @@ import { projectReferencePoint } from '../domain.js';
 import { fromJson } from '../../db.js';
 import { toLocal, type LonLat, type Point2 } from '../geo.js';
 import type { ProjectRow } from '../permissions.js';
-import { buildingFacades, buildingFootprints } from './geometry.js';
+import { buildingFacades, buildingFootprints, buildingPrisms } from './geometry.js';
 import { HAZARDS_REVISION, hazardsForSite } from './hazards.js';
 import { NOISE_REVISION, noiseForFacades } from './noise.js';
 import { SUN_REVISION, sunForFacades } from './sun.js';
 import type { BlockEnvironment, EnvDeps, EnvQuery, EnvSource, SiteEnvironment } from './types.js';
 
 export type * from './types.js';
-export { buildingFacades, buildingFootprints } from './geometry.js';
+export { buildingFacades, buildingFootprints, buildingPrisms } from './geometry.js';
 
 /** Version des Gesamtverfahrens (Cache); die Anbieter haben eigene Revisionen */
 export const ENVIRONMENT_REVISION = 1;
@@ -52,8 +52,9 @@ export function contextPrisms(project: Pick<ProjectRow, 'context_buildings'>, re
 export function envQueryOf(project: Pick<ProjectRow, 'context_buildings'>, ref: LonLat, building: Record<string, unknown>): EnvQuery {
   const facades = buildingFacades(building);
   const footprints = buildingFootprints(building);
-  const zTop = Math.max(0, ...facades.map((f) => f.zTop));
-  return { ref, facades, footprints, context: contextPrisms(project, ref), own: footprints.map((polygon) => ({ polygon, height: zTop })) };
+  // eigene Baukörper mit Gehrung und Traufhöhe je Block (Besonnung, UMW-B5)
+  const own = buildingPrisms(building).map(({ polygon, height }) => ({ polygon, height }));
+  return { ref, facades, footprints, context: contextPrisms(project, ref), own };
 }
 
 function cacheKey(q: EnvQuery): string {

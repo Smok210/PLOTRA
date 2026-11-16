@@ -155,6 +155,8 @@ function inSector(az: number, sector: readonly [number, number]): boolean {
 
 /** UMW-B3: Wohnung ab 3 Zimmern ohne Aufenthaltsraum-Fenster außerhalb des Nordsektors. Nur Verstöße (keine Pass-Einträge). */
 export const umwB3: CheckFn = (ri, P) => {
+  // mit Werten der Sonnenrechnung prüft UMW-B6 (checks/environment.sun.ts); UMW-B3 ist der Rückfall ohne sie
+  if (ri.plate.facades.some((f) => f.sunMeasured)) return [];
   const sector = ((P.tryGet('design.orientation')?.northSector ?? [315, 45]) as [number, number]);
   const out: RuleOutcome[] = [];
   for (const u of sortedUnits(ri)) {

@@ -2,6 +2,7 @@
 import { CIRCULATION_CHECKS } from './circulation';
 import { DESIGN_CHECKS } from './design';
 import { ENVIRONMENT_CHECKS } from './environment';
+import { SUN_CHECKS } from './environment.sun';
 import { FUNDING_CHECKS } from './funding';
 import { GRAPH_CHECKS } from './graph';
 import { LAW_CHECKS } from './law';
@@ -23,4 +24,5 @@ export const CHECKS: Readonly<Record<string, CheckFn>> = Object.freeze({
   ...CIRCULATION_CHECKS,
   ...OPTION_CHECKS,
   ...ENVIRONMENT_CHECKS,
+  ...SUN_CHECKS,
 });

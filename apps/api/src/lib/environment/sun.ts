@@ -1,10 +1,113 @@
-// Anbieter Besonnung/Tageslicht (Dok. 49, Paket U2): mögliche Sonnenstunden am 21.3./17.1. und VSC je Fassadenseite mit
-// Verschattung durch Umgebung und eigene Baukörper (UMW-B5). Phase 0: Platzhalter ohne Rechnung.
+// Anbieter Besonnung/Tageslicht (Dok. 49, Paket U2, Regel UMW-B5): mögliche Sonnenstunden am 21.3. und 17.1. und Vertical
+// Sky Component je Fassadenabschnitt und Geschoss, mit Verschattung durch die Umgebungsgebäude des Projekts und die eigenen
+// Baukörper aller Blöcke. Dieselbe Rechnung wie die Sonnenanalyse der App (@plotra/engine/sun: Sonnenstand NOAA,
+// Höhenraster 1 m, Ray-Marching, 10-min-Schritte).
+//
+// Wert einer Seite: je Mittellinien-Segment das ungünstigste Wohngeschoss (Geschosse ab FacadeSegment.zFirst), Mittel über
+// die Probepunkte des Abschnitts (alle 3 m, 0,35 m vor der Fassade, 1,5 m über Fußboden); die Seite selbst als
+// längengewichtetes Mittel ihrer Abschnitte, die Abschnitte einzeln in `bySeg` mit ihrer Lage (Kante → Label im Generator).
+// Ohne Umgebungsgebäude (nicht geladen) gilt im Generator weiter die Näherung EV-13 je Himmelsrichtung.
+// Orientierend, ersetzt kein Besonnungsgutachten (DIN EN 17037).
 
-import type { BlockEnvironment, EnvDeps, EnvQuery, ProviderResult } from './types.js';
+import { facadeSun, type FacadeFloorSun, type FacadeProbe } from '@plotra/engine/sun';
+import type { BlockEnvironment, EnvDeps, EnvQuery, FacadeSegment, FacadeSide, ProviderResult, SideSun } from './types.js';
 
-export const SUN_REVISION = 0;
+/** 1 = erste Rechnung (Dok. 49, Paket U2) */
+export const SUN_REVISION = 1;
 
-export async function sunForFacades(_q: EnvQuery, _deps: EnvDeps): Promise<ProviderResult<BlockEnvironment[]>> {
-  return { sources: [] };
+/** Höhe des Bezugspunkts über dem Fußboden (Fenstermitte; DIN EN 17037: mindestens 1,2 m) */
+export const SUN_WINDOW_Z_M = 1.5;
+
+export const SUN_SOURCE_DE = 'Besonnungsrechnung PLOTRA (21.3./17.1., Umgebungsgebäude und eigene Baukörper) – orientierend, ersetzt kein Gutachten';
+export const SUN_ATTRIBUTION =
+  'Sonnenstand nach NOAA; Umgebungsgebäude © Mapbox, © OpenStreetMap-Mitwirkende (ODbL), in Sachsen 3D-Stadtmodell LoD2 © GeoSN, dl-de/by-2-0';
+
+const r1 = (v: number): number => Math.round(v * 10) / 10;
+
+/** Fußbodenhöhen über Gelände je Geschoss (EG 0, 1. OG = Höhe EG, dann Geschosshöhe) */
+export function floorLevels(f: Pick<FacadeSegment, 'numberOfFloors' | 'zFirst' | 'zTop' | 'floorHeight'>): number[] {
+  const n = Math.max(1, f.numberOfFloors);
+  const ffh = n > 1 ? f.zTop - (n - 1) * f.floorHeight : f.zTop;
+  return Array.from({ length: n }, (_, k) => (k === 0 ? 0 : ffh + (k - 1) * f.floorHeight));
+}
+
+interface SegValue {
+  seg: number;
+  center?: { a: { x: number; y: number }; b: { x: number; y: number } };
+  len: number;
+  hours21Mar: number;
+  hours17Jan: number;
+  vscPct: number;
+  floors: { floor: number; z: number; hours21Mar: number; hours21MarMin: number; hours21MarMax: number; hours17Jan: number; vscPct: number; residential: boolean }[];
+}
+
+/** Ungünstigstes Wohngeschoss je Kennwert; ohne Wohngeschoss mit gültigem Punkt null */
+function segValue(f: FacadeSegment, rows: FacadeFloorSun[]): SegValue | null {
+  if (!rows.length) return null;
+  const levels = floorLevels(f);
+  const floors = rows.map((r, k) => ({
+    floor: k,
+    z: r.z,
+    hours21Mar: r.hours21Mar,
+    hours21MarMin: r.hours21MarMin,
+    hours21MarMax: r.hours21MarMax,
+    hours17Jan: r.hours17Jan,
+    vscPct: r.vscPct,
+    residential: (levels[k] ?? 0) >= f.zFirst - 1e-6,
+  }));
+  const res = floors.filter((x) => x.residential);
+  const use = res.length ? res : floors;
+  return {
+    seg: f.seg,
+    ...(f.center ? { center: f.center } : {}),
+    len: Math.hypot(f.b.x - f.a.x, f.b.y - f.a.y),
+    hours21Mar: Math.min(...use.map((x) => x.hours21Mar)),
+    hours17Jan: Math.min(...use.map((x) => x.hours17Jan)),
+    vscPct: Math.min(...use.map((x) => x.vscPct)),
+    floors,
+  };
+}
+
+/** Wert einer Seite aus ihren Abschnitten: längengewichtetes Mittel, Abschnitte einzeln in bySeg */
+function sideValue(segs: SegValue[]): SideSun {
+  const total = segs.reduce((s, x) => s + x.len, 0) || 1;
+  const w = (k: 'hours21Mar' | 'hours17Jan' | 'vscPct') => r1(segs.reduce((s, x) => s + x[k] * x.len, 0) / total);
+  const out: SideSun = { hours21Mar: w('hours21Mar'), hours17Jan: w('hours17Jan'), vscPct: w('vscPct'), source_de: SUN_SOURCE_DE };
+  const withCenter = segs.filter((s) => s.center);
+  if (withCenter.length > 1) out.bySeg = withCenter.map((s) => ({ a: s.center!.a, b: s.center!.b, hours21Mar: r1(s.hours21Mar), hours17Jan: r1(s.hours17Jan), vscPct: r1(s.vscPct) }));
+  out.detail = {
+    verfahren: 'je Abschnitt ungünstigstes Wohngeschoss (Mittel der Probepunkte), Seite längengewichtet',
+    abschnitte: segs.map((s) => ({ seg: s.seg, laengeM: r1(s.len), geschosse: s.floors })),
+  };
+  return out;
+}
+
+export async function sunForFacades(q: EnvQuery, _deps: EnvDeps): Promise<ProviderResult<BlockEnvironment[]>> {
+  const source = { id: 'sun', name_de: SUN_SOURCE_DE, attribution: SUN_ATTRIBUTION, ok: true };
+  if (!q.facades.length) return { sources: [] };
+  if (!q.context.length) {
+    return { sources: [source], notes_de: ['Besonnung: keine Umgebungsgebäude geladen – im Grundriss gilt die Näherung je Himmelsrichtung (EV-13).'] };
+  }
+  const probes: FacadeProbe[] = q.facades.map((f) => ({ a: f.a, b: f.b, outward: f.outward, heights: floorLevels(f).map((z) => z + SUN_WINDOW_Z_M) }));
+  const prisms = [...q.context.map((c) => ({ polygon: c.polygon, height: c.height })), ...q.own.map((c) => ({ polygon: c.polygon, height: c.height, scenario: true }))];
+  const t0 = Date.now();
+  const rows = facadeSun(probes, prisms, { lat: q.ref[1], lon: q.ref[0] });
+  const ms = Date.now() - t0;
+
+  const byBlock = new Map<number, Map<FacadeSide, SegValue[]>>();
+  q.facades.forEach((f, i) => {
+    const sides = byBlock.get(f.blockIndex) ?? new Map<FacadeSide, SegValue[]>();
+    byBlock.set(f.blockIndex, sides);
+    const e = sides.get(f.side) ?? [];
+    sides.set(f.side, e);
+    const v = segValue(f, rows[i]!);
+    if (v) e.push(v);
+  });
+  const blocks: BlockEnvironment[] = [];
+  for (const [blockIndex, sides] of [...byBlock.entries()].sort((a, b) => a[0] - b[0])) {
+    const sideSun: BlockEnvironment['sideSun'] = {};
+    for (const [side, e] of sides) if (e.length) sideSun[side] = sideValue(e);
+    if (Object.keys(sideSun).length) blocks.push({ blockIndex, sideSun });
+  }
+  return { value: blocks, sources: [source], notes_de: [`Besonnung: ${q.facades.length} Fassadenabschnitte, ${q.context.length} Umgebungsgebäude, ${ms} ms.`] };
 }

@@ -1,0 +1,539 @@
+// Besonnung und Tageslicht (Dok. 49, Regel UMW-B5): eine Rechnung für App und Server.
+// Sonnenstand nach NOAA (Spencer/Meeus-Näherung, Genauigkeit < 0,5°), Höhenraster der Prismen (Umgebungsgebäude, eigene
+// Baukörper) und Ray-Marching je Probepunkt. Portiert aus apps/web/src/lib/solar.ts und apps/web/src/lib/scene/sunAnalysis.ts
+// (ohne three.js); die App zeichnet das Ergebnis weiterhin selbst, der Server (apps/api/src/lib/environment/sun.ts) wertet
+// je Fassadenseite und Geschoss aus.
+//
+// Koordinaten: lokal in Metern, Ost = +x, Nord = +y (Projekt-Koordinaten der App und des Servers), Höhe z über Gelände.
+// Azimut der Sonne in Grad ab Nord im Uhrzeigersinn.
+
+const DEG = Math.PI / 180;
+
+export interface Pt {
+  x: number;
+  y: number;
+}
+
+/** Sonnenstand: Azimut in Grad (0 = Nord, im Uhrzeigersinn, 90 = Ost), Höhe über dem Horizont in Grad. */
+export interface SunPosition {
+  azimuth: number;
+  altitude: number;
+}
+
+function dayOfYearUTC(d: Date): number {
+  const start = Date.UTC(d.getUTCFullYear(), 0, 0);
+  return Math.floor((d.getTime() - start) / 86400000);
+}
+
+/** Sonnenstand für einen UTC-Zeitpunkt an lat/lon (Grad). */
+export function sunPosition(date: Date, lat: number, lon: number): SunPosition {
+  const doy = dayOfYearUTC(date);
+  const hours = date.getUTCHours() + date.getUTCMinutes() / 60 + date.getUTCSeconds() / 3600;
+  const gamma = ((2 * Math.PI) / 365) * (doy - 1 + (hours - 12) / 24);
+
+  const eqtime =
+    229.18 *
+    (0.000075 + 0.001868 * Math.cos(gamma) - 0.032077 * Math.sin(gamma) - 0.014615 * Math.cos(2 * gamma) - 0.040849 * Math.sin(2 * gamma));
+  const decl =
+    0.006918 -
+    0.399912 * Math.cos(gamma) +
+    0.070257 * Math.sin(gamma) -
+    0.006758 * Math.cos(2 * gamma) +
+    0.000907 * Math.sin(2 * gamma) -
+    0.002697 * Math.cos(3 * gamma) +
+    0.00148 * Math.sin(3 * gamma);
+
+  const timeOffset = eqtime + 4 * lon; // Minuten (UTC-basiert)
+  const tst = hours * 60 + timeOffset;
+  const ha = (tst / 4 - 180) * DEG;
+  const latR = lat * DEG;
+
+  const cosZen = Math.sin(latR) * Math.sin(decl) + Math.cos(latR) * Math.cos(decl) * Math.cos(ha);
+  const zenith = Math.acos(Math.min(1, Math.max(-1, cosZen)));
+  const altitude = 90 - zenith / DEG;
+
+  // Azimut (Nord = 0, im Uhrzeigersinn)
+  const sinZ = Math.sin(zenith) || 1e-9;
+  let cosAz = (Math.sin(latR) * Math.cos(zenith) - Math.sin(decl)) / (Math.cos(latR) * sinZ);
+  cosAz = Math.min(1, Math.max(-1, cosAz));
+  let az = Math.acos(cosAz) / DEG; // vom Süden gemessen
+  az = ha > 0 ? (az + 180) % 360 : (540 - az) % 360;
+
+  return { azimuth: az, altitude };
+}
+
+/**
+ * Lokale Sonnenzeit-Näherung: Ortszeit = UTC + lon/15 h, auf volle Stunden der Zeitzone gerundet (keine
+ * Zeitzonendatenbank offline). Für die UI („15:00“) als mittlere Ortszeit des Projektstandorts.
+ */
+export function localTimeToUTC(year: number, month: number, day: number, minutesOfDay: number, lon: number): Date {
+  const tzOffsetH = Math.round(lon / 15);
+  const utcMinutes = minutesOfDay - tzOffsetH * 60;
+  return new Date(Date.UTC(year, month, day, 0, utcMinutes));
+}
+
+/** Richtungsvektor zur Sonne in lokalen ENU-Koordinaten (x Ost, y Nord, z oben). */
+export function sunDirectionENU(pos: SunPosition): { x: number; y: number; z: number } {
+  const alt = pos.altitude * DEG;
+  const az = pos.azimuth * DEG;
+  return { x: Math.cos(alt) * Math.sin(az), y: Math.cos(alt) * Math.cos(az), z: Math.sin(alt) };
+}
+
+export function dayOfYear(month: number, day: number, year = new Date().getFullYear()): number {
+  return Math.floor((Date.UTC(year, month, day) - Date.UTC(year, 0, 0)) / 86400000);
+}
+
+export function pointInPolygon(pt: Pt, poly: readonly Pt[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]!;
+    const b = poly[j]!;
+    if (a.y > pt.y !== b.y > pt.y && pt.x < ((b.x - a.x) * (pt.y - a.y)) / (b.y - a.y || 1e-12) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Höhenraster und Sichtprüfung
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Prisma (Grundriss + Traufhöhe über Gelände); `scenario` = eigener Baukörper (App: Fassadenproben nur an diesen). */
+export interface SunPrism {
+  polygon: Pt[];
+  height: number;
+  base?: number;
+  scenario?: boolean;
+}
+
+/** Höhenraster: je Zelle die größte Höhe der Prismen, deren Grundriss den Zellmittelpunkt enthält. */
+export class HeightField {
+  data: Float32Array;
+  nx: number;
+  ny: number;
+  constructor(
+    public x0: number,
+    public y0: number,
+    public w: number,
+    public h: number,
+    public cell: number,
+    prisms: readonly SunPrism[]
+  ) {
+    this.nx = Math.ceil(w / cell);
+    this.ny = Math.ceil(h / cell);
+    this.data = new Float32Array(this.nx * this.ny);
+    for (const pr of prisms) {
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (const p of pr.polygon) {
+        minX = Math.min(minX, p.x);
+        minY = Math.min(minY, p.y);
+        maxX = Math.max(maxX, p.x);
+        maxY = Math.max(maxY, p.y);
+      }
+      const i0 = Math.max(0, Math.floor((minX - x0) / cell));
+      const i1 = Math.min(this.nx - 1, Math.floor((maxX - x0) / cell));
+      const j0 = Math.max(0, Math.floor((minY - y0) / cell));
+      const j1 = Math.min(this.ny - 1, Math.floor((maxY - y0) / cell));
+      for (let j = j0; j <= j1; j++) {
+        for (let i = i0; i <= i1; i++) {
+          const c = { x: x0 + (i + 0.5) * cell, y: y0 + (j + 0.5) * cell };
+          if (pointInPolygon(c, pr.polygon)) {
+            const k = j * this.nx + i;
+            if (pr.height > this.data[k]!) this.data[k] = pr.height;
+          }
+        }
+      }
+    }
+  }
+  at(x: number, y: number): number {
+    const i = Math.floor((x - this.x0) / this.cell);
+    const j = Math.floor((y - this.y0) / this.cell);
+    if (i < 0 || j < 0 || i >= this.nx || j >= this.ny) return 0;
+    return this.data[j * this.nx + i]!;
+  }
+  /** Ist der Himmel aus Punkt p (Höhe z) in Richtung (dx,dy horizontal normiert, tanAlt) frei? */
+  visible(p: Pt, z: number, dx: number, dy: number, tanAlt: number, maxH: number): boolean {
+    const step = this.cell * 0.9;
+    const maxDist = tanAlt > 0.001 ? Math.min(1500, (maxH - z) / tanAlt) : 1500;
+    for (let d = step; d <= maxDist; d += step) {
+      const x = p.x + dx * d;
+      const y = p.y + dy * d;
+      if (x < this.x0 || y < this.y0 || x > this.x0 + this.w || y > this.y0 + this.h) return true;
+      if (this.at(x, y) > z + d * tanAlt) return false;
+    }
+    return true;
+  }
+}
+
+/**
+ * Abstand des Strahl-Startpunkts vor der Fassade (m): mindestens eine Dreiviertelzelle, damit die Rasterzellen des eigenen
+ * Baukörpers, die bis zu einer halben Zelle über die Fassade hinausragen, den Strahl bei streifendem Sonnenstand nicht
+ * fälschlich verschatten. Der Anzeigepunkt der App bleibt 0,35 m vor der Fassade.
+ */
+export function rayOffset(cell: number): number {
+  return Math.max(0.35, 0.75 * cell);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Sonnenrichtungen und Himmelsstrahlen
+// ---------------------------------------------------------------------------------------------------------------------
+
+export interface SunHoursParams {
+  year: number;
+  /** Monat 0–11 (wie Date) */
+  month: number;
+  day: number;
+  /** Zeitfenster in Minuten Ortszeit (localTimeToUTC) */
+  fromMinutes: number;
+  toMinutes: number;
+  lat: number;
+  lon: number;
+  stepMinutes?: number;
+  /** Mindesthöhe der Sonne in Grad (Standard 0,5°, wie die App bisher) */
+  minAltitudeDeg?: number;
+}
+
+export interface SunDir {
+  dx: number;
+  dy: number;
+  tan: number;
+  ux: number;
+  uy: number;
+  uz: number;
+}
+
+/** Zeitschritt der Sonnenstunden (min), App und Server gleich (die App rechnete bis Dok. 49 mit 30 min). */
+export const SUN_STEP_MINUTES = 10;
+/** Rasterweite des Höhenrasters (m), App und Server gleich (die App rechnete bis Dok. 49 mit 2 m). */
+export const SUN_CELL_M = 1;
+
+/** Sonnenrichtungen im Zeitfenster (Schritt stepMinutes, Standard SUN_STEP_MINUTES), nur über der Mindesthöhe. */
+export function sunDirections(params: SunHoursParams): SunDir[] {
+  const step = params.stepMinutes ?? SUN_STEP_MINUTES;
+  const minAlt = params.minAltitudeDeg ?? 0.5;
+  const dirs: SunDir[] = [];
+  for (let m = params.fromMinutes; m <= params.toMinutes; m += step) {
+    const pos = sunPosition(localTimeToUTC(params.year, params.month, params.day, m, params.lon), params.lat, params.lon);
+    if (pos.altitude <= minAlt) continue;
+    const d = sunDirectionENU(pos);
+    const hl = Math.hypot(d.x, d.y) || 1;
+    dirs.push({ dx: d.x / hl, dy: d.y / hl, tan: d.z / hl, ux: d.x, uy: d.y, uz: d.z });
+  }
+  return dirs;
+}
+
+/**
+ * Mögliche Sonnenstunden an Punkt p (Höhe z). Mit `normal` (Außennormale einer Fassade) zählen nur Sonnenstände vor der
+ * Fassade; `hoursPer` = Stunden je Richtung (Schritt / 60).
+ */
+export function sunHoursAt(hf: HeightField, p: Pt, z: number, normal: Pt | null, dirs: readonly SunDir[], hoursPer: number, maxH: number): number {
+  let hrs = 0;
+  for (const d of dirs) {
+    if (normal && d.ux * normal.x + d.uy * normal.y <= 0) continue;
+    if (hf.visible(p, z, d.dx, d.dy, d.tan, maxH)) hrs += hoursPer;
+  }
+  return hrs;
+}
+
+export interface SkyRay {
+  dx: number;
+  dy: number;
+  tan: number;
+  e: number;
+  L: number;
+}
+
+/** Himmelsstrahlen für VSC/Himmelssichtfaktor: 24 Azimute × 9 Höhen, Leuchtdichte des CIE-bedeckten Himmels (1 + 2 sin e) / 3. */
+export const SKY_RAYS: readonly SkyRay[] = (() => {
+  const AZ = 24;
+  const EL = [5, 15, 25, 35, 45, 55, 65, 75, 85];
+  const rays: SkyRay[] = [];
+  for (let a = 0; a < AZ; a++) {
+    const az = (a / AZ) * Math.PI * 2;
+    for (const eDeg of EL) {
+      const e = (eDeg * Math.PI) / 180;
+      rays.push({ dx: Math.sin(az), dy: Math.cos(az), tan: Math.tan(e), e, L: (1 + 2 * Math.sin(e)) / 3 });
+    }
+  }
+  return rays;
+})();
+
+/** VSC einer unverbauten senkrechten Fläche (BRE 209): 39,6 % */
+export const VSC_MAX_PCT = 39.6;
+
+/** Vertical Sky Component (%) an einem Fassadenpunkt mit Außennormale `normal` (CIE-bedeckter Himmel, max. 39,6 %). */
+export function vscAt(hf: HeightField, p: Pt, z: number, normal: Pt, maxH: number): number {
+  let vis = 0;
+  let total = 0;
+  for (const r of SKY_RAYS) {
+    const inc = r.dx * normal.x + r.dy * normal.y;
+    if (inc <= 0) continue;
+    const w = r.L * inc * Math.cos(r.e) * Math.cos(r.e);
+    total += w;
+    if (hf.visible(p, z, r.dx, r.dy, r.tan, maxH)) vis += w;
+  }
+  return total > 0 ? (vis / total) * VSC_MAX_PCT : 0;
+}
+
+/** Himmelssichtfaktor (%) an einem Bodenpunkt. */
+export function skyViewAt(hf: HeightField, p: Pt, z: number, maxH: number): number {
+  let vis = 0;
+  let totalH = 0;
+  for (const r of SKY_RAYS) {
+    const w = r.L * Math.sin(r.e) * Math.cos(r.e);
+    totalH += w;
+    if (hf.visible(p, z, r.dx, r.dy, r.tan, maxH)) vis += w;
+  }
+  return (vis / totalH) * 100;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Szenenanalyse der App (Boden + Fassaden)
+// ---------------------------------------------------------------------------------------------------------------------
+
+export interface Sample {
+  p: Pt;
+  z: number;
+  normal: Pt | null;
+  value: number;
+}
+
+export interface AnalysisResult {
+  mode: 'sun' | 'vsc';
+  ground: { grid: Float32Array; nx: number; ny: number; x0: number; y0: number; step: number };
+  facades: Sample[];
+  max: number;
+  histogram: number[];
+  unit: string;
+}
+
+/** Fassadenproben der eigenen Prismen: alle `spacing` m je Kante, 0,35 m vor der Fassade, je Geschoss (Höhe floorH/2 + k·floorH). */
+export function facadeSamples(prisms: readonly SunPrism[], spacing = 3, floorH = 3): { p: Pt; z: number; normal: Pt }[] {
+  const out: { p: Pt; z: number; normal: Pt }[] = [];
+  for (const pr of prisms) {
+    if (!pr.scenario) continue;
+    const poly = pr.polygon;
+    // Umlaufsinn für Außennormale
+    let area = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i]!;
+      const b = poly[(i + 1) % poly.length]!;
+      area += a.x * b.y - b.x * a.y;
+    }
+    const ccw = area > 0;
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i]!;
+      const b = poly[(i + 1) % poly.length]!;
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (len < 0.5) continue;
+      const tx = (b.x - a.x) / len;
+      const ty = (b.y - a.y) / len;
+      const normal = ccw ? { x: ty, y: -tx } : { x: -ty, y: tx };
+      const n = Math.max(1, Math.round(len / spacing));
+      for (let k = 0; k < n; k++) {
+        const t = (k + 0.5) / n;
+        const base = { x: a.x + (b.x - a.x) * t + normal.x * 0.35, y: a.y + (b.y - a.y) * t + normal.y * 0.35 };
+        for (let z = floorH / 2; z < pr.height; z += floorH) out.push({ p: base, z, normal });
+      }
+    }
+  }
+  return out;
+}
+
+function histogram(samples: readonly Sample[], max: number, bins = 8): number[] {
+  const h = new Array<number>(bins).fill(0);
+  for (const s of samples) h[Math.min(bins - 1, Math.floor((s.value / max) * bins))]!++;
+  const total = samples.length || 1;
+  return h.map((v) => v / total);
+}
+
+/**
+ * Sonnenstunden- bzw. VSC-Analyse einer Szene (App, Panel „Sonne und Schatten“): Boden als Raster, Fassaden der eigenen
+ * Prismen als Proben. Höhenraster mit `cell` m (Standard SUN_CELL_M wie der Server).
+ */
+export function runSunAnalysis(
+  mode: 'sun' | 'vsc',
+  prisms: readonly SunPrism[],
+  extent: { w: number; h: number; cx?: number; cy?: number },
+  params: SunHoursParams,
+  groundStep = 4,
+  cell = SUN_CELL_M
+): AnalysisResult {
+  const x0 = (extent.cx ?? 0) - extent.w / 2;
+  const y0 = (extent.cy ?? 0) - extent.h / 2;
+  const hf = new HeightField(x0, y0, extent.w, extent.h, cell, prisms);
+  const maxH = Math.max(1, ...prisms.map((p) => p.height));
+  const facades = facadeSamples(prisms);
+  const off = rayOffset(cell) - 0.35;
+  const origin = (f: { p: Pt; normal: Pt }): Pt => ({ x: f.p.x + f.normal.x * off, y: f.p.y + f.normal.y * off });
+
+  if (mode === 'sun') {
+    const nx = Math.ceil(extent.w / groundStep);
+    const ny = Math.ceil(extent.h / groundStep);
+    const grid = new Float32Array(nx * ny);
+    const step = params.stepMinutes ?? SUN_STEP_MINUTES;
+    const dirs = sunDirections(params);
+    const hoursPer = step / 60;
+    for (let j = 0; j < ny; j++) {
+      for (let i = 0; i < nx; i++) {
+        const p = { x: x0 + (i + 0.5) * groundStep, y: y0 + (j + 0.5) * groundStep };
+        if (hf.at(p.x, p.y) > 0) {
+          grid[j * nx + i] = -1; // unter Gebäude
+          continue;
+        }
+        grid[j * nx + i] = sunHoursAt(hf, p, 0.2, null, dirs, hoursPer, maxH);
+      }
+    }
+    const fSamples: Sample[] = facades.map((f) => ({ ...f, value: sunHoursAt(hf, origin(f), f.z, f.normal, dirs, hoursPer, maxH) }));
+    const max = Math.max(1, (params.toMinutes - params.fromMinutes) / 60);
+    return { mode, ground: { grid, nx, ny, x0, y0, step: groundStep }, facades: fSamples, max, histogram: histogram(fSamples, max), unit: 'h' };
+  }
+
+  // VSC (Fassaden, max. 39,6 %) bzw. Himmelssichtfaktor (Boden, %), CIE-bedeckter Himmel
+  const groundStepVsc = groundStep * 1.5;
+  const gnx = Math.ceil(extent.w / groundStepVsc);
+  const gny = Math.ceil(extent.h / groundStepVsc);
+  const ggrid = new Float32Array(gnx * gny);
+  for (let j = 0; j < gny; j++) {
+    for (let i = 0; i < gnx; i++) {
+      const p = { x: x0 + (i + 0.5) * groundStepVsc, y: y0 + (j + 0.5) * groundStepVsc };
+      if (hf.at(p.x, p.y) > 0) {
+        ggrid[j * gnx + i] = -1;
+        continue;
+      }
+      ggrid[j * gnx + i] = skyViewAt(hf, p, 0.2, maxH);
+    }
+  }
+  const fSamples: Sample[] = facades.map((f) => ({ ...f, value: vscAt(hf, origin(f), f.z, f.normal, maxH) }));
+  return {
+    mode,
+    ground: { grid: ggrid, nx: gnx, ny: gny, x0, y0, step: groundStepVsc },
+    facades: fSamples,
+    max: VSC_MAX_PCT,
+    histogram: histogram(fSamples, VSC_MAX_PCT),
+    unit: '%',
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Fassadenauswertung des Servers (je Fassadenabschnitt und Geschoss)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Ein gerader Fassadenabschnitt mit Außennormale und den Probehöhen je Geschoss (m über Gelände). */
+export interface FacadeProbe {
+  a: Pt;
+  b: Pt;
+  outward: Pt;
+  heights: readonly number[];
+}
+
+/** Werte eines Fassadenabschnitts in einem Geschoss: Mittel über die Probepunkte, dazu Kleinst- und Größtwert. */
+export interface FacadeFloorSun {
+  z: number;
+  /** Probepunkte, die nicht in einem anderen Baukörper liegen */
+  points: number;
+  hours21Mar: number;
+  hours21MarMin: number;
+  hours21MarMax: number;
+  hours17Jan: number;
+  vscPct: number;
+  vscPctMin: number;
+}
+
+export interface FacadeSunOptions {
+  lat: number;
+  lon: number;
+  /** Jahr der Stichtage (Standard 2026) */
+  year?: number;
+  /** Rasterweite des Höhenrasters (Standard 1 m) */
+  cellM?: number;
+  /** Zeitschritt (Standard 10 min) */
+  stepMinutes?: number;
+  /** Abstand der Probepunkte entlang der Fassade (Standard 3 m, wie die App) */
+  spacingM?: number;
+  /** Rand um die Szene (Standard 20 m) */
+  marginM?: number;
+  /** Mindesthöhe der Sonne (Standard 0,5°, wie die App) */
+  minAltitudeDeg?: number;
+  /** VSC mitrechnen (Standard ja) */
+  vsc?: boolean;
+}
+
+/** Probepunkte eines Abschnitts: alle spacing m (Mitte der Teilstücke) wie facadeSamples der App, 0,35 m vor der Fassade. */
+export function probePoints(f: Pick<FacadeProbe, 'a' | 'b' | 'outward'>, spacing = 3): Pt[] {
+  const len = Math.hypot(f.b.x - f.a.x, f.b.y - f.a.y);
+  if (len < 0.5) return [];
+  const n = Math.max(1, Math.round(len / spacing));
+  const out: Pt[] = [];
+  for (let k = 0; k < n; k++) {
+    const t = (k + 0.5) / n;
+    out.push({ x: f.a.x + (f.b.x - f.a.x) * t + f.outward.x * 0.35, y: f.a.y + (f.b.y - f.a.y) * t + f.outward.y * 0.35 });
+  }
+  return out;
+}
+
+const round = (v: number, q: number): number => Number((Math.round(v / q) * q).toFixed(3));
+
+/**
+ * Mögliche Sonnenstunden am 21.3. und 17.1. (ganzer Tag) und VSC je Fassadenabschnitt und Probehöhe gegen die Prismen
+ * (Umgebung + eigene Baukörper). Probepunkte innerhalb eines Prismas (Fassade an einem anschließenden Baukörper) zählen
+ * nicht; ein Geschoss ohne gültigen Punkt fehlt im Ergebnis. Rundung: Stunden auf 0,05 h, VSC auf 0,1 %.
+ */
+export function facadeSun(facades: readonly FacadeProbe[], prisms: readonly SunPrism[], opts: FacadeSunOptions): FacadeFloorSun[][] {
+  const cell = opts.cellM ?? SUN_CELL_M;
+  const step = opts.stepMinutes ?? SUN_STEP_MINUTES;
+  const spacing = opts.spacingM ?? 3;
+  const margin = opts.marginM ?? 20;
+  const year = opts.year ?? 2026;
+  const doVsc = opts.vsc !== false;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  const grow = (p: Pt) => {
+    minX = Math.min(minX, p.x);
+    minY = Math.min(minY, p.y);
+    maxX = Math.max(maxX, p.x);
+    maxY = Math.max(maxY, p.y);
+  };
+  for (const pr of prisms) pr.polygon.forEach(grow);
+  for (const f of facades) {
+    grow(f.a);
+    grow(f.b);
+  }
+  if (!Number.isFinite(minX)) return facades.map(() => []);
+  const x0 = minX - margin;
+  const y0 = minY - margin;
+  const hf = new HeightField(x0, y0, maxX - minX + 2 * margin, maxY - minY + 2 * margin, cell, prisms);
+  const maxH = Math.max(1, ...prisms.map((p) => p.height));
+  const day = (month: number, d: number): SunHoursParams => ({ year, month, day: d, fromMinutes: 0, toMinutes: 24 * 60 - step, lat: opts.lat, lon: opts.lon, stepMinutes: step, ...(opts.minAltitudeDeg !== undefined ? { minAltitudeDeg: opts.minAltitudeDeg } : {}) });
+  const mar = sunDirections(day(2, 21));
+  const jan = sunDirections(day(0, 17));
+  const hoursPer = step / 60;
+  const off = rayOffset(cell) - 0.35;
+  return facades.map((f) => {
+    const pts = probePoints(f, spacing).filter((p) => !prisms.some((pr) => pointInPolygon(p, pr.polygon)));
+    const origins = pts.map((p) => ({ x: p.x + f.outward.x * off, y: p.y + f.outward.y * off }));
+    const out: FacadeFloorSun[] = [];
+    if (!origins.length) return out;
+    for (const z of f.heights) {
+      const m = origins.map((p) => sunHoursAt(hf, p, z, f.outward, mar, hoursPer, maxH));
+      const j = origins.map((p) => sunHoursAt(hf, p, z, f.outward, jan, hoursPer, maxH));
+      const v = doVsc ? origins.map((p) => vscAt(hf, p, z, f.outward, maxH)) : [];
+      const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / (xs.length || 1);
+      out.push({
+        z,
+        points: origins.length,
+        hours21Mar: round(mean(m), 0.05),
+        hours21MarMin: round(Math.min(...m), 0.05),
+        hours21MarMax: round(Math.max(...m), 0.05),
+        hours17Jan: round(mean(j), 0.05),
+        vscPct: doVsc ? round(mean(v), 0.1) : NaN,
+        vscPctMin: doVsc ? round(Math.min(...v), 0.1) : NaN,
+      });
+    }
+    return out;
+  });
+}

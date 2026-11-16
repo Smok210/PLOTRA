@@ -114,6 +114,11 @@ const DEFS: M[] = [
   des('UMW-B3', 'Besonnung: keine reine Nordwohnung ab 3 Zimmern', 'unit', 'designInference', 'warning', ['design.orientation'], 'posthoc', ['UMW-B3', 'D-04', 'DIN 5034-1']),
   des('UMW-B4', 'Besonnung: Freisitz besonnt', 'unit', 'designInference', 'info', [], 'construction', ['UMW-B4', 'B-10']),
   des('UMW-W1', 'Wind: Freisitz nicht zur Hauptwindrichtung', 'unit', 'designInference', 'info', [], 'construction', ['UMW-W1']),
+  // Besonnung aus der Sonnenrechnung (Dok. 49, Paket U2, rules/environment.sun.ts): nur mit GenInput.environment.facadeSun
+  des('UMW-B5', 'Besonnung: Sonnenstunden je Fassade (Sonnenrechnung)', 'floor', 'designFact', 'info', [], 'posthoc', ['UMW-B5', 'DIN EN 17037 A.5']),
+  des('UMW-B6', 'Besonnung: Mindestbesonnung je Wohnung (1,5 h am 21.3.)', 'unit', 'designInference', 'warning', [], 'construction', ['UMW-B6', 'DIN EN 17037 Tab. A.6', 'DIN 5034-1']),
+  des('UMW-B7', 'Tageslicht: Vertical Sky Component je Fassade', 'floor', 'designInference', 'warning', [], 'posthoc', ['UMW-B7', 'BRE 209']),
+  des('UMW-B8', 'Sommerlicher Wärmeschutz: Westlage und Sonnenschutz', 'unit', 'designInference', 'info', [], 'posthoc', ['UMW-B8', 'DIN 4108-2']),
   // ---------- Plattenanalyse (S1, gen/floor) ----------
   des('N1', 'Rechtwinkel-Näherung des Umrisses', 'floor', 'designInference', 'warning', [], 'construction'),
   des('PLATTE-FORM', 'Plattenform', 'floor', 'designInference', 'info', [], 'construction', ['A-11']),

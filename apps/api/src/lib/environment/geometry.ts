@@ -41,7 +41,8 @@ export function buildingFacades(building: Record<string, unknown>): FacadeSegmen
   const blocks = det?.type === 'detailed' && Array.isArray(det.blocks) ? det.blocks : [];
   const out: FacadeSegment[] = [];
   blocks.forEach((bl, blockIndex) => {
-    const cl = (bl.centerline ?? []).map((p) => toProject(p, t));
+    const raw = bl.centerline ?? [];
+    const cl = raw.map((p) => toProject(p, t));
     if (cl.length < 2) return;
     const floors = Math.max(1, Math.round(bl.numberOfFloors ?? 1));
     const ffh = bl.firstFloorHeight ?? 3;
@@ -54,8 +55,9 @@ export function buildingFacades(building: Record<string, unknown>): FacadeSegmen
       const d = unit(sub(q, p));
       const n = leftOf(d);
       const h = wOf(i) / 2;
-      out.push({ ...base, side: 'left', seg: i, a: add(p, mul(n, h)), b: add(q, mul(n, h)), outward: n });
-      out.push({ ...base, side: 'right', seg: i, a: add(p, mul(n, -h)), b: add(q, mul(n, -h)), outward: mul(n, -1) });
+      const center = { a: { x: raw[i]!.x, y: raw[i]!.y }, b: { x: raw[i + 1]!.x, y: raw[i + 1]!.y } };
+      out.push({ ...base, side: 'left', seg: i, a: add(p, mul(n, h)), b: add(q, mul(n, h)), outward: n, center });
+      out.push({ ...base, side: 'right', seg: i, a: add(p, mul(n, -h)), b: add(q, mul(n, -h)), outward: mul(n, -1), center });
     }
     const end = (p: Point2, d: Point2, w: number, side: 'start' | 'end') => {
       const n = leftOf(d);
@@ -76,4 +78,54 @@ export function buildingFootprints(building: Record<string, unknown>): Point2[][
     if (r) polys.push([r.a, r.b, l.b, l.a]);
   }
   return polys;
+}
+
+/** Schnittpunkt der Geraden p + s·d und q + t·e; null bei (fast) parallelen Geraden */
+function intersectLines(p: Point2, d: Point2, q: Point2, e: Point2): Point2 | null {
+  const den = d.x * e.y - d.y * e.x;
+  if (Math.abs(den) < 1e-6) return null;
+  const s = ((q.x - p.x) * e.y - (q.y - p.y) * e.x) / den;
+  return add(p, mul(d, s));
+}
+
+/**
+ * Baukörper der Blöcke als Prismen in Projekt-Koordinaten (Besonnung, Dok. 49 UMW-B5): Umriss aus der Mittellinie mit
+ * Gehrung an den Knicken (wie der Umriss der App, polylineToPolygon) und Traufhöhe je Block.
+ */
+export function buildingPrisms(building: Record<string, unknown>): { blockIndex: number; polygon: Point2[]; height: number }[] {
+  const det = building['detailing'] as { type?: string; blocks?: BlockLike[] } | undefined;
+  const fp = building['footprint'] as { width?: number } | undefined;
+  const t = building['transformation'] as { position?: Point2; rotation?: number } | undefined;
+  const blocks = det?.type === 'detailed' && Array.isArray(det.blocks) ? det.blocks : [];
+  const out: { blockIndex: number; polygon: Point2[]; height: number }[] = [];
+  blocks.forEach((bl, blockIndex) => {
+    const cl = (bl.centerline ?? []).map((p) => toProject(p, t));
+    if (cl.length < 2) return;
+    const floors = Math.max(1, Math.round(bl.numberOfFloors ?? 1));
+    const height = (bl.firstFloorHeight ?? 3) + (floors - 1) * (bl.floorHeight ?? 3);
+    const wOf = (i: number) => bl.widths?.[i] ?? bl.widths?.[0] ?? fp?.width ?? 12;
+    const side = (sign: 1 | -1): Point2[] => {
+      const pts: Point2[] = [];
+      for (let i = 0; i < cl.length; i++) {
+        const segIn = i > 0 ? i - 1 : null;
+        const segOut = i < cl.length - 1 ? i : null;
+        const off = (s: number) => {
+          const d = unit(sub(cl[s + 1]!, cl[s]!));
+          return { d, o: mul(leftOf(d), (sign * wOf(s)) / 2) };
+        };
+        if (segIn !== null && segOut !== null) {
+          const a = off(segIn);
+          const b = off(segOut);
+          const x = intersectLines(add(cl[i]!, a.o), a.d, add(cl[i]!, b.o), b.d);
+          pts.push(x ?? add(cl[i]!, b.o));
+        } else {
+          const s = (segOut ?? segIn)!;
+          pts.push(add(cl[i]!, off(s).o));
+        }
+      }
+      return pts;
+    };
+    out.push({ blockIndex, polygon: [...side(1), ...side(-1).reverse()], height });
+  });
+  return out;
 }

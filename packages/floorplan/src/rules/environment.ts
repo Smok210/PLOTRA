@@ -13,11 +13,14 @@
  * Fassaden ohne Tag und ohne Angabe haben keine Lärmangabe: an ihnen wertet keine Lärmregel.
  */
 import type { FacadeNoiseLevel, FacadeTag, Laermpegelbereich, NoiseClass, RoomType } from '@/model';
+// Besonnung aus der Sonnenrechnung (Dok. 49, Paket U2): eigene Datei
+import { SUN_RULES, type SunRuleId } from './environment.sun';
 
 export type EnvironmentRuleId =
   | 'UMW-L1' | 'UMW-L2' | 'UMW-L3' | 'UMW-L4' | 'UMW-L5'
   | 'UMW-B1' | 'UMW-B2' | 'UMW-B3' | 'UMW-B4'
-  | 'UMW-W1';
+  | 'UMW-W1'
+  | SunRuleId;
 
 export interface EnvironmentRule {
   id: EnvironmentRuleId;
@@ -123,6 +126,8 @@ export const ENVIRONMENT_RULES: readonly EnvironmentRule[] = Object.freeze([
     wirkung_de: 'gen/floor/plate.ts windExposed, gen/detail/freisitz.ts contactValue.',
     pruefung: 'ableitung',
   },
+  // UMW-B5–B8 (Sonnenrechnung, Dok. 49 Paket U2): rules/environment.sun.ts
+  ...SUN_RULES,
 ] satisfies EnvironmentRule[]);
 
 // ------------------------------------------------------------------------------------------------
