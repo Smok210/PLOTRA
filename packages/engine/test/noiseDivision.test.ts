@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { carryNoise, noiseSourceBlock } from '../src/generate.js';
 import { chooseNoiseAlternative, type NoiseVariantMetrics } from '../src/noiseAlternative.js';
 import { blockNoisePlan, mergeSideNoise, sleepNoiseLevel, type SideNoiseMap } from '../src/noiseDivision.js';
-import { keepNoiseTypes, mixDeviation } from '../src/building.js';
+import { adoptTeilungAlternatives, keepNoiseTypes, mixDeviation } from '../src/building.js';
 import { targetShares, isLaubengangId } from '../src/typologies.js';
 import { DEFAULT_BLOCK_PLAN_CONFIG } from '../src/defaults.js';
 import type { Block, Building, DetailedDetailing, Point2 } from '../src/types.js';
@@ -470,5 +470,49 @@ describe('Leipziger 1 mit Lärmkarte (Kennzahlen der Teilung, Prüfung 16.11.202
     expect(env.filter((bl) => bl.centerline.length >= 3 && bl.teilung?.noise && !bl.teilung.noise.veryHigh).length).toBeGreaterThan(0);
     expect(env.every((bl) => !bl.teilung?.noise?.mixLeft)).toBe(true);
     expect(mixDeviation(env, shares)).toBeLessThanOrEqual(Math.max(10, mixDeviation(regen(fx.base), shares)) + 1e-9);
+  });
+});
+
+describe('Ersatzteilung des Grundriss-Dienstes übernehmen (adoptTeilungAlternatives, Prüfung 17.11.2026)', () => {
+  const fx = JSON.parse(readFileSync(new URL('./fixtures/leipziger1-laerm.json', import.meta.url), 'utf8')) as { env: Building };
+  const r = regenerateBuilding({ building: fx.env, options: { targetUnitDistribution: fx.env.targets!.targetUnitDistribution }, seed: 1 });
+  const b = r.plotraObjects.find((o) => (o as { type?: string }).type === 'building') as Building;
+  const shares = targetShares(fx.env.targets!.targetUnitDistribution);
+  it('B5 plant erst mit der Teilung mit gehaltenem Mix: sie wird die Teilung, Befund und Mixangaben passen', () => {
+    const before = JSON.stringify(b);
+    const { building: nb, changed } = adoptTeilungAlternatives(b, [{ blockIndex: 5, depth: 1 }]);
+    expect(changed).toEqual([5]);
+    expect(JSON.stringify(b)).toBe(before); // Eingabe unverändert
+    const blocks = blocksOf(nb);
+    expect(blocks.map((bl) => bl.teilung?.noise?.loudOnlyBedroomUnits ?? 0)).toEqual([1, 2, 0, 0, 1, 2, 0, 0]);
+    const t5 = blocks[5]!.teilung!;
+    expect(t5.fields).toHaveLength(4);
+    expect(t5.noise?.mixLeft).toBeUndefined();
+    expect(t5.noise?.befund_de).toContain('Grundriss aus der Ersatzteilung: die Teilung mit 5 Wohnungen je Geschoss');
+    expect(t5.noise?.befund_de).not.toContain('Mix zugunsten des Schallschutzes verlassen');
+    // B0 verlässt den Mix weiter; die Abweichung gilt für den Mix nach der Übernahme (genau ein Satz)
+    const n0 = blocks[0]!.teilung!.noise!;
+    expect(n0.mixLeft?.maxPp).toBeCloseTo(mixDeviation(blocks, shares), 1);
+    expect(n0.mixLeft?.maxPp).toBeLessThan(blocksOf(b)[0]!.teilung!.noise!.mixLeft!.maxPp!);
+    expect(n0.befund_de!.split('Mix zugunsten des Schallschutzes verlassen').length).toBe(2);
+    expect(n0.befund_de).toContain(`größte Abweichung ${String(n0.mixLeft!.maxPp).replace('.', ',')} Pp`);
+  });
+  it('gesperrtes Gebäude, Block mit übernommenem Grundriss und Stufe ohne Felder bleiben unverändert', () => {
+    const locked = { ...b, properties: { ...b.properties, isLocked: true } } as Building;
+    expect(adoptTeilungAlternatives(locked, [{ blockIndex: 5, depth: 1 }])).toEqual({ building: locked, changed: [] });
+    const det = b.detailing as DetailedDetailing;
+    const keyed = { ...b, detailing: { ...det, blocks: det.blocks.map((bl, i) => (i === 5 ? { ...bl, floorplanKey: 'v1' } : bl)) } } as Building;
+    expect(adoptTeilungAlternatives(keyed, [{ blockIndex: 5, depth: 1 }]).changed).toEqual([]);
+    // Stufe hinter dem Ende der Kette bzw. Tiefe 0
+    expect(adoptTeilungAlternatives(b, [{ blockIndex: 5, depth: 9 }, { blockIndex: 0, depth: 0 }]).changed).toEqual([]);
+  });
+  it('Teilung ohne Lärm in der Kette trägt die gemessene Lärmregel (Befund bleibt bei Übernahme), Felder wie ohne Lärmwerte', () => {
+    const t5 = blocksOf(b)[5]!.teilung!;
+    const blind = t5.alt!.alt!;
+    expect(blind.noise?.stage).toBe('none');
+    expect(blind.noise?.loudOnlyBedroomUnits).toBe(2);
+    const nb = adoptTeilungAlternatives(b, [{ blockIndex: 5, depth: 2 }]).building;
+    expect(blocksOf(nb).map((bl) => bl.teilung?.noise?.loudOnlyBedroomUnits ?? 0)).toEqual([1, 2, 0, 0, 1, 2, 0, 0]);
+    expect(blocksOf(nb)[5]!.teilung!.noise!.befund_de).toContain('Grundriss aus der Ersatzteilung');
   });
 });

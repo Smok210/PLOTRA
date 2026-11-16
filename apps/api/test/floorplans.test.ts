@@ -233,6 +233,9 @@ describe('Grundriss-Aufträge', () => {
     const done = await waitDone(h, r.body.id);
     expect(done.blocks[0].status).toBe('done');
     expect(done.blocks[0].plan.variants[0].share).toBe(0.14);
+    // genutzte Stufe der Kette gemeldet; Teilungen ohne Felder (Stub) übernimmt die Engine nicht → kein Gebäude in der Antwort
+    expect(done.blocks[0].teilungAlt).toBe(1);
+    expect(done.building).toBeUndefined();
     expect(generateCalls - before).toBe(2); // gewählte Teilung (22 %) + erste Ersatzteilung (14 % ≤ 15 %), die zweite nicht
     // zweiter Auftrag: dieselbe Kette komplett aus dem Cache
     const again = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: b }).expect(202);
@@ -251,6 +254,7 @@ describe('Grundriss-Aufträge', () => {
     const done = await waitDone(h, r.body.id);
     expect(done.blocks[0].status).toBe('done');
     expect(done.blocks[0].plan.variants[0].share).toBe(0.17);
+    expect(done.blocks[0].teilungAlt).toBe(2);
     expect(generateCalls - before).toBe(4); // gewählte Teilung + die drei Ersatzteilungen der Kette
   });
 
@@ -320,6 +324,7 @@ describe('Grundriss-Aufträge', () => {
     const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: withTeilung('b-alt3', 900, { tag: 'ok-c1', alt: { tag: 'ok-c2' } }) }).expect(202);
     const done = await waitDone(h, r.body.id);
     expect(tagOf(done)).toMatchObject({ t: 'ok-c1', conform: true });
+    expect(done.blocks[0].teilungAlt).toBeUndefined();
     expect(generateCalls - before).toBe(1);
   });
 

@@ -272,9 +272,26 @@ function typesTxt(types: readonly string[]): string {
  * und wie sie wäre, wenn alle diese Module den Mix hielten – in Teilung.noise.mixLeft und als Satz im Befund (App, Grundrissbericht)
  */
 function reportMixLeft(res: AssembledBuilding, shares: Record<UnitType, number>): AssembledBuilding {
-  const blocks = (res.building.detailing as { blocks?: Block[] }).blocks ?? [];
+  mixLeftReport((res.building.detailing as { blocks?: Block[] }).blocks ?? [], shares);
+  return res;
+}
+
+const MIX_LEFT_DE = 'Mix zugunsten des Schallschutzes verlassen:';
+
+/** Befund ohne den Satz zum verlassenen Mix (für eine neue Berechnung der Abweichung) */
+function withoutMixLeftSentence(befund: string | undefined): string | undefined {
+  if (!befund) return befund;
+  const i = befund.indexOf(MIX_LEFT_DE);
+  if (i < 0) return befund;
+  let pre = befund.slice(0, i);
+  if (pre === 'Regel UMW-L12: ') pre = '';
+  pre = pre.trimEnd();
+  return pre || undefined;
+}
+
+function mixLeftReport(blocks: Block[], shares: Record<UnitType, number>): void {
   const left = blocks.map((bl, i) => (bl.teilung?.noise?.mixLeft ? i : -1)).filter((i) => i >= 0);
-  if (!left.length) return res;
+  if (!left.length) return;
   const counts = blocks.map((bl) => blockUnitCounts(bl));
   const held = blocks.map((bl, i) => (left.includes(i) ? blockUnitCounts(bl, bl.teilung!.noise!.mixLeft!.typesHeld) : counts[i]!));
   const n: Record<string, number> = {};
@@ -309,9 +326,53 @@ function reportMixLeft(res: AssembledBuilding, shares: Record<UnitType, number>)
       `damit ${nz.loudOnlyBedroomUnits ?? 0} statt ${ml.loudOnlyBedroomUnitsHeld} Wohnung(en) mit Schlafraum nur an der lauten Seite. ` +
       `Wohnungsmix des Gebäudes gegenüber dem Ziel: ${devTxt} Prozentpunkte; größte Abweichung ${String(maxPp).replace('.', ',')} Pp ` +
       `(mit gehaltenem Mix ${String(maxHeldPp).replace('.', ',')} Pp, Vorgabe ±${MIX_TOLERANCE_PP} %).`;
-    nz.befund_de = nz.befund_de ? `${nz.befund_de} ${sentence}` : `Regel UMW-L12: ${sentence}`;
+    const pre = withoutMixLeftSentence(nz.befund_de);
+    nz.befund_de = pre ? `${pre} ${sentence}` : `Regel UMW-L12: ${sentence}`;
   }
-  return res;
+}
+
+/** Block, dessen Grundriss aus einer Ersatzteilung stammt (Grundriss-Dienst): Stufe der Kette Teilung.alt (1 = erste Ersatzteilung) */
+export interface TeilungAltPick {
+  blockIndex: number;
+  depth: number;
+}
+
+/**
+ * Grundriss aus einer Ersatzteilung → Teilung des Gebäudes (Prüfung 17.11.2026: Befund, Kennzahlen, Teilung.noise und Wohnungsgrenzen
+ * dürfen keine Teilung zeigen, die keinen Grundriss bekommen hat). Der Grundriss-Dienst rechnet je Block die Kette Teilung → Teilung.alt
+ * → …; plant erst eine Ersatzteilung, wird sie hier die Teilung des Blocks (mit dem Rest der Kette als Ersatz). Dazu ein Satz im Befund
+ * (UMW-L12), und die Mixangaben der übrigen Eckmodule, die den Mix verlassen (Teilung.noise.mixLeft), werden mit dem neuen Mix neu
+ * gerechnet. Nicht übernommen: gesperrte Gebäude (properties.isLocked), Blöcke mit übernommenem Grundriss (floorplanKey) und Stufen
+ * ohne Felder (freie Suche an der Galerie, Regel LG-6 – die Felder ergeben sich dort erst aus dem Grundriss). Volumen und Kennzahlen
+ * folgen dem Grundriss ohnehin (adoptFloorplan in der App). `changed`: Blöcke mit übernommener Ersatzteilung; leer = Gebäude unverändert.
+ */
+export function adoptTeilungAlternatives(building: Building, picks: readonly TeilungAltPick[]): { building: Building; changed: number[] } {
+  const det = building.detailing as { type?: string; blocks?: Block[] } | undefined;
+  if ((building.properties as { isLocked?: boolean } | undefined)?.isLocked || det?.type !== 'detailed' || !det.blocks) return { building, changed: [] };
+  const blocks = det.blocks.map((bl) => bl);
+  const changed: number[] = [];
+  for (const p of picks) {
+    const bl = blocks[p.blockIndex];
+    if (!bl?.teilung || p.depth < 1 || (bl as { floorplanKey?: string }).floorplanKey) continue;
+    const before = bl.teilung;
+    let t: Teilung | undefined = bl.teilung;
+    for (let k = 0; k < p.depth && t; k++) t = t.alt;
+    if (!t || !Array.isArray(t.fields) || !t.fields.length || !Array.isArray(before.fields)) continue;
+    const next: Teilung = JSON.parse(JSON.stringify(t)) as Teilung;
+    if (next.noise) {
+      const note = `Grundriss aus der Ersatzteilung: die Teilung mit ${before.fields.length} Wohnungen je Geschoss (${typesTxt(before.fields.map((f) => f.unitType))}) bekam keinen Grundriss; es gilt die Teilung mit ${next.fields.length} Wohnungen (${typesTxt(next.fields.map((f) => f.unitType))}).`;
+      next.noise.befund_de = next.noise.befund_de ? `${next.noise.befund_de} ${note}` : `Regel UMW-L12: ${note}`;
+    }
+    blocks[p.blockIndex] = { ...bl, teilung: next };
+    changed.push(p.blockIndex);
+  }
+  if (!changed.length) return { building, changed };
+  const out: Building = { ...building, detailing: { ...(building.detailing as object), blocks } as Building['detailing'] };
+  // Mixangaben der Eckmodule, die den Mix verlassen, mit dem Mix nach der Übernahme (Kopien, das Gebäude der Anfrage bleibt unverändert)
+  for (let i = 0; i < blocks.length; i++) if (!changed.includes(i) && blocks[i]!.teilung?.noise?.mixLeft) blocks[i] = { ...blocks[i]!, teilung: JSON.parse(JSON.stringify(blocks[i]!.teilung!)) as Teilung };
+  const dist = (building as { targets?: { targetUnitDistribution?: TargetUnitDistribution } }).targets?.targetUnitDistribution;
+  if (dist) mixLeftReport(blocks, targetShares(dist));
+  return { building: out, changed };
 }
 
 /**
@@ -696,6 +757,8 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
         centerline, width: bw, widths, typologyId, variantId, units, numberOfFloors: floors,
         firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
         blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered,
+        // Teilung ohne Lärm, Lärmregel nur gemessen (Befund bleibt, wenn der Grundriss-Dienst sie übernimmt: adoptTeilungAlternatives)
+        sideNoise, noiseMeasureOnly: true,
       }).teilung;
       const known = new Set<string>();
       for (let t: Teilung | undefined = plan.teilung; t; t = t.alt) known.add(JSON.stringify(t.fields));

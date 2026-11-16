@@ -204,6 +204,11 @@ export interface PlanBlockInput {
    * gehaltenem Wohnungsmix (building.ts)
    */
   noiseHoldMix?: boolean;
+  /**
+   * Regel UMW-L12: Teilung wie ohne Lärmwerte, Teilung.noise nur gemessen (Stufe 'none', Befund) – für die Ersatzteilung ohne Lärm
+   * (building.ts): übernimmt das Gebäude sie, weil nur sie plant, bleiben Befund und Kennzahlen der Lärmregel erhalten
+   */
+  noiseMeasureOnly?: boolean;
 }
 
 export interface PlanBlockResult {
@@ -1501,7 +1506,7 @@ function layoutCorner(
   endGable: boolean,
   skew: CornerSkew | null,
   /** Podeststreifen (Tiefe ab Kernunterkante) und Stichflur des Eckkerns – siehe CornerGeom.landD/stich */
-  access: { landD?: number; stich?: number; noLegacy?: boolean; legacyOnly?: boolean; noL4Skew?: boolean; exclude?: string[]; noise?: BlockNoisePlan | null; noiseKeep?: boolean; noiseReport?: boolean; noiseHoldMix?: boolean } = {},
+  access: { landD?: number; stich?: number; noLegacy?: boolean; legacyOnly?: boolean; noL4Skew?: boolean; exclude?: string[]; noise?: BlockNoisePlan | null; noiseKeep?: boolean; noiseReport?: boolean; noiseHoldMix?: boolean; noiseMeasureOnly?: boolean } = {},
 ): { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number; teilungLayout?: BlockLayout; preimage?: boolean[]; sig?: string; noise?: CornerNoiseStats; noiseTypesChanged?: boolean; noiseBlind?: { types: UnitType[]; loudBedrooms: number } } | null {
   if (strips.length !== 2 || shares.length < 2 || shares.length > 5) return null;
   const [s0, s1] = strips;
@@ -1565,7 +1570,9 @@ function layoutCorner(
     let typesChanged = false;
     let blindInfo: { types: UnitType[]; loudBedrooms: number } | undefined;
     let freeInfo: TeilungNoise['mixKept'];
-    if (nz) {
+    // Teilung ohne Lärm, Lärmregel nur gemessen (PlanBlockInput.noiseMeasureOnly): dieselbe Teilung wie ohne Lärmwerte, Kennzahlen der Eckteilung
+    if (nz && access.noiseMeasureOnly) fields = divideCorner(geom, shares);
+    else if (nz) {
       // Teilung ohne Lärm als Bezug für den Wohnungsmix (`noiseKeep`: nur Teilungen mit denselben Typen, building.ts)
       const blind = divideCorner(geom, shares);
       if (blind) {
@@ -1920,7 +1927,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   // Regel UMW-L12: laute und ruhigere Längsseite des Blocks (null: Teilung wie ohne Lärm)
   const noisePlan = generic ? null : blockNoisePlan(input.sideNoise);
   const lc = (cw: number, acc: { landD?: number; stich?: number; noLegacy?: boolean; legacyOnly?: boolean }) =>
-    layoutCorner(strips, shares, w, y0, y1, cw, coreD, cfg.shaftWallThickness, !!input.startGable, !!input.endGable, skew, { ...acc, noL4Skew: !!input.noL4Skew, ...(input.excludeCorner?.length ? { exclude: input.excludeCorner } : {}), ...(noisePlan ? { noise: noisePlan, noiseKeep: !!input.noiseKeepTypes, noiseReport: !!input.noiseReport, noiseHoldMix: !!input.noiseHoldMix } : {}) });
+    layoutCorner(strips, shares, w, y0, y1, cw, coreD, cfg.shaftWallThickness, !!input.startGable, !!input.endGable, skew, { ...acc, noL4Skew: !!input.noL4Skew, ...(input.excludeCorner?.length ? { exclude: input.excludeCorner } : {}), ...(noisePlan ? (input.noiseMeasureOnly ? { noise: noisePlan, noiseMeasureOnly: true } : { noise: noisePlan, noiseKeep: !!input.noiseKeepTypes, noiseReport: !!input.noiseReport, noiseHoldMix: !!input.noiseHoldMix }) : {}) });
   const eckW = coreW + ECK_STICH;
   // Laubengang (14.11.2026): gerade Abschnitte einer Laubengang-Familie – Galerie an der Kernfassade, Laubengangkern
   // Laubengang-Ecke (Regel LG-2): zwei Strips, Galerie an der Hofseite beider Arme

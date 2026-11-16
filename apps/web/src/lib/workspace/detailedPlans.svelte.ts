@@ -37,6 +37,8 @@ interface Entry {
    * Übernehmen in der Karte
    */
   noiseAlternative?: { building: BuildingObject; summary_de: string } | null;
+  /** Übernahme eines Gebäudes vom Server (Teilung nach Lärm, genutzte Ersatzteilungen) – siehe start `opts` */
+  adopt?: { adopt: (nb: BuildingObject) => void; current?: () => BuildingObject | undefined; done?: boolean };
 }
 
 /**
@@ -188,7 +190,7 @@ class DetailedPlans {
       }
       const alt = jobView.noiseTeilung?.alternative;
       const noiseAlternative = alternativeBuilding && alt && !alt.selected ? { building: { ...(alternativeBuilding as BuildingObject), id: b.id }, summary_de: alt.summary_de } : null;
-      this.entries[b.id] = { ...this.entries[b.id]!, job: jobView, signature: sig, noiseAlternative };
+      this.entries[b.id] = { ...this.entries[b.id]!, job: jobView, signature: sig, noiseAlternative, ...(opts.adopt ? { adopt: { adopt: opts.adopt, current: opts.current } } : {}) };
       this.poll(job.id);
     } catch (err) {
       const e = this.entries[b.id]!;
@@ -228,9 +230,19 @@ class DetailedPlans {
     const bid = Object.keys(this.entries).find((k) => this.entries[k]?.job?.id === jobId);
     if (!bid) return;
     try {
-      const job = await floorPlanApi.get(jobId);
-      const was = this.entries[bid]!.job?.status;
-      this.entries[bid] = { ...this.entries[bid]!, job };
+      const { building: adopted, ...job } = await floorPlanApi.get(jobId);
+      const e = this.entries[bid]!;
+      const was = e.job?.status;
+      // Block mit Grundriss aus einer Ersatzteilung: der Server schickt das Gebäude mit dieser Teilung (Befund, Lärm- und Mixangaben
+      // passen dann zum Grundriss); übernommen nur, wenn das Gebäude seit der Anfrage unverändert ist, und nur einmal je Auftrag
+      let adopt = e.adopt;
+      if (adopted && job.status === 'done' && adopt && !adopt.done) {
+        const nb = { ...(adopted as BuildingObject), id: bid };
+        const now = adopt.current?.();
+        if (!now || this.signatureOf(now) === e.signature) adopt.adopt(nb);
+        adopt = { ...adopt, done: true };
+      }
+      this.entries[bid] = { ...e, job, ...(adopt ? { adopt } : {}) };
       if (job.status === 'failed' && was !== 'failed') notify.warning(job.error ?? t('No floor plan was found for this building.'), t('Floor plans'));
     } catch (err) {
       this.entries[bid]!.error = err instanceof Error ? err.message : String(err);

@@ -18,7 +18,7 @@ import { HttpError } from '../lib/errors.js';
 import { applyEnvironment, getSiteEnvironment, type SiteEnvironment } from '../lib/environment/index.js';
 import { noiseTeilung, type NoiseTeilungEngine, type NoiseTeilungResult } from '../lib/environment/teilung.js';
 import { loadEngine } from '../engine.js';
-import { floorplanLoadError, loadFloorplan } from '../lib/floorplans.js';
+import { floorplanLoadError, loadFloorplan, type FloorplanJob } from '../lib/floorplans.js';
 import { requireProject } from '../lib/permissions.js';
 import { createLimiter } from '../lib/rateLimit.js';
 import { objectIdSchema, parse } from '../lib/validate.js';
@@ -37,6 +37,29 @@ export function floorplanRouter(ctx: Ctx): Router {
   const service = () => {
     if (!ctx.floorplans) throw new HttpError(503, 'Floor plan service is not running.');
     return ctx.floorplans;
+  };
+
+  /**
+   * Sicht eines Auftrags; ist er fertig und hat ein Block erst mit einer Ersatzteilung (Teilung.alt) geplant, dazu das Gebäude mit dieser
+   * Teilung (`building`, engine adoptTeilungAlternatives: Befund, Teilung.noise und Mixangaben passen zum Grundriss; gesperrte Gebäude
+   * und Blöcke mit übernommenem Grundriss bleiben unverändert). Einmal je Auftrag berechnet.
+   */
+  const viewOf = async (job: FloorplanJob) => {
+    const v = service().view(job);
+    if (job.status !== 'done' || !job.adoptBase) return v;
+    if (job.adopted === undefined) {
+      const picks = job.blocks.filter((b) => b.teilungAlt).map((b) => ({ blockIndex: b.blockIndex, depth: b.teilungAlt! }));
+      const engine = picks.length ? await loadEngine() : null;
+      const fn = engine?.['adoptTeilungAlternatives'] as ((b: unknown, p: unknown) => { building: Record<string, unknown>; changed: number[] }) | undefined;
+      let r: { building: Record<string, unknown>; changed: number[] } | null = null;
+      try {
+        r = fn ? fn(job.adoptBase, picks) : null;
+      } catch {
+        r = null; // Übernahme ist ein Zusatz: ohne sie bleibt die Antwort wie bisher (Gebäude der App unverändert)
+      }
+      job.adopted = r && r.changed.length ? { building: r.building, blocks: r.changed } : null;
+    }
+    return job.adopted ? { ...v, building: job.adopted.building, teilungAdopted: job.adopted.blocks } : v;
   };
 
   r.post('/compute/floor-plans', async (req, res) => {
@@ -114,12 +137,15 @@ export function floorplanRouter(ctx: Ctx): Router {
       userBuilding: building,
       ...(noise ? { noise: { blocks: noise.blocks, ...(noise.alternative ? { alternative: noise.alternative } : {}) } } : {}),
       ...(body.blockIndex !== undefined ? { blockIndex: body.blockIndex } : {}),
+      adoptBase: building,
       project: { state: body.state, ...(body.mix ? { mix: body.mix } : {}), effort: body.effort, ...(body.windFromDeg !== undefined ? { windFromDeg: body.windFromDeg } : {}), ...(body.streetNoise ? { streetNoise: body.streetNoise } : {}) },
     });
     if (!job.blocks.length) throw new HttpError(400, 'The building has no detailed blocks.');
     // Gebäude mit der Teilung nach Lärm nur in dieser Antwort (die Abfragen des Stands bleiben klein)
     // (und die nicht gewählte Laubengang-Fassung an der Lärmseite, die die App zum Übernehmen anbietet)
-    res.status(202).json({ ...svc.view(job), ...(noise ? { building: noise.building } : {}), ...(noise?.alternativeBuilding ? { alternativeBuilding: noise.alternativeBuilding } : {}) });
+    // (fertig aus dem Cache mit Ersatzteilung: das Gebäude mit der übernommenen Teilung, siehe viewOf)
+    const view = await viewOf(job);
+    res.status(202).json({ ...(noise ? { building: noise.building } : {}), ...view, ...(noise?.alternativeBuilding ? { alternativeBuilding: noise.alternativeBuilding } : {}) });
   });
 
   // Grundrissbibliothek: unsere Grundmuster mit Beschreibung, Anwendungsbereich und Beispielgrundriss (ohne Grammatik)
@@ -132,10 +158,10 @@ export function floorplanRouter(ctx: Ctx): Router {
     res.json(fp.patternCatalog());
   });
 
-  r.get('/compute/floor-plans/:jobId', (req, res) => {
+  r.get('/compute/floor-plans/:jobId', async (req, res) => {
     const job = service().get(req.params.jobId);
     if (!job || job.userId !== authOf(req).user.id) throw new HttpError(404, 'Job not found');
-    res.json(service().view(job));
+    res.json(await viewOf(job));
   });
 
   r.delete('/compute/floor-plans/:jobId', (req, res) => {

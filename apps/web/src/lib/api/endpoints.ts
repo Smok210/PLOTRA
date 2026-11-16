@@ -154,7 +154,7 @@ export const floorPlanApi = {
     userProjectDefaults?: unknown;
   }) =>
     http.post<import('../workspace/floorPlanDto').FpJob & { building?: unknown; alternativeBuilding?: unknown }>('/compute/floor-plans', body, { timeout: TIMEOUT.long }),
-  get: (jobId: string) => http.get<import('../workspace/floorPlanDto').FpJob>(`/compute/floor-plans/${jobId}`),
+  get: (jobId: string) => http.get<import('../workspace/floorPlanDto').FpJob & { building?: unknown }>(`/compute/floor-plans/${jobId}`),
   cancel: (jobId: string) => http.del<import('../workspace/floorPlanDto').FpJob>(`/compute/floor-plans/${jobId}`),
   /** Grundrissbibliothek: Musterverzeichnis des Generators (nur Lesen) */
   library: () => http.get<import('../workspace/patternLibrary').PatternCatalog>('/floor-plan-library')
