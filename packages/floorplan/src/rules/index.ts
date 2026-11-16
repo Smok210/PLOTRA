@@ -19,3 +19,7 @@ export {
   facesWind, isNoisy, laOfLevel, lpbOfDbA, noiseClassOf, noiseClassOfLevel, noiseCost, noiseStrength, noiseTags, requiredRwGes,
   type EnvironmentRule, type EnvironmentRuleId,
 } from './environment';
+export {
+  FREISITZ_L11_FACTOR, L10_QUIET_LA_DB, L10_TRIGGER_LA_DB, L10_UNIT_COST, L11_FREISITZ_LDEN_DB, L9_VENT_LNIGHT_DB, LNIGHT_LIMITS_DB, NOISE_MAP_RULES,
+  ldenOfLevel, nightClassOfDbA, nightClassOfLevel,
+} from './environment.noise';

@@ -24,7 +24,7 @@
  * TODO(architektur-generator §4.12 Nr. 2): simulated annealing over Polish expressions instead of the bounded
  * enumeration; L-shaped rooms other than the Diele.
  */
-import { NOISE_QUIET_TERM, loudestOf, sleepNoiseCost } from './noise';
+import { NOISE_QUIET_TERM, hasNightData, l10UnitCost, loudestOf, nightSleepNoiseCost, quietestOf, sleepClassOf, sleepNoiseCost } from './noise';
 import type {
   BoxSide, CertifiedInstance, CostTerms, D4, DoorIntent, GTreeNode, GenBudget, GuillotineTree, CutVar, KitchenMode, LibraryCertification,
   NoiseClass, ProfileView, ProjectOptions, Rect, Rejection, RoomRect, RoomType, SlotContext, Transform2, UnitDerivation,
@@ -228,7 +228,7 @@ function sharedWithDepth(a: readonly Rect[], b: readonly Rect[], depth: number):
 }
 
 
-interface Line { side: BoxSide; c: number; lo: number; hi: number; gallery: boolean; noisy: boolean; /** Lärmklasse (UMW-L1), null ohne Lärmangabe */ noise: NoiseClass | null; /** north sector (rules.json orientation.northSector, outward azimuth 315°–45°) */ north: boolean; /** facade tag noWindows (Brandwand): no open side of a loggia (RFC 017) */ noWin: boolean }
+interface Line { side: BoxSide; c: number; lo: number; hi: number; gallery: boolean; noisy: boolean; /** Lärmklasse (UMW-L1), null ohne Lärmangabe */ noise: NoiseClass | null; /** Nachtstufe (UMW-L9, nur mit Lnight der Lärmkarte) */ noiseNight?: NoiseClass; /** north sector (rules.json orientation.northSector, outward azimuth 315°–45°) */ north: boolean; /** facade tag noWindows (Brandwand): no open side of a loggia (RFC 017) */ noWin: boolean }
 
 interface WF {
   d4: D4;
@@ -285,6 +285,7 @@ function workFrames(ctx: SlotContext): WF[] {
       gallery: l.gallery,
       noisy: l.tags.includes('noisy'),
       noise: l.noise,
+      ...(l.noiseNight ? { noiseNight: l.noiseNight } : {}),
       north: northOf.get(l.id) ?? false,
       noWin: l.tags.includes('noWindows'),
     }));
@@ -723,7 +724,7 @@ function prepInstance(inst: CertifiedInstance, params: UnitParams, zimmer: numbe
 interface Eval { cost: number; terms: CostTerms; pieces: Map<string, Rect[]>; /** Phase C: the layout also passes the tier-2 checks (soft tier with hard wet rooms) */ wetTier?: boolean }
 interface Fail { ruleId: string; message_de: string }
 
-function netPieces(tag: string, pieces: readonly Rect[], wf: WF, extra: readonly Line[] = []): { net: Rect[]; facLen: number; facNoGallery: number; facDay: number; facSun: number; noisy: boolean; noise: NoiseClass | null } {
+function netPieces(tag: string, pieces: readonly Rect[], wf: WF, extra: readonly Line[] = []): { net: Rect[]; facLen: number; facNoGallery: number; facDay: number; facSun: number; noisy: boolean; noise: NoiseClass | null; noiseNight: NoiseClass | null; quietTouch: boolean } {
   const net: Rect[] = [];
   // RFC 017: `extra` = the room-facing sides of the loggia band (a window into the open loggia counts as facade)
   const lines = extra.length ? [...wf.fac, ...extra] : wf.fac;
@@ -734,6 +735,9 @@ function netPieces(tag: string, pieces: readonly Rect[], wf: WF, extra: readonly
   let facSun = 0;
   let noisy = false;
   const touched: (NoiseClass | null)[] = [];
+  /** UMW-L9/L10: Schlafraum-Stufen (Nacht, sonst Tag) und Kontakt zu einer ruhigen Fassade, ohne Galerie */
+  const touchedNight: (NoiseClass | null)[] = [];
+  let quietTouch = false;
   for (const p of pieces) {
     const ins: Record<BoxSide, number> = { S: 0, N: 0, W: 0, E: 0 };
     for (const s of ['S', 'N', 'W', 'E'] as BoxSide[]) {
@@ -753,6 +757,8 @@ function netPieces(tag: string, pieces: readonly Rect[], wf: WF, extra: readonly
           if (s === wf.day) facDay += v;
           if (l.noisy) noisy = true;
           touched.push(l.noise);
+          if (!l.gallery) touchedNight.push(sleepClassOf(l));
+          if (!l.gallery && l.noise === 'quiet') quietTouch = true;
         }
       }
       let own = 0;
@@ -765,7 +771,7 @@ function netPieces(tag: string, pieces: readonly Rect[], wf: WF, extra: readonly
     if (r.x1 > r.x0 && r.y1 > r.y0) net.push(r);
   }
   void tag;
-  return { net, facLen, facNoGallery, facDay, facSun, noisy, noise: loudestOf(touched) };
+  return { net, facLen, facNoGallery, facDay, facSun, noisy, noise: loudestOf(touched), noiseNight: loudestOf(touchedNight), quietTouch };
 }
 
 function maxShared(a: readonly Rect[], b: readonly Rect[]): number {
@@ -795,6 +801,10 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
   const wetHard = tier <= 2;
   /** UMW-L1: die Wohnung hat eine ruhige Fassade (lärmabgewandte Seite) – Schlafräume am Lärm sind vermeidbar */
   const quietSide = wf.fac.some((l) => !l.gallery && l.noise === 'quiet');
+  /** UMW-L9/L10 (Lärmkarten, Dok. 49 U1): nur mit Nachtwerten; leiseste Nachtseite der Wohnung (Fassaden mit Fenstern) */
+  const nightData = hasNightData(wf.fac);
+  const quietestNight = nightData ? quietestOf(wf.fac.filter((l) => !l.gallery && !l.noWin).map(sleepClassOf)) : null;
+  const sleepAtQuiet: boolean[] = [];
   const pieces = new Map<string, Rect[]>();
   for (const p of placed) {
     if (!p.tag) continue;
@@ -1018,7 +1028,12 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
       // Lärmseite (Nutzer 14.11.2026): Schlafen gehört zur ruhigen Seite, Zimmer möglichst auch (vorher 0,15 – zu schwach,
       // in Leipziger 1 lagen 20 von 37 Schlafräumen zur Straße)
       // UMW-L1: Stärke je Lärmstufe, doppelt, wenn die Wohnung eine ruhige Fassade hat (rules/environment.ts)
-      if (r.night) {
+      if (r.night && nightData) {
+        // UMW-L9: Nachtstufe über der leisesten Nachtseite der Wohnung (gen/unit/noise.ts nightSleepNoiseCost)
+        const nc = nightSleepNoiseCost(r.type, [n.noiseNight], quietestNight);
+        if (nc > 0) add(NOISE_QUIET_TERM, nc);
+        sleepAtQuiet.push(n.quietTouch);
+      } else if (r.night) {
         const nc = sleepNoiseCost(r.type, [n.noise], quietSide);
         // mit ruhiger Fassade eigener Term (NOISE_QUIET_TERM): er wiegt in dropFlagged gegen „Bad am Schacht“
         if (nc > 0) add(quietSide ? NOISE_QUIET_TERM : 'acoustic', nc);
@@ -1126,6 +1141,11 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
         if (a > living) add('nightOverLiving', 1.0 * Math.min(2, (a - living) / living) + 0.2);
       }
     }
+  }
+  // UMW-L10 (Lärmkarten, Dok. 49 U1): Wohnung an einer Fassade über 65 dB La mit ruhiger Seite, aber ohne Schlafraum dort
+  if (nightData) {
+    const l10 = l10UnitCost(wf.fac.filter((l) => !l.gallery && !l.noWin).map((l) => l.noise), sleepAtQuiet);
+    if (l10 > 0) add(NOISE_QUIET_TERM, l10);
   }
   // Fixer round 1 (Phase C): hierarchy of the night rooms – the Schlafen (main bedroom) is the largest night room; a
   // Zimmer above it (18–21 m² Zimmer beside 14–17 m² Schlafen in G4) costs, the surplus goes to Schlafen / Wohnen

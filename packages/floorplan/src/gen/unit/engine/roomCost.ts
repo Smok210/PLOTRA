@@ -1,4 +1,4 @@
-import { NOISE_QUIET_TERM, patternSleepNoiseCost } from '../noise';
+import { NOISE_QUIET_TERM, hasNightData, nightSleepNoiseCost, patternSleepNoiseCost, quietestOf, sleepClassOf } from '../noise';
 import type { BoxSide, ContactGroup, CostTerms, ProfileView, Rect, Rejection, RoomType, RuleId, SlotContext } from '@/model';
 import { fmtM, fmtM2, rejection, roundScore, roomHardCap, roomHardPctDe } from '@/core';
 import type { Mm } from '@/model';
@@ -283,11 +283,18 @@ export function roomEval(type: RoomType, r: Rect, f: FCtx, params: UnitParams, o
     for (const l of f.acoustic) ac += (contactLen(r, l) / 1000) * 0.05 * l.acoustic;
     // Lärmseite (UMW-L1, Nutzer 14.11.2026): Stufe der lautesten berührten Fassade, in einfacher Stärke (die
     // Verdopplung bei ruhiger Fassade gilt nur in der Zonen-Suche, siehe noise.ts patternSleepNoiseCost)
-    const quietSide = f.facades.some((l) => !l.gallery && l.noise === 'quiet');
-    const nc = patternSleepNoiseCost(type, f.facades.filter((l) => contactLen(r, l) > 0).map((l) => l.noise), quietSide);
-    // mit ruhiger Fassade eigener Term (NOISE_QUIET_TERM): er wiegt in dropFlagged gegen „Bad am Schacht“
-    if (quietSide && nc > 0) terms[NOISE_QUIET_TERM] = nc;
-    else ac += nc;
+    if (hasNightData(f.facades)) {
+      // UMW-L9 (Lärmkarten, Dok. 49 U1): Nachtstufe über der leisesten Nachtseite der Wohnung, einfache Stärke wie hier üblich
+      const usable = f.facades.filter((l) => !l.gallery && !l.tags.includes('noWindows'));
+      const nc = nightSleepNoiseCost(type, usable.filter((l) => contactLen(r, l) > 0).map(sleepClassOf), quietestOf(usable.map(sleepClassOf)), 1);
+      if (nc > 0) terms[NOISE_QUIET_TERM] = nc;
+    } else {
+      const quietSide = f.facades.some((l) => !l.gallery && l.noise === 'quiet');
+      const nc = patternSleepNoiseCost(type, f.facades.filter((l) => contactLen(r, l) > 0).map((l) => l.noise), quietSide);
+      // mit ruhiger Fassade eigener Term (NOISE_QUIET_TERM): er wiegt in dropFlagged gegen „Bad am Schacht“
+      if (quietSide && nc > 0) terms[NOISE_QUIET_TERM] = nc;
+      else ac += nc;
+    }
     if (ac > 0) terms['acoustic'] = ac;
   }
   if (rp.daylight === 'preferred' && !rp.habitable && facAll <= 0) terms['kitchenLight'] = 0.15;

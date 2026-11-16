@@ -494,6 +494,11 @@ function noiseLevelOf(v: unknown): FacadeNoiseLevel | undefined {
   const o = v as Record<string, unknown>;
   const out: FacadeNoiseLevel = {};
   if (typeof o['levelDbA'] === 'number' && Number.isFinite(o['levelDbA']) && o['levelDbA'] >= 0 && o['levelDbA'] <= 140) out.levelDbA = o['levelDbA'];
+  // Lärmkarten (Dok. 49 U1): Lnight (UMW-L9) und Lden (UMW-L11); wirken nur zusammen mit einer Tagangabe
+  for (const k of ['levelNightDbA', 'levelDenDbA'] as const) {
+    const v = o[k];
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 140) out[k] = v;
+  }
   if (typeof o['lpb'] === 'string' && LPB_IDS.has(o['lpb'])) out.lpb = o['lpb'] as FacadeNoiseLevel['lpb'];
   if (typeof o['class'] === 'string' && NOISE_CLASSES.has(o['class'])) out.class = o['class'] as FacadeNoiseLevel['class'];
   if (out.levelDbA === undefined && out.lpb === undefined && out.class === undefined) return undefined;

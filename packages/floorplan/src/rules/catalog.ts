@@ -114,6 +114,13 @@ const DEFS: M[] = [
   des('UMW-B3', 'Besonnung: keine reine Nordwohnung ab 3 Zimmern', 'unit', 'designInference', 'warning', ['design.orientation'], 'posthoc', ['UMW-B3', 'D-04', 'DIN 5034-1']),
   des('UMW-B4', 'Besonnung: Freisitz besonnt', 'unit', 'designInference', 'info', [], 'construction', ['UMW-B4', 'B-10']),
   des('UMW-W1', 'Wind: Freisitz nicht zur Hauptwindrichtung', 'unit', 'designInference', 'info', [], 'construction', ['UMW-W1']),
+  // ---------- Lärmkarten UMW-L6–L11 (rules/environment.noise.ts, Dok. 49 U1): Berichtseinträge nur mit Pegeln der Lärmkarte ----------
+  des('UMW-L6', 'Lärm: Fassadenpegel aus der Lärmkarte', 'floor', 'designFact', 'info', [], 'posthoc', ['UMW-L6', '34. BImSchV']),
+  des('UMW-L7', 'Lärm: Eigenabschirmung des Neubaus', 'floor', 'designInference', 'info', [], 'posthoc', ['UMW-L7', 'DIN ISO 9613-2']),
+  des('UMW-L8', 'Lärm: maßgeblicher Außenlärmpegel und Lärmpegelbereich', 'floor', 'designFact', 'info', [], 'posthoc', ['UMW-L8', 'DIN 4109-2 4.4.5']),
+  des('UMW-L9', 'Lärm: Nachtpegel für Schlafräume', 'room', 'designInference', 'info', [], 'construction', ['UMW-L9', 'DIN 18005 Bbl. 1', 'VDI 2719']),
+  des('UMW-L10', 'Lärm: Schallschutz-Grundriss (Schlafraum zur ruhigen Seite ab LPB IV)', 'unit', 'designInference', 'warning', [], 'construction', ['UMW-L10', 'DIN 4109-1']),
+  des('UMW-L11', 'Lärm: Freisitz nicht an Fassaden über 65 dB(A) Lden', 'unit', 'designInference', 'warning', [], 'posthoc', ['UMW-L11', 'UMW-L3', 'B-10']),
   // ---------- Plattenanalyse (S1, gen/floor) ----------
   des('N1', 'Rechtwinkel-Näherung des Umrisses', 'floor', 'designInference', 'warning', [], 'construction'),
   des('PLATTE-FORM', 'Plattenform', 'floor', 'designInference', 'info', [], 'construction', ['A-11']),

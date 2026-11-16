@@ -90,6 +90,7 @@ export function floorplanRouter(ctx: Ctx): Router {
       userId: user.id,
       projectId: body.projectId,
       building: applyEnvironment(body.building, env),
+      userBuilding: body.building,
       ...(body.blockIndex !== undefined ? { blockIndex: body.blockIndex } : {}),
       project: { state: body.state, ...(body.mix ? { mix: body.mix } : {}), effort: body.effort, ...(body.windFromDeg !== undefined ? { windFromDeg: body.windFromDeg } : {}), ...(body.streetNoise ? { streetNoise: body.streetNoise } : {}) },
     });

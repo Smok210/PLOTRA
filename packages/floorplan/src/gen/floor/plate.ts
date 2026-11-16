@@ -17,7 +17,7 @@ import {
   localFrameOrigin, maxRectDecomposition, normalizePolygon, outwardAzimuth, polygonArea, polygonBBox, polygonEdges, rect,
   rectsToPolygons, sector8, snapPolygon, toLocal,
 } from '@/geom';
-import { facesWind, laOfLevel, noiseClassOfLevel, noiseTags } from '@/rules';
+import { facesWind, laOfLevel, ldenOfLevel, nightClassOfLevel, noiseClassOfLevel, noiseTags } from '@/rules';
 import { floorFinding } from './findings';
 import { minUnitWidth, orientationWeightOf, outerWall, sunHoursOf } from './util';
 
@@ -108,7 +108,8 @@ function facadeEdges(work: Polygon, original: Polygon, input: GenInput, rotDeg: 
   const noiseOf = (idx: number) => {
     const n = (input.environment?.facadeNoise ?? []).find((x) => x.edgeIndex === idx);
     const cls = n ? noiseClassOfLevel(n) : null;
-    return n && cls ? { cls, la: laOfLevel(n) } : null;
+    // UMW-L9/L11 (Lärmkarten, Dok. 49 U1): Nachtstufe und Lden, nur mit Tagangabe derselben Kante
+    return n && cls ? { cls, la: laOfLevel(n), night: nightClassOfLevel(n), nightDb: n.levelNightDbA, den: ldenOfLevel(n) } : null;
   };
   const tagsOf = (idx: number): FacadeTag[] => {
     const ts = new Set<FacadeTag>();
@@ -171,6 +172,8 @@ function facadeEdges(work: Polygon, original: Polygon, input: GenInput, rotDeg: 
       tags: tagsOf(srcIdx),
       ...(noise ? { noise: noise.cls } : {}),
       ...(noise && noise.la !== null ? { noiseDbA: noise.la } : {}),
+      ...(noise?.night && noise.nightDb !== undefined ? { noiseNight: noise.night, noiseNightDbA: noise.nightDb } : {}),
+      ...(noise && noise.den !== null ? { noiseDenDbA: noise.den } : {}),
       ...(typeof wind === 'number' && Number.isFinite(wind) && facesWind(az, wind) ? { windExposed: true as const } : {}),
       sunHours: sunHoursOf(sector),
       orientationWeight: orientationWeightOf(sector, P),

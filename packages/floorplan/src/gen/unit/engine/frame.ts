@@ -20,6 +20,8 @@ export interface FLabel {
   tags: FacadeTag[];
   /** Lärmklasse (UMW-L1): Stufe der Eingabe, sonst aus den Tags noisy/quiet; null = keine Lärmangabe */
   noise: NoiseClass | null;
+  /** Nachtstufe (UMW-L9, Lärmkarten): nur mit Lnight in der Eingabe; Schlafräume werten sie statt `noise` */
+  noiseNight?: NoiseClass;
   weight: number;
   sunHours: number;
   best: boolean;
@@ -117,6 +119,7 @@ function mapContext(ctx: SlotContext, t: Transform2): RawFrame {
       kind: l.kind,
       tags: [...(l.tags ?? [])],
       noise: l.kind === 'FACADE' ? noiseClassOf(l.tags, l.noise) : null,
+      ...(l.kind === 'FACADE' && l.noiseNight ? { noiseNight: l.noiseNight } : {}),
       weight: l.weight ?? 0,
       sunHours: l.sunHours ?? 0,
       best: l.best === true,

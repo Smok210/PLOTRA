@@ -682,6 +682,10 @@ export interface FacadeTagInput { edgeIndex: number; tags: FacadeTag[] }
  */
 export interface FacadeNoiseLevel {
   levelDbA?: number;
+  /** Lnight in dB(A) aus der Lärmkarte, mit Eigenabschirmung (UMW-L9: Schlafräume); ohne Angabe gilt die Tagstufe */
+  levelNightDbA?: number;
+  /** Lden in dB(A) aus der Lärmkarte, mit Eigenabschirmung (UMW-L11: Freisitz) */
+  levelDenDbA?: number;
   lpb?: Laermpegelbereich;
   class?: NoiseClass;
   /** Herkunft für den Bericht (z. B. 'Lärmkarte Straßenverkehr 2022') */
@@ -971,6 +975,11 @@ export interface FacadeEdge {
   noise?: NoiseClass;
   /** Lärmpegel dB(A) der Eingabe, falls angegeben (UMW-L5 Schallschutznachweis) */
   noiseDbA?: number;
+  /** Nachtstufe aus FacadeNoiseLevel.levelNightDbA (UMW-L9, Schlafräume); fehlt sie, gilt `noise` */
+  noiseNight?: NoiseClass;
+  /** Lnight / Lden der Eingabe in dB(A) (Bericht UMW-L9, UMW-L11) */
+  noiseNightDbA?: number;
+  noiseDenDbA?: number;
   /** Fassade zur Hauptwindrichtung (UMW-W1, nur mit GenInput.environment.windFromDeg) */
   windExposed?: true;
   sunHours: number;                   // EV-13 approximation (21.3., no shading)
@@ -1194,6 +1203,8 @@ export interface BoundaryLabel {
   tags?: FacadeTag[];
   /** Lärmklasse der Fassade (nur wenn in der Eingabe angegeben; sonst Tag noisy → laut, quiet → ruhig) */
   noise?: NoiseClass;
+  /** Nachtstufe der Fassade (UMW-L9, nur mit Lnight in der Eingabe) */
+  noiseNight?: NoiseClass;
   weight?: number;                    // orientation weight
   sunHours?: number;
   best?: boolean;                     // argmax(weight·sunHours) among facade labels of this slot

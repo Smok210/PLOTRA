@@ -38,7 +38,8 @@ describe('Umweltdaten (Dok. 49): Vertrag Phase 0', () => {
   it('Platzhalter-Anbieter: leeres Ergebnis ohne Abfrage; applyEnvironment lässt das Gebäude dann unverändert', async () => {
     let calls = 0;
     const env = await computeEnvironment(envQueryOf({ context_buildings: '[]' }, [12.37, 51.34], building()), { fetch: async () => { calls++; return { ok: false, status: 500, text: async () => '' }; }, timeoutMs: 10 });
-    expect(calls).toBe(0);
+    // Lärm (U1) fragt den Dienst; ohne Antwort bleibt es beim leeren Ergebnis (Rückfall)
+    expect(calls).toBeGreaterThan(0);
     expect(env.blocks).toEqual([]);
     expect(applyEnvironment(building(), env)).toEqual(building());
   });

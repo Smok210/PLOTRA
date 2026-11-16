@@ -48,6 +48,34 @@ export interface FloorplanModule {
  */
 const MAX_ALT = 4;
 
+/** Umweltwerte eines Blocks (Dok. 49): Lärm und Besonnung je Seite, Standortgefahren */
+const ENV_FIELDS = ['sideNoise', 'sideSun', 'hazards'] as const;
+
+export function hasEnvironmentValues(g: FloorplanBlockGeometry | undefined): boolean {
+  return !!g && ENV_FIELDS.some((k) => g[k] !== undefined);
+}
+
+/**
+ * Blockgeometrie ohne die Umweltwerte der Kartendienste (Rückfall: wie vor Dok. 49 mit Blockrand-Tags und Projekteinstellungen).
+ * `user`: dieselbe Blockgeometrie aus dem Gebäude der Anfrage (vor applyEnvironment) – deren eigene Angaben (manuelle Korrektur
+ * der App) bleiben; ohne sie fallen alle Umweltwerte weg.
+ */
+export function withoutEnvironmentValues(g: FloorplanBlockGeometry, user?: FloorplanBlockGeometry): FloorplanBlockGeometry {
+  const out = { ...g };
+  for (const k of ENV_FIELDS) {
+    if (user?.[k] !== undefined) out[k] = user[k];
+    else delete out[k];
+  }
+  return out;
+}
+
+/** Die Kartendienste haben dem Block Umweltwerte hinzugefügt (sonst gibt es keinen Rückfall ohne sie) */
+export function addedEnvironmentValues(g: FloorplanBlockGeometry | undefined, user?: FloorplanBlockGeometry): boolean {
+  if (!g || !hasEnvironmentValues(g)) return false;
+  if (!user) return true;
+  return ENV_FIELDS.some((k) => JSON.stringify(g[k]) !== JSON.stringify(user[k]));
+}
+
 /** Plan mit mindestens einer regelkonformen Variante (ältere DTOs ohne Feld `conform` gelten als regelkonform) */
 function conformPlan(p: FloorplanDTO | undefined): boolean {
   return !!p?.variants.some((v) => v.conform !== false);
@@ -115,6 +143,10 @@ export interface BlockJob {
   quietRetry?: boolean;
   /** Rückfall ohne Lärmangaben für die aktuelle Teilung schon versucht */
   quietTried?: boolean;
+  /** Rückfall ohne Umweltwerte (sideNoise/sideSun/hazards, Dok. 49) schon versucht */
+  envTried?: boolean;
+  /** Blockgeometrie aus dem Gebäude der Anfrage vor applyEnvironment (eigene Umweltangaben des Nutzers für den Rückfall) */
+  geomUser?: FloorplanBlockGeometry;
   /** vorläufige beste Auswahl während der Berechnung (wird beim Abschluss durch `plan` ersetzt) */
   preview?: FloorplanDTO;
 }
@@ -164,6 +196,11 @@ export interface JobRequest {
   userId: string;
   projectId: string;
   building: Record<string, unknown> & { id?: string };
+  /**
+   * Gebäude der Anfrage vor applyEnvironment (Dok. 49): für den Rückfall ohne Kartenwerte, der die eigenen Angaben des Nutzers
+   * (sideNoise/sideSun/Gefahren) behält. Ohne Angabe fallen im Rückfall alle Umweltwerte weg.
+   */
+  userBuilding?: Record<string, unknown>;
   blockIndex?: number;
   /**
    * windFromDeg: Hauptwindrichtung (UMW-W1); streetNoise: Lärmstufe der Straßenseite im geschlossenen Blockrand (UMW-L*,
@@ -215,6 +252,7 @@ export class FloorplanService {
     this.mod = mod;
     const buildingId = String(req.building.id ?? '');
     const geoms = mod.blocksOfBuilding(req.building);
+    const userGeoms = req.userBuilding && req.userBuilding !== req.building ? mod.blocksOfBuilding(req.userBuilding) : null;
     const picked = req.blockIndex === undefined ? geoms.map((g, i) => [i, g] as const) : geoms[req.blockIndex] ? [[req.blockIndex, geoms[req.blockIndex]!] as const] : [];
     const settings = {
       state: req.project.state, mix: req.project.mix, effort: req.project.effort ?? 'normal', nVariants: 10, safetyMs: this.ctx.cfg.floorplanSafetyMs,
@@ -222,7 +260,7 @@ export class FloorplanService {
       ...(req.project.streetNoise ? { streetNoise: req.project.streetNoise } : {}),
     };
     const blocks: BlockJob[] = picked.map(([blockIndex, g]) => {
-      const b: BlockJob = { blockIndex, status: 'pending', parts: [], geom: g, geom0: g, settings };
+      const b: BlockJob = { blockIndex, status: 'pending', parts: [], geom: g, geom0: g, settings, ...(userGeoms?.[blockIndex] ? { geomUser: userGeoms[blockIndex] } : {}) };
       if (!this.plan(mod, b, settings)) return b;
       // Rückfallkette (nextStage) sofort aus dem Cache, solange ihre Stufen dort liegen; die erste nicht zwischengespeicherte rechnet
       // die Warteschlange
@@ -323,6 +361,9 @@ export class FloorplanService {
    * Rückfallkette nach einem fertig zusammengesetzten Plan (finishBlock). Reihenfolge:
    * 0. ohne Plan, schiefe Ecke mit Lärmseite (Regelwerk Umweltfaktoren, `quietRetry`): dieselbe Teilung ohne Lärmangaben
    *    (skewNoise false) – wie vor dem Regelwerk; je Teilung einmal (quietTried wird bei der nächsten Ersatzteilung zurückgesetzt);
+   * 0b. ohne Plan, Block mit Umweltwerten der Kartendienste (Dok. 49, sideNoise/sideSun/hazards): dieselbe Teilung ohne sie, eigene
+   *    Angaben des Nutzers (userBuilding) bleiben (einmal je Block; danach
+   *    rechnen auch die Ersatzteilungen ohne Umweltwerte);
    * 1. Ersatzteilungen der Engine (Teilung.alt → alt.alt …, höchstens MAX_ALT), solange kein Plan der Kette regelkonform ist
    *    (keine Variante oder keine regelkonforme, Zweig Laubengang) oder seine Erschließung über CIRCULATION_LIMIT liegt (Zweig Tiefe
    *    je Schenkel). Laubengang: andere Wohnungsfolge an derselben Galerie, zuletzt dieselbe Galerie ohne Kerne und Felder (freie
@@ -351,6 +392,11 @@ export class FloorplanService {
       b.quietTried = true;
       if (restart(b.geom!, { ...settings, skewNoise: false })) return true;
     }
+    // Umweltwerte (Dok. 49: Lärmkarte, Besonnung, Gefahren) dürfen höchstens umsortieren: ohne Plan dieselbe Teilung ohne sie
+    if (!has && !b.envTried && addedEnvironmentValues(b.geom, b.geomUser)) {
+      b.envTried = true;
+      if (restart(withoutEnvironmentValues(b.geom!, b.geomUser), settings)) return true;
+    }
     const alt = (b.geom?.['teilung'] as { alt?: unknown } | undefined)?.alt;
     if ((!b.best || !b.best.conform || b.best.share > CIRCULATION_LIMIT) && alt && (b.altTried ?? 0) < MAX_ALT) {
       b.altTried = (b.altTried ?? 0) + 1;
@@ -370,7 +416,7 @@ export class FloorplanService {
     // nicht nach SKEW-UNSAFE: ohne Reserve ließe sich der Grundriss noch schlechter zurückdrehen; die Meldung bleibt (kein Teilen)
     if (b.reserved && !b.noReserveTried && b.geom0 && !b.plan?.notice_de?.startsWith('SKEW-UNSAFE')) {
       b.noReserveTried = true;
-      if (restart(b.geom0, { ...settings, skewReserve: false })) return true;
+      if (restart(b.envTried ? withoutEnvironmentValues(b.geom0, b.geomUser) : b.geom0, { ...settings, skewReserve: false })) return true;
     }
     if (this.needsSplit(b)) {
       b.retried = true;
