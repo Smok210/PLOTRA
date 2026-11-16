@@ -4,7 +4,8 @@ import { S, anchor, choice, room, split, voidRule } from './dsl';
 
 /**
  * 3 Zi in den tiefen Feldern der geraden Abschnitte bei 14 m Gebäudetiefe (Prüfstand Ecksituationen 13.11.2026, Fall
- * d-O-90-70x70-t14, Blöcke ohne Knick): Felder von 12,5–13,6 m Tiefe zwischen Fassade vorn und hinten. Die Zonensuche
+ * d-O-90-70x70-t14, Blöcke ohne Knick): Felder von 12,5–13,6 m Tiefe zwischen Fassade vorn und hinten (seit 16.11.2026 ab
+ * 12,0 m, Leipziger 1, s. Z2_3ZI_TIEF_A). Die Zonensuche
  * füllte die ganze Tiefe mit einer 37-m²-Wohnküche (Fenster nur an einer 4,4 m langen Fassade → LBO-FENSTER) und zog die
  * Diele als 0,45–0,58 m schmalen Streifen durch die Wohnung (EV-PASSAGE). Hier liegen die Nebenräume (Diele, Bad,
  * Abstellraum) in der unbelichteten Mittelzone (Büroregel 11.11.2026), die Aufenthaltsräume bleiben ≤ 6 m tief.
@@ -17,9 +18,18 @@ const MID_H: SizeSpec = { min: 2.6, pref: 3.0, max: 3.6 };
 const NOTCH_W: SizeSpec = { min: 2.9, pref: 3.125, max: 3.4 };
 
 /**
- * Durchgesteckte 3 Zi im 6,5–7,6 m breiten, 12,5–13,6 m tiefen Feld neben dem Treppenkern: Mittelzone am Eingang
+ * Durchgesteckte 3 Zi im 6,5–7,6 m breiten, 12,0–13,6 m tiefen Feld neben dem Treppenkern: Mittelzone am Eingang
  * (Diele | Bad über Abstellraum), davor und dahinter je ein Band; ein Band trägt die Wohnküche über die volle Breite, das
  * andere Zimmer | Schlafen (welches vorn liegt, entscheidet die Lage des Eingangs, Wahl durch die Suche).
+ * Ab 12,0 m (bis 15.11.2026 ab 12,5 m): Leipziger 1, Zweispänner-Kopf 6,9 × 12,3 m – ohne das Muster plante die Zonen-Suche
+ * eine 3 m breite Mittelzone mit Diele 12,9 m² und einem 6,5-m²-Abstellraum an der Giebelfassade (Nutzer 15.11.2026:
+ * Diele ≤ 12 m²); mit dem Muster Diele ≈ 11 m² (gemessen 16.11.2026). Im Nachbarblock B3 (gleicher Kopf, Bad an der
+ * Giebelwand, deshalb Tageslichtbad mit eigenem Schacht) gewann trotz des Musters die Zonen-Suche (Diele 12,9 m²): der
+ * Schachtplan „Schacht am Bad“ fiel weg, weil die Suche das Bad vom neuen Schacht wegschob und der Nachbar seinen Schacht
+ * in die Ecke zwischen Diele und Zimmer bekam (behoben in engine/constraints seatInteriorShaft – nur ein Tageslichtbad,
+ * höchstens einen Rasterschritt neben dem Schacht – und gen/pipeline: ist jedes Geschoss des Schachtplans unbrauchbar,
+ * wird er einmal wiederholt, die anderen Wohnungen behalten ihre Schächte; Goldens unverändert; Tests
+ * dreizimmerTief.test.ts, engine/constraints.shaft.test.ts und test/integration/leipziger1Kopf.test.ts).
  */
 export const Z2_3ZI_TIEF_A: UnitPattern = {
   id: 'Z2-3Zi-TIEF-a',
@@ -29,7 +39,7 @@ export const Z2_3ZI_TIEF_A: UnitPattern = {
   typologies: ['Zweispaenner', 'Dreispaenner', 'Vierspaenner', 'Einspaenner'],
   slotKinds: ['dual'],
   modes: ['standard', 'BF', 'R'],
-  requires: "ctx.dual && (ctx.entrySide == 'W' || ctx.entrySide == 'E') && ctx.width >= 6.5 && ctx.width <= 7.6 && ctx.depth >= 12.5 && ctx.depth <= 13.6",
+  requires: "ctx.dual && (ctx.entrySide == 'W' || ctx.entrySide == 'E') && ctx.width >= 6.5 && ctx.width <= 7.6 && ctx.depth >= 12.0 && ctx.depth <= 13.6",
   axiom: 'U',
   rules: [
     choice('U', [['UA', 0], ['UB', 0]], 'Wohnküchenband auf der ersten oder zweiten Seite der Mittelzone'),
@@ -52,7 +62,7 @@ export const Z2_3ZI_TIEF_A: UnitPattern = {
   contract: C3_WK,
   prior: 0.02,
   refs: ['C-H1', 'C-H8', 'C-S9', 'D-05', 'B-09'],
-  source_de: 'Prüfstand Ecksituationen 13.11.2026 (3 Zi im 6,5–7,6 m breiten, 12,5–13,6 m tiefen Feld bei 14 m Gebäudetiefe; Büroregel 11.11.2026: Nebenräume in der unbelichteten Mittelzone)',
+  source_de: 'Prüfstand Ecksituationen 13.11.2026 (3 Zi im 6,5–7,6 m breiten, 12,5–13,6 m tiefen Feld bei 14 m Gebäudetiefe; Büroregel 11.11.2026: Nebenräume in der unbelichteten Mittelzone); ab 12,0 m Tiefe seit 16.11.2026 (Leipziger 1, Zweispänner-Kopf 6,9 × 12,3 m)',
 };
 
 /**

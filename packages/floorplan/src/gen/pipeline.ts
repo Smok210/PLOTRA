@@ -406,7 +406,7 @@ export function solveSkeleton(
       const plans: ShaftPlan[] = spA.id === sp0.id ? [sp0] : [sp0, spA];
       const basePlans = plans.length;
       let freed = 0;
-      const wetInfo = new Map<Id, { base: ShaftPlan; placed: FloorAssembly['placed']; keep: Set<Id>; depth: number }>();
+      const wetInfo = new Map<Id, { base: ShaftPlan; placed: FloorAssembly['placed']; keep: Set<Id>; depth: number; own?: true }>();
       for (let pi = 0; pi < plans.length; pi++) {
         // safety brake also between the shaft plans of a partition (Fixer round 1: it was only checked after all plans)
         if (pi > 0 && brake.hit()) {
@@ -472,13 +472,14 @@ export function solveSkeleton(
         // default plan. Followed once more (WET_ROUNDS); slots without a layout around a new shaft keep the base one.
         const failing = clean.filter((d) => d.result.derivations.length === 0).map((d) => d.ctx.slotId);
         const info = wetInfo.get(sp.id);
-        const follow = (base: ShaftPlan, placed: FloorAssembly['placed'], depth: number, keep: Set<Id> = new Set()): void => {
-          // deterministic work cap (Fixer round 1): at most MAX_WET_PLANS wet-led re-derivations per partition
-          if (plans.length - basePlans >= MAX_WET_PLANS) return;
+        const follow = (base: ShaftPlan, placed: FloorAssembly['placed'], depth: number, keep: Set<Id> = new Set(), own = false, retry = false): void => {
+          // deterministic work cap (Fixer round 1): at most MAX_WET_PLANS wet-led re-derivations per partition (the retry
+          // of a Tageslichtbad plan below may add one more)
+          if (plans.length - basePlans >= MAX_WET_PLANS + (retry ? 1 : 0)) return;
           const spW = timer.time('S5.shafts', () => planShaftsAtWet(part, sk, base, placed, keep));
           if (spW && !plans.some((q) => q.id === spW.id)) {
             plans.push(spW);
-            wetInfo.set(spW.id, { base, placed, keep, depth });
+            wetInfo.set(spW.id, own ? { base, placed, keep, depth, own } : { base, placed, keep, depth });
           }
         };
         // the shafts follow the aligned assembly (Wandfluchten): a bath or WC moved onto a neighbour line gets its shaft there
@@ -493,7 +494,7 @@ export function solveSkeleton(
         // the shaft of its own (planShaftsAtWet); the units are then derived around it like every wet-led plan
         if (!failed && (!info || info.depth < WET_ROUNDS) && derived.some((d) => d.result.derivations.some(isProvisional))) {
           const own = timer.time('S14.assemble', () => assembleFloor(sk, part, sp, plate, derived, P, budget)).find(hasOwnShaft);
-          if (own) follow(sp, own.placed, info ? info.depth + 1 : 1);
+          if (own) follow(sp, own.placed, info ? info.depth + 1 : 1, new Set(), true);
         }
         // Wandfluchten (Nutzer 03.11.2026 „Fluchten vor Mix“, the shaft follows): a unit that still ends beside a
         // neighbour line because its own bath shaft (kind 'unit', serving only it) pins the wet rooms is derived again
@@ -547,6 +548,14 @@ export function solveSkeleton(
         // it (otherwise the unit would carry a dead shaft, and the golden wetAtShaft check fails – G5, round 2) and
         // did not become a corridor plan (WET_CIRC_MAX)
         const usable = info ? asmsA.filter((asm) => movedShaftsUsed(asm, info.base, info.placed)) : asmsA;
+        // Zweig dielen (16.11.2026, Leipziger 1 B3): a plan for a Tageslichtbad whose floors are all unusable (the same plan
+        // moved a neighbour's bath shaft into the corner between Diele and Zimmer, movedShaftsUsed) is retried once with
+        // only the Tageslichtbad getting a shaft – the other units keep theirs. Only as a retry (one plan beyond MAX_WET_PLANS):
+        // as the first plan it shifted the goldens (G1/G2/G4/G11: more zone-search units, larger Diele + Flur in G4)
+        if (info?.own && !info.keep.size && !usable.length) {
+          const others = new Set(info.placed.filter((p) => !isProvisional(p.derivation)).map((p) => p.slotId));
+          if (others.size) follow(info.base, info.placed, info.depth, others, false, true);
+        }
         for (const asm0 of usable) {
           // Nutzer 03.11.2026: a Bad/WC off the shafts gets a shaft of its own (the layout stays, the bath goes round it)
           const own = timer.time('S5.shafts', () => addOwnWetShafts(part, sk, asm0.shaftPlan, asm0.placed, reachWC));
