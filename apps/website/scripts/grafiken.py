@@ -619,6 +619,8 @@ def main():
     grafiken_paket5.main()
     import grafiken_paket6  # Zeichnungen Paket 6
     grafiken_paket6.main()
+    import grafiken_paket7  # Zeichnungen Paket 7
+    grafiken_paket7.main()
     print('Zeichnungen geschrieben nach', os.path.normpath(OUT))
 
 
