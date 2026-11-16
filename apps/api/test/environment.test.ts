@@ -35,12 +35,14 @@ describe('Umweltdaten (Dok. 49): Vertrag Phase 0', () => {
     expect(ctx[0]!.polygon[0]).toEqual({ x: 0, y: 0 });
   });
 
-  it('Platzhalter-Anbieter: leeres Ergebnis ohne Abfrage; applyEnvironment lässt das Gebäude dann unverändert', async () => {
+  it('ohne Umgebungsgebäude keine Abfrage; nur die Besonnung rechnet lokal mit den eigenen Baukörpern (Paket U2)', async () => {
     let calls = 0;
     const env = await computeEnvironment(envQueryOf({ context_buildings: '[]' }, [12.37, 51.34], building()), { fetch: async () => { calls++; return { ok: false, status: 500, text: async () => '' }; }, timeoutMs: 10 });
     expect(calls).toBe(0);
-    expect(env.blocks).toEqual([]);
-    expect(applyEnvironment(building(), env)).toEqual(building());
+    for (const b of env.blocks) expect(Object.keys(b).sort()).toEqual(['blockIndex', 'sideSun']);
+    expect(env.hazards).toBeUndefined();
+    // ohne Ergebnis lässt applyEnvironment das Gebäude unverändert
+    expect(applyEnvironment(building(), { ...env, blocks: [] })).toEqual(building());
   });
 
   it('applyEnvironment: Werte je Seite und Gefahren, eigene Angabe am Block hat Vorrang, Herleitung (detail) entfällt', () => {

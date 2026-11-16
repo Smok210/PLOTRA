@@ -10,7 +10,11 @@
  * Normen: DIN 5034-1:2011-07 liegt im Referenzarchiv und ist geprüft (3.6 Begriff, 4.4 Empfehlung 4 h zur Tag- und
  * Nachtgleiche in mindestens einem Aufenthaltsraum, 1 h am 17.1.; Nachweisort Fenstermitte in Fassadenebene – hier 1,5 m über
  * Fußboden, 0,35 m vor der Fassade). DIN EN 17037 liegt nicht im Archiv; die Stufen 1,5/3/4 h (gering/mittel/hoch, an
- * einem Tag zwischen 1.2. und 21.3.) sind aus der Sekundärliteratur übernommen und ohne Abschnittsnummer zitiert. Fehlt die Angabe einer Kante, gilt dort die Näherung EV-13 je Himmelsrichtung (gen/floor/util.ts) und
+ * einem Tag zwischen 1.2. und 21.3.) sind aus der Sekundärliteratur übernommen und ohne Abschnittsnummer zitiert. Vermerk:
+ * Nach DIN 5034-2:2025 (Vorwort) ergänzt die Reihe DIN 5034 inzwischen DIN EN 17037 nur noch um nationale Mindestanforderungen,
+ * die Begriffe stehen künftig in DIN 5034-1 – eine Neufassung von Teil 1 ist daher zu erwarten; Abschnitte 3.6/4.4 bei deren
+ * Erscheinen neu prüfen. DIN 4108-2 (UMW-B8): geltend 2013-02 (vom GModG § 14 zitiert), im Archiv liegt der Entwurf 2024-12.
+ * Fehlt die Angabe einer Kante, gilt dort die Näherung EV-13 je Himmelsrichtung (gen/floor/util.ts) und
  * keine der Prüfungen B6–B8 wertet: UMW-B3 („keine reine Nordwohnung“) bleibt dann der Rückfall.
  * Alle Werte sind orientierend und ersetzen kein Besonnungs- oder Tageslichtgutachten.
  */
@@ -64,9 +68,9 @@ export const SUN_RULES: readonly EnvironmentRule[] = Object.freeze([
   {
     id: 'UMW-B5', thema: 'Besonnung',
     title_de: 'Sonnenstunden je Fassade aus der Sonnenrechnung',
-    regel_de: 'Mit Werten der Sonnenrechnung (mögliche Besonnungsdauer am 21.3. und 17.1. nach DIN 5034-1, Sonne ≥ 6°; VSC; ungünstigstes Wohngeschoss, Verschattung durch Umgebungsgebäude, eigene Baukörper und übrige Gebäude des Szenarios) gelten diese je Fassade statt der Näherung EV-13 je Himmelsrichtung. Ohne Werte (keine Umgebungsgebäude geladen) bleibt EV-13 der Rückfall. Der Bericht nennt die Werte je Fassade.',
+    regel_de: 'Mit Werten der Sonnenrechnung (mögliche Besonnungsdauer am 21.3. und 17.1. nach DIN 5034-1, Sonne ≥ 6°; VSC; ungünstigstes Wohngeschoss, Verschattung durch Umgebungsgebäude, eigene Baukörper und übrige Gebäude des Szenarios) gelten diese je Fassade statt der Näherung EV-13 je Himmelsrichtung. Sind keine Umgebungsgebäude geladen, rechnet der Server nur mit den eigenen Baukörpern und den Gebäuden des Szenarios (Werte eher zu günstig, so gekennzeichnet); ohne Werte (Umweltdaten aus, Zeitgrenze) bleibt EV-13 der Rückfall. Der Bericht nennt die Werte je Fassade.',
     begruendung_de: 'Die Himmelsrichtung allein überschätzt die Besonnung im Blockrand: Hoffassaden und untere Geschosse liegen oft im Schatten der Nachbarn und eigener Flügel.',
-    quellen: ['DIN 5034-1:2011-07, 3.6 (Besonnungsdauer, Sonne ≥ 6°) und 4.4', 'DIN EN 17037 (Besonnung; nicht im Referenzarchiv, Abschnitt ungeprüft)', 'Dok. 49 Abschnitt 3.2'],
+    quellen: ['DIN 5034-1:2011-07, 3.6 (Besonnungsdauer, Sonne ≥ 6°) und 4.4 (Neufassung erwartet, s. DIN 5034-2:2025 Vorwort)', 'DIN EN 17037 (Besonnung; nicht im Referenzarchiv, Abschnitt ungeprüft)', 'Dok. 49 Abschnitt 3.2'],
     wirkung_de: 'gen/floor/plate.ts: FacadeEdge.sunHours = hours21Mar der Kante (GenInput.environment.facadeSun), über context.ts in die Labels (beste Fassade weight × sunHours, Tagseite), derive.ts livingNorth/sunMin, Freisitz, Score s_sun; Bericht checks/environment.sun.ts.',
     pruefung: 'bericht',
   },
@@ -75,8 +79,8 @@ export const SUN_RULES: readonly EnvironmentRule[] = Object.freeze([
     title_de: 'Mindestbesonnung je Wohnung',
     regel_de: 'Jede Wohnung hat mindestens einen Aufenthaltsraum an einer Fassade mit ≥ 1,5 h möglicher Besonnungsdauer am 21.3. (DIN EN 17037 „gering“), Ziel 3 h („mittel“); DIN 5034-1 empfiehlt 4 h zur Tag- und Nachtgleiche und ≥ 1 h am 17.1. (Hinweise). Familienwohnungen ab 3 Zimmern: zusätzlich ein Wohnraum (Wohnen/Wohnküche) mit ≥ 1,5 h. Hat die Wohnung eine solche Fassade, liegt dort aber kein Aufenthaltsraum bzw. Wohnraum, ist das eine Abweichung; hat sie keine, ist es ein Befund der Lage (Baukörper/Umgebung).',
     begruendung_de: 'Besonnung ist Wohnqualität und Gesundheitsschutz; ohne einen besonnten Aufenthaltsraum fehlt der Wohnung direktes Sonnenlicht ganz.',
-    quellen: ['DIN EN 17037 (Besonnung; nicht im Referenzarchiv, Abschnitt ungeprüft)', 'DIN 5034-1:2011-07, 4.4', 'Dok. 49 UMW-B6'],
-    wirkung_de: 'gen/unit/engine/derive.ts (Muster) und gen/unit/zones.ts (Zonensuche), nur mit Werten der Sonnenrechnung: Kostenterm sunMin (SUN_MIN_COST), wenn eine Fassade ≥ 1,5 h hat und kein Aufenthaltsraum sie berührt; ab 3 Zimmern sunFamily (SUN_FAMILY_COST), wenn kein Wohnraum sie berührt. Bericht checks/environment.sun.ts, Score-Abzug Gruppe Licht/Ruhe. Ersetzt UMW-B3, sobald Werte der Sonnenrechnung vorliegen.',
+    quellen: ['DIN EN 17037 (Besonnung; nicht im Referenzarchiv, Abschnitt ungeprüft)', 'DIN 5034-1:2011-07, 4.4 (Neufassung erwartet, s. DIN 5034-2:2025 Vorwort)', 'Dok. 49 UMW-B6'],
+    wirkung_de: 'gen/unit/engine/derive.ts (Muster) und gen/unit/zones.ts (Zonensuche), nur mit Werten der Sonnenrechnung: Kostenterm sunMin (SUN_MIN_COST), wenn eine Fassade ≥ 1,5 h hat und kein Aufenthaltsraum sie berührt; ab 3 Zimmern sunFamily (SUN_FAMILY_COST), wenn kein Wohnraum sie berührt. Bericht checks/environment.sun.ts, Score-Abzug Gruppe Licht/Ruhe. Ersetzt UMW-B3, sobald Werte der Sonnenrechnung vorliegen. Grenze: die Kosten wählen nur unter den Ableitungen eines Felds der Teilung (Engine); liegt ein Feld nur an Fassaden unter 1,5 h, bleibt es ein Befund der Lage, und im Eck-L-Feld (EK-3Zi-*) liegt die Wohnküche musterbedingt im Band an der Hauptfassade, das Schlafen im Bein an der Stirnseite – ist nur die Stirnseite besonnt, bleibt die Warnung (Leipziger 1, B5).',
     pruefung: 'bericht',
   },
   {
@@ -93,8 +97,12 @@ export const SUN_RULES: readonly EnvironmentRule[] = Object.freeze([
     title_de: 'Sommerlicher Wärmeschutz',
     regel_de: 'Schlafräume nicht ausschließlich nach Westen (besonders im obersten Geschoss); große Wohnräume (ab 25 m²) nach Süden/Westen mit außenliegendem Sonnenschutz. Leichte Kosten (Schlafraum nur West) und Hinweise.',
     begruendung_de: 'Westfassaden erhalten die Nachmittagssonne bei hoher Außentemperatur; Schlafräume kühlen dann nachts schlecht aus.',
-    quellen: ['DIN 4108-2:2013-02, 8 (Sonneneintragskennwert)', 'Dok. 49 UMW-B8'],
-    wirkung_de: 'gen/unit/engine/derive.ts (Muster) und gen/unit/zones.ts (Zonensuche), nur mit Werten der Sonnenrechnung: Kostenterm westSleep (WEST_SLEEP_COST) für einen Schlafraum mit Fenstern ausschließlich nach Westen (für alle Geschosse, da der Generator ein Regelgeschoss plant). Bericht checks/environment.sun.ts (Hinweise).',
+    quellen: [
+      'DIN 4108-2:2013-02, Abschnitt 8 (Mindestanforderungen an den sommerlichen Wärmeschutz; 8.3.2/8.3.3 Sonneneintragskennwert) – geltende Fassung, im GModG (vormals GEG) § 14 Abs. 2 so in Bezug genommen (Referenzarchiv, Abruf 13.11.2026)',
+      'E DIN 4108-2:2024-12 (Entwurf, vorgesehen als Ersatz für 2013-02; Abschnitt 8 dort ebenfalls sommerlicher Wärmeschutz) – nach Erscheinen der Norm Fassung und Abschnitte neu prüfen',
+      'Dok. 49 UMW-B8',
+    ],
+    wirkung_de: 'gen/unit/engine/derive.ts (Muster) und gen/unit/zones.ts (Zonensuche), nur mit Werten der Sonnenrechnung: Kostenterm westSleep (WEST_SLEEP_COST) für einen Schlafraum mit Fenstern ausschließlich nach Westen (für alle Geschosse, da der Generator ein Regelgeschoss plant); die Westlage kommt als Label-Kennzeichen westFacing (gen/floor/context.ts, im Cache-Schlüssel), weil die Kanonisierung den Azimut auf den Vertreter der Spiegelklasse setzt. Bericht checks/environment.sun.ts (Hinweise).',
     pruefung: 'bericht',
   },
 ] satisfies EnvironmentRule[]);

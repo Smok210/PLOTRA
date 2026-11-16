@@ -1,6 +1,8 @@
 // Clientseitige Sonnenstunden-/VSC-Analyse über ein Höhenraster (Ray-Marching), ohne Server, ohne Credits.
 // Die Rechnung liegt seit Dok. 49 (UMW-B5) im gemeinsamen Engine-Modul @plotra/engine/sun (dieselbe Rechnung wie die
-// Fassadenwerte des Servers für den Grundriss); hier bleiben Farben und Szenen-Overlay.
+// Fassadenwerte des Servers für den Grundriss); hier bleiben Farben und Szenen-Overlay. Die Bodenfläche rechnet wie bisher
+// mit 2-m-Raster und 30-min-Schritten (APP_GROUND_*), die Fassadenproben in Server-Auflösung (1 m, 10 min), damit die
+// Stunden an der Fassade mit dem Grundriss übereinstimmen; die Rechenzeit liegt damit wieder bei der bisherigen.
 import * as THREE from 'three';
 import { runSunAnalysis, type AnalysisResult, type Sample, type SunHoursParams, type SunPrism } from '@plotra/engine/sun';
 import { toV3 } from './SceneView';

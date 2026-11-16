@@ -236,9 +236,9 @@ export interface SunDir {
 export const SUN_DIN_MIN_ALTITUDE_DEG = 6;
 const TAN_DIN = Math.tan(SUN_DIN_MIN_ALTITUDE_DEG * DEG);
 
-/** Zeitschritt der Sonnenstunden (min), App und Server gleich (die App rechnete bis Dok. 49 mit 30 min). */
+/** Zeitschritt der Sonnenstunden (min) der Fassadenwerte, App und Server gleich (Bodenfläche der App: APP_GROUND_STEP_MINUTES). */
 export const SUN_STEP_MINUTES = 10;
-/** Rasterweite des Höhenrasters (m), App und Server gleich (die App rechnete bis Dok. 49 mit 2 m). */
+/** Rasterweite des Höhenrasters (m) der Fassadenwerte, App und Server gleich (Bodenfläche der App: APP_GROUND_CELL_M). */
 export const SUN_CELL_M = 1;
 
 /** Sonnenrichtungen im Zeitfenster (Schritt stepMinutes, Standard SUN_STEP_MINUTES), nur über der Mindesthöhe. */
@@ -398,9 +398,25 @@ function histogram(samples: readonly Sample[], max: number, bins = 8): number[] 
   return h.map((v) => v / total);
 }
 
+/** Auflösung der Bodenfläche in der App-Anzeige (Höhenraster 2 m, 30-min-Schritte wie vor Dok. 49; nur Anzeige) */
+export const APP_GROUND_CELL_M = 2;
+export const APP_GROUND_STEP_MINUTES = 30;
+
+/** Auflösung von runSunAnalysis: Fassadenproben wie der Server, Bodenfläche gröber (nur Anzeige, nicht verglichen). */
+export interface SunAnalysisResolution {
+  /** Höhenraster der Fassadenproben in m (Standard SUN_CELL_M wie der Server) */
+  cell?: number;
+  /** Höhenraster der Bodenfläche in m (Standard APP_GROUND_CELL_M) */
+  groundCell?: number;
+  /** Zeitschritt der Bodenfläche in min (Standard params.stepMinutes, sonst APP_GROUND_STEP_MINUTES) */
+  groundStepMinutes?: number;
+}
+
 /**
  * Sonnenstunden- bzw. VSC-Analyse einer Szene (App, Panel „Sonne und Schatten“): Boden als Raster, Fassaden der eigenen
- * Prismen als Proben. Höhenraster mit `cell` m (Standard SUN_CELL_M wie der Server).
+ * Prismen als Proben. Die Fassadenproben rechnen wie der Server (Höhenraster SUN_CELL_M, Schritt SUN_STEP_MINUTES), damit
+ * App und Grundriss dieselben Stunden zeigen; die Bodenfläche bleibt in der gröberen Auflösung der bisherigen Anzeige
+ * (APP_GROUND_*), die den Großteil der Rechenzeit ausmacht.
  */
 export function runSunAnalysis(
   mode: 'sun' | 'vsc',
@@ -408,11 +424,14 @@ export function runSunAnalysis(
   extent: { w: number; h: number; cx?: number; cy?: number },
   params: SunHoursParams,
   groundStep = 4,
-  cell = SUN_CELL_M
+  res: SunAnalysisResolution = {}
 ): AnalysisResult {
   const x0 = (extent.cx ?? 0) - extent.w / 2;
   const y0 = (extent.cy ?? 0) - extent.h / 2;
+  const cell = res.cell ?? SUN_CELL_M;
+  const gCell = res.groundCell ?? APP_GROUND_CELL_M;
   const hf = new HeightField(x0, y0, extent.w, extent.h, cell, prisms);
+  const ghf = gCell === cell ? hf : new HeightField(x0, y0, extent.w, extent.h, gCell, prisms);
   const maxH = Math.max(1, ...prisms.map((p) => p.height));
   const facades = facadeSamples(prisms);
   const off = rayOffset(cell) - 0.35;
@@ -424,18 +443,19 @@ export function runSunAnalysis(
     const grid = new Float32Array(nx * ny);
     const step = params.stepMinutes ?? SUN_STEP_MINUTES;
     const dirs = sunDirections(params);
-    const hoursPer = step / 60;
+    const gStep = res.groundStepMinutes ?? params.stepMinutes ?? APP_GROUND_STEP_MINUTES;
+    const gDirs = gStep === step ? dirs : sunDirections({ ...params, stepMinutes: gStep });
     for (let j = 0; j < ny; j++) {
       for (let i = 0; i < nx; i++) {
         const p = { x: x0 + (i + 0.5) * groundStep, y: y0 + (j + 0.5) * groundStep };
-        if (hf.at(p.x, p.y) > 0) {
+        if (ghf.at(p.x, p.y) > 0) {
           grid[j * nx + i] = -1; // unter Gebäude
           continue;
         }
-        grid[j * nx + i] = sunHoursAt(hf, p, 0.2, null, dirs, hoursPer, maxH);
+        grid[j * nx + i] = sunHoursAt(ghf, p, 0.2, null, gDirs, gStep / 60, maxH);
       }
     }
-    const fSamples: Sample[] = facades.map((f) => ({ ...f, value: sunHoursAt(hf, origin(f), f.z, f.normal, dirs, hoursPer, maxH) }));
+    const fSamples: Sample[] = facades.map((f) => ({ ...f, value: sunHoursAt(hf, origin(f), f.z, f.normal, dirs, step / 60, maxH) }));
     const max = Math.max(1, (params.toMinutes - params.fromMinutes) / 60);
     return { mode, ground: { grid, nx, ny, x0, y0, step: groundStep }, facades: fSamples, max, histogram: histogram(fSamples, max), unit: 'h' };
   }
@@ -448,11 +468,11 @@ export function runSunAnalysis(
   for (let j = 0; j < gny; j++) {
     for (let i = 0; i < gnx; i++) {
       const p = { x: x0 + (i + 0.5) * groundStepVsc, y: y0 + (j + 0.5) * groundStepVsc };
-      if (hf.at(p.x, p.y) > 0) {
+      if (ghf.at(p.x, p.y) > 0) {
         ggrid[j * gnx + i] = -1;
         continue;
       }
-      ggrid[j * gnx + i] = skyViewAt(hf, p, 0.2, maxH);
+      ggrid[j * gnx + i] = skyViewAt(ghf, p, 0.2, maxH);
     }
   }
   const fSamples: Sample[] = facades.map((f) => ({ ...f, value: vscAt(hf, origin(f), f.z, f.normal, maxH) }));

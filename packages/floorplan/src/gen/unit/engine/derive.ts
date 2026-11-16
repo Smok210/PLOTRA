@@ -35,7 +35,7 @@ import { freisitzEval, hasCorridorDiele, netDims, roomEval, roomLabel } from './
 import { NIGHT_TYPES, hasKitchen, isLiving } from './tags';
 import { bestDecomposition, carveVoids, decompositions, locksHold, mainDecomposition, cutValues, layoutValid, leafRect, rectsByTag, roomRects, toModelTree, toTopo, type Topo } from './tree';
 import type { ProfileView } from '@/model';
-import { FAMILY_MIN_ROOMS, SUN_CONTACT_MIN, SUN_FAMILY_COST, SUN_MIN_COST, SUN_MIN_H, VSC_DEPTH_COST, VSC_DEPTH_MAX_MM, VSC_LOW_PCT, WEST_SLEEP_COST, inWestSector } from '@/rules';
+import { FAMILY_MIN_ROOMS, SUN_CONTACT_MIN, SUN_FAMILY_COST, SUN_MIN_COST, SUN_MIN_H, VSC_DEPTH_COST, VSC_DEPTH_MAX_MM, VSC_LOW_PCT, WEST_SLEEP_COST } from '@/rules';
 
 /** Pattern as run by the engine (authored pattern or generated GENERIC grammar). */
 export interface RunSpec {
@@ -350,7 +350,7 @@ export function evaluate(topo: Topo, vals: readonly number[], f: FCtx, params: U
       for (const r of list) {
         if (!NIGHT_TYPES.has(r.type)) continue;
         const ls = measured.filter((l) => touches(r, [l]));
-        if (ls.length && ls.every((l) => inWestSector(l.azimuth))) add('westSleep', WEST_SLEEP_COST);
+        if (ls.length && ls.every((l) => l.westFacing === true)) add('westSleep', WEST_SLEEP_COST);
       }
     }
     for (const r of list) {

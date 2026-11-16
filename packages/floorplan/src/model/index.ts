@@ -1206,6 +1206,11 @@ export interface BoundaryLabel {
   sunMeasured?: true;
   /** Vertical Sky Component der Fassade in % (FacadeEdge.vscPct, UMW-B7) */
   vscPct?: number;
+  /**
+   * Außennormale im West-Sektor von UMW-B8 (rules inWestSector), nur mit sunMeasured. Eigenes Kennzeichen, weil
+   * canonicalizeContext() azimuth/sector auf den Vertreter der Spiegelklasse (W→E, SW→SE) setzt; es steht im Cache-Schlüssel.
+   */
+  westFacing?: true;
   best?: boolean;                     // argmax(weight·sunHours) among facade labels of this slot
   neighbourSlotId?: Id;               // PARTY
   acousticWeight?: number;            // CORE_LIFT 2.0, CORE_STAIR 1.5, foreign PARTY 1.0 (EV-16)

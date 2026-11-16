@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  VSC_MAX_PCT, facadeSun, localTimeToUTC, runSunAnalysis, sunPosition, type FacadeProbe, type SunPrism,
+  APP_GROUND_CELL_M, APP_GROUND_STEP_MINUTES, SUN_CELL_M, SUN_STEP_MINUTES, VSC_MAX_PCT, facadeSun, localTimeToUTC, runSunAnalysis, sunPosition, type FacadeProbe, type SunPrism,
 } from '../src/environment/sun.js';
 
 // Dresden-Neustadt (Leipziger Straße), wie der reale Testfall Leipziger 1
@@ -130,6 +130,21 @@ describe('Fassadenbesonnung (UMW-B5)', () => {
       }
     });
     expect(compared).toBe(20);
+  });
+
+  it('Bodenfläche der App-Anzeige wie vor Dok. 49 (2-m-Raster, 30-min-Schritte), Fassadenproben in Server-Auflösung', () => {
+    const neighbour: SunPrism = { polygon: rect(-10, -30, 40, -18), height: 24 };
+    const prisms = [own, neighbour];
+    const params = { year: 2026, month: 3, day: 21, fromMinutes: 6 * 60, toMinutes: 18 * 60, lat: LAT, lon: LON };
+    const app = runSunAnalysis('sun', prisms, { w: 200, h: 200, cx: 15, cy: 0 }, params, 10);
+    const old = runSunAnalysis('sun', prisms, { w: 200, h: 200, cx: 15, cy: 0 }, params, 10, { groundCell: APP_GROUND_CELL_M, groundStepMinutes: APP_GROUND_STEP_MINUTES });
+    expect(Array.from(app.ground.grid)).toEqual(Array.from(old.ground.grid));
+    // 30-min-Schritte: Bodenwerte sind Vielfache von 0,5 h
+    for (const v of app.ground.grid) if (v >= 0) expect(Math.abs(v * 2 - Math.round(v * 2))).toBeLessThan(1e-6);
+    // Fassadenproben mit 10-min-Schritten wie der Server (nicht nur Vielfache von 0,5 h)
+    expect(app.facades.some((f) => Math.abs(f.value * 2 - Math.round(f.value * 2)) > 1e-6)).toBe(true);
+    const fine = runSunAnalysis('sun', prisms, { w: 200, h: 200, cx: 15, cy: 0 }, params, 10, { groundCell: SUN_CELL_M, groundStepMinutes: SUN_STEP_MINUTES });
+    expect(fine.facades.map((f) => f.value)).toEqual(app.facades.map((f) => f.value));
   });
 
   it('Laufzeit: Blockrand 8 Blöcke × 5 Geschosse mit 50 Nachbarn unter 2 s', () => {

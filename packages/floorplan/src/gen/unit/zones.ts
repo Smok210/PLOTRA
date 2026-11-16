@@ -26,7 +26,7 @@
  */
 import { NOISE_QUIET_TERM, loudestOf, sleepNoiseCost } from './noise';
 import {
-  FAMILY_MIN_ROOMS, SUN_CONTACT_MIN, SUN_FAMILY_COST, SUN_MIN_COST, SUN_MIN_H, VSC_DEPTH_COST, VSC_DEPTH_MAX_MM, VSC_LOW_PCT, WEST_SLEEP_COST, inWestSector,
+  FAMILY_MIN_ROOMS, SUN_CONTACT_MIN, SUN_FAMILY_COST, SUN_MIN_COST, SUN_MIN_H, VSC_DEPTH_COST, VSC_DEPTH_MAX_MM, VSC_LOW_PCT, WEST_SLEEP_COST,
 } from '@/rules';
 import type {
   BoxSide, CertifiedInstance, CostTerms, D4, DoorIntent, GTreeNode, GenBudget, GuillotineTree, CutVar, KitchenMode, LibraryCertification,
@@ -233,7 +233,7 @@ function sharedWithDepth(a: readonly Rect[], b: readonly Rect[], depth: number):
 
 interface Line { side: BoxSide; c: number; lo: number; hi: number; gallery: boolean; noisy: boolean; /** Lärmklasse (UMW-L1), null ohne Lärmangabe */ noise: NoiseClass | null; /** north sector (rules.json orientation.northSector, outward azimuth 315°–45°) */ north: boolean; /** facade tag noWindows (Brandwand): no open side of a loggia (RFC 017) */ noWin: boolean; /** Werte der Sonnenrechnung (UMW-B5–B8), nur wenn gemessen */ sun?: SunLine }
 /** Sonnenstunden 21.3. (DIN 5034-1), VSC in % und Außennormale (Grad ab Nord) einer gemessenen Fassade */
-interface SunLine { h: number; vsc: number | null; az: number | null }
+interface SunLine { h: number; vsc: number | null; west: boolean }
 
 interface WF {
   d4: D4;
@@ -292,7 +292,7 @@ function workFrames(ctx: SlotContext): WF[] {
       noise: l.noise,
       north: northOf.get(l.id) ?? false,
       noWin: l.tags.includes('noWindows'),
-      ...(l.sunMeasured ? { sun: { h: l.sunHours, vsc: l.vscPct ?? null, az: l.azimuth ?? null } } : {}),
+      ...(l.sunMeasured ? { sun: { h: l.sunHours, vsc: l.vscPct ?? null, west: l.westFacing === true } } : {}),
     }));
     if (!f.entry || f.entry.side === null) continue;
     const e = mapLine(t, { side: f.entry.side, c: f.entry.c, lo: f.entry.lo, hi: f.entry.hi });
@@ -1190,7 +1190,7 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
       for (const r of it.rooms) {
         if (!r.night) continue;
         const ls = meas.filter((l) => touches(r.tag, [l]));
-        if (ls.length && ls.every((l) => inWestSector((l.sun as SunLine).az))) add('westSleep', WEST_SLEEP_COST);
+        if (ls.length && ls.every((l) => (l.sun as SunLine).west)) add('westSleep', WEST_SLEEP_COST);
       }
     }
   }

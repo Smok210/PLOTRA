@@ -130,10 +130,30 @@ describe('Besonnung je Fassadenseite (UMW-B5, Paket U2)', () => {
     expect(eo.blocks[0]!.sideSun!.right!.hours21Mar!).toBeLessThan(e5.blocks[0]!.sideSun!.right!.hours21Mar!);
   });
 
-  it('ohne Umgebungsgebäude: keine Werte (Rückfall EV-13), Hinweis', async () => {
-    const r = await sunForFacades(envQueryOf(project(), REF, riegel()), deps);
+  it('ohne Umgebungsgebäude: Rechnung mit den eigenen Baukörpern (Innenseite des L verschattet), Quelle/Hinweis nennen das', async () => {
+    const r = await sunForFacades(envQueryOf(project(), REF, winkel()), deps);
+    const s = r.value![0]!.sideSun!;
+    // Südschenkel außen frei (≈ DIN-Wert freistehend), Ostschenkel außen nach Osten
+    expect(s.right!.bySeg![0]!.hours21Mar!).toBeGreaterThan(10.2);
+    expect(s.right!.source_de).toContain('nur eigene Baukörper');
+    // Hofseite des Südschenkels (nach Norden) 0 h
+    expect(s.left!.bySeg![0]!.hours21Mar).toBe(0);
+    expect(r.sources[0]!.attribution).toBe('Sonnenstand nach NOAA');
+    expect(r.notes_de!.some((x) => x.includes('keine Umgebungsgebäude geladen'))).toBe(true);
+    // Riegel ohne Kontext: wie freistehend
+    const b = (await sunForFacades(envQueryOf(project(), REF, riegel()), deps)).value![0]!.sideSun!;
+    expect(b.right!.hours21Mar).toBeGreaterThan(10.2);
+    expect(b.left!.hours21Mar).toBe(0);
+    // ein Gebäude des Szenarios 14 m südlich verschattet auch ohne Umgebungsgebäude
+    const other = { polygon: [{ x: -20, y: -32 }, { x: 50, y: -32 }, { x: 50, y: -20 }, { x: -20, y: -20 }], height: 24 };
+    const sh = (await sunForFacades(envQueryOf(project(), REF, riegel(), [other]), deps)).value![0]!.sideSun!;
+    expect(sh.right!.hours21Mar!).toBeLessThan(b.right!.hours21Mar! - 4);
+  });
+
+  it('ohne Fassaden keine Werte', async () => {
+    const q = { ...envQueryOf(project(), REF, riegel()), facades: [] };
+    const r = await sunForFacades(q, deps);
     expect(r.value).toBeUndefined();
-    expect(r.notes_de![0]).toContain('EV-13');
   });
 
   it('applyEnvironment schreibt sideSun mit bySeg ohne Herleitung; Gesamtlauf ohne Netz', async () => {

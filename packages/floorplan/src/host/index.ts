@@ -112,7 +112,7 @@ const PACKAGE_VERSION = '0.1.0';
  *   Diele mit Tür (LG-6c); 18 = Brandwand nie Tag-/Nachtseite der Laubengangwohnung.
  * 19 = Zusammenführung der vier Zweige (Diele, Umweltfaktoren, Tiefe je Schenkel, Laubengang), 15.11.2026.
  * 20 (Zweig sonne) = Sonnenstunden je Kante aus der Sonnenrechnung (facadeSun, UMW-B5) statt EV-13, Kosten UMW-B6 (Mindestbesonnung),
- *   Prüfungen UMW-B5–B8.
+ *   Prüfungen UMW-B5–B8; Kosten B6–B8 nur mit Sonnenrechnung, West-Kennzeichen (UMW-B8) im Cache-Schlüssel.
  */
 const DTO_REVISION = 20;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;

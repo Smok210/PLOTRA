@@ -8,6 +8,10 @@
  * Canonical D4 frame: ENTRY on S first, then the day side preferably on N, then the lexicographically smallest
  * quantised encoding (label intervals, sectors and tags included; ids and neighbour ids excluded) ⇒ mirrored halves
  * share a cacheKey. seed = deriveSeed(globalSeed, cacheKey) – never the job seed.
+ *
+ * Besonnung (Dok. 49, UMW-B5): GenInput.environment.facadeSun wird je Umrisskante schon in S1 (plate.ts, FacadeEdge.sunHours/
+ * sunMeasured/vscPct) eingelesen – dort entstehen die Kanten, von denen hier die Labels übernommen werden; EV-13 bleibt dort
+ * der Rückfall je Kante. Hier kommen nur die Label-Felder (sunExtra) und deren Anteil am Cache-Schlüssel hinzu.
  */
 import {
   type BoxSide, type BoundaryLabel, type CorePlacement, type FacadeEdge, type Id, type Interval, type LabelKind, type Mm, type ParamKey,
@@ -19,7 +23,7 @@ import {
   applyD4Point, applyD4Rect, applyD4Side, canonicalD4, composeT, intersection, invertT, translate,
 } from '@/geom';
 import { facadeInnerLine, wallHalfOf } from './plate';
-import { NOISE_RANK, noiseClassOf } from '@/rules';
+import { NOISE_RANK, inWestSector, noiseClassOf } from '@/rules';
 import { galleryWidth, isNorthish, roomsOf, subtractRects, unitBand } from './util';
 
 /** Version of the context encoding; bump when the key layout changes. */
@@ -70,9 +74,10 @@ interface Piece {
 }
 
 /** Werte der Sonnenrechnung einer Fassade für ihr Label (UMW-B5–B8); ohne Sonnenrechnung nichts (Label wie bisher) */
-function sunExtra(f: Pick<FacadeEdge, 'sunMeasured' | 'vscPct'>): Pick<BoundaryLabel, 'sunMeasured' | 'vscPct'> {
+function sunExtra(f: Pick<FacadeEdge, 'sunMeasured' | 'vscPct' | 'outwardAzimuth'>): Pick<BoundaryLabel, 'sunMeasured' | 'vscPct' | 'westFacing'> {
   if (!f.sunMeasured) return {};
-  return { sunMeasured: true, ...(typeof f.vscPct === 'number' ? { vscPct: f.vscPct } : {}) };
+  // UMW-B8 hängt am absoluten Azimut; die Spiegelklasse im Schlüssel (SECTOR_CLASS) fasst W mit E zusammen, daher eigenes Kennzeichen
+  return { sunMeasured: true, ...(typeof f.vscPct === 'number' ? { vscPct: f.vscPct } : {}), ...(inWestSector(f.outwardAzimuth) ? { westFacing: true as const } : {}) };
 }
 
 function q(x: number): number {
@@ -214,7 +219,8 @@ function encodeContext(c: CtxCore, t: Transform2): string {
         l.kind, m.side ?? '-', q(m.interval.lo), q(m.interval.hi), m.rect ? rr(l.rect as Rect) : null, l.sector ? SECTOR_CLASS[l.sector].sector : '', (l.tags ?? []).join('+') + (l.noise ? `~${l.noise}` : ''),
         l.weight ?? null, l.sunHours ?? null, l.best ?? null, l.acousticWeight ?? null,
         // Sonnenrechnung (UMW-B5–B8): nur mit Werten angehängt, damit Schlüssel ohne Umweltdaten unverändert bleiben
-        ...(l.sunMeasured ? ['sun', l.vscPct ?? null] : []),
+        // (westFacing: B8 hängt am absoluten Azimut, der wegen SECTOR_CLASS sonst nicht im Schlüssel steht; drehinvariant)
+        ...(l.sunMeasured ? ['sun', l.vscPct ?? null, l.westFacing === true] : []),
       ]);
     })
     .sort(cmpStr);

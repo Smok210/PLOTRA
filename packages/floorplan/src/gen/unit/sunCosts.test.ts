@@ -11,11 +11,12 @@ const CERT = certifyLibrary(LIBRARY, makeRulesJson(), P);
 const SUN_TERMS = ['sunMin', 'sunFamily', 'vscDepth', 'westSleep'];
 
 /** Z2-Slot mit Werten der Sonnenrechnung je Seite (Label.sunMeasured), eigener Cache-Schlüssel */
-function withSun(ctx: SlotContext, v: Partial<Record<'S' | 'N', { h: number; vsc?: number; az?: number }>>, tag: string): SlotContext {
+function withSun(ctx: SlotContext, v: Partial<Record<'S' | 'N', { h: number; vsc?: number; west?: boolean }>>, tag: string): SlotContext {
   const labels = ctx.labels.map((l): BoundaryLabel => {
     const s = l.kind === 'FACADE' && l.side ? v[l.side as 'S' | 'N'] : undefined;
-    return s ? { ...l, sunHours: s.h, sunMeasured: true, ...(s.vsc !== undefined ? { vscPct: s.vsc } : {}), ...(s.az !== undefined ? { azimuth: s.az } : {}) } : l;
+    return s ? { ...l, sunHours: s.h, sunMeasured: true, ...(s.vsc !== undefined ? { vscPct: s.vsc } : {}), ...(s.west ? { westFacing: true as const } : {}) } : l;
   });
+  // eigener Schlüssel je Fall: die Fixture setzt die Labels von Hand (in gen/floor stehen Werte und westFacing im Schlüssel)
   return { ...ctx, labels, cacheKey: `${ctx.cacheKey}:${tag}` };
 }
 
@@ -45,10 +46,10 @@ describe('Kosten UMW-B6–B8 in der Ableitung (Muster und Zonensuche, Dok. 49, P
   });
 
   it('B8: Schlafräume an einer reinen Westfassade kosten leicht (westSleep)', () => {
-    // Nachtseite N als Westfassade gemessen (Azimut 270°)
-    const w = termsOf(withSun(ctxZ2('3Zi'), { S: { h: 6 }, N: { h: 5, az: 270 } }, 'west'));
+    // Nachtseite N als Westfassade gemessen (Azimut im West-Sektor → westFacing, wie gen/floor/context.ts sunExtra)
+    const w = termsOf(withSun(ctxZ2('3Zi'), { S: { h: 6 }, N: { h: 5, west: true } }, 'west'));
     expect(w.some((t) => (t['westSleep'] ?? 0) > 0)).toBe(true);
-    const e = termsOf(withSun(ctxZ2('3Zi'), { S: { h: 6 }, N: { h: 5, az: 90 } }, 'east'));
+    const e = termsOf(withSun(ctxZ2('3Zi'), { S: { h: 6 }, N: { h: 5 } }, 'east'));
     for (const t of e) expect(t['westSleep'] ?? 0).toBe(0);
   });
 });

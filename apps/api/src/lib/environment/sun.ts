@@ -12,19 +12,27 @@
 // Wert einer Seite: je Mittellinien-Segment das ungünstigste Wohngeschoss (Geschosse ab FacadeSegment.zFirst), Mittel über
 // die Probepunkte des Abschnitts (alle 3 m, 0,35 m vor der Fassade, 1,5 m über Fußboden); die Seite selbst als
 // längengewichtetes Mittel ihrer Abschnitte, die Abschnitte einzeln in `bySeg` mit ihrer Lage (Kante → Label im Generator).
-// Ohne Umgebungsgebäude (nicht geladen) gilt im Generator weiter die Näherung EV-13 je Himmelsrichtung.
+// Ohne Umgebungsgebäude (nicht geladen) rechnet der Anbieter nur mit den eigenen Baukörpern und den übrigen Gebäuden des
+// Szenarios (EnvQuery.own): Innenhof, eigene Flügel und Nachbarblöcke verschatten auch dann, die Werte sind aber zu günstig,
+// soweit Nachbarn fehlen – Quelle und Hinweis sagen das. EV-13 bleibt Rückfall nur ohne jeden Baukörper.
 // Orientierend, ersetzt kein Besonnungsgutachten (DIN EN 17037).
 
 import { facadeSun, type FacadeFloorSun, type FacadeProbe } from '@plotra/engine/sun';
 import type { BlockEnvironment, EnvDeps, EnvQuery, FacadeSegment, FacadeSide, ProviderResult, SideSun } from './types.js';
 
-/** 1 = erste Rechnung (Dok. 49, Paket U2); 2 = Zählung nach DIN 5034-1 (Sonne ≥ 6°), Prismen-Unterkante, Nachbargebäude des Szenarios */
-export const SUN_REVISION = 2;
+/**
+ * 1 = erste Rechnung (Dok. 49, Paket U2); 2 = Zählung nach DIN 5034-1 (Sonne ≥ 6°), Prismen-Unterkante, Nachbargebäude des
+ * Szenarios; 3 = ohne Umgebungsgebäude Rechnung mit den eigenen Baukörpern (statt keiner Werte)
+ */
+export const SUN_REVISION = 3;
 
 /** Höhe des Bezugspunkts über dem Fußboden (Fenstermitte; DIN EN 17037: mindestens 1,2 m) */
 export const SUN_WINDOW_Z_M = 1.5;
 
 export const SUN_SOURCE_DE = 'Besonnungsrechnung PLOTRA (21.3./17.1., Umgebungsgebäude und eigene Baukörper) – orientierend, ersetzt kein Gutachten';
+export const SUN_SOURCE_OWN_DE =
+  'Besonnungsrechnung PLOTRA (21.3./17.1., nur eigene Baukörper und Gebäude des Szenarios – Umgebungsgebäude nicht geladen, Werte eher zu günstig) – orientierend, ersetzt kein Gutachten';
+export const SUN_ATTRIBUTION_OWN = 'Sonnenstand nach NOAA';
 export const SUN_ATTRIBUTION =
   'Sonnenstand nach NOAA; Umgebungsgebäude © Mapbox, © OpenStreetMap-Mitwirkende (ODbL), in Sachsen 3D-Stadtmodell LoD2 © GeoSN, dl-de/by-2-0';
 
@@ -77,10 +85,10 @@ function segValue(f: FacadeSegment, rows: FacadeFloorSun[]): SegValue | null {
 }
 
 /** Wert einer Seite aus ihren Abschnitten: längengewichtetes Mittel, Abschnitte einzeln in bySeg */
-function sideValue(segs: SegValue[]): SideSun {
+function sideValue(segs: SegValue[], sourceDe: string): SideSun {
   const total = segs.reduce((s, x) => s + x.len, 0) || 1;
   const w = (k: 'hours21Mar' | 'hours17Jan' | 'vscPct') => r1(segs.reduce((s, x) => s + x[k] * x.len, 0) / total);
-  const out: SideSun = { hours21Mar: w('hours21Mar'), hours17Jan: w('hours17Jan'), vscPct: w('vscPct'), source_de: SUN_SOURCE_DE };
+  const out: SideSun = { hours21Mar: w('hours21Mar'), hours17Jan: w('hours17Jan'), vscPct: w('vscPct'), source_de: sourceDe };
   const withCenter = segs.filter((s) => s.center);
   if (withCenter.length > 1) out.bySeg = withCenter.map((s) => ({ a: s.center!.a, b: s.center!.b, hours21Mar: r1(s.hours21Mar), hours17Jan: r1(s.hours17Jan), vscPct: r1(s.vscPct) }));
   out.detail = {
@@ -91,10 +99,12 @@ function sideValue(segs: SegValue[]): SideSun {
 }
 
 export async function sunForFacades(q: EnvQuery, _deps: EnvDeps): Promise<ProviderResult<BlockEnvironment[]>> {
-  const source = { id: 'sun', name_de: SUN_SOURCE_DE, attribution: SUN_ATTRIBUTION, ok: true };
+  const withContext = q.context.length > 0;
+  const sourceDe = withContext ? SUN_SOURCE_DE : SUN_SOURCE_OWN_DE;
+  const source = { id: 'sun', name_de: sourceDe, attribution: withContext ? SUN_ATTRIBUTION : SUN_ATTRIBUTION_OWN, ok: true };
   if (!q.facades.length) return { sources: [] };
-  if (!q.context.length) {
-    return { sources: [source], notes_de: ['Besonnung: keine Umgebungsgebäude geladen – im Grundriss gilt die Näherung je Himmelsrichtung (EV-13).'] };
+  if (!withContext && !q.own.length) {
+    return { sources: [source], notes_de: ['Besonnung: weder Umgebungsgebäude noch eigene Baukörper – im Grundriss gilt die Näherung je Himmelsrichtung (EV-13).'] };
   }
   const probes: FacadeProbe[] = q.facades.map((f) => ({ a: f.a, b: f.b, outward: f.outward, heights: floorLevels(f).map((z) => z + SUN_WINDOW_Z_M) }));
   const prisms = [...q.context.map((c) => ({ polygon: c.polygon, height: c.height })), ...q.own.map((c) => ({ polygon: c.polygon, height: c.height, scenario: true }))];
@@ -114,8 +124,10 @@ export async function sunForFacades(q: EnvQuery, _deps: EnvDeps): Promise<Provid
   const blocks: BlockEnvironment[] = [];
   for (const [blockIndex, sides] of [...byBlock.entries()].sort((a, b) => a[0] - b[0])) {
     const sideSun: BlockEnvironment['sideSun'] = {};
-    for (const [side, e] of sides) if (e.length) sideSun[side] = sideValue(e);
+    for (const [side, e] of sides) if (e.length) sideSun[side] = sideValue(e, sourceDe);
     if (Object.keys(sideSun).length) blocks.push({ blockIndex, sideSun });
   }
-  return { value: blocks, sources: [source], notes_de: [`Besonnung: ${q.facades.length} Fassadenabschnitte, ${q.context.length} Umgebungsgebäude, ${ms} ms.`] };
+  const notes = [`Besonnung: ${q.facades.length} Fassadenabschnitte, ${q.context.length} Umgebungsgebäude, ${q.own.length} eigene/Szenario-Baukörper, ${ms} ms.`];
+  if (!withContext) notes.push('Besonnung: keine Umgebungsgebäude geladen – verschattet nur durch eigene Baukörper und Gebäude des Szenarios, Werte eher zu günstig.');
+  return { value: blocks, sources: [source], notes_de: notes };
 }

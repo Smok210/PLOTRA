@@ -26,8 +26,8 @@ export interface FLabel {
   sunMeasured?: boolean;
   /** VSC in % (UMW-B7), nur mit Sonnenrechnung */
   vscPct?: number;
-  /** Außennormale der Fassade, Grad ab Nord (UMW-B8) */
-  azimuth?: number;
+  /** Außennormale im West-Sektor (UMW-B8, BoundaryLabel.westFacing), nur mit Sonnenrechnung */
+  westFacing?: boolean;
   best: boolean;
   acoustic: number;
   gallery: boolean;
@@ -127,7 +127,7 @@ function mapContext(ctx: SlotContext, t: Transform2): RawFrame {
       sunHours: l.sunHours ?? 0,
       ...(l.sunMeasured ? { sunMeasured: true } : {}),
       ...(typeof l.vscPct === 'number' ? { vscPct: l.vscPct } : {}),
-      ...(typeof l.azimuth === 'number' ? { azimuth: l.azimuth } : {}),
+      ...(l.westFacing ? { westFacing: true } : {}),
       best: l.best === true,
       acoustic: l.acousticWeight ?? (l.kind === 'CORE_LIFT' ? 2 : l.kind === 'CORE_STAIR' ? 1.5 : 0),
       gallery: l.kind === 'GALLERY' || (l.tags ?? []).includes('gallery'),

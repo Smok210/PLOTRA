@@ -102,6 +102,31 @@ describe('buildSlotContexts', () => {
     expect(strip(canonicalizeContext(ctxs[0]!))).toEqual(strip(canonicalizeContext(ctxs[1]!)));
   });
 
+  it('UMW-B8 mit Sonnenrechnung: West- und Osthälfte gleicher Stunden/VSC haben verschiedene Schlüssel (westFacing), kanonisch erhalten', () => {
+    const key = 'Zweispaenner|facadeNorth|stair2|splitBoth';
+    const pick = (ps: ReturnType<typeof partitionSkeleton>['partitions']) => ps.find((p) => p.slots[0]!.unitType === p.slots[1]!.unitType)!;
+    const { input, P, plate: plate0 } = setup('G1-Z2-25x13');
+    // gleiche gemessene Werte an allen Kanten: nur der Azimut unterscheidet die Hälften
+    const sunInput = { ...input, environment: { ...(input.environment ?? {}), facadeSun: plate0.facades.map((f) => ({ edgeIndex: f.sourceEdgeIndex, hours21Mar: 4, vscPct: 30 })) } };
+    const plate = analysePlate(sunInput, P);
+    const pre = precheck(plate, sunInput, P);
+    const sk = enumerateSkeletons(plate, pre, P, sunInput, resolveBudget('normal')).skeletons.find((s) => s.key === key)!;
+    const part = pick(partitionSkeleton(sk, plate, P, sunInput.mix, { K: 6, pass: 1 }).partitions);
+    const ctxs = buildSlotContexts(part, sk, planShafts(part, sk, plate, P), plate, P.track('slotContext'), sunInput.seed);
+    const west = (c: SlotContext) => c.labels.filter((l) => l.kind === 'FACADE' && l.westFacing).length;
+    const westOf = (c: SlotContext) => c.labels.some((l) => l.kind === 'FACADE' && l.sector === 'W');
+    expect(ctxs).toHaveLength(2);
+    for (const c of ctxs) for (const l of c.labels) if (l.kind === 'FACADE') expect(l.sunMeasured).toBe(true);
+    const [w, e] = westOf(ctxs[0]!) ? [ctxs[0]!, ctxs[1]!] : [ctxs[1]!, ctxs[0]!];
+    expect(westOf(w) && !westOf(e)).toBe(true);
+    expect(west(w)).toBeGreaterThan(0);
+    expect(west(e)).toBe(0);
+    expect(w.cacheKey).not.toBe(e.cacheKey);
+    // canonicalizeContext setzt azimuth/sector auf den Klassenvertreter (W→E), das Kennzeichen bleibt
+    expect(west(canonicalizeContext(w))).toBe(west(w));
+    expect(canonicalizeContext(w).labels.filter((l) => l.kind === 'FACADE' && l.sector === 'W')).toHaveLength(0);
+  });
+
   it('cache keys are deterministic and change with the profile subset (SN → BY roomMin)', () => {
     const a = contexts('G1-Z2-25x13', 'Zweispaenner|facadeNorth|stair2|splitBoth').ctxs;
     const b = contexts('G1-Z2-25x13', 'Zweispaenner|facadeNorth|stair2|splitBoth').ctxs;
