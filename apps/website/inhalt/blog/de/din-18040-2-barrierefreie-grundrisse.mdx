@@ -1,0 +1,149 @@
+---
+title: "Barrierefreie Grundrisse nach DIN 18040-2: Was ein Generator automatisch prüfen muss"
+description: "DIN 18040-2 Grundriss: Bewegungsflächen, Türbreiten und Bad für barrierefreie und rollstuhlgerechte Wohnungen, Rechtslage nach MBO und was Software prüfen kann."
+translationKey: din-18040-2-grundriss
+primaryKeyword: DIN 18040-2 Grundriss
+secondaryKeywords: [barrierefreie Wohnung Grundriss, DIN 18040-2 Bewegungsfläche, rollstuhlgerechte Wohnung, DIN 18040-2 R-Standard, barrierefrei nutzbar, DIN 18040-2 Bad, Türbreite barrierefrei, § 50 MBO barrierefreies Bauen, barrierefreie Wohnungen Quote, Flurbreite barrierefrei]
+cluster: baurecht
+funnel: MOFU
+publishedAt: 2026-11-16
+updatedAt: 2026-11-16
+author: plotra
+pillar: false
+draft: false
+legal: true
+image: /img/blog/titel-barrierefrei.svg
+imageAlt: "Barrierefreier Grundriss nach DIN 18040-2: Wohnung mit Bewegungsflächen in Bad, Flur und Zimmern"
+relatedPosts: [parametric-floor-plan-generator, constraint-based-design, gebaeudeklassen-mbo]
+cta:
+  titel: "Grundrissvarianten für Ihr Grundstück erzeugen"
+  text: "Baukörper setzen, in Wohnungen teilen und Geschosspläne mit Treppenkernen erzeugen, als Grundlage für Ihre barrierefreie Planung. Grundrisse ab Tarif Pro."
+  knopf: "Kostenlos testen"
+  ziel: app
+faq:
+  - frage: "Wie viele Wohnungen müssen barrierefrei sein?"
+    antwort: "Nach § 50 Abs. 1 MBO müssen in Gebäuden mit mehr als zwei Wohnungen die Wohnungen eines Geschosses barrierefrei erreichbar sein. Die Länder weichen ab: In NRW müssen in Gebäuden der Gebäudeklassen 3 bis 5 alle Wohnungen barrierefrei sein, Bayern und Hamburg verlangen bei erforderlichem Aufzug ein Drittel, Berlin die Hälfte."
+  - frage: "Was ist der Unterschied zwischen barrierefrei und rollstuhlgerecht?"
+    antwort: "DIN 18040-2 unterscheidet barrierefrei nutzbare Wohnungen und Wohnungen, die zusätzlich uneingeschränkt mit dem Rollstuhl nutzbar sind (Kennzeichnung R). R-Wohnungen brauchen größere Bewegungsflächen, meist 150 × 150 cm statt 120 × 120 cm, und 90 cm statt 80 cm breite Türen innerhalb der Wohnung."
+  - frage: "Wie breit muss eine Tür in einer barrierefreien Wohnung sein?"
+    antwort: "Nach DIN 18040-2:2011-09 genügen für Türen innerhalb barrierefrei nutzbarer Wohnungen 80 cm lichte Durchgangsbreite und 205 cm lichte Höhe. Die Wohnungseingangstür braucht 90 cm, ebenso alle Türen einer rollstuhlgerechten R-Wohnung."
+  - frage: "Wie groß muss ein barrierefreies Bad nach DIN 18040-2 sein?"
+    antwort: "Eine Mindestgröße nennt die Norm nicht. Sie verlangt vor WC und Waschtisch und im Duschplatz je eine Bewegungsfläche von 120 × 120 cm (R: 150 × 150 cm), die sich überlagern dürfen, und eine bodengleiche Dusche mit höchstens 2 cm Absenkung. Daraus ergibt sich die Raumgröße."
+  - frage: "Ist DIN 18040-2 verbindlich?"
+    antwort: "Über die Technischen Baubestimmungen ja, soweit Wohnungen nach Landesrecht barrierefrei sein müssen. Die Muster-Verwaltungsvorschrift MVV TB 2025/1 nimmt allerdings alle R-Anforderungen von der Einführung aus. Der R-Standard gilt deshalb meist nur, wenn er vereinbart, gefördert oder gesondert verlangt ist."
+---
+
+Ein **DIN 18040-2 Grundriss** ist ein Wohnungsgrundriss, in dem Türen, Flure und Räume so bemessen sind, dass sich Menschen mit Gehhilfe oder Rollstuhl darin bewegen können. Der Kern sind **Bewegungsflächen**: 120 × 120 cm in jedem Raum und vor jedem Sanitärobjekt, 150 × 150 cm in rollstuhlgerechten Wohnungen. Fast alles davon ist Geometrie und lässt sich deshalb im Grundriss prüfen, auch automatisch.
+
+Dieser Artikel zeigt, wann die Norm gilt, welche Maße sie für die Wohnung nennt, was ein Grundriss-Generator davon prüfen kann und was nicht. Grundlage sind die Normausgabe **DIN 18040-2:2011-09** (Barrierefreies Bauen – Planungsgrundlagen – Teil 2: Wohnungen) und die Bauordnungen in den Fassungen vom 13.11.2026.
+
+## Rechtsrahmen: § 50 MBO und die Länder
+
+Die Pflicht zum barrierefreien Bauen von Wohnungen steht in der Bauordnung, nicht in der Norm. Nach **§ 50 Abs. 1 MBO** (Fassung 09/2024) gilt: In Gebäuden mit mehr als zwei Wohnungen müssen die Wohnungen eines Geschosses barrierefrei erreichbar sein; die Pflicht kann auch auf mehrere Geschosse verteilt werden. In diesen Wohnungen müssen „die Aufenthaltsräume, eine Toilette, ein Bad, die Küche oder die Kochnische und, soweit vorhanden, ein Freisitz barrierefrei sein“. Ausgenommen sind zusätzliche Wohnungen durch Dachgeschossausbau, Aufstockung um bis zu zwei Geschosse oder Teilung von Wohnungen.
+
+Unabhängig davon brauchen Gebäude, deren oberstes Geschoss mehr als 13 m über dem Gelände liegt, nach § 39 Abs. 4 MBO Aufzüge; einer davon muss Rollstühle aufnehmen können und von allen Nutzungseinheiten stufenlos erreichbar sein. Die Grenze von 13 m ist zugleich eine Schwelle der <Begriff id="gebaeudeklasse">Gebäudeklassen</Begriff>, mehr dazu im Artikel <Artikel k="gebaeudeklassen-mbo">Gebäudeklassen nach MBO</Artikel>.
+
+Mehrere Länder verlangen mehr als die MBO. Die Quote der barrierefreien Wohnungen unterscheidet sich deutlich:
+
+| Land | Regel | Fundstelle |
+|---|---|---|
+| MBO | Wohnungen eines Geschosses barrierefrei erreichbar | § 50 Abs. 1 MBO |
+| Nordrhein-Westfalen | In Gebäuden der GK 3 bis 5 **alle** Wohnungen barrierefrei | § 49 Abs. 1 BauO NRW |
+| Bayern | wie MBO; bei erforderlichem Aufzug zusätzlich **ein Drittel** der Wohnungen barrierefrei erreichbar | Art. 48 Abs. 1 BayBO |
+| Hamburg | wie MBO; bei Aufzug nach § 39 Abs. 4 zusätzlich **ein Drittel** | § 50 Abs. 1 HBauO |
+| Berlin | Wohnungen eines Geschosses barrierefrei; bei erforderlichem Aufzug **die Hälfte**, für Vorhaben ab 01.01.2025 insgesamt **drei Viertel** barrierefrei erreichbar und je 100 Wohnungen eine rollstuhlgerecht | § 50 Abs. 1 BauO Bln |
+| Baden-Württemberg | barrierefrei erreichbare Wohnungen mit einer BGF mindestens gleich der BGF des Erdgeschosses | § 35 Abs. 1 LBO BW |
+
+Die Berliner Drei-Viertel-Regel und die Quote rollstuhlgerechter Wohnungen gelten nur in Gebäuden, für die ein Aufzug erforderlich ist. Berlin nennt außerdem Mindestmaße wie 0,90/0,80 m Türbreite und 1,20 × 1,20 m Bewegungsflächen direkt im Gesetz. Die übrigen Länder sind hier nicht ausgewertet.
+
+### Wie die DIN 18040-2 verbindlich wird
+
+Die Bauordnung sagt *dass*, die Norm sagt *wie*. Verbindlich wird die Norm über die Technischen Baubestimmungen. Die **MVV TB 2025/1** führt DIN 18040-2:2011-09 für Wohnungen ein, soweit sie nach § 50 Abs. 1 MBO barrierefrei sein müssen, nimmt aber die Abschnitte 4.3.6 (Treppen), 4.4 (Orientierung) und **alle Anforderungen mit der Kennzeichnung R** aus (Anlage A 4.2/3). Die Bayerischen Technischen Baubestimmungen (Ausgabe November 2025, Anlage A 4.2/3Bay) machen es ebenso und nehmen zusätzlich den Freisitz (5.6) aus. Für andere Länder gilt die jeweilige Landesfassung der Technischen Baubestimmungen. Sachsen übernimmt die MVV TB 2025/1 mit seiner Verwaltungsvorschrift Technische Baubestimmungen; die übrigen Länder sind hier nicht ausgewertet.
+
+Praktisch heißt das: Bauordnungsrechtlich geschuldet ist in der Regel der Standard **barrierefrei nutzbar**. Der R-Standard kommt hinzu, wenn er vereinbart, über Förderbedingungen verlangt oder vom Landesrecht gesondert gefordert ist, wie bei den rollstuhlgerechten Wohnungen in Berlin.
+
+## Barrierefrei nutzbar oder rollstuhlgerecht (R)
+
+DIN 18040-2 unterscheidet innerhalb der Wohnung zwei Stufen: **barrierefrei nutzbare Wohnungen** und **barrierefrei und uneingeschränkt mit dem Rollstuhl nutzbare Wohnungen**, im Text mit R gekennzeichnet. Grundlage der R-Maße ist ein Standardrollstuhl von höchstens 70 cm Breite und 120 cm Länge. Die Infrastruktur des Gebäudes, also Zugang, Flure im Haus und Aufzug, berücksichtigt nach der Norm grundsätzlich auch den Rollstuhl.
+
+Die Norm formuliert Schutzziele und zeigt, wie sie erreicht werden; dieselben Ziele dürfen auch auf andere Weise erfüllt werden. Alle Maße sind Fertigmaße. Für die Planung ist das wichtig: Ein Rohbaumaß von 120 cm ergibt nach Putz und Fliesen keinen 120 cm breiten Flur.
+
+## DIN 18040-2 Grundriss: die wesentlichen Maße
+
+Die folgende Tabelle fasst die geometrischen Anforderungen der DIN 18040-2:2011-09 für Wohnung und Erschließung sinngemäß zusammen. Für die Planung gilt der Normtext.
+
+| Anforderung | barrierefrei nutzbar | R-Standard (Rollstuhl) |
+|---|---|---|
+| Bewegungsfläche in Wohn-, Schlafräumen und Küche (je Raum mindestens eine) | 120 × 120 cm | 150 × 150 cm |
+| Flur in der Wohnung, nutzbare Breite | ≥ 120 cm | ≥ 120 cm, zusätzlich mindestens einmal 150 × 150 cm |
+| Wohnungseingangstür | lichte Breite ≥ 90 cm; Bewegungsflächen innen nicht gefordert | ≥ 90 cm, Bewegungsflächen beidseitig |
+| Türen in der Wohnung | lichte Breite ≥ 80 cm, Höhe ≥ 205 cm | ≥ 90 cm, Bewegungsflächen vor Türen |
+| Schwellen, untere Türanschläge | keine | keine |
+| Bett (mindestens eines), Längsseiten | 120 cm und 90 cm | 150 cm und 120 cm |
+| vor sonstigen Möbeln | 90 cm | 150 cm |
+| vor Kücheneinrichtungen | 120 cm | 150 cm |
+| Bad: vor WC, vor Waschtisch, im Duschplatz | je 120 × 120 cm, Überlagerung zulässig | je 150 × 150 cm |
+| neben dem WC | – | 90 cm Zugangsseite, 30 cm Gegenseite, 70 cm tief |
+| Dusche | niveaugleich, Absenkung höchstens 2 cm | ebenso |
+| Freisitz | 120 × 120 cm, schwellenlos | 150 × 150 cm |
+
+Für die Erschließung außerhalb der Wohnung, also Hausflure und Laubengänge, nennt die Norm eine nutzbare Breite von 150 cm; 120 cm genügen, wenn mindestens einmal und bei langen Fluren mindestens alle 15 m eine Wendefläche von 150 × 150 cm vorhanden ist. Vor Aufzugstüren ist eine Fläche von 150 × 150 cm freizuhalten, Durchgänge brauchen 90 cm.
+
+<Grafik bild="/img/blog/bad-bewegungsflaechen-de.svg" breite={1200} hoehe={680} alt="DIN 18040-2 Bewegungsfläche im Bad: Grundriss mit überlagerten 120 × 120 cm Flächen vor WC, Waschtisch und im bodengleichen Duschplatz" unterschrift="Bad mit überlagerten Bewegungsflächen; gestrichelt die größere Fläche für den R-Standard." />
+
+### Was im Bad oft übersehen wird
+
+Drehflügeltüren dürfen nach der Norm nicht in Sanitärräume schlagen; sie müssen nach außen öffnen oder als Schiebetür ausgeführt werden. Neben dem WC ist ein seitlicher Abstand von mindestens 20 cm zur Wand oder zum nächsten Objekt einzuhalten. Der Duschplatz darf in die Bewegungsfläche einbezogen werden, wenn der Übergang bodengleich ist und das Gefälle höchstens 2 % beträgt. Bei mehreren Sanitärräumen genügt ein barrierefreier. In R-Wohnungen mit mehr als drei Wohn- und Schlafräumen verlangt die Norm einen zusätzlichen Sanitärraum mit Waschtisch und WC.
+
+## Was ein Grundriss-Generator prüfen kann
+
+Ein <Artikel k="parametric-floor-plan-generator">parametrischer Grundriss-Generator</Artikel> arbeitet mit Polygonen, Wänden, Öffnungen und Objekten. Alles, was sich als Maß, Fläche oder Abstand formulieren lässt, kann er als Regel prüfen oder schon beim Erzeugen einhalten. Wie solche Regeln als Randbedingungen formuliert werden, beschreibt der Artikel <Artikel k="constraint-based-design">Constraint-based Design</Artikel>.
+
+**Geometrisch prüfbar** sind insbesondere:
+
+- **Wendekreise:** Passt in jeden Raum ein freies Quadrat von 120 × 120 cm (R: 150 × 150 cm), das nicht von Möbeln oder Bauteilen belegt ist?
+- **Breiten:** nutzbare Flurbreite in der Wohnung und im Treppenhaus, lichte Türbreiten, Durchgänge.
+- **Bewegungsflächen vor Objekten:** Streifen vor Bett, Schrank, Küchenzeile, WC und Waschtisch, mit erlaubter Überlagerung.
+- **Türen:** Aufschlagrichtung in Sanitärräume, Bewegungsflächen vor Türen, Abstand des Türdrückers zu Bauteilen.
+- **Erreichbarkeit:** stufenloser Weg vom Eingang bis zur Wohnung, Aufzug mit Wartefläche, Quote der barrierefreien Wohnungen je Gebäude nach Landesrecht.
+
+Der übliche technische Weg: Die Bewegungsfläche wird als Rechteck in den freien Raum gelegt und auf Schnitt mit Möbeln, Wänden und Türaufschlägen getestet. Für den Wendekreis reicht es, ein Quadrat der geforderten Größe irgendwo im freien Raumpolygon unterzubringen.
+
+**Nicht geometrisch prüfbar** sind dagegen Anforderungen an Bedienelemente und Ausstattung: Greifhöhen von Drückern und Fenstergriffen, Bedienkräfte von Türen und Fenstern, Kontraste und taktile Orientierung, Armaturen, Stütz- und Haltegriffe, rutschhemmende Beläge, Höhe von Waschtisch und WC. Diese Punkte gehören in Ausführungsplanung, Ausschreibung und Bauüberwachung. Auch die Frage, ob eine Abweichung die Schutzziele auf andere Weise erfüllt, bleibt eine fachliche Entscheidung.
+
+<Grafik bild="/img/blog/wohnung-barrierefrei-de.svg" breite={1200} hoehe={560} alt="Barrierefreie Wohnung Grundriss: Prüfung der Bewegungsflächen 120 × 120 cm in jedem Raum und der Flur- und Türbreiten durch einen Generator" unterschrift="Was sich am Grundriss automatisch prüfen lässt – und was nicht." />
+
+## Rechenbeispiel: Flächenmehrbedarf einer 2-Zimmer-Wohnung
+
+Wie viel Fläche kostet der Standard barrierefrei nutzbar? Die Norm nennt keine Wohnungsgrößen; der Mehrbedarf hängt vom Grundriss ab. Das folgende Beispiel ist eine eigene Modellrechnung, keine Statistik.
+
+<Kasten titel="Annahmen für das Beispiel">
+Vergleichswohnung „Standard“ ohne barrierefreie Anforderungen mit rund 55 m² Wohnfläche. Gleiche Möblierung und gleiche Raumfolge in beiden Varianten. Wandstärken und Wohnflächenanrechnung werden nicht betrachtet. Die Standardmaße (Flur 1,10 m, Abstände 70 cm, Küchenzeile 1,00 m frei) sind übliche Planungsannahmen, keine Normwerte.
+</Kasten>
+
+| Raum | Standard (Annahme) | barrierefrei nutzbar (nach DIN 18040-2) | Mehrfläche |
+|---|---|---|---|
+| Flur, 4,00 m lang | 1,10 m breit = 4,40 m² | 1,20 m breit = 4,80 m² | + 0,40 m² |
+| Bad | 1,80 × 2,10 m = 3,78 m² | 2,20 × 2,40 m = 5,28 m² | + 1,50 m² |
+| Schlafzimmer, Doppelbett 1,80 × 2,00 m, Schrank 0,60 m tief am Fußende | 0,70 + 1,80 + 0,70 = 3,20 m breit; 2,00 + 0,70 + 0,60 = 3,30 m lang = 10,56 m² | 1,20 + 1,80 + 0,90 = 3,90 m breit; 2,00 + 0,90 + 0,60 = 3,50 m lang = 13,65 m² | + 3,09 m² |
+| Küchenzeile 3,00 m lang | 1,00 m frei davor | 1,20 m frei davor | + 0,60 m² |
+| Wohnraum | unverändert (90 cm vor Möbeln und 120 × 120 cm meist ohnehin vorhanden) | | 0 |
+| **Summe** | | | **+ 5,59 m²** |
+
+Bei 55 m² Ausgangsfläche entspricht das rund **10 %** mehr Fläche. Das Bad ist dabei als 2,20 × 2,40 m angesetzt, weil sich darin die drei Bewegungsflächen von 120 × 120 cm mit bodengleicher Dusche überlagern lassen; das ist eine mögliche Lösung, kein Mindestmaß. Geschickte Grundrisse holen einen Teil zurück: Der Flur entfällt teilweise, wenn Räume direkt vom Wohnraum erschlossen werden, Schiebetüren sparen Bewegungsflächen vor Türen, und im Schlafzimmer kann der 120-cm-Streifen zugleich die Wendefläche sein. Im R-Standard steigen alle Werte nochmals, weil 150 statt 120 cm angesetzt werden.
+
+Für die Projektkalkulation zählt außerdem die **Quote**. Laufendes Beispiel dieser Reihe: Grundstück 2.000 m², WA, GRZ 0,4, GFZ 1,2, vier Vollgeschosse, also 2.400 m² Geschossfläche oder rund 600 m² je Geschoss. Annahme für das Beispiel: 7 Wohnungen je Geschoss, 28 insgesamt, oberstes Geschoss bei rund 9 m Fußbodenhöhe, damit Gebäudeklasse 4 und kein Aufzug nach § 39 Abs. 4 MBO. Nach MBO müssen dann die 7 Wohnungen eines Geschosses barrierefrei sein; die Drittel- und Hälfteregeln in Bayern, Hamburg und Berlin greifen ohne erforderlichen Aufzug nicht (zur Berliner Drei-Viertel-Regel siehe oben). In NRW müssen dagegen alle 28 Wohnungen barrierefrei sein. Mit dem Modellwert von 10 % Mehrfläche je Wohnung ist das ein Unterschied in der Wohnfläche, der die Zahl der Wohnungen oder den <Begriff id="unit-mix">Wohnungsmix</Begriff> verschiebt. Wie Wohnfläche und <Begriff id="bgf">BGF</Begriff> zusammenhängen, erklärt der Artikel <Artikel k="wohnflaeche-bgf">Wohnfläche und BGF</Artikel>.
+
+## Was PLOTRA dabei übernimmt und was nicht
+
+Wir entwickeln PLOTRA, ein Werkzeug im Browser für die frühe Bebauungsstudie. Ab dem Tarif Pro teilt PLOTRA Baukörper in Wohnungen und erzeugt Geschosspläne mit Treppenkernen, Wohnungstrennwänden und einer schematischen Raumzonierung. Die Pläne lassen sich als DXF, PDF oder Rhino-Datei weiterbearbeiten.
+
+**PLOTRA prüft Barrierefreiheit nicht.** Es gibt keine Prüfung von Bewegungsflächen, Türbreiten oder Quoten nach DIN 18040-2 oder Landesrecht; Möblierung, Bemaßung und Wohnfläche nach WoFlV sind in Arbeit. Den Flächenaufschlag für barrierefreie Wohnungen müssen Sie in der frühen Phase selbst ansetzen, etwa über größere Wohnungsgrößen im Wohnungsmix. Die Planung nach DIN 18040-2 bleibt Aufgabe des Entwurfs.
+
+## Weiterlesen
+
+- Übersichtsartikel zum Baurecht: <Artikel k="bebauungsplan-grz-gfz">Bebauungsplan lesen und digital auswerten</Artikel>
+- <Artikel k="gebaeudeklassen-mbo">Gebäudeklassen und Rettungswege nach MBO</Artikel>
+- <Artikel k="parametric-floor-plan-generator">Parametrischer Grundriss-Generator</Artikel>
+- <Artikel k="constraint-based-design">Constraint-based Design: Regeln im Grundriss</Artikel>
+- <Artikel k="wohnflaeche-bgf">Wohnfläche und BGF</Artikel>

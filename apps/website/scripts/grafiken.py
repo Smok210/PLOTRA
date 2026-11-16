@@ -603,6 +603,10 @@ def main():
         schreibe(f'erschliessungstypen-{L}.svg', erschliessung(L))
         schreibe(f'gebaeudeklassen-{L}.svg', gebaeudeklassen(L))
         schreibe(f'netto-brutto-{L}.svg', netto_brutto(L))
+    import grafiken_baurecht  # weitere Zeichnungen (Baurecht-Artikel)
+    grafiken_baurecht.main()
+    import grafiken_paket1  # Zeichnungen Paket 1 (Artikel #9, #11, #12, #13, #15)
+    grafiken_paket1.main()
     print('Zeichnungen geschrieben nach', os.path.normpath(OUT))
 
 
