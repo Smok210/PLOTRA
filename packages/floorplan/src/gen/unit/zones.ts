@@ -33,7 +33,7 @@ import type {
   NoiseClass, ProfileView, ProjectOptions, Rect, Rejection, RoomRect, RoomType, SlotContext, Transform2, UnitDerivation,
 } from '@/model';
 import { GRID_MM, HWR_TAG } from '@/model';
-import { fmtM, fmtM2, makeId, rejection, HARD_CAP_TYPES, ROOM_OVER_HARD_FACTOR, roomHardCap, roomHardPctDe, hardCapApplies, roundScore, shaftSeated, STORAGE_NICHE_MAX_AREA_M2, STORAGE_NICHE_MAX_DEPTH_MM, trace } from '@/core';
+import { DIELE_MAX_M2, fmtM, fmtM2, makeId, rejection, STREIFEN_MIN_AREA_M2, STREIFEN_MIN_MM, STREIFEN_TYPES, thinPartArea, HARD_CAP_TYPES, ROOM_OVER_HARD_FACTOR, roomHardCap, roomHardPctDe, hardCapApplies, roundScore, shaftSeated, STORAGE_NICHE_MAX_AREA_M2, STORAGE_NICHE_MAX_DEPTH_MM, trace } from '@/core';
 import { applyD4Point, applyD4Rect, applyD4Side, d4ToOrigin, invertT, sharedLength } from '@/geom';
 import { addDesignFlags, designFlags, dropFlagged, SHAFT_FAR_COST, WET_OFF_COST } from './engine/design';
 import { frameOf } from './engine/frame';
@@ -43,7 +43,6 @@ import { CIRC_TYPES, DAY_TYPES, NIGHT_TYPES, NON_LEAF_TYPES, isLiving } from './
 import { instanceIntents } from './generic';
 import { AUTO_KINDS, diverseByKind, kitchenAccepts, kitchenKindOf, kitchenRank, kochnischeBelow, type KitchenKind } from './kitchen';
 import { LOGGIA_DEPTH_MM, loggiaSituation, type LoggiaSituation } from './loggiaTrigger';
-import { DIELE_MAX_M2, STREIFEN_MIN_AREA_M2, STREIFEN_MIN_MM, STREIFEN_TYPES, thinPartArea } from '@/rules/checks/grundriss';
 
 const G = GRID_MM;
 /** wall allowance per room along a band (two half inner/party walls), only for the allocation estimate */
@@ -98,8 +97,33 @@ const SLIVER = 600;
 /** Diele mit Flur über DIELE_MAX_M2 (EV-DIELE-MAX): Grundkosten und Kosten je m² darüber */
 const DIELE_MAX_COST = 1.0;
 const DIELE_MAX_COST_M2 = 0.5;
-/** Schlauch eines Aufenthaltsraums in Stufe 3 (EV-AUFENTHALT-STREIFEN): Grundkosten, dazu 1 je m² */
+/** Schlauch eines Aufenthaltsraums (EV-AUFENTHALT-STREIFEN): Grundkosten, dazu 1 je m² */
 const LIVING_STRIP_COST = 3.0;
+const STREIFEN_RULE = 'EV-AUFENTHALT-STREIFEN';
+/** ein bis Stufe 2 wegen eines Schlauchs zurückgestellter Grundriss (search → zoneDeriveOver) */
+interface Deferred { it: Inst; wf: WF; lay: Layout; ev: Eval; tier: Tier }
+/**
+ * Streifen-Regel mild (Pipeline-Rückfall, Prüfung 16.11.2026): ein Geschoss, das mit der strengen Schlauch-Regel
+ * (Grundrisse mit Schlauch bis Stufe 2 zurückgestellt, Grundriss ohne Schlauch vor) keine Belegung findet, wird noch einmal
+ * wie bei 00ba8b5 abgeleitet – Schlauch nur als Kosten, ohne Vorrang und ohne dieleMax (gen/pipeline). Blockrand 70 B0:
+ * sonst gewann eine andere Skelettvariante mit Diele + Flur 14,6 m² und Wohnungen ohne Abstellraum. Der Schlauch steht
+ * dann als Befund im Bericht.
+ */
+let streifenMild = false;
+/** f mit der milden Schlauch-Regel ausführen (synchron; der Zustand gilt nur während f) */
+export function withStreifenMild<T>(f: () => T): T {
+  const was = streifenMild;
+  streifenMild = true;
+  try {
+    return f();
+  } finally {
+    streifenMild = was;
+  }
+}
+/** Zusatz zum Ableitungs-Memo-Schlüssel: die milde Ableitung ist eine andere als die strenge */
+export function streifenMemoTag(): string {
+  return streifenMild ? '|streifenMild' : '';
+}
 /** distance (axis rects) up to which a wet room counts as "at the shaft" – one wall in between */
 const SHAFT_TOUCH = 250;
 /** rules.json dimensions.circulationPathWidth (0,90 m): Diele/Flur pieces narrower than this are no walkway (EV-04) */
@@ -806,7 +830,11 @@ function connectedPieces(rs: readonly Rect[]): boolean {
   return seen.size === rs.length;
 }
 
-function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParams, zimmer: number, tier: Tier): Eval | Fail {
+/**
+ * `stripSoft`: der Schlauch eines Aufenthaltsraums (EV-AUFENTHALT-STREIFEN) ist auch in den Stufen 0–2 nur Kosten – für die
+ * zurückgestellten Grundrisse (search, `deferred`) und die Prüfung „Bad am Schacht“ (wetTier) der Stufe 3
+ */
+function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParams, zimmer: number, tier: Tier, stripSoft = false): Eval | Fail {
   const strict = tier === 0;
   const firm = tier <= 1;
   /** wet rooms hard (bath at the shaft, wet/storage caps) in all tiers but the last (AP-5) */
@@ -917,11 +945,13 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
     }
     // Nutzer 16.11.2026 (Bild 2, „wegen der festen Dielenbreite ein sehr schmaler Streifen WK“): ein Aufenthaltsraum hat keinen
     // Schlauch schmaler als STREIFEN_MIN_MM – etwa der Rest zwischen einem Gang fester Breite und der Kerbe der Nachbarwohnung.
-    // Verworfen bis Stufe 2 (die Bandstrukturen mit der Gangkante auf der Kerbkante bzw. breiterem Gang rücken nach), danach Kosten
+    // Bis Stufe 2 zurückgestellt (search: `deferred`; die Bandstrukturen mit der Gangkante auf der Kerbkante bzw. breiterem
+    // Gang der nächsten Stufe rücken nach), danach Kosten; findet keine Stufe einen Grundriss ohne Schlauch, der nach Kosten
+    // nicht schlechter ist, gelten die zurückgestellten (zoneDeriveOver)
     if (STREIFEN_TYPES.has(r.type) && ps.length > 1 && r.tag !== LOGGIA_TAG) {
       const strip = thinPartArea(ps) / 1e6;
       if (strip >= STREIFEN_MIN_AREA_M2) {
-        if (wetHard) return { ruleId: 'EV-AUFENTHALT-STREIFEN', message_de: `${r.tag}: ${fmtM2(strip)} schmaler als ${fmtM(STREIFEN_MIN_MM)} (Schlauch)` };
+        if (wetHard && !stripSoft && !streifenMild) return { ruleId: STREIFEN_RULE, message_de: `${r.tag}: ${fmtM2(strip)} schmaler als ${fmtM(STREIFEN_MIN_MM)} (Schlauch)` };
         add('livingStrip', LIVING_STRIP_COST + strip);
       }
     }
@@ -1333,7 +1363,7 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
   }
   // Nutzervorgabe „keine Dielen über 12 m²“ (Diele und Flur zusammen, netto – im Plan ein Raum, EV-DIELE-MAX): Kosten, damit
   // die Suche Grundrisse darunter bevorzugt
-  if (circArea > DIELE_MAX_M2 * 1e6) add('dieleMax', DIELE_MAX_COST + DIELE_MAX_COST_M2 * ((circArea - DIELE_MAX_M2 * 1e6) / 1e6));
+  if (!streifenMild && circArea > DIELE_MAX_M2 * 1e6) add('dieleMax', DIELE_MAX_COST + DIELE_MAX_COST_M2 * ((circArea - DIELE_MAX_M2 * 1e6) / 1e6));
   // circulation share (C-S5 / s_circ, review round 2: no 14-m² Diele in a 38-m² 1Zi)
   if (firm && circShare > CIRC_MAX) return { ruleId: 'C-S5', message_de: `Verkehrsfläche ${Math.round(circShare * 100)} % > ${Math.round(CIRC_MAX * 100)} %` };
   // Bürovorgabe (02.11.2026): low circulation is one of the most important rules – steep above CIRC_GOOD
@@ -1583,7 +1613,7 @@ function applyPriors(ev: Eval, wf: WF, lo: LoggiaSituation | undefined): void {
   ev.cost = roundScore(ev.cost + prior + want);
 }
 
-function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudget, fails: Map<string, number>, level: number, state: { evals: number; builds: number; cap: number; share?: number }, tier: Tier = 2, round: 0 | 1 | 2 = 2, hint?: ZoneSearchHint, lo?: LoggiaSituation, loggiaOnly = false): { wf: WF; lay: Layout; ev: Eval }[] {
+function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudget, fails: Map<string, number>, level: number, state: { evals: number; builds: number; cap: number; share?: number; deferred?: Deferred[] }, tier: Tier = 2, round: 0 | 1 | 2 = 2, hint?: ZoneSearchHint, lo?: LoggiaSituation, loggiaOnly = false): { wf: WF; lay: Layout; ev: Eval }[] {
   const zimmer = ctx.rooms;
   // RFC 017 § 11 Loggiaband: a pass of its own (`loggiaOnly`, zoneDeriveOver) builds only layouts with the loggia band
   // in front of the living room; the day band gets the loggia depth on top of its usual depths, so that the living
@@ -1877,6 +1907,14 @@ function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudge
                 for (const l of lay) {
                   state.evals++;
                   const ev = evaluate(l.placed, it, wf, params, zimmer, tier);
+                  // EV-AUFENTHALT-STREIFEN bis Stufe 2: zurückgestellt statt verworfen (zoneDeriveOver)
+                  if ('ruleId' in ev && ev.ruleId === STREIFEN_RULE && state.deferred) {
+                    const evS = evaluate(l.placed, it, wf, params, zimmer, tier, true);
+                    if (!('ruleId' in evS)) {
+                      applyPriors(evS, wf, lo);
+                      if (!hint || hint.accept(toDerivation(ctx, it, wf, l, evS, 0))) state.deferred.push({ it, wf, lay: l, ev: evS, tier });
+                    }
+                  }
                   if ('ruleId' in ev) {
                     const k = `${ev.ruleId}|${ev.message_de.replace(/[\d,.]+ m/g, '…')}`;
                     if (!fails.has(k)) fails.set(`EX|${ev.message_de}|${l.key}`, 0);
@@ -1886,7 +1924,7 @@ function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudge
                   applyPriors(ev, wf, lo);
                   // Phase C (run time): tier 2 is folded into tier 3 – each tier-3 layout is checked against the tier-2 rules
                   // as well (bath at the shaft, wet/storage caps hard); those that pass rank first (zoneDeriveOver)
-                  if (tier === 3) ev.wetTier = !('ruleId' in evaluate(l.placed, it, wf, params, zimmer, 2));
+                  if (tier === 3) ev.wetTier = !('ruleId' in evaluate(l.placed, it, wf, params, zimmer, 2, true));
                   // RFC 015: a strategy's zone hint – the layout must realise the strategy (counts towards the caps)
                   if (hint && !hint.accept(toDerivation(ctx, it, wf, l, ev, 0))) {
                     fails.set('STRATEGIE|Zonen-Hinweis nicht erfüllt', (fails.get('STRATEGIE|Zonen-Hinweis nicht erfüllt') ?? 0) + 1);
@@ -2704,7 +2742,8 @@ function zoneDeriveOver(ctx: SlotContext, cert: LibraryCertification, P: Profile
   const insts = groups.flatMap((g) => g[0]);
   const fails = debug ?? new Map<string, number>();
   const all: { it: Inst; wf: WF; lay: Layout; ev: Eval }[] = [];
-  let state: { evals: number; builds: number; cap: number; share?: number } = { evals: 0, builds: 0, cap: Math.min(EVAL_CAP, budget.maxExpansionsPerContext) };
+  const deferred: Deferred[] = [];
+  let state: { evals: number; builds: number; cap: number; share?: number; deferred?: Deferred[] } = { evals: 0, builds: 0, cap: Math.min(EVAL_CAP, budget.maxExpansionsPerContext), deferred };
   // tiers (review round 1/2): strict (room size / proportion caps, wet room at the shaft, no slivers, Diele free
   // rect, door depth, circulation share) → firm (as strict, 1,5 × area caps for habitable rooms) → soft (the same
   // checks as dominant costs, flagged SEARCH_RELAXED); a tier runs only if the previous one found nothing
@@ -2733,7 +2772,7 @@ function zoneDeriveOver(ctx: SlotContext, cert: LibraryCertification, P: Profile
         const share = groupShare * budgetShare;
         const before = all.length;
         const cap = tier === 0 ? STRICT_EVAL_CAP : tier === 1 ? FIRM_EVAL_CAP : tier === 2 ? WET_EVAL_CAP : EVAL_CAP;
-        state = { evals: 0, builds: 0, cap: Math.ceil(Math.min(cap, budget.maxExpansionsPerContext) * share), share };
+        state = { evals: 0, builds: 0, cap: Math.ceil(Math.min(cap, budget.maxExpansionsPerContext) * share), share, deferred };
         // the loggia pass of a tier gets a budget of its own (LOGGIA_PASS_SHARE of the tier's) beside the plain search;
         // alone (loggiaOnly, or the tiers after the plain search) it takes the tier's budget
         const loState = plain ? { evals: 0, builds: 0, cap: Math.ceil(state.cap * LOGGIA_PASS_SHARE), share: share * LOGGIA_PASS_SHARE } : state;
@@ -2745,6 +2784,7 @@ function zoneDeriveOver(ctx: SlotContext, cert: LibraryCertification, P: Profile
           const tried = new Set<KitchenKind>();
           for (const it of group) {
             const tw = twinOf.get(it);
+            const d0 = deferred.length;
             const found = [
               ...(plain && !plainFound ? search(ctx, it, params, budget, fails, level, state, tier, round, hint, lo) : []),
               ...(lo && !bandFound ? search(ctx, it, params, budget, fails, level, loState, tier, round, hint, lo, true) : []),
@@ -2754,10 +2794,20 @@ function zoneDeriveOver(ctx: SlotContext, cert: LibraryCertification, P: Profile
               if (!tw) continue;
               const ev = evaluate(c.lay.placed, tw, c.wf, params, ctx.rooms, tier);
               if ('ruleId' in ev) continue;
-              if (tier === 3) ev.wetTier = !('ruleId' in evaluate(c.lay.placed, tw, c.wf, params, ctx.rooms, 2));
+              if (tier === 3) ev.wetTier = !('ruleId' in evaluate(c.lay.placed, tw, c.wf, params, ctx.rooms, 2, true));
               applyPriors(ev, c.wf, lo);
               if (hint && !hint.accept(toDerivation(ctx, tw, c.wf, c.lay, ev, 0))) continue;
               all.push({ it: tw, wf: c.wf, lay: c.lay, ev });
+            }
+            // die Zwillinge (Küchenform) der zurückgestellten Grundrisse mit Schlauch ebenso
+            if (tw) {
+              for (const d of deferred.slice(d0)) {
+                const ev = evaluate(d.lay.placed, tw, d.wf, params, ctx.rooms, d.tier, true);
+                if ('ruleId' in ev) continue;
+                applyPriors(ev, d.wf, lo);
+                if (hint && !hint.accept(toDerivation(ctx, tw, d.wf, d.lay, ev, 0))) continue;
+                deferred.push({ it: tw, wf: d.wf, lay: d.lay, ev, tier: d.tier });
+              }
             }
             tried.add(it.kitchenKind);
             if (tw) tried.add(tw.kitchenKind);
@@ -2776,21 +2826,33 @@ function zoneDeriveOver(ctx: SlotContext, cert: LibraryCertification, P: Profile
   };
   runTiers(tiers, !loggiaOnly);
   if (lo && !loggiaOnly && !bandFound) runTiers(tiers.filter((t) => t > usedTier), false);
-  // Nutzer 16.11.2026 (Bild 2, zum zweiten Mal gemeldet): ein Schlauch eines Aufenthaltsraums (EV-AUFENTHALT-STREIFEN, in Stufe 3
-  // nur Kosten) wird nicht ausgeliefert, solange ein Grundriss ohne ihn besteht, der nach Kosten nicht schlechter ist – vor allen
-  // übrigen Stufen der Auswahl (Bad am Schacht, Kappungen, Entwurfsflags), die sonst den Schlauch gegen den billigeren Grundriss
-  // mit Gang an der Kerbkante behielten (Blockrand 70, B1U3: 6,5 gegen 13,0). Ist jeder Grundriss ohne Schlauch teurer, bleibt
-  // die bisherige Auswahl (der Schlauch steht dann als Befund im Bericht – lieber ein Befund als ein fehlender Plan)
-  {
+  // Nutzer 16.11.2026 (Bild 2, zum zweiten Mal gemeldet): ein Schlauch eines Aufenthaltsraums (EV-AUFENTHALT-STREIFEN) wird nicht
+  // ausgeliefert, solange ein Grundriss ohne ihn besteht, der nach Kosten nicht schlechter ist – vor allen übrigen Stufen der
+  // Auswahl (Bad am Schacht, Kappungen, Entwurfsflags), die sonst den Schlauch gegen den billigeren Grundriss mit Gang an der
+  // Kerbkante behielten (Blockrand 70, B1U3: 6,5 gegen 13,0). Sonst gelten die Grundriss mit Schlauch der niedrigsten Stufe –
+  // die bis Stufe 2 zurückgestellten (`deferred`) vor denen der Stufe 3: die strengere Stufe hält Raumgrößen, Diele und
+  // Bad am Schacht (Prüfung 16.11.2026: Bench zeilen g1 b2 U2 bekam in Stufe 3 Diele 14,4 statt 12,7 m² mit kleinerem
+  // Schlauch). Der Schlauch steht dann als Befund im Bericht – lieber ein Befund als ein fehlender oder schlechterer Plan
+  if (!streifenMild) {
     const isStrip = (c: (typeof all)[number]) => c.ev.terms['livingStrip'] !== undefined;
     const free = all.filter((c) => !isStrip(c));
+    const minFree = free.length ? Math.min(...free.map((c) => c.ev.cost)) : Number.POSITIVE_INFINITY;
+    const t0 = deferred.length ? (Math.min(...deferred.map((d) => d.tier)) as Tier) : null;
+    const back = t0 === null ? [] : deferred.filter((d) => d.tier === t0);
+    const minBack = back.length ? Math.min(...back.map((d) => d.ev.cost)) : Number.POSITIVE_INFINITY;
     const strips = all.filter(isStrip);
-    // nur wenn ein Grundriss ohne Schlauch auch nach Kosten (der Schlauch kostet LIVING_STRIP_COST + seine Fläche) nicht
-    // schlechter ist; sonst bleibt die bisherige Auswahl (Leipziger 1 B2U1: die Grundrisse ohne den 1,13-m-Zimmerschlauch
-    // kosten 11 mehr und überschreiten im Detail die harte Höchstfläche des Zimmers – das Geschoss hätte keinen Plan)
-    if (free.length && strips.length && Math.min(...free.map((c) => c.ev.cost)) <= Math.min(...strips.map((c) => c.ev.cost))) {
+    const minStrip = Math.min(minBack, ...strips.map((c) => c.ev.cost));
+    if (free.length && minFree <= minStrip) {
       for (let i = all.length - 1; i >= 0; i--) if (isStrip(all[i] as (typeof all)[number])) all.splice(i, 1);
+    } else if (back.length && t0 !== null) {
+      // die zurückgestellten statt der Schläuche der Stufe 3; die teureren Grundrisse ohne Schlauch bleiben als Alternativen
+      // (die Geschossauswahl wägt). Zurückgestellte haben die Prüfung der Stufe 2 bestanden (Bad am Schacht: wetTier)
+      all.length = 0;
+      all.push(...free, ...back.map((d) => ({ it: d.it, wf: d.wf, lay: d.lay, ev: { ...d.ev, wetTier: true } })));
+      if (!free.length) usedTier = t0;
     }
+    // Leipziger 1 B2U1: die Grundrisse ohne den 1,13-m-Zimmerschlauch kosten 11 mehr und überschreiten im Detail die harte
+    // Höchstfläche des Zimmers – das Geschoss behält den Schlauch als Befund
   }
   if (usedTier === 3 && all.some((c) => c.ev.wetTier)) {
     for (let i = all.length - 1; i >= 0; i--) if (!(all[i] as (typeof all)[number]).ev.wetTier) all.splice(i, 1);

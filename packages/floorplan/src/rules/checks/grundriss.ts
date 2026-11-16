@@ -13,9 +13,13 @@
  *    blieb ein 0,45 m breiter, 5–9 m langer Streifen der Wohnküche bis zum Kern – unmöblierbar). Gemessen wird die Fläche, die
  *    kein Quadrat der Kantenlänge STREIFEN_MIN_MM innerhalb des Raums erreicht (thinPartArea): eine Nische, die sich mit ihrer
  *    Langseite zum Raum öffnet, zählt nicht; ein Schlauch, der nur mit seiner Schmalseite am Raum hängt, zählt ganz. Die
- *    Zonen-Suche des Generators (gen/unit/zones evaluate) verwirft solche Raumteile in den Stufen 0–2 und bestraft sie in Stufe 3.
+ *    Zonen-Suche des Generators (gen/unit/zones) stellt solche Grundrisse in den Stufen 0–2 zurück und sucht weiter; ein
+ *    Grundriss ohne Schlauch geht vor, wenn er nach Kosten nicht schlechter ist, sonst gilt der Grundriss mit Schlauch der
+ *    niedrigsten Stufe. Findet ein Geschoss so keine Belegung, leitet die Pipeline es mit der Regel als reine Kosten ab
+ *    (gen/pipeline, withStreifenMild). Bewusst keine harte Regel (G = 0): ein Schlauch ist ein Entwurfsmangel, kein
+ *    Ausschlussgrund – lieber ein Plan mit Befund als ein Block ohne Plan oder mit schlechteren Nachbarwohnungen.
  *  - EV-DIELE-MAX: Diele und Flur zusammen (im ausgelieferten Plan ein Raum) höchstens 12 m² netto (Nutzervorgabe „keine Dielen
- *    über 12 m²“; Vierspänner mit 4-Zi Z2-4Zi-MITTELZONE-a, Diele 14,6 m²). Die Zonen-Suche bewertet Grundrisse darüber mit
+ *    über 12 m²“; Vierspänner mit 4-Zi Z2-4Zi-MITTELZONE-a: Diele 9,3 + Flur 3,5 m²). Die Zonen-Suche bewertet Grundrisse darüber mit
  *    Kosten (gen/unit/zones evaluate, Term dieleMax). Für Muster wurden am 16.11.2026 eine Auswahlregel (Muster darüber fallen
  *    weg, sonst Zonen-Suche) und Ableitungskosten erprobt und verworfen: auf den Goldens stieg die Zahl der Dielen über 12 m²
  *    im Geschoss (70 → 75/76 von 251 Wohnungen, die Geschossauswahl wich auf andere Felder aus), und die Kosten verzogen in
@@ -28,9 +32,10 @@ import { swingSector, type SwingSector } from '@/geom';
 import type { DetailedUnit, Rect } from '@/model';
 import type { CheckFn, RuleOutcome } from './types';
 import { fm, fm2, sortedUnits } from './util';
+import { DIELE_MAX_M2, STREIFEN_MIN_AREA_M2, STREIFEN_MIN_MM, STREIFEN_TYPES, thinPartArea } from '@/core';
 
-/** Nutzervorgabe: Diele (mit offen angeschlossenem Flur) höchstens so groß (m² netto); auch Entwurfsflag dieleMax des Generators */
-export const DIELE_MAX_M2 = 12;
+export { DIELE_MAX_M2, STREIFEN_MIN_AREA_M2, STREIFEN_MIN_MM, STREIFEN_TYPES, thinPartArea };
+
 /** kleinste nutzbare Abstellfläche (netto, m²) */
 export const ABSTELL_USABLE_MIN_M2 = 1.5;
 /** Möbel, über die kein Türflügel schlagen darf (Freiflächen wie dieleFree/turningCircle zählen nicht) */
@@ -41,56 +46,6 @@ const FURNITURE_TOL = 20;
 export const DIELE_DOORS_MIN = 5;
 /** … und unter so viel Fläche je Tür (m²) gilt sie als überladen */
 export const DIELE_M2_PER_DOOR = 1.2;
-
-/** Mindestbreite (Achsmaß, mm) jedes Teils eines Aufenthaltsraums: 1,25 m Achse ≈ 1,15–1,20 m lichte Breite */
-export const STREIFEN_MIN_MM = 1250;
-/** Streifenfläche (m²), ab der ein Raum als Befund gilt (Rasterrundung, Wandversätze darunter zählen nicht) */
-export const STREIFEN_MIN_AREA_M2 = 0.25;
-/** Aufenthaltsräume, für die EV-AUFENTHALT-STREIFEN gilt */
-export const STREIFEN_TYPES: ReadonlySet<string> = new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'SCHLAFEN', 'ZIMMER', 'KUECHE']);
-const CELL = 125;
-
-/**
- * Fläche (mm²) der Teile einer Rechteckvereinigung, die kein achsparalleles Quadrat der Kantenlänge t innerhalb der Vereinigung
- * erreicht – die „Schläuche“ schmaler als t. Raster 125 mm (das Maß der Raumteilung); eine einzelne Fläche gilt nicht als
- * Schlauch, wenn sie selbst schmaler ist (dafür gilt die Mindestbreite B2-MINWIDTH).
- */
-export function thinPartArea(rs: readonly Rect[], t: number = STREIFEN_MIN_MM): number {
-  if (rs.length < 2) return 0;
-  const x0 = Math.min(...rs.map((r) => r.x0));
-  const y0 = Math.min(...rs.map((r) => r.y0));
-  const nx = Math.round((Math.max(...rs.map((r) => r.x1)) - x0) / CELL);
-  const ny = Math.round((Math.max(...rs.map((r) => r.y1)) - y0) / CELL);
-  if (nx <= 0 || ny <= 0 || nx * ny > 40000) return 0;
-  const k = Math.max(1, Math.round(t / CELL));
-  const inside = new Uint8Array(nx * ny);
-  for (const r of rs) {
-    const a = Math.round((r.x0 - x0) / CELL), b = Math.round((r.x1 - x0) / CELL);
-    const c = Math.round((r.y0 - y0) / CELL), d = Math.round((r.y1 - y0) / CELL);
-    for (let j = c; j < d; j++) for (let i = a; i < b; i++) inside[j * nx + i] = 1;
-  }
-  // Summentabelle der Innenzellen, Differenzfeld der von einem k×k-Quadrat erreichten Zellen
-  const W = nx + 1;
-  const sum = new Int32Array(W * (ny + 1));
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) sum[(j + 1) * W + i + 1] = inside[j * nx + i]! + sum[j * W + i + 1]! + sum[(j + 1) * W + i]! - sum[j * W + i]!;
-  const diff = new Int32Array(W * (ny + 1));
-  for (let j = 0; j + k <= ny; j++) for (let i = 0; i + k <= nx; i++) {
-    const s = sum[(j + k) * W + i + k]! - sum[j * W + i + k]! - sum[(j + k) * W + i]! + sum[j * W + i]!;
-    if (s !== k * k) continue;
-    diff[j * W + i]! += 1;
-    diff[j * W + i + k]! -= 1;
-    diff[(j + k) * W + i]! -= 1;
-    diff[(j + k) * W + i + k]! += 1;
-  }
-  let thin = 0;
-  const acc = new Int32Array(W * (ny + 1));
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const v = diff[j * W + i]! + (i ? acc[j * W + i - 1]! : 0) + (j ? acc[(j - 1) * W + i]! : 0) - (i && j ? acc[(j - 1) * W + i - 1]! : 0);
-    acc[j * W + i] = v;
-    if (inside[j * nx + i] && v <= 0) thin++;
-  }
-  return thin * CELL * CELL;
-}
 
 /** Punkte des Viertelkreises (7 × 7 Stichproben im Inneren) */
 function sectorPoints(s: SwingSector): { x: number; y: number }[] {

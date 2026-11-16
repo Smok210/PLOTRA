@@ -8,7 +8,7 @@ import { OWN_SHAFT } from './engine/intents';
 import { Lru } from './engine/memo';
 import { unitParams, type CompactOptions } from './engine/params';
 import { genericDerive } from './generic';
-import { zoneDerive } from './zones';
+import { streifenMemoTag, zoneDerive } from './zones';
 import { hasLoggia, loggiaSituation } from './loggiaTrigger';
 import { AUTO_KINDS, contractKitchenKind, kitchenAccepts, kitchenKindOf, kitchenRank, kochnischeBelow, type KitchenKind } from './kitchen';
 import { LIBRARY_VERSION } from './library';
@@ -39,7 +39,7 @@ export { passageQueryOf, unitPassage } from './engine/passage';
 export { runProbes, furnitureCost, type ProbeRoom } from './probes';
 export { genericDerive, genericPattern, instanceIntents } from './generic';
 export { searchDerive } from './search';
-export { zoneDerive, type ZoneSearchHint } from './zones';
+export { streifenMemoTag, withStreifenMild, zoneDerive, type ZoneSearchHint } from './zones';
 export { STRATEGY_SEARCH_SHARE, STRATEGY_SEARCH_SHARE_FIRST, strategyDerive, type StrategyDeriveResult } from './strategies';
 export { AUTO_KINDS, KITCHEN_ALONG, contractKitchenKind, diverseByKind, kitchenAccepts, kitchenKindOf, kitchenRank, type KitchenKind } from './kitchen';
 export { kitchenVariant, kitchenVariants } from './library/kitchenVariants';
@@ -168,7 +168,7 @@ export function deriveUnit(ctx: SlotContext, lib: readonly UnitPattern[], cert: 
     cache = new Lru<DeriveResult>(512);
     RESULT_CACHE.set(lib, cache);
   }
-  const key = hashHex([ctxKey(ctx), alignKey(ctx), cert.profileHash, P.data.hash, hashHex(cert.bindings), budget, LIBRARY_VERSION, opts]);
+  const key = hashHex([ctxKey(ctx), alignKey(ctx), cert.profileHash, P.data.hash, hashHex(cert.bindings), budget, LIBRARY_VERSION, opts]) + streifenMemoTag();
   const hit = cache.get(key);
   if (hit) return hit;
   let res = deriveUncached(ctx, lib, cert, P, budget, opts);

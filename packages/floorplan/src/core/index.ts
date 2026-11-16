@@ -31,3 +31,4 @@ export { type RelaxationStep, relaxationSteps, markRelaxed, withRelaxation, with
 export { GROUP_WEIGHTS, SCORE_GROUP_IDS, SCORE_GROUP_LABEL_DE, groupWeights } from './scoreGroups';
 export { GALLERY_RECESS_TAGS, isGalleryRecess } from './galleryRecess';
 export { stairAccess, type StairAccess } from './escapeAccess';
+export { DIELE_MAX_M2, STREIFEN_MIN_AREA_M2, STREIFEN_MIN_MM, STREIFEN_TYPES, thinPartArea } from './grundriss';

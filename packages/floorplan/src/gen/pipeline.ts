@@ -26,7 +26,7 @@ import {
   addOwnWetShafts, analysePlate, buildSlotContexts, calibrateKNet, canonicalizeContext, enumerateSkeletons, partitionFromFields, partitionSkeleton, planShafts, planShaftsAtWet, slotBanKey,
   precheck, projectAnchor,
 } from '@/gen/floor';
-import { activeLibrary, alignCost, deriveUnit, mapHints, OWN_SHAFT, withAlignHints, type AlignHint } from '@/gen/unit';
+import { activeLibrary, alignCost, deriveUnit, mapHints, OWN_SHAFT, streifenMemoTag, withAlignHints, withStreifenMild, type AlignHint } from '@/gen/unit';
 import { deriveReference, referenceMemoTag, withReferences } from '@/gen/reference';
 
 /** test hook: truly cold runs also need the module-level deriveUnit memo dropped (gen/unit) */
@@ -425,7 +425,7 @@ export function solveSkeleton(
           if (failed && stopOnFail) break;
           stats.unitContexts++;
           // RFC 014 U4: the key carries the reference library version when the reference mode is on
-          const memoKey = deriveMemoKey(c.cacheKey, budget, c.seed, options) + referenceMemoTag(options);
+          const memoKey = deriveMemoKey(c.cacheKey, budget, c.seed, options) + referenceMemoTag(options) + streifenMemoTag();
           const hit = caches.derive.get(memoKey);
           let result: DeriveResult;
           if (hit) {
@@ -663,6 +663,7 @@ export function solveSkeleton(
   const p1 = pFields && pFields.partitions.length > 0 ? pFields : timer.time('S4.partition', () => partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, anchor }));
   if (pFields && !pFields.partitions.length) rejections.push(...pFields.rejections);
   rejections.push(...p1.rejections);
+  const strictRejMark = rejections.length;
   runPartitions(p1.partitions, 1);
   // Nutzer 02.11.2026 („Mix noch nicht festgelegt, die Größe entscheidet“): without „Mix strikt“ a second pass lets every
   // type compete by slot area and office targets; it adds the partitions the mix pass did not have (same partition budget)
@@ -670,6 +671,20 @@ export function solveSkeleton(
     const seenP = new Set(p1.partitions.map((x) => x.id));
     const pf = timer.time('S4.partition', () => partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, freeTypes: true, anchor }));
     runPartitions(pf.partitions.filter((x) => !seenP.has(x.id)), 1);
+  }
+
+  // Prüfung 16.11.2026 (Blockrand 70 B0): fand die strenge Schlauch-Regel der Zonen-Suche (EV-AUFENTHALT-STREIFEN) für dieses
+  // Skelett keine Belegung, werden dieselben Partitionen einmal mit der milden Regel abgeleitet (Schlauch als Kosten und
+  // Befund), bevor die Teilung abweicht – sonst gewann eine andere Skelettvariante mit anderer Schachtlage (4-Zi Diele + Flur
+  // 14,6 statt 12,8 m², 2-Zi Wohnküche 40,1 m² und 3-Zi ohne Abstellraum). Lieber ein Befund als ein schlechterer Plan. Die
+  // Ablehnungen „ohne Grundriss“ des strengen Laufs entfallen dann (die Wohnungen haben einen Grundriss)
+  if (!aborted && candidates.length === 0 && p1.partitions.length > 0) {
+    const mark = rejections.length;
+    withStreifenMild(() => runPartitions(p1.partitions, 1));
+    if (candidates.length > 0) {
+      const rest = rejections.splice(strictRejMark);
+      rejections.push(...rest.filter((r, i) => i >= mark - strictRejMark || r.ruleId !== 'FIELD-NO-PLAN'));
+    }
   }
 
   // Konzept Schritt 3 (benannte Abweichung): the hard-pinned anchored passes found nothing – a field's pinned type does
