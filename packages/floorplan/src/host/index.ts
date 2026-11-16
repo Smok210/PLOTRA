@@ -111,16 +111,17 @@ const PACKAGE_VERSION = '0.1.0';
  *   16 = Mindestausdehnungen der Muster je Parametersatz, Felder auf ihr Teilstück zugeschnitten; 17 = Gangende einer mehrteiligen
  *   Diele mit Tür (LG-6c); 18 = Brandwand nie Tag-/Nachtseite der Laubengangwohnung.
  * 19 = Zusammenführung der vier Zweige (Diele, Umweltfaktoren, Tiefe je Schenkel, Laubengang), 15.11.2026.
- * 20 (Zweig laerm) = Lärmkarten (Dok. 49 U1): Lnight/Lden je Fassade, UMW-L9–L11 in Kosten und Bericht, Tagseite nach Lden,
- *    UMW-L10 nur mit Kartenwerten, 16.11.2026.
- * 20 (Zweig sonne) = Sonnenstunden je Kante aus der Sonnenrechnung (facadeSun, UMW-B5) statt EV-13, Kosten UMW-B6 (Mindestbesonnung),
- *   Prüfungen UMW-B5–B8; Kosten B6–B8 nur mit Sonnenrechnung, West-Kennzeichen (UMW-B8) im Cache-Schlüssel.
- * 20 (Zweig gefahr) = Standortgefahren UMW-H1–H4/R1/S1 im Bericht (UMW-H3: Schlafplätze im EG als Warnung, Grundriss unverändert), 16.11.2026.
- * 20 (Zweig dielen) = kompakte Dielen: Z3-3Zi-FLACH-e (Bad in eigener Spalte, Gang 1,625 m, bis 6,6 m Tiefe) und Z2-3Zi-TIEF-a ab 12,0 m Tiefe;
- *    Schacht am Bad: ein Tageslichtbad umschließt einen in es verlegten Schacht; ist jedes Geschoss des Schachtplans für
- *    ein Tageslichtbad unbrauchbar, wird er einmal wiederholt, in dem die anderen Wohnungen ihre Schächte behalten, 16.11.2026.
+ * 20 = Umweltfaktoren (Dok. 49), je Zweig auf Basis 19 gesetzt:
+ * - Zweig Lärm (U1): Lnight/Lden je Fassade aus der Lärmkarte, UMW-L9–L11 in Kosten und Bericht, Tagseite nach Lden,
+ *   UMW-L10 nur mit Kartenwerten.
+ * - Zweig Sonne (U2): Sonnenstunden je Kante aus der Sonnenrechnung (facadeSun, UMW-B5) statt EV-13, Kosten UMW-B6–B8 nur mit
+ *   Sonnenrechnung, West-Kennzeichen (UMW-B8) im Cache-Schlüssel.
+ * - Zweig Gefahren (U3): UMW-H1–H4/R1/S1 im Bericht (UMW-H3: Schlafplätze im EG als Warnung, Grundriss unverändert).
+ * - Zweig Dielen (U5): Z3-3Zi-FLACH-e (Bad in eigener Spalte, Gang 1,625 m, bis 6,6 m Tiefe), Z2-3Zi-TIEF-a ab 12,0 m Tiefe;
+ *   Schacht am Bad: ein Tageslichtbad umschließt einen in es verlegten Schacht, sonst einmal wiederholter Schachtplan.
+ * 21 = Zusammenführung der Umwelt-Zweige (Lärm, Sonne, Gefahren, Dielen, App), 16.11.2026.
  */
-const DTO_REVISION = 20;
+const DTO_REVISION = 21;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
