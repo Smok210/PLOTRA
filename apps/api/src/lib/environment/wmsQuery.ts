@@ -1,7 +1,10 @@
-// WMS-GetFeatureInfo für die Umweltdienste (Dok. 49): eine Punktabfrage je Stützpunkt und Ebenengruppe mit Zeitgrenze und
-// Wiederholung, Antwort im Format application/geo+json (ArcGIS-WMS des UBA, auch für die Gefahrenkarten nutzbar). Dazu die
-// Umrechnung Projekt-Koordinaten → WGS84 → Web-Mercator und eine Warteschlange mit begrenzter Parallelität. Gesendet werden nur
-// Koordinaten (Ausschnitt um den Punkt), keine weiteren Daten.
+// Abfragen der Umweltdienste (Dok. 49), allgemein für Lärm (U1) und Gefahrenkarten (U3):
+// - WMS 1.3.0 GetFeatureInfo: eine Punktabfrage je Stützpunkt und Ebenengruppe, Antwort application/geo+json;
+// - ArcGIS-REST identify (MapServer/identify, z. B. derselbe UBA-Dienst): eine Abfrage mit Punkt- oder Liniengeometrie liefert alle
+//   Flächen der Ebenen, die die Geometrie berühren – eine Linie vor der Fassade deckt die ganze Fassade lückenlos ab.
+// Beide mit Zeitgrenze je Versuch, Wiederholung (5xx/429, Zeitüberschreitung, Netzfehler) und Abbruch von außen (Gesamtzeitgrenze
+// des Anbieters). Dazu die Umrechnung Projekt-Koordinaten → WGS84 → Web-Mercator und eine Warteschlange mit begrenzter
+// Parallelität. Gesendet werden nur Koordinaten (Punkt, Linie, Ausschnitt), keine weiteren Daten.
 
 import type { LonLat, Point2 } from '../geo.js';
 import type { EnvDeps } from './types.js';
@@ -52,11 +55,25 @@ export interface WmsQueryOptions {
   signal?: AbortSignal;
 }
 
+/** ArcGIS-REST identify: Ebenen-Nummern des MapServers und eine Punkt- oder Liniengeometrie in WGS84 */
+export interface ArcgisIdentifyQuery {
+  /** MapServer-URL ohne /identify (…/rest/services/…/MapServer) */
+  url: string;
+  /** Ebenen-Nummern (REST-Ids, nicht die WMS-Namen) */
+  layers: readonly string[];
+  /** Punkt oder Linienzüge (je Linienzug mindestens zwei Punkte), WGS84 */
+  geometry: { point: LonLat } | { paths: readonly (readonly LonLat[])[] };
+  /** Rand des Kartenausschnitts um die Geometrie (m), Standard 50 m; mit tolerance 0 ohne Einfluss auf das Ergebnis */
+  marginM?: number;
+}
+
 /** Fehler einer Punktabfrage mit deutschem Grund für den Bericht */
 export class WmsQueryError extends Error {
   constructor(
     message: string,
     readonly reason: 'timeout' | 'http' | 'parse' | 'network' | 'aborted',
+    /** dauerhafter Fehler (HTTP 4xx außer 429, Fehlermeldung 4xx des Dienstes): keine Wiederholung */
+    readonly permanent = false,
   ) {
     super(message);
     this.name = 'WmsQueryError';
@@ -113,14 +130,16 @@ export function parseGeoJsonFeatureInfo(text: string): WmsFeature[] {
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms).unref?.());
 
-/** Eine Punktabfrage mit Zeitgrenze je Versuch und Wiederholung (kurze, wachsende Pause). */
-export async function wmsGetFeatureInfo(deps: EnvDeps, q: WmsPointQuery, o: WmsQueryOptions = {}): Promise<WmsFeature[]> {
-  const url = getFeatureInfoUrl(q);
+/**
+ * Eine Abfrage mit Zeitgrenze je Versuch und Wiederholung (kurze, wachsende Pause); `parse` liest die Antwort und wirft
+ * WmsQueryError (dauerhaft: keine Wiederholung). Grundlage von wmsGetFeatureInfo und arcgisIdentify.
+ */
+export async function fetchWithRetry<T>(deps: EnvDeps, url: string, parse: (text: string) => T, o: WmsQueryOptions = {}): Promise<T> {
   const retries = Math.max(0, o.retries ?? 2);
   const timeoutMs = o.timeoutMs ?? deps.timeoutMs;
   let last: WmsQueryError | null = null;
   for (let attempt = 0; attempt <= retries; attempt++) {
-    if (o.signal?.aborted) throw new WmsQueryError('abgebrochen (Gesamtzeitgrenze)', 'aborted');
+    if (o.signal?.aborted) throw new WmsQueryError('abgebrochen (Gesamtzeitgrenze)', 'aborted', true);
     if (attempt > 0) await sleep(250 * attempt);
     const ac = new AbortController();
     const onAbort = () => ac.abort();
@@ -130,20 +149,16 @@ export async function wmsGetFeatureInfo(deps: EnvDeps, q: WmsPointQuery, o: WmsQ
     try {
       const res = await deps.fetch(url, { signal: ac.signal });
       const text = await res.text();
-      if (!res.ok) {
-        last = new WmsQueryError(`HTTP ${res.status}`, 'http');
-        // 4xx (außer 429) ist dauerhaft: keine Wiederholung
-        if (res.status < 500 && res.status !== 429) throw last;
-        continue;
-      }
-      return parseGeoJsonFeatureInfo(text);
+      // 4xx (außer 429) ist dauerhaft: keine Wiederholung
+      if (!res.ok) throw new WmsQueryError(`HTTP ${res.status}`, 'http', res.status < 500 && res.status !== 429);
+      return parse(text);
     } catch (e) {
       if (e instanceof WmsQueryError) {
-        if (e.reason === 'http' && last === e) throw e;
+        if (e.permanent) throw e;
         last = e;
         continue;
       }
-      if (o.signal?.aborted) throw new WmsQueryError('abgebrochen (Gesamtzeitgrenze)', 'aborted');
+      if (o.signal?.aborted) throw new WmsQueryError('abgebrochen (Gesamtzeitgrenze)', 'aborted', true);
       last = ac.signal.aborted ? new WmsQueryError(`keine Antwort in ${Math.round(timeoutMs / 1000)} s`, 'timeout') : new WmsQueryError(`Netzfehler: ${String((e as Error)?.message ?? e).slice(0, 120)}`, 'network');
     } finally {
       clearTimeout(timer);
@@ -151,6 +166,70 @@ export async function wmsGetFeatureInfo(deps: EnvDeps, q: WmsPointQuery, o: WmsQ
     }
   }
   throw last ?? new WmsQueryError('unbekannter Fehler', 'network');
+}
+
+/** WMS-Punktabfrage (GetFeatureInfo, geo+json) mit Zeitgrenze und Wiederholung. */
+export function wmsGetFeatureInfo(deps: EnvDeps, q: WmsPointQuery, o: WmsQueryOptions = {}): Promise<WmsFeature[]> {
+  return fetchWithRetry(deps, getFeatureInfoUrl(q), parseGeoJsonFeatureInfo, o);
+}
+
+/** identify-URL (ArcGIS REST, EPSG:3857, tolerance 0, ohne Geometrie in der Antwort) */
+export function arcgisIdentifyUrl(q: ArcgisIdentifyQuery): string {
+  const pts = 'point' in q.geometry ? [q.geometry.point] : q.geometry.paths.flat();
+  const ms = pts.map(lonLatToWebMercator);
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  const geometry =
+    'point' in q.geometry
+      ? { x: r2(ms[0]!.x), y: r2(ms[0]!.y), spatialReference: { wkid: 3857 } }
+      : { paths: q.geometry.paths.map((p) => p.map((c) => { const m = lonLatToWebMercator(c); return [r2(m.x), r2(m.y)]; })), spatialReference: { wkid: 3857 } };
+  const mg = q.marginM ?? 50;
+  const xs = ms.map((m) => m.x);
+  const ys = ms.map((m) => m.y);
+  const ext = [Math.min(...xs) - mg, Math.min(...ys) - mg, Math.max(...xs) + mg, Math.max(...ys) + mg];
+  const p = new URLSearchParams({
+    geometry: JSON.stringify(geometry),
+    geometryType: 'point' in q.geometry ? 'esriGeometryPoint' : 'esriGeometryPolyline',
+    sr: '3857',
+    layers: `all:${q.layers.join(',')}`,
+    tolerance: '0',
+    mapExtent: ext.map((v) => v.toFixed(2)).join(','),
+    imageDisplay: '400,400,96',
+    returnGeometry: 'false',
+    f: 'json',
+  });
+  return `${q.url}/identify?${p.toString()}`;
+}
+
+/**
+ * Antwort von identify lesen: {results: [{layerName, attributes}]} → Merkmale; leere results = „nichts getroffen“. Eine
+ * Fehlermeldung des Dienstes ({error: {code}}, oft mit HTTP 200) wirft WmsQueryError – code ≥ 500 wird wiederholt.
+ */
+export function parseArcgisIdentify(text: string): WmsFeature[] {
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    throw new WmsQueryError(`Antwort ist kein JSON: ${text.slice(0, 120).replace(/\s+/g, ' ')}`, 'parse');
+  }
+  const o = doc as { results?: unknown; error?: { code?: unknown; message?: unknown } };
+  if (o && o.error && typeof o.error === 'object') {
+    const code = Number(o.error.code);
+    throw new WmsQueryError(`Dienst meldet Fehler ${Number.isFinite(code) ? code : '?'}: ${String(o.error.message ?? '').slice(0, 120)}`, 'http', Number.isFinite(code) && code < 500 && code !== 429);
+  }
+  if (!o || !Array.isArray(o.results)) throw new WmsQueryError('Antwort ohne results', 'parse');
+  const out: WmsFeature[] = [];
+  for (const r of o.results as unknown[]) {
+    if (!r || typeof r !== 'object') continue;
+    const x = r as { layerName?: unknown; layerId?: unknown; attributes?: unknown };
+    const props = x.attributes && typeof x.attributes === 'object' ? (x.attributes as Record<string, unknown>) : {};
+    out.push({ layer: typeof x.layerName === 'string' ? x.layerName : x.layerId !== undefined ? String(x.layerId) : '', properties: props });
+  }
+  return out;
+}
+
+/** ArcGIS-REST identify mit Zeitgrenze und Wiederholung. */
+export function arcgisIdentify(deps: EnvDeps, q: ArcgisIdentifyQuery, o: WmsQueryOptions = {}): Promise<WmsFeature[]> {
+  return fetchWithRetry(deps, arcgisIdentifyUrl(q), parseArcgisIdentify, o);
 }
 
 /** Aufgaben mit höchstens `limit` gleichzeitig ausführen; Ergebnisse in Eingabereihenfolge (wie Promise.allSettled). */

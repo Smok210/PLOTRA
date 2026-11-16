@@ -1,8 +1,8 @@
 /**
  * Regelwerk Umweltfaktoren, Lärm aus Lärmkarten (rules/environment.noise.ts, Dok. 49 U1): Prüfungen im Regelbericht.
- * Alle Prüfungen werten nur Fassaden mit Pegelangaben der Lärmkarte (FacadeEdge.noiseDbA / noiseNightDbA / noiseDenDbA);
- * ohne sie gibt es keine Einträge (Eingaben nur mit Tags oder Stufen bleiben wie vor U1). Die Werte sind orientierend und
- * ersetzen kein Schallgutachten.
+ * Alle Prüfungen werten nur Wohnungen/Räume mit Werten der Lärmkarte (FacadeEdge.noiseNightDbA / noiseDenDbA; L10 zusätzlich
+ * noiseDbA = La); ohne sie gibt es keine Einträge – Eingaben nur mit Tags, Stufen oder einer von Hand gesetzten La bleiben wie vor
+ * U1. Die Werte sind orientierend und ersetzen kein Schallgutachten.
  */
 import type { FacadeEdge, Room, RuleInput } from '@/model';
 import { L10_QUIET_LA_DB, L10_TRIGGER_LA_DB, L11_FREISITZ_LDEN_DB, L9_VENT_LNIGHT_DB } from '../environment.noise';
@@ -61,6 +61,9 @@ export const umwL10: CheckFn = (ri) => {
     const rooms = sortedRooms(u);
     const all = new Map<string, FacadeEdge>();
     for (const r of rooms) for (const f of windowFacades(r, byId)) all.set(f.id, f);
+    // nur mit Werten der Lärmkarte (Lnight/Lden an einer Fassade der Wohnung): eine von Hand gesetzte La (sideNoise ohne Lärmkarte,
+    // wie vor U1) gibt keinen neuen Befund
+    if (![...all.values()].some((f) => typeof f.noiseNightDbA === 'number' || typeof f.noiseDenDbA === 'number')) continue;
     const las = [...all.values()].map((f) => f.noiseDbA).filter((v): v is number => typeof v === 'number');
     if (!las.length) continue;
     const max = Math.max(...las);

@@ -1,50 +1,80 @@
 // Anbieter Lärm (Dok. 49, Paket U1, Regeln UMW-L6–L8): Lärmpegel je Fassadenseite aus der EU-Lärmkartierung 2022 des
-// Umweltbundesamts (WMS GetFeatureInfo, info_format application/geo+json, Feld `Lärmpegelklasse`), Eigenabschirmung des Neubaus
-// (UMW-L7), maßgeblicher Außenlärmpegel La und Lärmpegelbereich nach DIN 4109 (UMW-L8), Lnight für Schlafräume (UMW-L9).
+// Umweltbundesamts (Feld `Lärmpegelklasse`), Eigenabschirmung des Neubaus (UMW-L7), maßgeblicher Außenlärmpegel La und
+// Lärmpegelbereich (UMW-L8), Lnight für Schlafräume und Lden für Wohnräume/Freisitz (UMW-L9, L11).
 //
-// Ablauf: je Fassadenabschnitt 1–4 Stützpunkte 3 m vor der Fassade (EG-Niveau der Karte, 4 m über Gelände); je Stützpunkt eine
-// Abfrage der Ballungsraum-Ebenen (schnell), je Abschnitt eine der Ebenen außerhalb der Ballungsräume (Hauptverkehrsstraßen,
-// Haupteisenbahnstrecken, Großflughäfen; langsam). Je Quelle gilt die höchste Klasse (an Klassengrenzen liefert der Dienst mehrere
-// Flächen → die höhere), als Pegel die Klassenobergrenze. Hofseiten eines geschlossenen Rings werden nicht abgefragt: dort zeigt die
-// Karte den Bestand ohne den Neubau. Keine Antwort heißt „nicht kartiert/unter der Kartierungsschwelle“ – nicht „ruhig“: ohne
-// Kartenwert bleibt die bisherige Annahme (Blockrand-Tags, Projekteinstellung Straßenlärm). Alle Werte sind orientierend und
-// ersetzen kein Schallgutachten.
+// Abfrage (UMW-L6): je Blockseite EINE identify-Abfrage (ArcGIS REST desselben UBA-Dienstes) mit einer Linie 3 m vor allen
+// Fassadenabschnitten der Seite – sie liefert alle Klassenflächen entlang der ganzen Fassade (lückenlos statt 3–5 Stützpunkten je
+// Kante; je Quelle gilt die höchste Klasse, als Pegel die Klassenobergrenze). Zuerst die Ballungsraum-Ebenen; nur Seiten, an denen
+// sie nichts liefern (außerhalb der Ballungsräume), fragen danach die Ebenen der Hauptverkehrsstraßen/Haupteisenbahnstrecken/
+// Großflughäfen (langsam; in Ballungsräumen klassengleich, Prüfung 16.11.2026). Scheitert identify, fragt die Seite ersatzweise
+// WMS GetFeatureInfo an 3–5 Stützpunkten je Abschnitt. Alles unter einer Gesamtzeitgrenze (NOISE_BUDGET_MS, unter dem Budget der
+// Route): danach werden offene Abfragen abgebrochen, Seiten ohne vollständige Antwort bleiben ohne Kartenwert (Teilergebnis).
+//
+// Hofseiten eines geschlossenen Rings werden nicht abgefragt: dort zeigt die Karte den Bestand ohne den Neubau. Keine Antwort heißt
+// „nicht kartiert/unter der Kartierungsschwelle“ – nicht „ruhig“: ohne Kartenwert bleibt die bisherige Annahme (Blockrand-Tags,
+// Projekteinstellung Straßenlärm). Zwei Abschirmungen (UMW-L7): Orientierungswerte (levelDbA = La, Lnight, Lden; Planung) mit der
+// Näherung nach ISO 9613-2 (Hof −20, Rückseite −10, Stirnseite −3 dB) – ausdrücklich nicht nach DIN 4109; dazu detail.din mit den
+// pauschalen Minderungen nach DIN 4109-2:2018-01, 4.4.5.1 (abgewandte Seite: geschlossene Bebauung/Innenhof −10, offene −5 dB) für
+// La, LPB und R′w,ges der Außenbauteile. Nach DIN 4109-2, 4.4.5.2 (Anm.) sind EU-Lärmkarten zur Ermittlung von La nicht
+// heranzuziehen: alle Werte sind orientierend und ersetzen kein Schallgutachten.
 
 import type { Point2 } from '../geo.js';
-import { localToLonLat, settleLimited, wmsGetFeatureInfo, type WmsFeature } from './wmsQuery.js';
+import { arcgisIdentify, localToLonLat, settleLimited, wmsGetFeatureInfo, WmsQueryError, type WmsFeature } from './wmsQuery.js';
 import type { BlockEnvironment, EnvDeps, EnvQuery, EnvSource, FacadeSegment, FacadeSide, Lpb, NoiseClass, ProviderResult, SideNoise } from './types.js';
 
-/** 1 = Lärmkarte UBA 2022 mit Abschirmung und La nach DIN 4109-2 (Dok. 49 U1) */
-export const NOISE_REVISION = 1;
+/**
+ * 1 = Lärmkarte UBA 2022 mit Abschirmung und La nach DIN 4109-2 (Dok. 49 U1);
+ * 2 = identify-Linie je Blockseite (WMS-Punkte nur ersatzweise), Hauptverkehrs-Ebenen nur ohne Ballungsraum-Treffer,
+ *     Gesamtzeitgrenze mit Teilergebnis, Hof bezogen auf die Außenseite desselben Blocks, DIN-4109-Werte (pauschale Minderung) in
+ *     detail.din, Orientierungswerte als „nicht nach DIN 4109“ gekennzeichnet (Prüfung 16.11.2026)
+ */
+export const NOISE_REVISION = 2;
 
 export const UBA_NOISE_WMS = 'https://datahub.uba.de/server/services/VeLa/LK/MapServer/WMSServer';
+/** ArcGIS-REST-Zugang desselben Dienstes (identify mit Liniengeometrie) */
+export const UBA_NOISE_REST = 'https://datahub.uba.de/server/rest/services/VeLa/LK/MapServer';
 export const UBA_NOISE_ATTRIBUTION = '© Umweltbundesamt (UBA), EU-Lärmkartierung 2022 (Runde 4), Datenlizenz Deutschland – Namensnennung – Version 2.0 (dl-de/by-2-0)';
-export const NOISE_DISCLAIMER_DE = 'Lärmwerte orientierend aus der EU-Lärmkartierung 2022 (5-dB-Klassen, Bestand ohne den Neubau, Eigenabschirmung genähert) – ersetzt kein Schallgutachten nach DIN 4109.';
+export const NOISE_DISCLAIMER_DE =
+  'Lärmwerte orientierend aus der EU-Lärmkartierung 2022 (5-dB-Klassen, Bestand ohne den Neubau, Eigenabschirmung genähert, nicht nach DIN 4109) – nach DIN 4109-2:2018-01, 4.4.5.2 sind EU-Lärmkarten zur Ermittlung des maßgeblichen Außenlärmpegels nicht heranzuziehen; ersetzt kein Schallgutachten.';
 
 export type NoiseSource = 'road' | 'rail' | 'air' | 'industry';
 export type NoiseMetric = 'lden' | 'lnight';
 
-/** Ebenengruppen des UBA-Dienstes (eine Abfrage je Stützpunkt und Gruppe) */
+/**
+ * Ebenengruppen des UBA-Dienstes: REST-Ids für identify, WMS-Namen für den Ersatzweg. Die Hauptverkehrs-Gruppe nur an Seiten ohne
+ * Treffer der Ballungsraum-Gruppe (`onlyIfEmpty`): in Ballungsräumen enthalten deren Karten alle Quellen (klassengleich), die
+ * Hauptverkehrs-Ebenen sind dort nur langsamer (9–22 s je Abfrage gegenüber 1–3 s).
+ */
 export const NOISE_LAYER_GROUPS = [
   {
     id: 'uba-lk-ballungsraum',
     name_de: 'UBA Lärmkartierung 2022, Ballungsräume (Straße, Schiene, Flug, Industrie; Lden/Lnight)',
-    // 27/26 Straße, 20/19 Schiene, 13/12 Flug, 9/8 Industrie – je Lden/Lnight
-    layers: ['27', '26', '20', '19', '13', '12', '9', '8'],
-    /** an allen Stützpunkten (schnelle Ebenen) */
-    everyPoint: true,
+    // Straße 4210/4220, Schiene 5210/5220, Flug 6210/6220, Industrie 7210/7220 – je Lden/Lnight
+    restLayers: ['4210', '4220', '5210', '5220', '6210', '6220', '7210', '7220'],
+    // dieselben Ebenen im WMS: 27/26, 20/19, 13/12, 9/8
+    wmsLayers: ['27', '26', '20', '19', '13', '12', '9', '8'],
+    onlyIfEmpty: false,
   },
   {
     id: 'uba-lk-hauptverkehr',
     name_de: 'UBA Lärmkartierung 2022, Hauptverkehrsstraßen, Haupteisenbahnstrecken, Großflughäfen (Lden/Lnight)',
-    // 30/29 Straße, 23/22 Schiene, 16/15 Flug – je Lden/Lnight; langsam (oft > 10 s), daher nur einmal je Blockseite
-    layers: ['30', '29', '23', '22', '16', '15'],
-    everyPoint: false,
+    // Straße 4110/4120, Schiene 5110/5120, Flug 6110/6120; WMS 30/29, 23/22, 16/15
+    restLayers: ['4110', '4120', '5110', '5120', '6110', '6120'],
+    wmsLayers: ['30', '29', '23', '22', '16', '15'],
+    onlyIfEmpty: true,
   },
 ] as const;
+export type NoiseLayerGroup = (typeof NOISE_LAYER_GROUPS)[number];
 
 /** Ebenennummer → Quelle/Größe (Rückfall, wenn die Antwort keinen layerName trägt) */
 const LAYER_BY_ID: Readonly<Record<string, { source: NoiseSource; metric: NoiseMetric }>> = {
+  '4210': { source: 'road', metric: 'lden' }, '4220': { source: 'road', metric: 'lnight' },
+  '4110': { source: 'road', metric: 'lden' }, '4120': { source: 'road', metric: 'lnight' },
+  '5210': { source: 'rail', metric: 'lden' }, '5220': { source: 'rail', metric: 'lnight' },
+  '5110': { source: 'rail', metric: 'lden' }, '5120': { source: 'rail', metric: 'lnight' },
+  '6210': { source: 'air', metric: 'lden' }, '6220': { source: 'air', metric: 'lnight' },
+  '6110': { source: 'air', metric: 'lden' }, '6120': { source: 'air', metric: 'lnight' },
+  '7210': { source: 'industry', metric: 'lden' }, '7220': { source: 'industry', metric: 'lnight' },
   '27': { source: 'road', metric: 'lden' }, '26': { source: 'road', metric: 'lnight' },
   '30': { source: 'road', metric: 'lden' }, '29': { source: 'road', metric: 'lnight' },
   '20': { source: 'rail', metric: 'lden' }, '19': { source: 'rail', metric: 'lnight' },
@@ -54,16 +84,35 @@ const LAYER_BY_ID: Readonly<Record<string, { source: NoiseSource; metric: NoiseM
   '9': { source: 'industry', metric: 'lden' }, '8': { source: 'industry', metric: 'lnight' },
 };
 
-/** Stützpunkte: Abstand vor der Fassade (m), Anzahl je Abschnitt */
+/** Abfragelinie bzw. Stützpunkte: Abstand vor der Fassade (m) */
 export const PROBE_OFFSET_M = 3;
-const PROBES_MIN = 1;
-const PROBES_MAX = 4;
-const PROBE_SPACING_M = 10;
+/** Ersatzweg WMS (UMW-L6): 3–5 Stützpunkte je Fassadenabschnitt, etwa alle 8 m, mindestens 2 m auseinander */
+export const PROBES_MIN = 3;
+export const PROBES_MAX = 5;
+const PROBE_SPACING_M = 8;
+const PROBE_MIN_GAP_M = 2;
+/** Abtastung der Abfragelinie gegen die eigenen Baukörper (m) */
+const LINE_STEP_M = 0.5;
 /** gleichzeitige Abfragen an den Dienst */
 export const NOISE_CONCURRENCY = 8;
+/**
+ * Gesamtzeitgrenze des Lärm-Anbieters (ms), unter dem Umweltdaten-Budget der Route (routes/floorplans.ts 45 s), damit Besonnung
+ * und Gefahren nicht mit verloren gehen; danach Abbruch und Teilergebnis. Zeitgrenze je identify-Versuch darunter.
+ */
+export const NOISE_BUDGET_MS = 30_000;
+export const NOISE_REQUEST_TIMEOUT_MS = 15_000;
 
-/** UMW-L7 Eigenabschirmung (Näherung, ISO 9613-2 / VDI 2720 orientierend): Hof eines geschlossenen Rings, Rückseite, Stirnseite */
+/**
+ * UMW-L7 Eigenabschirmung, Orientierungswerte (Näherung ISO 9613-2 / VDI 2720, nicht nach DIN 4109): Hof eines geschlossenen
+ * Rings, Rückseite, Stirnseite – für levelDbA (La), Lnight, Lden (Planung: Schlafräume, Wohnräume, Freisitz)
+ */
 export const SHIELDING_DB = Object.freeze({ hof: 20, rueckseite: 10, stirnseite: 3 });
+/**
+ * Pauschale Minderung nach DIN 4109-2:2018-01, 4.4.5.1 für von der maßgeblichen Lärmquelle abgewandte Seiten ohne besonderen
+ * Nachweis: geschlossene Bebauung bzw. Innenhof −10 dB, offene Bebauung −5 dB; Stirnseiten sind nicht abgewandt (0 dB). Gilt für
+ * detail.din (La, LPB, R′w,ges der Außenbauteile).
+ */
+export const DIN_SHIELDING_DB = Object.freeze({ hof: 10, rueckseite: 5, stirnseite: 0 });
 /** Hofprüfung: Strahlen im Halbraum vor der Fassade, Anteil mit Treffer am eigenen Baukörper, Reichweite */
 const COURT_RAYS = 25;
 const COURT_SPREAD_DEG = 80;
@@ -81,6 +130,7 @@ export const RAIL_CORRECTION_DB = -5;
 export const K_RAUMART_DB = 30;
 
 const SOURCE_DE: Readonly<Record<NoiseSource, string>> = { road: 'Straße', rail: 'Schiene', air: 'Flug', industry: 'Industrie' };
+const METRICS: readonly NoiseMetric[] = ['lden', 'lnight'];
 const SOURCES: readonly NoiseSource[] = ['road', 'rail', 'air', 'industry'];
 
 // ------------------------------------------------------------------------------------------------
@@ -256,19 +306,57 @@ function rayHit(p: Point2, d: Point2, polys: readonly (readonly Point2[])[]): nu
   return best;
 }
 
-/** Stützpunkte vor einem Fassadenabschnitt (nicht in eigenen Baukörpern – dort liegt ein Stoß, keine Fassade) */
+const offsetPoint = (f: FacadeSegment, t: number): Point2 => ({
+  x: f.a.x + (f.b.x - f.a.x) * t + f.outward.x * PROBE_OFFSET_M,
+  y: f.a.y + (f.b.y - f.a.y) * t + f.outward.y * PROBE_OFFSET_M,
+});
+
+/**
+ * Ersatzweg WMS (UMW-L6): 3–5 Stützpunkte vor einem Fassadenabschnitt (etwa alle 8 m, mindestens 2 m auseinander; kurze Abschnitte
+ * weniger), nicht in eigenen Baukörpern – dort liegt ein Stoß, keine Fassade.
+ */
 export function probePoints(f: FacadeSegment, own: readonly (readonly Point2[])[]): Point2[] {
   const len = Math.hypot(f.b.x - f.a.x, f.b.y - f.a.y);
   if (len < 1) return [];
-  const n = Math.max(PROBES_MIN, Math.min(PROBES_MAX, Math.round(len / PROBE_SPACING_M) + 1));
+  const span = 0.8 * len;
+  const fit = Math.max(1, Math.floor(span / PROBE_MIN_GAP_M) + 1);
+  const n = Math.min(fit, Math.max(PROBES_MIN, Math.min(PROBES_MAX, Math.round(len / PROBE_SPACING_M) + 1)));
   const out: Point2[] = [];
   for (let i = 0; i < n; i++) {
-    const t = n === 1 ? 0.5 : 0.15 + (0.7 * i) / (n - 1);
-    const p = { x: f.a.x + (f.b.x - f.a.x) * t + f.outward.x * PROBE_OFFSET_M, y: f.a.y + (f.b.y - f.a.y) * t + f.outward.y * PROBE_OFFSET_M };
+    const p = offsetPoint(f, n === 1 ? 0.5 : 0.1 + (0.8 * i) / (n - 1));
     if (own.some((poly) => insidePoly(poly, p))) continue;
     out.push(p);
   }
   return out;
+}
+
+/**
+ * Abfragelinie (UMW-L6): die Linie 3 m vor dem Abschnitt, ohne die Teile in eigenen Baukörpern (Stoß, Innenecke) – je
+ * zusammenhängendem freien Stück ein Linienzug [Anfang, Ende]. Leer, wenn nichts frei liegt.
+ */
+export function probeLine(f: FacadeSegment, own: readonly (readonly Point2[])[]): [Point2, Point2][] {
+  const len = Math.hypot(f.b.x - f.a.x, f.b.y - f.a.y);
+  if (len < 1) return [];
+  const n = Math.max(2, Math.ceil(len / LINE_STEP_M));
+  const runs: [Point2, Point2][] = [];
+  let first: Point2 | null = null;
+  let last: Point2 | null = null;
+  for (let i = 0; i <= n; i++) {
+    // Enden 1 cm eingerückt: Ecken der Nachbarblöcke liegen sonst genau auf der Linie
+    const t = Math.min(1 - 0.01 / len, Math.max(0.01 / len, i / n));
+    const p = offsetPoint(f, t);
+    const free = !own.some((poly) => insidePoly(poly, p));
+    if (free) {
+      first ??= p;
+      last = p;
+    }
+    if ((!free || i === n) && first && last) {
+      if (Math.hypot(last.x - first.x, last.y - first.y) >= LINE_STEP_M) runs.push([first, last]);
+      first = null;
+      last = null;
+    }
+  }
+  return runs;
 }
 
 function distToSeg(p: Point2, a: Point2, b: Point2): number {
@@ -312,217 +400,308 @@ export function isCourtFacade(f: FacadeSegment, p: Point2, own: readonly (readon
 
 type Kind = 'exposed' | 'hof';
 
+/** Ein Fassadenabschnitt mit Abfragelinie und Ersatz-Stützpunkten */
 interface FacadeProbe {
   f: FacadeSegment;
-  points: Point2[];
   kind: Kind;
-  levels: SourceLevels;
-  /** je Gruppe: mindestens eine Antwort / Abfragen gesamt */
-  answered: Record<string, number>;
-  asked: Record<string, number>;
+  line: [Point2, Point2][];
+  points: Point2[];
+}
+
+/** Antwortstand einer Ebenengruppe an einer Seite */
+type GroupState = { state: 'ok'; levels: SourceLevels; empty: boolean; via: 'linie' | 'punkte' } | { state: 'fail'; reason: string; aborted: boolean };
+
+interface Side {
+  block: number;
+  side: FacadeSide;
+  kind: Kind;
+  probes: FacadeProbe[];
+  groups: Partial<Record<NoiseLayerGroup['id'], GroupState>>;
+  /** Kartenwerte (Maximum über die Gruppen), nur bei vollständiger Antwort */
+  map: SourceLevels;
+  mapped: boolean;
 }
 
 export interface NoiseOptions {
   /** gleichzeitige Abfragen (Standard NOISE_CONCURRENCY) */
   concurrency?: number;
-  /** Wiederholungen je Abfrage (Standard 2) */
+  /** Wiederholungen je Abfrage (Standard 1) */
   retries?: number;
+  /** Gesamtzeitgrenze (ms), Standard NOISE_BUDGET_MS */
+  budgetMs?: number;
+  /** Zeitgrenze je Versuch (ms), Standard min(deps.timeoutMs, NOISE_REQUEST_TIMEOUT_MS) */
+  requestTimeoutMs?: number;
+  /** Abbruch von außen */
+  signal?: AbortSignal;
 }
 
 const sideKey = (b: number, s: FacadeSide) => `${b}:${s}`;
+const errText = (e: unknown) => String((e as Error)?.message ?? e).slice(0, 160);
+const isAbort = (e: unknown) => e instanceof WmsQueryError && e.reason === 'aborted';
+
+/** Seite vollständig abgefragt: Ballungsraum-Gruppe mit Treffern, oder ohne Treffer und Hauptverkehrs-Gruppe beantwortet */
+function complete(s: Side): boolean {
+  const blr = s.groups['uba-lk-ballungsraum'];
+  if (blr?.state !== 'ok') return false;
+  if (!blr.empty) return true;
+  return s.groups['uba-lk-hauptverkehr']?.state === 'ok';
+}
+
+/**
+ * UMW-L7: Pegel einer Seite je Quelle nach Abschirmung. Hof: Außenseite(n) desselben Blocks − cut.hof (Kartenwerte im Hof nie);
+ * Rückseite/Stirnseite: zeigt die Karte hier eine niedrigere Klasse (oder nichts) als an der zugewandten Seite, stammt der Wert von
+ * dort – der Neubau schirmt ab (min(eigener Wert, zugewandte − cut)); gleiche oder höhere Klasse = eigene Quelle auf dieser Seite,
+ * der Kartenwert bleibt (konservativ; Abweichung vom Konzept, das die Minderung immer ansetzt – die Karte kann eine eigene Quelle
+ * hinter dem Neubau nicht von der abgeschirmten unterscheiden).
+ */
+function shieldedLevels(
+  s: Side,
+  refs: { hof: readonly Side[]; peers: readonly Side[] },
+  cut: { hof: number; rueckseite: number; stirnseite: number },
+): { levels: SideDb; shielding: { kind: 'hof' | 'rueckseite' | 'stirnseite'; db: number } | null } {
+  const levels: SideDb = {};
+  let shielding: { kind: 'hof' | 'rueckseite' | 'stirnseite'; db: number } | null = null;
+  if (s.kind === 'hof') {
+    for (const src of SOURCES) {
+      for (const m of METRICS) {
+        const ref = maxOver(refs.hof, src, m);
+        if (ref !== undefined) (levels[src] ??= {})[m] = ref - cut.hof;
+      }
+    }
+    shielding = { kind: 'hof', db: -cut.hof };
+  } else {
+    const long = s.side === 'left' || s.side === 'right';
+    const c = long ? cut.rueckseite : cut.stirnseite;
+    for (const src of SOURCES) {
+      for (const m of METRICS) {
+        const own0 = dbOf(s.map, src, m);
+        const front = maxOver(refs.peers, src, m);
+        let v = own0;
+        if (front !== undefined && (own0 === undefined || own0 < front)) {
+          v = Math.min(own0 ?? MAP_THRESHOLD_DB[m] - 1, front - c);
+          shielding = { kind: long ? 'rueckseite' : 'stirnseite', db: -c };
+        }
+        if (v !== undefined) {
+          const e = (levels[src] ??= {});
+          e[m] = v;
+          const cls = s.map[src]?.[m];
+          if (cls && v === own0) e[m === 'lden' ? 'ldenClass' : 'lnightClass'] = cls.open ? `≥ ${cls.lo}` : `${cls.lo}–${cls.hi}`;
+        }
+      }
+    }
+  }
+  // unter der Kartierungsschwelle (nur eine Größe kartiert): Schwelle − 1 dB ansetzen
+  for (const src of SOURCES) {
+    const e = levels[src];
+    if (!e) continue;
+    for (const m of METRICS) {
+      if (e[m] === undefined) {
+        e[m] = MAP_THRESHOLD_DB[m] - 1;
+        (e.assumed ??= []).push(m);
+      }
+    }
+  }
+  return { levels, shielding };
+}
+
+const dbOf = (lv: SourceLevels, s: NoiseSource, m: NoiseMetric) => lv[s]?.[m]?.db;
+function maxOver(list: readonly Side[], s: NoiseSource, m: NoiseMetric): number | undefined {
+  let best: number | undefined;
+  for (const x of list) {
+    const v = dbOf(x.map, s, m);
+    if (v !== undefined && (best === undefined || v > best)) best = v;
+  }
+  return best;
+}
+
+const SHIELD_DE = { hof: 'Hofseite', rueckseite: 'Rückseite', stirnseite: 'Stirnseite' } as const;
 
 export async function noiseForFacades(q: EnvQuery, deps: EnvDeps, opts: NoiseOptions = {}): Promise<ProviderResult<BlockEnvironment[]>> {
   const own = q.footprints;
-  const probes: FacadeProbe[] = [];
+  const sides = new Map<string, Side>();
   for (const f of q.facades) {
     if (isJointEnd(f, q.facades)) continue;
     const points = probePoints(f, own);
-    if (!points.length) continue;
-    const mid = points[Math.floor(points.length / 2)]!;
-    probes.push({ f, points, kind: isCourtFacade(f, mid, own) ? 'hof' : 'exposed', levels: {}, answered: {}, asked: {} });
-  }
-  const exposed = probes.filter((p) => p.kind === 'exposed');
-  if (!exposed.length) return { sources: [], notes_de: probes.length ? ['Lärm: keine Außenfassade für die Lärmkarte (nur Hofseiten).'] : [] };
-
-  // Abfragen bündeln: schnelle Gruppe je Stützpunkt (auf 1 m gerastert), langsame Gruppe je Blockseite einmal (Mitte des längsten
-  // Abschnitts; sie gilt für alle Abschnitte der Seite) – die langsame zuerst in die Warteschlange
-  interface Ask { group: (typeof NOISE_LAYER_GROUPS)[number]; at: Point2; users: FacadeProbe[] }
-  const asks = new Map<string, Ask>();
-  const ask = (group: Ask['group'], at: Point2, users: readonly FacadeProbe[]) => {
-    const key = `${group.id}:${Math.round(at.x)}:${Math.round(at.y)}`;
-    const a = asks.get(key) ?? { group, at, users: [] };
-    for (const u of users) {
-      if (!a.users.includes(u)) a.users.push(u);
-      u.asked[group.id] = (u.asked[group.id] ?? 0) + 1;
-    }
-    asks.set(key, a);
-  };
-  const segLen = (p: FacadeProbe) => Math.hypot(p.f.b.x - p.f.a.x, p.f.b.y - p.f.a.y);
-  for (const group of [...NOISE_LAYER_GROUPS].sort((a, b) => Number(a.everyPoint) - Number(b.everyPoint))) {
-    if (group.everyPoint) {
-      for (const p of exposed) for (const at of p.points) ask(group, at, [p]);
-      continue;
-    }
-    const bySide = new Map<string, FacadeProbe[]>();
-    for (const p of exposed) bySide.set(sideKey(p.f.blockIndex, p.f.side), [...(bySide.get(sideKey(p.f.blockIndex, p.f.side)) ?? []), p]);
-    for (const ps of bySide.values()) {
-      const longest = [...ps].sort((a, b) => segLen(b) - segLen(a))[0]!;
-      ask(group, longest.points[Math.floor(longest.points.length / 2)]!, ps);
-    }
-  }
-  const list = [...asks.values()];
-  const settled = await settleLimited(
-    list.map((a) => () => wmsGetFeatureInfo(deps, { url: UBA_NOISE_WMS, layers: a.group.layers, at: localToLonLat(a.at, q.ref), featureCount: 5 }, { retries: opts.retries ?? 2 })),
-    opts.concurrency ?? NOISE_CONCURRENCY,
-  );
-  const failures = new Map<string, { n: number; total: number; reason: string }>();
-  settled.forEach((r, i) => {
-    const a = list[i]!;
-    const fl = failures.get(a.group.id) ?? { n: 0, total: 0, reason: '' };
-    fl.total++;
-    if (r.status === 'rejected') {
-      fl.n++;
-      fl.reason ||= String((r.reason as Error)?.message ?? r.reason).slice(0, 160);
-    } else {
-      const lv = levelsOfFeatures(r.value, a.group.layers);
-      for (const u of a.users) {
-        mergeLevels(u.levels, lv);
-        u.answered[a.group.id] = (u.answered[a.group.id] ?? 0) + 1;
-      }
-    }
-    failures.set(a.group.id, fl);
-  });
-
-  const sources: EnvSource[] = NOISE_LAYER_GROUPS.map((g) => {
-    const fl = failures.get(g.id) ?? { n: 0, total: 0, reason: '' };
-    const ok = fl.n === 0;
-    return {
-      id: g.id,
-      name_de: `${g.name_de}, WMS ${UBA_NOISE_WMS}`,
-      attribution: UBA_NOISE_ATTRIBUTION,
-      ok,
-      ...(ok ? {} : { reason_de: `${fl.n} von ${fl.total} Abfragen ohne Ergebnis (${fl.reason})${fl.n === fl.total ? ' – Dienst nicht erreichbar, es gelten die bisherigen Annahmen' : ''}` }),
-    };
-  });
-
-  // Fassade nur mit Antworten beider Gruppen werten (sonst fehlt evtl. die maßgebliche Quelle)
-  const complete = (p: FacadeProbe) => NOISE_LAYER_GROUPS.every((g) => (p.answered[g.id] ?? 0) > 0);
-  const usable = exposed.filter(complete);
-  const notes_de: string[] = [];
-  if (usable.length < exposed.length) notes_de.push(`Lärm: ${exposed.length - usable.length} von ${exposed.length} Außenfassaden ohne vollständige Kartenabfrage – dort gelten die bisherigen Annahmen.`);
-
-  // je Blockseite: Kartenwerte (Maximum über Abschnitte), Art (Hof nur, wenn alle Abschnitte der Seite Hof sind)
-  interface Side { block: number; side: FacadeSide; kind: Kind; map: SourceLevels; mapped: boolean; points: number; segs: number }
-  const sides = new Map<string, Side>();
-  for (const p of probes) {
-    const k = sideKey(p.f.blockIndex, p.f.side);
-    const s = sides.get(k) ?? { block: p.f.blockIndex, side: p.f.side, kind: 'hof' as Kind, map: {}, mapped: false, points: 0, segs: 0 };
-    s.segs++;
-    if (p.kind === 'exposed') {
-      s.kind = 'exposed';
-      if (usable.includes(p)) {
-        s.mapped = true;
-        s.points += p.points.length;
-        mergeLevels(s.map, p.levels);
-      }
-    }
+    const line = probeLine(f, own);
+    if (!points.length && !line.length) continue;
+    const mid = points[Math.floor(points.length / 2)] ?? line[0]![0];
+    const kind: Kind = isCourtFacade(f, mid, own) ? 'hof' : 'exposed';
+    const k = sideKey(f.blockIndex, f.side);
+    const s = sides.get(k) ?? { block: f.blockIndex, side: f.side, kind: 'hof' as Kind, probes: [], groups: {}, map: {}, mapped: false };
+    s.probes.push({ f, kind, line, points });
+    // Hof nur, wenn alle Abschnitte der Seite Hof sind
+    if (kind === 'exposed') s.kind = 'exposed';
     sides.set(k, s);
   }
+  const all = [...sides.values()].sort((a, b) => a.block - b.block || (a.side < b.side ? -1 : 1));
+  const exposed = all.filter((s) => s.kind === 'exposed');
+  if (!exposed.length) return { sources: [], notes_de: all.length ? ['Lärm: keine Außenfassade für die Lärmkarte (nur Hofseiten).'] : [] };
 
-  // Bezugswerte: lauteste Außenfassade des Gebäudes (Hof) bzw. des Blocks (Rückseite/Stirnseite) je Quelle und Größe
-  const dbOf = (lv: SourceLevels, s: NoiseSource, m: NoiseMetric) => lv[s]?.[m]?.db;
-  const maxOver = (list: readonly Side[], s: NoiseSource, m: NoiseMetric): number | undefined => {
-    let best: number | undefined;
-    for (const x of list) {
-      const v = dbOf(x.map, s, m);
-      if (v !== undefined && (best === undefined || v > best)) best = v;
+  // Gesamtzeitgrenze: danach werden offene Abfragen abgebrochen (Teilergebnis)
+  const ac = new AbortController();
+  const budget = opts.budgetMs ?? NOISE_BUDGET_MS;
+  const timer = setTimeout(() => ac.abort(), budget);
+  timer.unref?.();
+  const onOuter = () => ac.abort();
+  opts.signal?.addEventListener('abort', onOuter, { once: true });
+  const qo = { retries: opts.retries ?? 1, timeoutMs: Math.min(deps.timeoutMs, opts.requestTimeoutMs ?? NOISE_REQUEST_TIMEOUT_MS), signal: ac.signal };
+  const limit = opts.concurrency ?? NOISE_CONCURRENCY;
+  const stats = new Map<string, { asked: number; failed: number; fallback: number; reason: string }>();
+  const stat = (g: NoiseLayerGroup) => stats.get(g.id) ?? (stats.set(g.id, { asked: 0, failed: 0, fallback: 0, reason: '' }), stats.get(g.id)!);
+
+  /** eine Gruppe an den Seiten abfragen: identify-Linie je Seite, bei Fehler WMS-Punkte je Abschnitt */
+  const runGroup = async (g: NoiseLayerGroup, list: readonly Side[]) => {
+    const st = stat(g);
+    st.asked += list.length;
+    const lineTasks = list.map((s) => async (): Promise<GroupState> => {
+      const paths = s.probes.filter((p) => p.kind === 'exposed').flatMap((p) => p.line).map(([a, b]) => [localToLonLat(a, q.ref), localToLonLat(b, q.ref)]);
+      if (!paths.length) throw new WmsQueryError('keine freie Abfragelinie', 'parse');
+      const fs = await arcgisIdentify(deps, { url: UBA_NOISE_REST, layers: g.restLayers, geometry: { paths } }, qo);
+      const levels = levelsOfFeatures(fs, g.restLayers);
+      return { state: 'ok', levels, empty: !SOURCES.some((x) => levels[x]), via: 'linie' };
+    });
+    const lines = await settleLimited(lineTasks, limit);
+    // Ersatzweg: WMS-Punkte an Seiten, deren identify gescheitert ist (nicht nach Abbruch)
+    const retry: { s: Side; lineReason: string }[] = [];
+    lines.forEach((r, i) => {
+      const s = list[i]!;
+      if (r.status === 'fulfilled') s.groups[g.id] = r.value;
+      else if (isAbort(r.reason)) s.groups[g.id] = { state: 'fail', reason: errText(r.reason), aborted: true };
+      else retry.push({ s, lineReason: errText(r.reason) });
+    });
+    if (!retry.length) return;
+    st.fallback += retry.length;
+    const asks = retry.flatMap(({ s }) => s.probes.filter((p) => p.kind === 'exposed').flatMap((p) => p.points.map((at) => ({ s, at }))));
+    const pts = await settleLimited(
+      asks.map((a) => () => wmsGetFeatureInfo(deps, { url: UBA_NOISE_WMS, layers: g.wmsLayers, at: localToLonLat(a.at, q.ref), featureCount: 5 }, qo)),
+      limit,
+    );
+    for (const { s, lineReason } of retry) {
+      const mine = asks.map((a, i) => [a, pts[i]!] as const).filter(([a]) => a.s === s);
+      const bad = mine.find(([, r]) => r.status === 'rejected');
+      if (!mine.length || bad) {
+        const reason = bad ? errText((bad[1] as PromiseRejectedResult).reason) : lineReason;
+        s.groups[g.id] = { state: 'fail', reason: `${lineReason}; Ersatz WMS: ${reason}`, aborted: !!bad && isAbort((bad[1] as PromiseRejectedResult).reason) };
+        continue;
+      }
+      const levels: SourceLevels = {};
+      for (const [, r] of mine) mergeLevels(levels, levelsOfFeatures((r as PromiseFulfilledResult<WmsFeature[]>).value, g.wmsLayers));
+      s.groups[g.id] = { state: 'ok', levels, empty: !SOURCES.some((x) => levels[x]), via: 'punkte' };
     }
-    return best;
   };
-  const exposedMapped = [...sides.values()].filter((s) => s.kind === 'exposed' && s.mapped);
-  const anyMapped = exposedMapped.some((s) => SOURCES.some((src) => s.map[src]));
 
-  const blocks = new Map<number, BlockEnvironment>();
-  for (const s of [...sides.values()].sort((a, b) => a.block - b.block || (a.side < b.side ? -1 : 1))) {
-    if (!anyMapped) break;
-    const levels: SideDb = {};
-    let shielding: { kind: 'hof' | 'rueckseite' | 'stirnseite'; db: number; ref_de: string } | null = null;
-    if (s.kind === 'hof') {
-      // Hof: Kartenwerte nie übernehmen – lauteste Außenfassade des Gebäudes − 20 dB
-      for (const src of SOURCES) {
-        for (const m of ['lden', 'lnight'] as const) {
-          const ref = maxOver(exposedMapped, src, m);
-          if (ref !== undefined) (levels[src] ??= {})[m] = ref - SHIELDING_DB.hof;
-        }
-      }
-      shielding = { kind: 'hof', db: -SHIELDING_DB.hof, ref_de: 'lauteste Außenfassade des Gebäudes' };
-    } else {
-      if (!s.mapped) continue;
-      const long = s.side === 'left' || s.side === 'right';
-      // zugewandte Seite: die andere Längsseite (Rückseite) bzw. die Längsseiten des Blocks (Stirnseite)
-      const peers = exposedMapped.filter((x) => x.block === s.block && x !== s && (x.side === 'left' || x.side === 'right'));
-      const cut = long ? SHIELDING_DB.rueckseite : SHIELDING_DB.stirnseite;
-      for (const src of SOURCES) {
-        for (const m of ['lden', 'lnight'] as const) {
-          const own0 = dbOf(s.map, src, m);
-          const front = maxOver(peers, src, m);
-          let v = own0;
-          // Rückseite/Stirnseite: zeigt die Karte hier eine niedrigere Klasse (oder nichts) als an der zugewandten Seite, stammt
-          // der Wert von dort – der Neubau schirmt ab (−10/−3 dB); gleiche oder höhere Klasse = eigene Quelle auf dieser Seite
-          if (front !== undefined && (own0 === undefined || own0 < front)) {
-            v = Math.min(own0 ?? MAP_THRESHOLD_DB[m] - 1, front - cut);
-            shielding = { kind: long ? 'rueckseite' : 'stirnseite', db: -cut, ref_de: long ? 'gegenüberliegende Längsseite' : 'lauteste Längsseite des Blocks' };
-          }
-          if (v !== undefined) {
-            const e = (levels[src] ??= {});
-            e[m] = v;
-            const cls = s.map[src]?.[m];
-            if (cls && v === own0) e[m === 'lden' ? 'ldenClass' : 'lnightClass'] = cls.open ? `≥ ${cls.lo}` : `${cls.lo}–${cls.hi}`;
-          }
-        }
+  try {
+    const [blr, hlq] = NOISE_LAYER_GROUPS;
+    await runGroup(blr, exposed);
+    // Hauptverkehrs-Ebenen nur an Seiten ohne Ballungsraum-Treffer (außerhalb der Ballungsräume)
+    const outside = exposed.filter((s) => { const x = s.groups[blr.id]; return x?.state === 'ok' && x.empty; });
+    if (outside.length && !ac.signal.aborted) await runGroup(hlq, outside);
+    else for (const s of outside) s.groups[hlq.id] = { state: 'fail', reason: 'abgebrochen (Gesamtzeitgrenze)', aborted: true };
+    // ohne Antwort der Ballungsraum-Ebenen bleibt offen, ob die Hauptverkehrs-Ebenen nötig wären: als nicht abgefragt melden
+    const unknown = exposed.filter((s) => s.groups[blr.id]?.state === 'fail');
+    if (unknown.length) stat(hlq).asked += unknown.length;
+    for (const s of unknown) s.groups[hlq.id] = { state: 'fail', reason: 'nicht abgefragt (Ballungsraum-Ebenen ohne Antwort)', aborted: false };
+  } finally {
+    clearTimeout(timer);
+    opts.signal?.removeEventListener('abort', onOuter);
+  }
+  const timedOut = ac.signal.aborted;
+
+  for (const s of exposed) {
+    for (const g of NOISE_LAYER_GROUPS) {
+      const x = s.groups[g.id];
+      if (x?.state === 'fail') {
+        const st = stat(g);
+        st.failed++;
+        st.reason ||= x.reason;
       }
     }
-    // unter der Kartierungsschwelle (nur eine Größe kartiert): Schwelle − 1 dB ansetzen
-    for (const src of SOURCES) {
-      const e = levels[src];
-      if (!e) continue;
-      for (const m of ['lden', 'lnight'] as const) {
-        if (e[m] === undefined) {
-          e[m] = MAP_THRESHOLD_DB[m] - 1;
-          (e.assumed ??= []).push(m);
-        }
-      }
+    if (!complete(s)) continue;
+    s.mapped = true;
+    for (const g of NOISE_LAYER_GROUPS) {
+      const x = s.groups[g.id];
+      if (x?.state === 'ok') mergeLevels(s.map, x.levels);
     }
-    const la = laOfSide(levels);
-    if (!la) continue;
-    const lpb = lpbOfLa(la.la);
-    const parts = SOURCES.filter((src) => levels[src]).map((src) => `${SOURCE_DE[src]} Lden ${fmt(levels[src]!.lden!)}/Lnight ${fmt(levels[src]!.lnight!)}`);
-    const shDe = shielding ? `, ${shielding.kind === 'hof' ? 'Hofseite' : shielding.kind === 'rueckseite' ? 'Rückseite' : 'Stirnseite'} ${shielding.db} dB (Näherung)` : '';
-    const value: SideNoise = {
-      levelDbA: la.la,
-      ...(la.lnight !== null ? { levelNightDbA: la.lnight } : {}),
-      ...(la.lden !== null ? { levelDenDbA: la.lden } : {}),
-      lpb,
-      class: classOfLpb(lpb),
-      source_de: `Lärmkarte UBA 2022: ${parts.join(', ')}${shDe}; La ${fmt(la.la)} dB (LPB ${lpb}), orientierend`,
-      detail: {
-        kind: s.kind,
-        sources: levels,
-        laPerSource: la.perSource,
-        la: la.la,
-        lnight: la.lnight,
-        lden: la.lden,
-        lpb,
-        rwGesDb: Math.max(K_RAUMART_DB, Math.ceil(la.la - K_RAUMART_DB)),
-        shielding,
-        points: s.points,
-        segments: s.segs,
-        note_de: 'orientierend, ersetzt kein Gutachten',
-      },
+  }
+
+  const sources: EnvSource[] = NOISE_LAYER_GROUPS.map((g) => {
+    const st = stats.get(g.id) ?? { asked: 0, failed: 0, fallback: 0, reason: '' };
+    const ok = st.failed === 0;
+    return {
+      id: g.id,
+      name_de: `${g.name_de}, ${UBA_NOISE_REST} (identify; ersatzweise WMS ${UBA_NOISE_WMS})`,
+      attribution: UBA_NOISE_ATTRIBUTION,
+      ok,
+      ...(ok
+        ? {}
+        : { reason_de: `${st.failed} von ${st.asked} Fassadenseiten ohne Ergebnis (${st.reason})${st.failed === st.asked ? ' – Dienst nicht erreichbar, es gelten die bisherigen Annahmen' : ''}` }),
     };
-    const be = blocks.get(s.block) ?? { blockIndex: s.block, sideNoise: {} };
-    be.sideNoise![s.side] = value;
-    blocks.set(s.block, be);
+  });
+
+  const notes_de: string[] = [];
+  const usable = exposed.filter((s) => s.mapped);
+  if (timedOut) notes_de.push(`Lärm: Zeitgrenze ${Math.round(budget / 1000)} s erreicht – offene Kartenabfragen abgebrochen (Teilergebnis).`);
+  if (usable.length < exposed.length) notes_de.push(`Lärm: ${exposed.length - usable.length} von ${exposed.length} Außenfassaden ohne vollständige Kartenabfrage – dort gelten die bisherigen Annahmen.`);
+
+  const anyMapped = usable.some((s) => SOURCES.some((src) => s.map[src]));
+  const blocks = new Map<number, BlockEnvironment>();
+  if (anyMapped) {
+    for (const s of all) {
+      if (s.kind === 'exposed' && !s.mapped) continue;
+      // Bezug (zugewandte Fassade): Hof – die Außenseiten desselben Blocks (der Block schirmt seinen Hof ab), ohne sie die lauteste
+      // Außenfassade des Gebäudes; Rückseite – die andere Längsseite; Stirnseite – die Längsseiten des Blocks
+      const sameBlock = usable.filter((x) => x.block === s.block && x !== s);
+      const sameMapped = sameBlock.filter((x) => SOURCES.some((src) => x.map[src]));
+      const hofRefs = sameMapped.length ? sameMapped : usable;
+      const peers = sameBlock.filter((x) => x.side === 'left' || x.side === 'right');
+      const refs = { hof: hofRefs, peers };
+      const orient = shieldedLevels(s, refs, SHIELDING_DB);
+      const din = shieldedLevels(s, refs, DIN_SHIELDING_DB);
+      const la = laOfSide(orient.levels);
+      const laDin = laOfSide(din.levels);
+      if (!la || !laDin) continue;
+      const lpb = lpbOfLa(la.la);
+      const lpbDin = lpbOfLa(laDin.la);
+      const rwGesDin = Math.max(K_RAUMART_DB, Math.ceil(laDin.la - K_RAUMART_DB));
+      const parts = SOURCES.filter((src) => orient.levels[src]).map((src) => `${SOURCE_DE[src]} Lden ${fmt(orient.levels[src]!.lden!)}/Lnight ${fmt(orient.levels[src]!.lnight!)}`);
+      const sh = orient.shielding;
+      const refDe = s.kind === 'hof' ? (sameMapped.length ? 'Außenseite desselben Blocks' : 'lauteste Außenfassade des Gebäudes') : sh?.kind === 'rueckseite' ? 'gegenüberliegende Längsseite' : 'lauteste Längsseite des Blocks';
+      const shDe = sh ? `, ${SHIELD_DE[sh.kind]} ${sh.db} dB (Näherung ISO 9613-2)` : '';
+      const dinDe = sh ? `; nach DIN 4109-2 4.4.5.1 pauschal ${din.shielding?.db ?? 0} dB: La ${fmt(laDin.la)} dB, LPB ${lpbDin}, R′w,ges ${rwGesDin} dB` : `; R′w,ges ${rwGesDin} dB`;
+      const via = [...new Set(NOISE_LAYER_GROUPS.map((g) => s.groups[g.id]).filter((x): x is Extract<GroupState, { state: 'ok' }> => x?.state === 'ok').map((x) => x.via))];
+      const value: SideNoise = {
+        levelDbA: la.la,
+        ...(la.lnight !== null ? { levelNightDbA: la.lnight } : {}),
+        ...(la.lden !== null ? { levelDenDbA: la.lden } : {}),
+        lpb,
+        class: classOfLpb(lpb),
+        source_de: `Lärmkarte UBA 2022: ${parts.join(', ')}${shDe}; La ${fmt(la.la)} dB (LPB ${lpb}, orientierend, nicht nach DIN 4109)${dinDe}`,
+        detail: {
+          kind: s.kind,
+          sources: orient.levels,
+          laPerSource: la.perSource,
+          la: la.la,
+          lnight: la.lnight,
+          lden: la.lden,
+          lpb,
+          basis_de: 'Orientierungswerte (Planung): Abschirmung genähert nach ISO 9613-2, nicht nach DIN 4109',
+          shielding: sh ? { ...sh, ref_de: refDe } : null,
+          din: {
+            la: laDin.la,
+            lpb: lpbDin,
+            rwGesDb: rwGesDin,
+            minderungDb: din.shielding?.db ?? 0,
+            hinweis_de: 'pauschale Minderung abgewandter Seiten nach DIN 4109-2:2018-01, 4.4.5.1; EU-Lärmkarten sind nach 4.4.5.2 zur Ermittlung von La nicht heranzuziehen – Schallgutachten nötig',
+          },
+          abfrage: s.kind === 'hof' ? 'keine (Hofseite)' : via.join('+'),
+          segments: s.probes.length,
+          note_de: 'orientierend, ersetzt kein Gutachten',
+        },
+      };
+      const be = blocks.get(s.block) ?? { blockIndex: s.block, sideNoise: {} };
+      be.sideNoise![s.side] = value;
+      blocks.set(s.block, be);
+    }
   }
   if (!anyMapped && usable.length) notes_de.push('Lärm: an den Außenfassaden nichts kartiert (unter der Kartierungsschwelle oder nicht kartierte Straßen) – es gelten die bisherigen Annahmen, nicht „ruhig“.');
   notes_de.push(NOISE_DISCLAIMER_DE);

@@ -108,6 +108,14 @@ describe('Bericht UMW-L9–L11', () => {
     for (const id of ['UMW-L9', 'UMW-L10', 'UMW-L11']) expect(run(id, r), id).toEqual([]);
   });
 
+  it('von Hand gesetzte La ohne Lärmkarte (sideNoise wie vor U1, nur levelDbA): kein Befund UMW-L10 – erst mit Lnight/Lden', () => {
+    const r = ri({ north: LOUD, south: HOF });
+    const manual = { ...r, plate: { ...r.plate, facades: r.plate.facades.map(({ noiseNightDbA: _n, noiseDenDbA: _d, noiseNight: _c, ...f }) => f) } };
+    expect(manual.plate.facades.some((f) => typeof f.noiseDbA === 'number' && f.noiseDbA > 65)).toBe(true);
+    expect(run('UMW-L10', manual)).toEqual([]);
+    expect(run('UMW-L10', r).length).toBeGreaterThan(0);
+  });
+
   it('UMW-L9: Schlafraum nur an der lauten Nordseite → Lüftungshinweis (info), an der ruhigen Südseite bestanden', () => {
     const r = ri({ north: LOUD, south: HOF });
     const north = r.plate.facades.find((f) => f.sector === 'N')!.id;

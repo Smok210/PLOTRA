@@ -360,7 +360,13 @@ export function buildSlotContexts(part: SlotPartition, sk: Skeleton, sp: ShaftPl
       const c = noiseClassOf(l.tags, l.noise);
       return c === null ? -1 : NOISE_RANK[c];
     };
-    const noisyL = [...facs].filter((l) => rankOf(l) > 0).sort((a, b) => rankOf(b) - rankOf(a) || lenOf(b) - lenOf(a) || cmpStr(a.id, b.id))[0];
+    // UMW-L9 (Lärmkarten, Dok. 49 U1): für Wohnräume zählt Lden – unter den lärmbelasteten Seiten wird die mit dem höchsten Lden
+    // Tagseite (La enthält die Nachtregel und überschätzt Seiten mit viel Nachtverkehr für den Tag). Nur, wenn alle Kandidaten einen
+    // Lden der Lärmkarte haben; sonst wie bisher lauteste Stufe, dann die längste Fassade
+    const denOf = (l: BoundaryLabel) => plate.facades.find((f) => f.id === l.facadeId)?.noiseDenDbA;
+    const noisyCands = facs.filter((l) => rankOf(l) > 0);
+    const byDen = noisyCands.length > 1 && noisyCands.every((l) => denOf(l) !== undefined);
+    const noisyL = [...noisyCands].sort((a, b) => (byDen ? denOf(b)! - denOf(a)! : 0) || rankOf(b) - rankOf(a) || lenOf(b) - lenOf(a) || cmpStr(a.id, b.id))[0];
     const quietOther = !!noisyL && facs.some((l) => rankOf(l) === 0 && l.side !== noisyL.side);
     const daySide: BoxSide = quietOther && noisyL!.side ? noisyL!.side : bestL?.side ?? opposite(slot.entry.side);
     // night side: quiet, not noisy/gallery, east preferred (A-10), never the day side if another facade exists

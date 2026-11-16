@@ -1,0 +1,191 @@
+{
+ "results": [
+  {
+   "layerId": 4110,
+   "layerName": "LK_HLQ_road_Den",
+   "displayFieldName": "Lärmpegelklasse",
+   "value": "Lden6569",
+   "attributes": {
+    "OBJECTID": "312",
+    "Shape": "Polygon",
+    "id": "230100002",
+    "Lärmpegelklasse": "Lden6569",
+    "source": "majorRoadsIncludingAgglomeration",
+    "measureTim": " ",
+    "measureT_1": " ",
+    "Shape_Length": "1709551.204132",
+    "Shape_Area": "29298542.380819"
+   }
+  },
+  {
+   "layerId": 4110,
+   "layerName": "LK_HLQ_road_Den",
+   "displayFieldName": "Lärmpegelklasse",
+   "value": "Lden6064",
+   "attributes": {
+    "OBJECTID": "313",
+    "Shape": "Polygon",
+    "id": "230100003",
+    "Lärmpegelklasse": "Lden6064",
+    "source": "majorRoadsIncludingAgglomeration",
+    "measureTim": " ",
+    "measureT_1": " ",
+    "Shape_Length": "1969554.01555",
+    "Shape_Area": "47382713.884696"
+   }
+  },
+  {
+   "layerId": 4110,
+   "layerName": "LK_HLQ_road_Den",
+   "displayFieldName": "Lärmpegelklasse",
+   "value": "Lden7074",
+   "attributes": {
+    "OBJECTID": "314",
+    "Shape": "Polygon",
+    "id": "230100004",
+    "Lärmpegelklasse": "Lden7074",
+    "source": "majorRoadsIncludingAgglomeration",
+    "measureTim": " ",
+    "measureT_1": " ",
+    "Shape_Length": "1038855.48379",
+    "Shape_Area": "14076498.32651"
+   }
+  },
+  {
+   "layerId": 4120,
+   "layerName": "LK_HLQ_road_Night",
+   "displayFieldName": "Lärmpegelklasse",
+   "value": "Lnight6064",
+   "attributes": {
+    "OBJECTID": "311",
+    "Shape": "Polygon",
+    "id": "230100001",
+    "Lärmpegelklasse": "Lnight6064",
+    "source": "majorRoadsIncludingAgglomeration",
+    "measureTim": " ",
+    "measureT_1": " ",
+    "Shape_Length": "1162734.032501",
+    "Shape_Area": "20807679.697404"
+   }
+  },
+  {
+   "layerId": 4120,
+   "layerName": "LK_HLQ_road_Night",
+   "displayFieldName": "Lärmpegelklasse",
+   "value": "Lnight5559",
+   "attributes": {
+    "OBJECTID": "314",
+    "Shape": "Polygon",
+    "id": "230100004",
+    "Lärmpegelklasse": "Lnight5559",
+    "source": "majorRoadsIncludingAgglomeration",
+    "measureTim": " ",
+    "measureT_1": " ",
+    "Shape_Length": "1815337.199211",
+    "Shape_Area": "38021846.211302"
+   }
+  },
+  {
+   "layerId": 4120,
+   "layerName": "LK_HLQ_road_Night",
+   "displayFieldName": "Lärmpegelklasse",
+   "value": "Lnight5054",
+   "attributes": {
+    "OBJECTID": "315",
+    "Shape": "Polygon",
+    "id": "230100005",
+    "Lärmpegelklasse": "Lnight5054",
+    "source": "majorRoadsIncludingAgglomeration",
+    "measureTim": " ",
+    "measureT_1": " ",
+    "Shape_Length": "2161202.771287",
+    "Shape_Area": "56914428.045366"
+   }
+  },
+  {
+   "layerId": 5110,
+   "layerName": "LK_HLQ_rail_Den",
+   "displayFieldName": "Lärmpegelklasse",
+   "value": "Lden6064",
+   "attributes": {
+    "OBJECTID": "66",
+    "Shape": "Polygon",
+    "id": "230000001",
+    "Lärmpegelklasse": "Lden6064",
+    "source": "majorRailwaysIncludingAgglomeration",
+    "measureTim": " ",
+    "measureT_1": " ",
+    "Shape_Length": "4715023.649061",
+    "Shape_Area": "131857403.845373"
+   }
+  },
+  {
+   "layerId": 5110,
+   "layerName": "LK_HLQ_rail_Den",
+   "displayFieldName": "Lärmpegelklasse",
+   "value": "Lden7074",
+   "attributes": {
+    "OBJECTID": "68",
+    "Shape": "Polygon",
+    "id": "230000003",
+    "Lärmpegelklasse": "Lden7074",
+    "source": "majorRailwaysIncludingAgglomeration",
+    "measureTim": " ",
+    "measureT_1": " ",
+    "Shape_Length": "2136826.046019",
+    "Shape_Area": "27910594.105555"
+   }
+  },
+  {
+   "layerId": 5110,
+   "layerName": "LK_HLQ_rail_Den",
+   "displayFieldName": "Lärmpegelklasse",
+   "value": "Lden6569",
+   "attributes": {
+    "OBJECTID": "69",
+    "Shape": "Polygon",
+    "id": "230000004",
+    "Lärmpegelklasse": "Lden6569",
+    "source": "majorRailwaysIncludingAgglomeration",
+    "measureTim": " ",
+    "measureT_1": " ",
+    "Shape_Length": "3662485.135581",
+    "Shape_Area": "66054545.923706"
+   }
+  },
+  {
+   "layerId": 5120,
+   "layerName": "LK_HLQ_rail_Night",
+   "displayFieldName": "Lärmpegelklasse",
+   "value": "Lnight5054",
+   "attributes": {
+    "OBJECTID": "68",
+    "Shape": "Polygon",
+    "id": "230000003",
+    "Lärmpegelklasse": "Lnight5054",
+    "source": "majorRailwaysIncludingAgglomeration",
+    "measureTim": " ",
+    "measureT_1": " ",
+    "Shape_Length": "5482860.200235",
+    "Shape_Area": "212741633.531579"
+   }
+  },
+  {
+   "layerId": 5120,
+   "layerName": "LK_HLQ_rail_Night",
+   "displayFieldName": "Lärmpegelklasse",
+   "value": "Lnight6064",
+   "attributes": {
+    "OBJECTID": "69",
+    "Shape": "Polygon",
+    "id": "230000004",
+    "Lärmpegelklasse": "Lnight6064",
+    "source": "majorRailwaysIncludingAgglomeration",
+    "measureTim": " ",
+    "measureT_1": " ",
+    "Shape_Length": "3234706.240261",
+    "Shape_Area": "45763415.423912"
+   }
+  }
+ ]
+}
