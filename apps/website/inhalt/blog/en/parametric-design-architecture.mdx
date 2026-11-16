@@ -1,0 +1,157 @@
+---
+title: "Parametric Design in Architecture: 10 Use Cases in Residential Projects Beyond Form-Finding"
+description: "Parametric design architecture beyond form-finding: 10 residential use cases, from zoning and setbacks to unit mix, parking, costs and option comparison."
+translationKey: parametric-design-architecture
+primaryKeyword: parametric design architecture
+secondaryKeywords: [parametric design residential, parametric architecture examples, computational design housing, parametric modelling use cases, parametric design vs parametricism, parametric massing study, rule-based design housing, parametric design workflow architecture, computational design for developers]
+cluster: grundrisse
+funnel: TOFU
+publishedAt: 2026-11-16
+updatedAt: 2026-11-16
+author: plotra
+pillar: false
+draft: false
+legal: false
+image: /img/blog/titel-parametrisch.svg
+imageAlt: "Parametric design architecture: massing options driven by parameters"
+relatedPosts: [parametric-floor-plan-generator, massing-to-floor-plan, constraint-based-design]
+cta:
+  titel: "Test parametric massing on your site"
+  text: "Load a site by address or parcel, draw massing or generate it to a target FAR, and watch FAR, site coverage, GFA, unit mix and parking update with every building. Runs in the browser."
+  knopf: "Try for free"
+  ziel: app
+faq:
+  - frage: "What is parametric design in architecture?"
+    antwort: "A way of designing in which geometry is driven by parameters and the rules that link them. Instead of drawing a fixed shape, you define inputs such as height, depth or setback factor, and the model updates whenever an input changes."
+  - frage: "Is parametric design the same as parametricism?"
+    antwort: "No. Parametricism is generally used as the name of an architectural style associated with flowing, complex forms. Parametric design is a method. A plain residential bar with a regular grid can be designed parametrically just as well as a free-form roof."
+  - frage: "What are examples of parametric design in residential projects?"
+    antwort: "Typical examples are massing that respects density limits, setback envelopes, sun and shadow studies, unit mix and division, core placement, parking layouts, facade grids, live metrics, cost estimates from quantities and side-by-side option comparisons."
+  - frage: "Do I need to code to use parametric design?"
+    antwort: "Not necessarily. Visual programming environments let you build parametric models without writing code, and specialised tools encode common rules for you. What you always need is a clear idea of which parameters and rules matter for your project."
+---
+
+**Parametric design in architecture** means that a building model is driven by parameters and the rules connecting them: change the storey count, the depth or a setback factor, and everything that depends on it updates. In residential projects, its most useful applications have little to do with spectacular shapes. They are about checking density, setbacks, sun, unit mix, parking and costs faster and more consistently than by redrawing.
+
+This article gives a short definition and then ten concrete use cases from housing projects, each with the problem it solves, the parameters involved, the result you get and where it stops working.
+
+## What parametric design architecture means – and what it doesn't
+
+A parametric model stores relationships instead of fixed geometry. A wall is not drawn at x = 12 m; it sits where the rule "building depth = 12 m" puts it. The same idea scales from a single facade to a whole site: setback zones follow wall heights, unit counts follow floor area, parking follows unit counts.
+
+Parametric design is often confused with **parametricism**, a term generally used for an architectural style of flowing, complex forms. The two overlap but are not the same. Parametricism is about what a building looks like; parametric design is about how decisions are linked. A rectangular apartment block designed under tight zoning rules can be far more parametric in its process than a curved landmark.
+
+In practice, parametric models are built in three ways: with visual programming, for example Grasshopper, which the manufacturer describes as "a graphical algorithm editor included with Rhino" (rhino3d.com, as of November 2026); with scripts; or in specialised tools that already encode the rules of a domain. How a script-based floor plan workflow looks is covered in <Artikel k="grasshopper-floor-plan">Grasshopper Floor Plan</Artikel>; how rules become checkable constraints in <Artikel k="constraint-based-design">Constraint-Based Design Explained</Artikel>.
+
+## The example used in this article
+
+To keep the numbers comparable, we use the example site of this series. All values are **assumptions for the example**, not benchmarks.
+
+| Input | Value |
+|---|---:|
+| Site area | 2,000 m² |
+| Zoning | general residential (WA, *allgemeines Wohngebiet*) |
+| Site coverage (<Begriff id="grz">GRZ</Begriff>) | 0.4 |
+| Floor area ratio (<Begriff id="gfz">FAR, German GFZ</Begriff>) | 1.2 |
+| Storeys | max. 4 full storeys |
+| Option A | two bars of 25 × 12 m, 4 storeys, 2,400 m² floor area |
+| Net-to-gross (assumed) | 0.75 → 1,800 m² living area, about 25 units |
+
+## 10 parametric design use cases in residential projects
+
+<Grafik bild="/img/blog/parametrisch-phasen-en.svg" breite={1200} hoehe={440} alt="Parametric design architecture in residential projects: ten use cases arranged along the project phases from site check to option comparison" unterschrift="Ten parametric use cases along the project phases; a changed parameter updates everything downstream." />
+
+### 1. Massing against zoning rules
+
+**Problem:** A sketch volume looks plausible, but nobody knows whether it exceeds the permitted footprint or floor area. **Parameters:** site area, GRZ, GFZ, number of storeys, building footprints. **Result:** footprint and floor area are recalculated with every change; in our example, 600 m² footprint (GRZ 0.30) and 2,400 m² floor area (GFZ 1.20) show at once that option A uses the full density. **Limit:** the model only checks the numbers you enter. Reading the zoning plan (<Begriff id="bebauungsplan">Bebauungsplan</Begriff>) and its special provisions stays your job. The difference between a quick capacity check and a full study is explained in <Artikel k="volumenstudie-machbarkeitsstudie">Massing Study vs. Feasibility Study</Artikel>; the legal layers behind GRZ and GFZ in <Artikel k="german-building-code">German Building Code Explained</Artikel>.
+
+### 2. Setback envelopes
+
+**Problem:** In Germany, height-based setback zones (<Begriff id="abstandsflaeche">Abstandsflächen</Begriff>) often decide how many buildings fit on a site. **Parameters:** wall height per facade, setback factor, minimum depth, roof pitch. **Result:** a zone in front of each wall that grows with the building.
+
+<Kasten titel="Calculation for the example">
+
+Under the model building code (§ 6 MBO), the setback depth is 0.4 H, at least 3 m. With four storeys of an assumed 3.0 m, the wall height is about 12.0 m:
+
+- setback depth: 0.4 × 12.0 m = **4.80 m** in front of each wall
+- two parallel bars: at least 2 × 4.80 m = **9.60 m** apart
+- one storey more (H = 15.0 m): 0.4 × 15.0 m = 6.00 m, so at least 12.00 m apart
+
+</Kasten>
+
+**Limit:** the 16 German states deviate from the model code in factors, minimums and special cases. A parametric envelope is only as correct as the rule set behind it. All states compared: [Setback distances in all German states](/de/blog/abstandsflaechen-berechnen-bundeslaender/) (in German).
+
+<Grafik bild="/img/blog/parametrisch-setback-en.svg" breite={1200} hoehe={540} alt="Parametric setback envelope: two parallel bars of 25 × 12 m with 4.80 m setback zones and the minimum distance of 9.60 m between them" unterschrift="Two bars of 25 × 12 m, four storeys: 4.80 m setback zones, at least 9.60 m between them." />
+
+### 3. Sun and shadow
+
+**Problem:** A new building shades its neighbours, its own courtyard and lower apartments. **Parameters:** location, date, time, building heights, surrounding buildings. **Result:** shadow casts for a chosen moment and the direct sun hours on each surface, which make orientation trade-offs between options visible. **Limit:** sun hours on a surface are not a daylight proof for individual rooms; that needs window sizes, room depths and the applicable daylight standard.
+
+### 4. Unit mix and division
+
+**Problem:** A target mix from the market study has to fit into a real floor plate. **Parameters:** unit types, size ranges, mix shares, building depth, unit widths along the facade. **Result:** a division per floor and a counted mix instead of an average: 1,800 m² ÷ 70 m² average size gives about 25 units on paper, but whether they fit depends on widths and cores. **Limit:** a counted mix is not yet a designed apartment. Methods for testing mixes systematically: <Artikel k="unit-mix-optimization">Unit Mix Optimization</Artikel>; the general method in <Artikel k="parametric-floor-plan-generator">What Is a Parametric Floor Plan Generator?</Artikel>.
+
+### 5. Core and circulation position
+
+**Problem:** Stair cores decide how many units each floor can serve and how much area is lost to circulation. **Parameters:** <Begriff id="erschliessungstyp">circulation type</Begriff> (two-unit core, three-unit core, gallery, corridor), number and position of cores, escape distances. **Result:** the same bar divided in different ways, with different unit counts and a different <Begriff id="net-to-gross">net-to-gross ratio</Begriff>. **Limit:** escape route and fire safety requirements depend on the building class and state; a parametric core layout does not replace the fire safety concept. More in <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>.
+
+### 6. Parking and underground garage layout
+
+**Problem:** Parking can decide whether a project needs an underground garage, and the garage drives cost and footprint. **Parameters:** parking ratio per unit, stall and aisle dimensions from the state garage regulations, ramp, parking type. **Result:** with an assumed ratio of 1.0 and 25 units, 25 spaces; their area follows from the stall grid plus ramp and side areas. **Limit:** parking ratios come from state law or local bylaws (*Stellplatzsatzung*) and differ widely; Berlin and Hamburg have no car parking requirement for apartments. Area figures and ramp geometry: [German article on parking bylaws and garage area](/de/blog/stellplatzsatzung-flaechenbedarf-machbarkeit/) (in German).
+
+### 7. Facade grid and window ratio
+
+**Problem:** Facade design comes late, but the grid influences unit widths, structure and costs early. **Parameters:** axis spacing, window width and height, storey height, share of glazing per facade. **Result:** a facade that follows the unit division and a window-to-wall ratio per orientation that you can compare between options. **Limit:** thermal performance, overheating, daylight in rooms and fire spread need dedicated verification; a ratio is a starting point, not a proof.
+
+### 8. Metrics dashboards
+
+**Problem:** Every manual change means recalculating spreadsheets that drift out of sync with the drawing. **Parameters:** all of the above. **Result:** GRZ, GFZ, <Begriff id="bgf">gross floor area</Begriff>, units, mix and parking update from the model itself, so numbers and geometry never disagree. **Limit:** a dashboard shows what is modelled. Which ratios matter for efficiency, and how to read them, is covered in <Artikel k="floor-plan-efficiency">Floor Plan Efficiency Metrics</Artikel>.
+
+### 9. Cost estimate from quantities
+
+**Problem:** Early cost estimates often use one rate per square metre, regardless of form. **Parameters:** quantities from the model (floor area, facade area, roof area, parking spaces) and your own unit rates. **Result:** costs that react to the form: a deeper building has less facade per square metre; an underground garage adds a separate block.
+
+<Kasten titel="Calculation for the example">
+
+Assumptions for the example, not market values: building cost €C per m² of floor area, garage cost €P per space.
+
+- building: 2,400 m² × C
+- garage: 25 spaces × P
+- with C = €3,000 and P = €30,000: 7,200,000 + 750,000 = **€7,950,000**
+
+Replace C and P with your own rates; the quantities come from the model.
+
+</Kasten>
+
+**Limit:** the estimate is only as good as your rates and the level of detail of the model. What a feasibility study costs and contains: <Artikel k="machbarkeitsstudie-kosten">Feasibility Study Cost</Artikel>; how costs feed into the land price: <Artikel k="residualwert">Residual Land Value</Artikel>.
+
+### 10. Option comparison for municipalities and competitions
+
+**Problem:** Planning departments and juries need to compare options on the same basis, not on renderings. **Parameters:** identical site, rules and assumptions for every option. **Result:** a table that puts options side by side:
+
+| Option | Form | Footprint | Storeys | Floor area | GRZ | GFZ |
+|---|---|---:|---:|---:|---:|---:|
+| A | two bars 25 × 12 m | 600 m² | 4 | 2,400 m² | 0.30 | 1.20 |
+| B | L-shape, 12 m deep | 800 m² | 3 | 2,400 m² | 0.40 | 1.20 |
+| C | three point blocks 15 × 15 m | 675 m² | 3 | 2,025 m² | 0.34 | 1.01 |
+
+**Limit:** option C uses less density but may offer more open space or dual-aspect units. Parametric comparison makes trade-offs visible; it does not decide them.
+
+<Grafik bild="/img/blog/varianten-en.svg" breite={1200} hoehe={560} alt="Parametric architecture example: three massing options for the same 2,000 m² site with footprint, storeys, GRZ and GFZ shown side by side" unterschrift="Three options on the same site, compared by footprint, storeys and floor area." />
+
+## Where parametric design in residential projects stops
+
+All ten use cases share the same limits. A parametric model checks only the rules it contains, and rules differ by country, state and municipality. It produces consistent numbers from the assumptions you feed it, so wrong assumptions produce consistently wrong numbers. And it says nothing about the quality of a place: the sequence of spaces, the view from a kitchen, how a building meets the street. Computational design for housing is a tool for checking and comparing, not a substitute for design judgement.
+
+## What PLOTRA does and doesn't do
+
+We are building PLOTRA, a browser tool for early-stage site studies, starting with German regulations. You select a site by address or parcel and see the map, terrain and surroundings. You draw buildings, assemble them from building forms (bar, L-shape, point block, U-shape) or generate them to a target FAR with the AI generator. FAR, site coverage, GFA, unit mix and parking from a parking ratio (underground garage, parking structure, surface) update with every building. Setback zones are calculated wall by wall using the basic rule of the model code, overlaps are highlighted, and the high-rise threshold of 22 m is checked. Sun and shadow shows shadows for a chosen date and time and the direct sun hours per surface. From the Pro plan, PLOTRA divides buildings into apartments and generates floor plates with stair cores and party walls. Export is available as PDF, PNG, SVG, DXF, Rhino 3DM, OBJ, XLSX and CSV.
+
+What PLOTRA doesn't do: there are no separate state rule sets for setbacks yet, zoning plans are only shown as a map layer for Berlin and Hamburg without automatic checking, and escape routes, accessibility and living area under the German WoFlV are not checked. Facade grids, daylight and furniture are still in development, and cost estimates are done with your own rates, for example after exporting to XLSX.
+
+## Further reading
+
+- <Artikel k="parametric-floor-plan-generator">What Is a Parametric Floor Plan Generator?</Artikel>
+- <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>
+- <Artikel k="constraint-based-design">Constraint-Based Design Explained</Artikel>
+- <Artikel k="volumenstudie-machbarkeitsstudie">Massing Study vs. Feasibility Study</Artikel>

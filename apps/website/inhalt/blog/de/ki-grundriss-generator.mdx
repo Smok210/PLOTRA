@@ -1,0 +1,166 @@
+---
+title: "KI-Grundriss-Generator oder parametrische Grundrisse: Warum Regeln wichtiger sind als Pixel"
+description: "Was ein KI-Grundriss-Generator kann, welche Verfahren es gibt und warum baubare Wohnungsgrundrisse Regeln brauchen: Maße, Normen, Kennzahlen, mit Prüfbeispiel."
+translationKey: ai-floor-plan-generator
+primaryKeyword: KI Grundriss Generator
+secondaryKeywords: [Grundriss KI erstellen, KI Grundriss Software, Grundriss mit KI, generative KI Architektur, KI Wohnungsgrundriss, Grundrissplanung mit KI, KI Grundrissplaner, Grundriss KI Bildgenerator, baubarer Grundriss prüfen]
+cluster: grundrisse
+funnel: TOFU
+publishedAt: 2026-11-16
+updatedAt: 2026-11-16
+author: plotra
+pillar: false
+draft: false
+legal: false
+image: /img/blog/titel-ki-grundriss.svg
+imageAlt: "KI Grundriss Generator: Geschossplatte mit Vorschlag und Regelprüfung"
+relatedPosts: [parametric-floor-plan-generator, constraint-based-design, generative-ai-vs-parametric]
+cta:
+  titel: "Grundrissvarianten für Ihr Grundstück erzeugen"
+  text: "Mit der Adresse beginnen, Baukörper setzen oder generieren, in Wohnungen teilen und Geschosspläne mit Treppenkernen erzeugen. Grundrisse sind ab dem Tarif Pro enthalten."
+  knopf: "Kostenlos testen"
+  ziel: app
+faq:
+  - frage: "Kann man einen Grundriss mit KI erstellen?"
+    antwort: "Ja, verschiedene Verfahren erzeugen Grundrisse: Bildmodelle, Layout- und Graphmodelle, Sprachmodelle und regelbasierte Generatoren. Ob das Ergebnis baubar ist, hängt davon ab, ob Maße und Vorschriften als Regeln geprüft werden. Ein plausibles Bild ist noch kein maßhaltiger Grundriss."
+  - frage: "Sind KI-generierte Grundrisse normgerecht?"
+    antwort: "Nicht automatisch. Lernende Modelle bilden Muster aus Beispieldaten nach; Mindestmaße, Türbreiten nach DIN 18040-2 oder die 35-m-Regel für Rettungswege garantieren sie nicht. Das leistet erst eine Prüfung gegen ausdrückliche Regeln, entweder im Werkzeug oder durch die Planerin."
+  - frage: "Was ist der Unterschied zwischen KI-Grundriss-Generator und parametrischem Grundriss-Generator?"
+    antwort: "Ein lernender Generator leitet Grundrisse aus Beispielen ab, ein parametrischer aus ausdrücklichen Regeln und Parametern. Parametrische Ergebnisse lassen sich auf ihre Regeln zurückführen und bearbeiten. Viele Werkzeuge verbinden beides."
+  - frage: "Wofür ist KI in der Grundrissplanung gut geeignet?"
+    antwort: "Für Ideenfindung, Varianten-Inspiration, Stilfragen und als Bedienoberfläche, etwa um Anforderungen in Worten zu beschreiben. Für Wohnungszahlen, Flächen und Normprüfung braucht es Geometrie, die nach Regeln erzeugt oder geprüft wird."
+---
+
+Ein **KI-Grundriss-Generator** erzeugt in Sekunden Grundrisse, die plausibel aussehen. Ob sie baubar sind, ist eine andere Frage: Türbreiten, Flurbreiten, Bewegungsflächen und Rettungswege hält ein Modell, das aus Beispielbildern gelernt hat, nicht verlässlich ein. Für die Machbarkeit im Wohnungsbau zählen deshalb Regeln mehr als Pixel – lernende Verfahren sind dort stark, wo es um Ideen und Varianten geht.
+
+Dieser Artikel ordnet die Werkzeuge, die unter „Grundriss mit KI“ angeboten werden, in fünf Kategorien, beschreibt Stärken und Schwächen und zeigt an einem schematischen Prüfbeispiel, woran ein plausibel aussehender Grundriss scheitert. Produkte vergleichen wir hier nicht; dafür gibt es den Artikel <Artikel k="floor-plan-generator-comparison">Grundriss-Software im Vergleich</Artikel>.
+
+## Was ein KI-Grundriss-Generator leisten soll
+
+Ein Grundriss für die Machbarkeitsstudie muss drei Dinge können: Er muss **maßhaltig** sein, damit Flächen und Wohnungszahlen stimmen. Er muss die **Vorschriften** einhalten, die den Plan genehmigungsfähig machen. Und er muss **bearbeitbar** sein, weil sich Baukörper, <Begriff id="unit-mix">Wohnungsmix</Begriff> und <Begriff id="erschliessungstyp">Erschließungstyp</Begriff> in der frühen Phase ständig ändern. Ein schönes Bild erfüllt keine dieser Anforderungen von selbst.
+
+„KI“ ist dabei ein Sammelbegriff. Dahinter stehen sehr unterschiedliche Verfahren, die sich in Eingabe, Arbeitsweise und Ausgabe unterscheiden.
+
+## Fünf Kategorien von KI-Grundriss-Software
+
+<Grafik bild="/img/blog/ki-kategorien-de.svg" breite={1200} hoehe={480} alt="KI Grundriss Generator: fünf Kategorien im Schema – Bildmodell, Layout- und Graphmodell, Sprachmodell, regelbasierter Generator und Hybrid, jeweils mit Eingabe und Ausgabe" unterschrift="Fünf Kategorien von KI-Grundrisswerkzeugen – nur regelbasierte und hybride Verfahren liefern maßhaltige Pläne." />
+
+### 1. Bildbasierte generative Modelle
+
+Diese Modelle lernen aus vielen Beispielgrundrissen, wie ein Grundriss typischerweise aussieht, und erzeugen neue Bilder in diesem Stil. Gebräuchliche Verfahrensfamilien sind Generative Adversarial Networks und Diffusionsmodelle; gesteuert wird über einen Umriss, eine Textbeschreibung oder eine Skizze.
+
+- **Stärken:** sehr schnell, große Vielfalt, gut für Stimmung, Stil und erste Ideen.
+- **Schwächen:** Die Ausgabe ist ein Pixelbild. Wände, Türen und Maße müssen erst in Geometrie übersetzt werden. Das Modell kennt keine Regel „Flur mindestens 1,20 m“, nur die Wahrscheinlichkeit, dass ein Flur in den Beispielen etwa so breit aussah. Beschriftete Flächen im Bild sind Text, keine Messung.
+
+### 2. Layout- und graphbasierte Lernverfahren
+
+Hier wird ein Grundriss als Struktur beschrieben: Räume sind Knoten, Nachbarschaften und Türen sind Kanten. Das Modell erzeugt aus einem solchen Raumgraphen und einem Umriss Raumpolygone oder Rechtecke. Das Ergebnis ist Vektorgeometrie, und die Raumbeziehungen – Bad am Flur, Küche am Wohnraum – sind eher gewahrt als bei Bildmodellen.
+
+- **Stärken:** strukturierte Ausgabe, Raumfolge steuerbar, Varianten zu einem Raumprogramm.
+- **Schwächen:** Maße sind gelernt, nicht garantiert. Was ein Modell für typisch hält, hängt von seinen Trainingsdaten ab; stammen sie aus einem anderen Wohnungsmarkt, passen Raumgrößen und Konventionen nicht zu deutschen Anforderungen.
+
+### 3. Sprachmodelle, die Layouts beschreiben oder erzeugen
+
+Große Sprachmodelle können ein Raumprogramm formulieren, Koordinaten ausgeben oder Skripte für CAD-Programme schreiben. Sie sind eine bequeme Bedienoberfläche: Anforderungen in Worten statt in Formularen. Geometrie rechnen sie aber nicht verlässlich, und Normwerte, die sie „aus dem Gedächtnis“ nennen, können falsch sein. Grundsätzlich behandelt das der Artikel <Artikel k="generative-ai-vs-parametric">Generative KI oder parametrisches Design</Artikel>; hier zählt nur: Ein Sprachmodell ersetzt keine Prüfung.
+
+### 4. Regel- und constraintbasierte parametrische Generatoren
+
+Diese Generatoren arbeiten mit ausdrücklichen Regeln: Gebäudetiefe, Achsraster, Mindestbreiten, Lage der Treppenhäuser, Rettungsweglängen. Ein Suchverfahren oder ein Constraint-Solver sucht Lösungen, die alle Regeln erfüllen, und bewertet sie nach Zielen wie Wohnungszahl oder Mix. Wie das im Einzelnen funktioniert, erklären <Artikel k="parametric-floor-plan-generator">Parametrischer Grundriss-Generator</Artikel> und <Artikel k="constraint-based-design">Regelbasierte Grundrissplanung</Artikel>.
+
+- **Stärken:** maßhaltige Vektorgeometrie, jede Wand lässt sich auf eine Regel zurückführen, Kennzahlen werden aus dem Plan gemessen.
+- **Schwächen:** Regeln zu formulieren kostet Arbeit, und was nicht abgebildet ist, wird nicht geprüft. Ergebnisse wirken oft schematischer und weniger überraschend.
+
+### 5. Hybride
+
+Hybride verbinden beides. Ein lernendes Modell schlägt Varianten vor, eine Regelprüfung verwirft oder repariert ungültige; oder ein Regelgenerator erzeugt gültige Lösungen, und ein gelerntes Modell reiht sie nach Qualitätsmerkmalen. Auch ein Sprachmodell als Eingabe vor einem parametrischen Kern ist ein Hybrid. Entscheidend ist, wer das letzte Wort hat: Prüft am Ende eine Regel, ist das Ergebnis belastbar, soweit die Regeln reichen.
+
+| Kategorie | Ausgabe | maßhaltig | Normprüfung | bearbeitbar |
+|---|---|---|---|---|
+| Bildmodell | Pixelbild | nein | nein | kaum |
+| Layout-/Graphmodell | Polygone | teilweise | nein | eingeschränkt |
+| Sprachmodell | Text, Koordinaten, Skript | nicht verlässlich | nicht verlässlich | je nach Ausgabe |
+| regelbasiert | Vektorgrundriss | ja | soweit Regeln abgebildet | ja |
+| Hybrid | meist Vektorgrundriss | wenn Regeln das letzte Wort haben | soweit Regeln abgebildet | meist ja |
+
+## Warum Regeln wichtiger sind als Pixel
+
+**Maßhaltigkeit.** Eine Wohnung, die im Bild 60 m² hat, aber nur 54 m² misst, verändert Wohnungszahl, Erlös und <Begriff id="net-to-gross">Netto-Brutto-Verhältnis</Begriff>. In der Machbarkeit zählt jeder Zentimeter Gebäudetiefe.
+
+**Normen.** Viele Anforderungen sind reine Geometrie und damit prüfbar: In barrierefrei nutzbaren Wohnungen nach DIN 18040-2:2011-09 brauchen Flure eine nutzbare Breite von mindestens 120 cm, Türen in der Wohnung 80 cm lichte Breite, die Wohnungseingangstür 90 cm, und vor WC, Waschtisch und im Duschplatz je 120 × 120 cm Bewegungsfläche (Details: <Artikel k="din-18040-2-grundriss">Barrierefreie Grundrisse nach DIN 18040-2</Artikel>). Nach § 35 Abs. 2 MBO muss von jeder Stelle eines Aufenthaltsraums ein Ausgang in einen notwendigen Treppenraum oder ins Freie in höchstens 35 m Entfernung erreichbar sein. Welche Rettungswegregeln je <Begriff id="gebaeudeklasse">Gebäudeklasse</Begriff> gelten, steht in <Artikel k="gebaeudeklassen-mbo">Gebäudeklassen und Rettungswege nach MBO</Artikel>. Ein Modell, das solche Werte nur statistisch „kennt“, hält sie mal ein und mal nicht.
+
+**Nachvollziehbarkeit.** Wenn der Bauherr fragt, warum es 24 und nicht 26 Wohnungen sind, brauchen Sie eine Begründung: zu wenig Fassade für die 4-Zimmer-Wohnungen, ein zweiter Treppenraum wegen der 35-m-Regel. Ein Regelgenerator kann sie liefern, ein Bildmodell nicht.
+
+**Bearbeitbarkeit.** Ändert sich die Gebäudetiefe um einen Meter, passt ein parametrischer Plan sich an. Ein erzeugtes Bild muss neu erzeugt werden und sieht danach anders aus.
+
+**Kennzahlen.** Wohnfläche, Wohnungsmix und Effizienz lassen sich nur aus Geometrie messen, deren Maße stimmen. Das ist die Grundlage jeder Kalkulation; siehe <Artikel k="massing-to-floor-plan">Von der Volumenstudie zum Grundriss</Artikel>.
+
+## Prüfbeispiel: ein plausibler Grundriss gegen die Regeln
+
+Das folgende Beispiel ist **schematisch und konstruiert**, keine Ausgabe eines bestimmten Produkts. Es zeigt typische Fehler, wie sie in Grundrissen auftreten, die nach Mustern statt nach Regeln entstehen.
+
+<Kasten titel="Annahmen für das Beispiel">
+2-Zimmer-Wohnung am Ende eines Laubengangs, Gebäudeklasse 4, ein notwendiger Treppenraum. Die Wohnung soll barrierefrei nutzbar sein, etwa weil sie im Geschoss liegt, das nach § 50 Abs. 1 MBO barrierefrei erreichbar sein muss. Beschriftung im Bild: „2 Zi., 60 m²“. Innenmaß aus den Wänden nachgemessen: 54 m². Alle Maße lichte Fertigmaße.
+</Kasten>
+
+| Prüfpunkt | Anforderung | im Beispiel | Ergebnis |
+|---|---|---|---|
+| Wohnungseingangstür | ≥ 90 cm lichte Breite (DIN 18040-2) | 85 cm | nicht erfüllt |
+| Badtür | ≥ 80 cm; Drehflügel darf nicht in den Sanitärraum schlagen | 70 cm, schlägt nach innen | nicht erfüllt |
+| Flur in der Wohnung, 4,00 m lang | ≥ 120 cm nutzbare Breite | 1,05 m | nicht erfüllt |
+| Bad 1,70 × 2,00 m | je 120 × 120 cm vor WC, Waschtisch, im Duschplatz, Überlagerung zulässig | vor dem Waschtisch 0,90 m frei | nicht erfüllt |
+| Schlafzimmer, Doppelbett | Längsseiten 120 cm und 90 cm frei | 0,70 m und 0,70 m | nicht erfüllt |
+| Rettungsweg | Ausgang in Treppenraum oder ins Freie in ≤ 35 m (§ 35 Abs. 2 MBO) | entfernteste Stelle im Schlafzimmer 38 m | nicht erfüllt |
+| Fläche | gemessen statt beschriftet | 54 m² statt 60 m² | Kennzahl falsch |
+
+<Grafik bild="/img/blog/ki-pruefbeispiel-de.svg" breite={1200} hoehe={500} alt="Grundriss mit KI erstellt und gegen Regeln geprüft: schematische 2-Zimmer-Wohnung mit markierten Fehlern bei Türbreite, Flurbreite, Bewegungsfläche im Bad und 35-m-Rettungsweg" unterschrift="Konstruiertes Prüfbeispiel: sechs Regelverstöße in einem plausibel wirkenden Grundriss." />
+
+Keiner dieser Fehler fällt im Bild auf. Jeder einzelne ist mit einer Messung zu finden – wenn das Werkzeug misst. Wichtiger ist, was die Korrektur kostet. Mit den Werten aus dem Rechenbeispiel im Artikel zur DIN 18040-2:
+
+<Kasten titel="Rechenweg: Mehrfläche durch die Korrektur">
+
+- Flur 4,00 m lang, 1,05 → 1,20 m: + 0,60 m²
+- Bad 1,70 × 2,00 m = 3,40 m² → 2,20 × 2,40 m = 5,28 m²: + 1,88 m²
+- Schlafzimmer 3,20 × 3,30 m = 10,56 m² → 3,90 × 3,50 m = 13,65 m²: + 3,09 m²
+- **zusammen rund + 5,6 m²**, also gut 10 % von 54 m²
+
+</Kasten>
+
+Die korrigierte Wohnung passt nicht mehr in denselben Abschnitt des Baukörpers. Sie wird breiter, die Nachbarwohnung schmaler oder eine Wohnung fällt weg. Liegt die Wohnung zu weit vom Treppenraum, ist ein zweiter Treppenraum oder eine andere Erschließung nötig. Aus einem „fast fertigen“ Grundriss wird eine neue Teilung des Geschosses. Genau deshalb gehören Regeln an den Anfang der Grundrisserzeugung, nicht ans Ende.
+
+## Wo KI im Grundriss ihre Stärken hat
+
+Das ist kein Argument gegen lernende Verfahren. Sie sind gut in Dingen, die Regeln schlecht abbilden:
+
+- **Ideenfindung:** unerwartete Raumfolgen und Typologien, die man selbst nicht gezeichnet hätte.
+- **Varianten-Inspiration:** viele Alternativen zu einem Raumprogramm in kurzer Zeit.
+- **Stilfragen:** Atmosphäre, Materialität, Darstellung für die Kommunikation.
+- **Bedienung:** Anforderungen in Worten beschreiben, Ergebnisse erklären lassen.
+
+Sinnvoll ist deshalb oft ein Hybrid: Lernende Verfahren erweitern den Suchraum, Regeln entscheiden, was gültig ist. Für eine Wohnungszahl, mit der ein Grundstück gekauft wird, sollte die Regelprüfung das letzte Wort haben.
+
+## Prüfliste: Liefert das Werkzeug baubare Grundrisse?
+
+1. **Vektor oder Bild?** Gibt das Werkzeug Wände, Türen und Räume als Geometrie aus, oder ein Bild?
+2. **Welche Regeln sind abgebildet?** Lassen Sie sich eine Liste zeigen: Mindestbreiten, Türmaße, Bewegungsflächen, Rettungsweglängen – und für welches Land.
+3. **Werden Regeln beim Erzeugen eingehalten oder nur nachträglich geprüft?** Beides ist brauchbar, wenn Verstöße sichtbar gemacht werden.
+4. **Woher stammen die Flächen?** Gemessen nach einer benannten Norm oder als Beschriftung übernommen?
+5. **Lässt sich das Ergebnis bearbeiten,** ohne neu zu erzeugen?
+6. **Ist das Ergebnis reproduzierbar?** Gleiche Eingabe, gleiches Ergebnis – oder bei jedem Lauf ein anderes?
+7. **Startet es von Ihrem Baukörper?** Ein Grundriss für eine leere Box hilft der Machbarkeit wenig.
+8. **Sagt es, wenn nichts passt?** Ein gutes Werkzeug meldet „Mix nicht erreichbar“ statt still einen fehlerhaften Plan zu liefern.
+
+<Grafik bild="/img/blog/ki-hybrid-de.svg" breite={1200} hoehe={500} alt="KI Wohnungsgrundriss im Hybrid-Ablauf: lernender Vorschlag, Regelprüfung, Korrektur und Kennzahlen als Kreislauf" unterschrift="Hybrider Ablauf: Der lernende Vorschlag wird gegen Regeln geprüft und korrigiert, bevor Kennzahlen entstehen." />
+
+## Was PLOTRA dabei übernimmt und was nicht
+
+Wir entwickeln PLOTRA, ein Werkzeug im Browser für die frühe Bebauungsstudie, das mit deutschem Baurecht beginnt. Baukörper lassen sich zeichnen, aus Bauformen zusammensetzen oder zu einer Ziel-<Begriff id="gfz">GFZ</Begriff> generieren; auf unserer Startseite heißt dieser Baukörper-Generator „KI-Generator“. Ein KI-Assistent erzeugt Varianten, ändert Baukörper und prüft Kennzahlen und <Begriff id="abstandsflaeche">Abstandsflächen</Begriff>. Wie der Generator technisch arbeitet, beschreiben wir hier nicht. GFZ, <Begriff id="grz">GRZ</Begriff>, <Begriff id="bgf">BGF</Begriff> und Wohnungsmix ändern sich mit jedem Baukörper.
+
+Ab dem Tarif Pro erzeugt PLOTRA Geschosspläne aus der Wohnungsteilung: mit Treppenkernen, Wohnungstrennwänden und schematischer Raumzonierung. **Nicht** geprüft werden Rettungswege, Barrierefreiheit nach DIN 18040-2 und Wohnfläche nach WoFlV; Möblierung, Bemaßung, Wohnfläche nach WoFlV, Tageslicht und Fassade sind in Arbeit. Die Prüfpunkte aus dem Beispiel oben bleiben damit Aufgabe der Planung.
+
+## Weiterlesen
+
+- <Artikel k="parametric-floor-plan-generator">Parametrischer Grundriss-Generator: Funktionsweise, Grenzen und Einsatz</Artikel>
+- <Artikel k="constraint-based-design">Regelbasierte Grundrissplanung erklärt</Artikel>
+- <Artikel k="generative-ai-vs-parametric">Generative KI oder parametrisches Design</Artikel>
+- <Artikel k="massing-to-floor-plan">Von der Volumenstudie zum Grundriss</Artikel>
+- <Artikel k="floor-plan-generator-comparison">Grundriss-Software im Vergleich</Artikel>

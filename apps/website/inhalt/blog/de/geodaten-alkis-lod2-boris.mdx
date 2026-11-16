@@ -1,0 +1,158 @@
+---
+title: "Geodaten in Deutschland: ALKIS, LoD2, Bodenrichtwerte und was davon offen ist"
+description: "Geodaten für die Machbarkeit: was ALKIS, LoD2, DGM, Orthofotos und Bodenrichtwerte sind und welche Länder sie offen anbieten, Stand November 2026."
+translationKey: geodaten-alkis-lod2
+primaryKeyword: Geodaten ALKIS LoD2
+secondaryKeywords: [Geodaten Deutschland, ALKIS Daten, LoD2 Gebäudemodell, 3D-Gebäudemodell Download, Bodenrichtwerte BORIS, Liegenschaftskataster Open Data, DGM Download, Flurstücksdaten, Orthofotos Download, Datenlizenz Deutschland]
+cluster: daten
+funnel: MOFU
+publishedAt: 2026-11-16
+updatedAt: 2026-11-16
+author: plotra
+pillar: false
+draft: false
+legal: true
+image: /img/blog/titel-geodaten.svg
+imageAlt: "Geodaten ALKIS LoD2: Flurstücke, Gelände und 3D-Gebäude als Schichten eines Grundstücks"
+relatedPosts: [grundstuecksbewertung-projektentwicklung, paragraf-34-baugb, xplanung]
+cta:
+  titel: "Grundstück per Adresse oder Flurstück laden"
+  text: "Grundstück über Adresse oder Flurstück wählen, Karte, Gelände und Umgebung sehen und die Bestandsgebäude als 3D-Kontext neben Ihren Baukörpern prüfen."
+  knopf: "Kostenlos testen"
+  ziel: app
+faq:
+  - frage: "Sind ALKIS-Daten kostenlos?"
+    antwort: "In vielen Ländern ja, aber nicht überall im gleichen Umfang. Nordrhein-Westfalen, Brandenburg, Niedersachsen, Sachsen und Hamburg geben Flurstücke und Gebäude aus dem Liegenschaftskataster kostenfrei ab, Berlin stellt die Liegenschaftskarte als offenen Kartendienst bereit. Eigentümerangaben gehören nie zu den offenen Daten."
+  - frage: "Wo kann ich LoD2-Gebäudemodelle herunterladen?"
+    antwort: "Bei der Vermessungsverwaltung des jeweiligen Landes, meist über ein Open-Data-Portal. Geprüft haben wir unter anderem opengeodata.nrw.de, den ATOM-Downloaddienst von Berlin, geodaten.sachsen.de, das OpenData-Portal Bayerns, das Transparenzportal Hamburg, den GEOBROKER Brandenburg und OpenGeoData.NI. Das Format ist in der Regel CityGML."
+  - frage: "Was ist der Unterschied zwischen LoD1 und LoD2?"
+    antwort: "LoD1 zeigt Gebäude als Blockmodelle mit flachem Dach. LoD2 zeigt die Gebäude mit einer generalisierten Standarddachform wie Sattel-, Walm- oder Pultdach. Kleine Dachaufbauten und Schornsteine fehlen in beiden."
+  - frage: "Kann ich den Eigentümer eines Grundstücks online herausfinden?"
+    antwort: "Nein. Eigentümerangaben sind nicht Teil der offenen Geodaten. Grundbucheinsicht erhält nach § 12 Abs. 1 GBO nur, wer ein berechtigtes Interesse darlegt; auch Eigentümerdaten aus dem Liegenschaftskataster geben die Länder nur mit berechtigtem Interesse ab."
+---
+
+**Geodaten** zu ALKIS, LoD2 und Bodenrichtwerten liefern die Grundlage jeder frühen Machbarkeit: Flurstücke und Gebäude aus dem Liegenschaftskataster, 3D-Gebäudemodelle der Nachbarschaft, Geländehöhen, Luftbilder und den Bodenwert der Lage. In vielen Ländern sind diese amtlichen Daten heute frei herunterladbar, mit Lizenzen wie der Datenlizenz Deutschland oder CC BY 4.0. Offen sind sie aber nicht überall gleich, und die Angaben zum Eigentümer sind es nirgends.
+
+Dieser Artikel erklärt die einzelnen Datensätze anhand der Beschreibungen der Vermessungsverwaltungen, zeigt in einer Tabelle, was acht Länder offen anbieten (geprüft im November 2026), und rechnet schematisch vor, wie Sie aus LoD2-Modellen die Traufhöhen der Nachbarn für § 34 BauGB ableiten.
+
+## Geodaten für die Machbarkeit: ALKIS, LoD2 und Co. im Überblick
+
+| Datensatz | Was er enthält | Wofür Sie ihn brauchen |
+|---|---|---|
+| ALKIS (Liegenschaftskataster) | Flurstücke, Gebäude, tatsächliche Nutzung; Eigentümer nur mit berechtigtem Interesse | Grundstücksgrenzen, amtliche Fläche, Bestand |
+| LoD1 / LoD2 (3D-Gebäudemodelle) | Gebäude als Block (LoD1) oder mit Standarddachform (LoD2), meist CityGML | Höhe und Dachform der Nachbarn, 3D-Kontext |
+| DGM (Digitales Geländemodell) | Geländehöhen ohne Bebauung und Vegetation im Raster | Hanglage, Höhenbezug, Zufahrten |
+| DOP (Digitale Orthophotos) | entzerrte Luftbilder | Bestand, Bäume, Zufahrten auf einen Blick |
+| Bodenrichtwerte (BORIS) | durchschnittliche Lagewerte für den Boden je Richtwertzone | Gegencheck zum tragbaren Grundstückspreis |
+
+### ALKIS: das Liegenschaftskataster in Daten
+
+ALKIS steht für Amtliches Liegenschaftskatasterinformationssystem. Die Landesvermessung Brandenburg beschreibt es als System, das „die Geobasisdaten der Liegenschaften“ enthält, gegliedert in Objektbereiche wie Flurstücke, Gebäude, Flächen der tatsächlichen Nutzung, Bodenschätzung und Eigentümer. Das Landesamt für Geobasisinformation Sachsen (GeoSN) formuliert es knapp: In ALKIS werden flächendeckend Flurstücke, Nutzungen und Gebäude dargestellt und beschrieben.
+
+Für die Machbarkeit zählen vor allem die **Flurstücksdaten**: Grenzen, Flurstückskennzeichen und amtliche Fläche. Sie sind die Basis für <Begriff id="grz">GRZ</Begriff> und <Begriff id="gfz">GFZ</Begriff>, denn beide beziehen sich auf die Grundstücksfläche. Die Gebäude im Kataster sind 2D-Grundrisse ohne Höhe.
+
+### LoD1 und LoD2: das 3D-Gebäudemodell
+
+Die 3D-Gebäudemodelle der Länder gibt es in zwei Detaillierungsgraden (Level of Detail). Nach der Beschreibung der Landesvermessung Brandenburg ist **LoD1** ein grundrisstreues, prismatisches Blockmodell mit ebenem Dach, **LoD2** ein grundrisstreues Modell mit einer charakteristischen, generalisierten Standarddachform. Kleinere Dachaufbauten und Schornsteine fehlen. Die Höhen gibt Brandenburg für LoD2 mit etwa 1 m Genauigkeit an, Bayern für Firste und Traufen mit normalerweise 20 bis 30 cm, wobei durch generalisierte Dachformen in Einzelfällen Abweichungen von mehr als 1 m vorkommen.
+
+Das Abgabeformat ist in der Regel CityGML, ein Standard des Open Geospatial Consortium. Bayern nennt CityGML 1.0 und verweist auf die Vorgaben der Arbeitsgemeinschaft der Vermessungsverwaltungen (AdV). Sachsen bietet zusätzlich 3D-DXF und 3D-Shape an, Niedersachsen 3D-Shape, Brandenburg 3D-PDF. Die Höhen sind absolute Höhen; Niedersachsen bezieht sie auf das DHHN2016 (Normalhöhennull).
+
+### DGM und Orthofotos
+
+Das **Digitale Geländemodell** ist laut Landesvermessung Brandenburg „die höhenmäßige Beschreibung des Geländes ohne Bebauung und Vegetation“. Die Zahl nennt die Gitterweite: DGM1 hat einen Punkt je Meter. Sachsen leitet sein DGM aus den Bodenpunkten einer klassifizierten Laserscan-Punktwolke ab.
+
+**Digitale Orthophotos (DOP)** sind digital entzerrte Luftbilder, die alle zum Aufnahmezeitpunkt sichtbaren Objekte parallelperspektivisch abbilden. Die Bodenauflösung ist die Größe eines Pixels in der Natur; bei digitalen Befliegungen gibt Brandenburg aktuell 20 cm an.
+
+### Bodenrichtwerte und BORIS
+
+Bodenrichtwerte sind nach § 196 Abs. 1 BauGB durchschnittliche Lagewerte für den Boden, ermittelt aus der Kaufpreissammlung der Gutachterausschüsse. Es werden Richtwertzonen gebildet, die nach Art und Maß der Nutzung weitgehend übereinstimmen; in bebauten Gebieten gilt der Wert, als wäre der Boden unbebaut. Ermittelt wird zu Beginn jedes zweiten Kalenderjahres, wenn nicht häufiger bestimmt. Nach § 196 Abs. 3 BauGB sind die Bodenrichtwerte zu veröffentlichen, und jedermann kann von der Geschäftsstelle Auskunft verlangen.
+
+Online heißen die Auskunftssysteme meist BORIS (Bodenrichtwertinformationssystem). Neben den Portalen der Länder gibt es BORIS-D, ein Gemeinschaftsprojekt mehrerer Länder, das die Richtwerte bundesweit einheitlich zeigen will und die Landesportale ergänzt. In Nordrhein-Westfalen liegen Bodenrichtwerte zusätzlich als Datensatz auf opengeodata.nrw.de; Brandenburg stellt sie unter der Datenlizenz Deutschland – Namensnennung 2.0 bereit. Wie Sie den Bodenrichtwert gegen den eigenen Projektwert stellen, zeigen <Artikel k="grundstuecksbewertung-projektentwicklung">Grundstücksbewertung in der Projektentwicklung</Artikel> und <Artikel k="residualwert">Residualwertverfahren</Artikel>.
+
+## Wofür Sie die Daten in der Machbarkeit brauchen
+
+In der Ankaufsprüfung decken offene Geodaten die Schreibtischschritte ab, bevor Behörden oder Eigentümer gefragt werden müssen:
+
+| Schritt | Frage | Geodaten |
+|---|---|---|
+| Adresse, Flurstück | Welches Grundstück genau? | ALKIS: Flurstücksgrenzen, Kennzeichen |
+| Liegenschaftskataster | Wie groß, wie bebaut? | ALKIS: amtliche Fläche, Gebäudegrundrisse |
+| Planungsrecht | Was darf gebaut werden? | Bebauungsplan (digital oft als XPlanung) oder Umgebung nach § 34 |
+| Bodenrichtwert | Was kostet Boden hier im Schnitt? | BORIS |
+| Gelände, 3D-Bestand | Wie liegt das Grundstück, was steht daneben? | DGM, LoD2, Orthofotos |
+
+Nicht in den Geodaten stehen Baulasten, Grundbuchbelastungen, Altlasten oder der Inhalt eines <Begriff id="bebauungsplan">Bebauungsplans</Begriff> als Regel. Wie Bebauungspläne digital vorliegen, behandelt <Artikel k="xplanung">XPlanung</Artikel>; wie Sie Festsetzungen lesen, <Artikel k="bebauungsplan-grz-gfz">Bebauungsplan lesen, GRZ und GFZ berechnen</Artikel>.
+
+<Grafik bild="/img/blog/geodaten-schichten-de.svg" breite={1200} hoehe={630} alt="Geodaten ALKIS LoD2 als Datenschichten eines Grundstücks: Orthofoto, DGM, Flurstücke und Gebäude aus ALKIS, LoD2-Gebäude und Bodenrichtwertzone übereinander" unterschrift="Fünf offene Datenschichten übereinander; das Baugrundstück ist in jeder Schicht markiert." />
+
+## Offene Geodaten je Land: was frei verfügbar ist
+
+Die Tabelle zeigt nur Länder, deren Angaben wir auf den amtlichen Seiten der Vermessungsverwaltung geprüft haben (Stand: November 2026). Die übrigen acht Länder, darunter Thüringen, sind nicht ausgewertet; das amtliche Geoportal Thüringens war beim Abruf nicht erreichbar. „Ja“ heißt: kostenfrei als Download oder Downloaddienst angeboten.
+
+| Land | Lizenz | ALKIS (ohne Eigentümer) | LoD2 | DGM | Quelle |
+|---|---|---|---|---|---|
+| Nordrhein-Westfalen | DL-DE Zero 2.0, Open Data seit Anfang 2017 | ja | ja (CityGML), auch LoD1 | ja (DGM1) | bezreg-koeln.nrw.de/geobasis-nrw, opengeodata.nrw.de |
+| Berlin | DL-DE Zero 2.0 | Kartendienst (WMS), monatlich aktualisiert | ja (ATOM-Download) | nicht geprüft | gdi.berlin.de |
+| Sachsen | DL-DE BY 2.0, Quellenvermerk „GeoSN“ | ja (Bestandsdaten, WFS, Flurstücke als GeoPackage) | ja (CityGML, 3D-DXF, 3D-Shape, Kacheln 2 × 2 km), auch LoD1 | ja | geodaten.sachsen.de, landesvermessung.sachsen.de |
+| Bayern | CC BY 4.0 laut Nutzungsbedingungen, je Datensatz in der Produktinformation | nicht geprüft | ja (CityGML 1.0) | nicht geprüft | geodaten.bayern.de/opengeodata |
+| Hamburg | DL-DE BY 2.0 | ja („ALKIS – ausgewählte Daten“, GML, WMS) | ja (LoD2-DE) | nicht geprüft | transparenz.hamburg.de |
+| Brandenburg | DL-DE BY 2.0, Rechtsgrundlage seit 21.06.2019 | ja (Standardabgabe) | ja (CityGML, 3D-PDF), auch LoD1 | ja (DGM1) | geobasis-bb.de, GEOBROKER |
+| Niedersachsen | CC BY 4.0 seit 09.06.2024 | ja (Flurstücke, Gebäude, tatsächliche Nutzung; Massendownload je Landkreis) | ja (CityGML, 3D-Shape), auch LoD1 | ja (DGM1, Massendownload und WCS; Nutzung nach Nr. 7 der AGBN des LGLN) | lgln.niedersachsen.de, OpenGeoData.NI |
+
+Drei Unterschiede sind für die Praxis wichtig:
+
+- **Zero oder Namensnennung.** Unter der Datenlizenz Deutschland – Zero (NRW, Berlin) brauchen Sie keinen Quellenvermerk. Bei DL-DE BY 2.0 und CC BY 4.0 ist er Pflicht, etwa „Quelle: GeoSN, dl-de/by-2-0“ in Sachsen oder „© GeoBasis-DE/LGB (Jahr), dl-de/by-2-0“ in Brandenburg. Gehört eine Planzeichnung oder ein Exposé in fremde Hände, gehört der Vermerk dazu.
+- **Präsentationsausgaben sind nicht immer frei.** Sachsen erlaubt Präsentationsausgaben aus dem Liegenschaftskataster, etwa die Liegenschaftskarte oder Flurstücksnachweise, nur für den eigenen Gebrauch; Weitergabe und Veröffentlichung brauchen eine Erlaubnis der Vermessungsbehörde.
+- **Kostenfrei heißt Standardabgabe.** Brandenburg gibt LoD2 in CityGML und 3D-PDF bis 1 km² kostenfrei ab; andere Formate oder Bezugssysteme kosten Aufbereitung.
+
+Hinter dem Umstieg mehrerer Länder steht auch EU-Recht: Die Durchführungsverordnung (EU) 2023/138 zu hochwertigen Datensätzen (High-Value Datasets) zählt in der Kategorie Georaum unter anderem Gebäude, Adressen und Flurstücke (Katasterparzellen) auf, bis zum Maßstab 1:5.000. Solche Datensätze müssen nach Art. 4 Abs. 3 unter CC0, CC BY 4.0 oder einer gleichwertigen, weniger einschränkenden offenen Lizenz bereitstehen. Die Verordnung gilt 16 Monate nach ihrem Inkrafttreten; das niedersächsische Landesamt LGLN nennt als Umsetzungsdatum den 09.06.2024.
+
+## Personenbezug: Eigentümerangaben sind nicht offen
+
+Offene Geodaten beschreiben Flächen und Gebäude, nicht Personen. Brandenburg nimmt personenbezogene Daten ausdrücklich von der Datenlizenz aus: Sie gibt es nur gegen Nachweis eines berechtigten Interesses, zur internen Nutzung für den angegebenen Zweck, ohne Veröffentlichung. Sachsen bietet seine ALKIS-Bestandsdaten „ohne Eigentümerdaten“ an und untersagt, Eigentümerdaten zu veröffentlichen oder weiterzugeben. Niedersachsen gibt die ALKIS-Datensätze zu Flurstücken und Gebäuden kostenfrei ab, den Datensatz zu Eigentumsangaben nur gegen Gebühr.
+
+Für das Grundbuch gilt § 12 Abs. 1 GBO: Die Einsicht ist jedem gestattet, „der ein berechtigtes Interesse darlegt“. Als Kaufinteressent hilft in der Praxis eine Vollmacht des Eigentümers oder der Weg über den Makler oder Notar. Planen Sie diesen Schritt ein; mit offenen Daten allein finden Sie keinen Eigentümer.
+
+## Rechenbeispiel: Traufhöhen der Nachbarn aus LoD2 für § 34 BauGB
+
+Ohne Bebauungsplan muss sich ein Vorhaben nach § 34 BauGB in die Eigenart der näheren Umgebung einfügen. Beim Maß der Nutzung stehen nach der Rechtsprechung die nach außen sichtbaren Größen im Vordergrund, darunter die Höhe. LoD2-Daten liefern diese Höhen für die ganze Nachbarschaft, bevor Sie vor Ort messen. Den rechtlichen Hintergrund erklärt <Artikel k="paragraf-34-baugb">§ 34 BauGB: Machbarkeit im unbeplanten Innenbereich</Artikel>; wir übernehmen dessen sechs Nachbargebäude A bis F.
+
+**Annahme für das Beispiel:** LoD2-Kacheln der Umgebung im CityGML-Format. Je Gebäude lesen Sie die Höhe der unteren Dachkante (Traufe) und die Geländehöhe am Gebäude, beide in Metern über Normalhöhennull (NHN). Die Werte sind schematisch, nicht aus einem echten Datensatz.
+
+<Kasten titel="Rechenweg Traufhöhe aus LoD2">
+
+- Traufhöhe = Höhe der Traufkante (m NHN) − Geländehöhe am Gebäude (m NHN)
+- Geländehöhe aus dem LoD2-Modell (Gebäudeunterkante) oder aus dem DGM1 am Gebäudeumring
+- Gebäude A: 47,8 − 34,8 = **13,0 m**
+- Bei Flachdächern ist die Dachkante zugleich Traufe; bei LoD1 gibt es nur eine Gesamthöhe
+
+</Kasten>
+
+| Gebäude | Traufkante (m NHN) | Gelände (m NHN) | Traufhöhe | Dachform (LoD2) |
+|---|---:|---:|---:|---|
+| A | 47,8 | 34,8 | 13,0 m | Satteldach |
+| B | 44,9 | 34,9 | 10,0 m | Satteldach |
+| C | 51,2 | 35,2 | 16,0 m | Flachdach |
+| D | 48,3 | 35,3 | 13,0 m | Walmdach |
+| E | 45,5 | 35,5 | 10,0 m | Satteldach |
+| F | 52,1 | 35,6 | 16,5 m | Flachdach |
+| **Rahmen** | | | **10,0–16,5 m** | |
+
+Variante A aus dem § 34-Artikel mit 13,0 m Traufhöhe liegt innerhalb des Rahmens, Variante B mit 19,0 m darüber. Bei einem leichten Hang wie hier (Gelände 34,8 bis 35,6 m) macht der Bezug auf das Gelände am jeweiligen Gebäude den Unterschied: Wer alle Traufkanten auf einen Punkt bezieht, verschiebt den Rahmen.
+
+Drei Grenzen sollten Sie kennen. Erstens sind die Dachformen generalisiert; die Höhengenauigkeit liegt je nach Land bei 20 bis 30 cm oder etwa 1 m, im Einzelfall darüber. Zweitens enthält LoD2 keine Vollgeschosse und keine Nutzung; beides ermitteln Sie aus anderen Quellen oder vor Ort. Drittens zeigt das Modell nur den Stand seiner letzten Aktualisierung; Bayern führt den Aktualitätsstand als Attribut je Gebäude. Für eine Bauvoranfrage ersetzt die Auswertung keine Vermessung, sie macht aber die Abgrenzung der Umgebung schnell und nachvollziehbar.
+
+<Grafik bild="/img/blog/geodaten-schnitt-de.svg" breite={1200} hoehe={560} alt="LoD2 Gebäudemodell im Schnitt: Traufhöhe der Nachbargebäude aus Traufkante und Geländehöhe in Metern über NHN abgeleitet, mit Rahmen nach § 34 BauGB" unterschrift="Traufhöhe = Traufkante minus Geländehöhe: Variante A liegt im Rahmen von 10,0–16,5 m, Variante B darüber." />
+
+## Was PLOTRA dabei übernimmt und was nicht
+
+Wir entwickeln PLOTRA, ein Werkzeug im Browser für die frühe Bebauungsstudie, das mit deutschem Baurecht beginnt. Sie wählen das Grundstück über Adresse oder Flurstück und sehen Karte, Gelände und Umgebung. Bestandsgebäude der Umgebung erscheinen als 3D-Kontext neben Ihren Baukörpern; in die Kennzahlen gehen sie nicht ein. In Sachsen nutzt PLOTRA dafür die LoD2-Daten des GeoSN, sonst Gebäude aus OpenStreetMap. Als Kartenebene zeigt PLOTRA die Bebauungspläne von Berlin und Hamburg (WMS), ohne automatischen Abgleich mit den Festsetzungen.
+
+Was PLOTRA nicht übernimmt: Bodenrichtwerte, Eigentümer- und Grundbuchdaten, Baulasten, die Auswertung der Traufhöhen nach § 34 und die Prüfung der Lizenzbedingungen für Ihre eigene Weiterverwendung amtlicher Daten. Die Bewertung, ob sich ein Vorhaben einfügt, bleibt bei Ihnen.
+
+## Weiterlesen
+
+- <Artikel k="grundstuecksbewertung-projektentwicklung">Grundstücksbewertung in der Projektentwicklung</Artikel>
+- <Artikel k="paragraf-34-baugb">§ 34 BauGB: Machbarkeit im unbeplanten Innenbereich</Artikel>
+- <Artikel k="xplanung">XPlanung: Bebauungspläne als Daten</Artikel>
+- <Artikel k="volumenstudie-machbarkeitsstudie">Volumenstudie, Machbarkeitsstudie, Bebauungsstudie</Artikel>
