@@ -9,7 +9,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { closeContext, createApp, createContext } from '../src/app.js';
 import type { Ctx } from '../src/context.js';
-import { setFloorplanOverride, type FloorplanModule } from '../src/lib/floorplans.js';
+import { betterStage, noiseKeyOf, setFloorplanOverride, type FloorplanModule } from '../src/lib/floorplans.js';
 import { DEMO_EMAIL } from '../src/seed.js';
 
 const PASSWORD = 'demo-password-123';
@@ -362,6 +362,32 @@ describe('Grundriss-Aufträge', () => {
     const h = await token();
     await request(app).get('/api/compute/floor-plans/000000000000000000000000').set(h).expect(404);
     await request(app).get('/api/compute/floor-plans/abc').expect(401);
+  });
+});
+
+describe('Auswahl unter den Stufen der Rückfallkette (betterStage)', () => {
+  const st = (conform: boolean, share: number, noise: [number, number] | null = null) => ({ conform, share, noise });
+  it('ohne Lärmregel wie bisher: regelkonform vor nicht regelkonform, dann der kleinere Anteil; unter nicht regelkonformen der erste', () => {
+    expect(betterStage(st(true, 0.2), undefined)).toBe(true);
+    expect(betterStage(st(true, 0.2), st(false, 0.1))).toBe(true);
+    expect(betterStage(st(false, 0.1), st(true, 0.2))).toBe(false);
+    expect(betterStage(st(true, 0.14), st(true, 0.18))).toBe(true);
+    expect(betterStage(st(true, 0.18), st(true, 0.14))).toBe(false);
+    expect(betterStage(st(false, 0.1), st(false, 0.2))).toBe(false);
+  });
+  it('mit Lärmregel (UMW-L12): weniger laute Wohnungen, dann weniger Schlafräume zur lauten Seite, erst dann Erschließung', () => {
+    // Leipziger 1 B5: Teilung mit gehaltenem Mix [2, 2] und 17 % gegen die Teilung ohne Lärm [2, 4] und 13 %
+    expect(betterStage(st(true, 0.13, [2, 4]), st(true, 0.17, [2, 2]))).toBe(false);
+    expect(betterStage(st(true, 0.17, [1, 5]), st(true, 0.13, [2, 2]))).toBe(true);
+    expect(betterStage(st(true, 0.13, [2, 2]), st(true, 0.17, [2, 2]))).toBe(true);
+    // regelkonform geht weiter vor
+    expect(betterStage(st(false, 0.1, [0, 0]), st(true, 0.2, [2, 4]))).toBe(false);
+    // nur eine Stufe mit Lärmregel: Erschließung
+    expect(betterStage(st(true, 0.13, null), st(true, 0.17, [2, 2]))).toBe(true);
+  });
+  it('noiseKeyOf liest Teilung.noise', () => {
+    expect(noiseKeyOf({ teilung: { noise: { loudOnlyBedroomUnits: 2, loudBedrooms: 4 } } } as never)).toEqual([2, 4]);
+    expect(noiseKeyOf({ teilung: {} } as never)).toBeNull();
   });
 });
 

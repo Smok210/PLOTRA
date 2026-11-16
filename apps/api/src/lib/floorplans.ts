@@ -76,6 +76,33 @@ export function addedEnvironmentValues(g: FloorplanBlockGeometry | undefined, us
   return ENV_FIELDS.some((k) => JSON.stringify(g[k]) !== JSON.stringify(user[k]));
 }
 
+/**
+ * Lärmregel der Teilung einer Stufe (Regel UMW-L12, Teilung.noise): Wohnungen mit Schlafraum nur an der lauten Seite und Schlafräume
+ * ohne Fenster zur ruhigen Seite; null ohne Teilung.noise (Regel greift nicht)
+ */
+type NoiseKey = [number, number];
+export function noiseKeyOf(g: FloorplanBlockGeometry | undefined): NoiseKey | null {
+  const n = (g?.['teilung'] as { noise?: { loudOnlyBedroomUnits?: number; loudBedrooms?: number } } | undefined)?.noise;
+  return n ? [n.loudOnlyBedroomUnits ?? 0, n.loudBedrooms ?? 0] : null;
+}
+
+/**
+ * Ist der Plan einer Stufe besser als der bisher beste der Kette? Regelkonform vor nicht regelkonform; unter regelkonformen mit Lärmregel
+ * an beiden Teilungen (Nutzervorgabe 17.11.2026) zuerst weniger Wohnungen mit Schlafraum nur an der lauten Seite, dann weniger
+ * Schlafräume ohne Fenster zur ruhigen Seite, erst dann der kleinere Erschließungsanteil; ohne Lärmregel nur der Anteil. Unter nicht
+ * regelkonformen bleibt der erste.
+ */
+export function betterStage(cur: { conform: boolean; share: number; noise: NoiseKey | null }, best: { conform: boolean; share: number; noise: NoiseKey | null } | undefined): boolean {
+  if (!best) return true;
+  if (cur.conform !== best.conform) return cur.conform;
+  if (!cur.conform) return false;
+  if (cur.noise && best.noise) {
+    if (cur.noise[0] !== best.noise[0]) return cur.noise[0] < best.noise[0];
+    if (cur.noise[1] !== best.noise[1]) return cur.noise[1] < best.noise[1];
+  }
+  return cur.share < best.share - 1e-9;
+}
+
 /** Plan mit mindestens einer regelkonformen Variante (ältere DTOs ohne Feld `conform` gelten als regelkonform) */
 function conformPlan(p: FloorplanDTO | undefined): boolean {
   return !!p?.variants.some((v) => v.conform !== false);
@@ -138,7 +165,7 @@ export interface BlockJob {
    * regelkonformen; unter regelkonformen der mit dem kleinsten Erschließungsanteil, unter nicht regelkonformen der erste (er passt zur
    * Teilung, die 3D und Kennzahlen zeigen)
    */
-  best?: { plan: FloorplanDTO; share: number; conform: boolean; split?: boolean; status: BlockStatus; depth: number };
+  best?: { plan: FloorplanDTO; share: number; conform: boolean; split?: boolean; status: BlockStatus; depth: number; noise: NoiseKey | null };
   /**
    * ausgelieferter Plan aus einer Ersatzteilung: Stufe der Kette Teilung.alt (1 = erste Ersatzteilung); fehlt = Teilung des Blocks.
    * Das Gebäude übernimmt diese Teilung (engine adoptTeilungAlternatives, routes/floorplans.ts).
@@ -410,8 +437,8 @@ export class FloorplanService {
     if (has) {
       const share = mod.planCirculationShare?.(b.plan!) ?? 0;
       const conform = conformPlan(b.plan);
-      const better = !b.best || (conform && !b.best.conform) || (conform && b.best.conform && share < b.best.share - 1e-9);
-      if (better) b.best = { plan: b.plan!, share, conform, ...(b.split ? { split: true } : {}), status: b.status, depth: b.altTried ?? 0 };
+      const noise = noiseKeyOf(b.geom);
+      if (betterStage({ conform, share, noise }, b.best)) b.best = { plan: b.plan!, share, conform, ...(b.split ? { split: true } : {}), status: b.status, depth: b.altTried ?? 0, noise };
     }
     const restart = (geom: FloorplanBlockGeometry, s: Record<string, unknown>): boolean => {
       b.status = 'pending';

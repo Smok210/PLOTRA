@@ -64,20 +64,22 @@ describe.skipIf(!process.env.REAL_FLOORPLAN)('Leipziger 1 mit Lärmkarte: Teilun
     // mit gehaltenem Mix)
     console.log('Wohnungen je Block (erste Variante):', jb.map((b) => `${b.blockIndex}:${b.plan?.variants[0]?.units.length ?? 0}`).join(' '));
     // genutzte Ersatzteilung übernommen: die Teilung jedes Blocks hat so viele Wohnungen wie sein Grundriss
-    type NB = { teilung?: { fields: unknown[]; noise?: { loudOnlyBedroomUnits?: number; befund_de?: string; mixLeft?: { maxPp?: number } } } };
+    type NB = { teilung?: { fields: unknown[]; noise?: { loudOnlyBedroomUnits?: number; loudBedrooms?: number; befund_de?: string; mixLeft?: { maxPp?: number } } } };
     const adopted = (job.building?.detailing?.blocks ?? []) as NB[];
     expect(adopted).toHaveLength(8);
-    // B5: Teilung mit gehaltenem Mix (1) oder – kompaktere Erschließung – die Teilung ohne Lärm (2)
-    expect(jb.find((b) => b.blockIndex === 5)?.teilungAlt).toBeGreaterThanOrEqual(1);
+    // B5: die Teilung mit gehaltenem Mix (Stufe 1) – unter planbaren Stufen entscheidet bei Lärm zuerst die Lärmregel (2 statt 4
+    // Schlafräume ohne Fenster zur ruhigen Seite gegenüber der Teilung ohne Lärm), erst dann die Erschließung
+    expect(jb.find((b) => b.blockIndex === 5)?.teilungAlt).toBe(1);
     console.log('Ersatzteilung je Block:', jb.map((b) => `${b.blockIndex}:${b.teilungAlt ?? 0}`).join(' '), 'größte Mixabweichung B0:', adopted[0]?.teilung?.noise?.mixLeft?.maxPp);
     expect(job.teilungAdopted).toEqual([5]);
     for (const b of jb) expect(adopted[b.blockIndex]!.teilung!.fields.length, `Block ${b.blockIndex}`).toBe(b.plan!.variants[0]!.units.length);
     expect(adopted.map((b) => b.teilung?.noise?.loudOnlyBedroomUnits ?? 0)).toEqual([1, 2, 0, 0, 1, 2, 0, 0]);
     expect(adopted.map((b) => (b.teilung?.noise?.mixLeft ? 1 : 0))).toEqual([1, 0, 0, 0, 0, 0, 0, 0]);
     expect(adopted[5]!.teilung!.noise!.befund_de).toContain('Grundriss aus der Ersatzteilung');
+    expect(adopted[5]!.teilung!.noise!.loudBedrooms).toBe(2);
     // Mixangabe von B0 nach der Übernahme neu gerechnet (vorher 19,1 Pp mit B5 zu fünft)
     const maxPp = adopted[0]!.teilung!.noise!.mixLeft!.maxPp!;
-    expect(maxPp).toBeLessThan(19.1);
+    expect(maxPp).toBeCloseTo(15.3, 1);
     expect(adopted[0]!.teilung!.noise!.befund_de).toContain(`größte Abweichung ${String(maxPp).replace('.', ',')} Pp`);
     // Regelbericht: die Eckmodule mit Wohnungen nur an der Straße haben einen Befund UMW-L12 (Ergebnis der Teilung am Grundriss)
     const l12 = jb.filter((b) => b.plan?.variants[0]?.findings.some((f) => f.refs.includes('UMW-L12'))).map((b) => b.blockIndex);
