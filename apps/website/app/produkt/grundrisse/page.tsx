@@ -1,46 +1,32 @@
 import type { Metadata } from 'next';
 import { Einladung } from '@/komponenten/Einladung';
-import { Balken, Block, Feld, Fenster, Seitenkopf } from '@/komponenten/Produkt';
+import { Aufnahme, Datenkarte, Szenenkopf, Teil, Teile } from '@/komponenten/Produkt';
 import { Nachbarn } from '@/komponenten/Schritte';
+import { WOHNUNGSMIX } from '@/inhalt/beispiel';
 
-export const metadata: Metadata = { title: 'Grundrisse', description: 'Grundrisse in PLOTRA: Geschossplan aus der Wohnungsteilung, Raumzonierung und Wohnungsmix.' };
-
-const MIX = [['1 Zi.', 38, 6], ['2 Zi.', 100, 16], ['3 Zi.', 88, 14], ['4 Zi.', 38, 6]] as const;
+export const metadata: Metadata = { title: 'Grundrisse', description: 'Grundrisse in PLOTRA: Wände, Türen, Fenster und Räume anpassen, Typengrundrisse je Abschnitt, Wohnungsmix in Echtzeit.' };
 
 export default function Grundrisse() {
   return (
     <>
-      <Seitenkopf aktiv="grundrisse" daneben titel="Grundrisse" satz="Aus der Wohnungsteilung entsteht der Geschossplan. Räume werden zoniert, der Wohnungsmix zählt mit.">
-        <Fenster titel="Beispielgrundstück · Grundrisse" schritt={3} bild="/img/schritt-grundrisse.svg" alt="Schematischer Geschossplan: Ausschnitt eines Riegels mit zwei Treppenkernen und vier Wohnungen">
-          <Feld name="Wohnungsmix" wert="42 WE" />
-          {MIX.map(([n, b, z]) => <Balken key={n} name={n} breite={b} zahl={z} />)}
-        </Fenster>
-      </Seitenkopf>
-
-      <section>
-        <div className="rahmen">
-          <Block titel="Geschossplan aus der Wohnungsteilung" text="Der Baukörper wird in Wohnungen geteilt. Daraus entsteht der Geschossplan mit Treppenkernen und Wohnungstrennwänden.">
-            <div className="plan plan--gerahmt"><img src="/img/schritt-grundrisse.svg" width={312} height={224} alt="Geschossplan mit Treppenkernen und Wohnungstrennwänden" /></div>
-          </Block>
-          <Block gedreht titel="Raumzonierung" text="Wohnräume liegen an der Fassade, Bad und Flur an der Kernseite. Die Zonierung ist schematisch.">
-            <div className="tafel">
-              <div className="legende legende--liste"><i style={{ background: '#F4F1FA' }} />Wohnräume an der Fassade</div>
-              <div className="legende legende--liste"><i style={{ background: '#E6E0F4' }} />Bad und Flur an der Kernseite</div>
-              <div className="legende legende--liste"><i style={{ background: '#fff' }} />Treppenkern</div>
+      <Szenenkopf schritt={3} titel="Grundrisse" satz="108 Wohnungen im Blockrand, im Mittel 62 m²." />
+      <Teile>
+        <Teil titel="Jede Wand lässt sich verschieben." punkte={['Flächen und Wohnungsmix rechnen sofort mit', 'Geprüft nach Landesbauordnung', 'Geprüft nach Förderrichtlinien']}>
+          <img className="start-bild" src="/img/start/grundriss.jpg" width={1040} height={790} loading="lazy" alt="PLOTRA: Grundriss eines Blockrands mit Wänden, Türen, Fenstern, Möbeln, Treppenhäusern und Raumflächen" />
+        </Teil>
+        <Teil gedreht titel="Vier Grundrisse je Abschnitt zur Wahl." text="Für jeden Hausabschnitt schlägt PLOTRA Typengrundrisse vor. Ein Klick tauscht ihn aus.">
+          <Aufnahme name="typen" alt="PLOTRA im Schritt Grundrisse: vier Typengrundrisse für einen Abschnitt zur Auswahl, daneben der Geschossgrundriss des Blockrands" />
+        </Teil>
+        <Teil titel="44 Wohnungen mit zwei Zimmern, 4 mit vier." text="Der Mix steht neben dem Plan und zählt bei jeder Änderung mit.">
+          <Datenkarte titel="Wohnungsmix" zeilen={WOHNUNGSMIX.map(([name, anzahl, anteil]) => [name, `${anzahl} · ${anteil} %`])}>
+            <div className="bogen__mixbalken datenkarte__balken" role="img" aria-label="Wohnungsmix als Balken">
+              {WOHNUNGSMIX.map(([name, , anteil, farbe]) => <span key={name} style={{ flexGrow: anteil, background: farbe }}></span>)}
             </div>
-          </Block>
-          <Block titel="Wohnungsmix" text="Die Zahl der Wohnungen nach Zimmern steht neben dem Plan und ändert sich mit der Teilung.">
-            <div className="tafel">
-              <Feld name="Wohnungen" wert="42" />
-              {MIX.map(([n, b, z]) => <Balken key={n} name={n} breite={b} zahl={z} />)}
-            </div>
-          </Block>
-          <p className="hinweis" style={{ marginBottom: 72 }}><b>In Arbeit</b>Möblierung, Bemaßung, Wohnfläche nach WoFlV, Tageslicht je Wohnung und Fassade aus dem Grundriss. Grundrisse sind ab dem Tarif Pro enthalten.</p>
-        </div>
-      </section>
-
+          </Datenkarte>
+        </Teil>
+      </Teile>
       <Nachbarn davor="baukoerper" danach="auswerten" />
-      <Einladung titel={<>Teilen Sie Ihre Baukörper in <span className="betont">Wohnungen</span>.</>} satz="Im Browser, ohne Installation. Grundrisse sind ab dem Tarif Pro enthalten." />
+      <Einladung titel="Teilen Sie Ihre Baukörper in Wohnungen." satz="Grundrisse sind ab dem Tarif Pro enthalten." />
     </>
   );
 }

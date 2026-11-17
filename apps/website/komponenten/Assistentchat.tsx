@@ -1,0 +1,73 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { Ic } from './Ic';
+
+/**
+ * Fenster des KI-Assistenten mit einem abgetippten Gespräch.
+ * Fragen und Antworten stammen aus dem Assistenten selbst (Beispielprojekt Leipziger Straße 1, Dresden,
+ * Modus „Nur lesen“, 17.11.2026) und sind gekürzt. Ohne Skript und bei „weniger Bewegung“ steht das ganze Gespräch da.
+ */
+type Teil = { art: 'frage' | 'werkzeug' | 'antwort' | 'tabelle'; text: string; tippen?: number; start: number };
+
+const GESPRAECH: Teil[] = (() => {
+  const teile: Omit<Teil, 'start'>[] = [
+    { art: 'frage', text: 'Hält diese Variante die Abstandsflächen ein?' },
+    { art: 'werkzeug', text: 'Abstandsflächen prüfen' },
+    { art: 'antwort', text: 'Ja, die Variante hält die Abstandsflächen ein. Die Prüfung mit 0,4·H und mindestens 3 m ergab keine Verstöße und eine Konfliktfläche von 0 m².' },
+    { art: 'antwort', text: 'Es wurde ein Gebäude geprüft. Seine größte Abstandsflächentiefe beträgt 6,4 m.' },
+    { art: 'frage', text: 'Vergleiche Variante 1 und Variante 2. Welche hat die höhere GFZ?' },
+    { art: 'werkzeug', text: 'Varianten auflisten' },
+    { art: 'antwort', text: 'Variante 1 hat die höhere GFZ.' },
+    { art: 'tabelle', text: '' },
+    { art: 'antwort', text: 'Variante 1 liegt bei der GFZ also um rund 0,58 höher.' },
+  ];
+  let t = 10;
+  return teile.map((m) => {
+    let tippen: number | undefined;
+    let start = t;
+    if (m.art === 'frage') { tippen = t; t += Math.ceil(m.text.length / 2) + 8; start = t; t += 10; }
+    else if (m.art === 'werkzeug') t += 22;
+    else if (m.art === 'tabelle') t += 16;
+    else t += Math.ceil(m.text.length / 3) + 10;
+    return { ...m, tippen, start };
+  });
+})();
+const ENDE = GESPRAECH[GESPRAECH.length - 1].start + Math.ceil(GESPRAECH[GESPRAECH.length - 1].text.length / 3) + 100;
+const PLATZHALTER = 'Sagen Sie PLOTRA, was Sie tun möchten';
+
+export function Assistentchat() {
+  // Start mit dem vollständigen Gespräch (so steht es auch im ausgelieferten HTML), danach läuft die Schleife.
+  const [takt, setTakt] = useState(ENDE);
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const uhr = window.setInterval(() => setTakt((t) => (t >= ENDE ? 0 : t + 1)), 45);
+    return () => window.clearInterval(uhr);
+  }, []);
+
+  const tippt = GESPRAECH.find((m) => m.art === 'frage' && takt >= m.tippen! && takt < m.start);
+  return (
+    <div className="kichat" role="img" aria-label="Gespräch mit dem KI-Assistenten: Er prüft die Abstandsflächen einer Variante und vergleicht zwei Varianten nach GFZ und BGF.">
+      <div className="kichat__kopf" aria-hidden="true">
+        <Ic n="funke" /><span className="kichat__titel">KI-Assistent</span><span className="kichat__beta">Beta</span>
+      </div>
+      <div className="kichat__verlauf" aria-hidden="true">
+        {GESPRAECH.filter((m) => takt >= m.start).map((m, i) => {
+          if (m.art === 'frage') return <p className="kichat__frage" key={i}>{m.text}</p>;
+          if (m.art === 'werkzeug') return <p className="kichat__werkzeug" key={i}><span></span>{m.text}</p>;
+          if (m.art === 'tabelle') return (
+            <table className="kichat__tabelle" key={i}>
+              <thead><tr><th></th><th>Variante 1</th><th>Variante 2</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">GFZ</th><td>3,08</td><td>2,50</td></tr>
+                <tr><th scope="row">BGF</th><td>10.965 m²</td><td>8.897 m²</td></tr>
+              </tbody>
+            </table>
+          );
+          return <p className="kichat__antwort" key={i}>{m.text.slice(0, (takt - m.start) * 3) || '…'}</p>;
+        })}
+      </div>
+      <div className="kichat__eingabe" aria-hidden="true">{tippt ? tippt.text.slice(0, (takt - tippt.tippen!) * 2) : PLATZHALTER}</div>
+    </div>
+  );
+}

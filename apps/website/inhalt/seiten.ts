@@ -14,10 +14,10 @@ export const KONTAKT_URL = '/unternehmen/kontakt/';
 export type Eintrag = { name: string; zeichen?: string; zeile?: string; href: string };
 
 export const PRODUKT: Eintrag[] = [
-  { name: 'Grundstück', zeichen: 'grundstueck', zeile: 'Adresse oder Flurstück, Karte, Gelände, Umgebung', href: '/produkt/grundstueck/' },
+  { name: 'Grundstück', zeichen: 'grundstueck', zeile: 'Adresse oder Flurstück, Umgebung, Karten', href: '/produkt/grundstueck/' },
   { name: 'Baukörper', zeichen: 'baukoerper', zeile: 'Generieren oder zeichnen, Bauformen, Parken', href: '/produkt/baukoerper/' },
-  { name: 'Grundrisse', zeichen: 'grundrisse', zeile: 'Geschossplan aus der Wohnungsteilung', href: '/produkt/grundrisse/' },
-  { name: 'Auswerten', zeichen: 'auswerten', zeile: 'Kennzahlen, Abstände, Brandschutz, B-Plan, Sonne', href: '/produkt/auswerten/' },
+  { name: 'Grundrisse', zeichen: 'grundrisse', zeile: 'Anpassbar, in Echtzeit geprüft', href: '/produkt/grundrisse/' },
+  { name: 'Auswerten', zeichen: 'auswerten', zeile: 'Kennzahlen, Abstandsflächen, Sonne, Varianten', href: '/produkt/auswerten/' },
   { name: 'Export', zeichen: 'export', zeile: 'Präsentationsblätter und Dateien zur Weiterbearbeitung', href: '/produkt/export/' },
 ];
 
@@ -27,21 +27,9 @@ export const LOESUNGEN: Eintrag[] = [
   { name: 'Für Stadtplanung und Kommunen', zeichen: 'stadt', zeile: 'Dichte und Abstände im Quartier prüfen', href: '/loesungen/stadtplanung-kommunen/' },
 ];
 
-export const RESSOURCEN: Eintrag[] = [
-  { name: 'Beispielprojekte', href: '/ressourcen/beispielprojekte/' },
-  { name: 'Hilfe und Anleitungen', href: '/ressourcen/hilfe/' },
-  { name: 'Neuigkeiten', href: '/ressourcen/neuigkeiten/' },
-];
-
-export const UNTERNEHMEN: Eintrag[] = [
-  { name: 'Über uns', href: '/unternehmen/ueber-uns/' },
-  { name: 'Kontakt und Demo-Termin', href: KONTAKT_URL },
-];
-
 export const RECHT: Eintrag[] = [
   { name: 'Impressum', href: '/impressum/' },
   { name: 'Datenschutz', href: '/datenschutz/' },
-  { name: 'AGB', href: '/agb/' },
 ];
 
 /* Die vier Schritte in ihrer Reihenfolge, für Schrittleiste und „Davor / Danach“. */

@@ -1,6 +1,6 @@
-/* Inhalte der drei Lösungsseiten. „schritte“ nennt die Piktogramm-Namen aus dem Seitenbaum. */
+/* Inhalte der drei Lösungsseiten: ein Satz, drei Situationen. Zahlen aus dem Beispielprojekt Leipziger Straße 1, Dresden. */
 
-export type Lage = { titel: string; text: string; schritte: string[] };
+export type Lage = { titel: string; text: string };
 export type Loesung = {
   slug: string;
   zeichen: string;
@@ -9,10 +9,8 @@ export type Loesung = {
   satz: string;
   bild: string;
   bildtext: string;
-  lagenTitel: string;
-  lagenSatz: string;
   lagen: Lage[];
-  abschluss: [string, string, string]; // Text vor, hervorgehobenes Wort, Text nach
+  abschluss: string;
 };
 
 export const LOESUNGSSEITEN: Loesung[] = [
@@ -21,50 +19,44 @@ export const LOESUNGSSEITEN: Loesung[] = [
     zeichen: 'buero',
     titel: 'Für Architekturbüros',
     beschreibung: 'PLOTRA für Architekturbüros: Akquise, Machbarkeitsstudie und Variantenvergleich mit dem Bauherrn.',
-    satz: 'Sie sollen früh sagen können, was auf einem Grundstück möglich ist, und es dem Bauherrn zeigen.',
-    bild: '/img/iso-variante-c.svg',
-    bildtext: 'Isometrie: geplante Baukörper in U-Form mit Hof auf einem fiktiven Grundstück zwischen Bestandsgebäuden',
-    lagenTitel: 'Drei Situationen aus dem Büroalltag',
-    lagenSatz: 'In allen dreien geht es um dieselbe Frage: Was geht auf diesem Grundstück, und woran lässt es sich zeigen.',
+    satz: 'Vor dem ersten Termin wissen, was das Grundstück hergibt.',
+    bild: '/img/start/szene-2-1600.jpg',
+    bildtext: '3D-Szene aus PLOTRA: Blockrand auf dem Beispielgrundstück in Dresden',
     lagen: [
-      { titel: 'Akquise', text: 'Für ein Erstgespräch oder eine Bewerbung braucht es eine erste Aussage: Baukörper auf dem Grundstück, die Kennzahlen dazu und ein Blatt zum Mitgeben.', schritte: ['grundstueck', 'baukoerper'] },
-      { titel: 'Machbarkeitsstudie', text: 'GFZ, GRZ, BGF, Wohnungsmix und Stellplätze nachweisen. Abstandsflächen, Brandschutz und die Festsetzungen des B-Plans prüfen. Die Zahlen gehen als Tabelle an den Bauherrn.', schritte: ['baukoerper', 'grundrisse', 'auswerten'] },
-      { titel: 'Variantenvergleich mit dem Bauherrn', text: 'Varianten nebeneinanderlegen und anhand der Kennzahlen besprechen. Die gewählte Variante geht als Geometrie in das eigene CAD.', schritte: ['auswerten', 'export'] },
+      { titel: 'Akquise', text: 'Zum Erstgespräch liegt ein Blatt auf dem Tisch: Baukörper, GFZ, Wohnungszahl.' },
+      { titel: 'Machbarkeitsstudie', text: 'GFZ, GRZ, BGF, Wohnungsmix und Stellplätze aus einem Modell, die Abstandsflächen geprüft. Die Zahlen gehen als XLSX an den Bauherrn.' },
+      { titel: 'Variantenvergleich', text: 'Blockrand gegen Zeilen, Zahl für Zahl nebeneinander. Die gewählte Variante geht als DXF oder 3DM ins CAD.' },
     ],
-    abschluss: ['Prüfen Sie das nächste ', 'Grundstück', ' Ihres Büros mit PLOTRA.'],
+    abschluss: 'Prüfen Sie das nächste Grundstück Ihres Büros.',
   },
   {
     slug: 'projektentwicklung',
     zeichen: 'entwicklung',
     titel: 'Für Projektentwicklung',
     beschreibung: 'PLOTRA für die Projektentwicklung: Grundstücke früh einschätzen, Varianten durchspielen, mit Zahlen ins Gespräch gehen.',
-    satz: 'Sie müssen früh wissen, was ein Grundstück trägt, bevor Sie es ankaufen oder weiterplanen.',
-    bild: '/img/plan-isometrie.svg',
-    bildtext: 'Isometrie: drei geplante Baukörper mit Hof auf einem fiktiven Grundstück zwischen Bestandsgebäuden',
-    lagenTitel: 'Drei Situationen aus der Entwicklung',
-    lagenSatz: 'Jedes Mal braucht es eine belastbare erste Zahl, lange bevor ein Entwurf vorliegt.',
+    satz: 'Vor dem Ankauf wissen, was das Grundstück trägt.',
+    bild: '/img/start/szene-4-1600.jpg',
+    bildtext: '3D-Szene aus PLOTRA: ausgewerteter Blockrand mit Abstandsflächen auf dem Beispielgrundstück in Dresden',
     lagen: [
-      { titel: 'Ankaufsprüfung', text: 'Vor dem Ankauf klären, wie viel BGF und wie viele Wohnungen auf dem Grundstück möglich sind.', schritte: ['grundstueck', 'baukoerper', 'auswerten'] },
-      { titel: 'Variantenstudie', text: 'Dichte, Wohnungsmix und Stellplätze in Varianten durchspielen und die Kennzahlen als Tabelle weitergeben.', schritte: ['baukoerper', 'grundrisse', 'auswerten'] },
-      { titel: 'Abstimmung mit Planern und Behörden', text: 'Mit einem Blatt in das Gespräch gehen: Baukörper, Kennzahlen, Abstandsflächen und der Abgleich mit den Festsetzungen des B-Plans.', schritte: ['auswerten', 'export'] },
+      { titel: 'Ankaufsprüfung', text: 'Adresse eingeben, Ziel-GFZ setzen: BGF und Wohnungszahl stehen, bevor ein Planer beauftragt ist.' },
+      { titel: 'Variantenstudie', text: 'Dichte, Wohnungsmix und Stellplätze in mehreren Varianten. Im Beispiel: 108 Wohnungen im Blockrand, 90 in Zeilen.' },
+      { titel: 'Abstimmung', text: 'Ein Blatt für Planer und Amt: Baukörper, Kennzahlen, Abstandsflächen.' },
     ],
-    abschluss: ['Schätzen Sie Ihr nächstes ', 'Grundstück', ' mit PLOTRA ein.'],
+    abschluss: 'Schätzen Sie Ihr nächstes Grundstück ein.',
   },
   {
     slug: 'stadtplanung-kommunen',
     zeichen: 'stadt',
     titel: 'Für Stadtplanung und Kommunen',
     beschreibung: 'PLOTRA für Stadtplanung und Kommunen: Dichte, Abstände und Varianten im Quartier prüfen und zeigen.',
-    satz: 'Sie beurteilen, welche Dichte und welche Baukörper ein Grundstück im Quartier verträgt.',
-    bild: '/img/iso-variante-b.svg',
-    bildtext: 'Isometrie: zwei geplante Zeilen mit Hof auf einem fiktiven Grundstück zwischen Bestandsgebäuden',
-    lagenTitel: 'Drei Situationen aus der Planung',
-    lagenSatz: 'Am Modell lässt sich nachvollziehen, was Zahlen allein nicht zeigen.',
+    satz: 'Am Modell sehen, welche Dichte ein Grundstück verträgt.',
+    bild: '/img/app/sonne.jpg',
+    bildtext: 'PLOTRA: Schattenwurf des Blockrands im Quartier am 21. Juni um 18 Uhr',
     lagen: [
-      { titel: 'Vorschläge einschätzen', text: 'Einen Vorschlag am Modell nachvollziehen: Abstandsflächen, GRZ, GFZ und Geschossigkeit gegen die Festsetzungen.', schritte: ['baukoerper', 'auswerten'] },
-      { titel: 'Rahmen für ein Grundstück testen', text: 'Varianten mit unterschiedlicher Dichte nebeneinanderlegen, bevor Festsetzungen formuliert werden.', schritte: ['grundstueck', 'baukoerper', 'auswerten'] },
-      { titel: 'Im Gremium zeigen', text: 'Präsentationsblätter mit Isometrie, Lageplan und Kennzahlen für Ausschuss und Öffentlichkeit.', schritte: ['export'] },
+      { titel: 'Vorschläge einschätzen', text: 'Einen Vorschlag nachbauen und ablesen: Abstandsflächen, GRZ, GFZ, Geschosse, Schatten.' },
+      { titel: 'Rahmen testen', text: 'Varianten mit unterschiedlicher Dichte nebeneinander, bevor Festsetzungen formuliert werden.' },
+      { titel: 'Im Gremium zeigen', text: 'Vier Blätter je Variante mit Szene, Lageplan und Kennzahlen.' },
     ],
-    abschluss: ['Prüfen Sie ein ', 'Grundstück', ' aus Ihrem Quartier mit PLOTRA.'],
+    abschluss: 'Prüfen Sie ein Grundstück aus Ihrem Quartier.',
   },
 ];

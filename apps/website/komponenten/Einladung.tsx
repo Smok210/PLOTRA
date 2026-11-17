@@ -1,21 +1,18 @@
 import type { ReactNode } from 'react';
 import { APP_URL, KONTAKT_URL } from '@/inhalt/seiten';
 
-/** Abschluss jeder Seite: eine ruhige Fläche mit dem freigestellten Grundstück und den möglichen Baukörpern als Umriss. */
+/** Abschluss jeder Seite: dunkles Band mit dem Aufruf. Es geht ohne Absatz in die Fußzeile über. */
 export function Einladung({ titel, satz }: { titel: ReactNode; satz: string }) {
   return (
-    <section className="abschnitt">
-      <div className="rahmen">
-        <div className="einladung">
-          <div className="einladung__text">
-            <h2 className="titel">{titel}</h2>
-            <p className="vorspann">{satz}</p>
-            <div className="knopfreihe">
-              <a className="knopf knopf--haupt knopf--gross" href={APP_URL}>Kostenlos testen</a>
-              <a className="knopf knopf--zweit knopf--gross" href={KONTAKT_URL}>Demo-Termin vereinbaren</a>
-            </div>
+    <section className="einladung">
+      <div className="rahmen einladung__zeile">
+        <h2 className="einladung__titel">{titel}</h2>
+        <div className="einladung__text">
+          <p>{satz}</p>
+          <div className="knopfreihe">
+            <a className="knopf knopf--hell knopf--gross" href={APP_URL}>Kostenlos testen</a>
+            <a className="knopf knopf--umriss knopf--gross" href={KONTAKT_URL}>Demo-Termin vereinbaren</a>
           </div>
-          <img className="einladung__bild" src="/img/einladung.svg" width={452} height={325} alt="" />
         </div>
       </div>
     </section>
