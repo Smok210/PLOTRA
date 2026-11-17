@@ -26,7 +26,7 @@
 
   // map display: base map + terrain analysis
   const basemaps = $derived<{ value: 'standard' | 'satellite' | 'streets'; label: string; description: string; swatch: string[] }[]>([
-    { value: 'standard', label: t('Standard'), description: t('Calm site plan'), swatch: ['#f4f7f6', '#ffffff', '#d9e8e2'] },
+    { value: 'standard', label: t('Standard'), description: t('Calm site plan'), swatch: ['#f1f6f4', '#ffffff', '#d2e7e0'] },
     { value: 'satellite', label: t('Satellite'), description: t('Aerial imagery'), swatch: ['#4b5a3c', '#7c7a5e', '#a9a28a'] },
     { value: 'streets', label: t('Street map'), description: t('Streets and names'), swatch: ['#f6f6f4', '#dde5e1', '#cfe3dc'] }
   ]);

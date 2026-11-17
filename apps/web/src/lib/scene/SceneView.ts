@@ -20,7 +20,7 @@ import { boxCount, dropSeamSegments, meshOutline } from './unitOutline';
 import { pointInRing, type Ring } from '../workspace/floorPlan';
 
 export const COLORS = {
-  background: 0xf4f7f6,
+  background: 0xf1f6f4,
   terrain: 0xf6f6f4,
   terrainSide: 0xcdd1ce,
   building: 0xffffff,
