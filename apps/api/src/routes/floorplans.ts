@@ -21,6 +21,7 @@ import { resolveWind, windForSite } from '../lib/environment/wind.js';
 import { projectReferencePoint } from '../lib/domain.js';
 import { loadEngine } from '../engine.js';
 import { floorplanLoadError, LEGAL_STATES, loadFloorplan, type FloorplanJob } from '../lib/floorplans.js';
+import { effectiveLearned } from '../lib/learning.js';
 import { requireProject, type ProjectRow } from '../lib/permissions.js';
 import { createLimiter } from '../lib/rateLimit.js';
 import { objectIdSchema, parse } from '../lib/validate.js';
@@ -173,6 +174,8 @@ export function floorplanRouter(ctx: Ctx): Router {
       windSource: wind.windSource,
       ...(wind.wind ? { wind: wind.wind } : {}),
       noiseSource: mapState === 'map' ? 'map' : mapState === 'partial' ? 'partial' : streetNoise ? 'manual' : 'default',
+      // Lernen aus Korrekturen (Dok. 52 §3): wirksame Präferenzen des Nutzers (global + Büro, Büro gewinnt; aus bei learning = 'off')
+      learned: effectiveLearned(ctx, user),
       ...((noise ? noise.env : env)?.noise ? { noiseMap: (noise ? noise.env : env)!.noise! } : {}),
     });
     if (!job.blocks.length) throw new HttpError(400, 'The building has no detailed blocks.');

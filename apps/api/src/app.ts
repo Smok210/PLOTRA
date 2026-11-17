@@ -20,6 +20,7 @@ import { createLimiter, ipKey, rateLimit } from './lib/rateLimit.js';
 import { evaluationRouter } from './routes/evaluation.js';
 import { miscRouter, wmsProxy } from './routes/misc.js';
 import { planEditRouter } from './routes/planEdits.js';
+import { learningRouter } from './routes/learning.js';
 import { projectRouter } from './routes/project.js';
 import { renderRouter } from './routes/render.js';
 import { shareRouter } from './routes/share.js';
@@ -148,6 +149,7 @@ export function createApp(ctx: Ctx) {
   api.use(floorplanRouter(ctx));
   api.use(environmentRouter(ctx));
   api.use(planEditRouter(ctx));
+  api.use(learningRouter(ctx));
   api.use(computeRouter(ctx));
   api.use(shareRouter(ctx));
   api.use(renderRouter(ctx));

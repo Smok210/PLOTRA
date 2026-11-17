@@ -1,0 +1,331 @@
+/**
+ * Lernen aus Korrekturen (Dok. 52 §3, L-a/L-b) Ende zu Ende: mehrere Büros speichern Bearbeitungen (Bad über wall.move
+ * vergrößert) → Signale im Protokoll → Präferenzen je Büro und global (Schwelle, stilles Nachjustieren, Admin-Meldung und Mail) →
+ * POST /compute/floor-plans trägt die Präferenz in die Generator-Eingabe (anderer Cache-Schlüssel) → der echte Generator plant an
+ * einem kleinen Block größere Bäder. Dazu Opt-out, Admin-Routen und Rücknahme.
+ *
+ * Ausgangsfassung: echte Grundrissvariante (apps/web/…/__fixtures__/planModel-zeile-neustadt.json); Wand w28 trennt BAD (links, r1)
+ * und WOHNEN (rechts, r4) in Wohnung 1. Negativer Versatz längs der linken Normalen a→b verschiebt die Wand ins Wohnen: Bad größer.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeContext, createApp, createContext } from '../src/app.js';
+import type { Ctx } from '../src/context.js';
+import { ROLE_IDS } from '../src/db.js';
+import { hashPassword } from '../src/lib/auth.js';
+import { setFloorplanOverride, type FloorplanModule } from '../src/lib/floorplans.js';
+import { objectId } from '../src/lib/ids.js';
+import { deriveSignals, effectiveLearned, normalizeCompany, officeOf, runLearning, scheduleLearning } from '../src/lib/learning.js';
+import type { Mailer } from '../src/lib/mail.js';
+import type { PlanOp } from '../src/lib/planEdits.js';
+import { recordAgreement } from '../src/routes/auth.js';
+import { setFloorplanEnvironmentOverride } from '../src/routes/floorplans.js';
+
+const PASSWORD = 'demo-password-123';
+const ADMIN = 'admin@plotra.test';
+const here = path.dirname(fileURLToPath(import.meta.url));
+const BASE = JSON.parse(fs.readFileSync(path.resolve(here, '../../web/src/lib/workspace/__fixtures__/planModel-zeile-neustadt.json'), 'utf8')) as Record<string, unknown>;
+const GROW_BATH: PlanOp[] = [{ op: 'wall.move', id: 'w28', delta: -0.5 }];
+
+let ctx: Ctx;
+let app: ReturnType<typeof createApp>;
+let filesDir: string;
+const mails: { to: string; subject: string; text: string }[] = [];
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- dist des Generators ohne Typen
+let real: any;
+
+interface TestUser { id: string; email: string; h: Record<string, string>; projects: { projectId: string; scenarioId: string }[] }
+
+async function addUser(email: string, company: string | null, learning?: 'on' | 'office' | 'off'): Promise<TestUser> {
+  const id = objectId();
+  const now = new Date().toISOString();
+  ctx.db
+    .prepare(
+      `INSERT INTO users (id, email, password_hash, first_name, last_name, email_confirmed, company, settings, plan_type, credits_license, created_at, updated_at)
+       VALUES (?, ?, ?, 'T', 'Est', 1, ?, ?, 'PRO', 100, ?, ?)`,
+    )
+    .run(id, email, hashPassword(PASSWORD), company ? JSON.stringify({ name: company }) : null, JSON.stringify(learning ? { learning } : {}), now, now);
+  recordAgreement(ctx, id);
+  const res = await request(app).post('/api/auth/login').send({ email, password: PASSWORD }).expect(200);
+  return { id, email, h: { Authorization: `Bearer ${res.body.accessToken as string}` }, projects: [] };
+}
+
+function addProject(u: TestUser): { projectId: string; scenarioId: string } {
+  const projectId = objectId();
+  const scenarioId = objectId();
+  const now = new Date().toISOString();
+  ctx.db
+    .prepare(`INSERT INTO projects (id, name, context_bounds, context_status, creator_id, created_at, updated_at) VALUES (?, ?, '[13.7,51.0,13.8,51.1]', 'READY', ?, ?, ?)`)
+    .run(projectId, `Projekt ${u.email}`, u.id, now, now);
+  ctx.db.prepare('INSERT INTO project_members (project_id, user_id, role_id, joined_at) VALUES (?, ?, ?, ?)').run(projectId, u.id, ROLE_IDS.OWNER, now);
+  ctx.db
+    .prepare(`INSERT INTO evaluations (id, project_id, name, creator_id, reference_point, config, checksum, created_at, updated_at) VALUES (?, ?, 'Variante 1', ?, '[13.75,51.05]', '{}', 'x', ?, ?)`)
+    .run(scenarioId, projectId, u.id, now, now);
+  const p = { projectId, scenarioId };
+  u.projects.push(p);
+  return p;
+}
+
+const editUrl = (p: { projectId: string; scenarioId: string }) => `/api/projects/${p.projectId}/plan-edits/${p.scenarioId}/b1/0`;
+const feedbackCount = (where = '1 = 1', ...args: unknown[]) => (ctx.db.prepare(`SELECT COUNT(*) AS n FROM plan_feedback WHERE ${where}`).get(...args) as { n: number }).n;
+
+/** neue Bearbeitung (erste Fassung) mit Bad-Vergrößerung speichern */
+async function growBath(u: TestUser, p = addProject(u), ops: PlanOp[] = GROW_BATH) {
+  await request(app).put(editUrl(p)).set(u.h).send({ variantKey: String(BASE.key), generatorVersion: 'test', base: BASE, ops }).expect(200);
+  return p;
+}
+
+beforeAll(async () => {
+  filesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'plotra-learning-test-'));
+  const mailer: Mailer = { send: async (m) => void mails.push({ to: m.to, subject: m.subject, text: m.text }) };
+  ctx = createContext(
+    { dbPath: ':memory:', filesDir, seedPassword: PASSWORD, cookieSecure: false, offlineLayers: true, anthropicApiKey: null, loginPer15Min: 1e6, adminEmails: [ADMIN], learningDebounceMs: 3_600_000 },
+    { seed: true },
+  );
+  ctx.mailer = mailer;
+  app = createApp(ctx);
+  real = await import('@plotra/floorplan');
+});
+
+afterAll(() => {
+  setFloorplanOverride(undefined);
+  setFloorplanEnvironmentOverride(undefined);
+  closeContext(ctx);
+  fs.rmSync(filesDir, { recursive: true, force: true });
+});
+
+describe('Signale aus der Ausgangsfassung (L-a, rein)', () => {
+  it('Wand zwischen BAD und WOHNEN: Bad größer als gerichtetes Signal, Wohnen nur Protokoll; Kontext ohne Ortsbezug', () => {
+    const s = deriveSignals(BASE, [], GROW_BATH);
+    expect(s.map((x) => [x.signal, x.roomType, x.dir])).toEqual([['room.area', 'BAD', 1], ['room.area', 'WOHNEN', 0]]);
+    const bad = s[0]!;
+    // 0,5 m × 2,025 m Wandlänge = 1,01 m² auf 4,49 m² Bad
+    expect(bad.value).toBeCloseTo(1.0125 / 4.493, 3);
+    expect(bad.valueM).toBe(0.5);
+    expect(bad.label_de).toBe('Wand zwischen BAD und WOHNEN: BAD +0,50 m tiefer (+1,01 m², +23 %)');
+    expect(bad.context).toMatchObject({ unitType: '1Zi', persons: 1, access: 'laubengang', units: 6 });
+    // keine Koordinaten, Adressen oder Polygone im Kontext
+    const json = JSON.stringify(s.map((x) => x.context));
+    expect(json).not.toMatch(/"x"|"y"|polygon|outline|address|lat|lon/i);
+  });
+
+  it('Möbel, Türen, Raumtyp; nur neue bzw. geänderte Operationen gegenüber der vorigen Fassung', () => {
+    const prev: PlanOp[] = [...GROW_BATH];
+    const next: PlanOp[] = [
+      ...GROW_BATH,
+      { op: 'furniture.remove', id: 'm5' },
+      { op: 'door.flip', id: 'd2', hinge: 'b' },
+      { op: 'room.rename', id: 'r3', type: 'ZIMMER' },
+    ];
+    const s = deriveSignals(BASE, prev, next);
+    expect(s.map((x) => x.label_de)).toEqual(['Tür Anschlag gewechselt (DIELE/BAD)', 'Möbel sofa entfernt in WOHNEN', 'Raumtyp ABSTELL → ZIMMER']);
+    // weitere Verschiebung derselben Wand: nur der Zuwachs zählt (relativ zur schon vergrößerten Fläche)
+    const more = deriveSignals(BASE, prev, [{ op: 'wall.move', id: 'w28', delta: -0.75 }]);
+    expect(more[0]!.valueM).toBe(0.25);
+    expect(more[0]!.value).toBeCloseTo((0.25 * 2.025) / (4.493 + 1.0125), 3);
+    // Rücknahme hebt auf: Gegensignal
+    expect(deriveSignals(BASE, prev, [])[0]!.dir).toBe(-1);
+  });
+
+  it('Büro-Schlüssel: normalisierter Firmenname, sonst Nutzer', () => {
+    expect(normalizeCompany('Müller Architekten GmbH')).toBe('muller');
+    expect(normalizeCompany('  MÜLLER architekten ')).toBe('muller');
+    expect(officeOf({ id: 'u1', company: JSON.stringify({ name: 'Müller Architekten GmbH' }) }).key).toBe('office:muller');
+    expect(officeOf({ id: 'u1', company: null }).key).toBe('user:u1');
+  });
+});
+
+describe('Ende zu Ende: Bearbeitungen → Präferenz → Generator', () => {
+  let a1: TestUser, a2: TestUser, b1: TestUser, c1: TestUser, d1: TestUser, e1: TestUser;
+  let captured: unknown[] = [];
+
+  it('Protokoll beim Speichern; Opt-out ohne Protokoll; „nur Büro“ ohne globalen Beitrag', async () => {
+    a1 = await addUser('a1@buero-a.test', 'Müller Architekten GmbH');
+    a2 = await addUser('a2@buero-a.test', 'Müller Architekten');
+    b1 = await addUser('b1@buero-b.test', 'Schmidt + Partner');
+    c1 = await addUser('c1@einzel.test', null);
+    d1 = await addUser('d1@aus.test', 'Ohne Lernen GmbH', 'off');
+    e1 = await addUser('e1@nurbuero.test', 'Weber', 'office');
+
+    const p1 = await growBath(a1);
+    expect(feedbackCount()).toBe(2);
+    const row = ctx.db.prepare("SELECT * FROM plan_feedback WHERE room_type = 'BAD'").get() as Record<string, unknown>;
+    expect(row).toMatchObject({ office_key: 'office:muller', project_id: p1.projectId, global: 1, op: 'wall.move', signal: 'room.area', dir: 1, generator_version: 'test' });
+    expect(row.project_hash).not.toBe(p1.projectId);
+
+    // Folgespeichern: dieselben Operationen plus eine neue → nur das Neue wird protokolliert
+    await request(app).put(editUrl(p1)).set(a1.h).send({ variantKey: String(BASE.key), ops: [...GROW_BATH, { op: 'furniture.remove', id: 'm5' }] }).expect(200);
+    expect(feedbackCount()).toBe(3);
+    expect(feedbackCount("signal = 'furniture.remove' AND room_type = 'WOHNEN'")).toBe(1);
+
+    await growBath(d1);
+    expect(feedbackCount('user_id = ?', d1.id)).toBe(0);
+    await growBath(e1);
+    expect(feedbackCount('user_id = ? AND global = 0', e1.id)).toBe(2);
+  });
+
+  it('Büro erreicht seine Schwelle (2 Projekte, 3 Signale), global noch nicht (zu wenige Büros/Projekte)', async () => {
+    await growBath(a1);
+    expect(runLearning(ctx).offices).toHaveLength(0); // Büro A: 2 Projekte, nur 2 gerichtete Signale
+    await growBath(a2);
+    const r = runLearning(ctx);
+    expect(r.global).toBeNull();
+    expect(r.offices.map((v) => [v.scope_key, v.version, JSON.parse(v.prefs)])).toEqual([['office:muller', 1, { roomScale: { BAD: 1.1 } }]]);
+    // ohne neue Signale: keine neue Version
+    expect(runLearning(ctx).offices).toHaveLength(0);
+    // Büro B mit einem Projekt: noch nichts global (2 Büros, 4 Projekte)
+    await growBath(b1);
+    expect(runLearning(ctx).global).toBeNull();
+    expect(ctx.db.prepare('SELECT COUNT(*) AS n FROM learning_notices').get()).toEqual({ n: 0 });
+  });
+
+  it('dritte Kanzlei, fünftes Projekt: globaler Standard still nachjustiert, Admin-Meldung und Mail', async () => {
+    await growBath(c1);
+    const r = runLearning(ctx);
+    expect(r.global).not.toBeNull();
+    expect(r.global!.version).toBe(1);
+    expect(JSON.parse(r.global!.prefs)).toEqual({ roomScale: { BAD: 1.1 } });
+    const ev = JSON.parse(r.global!.evidence)['room:BAD'];
+    expect(ev).toMatchObject({ offices: 3, projects: 5, dir: 1, agreement: 1, target: 1.1 });
+    const notices = ctx.db.prepare('SELECT * FROM learning_notices').all() as { kind: string; summary_de: string }[];
+    expect(notices).toHaveLength(1);
+    expect(notices[0]!.kind).toBe('global-adjust');
+    expect(notices[0]!.summary_de).toContain('Bad +10 %');
+    await new Promise((res) => setTimeout(res, 20));
+    expect(mails.map((m) => m.to)).toEqual([ADMIN]);
+    expect(mails[0]!.subject).toContain('still nachjustiert');
+    expect(mails[0]!.text).toContain('3 Büros, 5 Projekte');
+    // Bündelung im Hintergrund: entprellt, ein Lauf
+    scheduleLearning(ctx);
+    scheduleLearning(ctx);
+    expect(ctx.timers.size).toBeGreaterThanOrEqual(1);
+  });
+
+  it('wirksame Präferenzen: Büro gewinnt, global für andere, nichts bei Opt-out', () => {
+    const user = (u: TestUser) => ctx.db.prepare('SELECT * FROM users WHERE id = ?').get(u.id) as Parameters<typeof effectiveLearned>[1];
+    expect(effectiveLearned(ctx, user(a1))?.info).toMatchObject({ version: 'B1', scope: 'office', summary_de: 'Gelernt (Büro): Bad +10 %' });
+    expect(effectiveLearned(ctx, user(b1))?.info).toMatchObject({ version: 'G1', scope: 'global', summary_de: 'Gelernt (global): Bad +10 %' });
+    expect(effectiveLearned(ctx, user(b1))?.settings).toEqual({ roomScale: { BAD: 1.1 } });
+    expect(effectiveLearned(ctx, user(d1))).toBeNull();
+  });
+
+  it('POST /compute/floor-plans: Präferenz in der Generator-Eingabe, eigener Cache-Schlüssel, Version im Auftrag', async () => {
+    captured = [];
+    const stub: FloorplanModule = {
+      ...(real as FloorplanModule),
+      createServerGenerator: () => ({
+        generate: (input) => {
+          captured.push(input);
+          return { result: Promise.resolve({ variants: [{ ok: true }], stats: {} }), onProgress: () => () => {}, cancel: () => {} };
+        },
+        dispose: () => {},
+      }),
+      resultToDTO: (_r, _f, c) => ({ schema: 'plotra-floorplan/1', buildingId: c.buildingId, blockIndex: c.blockIndex, notice_de: null, attribution: null, variants: [{ key: 'v1', aborted: false, units: [] }] }),
+      combinePlans: (plans, c) => ({ ...plans[0]!, buildingId: c.buildingId, blockIndex: c.blockIndex }),
+      placeDTO: <T,>(dto: T) => dto,
+      planCirculationShare: () => 0,
+      skewAcceptor: () => null,
+    };
+    setFloorplanOverride(stub);
+    setFloorplanEnvironmentOverride(async () => null);
+    const building = { id: 'lern-1', type: 'building', footprint: { type: 'polyline', width: 12 }, detailing: { type: 'detailed', blocks: [{ centerline: [{ x: 0, y: 0 }, { x: 20, y: 0 }], numberOfFloors: 4, firstFloorHeight: 3, floorHeight: 3 }] }, transformation: { rotation: 0 } };
+    const run = async (u: TestUser) => {
+      const p = u.projects[0]!;
+      const r = await request(app).post('/api/compute/floor-plans').set(u.h).send({ projectId: p.projectId, building, effort: 'fast' }).expect(202);
+      let job = r.body;
+      for (let i = 0; i < 200 && (job.status === 'queued' || job.status === 'running'); i++) {
+        await new Promise((res) => setTimeout(res, 10));
+        job = (await request(app).get(`/api/compute/floor-plans/${r.body.id}`).set(u.h).expect(200)).body;
+      }
+      return job;
+    };
+    const cacheKeys = () => (ctx.db.prepare('SELECT key FROM floorplan_cache ORDER BY key').all() as { key: string }[]).map((x) => x.key);
+
+    const withLearning = await run(b1);
+    expect(withLearning.status).toBe('done');
+    expect(withLearning.settings.learned).toMatchObject({ version: 'G1', scope: 'global', items: [{ key: 'room:BAD', factor: 1.1, scope: 'global' }] });
+    expect(captured).toHaveLength(1);
+    expect((captured[0] as { learnedRoomScale?: unknown }).learnedRoomScale).toEqual({ BAD: 1.1 });
+    expect(cacheKeys()).toHaveLength(1);
+
+    const optOut = await run(d1);
+    expect(optOut.settings.learned).toBeUndefined();
+    expect(captured).toHaveLength(2);
+    expect('learnedRoomScale' in (captured[1] as object)).toBe(false);
+    // gleiche Blockeingabe, andere Präferenz → anderer Cache-Schlüssel
+    expect(cacheKeys()).toHaveLength(2);
+
+    // Büro A (eigene Version B1) mit denselben Werten wie global: gleiche Eingabe → Cache-Treffer, kein Rechenlauf
+    const office = await run(a1);
+    expect(office.settings.learned.version).toBe('B1');
+    expect(office.blocks[0].status).toBe('cached');
+    expect(captured).toHaveLength(2);
+  });
+
+  it('echter Generator, kleiner Block (2-Zi, 20 × 12 m): mit der gelernten Präferenz werden die Bäder größer', () => {
+    const user = ctx.db.prepare('SELECT * FROM users WHERE id = ?').get(b1.id) as Parameters<typeof effectiveLearned>[1];
+    const learned = effectiveLearned(ctx, user)!.settings;
+    const block = { centerline: [{ x: 0, y: 0 }, { x: 20, y: 0 }], width: 12, numberOfFloors: 4, firstFloorHeight: 3, floorHeight: 3 };
+    const baths = (settings: Record<string, unknown>) => {
+      const a = real.blockToGenInputs(block, { state: 'SN', effort: 'fast', nVariants: 5, mix: { '2Zi': 1 }, ...settings });
+      const r = real.generate(a.parts[0].input);
+      const areas: number[] = [];
+      for (const v of r.variants) {
+        const dto = real.resultToDTO({ ...r, variants: [v] }, real.IDENTITY_FRAME, { buildingId: 'b', blockIndex: 0, attribution: null });
+        for (const u of dto.variants[0]?.units ?? []) for (const room of u.rooms) if (room.type === 'BAD') areas.push(room.areaM2);
+      }
+      return areas;
+    };
+    const t0 = Date.now();
+    const before = baths({});
+    const after = baths({ learned });
+    const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
+    console.log(`[learning] echter Generator: ${((Date.now() - t0) / 1000).toFixed(1)} s; Bäder ohne ${before.length} × Ø ${mean(before).toFixed(2)} m², mit Bad ×1,1 ${after.length} × Ø ${mean(after).toFixed(2)} m²`);
+    expect(before.length).toBeGreaterThan(0);
+    expect(after.length).toBeGreaterThan(0);
+    expect(mean(after)).toBeGreaterThan(mean(before) + 0.1);
+  }, 120_000);
+
+  it('Admin-Routen: Meldungen, Versionen, Rücknahme auf den Standard; Belege danach verworfen', async () => {
+    await request(app).get('/api/admin/learning/notices').set(b1.h).expect(403);
+    await request(app).get('/api/admin/learning/notices').expect(401);
+    const admin = await addUser(ADMIN, 'PLOTRA');
+    const status = await request(app).get('/api/learning/status').set(admin.h).expect(200);
+    expect(status.body).toMatchObject({ mode: 'on', admin: true, office: 'PLOTRA' });
+    expect((await request(app).get('/api/learning/status').set(b1.h).expect(200)).body).toMatchObject({ admin: false, effective: { version: 'G1' } });
+
+    const notices = await request(app).get('/api/admin/learning/notices').set(admin.h).expect(200);
+    expect(notices.body.notices).toHaveLength(1);
+    await request(app).post(`/api/admin/learning/notices/${notices.body.notices[0].id}/read`).set(admin.h).expect(200);
+    const versions = await request(app).get('/api/admin/learning/versions?scope=global').set(admin.h).expect(200);
+    expect(versions.body.versions.map((v: { version: number; summary_de: string }) => [v.version, v.summary_de])).toEqual([[1, 'Bad +10 %']]);
+    expect(versions.body.scopes).toEqual(expect.arrayContaining([{ scope: 'global', key: '', version: 1 }, { scope: 'office', key: 'office:muller', version: 1 }]));
+
+    await request(app).post('/api/admin/learning/rollback').set(admin.h).send({ scope: 'global', toVersion: 7 }).expect(404);
+    const rb = await request(app).post('/api/admin/learning/rollback').set(admin.h).send({ scope: 'global', toVersion: 0 }).expect(200);
+    expect(rb.body.version).toMatchObject({ version: 2, reason: 'rollback', basedOn: 0, prefs: {} });
+    const user = ctx.db.prepare('SELECT * FROM users WHERE id = ?').get(b1.id) as Parameters<typeof effectiveLearned>[1];
+    expect(effectiveLearned(ctx, user)).toBeNull();
+    // die alten Belege tragen keine neue Anpassung mehr
+    expect((await request(app).post('/api/admin/learning/run').set(admin.h).expect(200)).body.global).toBeNull();
+    const kinds = (ctx.db.prepare('SELECT kind FROM learning_notices ORDER BY id').all() as { kind: string }[]).map((n) => n.kind);
+    expect(kinds).toEqual(['global-adjust', 'rollback']);
+    const report = await request(app).get('/api/admin/learning/report').set(admin.h).expect(200);
+    expect(report.body.rows[0]).toMatchObject({ signal: 'room.area', roomType: 'BAD', dir: 1 });
+    expect(JSON.stringify(report.body.rows)).not.toMatch(/project_id|office_key/);
+  });
+
+  it('Einstellung „Aus meinen Korrekturen lernen“ über PATCH /user/settings', async () => {
+    const r = await request(app).patch('/api/user/settings').set(c1.h).send({ learning: 'off' }).expect(200);
+    expect(r.body.learning).toBe('off');
+    await request(app).patch('/api/user/settings').set(c1.h).send({ learning: 'sometimes' }).expect(400);
+    expect((await request(app).get('/api/learning/status').set(c1.h).expect(200)).body).toMatchObject({ mode: 'off', effective: null });
+    const n = feedbackCount();
+    await growBath(c1);
+    expect(feedbackCount()).toBe(n);
+  });
+});

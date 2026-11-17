@@ -318,6 +318,68 @@ CREATE TABLE IF NOT EXISTS floorplan_edits (
 );
 CREATE INDEX IF NOT EXISTS floorplan_edits_scenario ON floorplan_edits(scenario_id);
 
+-- Lernen aus Korrekturen (Dok. 52 §3, L-a): je gespeicherter Änderung ein semantisches Signal. Büro-Datensatz mit Projektbezug
+-- (office_key, project_id …); der globale Datensatz (global = 1) wird nur über office_hash/project_hash, Art der Änderung und
+-- Kontextmerkmale ohne Ortsbezug ausgewertet (keine Adresse, Koordinaten, Projektnamen oder Gesamtgeometrie in context/detail)
+CREATE TABLE IF NOT EXISTS plan_feedback (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at TEXT NOT NULL,
+  office_key TEXT NOT NULL,                  -- Büro: normalisierter Firmenname bzw. user:<id>
+  project_id TEXT,
+  scenario_id TEXT,
+  building_id TEXT,
+  block_index INTEGER,
+  user_id TEXT,
+  global INTEGER NOT NULL DEFAULT 0,         -- 1 = trägt zum globalen Lernen bei (Einstellung learning = 'on')
+  office_hash TEXT NOT NULL,
+  project_hash TEXT NOT NULL,
+  op TEXT NOT NULL,                          -- Operation des Editors (wall.move …)
+  signal TEXT NOT NULL,                      -- room.area | room.retype | room.rename | furniture.* | door.* | wall.move
+  element_id TEXT,
+  room_type TEXT,
+  other_type TEXT,
+  value REAL,                                -- room.area: relative Flächenänderung
+  value_m REAL,                              -- Betrag in m (Wandversatz)
+  dir INTEGER NOT NULL DEFAULT 0,            -- Richtung (−1, 0, +1); 0 = nur Protokoll
+  label_de TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '{}',
+  context TEXT NOT NULL DEFAULT '{}',
+  generator_version TEXT
+);
+CREATE INDEX IF NOT EXISTS plan_feedback_office ON plan_feedback(office_key, id);
+CREATE INDEX IF NOT EXISTS plan_feedback_global ON plan_feedback(global, id);
+
+-- Gelernte Präferenzen (L-b), versioniert je Ebene (global bzw. Büro); Rücknahme = neue Version mit den Werten einer früheren
+CREATE TABLE IF NOT EXISTS learned_preferences (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  scope TEXT NOT NULL CHECK (scope IN ('global','office')),
+  scope_key TEXT NOT NULL,                   -- '' (global) bzw. Büro-Schlüssel
+  version INTEGER NOT NULL,
+  prefs TEXT NOT NULL,                       -- JSON {roomScale, weightScale}
+  evidence TEXT NOT NULL DEFAULT '{}',
+  summary_de TEXT NOT NULL,
+  reason TEXT NOT NULL CHECK (reason IN ('auto','rollback')),
+  based_on INTEGER,                          -- Rücknahme: übernommene Version (0 = Standard)
+  since_signal INTEGER NOT NULL DEFAULT 0,   -- Belege: Signale mit id > since_signal
+  last_signal INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  created_by TEXT,
+  UNIQUE (scope, scope_key, version)
+);
+
+-- Meldungen an die Admins (stilles Nachjustieren des globalen Standards, Rücknahmen)
+CREATE TABLE IF NOT EXISTS learning_notices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('global-adjust','rollback')),
+  scope TEXT NOT NULL,
+  scope_key TEXT NOT NULL DEFAULT '',
+  version INTEGER NOT NULL,
+  summary_de TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '{}',
+  read_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS feature_flags (
   key TEXT PRIMARY KEY,
   enabled INTEGER NOT NULL

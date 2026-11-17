@@ -8,6 +8,7 @@ import { authOf, clearRefreshCookie, requireAuth, verifyPassword } from '../lib/
 import { getCredits } from '../lib/credits.js';
 import { getUser, marketingConsent, userSettings, userToJson } from '../lib/domain.js';
 import { HttpError } from '../lib/errors.js';
+import { LEARNING_MODES } from '../lib/learning.js';
 import { nowIso } from '../lib/ids.js';
 import { parse, sanitizedName } from '../lib/validate.js';
 
@@ -42,6 +43,8 @@ const settingsPatch = z
     projectDefaults: globalInputsSchema.optional(),
     onboarding: z.object({ firstBuildingGuideCompleted: z.boolean() }).optional(),
     aiChatMode: z.enum(['read-only', 'ask-for-approval', 'accept-edits']).optional(),
+    /** Lernen aus Korrekturen (Dok. 52 §3): 'on' Büro und global (Standard), 'office' nur fürs eigene Büro, 'off' aus */
+    learning: z.enum(LEARNING_MODES).optional(),
   })
   .strict();
 
@@ -147,6 +150,7 @@ export function userRouter(ctx: Ctx): Router {
       ...(body.projectDefaults ? { projectDefaults: body.projectDefaults } : {}),
       ...(body.onboarding ? { onboarding: { ...current.onboarding, ...body.onboarding } } : {}),
       ...(body.aiChatMode ? { aiChatMode: body.aiChatMode } : {}),
+      ...(body.learning ? { learning: body.learning } : {}),
     };
     ctx.db.prepare('UPDATE users SET settings = ?, updated_at = ? WHERE id = ?').run(toJson(next), nowIso(), user.id);
     res.json(next);

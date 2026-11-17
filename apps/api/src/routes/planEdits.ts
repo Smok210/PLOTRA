@@ -19,6 +19,7 @@ import { HttpError } from '../lib/errors.js';
 import { isObjectId, nowIso } from '../lib/ids.js';
 import { requireProject } from '../lib/permissions.js';
 import { parsePlanEditBody, parsePlanEditKey, planEditFromRow, type PlanEdit, type PlanEditRow } from '../lib/planEdits.js';
+import { recordPlanFeedback } from '../lib/learning.js';
 
 /** Recht zum Schreiben und Zurücksetzen: dasselbe wie beim Speichern einer Variante (PATCH /evaluation/:id) */
 const WRITE = PERMISSIONS.CREATE_EVALUATION;
@@ -88,8 +89,10 @@ export function planEditRouter(ctx: Ctx): Router {
     const key = target(req.params);
     const input = parsePlanEditBody(req.body);
     const now = nowIso();
+    let prevOps = '[]';
     const saved = ctx.db.transaction((): Omit<PlanEditRow, 'base'> => {
       const existing = loadMeta(key);
+      prevOps = existing?.ops ?? '[]';
       if (!existing) {
         // die Bearbeitung, auf die sich der Aufrufer bezieht, gibt es nicht (mehr): nicht stillschweigend neu anlegen
         if (input.ifRevision !== undefined && input.ifRevision !== 0) {
@@ -121,6 +124,8 @@ export function planEditRouter(ctx: Ctx): Router {
       }
       return loadMeta(key)!;
     })();
+    // Lernen aus Korrekturen (Dok. 52 §3, L-a): neue bzw. geänderte Operationen als Signale protokollieren (nie blockierend)
+    recordPlanFeedback(ctx, user, key, prevOps, saved.ops, (req.body as { learningContext?: unknown } | undefined)?.learningContext);
     res.setHeader('Cache-Control', 'no-store');
     res.json({ edit: planEditFromRow(saved) });
   });
