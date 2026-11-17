@@ -46,7 +46,7 @@ const move = (t: number): PlanOp => ({ op: 'furniture.move', id: 'm1', t, offset
 
 describe('planEditor', () => {
   let f: ReturnType<typeof fakeApi>;
-  beforeEach(async () => { f = fakeApi(); await planEditor.connect('p', 's', f.api); });
+  beforeEach(async () => { f = fakeApi(); await planEditor.connect('p', 's', null); await planEditor.connect('p', 's', f.api); });
 
   it('ohne Bearbeitung gilt der berechnete Plan; Beginnen friert die Ausgangsfassung ein', () => {
     const v = variant();
@@ -95,6 +95,7 @@ describe('planEditor', () => {
     expect(f.calls.filter((c) => c.startsWith('save'))).toEqual(['save+base', 'save']);
     expect(f.store.get('b1:0')!.edit.revision).toBe(2);
     // neu verbinden (Seite neu geladen): Liste ohne Ausgangsfassung, die beim Anzeigen nachkommt
+    await planEditor.connect('p', 's', null);
     await planEditor.connect('p', 's', f.api);
     expect(planEditor.edited('b1', 0)).toBe(true);
     expect(planEditor.shown('b1', 0)).toEqual({ pending: true });
@@ -112,6 +113,12 @@ describe('planEditor', () => {
     await planEditor.connect('p', 's', f.api, true);
     planEditor.begin('b1', 0, variant());
     expect(planEditor.entry('b1', 0)).toBeUndefined();
+  });
+  it('erneutes Verbinden mit demselben Stand (Plan-Blatt wieder geöffnet) behält ungespeicherte Schritte', async () => {
+    planEditor.begin('b1', 0, variant());
+    planEditor.push('b1', 0, move(2));
+    await planEditor.connect('p', 's', f.api);
+    expect(planEditor.entry('b1', 0)?.ops).toEqual([move(2)]);
   });
   it('Fehler beim Speichern bleibt sichtbar, die Bearbeitung geht nicht verloren', async () => {
     planEditor.begin('b1', 0, variant());

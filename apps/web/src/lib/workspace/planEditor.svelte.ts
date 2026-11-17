@@ -61,6 +61,9 @@ class PlanEditor {
 
   /** Projekt und Variante wechseln: gespeicherte Bearbeitungen laden (ohne Ausgangsfassungen; die kommen beim Anzeigen) */
   async connect(projectId: string, scenarioId: string, api: PlanEditApi | null, readOnly = false): Promise<void> {
+    // derselbe Stand (Plan-Blatt erneut geöffnet): nichts neu laden, ungespeicherte Schritte bleiben
+    if (this.#api === api && api && this.#projectId === projectId && this.#scenarioId === scenarioId && this.readOnly === readOnly) return;
+    void this.flush();
     for (const t of this.#timers.values()) clearTimeout(t);
     this.#timers.clear();
     this.#results.clear();

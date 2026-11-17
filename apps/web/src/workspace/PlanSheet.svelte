@@ -21,6 +21,10 @@
   import { rotationToRad } from '../lib/util/geo';
   import { sheetAngle } from '../lib/workspace/planOrientation';
   import { t } from '../lib/i18n/index.svelte';
+  import { planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
+  import { planEditApi } from '../lib/workspace/planEditApi';
+  import { clampDoorT, dtoRoomOf, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanOp } from '../lib/workspace/planEdit';
+  import { parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt } from '../lib/workspace/floorPlanDto';
 
   const ws = getWorkspace();
   const building = $derived(ws.objects.find((o) => o.id === plan.buildingId && o.type === 'building') as BuildingObject | undefined);
@@ -61,6 +65,96 @@
   const detailed = $derived(!hasUnits || !building ? [] : calculating ? detailedPlans.previews(building) : detailedPlans.selected(building));
   /** Darstellung: 'final' (Ergebnis), 'interim' (Berechnung läuft), 'massing' (nur Umrisse) */
   const mode = $derived(calculating ? (detailed.length ? 'interim' : 'massing') : detailed.length ? 'final' : 'massing');
+  // ---- Bearbeiten (Dok. 52 E0/E1): Möbel, Türen und Raumnamen; angezeigt wird Ausgangsfassung + Bearbeitungen ----
+  $effect(() => {
+    void planEditor.connect(ws.projectId, ws.evaluationId, planEditApi, ws.readOnly);
+  });
+  let editing = $state(false);
+  /** Abschnitt, auf den Rückgängig/Zurücksetzen wirken (zuletzt angefasst) */
+  let editBlock = $state<number | null>(null);
+  /** je Abschnitt: berechneter Plan oder – mit Bearbeitung – die bearbeitete Fassung */
+  const shown = $derived(detailed.map((x) => {
+    const live = building && mode === 'final' ? planEditor.shown(building.id, x.blockIndex) : null;
+    return live && 'res' in live && live.res.parts ? { ...x, variant: live.res.variant, live } : { ...x, live: null };
+  }));
+  // gespeicherte Bearbeitung ohne geladene Ausgangsfassung: nachladen
+  $effect(() => {
+    if (!building || mode !== 'final') return;
+    for (const x of detailed) { const s = planEditor.shown(building.id, x.blockIndex); if (s && 'pending' in s) void planEditor.ensureBase(building.id, x.blockIndex); }
+  });
+  const editMap = $derived(Object.fromEntries(shown.flatMap((x) => (x.live ? [[x.blockIndex, { base: x.live.base, edit: { parts: x.live.res.parts!, touchedWalls: x.live.res.touchedWalls, removed: x.live.res.removed } }]] : []))));
+  const issues = $derived(shown.flatMap((x) => x.live?.issues ?? []));
+  const flagged = $derived(new Set(issues.map((i) => i.id)));
+  const canEdit = $derived(mode === 'final' && !!building && !overview && !ws.readOnly && shown.some((x) => parseFpModel(x.variant)?.every((p) => !p.skew?.rectified)));
+  $effect(() => { if (!canEdit && editing) stopEditing(); });
+  const activeBlock = $derived(editBlock ?? shown[0]?.blockIndex ?? null);
+  const activeEntry = $derived(building && activeBlock !== null ? planEditor.entry(building.id, activeBlock) : undefined);
+  const anyEdited = $derived(!!building && shown.some((x) => planEditor.edited(building.id, x.blockIndex)));
+  /** Modell eines Abschnitts, wie es gerade gezeigt wird */
+  const partsOf = (blockIndex: number): FpModel[] | null => { const it = shown.find((x) => x.blockIndex === blockIndex); return it ? (it.live?.res.parts ?? parseFpModel(it.variant)) : null; };
+  const sel = $derived.by(() => {
+    const s = planEditor.selection;
+    if (!s || !building || !editing) return null;
+    const blockIndex = shown.find((x) => planEditKey(building.id, x.blockIndex) === s.key)?.blockIndex;
+    const parts = blockIndex === undefined ? null : partsOf(blockIndex);
+    if (!parts || blockIndex === undefined) return null;
+    if (s.kind === 'furniture') { const part = partOfFurniture(parts, s.id); const f = part?.furniture.find((x) => x.id === s.id); return part && f ? { kind: 'furniture' as const, blockIndex, part, f } : null; }
+    if (s.kind === 'door') { const part = partOfDoor(parts, s.id); const d = part?.doors.find((x) => x.id === s.id); return part && d ? { kind: 'door' as const, blockIndex, part, d } : null; }
+    const part = partOfRoom(parts, s.id);
+    const it = shown.find((x) => x.blockIndex === blockIndex)!;
+    const hit = part ? dtoRoomOf(it.variant, part, s.id) : null;
+    return part && hit ? { kind: 'room' as const, blockIndex, part, id: s.id, room: hit.room } : null;
+  });
+  const ROOM_TYPES: [string, string][] = [['WOHNEN', 'Room type · living room'], ['WOHNKUECHE', 'Room type · living room with kitchen'], ['KUECHE', 'Room type · kitchen'], ['ESSEN', 'Room type · dining'], ['SCHLAFEN', 'Room type · bedroom'], ['ZIMMER', 'Room type · room'], ['BAD', 'Room type · bathroom'], ['WC', 'Room type · WC'], ['DIELE', 'Room type · hall'], ['FLUR', 'Room type · corridor'], ['ABSTELL', 'Room type · storage'], ['HWR', 'Room type · utility room']];
+  const ISSUE_TEXT: Record<string, string> = { 'MOEBEL-AUSSERHALB': 'The furniture extends beyond its room.', 'MOEBEL-UEBERLAPPT': 'The furniture stands on other furniture.', 'TUER-PFEILER': 'No pier is left between the door and the next opening.', 'TUER-AUSSERHALB': 'The door is too close to the end of the wall.' };
+  function startEditing() {
+    editing = true;
+    plan.unitKey = null;
+  }
+  function stopEditing() {
+    editing = false;
+    grab = null;
+    planEditor.setPreview('', 0, null);
+    planEditor.selection = null;
+    void planEditor.flush();
+  }
+  function pushOp(blockIndex: number, op: PlanOp) {
+    if (!building) return;
+    editBlock = blockIndex;
+    planEditor.push(building.id, blockIndex, op);
+  }
+  function rotateSel() {
+    if (sel?.kind !== 'furniture') return;
+    const r = rotateFurniture(sel.part, sel.f, 90);
+    if (r) pushOp(sel.blockIndex, { op: 'furniture.move', id: sel.f.id, t: r.t, offset: r.offset, rotation: r.rotation, refWallId: r.refWallId });
+  }
+  function removeSel() {
+    if (sel?.kind !== 'furniture') return;
+    pushOp(sel.blockIndex, { op: 'furniture.remove', id: sel.f.id });
+    planEditor.selection = null;
+  }
+  function flipHinge() {
+    if (sel?.kind === 'door') pushOp(sel.blockIndex, { op: 'door.flip', id: sel.d.id, hinge: sel.d.hinge === 'a' ? 'b' : 'a' });
+  }
+  function flipSwing() {
+    if (sel?.kind !== 'door') return;
+    const other = sel.d.rooms[0] === sel.d.swingInto ? sel.d.rooms[1] : sel.d.rooms[0];
+    pushOp(sel.blockIndex, { op: 'door.flip', id: sel.d.id, swingInto: other });
+  }
+  function renameRoom(label: string) {
+    const v = label.trim().slice(0, 80);
+    if (sel?.kind === 'room' && v && v !== sel.room.label) pushOp(sel.blockIndex, { op: 'room.rename', id: sel.id, label: v });
+  }
+  function retypeRoom(type: string) {
+    const key = ROOM_TYPES.find(([ty]) => ty === type)?.[1];
+    if (sel?.kind === 'room' && key && type !== sel.room.type) pushOp(sel.blockIndex, { op: 'room.rename', id: sel.id, type, label: t(key).replace(/^.*· /, '') });
+  }
+  async function resetEdits() {
+    if (!building || activeBlock === null) return;
+    if (!window.confirm(t('Discard all edits of this section and return to the calculated plan?'))) return;
+    await planEditor.reset(building.id, activeBlock);
+  }
+
   /** Wohnungsumrisse aus dem Baukörper – allein als Vorschau (Nutzer 11.11.2026: keine Raumzonierung), unter einem
    *  Ergebnis als Hintergrund für Abschnitte, die noch nichts haben */
   const zoned = $derived.by(() => {
@@ -84,6 +178,11 @@
   const rot = (x: number, y: number): [number, number] => {
     const c = Math.cos(-ang), s = Math.sin(-ang);
     return [x * c - y * s, -(x * s + y * c)];
+  };
+  /** Blatt → gebäudelokal (Umkehrung von rot) */
+  const unrot = (X: number, Y: number): { x: number; y: number } => {
+    const c = Math.cos(-ang), s = Math.sin(-ang);
+    return { x: X * c - Y * s, y: -X * s - Y * c };
   };
   const d = (r: Ring) => r.map(([x, y], i) => { const [X, Y] = rot(x, y); return `${i ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ') + 'Z';
   /** Grundfläche einer Wohnung exakt wie im 3D-Modell (Dreiecke der Unterseite, ein Pfad) */
@@ -183,14 +282,114 @@
     node.addEventListener('wheel', onWheel, { passive: false });
     return { destroy: () => node.removeEventListener('wheel', onWheel) };
   }
+  // ---- Bearbeiten: Bauteil greifen und ziehen ----
+  type Grab =
+    | { kind: 'furniture'; id: string; blockIndex: number; part: FpModel; f: FpModelFurniture; back0: FpModelPt; p0: FpModelPt; x: number; y: number; moved: boolean; op: PlanOp | null }
+    | { kind: 'door'; id: string; blockIndex: number; part: FpModel; d: FpModelDoor; s0: number; x: number; y: number; moved: boolean; op: PlanOp | null };
+  let grab: Grab | null = null;
+  const modelPoint = (part: FpModel, clientX: number, clientY: number): FpModelPt | null => {
+    const p = toPlan(clientX, clientY);
+    return p ? toModel(part.frame, unrot(p.x, p.y)) : null;
+  };
+  /** Lage längs der Wandachse einer Tür (m ab a) */
+  const alongWall = (part: FpModel, d: FpModelDoor, q: FpModelPt): number => {
+    const w = part.walls.find((x) => x.id === d.wallId)!;
+    const l = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1;
+    return ((q[0] - w.a[0]) * (w.b[0] - w.a[0]) + (q[1] - w.a[1]) * (w.b[1] - w.a[1])) / l;
+  };
+  function editDown(e: PointerEvent): boolean {
+    if (!editing || !building || e.button !== 0) return false;
+    const el = (e.target as Element | null)?.closest?.('[data-fp-kind]') as SVGElement | null;
+    if (!el) return false;
+    const kind = el.dataset.fpKind as 'furniture' | 'door';
+    const id = el.dataset.fp ?? '';
+    const blockIndex = Number(el.dataset.block);
+    const item = detailed.find((x) => x.blockIndex === blockIndex);
+    if (!item || !id) return false;
+    // erste Bearbeitung dieses Abschnitts: die berechnete Variante wird als Ausgangsfassung eingefroren
+    planEditor.begin(building.id, blockIndex, item.variant);
+    const parts = planEditor.entry(building.id, blockIndex)?.base ? (partsOf(blockIndex) ?? null) : null;
+    if (!parts) return true;
+    editBlock = blockIndex;
+    if (kind === 'furniture') {
+      const part = partOfFurniture(parts, id);
+      const f = part?.furniture.find((x) => x.id === id);
+      const back = part && f ? furnitureBack(part, f) : null;
+      const p0 = part ? modelPoint(part, e.clientX, e.clientY) : null;
+      if (!part || !f || !back || !p0) return true;
+      planEditor.selection = { key: planEditKey(building.id, blockIndex), kind, id };
+      grab = { kind, id, blockIndex, part, f, back0: back, p0, x: e.clientX, y: e.clientY, moved: false, op: null };
+    } else {
+      const part = partOfDoor(parts, id);
+      const d = part?.doors.find((x) => x.id === id);
+      const p0 = part ? modelPoint(part, e.clientX, e.clientY) : null;
+      if (!part || !d || d.kind === 'freisitz' || !p0) return true;
+      planEditor.selection = { key: planEditKey(building.id, blockIndex), kind, id };
+      grab = { kind, id, blockIndex, part, d, s0: alongWall(part, d, p0), x: e.clientX, y: e.clientY, moved: false, op: null };
+    }
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    return true;
+  }
+  function editMove(e: PointerEvent): boolean {
+    if (!grab || !building) return false;
+    if (!grab.moved && Math.hypot(e.clientX - grab.x, e.clientY - grab.y) < 4) return true;
+    const q = modelPoint(grab.part, e.clientX, e.clientY);
+    if (!q) return true;
+    grab.moved = true;
+    dragging = true;
+    if (grab.kind === 'furniture') {
+      const pl = placeFurniture(grab.part, grab.f, [grab.back0[0] + q[0] - grab.p0[0], grab.back0[1] + q[1] - grab.p0[1]], grab.f.rotation);
+      grab.op = { op: 'furniture.move', id: grab.id, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId };
+    } else {
+      grab.op = { op: 'door.move', id: grab.id, t: clampDoorT(grab.part, grab.d, grab.d.t + alongWall(grab.part, grab.d, q) - grab.s0) };
+    }
+    planEditor.setPreview(building.id, grab.blockIndex, grab.op);
+    return true;
+  }
+  function editUp(): boolean {
+    if (!grab || !building) return false;
+    const g = grab;
+    grab = null;
+    dragging = false;
+    if (g.moved && g.op) { pushOp(g.blockIndex, g.op); moved = true; }
+    else planEditor.setPreview(building.id, g.blockIndex, null);
+    return true;
+  }
+  /** Klick neben ein Bauteil: Raum wählen (zum Umbenennen) oder Auswahl aufheben */
+  function editClick(e: MouseEvent) {
+    if (!editing || !building) return;
+    if ((e.target as Element | null)?.closest?.('[data-fp-kind]')) return;
+    const p = toPlan(e.clientX, e.clientY);
+    if (!p) return;
+    const b = unrot(p.x, p.y);
+    const inRing = (ring: { x: number; y: number }[]) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const a = ring[i], q = ring[j]; if (a.y > b.y !== q.y > b.y && b.x < ((q.x - a.x) * (b.y - a.y)) / (q.y - a.y) + a.x) c = !c; } return c; };
+    for (const it of shown) {
+      const parts = partsOf(it.blockIndex);
+      if (!parts) continue;
+      for (const part of parts) for (const r of part.rooms) {
+        const hit = r.unitId ? dtoRoomOf(it.variant, part, r.id) : null;
+        if (hit && inRing(hit.room.polygon)) {
+          planEditor.begin(building.id, it.blockIndex, detailed.find((x) => x.blockIndex === it.blockIndex)!.variant);
+          planEditor.selection = { key: planEditKey(building.id, it.blockIndex), kind: 'room', id: r.id };
+          editBlock = it.blockIndex;
+          return;
+        }
+      }
+    }
+    planEditor.selection = null;
+  }
+
   let press: { x: number; y: number; ox: number; oy: number; id: number } | null = null;
   let moved = false;
   function onPointerDown(e: PointerEvent) {
+    moved = false;
+    if (editDown(e)) { press = null; return; }
     if (e.button !== 0 && e.button !== 1) return;
     press = { x: e.clientX, y: e.clientY, ox: win.x, oy: win.y, id: e.pointerId };
     moved = false;
   }
   function onPointerMove(e: PointerEvent) {
+    if (editMove(e)) return;
     if (!press || e.pointerId !== press.id) return;
     const dx = e.clientX - press.x, dy = e.clientY - press.y;
     if (!moved && Math.hypot(dx, dy) < 4) return;
@@ -203,6 +402,7 @@
     origin = clampOrigin({ x: press.ox - dx / s, y: press.oy - dy / s }, zoom);
   }
   function onPointerUp(e: PointerEvent) {
+    if (editUp()) return;
     if (press && e.pointerId === press.id) {
       press = null;
       dragging = false;
@@ -217,6 +417,14 @@
     }
   }
   function onKey(e: KeyboardEvent) {
+    if (editing && building && activeBlock !== null) {
+      const z = e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey);
+      if (z && e.shiftKey) { planEditor.redo(building.id, activeBlock); e.preventDefault(); return; }
+      if (z) { planEditor.undo(building.id, activeBlock); e.preventDefault(); return; }
+      if (e.key === 'Escape') { planEditor.selection = null; e.preventDefault(); return; }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && sel?.kind === 'furniture') { removeSel(); e.preventDefault(); return; }
+      if (e.key.toLowerCase() === 'r' && sel?.kind === 'furniture') { rotateSel(); e.preventDefault(); return; }
+    }
     const step = win.w * 0.12;
     if (e.key === '+' || e.key === '=') zoomAt(1.4);
     else if (e.key === '-') zoomAt(1 / 1.4);
@@ -303,6 +511,8 @@
           <span class="lg"><svg width="18" height="12" aria-hidden="true"><rect x="1" y="1" width="16" height="10" fill="#c0392b" fill-opacity="0.12" stroke="#c0392b" stroke-width="1.4" stroke-dasharray="4 2" /></svg>{t('not plannable')}</span>
         {/if}
       </span>
+      {#if anyEdited && !editing}<span class="edited-tag">{t('Edited')}</span>{/if}
+      {#if canEdit}<IconButton size="small" icon="pencil" label={t('Edit floor plan')} placement="bottom" selected={editing} onclick={() => (editing ? stopEditing() : startEditing())} />{/if}
       <IconButton size="small" icon="download" label={t('Export floor as SVG')} placement="bottom" onclick={exportSvg} />
       {#if !overview}<IconButton size="small" icon="cad" label={t('Export all floors as DXF (CAD)')} placement="bottom" onclick={exportDxf} />{/if}
       <IconButton size="small" icon="cube" label={t('Show 3D model')} placement="bottom" onclick={() => plan.setSheet(false)} />
@@ -311,6 +521,7 @@
     <div
       class="canvas"
       class:dragging
+      class:editing
       class:zoomed={zoom > 1}
       role="application"
       aria-label={t('Floor plan, zoom with the mouse wheel, drag to move')}
@@ -321,7 +532,8 @@
       onpointerup={onPointerUp}
       onpointercancel={onPointerUp}
       onclickcapture={swallowDragClick}
-      ondblclick={(e) => (zoom > 1 ? fit() : zoomAt(2.5, e.clientX, e.clientY))}
+      onclick={editClick}
+      ondblclick={(e) => !editing && (zoom > 1 ? fit() : zoomAt(2.5, e.clientX, e.clientY))}
       onkeydown={onKey}
     >
       <svg bind:this={svgEl} class:calculating viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={t('Floor plan')} font-family="DM Sans Variable, DM Sans, sans-serif">
@@ -405,7 +617,7 @@
         {/each}
         {#if detailed.length}
           <g class="detailed-wrap" class:interim={mode === 'interim'}>
-            <DetailedPlanLayer items={detailed} tf={rot} {fs} labels={plan.layers.labels} {order} selectedKey={plan.unitKey} onselect={(k) => (plan.unitKey = k)} />
+            <DetailedPlanLayer items={shown} tf={rot} {fs} labels={plan.layers.labels} {order} selectedKey={editing ? null : plan.unitKey} onselect={(k) => (plan.unitKey = k)} edits={editMap} {editing} selectedFp={editing ? (planEditor.selection?.id ?? null) : null} {flagged} />
           </g>
         {:else}
           {#each fp.galleries ?? [] as r, i (i)}
@@ -441,6 +653,36 @@
             <div class="calc-bar"><span style:width="{progress.jobsTotal ? Math.round((progress.jobsDone / progress.jobsTotal) * 100) : 0}%"></span></div>
           {/if}
           <p class="calc-hint">{mode === 'interim' ? t('Shown: the best variant so far. It can still change.') : t('The first variants appear here as soon as they are found.')}</p>
+        </div>
+      {/if}
+      {#if editing && building && activeBlock !== null}
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div class="edit-bar" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+          <IconButton size="small" icon="undo" label={t('Undo')} placement="bottom" disabled={!planEditor.canUndo(building.id, activeBlock)} onclick={() => planEditor.undo(building!.id, activeBlock!)} />
+          <IconButton size="small" icon="redo" label={t('Redo')} placement="bottom" disabled={!planEditor.canRedo(building.id, activeBlock)} onclick={() => planEditor.redo(building!.id, activeBlock!)} />
+          <span class="sep"></span>
+          {#if sel?.kind === 'furniture'}
+            <IconButton size="small" icon="rotate" label={t('Rotate 90°')} placement="bottom" onclick={rotateSel} />
+            <IconButton size="small" icon="trash" label={t('Remove furniture')} placement="bottom" onclick={removeSel} />
+          {:else if sel?.kind === 'door'}
+            <IconButton size="small" icon="swap" label={t('Flip hinge side')} placement="bottom" onclick={flipHinge} />
+            <IconButton size="small" icon="refresh" label={t('Flip swing side')} placement="bottom" onclick={flipSwing} />
+          {:else if sel?.kind === 'room'}
+            {#key sel.id}
+              <input class="room-name" type="text" maxlength="80" value={sel.room.label} aria-label={t('Room name')} onchange={(e) => renameRoom(e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+            {/key}
+            <select class="room-type" aria-label={t('Room type')} value={sel.room.type} onchange={(e) => retypeRoom(e.currentTarget.value)}>
+              {#if !ROOM_TYPES.some(([ty]) => ty === sel.room.type)}<option value={sel.room.type}>{sel.room.label}</option>{/if}
+              {#each ROOM_TYPES as [ty, key] (ty)}<option value={ty}>{t(key).replace(/^.*· /, '')}</option>{/each}
+            </select>
+          {:else}
+            <span class="hint">{t('Click furniture or a door to move it. Click a room to rename it.')}</span>
+          {/if}
+          <span class="grow"></span>
+          {#if issues.length}<span class="warn" title={issues.map((i) => t(ISSUE_TEXT[i.code] ?? i.message_de)).join(' · ')}>{t(ISSUE_TEXT[issues[0].code] ?? issues[0].message_de)}{issues.length > 1 ? ` (+${issues.length - 1})` : ''}</span>{/if}
+          <span class="state" class:err={activeEntry?.save === 'error'}>{activeEntry?.save === 'saving' || activeEntry?.save === 'dirty' ? t('Saving …') : activeEntry?.save === 'error' ? t('Not saved') : activeEntry?.save === 'saved' ? t('Saved') : ''}</span>
+          {#if activeEntry && (activeEntry.ops.length || activeEntry.revision > 0)}<IconButton size="small" icon="eraser" label={t('Reset edits')} placement="bottom" onclick={resetEdits} />{/if}
+          <button class="done" type="button" onclick={stopEditing}>{t('Done')}</button>
         </div>
       {/if}
       <div class="north" title={t('North')} aria-label={t('North')}>
@@ -765,5 +1007,81 @@
       opacity: 0;
       transform: translateY(6px);
     }
+  }
+  .edited-tag {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--ui-warn-soft);
+    color: var(--ui-warn);
+    white-space: nowrap;
+  }
+  .canvas.editing {
+    cursor: default;
+  }
+  .edit-bar {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    top: 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 4px 8px;
+    border-radius: var(--ui-r);
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-line);
+    box-shadow: var(--ui-float-shadow);
+    font-size: var(--ui-fs-1);
+    z-index: 3;
+    flex-wrap: wrap;
+  }
+  .edit-bar .sep {
+    width: 1px;
+    align-self: stretch;
+    background: var(--ui-line);
+    margin: 4px 2px;
+  }
+  .edit-bar .grow {
+    flex: 1 1 8px;
+  }
+  .edit-bar .hint,
+  .edit-bar .state {
+    color: var(--ui-text-2);
+  }
+  .edit-bar .state.err,
+  .edit-bar .warn {
+    color: var(--ui-warn);
+  }
+  .edit-bar .warn {
+    max-width: 320px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .edit-bar .room-name,
+  .edit-bar .room-type {
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-r-sm);
+    background: var(--ui-surface);
+    font: inherit;
+    color: inherit;
+    min-width: 0;
+  }
+  .edit-bar .room-name {
+    width: 150px;
+  }
+  .edit-bar .done {
+    height: 28px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--ui-r-sm);
+    background: var(--ui-accent);
+    color: #fff;
+    font: inherit;
+    cursor: pointer;
   }
 </style>

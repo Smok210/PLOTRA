@@ -7,13 +7,8 @@
 
 import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpRoom, type FpVariant, type PtM } from './floorPlanDto';
 
-/** eine Bearbeitungsoperation (Vertrag mit dem Server, apps/api: plan-edits) */
-export type PlanOp =
-  | { op: 'furniture.move'; id: string; t: number; offset: number; rotation: number; refWallId?: string | null }
-  | { op: 'furniture.remove'; id: string }
-  | { op: 'door.move'; id: string; t: number }
-  | { op: 'door.flip'; id: string; hinge?: 'a' | 'b'; swingInto?: string | null }
-  | { op: 'room.rename'; id: string; label?: string; type?: string };
+import type { PlanOp } from './planEditTypes';
+export type { PlanOp } from './planEditTypes';
 
 export interface PlanEditResult {
   /** Variante mit bearbeitetem Modell und umbenannten Räumen; `drawing` bleibt die der Ausgangsfassung */

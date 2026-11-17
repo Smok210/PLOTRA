@@ -8,7 +8,7 @@
   import { unitTypeColor } from '../lib/scene/SceneView';
   import { t } from '../lib/i18n/index.svelte';
   import { ZI_TO_UNIT, type FpDraw, type FpVariant, type PtM } from '../lib/workspace/floorPlanDto';
-  import { drawFromModel, type PmDoor, type PmSymbol } from '../lib/workspace/planModelDraw';
+  import { drawFromModel, type PlanModelEdit, type PmDoor, type PmSymbol } from '../lib/workspace/planModelDraw';
 
   interface Props {
     items: { blockIndex: number; variant: FpVariant }[];
@@ -21,8 +21,16 @@
     order: string[];
     selectedKey: string | null;
     onselect: (key: string | null) => void;
+    /** Bearbeitungen je Abschnitt (Dok. 52): Ausgangsfassung und bearbeitetes Modell; `variant` des Abschnitts ist dann die bearbeitete */
+    edits?: Record<number, { base: FpVariant; edit: PlanModelEdit } | undefined>;
+    /** Bearbeitungsmodus: Möbel und Türen sind greifbar (Trefferflächen), Wohnungen nicht wählbar */
+    editing?: boolean;
+    /** im Bearbeitungsmodus gewähltes Bauteil (Kennung des Modells) */
+    selectedFp?: string | null;
+    /** Bauteile mit Hinweis aus der schnellen Prüfung */
+    flagged?: ReadonlySet<string>;
   }
-  let { items, tf, fs, labels, furniture = true, order, selectedKey, onselect }: Props = $props();
+  let { items, tf, fs, labels, furniture = true, order, selectedKey, onselect, edits, editing = false, selectedFp = null, flagged }: Props = $props();
 
   const P = (p: PtM) => tf(p.x, p.y);
   const d = (ring: PtM[]) => ring.map((p, i) => { const [X, Y] = P(p); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ') + 'Z';
@@ -75,7 +83,13 @@
   });
 
   // Zeichnen aus dem Bauteilmodell (Dok. 53 E4); null = ohne Modell bzw. Modell im rechtwinkligen Rahmen einer schiefen Ecke
-  const models = $derived(items.map(({ variant }) => drawFromModel(variant)));
+  const models = $derived(items.map(({ blockIndex, variant }) => { const e = edits?.[blockIndex]; return e ? drawFromModel(e.base, e.edit) : drawFromModel(variant); }));
+  const SEL = 'var(--ui-select)';
+  const WARN = 'var(--ui-warn)';
+  /** Strichfarbe eines Bauteils: gewählt vor Hinweis vor Standard */
+  const tone = (id: string, normal: string) => (selectedFp === id ? SEL : flagged?.has(id) ? WARN : normal);
+  /** Trefferfläche eines Möbels: sein Umriss (erste geschlossene Form), sonst alle Punkte als Hülle */
+  const symbolHit = (sy: PmSymbol) => { const sh = sy.shapes.find((x) => x.closed) ?? sy.shapes[0]; return sh ? symbolPath(sy, sh.p, true) : ''; };
   const seg = (a: PtM, b: PtM) => { const [x1, y1] = P(a), [x2, y2] = P(b); return `M${x1.toFixed(3)} ${y1.toFixed(3)}L${x2.toFixed(3)} ${y2.toFixed(3)}`; };
   /** Türbogen als echter Kreisbogen um die Angel: vom Blattende zur geschlossenen Lage */
   const doorArc = (dr: PmDoor) => {
@@ -101,8 +115,8 @@
     <!-- Wohnungen (Fläche, Klick zur Auswahl) -->
     {#each v.units as u (u.index)}
       {@const key = unitKey(blockIndex, u.index)}
-      <g class="unit" class:sel={selectedKey === key} role="button" tabindex="0" aria-label={`${t(ZI_TO_UNIT[u.unitType])} ${formatNumber(u.woflvM2, 1)} m²`}
-        onclick={() => onselect(selectedKey === key ? null : key)} onkeydown={(e) => e.key === 'Enter' && onselect(key)}>
+      <g class="unit" class:sel={selectedKey === key} class:still={editing} role="button" tabindex={editing ? -1 : 0} aria-label={`${t(ZI_TO_UNIT[u.unitType])} ${formatNumber(u.woflvM2, 1)} m²`}
+        onclick={() => !editing && onselect(selectedKey === key ? null : key)} onkeydown={(e) => !editing && e.key === 'Enter' && onselect(key)}>
         {#if !v.drawing?.length}<path d={d(u.polygon)} fill={unitTypeColor(ZI_TO_UNIT[u.unitType], order)} fill-opacity="0.22" stroke="none" />{/if}
         {#each u.rooms as r, k (k)}
           <path d={d(r.polygon)} fill={roomFill(r.type)} fill-opacity={r.type === 'FREISITZ' ? 0 : 0.92} stroke="#8a9a96" stroke-width="0.5" vector-effect="non-scaling-stroke" />
@@ -130,9 +144,10 @@
       {/each}
       {#if furniture}
         {#each M.symbols as sy (sy.id)}
-          <g class="fp-symbol" data-fp={sy.id} data-type={sy.type}>
+          <g class="fp-symbol" class:pick={editing} data-fp={sy.id} data-fp-kind="furniture" data-block={blockIndex} data-type={sy.type}>
+            {#if editing}<path d={symbolHit(sy)} fill={selectedFp === sy.id ? 'var(--ui-select)' : 'transparent'} fill-opacity={selectedFp === sy.id ? 0.1 : 0} stroke="none" pointer-events="all" />{/if}
             {#each sy.shapes as sh, i (i)}
-              <path d={symbolPath(sy, sh.p, sh.closed)} fill="none" stroke="#9aa8a4" stroke-width="0.4" vector-effect="non-scaling-stroke" />
+              <path d={symbolPath(sy, sh.p, sh.closed)} fill="none" stroke={tone(sy.id, '#9aa8a4')} stroke-width={selectedFp === sy.id || flagged?.has(sy.id) ? 1.2 : 0.4} vector-effect="non-scaling-stroke" />
             {/each}
           </g>
         {/each}
@@ -158,13 +173,14 @@
         </g>
       {/each}
       {#each M.doors as dr (dr.id)}
-        <g class="fp-door" data-fp={dr.id}>
+        <g class="fp-door" class:pick={editing && dr.kind !== 'freisitz'} data-fp={dr.id} data-fp-kind="door" data-block={blockIndex}>
+          {#if editing}<path d={dr.sliding ? seg(dr.sliding[0][0], dr.sliding[0][1]) : `${seg(dr.hinge, dr.leafEnd)} ${doorArc(dr)} ${seg(dr.closedEnd, dr.hinge)}`} fill={selectedFp === dr.id ? 'var(--ui-select)' : 'transparent'} fill-opacity={selectedFp === dr.id ? 0.1 : 0} stroke="transparent" stroke-width="10" vector-effect="non-scaling-stroke" pointer-events="all" />{/if}
           {#if dr.sliding}
             <path d={seg(dr.sliding[0][0], dr.sliding[0][1])} fill="none" stroke="#16332f" stroke-width="0.8" vector-effect="non-scaling-stroke" />
             <path d={seg(dr.sliding[1][0], dr.sliding[1][1])} fill="none" stroke="#5c706c" stroke-width="0.5" vector-effect="non-scaling-stroke" />
           {:else}
-            <path d={seg(dr.hinge, dr.leafEnd)} fill="none" stroke="#16332f" stroke-width="0.8" vector-effect="non-scaling-stroke" />
-            <path class="fp-door-arc" d={doorArc(dr)} fill="none" stroke="#5c706c" stroke-width="0.5" vector-effect="non-scaling-stroke" />
+            <path d={seg(dr.hinge, dr.leafEnd)} fill="none" stroke={tone(dr.id, '#16332f')} stroke-width={selectedFp === dr.id ? 1.4 : 0.8} vector-effect="non-scaling-stroke" />
+            <path class="fp-door-arc" d={doorArc(dr)} fill="none" stroke={tone(dr.id, '#5c706c')} stroke-width={selectedFp === dr.id ? 1 : 0.5} vector-effect="non-scaling-stroke" />
           {/if}
         </g>
       {/each}
@@ -250,8 +266,14 @@
     cursor: pointer;
     outline: none;
   }
-  .unit:hover .unit-outline,
-  .unit:focus-visible .unit-outline {
+  .unit.still {
+    cursor: inherit;
+  }
+  .pick {
+    cursor: grab;
+  }
+  .unit:not(.still):hover .unit-outline,
+  .unit:not(.still):focus-visible .unit-outline {
     stroke: var(--ui-select);
     stroke-width: 2;
   }
