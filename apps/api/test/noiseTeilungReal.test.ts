@@ -35,7 +35,7 @@ afterAll(() => {
 type Rec = Record<string, unknown>;
 
 describe.skipIf(!process.env.REAL_FLOORPLAN)('Leipziger 1 mit Lärmkarte: Teilung nach Lärm und Grundrisse', () => {
-  it('alle 8 Blöcke mit Grundriss; 5 Wohnungen je Geschoss mit Schlafraum nur an der Straße, im Regelbericht unter UMW-L12', async () => {
+  it('alle 8 Blöcke mit Grundriss; Teilung 5, nach Übernahme der Ersatzteilung 6 Wohnungen je Geschoss mit Schlafraum nur an der Straße, im Regelbericht unter UMW-L12', async () => {
     const fx = JSON.parse(fs.readFileSync(new URL('../../../packages/engine/test/fixtures/leipziger1-laerm.json', import.meta.url), 'utf8')) as { env: Rec };
     const userId = (ctx.db.prepare('SELECT id FROM users WHERE email = ?').get(DEMO_EMAIL) as { id: string }).id;
     ctx.db.prepare("UPDATE users SET plan_type = 'PRO', credits_license = 50 WHERE id = ?").run(userId);
