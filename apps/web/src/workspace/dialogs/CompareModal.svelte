@@ -261,7 +261,7 @@
   .badge {
     font-size: var(--ui-fs-1);
     padding: 2px 7px;
-    border-radius: 999px;
+    border-radius: var(--ui-r-sm);
     background: var(--ui-sunken);
     color: var(--ui-text-2);
   }

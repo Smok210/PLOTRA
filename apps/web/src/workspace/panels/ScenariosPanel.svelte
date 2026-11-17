@@ -341,7 +341,7 @@
     display: flex;
   }
   .favourite-chip.on {
-    fill: var(--pink-400);
-    stroke: var(--pink-400);
+    fill: var(--blue-400);
+    stroke: var(--blue-400);
   }
 </style>

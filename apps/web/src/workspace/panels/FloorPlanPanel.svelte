@@ -333,7 +333,7 @@
   .chips button {
     font-size: var(--ui-fs-1);
     padding: 4px 9px;
-    border-radius: 999px;
+    border-radius: var(--ui-r-sm);
     border: 1px solid var(--ui-line);
     color: var(--ui-text-2);
   }
@@ -494,7 +494,7 @@
     font-weight: 600;
     letter-spacing: 0.02em;
     padding: 1px 6px;
-    border-radius: 999px;
+    border-radius: var(--ui-r-sm);
     border: 1px dashed var(--ui-line-strong);
     color: var(--ui-text-2);
   }

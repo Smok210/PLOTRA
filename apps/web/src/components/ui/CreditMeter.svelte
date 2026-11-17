@@ -72,20 +72,20 @@
     display: block;
     height: 6px;
     background: var(--grey-200);
-    border-radius: 999px;
+    border-radius: var(--ui-r-sm);
     overflow: hidden;
   }
   .fill {
     display: block;
     height: 100%;
-    border-radius: 999px;
+    border-radius: var(--ui-r-sm);
     transition: width 0.3s;
   }
   .high .fill {
     background: var(--green-300);
   }
   .medium .fill {
-    background: var(--yellow-300);
+    background: var(--blue-300);
   }
   .low .fill {
     background: var(--pink-500);
@@ -94,7 +94,7 @@
     color: var(--green-500);
   }
   .medium :global(svg) {
-    color: var(--yellow-500);
+    color: var(--blue-400);
   }
   .low :global(svg) {
     color: var(--pink-500);

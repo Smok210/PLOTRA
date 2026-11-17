@@ -297,7 +297,7 @@
     bottom: 0.5rem;
     padding: 0.25rem 0.6rem;
     border: none;
-    border-radius: var(--radius-pill);
+    border-radius: var(--ui-r-sm);
     background-color: #0009;
     color: var(--white);
     font-size: var(--fs-xs);

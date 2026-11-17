@@ -153,7 +153,7 @@
     font-weight: 600;
     letter-spacing: 0.08em;
     padding: 3px 10px;
-    border-radius: 999px;
+    border-radius: var(--ui-r-sm);
   }
   h3 {
     font-size: var(--fs-lg);

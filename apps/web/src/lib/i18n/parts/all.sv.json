@@ -1398,5 +1398,6 @@
   "Street noise comes from the noise map. Single facades can be corrected in the card “Environment”.": "Gatubullret kommer från bullerkartan. Enskilda fasader kan korrigeras i kortet ”Miljö”.",
   "Street noise without noise data (fallback)": "Gatubuller utan bullerdata (reserv)",
   "Only used when the noise map has no values for this building; with values the noise map applies.": "Används bara när bullerkartan saknar värden för byggnaden; med värden gäller bullerkartan.",
-  "from the west-south-west": "från västsydväst"
+  "from the west-south-west": "från västsydväst",
+  "See what a plot can do.": "Se vad en tomt kan bli."
 }

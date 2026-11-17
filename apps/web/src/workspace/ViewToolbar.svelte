@@ -414,7 +414,7 @@
     transform: translateX(-50%);
     border-left: 4px solid transparent;
     border-right: 4px solid transparent;
-    border-bottom: 7px solid var(--pink-400);
+    border-bottom: 7px solid var(--blue-400);
   }
   .map-popover {
     position: absolute;

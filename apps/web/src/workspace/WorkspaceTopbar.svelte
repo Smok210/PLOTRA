@@ -180,7 +180,7 @@
     transition: background var(--ui-fast);
   }
   .sync.busy .dot {
-    background: var(--yellow-300);
+    background: var(--blue-400);
   }
   .sync.bad .dot {
     background: var(--ui-danger);

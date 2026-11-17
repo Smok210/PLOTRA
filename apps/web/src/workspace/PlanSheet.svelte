@@ -726,7 +726,7 @@
     align-items: center;
     gap: 6px;
     padding: 2px 10px;
-    border-radius: 999px;
+    border-radius: var(--ui-r-sm);
     font-size: var(--ui-fs-1);
     font-weight: 600;
     white-space: nowrap;
@@ -736,7 +736,7 @@
     align-items: center;
     gap: 2px;
     padding: 2px 8px 2px 4px;
-    border-radius: 999px;
+    border-radius: var(--ui-r-sm);
     border: 1px solid var(--ui-line);
     color: var(--ui-text-2);
     font-size: var(--ui-fs-1);
@@ -839,7 +839,7 @@
   .calc-bar {
     height: 4px;
     margin-top: 8px;
-    border-radius: 999px;
+    border-radius: var(--ui-r-sm);
     background: var(--ui-sunken);
     overflow: hidden;
   }
@@ -894,7 +894,7 @@
     color: var(--ui-accent-ink);
     background: var(--ui-accent-soft);
     padding: 1px 8px;
-    border-radius: 999px;
+    border-radius: var(--ui-r-sm);
     font-weight: 600;
   }
   .spacer {
@@ -1014,7 +1014,7 @@
   .edited-tag {
     font-size: 11px;
     padding: 2px 8px;
-    border-radius: 999px;
+    border-radius: var(--ui-r-sm);
     background: var(--ui-warn-soft);
     color: var(--ui-warn);
     white-space: nowrap;

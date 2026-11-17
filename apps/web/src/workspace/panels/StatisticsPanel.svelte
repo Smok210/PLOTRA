@@ -393,7 +393,7 @@
   .tab {
     padding: 4px 10px;
     border: 1px solid var(--ui-line);
-    border-radius: 999px;
+    border-radius: var(--ui-r-sm);
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
     background: var(--ui-surface);

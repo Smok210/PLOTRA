@@ -211,7 +211,7 @@
   .chips button {
     padding: 3px 9px;
     border: 1px solid var(--ui-line);
-    border-radius: 999px;
+    border-radius: var(--ui-r-sm);
     background: var(--ui-surface);
     font: inherit;
     font-size: var(--ui-fs-1);
@@ -327,7 +327,7 @@
   }
   .tag {
     padding: 0 6px;
-    border-radius: 999px;
+    border-radius: var(--ui-r-sm);
     background: var(--ui-accent-soft);
     color: var(--ui-accent-ink, var(--ui-text));
     font-size: var(--ui-fs-1);

@@ -94,7 +94,7 @@
     color: var(--ui-accent-ink);
     text-decoration: none;
     padding: 3px 8px;
-    border-radius: 999px;
+    border-radius: var(--ui-r-sm);
     border: 1px solid var(--ui-accent-line);
   }
   .pro-link:hover {

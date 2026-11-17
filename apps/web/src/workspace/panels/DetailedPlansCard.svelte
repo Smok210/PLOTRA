@@ -536,7 +536,7 @@
     font-size: var(--ui-fs-1);
     font-weight: 600;
     padding: 1px 8px;
-    border-radius: 999px;
+    border-radius: var(--ui-r-sm);
     color: var(--ui-accent-ink);
     background: var(--ui-accent-soft);
   }
@@ -601,7 +601,7 @@
   }
   .progress .bar {
     height: 6px;
-    border-radius: 999px;
+    border-radius: var(--ui-r-sm);
     background: var(--ui-sunken);
     overflow: hidden;
   }

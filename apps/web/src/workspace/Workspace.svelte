@@ -428,7 +428,7 @@
     z-index: 30;
     background: var(--white);
     padding: 0.5rem 1rem;
-    border-radius: 999px;
+    border-radius: var(--ui-r-sm);
     box-shadow: var(--shadow-md);
     display: flex;
     gap: 0.5rem;

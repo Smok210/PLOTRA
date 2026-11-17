@@ -1398,5 +1398,6 @@
   "Street noise comes from the noise map. Single facades can be corrected in the card “Environment”.": "Il rumore stradale proviene dalla mappa acustica. Le singole facciate si possono correggere nella scheda «Ambiente».",
   "Street noise without noise data (fallback)": "Rumore stradale senza dati acustici (ripiego)",
   "Only used when the noise map has no values for this building; with values the noise map applies.": "Usato solo se la mappa acustica non ha valori per questo edificio; con valori vale la mappa acustica.",
-  "from the west-south-west": "da ovest-sud-ovest"
+  "from the west-south-west": "da ovest-sud-ovest",
+  "See what a plot can do.": "Vedere cosa può offrire un terreno."
 }

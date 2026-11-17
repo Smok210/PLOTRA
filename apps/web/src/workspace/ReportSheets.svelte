@@ -608,7 +608,7 @@
     gap: 6px;
     height: 32px;
     padding: 0 10px;
-    border-radius: 999px;
+    border-radius: var(--ui-r-sm);
     border: 1px solid var(--ui-line);
     background: var(--ui-surface);
     color: var(--ui-text-2);

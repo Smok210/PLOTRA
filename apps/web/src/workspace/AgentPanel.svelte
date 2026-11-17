@@ -554,7 +554,7 @@
     transform: translateX(-50%);
     background: var(--white);
     border: 1px solid var(--grey-200);
-    border-radius: 999px;
+    border-radius: var(--ui-r-sm);
     font-size: var(--fs-2xs);
     padding: 4px 10px;
     box-shadow: var(--shadow-sm);
@@ -613,7 +613,7 @@
     color: var(--green-600);
     background: var(--green-50);
     border: 1px solid var(--green-200);
-    border-radius: 999px;
+    border-radius: var(--ui-r-sm);
     padding: 3px 8px;
   }
   .dot {
@@ -627,7 +627,7 @@
     background: var(--grey-400);
   }
   .dot.accept-edits {
-    background: var(--yellow-400);
+    background: var(--blue-400);
   }
   .mode-menu {
     position: absolute;

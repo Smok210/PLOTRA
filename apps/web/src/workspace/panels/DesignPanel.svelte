@@ -69,7 +69,7 @@
   .zones button {
     font-size: var(--ui-fs-1);
     padding: 4px 9px;
-    border-radius: 999px;
+    border-radius: var(--ui-r-sm);
     border: 1px solid var(--ui-line);
     color: var(--ui-text-2);
   }

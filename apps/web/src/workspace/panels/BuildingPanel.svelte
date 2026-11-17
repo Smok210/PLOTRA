@@ -651,7 +651,7 @@
     align-items: center;
     gap: 2px;
     padding: 1px 5px 1px 3px;
-    border-radius: 999px;
+    border-radius: var(--ui-r-sm);
     background: var(--ui-accent-strong, var(--green-600));
     color: #fff;
     font-size: 10px;

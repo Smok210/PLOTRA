@@ -106,7 +106,7 @@
     font-size: var(--fs-xs);
     background-color: var(--grey-100);
     border-color: transparent;
-    border-radius: var(--radius-pill);
+    border-radius: var(--ui-r-sm);
     padding: 4px 28px 4px 12px;
   }
   .pill:hover {

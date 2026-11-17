@@ -1,6 +1,6 @@
 /* Semantische UI-Ebene über den Primär-Tokens (tokens.css). Regeln: ../../DESIGN.md
-   Grün = Primäraktion, aktiver Zustand, Marke. Blau = Auswahl in der Szene. Bernstein/Rot = Verstoß/Fehler.
-   Alles andere: warmes Grau. */
+   Grün = Primäraktion, aktiver Zustand, Marke. Blau = Auswahl in der Szene. Gelborange = Verstoß, Rot = Fehler.
+   Alles andere: kühles Grau aus Dunkelgrün. Rollen und Formen von Designsystem D: plotra.css. */
 :root {
   /* Flächen */
   --ui-app: var(--grey-50);
@@ -33,9 +33,9 @@
   --ui-ok: var(--green-400);
 
   /* Form */
-  --ui-r-sm: 6px;
-  --ui-r: 10px;
-  --ui-r-lg: 14px;
+  --ui-r-sm: 3px;
+  --ui-r: 4px;
+  --ui-r-lg: 4px;
   --ui-float-shadow: 0 1px 2px rgba(27, 24, 24, 0.06), 0 6px 20px rgba(27, 24, 24, 0.08);
   --ui-ease: cubic-bezier(0.2, 0, 0, 1);
   --ui-fast: 140ms;

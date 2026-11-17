@@ -1398,5 +1398,6 @@
   "Street noise comes from the noise map. Single facades can be corrected in the card “Environment”.": "Het straatgeluid komt uit de geluidskaart. Afzonderlijke gevels kunnen in de kaart ‘Omgeving’ worden gecorrigeerd.",
   "Street noise without noise data (fallback)": "Straatgeluid zonder geluidsgegevens (terugval)",
   "Only used when the noise map has no values for this building; with values the noise map applies.": "Geldt alleen als de geluidskaart voor dit gebouw geen waarden heeft; met waarden geldt de geluidskaart.",
-  "from the west-south-west": "uit het westzuidwesten"
+  "from the west-south-west": "uit het westzuidwesten",
+  "See what a plot can do.": "Zien wat een perceel kan."
 }

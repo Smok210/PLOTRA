@@ -1367,6 +1367,7 @@ const dict: Record<string, string> = {
   "Sections": "Bereiche",
   "Security": "Sicherheit",
   "See plans": "Tarife ansehen",
+  "See what a plot can do.": "Sehen, was ein Grundstück kann.",
   "See what fits on the site": "Prüfen, was auf das Grundstück passt",
   "Select": "Auswählen",
   "Select {name}": "{name} auswählen",
