@@ -13,10 +13,10 @@ describe('Abstandsflächen, Spielplatz und Fahrgasse je Profil', () => {
     expect(setbackRuleFor('BY')).toEqual({ factor: 0.4, minM: 3, ref: 'Art. 6 Abs. 5 S. 1 BayBO' });
     const sn = lawDefaults(blankSite('SN', 13.7, 51.05), null);
     expect(sn.playground).toEqual({ value: true, source: { origin: 'daten', label_de: '§ 8 Abs. 2 SächsBO (> 3 WE)' } });
-    expect(sn.setbackDeviationM.source.label_de).toBe('ANNAHME: keine Abweichung – Abstandsflächen bis zur Straßenmitte (§ 6 Abs. 2 SächsBO); darüber nur mit Abweichung (§ 67 SächsBO)');
+    expect(sn.setbackDeviationM?.source.label_de).toBe('ANNAHME: keine Abweichung – Abstandsflächen bis zur Straßenmitte (§ 6 Abs. 2 SächsBO); darüber nur mit Abweichung (§ 67 SächsBO)');
     const by = lawDefaults(blankSite('BY', 11.57, 48.14), null);
     expect(by.playground).toEqual({ value: false, source: { origin: 'daten', label_de: 'BayBO: nur mit Gemeindesatzung (> 5 WE)' } });
-    expect(by.setbackDeviationM.source.label_de).toBe('ANNAHME: keine Abweichung – Abstandsflächen bis zur Straßenmitte (Art. 6 Abs. 2 BayBO); darüber nur mit Abweichung (Art. 63 BayBO)');
+    expect(by.setbackDeviationM?.source.label_de).toBe('ANNAHME: keine Abweichung – Abstandsflächen bis zur Straßenmitte (Art. 6 Abs. 2 BayBO); darüber nur mit Abweichung (Art. 63 BayBO)');
     // Fahrgasse: Profilwert = erzeugte Stellplatzgeometrie (bisherige Quelle der Weiche)
     expect(aisleFor('SN')).toBe(PARKING_GEOMETRY.SN.aisle90['w2.50']);
     expect(aisleFor('BY')).toBe(PARKING_GEOMETRY.BY.aisle90['w2.50']);
@@ -28,7 +28,7 @@ describe('Abstandsflächen, Spielplatz und Fahrgasse je Profil', () => {
     expect(l.setbackFactor).toEqual({ value: 0.4, source: { origin: 'daten', label_de: '§ 6 Abs. 5 S. 1 MBO' } });
     expect(l.setbackMinM.value).toBe(3);
     expect(l.playground).toEqual({ value: true, source: { origin: 'daten', label_de: '§ 8 Abs. 2 MBO (> 3 WE)' } });
-    expect(l.setbackDeviationM.source.label_de).toContain('(§ 6 Abs. 2 MBO); darüber nur mit Abweichung (§ 67 MBO)');
+    expect(l.setbackDeviationM?.source.label_de).toContain('(§ 6 Abs. 2 MBO); darüber nur mit Abweichung (§ 67 MBO)');
     expect(aisleFor('MBO')).toBe(5.5);
   });
 
@@ -49,7 +49,7 @@ describe('Stellplätze nach MBO: keine Zahl im Musterrecht, Planungswert als ANN
     expect(l.parkingPerUnit.source.origin).toBe('annahme');
     expect(l.parkingPerUnit.source.label_de).toMatch(/^ANNAHME: 1 Stellplatz je Wohnung als Planungswert – die MBO nennt keine Zahl/);
     expect(l.parkingPerUnit.source.label_de).toContain('§ 49 Abs. 1, § 86 Abs. 1 Nr. 4 MBO');
-    expect(l.parkingStatute.value).toBeNull();
+    expect(l.parkingStatute?.value).toBeNull();
   });
 
   it('der Bedarf nennt die Annahme in den Rechenschritten', () => {

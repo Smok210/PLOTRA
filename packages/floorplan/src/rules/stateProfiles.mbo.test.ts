@@ -99,10 +99,10 @@ describe('Profilauflösung nach MBO', () => {
     const law = PARAM_KEYS.filter((k) => PARAM_MAP[k].category === 'law');
     const foreign = law.filter((k) => /SächsBO|BayBO/.test((p.params as Record<ParamKey, { ref: string } | undefined>)[k]?.ref ?? ''));
     expect(foreign).toEqual([]);
-    expect(p.params['law.deviationProcedure'].ref).toBe('§ 67 MBO');
-    expect(p.params['law.escape.maxDistance'].ref).toBe('§ 35 Abs. 2 MBO');
-    expect(p.params['law.escape.maxDistance'].value).toBe(35);
-    expect(p.params['funding.caps'].value).toBeNull();
+    expect(p.params['law.deviationProcedure']?.ref).toBe('§ 67 MBO');
+    expect(p.params['law.escape.maxDistance']?.ref).toBe('§ 35 Abs. 2 MBO');
+    expect(p.params['law.escape.maxDistance']?.value).toBe(35);
+    expect(p.params['funding.caps']?.value).toBeNull();
   });
 
   it('ein Land ohne eigenes Profil rechnet nach der MBO und sagt es', () => {
