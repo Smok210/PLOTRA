@@ -5,6 +5,7 @@ import { Kopf } from '@/komponenten/Kopf';
 import { schriftKlassen } from '@/komponenten/schriften';
 import { SUCHMASCHINEN_FREIGEGEBEN, WEBSITE_URL } from '@/inhalt/seiten';
 import '../globals.css';
+import '../stil/hulle.css';
 
 /* Wurzel-Layout der deutschen Seiten (alle bisherigen Seiten sowie /de/blog und /de/glossar). */
 export const metadata: Metadata = {

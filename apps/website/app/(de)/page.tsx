@@ -2,7 +2,7 @@ import { Boegen, Vergleichsstreifen } from '@/komponenten/Boegen';
 import { Assistentchat } from '@/komponenten/Assistentchat';
 import { Einladung } from '@/komponenten/Einladung';
 import { Ic } from '@/komponenten/Ic';
-import { Szene } from '@/komponenten/Szene';
+import { Einstieg } from '@/komponenten/Einstieg';
 
 /* Startseite nach Entwurf H „Szene in vier Schritten“ (17.11.2026): eine ruhige Szene aus der App im Einstieg, die vier Schritte schalten ihre Zustände. */
 
@@ -10,7 +10,7 @@ export default function Startseite() {
   return (
     <div className="start">
 
-      <Szene />
+      <Einstieg />
 
       <section className="start-abschnitt">
         <div className="rahmen start-geteilt start-geteilt--bild">
