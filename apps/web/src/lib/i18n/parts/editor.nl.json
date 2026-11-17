@@ -10,7 +10,6 @@
   "Reset edits": "Bewerkingen verwerpen",
   "Saving …": "Opslaan …",
   "Not saved": "Niet opgeslagen",
-  "Click furniture or a door to move it. Click a room to rename it.": "Klik op een meubel of deur om te verplaatsen. Klik op een ruimte om de naam te wijzigen.",
   "Discard all edits of this section and return to the calculated plan?": "Alle bewerkingen van dit deel verwerpen en terugkeren naar de berekende plattegrond?",
   "The furniture extends beyond its room.": "Het meubel steekt buiten de ruimte.",
   "The furniture stands on other furniture.": "Het meubel overlapt een ander meubel.",
@@ -27,5 +26,8 @@
   "Room type · hall": "Type · Hal",
   "Room type · corridor": "Type · Gang",
   "Room type · storage": "Type · Berging",
-  "Room type · utility room": "Type · Bijkeuken"
+  "Room type · utility room": "Type · Bijkeuken",
+  "Click furniture, a door or an interior wall to move it. Click a room to rename it.": "Klik op een meubel, deur of binnenwand om die te verplaatsen. Klik op een ruimte om die te hernoemen.",
+  "Interior wall": "Binnenwand",
+  "Clear depth of {room} in m": "Vrije diepte van {room} in m"
 }

@@ -10,7 +10,6 @@
   "Reset edits": "Bearbeitung verwerfen",
   "Saving …": "Speichert …",
   "Not saved": "Nicht gespeichert",
-  "Click furniture or a door to move it. Click a room to rename it.": "Möbel oder Tür anklicken und ziehen. Raum anklicken, um ihn umzubenennen.",
   "Discard all edits of this section and return to the calculated plan?": "Alle Bearbeitungen dieses Abschnitts verwerfen und zum berechneten Grundriss zurückkehren?",
   "The furniture extends beyond its room.": "Das Möbel ragt aus seinem Raum.",
   "The furniture stands on other furniture.": "Das Möbel steht auf einem anderen Möbel.",
@@ -27,5 +26,8 @@
   "Room type · hall": "Raumart · Diele",
   "Room type · corridor": "Raumart · Flur",
   "Room type · storage": "Raumart · Abstellraum",
-  "Room type · utility room": "Raumart · Hauswirtschaftsraum"
+  "Room type · utility room": "Raumart · Hauswirtschaftsraum",
+  "Click furniture, a door or an interior wall to move it. Click a room to rename it.": "Möbel, Tür oder Innenwand anklicken und ziehen. Raum anklicken, um ihn umzubenennen.",
+  "Interior wall": "Innenwand",
+  "Clear depth of {room} in m": "Lichte Tiefe {room} in m"
 }

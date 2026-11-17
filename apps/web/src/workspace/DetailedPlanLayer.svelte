@@ -7,8 +7,9 @@
   import { formatNumber } from '../lib/util/math';
   import { unitTypeColor } from '../lib/scene/SceneView';
   import { t } from '../lib/i18n/index.svelte';
-  import { ZI_TO_UNIT, type FpDraw, type FpVariant, type PtM } from '../lib/workspace/floorPlanDto';
+  import { ZI_TO_UNIT, fpModelToBuilding, fpWallPoint, parseFpModel, type FpDraw, type FpVariant, type PtM } from '../lib/workspace/floorPlanDto';
   import { drawFromModel, type PlanModelEdit, type PmDoor, type PmSymbol } from '../lib/workspace/planModelDraw';
+  import { isMovableWall } from '../lib/workspace/planWall';
 
   interface Props {
     items: { blockIndex: number; variant: FpVariant }[];
@@ -84,11 +85,24 @@
 
   // Zeichnen aus dem Bauteilmodell (Dok. 53 E4); null = ohne Modell bzw. Modell im rechtwinkligen Rahmen einer schiefen Ecke
   const models = $derived(items.map(({ blockIndex, variant }) => { const e = edits?.[blockIndex]; return e ? drawFromModel(e.base, e.edit) : drawFromModel(variant); }));
+  /** Greifflächen der verschiebbaren Innenwände (Bearbeitungsmodus): das Wandband aus dem (bearbeiteten) Modell */
+  const wallHits = $derived(
+    !editing
+      ? items.map(() => [])
+      : items.map(({ variant }) =>
+          (parseFpModel(variant) ?? [])
+            .filter((p) => !p.skew?.rectified)
+            .flatMap((p) => p.walls.filter(isMovableWall).map((w) => {
+              const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+              const h = w.thickness / 2;
+              return { id: w.id, ring: [fpWallPoint(w, 0, -h), fpWallPoint(w, len, -h), fpWallPoint(w, len, h), fpWallPoint(w, 0, h)].map((q) => fpModelToBuilding(p.frame, q)) };
+            }))
+        )
+  );
   const SEL = 'var(--ui-select)';
   const WARN = 'var(--ui-warn)';
   /** Strichfarbe eines Bauteils: gewählt vor Hinweis vor Standard */
   const tone = (id: string, normal: string) => (selectedFp === id ? SEL : flagged?.has(id) ? WARN : normal);
-  /** Trefferfläche eines Möbels: sein Umriss (erste geschlossene Form), sonst alle Punkte als Hülle */
   /** Greiffläche: Rechteck um alle Formen des Symbols (Esstisch = Tisch + Stühle, nicht nur die erste geschlossene Form) */
   const symbolHit = (sy: PmSymbol) => {
     const pts = sy.shapes.flatMap((x) => x.p);
@@ -171,6 +185,12 @@
           {#if DARK.has(x.s) === dark}<path data-fp={x.e} d={d(x.p)} fill={wallColor(dark)} stroke={wallColor(dark)} stroke-width="0.3" vector-effect="non-scaling-stroke" />{/if}
         {/each}
       {/each}
+      {#if editing}
+        <!-- Innenwände greifbar (Dok. 52 E2a); Türen und Fenster liegen darüber und bleiben greifbar -->
+        {#each wallHits[itemIndex] ?? [] as w (w.id)}
+          <path class="wall-hit" class:pick={editing} data-fp={w.id} data-fp-kind="wall" data-block={blockIndex} d={d(w.ring)} fill={selectedFp === w.id ? SEL : 'transparent'} fill-opacity={selectedFp === w.id ? 0.55 : 0} stroke="transparent" stroke-width="6" vector-effect="non-scaling-stroke" pointer-events="all" />
+        {/each}
+      {/if}
       {#each M.windows as w (w.id)}
         <g data-fp={w.id}>
           {#if w.frame}<path d={d(w.frame)} fill="#ffffff" stroke="none" />{/if}
@@ -281,6 +301,9 @@
   }
   .pick {
     cursor: grab;
+  }
+  .wall-hit.pick {
+    cursor: move;
   }
   .unit:not(.still):hover .unit-outline,
   .unit:not(.still):focus-visible .unit-outline {

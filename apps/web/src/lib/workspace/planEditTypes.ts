@@ -7,7 +7,9 @@ export type PlanOp =
   | { op: 'furniture.remove'; id: string }
   | { op: 'door.move'; id: string; t: number }
   | { op: 'door.flip'; id: string; hinge?: 'a' | 'b'; swingInto?: string | null }
-  | { op: 'room.rename'; id: string; label?: string; type?: string };
+  | { op: 'room.rename'; id: string; label?: string; type?: string }
+  /** Innenwand (mit ihrer Kette) senkrecht verschieben: Versatz in m längs der linken Normalen a→b (Dok. 52 E2a) */
+  | { op: 'wall.move'; id: string; delta: number };
 
 export interface PlanEdit {
   schema: 'plotra-plan-edit/1';

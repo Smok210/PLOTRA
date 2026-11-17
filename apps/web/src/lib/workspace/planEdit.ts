@@ -8,6 +8,7 @@
 import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpRoom, type FpVariant, type PtM } from './floorPlanDto';
 
 import type { PlanOp } from './planEditTypes';
+import { moveWall } from './planWall';
 export type { PlanOp } from './planEditTypes';
 
 export interface PlanEditResult {
@@ -194,7 +195,7 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[]): PlanEditR
   const touchedWalls = new Set<string>();
   const removed = new Set<string>();
   if (!parsed) return { variant: base, parts: null, touchedWalls, removed, skipped: ops.length };
-  const parts: FpModel[] = parsed.map((p) => ({ ...p, doors: p.doors.map((d) => ({ ...d })), furniture: p.furniture.map((f) => ({ ...f })) }));
+  const parts: FpModel[] = parsed.map((p) => ({ ...p, walls: p.walls.map((w) => ({ ...w })), doors: p.doors.map((d) => ({ ...d })), windows: p.windows.map((f) => ({ ...f })), ...(p.openings ? { openings: p.openings.map((o) => ({ ...o })) } : {}), furniture: p.furniture.map((f) => ({ ...f })), rooms: p.rooms.map((r) => ({ ...r })) }));
   let units = base.units;
   let skipped = 0;
   for (const op of ops) {
@@ -229,6 +230,12 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[]): PlanEditR
       if (!part || !hit) { skipped++; continue; }
       units = units.map((u, ui) => (ui !== hit.ui ? u : { ...u, rooms: u.rooms.map((r, ri) => (ri !== hit.ri ? r : { ...r, ...(op.label !== undefined ? { label: op.label } : {}), ...(op.type !== undefined ? { type: op.type } : {}) })) }));
       if (op.type !== undefined) part.rooms = part.rooms.map((r) => (r.id === op.id ? { ...r, type: op.type! } : r));
+    } else if (op.op === 'wall.move') {
+      const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
+      const r = part ? moveWall(part, units, op.id, op.delta) : null;
+      if (!r) { skipped++; continue; }
+      units = r.units;
+      for (const id of r.touched) touchedWalls.add(id);
     }
   }
   return { variant: { ...base, units, model: parts }, parts, touchedWalls, removed, skipped };
@@ -256,6 +263,15 @@ export function checkPlanEdit(res: PlanEditResult, ops: readonly PlanOp[]): Plan
   const out: PlanIssue[] = [];
   const movedFurn = new Set(ops.filter((o) => o.op === 'furniture.move').map((o) => o.id));
   const movedDoor = new Set(ops.filter((o) => o.op === 'door.move').map((o) => o.id));
+  const removedFurn = new Set(ops.filter((o) => o.op === 'furniture.remove').map((o) => o.id));
+  // verschobene Wände: Möbel der anliegenden Räume und Türen auf den geänderten Wänden mitprüfen
+  if (ops.some((o) => o.op === 'wall.move')) {
+    for (const part of parts) {
+      const rooms = new Set(part.walls.filter((w) => res.touchedWalls.has(w.id)).flatMap((w) => [w.roomLeft, w.roomRight]).filter((x): x is string => !!x));
+      for (const f of part.furniture) if (rooms.has(f.roomId) && !removedFurn.has(f.id) && (f.group === undefined || f.group === f.id)) movedFurn.add(f.id);
+      for (const d of part.doors) if (res.touchedWalls.has(d.wallId) && d.kind !== 'freisitz') movedDoor.add(d.id);
+    }
+  }
   for (const part of parts) {
     for (const f of part.furniture) {
       if (!movedFurn.has(f.id)) continue;
@@ -292,7 +308,11 @@ export function compactOps(ops: readonly PlanOp[]): PlanOp[] {
   const out: PlanOp[] = [];
   for (const op of ops) {
     const last = out[out.length - 1];
-    if (last && last.op === op.op && last.id === op.id && (op.op === 'furniture.move' || op.op === 'door.move')) out[out.length - 1] = op;
+    if (last && last.op === 'wall.move' && op.op === 'wall.move' && last.id === op.id) {
+      const delta = Math.round((last.delta + op.delta) * 10000) / 10000;
+      if (Math.abs(delta) < 1e-6) out.pop();
+      else out[out.length - 1] = { ...last, delta };
+    } else if (last && last.op === op.op && last.id === op.id && (op.op === 'furniture.move' || op.op === 'door.move')) out[out.length - 1] = op;
     else out.push(op);
   }
   return out;

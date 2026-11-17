@@ -10,7 +10,6 @@
   "Reset edits": "Återställ ändringar",
   "Saving …": "Sparar …",
   "Not saved": "Inte sparat",
-  "Click furniture or a door to move it. Click a room to rename it.": "Klicka på en möbel eller dörr för att flytta den. Klicka på ett rum för att byta namn.",
   "Discard all edits of this section and return to the calculated plan?": "Ångra alla ändringar i detta avsnitt och återgå till den beräknade planlösningen?",
   "The furniture extends beyond its room.": "Möbeln sticker ut ur rummet.",
   "The furniture stands on other furniture.": "Möbeln överlappar en annan möbel.",
@@ -27,5 +26,8 @@
   "Room type · hall": "Typ · Hall",
   "Room type · corridor": "Typ · Korridor",
   "Room type · storage": "Typ · Förråd",
-  "Room type · utility room": "Typ · Grovkök"
+  "Room type · utility room": "Typ · Grovkök",
+  "Click furniture, a door or an interior wall to move it. Click a room to rename it.": "Klicka på en möbel, en dörr eller en innervägg för att flytta den. Klicka på ett rum för att byta namn.",
+  "Interior wall": "Innervägg",
+  "Clear depth of {room} in m": "Fritt djup för {room} i m"
 }

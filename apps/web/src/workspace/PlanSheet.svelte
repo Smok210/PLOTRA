@@ -25,6 +25,7 @@
   import { planEditApi } from '../lib/workspace/planEditApi';
   import { clampDoorT, dtoRoomOf, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanOp } from '../lib/workspace/planEdit';
   import { parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt } from '../lib/workspace/floorPlanDto';
+  import { roomDepths, snapWallDelta, wallChain, wallMoveRange, type WallChain } from '../lib/workspace/planWall';
 
   const ws = getWorkspace();
   const building = $derived(ws.objects.find((o) => o.id === plan.buildingId && o.type === 'building') as BuildingObject | undefined);
@@ -100,6 +101,15 @@
     if (!parts || blockIndex === undefined) return null;
     if (s.kind === 'furniture') { const part = partOfFurniture(parts, s.id); const f = part?.furniture.find((x) => x.id === s.id); return part && f ? { kind: 'furniture' as const, blockIndex, part, f } : null; }
     if (s.kind === 'door') { const part = partOfDoor(parts, s.id); const d = part?.doors.find((x) => x.id === s.id); return part && d ? { kind: 'door' as const, blockIndex, part, d } : null; }
+    if (s.kind === 'wall') {
+      const part = parts.find((p) => p.walls.some((w) => w.id === s.id));
+      const chain = part ? wallChain(part, s.id) : null;
+      const it = shown.find((x) => x.blockIndex === blockIndex)!;
+      if (!part || !chain) return null;
+      const dep = roomDepths(part, it.variant.units, s.id);
+      const side = (x: { roomId: string; depth: number } | null) => { if (!x) return null; const hit = dtoRoomOf(it.variant, part, x.roomId); return { depth: x.depth, label: hit?.room.label ?? '' }; };
+      return { kind: 'wall' as const, blockIndex, part, id: s.id, chain, left: side(dep.left), right: side(dep.right) };
+    }
     const part = partOfRoom(parts, s.id);
     const it = shown.find((x) => x.blockIndex === blockIndex)!;
     const hit = part ? dtoRoomOf(it.variant, part, s.id) : null;
@@ -148,6 +158,18 @@
   function retypeRoom(type: string) {
     const key = ROOM_TYPES.find(([ty]) => ty === type)?.[1];
     if (sel?.kind === 'room' && key && type !== sel.room.type) pushOp(sel.blockIndex, { op: 'room.rename', id: sel.id, type, label: t(key).replace(/^.*· /, '') });
+  }
+  /** Maßeingabe: neue lichte Tiefe des Raums links (+1) bzw. rechts (−1) der Wand → Versatz (ohne Raster, begrenzt) */
+  function setDepth(side: 1 | -1, value: string) {
+    if (sel?.kind !== 'wall') return;
+    const now = side === 1 ? sel.left : sel.right;
+    const v = Number(value.replace(',', '.'));
+    if (!now || !Number.isFinite(v)) return;
+    // links tiefer = Wand wandert nach rechts (gegen die Normale)
+    const raw = -side * (v - now.depth);
+    const [lo, hi] = wallMoveRange(sel.part, sel.chain);
+    const delta = Math.round(Math.max(lo, Math.min(hi, raw)) * 1000) / 1000;
+    if (Math.abs(delta) >= 0.0005) pushOp(sel.blockIndex, { op: 'wall.move', id: sel.id, delta });
   }
   async function resetEdits() {
     if (!building || activeBlock === null) return;
@@ -285,7 +307,8 @@
   // ---- Bearbeiten: Bauteil greifen und ziehen ----
   type Grab =
     | { kind: 'furniture'; id: string; blockIndex: number; part: FpModel; f: FpModelFurniture; back0: FpModelPt; p0: FpModelPt; x: number; y: number; moved: boolean; op: PlanOp | null }
-    | { kind: 'door'; id: string; blockIndex: number; part: FpModel; d: FpModelDoor; s0: number; x: number; y: number; moved: boolean; op: PlanOp | null };
+    | { kind: 'door'; id: string; blockIndex: number; part: FpModel; d: FpModelDoor; s0: number; x: number; y: number; moved: boolean; op: PlanOp | null }
+    | { kind: 'wall'; id: string; blockIndex: number; part: FpModel; chain: WallChain; p0: FpModelPt; x: number; y: number; moved: boolean; op: PlanOp | null };
   let grab: Grab | null = null;
   const modelPoint = (part: FpModel, clientX: number, clientY: number): FpModelPt | null => {
     const p = toPlan(clientX, clientY);
@@ -301,7 +324,7 @@
     if (!editing || !building || e.button !== 0) return false;
     const el = (e.target as Element | null)?.closest?.('[data-fp-kind]') as SVGElement | null;
     if (!el) return false;
-    const kind = el.dataset.fpKind as 'furniture' | 'door';
+    const kind = el.dataset.fpKind as 'furniture' | 'door' | 'wall';
     const id = el.dataset.fp ?? '';
     const blockIndex = Number(el.dataset.block);
     const item = detailed.find((x) => x.blockIndex === blockIndex);
@@ -319,6 +342,13 @@
       if (!part || !f || !back || !p0) return true;
       planEditor.selection = { key: planEditKey(building.id, blockIndex), kind, id };
       grab = { kind, id, blockIndex, part, f, back0: back, p0, x: e.clientX, y: e.clientY, moved: false, op: null };
+    } else if (kind === 'wall') {
+      const part = parts.find((p) => p.walls.some((w) => w.id === id));
+      const chain = part ? wallChain(part, id) : null;
+      const p0 = part ? modelPoint(part, e.clientX, e.clientY) : null;
+      if (!part || !chain || !p0) return true;
+      planEditor.selection = { key: planEditKey(building.id, blockIndex), kind, id };
+      grab = { kind, id, blockIndex, part, chain, p0, x: e.clientX, y: e.clientY, moved: false, op: null };
     } else {
       const part = partOfDoor(parts, id);
       const d = part?.doors.find((x) => x.id === id);
@@ -340,6 +370,11 @@
     if (grab.kind === 'furniture') {
       const pl = placeFurniture(grab.part, grab.f, [grab.back0[0] + q[0] - grab.p0[0], grab.back0[1] + q[1] - grab.p0[1]], grab.f.rotation);
       grab.op = { op: 'furniture.move', id: grab.id, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId };
+    } else if (grab.kind === 'wall') {
+      // senkrecht zur Wand: Anteil der Zeigerbewegung längs der Normalen, gefangen an Fluchten bzw. Raster
+      const raw = (q[0] - grab.p0[0]) * grab.chain.n[0] + (q[1] - grab.p0[1]) * grab.chain.n[1];
+      const delta = snapWallDelta(grab.part, grab.chain, raw);
+      grab.op = Math.abs(delta) < 1e-6 ? null : { op: 'wall.move', id: grab.id, delta };
     } else {
       grab.op = { op: 'door.move', id: grab.id, t: clampDoorT(grab.part, grab.d, grab.d.t + alongWall(grab.part, grab.d, q) - grab.s0) };
     }
@@ -670,6 +705,17 @@
           {:else if sel?.kind === 'door'}
             <IconButton size="small" icon="swap" label={t('Flip hinge side')} placement="bottom" onclick={flipHinge} />
             <IconButton size="small" icon="refresh" label={t('Flip swing side')} placement="bottom" onclick={flipSwing} />
+          {:else if sel?.kind === 'wall'}
+            <span class="wall-label">{t('Interior wall')}</span>
+            {#each [[1, sel.left], [-1, sel.right]] as [side, x] (side)}
+              {#if x && typeof x === 'object'}
+                {#key `${sel.id}:${x.depth}`}
+                  <label class="depth">{x.label}
+                    <input type="number" step="0.01" min="0" value={x.depth.toFixed(2)} aria-label={t('Clear depth of {room} in m', { room: x.label })} onchange={(e) => setDepth(side as 1 | -1, e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+                    m</label>
+                {/key}
+              {/if}
+            {/each}
           {:else if sel?.kind === 'room'}
             {#key sel.id}
               <input class="room-name" type="text" maxlength="80" value={sel.room.label} aria-label={t('Room name')} onchange={(e) => renameRoom(e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
@@ -679,7 +725,7 @@
               {#each ROOM_TYPES as [ty, key] (ty)}<option value={ty}>{t(key).replace(/^.*· /, '')}</option>{/each}
             </select>
           {:else}
-            <span class="hint">{t('Click furniture or a door to move it. Click a room to rename it.')}</span>
+            <span class="hint">{t('Click furniture, a door or an interior wall to move it. Click a room to rename it.')}</span>
           {/if}
           <span class="grow"></span>
           {#if issues.length}<span class="warn" title={issues.map((i) => t(ISSUE_TEXT[i.code] ?? i.message_de)).join(' · ')}>{t(ISSUE_TEXT[issues[0].code] ?? issues[0].message_de)}{issues.length > 1 ? ` (+${issues.length - 1})` : ''}</span>{/if}
@@ -1076,6 +1122,27 @@
   }
   .edit-bar .room-name {
     width: 150px;
+  }
+  .edit-bar .wall-label {
+    color: var(--ui-text-2);
+    white-space: nowrap;
+  }
+  .edit-bar .depth {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .edit-bar .depth input {
+    width: 64px;
+    height: 28px;
+    padding: 0 6px;
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-r-sm);
+    background: var(--ui-surface);
+    font: inherit;
+    color: inherit;
+    text-align: right;
   }
   .edit-bar .done {
     height: 28px;

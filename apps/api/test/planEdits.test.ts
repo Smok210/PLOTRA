@@ -49,6 +49,7 @@ const ops = [
   { op: 'furniture.move', id: 'fu:1', t: 0.4, offset: 0.1, rotation: 90, refWallId: 'w1' },
   { op: 'door.flip', id: 'd.2', hinge: 'b', swingInto: null },
   { op: 'room.rename', id: 'r1', label: 'Arbeiten', type: 'study' },
+  { op: 'wall.move', id: 'w1', delta: -0.375 },
 ];
 const url = (b = 'b1', i: number | string = 0, s = scenarioId, p = projectId) => `/api/projects/${p}/plan-edits/${s}/${b}/${i}`;
 const count = () => (ctx.db.prepare('SELECT COUNT(*) AS n FROM floorplan_edits').get() as { n: number }).n;
@@ -95,7 +96,7 @@ describe('reine Funktionen', () => {
   it('Operationen: unbekannte Felder entfallen, Fehler nennen die Stelle', () => {
     const r = validateOps([{ op: 'door.move', id: 'd1', t: 0.5, fremd: 1 }]);
     expect(r.ops).toEqual([{ op: 'door.move', id: 'd1', t: 0.5 }]);
-    expect(() => validateOps([{ op: 'door.move', id: 'd1', t: 0.5 }, { op: 'wall.move', id: 'w1' }])).toThrow(/ops\.1\.op: unknown operation/);
+    expect(() => validateOps([{ op: 'door.move', id: 'd1', t: 0.5 }, { op: 'wall.delete', id: 'w1' }])).toThrow(/ops\.1\.op: unknown operation/);
     expect(() => validateOps([{ op: 'door.move', id: 'd 1', t: 0.5 }])).toThrow(/ops\.0\.id/);
     expect(() => validateOps([{ op: 'door.move', id: 'd1', t: Infinity }])).toThrow(/ops\.0\.t/);
     expect(() => validateOps([{ op: 'door.move', id: 'd1', t: '0.5' }])).toThrow(/ops\.0\.t/);
@@ -281,6 +282,9 @@ describe('Grenzen', () => {
       [{ op: 'door.flip', id: 'd1', swingInto: 'r 1' }],
       [{ op: 'room.rename', id: 'r1', label: 'x'.repeat(81) }],
       [{ op: 'room.rename', id: 'r1', type: 'x'.repeat(41) }],
+      [{ op: 'wall.move', id: 'w1' }],
+      [{ op: 'wall.move', id: 'w1', delta: 51 }],
+      [{ op: 'wall.move', id: 'w1', delta: '0.5' }],
       { op: 'furniture.remove', id: 'f1' },
     ];
     for (const c of cases) {

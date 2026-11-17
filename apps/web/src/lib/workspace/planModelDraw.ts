@@ -214,8 +214,12 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
     const now = edited.get(f.id);
     const axN = now?.refWallId ? axes.get(now.refWallId) : undefined;
     // verschoben oder gedreht: gleicher Symbolinhalt, neuer Rahmen
-    if (now && axN && (now.t !== f.t || now.offset !== f.offset || now.rotation !== f.rotation || now.refWallId !== f.refWallId)) out.symbols.push({ ...sym, ...poseOf(now, axN, B, now.rotation) });
-    else out.symbols.push(sym);
+    // verschoben, gedreht oder an einer verschobenen Wand: gleicher Symbolinhalt, neuer Rahmen. Die Drehung des Symbols kann von der
+    // des Modells abweichen (siehe symbolOf) – diese Abweichung bleibt erhalten, sonst stünde das Möbel gespiegelt hinter der Wand
+    if (now && axN && (now.t !== f.t || now.offset !== f.offset || now.rotation !== f.rotation || now.refWallId !== f.refWallId || (now.refWallId && edit?.touchedWalls.has(now.refWallId)))) {
+      const { deg, ...base } = sym;
+      out.symbols.push({ ...base, ...poseOf(now, axN, B, now.rotation + (deg - f.rotation)) });
+    } else { const { deg: _d, ...base } = sym; out.symbols.push(base); }
   }
   // Linien mit Verweis auf ein Möbel, das dieses Teilstück nicht kennt: bleiben für die anderen Teilstücke bzw. lose
   for (const [id, ds] of furnDraw) if (md0.furniture.some((f) => f.id === id)) out.looseFurniture.push(...ds);
@@ -236,7 +240,7 @@ function poseOf(f: FpModelFurniture, ax: Axis, B: (p: FpModelPt) => PtM, deg: nu
  * gilt, wenn der Umriss des Objekts dazu passt; sonst die Wandrichtung + k·90° (Modelle der Stufe 4 führen die Drehung nicht
  * bei jedem Möbel nach).
  */
-function symbolOf(f: FpModelFurniture, ax: Axis, B: (p: FpModelPt) => PtM, ds: readonly FpDraw[], group: readonly FpModelFurniture[]): PmSymbol | null {
+function symbolOf(f: FpModelFurniture, ax: Axis, B: (p: FpModelPt) => PtM, ds: readonly FpDraw[], group: readonly FpModelFurniture[]): (PmSymbol & { deg: number }) | null {
   const oL = fpWallPoint(ax.w, f.t, f.offset);
   const o = B(oL);
   const wallDeg = (Math.atan2(ax.ey, ax.ex) * 180) / Math.PI;
@@ -256,7 +260,7 @@ function symbolOf(f: FpModelFurniture, ax: Axis, B: (p: FpModelPt) => PtM, ds: r
     const inBox = ([x, y]: FpModelPt, slack: number): boolean => Math.abs(x) <= f.w / 2 + slack && y >= -slack && y <= f.d + slack;
     // der Umriss des Objekts (Länge w längs x, Tiefe d längs y) ist als Fläche gezeichnet; Stühle und Couchtisch liegen darum
     const outline = shapes.some((sh) => sh.closed && sh.p.every((q) => inBox(q, SYMBOL_FIT_M)) && spanOf(sh.p, 0) >= f.w - 2 * SYMBOL_FIT_M && spanOf(sh.p, 1) >= f.d - 2 * SYMBOL_FIT_M);
-    if (outline && shapes.every((sh) => sh.p.every((q) => inBox(q, reach)))) return { id: f.id, type: f.type, o, ux, uy, shapes };
+    if (outline && shapes.every((sh) => sh.p.every((q) => inBox(q, reach)))) return { id: f.id, type: f.type, o, ux, uy, shapes, deg };
   }
   return null;
 }

@@ -10,7 +10,6 @@
   "Reset edits": "Odrzuć zmiany",
   "Saving …": "Zapisywanie …",
   "Not saved": "Nie zapisano",
-  "Click furniture or a door to move it. Click a room to rename it.": "Kliknij mebel lub drzwi, aby je przesunąć. Kliknij pomieszczenie, aby zmienić nazwę.",
   "Discard all edits of this section and return to the calculated plan?": "Odrzucić wszystkie zmiany w tej sekcji i wrócić do obliczonego rzutu?",
   "The furniture extends beyond its room.": "Mebel wystaje poza pomieszczenie.",
   "The furniture stands on other furniture.": "Mebel nachodzi na inny mebel.",
@@ -27,5 +26,8 @@
   "Room type · hall": "Rodzaj · Przedpokój",
   "Room type · corridor": "Rodzaj · Korytarz",
   "Room type · storage": "Rodzaj · Schowek",
-  "Room type · utility room": "Rodzaj · Pomieszczenie gospodarcze"
+  "Room type · utility room": "Rodzaj · Pomieszczenie gospodarcze",
+  "Click furniture, a door or an interior wall to move it. Click a room to rename it.": "Kliknij mebel, drzwi lub ścianę wewnętrzną, aby je przesunąć. Kliknij pomieszczenie, aby zmienić jego nazwę.",
+  "Interior wall": "Ściana wewnętrzna",
+  "Clear depth of {room} in m": "Głębokość w świetle {room} w m"
 }

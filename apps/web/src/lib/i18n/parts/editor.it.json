@@ -10,7 +10,6 @@
   "Reset edits": "Annulla modifiche",
   "Saving …": "Salvataggio …",
   "Not saved": "Non salvato",
-  "Click furniture or a door to move it. Click a room to rename it.": "Fai clic su un arredo o una porta per spostarli. Fai clic su un locale per rinominarlo.",
   "Discard all edits of this section and return to the calculated plan?": "Annullare tutte le modifiche di questa sezione e tornare alla pianta calcolata?",
   "The furniture extends beyond its room.": "L’arredo sporge dal suo locale.",
   "The furniture stands on other furniture.": "L’arredo si sovrappone a un altro arredo.",
@@ -27,5 +26,8 @@
   "Room type · hall": "Tipo · Ingresso",
   "Room type · corridor": "Tipo · Corridoio",
   "Room type · storage": "Tipo · Ripostiglio",
-  "Room type · utility room": "Tipo · Lavanderia"
+  "Room type · utility room": "Tipo · Lavanderia",
+  "Click furniture, a door or an interior wall to move it. Click a room to rename it.": "Fai clic su un arredo, una porta o una parete interna per spostarli. Fai clic su un locale per rinominarlo.",
+  "Interior wall": "Parete interna",
+  "Clear depth of {room} in m": "Profondità netta di {room} in m"
 }

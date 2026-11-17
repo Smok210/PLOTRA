@@ -10,7 +10,6 @@
   "Reset edits": "Descartar cambios",
   "Saving …": "Guardando …",
   "Not saved": "No guardado",
-  "Click furniture or a door to move it. Click a room to rename it.": "Haga clic en un mueble o una puerta para moverlos. Haga clic en una estancia para renombrarla.",
   "Discard all edits of this section and return to the calculated plan?": "¿Descartar todos los cambios de esta sección y volver al plano calculado?",
   "The furniture extends beyond its room.": "El mueble sobresale de su estancia.",
   "The furniture stands on other furniture.": "El mueble se solapa con otro mueble.",
@@ -27,5 +26,8 @@
   "Room type · hall": "Tipo · Vestíbulo",
   "Room type · corridor": "Tipo · Pasillo",
   "Room type · storage": "Tipo · Trastero",
-  "Room type · utility room": "Tipo · Lavadero"
+  "Room type · utility room": "Tipo · Lavadero",
+  "Click furniture, a door or an interior wall to move it. Click a room to rename it.": "Haga clic en un mueble, una puerta o un tabique para moverlos. Haga clic en una estancia para renombrarla.",
+  "Interior wall": "Tabique interior",
+  "Clear depth of {room} in m": "Profundidad libre de {room} en m"
 }

@@ -10,7 +10,6 @@
   "Reset edits": "Annuler les modifications",
   "Saving …": "Enregistrement …",
   "Not saved": "Non enregistré",
-  "Click furniture or a door to move it. Click a room to rename it.": "Cliquez sur un meuble ou une porte pour les déplacer. Cliquez sur une pièce pour la renommer.",
   "Discard all edits of this section and return to the calculated plan?": "Annuler toutes les modifications de cette section et revenir au plan calculé ?",
   "The furniture extends beyond its room.": "Le meuble dépasse de sa pièce.",
   "The furniture stands on other furniture.": "Le meuble chevauche un autre meuble.",
@@ -27,5 +26,8 @@
   "Room type · hall": "Type · Entrée",
   "Room type · corridor": "Type · Couloir",
   "Room type · storage": "Type · Rangement",
-  "Room type · utility room": "Type · Buanderie"
+  "Room type · utility room": "Type · Buanderie",
+  "Click furniture, a door or an interior wall to move it. Click a room to rename it.": "Cliquez sur un meuble, une porte ou une cloison pour les déplacer. Cliquez sur une pièce pour la renommer.",
+  "Interior wall": "Cloison intérieure",
+  "Clear depth of {room} in m": "Profondeur libre de {room} en m"
 }

@@ -50,7 +50,7 @@ class PlanEditor {
   /** Operation, die gerade gezogen wird (noch nicht in der Liste) */
   preview = $state<{ key: string; op: PlanOp } | null>(null);
   /** ausgewähltes Bauteil im Bearbeitungsmodus */
-  selection = $state<{ key: string; kind: 'furniture' | 'door' | 'room'; id: string } | null>(null);
+  selection = $state<{ key: string; kind: 'furniture' | 'door' | 'room' | 'wall'; id: string } | null>(null);
   readOnly = $state(false);
 
   #projectId = '';
