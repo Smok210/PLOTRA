@@ -109,6 +109,12 @@ export interface ProjectSettings {
    * ersten Schenkels nur ohne Reserve planbar). Die Regelprüfung nach dem Zurückdrehen (skewAcceptor) bleibt in beiden Fällen.
    */
   skewReserve?: boolean;
+  /**
+   * Schiefe Ecken: Gelenkdaten an den Generator (GenInput.skewJoints, Kosten gegen Ketten aus Nebenräumen, gen/unit/skewJoint.ts).
+   * Standard: aus. Grund (Prüfung 17.11.2026): die so erreichten Pläne der Stufe 2 haben an 96°-Ecken Löcher zwischen Eckraum und
+   * Nachbarräumen (Rückdrehen Stufe 2, host/skew.ts) – erst einschalten, wenn das Rückdrehen sie schließt.
+   */
+  skewChains?: boolean;
 }
 
 /** Rückabbildung Generator-Plan (mm) → gebäudelokale Meter. */
@@ -922,7 +928,7 @@ export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings)
       const reserve = k > 1 && project.skewReserve !== false;
       if (reserve) reserved = true;
       const input0 = reserve ? { ...a.input, options: { ...(a.input.options ?? {}), skewRoomMinScale: k } } : a.input;
-      const joints = skewJointsOf(lg.bends, a.frame);
+      const joints = project.skewChains === true ? skewJointsOf(lg.bends, a.frame) : [];
       const input = joints.length ? { ...input0, skewJoints: joints } : input0;
       parts.push({ ...a, input, skew: lg.bends.map((bd) => ({ ...bd, profile })) });
     }
@@ -958,7 +964,7 @@ export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings)
         const k = skewRoomMinScale(r.bends);
         const reserve = k > 1 && project.skewReserve !== false;
         const input0 = reserve ? { ...a.input, options: { ...(a.input.options ?? {}), skewRoomMinScale: k } } : a.input;
-        const joints = skewJointsOf(r.bends, a.frame);
+        const joints = project.skewChains === true ? skewJointsOf(r.bends, a.frame) : [];
         const input = joints.length ? { ...input0, skewJoints: joints } : input0;
         return { ok: true, parts: [{ ...a, input, skew: r.bends.map((b) => ({ ...b, profile })) }], split: false, skewed: true, ...(hasNoise && !quiet ? { quietRetry: true as const } : {}), ...(reserve ? { reserved: true } : {}) };
       }

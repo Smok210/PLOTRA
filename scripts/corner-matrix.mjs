@@ -3,7 +3,7 @@
  * Gebäudetiefen) durch Engine (`generateOnParcel`) und Generator (pipeline 'v2') und meldet je Eckabschnitt
  * (Block mit Knick in der Mittellinie), ob ein sauberer Grundriss mit Mehrspänner-Kern in der Innenecke entsteht.
  *
- * Aufruf (vorher: npm run build -w packages/engine && npm run build -w packages/floorplan):
+ * Aufruf (vorher: npm run build -w packages/engine && npm run build -w packages/floorplan; CM_KETTEN=1: Gelenkdaten an den Generator, skewChains):
  *   node scripts/corner-matrix.mjs [--name=cm] [--only=<Teilstring der Fall-ID>] [--shard=i/n]   (i = 0…n-1)
  *   node scripts/corner-matrix.mjs --summary=<name>   fasst out/cornerMatrix/<name>*.json (alle Shards) zusammen
  *   node scripts/corner-matrix.mjs --list             listet die Fälle
@@ -206,7 +206,7 @@ function engineViolations(raw, geom, teilung) {
 }
 
 // ── Messung eines Eckabschnitts ────────────────────────────────────────────────────────────────────────────────────
-function measureCorner(c, bIndex, raw, geom, blockIndex, depthM, shape, settings = { state: 'SN', effort: 'normal' }) {
+function measureCorner(c, bIndex, raw, geom, blockIndex, depthM, shape, settings = { state: 'SN', effort: 'normal', ...(process.env.CM_KETTEN ? { skewChains: true } : {}) }) {
   const rec = {
     id: `${c.id}/g${bIndex}b${blockIndex}`, case: c.id, group: c.group, zone: c.meta.zone, building: bIndex, block: blockIndex, shape,
     typologyId: raw.typologyId, variantId: raw.variantId,
