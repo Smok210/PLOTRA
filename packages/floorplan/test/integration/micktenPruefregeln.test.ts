@@ -31,13 +31,13 @@ const CASES: Record<string, string> = {
   'leipziger1-b0': 'leipziger1/leipziger1-b0.skew.json',
 };
 /**
- * Ist nach Dok. 53 E1 (Bauteile starr, Basis a0115a9), ausgeliefertes DTO: TUER, WAND, STREIFEN, RECHTWINKLIG, TRAPEZ; null = keine
- * Variante ausgeliefert (SKEW-UNSAFE). E0 (17.11.2026, 5e9e871): b0-k1 2/6/2/7/3, b0-k6 4/12/1/6/3, leipziger1-b0 0/2/0/16/1.
+ * Ist nach Dok. 53 E1 (Bauteile starr, Stufen der Lagenwahl), ausgeliefertes DTO: TUER, WAND, STREIFEN, RECHTWINKLIG, TRAPEZ; null = keine
+ * Variante ausgeliefert. b0-k6: Stufe 2 (Diele 2,7–3° trapezförmig, als Befund im Bericht). E0 (17.11.2026, 5e9e871): b0-k1 2/6/2/7/3, b0-k6 4/12/1/6/3, leipziger1-b0 0/2/0/16/1.
  */
 const IST: Record<string, [number, number, number, number, number] | null> = {
   'b0-k0': [0, 0, 0, 0, 0],
   'b0-k1': null,
-  'b0-k6': null,
+  'b0-k6': [0, 0, 0, 0, 1],
   'b0-k8': [0, 0, 1, 0, 0],
   'b1-k2': [0, 0, 1, 0, 0],
   'b1-k3': [0, 0, 2, 0, 0],
@@ -45,7 +45,7 @@ const IST: Record<string, [number, number, number, number, number] | null> = {
 };
 const RULES: DtoRuleId[] = ['TUER', 'WAND', 'STREIFEN', 'RECHTWINKLIG', 'TRAPEZ'];
 
-type Measured = { vor: ReturnType<typeof checkPlanDTO>; nach: ReturnType<typeof checkPlanDTO> | null; notice: string | null };
+type Measured = { vor: ReturnType<typeof checkPlanDTO>; nach: ReturnType<typeof checkPlanDTO> | null; notice: string | null; stage2: boolean };
 const memo = new Map<string, Measured>();
 function measure(name: string): Measured {
   const hit = memo.get(name);
@@ -65,7 +65,8 @@ function measure(name: string): Measured {
   const placed = placeDTO<FloorPlanDTO>(raw, f.frame, skew);
   const nach = placed.variants[0];
   expect(vor, `${name}: kein rechtwinkliger Plan`).toBeTruthy();
-  const out = { vor: checkPlanDTO(vor!), nach: nach ? checkPlanDTO(nach) : null, notice: placed.notice_de };
+  const stage2 = !!nach?.findings.some((f) => /Stufe 2/.test(f.title));
+  const out = { vor: checkPlanDTO(vor!), nach: nach ? checkPlanDTO(nach) : null, notice: placed.notice_de, stage2 };
   memo.set(name, out);
   return out;
 }
@@ -108,10 +109,11 @@ describe('Mickten/Leipziger 1: Prüfregeln auf dem ausgelieferten DTO (Dok. 53 E
     if (nach) expect(nach, fmt(nach)).toEqual([]);
     else expect(notice ?? '').toMatch(/SKEW-UNSAFE|kein Grundriss/);
   }, 600_000);
-  it('Ziel E1: Bild 8 (B0 k6) ohne Verstöße oder nicht ausgeliefert (SKEW-UNSAFE)', () => {
-    const { nach, notice } = measure('b0-k6');
-    if (nach) expect(nach, fmt(nach)).toEqual([]);
-    else expect(notice ?? '').toMatch(/SKEW-UNSAFE|kein Grundriss/);
+  it('Ziel E1: Bild 8 (B0 k6) mit Plan; Stufe 2: nur die Diele trapezförmig (Befund), sonst keine Verstöße', () => {
+    const { nach, stage2 } = measure('b0-k6');
+    expect(nach, 'kein Plan').toBeTruthy();
+    expect(nach!.filter((x) => !(x.rule === 'TRAPEZ' && (x.code === 'DIELE' || x.code === 'FLUR'))), fmt(nach!)).toEqual([]);
+    if (nach!.some((x) => x.rule === 'TRAPEZ')) expect(stage2).toBe(true);
   }, 600_000);
   it('Ziel E1: Leipziger 1 B0 ohne Verstöße (Möbel/Balkon starr, WC rechtwinklig)', () => {
     const { nach } = measure('leipziger1-b0');
@@ -120,9 +122,6 @@ describe('Mickten/Leipziger 1: Prüfregeln auf dem ausgelieferten DTO (Dok. 53 E
   }, 600_000);
   it.fails('Ziel E3/Generator: Bild 9 (B0 k1) mit regelsicherem Plan', () => {
     expect(measure('b0-k1').nach).toEqual([]);
-  }, 600_000);
-  it.fails('Ziel E3/Generator: Bild 8 (B0 k6) mit regelsicherem Plan', () => {
-    expect(measure('b0-k6').nach).toEqual([]);
   }, 600_000);
   it.fails('Ziel Generator: Bild 7 (B0 k8) ohne Bad-Streifen unter der Diele', () => {
     const { vor } = measure('b0-k8');

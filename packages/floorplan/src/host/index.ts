@@ -207,27 +207,58 @@ function skewOptionsOf(rules: SkewRules | undefined): SkewOptions | undefined {
 const SKEW_DTO_RULES: readonly DtoRuleId[] = ['TUER', 'WAND', 'STREIFEN', 'RECHTWINKLIG', 'TRAPEZ'];
 
 /**
- * Rückdrehen einer platzierten Variante + Regelprüfung: zurückgedrehte Variante oder die Verletzungen. Dok. 53 E1: nur noch die
+ * Rückdrehen einer platzierten Variante + Regelprüfung in zwei Stufen (Stufe 1 streng, Stufe 2 nur ohne Lösung in Stufe 1, siehe
+ * SkewOptions.stage): zurückgedrehte Variante oder die Verletzungen. Dok. 53 E1: nur noch die
  * starre Lagenwahl (kleinster Schnitt, Bauteile starr je Lage) – kein schrittweiser oder bilinearer Rückfall mehr. Verworfen wird,
  * was sich nicht starr zurückdrehen lässt, was die Regeln des Regelwerks danach nicht hält (checkSkewVariant, u. a. höchstens 10 %
  * Flächenverlust je Aufenthaltsraum) und was nach den Prüfregeln auf dem DTO (checkPlanDTO: Türen, Wände, Streifen, Möbel/Balkone, keine
  * Trapez-Nebenräume) mehr Verstöße hat als der rechtwinklige Plan. Ohne regelsichere Lösung rückt die nächste Variante nach.
  */
 function skewTry(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undefined): { after: unknown } | { violations: string[] } {
+  const s1 = skewTryStage(v, skew, rules, 1);
+  if ('after' in s1) return s1;
+  // Stufe 2 (Koordinator 17.11.2026: „Plan schlägt Strenge“) nur, wenn Stufe 1 keine Lösung hat
+  const s2 = skewTryStage(v, skew, rules, 2);
+  return 'after' in s2 ? s2 : { violations: [...s1.violations, ...s2.violations.map((x) => `Stufe 2: ${x}`)] };
+}
+
+/** Raumarten, die in Stufe 2 trapezförmig werden dürfen (Prüfregel TRAPEZ, Code = Raumart) */
+const STAGE2_TRAPEZ: ReadonlySet<string> = new Set(['DIELE', 'FLUR']);
+
+function skewTryStage(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undefined, stage: 1 | 2): { after: unknown } | { violations: string[] } {
   const unsafe: string[] = [];
-  const after = (skewDTOAll({ variants: [v] }, skew, { ...skewOptionsOf(rules), onUnsafe: (r) => unsafe.push(r) }) as { variants: unknown[] }).variants[0]!;
+  const after = (skewDTOAll({ variants: [v] }, skew, { ...skewOptionsOf(rules), stage, onUnsafe: (r) => unsafe.push(r) }) as { variants: unknown[] }).variants[0]!;
   if (unsafe.length) return { violations: [...new Set(unsafe)].map((r) => `nicht starr zurückdrehbar: ${r}`) };
-  const c = checkSkewVariant(v, after, skew, rules);
+  // Stufe 2: Aufenthaltsräume dürfen bis zur Mindestfläche verlieren (die Mindestflächen prüft checkSkewVariant weiter)
+  const c = checkSkewVariant(v, after, skew, rules, stage === 2 ? 1 : undefined);
   const violations = [...c.violations];
   const before = countByRule(checkPlanDTO(v as FloorPlanVariantDTO));
-  const now = checkPlanDTO(after as FloorPlanVariantDTO);
+  const nowAll = checkPlanDTO(after as FloorPlanVariantDTO);
+  const trapezDiele = stage === 2 ? nowAll.filter((x) => x.rule === 'TRAPEZ' && STAGE2_TRAPEZ.has(x.code)) : [];
+  const now = nowAll.filter((x) => !trapezDiele.includes(x));
   const cnt = countByRule(now);
   for (const r of SKEW_DTO_RULES) {
     if (cnt[r] <= before[r]) continue;
     const x = now.find((y) => y.rule === r);
     violations.push(`Prüfregel ${r} nach dem Zurückdrehen (${cnt[r]} statt ${before[r]}${x ? `: ${x.detail}` : ''})`);
   }
-  return violations.length ? { violations } : { after };
+  if (violations.length) return { violations };
+  if (stage === 2) {
+    // Befund im Bericht des Plans: welche Stufe gegriffen hat
+    const a = after as { findings?: unknown[] };
+    const where = trapezDiele.map((x) => x.detail).join('; ');
+    a.findings = [
+      ...(a.findings ?? []),
+      {
+        severity: 'warning',
+        category: 'Schiefe Ecke',
+        title: 'Schiefe Ecke: Ausgleich Stufe 2',
+        message: `Die schiefe Ecke ließ sich nicht mit rechtwinkligen Nebenräumen ausgleichen (Stufe 1). Ausgleich in Stufe 2: ${where ? `trapezförmige Diele bzw. Flur (${where}); ` : ''}Aufenthaltsräume bis zur Mindestfläche, Treppenhaus mit breiterem Keil.`,
+        refs: [],
+      },
+    ];
+  }
+  return { after };
 }
 
 /**

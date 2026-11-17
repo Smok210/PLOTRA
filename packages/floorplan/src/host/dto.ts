@@ -55,6 +55,8 @@ export interface FloorPlanDrawDTO {
   p: PtM[];
   /** Bauteil des Modells (Dok. 53 E2: Wand – nur Füllflächen –, Tür, Fenster, Möbel), falls das Element zu einem gehört */
   e?: string;
+  /** 'vorsatz': Vorsatzschale – Keil eines Nebenraums an einer schiefen Ecke, als Wandfläche gezeichnet (Dok. 53 E1) */
+  art?: 'vorsatz';
 }
 export interface FloorPlanFindingDTO { severity: 'hard' | 'warning'; category: string; title: string; message: string; refs: string[] }
 
