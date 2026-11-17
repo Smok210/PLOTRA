@@ -805,3 +805,21 @@ export function feedbackReport(ctx: Ctx, limit = 30) {
     )
     .all(limit);
 }
+
+/* ---------------- Löschen (DSGVO Art. 17) ---------------- */
+
+/**
+ * Lernprotokolle eines Nutzers bzw. Projekts vergessen: Signale nur fürs Büro werden gelöscht; Beiträge zum globalen Lernen
+ * bleiben, aber ohne Personen- und Projektbezug (Nutzer, Projekt, Variante, Gebäude, Büro-Schlüssel, Freitext entfernt – es
+ * bleiben Signal, Raumtypen, Kontext ohne Ortsbezug und die gehashten Zähler). Anzahl gelöschter und anonymisierter Zeilen.
+ */
+export function forgetFeedback(db: import('better-sqlite3').Database, by: { userId?: string; projectId?: string }): { deleted: number; anonymised: number } {
+  const col = by.userId ? 'user_id' : 'project_id';
+  const val = by.userId ?? by.projectId;
+  if (!val) return { deleted: 0, anonymised: 0 };
+  const deleted = db.prepare(`DELETE FROM plan_feedback WHERE ${col} = ? AND global = 0`).run(val).changes;
+  const anonymised = db
+    .prepare(`UPDATE plan_feedback SET user_id = NULL, project_id = NULL, scenario_id = NULL, building_id = NULL, element_id = NULL, office_key = 'gelöscht', detail = '{}' WHERE ${col} = ?`)
+    .run(val).changes;
+  return { deleted, anonymised };
+}

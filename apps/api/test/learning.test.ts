@@ -19,7 +19,7 @@ import { ROLE_IDS } from '../src/db.js';
 import { hashPassword } from '../src/lib/auth.js';
 import { setFloorplanOverride, type FloorplanModule } from '../src/lib/floorplans.js';
 import { objectId } from '../src/lib/ids.js';
-import { aggregate, deriveSignals, effectiveLearned, normalizeCompany, officeOf, runLearning, scheduleLearning } from '../src/lib/learning.js';
+import { aggregate, deriveSignals, effectiveLearned, forgetFeedback, normalizeCompany, officeOf, runLearning, scheduleLearning } from '../src/lib/learning.js';
 import type { Mailer } from '../src/lib/mail.js';
 import type { PlanOp } from '../src/lib/planEdits.js';
 import { recordAgreement } from '../src/routes/auth.js';
@@ -368,5 +368,18 @@ describe('Ende zu Ende: Bearbeitungen → Präferenz → Generator', () => {
     const n = feedbackCount();
     await growBath(c1);
     expect(feedbackCount()).toBe(n);
+  });
+});
+
+describe('Vergessen (DSGVO Art. 17)', () => {
+  it('Konto gelöscht: Büro-Signale weg, globale Beiträge ohne Personen- und Projektbezug', () => {
+    const ins = ctx.db.prepare(`INSERT INTO plan_feedback (created_at, office_key, project_id, scenario_id, building_id, user_id, global, office_hash, project_hash, op, signal, element_id, label_de, detail) VALUES ('2026-11-18', 'firma x', 'pX', 'sX', 'bX', 'uX', ?, 'oh', 'ph', 'wall.move', 'room.area', 'w1', 'l', '{"label":"Arbeiten"}')`);
+    ins.run(0);
+    ins.run(1);
+    expect(forgetFeedback(ctx.db, { userId: 'uX' })).toEqual({ deleted: 1, anonymised: 1 });
+    const rows = ctx.db.prepare("SELECT * FROM plan_feedback WHERE office_hash = 'oh'").all() as Record<string, unknown>[];
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ user_id: null, project_id: null, scenario_id: null, building_id: null, element_id: null, office_key: 'gelöscht', detail: '{}', global: 1, signal: 'room.area' });
+    ctx.db.prepare("DELETE FROM plan_feedback WHERE office_hash = 'oh'").run();
   });
 });

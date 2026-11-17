@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
+import { forgetFeedback } from '../lib/learning.js';
 import { z } from 'zod';
 import type { Ctx } from '../context.js';
 import { toJson } from '../db.js';
@@ -102,6 +103,9 @@ export function userRouter(ctx: Ctx): Router {
     }
     const projectIds = (ctx.db.prepare('SELECT id FROM projects WHERE creator_id = ?').all(user.id) as { id: string }[]).map((p) => p.id);
     ctx.db.transaction(() => {
+      // Lernprotokolle: Büro-Daten löschen, globale Beiträge ohne Personen- und Projektbezug behalten
+      forgetFeedback(ctx.db, { userId: user.id });
+      for (const id of projectIds) forgetFeedback(ctx.db, { projectId: id });
       ctx.db.prepare('DELETE FROM projects WHERE creator_id = ?').run(user.id);
       ctx.db.prepare('DELETE FROM evaluations WHERE creator_id = ?').run(user.id);
       ctx.db.prepare('DELETE FROM users WHERE id = ?').run(user.id);
