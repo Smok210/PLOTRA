@@ -522,8 +522,8 @@
     display: flex;
     gap: 0.4rem;
     align-items: flex-start;
-    color: var(--pink-400);
-    background: var(--pink-50);
+    color: var(--ui-danger);
+    background: var(--ui-danger-soft);
     border-radius: var(--radius-md);
     padding: 0.5rem 0.6rem;
     font-size: var(--fs-xs);
@@ -610,9 +610,9 @@
     align-items: center;
     font-size: var(--fs-2xs);
     font-weight: 600;
-    color: var(--green-600);
-    background: var(--green-50);
-    border: 1px solid var(--green-200);
+    color: var(--ui-text);
+    background: var(--green-100);
+    border: 1px solid transparent;
     border-radius: var(--ui-r-sm);
     padding: 3px 8px;
   }
@@ -620,7 +620,7 @@
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: var(--green-400);
+    background: var(--grey-700);
     flex-shrink: 0;
   }
   .dot.read-only {

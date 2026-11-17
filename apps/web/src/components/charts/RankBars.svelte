@@ -109,7 +109,7 @@
     top: 0;
     bottom: 0;
     min-width: 2px;
-    border-radius: 0 4px 4px 0;
+    border-radius: 0 2px 2px 0;
     background: var(--ui-accent);
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
@@ -133,7 +133,6 @@
     font-variant-numeric: tabular-nums;
     font-family: var(--font-family-num);
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
   }
   .note {
     margin-left: 6px;

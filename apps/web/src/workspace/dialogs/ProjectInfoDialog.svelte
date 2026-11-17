@@ -204,8 +204,8 @@
     left: 0;
     z-index: 5;
     background: var(--white);
-    box-shadow: var(--shadow-md);
-    border-radius: var(--radius-md);
+    box-shadow: var(--ui-float-shadow);
+    border-radius: var(--ui-r);
     padding: 0.5rem;
     display: grid;
     grid-template-columns: repeat(6, 20px);
@@ -218,7 +218,7 @@
     border: 1px solid var(--grey-300);
   }
   .custom[aria-selected='true'] {
-    outline: 2px solid var(--green-500);
+    outline: 2px solid var(--ui-select);
   }
   .name {
     flex: 1;

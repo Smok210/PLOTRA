@@ -412,12 +412,17 @@
     height: 48px;
     display: grid;
     place-items: center;
-    border-radius: 50%;
-    color: var(--ui-accent-strong);
-    transition: transform var(--ui-fast) var(--ui-ease), background var(--ui-fast);
+    border-radius: var(--ui-r);
+    color: var(--ui-text-2);
+    transition:
+      background var(--ui-fast) ease-out,
+      color var(--ui-fast) ease-out;
   }
+  /* gleiche Höhe wie die Leisten unten (48 px), schwebende Fläche mit Haarlinie. Das Symbol ist neutral:
+     Violett ist ein Zustand, und der Knopf ist nur zu sehen, solange der Assistent geschlossen ist. */
   .agent-fab:hover {
-    background: var(--ui-accent-soft);
+    color: var(--ui-text);
+    background: var(--ui-hover);
   }
 
   .computing {

@@ -19,6 +19,7 @@
 </div>
 
 <style>
+  /* D (17.11.): getönte Fläche ohne Rahmen – eine Betonung, nicht zwei */
   .validation {
     display: flex;
     gap: 0.5rem;
@@ -26,25 +27,22 @@
     font-size: var(--fs-xs);
     line-height: 1.4;
     padding: 0.6rem 0.75rem;
-    border-radius: var(--radius-md);
-    border: 2px solid transparent;
+    border-radius: var(--ui-r-sm);
   }
   .txt {
     flex: 1;
   }
   .warning {
-    color: var(--yellow-600);
-    background: var(--yellow-50);
-    border-color: var(--yellow-400);
+    color: var(--ui-warn);
+    background: var(--ui-warn-soft);
   }
   .error {
-    color: var(--pink-400);
-    background: var(--pink-50);
-    border-color: var(--pink-400);
+    color: var(--ui-danger);
+    background: var(--ui-danger-soft);
   }
   .info {
-    color: var(--teal-500);
-    background: var(--teal-50);
+    color: var(--grey-700);
+    background: var(--green-100);
   }
   .neutral {
     color: var(--grey-500);

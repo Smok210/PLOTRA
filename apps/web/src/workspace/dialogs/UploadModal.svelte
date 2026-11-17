@@ -239,12 +239,12 @@
     transition: all var(--motion-fast) ease;
   }
   .drop-zone:hover {
-    border-color: var(--green-300);
+    border-color: var(--ui-accent-line);
     background-color: var(--light-grey);
   }
   .drop-zone.dragging {
-    border-color: var(--green-500);
-    background-color: var(--green-50);
+    border-color: var(--ui-select);
+    background-color: var(--ui-accent-soft);
   }
   .drop-zone.loading {
     cursor: not-allowed;
@@ -265,7 +265,7 @@
     color: var(--dark-grey);
   }
   .browse-link {
-    color: var(--green-500);
+    color: var(--ui-accent-ink);
     font-weight: var(--fw-medium);
     text-decoration: underline;
   }
@@ -320,9 +320,9 @@
     justify-content: center;
     width: 2rem;
     height: 2rem;
-    background-color: var(--green-50);
-    border-radius: var(--radius-xs);
-    color: var(--green-500);
+    background-color: var(--ui-accent-soft);
+    border-radius: var(--ui-r-sm);
+    color: var(--ui-accent-ink);
     flex-shrink: 0;
   }
   .file-name {
@@ -437,15 +437,14 @@
     color: var(--grey-500);
   }
   .image-item:hover .thumbnail {
-    border-color: var(--green-300);
-    box-shadow: var(--shadow-xs);
+    border-color: var(--ui-accent-line);
   }
   .image-item.selected .thumbnail {
-    border-color: var(--green-500);
-    box-shadow: 0 0 0 2px var(--green-200);
+    border-color: var(--ui-select);
+    box-shadow: 0 0 0 1px var(--ui-select);
   }
   .image-item.selected .page-number {
-    color: var(--green-600);
+    color: var(--ui-accent-ink);
     font-weight: var(--fw-medium);
   }
 </style>

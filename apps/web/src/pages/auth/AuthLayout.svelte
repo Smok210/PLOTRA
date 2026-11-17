@@ -17,8 +17,11 @@
   <main class="content">
     <div class="top"><Wordmark href="/login" /><LanguageSelect compact /></div>
     {#if step}
+      <!-- Grenzpunkte wie die Schrittleiste: erledigt/aktuell = voller Punkt, offen = Ring -->
       <div class="steps" role="progressbar" aria-valuemin="1" aria-valuemax={step.total} aria-valuenow={step.index} aria-label={t('Sign-up progress')}>
-        <span style:width="{(step.index / step.total) * 100}%"></span>
+        {#each Array.from({ length: step.total }) as _, i (i)}
+          <span class="punkt" class:voll={i < step.index}></span>
+        {/each}
       </div>
     {/if}
     <div class="inner">
@@ -28,7 +31,7 @@
     </div>
     <div class="legal">
       {#if footer}{@render footer()}{:else}
-        <a href="/terms-and-conditions">{t('Terms & conditions')}</a> | <a href="/privacy-policy">{t('Privacy policy')}</a>
+        <a href="/terms-and-conditions">{t('Terms & conditions')}</a><a href="/privacy-policy">{t('Privacy policy')}</a>
       {/if}
     </div>
   </main>
@@ -46,74 +49,98 @@
     justify-content: space-between;
     gap: 12px;
   }
+  /* Weiße Hälfte bündig an der Bühne: keine Karte auf Hintergrund */
   .welcome {
     min-height: 100vh;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 1rem;
-    padding: 1rem;
     background-color: var(--grey-700);
     background-image: radial-gradient(#2e4f49 1.3px, transparent 1.5px);
     background-size: 22px 22px;
   }
   .content {
     background: var(--white);
-    border-radius: var(--ui-r);
     display: flex;
     flex-direction: column;
-    padding: 1rem 1.5rem;
+    padding: 1.5rem 2rem 1.25rem;
     min-width: 0;
   }
   .steps {
-    height: 4px;
-    background: var(--grey-200);
-    border-radius: 2px;
-    margin-top: 1.25rem;
-    overflow: hidden;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    max-width: 22rem;
+    margin: 0 auto;
+    padding-top: 12vh;
   }
-  .steps span {
-    display: block;
-    height: 100%;
-    background: var(--blue-400);
-    transition: width 0.3s;
+  .punkt {
+    box-sizing: border-box;
+    flex: none;
+    width: var(--punkt-s);
+    height: var(--punkt-s);
+    border-radius: 50%;
+    border: var(--punkt-s-rand) solid var(--grey-700);
+    background: var(--white);
+    transition: background-color 160ms ease-out;
+  }
+  .punkt.voll {
+    background: var(--grey-700);
   }
   .inner {
     flex: 1;
     display: flex;
     flex-direction: column;
     justify-content: center;
-    max-width: 24rem;
+    max-width: 22rem;
     width: 100%;
     margin: 0 auto;
-    text-align: center;
-    padding: 2rem 0;
+    padding: 2rem 0 10vh;
+  }
+  .steps + .inner {
+    justify-content: flex-start;
+    padding-top: 1.5rem;
   }
   h2 {
     font-size: var(--fs-xl);
-    color: var(--grey-600);
+    color: var(--grey-700);
+    text-wrap: balance;
   }
   .sub {
-    color: var(--grey-400);
-    margin-top: 0.75rem;
+    color: var(--grey-500);
+    margin-top: 0.6rem;
     white-space: pre-line;
+    line-height: 1.5;
   }
   .body {
     margin-top: 1.75rem;
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
-    text-align: left;
   }
+  /* Fußzeile an derselben linken Kante wie das Formular (eine Achse) */
   .legal {
-    text-align: center;
+    display: flex;
+    justify-content: flex-start;
+    max-width: 22rem;
+    width: 100%;
+    margin: 0 auto;
+    gap: 0.25rem 1.25rem;
+    flex-wrap: wrap;
     font-size: var(--fs-2xs);
-    color: var(--grey-400);
+    color: var(--grey-500);
   }
   .legal a {
-    color: var(--grey-400);
+    color: var(--grey-500);
+    text-decoration: none;
+  }
+  .legal a:hover {
+    color: var(--grey-700);
+    text-decoration: underline;
+    text-underline-offset: 2px;
   }
   .buehne {
-    min-height: calc(100vh - 2rem);
+    min-height: 100vh;
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
@@ -133,9 +160,18 @@
     font-weight: 600;
     letter-spacing: -0.025em;
   }
+  @media (prefers-reduced-motion: reduce) {
+    .punkt {
+      transition: none;
+    }
+  }
   @media (max-width: 900px) {
     .welcome {
       grid-template-columns: 1fr;
+    }
+    .content {
+      min-height: 100vh;
+      padding: 1.25rem 16px;
     }
     .buehne {
       display: none;

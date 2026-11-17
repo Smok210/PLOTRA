@@ -46,14 +46,11 @@
   .lg {
     font-size: 2rem;
   }
+  /* „Pro“ als Text ohne Rahmen (17.11.): die Auszeichnung tragen die Eckpunkte der Tarifkarte */
   .pro {
-    font-size: 0.55em;
-    background: var(--white);
+    font-size: 0.6em;
     color: var(--blue-500);
-    border: 1px solid var(--blue-400);
-    border-radius: 3px;
     font-weight: 600;
-    padding: 2px 5px;
     letter-spacing: 0;
   }
 </style>

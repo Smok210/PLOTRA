@@ -14,15 +14,15 @@
 <style>
   .ring {
     display: flex;
-    justify-content: center;
+    justify-content: flex-start;
     margin-bottom: 1rem;
   }
   svg {
     width: 64px;
     height: 64px;
     fill: none;
-    stroke: var(--green-500);
-    stroke-width: 3;
+    stroke: var(--grey-700);
+    stroke-width: 2;
     stroke-linecap: round;
   }
   circle {
@@ -33,6 +33,12 @@
     stroke-dasharray: 40;
     stroke-dashoffset: 0;
     animation: mark-draw 0.42s 0.2s ease-out backwards;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    circle,
+    path {
+      animation: none;
+    }
   }
   @keyframes ring-pop {
     from {

@@ -49,6 +49,9 @@
 </div>
 
 <style>
+  /* D (17.11.): eine Gestalt für alle Varianten und dieselben Regeln wie die Werkzeugknöpfe – kein Rahmen,
+     keine Wanne, keine Schatten. Hover = --ui-hover, gewählt = Flieder-Fläche mit violetter Schrift ohne Linie.
+     „pills“ unterscheidet sich nur durch gestapelte Inhalte. */
   .seg {
     display: inline-flex;
     gap: 2px;
@@ -65,64 +68,34 @@
     align-items: center;
     justify-content: center;
     gap: 0.35rem;
+    min-height: 26px;
     font-size: var(--fs-xs);
     font-weight: 500;
     color: var(--grey-500);
-    border-radius: calc(var(--radius-md) - 2px);
-    padding: 6px 10px;
+    border-radius: var(--ui-r-sm);
+    padding: 4px 10px;
     white-space: nowrap;
-    transition: background var(--transition-control), color var(--transition-control);
+    transition:
+      background var(--ui-fast) ease-out,
+      color var(--ui-fast) ease-out;
   }
-  .segmented {
-    background: var(--grey-100);
-    padding: 3px;
-    border-radius: var(--radius-md);
-  }
-  .segmented .segment:hover {
+  .segment:hover {
     color: var(--grey-700);
+    background: var(--ui-hover);
   }
-  .segmented .active {
-    background: var(--white);
-    color: var(--ui-accent-ink);
-    box-shadow: 0 1px 2px rgba(27, 24, 24, 0.08);
+  .seg .active,
+  .seg .active:hover {
+    background: var(--blue-50);
+    color: var(--blue-500);
   }
-  /* redesign 2026-11-09: no filled dark green – same calm track as "segmented", text in brand ink */
-  .toggle {
-    background: var(--ui-sunken);
-    padding: 2px;
-    border-radius: 9px;
-  }
-  .toggle .segment {
-    border-radius: 7px;
-    padding: 4px 9px;
-  }
-  .toggle .segment:hover {
-    color: var(--ui-text);
-  }
-  .toggle .active,
-  .toggle .active:hover {
-    background: var(--ui-surface);
-    color: var(--ui-accent-ink);
-    box-shadow: 0 1px 2px rgba(27, 24, 24, 0.08);
-  }
-  .pills {
-    gap: 0.4rem;
+  .segment:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: -2px;
   }
   .pills .segment {
-    border: 1px solid var(--grey-200);
-    background: var(--white);
     font-variant-numeric: tabular-nums;
     flex: 1;
     flex-direction: column;
     padding: 6px 8px;
-  }
-  .pills .segment:hover {
-    background: var(--grey-50);
-  }
-  .pills .active,
-  .pills .active:hover {
-    background: var(--green-100);
-    border-color: var(--green-300);
-    color: var(--green-600);
   }
 </style>

@@ -168,7 +168,10 @@
   const envBands = $derived(building ? facadeBands(building, environmentData.of(building), environmentData.bandMode, 0.9) : []);
   const fmtInt = (n: number) => formatNumber(n, 0);
   const hasNoFit = $derived(overview ? houses.some((h) => (h.fp?.units ?? []).some((u) => u.fit && !u.fit.ok)) : (fp?.units ?? []).some((u) => u.fit && !u.fit.ok));
-  const legendTypes = $derived(overview ? [...new Set(houses.flatMap((h) => (h.det.length ? h.det.flatMap((x) => x.variant.units.map((u) => ZI_TO_UNIT[u.unitType])) : (h.fp?.units ?? []).map((u) => u.type))))] : detailed.length ? [...new Set(detailed.flatMap((x) => x.variant.units.map((u) => ZI_TO_UNIT[u.unitType])))] : [...new Set((fp?.units ?? []).map((u) => u.type))]);
+  const legendTypesRaw = $derived(overview ? [...new Set(houses.flatMap((h) => (h.det.length ? h.det.flatMap((x) => x.variant.units.map((u) => ZI_TO_UNIT[u.unitType])) : (h.fp?.units ?? []).map((u) => u.type))))] : detailed.length ? [...new Set(detailed.flatMap((x) => x.variant.units.map((u) => ZI_TO_UNIT[u.unitType])))] : [...new Set((fp?.units ?? []).map((u) => u.type))]);
+
+  /** Legende nach Zimmerzahl geordnet (nicht in Auftrittsreihenfolge) */
+  const legendTypes = $derived([...legendTypesRaw].sort((a, b) => unitRooms(a) - unitRooms(b)));
 
   // plan rotated north-up: an outline edge runs horizontally, north at most 45° off up (planOrientation.ts)
   /** zoom factor of the sheet (1 = whole plan) */
@@ -624,7 +627,7 @@
           </g>
         {:else}
           {#each fp.galleries ?? [] as r, i (i)}
-            <path d={d(r)} fill="#f3efe2" stroke="#16332f" stroke-width="0.6" vector-effect="non-scaling-stroke" />
+            <path d={d(r)} fill="#f1f6f4" stroke="#16332f" stroke-width="0.6" vector-effect="non-scaling-stroke" />
           {/each}
           {#each fp.cores as r, i (i)}
             <path d={d(r)} fill="url(#core-hatch)" stroke="#16332f" stroke-width="1.2" vector-effect="non-scaling-stroke" />
@@ -725,10 +728,8 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 2px 10px;
-    border-radius: var(--ui-r-sm);
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    color: var(--ui-text-2);
     white-space: nowrap;
   }
   .back {
@@ -754,18 +755,9 @@
     stroke: var(--ui-accent);
     stroke-width: 3;
   }
-  .mode-massing {
-    color: var(--ui-text-2);
-    background: var(--ui-sunken);
-    border: 1px dashed var(--ui-line);
-  }
+  /* Darstellungsart als schlichter Text; nur der Zwischenstand trägt die Zustandsfarbe */
   .mode-interim {
     color: var(--ui-accent-ink);
-    background: var(--ui-accent-soft);
-  }
-  .mode-final {
-    color: #16332f;
-    background: #e4f0ec;
   }
   .pulse {
     width: 8px;
@@ -798,8 +790,7 @@
     padding: 10px 14px 12px;
     border-radius: var(--ui-r);
     background: var(--ui-surface);
-    border: 1px solid var(--ui-accent-soft);
-    box-shadow: 0 6px 24px rgba(22, 51, 47, 0.12);
+    box-shadow: var(--ui-float-shadow);
     font-size: var(--ui-fs-2);
     color: var(--ui-text);
     pointer-events: none;
@@ -892,12 +883,9 @@
   /* Geschoss als Marke: violette Kante auf Weiß */
   .floor {
     font-size: var(--ui-fs-2);
-    font-weight: 600;
-    color: var(--blue-500);
-    background: var(--white);
-    border: 1px solid var(--blue-400);
-    padding: 1px 7px;
-    border-radius: var(--ui-r-sm);
+    font-weight: 500;
+    color: var(--ui-text-2);
+    font-variant-numeric: tabular-nums;
   }
   .spacer {
     flex: 1;
@@ -961,7 +949,7 @@
     height: 28px;
     border: 0;
     background: none;
-    border-radius: 6px;
+    border-radius: var(--ui-r-sm);
     font: inherit;
     font-size: var(--ui-fs-1);
     font-variant-numeric: tabular-nums;
@@ -1013,12 +1001,10 @@
       transform: translateY(6px);
     }
   }
+  /* „Bearbeitet“ ist kein Verstoß: schlichter Text statt Warnmarke */
   .edited-tag {
-    font-size: 11px;
-    padding: 2px 8px;
-    border-radius: var(--ui-r-sm);
-    background: var(--ui-warn-soft);
-    color: var(--ui-warn);
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
     white-space: nowrap;
   }
   .canvas.editing {

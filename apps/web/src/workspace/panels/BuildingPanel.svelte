@@ -446,7 +446,7 @@
   </div>
 
   <button class="collapsible" aria-expanded={genOpen} onclick={() => (genOpen = !genOpen)}>
-    <Icon name="sparkles" size={16} /> {t('Generative settings')} <Icon name={genOpen ? 'chevron-up' : 'chevron-down'} size={14} />
+    <Icon name="sliders" size={16} /> {t('Generative settings')} <Icon name={genOpen ? 'chevron-up' : 'chevron-down'} size={14} />
   </button>
   {#if genOpen}
     <div class="gen">
@@ -493,7 +493,7 @@
 
   <div class="footer">
     <span class="grow" use:tooltip={{ text: t('Regenerate type plans from the current generative settings.'), placement: 'top' }}>
-      <Button variant="primary" icon="sparkles" stretch loading={busy} disabled={locked || building.footprint.type !== 'polyline'} onclick={generateTypePlans}>{t('Generate type plans')}</Button>
+      <Button variant="primary" stretch loading={busy} disabled={locked || building.footprint.type !== 'polyline'} onclick={generateTypePlans}>{t('Generate type plans')}</Button>
     </span>
     <IconButton shape="square" variant="secondary" icon="eraser" label={t('Remove type plans')} placement="top" disabled={!det || locked || busy} onclick={removeTypePlans} />
   </div>
@@ -662,7 +662,7 @@
     align-items: center;
     gap: 0.5rem;
     font-size: var(--fs-sm);
-    color: var(--green-600);
+    color: var(--ui-text);
     font-weight: 500;
   }
   .gen {

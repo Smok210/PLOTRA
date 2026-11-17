@@ -55,7 +55,7 @@
     transition: background var(--transition-control);
   }
   .copy:hover {
-    background: var(--green-600);
-    color: var(--white);
+    background: var(--ui-hover);
+    color: var(--grey-700);
   }
 </style>

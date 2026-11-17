@@ -84,9 +84,11 @@
     if (lo > 0) inputs.averageNumberOfFloorsMax = Math.max(inputs.averageNumberOfFloorsMin, Math.round(far / lo));
   }
   function setNum(key: 'averageNumberOfFloorsMin' | 'averageNumberOfFloorsMax' | 'maxHeight', v: string) {
-    const n = Number(v.replace(',', '.'));
+    const n = Number(v.replace(/\s/g, '').replace(',', '.'));
     if (Number.isFinite(n)) (inputs as any)[key] = n;
   }
+  /** Zahl im Feld: deutsches Komma, ganze Zahlen ohne Nachkommastelle */
+  const fieldNum = (v: number, d = 1) => formatNumber(v, Number.isInteger(v) ? 0 : d);
 
   // parking mode → parkingSolution (+ planned parking); the courtyard rule stays selectable
   type ParkingMode = 'garage' | 'surface' | 'both' | 'courtyard';
@@ -225,7 +227,7 @@
     <span class="hk-group-title">{t('Target')}</span>
     <div class="far">
       <label class="far-lbl" for="far-in">{t('FAR')}</label>
-      <input id="far-in" class="far-num" inputmode="decimal" value={inputs.targetFloorAreaRatio.toFixed(1)} onchange={(e) => setFar(Number((e.currentTarget as HTMLInputElement).value.replace(',', '.')))} disabled={locked} />
+      <input id="far-in" class="far-num" inputmode="decimal" value={formatNumber(inputs.targetFloorAreaRatio, 1)} onchange={(e) => setFar(Number((e.currentTarget as HTMLInputElement).value.replace(/\s/g, '').replace(',', '.')))} disabled={locked} />
       <span class="far-eq">≙</span>
       <input id="gfa-in" class="gfa-num" aria-label={t('GFA [m²]')} inputmode="decimal" value={formatNumber(gfa, 0)} onchange={(e) => setGfa((e.currentTarget as HTMLInputElement).value)} disabled={locked} />
       <span class="hk-unit">{t('m² GFA')}</span>
@@ -248,16 +250,16 @@
     {#if $secondary === 'floors'}
       <div class="metric">
         <span class="pair">
-          <input class="num sm" aria-label={t('Minimum average floors')} value={inputs.averageNumberOfFloorsMin.toFixed(1)} onchange={(e) => setNum('averageNumberOfFloorsMin', (e.currentTarget as HTMLInputElement).value)} />
+          <input class="num sm" aria-label={t('Minimum average floors')} value={formatNumber(inputs.averageNumberOfFloorsMin, 1)} onchange={(e) => setNum('averageNumberOfFloorsMin', (e.currentTarget as HTMLInputElement).value)} />
           <span class="dash">–</span>
-          <input class="num sm" aria-label={t('Maximum average floors')} value={inputs.averageNumberOfFloorsMax.toFixed(1)} onchange={(e) => setNum('averageNumberOfFloorsMax', (e.currentTarget as HTMLInputElement).value)} />
+          <input class="num sm" aria-label={t('Maximum average floors')} value={formatNumber(inputs.averageNumberOfFloorsMax, 1)} onchange={(e) => setNum('averageNumberOfFloorsMax', (e.currentTarget as HTMLInputElement).value)} />
         </span>
-        <span class="ro-note">{t('Ø {a}–{b} m', { a: range.avgFloorHeightBot.toFixed(0), b: range.avgFloorHeightTop.toFixed(0) })}</span>
+        <span class="ro-note">{t('Ø {a}–{b} m', { a: formatNumber(range.avgFloorHeightBot, 0), b: formatNumber(range.avgFloorHeightTop, 0) })}</span>
       </div>
       <RangeSlider label={t('Avg. floors')} min={1} max={20} bind:low={inputs.averageNumberOfFloorsMin} bind:high={inputs.averageNumberOfFloorsMax} />
     {:else}
       <div class="metric">
-        <span class="pair"><span class="ro">{range.scrBot.toFixed(2)}</span><span class="dash">–</span><span class="ro">{range.scrTop.toFixed(2)}</span></span>
+        <span class="pair"><span class="ro">{formatNumber(range.scrBot, 2)}</span><span class="dash">–</span><span class="ro">{formatNumber(range.scrTop, 2)}</span></span>
         <span class="ro-note">{formatNumber(range.footprintAreaBot, 0)}–{formatNumber(range.footprintAreaTop, 0)} m²</span>
       </div>
       <RangeSlider
@@ -272,7 +274,7 @@
     {/if}
     <div class="metric">
       <label class="metric-lbl" for="maxh">{t('Max. height [m]')}</label>
-      <input id="maxh" class="num" value={inputs.maxHeight} onchange={(e) => setNum('maxHeight', (e.currentTarget as HTMLInputElement).value)} />
+      <input id="maxh" class="num" inputmode="decimal" value={fieldNum(inputs.maxHeight)} onchange={(e) => setNum('maxHeight', (e.currentTarget as HTMLInputElement).value)} />
     </div>
     {#each messages as m, i (i)}
       <Callout level={m.level}>{m.text}</Callout>
@@ -290,7 +292,7 @@
         {@const halves = zone.properties.streetHalfWidths ?? []}
         <p class="hint">
           {#if !halves.length}{t('Street sides are detected when generating: cadastral traffic parcels (Saxony) overlaid with the road centrelines of the map; other edges count as neighbour plots.')}
-          {:else if halves.some((h) => h > 0)}{t('Street sides: {n} of {total} edges (areas may reach the street middle, ½ width {widths} m). Other edges: neighbour plots.', { n: halves.filter((h) => h > 0).length, total: halves.length, widths: halves.filter((h) => h > 0).map((h) => h.toFixed(1)).join(' / ') })}
+          {:else if halves.some((h) => h > 0)}{t('Street sides: {n} of {total} edges (areas may reach the street middle, ½ width {widths} m). Other edges: neighbour plots.', { n: halves.filter((h) => h > 0).length, total: halves.length, widths: halves.filter((h) => h > 0).map((h) => formatNumber(h, 1)).join(' / ') })}
           {:else}{t('No street side found – all {n} edges border neighbour plots.', { n: halves.length })}{/if}
         </p>
         <div class="box-head">
@@ -430,7 +432,7 @@
   {/if}
 
   <div class="footer">
-    <Button variant="primary" icon="sparkles" stretch loading={busy} disabled={locked || errors.length > 0 || !!unitError || area < 400} onclick={generate}>{t('Generate')}</Button>
+    <Button variant="primary" stretch loading={busy} disabled={locked || errors.length > 0 || !!unitError || area < 400} onclick={generate}>{t('Generate')}</Button>
     <IconButton shape="square" variant="secondary" icon="eraser" label={t('Remove buildings from zone')} placement="top" disabled={locked || !hasBuildings} onclick={clearZone} />
   </div>
 </div>
@@ -466,14 +468,13 @@
     gap: 6px;
     min-width: 0;
   }
+  /* Ziel ohne eingesenkte Fläche (17.11.): die Gruppe steht wie die anderen frei im Panel */
   .target {
-    padding: 14px;
-    border-radius: var(--ui-r-lg);
-    background: var(--ui-sunken);
+    padding: 0;
   }
   .far {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 6px;
   }
   .far-lbl {
@@ -481,38 +482,51 @@
     font-weight: 600;
     color: var(--ui-text-2);
   }
-  .far-num {
-    width: 3.4ch;
-    font-size: 28px;
-    font-weight: 600;
-    letter-spacing: -0.02em;
+  /* Ein Feldstil für GFZ, BGF, Geschosse und Max. Höhe (Prüfer 17.11.): Haarlinie, 3 px, 32 px hoch; die GFZ steht
+     größer im selben Feld. Gestrichelt bleibt dem Zustand „noch nicht“ vorbehalten. */
+  .far-num,
+  .gfa-num,
+  .num {
+    box-sizing: border-box;
+    height: 32px;
+    padding: 0 8px;
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-r-sm);
+    background: var(--ui-surface);
     color: var(--ui-text);
-    background: transparent;
-    border: none;
-    border-bottom: 1px dashed var(--ui-line-strong);
-    padding: 0;
+    font-size: var(--ui-fs-2);
+    text-align: right;
     font-variant-numeric: tabular-nums;
+    transition: border-color var(--ui-fast) ease-out;
+  }
+  .far-num:hover:not(:disabled),
+  .gfa-num:hover:not(:disabled),
+  .num:hover:not(:disabled) {
+    border-color: var(--ui-line-strong);
+  }
+  .far-num:focus,
+  .gfa-num:focus,
+  .num:focus {
+    outline: none;
+    border-color: var(--ui-accent);
+  }
+  .far-num {
+    width: 4.5rem;
+    height: 40px;
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
   }
   .far-eq {
     color: var(--ui-text-3);
     margin-left: auto;
   }
   .gfa-num {
-    width: 6ch;
-    text-align: right;
-    font-size: var(--ui-fs-3);
+    width: 5.5rem;
     font-weight: 500;
-    color: var(--ui-text);
-    background: transparent;
-    border: none;
-    border-bottom: 1px dashed var(--ui-line-strong);
-    padding: 0;
-    font-variant-numeric: tabular-nums;
   }
-  .far-num:focus,
-  .gfa-num:focus {
-    outline: none;
-    border-bottom: 1px solid var(--ui-accent);
+  .far :global(.hk-unit) {
+    white-space: nowrap;
   }
   .height-head {
     margin-top: 6px;
@@ -577,21 +591,9 @@
   }
   .num {
     width: 4.75rem;
-    text-align: right;
-    font-size: var(--ui-fs-2);
-    padding: 4px 7px;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r-sm);
-    background: var(--ui-surface);
-    color: var(--ui-text);
-    font-variant-numeric: tabular-nums;
   }
   .num.sm {
-    width: 3.4rem;
-  }
-  .num:focus {
-    outline: none;
-    border-color: var(--ui-accent);
+    width: 3.6rem;
   }
   .ro {
     min-width: 3.2rem;
@@ -648,24 +650,25 @@
   .chips {
     display: flex;
     gap: 2px;
-    background: var(--ui-sunken);
-    border-radius: var(--ui-r-sm);
-    padding: 2px;
   }
   .chips button {
     display: inline-flex;
     flex-direction: column;
     align-items: center;
     gap: 1px;
-    font-size: 11px;
+    font-size: var(--ui-fs-1);
     font-variant-numeric: tabular-nums;
     padding: 3px 6px;
-    border-radius: 4px;
+    border: 1px solid transparent;
+    border-radius: var(--ui-r-sm);
     color: var(--ui-text-2);
   }
+  .chips button:hover:not(:disabled) {
+    background: var(--ui-hover);
+  }
   .chips button.on {
-    background: var(--ui-surface);
-    color: var(--ui-text);
-    box-shadow: 0 1px 2px rgba(27, 24, 24, 0.08);
+    background: var(--ui-accent-soft);
+    border-color: var(--ui-accent-line);
+    color: var(--ui-accent-ink);
   }
 </style>

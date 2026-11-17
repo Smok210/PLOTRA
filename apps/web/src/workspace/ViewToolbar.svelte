@@ -82,12 +82,12 @@
     <button class="text-btn" class:active={ws.viewMode === '3d'} aria-label={t('3D')} aria-pressed={ws.viewMode === '3d'} onclick={() => (ws.viewMode = ws.viewMode === '3d' ? '2d' : '3d')}>
       {ws.viewMode === '3d' ? '3D' : '2D'}
     </button>
-    <IconButton icon="walk" label={t('Pedestrian view')} description={t('Click a spot on the ground, then look around by dragging and walk with W/A/S/D or the arrow keys. Esc ends it.')} placement="top" selected={ws.walkMode !== 'off'} onclick={() => (ws.walkMode = ws.walkMode === 'off' ? 'placing' : 'off')} />
-    <IconButton icon="palette" label={t('Colour buildings by')} placement="top" hasMenu selected={menu === 'colour' || ws.colorBy !== 'none'} onclick={() => (menu = menu === 'colour' ? null : 'colour')} />
-    <IconButton icon="globe" label={t('Map display')} placement="top" hasMenu selected={menu === 'map' || ws.basemap !== 'standard' || ws.terrainMode !== 'none'} onclick={() => (menu = menu === 'map' ? null : 'map')} />
-    <IconButton icon="more" label={t('View options')} placement="top" hasMenu selected={menu === 'view'} onclick={() => (menu = menu === 'view' ? null : 'view')} />
+    <IconButton shape="square" icon="walk" label={t('Pedestrian view')} description={t('Click a spot on the ground, then look around by dragging and walk with W/A/S/D or the arrow keys. Esc ends it.')} placement="top" selected={ws.walkMode !== 'off'} onclick={() => (ws.walkMode = ws.walkMode === 'off' ? 'placing' : 'off')} />
+    <IconButton shape="square" icon="palette" label={t('Colour buildings by')} placement="top" hasMenu selected={menu === 'colour' || ws.colorBy !== 'none'} onclick={() => (menu = menu === 'colour' ? null : 'colour')} />
+    <IconButton shape="square" icon="globe" label={t('Map display')} placement="top" hasMenu selected={menu === 'map' || ws.basemap !== 'standard' || ws.terrainMode !== 'none'} onclick={() => (menu = menu === 'map' ? null : 'map')} />
+    <IconButton shape="square" icon="more" label={t('View options')} placement="top" hasMenu selected={menu === 'view'} onclick={() => (menu = menu === 'view' ? null : 'view')} />
     <span class="sep" aria-hidden="true"></span>
-    <IconButton icon="keyboard" label={t('Keyboard shortcuts')} description="?" placement="top" onclick={onShortcuts} />
+    <IconButton shape="square" icon="keyboard" label={t('Keyboard shortcuts')} description="?" placement="top" onclick={onShortcuts} />
   </div>
   <button class="compass" aria-label={t('Turn north up')} onclick={() => ws.view?.northUp()}>
     <span class="dial" style:transform="rotate({ws.compassDeg}deg)">
@@ -98,11 +98,11 @@
 
   {#if menu === 'colour'}
     <div class="map-popover colour-menu" role="menu" aria-label={t('Colour buildings by')}>
-      <h6 class="overline">{t('Colour buildings by')}</h6>
+      <h6 class="menu-head">{t('Colour buildings by')}</h6>
       {#each options as o (o.mode)}
         <button class="option" class:selected={ws.colorBy === o.mode} role="menuitemradio" aria-checked={ws.colorBy === o.mode} onclick={() => choose(o.mode)}>
           <span class="swatch">{#each o.swatch as c, i (i)}<span style:background-color={c}></span>{/each}</span>
-          <span class="text"><span class="label">{o.label}</span><span class="description">{o.description}</span></span>
+          <span class="text"><span class="opt-label">{o.label}</span><span class="description">{o.description}</span></span>
           {#if ws.colorBy === o.mode}<Icon name="check" size={16} strokeWidth={2.5} />{/if}
         </button>
       {/each}
@@ -128,15 +128,15 @@
     </div>
   {:else if menu === 'map'}
     <div class="map-popover colour-menu" role="menu" aria-label={t('Map display')}>
-      <h6 class="overline">{t('Map')}</h6>
+      <h6 class="menu-head">{t('Map')}</h6>
       {#each basemaps as o (o.value)}
         <button class="option" class:selected={ws.basemap === o.value} role="menuitemradio" aria-checked={ws.basemap === o.value} onclick={() => ws.setBasemap(o.value)}>
           <span class="swatch">{#each o.swatch as c, i (i)}<span style:background-color={c}></span>{/each}</span>
-          <span class="text"><span class="label">{o.label}</span><span class="description">{o.description}</span></span>
+          <span class="text"><span class="opt-label">{o.label}</span><span class="description">{o.description}</span></span>
           {#if ws.basemap === o.value}<Icon name="check" size={16} strokeWidth={2.5} />{/if}
         </button>
       {/each}
-      <h6 class="overline terrain-head">{t('Terrain')}</h6>
+      <h6 class="menu-head terrain-head">{t('Terrain')}</h6>
       <PictoPicker
         label={t('Terrain')}
         value={ws.terrainMode}
@@ -215,7 +215,7 @@
         <span class="note">{t('Field of view')}</span>
         <span class="cam-val">{ws.cameraFov}° · ≈ {Math.round(12 / Math.tan((ws.cameraFov * Math.PI) / 360))} mm</span>
       </div>
-      <input class="cam-slider" type="range" min="15" max="90" step="1" value={ws.cameraFov} aria-label={t('Field of view')} oninput={(e) => ws.setCameraFov(Number((e.currentTarget as HTMLInputElement).value))} />
+      <input class="cam-slider" type="range" min="15" max="90" step="1" value={ws.cameraFov} style:--pct="{((ws.cameraFov - 15) / 75) * 100}%" aria-label={t('Field of view')} oninput={(e) => ws.setCameraFov(Number((e.currentTarget as HTMLInputElement).value))} />
       <div class="cam-ends"><span>{t('Tele')}</span><span>{t('Normal')}</span><span>{t('Wide angle')}</span></div>
       <div class="cam-row"><span class="note">{t('Tilt')}</span></div>
       <div class="chips">
@@ -253,22 +253,53 @@
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
   }
+  /* wie ui/Slider: violette Kante, Griff als Grenzpunkt */
   .cam-slider {
+    appearance: none;
     width: 100%;
-    accent-color: var(--blue-400, #5b4ba3);
+    height: 16px;
+    background: transparent;
+    cursor: pointer;
+  }
+  .cam-slider::-webkit-slider-runnable-track {
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(to right, var(--blue-400) var(--pct), var(--ui-line) var(--pct));
+  }
+  .cam-slider::-moz-range-track {
+    height: 2px;
+    background: linear-gradient(to right, var(--blue-400) var(--pct), var(--ui-line) var(--pct));
+  }
+  .cam-slider::-webkit-slider-thumb {
+    appearance: none;
+    box-sizing: border-box;
+    width: 14px;
+    height: 14px;
+    margin-top: -6px;
+    border-radius: 50%;
+    background: var(--white);
+    border: 3px solid var(--grey-700);
+  }
+  .cam-slider::-moz-range-thumb {
+    box-sizing: border-box;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--white);
+    border: 3px solid var(--grey-700);
   }
   .cam-ends {
     display: flex;
     justify-content: space-between;
-    font-size: 10px;
+    font-size: var(--fs-2xs, 11px);
     color: var(--grey-500);
     margin-top: -0.2rem;
   }
   .chips {
     display: flex;
     gap: 2px;
-    background: var(--grey-100);
-    border-radius: var(--radius-sm);
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-r-sm);
     padding: 2px;
     margin-bottom: 0.3rem;
   }
@@ -280,7 +311,7 @@
     color: var(--grey-700);
   }
   .chips button:hover {
-    background: var(--white);
+    background: var(--ui-hover);
   }
   .terrain-3d {
     display: flex;
@@ -306,12 +337,12 @@
   }
   .ramp {
     height: 8px;
-    border-radius: 4px;
+    border-radius: var(--ui-r-sm);
   }
   .ramp-labels {
     display: flex;
     justify-content: space-between;
-    color: var(--grey-600, #666);
+    color: var(--ui-text-2);
   }
   .site {
     display: grid;
@@ -354,33 +385,30 @@
     gap: 0.5rem;
     align-items: center;
   }
+  /* gleicher Leistenbaustein wie unten in der Mitte: 4 px Polster, 40-px-Knöpfe, 48 px hoch */
   .group {
     display: flex;
+    align-items: center;
     gap: 2px;
-    padding: 6px;
-  }
-  .group :global(.ib) {
-    color: var(--ui-text-2);
-  }
-  .group :global(.ib.selected) {
-    background: var(--ui-accent-soft);
-    color: var(--ui-accent-strong);
+    padding: 4px;
   }
   .text-btn {
-    width: 2rem;
-    height: 2rem;
-    border-radius: 8px;
-    font-size: var(--ui-fs-1);
-    font-weight: 700;
-    letter-spacing: 0.02em;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--ui-r-sm);
+    font-size: var(--ui-fs-2);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
     color: var(--ui-text);
+    transition: background var(--ui-fast) ease-out;
   }
   .text-btn:hover {
-    background: var(--grey-200);
+    background: var(--ui-hover);
   }
+  /* Zifferblatt: der einzige Kreis der Leiste, auf Leistenhöhe */
   .compass {
-    width: 2.75rem;
-    height: 2.75rem;
+    width: 48px;
+    height: 48px;
     border-radius: 50%;
     background: var(--ui-surface);
     box-shadow: var(--ui-float-shadow);
@@ -389,7 +417,7 @@
     justify-content: center;
   }
   .compass:hover {
-    background: var(--grey-100);
+    background: var(--ui-hover);
   }
   .dial {
     position: relative;
@@ -423,7 +451,7 @@
     max-height: calc(100vh - 9rem);
     overflow-y: auto;
     background: var(--white);
-    border-radius: var(--radius-md);
+    border-radius: var(--ui-r);
     box-shadow: var(--shadow-md);
     padding: 0.9rem;
     min-width: 13rem;
@@ -439,7 +467,7 @@
     width: 19rem;
     padding: 0.5rem;
   }
-  .overline {
+  .menu-head {
     margin: 0.5rem 0.75rem;
   }
   .option {
@@ -449,17 +477,19 @@
     width: 100%;
     min-width: 0;
     padding: 0.5rem 0.75rem;
-    border-radius: var(--radius-md);
+    border-radius: var(--ui-r-sm);
     color: var(--grey-700);
     text-align: left;
-    transition: background-color 0.1s ease;
+    transition: background-color var(--ui-fast) ease-out;
   }
   .option:hover {
-    background-color: var(--grey-100);
+    background-color: var(--ui-hover);
   }
   .option.selected {
-    background-color: var(--green-100);
-    color: var(--green-700);
+    background-color: var(--blue-50);
+  }
+  .option.selected :global(svg) {
+    color: var(--blue-400);
   }
   .swatch {
     display: flex;
@@ -479,7 +509,7 @@
     flex-direction: column;
     min-width: 0;
   }
-  .label {
+  .opt-label {
     font-size: var(--fs-h6, var(--fs-sm));
     font-weight: 600;
   }
@@ -526,7 +556,7 @@
     white-space: nowrap;
   }
   .note.bad {
-    color: #c62828;
+    color: var(--ui-warn);
   }
   .note {
     font-size: var(--fs-2xs, 11px);
@@ -536,7 +566,8 @@
   .link {
     text-align: left;
     font-size: var(--fs-xs);
-    color: var(--green-600);
+    color: var(--blue-400);
     text-decoration: underline;
+    text-underline-offset: 2px;
   }
 </style>

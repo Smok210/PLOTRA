@@ -85,7 +85,6 @@
     gap: 0.75rem;
   }
   .back {
-    text-align: center;
     font-size: var(--fs-xs);
     color: var(--grey-500);
   }

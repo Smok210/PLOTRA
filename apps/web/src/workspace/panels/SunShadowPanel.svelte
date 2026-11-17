@@ -78,9 +78,9 @@
     if (res && ((v === 'vsc') !== (res.mode === 'vsc') || v === 'shadows')) remove();
   }}
   options={[
-    { value: 'shadows', label: t('Shadows'), icon: 'clock' },
-    { value: 'sun', label: t('Direct sun hours'), icon: 'sun' },
-    { value: 'vsc', label: t('VSC'), icon: 'globe' }
+    { value: 'shadows', label: t('Shadows') },
+    { value: 'sun', label: t('Direct sun hours') },
+    { value: 'vsc', label: t('VSC') }
   ]}
 />
 {#if ws.sun.mode !== 'shadows'}<p class="desc">{t(DESCRIPTIONS[ws.sun.mode])}</p>{/if}
@@ -170,49 +170,62 @@
 
 <style>
   .desc {
-    font-size: var(--fs-xs);
-    color: var(--grey-500);
-    margin: 0.6rem 0;
+    font-size: var(--ui-fs-1);
+    line-height: 1.45;
+    color: var(--ui-text-2);
+    margin: 8px 0 0;
   }
   .section {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
-    margin: 0.85rem 0;
+    gap: 8px;
+    margin: 18px 0;
   }
   .lbl {
-    font-size: var(--fs-xs);
-    color: var(--grey-600);
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
     font-weight: 500;
+    font-variant-numeric: tabular-nums;
   }
   .date {
     display: grid;
     grid-template-columns: 1fr 4.5rem;
-    gap: 0.4rem;
+    gap: 8px;
   }
+  /* Vorgaben: ohne Rahmen; nur die gewählte trägt Kante und zarte Fläche (Violett = Zustand) */
   .pills {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 0.35rem;
+    gap: 4px;
   }
   .pill {
-    font-size: var(--fs-2xs);
-    padding: 6px 4px;
-    border: 1px solid var(--grey-200);
-    border-radius: var(--radius-sm);
-    color: var(--grey-600);
+    font-size: var(--ui-fs-1);
+    padding: 5px 4px;
+    border: 1px solid transparent;
+    border-radius: var(--ui-r-sm);
+    color: var(--ui-text-2);
+    font-variant-numeric: tabular-nums;
+    transition: background var(--ui-fast) var(--ui-ease), color var(--ui-fast) var(--ui-ease);
+  }
+  .pill:hover {
+    background: var(--ui-hover);
+    color: var(--ui-text);
   }
   .pill.active {
-    background: var(--green-100);
-    border-color: var(--green-300);
-    color: var(--green-600);
+    background: var(--ui-accent-soft);
+    border-color: var(--ui-accent-line);
+    color: var(--ui-accent-ink);
+  }
+  .pill:focus-visible {
+    outline: 2px solid var(--ui-select);
+    outline-offset: 1px;
   }
   .small {
-    font-size: var(--fs-2xs);
+    font-size: var(--ui-fs-1);
   }
   .gradient {
-    height: 10px;
-    border-radius: 3px;
+    height: 8px;
+    border-radius: var(--ui-r-sm);
   }
   .legend-scale {
     display: flex;
@@ -241,7 +254,8 @@
     border-radius: 2px 2px 0 0;
   }
   .pct {
-    font-size: 9px;
-    color: var(--grey-400);
+    font-size: 11px;
+    color: var(--ui-text-2);
+    font-variant-numeric: tabular-nums;
   }
 </style>

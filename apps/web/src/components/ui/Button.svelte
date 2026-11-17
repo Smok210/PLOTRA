@@ -74,7 +74,7 @@
     gap: 0.6em;
     padding: 11px 19px;
     min-height: 40px;
-    border-radius: var(--radius-md);
+    border-radius: var(--ui-r-sm);
     border: 1px solid var(--btn-border);
     background: var(--btn-bg);
     color: var(--btn-fg);
@@ -117,17 +117,17 @@
     --btn-border-hover: transparent;
   }
   .danger {
-    --btn-bg: var(--pink-400);
+    --btn-bg: var(--ui-danger);
     --btn-fg: var(--white);
     --btn-border: transparent;
-    --btn-bg-hover: var(--pink-500);
+    --btn-bg-hover: color-mix(in srgb, var(--ui-danger) 88%, var(--grey-700));
     --btn-border-hover: transparent;
-    --btn-bg-active: var(--pink-600);
+    --btn-bg-active: color-mix(in srgb, var(--ui-danger) 76%, var(--grey-700));
   }
   .small {
     font-size: var(--fs-xs);
     padding: 6px 13px;
-    min-height: 30px;
+    min-height: 32px;
   }
   .large {
     font-size: var(--fs-base);
@@ -137,10 +137,11 @@
   .stretch {
     width: 100%;
   }
+  /* deaktiviert: ruhige Fläche, durchgezogene Linie – gestrichelt heißt in PLOTRA „noch nicht“ (Schrittleiste) */
   .btn:disabled {
-    background: transparent;
+    background: var(--grey-100);
     color: var(--grey-400);
-    border: 2px dashed var(--grey-300);
+    border-color: var(--grey-200);
     cursor: not-allowed;
   }
   .spinner {

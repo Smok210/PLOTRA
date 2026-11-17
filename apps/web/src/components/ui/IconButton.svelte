@@ -43,79 +43,75 @@
   class:selected
   aria-label={label}
   aria-pressed={pressed}
+  aria-haspopup={hasMenu ? 'menu' : undefined}
   use:tooltip={{ text: label, description, placement }}
   {...rest}
 >
   <Icon name={icon} size={isz} />
-  {#if hasMenu}<span class="corner" aria-hidden="true"></span>{/if}
 </button>
 
 <style>
+  /* Designsystem D (17.11.): ein Aussehen für alle Werkzeugknöpfe. Radius 3 px (auch „round“ – keine Kreise),
+     Hover grau aus Dunkelgrün, gewählt = Flieder-Fläche mit violettem Symbol, ohne Rahmen. */
   .ib {
     position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     color: var(--grey-600);
-    border: 2px solid transparent;
-    transition: background var(--transition-control), color var(--transition-control);
+    border-radius: var(--ui-r-sm);
+    transition:
+      background var(--ui-fast) ease-out,
+      color var(--ui-fast) ease-out;
     flex-shrink: 0;
   }
   .round {
     width: 2rem;
     height: 2rem;
-    border-radius: 50%;
   }
   .round.small {
     width: 1.75rem;
     height: 1.75rem;
   }
   .square {
-    border-radius: var(--radius-md);
     width: 40px;
     height: 40px;
   }
   .square.small {
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
   }
   .square.large {
     width: 48px;
     height: 48px;
   }
   .ib:hover:not(:disabled) {
-    background: var(--grey-200);
+    background: var(--ui-hover);
+    color: var(--grey-700);
   }
   .secondary {
-    background: var(--grey-50);
-    border-color: var(--grey-200);
+    background: var(--white);
+    border: 1px solid var(--grey-200);
   }
   .secondary:hover:not(:disabled) {
-    background: var(--green-50);
-    border-color: var(--green-300);
+    background: var(--white);
+    border-color: var(--grey-400);
   }
   .primary {
-    background: var(--green-600);
-    color: var(--green-50);
+    background: var(--green-500);
+    color: var(--white);
   }
   .primary:hover:not(:disabled) {
-    background: var(--green-700);
+    background: var(--green-600);
+    color: var(--white);
   }
-  .selected {
-    background: var(--green-100);
-    color: var(--green-700);
+  .ib.selected,
+  .ib.selected:hover:not(:disabled) {
+    background: var(--blue-50);
+    color: var(--blue-400);
   }
   .ib:disabled {
     opacity: 0.4;
     cursor: not-allowed;
-  }
-  .corner {
-    position: absolute;
-    right: 2px;
-    top: 2px;
-    width: 0;
-    height: 0;
-    border-left: 6px solid transparent;
-    border-top: 6px solid var(--grey-400);
   }
 </style>

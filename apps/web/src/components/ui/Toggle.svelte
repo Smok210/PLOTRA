@@ -44,7 +44,7 @@
     border-radius: 999px;
     background: var(--grey-300);
     position: relative;
-    transition: background var(--transition-control);
+    transition: background var(--ui-fast) ease-out;
     flex-shrink: 0;
   }
   .knob {
@@ -55,8 +55,8 @@
     height: 16px;
     border-radius: 50%;
     background: var(--white);
-    box-shadow: var(--shadow-xs);
-    transition: transform 150ms;
+    box-shadow: 0 0 0 1px rgba(22, 51, 47, 0.12);
+    transition: transform 150ms ease-out;
   }
   .lg .track {
     width: 44px;
@@ -67,7 +67,7 @@
     height: 20px;
   }
   input:checked + .track {
-    background: var(--green-500);
+    background: var(--blue-400);
   }
   input:checked + .track .knob {
     transform: translateX(16px);

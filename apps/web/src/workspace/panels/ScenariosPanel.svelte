@@ -138,15 +138,16 @@
       <Button size="small" icon="copy" stretch loading={copying} disabled={ws.readOnly} onclick={copy}>{t('Copy')}</Button>
     </span>
   </div>
-  <span class="grow" use:tooltip={items.length < 2 ? t('Create at least a second scenario to compare.') : selected.length >= 2 ? t('Compare selected scenarios') : t('Compare all scenarios')}>
-    <Button size="small" icon="step-compare" stretch disabled={items.length < 2} onclick={() => onCompare(selected.length >= 2 ? selected : items.map((e) => e._id))}>
-      {selected.length >= 2 ? t('Compare selected scenarios') : t('Compare all scenarios')}
-    </Button>
-  </span>
+  <!-- eine Zeile: Vergleichen links, Sortierung rechts (17.11.) -->
   <div class="sort-row">
+    <span use:tooltip={items.length < 2 ? t('Create at least a second scenario to compare.') : selected.length >= 2 ? t('Compare selected scenarios') : t('Compare all scenarios')}>
+      <Button size="small" variant="ghost" icon="step-compare" disabled={items.length < 2} onclick={() => onCompare(selected.length >= 2 ? selected : items.map((e) => e._id))}>
+        {t('Compare')}
+      </Button>
+    </span>
+    <span class="spacer"></span>
     <Select
       size="small"
-      stretch
       ariaLabel={t('Sort scenarios by')}
       bind:value={sort}
       options={[
@@ -155,7 +156,7 @@
         { value: 'updatedAt', label: t('Last edited') }
       ]}
     />
-    <IconButton shape="square" size="small" variant="secondary" icon={asc ? 'sort-asc' : 'sort-desc'} label={asc ? t('Sort ascending') : t('Sort descending')} onclick={() => (asc = !asc)} />
+    <IconButton shape="square" size="small" icon={asc ? 'sort-asc' : 'sort-desc'} label={asc ? t('Sort ascending') : t('Sort descending')} onclick={() => (asc = !asc)} />
   </div>
   {#if selected.length}
     <div class="selection-toolbar">
@@ -218,13 +219,20 @@
   .scenario-list-controls {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
-    margin-bottom: 0.75rem;
+    gap: 8px;
+    margin-bottom: 16px;
   }
   .actions,
   .sort-row {
     display: flex;
-    gap: 0.4rem;
+    align-items: center;
+    gap: 4px;
+  }
+  .actions {
+    gap: 8px;
+  }
+  .spacer {
+    flex: 1;
   }
   .actions > :global(*),
   .grow {
@@ -237,18 +245,18 @@
   .selection-toolbar {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
-    background: var(--green-50);
-    border: 1px solid var(--green-200);
-    border-radius: var(--radius-md);
-    padding: 0.2rem 0.5rem;
-    font-size: var(--fs-xs);
+    gap: 6px;
+    background: var(--ui-accent-soft);
+    border-radius: var(--ui-r-sm);
+    padding: 2px 4px 2px 8px;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text);
   }
   .sep {
     color: var(--grey-400);
   }
   .link {
-    color: var(--green-600);
+    color: var(--ui-accent-ink);
     font-weight: 600;
   }
   .link:disabled {
@@ -256,31 +264,31 @@
     cursor: not-allowed;
   }
   .empty {
-    font-style: italic;
-    color: var(--grey-400);
-    font-size: var(--fs-xs);
+    color: var(--ui-text-2);
+    font-size: var(--ui-fs-1);
   }
   .cards {
     list-style: none;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 8px;
   }
+  /* aktive Variante = Auswahl (Violett), markierte = zarte Fläche; Grünblau bleibt dem Hauptknopf */
   .scenario-card {
     position: relative;
-    border: 1px solid var(--grey-200);
-    border-radius: var(--radius-md);
-    transition: border-color var(--transition-control);
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-r);
+    transition: border-color var(--ui-fast) var(--ui-ease);
   }
   .scenario-card:hover {
-    border-color: var(--green-200);
+    border-color: var(--ui-line-strong);
   }
   .scenario-card.active {
-    border-color: var(--green-500);
+    border-color: var(--ui-select);
   }
   .scenario-card.highlighted {
-    background: var(--green-50);
+    background: var(--ui-accent-soft);
   }
   .select-chip {
     position: absolute;
@@ -290,9 +298,9 @@
   }
   .body {
     display: grid;
-    grid-template-columns: 3fr 2fr;
-    gap: 0.6rem;
-    padding: 0.4rem;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 6px;
     width: 100%;
     text-align: left;
   }
@@ -301,8 +309,8 @@
     display: block;
     width: 100%;
     aspect-ratio: 1;
-    border-radius: var(--radius-sm);
-    background: var(--grey-100);
+    border-radius: var(--ui-r-sm);
+    background: var(--ui-sunken);
     object-fit: cover;
   }
   .info {
@@ -313,8 +321,8 @@
     padding-top: 0.2rem;
   }
   .name {
-    font-size: var(--fs-xs);
-    color: var(--grey-700);
+    font-size: var(--ui-fs-2);
+    color: var(--ui-text);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -324,12 +332,14 @@
     display: grid;
     grid-template-columns: auto 1fr;
     gap: 0.15rem 0.5rem;
-    font-size: var(--fs-2xs);
-    color: var(--grey-400);
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
   }
   .param-grid span:nth-child(even) {
     text-align: right;
-    color: var(--grey-700);
+    white-space: nowrap;
+    color: var(--ui-text);
+    font-variant-numeric: tabular-nums;
   }
   .favourite-chip {
     position: absolute;

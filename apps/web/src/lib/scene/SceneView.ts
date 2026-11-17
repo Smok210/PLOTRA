@@ -22,14 +22,14 @@ import { pointInRing, type Ring } from '../workspace/floorPlan';
 export const COLORS = {
   background: 0xf1f6f4,
   terrain: 0xf1f6f4,
-  terrainSide: 0xcdd1ce,
+  terrainSide: 0xc4d2cd, // grey-300 (Grau aus Dunkelgrün)
   building: 0xffffff,
   // Umgebungsgebäude weiß wie die eigenen (Nutzer 11.11.2026); Abgrenzung über die dunklere Kontur (contextEdge)
   context: 0xffffff,
   selected: 0xcfc6ea,
   hovered: 0xe6e0f4,
   selectedHovered: 0x483b85,
-  invalid: 0xff6464,
+  invalid: 0xc4320a, // --ui-danger: eine Fehlerfarbe
   edge: 0x5c706c,
   /**
    * contour lines of the context buildings at device-pixel resolution: ≈ 3 device px
@@ -37,7 +37,7 @@ export const COLORS = {
    * thin/pale, #8f8d8a at 1.2 px too dark – user review)
    */
   // Nutzer 11.11.2026: Konturen der Umgebung dunkler (Referenz) – vorher #c9cecb
-  contextEdge: 0x9ea3a0,
+  contextEdge: 0x8a9a96, // grey-400 (17.11.: Grau aus Dunkelgrün statt neutralem Grau)
   /** selected context building: blue contour only, the volume keeps its colour */
   contextSelectedEdge: 0x5b4ba3,
   /** hovered context building contour: a clear lilac (Nutzer 11.11.2026: das bisherige #e6e0f4 war zu hell) */
@@ -59,7 +59,8 @@ export const COLORS = {
   road: 0x2a4a45,
   park: 0xbfddd3,
   parkLine: 0x8fc4b5,
-  guide: 0xe22d4c,
+  /** Fang- und Ausrichtungshilfen: ein UI-Zustand, also Violett (17.11.; vorher Rot, das nur für Fehler steht) */
+  guide: 0x5b4ba3,
   /**
    * Bäume (Designsystem D, 17.11.2026): Salbei-hell statt des kräftigeren Mint – Bäume sind Bestand und Landschaft, sie
    * sollen hinter dem Geplanten zurücktreten; Stamm im kühlen Grau statt Braun (kein dritter Farbton)

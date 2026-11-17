@@ -1,102 +1,90 @@
 <script lang="ts">
   import { t } from '../../lib/i18n/index.svelte';
-  // Credit-Meter: Balkenfarbe nach Stand (≥ 60 % grün, ≥ 30 % gelb/orange, darunter dunkelrot).
+  // Credit-Anzeige (17.11.): nur Zahl und Wort, „400 Credits“ in tabellarischen Ziffern – kein Icon, kein Dauerbalken.
+  // Wenig Guthaben färbt den Text gelborange, leer rot. Den Balken gibt es nur mit Bezugsgröße (Einstellungen > Tarife).
   import { creditInfo } from '../../lib/stores/session';
-  import Icon from './Icon.svelte';
   import { tooltip } from '../../lib/actions/tooltip';
   import { creditLevel } from '../../lib/util/credit';
 
   interface Props {
-    compact?: boolean;
+    /** Balken zum Monats-/Tageskontingent zeigen (nur dort, wo das Kontingent daneben steht) */
+    bar?: boolean;
   }
-  let { compact = false }: Props = $props();
+  let { bar = false }: Props = $props();
 
   const level = $derived(creditLevel($creditInfo.ratio));
+  const left = $derived(t('{remaining} of {max} credits left', { remaining: $creditInfo.remaining, max: $creditInfo.max }));
 </script>
 
 <a
   href="/settings/plans"
-  class="generation-bar {level}"
-  class:compact
-  aria-label={t('{remaining} of {max} credits left', { remaining: $creditInfo.remaining, max: $creditInfo.max })}
-  use:tooltip={{ text: t('Credits'), description: t('{remaining} of {max} credits left', { remaining: $creditInfo.remaining, max: $creditInfo.max }) }}
+  class="credits {level}"
+  class:empty={$creditInfo.remaining <= 0}
+  class:withbar={bar}
+  aria-label={left}
+  use:tooltip={{ text: t('Credits'), description: left }}
 >
-  <Icon name="sparkles" size={16} />
-  <span class="usage">
-    <span class="usage-label">{compact ? $creditInfo.remaining : t('{n} credits left', { n: $creditInfo.remaining })}</span>
+  <span class="amount">{bar ? t('{n} credits left', { n: $creditInfo.remaining }) : t('{n} credits', { n: $creditInfo.remaining })}</span>
+  {#if bar}
     <span class="bar" role="meter" aria-valuemin="0" aria-valuemax={$creditInfo.max} aria-valuenow={$creditInfo.remaining}>
       <span class="fill" style:width="{$creditInfo.ratio * 100}%"></span>
     </span>
-  </span>
+  {/if}
 </a>
 
 <style>
-  .generation-bar {
+  .credits {
     display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
-    width: 10rem;
     text-decoration: none;
-    color: var(--grey-600);
+    color: var(--ui-text-2);
     padding: 4px 6px;
-    border-radius: var(--radius-sm);
-  }
-  .generation-bar:hover {
-    background: var(--grey-100);
-  }
-  .compact {
-    width: auto;
-    min-width: 4.5rem;
-    gap: 0.4rem;
-  }
-  .compact .usage-label {
+    border-radius: var(--ui-r-sm);
+    font-size: var(--ui-fs-2);
     font-variant-numeric: tabular-nums;
-    font-family: var(--font-family-num);
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
-  }
-  .usage {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    flex: 1;
-  }
-  .usage-label {
-    font-size: var(--fs-2xs);
-    font-weight: 600;
-    line-height: 1;
-    color: var(--grey-700);
     white-space: nowrap;
+    transition: background var(--ui-fast) ease-out;
+  }
+  .credits:hover {
+    background: var(--ui-hover);
+    color: var(--ui-text);
+  }
+  .withbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    width: 10rem;
+    padding: 4px 0;
+  }
+  .withbar:hover {
+    background: none;
+  }
+  .amount {
+    line-height: 1.2;
+  }
+  .low .amount {
+    color: var(--ui-warn);
+  }
+  .empty .amount {
+    color: var(--ui-danger);
   }
   .bar {
     display: block;
-    height: 6px;
+    height: 4px;
     background: var(--grey-200);
-    border-radius: var(--ui-r-sm);
+    border-radius: 2px;
     overflow: hidden;
   }
   .fill {
     display: block;
     height: 100%;
-    border-radius: var(--ui-r-sm);
-    transition: width 0.3s;
-  }
-  .high .fill {
-    background: var(--green-300);
-  }
-  .medium .fill {
-    background: var(--blue-300);
+    background: var(--grey-700);
+    transition: width 200ms ease-out;
   }
   .low .fill {
-    background: var(--pink-500);
+    background: var(--ui-warn);
   }
-  .high :global(svg) {
-    color: var(--green-500);
-  }
-  .medium :global(svg) {
-    color: var(--blue-400);
-  }
-  .low :global(svg) {
-    color: var(--pink-500);
+  .empty .fill {
+    background: var(--ui-danger);
   }
 </style>

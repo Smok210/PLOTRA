@@ -9,46 +9,64 @@
 </script>
 
 <h2 class="h">{t('Privacy settings')}</h2>
-<div class="links">
+<ul class="links">
   {#each LINKS as [href, title, desc] (href)}
-    <a class="link-card" {href}>
-      <Icon name="file" size={20} />
-      <span><strong>{t(title)}</strong><br /><span class="muted">{t(desc)}</span></span>
-      <Icon name="chevron-right" size={16} />
-    </a>
+    <li>
+      <a class="link" {href}>
+        <span class="text"><strong>{t(title)}</strong><span class="desc">{t(desc)}</span></span>
+        <Icon name="chevron-right" size={16} />
+      </a>
+    </li>
   {/each}
-</div>
+</ul>
 
 <style>
   .h {
     font-size: var(--fs-xl);
-    margin-bottom: 1.5rem;
+    margin-bottom: 2rem;
   }
   .links {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    max-width: 36rem;
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    max-width: 44rem;
+    border-bottom: 1px solid var(--grey-200);
   }
-  .link-card {
+  li {
+    border-top: 1px solid var(--grey-200);
+  }
+  .link {
     display: flex;
     align-items: center;
     gap: 1rem;
-    border: 1px solid var(--grey-200);
-    border-radius: var(--radius-lg);
-    padding: 1rem;
+    padding: 0.875rem 0.5rem;
     color: var(--grey-700);
     text-decoration: none;
     font-size: var(--fs-sm);
+    transition: background-color 120ms ease-out;
   }
-  .link-card > span {
+  .link :global(svg) {
+    color: var(--grey-400);
+  }
+  .text {
     flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
   }
-  .link-card:hover {
-    background: var(--green-50);
-    border-color: var(--green-300);
+  strong {
+    font-weight: 600;
   }
-  .muted {
+  .desc {
     font-size: var(--fs-xs);
+    color: var(--grey-500);
+  }
+  .link:hover {
+    background: var(--grey-50);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .link {
+      transition: none;
+    }
   }
 </style>

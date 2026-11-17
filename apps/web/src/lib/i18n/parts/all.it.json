@@ -1399,5 +1399,8 @@
   "Street noise without noise data (fallback)": "Rumore stradale senza dati acustici (ripiego)",
   "Only used when the noise map has no values for this building; with values the noise map applies.": "Usato solo se la mappa acustica non ha valori per questo edificio; con valori vale la mappa acustica.",
   "from the west-south-west": "da ovest-sud-ovest",
-  "See what a plot can do.": "Vedere cosa può offrire un terreno."
+  "See what a plot can do.": "Vedere cosa può offrire un terreno.",
+  "Set as reference": "Imposta come riferimento",
+  "All zones": "Tutte le zone",
+  "Page not found": "Pagina non trovata"
 }

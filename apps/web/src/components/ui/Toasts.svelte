@@ -1,6 +1,7 @@
 <script lang="ts">
   import { toasts, dismissToast } from '../../lib/stores/ui';
   import Icon from './Icon.svelte';
+  import { fade } from 'svelte/transition';
   const icons = { success: 'check', warning: 'alert', danger: 'alert', info: 'info' } as const;
 </script>
 
@@ -8,13 +9,14 @@
   {#each $toasts as t (t.id)}
     <button
       class="toast {t.kind}"
+      out:fade={{ duration: 120 }}
       role={t.kind === 'danger' ? 'alert' : 'status'}
       onclick={() => {
         t.onClick?.();
         dismissToast(t.id);
       }}
     >
-      <Icon name={icons[t.kind]} size={18} />
+      <span class="icon"><Icon name={icons[t.kind]} size={16} /></span>
       <span class="body">
         <span class="title">{t.title}</span>
         {#if t.text}<span class="text">{t.text}</span>{/if}
@@ -24,6 +26,7 @@
 </div>
 
 <style>
+  /* D (17.11.): weiße Fläche mit Haarlinie, nur das Symbol trägt den Ton – keine Vollflächen */
   .stack {
     position: fixed;
     right: 16px;
@@ -37,47 +40,50 @@
   }
   .toast {
     display: flex;
-    gap: 0.75rem;
+    gap: 0.6rem;
     align-items: flex-start;
     text-align: left;
     max-width: 22rem;
-    padding: 1rem 1.5rem 1rem 1rem;
-    border-radius: 0.35rem;
+    padding: 10px 14px 10px 12px;
+    border-radius: var(--ui-r);
+    background: var(--white);
+    color: var(--ui-text);
     box-shadow: var(--shadow-md);
-    animation: in 0.25s var(--ease-standard);
+    animation: in 160ms ease-out;
   }
-  /* kontrastreich (dunklere Flächen) */
-  .success {
-    background: var(--green-600);
-    color: var(--green-50);
+  .icon {
+    display: flex;
+    flex: none;
+    padding-top: 1px;
   }
-  .warning {
-    background: var(--yellow-200);
-    color: var(--yellow-700);
+  .success .icon {
+    color: var(--grey-700);
   }
-  .danger {
-    background: var(--pink-600);
-    color: var(--pink-50);
+  .warning .icon {
+    color: var(--ui-warn);
   }
-  .info {
-    background: var(--teal-500);
-    color: var(--teal-50);
+  .danger .icon {
+    color: var(--ui-danger);
+  }
+  .info .icon {
+    color: var(--blue-400);
   }
   .body {
     display: flex;
     flex-direction: column;
-    gap: 0.15rem;
+    gap: 2px;
+    font-size: var(--ui-fs-2);
+    line-height: 1.4;
   }
   .title {
     font-weight: 600;
-    font-size: var(--fs-h6);
   }
   .text {
-    font-size: var(--fs-sm);
+    color: var(--ui-text-2);
   }
   @keyframes in {
     from {
-      transform: translateY(10px);
+      transform: translateY(4px);
       opacity: 0;
     }
   }

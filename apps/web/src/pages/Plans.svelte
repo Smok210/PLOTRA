@@ -8,7 +8,7 @@
   import { qk } from '../lib/query';
   import { planType } from '../lib/stores/session';
   import { notify, storage } from '../lib/stores/ui';
-  import { t, tServer } from '../lib/i18n/index.svelte';
+  import { t, tServer, locale } from '../lib/i18n/index.svelte';
 
   const plans = createQuery({ queryKey: qk.plans, queryFn: billingApi.plans });
   createQuery({ queryKey: qk.subscriptions, queryFn: billingApi.subscriptions });
@@ -29,6 +29,9 @@
     ];
   });
   const tier = $derived(tiers.find((tr) => tr.credits === credits) ?? tiers[0]);
+  const price = $derived(
+    new Intl.NumberFormat(locale.current, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(tier.price)
+  );
 
   async function upgrade() {
     loading = true;
@@ -68,16 +71,15 @@
         <section class="plan-card plan-card--highlight" aria-labelledby="pro-title">
           <!-- Designsystem D: empfohlener Tarif mit violetter Kante und vier Grenzpunkten wie auf plotra.ai/preise -->
           <i class="eckpunkt" aria-hidden="true"></i><i class="eckpunkt" aria-hidden="true"></i><i class="eckpunkt" aria-hidden="true"></i><i class="eckpunkt" aria-hidden="true"></i>
-          <span class="plan-badge">{t('POPULAR')}</span>
           <h3 id="pro-title"><Wordmark href="" pro /></h3>
           <Select
             bind:value={credits}
             ariaLabel={t('Select credit tier')}
             options={tiers.map((tr) => ({ value: tr.credits, label: t('{n} credits', { n: tr.credits }) }))}
           />
-          <div class="price"><strong>€{tier.price}</strong><span>{t('/month')}</span></div>
+          <div class="price"><strong>{price}</strong><span>{t('/month')}</span></div>
           {#if $planType === 'PRO'}
-            <Button stretch disabled>{t('Current plan')}</Button>
+            <p class="current">{t('Current plan')}</p>
           {:else}
             <Button variant="primary" stretch {loading} onclick={upgrade}>{t('Upgrade to Pro')}</Button>
           {/if}
@@ -154,19 +156,6 @@
   .eckpunkt:nth-of-type(2) { right: -7px; top: -7px; }
   .eckpunkt:nth-of-type(3) { left: -7px; bottom: -7px; }
   .eckpunkt:nth-of-type(4) { right: -7px; bottom: -7px; }
-  /* Marke statt Pille: violette Kante auf Weiß */
-  .plan-badge {
-    position: absolute;
-    top: -0.7rem;
-    right: 1.5rem;
-    background: var(--white);
-    color: var(--blue-500);
-    border: 1px solid var(--blue-400);
-    font-size: var(--fs-2xs);
-    font-weight: 600;
-    padding: 2px 8px;
-    border-radius: var(--ui-r-sm);
-  }
   h3 {
     font-size: var(--fs-lg);
   }
@@ -175,6 +164,7 @@
   }
   .price strong {
     font-size: var(--fs-2xl);
+    font-weight: 600;
     color: var(--grey-700);
     font-variant-numeric: tabular-nums;
   }
@@ -182,28 +172,27 @@
     color: var(--grey-500);
     margin-left: 0.25rem;
   }
+  /* Aktiver Tarif: Text statt deaktiviertem Knopf – die Eckpunkte der Karte zeichnen Pro schon aus */
+  .current {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.25rem;
+    margin: 0;
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    color: var(--grey-700);
+  }
   ul {
     list-style: none;
     padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
+    margin: 0;
     font-size: var(--fs-sm);
+    color: var(--grey-600);
   }
-  /* Aufzählung mit Ring statt Haken (wie .punkte auf plotra.ai) */
   li {
-    display: flex;
-    gap: 0.6rem;
-    align-items: center;
-  }
-  li::before {
-    content: '';
-    box-sizing: border-box;
-    flex: none;
-    width: 10px;
-    height: 10px;
-    border: 2.5px solid var(--grey-700);
-    border-radius: 50%;
+    padding: 0.5rem 0;
+    border-top: 1px solid var(--grey-150);
   }
   .contact {
     text-align: center;

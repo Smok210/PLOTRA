@@ -1,12 +1,9 @@
 <script lang="ts">
-  import LanguageSelect from '../../lib/i18n/LanguageSelect.svelte';
-  import { t } from '../../lib/i18n/index.svelte';
+  import { t, LOCALES, locale, setLocale, isLocale } from '../../lib/i18n/index.svelte';
   import { onMount } from 'svelte';
-  import Card from '../../components/ui/Card.svelte';
+  import Card from './Section.svelte';
   import Select from '../../components/ui/Select.svelte';
   import Checkbox from '../../components/ui/Checkbox.svelte';
-  import Badge from '../../components/ui/Badge.svelte';
-  import Wordmark from '../../components/ui/Wordmark.svelte';
   import { user, planType, userSettings } from '../../lib/stores/session';
   import { userApi } from '../../lib/api/endpoints';
   import { notify } from '../../lib/stores/ui';
@@ -27,6 +24,20 @@
       /* ignore */
     }
   });
+
+  // Oberflächensprache (wie LanguageSelect, aber im gleichen Feldbaustein wie die Parameter-Benennung)
+  let uiLang = $state<string>(locale.current);
+  async function chooseUi(v: string) {
+    if (!isLocale(v)) return;
+    await setLocale(v);
+    try {
+      const s = await userApi.updateSettings({ uiLanguage: v });
+      userSettings.update((x) => ({ ...x, ...(s ?? {}), uiLanguage: v }));
+    } catch {
+      /* die Gerätewahl gilt trotzdem */
+    }
+  }
+  const planName = $derived($planType ? $planType.charAt(0) + $planType.slice(1).toLowerCase() : '–');
 
   const LANG_NAMES: Record<Lang, string> = { DE: 'German', EN: 'English', LV: 'Latvian', SV: 'Swedish' };
   async function setLanguage(v: Lang) {
@@ -49,36 +60,39 @@
 </script>
 
 <h2 class="h">{t('Account settings')}</h2>
-<div class="grid">
+<div class="stack">
   <Card title={t('Personal information')}>
     <dl class="kv">
       <div><dt>{t('First name')}</dt><dd>{$user?.firstName ?? '–'}</dd></div>
       <div><dt>{t('Last name')}</dt><dd>{$user?.lastName ?? '–'}</dd></div>
-      <div class="full"><dt>{t('Email')}</dt><dd class="email">{$user?.email}</dd></div>
+      <div><dt>{t('Email')}</dt><dd class="email">{$user?.email}</dd></div>
     </dl>
   </Card>
   <Card title={t('Account information')}>
     <dl class="kv">
-      <div><dt>{t('Your plan')}</dt><dd class="plan"><Wordmark href="" size="sm" /> <Badge tone={$planType === 'FREE' ? 'grey' : 'dark'}>{$planType}</Badge></dd></div>
+      <div><dt>{t('Your plan')}</dt><dd>{planName}</dd></div>
       <div><dt>{t('Created at')}</dt><dd>{formatDate($user?.createdAt as string)}</dd></div>
     </dl>
   </Card>
   <Card title={t('Preferences')}>
-    <LanguageSelect />
-    <Select
-      label={t('Parameter naming convention')}
-      bind:value={language}
-      onchange={setLanguage}
-      options={[
-        { value: 'DE', label: 'DE' },
-        { value: 'EN', label: 'EN' },
-        { value: 'LV', label: 'LV' },
-        { value: 'SV', label: 'SV' }
-      ]}
-    />
+    <div class="fields">
+      <Select label={t('Language')} bind:value={uiLang} onchange={chooseUi} stretch options={LOCALES.map((l) => ({ value: l.code as string, label: l.name }))} />
+      <Select
+        label={t('Parameter naming convention')}
+        bind:value={language}
+        onchange={setLanguage}
+        stretch
+        options={[
+          { value: 'DE', label: 'DE' },
+          { value: 'EN', label: 'EN' },
+          { value: 'LV', label: 'LV' },
+          { value: 'SV', label: 'SV' }
+        ]}
+      />
+    </div>
   </Card>
-  <Card title={t('Email preferences')} class="wide">
-    <div class="stack">
+  <Card title={t('Email preferences')}>
+    <div class="checks">
       <Checkbox bind:checked={consent.addToNewsletter} label={t('I want to receive updates and news from PLOTRA')} onchange={saveConsent} />
       <Checkbox bind:checked={consent.personalizedEmailsOptIn} label={t('I agree to receive personalized emails based on my usage')} onchange={saveConsent} />
     </div>
@@ -88,47 +102,49 @@
 <style>
   .h {
     font-size: var(--fs-xl);
-    margin-bottom: 1.5rem;
+    margin-bottom: 2rem;
   }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 1rem;
-  }
-  .grid :global(.wide) {
-    grid-column: 1 / -1;
+  .stack {
+    display: flex;
+    flex-direction: column;
+    gap: 2.25rem;
+    max-width: 44rem;
   }
   .kv {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.75rem;
+    margin: 0;
     font-size: var(--fs-sm);
   }
-  .kv .full {
-    grid-column: 1 / -1;
+  .kv > div {
+    display: grid;
+    grid-template-columns: 12rem minmax(0, 1fr);
+    gap: 1rem;
+    padding: 0.4rem 0;
   }
   dt {
-    font-size: var(--fs-2xs);
-    color: var(--grey-400);
+    color: var(--grey-500);
   }
   dd {
     margin: 0;
     color: var(--grey-700);
     overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
   }
-  .plan {
-    display: flex;
-    gap: 0.4rem;
-    align-items: center;
-    flex-wrap: wrap;
+  .fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
   }
-  .stack {
+  .checks {
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
   }
-  @media (max-width: 1100px) {
-    .grid {
+  @media (max-width: 640px) {
+    .kv > div {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.1rem;
+    }
+    .fields {
       grid-template-columns: minmax(0, 1fr);
     }
   }

@@ -99,21 +99,9 @@
   }
   .sep {
     width: 1px;
-    height: 24px;
+    height: 20px;
     margin: 0 4px;
     background: var(--ui-line);
-  }
-  .group :global(.ib) {
-    color: var(--ui-text-2);
-  }
-  .group :global(.ib:hover:not(:disabled)) {
-    background: var(--ui-hover);
-    color: var(--ui-text);
-  }
-  .group :global(.ib.selected) {
-    background: var(--ui-accent-soft);
-    color: var(--ui-accent-strong);
-    box-shadow: inset 0 0 0 1px var(--ui-accent-line);
   }
   .sub {
     animation: sub-in 140ms var(--ui-ease);

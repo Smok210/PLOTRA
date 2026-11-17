@@ -1,10 +1,11 @@
 <script lang="ts">
   // Linkes Panel: Inhalt des aktiven Ablauf-Schritts (Redesign 2026-11-09). Ein Panel zur Zeit,
-  // Unterseiten als Piktogramm-Reiter. Die Fachpanels selbst sind unverändert eingebunden.
+  // Unterseiten als Textreiter (17.11.: ohne Piktogramme, alle Wörter sichtbar). Die Fachpanels selbst sind unverändert eingebunden.
   import Legend from '../components/ui/Legend.svelte';
   import { setbackLegend } from '../lib/workspace/legends';
   import Icon from '../components/ui/Icon.svelte';
   import IconButton from '../components/ui/IconButton.svelte';
+  import Button from '../components/ui/Button.svelte';
   import Toggle from '../components/ui/Toggle.svelte';
   import SiteObjectsPanel from './panels/SiteObjectsPanel.svelte';
   import MapLayersPanel from './panels/MapLayersPanel.svelte';
@@ -45,7 +46,7 @@
     review: [
       { key: 'figures', icon: 'chart', label: t('Key figures') },
       { key: 'sun', icon: 'sun', label: t('Sun & Shadow') },
-      { key: 'render', icon: 'sparkles', label: t('AI render') }
+      { key: 'render', icon: 'image', label: t('AI render') }
     ]
   });
   const subStore = persisted<Record<Step, Sub>>('stepPanelSub', { site: 'objects', design: 'generator', plans: 'plans', review: 'figures' });
@@ -64,24 +65,16 @@
     {#if subs.length > 1}
       <div class="subs" role="tablist" aria-label={t('Sections')}>
         {#each subs as s (s.key)}
-          <button role="tab" class="sub" class:on={sub === s.key} aria-selected={sub === s.key} onclick={() => pick(s.key)} use:tooltip={{ text: s.label, placement: 'bottom' }}>
-            <Icon name={s.icon} size={16} />
-            {#if sub === s.key}<span>{s.label}</span>{/if}
-          </button>
+          <button role="tab" class="sub" class:on={sub === s.key} aria-selected={sub === s.key} onclick={() => pick(s.key)}>{s.label}</button>
         {/each}
       </div>
     {:else}
-      <span class="single"><Icon name={subs[0].icon} size={16} /> {subs[0].label}</span>
+      <!-- ein Abschnitt: Überschrift statt eines Reiters, zwischen dem man nicht wählen kann -->
+      <h2 class="title">{subs[0].label}</h2>
     {/if}
     <span class="spacer"></span>
     {#if ws.step === 'site' && !ws.readOnly}
       <IconButton size="small" icon="image" label={t('Upload reference')} onclick={() => (ws.uploadOpen = true)} />
-    {:else if ws.step === 'review'}
-      <!-- Vergleich aller Varianten (leere Auswahl = alle); angelegt werden Varianten im ersten Schritt -->
-      <IconButton size="small" icon="step-compare" label={t('Compare all scenarios')} onclick={() => onCompare([])} />
-      <IconButton size="small" icon="layout" label={t('Presentation sheets')} onclick={onLayouts} />
-      <IconButton size="small" icon="download" label={t('Export')} onclick={onExport} />
-      {#if !ws.readOnly}<IconButton size="small" icon="share" label={t('Share project')} onclick={onShare} />{/if}
     {/if}
     <IconButton size="small" icon="chevron-left" label={t('Collapse panel')} onclick={onClose} />
   </header>
@@ -118,6 +111,17 @@
     {:else if sub === 'scenarios'}<ScenariosPanel {onCompare} />
     {:else}<RenderPanel />{/if}
   </div>
+
+  {#if ws.step === 'review'}
+    <!-- Aktionen des Schritts Auswerten in eigener Fußzeile, damit der Kopf nicht überläuft -->
+    <footer class="foot">
+      <IconButton size="small" icon="step-compare" label={t('Compare all scenarios')} onclick={() => onCompare([])} />
+      <IconButton size="small" icon="layout" label={t('Presentation sheets')} onclick={onLayouts} />
+      {#if !ws.readOnly}<IconButton size="small" icon="share" label={t('Share project')} onclick={onShare} />{/if}
+      <span class="spacer"></span>
+      <Button variant="secondary" size="small" icon="download" onclick={onExport}>{t('Export')}</Button>
+    </footer>
+  {/if}
 </aside>
 
 <style>
@@ -135,68 +139,77 @@
   }
   .head {
     display: flex;
-    align-items: center;
+    align-items: stretch;
     gap: 4px;
-    padding: 8px 8px 8px 10px;
+    padding: 0 6px 0 12px;
     border-bottom: 1px solid var(--ui-line);
-    min-height: 48px;
+    min-height: 44px;
+  }
+  .head > :global(button:not(.sub)) {
+    align-self: center;
   }
   .spacer {
     flex: 1;
   }
   .subs {
     display: flex;
-    gap: 2px;
-    padding: 2px;
-    border-radius: 9px;
-    background: var(--ui-sunken);
+    gap: 12px;
+    min-width: 0;
+  }
+  .title {
+    align-self: center;
+    margin: 0;
+    color: var(--ui-text);
+    font-size: var(--ui-fs-1);
+    font-weight: 500;
+    letter-spacing: 0;
   }
   .sub {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 6px;
-    height: 28px;
-    padding: 0 8px;
-    border-radius: 7px;
     color: var(--ui-text-2);
-    font-size: var(--ui-fs-2);
+    font-size: var(--ui-fs-1);
     font-weight: 500;
     white-space: nowrap;
-    transition: background var(--ui-fast) var(--ui-ease), color var(--ui-fast) var(--ui-ease);
+    transition: color var(--ui-fast) var(--ui-ease);
   }
-  .sub:hover {
-    color: var(--ui-text);
+  .sub::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 2px;
+    background: var(--ui-select);
+    transform: scaleX(0);
+    transition: transform 150ms var(--ui-ease);
   }
+  .sub:hover,
   .sub.on {
-    background: var(--ui-surface);
     color: var(--ui-text);
-    box-shadow: 0 1px 2px rgba(27, 24, 24, 0.08);
   }
-  .single {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: var(--ui-fs-2);
-    font-weight: 600;
-    color: var(--ui-text);
-    padding-left: 2px;
+  .sub.on::after {
+    transform: scaleX(1);
+  }
+  .sub:focus-visible {
+    outline: 2px solid var(--ui-select);
+    outline-offset: 2px;
+    border-radius: var(--ui-r-sm);
   }
   .check-row {
     display: flex;
     align-items: center;
     gap: 10px;
-    margin: 10px 12px 0;
-    padding: 10px 12px;
-    border-radius: var(--ui-r);
-    background: var(--ui-sunken);
+    margin: 0 16px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--ui-line);
     color: var(--ui-text-2);
   }
   .check-legend {
-    margin: 6px 12px 0;
-    padding: 0 12px;
+    margin: 8px 16px 0;
   }
   .check-row.bad {
-    background: var(--ui-warn-soft);
     color: var(--ui-warn);
   }
   .check-text {
@@ -204,7 +217,7 @@
     flex-direction: column;
     flex: 1;
     min-width: 0;
-    line-height: 1.3;
+    line-height: 1.35;
   }
   .check-title {
     font-size: var(--ui-fs-2);
@@ -214,12 +227,19 @@
   .check-state {
     font-size: var(--ui-fs-1);
   }
+  .foot {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 8px 8px 6px;
+    border-top: 1px solid var(--ui-line);
+  }
   .body {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 14px 14px 18px;
+    padding: 16px;
   }
   /* the section tab already names the content: the inner panel titles are dropped, their actions stay */
   .body > :global(.header-wrapper .title-section) {
@@ -236,6 +256,19 @@
     from {
       opacity: 0;
       transform: translateX(-8px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .step-panel {
+      animation-name: panel-fade;
+    }
+    .sub::after {
+      transition: none;
+    }
+  }
+  @keyframes panel-fade {
+    from {
+      opacity: 0;
     }
   }
   @media (max-width: 900px) {

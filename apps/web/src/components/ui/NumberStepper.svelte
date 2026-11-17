@@ -92,7 +92,7 @@
     color: var(--grey-600);
   }
   .step-btn:hover:not(:disabled) {
-    background: var(--green-50);
+    background: var(--ui-hover);
   }
   .step-btn:disabled {
     color: var(--grey-300);

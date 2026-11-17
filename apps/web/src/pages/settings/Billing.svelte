@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t, intlLocale } from '../../lib/i18n/index.svelte';
   import { createQuery } from '@tanstack/svelte-query';
-  import Card from '../../components/ui/Card.svelte';
+  import Card from './Section.svelte';
   import Button from '../../components/ui/Button.svelte';
   import { billingApi } from '../../lib/api/endpoints';
   import { qk } from '../../lib/query';
@@ -38,9 +38,9 @@
   {#if $subs.isPending}
     <div class="skeleton-box" style="height: 8rem"></div>
   {:else if !active.length}
-    <Card>
+    <Card title={t('Subscription')}>
       <div class="empty">
-        <p>{t('No active subscription')}</p>
+        <p class="muted">{t('No active subscription')}</p>
         <Button variant="primary" href="/plans">{t('See plans')}</Button>
       </div>
     </Card>
@@ -58,7 +58,7 @@
     {/each}
     {#if $invoice.data}
       <Card title={t('Upcoming invoice')}>
-        <p>{money(($invoice.data as any).amountDue ?? ($invoice.data as any).total, ($invoice.data as any).currency)}</p>
+        <p class="amount">{money(($invoice.data as any).amountDue ?? ($invoice.data as any).total, ($invoice.data as any).currency)}</p>
       </Card>
     {/if}
   {/if}
@@ -79,14 +79,17 @@
 </div>
 
 <style>
+  .muted {
+    color: var(--grey-500);
+  }
   .h {
     font-size: var(--fs-xl);
-    margin-bottom: 1.5rem;
+    margin-bottom: 2rem;
   }
   .stack {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 2.25rem;
     max-width: 44rem;
   }
   .empty {
@@ -99,10 +102,12 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
     gap: 0.75rem;
+    margin: 0;
+    font-size: var(--fs-sm);
   }
   dt {
     font-size: var(--fs-2xs);
-    color: var(--grey-400);
+    color: var(--grey-500);
   }
   dd {
     margin: 0;
@@ -118,7 +123,7 @@
   th {
     text-align: left;
     font-size: var(--fs-xs);
-    color: var(--grey-400);
+    color: var(--grey-500);
     font-weight: 500;
   }
   td,
@@ -128,5 +133,13 @@
   }
   .r {
     text-align: right;
+  }
+  .amount,
+  td {
+    font-variant-numeric: tabular-nums;
+  }
+  .muted {
+    margin: 0;
+    font-size: var(--fs-sm);
   }
 </style>

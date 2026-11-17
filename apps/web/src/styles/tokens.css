@@ -306,10 +306,10 @@
   --radius-circle: 50%;
   --radius-control: 3px;
   --control-radius: 3px;
-  --shadow-xs: 0px 1px 1px 0px rgba(14,73,55,.05), 0px 1px 2px 0px rgba(14,73,55,.07);
-  --shadow-sm: 0px 1px 2px 0px rgba(14,73,55,.05), 0px 3px 8px 0px rgba(14,73,55,.08);
-  --shadow-md: 0px 1px 2px 0px rgba(14,73,55,.04), 0px 4px 8px 0px rgba(14,73,55,.06), 0px 8px 18px 0px rgba(14,73,55,.09);
-  --shadow-lg: 0px 2px 4px 0px rgba(14,73,55,.04), 0px 6px 12px 0px rgba(14,73,55,.07), 0px 12px 24px 0px rgba(14,73,55,.09), 0px 24px 48px 0px rgba(14,73,55,.11);
+  --shadow-xs: 0px 0px 0px 1px rgba(22,51,47,0.08);
+  --shadow-sm: 0px 0px 0px 1px rgba(22,51,47,0.08);
+  --shadow-md: 0px 0px 0px 1px rgba(22,51,47,0.1);
+  --shadow-lg: 0px 0px 0px 1px rgba(22,51,47,0.12);
   --shadow-handle: 0px 1px 3px 0px rgba(0,0,0,.35);
   --shadow-focus-halo: 0px 0px 0px 3px #e4f0ec;
   --focus-ring-halo: 0px 0px 0px 3px #e4f0ec;

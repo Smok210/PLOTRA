@@ -15,8 +15,8 @@
     width: var(--s);
     height: var(--s);
     border-radius: 50%;
-    border: 3px solid var(--green-100);
-    border-top-color: var(--green-500);
+    border: 3px solid var(--ui-line);
+    border-top-color: var(--ui-accent);
     animation: spin 0.75s linear infinite;
   }
 </style>

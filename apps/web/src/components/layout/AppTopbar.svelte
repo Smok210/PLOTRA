@@ -38,7 +38,7 @@
   <div class="right">
     {@render right?.()}
     {#if $authStatus === 'authenticated'}
-      {#if showCredits}<span class="credits"><CreditMeter compact={quietPro} /></span>{/if}
+      {#if showCredits}<span class="credits"><CreditMeter /></span>{/if}
       {#if $planType === 'FREE'}
         {#if quietPro}<a class="pro-link" href="/plans">Pro</a>{:else}<span class="getpro"><Button variant="primary" size="small" iconRight="arrow-up-right" href="/plans">{t('Get Pro')}</Button></span>{/if}
       {/if}
@@ -104,6 +104,10 @@
     font-size: var(--fs-sm);
     padding: 7px 14px 7px 16px;
     min-height: 33px;
+  }
+  .credits {
+    display: flex;
+    align-items: center;
   }
   @media (max-width: 1024px) {
     .credits {

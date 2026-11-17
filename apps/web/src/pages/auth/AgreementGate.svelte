@@ -68,6 +68,6 @@
     gap: 0.75rem;
   }
   .links {
-    text-align: center;
+    font-size: var(--fs-xs);
   }
 </style>

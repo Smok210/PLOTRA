@@ -64,16 +64,16 @@
     align-items: center;
     gap: 0.4rem;
     border: 1px solid var(--grey-200);
-    background: var(--grey-50);
+    background: var(--white);
     border-radius: var(--control-radius);
     padding: 0 8px 0 10px;
-    height: 38.4px;
+    height: 40px;
     min-width: 0;
     color: var(--grey-400);
     transition: border-color var(--transition-control);
   }
   .search:focus-within {
-    border-color: var(--green-300);
+    border-color: var(--blue-400);
     background: var(--white);
   }
   .stretch {

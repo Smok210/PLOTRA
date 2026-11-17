@@ -165,7 +165,7 @@
     <label class="label" for="render-notes">{t('Notes')} <span use:tooltip={{ text: t('Notes'), description: t('Describe details you want to see in the render (max. 300 characters).') }}><Icon name="info" size={13} /></span></label>
     <textarea id="render-notes" class="control" rows="3" maxlength="300" placeholder={t('Corten cladding on the tower, a market with stalls on the square…')} bind:value={notes}></textarea>
   {/if}
-  <Button variant="primary" stretch icon="sparkles" {loading} disabled={ws.readOnly} onclick={generate}>{t('Generate render')}</Button>
+  <Button variant="primary" stretch {loading} disabled={ws.readOnly} onclick={generate}>{t('Generate render')}</Button>
   {#if loading}<div class="skeleton-box placeholder" aria-label={t('Render in progress')}></div>{/if}
   {#if ($renders.data ?? []).length}
     <div class="gallery">

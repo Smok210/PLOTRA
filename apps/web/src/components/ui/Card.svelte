@@ -32,7 +32,7 @@
     padding: 1.25rem;
   }
   .selected {
-    border-color: var(--green-300);
+    border-color: var(--blue-400);
   }
   .card-head {
     display: flex;

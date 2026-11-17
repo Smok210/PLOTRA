@@ -133,9 +133,9 @@
   ]);
 </script>
 
-<div class="card" data-testid="environment-card">
+<section class="card" data-testid="environment-card">
   <div class="head">
-    <span class="title"><Icon name="globe" size={15} />{t('Environment')}</span>
+    <span class="title">{t('Environment')}</span>
     {#if !pro}<span class="badge">Pro</span>{/if}
   </div>
   <p class="hint">{t('Noise and sunlight per facade and site hazards from public maps. Bedrooms go to the quiet side, living rooms to the street; your corrections take precedence.')}</p>
@@ -260,18 +260,17 @@
     </Disclosure>
   {/if}
   <p class="disclaimer">{t('Derived values for orientation only – they do not replace a noise, daylight or flood expert report.')}</p>
-</div>
+</section>
 
 <style>
+  /* Abschnitt statt Karte (17.11.): Haarlinie oben, kein Rahmen, keine Fläche */
   .card {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 12px;
-    margin-bottom: 16px;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r);
-    background: var(--ui-surface);
+    padding-top: 16px;
+    margin-bottom: 18px;
+    border-top: 1px solid var(--ui-line);
   }
   .head,
   .opt,
@@ -291,11 +290,8 @@
   }
   .badge {
     font-size: var(--ui-fs-1);
-    font-weight: 600;
-    padding: 1px 8px;
-    border-radius: var(--ui-r-sm);
+    font-weight: 500;
     color: var(--ui-accent-ink);
-    background: var(--ui-accent-soft);
   }
   .hint,
   .cost,
@@ -305,9 +301,7 @@
     color: var(--ui-text-2);
   }
   .disclaimer {
-    font-style: italic;
-    padding-top: 4px;
-    border-top: 1px solid var(--ui-line);
+    color: var(--ui-text-3);
   }
   .opt {
     font-size: var(--ui-fs-2);
@@ -349,7 +343,7 @@
     gap: 8px;
     padding: 5px 8px;
     border: 1px solid transparent;
-    border-radius: 7px;
+    border-radius: var(--ui-r-sm);
     background: none;
     font: inherit;
     font-size: var(--ui-fs-2);
@@ -403,10 +397,9 @@
   .facade {
     display: flex;
     flex-direction: column;
-    gap: 3px;
-    padding: 6px 8px;
-    border-radius: 8px;
-    background: var(--ui-sunken);
+    gap: 4px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--ui-line);
   }
   .f-label {
     font-size: var(--ui-fs-1);
@@ -461,7 +454,7 @@
     align-items: flex-start;
     color: var(--ui-text);
     padding-left: 6px;
-    border-left: 2px solid var(--ui-line);
+    border-left: 1px solid var(--ui-line);
   }
   .hazards li.high {
     border-left-color: var(--ui-danger, #a33a3a);
@@ -485,7 +478,7 @@
     flex-direction: column;
     gap: 1px;
     padding-left: 8px;
-    border-left: 2px solid var(--ui-line);
+    border-left: 1px solid var(--ui-line);
   }
   .sources li.bad {
     border-left-color: var(--ui-warn, #8a6d1f);

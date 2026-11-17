@@ -27,7 +27,7 @@
     padding: 3rem 16px;
   }
   .sub {
-    color: var(--grey-400);
+    color: var(--grey-500);
     margin: 0.5rem 0 1.5rem;
   }
   .widget {

@@ -134,7 +134,7 @@
     inset: 0;
     background: #0000008c;
     cursor: pointer;
-    animation: fade 0.2s ease-out;
+    animation: fade 160ms ease-out;
   }
   .lightbox .backdrop {
     background: #000000d9;
@@ -147,7 +147,7 @@
     max-height: 92vh;
     overflow: auto;
     box-shadow: var(--shadow-md);
-    animation: pop 0.25s var(--ease-standard);
+    animation: pop 160ms cubic-bezier(0.16, 1, 0.3, 1);
     outline: none;
   }
   .content.padded {
@@ -192,7 +192,13 @@
   @keyframes pop {
     from {
       opacity: 0;
-      transform: translateY(8px) scale(0.98);
+      transform: translateY(4px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .backdrop,
+    .content {
+      animation: none;
     }
   }
 </style>

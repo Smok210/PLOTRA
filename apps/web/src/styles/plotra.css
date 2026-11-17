@@ -6,15 +6,7 @@
    blue = Violett/Flieder, teal = Hinweis in Salbei). Diese Datei setzt nur Rollen und Formen.
    Lädt nach tokens.css und ui.css. */
 :root {
-  /* Rollen */
-  --ui-text-3: #6f827e;
-  /* Aktive und gewählte Zustände sind violett; Grünblau bleibt dem Hauptknopf vorbehalten. */
-  --ui-accent: #5b4ba3;
-  --ui-accent-strong: #5b4ba3;
-  --ui-accent-ink: #4a3c8c;
-  --ui-accent-soft: #f4f1fa;
-  --ui-accent-line: #9c8ad0;
-  --ui-select: var(--blue-400);
+  /* Rollen (Akzent = Violett, Text, Signale) stehen in ui.css */
   --text-color: var(--grey-500);
   --tooltip-bg: var(--grey-700);
 
@@ -28,17 +20,30 @@
   --ui-r: 4px;
   --ui-r-lg: 4px;
 
-  /* Keine Schatten außer einer Haarlinie */
-  --shadow-xs: 0 0 0 1px rgba(22, 51, 47, 0.08);
-  --shadow-sm: 0 0 0 1px rgba(22, 51, 47, 0.08);
-  --shadow-md: 0 0 0 1px rgba(22, 51, 47, 0.1);
-  --shadow-lg: 0 0 0 1px rgba(22, 51, 47, 0.12);
+  /* Keine Schatten außer einer Haarlinie: --shadow-xs … --shadow-lg sind in tokens.json (→ tokens.css) als Haarlinie
+     festgelegt und werden hier nicht noch einmal definiert. */
   --shadow-tint: rgb(22, 51, 47);
-  --ui-float-shadow: 0 0 0 1px rgba(22, 51, 47, 0.1);
 
-  /* Grenzpunkt: weißer Ring mit dunkelgrünem Rand (Zeichen D), voller Punkt = aktiv */
+  /* Grenzpunkt: weißer Ring mit dunkelgrünem Rand (Zeichen D), voller Punkt = aktiv.
+     Groß für Reglergriffe, klein (eine Stiftbreite mit der 2-px-Kante) für die Schrittleiste. */
   --punkt: 13px;
   --punkt-rand: 3px;
+  --punkt-s: 12px;
+  --punkt-s-rand: 2px;
+
+  /* Felder: 1 px Haarlinie auf Weiß, Fokus violett */
+  --control-border-width: 1px;
+  --control-surface-color: #fff;
+
+  /* Eine Schriftstufe für Panels, Knöpfe und Felder: --fs-* fällt auf --ui-fs-* (12/13/15) */
+  --fs-2xs: 11px;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-h6: 15px;
+  --control-font-size: 13px;
+
+  /* eine Dauer für Rückmeldungen */
+  --transition-control: 140ms ease-out;
 
   /* Schrift (Entscheidung 11.11.2026): DM Sans für Text und Zahlen (gleich breite Ziffern), DM Mono nur für Codes,
      Kennungen, Fundstellen und Tastenkürzel */
@@ -46,9 +51,6 @@
   --font-family-num: var(--font-family-sans);
 }
 
-.hk-float { border-color: transparent; }
 .hk-num { font-family: var(--font-family-num); font-variant-numeric: tabular-nums; }
 
-
-::selection { background: #e6e0f4; color: #16332f; }
-html { caret-color: #5b4ba3; accent-color: #5b4ba3; scrollbar-color: #8fc4b5 transparent; }
+html { caret-color: #5b4ba3; accent-color: #5b4ba3; scrollbar-color: var(--grey-300) transparent; }

@@ -1,6 +1,6 @@
-/* Semantische UI-Ebene über den Primär-Tokens (tokens.css). Regeln: ../../DESIGN.md
-   Grün = Primäraktion, aktiver Zustand, Marke. Blau = Auswahl in der Szene. Gelborange = Verstoß, Rot = Fehler.
-   Alles andere: kühles Grau aus Dunkelgrün. Rollen und Formen von Designsystem D: plotra.css. */
+/* Semantische UI-Ebene über den Primär-Tokens (tokens.css), Designsystem D „Punkt, Kante, Fläche“ (17.11.2026).
+   Grünblau = nur der Hauptknopf. Violett = Auswahl, aktive Zustände, Prüfungen. Gelborange = Verstoß, Rot = Fehler.
+   Alles andere: Grau aus Dunkelgrün. Form-Entscheidungen und Grenzpunkt: plotra.css. */
 :root {
   /* Flächen */
   --ui-app: var(--grey-50);
@@ -13,14 +13,14 @@
   /* Text: drei Stufen */
   --ui-text: var(--grey-700);
   --ui-text-2: var(--grey-500);
-  --ui-text-3: #8a857e; /* 3.6:1 auf Weiß – nur für Einheiten/Platzhalter neben stärkerem Text */
+  --ui-text-3: #6f827e; /* 4.2:1 auf Weiß – nur für Einheiten/Platzhalter neben stärkerem Text */
 
-  /* Marke / aktiv */
-  --ui-accent: var(--green-500);
-  --ui-accent-strong: var(--green-600);
-  --ui-accent-ink: var(--green-700);
-  --ui-accent-soft: var(--green-50);
-  --ui-accent-line: var(--green-200);
+  /* aktiv / gewählt: Violett */
+  --ui-accent: var(--blue-400);
+  --ui-accent-strong: var(--blue-400);
+  --ui-accent-ink: var(--blue-500);
+  --ui-accent-soft: var(--blue-50);
+  --ui-accent-line: var(--blue-300);
 
   /* Auswahl in der Szene */
   --ui-select: var(--blue-400);
@@ -30,13 +30,13 @@
   --ui-warn-soft: #fff4dc;
   --ui-danger: #c4320a;
   --ui-danger-soft: #fdece6;
-  --ui-ok: var(--green-400);
+  --ui-ok: var(--grey-700);
 
   /* Form */
   --ui-r-sm: 3px;
   --ui-r: 4px;
   --ui-r-lg: 4px;
-  --ui-float-shadow: 0 1px 2px rgba(27, 24, 24, 0.06), 0 6px 20px rgba(27, 24, 24, 0.08);
+  --ui-float-shadow: 0 0 0 1px rgba(22, 51, 47, 0.1); /* nur Haarlinie */
   --ui-ease: cubic-bezier(0.2, 0, 0, 1);
   --ui-fast: 140ms;
 
@@ -47,7 +47,6 @@
   --ui-fs-4: 20px;
 
   /* Arbeitsbereich */
-  --ws-bar-h: 52px;
   --ws-gap: 12px;
   --ws-panel-w: 320px;
 }
@@ -57,7 +56,6 @@
   background: var(--ui-surface);
   border-radius: var(--ui-r-lg);
   box-shadow: var(--ui-float-shadow);
-  border: 1px solid rgba(27, 24, 24, 0.04);
 }
 
 /* Überschrift einer Gruppe in Panels: klein, ruhig, ohne Großbuchstaben-Geschrei */
@@ -79,8 +77,8 @@
 }
 
 ::selection {
-  background: var(--green-150);
-  color: var(--green-700);
+  background: var(--blue-100);
+  color: var(--grey-700);
 }
 
 /* ruhige Scrollleisten in Panels */

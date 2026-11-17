@@ -187,7 +187,7 @@
         </li>
       {/each}
     </ul>
-    <Button size="small" icon="refresh" stretch loading={busy} disabled={ws.readOnly || building.footprint.type !== 'polyline'} onclick={redivide}>{t('Divide again')}</Button>
+    <Button size="small" variant="ghost" icon="refresh" loading={busy} disabled={ws.readOnly || building.footprint.type !== 'polyline'} onclick={redivide}>{t('Divide again')}</Button>
   </div>
 
   {#if unit}
@@ -197,7 +197,7 @@
         <span class="sum"><span class="hk-num">{formatNumber(unit.nia, 1)}</span> <span class="hk-unit">m² {t('NIA')}</span></span>
       </div>
       {#if unit.fit}
-        <p class="hint"><span class="dot" style:background={unit.fit.ok ? '#2e8b57' : '#c0392b'}></span> {unit.fit.ok ? t('plannable') : fitText(unit.fit)}</p>
+        <p class="hint"><span class="dot" style:background={unit.fit.ok ? 'var(--ui-ok)' : 'var(--ui-warn)'}></span> {unit.fit.ok ? t('plannable') : fitText(unit.fit)}</p>
       {/if}
       {#if unitSchema}
         <ul class="rooms">
@@ -216,7 +216,7 @@
   {/if}
 
   <div class="rules">
-    <div class="lib"><Button size="small" icon="layout" stretch onclick={() => (libraryOpen = true)}>{t('Floor plan library')}</Button></div>
+    <div class="lib"><Button size="small" variant="ghost" icon="layout" onclick={() => (libraryOpen = true)}>{t('Floor plan library')}</Button></div>
     <Disclosure id="fp-rooms" icon="units" title={t('Floor plans')} summary={plan.layers.rooms ? t('Room zoning') : t('Off')}>
       <div class="opt"><span>{t('Room zoning (schematic)')}</span><Toggle checked={plan.layers.rooms} label={t('Room zoning (schematic)')} hideLabel onchange={(v) => (plan.layers.rooms = v)} /></div>
       <div class="opt"><span>{t('Room labels')}</span><Toggle checked={plan.layers.labels} label={t('Room labels')} hideLabel onchange={(v) => (plan.layers.labels = v)} /></div>
@@ -229,7 +229,7 @@
         <p class="hint">{t('For these units the floor plan generator finds no layout. Change the unit type or the division before calculating floor plans.')}</p>
         <ul class="issues">
           {#each notPlannable as u (u.key)}
-            <li><button onclick={() => (plan.unitKey = u.key)}><span class="dot" style:background="#c0392b"></span>{t(u.type)} · {fitText(u.fit!)}</button></li>
+            <li><button onclick={() => (plan.unitKey = u.key)}><span class="dot" style:background="var(--ui-warn)"></span>{t(u.type)} · {fitText(u.fit!)}</button></li>
           {/each}
         </ul>
       {/if}
@@ -305,7 +305,7 @@
     gap: 8px;
     padding: 8px 10px;
     border: 1px solid var(--ui-line);
-    border-radius: 8px;
+    border-radius: var(--ui-r-sm);
     color: var(--ui-text);
     font-size: var(--ui-fs-2);
     text-align: left;
@@ -330,29 +330,40 @@
     gap: 4px;
     margin-bottom: 14px;
   }
+  /* Geschoss- und Auswahlknöpfe wie die Werkzeugknöpfe: kein Rahmen, Hover grau, gewählt Flieder ohne Linie */
+  .chips button,
+  .floors button {
+    border-radius: var(--ui-r-sm);
+    color: var(--ui-text-2);
+    transition:
+      background var(--ui-fast) ease-out,
+      color var(--ui-fast) ease-out;
+  }
   .chips button {
     font-size: var(--ui-fs-1);
     padding: 4px 9px;
-    border-radius: var(--ui-r-sm);
-    border: 1px solid var(--ui-line);
-    color: var(--ui-text-2);
   }
   .floors button {
     min-width: 38px;
     height: 30px;
     padding: 0 8px;
-    border-radius: 8px;
-    border: 1px solid var(--ui-line);
     font-size: var(--ui-fs-2);
     font-variant-numeric: tabular-nums;
-    color: var(--ui-text-2);
+  }
+  .chips button:hover,
+  .floors button:hover {
+    background: var(--ui-hover);
+    color: var(--ui-text);
   }
   .chips button.on,
   .floors button.on {
-    border-color: var(--ui-accent-line);
-    background: var(--ui-accent-soft);
-    color: var(--ui-accent-ink);
-    font-weight: 600;
+    background: var(--blue-50);
+    color: var(--blue-400);
+  }
+  .chips button:focus-visible,
+  .floors button:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: -2px;
   }
   .floor-head,
   .row-head,
@@ -377,7 +388,7 @@
     font-weight: 600;
     color: var(--ui-text-2);
     padding: 3px 8px;
-    border-radius: 7px;
+    border-radius: var(--ui-r-sm);
     border: 1px solid var(--ui-line);
   }
   .sheet-toggle:hover {
@@ -388,7 +399,10 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    margin-bottom: 16px;
+    margin-bottom: 18px;
+  }
+  .group > :global(.btn) {
+    align-self: flex-start;
   }
   .sum {
     font-size: var(--ui-fs-1);
@@ -421,16 +435,14 @@
   .dot {
     width: 10px;
     height: 10px;
-    border-radius: 3px;
+    border-radius: 2px;
     display: inline-block;
     flex-shrink: 0;
-    box-shadow: inset 0 0 0 1px rgba(27, 24, 24, 0.12);
   }
   .unit-card {
-    padding: 12px;
-    border-radius: var(--ui-r);
-    background: var(--ui-sunken);
-    margin-bottom: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--ui-line);
+    margin-bottom: 18px;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -471,7 +483,7 @@
     border-bottom: 1px solid var(--ui-line);
   }
   .lib {
-    margin-bottom: 10px;
+    margin-bottom: 8px;
   }
   .hint {
     font-size: var(--ui-fs-1);
@@ -490,12 +502,7 @@
     flex: 1;
   }
   .soon-badge {
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    padding: 1px 6px;
-    border-radius: var(--ui-r-sm);
-    border: 1px dashed var(--ui-line-strong);
-    color: var(--ui-text-2);
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-3);
   }
 </style>

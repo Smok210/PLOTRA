@@ -88,7 +88,7 @@
     align-items: center;
   }
   .empty {
-    color: var(--grey-400);
+    color: var(--grey-500);
     font-style: italic;
   }
   .list {

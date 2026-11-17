@@ -1399,5 +1399,8 @@
   "Street noise without noise data (fallback)": "Hałas uliczny bez danych o hałasie (wariant zastępczy)",
   "Only used when the noise map has no values for this building; with values the noise map applies.": "Stosowane tylko wtedy, gdy mapa hałasu nie ma wartości dla tego budynku; przy wartościach obowiązuje mapa hałasu.",
   "from the west-south-west": "z zachodniego południowego zachodu",
-  "See what a plot can do.": "Zobacz, co może dać działka."
+  "See what a plot can do.": "Zobacz, co może dać działka.",
+  "Set as reference": "Jako odniesienie",
+  "All zones": "Wszystkie strefy",
+  "Page not found": "Nie znaleziono strony"
 }

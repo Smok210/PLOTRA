@@ -24,7 +24,7 @@
       items: [
         ['account', 'Profile', 'user'],
         ['billing', 'Billing', 'receipt'],
-        ['plans', 'Plans', 'sparkles']
+        ['plans', 'Plans', 'card']
       ]
     },
     { cat: 'Security', items: [['security', 'Password & Security', 'shield'], ...(apiKeysAllowed ? [['api-keys', 'API keys', 'lock']] : [])] },
@@ -98,10 +98,10 @@
     min-width: 0;
   }
   .side-bar-menu {
-    width: max(17rem, 15%);
-    max-width: 20rem;
+    width: 15rem;
     flex-shrink: 0;
-    background: var(--green-50);
+    background: var(--white);
+    border-right: 1px solid var(--grey-200);
     padding: 2rem 1.25rem;
     display: flex;
     flex-direction: column;
@@ -114,7 +114,10 @@
     font-size: var(--fs-xs);
     color: var(--grey-500);
     text-decoration: none;
-    margin-bottom: 1rem;
+    margin-bottom: 1.5rem;
+  }
+  .back:hover {
+    color: var(--grey-700);
   }
   .me {
     display: flex;
@@ -126,7 +129,7 @@
   }
   .me span {
     font-size: var(--fs-xs);
-    color: var(--grey-400);
+    color: var(--grey-500);
     overflow: hidden;
     text-overflow: ellipsis;
   }
@@ -144,27 +147,34 @@
     padding: 0.45rem 0.6rem;
     border-radius: var(--radius-sm);
     font-size: var(--fs-sm);
-    color: var(--grey-600);
+    color: var(--grey-500);
     text-decoration: none;
+    transition: background-color 120ms ease-out, color 120ms ease-out;
   }
   .navItem :global(.nav-icon) {
-    color: var(--grey-500);
+    color: var(--grey-400);
   }
   .navItem:hover {
-    background: var(--green-150);
+    background: var(--grey-100);
+    color: var(--grey-700);
   }
   .navItem.active {
-    background: var(--white);
     color: var(--grey-700);
     font-weight: 600;
   }
   .navItem.active :global(.nav-icon) {
-    color: var(--blue-400);
+    color: var(--grey-700);
   }
   .content {
     flex: 1;
     min-width: 0;
-    padding: 2.5rem;
+    padding: 2.5rem 3rem;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .navItem,
+    .side-bar-menu {
+      transition: none !important;
+    }
   }
   .burger,
   .close-button,
@@ -182,7 +192,7 @@
       bottom: 0;
       z-index: var(--z-modal);
       transform: translateX(-100%);
-      transition: transform 0.25s var(--ease-standard);
+      transition: transform 180ms ease-out;
       width: min(18rem, 85vw);
       overflow-y: auto;
     }
@@ -198,7 +208,7 @@
       display: block;
       position: fixed;
       inset: 0;
-      background: #0000008c;
+      background: rgb(22 51 47 / 0.4);
       z-index: var(--z-modal-backdrop);
     }
     .content {

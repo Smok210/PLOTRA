@@ -1380,7 +1380,7 @@
     inset: 0;
     overflow: hidden;
     touch-action: none;
-    background: #f0edea;
+    background: var(--grey-100);
   }
   .drawing {
     cursor: crosshair;
@@ -1472,7 +1472,7 @@
     text-overflow: ellipsis;
   }
   .google-attr.err {
-    color: #b42318;
+    color: var(--ui-danger);
     white-space: normal;
   }
   .levels {

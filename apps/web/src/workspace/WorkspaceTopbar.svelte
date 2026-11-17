@@ -89,13 +89,13 @@
           aria-label={t('Scenario {name} – double-click to rename', { name: variantName(ws.evaluation?.name) })}>{variantName(ws.evaluation?.name)}</button
         >
       {/if}
-      {#if ws.readOnly}<Badge tone="grey">{t('View only')}</Badge>{:else}
+      {#if ws.readOnly}<Badge tone="grey">{t('View only')}</Badge>{:else if sync.tone !== 'ok'}
         <button
           class="sync {sync.tone}"
           aria-label={sync.label}
           use:tooltip={{ text: sync.label, placement: 'bottom' }}
           onclick={() => (ws.saveState === 'failed' || ws.saveState === 'dirty' || ws.saveState === 'offline' ? ws.flush() : undefined)}
-        ><span class="dot"></span></button>
+        ><Icon name={sync.tone === 'bad' ? 'cloud-off' : 'cloud-sync'} size={16} /></button>
       {/if}
     </div>
   {/snippet}
@@ -105,10 +105,10 @@
   {#snippet right()}
     {#if !ws.readOnly}
       <div class="actions">
-        <IconButton icon="undo" label={t('Undo')} description="Ctrl/⌘ + Z" disabled={!ws.canUndo} onclick={() => ws.undo()} />
-        <IconButton icon="redo" label={t('Redo')} description="Ctrl/⌘ + Y" disabled={!ws.canRedo} onclick={() => ws.redo()} />
+        <IconButton shape="square" size="small" icon="undo" label={t('Undo')} description="Ctrl/⌘ + Z" disabled={!ws.canUndo} onclick={() => ws.undo()} />
+        <IconButton shape="square" size="small" icon="redo" label={t('Redo')} description="Ctrl/⌘ + Y" disabled={!ws.canRedo} onclick={() => ws.redo()} />
         <span class="vr" aria-hidden="true"></span>
-        <IconButton icon="user-plus" label={t('Share project')} onclick={onShare} />
+        <IconButton shape="square" size="small" icon="user-plus" label={t('Share project')} onclick={onShare} />
       </div>
     {/if}
   {/snippet}
@@ -169,22 +169,19 @@
     height: 22px;
     display: grid;
     place-items: center;
-    border-radius: 50%;
+    border-radius: var(--ui-r-sm);
     flex-shrink: 0;
   }
-  .dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--ui-ok);
-    transition: background var(--ui-fast);
+  /* Speicherstatus (17.11.): „alles gespeichert“ zeigt nichts – kein Kreis, der neben der Schrittleiste wie ein
+     fünfter Punkt wirkt. Speichern/ungespeichert: Wolke in ui-text-3, Fehler: durchgestrichene Wolke in Rot. */
+  .sync {
+    color: var(--ui-text-3);
   }
-  .sync.busy .dot {
-    background: var(--blue-400);
+  .sync.bad {
+    color: var(--ui-danger);
   }
-  .sync.bad .dot {
-    background: var(--ui-danger);
-    box-shadow: 0 0 0 3px var(--ui-danger-soft);
+  .sync:hover {
+    background: var(--ui-hover);
   }
   .actions {
     display: flex;

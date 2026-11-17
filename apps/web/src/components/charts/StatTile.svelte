@@ -1,5 +1,6 @@
 <script lang="ts">
-  // Kennzahl-Kachel: Piktogramm + Bezeichnung, darunter der Wert; optional eine Nebenzeile.
+  // Kennzahl: Bezeichnung, darunter der Wert; optional eine Nebenzeile. Ohne Rahmen und Fläche (17.11.),
+  // die Kennzahlen stehen als ruhiger Block im Raster; Piktogramm nur noch, wenn ausdrücklich übergeben.
   import Icon from '../ui/Icon.svelte';
   interface Props {
     icon?: string;
@@ -25,10 +26,6 @@
     flex-direction: column;
     gap: 2px;
     min-width: 0;
-    padding: 10px 12px;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r);
-    background: var(--ui-surface);
   }
   .lbl {
     display: inline-flex;
@@ -41,7 +38,6 @@
   .val {
     font-family: var(--font-family-num);
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.03em;
     color: var(--ui-text);
     font-size: var(--chart-fs-value, var(--ui-fs-4));
     font-weight: 600;
@@ -59,8 +55,6 @@
   .sub {
     color: var(--ui-text-3);
     font-size: var(--chart-fs, var(--ui-fs-1));
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    line-height: 1.35;
   }
 </style>

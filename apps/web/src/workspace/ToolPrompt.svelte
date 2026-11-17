@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Grüne Hint-Pill über der Toolbar + HUD (Geschosse, Breite, Höhe, Fläche).
+  // Hinweisleiste über der Werkzeugleiste (D, 17.11.: weiße schwebende Fläche, Tasten als <kbd>) + HUD (Geschosse, Breite, Höhe, Fläche).
   import Icon from '../components/ui/Icon.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { formatNumber } from '../lib/util/math';
@@ -29,7 +29,7 @@
     ['right', 'Right', 'align-right']
   ] as const;
 
-  // Hint texts: one translatable sentence per tool; the {placeholders} are rendered as key caps (<b class="prompt-key">).
+  // Hint texts: one translatable sentence per tool; the {placeholders} are rendered as key caps (<kbd class="prompt-key">).
   const KEYS: Record<string, string> = { arrows: '←/↑/→', enter: 'Enter ↵', esc: 'Esc', p: 'P', l: 'L' };
   function message(k: string): string {
     switch (k) {
@@ -82,7 +82,7 @@
 {#if text && dismissed !== text && message(text)}
   <div class="tool-prompt" role="status" aria-live="polite">
     <span class="msg">
-      {#each keyParts(message(text)) as part, i (i)}{#if part.key}<b class="prompt-key">{part.text}</b>{:else}{part.text}{/if}{/each}
+      {#each keyParts(message(text)) as part, i (i)}{#if part.key}<kbd class="prompt-key">{part.text}</kbd>{:else}{part.text}{/if}{/each}
     </span>
     <span class="prompt-divider"></span>
     <button class="prompt-dismiss" aria-label={t('Dismiss hint')} onclick={() => (dismissed = text)}><Icon name="x" size={14} /></button>
@@ -117,22 +117,23 @@
 {/if}
 
 <style>
+  /* nur der tippbare Wert bekommt eine Linie */
   .readout-row.editable .readout-value {
-    outline: 1px solid var(--grey-300);
-    background: var(--white);
+    box-shadow: inset 0 0 0 1px var(--grey-300);
   }
   .tool-prompt {
     display: flex;
     align-items: center;
     gap: 0.6rem;
-    background: var(--green-600);
-    color: var(--green-50);
-    font-size: var(--fs-sm);
-    padding: 0.5rem 0.9rem;
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-sm);
+    background: var(--white);
+    color: var(--ui-text);
+    font-size: var(--ui-fs-2);
+    line-height: 1.45;
+    padding: 0.45rem 0.6rem 0.45rem 0.8rem;
+    border-radius: var(--ui-r);
+    box-shadow: var(--shadow-md);
     max-width: 100%;
-    animation: hint-fade 0.4s ease-out;
+    animation: hint-fade 160ms ease-out;
   }
   .prompt-stack {
     position: absolute;
@@ -156,10 +157,10 @@
     align-items: center;
     gap: 0.25rem;
     background: var(--white);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-sm);
+    border-radius: var(--ui-r);
+    box-shadow: var(--shadow-md);
     padding: 0.25rem;
-    font-size: var(--fs-xs);
+    font-size: var(--ui-fs-1);
   }
   .draw-align-lbl {
     color: var(--grey-500);
@@ -170,36 +171,47 @@
     align-items: center;
     gap: 0.3rem;
     padding: 0.3rem 0.55rem;
-    border-radius: var(--radius-sm);
-    border: 1px solid transparent;
+    border-radius: var(--ui-r-sm);
     color: var(--grey-600);
+    transition: background var(--ui-fast) ease-out;
   }
   .draw-align button:hover {
-    background: var(--grey-100);
+    background: var(--ui-hover);
   }
   .draw-align button.checked {
-    background: var(--green-100);
-    color: var(--green-500);
-    border-color: var(--green-300);
+    background: var(--blue-50);
+    color: var(--blue-400);
   }
   .prompt-key {
-    font-weight: 600;
-    color: var(--white);
+    font-family: var(--font-family-mono);
+    font-size: var(--ui-fs-1);
+    padding: 1px 5px;
+    border-radius: var(--ui-r-sm);
+    background: var(--grey-100);
+    box-shadow: inset 0 0 0 1px var(--ui-line);
+    color: var(--ui-text);
+    white-space: nowrap;
   }
   .prompt-divider {
     width: 1px;
-    align-self: stretch;
-    background: rgba(255, 255, 255, 0.25);
+    height: 16px;
+    background: var(--ui-line);
   }
   .prompt-dismiss {
-    color: inherit;
+    color: var(--ui-text-2);
     display: flex;
+    padding: 4px;
+    border-radius: var(--ui-r-sm);
+  }
+  .prompt-dismiss:hover {
+    background: var(--ui-hover);
+    color: var(--ui-text);
   }
   .tool-readout {
     position: fixed;
     z-index: 10000;
     background: var(--white);
-    border-radius: var(--radius-lg);
+    border-radius: var(--ui-r);
     box-shadow: var(--shadow-md);
     padding: 0.5rem;
     display: flex;
@@ -218,24 +230,24 @@
   .readout-value {
     flex: 1;
     text-align: right;
-    background: var(--grey-100);
-    border-radius: var(--radius-xs);
-    padding: 1px 6px;
+    border-radius: var(--ui-r-sm);
+    padding: 1px 4px;
     color: var(--grey-700);
     font-variant-numeric: tabular-nums;
   }
   .readout-unit {
-    color: var(--grey-400);
+    color: var(--ui-text-3);
   }
   .typed {
     text-align: right;
-    color: var(--green-600);
+    color: var(--blue-400);
     font-weight: 600;
+    font-variant-numeric: tabular-nums;
   }
   @keyframes hint-fade {
     from {
       opacity: 0;
-      transform: translateY(6px);
+      transform: translateY(4px);
     }
   }
 </style>

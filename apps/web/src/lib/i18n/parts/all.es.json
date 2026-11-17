@@ -1399,5 +1399,8 @@
   "Street noise without noise data (fallback)": "Ruido de la calle sin datos de ruido (alternativa)",
   "Only used when the noise map has no values for this building; with values the noise map applies.": "Solo se usa si el mapa de ruido no tiene valores para este edificio; con valores se aplica el mapa de ruido.",
   "from the west-south-west": "del oeste-suroeste",
-  "See what a plot can do.": "Ver lo que puede dar un solar."
+  "See what a plot can do.": "Ver lo que puede dar un solar.",
+  "Set as reference": "Como referencia",
+  "All zones": "Todas las zonas",
+  "Page not found": "Página no encontrada"
 }

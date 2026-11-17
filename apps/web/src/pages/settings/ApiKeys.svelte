@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from '../../lib/i18n/index.svelte';
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
-  import Card from '../../components/ui/Card.svelte';
+  import Card from './Section.svelte';
   import Button from '../../components/ui/Button.svelte';
   import TextInput from '../../components/ui/TextInput.svelte';
   import Checkbox from '../../components/ui/Checkbox.svelte';
@@ -56,14 +56,17 @@
 </div>
 
 <style>
+  .muted {
+    color: var(--grey-500);
+  }
   .h {
     font-size: var(--fs-xl);
-    margin-bottom: 1.5rem;
+    margin-bottom: 2rem;
   }
   .stack {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 2.25rem;
     max-width: 44rem;
   }
   .f {
@@ -76,10 +79,8 @@
     margin-top: 1rem;
   }
   .empty-state {
-    border: 1px dashed var(--grey-300);
-    border-radius: var(--radius-md);
-    padding: 1rem;
-    color: var(--grey-400);
+    font-size: var(--fs-sm);
+    color: var(--grey-500);
   }
   .key {
     display: flex;

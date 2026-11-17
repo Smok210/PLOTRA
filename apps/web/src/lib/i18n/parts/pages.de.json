@@ -79,7 +79,7 @@
   "Forgot your password?": "Passwort vergessen?",
   "Generative zone {n}": "Generative Zone {n}",
   "Germany": "Deutschland",
-  "Get a generous monthly credit allowance, unlimited projects and exports. Unleash the full potential of PLOTRA!": "Großzügiges monatliches Credit-Kontingent, unbegrenzte Projekte und Exporte. Nutzen Sie das volle Potenzial von PLOTRA!",
+  "Get a generous monthly credit allowance, unlimited projects and exports. Unleash the full potential of PLOTRA!": "Mehr Credits, unbegrenzte Projekte und Exporte.",
   "Get a personal walkthrough of PLOTRA with our team.": "Lassen Sie sich PLOTRA persönlich von unserem Team zeigen.",
   "Go to PLOTRA": "Zu PLOTRA",
   "PLOTRA demo": "PLOTRA-Demo",
@@ -244,5 +244,6 @@
   "{n} credits/month": "{n} Credits/Monat",
   "{n} parcel": "{n} Flurstück",
   "{n} parcels": "{n} Flurstücke",
-  "See what a plot can do.": "Sehen, was ein Grundstück kann."
+  "See what a plot can do.": "Sehen, was ein Grundstück kann.",
+  "Page not found": "Seite nicht gefunden"
 }

@@ -185,7 +185,7 @@
               ondblclick={doExport}
               onkeydown={onKey}
             >
-              <span class="ic"><Icon name={f.icon} size={20} /></span>
+              <span class="ic"><Icon name={f.icon} size={16} /></span>
               <span class="tx">
                 <span class="ti">{t(f.title)}<span class="ext">{f.ext}</span></span>
                 <span class="d">{off ?? t(f.desc)}</span>
@@ -219,31 +219,32 @@
   h3 {
     margin: 0 0 8px;
   }
+  /* Liste statt Kartenraster (17.11.): Zeilen ohne Rahmen, Piktogramm ohne Kachel, Format als grauer Text.
+     Gewählt = zarte violette Fläche mit Haarkante. */
   .formats {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    gap: 2px 12px;
   }
   .card {
     display: flex;
     gap: 10px;
     align-items: flex-start;
     text-align: left;
-    border: 1px solid var(--ui-line);
+    border: 1px solid transparent;
     border-radius: var(--ui-r);
-    padding: 10px 12px;
-    background: var(--ui-surface);
+    padding: 8px;
+    background: none;
     color: var(--ui-text);
     transition: border-color var(--ui-fast) var(--ui-ease), background var(--ui-fast) var(--ui-ease);
   }
   .card:hover:not(:disabled) {
-    border-color: var(--ui-line-strong);
     background: var(--ui-hover);
   }
-  .card.selected {
-    border-color: var(--ui-accent);
+  .card.selected,
+  .card.selected:hover {
+    border-color: var(--ui-accent-line);
     background: var(--ui-accent-soft);
-    box-shadow: inset 0 0 0 1px var(--ui-accent);
   }
   .card:disabled {
     opacity: 0.5;
@@ -254,19 +255,13 @@
     outline-offset: 2px;
   }
   .ic {
-    width: 32px;
-    height: 32px;
-    border-radius: var(--ui-r-sm);
-    background: var(--ui-sunken);
-    color: var(--ui-text-2);
     display: flex;
-    align-items: center;
-    justify-content: center;
     flex-shrink: 0;
+    padding-top: 1px;
+    color: var(--ui-text-3);
   }
   .card.selected .ic {
-    background: var(--ui-surface);
-    color: var(--ui-accent-strong);
+    color: var(--ui-accent-ink);
   }
   .tx {
     display: flex;
@@ -282,14 +277,9 @@
     font-weight: 600;
   }
   .ext {
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    color: var(--ui-text-2);
-    border: 1px solid var(--ui-line-strong);
-    border-radius: 4px;
-    padding: 0 4px;
-    line-height: 1.5;
+    font-size: var(--ui-fs-1);
+    font-weight: 400;
+    color: var(--ui-text-3);
   }
   .d {
     font-size: var(--ui-fs-1);
@@ -301,7 +291,7 @@
     align-items: center;
     gap: 16px;
     margin-top: 18px;
-    padding-top: 14px;
+    padding-top: 16px;
     border-top: 1px solid var(--ui-line);
     min-height: 44px;
   }

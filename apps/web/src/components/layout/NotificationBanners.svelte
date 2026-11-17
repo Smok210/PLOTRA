@@ -39,10 +39,10 @@
     position: relative;
   }
   .error {
-    background: var(--pink-600);
+    background: var(--ui-danger);
   }
   .warning {
-    background: var(--yellow-600);
+    background: var(--ui-warn);
   }
   .close-button {
     position: absolute;

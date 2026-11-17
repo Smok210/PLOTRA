@@ -235,8 +235,9 @@
   }
   .link {
     font-size: var(--fs-xs);
-    color: var(--green-600);
+    color: var(--grey-600);
     text-decoration: underline;
+    text-underline-offset: 2px;
     align-self: flex-start;
   }
   .options {
@@ -254,12 +255,12 @@
     font-size: var(--fs-sm);
   }
   .option-box span {
-    color: var(--grey-400);
+    color: var(--grey-500);
     font-size: var(--fs-xs);
   }
   .option-box.selected {
-    border-color: var(--green-300);
-    background: var(--green-50);
+    border-color: var(--blue-400);
+    background: var(--blue-50);
   }
   .option-box.small {
     padding: 0.5rem 0.75rem;
@@ -272,8 +273,7 @@
     gap: 0.5rem;
   }
   .alt {
-    text-align: center;
     font-size: var(--fs-xs);
-    color: var(--grey-400);
+    color: var(--grey-500);
   }
 </style>

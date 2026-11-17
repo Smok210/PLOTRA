@@ -72,7 +72,7 @@
     right: 0;
     top: 10px;
     height: 2px;
-    background: var(--grey-300);
+    background: var(--ui-line);
     border-radius: 2px;
   }
   .fill {
@@ -119,7 +119,8 @@
     right: 0;
     top: 22px;
     font-size: var(--fs-2xs);
-    color: var(--grey-400);
+    color: var(--grey-500);
+    font-variant-numeric: tabular-nums;
   }
   .ticks span {
     position: absolute;

@@ -1,6 +1,8 @@
 <script lang="ts">
   // Messbalken: Ist-Wert gegen ein Ziel (Strich) oder eine Zielspanne (Band) auf einer festen Skala.
-  // Farbe: Grün = Ist; Bernstein mit Symbol, wenn ein Grenzwert überschritten ist. Ziel und Skala bleiben neutral.
+  // Farbe: Violett = Ist; Bernstein mit Symbol, wenn ein Grenzwert überschritten ist (Balken und Wert). Liegt der Wert nur
+  // außerhalb der Zielspanne, ist das eine Abweichung, kein Verstoß: Wert und Symbol bernstein, der Balken bleibt violett.
+  // Die Grenzen der Spanne stehen als Striche über dem Balken, damit sie auch bei Überschreitung zu sehen sind.
   import Icon from '../ui/Icon.svelte';
   import { tooltip } from '../../lib/actions/tooltip';
   import { formatNumber } from '../../lib/util/math';
@@ -27,17 +29,18 @@
   const pos = (v: number) => `${Math.max(0, Math.min(100, (v / (max || 1)) * 100))}%`;
   const fmt = (v: number) => formatNumber(v, decimals);
   const over = $derived(limit !== undefined && value !== undefined && value > limit + 1e-9);
+  const outside = $derived(!!range && value !== undefined && (value > range[1] + 1e-9 || value < range[0] - 1e-9));
   const goal = $derived(range ? `${fmt(range[0])}–${fmt(range[1])}` : target !== undefined ? fmt(target) : null);
   const tip = $derived(
     value === undefined ? label : `${label}: ${fmt(value)}${unit ? ' ' + unit : ''}${goal ? ` · ${targetLabel ?? t('Target')} ${goal}${unit ? ' ' + unit : ''}` : ''}`
   );
 </script>
 
-<div class="meter" class:over>
+<div class="meter" class:over class:outside>
   <div class="head">
     <span class="lbl">{#if icon}<Icon name={icon} size={15} />{/if}{label}</span>
     <span class="val">
-      {#if over}<Icon name="alert" size={13} />{/if}
+      {#if over || outside}<Icon name="alert" size={13} />{/if}
       <b>{value === undefined ? '–' : fmt(value)}</b>{#if unit}<span class="unit">{unit}</span>{/if}
       {#if goal}<span class="goal">{targetLabel ?? t('Target')} {goal}</span>{/if}
     </span>
@@ -56,16 +59,16 @@
   >
     {#if range}<span class="band" style:left={pos(range[0])} style:width="calc({pos(range[1])} - {pos(range[0])})"></span>{/if}
     {#if value !== undefined}<span class="fill" style:width={pos(value)}></span>{/if}
+    {#if range}<span class="tick edge" style:left={pos(range[0])}></span><span class="tick edge" style:left={pos(range[1])}></span>{/if}
     {#if target !== undefined}<span class="tick" style:left={pos(target)}></span>{/if}
   </div>
-  <div class="scale" aria-hidden="true"><span>0</span><span>{formatNumber(max, max < 10 && max % 1 ? 1 : 0)}{unit ? ' ' + unit : ''}</span></div>
 </div>
 
 <style>
   .meter {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 6px;
     font-size: var(--chart-fs, var(--ui-fs-1));
     color: var(--ui-text);
   }
@@ -85,7 +88,6 @@
   .val {
     font-family: var(--font-family-num);
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.03em;
     display: inline-flex;
     align-items: baseline;
     gap: 4px;
@@ -99,6 +101,10 @@
     align-self: center;
     color: var(--ui-warn);
   }
+  .over .val b,
+  .outside .val b {
+    color: var(--ui-warn-ink, var(--ui-warn));
+  }
   .unit {
     color: var(--ui-text-3);
   }
@@ -108,8 +114,8 @@
   }
   .track {
     position: relative;
-    height: 8px;
-    border-radius: 4px;
+    height: 6px;
+    border-radius: 3px;
     background: var(--ui-sunken);
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
@@ -129,7 +135,7 @@
   .fill {
     left: 0;
     min-width: 2px;
-    border-radius: 4px;
+    border-radius: 3px;
     background: var(--ui-accent);
   }
   .over .fill {
@@ -152,11 +158,10 @@
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
-  .scale {
-    display: flex;
-    justify-content: space-between;
-    color: var(--ui-text-3);
-    font-size: 11px;
-    line-height: 1;
+  /* Grenzen der Zielspanne: leiser als der Zielstrich, aber über dem Ist-Balken */
+  .tick.edge {
+    top: -3px;
+    bottom: -3px;
+    background: var(--ui-text-2);
   }
 </style>

@@ -3,7 +3,6 @@
   import LanguageSelect from '../../lib/i18n/LanguageSelect.svelte';
   import Avatar from '../ui/Avatar.svelte';
   import Icon from '../ui/Icon.svelte';
-  import Badge from '../ui/Badge.svelte';
   import { user, displayName, planType, logout } from '../../lib/stores/session';
   import { clickOutside } from '../../lib/actions/tooltip';
   import { APP_VERSION } from '../../lib/config';
@@ -43,7 +42,7 @@
       </div>
       <div class="planDetails">
         <span>{t('Plan')}</span>
-        <Badge tone={$planType === 'FREE' ? 'grey' : 'dark'}>{$planType}</Badge>
+        <span class="plan-name">{$planType ? $planType.charAt(0) + $planType.slice(1).toLowerCase() : ''}</span>
       </div>
       <div class="planDetails">
         <span>{t('Language')}</span>
@@ -51,7 +50,7 @@
       </div>
       <a role="menuitem" href="/settings/account" onclick={() => (open = false)}><Icon name="settings" size={16} /> {t('Settings')}</a>
       <a role="menuitem" href="/invitations" onclick={() => (open = false)}><Icon name="mail" size={16} /> {t('Invitations')}</a>
-      <a role="menuitem" href="/plans" onclick={() => (open = false)}><Icon name="sparkles" size={16} /> {t('Plans')}</a>
+      <a role="menuitem" href="/plans" onclick={() => (open = false)}><Icon name="card" size={16} /> {t('Plans')}</a>
       <a role="menuitem" href="/book-demo" onclick={() => (open = false)}><Icon name="calendar" size={16} /> {t('Book a demo')}</a>
       <button role="menuitem" onclick={() => logout()}><Icon name="logout" size={16} /> {t('Log out')}</button>
       <div class="version">v{APP_VERSION}</div>
@@ -70,7 +69,7 @@
     transition: outline-color var(--transition-control);
   }
   .clickable:hover {
-    outline: 2px solid var(--green-200);
+    outline: 2px solid var(--grey-300);
   }
   .dropdownMenu {
     position: absolute;
@@ -86,6 +85,18 @@
     z-index: var(--z-modal);
     display: flex;
     flex-direction: column;
+    animation: menu-in 160ms ease-out;
+  }
+  @keyframes menu-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .dropdownMenu {
+      animation: none;
+    }
   }
   .userDetails {
     display: flex;
@@ -102,7 +113,7 @@
   }
   .email {
     font-size: var(--fs-xs);
-    color: var(--grey-400);
+    color: var(--grey-500);
     overflow: hidden;
     text-overflow: ellipsis;
   }
@@ -113,8 +124,16 @@
     padding: 0.5rem;
     margin: 0.25rem 0;
     border-top: 1px solid var(--grey-200);
-    border-bottom: 1px solid var(--grey-200);
     font-size: var(--fs-xs);
+    color: var(--grey-600);
+  }
+  .planDetails + .planDetails {
+    margin-top: 0;
+  }
+  .planDetails + [role='menuitem'] {
+    margin-top: 0.25rem;
+    border-top: 1px solid var(--grey-200);
+    border-radius: 0;
   }
   [role='menuitem'] {
     display: flex;
@@ -131,9 +150,13 @@
   [role='menuitem']:focus-visible {
     background: var(--grey-100);
   }
+  .plan-name {
+    font-weight: 600;
+    color: var(--grey-700);
+  }
   .version {
     font-size: var(--fs-2xs);
-    color: var(--grey-400);
+    color: var(--grey-500);
     padding: 0.25rem 0.5rem 0;
   }
 </style>

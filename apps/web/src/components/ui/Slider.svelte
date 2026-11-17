@@ -133,7 +133,7 @@
   }
   .num:focus {
     outline: none;
-    border-color: var(--ui-accent-line);
+    border-color: var(--blue-400);
   }
   .slider {
     appearance: none;

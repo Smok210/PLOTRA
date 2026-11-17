@@ -1399,5 +1399,8 @@
   "Street noise without noise data (fallback)": "Bruit routier sans données de bruit (repli)",
   "Only used when the noise map has no values for this building; with values the noise map applies.": "Utilisé uniquement si la carte de bruit n’a pas de valeurs pour ce bâtiment ; sinon la carte de bruit s’applique.",
   "from the west-south-west": "de l’ouest-sud-ouest",
-  "See what a plot can do.": "Voir ce qu'un terrain peut devenir."
+  "See what a plot can do.": "Voir ce qu'un terrain peut devenir.",
+  "Set as reference": "Comme référence",
+  "All zones": "Toutes les zones",
+  "Page not found": "Page introuvable"
 }

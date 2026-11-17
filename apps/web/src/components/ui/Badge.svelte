@@ -22,7 +22,7 @@
   }
   .green {
     background: var(--green-100);
-    color: var(--green-600);
+    color: var(--grey-700);
   }
   .grey {
     background: var(--grey-100);

@@ -204,9 +204,12 @@
     border-radius: var(--radius-sm);
     color: var(--grey-600);
   }
-  .items li button:hover,
+  .items li button:hover {
+    background: var(--ui-hover);
+    color: var(--ui-text);
+  }
   .items li button.active {
-    background: var(--green-50);
-    color: var(--green-600);
+    background: var(--ui-accent-soft);
+    color: var(--ui-accent-ink);
   }
 </style>

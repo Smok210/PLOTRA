@@ -214,9 +214,9 @@
   }
 </script>
 
-<div class="card">
+<section class="card">
   <div class="head">
-    <span class="title"><Icon name="step-plans" size={15} />{t('Detailed floor plans')}</span>
+    <span class="title">{t('Detailed floor plans')}</span>
     {#if !pro}<span class="badge">Pro</span>{/if}
   </div>
   <p class="hint">{t('Rooms, walls, doors and windows per section, checked against state building law and funding rules.')}</p>
@@ -236,18 +236,15 @@
   {#if lawNote}
     <p class="warn"><Icon name="alert" size={13} /><span>{lawNote}</span></p>
   {/if}
-  {#if noiseNote}
-    <p class="hint">{noiseNote}</p>
-  {/if}
-  {#if windNote}
-    <p class="hint">{windNote}</p>
-  {/if}
   {#if windAttribution}
     <p class="hint attribution">{windAttribution}</p>
   {/if}
 
   {#if editing}
+    <!-- Erläuterungen (Lärmkarte, Nebenwindrichtung) erst beim Ändern: sichtbar bleiben Zweck, Werte, Knopf und Kosten -->
     <div class="env" id="fp-detected-edit">
+      {#if noiseNote}<p class="hint wide">{noiseNote}</p>{/if}
+      {#if windNote}<p class="hint wide">{windNote}</p>{/if}
       <Select
         label={t('Building law')}
         size="small"
@@ -352,7 +349,7 @@
   {/if}
   {#if noiseFindings.length}
     <details class="noise-findings">
-      <summary>{t('Noise in the division: {n} sections with remarks', { n: noiseFindings.length })}</summary>
+      <summary><Icon name="alert" size={13} /><span>{t('Noise in the division: {n} sections with remarks', { n: noiseFindings.length })}</span><span class="chev"><Icon name="chevron-down" size={12} /></span></summary>
       <ul>
         {#each noiseFindings as f (f.blockIndex)}
           <li><span class="muted">{t('Section {n}', { n: f.blockIndex + 1 })}:</span> <span lang="de">{f.text}</span></li>
@@ -461,7 +458,7 @@
       </ul>
     </Disclosure>
   {/if}
-</div>
+</section>
 
 <style>
   .live {
@@ -474,9 +471,7 @@
     display: flex;
     flex-direction: column;
     gap: 1px;
-    padding: 6px 8px;
-    border-radius: 8px;
-    background: var(--ui-sunken);
+    padding: 6px 0;
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
   }
@@ -504,15 +499,14 @@
   @keyframes appear {
     from { opacity: 0; transform: translateY(-3px); }
   }
+  /* Abschnitt statt Karte (17.11.): Haarlinie oben, kein Rahmen, keine Fläche */
   .card {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 12px;
-    margin-bottom: 16px;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r);
-    background: var(--ui-surface);
+    padding-top: 16px;
+    margin-bottom: 18px;
+    border-top: 1px solid var(--ui-line);
   }
   .head,
   .row,
@@ -534,11 +528,8 @@
   }
   .badge {
     font-size: var(--ui-fs-1);
-    font-weight: 600;
-    padding: 1px 8px;
-    border-radius: var(--ui-r-sm);
+    font-weight: 500;
     color: var(--ui-accent-ink);
-    background: var(--ui-accent-soft);
   }
   .hint,
   .cost,
@@ -546,14 +537,11 @@
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
   }
-  /* erkannte Einstellungen: ruhige, vertiefte Fläche mit drei Zeilen; von Hand gesetzte Werte in der Textfarbe (nicht farbig) */
+  /* erkannte Einstellungen: ohne Fläche, je Zeile Bezeichnung über Wert; von Hand gesetzte Werte fett (nicht farbig) */
   .detected {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: 8px 10px;
-    border-radius: 8px;
-    background: var(--ui-sunken);
+    gap: 8px;
     font-size: var(--ui-fs-1);
   }
   .det-head {
@@ -572,20 +560,19 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 8px;
   }
   .det-list li {
     display: flex;
-    justify-content: space-between;
-    gap: 10px;
+    flex-direction: column;
+    gap: 1px;
   }
   .det-k {
-    flex: none;
     color: var(--ui-text-2);
   }
   .det-v {
     min-width: 0;
-    text-align: right;
+    font-size: var(--ui-fs-2);
     color: var(--ui-text);
   }
   .det-v.own {
@@ -639,6 +626,44 @@
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
   }
+  /* eigener Aufklapper statt Browser-Dreieck: Hinweis-Symbol in Bernstein, Chevron rechts wie bei Disclosure */
+  .noise-findings summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    list-style: none;
+    cursor: pointer;
+    padding: 2px 0;
+    border-radius: var(--ui-r-sm);
+  }
+  .noise-findings summary::-webkit-details-marker {
+    display: none;
+  }
+  .noise-findings summary:hover {
+    color: var(--ui-text);
+  }
+  .noise-findings summary:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 2px;
+  }
+  .noise-findings summary > :global(svg:first-child) {
+    flex: none;
+    color: var(--ui-warn);
+  }
+  .noise-findings .chev {
+    display: flex;
+    margin-left: auto;
+    color: var(--ui-text-3);
+    transition: transform 160ms ease-out;
+  }
+  .noise-findings[open] .chev {
+    transform: rotate(180deg);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .noise-findings .chev {
+      transition: none;
+    }
+  }
   .noise-findings ul {
     margin: 4px 0 0;
     padding-left: 16px;
@@ -687,7 +712,7 @@
     gap: 8px;
     padding: 5px 8px;
     border: 1px solid transparent;
-    border-radius: 7px;
+    border-radius: var(--ui-r-sm);
     background: none;
     font: inherit;
     font-size: var(--ui-fs-2);
@@ -709,7 +734,7 @@
     width: 100%;
     padding: 0;
     border: 0;
-    border-radius: var(--radius-md);
+    border-radius: var(--ui-r);
     background: none;
     font: inherit;
     text-align: left;
@@ -752,7 +777,7 @@
     padding: 4px;
     border: 1px solid var(--ui-line);
     border-radius: var(--ui-r);
-    background: var(--ui-sunken);
+    background: var(--ui-surface);
     font: inherit;
     text-align: left;
     cursor: pointer;
@@ -762,7 +787,6 @@
   }
   .type-card.on {
     border-color: var(--ui-select, var(--ui-accent-line));
-    box-shadow: inset 0 0 0 1px var(--ui-select, var(--ui-accent-line));
     background: var(--ui-accent-soft);
   }
   .type-meta {
@@ -796,7 +820,7 @@
   .dot {
     width: 10px;
     height: 10px;
-    border-radius: 3px;
+    border-radius: 2px;
   }
   .rooms {
     margin-top: 6px;
@@ -814,7 +838,7 @@
     gap: 2px;
     font-size: var(--ui-fs-1);
     padding-left: 8px;
-    border-left: 2px solid var(--ui-line);
+    border-left: 1px solid var(--ui-line);
   }
   .findings li.hard {
     border-left-color: var(--ui-danger, #a33a3a);

@@ -67,12 +67,12 @@
   const barM = $derived(scaleBarMetres(frame.w));
 
   const COLORS: Record<ReturnType<typeof roomGroup>, string> = {
-    live: '#f3e3b5',
-    kitchen: '#f6d7b0',
-    sleep: '#cfe3d4',
-    wet: '#cfdcf1',
-    circ: '#ece9e2',
-    store: '#e2dfe9'
+    live: '#e4f0ec',
+    kitchen: '#f4f1fa',
+    sleep: '#f1f6f4',
+    wet: '#e6e0f4',
+    circ: '#dde5e1',
+    store: '#c4d2cd'
   };
   const LEGEND: [ReturnType<typeof roomGroup>, string][] = [
     ['live', 'Living rooms'],

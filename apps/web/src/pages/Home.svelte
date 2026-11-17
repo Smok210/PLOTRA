@@ -5,7 +5,6 @@
   import InviteToPlotraModal from '../components/layout/InviteToPlotraModal.svelte';
   import Button from '../components/ui/Button.svelte';
   import IconButton from '../components/ui/IconButton.svelte';
-  import Icon from '../components/ui/Icon.svelte';
   import Select from '../components/ui/Select.svelte';
   import SearchInput from '../components/ui/SearchInput.svelte';
   import Modal from '../components/ui/Modal.svelte';
@@ -15,10 +14,8 @@
   import { user, planType } from '../lib/stores/session';
   import { persisted, notify } from '../lib/stores/ui';
   import { formatDate } from '../lib/util/math';
-  import { boundsSizeMeters } from '../lib/util/geo';
   import { staticMapUrl } from '../lib/util/mapbox';
   import { navigate } from '../lib/router';
-  import { APP_VERSION } from '../lib/config';
   import type { Project } from '../lib/types';
   import { t, tServer } from '../lib/i18n/index.svelte';
 
@@ -70,11 +67,6 @@
     if (window.innerWidth < 768) mobileNotice = true;
     else navigate('/project/new');
   }
-  function sizeLabel(p: Project) {
-    if (!p.contextBounds) return '';
-    const s = boundsSizeMeters(p.contextBounds);
-    return `${Math.round(s.w)}m x ${Math.round(s.h)}m`;
-  }
   const thumb = (p: Project) => p.thumbnail || p.zoomedThumbnail || staticMapUrl(p.contextBounds, 320, 180);
   const canDelete = (p: Project) => isMine(p) || p.userPermissions?.includes('DELETE:PROJECT');
 </script>
@@ -94,19 +86,17 @@
       </ul>
       <div class="spacer"></div>
       {#if $planType === 'FREE'}
-        <div class="betaBox">
-          <strong>{t('Ready to go beyond PLOTRA Free?')}</strong>
-          <p>{t('Get a generous monthly credit allowance, unlimited projects and exports. Unleash the full potential of PLOTRA!')}</p>
-          <Button stretch href="/plans">{t('Upgrade')}</Button>
+        <div class="upgrade">
+          <p>{t('Ready to go beyond PLOTRA Free?')}</p>
+          <Button size="small" href="/plans">{t('Upgrade')}</Button>
         </div>
       {/if}
-      <Button stretch iconRight="arrow-up-right" onclick={() => (inviteOpen = true)}>{t('Invite to PLOTRA')}</Button>
-      <p class="powered">PLOTRA<br />v{APP_VERSION}</p>
+      <Button variant="ghost" size="small" iconRight="arrow-up-right" onclick={() => (inviteOpen = true)}>{t('Invite to PLOTRA')}</Button>
     </nav>
 
     <main class="main">
       <div class="project-header-grid">
-        <h4>{heading}</h4>
+        <h1>{heading}</h1>
         <div class="mobile-filter">
           <Select
             bind:value={filter}
@@ -144,6 +134,7 @@
           <IconButton shape="square" icon="grid" label={t('Display as grid')} selected={$view === 'grid'} pressed={$view === 'grid'} onclick={() => view.set('grid')} />
           <IconButton shape="square" icon="table" label={t('Display as table')} selected={$view === 'table'} pressed={$view === 'table'} onclick={() => view.set('table')} />
         </div>
+        <Button variant="primary" icon="plus" onclick={newProject}>{t('New project')}</Button>
       </div>
 
       <p class="total">{t('Total: {n} projects', { n: list.length })}</p>
@@ -156,23 +147,16 @@
         <p class="field-error">{t('Could not load projects.')} {tServer(($projects.error as Error)?.message)}</p>
       {:else if $view === 'grid'}
         <div class="grid">
-          <button class="card new" onclick={newProject}>
-            <Icon name="plus" size={20} /> {t('New project')}
-          </button>
           {#each list as p (p._id)}
             <div class="card project">
               <a class="card-link" href="/project/{p._id}" aria-label={t('Open project {name}', { name: p.name ?? '' })}>
                 <div class="thumb">
                   {#if thumb(p)}<img src={thumb(p)} alt="" loading="lazy" />{/if}
-                  <div class="hover-info" aria-hidden="true">
-                    {#if sizeLabel(p)}<span>{sizeLabel(p)}</span>{/if}
-                    <span>{t('Scenarios: {n}', { n: p.numberOfEvaluations ?? 0 })}</span>
-                  </div>
                   {#if p.contextStatus === 'PENDING'}<div class="pendingOverlay">{t('Building project context…')}</div>{/if}
                 </div>
                 <div class="meta">
                   <span class="project-name">{p.name}</span>
-                  <span class="project-city">{p.city ?? t('Location not set')}{#if p.district} · {p.district}{/if}</span>
+                  {#if p.city || p.district}<span class="project-city">{[p.city, p.district].filter(Boolean).join(' · ')}</span>{/if}
                   <span class="created-at-text">{formatDate(p.createdAt)} · {t('Scenarios: {n}', { n: p.numberOfEvaluations ?? 0 })}</span>
                 </div>
               </a>
@@ -191,13 +175,10 @@
               <tr><th scope="col"><span class="visually-hidden">{t('Thumbnail')}</span></th><th scope="col">{t('Name')}</th><th scope="col">{t('Created')}</th><th scope="col">{t('Creator')}</th><th scope="col">{t('Members')}</th><th></th></tr>
             </thead>
             <tbody>
-              <tr class="projectRow newrow">
-                <td colspan="6"><button class="new-inline" onclick={newProject}><Icon name="plus" size={16} /> {t('New project')}</button></td>
-              </tr>
               {#each list as p (p._id)}
                 <tr class="projectRow" onclick={() => navigate(`/project/${p._id}`)}>
                   <td class="t-thumb">{#if thumb(p)}<img src={thumb(p)} alt="" loading="lazy" />{/if}</td>
-                  <td><a href="/project/{p._id}" onclick={(e) => e.stopPropagation()}>{p.name}</a><br /><span class="muted">{p.city ?? ''}</span></td>
+                  <td><a href="/project/{p._id}" onclick={(e) => e.stopPropagation()}>{p.name}</a>{#if p.city}<br /><span class="muted">{p.city}</span>{/if}</td>
                   <td>{formatDate(p.createdAt)}</td>
                   <td>{[p.creator?.firstName, p.creator?.lastName].filter(Boolean).join(' ')}</td>
                   <td>
@@ -254,15 +235,16 @@
     display: flex;
     min-height: 0;
   }
+  /* Filterleiste: keine Fläche, nur eine Haarlinie zur Liste */
   .home-menu {
-    width: max(20rem, 15%);
-    max-width: 22rem;
+    width: 15rem;
     flex-shrink: 0;
-    background: var(--green-50);
-    padding: 3rem 2rem 1.5rem;
+    border-right: 1px solid var(--grey-200);
+    padding: 2.5rem 1.25rem 1.5rem;
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    align-items: flex-start;
+    gap: 1rem;
     min-height: calc(100vh - var(--topbar-height));
     position: sticky;
     top: 0;
@@ -270,85 +252,68 @@
   ul {
     list-style: none;
     padding: 0;
+    margin: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
+    gap: 2px;
+    align-self: stretch;
   }
   .home-menu-button {
     width: 100%;
     text-align: left;
     font-size: var(--fs-sm);
-    border-radius: var(--radius-sm);
-    padding: 0.5rem 0.75rem;
-    color: var(--grey-600);
-  }
-  .home-menu-button {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
+    border-radius: var(--ui-r-sm);
+    padding: 0.45rem 0.75rem;
+    color: var(--grey-500);
+    transition: background-color 120ms ease-out, color 120ms ease-out;
   }
   .home-menu-button:hover {
-    background: var(--green-150);
-  }
-  /* gewählter Filter: voller Grenzpunkt davor (wie die Themenwahl im Blog von plotra.ai) */
-  .home-menu-button::before {
-    content: '';
-    box-sizing: border-box;
-    flex: none;
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    border: 2px solid var(--grey-400);
+    background: var(--grey-100);
+    color: var(--grey-700);
   }
   .home-menu-button.selected {
     color: var(--grey-700);
     font-weight: 600;
   }
-  .home-menu-button.selected::before {
-    border-color: var(--grey-700);
-    background: var(--grey-700);
-  }
   .spacer {
     flex: 1;
   }
-  .betaBox {
-    background: var(--grey-700);
-    color: var(--white);
-    border-radius: var(--ui-r);
-    padding: 1.25rem;
+  .upgrade {
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0 0.75rem;
   }
-  .betaBox p {
+  .upgrade p {
     font-size: var(--fs-xs);
-    opacity: 0.85;
-  }
-  .powered {
-    text-align: center;
-    font-size: var(--fs-2xs);
-    color: var(--grey-400);
-    line-height: 1.4;
+    color: var(--grey-600);
+    line-height: 1.45;
+    margin: 0;
   }
   .main {
     flex: 1;
     min-width: 0;
     padding: 2.5rem 2.5rem 0;
+    display: flex;
+    flex-direction: column;
   }
   .project-header-grid {
     display: flex;
     align-items: center;
-    gap: 1rem;
+    gap: 0.75rem;
     flex-wrap: wrap;
   }
-  h4 {
-    font-size: var(--fs-lg);
-    font-weight: 500;
-    margin-right: 0.5rem;
+  h1 {
+    font-size: var(--fs-xl);
+    font-weight: 600;
+    color: var(--grey-700);
+    margin: 0 0.75rem 0 0;
+    letter-spacing: -0.01em;
   }
   .controls {
     display: flex;
-    gap: 0.75rem;
+    gap: 0.5rem;
     flex: 1;
     min-width: 0;
     align-items: center;
@@ -364,51 +329,37 @@
   }
   .view-toggle {
     display: flex;
-    gap: 0.25rem;
+    gap: 2px;
     margin-left: auto;
   }
   .mobile-filter {
     display: none;
   }
   .total {
-    color: var(--grey-400);
+    color: var(--grey-500);
     font-size: var(--fs-xs);
-    margin: 1.25rem 0 0.75rem;
+    font-variant-numeric: tabular-nums;
+    margin: 1.5rem 0 0.75rem;
   }
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(13.75rem, 13.75rem));
+    grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
     gap: 1.25rem;
   }
   .card {
     position: relative;
-    height: 17.5rem;
     border-radius: var(--ui-r);
     border: 1px solid var(--grey-200);
     background: var(--white);
     overflow: hidden;
-    transition: border-color var(--transition-control), box-shadow var(--transition-control);
+    transition: border-color 120ms ease-out;
   }
   .card-sk {
-    height: 17.5rem;
+    aspect-ratio: 14 / 12;
   }
-  .card.new {
-    background: var(--white);
-    color: #5b4ba3;
-    border: 1.5px dashed #5b4ba3;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    font-weight: 500;
-  }
-  .card.new:hover {
-    background: #f4f1fa;
-  }
-  .card.project:hover,
   .card.project:hover,
   .card.project:focus-within {
-    border-color: var(--grey-500);
+    border-color: var(--grey-400);
   }
   .card-link {
     display: flex;
@@ -419,39 +370,21 @@
   }
   .thumb {
     position: relative;
-    height: 9.5rem;
-    background: var(--grey-100);
+    aspect-ratio: 16 / 10;
+    background: var(--grey-50);
+    border-bottom: 1px solid var(--grey-200);
     flex-shrink: 0;
   }
   .thumb img {
+    display: block;
     width: 100%;
     height: 100%;
     object-fit: cover;
   }
-  .hover-info {
-    position: absolute;
-    left: 0.5rem;
-    bottom: 0.5rem;
-    display: flex;
-    gap: 0.35rem;
-    opacity: 0;
-    transition: opacity var(--transition-control);
-  }
-  .hover-info span {
-    background: var(--grey-700);
-    color: var(--white);
-    font-size: var(--fs-2xs);
-    padding: 2px 6px;
-    border-radius: var(--ui-r-sm);
-  }
-  .card:hover .hover-info,
-  .card:focus-within .hover-info {
-    opacity: 1;
-  }
   .pendingOverlay {
     position: absolute;
     inset: 0;
-    background: #ffffffb3;
+    background: rgb(255 255 255 / 0.7);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -459,18 +392,11 @@
     color: var(--grey-600);
   }
   .meta {
-    padding: 0.75rem 1rem;
+    padding: 0.75rem 0.875rem 0.875rem;
     display: flex;
     flex-direction: column;
-    gap: 0.1rem;
+    gap: 0.2rem;
     min-width: 0;
-    flex: 1;
-  }
-  .created-at-text {
-    margin-top: auto;
-    font-size: var(--fs-2xs);
-    color: var(--grey-500);
-    font-variant-numeric: tabular-nums;
   }
   .project-name {
     font-weight: 600;
@@ -487,13 +413,18 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .created-at-text {
+    font-size: var(--fs-xs);
+    color: var(--grey-500);
+    font-variant-numeric: tabular-nums;
+  }
   .deleteButtonWrapper {
     position: absolute;
     top: 0.5rem;
     right: 0.5rem;
     z-index: var(--z-projectcard-delete-button);
     opacity: 0;
-    transition: opacity var(--transition-control);
+    transition: opacity 120ms ease-out;
   }
   .card:hover .deleteButtonWrapper,
   .card:focus-within .deleteButtonWrapper {
@@ -504,51 +435,49 @@
   }
   .projects {
     width: 100%;
-    border-collapse: separate;
-    border-spacing: 0 2px;
+    border-collapse: collapse;
     font-size: var(--fs-sm);
   }
   th {
     text-align: left;
     font-weight: 500;
-    color: var(--grey-400);
+    color: var(--grey-500);
     font-size: var(--fs-xs);
     padding: 0.5rem;
+    border-bottom: 1px solid var(--grey-200);
   }
   .projectRow td {
     padding: 0.5rem;
-    background: var(--grey-50);
+    border-bottom: 1px solid var(--grey-200);
     vertical-align: middle;
-  }
-  .projectRow td:first-child {
-    border-radius: var(--ui-r-sm) 0 0 var(--ui-r-sm);
-  }
-  .projectRow td:last-child {
-    border-radius: 0 var(--ui-r-sm) var(--ui-r-sm) 0;
+    font-variant-numeric: tabular-nums;
+    transition: background-color 120ms ease-out;
   }
   .projectRow {
     cursor: pointer;
   }
   .projectRow:hover td {
-    background: var(--green-50);
+    background: var(--grey-50);
   }
   .projectRow a {
     color: var(--grey-700);
     font-weight: 600;
     text-decoration: none;
   }
-  .t-thumb img {
-    width: 64px;
-    height: 40px;
-    object-fit: cover;
-    border-radius: 4px;
+  .projectRow .muted {
+    color: var(--grey-500);
+    font-size: var(--fs-xs);
   }
-  .new-inline {
-    display: flex;
-    gap: 0.4rem;
-    align-items: center;
-    color: var(--green-600);
-    font-weight: 600;
+  .t-thumb {
+    width: 3.5rem;
+  }
+  .t-thumb img {
+    display: block;
+    width: 48px;
+    height: 32px;
+    object-fit: cover;
+    border-radius: var(--ui-r-sm);
+    border: 1px solid var(--grey-200);
   }
   .stack {
     display: inline-flex;
@@ -556,7 +485,22 @@
   .stack :global(.itemCircle + .itemCircle) {
     margin-left: -6px;
   }
+  /* überlappende Initialen: weißer Spalt statt Rahmen */
+  .stack :global(.itemCircle) {
+    box-shadow: 0 0 0 1.5px var(--white);
+  }
+  .main > :global(:last-child) {
+    margin-top: auto;
+  }
 
+  @media (prefers-reduced-motion: reduce) {
+    .home-menu-button,
+    .card,
+    .deleteButtonWrapper,
+    .projectRow td {
+      transition: none;
+    }
+  }
   @media (max-width: 1279px) {
     .view-toggle {
       display: none;
@@ -567,8 +511,8 @@
       flex-wrap: wrap;
     }
     .home-menu {
-      width: 15rem;
-      padding: 2rem 1rem 1rem;
+      width: 13rem;
+      padding: 2rem 0.75rem 1rem;
     }
     .main {
       padding: 2rem 1.5rem 0;

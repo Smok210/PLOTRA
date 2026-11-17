@@ -6,9 +6,9 @@
 
 <main class="nf">
   <Wordmark />
-  <h1>404</h1>
+  <h1>{t('Page not found')}</h1>
   <p>{t("We couldn't find the page you were looking for.")}</p>
-  <Button variant="primary" href="/">{t('Back to my projects')}</Button>
+  <Button href="/">{t('Back to my projects')}</Button>
 </main>
 
 <style>
@@ -18,12 +18,21 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 1rem;
+    gap: 1.25rem;
     text-align: center;
     padding: 16px;
   }
   h1 {
-    font-size: var(--fs-display);
-    color: var(--green-600);
+    margin: 1rem 0 0;
+    max-width: 24ch;
+    font-size: var(--fs-lg);
+    font-weight: 600;
+    color: var(--grey-700);
+    text-wrap: balance;
+  }
+  p {
+    margin: -0.5rem 0 0;
+    color: var(--ui-text-2);
+    font-size: var(--fs-sm);
   }
 </style>

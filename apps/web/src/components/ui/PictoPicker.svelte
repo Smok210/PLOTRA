@@ -60,27 +60,30 @@
     gap: 4px;
     min-height: 58px;
     padding: 8px 2px 6px;
-    border-radius: var(--ui-r);
-    border: 1px solid var(--ui-line);
-    background: var(--ui-surface);
+    border-radius: var(--ui-r-sm);
+    background: transparent;
     color: var(--ui-text-2);
     transition:
       background var(--ui-fast) var(--ui-ease),
-      border-color var(--ui-fast) var(--ui-ease),
       color var(--ui-fast) var(--ui-ease);
   }
   .compact .tile {
     min-height: 40px;
     padding: 8px 2px;
   }
+  /* wie alle Werkzeugknöpfe (17.11.): kein Rahmen, Hover grau, gewählt Flieder-Fläche mit violettem Symbol */
   .tile:hover:not(:disabled) {
-    border-color: var(--ui-line-strong);
+    background: var(--ui-hover);
     color: var(--ui-text);
   }
-  .tile.on {
-    background: var(--ui-accent-soft);
-    border-color: var(--ui-accent-line);
-    color: var(--ui-accent-strong);
+  .tile.on,
+  .tile.on:hover:not(:disabled) {
+    background: var(--blue-50);
+    color: var(--blue-400);
+  }
+  .tile:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: -2px;
   }
   .tile:disabled {
     opacity: 0.5;

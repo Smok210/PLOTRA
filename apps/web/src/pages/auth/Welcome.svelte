@@ -92,7 +92,7 @@
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    color: var(--grey-400);
+    color: var(--grey-500);
     font-size: var(--fs-xs);
     margin: 0.5rem 0;
   }
@@ -101,18 +101,15 @@
     content: '';
     flex: 1;
     height: 1px;
-    background: var(--grey-300);
+    background: var(--grey-200);
   }
   .last {
     font-size: var(--fs-2xs);
-    background: var(--green-100);
-    color: var(--green-600);
-    padding: 1px 6px;
-    border-radius: 4px;
+    font-weight: 400;
+    color: var(--grey-500);
     margin-left: 0.4rem;
   }
   .forgot {
-    text-align: center;
     font-size: var(--fs-xs);
   }
   .forgot a {

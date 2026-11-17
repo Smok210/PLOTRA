@@ -10,7 +10,8 @@
     options: Option[];
     label?: string;
     ariaLabel?: string;
-    variant?: 'select' | 'pill';
+    /** quiet: ohne Rahmen und Fläche, für Auswahlen in einer Werkzeugzeile */
+    variant?: 'select' | 'quiet';
     size?: 'small' | 'medium' | 'large';
     stretch?: boolean;
     disabled?: boolean;
@@ -71,12 +72,13 @@
   }
   .trigger {
     appearance: none;
-    min-height: 40px;
-    padding: 9px 32px 9px 12px;
+    box-sizing: border-box;
+    height: 40px;
+    padding: 0 32px 0 12px;
     font-size: var(--control-font-size);
     color: var(--grey-700);
-    background-color: var(--grey-50);
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23514f4d' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-color: var(--white);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235c706c' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 12px center;
     border: 1px solid var(--grey-200);
@@ -84,14 +86,14 @@
     cursor: pointer;
     width: 100%;
     text-overflow: ellipsis;
-    transition: border-color var(--transition-control);
+    transition: border-color var(--ui-fast) ease-out, background-color var(--ui-fast) ease-out;
   }
   .trigger:hover {
     border-color: var(--grey-300);
   }
   .trigger:focus {
     outline: none;
-    border-color: var(--green-300);
+    border-color: var(--blue-400);
     background-color: var(--white);
   }
   .trigger:focus-visible {
@@ -101,31 +103,36 @@
   .trigger.placeholder {
     color: var(--grey-400);
   }
-  .pill {
-    min-height: 32px;
+  .quiet {
+    height: 32px;
     font-size: var(--fs-xs);
-    background-color: var(--grey-100);
+    color: var(--ui-text-2);
+    background-color: transparent;
     border-color: transparent;
     border-radius: var(--ui-r-sm);
-    padding: 4px 28px 4px 12px;
+    padding: 0 26px 0 8px;
+    background-position: right 8px center;
   }
-  .pill:hover {
-    background-color: var(--grey-200);
+  .quiet:hover {
+    color: var(--ui-text);
+    background-color: var(--ui-hover);
+    border-color: transparent;
+  }
+  .quiet:focus {
+    border-color: transparent;
+    background-color: transparent;
   }
   .small {
-    min-height: 32px;
-    padding-top: 5px;
-    padding-bottom: 5px;
+    height: 32px;
     font-size: var(--fs-xs);
   }
   .large {
-    min-height: 48px;
+    height: 48px;
   }
   .trigger:disabled {
     background-color: var(--grey-100);
     color: var(--grey-400);
-    border-style: dashed;
-    border-color: var(--grey-300);
+    border-color: var(--grey-200);
     cursor: not-allowed;
   }
 </style>

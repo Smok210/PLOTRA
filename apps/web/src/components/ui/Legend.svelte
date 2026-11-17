@@ -29,7 +29,7 @@
           {:else}
             <span class="swatch" style:--o={e.outline ?? 'rgba(27, 24, 24, 0.18)'} aria-hidden="true"><span style:background={e.color} style:opacity={e.opacity ?? 1}></span></span>
           {/if}
-          <span class="label">{e.label}</span>
+          <span class="entry">{e.label}</span>
           {#if e.detail}<span class="detail hk-num">{e.detail}</span>{/if}
         </li>
       {/each}
@@ -105,7 +105,7 @@
     background: var(--white, #fff);
     border-radius: 2px;
   }
-  .label {
+  .entry {
     color: var(--ui-text);
     min-width: 0;
     overflow-wrap: anywhere;

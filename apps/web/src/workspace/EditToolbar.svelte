@@ -47,24 +47,8 @@
   }
   .sep {
     width: 1px;
-    height: 24px;
+    height: 20px;
     margin: 0 4px;
     background: var(--ui-line);
-  }
-  /* bewusst ohne Akzentfarbe: aktiv = grau hinterlegt, dunkle Schrift */
-  .edit-tools :global(.ib) {
-    color: var(--ui-text-2);
-  }
-  .edit-tools :global(.ib:hover:not(:disabled)) {
-    background: var(--ui-hover);
-    color: var(--ui-text);
-  }
-  .edit-tools :global(.ib.selected) {
-    background: var(--ui-sunken);
-    color: var(--ui-text);
-    box-shadow: inset 0 0 0 1px var(--ui-line-strong);
-  }
-  .edit-tools :global(.ib:disabled) {
-    opacity: 0.4;
   }
 </style>

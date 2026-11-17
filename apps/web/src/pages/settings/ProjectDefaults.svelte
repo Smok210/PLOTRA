@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from '../../lib/i18n/index.svelte';
-  import Card from '../../components/ui/Card.svelte';
+  import Card from './Section.svelte';
   import Slider from '../../components/ui/Slider.svelte';
   import Button from '../../components/ui/Button.svelte';
   import { userSettings } from '../../lib/stores/session';
@@ -66,13 +66,14 @@
     font-size: var(--fs-xl);
   }
   .sub {
-    color: var(--grey-400);
-    margin: 0.5rem 0 1.5rem;
+    color: var(--grey-500);
+    margin: 0.5rem 0 2rem;
+    max-width: 44rem;
   }
   .groups {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem;
+    gap: 2.25rem 3rem;
     max-width: 60rem;
   }
   .params {

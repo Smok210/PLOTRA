@@ -25,11 +25,10 @@
 
 <style>
   h6 {
-    margin: 0.75rem 0 0.35rem;
-    font-size: var(--fs-xs);
-    color: var(--grey-400);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
+    margin: 18px 0 4px;
+    font-size: var(--ui-fs-2);
+    font-weight: 600;
+    color: var(--ui-text);
   }
   .shortcut-row {
     display: flex;

@@ -13,7 +13,7 @@
     legend?: 'rows' | 'inline';
     height?: number;
   }
-  let { segments, label, unit = 'm²', legend = 'rows', height = 20 }: Props = $props();
+  let { segments, label, unit = 'm²', legend = 'rows', height = 12 }: Props = $props();
   const pct = (s: number) => (s > 0 && s < 0.01 ? '<1' : formatNumber(s * 100, 0));
   const text = (s: Segment) => `${s.label}: ${formatNumber(s.value, 0)} ${unit} · ${pct(s.share)} %`;
 </script>
@@ -23,7 +23,6 @@
     {#each segments as s (s.key)}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <span class="seg" class:rest={s.rest} role="listitem" tabindex="0" aria-label={text(s)} style:flex-grow={Math.max(s.share, 0.004)} style:background={s.color} use:tooltip={{ text: s.label, description: `${formatNumber(s.value, 0)} ${unit} · ${pct(s.share)} %` }}>
-        {#if s.share >= 0.14 && height >= 18}<span class="in" class:dark={s.rest}>{pct(s.share)} %</span>{/if}
       </span>
     {/each}
   </div>
@@ -60,22 +59,13 @@
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    border-radius: 4px;
+    border-radius: var(--ui-r-sm);
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
   .seg:focus-visible {
     outline: 2px solid var(--ui-select);
     outline-offset: 2px;
-  }
-  .in {
-    color: #fff;
-    font-size: 11px;
-    font-weight: 600;
-    white-space: nowrap;
-  }
-  .in.dark {
-    color: var(--ui-text-2);
   }
   .legend {
     width: 100%;
@@ -105,8 +95,8 @@
     display: inline-block;
     width: 10px;
     height: 10px;
-    margin-right: 7px;
-    border-radius: 3px;
+    margin-right: 8px;
+    border-radius: 2px;
     vertical-align: -1px;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;

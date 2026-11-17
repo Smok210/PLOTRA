@@ -4,7 +4,6 @@
   import ReadOnlyScene from '../workspace/ReadOnlyScene.svelte';
   import Wordmark from '../components/ui/Wordmark.svelte';
   import Select from '../components/ui/Select.svelte';
-  import Badge from '../components/ui/Badge.svelte';
   import Button from '../components/ui/Button.svelte';
   import Spinner from '../components/ui/Spinner.svelte';
   import { WorkspaceStore } from '../lib/workspace/store.svelte';
@@ -88,7 +87,7 @@
         {:else}
           <span class="muted">{variantName(ws?.evaluation?.name)}</span>
         {/if}
-        <Badge tone="grey">{t('View only')}</Badge>
+        <span class="view-only">{t('View only')}</span>
         <span class="spacer"></span>
         <Button size="small" variant="primary" href="/signup">{t('Try PLOTRA')}</Button>
       </header>
@@ -97,6 +96,11 @@
 {/if}
 
 <style>
+  .view-only {
+    font-size: var(--fs-xs);
+    color: var(--grey-500);
+    white-space: nowrap;
+  }
   .center {
     min-height: 100vh;
     display: flex;

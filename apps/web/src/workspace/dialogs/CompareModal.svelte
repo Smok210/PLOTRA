@@ -94,7 +94,7 @@
             <tr>
               <th class="corner" scope="col"></th>
               {#each columns as c (c.id)}
-                <th scope="col" class="variant" class:ref={c.id === refId}>
+                <th scope="col" class="variant">
                   <button class="thumb" class:eckrahmen={c.id === refId} onclick={() => openVariant(c.id)} aria-label={t('Open scenario')}>
                     <MiniPlan objects={c.e.plotraObjects ?? []} label={t('Plan of {name}', { name: variantName(c.e.name) })} />
                     {#if c.id === refId}<i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i>{/if}
@@ -107,7 +107,8 @@
                   </div>
                   <div class="badges">
                     {#if c.id === ws.evaluationId}<span class="badge">{t('Open now')}</span>{/if}
-                    <button class="ref-btn" class:on={c.id === refId} aria-pressed={c.id === refId} onclick={() => (reference = c.id)}>{t('Reference')}</button>
+                    {#if c.id === refId}<span class="badge">{t('Reference')}</span>
+                    {:else}<button class="ref-btn" onclick={() => (reference = c.id)}>{t('Set as reference')}</button>{/if}
                   </div>
                 </th>
               {/each}
@@ -125,7 +126,7 @@
                         {#if r.metric.share}{formatNumber(countOf(c.id, r.metric.label), 0)} <span class="share">· {c.value === undefined ? '–' : pct(c.value)}</span>
                         {:else}{fmt(r.metric, c.value)}{/if}
                       </span>
-                      {#if deltaText(r, c)}<span class="d hk-num">{deltaText(r, c)}</span>{/if}
+                      <span class="d hk-num">{deltaText(r, c)}</span>
                     </td>
                   {/each}
                 </tr>
@@ -182,14 +183,17 @@
   table {
     border-collapse: separate;
     border-spacing: 0;
-    width: 100%;
+    /* Werte nah an der Bezeichnung: die Tabelle ist so breit wie ihr Inhalt, nicht wie der Dialog */
+    width: auto;
     font-size: var(--ui-fs-2);
   }
   th,
   td {
     /* globale Klassen (z. B. Block-Darstellung) dürfen die Tabellenzellen nicht umbauen */
     display: table-cell;
-    padding: 6px 12px;
+    padding: 4px 12px;
+    height: 32px;
+    box-sizing: border-box;
     border-bottom: 1px solid var(--ui-line);
   }
   thead th {
@@ -210,7 +214,8 @@
     font-weight: 500;
     color: var(--ui-text-2);
     white-space: nowrap;
-    min-width: 11rem;
+    width: 180px;
+    min-width: 180px;
   }
   .corner {
     z-index: 3;
@@ -222,10 +227,7 @@
   .variant {
     min-width: 13rem;
     text-align: left;
-    border-left: 1px solid var(--ui-line);
-  }
-  .variant.ref {
-    background: var(--ui-accent-soft);
+    height: auto;
   }
   .thumb {
     position: relative;
@@ -242,9 +244,9 @@
   .thumb.eckrahmen i {
     position: absolute;
     box-sizing: border-box;
-    width: 11px;
-    height: 11px;
-    border: 3px solid var(--grey-700);
+    width: var(--punkt-s);
+    height: var(--punkt-s);
+    border: var(--punkt-s-rand) solid var(--grey-700);
     border-radius: 50%;
     background: var(--white);
   }
@@ -279,43 +281,41 @@
     margin-top: 6px;
   }
   .badge {
+    font-weight: 400;
     font-size: var(--ui-fs-1);
-    padding: 2px 7px;
-    border-radius: var(--ui-r-sm);
-    background: var(--ui-sunken);
     color: var(--ui-text-2);
   }
+  /* Referenz nur einmal markiert (Eckpunkte am Vorschaubild); die anderen Spalten bieten das Verb als leisen Textknopf */
   .ref-btn {
     font-size: var(--ui-fs-1);
-    border: 1px solid var(--ui-line-strong);
+    font-weight: 500;
     border-radius: var(--ui-r-sm);
-    padding: 2px 8px;
-    color: var(--ui-text-2);
+    padding: 2px 6px;
+    margin-left: -6px;
+    color: var(--ui-accent-ink);
+    transition: background var(--ui-fast) ease-out;
   }
-  .ref-btn.on {
-    background: var(--ui-accent);
-    border-color: var(--ui-accent);
-    color: var(--ui-surface);
+  .ref-btn:hover {
+    background: var(--ui-accent-soft);
   }
+  .badges .badge + .badge::before {
+    content: '·';
+    margin-right: 6px;
+  }
+  /* Gruppenzeile als schlichte Zwischenüberschrift: keine Versalien, keine Fläche (17.11.) */
   .group th {
     text-align: left;
-    font-size: var(--ui-fs-1);
+    padding-top: 18px;
+    font-size: var(--ui-fs-2);
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--ui-text-3);
-    background: var(--ui-sunken);
+    color: var(--ui-text);
+    background: var(--ui-surface);
     position: sticky;
     left: 0;
   }
   .cell {
-    border-left: 1px solid var(--ui-line);
     text-align: right;
     white-space: nowrap;
-  }
-  .cell.ref .v {
-    color: var(--ui-accent-ink);
-    font-weight: 600;
   }
   .v {
     color: var(--ui-text);
@@ -323,45 +323,24 @@
   .share {
     color: var(--ui-text-3);
   }
+  /* Abweichung in derselben Zeile wie der Wert, damit die Zeilen 32 px hoch bleiben */
   .d {
-    display: block;
+    display: inline-block;
+    min-width: 4.5em;
+    margin-left: 8px;
     font-size: var(--ui-fs-1);
     color: var(--ui-text-3);
   }
-  /* deutliche Abweichung: Wert fett, Zelle getönt (höher = Akzent, niedriger = Warnton); keine Wertung gut/schlecht */
-  .cell.up {
-    background: var(--ui-accent-soft);
-  }
+  /* deutliche Abweichung: nur Wert und Abweichung kräftiger, ohne Füllung und ohne Marker; keine Wertung gut/schlecht. */
   .cell.up .v,
   .cell.down .v {
     font-weight: 600;
   }
-  .cell.up .d {
-    color: var(--ui-accent-ink);
-  }
-  /* Abweichungen sind keine Verstöße: höher = voller Punkt, niedriger = Ring, beide ohne Gelborange */
-  .cell.down {
-    background: var(--ui-sunken);
-  }
+  /* Abweichung ohne Wertung: beide Richtungen in Textfarbe, das Vorzeichen trägt die Richtung, das Gewicht die Deutlichkeit */
+  .cell.up .d,
   .cell.down .d {
     color: var(--ui-text);
-  }
-  .cell.up .d::before,
-  .cell.down .d::before {
-    content: '';
-    display: inline-block;
-    box-sizing: border-box;
-    width: 7px;
-    height: 7px;
-    margin-right: 4px;
-    border-radius: 50%;
-    vertical-align: 1px;
-  }
-  .cell.up .d::before {
-    background: var(--blue-400);
-  }
-  .cell.down .d::before {
-    border: 2px solid var(--grey-700);
+    font-weight: 600;
   }
   tr.differs .rl {
     color: var(--ui-text);

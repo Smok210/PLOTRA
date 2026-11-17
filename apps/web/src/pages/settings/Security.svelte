@@ -1,11 +1,10 @@
 <script lang="ts">
   import { t, tServer } from '../../lib/i18n/index.svelte';
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
-  import Card from '../../components/ui/Card.svelte';
+  import Card from './Section.svelte';
   import Button from '../../components/ui/Button.svelte';
   import TextInput from '../../components/ui/TextInput.svelte';
   import Modal from '../../components/ui/Modal.svelte';
-  import Badge from '../../components/ui/Badge.svelte';
   import Icon from '../../components/ui/Icon.svelte';
   import PasswordRequirements from '../../components/ui/PasswordRequirements.svelte';
   import { authApi, userApi } from '../../lib/api/endpoints';
@@ -134,7 +133,7 @@
                 <td>{device(s.userAgent)}{#if s.ip}<br /><span class="muted">{s.ip}</span>{/if}</td>
                 <td>{formatDate(s.createdAt)}</td>
                 <td class="r">
-                  {#if s.isCurrent}<Badge>{t('Current session')}</Badge>{:else}<Button size="small" onclick={() => endSession(s._id)}>{t('Sign out')}</Button>{/if}
+                  {#if s.isCurrent}<span class="current">{t('Current session')}</span>{:else}<Button size="small" onclick={() => endSession(s._id)}>{t('Sign out')}</Button>{/if}
                 </td>
               </tr>
             {/each}
@@ -167,17 +166,22 @@
 </Modal>
 
 <style>
+  .muted {
+    color: var(--grey-500);
+  }
   .h {
     font-size: var(--fs-xl);
-    margin-bottom: 1.5rem;
+    margin-bottom: 2rem;
   }
   .stack {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 2.25rem;
     max-width: 44rem;
   }
   .row {
+    margin: 0;
+    font-size: var(--fs-sm);
     display: flex;
     gap: 0.5rem;
     align-items: center;
@@ -195,6 +199,8 @@
     gap: 0.5rem;
   }
   .sso-row {
+    font-size: var(--fs-sm);
+    color: var(--grey-700);
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -212,7 +218,7 @@
     text-align: left;
     font-weight: 500;
     font-size: var(--fs-xs);
-    color: var(--grey-400);
+    color: var(--grey-500);
     padding: 0.4rem;
   }
   .sessions-table td {
@@ -221,6 +227,10 @@
   }
   .r {
     text-align: right;
+  }
+  .current {
+    font-size: var(--fs-xs);
+    color: var(--grey-500);
   }
   .end-all,
   .mt {

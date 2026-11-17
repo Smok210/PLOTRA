@@ -164,7 +164,7 @@
   .chips button.on {
     background: var(--white);
     color: var(--grey-900);
-    box-shadow: var(--shadow-sm);
+    box-shadow: var(--ui-float-shadow);
   }
   .info {
     display: flex;
@@ -210,12 +210,12 @@
     color: var(--grey-700);
   }
   .kv.short b {
-    color: var(--red-600, #c0392b);
+    color: var(--ui-danger);
   }
   .link {
     align-self: flex-start;
     font-size: var(--fs-sm);
-    color: var(--green-700, #2c7a6e);
+    color: var(--ui-accent-ink);
     text-decoration: underline;
   }
   .small {

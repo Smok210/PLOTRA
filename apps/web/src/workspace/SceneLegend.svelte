@@ -14,6 +14,7 @@
   import { getWorkspace } from '../lib/workspace/context';
   import { facadeBands } from '../lib/workspace/environment';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
+  import { plan } from '../lib/workspace/planState.svelte';
   import { bandLegend, colourLegend, layerLegendModel, setbackLegend, unitTypeEntries, type LegendModel } from '../lib/workspace/legends';
   import type { BuildingObject } from '../lib/types';
 
@@ -40,7 +41,9 @@
       if (g) out.push(g);
     }
     if (ws.showSetbacks && ws.setbacks && (ws.setbacks.areas.length || ws.setbacks.context?.length)) out.push(setbackLegend(!!ws.setbacks.context?.length));
-    if (ws.colorBy === 'function' || ws.colorBy === 'unit') {
+    // offenes Planblatt: dessen Kopf trägt die Wohnungstypen schon – hier nicht wiederholen (und die Statuszeile nicht verdecken)
+    const sheetOpen = ws.step === 'plans' && !!plan.sheet;
+    if (!sheetOpen && (ws.colorBy === 'function' || ws.colorBy === 'unit')) {
       const present = new Set<string>();
       for (const b of buildings) for (const md of (b.detailing.type === 'detailed' ? b.detailing.meshDatas : null) ?? []) if (md.properties?.type === 'apartment') present.add(md.properties.unitTypeName ?? 'Generic');
       const g = colourLegend(ws.colorBy, ws.buildingFunctions, unitTypeEntries(present, ws.unitAreaSpans));

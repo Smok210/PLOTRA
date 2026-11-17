@@ -34,6 +34,6 @@
     align-items: center;
   }
   .checked {
-    color: var(--green-500);
+    color: var(--ui-accent-ink);
   }
 </style>
