@@ -203,6 +203,9 @@ function lawRef(mod: PlanCheckModule, state: string, key: string): string {
 /** Küche oder Kochnische, Bad mit Wanne oder Dusche und Toilette je Wohnung (Landesrecht, § 48 MBO und Landesbauordnungen) */
 function checkUnitLaw(mod: PlanCheckModule, v: { units: CheckUnit[]; model: CheckModel[] }, rooms: readonly ModelRoomRef[], state: string): PlanFinding[] {
   const roomUnit = new Map(rooms.map((r) => [r.id, r.unit]));
+  const roomType = new Map(rooms.map((r) => [r.id, r.type]));
+  // je Wohnung: Möbelarten, auch mit Raumart („BAD:dusche“) – Wanne/Dusche zählen nur im Bad, das WC nur in Bad oder WC
+  // (Browsertest 17.11.: nach dem Löschen der Badwand standen Dusche und WC im Wohnraum, die Regel war trotzdem erfüllt)
   const furn = new Map<number, Set<string>>();
   for (const part of v.model) {
     for (const f of part.furniture) {
@@ -210,6 +213,7 @@ function checkUnitLaw(mod: PlanCheckModule, v: { units: CheckUnit[]; model: Chec
       if (u === null || u === undefined) continue;
       if (!furn.has(u)) furn.set(u, new Set());
       furn.get(u)!.add(f.type);
+      furn.get(u)!.add(`${roomType.get(f.roomId) ?? ''}:${f.type}`);
     }
   }
   const out: PlanFinding[] = [];
@@ -223,8 +227,8 @@ function checkUnitLaw(mod: PlanCheckModule, v: { units: CheckUnit[]; model: Chec
     const base = { category: 'law' as const, severity: 'error' as const, unit: u.index, ...(at ? { at } : {}) };
     // mit Möbeln: maßgeblich sind Küchenzeile, Wanne/Dusche und WC; ohne Möbel (ältere Modelle) die Raumarten
     const kitchen = [...types].some((x) => KITCHEN_ROOMS.has(x)) || !!items?.has('kuechenzeile');
-    const bath = items ? items.has('dusche') || items.has('badewanne') : types.has('BAD');
-    const toilet = items ? items.has('wc') : types.has('BAD') || types.has('WC');
+    const bath = items ? items.has('BAD:dusche') || items.has('BAD:badewanne') : types.has('BAD');
+    const toilet = items ? items.has('BAD:wc') || items.has('WC:wc') : types.has('BAD') || types.has('WC');
     const pick = (pref: (r: ModelRoomRef) => boolean) => { const own = rooms.filter((r) => r.unit === u.index && pref(r)).map((r) => r.id); return own.length ? [...own, ...ids.filter((x) => !own.includes(x))] : ids; };
     if (!kitchen) out.push({ ...base, code: 'LBO-KUECHE', rule: 'LBO-KUECHE', ids: pick((r) => r.type === 'WOHNEN' || KITCHEN_ROOMS.has(r.type)), ...(kitchenRef ? { ref: kitchenRef } : {}), message_de: `Wohnung ${u.index} hat keine Küche oder Kochnische.` });
     if (!bath) out.push({ ...base, code: 'LBO-BAD', rule: 'LBO-BAD', ids: pick((r) => r.type === 'BAD'), ...(bathRef ? { ref: bathRef } : {}), message_de: `Wohnung ${u.index} hat kein Bad mit Badewanne oder Dusche.` });

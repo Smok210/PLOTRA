@@ -66,6 +66,16 @@ describe('Kennzahlen (WoFlV wie im Generator)', () => {
 });
 
 describe('Befunde', () => {
+  it('Dusche und WC außerhalb eines Bads (Badwand gelöscht, Raum ist jetzt Wohnraum): kein Bad, keine Toilette', () => {
+    const v = load();
+    const e = JSON.parse(JSON.stringify(v)) as CheckVariant;
+    const rooms = e.model[0]!.rooms as unknown as MRoom[];
+    const bath = rooms.find((x) => x.unitId === 'u1' && x.type === 'BAD')!;
+    bath.type = 'WOHNEN';
+    const codes = checkEditedPlan(mod, e, v, 'SN').findings.filter((f) => f.unit === 1 && f.category === 'law').map((f) => f.code).sort();
+    expect(codes).toEqual(['LBO-BAD', 'LBO-WC']);
+  });
+
   it('unbearbeitet: kein Befund durch Bearbeitung, keine Gesetzes- und Mindestmaßbefunde', () => {
     const v = load();
     const r = checkEditedPlan(mod, v, v, 'SN');

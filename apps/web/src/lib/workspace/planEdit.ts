@@ -217,7 +217,9 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[]): PlanEditR
   const catalog = new Set<string>();
   const newRooms = new Set<string>();
   if (!parsed) return { variant: base, parts: null, touchedWalls, removed, catalog, newRooms, skipped: ops.length };
-  const parts: FpModel[] = parsed.map((p) => ({ ...p, walls: p.walls.map((w) => ({ ...w })), doors: p.doors.map((d) => ({ ...d })), windows: p.windows.map((f) => ({ ...f })), ...(p.openings ? { openings: p.openings.map((o) => ({ ...o })) } : {}), furniture: p.furniture.map((f) => ({ ...f })), rooms: p.rooms.map((r) => ({ ...r })) }));
+  // tiefe Kopie: Operationen ändern Wände, Türen, Räume, Freisitze an Ort und Stelle – die Ausgangsfassung (oft reaktiver Zustand) darf
+  // dabei nie mitverändert werden (sonst Svelte state_unsafe_mutation und eine verfälschte eingefrorene Fassung)
+  const parts: FpModel[] = JSON.parse(JSON.stringify(parsed)) as FpModel[];
   let units = base.units;
   let skipped = 0;
   for (const op of ops) {

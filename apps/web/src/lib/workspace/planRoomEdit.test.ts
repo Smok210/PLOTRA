@@ -325,3 +325,23 @@ describe('Möbelkatalog', () => {
     expect(compactOps([add, { op: 'furniture.swap', id: 'f1', type: 'sofa', w: 2, d: 0.85, t: 1.5, offset: 0.05, rotation: 0 }])).toEqual([{ ...add, type: 'sofa', w: 2, d: 0.85, t: 1.5 }]);
   });
 });
+
+describe('Ausgangsfassung bleibt unverändert', () => {
+  const deepFreeze = <T>(o: T): T => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o as object)) deepFreeze(v); } return o; };
+  it('alle Operationsarten auf einer tief eingefrorenen Ausgangsfassung (Browsertest 17.11.: Wand löschen veränderte die Ausgangsfassung)', () => {
+    const base = deepFreeze(JSON.parse(readFileSync(new URL('./__fixtures__/planModel-zeile-neustadt.json', import.meta.url), 'utf8')) as FpVariant);
+    const p = (base.model as FpModel[])[0]!;
+    const f = p.furniture.find((x) => x.refWallId && x.refWallId !== 'w36' && x.refWallId !== 'w28')!;
+    const d = p.doors.find((x) => x.kind === 'innen')!;
+    const r = p.rooms.find((x) => x.type === 'WOHNEN')!;
+    const ops: PlanOp[] = [
+      { op: 'wall.move', id: 'w28', delta: -0.25 },
+      { op: 'wall.remove', id: 'w36' },
+      { op: 'furniture.move', id: f.id, t: f.t + 0.1, offset: f.offset, rotation: f.rotation, refWallId: f.refWallId },
+      { op: 'door.flip', id: d.id, hinge: d.hinge === 'a' ? 'b' : 'a' },
+      { op: 'room.rename', id: r.id, label: 'X' },
+    ];
+    for (let i = 1; i <= ops.length; i++) expect(() => applyPlanOps(base, ops.slice(0, i)), ops[i - 1]!.op).not.toThrow();
+    expect(applyPlanOps(base, ops).skipped).toBe(0);
+  });
+});
