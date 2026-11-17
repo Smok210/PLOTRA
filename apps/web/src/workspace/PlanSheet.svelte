@@ -6,11 +6,14 @@
   import Icon from '../components/ui/Icon.svelte';
   import Glyph, { unitRooms } from '../components/ui/Glyph.svelte';
   import IconButton from '../components/ui/IconButton.svelte';
+  import Button from '../components/ui/Button.svelte';
+  import Modal from '../components/ui/Modal.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { objectLabel } from '../lib/workspace/factory';
   import { extractFloor, labelPoint, roomSchema, ringArea, unitFloors, type Ring } from '../lib/workspace/floorPlan';
   import { plan } from '../lib/workspace/planState.svelte';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
+  import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
   import { ZI_TO_UNIT } from '../lib/workspace/floorPlanDto';
   import DetailedPlanLayer from './DetailedPlanLayer.svelte';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
@@ -47,7 +50,7 @@
       const tf: Tf = (x, y) => [x * c - y * sn + pos.x, -(x * sn + y * c + pos.y)];
       const hf = extractFloor(b, f);
       const busy = detailedPlans.running(b.id);
-      const det = !hf || !hf.units.length ? [] : busy ? detailedPlans.previews(b) : detailedPlans.selected(b);
+      const det = !hf || !hf.units.length ? [] : busy ? detailedPlans.previews(b) : effectivePlans(b);
       return { b, fp: hf, tf, det, done: new Set(det.map((x) => x.blockIndex)) };
     });
   });
@@ -63,7 +66,7 @@
   /** detaillierte Grundrisse (Server); während der Berechnung die vorläufig beste Variante je Abschnitt */
   const hasUnits = $derived(!!building && !!fp && fp.units.length > 0);
   /** während der Berechnung: fertige Abschnitte + vorläufig beste Variante der laufenden; danach die gewählten */
-  const detailed = $derived(!hasUnits || !building ? [] : calculating ? detailedPlans.previews(building) : detailedPlans.selected(building));
+  const detailed = $derived(!hasUnits || !building ? [] : calculating ? detailedPlans.previews(building) : effectivePlans(building, false).map((x) => ({ blockIndex: x.blockIndex, plan: x.plan, variant: x.base, frozenOnly: x.frozenOnly })));
   /** Darstellung: 'final' (Ergebnis), 'interim' (Berechnung läuft), 'massing' (nur Umrisse) */
   const mode = $derived(calculating ? (detailed.length ? 'interim' : 'massing') : detailed.length ? 'final' : 'massing');
   // ---- Bearbeiten (Dok. 52 E0/E1): Möbel, Türen und Raumnamen; angezeigt wird Ausgangsfassung + Bearbeitungen ----
@@ -171,9 +174,15 @@
     const delta = Math.round(Math.max(lo, Math.min(hi, raw)) * 1000) / 1000;
     if (Math.abs(delta) >= 0.0005) pushOp(sel.blockIndex, { op: 'wall.move', id: sel.id, delta });
   }
-  async function resetEdits() {
+  /** Verwerfen fragt im App-Dialog nach (kein nativer confirm: im eingebetteten Browser unsichtbar, sieht fremd aus) */
+  let confirmReset = $state(false);
+  function resetEdits() {
     if (!building || activeBlock === null) return;
-    if (!window.confirm(t('Discard all edits of this section and return to the calculated plan?'))) return;
+    confirmReset = true;
+  }
+  async function doReset() {
+    confirmReset = false;
+    if (!building || activeBlock === null) return;
     await planEditor.reset(building.id, activeBlock);
   }
 
@@ -764,6 +773,14 @@
     </footer>
   </section>
 {/if}
+
+<Modal bind:open={confirmReset} title={t('Discard edits')} width="26rem">
+  <p>{t('Discard all edits of this section and return to the calculated plan?')}</p>
+  {#snippet footer()}
+    <Button onclick={() => (confirmReset = false)}>{t('Cancel')}</Button>
+    <Button variant="danger" onclick={doReset}>{t('Discard')}</Button>
+  {/snippet}
+</Modal>
 
 <style>
   /* Darstellungsart im Kopf: Vorschau (Umrisse), Zwischenstand, Ergebnis */

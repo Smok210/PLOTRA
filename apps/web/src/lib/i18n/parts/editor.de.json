@@ -29,5 +29,7 @@
   "Room type · utility room": "Raumart · Hauswirtschaftsraum",
   "Click furniture, a door or an interior wall to move it. Click a room to rename it.": "Möbel, Tür oder Innenwand anklicken und ziehen. Raum anklicken, um ihn umzubenennen.",
   "Interior wall": "Innenwand",
-  "Clear depth of {room} in m": "Lichte Tiefe {room} in m"
+  "Clear depth of {room} in m": "Lichte Tiefe {room} in m",
+  "Discard edits": "Bearbeitung verwerfen",
+  "Discard": "Verwerfen"
 }

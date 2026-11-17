@@ -29,5 +29,7 @@
   "Room type · utility room": "Type · Buanderie",
   "Click furniture, a door or an interior wall to move it. Click a room to rename it.": "Cliquez sur un meuble, une porte ou une cloison pour les déplacer. Cliquez sur une pièce pour la renommer.",
   "Interior wall": "Cloison intérieure",
-  "Clear depth of {room} in m": "Profondeur libre de {room} en m"
+  "Clear depth of {room} in m": "Profondeur libre de {room} en m",
+  "Discard edits": "Annuler les modifications",
+  "Discard": "Annuler"
 }

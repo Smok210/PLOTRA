@@ -29,5 +29,7 @@
   "Room type · utility room": "Typ · Grovkök",
   "Click furniture, a door or an interior wall to move it. Click a room to rename it.": "Klicka på en möbel, en dörr eller en innervägg för att flytta den. Klicka på ett rum för att byta namn.",
   "Interior wall": "Innervägg",
-  "Clear depth of {room} in m": "Fritt djup för {room} i m"
+  "Clear depth of {room} in m": "Fritt djup för {room} i m",
+  "Discard edits": "Kasta ändringar",
+  "Discard": "Kasta"
 }

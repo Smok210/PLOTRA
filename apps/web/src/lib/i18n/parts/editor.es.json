@@ -29,5 +29,7 @@
   "Room type · utility room": "Tipo · Lavadero",
   "Click furniture, a door or an interior wall to move it. Click a room to rename it.": "Haga clic en un mueble, una puerta o un tabique para moverlos. Haga clic en una estancia para renombrarla.",
   "Interior wall": "Tabique interior",
-  "Clear depth of {room} in m": "Profundidad libre de {room} en m"
+  "Clear depth of {room} in m": "Profundidad libre de {room} en m",
+  "Discard edits": "Descartar cambios",
+  "Discard": "Descartar"
 }

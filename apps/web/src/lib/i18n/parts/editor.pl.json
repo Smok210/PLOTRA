@@ -29,5 +29,7 @@
   "Room type · utility room": "Rodzaj · Pomieszczenie gospodarcze",
   "Click furniture, a door or an interior wall to move it. Click a room to rename it.": "Kliknij mebel, drzwi lub ścianę wewnętrzną, aby je przesunąć. Kliknij pomieszczenie, aby zmienić jego nazwę.",
   "Interior wall": "Ściana wewnętrzna",
-  "Clear depth of {room} in m": "Głębokość w świetle {room} w m"
+  "Clear depth of {room} in m": "Głębokość w świetle {room} w m",
+  "Discard edits": "Odrzuć zmiany",
+  "Discard": "Odrzuć"
 }

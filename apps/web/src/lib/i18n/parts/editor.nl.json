@@ -29,5 +29,7 @@
   "Room type · utility room": "Type · Bijkeuken",
   "Click furniture, a door or an interior wall to move it. Click a room to rename it.": "Klik op een meubel, deur of binnenwand om die te verplaatsen. Klik op een ruimte om die te hernoemen.",
   "Interior wall": "Binnenwand",
-  "Clear depth of {room} in m": "Vrije diepte van {room} in m"
+  "Clear depth of {room} in m": "Vrije diepte van {room} in m",
+  "Discard edits": "Bewerkingen verwerpen",
+  "Discard": "Verwerpen"
 }

@@ -81,6 +81,8 @@ class PlanEditor {
       const next: Record<string, Entry> = {};
       for (const e of list) next[keyOf(e.buildingId, e.blockIndex)] = { buildingId: e.buildingId, blockIndex: e.blockIndex, variantKey: e.variantKey, generatorVersion: e.generatorVersion, base: null, ops: e.ops, redo: [], revision: e.revision, save: 'saved', error: null };
       this.entries = { ...next, ...this.entries };
+      // Ausgangsfassungen gleich nachladen: bearbeitete Abschnitte gelten auch ohne berechneten Plan (effectivePlans)
+      for (const e of list) void this.ensureBase(e.buildingId, e.blockIndex);
     } catch {
       // ohne Liste: es gelten die berechneten Pläne; ein späteres Speichern meldet den Fehler
     }
@@ -93,6 +95,22 @@ class PlanEditor {
   edited(buildingId: string, blockIndex: number): boolean {
     const e = this.entry(buildingId, blockIndex);
     return !!e && (e.ops.length > 0 || e.revision > 0);
+  }
+
+  /**
+   * Bearbeitete Abschnitte eines Gebäudes mit geladener Ausgangsfassung – sie gelten auch ohne berechneten Plan (eingefroren,
+   * Nutzerentscheid 16.11.2026). Abschnitte, deren Ausgangsfassung noch fehlt, stehen in `missing` (→ ensureBase).
+   */
+  frozen(buildingId: string): { blocks: { blockIndex: number; base: FpVariant }[]; missing: number[] } {
+    const blocks: { blockIndex: number; base: FpVariant }[] = [];
+    const missing: number[] = [];
+    for (const e of Object.values(this.entries)) {
+      if (e.buildingId !== buildingId || (!e.ops.length && e.revision === 0)) continue;
+      if (e.base) blocks.push({ blockIndex: e.blockIndex, base: e.base });
+      else missing.push(e.blockIndex);
+    }
+    blocks.sort((a, b) => a.blockIndex - b.blockIndex);
+    return { blocks, missing };
   }
 
   /** Ausgangsfassung einer gespeicherten Bearbeitung nachladen (einmal je Abschnitt) */

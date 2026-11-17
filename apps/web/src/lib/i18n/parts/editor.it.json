@@ -29,5 +29,7 @@
   "Room type · utility room": "Tipo · Lavanderia",
   "Click furniture, a door or an interior wall to move it. Click a room to rename it.": "Fai clic su un arredo, una porta o una parete interna per spostarli. Fai clic su un locale per rinominarlo.",
   "Interior wall": "Parete interna",
-  "Clear depth of {room} in m": "Profondità netta di {room} in m"
+  "Clear depth of {room} in m": "Profondità netta di {room} in m",
+  "Discard edits": "Annulla modifiche",
+  "Discard": "Annulla"
 }
