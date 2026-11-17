@@ -5,20 +5,21 @@ import mapboxgl from 'mapbox-gl';
 import { MAPBOX_TERRAIN_STYLE, MAPBOX_TOKEN } from '../config';
 
 /**
- * PLOTRA palette of the base map (styles/plotra.css): cool, lightly sage-tinted ground so the white roads read,
+ * PLOTRA palette of the base map (Designsystem D, 17.11.2026 – every value is a step of tokens.json: ground grey-100,
+ * green green-150, grass green-100, areas grey-150, water green-200): cool, lightly sage-tinted ground so the white roads read,
  * green areas from the green-blue steps, nothing warm. Used by the built-in fallback style; the Mapbox Studio style
  * (VITE_MAPBOX_TERRAIN_STYLE) and its template mapbox/plotra-terrain.style.json (repo root) carry the same values.
  */
 export const BASEMAP_COLORS = {
-  ground: '#f4f7f6',
+  ground: '#f1f6f4',
   road: '#ffffff',
   path: '#ffffff',
-  green: '#d9e8e2',
+  green: '#d2e7e0',
   greenLight: '#e4f0ec',
-  area: '#eef3f1',
-  water: '#c5ddd6',
-  rail: '#eef3f1',
-  sand: '#eff2ef'
+  area: '#e9f1ee',
+  water: '#bfddd3',
+  rail: '#e9f1ee',
+  sand: '#e9f1ee'
 };
 
 /** Road widths in metres (no casings). */

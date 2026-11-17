@@ -20,7 +20,7 @@
       "id": "background",
       "type": "background",
       "paint": {
-        "background-color": "#f4f7f6"
+        "background-color": "#f1f6f4"
       }
     },
     {
@@ -60,7 +60,7 @@
             "agriculture"
           ],
           "#e4f0ec",
-          "#d9e8e2"
+          "#d2e7e0"
         ]
       }
     },
@@ -82,7 +82,7 @@
         false
       ],
       "paint": {
-        "fill-color": "#eff2ef"
+        "fill-color": "#e9f1ee"
       }
     },
     {
@@ -103,7 +103,7 @@
         false
       ],
       "paint": {
-        "fill-color": "#eef3f1"
+        "fill-color": "#e9f1ee"
       }
     },
     {
@@ -128,7 +128,7 @@
         false
       ],
       "paint": {
-        "fill-color": "#eef3f1"
+        "fill-color": "#e9f1ee"
       }
     },
     {
@@ -137,7 +137,7 @@
       "source": "composite",
       "source-layer": "landuse_overlay",
       "paint": {
-        "fill-color": "#d9e8e2",
+        "fill-color": "#d2e7e0",
         "fill-opacity": 0.5
       }
     },
@@ -147,7 +147,7 @@
       "source": "composite",
       "source-layer": "water",
       "paint": {
-        "fill-color": "#c5ddd6"
+        "fill-color": "#bfddd3"
       }
     },
     {
@@ -156,7 +156,7 @@
       "source": "composite",
       "source-layer": "waterway",
       "paint": {
-        "line-color": "#c5ddd6",
+        "line-color": "#bfddd3",
         "line-width": [
           "interpolate",
           [
