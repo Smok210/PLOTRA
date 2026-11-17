@@ -92,6 +92,11 @@ export interface FpJob {
   teilungAdopted?: number[];
   /** Regel UMW-L12: Blöcke, deren Teilung der Server mit den Lärmwerten neu abgeleitet hat, und die bewertete Laubengang-Alternative */
   noiseTeilung?: { blocks: number[]; alternative: { kind: string; selected: boolean; summary_de: string; depthReducedM: number } | null } | null;
+  /**
+   * Einstellungen, mit denen der Server rechnet (apps/api JobSettings): Landesrecht, Hauptwindrichtung (null = keine Windregel),
+   * Straßenlärm von Hand (null = keiner) und Herkunft des Lärms – 'map' Lärmkarte, 'manual' Angabe von Hand, 'default' Standardannahme
+   */
+  settings?: { state: 'SN' | 'BY'; windFromDeg: number | null; streetNoise: 'quiet' | 'moderate' | 'loud' | 'very_loud' | null; noiseSource: 'map' | 'manual' | 'default' };
 }
 
 /** Zimmerzahl des Generators → Wohnungstyp der Engine (Farben, Legende) */

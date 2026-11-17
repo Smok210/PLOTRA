@@ -3,13 +3,15 @@
   // Variantenwahl je Abschnitt, Prüfbefunde und Räume der gewählten Wohnung. Gerechnet wird auf dem Server.
   // Typengrundrisse je Hausabschnitt: erst nach der Abschnittswahl (Liste, Plan oder Viewport; sectionFocus) als
   // maßstäbliche Vorschauen mit echten Wänden, alle im gleichen Maßstab (planThumbs.ts).
+  import { untrack } from 'svelte';
   import Icon from '../../components/ui/Icon.svelte';
   import Button from '../../components/ui/Button.svelte';
-  import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
   import Select from '../../components/ui/Select.svelte';
   import Disclosure from '../../components/ui/Disclosure.svelte';
   import Callout from '../../components/ui/Callout.svelte';
-  import { detailedPlans, type LegalState, type StreetNoiseSetting, type WindSetting } from '../../lib/workspace/detailedPlans.svelte';
+  import { detailedPlans, type LegalState, type StreetNoiseSetting, type WindChoice } from '../../lib/workspace/detailedPlans.svelte';
+  import { environmentData } from '../../lib/workspace/environmentData.svelte';
+  import { ASSUMED_WIND_DEG, LAW_NAME, hasNoiseValues, noiseSourceOf, windDirectionKey } from '../../lib/workspace/siteDefaults';
   import { plan } from '../../lib/workspace/planState.svelte';
   import { ZI_TO_UNIT } from '../../lib/workspace/floorPlanDto';
   import { unitTypeColor } from '../../lib/scene/SceneView';
@@ -60,6 +62,60 @@
     const p = job.progress && job.progress.jobsTotal ? job.progress.jobsDone / job.progress.jobsTotal : 0;
     return Math.round(((done + (job.status === 'running' ? p : 0)) / Math.max(1, todo.length)) * 100);
   });
+  // ---- Erkannte Einstellungen (Nutzer 17.11.2026): Landesrecht aus dem Standort, Lärm aus der Lärmkarte, Wind als Annahme ----
+  // Keine Pflichtauswahl mehr: eine Zeile nennt die Werte, mit denen gerechnet wird; „Ändern“ öffnet die Übersteuerung.
+  $effect(() => {
+    const ref = ws?.referencePoint;
+    const id = projectId;
+    untrack(() => void detailedPlans.setSite(id, ref));
+  });
+  let editing = $state(false);
+  const law = $derived(detailedPlans.law);
+  const lawName = $derived(LAW_NAME[detailedPlans.legalState]);
+  const lawOverridden = $derived(detailedPlans.overrides.state !== undefined);
+  const lawText = $derived.by(() => {
+    if (lawOverridden) return t('{law} (set manually)', { law: lawName });
+    if (!law) return t('Detecting building law …');
+    if (law.kind === 'exact') return t('{law} (from the location)', { law: lawName });
+    if (law.kind === 'nearest') return t('{law} (no profile for {land} yet)', { law: lawName, land: law.landName ?? '' });
+    if (law.kind === 'abroad') return t('{law} (location outside Germany)', { law: lawName });
+    return t('{law} (location not detected)', { law: lawName });
+  });
+  /** Hinweis, wenn nicht nach dem Recht des Standorts gerechnet wird (nur ohne Übersteuerung – dann hat der Nutzer gewählt) */
+  const lawNote = $derived.by(() => {
+    if (lawOverridden || !law || law.kind === 'exact') return null;
+    if (law.kind === 'nearest') return t('There is no building-law profile for {land} yet – the calculation uses {law}, the closest available profile.', { land: law.landName ?? '', law: lawName });
+    if (law.kind === 'abroad') return t('The site is outside Germany – the calculation uses {law}.', { law: lawName });
+    return t('The federal state of the site could not be determined – the calculation uses {law}. You can change it.', { law: lawName });
+  });
+  const windDir = (deg: number) => {
+    const k = windDirectionKey(deg);
+    return k ? t(k) : `${Math.round(deg)}°`;
+  };
+  const windOverridden = $derived(detailedPlans.overrides.wind !== undefined);
+  const windText = $derived.by(() => {
+    const d = detailedPlans.windFromDeg;
+    if (d === null) return t('no wind rule (set manually)');
+    return windOverridden ? t('{dir} (set manually)', { dir: windDir(d) }) : t('{dir} (assumed)', { dir: windDir(d) });
+  });
+  const noiseLevel = (s: StreetNoiseSetting) =>
+    s === 'quiet' ? t('quiet street') : s === 'moderate' ? t('moderate (noise level range III)') : s === 'loud' ? t('loud (noise level range IV)') : s === 'very_loud' ? t('very loud (noise level range V and above)') : t('Standard (street loud, courtyard quiet)');
+  /**
+   * Herkunft des Lärms: zum aktuellen Ergebnis die Meldung des Servers (er fragt die Lärmkarte bei jeder Berechnung ab), sonst nach den
+   * in der Karte „Umwelt“ geladenen Daten; ohne geladene Daten „wird beim Berechnen abgefragt“
+   */
+  const mapNoise = $derived(environmentData.isCurrent(building) ? hasNoiseValues(environmentData.of(building)) : null);
+  const noiseSource = $derived(noiseSourceOf(job && current ? job.settings?.noiseSource : null, mapNoise, detailedPlans.streetNoise !== 'auto'));
+  const noiseText = $derived(
+    noiseSource === 'map'
+      ? t('from the noise map')
+      : noiseSource === 'pending'
+        ? t('from the noise map (queried when calculating)')
+        : noiseSource === 'manual'
+          ? t('no noise data – set manually: {level}', { level: noiseLevel(detailedPlans.streetNoise) })
+          : t('no noise data – standard assumption')
+  );
+
   // ---- Typengrundrisse des angewählten Abschnitts ----
   const blockCount = $derived(building.detailing.type === 'detailed' ? building.detailing.blocks.length : 0);
   /** Regel UMW-L12: Befund der Teilung je Abschnitt (Wohnungen bzw. Schlafräume, die an der lauten Seite bleiben) */
@@ -132,52 +188,82 @@
   </div>
   <p class="hint">{t('Rooms, walls, doors and windows per section, checked against state building law and funding rules.')}</p>
 
-  <div class="opt">
-    <span>{t('Building law')}</span>
-    <SegmentedControl
-      value={detailedPlans.legalState}
-      label={t('Building law')}
-      options={[{ value: 'SN', label: 'SächsBO' }, { value: 'BY', label: 'BayBO' }]}
-      onchange={(v: LegalState) => detailedPlans.setLegalState(v)}
-    />
+  <!-- Erkannte Einstellungen: Landesrecht (Standort), Straßenlärm (Lärmkarte), Hauptwindrichtung (Annahme); „Ändern“ übersteuert -->
+  <div class="detected">
+    <div class="det-head">
+      <span class="det-title">{t('Detected')}</span>
+      <button type="button" class="link" aria-expanded={editing} aria-controls="fp-detected-edit" onclick={() => (editing = !editing)}>{editing ? t('Done') : t('Change')}</button>
+    </div>
+    <ul class="det-list">
+      <li><span class="det-k">{t('Building law')}</span><span class="det-v" class:own={lawOverridden}>{lawText}</span></li>
+      <li><span class="det-k">{t('Street noise')}</span><span class="det-v" class:own={noiseSource === 'manual'}>{noiseText}</span></li>
+      <li><span class="det-k">{t('Main wind direction')}</span><span class="det-v" class:own={windOverridden}>{windText}</span></li>
+    </ul>
   </div>
+  {#if lawNote}
+    <p class="warn"><Icon name="alert" size={13} /><span>{lawNote}</span></p>
+  {/if}
 
-  <!-- Umweltfaktoren (Regelwerk UMW-* des Generators): Straßenlärm im Blockrand, Hauptwindrichtung für Freisitze -->
-  <div class="env">
-    <Select
-      label={t('Street noise')}
-      size="small"
-      stretch
-      value={detailedPlans.streetNoise}
-      options={[
-        { value: 'auto', label: t('Standard (street loud, courtyard quiet)') },
-        { value: 'quiet', label: t('quiet street') },
-        { value: 'moderate', label: t('moderate (noise level range III)') },
-        { value: 'loud', label: t('loud (noise level range IV)') },
-        { value: 'very_loud', label: t('very loud (noise level range V and above)') }
-      ]}
-      onchange={(v: StreetNoiseSetting) => detailedPlans.setStreetNoise(v)}
-    />
-    <Select
-      label={t('Main wind direction')}
-      size="small"
-      stretch
-      value={detailedPlans.windFromDeg}
-      options={[
-        { value: null, label: t('not specified') },
-        { value: 0, label: t('from the north') },
-        { value: 45, label: t('from the north-east') },
-        { value: 90, label: t('from the east') },
-        { value: 135, label: t('from the south-east') },
-        { value: 180, label: t('from the south') },
-        { value: 225, label: t('from the south-west') },
-        { value: 270, label: t('from the west') },
-        { value: 315, label: t('from the north-west') }
-      ]}
-      onchange={(v: WindSetting) => detailedPlans.setWindFromDeg(v)}
-    />
-  </div>
-  <p class="hint">{t('Street noise acts on the street side of closed perimeter blocks: bedrooms go to the quiet side, living rooms may face the street. The wind direction keeps balconies out of the wind.')}</p>
+  {#if editing}
+    <div class="env" id="fp-detected-edit">
+      <Select
+        label={t('Building law')}
+        size="small"
+        stretch
+        disabled={readOnly}
+        value={detailedPlans.overrides.state ?? null}
+        options={[
+          { value: null, label: law ? t('automatic: {value}', { value: LAW_NAME[law.profile] }) : t('automatic') },
+          { value: 'SN', label: 'SächsBO' },
+          { value: 'BY', label: 'BayBO' }
+        ]}
+        onchange={(v: LegalState | null) => detailedPlans.setLegalState(v)}
+      />
+      <Select
+        label={t('Main wind direction')}
+        size="small"
+        stretch
+        disabled={readOnly}
+        value={windOverridden ? detailedPlans.windFromDeg : 'auto'}
+        options={[
+          { value: 'auto', label: t('automatic: {value}', { value: windDir(ASSUMED_WIND_DEG) }) },
+          { value: null, label: t('no wind rule') },
+          { value: 0, label: t('from the north') },
+          { value: 45, label: t('from the north-east') },
+          { value: 90, label: t('from the east') },
+          { value: 135, label: t('from the south-east') },
+          { value: 180, label: t('from the south') },
+          { value: 225, label: t('from the south-west') },
+          { value: 270, label: t('from the west') },
+          { value: 315, label: t('from the north-west') }
+        ]}
+        onchange={(v: WindChoice) => detailedPlans.setWindFromDeg(v)}
+      />
+      {#if noiseSource === 'map'}
+        <p class="hint wide">{t('Street noise comes from the noise map. Single facades can be corrected in the card “Environment”.')}</p>
+      {:else}
+        <div class="wide">
+          <Select
+            label={t('Street noise without noise data (fallback)')}
+            size="small"
+            stretch
+            disabled={readOnly}
+            value={detailedPlans.streetNoise}
+            options={[
+              { value: 'auto', label: t('Standard (street loud, courtyard quiet)') },
+              { value: 'quiet', label: t('quiet street') },
+              { value: 'moderate', label: t('moderate (noise level range III)') },
+              { value: 'loud', label: t('loud (noise level range IV)') },
+              { value: 'very_loud', label: t('very loud (noise level range V and above)') }
+            ]}
+            onchange={(v: StreetNoiseSetting) => detailedPlans.setStreetNoise(v)}
+          />
+        </div>
+        <p class="hint wide">{t('Only used when the noise map has no values for this building; with values the noise map applies.')}</p>
+      {/if}
+      <p class="hint wide">{t('Street noise acts on the street side of closed perimeter blocks: bedrooms go to the quiet side, living rooms may face the street. The wind direction keeps balconies out of the wind.')}</p>
+    </div>
+  {/if}
 
   {#if running && job}
     <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={progressPct} aria-label={t('Calculating floor plans')}>
@@ -205,7 +291,8 @@
       {/if}
     </div>
   {:else}
-    <Button variant={job && current ? 'secondary' : 'primary'} size="small" icon={pro ? 'refresh' : 'lock'} stretch disabled={readOnly} onclick={() => start('normal')}>
+    <!-- solange der Standort bestimmt wird, wartet die Berechnung: sonst liefe sie mit einem Landesrecht, das die Karte noch nicht zeigt -->
+    <Button variant={job && current ? 'secondary' : 'primary'} size="small" icon={pro ? 'refresh' : 'lock'} stretch disabled={readOnly || (detailedPlans.detecting && !lawOverridden)} onclick={() => start('normal')}>
       {job && current ? t('Calculate again') : t('Calculate floor plans')}
     </Button>
     <p class="cost">{pro ? t('2 credits per building · unchanged sections come from the cache for free') : t('Available from the Pro plan')}</p>
@@ -384,7 +471,6 @@
     background: var(--ui-surface);
   }
   .head,
-  .opt,
   .row,
   .row-head,
   .sum-row {
@@ -416,14 +502,58 @@
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
   }
-  .opt {
-    font-size: var(--ui-fs-2);
+  /* erkannte Einstellungen: ruhige, vertiefte Fläche mit drei Zeilen; von Hand gesetzte Werte in der Textfarbe (nicht farbig) */
+  .detected {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--ui-sunken);
+    font-size: var(--ui-fs-1);
+  }
+  .det-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .det-title {
+    font-weight: 600;
+    color: var(--ui-text);
+  }
+  .det-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .det-list li {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .det-k {
+    flex: none;
     color: var(--ui-text-2);
+  }
+  .det-v {
+    min-width: 0;
+    text-align: right;
+    color: var(--ui-text);
+  }
+  .det-v.own {
+    font-weight: 600;
   }
   .env {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 8px;
+  }
+  .env .wide {
+    grid-column: 1 / -1;
   }
   .progress .bar {
     height: 6px;
@@ -453,9 +583,13 @@
   .warn {
     display: flex;
     gap: 6px;
-    align-items: center;
+    align-items: flex-start;
     font-size: var(--ui-fs-1);
     color: var(--ui-warn, #8a6d1f);
+  }
+  .warn :global(svg) {
+    flex: none;
+    margin-top: 1px;
   }
   .noise-findings {
     font-size: var(--ui-fs-1);
