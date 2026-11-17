@@ -1107,6 +1107,8 @@ function regenPoly(F: BendFrame, g: Geo, k: number): V2[] {
 
 /** größte Breite einer Vorsatzschale (Keil zwischen Raumkante und Wand, als Wandfläche gefüllt; Dok. 53 E1) */
 const VORSATZ_MAX_M = 0.25;
+/** Pfeiler zwischen zwei Öffnungen einer Wand nach dem Rückdrehen (design.windowPier 0,36 m; kleinere Pfeiler des Plans bleiben) */
+const OPENING_PIER_M = 0.36;
 const STYLE_OF_RANK = ['wallOuter', 'wallParty', 'wallCore', 'wallInner', 'wallInner', 'wallInner'] as const;
 
 /**
@@ -1408,6 +1410,8 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
     return out;
   };
   const obsCache = new Map<number, { sOld: number; sNew: number; half: number }[]>();
+  type Placed = { op: Op; lid: number; sOld: number; s0: number; s: number; lo: number; hi: number };
+  const placed: Placed[] = [];
   for (const op of ops) {
     const wn = wallNew.get(op.wall)!;
     const lid = wn.line;
@@ -1416,7 +1420,7 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
     if (!obsCache.has(lid)) obsCache.set(lid, obstacles(lid));
     const obs = obsCache.get(lid)!;
     const sOldC = sOf(l, op.cOld);
-    let sNewC = dot(sub(op.cNew, nl.p), nl.d);
+    const sNewC = dot(sub(op.cNew, nl.p), nl.d);
     const h = op.w / 2;
     // Abstand (alt) jeder Laibung zur nächsten anstoßenden Wandfläche auf ihrer Seite
     let lo = -Infinity;
@@ -1442,12 +1446,63 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
       unsafe.push(`Öffnung ${op.id} passt nicht mehr in die Wand`);
       continue;
     }
-    const s2 = clamp(sNewC, lo, hi);
-    if (Math.abs(s2 - sNewC) > 1e-4) {
-      info.push(`Öffnung ${op.id} längs der Wand um ${r3(Math.abs(s2 - sNewC))} m verschoben`);
-      sNewC = s2;
+    placed.push({ op, lid, sOld: sOldC, s0: sNewC, s: clamp(sNewC, lo, hi), lo, hi });
+  }
+  // Pfeiler zwischen benachbarten Öffnungen einer Linie: jede Öffnung gleitet mit ihrem Raum, an der Außenecke laufen sie
+  // aufeinander zu (17.11.2026: Fenster und Fenstertür überlappten um bis zu 10 cm). Der Pfeiler bleibt wie im rechtwinkligen
+  // Plan, höchstens OPENING_PIER_M wird verlangt; die Öffnungen rücken dafür innerhalb ihrer Laibungsgrenzen auseinander.
+  const byLine = new Map<number, Placed[]>();
+  for (const pl of placed) byLine.set(pl.lid, [...(byLine.get(pl.lid) ?? []), pl]);
+  for (const [lid, list] of byLine) {
+    list.sort((x, y) => x.sOld - y.sOld || y.op.w - x.op.w);
+    // deckungsgleiche Öffnungen (Freisitztür = Fenstertür) bleiben zusammen
+    const groups: Placed[][] = [];
+    for (const pl of list) {
+      const last = groups[groups.length - 1];
+      if (last && Math.abs(last[0]!.sOld - pl.sOld) < 0.002 && Math.abs(last[0]!.op.w - pl.op.w) < 0.002) last.push(pl);
+      else groups.push([pl]);
     }
-    op.cNew = add(nl.p, mul(nl.d, sNewC));
+    const lo = groups.map((gr) => Math.max(...gr.map((x) => x.lo)));
+    const hi = groups.map((gr) => Math.min(...gr.map((x) => x.hi)));
+    const xs = groups.map((gr, i) => clamp(gr[0]!.s, lo[i]!, hi[i]!));
+    // Richtung der Linie neu gegenüber alt (gleich oder gespiegelt)
+    const flip = groups.length > 1 && groups[groups.length - 1]![0]!.s0 < groups[0]![0]!.s0 ? -1 : 1;
+    const dist = groups.map((gr, i) => {
+      const nx = groups[i + 1];
+      if (!nx) return 0;
+      const hA = gr[0]!.op.w / 2, hB = nx[0]!.op.w / 2;
+      const pierOld = nx[0]!.sOld - gr[0]!.sOld - hA - hB;
+      return hA + hB + Math.max(0, Math.min(pierOld, OPENING_PIER_M));
+    });
+    let ok = lo.every((v, i) => v <= hi[i]! + 1e-3);
+    // in Laufrichtung der neuen Linie ordnen: u = flip · s
+    const u = xs.map((x) => flip * x);
+    const uLo = groups.map((_, i) => (flip > 0 ? lo[i]! : -hi[i]!));
+    const uHi = groups.map((_, i) => (flip > 0 ? hi[i]! : -lo[i]!));
+    for (let i = 1; i < u.length && ok; i++) {
+      u[i] = Math.max(u[i]!, u[i - 1]! + dist[i - 1]!);
+      if (u[i]! > uHi[i]! + 1e-3) {
+        // kein Platz nach vorn: die Vorgänger rücken zurück
+        u[i] = uHi[i]!;
+        for (let j = i - 1; j >= 0; j--) {
+          u[j] = Math.min(u[j]!, u[j + 1]! - dist[j]!);
+          if (u[j]! < uLo[j]! - 1e-3) { ok = false; break; }
+        }
+      }
+    }
+    if (!ok) {
+      if (DEBUG) console.log(`[skewModel] Öffnungen auf Linie ${lid} (${g.lines[lid]!.walls.join('+')}): kein Platz für die Pfeiler ${groups.map((gr, i) => `${gr[0]!.op.id} ${r3(lo[i]!)}..${r3(hi[i]!)}`).join(' ')}`);
+      unsafe.push(`Öffnungen ${groups.map((gr) => gr[0]!.op.id).join(', ')} behalten ihre Pfeiler nicht`);
+      continue;
+    }
+    const nl = NL[lid]!;
+    groups.forEach((gr, i) => {
+      const sNew = flip * u[i]!;
+      for (const pl of gr) {
+        if (Math.abs(sNew - pl.s0) > 1e-4) info.push(`Öffnung ${pl.op.id} längs der Wand um ${r3(Math.abs(sNew - pl.s0))} m verschoben`);
+        pl.op.cNew = add(nl.p, mul(nl.d, sNew));
+      }
+    });
   }
   if (unsafe.length) return { unsafe: unsafe.map((x) => `Bauteilmodell: ${x}`) };
   const opById = new Map(ops.map((o) => [o.id, o]));
@@ -1673,17 +1728,26 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
     const sh = shift;
     const tfin = (p: V2): V2 => add(tf!(p), sh);
     for (const d of prims) drawing.push({ ...d, p: d.p.map((q) => rp(tfin(q))) });
+    // Drehung im Gebäuderahmen: Richtung der Länge aus dem lokalen Rahmen des Plans abgebildet, dann mit der Lage gedreht
+    // (17.11.2026: bisher fehlte die Drehung des Rahmens, das Modell der Stufe 4 trug die Drehung des rechtwinkligen Plans)
+    const rotNew = (deg: number): number => {
+      const rad = (deg * Math.PI) / 180;
+      const o = toB([0, 0]), x = toB([Math.cos(rad), Math.sin(rad)]);
+      const v = rotV(sub(x, o), th);
+      const out = (Math.atan2(v.y, v.x) * 180) / Math.PI;
+      return r3(((out % 360) + 360) % 360);
+    };
     // Modell: Hauptobjekt und Gruppenmitglieder (Stühle, Couchtisch) mit derselben Abbildung, Lage je eigener Bezugswand
     for (const f of model.furniture) {
       if (f.id !== e && f.group !== e) continue;
       const wn = f.refWallId ? wallNew.get(f.refWallId) : undefined;
       if (!wn) {
-        furnOut.push({ ...f, rotation: r3(f.rotation + (th * 180) / Math.PI) });
+        furnOut.push({ ...f, rotation: rotNew(f.rotation) });
         continue;
       }
       const back = add(add(wn.oldA, mul(wn.dirOld, f.t)), mul(wn.nOld, f.offset));
       const bn = tfin(back);
-      furnOut.push({ ...f, t: r3(dot(sub(bn, wn.a), wn.dirNew)), offset: r3(dot(sub(bn, wn.a), wn.nNew)), rotation: r3(f.rotation + (th * 180) / Math.PI) });
+      furnOut.push({ ...f, t: r3(dot(sub(bn, wn.a), wn.dirNew)), offset: r3(dot(sub(bn, wn.a), wn.nNew)), rotation: rotNew(f.rotation) });
     }
   }
   if (dropped.length) info.push(`Möbel entfallen (passen nicht mehr): ${[...new Set(dropped)].join(', ')}`);
@@ -1726,6 +1790,14 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
     const op = opById.get(f.id);
     return op ? { ...f, t: tNew(f.wallId, op.cNew) } : f;
   });
+  // Wandöffnungen ohne Tür: beide Kanten mit der Wand abgebildet (wie die gezeichneten Wandstücke)
+  const mOpenings = (model.openings ?? []).map((o) => {
+    const wn = wallNew.get(o.wallId);
+    if (!wn) return o;
+    const edge = (t: number): number => dot(sub(onWall(wn, add(wn.oldA, mul(wn.dirOld, t))), wn.a), wn.dirNew);
+    const lo = edge(o.t - o.width / 2), hi = edge(o.t + o.width / 2);
+    return { ...o, t: r3((lo + hi) / 2), width: r3(Math.abs(hi - lo)) };
+  });
   const mBalconies = model.balconies.map((b) => {
     const wn = b.facadeWallId ? wallNew.get(b.facadeWallId) : undefined;
     if (!wn) return b;
@@ -1751,6 +1823,7 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
     walls: mWalls,
     doors: mDoors,
     windows: mWindows,
+    ...(model.openings ? { openings: mOpenings } : {}),
     furniture: furnOut,
     balconies: mBalconies,
     rooms: mRooms,

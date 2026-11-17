@@ -95,7 +95,7 @@ function partDrawing(md: FpModel, drawing: readonly FpDraw[], out: PlanModelDraw
   for (const w of md.walls) axes.set(w.id, axisOf(w));
   const at = (ax: Axis, t: number, off: number): PtM => B(fpWallPoint(ax.w, t, off));
 
-  // Öffnungen je Wand: Türen und Fenster mit dem Rohbaumaß
+  // Öffnungen je Wand: Türen und Fenster mit dem Rohbaumaß, Wandöffnungen ohne Tür (ab DTO 28)
   const gaps = new Map<string, { lo: number; hi: number }[]>();
   const addGap = (wallId: string, t: number, width: number): void => {
     const arr = gaps.get(wallId) ?? [];
@@ -104,6 +104,7 @@ function partDrawing(md: FpModel, drawing: readonly FpDraw[], out: PlanModelDraw
   };
   for (const d of md.doors) addGap(d.wallId, d.t, d.width);
   for (const f of md.windows) addGap(f.wallId, f.t, f.width);
+  for (const o of md.openings ?? []) addGap(o.wallId, o.t, o.width);
 
   // Wände
   const drawnByWall = new Map<string, FpDraw[]>();
@@ -116,7 +117,7 @@ function partDrawing(md: FpModel, drawing: readonly FpDraw[], out: PlanModelDraw
     const drawn = drawnByWall.get(w.id) ?? [];
     drawnByWall.delete(w.id);
     // Abgleich mit dem Generator: ein Stück aus dem Modell gilt, wenn er es genauso zeichnet. Wo er anders zeichnet, kennt das
-    // Modell die Ursache nicht (Wandöffnung ohne Tür, Schnitt am Umriss des Blocks, überbrückter Schacht) – dort gelten die
+    // Modell die Ursache nicht (Schnitt am Umriss des Blocks, überbrückter Schacht, Wandöffnung in älteren Ergebnissen) – dort gelten die
     // gezeichneten Stücke, und ein Stück nur im Modell entfällt
     const matched = own.map(() => false);
     for (const d of drawn) {

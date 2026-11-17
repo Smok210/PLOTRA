@@ -95,7 +95,7 @@ export { rectifyBend, rectifyBends, rectifyTeilung, skewDTO, skewDTOAll, checkSk
 /** Prüfregeln auf dem ausgelieferten DTO (Dok. 53, E0): Messgröße, noch keine Nutzerregel */
 export { checkPlanDTO, countByRule, narrowStrips, facadeDirections, unitHoles, DTO_RULES, type DtoViolation, type DtoRuleId, type DtoCheckOptions } from './dtoChecks';
 /** Bauteilmodell im DTO (Dok. 53 E2) */
-export { modelToBuilding, DIN18100_WIDTHS_MM, DIN18100_HEIGHTS_MM, DOOR_HEIGHT_MM, DOOR_REVEAL_MM, type FloorPlanModelDTO, type ModelWallDTO, type ModelDoorDTO, type ModelWindowDTO, type ModelFurnitureDTO, type ModelBalconyDTO, type ModelRoomDTO, type ModelSkewDTO, type ModelPt, type ModelWallKind, type ModelDoorKind } from './model';
+export { modelToBuilding, DIN18100_WIDTHS_MM, DIN18100_HEIGHTS_MM, DOOR_HEIGHT_MM, DOOR_REVEAL_MM, type FloorPlanModelDTO, type ModelWallDTO, type ModelDoorDTO, type ModelWindowDTO, type ModelOpeningDTO, type ModelFurnitureDTO, type ModelBalconyDTO, type ModelRoomDTO, type ModelSkewDTO, type ModelPt, type ModelWallKind, type ModelDoorKind } from './model';
 export type { FurnType } from '@/export';
 export { teilungToAnchored, buildingToPlan, type Teilung, type TeilungCore, type TeilungField } from './teilung';
 export { SKEW_UNSAFE, variantToDTO, resultToDTO, combinePlans, planCirculationShare, CIRCULATION_SHARE_LIMIT, FLOORPLAN_DTO_SCHEMA, type FloorPlanDTO, type FloorPlanVariantDTO, type FloorPlanUnitDTO, type FloorPlanRoomDTO, type FloorPlanDoorDTO, type FloorPlanWindowDTO, type FloorPlanFindingDTO, type FloorPlanGrade } from './dto';
@@ -147,8 +147,10 @@ const PACKAGE_VERSION = '0.1.0';
  *    Lage starr gedreht (durchlaufende Linien, Knoten als Achsschnitt), Gelenk gleitet längs der Fassaden (Versatz auf mehrere Räume),
  *    Räume aus den Wänden neu (Flächen exakt), Türen/Fenster auf ihrer Achse, Möbel/Balkone starr, Vorsatzschale an Diele/Flur,
  *    Trapezkern; Zeichnung aus dem Modell erzeugt; Modell im Gebäuderahmen (skew.rectified false, skewStage 4).
+ * 28 (Zweig bauteil-e5, Dok. 53 E5) = Modellstufe: Pfeiler zwischen gleitenden Öffnungen bleiben (Prüfregel PFEILER, hart),
+ *    Möbeldrehung im Gebäuderahmen; Modell mit Wandöffnungen ohne Tür (`openings`).
  */
-const DTO_REVISION = 27;
+const DTO_REVISION = 28;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
@@ -211,9 +213,9 @@ function skewOptionsOf(rules: SkewRules | undefined): SkewOptions | undefined {
 }
 
 /** Prüfregeln auf dem ausgelieferten DTO, die das Rückdrehen nicht verschlechtern darf (Dok. 53 E1) */
-const SKEW_DTO_RULES: readonly DtoRuleId[] = ['TUER', 'WAND', 'STREIFEN', 'RECHTWINKLIG', 'TRAPEZ', 'LOCH'];
+const SKEW_DTO_RULES: readonly DtoRuleId[] = ['TUER', 'WAND', 'STREIFEN', 'RECHTWINKLIG', 'TRAPEZ', 'LOCH', 'PFEILER'];
 /** Prüfregeln, die nach dem Zurückdrehen in jedem Fall 0 sein müssen (Koordinator 17.11.2026: Löcher sind ein harter Fehler) */
-const SKEW_DTO_HARD: readonly DtoRuleId[] = ['LOCH'];
+const SKEW_DTO_HARD: readonly DtoRuleId[] = ['LOCH', 'PFEILER'];
 
 /**
  * Rückdrehen einer platzierten Variante + Regelprüfung in zwei Stufen (Stufe 1 streng, Stufe 2 nur ohne Lösung in Stufe 1, siehe

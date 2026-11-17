@@ -123,6 +123,8 @@ export interface FpModelDoor {
   rooms: [string | null, string | null];
 }
 export interface FpModelWindow { id: string; wallId: string; t: number; width: number; height: number; sill: number; roomId: string | null; frenchDoor: boolean }
+/** Wandöffnung ohne Tür (ab DTO-Revision 28): die Wand ist auf der Strecke t ± width/2 nicht gebaut */
+export interface FpModelOpening { id: string; wallId: string; t: number; width: number; rooms: [string | null, string | null] }
 /** Möbel: Mitte der Rückseite bei `t` längs der Bezugswand, `offset` von der Achse (links positiv); Drehung = Wandwinkel + k·90° */
 export interface FpModelFurniture { id: string; type: string; roomId: string; refWallId: string | null; t: number; offset: number; rotation: number; w: number; d: number; /** Hauptobjekt der Gruppe (Stühle, Couchtisch); fehlt = eigene ID */ group?: string }
 export interface FpModelBalcony { id: string; kind: 'balcony' | 'loggia'; facadeWallId: string | null; t: number; offset: number; width: number; depth: number; unitId: string; roomId: string | null; areaM2: number }
@@ -137,6 +139,7 @@ export interface FpModel {
   walls: FpModelWall[];
   doors: FpModelDoor[];
   windows: FpModelWindow[];
+  openings?: FpModelOpening[];
   furniture: FpModelFurniture[];
   balconies: FpModelBalcony[];
   rooms: FpModelRoom[];
@@ -160,6 +163,8 @@ const okDoor = (d: unknown): d is FpModelDoor =>
   Array.isArray(d.rooms) && d.rooms.length === 2 && d.rooms.every(isStrN);
 const okWindow = (w: unknown): w is FpModelWindow =>
   isObj(w) && isStr(w.id) && isStr(w.wallId) && isNum(w.t) && isNum(w.width) && isNum(w.height) && isNum(w.sill) && isStrN(w.roomId) && typeof w.frenchDoor === 'boolean';
+const okOpening = (o: unknown): o is FpModelOpening =>
+  isObj(o) && isStr(o.id) && isStr(o.wallId) && isNum(o.t) && isNum(o.width) && Array.isArray(o.rooms) && o.rooms.length === 2 && o.rooms.every(isStrN);
 const okFurniture = (f: unknown): f is FpModelFurniture =>
   isObj(f) && isStr(f.id) && isStr(f.type) && isStr(f.roomId) && isStrN(f.refWallId) && isNum(f.t) && isNum(f.offset) && isNum(f.rotation) && isNum(f.w) && isNum(f.d) && (f.group === undefined || isStr(f.group));
 const okBalcony = (b: unknown): b is FpModelBalcony =>
@@ -173,9 +178,10 @@ function okModel(m: unknown): m is FpModel {
   if (!isObj(m) || !isObj(m.frame) || !isPtM(m.frame.o) || !isPtM(m.frame.ox) || !isPtM(m.frame.oy) || !okSkew(m.skew)) return false;
   const lists: [unknown, (x: unknown) => boolean][] = [[m.walls, okWall], [m.doors, okDoor], [m.windows, okWindow], [m.furniture, okFurniture], [m.balconies, okBalcony], [m.rooms, okRoom]];
   if (!lists.every(([l, ok]) => Array.isArray(l) && l.every(ok))) return false;
+  if (m.openings !== undefined && !(Array.isArray(m.openings) && m.openings.every(okOpening))) return false;
   // Verweise: Türen/Fenster auf bekannte Wände, Räume auf bekannte Wände
   const walls = new Set((m.walls as FpModelWall[]).map((w) => w.id));
-  return (m.doors as FpModelDoor[]).every((d) => walls.has(d.wallId)) && (m.windows as FpModelWindow[]).every((w) => walls.has(w.wallId)) && (m.rooms as FpModelRoom[]).every((r) => r.wallIds.every((id) => walls.has(id)));
+  return (m.doors as FpModelDoor[]).every((d) => walls.has(d.wallId)) && (m.windows as FpModelWindow[]).every((w) => walls.has(w.wallId)) && ((m.openings ?? []) as FpModelOpening[]).every((o) => walls.has(o.wallId)) && (m.rooms as FpModelRoom[]).every((r) => r.wallIds.every((id) => walls.has(id)));
 }
 
 /** Bauteilmodell einer Variante (null: ohne Modell oder fehlerhaft – das Web zeichnet dann wie bisher aus `drawing`) */

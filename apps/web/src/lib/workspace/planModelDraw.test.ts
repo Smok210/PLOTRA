@@ -82,6 +82,15 @@ describe('drawFromModel: Geometrie am kleinen Modell', () => {
     expect(r.walls[0].dark).toBe(false);
     expect(r.extraWalls).toEqual([pieceB]);
   });
+  it('Wandöffnung ohne Tür aus dem Modell (DTO 28): die Wand endet an der Öffnung', () => {
+    const left: FpDraw = { s: 'wallInner', k: 'poly', e: 'w1', p: [{ x: -0.1, y: -0.1 }, { x: 1, y: -0.1 }, { x: 1, y: 0.1 }, { x: -0.1, y: 0.1 }] };
+    const right: FpDraw = { s: 'wallInner', k: 'poly', e: 'w1', p: [{ x: 2.5, y: -0.1 }, { x: 4.1, y: -0.1 }, { x: 4.1, y: 0.1 }, { x: 2.5, y: 0.1 }] };
+    const r = draw({ walls: [wall], openings: [{ id: 'o1', wallId: 'w1', t: 1.75, width: 1.5, rooms: ['r1', 'r2'] }] }, [CORE, left, right]);
+    expect(r.walls).toHaveLength(2);
+    expect(r.extraWalls).toHaveLength(0);
+    // fehlerhafte Öffnung (unbekannte Wand): Modell gilt als fehlerhaft, kein Modellzeichnen
+    expect(drawFromModel({ model: [model({ walls: [wall], openings: [{ id: 'o1', wallId: 'w9', t: 1, width: 1, rooms: [null, null] }] })], drawing: [CORE] })).toBeNull();
+  });
   it('Möbel: Symbol im Rahmen des Objekts; passt die Drehung des Modells nicht, gilt Wandrichtung + k·90°', () => {
     // Bett 2,0 × 1,6 an der Wandfläche links der Achse, Rückseite mittig bei t = 2
     const rect: FpDraw = { s: 'furniture', k: 'poly', e: 'm1', p: [{ x: 1, y: 0.1 }, { x: 3, y: 0.1 }, { x: 3, y: 1.7 }, { x: 1, y: 1.7 }] };

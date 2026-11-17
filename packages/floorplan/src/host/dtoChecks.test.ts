@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkPlanDTO, countByRule, facadeDirections, narrowStrips } from './dtoChecks';
+import { checkPlanDTO, countByRule, facadeDirections, narrowStrips, openingPiers } from './dtoChecks';
 import type { FloorPlanVariantDTO } from './dto';
 
 type P = { x: number; y: number };
@@ -82,5 +82,27 @@ describe('dtoChecks', () => {
     const holes = checkPlanDTO(bad).filter((x) => x.rule === 'LOCH');
     expect(holes.length).toBeGreaterThan(0);
     expect(countByRule(checkPlanDTO(bad)).LOCH).toBe(holes.length);
+  });
+
+  it('G: Öffnungen einer Wand überlappen nicht und lassen einen Pfeiler; Freisitztür und Fenstertür zählen als eine', () => {
+    const FRAME = { o: { x: 0, y: 0 }, ox: { x: 100, y: 0 }, oy: { x: 0, y: 100 } };
+    const wall = { id: 'w1', a: [0, 0] as [number, number], b: [10, 0] as [number, number], thickness: 0.35, kind: 'aussen' as const, tragend: true };
+    const win = (id: string, t: number, width: number) => ({ id, wallId: 'w1', t, width, height: 1.5, sill: 0.9, roomId: null, frenchDoor: false });
+    const fdoor = (id: string, t: number, width: number) => ({ id, wallId: 'w1', t, width, height: 2.135, clearWidth: width - 0.075, clearHeight: 2.06, hinge: 'a' as const, swing: 'in' as const, swingInto: null, kind: 'freisitz' as const, rooms: [null, null] as [null, null] });
+    const model = (windows: ReturnType<typeof win>[], doors: ReturnType<typeof fdoor>[] = []) => variant({ model: [{ frame: FRAME, walls: [wall], doors, windows, furniture: [], balconies: [], rooms: [] }] });
+    const piers = (v: FloorPlanVariantDTO) => checkPlanDTO(v, { holes: false }).filter((x) => x.rule === 'PFEILER');
+    // Pfeiler 0,36 m, Fenstertür deckungsgleich mit ihrer Freisitztür: in Ordnung
+    expect(piers(model([win('f1', 2, 1.01), win('f2', 3.87, 2.01)], [fdoor('d1', 3.87, 2.01)]))).toEqual([]);
+    // Überlappung um 6,7 cm (Mickten B0 k1 vor dem Fix): Fenster 0,195–1,205 und Fenstertür 1,138–3,148
+    const over = piers(model([win('f1', 0.7, 1.01), win('f2', 2.143, 2.01)], [fdoor('d1', 2.143, 2.01)]));
+    expect(over.map((x) => x.code)).toEqual(['UEBERLAPPT']);
+    expect(over[0]!.detail).toContain('überlappen um 0.07 m');
+    // Pfeiler 5 cm: zu schmal; 11,5 cm: in Ordnung
+    expect(piers(model([win('f1', 2, 1), win('f2', 3.05, 1)])).map((x) => x.code)).toEqual(['SCHMAL']);
+    expect(piers(model([win('f1', 2, 1), win('f2', 3.115, 1)]))).toEqual([]);
+    // Öffnung über das Wandende hinaus
+    expect(piers(model([win('f1', 9.8, 1)])).map((x) => x.code)).toEqual(['WANDENDE']);
+    expect(openingPiers(model([win('f1', 2, 1), win('f2', 3.05, 1)]))[0]!.pierM).toBeCloseTo(0.05, 6);
+    expect(countByRule(over).PFEILER).toBe(1);
   });
 });

@@ -17,14 +17,18 @@
  *  F LOCH     (Koordinator 17.11.2026) Die Wohnung ist lückenlos von Räumen bedeckt: Wohnungspolygon minus Raumpolygone,
  *             Wandstreifen bis 0,16 m je Raumseite (wie die Messung im Zweig kern-ketten), Vorsatzschalen und Schächte;
  *             Reste schmaler als 2 cm (Rundung) entfallen, jedes Stück über 0,05 m² ist ein Verstoß.
+ *  G PFEILER  (17.11.2026, Dok. 53 E5) Öffnungen einer Wand im Bauteilmodell überlappen nicht, lassen einen Pfeiler von
+ *             mindestens 11,5 cm und liegen innerhalb der Wand. Deckungsgleiche Öffnungen (Freisitztür = Fenstertür) zählen
+ *             als eine. Anlass: in der Modellstufe glitten Fenster und Fenstertür an der Außenecke ineinander.
  */
 import type { Polygon, Vec2 } from '@/model';
 import { clipDifference, clipUnion, offsetPolygon, polygonArea } from '@/geom';
 import type { FloorPlanVariantDTO } from './dto';
+import { modelToBuilding } from './model';
 
 type P = { x: number; y: number };
-export type DtoRuleId = 'TUER' | 'WAND' | 'STREIFEN' | 'RECHTWINKLIG' | 'TRAPEZ' | 'LOCH';
-export const DTO_RULES: readonly DtoRuleId[] = ['TUER', 'WAND', 'STREIFEN', 'RECHTWINKLIG', 'TRAPEZ', 'LOCH'];
+export type DtoRuleId = 'TUER' | 'WAND' | 'STREIFEN' | 'RECHTWINKLIG' | 'TRAPEZ' | 'LOCH' | 'PFEILER';
+export const DTO_RULES: readonly DtoRuleId[] = ['TUER', 'WAND', 'STREIFEN', 'RECHTWINKLIG', 'TRAPEZ', 'LOCH', 'PFEILER'];
 export interface DtoViolation { rule: DtoRuleId; code: string; where: string; detail: string; at?: P }
 export interface DtoCheckOptions {
   /** Winkeltoleranz in Grad (Standard 1) */
@@ -313,7 +317,42 @@ function checkHoles(v: FloorPlanVariantDTO): DtoViolation[] {
   return unitHoles(v).map((h) => ({ rule: 'LOCH' as const, code: 'LOCH', where: `W${h.unit} ${fmt(h.at)}`, detail: `Loch ${r2(h.areaM2)} m² in Wohnung ${h.unit} (weder Raum noch Wand)`, at: h.at }));
 }
 
-/** alle Prüfregeln A–F auf einer Variante des ausgelieferten DTO */
+// ---------------------------------------------------------------------------------------------------------------- G
+/** kleinster zulässiger Pfeiler zwischen zwei Öffnungen einer Wand (m) */
+export const MIN_OPENING_PIER_M = 0.115;
+/** Öffnungen je Wand des Bauteilmodells: Überlappung, Pfeiler unter MIN_OPENING_PIER_M, Öffnung über das Wandende hinaus */
+export function openingPiers(v: FloorPlanVariantDTO, minPierM = MIN_OPENING_PIER_M): { wallId: string; a: string; b: string | null; pierM: number; at: P }[] {
+  const out: { wallId: string; a: string; b: string | null; pierM: number; at: P }[] = [];
+  for (const md of v.model ?? []) {
+    const byWall = new Map<string, { id: string; t: number; w: number }[]>();
+    for (const o of [...md.doors, ...md.windows]) byWall.set(o.wallId, [...(byWall.get(o.wallId) ?? []), { id: o.id, t: o.t, w: o.width }]);
+    for (const w of md.walls) {
+      const os = byWall.get(w.id);
+      if (!os) continue;
+      const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+      if (!(L > 0)) continue;
+      const at = (t: number): P => modelToBuilding(md.frame, [w.a[0] + ((w.b[0] - w.a[0]) * t) / L, w.a[1] + ((w.b[1] - w.a[1]) * t) / L]);
+      os.sort((x, y) => x.t - y.t);
+      for (let i = 0; i < os.length; i++) {
+        const o = os[i]!;
+        const lo = o.t - o.w / 2, hi = o.t + o.w / 2;
+        if (lo < -0.005 || hi > L + 0.005) out.push({ wallId: w.id, a: o.id, b: null, pierM: Math.min(lo, L - hi), at: at(o.t) });
+        const n = os[i + 1];
+        if (!n || (Math.abs(n.t - o.t) < 0.002 && Math.abs(n.w - o.w) < 0.002)) continue;
+        const pier = n.t - n.w / 2 - hi;
+        if (pier < minPierM - 1e-6) out.push({ wallId: w.id, a: o.id, b: n.id, pierM: pier, at: at((hi + n.t - n.w / 2) / 2) });
+      }
+    }
+  }
+  return out;
+}
+function checkPiers(v: FloorPlanVariantDTO): DtoViolation[] {
+  return openingPiers(v).map((x) => x.b === null
+    ? { rule: 'PFEILER' as const, code: 'WANDENDE', where: `${x.wallId} ${fmt(x.at)}`, detail: `Öffnung ${x.a} ragt ${r2(-x.pierM)} m über das Wandende`, at: x.at }
+    : { rule: 'PFEILER' as const, code: x.pierM < 0 ? 'UEBERLAPPT' : 'SCHMAL', where: `${x.wallId} ${fmt(x.at)}`, detail: x.pierM < 0 ? `Öffnungen ${x.a} und ${x.b} überlappen um ${r2(-x.pierM)} m` : `Pfeiler ${r2(x.pierM)} m zwischen ${x.a} und ${x.b}`, at: x.at });
+}
+
+/** alle Prüfregeln A–G auf einer Variante des ausgelieferten DTO */
 export function checkPlanDTO(v: FloorPlanVariantDTO, opts: DtoCheckOptions = {}): DtoViolation[] {
   const o: Required<DtoCheckOptions> = { angleTolDeg: 1, stripMinM: 1.25, corridorMinM: 1.2, stripMinAreaM2: 0.25, holes: true, ...opts };
   return [
@@ -323,6 +362,7 @@ export function checkPlanDTO(v: FloorPlanVariantDTO, opts: DtoCheckOptions = {})
     ...checkRectangular(v, o.angleTolDeg),
     ...checkTrapez(v, o.angleTolDeg),
     ...(o.holes ? checkHoles(v) : []),
+    ...checkPiers(v),
   ];
 }
 

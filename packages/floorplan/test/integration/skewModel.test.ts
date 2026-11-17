@@ -110,6 +110,51 @@ describe('Bauteilmodell an schiefen Ecken (Dok. 53 E3, Stufe 4)', () => {
     }, 900_000);
   }
 
+  // Dok. 53 E5 (17.11.2026): an der Außenecke glitten Fenster und Fenstertür ineinander (Mickten B0 k1: 6,7 cm Überlappung,
+  // 96°-Ecke: 9,6 cm) – die Pfeiler des rechtwinkligen Plans bleiben, höchstens 0,36 m werden verlangt
+  for (const file of ['mickten/mickten-b0-k1.skew.json', 'eckMatrix/a-O-96-70x70-b6.skew.json', 'eckMatrix/a-O-84-70x70-b3.skew.json']) {
+    it(`${file}: Pfeiler zwischen den Öffnungen einer Wand bleiben, Möbeldrehung im Gebäuderahmen`, () => {
+      const { rect, placed } = plan(file);
+      const piersOf = (v: FloorPlanVariantDTO): Map<string, number> => {
+        const out = new Map<string, number>();
+        for (const md of v.model ?? []) {
+          const byWall = new Map<string, { id: string; t: number; w: number }[]>();
+          for (const o of [...md.doors, ...md.windows]) byWall.set(o.wallId, [...(byWall.get(o.wallId) ?? []), { id: o.id, t: o.t, w: o.width }]);
+          for (const os of byWall.values()) {
+            os.sort((x, y) => x.t - y.t);
+            for (let i = 0; i + 1 < os.length; i++) {
+              const a = os[i]!, b = os[i + 1]!;
+              if (Math.abs(a.t - b.t) < 0.002 && Math.abs(a.w - b.w) < 0.002) continue;
+              out.set(`${a.id}|${b.id}`, b.t - b.w / 2 - (a.t + a.w / 2));
+            }
+          }
+        }
+        return out;
+      };
+      const bad: string[] = [];
+      let n = 0;
+      placed.variants.forEach((v, i) => {
+        if (v.skewStage !== 4) return;
+        const before = piersOf(rect.variants.find((x) => x.key === v.key)!);
+        for (const [k, pier] of piersOf(v)) {
+          n++;
+          const need = Math.min(before.get(k) ?? 0.36, 0.36);
+          if (pier < need - 0.005) bad.push(`#${i} ${k}: Pfeiler ${pier.toFixed(3)} m statt mindestens ${need.toFixed(3)} m`);
+        }
+        // Möbel: Richtung der Länge im Modell = Richtung einer Kante des gezeichneten Umrisses (modulo 90°)
+        const md = v.model![0]!;
+        for (const fu of md.furniture) {
+          const poly = v.drawing!.find((d) => d.s === 'furniture' && d.e === fu.id && d.k === 'poly' && d.p.length === 4);
+          if (!poly) continue;
+          const dev = angDiff90(dirMod90(poly.p[0]!, poly.p[1]!), ((fu.rotation % 90) + 90) % 90);
+          if (dev > 0.5) bad.push(`#${i} ${fu.id} ${fu.type}: Drehung ${fu.rotation}° weicht ${dev.toFixed(1)}° vom gezeichneten Umriss ab`);
+        }
+      });
+      expect(n).toBeGreaterThan(0);
+      expect(bad, bad.slice(0, 20).join('\n')).toEqual([]);
+    }, 900_000);
+  }
+
   it('skewModelVariant direkt: Wohnfläche der Wohnungen und des Plans nachgeführt', async () => {
     const { rect, f } = plan('eckMatrix/a-O-84-70x70-b3.skew.json');
     const { skewModelVariant } = await import('@/host/skewModel');

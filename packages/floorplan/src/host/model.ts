@@ -15,7 +15,7 @@
  * eine durchlaufende Linie, Wandenden werden als Schnitt mit der vorrangigen Linie gelöst (außen > Trenn > Kern > innen), jede
  * Raumkante liegt auf einer Linie (Achse ± halbe Stärke). Im DTO stehen weiterhin Koordinaten, keine Knoten-IDs.
  *
- * IDs sind kurz, stabil und deterministisch (Reihenfolge des Generators): Wände w…, Türen d…, Fenster f…, Möbel m…, Balkone/
+ * IDs sind kurz, stabil und deterministisch (Reihenfolge des Generators): Wände w…, Türen d…, Fenster f…, Öffnungen o…, Möbel m…, Balkone/
  * Loggien b…, Räume r…, Wohnungen u<index> (wie units[].index). Interne Kennungen (Mustertags) werden nicht ausgeliefert.
  */
 import type { Door, FloorPlan, Id, Rect, Room, Variant, Vec2, Wall, WallKind, Window } from '@/model';
@@ -87,6 +87,16 @@ export interface ModelWindowDTO {
   roomId: string | null;
   frenchDoor: boolean;
 }
+/** Wandöffnung ohne Tür (Durchgang, offene Küche): die Wand ist auf dieser Strecke nicht gebaut (Dok. 53 E5) */
+export interface ModelOpeningDTO {
+  id: string;
+  wallId: string;
+  /** Mitte längs der Achse a → b (m ab a) und Breite (m) */
+  t: number;
+  width: number;
+  /** verbundene Räume (null: außerhalb des Modells) */
+  rooms: [string | null, string | null];
+}
 export interface ModelFurnitureDTO {
   id: string;
   /** Katalog-ID */
@@ -150,6 +160,8 @@ export interface FloorPlanModelDTO {
   walls: ModelWallDTO[];
   doors: ModelDoorDTO[];
   windows: ModelWindowDTO[];
+  /** Wandöffnungen ohne Tür; ältere Ergebnisse (vor DTO-Revision 28) ohne */
+  openings?: ModelOpeningDTO[];
   furniture: ModelFurnitureDTO[];
   balconies: ModelBalconyDTO[];
   rooms: ModelRoomDTO[];
@@ -395,6 +407,19 @@ export function buildModel(v: Variant, tf: (p: Vec2) => PtM): BuiltModel {
   for (const u of floor.units) for (const w of u.windows) pushWindow(w);
   for (const c of floor.cores) if (c.window) pushWindow(c.window);
 
+  // Wandöffnungen ohne Tür (nur mit Wand; Öffnungen ohne Wand sind virtuelle Raumgrenzen)
+  const openings: ModelOpeningDTO[] = [];
+  for (const u of floor.units) {
+    for (const o of u.openings) {
+      const w = o.wallId ? wallsById.get(o.wallId) : undefined;
+      const ax = w && axisOf(w);
+      if (!w || !ax) continue;
+      const ta = along(ax, o.seg.a), tb = along(ax, o.seg.b);
+      if (!(Math.abs(tb - ta) > 0)) continue;
+      openings.push({ id: assign(o.id, 'o'), wallId: ids.get(w.id)!, t: m((ta + tb) / 2), width: m(Math.abs(tb - ta)), rooms: [roomId(o.between[0]), roomId(o.between[1])] });
+    }
+  }
+
   // Möbel: Bezugswand = parallele Wand hinter der Rückseite (bevorzugt eine Wand des Raums, die die Rückseite überdeckt)
   const furniture: ModelFurnitureDTO[] = [];
   const roomWalls = new Map<Id, Set<string>>();
@@ -457,7 +482,7 @@ export function buildModel(v: Variant, tf: (p: Vec2) => PtM): BuiltModel {
   }
 
   const frame = { o: tf({ x: 0, y: 0 }), ox: tf({ x: FRAME_BASE_MM, y: 0 }), oy: tf({ x: 0, y: FRAME_BASE_MM }) };
-  return { model: { frame, walls, doors, windows, furniture, balconies, rooms }, ids };
+  return { model: { frame, walls, doors, windows, openings, furniture, balconies, rooms }, ids };
 }
 
 /**
@@ -493,6 +518,7 @@ export function prefixModel(md: FloorPlanModelDTO, prefix: string, unitMap: (u: 
     walls: md.walls.map((w) => ({ ...w, id: p(w.id), ...opt('roomLeft', pn(w.roomLeft ?? null)), ...opt('roomRight', pn(w.roomRight ?? null)), ...opt('unitId', un(w.unitId ?? null)) })),
     doors: md.doors.map((d) => ({ ...d, id: p(d.id), wallId: p(d.wallId), swingInto: pn(d.swingInto), rooms: [pn(d.rooms[0]), pn(d.rooms[1])] })),
     windows: md.windows.map((w) => ({ ...w, id: p(w.id), wallId: p(w.wallId), roomId: pn(w.roomId) })),
+    ...(md.openings ? { openings: md.openings.map((o) => ({ ...o, id: p(o.id), wallId: p(o.wallId), rooms: [pn(o.rooms[0]), pn(o.rooms[1])] as [string | null, string | null] })) } : {}),
     furniture: md.furniture.map((f) => ({ ...f, id: p(f.id), roomId: p(f.roomId), refWallId: pn(f.refWallId), ...(f.group ? { group: p(f.group) } : {}) })),
     balconies: md.balconies.map((b) => ({ ...b, id: p(b.id), facadeWallId: pn(b.facadeWallId), unitId: unitMap(b.unitId), roomId: pn(b.roomId) })),
     rooms: md.rooms.map((r) => ({ ...r, id: p(r.id), unitId: un(r.unitId), wallIds: r.wallIds.map(p) })),
