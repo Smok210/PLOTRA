@@ -14,6 +14,8 @@ const name = arg('name', 'bench');
 // die erste regelkonforme Stufe, sonst die erste mit Varianten. Ohne --fallback werden je
 // Fall höchstens --maxParts Teilstücke (Standard 6) nur mit der ersten Teilung gerechnet.
 const fallback = process.argv.includes('--fallback');
+// --state=MBO: Landesprofil der Messung (Standard SN wie bisher; ein Land ohne Profil rechnet nach der MBO)
+const state = arg('state', 'SN');
 const maxParts = Number(arg('maxParts', fallback ? '1000' : '6'));
 
 const rect = (w, h) => [{ x: -w / 2, y: -h / 2 }, { x: w / 2, y: -h / 2 }, { x: w / 2, y: h / 2 }, { x: -w / 2, y: h / 2 }];
@@ -87,7 +89,7 @@ const blockRecords = [];
 function planLikeServer(block, pipeline) {
   const tries = [];
   const run = (geom, settings, how) => {
-    const g = blockToGenInputs(geom, { state: 'SN', effort: 'normal', ...settings });
+    const g = blockToGenInputs(geom, { state, effort: 'normal', ...settings });
     if (g.ok === false) return { how, ok: false, conform: false, ms: 0, parts: 0, skipped: g.reason_de };
     let ok = true;
     let conform = true;
@@ -136,7 +138,7 @@ for (const c of CASES) {
       continue;
     }
     for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
-      const g = blockToGenInputs(blocks[blockIndex], { state: 'SN', effort: 'normal' });
+      const g = blockToGenInputs(blocks[blockIndex], { state, effort: 'normal' });
       if (g.ok === false) {
         records.push({ case: c.name, building: bIndex, block: blockIndex, skipped: g.reason_de });
         flush();

@@ -246,9 +246,9 @@ export const profileBlockSchema = z.record(z.string(), profileParamSchema);
  */
 export const stateProfilesSchema = z.object({
   common: profileBlockSchema,
-  MBO: profileBlockSchema,
   SN: profileBlockSchema,
   BY: profileBlockSchema,
+  MBO: profileBlockSchema,
 }).catchall(profileBlockSchema);
 
 // ---------------------------------------------------------------------------------------------------------------------

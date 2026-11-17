@@ -29,6 +29,9 @@ export { newCaches, type PipelineCaches, type GenerateSyncOptions };
 export { stageTimer, type StageTimer } from '@/core';
 export { resetDeriveMemo } from '@/gen/pipeline';
 export { resolveProjectOptions, defaultProjectOptions } from '@/core';
+// Landesrecht als Daten: Profile der ausgelieferten state-profiles.json, Rückfall MBO (docs/landesprofil-anlegen.md)
+export { stateLaw, stateProfileIds, hasStateProfile, profileIdFor, type StateLaw, type LawTexts } from '@/core';
+export { FALLBACK_STATE, LAND_IDS, type StateId, type LandId } from '@/model';
 /** Musterverzeichnis (nur Lesen) für die Bibliotheksansicht der Web-App */
 export { patternCatalog, type PatternCatalog, type CatalogPattern, type PatternPreview } from './catalog';
 

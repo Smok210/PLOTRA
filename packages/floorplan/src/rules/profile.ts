@@ -146,6 +146,13 @@ export function resolveProfile(rules: RulesJson, sp: StateProfilesFile, opts: Re
   const effective = profileIdFor(opts.state, sp);
   const o: ResolveOptions = effective === opts.state ? opts : { ...opts, state: effective };
   if (effective !== opts.state) warnings.push(`Für ${opts.state} liegt kein Landesprofil vor – gerechnet wird nach der Musterbauordnung (${effective}).`);
+  // Profile, die kein geltendes Landesrecht sind oder Annahmen enthalten, sagen das im Bericht (legalBasis.status/assumptions)
+  const basis = (sp as unknown as Record<string, Record<string, { value?: unknown }> | undefined>)[effective]?.['legalBasis']?.value;
+  if (isRecord(basis)) {
+    if (typeof basis['status'] === 'string' && basis['status']) warnings.push(`Profil ${effective}: ${basis['status']}`);
+    const assumptions = basis['assumptions'];
+    if (isRecord(assumptions)) for (const k of sortedKeys(assumptions)) if (typeof assumptions[k] === 'string') warnings.push(`ANNAHME im Profil ${effective} (${k}): ${assumptions[k] as string}`);
+  }
   const ctx = { state: o.state, funding: o.funding, mode: o.mode };
 
   for (const key of PARAM_KEYS) {
