@@ -5,10 +5,11 @@
 // Koordinaten: Das Modell rechnet je Teilstück in seinem Rahmen (`frame`, siehe floorPlanDto.ts), die Oberfläche in
 // gebäudelokalen Metern. toModel/fpModelToBuilding rechnen um. Winkel in Grad gegen den Uhrzeigersinn im Modellrahmen.
 
-import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpRoom, type FpVariant, type PtM } from './floorPlanDto';
+import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpRoom, type FpUnit, type FpVariant, type PtM } from './floorPlanDto';
 
 import type { PlanOp } from './planEditTypes';
 import { moveWall } from './planWall';
+import { NEW_DOOR, addWall, removeWall } from './planRoomEdit';
 export type { PlanOp } from './planEditTypes';
 
 export interface PlanEditResult {
@@ -20,11 +21,18 @@ export interface PlanEditResult {
   touchedWalls: Set<string>;
   /** entfernte Möbel (Hauptobjekte, mit ihrer Gruppe) */
   removed: Set<string>;
+  /** hinzugefügte und getauschte Möbel: gezeichnet aus dem Symbolkatalog (planFurniture.ts), nicht aus `drawing` */
+  catalog: Set<string>;
+  /** Räume, die durch Einfügen einer Wand neu entstanden sind */
+  newRooms: Set<string>;
   /** Operationen, deren Bauteil es in der Ausgangsfassung nicht gibt */
   skipped: number;
 }
 
-export interface PlanIssue { id: string; code: 'MOEBEL-AUSSERHALB' | 'MOEBEL-UEBERLAPPT' | 'TUER-PFEILER' | 'TUER-AUSSERHALB'; message_de: string }
+export interface PlanIssue { id: string; code: 'MOEBEL-AUSSERHALB' | 'MOEBEL-UEBERLAPPT' | 'TUER-PFEILER' | 'TUER-AUSSERHALB' | 'RAUM-KLEIN' | 'RAUM-ZUGANG'; message_de: string }
+
+/** kleinere Räume meldet die Prüfung (neu entstandene und durch Wände veränderte) */
+export const MIN_ROOM_M2 = 1.5;
 
 /** kleinster Pfeiler zwischen zwei Öffnungen bzw. zum Wandende (wie die Prüfregel PFEILER des Generators) */
 export const MIN_PIER_M = 0.115;
@@ -194,7 +202,9 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[]): PlanEditR
   const parsed = parseFpModel(base);
   const touchedWalls = new Set<string>();
   const removed = new Set<string>();
-  if (!parsed) return { variant: base, parts: null, touchedWalls, removed, skipped: ops.length };
+  const catalog = new Set<string>();
+  const newRooms = new Set<string>();
+  if (!parsed) return { variant: base, parts: null, touchedWalls, removed, catalog, newRooms, skipped: ops.length };
   const parts: FpModel[] = parsed.map((p) => ({ ...p, walls: p.walls.map((w) => ({ ...w })), doors: p.doors.map((d) => ({ ...d })), windows: p.windows.map((f) => ({ ...f })), ...(p.openings ? { openings: p.openings.map((o) => ({ ...o })) } : {}), furniture: p.furniture.map((f) => ({ ...f })), rooms: p.rooms.map((r) => ({ ...r })) }));
   let units = base.units;
   let skipped = 0;
@@ -236,9 +246,82 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[]): PlanEditR
       if (!r) { skipped++; continue; }
       units = r.units;
       for (const id of r.touched) touchedWalls.add(id);
+    } else if (op.op === 'wall.remove') {
+      const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
+      const r = part ? removeWall(part, units, op.id) : null;
+      if (!r) { skipped++; continue; }
+      units = r.units;
+      newRooms.delete(r.removedRoom);
+      touchedWalls.delete(op.id);
+    } else if (op.op === 'wall.add') {
+      const part = partOfRoom(parts, op.roomId);
+      const r = part ? addWall(part, units, op) : null;
+      if (!r) { skipped++; continue; }
+      units = r.units;
+      for (const id of r.touched) touchedWalls.add(id);
+      newRooms.add(r.newRoom);
+    } else if (op.op === 'door.add') {
+      const part = parts.find((p) => p.walls.some((w) => w.id === op.wallId));
+      const w = part?.walls.find((x) => x.id === op.wallId);
+      if (!part || !w || w.kind !== 'innen' || !(w.thickness > 0) || parts.some((p) => p.doors.some((d) => d.id === op.id))) { skipped++; continue; }
+      const width = op.width ?? NEW_DOOR.width;
+      const k = width / NEW_DOOR.width;
+      part.doors.push({ id: op.id, wallId: w.id, t: op.t, width, height: NEW_DOOR.height, clearWidth: Math.round(NEW_DOOR.clearWidth * k * 1000) / 1000, clearHeight: NEW_DOOR.clearHeight, hinge: 'a', swing: 'in', swingInto: w.roomLeft ?? w.roomRight ?? null, kind: 'innen', rooms: [w.roomLeft ?? null, w.roomRight ?? null] });
+      touchedWalls.add(w.id);
+    } else if (op.op === 'door.remove') {
+      const part = partOfDoor(parts, op.id);
+      const d = part?.doors.find((x) => x.id === op.id);
+      // nur Innentüren: Wohnungseingang und Freisitztür gehören zur Teilung bzw. Fassade
+      if (!part || !d || d.kind !== 'innen') { skipped++; continue; }
+      part.doors = part.doors.filter((x) => x.id !== op.id);
+      touchedWalls.add(d.wallId);
+    } else if (op.op === 'furniture.add') {
+      const part = op.refWallId ? parts.find((p) => p.walls.some((w) => w.id === op.refWallId)) : undefined;
+      if (!part || parts.some((p) => p.furniture.some((f) => f.id === op.id)) || !(op.w > 0) || !(op.d > 0)) { skipped++; continue; }
+      const f: FpModelFurniture = { id: op.id, type: op.type, roomId: '', refWallId: op.refWallId, t: op.t, offset: op.offset, rotation: op.rotation, w: op.w, d: op.d };
+      f.roomId = roomAtFurniture(part, { units }, f) ?? '';
+      part.furniture.push(f);
+      catalog.add(op.id);
+    } else if (op.op === 'furniture.swap') {
+      const part = partOfFurniture(parts, op.id);
+      const f = part?.furniture.find((x) => x.id === op.id);
+      const ref = op.refWallId === undefined ? f?.refWallId : op.refWallId;
+      if (!part || !f || f.group !== undefined && f.group !== f.id || !(op.w > 0) || !(op.d > 0) || (ref && !part.walls.some((w) => w.id === ref))) { skipped++; continue; }
+      f.type = op.type; f.w = op.w; f.d = op.d; f.t = op.t; f.offset = op.offset; f.rotation = op.rotation; f.refWallId = ref ?? null;
+      // die Gruppe (Stühle, Couchtisch) gehört zum alten Möbel
+      part.furniture = part.furniture.filter((x) => x.id === f.id || x.group !== f.id);
+      catalog.add(op.id);
     }
   }
-  return { variant: { ...base, units, model: parts }, parts, touchedWalls, removed, skipped };
+  return { variant: withAreas(base, units, parts), parts, touchedWalls, removed, catalog, newRooms, skipped };
+}
+
+/** Raum (Modell), in dem die Mitte eines Möbels steht */
+function roomAtFurniture(part: FpModel, v: Pick<FpVariant, 'units'>, f: FpModelFurniture): string | null {
+  const rect = furnitureRect(part, f);
+  if (!rect) return null;
+  const c = fpModelToBuilding(part.frame, [rect.reduce((s, p) => s + p[0], 0) / 4, rect.reduce((s, p) => s + p[1], 0) / 4]);
+  const poly = v.units.flatMap((u) => u.rooms).find((r) => r.polygon.length >= 3 && inRing(c, r.polygon))?.polygon;
+  return poly ? (part.rooms.find((r) => inRing(fpModelToBuilding(part.frame, r.at), poly))?.id ?? null) : null;
+}
+
+/**
+ * Wohnflächen nachführen: geänderte Raumflächen ändern die Wohnfläche der Wohnung um denselben Betrag (die Freisitzanteile bleiben),
+ * die Kennzahlen der Variante folgen (Summe der Wohnflächen, Effizienz).
+ */
+function withAreas(base: FpVariant, units: FpUnit[], parts: FpModel[]): FpVariant {
+  if (units === base.units) return { ...base, units, model: parts };
+  const sum = (u: FpUnit) => u.rooms.reduce((s, r) => s + r.areaM2, 0);
+  const next = units.map((u) => {
+    const u0 = base.units.find((x) => x.index === u.index);
+    if (!u0 || u === u0) return u;
+    const d = sum(u) - sum(u0);
+    return Math.abs(d) < 0.005 ? u : { ...u, woflvM2: Math.round((u0.woflvM2 + d) * 100) / 100 };
+  });
+  const m = base.metrics;
+  if (!m) return { ...base, units: next, model: parts };
+  const wohn = Math.round((m.wohnflaecheM2 + next.reduce((s, u) => s + u.woflvM2, 0) - base.units.reduce((s, u) => s + u.woflvM2, 0)) * 100) / 100;
+  return { ...base, units: next, model: parts, metrics: { ...m, wohnflaecheM2: wohn, effizienz: m.wohnflaecheM2 > 0 ? Math.round(m.effizienz * (wohn / m.wohnflaecheM2) * 10000) / 10000 : m.effizienz } };
 }
 
 /** Rechtecke überlappen (Trennachsen-Test), mit Spiel `gap` */
@@ -261,15 +344,33 @@ export function checkPlanEdit(res: PlanEditResult, ops: readonly PlanOp[]): Plan
   const parts = res.parts;
   if (!parts) return [];
   const out: PlanIssue[] = [];
-  const movedFurn = new Set(ops.filter((o) => o.op === 'furniture.move').map((o) => o.id));
-  const movedDoor = new Set(ops.filter((o) => o.op === 'door.move').map((o) => o.id));
+  const movedFurn = new Set(ops.filter((o) => o.op === 'furniture.move' || o.op === 'furniture.add' || o.op === 'furniture.swap').map((o) => o.id));
+  const movedDoor = new Set(ops.filter((o) => o.op === 'door.move' || o.op === 'door.add').map((o) => o.id));
   const removedFurn = new Set(ops.filter((o) => o.op === 'furniture.remove').map((o) => o.id));
-  // verschobene Wände: Möbel der anliegenden Räume und Türen auf den geänderten Wänden mitprüfen
-  if (ops.some((o) => o.op === 'wall.move')) {
+  const wallOps = ops.some((o) => o.op === 'wall.move' || o.op === 'wall.add' || o.op === 'wall.remove');
+  // Räume, deren Größe bzw. Zugang zu prüfen ist: neu entstandene und die an geänderten Wänden
+  const checkRooms = new Set(res.newRooms);
+  const accessRooms = new Set(res.newRooms);
+  const doorsGone = ops.some((o) => o.op === 'door.remove' || o.op === 'wall.add');
+  // geänderte Wände: Möbel der anliegenden Räume bzw. mit der Wand als Bezug und Türen auf den Wänden mitprüfen
+  if (wallOps || doorsGone) {
     for (const part of parts) {
       const rooms = new Set(part.walls.filter((w) => res.touchedWalls.has(w.id)).flatMap((w) => [w.roomLeft, w.roomRight]).filter((x): x is string => !!x));
-      for (const f of part.furniture) if (rooms.has(f.roomId) && !removedFurn.has(f.id) && (f.group === undefined || f.group === f.id)) movedFurn.add(f.id);
-      for (const d of part.doors) if (res.touchedWalls.has(d.wallId) && d.kind !== 'freisitz') movedDoor.add(d.id);
+      if (wallOps) {
+        for (const r of rooms) checkRooms.add(r);
+        for (const f of part.furniture) if ((rooms.has(f.roomId) || (f.refWallId && res.touchedWalls.has(f.refWallId))) && !removedFurn.has(f.id) && (f.group === undefined || f.group === f.id)) movedFurn.add(f.id);
+        for (const d of part.doors) if (res.touchedWalls.has(d.wallId) && d.kind !== 'freisitz') movedDoor.add(d.id);
+      }
+      if (doorsGone) for (const r of rooms) accessRooms.add(r);
+    }
+  }
+  for (const part of parts) {
+    for (const r of part.rooms) {
+      if (!r.unitId) continue;
+      if (checkRooms.has(r.id) && r.areaM2 < MIN_ROOM_M2) out.push({ id: r.id, code: 'RAUM-KLEIN', message_de: 'Der Raum ist sehr klein.' });
+      if (!accessRooms.has(r.id)) continue;
+      const reach = part.doors.some((d) => d.rooms.includes(r.id)) || (part.openings ?? []).some((o) => o.rooms.includes(r.id)) || part.walls.some((w) => w.kind === 'virtuell' && (w.roomLeft === r.id || w.roomRight === r.id));
+      if (!reach) out.push({ id: r.id, code: 'RAUM-ZUGANG', message_de: 'Der Raum hat keine Tür.' });
     }
   }
   for (const part of parts) {
@@ -312,7 +413,13 @@ export function compactOps(ops: readonly PlanOp[]): PlanOp[] {
       const delta = Math.round((last.delta + op.delta) * 10000) / 10000;
       if (Math.abs(delta) < 1e-6) out.pop();
       else out[out.length - 1] = { ...last, delta };
-    } else if (last && last.op === op.op && last.id === op.id && (op.op === 'furniture.move' || op.op === 'door.move')) out[out.length - 1] = op;
+    } else if (last && last.op === op.op && last.id === op.id && (op.op === 'furniture.move' || op.op === 'door.move' || op.op === 'furniture.swap')) out[out.length - 1] = op;
+    // Hinzufügen und gleich danach Verschieben bzw. Tauschen: ein Hinzufügen in der neuen Lage
+    else if (last && last.id === op.id && (last.op === 'furniture.add' || last.op === 'furniture.swap') && op.op === 'furniture.move') out[out.length - 1] = { ...last, t: op.t, offset: op.offset, rotation: op.rotation, refWallId: op.refWallId === undefined ? last.refWallId ?? null : op.refWallId };
+    else if (last && last.id === op.id && last.op === 'furniture.add' && op.op === 'furniture.swap') out[out.length - 1] = { ...last, type: op.type, w: op.w, d: op.d, t: op.t, offset: op.offset, rotation: op.rotation, refWallId: op.refWallId === undefined ? last.refWallId : op.refWallId };
+    else if (last && last.id === op.id && last.op === 'door.add' && op.op === 'door.move') out[out.length - 1] = { ...last, t: op.t };
+    // Hinzufügen und gleich wieder Entfernen hebt sich auf
+    else if (last && last.id === op.id && ((last.op === 'furniture.add' && op.op === 'furniture.remove') || (last.op === 'door.add' && op.op === 'door.remove') || (last.op === 'wall.add' && op.op === 'wall.remove'))) out.pop();
     else out.push(op);
   }
   return out;

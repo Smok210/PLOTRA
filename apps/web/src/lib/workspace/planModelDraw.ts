@@ -12,6 +12,7 @@
 // Modelle im rechtwinkligen Rahmen einer schiefen Ecke (`skew.rectified`: Stufe 3, vor DTO 29 auch Stufe 1 und 2) lassen sich
 // nicht direkt zeichnen; drawFromModel gibt dann null zurück und das Web zeichnet wie bisher aus `drawing`.
 
+import { furnitureShapes } from './planFurniture';
 import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpDraw, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpVariant, type PtM } from './floorPlanDto';
 
 export interface PmWallPiece { id: string; dark: boolean; ring: PtM[] }
@@ -90,7 +91,7 @@ const sameRing = (a: readonly PtM[], b: readonly PtM[], tol: number): boolean =>
   a.length === b.length && a.every((p) => b.some((q) => dist(p, q) <= tol)) && b.every((q) => a.some((p) => dist(p, q) <= tol));
 
 /** Bearbeitung einer Variante (planEdit.ts applyPlanOps): bearbeitete Teilstücke, Wände mit geänderten Öffnungen, entfernte Möbel */
-export interface PlanModelEdit { parts: readonly FpModel[]; touchedWalls: ReadonlySet<string>; removed: ReadonlySet<string> }
+export interface PlanModelEdit { parts: readonly FpModel[]; touchedWalls: ReadonlySet<string>; removed: ReadonlySet<string>; /** hinzugefügte bzw. getauschte Möbel: Symbol aus dem Katalog */ catalog?: ReadonlySet<string> }
 
 /**
  * `md0` ist das Teilstück der Ausgangsfassung (zu ihm gehört `drawing`), `md` das bearbeitete (ohne Bearbeitung dasselbe).
@@ -203,11 +204,15 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
   const axes0 = md0 === md ? axes : new Map(md0.walls.map((w) => [w.id, axisOf(w)]));
   const B0 = md0 === md ? B : (p: FpModelPt): PtM => fpModelToBuilding(md0.frame, p);
   const edited = new Map(md.furniture.map((f) => [f.id, f]));
+  // hinzugefügte und getauschte Möbel (andere Art oder Größe als in der Ausgangsfassung): Symbol aus dem Katalog
+  const base0 = new Map(md0.furniture.map((f) => [f.id, f]));
+  const catalog = new Set(edit?.catalog ?? []);
+  if (md !== md0) for (const f of md.furniture) { const f0 = base0.get(f.id); if (!f0 || f0.type !== f.type || f0.w !== f.w || f0.d !== f.d) catalog.add(f.id); }
   for (const f of md0.furniture) {
     const ds = furnDraw.get(f.id);
     if (!ds) continue;
     furnDraw.delete(f.id);
-    if (edit?.removed.has(f.id)) continue;
+    if (edit?.removed.has(f.id) || catalog.has(f.id)) continue;
     const ax0 = f.refWallId ? axes0.get(f.refWallId) : undefined;
     const sym = ax0 ? symbolOf(f, ax0, B0, ds, members.get(f.id) ?? [f]) : null;
     if (!sym) { out.looseFurniture.push(...ds); continue; }
@@ -220,6 +225,15 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
       const { deg, ...base } = sym;
       out.symbols.push({ ...base, ...poseOf(now, axN, B, now.rotation + (deg - f.rotation)) });
     } else { const { deg: _d, ...base } = sym; out.symbols.push(base); }
+  }
+  // hinzugefügte und getauschte Möbel: Symbol aus dem Katalog in der Lage des bearbeiteten Modells
+  if (catalog.size) {
+    for (const f of md.furniture) {
+      if (!catalog.has(f.id) || (f.group !== undefined && f.group !== f.id)) continue;
+      const ax = f.refWallId ? axes.get(f.refWallId) : undefined;
+      if (!ax) continue;
+      out.symbols.push({ id: f.id, type: f.type, ...poseOf(f, ax, B, f.rotation), shapes: furnitureShapes(f.type, f.w, f.d) });
+    }
   }
   // Linien mit Verweis auf ein Möbel, das dieses Teilstück nicht kennt: bleiben für die anderen Teilstücke bzw. lose
   for (const [id, ds] of furnDraw) if (md0.furniture.some((f) => f.id === id)) out.looseFurniture.push(...ds);

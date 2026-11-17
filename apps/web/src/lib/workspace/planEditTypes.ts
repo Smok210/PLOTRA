@@ -8,8 +8,24 @@ export type PlanOp =
   | { op: 'door.move'; id: string; t: number }
   | { op: 'door.flip'; id: string; hinge?: 'a' | 'b'; swingInto?: string | null }
   | { op: 'room.rename'; id: string; label?: string; type?: string }
-  /** Innenwand (mit ihrer Kette) senkrecht verschieben: Versatz in m längs der linken Normalen a→b (Dok. 52 E2a) */
-  | { op: 'wall.move'; id: string; delta: number };
+  /** Innen- oder (E2c) Wohnungstrennwand mit ihrer Kette senkrecht verschieben: Versatz in m längs der linken Normalen a→b (Dok. 52 E2a) */
+  | { op: 'wall.move'; id: string; delta: number }
+  /** Innenwand zwischen zwei Räumen derselben Wohnung löschen; die Räume werden einer (E2b) */
+  | { op: 'wall.remove'; id: string }
+  /**
+   * Raum mit einer neuen Innenwand teilen (E2b): Kennung der neuen Wand (daraus `<id>.r` neuer Raum, `<id>.d` Tür), Punkt auf der
+   * Achse und Richtung in Grad im Modellrahmen; Typ und Name des neuen Raums (Standard ZIMMER bzw. ABSTELL unter 4 m²), optional mit Tür
+   */
+  | { op: 'wall.add'; id: string; roomId: string; p: [number, number]; angle: number; type?: string; label?: string; door?: boolean }
+  /** Innentür in eine Innenwand setzen: Lage t (m ab a), Rohbaumaß (Standard 0,885 m nach DIN 18100) */
+  | { op: 'door.add'; id: string; wallId: string; t: number; width?: number }
+  | { op: 'door.remove'; id: string }
+  /** Möbel aus dem Katalog hinzufügen: Art, Länge w und Tiefe d (m), Lage wie furniture.move */
+  | { op: 'furniture.add'; id: string; type: string; w: number; d: number; t: number; offset: number; rotation: number; refWallId: string | null }
+  /** Möbel tauschen (andere Art bzw. Größe aus dem Katalog), mit neuer Lage; eine Gruppe (Stühle am Tisch) entfällt */
+  | { op: 'furniture.swap'; id: string; type: string; w: number; d: number; t: number; offset: number; rotation: number; refWallId?: string | null };
+
+export type PlanOpName = PlanOp['op'];
 
 export interface PlanEdit {
   schema: 'plotra-plan-edit/1';
