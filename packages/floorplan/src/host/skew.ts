@@ -16,15 +16,16 @@
  */
 import type { BlockGeometry, PtM } from './adapter';
 import type { Teilung } from './teilung';
+import { clipIntersection, polygonArea } from '@/geom';
 
 /** größte Abweichung vom rechten Winkel, die über eine Trapezwohnung ausgeglichen wird (darüber: Ecke teilen) */
 export const MAX_SKEW_DEG = 12;
+/** wie oft die Lagenwahl ohne zu stark verlierende Ausgleichsräume neu gesucht wird */
+const SKEW_RECUT = 4;
 /** kleinste Abweichung, ab der ausgeglichen wird (darunter gilt der Knick als rechtwinklig) */
 export const MIN_SKEW_DEG = 1;
 /** Breite des Übergangs, wenn keine Wohnung an der Gelenkgrenze gefunden wird (m) */
 const DEFAULT_TRANSITION_M = 6;
-/** Diagnose: starre Räume im Gelenk abschalten (alte bilineare Abbildung) */
-const RIGID_OFF = typeof process !== "undefined" && process.env?.["SKEW_RIGID_OFF"] === "1";
 const TRAPEZ_OFF = typeof process !== "undefined" && process.env?.["SKEW_TRAPEZ_OFF"] === "1";
 
 export interface SkewBend {
@@ -138,8 +139,6 @@ export const TIGHT_RATIO = 1.12;
 const MIN_FREE_W = 0.12;
 
 export interface SkewOptions {
-  /** starre Räume/Kerne im Gelenk (Standard true); false: gleichmäßige bilineare Verzerrung */
-  rigid?: boolean;
   /**
    * Reserve eines Raums = Fläche / Mindestfläche (≥ TIGHT_RATIO: genug Reserve). Räume mit knapper Reserve und die (starren)
    * Kerne im Gelenk werden von der Scherung quer zur Fassade nicht gestaucht (Raum bleibt ein Parallelogramm gleicher Fläche);
@@ -148,11 +147,11 @@ export interface SkewOptions {
    */
   reserve?: (type: string, areaM2: number) => number;
   /**
-   * Wahl der Ausgleichsräume bei starren Räumen (Standard 'cut'): 'cut' = kleinster Schnitt zwischen den Räumen, die mit dem
-   * ersten, und denen, die mit dem zweiten Schenkel gehen müssen (freie Räume im Gelenk wählen ihre Lage dabei selbst);
-   * 'greedy' = frühere schrittweise Wahl ab der Lage des Schwerpunkts (Rückfall, wenn der Schnitt die Regeln nicht hält).
+   * Meldung, wenn eine Variante nicht starr zurückgedreht werden kann (Dok. 53 E1: kein Schnitt der Lagenwahl ohne Keil in
+   * Diele/Flur/Bad/WC/Abstell, Kern über beiden Schenkeln, Wand zwischen Räumen beider Lagen). Die Variante wird dann nicht
+   * ausgeliefert (kein bilinearer oder schrittweiser Rückfall mehr).
    */
-  solver?: 'cut' | 'greedy';
+  onUnsafe?: (reason: string) => void;
 }
 
 type Walk = (v: unknown) => unknown;
@@ -170,6 +169,11 @@ type Walk = (v: unknown) => unknown;
  * Kerne bleiben starr (eine Verschiebung je Kern, im zweiten Schenkel die Drehung). Mit `opts.reserve` verläuft die
  * Verzerrung quer zu knappen Räumen und Kernen nicht (stückweise lineares Profil je Achse): die Stauchung eines spitzen
  * Gelenks liegt in den Räumen mit Flächenreserve.
+ *
+ * Dok. 53 E1: Die Gelenkabbildung bleibt nur noch für Umriss, Wohnungs- und Erschließungsflächen. Räume gehen starr mit ihrer
+ * Lage (kleinster Schnitt), Ausgleichsräume ergeben sich aus den Wänden; Wände, Türen (Blatt und Bogen), Fenster, Möbel und
+ * Balkone gehen als Ganzes starr mit der Lage ihrer Wand bzw. Fassade (rigidVariant/rigidDrawing). Ohne starre Lösung meldet
+ * skewDTO die Variante über `opts.onUnsafe`.
  */
 export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
   const { dA, dBrect, delta, h } = bend;
@@ -394,9 +398,11 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
   // bevorzugt Aufenthaltsräume an der Fassade, Diele und Flur erst, wenn kein Aufenthaltsraum es kann, Bad/Abstell zuletzt).
   // Punkte gehen mit den starren Objekten in ihrer Nähe; Punkte allein an Ausgleichsräumen an einer Außenfassade gleiten auf
   // ihrer Trennwand an die echte Fassade (facadeSlide), die übrigen folgen der Gelenkabbildung.
-  type JObj = { polys: PtM[][]; lo: PtM; hi: PtM; frame: 'A' | 'B' | 'X'; core: boolean; type: string; area: number; inJ: boolean; fac: boolean; pin: boolean; hard?: PtM[][]; land?: PtM[] };
+  type JObj = { polys: PtM[][]; lo: PtM; hi: PtM; frame: 'A' | 'B' | 'X'; core: boolean; type: string; area: number; inJ: boolean; fac: boolean; pin: boolean; hard?: PtM[][]; land?: PtM[]; ref?: { u: number; r: number }; svc?: 'A' | 'B' };
   const ADJ = 0.45;
   const HABIT = new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'SCHLAFEN', 'ZIMMER', 'KUECHE']);
+  /** nehmen nie einen Keil auf (Dok. 53 E1); HWR ist Typ ABSTELL */
+  const NEVER_X = new Set(['DIELE', 'FLUR', 'BAD', 'WC', 'ABSTELL']);
   const ptPolyDist = (p: PtM, poly: readonly PtM[]): number => {
     let inside = false;
     let d = Infinity;
@@ -468,26 +474,6 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     }
     return out;
   };
-  // schließt sich der Keil (spitzes Gelenk), rückt der Raum ins Podest – Treppe und Aufzug bleiben frei, das Podest behält LAND_MIN
-  const LAND_MIN = 1.2;
-  const edgeDist = (p: PtM, poly: readonly PtM[]): number => {
-    let d = Infinity;
-    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-      const a = poly[j]!;
-      const b = poly[i]!;
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const l2 = dx * dx + dy * dy || 1;
-      const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
-      d = Math.min(d, Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy));
-    }
-    return d;
-  };
-  const rectShort = (poly: readonly PtM[]): number => {
-    if (poly.length < 4) return 0;
-    const l = (i: number) => Math.hypot(poly[(i + 1) % poly.length]!.x - poly[i]!.x, poly[(i + 1) % poly.length]!.y - poly[i]!.y);
-    return Math.min(l(0), l(1));
-  };
   const trapezOpens = (core: { polys: PtM[][]; hard?: PtM[][]; land?: PtM[] }, cf: 'A' | 'B', room: { polys: PtM[][] }, rf: 'A' | 'B'): boolean => {
     const hard = (core.hard ?? core.polys).map((c) => c.map((q) => frameMap(cf, q)));
     const land = core.land ? core.land.map((q) => frameMap(cf, q)) : null;
@@ -497,14 +483,16 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     for (const q of pts) {
       const m = frameMap(rf, q);
       if (hard.some((c) => insideDeep(m, c, 0.01)) || others.some((c) => insideDeep(m, c, 0.01))) return false;
-      if (land && insideDeep(m, land, 0.01) && edgeDist(m, land) > rectShort(land) - LAND_MIN) return false;
+      // Dok. 53 E1: der Raum geht starr mit seiner Lage – rückte er ins Podest, überlappte er den Kern (Regelprüfung); nur der sich
+      // öffnende Keil wird Kern
+      if (land && insideDeep(m, land, 0.02)) return false;
       // Keilbreite: Abstand zwischen der Lage mit dem Kern und der Lage mit dem Raum
       const k = frameMap(cf, q);
       if (Math.hypot(m.x - k.x, m.y - k.y) > TRAPEZ_MAX_M) return false;
     }
     return true;
   };
-  const jointObjects = (v: { units?: { rooms?: { polygon: PtM[]; type?: string; areaM2?: number }[] }[]; cores?: Record<string, unknown>[] }): JObj[] | null => {
+  const jointObjects = (v: { units?: { rooms?: { polygon: PtM[]; type?: string; areaM2?: number }[] }[]; cores?: Record<string, unknown>[]; walls?: unknown[] }): JObj[] | null => {
     const mk = (polys: PtM[][], core: boolean, type: string, area: number): JObj => {
       const pts = polys.flat();
       const hasA = pts.some((q) => vOf(q) > 0.05);
@@ -534,54 +522,54 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
       if (isPtList(cc.landing)) o.land = cc.landing;
       objs.push(o);
     }
-    for (const r of (v.units ?? []).flatMap((u) => u.rooms ?? [])) if (r.polygon?.length >= 3) objs.push(mk([r.polygon], false, r.type ?? '', r.areaM2 ?? 0));
+    (v.units ?? []).forEach((u, ui) => (u.rooms ?? []).forEach((r, ri) => {
+      if (r.polygon?.length >= 3) objs.push({ ...mk([r.polygon], false, r.type ?? '', r.areaM2 ?? 0), ref: { u: ui, r: ri } });
+    }));
     if (!objs.some((o) => o.inJ)) return null;
-    if (objs.some((o) => o.core && o.frame === 'X')) return null;
-    // Eignung als Ausgleichsraum (Kosten = Fläche / Eignung): Aufenthaltsräume an der Fassade zuerst, dann innen; Diele und Flur
-    // erst, wenn kein Aufenthaltsraum die Schräge aufnehmen kann (Nutzer 14.11.2026, Leipziger 1 B0: „keine schrägen Dielenwände“),
-    // Nebenräume zuletzt. Im Schnitt ('cut') zählt die Summe: eine Diele von 11 m² (27,5) wiegt mehr als zwei Zimmer an der
-    // Fassade und ein WC (3,7 + 3,6 + 10,5). Bad, Abstellraum und HWR bleiben rechteckig, solange es irgend anders geht (Eignung
-    // 0,02: ein Bad von 4,5 m² kostet 225 – mehr als jede Diele); Prüfung 15.11.2026: mit 0,2 wurde in der Eck-Matrix bei 84° und
-    // 92° das Bad statt der Diele bzw. eines Zimmers zum Trapez, wo die frühere Wahl es rechteckig hielt.
-    const SERVICE_RIGID = new Set(['BAD', 'ABSTELL', 'HWR']);
-    const pref = (o: JObj): number =>
-      o.core || !o.inJ ? 0 : HABIT.has(o.type) ? (o.fac ? 3 : 1.5) : o.type === 'DIELE' || o.type === 'FLUR' ? (opts?.solver === 'greedy' ? 1 : 0.4) : SERVICE_RIGID.has(o.type) && opts?.solver !== 'greedy' ? 0.02 : 0.2;
+    if (objs.some((o) => o.core && o.frame === 'X')) {
+      unsafe('Kern über beiden Schenkeln');
+      return null;
+    }
+    // Eignung als Ausgleichsraum (Kosten = Fläche / Eignung): Aufenthaltsräume an der Fassade zuerst, dann innen, übrige (z. B.
+    // Kochnische) danach. Dok. 53 E1 (Nutzer 16.11.2026): Diele, Flur, Bad, WC und Abstellraum (auch HWR) nehmen keinen Keil auf –
+    // der Keil geht bevorzugt ins Treppenhaus (Trapezkern, kostenlos im Schnitt), sonst in Aufenthaltsräume an der schiefen Fassade.
+    // Nur wenn eine Kette solcher Nebenräume beide Schenkel verbindet (bei allen Ecklagen des Generators am Kern der Fall: Diele, WC,
+    // Abstell, Bad rund um den Kern), liegt der Schnitt als letzte Wahl in einem Nebenraum (Eignung 0,02: ein Bad von 4,5 m² kostet
+    // 225 – mehr als jeder Aufenthaltsraum); der Nebenraum bleibt dann rechtwinklig, der schmale Keil wird Vorsatzschale an seiner
+    // Wand (serviceRect).
+    const pref = (o: JObj): number => (o.core || !o.inJ || (o.ref && forbidX.has(`${o.ref.u}:${o.ref.r}`)) ? 0 : NEVER_X.has(o.type) ? 0.02 : HABIT.has(o.type) ? (o.fac ? 3 : 1.5) : 0.2);
     const adj: [number, number][] = [];
     for (let i = 0; i < objs.length; i++) for (let j = i + 1; j < objs.length; j++) if ((objs[i]!.inJ || objs[j]!.inJ) && objDist(objs[i]!, objs[j]!) < ADJ) adj.push([i, j]);
-    const opensMemo = new Map<string, boolean>();
-    const coreOpens = (i: number, j: number, f: ('A' | 'B' | 'X')[]): boolean => {
-      if (TRAPEZ_OFF) return false;
-      const [k, r] = objs[i]!.core && !objs[j]!.core ? [i, j] : objs[j]!.core && !objs[i]!.core ? [j, i] : [-1, -1];
-      if (k < 0) return false;
-      const key = `${k}:${f[k]}:${r}:${f[r]}`;
-      let ok = opensMemo.get(key);
-      if (ok === undefined) {
-        ok = trapezOpens(objs[k]!, f[k] as 'A' | 'B', objs[r]!, f[r] as 'A' | 'B');
-        opensMemo.set(key, ok);
-      }
-      return ok;
-    };
-    const solve = (frames: ('A' | 'B' | 'X')[]): { frames: ('A' | 'B' | 'X')[]; cost: number } | null => {
-      const f = [...frames];
-      let cost = f.reduce((t, x, i) => t + (x === 'X' ? (pref(objs[i]!) > 0 ? objs[i]!.area / pref(objs[i]!) : 1e6) : 0), 0);
-      for (;;) {
-        const conf = adj.filter(([i, j]) => f[i] !== 'X' && f[j] !== 'X' && f[i] !== f[j] && !coreOpens(i, j, f));
-        if (!conf.length) return { frames: f, cost };
-        const cnt = new Map<number, number>();
-        for (const [i, j] of conf) for (const k of [i, j]) cnt.set(k, (cnt.get(k) ?? 0) + 1);
-        let best = -1;
-        let bs = -Infinity;
-        for (const [k, n] of cnt) {
-          const p = pref(objs[k]!);
-          if (p <= 0) continue;
-          const s = p * 10 + n * 2 + objs[k]!.area / 50;
-          if (s > bs) { bs = s; best = k; }
+    // Dok. 53 Abschnitt 3.2: alle Räume an derselben (geraden) Wand gehen in dieselbe Lage, sofern sie nicht Ausgleichsraum sind –
+    // auch wenn sie sich nicht gegenüberliegen (Wohnungstrennwand und die an sie stoßenden Räume beider Wohnungen); sonst bräuchte
+    // die Wand einen Knick
+    const seen = new Set(adj.map(([i, j]) => i * 100000 + j));
+    for (const w of (v.walls ?? []).filter(isSegment)) {
+      if (w.kind === 'core' || w.kind === 'shaft') continue;
+      const len = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+      if (len < 0.3) continue;
+      const dir = { x: (w.b.x - w.a.x) / len, y: (w.b.y - w.a.y) / len };
+      const n = { x: -dir.y, y: dir.x };
+      const off = w.thicknessM / 2 + 0.1;
+      const on = new Set<number>();
+      for (let s0 = 0.05; s0 < 1; s0 += 0.1) {
+        for (const sg of [-1, 1]) {
+          const q = { x: w.a.x + dir.x * len * s0 + n.x * off * sg, y: w.a.y + dir.y * len * s0 + n.y * off * sg };
+          const k = objs.findIndex((o) => !o.core && q.x >= o.lo.x - 0.01 && q.x <= o.hi.x + 0.01 && q.y >= o.lo.y - 0.01 && q.y <= o.hi.y + 0.01 && o.polys.some((pl) => pl.length >= 3 && insidePoly(q, pl)));
+          if (k >= 0) on.add(k);
         }
-        if (best < 0) return null;
-        f[best] = 'X';
-        cost += objs[best]!.area / pref(objs[best]!);
       }
-    };
+      const ks = [...on].sort((a, b) => a - b);
+      for (let a = 0; a < ks.length; a++) {
+        for (let b = a + 1; b < ks.length; b++) {
+          const i = ks[a]!;
+          const j = ks[b]!;
+          if (!(objs[i]!.inJ || objs[j]!.inJ) || seen.has(i * 100000 + j)) continue;
+          seen.add(i * 100000 + j);
+          adj.push([i, j]);
+        }
+      }
+    }
     /**
      * Kleinster Schnitt (Nutzer 14.11.2026, Leipziger 1 B0): Räume, die mit dem ersten Schenkel gehen müssen (Lage A festgelegt,
      * Kern in Lage A), und solche, die mit dem zweiten gehen müssen, dürfen sich nicht berühren – dazwischen liegen Ausgleichsräume.
@@ -680,10 +668,13 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     for (let m = 0; m < 1 << free.length; m++) {
       const f = objs.map((o) => o.frame);
       free.forEach((k, b) => { f[k] = (m >> b) & 1 ? 'B' : 'A'; });
-      const r = opts?.solver === 'greedy' ? solve(f) : cut(f);
+      const r = cut(f);
       if (r && (!best || r.cost < best.cost - 1e-9)) best = r;
     }
-    if (!best) return null;
+    if (!best) {
+      unsafe('keine starre Lagenwahl (Kette von Nebenräumen zwischen beiden Schenkeln)');
+      return null;
+    }
     best.frames.forEach((x, i) => { objs[i]!.frame = x; });
     return objs;
   };
@@ -718,10 +709,10 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
    * der Punkt an der Fassade gleitet auf seiner Trennwand bis an die echte Fassade – die Trennwand behält die Richtung der Lage, in
    * der ihr inneres Ende liegt (rechtwinklig zur Diele bzw. zum Flur), statt über die Gelenkabbildung zu verziehen. Die Fassade
    * des ersten Schenkels bleibt, die des zweiten ist um Pi gedreht; die Ecke an beiden Fassaden liegt auf ihrem Schnitt. null: an
-   * keiner Außenfassade des Gelenks, kein starrer Raum innen auf der Trennwand oder frühere Wahl ('greedy').
+   * keiner Außenfassade des Gelenks oder kein starrer Raum innen auf der Trennwand.
    */
   const facadeSlide = (p: PtM): PtM | null => {
-    if (opts?.solver === 'greedy' || !onlyJoint(p)) return null;
+    if (!onlyJoint(p)) return null;
     const onB = Math.abs(vOf(p) - facV) < FAC_TOL;
     const onA = Math.abs(uOf(p) - facU) < FAC_TOL;
     if (!onA && !onB) return null;
@@ -835,14 +826,441 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     for (let i = 0; i + 1 < pts.length; i++) out.push({ ...w, a: map(pts[i]!), b: map(pts[i + 1]!) });
     return out;
   };
-  const walk: Walk = (v) => {
-    // übrige Punktlisten des DTO (Umriss, Raum-, Wohnungs-, Kern-, Schacht- und Erschließungspolygone, Zeichnungsflächen
-    // k: 'poly'): ab drei Punkten geschlossene Polygone; offene Zeichnungslinien fängt der Objektfall weiter unten (k: 'line') ab
-    if (isPtList(v)) return dropCollinear(densify(v, v.length > 2).map(map), v.length > 2);
-    if (Array.isArray(v)) return v.flatMap((x) => (isSegment(x) ? splitSegment(x) : [walk(x)]));
-    if (isPt(v)) return map(v);
-    if (v && typeof v === 'object' && Array.isArray((v as { units?: unknown }).units) && Array.isArray((v as { cores?: unknown }).cores) && !RIGID_OFF && opts?.rigid !== false) {
-      // eine Variante: starre Räume/Kerne im Gelenk bestimmen, Kernlagen danach setzen
+  // ── Bauteile starr je Lage (Dok. 53 E1, Nutzer 16.11.2026) ────────────────────────────────────────────────────────────
+  // „Wände … einfache Linien mit Mittelpfad und Wandstärke, die einfach gedreht werden an schiefen Ecken. Türen … mit dem Winkel
+  // der Wand verdreht immer rechtwinklig in der Wand.“ Jede Wand, Öffnung, jedes Möbel und jeder Balkon geht als Ganzes mit einer
+  // Lage (A: erster Schenkel unverändert, B: um Pi gedreht) – keine Punktabbildung, keine Knicke. Wände werden danach nur längs
+  // ihrer Achse verlängert/gekürzt, bis sie die gedrehte Achse der Wand treffen, an die sie stoßen (Knoten neu gelöst).
+  type Fr = 'A' | 'B';
+  type Seg = { a: PtM; b: PtM; thicknessM: number; kind?: string };
+  const ORIGIN = { x: 0, y: 0 };
+  const T = (F: Fr, p: PtM): PtM => (F === 'B' ? rotP(p) : round(p));
+  const Tdir = (F: Fr, d: PtM): PtM => (F === 'B' ? rot(d, ORIGIN, delta) : d);
+  /** Lage außerhalb des Gelenks (wie die Grundabbildung) */
+  const legOf = (p: PtM): Fr => (uOf(p) > EPS && segOf(p) >= bend.index ? 'B' : 'A');
+  const inJointStrict = (q: PtM) => uOf(q) <= EPS && uOf(q) >= -H2 - 0.3 && vOf(q) <= EPS && vOf(q) >= -H2v - 0.3;
+  const ctr = (pts: readonly PtM[]): PtM => ({ x: pts.reduce((t, q) => t + q.x, 0) / pts.length, y: pts.reduce((t, q) => t + q.y, 0) / pts.length });
+  const pip = (p: PtM, poly: readonly PtM[]): boolean => {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const a = poly[j]!;
+      const b = poly[i]!;
+      if ((b.y > p.y) !== (a.y > p.y) && p.x < ((a.x - b.x) * (p.y - b.y)) / (a.y - b.y || 1e-12) + b.x) inside = !inside;
+    }
+    return inside;
+  };
+  const objAt = (p: PtM): JObj | null => {
+    for (const o of jobjs ?? []) {
+      if (p.x < o.lo.x - 0.01 || p.x > o.hi.x + 0.01 || p.y < o.lo.y - 0.01 || p.y > o.hi.y + 0.01) continue;
+      if (o.polys.some((q) => q.length >= 3 && pip(p, q))) return o;
+    }
+    return null;
+  };
+  const cross2 = (a: PtM, b: PtM) => a.x * b.y - a.y * b.x;
+  const segDist = (p: PtM, a: PtM, b: PtM): number => {
+    const d = sub(b, a);
+    const l2 = dot(d, d) || 1;
+    const t = Math.max(0, Math.min(1, dot(sub(p, a), d) / l2));
+    return Math.hypot(p.x - a.x - d.x * t, p.y - a.y - d.y * t);
+  };
+  type WI = { w: Seg; dir: PtM; len: number; F: Fr; conflict: boolean; a1: PtM; b1: PtM; shiftA: number; shiftB: number; core: boolean; slides: { o0: number; o1: number; s: number }[] };
+  const KIND_PRIO: Record<string, number> = { outer: 0, party: 1, core: 2 };
+  /** Lage einer Wand: aus den Räumen beiderseits (starre Räume, Kerne); Außenwände im Gelenk nach ihrer Fassade */
+  const wallFrame = (w: Seg, dir: PtM, len: number): { F: Fr; conflict: boolean } => {
+    const mid = { x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 };
+    const near = [w.a, mid, w.b].some(inJointWide);
+    if (!near) return { F: legOf(mid), conflict: false };
+    if (w.kind === 'outer') {
+      if (!inJointStrict(mid)) return { F: legOf(mid), conflict: false };
+      return { F: Math.abs(dot(dir, aDir)) > 0.7 ? 'A' : 'B', conflict: false };
+    }
+    if (w.kind === 'core') {
+      const fr = frameOf([w.a, w.b]);
+      if (fr) return { F: fr.theta === 0 ? 'A' : 'B', conflict: false };
+    }
+    // Räume zählen vor Kernen: an einem Trapezkern geht die Wand mit dem Raum, der Keil zum Kern wird Kern
+    let wa = 0;
+    let wb = 0;
+    let ca = 0;
+    let cb = 0;
+    const n = { x: -dir.y, y: dir.x };
+    const off = w.thicknessM / 2 + 0.1;
+    for (const s0 of [0.08, 0.25, 0.5, 0.75, 0.92]) {
+      for (const sg of [-1, 1]) {
+        const q = { x: w.a.x + dir.x * len * s0 + n.x * off * sg, y: w.a.y + dir.y * len * s0 + n.y * off * sg };
+        const o = objAt(q);
+        if (!o || o.frame === 'X') continue;
+        if (o.core) {
+          if (o.frame === 'A') ca++;
+          else cb++;
+        } else if (o.frame === 'A') wa++;
+        else wb++;
+      }
+    }
+    if (wa || wb) return { F: wa >= wb ? 'A' : 'B', conflict: wa > 0 && wb > 0 };
+    if (ca || cb) return { F: ca >= cb ? 'A' : 'B', conflict: false };
+    // nur Ausgleichsräume beiderseits: Lage am inneren Ende (wie facadeSlide), sonst am anderen Ende
+    for (const e of [w.a, w.b]) {
+      const f = frameAt(e);
+      if (f) return { F: f, conflict: false };
+    }
+    return { F: legOf(mid), conflict: false };
+  };
+  /** größte Verlängerung/Kürzung einer Wand am Knoten: Fassade der Eckwohnung (2h · tan|Δ|) mit Reserve */
+  const SHIFT_MAX = Math.max(1.5, 2 * Math.max(H2, H2v) * Math.tan(Math.abs(delta)) + 0.5);
+  /** Wände der Variante mit Lage und neu gelösten Knoten */
+  const solveWalls = (walls: readonly Seg[]): WI[] => {
+    const wi: WI[] = walls.map((w) => {
+      const len = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+      const dir = len > 1e-9 ? { x: (w.b.x - w.a.x) / len, y: (w.b.y - w.a.y) / len } : { x: 1, y: 0 };
+      const { F, conflict } = wallFrame(w, dir, len);
+      return { w, dir, len, F, conflict, a1: T(F, w.a), b1: T(F, w.b), shiftA: 0, shiftB: 0, core: w.kind === 'core', slides: [] };
+    });
+    for (const x of wi) {
+      if (x.len < 1e-6) continue;
+      const d1 = Tdir(x.F, x.dir);
+      const p1 = T(x.F, x.w.a);
+      for (const end of ['a', 'b'] as const) {
+        const e = x.w[end];
+        let best: WI | null = null;
+        let bk = Infinity;
+        for (const y of wi) {
+          if (y === x || y.len < 1e-6 || Math.abs(cross2(x.dir, y.dir)) < 0.3) continue;
+          const tol = Math.max(x.w.thicknessM, y.w.thicknessM) / 2 + 0.05;
+          const dd = segDist(e, y.w.a, y.w.b);
+          if (dd > tol) continue;
+          const k = (KIND_PRIO[y.w.kind ?? ''] ?? 3) * 10 + dd;
+          if (k < bk) { bk = k; best = y; }
+        }
+        if (!best || best.F === x.F) continue;
+        // Abstand längs der Achse vom Wandende bis zur Achse der anstoßenden Wand: vorher (rechtwinklig) und nachher (gedreht)
+        const along = (p: PtM, d: PtM, q: PtM, e2: PtM): number => {
+          const den = cross2(d, e2);
+          return Math.abs(den) < 1e-12 ? 0 : cross2(sub(q, p), e2) / den;
+        };
+        const t0 = along(x.w.a, x.dir, best.w.a, best.dir);
+        const t1 = along(p1, d1, T(best.F, best.w.a), Tdir(best.F, best.dir));
+        const sh = t1 - t0;
+        if (Math.abs(sh) > SHIFT_MAX) continue;
+        if (end === 'a') x.shiftA = sh;
+        else x.shiftB = sh;
+      }
+      x.a1 = round({ x: x.a1.x + d1.x * x.shiftA, y: x.a1.y + d1.y * x.shiftA });
+      x.b1 = round({ x: x.b1.x + d1.x * x.shiftB, y: x.b1.y + d1.y * x.shiftB });
+    }
+    return wi;
+  };
+  /** Wand, in deren Achse ein Element liegt (parallel, innerhalb der Wandstärke) */
+  const ownerWall = (wi: readonly WI[], c: PtM, dir: PtM | null, extra = 0.03): WI | null => {
+    let best: WI | null = null;
+    let bd = Infinity;
+    for (const x of wi) {
+      if (x.len < 1e-6) continue;
+      if (dir && Math.abs(cross2(dir, x.dir)) > 0.03) continue;
+      const rel = sub(c, x.w.a);
+      const al = dot(rel, x.dir);
+      if (al < -x.w.thicknessM - 0.1 || al > x.len + x.w.thicknessM + 0.1) continue;
+      const pd = Math.abs(cross2(x.dir, rel));
+      if (pd > x.w.thicknessM / 2 + extra) continue;
+      if (pd < bd) { bd = pd; best = x; }
+    }
+    return best;
+  };
+  const mainDir = (pts: readonly PtM[], closed: boolean): PtM | null => {
+    let bl = 0;
+    let bdir: PtM | null = null;
+    const n = closed ? pts.length : pts.length - 1;
+    for (let i = 0; i < n; i++) {
+      const a = pts[i]!;
+      const b = pts[(i + 1) % pts.length]!;
+      const l = Math.hypot(b.x - a.x, b.y - a.y);
+      if (l > bl) { bl = l; bdir = { x: (b.x - a.x) / l, y: (b.y - a.y) / l }; }
+    }
+    return bl > 1e-6 ? bdir : null;
+  };
+  /** Wandzeichnung starr mit ihrer Wand, an den Wandenden um die Verlängerung/Kürzung der Achse verschoben */
+  const placeWallPts = (x: WI, pts: readonly PtM[]): PtM[] => {
+    const d1 = Tdir(x.F, x.dir);
+    const thr = x.w.thicknessM / 2 + 0.2;
+    return pts.map((q) => {
+      const al = dot(sub(q, x.w.a), x.dir);
+      // an einer verschobenen Öffnung (Laibung): mit ihr; sonst an den Wandenden die Verlängerung/Kürzung der Achse
+      const sl = x.slides.find((o) => Math.abs(al - o.o0) < 0.03 || Math.abs(al - o.o1) < 0.03);
+      const sh = sl ? sl.s : x.len < 2 * thr ? (al < x.len / 2 ? x.shiftA : x.shiftB) : al <= thr ? x.shiftA : al >= x.len - thr ? x.shiftB : 0;
+      const m = T(x.F, q);
+      return round({ x: m.x + d1.x * sh, y: m.y + d1.y * sh });
+    });
+  };
+  const roomFrameAt = (c: PtM): Fr | null => {
+    const o = objAt(c);
+    return o && !o.core ? (o.frame !== 'X' ? o.frame : (o.svc ?? (NEVER_X.has(o.type) ? serviceFrame(o.polys[0]!) : null))) : null;
+  };
+  /** Lage eines Elements, das an keiner Wand hängt (Möbel): Lage seines Raums; im Ausgleichsraum die der nächsten Wand */
+  const elementFrame = (wi: readonly WI[], pts: readonly PtM[]): Fr => {
+    const c = ctr(pts);
+    if (!pts.some(inJointWide)) return legOf(c);
+    const f = roomFrameAt(c);
+    if (f) return f;
+    let best: WI | null = null;
+    let bd = Infinity;
+    for (const x of wi) {
+      if (x.len < 1e-6 || x.core) continue;
+      const d = segDist(c, x.w.a, x.w.b) - x.w.thicknessM / 2;
+      if (d < bd) { bd = d; best = x; }
+    }
+    return best ? best.F : legOf(c);
+  };
+  /** Ausgleichsräume, die die Lagenwahl nicht mehr nehmen darf (Schlüssel Wohnung:Raum), und gesammelte Gründe der laufenden Wahl */
+  let forbidX: ReadonlySet<string> = new Set();
+  let reasons: string[] | null = null;
+  const unsafe = (r: string): void => {
+    if (reasons) reasons.push(r);
+    else opts?.onUnsafe?.(r);
+  };
+  type Rig = { walls: WI[]; doorWall: (WI | null)[]; doors: Seg[]; doorSlide?: number[] };
+  let rig: Rig | null = null;
+  /** starre Abbildung der Bauteile einer Variante (Ergebnis ersetzt die Punktabbildung) */
+  const rigidVariant = (v: Record<string, unknown>, out: Record<string, unknown>): void => {
+    const walls = (Array.isArray(v['walls']) ? v['walls'] : []).filter(isSegment) as Seg[];
+    const wi = solveWalls(walls);
+    // Kernwände (Trapezkern) und Schachtwände dürfen zwischen beiden Lagen liegen; jede andere Wand hätte einen Keil
+    for (const x of wi) if (x.conflict && x.w.kind !== 'core' && x.w.kind !== 'shaft') unsafe(`Wand zwischen Räumen beider Lagen (${x.w.kind ?? ''}, ${x.len.toFixed(2)} m bei ${r3((x.w.a.x + x.w.b.x) / 2)}/${r3((x.w.a.y + x.w.b.y) / 2)})`);
+    const doorsIn = (Array.isArray(v['doors']) ? v['doors'] : []) as Seg[];
+    const openingWall = (o: { a: PtM; b: PtM }): WI | null => {
+      const c = { x: (o.a.x + o.b.x) / 2, y: (o.a.y + o.b.y) / 2 };
+      return ownerWall(wi, c, mainDir([o.a, o.b], false), 0.06);
+    };
+    const doorWall = doorsIn.map(openingWall);
+    rig = { walls: wi, doorWall, doors: doorsIn };
+    // Wände: Achse starr, Knoten gelöst; Kernwände wie bisher (Trapezkern: Punktabbildung)
+    if (Array.isArray(v['walls'])) {
+      out['walls'] = (v['walls'] as unknown[]).flatMap((w) => {
+        if (!isSegment(w)) return [walk(w)];
+        const x = wi.find((y) => y.w === w);
+        if (!x) return splitSegment(w);
+        return [{ ...w, a: x.a1, b: x.b1 }];
+      });
+    }
+    // Türen und Fenster: starr mit ihrer Wand (bleiben auf der Achse, Länge unverändert). Wird die Wand am Ende gekürzt (spitzes
+    // Gelenk: die Fassade der Eckwohnung wird kürzer), gleitet eine Öffnung nahe dem Ende längs der Achse nach innen, bis sie den
+    // früheren Abstand zum Wandende (höchstens OPENING_CLEAR, Laibung) wieder hat; passt sie nicht mehr, ist die Variante nicht starr
+    // lösbar.
+    const OPENING_CLEAR = 0.05;
+    const slideOf = (x: WI, o: { a: PtM; b: PtM }): number => {
+      const t0 = dot(sub(o.a, x.w.a), x.dir);
+      const t1 = dot(sub(o.b, x.w.a), x.dir);
+      const o0 = Math.min(t0, t1);
+      const o1 = Math.max(t0, t1);
+      if (!(x.shiftA > 1e-3) && !(x.shiftB < -1e-3)) return 0;
+      const lb = Math.min(Math.max(0, o0), OPENING_CLEAR) + x.shiftA - o0;
+      const ub = x.len + x.shiftB - o1 - Math.min(Math.max(0, x.len - o1), OPENING_CLEAR);
+      if (lb > ub + 1e-6) {
+        unsafe(`Öffnung passt nicht mehr in die gekürzte Wand (${x.w.kind ?? ''}, ${x.len.toFixed(2)} m, Öffnung ${o0.toFixed(2)}–${o1.toFixed(2)})`);
+        return 0;
+      }
+      const sl = Math.max(0, lb) > 0 ? lb : Math.min(0, ub) < 0 ? ub : 0;
+      if (Math.abs(sl) > 1e-4) x.slides.push({ o0, o1, s: sl });
+      return sl;
+    };
+    const doorSlide = doorsIn.map((o, i) => (doorWall[i] && isPt(o.a) && isPt(o.b) ? slideOf(doorWall[i]!, o) : 0));
+    rig.doorSlide = doorSlide;
+    const moved = (x: WI, p: PtM, sl: number): PtM => {
+      const m = T(x.F, p);
+      const d1 = Tdir(x.F, x.dir);
+      return round({ x: m.x + d1.x * sl, y: m.y + d1.y * sl });
+    };
+    for (const key of ['doors', 'windows'] as const) {
+      const arr = v[key];
+      if (!Array.isArray(arr)) continue;
+      out[key] = arr.map((o: Record<string, unknown>, i) => {
+        const x = key === 'doors' ? doorWall[i] : openingWall(o as unknown as Seg);
+        if (!x || !isPt(o['a']) || !isPt(o['b'])) return (out[key] as unknown[])[i];
+        const sl = key === 'doors' ? doorSlide[i]! : slideOf(x, o as unknown as Seg);
+        return { ...o, a: moved(x, o['a'] as PtM, sl), b: moved(x, o['b'] as PtM, sl) };
+      });
+    }
+    // Balkone/Loggien: starr mit der nächsten Außenwand (Fassade)
+    const outerW = wi.filter((x) => x.w.kind === 'outer' && x.len > 1e-6);
+    if (Array.isArray(v['units']) && Array.isArray(out['units'])) {
+      (v['units'] as { freisitze?: { polygon: PtM[] }[] }[]).forEach((u, k) => {
+        const ou = (out['units'] as { freisitze?: { polygon: PtM[] }[] }[])[k];
+        if (!u.freisitze || !ou?.freisitze) return;
+        ou.freisitze = u.freisitze.map((f, j) => {
+          if (!isPtList(f.polygon)) return ou.freisitze![j]!;
+          const c = ctr(f.polygon);
+          let best: WI | null = null;
+          let bd = Infinity;
+          for (const x of outerW) {
+            const d = segDist(c, x.w.a, x.w.b);
+            if (d < bd) { bd = d; best = x; }
+          }
+          const F = !f.polygon.some(inJointWide) ? legOf(c) : best ? best.F : legOf(c);
+          // mit der Öffnung (Balkontür) derselben Fassade verschoben
+          let sl = 0;
+          if (best && best.F === F) {
+            const al = dot(sub(c, best.w.a), best.dir);
+            const hit = best.slides.find((o) => al >= o.o0 - 1.5 && al <= o.o1 + 1.5);
+            if (hit) sl = hit.s;
+          }
+          return { ...ou.freisitze![j]!, polygon: f.polygon.map((q) => (sl && best ? moved(best, q, sl) : T(F, q))) };
+        });
+      });
+    }
+  };
+  /**
+   * Ecke eines Ausgleichsraums aus den Wänden (Dok. 53 Abschnitt 3: „Räume ergeben sich aus den Wänden“): die Ecke liegt auf den
+   * Wandflächen zweier nicht paralleler Wände; jede Wand geht starr mit ihrer Lage, die neue Ecke ist der Schnitt der beiden
+   * abgebildeten Wandflächen. null: keine zwei Wände an der Ecke.
+   */
+  const faceNode = (poly: readonly PtM[], k: number, wi: readonly WI[]): PtM | null => {
+    const p = poly[k]!;
+    /** Wand, auf deren Fläche die Raumkante von p zum Nachbarpunkt q liegt (parallel, 5 cm neben der Ecke geprüft) */
+    const wallOfEdge = (q: PtM): WI | null => {
+      const L = Math.hypot(q.x - p.x, q.y - p.y);
+      if (L < 0.02) return null;
+      const e = { x: (q.x - p.x) / L, y: (q.y - p.y) / L };
+      const t = { x: p.x + e.x * Math.min(0.05, L / 2), y: p.y + e.y * Math.min(0.05, L / 2) };
+      let best: WI | null = null;
+      let bd = 0.03;
+      for (const x of wi) {
+        if (x.len < 1e-6 || Math.abs(cross2(e, x.dir)) > 0.02) continue;
+        const rel = sub(t, x.w.a);
+        const al = dot(rel, x.dir);
+        const ht = x.w.thicknessM / 2;
+        if (al < -ht - 0.05 || al > x.len + ht + 0.05) continue;
+        const d = Math.abs(Math.abs(cross2(x.dir, rel)) - ht);
+        if (d < bd) { bd = d; best = x; }
+      }
+      return best;
+    };
+    const x = wallOfEdge(poly[(k - 1 + poly.length) % poly.length]!);
+    const y = wallOfEdge(poly[(k + 1) % poly.length]!);
+    if (!x || !y || Math.abs(cross2(x.dir, y.dir)) < 0.5) return null;
+    return round(lineX(T(x.F, p), Tdir(x.F, x.dir), T(y.F, p), Tdir(y.F, y.dir)));
+  };
+  /** größte Breite des Keils, die ein Nebenraum als Vorsatzschale an seiner Wand aufnimmt (m); darüber: Variante verworfen */
+  const SERVICE_WEDGE_MAX = 0.25;
+  /** Lage eines Ausgleichs-Nebenraums: die seiner starren Nachbarn (Kantenlänge gewichtet) */
+  const serviceFrame = (poly: readonly PtM[]): Fr => {
+    let wa = 0;
+    let wb = 0;
+    const sgn = Math.sign(poly.reduce((t, p, i) => t + cross2(p, poly[(i + 1) % poly.length]!), 0)) || 1;
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i]!;
+      const b = poly[(i + 1) % poly.length]!;
+      const l = Math.hypot(b.x - a.x, b.y - a.y);
+      if (l < 0.1) continue;
+      // außen = rechts der Kante bei Gegenuhrzeigersinn
+      const n = { x: ((b.y - a.y) / l) * sgn, y: (-(b.x - a.x) / l) * sgn };
+      for (const t of [0.2, 0.5, 0.8]) {
+        const q = { x: a.x + (b.x - a.x) * t + n.x * 0.3, y: a.y + (b.y - a.y) * t + n.y * 0.3 };
+        const o = objAt(q);
+        if (!o || o.frame === 'X') continue;
+        if (o.frame === 'A') wa += l;
+        else wb += l;
+      }
+    }
+    return wa || wb ? (wa >= wb ? 'A' : 'B') : legOf(ctr(poly));
+  };
+  /**
+   * Nebenraum als Ausgleichsraum (letzte Wahl der Lagenwahl): der abgebildete Raum wird in seiner Lage wieder rechtwinklig – jede
+   * schräge Seite rückt parallel zu den Achsen der Lage nach innen, bis der Raum ganz im abgebildeten Umriss liegt. Der Rest (ein
+   * schmaler Keil an der Wand zum Nachbarn der anderen Lage) wird als Wandfläche gezeichnet (Vorsatzschale). null: nicht möglich.
+   */
+  const serviceRect = (mapped: readonly PtM[], F: Fr): { poly: PtM[]; wedge: number } | null => {
+    // Achsen der Lage: Richtung des zweiten Schenkels (rechtwinklige Fassung), in Lage B um Δ gedreht
+    const th = (F === 'B' ? delta : 0) + Math.atan2(dBrect.y, dBrect.x);
+    const loc = dedupeRing(mapped.map((p) => rot(p, ORIGIN, -th)));
+    if (loc.length < 4) return null;
+    const area2 = loc.reduce((t, p, i) => t + cross2(p, loc[(i + 1) % loc.length]!), 0);
+    const ccw = area2 > 0;
+    const n = loc.length;
+    const cls = loc.map((p, i) => { const q = loc[(i + 1) % n]!; return Math.abs(q.x - p.x) >= Math.abs(q.y - p.y) ? 'H' : 'V'; });
+    let start = cls.findIndex((c, i) => c !== cls[(i - 1 + n) % n]);
+    if (start < 0) return null;
+    type Side = { c: 'H' | 'V'; val: number; spread: number };
+    const sides: Side[] = [];
+    for (let k = 0; k < n; ) {
+      const i0 = (start + k) % n;
+      const c = cls[i0] as 'H' | 'V';
+      const vs: PtM[] = [loc[i0]!];
+      let dirSum = 0;
+      while (k < n && cls[(start + k) % n] === c) {
+        const i = (start + k) % n;
+        const q = loc[(i + 1) % n]!;
+        vs.push(q);
+        dirSum += c === 'H' ? q.x - loc[i]!.x : q.y - loc[i]!.y;
+        k++;
+      }
+      const coords = vs.map((p) => (c === 'H' ? p.y : p.x));
+      // innen = links der Laufrichtung (Gegenuhrzeigersinn): H nach +x → innen +y; V nach +y → innen −x
+      const inwardMax = c === 'H' ? (dirSum > 0) === ccw : (dirSum < 0) === ccw;
+      sides.push({ c, val: inwardMax ? Math.max(...coords) : Math.min(...coords), spread: Math.max(...coords) - Math.min(...coords) });
+    }
+    if (sides.length < 4 || sides.length % 2) return null;
+    const out: PtM[] = [];
+    for (let i = 0; i < sides.length; i++) {
+      const s0 = sides[i]!;
+      const s1 = sides[(i + 1) % sides.length]!;
+      if (s0.c === s1.c) return null;
+      out.push(rot(s0.c === 'V' ? { x: s0.val, y: s1.val } : { x: s1.val, y: s0.val }, ORIGIN, th));
+    }
+    // erster Punkt = Ende der ersten Seite; Reihenfolge wie die Seiten
+    return { poly: out.map(round), wedge: Math.max(...sides.map((x) => x.spread)) };
+  };
+  /** Zeichenelement starr (Wände, Fenster, Türen, Möbel); null: Punktabbildung wie bisher */
+  const rigidDrawing = (o: { s?: unknown; k?: unknown; p: PtM[] }): PtM[] | null => {
+    if (!rig) return null;
+    const s = o.s as string;
+    const closed = o.k === 'poly';
+    if (s === 'wallInner' || s === 'wallParty' || s === 'wallOuter') {
+      const x = ownerWall(rig.walls, ctr(o.p), mainDir(o.p, closed));
+      return x && !x.core ? placeWallPts(x, o.p) : null;
+    }
+    if (s === 'window') {
+      const c = ctr(o.p);
+      const x = ownerWall(rig.walls, c, mainDir(o.p, closed), 0.06);
+      if (!x) return null;
+      const al = dot(sub(c, x.w.a), x.dir);
+      const sl = x.slides.find((y) => al >= y.o0 - 0.05 && al <= y.o1 + 0.05)?.s ?? 0;
+      const d1 = Tdir(x.F, x.dir);
+      return o.p.map((q) => { const m = T(x.F, q); return round({ x: m.x + d1.x * sl, y: m.y + d1.y * sl }); });
+    }
+    if (s === 'door' || s === 'doorSwing') {
+      // Tür: die Öffnung, an deren Laibung die Angel liegt (Elementpunkt oder Bogenmitte), sonst die nächste
+      const cands = [...o.p];
+      if (o.p.length >= 3) {
+        const cc = circumcenter(o.p[0]!, o.p[Math.floor(o.p.length / 2)]!, o.p[o.p.length - 1]!);
+        if (cc) cands.push(cc);
+      }
+      let bi = -1;
+      let bd = 0.35;
+      rig.doors.forEach((d, i) => {
+        for (const q of cands) for (const e of [d.a, d.b]) {
+          const dd = Math.hypot(q.x - e.x, q.y - e.y);
+          if (dd < bd) { bd = dd; bi = i; }
+        }
+      });
+      if (bi < 0) {
+        const c = ctr(o.p);
+        let bd2 = 1.2;
+        rig.doors.forEach((d, i) => { const dd = segDist(c, d.a, d.b); if (dd < bd2) { bd2 = dd; bi = i; } });
+      }
+      const x = bi >= 0 ? rig.doorWall[bi] : null;
+      if (!x) return null;
+      const sl = rig.doorSlide?.[bi] ?? 0;
+      const d1 = Tdir(x.F, x.dir);
+      return o.p.map((q) => { const m = T(x.F, q); return round({ x: m.x + d1.x * sl, y: m.y + d1.y * sl }); });
+    }
+    if (s === 'furniture') {
+      const F = elementFrame(rig.walls, o.p);
+      return o.p.map((q) => T(F, q));
+    }
+    return null;
+  };
+  /** eine Variante: starre Räume/Kerne im Gelenk bestimmen, Kernlagen danach setzen, Bauteile starr abbilden */
+  const mapVariant = (v: Record<string, unknown>): { out: Record<string, unknown>; bad: string[] } => {
+      const bad: string[] = [];
       const prevObjs = jobjs;
       const prevDoors = doorPts;
       doorPts = ((v as { doors?: { a?: unknown; b?: unknown }[] }).doors ?? []).flatMap((d) => [d.a, d.b]).filter(isPt);
@@ -878,7 +1296,74 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
         }
       }
       const out: Record<string, unknown> = {};
-      for (const [k, x] of Object.entries(v)) out[k] = walk(x);
+      const prevRig = rig;
+      rig = null;
+      // die Zeichnung erst mit den starren Wänden (unten); ohne starre Lagenwahl Punkt für Punkt
+      for (const [k, x] of Object.entries(v)) out[k] = k === 'drawing' && jobjs ? x : walk(x);
+      if (jobjs) {
+        rigidVariant(v as Record<string, unknown>, out);
+        if (Array.isArray((v as { drawing?: unknown }).drawing)) out['drawing'] = walk((v as { drawing: unknown }).drawing);
+        // Nebenräume als Ausgleichsraum: rechtwinklig in ihrer Lage, der Keil als Wandfläche (Vorsatzschale)
+        const units = out['units'] as { rooms: { polygon: PtM[] }[] }[] | undefined;
+        const wedges: PtM[][] = [];
+        for (const o of jobjs) {
+          if (o.core || !o.ref || !rig) continue;
+          const room = units?.[o.ref.u]?.rooms[o.ref.r];
+          if (!room) continue;
+          // starrer Raum: als Ganzes mit seiner Lage (auch an Ecken neben Räumen beider Lagen keine Gelenkabbildung)
+          if (o.frame !== 'X') {
+            if (o.polys[0]!.some(inJointWide)) room.polygon = o.polys[0]!.map((p) => T(o.frame as Fr, p));
+            continue;
+          }
+          // Ausgleichsraum: Ecken aus den starren Wänden (statt Gelenkabbildung je Punkt)
+          const wis = (rig as Rig).walls;
+          room.polygon = dropCollinear(o.polys[0]!.map((p, k, all) => faceNode(all, k, wis) ?? map(p)), true);
+          if (!NEVER_X.has(o.type)) continue;
+          const F = serviceFrame(o.polys[0]!);
+          const sr = serviceRect(room.polygon, F);
+          if (!sr || sr.wedge > SERVICE_WEDGE_MAX) {
+            unsafe(`Keil im Nebenraum (${o.type}) ${sr ? `${sr.wedge.toFixed(2)} m breit` : 'nicht rechtwinklig lösbar'}`);
+            bad.push(`${o.ref.u}:${o.ref.r}`);
+            continue;
+          }
+          o.svc = F;
+          const mm = (r: readonly PtM[]) => ({ outer: r.map((q) => ({ x: Math.round(q.x * 1000), y: Math.round(q.y * 1000) })) });
+          // Keil = abgebildeter Raum ohne das Rechteck, je Seite des Rechtecks als eigene Fläche (die Differenz kann ein Ring sein)
+          const rp = sr.poly;
+          const sgn = Math.sign(rp.reduce((t, q, i) => t + cross2(q, rp[(i + 1) % rp.length]!), 0)) || 1;
+          for (let i = 0; i < rp.length; i++) {
+            const a = rp[i]!;
+            const b = rp[(i + 1) % rp.length]!;
+            const L = Math.hypot(b.x - a.x, b.y - a.y);
+            if (L < 1e-6) continue;
+            const e = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
+            const no = { x: e.y * sgn, y: -e.x * sgn };
+            const W = 1;
+            const quad = [
+              { x: a.x - e.x * W, y: a.y - e.y * W },
+              { x: b.x + e.x * W, y: b.y + e.y * W },
+              { x: b.x + e.x * W + no.x * W, y: b.y + e.y * W + no.y * W },
+              { x: a.x - e.x * W + no.x * W, y: a.y - e.y * W + no.y * W },
+            ];
+            for (const pc of clipIntersection(mm(room.polygon), mm(quad))) {
+              if (polygonArea(pc) < 2000) continue; // < 0,002 m²: Rundung
+              wedges.push(pc.outer.map((q) => ({ x: q.x / 1000, y: q.y / 1000 })));
+            }
+          }
+          room.polygon = sr.poly;
+        }
+        // Ausgleichsräume, die zu viel verlieren: beim nächsten Schnitt nicht mehr Ausgleichsraum
+        for (const o of jobjs) {
+          if (o.core || o.frame !== 'X' || !o.ref) continue;
+          const room = units?.[o.ref.u]?.rooms[o.ref.r];
+          if (!room) continue;
+          const a0 = ringAreaM2(o.polys[0]!);
+          const a1 = ringAreaM2(room.polygon);
+          const tooSmall = !!opts?.reserve && opts.reserve(o.type, (o.area * a1) / (a0 || 1)) < 1 && opts.reserve(o.type, o.area) >= 1;
+          if ((HABIT.has(o.type) && a1 < a0 * (1 - MAX_ROOM_LOSS) - 0.005) || tooSmall) bad.push(`${o.ref.u}:${o.ref.r}`);
+        }
+        if (wedges.length && Array.isArray(out['drawing'])) out['drawing'] = [...(out['drawing'] as unknown[]), ...wedges.map((p) => ({ s: 'wallInner', k: 'poly', p }))];
+      }
       // Trapezkern als Fläche: die Kernkontur (konvexe Hülle von Treppe, Podest, Aufzug) Punkt für Punkt abgebildet – die Ecken an
       // Räumen der anderen Lage gehen mit ihnen, die übrigen mit dem Kern. Als Podestfläche unter Treppe und Aufzug gelegt, füllt sie
       // den Keil zwischen dem starren Kern und den starren Wohnungen.
@@ -896,7 +1381,37 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
       coreFrames.forEach((fr, i) => Object.assign(fr, saved[i]));
       jobjs = prevObjs;
       doorPts = prevDoors;
-      return out;
+      rig = prevRig;
+      return { out, bad };
+  };
+  const walk: Walk = (v) => {
+    // übrige Punktlisten des DTO (Umriss, Raum-, Wohnungs-, Kern-, Schacht- und Erschließungspolygone, Zeichnungsflächen
+    // k: 'poly'): ab drei Punkten geschlossene Polygone; offene Zeichnungslinien fängt der Objektfall weiter unten (k: 'line') ab
+    if (isPtList(v)) return dropCollinear(densify(v, v.length > 2).map(map), v.length > 2);
+    if (Array.isArray(v)) return v.flatMap((x) => (isSegment(x) ? splitSegment(x) : [walk(x)]));
+    if (isPt(v)) return map(v);
+    if (v && typeof v === 'object' && Array.isArray((v as { units?: unknown }).units) && Array.isArray((v as { cores?: unknown }).cores)) {
+      // eine Variante: Lagenwahl (kleinster Schnitt), dann Bauteile starr. Verliert ein Ausgleichsraum dabei zu viel (Fläche über
+      // MAX_ROOM_LOSS oder unter die Mindestfläche, Nebenraum mit zu breitem Keil), wird der Schnitt ohne ihn neu gesucht
+      // (höchstens SKEW_RECUT Mal); erst dann gilt die Variante als nicht starr zurückdrehbar.
+      const prevForbid = forbidX;
+      const prevReasons = reasons;
+      const forbid = new Set<string>();
+      let res: { out: Record<string, unknown>; bad: string[] } | null = null;
+      let rs: string[] = [];
+      for (let it = 0; it <= SKEW_RECUT; it++) {
+        forbidX = forbid;
+        reasons = [];
+        res = mapVariant(v as Record<string, unknown>);
+        rs = reasons;
+        const n0 = forbid.size;
+        res.bad.forEach((k) => forbid.add(k));
+        if (!res.bad.length || forbid.size === n0) break;
+      }
+      forbidX = prevForbid;
+      reasons = prevReasons;
+      for (const r of rs) unsafe(r);
+      return res!.out;
     }
     if (v && typeof v === 'object') {
       const o = v as { k?: unknown; p?: unknown; s?: unknown; stair?: unknown; a?: unknown; b?: unknown };
@@ -921,6 +1436,10 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
       // Türflügel, Aufschlagbögen und Möbel (Prüfung 16.11.2026, Leipziger 1 B0U2): starr verschoben und gedreht – Punkt für Punkt
       // abgebildet wurden die Bögen in einem Ausgleichsraum krumm und die Betten zu Parallelogrammen. Bezugspunkt ist die Mitte des
       // Zeichenelements bzw. die Angel der Tür (rigidPts)
+      if (isPtList(o.p) && typeof o.s === 'string') {
+        const rp = rigidDrawing(o as { s: string; k?: unknown; p: PtM[] });
+        if (rp) return { ...o, p: rp };
+      }
       if ((o.s === 'door' || o.s === 'doorSwing' || o.s === 'furniture') && isPtList(o.p)) return { ...o, p: rigidPts(o.p, o.s !== 'furniture') };
       // Zeichnungslinie (k: 'line', auch Bögen als Polylinie): offen – Endpunkte bleiben, die Schlusskante zählt nicht
       if (o.k === 'line' && isPtList(o.p)) return { ...o, p: dropCollinear(densify(o.p, false).map(map), false) };
@@ -958,14 +1477,17 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     v.units.forEach((u, k) => {
       const bu = b.units[k];
       if (!bu) return;
-      const fu = ringAreaM2(u.polygon) / (ringAreaM2(bu.polygon) || 1);
-      if (Math.abs(fu - 1) > 1e-4) u.woflvM2 = Math.round(bu.woflvM2 * fu * 100) / 100;
+      // Wohnfläche: Summe der Flächenänderungen der Räume (die Räume sind exakt starr bzw. aus den Wänden gelöst; der
+      // Wohnungsumriss folgt nur der Punktabbildung)
+      let dWf = 0;
       u.rooms.forEach((r, j) => {
         const br = bu.rooms[j];
         if (!br) return;
         const fr = ringAreaM2(r.polygon) / (ringAreaM2(br.polygon) || 1);
         if (Math.abs(fr - 1) > 1e-4) r.areaM2 = Math.round(br.areaM2 * fr * 100) / 100;
+        dWf += r.areaM2 - br.areaM2;
       });
+      if (Math.abs(dWf) > 0.005) u.woflvM2 = Math.round((bu.woflvM2 + dWf) * 100) / 100;
     });
     const wf = v.units.reduce((t, u) => t + u.woflvM2, 0);
     v.metrics = { ...v.metrics, wohnflaecheM2: Math.round(wf * 100) / 100, effizienz: v.metrics.bgfM2 ? Math.round((wf / v.metrics.bgfM2) * 100) / 100 : v.metrics.effizienz };
@@ -998,6 +1520,39 @@ export function skewRoomMinScale(bends: readonly SkewBend[]): number {
     if (r < 1) k = Math.max(k, two ? Math.min(1.2, 1 + 1.6 * (1 - r)) : Math.min(1.12, 1 + 1.2 * (1 - r)));
   }
   return Math.round(k * 1000) / 1000;
+}
+
+/** Punkt im Polygon (gerade/ungerade) */
+function insidePoly(p: PtM, poly: readonly PtM[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[j]!;
+    const b = poly[i]!;
+    if ((b.y > p.y) !== (a.y > p.y) && p.x < ((a.x - b.x) * (p.y - b.y)) / (a.y - b.y || 1e-12) + b.x) inside = !inside;
+  }
+  return inside;
+}
+
+/** Ring ohne doppelte Punkte (1 mm) und ohne Punkte auf geraden Kanten (0,5 mm) */
+function dedupeRing(r: readonly PtM[]): PtM[] {
+  let out: PtM[] = [];
+  for (const p of r) if (!out.length || Math.hypot(out[out.length - 1]!.x - p.x, out[out.length - 1]!.y - p.y) > 1e-3) out.push(p);
+  while (out.length > 1 && Math.hypot(out[0]!.x - out[out.length - 1]!.x, out[0]!.y - out[out.length - 1]!.y) <= 1e-3) out.pop();
+  for (let changed = true; changed && out.length > 3; ) {
+    changed = false;
+    for (let i = 0; i < out.length && out.length > 3; i++) {
+      const a = out[(i - 1 + out.length) % out.length]!;
+      const p = out[i]!;
+      const b = out[(i + 1) % out.length]!;
+      const L = Math.hypot(b.x - a.x, b.y - a.y);
+      if (L < 1e-9 || Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / L < 5e-4) {
+        out = [...out.slice(0, i), ...out.slice(i + 1)];
+        changed = true;
+        break;
+      }
+    }
+  }
+  return out;
 }
 
 /** konvexe Hülle (monotone Kette, gegen den Uhrzeigersinn) */
@@ -1130,6 +1685,9 @@ const distToPoly = (p: PtM, poly: readonly PtM[]): number => {
   return best;
 };
 
+/** größter Flächenverlust eines Raums beim Zurückdrehen (Anteil, Dok. 53 E1) */
+export const MAX_ROOM_LOSS = 0.1;
+
 /** Türen/Fenster behalten ihre Länge; Abweichungen bis 5 mm sind Rundung (mm-Raster beim Platzieren), kein Befund. */
 const OPENING_TOL_M = 0.005;
 
@@ -1199,6 +1757,8 @@ export function checkSkewVariant(before: unknown, after: unknown, _bends: readon
       const shrunkA = loss > 1e-3;
       const shrunkW = wA < wB - 1e-3;
       const type = br.type ?? '';
+      // Dok. 53 E1 (Nebenbefund Mickten B0 k1: Wohnküche 34,6 → 22,4 m²): ein Aufenthaltsraum verliert höchstens MAX_ROOM_LOSS
+      if ((rules.habitable(type) || type === 'KUECHE') && aB > 0 && loss > MAX_ROOM_LOSS * aB + 0.005) violations.push(`${name}: Fläche ${aA.toFixed(2)} statt ${aB.toFixed(2)} m² (mehr als ${Math.round(MAX_ROOM_LOSS * 100)} % kleiner)`);
       if (shrunkA) {
         const min = rules.roomMinArea(type);
         // Rundungstoleranz 0,5 % (Kernfang und Millimeterraster nach dem Zurückdrehen)

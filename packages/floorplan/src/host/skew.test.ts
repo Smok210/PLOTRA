@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ringAreaM2, skewDTO, type SkewBend } from './skew';
+import { checkPlanDTO } from './dtoChecks';
 
 type P = { x: number; y: number };
 const rect = (x0: number, y0: number, x1: number, y1: number): P[] => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
@@ -103,18 +104,25 @@ describe('skewDTO – Gelenk bilinear, zweiter Schenkel starr um die Innenecke',
     return true;
   };
 
-  it('Diele zwischen Kern und Zimmern der schiefen Fassade bleibt starr (rechte Winkel, gleiche Fläche); Zimmer und WC nehmen die Schräge auf', () => {
+  it('Diele zwischen Kern und Zimmern der schiefen Fassade bleibt starr (rechte Winkel, gleiche Fläche); die Zimmer nehmen die Schräge auf, das WC bleibt rechtwinklig', () => {
     const before = dieleZwischenKernUndFassade();
     const out = skewDTO(dieleZwischenKernUndFassade(), bend());
     const diele = roomsOf(out).find((r) => r.type === 'DIELE')!;
     expect(rightAngles(diele.polygon), JSON.stringify(diele.polygon)).toBe(true);
     expect(ringAreaM2(diele.polygon)).toBeCloseTo(ringAreaM2(roomsOf(before).find((r) => r.type === 'DIELE')!.polygon), 2);
-    // die Diele geht mit dem Kern (Lage A, unverändert)
-    for (const q of diele.polygon) expect(Math.min(...roomsOf(before)[2]!.polygon.map((o) => Math.hypot(o.x - q.x, o.y - q.y)))).toBeLessThan(1e-3);
-    // die Zimmer an der Fassade werden Trapeze (Ausgleichsräume), das WC wird länger
+    // die Diele geht mit dem Kern in Lage A: Kanten parallel zur rechtwinkligen Fassung (Dok. 53 E1: verschoben mit der
+    // Gelenkabbildung ihres Bezugspunkts, nicht verdreht)
+    const d0 = roomsOf(before)[2]!.polygon;
+    for (let k = 0; k < diele.polygon.length; k++) {
+      const a = diele.polygon[k]!, b = diele.polygon[(k + 1) % diele.polygon.length]!;
+      const a0 = d0[k]!, b0 = d0[(k + 1) % d0.length]!;
+      expect(Math.abs((b.x - a.x) * (b0.y - a0.y) - (b.y - a.y) * (b0.x - a0.x))).toBeLessThan(5e-3);
+    }
+    // die Zimmer an der Fassade werden Trapeze (Ausgleichsräume); das WC (Dok. 53 E1: Nebenraum nur als letzte Wahl, dann
+    // rechtwinklig mit Vorsatzschale) bleibt rechtwinklig
     const zi = roomsOf(out).filter((r) => r.type === 'ZIMMER');
     expect(zi.some((r) => !rightAngles(r.polygon))).toBe(true);
-    expect(ringAreaM2(roomsOf(out).find((r) => r.type === 'WC')!.polygon)).toBeGreaterThan(ringAreaM2(rect(-0.9, 1.0, 0.9, 2.8)) + 0.05);
+    expect(rightAngles(roomsOf(out).find((r) => r.type === 'WC')!.polygon)).toBe(true);
     // Trennwand zwischen den beiden Zimmern: behält die Richtung der Diele (rechtwinklig zu ihr), statt über das Gelenk zu verziehen
     const zTop = zi[0]!.polygon.filter((q) => Math.abs(q.y + 0.8) < 0.5);
     expect(zTop.length).toBeGreaterThanOrEqual(2);
@@ -149,8 +157,45 @@ describe('skewDTO – Gelenk bilinear, zweiter Schenkel starr um die Innenecke',
     expect(roomsOf(out).some((r) => r !== bad && !rightAngles(r.polygon))).toBe(true);
   });
 
-  it("frühere Wahl ('greedy', Rückfall): dieselbe Diele wird zum Keil", () => {
-    const out = skewDTO(dieleZwischenKernUndFassade(), bend(), { solver: 'greedy' });
-    expect(rightAngles(roomsOf(out).find((r) => r.type === 'DIELE')!.polygon)).toBe(false);
+  it('kein Rückfall: ohne starre Lagenwahl meldet skewDTO die Variante als nicht starr zurückdrehbar', () => {
+    // Kern über beiden Schenkeln (Lage nicht wählbar)
+    const plan = dieleZwischenKernUndFassade();
+    plan.variants[0]!.cores = [{ stair: rect(-8, 1.0, -3.0, 9), landing: rect(-3.0, 1.0, -1.6, 9) }];
+    const reasons: string[] = [];
+    skewDTO(plan, bend(), { onUnsafe: (r) => reasons.push(r) });
+    expect(reasons.length).toBeGreaterThan(0);
+  });
+
+  /**
+   * Dok. 53 E1 (Nutzer 16.11.2026): Wände sind Achsen mit Stärke, an schiefen Ecken nur gedreht; Türen bleiben rechtwinklig in ihrer
+   * Wand (Blatt senkrecht, Aufschlag Kreisbogen); Möbel starr. Trennwand zwischen den beiden Zimmern an der schiefen Fassade mit Tür
+   * und einem Bett im oberen Zimmer: nach dem Zurückdrehen keine Verstöße gegen TUER, WAND, RECHTWINKLIG.
+   */
+  it('Bauteile starr: Trennwand, Tür (Blatt und Bogen) und Möbel im Ausgleichsraum ohne Verstoß gegen TUER/WAND/RECHTWINKLIG', () => {
+    const plan = dieleZwischenKernUndFassade() as ReturnType<typeof dieleZwischenKernUndFassade> & { variants: Record<string, unknown>[] };
+    const v = plan.variants[0]! as Record<string, unknown>;
+    const r = 0.885;
+    const hinge = { x: 2.6, y: -0.85 };
+    const arc = Array.from({ length: 10 }, (_, i) => { const a = (Math.PI / 2) * (1 - i / 9); return { x: hinge.x + r * Math.cos(a), y: hinge.y + r * Math.sin(a) }; });
+    v['units'] = (v['units'] as { rooms: unknown[] }[]).map((u, i) => ({ ...u, index: i + 1, freisitze: [] }));
+    v['walls'] = [
+      { a: { x: 1.0, y: -0.85 }, b: { x: 6.45, y: -0.85 }, thicknessM: 0.1, kind: 'inner' },
+      { a: { x: 6.45, y: -6.5 }, b: { x: 6.45, y: 12 }, thicknessM: 0.1, kind: 'outer' },
+      { a: { x: -12, y: -6.45 }, b: { x: 6.5, y: -6.45 }, thicknessM: 0.1, kind: 'outer' },
+    ];
+    v['doors'] = [{ a: hinge, b: { x: hinge.x + r, y: -0.85 }, kind: 'interior', swing: 'in', hinge: 'a' }];
+    v['windows'] = [];
+    v['drawing'] = [
+      { s: 'wallInner', k: 'poly', p: [{ x: 1.0, y: -0.9 }, { x: 2.6, y: -0.9 }, { x: 2.6, y: -0.8 }, { x: 1.0, y: -0.8 }] },
+      { s: 'wallInner', k: 'poly', p: [{ x: 2.6 + r, y: -0.9 }, { x: 6.4, y: -0.9 }, { x: 6.4, y: -0.8 }, { x: 2.6 + r, y: -0.8 }] },
+      { s: 'door', k: 'line', p: [hinge, arc[0]!] },
+      { s: 'doorSwing', k: 'line', p: arc },
+      { s: 'furniture', k: 'poly', p: rect(4.2, 0.2, 6.2, 1.8) },
+    ];
+    const out = skewDTO(plan, bend()) as unknown as { variants: Parameters<typeof checkPlanDTO>[0][] };
+    const vs = checkPlanDTO(out.variants[0]!).filter((x) => x.rule === 'TUER' || x.rule === 'WAND' || x.rule === 'RECHTWINKLIG');
+    expect(vs, vs.map((x) => `${x.rule}/${x.code}: ${x.detail}`).join('\n')).toEqual([]);
+    // die Trennwand behält Länge bis auf die Verschiebung ihres Fassadenendes und bleibt gerade (eine Strecke)
+    expect((out.variants[0] as unknown as { walls: unknown[] }).walls).toHaveLength(3);
   });
 });

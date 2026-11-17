@@ -13,7 +13,8 @@ import { generateSync, newCaches, type GenerateSyncOptions, type PipelineCaches 
 import { bundledAttributionText, loadBundledData } from '@/rules';
 import { hash64Hex } from '@/core';
 import { planToBuilding, type BlockFrame } from './adapter';
-import { SKEW_UNSAFE, variantToDTO } from './dto';
+import { SKEW_UNSAFE, variantToDTO, type FloorPlanVariantDTO } from './dto';
+import { checkPlanDTO, countByRule, type DtoRuleId } from './dtoChecks';
 import { checkSkewVariant, skewDTOAll, type SkewBend, type SkewOptions, type SkewRules } from './skew';
 import { markModelSkew } from './model';
 import { profileView, resolveProfileForInput } from '@/rules';
@@ -136,8 +137,11 @@ const PACKAGE_VERSION = '0.1.0';
  *   Grundrisse unverändert, nur der Bericht der Pläne im Cache bekäme den Eintrag sonst nicht.
  * 23 = Zusammenführung grundriss + teilung (beide 22).
  * 24 = Bauteilmodell `model` im DTO (Dok. 53 E2): Wände, Türen DIN 18100, Fenster, Möbel, Balkone, Räume mit IDs.
+ * 25 (Zweig bauteil-e1, Dok. 53 E1) = schiefe Ecken starr je Bauteil: Wände (Achse starr, Knoten gelöst), Türen samt Blatt und
+ *    Bogen, Fenster, Möbel, Balkone als Ganzes mit ihrer Lage; Ausgleichsräume aus den Wänden; Lagenwahl in Stufen (1 streng, 2 Diele/Flur
+ *    trapezförmig, 3 Übergang: Rückdrehen wie vor E1); Vorsatzschale als Wandfläche; skewStage je Variante; Prüfregeln checkPlanDTO.
  */
-const DTO_REVISION = 24;
+const DTO_REVISION = 25;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
@@ -199,20 +203,31 @@ function skewOptionsOf(rules: SkewRules | undefined): SkewOptions | undefined {
   return rules ? { reserve: (type, area) => { const min = rules.roomMinArea(type); return min > 0 ? area / min : Number.POSITIVE_INFINITY; } } : undefined;
 }
 
-/** Rückdrehen einer platzierten Variante + Regelprüfung: zurückgedrehte Variante oder die Verletzungen */
+/** Prüfregeln auf dem ausgelieferten DTO, die das Rückdrehen nicht verschlechtern darf (Dok. 53 E1) */
+const SKEW_DTO_RULES: readonly DtoRuleId[] = ['TUER', 'WAND', 'STREIFEN', 'RECHTWINKLIG', 'TRAPEZ'];
+
+/**
+ * Rückdrehen einer platzierten Variante + Regelprüfung: zurückgedrehte Variante oder die Verletzungen. Dok. 53 E1: nur noch die
+ * starre Lagenwahl (kleinster Schnitt, Bauteile starr je Lage) – kein schrittweiser oder bilinearer Rückfall mehr. Verworfen wird,
+ * was sich nicht starr zurückdrehen lässt, was die Regeln des Regelwerks danach nicht hält (checkSkewVariant, u. a. höchstens 10 %
+ * Flächenverlust je Aufenthaltsraum) und was nach den Prüfregeln auf dem DTO (checkPlanDTO: Türen, Wände, Streifen, Möbel/Balkone, keine
+ * Trapez-Nebenräume) mehr Verstöße hat als der rechtwinklige Plan. Ohne regelsichere Lösung rückt die nächste Variante nach.
+ */
 function skewTry(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undefined): { after: unknown } | { violations: string[] } {
-  // Nutzer 14.11.2026: zuerst starre Räume im Gelenk (rechtwinklige Innenwände, Schräge in Ausgleichsräumen); hält das die
-  // Regeln nicht (spitzes Gelenk: die Ausgleichsräume verlieren zu viel), die gleichmäßige Verzerrung über das Gelenk
-  const after = (skewDTOAll({ variants: [v] }, skew, skewOptionsOf(rules)) as { variants: unknown[] }).variants[0]!;
+  const unsafe: string[] = [];
+  const after = (skewDTOAll({ variants: [v] }, skew, { ...skewOptionsOf(rules), onUnsafe: (r) => unsafe.push(r) }) as { variants: unknown[] }).variants[0]!;
+  if (unsafe.length) return { violations: [...new Set(unsafe)].map((r) => `nicht starr zurückdrehbar: ${r}`) };
   const c = checkSkewVariant(v, after, skew, rules);
-  if (c.ok) return { after };
-  // die Ausgleichsräume aus dem kleinsten Schnitt halten die Regeln nicht (z. B. spitzes Gelenk: ein WC schrumpft unter die
-  // Mindestbreite): die frühere schrittweise Wahl, dann die gleichmäßige Verzerrung
-  const afterG = (skewDTOAll({ variants: [v] }, skew, { ...skewOptionsOf(rules), solver: 'greedy' }) as { variants: unknown[] }).variants[0]!;
-  if (checkSkewVariant(v, afterG, skew, rules).ok) return { after: afterG };
-  const after2 = (skewDTOAll({ variants: [v] }, skew, { ...skewOptionsOf(rules), rigid: false }) as { variants: unknown[] }).variants[0]!;
-  const c2 = checkSkewVariant(v, after2, skew, rules);
-  return c2.ok ? { after: after2 } : { violations: c.violations };
+  const violations = [...c.violations];
+  const before = countByRule(checkPlanDTO(v as FloorPlanVariantDTO));
+  const now = checkPlanDTO(after as FloorPlanVariantDTO);
+  const cnt = countByRule(now);
+  for (const r of SKEW_DTO_RULES) {
+    if (cnt[r] <= before[r]) continue;
+    const x = now.find((y) => y.rule === r);
+    violations.push(`Prüfregel ${r} nach dem Zurückdrehen (${cnt[r]} statt ${before[r]}${x ? `: ${x.detail}` : ''})`);
+  }
+  return violations.length ? { violations } : { after };
 }
 
 /**

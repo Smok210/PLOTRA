@@ -11,7 +11,7 @@
  *  b1-k3  Dielenarm 1,0 m zur Schlafzimmertür, Bad-Streifen (Generator)
  *
  * „vor“ = rechtwinkliger Generatorplan (placeDTO ohne Knick), „nach“ = ausgeliefert (placeDTO mit Knick). Die Ist-Zahlen
- * dürfen nur sinken; die Zielzustände stehen als it.fails und werden mit E1 (Rückdrehen) bzw. der Zonen-Suche umgedreht.
+ * dürfen nur sinken; offene Zielzustände stehen als it.fails (E3 bzw. Zonen-Suche).
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -30,75 +30,99 @@ const CASES: Record<string, string> = {
   'b1-k3': 'mickten/mickten-b1-k3.skew.json',
   'leipziger1-b0': 'leipziger1/leipziger1-b0.skew.json',
 };
-/** Ist 17.11.2026 (Basis 5e9e871), ausgeliefertes DTO: TUER, WAND, STREIFEN, RECHTWINKLIG, TRAPEZ */
-const IST: Record<string, [number, number, number, number, number]> = {
+/**
+ * Ist nach Dok. 53 E1 (Bauteile starr, Basis a0115a9), ausgeliefertes DTO: TUER, WAND, STREIFEN, RECHTWINKLIG, TRAPEZ; null = keine
+ * Variante ausgeliefert (SKEW-UNSAFE). E0 (17.11.2026, 5e9e871): b0-k1 2/6/2/7/3, b0-k6 4/12/1/6/3, leipziger1-b0 0/2/0/16/1.
+ */
+const IST: Record<string, [number, number, number, number, number] | null> = {
   'b0-k0': [0, 0, 0, 0, 0],
-  'b0-k1': [2, 6, 2, 7, 3],
-  'b0-k6': [4, 12, 1, 6, 3],
+  'b0-k1': null,
+  'b0-k6': null,
   'b0-k8': [0, 0, 1, 0, 0],
   'b1-k2': [0, 0, 1, 0, 0],
   'b1-k3': [0, 0, 2, 0, 0],
-  'leipziger1-b0': [0, 2, 0, 16, 1],
+  'leipziger1-b0': [0, 0, 0, 0, 0],
 };
 const RULES: DtoRuleId[] = ['TUER', 'WAND', 'STREIFEN', 'RECHTWINKLIG', 'TRAPEZ'];
 
-const memo = new Map<string, { vor: ReturnType<typeof checkPlanDTO>; nach: ReturnType<typeof checkPlanDTO> }>();
-function measure(name: string) {
+type Measured = { vor: ReturnType<typeof checkPlanDTO>; nach: ReturnType<typeof checkPlanDTO> | null; notice: string | null };
+const memo = new Map<string, Measured>();
+function measure(name: string): Measured {
   const hit = memo.get(name);
   if (hit) return hit;
   const f = fx(CASES[name]!);
-  resetDeriveMemo();
   const skew = f.skew?.length ? f.skew : undefined;
+  const run = (accept: ReturnType<typeof skewAcceptor>) => {
+    resetDeriveMemo();
+    const res = generate({ ...f.input, pipeline: 'v2' } as never, { caches: newCaches(), ...(accept ? { accept } : {}) } as never);
+    return resultToDTO(res, IDENTITY_FRAME, { buildingId: '', blockIndex: 0, attribution: null, maxVariants: 1 });
+  };
+  // „vor“: rechtwinkliger Generatorplan ohne Auswahl nach dem Zurückdrehen; „nach“: wie der Server (skewAcceptor, placeDTO mit Knick)
   const accept = skewAcceptor(f.frame, skew);
-  const res = generate({ ...f.input, pipeline: 'v2' } as never, { caches: newCaches(), ...(accept ? { accept } : {}) } as never);
-  const raw = resultToDTO(res, IDENTITY_FRAME, { buildingId: '', blockIndex: 0, attribution: null, maxVariants: 1 });
-  const vor = placeDTO<FloorPlanDTO>(raw, f.frame).variants[0];
-  const nach = placeDTO<FloorPlanDTO>(raw, f.frame, skew).variants[0];
-  expect(vor && nach, `${name}: kein Plan`).toBeTruthy();
-  const out = { vor: checkPlanDTO(vor!), nach: checkPlanDTO(nach!) };
+  const rawRect = run(null);
+  const raw = accept ? run(accept) : rawRect;
+  const vor = placeDTO<FloorPlanDTO>(rawRect, f.frame).variants[0];
+  const placed = placeDTO<FloorPlanDTO>(raw, f.frame, skew);
+  const nach = placed.variants[0];
+  expect(vor, `${name}: kein rechtwinkliger Plan`).toBeTruthy();
+  const out = { vor: checkPlanDTO(vor!), nach: nach ? checkPlanDTO(nach) : null, notice: placed.notice_de };
   memo.set(name, out);
   return out;
 }
 const fmt = (vs: ReturnType<typeof checkPlanDTO>) => vs.map((x) => `${x.rule}/${x.code} ${x.where}: ${x.detail}`).join('\n');
 const only = (vs: ReturnType<typeof checkPlanDTO>, ...rules: DtoRuleId[]) => vs.filter((x) => rules.includes(x.rule));
 
-describe('Mickten/Leipziger 1: Prüfregeln auf dem ausgelieferten DTO (Dok. 53 E0)', () => {
-  it('Ist-Zahlen je Regel werden nicht schlechter', () => {
+describe('Mickten/Leipziger 1: Prüfregeln auf dem ausgelieferten DTO (Dok. 53 E0/E1)', () => {
+  it('Ist-Zahlen je Regel werden nicht schlechter; ohne Plan nur mit SKEW-UNSAFE', () => {
     const worse: string[] = [];
     for (const name of Object.keys(CASES)) {
-      const c = countByRule(measure(name).nach);
-      RULES.forEach((r, i) => { if (c[r] > IST[name]![i]!) worse.push(`${name} ${r}: ${c[r]} > ${IST[name]![i]}`); });
+      const m = measure(name);
+      const ist = IST[name];
+      if (!m.nach) {
+        if (ist) worse.push(`${name}: kein Plan (${m.notice})`);
+        continue;
+      }
+      const c = countByRule(m.nach);
+      RULES.forEach((r, i) => { if (c[r] > (ist?.[i] ?? 0)) worse.push(`${name} ${r}: ${c[r]} > ${ist?.[i] ?? 0}`); });
     }
     expect(worse, worse.join('\n')).toEqual([]);
-  }, 600_000);
+  }, 1_200_000);
 
-  it('Ursache Bild 8/9: der rechtwinklige Generatorplan hat weder Streifen noch Trapez-Nebenräume – sie entstehen beim Rückdrehen', () => {
+  it('Ursache Bild 8/9 (E0): der rechtwinklige Generatorplan hat weder Streifen noch Trapez-Nebenräume – sie entstanden beim Rückdrehen', () => {
     for (const name of ['b0-k1', 'b0-k6', 'leipziger1-b0']) {
-      const { vor, nach } = measure(name);
+      const { vor } = measure(name);
       expect(vor, `${name} vor dem Rückdrehen\n${fmt(vor)}`).toEqual([]);
-      expect(only(nach, 'TRAPEZ').length, name).toBeGreaterThan(0);
     }
-    expect(only(measure('b0-k1').nach, 'STREIFEN').length).toBeGreaterThan(0);
-    expect(only(measure('b0-k6').nach, 'STREIFEN').length).toBeGreaterThan(0);
-  }, 600_000);
+  }, 1_200_000);
 
   it('Bild 6 (B0 k0, ohne Knick): kein Wohnküchen-Schlauch mehr (30244ce), alle Regeln eingehalten', () => {
     const { nach } = measure('b0-k0');
-    expect(nach, fmt(nach)).toEqual([]);
+    expect(nach, fmt(nach ?? [])).toEqual([]);
   }, 600_000);
 
-  // ---- Zielzustände (E1 bzw. Zonen-Suche): heute verletzt
-  it.fails('Ziel E1: Bild 9 (B0 k1) ohne Verstöße', () => {
-    const { nach } = measure('b0-k1');
-    expect(nach, fmt(nach)).toEqual([]);
+  // ---- E1: was ausgeliefert wird, hält alle Regeln; Mickten B0 k1/k6 lassen sich mit den Grundrissen des Generators nicht starr
+  // zurückdrehen (Ketten aus Diele/WC/Abstell/Bad zwischen beiden Schenkeln, Flächenverlust des spitzen Gelenks über 10 %) und werden
+  // als SKEW-UNSAFE gemeldet statt verzerrt ausgeliefert
+  it('Ziel E1: Bild 9 (B0 k1) ohne Verstöße oder nicht ausgeliefert (SKEW-UNSAFE)', () => {
+    const { nach, notice } = measure('b0-k1');
+    if (nach) expect(nach, fmt(nach)).toEqual([]);
+    else expect(notice ?? '').toMatch(/SKEW-UNSAFE|kein Grundriss/);
   }, 600_000);
-  it.fails('Ziel E1: Bild 8 (B0 k6) ohne Verstöße', () => {
-    const { nach } = measure('b0-k6');
-    expect(nach, fmt(nach)).toEqual([]);
+  it('Ziel E1: Bild 8 (B0 k6) ohne Verstöße oder nicht ausgeliefert (SKEW-UNSAFE)', () => {
+    const { nach, notice } = measure('b0-k6');
+    if (nach) expect(nach, fmt(nach)).toEqual([]);
+    else expect(notice ?? '').toMatch(/SKEW-UNSAFE|kein Grundriss/);
   }, 600_000);
-  it.fails('Ziel E1: Leipziger 1 B0 ohne Verstöße (Möbel/Balkon starr, WC rechtwinklig)', () => {
+  it('Ziel E1: Leipziger 1 B0 ohne Verstöße (Möbel/Balkon starr, WC rechtwinklig)', () => {
     const { nach } = measure('leipziger1-b0');
-    expect(nach, fmt(nach)).toEqual([]);
+    expect(nach, 'kein Plan').toBeTruthy();
+    expect(nach, fmt(nach ?? [])).toEqual([]);
+  }, 600_000);
+  it.fails('Ziel E3/Generator: Bild 9 (B0 k1) mit regelsicherem Plan', () => {
+    expect(measure('b0-k1').nach).toEqual([]);
+  }, 600_000);
+  it.fails('Ziel E3/Generator: Bild 8 (B0 k6) mit regelsicherem Plan', () => {
+    expect(measure('b0-k6').nach).toEqual([]);
   }, 600_000);
   it.fails('Ziel Generator: Bild 7 (B0 k8) ohne Bad-Streifen unter der Diele', () => {
     const { vor } = measure('b0-k8');
