@@ -71,6 +71,11 @@ export const FLUR_STREIFEN_MIN_MM = 1200;
 export const STREIFEN_NET_TOL_MM = 10;
 /** Nebenräume: nur Fortsätze eines breiteren Kerns zählen (dass der ganze Raum schmaler ist, regeln die Mindestbreiten) */
 export const STREIFEN_SERVICE_TYPES: ReadonlySet<string> = new Set(['BAD', 'WC', 'ABSTELL', 'HWR']);
+/**
+ * Abstellraum/HWR ab dieser Nettofläche (m²) braucht die volle Streifenbreite (Koordinator 17.11.2026, Mickten B1 k3: Abstell 8 m²
+ * als 1 × 8-m-Schlauch); darunter ist er eine Abstellnische, für die nur die Mindestbreite gilt
+ */
+export const ABSTELL_NISCHE_MAX_M2 = 3;
 /** Wandanteil (mm) einer Randstrecke eines Raums: Seite des Raums, Lage der Kante, Intervall [lo, hi] entlang der Kante */
 export type StripInset = (side: BoxSide, c: number, lo: number, hi: number) => number;
 

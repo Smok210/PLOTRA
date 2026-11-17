@@ -33,7 +33,7 @@ import type {
   NoiseClass, ProfileView, ProjectOptions, Rect, Rejection, RoomRect, RoomType, SlotContext, Transform2, UnitDerivation,
 } from '@/model';
 import { GRID_MM, HWR_TAG } from '@/model';
-import { DIELE_MAX_M2, FLUR_STREIFEN_MIN_MM, fmtM, fmtM2, makeId, netStripArea, rejection, STREIFEN_MIN_AREA_M2, STREIFEN_MIN_MM, STREIFEN_SERVICE_TYPES, STREIFEN_TYPES, type StripInset, HARD_CAP_TYPES, ROOM_OVER_HARD_FACTOR, roomHardCap, roomHardPctDe, hardCapApplies, roundScore, shaftSeated, STORAGE_NICHE_MAX_AREA_M2, STORAGE_NICHE_MAX_DEPTH_MM, trace } from '@/core';
+import { DIELE_MAX_M2, FLUR_STREIFEN_MIN_MM, fmtM, fmtM2, makeId, netStripArea, rejection, STREIFEN_MIN_AREA_M2, STREIFEN_MIN_MM, STREIFEN_SERVICE_TYPES, ABSTELL_NISCHE_MAX_M2, STREIFEN_TYPES, type StripInset, HARD_CAP_TYPES, ROOM_OVER_HARD_FACTOR, roomHardCap, roomHardPctDe, hardCapApplies, roundScore, shaftSeated, STORAGE_NICHE_MAX_AREA_M2, STORAGE_NICHE_MAX_DEPTH_MM, trace } from '@/core';
 import { applyD4Point, applyD4Rect, applyD4Side, d4ToOrigin, invertT, sharedLength } from '@/geom';
 import { addDesignFlags, designFlags, dropFlagged, SHAFT_FAR_COST, WET_OFF_COST } from './engine/design';
 import { frameOf } from './engine/frame';
@@ -95,8 +95,12 @@ const DOOR_MIN_DEPTH_STORE = 400;
 /** room pieces thinner than this are slivers (no usable floor, no door backing) */
 const SLIVER = 600;
 /** Diele mit Flur über DIELE_MAX_M2 (EV-DIELE-MAX): Grundkosten und Kosten je m² darüber */
-const DIELE_MAX_COST = 1.0;
-const DIELE_MAX_COST_M2 = 0.5;
+const DIELE_MAX_COST = 3.0;
+const DIELE_MAX_COST_M2 = 1.0;
+/** Nebenflächenanteil (Diele, Flur, Bad, WC, Abstell an der Nettofläche), ab dem Kosten anfallen, und Kosten je Anteil darüber */
+const SIDE_SHARE_GOOD = 0.28;
+const SIDE_SHARE_COST = 12;
+const SIDE_TYPES: ReadonlySet<RoomType> = new Set(['DIELE', 'FLUR', 'BAD', 'WC', 'ABSTELL'] as RoomType[]);
 /** Schlauch eines Aufenthaltsraums (EV-AUFENTHALT-STREIFEN): Grundkosten, dazu 1 je m² */
 const LIVING_STRIP_COST = 3.0;
 const STREIFEN_RULE = 'EV-AUFENTHALT-STREIFEN';
@@ -843,9 +847,11 @@ function stripInset(wf: WF, extra: readonly Line[]): StripInset {
  * Küche und Diele jeder Teil schmaler als 1,25 m netto (auch der ganze Raum), reiner Flur 1,20 m, Bad/WC/Abstell/HWR nur
  * Fortsätze eines breiteren Kerns; Flächen unter STREIFEN_MIN_AREA_M2 zählen nicht
  */
+const STORE_TYPES: ReadonlySet<string> = new Set(['ABSTELL', 'HWR']);
 function roomStripM2(type: RoomType, ps: readonly Rect[], ins: StripInset): number {
   const r = netStripArea(ps, ins, type === 'FLUR' ? FLUR_STREIFEN_MIN_MM : STREIFEN_MIN_MM);
-  if (STREIFEN_SERVICE_TYPES.has(type) && r.core === 0) return 0;
+  // Nebenräume: nur Fortsätze – ein Abstellraum ab ABSTELL_NISCHE_MAX_M2 aber auch als Ganzes (kein langer Schlauch)
+  if (STREIFEN_SERVICE_TYPES.has(type) && r.core === 0 && !(STORE_TYPES.has(type) && r.thin / 1e6 >= ABSTELL_NISCHE_MAX_M2)) return 0;
   const a = r.thin / 1e6;
   return a > STREIFEN_MIN_AREA_M2 ? a : 0;
 }
@@ -950,6 +956,8 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
   }
   let total = 0;
   let circArea = 0;
+  /** Nebenflächen: Diele, Flur, Bad, WC, Abstellraum/HWR */
+  let sideArea = 0;
   const areaOf = new Map<string, number>();
   /** non-north non-gallery frontage per room tag (orientation check after the loop) */
   const sunOf = new Map<string, number>();
@@ -1098,6 +1106,7 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
     total += area;
     areaOf.set(r.tag, area);
     if (CIRC_TYPES.has(r.type)) circArea += area;
+    if (SIDE_TYPES.has(r.type)) sideArea += area;
     // Fixer round 1: no narrow legs in night rooms (an L-shaped Zimmer with a 1,2-m corridor leg to its door)
     // (placements, not carved pieces: a piece beside a shaft notch is no leg)
     // Fixer round 2 (D1): the same for storage rooms / HWR – every leg of an L-shaped ABSTELL is a usable storage
@@ -1425,7 +1434,17 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
   }
   // Nutzervorgabe „keine Dielen über 12 m²“ (Diele und Flur zusammen, netto – im Plan ein Raum, EV-DIELE-MAX): Kosten, damit
   // die Suche Grundrisse darunter bevorzugt
-  if (!streifenMildOn && circArea > DIELE_MAX_M2 * 1e6) add('dieleMax', DIELE_MAX_COST + DIELE_MAX_COST_M2 * ((circArea - DIELE_MAX_M2 * 1e6) / 1e6));
+  // Koordinator 17.11.2026 (Mickten B1 k3: Diele 15,1 m² als langer Gang): bis Stufe 2 zurückgestellt wie ein Streifen – ein Grundriss
+  // darunter geht vor, wenn er nach Kosten nicht schlechter ist (zoneDeriveOver)
+  if (!streifenMildOn && circArea > DIELE_MAX_M2 * 1e6) {
+    if (wetHard && !stripSoft) return { ruleId: STREIFEN_RULE, message_de: `Diele und Flur ${(circArea / 1e6).toFixed(1)} m² > ${DIELE_MAX_M2} m²` };
+    add('dieleMax', DIELE_MAX_COST + DIELE_MAX_COST_M2 * ((circArea - DIELE_MAX_M2 * 1e6) / 1e6));
+  }
+  // Koordinator 17.11.2026: Nebenflächen (Diele, Flur, Bad, WC, Abstellraum) im Verhältnis zur Wohnung – über SIDE_SHARE_GOOD steil
+  {
+    const share = total > 0 ? sideArea / total : 0;
+    if (share > SIDE_SHARE_GOOD) add('sideShare', SIDE_SHARE_COST * (share - SIDE_SHARE_GOOD));
+  }
   // circulation share (C-S5 / s_circ, review round 2: no 14-m² Diele in a 38-m² 1Zi)
   if (firm && circShare > CIRC_MAX) return { ruleId: 'C-S5', message_de: `Verkehrsfläche ${Math.round(circShare * 100)} % > ${Math.round(CIRC_MAX * 100)} %` };
   // Bürovorgabe (02.11.2026): low circulation is one of the most important rules – steep above CIRC_GOOD
@@ -2900,7 +2919,7 @@ function zoneDeriveOver(ctx: SlotContext, cert: LibraryCertification, P: Profile
   // Bad am Schacht (Prüfung 16.11.2026: Bench zeilen g1 b2 U2 bekam in Stufe 3 Diele 14,4 statt 12,7 m² mit kleinerem
   // Schlauch). Der Schlauch steht dann als Befund im Bericht – lieber ein Befund als ein fehlender oder schlechterer Plan
   if (!streifenMildOn) {
-    const isStrip = (c: (typeof all)[number]) => c.ev.terms['livingStrip'] !== undefined || c.ev.terms['roomStrip'] !== undefined;
+    const isStrip = (c: (typeof all)[number]) => c.ev.terms['livingStrip'] !== undefined || c.ev.terms['roomStrip'] !== undefined || c.ev.terms['dieleMax'] !== undefined;
     const free = all.filter((c) => !isStrip(c));
     const minFree = free.length ? Math.min(...free.map((c) => c.ev.cost)) : Number.POSITIVE_INFINITY;
     const t0 = deferred.length ? (Math.min(...deferred.map((d) => d.tier)) as Tier) : null;
