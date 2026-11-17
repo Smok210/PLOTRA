@@ -9,6 +9,7 @@ import type { Finding, GenResult, Polygon, Rect, RoomType, UnitTypeKey, Variant,
 import { buildDrawModel, roomLabel } from '@/export';
 import { clipUnion, toPlanPoint } from '@/geom';
 import { planToBuilding, type BlockFrame, type PtM } from './adapter';
+import { buildModel, prefixModel, type FloorPlanModelDTO } from './model';
 
 export const FLOORPLAN_DTO_SCHEMA = 'plotra-floorplan/1' as const;
 
@@ -48,7 +49,13 @@ export interface FloorPlanWindowDTO extends FloorPlanOpeningDTO { sillM: number;
  * Linienzüge aufgelöst. Schächte werden nicht gezeichnet (Lagehinweis, Nutzer 11.11.2026).
  */
 export type FloorPlanDrawStyle = 'wallOuter' | 'wallParty' | 'wallCore' | 'wallInner' | 'window' | 'door' | 'doorSwing' | 'core' | 'furniture';
-export interface FloorPlanDrawDTO { s: FloorPlanDrawStyle; k: 'poly' | 'line'; p: PtM[] }
+export interface FloorPlanDrawDTO {
+  s: FloorPlanDrawStyle;
+  k: 'poly' | 'line';
+  p: PtM[];
+  /** Bauteil des Modells (Dok. 53 E2: Wand – nur Füllflächen –, Tür, Fenster, Möbel), falls das Element zu einem gehört */
+  e?: string;
+}
 export interface FloorPlanFindingDTO { severity: 'hard' | 'warning'; category: string; title: string; message: string; refs: string[] }
 
 export interface FloorPlanVariantDTO {
@@ -71,6 +78,11 @@ export interface FloorPlanVariantDTO {
   grade: FloorPlanGrade;
   findings: FloorPlanFindingDTO[];
   conform: boolean;
+  /**
+   * Bauteilmodell (Dok. 53 E2), je Teilstück ein Eintrag (combinePlans: IDs mit Präfix „<Teilstück>.“). Ältere Ergebnisse
+   * (Cache) ohne.
+   */
+  model?: FloorPlanModelDTO[];
 }
 
 export interface FloorPlanDTO {
@@ -133,7 +145,7 @@ function arcPoints(c: Vec2, r: number, a0: number, a1: number): Vec2[] {
  * Zeichnung einer Variante in gebäudelokalen Metern. Terrassen-/Balkontüren (kind 'freisitz') ohne Aufschlag: sie
  * erscheinen wie ein bodentiefes Fenster (Nutzer 11.11.2026: Aufschläge dort unnötig und viel zu groß).
  */
-function drawingOf(v: Variant, frame: BlockFrame): FloorPlanDrawDTO[] {
+function drawingOf(v: Variant, frame: BlockFrame, ids?: ReadonlyMap<string, string>): FloorPlanDrawDTO[] {
   const dm = buildDrawModel(v, { frame: 'plan', includeFurniture: true, includeGraphs: false, includeAxisGrid: false, labels: false });
   const tf = (p: Vec2): PtM => planToBuilding(p, frame);
   const freisitzDoors = new Set<string>();
@@ -142,11 +154,17 @@ function drawingOf(v: Variant, frame: BlockFrame): FloorPlanDrawDTO[] {
   for (const p of dm.primitives) {
     if (!DRAW_STYLES.has(p.style)) continue;
     const s = p.style as FloorPlanDrawStyle;
+    // Verweis auf das Bauteil (additiv; nur Elemente des Modells). Wände: nur die Füllflächen – die Konturlinien der vereinigten
+    // Wände tragen keinen Verweis (DTO-Größe; zum Antippen genügt die Fläche)
+    const el = (id: string | undefined): { e?: string } => {
+      const e = id !== undefined && !(s.startsWith('wall') && p.kind !== 'polygon') ? ids?.get(id) : undefined;
+      return e ? { e } : {};
+    };
     if ((s === 'door' || s === 'doorSwing') && p.elementId && freisitzDoors.has(p.elementId)) continue;
-    if (p.kind === 'arc' && p.arc) out.push({ s, k: 'line', p: arcPoints(p.arc.center, p.arc.r, p.arc.startDeg, p.arc.endDeg).map(tf) });
-    else if (p.kind === 'circle' && p.arc) out.push({ s, k: 'poly', p: arcPoints(p.arc.center, p.arc.r, 0, 360).slice(0, -1).map(tf) });
-    else if (p.kind === 'polygon') out.push({ s, k: 'poly', p: p.pts.map(tf) });
-    else if (p.kind === 'line' || p.kind === 'polyline') out.push({ s, k: 'line', p: p.pts.map(tf) });
+    if (p.kind === 'arc' && p.arc) out.push({ s, k: 'line', p: arcPoints(p.arc.center, p.arc.r, p.arc.startDeg, p.arc.endDeg).map(tf), ...el(p.elementId) });
+    else if (p.kind === 'circle' && p.arc) out.push({ s, k: 'poly', p: arcPoints(p.arc.center, p.arc.r, 0, 360).slice(0, -1).map(tf), ...el(p.elementId) });
+    else if (p.kind === 'polygon') out.push({ s, k: 'poly', p: p.pts.map(tf), ...el(p.elementId) });
+    else if (p.kind === 'line' || p.kind === 'polyline') out.push({ s, k: 'line', p: p.pts.map(tf), ...el(p.elementId) });
   }
   // Aufzugsschacht mit tragenden Wänden (20 cm, innen im Schachtfeld des Kerns – ragt nicht in Podest oder Treppe;
   // Nutzer 11.11.2026)
@@ -186,7 +204,8 @@ function drawingOf(v: Variant, frame: BlockFrame): FloorPlanDrawDTO[] {
       for (const off of [-e, 0, e]) {
         const a = { x: d.center.x - ux * h - uy * off, y: d.center.y - uy * h + ux * off };
         const b = { x: d.center.x + ux * h - uy * off, y: d.center.y + uy * h + ux * off };
-        out.push({ s: 'window', k: 'line', p: [tf(plan(a)), tf(plan(b))] });
+        const e = ids?.get(d.id);
+        out.push({ s: 'window', k: 'line', p: [tf(plan(a)), tf(plan(b))], ...(e ? { e } : {}) });
       }
     }
   }
@@ -197,6 +216,7 @@ export function variantToDTO(v: Variant, frame: BlockFrame): FloorPlanVariantDTO
   const tf = mapper(v, frame);
   const poly = (p: Polygon): PtM[] => p.outer.map(tf);
   const floor = v.floor;
+  const built = buildModel(v, tf);
   const walls = new Map<string, Wall>();
   for (const w of floor.walls) walls.set(w.id, w);
   for (const u of floor.units) for (const w of u.walls) walls.set(w.id, w);
@@ -242,7 +262,7 @@ export function variantToDTO(v: Variant, frame: BlockFrame): FloorPlanVariantDTO
     })),
     shafts: floor.shafts.map((s) => rectPts(s.rect).map(tf)),
     circulation: floor.circulation.map((c) => ({ kind: c.kind, polygon: rectPts(c.rect).map(tf) })),
-    drawing: drawingOf(v, frame),
+    drawing: drawingOf(v, frame, built.ids),
     metrics: {
       bgfM2: r2(v.metrics.bgf),
       wohnflaecheM2: r2(v.metrics.wfTotal),
@@ -253,6 +273,7 @@ export function variantToDTO(v: Variant, frame: BlockFrame): FloorPlanVariantDTO
     grade: gradeOf(v.score.S),
     findings: [...v.report.hard.map((f) => finding(f, 'hard')), ...v.report.warnings.map((f) => finding(f, 'warning'))],
     conform: v.report.hard.length === 0,
+    model: [built.model],
   };
 }
 
@@ -302,6 +323,19 @@ export function combinePlans(plans: FloorPlanDTO[], ctx: { buildingId: string; b
   for (let i = 0; i < n; i++) {
     const vs = plans.map((p) => p.variants[i]).filter((v): v is FloorPlanVariantDTO => !!v);
     if (!vs.length) continue;
+    // Bauteilmodell: IDs je Teilstück mit Präfix, Wohnungen fortlaufend wie units[].index
+    const model: FloorPlanModelDTO[] = [];
+    const drawing: FloorPlanDrawDTO[] = [];
+    let unitBase = 0;
+    plans.forEach((p, k) => {
+      const v = p.variants[i];
+      if (!v) return;
+      const base = unitBase;
+      const pre = `${k + 1}.`;
+      for (const md of v.model ?? []) model.push(prefixModel(md, pre, (u) => `u${base + Number(u.slice(1))}`));
+      for (const d of v.drawing ?? []) drawing.push(d.e ? { ...d, e: pre + d.e } : d);
+      unitBase += v.units.length;
+    });
     let idx = 0;
     const mix: Partial<Record<UnitTypeKey, number>> = {};
     for (const v of vs) for (const [k, c] of Object.entries(v.metrics.mix)) mix[k as UnitTypeKey] = (mix[k as UnitTypeKey] ?? 0) + (c ?? 0);
@@ -319,11 +353,12 @@ export function combinePlans(plans: FloorPlanDTO[], ctx: { buildingId: string; b
       cores: vs.flatMap((v) => v.cores),
       shafts: vs.flatMap((v) => v.shafts),
       circulation: vs.flatMap((v) => v.circulation),
-      drawing: vs.flatMap((v) => v.drawing ?? []),
+      drawing,
       metrics: { bgfM2: r2(bgf), wohnflaecheM2: r2(wf), effizienz: bgf ? r2(wf / bgf) : 0, wohnungen: idx, mix },
       grade: worstGrade(vs.map((v) => v.grade)),
       findings: vs.flatMap((v) => v.findings),
       conform: vs.every((v) => v.conform) && vs.length === plans.length,
+      ...(vs.some((v) => v.model) ? { model } : {}),
     });
   }
   const missing = plans.filter((p) => !p.variants.length).length;

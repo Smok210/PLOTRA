@@ -15,6 +15,7 @@ import { hash64Hex } from '@/core';
 import { planToBuilding, type BlockFrame } from './adapter';
 import { SKEW_UNSAFE, variantToDTO } from './dto';
 import { checkSkewVariant, skewDTOAll, type SkewBend, type SkewOptions, type SkewRules } from './skew';
+import { markModelSkew } from './model';
 import { profileView, resolveProfileForInput } from '@/rules';
 import { createNodeGenerator, serverWorkerCount, type GenerateRunOptions, type Generator, type NodeGeneratorOptions } from '@/worker';
 
@@ -90,6 +91,9 @@ export { blockToGenInput, blockToGenInputs, splitObliqueCorners, blocksOfBuildin
 export { rectifyBend, rectifyBends, rectifyTeilung, skewDTO, skewDTOAll, checkSkewVariant, MAX_SKEW_DEG, type SkewBend, type SkewRules } from './skew';
 /** Prüfregeln auf dem ausgelieferten DTO (Dok. 53, E0): Messgröße, noch keine Nutzerregel */
 export { checkPlanDTO, countByRule, narrowStrips, facadeDirections, DTO_RULES, type DtoViolation, type DtoRuleId, type DtoCheckOptions } from './dtoChecks';
+/** Bauteilmodell im DTO (Dok. 53 E2) */
+export { modelToBuilding, DIN18100_WIDTHS_MM, DIN18100_HEIGHTS_MM, DOOR_HEIGHT_MM, DOOR_REVEAL_MM, type FloorPlanModelDTO, type ModelWallDTO, type ModelDoorDTO, type ModelWindowDTO, type ModelFurnitureDTO, type ModelBalconyDTO, type ModelRoomDTO, type ModelSkewDTO, type ModelPt, type ModelWallKind, type ModelDoorKind } from './model';
+export type { FurnType } from '@/export';
 export { teilungToAnchored, buildingToPlan, type Teilung, type TeilungCore, type TeilungField } from './teilung';
 export { SKEW_UNSAFE, variantToDTO, resultToDTO, combinePlans, planCirculationShare, CIRCULATION_SHARE_LIMIT, FLOORPLAN_DTO_SCHEMA, type FloorPlanDTO, type FloorPlanVariantDTO, type FloorPlanUnitDTO, type FloorPlanRoomDTO, type FloorPlanDoorDTO, type FloorPlanWindowDTO, type FloorPlanFindingDTO, type FloorPlanGrade } from './dto';
 
@@ -155,7 +159,7 @@ export const IDENTITY_FRAME: BlockFrame = { origin: { x: 0, y: 0 }, ex: { x: 1, 
  */
 export function placeDTO<T>(dto: T, frame: BlockFrame, skew?: readonly SkewBend[]): T {
   const placed = placeDTOPlain(dto, frame);
-  return skew?.length ? skewPlaced(placed, skew) : placed;
+  return skew?.length ? markModelSkew(skewPlaced(placed, skew), placed, skew) : placed;
 }
 
 

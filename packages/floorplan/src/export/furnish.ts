@@ -16,6 +16,18 @@ import { maxRectDecomposition, pointInPolygon } from '@/geom';
 
 export type FurnPrim = Omit<DrawPrimitive, 'id'>;
 
+/** Katalog-IDs der Möbel und Sanitärobjekte (Bauteilmodell, Dok. 53 E2) */
+export type FurnType =
+  | 'bett-doppel' | 'bett-einzel' | 'kleiderschrank' | 'schreibtisch' | 'stuhl' | 'kuechenzeile' | 'esstisch' | 'sofa' | 'couchtisch'
+  | 'wc' | 'waschtisch' | 'handwaschbecken' | 'dusche' | 'badewanne' | 'waschmaschine' | 'einbauschrank';
+/** Seite des Objektrechtecks, die an der Wand steht (Rückseite); S = −y, N = +y, W = −x, E = +x (LOCAL) */
+export type FurnSide = 'S' | 'N' | 'W' | 'E';
+/**
+ * Möbel als Bauteil (Dok. 53 E2): Rechteck (LOCAL) mit Rückseite; `group` = elementId der Zeichenelemente (Essplatz mit
+ * Stühlen, Sofa mit Couchtisch, Schreibtisch mit Stuhl teilen sich eine elementId, die auf das Hauptobjekt zeigt).
+ */
+export interface FurnObject { id: Id; group: Id; type: FurnType; roomId: Id; rect: Rect; side: FurnSide }
+
 // --------------------------------------------------------------------------------------------------------------------
 // dimensions (mm)
 // --------------------------------------------------------------------------------------------------------------------
@@ -42,6 +54,13 @@ const STEP = 50;
 interface Ctx {
   out: FurnPrim[];
   unitId: Id;
+  objs: FurnObject[];
+}
+
+/** records an object of the component model (no drawing) */
+function obj(c: Ctx, id: Id, group: Id, type: FurnType, roomId: Id, r: Rect, side: FurnSide): void {
+  if (r.x1 - r.x0 < 1 || r.y1 - r.y0 < 1) return;
+  c.objs.push({ id, group, type, roomId, rect: { x0: Math.round(r.x0), y0: Math.round(r.y0), x1: Math.round(r.x1), y1: Math.round(r.y1) }, side });
 }
 
 const R = (x0: number, y0: number, x1: number, y1: number): Rect => ({ x0: Math.min(x0, x1), y0: Math.min(y0, y1), x1: Math.max(x0, x1), y1: Math.max(y0, y1) });
@@ -109,6 +128,7 @@ function onWall(n: Rect, side: Side, t: number, len: number, depth: number, fron
 }
 
 const SIDES: readonly Side[] = ['S', 'N', 'W', 'E'];
+const OPPOSITE: Record<Side, Side> = { S: 'N', N: 'S', W: 'E', E: 'W' };
 const wallLen = (n: Rect, side: Side): number => (side === 'S' || side === 'N' ? n.x1 - n.x0 : n.y1 - n.y0);
 
 // --------------------------------------------------------------------------------------------------------------------
@@ -303,6 +323,8 @@ const FIX: Record<Fixture['key'], Fixture> = {
   tub: { key: 'tub', len: 1700, depth: 750, pad: 0, zone: [900, 750] },
 };
 
+const SANITARY_TYPE: Record<Fixture['key'], FurnType> = { wc: 'wc', basin: 'waschtisch', handbasin: 'handwaschbecken', shower: 'dusche', tub: 'badewanne' };
+
 interface FixPos { fx: Fixture; side: Side; body: Rect; padded: Rect; zone: Rect }
 
 function fixtureCandidates(rc: RoomCtx, fx: Fixture, shafts: readonly Rect[], max = 60): FixPos[] {
@@ -380,6 +402,7 @@ function furnishSanitary(c: Ctx, rc: RoomCtx, u: Unit, shafts: readonly Rect[]):
     rc.solids.push(p.body);
     const f = frameOf(p.body, p.side);
     const id = `${rc.room.id}:${p.fx.key}`;
+    obj(c, id, id, SANITARY_TYPE[p.fx.key], rc.room.id, p.body, p.side);
     if (p.fx.key === 'wc') drawWc(c, f, id);
     else if (p.fx.key === 'basin' || p.fx.key === 'handbasin') drawBasin(c, f, id);
     else if (p.fx.key === 'shower') drawShower(c, f, id);
@@ -418,6 +441,7 @@ function furnishKitchen(c: Ctx, rc: RoomCtx, u: Unit, shafts: readonly Rect[]): 
     const sinkAtStart = shDist(fp(f, 0, 0)) <= shDist(fp(f, f.len, 0));
     const single = runs.length === 1;
     drawKitchen(c, f, `${rc.room.id}:kitchen${i}`, single || i === 0, single || i === 1, sinkAtStart);
+    obj(c, `${rc.room.id}:kitchen${i}`, `${rc.room.id}:kitchen${i}`, 'kuechenzeile', rc.room.id, f.r, f.side);
     rc.solids.push(r);
     // work strip in front of the run stays free of other objects (movement areas may cross it)
     rc.doorZones.push(fr(f, 0, f.depth, f.len, f.depth + 1000));
@@ -468,6 +492,13 @@ function diningProgrammes(zi: number): { t: [Mm, Mm]; seatsLong: number; ends: b
   return six;
 }
 
+/** back side of a chair: away from the table */
+function chairBack(ch: Rect, t: Rect): FurnSide {
+  const cx = (ch.x0 + ch.x1) / 2 - (t.x0 + t.x1) / 2;
+  const cy = (ch.y0 + ch.y1) / 2 - (t.y0 + t.y1) / 2;
+  return Math.abs(cx) * (t.y1 - t.y0) > Math.abs(cy) * (t.x1 - t.x0) ? (cx > 0 ? 'E' : 'W') : cy > 0 ? 'N' : 'S';
+}
+
 function furnishDining(c: Ctx, rc: RoomCtx, u: Unit, zi: number): boolean {
   const seed = probesOf(u, rc.room.id, 'dining')[0];
   const target = seed ? center(seed) : center(rc.ns[0] as Rect);
@@ -490,6 +521,8 @@ function furnishDining(c: Ctx, rc: RoomCtx, u: Unit, zi: number): boolean {
           // chairs first, the table (white) covers the pushed-in part of the chairs
           for (const ch of plan.chairs) rect(c, ch, id);
           rect(c, plan.table, id);
+          obj(c, id, id, 'esstisch', rc.room.id, plan.table, 'S');
+          plan.chairs.forEach((ch, k) => obj(c, `${id}:stuhl${k}`, id, 'stuhl', rc.room.id, ch, chairBack(ch, plan.table)));
           rc.solids.push(plan.table, ...plan.chairs, plan.zone);
           return true;
         }
@@ -502,12 +535,14 @@ function furnishDining(c: Ctx, rc: RoomCtx, u: Unit, zi: number): boolean {
 function drawSofaWithTable(c: Ctx, rc: RoomCtx, f: Frame): void {
   const len = f.len;
   drawSofa(c, f, `${rc.room.id}:sofa`);
+  obj(c, `${rc.room.id}:sofa`, `${rc.room.id}:sofa`, 'sofa', rc.room.id, f.r, f.side);
   rc.solids.push(f.r);
   // coffee table 0,80 × 0,60 m (office „Beistelltisch“) 0,40 m in front of the sofa
   const t = fr(f, (len - 800) / 2, 850 + 400, (len + 800) / 2, 850 + 400 + 600);
   const free = fr(f, 0, 850, len, 850 + 400 + 600 + 600);
   if (bodyOk(rc, t) && zoneOk(rc, free)) {
     rect(c, t, `${rc.room.id}:sofa`);
+    obj(c, `${rc.room.id}:sofa:tisch`, `${rc.room.id}:sofa`, 'couchtisch', rc.room.id, t, f.side);
     rc.solids.push(t);
   }
   rc.solids.push(fr(f, 0, 850, len, 850 + 400));
@@ -567,6 +602,7 @@ function furnishBedFallback(c: Ctx, rc: RoomCtx): void {
   }
   if (!best) return;
   drawBed(c, best.f, `${rc.room.id}:bed`);
+  obj(c, `${rc.room.id}:bed`, `${rc.room.id}:bed`, dbl ? 'bett-doppel' : 'bett-einzel', rc.room.id, best.f.r, best.f.side);
   rc.solids.push(best.f.r);
   rc.doorZones.push(fr(best.f, -BED_FREE_SIDE, 0, best.f.len + BED_FREE_SIDE, best.f.depth + BED_FREE_SIDE));
 }
@@ -597,6 +633,7 @@ function furnishBed(c: Ctx, rc: RoomCtx, u: Unit): void {
   const body = fr(f0, u0, 0, u0 + bw, Math.min(len, 2000));
   const f = frameOf(body, head);
   drawBed(c, f, `${rc.room.id}:bed`);
+  obj(c, `${rc.room.id}:bed`, `${rc.room.id}:bed`, dbl ? 'bett-doppel' : 'bett-einzel', rc.room.id, f.r, f.side);
   rc.solids.push(body);
   // access zones beside and at the foot of the bed stay free of wardrobe/desk bodies
   rc.doorZones.push(fr(f, -BED_FREE_SIDE, 0, f.len + BED_FREE_SIDE, f.depth + BED_FREE_SIDE));
@@ -633,6 +670,7 @@ function furnishBedroomExtras(c: Ctx, rc: RoomCtx): void {
   const ward = placeAlongWall(rc, dbl ? [2400, 2000, 1600] : [1200, 1000, 800], WARDROBE_DEPTH, FRONT_FREE, true);
   if (ward) {
     drawWardrobe(c, ward, `${rc.room.id}:wardrobe`);
+    obj(c, `${rc.room.id}:wardrobe`, `${rc.room.id}:wardrobe`, 'kleiderschrank', rc.room.id, ward.r, ward.side);
     rc.solids.push(ward.r, fr(ward, 0, ward.depth, ward.len, ward.depth + FRONT_FREE));
   }
   if (!dbl) {
@@ -640,8 +678,11 @@ function furnishBedroomExtras(c: Ctx, rc: RoomCtx): void {
     const desk = placeAlongWall(rc, [1200, 1000], 600, FRONT_FREE, false);
     if (desk) {
       const id = `${rc.room.id}:desk`;
-      rect(c, fr(desk, desk.len / 2 - CHAIR / 2, desk.depth - 150, desk.len / 2 + CHAIR / 2, desk.depth - 150 + CHAIR), id);
+      const chair = fr(desk, desk.len / 2 - CHAIR / 2, desk.depth - 150, desk.len / 2 + CHAIR / 2, desk.depth - 150 + CHAIR);
+      rect(c, chair, id);
       rect(c, desk.r, id);
+      obj(c, id, id, 'schreibtisch', rc.room.id, desk.r, desk.side);
+      obj(c, `${id}:stuhl`, id, 'stuhl', rc.room.id, chair, OPPOSITE[desk.side]);
       rc.solids.push(desk.r);
     }
   }
@@ -653,7 +694,29 @@ function furnishBedroomExtras(c: Ctx, rc: RoomCtx): void {
 
 /** Furniture primitives of one unit (LOCAL coordinates; the drawing model transforms them). */
 export function furnishPrims(u: Unit, floor: FloorPlan): FurnPrim[] {
-  const c: Ctx = { out: [], unitId: u.id };
+  return furnishUnit(u, floor).prims;
+}
+
+/** Ergebnis je Wohnung zwischengespeichert: Zeichnung (drawModel) und Bauteilmodell (host/model) rechnen nur einmal */
+const FURNISH_MEMO = new WeakMap<Unit, WeakMap<FloorPlan, { prims: FurnPrim[]; objects: FurnObject[] }>>();
+
+/** Möblierung einer Wohnung als Bauteile (LOCAL), gleiche Platzierung wie furnishPrims (Dok. 53 E2). */
+export function furnishObjects(u: Unit, floor: FloorPlan): readonly FurnObject[] {
+  return furnishUnit(u, floor).objects;
+}
+
+function furnishUnit(u: Unit, floor: FloorPlan): { prims: FurnPrim[]; objects: FurnObject[] } {
+  let byFloor = FURNISH_MEMO.get(u);
+  const hit = byFloor?.get(floor);
+  if (hit) return hit;
+  const res = furnishCompute(u, floor);
+  if (!byFloor) FURNISH_MEMO.set(u, (byFloor = new WeakMap()));
+  byFloor.set(floor, res);
+  return res;
+}
+
+function furnishCompute(u: Unit, floor: FloorPlan): { prims: FurnPrim[]; objects: FurnObject[] } {
+  const c: Ctx = { out: [], unitId: u.id, objs: [] };
   const zi = Number.parseInt(u.unitType, 10) || 1;
   const rcs = roomCtxs(u);
   const shafts = floor.shafts.filter((s) => u.shaftIds.includes(s.id)).map((s) => s.rect);
@@ -689,13 +752,19 @@ export function furnishPrims(u: Unit, floor: FloorPlan): FurnPrim[] {
   // built-in cupboards of Diele/Flur and the washing machine (scoring probes, drawn as they are)
   for (const p of u.probes) {
     if (!p.pass) continue;
-    if (p.kind === 'storageNiche') for (const r of p.placements) {
+    const prc = rcs.get(p.roomId);
+    const backOf = (r: Rect): Side => (prc ? wallSides(prc, r)[0] : undefined) ?? 'S';
+    if (p.kind === 'storageNiche') for (const [k, r] of p.placements.entries()) {
       rect(c, r, `${p.roomId}:niche`);
+      obj(c, k ? `${p.roomId}:niche#${k}` : `${p.roomId}:niche`, `${p.roomId}:niche`, 'einbauschrank', p.roomId, r, backOf(r));
       const horiz = r.x1 - r.x0 >= r.y1 - r.y0;
       if (horiz) line(c, { x: r.x0, y: r.y0 }, { x: r.x1, y: r.y1 }, `${p.roomId}:niche`);
       else line(c, { x: r.x0, y: r.y1 }, { x: r.x1, y: r.y0 }, `${p.roomId}:niche`);
     }
-    if (p.kind === 'washingMachine') for (const r of p.placements) drawWasher(c, r, `${p.roomId}:washer`);
+    if (p.kind === 'washingMachine') for (const [k, r] of p.placements.entries()) {
+      drawWasher(c, r, `${p.roomId}:washer`);
+      obj(c, k ? `${p.roomId}:washer#${k}` : `${p.roomId}:washer`, `${p.roomId}:washer`, 'waschmaschine', p.roomId, r, backOf(r));
+    }
   }
-  return c.out;
+  return { prims: c.out, objects: c.objs };
 }

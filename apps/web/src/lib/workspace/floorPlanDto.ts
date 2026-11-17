@@ -22,7 +22,13 @@ export interface FpFinding { severity: 'hard' | 'warning'; category: string; tit
 
 export type FpDrawStyle = 'wallOuter' | 'wallParty' | 'wallCore' | 'wallInner' | 'window' | 'door' | 'doorSwing' | 'core' | 'furniture';
 /** Zeichnung aus dem Zeichenmodell des Generators (Wände mit Aussparungen, Türaufschläge, Treppe, Aufzug, Möbel) */
-export interface FpDraw { s: FpDrawStyle; k: 'poly' | 'line'; p: PtM[] }
+export interface FpDraw {
+  s: FpDrawStyle;
+  k: 'poly' | 'line';
+  p: PtM[];
+  /** Bauteil des Modells (Wand, Tür, Fenster, Möbel), ab Dok. 53 E2 */
+  e?: string;
+}
 
 export interface FpVariant {
   key: string;
@@ -42,6 +48,8 @@ export interface FpVariant {
   grade: 'A' | 'B' | 'C';
   findings: FpFinding[];
   conform: boolean;
+  /** Bauteilmodell (Dok. 53 E2), je Teilstück ein Eintrag; ältere Ergebnisse ohne. Gelesen über parseFpModel */
+  model?: unknown;
 }
 
 export interface FpPlan {
@@ -84,3 +92,104 @@ export interface FpJob {
 
 /** Zimmerzahl des Generators → Wohnungstyp der Engine (Farben, Legende) */
 export const ZI_TO_UNIT: Record<FpUnitType, string> = { '1Zi': 'Studio', '2Zi': '1-bed', '3Zi': '2-bed', '4Zi': '3-bed', '5Zi': '4-bed' };
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Bauteilmodell (Dok. 53 E2): Wände (Mittelachse + Stärke), Türen/Fenster auf ihrer Wand, Möbel und Balkone an Wand bzw.
+// Fassade, Räume aus Wänden. Lokaler, achsparalleler Rahmen des Plans in Metern, Punkte als [x, y]; `frame` = Bilder der
+// lokalen Punkte (0, 0), (100 m, 0), (0, 100 m) im gebäudelokalen Rahmen. Das Web zeichnet noch nicht daraus (E4).
+// ---------------------------------------------------------------------------------------------------------------------
+
+export type FpModelPt = [number, number];
+export type FpModelWallKind = 'aussen' | 'trenn' | 'kern' | 'innen' | 'schacht' | 'bruestung' | 'virtuell';
+export interface FpModelWall { id: string; a: FpModelPt; b: FpModelPt; thickness: number; kind: FpModelWallKind; tragend: boolean; /** fehlt = außen bzw. ohne Raum */ roomLeft?: string; roomRight?: string; /** fehlt bei Wänden des Geschosses */ unitId?: string }
+export type FpModelDoorKind = 'wohnungseingang' | 'innen' | 'freisitz' | 'treppenhaus';
+/** Tür: Lage `t` längs der Wandachse (m ab a), Rohbaurichtmaße DIN 18100 (width/height) und lichte Maße */
+export interface FpModelDoor {
+  id: string;
+  wallId: string;
+  t: number;
+  width: number;
+  height: number;
+  clearWidth: number;
+  clearHeight: number;
+  hinge: 'a' | 'b';
+  swing: 'in' | 'out' | 'sliding';
+  swingInto: string | null;
+  kind: FpModelDoorKind;
+  rooms: [string | null, string | null];
+}
+export interface FpModelWindow { id: string; wallId: string; t: number; width: number; height: number; sill: number; roomId: string | null; frenchDoor: boolean }
+/** Möbel: Mitte der Rückseite bei `t` längs der Bezugswand, `offset` von der Achse (links positiv); Drehung = Wandwinkel + k·90° */
+export interface FpModelFurniture { id: string; type: string; roomId: string; refWallId: string | null; t: number; offset: number; rotation: number; w: number; d: number; /** Hauptobjekt der Gruppe (Stühle, Couchtisch); fehlt = eigene ID */ group?: string }
+export interface FpModelBalcony { id: string; kind: 'balcony' | 'loggia'; facadeWallId: string | null; t: number; offset: number; width: number; depth: number; unitId: string; roomId: string | null; areaM2: number }
+export interface FpModelRoom { id: string; type: string; unitId: string | null; wallIds: string[]; at: FpModelPt; areaM2: number }
+export interface FpModel {
+  frame: { o: PtM; ox: PtM; oy: PtM };
+  /** schiefe Ecke: Zeichnung zurückgedreht, Modell noch im rechtwinkligen Rahmen (E3) */
+  skew?: { rectified: true; bends: { P: PtM; deltaDeg: number }[] };
+  walls: FpModelWall[];
+  doors: FpModelDoor[];
+  windows: FpModelWindow[];
+  furniture: FpModelFurniture[];
+  balconies: FpModelBalcony[];
+  rooms: FpModelRoom[];
+}
+
+const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+const isStr = (x: unknown): x is string => typeof x === 'string';
+const isStrN = (x: unknown): x is string | null => x === null || typeof x === 'string';
+const isStrU = (x: unknown): x is string | undefined => x === undefined || typeof x === 'string';
+const isPtM = (x: unknown): x is PtM => isObj(x) && isNum(x.x) && isNum(x.y);
+const isMPt = (x: unknown): x is FpModelPt => Array.isArray(x) && x.length === 2 && isNum(x[0]) && isNum(x[1]);
+const WALL_KINDS: ReadonlySet<string> = new Set(['aussen', 'trenn', 'kern', 'innen', 'schacht', 'bruestung', 'virtuell']);
+const DOOR_KINDS: ReadonlySet<string> = new Set(['wohnungseingang', 'innen', 'freisitz', 'treppenhaus']);
+
+const okWall = (w: unknown): w is FpModelWall =>
+  isObj(w) && isStr(w.id) && isMPt(w.a) && isMPt(w.b) && isNum(w.thickness) && isStr(w.kind) && WALL_KINDS.has(w.kind) && typeof w.tragend === 'boolean' && isStrU(w.roomLeft) && isStrU(w.roomRight) && isStrU(w.unitId);
+const okDoor = (d: unknown): d is FpModelDoor =>
+  isObj(d) && isStr(d.id) && isStr(d.wallId) && isNum(d.t) && isNum(d.width) && isNum(d.height) && isNum(d.clearWidth) && isNum(d.clearHeight) &&
+  (d.hinge === 'a' || d.hinge === 'b') && (d.swing === 'in' || d.swing === 'out' || d.swing === 'sliding') && isStrN(d.swingInto) && isStr(d.kind) && DOOR_KINDS.has(d.kind) &&
+  Array.isArray(d.rooms) && d.rooms.length === 2 && d.rooms.every(isStrN);
+const okWindow = (w: unknown): w is FpModelWindow =>
+  isObj(w) && isStr(w.id) && isStr(w.wallId) && isNum(w.t) && isNum(w.width) && isNum(w.height) && isNum(w.sill) && isStrN(w.roomId) && typeof w.frenchDoor === 'boolean';
+const okFurniture = (f: unknown): f is FpModelFurniture =>
+  isObj(f) && isStr(f.id) && isStr(f.type) && isStr(f.roomId) && isStrN(f.refWallId) && isNum(f.t) && isNum(f.offset) && isNum(f.rotation) && isNum(f.w) && isNum(f.d) && (f.group === undefined || isStr(f.group));
+const okBalcony = (b: unknown): b is FpModelBalcony =>
+  isObj(b) && isStr(b.id) && (b.kind === 'balcony' || b.kind === 'loggia') && isStrN(b.facadeWallId) && isNum(b.t) && isNum(b.offset) && isNum(b.width) && isNum(b.depth) && isStr(b.unitId) && isStrN(b.roomId) && isNum(b.areaM2);
+const okRoom = (r: unknown): r is FpModelRoom =>
+  isObj(r) && isStr(r.id) && isStr(r.type) && isStrN(r.unitId) && Array.isArray(r.wallIds) && r.wallIds.every(isStr) && isMPt(r.at) && isNum(r.areaM2);
+const okSkew = (s: unknown): boolean =>
+  s === undefined || (isObj(s) && s.rectified === true && Array.isArray(s.bends) && s.bends.every((b) => isObj(b) && isPtM(b.P) && isNum(b.deltaDeg)));
+
+function okModel(m: unknown): m is FpModel {
+  if (!isObj(m) || !isObj(m.frame) || !isPtM(m.frame.o) || !isPtM(m.frame.ox) || !isPtM(m.frame.oy) || !okSkew(m.skew)) return false;
+  const lists: [unknown, (x: unknown) => boolean][] = [[m.walls, okWall], [m.doors, okDoor], [m.windows, okWindow], [m.furniture, okFurniture], [m.balconies, okBalcony], [m.rooms, okRoom]];
+  if (!lists.every(([l, ok]) => Array.isArray(l) && l.every(ok))) return false;
+  // Verweise: Türen/Fenster auf bekannte Wände, Räume auf bekannte Wände
+  const walls = new Set((m.walls as FpModelWall[]).map((w) => w.id));
+  return (m.doors as FpModelDoor[]).every((d) => walls.has(d.wallId)) && (m.windows as FpModelWindow[]).every((w) => walls.has(w.wallId)) && (m.rooms as FpModelRoom[]).every((r) => r.wallIds.every((id) => walls.has(id)));
+}
+
+/** Bauteilmodell einer Variante (null: ohne Modell oder fehlerhaft – das Web zeichnet dann wie bisher aus `drawing`) */
+export function parseFpModel(v: Pick<FpVariant, 'model'>): FpModel[] | null {
+  const m = v.model;
+  if (!Array.isArray(m) || !m.length) return null;
+  return m.every(okModel) ? (m as FpModel[]) : null;
+}
+
+/** lokaler Modellpunkt (m) → gebäudelokal (affin über `frame`) */
+export function fpModelToBuilding(frame: FpModel['frame'], p: FpModelPt): PtM {
+  const s = 1 / 100;
+  const ux = (frame.ox.x - frame.o.x) * s, uy = (frame.ox.y - frame.o.y) * s;
+  const vx = (frame.oy.x - frame.o.x) * s, vy = (frame.oy.y - frame.o.y) * s;
+  return { x: frame.o.x + ux * p[0] + vx * p[1], y: frame.o.y + uy * p[0] + vy * p[1] };
+}
+
+/** Punkt auf der Achse einer Modellwand bei Lage t (m ab a), optional quer versetzt (links positiv), lokal */
+export function fpWallPoint(w: Pick<FpModelWall, 'a' | 'b'>, t: number, offset = 0): FpModelPt {
+  const dx = w.b[0] - w.a[0], dy = w.b[1] - w.a[1];
+  const l = Math.hypot(dx, dy) || 1;
+  const ex = dx / l, ey = dy / l;
+  return [w.a[0] + ex * t - ey * offset, w.a[1] + ey * t + ex * offset];
+}

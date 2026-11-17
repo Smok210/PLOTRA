@@ -8,6 +8,7 @@ import { toPng } from './png';
 import { toSvg } from './svg';
 
 export { type DrawOptions, buildDrawModel, roomLabel, unitLabel, ROOM_TEXT_HEIGHT, UNIT_TEXT_HEIGHT } from './drawModel';
+export { furnishObjects, type FurnObject, type FurnType, type FurnSide } from './furnish';
 export { toDxf, drawModelToDxf, dxfComments, dxfNum, dxfText } from './dxf';
 export { toCsvRooms, toCsvUnits, toCsvFindings, CSV_HEADERS, csvNumber } from './csv';
 export { toSvg, toSvgString, escapeXml, type SvgOptions } from './svg';
