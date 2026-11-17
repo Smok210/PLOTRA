@@ -12,6 +12,9 @@ class PlanState {
   sheet = $state<boolean>(storage.get<boolean>('planSheet', true));
   layers = $state<Record<PlanLayer, boolean>>({ rooms: true, labels: true, furniture: false, dimensions: false, daylight: false });
 
+  /** Bearbeitungsmodus des Plan-Blatts (Dok. 52); das Panel links kann ihn anfordern */
+  editing = $state(false);
+
   setSheet(v: boolean) {
     this.sheet = v;
     storage.set('planSheet', v);

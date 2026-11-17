@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { planEditor, type PlanEditApi, type StoredPlanEdit } from './planEditor.svelte';
-import type { FpVariant } from './floorPlanDto';
+import type { FpModel, FpVariant } from './floorPlanDto';
 import type { PlanOp } from './planEdit';
 
 const FRAME = { o: { x: 0, y: 0 }, ox: { x: 100, y: 0 }, oy: { x: 0, y: 100 } };
@@ -141,7 +141,7 @@ describe('planEditor', () => {
     expect(planEditor.outdated('b1', 0, variant())).toEqual({ generator: true, plan: false });
     // neuer Plan ohne die Tür d1: das Umschlagen läuft ins Leere
     const next = variant('k2');
-    next.model![0]!.doors = [];
+    (next.model as FpModel[])[0]!.doors = [];
     expect(planEditor.outdated('b1', 0, next)).toEqual({ generator: true, plan: true });
     expect(planEditor.rebasePreview('b1', 0, next)).toMatchObject({ total: 2, applied: 1, conflicts: [{ op: 'door.flip' }] });
     await planEditor.rebase('b1', 0, next);

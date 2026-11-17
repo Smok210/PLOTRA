@@ -123,10 +123,14 @@
   const ISSUE_TEXT: Record<string, string> = { 'MOEBEL-AUSSERHALB': 'The furniture extends beyond its room.', 'MOEBEL-UEBERLAPPT': 'The furniture stands on other furniture.', 'TUER-PFEILER': 'No pier is left between the door and the next opening.', 'TUER-AUSSERHALB': 'The door is too close to the end of the wall.' };
   function startEditing() {
     editing = true;
+    plan.editing = true;
     plan.unitKey = null;
   }
+  // Bearbeiten anfordern aus dem Panel links (Editor-Karte)
+  $effect(() => { if (plan.editing && !editing && canEdit) startEditing(); });
   function stopEditing() {
     editing = false;
+    plan.editing = false;
     grab = null;
     planEditor.setPreview('', 0, null);
     planEditor.selection = null;
@@ -560,7 +564,7 @@
         {/if}
       </span>
       {#if anyEdited && !editing}<span class="edited-tag">{t('Edited')}</span>{/if}
-      {#if canEdit}<IconButton size="small" icon="pencil" label={t('Edit floor plan')} placement="bottom" selected={editing} onclick={() => (editing ? stopEditing() : startEditing())} />{/if}
+      {#if canEdit && !editing}<span title={t('Edit floor plan')}><Button size="small" variant="primary" icon="pencil" onclick={startEditing}>{t('Edit plan')}</Button></span>{/if}
       <IconButton size="small" icon="download" label={t('Export floor as SVG')} placement="bottom" onclick={exportSvg} />
       {#if !overview}<IconButton size="small" icon="cad" label={t('Export all floors as DXF (CAD)')} placement="bottom" onclick={exportDxf} />{/if}
       <IconButton size="small" icon="cube" label={t('Show 3D model')} placement="bottom" onclick={() => plan.setSheet(false)} />

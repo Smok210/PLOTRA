@@ -48,5 +48,19 @@
   "Flip door": "Odwrócone drzwi",
   "Rename room": "Zmieniona nazwa pomieszczenia",
   "Move wall": "Przesunięta ściana",
-  "Other edit": "Inna zmiana"
+  "Other edit": "Inna zmiana",
+  "Move walls, doors and furniture, rename rooms – directly in the plan. Edits are saved with the project and stay when the plan is recalculated.": "Przesuwaj ściany, drzwi i meble, zmieniaj nazwy pomieszczeń – bezpośrednio w rzucie. Zmiany są zapisywane w projekcie i pozostają po ponownym obliczeniu.",
+  "1 section edited": "1 sekcja edytowana",
+  "{n} sections edited": "Edytowane sekcje: {n}",
+  "{n} changes": "Zmiany: {n}",
+  "View only – you cannot edit this project.": "Tylko podgląd – nie możesz edytować tego projektu.",
+  "Continue editing": "Kontynuuj edycję",
+  "Calculate the detailed floor plans first – then you can edit them.": "Najpierw oblicz szczegółowe rzuty – potem możesz je edytować.",
+  "How it works": "Jak to działa",
+  "Drag furniture, doors and interior walls; walls snap to the 62.5 mm grid and to the lines of other walls.": "Przeciągaj meble, drzwi i ściany wewnętrzne; ściany przyciągają się do siatki 62,5 mm i do linii innych ścian.",
+  "Click a wall to type the clear depth of the rooms next to it; click a room to rename it or change its type.": "Kliknij ścianę, aby wpisać głębokość w świetle sąsiednich pomieszczeń; kliknij pomieszczenie, aby zmienić nazwę lub typ.",
+  "Undo: Ctrl/Cmd+Z · Redo: Ctrl/Cmd+Shift+Z · Delete: Del · Rotate: R · Deselect: Esc": "Cofnij: Ctrl/Cmd+Z · Ponów: Ctrl/Cmd+Shift+Z · Usuń: Del · Obróć: R · Odznacz: Esc",
+  "Hints in the bar and orange outlines show conflicts – you decide, nothing is blocked.": "Komunikaty na pasku i pomarańczowe obrysy pokazują konflikty – decydujesz ty, nic nie jest blokowane.",
+  "Edit plan": "Edytuj",
+  "1 change": "1 zmiana"
 }

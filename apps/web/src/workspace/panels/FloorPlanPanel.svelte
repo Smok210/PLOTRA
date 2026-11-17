@@ -7,6 +7,8 @@
   import Toggle from '../../components/ui/Toggle.svelte';
   import Disclosure from '../../components/ui/Disclosure.svelte';
   import DetailedPlansCard from './DetailedPlansCard.svelte';
+  import PlanEditorCard from './PlanEditorCard.svelte';
+  import { hasEdits } from '../../lib/workspace/effectivePlans.svelte';
   import EnvironmentCard from './EnvironmentCard.svelte';
   import PatternLibrary from './PatternLibrary.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
@@ -158,6 +160,7 @@
           <button onclick={() => openHouse(h.b.id)}>
             <Icon name="building" size={16} />
             <span class="house-name">{objectLabel(h.b)}</span>
+            {#if hasEdits(h.b.id)}<span class="edited">{t('Edited')}</span>{/if}
             <span class="house-n"><span class="hk-num">{h.n}</span> {t('units')}</span>
             <span class="house-a"><span class="hk-num">{formatNumber(h.nia, 0)}</span> <span class="hk-unit">m²</span></span>
             <Icon name="chevron-right" size={14} />
@@ -169,6 +172,7 @@
   </div>
   {:else}
   <DetailedPlansCard {building} projectId={ws.projectId} readOnly={ws.readOnly} {order} />
+  <PlanEditorCard {building} readOnly={ws.readOnly} />
   <EnvironmentCard {building} projectId={ws.projectId} readOnly={ws.readOnly} />
 
   <!-- unit division of this floor -->
@@ -309,6 +313,13 @@
     color: var(--ui-text);
     font-size: var(--ui-fs-2);
     text-align: left;
+  }
+  .houses .edited {
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--ui-warn-soft);
+    color: var(--ui-warn);
   }
   .houses button:hover {
     border-color: var(--ui-accent-line);

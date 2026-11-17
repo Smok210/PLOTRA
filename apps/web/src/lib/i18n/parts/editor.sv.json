@@ -48,5 +48,19 @@
   "Flip door": "Dörr vänd",
   "Rename room": "Rum omdöpt",
   "Move wall": "Vägg flyttad",
-  "Other edit": "Annan ändring"
+  "Other edit": "Annan ändring",
+  "Move walls, doors and furniture, rename rooms – directly in the plan. Edits are saved with the project and stay when the plan is recalculated.": "Flytta väggar, dörrar och möbler, byt namn på rum – direkt i planen. Ändringar sparas i projektet och finns kvar vid ny beräkning.",
+  "1 section edited": "1 avsnitt redigerat",
+  "{n} sections edited": "{n} avsnitt redigerade",
+  "{n} changes": "{n} ändringar",
+  "View only – you cannot edit this project.": "Endast visning – du kan inte redigera projektet.",
+  "Continue editing": "Fortsätt redigera",
+  "Calculate the detailed floor plans first – then you can edit them.": "Beräkna först de detaljerade planlösningarna – sedan kan du redigera dem.",
+  "How it works": "Så fungerar det",
+  "Drag furniture, doors and interior walls; walls snap to the 62.5 mm grid and to the lines of other walls.": "Dra möbler, dörrar och innerväggar; väggar fäster mot 62,5 mm-rastret och mot andra väggars linjer.",
+  "Click a wall to type the clear depth of the rooms next to it; click a room to rename it or change its type.": "Klicka på en vägg för att ange fritt djup för rummen bredvid; klicka på ett rum för att byta namn eller typ.",
+  "Undo: Ctrl/Cmd+Z · Redo: Ctrl/Cmd+Shift+Z · Delete: Del · Rotate: R · Deselect: Esc": "Ångra: Ctrl/Cmd+Z · Gör om: Ctrl/Cmd+Skift+Z · Ta bort: Del · Rotera: R · Avmarkera: Esc",
+  "Hints in the bar and orange outlines show conflicts – you decide, nothing is blocked.": "Tips i fältet och orange konturer visar konflikter – du bestämmer, inget blockeras.",
+  "Edit plan": "Redigera",
+  "1 change": "1 ändring"
 }

@@ -48,5 +48,19 @@
   "Flip door": "Puerta invertida",
   "Rename room": "Estancia renombrada",
   "Move wall": "Tabique movido",
-  "Other edit": "Otro cambio"
+  "Other edit": "Otro cambio",
+  "Move walls, doors and furniture, rename rooms – directly in the plan. Edits are saved with the project and stay when the plan is recalculated.": "Mueva tabiques, puertas y muebles, renombre estancias, directamente en el plano. Los cambios se guardan en el proyecto y se mantienen al recalcular.",
+  "1 section edited": "1 sección editada",
+  "{n} sections edited": "{n} secciones editadas",
+  "{n} changes": "{n} cambios",
+  "View only – you cannot edit this project.": "Solo lectura: no puede editar este proyecto.",
+  "Continue editing": "Seguir editando",
+  "Calculate the detailed floor plans first – then you can edit them.": "Calcule primero los planos detallados; después podrá editarlos.",
+  "How it works": "Cómo funciona",
+  "Drag furniture, doors and interior walls; walls snap to the 62.5 mm grid and to the lines of other walls.": "Arrastre muebles, puertas y tabiques; los tabiques se ajustan a la retícula de 62,5 mm y a las alineaciones de otros muros.",
+  "Click a wall to type the clear depth of the rooms next to it; click a room to rename it or change its type.": "Haga clic en un tabique para introducir la profundidad libre de las estancias contiguas; haga clic en una estancia para renombrarla o cambiar su tipo.",
+  "Undo: Ctrl/Cmd+Z · Redo: Ctrl/Cmd+Shift+Z · Delete: Del · Rotate: R · Deselect: Esc": "Deshacer: Ctrl/Cmd+Z · Rehacer: Ctrl/Cmd+Mayús+Z · Borrar: Supr · Girar: R · Deseleccionar: Esc",
+  "Hints in the bar and orange outlines show conflicts – you decide, nothing is blocked.": "Los avisos de la barra y los contornos naranjas muestran conflictos; usted decide, nada se bloquea.",
+  "Edit plan": "Editar",
+  "1 change": "1 cambio"
 }

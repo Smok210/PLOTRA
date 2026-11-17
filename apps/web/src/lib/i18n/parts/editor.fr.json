@@ -48,5 +48,19 @@
   "Flip door": "Porte inversée",
   "Rename room": "Pièce renommée",
   "Move wall": "Cloison déplacée",
-  "Other edit": "Autre modification"
+  "Other edit": "Autre modification",
+  "Move walls, doors and furniture, rename rooms – directly in the plan. Edits are saved with the project and stay when the plan is recalculated.": "Déplacez cloisons, portes et meubles, renommez les pièces – directement dans le plan. Les modifications sont enregistrées dans le projet et restent après un nouveau calcul.",
+  "1 section edited": "1 section modifiée",
+  "{n} sections edited": "{n} sections modifiées",
+  "{n} changes": "{n} modifications",
+  "View only – you cannot edit this project.": "Lecture seule – vous ne pouvez pas modifier ce projet.",
+  "Continue editing": "Continuer la modification",
+  "Calculate the detailed floor plans first – then you can edit them.": "Calculez d'abord les plans détaillés – vous pourrez ensuite les modifier.",
+  "How it works": "Mode d'emploi",
+  "Drag furniture, doors and interior walls; walls snap to the 62.5 mm grid and to the lines of other walls.": "Faites glisser meubles, portes et cloisons ; les cloisons s'alignent sur la trame de 62,5 mm et sur les autres murs.",
+  "Click a wall to type the clear depth of the rooms next to it; click a room to rename it or change its type.": "Cliquez sur une cloison pour saisir la profondeur libre des pièces voisines ; cliquez sur une pièce pour la renommer ou changer son type.",
+  "Undo: Ctrl/Cmd+Z · Redo: Ctrl/Cmd+Shift+Z · Delete: Del · Rotate: R · Deselect: Esc": "Annuler : Ctrl/Cmd+Z · Rétablir : Ctrl/Cmd+Maj+Z · Supprimer : Suppr · Pivoter : R · Désélectionner : Échap",
+  "Hints in the bar and orange outlines show conflicts – you decide, nothing is blocked.": "Les messages de la barre et les contours orange signalent les conflits – vous décidez, rien n'est bloqué.",
+  "Edit plan": "Modifier",
+  "1 change": "1 modification"
 }

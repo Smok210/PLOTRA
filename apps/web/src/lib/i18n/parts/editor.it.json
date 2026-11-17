@@ -48,5 +48,19 @@
   "Flip door": "Porta invertita",
   "Rename room": "Locale rinominato",
   "Move wall": "Parete spostata",
-  "Other edit": "Altra modifica"
+  "Other edit": "Altra modifica",
+  "Move walls, doors and furniture, rename rooms – directly in the plan. Edits are saved with the project and stay when the plan is recalculated.": "Sposta pareti, porte e arredi, rinomina i locali – direttamente nella pianta. Le modifiche vengono salvate nel progetto e restano anche dopo un nuovo calcolo.",
+  "1 section edited": "1 sezione modificata",
+  "{n} sections edited": "{n} sezioni modificate",
+  "{n} changes": "{n} modifiche",
+  "View only – you cannot edit this project.": "Solo visualizzazione – non puoi modificare questo progetto.",
+  "Continue editing": "Continua a modificare",
+  "Calculate the detailed floor plans first – then you can edit them.": "Calcola prima le piante dettagliate, poi potrai modificarle.",
+  "How it works": "Come funziona",
+  "Drag furniture, doors and interior walls; walls snap to the 62.5 mm grid and to the lines of other walls.": "Trascina arredi, porte e pareti interne; le pareti si agganciano alla griglia di 62,5 mm e agli allineamenti di altre pareti.",
+  "Click a wall to type the clear depth of the rooms next to it; click a room to rename it or change its type.": "Fai clic su una parete per inserire la profondità netta dei locali adiacenti; fai clic su un locale per rinominarlo o cambiarne il tipo.",
+  "Undo: Ctrl/Cmd+Z · Redo: Ctrl/Cmd+Shift+Z · Delete: Del · Rotate: R · Deselect: Esc": "Annulla: Ctrl/Cmd+Z · Ripeti: Ctrl/Cmd+Maiusc+Z · Elimina: Canc · Ruota: R · Deseleziona: Esc",
+  "Hints in the bar and orange outlines show conflicts – you decide, nothing is blocked.": "Gli avvisi nella barra e i contorni arancioni mostrano i conflitti – decidi tu, nulla viene bloccato.",
+  "Edit plan": "Modifica",
+  "1 change": "1 modifica"
 }
