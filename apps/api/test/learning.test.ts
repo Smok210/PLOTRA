@@ -19,7 +19,7 @@ import { ROLE_IDS } from '../src/db.js';
 import { hashPassword } from '../src/lib/auth.js';
 import { setFloorplanOverride, type FloorplanModule } from '../src/lib/floorplans.js';
 import { objectId } from '../src/lib/ids.js';
-import { deriveSignals, effectiveLearned, normalizeCompany, officeOf, runLearning, scheduleLearning } from '../src/lib/learning.js';
+import { aggregate, deriveSignals, effectiveLearned, normalizeCompany, officeOf, runLearning, scheduleLearning } from '../src/lib/learning.js';
 import type { Mailer } from '../src/lib/mail.js';
 import type { PlanOp } from '../src/lib/planEdits.js';
 import { recordAgreement } from '../src/routes/auth.js';
@@ -129,6 +129,28 @@ describe('Signale aus der Ausgangsfassung (L-a, rein)', () => {
     expect(more[0]!.value).toBeCloseTo((0.25 * 2.025) / (4.493 + 1.0125), 3);
     // Rücknahme hebt auf: Gegensignal
     expect(deriveSignals(BASE, prev, [])[0]!.dir).toBe(-1);
+  });
+
+  it('Verdichtung: Gewichte aus eindeutigen Korrekturen, Einigkeit und Stufen begrenzt', () => {
+    let id = 0;
+    const row = (office: string, project: string, signal: string, roomType: string, otherType: string | null, value: number | null, dir: number) => ({
+      id: ++id, office_key: office, project_id: project, office_hash: office, project_hash: project, signal, room_type: roomType, other_type: otherType, value, dir,
+    });
+    const offices = ['A', 'A', 'B', 'B', 'C'];
+    // Abstellraum fünfmal zum Zimmer umgewidmet, Diele fünfmal um 20 % verkleinert
+    const rows = offices.flatMap((o, i) => [row(o, `p${i}`, 'room.retype', 'ABSTELL', 'ZIMMER', null, 0), row(o, `p${i}`, 'room.area', 'DIELE', 'WOHNEN', -0.2, -1)]);
+    const ev = aggregate(rows, 'global');
+    expect(ev.get('weight:s_storage')).toMatchObject({ dir: -1, offices: 3, projects: 5, target: 0.9 });
+    expect(ev.get('weight:s_circ')).toMatchObject({ dir: 1, target: 1.1 });
+    expect(ev.get('room:DIELE')).toMatchObject({ dir: -1, target: 0.9 });
+    // uneinig (3 : 2) → Standard
+    const mixed = offices.map((o, i) => row(o, `q${i}`, 'room.area', 'BAD', 'WOHNEN', i < 3 ? 0.2 : -0.2, i < 3 ? 1 : -1));
+    expect(aggregate(mixed, 'global').get('room:BAD')!.target).toBe(1);
+    // 15 Projekte aus 5 Büros, Bad im Mittel +8 %: drei Stufen erlaubt, aber nie mehr als die beobachtete Änderung
+    const many = Array.from({ length: 15 }, (_, i) => row(`O${i % 5}`, `r${i}`, 'room.area', 'BAD', 'WOHNEN', 0.08, 1));
+    expect(aggregate(many, 'global').get('room:BAD')!.target).toBe(1.08);
+    // Büro: ein Projekt reicht nie
+    expect(aggregate([row('A', 'p1', 'room.area', 'BAD', null, 0.2, 1), row('A', 'p1', 'room.area', 'BAD', null, 0.2, 1), row('A', 'p1', 'room.area', 'BAD', null, 0.2, 1)], 'office').get('room:BAD')!.target).toBe(1);
   });
 
   it('Büro-Schlüssel: normalisierter Firmenname, sonst Nutzer', () => {
