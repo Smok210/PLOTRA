@@ -1,6 +1,7 @@
 import type { CertifiedInstance, ContractBinding, DeriveResult, GenBudget, LibraryCertification, ProfileView, ProjectOptions, Rejection, SlotContext, UnitDerivation, UnitPattern } from '@/model';
-import { aggregateRejections, byKey, hashHex, mulberry32, rejection, resolveProjectOptions, roundScore, stableSortBy, trace } from '@/core';
-import { newRunEnv, runPattern, selectAndPolish, type Cand } from './engine/derive';
+import { aggregateRejections, byKey, DIELE_MAX_M2, hashHex, mulberry32, rejection, resolveProjectOptions, roundScore, stableSortBy, trace } from '@/core';
+import { newRunEnv, runPattern, selectAndPolish, STRIP_TERM, type Cand } from './engine/derive';
+import { circNetM2 } from './engine/strips';
 import { dropFlagged, flagsOf, type Fx2Rule } from './engine/design';
 import { alignHintsOf, alignKey } from './engine/align';
 import { frameOf } from './engine/frame';
@@ -8,7 +9,7 @@ import { OWN_SHAFT } from './engine/intents';
 import { Lru } from './engine/memo';
 import { unitParams, type CompactOptions } from './engine/params';
 import { genericDerive } from './generic';
-import { streifenMemoTag, zoneDerive } from './zones';
+import { streifenMemoTag, streifenMild, zoneDerive } from './zones';
 import { hasLoggia, loggiaSituation } from './loggiaTrigger';
 import { AUTO_KINDS, contractKitchenKind, kitchenAccepts, kitchenKindOf, kitchenRank, kochnischeBelow, type KitchenKind } from './kitchen';
 import { LIBRARY_VERSION } from './library';
@@ -60,6 +61,11 @@ const FALLBACK_INSTANCES = 3;
 /** Fixer 2 (Phase C): share of the search budget of the zone search after flagged pattern layouts */
 const DESIGN_FALLBACK_SHARE = 0.5;
 /** The layout has a rectangular room above ASPECT_SEVERE × maxAspectHard on its axis box (the report's design-hard B2-ASPECT). */
+/** Zonen-Ableitung mit Raumstreifen (zones.ts evaluate, Terme livingStrip / roomStrip) */
+function hasZoneStrip(d: UnitDerivation): boolean {
+  return d.costTerms['livingStrip'] !== undefined || d.costTerms['roomStrip'] !== undefined;
+}
+
 function severeAspect(d: UnitDerivation, P: ProfileView): boolean {
   return d.rooms.some((r) => {
     if (r.rects.length !== 1 || r.tag.includes('+') || (r.mergedTags?.length ?? 0) > 1) return false;
@@ -332,6 +338,30 @@ function deriveUncached(ctx: SlotContext, lib: readonly UnitPattern[], cert: Lib
   // Golden-Vergleich gute Handmuster, PH-4Zi-ECK-b, LG-2Zi-DS-a)
   if (derivations.length) {
     const lean = derivations.filter((d) => !circOverUnit(d));
+    if (lean.length && lean.length < derivations.length) derivations = lean;
+  }
+  // Nutzer 17.11.2026 („keine schmalen, langen Raumfortsätze in irgendeinem Raum“, Prüfregel STREIFEN): Muster-Grundrisse mit
+  // einem Raumteil schmaler als 1,25 m netto (engine/derive Term `strip`) fallen weg, wenn das Feld Muster-Grundrisse ohne hat;
+  // hat es keine, sucht die Zonen-Suche (halbes Budget, Streifen dort bis Stufe 2 zurückgestellt) und ersetzt sie, wo sie einen
+  // Grundriss ohne Streifen findet (zeilen g0 b1: Z2-2Zi-STREIFEN_TIEF-a mit 1,03 m breitem Eingangsstreifen neben dem Kern)
+  if (derivations.length && !streifenMild()) {
+    const clean = derivations.filter((d) => d.costTerms[STRIP_TERM] === undefined);
+    if (clean.length && clean.length < derivations.length) derivations = clean;
+    else if (!clean.length) {
+      const z = zoneDerive(ctx, baseCert, P, budget, undefined, opts, undefined, DESIGN_FALLBACK_SHARE);
+      // … ohne die Wohnung zu verschlechtern: hatte ein Muster-Grundriss einen Abstellraum, muss der Ersatz einen haben
+      const store = (d: UnitDerivation) => d.rooms.some((r) => r.type === 'ABSTELL');
+      const needStore = derivations.some(store);
+      const zc = z.derivations.filter((d) => !hasZoneStrip(d) && (!needStore || store(d)));
+      if (zc.length) {
+        derivations = zc;
+        for (const d of derivations) d.trace.unshift(trace('fallback', 'STRIP_FALLBACK', `Muster nur mit Raumstreifen schmaler als 1,25 m – Zonen-Suche (${pats.length} Muster geprüft)`, ['EV-AUFENTHALT-STREIFEN', 'Dok. 53']));
+      }
+    }
+    // Nutzervorgabe „Dielen höchstens 12 m²“: Muster-Grundrisse mit Diele und Flur darüber fallen weg, wenn das Feld welche darunter
+    // hat (die Ableitung bewertet die Fläche im Polish mit Kosten, Term dieleMax)
+    const fc = frameOf(ctx, 'canon');
+    const lean = derivations.filter((d) => circNetM2(d.rooms, fc, params) <= DIELE_MAX_M2);
     if (lean.length && lean.length < derivations.length) derivations = lean;
   }
   // B2-ASPECT (Prüfstand 12.11.2026, Riegel/schiefer Block): maxAspectHard is only a cost in the pattern engine

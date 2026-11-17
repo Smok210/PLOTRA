@@ -4,6 +4,8 @@ import { BUDGETS, resolveBudget, stableStringify } from '@/core';
 import { applyD4Rect } from '@/geom';
 import { deriveUnit, genericDerive, intentsRealisable, LIBRARY, PHASE_D_LIBRARY, polish, searchDerive } from './index';
 import { certifyLibrary } from '@/graph';
+import { unitParams } from './engine/params';
+import { stichLast } from './stich';
 import { makeProfileView, makeRulesJson, makeSlotContext3Zi } from '../../../test/fixtures/builders';
 import { ctxLG, ctxPH, ctxZ2, ctxZ2Core, ctxZ3, derivationProblems, makeCertFromLibrary, makeCtx, referenceContexts } from './__tests__/helpers';
 
@@ -54,9 +56,10 @@ describe('deriveUnit', () => {
         }
         expect(d.trace.length).toBeGreaterThan(0);
       }
-      // sorted by cost, then id
-      const costs = r.derivations.map((d) => d.cost);
-      expect([...costs].sort((a, b) => a - b)).toEqual(costs);
+      // sorted by cost, then id – except that stichLast (Nutzer 14.11.2026) puts derivations whose Flur still runs past its last
+      // door behind the others (17.11.2026: PH-4Zi-ECK-a keeps its Flur end where the cut would leave a strip)
+      const byCost = [...r.derivations].sort((a, b) => a.cost - b.cost || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      expect(stichLast(byCost, ctx, unitParams(P)).map((d) => d.id)).toEqual(r.derivations.map((d) => d.id));
     });
   }
 

@@ -33,7 +33,7 @@ import type {
   NoiseClass, ProfileView, ProjectOptions, Rect, Rejection, RoomRect, RoomType, SlotContext, Transform2, UnitDerivation,
 } from '@/model';
 import { GRID_MM, HWR_TAG } from '@/model';
-import { DIELE_MAX_M2, fmtM, fmtM2, makeId, rejection, STREIFEN_MIN_AREA_M2, STREIFEN_MIN_MM, STREIFEN_TYPES, thinPartArea, HARD_CAP_TYPES, ROOM_OVER_HARD_FACTOR, roomHardCap, roomHardPctDe, hardCapApplies, roundScore, shaftSeated, STORAGE_NICHE_MAX_AREA_M2, STORAGE_NICHE_MAX_DEPTH_MM, trace } from '@/core';
+import { DIELE_MAX_M2, FLUR_STREIFEN_MIN_MM, fmtM, fmtM2, makeId, netStripArea, rejection, STREIFEN_MIN_AREA_M2, STREIFEN_MIN_MM, STREIFEN_SERVICE_TYPES, ABSTELL_NISCHE_MAX_M2, STREIFEN_TYPES, type StripInset, HARD_CAP_TYPES, ROOM_OVER_HARD_FACTOR, roomHardCap, roomHardPctDe, hardCapApplies, roundScore, shaftSeated, STORAGE_NICHE_MAX_AREA_M2, STORAGE_NICHE_MAX_DEPTH_MM, trace } from '@/core';
 import { applyD4Point, applyD4Rect, applyD4Side, d4ToOrigin, invertT, sharedLength } from '@/geom';
 import { addDesignFlags, designFlags, dropFlagged, SHAFT_FAR_COST, WET_OFF_COST } from './engine/design';
 import { frameOf } from './engine/frame';
@@ -97,6 +97,16 @@ const SLIVER = 600;
 /** Diele mit Flur über DIELE_MAX_M2 (EV-DIELE-MAX): Grundkosten und Kosten je m² darüber */
 const DIELE_MAX_COST = 1.0;
 const DIELE_MAX_COST_M2 = 0.5;
+/**
+ * Diele mit Flur ab dieser Fläche (m²) wird bis Stufe 2 zurückgestellt wie ein Streifen (Mickten B1 k3: 15,1 m² als langer Gang);
+ * zwischen DIELE_MAX_M2 und hier nur Kosten – die Rückstellung brachte dort andere Grundrisse mit Schlauch (Bench zeilen g1 b2:
+ * 12,7 → 13,1 m² und Wohnküchen-Schlauch, gemessen 17.11.2026)
+ */
+const DIELE_DEFER_M2 = 13.5;
+/** Nebenflächenanteil (Diele, Flur, Bad, WC, Abstell an der Nettofläche), ab dem Kosten anfallen, und Kosten je Anteil darüber */
+const SIDE_SHARE_GOOD = 0.28;
+const SIDE_SHARE_COST = 12;
+const SIDE_TYPES: ReadonlySet<RoomType> = new Set(['DIELE', 'FLUR', 'BAD', 'WC', 'ABSTELL'] as RoomType[]);
 /** Schlauch eines Aufenthaltsraums (EV-AUFENTHALT-STREIFEN): Grundkosten, dazu 1 je m² */
 const LIVING_STRIP_COST = 3.0;
 const STREIFEN_RULE = 'EV-AUFENTHALT-STREIFEN';
@@ -109,20 +119,24 @@ interface Deferred { it: Inst; wf: WF; lay: Layout; ev: Eval; tier: Tier }
  * sonst gewann eine andere Skelettvariante mit Diele + Flur 14,6 m² und Wohnungen ohne Abstellraum. Der Schlauch steht
  * dann als Befund im Bericht.
  */
-let streifenMild = false;
+let streifenMildOn = false;
 /** f mit der milden Schlauch-Regel ausführen (synchron; der Zustand gilt nur während f) */
 export function withStreifenMild<T>(f: () => T): T {
-  const was = streifenMild;
-  streifenMild = true;
+  const was = streifenMildOn;
+  streifenMildOn = true;
   try {
     return f();
   } finally {
-    streifenMild = was;
+    streifenMildOn = was;
   }
+}
+/** läuft gerade die milde Ableitung (Pipeline-Rückfall)? */
+export function streifenMild(): boolean {
+  return streifenMildOn;
 }
 /** Zusatz zum Ableitungs-Memo-Schlüssel: die milde Ableitung ist eine andere als die strenge */
 export function streifenMemoTag(): string {
-  return streifenMild ? '|streifenMild' : '';
+  return streifenMildOn ? '|streifenMild' : '';
 }
 /** distance (axis rects) up to which a wet room counts as "at the shaft" – one wall in between */
 const SHAFT_TOUCH = 250;
@@ -810,6 +824,44 @@ function netPieces(tag: string, pieces: readonly Rect[], wf: WF, extra: readonly
   return { net, facLen, facNoGallery, facDay, facSun, noisy, noise: loudestOf(touched), noiseNight: loudestOf(touchedNight), quietTouch };
 }
 
+/**
+ * Wandanteil einer Randstrecke (netStripArea) wie netPieces: an der Fassade 0 (die Außenwand liegt außerhalb des Felds), an der
+ * Galerie die halbe Galeriewand, am Feldrand und an Kerbe/Schacht die halbe Trennwand, sonst die halbe Innenwand
+ */
+function stripInset(wf: WF, extra: readonly Line[]): StripInset {
+  const lines = extra.length ? [...wf.fac, ...extra] : wf.fac;
+  return (s, c, lo, hi) => {
+    let fac = 0;
+    let gal = 0;
+    for (const l of lines) {
+      if (l.side !== s || l.c !== c) continue;
+      const v = Math.max(0, Math.min(hi, l.hi) - Math.max(lo, l.lo));
+      if (l.gallery) gal += v;
+      else fac += v;
+    }
+    const len = hi - lo;
+    if (fac * 2 >= len) return 0;
+    if (gal * 2 >= len) return HALF_GALLERY;
+    const onBox = (s === 'S' && c === 0) || (s === 'N' && c === wf.D) || (s === 'W' && c === 0) || (s === 'E' && c === wf.W);
+    const onVoid = wf.voids.some((v) => (s === 'S' && v.y1 === c) || (s === 'N' && v.y0 === c) ? v.x0 < hi && v.x1 > lo : (s === 'W' && v.x1 === c) || (s === 'E' && v.x0 === c) ? v.y0 < hi && v.y1 > lo : false);
+    return onBox || onVoid ? HALF_PARTY : HALF_INNER;
+  };
+}
+
+/**
+ * Netto-Streifen eines Raums (m²) wie die Prüfregel STREIFEN auf dem ausgelieferten Plan (host/dtoChecks): Aufenthaltsräume,
+ * Küche und Diele jeder Teil schmaler als 1,25 m netto (auch der ganze Raum), reiner Flur 1,20 m, Bad/WC/Abstell/HWR nur
+ * Fortsätze eines breiteren Kerns; Flächen unter STREIFEN_MIN_AREA_M2 zählen nicht
+ */
+const STORE_TYPES: ReadonlySet<string> = new Set(['ABSTELL', 'HWR']);
+function roomStripM2(type: RoomType, ps: readonly Rect[], ins: StripInset): number {
+  const r = netStripArea(ps, ins, type === 'FLUR' ? FLUR_STREIFEN_MIN_MM : STREIFEN_MIN_MM);
+  // Nebenräume: nur Fortsätze – ein Abstellraum ab ABSTELL_NISCHE_MAX_M2 aber auch als Ganzes (kein langer Schlauch)
+  if (STREIFEN_SERVICE_TYPES.has(type) && r.core === 0 && !(STORE_TYPES.has(type) && r.thin / 1e6 >= ABSTELL_NISCHE_MAX_M2)) return 0;
+  const a = r.thin / 1e6;
+  return a > STREIFEN_MIN_AREA_M2 ? a : 0;
+}
+
 function maxShared(a: readonly Rect[], b: readonly Rect[]): number {
   let m = 0;
   for (const x of a) for (const y of b) m = Math.max(m, sharedLength(x, y));
@@ -910,12 +962,15 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
   }
   let total = 0;
   let circArea = 0;
+  /** Nebenflächen: Diele, Flur, Bad, WC, Abstellraum/HWR */
+  let sideArea = 0;
   const areaOf = new Map<string, number>();
   /** non-north non-gallery frontage per room tag (orientation check after the loop) */
   const sunOf = new Map<string, number>();
   /** day-facade frontage per room tag (Fixer 2 design flags) */
   const dayOf = new Map<string, number>();
   const facOf = new Map<string, number>();
+  const stripIns = stripInset(wf, extra);
   for (const r of it.rooms) {
     const ps = pieces.get(r.tag);
     if (!ps || !ps.length) return { ruleId: 'C-H9', message_de: `Raum '${r.tag}' ohne Fläche` };
@@ -943,16 +998,18 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
       if (firm) return { ruleId: 'B2-MINWIDTH', message_de: `${r.tag}: Raumstreifen schmaler als ${fmtM(SLIVER)}` };
       add('sliver', 1.0 * thin);
     }
-    // Nutzer 16.11.2026 (Bild 2, „wegen der festen Dielenbreite ein sehr schmaler Streifen WK“): ein Aufenthaltsraum hat keinen
-    // Schlauch schmaler als STREIFEN_MIN_MM – etwa der Rest zwischen einem Gang fester Breite und der Kerbe der Nachbarwohnung.
+    // Nutzer 16.11.2026 (Bild 2, „wegen der festen Dielenbreite ein sehr schmaler Streifen WK“) und 17.11.2026 („keine schmalen,
+    // langen Raumfortsätze in irgendeinem Raum“): kein Raum hat einen Streifen schmaler als STREIFEN_MIN_MM netto (Flur 1,20 m,
+    // Nebenräume nur Fortsätze), gemessen wie die Prüfregel STREIFEN am ausgelieferten Plan (roomStripM2: lichte Maße, nicht
+    // Achsmaß – ein Dielenarm von 1,25 m Achse ist 1,15 m licht). Diele und Flur zusammen nach der Schleife (ein Raum im Plan).
     // Bis Stufe 2 zurückgestellt (search: `deferred`; die Bandstrukturen mit der Gangkante auf der Kerbkante bzw. breiterem
-    // Gang der nächsten Stufe rücken nach), danach Kosten; findet keine Stufe einen Grundriss ohne Schlauch, der nach Kosten
+    // Gang der nächsten Stufe rücken nach), danach Kosten; findet keine Stufe einen Grundriss ohne Streifen, der nach Kosten
     // nicht schlechter ist, gelten die zurückgestellten (zoneDeriveOver)
-    if (STREIFEN_TYPES.has(r.type) && ps.length > 1 && r.tag !== LOGGIA_TAG) {
-      const strip = thinPartArea(ps) / 1e6;
-      if (strip >= STREIFEN_MIN_AREA_M2) {
-        if (wetHard && !stripSoft && !streifenMild) return { ruleId: STREIFEN_RULE, message_de: `${r.tag}: ${fmtM2(strip)} schmaler als ${fmtM(STREIFEN_MIN_MM)} (Schlauch)` };
-        add('livingStrip', LIVING_STRIP_COST + strip);
+    if (!CIRC_TYPES.has(r.type) && r.tag !== LOGGIA_TAG) {
+      const strip = roomStripM2(r.type, ps, stripIns);
+      if (strip > 0) {
+        if (wetHard && !stripSoft && !streifenMildOn) return { ruleId: STREIFEN_RULE, message_de: `${r.tag}: ${fmtM2(strip)} schmaler als ${fmtM(STREIFEN_MIN_MM)} (Streifen)` };
+        add(STREIFEN_TYPES.has(r.type) ? 'livingStrip' : 'roomStrip', LIVING_STRIP_COST + strip);
       }
     }
     // Nutzer 14.11.2026 („seltsame Restflächen“): Bad, WC, Abstellraum und HWR sind ein Rechteck – kein L um eine Kernecke oder
@@ -1055,6 +1112,7 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
     total += area;
     areaOf.set(r.tag, area);
     if (CIRC_TYPES.has(r.type)) circArea += area;
+    if (SIDE_TYPES.has(r.type)) sideArea += area;
     // Fixer round 1: no narrow legs in night rooms (an L-shaped Zimmer with a 1,2-m corridor leg to its door)
     // (placements, not carved pieces: a piece beside a shaft notch is no leg)
     // Fixer round 2 (D1): the same for storage rooms / HWR – every leg of an L-shaped ABSTELL is a usable storage
@@ -1328,6 +1386,25 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
   // report – a Diele band beside a core notch keeps the clear width at the Wohnungstür (G4/BY slot 6: 0,83 m)
   const pass = unitPassage(it.rooms.map((r) => ({ tag: r.tag, type: r.type, rects: pieces.get(r.tag) ?? [] })), it.intents, wf.entry, params, undefined, passFrameOf(wf));
   if (pass && !pass.ok) return { ruleId: 'EV-PASSAGE', message_de: passageMessage(pass, params.passage.clear) };
+  // Streifen in Diele und Flur (Nutzer 17.11.2026, Regel STREIFEN): beide gehen im ausgelieferten Plan ohne Wand ineinander über und
+  // sind dort ein Raum „Diele“ (host/dto mergeCirculation) – gemessen wird die Vereinigung je zusammenhängender Gruppe; ein Flur ohne
+  // Diele (reiner Gang) mit 1,20 m, sonst 1,25 m netto (Dielenarm zur Schlafzimmertür, Gang neben der Kerbe)
+  {
+    const circ = it.rooms.filter((r) => CIRC_TYPES.has(r.type)).map((r) => ({ type: r.type, ps: pieces.get(r.tag) ?? [] }));
+    const groups: { types: Set<RoomType>; ps: Rect[] }[] = [];
+    for (const c of circ) {
+      const hit = groups.filter((g) => g.ps.some((q) => c.ps.some((p) => sharedLength(p, q) > 0)));
+      const g = { types: new Set<RoomType>([c.type, ...hit.flatMap((h) => [...h.types])]), ps: [...c.ps, ...hit.flatMap((h) => h.ps)] };
+      for (const h of hit) groups.splice(groups.indexOf(h), 1);
+      groups.push(g);
+    }
+    for (const g of groups) {
+      const strip = roomStripM2(g.types.has('DIELE') ? 'DIELE' : 'FLUR', g.ps, stripIns);
+      if (strip <= 0) continue;
+      if (wetHard && !stripSoft && !streifenMildOn) return { ruleId: STREIFEN_RULE, message_de: `Diele/Flur: ${fmtM2(strip)} schmaler als ${fmtM(STREIFEN_MIN_MM)} (Streifen)` };
+      add('roomStrip', LIVING_STRIP_COST + strip);
+    }
+  }
   // Nutzer 14.11.2026 („zu lange Flure statt Zimmer am Ende des Flurs“): a long corridor bar (≥ 4 m, aspect ≥ 3) should
   // end at an Aufenthaltsraum; ending at a Bad/Abstell/HWR or a wall it runs on as a passage past the rooms – a cost
   // Diele and Flur are separate leaves of the zone tree (merged in the DTO) – measured together as one walkway
@@ -1363,7 +1440,17 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
   }
   // Nutzervorgabe „keine Dielen über 12 m²“ (Diele und Flur zusammen, netto – im Plan ein Raum, EV-DIELE-MAX): Kosten, damit
   // die Suche Grundrisse darunter bevorzugt
-  if (!streifenMild && circArea > DIELE_MAX_M2 * 1e6) add('dieleMax', DIELE_MAX_COST + DIELE_MAX_COST_M2 * ((circArea - DIELE_MAX_M2 * 1e6) / 1e6));
+  // Koordinator 17.11.2026 (Mickten B1 k3: Diele 15,1 m² als langer Gang): ab DIELE_DEFER_M2 bis Stufe 2 zurückgestellt wie ein
+  // Streifen – ein Grundriss darunter geht vor, wenn er nach Kosten nicht schlechter ist (zoneDeriveOver); sonst nur Kosten
+  if (!streifenMildOn && circArea > DIELE_MAX_M2 * 1e6) {
+    if (wetHard && !stripSoft && circArea > DIELE_DEFER_M2 * 1e6) return { ruleId: STREIFEN_RULE, message_de: `Diele und Flur ${(circArea / 1e6).toFixed(1)} m² > ${DIELE_MAX_M2} m²` };
+    add('dieleMax', DIELE_MAX_COST + DIELE_MAX_COST_M2 * ((circArea - DIELE_MAX_M2 * 1e6) / 1e6));
+  }
+  // Koordinator 17.11.2026: Nebenflächen (Diele, Flur, Bad, WC, Abstellraum) im Verhältnis zur Wohnung – über SIDE_SHARE_GOOD steil
+  {
+    const share = total > 0 ? sideArea / total : 0;
+    if (share > SIDE_SHARE_GOOD) add('sideShare', SIDE_SHARE_COST * (share - SIDE_SHARE_GOOD));
+  }
   // circulation share (C-S5 / s_circ, review round 2: no 14-m² Diele in a 38-m² 1Zi)
   if (firm && circShare > CIRC_MAX) return { ruleId: 'C-S5', message_de: `Verkehrsfläche ${Math.round(circShare * 100)} % > ${Math.round(CIRC_MAX * 100)} %` };
   // Bürovorgabe (02.11.2026): low circulation is one of the most important rules – steep above CIRC_GOOD
@@ -2815,7 +2902,11 @@ function zoneDeriveOver(ctx: SlotContext, cert: LibraryCertification, P: Profile
             const n = all.slice(before).filter((c) => (plain && !plainFound ? !hasBand(c) : hasBand(c))).length;
             if (n >= budget.derivationsPerContext * 2 && autoKinds.every((k) => tried.has(k) || !group.some((x) => x.kitchenKind === k))) break;
           }
-          plainFound ||= all.slice(before).some((c) => !hasBand(c));
+          // Nutzer 17.11.2026 (Streifen): ein Fund zählt erst, wenn er nicht teurer ist als der beste zurückgestellte Grundriss mit
+          // Streifen dieser Stufe – sonst sucht die nächste Ebene weiter (Mickten B1 k2: Ebene 0 fand nur eine 2,45 m tiefe Diele
+          // von 18 m², der Gang mit 1,75 m an der Kerbkante liegt erst in Ebene 1)
+          const defMin = deferred.filter((d) => d.tier === tier).reduce((m, d) => Math.min(m, d.ev.cost), Number.POSITIVE_INFINITY);
+          plainFound ||= all.slice(before).some((c) => !hasBand(c) && (streifenMildOn || c.ev.cost <= defMin));
           bandFound ||= all.slice(before).some(hasBand);
           if ((!plain || plainFound) && (!lo || bandFound)) break;
         }
@@ -2833,8 +2924,8 @@ function zoneDeriveOver(ctx: SlotContext, cert: LibraryCertification, P: Profile
   // die bis Stufe 2 zurückgestellten (`deferred`) vor denen der Stufe 3: die strengere Stufe hält Raumgrößen, Diele und
   // Bad am Schacht (Prüfung 16.11.2026: Bench zeilen g1 b2 U2 bekam in Stufe 3 Diele 14,4 statt 12,7 m² mit kleinerem
   // Schlauch). Der Schlauch steht dann als Befund im Bericht – lieber ein Befund als ein fehlender oder schlechterer Plan
-  if (!streifenMild) {
-    const isStrip = (c: (typeof all)[number]) => c.ev.terms['livingStrip'] !== undefined;
+  if (!streifenMildOn) {
+    const isStrip = (c: (typeof all)[number]) => c.ev.terms['livingStrip'] !== undefined || c.ev.terms['roomStrip'] !== undefined;
     const free = all.filter((c) => !isStrip(c));
     const minFree = free.length ? Math.min(...free.map((c) => c.ev.cost)) : Number.POSITIVE_INFINITY;
     const t0 = deferred.length ? (Math.min(...deferred.map((d) => d.tier)) as Tier) : null;

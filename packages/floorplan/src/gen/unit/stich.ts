@@ -9,6 +9,7 @@ import { inscribed } from './zones';
 import { passFrameOf, unitPassage } from './engine/passage';
 import { retagPiece } from './retag';
 import { windowNeed, type UnitParams } from './engine/params';
+import { roomStrips, stripTotal } from './engine/strips';
 
 /**
  * RFC 014 § 3.2 (U3b) – EV-FLUR-STICH and the repair STICH_KUERZEN: a FLUR ends at its last door. The part of a
@@ -412,6 +413,7 @@ export function trimStich(d: UnitDerivation, ctx: SlotContext, params: UnitParam
     const cuts = [...stichCuts(rooms, d.intents, params, f.phase, f.entry), ...sliverCuts(rooms)];
     if (!cuts.length) break;
     let applied = false;
+    const stripBefore = stripTotal(roomStrips(rooms, f, params));
     for (const c of cuts) {
       const fl = rooms.find((r) => r.tag === c.flTag) as RoomRect;
       const lShaped = (r: RoomRect): boolean => NIGHT_RECEIVER.has(r.type) && r.rects.length === 1 && mergeInto(r.rects, c.cut).length > 1;
@@ -475,6 +477,10 @@ export function trimStich(d: UnitDerivation, ctx: SlotContext, params: UnitParam
               ? { ...x, rects: recv }
               : x,
         );
+        // Nutzer 17.11.2026 („keine schmalen, langen Raumfortsätze in irgendeinem Raum“, Regel STREIFEN): das Dielen-/Flurende geht
+        // nicht an einen Raum, der damit einen Fortsatz schmaler als 1,25 m netto bekommt (Mickten B1 k3: das 0,5-m-Ende der
+        // Diele wurde ein Streifen des Bads), und die Kürzung lässt keinen schmalen Dielen-/Flurrest stehen
+        if (stripTotal(roomStrips(next, f, params)) > stripBefore + 0.01) continue;
         // EV-PASSAGE after the cut (the join to the Diele and every door contact is kept by construction)
         const pass = unitPassage(next, d.intents, f.entry, params, undefined, passFrameOf(f));
         if (pass && !pass.ok) continue;
