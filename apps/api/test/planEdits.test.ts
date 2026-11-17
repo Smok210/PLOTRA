@@ -12,7 +12,7 @@ import type { Ctx } from '../src/context.js';
 import { ROLE_IDS } from '../src/db.js';
 import { hashPassword } from '../src/lib/auth.js';
 import { objectId, sha256 } from '../src/lib/ids.js';
-import { canonicalJson, freezeBase, parsePlanEditKey, PLAN_EDIT_LIMITS, validateOps } from '../src/lib/planEdits.js';
+import { canonicalJson, freezeBase, parsePlanEditKey, PLAN_EDIT_LIMITS, PLAN_OP_NAMES, validateOps } from '../src/lib/planEdits.js';
 import { recordAgreement } from '../src/routes/auth.js';
 import { DEMO_EMAIL } from '../src/seed.js';
 
@@ -50,6 +50,8 @@ const ops = [
   { op: 'door.flip', id: 'd.2', hinge: 'b', swingInto: null },
   { op: 'room.rename', id: 'r1', label: 'Arbeiten', type: 'study' },
   { op: 'wall.move', id: 'w1', delta: -0.375 },
+  { op: 'wall.add', id: 'nw1', roomId: 'r1', p: [1.5, 2], angle: 90, door: true },
+  { op: 'furniture.add', id: 'f9', type: 'sessel', w: 0.8, d: 0.8, t: 1, offset: 0.05, rotation: 0, refWallId: 'w1' },
 ];
 const url = (b = 'b1', i: number | string = 0, s = scenarioId, p = projectId) => `/api/projects/${p}/plan-edits/${s}/${b}/${i}`;
 const count = () => (ctx.db.prepare('SELECT COUNT(*) AS n FROM floorplan_edits').get() as { n: number }).n;
@@ -101,6 +103,39 @@ describe('reine Funktionen', () => {
     expect(() => validateOps([{ op: 'door.move', id: 'd1', t: Infinity }])).toThrow(/ops\.0\.t/);
     expect(() => validateOps([{ op: 'door.move', id: 'd1', t: '0.5' }])).toThrow(/ops\.0\.t/);
     expect(() => validateOps({})).toThrow(/array/);
+  });
+
+  it('Operationen des Editors E2b/E2c und des Möbelkatalogs werden angenommen', () => {
+    const all = [
+      { op: 'wall.remove', id: 'w31' },
+      { op: 'wall.add', id: 'nw.1', roomId: 'r4', p: [1.6, 3], angle: 90, type: 'ZIMMER', label: 'Zimmer', door: true },
+      { op: 'wall.add', id: 'nw.2', roomId: 'r4', p: [-3.25, 0], angle: 0 },
+      { op: 'door.add', id: 'nd1', wallId: 'w28', t: 0.6 },
+      { op: 'door.add', id: 'nd2', wallId: 'w28', t: 1.6, width: 1.01 },
+      { op: 'door.remove', id: 'd2' },
+      { op: 'furniture.add', id: 'f1', type: 'bett-doppel', w: 1.6, d: 2, t: 1, offset: 0.05, rotation: 90, refWallId: 'w28' },
+      { op: 'furniture.swap', id: 'm18', type: 'esstisch', w: 1.6, d: 1.8, t: 1, offset: 0.05, rotation: 0, refWallId: null },
+      { op: 'furniture.swap', id: 'm4', type: 'kuechenzeile', w: 3.3, d: 0.6, t: 1, offset: 0.125, rotation: 90 },
+    ];
+    expect(validateOps(all).ops).toEqual(all);
+    for (const name of ['wall.remove', 'wall.add', 'door.add', 'door.remove', 'furniture.add', 'furniture.swap']) expect(PLAN_OP_NAMES).toContain(name);
+    // Fehler nennen Stelle und Feld
+    const bad: [unknown, RegExp][] = [
+      [{ op: 'wall.add', id: 'n', roomId: 'r4', p: [1], angle: 0 }, /ops\.0\.p/],
+      [{ op: 'wall.add', id: 'n', roomId: 'r4', p: [1, 2], angle: 400 }, /ops\.0\.angle/],
+      [{ op: 'wall.add', id: 'n', roomId: 'r 4', p: [1, 2], angle: 0 }, /ops\.0\.roomId/],
+      [{ op: 'wall.add', id: 'n', roomId: 'r4', p: [1, 20000], angle: 0 }, /ops\.0\.p/],
+      [{ op: 'wall.add', id: 'n', roomId: 'r4', p: [1, 2], angle: 0, door: 'ja' }, /ops\.0\.door/],
+      [{ op: 'wall.add', id: 'n', roomId: 'r4', p: [1, 2], angle: 0, type: 'x'.repeat(41) }, /ops\.0\.type/],
+      [{ op: 'door.add', id: 'n', wallId: 'w1' }, /ops\.0\.t/],
+      [{ op: 'door.add', id: 'n', wallId: 'w1', t: 1, width: 0.2 }, /ops\.0\.width/],
+      [{ op: 'furniture.add', id: 'f', type: 'Bett', w: 1, d: 2, t: 0, offset: 0, rotation: 0, refWallId: 'w1' }, /ops\.0\.type/],
+      [{ op: 'furniture.add', id: 'f', type: 'bett', w: 0, d: 2, t: 0, offset: 0, rotation: 0, refWallId: 'w1' }, /ops\.0\.w/],
+      [{ op: 'furniture.add', id: 'f', type: 'bett', w: 1, d: 11, t: 0, offset: 0, rotation: 0, refWallId: 'w1' }, /ops\.0\.d/],
+      [{ op: 'furniture.add', id: 'f', type: 'bett', w: 1, d: 2, t: 0, offset: 0, rotation: 0 }, /ops\.0\.refWallId/],
+      [{ op: 'furniture.swap', id: 'f', type: 'bett', w: 1, d: 2, t: 0, offset: 0 }, /ops\.0\.rotation/],
+    ];
+    for (const [op, re] of bad) expect(() => validateOps([op]), JSON.stringify(op)).toThrow(re);
   });
 
   it('Schlüssel aus dem Pfad', () => {
