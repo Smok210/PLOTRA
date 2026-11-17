@@ -29,7 +29,7 @@
     gap: 0.4rem;
     align-items: center;
     background: var(--grey-50);
-    border: 2px solid var(--grey-200);
+    border: 1px solid var(--grey-200);
     border-radius: var(--radius-md);
     padding: 3px 3px 3px 10px;
     min-width: 0;

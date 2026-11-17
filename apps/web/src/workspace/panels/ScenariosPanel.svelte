@@ -269,7 +269,7 @@
   }
   .scenario-card {
     position: relative;
-    border: 2px solid var(--grey-200);
+    border: 1px solid var(--grey-200);
     border-radius: var(--radius-md);
     transition: border-color var(--transition-control);
   }

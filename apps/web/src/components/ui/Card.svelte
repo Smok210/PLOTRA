@@ -23,7 +23,7 @@
 
 <style>
   .cardContainer {
-    border: 2px solid var(--grey-200);
+    border: 1px solid var(--grey-200);
     border-radius: var(--radius-lg);
     background: var(--white);
     min-width: 0;

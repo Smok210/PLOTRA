@@ -170,11 +170,11 @@
                   </div>
                   {#if p.contextStatus === 'PENDING'}<div class="pendingOverlay">{t('Building project context…')}</div>{/if}
                 </div>
+                <!-- Designsystem D: Kennung in Mono über dem Namen (Datum · Varianten), darunter der Ort -->
                 <div class="meta">
+                  <span class="hk-kennung">{formatDate(p.createdAt)} · {t('Scenarios: {n}', { n: p.numberOfEvaluations ?? 0 })}</span>
                   <span class="project-name">{p.name}</span>
-                  <span class="project-city">{p.city ?? t('Location not set')}</span>
-                  <span class="project-location">{p.district ?? ''}</span>
-                  <span class="created-at-text">{formatDate(p.createdAt)}</span>
+                  <span class="project-city">{p.city ?? t('Location not set')}{#if p.district} · {p.district}{/if}</span>
                 </div>
               </a>
               {#if canDelete(p)}
@@ -283,21 +283,39 @@
     padding: 0.5rem 0.75rem;
     color: var(--grey-600);
   }
+  .home-menu-button {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
   .home-menu-button:hover {
-    background: var(--green-200);
+    background: var(--green-150);
+  }
+  /* gewählter Filter: voller Grenzpunkt davor (wie die Themenwahl im Blog von plotra.ai) */
+  .home-menu-button::before {
+    content: '';
+    box-sizing: border-box;
+    flex: none;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    border: 2px solid var(--grey-400);
   }
   .home-menu-button.selected {
-    background: var(--green-100);
-    color: var(--green-600);
-    font-weight: 700;
+    color: var(--grey-700);
+    font-weight: 600;
+  }
+  .home-menu-button.selected::before {
+    border-color: var(--grey-700);
+    background: var(--grey-700);
   }
   .spacer {
     flex: 1;
   }
   .betaBox {
-    background: var(--green-600);
-    color: var(--green-50);
-    border-radius: var(--radius-lg);
+    background: var(--grey-700);
+    color: var(--white);
+    border-radius: var(--ui-r);
     padding: 1.25rem;
     display: flex;
     flex-direction: column;
@@ -366,8 +384,8 @@
   .card {
     position: relative;
     height: 17.5rem;
-    border-radius: var(--radius-lg);
-    border: 2px solid var(--grey-200);
+    border-radius: var(--ui-r);
+    border: 1px solid var(--grey-200);
     background: var(--white);
     overflow: hidden;
     transition: border-color var(--transition-control), box-shadow var(--transition-control);
@@ -389,9 +407,9 @@
     background: #f4f1fa;
   }
   .card.project:hover,
+  .card.project:hover,
   .card.project:focus-within {
-    border-color: var(--green-300);
-    box-shadow: var(--shadow-sm);
+    border-color: var(--grey-500);
   }
   .card-link {
     display: flex;
@@ -421,11 +439,11 @@
     transition: opacity var(--transition-control);
   }
   .hover-info span {
-    background: #000000b3;
+    background: var(--grey-700);
     color: var(--white);
     font-size: var(--fs-2xs);
     padding: 2px 6px;
-    border-radius: 4px;
+    border-radius: var(--ui-r-sm);
   }
   .card:hover .hover-info,
   .card:focus-within .hover-info {
@@ -457,18 +475,12 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .project-city,
-  .project-location {
+  .project-city {
     font-size: var(--fs-xs);
     color: var(--grey-500);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .created-at-text {
-    margin-top: auto;
-    font-size: var(--fs-2xs);
-    color: var(--grey-400);
   }
   .deleteButtonWrapper {
     position: absolute;
@@ -504,10 +516,10 @@
     vertical-align: middle;
   }
   .projectRow td:first-child {
-    border-radius: 0.35rem 0 0 0.35rem;
+    border-radius: var(--ui-r-sm) 0 0 var(--ui-r-sm);
   }
   .projectRow td:last-child {
-    border-radius: 0 0.35rem 0.35rem 0;
+    border-radius: 0 var(--ui-r-sm) var(--ui-r-sm) 0;
   }
   .projectRow {
     cursor: pointer;

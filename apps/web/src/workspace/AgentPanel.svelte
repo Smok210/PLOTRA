@@ -562,7 +562,7 @@
   .composer {
     margin: 0 1rem 1rem;
     background: var(--white);
-    border: 2px solid var(--grey-200);
+    border: 1px solid var(--grey-200);
     border-radius: var(--control-radius);
     box-shadow: var(--shadow-sm);
     transition: border-color var(--transition-control);

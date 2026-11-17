@@ -99,7 +99,7 @@
   }
   .hero {
     position: relative;
-    background: linear-gradient(135deg, var(--green-50), var(--green-100));
+    background: var(--green-100);
     padding: 1.5rem 9rem 1.5rem 1.5rem;
     border-radius: var(--radius-md) var(--radius-md) 0 0;
     min-height: 9rem;

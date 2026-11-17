@@ -52,7 +52,7 @@
     height: 3.25rem;
     text-align: center;
     font-size: var(--fs-lg);
-    border: 2px solid var(--grey-200);
+    border: 1px solid var(--grey-200);
     border-radius: var(--radius-md);
     background: var(--grey-50);
     color: var(--grey-700);

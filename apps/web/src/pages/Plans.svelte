@@ -3,7 +3,6 @@
   import AppTopbar from '../components/layout/AppTopbar.svelte';
   import Button from '../components/ui/Button.svelte';
   import Select from '../components/ui/Select.svelte';
-  import Icon from '../components/ui/Icon.svelte';
   import Wordmark from '../components/ui/Wordmark.svelte';
   import { billingApi } from '../lib/api/endpoints';
   import { qk } from '../lib/query';
@@ -67,6 +66,8 @@
     {:else}
       <div class="grid">
         <section class="plan-card plan-card--highlight" aria-labelledby="pro-title">
+          <!-- Designsystem D: empfohlener Tarif mit violetter Kante und vier Grenzpunkten wie auf plotra.ai/preise -->
+          <i class="eckpunkt" aria-hidden="true"></i><i class="eckpunkt" aria-hidden="true"></i><i class="eckpunkt" aria-hidden="true"></i><i class="eckpunkt" aria-hidden="true"></i>
           <span class="plan-badge">{t('POPULAR')}</span>
           <h3 id="pro-title"><Wordmark href="" pro /></h3>
           <Select
@@ -81,10 +82,10 @@
             <Button variant="primary" stretch {loading} onclick={upgrade}>{t('Upgrade to Pro')}</Button>
           {/if}
           <ul>
-            <li><Icon name="check" size={16} /> {t('{n} credits/month', { n: credits })}</li>
-            <li><Icon name="check" size={16} /> {t('Unlimited projects')}</li>
-            <li><Icon name="check" size={16} /> {t('Export to pdf, 3dm, obj and xls')}</li>
-            <li><Icon name="check" size={16} /> {t('Compare scenarios')}</li>
+            <li>{t('{n} credits/month', { n: credits })}</li>
+            <li>{t('Unlimited projects')}</li>
+            <li>{t('Export to pdf, 3dm, obj and xls')}</li>
+            <li>{t('Compare scenarios')}</li>
           </ul>
         </section>
         <section class="plan-card" aria-labelledby="ent-title">
@@ -93,9 +94,9 @@
           <div class="price"><strong>{t('Custom')}</strong></div>
           <Button stretch disabled={enterpriseSent} onclick={talkToSales}>{enterpriseSent ? t('Request sent') : t('Talk to sales')}</Button>
           <ul>
-            <li><Icon name="check" size={16} /> {t('Dedicated onboarding & training')}</li>
-            <li><Icon name="check" size={16} /> {t('Priority support')}</li>
-            <li><Icon name="check" size={16} /> {t('Volume licensing')}</li>
+            <li>{t('Dedicated onboarding & training')}</li>
+            <li>{t('Priority support')}</li>
+            <li>{t('Volume licensing')}</li>
           </ul>
         </section>
       </div>
@@ -115,7 +116,7 @@
     margin-bottom: 2rem;
   }
   .ph p {
-    color: var(--grey-400);
+    color: var(--grey-500);
     margin-top: 0.5rem;
   }
   .grid {
@@ -128,8 +129,8 @@
   }
   .plan-card {
     position: relative;
-    border: 2px solid var(--grey-200);
-    border-radius: var(--radius-lg);
+    border: 1px solid var(--grey-200);
+    border-radius: var(--ui-r);
     padding: 1.75rem;
     display: flex;
     flex-direction: column;
@@ -137,36 +138,50 @@
     background: var(--white);
   }
   .plan-card--highlight {
-    border-color: var(--green-300);
-    transition: box-shadow var(--transition-control);
+    border: 1.5px solid var(--blue-400);
+    border-radius: 0;
   }
-  .plan-card--highlight:hover {
-    box-shadow: var(--shadow-md);
+  .eckpunkt {
+    position: absolute;
+    box-sizing: border-box;
+    width: 13px;
+    height: 13px;
+    border: 3px solid var(--grey-700);
+    border-radius: 50%;
+    background: var(--white);
   }
+  .eckpunkt:nth-of-type(1) { left: -7px; top: -7px; }
+  .eckpunkt:nth-of-type(2) { right: -7px; top: -7px; }
+  .eckpunkt:nth-of-type(3) { left: -7px; bottom: -7px; }
+  .eckpunkt:nth-of-type(4) { right: -7px; bottom: -7px; }
+  /* Kennung statt Pille: Mono, Großbuchstaben, violette Kante */
   .plan-badge {
     position: absolute;
-    top: -0.75rem;
-    right: 1.25rem;
-    background: var(--green-600);
-    color: var(--green-50);
-    font-size: var(--fs-2xs);
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    padding: 3px 10px;
+    top: -0.7rem;
+    right: 1.5rem;
+    background: var(--white);
+    color: var(--blue-500);
+    border: 1px solid var(--blue-400);
+    font-family: var(--font-family-mono);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 2px 8px;
     border-radius: var(--ui-r-sm);
   }
   h3 {
     font-size: var(--fs-lg);
   }
   .sub {
-    color: var(--grey-400);
+    color: var(--grey-500);
   }
   .price strong {
     font-size: var(--fs-2xl);
     color: var(--grey-700);
+    font-variant-numeric: tabular-nums;
   }
   .price span {
-    color: var(--grey-400);
+    color: var(--grey-500);
     margin-left: 0.25rem;
   }
   ul {
@@ -177,18 +192,25 @@
     gap: 0.5rem;
     font-size: var(--fs-sm);
   }
+  /* Aufzählung mit Ring statt Haken (wie .punkte auf plotra.ai) */
   li {
     display: flex;
-    gap: 0.5rem;
+    gap: 0.6rem;
     align-items: center;
   }
-  li :global(svg) {
-    color: var(--green-500);
+  li::before {
+    content: '';
+    box-sizing: border-box;
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border: 2.5px solid var(--grey-700);
+    border-radius: 50%;
   }
   .contact {
     text-align: center;
     margin-top: 2rem;
-    color: var(--grey-400);
+    color: var(--grey-500);
   }
   @media (max-width: 720px) {
     .grid {

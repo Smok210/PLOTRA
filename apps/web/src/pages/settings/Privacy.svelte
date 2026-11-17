@@ -34,7 +34,7 @@
     display: flex;
     align-items: center;
     gap: 1rem;
-    border: 2px solid var(--grey-200);
+    border: 1px solid var(--grey-200);
     border-radius: var(--radius-lg);
     padding: 1rem;
     color: var(--grey-700);

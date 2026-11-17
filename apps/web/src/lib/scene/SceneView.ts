@@ -60,8 +60,12 @@ export const COLORS = {
   park: 0xbfddd3,
   parkLine: 0x8fc4b5,
   guide: 0xe22d4c,
-  tree: 0x8fc4b5,
-  trunk: 0x8a7b6a
+  /**
+   * Bäume (Designsystem D, 17.11.2026): Salbei-hell statt des kräftigeren Mint – Bäume sind Bestand und Landschaft, sie
+   * sollen hinter dem Geplanten zurücktreten; Stamm im kühlen Grau statt Braun (kein dritter Farbton)
+   */
+  tree: 0xbfddd3,
+  trunk: 0x8a9a96
 };
 
 export type ColorBy = 'none' | 'function' | 'unit' | 'heights';
@@ -3102,7 +3106,7 @@ export class SceneView {
       const m = o as THREE.Mesh;
       if (!m.material) return;
       const cat = o.userData.category as string | undefined;
-      if (!cat || cat === 'zone' || cat.startsWith('analysis')) {
+      if (!cat || cat === 'zone' || cat === 'zone-corner' || cat.startsWith('analysis')) {
         if (o.visible) {
           hidden.push(o);
           o.visible = false;

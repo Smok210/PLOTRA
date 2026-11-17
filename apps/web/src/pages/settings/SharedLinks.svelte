@@ -87,7 +87,7 @@
     display: flex;
     gap: 1rem;
     align-items: center;
-    border: 2px solid var(--grey-200);
+    border: 1px solid var(--grey-200);
     border-radius: var(--radius-lg);
     padding: 0.75rem;
     flex-wrap: wrap;

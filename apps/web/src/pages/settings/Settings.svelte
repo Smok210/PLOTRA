@@ -130,12 +130,14 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* Kategorie als Kennung (Designsystem D): Mono, Großbuchstaben */
   .nav-category {
-    font-size: var(--fs-2xs);
-    font-weight: 600;
-    letter-spacing: 0.08em;
+    font-family: var(--font-family-mono);
+    font-size: 11px;
+    font-weight: 400;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
-    color: var(--grey-400);
+    color: var(--grey-500);
     margin: 0.9rem 0 0.3rem;
   }
   .navItem {
@@ -149,16 +151,19 @@
     text-decoration: none;
   }
   .navItem :global(.nav-icon) {
-    color: var(--green-600);
-    opacity: 0.7;
+    color: var(--grey-500);
   }
   .navItem:hover {
-    background: var(--green-200);
+    background: var(--green-150);
   }
   .navItem.active {
-    background: var(--green-100);
-    color: var(--green-600);
+    background: var(--white);
+    color: var(--grey-700);
     font-weight: 600;
+    box-shadow: inset 2px 0 0 var(--blue-400);
+  }
+  .navItem.active :global(.nav-icon) {
+    color: var(--blue-400);
   }
   .content {
     flex: 1;

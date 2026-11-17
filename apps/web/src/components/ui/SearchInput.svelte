@@ -63,7 +63,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    border: 2px solid var(--grey-200);
+    border: 1px solid var(--grey-200);
     background: var(--grey-50);
     border-radius: var(--control-radius);
     padding: 0 8px 0 10px;
