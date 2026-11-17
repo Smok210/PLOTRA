@@ -1,34 +1,47 @@
 import type { Metadata } from 'next';
 import { Einladung } from '@/komponenten/Einladung';
-import { Aufnahme, Datenkarte, Szenenkopf, Teil, Teile } from '@/komponenten/Produkt';
-import { Nachbarn } from '@/komponenten/Schritte';
-import { WOHNUNGSMIX } from '@/inhalt/beispiel';
+import { Abschnitt, Ausschnitt, Feld, Fenster, Kopfband, Pruef, Segment, Titel, Werte } from '@/komponenten/Produkt';
+import { Weiter } from '@/komponenten/Schritte';
+import { Laermregel, Wohnungsmix } from '@/komponenten/seiten/Stuecke';
+import { TYPEN_KACHELN, TYPEN_PLAN, flaeche } from '@/komponenten/seiten/bilder';
 
-export const metadata: Metadata = { title: 'Grundrisse', description: 'Grundrisse in PLOTRA: Wände, Türen, Fenster und Räume anpassen, Typengrundrisse je Abschnitt, Wohnungsmix in Echtzeit.' };
+export const metadata: Metadata = { title: 'Grundrisse', description: 'Grundrisse in PLOTRA: Wohnungen mit Wänden, Türen, Fenstern und Möbeln, Typengrundrisse je Hausabschnitt, Schlafräume zur ruhigen Seite, geprüft nach Landesbauordnung.' };
+
 
 export default function Grundrisse() {
   return (
     <>
-      <Szenenkopf schritt={3} titel="Grundrisse" satz="108 Wohnungen im Blockrand, im Mittel 62 m²." />
-      <Teile>
-        <Teil titel="Schlafzimmer zur ruhigen Seite." text="PLOTRA kennt den Straßenlärm am Grundstück. Schlafräume kommen zur ruhigen Seite, Wohnräume dürfen zur Straße. Geprüft wird nach SächsBO.">
-          <Aufnahme name="grundrisse" alt="PLOTRA im Schritt Grundrisse: links Landesrecht SächsBO, Straßenlärm und Hauptwindrichtung, rechts der Geschossgrundriss des Blockrands im 3. Obergeschoss" />
-        </Teil>
-        <Teil gedreht titel="Vier Grundrisse je Abschnitt zur Wahl." text="Für jeden Hausabschnitt schlägt PLOTRA Typengrundrisse vor. Ein Klick tauscht ihn aus.">
-          <Aufnahme name="typen" alt="PLOTRA im Schritt Grundrisse: vier Typengrundrisse für einen Abschnitt zur Auswahl, daneben der Geschossgrundriss des Blockrands" />
-        </Teil>
-        <Teil titel="Wohnküche 35,2 m², Bad 4,3 m²." text="Jeder Raum hat seine Fläche, Möbel, Türen und Fenster. Wände lassen sich verschieben, die Flächen rechnen mit.">
-          <img className="aufnahme aufnahme--plan" src="/img/app/grundriss-detail.jpg" width={920} height={740} loading="lazy" alt="Ausschnitt aus einem Grundriss in PLOTRA: Wohnküche 35,2 m², Bad 4,3 m², Schlafen 15,2 m², Diele, Treppenhaus mit Aufzug" />
-        </Teil>
-        <Teil gedreht titel="44 Wohnungen mit zwei Zimmern, 4 mit vier." text="Der Mix steht neben dem Plan und zählt bei jeder Änderung mit.">
-          <Datenkarte titel="Wohnungsmix" zeilen={WOHNUNGSMIX.map(([name, anzahl, anteil]) => [name, `${anzahl} · ${anteil} %`])}>
-            <div className="bogen__mixbalken datenkarte__balken" role="img" aria-label="Wohnungsmix als Balken">
-              {WOHNUNGSMIX.map(([name, , anteil, farbe]) => <span key={name} style={{ flexGrow: anteil, background: farbe }}></span>)}
-            </div>
-          </Datenkarte>
-        </Teil>
-      </Teile>
-      <Nachbarn davor="baukoerper" danach="auswerten" />
+      <Kopfband titel="108 Wohnungen mit Wänden, Türen und Möbeln." satz="Je Hausabschnitt ein Typengrundriss, geprüft nach SächsBO. Wände lassen sich verschieben, Flächen und Wohnungsmix rechnen mit.">
+        <Fenster
+          aktiv="grundrisse"
+          panel={
+            <>
+              <Titel>Grundrisse</Titel>
+              <Segment namen={['EG', '1. OG', '2. OG', '3. OG']} an={3} />
+              <Werte zeilen={[['Landesrecht', 'SächsBO'], ['Straßenlärm', 'aus der Lärmkarte'], ['Wohnungen', '108'], ['Mittlere Größe', '62 m²']]} />
+              <Pruef>Schlafräume zur ruhigen Seite</Pruef>
+            </>
+          }
+        >
+          <Ausschnitt eager k="s-as--plan" c={flaeche('grundrisse')} alt="PLOTRA im Schritt Grundrisse: Geschossgrundriss des Blockrands im 3. Obergeschoss mit Wohnungen, Treppenhäusern, Wänden, Türen und Möbeln" />
+        </Fenster>
+      </Kopfband>
+
+      <Abschnitt titel="Schlafräume zur ruhigen Seite, Wohnräume zur Straße." satz="Landesrecht erkennt PLOTRA aus dem Standort, den Straßenlärm aus der Lärmkarte. Beides steuert, wohin die Räume kommen.">
+        <Laermregel />
+      </Abschnitt>
+
+      <Abschnitt titel="Vier Typengrundrisse je Abschnitt, einer ist gewählt." satz="Für jeden Hausabschnitt schlägt PLOTRA passende Grundrisse aus seiner Bibliothek mit 61 Typen vor. Ein Klick tauscht ihn aus.">
+        <Feld panel={<><Titel>Typengrundrisse</Titel><Ausschnitt c={TYPEN_KACHELN} alt="Panel aus PLOTRA: vier Typengrundrisse für Abschnitt 1 mit je 5 Wohnungen auf 292 m², der vierte ist gewählt" /></>}>
+          <Ausschnitt k="s-as--plan" c={TYPEN_PLAN} alt="Ausschnitt des Geschossgrundrisses in PLOTRA: die Wohnungen eines Blockrandflügels mit Räumen, Türen und Treppenhaus" />
+        </Feld>
+      </Abschnitt>
+
+      <Abschnitt titel="44 Wohnungen mit zwei Zimmern, 4 mit vier." satz="Der Mix steht neben dem Plan und zählt bei jeder Änderung mit. Im Mittel hat eine Wohnung 62 m².">
+        <Wohnungsmix />
+      </Abschnitt>
+
+      <Weiter hier="grundrisse" />
       <Einladung titel="Teilen Sie Ihre Baukörper in Wohnungen." satz="Grundrisse sind ab dem Tarif Pro enthalten." />
     </>
   );

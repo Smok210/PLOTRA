@@ -6,6 +6,8 @@ import { schriftKlassen } from '@/komponenten/schriften';
 import { SUCHMASCHINEN_FREIGEGEBEN, WEBSITE_URL } from '@/inhalt/seiten';
 import '../globals.css';
 import '../stil/hulle.css';
+import '../stil/start.css';
+import '../stil/seiten.css';
 
 /* Wurzel-Layout der englischen Seiten (/en/blog, /en/glossary). */
 export const metadata: Metadata = {

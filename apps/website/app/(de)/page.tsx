@@ -1,64 +1,83 @@
-import { Boegen, Vergleichsstreifen } from '@/komponenten/Boegen';
+import { Boegen } from '@/komponenten/Boegen';
 import { Assistentchat } from '@/komponenten/Assistentchat';
 import { Einladung } from '@/komponenten/Einladung';
 import { Ic } from '@/komponenten/Ic';
 import { Einstieg } from '@/komponenten/Einstieg';
+import { Grundrisse } from '@/komponenten/start/Grundrisse';
+import { Baurecht } from '@/komponenten/start/Baurecht';
+import { Varianten } from '@/komponenten/start/Varianten';
+import { LOESUNGSSEITEN } from '@/inhalt/loesungen';
 
-/* Startseite nach Entwurf H „Szene in vier Schritten“ (17.11.2026): eine ruhige Szene aus der App im Einstieg, die vier Schritte schalten ihre Zustände. */
+/*
+ * Startseite (Neugestaltung 17.11.2026, „klassisch SaaS, starkes UI“): nach dem Einstieg tragen Grundriss und Baurecht
+ * die Seite, dann Varianten, Assistent, Blätter, für wen, Abschluss. Rhythmus: weiß, Salbei, weiß, dunkle Bühne, weiß, Salbei.
+ */
+
+const FORMATE: [string, string][] = [['PDF', '4 Blätter je Variante'], ['DXF', 'Baukörper und Lageplan'], ['3DM', 'für Rhino'], ['XLSX', 'Kennzahlen und Flächen']];
 
 export default function Startseite() {
   return (
-    <div className="start">
+    <div className="start start--neu">
 
       <Einstieg />
 
-      <section className="start-abschnitt">
-        <div className="rahmen start-geteilt start-geteilt--bild">
-          <img className="start-bild" src="/img/start/grundriss.jpg" width={1040} height={790} loading="lazy" alt="PLOTRA: Grundriss eines Blockrands mit Wänden, Türen, Fenstern, Möbeln, Treppenhäusern und Raumflächen" />
-          <div className="start-text">
-            <h2 className="titel">108 Wohnungen. Jede Wand lässt sich verschieben.</h2>
-            <ul className="punkte">
-              <li>Flächen und Wohnungsmix rechnen sofort mit</li>
-              <li>Geprüft nach SächsBO</li>
-              <li>Schlafzimmer zur ruhigen Seite</li>
-            </ul>
-            <a className="textlink" href="/produkt/grundrisse/">Grundrisse ansehen <Ic n="pfeil" k="ic--klein" /></a>
-          </div>
-        </div>
-      </section>
+      <Grundrisse />
 
-      <section className="assistentband">
-        {/* Netz aus Knoten und Kanten: nur an dieser Stelle der Website, die Masche ist ein Grundstück */}
-        <svg className="assistentband__netz" viewBox="0 0 620 200" aria-hidden="true">
-          <path className="netz__flaeche" d="M300 90L420 50L520 110L470 170L340 160Z" fill="#9C8AD0" fillOpacity="0.18" />
-          <path d="M-10 140L90 90L190 130L300 90L420 50L520 110L600 80M90 90L130 170L190 130M190 130L340 160L300 90M340 160L470 170L520 110" fill="none" stroke="#9C8AD0" strokeWidth="2.5" pathLength={1} className="netz__kanten" />
-          <g className="netz__punkte" fill="#16332F" stroke="#FFFFFF" strokeWidth="3.5">
-            <circle cx="90" cy="90" r="7" /><circle cx="130" cy="170" r="7" /><circle cx="190" cy="130" r="7" /><circle cx="420" cy="50" r="7" />
-            <circle cx="520" cy="110" r="7" /><circle cx="470" cy="170" r="7" /><circle cx="340" cy="160" r="7" /><circle cx="600" cy="80" r="7" />
-          </g>
-          <circle cx="300" cy="90" r="10" fill="#9C8AD0" />
-        </svg>
-        <div className="rahmen start-geteilt start-geteilt--chat">
-          <div className="start-text">
-            <h2 className="assistentband__titel">Fragen Sie das Projekt.</h2>
-            <p className="assistentband__satz">Der KI-Assistent rechnet am Modell nach und antwortet mit Zahlen. Ändern darf er nur, was Sie freigeben.</p>
+      <Baurecht />
+
+      <Varianten />
+
+      <section className="st st--buehne" aria-labelledby="st-assistent">
+        <div className="as">
+          <div className="as-text">
+            <h2 className="st-titel" id="st-assistent">Fragen Sie das Projekt.</h2>
+            <p className="st-satz">Der Assistent liest Varianten, Kennzahlen und Prüfungen aus dem Modell und antwortet mit Zahlen. Im Modus „Nur lesen“ ändert er nichts.</p>
           </div>
           <Assistentchat />
         </div>
       </section>
 
-      <section className="start-abschnitt start-abschnitt--blaetter">
-        <div className="rahmen">
-          <div className="blaetter__kopf">
-            <h2 className="titel">Vier Blätter je Variante</h2>
+      <section className="st st--weiss" aria-labelledby="st-blaetter">
+        <div className="st-kopf">
+          <h2 className="st-titel" id="st-blaetter">Vier Blätter je Variante, fertig zum Erstgespräch.</h2>
+          <div className="st-rechts">
+            <p className="st-satz">Lageplan, Flächen und Wohnungen, Visualisierung, Grundriss: aus der Geometrie der Variante berechnet, ohne Nacharbeit im Layout.</p>
+            <a className="st-link" href="/produkt/export/">Export ansehen <Ic n="pfeil" k="ic--klein" /></a>
           </div>
+        </div>
+        <div className="bl">
           <Boegen />
-          <Vergleichsstreifen />
-          <a className="textlink" href="/produkt/export/">Export ansehen <Ic n="pfeil" k="ic--klein" /></a>
+          <ul className="bl-formate" aria-label="Exportformate">
+            {FORMATE.map(([f, z]) => <li key={f}><b>{f}</b><span>{z}</span></li>)}
+          </ul>
         </div>
       </section>
 
-      <Einladung titel="Probieren Sie es an Ihrem Grundstück aus." />
+      <section className="st st--salbei st--kurz" aria-labelledby="st-fuerwen">
+        <div className="fw">
+          <h2 className="st-titel" id="st-fuerwen">Zuerst für Architekturbüros.</h2>
+          <ul className="fw-liste">
+            {LOESUNGSSEITEN.map((l) => (
+              <li key={l.slug}>
+                <a href={`/loesungen/${l.slug}/`}>
+                  <span className="fw-name">{l.titel.replace(/^Für /, '')}</span>
+                  <span className="fw-satz">{l.satz}</span>
+                  <Ic n="pfeil" k="fw-pfeil" />
+                </a>
+              </li>
+            ))}
+            <li className="fw-preise">
+              <a href="/preise/">
+                <span className="fw-name">Preise</span>
+                <span className="fw-satz">Free mit einem Projekt für 0 €, Grundrisse ab Pro mit 99 € im Monat.</span>
+                <Ic n="pfeil" k="fw-pfeil" />
+              </a>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <Einladung titel="Laden Sie Ihr Grundstück. Das erste Projekt ist kostenlos." />
     </div>
   );
 }

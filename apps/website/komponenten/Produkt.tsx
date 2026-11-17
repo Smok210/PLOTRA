@@ -1,97 +1,125 @@
-import type { ReactNode } from 'react';
-import { Ic } from './Ic';
-import { SZENEN, type Zeile } from '@/inhalt/beispiel';
+import type { CSSProperties, ReactNode } from 'react';
+import { SCHRITTE } from '@/inhalt/seiten';
+import type { Crop } from './seiten/bilder';
 
-/* Bausteine der Unterseiten im Stil der Startseite (Entwurf H): Szene als Seitenkopf, echte Aufnahmen aus der App, Datenkarten mit den Werten des Beispielprojekts. */
+/*
+ * Bausteine der Unterseiten (Neugestaltung 17.11.2026). Jede Produktseite öffnet „ihren“ Reiter der App:
+ * dunkelgrüner Seitenkopf wie die Startseite, darunter das idealisierte App-Fenster mit echten Aufnahmen,
+ * danach wenige Abschnitte, die je ein echtes Stück des Schritts zeigen. Stile in app/stil/seiten.css.
+ */
 
-/** Weiße Karte mit Wertzeilen, wie die Karte in der Szene der Startseite. */
-export function Datenkarte({ titel, zeilen, children }: { titel: string; zeilen: Zeile[]; children?: ReactNode }) {
+/** Zeigt genau das Rechteck `c` aus einer App-Aufnahme (siehe seiten/bilder.ts). */
+export function Ausschnitt({ c, alt, eager, k, an }: { c: Crop; alt: string; eager?: boolean; k?: string; an?: boolean }) {
+  const stil: CSSProperties = { width: `${(c.w / c.cw) * 100}%`, left: `${(-c.x / c.cw) * 100}%`, top: `${(-c.y / c.ch) * 100}%` };
   return (
-    <div className="datenkarte">
-      <p className="datenkarte__titel">{titel}</p>
-      {children}
-      <dl>{zeilen.map(([name, wert]) => <div key={name}><dt>{name}</dt><dd>{wert}</dd></div>)}</dl>
+    <div className={k ? `s-as ${k}` : 's-as'} style={{ aspectRatio: `${c.cw} / ${c.ch}` }} data-da={an === undefined ? undefined : an ? '' : undefined} aria-hidden={an === false ? true : undefined}>
+      <img src={c.src} width={c.w} height={c.h} alt={an === false ? '' : alt} loading={eager ? 'eager' : 'lazy'} fetchPriority={eager ? 'high' : undefined} style={stil} />
     </div>
   );
 }
 
-/** Kopf einer Produktseite: die Szene der Startseite, angehalten im Zustand dieses Schritts. Die vier Schritte sind Links. */
-export function Szenenkopf({ schritt, titel, satz }: { schritt: 1 | 2 | 3 | 4; titel: string; satz: string }) {
-  const s = SZENEN[schritt - 1];
+/** Dunkelgrüner Seitenkopf: Hauptzeile, ein Satz, darunter (optional) das App-Fenster, das in die weiße Fläche ragt. */
+export function Kopfband({ titel, satz, children, nachSatz }: { titel: ReactNode; satz: string; children?: ReactNode; nachSatz?: ReactNode }) {
   return (
-    <section className="szene szene--seite">
-      <div className="szene__buehne">
-        <img
-          className="szene__bild ist-da"
-          src={`/img/start/szene-${schritt}.jpg`}
-          srcSet={`/img/start/szene-${schritt}-1600.jpg 1600w, /img/start/szene-${schritt}.jpg 3200w`}
-          sizes="100vw"
-          width={3200}
-          height={1500}
-          fetchPriority="high"
-          alt={`3D-Szene aus PLOTRA: das Beispielgrundstück in Dresden im Schritt ${s.name}`}
-        />
-        <div className="szene__schleier" aria-hidden="true"></div>
-      </div>
-      <div className="rahmen szene__inhalt">
-        <div className="szene__einstieg">
-          <h1 className="hauptzeile">{titel}</h1>
-          <p className="szene__satz">{satz}</p>
-        </div>
-        <div className="szene__karte">
-          <p className="szene__kartentitel">Leipziger Straße 1, Dresden</p>
-          {s.bild ? <img className="szene__kartenbild" src="/img/start/grundriss.jpg" width={1040} height={790} alt="Grundriss des 1. Obergeschosses mit Wänden, Türen und Möbeln" /> : null}
-          <dl>{s.zeilen.map(([name, wert]) => <div key={name}><dt>{name}</dt><dd>{wert}</dd></div>)}</dl>
+    <section className={children ? 's-sk s-sk--buehne' : 's-sk'}>
+      <div className="s-sk-kopf">
+        <h1 className="s-sk-titel">{titel}</h1>
+        <div className="s-sk-rechts">
+          <p className="s-sk-satz">{satz}</p>
+          {nachSatz}
         </div>
       </div>
-      <nav className="szene__schritte" aria-label="Die vier Schritte">
-        {SZENEN.map((x, i) => <a key={x.href} href={x.href} aria-current={i + 1 === schritt ? 'page' : undefined}><span>{i + 1}</span>{x.name}</a>)}
-      </nav>
+      {children ? <div className="s-sk-buehne">{children}</div> : null}
     </section>
   );
 }
 
-/** Schlichter Seitenkopf ohne Szene: Hauptzeile, ein Satz, bei Bedarf etwas daneben. */
-export function Seitenkopf({ titel, satz, children, daneben }: { titel: string; satz: string; children?: ReactNode; daneben?: ReactNode }) {
+function Marke() {
   return (
-    <section className="seitenkopf">
-      <div className={daneben ? 'rahmen seitenkopf__raster seitenkopf__raster--bild' : 'rahmen seitenkopf__raster'}>
-        <div className="seitenkopf__text">
-          <h1 className="hauptzeile">{titel}</h1>
-          <p className="vorspann">{satz}</p>
-          {children}
-        </div>
-        {daneben ? <div>{daneben}</div> : null}
-      </div>
-    </section>
+    <span className="wb-marke" aria-hidden="true">
+      <svg viewBox="0 0 100 140" width="11" height="15"><path d="M12 12L88 12L88 74L48 74L48 128L12 128Z" fill="none" stroke="#9C8AD0" strokeWidth="18" /><circle cx="12" cy="128" r="16" fill="#fff" /></svg>
+    </span>
   );
 }
 
-/** Rahmen um die Teile einer Seite. */
-export function Teile({ children }: { children: ReactNode }) {
-  return <section className="teile"><div className="rahmen">{children}</div></section>;
-}
-
-/** Ein Teil: kurzer Text links, Aufnahme oder Datenkarte rechts (mit „gedreht“ umgekehrt). */
-export function Teil({ titel, text, punkte, link, gedreht, children }: { titel: string; text?: string; punkte?: string[]; link?: { name: string; href: string }; gedreht?: boolean; children: ReactNode }) {
+/**
+ * Idealisiertes App-Fenster einer Produktseite. Die Reiter sind Links auf die Schrittseiten, der aktuelle ist gewählt.
+ * `leiste` ersetzt die Reiter (Export zeigt die Blattreiter), `panel` ist das Seitenpanel links, `children` die Arbeitsfläche.
+ */
+export function Fenster({ aktiv, panel, leiste, children }: { aktiv?: string; panel?: ReactNode; leiste?: ReactNode; children: ReactNode }) {
   return (
-    <div className={gedreht ? 'teil teil--gedreht' : 'teil'}>
-      <div className="start-text">
-        <h2 className="titel">{titel}</h2>
-        {text ? <p>{text}</p> : null}
-        {punkte ? <ul className="punkte">{punkte.map((p) => <li key={p}>{p}</li>)}</ul> : null}
-        {link ? <a className="textlink" href={link.href}>{link.name} <Ic n="pfeil" k="ic--klein" /></a> : null}
+    <div className="wb s-fw">
+      <div className="wb-leiste">
+        <Marke />
+        <span className="wb-projekt">Leipziger Straße 1, Dresden <i>·</i> Variante 1</span>
+        {leiste ?? (
+          <nav className="wb-reiter s-fw-reiter" aria-label="Schritte in PLOTRA">
+            {SCHRITTE.map((s) => <a key={s.href} href={s.href} aria-current={s.zeichen === aktiv ? 'page' : undefined}>{s.name}</a>)}
+          </nav>
+        )}
       </div>
-      <div className="teil__bild">{children}</div>
+      <div className={panel ? 's-fw-koerper' : 's-fw-koerper s-fw-koerper--voll'}>
+        {panel ? <div className="wb-panel s-fw-panel">{panel}</div> : null}
+        <div className="s-fw-flaeche">{children}</div>
+      </div>
     </div>
   );
 }
 
-/** Aufnahme aus der App (public/img/app, 1600 × 850, ohne Kopfzeile der App). */
-export function Aufnahme({ name, alt }: { name: string; alt: string }) {
-  return <img className="aufnahme" src={`/img/app/${name}.jpg`} width={1600} height={850} loading="lazy" alt={alt} />;
+/* ---------- Bausteine im Panel (Sprache der App) ---------- */
+
+export type Wert = [string, ReactNode];
+
+export function Titel({ children, rechts }: { children: ReactNode; rechts?: ReactNode }) {
+  return <p className="wb-panel__titel s-fp-titel"><span>{children}</span>{rechts ? <span className="s-fp-titel__rechts">{rechts}</span> : null}</p>;
 }
 
-export function Marken({ liste }: { liste: string[] }) {
-  return <p className="markenreihe">{liste.map((m) => <span className="marke marke--still" key={m}>{m}</span>)}</p>;
+export function Segment({ namen, an }: { namen: string[]; an: number }) {
+  return <div className="wb-segment">{namen.map((n, i) => <span key={n} data-an={i === an ? '' : undefined}>{n}</span>)}</div>;
+}
+
+export function Werte({ zeilen }: { zeilen: Wert[] }) {
+  // Mono nur für Zahlen und Werte; Wörter wie „aus der Lärmkarte“ stehen in DM Sans
+  const text = (w: ReactNode) => typeof w === 'string' && !/^[\d−+–]/.test(w);
+  return <dl className="wb-werte">{zeilen.map(([n, w]) => <div key={n}><dt>{n}</dt><dd data-text={text(w) ? '' : undefined}>{w}</dd></div>)}</dl>;
+}
+
+export function Kipp({ an }: { an?: boolean }) {
+  return <span className="wb-kipp" data-an={an ? '' : undefined} role="img" aria-label={an ? 'an' : 'aus'}></span>;
+}
+
+export function Pruef({ children }: { children: ReactNode }) {
+  return <p className="wb-pruef"><span aria-hidden="true"></span>{children}</p>;
+}
+
+/** Aktionsknopf im Panel, nur Abbildung (die Website löst in der App nichts aus). */
+export function Aktion({ children }: { children: ReactNode }) {
+  return <span className="s-fp-aktion" aria-hidden="true">{children}</span>;
+}
+
+/* ---------- Abschnitte ---------- */
+
+/** Ein Abschnitt: Überschrift und ein Satz, darunter ein echtes Stück des Schritts. */
+export function Abschnitt({ titel, satz, children, ruhig }: { titel: ReactNode; satz?: ReactNode; children: ReactNode; ruhig?: boolean }) {
+  return (
+    <section className={ruhig ? 's-ab s-ab--ruhig' : 's-ab'}>
+      <div className="s-ab-innen">
+        <div className="s-ab-kopf">
+          <h2 className="s-ab-titel">{titel}</h2>
+          {satz ? <p className="s-ab-satz">{satz}</p> : null}
+        </div>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+/** Rahmen um ein nachgebautes Stück Oberfläche: Panel links, Arbeitsfläche rechts. */
+export function Feld({ panel, children, breit }: { panel?: ReactNode; children: ReactNode; breit?: boolean }) {
+  return (
+    <div className={panel ? (breit ? 's-fe s-fe--breit' : 's-fe') : 's-fe s-fe--ohne'}>
+      {panel ? <div className="s-fe-panel">{panel}</div> : null}
+      <div className="s-fe-flaeche">{children}</div>
+    </div>
+  );
 }

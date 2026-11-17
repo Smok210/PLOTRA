@@ -48,19 +48,20 @@ export function Assistentchat() {
 
   const tippt = GESPRAECH.find((m) => m.art === 'frage' && takt >= m.tippen! && takt < m.start);
   return (
-    <div className="kichat" role="img" aria-label="Gespräch mit dem KI-Assistenten: Er prüft die Abstandsflächen einer Variante und vergleicht zwei Varianten nach GFZ und BGF.">
-      <div className="kichat__kopf" aria-hidden="true">
+    <div className="ki" role="img" aria-label="Gespräch mit dem KI-Assistenten: Er prüft die Abstandsflächen einer Variante und vergleicht zwei Varianten nach GFZ und BGF.">
+      <div className="ki-kopf" aria-hidden="true">
         {/* Grenzpunkt statt Funkelstern; rechts der echte Modus des Assistenten */}
-        <svg className="kichat__punkt" viewBox="0 0 14 14" width="14" height="14"><circle cx="7" cy="7" r="5" fill="#FFFFFF" stroke="currentColor" strokeWidth="3" /></svg>
-        <span className="kichat__titel">Assistent</span>
-        <span className="kichat__modus">Nur lesen</span>
+        <svg className="ki-punkt" viewBox="0 0 14 14" width="14" height="14"><circle cx="7" cy="7" r="5" fill="#16332F" stroke="currentColor" strokeWidth="3" /></svg>
+        <span className="ki-titel">Assistent</span>
+        <span className="ki-projekt">Leipziger Straße 1 · Variante 1</span>
+        <span className="ki-modus">Nur lesen</span>
       </div>
-      <div className="kichat__verlauf" aria-hidden="true">
+      <div className="ki-verlauf" aria-hidden="true">
         {GESPRAECH.filter((m) => takt >= m.start).map((m, i) => {
-          if (m.art === 'frage') return <p className="kichat__frage" key={i}>{m.text}</p>;
-          if (m.art === 'werkzeug') return <p className="kichat__werkzeug" key={i}><span></span>{m.text}</p>;
+          if (m.art === 'frage') return <p className="ki-frage" key={i}>{m.text}</p>;
+          if (m.art === 'werkzeug') return <p className="ki-werkzeug" key={i}><span></span>{m.text}</p>;
           if (m.art === 'tabelle') return (
-            <table className="kichat__tabelle" key={i}>
+            <table className="ki-tabelle" key={i}>
               <thead><tr><th></th><th>Variante 1</th><th>Variante 2</th></tr></thead>
               <tbody>
                 <tr><th scope="row">GFZ</th><td>3,08</td><td>2,50</td></tr>
@@ -68,10 +69,13 @@ export function Assistentchat() {
               </tbody>
             </table>
           );
-          return <p className="kichat__antwort" key={i}>{m.text.slice(0, (takt - m.start) * 3) || '…'}</p>;
+          return <p className="ki-antwort" key={i}>{m.text.slice(0, (takt - m.start) * 3) || '…'}</p>;
         })}
       </div>
-      <div className="kichat__eingabe" aria-hidden="true">{tippt ? tippt.text.slice(0, (takt - tippt.tippen!) * 2) : PLATZHALTER}</div>
+      <div className="ki-eingabe" aria-hidden="true">
+        <span className={tippt ? 'ki-eingabe__text ki-eingabe__text--tippt' : 'ki-eingabe__text'}>{tippt ? tippt.text.slice(0, (takt - tippt.tippen!) * 2) : PLATZHALTER}</span>
+        <span className="ki-senden"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
+      </div>
     </div>
   );
 }

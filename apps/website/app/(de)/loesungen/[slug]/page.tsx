@@ -1,8 +1,12 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Einladung } from '@/komponenten/Einladung';
-import { LOESUNGSSEITEN } from '@/inhalt/loesungen';
-import { APP_URL } from '@/inhalt/seiten';
+import { Ic } from '@/komponenten/Ic';
+import { Abschnitt, Kopfband } from '@/komponenten/Produkt';
+import { Lagen } from '@/komponenten/seiten/Lagen';
+import { Laermregel, SonneSchatten, Variantenvergleich } from '@/komponenten/seiten/Stuecke';
+import { LOESUNGSSEITEN, type Loesung } from '@/inhalt/loesungen';
+import { LOESUNGEN } from '@/inhalt/seiten';
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -16,37 +20,32 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return l ? { title: l.titel, description: l.beschreibung } : {};
 }
 
+function Vertiefung({ l }: { l: Loesung }) {
+  const v = l.vertiefung;
+  const stueck = v.stueck === 'laermregel' ? <Laermregel /> : v.stueck === 'vergleich' ? <Variantenvergleich /> : <SonneSchatten />;
+  return <Abschnitt titel={v.titel} satz={v.satz}>{stueck}</Abschnitt>;
+}
+
 export default async function Loesung({ params }: Props) {
   const { slug } = await params;
   const l = LOESUNGSSEITEN.find((x) => x.slug === slug);
   if (!l) notFound();
+  const andere = LOESUNGEN.filter((x) => !x.href.includes(l.slug));
 
   return (
     <>
-      <section className="seitenkopf">
-        <div className="rahmen seitenkopf__raster seitenkopf__raster--bild">
-          <div className="seitenkopf__text">
-            <h1 className="hauptzeile">{l.titel}</h1>
-            <p className="vorspann">{l.satz}</p>
-            <div className="knopfreihe"><a className="knopf knopf--haupt" href={APP_URL}>Kostenlos testen</a></div>
+      <Kopfband titel={l.hauptzeile} satz={l.satz}>
+        <Lagen lagen={l.lagen} name={l.titel} />
+      </Kopfband>
+      <Vertiefung l={l} />
+      <nav className="s-wt" aria-label="Weitere Lösungen">
+        <div className="s-wt-innen">
+          <div className="s-wt-reiter">
+            {LOESUNGEN.map((x) => <a key={x.href} href={x.href} aria-current={x.href.includes(l.slug) ? 'page' : undefined}>{x.name.replace(/^Für /, '')}</a>)}
           </div>
-          <img className="aufnahme aufnahme--szene" src={l.bild} width={1600} height={750} alt={l.bildtext} />
+          <a className="s-wt-weiter" href={andere[0].href}>{andere[0].name}<Ic n="pfeil" /></a>
         </div>
-      </section>
-
-      <section className="teile teile--dicht">
-        <div className="rahmen">
-          <div className="lagen">
-            {l.lagen.map((lage) => (
-              <div className="karte lage" key={lage.titel}>
-                <h2 className="untertitel">{lage.titel}</h2>
-                <p>{lage.text}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
+      </nav>
       <Einladung titel={l.abschluss} satz="Ein Projekt im Tarif Free: 0 €." />
     </>
   );
