@@ -124,5 +124,8 @@
   "Hand basin": "Lave-mains",
   "Shower {w} × {d} cm": "Douche {w} × {d} cm",
   "Bathtub": "Baignoire",
-  "Washing machine": "Lave-linge"
+  "Washing machine": "Lave-linge",
+  "Learning from your corrections is off.": "L'apprentissage à partir de vos corrections est désactivé.",
+  "Your corrections improve future floor plans for your office.": "Vos corrections améliorent les futurs plans de votre bureau.",
+  "Your corrections improve future floor plans – for your office and, anonymised, for everyone.": "Vos corrections améliorent les futurs plans – pour votre bureau et, anonymisées, pour tous."
 }
