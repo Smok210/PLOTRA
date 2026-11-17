@@ -58,7 +58,7 @@ export default function Startseite() {
         </div>
       </section>
 
-      <Einladung titel="Probieren Sie es an Ihrem Grundstück aus." ohneDemo />
+      <Einladung titel="Probieren Sie es an Ihrem Grundstück aus." />
     </div>
   );
 }
