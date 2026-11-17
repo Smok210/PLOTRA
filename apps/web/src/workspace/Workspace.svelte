@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   // Szenario-Arbeitsbereich /project/:projectId/scenario/:evaluationId
   import { sectionFocus } from '../lib/workspace/sectionFocus.svelte';
   import { onMount, onDestroy } from 'svelte';
@@ -92,6 +93,17 @@
   // gespeicherte Bearbeitungen laden, auch ohne geöffnetes Plan-Blatt (3D, Kennzahlen und Export folgen dem bearbeiteten Plan)
   $effect(() => {
     if (ws.projectId && ws.evaluationId) void planEditor.connect(ws.projectId, ws.evaluationId, planEditApiFor(ws.shareToken), ws.readOnly || !!ws.shareToken);
+  });
+  // Landesrecht des Standorts auch ohne geöffnete Grundriss-Karte ermitteln (Prüfung bearbeiteter Pläne braucht es)
+  $effect(() => {
+    const ref = ws.referencePoint;
+    const id = ws.projectId;
+    if (id && !ws.shareToken) untrack(() => void detailedPlans.setSite(id, ref));
+  });
+  // Prüfung bearbeiteter Pläne nach dem Landesrecht des Standorts: neu prüfen, sobald es feststeht oder sich ändert
+  $effect(() => {
+    void detailedPlans.legalState;
+    untrack(() => planEditor.recheckAll());
   });
   // DXF-Export der Grundrisse: Räume und Wände aus dem wirksamen detaillierten Plan (lib/export/dxf.ts)
   setFloorPlanDetail((b) => effectivePlans(b));

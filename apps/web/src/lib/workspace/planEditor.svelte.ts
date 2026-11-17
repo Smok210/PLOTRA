@@ -335,6 +335,11 @@ class PlanEditor {
     if (this.checks[key]) { const { [key]: _gone, ...rest } = this.checks; this.checks = rest; }
   }
 
+  /** alle bearbeiteten Abschnitte neu prüfen (z. B. wenn das Landesrecht des Standorts feststeht oder sich ändert) */
+  recheckAll(): void {
+    for (const [k, e] of Object.entries(this.entries)) if (e.base && (e.ops.length || e.revision > 0)) this.#scheduleCheck(k);
+  }
+
   #scheduleCheck(key: string): void {
     const old = this.#checkTimers.get(key);
     if (old) clearTimeout(old);
