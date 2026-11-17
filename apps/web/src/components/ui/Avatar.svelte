@@ -6,7 +6,8 @@
   }
   let { name = '', email = '', size = '2rem' }: Props = $props();
   const initial = $derived((name || email || '?').trim()[0]?.toUpperCase() ?? '?');
-  const PALETTE = ['#186d4e', '#23966d', '#9f2f63', '#539cc0', '#286bff', '#dc6803'];
+  // Designsystem D: nur Töne der vier Farben (Dunkelgrün, Grünblau, Violett, Grau aus Dunkelgrün)
+  const PALETTE = ['#16332f', '#2c7a6e', '#5b4ba3', '#4a3c8c', '#2a4a45', '#5c706c'];
   const color = $derived(PALETTE[[...(email || name)].reduce((s, c) => s + c.charCodeAt(0), 0) % PALETTE.length]);
 </script>
 
