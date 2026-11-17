@@ -61,7 +61,8 @@ export const FUNCTION_SWATCHES = [
 ];
 
 export const DEFAULT_BUILDING_FUNCTIONS = [
-  { id: 'apartments', name: 'Apartments', color: '#e6e0f4' },
-  { id: 'commercial', name: 'Commercial', color: '#9c8ad0' },
-  { id: 'other', name: 'Other', color: '#ffffff' }
+  // Designsystem D: Gebäude neutral – Wohnen weiß, Gewerbe Flieder-hell, Sonstiges hellgrau
+  { id: 'apartments', name: 'Apartments', color: '#ffffff' },
+  { id: 'commercial', name: 'Commercial', color: '#e6e0f4' },
+  { id: 'other', name: 'Other', color: '#eceeed' }
 ];

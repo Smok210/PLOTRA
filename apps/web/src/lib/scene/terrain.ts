@@ -114,13 +114,13 @@ export const SLOPE_CLASSES: { max: number; color: [number, number, number]; labe
   { max: Infinity, color: [200, 60, 50], label: '> 15 %' },
 ];
 
-/** elevation ramp: low (blue-green) → high (brown) */
+/** elevation ramp (Designsystem D): low (sage) → high (dark green) */
 const RAMP: [number, number, number][] = [
-  [56, 128, 160],
-  [120, 180, 140],
-  [220, 210, 140],
-  [200, 140, 80],
-  [140, 90, 60],
+  [228, 240, 236],
+  [191, 221, 211],
+  [143, 196, 181],
+  [44, 122, 110],
+  [22, 51, 47],
 ];
 export const elevationColor = (t: number): [number, number, number] => {
   const x = Math.min(1, Math.max(0, t)) * (RAMP.length - 1);

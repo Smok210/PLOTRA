@@ -21,7 +21,7 @@ import { pointInRing, type Ring } from '../workspace/floorPlan';
 
 export const COLORS = {
   background: 0xf1f6f4,
-  terrain: 0xf6f6f4,
+  terrain: 0xf1f6f4,
   terrainSide: 0xcdd1ce,
   building: 0xffffff,
   // Umgebungsgebäude weiß wie die eigenen (Nutzer 11.11.2026); Abgrenzung über die dunklere Kontur (contextEdge)
@@ -45,7 +45,7 @@ export const COLORS = {
   generative: 0x5b4ba3,
   /** generative zone fill: #6bc3a0 at 20 % opacity over the ground */
   generativeFill: 0x9c8ad0,
-  statistics: 0xfb7756,
+  statistics: 0x5c706c,
   siteBoundary: 0x5b4ba3,
   /**
    * Abstandsflächen (Nutzer 17.11.2026: hoben sich in Violett kaum vom Grundstück ab, dessen Grenze und Zonen ebenfalls violett
@@ -1998,7 +1998,7 @@ export class SceneView {
   private buildBuilding(grp: THREE.Group, b: BuildingObject, sel: boolean, hov: boolean, colorBy: ColorBy, fnColor: Map<string, string>, unitOrder?: string[]) {
     // the "heights" display mode leaves the massing in the neutral (white) look and only adds NN labels
     if (colorBy === 'heights') colorBy = 'none';
-    const fnColorOf = (fid?: string) => fnColor.get(fid ?? '') ?? (fid === 'commercial' ? '#9c8ad0' : fid === 'apartments' ? '#e6e0f4' : '#ffffff');
+    const fnColorOf = (fid?: string) => fnColor.get(fid ?? '') ?? (fid === 'commercial' ? '#e6e0f4' : fid === 'apartments' ? '#ffffff' : '#eceeed');
     const addMesh = (g: THREE.BufferGeometry, mat: THREE.Material, category = 'building', shadow = true) => {
       const mesh = new THREE.Mesh(g, mat);
       mesh.castShadow = shadow;

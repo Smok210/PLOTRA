@@ -10,8 +10,9 @@ import { toV3 } from './SceneView';
 export type { AnalysisResult, Sample, SunHoursParams };
 export type Prism = SunPrism & { scenario: boolean };
 
-export const SUN_PALETTE = ['#2f2658', '#9c8ad0', '#f4f1fa']; // wenig Sonne dunkel, viel Sonne hell
-export const VSC_PALETTE = ['#16332f', '#3f9486', '#e4f0ec'];
+// Designsystem D: eine Abstufung von Dunkelgrün über Grünblau zu Salbei für beide Analysen (wenig Licht dunkel, viel Licht hell)
+export const SUN_PALETTE = ['#16332f', '#2c7a6e', '#8fc4b5', '#e4f0ec'];
+export const VSC_PALETTE = SUN_PALETTE;
 
 export function runAnalysis(
   mode: 'sun' | 'vsc',

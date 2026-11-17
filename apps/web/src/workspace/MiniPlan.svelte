@@ -67,7 +67,7 @@
     fill: rgba(35, 150, 109, 0.08);
   }
   .statistics-zone {
-    stroke: var(--blue-400);
+    stroke: var(--grey-500);
     stroke-dasharray: 4 3;
   }
   .site-boundary {
