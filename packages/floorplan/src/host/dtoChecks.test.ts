@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { checkPlanDTO, countByRule, facadeDirections, narrowStrips } from './dtoChecks';
+import type { FloorPlanVariantDTO } from './dto';
+
+type P = { x: number; y: number };
+const rect = (x0: number, y0: number, x1: number, y1: number): P[] => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+const room = (type: string, polygon: P[]) => ({ type, label: type, areaM2: 0, polygon }) as FloorPlanVariantDTO['units'][number]['rooms'][number];
+function variant(p: Partial<FloorPlanVariantDTO>): FloorPlanVariantDTO {
+  return {
+    key: 'k', rank: 0, aborted: false, outline: rect(0, 0, 20, 10), units: [], walls: [], doors: [], windows: [], cores: [], shafts: [],
+    circulation: [], drawing: [], metrics: { bgfM2: 0, wohnflaecheM2: 0, effizienz: 0, wohnungen: 0, mix: {} }, grade: 'A', findings: [], conform: true, ...p,
+  } as FloorPlanVariantDTO;
+}
+const unit = (rooms: ReturnType<typeof room>[], freisitze: FloorPlanVariantDTO['units'][number]['freisitze'] = []) =>
+  ({ index: 1, unitType: '2Zi', woflvM2: 0, persons: 2, polygon: rect(0, 0, 20, 10), rooms, freisitze }) as FloorPlanVariantDTO['units'][number];
+/** Tür 0,885 m in einer Wand längs x bei y = 5, Angel bei x = 2, Aufschlag nach +y; `sx` schert den Bogen zur Ellipse */
+function door(sx = 1): Pick<FloorPlanVariantDTO, 'doors' | 'drawing'> {
+  const h = { x: 2, y: 5 }, r = 0.885;
+  const arc = Array.from({ length: 10 }, (_, i) => {
+    const a = (Math.PI / 2) * (i / 9);
+    return { x: h.x + r * Math.cos(a) * sx, y: h.y + r * Math.sin(a) };
+  });
+  return {
+    doors: [{ a: { x: 2, y: 5 }, b: { x: 2.885, y: 5 }, kind: 'interior', swing: 'in', hinge: 'a' }],
+    drawing: [{ s: 'door', k: 'line', p: [h, { x: 2, y: 5 + r }] }, { s: 'doorSwing', k: 'line', p: arc.reverse() }],
+  };
+}
+
+describe('dtoChecks', () => {
+  it('rechtwinkliger Plan ohne Verstöße', () => {
+    const v = variant({
+      ...door(),
+      units: [unit([room('DIELE', rect(0, 0, 1.4, 6)), room('BAD', rect(1.5, 0, 4, 2.4)), room('WOHNEN', rect(4, 0, 9, 5))], [{ kind: 'balcony', polygon: rect(5, -1.5, 8, 0), areaM2: 4.5 }])],
+      walls: [{ a: { x: 0, y: 5 }, b: { x: 9, y: 5 }, thicknessM: 0.1, kind: 'inner' }],
+    });
+    v.drawing.push({ s: 'furniture', k: 'poly', p: rect(5, 1, 7, 2) });
+    expect(checkPlanDTO(v)).toEqual([]);
+  });
+  it('A: elliptischer Aufschlag', () => {
+    const vs = checkPlanDTO(variant(door(1.15)));
+    expect(vs.map((x) => x.code)).toEqual(['BOGEN']);
+  });
+  it('B: Wand schräg zu jeder Fassade und Knick zwischen zwei Wandstücken', () => {
+    const v = variant({ walls: [{ a: { x: 0, y: 5 }, b: { x: 4, y: 5 }, thicknessM: 0.1, kind: 'inner' }, { a: { x: 4, y: 5 }, b: { x: 8, y: 5.4 }, thicknessM: 0.1, kind: 'inner' }] });
+    expect(checkPlanDTO(v).map((x) => x.code).sort()).toEqual(['KNICK', 'RICHTUNG']);
+    expect(facadeDirections(rect(0, 0, 20, 10))).toEqual([0]);
+  });
+  it('C: Fortsatz schmaler als 1,25 m, Gang 1,20 m nur im Flur', () => {
+    // Diele 2 × 2 m mit 1,0 m breitem Arm über 3 m
+    const L = [{ x: 0, y: 0 }, { x: 2, y: 0 }, { x: 2, y: 2 }, { x: 1, y: 2 }, { x: 1, y: 5 }, { x: 0, y: 5 }];
+    expect(narrowStrips(L, 1.25).pieces.map((p) => Math.round(p.areaM2 * 10) / 10)).toEqual([3]);
+    expect(narrowStrips(rect(0, 0, 1.25, 4), 1.25).pieces).toEqual([]);
+    const vs = checkPlanDTO(variant({ units: [unit([room('DIELE', L), room('FLUR', rect(3, 0, 4.2, 6)), room('DIELE', rect(5, 0, 6.2, 6)), room('WC', rect(7, 0, 8, 2))])] }));
+    expect(vs.map((x) => `${x.code} ${x.where.split(' ')[1]}`)).toEqual(['FORTSATZ DIELE', 'SCHMAL DIELE']);
+  });
+  it('D: Möbel als Parallelogramm, gedrehtes Möbel, schiefer Balkon', () => {
+    const v = variant({ units: [unit([room('WOHNEN', rect(0, 0, 9, 5))], [{ kind: 'balcony', polygon: [{ x: 1, y: 0 }, { x: 4, y: 0 }, { x: 4.3, y: -1.5 }, { x: 1.3, y: -1.5 }], areaM2: 4.5 }])] });
+    v.drawing.push({ s: 'furniture', k: 'poly', p: [{ x: 1, y: 1 }, { x: 3, y: 1 }, { x: 3.2, y: 2 }, { x: 1.2, y: 2 }] });
+    const c = Math.cos(0.05), s = Math.sin(0.05);
+    v.drawing.push({ s: 'furniture', k: 'poly', p: rect(0, 0, 2, 1).map((q) => ({ x: 5 + q.x * c - q.y * s, y: 2 + q.x * s + q.y * c })) });
+    expect(checkPlanDTO(v).map((x) => x.code).sort()).toEqual(['BALKON-SCHIEF', 'MOEBEL-DREHUNG', 'MOEBEL-SCHIEF']);
+  });
+  it('E: trapezförmiges WC, Wohnraum darf schief sein', () => {
+    const trap = [{ x: 0, y: 0 }, { x: 1.2, y: 0 }, { x: 1.4, y: 2 }, { x: 0, y: 2 }];
+    const wohnen = [{ x: 3, y: 0 }, { x: 7, y: 0 }, { x: 7.5, y: 4 }, { x: 3, y: 4 }];
+    const vs = checkPlanDTO(variant({ units: [unit([room('WC', trap), room('WOHNEN', wohnen)])] }));
+    expect(countByRule(vs)).toMatchObject({ TRAPEZ: 1, STREIFEN: 0 });
+  });
+});
