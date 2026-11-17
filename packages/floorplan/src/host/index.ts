@@ -135,8 +135,9 @@ const PACKAGE_VERSION = '0.1.0';
  * 22 (Zweig teilung) = Regelbericht mit UMW-L12 (Wohnung mit Schlafraum nur an der lauten Seite, Ergebnis der Teilung nach Lärm);
  *   Grundrisse unverändert, nur der Bericht der Pläne im Cache bekäme den Eintrag sonst nicht.
  * 23 = Zusammenführung grundriss + teilung (beide 22).
+ * 24 = Bauteilmodell `model` im DTO (Dok. 53 E2): Wände, Türen DIN 18100, Fenster, Möbel, Balkone, Räume mit IDs.
  */
-const DTO_REVISION = 23;
+const DTO_REVISION = 24;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
