@@ -316,7 +316,7 @@ export const PARAM_KEYS: readonly ParamKey[] = Object.freeze(Object.keys(PARAM_M
  */
 export const INFORMATIONAL_PROFILE_KEYS: readonly string[] = Object.freeze([
   'basementDefinition', 'brandwandVariants', 'decken', 'elevatorShaft', 'fireResistanceMapping',
-  'gk4SplitUnits', 'handrails', 'hochhaus', 'legalBasis',
+  'gk4SplitUnits', 'handrails', 'hochhaus', 'lawTexts', 'legalBasis',
   'mboComparison', 'municipal', 'parking', 'parkingFahrgassen', 'parkingSpaceDimensions', 'playground', 'schema',
   'setbackBigCity', 'setbackOutbuildings', 'setbackProjections', 'stairs', 'stairwellExit', 'stairwellOpenings',
   'stairwellRequired', 'stairwellWalls', 'subsidy', 'trennwandOpeningsLimited', 'unbuiltAreas',

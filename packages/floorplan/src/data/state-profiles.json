@@ -261,11 +261,23 @@
     },
     "mboComparison": {
       "value": {"roomHeight": 2.40, "atticHeight": 2.20, "atticShare": 0.5, "atticExcludeUpTo": 1.50, "exemptResidentialGK1_2": true, "storageBarrierFree": true, "barrierFreeIncludesFreisitz": true},
-      "ref": "§§ 47, 48, 50 MBO (BMK 23./24.11.2023)",
-      "url": "https://www.metallbau-magazin.de/download/2171885/MBO-2023.PDF",
-      "verified": false,
+      "ref": "§§ 47, 48, 50 MBO (Fassung 26./27.09.2024)",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
       "level": "info",
-      "note": "secondary reprint; 09/2024 amendment not checked"
+      "note": "am Text der Bauministerkonferenz geprüft 17.11.2026; die Werte stehen vollständig im Profil MBO"
+    },
+    "lawTexts": {
+      "value": {
+        "secondStair": "§ 33 Abs. 1 SächsBO / Art. 31 Abs. 1 BayBO",
+        "safetyStairwell": "§ 33 Abs. 2 S. 3 SächsBO / Art. 31 Abs. 2 S. 3 BayBO",
+        "innerCornerFirewall": "§ 30 Abs. 6 SächsBO / Art. 28 Abs. 6 BayBO"
+      },
+      "ref": "Fundstellen-Kurztexte für Meldungen und Berichte (keine Rechtswerte)",
+      "url": "",
+      "verified": true,
+      "level": "info",
+      "note": "Vorgabe für alle Länder; ein Landesblock überschreibt einzelne Felder (lawTexts im Landesblock)."
     }
   },
 
@@ -494,6 +506,26 @@
       "url": "https://www.revosax.sachsen.de/vorschrift/18180",
       "verified": true,
       "level": "info"
+    },
+    "lawTexts": {
+      "value": {
+        "shortName": "SächsBO",
+        "name_de": "Sächsische Bauordnung",
+        "jurisdiction_de": "Sachsen",
+        "refPattern": "Sächs|SächsBO|Sachsen",
+        "setbackDepth": "§ 6 Abs. 5 S. 1 SächsBO",
+        "setbackStreetCentre": "§ 6 Abs. 2 SächsBO",
+        "setbackBoundaryWall": "§ 6 Abs. 1 S. 3 SächsBO",
+        "deviation": "§ 67 SächsBO",
+        "escapeDistance": "§ 35 Abs. 2 SächsBO",
+        "playground": "§ 8 Abs. 2 SächsBO (> 3 WE)",
+        "openWalkwayDeadEnd": "§ 36 Abs. 3 S. 5 SächsBO",
+        "parkingRangeNote": "VwVSächsBO: Richtzahl 1–2 je WE – gerechnet mit dem unteren Wert, die Bauaufsicht kann mehr fordern"
+      },
+      "ref": "Fundstellen-Kurztexte für Meldungen und Berichte (keine Rechtswerte)",
+      "url": "",
+      "verified": true,
+      "level": "info"
     }
   },
 
@@ -720,6 +752,715 @@
       "url": "https://www.gesetze-bayern.de/Content/Document/BayVwV306092/true",
       "verified": true,
       "level": "info"
+    },
+    "lawTexts": {
+      "value": {
+        "shortName": "BayBO",
+        "name_de": "Bayerische Bauordnung",
+        "jurisdiction_de": "Bayern",
+        "refPattern": "BayBO|Bayer|Bayern",
+        "setbackDepth": "Art. 6 Abs. 5 S. 1 BayBO",
+        "setbackStreetCentre": "Art. 6 Abs. 2 BayBO",
+        "setbackBoundaryWall": "§ 6 Abs. 1 S. 3 BayBO",
+        "deviation": "Art. 63 BayBO",
+        "escapeDistance": "Art. 33 Abs. 2 BayBO",
+        "playground": "BayBO: nur mit Gemeindesatzung (> 5 WE)"
+      },
+      "ref": "Fundstellen-Kurztexte für Meldungen und Berichte (keine Rechtswerte)",
+      "url": "",
+      "verified": true,
+      "level": "info",
+      "note": "setbackBoundaryWall: Wortlaut der bisherigen Meldung ('§' statt 'Art.') unverändert übernommen, damit sich Ergebnisse für BY nicht ändern – richtig wäre Art. 6 Abs. 1 S. 3 BayBO."
+    }
+  },
+  "MBO": {
+    "legalBasis": {
+      "value": {
+        "MBO": "Musterbauordnung, Fassung November 2002, zuletzt geändert durch Beschluss der Bauministerkonferenz vom 26./27.09.2024",
+        "MVVTB": "Muster-Verwaltungsvorschrift Technische Baubestimmungen, Ausgabe 2025/1 vom 20.05.2025 mit Druckfehlerberichtigung vom 29.07.2025",
+        "MGarVO": "Muster-Garagen- und Stellplatzverordnung, Fassung 14.07.2022, zuletzt geändert durch Beschluss der Fachkommission Bauaufsicht vom 10.12.2024",
+        "MHHR": "Muster-Hochhaus-Richtlinie, Fassung April 2008",
+        "status": "Mustervorschriften der Bauministerkonferenz – kein geltendes Recht. Rückfallprofil für Länder ohne eigenes Profil (Nutzerentscheidung 17.11.2026).",
+        "assumptions": {"parking": "Stellplatzzahl: die MBO nennt keine Zahl (§ 49 Abs. 1, § 86 Abs. 1 Nr. 4: örtliche Bauvorschrift) – ANNAHME 1 Stellplatz je Wohnung als Planungswert", "subsidy": "keine Förderregeln – Wohnraumförderung ist Landessache", "municipal": "keine Gemeindesatzungen – kommunales Recht gehört nicht zum Musterrecht", "minClearHeight.ownComfortWarnGK1_2Below": "eigene Komfortwarnung 2,30 m in Wohngebäuden GK 1/2 (dort keine Mindesthöhe, § 47 Abs. 1 S. 3)", "landingBeforeDoor.generatorDefault": "Absatztiefe ≥ Türblattbreite (eigene Annahme; Gesetz: „ausreichend“)", "playground.generatorDefaultFormula": "Spielplatzgröße nach Münchner Formel (eigene Planungsannahme; Gesetz: „ausreichend groß“)", "storageRequirements.cellarOrOutsideAllowed": "Lage des Abstellraums in der MBO nicht geregelt – Kellerabteil genügt (Auslegung wie SN/BY)"},
+        "notApplicable": {"windowDeviation": "nur SN (Nr. 47.2 VwVSächsBO); die MBO kennt keine Abweichungsregel für Schlafräume – fensterlose Räume nur nach § 47 Abs. 3", "setbackBigCity": "nur BY (Art. 6 Abs. 5a BayBO); keine Entsprechung in der MBO"}
+      },
+      "ref": "Bauministerkonferenz (IS-ARGEBAU), Mustervorschriften/Mustererlasse",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "note": "Die MBO ist kein Gesetz; jedes Land weicht in Einzelheiten ab. Ergebnisse nach diesem Profil sind eine Näherung an das jeweilige Landesrecht. Einige Länder haben spätere MBO-Änderungen noch nicht übernommen."
+    },
+    "lawTexts": {
+      "value": {
+        "shortName": "MBO",
+        "name_de": "Musterbauordnung",
+        "jurisdiction_de": "Musterbauordnung (kein Landesrecht)",
+        "refPattern": "\\bMBO\\b",
+        "setbackDepth": "§ 6 Abs. 5 S. 1 MBO",
+        "setbackStreetCentre": "§ 6 Abs. 2 MBO",
+        "setbackBoundaryWall": "§ 6 Abs. 1 S. 4 Nr. 1 MBO",
+        "deviation": "§ 67 MBO",
+        "escapeDistance": "§ 35 Abs. 2 MBO",
+        "playground": "§ 8 Abs. 2 MBO (> 3 WE)",
+        "secondStair": "§ 33 Abs. 1 MBO",
+        "safetyStairwell": "§ 33 Abs. 2 S. 3 MBO",
+        "innerCornerFirewall": "§ 30 Abs. 6 MBO"
+      },
+      "ref": "Fundstellen-Kurztexte für Meldungen und Berichte (keine Rechtswerte)",
+      "url": "",
+      "verified": true,
+      "level": "info"
+    },
+    "minClearHeight": {
+      "value": {
+        "height": 2.4,
+        "appliesToResidentialGK1_2": false,
+        "ownComfortWarnGK1_2Below": 2.3,
+        "deviationVia": "§ 67 MBO"
+      },
+      "ref": "§ 47 Abs. 1 S. 1, 3 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard_override",
+      "note": "ownComfortWarnGK1_2Below ist eine eigene Annahme (kein Musterwert)."
+    },
+    "atticClearHeight": {
+      "value": {
+        "height": 2.2,
+        "minShareOfArea": 0.5,
+        "areaBasis": "Netto-Raumfläche",
+        "excludeAreaWithHeightUpTo": 1.5,
+        "excludeInclusive": true,
+        "appliesToResidentialGK1_2": false
+      },
+      "ref": "§ 47 Abs. 1 S. 2-3 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard"
+    },
+    "smokeDetectors": {
+      "value": {"rooms": ["Schlafräume", "Kinderzimmer"], "corridors": "corridors leading to Aufenthaltsräume"},
+      "ref": "§ 48 Abs. 4 S. 1 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "info"
+    },
+    "windowlessKitchen": {
+      "value": {"requires": "wirksame Lüftung"},
+      "ref": "§ 48 Abs. 1 S. 2 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard"
+    },
+    "storageRequirements": {
+      "value": {
+        "appliesTo": "Wohngebäude GK 3-5",
+        "perUnitStorageRoom": true,
+        "perUnitMinArea": null,
+        "perUnitSizeWording": "ausreichend groß (keine m²-Angabe)",
+        "locationInsideUnitRequired": false,
+        "cellarOrOutsideAllowed": true,
+        "sharedPramBikeRoom": true,
+        "mobilityAids": true,
+        "access": "leicht erreichbar und barrierefrei zugänglich (Abstellräume für Kinderwagen, Mobilitätshilfsmittel und Fahrräder)",
+        "designTargetM2": null,
+        "designTargetNote": "Bürostandard 5,0 m² je WE ist eine Projektoption (GenInput.options.storage, RFC 011), kein Rechtswert"
+      },
+      "ref": "§ 48 Abs. 2 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Bestand hart (Wohngebäude GK 3-5); Größe und Lage sind in der MBO nicht geregelt – cellarOrOutsideAllowed ist eine Auslegung (ANNAHME wie SN/BY)."
+    },
+    "barrierFreeRule": {
+      "value": {
+        "trigger": "units > 2",
+        "required": "units of one storey (spreadable over storeys)",
+        "oneThirdIfElevator": false,
+        "rooms": ["Aufenthaltsräume", "1 Toilette", "1 Bad", "Küche/Kochnische", "Freisitz (soweit vorhanden)"],
+        "washingMachineSpace": false,
+        "relief": "Abweichung nach § 67 bei unverhältnismäßigem Mehraufwand (§ 50 Abs. 4)",
+        "generatorCount": "units of storey with most units (interpretation)"
+      },
+      "ref": "§ 50 Abs. 1, 4 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard_override",
+      "note": "generatorCount ist eine Auslegung (wie SN): Wohnungen des Geschosses mit den meisten Wohnungen."
+    },
+    "din18040Adoption": {
+      "value": {
+        "scope": ["units under § 50 Abs. 1", "units and lifts step-free under § 39 Abs. 4 S. 3"],
+        "excluded": ["4.3.6", "4.4", "R"],
+        "freisitz5_6Included": true,
+        "oneWindowPerUnit5_3_2": true,
+        "bathtubInsteadOfShower": false,
+        "childSafetySill70": false,
+        "stepFreeElevatorAccessSubset": ["4.3.3.2 Tab.1 Z.1", "4.3.3.4", "4.3.7"]
+      },
+      "ref": "MVV TB 2025/1 A 4.2.2.2, Anl. A 4.2/3 Nr. 1-3",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard"
+    },
+    "elevatorExceptions": {
+      "value": {
+        "aufstockungExemption": "nachträglicher Ausbau oder Nutzungsänderung des obersten Geschosses, Aufstockung um bis zu zwei Geschosse (§ 39 Abs. 4 S. 1 Hs. 2)"
+      },
+      "ref": "§ 39 Abs. 4 S. 1 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "warning"
+    },
+    "singleEscapeRouteException": {
+      "value": {
+        "storeysWithoutAufenthaltsraum": true,
+        "groundLevelSingleStoreyUnit": true,
+        "groundLevelStoreyMaxArea": null,
+        "requiresDirectExitFromUnit": true
+      },
+      "ref": "§ 33 Abs. 1 S. 1-2 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard"
+    },
+    "ladderRescueConcernsClause": {
+      "value": "Sonderbauten only",
+      "ref": "§ 33 Abs. 3 S. 2 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "warning"
+    },
+    "rescueWindow": {
+      "value": {
+        "minClearWidth": 0.9,
+        "minClearHeight": 1.2,
+        "maxSillAboveFloor": 1.2,
+        "maxHorizontalFromEaves": 1.0,
+        "openableFromInside": null,
+        "deviationMin": null,
+        "measure": "clear opening (im Lichten)"
+      },
+      "ref": "§ 37 Abs. 5 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard"
+    },
+    "handrails": {
+      "value": {"oneSideAlways": true, "bothSidesRule": "only where traffic safety requires"},
+      "ref": "§ 34 Abs. 6 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "warning"
+    },
+    "landingBeforeDoor": {
+      "value": {"required": true, "minDepth": null, "generatorDefault": "≥ door leaf width (own assumption)"},
+      "ref": "§ 34 Abs. 7 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard"
+    },
+    "stairwellTopSmokeVentAlwaysIf": {
+      "value": "GK 5",
+      "ref": "§ 35 Abs. 8 S. 3 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard"
+    },
+    "interiorStairwellGK4": {
+      "value": null,
+      "ref": "§ 35 MBO (keine Entsprechung zu Nr. 35.3.2.2.1 VwVSächsBO)",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": false,
+      "level": "info",
+      "note": "Nur § 35 MBO geprüft; ob die MVV TB oder ein Mustererlass eine vergleichbare Regel enthält, ist nicht abschließend geprüft."
+    },
+    "openWalkwayDeadEnd15mApplies": {
+      "value": false,
+      "ref": "§ 36 Abs. 3 S. 4-5 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard"
+    },
+    "trennwandOpeningsLimited": {
+      "value": true,
+      "ref": "§ 29 Abs. 5 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "warning"
+    },
+    "brandwandVariants": {
+      "value": {
+        "boundaryWallGK1_2NeedsBrandwandRule": true,
+        "gradedBoundaryWallGK": [1, 2, 3],
+        "roofOpeningsDistance": 1.25,
+        "solarDistance": 0.5
+      },
+      "ref": "§ 30 Abs. 2-3, § 32 Abs. 5 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard"
+    },
+    "railings": {
+      "value": {
+        "requiredAboveFallHeight": 1.0,
+        "windowSill": {"upTo12m": 0.8, "above12m": 0.9},
+        "otherRailing": {"1to12m": 0.9, "above12m": 1.1},
+        "lowerSillOkIfRailingReachesHeight": true
+      },
+      "ref": "§ 38 Abs. 1, 3-4 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard"
+    },
+    "setback": {
+      "value": {
+        "factor": 0.4,
+        "min": 3.0,
+        "factorGE_GI": 0.2,
+        "smallResidentialFlat": {"appliesTo": "Wohngebäude GK 1-2 with ≤ 3 above-ground storeys", "depth": 3.0},
+        "roofAdd": {"belowDeg": 70, "share": 0.3333, "fullFromDeg": 70},
+        "pointWise": true,
+        "projectionsMaxWidthEach": null,
+        "insulationExistingMax": 0.25,
+        "insulationIncludesSolar": true,
+        "insulationMinDistanceToBoundary": 2.5,
+        "neighbourPlot": "öffentlich-rechtliche Sicherung (§ 6 Abs. 2 S. 3)",
+        "satzungFrame": "no numeric limits (§ 86 Abs. 1 Nr. 6)"
+      },
+      "ref": "§ 6 Abs. 2-8, § 86 Abs. 1 Nr. 6 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard"
+    },
+    "playground": {
+      "value": {
+        "statutory": true,
+        "triggerUnitsAbove": 3,
+        "target": "Kleinkinder",
+        "minArea": null,
+        "generatorDefaultFormula": "max(60, 1.5 * Wohnfläche / 25) (Munich formula, own planning assumption)",
+        "exemptions": ["playground/common facility in immediate vicinity", "not needed due to type/location of units"]
+      },
+      "ref": "§ 8 Abs. 2, § 86 Abs. 1 Nr. 3 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Schwelle hart; Fläche nur Standard + Warnung (ANNAHME, kein Musterwert)."
+    },
+    "unbuiltAreas": {
+      "value": {"obligation": "muss: wasseraufnahmefähig + begrünt, unless other permitted use"},
+      "ref": "§ 8 Abs. 1 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "score"
+    },
+    "parking": {
+      "value": {
+        "statutory": false,
+        "onlyViaMunicipalStatute": true,
+        "withoutStatute": null,
+        "assumedCarPerUnit": 1.0,
+        "assumption_de": "1 Stellplatz je Wohnung als Planungswert – die MBO nennt keine Zahl (örtliche Bauvorschrift nach § 86 Abs. 1 Nr. 4); Satzung der Gemeinde bzw. Landesrecht prüfen",
+        "noObligationExisting": ["Wohnungsteilung", "Nutzungsänderung zu Wohnraum", "Aufstockung", "Dachausbau"]
+      },
+      "ref": "§ 49 Abs. 1, § 86 Abs. 1 Nr. 4 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard_override",
+      "note": "assumedCarPerUnit ist eine ANNAHME (kein Musterwert): vorsichtiger Planungswert, damit die Massenstudie Stellplätze nicht unterschätzt. Fahrradabstellplätze: keine Zahl in der MBO, keine Annahme."
+    },
+    "parkingFahrgassen": {
+      "value": {
+        "deg90": {"w2.30": 6.5, "w2.40": 6.0, "w2.50": 5.5},
+        "deg45": {"w2.30": 3.5, "w2.40": 3.25, "w2.50": 3.0},
+        "deg60": null,
+        "interpolateLinear": true,
+        "otherAisle": 2.75,
+        "otherAisleTwoWay": 5.0
+      },
+      "ref": "§ 5 Abs. 2-3 M-GarVO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard"
+    },
+    "municipal": {
+      "value": {},
+      "ref": "– (kein Musterrecht)",
+      "url": "",
+      "verified": true,
+      "level": "info",
+      "note": "Gemeindesatzungen (Stellplätze, Spielplätze, Gestaltung) gehören nicht zum Musterrecht; für Standorte ohne Landesprofil sind sie nicht erfasst."
+    },
+    "subsidy": {
+      "value": {},
+      "ref": "– (kein Musterrecht)",
+      "url": "",
+      "verified": true,
+      "level": "info",
+      "note": "Keine Förderregeln: Wohnraumförderung ist Landessache. Mit dem Profil MBO ist nur die freie Finanzierung sinnvoll."
+    },
+    "hochhaus": {
+      "value": {
+        "safetyStairUpTo60m": 1,
+        "allSafetyStairsAbove60m": true,
+        "escapeRouteWidth": 1.2,
+        "unitDoorToCorridor": 0.9,
+        "maxDistance": 35,
+        "deadEnd": 15,
+        "fireLiftCoverage": 50
+      },
+      "ref": "MHHR (Fassung April 2008) Nr. 4.1.2, 4.2.1, 4.2.2, 4.3.2, 4.3.3, 6.1.1.2",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "info",
+      "note": "Nur die genannten Nummern geprüft; Vorräume, Feuerwehraufzug-Vorraum und Sprinkler-Bedingungen nicht übernommen (Hochhaus liegt außerhalb des Generators)."
+    },
+    "gk4SplitUnits": {
+      "value": {"allowed": false},
+      "ref": "§ 2 Abs. 3 S. 1 Nr. 4 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "info",
+      "note": "Die MBO kennt die bayerische Teilung größerer Nutzungseinheiten (Art. 2 Abs. 3 S. 1 Nr. 4 b BayBO) nicht."
+    },
+    "gebaeudeklassen": {
+      "value": {
+        "heightDefinition": "FFB of highest storey in which an Aufenthaltsraum is possible, above mean ground level",
+        "GK1": {"maxHeight": 7, "maxUnits": 2, "maxTotalUnitAreaBGF": 400, "freestanding": true},
+        "GK2": {"maxHeight": 7, "maxUnits": 2, "maxTotalUnitAreaBGF": 400},
+        "GK3": {"maxHeight": 7},
+        "GK4": {"maxHeight": 13, "maxAreaPerUnitBGF": 400},
+        "GK5": {"rest": true},
+        "basementAreaCounts": false
+      },
+      "ref": "§ 2 Abs. 3 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026)."
+    },
+    "hochhausAbove": {
+      "value": 22,
+      "ref": "§ 2 Abs. 4 Nr. 1 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026). strictly greater than 22 m; warn 21-22 m (own margin); Hochhaus = out of scope / expert mode"
+    },
+    "basementDefinition": {
+      "value": {"maxMeanCeilingTopAboveGround": 1.4},
+      "ref": "§ 2 Abs. 6 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026)."
+    },
+    "windowAreaRatio": {
+      "value": {
+        "ratio": 0.125,
+        "measure": "rough opening (Rohbaumaß)",
+        "referenceArea": "NGF room + NGF of glazed Vorbauten/Loggien in front",
+        "allGK": true
+      },
+      "ref": "§ 47 Abs. 2 S. 2 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026)."
+    },
+    "kitchenRequired": {
+      "value": {"minPerUnit": 1, "type": "Küche oder Kochnische"},
+      "ref": "§ 48 Abs. 1 S. 1 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026)."
+    },
+    "bathRequired": {
+      "value": {"bathWithTubOrShower": 1, "toilet": 1, "toiletMayBeInBath": true, "minArea": null},
+      "ref": "§ 48 Abs. 3 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026)."
+    },
+    "elevatorRequiredAbove": {
+      "value": 13,
+      "ref": "§ 39 Abs. 4 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026). height per GK definition, not storey count; ~3 m storeys usually EG+5OG. One lift for stretcher, all storeys, step-free from street and every unit; top/EG/basement stops omittable under special difficulty"
+    },
+    "elevatorCar": {
+      "value": {
+        "stretcher": [1.1, 2.1],
+        "wheelchair": [1.1, 1.4],
+        "doorClearWidth": 0.9,
+        "mandatoryLiftUsesStretcherSize": true,
+        "frontAreaStatute": "ausreichend",
+        "frontAreaDIN18040": [1.5, 1.5]
+      },
+      "ref": "§ 39 Abs. 5 MBO; DIN 18040-2 4.3.5",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026). 1.50x1.50 front area from DIN 18040-2 not verified at source; shaft footprint ~1.60-1.80 x 2.60-2.80 m is a planning assumption"
+    },
+    "elevatorShaft": {
+      "value": {
+        "maxLiftsPerShaft": 3,
+        "wallsByGK": {"GK3": "feuerhemmend", "GK4": "hochfeuerhemmend", "GK5": "feuerbeständig+nichtbrennbar"},
+        "smokeVentMinShare": 0.025,
+        "smokeVentMinArea": 0.1,
+        "liftInStairwellAllowedExceptHochhaus": true
+      },
+      "ref": "§ 39 Abs. 1-3 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026)."
+    },
+    "unitEntryDoorWhenElevator": {
+      "value": 0.9,
+      "ref": "§ 37 Abs. 3 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026). only for units that must be reachable by lift; recommended default for all (DIN 18040-2)"
+    },
+    "escapeRoutes": {
+      "value": {
+        "routesPerUnitPerStorey": 2,
+        "firstRouteNotAtGround": "notwendige Treppe",
+        "secondRoute": ["second notwendige Treppe", "point reachable by fire brigade equipment"],
+        "safetyStairReplacesSecond": true,
+        "ladderRescueAboveSillHeight": 8,
+        "above8mRequires": "Hubrettungsfahrzeug of local fire brigade"
+      },
+      "ref": "§ 33 Abs. 1-3 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026)."
+    },
+    "maxEscapeDistance": {
+      "value": {
+        "distance": 35,
+        "from": "every point of an Aufenthaltsraum and of a Kellergeschoss",
+        "to": "exit into notwendiger Treppenraum or outside",
+        "measurement": "walking line (conservative generator assumption; statute does not define)"
+      },
+      "ref": "§ 35 Abs. 2 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026)."
+    },
+    "stairwellRequired": {
+      "value": {
+        "exemptGK": [1, 2],
+        "exemptMaisonette": {"maxStoreys": 2, "maxUnitArea": 200, "requiresOtherEscapeRoutePerStorey": true},
+        "exemptSafeExteriorStair": true
+      },
+      "ref": "§ 35 Abs. 1 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026)."
+    },
+    "stairwellWalls": {
+      "value": {"GK1": null, "GK2": null, "GK3": "feuerhemmend", "GK4": "hochfeuerhemmend+M", "GK5": "Bauart Brandwand"},
+      "ref": "§ 35 Abs. 4 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026)."
+    },
+    "stairwellOpenings": {
+      "value": {
+        "basementAtticWorkshopStorageOrUnitsOver200NonResidential": "feuerhemmend+rauchdicht+selbstschließend",
+        "notwendigerFlur": "rauchdicht+selbstschließend",
+        "otherInclDwellings": "dicht+selbstschließend",
+        "glazedSidePanelsMaxTotalWidth": 2.5
+      },
+      "ref": "§ 35 Abs. 6 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026). BY adds 'vollwandig' for dwelling doors"
+    },
+    "stairwellExit": {
+      "value": {
+        "direct": true,
+        "intermediateRoom": {"minWidth": "= stair flight width", "walls": "as stairwell", "onlyOpeningsTo": "notwendige Flure"}
+      },
+      "ref": "§ 35 Abs. 3 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026)."
+    },
+    "stairwellLightingSmoke": {
+      "value": {
+        "windowFreeAreaPerAboveGroundStorey": 0.5,
+        "topSmokeVentMinArea": 1.0,
+        "controlsFrom": ["EG", "top landing"],
+        "emergencyLightingIfWindowlessAndHeightAbove": 13
+      },
+      "ref": "§ 35 Abs. 7-8 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026)."
+    },
+    "stairs": {
+      "value": {
+        "minFlightWidthMFH_GK3to5": 1.0,
+        "pullDownNotAllowed": true,
+        "continuousRunExceptGK": [1, 2, 3],
+        "loadBearingByGK": {"GK3": "nichtbrennbar oder feuerhemmend", "GK4": "nichtbrennbar", "GK5": "feuerhemmend+nichtbrennbar"},
+        "noRunBelow3StepsInCorridors": true
+      },
+      "ref": "§ 34 Abs. 1-5, § 36 Abs. 2 S. 2 MBO; MVV TB 2025/1 A 4.2.1 + Anl. A 4.2/1 (DIN 18065:2020-08)",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026)."
+    },
+    "notwendigerFlur": {
+      "value": {
+        "requiredOnlyGK3to5Shared": true,
+        "notInsideUnits": true,
+        "notInUnitsUpTo": 200,
+        "minWidthStatute": null,
+        "defaultWarnBelow": 1.2,
+        "smokeCompartmentMax": 30,
+        "smokeCompartmentIsSoll": true,
+        "deadEndToSafetyStairMax": 15,
+        "walls": "feuerhemmend (Keller feuerbeständig if load-bearing parts must be)",
+        "doors": "dicht schließend"
+      },
+      "ref": "§ 36 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026). 1.20 m width is a default, not law"
+    },
+    "laubengang": {
+      "value": {"singleDirectionWindowSillMin": 0.9, "singleDirectionWallsAsCorridor": true, "slabFireRatingAsDecken": true},
+      "ref": "§ 36 Abs. 5-6, § 31 Abs. 1 S. 3 Nr. 2 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026)."
+    },
+    "trennwaende": {
+      "value": {
+        "normalStorey": {"GK2": "F30", "GK3": "F30", "GK4": "F60", "GK5": "F90"},
+        "basement": {"GK3": "F90", "GK4": "F90", "GK5": "F90"},
+        "higherFireRisk": "F90",
+        "openings": "feuerhemmend+dicht+selbstschließend (RS not required)",
+        "exemptInsideResidentialGK1_2": true
+      },
+      "ref": "§ 29 i.V.m. § 27 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026)."
+    },
+    "decken": {
+      "value": {
+        "GK2": "feuerhemmend",
+        "GK3": "feuerhemmend",
+        "GK4": "hochfeuerhemmend",
+        "GK5": "feuerbeständig",
+        "basementGK3to5": "feuerbeständig",
+        "basementGK1_2": "feuerhemmend",
+        "openingsAllowed": {"GK1_2": true, "withinUnitMaxArea": 400, "withinUnitMaxStoreys": 2}
+      },
+      "ref": "§ 31 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026)."
+    },
+    "brandwandPlacement": {
+      "value": {
+        "boundaryDistanceBelow": 2.5,
+        "securedDistanceExempt": 5.0,
+        "smallBuildingExemptVolume": 50,
+        "innerFirewallMaxSpacing": 40,
+        "roofProjection": 0.3,
+        "roofSlabEachSide": 0.5,
+        "innerCornerMinDistance": 5.0,
+        "innerCornerExemptAngleAbove": 120
+      },
+      "ref": "§ 30 Abs. 2-6 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026)."
+    },
+    "smokeDetectorsAnnotation": {
+      "value": {"perSleepingRoom": 1},
+      "ref": "§ 48 Abs. 4 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "info",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026). corridor criterion differs per state, see state profiles"
+    },
+    "setbackBase": {
+      "value": {
+        "factor": 0.4,
+        "min": 3.0,
+        "factorGE_GI": 0.2,
+        "measured": "perpendicular to wall, point-wise wall height from ground",
+        "publicAreaCountableTo": "centre line",
+        "overlapAllowedAngleAbove": 75
+      },
+      "ref": "§ 6 Abs. 2-5 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026)."
+    },
+    "setbackOutbuildings": {
+      "value": {
+        "maxMeanWallHeight": 3.0,
+        "maxLengthPerBoundary": 9.0,
+        "maxTotalLengthPerPlot": 15.0,
+        "solarMaxHeight": 3.0,
+        "retainingWallFenceMaxHeight": 2.0
+      },
+      "ref": "§ 6 Abs. 8 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026)."
+    },
+    "setbackProjections": {
+      "value": {"maxShareOfWallWidth": 0.3333, "maxDepth": 1.5, "minDistanceToBoundary": 2.0},
+      "ref": "§ 6 Abs. 6 Nr. 2 MBO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026). BY additionally max 5 m per projection; see state profiles"
+    },
+    "parkingSpaceDimensions": {
+      "value": {
+        "length": 5.0,
+        "widthNoSideBounded": 2.3,
+        "widthOneSideBounded": 2.4,
+        "widthBothSidesBounded": 2.5,
+        "widthAccessible": 3.5,
+        "fahrgasseLifts": 8.0
+      },
+      "ref": "§ 5 Abs. 1-2 M-GarVO",
+      "url": "https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991",
+      "verified": true,
+      "level": "hard",
+      "note": "Wert wie im Abschnitt common; am Wortlaut der Mustervorschrift geprüft 17.11.2026 (Referenzarchiv, Abruf 13.11.2026). Fahrgassen differ per state"
     }
   }
 }

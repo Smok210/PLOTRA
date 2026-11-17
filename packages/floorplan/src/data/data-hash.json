@@ -3,7 +3,7 @@
   "note": "generiert – nicht editieren",
   "sha256": {
     "rules.json": "073f2bc753d6188242e287a0d8991f46b1110208abe522b08549b7ece9946acc",
-    "state-profiles.json": "d85d197023808374ed1ea9f1906034f298f4c491191ee22bd9fdb9a90e83ec01",
+    "state-profiles.json": "5bd593f03aa0e0035c17ff061fd98637ff767d0920c40d2bc79db3ff867eb09f",
     "patterns-accepted.json": "24d50bcdf47c15a03f37bb6b8512ddc0570c26bbfbdf1abf4ac1acc84efb0456"
   },
   "derived": {
