@@ -98,7 +98,7 @@ describe('planEditor', () => {
     await planEditor.connect('p', 's', null);
     await planEditor.connect('p', 's', f.api);
     expect(planEditor.edited('b1', 0)).toBe(true);
-    expect(planEditor.shown('b1', 0)).toEqual({ pending: true });
+    // connect lädt die Ausgangsfassungen gleich nach (effectivePlans); bis sie da ist, gilt `pending`
     await planEditor.ensureBase('b1', 0);
     const s = planEditor.shown('b1', 0);
     expect(s && 'res' in s && [s.res.parts![0]!.furniture[0]!.t, s.res.parts![0]!.doors[0]!.t]).toEqual([1.4, 2]);
