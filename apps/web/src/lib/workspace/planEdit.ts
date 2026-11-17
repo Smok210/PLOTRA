@@ -1,0 +1,300 @@
+// Grundriss-Editor, Grundstufe (Dok. 52 E1): Bearbeitungen als Liste von Operationen auf dem Bauteilmodell einer Variante.
+// Reine Funktionen ohne Zustand und ohne DOM: Operationen anwenden, Möbel an Wänden fangen und drehen, Türen auf ihrer Wand
+// führen, schnelle Prüfungen. Die Ausgangsfassung (`base`) bleibt unverändert; angezeigt wird immer base + ops.
+//
+// Koordinaten: Das Modell rechnet je Teilstück in seinem Rahmen (`frame`, siehe floorPlanDto.ts), die Oberfläche in
+// gebäudelokalen Metern. toModel/fpModelToBuilding rechnen um. Winkel in Grad gegen den Uhrzeigersinn im Modellrahmen.
+
+import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpRoom, type FpVariant, type PtM } from './floorPlanDto';
+
+/** eine Bearbeitungsoperation (Vertrag mit dem Server, apps/api: plan-edits) */
+export type PlanOp =
+  | { op: 'furniture.move'; id: string; t: number; offset: number; rotation: number; refWallId?: string | null }
+  | { op: 'furniture.remove'; id: string }
+  | { op: 'door.move'; id: string; t: number }
+  | { op: 'door.flip'; id: string; hinge?: 'a' | 'b'; swingInto?: string | null }
+  | { op: 'room.rename'; id: string; label?: string; type?: string };
+
+export interface PlanEditResult {
+  /** Variante mit bearbeitetem Modell und umbenannten Räumen; `drawing` bleibt die der Ausgangsfassung */
+  variant: FpVariant;
+  /** bearbeitete Teilstücke des Modells (null: Variante ohne lesbares Modell – nichts bearbeitbar) */
+  parts: FpModel[] | null;
+  /** Wände, deren Öffnungen sich geändert haben: sie werden ganz aus dem Modell gezeichnet */
+  touchedWalls: Set<string>;
+  /** entfernte Möbel (Hauptobjekte, mit ihrer Gruppe) */
+  removed: Set<string>;
+  /** Operationen, deren Bauteil es in der Ausgangsfassung nicht gibt */
+  skipped: number;
+}
+
+export interface PlanIssue { id: string; code: 'MOEBEL-AUSSERHALB' | 'MOEBEL-UEBERLAPPT' | 'TUER-PFEILER' | 'TUER-AUSSERHALB'; message_de: string }
+
+/** kleinster Pfeiler zwischen zwei Öffnungen bzw. zum Wandende (wie die Prüfregel PFEILER des Generators) */
+export const MIN_PIER_M = 0.115;
+/** Abstand, in dem ein Möbel an eine Wandfläche gefangen wird */
+export const SNAP_M = 0.3;
+const r3 = (n: number): number => Math.round(n * 1000) / 1000;
+const normDeg = (d: number): number => r3(((d % 360) + 360) % 360);
+
+/** gebäudelokaler Punkt → Modellrahmen des Teilstücks */
+export function toModel(frame: FpModel['frame'], p: PtM): FpModelPt {
+  const s = 1 / 100;
+  const ux = (frame.ox.x - frame.o.x) * s, uy = (frame.ox.y - frame.o.y) * s;
+  const vx = (frame.oy.x - frame.o.x) * s, vy = (frame.oy.y - frame.o.y) * s;
+  const det = ux * vy - uy * vx || 1;
+  const dx = p.x - frame.o.x, dy = p.y - frame.o.y;
+  return [(dx * vy - dy * vx) / det, (ux * dy - uy * dx) / det];
+}
+
+interface WallAxis { w: FpModelWall; len: number; ex: number; ey: number }
+const axisOf = (w: FpModelWall): WallAxis => {
+  const dx = w.b[0] - w.a[0], dy = w.b[1] - w.a[1];
+  const len = Math.hypot(dx, dy);
+  return { w, len, ex: len > 0 ? dx / len : 1, ey: len > 0 ? dy / len : 0 };
+};
+/** Lage längs (ab a) und quer (links positiv) zur Achse */
+const onAxis = (ax: WallAxis, p: FpModelPt): { t: number; offset: number } => {
+  const dx = p[0] - ax.w.a[0], dy = p[1] - ax.w.a[1];
+  return { t: dx * ax.ex + dy * ax.ey, offset: dx * -ax.ey + dy * ax.ex };
+};
+
+export const partOfFurniture = (parts: readonly FpModel[], id: string): FpModel | undefined => parts.find((p) => p.furniture.some((f) => f.id === id));
+export const partOfDoor = (parts: readonly FpModel[], id: string): FpModel | undefined => parts.find((p) => p.doors.some((d) => d.id === id));
+export const partOfRoom = (parts: readonly FpModel[], id: string): FpModel | undefined => parts.find((p) => p.rooms.some((r) => r.id === id));
+
+/** Mitte der Rückseite eines Möbels im Modellrahmen; ohne Bezugswand null (nicht bearbeitbar) */
+export function furnitureBack(part: FpModel, f: FpModelFurniture): FpModelPt | null {
+  const w = f.refWallId ? part.walls.find((x) => x.id === f.refWallId) : undefined;
+  return w ? fpWallPoint(w, f.t, f.offset) : null;
+}
+/** Umriss eines Möbels (Länge w längs der Drehrichtung, Tiefe d quer dazu) als Ring im Modellrahmen */
+export function furnitureRect(part: FpModel, f: FpModelFurniture): FpModelPt[] | null {
+  const back = furnitureBack(part, f);
+  if (!back) return null;
+  const rad = (f.rotation * Math.PI) / 180;
+  const lx = Math.cos(rad), ly = Math.sin(rad);
+  const h = f.w / 2;
+  return [
+    [back[0] - lx * h, back[1] - ly * h],
+    [back[0] + lx * h, back[1] + ly * h],
+    [back[0] + lx * h - ly * f.d, back[1] + ly * h + lx * f.d],
+    [back[0] - lx * h - ly * f.d, back[1] - ly * h + lx * f.d]
+  ];
+}
+
+/**
+ * Lage eines Möbels aus der Mitte seiner Rückseite (Modellrahmen) und seiner Drehung: gefangen an der Wandfläche einer Wand
+ * seines Raums, die parallel hinter ihm liegt (innerhalb SNAP_M); sonst frei, bezogen auf die nächste parallele Wand dahinter
+ * bzw. die bisherige Bezugswand.
+ */
+export function placeFurniture(part: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: number): { t: number; offset: number; rotation: number; refWallId: string | null; snapped: boolean } {
+  const rad = (rotation * Math.PI) / 180;
+  const lx = Math.cos(rad), ly = Math.sin(rad);
+  const dxD = -ly, dyD = lx; // Tiefe zeigt in den Raum
+  const room = part.rooms.find((r) => r.id === f.roomId);
+  const ids = new Set(room?.wallIds ?? []);
+  let best: { ax: WallAxis; dist: number; sign: number; t: number } | null = null;
+  for (const w of part.walls) {
+    if (!(w.thickness > 0) || (ids.size && !ids.has(w.id))) continue;
+    const ax = axisOf(w);
+    if (!(ax.len > 0) || Math.abs(lx * ax.ey - ly * ax.ex) > 0.02) continue; // parallel zur Länge
+    const { t, offset } = onAxis(ax, back);
+    if (t < -f.w / 2 || t > ax.len + f.w / 2) continue;
+    const sign = offset >= 0 ? 1 : -1;
+    // die Wand liegt hinter dem Möbel: von der Achse zur Rückseite geht es in Tiefenrichtung
+    if (sign * (-ax.ey * dxD + ax.ex * dyD) < 0.5) continue;
+    const dist = Math.abs(offset) - w.thickness / 2;
+    if (!best || Math.abs(dist) < Math.abs(best.dist)) best = { ax, dist, sign, t };
+  }
+  if (best && best.dist <= SNAP_M && best.dist >= -SNAP_M) {
+    return { t: r3(best.t), offset: r3((best.sign * best.ax.w.thickness) / 2), rotation: normDeg(rotation), refWallId: best.ax.w.id, snapped: true };
+  }
+  const ref = best?.ax ?? (f.refWallId ? part.walls.filter((w) => w.id === f.refWallId).map(axisOf)[0] : undefined);
+  if (!ref) return { t: f.t, offset: f.offset, rotation: f.rotation, refWallId: f.refWallId, snapped: false };
+  const { t, offset } = onAxis(ref, back);
+  return { t: r3(t), offset: r3(offset), rotation: normDeg(rotation), refWallId: ref.w.id, snapped: false };
+}
+
+/** Möbel um seine Mitte um `deltaDeg` drehen (Vielfache von 90°), danach wie beim Verschieben fangen */
+export function rotateFurniture(part: FpModel, f: FpModelFurniture, deltaDeg: number): ReturnType<typeof placeFurniture> | null {
+  const back = furnitureBack(part, f);
+  if (!back) return null;
+  const r0 = (f.rotation * Math.PI) / 180, r1 = ((f.rotation + deltaDeg) * Math.PI) / 180;
+  const c: FpModelPt = [back[0] - Math.sin(r0) * (f.d / 2), back[1] + Math.cos(r0) * (f.d / 2)];
+  const nb: FpModelPt = [c[0] + Math.sin(r1) * (f.d / 2), c[1] - Math.cos(r1) * (f.d / 2)];
+  return placeFurniture(part, f, nb, f.rotation + deltaDeg);
+}
+
+/** zulässige Lage einer Tür auf ihrer Wand, möglichst nah an `t`: innerhalb der Wand, mit Pfeiler zu den anderen Öffnungen */
+export function clampDoorT(part: FpModel, d: FpModelDoor, t: number): number {
+  const w = part.walls.find((x) => x.id === d.wallId);
+  if (!w) return d.t;
+  const len = axisOf(w).len;
+  const h = d.width / 2;
+  const lo = h + MIN_PIER_M, hi = len - h - MIN_PIER_M;
+  if (hi < lo) return d.t;
+  // gesperrte Bereiche für die Türmitte: andere Öffnungen ± (eigene halbe Breite + Pfeiler)
+  const blocked: [number, number][] = [];
+  const others = [...part.doors.filter((x) => x.id !== d.id), ...part.windows, ...(part.openings ?? [])].filter((x) => x.wallId === d.wallId);
+  for (const o of others) {
+    // deckungsgleiche Öffnung (Fenstertür zur Freisitztür) zählt nicht gegen sich selbst
+    blocked.push([o.t - o.width / 2 - h - MIN_PIER_M, o.t + o.width / 2 + h + MIN_PIER_M]);
+  }
+  blocked.sort((a, b) => a[0] - b[0]);
+  const free: [number, number][] = [];
+  let cur = lo;
+  for (const [b0, b1] of blocked) {
+    if (b0 > cur) free.push([cur, Math.min(b0, hi)]);
+    cur = Math.max(cur, b1);
+    if (cur >= hi) break;
+  }
+  if (cur < hi) free.push([cur, hi]);
+  const ok = free.filter(([a, b]) => b >= a);
+  if (!ok.length) return d.t;
+  let best = d.t, bd = Infinity;
+  for (const [a, b] of ok) {
+    const c = Math.max(a, Math.min(b, t));
+    if (Math.abs(c - t) < bd) { bd = Math.abs(c - t); best = c; }
+  }
+  return r3(best);
+}
+
+function inRing(p: PtM, ring: readonly PtM[]): boolean {
+  let c = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i]!, b = ring[j]!;
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+  }
+  return c;
+}
+function distToRing(p: PtM, ring: readonly PtM[]): number {
+  let best = Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
+    const ex = b.x - a.x, ey = b.y - a.y, l2 = ex * ex + ey * ey;
+    const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * ex + (p.y - a.y) * ey) / l2)) : 0;
+    best = Math.min(best, Math.hypot(p.x - a.x - ex * t, p.y - a.y - ey * t));
+  }
+  return best;
+}
+
+/** Raum der Variante (units[].rooms), in dem der Punkt des Modellraums liegt: [Wohnungsindex im Array, Raumindex] */
+export function dtoRoomOf(v: Pick<FpVariant, 'units'>, part: FpModel, modelRoomId: string): { ui: number; ri: number; room: FpRoom } | null {
+  const mr = part.rooms.find((r) => r.id === modelRoomId);
+  if (!mr) return null;
+  const p = fpModelToBuilding(part.frame, mr.at);
+  for (let ui = 0; ui < v.units.length; ui++) {
+    const rooms = v.units[ui]!.rooms;
+    for (let ri = 0; ri < rooms.length; ri++) if (rooms[ri]!.polygon.length >= 3 && inRing(p, rooms[ri]!.polygon)) return { ui, ri, room: rooms[ri]! };
+  }
+  return null;
+}
+
+/** Operationen auf die Ausgangsfassung anwenden */
+export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[]): PlanEditResult {
+  const parsed = parseFpModel(base);
+  const touchedWalls = new Set<string>();
+  const removed = new Set<string>();
+  if (!parsed) return { variant: base, parts: null, touchedWalls, removed, skipped: ops.length };
+  const parts: FpModel[] = parsed.map((p) => ({ ...p, doors: p.doors.map((d) => ({ ...d })), furniture: p.furniture.map((f) => ({ ...f })) }));
+  let units = base.units;
+  let skipped = 0;
+  for (const op of ops) {
+    if (op.op === 'furniture.move') {
+      const part = partOfFurniture(parts, op.id);
+      const f = part?.furniture.find((x) => x.id === op.id);
+      const ref = op.refWallId === undefined ? f?.refWallId : op.refWallId;
+      if (!part || !f || (ref && !part.walls.some((w) => w.id === ref))) { skipped++; continue; }
+      f.t = op.t; f.offset = op.offset; f.rotation = op.rotation; f.refWallId = ref ?? null;
+    } else if (op.op === 'furniture.remove') {
+      const part = partOfFurniture(parts, op.id);
+      if (!part) { skipped++; continue; }
+      const main = part.furniture.find((x) => x.id === op.id)!;
+      const key = main.group ?? main.id;
+      removed.add(key);
+      part.furniture = part.furniture.filter((x) => x.id !== key && x.group !== key);
+    } else if (op.op === 'door.move') {
+      const part = partOfDoor(parts, op.id);
+      const d = part?.doors.find((x) => x.id === op.id);
+      if (!part || !d) { skipped++; continue; }
+      d.t = op.t;
+      touchedWalls.add(d.wallId);
+    } else if (op.op === 'door.flip') {
+      const part = partOfDoor(parts, op.id);
+      const d = part?.doors.find((x) => x.id === op.id);
+      if (!part || !d) { skipped++; continue; }
+      if (op.hinge) d.hinge = op.hinge;
+      if (op.swingInto !== undefined) d.swingInto = op.swingInto;
+    } else if (op.op === 'room.rename') {
+      const part = partOfRoom(parts, op.id);
+      const hit = part ? dtoRoomOf({ units }, part, op.id) : null;
+      if (!part || !hit) { skipped++; continue; }
+      units = units.map((u, ui) => (ui !== hit.ui ? u : { ...u, rooms: u.rooms.map((r, ri) => (ri !== hit.ri ? r : { ...r, ...(op.label !== undefined ? { label: op.label } : {}), ...(op.type !== undefined ? { type: op.type } : {}) })) }));
+      if (op.type !== undefined) part.rooms = part.rooms.map((r) => (r.id === op.id ? { ...r, type: op.type! } : r));
+    }
+  }
+  return { variant: { ...base, units, model: parts }, parts, touchedWalls, removed, skipped };
+}
+
+/** Rechtecke überlappen (Trennachsen-Test), mit Spiel `gap` */
+function rectsOverlap(a: readonly FpModelPt[], b: readonly FpModelPt[], gap: number): boolean {
+  for (const ring of [a, b]) {
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i]!, q = ring[(i + 1) % ring.length]!;
+      const nx = -(q[1] - p[1]), ny = q[0] - p[0];
+      const l = Math.hypot(nx, ny) || 1;
+      const pr = (r: readonly FpModelPt[]) => r.map((v) => (v[0] * nx + v[1] * ny) / l);
+      const pa = pr(a), pb = pr(b);
+      if (Math.max(...pa) <= Math.min(...pb) + gap || Math.max(...pb) <= Math.min(...pa) + gap) return false;
+    }
+  }
+  return true;
+}
+
+/** schnelle Prüfungen der bearbeiteten Variante: nur Bauteile, die eine Operation berührt hat */
+export function checkPlanEdit(res: PlanEditResult, ops: readonly PlanOp[]): PlanIssue[] {
+  const parts = res.parts;
+  if (!parts) return [];
+  const out: PlanIssue[] = [];
+  const movedFurn = new Set(ops.filter((o) => o.op === 'furniture.move').map((o) => o.id));
+  const movedDoor = new Set(ops.filter((o) => o.op === 'door.move').map((o) => o.id));
+  for (const part of parts) {
+    for (const f of part.furniture) {
+      if (!movedFurn.has(f.id)) continue;
+      const rect = furnitureRect(part, f);
+      if (!rect) continue;
+      const hit = dtoRoomOf(res.variant, part, f.roomId);
+      if (hit && rect.some((p) => { const b = fpModelToBuilding(part.frame, p); return !inRing(b, hit.room.polygon) && distToRing(b, hit.room.polygon) > 0.03; })) {
+        out.push({ id: f.id, code: 'MOEBEL-AUSSERHALB', message_de: 'Das Möbel ragt aus seinem Raum.' });
+      }
+      const key = f.group ?? f.id;
+      for (const o of part.furniture) {
+        if (o.id === f.id || o.roomId !== f.roomId || (o.group ?? o.id) === key) continue;
+        const or = furnitureRect(part, o);
+        if (or && rectsOverlap(rect, or, 0.02)) { out.push({ id: f.id, code: 'MOEBEL-UEBERLAPPT', message_de: 'Das Möbel steht auf einem anderen Möbel.' }); break; }
+      }
+    }
+    for (const d of part.doors) {
+      if (!movedDoor.has(d.id)) continue;
+      const w = part.walls.find((x) => x.id === d.wallId);
+      if (!w) continue;
+      const len = axisOf(w).len;
+      if (d.t - d.width / 2 < MIN_PIER_M - 1e-6 || d.t + d.width / 2 > len - MIN_PIER_M + 1e-6) out.push({ id: d.id, code: 'TUER-AUSSERHALB', message_de: 'Die Tür sitzt zu nah am Wandende.' });
+      const others = [...part.doors.filter((x) => x.id !== d.id), ...part.windows, ...(part.openings ?? [])].filter((x) => x.wallId === d.wallId);
+      if (others.some((o) => Math.abs(o.t - d.t) < (o.width + d.width) / 2 + MIN_PIER_M - 1e-6)) out.push({ id: d.id, code: 'TUER-PFEILER', message_de: 'Zwischen Tür und nächster Öffnung bleibt kein Pfeiler.' });
+    }
+  }
+  return out;
+}
+
+/** aufeinanderfolgende Operationen desselben Bauteils und derselben Art zu einer zusammenfassen (Ziehen = eine Operation) */
+export function compactOps(ops: readonly PlanOp[]): PlanOp[] {
+  const out: PlanOp[] = [];
+  for (const op of ops) {
+    const last = out[out.length - 1];
+    if (last && last.op === op.op && last.id === op.id && (op.op === 'furniture.move' || op.op === 'door.move')) out[out.length - 1] = op;
+    else out.push(op);
+  }
+  return out;
+}

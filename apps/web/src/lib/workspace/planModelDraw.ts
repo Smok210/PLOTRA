@@ -89,7 +89,15 @@ const dist = (a: PtM, b: PtM): number => Math.hypot(a.x - b.x, a.y - b.y);
 const sameRing = (a: readonly PtM[], b: readonly PtM[], tol: number): boolean =>
   a.length === b.length && a.every((p) => b.some((q) => dist(p, q) <= tol)) && b.every((q) => a.some((p) => dist(p, q) <= tol));
 
-function partDrawing(md: FpModel, drawing: readonly FpDraw[], out: PlanModelDrawing): void {
+/** Bearbeitung einer Variante (planEdit.ts applyPlanOps): bearbeitete Teilstücke, Wände mit geänderten Öffnungen, entfernte Möbel */
+export interface PlanModelEdit { parts: readonly FpModel[]; touchedWalls: ReadonlySet<string>; removed: ReadonlySet<string> }
+
+/**
+ * `md0` ist das Teilstück der Ausgangsfassung (zu ihm gehört `drawing`), `md` das bearbeitete (ohne Bearbeitung dasselbe).
+ * Wände, Türen und Fenster kommen aus `md`; die Form eines Möbelsymbols aus der Zeichnung in der Lage von `md0`, seine Lage
+ * aus `md`.
+ */
+function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out: PlanModelDrawing, edit?: PlanModelEdit): void {
   const B = (p: FpModelPt): PtM => fpModelToBuilding(md.frame, p);
   const axes = new Map<string, Axis>();
   for (const w of md.walls) axes.set(w.id, axisOf(w));
@@ -116,6 +124,11 @@ function partDrawing(md: FpModel, drawing: readonly FpDraw[], out: PlanModelDraw
     const own = wallPieces(ax.len, w.thickness, gaps.get(w.id) ?? []).map(([lo, hi]) => [at(ax, lo, -e), at(ax, hi, -e), at(ax, hi, e), at(ax, lo, e)]);
     const drawn = drawnByWall.get(w.id) ?? [];
     drawnByWall.delete(w.id);
+    // bearbeitete Wand (Tür verschoben): die Stücke des Generators passen nicht mehr – ganz aus dem Modell
+    if (edit?.touchedWalls.has(w.id)) {
+      for (const ring of own) out.walls.push({ id: w.id, dark: DARK_KINDS.has(w.kind), ring });
+      continue;
+    }
     // Abgleich mit dem Generator: ein Stück aus dem Modell gilt, wenn er es genauso zeichnet. Wo er anders zeichnet, kennt das
     // Modell die Ursache nicht (Schnitt am Umriss des Blocks, überbrückter Schacht, Wandöffnung in älteren Ergebnissen) – dort gelten die
     // gezeichneten Stücke, und ein Stück nur im Modell entfällt
@@ -181,22 +194,41 @@ function partDrawing(md: FpModel, drawing: readonly FpDraw[], out: PlanModelDraw
     });
   }
 
-  // Möbel: Linien der Zeichnung in den Rahmen des Objekts umgerechnet (Hauptobjekt einer Gruppe trägt auch Stühle, Couchtisch)
+  // Möbel: Linien der Zeichnung in den Rahmen des Objekts umgerechnet (Hauptobjekt einer Gruppe trägt auch Stühle, Couchtisch).
+  // Die Form entsteht in der Lage der Ausgangsfassung, gezeichnet wird in der Lage des bearbeiteten Modells
   const furnDraw = new Map<string, FpDraw[]>();
   for (const d of drawing) if (d.s === 'furniture' && d.e) furnDraw.set(d.e, [...(furnDraw.get(d.e) ?? []), d]);
   const members = new Map<string, FpModelFurniture[]>();
-  for (const f of md.furniture) { const k = f.group ?? f.id; members.set(k, [...(members.get(k) ?? []), f]); }
-  for (const f of md.furniture) {
+  for (const f of md0.furniture) { const k = f.group ?? f.id; members.set(k, [...(members.get(k) ?? []), f]); }
+  const axes0 = md0 === md ? axes : new Map(md0.walls.map((w) => [w.id, axisOf(w)]));
+  const B0 = md0 === md ? B : (p: FpModelPt): PtM => fpModelToBuilding(md0.frame, p);
+  const edited = new Map(md.furniture.map((f) => [f.id, f]));
+  for (const f of md0.furniture) {
     const ds = furnDraw.get(f.id);
     if (!ds) continue;
     furnDraw.delete(f.id);
-    const ax = f.refWallId ? axes.get(f.refWallId) : undefined;
-    const sym = ax ? symbolOf(f, ax, B, ds, members.get(f.id) ?? [f]) : null;
-    if (sym) out.symbols.push(sym);
-    else out.looseFurniture.push(...ds);
+    if (edit?.removed.has(f.id)) continue;
+    const ax0 = f.refWallId ? axes0.get(f.refWallId) : undefined;
+    const sym = ax0 ? symbolOf(f, ax0, B0, ds, members.get(f.id) ?? [f]) : null;
+    if (!sym) { out.looseFurniture.push(...ds); continue; }
+    const now = edited.get(f.id);
+    const axN = now?.refWallId ? axes.get(now.refWallId) : undefined;
+    // verschoben oder gedreht: gleicher Symbolinhalt, neuer Rahmen
+    if (now && axN && (now.t !== f.t || now.offset !== f.offset || now.rotation !== f.rotation || now.refWallId !== f.refWallId)) out.symbols.push({ ...sym, ...poseOf(now, axN, B, now.rotation) });
+    else out.symbols.push(sym);
   }
   // Linien mit Verweis auf ein Möbel, das dieses Teilstück nicht kennt: bleiben für die anderen Teilstücke bzw. lose
-  for (const [id, ds] of furnDraw) if (md.furniture.some((f) => f.id === id)) out.looseFurniture.push(...ds);
+  for (const [id, ds] of furnDraw) if (md0.furniture.some((f) => f.id === id)) out.looseFurniture.push(...ds);
+}
+
+/** Rahmen eines Möbels an seiner Bezugswand: Ursprung = Mitte der Rückseite, ux = Länge, uy = Tiefe (je 1 m, gebäudelokal) */
+function poseOf(f: FpModelFurniture, ax: Axis, B: (p: FpModelPt) => PtM, deg: number): { o: PtM; ux: PtM; uy: PtM } {
+  const oL = fpWallPoint(ax.w, f.t, f.offset);
+  const o = B(oL);
+  const rad = (deg * Math.PI) / 180;
+  const c = Math.cos(rad), s = Math.sin(rad);
+  const px = B([oL[0] + c, oL[1] + s]), py = B([oL[0] - s, oL[1] + c]);
+  return { o, ux: { x: px.x - o.x, y: px.y - o.y }, uy: { x: py.x - o.x, y: py.y - o.y } };
 }
 
 /**
@@ -234,13 +266,14 @@ const spanOf = (p: readonly FpModelPt[], k: 0 | 1): number => Math.max(...p.map(
  * Zeichnung einer Variante aus dem Bauteilmodell; null ohne Modell, ohne `drawing` (Treppe und Symbole kommen von dort)
  * oder wenn ein Teilstück im rechtwinkligen Rahmen einer schiefen Ecke liegt (Stufen 1–3).
  */
-export function drawFromModel(v: Pick<FpVariant, 'model' | 'drawing'>): PlanModelDrawing | null {
+export function drawFromModel(v: Pick<FpVariant, 'model' | 'drawing'>, edit?: PlanModelEdit): PlanModelDrawing | null {
   const parts = parseFpModel(v);
   const drawing = v.drawing;
   if (!parts || !drawing?.length) return null;
   if (parts.some((p) => p.skew?.rectified)) return null;
   const out: PlanModelDrawing = { walls: [], extraWalls: [], doors: [], windows: [], symbols: [], looseFurniture: [], core: [] };
-  for (const md of parts) partDrawing(md, drawing, out);
+  // `v` ist die Ausgangsfassung; mit `edit` wird die bearbeitete Fassung gezeichnet (gleiche Teilstücke, gleiche Reihenfolge)
+  parts.forEach((md0, i) => partDrawing(md0, edit?.parts[i] ?? md0, drawing, out, edit));
   out.core = drawing.filter((d) => d.s === 'core');
   // Wandflächen und Möbel ohne Bauteilverweis (Aufzugsschacht, ältere Ergebnisse)
   out.extraWalls.push(...drawing.filter((d) => d.k === 'poly' && d.s.startsWith('wall') && !d.e));
