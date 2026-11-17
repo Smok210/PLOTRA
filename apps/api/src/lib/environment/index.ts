@@ -1,7 +1,9 @@
 // Umweltdaten des Standorts vor der Grundrissberechnung (Dok. 49): sammelt die Anbieter Lärm, Besonnung und Gefahren,
 // schreibt das Ergebnis in die Gebäudedaten, die der Generator-Host liest (detailing.blocks[i].sideNoise / sideSun,
-// building.environment.hazards). Eigene Angaben am Gebäude (manuelle Korrektur der App) haben Vorrang. Fehlt ein Wert oder
-// fällt ein Dienst aus, bleibt es bei den bisherigen Annahmen (Rückfallebene); der Grund steht in `sources`.
+// building.environment.hazards). Eigene Angaben am Gebäude (manuelle Korrektur der App) haben Vorrang. Fällt ein Dienst
+// aus, bleibt es bei den bisherigen Annahmen (Rückfallebene); der Grund steht in `sources`. Lärm: beantwortet die Lärmkarte eine
+// Fassade ohne Kartierung, ist das ein Wert („unter der Kartierungsschwelle“, noise.ts), keine Annahme; Stand in `noise`
+// (noiseMapState).
 
 import crypto from 'node:crypto';
 import type { Ctx } from '../../context.js';
@@ -14,7 +16,7 @@ import { buildingFacades, buildingFootprints, buildingPrisms } from './geometry.
 import { HAZARDS_REVISION, hazardsForSite } from './hazards.js';
 import { NOISE_REVISION, noiseForFacades } from './noise.js';
 import { SUN_REVISION, sunForFacades } from './sun.js';
-import type { BlockEnvironment, EnvDeps, EnvQuery, EnvSource, SiteEnvironment } from './types.js';
+import type { BlockEnvironment, EnvDeps, EnvQuery, EnvSource, NoiseMapStatus, SiteEnvironment } from './types.js';
 
 export type * from './types.js';
 export { buildingFacades, buildingFootprints, buildingPrisms } from './geometry.js';
@@ -139,6 +141,7 @@ export async function computeEnvironment(q: EnvQuery, deps: EnvDeps = DEFAULT_DE
   const env: SiteEnvironment = {
     revision: ENVIRONMENT_REVISION,
     blocks: mergeBlocks([vals[0] as BlockEnvironment[] | undefined, vals[1] as BlockEnvironment[] | undefined]),
+    ...(settled[0].status === 'fulfilled' && settled[0].value.noise ? { noise: settled[0].value.noise } : {}),
     ...(vals[2] ? { hazards: vals[2] as SiteEnvironment['hazards'] } : {}),
     sources,
     notes_de,
@@ -229,6 +232,19 @@ export function applyEnvironment(building: Record<string, unknown>, env: SiteEnv
  */
 export function environmentHasNoise(env: Pick<SiteEnvironment, 'blocks'> | null | undefined): boolean {
   return !!env?.blocks.some((b) => Object.values(b.sideNoise ?? {}).some((v) => !!v && (v.levelDbA !== undefined || v.lpb !== undefined || v.class !== undefined)));
+}
+
+/**
+ * Herkunft des Lärms einer Grundrissberechnung (Nutzer 17.11.2026): 'map' = die Lärmkarte hat alle Außenfassaden beantwortet – es
+ * gilt allein die Karte, auch „nichts kartiert“ (unter der Kartierungsschwelle); die Annahme „Straße laut“ und die Angabe von Hand
+ * entfallen. 'partial' = die Karte hat nur einen Teil beantwortet: dort gilt sie, für die übrigen Straßenseiten der Rückfall.
+ * 'unavailable' = Karte nicht abgefragt oder nicht abrufbar (kein Ergebnis, Zeitgrenze, abgeschaltet): Rückfall auf die Annahme
+ * bzw. die Angabe von Hand. Ohne Stand des Anbieters (ältere bzw. eingespielte Umweltdaten) entscheidet, ob Lärmwerte vorliegen.
+ */
+export function noiseMapState(env: Pick<SiteEnvironment, 'blocks' | 'noise'> | null | undefined): NoiseMapStatus['state'] {
+  if (!env) return 'unavailable';
+  if (env.noise) return env.noise.state;
+  return environmentHasNoise(env) ? 'map' : 'unavailable';
 }
 
 /** Nur für Tests: Zwischenspeicher leeren */

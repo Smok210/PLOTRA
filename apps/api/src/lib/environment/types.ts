@@ -110,10 +110,30 @@ export interface BlockEnvironment {
   sideSun?: Partial<Record<FacadeSide, SideSun>>;
 }
 
+/**
+ * Stand der Lärmkarte für ein Gebäude (Nutzer 17.11.2026: „Straße immer nach den genauen Werten der Lärmkarte“).
+ * `state`: 'map' = alle Außenfassaden beantwortet (auch „nichts kartiert“ ist dann ein Kartenwert: unter der Kartierungsschwelle);
+ * 'partial' = nur ein Teil beantwortet (übrige Seiten: Rückfall auf die Annahme); 'unavailable' = Karte nicht abrufbar (Rückfall).
+ * `coverage`: 'agglomeration' = Standort in einem kartierten Ballungsraum (Straßenlärm flächig kartiert); 'major-sources' =
+ * außerhalb (nur Hauptverkehrsstraßen, Haupteisenbahnstrecken, Großflughäfen erfasst); 'unknown' = nicht abfragbar.
+ */
+export interface NoiseMapStatus {
+  state: 'map' | 'partial' | 'unavailable';
+  coverage: 'agglomeration' | 'major-sources' | 'unknown';
+  /** Name des Ballungsraums (Ebene Ballungsraeume_BZ) */
+  agglomeration?: string;
+  /** Außenfassaden (Blockseiten), davon beantwortet, davon ohne Kartierung (unter der Schwelle) */
+  facades: number;
+  answered: number;
+  belowThreshold: number;
+}
+
 export interface SiteEnvironment {
   /** Version des Ableitungsverfahrens; Teil des Cache-Schlüssels */
   revision: number;
   blocks: BlockEnvironment[];
+  /** Stand der Lärmkarte; fehlt, wenn der Lärm-Anbieter nicht gelaufen ist (keine Außenfassade, Fehler) */
+  noise?: NoiseMapStatus;
   hazards?: SiteHazards;
   sources: EnvSource[];
   notes_de: string[];

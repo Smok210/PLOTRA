@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeContext, createApp, createContext } from '../src/app.js';
 import type { Ctx } from '../src/context.js';
 import { setFloorplanOverride, type FloorplanModule } from '../src/lib/floorplans.js';
-import { environmentHasNoise } from '../src/lib/environment/index.js';
+import { environmentHasNoise, noiseMapState } from '../src/lib/environment/index.js';
 import { setFloorplanEnvironmentOverride } from '../src/routes/floorplans.js';
 import { DEMO_EMAIL } from '../src/seed.js';
 
@@ -26,11 +26,13 @@ let ncKeys = new Set<string>();
 let calls: string[] = [];
 /** zuletzt an blockToGenInputs übergebene Einstellungen */
 let lastSettings: Record<string, unknown> = {};
+/** Blöcke aller an blocksOfBuilding übergebenen Gebäude (der Auftrag mit den Umweltwerten des Servers, die Fassung der App ohne sie) */
+let seenBlocks: unknown[][] = [];
 const keyOf = (i: In) => `${i.t}${i.noise ? '+L' : ''}${i.sun ? '+S' : ''}`;
 
 type Geom = { centerline: { x: number; y: number }[]; skew?: boolean; sideSun?: unknown; teilung?: { id: string; alt?: { id: string } } };
 const stub: FloorplanModule = {
-  blocksOfBuilding: (b) => ((b as { detailing: { blocks: Geom[] } }).detailing.blocks ?? []).map((bl) => ({
+  blocksOfBuilding: (b) => (seenBlocks.push((b as { detailing: { blocks: Geom[] } }).detailing.blocks ?? []), seenBlocks.at(-1) as Geom[]).map((bl) => ({
     centerline: bl.centerline, width: 12, numberOfFloors: 4, firstFloorHeight: 3, floorHeight: 3,
     ...(bl.skew ? { skew: true } : {}), ...(bl.teilung ? { teilung: bl.teilung } : {}), ...(bl.sideSun ? { sideSun: bl.sideSun } : {}),
   })),
@@ -280,6 +282,79 @@ describe('Einstellungen des Auftrags: Antwort nennt, womit gerechnet wird (Nutze
     } finally {
       setFloorplanEnvironmentOverride(undefined);
     }
+  });
+
+  // Nutzer 17.11.2026: „Straße immer nach den genauen Werten der Lärmkarte“ – der Server setzt es durch
+  const QUIET = { class: 'quiet' as const, source_de: 'Lärmkarte UBA 2022: nicht kartiert – laut Karte unter 55 dB Lden / 50 dB Lnight' };
+  const status = (state: 'map' | 'partial' | 'unavailable', answered: number, below: number) => ({ state, coverage: 'major-sources' as const, facades: 4, answered, belowThreshold: below });
+
+  it('Lärmkarte antwortet, nichts kartiert: alle Fassaden „ruhig“ aus der Karte, die Angabe von Hand „sehr laut“ entfällt – keine angenommene laute Straße', async () => {
+    okKeys = new Set(['-']);
+    seenBlocks = [];
+    setFloorplanEnvironmentOverride(async () => ({
+      revision: 1,
+      blocks: [{ blockIndex: 0, sideNoise: { left: QUIET, right: QUIET, start: QUIET, end: QUIET } }],
+      noise: status('map', 4, 4),
+      sources: [],
+      notes_de: [],
+    }));
+    try {
+      const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: bar('e5', 860), streetNoise: 'very_loud' }).expect(202);
+      expect(r.body.settings).toEqual({ state: 'SN', windFromDeg: null, streetNoise: null, noiseSource: 'map', noiseMap: status('map', 4, 4) });
+      expect(lastSettings['streetNoise']).toBeUndefined();
+      // der Generator bekommt die Kartenwerte je Blockseite (Klasse ruhig), nicht „keine Daten“
+      const classes = seenBlocks.map((bl) => Object.values((bl[0] as { sideNoise?: Record<string, { class?: string }> }).sideNoise ?? {}).map((v) => v.class));
+      expect(classes).toContainEqual(['quiet', 'quiet', 'quiet', 'quiet']);
+      await done(r.body.id);
+    } finally {
+      setFloorplanEnvironmentOverride(undefined);
+    }
+  });
+
+  it('Lärmkarte nicht abrufbar (Dienst ohne Antwort): Rückfall – Angabe von Hand bzw. Standardannahme, als Rückfall ausgewiesen', async () => {
+    okKeys = new Set(['-']);
+    setFloorplanEnvironmentOverride(async () => ({ revision: 1, blocks: [{ blockIndex: 0, sideSun: { right: { hours21Mar: 4 } } }], noise: status('unavailable', 0, 0), sources: [], notes_de: [] }));
+    try {
+      const hand = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: bar('e6', 900), streetNoise: 'loud' }).expect(202);
+      expect(hand.body.settings).toMatchObject({ streetNoise: 'loud', noiseSource: 'manual', noiseMap: { state: 'unavailable' } });
+      expect(lastSettings['streetNoise']).toBe('loud');
+      await done(hand.body.id);
+      const std = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: bar('e7', 940) }).expect(202);
+      expect(std.body.settings).toMatchObject({ streetNoise: null, noiseSource: 'default', noiseMap: { state: 'unavailable' } });
+      await done(std.body.id);
+    } finally {
+      setFloorplanEnvironmentOverride(undefined);
+    }
+    // Umweltdienst scheitert ganz (Fehler): ebenfalls Rückfall
+    setFloorplanEnvironmentOverride(async () => { throw new Error('ECONNREFUSED'); });
+    try {
+      const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: bar('e8', 980), streetNoise: 'moderate' }).expect(202);
+      expect(r.body.settings).toEqual({ state: 'SN', windFromDeg: null, streetNoise: 'moderate', noiseSource: 'manual' });
+      await done(r.body.id);
+    } finally {
+      setFloorplanEnvironmentOverride(undefined);
+    }
+  });
+
+  it('Lärmkarte nur teilweise beantwortet: Herkunft „partial“, die Angabe von Hand bleibt für die Straßenseiten ohne Kartenwert', async () => {
+    okKeys = new Set(['-']);
+    setFloorplanEnvironmentOverride(async () => ({ revision: 1, blocks: [{ blockIndex: 0, sideNoise: { right: QUIET } }], noise: status('partial', 3, 3), sources: [], notes_de: [] }));
+    try {
+      const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: bar('e9', 1020), streetNoise: 'loud' }).expect(202);
+      expect(r.body.settings).toMatchObject({ streetNoise: 'loud', noiseSource: 'partial', noiseMap: { state: 'partial', answered: 3 } });
+      expect(lastSettings['streetNoise']).toBe('loud');
+      await done(r.body.id);
+    } finally {
+      setFloorplanEnvironmentOverride(undefined);
+    }
+  });
+
+  it('noiseMapState: Stand des Anbieters geht vor; ohne ihn entscheidet, ob Lärmwerte vorliegen; ohne Umweltdaten „nicht abrufbar“', () => {
+    expect(noiseMapState(null)).toBe('unavailable');
+    expect(noiseMapState({ blocks: [], noise: status('map', 4, 4) })).toBe('map');
+    expect(noiseMapState({ blocks: [{ blockIndex: 0, sideNoise: { left: QUIET } }], noise: status('partial', 1, 1) })).toBe('partial');
+    expect(noiseMapState({ blocks: [{ blockIndex: 0, sideNoise: { left: { lpb: 'III' } } }] })).toBe('map');
+    expect(noiseMapState({ blocks: [{ blockIndex: 0, sideSun: { left: { hours21Mar: 2 } } }] })).toBe('unavailable');
   });
 
   it('environmentHasNoise: nur Seiten mit Pegel, Lärmpegelbereich oder Klasse zählen', () => {

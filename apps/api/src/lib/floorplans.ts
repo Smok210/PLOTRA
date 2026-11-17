@@ -11,6 +11,7 @@
 import crypto from 'node:crypto';
 import type { Ctx } from '../context.js';
 import { nowIso } from './ids.js';
+import type { NoiseMapStatus } from './environment/types.js';
 
 /* ---------------- Schnittstelle zu @plotra/floorplan (dynamisch geladen, wie die Engine) ---------------- */
 
@@ -219,14 +220,18 @@ export interface FloorplanJob {
 
 /**
  * Einstellungen eines Auftrags, wie sie an den Generator gehen: Landesrecht, Hauptwindrichtung (null = keine Windregel), Straßenlärm
- * von Hand (null = keiner) und die Herkunft des Lärms – 'map': Werte der Lärmkarte je Fassade (die Angabe von Hand entfällt),
- * 'manual': Angabe von Hand, 'default': Standardannahme des Generators (Straße laut, Hof ruhig).
+ * von Hand (null = keiner) und die Herkunft des Lärms (Nutzer 17.11.2026: Straße immer nach der Lärmkarte) –
+ * 'map': die Lärmkarte hat alle Außenfassaden beantwortet, es gilt allein die Karte (nichts kartiert = unter der Kartierungsschwelle;
+ * die Angabe von Hand entfällt); 'partial': die Karte hat nur einen Teil beantwortet, für die übrigen Straßenseiten gilt der Rückfall
+ * (streetNoise bzw. Standardannahme); 'manual'/'default': Rückfall, weil die Lärmkarte nicht abrufbar war – Angabe von Hand bzw.
+ * Standardannahme des Generators (Straße laut, Hof ruhig). `noiseMap`: Stand der Karte (Abdeckung, Ballungsraum, Zahl der Fassaden).
  */
 export interface JobSettings {
   state: 'SN' | 'BY';
   windFromDeg: number | null;
   streetNoise: 'quiet' | 'moderate' | 'loud' | 'very_loud' | null;
-  noiseSource: 'map' | 'manual' | 'default';
+  noiseSource: 'map' | 'partial' | 'manual' | 'default';
+  noiseMap?: NoiseMapStatus;
 }
 
 /**
@@ -271,6 +276,8 @@ export interface JobRequest {
   adoptBase?: Record<string, unknown>;
   /** Herkunft des Lärms (JobSettings.noiseSource); ohne Angabe aus project.streetNoise abgeleitet ('manual' bzw. 'default') */
   noiseSource?: JobSettings['noiseSource'];
+  /** Stand der Lärmkarte (JobSettings.noiseMap) */
+  noiseMap?: NoiseMapStatus;
 }
 
 /** Teilung nach Lärm im Auftrag (Regel UMW-L12) */
@@ -357,6 +364,7 @@ export class FloorplanService {
         windFromDeg: req.project.windFromDeg ?? null,
         streetNoise: req.project.streetNoise ?? null,
         noiseSource: req.noiseSource ?? (req.project.streetNoise ? 'manual' : 'default'),
+        ...(req.noiseMap ? { noiseMap: req.noiseMap } : {}),
       },
       ...(req.noise ? { noise: req.noise } : {}),
       ...(req.adoptBase ? { adoptBase: req.adoptBase } : {}),

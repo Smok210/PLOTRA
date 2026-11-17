@@ -15,7 +15,7 @@ import { PERMISSIONS } from '../db.js';
 import { authOf, requireAuth } from '../lib/auth.js';
 import { getCredits, outOfCreditsMessage } from '../lib/credits.js';
 import { HttpError } from '../lib/errors.js';
-import { applyEnvironment, environmentHasNoise, getSiteEnvironment, type SiteEnvironment } from '../lib/environment/index.js';
+import { applyEnvironment, getSiteEnvironment, noiseMapState, type SiteEnvironment } from '../lib/environment/index.js';
 import { noiseTeilung, type NoiseTeilungEngine, type NoiseTeilungResult } from '../lib/environment/teilung.js';
 import { loadEngine } from '../engine.js';
 import { floorplanLoadError, loadFloorplan, type FloorplanJob } from '../lib/floorplans.js';
@@ -83,8 +83,9 @@ export function floorplanRouter(ctx: Ctx): Router {
         /** Hauptwindrichtung (Herkunft, Grad ab Nord) für die Freisitzlage, Regel UMW-W1 */
         windFromDeg: z.number().min(0).max(360).optional(),
         /**
-         * Lärmstufe der Straßenseite im geschlossenen Blockrand (Regeln UMW-L*); ohne Angabe laut wie bisher. Nur Rückfall: liegen
-         * Lärmwerte der Lärmkarte vor, bestimmen sie den Lärm und diese Angabe entfällt (Antwort: settings.noiseSource = 'map')
+         * Lärmstufe der Straßenseite im geschlossenen Blockrand (Regeln UMW-L*); ohne Angabe laut wie bisher. Nur Rückfall, wenn die
+         * Lärmkarte nicht abrufbar ist: hat sie geantwortet, bestimmt sie den Lärm jeder Fassade – auch „nichts kartiert“ (unter der
+         * Kartierungsschwelle) – und diese Angabe entfällt (Antwort: settings.noiseSource = 'map')
          */
         streetNoise: z.enum(['quiet', 'moderate', 'loud', 'very_loud']).optional(),
         /** Baukörper der übrigen Gebäude des Szenarios (Projekt-Koordinaten, Traufhöhe) für die Besonnung (UMW-B5) */
@@ -141,10 +142,13 @@ export function floorplanRouter(ctx: Ctx): Router {
       noise = await noiseTeilung(engine as NoiseTeilungEngine, body.building, env, body.userProjectDefaults, { alternative: body.blockIndex === undefined });
       if (noise) building = noise.building;
     }
-    // Straßenlärm von Hand ist nur der Rückfall ohne Lärmdaten (Nutzer 17.11.2026): mit Werten der Lärmkarte gilt die Karte, auch für
-    // Straßenseiten ohne eigenen Kartenwert (dort die Standardannahme des Generators). Korrekturen je Fassade (Karte „Umwelt“) bleiben.
-    const mapNoise = environmentHasNoise(noise ? noise.env : env);
-    const streetNoise = mapNoise ? undefined : body.streetNoise;
+    // Straße immer nach der Lärmkarte (Nutzer 17.11.2026): hat sie alle Außenfassaden beantwortet ('map'), gilt allein die Karte – auch
+    // „nichts kartiert“ (unter der Kartierungsschwelle, Klasse ruhig an der Fassade); die Annahme „Straße laut“ und die Angabe von Hand
+    // entfallen. Nur teilweise beantwortet ('partial'): die Angabe von Hand bleibt für die Straßenseiten ohne Kartenwert (der Generator
+    // nimmt sie nur dort, host/adapter.ts). Nicht abrufbar: Rückfall auf die Annahme bzw. die Angabe von Hand. Korrekturen je Fassade
+    // (Karte „Umwelt“) bleiben in jedem Fall.
+    const mapState = noiseMapState(noise ? noise.env : env);
+    const streetNoise = mapState === 'map' ? undefined : body.streetNoise;
     const job = await svc.create({
       userId: user.id,
       projectId: body.projectId,
@@ -155,7 +159,8 @@ export function floorplanRouter(ctx: Ctx): Router {
       ...(body.blockIndex !== undefined ? { blockIndex: body.blockIndex } : {}),
       adoptBase: building,
       project: { state: body.state, ...(body.mix ? { mix: body.mix } : {}), effort: body.effort, ...(body.windFromDeg !== undefined ? { windFromDeg: body.windFromDeg } : {}), ...(streetNoise ? { streetNoise } : {}) },
-      noiseSource: mapNoise ? 'map' : streetNoise ? 'manual' : 'default',
+      noiseSource: mapState === 'map' ? 'map' : mapState === 'partial' ? 'partial' : streetNoise ? 'manual' : 'default',
+      ...((noise ? noise.env : env)?.noise ? { noiseMap: (noise ? noise.env : env)!.noise! } : {}),
     });
     if (!job.blocks.length) throw new HttpError(400, 'The building has no detailed blocks.');
     // Gebäude mit der Teilung nach Lärm nur in dieser Antwort (die Abfragen des Stands bleiben klein)

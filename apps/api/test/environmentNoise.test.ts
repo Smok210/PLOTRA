@@ -10,10 +10,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { applyEnvironment, buildingFacades, buildingFootprints, clearEnvironmentCache, computeEnvironment, envQueryOf } from '../src/lib/environment/index.js';
+import { applyEnvironment, buildingFacades, buildingFootprints, clearEnvironmentCache, computeEnvironment, envQueryOf, noiseMapState } from '../src/lib/environment/index.js';
 import {
-  DIN_SHIELDING_DB, NOISE_LAYER_GROUPS, PROBES_MAX, PROBES_MIN, SHIELDING_DB, UBA_NOISE_ATTRIBUTION, classOfLpb, energySum, isJointEnd, laOfSide, levelsOfFeatures, lpbOfLa,
-  noiseForFacades, parseNoiseClass, probeLine, probePoints,
+  AGGLOMERATION_LAYER, DIN_SHIELDING_DB, MAP_THRESHOLD_DB, NOISE_LAYER_GROUPS, PROBES_MAX, PROBES_MIN, SHIELDING_DB, UBA_NOISE_ATTRIBUTION, classOfLpb, energySum, isJointEnd, laOfSide, levelsOfFeatures, lpbOfLa,
+  belowThresholdNoise, coverageOfFeatures, noiseForFacades, parseNoiseClass, probeLine, probePoints,
 } from '../src/lib/environment/noise.js';
 import {
   arcgisIdentify, arcgisIdentifyUrl, getFeatureInfoUrl, lonLatToWebMercator, localToLonLat, parseArcgisIdentify, parseGeoJsonFeatureInfo, settleLimited, wmsGetFeatureInfo, WmsQueryError,
@@ -58,15 +58,29 @@ function askOf(url: string): Asked {
   return { kind: 'punkt', hlq: u.searchParams.get('QUERY_LAYERS') === NOISE_LAYER_GROUPS[1].wmsLayers.join(','), ...p };
 }
 
-/** Ersatz-fetch: Antwort je Abfrage (Text, HTTP-Status, Fehler oder „hängt“); zählt Abfragen */
-function fakeDeps(answer: (a: Asked) => string | number | Error | 'hang'): EnvDeps & { urls: string[]; asked: Asked[] } {
+/** Antwort der Ebene Ballungsraeume_BZ (2200): Fläche eines Ballungsraums mit kartiertem Straßenlärm (gekürzt, wie Leipzig 17.11.2026) */
+const ID_AGGLO = JSON.stringify({
+  results: [{ layerId: 2200, layerName: 'Ballungsraeume_BZ', attributes: { agglomerationName_localName: 'Leipzig', applicableSource: 'agglomerationRoad; agglomerationMajorRoad; agglomerationRailway' } }],
+});
+const isCoverageQuery = (url: string) => new URL(url).searchParams.get('layers') === `all:${AGGLOMERATION_LAYER}`;
+
+/**
+ * Ersatz-fetch: Antwort je Abfrage (Text, HTTP-Status, Fehler oder „hängt“); zählt Abfragen. Die Ballungsraum-Abfrage (Ebene 2200,
+ * ein Punkt je Gebäude) zählt nicht mit; ihre Antwort: `coverage` (Standard: keine Fläche = außerhalb der Ballungsräume).
+ */
+function fakeDeps(answer: (a: Asked) => string | number | Error | 'hang', coverage: string | number = ID_EMPTY): EnvDeps & { urls: string[]; asked: Asked[]; coverageAsked: number } {
   const urls: string[] = [];
   const asked: Asked[] = [];
-  return {
+  const deps = {
     urls,
     asked,
+    coverageAsked: 0,
     timeoutMs: 1000,
-    fetch: (url, init) => {
+    fetch: (url: string, init?: { signal?: AbortSignal }) => {
+      if (isCoverageQuery(url)) {
+        deps.coverageAsked++;
+        return Promise.resolve(typeof coverage === 'number' ? res('<html>Fehler</html>', coverage) : res(coverage));
+      }
       urls.push(url);
       const q = askOf(url);
       asked.push(q);
@@ -77,6 +91,7 @@ function fakeDeps(answer: (a: Asked) => string | number | Error | 'hang'): EnvDe
       return Promise.resolve(res(a));
     },
   };
+  return deps;
 }
 /** Antwort nach Art: identify-Fixture bzw. WMS-Fixture der Gruppe */
 const loud = (a: Asked) => (a.kind === 'linie' ? (a.hlq ? ID_HLQ : ID_BLR) : a.hlq ? HLQ : BLR);
@@ -261,14 +276,101 @@ describe('Anbieter Lärm mit eingespielten Antworten', () => {
     }
   });
 
-  it('nichts kartiert: keine Werte (nicht „ruhig“), Hinweis; die bisherigen Annahmen gelten', async () => {
+  it('nichts kartiert, Karte hat geantwortet: der Kartenwert gilt – jede Fassade „ruhig“ (unter der Kartierungsschwelle), keine Annahme (Nutzer 17.11.2026)', async () => {
     const deps = fakeDeps(quiet);
     const r = await noiseForFacades(query(ring()), deps);
-    expect(r.value).toBeUndefined();
     expect(r.sources.every((s) => s.ok)).toBe(true);
-    // außerhalb der Ballungsräume: beide Ebenengruppen je Seite
+    // außerhalb der Ballungsräume: beide Ebenengruppen je Seite, eine Ballungsraum-Abfrage je Gebäude
     expect(deps.asked.filter((a) => a.hlq)).toHaveLength(4);
-    expect(r.notes_de!.join(' ')).toMatch(/nichts kartiert.*nicht „ruhig“/);
+    expect(deps.coverageAsked).toBe(1);
+    expect(r.noise).toEqual({ state: 'map', coverage: 'major-sources', facades: 4, answered: 4, belowThreshold: 4 });
+    expect(r.value).toHaveLength(4);
+    for (const be of r.value!) {
+      for (const side of ['left', 'right'] as const) {
+        const v = be.sideNoise![side]!;
+        // Klasse ruhig, kein erfundener Pegel (54/49 dB ergäbe La 62 dB = LPB III „mäßig“ – für den Generator lärmbelastet)
+        expect(v.class).toBe('quiet');
+        expect(v.levelDbA).toBeUndefined();
+        expect(v.levelNightDbA).toBeUndefined();
+        expect(v.lpb).toBeUndefined();
+        expect(v.detail).toMatchObject({ unmapped: true, belowThresholdDb: { lden: MAP_THRESHOLD_DB.lden, lnight: MAP_THRESHOLD_DB.lnight }, coverage: 'major-sources' });
+        // Herkunft nennt die Einschränkung außerhalb der Ballungsräume; ≤ 200 Zeichen (der Generator-Host verwirft längere Texte)
+        expect(v.source_de).toMatch(/unter 55 dB Lden \/ 50 dB Lnight; außerhalb der Ballungsräume sind nur Hauptverkehrsstraßen erfasst/);
+        expect(v.source_de!.length).toBeLessThanOrEqual(200);
+      }
+      expect(be.sideNoise!.left!.detail).toMatchObject({ kind: 'hof' });
+      expect(be.sideNoise!.right!.detail).toMatchObject({ kind: 'exposed', abfrage: 'linie' });
+    }
+    const notes = r.notes_de!.join(' ');
+    expect(notes).toMatch(/an 4 von 4 Außenfassaden zeigt die Lärmkarte nichts.*unter der Kartierungsschwelle \(Lden < 55 dB, Lnight < 50 dB\), keine angenommene laute Straße/);
+    expect(notes).toMatch(/außerhalb der kartierten Ballungsräume.*nur Hauptverkehrsstraßen/);
+    expect(notes).not.toMatch(/bisherigen Annahmen/);
+  });
+
+  it('nichts kartiert im Ballungsraum: Herkunft nennt den Ballungsraum, kein Hinweis auf nicht erfasste Straßen', async () => {
+    const r = await noiseForFacades(query(row()), fakeDeps(quiet, ID_AGGLO));
+    expect(r.noise).toMatchObject({ state: 'map', coverage: 'agglomeration', agglomeration: 'Leipzig', belowThreshold: 4 });
+    const v = r.value![0]!.sideNoise!.left!;
+    expect(v.class).toBe('quiet');
+    expect(v.source_de).toBe('Lärmkarte UBA 2022: nicht kartiert – unter 55 dB Lden / 50 dB Lnight (Ballungsraum Leipzig, Straßenlärm flächig kartiert)');
+    expect(r.notes_de!.join(' ')).not.toMatch(/außerhalb der/);
+    // Flächenabfrage: Ballungsraum nur mit kartiertem Straßenlärm; ohne Fläche oder ohne Straße „nur Hauptlärmquellen“
+    expect(coverageOfFeatures([])).toEqual({ coverage: 'major-sources' });
+    expect(coverageOfFeatures([{ layer: 'Ballungsraeume_BZ', properties: { agglomerationName_localName: 'X', applicableSource: 'agglomerationMajorRoad; agglomerationRailway' } }])).toEqual({ coverage: 'major-sources' });
+  });
+
+  it('Ballungsraum-Abfrage scheitert: Lärmwerte bleiben, Lage „unbekannt“ mit Hinweis; Treffer der Ballungsraum-Ebenen belegen den Ballungsraum', async () => {
+    const leer = await noiseForFacades(query(row()), fakeDeps(quiet, 503), { retries: 0 });
+    expect(leer.noise).toMatchObject({ state: 'map', coverage: 'unknown', belowThreshold: 4 });
+    expect(leer.value![0]!.sideNoise!.right!.class).toBe('quiet');
+    expect(leer.notes_de!.join(' ')).toMatch(/ließ sich nicht abfragen.*nur Hauptverkehrsstraßen/);
+    const laut = await noiseForFacades(query(row()), fakeDeps((a) => (a.y > 7 ? loud(a) : quiet(a)), 503), { retries: 0 });
+    expect(laut.noise).toMatchObject({ state: 'map', coverage: 'agglomeration', belowThreshold: 0 });
+  });
+
+  it('eine Seite ohne Antwort: dort kein Wert (Rückfall), die beantworteten Seiten ohne Kartierung sind „ruhig“; Stand „partial“', async () => {
+    // Nordseite (Linie bei y = 9) scheitert auf beiden Wegen, alle anderen Seiten antworten leer
+    const r = await noiseForFacades(query(row()), fakeDeps((a) => (a.y > 7 ? 503 : quiet(a))), { retries: 0 });
+    expect(r.noise).toMatchObject({ state: 'partial', facades: 4, answered: 3, belowThreshold: 3 });
+    const sn = r.value![0]!.sideNoise!;
+    expect(sn.left).toBeUndefined();
+    expect(sn.right!.class).toBe('quiet');
+    expect(sn.start!.class).toBe('quiet');
+    expect(r.notes_de!.join(' ')).toMatch(/1 von 4 Außenfassaden ohne vollständige Kartenabfrage – dort gilt als Rückfall die Annahme/);
+    // Hofseiten ohne Bezugswert bleiben offen, solange nicht alle Außenfassaden beantwortet sind
+    const ringR = await noiseForFacades(query(ring()), fakeDeps((a) => (a.y < -7 ? 503 : quiet(a))), { retries: 0 });
+    expect(ringR.noise!.state).toBe('partial');
+    for (const be of ringR.value!) expect(be.sideNoise!.left).toBeUndefined();
+  });
+
+  it('Kartenwert „ruhig“ in Teilung und Generator: nicht laut, nicht „keine Daten“ – die Annahme „Straße laut“ entfällt', async () => {
+    const v = belowThresholdNoise('exposed', { coverage: 'major-sources' });
+    const { detail: _d, ...plain } = v;
+    void _d;
+    const engine = (await import('@plotra/engine')) as unknown as {
+      sleepNoiseLevel: (v: unknown) => string | null;
+      blockNoisePlan: (sn: unknown) => { loud: string; gableQuiet: boolean[] } | null;
+    };
+    // Teilung (UMW-L12): 'ok' (nicht laut) statt null (keine Angabe); beide Seiten ruhig → Regel greift nicht
+    expect(engine.sleepNoiseLevel(plain)).toBe('ok');
+    expect(engine.sleepNoiseLevel(undefined)).toBeNull();
+    expect(engine.blockNoisePlan({ left: plain, right: plain })).toBeNull();
+    // laute Straße gegenüber einer Seite ohne Kartierung: die ruhige Seite zählt als ruhiger, die Giebel als ruhig
+    const plan = engine.blockNoisePlan({ left: { levelDbA: 75, levelNightDbA: 64 }, right: plain, start: plain, end: plain });
+    expect(plan).toMatchObject({ loud: 'left', gableQuiet: [true, true] });
+    // Generator: die Straßenseite im Blockrand (Tags street/noisy) bekommt die Klasse ruhig; ohne Kartenwert gälte das Tag (laut)
+    const fp = (await import('@plotra/floorplan')) as unknown as {
+      blockToGenInput: (b: unknown, p: unknown) => { ok: boolean; input?: { environment?: { facadeNoise?: { edgeIndex: number; class?: string; levelDbA?: number }[] } } };
+    };
+    const block = { centerline: [{ x: 0, y: 0 }, { x: 25, y: 0 }], width: 12, numberOfFloors: 5, firstFloorHeight: 4, floorHeight: 3, sideTags: { right: ['street', 'noisy'], left: ['court', 'quiet'] } };
+    const mit = fp.blockToGenInput({ ...block, sideNoise: { right: plain, left: plain } }, { state: 'SN', streetNoise: 'very_loud' });
+    expect(mit.ok).toBe(true);
+    expect(mit.input!.environment!.facadeNoise).toEqual([
+      { edgeIndex: 0, class: 'quiet', source_de: v.source_de },
+      { edgeIndex: 2, class: 'quiet', source_de: v.source_de },
+    ]);
+    const ohne = fp.blockToGenInput(block, { state: 'SN' });
+    expect(ohne.input!.environment?.facadeNoise).toBeUndefined();
   });
 
   it('identify scheitert: Ersatzweg WMS an 3–5 Stützpunkten je Abschnitt', async () => {
@@ -291,7 +393,10 @@ describe('Anbieter Lärm mit eingespielten Antworten', () => {
     const r = await noiseForFacades(query(row()), deps, { retries: 1 });
     expect(r.value).toBeUndefined();
     expect(r.sources.every((s) => !s.ok)).toBe(true);
-    expect(r.sources[0]!.reason_de).toMatch(/HTTP 503.*Ersatz WMS: HTTP 503.*Dienst nicht erreichbar, es gelten die bisherigen Annahmen/);
+    expect(r.sources[0]!.reason_de).toMatch(/HTTP 503.*Ersatz WMS: HTTP 503.*Dienst nicht erreichbar, Rückfall auf die Annahme \(Straße laut bzw. Angabe von Hand\)/);
+    // Rückfall klar ausgewiesen: Stand „nicht abrufbar“, kein Kartenwert „ruhig“
+    expect(r.noise).toMatchObject({ state: 'unavailable', answered: 0, belowThreshold: 0 });
+    expect(r.notes_de!.join(' ')).toMatch(/Lärmkarte nicht abrufbar – Rückfall auf die Annahme/);
     expect(r.sources[1]!.reason_de).toMatch(/nicht abgefragt \(Ballungsraum-Ebenen ohne Antwort\)/);
     // je Abfrage 1 + 1 Wiederholung (identify je Seite, dann WMS je Stützpunkt); ohne Ballungsraum-Antwort kein Hauptverkehr
     expect(deps.urls.length).toBe(2 * new Set(deps.urls).size);
