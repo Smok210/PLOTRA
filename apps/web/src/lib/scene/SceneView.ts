@@ -47,6 +47,12 @@ export const COLORS = {
   generativeFill: 0x9c8ad0,
   statistics: 0xfb7756,
   siteBoundary: 0x5b4ba3,
+  /**
+   * Abstandsflächen (Nutzer 17.11.2026: hoben sich in Violett kaum vom Grundstück ab, dessen Grenze und Zonen ebenfalls violett
+   * sind): Gelborange der Warnfarbe – Fläche = Token yellow-300 (--warning-color), Kante = --ui-warn. Nur hier und für Warnungen.
+   */
+  setback: 0xfdb022,
+  setbackLine: 0xb76e00,
   parking: 0x8a9a96,
   /** ground parking surface */
   asphalt: 0x5c706c,
@@ -512,8 +518,8 @@ export class SceneView {
   }
 
   // ---------------- Abstandsflächen ----------------
-  /** Setback areas on the ground: green where free, red where they leave the plot or overlap. null clears. */
-  /** `existing`: areas of context (neighbour) buildings – neutral grey when fine, red when in conflict */
+  /** Setback areas on the ground: amber (warning hue) where free, red where they leave the plot or overlap. null clears. */
+  /** `existing`: areas of context (neighbour) buildings – same amber, fainter and with a thinner edge; red when in conflict */
   private lastSetbacks: { polygon: Point2[]; ok: boolean; existing?: boolean }[] | null = null;
   setSetbackAreas(areas: { polygon: Point2[]; ok: boolean; existing?: boolean }[] | null) {
     this.lastSetbacks = areas;
@@ -542,13 +548,13 @@ export class SceneView {
           });
         }
         const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos);
-        const okColor = existing ? 0x8fc4b5 : 0x9c8ad0;
-        const fill = new THREE.Mesh(merged, new THREE.MeshBasicMaterial({ color: ok ? okColor : 0xe53935, transparent: true, opacity: ok ? (existing ? 0.12 : 0.16) : 0.3, depthWrite: false, side: THREE.DoubleSide }));
+        // halbtransparente Fläche mit klarer Kante: Gebäude, Grundstücksgrenze und Beschriftung bleiben lesbar; Konflikte rot und kräftiger
+        const fill = new THREE.Mesh(merged, new THREE.MeshBasicMaterial({ color: ok ? COLORS.setback : 0xe53935, transparent: true, opacity: ok ? (existing ? 0.14 : 0.26) : 0.38, depthWrite: false, side: THREE.DoubleSide }));
         fill.renderOrder = ok ? 4 : 5;
         this.setbackGroup.add(fill);
         const lg = new LineSegmentsGeometry();
         lg.setPositions(segs);
-        const lm = new LineMaterial({ color: ok ? (existing ? 0x5c706c : 0x5b4ba3) : 0xc62828, linewidth: ok ? 1 : 1.5, transparent: true, opacity: ok ? 0.6 : 0.9, depthWrite: false });
+        const lm = new LineMaterial({ color: ok ? COLORS.setbackLine : 0xc62828, linewidth: ok ? (existing ? 1 : 1.5) : 2, transparent: true, opacity: ok ? (existing ? 0.55 : 0.9) : 0.95, depthWrite: false });
         lm.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
         this.fatLineMaterials.add(lm);
         lm.addEventListener('dispose', () => this.fatLineMaterials.delete(lm));
