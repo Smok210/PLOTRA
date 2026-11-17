@@ -46,6 +46,7 @@ export function listPlanEditsWithBase(db: Database.Database, projectId: string, 
   return rows.map((row) => {
     let base: unknown = null;
     try { base = JSON.parse(row.base); } catch { /* beschädigt: ohne Ausgangsfassung */ }
-    return { edit: planEditFromRow(row), base };
+    // anonyme Betrachter: keine internen Nutzer-IDs (wie die übrigen /shared-Antworten)
+    return { edit: { ...planEditFromRow(row), updatedBy: '' }, base };
   }).filter((x) => x.base !== null);
 }

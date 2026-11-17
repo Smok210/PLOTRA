@@ -60,12 +60,21 @@ export function normalizeCompany(name: string): string {
   return (core.length ? core : words).join(' ').slice(0, 80);
 }
 
-/** Büro des Nutzers: normalisierter users.company.name, sonst die Nutzer-ID (Einzelnutzer = eigenes Büro) */
-export function officeOf(user: Pick<UserRow, 'id' | 'company'>): { key: string; label: string | null } {
+/** Freemail-Anbieter: deren Domain verbindet keine Kolleginnen und Kollegen */
+const FREEMAIL = /^(gmail|googlemail|web|gmx|t-online|outlook|hotmail|live|msn|yahoo|ymail|icloud|me|mac|mail|posteo|aol|freenet|protonmail|proton|arcor|online|email|vodafone|kabelmail|mailbox|zoho|gmx-topmail)\./;
+
+/**
+ * Büro des Nutzers: normalisierter users.company.name **und** die (bestätigte) E-Mail-Domain; sonst bzw. bei Freemail-Adressen die
+ * Nutzer-ID (eigenes Büro). Der Firmenname allein ist frei wählbar – er würde sonst fremde Büro-Präferenzen zugänglich machen
+ * (Review 17.11.).
+ */
+export function officeOf(user: Pick<UserRow, 'id' | 'company'> & { email?: string | null }): { key: string; label: string | null } {
   const c = fromJson<{ name?: unknown } | null>(user.company, null);
   const name = c && typeof c.name === 'string' ? c.name.trim() : '';
   const norm = name ? normalizeCompany(name) : '';
-  return norm ? { key: `office:${norm}`, label: name.slice(0, 120) } : { key: `user:${user.id}`, label: null };
+  const domain = (user.email ?? '').toLowerCase().split('@')[1]?.trim() ?? '';
+  const business = !!domain && !FREEMAIL.test(domain);
+  return norm && business ? { key: `office:${norm}@${domain}`, label: name.slice(0, 120) } : { key: `user:${user.id}`, label: norm ? name.slice(0, 120) : null };
 }
 
 /** Hash für den globalen Datensatz (Büro, Projekt): ohne Rückschluss auf den Klartext, je Installation gesalzen */
@@ -519,6 +528,8 @@ export interface Evidence {
   dir: -1 | 0 | 1;
   median: number;
   target: number;
+  /** genug einige Belege für eine Richtung; sonst keine Aussage (die wirksame Präferenz bleibt, sie fällt nicht auf den Standard zurück) */
+  decided?: boolean;
 }
 
 const median = (xs: number[]) => {
@@ -563,12 +574,13 @@ export function aggregate(rows: SignalRow[], scope: 'global' | 'office'): Map<st
       : major.length >= rules.office.minProjects && signals >= rules.office.minSignals;
     const med = median(major.map((x) => Math.abs(x.v)));
     let target = 1;
-    if (enough && dir !== 0 && agreement >= rules.agreement) {
+    const decided = enough && dir !== 0 && agreement >= rules.agreement;
+    if (decided) {
       const steps = Math.min(rules.maxSteps, Math.floor(major.length / minProjects));
       const mag = k.startsWith('room:') ? Math.min(steps * rules.step, med) : steps * rules.step;
       target = r3(1 + dir * Math.floor(mag * 100) / 100);
     }
-    out.set(k, { projects: n, offices, signals, agreement: r3(agreement), dir, median: r3(med), target });
+    out.set(k, { projects: n, offices, signals, agreement: r3(agreement), dir, median: r3(med), target, decided });
   }
   return out;
 }
@@ -656,7 +668,10 @@ function nextPrefs(prev: LearnedPrefs, ev: Map<string, Evidence>): LearnedPrefs 
   const factors = new Map<string, number>();
   for (const k of new Set([...prefKeys(prev), ...ev.keys()])) {
     const cur = factorOf(prev, k);
-    const target = ev.get(k)?.target ?? 1;
+    // ohne entschiedene Belege bleibt der aktuelle Wert (Review 17.11.: nach Rücknahme bzw. verworfenem Gate fiel die wirksame
+    // Präferenz beim nächsten beliebigen Signal eine Stufe Richtung Standard)
+    const e = ev.get(k);
+    const target = e?.decided ? e.target : cur;
     const moved = cur + Math.max(-step, Math.min(step, target - cur));
     factors.set(k, r3(Math.max(1 - lim, Math.min(1 + lim, moved))));
   }
@@ -793,6 +808,14 @@ async function gateGlobal(ctx: Ctx, g: { version: PrefVersionRow; previous: Lear
   }
 }
 
+/**
+ * Beim Start: Gates, die ein Neustart unterbrochen hat, gelten als verworfen (sonst wartete die globale Ebene für immer, Review 17.11.);
+ * die Belege bleiben, die nächste Auswertung schlägt die Anpassung erneut vor.
+ */
+export function recoverLearningGates(ctx: Ctx): number {
+  return ctx.db.prepare(`UPDATE learned_preferences SET gate = 'failed', gate_detail = ? WHERE gate = 'pending'`).run(toJson({ ok: false, summary_de: 'Probelauf durch Neustart unterbrochen', blocks: [] })).changes;
+}
+
 const pending = new WeakSet<Ctx>();
 
 /** Entprellte Auswertung nach protokollierten Signalen (nicht blockierend) */
@@ -812,6 +835,8 @@ export function rollbackPreferences(ctx: Ctx, scope: 'global' | 'office', key: s
   const prev = latestVersion(ctx, scope, key);
   const prefs = fromJson<LearnedPrefs>(target?.prefs, {});
   const maxId = (ctx.db.prepare('SELECT COALESCE(MAX(id), 0) AS m FROM plan_feedback').get() as { m: number }).m;
+  // ein laufendes Gate ist überholt: sein Ergebnis darf die Rücknahme nicht überschreiben bzw. eine überholte Meldung schicken (Review 17.11.)
+  ctx.db.prepare(`UPDATE learned_preferences SET gate = 'failed', gate_detail = ? WHERE scope = ? AND scope_key = ? AND gate = 'pending'`).run(toJson({ ok: false, summary_de: 'durch Rücknahme überholt', blocks: [] }), scope, key);
   const v = insertVersion(ctx, { scope, scope_key: key, prefs: toJson(prefs), evidence: '{}', summary_de: summaryDe(prefs), reason: 'rollback', based_on: toVersion, since_signal: maxId, last_signal: maxId, created_by: by });
   notifyAdmins(ctx, 'rollback', v, [
     `${scope === 'global' ? 'Globaler Standard' : `Büro ${key}`}: Version ${prev?.version ?? 0} zurückgenommen, es gilt wieder der Stand von Version ${toVersion}${toVersion === 0 ? ' (Standard)' : ''}: ${v.summary_de} (neu Version ${v.version}).`,
@@ -878,9 +903,19 @@ export function feedbackReport(ctx: Ctx, limit = 30) {
     .prepare(
       `SELECT signal, room_type AS roomType, other_type AS otherType, dir, COUNT(*) AS signals, COUNT(DISTINCT project_hash) AS projects,
               COUNT(DISTINCT office_hash) AS offices, ROUND(AVG(value), 3) AS meanValue
-         FROM plan_feedback GROUP BY signal, room_type, other_type, dir ORDER BY signals DESC, projects DESC LIMIT ?`,
+         FROM plan_feedback WHERE global = 1 GROUP BY signal, room_type, other_type, dir ORDER BY signals DESC, projects DESC LIMIT ?`,
     )
     .all(limit);
+}
+
+/**
+ * Einstellung geändert: „nur Büro“ nimmt auch frühere Beiträge aus dem globalen Lernen, „aus“ löscht die eigenen Signale
+ * (Review 17.11.: der Opt-out wirkte sonst nur für künftige Korrekturen).
+ */
+export function applyLearningMode(db: import('better-sqlite3').Database, userId: string, mode: LearningMode): void {
+  if (mode === 'on') return;
+  db.prepare('UPDATE plan_feedback SET global = 0 WHERE user_id = ?').run(userId);
+  if (mode === 'off') db.prepare('DELETE FROM plan_feedback WHERE user_id = ?').run(userId);
 }
 
 /* ---------------- Löschen (DSGVO Art. 17) ---------------- */

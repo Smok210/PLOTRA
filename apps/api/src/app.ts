@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { recoverLearningGates } from './lib/learning.js';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { Router } from 'express';
@@ -34,6 +35,8 @@ export function createContext(overrides: Partial<AppConfig> = {}, opts: { seed?:
   const empty = (db.prepare('SELECT COUNT(*) AS n FROM users').get() as { n: number }).n === 0;
   if ((opts.seed ?? cfg.seedOnStart) && empty) seedDemo(ctx);
   ctx.floorplans = new FloorplanService(ctx, { charge: (userId, amount, ref) => void chargeCredits(ctx, userId, amount, 'floor-plans', ref) });
+  // vom Neustart unterbrochene Probeläufe des Lernens als verworfen markieren
+  recoverLearningGates(ctx);
   pruneSessions(ctx);
   const daily = setInterval(() => pruneSessions(ctx), 24 * 3600_000);
   daily.unref();

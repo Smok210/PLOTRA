@@ -19,7 +19,7 @@ import { ROLE_IDS } from '../src/db.js';
 import { hashPassword } from '../src/lib/auth.js';
 import { setFloorplanOverride, type FloorplanModule } from '../src/lib/floorplans.js';
 import { objectId } from '../src/lib/ids.js';
-import { aggregate, compareGate, deriveSignals, effectiveLearned, forgetFeedback, latestVersion, normalizeCompany, officeOf, runLearning, scheduleLearning } from '../src/lib/learning.js';
+import { aggregate, compareGate, recoverLearningGates, rollbackPreferences, deriveSignals, effectiveLearned, forgetFeedback, latestVersion, normalizeCompany, officeOf, runLearning, scheduleLearning } from '../src/lib/learning.js';
 import type { Mailer } from '../src/lib/mail.js';
 import type { PlanOp } from '../src/lib/planEdits.js';
 import { recordAgreement } from '../src/routes/auth.js';
@@ -175,7 +175,10 @@ describe('Signale aus der Ausgangsfassung (L-a, rein)', () => {
   it('Büro-Schlüssel: normalisierter Firmenname, sonst Nutzer', () => {
     expect(normalizeCompany('Müller Architekten GmbH')).toBe('muller');
     expect(normalizeCompany('  MÜLLER architekten ')).toBe('muller');
-    expect(officeOf({ id: 'u1', company: JSON.stringify({ name: 'Müller Architekten GmbH' }) }).key).toBe('office:muller');
+    expect(officeOf({ id: 'u1', email: 'x@mueller-arch.de', company: JSON.stringify({ name: 'Müller Architekten GmbH' }) }).key).toBe('office:muller@mueller-arch.de');
+    // nur der Firmenname verbindet nicht: andere Domain bzw. Freemail → eigenes Büro (kein Zugriff auf fremde Büro-Präferenzen)
+    expect(officeOf({ id: 'u2', email: 'x@andere.de', company: JSON.stringify({ name: 'Müller Architekten' }) }).key).toBe('office:muller@andere.de');
+    expect(officeOf({ id: 'u3', email: 'x@gmail.com', company: JSON.stringify({ name: 'Müller Architekten' }) }).key).toBe('user:u3');
     expect(officeOf({ id: 'u1', company: null }).key).toBe('user:u1');
   });
 });
@@ -195,7 +198,7 @@ describe('Ende zu Ende: Bearbeitungen → Präferenz → Generator', () => {
     const p1 = await growBath(a1);
     expect(feedbackCount()).toBe(2);
     const row = ctx.db.prepare("SELECT * FROM plan_feedback WHERE room_type = 'BAD'").get() as Record<string, unknown>;
-    expect(row).toMatchObject({ office_key: 'office:muller', project_id: p1.projectId, global: 1, op: 'wall.move', signal: 'room.area', dir: 1, generator_version: 'test' });
+    expect(row).toMatchObject({ office_key: 'office:muller@buero-a.test', project_id: p1.projectId, global: 1, op: 'wall.move', signal: 'room.area', dir: 1, generator_version: 'test' });
     expect(row.project_hash).not.toBe(p1.projectId);
 
     // Folgespeichern: dieselben Operationen plus eine neue → nur das Neue wird protokolliert
@@ -215,7 +218,7 @@ describe('Ende zu Ende: Bearbeitungen → Präferenz → Generator', () => {
     await growBath(a2);
     const r = runLearning(ctx);
     expect(r.global).toBeNull();
-    expect(r.offices.map((v) => [v.scope_key, v.version, JSON.parse(v.prefs)])).toEqual([['office:muller', 1, { roomScale: { BAD: 1.1 } }]]);
+    expect(r.offices.map((v) => [v.scope_key, v.version, JSON.parse(v.prefs)])).toEqual([['office:muller@buero-a.test', 1, { roomScale: { BAD: 1.1 } }]]);
     // ohne neue Signale: keine neue Version
     expect(runLearning(ctx).offices).toHaveLength(0);
     // Büro B mit einem Projekt: noch nichts global (2 Büros, 4 Projekte)
@@ -344,7 +347,7 @@ describe('Ende zu Ende: Bearbeitungen → Präferenz → Generator', () => {
     await request(app).post(`/api/admin/learning/notices/${notices.body.notices[0].id}/read`).set(admin.h).expect(200);
     const versions = await request(app).get('/api/admin/learning/versions?scope=global').set(admin.h).expect(200);
     expect(versions.body.versions.map((v: { version: number; summary_de: string }) => [v.version, v.summary_de])).toEqual([[1, 'Bad +10 %']]);
-    expect(versions.body.scopes).toEqual(expect.arrayContaining([{ scope: 'global', key: '', version: 1 }, { scope: 'office', key: 'office:muller', version: 1 }]));
+    expect(versions.body.scopes).toEqual(expect.arrayContaining([{ scope: 'global', key: '', version: 1 }, { scope: 'office', key: 'office:muller@buero-a.test', version: 1 }]));
 
     await request(app).post('/api/admin/learning/rollback').set(admin.h).send({ scope: 'global', toVersion: 7 }).expect(404);
     const rb = await request(app).post('/api/admin/learning/rollback').set(admin.h).send({ scope: 'global', toVersion: 0 }).expect(200);
@@ -368,6 +371,13 @@ describe('Ende zu Ende: Bearbeitungen → Präferenz → Generator', () => {
     const n = feedbackCount();
     await growBath(c1);
     expect(feedbackCount()).toBe(n);
+    // „nur Büro“ nimmt auch frühere Beiträge aus dem globalen Lernen; „aus“ löscht die eigenen Signale
+    const own = (id: string) => ctx.db.prepare('SELECT global FROM plan_feedback WHERE user_id = ?').all(id) as { global: number }[];
+    expect(own(a1.id).some((r) => r.global === 1)).toBe(true);
+    await request(app).patch('/api/user/settings').set(a1.h).send({ learning: 'office' }).expect(200);
+    expect(own(a1.id).every((r) => r.global === 0)).toBe(true);
+    await request(app).patch('/api/user/settings').set(a1.h).send({ learning: 'off' }).expect(200);
+    expect(own(a1.id)).toHaveLength(0);
   });
 });
 
@@ -428,6 +438,16 @@ describe('Benchmark-Gate vor globalen Anpassungen', () => {
     expect((c.db.prepare('SELECT kind FROM learning_notices ORDER BY id').all() as { kind: string }[]).map((n) => n.kind)).toEqual(['global-adjust', 'gate-failed']);
     // dieselben Belege lösen nicht gleich wieder aus
     expect(runLearning(c).global).toBeNull();
+    // Rücknahme auf v1, danach ein beliebiges neues Signal: die zurückgenommene Präferenz bleibt (kein Rückfall Richtung Standard)
+    rollbackPreferences(c, 'global', '', 1, 'admin');
+    ins.run('office 9', 'pz', 'oh9', 'phz');
+    c.db.prepare("UPDATE plan_feedback SET signal = 'furniture.move', dir = 0, room_type = NULL WHERE project_id = 'pz'").run();
+    expect(runLearning(c).global).toBeNull();
+    expect(JSON.parse(latestVersion(c, 'global', '', true)!.prefs)).toEqual({ roomScale: { BAD: 1.1 } });
+    // Neustart während eines Probelaufs: pending → failed
+    c.db.prepare("UPDATE learned_preferences SET gate = 'pending' WHERE version = 2").run();
+    expect(recoverLearningGates(c)).toBe(1);
+    expect(latestVersion(c, 'global', '')!.gate).not.toBe('pending');
     closeContext(c);
     fs.rmSync(dir, { recursive: true, force: true });
   });

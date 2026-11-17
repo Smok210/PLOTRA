@@ -9,7 +9,7 @@ import { authOf, clearRefreshCookie, requireAuth, verifyPassword } from '../lib/
 import { getCredits } from '../lib/credits.js';
 import { getUser, marketingConsent, userSettings, userToJson } from '../lib/domain.js';
 import { HttpError } from '../lib/errors.js';
-import { LEARNING_MODES } from '../lib/learning.js';
+import { LEARNING_MODES, applyLearningMode } from '../lib/learning.js';
 import { nowIso } from '../lib/ids.js';
 import { parse, sanitizedName } from '../lib/validate.js';
 
@@ -157,6 +157,7 @@ export function userRouter(ctx: Ctx): Router {
       ...(body.learning ? { learning: body.learning } : {}),
     };
     ctx.db.prepare('UPDATE users SET settings = ?, updated_at = ? WHERE id = ?').run(toJson(next), nowIso(), user.id);
+    if (body.learning) applyLearningMode(ctx.db, user.id, body.learning);
     res.json(next);
   });
 
