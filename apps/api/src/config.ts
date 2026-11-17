@@ -79,6 +79,8 @@ export interface AppConfig {
   adminEmails: string[];
   /** Entprellung der Auswertung nach einem protokollierten Signal (ms) */
   learningDebounceMs: number;
+  /** Benchmark-Gate vor globalen Anpassungen (Probelauf des Generators an Referenzblöcken); LEARNING_GATE=off schaltet es ab */
+  learningGate: boolean;
 }
 
 /** Read a key from .env.local in the repo root (gitignored) without printing it. */
@@ -157,6 +159,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     topoexportApiKey: env.TOPOEXPORT_API_KEY ?? readEnvLocal('TOPOEXPORT_API_KEY'),
     adminEmails: (env.ADMIN_EMAILS ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
     learningDebounceMs: Number(env.LEARNING_DEBOUNCE_MS ?? 5000),
+    learningGate: (env.LEARNING_GATE ?? 'on') !== 'off',
     ...overrides,
   };
   return cfg;

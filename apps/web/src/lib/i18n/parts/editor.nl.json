@@ -127,5 +127,8 @@
   "Washing machine": "Wasmachine",
   "Learning from your corrections is off.": "Leren van uw correcties staat uit.",
   "Your corrections improve future floor plans for your office.": "Uw correcties verbeteren toekomstige plattegronden voor uw bureau.",
-  "Your corrections improve future floor plans – for your office and, anonymised, for everyone.": "Uw correcties verbeteren toekomstige plattegronden – voor uw bureau en geanonimiseerd voor iedereen."
+  "Your corrections improve future floor plans – for your office and, anonymised, for everyone.": "Uw correcties verbeteren toekomstige plattegronden – voor uw bureau en geanonimiseerd voor iedereen.",
+  "Rejected by test run": "Door proefrun afgewezen",
+  "Test run in progress": "Proefrun loopt",
+  "Test run passed": "Proefrun geslaagd"
 }

@@ -364,6 +364,8 @@ CREATE TABLE IF NOT EXISTS learned_preferences (
   last_signal INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   created_by TEXT,
+  gate TEXT NOT NULL DEFAULT 'none',         -- Benchmark-Gate globaler Anpassungen: none | pending | passed | failed
+  gate_detail TEXT NOT NULL DEFAULT '{}',
   UNIQUE (scope, scope_key, version)
 );
 
@@ -371,7 +373,7 @@ CREATE TABLE IF NOT EXISTS learned_preferences (
 CREATE TABLE IF NOT EXISTS learning_notices (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   created_at TEXT NOT NULL,
-  kind TEXT NOT NULL CHECK (kind IN ('global-adjust','rollback')),
+  kind TEXT NOT NULL CHECK (kind IN ('global-adjust','rollback','gate-failed')),
   scope TEXT NOT NULL,
   scope_key TEXT NOT NULL DEFAULT '',
   version INTEGER NOT NULL,
@@ -452,6 +454,19 @@ function migrate(db: DB) {
   if (!pl.has('image_path')) db.exec('ALTER TABLE project_layers ADD COLUMN image_path TEXT');
   if (!pl.has('imported_at')) db.exec('ALTER TABLE project_layers ADD COLUMN imported_at TEXT');
   if (!cols('users').has('code_attempts')) db.exec('ALTER TABLE users ADD COLUMN code_attempts INTEGER NOT NULL DEFAULT 0');
+  // Lernen: Benchmark-Gate (Autonomlauf 17.11.2026)
+  const lp = cols('learned_preferences');
+  if (!lp.has('gate')) db.exec("ALTER TABLE learned_preferences ADD COLUMN gate TEXT NOT NULL DEFAULT 'none'");
+  if (!lp.has('gate_detail')) db.exec("ALTER TABLE learned_preferences ADD COLUMN gate_detail TEXT NOT NULL DEFAULT '{}'");
+  const ln = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'learning_notices'").get() as { sql: string } | undefined;
+  if (ln && !ln.sql.includes('gate-failed')) {
+    db.exec(`BEGIN;
+      ALTER TABLE learning_notices RENAME TO learning_notices_old;
+      CREATE TABLE learning_notices (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('global-adjust','rollback','gate-failed')), scope TEXT NOT NULL, scope_key TEXT NOT NULL DEFAULT '', version INTEGER NOT NULL, summary_de TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '{}', read_at TEXT);
+      INSERT INTO learning_notices SELECT * FROM learning_notices_old;
+      DROP TABLE learning_notices_old;
+      COMMIT;`);
+  }
 }
 
 export const toJson = (v: unknown): string => JSON.stringify(v ?? null);

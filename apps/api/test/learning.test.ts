@@ -19,7 +19,7 @@ import { ROLE_IDS } from '../src/db.js';
 import { hashPassword } from '../src/lib/auth.js';
 import { setFloorplanOverride, type FloorplanModule } from '../src/lib/floorplans.js';
 import { objectId } from '../src/lib/ids.js';
-import { aggregate, deriveSignals, effectiveLearned, forgetFeedback, normalizeCompany, officeOf, runLearning, scheduleLearning } from '../src/lib/learning.js';
+import { aggregate, compareGate, deriveSignals, effectiveLearned, forgetFeedback, latestVersion, normalizeCompany, officeOf, runLearning, scheduleLearning } from '../src/lib/learning.js';
 import type { Mailer } from '../src/lib/mail.js';
 import type { PlanOp } from '../src/lib/planEdits.js';
 import { recordAgreement } from '../src/routes/auth.js';
@@ -83,7 +83,7 @@ beforeAll(async () => {
   filesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'plotra-learning-test-'));
   const mailer: Mailer = { send: async (m) => void mails.push({ to: m.to, subject: m.subject, text: m.text }) };
   ctx = createContext(
-    { dbPath: ':memory:', filesDir, seedPassword: PASSWORD, cookieSecure: false, offlineLayers: true, anthropicApiKey: null, loginPer15Min: 1e6, adminEmails: [ADMIN], learningDebounceMs: 3_600_000 },
+    { dbPath: ':memory:', filesDir, seedPassword: PASSWORD, cookieSecure: false, offlineLayers: true, anthropicApiKey: null, loginPer15Min: 1e6, adminEmails: [ADMIN], learningDebounceMs: 3_600_000, learningGate: false },
     { seed: true },
   );
   ctx.mailer = mailer;
@@ -381,5 +381,54 @@ describe('Vergessen (DSGVO Art. 17)', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ user_id: null, project_id: null, scenario_id: null, building_id: null, element_id: null, office_key: 'gelöscht', detail: '{}', global: 1, signal: 'room.area' });
     ctx.db.prepare("DELETE FROM plan_feedback WHERE office_hash = 'oh'").run();
+  });
+});
+
+describe('Benchmark-Gate vor globalen Anpassungen', () => {
+  it('Vergleich: Note, Konformität, Befunde, Varianten', () => {
+    const m = (grade: string, conform = true, findings = 0, variants = 3) => ({ variants, grade, conform, findings });
+    expect(compareGate(m('A'), m('A'))).toEqual({ ok: true });
+    expect(compareGate(m('A'), m('B')).ok).toBe(false);
+    expect(compareGate(m('B'), m('A')).ok).toBe(true);
+    expect(compareGate(m('A', true), m('A', false)).ok).toBe(false);
+    expect(compareGate(m('A', true, 1), m('A', true, 2)).ok).toBe(true);
+    expect(compareGate(m('A', true, 1), m('A', true, 3)).ok).toBe(false);
+    expect(compareGate(m('A'), m('A', true, 0, 0)).ok).toBe(false);
+  });
+
+  it('globale Anpassung wird erst nach bestandenem Probelauf wirksam; bei Verschlechterung verworfen mit Meldung', async () => {
+    // eigener Kontext mit Gate und nachgestelltem Dienst: „besser“ bzw. „schlechter“ je nach Präferenz
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plotra-learning-gate-'));
+    const c = createContext({ dbPath: ':memory:', filesDir: dir, seedPassword: PASSWORD, cookieSecure: false, offlineLayers: true, anthropicApiKey: null, loginPer15Min: 1e6, adminEmails: [ADMIN], learningDebounceMs: 3_600_000, learningGate: true }, { seed: true });
+    c.mailer = { send: async () => {} };
+    let worse = false;
+    const runs: unknown[] = [];
+    // „schlechter“ erst ab Bad > +15 % (die zweite Stufe), damit vorher/nachher sich unterscheiden
+    const bad = (s: Record<string, unknown>) => ((s.learned as { roomScale?: Record<string, number> } | undefined)?.roomScale?.BAD ?? 1);
+    c.floorplans = { runInternal: async (_b: unknown, s: Record<string, unknown>) => { runs.push(s.learned ?? null); return { variants: [{ grade: worse && bad(s) > 1.15 ? "C" : "A", conform: true, findings: [] }] }; }, dispose: () => {} } as never;
+    const ins = c.db.prepare(`INSERT INTO plan_feedback (created_at, office_key, project_id, user_id, global, office_hash, project_hash, op, signal, room_type, value, dir, label_de) VALUES ('2026-11-18', ?, ?, 'u', 1, ?, ?, 'wall.move', 'room.area', 'BAD', 0.2, 1, 'l')`);
+    const seedSignals = (tag: string) => { for (let o = 0; o < 3; o++) for (let p = 0; p < 2; p++) ins.run(`office ${o}`, `${tag}${o}${p}`, `oh${o}`, `ph${tag}${o}${p}`); };
+    seedSignals('a');
+    const r = runLearning(c);
+    expect(r.global).toBeTruthy();
+    expect(latestVersion(c, 'global', '')!.gate).toBe('pending');
+    expect(latestVersion(c, 'global', '', true)).toBeUndefined();
+    await new Promise((res) => setTimeout(res, 20));
+    expect(latestVersion(c, 'global', '')!.gate).toBe('passed');
+    expect(latestVersion(c, 'global', '', true)!.version).toBe(1);
+    expect(runs.length).toBe(4);
+    // nächste Stufe, diesmal mit Verschlechterung im Probelauf
+    worse = true;
+    seedSignals('b');
+    expect(runLearning(c).global).toBeTruthy();
+    await new Promise((res) => setTimeout(res, 20));
+    const v2 = latestVersion(c, 'global', '')!;
+    expect(v2).toMatchObject({ version: 2, gate: 'failed' });
+    expect(latestVersion(c, 'global', '', true)!.version).toBe(1);
+    expect((c.db.prepare('SELECT kind FROM learning_notices ORDER BY id').all() as { kind: string }[]).map((n) => n.kind)).toEqual(['global-adjust', 'gate-failed']);
+    // dieselben Belege lösen nicht gleich wieder aus
+    expect(runLearning(c).global).toBeNull();
+    closeContext(c);
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 });

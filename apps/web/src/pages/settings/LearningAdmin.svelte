@@ -78,6 +78,8 @@
       busy = false;
     }
   }
+  /** wirksam ist die jüngste Version ohne laufendes bzw. verworfenes Gate */
+  const activeId = (vs: { id: number; gate?: string }[]) => vs.find((v) => v.gate !== 'pending' && v.gate !== 'failed')?.id ?? null;
 </script>
 
 <h2 class="h">{t('Learning from corrections')}</h2>
@@ -98,7 +100,7 @@
         {#each notices as n (n.id)}
           <li class:unread={!n.readAt}>
             <div class="row">
-              <Badge tone={n.kind === 'rollback' ? 'grey' : 'green'}>{n.kind === 'rollback' ? t('Rollback') : t('Adjusted')}</Badge>
+              <Badge tone={n.kind === 'global-adjust' ? 'green' : n.kind === 'gate-failed' ? 'dark' : 'grey'}>{n.kind === 'rollback' ? t('Rollback') : n.kind === 'gate-failed' ? t('Rejected by test run') : t('Adjusted')}</Badge>
               <span class="muted">{date(n.createdAt)} · {scopeLabel(n.scope, n.key)} · {t('Version {v}', { v: n.version })}</span>
               {#if !n.readAt}<Button size="small" variant="ghost" onclick={() => markRead(n)}>{t('Mark as read')}</Button>{/if}
             </div>
@@ -112,14 +114,16 @@
   {#each groups as g (g.scope + g.key)}
     <Card title={scopeLabel(g.scope, g.key)}>
       <ul class="list">
-        {#each g.versions as v, i (v.id)}
+        {#each g.versions as v (v.id)}
           <li>
             <div class="row">
               <strong>{t('Version {v}', { v: v.version })}</strong>
-              {#if i === 0}<Badge>{t('active')}</Badge>{/if}
+              {#if v.id === activeId(g.versions)}<Badge>{t('active')}</Badge>{/if}
+              {#if v.gate === 'pending'}<Badge tone="blue">{t('Test run in progress')}</Badge>{:else if v.gate === 'passed'}<Badge tone="grey">{t('Test run passed')}</Badge>{:else if v.gate === 'failed'}<Badge tone="dark">{t('Rejected by test run')}</Badge>{/if}
               <span class="muted">{date(v.createdAt)} · {v.reason === 'rollback' ? t('rollback to version {v}', { v: v.basedOn ?? 0 }) : t('automatic')}</span>
             </div>
             <p lang="de">{v.summary_de}</p>
+            {#if v.gateSummary}<p class="muted small" lang="de">{v.gateSummary}</p>{/if}
             {#if Object.keys(v.evidence).length}
               <p class="muted small">
                 {#each Object.entries(v.evidence) as [k, e] (k)}
@@ -127,7 +131,7 @@
                 {/each}
               </p>
             {/if}
-            {#if i > 0}
+            {#if v.id !== activeId(g.versions) && v.gate !== 'pending' && v.gate !== 'failed' && v.version < (g.versions.find((x) => x.id === activeId(g.versions))?.version ?? Infinity)}
               {#if pending && pending.scope === g.scope && pending.key === g.key && pending.to === v.version}
                 <div class="row"><Button size="small" variant="primary" disabled={busy} onclick={rollback}>{t('Confirm rollback to version {v}', { v: v.version })}</Button><Button size="small" variant="ghost" onclick={() => (pending = null)}>{t('Cancel')}</Button></div>
               {:else}

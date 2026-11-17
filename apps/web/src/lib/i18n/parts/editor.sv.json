@@ -127,5 +127,8 @@
   "Washing machine": "Tvättmaskin",
   "Learning from your corrections is off.": "Inlärning från dina korrigeringar är avstängd.",
   "Your corrections improve future floor plans for your office.": "Dina korrigeringar förbättrar framtida planlösningar för ditt kontor.",
-  "Your corrections improve future floor plans – for your office and, anonymised, for everyone.": "Dina korrigeringar förbättrar framtida planlösningar – för ditt kontor och anonymt för alla."
+  "Your corrections improve future floor plans – for your office and, anonymised, for everyone.": "Dina korrigeringar förbättrar framtida planlösningar – för ditt kontor och anonymt för alla.",
+  "Rejected by test run": "Avvisad av provkörning",
+  "Test run in progress": "Provkörning pågår",
+  "Test run passed": "Provkörning godkänd"
 }

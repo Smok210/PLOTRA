@@ -416,6 +416,20 @@ export class FloorplanService {
     return job;
   }
 
+  /**
+   * Interner Generatorlauf außerhalb der Warteschlange (Benchmark-Gate des Lernens): ein Block, Ergebnis als DTO; rechnet im
+   * selben Pool wie die Aufträge, ohne Cache, ohne Kosten.
+   */
+  async runInternal(block: unknown, settings: Record<string, unknown>): Promise<{ variants: { grade?: string; conform?: boolean; findings?: unknown[] }[] } | null> {
+    const mod = await loadFloorplan();
+    if (!mod) return null;
+    const a = mod.blockToGenInputs(block as never, settings as never) as { parts?: { input: unknown }[] } | null;
+    const part = a?.parts?.[0];
+    if (!part) return null;
+    const r = await this.generator(mod).generate(part.input).result;
+    return mod.resultToDTO(r, mod.IDENTITY_FRAME, { buildingId: 'learning-gate', blockIndex: 0, attribution: null, maxVariants: 5 }) as never;
+  }
+
   cancel(id: string): FloorplanJob | undefined {
     const job = this.jobs.get(id);
     if (!job || (job.status !== 'queued' && job.status !== 'running')) return job;

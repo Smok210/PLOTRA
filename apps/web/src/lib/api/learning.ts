@@ -31,7 +31,7 @@ export interface LearningStatus {
 export interface LearningNotice {
   id: number;
   createdAt: string;
-  kind: 'global-adjust' | 'rollback';
+  kind: 'global-adjust' | 'rollback' | 'gate-failed';
   scope: 'global' | 'office';
   key: string;
   version: number;
@@ -52,6 +52,9 @@ export interface LearningVersion {
   basedOn: number | null;
   createdAt: string;
   createdBy: string | null;
+  /** Benchmark-Gate globaler Anpassungen */
+  gate?: 'none' | 'pending' | 'passed' | 'failed';
+  gateSummary?: string | null;
 }
 
 export interface LearningScope {

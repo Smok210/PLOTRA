@@ -34,6 +34,8 @@ const versionView = (v: PrefVersionRow) => ({
   basedOn: v.based_on,
   createdAt: v.created_at,
   createdBy: v.created_by,
+  gate: v.gate ?? 'none',
+  gateSummary: (fromJson<{ summary_de?: string }>(v.gate_detail, {}).summary_de ?? null),
 });
 
 export function learningRouter(ctx: Ctx): Router {

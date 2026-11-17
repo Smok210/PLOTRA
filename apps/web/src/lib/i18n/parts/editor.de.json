@@ -127,5 +127,8 @@
   "Washing machine": "Waschmaschine",
   "Learning from your corrections is off.": "Lernen aus Ihren Korrekturen ist ausgeschaltet.",
   "Your corrections improve future floor plans for your office.": "Ihre Korrekturen verbessern künftige Grundrisse für Ihr Büro.",
-  "Your corrections improve future floor plans – for your office and, anonymised, for everyone.": "Ihre Korrekturen verbessern künftige Grundrisse – für Ihr Büro und anonymisiert für alle."
+  "Your corrections improve future floor plans – for your office and, anonymised, for everyone.": "Ihre Korrekturen verbessern künftige Grundrisse – für Ihr Büro und anonymisiert für alle.",
+  "Rejected by test run": "Vom Probelauf verworfen",
+  "Test run in progress": "Probelauf läuft",
+  "Test run passed": "Probelauf bestanden"
 }

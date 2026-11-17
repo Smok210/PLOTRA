@@ -625,10 +625,16 @@ export interface PrefVersionRow {
   last_signal: number;
   created_at: string;
   created_by: string | null;
+  /** Benchmark-Gate globaler Anpassungen: none (ohne Gate) | pending | passed | failed; wirksam sind none und passed */
+  gate?: 'none' | 'pending' | 'passed' | 'failed';
+  gate_detail?: string;
 }
 
-export function latestVersion(ctx: Ctx, scope: 'global' | 'office', key: string): PrefVersionRow | undefined {
-  return ctx.db.prepare('SELECT * FROM learned_preferences WHERE scope = ? AND scope_key = ? ORDER BY version DESC LIMIT 1').get(scope, key) as PrefVersionRow | undefined;
+/** jüngste Version einer Ebene; `active`: nur wirksame (Gate bestanden bzw. ohne Gate) */
+export function latestVersion(ctx: Ctx, scope: 'global' | 'office', key: string, active = false): PrefVersionRow | undefined {
+  return ctx.db
+    .prepare(`SELECT * FROM learned_preferences WHERE scope = ? AND scope_key = ?${active ? " AND gate IN ('none','passed')" : ''} ORDER BY version DESC LIMIT 1`)
+    .get(scope, key) as PrefVersionRow | undefined;
 }
 
 function insertVersion(ctx: Ctx, v: Omit<PrefVersionRow, 'id' | 'version' | 'created_at'>): PrefVersionRow {
@@ -662,6 +668,9 @@ const samePrefs = (a: LearnedPrefs, b: LearnedPrefs) => JSON.stringify(a) === JS
 /** Wertet eine Ebene aus; legt bei geänderten Präferenzen eine neue Version an (sonst nichts). */
 function runScope(ctx: Ctx, scope: 'global' | 'office', key: string): { version: PrefVersionRow; previous: LearnedPrefs; next: LearnedPrefs } | null {
   const prev = latestVersion(ctx, scope, key);
+  // läuft gerade ein Gate, wartet die Ebene; Ausgangspunkt der nächsten Stufe ist die wirksame Version
+  if (prev?.gate === 'pending') return null;
+  const active = latestVersion(ctx, scope, key, true);
   const since = prev?.since_signal ?? 0;
   const rows = (scope === 'global'
     ? ctx.db.prepare('SELECT id, office_key, project_id, office_hash, project_hash, signal, room_type, other_type, value, dir FROM plan_feedback WHERE global = 1 AND id > ? ORDER BY id').all(since)
@@ -669,7 +678,7 @@ function runScope(ctx: Ctx, scope: 'global' | 'office', key: string): { version:
   const last = rows.length ? rows[rows.length - 1]!.id : since;
   if (prev && last <= prev.last_signal) return null;
   const ev = aggregate(rows, scope);
-  const previous = fromJson<LearnedPrefs>(prev?.prefs, {});
+  const previous = fromJson<LearnedPrefs>(active?.prefs, {});
   const next = nextPrefs(previous, ev);
   if (samePrefs(previous, next)) return null;
   const evidence = Object.fromEntries([...ev].filter(([k]) => factorOf(next, k) !== 1 || factorOf(previous, k) !== 1));
@@ -677,14 +686,14 @@ function runScope(ctx: Ctx, scope: 'global' | 'office', key: string): { version:
   return { version, previous, next };
 }
 
-function notifyAdmins(ctx: Ctx, kind: 'global-adjust' | 'rollback', v: PrefVersionRow, text: string[], detail: Record<string, unknown>) {
+function notifyAdmins(ctx: Ctx, kind: 'global-adjust' | 'rollback' | 'gate-failed', v: PrefVersionRow, text: string[], detail: Record<string, unknown>) {
   ctx.db
     .prepare('INSERT INTO learning_notices (created_at, kind, scope, scope_key, version, summary_de, detail) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(nowIso(), kind, v.scope, v.scope_key, v.version, text[0]!, toJson(detail));
   for (const to of ctx.cfg.adminEmails) {
     sendMail(ctx, {
       to,
-      subject: kind === 'global-adjust' ? `PLOTRA: Standard des Grundrissgenerators still nachjustiert (Version ${v.version})` : `PLOTRA: gelernte Präferenzen zurückgenommen (Version ${v.version})`,
+      subject: kind === 'global-adjust' ? `PLOTRA: Standard des Grundrissgenerators still nachjustiert (Version ${v.version})` : kind === 'gate-failed' ? `PLOTRA: Anpassung des Standards verworfen – Probelauf zeigte Verschlechterung (Version ${v.version})` : `PLOTRA: gelernte Präferenzen zurückgenommen (Version ${v.version})`,
       paragraphs: text,
       action: { label: 'Meldungen ansehen', url: `${ctx.cfg.publicBaseUrl}/settings/learning-admin` },
       internal: true,
@@ -704,16 +713,84 @@ export function runLearning(ctx: Ctx): { global: PrefVersionRow | null; offices:
     if (r) offices.push(r.version);
   }
   const g = runScope(ctx, 'global', '');
-  if (g) {
+  if (g && ctx.cfg.learningGate && ctx.floorplans) {
+    // erst nach bestandenem Benchmark-Gate wirksam (Nutzerentscheid 16.11.2026: Absicherung durch Benchmark ohne Verschlechterung)
+    ctx.db.prepare("UPDATE learned_preferences SET gate = 'pending' WHERE id = ?").run(g.version.id);
+    void gateGlobal(ctx, { ...g, version: { ...g.version, gate: 'pending' } });
+  } else if (g) {
+    notifyGlobal(ctx, g, null);
+  }
+  return { global: g?.version ?? null, offices };
+}
+
+function notifyGlobal(ctx: Ctx, g: { version: PrefVersionRow; previous: LearnedPrefs; next: LearnedPrefs }, gate: GateResult | null): void {
+  {
     const ev = fromJson<Record<string, Evidence>>(g.version.evidence, {});
     const lines = Object.entries(ev).map(([k, e]) => `${prefLabelDe(k)}: ${pct(r3(factorOf(g.next, k) - 1))} (vorher ${pct(r3(factorOf(g.previous, k) - 1))}; ${e.offices} Büros, ${e.projects} Projekte, ${e.signals} Signale, ${Math.round(e.agreement * 100)} % gleiche Richtung, mittlere Änderung ${pct(e.median * (e.dir || 1))})`);
     notifyAdmins(ctx, 'global-adjust', g.version, [
       `Der globale Standard des Grundrissgenerators wurde still nachjustiert: ${g.version.summary_de} (Version ${g.version.version}).`,
       ...lines,
+      ...(gate ? [`Benchmark-Gate bestanden: ${gate.summary_de}`] : []),
       'Bestehende und bearbeitete Pläne bleiben unverändert; die Werte wirken auf neue Berechnungen. Rücknahme in den Einstellungen unter „Lernen (Admin)“.',
-    ], { previous: g.previous, next: g.next, evidence: ev });
+    ], { previous: g.previous, next: g.next, evidence: ev, ...(gate ? { gate } : {}) });
   }
-  return { global: g?.version ?? null, offices };
+}
+
+/* ---------------- Benchmark-Gate ---------------- */
+
+/** Referenzblöcke: kleine, schnell gerechnete Zeilen (2-Zi bzw. Mix 2/3-Zi), Sachsen */
+const GATE_BLOCKS: { name: string; block: unknown; settings: Record<string, unknown> }[] = [
+  { name: 'Zeile 20 × 12 m, 2-Zi', block: { centerline: [{ x: 0, y: 0 }, { x: 20, y: 0 }], width: 12, numberOfFloors: 4, firstFloorHeight: 3, floorHeight: 3 }, settings: { state: 'SN', effort: 'fast', nVariants: 5, mix: { '2Zi': 1 } } },
+  { name: 'Zeile 30 × 13 m, 2/3-Zi', block: { centerline: [{ x: 0, y: 0 }, { x: 30, y: 0 }], width: 13, numberOfFloors: 4, firstFloorHeight: 3, floorHeight: 3 }, settings: { state: 'SN', effort: 'fast', nVariants: 5, mix: { '2Zi': 0.5, '3Zi': 0.5 } } },
+];
+const GRADE_RANK: Record<string, number> = { A: 3, B: 2, C: 1 };
+
+export interface GateResult { ok: boolean; summary_de: string; blocks: { name: string; before: GateMetrics | null; after: GateMetrics | null; ok: boolean; why?: string }[] }
+interface GateMetrics { variants: number; grade: string | null; conform: boolean; findings: number }
+
+const metricsOf = (dto: { variants: { grade?: string; conform?: boolean; findings?: unknown[] }[] } | null): GateMetrics | null => {
+  const best = dto?.variants[0];
+  return dto ? { variants: dto.variants.length, grade: best?.grade ?? null, conform: best?.conform ?? false, findings: best?.findings?.length ?? 0 } : null;
+};
+
+/** keine Verschlechterung: Varianten vorhanden, Note der besten nicht schlechter, konform bleibt konform, nicht mehr als ein Befund mehr */
+export function compareGate(before: GateMetrics | null, after: GateMetrics | null): { ok: boolean; why?: string } {
+  if (!before) return { ok: true };
+  if (!after || (before.variants > 0 && after.variants === 0)) return { ok: false, why: 'keine Variante mehr' };
+  if ((GRADE_RANK[after.grade ?? ''] ?? 0) < (GRADE_RANK[before.grade ?? ''] ?? 0)) return { ok: false, why: `Note ${before.grade} → ${after.grade}` };
+  if (before.conform && !after.conform) return { ok: false, why: 'nicht mehr regelkonform' };
+  if (after.findings > before.findings + 1) return { ok: false, why: `Befunde ${before.findings} → ${after.findings}` };
+  return { ok: true };
+}
+
+async function gateGlobal(ctx: Ctx, g: { version: PrefVersionRow; previous: LearnedPrefs; next: LearnedPrefs }): Promise<void> {
+  let res: GateResult;
+  try {
+    const blocks: GateResult['blocks'] = [];
+    for (const b of GATE_BLOCKS) {
+      const before = metricsOf(await ctx.floorplans!.runInternal(b.block, { ...b.settings, ...(prefKeys(g.previous).length ? { learned: g.previous } : {}) }));
+      const after = metricsOf(await ctx.floorplans!.runInternal(b.block, { ...b.settings, learned: g.next }));
+      blocks.push({ name: b.name, before, after, ...compareGate(before, after) });
+    }
+    const ok = blocks.every((b) => b.ok);
+    res = { ok, blocks, summary_de: blocks.map((b) => `${b.name}: ${b.ok ? `ohne Verschlechterung (Note ${b.before?.grade ?? '–'} → ${b.after?.grade ?? '–'}, Befunde ${b.before?.findings ?? 0} → ${b.after?.findings ?? 0})` : b.why}`).join('; ') };
+  } catch (err) {
+    res = { ok: false, blocks: [], summary_de: `Probelauf fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}` };
+  }
+  const row = ctx.db.prepare('SELECT * FROM learned_preferences WHERE id = ?').get(g.version.id) as PrefVersionRow | undefined;
+  if (!row || row.gate !== 'pending') return; // inzwischen zurückgenommen o. Ä.
+  if (res.ok) {
+    ctx.db.prepare("UPDATE learned_preferences SET gate = 'passed', gate_detail = ? WHERE id = ?").run(toJson(res), row.id);
+    notifyGlobal(ctx, { ...g, version: { ...row, gate: 'passed' } }, res);
+  } else {
+    // Belege verbraucht: dieselben Signale lösen nicht gleich wieder dieselbe Anpassung aus
+    ctx.db.prepare("UPDATE learned_preferences SET gate = 'failed', gate_detail = ?, since_signal = last_signal WHERE id = ?").run(toJson(res), row.id);
+    notifyAdmins(ctx, 'gate-failed', { ...row, gate: 'failed' }, [
+      `Eine stille Anpassung des globalen Standards wurde verworfen, weil der Probelauf eine Verschlechterung zeigte: ${row.summary_de} (Version ${row.version}).`,
+      res.summary_de,
+      'Der bisherige Standard gilt weiter. Neue Korrekturen werden erneut ausgewertet.',
+    ], { previous: g.previous, next: g.next, gate: res });
+  }
 }
 
 const pending = new WeakSet<Ctx>();
@@ -768,8 +845,8 @@ export interface LearnedInfo {
  */
 export function effectiveLearned(ctx: Ctx, user: UserRow): { settings: LearnedPrefs; info: LearnedInfo } | null {
   if (learningModeOf(user) === 'off') return null;
-  const g = latestVersion(ctx, 'global', '');
-  const o = latestVersion(ctx, 'office', officeOf(user).key);
+  const g = latestVersion(ctx, 'global', '', true);
+  const o = latestVersion(ctx, 'office', officeOf(user).key, true);
   const gp = fromJson<LearnedPrefs>(g?.prefs, {});
   const op = fromJson<LearnedPrefs>(o?.prefs, {});
   const items = new Map<string, LearnedItem>();
