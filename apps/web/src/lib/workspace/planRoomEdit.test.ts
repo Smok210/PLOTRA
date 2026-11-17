@@ -361,3 +361,13 @@ describe('Tür in der eingefügten Wand', () => {
     expect(y).toBeGreaterThan(4);
   });
 });
+
+describe('Zugang nach Tür entfernen', () => {
+  it('Dielentür entfernt: Wohnraum ist von der Wohnungstür aus nicht mehr erreichbar (Balkontür zählt nicht)', () => {
+    const ops: PlanOp[] = [{ op: 'door.remove', id: 'd12' }];
+    const res = applyPlanOps(base, ops);
+    expect(res.skipped).toBe(0);
+    const issues = checkPlanEdit(res, ops).filter((i) => i.code === 'RAUM-ZUGANG');
+    expect(issues.map((i) => i.id)).toEqual(['r12']);
+  });
+});

@@ -338,6 +338,31 @@ function withAreas(base: FpVariant, units: FpUnit[], parts: FpModel[]): FpVarian
   return { ...base, units: next, model: parts, metrics: { ...m, wohnflaecheM2: wohn, effizienz: m.wohnflaecheM2 > 0 ? Math.round(m.effizienz * (wohn / m.wohnflaecheM2) * 10000) / 10000 : m.effizienz } };
 }
 
+/**
+ * Räume, die von einer Wohnungstür aus über Innentüren, Wandöffnungen und virtuelle Wände erreichbar sind; null, wenn das Teilstück
+ * keine Wohnungstür kennt (dann ist keine Aussage möglich).
+ */
+export function reachableRooms(part: FpModel): Set<string> | null {
+  const adj = new Map<string, Set<string>>();
+  const link = (a: string | null | undefined, b: string | null | undefined) => {
+    if (!a || !b || a === b) return;
+    if (!adj.has(a)) adj.set(a, new Set());
+    if (!adj.has(b)) adj.set(b, new Set());
+    adj.get(a)!.add(b);
+    adj.get(b)!.add(a);
+  };
+  for (const d of part.doors) if (d.kind === 'innen') link(d.rooms[0], d.rooms[1]);
+  for (const o of part.openings ?? []) link(o.rooms[0], o.rooms[1]);
+  for (const w of part.walls) if (w.kind === 'virtuell') link(w.roomLeft, w.roomRight);
+  const unitRoom = new Set(part.rooms.filter((r) => r.unitId).map((r) => r.id));
+  const start = part.doors.filter((d) => d.kind === 'wohnungseingang').flatMap((d) => d.rooms).filter((r): r is string => !!r && unitRoom.has(r));
+  if (!start.length) return null;
+  const seen = new Set(start);
+  const queue = [...start];
+  while (queue.length) for (const n of adj.get(queue.pop()!) ?? []) if (!seen.has(n)) { seen.add(n); queue.push(n); }
+  return seen;
+}
+
 /** Rechtecke überlappen (Trennachsen-Test), mit Spiel `gap` */
 function rectsOverlap(a: readonly FpModelPt[], b: readonly FpModelPt[], gap: number): boolean {
   for (const ring of [a, b]) {
@@ -379,12 +404,14 @@ export function checkPlanEdit(res: PlanEditResult, ops: readonly PlanOp[]): Plan
     }
   }
   for (const part of parts) {
+    // Erreichbarkeit je Wohnung von der Wohnungstür aus: über Innentüren, Wandöffnungen und offene (virtuelle) Kanten; die Balkontür
+    // zählt nicht (Browsertest 17.11.: nach dem Entfernen der Dielentür galt der Wohnraum wegen seiner Balkontür als erreichbar)
+    const reached = reachableRooms(part);
     for (const r of part.rooms) {
       if (!r.unitId) continue;
       if (checkRooms.has(r.id) && r.areaM2 < MIN_ROOM_M2) out.push({ id: r.id, code: 'RAUM-KLEIN', message_de: 'Der Raum ist sehr klein.' });
       if (!accessRooms.has(r.id)) continue;
-      const reach = part.doors.some((d) => d.rooms.includes(r.id)) || (part.openings ?? []).some((o) => o.rooms.includes(r.id)) || part.walls.some((w) => w.kind === 'virtuell' && (w.roomLeft === r.id || w.roomRight === r.id));
-      if (!reach) out.push({ id: r.id, code: 'RAUM-ZUGANG', message_de: 'Der Raum hat keine Tür.' });
+      if (reached && !reached.has(r.id)) out.push({ id: r.id, code: 'RAUM-ZUGANG', message_de: 'Der Raum ist von der Wohnungstür aus nicht erreichbar.' });
     }
   }
   for (const part of parts) {

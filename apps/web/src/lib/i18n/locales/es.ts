@@ -1730,7 +1730,7 @@ const dict: Record<string, string> = {
   "The request was aborted or timed out.": "La solicitud se abortó o agotó el tiempo de espera.",
   "The role of the project owner cannot be changed": "El rol del propietario del proyecto no se puede cambiar",
   "The roof is for visualization only. It shapes the building in the scene and the sun simulation, but adds no floor area and is not counted in the statistics. It counts for the setback areas (< 70°: one third of its height).": "La cubierta es solo para visualización. Da forma al edificio en la escena y en la simulación solar, pero no añade superficie construida ni se cuenta en las estadísticas. Sí cuenta para los retranqueos (< 70°: un tercio de su altura).",
-  "The room has no door.": "La estancia no tiene puerta.",
+  "The room cannot be reached from the apartment door.": "No se puede llegar a la estancia desde la puerta de la vivienda.",
   "The room is very small.": "La estancia es muy pequeña.",
   "The scenario has been changed by another save. Please reload the scenario.": "El escenario ha sido modificado por otro guardado. Recarga el escenario.",
   "The scheduling widget is not embedded in this build.": "El widget de programación no está incluido en esta compilación.",

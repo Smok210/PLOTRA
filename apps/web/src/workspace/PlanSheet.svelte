@@ -127,7 +127,7 @@
     return part && hit ? { kind: 'room' as const, blockIndex, part, id: s.id, room: hit.room } : null;
   });
   const ROOM_TYPES: [string, string][] = [['WOHNEN', 'Room type · living room'], ['WOHNKUECHE', 'Room type · living room with kitchen'], ['KUECHE', 'Room type · kitchen'], ['ESSEN', 'Room type · dining'], ['SCHLAFEN', 'Room type · bedroom'], ['ZIMMER', 'Room type · room'], ['BAD', 'Room type · bathroom'], ['WC', 'Room type · WC'], ['DIELE', 'Room type · hall'], ['FLUR', 'Room type · corridor'], ['ABSTELL', 'Room type · storage'], ['HWR', 'Room type · utility room']];
-  const ISSUE_TEXT: Record<string, string> = { 'MOEBEL-AUSSERHALB': 'The furniture extends beyond its room.', 'MOEBEL-UEBERLAPPT': 'The furniture stands on other furniture.', 'TUER-PFEILER': 'No pier is left between the door and the next opening.', 'TUER-AUSSERHALB': 'The door is too close to the end of the wall.', 'RAUM-KLEIN': 'The room is very small.', 'RAUM-ZUGANG': 'The room has no door.' };
+  const ISSUE_TEXT: Record<string, string> = { 'MOEBEL-AUSSERHALB': 'The furniture extends beyond its room.', 'MOEBEL-UEBERLAPPT': 'The furniture stands on other furniture.', 'TUER-PFEILER': 'No pier is left between the door and the next opening.', 'TUER-AUSSERHALB': 'The door is too close to the end of the wall.', 'RAUM-KLEIN': 'The room is very small.', 'RAUM-ZUGANG': 'The room cannot be reached from the apartment door.' };
   function startEditing() {
     editing = true;
     plan.editing = true;

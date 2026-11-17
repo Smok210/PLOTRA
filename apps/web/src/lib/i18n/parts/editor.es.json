@@ -109,7 +109,6 @@
   "Drag the wall or use the arrow keys (Shift: 0.25 m). Del deletes it.": "Arrastre el muro o use las flechas (Mayús: 0,25 m). Supr lo elimina.",
   "Drag the wall or use the arrow keys (Shift: 0.25 m).": "Arrastre el muro o use las flechas (Mayús: 0,25 m).",
   "The room is very small.": "La estancia es muy pequeña.",
-  "The room has no door.": "La estancia no tiene puerta.",
   "Single bed {w} cm": "Cama individual {w} cm",
   "Double bed {w} cm": "Cama doble {w} cm",
   "Wardrobe {w} cm": "Armario {w} cm",
@@ -130,5 +129,6 @@
   "Your corrections improve future floor plans – for your office and, anonymised, for everyone.": "Sus correcciones mejoran los futuros planos, para su oficina y, de forma anónima, para todos.",
   "Rejected by test run": "Rechazado por la prueba",
   "Test run in progress": "Prueba en curso",
-  "Test run passed": "Prueba superada"
+  "Test run passed": "Prueba superada",
+  "The room cannot be reached from the apartment door.": "No se puede llegar a la estancia desde la puerta de la vivienda."
 }

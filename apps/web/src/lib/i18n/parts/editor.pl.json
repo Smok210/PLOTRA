@@ -109,7 +109,6 @@
   "Drag the wall or use the arrow keys (Shift: 0.25 m). Del deletes it.": "Przeciągnij ścianę lub użyj strzałek (Shift: 0,25 m). Del ją usuwa.",
   "Drag the wall or use the arrow keys (Shift: 0.25 m).": "Przeciągnij ścianę lub użyj strzałek (Shift: 0,25 m).",
   "The room is very small.": "Pomieszczenie jest bardzo małe.",
-  "The room has no door.": "Pomieszczenie nie ma drzwi.",
   "Single bed {w} cm": "Łóżko pojedyncze {w} cm",
   "Double bed {w} cm": "Łóżko podwójne {w} cm",
   "Wardrobe {w} cm": "Szafa {w} cm",
@@ -130,5 +129,6 @@
   "Your corrections improve future floor plans – for your office and, anonymised, for everyone.": "Twoje poprawki ulepszają przyszłe rzuty – dla twojego biura i anonimowo dla wszystkich.",
   "Rejected by test run": "Odrzucone przez test",
   "Test run in progress": "Test w toku",
-  "Test run passed": "Test zaliczony"
+  "Test run passed": "Test zaliczony",
+  "The room cannot be reached from the apartment door.": "Pomieszczenie nie jest dostępne od drzwi mieszkania."
 }

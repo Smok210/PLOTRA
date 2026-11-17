@@ -109,7 +109,6 @@
   "Drag the wall or use the arrow keys (Shift: 0.25 m). Del deletes it.": "Wand ziehen oder Pfeiltasten benutzen (Shift: 0,25 m). Entf löscht sie.",
   "Drag the wall or use the arrow keys (Shift: 0.25 m).": "Wand ziehen oder Pfeiltasten benutzen (Shift: 0,25 m).",
   "The room is very small.": "Der Raum ist sehr klein.",
-  "The room has no door.": "Der Raum hat keine Tür.",
   "Single bed {w} cm": "Einzelbett {w} cm",
   "Double bed {w} cm": "Doppelbett {w} cm",
   "Wardrobe {w} cm": "Kleiderschrank {w} cm",
@@ -130,5 +129,6 @@
   "Your corrections improve future floor plans – for your office and, anonymised, for everyone.": "Ihre Korrekturen verbessern künftige Grundrisse – für Ihr Büro und anonymisiert für alle.",
   "Rejected by test run": "Vom Probelauf verworfen",
   "Test run in progress": "Probelauf läuft",
-  "Test run passed": "Probelauf bestanden"
+  "Test run passed": "Probelauf bestanden",
+  "The room cannot be reached from the apartment door.": "Der Raum ist von der Wohnungstür aus nicht erreichbar."
 }

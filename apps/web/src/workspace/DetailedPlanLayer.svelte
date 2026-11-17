@@ -135,6 +135,12 @@
     const sweep = (lx - hx) * (cy - hy) - (ly - hy) * (cx - hx) > 0 ? 1 : 0;
     return `M${lx.toFixed(3)} ${ly.toFixed(3)}A${r.toFixed(3)} ${r.toFixed(3)} 0 0 ${sweep} ${cx.toFixed(3)} ${cy.toFixed(3)}`;
   };
+  /** Greiffläche einer Drehtür: geschlossener Kreissektor Angel → Blattende → Bogen → geschlossene Lage (getrennte Teilpfade füllten
+   *  nur das Segment zwischen Bogen und Sehne – ein Klick mitten auf den Aufschlag traf den Raum darunter) */
+  const doorSector = (dr: PmDoor) => {
+    const [hx, hy] = P(dr.hinge);
+    return `M${hx.toFixed(3)} ${hy.toFixed(3)}L${doorArc(dr).slice(1)}Z`;
+  };
   /** Möbelsymbol: Linien in Metern im Rahmen des Objekts (Ursprung, Länge, Tiefe) → Blatt */
   const symbolPath = (sy: PmSymbol, p: [number, number][], closed: boolean) =>
     p.map(([x, y], i) => { const [X, Y] = tf(sy.o.x + sy.ux.x * x + sy.uy.x * y, sy.o.y + sy.ux.y * x + sy.uy.y * y); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ') + (closed ? 'Z' : '');
@@ -217,7 +223,7 @@
       {/each}
       {#each M.doors as dr (dr.id)}
         <g class="fp-door" class:pick={editing && dr.kind !== 'freisitz'} data-fp={dr.id} data-fp-kind="door" data-block={blockIndex}>
-          {#if editing}<path d={dr.sliding ? seg(dr.sliding[0][0], dr.sliding[0][1]) : `${seg(dr.hinge, dr.leafEnd)} ${doorArc(dr)} ${seg(dr.closedEnd, dr.hinge)}`} fill={selectedFp === dr.id ? 'var(--ui-select)' : 'transparent'} fill-opacity={selectedFp === dr.id ? 0.1 : 0} stroke="transparent" stroke-width="10" vector-effect="non-scaling-stroke" pointer-events="all" />{/if}
+          {#if editing}<path d={dr.sliding ? seg(dr.sliding[0][0], dr.sliding[0][1]) : doorSector(dr)} fill={selectedFp === dr.id ? 'var(--ui-select)' : 'transparent'} fill-opacity={selectedFp === dr.id ? 0.1 : 0} stroke="transparent" stroke-width="10" vector-effect="non-scaling-stroke" pointer-events="all" />{/if}
           {#if dr.sliding}
             <path d={seg(dr.sliding[0][0], dr.sliding[0][1])} fill="none" stroke="#16332f" stroke-width="0.8" vector-effect="non-scaling-stroke" />
             <path d={seg(dr.sliding[1][0], dr.sliding[1][1])} fill="none" stroke="#5c706c" stroke-width="0.5" vector-effect="non-scaling-stroke" />

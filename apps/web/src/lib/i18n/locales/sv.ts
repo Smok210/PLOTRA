@@ -1730,7 +1730,7 @@ const dict: Record<string, string> = {
   "The request was aborted or timed out.": "Begäran avbröts eller tog för lång tid.",
   "The role of the project owner cannot be changed": "Projektägarens roll kan inte ändras",
   "The roof is for visualization only. It shapes the building in the scene and the sun simulation, but adds no floor area and is not counted in the statistics. It counts for the setback areas (< 70°: one third of its height).": "Taket är bara till för visualisering. Det formar byggnaden i scenen och i solsimuleringen, men tillför ingen golvyta och ingår inte i statistiken. Det räknas med för avståndsytorna (< 70°: en tredjedel av dess höjd).",
-  "The room has no door.": "Rummet har ingen dörr.",
+  "The room cannot be reached from the apartment door.": "Rummet går inte att nå från lägenhetsdörren.",
   "The room is very small.": "Rummet är mycket litet.",
   "The scenario has been changed by another save. Please reload the scenario.": "Scenariot har ändrats av en annan sparning. Läs in scenariot på nytt.",
   "The scheduling widget is not embedded in this build.": "Bokningswidgeten är inte inbäddad i den här versionen.",

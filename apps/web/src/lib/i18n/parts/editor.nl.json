@@ -109,7 +109,6 @@
   "Drag the wall or use the arrow keys (Shift: 0.25 m). Del deletes it.": "Sleep de wand of gebruik de pijltjestoetsen (Shift: 0,25 m). Del verwijdert hem.",
   "Drag the wall or use the arrow keys (Shift: 0.25 m).": "Sleep de wand of gebruik de pijltjestoetsen (Shift: 0,25 m).",
   "The room is very small.": "De ruimte is erg klein.",
-  "The room has no door.": "De ruimte heeft geen deur.",
   "Single bed {w} cm": "Eenpersoonsbed {w} cm",
   "Double bed {w} cm": "Tweepersoonsbed {w} cm",
   "Wardrobe {w} cm": "Kledingkast {w} cm",
@@ -130,5 +129,6 @@
   "Your corrections improve future floor plans – for your office and, anonymised, for everyone.": "Uw correcties verbeteren toekomstige plattegronden – voor uw bureau en geanonimiseerd voor iedereen.",
   "Rejected by test run": "Door proefrun afgewezen",
   "Test run in progress": "Proefrun loopt",
-  "Test run passed": "Proefrun geslaagd"
+  "Test run passed": "Proefrun geslaagd",
+  "The room cannot be reached from the apartment door.": "De ruimte is vanaf de voordeur van de woning niet bereikbaar."
 }
