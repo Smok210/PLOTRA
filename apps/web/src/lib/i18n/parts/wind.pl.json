@@ -1,0 +1,13 @@
+{
+  "from the north-north-east": "z północnego północnego wschodu",
+  "from the east-north-east": "ze wschodniego północnego wschodu",
+  "from the east-south-east": "ze wschodniego południowego wschodu",
+  "from the south-south-east": "z południowego południowego wschodu",
+  "from the south-south-west": "z południowego południowego zachodu",
+  "from the west-north-west": "z zachodniego północnego zachodu",
+  "from the north-north-west": "z północnego północnego zachodu",
+  "Determining the wind direction …": "Ustalanie kierunku wiatru …",
+  "{dir} (wind rose of DWD station {station}, {km} km, {period})": "{dir} (róża wiatrów stacji DWD {station}, {km} km, {period})",
+  "{dir} (wind roses of {n} DWD stations, nearest: {station}, {km} km, {period})": "{dir} (róże wiatrów {n} stacji DWD, najbliższa: {station}, {km} km, {period})",
+  "The wind here also often blows {dir}. The calculation uses the main direction – you can change it.": "Wiatr wieje tu często także {dir}. Obliczenia uwzględniają kierunek główny – można to zmienić."
+}

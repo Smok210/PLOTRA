@@ -144,8 +144,11 @@ export const floorPlanApi = {
     state?: 'SN' | 'BY' | 'MBO';
     mix?: Record<string, number>;
     effort?: 'fast' | 'normal';
-    /** Hauptwindrichtung (Herkunft, Grad ab Nord) für die Freisitzlage, Regel UMW-W1 */
-    windFromDeg?: number;
+    /**
+     * Hauptwindrichtung (Herkunft, Grad ab Nord) für die Freisitzlage, Regel UMW-W1 – nur die Übersteuerung des Nutzers (null = ohne
+     * Windregel); ohne Angabe bestimmt der Server sie aus den Windrosen der DWD-Stationen am Bezugspunkt
+     */
+    windFromDeg?: number | null;
     /** Lärmstufe der Straßenseite im geschlossenen Blockrand (Regeln UMW-L*); ohne Angabe laut */
     streetNoise?: StreetNoise;
     /** Baukörper der übrigen Gebäude des Szenarios (Projekt-Koordinaten, Traufhöhe) für die Besonnung (UMW-B5) */
@@ -163,7 +166,9 @@ export const floorPlanApi = {
 /** Umweltdaten je Gebäude (Dok. 49): Lärm und Besonnung je Fassade, Gefahren, Quellen; Pro, ohne Credits */
 export const environmentApi = {
   get: (body: { projectId: string; building: unknown }) =>
-    http.post<import('../workspace/environment').EnvironmentResponse>('/compute/environment', body, { timeout: TIMEOUT.long })
+    http.post<import('../workspace/environment').EnvironmentResponse>('/compute/environment', body, { timeout: TIMEOUT.long }),
+  /** Hauptwindrichtung am Bezugspunkt des Projekts mit Herkunft (reine Auskunft: ändert weder Umweltdaten noch Teilung) */
+  wind: (projectId: string) => http.get<{ wind: import('../workspace/siteWind').SiteWind }>(`/environment/wind/${projectId}`)
 };
 
 export const computeApi = {

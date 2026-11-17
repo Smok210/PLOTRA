@@ -96,9 +96,10 @@ export interface FpJob {
   noiseTeilung?: { blocks: number[]; alternative: { kind: string; selected: boolean; summary_de: string; depthReducedM: number } | null } | null;
   /**
    * Einstellungen, mit denen der Server rechnet (apps/api JobSettings): Landesrecht, Hauptwindrichtung (null = keine Windregel),
-   * Straßenlärm von Hand (null = keiner) und Herkunft des Lärms – 'map' Lärmkarte, 'manual' Angabe von Hand, 'default' Standardannahme
+   * Straßenlärm von Hand (null = keiner) und Herkunft des Lärms – 'map' Lärmkarte, 'manual' Angabe von Hand, 'default' Standardannahme;
+   * Herkunft der Windrichtung (`windSource`: 'station' = Windrosen der DWD-Stationen mit `wind`, 'manual', 'default' = Annahme)
    */
-  settings?: { state: 'SN' | 'BY' | 'MBO'; windFromDeg: number | null; streetNoise: 'quiet' | 'moderate' | 'loud' | 'very_loud' | null; noiseSource: 'map' | 'partial' | 'manual' | 'default'; noiseMap?: NoiseMapStatus };
+  settings?: { state: 'SN' | 'BY' | 'MBO'; windFromDeg: number | null; windSource?: import('./siteWind').WindSource; wind?: import('./siteWind').JobWind; streetNoise: 'quiet' | 'moderate' | 'loud' | 'very_loud' | null; noiseSource: 'map' | 'partial' | 'manual' | 'default'; noiseMap?: NoiseMapStatus };
 }
 
 /** Zimmerzahl des Generators → Wohnungstyp der Engine (Farben, Legende) */

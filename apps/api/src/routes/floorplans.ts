@@ -17,6 +17,8 @@ import { getCredits, outOfCreditsMessage } from '../lib/credits.js';
 import { HttpError } from '../lib/errors.js';
 import { applyEnvironment, getSiteEnvironment, noiseMapState, type SiteEnvironment } from '../lib/environment/index.js';
 import { noiseTeilung, type NoiseTeilungEngine, type NoiseTeilungResult } from '../lib/environment/teilung.js';
+import { resolveWind, windForSite } from '../lib/environment/wind.js';
+import { projectReferencePoint } from '../lib/domain.js';
 import { loadEngine } from '../engine.js';
 import { floorplanLoadError, LEGAL_STATES, loadFloorplan, type FloorplanJob } from '../lib/floorplans.js';
 import { requireProject, type ProjectRow } from '../lib/permissions.js';
@@ -81,8 +83,13 @@ export function floorplanRouter(ctx: Ctx): Router {
         state: z.enum(LEGAL_STATES).default('SN'),
         mix: z.record(z.string(), z.number().min(0).max(1000)).optional(),
         effort: z.enum(['fast', 'normal']).default('normal'),
-        /** Hauptwindrichtung (Herkunft, Grad ab Nord) für die Freisitzlage, Regel UMW-W1 */
-        windFromDeg: z.number().min(0).max(360).optional(),
+        /**
+         * Hauptwindrichtung (Herkunft, Grad ab Nord) für die Freisitzlage, Regel UMW-W1 – nur die Übersteuerung des Nutzers: eine
+         * Zahl, oder null = bewusst ohne Windregel. Ohne Angabe bestimmt der Server die Richtung aus den Windrosen der
+         * DWD-Stationen am Bezugspunkt des Projekts, ohne Station in der Nähe gilt die Annahme 240° (environment/wind.ts;
+         * Antwort: settings.windFromDeg, settings.windSource)
+         */
+        windFromDeg: z.number().min(0).max(360).nullable().optional(),
         /**
          * Lärmstufe der Straßenseite im geschlossenen Blockrand (Regeln UMW-L*); ohne Angabe laut wie bisher. Nur Rückfall, wenn die
          * Lärmkarte nicht abrufbar ist: hat sie geantwortet, bestimmt sie den Lärm jeder Fassade – auch „nichts kartiert“ (unter der
@@ -149,6 +156,9 @@ export function floorplanRouter(ctx: Ctx): Router {
     // nimmt sie nur dort, host/adapter.ts). Nicht abrufbar: Rückfall auf die Annahme bzw. die Angabe von Hand. Korrekturen je Fassade
     // (Karte „Umwelt“) bleiben in jedem Fall.
     const mapState = noiseMapState(noise ? noise.env : env);
+    // Hauptwindrichtung: Übersteuerung des Nutzers vor dem Wert der Stationsdaten am Bezugspunkt vor der Annahme (Rechnung aus der
+    // mitgelieferten Tabelle, keine Abfrage nach außen)
+    const wind = resolveWind(body.windFromDeg, windForSite(projectReferencePoint(ctx, access.project)));
     const streetNoise = mapState === 'map' ? undefined : body.streetNoise;
     const job = await svc.create({
       userId: user.id,
@@ -159,7 +169,9 @@ export function floorplanRouter(ctx: Ctx): Router {
       ...(noise ? { noise: { blocks: noise.blocks, ...(noise.alternative ? { alternative: noise.alternative } : {}) } } : {}),
       ...(body.blockIndex !== undefined ? { blockIndex: body.blockIndex } : {}),
       adoptBase: building,
-      project: { state: body.state, ...(body.mix ? { mix: body.mix } : {}), effort: body.effort, ...(body.windFromDeg !== undefined ? { windFromDeg: body.windFromDeg } : {}), ...(streetNoise ? { streetNoise } : {}) },
+      project: { state: body.state, ...(body.mix ? { mix: body.mix } : {}), effort: body.effort, ...(wind.windFromDeg !== null ? { windFromDeg: wind.windFromDeg } : {}), ...(streetNoise ? { streetNoise } : {}) },
+      windSource: wind.windSource,
+      ...(wind.wind ? { wind: wind.wind } : {}),
       noiseSource: mapState === 'map' ? 'map' : mapState === 'partial' ? 'partial' : streetNoise ? 'manual' : 'default',
       ...((noise ? noise.env : env)?.noise ? { noiseMap: (noise ? noise.env : env)!.noise! } : {}),
     });

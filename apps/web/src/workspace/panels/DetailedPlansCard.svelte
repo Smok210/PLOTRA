@@ -11,7 +11,8 @@
   import Callout from '../../components/ui/Callout.svelte';
   import { detailedPlans, type LegalState, type StreetNoiseSetting, type WindChoice } from '../../lib/workspace/detailedPlans.svelte';
   import { environmentData } from '../../lib/workspace/environmentData.svelte';
-  import { ASSUMED_WIND_DEG, LAW_NAME, noiseFallbackActive, noiseMapFinding, noiseMapStateOf, noiseSourceOf, windDirectionKey } from '../../lib/workspace/siteDefaults';
+  import { ASSUMED_WIND_DEG, LAW_NAME, noiseFallbackActive, noiseMapFinding, noiseMapStateOf, noiseSourceOf } from '../../lib/workspace/siteDefaults';
+  import { windCompassKey, windLine } from '../../lib/workspace/siteWind';
   import { plan } from '../../lib/workspace/planState.svelte';
   import { ZI_TO_UNIT } from '../../lib/workspace/floorPlanDto';
   import { unitTypeColor } from '../../lib/scene/SceneView';
@@ -89,16 +90,27 @@
     if (law.kind === 'abroad') return t('The site is outside Germany – the calculation uses {law}.', { law: lawName });
     return t('The federal state of the site could not be determined – the calculation uses {law}. You can change it.', { law: lawName });
   });
-  const windDir = (deg: number) => {
-    const k = windDirectionKey(deg);
-    return k ? t(k) : `${Math.round(deg)}°`;
-  };
+  const windDir = (deg: number) => t(windCompassKey(deg));
   const windOverridden = $derived(detailedPlans.overrides.wind !== undefined);
+  /**
+   * Hauptwindrichtung (Nutzer 17.11.2026: aus Daten): zum aktuellen Ergebnis die Meldung des Servers, sonst seine Auskunft für den
+   * Standort (Windrosen der DWD-Stationen am Bezugspunkt); ohne Station in der Nähe die Annahme, ausdrücklich so benannt.
+   */
+  const wind = $derived(windLine(detailedPlans.overrides.wind, job && current ? job.settings : null, detailedPlans.siteWind, ASSUMED_WIND_DEG));
   const windText = $derived.by(() => {
-    const d = detailedPlans.windFromDeg;
-    if (d === null) return t('no wind rule (set manually)');
-    return windOverridden ? t('{dir} (set manually)', { dir: windDir(d) }) : t('{dir} (assumed)', { dir: windDir(d) });
+    const w = wind;
+    if (w.kind === 'none') return t('no wind rule (set manually)');
+    if (w.kind === 'manual') return t('{dir} (set manually)', { dir: windDir(w.deg) });
+    if (w.kind === 'pending') return t('Determining the wind direction …');
+    if (w.kind === 'assumed') return t('{dir} (assumed)', { dir: windDir(w.deg) });
+    const v = { dir: windDir(w.deg), station: w.station, km: w.distanceKm, period: w.from === w.to ? `${w.from}` : `${w.from}–${w.to}` };
+    return w.stations > 1 ? t('{dir} (wind roses of {n} DWD stations, nearest: {station}, {km} km, {period})', { ...v, n: w.stations }) : t('{dir} (wind rose of DWD station {station}, {km} km, {period})', v);
   });
+  /** Zweitrichtung bei zweigipfliger Windrose (z. B. Tallagen): Hinweis, gerechnet wird mit der Hauptrichtung */
+  const windNote = $derived(wind.kind === 'station' && wind.secondaryFromDeg !== undefined ? t('The wind here also often blows {dir}. The calculation uses the main direction – you can change it.', { dir: windDir(wind.secondaryFromDeg) }) : null);
+  /** Quellenvermerk des DWD unmittelbar an der Angabe (CC BY 4.0, Wortlaut vom Server) */
+  const windAttribution = $derived(wind.kind === 'station' ? wind.attribution : '');
+  const windAuto = $derived(wind.kind === 'station' || wind.kind === 'assumed' ? wind.deg : (detailedPlans.siteWind?.windFromDeg ?? ASSUMED_WIND_DEG));
   const noiseLevel = (s: StreetNoiseSetting) =>
     s === 'quiet' ? t('quiet street') : s === 'moderate' ? t('moderate (noise level range III)') : s === 'loud' ? t('loud (noise level range IV)') : s === 'very_loud' ? t('very loud (noise level range V and above)') : t('Standard (street loud, courtyard quiet)');
   /**
@@ -227,6 +239,12 @@
   {#if noiseNote}
     <p class="hint">{noiseNote}</p>
   {/if}
+  {#if windNote}
+    <p class="hint">{windNote}</p>
+  {/if}
+  {#if windAttribution}
+    <p class="hint attribution">{windAttribution}</p>
+  {/if}
 
   {#if editing}
     <div class="env" id="fp-detected-edit">
@@ -251,7 +269,7 @@
         disabled={readOnly}
         value={windOverridden ? detailedPlans.windFromDeg : 'auto'}
         options={[
-          { value: 'auto', label: t('automatic: {value}', { value: windDir(ASSUMED_WIND_DEG) }) },
+          { value: 'auto', label: t('automatic: {value}', { value: windDir(windAuto) }) },
           { value: null, label: t('no wind rule') },
           { value: 0, label: t('from the north') },
           { value: 45, label: t('from the north-east') },

@@ -12,6 +12,7 @@ import { closeContext, createApp, createContext } from '../src/app.js';
 import type { Ctx } from '../src/context.js';
 import { setFloorplanOverride, type FloorplanModule } from '../src/lib/floorplans.js';
 import { environmentHasNoise, noiseMapState } from '../src/lib/environment/index.js';
+import { resolveWind, type SiteWind } from '../src/lib/environment/wind.js';
 import { setFloorplanEnvironmentOverride } from '../src/routes/floorplans.js';
 import { DEMO_EMAIL } from '../src/seed.js';
 
@@ -74,6 +75,8 @@ let app: ReturnType<typeof createApp>;
 let filesDir: string;
 let projectId: string;
 let h: Record<string, string>;
+/** Windangaben, die der Server ohne Übersteuerung für das Demo-Projekt ermittelt (Stationsdaten am Bezugspunkt) */
+let autoWind: ReturnType<typeof resolveWind>;
 
 async function run(b: ReturnType<typeof building>) {
   const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: b }).expect(202);
@@ -95,6 +98,7 @@ beforeAll(async () => {
   projectId = (ctx.db.prepare('SELECT project_id AS id FROM project_members WHERE user_id = ? LIMIT 1').get(userId) as { id: string }).id;
   const login = await request(app).post('/api/auth/login').send({ email: DEMO_EMAIL, password: PASSWORD }).expect(200);
   h = { Authorization: `Bearer ${login.body.accessToken as string}` };
+  autoWind = resolveWind(undefined, (await request(app).get(`/api/environment/wind/${projectId}`).set(h).expect(200)).body.wind as SiteWind);
 });
 
 afterAll(() => {
@@ -223,6 +227,25 @@ describe('Hauptwindrichtung (UMW-W1)', () => {
     for (let i = 0; i < 300 && ['queued', 'running'].includes((await request(app).get(`/api/compute/floor-plans/${r.body.id}`).set(h)).body.status); i++) await new Promise((res) => setTimeout(res, 10));
     await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: b, windFromDeg: 400 }).expect(400);
   });
+
+  it('Vorrang: Übersteuerung vor Stationswert – auch „keine Windregel“ (null) bleibt und erreicht den Generator ohne Richtung', async () => {
+    okKeys = new Set(['-']);
+    const wait = async (id: string) => {
+      for (let i = 0; i < 300 && ['queued', 'running'].includes((await request(app).get(`/api/compute/floor-plans/${id}`).set(h)).body.status); i++) await new Promise((res) => setTimeout(res, 10));
+    };
+    const b = (id: string, x: number) => ({ id, type: 'building', footprint: { type: 'polyline', width: 12 }, detailing: { type: 'detailed', blocks: [{ centerline: [{ x, y: 0 }, { x: x + 30, y: 0 }] }] } });
+    const none = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: b('w2', 540), windFromDeg: null }).expect(202);
+    expect(none.body.settings.windFromDeg).toBe(null);
+    expect(none.body.settings.windSource).toBe('manual');
+    expect(none.body.settings.wind).toBeUndefined();
+    expect('windFromDeg' in lastSettings).toBe(false);
+    await wait(none.body.id);
+    const own = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: b('w3', 580), windFromDeg: 90 }).expect(202);
+    expect(own.body.settings).toMatchObject({ windFromDeg: 90, windSource: 'manual' });
+    expect(own.body.settings.wind).toBeUndefined();
+    expect(lastSettings['windFromDeg']).toBe(90);
+    await wait(own.body.id);
+  });
 });
 
 describe('Straßenlärm (UMW-L*)', () => {
@@ -245,7 +268,7 @@ describe('Einstellungen des Auftrags: Antwort nennt, womit gerechnet wird (Nutze
   it('Landesrecht, Wind und Straßenlärm von Hand stehen in der Antwort und in der Abfrage des Stands', async () => {
     okKeys = new Set(['-']);
     const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: bar('e1', 700), state: 'BY', windFromDeg: 240, streetNoise: 'loud' }).expect(202);
-    expect(r.body.settings).toEqual({ state: 'BY', windFromDeg: 240, streetNoise: 'loud', noiseSource: 'manual' });
+    expect(r.body.settings).toEqual({ state: 'BY', windFromDeg: 240, windSource: 'manual', streetNoise: 'loud', noiseSource: 'manual' });
     expect(lastSettings['state']).toBe('BY');
     await done(r.body.id);
     expect((await request(app).get(`/api/compute/floor-plans/${r.body.id}`).set(h)).body.settings).toEqual(r.body.settings);
@@ -254,17 +277,21 @@ describe('Einstellungen des Auftrags: Antwort nennt, womit gerechnet wird (Nutze
   it('Landesprofil MBO (Rückfall für Länder ohne eigenes Profil) wird angenommen und an den Generator gereicht; unbekannte Kürzel nicht', async () => {
     okKeys = new Set(['-']);
     const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: bar('e1m', 720), state: 'MBO' }).expect(202);
-    expect(r.body.settings).toEqual({ state: 'MBO', windFromDeg: null, streetNoise: null, noiseSource: 'default' });
+    expect(r.body.settings).toMatchObject({ state: 'MBO', streetNoise: null, noiseSource: 'default' });
     expect(lastSettings['state']).toBe('MBO');
     await done(r.body.id);
     // ein Land ohne eigenes Profil sendet die App als 'MBO'; das Länderkürzel selbst ist kein Profil des Dienstes
     await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: bar('e1n', 760), state: 'BE' }).expect(400);
   });
 
-  it('ohne Angaben: SächsBO, keine Windregel, Standardannahme für den Lärm', async () => {
+  it('ohne Angaben: SächsBO, Windrichtung aus den Stationsdaten des Standorts, Standardannahme für den Lärm', async () => {
     okKeys = new Set(['-']);
     const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: bar('e2', 740) }).expect(202);
-    expect(r.body.settings).toEqual({ state: 'SN', windFromDeg: null, streetNoise: null, noiseSource: 'default' });
+    expect(r.body.settings).toEqual({ state: 'SN', ...autoWind, streetNoise: null, noiseSource: 'default' });
+    // Demo-Projekt in Dresden: Station in der Nähe, die Richtung geht an den Generator
+    expect(autoWind.windSource).toBe('station');
+    expect(r.body.settings.wind.station).toBeTruthy();
+    expect(lastSettings['windFromDeg']).toBe(autoWind.windFromDeg);
     await done(r.body.id);
   });
 
@@ -273,7 +300,7 @@ describe('Einstellungen des Auftrags: Antwort nennt, womit gerechnet wird (Nutze
     setFloorplanEnvironmentOverride(async () => ({ revision: 1, blocks: [{ blockIndex: 0, sideNoise: { right: { levelDbA: 68, lpb: 'IV', class: 'loud' } } }], sources: [], notes_de: [] }));
     try {
       const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: bar('e3', 780), streetNoise: 'quiet' }).expect(202);
-      expect(r.body.settings).toEqual({ state: 'SN', windFromDeg: null, streetNoise: null, noiseSource: 'map' });
+      expect(r.body.settings).toEqual({ state: 'SN', ...autoWind, streetNoise: null, noiseSource: 'map' });
       expect(lastSettings['streetNoise']).toBeUndefined();
       await done(r.body.id);
     } finally {
@@ -310,7 +337,7 @@ describe('Einstellungen des Auftrags: Antwort nennt, womit gerechnet wird (Nutze
     }));
     try {
       const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: bar('e5', 860), streetNoise: 'very_loud' }).expect(202);
-      expect(r.body.settings).toEqual({ state: 'SN', windFromDeg: null, streetNoise: null, noiseSource: 'map', noiseMap: status('map', 4, 4) });
+      expect(r.body.settings).toEqual({ state: 'SN', ...autoWind, streetNoise: null, noiseSource: 'map', noiseMap: status('map', 4, 4) });
       expect(lastSettings['streetNoise']).toBeUndefined();
       // der Generator bekommt die Kartenwerte je Blockseite (Klasse ruhig), nicht „keine Daten“
       const classes = seenBlocks.map((bl) => Object.values((bl[0] as { sideNoise?: Record<string, { class?: string }> }).sideNoise ?? {}).map((v) => v.class));
@@ -339,7 +366,7 @@ describe('Einstellungen des Auftrags: Antwort nennt, womit gerechnet wird (Nutze
     setFloorplanEnvironmentOverride(async () => { throw new Error('ECONNREFUSED'); });
     try {
       const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: bar('e8', 980), streetNoise: 'moderate' }).expect(202);
-      expect(r.body.settings).toEqual({ state: 'SN', windFromDeg: null, streetNoise: 'moderate', noiseSource: 'manual' });
+      expect(r.body.settings).toEqual({ state: 'SN', ...autoWind, streetNoise: 'moderate', noiseSource: 'manual' });
       await done(r.body.id);
     } finally {
       setFloorplanEnvironmentOverride(undefined);

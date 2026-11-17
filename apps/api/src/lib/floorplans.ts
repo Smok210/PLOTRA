@@ -12,6 +12,7 @@ import crypto from 'node:crypto';
 import type { Ctx } from '../context.js';
 import { nowIso } from './ids.js';
 import type { NoiseMapStatus } from './environment/types.js';
+import type { JobWind, WindSource } from './environment/wind.js';
 
 /* ---------------- Schnittstelle zu @plotra/floorplan (dynamisch geladen, wie die Engine) ---------------- */
 
@@ -237,6 +238,13 @@ export interface FloorplanJob {
 export interface JobSettings {
   state: LegalState;
   windFromDeg: number | null;
+  /**
+   * Herkunft der Windrichtung (Nutzer 17.11.2026: aus Daten): 'station' = aus den Windrosen der DWD-Stationen am Bezugspunkt des
+   * Projekts (`wind`: nächste Station, Entfernung, Zeitraum, Quellenvermerk); 'manual' = Übersteuerung des Nutzers (auch „keine
+   * Windregel“, windFromDeg null); 'default' = Annahme 240°, keine Station in der Nähe (environment/wind.ts)
+   */
+  windSource: WindSource;
+  wind?: JobWind;
   streetNoise: 'quiet' | 'moderate' | 'loud' | 'very_loud' | null;
   noiseSource: 'map' | 'partial' | 'manual' | 'default';
   noiseMap?: NoiseMapStatus;
@@ -286,6 +294,9 @@ export interface JobRequest {
   noiseSource?: JobSettings['noiseSource'];
   /** Stand der Lärmkarte (JobSettings.noiseMap) */
   noiseMap?: NoiseMapStatus;
+  /** Herkunft der Windrichtung (JobSettings.windSource, .wind); ohne Angabe 'manual' mit project.windFromDeg, sonst keine Windregel */
+  windSource?: WindSource;
+  wind?: JobWind;
 }
 
 /** Teilung nach Lärm im Auftrag (Regel UMW-L12) */
@@ -370,6 +381,8 @@ export class FloorplanService {
       settings: {
         state: req.project.state,
         windFromDeg: req.project.windFromDeg ?? null,
+        windSource: req.windSource ?? 'manual',
+        ...(req.wind ? { wind: req.wind } : {}),
         streetNoise: req.project.streetNoise ?? null,
         noiseSource: req.noiseSource ?? (req.project.streetNoise ? 'manual' : 'default'),
         ...(req.noiseMap ? { noiseMap: req.noiseMap } : {}),

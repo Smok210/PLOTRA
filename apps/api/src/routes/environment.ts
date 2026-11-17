@@ -3,6 +3,7 @@
  * Quellen mit Namensnennung. Gleiche Rechte wie die Grundrisse (Projektrecht und Pro-Tarif), ohne Credits.
  *
  *   POST /api/compute/environment  { projectId, building }  → { enabled, environment: SiteEnvironment | null, timedOut }
+ *   GET  /api/environment/wind/:projectId                    → { wind: SiteWind }  Hauptwindrichtung am Bezugspunkt (Dok. 49, W2)
  *
  * Die Werte sind abgeleitet (orientierend, ersetzen kein Gutachten). Eigene Korrekturen je Fassadenseite speichert die
  * App am Gebäude (detailing.blocks[i].sideNoise / sideSun); sie haben vor diesen Werten Vorrang (applyEnvironment).
@@ -13,7 +14,9 @@ import type { Ctx } from '../context.js';
 import { PERMISSIONS } from '../db.js';
 import { authOf, requireAuth } from '../lib/auth.js';
 import { HttpError } from '../lib/errors.js';
+import { projectReferencePoint } from '../lib/domain.js';
 import { getSiteEnvironment, type SiteEnvironment } from '../lib/environment/index.js';
+import { windForSite } from '../lib/environment/wind.js';
 import { requireProject, type ProjectRow } from '../lib/permissions.js';
 import { createLimiter } from '../lib/rateLimit.js';
 import { objectIdSchema, parse } from '../lib/validate.js';
@@ -73,6 +76,19 @@ export function environmentRouter(ctx: Ctx): Router {
     if (timer) clearTimeout(timer);
     res.setHeader('Cache-Control', 'no-store');
     res.json({ enabled, environment, timedOut });
+  });
+
+  /**
+   * Hauptwindrichtung des Projektstandorts mit Herkunft, wie die Grundrissberechnung sie ohne Übersteuerung nimmt (dieselbe
+   * Funktion, routes/floorplans.ts) – damit die App den Wert vor der Berechnung zeigen kann. Reine Rechnung aus der mitgelieferten
+   * Stationstabelle am Bezugspunkt: keine Abfrage nach außen, kein Zwischenspeicher, keine Wirkung auf Umweltdaten oder Teilung.
+   * Leserecht am Projekt genügt (keine Credits, kein Tarif: die Auskunft kostet nichts).
+   */
+  r.get('/environment/wind/:projectId', requireAuth(ctx), (req, res) => {
+    const projectId = parse(objectIdSchema, req.params['projectId']);
+    const access = requireProject(ctx, authOf(req).user.id, projectId);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ wind: windForSite(projectReferencePoint(ctx, access.project)) });
   });
 
   return r;

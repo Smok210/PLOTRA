@@ -12,6 +12,7 @@
   import Disclosure from '../../components/ui/Disclosure.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { environmentData } from '../../lib/workspace/environmentData.svelte';
+  import { detailedPlans } from '../../lib/workspace/detailedPlans.svelte';
   import { sectionFocus } from '../../lib/workspace/sectionFocus.svelte';
   import {
     NOISE_CLASSES,
@@ -65,7 +66,12 @@
   const hints = $derived(hazardHints(env?.hazards));
   // Entwarnung nur für Themen, deren Dienst geantwortet hat; Ausfall und „nicht geprüft“ werden genannt
   const hazardStatus = $derived(env ? hazardStatusLines(env, hints) : []);
-  const sources = $derived(env?.sources ?? []);
+  /** Quellen der Umweltdaten, dazu die Windrosen des DWD, wenn die Hauptwindrichtung des Standorts aus ihnen stammt */
+  const windSource = $derived.by((): { id: string; name_de: string; attribution: string; ok: boolean; reason_de?: string }[] => {
+    const w = detailedPlans.siteWind;
+    return w?.source === 'station' && w.attribution ? [{ id: 'dwd-wind', name_de: w.sourceName_de ?? 'DWD', attribution: `${w.attribution} (CC BY 4.0)`, ok: true }] : [];
+  });
+  const sources = $derived([...(env?.sources ?? []), ...windSource]);
 
   interface SideRow {
     side: FacadeSide;
