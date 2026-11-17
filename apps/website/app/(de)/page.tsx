@@ -30,9 +30,9 @@ export default function Startseite() {
       <section className="assistentband">
         {/* Netz aus Knoten und Kanten: nur an dieser Stelle der Website, die Masche ist ein Grundstück */}
         <svg className="assistentband__netz" viewBox="0 0 620 200" aria-hidden="true">
-          <path d="M300 90L420 50L520 110L470 170L340 160Z" fill="#9C8AD0" fillOpacity="0.18" />
-          <path d="M-10 140L90 90L190 130L300 90L420 50L520 110L600 80M90 90L130 170L190 130M190 130L340 160L300 90M340 160L470 170L520 110" fill="none" stroke="#9C8AD0" strokeWidth="2.5" />
-          <g fill="#16332F" stroke="#FFFFFF" strokeWidth="3.5">
+          <path className="netz__flaeche" d="M300 90L420 50L520 110L470 170L340 160Z" fill="#9C8AD0" fillOpacity="0.18" />
+          <path d="M-10 140L90 90L190 130L300 90L420 50L520 110L600 80M90 90L130 170L190 130M190 130L340 160L300 90M340 160L470 170L520 110" fill="none" stroke="#9C8AD0" strokeWidth="2.5" pathLength={1} className="netz__kanten" />
+          <g className="netz__punkte" fill="#16332F" stroke="#FFFFFF" strokeWidth="3.5">
             <circle cx="90" cy="90" r="7" /><circle cx="130" cy="170" r="7" /><circle cx="190" cy="130" r="7" /><circle cx="420" cy="50" r="7" />
             <circle cx="520" cy="110" r="7" /><circle cx="470" cy="170" r="7" /><circle cx="340" cy="160" r="7" /><circle cx="600" cy="80" r="7" />
           </g>

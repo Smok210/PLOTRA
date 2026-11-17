@@ -1413,3 +1413,35 @@ p, li { text-wrap: pretty; }
 /* Gespräch beginnt oben wie ein echter Verlauf; das Band behält eine schmale Textspalte */
 .kichat__verlauf { justify-content: flex-start; }
 .einladung__text { max-width: calc(400 * var(--px)); }
+
+/* ================= Bewegung: „Vermessen“ (17.11.2026) =================
+   Ein Gedanke: Kanten werden von Punkt zu Punkt gezogen. Im Einstieg läuft die Kante der Schrittleiste
+   im Takt der Szene zum nächsten Punkt, der Punkt setzt sich, der neue Zustand wischt in Laufrichtung herein.
+   Dazu ziehen sich beim Hereinscrollen die Messlinien des Variantenvergleichs und die Kanten des Netzes.
+   Spätestens wenn ein Element ganz zu sehen ist, ist es fertig gezogen (keine halben Messwerte). Ohne Skript, ohne Unterstützung oder bei „weniger Bewegung“ steht alles fertig da. */
+.szene__lauf { position: absolute; z-index: 0; left: 50%; top: calc(22 * var(--px)); width: 100%; border-top: calc(2 * var(--px)) solid var(--violett); transform-origin: 0 50%; pointer-events: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Punkt setzt sich, sobald sein Schritt erreicht ist */
+  .szene__schritte button[aria-pressed="true"]::before, .szene__schritte a[aria-current="page"]::before { animation: punkt-setzen 520ms cubic-bezier(0.16, 1, 0.3, 1); }
+
+  /* Szene: der nächste Zustand wischt von links nach rechts herein, in Richtung der Schrittleiste */
+  .szene__bild { opacity: 1; clip-path: inset(0 100% 0 0); transition: clip-path 1100ms cubic-bezier(0.16, 1, 0.3, 1); }
+  .szene__bild.ist-da { clip-path: inset(0 0 0 0); }
+  .szene__bild:first-child { clip-path: none; }
+}
+@keyframes punkt-setzen { from { transform: scale(0.45); } 60% { transform: scale(1.12); } to { transform: none; } }
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    /* Messlinien: Linie und Endpunkt kommen gemeinsam an */
+    .vergleich-streifen__spur span { animation: linie-ziehen linear both; animation-timeline: view(); animation-range: entry 0% entry 100%; }
+    .vergleich-streifen__spur .vergleich-streifen__farbe--2 { animation-range: entry 25% entry 100%; }
+    /* Netz im KI-Abschnitt: erst die Kanten, dann Fläche und Knoten */
+    .netz__kanten { stroke-dasharray: 1; animation: kante-ziehen linear both; animation-timeline: view(); animation-range: entry 0% entry 100%; }
+    .netz__flaeche, .netz__punkte { animation: auftauchen linear both; animation-timeline: view(); animation-range: entry 60% entry 100%; }
+  }
+}
+@keyframes linie-ziehen { from { clip-path: inset(-10px 100% -10px -2px); } to { clip-path: inset(-10px -10px -10px -2px); } }
+@keyframes kante-ziehen { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes auftauchen { from { opacity: 0; } to { opacity: 1; } }

@@ -36,6 +36,10 @@ export function Szene() {
   const aktiv = gewaehlt ?? (takt === null ? 2 : takt < TIPPEN_BIS ? 1 : Math.min(4, 2 + Math.floor((takt - TIPPEN_BIS) / JE_SCHRITT)));
   const platzhalter = imFeld ? PLATZHALTER : laeuft ? BEISPIEL.slice(0, Math.floor(takt! / 2)) : BEISPIEL;
   const schritt = SCHRITTE[aktiv - 1];
+  // Wie weit die Kante vom aktiven Punkt zum nächsten schon gezogen ist (0 bis 1), nur solange die Szene von selbst läuft.
+  const fortschritt = !laeuft || aktiv >= 4 ? null
+    : aktiv === 1 ? takt! / TIPPEN_BIS
+    : Math.min(1, (takt! - TIPPEN_BIS - (aktiv - 2) * JE_SCHRITT) / JE_SCHRITT);
 
   return (
     <section className="szene">
@@ -87,6 +91,7 @@ export function Szene() {
         {SCHRITTE.map((s, i) => (
           <button key={s.name} type="button" aria-pressed={aktiv === i + 1} onClick={() => setGewaehlt(i + 1)}>
             <span>{i + 1}</span>{s.name}
+            {aktiv === i + 1 && fortschritt !== null ? <i className="szene__lauf" aria-hidden="true" style={{ transform: `scaleX(${fortschritt})` }}></i> : null}
           </button>
         ))}
       </div>
