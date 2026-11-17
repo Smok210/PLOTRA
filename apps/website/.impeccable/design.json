@@ -1,0 +1,182 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-18T00:00:00Z",
+  "title": "Design System: PLOTRA Website",
+  "extensions": {
+    "colorMeta": {
+      "buehne-tief": { "role": "neutral", "displayName": "Tiefes Bühnengrün", "canonical": "#0E2421", "cssVar": "--g-900", "tonalRamp": ["#0E2421", "#16332F", "#1F433E", "#2E5A53", "#4E6460", "#9DB8B0", "#DCE4E1", "#F3F5F4"] },
+      "buehne": { "role": "neutral", "displayName": "Bühnengrün", "canonical": "#16332F", "cssVar": "--g-800", "tonalRamp": ["#0E2421", "#16332F", "#1F433E", "#2E5A53", "#4E6460", "#9DB8B0", "#DCE4E1", "#F3F5F4"] },
+      "buehne-hell": { "role": "neutral", "displayName": "Bühnengrün hell", "canonical": "#1F433E", "cssVar": "--g-700" },
+      "buehne-kante": { "role": "neutral", "displayName": "Bühnenkante", "canonical": "#2E5A53", "cssVar": "--g-600" },
+      "buehne-linie": { "role": "neutral", "displayName": "Bühnenlinie", "canonical": "rgba(228, 240, 236, 0.14)", "cssVar": "--g-linie" },
+      "buehne-linie-stark": { "role": "neutral", "displayName": "Bühnenlinie stark", "canonical": "rgba(228, 240, 236, 0.26)", "cssVar": "--g-linie-stark" },
+      "buehne-text": { "role": "neutral", "displayName": "Bühnentext", "canonical": "#E4F0EC", "cssVar": "--g-text" },
+      "buehne-text-2": { "role": "neutral", "displayName": "Bühnentext gedämpft", "canonical": "#9DB8B0", "cssVar": "--g-text-2" },
+      "violett": { "role": "primary", "displayName": "Planviolett", "canonical": "#5B4BA3", "cssVar": "--v-500", "tonalRamp": ["#2A2150", "#3E3279", "#5B4BA3", "#7A69C4", "#9C8AD0", "#C9BEE6", "#E6E0F4", "#F6F3FC"] },
+      "violett-hover": { "role": "primary", "displayName": "Helles Planviolett", "canonical": "#7A69C4", "cssVar": "--v-400" },
+      "flieder": { "role": "primary", "displayName": "Flieder", "canonical": "#9C8AD0", "cssVar": "--v-300" },
+      "flieder-mittel": { "role": "primary", "displayName": "Flieder mittel", "canonical": "#C9BEE6" },
+      "flieder-hell": { "role": "primary", "displayName": "Flieder hell", "canonical": "#E6E0F4", "cssVar": "--v-100" },
+      "flieder-hauch": { "role": "primary", "displayName": "Fliederhauch", "canonical": "#F6F3FC", "cssVar": "--s-flieder" },
+      "papier": { "role": "neutral", "displayName": "Papier", "canonical": "#FFFFFF", "cssVar": "--papier" },
+      "salbei": { "role": "neutral", "displayName": "Salbei", "canonical": "#E4F0EC", "cssVar": "--salbei", "tonalRamp": ["#16332F", "#2E5A53", "#4E6460", "#9DB8B0", "#CDD6D3", "#DCE4E1", "#E4F0EC", "#F3F5F4"] },
+      "tinte-2": { "role": "neutral", "displayName": "Tinte gedämpft", "canonical": "#4E6460", "cssVar": "--tinte-2b" },
+      "linie": { "role": "neutral", "displayName": "Haarlinie", "canonical": "#DCE4E1", "cssVar": "--st-linie / --s-kante" },
+      "linie-2": { "role": "neutral", "displayName": "Haarlinie leise", "canonical": "#E5ECE9", "cssVar": "--st-linie-2" },
+      "panel": { "role": "neutral", "displayName": "Panelweiß", "canonical": "#FBFCFC", "cssVar": "--s-panel" },
+      "arbeitsflaeche": { "role": "neutral", "displayName": "Arbeitsfläche", "canonical": "#F3F5F4" },
+      "segment-grund": { "role": "neutral", "displayName": "Segmentgrund", "canonical": "#EAEFED" }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Nur die Hauptzeile im Einstieg (.ein-titel), max. 9,5em." },
+      "headline": { "displayName": "Headline", "purpose": "Abschnittstitel der Startseite (.st-titel), max. 13em, balanciert." },
+      "headline-gross": { "displayName": "Headline groß", "purpose": "Großer Abschnittstitel (Baurecht)." },
+      "title": { "displayName": "Title", "purpose": "Abschnittstitel der Unterseiten (.s-ab-titel)." },
+      "title-klein": { "displayName": "Title klein", "purpose": "Listennamen und Tarifnamen." },
+      "lead": { "displayName": "Lead", "purpose": "Satz neben dem Abschnittstitel, max. 34em." },
+      "body": { "displayName": "Body", "purpose": "Fließtext." },
+      "ui": { "displayName": "UI", "purpose": "Text in nachgebauter App-Oberfläche." },
+      "label": { "displayName": "Label", "purpose": "Kopfnavigation und Kopfknopf." },
+      "wert": { "displayName": "Wert", "purpose": "Zahlen, Einheiten, Kennungen in DM Mono mit Tabellenziffern." },
+      "wert-gross": { "displayName": "Wert groß", "purpose": "Große Vergleichszahlen der Varianten." }
+    },
+    "shadows": [
+      { "name": "fenster", "value": "0 1px 0 rgba(255,255,255,0.06) inset, 0 50px 90px -40px rgba(4,16,14,0.75)", "purpose": "App-Fenster auf der dunklen Bühne." },
+      { "name": "schwebe", "value": "0 22px 44px -30px rgba(14,36,33,0.42)", "purpose": "Panels über Plan, Karte oder Bild (--st-schatten)." },
+      { "name": "feld", "value": "0 28px 56px -40px rgba(14,36,33,0.45)", "purpose": "Nachgebaute Oberflächenstücke auf Unterseiten." },
+      { "name": "fokus-glanz", "value": "0 0 0 3px rgba(156,138,208,0.28)", "purpose": "Fokus des dunklen Adressfelds." },
+      { "name": "segment-ring", "value": "0 0 0 1px #5B4BA3", "purpose": "Aktives Segment: Ring statt Füllung." }
+    ],
+    "motion": [
+      { "name": "kurve", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Einzige Kurve für Zustandswechsel und Auftritte (--kurve)." },
+      { "name": "farbe", "value": "160ms", "purpose": "Farb- und Hintergrundwechsel auf hover." },
+      { "name": "schub", "value": "200-240ms", "purpose": "Pfeile, Kippschalter, Menüknopf, Fragen-Plus." },
+      { "name": "auftritt", "value": "320-420ms", "purpose": "Panelzeilen, Griffe, Wertmarke, Menü, Ausschnitte; Versatz 40-50ms." },
+      { "name": "ueberblendung", "value": "480-600ms", "purpose": "Bildwechsel im Fenster, Variantenlinie." },
+      { "name": "zeichnen", "value": "700-800ms", "purpose": "Auswahlkante umziehen, Mixbalken wachsen; Versatz 70-240ms." },
+      { "name": "flachlegen", "value": "view() timeline, entry 40% bis cover 45%, rotateX(14deg) scale(0.94) -> none", "purpose": "Einstiegsfenster legt sich beim Scrollen flach (ab 900px)." },
+      { "name": "reduziert", "value": "prefers-reduced-motion: reduce", "purpose": "Alle Auftritte nur unter no-preference; Skripte brechen per matchMedia ab; Übergänge auf none." }
+    ],
+    "breakpoints": [
+      { "name": "fenster-schmal", "value": "559px" },
+      { "name": "sm", "value": "600px" },
+      { "name": "md", "value": "700px" },
+      { "name": "panel", "value": "760px" },
+      { "name": "zweispaltig", "value": "900px" },
+      { "name": "lg", "value": "1000px" },
+      { "name": "xl", "value": "1100px" },
+      { "name": "kopf-nav", "value": "1180px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Hauptknopf",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Die eine Hauptaktion je Ansicht, Planviolett.",
+      "html": "<button class=\"ds-knopf\">Grundstück laden</button>",
+      "css": ".ds-knopf { height: 50px; padding: 0 20px; border: 0; border-radius: 7px; background: var(--v-500, #5B4BA3); color: #fff; font: 600 16px 'DM Sans', system-ui, sans-serif; cursor: pointer; transition: background-color 160ms; } .ds-knopf:hover { background: var(--v-400, #7A69C4); } .ds-knopf:focus-visible { outline: 2px solid var(--v-300, #9C8AD0); outline-offset: 3px; }"
+    },
+    {
+      "name": "Zweitknopf",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Weißer Knopf mit Haarlinie, z. B. Tarife.",
+      "html": "<a class=\"ds-knopf-2\" href=\"#\">Starter wählen</a>",
+      "css": ".ds-knopf-2 { display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 20px; border: 1px solid #C3D0CC; border-radius: 7px; background: #fff; color: #16332F; font: 600 15px 'DM Sans', system-ui, sans-serif; text-decoration: none; transition: border-color 160ms; } .ds-knopf-2:hover { border-color: #16332F; } .ds-knopf-2:focus-visible { outline: 2px solid #5B4BA3; outline-offset: 2px; }"
+    },
+    {
+      "name": "Adressfeld auf der Bühne",
+      "kind": "input",
+      "refersTo": "input-adresse",
+      "description": "Dunkles Eingabefeld mit Hauptknopf im Einstieg.",
+      "html": "<form class=\"ds-adresse\"><input placeholder=\"Leipziger Straße 1, Dresden\" aria-label=\"Adresse oder Flurstück\"><button type=\"button\">Grundstück laden</button></form>",
+      "css": ".ds-adresse { display: flex; flex-wrap: wrap; gap: 8px; max-width: 520px; padding: 24px; background: #16332F; } .ds-adresse input { flex: 1 1 240px; min-width: 0; height: 50px; padding: 0 16px; border: 1px solid rgba(228,240,236,0.26); border-radius: 7px; background: rgba(14,36,33,0.6); color: #fff; font: 16px 'DM Sans', system-ui, sans-serif; } .ds-adresse input::placeholder { color: #9DB8B0; } .ds-adresse input:focus { outline: none; border-color: #9C8AD0; box-shadow: 0 0 0 3px rgba(156,138,208,0.28); } .ds-adresse button { height: 50px; padding: 0 20px; border: 0; border-radius: 7px; background: #5B4BA3; color: #fff; font: 600 16px 'DM Sans', system-ui, sans-serif; cursor: pointer; transition: background-color 160ms; } .ds-adresse button:hover { background: #7A69C4; }"
+    },
+    {
+      "name": "Kopfleiste",
+      "kind": "nav",
+      "refersTo": "kopf",
+      "description": "Klebender grüner Kopf mit Schritten als Reiterschiene und violettem Knopf.",
+      "html": "<header class=\"ds-kopf\"><b class=\"ds-kopf__logo\">PLOTRA</b><nav class=\"ds-kopf__reiter\"><a href=\"#\" aria-current=\"page\">Grundstück</a><a href=\"#\">Baukörper</a><a href=\"#\">Grundrisse</a><a href=\"#\">Auswerten</a></nav><a class=\"ds-kopf__link\" href=\"#\">Preise</a><a class=\"ds-kopf__knopf\" href=\"#\">Kostenlos testen</a></header>",
+      "css": ".ds-kopf { display: flex; align-items: center; gap: 22px; height: 60px; padding: 0 24px; background: #16332F; border-bottom: 1px solid rgba(228,240,236,0.14); font-family: 'DM Sans', system-ui, sans-serif; } .ds-kopf__logo { color: #fff; font-weight: 600; letter-spacing: -0.02em; } .ds-kopf__reiter { display: flex; margin-left: auto; padding: 3px; border: 1px solid rgba(228,240,236,0.14); border-radius: 8px; background: rgba(14,36,33,0.55); } .ds-kopf__reiter a, .ds-kopf__link { padding: 6px 13px; border-radius: 5px; color: #9DB8B0; font-size: 14.5px; font-weight: 500; text-decoration: none; transition: color 160ms, background-color 160ms; } .ds-kopf__reiter a:hover, .ds-kopf__link:hover { color: #fff; } .ds-kopf__reiter a[aria-current='page'] { background: #E4F0EC; color: #16332F; } .ds-kopf__knopf { display: inline-flex; align-items: center; height: 36px; padding: 0 14px; border-radius: 6px; background: #5B4BA3; color: #fff; font-size: 14.5px; font-weight: 600; text-decoration: none; transition: background-color 160ms; } .ds-kopf__knopf:hover { background: #7A69C4; } .ds-kopf a:focus-visible { outline: 2px solid #9C8AD0; outline-offset: 2px; }"
+    },
+    {
+      "name": "App-Fenster",
+      "kind": "custom",
+      "refersTo": "app-fenster",
+      "description": "Idealisiertes App-Fenster: grüne Leiste mit echten Reitern, Wertpanel, Arbeitsfläche für die App-Aufnahme.",
+      "html": "<div class=\"ds-wb\"><div class=\"ds-wb__leiste\"><span class=\"ds-wb__projekt\">Leipziger Straße 1, Dresden · Variante 1</span><div class=\"ds-wb__reiter\"><button>Grundstück</button><button aria-selected=\"true\">Baukörper</button><button>Grundrisse</button><button>Auswerten</button></div></div><div class=\"ds-wb__koerper\"><dl class=\"ds-wb__panel\"><div><dt>GFZ</dt><dd>3,08</dd></div><div><dt>BGF</dt><dd>10.965 m²</dd></div><div><dt>Wohnungen</dt><dd>108</dd></div></dl><div class=\"ds-wb__flaeche\"></div></div></div>",
+      "css": ".ds-wb { overflow: hidden; border: 1px solid rgba(14,36,33,0.9); border-radius: 12px; background: #fff; color: #16332F; box-shadow: 0 50px 90px -40px rgba(4,16,14,0.75); font: 13px 'DM Sans', system-ui, sans-serif; } .ds-wb__leiste { display: flex; align-items: center; gap: 14px; height: 44px; padding: 0 12px 0 14px; background: #16332F; } .ds-wb__projekt { font-size: 12.5px; color: #9DB8B0; white-space: nowrap; } .ds-wb__reiter { display: flex; gap: 2px; margin-left: auto; padding: 3px; border-radius: 7px; background: #0E2421; } .ds-wb__reiter button { padding: 5px 11px; border: 0; border-radius: 5px; background: none; color: #9DB8B0; font: 500 12.5px 'DM Sans', system-ui, sans-serif; cursor: pointer; } .ds-wb__reiter button:hover { color: #fff; } .ds-wb__reiter button[aria-selected='true'] { background: #E4F0EC; color: #16332F; } .ds-wb__reiter button:focus-visible { outline: 2px solid #9C8AD0; outline-offset: 1px; } .ds-wb__koerper { display: grid; grid-template-columns: 220px 1fr; min-height: 220px; } .ds-wb__panel { margin: 0; padding: 16px; border-right: 1px solid #DCE4E1; background: #FBFCFC; } .ds-wb__panel div { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid #E5ECE9; } .ds-wb__panel dt { color: #4E6460; } .ds-wb__panel dd { margin: 0; font: 500 12.5px 'DM Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; } .ds-wb__flaeche { background: #F3F5F4; }"
+    },
+    {
+      "name": "Auswahlrahmen",
+      "kind": "custom",
+      "refersTo": "wertmarke",
+      "description": "Einziges Hervorhebungsmotiv: violette Kante, Ringgriffe, Wertmarke in Mono.",
+      "html": "<div class=\"ds-wahl-flaeche\"><div class=\"ds-wahl\"><span class=\"ds-wahl__marke\">Wohnküche <em>35,2 m²</em></span><i></i><i></i><i></i><i></i></div></div>",
+      "css": ".ds-wahl-flaeche { padding: 48px 40px 32px; background: #FBFCFC; } .ds-wahl { position: relative; width: 180px; height: 110px; border: 1.5px solid #5B4BA3; background: rgba(91,75,163,0.1); transform: rotate(-4deg); } .ds-wahl i { position: absolute; width: 9px; height: 9px; border: 1.5px solid #5B4BA3; border-radius: 50%; background: #fff; } .ds-wahl i:nth-of-type(1) { left: -5.5px; top: -5.5px; } .ds-wahl i:nth-of-type(2) { right: -5.5px; top: -5.5px; } .ds-wahl i:nth-of-type(3) { right: -5.5px; bottom: -5.5px; } .ds-wahl i:nth-of-type(4) { left: -5.5px; bottom: -5.5px; } .ds-wahl__marke { position: absolute; left: -1px; bottom: calc(100% + 7px); transform: rotate(4deg); transform-origin: 0 100%; padding: 3px 7px; border-radius: 4px; background: #5B4BA3; color: #fff; font: 500 11.5px/1.3 'DM Mono', ui-monospace, monospace; white-space: nowrap; } .ds-wahl__marke em { font-style: normal; color: #E6E0F4; }"
+    },
+    {
+      "name": "Segmentschalter",
+      "kind": "chip",
+      "refersTo": "segment-aktiv",
+      "description": "Wahl zwischen Zuständen; aktives Segment weiß mit violettem Ring.",
+      "html": "<div class=\"ds-segment\" role=\"radiogroup\"><button role=\"radio\" aria-checked=\"true\">Variante 1</button><button role=\"radio\" aria-checked=\"false\">Variante 2</button></div>",
+      "css": ".ds-segment { display: flex; max-width: 360px; padding: 2px; border-radius: 7px; background: #EAEFED; } .ds-segment button { flex: 1; padding: 7px 8px; border: 0; border-radius: 5px; background: none; color: #4E6460; font: 500 13px 'DM Sans', system-ui, sans-serif; cursor: pointer; transition: color 160ms, background-color 160ms, box-shadow 160ms; } .ds-segment button:hover { color: #16332F; } .ds-segment button[aria-checked='true'] { background: #fff; color: #16332F; font-weight: 600; box-shadow: 0 0 0 1px #5B4BA3; } .ds-segment button:focus-visible { outline: 2px solid #5B4BA3; outline-offset: 2px; }"
+    },
+    {
+      "name": "Schwebepanel mit Werten",
+      "kind": "card",
+      "refersTo": "schwebepanel",
+      "description": "Weißes Panel über Plan oder Karte, Haarlinie und kurzer Schwebeschatten.",
+      "html": "<div class=\"ds-panel\"><p class=\"ds-panel__kopf\">Wohnungsmix <span>108 WE</span></p><div class=\"ds-panel__balken\"><span style=\"flex:24;background:#E6E0F4\"></span><span style=\"flex:44;background:#C9BEE6\"></span><span style=\"flex:36;background:#9C8AD0\"></span><span style=\"flex:4;background:#5B4BA3\"></span></div></div>",
+      "css": ".ds-panel { width: 304px; padding: 16px 18px 14px; border: 1px solid #DCE4E1; border-radius: 10px; background: #fff; box-shadow: 0 22px 44px -30px rgba(14,36,33,0.42); color: #16332F; font: 13px 'DM Sans', system-ui, sans-serif; } .ds-panel__kopf { display: flex; justify-content: space-between; margin: 0; font-size: 13.5px; font-weight: 600; } .ds-panel__kopf span { font: 500 13px 'DM Mono', ui-monospace, monospace; } .ds-panel__balken { display: flex; gap: 2px; height: 12px; margin-top: 12px; } .ds-panel__balken span { border-radius: 2px; }"
+    },
+    {
+      "name": "Textlink mit Pfeil",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Weiterführender Link neben Abschnittstiteln.",
+      "html": "<a class=\"ds-link\" href=\"#\">Grundrisse ansehen <span>→</span></a>",
+      "css": ".ds-link { display: inline-flex; align-items: center; gap: 6px; color: #5B4BA3; font: 600 15.5px 'DM Sans', system-ui, sans-serif; text-decoration: none; } .ds-link span { transition: transform 200ms cubic-bezier(0.16,1,0.3,1); } .ds-link:hover { text-decoration: underline; text-underline-offset: 4px; } .ds-link:hover span { transform: translateX(3px); } .ds-link:focus-visible { outline: 2px solid #5B4BA3; outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Die App auf der Bühne",
+    "overview": "Die Website ist klassisches SaaS mit starkem UI und eigenen Farben, gemessen an linear.app und rayon.design. Sie inszeniert kein Thema, sondern zeigt das Werkzeug: Dunkelgrüne Bühnen tragen ein idealisiertes, aber aus echten App-Aufnahmen gebautes App-Fenster, weiße Leseflächen erklären, was man darin sieht. Der Rhythmus der Seite ist Bühne, weiße Lesefläche, Salbeiband, wieder Bühne; die Übergänge sind harte Flächenkanten, keine Verläufe.\n\nDas Material ist das einer Planungsanwendung: 1px-Haarlinien, Panels mit Wertzeilen, Segmentschalter, Kippschalter, Reiter. Hervorhebung geschieht genau auf eine Weise, wie in der App selbst: mit einer violetten Auswahlkante und runden Ringgriffen an den Ecken. Violett heißt also immer „das ist gewählt“ oder „hier handeln“. Zahlen stehen in DM Mono, alles andere in einer engen, großen DM Sans.\n\nBewegung erklärt Zustände und sonst nichts: Reiter schalten echte Zustände, das leicht geneigte Fenster legt sich beim Scrollen flach, ein Auswahlrahmen zieht sich um das Gemeinte, Mixbalken wachsen einmal. Jede Bewegung hat eine Fassung ohne Bewegung.",
+    "keyCharacteristics": [
+      "Dunkelgrüne Bühne (#16332F) im Wechsel mit Weiß und Salbei, harte Flächenkanten",
+      "Echte App-Aufnahmen in idealisierter App-Oberfläche als Hauptdarsteller",
+      "Violett nur für Aktion und Auswahl; Auswahlrahmen mit Ringgriffen als einziges Hervorhebungsmotiv",
+      "DM Sans eng und groß (-0,04em), DM Mono nur für Werte",
+      "Haarlinien statt Karten, Fenster mit 1px-Kante und tiefem, schmalem Schlagschatten",
+      "Funktionale Bewegung mit gemeinsamer Kurve, immer mit reduzierter Fassung"
+    ],
+    "rules": [
+      { "name": "The Violett-heißt-gewählt Rule", "body": "Violett erscheint nur auf Knöpfen, Links, Fokus und Auswahl. Eine violette Fläche ohne Handlung oder Auswahl dahinter ist ein Fehler.", "section": "colors" },
+      { "name": "The Vier-Farben Rule", "body": "Weiß, Salbei, Dunkelgrün, Violett mit Fliedertönen. Kein Orange, kein Gelb, kein reines Schwarz, keine Ampelfarben; ein Prüfergebnis „erfüllt“ ist ein grüner Ring auf Salbei, ein Hinweis eine gestrichelte Linie.", "section": "colors" },
+      { "name": "The Mono-nur-für-Werte Rule", "body": "DM Mono steht nur dort, wo eine Zahl, Einheit, Kennung oder Norm steht. Fließtext, Titel und Beschriftungen bleiben DM Sans.", "section": "typography" },
+      { "name": "The Keine-Dachzeile Rule", "body": "Über Titeln steht nichts: keine Dachzeile, keine Versalien-Kategorie, keine Nummer als Schmuck. Der Titel beginnt den Abschnitt.", "section": "typography" },
+      { "name": "The Linie-vor-Schatten Rule", "body": "Erst trennt die 1px-Linie. Ein Schatten kommt nur hinzu, wenn ein Element sichtbar über einem Bild oder einer Fläche schwebt.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do zeige echte App-Aufnahmen innerhalb idealisierter App-Oberfläche (Fenster, Panel, Feld) und schreibe die Werte des Beispielprojekts Leipziger Straße 1, Dresden hinein.",
+      "Do setze Violett (#5B4BA3) nur auf Handlung, Link, Fokus und Auswahl; auf Grün Flieder (#9C8AD0) für Fokus und Akzent.",
+      "Do markiere Gemeintes mit dem Auswahlrahmen: violette Kante, leichte Violett-Tönung, vier weiße Ringgriffe.",
+      "Do setze Zahlen, Einheiten und Kennungen in DM Mono mit Tabellenziffern, alles andere in DM Sans.",
+      "Do trenne mit 1px-Haarlinien; Schatten nur für schwebende Panels und das Fenster auf der Bühne.",
+      "Do verwende für jede Bewegung die Kurve cubic-bezier(0.16, 1, 0.3, 1) und gib ihr eine Fassung unter prefers-reduced-motion: reduce (CSS-Regel oder matchMedia-Abbruch im Skript).",
+      "Do wechsle die Flächen hart: Bühnengrün, Papier, Salbei."
+    ],
+    "donts": [
+      "Don't setze Dachzeilen, Versalien-Kategorien oder Schmucknummern über Titel.",
+      "Don't verwende Orange, Gelb, reines Schwarz oder Ampelfarben auf der Website.",
+      "Don't setze DM Mono für Fließtext, Titel oder Beschriftungen ein.",
+      "Don't zeichne Ersatzgrafiken, Szenen oder Illustrationen anstelle der App; keine Themenwelten wie Planwand oder Lichtpause.",
+      "Don't baue Icon-Karten-Raster, zentrierte Hero-Formeln oder Dropdown-Menüs mit Unterzeilen.",
+      "Don't gib Fenstern oder Panels weichen Glow oder farbige Schatten.",
+      "Don't animiere zur Zierde: keine Werte, die beim Hereinscrollen hochzählen, keine schwebenden Dekorelemente."
+    ]
+  }
+}
