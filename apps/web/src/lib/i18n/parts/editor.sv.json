@@ -69,5 +69,22 @@
   "Del / ⌫": "Del / ⌫",
   "Delete selection": "Ta bort markering",
   "Move wall by 62.5 mm · by 0.25 m": "Flytta vägg 62,5 mm · 0,25 m",
-  "Deselect": "Avmarkera"
+  "Deselect": "Avmarkera",
+  "Building law": "Byggregler",
+  "House rule": "Egen regel",
+  "Errors": "Fel",
+  "Warnings": "Varningar",
+  "Check of the edit": "Kontroll av redigeringen",
+  "Checking …": "Kontrollerar …",
+  "Check failed": "Kontrollen misslyckades",
+  "{n} new findings": "{n} nya anmärkningar",
+  "No new findings": "Inga nya anmärkningar",
+  "Living area": "Bostadsarea",
+  "{n} findings already in the original plan": "{n} anmärkningar fanns redan i den ursprungliga planen",
+  "Areas and unit count follow the edited plan. The grade is that of the original plan and is not recalculated.": "Ytor och antal lägenheter följer den redigerade planen. Betyget är den ursprungliga planens och räknas inte om.",
+  "Edited – grade of the original plan, not recalculated": "Redigerad – den ursprungliga planens betyg, inte omräknat",
+  "edited": "redigerad",
+  "Arising from the edit": "Uppstått genom redigeringen",
+  "From the calculation": "Från beräkningen",
+  "original plan, section {n}": "ursprunglig plan, sektion {n}"
 }

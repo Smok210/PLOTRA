@@ -17,6 +17,7 @@
   import PlanEditStatus from './PlanEditStatus.svelte';
   import { ZI_TO_UNIT } from '../lib/workspace/floorPlanDto';
   import DetailedPlanLayer from './DetailedPlanLayer.svelte';
+  import PlanEditFindings from './PlanEditFindings.svelte';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
   import { facadeBands, originLabel } from '../lib/workspace/environment';
   import { unitTypeColor } from '../lib/scene/SceneView';
@@ -26,7 +27,7 @@
   import { sheetAngle } from '../lib/workspace/planOrientation';
   import { t } from '../lib/i18n/index.svelte';
   import { planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
-  import { planEditApi, sharedPlanEditApi } from '../lib/workspace/planEditApi';
+  import { planEditApiFor } from '../lib/workspace/planEditApi';
   import { clampDoorT, dtoRoomOf, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanOp } from '../lib/workspace/planEdit';
   import { parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt } from '../lib/workspace/floorPlanDto';
   import { roomDepths, snapWallDelta, wallChain, wallMoveRange, type WallChain } from '../lib/workspace/planWall';
@@ -72,7 +73,7 @@
   const mode = $derived(calculating ? (detailed.length ? 'interim' : 'massing') : detailed.length ? 'final' : 'massing');
   // ---- Bearbeiten (Dok. 52 E0/E1): Möbel, Türen und Raumnamen; angezeigt wird Ausgangsfassung + Bearbeitungen ----
   $effect(() => {
-    void planEditor.connect(ws.projectId, ws.evaluationId, ws.shareToken ? sharedPlanEditApi(ws.shareToken) : planEditApi, ws.readOnly || !!ws.shareToken);
+    void planEditor.connect(ws.projectId, ws.evaluationId, planEditApiFor(ws.shareToken), ws.readOnly || !!ws.shareToken);
   });
   let editing = $state(false);
   /** Abschnitt, auf den Rückgängig/Zurücksetzen wirken (zuletzt angefasst) */
@@ -89,7 +90,7 @@
   });
   const editMap = $derived(Object.fromEntries(shown.flatMap((x) => (x.live ? [[x.blockIndex, { base: x.live.base, edit: { parts: x.live.res.parts!, touchedWalls: x.live.res.touchedWalls, removed: x.live.res.removed } }]] : []))));
   const issues = $derived(shown.flatMap((x) => x.live?.issues ?? []));
-  const flagged = $derived(new Set(issues.map((i) => i.id)));
+  const flagged = $derived(new Set([...issues.map((i) => i.id), ...(building ? planEditor.checkIds(building.id) : [])]));
   const canEdit = $derived(mode === 'final' && !!building && !overview && !ws.readOnly && shown.some((x) => parseFpModel(x.variant)?.every((p) => !p.skew?.rectified)));
   $effect(() => { if (!canEdit && editing) stopEditing(); });
   const activeBlock = $derived(editBlock ?? shown[0]?.blockIndex ?? null);
@@ -747,6 +748,7 @@
           {#if activeEntry && (activeEntry.ops.length || activeEntry.revision > 0)}<IconButton size="small" icon="eraser" label={t('Reset edits')} placement="bottom" onclick={resetEdits} />{/if}
           <button class="done" type="button" onclick={stopEditing}>{t('Done')}</button>
         </div>
+        <PlanEditFindings buildingId={building.id} blocks={shown.map((x) => x.blockIndex)} />
       {/if}
       {#if building && !overview && mode === 'final'}<PlanEditStatus {building} readOnly={ws.readOnly} />{/if}
       <div class="north" title={t('North')} aria-label={t('North')}>

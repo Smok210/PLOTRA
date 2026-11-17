@@ -69,5 +69,22 @@
   "Del / ⌫": "Del / ⌫",
   "Delete selection": "Usuń zaznaczenie",
   "Move wall by 62.5 mm · by 0.25 m": "Przesuń ścianę o 62,5 mm · o 0,25 m",
-  "Deselect": "Odznacz"
+  "Deselect": "Odznacz",
+  "Building law": "Prawo budowlane",
+  "House rule": "Reguła własna",
+  "Errors": "Błędy",
+  "Warnings": "Ostrzeżenia",
+  "Check of the edit": "Sprawdzenie edycji",
+  "Checking …": "Sprawdzanie …",
+  "Check failed": "Sprawdzenie nie powiodło się",
+  "{n} new findings": "Nowe uwagi: {n}",
+  "No new findings": "Brak nowych uwag",
+  "Living area": "Powierzchnia mieszkalna",
+  "{n} findings already in the original plan": "Uwagi już w pierwotnym rzucie: {n}",
+  "Areas and unit count follow the edited plan. The grade is that of the original plan and is not recalculated.": "Powierzchnie i liczba mieszkań odpowiadają edytowanemu rzutowi. Ocena pochodzi z pierwotnego rzutu i nie jest przeliczana.",
+  "Edited – grade of the original plan, not recalculated": "Edytowano – ocena pierwotnego rzutu, nieprzeliczona",
+  "edited": "edytowano",
+  "Arising from the edit": "Powstałe w wyniku edycji",
+  "From the calculation": "Z obliczenia",
+  "original plan, section {n}": "pierwotny rzut, sekcja {n}"
 }

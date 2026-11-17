@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { planEditor, type PlanEditApi, type StoredPlanEdit } from './planEditor.svelte';
 import type { FpModel, FpVariant } from './floorPlanDto';
 import type { PlanOp } from './planEdit';
+import type { PlanCheckResult } from './planCheck';
 
 const FRAME = { o: { x: 0, y: 0 }, ox: { x: 100, y: 0 }, oy: { x: 0, y: 100 } };
 const rect = (x0: number, y0: number, x1: number, y1: number) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
@@ -99,6 +100,9 @@ describe('planEditor', () => {
     await planEditor.connect('p', 's', f.api);
     expect(planEditor.edited('b1', 0)).toBe(true);
     expect(f.calls).toContain('get');
+    // die Ausgangsfassung lädt connect gleich nach (effectivePlans); bis dahin zeigt shown() { pending: true }
+    const early = planEditor.shown('b1', 0);
+    expect(early && ('pending' in early || 'res' in early)).toBe(true);
     await planEditor.ensureBase('b1', 0);
     expect(planEditor.frozen('b1')).toMatchObject({ blocks: [{ blockIndex: 0 }], missing: [] });
     const s = planEditor.shown('b1', 0);
@@ -150,5 +154,108 @@ describe('planEditor', () => {
     expect(planEditor.entry('b1', 0)).toMatchObject({ variantKey: 'k2', generatorVersion: 'g2', ops: [move(2)] });
     expect(planEditor.outdated('b1', 0, next)).toBeNull();
     planEditor.versionOf = () => null;
+  });
+});
+
+describe('planEditor: Server-Prüfung und gespeicherter Stand (Dok. 52 E3)', () => {
+  let f: ReturnType<typeof fakeApi>;
+  let sent: Pick<FpVariant, 'units' | 'model'>[];
+  let reply: (n: number) => PlanCheckResult;
+  const result = (n: number, fromEdit = true): PlanCheckResult => ({
+    findings: [{ code: 'LBO-WC', rule: 'LBO-WC', category: 'law', severity: 'error', message_de: `Befund ${n}`, ids: ['r1'], unit: 0, fromEdit }],
+    metrics: { units: [], wohnflaecheM2: 20, wohnungen: 1, mix: {}, effizienz: null }, base: null, deltaWohnflaecheM2: 0,
+  });
+  beforeEach(async () => {
+    f = fakeApi();
+    sent = [];
+    reply = (n) => result(n);
+    f.api.check = async (_p, _s, _b, _i, v) => { sent.push(v); return reply(sent.length); };
+    await planEditor.connect('p', 's', null);
+    await planEditor.connect('p', 's', f.api);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('gespeicherter Stand ohne Vorschau, mit neu berechneter Wohnfläche und Signatur', () => {
+    planEditor.begin('b1', 0, variant());
+    expect(planEditor.committed('b1', 0)).toBeNull();
+    expect(planEditor.signature('b1', 0)).toBe('');
+    planEditor.push('b1', 0, move(2));
+    planEditor.setPreview('b1', 0, move(3.5));
+    const c = planEditor.committed('b1', 0)!;
+    expect(c.res.parts![0]!.furniture[0]!.t).toBe(2);
+    expect(c.sig).toMatch(/^e/);
+    expect(c.res.variant.metrics.wohnflaecheM2).toBe(20);
+    // derselbe Stand: dasselbe Ergebnis (gepuffert), ein weiterer Schritt ändert die Signatur
+    expect(planEditor.committed('b1', 0)!.res).toBe(c.res);
+    planEditor.setPreview('b1', 0, null);
+    planEditor.push('b1', 0, move(2.5));
+    expect(planEditor.committed('b1', 0)!.sig).not.toBe(c.sig);
+  });
+
+  it('nach dem Speichern entprellt geprüft; Ergebnis je Abschnitt, Bauteil-Ids zur Hervorhebung', async () => {
+    vi.useFakeTimers();
+    planEditor.begin('b1', 0, variant());
+    planEditor.push('b1', 0, move(2));
+    await planEditor.flush();
+    expect(sent).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.units[0]!.woflvM2).toBe(20);
+    expect(Array.isArray(sent[0]!.model)).toBe(true);
+    expect(planEditor.checkOf('b1', 0)).toMatchObject({ status: 'done', result: { findings: [{ code: 'LBO-WC' }] } });
+    expect(planEditor.checkIds('b1')).toEqual(['r1']);
+    expect(planEditor.checkIds('b2')).toEqual([]);
+    // Befunde der Ausgangsfassung werden nicht hervorgehoben
+    reply = (n) => result(n, false);
+    await planEditor.runCheck('b1:0');
+    expect(planEditor.checkIds('b1')).toEqual([]);
+  });
+
+  it('veraltete Antwort wird verworfen; Zurücksetzen und neues Verbinden leeren die Prüfung', async () => {
+    planEditor.begin('b1', 0, variant());
+    planEditor.push('b1', 0, move(2));
+    let release!: () => void;
+    f.api.check = (_p, _s, _b, _i, v) => new Promise((ok) => { sent.push(v); release = () => ok(result(1)); });
+    const first = planEditor.runCheck('b1:0');
+    expect(planEditor.checkOf('b1', 0)!.status).toBe('pending');
+    planEditor.push('b1', 0, move(3));
+    f.api.check = async (_p, _s, _b, _i, v) => { sent.push(v); return result(2); };
+    await planEditor.runCheck('b1:0');
+    release();
+    await first;
+    expect(planEditor.checkOf('b1', 0)!.result!.findings[0]!.message_de).toBe('Befund 2');
+    await planEditor.reset('b1', 0);
+    expect(planEditor.checkOf('b1', 0)).toBeNull();
+    planEditor.begin('b1', 0, variant());
+    planEditor.push('b1', 0, move(2));
+    await planEditor.runCheck('b1:0');
+    expect(planEditor.checkOf('b1', 0)).not.toBeNull();
+    await planEditor.connect('p', 's2', f.api);
+    expect(planEditor.checkOf('b1', 0)).toBeNull();
+  });
+
+  it('Fehler der Prüfung bleibt sichtbar; ohne Operationen wird nichts geprüft', async () => {
+    planEditor.begin('b1', 0, variant());
+    await planEditor.runCheck('b1:0');
+    expect(sent).toHaveLength(0);
+    expect(planEditor.checkOf('b1', 0)).toBeNull();
+    planEditor.push('b1', 0, move(2));
+    f.api.check = async () => { throw new Error('503'); };
+    await planEditor.runCheck('b1:0');
+    expect(planEditor.checkOf('b1', 0)).toMatchObject({ status: 'error', result: null });
+  });
+
+  it('gespeicherte Bearbeitung: nach dem Laden der Ausgangsfassung einmal geprüft', async () => {
+    vi.useFakeTimers();
+    planEditor.begin('b1', 0, variant());
+    planEditor.push('b1', 0, move(2));
+    await planEditor.flush();
+    await vi.advanceTimersByTimeAsync(500);
+    sent = [];
+    await planEditor.connect('p', 's', null);
+    await planEditor.connect('p', 's', f.api);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sent).toHaveLength(1);
+    expect(planEditor.checkOf('b1', 0)!.status).toBe('done');
   });
 });

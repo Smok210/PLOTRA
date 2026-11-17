@@ -193,6 +193,13 @@ export const savePlanEdit = async (
   body: { variantKey: string; generatorVersion?: string | null; base?: unknown; ops: PlanOp[]; ifRevision?: number }
 ) => (await http.put<{ edit: PlanEdit }>(planEditPath(key), body, { timeout: TIMEOUT.long })).edit;
 
+/**
+ * Bearbeitete Variante auf dem Server prüfen (Dok. 52 E3; Leserecht genügt, nichts wird gespeichert): Befunde der Hausregeln und des
+ * Landesrechts (`state` wie bei der Grundrissberechnung), Vergleich mit der gespeicherten Ausgangsfassung, neu berechnete Kennzahlen.
+ */
+export const checkPlanEdit = <R = unknown>(key: PlanEditKey, body: { variant: { units: unknown; model: unknown }; state: string }) =>
+  http.post<R>(`${planEditPath(key)}/check`, body, { timeout: TIMEOUT.long });
+
 /** Bearbeitung verwerfen (zurück auf den berechneten Plan) */
 export const deletePlanEdit = (key: PlanEditKey) => http.del<void>(planEditPath(key));
 

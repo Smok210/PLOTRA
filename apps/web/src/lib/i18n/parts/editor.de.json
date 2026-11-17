@@ -69,5 +69,22 @@
   "Del / ⌫": "Entf / ⌫",
   "Delete selection": "Auswahl löschen",
   "Move wall by 62.5 mm · by 0.25 m": "Wand um 62,5 mm · um 0,25 m verschieben",
-  "Deselect": "Auswahl aufheben"
+  "Deselect": "Auswahl aufheben",
+  "Building law": "Baurecht",
+  "House rule": "Hausregel",
+  "Errors": "Fehler",
+  "Warnings": "Warnungen",
+  "Check of the edit": "Prüfung der Bearbeitung",
+  "Checking …": "Wird geprüft …",
+  "Check failed": "Prüfung fehlgeschlagen",
+  "{n} new findings": "{n} neue Befunde",
+  "No new findings": "Keine neuen Befunde",
+  "Living area": "Wohnfläche",
+  "{n} findings already in the original plan": "{n} Befunde schon im ursprünglichen Grundriss",
+  "Areas and unit count follow the edited plan. The grade is that of the original plan and is not recalculated.": "Flächen und Wohnungszahl folgen dem bearbeiteten Grundriss. Die Note ist die des ursprünglichen Grundrisses und wird nicht neu berechnet.",
+  "Edited – grade of the original plan, not recalculated": "Bearbeitet – Note des ursprünglichen Grundrisses, nicht neu berechnet",
+  "edited": "bearbeitet",
+  "Arising from the edit": "Durch Bearbeitung entstanden",
+  "From the calculation": "Aus der Berechnung",
+  "original plan, section {n}": "ursprünglicher Grundriss, Abschnitt {n}"
 }
