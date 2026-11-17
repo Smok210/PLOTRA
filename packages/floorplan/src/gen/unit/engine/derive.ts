@@ -1,5 +1,6 @@
 import { isGalleryRecess } from '@/core';
 import { alignCost } from './align';
+import { skewJointTerms } from '../skewJoint';
 import type {
   CostTerms,
   DeriveResult,
@@ -373,6 +374,12 @@ export function evaluate(topo: Topo, vals: readonly number[], f: FCtx, params: U
     {
       const strip = stripTotal(roomStrips(list, f, params));
       if (strip > 0) add(STRIP_TERM, STRIP_COST + strip);
+    }
+    // schiefe Ecke (gen/unit/skewJoint.ts): keine Kette aus Nebenräumen quer zur Lagengrenze, Eckraum mit Reserve
+    if (f.skew) {
+      const k = params.options.skewRoomMinScale ?? 1;
+      const st = skewJointTerms(list.map((r) => ({ tag: r.tag, type: r.type, rects: r.rects, area: r.area, minA: params.room(r.type, zimmer).minA / k })), f.skew);
+      for (const [name, v] of Object.entries(st)) add(name, v);
     }
     // Nutzervorgabe „Dielen höchstens 12 m²“ (Diele und Flur zusammen, netto – im Plan ein Raum, EV-DIELE-MAX): Kosten wie in der
     // Zonen-Suche, damit die Schnitte die Fläche den Nebenräumen geben; die Auswahl je Feld zieht Ableitungen darunter vor (unit/index).

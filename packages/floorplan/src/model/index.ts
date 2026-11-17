@@ -666,6 +666,47 @@ export interface MixTarget {
   persons?: number;
 }
 
+/**
+ * Eckgelenk einer schiefen Ecke in der rechtwinkligen Fassung (Plan-Koordinaten, mm). Das Gelenk ist das Rechteck
+ * {p − u·intoB − v·intoA : 0 ≤ u ≤ spanU, 0 ≤ v ≤ spanV}: p = Innenecke (Drehpunkt), intoA/intoB = Einheitsvektoren von p in
+ * den ersten (unverändert) bzw. zweiten Schenkel (zurückgedreht). Die Gelenkseite zum ersten Schenkel und die Außenfassade
+ * gegenüber dem zweiten Schenkel gehören zur Lage A, die übrigen beiden Seiten zur Lage B.
+ */
+export interface SkewJointInput {
+  p: Vec2;
+  intoA: Vec2;
+  intoB: Vec2;
+  /** Ausdehnung quer zum ersten Schenkel (dessen Tiefe), mm */
+  spanU: Mm;
+  /** Ausdehnung quer zum zweiten Schenkel (dessen Tiefe), mm */
+  spanV: Mm;
+  /** tan |Δ| der Drehung rechtwinklig → echt */
+  tan: number;
+  /** das echte Gelenk ist kleiner als das rechtwinklige (spitze Ecke): der Eckraum verliert Fläche */
+  shrink: boolean;
+}
+
+/** Eckgelenk im Slot-Rahmen (SlotContext.skew): Gelenkrechteck und Anker der beiden Lagen (Rechtecke, slot-lokal, mm) */
+export interface SkewSlotCtx {
+  joint: Rect;
+  /** Bereiche, deren Berührung einen Raum an Lage A bindet: Schenkel A, Außenfassade A, Kerne im Schenkel A */
+  a: Rect[];
+  b: Rect[];
+  /**
+   * Kerne im Gelenk (nur spitze Ecke: der Keil zum Kern schließt sich, kein Trapezkern): der Host wählt ihre Lage selbst
+   * (host/skew.ts, beide Lagen probiert); `coreFrames` = die Lagen, in denen der Kern nicht schon am Nachbarschenkel klemmt
+   */
+  cores: Rect[];
+  coreFrames: ('A' | 'B')[];
+  /** Innenecke (Drehpunkt) als Punkt-Rechteck: Berührungen nahe an ihr ergeben nur einen schmalen Keil (Vorsatzschale) */
+  pi: Rect;
+  /** Außenfassaden des Gelenks (für den Eckraum): Bereich jenseits der Fassade A bzw. B */
+  facA: Rect;
+  facB: Rect;
+  tan: number;
+  shrink: boolean;
+}
+
 export interface FixedCore {
   id: Id;
   /** plan coordinates (before LOCAL rotation) */
@@ -801,6 +842,12 @@ export interface GenInput {
   environment?: EnvironmentInput;
   fixedCores?: FixedCore[];
   fixedShafts?: Polygon[];
+  /**
+   * Schiefe Ecken (host/skew): Eckgelenke, die der Host nach dem Planen um die Innenecke zurückdreht. Der Generator bevorzugt
+   * dort Grundrisse, die sich starr zurückdrehen lassen (Kosten 'skewChain' / 'skewCorner', gen/unit/skewJoint.ts). Ohne
+   * Angabe: keine Wirkung.
+   */
+  skewJoints?: SkewJointInput[];
   /** Konzept Schritt 2: verankerte Teilung des Baukörpers (Felder + Typ je Feld). Undefiniert = freie Suche. */
   anchoredDivision?: AnchoredDivision;
   /**
@@ -1046,6 +1093,8 @@ export interface PlateContext {
   residualLocal?: Polygon[];
   fixedCoresLocal: { id: Id; rect: Rect; kind: FixedCore['kind'] }[];
   fixedShaftsLocal: Rect[];
+  /** schiefe Eckgelenke (GenInput.skewJoints) im LOCAL-Rahmen; fehlt ohne Angabe */
+  skewJointsLocal?: SkewSlotCtx[];
   warnings: Finding[];                // N1 etc.
 }
 
@@ -1262,6 +1311,8 @@ export interface SlotContext {
   toCanonical: Transform2;
   /** RNG seed for this context = deriveSeed(input.seed, cacheKey) – NEVER the job seed */
   seed: number;
+  /** schiefe Ecke: der Slot liegt im Eckgelenk (Kosten skewChain/skewCorner); steht im cacheKey */
+  skew?: SkewSlotCtx;
 }
 
 // =====================================================================================

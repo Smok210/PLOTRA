@@ -26,14 +26,14 @@ import {
   addOwnWetShafts, analysePlate, buildSlotContexts, calibrateKNet, canonicalizeContext, enumerateSkeletons, partitionFromFields, partitionSkeleton, planShafts, planShaftsAtWet, slotBanKey,
   precheck, projectAnchor,
 } from '@/gen/floor';
-import { activeLibrary, alignCost, deriveUnit, mapHints, OWN_SHAFT, streifenMemoTag, withAlignHints, withStreifenMild, type AlignHint } from '@/gen/unit';
+import { activeLibrary, alignCost, deriveUnit, mapHints, OWN_SHAFT, SKEW_CHAIN_COST, SKEW_CHAIN_TERM, streifenMemoTag, withAlignHints, withStreifenMild, type AlignHint } from '@/gen/unit';
 import { deriveReference, referenceMemoTag, withReferences } from '@/gen/reference';
 
 /** test hook: truly cold runs also need the module-level deriveUnit memo dropped (gen/unit) */
 export { resetDeriveMemo } from '@/gen/unit';
 import { assembleFloor, canonicalToFloor, toFloorFrame, type DerivedSlot } from '@/gen/assemble';
 import { detailFloor } from '@/gen/detail';
-import { computeMetrics, resolveWeights, scoreVariant, selectVariants, type SelectOptions } from '@/score';
+import { computeMetrics, resolveWeights, scoreVariant, selectVariants, SKEW_TRACE, type SelectOptions } from '@/score';
 
 // =====================================================================================================================
 // caches
@@ -615,8 +615,11 @@ export function solveSkeleton(
           if (seenIds.has(id)) continue;
           seenIds.add(id);
           const fallbackUnits = df.units.filter((u) => u.synthesizer === 'generic' || u.synthesizer === 'search').length;
+          // schiefe Ecke (gen/unit/skewJoint.ts): Ketten aus Bad/WC/Abstell quer zur Lagengrenze im Geschoss (Vorrang in S19)
+          const skewStrict = plate.skewJointsLocal?.length ? asm.placed.reduce((n, p) => n + ((p.derivation.costTerms[SKEW_CHAIN_TERM] ?? 0) > SKEW_CHAIN_COST + 1e-9 ? 1 : 0), 0) : 0;
           const steps: TraceStep[] = [
             ...sk.trace, ...part.trace, ...sp.trace, ...asm.trace,
+            ...(plate.skewJointsLocal?.length ? [trace('score', SKEW_TRACE, `Schiefe Ecke: ${skewStrict} Wohnung(en) mit Kette aus Bad/WC/Abstell quer zur Lagengrenze`, ['Dok. 53 E1'], { skewStrict })] : []),
             trace('score', 'CANDIDATE_SCORED', `Kandidat aus Skelett ${sk.key}, Partition ${part.id} (Pass ${pass}): S = ${roundScore(sc.S).toFixed(3).replace('.', ',')}`, ['E2'], {
               pass, units: df.units.length, fallbackUnits, hard: report.hard.length, warnings: report.warnings.length,
             }),

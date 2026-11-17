@@ -24,6 +24,7 @@
  * TODO(architektur-generator §4.12 Nr. 2): simulated annealing over Polish expressions instead of the bounded
  * enumeration; L-shaped rooms other than the Diele.
  */
+import { mapSkew, SKEW_CHAIN_COST, SKEW_CHAIN_TERM, skewJointTerms, type SkewFrame } from './skewJoint';
 import { NOISE_QUIET_TERM, hasNightData, l10UnitCost, loudestOf, nightSleepNoiseCost, quietestOf, sleepClassOf, sleepNoiseCost } from './noise';
 import {
   FAMILY_MIN_ROOMS, SUN_CONTACT_MIN, SUN_FAMILY_COST, SUN_MIN_COST, SUN_MIN_H, VSC_DEPTH_COST, VSC_DEPTH_MAX_MM, VSC_LOW_PCT, WEST_SLEEP_COST,
@@ -137,6 +138,21 @@ export function streifenMild(): boolean {
 /** Zusatz zum Ableitungs-Memo-Schlüssel: die milde Ableitung ist eine andere als die strenge */
 export function streifenMemoTag(): string {
   return streifenMildOn ? '|streifenMild' : '';
+}
+let skewStrictOn = false;
+/**
+ * f mit der Zonen-Suche „ohne harte Kette“ ausführen (schiefe Ecke, gen/unit/skewJoint.ts): Zuteilungen mit einer Kette aus Bad,
+ * WC oder Abstell quer zur Lagengrenze werden vor der Bewertung übergangen (zählen nicht gegen das Bewertungsbudget). Nur für die
+ * Zusatzsuche in unit/index.ts – deren Ergebnis ergänzt die übrigen Grundrisse, ersetzt keinen.
+ */
+export function withSkewStrict<T>(f: () => T): T {
+  const was = skewStrictOn;
+  skewStrictOn = true;
+  try {
+    return f();
+  } finally {
+    skewStrictOn = was;
+  }
 }
 /** distance (axis rects) up to which a wet room counts as "at the shaft" – one wall in between */
 const SHAFT_TOUCH = 250;
@@ -292,9 +308,16 @@ interface WF {
   day: BoxSide;
   px: number;
   py: number;
+  /** schiefes Eckgelenk im Arbeitsrahmen (gen/unit/skewJoint.ts) */
+  skew?: SkewFrame;
 }
 
 type ElKind = 'room' | 'stub' | 'void';
+/** Wohnraum-Fortsatz im Rückband an schiefen Ecken (gen/unit/skewJoint.ts): Platzhalter-Tag und Breiten (Achsmaß) */
+const LIVING_EXT = '~w';
+const LIVING_EXT_MIN = 1625;
+const LIVING_EXT_PREF = 2000;
+const LIVING_EXT_MAX = 3000;
 interface El { tag: string; kind: ElKind; fixed?: [number, number]; minW: number; prefW: number; grow: number; maxW?: number; softMax?: boolean; hardMaxW?: number }
 interface Placed { tag: string; rect: Rect }
 
@@ -347,6 +370,7 @@ function workFrames(ctx: SlotContext): WF[] {
       shafts: f.shafts.map((v) => applyD4Rect(t, v)),
       fac, entry: { ...e, gallery: false, noisy: false, noise: null, north: false, noWin: false }, day: applyD4Side(d4, f.daySide),
       px: mod(o.x, G), py: mod(o.y, G),
+      ...(f.skew ? { skew: mapSkew(t, f.skew) } : {}),
     });
   }
   return out;
@@ -1254,6 +1278,12 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
       }
     }
   }
+  // schiefe Ecke (gen/unit/skewJoint.ts): keine Kette aus Nebenräumen quer zur Lagengrenze, Eckraum mit Reserve
+  if (wf.skew) {
+    const k = params.options.skewRoomMinScale ?? 1;
+    const st = skewJointTerms(it.rooms.map((r) => ({ tag: r.tag, type: r.type, rects: pieces.get(r.tag) ?? [], area: areaOf.get(r.tag) ?? 0, minA: params.room(r.type, zimmer).minA / k })), wf.skew);
+    for (const [name, v] of Object.entries(st)) add(name, v);
+  }
   // UMW-L10 (Lärmkarten, Dok. 49 U1): Wohnung an einer Fassade über 65 dB La mit ruhiger Seite, aber ohne Schlafraum dort
   if (nightData) {
     const l10 = l10UnitCost(wf.fac.filter((l) => !l.gallery && !l.noWin).map((l) => l.noise), sleepAtQuiet);
@@ -1732,7 +1762,10 @@ function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudge
   // D5: in the soft tier a layout with the bath off the shaft does not count towards `want` (up to 3 × want), so the
   // enumeration goes on to the structures with the bath at the shaft (they win lexicographically, zoneDerive)
   const atShaft = () => found.reduce((n, f) => n + (f.ev.terms['wetNotAtShaft'] === undefined ? 1 : 0), 0);
-  const done = () => state.evals >= state.cap || (big ? state.builds + EVAL_WORK * state.evals >= workCap : state.builds >= buildCap) || found.length >= 3 * want || (found.length >= want && atShaft() >= Math.min(want, found.length));
+  // schiefe Ecke (gen/unit/skewJoint.ts): Grundrisse mit einer Kette aus Bad/WC/Abstell quer zur Lagengrenze zählen nicht zu `want`
+  // (bis 3 × want) – die Suche geht weiter zu Strukturen, in denen am Gelenk ein Aufenthaltsraum oder die Diele liegt
+  const skewOk = () => (ctx.skew ? found.reduce((n, f) => n + ((f.ev.terms[SKEW_CHAIN_TERM] ?? 0) > SKEW_CHAIN_COST + 1e-9 ? 0 : 1), 0) : found.length);
+  const done = () => state.evals >= state.cap || (big ? state.builds + EVAL_WORK * state.evals >= workCap : state.builds >= buildCap) || found.length >= 3 * want || (found.length >= want && atShaft() >= Math.min(want, found.length) && skewOk() >= Math.min(1, found.length));
   const frames = workFrames(ctx).sort((a, b) => Number(a.day !== 'S') - Number(b.day !== 'S') || a.d4 - b.d4)
     // loggia pass: the band lies on the day facade – only frames whose day side is S (FRONT) or N (swapped BACK)
     .filter((f) => !loggia || f.day === 'S' || f.day === 'N');
@@ -1814,7 +1847,11 @@ function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudge
     // stub variants (AP-5): 0 = the entry interval as is; 1–3 = a narrow Diele stub at the low end, the high end or
     // centred on a WIDE entry interval (gallery units: the whole gallery facade is the entry line, a full-width stub
     // leaves no room for bath and storage beside the Diele)
-    for (const [y1, y2, sv] of uniq.flatMap((st) => [0, 1, 2, 3].map((v) => [st[0], st[1], v] as const))) {
+    // schiefe Ecke (gen/unit/skewJoint.ts): zusätzlich die Diele vom Eingang bis an ein Bandende (sv 4 = unteres, 5 = oberes Ende) –
+    // am Gelenk zur anderen Lage liegt dann die Diele (Stufe 2: Trapez) statt Bad oder Abstell
+    // sv 6/7: die Diele bis auf die Breite eines Wohnraum-Fortsatzes an das untere/obere Bandende (Fortsatz LIVING_EXT davor)
+    const svs = wf.skew ? [6, 7, 0, 4, 5, 1, 2, 3] : [0, 1, 2, 3];
+    for (const [y1, y2, sv] of uniq.flatMap((st) => svs.map((v) => [st[0], st[1], v] as const))) {
       if (done()) break;
       const hasBack = y2 < wf.D;
       const bands: { y: [number, number]; id: 'F' | 'C' | 'B' }[] = [{ y: [0, y1], id: 'F' }, { y: [y1, y2], id: 'C' }];
@@ -1849,7 +1886,26 @@ function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudge
             else z = Math.min(wf.W, z + Math.ceil(need / G) * G);
           }
           if (a < 0 || z > wf.W || z - a < minStub - G) continue;
-          if (sv > 0) {
+          if (sv >= 6) {
+            const w = snapTo(LIVING_EXT_PREF, wf.px);
+            if (sv === 6) {
+              if (a <= w) continue;
+              a = w;
+            } else {
+              const wz = snapTo(wf.W - LIVING_EXT_PREF, wf.px);
+              if (z >= wz) continue;
+              z = wz;
+            }
+          } else if (sv >= 4) {
+            // Diele bis an das Bandende (nur im Eckgelenk); ohne Änderung (Eingang schon am Ende) kein eigener Versuch
+            if (sv === 4) {
+              if (a <= 0) continue;
+              a = 0;
+            } else {
+              if (z >= wf.W) continue;
+              z = wf.W;
+            }
+          } else if (sv > 0) {
             const w = Math.ceil(Math.max(minStub, 2000) / G) * G;
             if (z - a < w + 2 * minStub) continue;
             if (sv === 1) z = snapTo(a + w, wf.px);
@@ -1941,6 +1997,7 @@ function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudge
                 const nbOrder = nbPerms[bi] as string[];
                 // swap: frontFirstNight = the remaining night rooms before the day chain in the back band
                 const front0 = swap ? [...nfOrder, ...svc('F1')] : frontFirstNight ? [...nfOrder, ...dayOrder, ...svc('F1')] : [...dayOrder, ...nfOrder, ...svc('F1')];
+                const livingAt = front0.some((t) => info.get(t)?.living === true) ? 'F' : null;
                 const back0 = swap
                   ? [...svc('B0'), ...(frontFirstNight ? [...nbOrder, ...dayOrder] : [...dayOrder, ...nbOrder]), ...svc('B1')]
                   : [...svc('B0'), ...nbOrder, ...svc('B1')];
@@ -1968,7 +2025,10 @@ function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudge
                   return near(seq, ya, yb, bandId).map((k) => [...seq.slice(0, k), ...tags, ...seq.slice(k)]);
                 };
                 const fronts = resolve(front0, 'FS', 0, y1, 'F').map((q) => insertAt(q, plan.raw, 'F')).filter((q): q is string[] => q !== null);
-                const backs = resolve(back0, 'BS', y2, wf.D, 'B').map((q) => insertAt(q, plan.raw, 'B')).filter((q): q is string[] => q !== null);
+                const backs0 = resolve(back0, 'BS', y2, wf.D, 'B').map((q) => insertAt(q, plan.raw, 'B')).filter((q): q is string[] => q !== null);
+                // schiefe Ecke (gen/unit/skewJoint.ts): der Wohnraum greift mit einem Fortsatz an einem Ende ins Rückband – am Gelenk
+                // zur anderen Lage (Kern, Nachbarschenkel) liegt dann ein Aufenthaltsraum statt Bad oder Abstell
+                const backs = wf.skew && !swap && hasBack && livingAt === 'F' ? backs0.flatMap((q) => [q, [LIVING_EXT, ...q], [...q, LIVING_EXT]]) : backs0;
                 for (const front of fronts) for (const back of backs) {
                 if (hasBack && !back.length && stub?.band !== 'B') continue;
                 state.builds++;
@@ -1992,6 +2052,10 @@ function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudge
                   ...layLo,
                 ];
                 for (const l of lay) {
+                  if (skewStrictOn && wf.skew && strictChainOf(l.placed, typeOf, wf)) {
+                    skip('SKIP|Kette am Gelenk');
+                    continue;
+                  }
                   state.evals++;
                   const ev = evaluate(l.placed, it, wf, params, zimmer, tier);
                   // EV-AUFENTHALT-STREIFEN bis Stufe 2: zurückgestellt statt verworfen (zoneDeriveOver)
@@ -2030,6 +2094,14 @@ function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudge
   return found;
 }
 
+/** Vorfilter der Zusatzsuche an schiefen Ecken: hat die Zuteilung eine Kette aus Bad/WC/Abstell quer zur Lagengrenze? */
+function strictChainOf(placed: readonly Placed[], typeOf: ReadonlyMap<string, RoomType>, wf: WF): boolean {
+  const by = new Map<string, Rect[]>();
+  for (const p of placed) if (p.tag) by.set(p.tag, [...(by.get(p.tag) ?? []), p.rect]);
+  const rooms = [...by.entries()].map(([tag, rects]) => ({ tag, type: typeOf.get(tag) as RoomType, rects, area: 0, minA: 0 }));
+  return (skewJointTerms(rooms, wf.skew as SkewFrame)[SKEW_CHAIN_TERM] ?? 0) > SKEW_CHAIN_COST + 1e-9;
+}
+
 interface BuildArgs {
   y1: number; y2: number; hF: number; hC: number; hB: number;
   front: string[]; back: string[]; corrL: string[]; corrR: string[];
@@ -2059,7 +2131,12 @@ function buildLayout(wf: WF, params: UnitParams, zimmer: number, it: Inst, typeO
     return v;
   };
   const stubKey = a.stub ? `${a.stub.band}${a.stub.x.join('-')}` : '-';
-  const mk = (tag: string, h: number, stack = false): El | null => sizeEl(tag, typeOf.get(tag) as RoomType, h, params, zimmer, info.get(tag)?.living === true, tier, it.rp.get(tag), stack);
+  const mk = (tag: string, h: number, stack = false): El | null => tag === LIVING_EXT
+    ? { tag, kind: 'room', minW: LIVING_EXT_MIN, prefW: LIVING_EXT_PREF, grow: 0.5, maxW: LIVING_EXT_MAX }
+    : sizeEl(tag, typeOf.get(tag) as RoomType, h, params, zimmer, info.get(tag)?.living === true, tier, it.rp.get(tag), stack);
+  /** Wohnraum-Fortsatz im Rückband (schiefe Ecke): Teil des Wohnraums, als dessen Tag ausgegeben */
+  const livingOf = it.rooms.find((r) => r.living)?.tag ?? LIVING_EXT;
+  const outTag = (t: string): string => (t === LIVING_EXT ? livingOf : t);
   // RFC 017 § 11 Loggiaband: the living-room column of the band `a.loggiaBand` is sized for the depth behind the band
   const LD = a.loggiaBand ? LOGGIA_DEPTH_MM : 0;
   const livingTag = a.loggiaBand ? (a.loggiaBand === 'F' ? a.front : a.back).find((t) => info.get(t)?.living === true) : undefined;
@@ -2168,7 +2245,7 @@ function buildLayout(wf: WF, params: UnitParams, zimmer: number, it: Inst, typeO
   };
   const stackBand = (pl: NonNullable<BandPlacement>, ya: number, yb: number, innerAtTop: boolean) => {
     for (const e of pl) {
-      if (e.kind !== 'room') continue;
+      if (e.kind !== 'room' || e.tag === LIVING_EXT) continue;
       const ty = typeOf.get(e.tag) as RoomType;
       const rp = it.rp.get(e.tag) ?? params.room(ty, zimmer);
       if (kitchenStackable(e.tag, ty, rp, yb - ya)) {
@@ -2486,7 +2563,7 @@ function buildLayout(wf: WF, params: UnitParams, zimmer: number, it: Inst, typeO
     const bandsOut: Layout['bands'] = [];
     const push = (tag: string, x: [number, number], y: [number, number]) => {
       if (x[1] <= x[0] || y[1] <= y[0]) return;
-      placed.push({ tag, rect: { x0: x[0], y0: y[0], x1: x[1], y1: y[1] } });
+      placed.push({ tag: outTag(tag), rect: { x0: x[0], y0: y[0], x1: x[1], y1: y[1] } });
     };
     const fy: [number, number] = [0, a.y1];
     const cy: [number, number] = [a.y1, a.y2];
@@ -2494,7 +2571,7 @@ function buildLayout(wf: WF, params: UnitParams, zimmer: number, it: Inst, typeO
     const lay = (e: { tag: string; kind: ElKind; x: [number, number] }, band: 'F' | 'B'): LayEl => {
       if (lg && a.loggiaBand === band && e.kind === 'room' && e.tag === lg.tag) return { tag: e.tag, x: e.x, sub: { tag: LOGGIA_TAG, y: lg.y, x: lg.x } };
       const sb = e.kind === 'room' ? subs.get(e.tag) : undefined;
-      return sb ? { tag: e.tag, x: e.x, sub: { tag: sb.tag, y: sb.y } } : { tag: e.kind === 'stub' ? 'd' : e.tag, x: e.x };
+      return sb ? { tag: e.tag, x: e.x, sub: { tag: sb.tag, y: sb.y } } : { tag: e.kind === 'stub' ? 'd' : outTag(e.tag), x: e.x };
     };
     const pushEl = (e: { tag: string; kind: ElKind; x: [number, number] }, y: [number, number], band: 'F' | 'B') => {
       if (lg && a.loggiaBand === band && e.kind === 'room' && e.tag === lg.tag) {
