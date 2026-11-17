@@ -163,6 +163,39 @@ export const floorPlanApi = {
   library: () => http.get<import('../workspace/patternLibrary').PatternCatalog>('/floor-plan-library')
 };
 
+type PlanEdit = import('../workspace/planEditTypes').PlanEdit;
+type PlanOp = import('../workspace/planEditTypes').PlanOp;
+
+/** Ort einer Bearbeitung: Abschnitt eines Gebäudes einer Variante (Szenario) eines Projekts */
+export interface PlanEditKey {
+  projectId: string;
+  scenarioId: string;
+  buildingId: string;
+  blockIndex: number;
+}
+
+const planEditPath = (k: PlanEditKey) => `/projects/${k.projectId}/plan-edits/${k.scenarioId}/${encodeURIComponent(k.buildingId)}/${k.blockIndex}`;
+
+/** Bearbeitungen einer Variante (ohne Ausgangsfassungen); ohne `scenarioId` alle des Projekts */
+export const listPlanEdits = async (projectId: string, scenarioId?: string) =>
+  (await http.get<{ edits: PlanEdit[] }>(`/projects/${projectId}/plan-edits`, { query: { scenarioId } })).edits ?? [];
+
+/** Bearbeitung eines Abschnitts mit eingefrorener Ausgangsfassung (`base` = die Variante); ApiError 404, wenn es keine gibt */
+export const getPlanEdit = <B = unknown>(key: PlanEditKey) => http.get<{ edit: PlanEdit; base: B }>(planEditPath(key));
+
+/**
+ * Bearbeitung speichern. Erstes Speichern: `base` (die vollständige Variante) ist Pflicht und wird eingefroren. Danach darf sie
+ * fehlen. ApiError 409 (body.edit = gespeicherter Stand oder null, body.reason = 'REVISION' | 'VARIANT' | 'BASE'), wenn inzwischen
+ * jemand anderes gespeichert hat (`ifRevision`), die Variante eine andere ist oder die mitgesendete Ausgangsfassung abweicht.
+ */
+export const savePlanEdit = async (
+  key: PlanEditKey,
+  body: { variantKey: string; generatorVersion?: string | null; base?: unknown; ops: PlanOp[]; ifRevision?: number }
+) => (await http.put<{ edit: PlanEdit }>(planEditPath(key), body, { timeout: TIMEOUT.long })).edit;
+
+/** Bearbeitung verwerfen (zurück auf den berechneten Plan) */
+export const deletePlanEdit = (key: PlanEditKey) => http.del<void>(planEditPath(key));
+
 /** Umweltdaten je Gebäude (Dok. 49): Lärm und Besonnung je Fassade, Gefahren, Quellen; Pro, ohne Credits */
 export const environmentApi = {
   get: (body: { projectId: string; building: unknown }) =>

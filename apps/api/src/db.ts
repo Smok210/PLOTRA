@@ -298,6 +298,26 @@ CREATE TABLE IF NOT EXISTS floorplan_cache (
   hits INTEGER NOT NULL DEFAULT 0
 );
 
+-- Bearbeitungen eines Grundrisses (Dok. 52, E0): je Abschnitt eines Gebäudes einer Variante die eingefrorene
+-- Ausgangsfassung (base, kanonisches JSON) und die Operationen des Nutzers; verschwindet mit Variante oder Projekt
+CREATE TABLE IF NOT EXISTS floorplan_edits (
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  scenario_id TEXT NOT NULL REFERENCES evaluations(id) ON DELETE CASCADE,
+  building_id TEXT NOT NULL,
+  block_index INTEGER NOT NULL CHECK (block_index >= 0),
+  variant_key TEXT NOT NULL,
+  generator_version TEXT,
+  base TEXT NOT NULL,                        -- JSON der eingefrorenen Variante (kanonisch serialisiert)
+  base_hash TEXT NOT NULL,                   -- SHA-256 (hex) von base
+  ops TEXT NOT NULL DEFAULT '[]',            -- JSON PlanOp[]
+  revision INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  updated_by TEXT NOT NULL,                  -- Nutzer-Id (ohne Fremdschlüssel: bleibt beim Löschen des Kontos stehen)
+  PRIMARY KEY (project_id, scenario_id, building_id, block_index)
+);
+CREATE INDEX IF NOT EXISTS floorplan_edits_scenario ON floorplan_edits(scenario_id);
+
 CREATE TABLE IF NOT EXISTS feature_flags (
   key TEXT PRIMARY KEY,
   enabled INTEGER NOT NULL

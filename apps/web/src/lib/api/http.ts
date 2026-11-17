@@ -71,7 +71,7 @@ export function refreshAccessToken(): Promise<string | null> {
 }
 
 export interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   query?: Record<string, string | number | boolean | undefined | null>;
   timeout?: number;
@@ -150,6 +150,7 @@ export async function request<T = unknown>(path: string, opts: RequestOptions = 
 export const http = {
   get: <T>(p: string, o: Omit<RequestOptions, 'method' | 'body'> = {}) => request<T>(p, { ...o, method: 'GET' }),
   post: <T>(p: string, body?: unknown, o: RequestOptions = {}) => request<T>(p, { ...o, method: 'POST', body }),
+  put: <T>(p: string, body?: unknown, o: RequestOptions = {}) => request<T>(p, { ...o, method: 'PUT', body }),
   patch: <T>(p: string, body?: unknown, o: RequestOptions = {}) => request<T>(p, { ...o, method: 'PATCH', body }),
   del: <T>(p: string, body?: unknown, o: RequestOptions = {}) => request<T>(p, { ...o, method: 'DELETE', body })
 };

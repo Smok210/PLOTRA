@@ -1,0 +1,405 @@
+/**
+ * Bearbeitungen eines Grundrisses am Projekt (Dok. 52, Etappe E0): anlegen, lesen, Folgespeichern, Konflikte (409), Löschen,
+ * Grenzen, Rechte, Mitlöschen mit Variante und Projekt, ohne Credits.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { closeContext, createApp, createContext } from '../src/app.js';
+import type { Ctx } from '../src/context.js';
+import { ROLE_IDS } from '../src/db.js';
+import { hashPassword } from '../src/lib/auth.js';
+import { objectId, sha256 } from '../src/lib/ids.js';
+import { canonicalJson, freezeBase, parsePlanEditKey, PLAN_EDIT_LIMITS, validateOps } from '../src/lib/planEdits.js';
+import { recordAgreement } from '../src/routes/auth.js';
+import { DEMO_EMAIL } from '../src/seed.js';
+
+const PASSWORD = 'demo-password-123';
+
+let ctx: Ctx;
+let app: ReturnType<typeof createApp>;
+let filesDir: string;
+let userId: string;
+let projectId: string;
+let scenarioId: string;
+
+async function token(email = DEMO_EMAIL) {
+  const res = await request(app).post('/api/auth/login').send({ email, password: PASSWORD }).expect(200);
+  return { Authorization: `Bearer ${res.body.accessToken as string}` };
+}
+
+/** weiterer Nutzer, optional als Mitglied des Demo-Projekts */
+function addUser(email: string, roleId?: string): string {
+  const id = objectId();
+  const now = new Date().toISOString();
+  ctx.db
+    .prepare(
+      `INSERT INTO users (id, email, password_hash, first_name, last_name, email_confirmed, created_at, updated_at) VALUES (?, ?, ?, 'T', 'Est', 1, ?, ?)`,
+    )
+    .run(id, email, hashPassword(PASSWORD), now, now);
+  recordAgreement(ctx, id);
+  if (roleId) ctx.db.prepare('INSERT INTO project_members (project_id, user_id, role_id, joined_at) VALUES (?, ?, ?, ?)').run(projectId, id, roleId, now);
+  return id;
+}
+
+const base = { key: 'v1', label: 'Variante 1', flats: [{ id: 'f1', rooms: [{ id: 'r1', type: 'living', area: 21.5 }] }], walls: [{ id: 'w1', a: { x: 0, y: 0 }, b: { x: 4, y: 0 } }] };
+const ops = [
+  { op: 'furniture.move', id: 'fu:1', t: 0.4, offset: 0.1, rotation: 90, refWallId: 'w1' },
+  { op: 'door.flip', id: 'd.2', hinge: 'b', swingInto: null },
+  { op: 'room.rename', id: 'r1', label: 'Arbeiten', type: 'study' },
+];
+const url = (b = 'b1', i: number | string = 0, s = scenarioId, p = projectId) => `/api/projects/${p}/plan-edits/${s}/${b}/${i}`;
+const count = () => (ctx.db.prepare('SELECT COUNT(*) AS n FROM floorplan_edits').get() as { n: number }).n;
+
+beforeAll(() => {
+  filesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'plotra-planedit-test-'));
+  ctx = createContext({ dbPath: ':memory:', filesDir, contextDelayMs: 20, seedPassword: PASSWORD, cookieSecure: false, offlineLayers: true, anthropicApiKey: null, loginPer15Min: 1e6 }, { seed: true });
+  app = createApp(ctx);
+  userId = (ctx.db.prepare('SELECT id FROM users WHERE email = ?').get(DEMO_EMAIL) as { id: string }).id;
+  projectId = (ctx.db.prepare('SELECT id FROM projects WHERE creator_id = ? LIMIT 1').get(userId) as { id: string }).id;
+  scenarioId = (ctx.db.prepare('SELECT id FROM evaluations WHERE project_id = ? LIMIT 1').get(projectId) as { id: string }).id;
+});
+
+afterAll(() => {
+  closeContext(ctx);
+  fs.rmSync(filesDir, { recursive: true, force: true });
+});
+
+beforeEach(() => ctx.db.prepare('DELETE FROM floorplan_edits').run());
+
+describe('reine Funktionen', () => {
+  it('kanonische Serialisierung hängt nicht von der Schlüsselreihenfolge ab', () => {
+    const a = canonicalJson({ b: [1, { y: 'ä', x: null }], a: 1.5 });
+    expect(a).toBe('{"a":1.5,"b":[1,{"x":null,"y":"ä"}]}');
+    expect(canonicalJson({ a: 1.5, b: [1, { x: null, y: 'ä' }] })).toBe(a);
+    expect(freezeBase({ b: 1, a: 2 }).hash).toBe(sha256('{"a":2,"b":1}'));
+    expect(freezeBase({ b: 1, a: 2 }).hash).not.toBe(freezeBase({ b: 2, a: 1 }).hash);
+    // gleiches Ergebnis wie nach einem Weg über JSON (so kommt die Ausgangsfassung beim Server an)
+    const odd = { u: undefined, n: Number.NaN, l: [undefined, 1] };
+    expect(canonicalJson(odd)).toBe(canonicalJson(JSON.parse(JSON.stringify(odd))));
+  });
+
+  it('Ausgangsfassung: nur Objekte, begrenzte Tiefe und Größe', () => {
+    expect(() => freezeBase([1])).toThrow(/JSON object/);
+    expect(() => freezeBase('x')).toThrow(/JSON object/);
+    let deep: unknown = 1;
+    for (let i = 0; i < 100; i++) deep = { d: deep };
+    expect(() => freezeBase(deep)).toThrow(/nested too deeply/);
+    expect(() => freezeBase({ s: 'x'.repeat(PLAN_EDIT_LIMITS.baseBytes) })).toThrow(/too large/);
+    // Größe in Bytes, nicht in Zeichen
+    expect(() => freezeBase({ s: 'ä'.repeat(PLAN_EDIT_LIMITS.baseBytes / 2) })).toThrow(/too large/);
+  });
+
+  it('Operationen: unbekannte Felder entfallen, Fehler nennen die Stelle', () => {
+    const r = validateOps([{ op: 'door.move', id: 'd1', t: 0.5, fremd: 1 }]);
+    expect(r.ops).toEqual([{ op: 'door.move', id: 'd1', t: 0.5 }]);
+    expect(() => validateOps([{ op: 'door.move', id: 'd1', t: 0.5 }, { op: 'wall.move', id: 'w1' }])).toThrow(/ops\.1\.op: unknown operation/);
+    expect(() => validateOps([{ op: 'door.move', id: 'd 1', t: 0.5 }])).toThrow(/ops\.0\.id/);
+    expect(() => validateOps([{ op: 'door.move', id: 'd1', t: Infinity }])).toThrow(/ops\.0\.t/);
+    expect(() => validateOps([{ op: 'door.move', id: 'd1', t: '0.5' }])).toThrow(/ops\.0\.t/);
+    expect(() => validateOps({})).toThrow(/array/);
+  });
+
+  it('Schlüssel aus dem Pfad', () => {
+    expect(parsePlanEditKey('b-1', '12')).toEqual({ buildingId: 'b-1', blockIndex: 12 });
+    for (const bad of ['-1', '1.5', '01', 'x', '', '1e3']) expect(() => parsePlanEditKey('b1', bad)).toThrow(/blockIndex/);
+    expect(() => parsePlanEditKey('b/1', '0')).toThrow(/buildingId/);
+    expect(() => parsePlanEditKey('x'.repeat(65), '0')).toThrow(/buildingId/);
+  });
+});
+
+describe('Bearbeitung anlegen, lesen, fortschreiben, löschen', () => {
+  it('ohne Anmeldung 401', async () => {
+    await request(app).get(`/api/projects/${projectId}/plan-edits`).expect(401);
+    await request(app).get(url()).expect(401);
+    await request(app).put(url()).send({ variantKey: 'v1', base, ops }).expect(401);
+    await request(app).delete(url()).expect(401);
+  });
+
+  it('erstes Speichern friert die Ausgangsfassung ein; Lesen liefert sie zurück', async () => {
+    const h = await token();
+    await request(app).get(url()).set(h).expect(404);
+    const put = await request(app).put(url()).set(h).send({ variantKey: 'v1', generatorVersion: 'gen-7', base, ops }).expect(200);
+    const edit = put.body.edit;
+    expect(edit).toMatchObject({ schema: 'plotra-plan-edit/1', buildingId: 'b1', blockIndex: 0, variantKey: 'v1', generatorVersion: 'gen-7', revision: 1, updatedBy: userId });
+    expect(edit.baseHash).toBe(sha256(canonicalJson(base)));
+    expect(edit.ops).toEqual(ops);
+    expect(edit.createdAt).toBe(edit.updatedAt);
+    expect(Object.keys(edit).sort()).toEqual(['baseHash', 'blockIndex', 'buildingId', 'createdAt', 'generatorVersion', 'ops', 'revision', 'schema', 'updatedAt', 'updatedBy', 'variantKey']);
+
+    const got = await request(app).get(url()).set(h).expect(200);
+    expect(got.body.edit).toEqual(edit);
+    expect(got.body.base).toEqual(base);
+
+    const list = await request(app).get(`/api/projects/${projectId}/plan-edits`).query({ scenarioId }).set(h).expect(200);
+    expect(list.body.edits).toEqual([edit]);
+    expect(JSON.stringify(list.body)).not.toContain('Variante 1');
+  });
+
+  it('erstes Speichern ohne Ausgangsfassung: 400; generatorVersion fehlt → null', async () => {
+    const h = await token();
+    const r = await request(app).put(url()).set(h).send({ variantKey: 'v1', ops }).expect(400);
+    expect(r.body.message).toMatch(/base/);
+    await request(app).put(url()).set(h).send({ variantKey: 'v1', base: null, ops }).expect(400);
+    const ok = await request(app).put(url()).set(h).send({ variantKey: 'v1', base, ops: [] }).expect(200);
+    expect(ok.body.edit.generatorVersion).toBeNull();
+    expect(ok.body.edit.ops).toEqual([]);
+  });
+
+  it('Folgespeichern ohne Ausgangsfassung erhöht die Fassung und lässt die Ausgangsfassung stehen', async () => {
+    const h = await token();
+    const first = (await request(app).put(url()).set(h).send({ variantKey: 'v1', generatorVersion: 'gen-7', base, ops }).expect(200)).body.edit;
+    const next = (await request(app).put(url()).set(h).send({ variantKey: 'v1', generatorVersion: 'gen-8', ops: [ops[0]], ifRevision: 1 }).expect(200)).body.edit;
+    expect(next).toMatchObject({ revision: 2, baseHash: first.baseHash, generatorVersion: 'gen-7', createdAt: first.createdAt });
+    expect(next.ops).toEqual([ops[0]]);
+    // dieselbe Ausgangsfassung in anderer Schlüsselreihenfolge ist kein Konflikt
+    const reordered = { walls: base.walls, flats: base.flats, label: base.label, key: base.key };
+    const third = (await request(app).put(url()).set(h).send({ variantKey: 'v1', base: reordered, ops }).expect(200)).body.edit;
+    expect(third.revision).toBe(3);
+    expect((await request(app).get(url()).set(h).expect(200)).body.base).toEqual(base);
+  });
+
+  it('409 bei anderer Ausgangsfassung, anderer Variante und veralteter Fassung – nichts wird ersetzt', async () => {
+    const h = await token();
+    const first = (await request(app).put(url()).set(h).send({ variantKey: 'v1', base, ops }).expect(200)).body.edit;
+
+    const otherBase = await request(app).put(url()).set(h).send({ variantKey: 'v1', base: { ...base, label: 'neu berechnet' }, ops: [] }).expect(409);
+    expect(otherBase.body).toMatchObject({ reason: 'BASE', edit: first });
+    expect(typeof otherBase.body.error).toBe('string');
+
+    const otherVariant = await request(app).put(url()).set(h).send({ variantKey: 'v2', ops: [] }).expect(409);
+    expect(otherVariant.body).toMatchObject({ reason: 'VARIANT', edit: first });
+
+    const stale = await request(app).put(url()).set(h).send({ variantKey: 'v1', ops: [], ifRevision: 7 }).expect(409);
+    expect(stale.body).toMatchObject({ reason: 'REVISION', edit: first });
+
+    const got = await request(app).get(url()).set(h).expect(200);
+    expect(got.body.edit).toEqual(first);
+    expect(got.body.base).toEqual(base);
+  });
+
+  it('ifRevision auf eine inzwischen zurückgesetzte Bearbeitung: 409 ohne Neuanlage', async () => {
+    const h = await token();
+    const r = await request(app).put(url()).set(h).send({ variantKey: 'v1', base, ops, ifRevision: 3 }).expect(409);
+    expect(r.body.edit).toBeNull();
+    expect(count()).toBe(0);
+    // ifRevision 0 = "es gibt noch keine"
+    await request(app).put(url()).set(h).send({ variantKey: 'v1', base, ops, ifRevision: 0 }).expect(200);
+    await request(app).put(url()).set(h).send({ variantKey: 'v1', base, ops, ifRevision: 0 }).expect(409);
+  });
+
+  it('Abschnitte, Gebäude und Varianten sind getrennt; Liste nach Variante gefiltert', async () => {
+    const h = await token();
+    const other = (await request(app).post('/api/evaluation/new').set(h).send({ projectId }).expect(200)).body;
+    const otherId = (other._id ?? other.id ?? other.evaluationId) as string;
+    expect(otherId).toMatch(/^[0-9a-f]{24}$/);
+    await request(app).put(url('b1', 0)).set(h).send({ variantKey: 'v1', base, ops }).expect(200);
+    await request(app).put(url('b1', 1)).set(h).send({ variantKey: 'v3', base, ops: [] }).expect(200);
+    await request(app).put(url('b2', 0)).set(h).send({ variantKey: 'v1', base, ops: [] }).expect(200);
+    await request(app).put(url('b1', 0, otherId)).set(h).send({ variantKey: 'v9', base, ops: [] }).expect(200);
+    const mine = (await request(app).get(`/api/projects/${projectId}/plan-edits`).query({ scenarioId }).set(h).expect(200)).body.edits;
+    expect(mine.map((e: { buildingId: string; blockIndex: number }) => `${e.buildingId}/${e.blockIndex}`)).toEqual(['b1/0', 'b1/1', 'b2/0']);
+    const all = (await request(app).get(`/api/projects/${projectId}/plan-edits`).set(h).expect(200)).body.edits;
+    expect(all).toHaveLength(4);
+    expect((await request(app).get(url('b1', 0, otherId)).set(h).expect(200)).body.edit.variantKey).toBe('v9');
+  });
+
+  it('Löschen setzt zurück (204, auch wenn nichts da ist); danach beginnt die Zählung neu', async () => {
+    const h = await token();
+    await request(app).put(url()).set(h).send({ variantKey: 'v1', base, ops }).expect(200);
+    await request(app).put(url()).set(h).send({ variantKey: 'v1', ops }).expect(200);
+    const del = await request(app).delete(url()).set(h).expect(204);
+    expect(del.text).toBe('');
+    await request(app).get(url()).set(h).expect(404);
+    await request(app).delete(url()).set(h).expect(204);
+    const again = await request(app).put(url()).set(h).send({ variantKey: 'v2', base: { ...base, key: 'v2' }, ops: [] }).expect(200);
+    expect(again.body.edit).toMatchObject({ revision: 1, variantKey: 'v2' });
+  });
+
+  it('verbraucht keine Credits', async () => {
+    const h = await token();
+    const credits = () => ctx.db.prepare('SELECT credits_free AS f, credits_license AS l FROM users WHERE id = ?').get(userId);
+    const ledger = () => (ctx.db.prepare('SELECT COUNT(*) AS n FROM credit_ledger').get() as { n: number }).n;
+    const before = { c: credits(), l: ledger() };
+    await request(app).put(url()).set(h).send({ variantKey: 'v1', base, ops }).expect(200);
+    await request(app).put(url()).set(h).send({ variantKey: 'v1', ops }).expect(200);
+    await request(app).get(url()).set(h).expect(200);
+    await request(app).delete(url()).set(h).expect(204);
+    expect({ c: credits(), l: ledger() }).toEqual(before);
+  });
+});
+
+describe('Grenzen', () => {
+  const put = async (body: unknown, target = url()) => request(app).put(target).set(await token()).send(body as object);
+
+  it('Ausgangsfassung über 2 MB: 400', async () => {
+    const big = { ...base, blob: 'x'.repeat(PLAN_EDIT_LIMITS.baseBytes) };
+    const r = await put({ variantKey: 'v1', base: big, ops: [] });
+    expect(r.status).toBe(400);
+    expect(r.body.message).toMatch(/base is too large/);
+    // knapp darunter geht
+    const fits = { blob: 'x'.repeat(PLAN_EDIT_LIMITS.baseBytes - 100) };
+    expect((await put({ variantKey: 'v1', base: fits, ops: [] })).status).toBe(200);
+    expect(count()).toBe(1);
+  });
+
+  it('Ausgangsfassung muss ein Objekt sein', async () => {
+    for (const b of [[base], 'plan', 5]) expect((await put({ variantKey: 'v1', base: b, ops: [] })).status).toBe(400);
+  });
+
+  it('zu viele oder zu große Operationen: 400', async () => {
+    const many = Array.from({ length: PLAN_EDIT_LIMITS.opsCount + 1 }, (_, i) => ({ op: 'furniture.remove', id: `f${i}` }));
+    const r = await put({ variantKey: 'v1', base, ops: many });
+    expect(r.status).toBe(400);
+    expect(r.body.message).toMatch(/at most 2000/);
+    expect((await put({ variantKey: 'v1', base, ops: many.slice(0, PLAN_EDIT_LIMITS.opsCount) })).status).toBe(200);
+    // 2000 Einträge mit je größtmöglichen Feldern überschreiten 300 kB
+    const fat = Array.from({ length: 2000 }, (_, i) => ({ op: 'room.rename', id: `r${i}`.padEnd(64, 'x'), label: 'L'.repeat(80), type: 'T'.repeat(40) }));
+    const r2 = await put({ variantKey: 'v1', ops: fat });
+    expect(r2.status).toBe(400);
+    expect(r2.body.message).toMatch(/300 kB/);
+  });
+
+  it('unbekannte Operation, kaputte Kennungen, zu lange Texte, falsche Zahlen: 400', async () => {
+    const cases: unknown[] = [
+      [{ op: 'wall.move', id: 'w1', t: 1 }],
+      [{ id: 'w1' }],
+      ['furniture.remove'],
+      [null],
+      [{ op: 'furniture.remove', id: 'a b' }],
+      [{ op: 'furniture.remove', id: '' }],
+      [{ op: 'furniture.remove', id: 'x'.repeat(65) }],
+      [{ op: 'furniture.remove', id: '<script>' }],
+      [{ op: 'furniture.remove', id: 7 }],
+      [{ op: 'furniture.move', id: 'f1', t: 0.5, offset: 0, rotation: 0, refWallId: 'w/1' }],
+      [{ op: 'furniture.move', id: 'f1', t: 0.5, offset: 0 }],
+      [{ op: 'furniture.move', id: 'f1', t: null, offset: 0, rotation: 0 }],
+      [{ op: 'door.move', id: 'd1', t: '0.5' }],
+      [{ op: 'door.flip', id: 'd1', hinge: 'c' }],
+      [{ op: 'door.flip', id: 'd1', swingInto: 'r 1' }],
+      [{ op: 'room.rename', id: 'r1', label: 'x'.repeat(81) }],
+      [{ op: 'room.rename', id: 'r1', type: 'x'.repeat(41) }],
+      { op: 'furniture.remove', id: 'f1' },
+    ];
+    for (const c of cases) {
+      const r = await put({ variantKey: 'v1', base, ops: c });
+      expect(r.status, JSON.stringify(c)).toBe(400);
+      expect(r.body.message, JSON.stringify(c)).toMatch(/ops/);
+    }
+    expect(count()).toBe(0);
+    // Grenzwerte selbst sind erlaubt
+    const ok = await put({ variantKey: 'v1', base, ops: [{ op: 'room.rename', id: 'x'.repeat(64), label: 'ä'.repeat(80), type: 'x'.repeat(40) }, { op: 'door.flip', id: 'A.b_c:d-1' }] });
+    expect(ok.status).toBe(200);
+  });
+
+  it('Rumpf und Pfad: fehlende Variante, falsche Fassung, falscher Abschnitt, fremde Variante', async () => {
+    expect((await put({ base, ops: [] })).status).toBe(400);
+    expect((await put({ variantKey: '', base, ops: [] })).status).toBe(400);
+    expect((await put({ variantKey: 'v'.repeat(201), base, ops: [] })).status).toBe(400);
+    expect((await put({ variantKey: 'v1', base })).status).toBe(400);
+    expect((await put({ variantKey: 'v1', base, ops: [], ifRevision: 1.5 })).status).toBe(400);
+    expect((await put({ variantKey: 'v1', base, ops: [], ifRevision: -1 })).status).toBe(400);
+    expect((await put({ variantKey: 'v1', base, ops: [], generatorVersion: 5 })).status).toBe(400);
+    for (const i of ['-1', '1.5', 'x', '01']) expect((await put({ variantKey: 'v1', base, ops: [] }, url('b1', i))).status, i).toBe(400);
+    expect((await put({ variantKey: 'v1', base, ops: [] }, url('b%201', 0))).status).toBe(400);
+    expect((await put({ variantKey: 'v1', base, ops: [] }, url('b1', 0, 'a'.repeat(24)))).status).toBe(404);
+    expect((await put({ variantKey: 'v1', base, ops: [] }, url('b1', 0, 'keine-id'))).status).toBe(404);
+    const h = await token();
+    await request(app).get(`/api/projects/${projectId}/plan-edits`).query({ scenarioId: 'a'.repeat(24) }).set(h).expect(404);
+    expect(count()).toBe(0);
+  });
+});
+
+describe('Rechte', () => {
+  it('Nutzer ohne Mitgliedschaft: 404 wie beim Projekt selbst, nichts lesbar oder änderbar', async () => {
+    addUser('fremd@plotra.local');
+    const owner = await token();
+    await request(app).put(url()).set(owner).send({ variantKey: 'v1', base, ops }).expect(200);
+    const h = await token('fremd@plotra.local');
+    await request(app).get(`/api/project/${projectId}`).set(h).expect(404);
+    await request(app).get(`/api/projects/${projectId}/plan-edits`).set(h).expect(404);
+    await request(app).get(url()).set(h).expect(404);
+    await request(app).put(url()).set(h).send({ variantKey: 'v1', ops: [] }).expect(404);
+    await request(app).delete(url()).set(h).expect(404);
+    expect((await request(app).get(url()).set(owner).expect(200)).body.edit.revision).toBe(1);
+  });
+
+  it('Leser darf lesen, aber weder schreiben noch löschen (403); Contributor darf beides', async () => {
+    addUser('leser@plotra.local', ROLE_IDS.VIEWER);
+    const contributorId = addUser('mitarbeit@plotra.local', ROLE_IDS.CONTRIBUTOR);
+    const owner = await token();
+    await request(app).put(url()).set(owner).send({ variantKey: 'v1', base, ops }).expect(200);
+
+    const viewer = await token('leser@plotra.local');
+    expect((await request(app).get(`/api/projects/${projectId}/plan-edits`).query({ scenarioId }).set(viewer).expect(200)).body.edits).toHaveLength(1);
+    expect((await request(app).get(url()).set(viewer).expect(200)).body.base).toEqual(base);
+    await request(app).put(url()).set(viewer).send({ variantKey: 'v1', ops: [] }).expect(403);
+    await request(app).put(url('b9', 0)).set(viewer).send({ variantKey: 'v1', base, ops: [] }).expect(403);
+    await request(app).delete(url()).set(viewer).expect(403);
+    expect(count()).toBe(1);
+
+    const contributor = await token('mitarbeit@plotra.local');
+    const saved = await request(app).put(url()).set(contributor).send({ variantKey: 'v1', ops: [], ifRevision: 1 }).expect(200);
+    expect(saved.body.edit).toMatchObject({ revision: 2, updatedBy: contributorId });
+    // der erste Bearbeiter hat noch Fassung 1 → Konflikt
+    await request(app).put(url()).set(owner).send({ variantKey: 'v1', ops, ifRevision: 1 }).expect(409);
+    await request(app).delete(url()).set(contributor).expect(204);
+  });
+
+  it('Freigabe-Link: kein Zugriff auf Bearbeitungen (weder lesen noch schreiben)', async () => {
+    const owner = await token();
+    await request(app).put(url()).set(owner).send({ variantKey: 'v1', base, ops }).expect(200);
+    const link = await request(app).post('/api/share-link').set(owner).send({ projectId });
+    expect(link.status).toBeLessThan(300);
+    const shareToken = new URL(link.body.url as string).searchParams.get('token')!;
+    await request(app).get('/api/shared/project').query({ token: shareToken }).expect(200);
+    await request(app).get(url()).query({ token: shareToken }).expect(401);
+    await request(app).put(url()).query({ token: shareToken }).send({ variantKey: 'v1', ops: [] }).expect(401);
+    await request(app).put(url()).set({ Authorization: `Bearer ${shareToken}` }).send({ variantKey: 'v1', ops: [] }).expect(401);
+    await request(app).delete(url()).query({ token: shareToken }).expect(401);
+    expect(count()).toBe(1);
+  });
+});
+
+describe('Mitlöschen', () => {
+  it('gelöschte Variante nimmt ihre Bearbeitungen mit, die der anderen bleiben', async () => {
+    const h = await token();
+    const other = (await request(app).post('/api/evaluation/new').set(h).send({ projectId }).expect(200)).body;
+    const otherId = (other._id ?? other.id ?? other.evaluationId) as string;
+    await request(app).put(url('b1', 0)).set(h).send({ variantKey: 'v1', base, ops }).expect(200);
+    await request(app).put(url('b1', 0, otherId)).set(h).send({ variantKey: 'v1', base, ops }).expect(200);
+    await request(app).put(url('b1', 1, otherId)).set(h).send({ variantKey: 'v1', base, ops }).expect(200);
+    expect(count()).toBe(3);
+    await request(app).delete(`/api/evaluation/${otherId}`).set(h).expect(200);
+    expect(count()).toBe(1);
+    await request(app).get(url('b1', 0, otherId)).set(h).expect(404);
+    await request(app).get(url('b1', 0)).set(h).expect(200);
+  });
+
+  it('gelöschtes Projekt: Bearbeitungen nicht mehr erreichbar; endgültig weg, sobald das Projekt aus der Datenbank fällt', async () => {
+    const h = await token();
+    // eigenes Projekt samt Variante direkt anlegen (das Demo-Projekt brauchen die anderen Tests)
+    const src = ctx.db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId) as Record<string, unknown>;
+    const pid = objectId();
+    const cols = Object.keys(src);
+    ctx.db.prepare(`INSERT INTO projects (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`).run(...cols.map((c) => (c === 'id' ? pid : src[c])));
+    ctx.db.prepare('INSERT INTO project_members (project_id, user_id, role_id, joined_at) VALUES (?, ?, ?, ?)').run(pid, userId, ROLE_IDS.ADMIN, new Date().toISOString());
+    const ev = (await request(app).post('/api/evaluation/new').set(h).send({ projectId: pid }).expect(200)).body;
+    const sid = (ev._id ?? ev.id ?? ev.evaluationId) as string;
+    await request(app).put(url('b1', 0, sid, pid)).set(h).send({ variantKey: 'v1', base, ops }).expect(200);
+    await request(app).put(url('b1', 0)).set(h).send({ variantKey: 'v1', base, ops }).expect(200);
+
+    // Projekte werden weich gelöscht (deleted_at), wie die übrigen Projekttabellen bleibt die Zeile zunächst liegen
+    await request(app).delete(`/api/project/${pid}`).set(h).expect(200);
+    await request(app).get(url('b1', 0, sid, pid)).set(h).expect(404);
+    await request(app).get(`/api/projects/${pid}/plan-edits`).set(h).expect(404);
+    await request(app).put(url('b1', 0, sid, pid)).set(h).send({ variantKey: 'v1', ops: [] }).expect(404);
+
+    // hartes Löschen (Konto löschen: DELETE FROM projects) räumt über den Fremdschlüssel mit auf
+    ctx.db.prepare('DELETE FROM projects WHERE id = ?').run(pid);
+    expect((ctx.db.prepare('SELECT COUNT(*) AS n FROM floorplan_edits WHERE project_id = ?').get(pid) as { n: number }).n).toBe(0);
+    expect(count()).toBe(1);
+  });
+});
