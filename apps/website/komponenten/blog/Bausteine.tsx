@@ -9,6 +9,12 @@ import {
 import { datumText, texte } from '@/inhalt/texte';
 import { absolut } from '@/inhalt/meta';
 
+/** Titel mit Silbentrennung, aber der Markenname bleibt ganz („PLO-TRA“ sah nach Automat aus). */
+export function Titel({ text }: { text: string }) {
+  const teile = text.split('PLOTRA');
+  return <>{teile.map((t, i) => <span key={i}>{i > 0 ? <span className="ganzwort">PLOTRA</span> : null}{t}</span>)}</>;
+}
+
 /* ---------- Strukturierte Daten ---------- */
 
 export function JsonLd({ daten }: { daten: object }) {
@@ -85,7 +91,7 @@ export function ArtikelKarte({ a, ueberschrift = 'h2' }: { a: Artikel; ueberschr
         {a.pillar ? <span className="marke">{t.hauptseite}</span> : null}
         {a.draft ? <span className="marke marke--bestand">{t.entwurf}</span> : null}
       </span>
-      <H className="untertitel">{a.title}</H>
+      <H className="untertitel"><Titel text={a.title} /></H>
       <span className="klein">{a.description}</span>
       <Datumszeile a={a} />
     </a>

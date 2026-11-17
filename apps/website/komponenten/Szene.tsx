@@ -59,7 +59,6 @@ export function Szene() {
 
       <div className="rahmen szene__inhalt">
         <div className="szene__einstieg">
-          <p className="kennung szene__kennung">Flurstück 848/a · 3.566 m²</p>
           <h1 className="hauptzeile">Sehen, was ein Grundstück kann.</h1>
           {/* Die Adresse geht als ?adresse= an „Neues Projekt“ der App. Die App führt bei Bedarf über die Anmeldung dorthin und springt dann zum ersten Treffer. */}
           <form className="szene__form" action={`${APP_URL}project/new`} method="get">

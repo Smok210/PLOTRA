@@ -47,7 +47,7 @@ export default async function Loesung({ params }: Props) {
         </div>
       </section>
 
-      <Einladung titel={l.abschluss} satz="Kostenlos und im Browser." />
+      <Einladung titel={l.abschluss} satz="Ein Projekt im Tarif Free: 0 €." />
     </>
   );
 }

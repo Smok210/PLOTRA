@@ -1382,3 +1382,34 @@ main .abschnitt--linie { border-top-color: var(--start-linie); }
     height: auto;
   }
 }
+
+/* ---------- Weniger Vorlage, mehr Plan (Kritik 17.11.2026) ---------- */
+/* Punktraster nur im KI-Abschnitt, nicht im Fuß */
+.fuss { background-image: none; }
+
+/* Assistent: Grenzpunkt und Modus statt Funkelstern und Beta-Schild */
+.kichat { border-radius: var(--r-karte); }
+.kichat__punkt { flex: none; color: var(--tinte); }
+.kichat__titel { font-size: calc(17 * var(--px)); }
+.kichat__modus { margin-left: auto; font: 500 calc(12.5 * var(--px))/1 var(--mono); color: var(--tinte-2); }
+.kichat__frage, .kichat__antwort, .kichat__tabelle, .kichat__eingabe { border-radius: var(--r-knopf); }
+
+/* Kanten statt weicher Schatten: Karten und Bilder liegen auf dem Plan, sie schweben nicht */
+.szene__karte, .aufnahme, .bogen, .datenkarte, .appfenster { box-shadow: none; }
+.szene__karte { border: 1px solid var(--start-linie); }
+
+/* Blätter: Beschriftungen nie unter 11 px */
+.bogen__werte dt, .bogen__mix > span { font-size: max(11px, 4.6cqw); }
+
+/* Zeilenfall: keine einzelnen Wörter am Absatzende, die Marke wird nie getrennt */
+p, li { text-wrap: pretty; }
+.ganzwort { hyphens: none; -webkit-hyphens: none; white-space: nowrap; }
+
+/* Produktseiten: eine Aufnahme über die volle Breite, Plan- und Hochformat */
+.teil-voll--bild { gap: calc(28 * var(--px)); }
+.teil-voll--bild .start-text { max-width: 36em; }
+.aufnahme--plan { aspect-ratio: 920 / 740; }
+.aufnahme--hoch { width: auto; max-width: min(100%, calc(440 * var(--px))); }
+/* Gespräch beginnt oben wie ein echter Verlauf; das Band behält eine schmale Textspalte */
+.kichat__verlauf { justify-content: flex-start; }
+.einladung__text { max-width: calc(400 * var(--px)); }

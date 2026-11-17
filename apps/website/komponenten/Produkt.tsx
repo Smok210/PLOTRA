@@ -35,7 +35,6 @@ export function Szenenkopf({ schritt, titel, satz }: { schritt: 1 | 2 | 3 | 4; t
       </div>
       <div className="rahmen szene__inhalt">
         <div className="szene__einstieg">
-          <p className="kennung szene__kennung">Schritt {schritt} von 4 · Flurstück 848/a</p>
           <h1 className="hauptzeile">{titel}</h1>
           <p className="szene__satz">{satz}</p>
         </div>
@@ -53,12 +52,11 @@ export function Szenenkopf({ schritt, titel, satz }: { schritt: 1 | 2 | 3 | 4; t
 }
 
 /** Schlichter Seitenkopf ohne Szene: Hauptzeile, ein Satz, bei Bedarf etwas daneben. */
-export function Seitenkopf({ kennung, titel, satz, children, daneben }: { kennung?: string; titel: string; satz: string; children?: ReactNode; daneben?: ReactNode }) {
+export function Seitenkopf({ titel, satz, children, daneben }: { titel: string; satz: string; children?: ReactNode; daneben?: ReactNode }) {
   return (
     <section className="seitenkopf">
       <div className={daneben ? 'rahmen seitenkopf__raster seitenkopf__raster--bild' : 'rahmen seitenkopf__raster'}>
         <div className="seitenkopf__text">
-          {kennung ? <p className="kennung seitenkopf__kennung">{kennung}</p> : null}
           <h1 className="hauptzeile">{titel}</h1>
           <p className="vorspann">{satz}</p>
           {children}

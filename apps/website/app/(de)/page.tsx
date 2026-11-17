@@ -19,8 +19,8 @@ export default function Startseite() {
             <h2 className="titel">108 Wohnungen. Jede Wand lässt sich verschieben.</h2>
             <ul className="punkte">
               <li>Flächen und Wohnungsmix rechnen sofort mit</li>
-              <li>Geprüft nach Landesbauordnung</li>
-              <li>Geprüft nach Förderrichtlinien</li>
+              <li>Geprüft nach SächsBO</li>
+              <li>Schlafzimmer zur ruhigen Seite</li>
             </ul>
             <a className="textlink" href="/produkt/grundrisse/">Grundrisse ansehen <Ic n="pfeil" k="ic--klein" /></a>
           </div>
@@ -58,7 +58,7 @@ export default function Startseite() {
         </div>
       </section>
 
-      <Einladung titel="Probieren Sie es an Ihrem Grundstück aus." satz="Kostenlos und im Browser." />
+      <Einladung titel="Probieren Sie es an Ihrem Grundstück aus." satz="Im Beispiel: 3.566 m², 108 Wohnungen. Ihr erstes Projekt kostet nichts." />
     </div>
   );
 }

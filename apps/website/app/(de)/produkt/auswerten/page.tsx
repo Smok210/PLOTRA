@@ -26,7 +26,7 @@ export default function Auswerten() {
         </div>
       </Teile>
       <Nachbarn davor="grundrisse" danach="export" />
-      <Einladung titel="Prüfen Sie Ihre erste Variante." satz="Kostenlos und im Browser." />
+      <Einladung titel="Prüfen Sie Ihre erste Variante." satz="Im Beispiel: 24 Abstandsflächen, kein Konflikt." />
     </>
   );
 }

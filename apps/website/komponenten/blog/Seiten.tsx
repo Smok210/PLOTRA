@@ -14,7 +14,7 @@ import { WEBSITE_URL } from '@/inhalt/seiten';
 import { datumText, texte } from '@/inhalt/texte';
 import {
   ArtikelKarte, ArtikelLink, Aufruf, BegriffLink, Brotkrumen, Datumszeile, FaqAbschnitt, Inhaltsverzeichnis, JsonLd,
-  Rechtshinweis, Seitenwahl, Themenleiste, type Krume,
+  Rechtshinweis, Seitenwahl, Themenleiste, Titel, type Krume,
 } from './Bausteine';
 import { NurHinweis } from './NurHinweis';
 
@@ -144,7 +144,7 @@ export async function ArtikelAnsicht({ lang, slug }: { lang: Sprache; slug: stri
           <div className="seitenkopf__text artikelkopf__text">
             <Brotkrumen lang={lang} pfad={[...krumenBlog(lang), { name: CLUSTER[a.cluster][lang].name, href: PFAD.thema(lang, a.cluster) }, { name: a.title, href: PFAD.artikel(lang, a.slug) }]} />
             {a.draft ? <span className="marke marke--bestand">{t.entwurf}</span> : null}
-            <h1 className="hauptzeile artikel__titel">{a.title}</h1>
+            <h1 className="hauptzeile artikel__titel"><Titel text={a.title} /></h1>
             <p className="vorspann">{a.lead ?? a.description}</p>
             <div className="artikelkopf__meta">
               <p className="klein">{t.von} <span className="artikel__autor">{autor.name}</span></p>
@@ -285,7 +285,7 @@ export async function BegriffAnsicht({ lang, slug }: { lang: Sprache; slug: stri
         <div className="rahmen">
           <div className="seitenkopf__text artikelkopf__text">
             <Brotkrumen lang={lang} pfad={[...krumenGlossar(lang), { name: b.term, href: PFAD.begriff(lang, b.slug) }]} />
-            <h1 className="hauptzeile artikel__titel">{b.title}</h1>
+            <h1 className="hauptzeile artikel__titel"><Titel text={b.title} /></h1>
             <p className="vorspann">{b.short}</p>
             <p className="kennung">{t.begriffStand}: <time dateTime={b.updatedAt}>{datumText(lang, b.updatedAt)}</time></p>
           </div>

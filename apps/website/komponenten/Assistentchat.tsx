@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Ic } from './Ic';
 
 /**
  * Fenster des KI-Assistenten mit einem abgetippten Gespräch.
@@ -34,6 +33,8 @@ const GESPRAECH: Teil[] = (() => {
   });
 })();
 const ENDE = GESPRAECH[GESPRAECH.length - 1].start + Math.ceil(GESPRAECH[GESPRAECH.length - 1].text.length / 3) + 100;
+/** Die Schleife beginnt bei der zweiten Frage: Das erste Gespräch steht immer da, das Fenster ist nie leer. */
+const NEUSTART = GESPRAECH[4].tippen! - 20;
 const PLATZHALTER = 'Sagen Sie PLOTRA, was Sie tun möchten';
 
 export function Assistentchat() {
@@ -41,7 +42,7 @@ export function Assistentchat() {
   const [takt, setTakt] = useState(ENDE);
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const uhr = window.setInterval(() => setTakt((t) => (t >= ENDE ? 0 : t + 1)), 45);
+    const uhr = window.setInterval(() => setTakt((t) => (t >= ENDE ? NEUSTART : t + 1)), 45);
     return () => window.clearInterval(uhr);
   }, []);
 
@@ -49,7 +50,10 @@ export function Assistentchat() {
   return (
     <div className="kichat" role="img" aria-label="Gespräch mit dem KI-Assistenten: Er prüft die Abstandsflächen einer Variante und vergleicht zwei Varianten nach GFZ und BGF.">
       <div className="kichat__kopf" aria-hidden="true">
-        <Ic n="funke" /><span className="kichat__titel">KI-Assistent</span><span className="kichat__beta">Beta</span>
+        {/* Grenzpunkt statt Funkelstern; rechts der echte Modus des Assistenten */}
+        <svg className="kichat__punkt" viewBox="0 0 14 14" width="14" height="14"><circle cx="7" cy="7" r="5" fill="#FFFFFF" stroke="currentColor" strokeWidth="3" /></svg>
+        <span className="kichat__titel">Assistent</span>
+        <span className="kichat__modus">Nur lesen</span>
       </div>
       <div className="kichat__verlauf" aria-hidden="true">
         {GESPRAECH.filter((m) => takt >= m.start).map((m, i) => {

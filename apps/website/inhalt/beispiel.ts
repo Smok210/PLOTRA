@@ -7,7 +7,7 @@ export type Szenenschritt = { name: string; href: string; zeilen: Zeile[]; bild?
 export const SZENEN: Szenenschritt[] = [
   { name: 'Grundstück', href: '/produkt/grundstueck/', zeilen: [['Fläche', '3.566 m²'], ['Flurstücke', '3'], ['Karten', 'Lärm, Hochwasser']] },
   { name: 'Baukörper', href: '/produkt/baukoerper/', zeilen: [['Bauform', 'Blockrand'], ['Geschosse', '5'], ['BGF', '10.965 m²']] },
-  { name: 'Grundrisse', href: '/produkt/grundrisse/', bild: true, zeilen: [['Wohnungen', '1 bis 4 Zimmer'], ['Landesbauordnung', 'geprüft']] },
+  { name: 'Grundrisse', href: '/produkt/grundrisse/', bild: true, zeilen: [['Wohnungen', '1 bis 4 Zimmer'], ['SächsBO', 'geprüft']] },
   { name: 'Auswerten', href: '/produkt/auswerten/', zeilen: [['GFZ', '3,08'], ['GRZ', '0,62'], ['Abstandsflächen', 'in Ordnung']] },
 ];
 

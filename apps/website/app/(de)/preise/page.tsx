@@ -11,7 +11,6 @@ export default function Preise() {
         <section className="seitenkopf" style={{ 'paddingBottom': '0' } as React.CSSProperties}>
           <div className="rahmen">
             <div className="seitenkopf__text">
-              <p className="kennung seitenkopf__kennung">4 Tarife · ab 0 €</p>
               <h1 className="hauptzeile">Preise</h1>
               <p className="vorspann">Grundstück, Baukörper und Auswertung sind in jedem Tarif enthalten. Grundrisse gibt es ab Pro.</p>
             </div>
