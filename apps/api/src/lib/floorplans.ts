@@ -14,6 +14,7 @@ import { nowIso } from './ids.js';
 import type { NoiseMapStatus } from './environment/types.js';
 import type { JobWind, WindSource } from './environment/wind.js';
 import type { PlanCheckModule } from './planCheck.js';
+import type { LearnedInfo, LearnedPrefs } from './learning.js';
 
 /* ---------------- Schnittstelle zu @plotra/floorplan (dynamisch geladen, wie die Engine) ---------------- */
 
@@ -254,6 +255,11 @@ export interface JobSettings {
   streetNoise: 'quiet' | 'moderate' | 'loud' | 'very_loud' | null;
   noiseSource: 'map' | 'partial' | 'manual' | 'default';
   noiseMap?: NoiseMapStatus;
+  /**
+   * Lernen aus Korrekturen (Dok. 52 §3): gelernte Präferenzen, mit denen gerechnet wurde (Version, Ebene, Faktoren, Text); fehlt =
+   * ohne (Standard, oder der Nutzer hat das Lernen abgeschaltet)
+   */
+  learned?: LearnedInfo;
 }
 
 /**
@@ -303,6 +309,8 @@ export interface JobRequest {
   /** Herkunft der Windrichtung (JobSettings.windSource, .wind); ohne Angabe 'manual' mit project.windFromDeg, sonst keine Windregel */
   windSource?: WindSource;
   wind?: JobWind;
+  /** wirksame gelernte Präferenzen des Nutzers (lib/learning.ts effectiveLearned); gehen als ProjectSettings.learned an den Generator */
+  learned?: { settings: LearnedPrefs; info: LearnedInfo } | null;
 }
 
 /** Teilung nach Lärm im Auftrag (Regel UMW-L12) */
@@ -360,6 +368,7 @@ export class FloorplanService {
       state: req.project.state, mix: req.project.mix, effort: req.project.effort ?? 'normal', nVariants: 10, safetyMs: this.ctx.cfg.floorplanSafetyMs,
       ...(req.project.windFromDeg !== undefined ? { windFromDeg: req.project.windFromDeg } : {}),
       ...(req.project.streetNoise ? { streetNoise: req.project.streetNoise } : {}),
+      ...(req.learned ? { learned: req.learned.settings } : {}),
     };
     const blocks: BlockJob[] = picked.map(([blockIndex, g]) => {
       const b: BlockJob = { blockIndex, status: 'pending', parts: [], geom: g, geom0: g, settings, ...(userGeoms?.[blockIndex] ? { geomUser: userGeoms[blockIndex] } : {}) };
@@ -392,6 +401,7 @@ export class FloorplanService {
         streetNoise: req.project.streetNoise ?? null,
         noiseSource: req.noiseSource ?? (req.project.streetNoise ? 'manual' : 'default'),
         ...(req.noiseMap ? { noiseMap: req.noiseMap } : {}),
+        ...(req.learned ? { learned: req.learned.info } : {}),
       },
       ...(req.noise ? { noise: req.noise } : {}),
       ...(req.adoptBase ? { adoptBase: req.adoptBase } : {}),

@@ -13,11 +13,18 @@
   import Billing from './Billing.svelte';
   import SettingsPlans from './SettingsPlans.svelte';
   import ApiKeys from './ApiKeys.svelte';
+  import LearningAdmin from './LearningAdmin.svelte';
+  import { learningApi } from '../../lib/api/learning';
 
   let { params }: { params: Record<string, string> } = $props();
   let menuOpen = $state(false);
 
   const apiKeysAllowed = $derived($planType !== 'FREE');
+  /** Lernen aus Korrekturen: Admin-Ansicht nur für Admins des Servers (ADMIN_EMAILS) */
+  let learningAdmin = $state(false);
+  $effect(() => {
+    learningApi.status().then((s) => (learningAdmin = s.admin), () => (learningAdmin = false));
+  });
   const NAV = $derived([
     {
       cat: 'Account',
@@ -33,12 +40,13 @@
       cat: 'Workspace',
       items: [
         ['project-defaults', 'Project Defaults', 'sliders'],
-        ['shared-links', 'Shared links', 'link']
+        ['shared-links', 'Shared links', 'link'],
+        ...(learningAdmin ? [['learning-admin', 'Learning (admin)', 'sparkles']] : [])
       ]
     }
   ]);
   const section = $derived(params.section);
-  const valid = ['account', 'billing', 'plans', 'security', 'privacy', 'project-defaults', 'shared-links', 'api-keys'];
+  const valid = ['account', 'billing', 'plans', 'security', 'privacy', 'project-defaults', 'shared-links', 'api-keys', 'learning-admin'];
   $effect(() => {
     if (!valid.includes(section) || (section === 'api-keys' && !apiKeysAllowed)) navigate('/settings/account', { replace: true });
   });
@@ -80,7 +88,8 @@
       {:else if section === 'shared-links'}<SharedLinks />
       {:else if section === 'billing'}<Billing />
       {:else if section === 'plans'}<SettingsPlans />
-      {:else if section === 'api-keys'}<ApiKeys />{/if}
+      {:else if section === 'api-keys'}<ApiKeys />
+      {:else if section === 'learning-admin'}<LearningAdmin />{/if}
     </main>
   </div>
 </div>

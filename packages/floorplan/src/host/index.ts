@@ -94,7 +94,7 @@ export function createServerGenerator(o: Omit<NodeGeneratorOptions, 'init' | 'de
   };
 }
 
-export { blockToGenInput, blockToGenInputs, splitObliqueCorners, blocksOfBuilding, type EngineBuildingLike, planToBuilding, toMix, ENGINE_UNIT_TO_ZI, ZI_TO_ENGINE_UNIT, DEFAULT_MIX, type BlockGeometry, type BlockFrame, type ProjectSettings, type AdapterResult, type PtM } from './adapter';
+export { learnedGenFields, type LearnedSettings, blockToGenInput, blockToGenInputs, splitObliqueCorners, blocksOfBuilding, type EngineBuildingLike, planToBuilding, toMix, ENGINE_UNIT_TO_ZI, ZI_TO_ENGINE_UNIT, DEFAULT_MIX, type BlockGeometry, type BlockFrame, type ProjectSettings, type AdapterResult, type PtM } from './adapter';
 export { rectifyBend, rectifyBends, rectifyTeilung, skewDTO, skewDTOAll, checkSkewVariant, MAX_SKEW_DEG, type SkewBend, type SkewRules } from './skew';
 /** Prüfregeln auf dem ausgelieferten DTO (Dok. 53, E0): Messgröße, noch keine Nutzerregel */
 export { checkPlanDTO, countByRule, narrowStrips, facadeDirections, unitHoles, DTO_RULES, type DtoViolation, type DtoRuleId, type DtoCheckOptions } from './dtoChecks';

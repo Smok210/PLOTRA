@@ -72,6 +72,13 @@ export interface AppConfig {
   offlineLayers: boolean;
   /** TopoExport API key (TOPOEXPORT_API_KEY, .env.local in the repo root, never logged) – worldwide context trees; empty → not used */
   topoexportApiKey: string | null;
+  /**
+   * Lernen aus Korrekturen (Dok. 52 §3): Admins = Nutzer mit einer dieser E-Mail-Adressen (ADMIN_EMAILS, kommagetrennt). Sie bekommen
+   * die Meldungen zum stillen Nachjustieren per Mail und dürfen Präferenzversionen zurücknehmen.
+   */
+  adminEmails: string[];
+  /** Entprellung der Auswertung nach einem protokollierten Signal (ms) */
+  learningDebounceMs: number;
 }
 
 /** Read a key from .env.local in the repo root (gitignored) without printing it. */
@@ -148,6 +155,8 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     mapboxPublicToken: [env.VITE_MAPBOX_TOKEN, readEnvLocal('VITE_MAPBOX_TOKEN'), env.MAPBOX_TOKEN].find((t) => t?.startsWith('pk.')) ?? null,
     offlineLayers: flag(env.OFFLINE_LAYERS, false),
     topoexportApiKey: env.TOPOEXPORT_API_KEY ?? readEnvLocal('TOPOEXPORT_API_KEY'),
+    adminEmails: (env.ADMIN_EMAILS ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
+    learningDebounceMs: Number(env.LEARNING_DEBOUNCE_MS ?? 5000),
     ...overrides,
   };
   return cfg;

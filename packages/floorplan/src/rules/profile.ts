@@ -14,6 +14,7 @@ import type {
   ProvenanceEntry, ResolvedParam, ResolvedProfileData, ResolvedRoomPrior, RoomSpec, RoomType, RuleId, RulesJson, Severity, Stage,
   StateId, StateProfilesFile, TrackedProfileView, WorkerInitData,
 } from '@/model';
+import { LEARNED_ROOM_SCALE_MAX, LEARNED_ROOM_SCALE_MIN } from '@/model';
 import { findRuleMeta, rulesUsingParam } from './catalog';
 import { loadBundledPriors, type LoadedPriors } from './loader';
 import { ASSUMPTION_REF, INFORMATIONAL_PROFILE_KEYS, PARAM_KEYS, PARAM_MAP, mappedProfileKeys, type ParamMapping, type ParamSourceSpec } from './paramMap';
@@ -30,6 +31,8 @@ export interface ResolveOptions {
    * (generator keeps its built-in targets; profile hash as before RFC 010).
    */
   priors?: LoadedPriors | null;
+  /** Lernen aus Korrekturen (GenInput.learnedRoomScale): Faktor je Raumtyp auf Ziel- und Plausibilitätsfläche der Priors */
+  roomScale?: GenInput['learnedRoomScale'];
 }
 
 const SEVERITY_RANK: Record<Severity, number> = { info: 0, warning: 1, hard: 2 };
@@ -287,6 +290,7 @@ export function resolveProfile(rules: RulesJson, sp: StateProfilesFile, opts: Re
         caps: (params['funding.caps']?.value ?? null) as FundingCapsExt | null,
         profileLabel: `${o.state}, ${fundLabel}, Modus ${o.mode}`,
       });
+      if (priors) priors = scalePriors(priors, o.roomScale, rooms, warnings);
     } else {
       warnings.push('Kalibrierungsdaten (priors.json) nicht angewandt: design.rooms oder design.unit fehlt im Profil.');
     }
@@ -311,6 +315,41 @@ export function resolveProfile(rules: RulesJson, sp: StateProfilesFile, opts: Re
   return data;
 }
 
+/**
+ * Gelernte Raumgrößen (Dok. 52 §3, L-b): Ziel- und Plausibilitätsfläche der Priors je Raumtyp mit dem Faktor skalieren (begrenzt auf
+ * LEARNED_ROOM_SCALE_MIN…MAX; das Ziel bleibt ≥ Mindestfläche und ≤ harter Höchstfläche des Raumtyps). Breiten und σ bleiben. Der Hash
+ * der Priors ändert sich mit den wirksamen Faktoren – Stufen-Caches, die Priors lesen, werden dadurch ungültig. Ohne Faktoren unverändert.
+ */
+export function scalePriors(
+  priors: NonNullable<ResolvedProfileData['priors']>,
+  scale: GenInput['learnedRoomScale'] | undefined,
+  rooms: Record<RoomType, RoomSpec>,
+  warnings: string[],
+): NonNullable<ResolvedProfileData['priors']> {
+  if (!scale) return priors;
+  const eff: [string, number][] = [];
+  for (const k of sortedKeys(scale as Record<string, number>)) {
+    const f = (scale as Record<string, number>)[k];
+    if (typeof f !== 'number' || !Number.isFinite(f) || f <= 0) continue;
+    const c = Math.round(Math.min(LEARNED_ROOM_SCALE_MAX, Math.max(LEARNED_ROOM_SCALE_MIN, f)) * 1000) / 1000;
+    if (c !== 1) eff.push([k, c]);
+  }
+  if (!eff.length) return priors;
+  const by = new Map(eff);
+  const out = priors.rooms.map((r) => {
+    const f = by.get(r.type);
+    if (f === undefined) return r;
+    const spec = rooms[r.type];
+    const min = typeof spec?.minArea === 'number' ? spec.minArea : 0;
+    const max = typeof spec?.maxArea === 'number' && spec.maxArea > 0 ? spec.maxArea : Infinity;
+    const targetM2 = Math.round(Math.min(max, Math.max(min, r.targetM2 * f)) * 1e4) / 1e4;
+    const capM2 = Math.round(Math.min(max === Infinity ? Infinity : Math.max(max, targetM2), Math.max(targetM2, r.capM2 * f)) * 1e4) / 1e4;
+    return { ...r, targetM2, capM2, provenance_de: `${r.provenance_de}; gelernt ×${String(f).replace('.', ',')}` };
+  });
+  warnings.push(`Gelernte Raumgrößen angewandt: ${eff.map(([k, f]) => `${k} ×${String(f).replace('.', ',')}`).join(', ')}.`);
+  return { ...priors, hash: hashHex({ base: priors.hash, learnedRoomScale: eff }), rooms: out };
+}
+
 /** resolveProfile for a GenInput with the worker's static data. */
 export function resolveProfileForInput(init: WorkerInitData, input: GenInput): ResolvedProfileData {
   const o: ResolveOptions = { state: input.state, funding: input.funding, mode: input.mode };
@@ -319,6 +358,7 @@ export function resolveProfileForInput(init: WorkerInitData, input: GenInput): R
   if (input.overrideJustifications) o.overrideJustifications = input.overrideJustifications;
   if (input.ruleOverrides) o.ruleOverrides = input.ruleOverrides;
   if (input.deviations) o.deviations = input.deviations;
+  if (input.learnedRoomScale) o.roomScale = input.learnedRoomScale;
   return resolveProfile(init.rules, init.stateProfiles, o);
 }
 

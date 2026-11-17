@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from '../../lib/i18n/index.svelte';
   import Icon from '../../components/ui/Icon.svelte';
+  import LearningSetting from '../../components/learning/LearningSetting.svelte';
   const LINKS = [
     ['/privacy-policy', 'Privacy Policy', 'How we collect and process your data'],
     ['/terms-and-conditions', 'Terms & Conditions', 'The terms of using PLOTRA'],
@@ -18,6 +19,7 @@
     </a>
   {/each}
 </div>
+<LearningSetting />
 
 <style>
   .h {
