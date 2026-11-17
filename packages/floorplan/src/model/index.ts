@@ -547,6 +547,9 @@ export interface KitchenRules {
   kochnischeFromRoomsBelow: number;
 }
 export type ParamKey = keyof ParamValueMap;
+/** Grenzen der gelernten Raumgrößen-Faktoren (GenInput.learnedRoomScale), je Raumtyp */
+export const LEARNED_ROOM_SCALE_MIN = 0.7;
+export const LEARNED_ROOM_SCALE_MAX = 1.3;
 export type ParamCategory = 'law' | 'funding' | 'design';
 export type ParamSource = 'base' | 'common' | 'state' | 'funding' | 'mode' | 'project' | 'missing';
 
@@ -897,6 +900,13 @@ export interface GenInput {
   overrideJustifications?: Partial<Record<ParamKey, string>>;
   ruleOverrides?: Record<RuleId, RuleOverride>;
   deviations?: Record<RuleId, DeviationRequest>;
+  /**
+   * Lernen aus Korrekturen (Dok. 52 §3, Paket L-b): Faktor je Raumtyp auf Ziel- und Plausibilitätsfläche der Raumgrößen-Priors
+   * (z. B. { BAD: 1.1 } = Bäder 10 % größer anstreben). Gelernt aus Nutzerkorrekturen (Server, apps/api lib/learning.ts), auf
+   * LEARNED_ROOM_SCALE_MIN…MAX begrenzt; harte Mindest- und Höchstflächen (RoomSpec.minArea/maxArea) bleiben unverändert.
+   * Fehlt das Feld oder ist es leer, rechnet der Generator wie ohne Lernen (gleicher Profil-Hash).
+   */
+  learnedRoomScale?: Partial<Record<RoomType, number>>;
   /**
    * User options of the office (RFC 011, D1–D4). Absent fields = DEFAULT_PROJECT_OPTIONS; the defaults reproduce
    * the behaviour before RFC 011 except for the new rules (WC cap, storage check). Resolve with
