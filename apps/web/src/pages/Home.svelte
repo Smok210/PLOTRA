@@ -170,11 +170,11 @@
                   </div>
                   {#if p.contextStatus === 'PENDING'}<div class="pendingOverlay">{t('Building project context…')}</div>{/if}
                 </div>
-                <!-- Designsystem D: Kennung in Mono über dem Namen (Datum · Varianten), darunter der Ort -->
+                <!-- Designsystem D: Datum als Kennung in Mono über dem Namen, darunter Varianten und Ort -->
                 <div class="meta">
-                  <span class="hk-kennung">{formatDate(p.createdAt)} · {t('Scenarios: {n}', { n: p.numberOfEvaluations ?? 0 })}</span>
+                  <span class="hk-kennung">{formatDate(p.createdAt)}</span>
                   <span class="project-name">{p.name}</span>
-                  <span class="project-city">{p.city ?? t('Location not set')}{#if p.district} · {p.district}{/if}</span>
+                  <span class="project-city">{t('Scenarios: {n}', { n: p.numberOfEvaluations ?? 0 })} · {p.city ?? t('Location not set')}{#if p.district} · {p.district}{/if}</span>
                 </div>
               </a>
               {#if canDelete(p)}
