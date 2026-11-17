@@ -8,6 +8,7 @@
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
   import Select from '../../components/ui/Select.svelte';
   import Disclosure from '../../components/ui/Disclosure.svelte';
+  import Callout from '../../components/ui/Callout.svelte';
   import { detailedPlans, type LegalState, type StreetNoiseSetting, type WindSetting } from '../../lib/workspace/detailedPlans.svelte';
   import { plan } from '../../lib/workspace/planState.svelte';
   import { ZI_TO_UNIT } from '../../lib/workspace/floorPlanDto';
@@ -88,8 +89,21 @@
     sectionFocus.set(building.id, focus === i && blockCount > 1 ? null : i);
   }
 
-  const statusText = (s: string, reason: string | null) =>
-    s === 'unsupported' ? t('not supported: {reason}', { reason: reason ?? '' }) : s === 'failed' ? t('failed') : s === 'cancelled' ? t('cancelled') : s === 'pending' ? t('waiting') : s === 'running' ? t('calculating …') : '';
+  const statusText = (s: string) => (s === 'cancelled' ? t('cancelled') : s === 'pending' ? t('waiting') : s === 'running' ? t('calculating …') : '');
+
+  type JobBlock = NonNullable<typeof job>['blocks'][number];
+  /**
+   * Abschnitt ohne Plan (nicht unterstützt, gescheitert oder fertig ohne Variante): Grund als Warnung – gestaltet wie die Warnungen
+   * im Bereich Baukörper (Callout „warning“, Nutzer 17.11.2026), nicht als neutrale Zeile. null = Abschnitt hat einen Plan oder
+   * wartet/rechnet noch.
+   */
+  function unplanned(b: JobBlock): string | null {
+    if (b.plan?.variants.length) return null;
+    if (b.plan) return b.plan.notice_de ?? t('no floor plan found');
+    if (b.status === 'unsupported') return b.reason ?? t('not supported');
+    if (b.status === 'failed') return b.reason ?? t('no floor plan found');
+    return null;
+  }
 
   function start(effort: 'fast' | 'normal') {
     if (!pro) return openUpgrade('feature_gate');
@@ -240,17 +254,23 @@
     <ul class="blocks">
       {#each blocks as b (b.blockIndex)}
         {@const ci = entry?.choice[b.blockIndex] ?? 0}
+        {@const why = unplanned(b)}
         <li>
-          <button type="button" class="sec-row" class:on={focus === b.blockIndex} aria-pressed={focus === b.blockIndex} onclick={() => toggleSection(b.blockIndex)}>
-            <span class="sec">{t('Section {n}', { n: b.blockIndex + 1 })}{#if b.split}<span class="approx" title={t('Oblique corner: planned as two straight arms, the wedge at the outer corner stays free.')}> · {t('corner split')}</span>{/if}</span>
-            {#if b.plan?.variants.length}
-              <span class="muted">{t('Variant {i} of {n}', { i: ci + 1, n: b.plan.variants.length })}{#if b.plan.variants[ci] && !b.plan.variants[ci].conform} · <span class="bad">{t('not compliant')}</span>{/if}</span>
-            {:else if b.plan}
-              <span class="muted">{b.plan.notice_de ?? t('no floor plan found')}</span>
-            {:else}
-              <span class="muted">{statusText(b.status, b.reason)}</span>
-            {/if}
-          </button>
+          {#if why !== null}
+            <!-- Abschnitt ohne Plan: Warnung wie im Bereich Baukörper; ein Klick wählt den Abschnitt (zeigt ihn in Plan und 3D) -->
+            <button type="button" class="sec-warn" class:on={focus === b.blockIndex} aria-pressed={focus === b.blockIndex} onclick={() => toggleSection(b.blockIndex)}>
+              <Callout level="warning"><strong>{t('Section {n}', { n: b.blockIndex + 1 })}:</strong> <span lang="de">{why}</span></Callout>
+            </button>
+          {:else}
+            <button type="button" class="sec-row" class:on={focus === b.blockIndex} aria-pressed={focus === b.blockIndex} onclick={() => toggleSection(b.blockIndex)}>
+              <span class="sec">{t('Section {n}', { n: b.blockIndex + 1 })}{#if b.split}<span class="approx" title={t('Oblique corner: planned as two straight arms, the wedge at the outer corner stays free.')}> · {t('corner split')}</span>{/if}</span>
+              {#if b.plan?.variants.length}
+                <span class="muted">{t('Variant {i} of {n}', { i: ci + 1, n: b.plan.variants.length })}{#if b.plan.variants[ci] && !b.plan.variants[ci].conform} · <span class="bad">{t('not compliant')}</span>{/if}</span>
+              {:else}
+                <span class="muted">{statusText(b.status)}</span>
+              {/if}
+            </button>
+          {/if}
         </li>
       {/each}
     </ul>
@@ -504,6 +524,21 @@
     flex: 1 1 12rem;
     min-width: 0;
     text-align: right;
+  }
+  /* Abschnitt ohne Plan: die Warnung selbst ist die Zeile (Callout), die Auswahl zeigt nur ein Ring in der Warnfarbe */
+  .sec-warn {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: none;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .sec-warn.on {
+    box-shadow: 0 0 0 2px var(--ui-warn);
   }
   .sec-row:hover {
     background: var(--ui-sunken);

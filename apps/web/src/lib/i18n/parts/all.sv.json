@@ -1365,5 +1365,12 @@
   "from the south-west": "från sydväst",
   "from the west": "från väster",
   "from the north-west": "från nordväst",
-  "Street noise acts on the street side of closed perimeter blocks: bedrooms go to the quiet side, living rooms may face the street. The wind direction keeps balconies out of the wind.": "Gatubuller verkar på gatusidan av slutna kvarter: sovrum hamnar på den tysta sidan, vardagsrum får vetta mot gatan. Vindriktningen håller balkonger ur vinden."
+  "Street noise acts on the street side of closed perimeter blocks: bedrooms go to the quiet side, living rooms may face the street. The wind direction keeps balconies out of the wind.": "Gatubuller verkar på gatusidan av slutna kvarter: sovrum hamnar på den tysta sidan, vardagsrum får vetta mot gatan. Vindriktningen håller balkonger ur vinden.",
+  "not supported": "stöds inte",
+  "The building changed during the request – the noise-based division was not adopted. Calculate the floor plans again.": "Byggnaden ändrades under förfrågan – bullerbaserad indelning övertogs inte. Beräkna planlösningarna igen.",
+  "Noise-based division: sections {list} were divided with the noise levels (bedrooms to the quiet side).": "Bullerbaserad indelning: sektionerna {list} delades med bullernivåerna (sovrum mot den tysta sidan).",
+  "Noise in the division: {n} sections with remarks": "Buller i indelningen: {n} sektioner med anmärkning",
+  "Gallery access on the noisy side": "Loftgång på den bullriga sidan",
+  "Adopt gallery-access version": "Använd loftgångsversionen",
+  "Replaces the building (can be undone). Calculate the floor plans afterwards – only then does it show whether every section gets a plan.": "Ersätter byggnaden (kan ångras). Beräkna sedan planlösningarna igen – först då syns om varje sektion får en planlösning."
 }

@@ -1365,5 +1365,12 @@
   "from the south-west": "z południowego zachodu",
   "from the west": "z zachodu",
   "from the north-west": "z północnego zachodu",
-  "Street noise acts on the street side of closed perimeter blocks: bedrooms go to the quiet side, living rooms may face the street. The wind direction keeps balconies out of the wind.": "Hałas uliczny działa na stronę ulicy w zamkniętej zabudowie obrzeżnej: sypialnie trafiają na cichą stronę, pokoje dzienne mogą wychodzić na ulicę. Kierunek wiatru chroni balkony przed wiatrem."
+  "Street noise acts on the street side of closed perimeter blocks: bedrooms go to the quiet side, living rooms may face the street. The wind direction keeps balconies out of the wind.": "Hałas uliczny działa na stronę ulicy w zamkniętej zabudowie obrzeżnej: sypialnie trafiają na cichą stronę, pokoje dzienne mogą wychodzić na ulicę. Kierunek wiatru chroni balkony przed wiatrem.",
+  "not supported": "nieobsługiwane",
+  "The building changed during the request – the noise-based division was not adopted. Calculate the floor plans again.": "Budynek zmienił się podczas żądania – podział według hałasu nie został przyjęty. Oblicz rzuty ponownie.",
+  "Noise-based division: sections {list} were divided with the noise levels (bedrooms to the quiet side).": "Podział według hałasu: sekcje {list} podzielono z uwzględnieniem poziomów hałasu (sypialnie od cichej strony).",
+  "Noise in the division: {n} sections with remarks": "Hałas w podziale: {n} sekcji z uwagą",
+  "Gallery access on the noisy side": "Galeriowiec od strony hałasu",
+  "Adopt gallery-access version": "Przyjmij wersję galeriową",
+  "Replaces the building (can be undone). Calculate the floor plans afterwards – only then does it show whether every section gets a plan.": "Zastępuje budynek (można cofnąć). Następnie oblicz rzuty ponownie – dopiero wtedy widać, czy każda sekcja otrzyma rzut."
 }

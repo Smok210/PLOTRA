@@ -1365,5 +1365,12 @@
   "from the south-west": "da sud-ovest",
   "from the west": "da ovest",
   "from the north-west": "da nord-ovest",
-  "Street noise acts on the street side of closed perimeter blocks: bedrooms go to the quiet side, living rooms may face the street. The wind direction keeps balconies out of the wind.": "Il rumore stradale agisce sul lato strada degli isolati chiusi: le camere vanno sul lato tranquillo, i soggiorni possono affacciarsi sulla strada. La direzione del vento tiene i balconi al riparo dal vento."
+  "Street noise acts on the street side of closed perimeter blocks: bedrooms go to the quiet side, living rooms may face the street. The wind direction keeps balconies out of the wind.": "Il rumore stradale agisce sul lato strada degli isolati chiusi: le camere vanno sul lato tranquillo, i soggiorni possono affacciarsi sulla strada. La direzione del vento tiene i balconi al riparo dal vento.",
+  "not supported": "non supportato",
+  "The building changed during the request – the noise-based division was not adopted. Calculate the floor plans again.": "L'edificio è cambiato durante la richiesta: la suddivisione in base al rumore non è stata adottata. Ricalcolare le piante.",
+  "Noise-based division: sections {list} were divided with the noise levels (bedrooms to the quiet side).": "Suddivisione in base al rumore: le sezioni {list} sono state suddivise con i livelli di rumore (camere verso il lato tranquillo).",
+  "Noise in the division: {n} sections with remarks": "Rumore nella suddivisione: {n} sezioni con nota",
+  "Gallery access on the noisy side": "Ballatoio sul lato rumoroso",
+  "Adopt gallery-access version": "Adotta la versione a ballatoio",
+  "Replaces the building (can be undone). Calculate the floor plans afterwards – only then does it show whether every section gets a plan.": "Sostituisce l'edificio (annullabile). Poi ricalcolare le piante: solo allora si vede se ogni sezione ottiene una pianta."
 }

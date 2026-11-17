@@ -1365,5 +1365,12 @@
   "from the south-west": "du sud-ouest",
   "from the west": "de l'ouest",
   "from the north-west": "du nord-ouest",
-  "Street noise acts on the street side of closed perimeter blocks: bedrooms go to the quiet side, living rooms may face the street. The wind direction keeps balconies out of the wind.": "Le bruit de la rue s'applique au côté rue des îlots fermés : les chambres vont du côté calme, les séjours peuvent donner sur la rue. La direction du vent protège les balcons du vent."
+  "Street noise acts on the street side of closed perimeter blocks: bedrooms go to the quiet side, living rooms may face the street. The wind direction keeps balconies out of the wind.": "Le bruit de la rue s'applique au côté rue des îlots fermés : les chambres vont du côté calme, les séjours peuvent donner sur la rue. La direction du vent protège les balcons du vent.",
+  "not supported": "non pris en charge",
+  "The building changed during the request – the noise-based division was not adopted. Calculate the floor plans again.": "Le bâtiment a changé pendant la requête – la division selon le bruit n'a pas été reprise. Recalculez les plans.",
+  "Noise-based division: sections {list} were divided with the noise levels (bedrooms to the quiet side).": "Division selon le bruit : les sections {list} ont été divisées avec les niveaux sonores (chambres côté calme).",
+  "Noise in the division: {n} sections with remarks": "Bruit dans la division : {n} sections avec remarque",
+  "Gallery access on the noisy side": "Coursive côté bruyant",
+  "Adopt gallery-access version": "Adopter la version à coursive",
+  "Replaces the building (can be undone). Calculate the floor plans afterwards – only then does it show whether every section gets a plan.": "Remplace le bâtiment (annulable). Recalculez ensuite les plans – c'est seulement alors que l'on voit si chaque section obtient un plan."
 }
