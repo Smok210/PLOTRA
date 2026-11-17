@@ -1137,6 +1137,8 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    container-type: inline-size;
+    white-space: nowrap;
     padding: 8px 8px 8px 14px;
     border-bottom: 1px solid var(--ui-line);
     color: var(--ui-text-2);
@@ -1162,6 +1164,8 @@
     display: flex;
     gap: 12px;
     margin-right: 8px;
+    min-width: 0;
+    overflow: hidden;
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
   }
@@ -1267,6 +1271,18 @@
     from {
       opacity: 0;
       transform: translateY(6px);
+    }
+  }
+  /* schmales Blatt (Panel links offen): Legende und Darstellungsart weichen, Titel, Geschoss und Bearbeiten bleiben lesbar */
+  @container (max-width: 640px) {
+    .legend,
+    .mode {
+      display: none;
+    }
+  }
+  @container (max-width: 470px) {
+    .back {
+      display: none;
     }
   }
   .edited-tag {
