@@ -479,6 +479,7 @@ export class SceneView {
         this.heightLabelsDirty = false;
         this.layoutHeightLabels();
       }
+      if (changed || this.dirty) this.layoutCornerPoints();
       if (this.dirty || changed) {
         this.dirty = false;
         this.renderer.render(this.scene, this.camera);
@@ -1115,6 +1116,37 @@ export class SceneView {
     const p = v.clone().project(this.camera);
     const r = this.renderer.domElement.getBoundingClientRect();
     return { x: ((p.x + 1) / 2) * r.width, y: ((1 - p.y) / 2) * r.height, visible: p.z > -1 && p.z < 1 && p.x >= -1.05 && p.x <= 1.05 && p.y >= -1.05 && p.y <= 1.05 };
+  }
+
+  // Grenzpunkte (Designsystem D): an den Ecken von Grundstücksgrenze und generativer Zone, konstante Bildschirmgröße
+  private cornerPoints: THREE.Sprite[] = [];
+  private layoutCornerPoints() {
+    if (!this.cornerPoints.length) return;
+    const root = (o: THREE.Object3D) => {
+      while (o.parent) o = o.parent;
+      return o;
+    };
+    this.cornerPoints = this.cornerPoints.filter((sp) => root(sp) === this.scene);
+    for (const sp of this.cornerPoints) {
+      const sc = this.spriteScaleForPx(sp.userData.px as number);
+      sp.scale.set(sc, sc, 1);
+    }
+  }
+
+  private addCornerPoints(grp: THREE.Group, poly: Point2[], y: number) {
+    const tex = SceneView.markerTexture('grenzpunkt');
+    const ring = poly.length > 1 && poly[0].x === poly[poly.length - 1].x && poly[0].y === poly[poly.length - 1].y ? poly.slice(0, -1) : poly;
+    for (const p of ring) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, sizeAttenuation: false, transparent: true }));
+      sp.userData.px = 11;
+      sp.userData.category = 'zone-corner';
+      const sc = this.spriteScaleForPx(11);
+      sp.scale.set(sc, sc, 1);
+      sp.position.copy(toV3(p.x, p.y, y + 0.1));
+      sp.renderOrder = 3;
+      grp.add(sp);
+      this.cornerPoints.push(sp);
+    }
   }
 
   /** keep the NN labels at a constant on-screen size and hide ones that would overlap (buildings win over context) */
@@ -2250,6 +2282,8 @@ export class SceneView {
     l.userData.category = category;
     l.renderOrder = 2;
     grp.add(l);
+    // Grenzpunkte an den Ecken der Zonen (nicht an Statistikzonen); die gewählte Zone zeigt stattdessen ihre Griffe
+    if (o.type === 'zone' && o.properties.type !== 'statistics-zone' && !sel) this.addCornerPoints(grp, poly, y);
     // selected zone: vertex handles (white circle, blue ring)
     // selected zone: its corners are drawn as edit handles (setHandles, draggable)
     if (o.type === 'parking' && o.properties.type === 'ground-parking') this.addParkingMarkings(grp, o, y);
@@ -2570,7 +2604,7 @@ export class SceneView {
 
   // ---- draw-tool markers (marker styles: Vertex, Hover, Snapped, Closing + ClosingHalo) ----
   private static markerTextures = new Map<string, THREE.Texture>();
-  private static markerTexture(kind: 'vertex' | 'hover' | 'snapped' | 'closing' | 'halo' | 'height' | 'section') {
+  private static markerTexture(kind: 'vertex' | 'hover' | 'snapped' | 'closing' | 'halo' | 'height' | 'section' | 'grenzpunkt') {
     const cached = SceneView.markerTextures.get(kind);
     if (cached) return cached;
     const size = 64;
@@ -2600,6 +2634,15 @@ export class SceneView {
       arrow(1);
       arrow(-1);
       g.fillRect(mid - 3.5, mid - 10, 7, 20);
+    } else if (kind === 'grenzpunkt') {
+      // Grenzpunkt wie im Zeichen D: weißer Ring mit dunkelgrünem Rand (Rand ≈ 1/3 des Radius)
+      g.fillStyle = '#ffffff';
+      g.beginPath();
+      g.arc(mid, mid, mid - 12, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = '#16332f';
+      g.lineWidth = 14;
+      g.stroke();
     } else if (kind === 'halo') {
       g.fillStyle = 'rgba(5, 37, 255, 0.22)';
       g.beginPath();

@@ -259,6 +259,18 @@ export function sitePlanSVG(m: SitePlanModel, o: SitePlanSvgOptions = {}): strin
     o.selectedId && s.id === o.selectedId ? ` fill="${C.buildingLine}"` : ''
   );
   group('site', `fill="none" stroke="${C.site}" stroke-width="${n2(u * 0.34)}" stroke-linejoin="round" stroke-dasharray="${n2(u * 1.6)} ${n2(u * 0.5)} ${n2(u * 0.3)} ${n2(u * 0.5)}"`);
+  // Grenzpunkte (Designsystem D, wie im Lageplan des Vermessers): Ringe an den Ecken der Grundstücksgrenze, ohne Grenze an
+  // den Ecken der generativen Zone
+  const corners = m.shapes.filter((x) => x.layer === 'site');
+  const cornerShapes = corners.length ? corners : m.shapes.filter((x) => x.layer === 'zone');
+  if (cornerShapes.length) {
+    out.push(`<g id="grenzpunkte" fill="${C.paper}" stroke="${C.ink}" stroke-width="${n2(u * 0.22)}">`);
+    for (const sh of cornerShapes) {
+      const pts = sh.pts.length > 1 && sh.pts[0].x === sh.pts[sh.pts.length - 1].x && sh.pts[0].y === sh.pts[sh.pts.length - 1].y ? sh.pts.slice(0, -1) : sh.pts;
+      for (const p of pts) out.push(`<circle cx="${n2(p.x)}" cy="${n2(Y(p.y))}" r="${n2(u * 0.5)}"/>`);
+    }
+    out.push('</g>');
+  }
   if (o.labels !== false) {
     out.push(`<g id="labels" fill="#16332f" font-weight="600" text-anchor="middle">`);
     for (const s of m.shapes) {

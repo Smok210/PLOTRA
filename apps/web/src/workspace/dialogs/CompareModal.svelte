@@ -95,8 +95,9 @@
               <th class="corner" scope="col"></th>
               {#each columns as c (c.id)}
                 <th scope="col" class="variant" class:ref={c.id === refId}>
-                  <button class="thumb" onclick={() => openVariant(c.id)} aria-label={t('Open scenario')}>
+                  <button class="thumb" class:eckrahmen={c.id === refId} onclick={() => openVariant(c.id)} aria-label={t('Open scenario')}>
                     <MiniPlan objects={c.e.plotraObjects ?? []} label={t('Plan of {name}', { name: variantName(c.e.name) })} />
+                    {#if c.id === refId}<i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i>{/if}
                   </button>
                   <div class="title-row">
                     <button class="title" onclick={() => openVariant(c.id)} title={t('Open scenario')}>
@@ -224,14 +225,33 @@
     border-left: 1px solid var(--ui-line);
   }
   .variant.ref {
-    box-shadow: inset 0 3px 0 var(--ui-accent);
+    background: var(--ui-accent-soft);
   }
   .thumb {
+    position: relative;
     display: block;
     width: 100%;
     max-width: 12rem;
     border-radius: var(--ui-r-sm);
   }
+  /* Designsystem D: die Bezugsvariante bekommt die violette Kante mit vier Grenzpunkten (wie der Pro-Tarif auf plotra.ai) */
+  .thumb.eckrahmen {
+    outline: 1.5px solid var(--blue-400);
+    border-radius: 0;
+  }
+  .thumb.eckrahmen i {
+    position: absolute;
+    box-sizing: border-box;
+    width: 11px;
+    height: 11px;
+    border: 3px solid var(--grey-700);
+    border-radius: 50%;
+    background: var(--white);
+  }
+  .thumb.eckrahmen i:nth-of-type(1) { left: -6px; top: -6px; }
+  .thumb.eckrahmen i:nth-of-type(2) { right: -6px; top: -6px; }
+  .thumb.eckrahmen i:nth-of-type(3) { left: -6px; bottom: -6px; }
+  .thumb.eckrahmen i:nth-of-type(4) { right: -6px; bottom: -6px; }
   .thumb:hover :global(.mini) {
     outline: 2px solid var(--ui-accent-line);
   }
@@ -319,11 +339,29 @@
   .cell.up .d {
     color: var(--ui-accent-ink);
   }
+  /* Abweichungen sind keine Verstöße: höher = voller Punkt, niedriger = Ring, beide ohne Gelborange */
   .cell.down {
-    background: var(--ui-warn-soft);
+    background: var(--ui-sunken);
   }
   .cell.down .d {
-    color: var(--ui-warn);
+    color: var(--ui-text);
+  }
+  .cell.up .d::before,
+  .cell.down .d::before {
+    content: '';
+    display: inline-block;
+    box-sizing: border-box;
+    width: 7px;
+    height: 7px;
+    margin-right: 4px;
+    border-radius: 50%;
+    vertical-align: 1px;
+  }
+  .cell.up .d::before {
+    background: var(--blue-400);
+  }
+  .cell.down .d::before {
+    border: 2px solid var(--grey-700);
   }
   tr.differs .rl {
     color: var(--ui-text);
