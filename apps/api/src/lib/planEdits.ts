@@ -34,6 +34,12 @@ export const PLAN_ID_PATTERN = /^[A-Za-z0-9._:-]{1,64}$/;
 
 const id = z.string().regex(PLAN_ID_PATTERN, `must be 1 to ${L.idLength} characters of A-Z a-z 0-9 . _ : -`);
 const num = z.number().refine((n) => Number.isFinite(n), 'must be a finite number');
+/** Koordinate im Modellrahmen eines Grundrisses (m) */
+const coord = num.refine((n) => Math.abs(n) <= 10000, 'must be within ±10000 m');
+/** Maß eines Möbels (m) */
+const size = num.refine((n) => n >= 0.05 && n <= 10, 'must be between 0.05 and 10 m');
+/** Art eines Möbels aus dem Katalog (z. B. bett-doppel) */
+const furnitureType = z.string().regex(/^[a-z0-9-]{1,40}$/, 'must be 1 to 40 characters of a-z 0-9 -');
 
 const planOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('furniture.move'), id, t: num, offset: num, rotation: num, refWallId: id.nullable().optional() }),
@@ -43,11 +49,42 @@ const planOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('room.rename'), id, label: z.string().max(L.labelLength).optional(), type: z.string().max(L.typeLength).optional() }),
   // Innenwand senkrecht verschieben (Dok. 52 E2a); Versatz in m, mehr als ein Geschoss breit ist es nie
   z.object({ op: z.literal('wall.move'), id, delta: num.refine((n) => Math.abs(n) <= 50, 'must be within ±50 m') }),
+  // Innenwand löschen bzw. einfügen (Dok. 52 E2b); neue Wand mit Punkt auf der Achse und Richtung im Modellrahmen
+  z.object({ op: z.literal('wall.remove'), id }),
+  z.object({
+    op: z.literal('wall.add'),
+    id,
+    roomId: id,
+    p: z.tuple([coord, coord]),
+    angle: num.refine((n) => Math.abs(n) <= 360, 'must be within ±360°'),
+    type: z.string().max(L.typeLength).optional(),
+    label: z.string().max(L.labelLength).optional(),
+    door: z.boolean().optional(),
+  }),
+  // Innentür setzen bzw. entfernen; Rohbaumaß in m
+  z.object({ op: z.literal('door.add'), id, wallId: id, t: num, width: num.refine((n) => n >= 0.5 && n <= 3, 'must be between 0.5 and 3 m').optional() }),
+  z.object({ op: z.literal('door.remove'), id }),
+  // Möbel aus dem Katalog hinzufügen bzw. tauschen
+  z.object({ op: z.literal('furniture.add'), id, type: furnitureType, w: size, d: size, t: num, offset: num, rotation: num, refWallId: id.nullable() }),
+  z.object({ op: z.literal('furniture.swap'), id, type: furnitureType, w: size, d: size, t: num, offset: num, rotation: num, refWallId: id.nullable().optional() }),
 ]);
 
 export type PlanOp = z.infer<typeof planOpSchema>;
 
-export const PLAN_OP_NAMES = ['furniture.move', 'furniture.remove', 'door.move', 'door.flip', 'room.rename', 'wall.move'] as const;
+export const PLAN_OP_NAMES = [
+  'furniture.move',
+  'furniture.remove',
+  'furniture.add',
+  'furniture.swap',
+  'door.move',
+  'door.flip',
+  'door.add',
+  'door.remove',
+  'room.rename',
+  'wall.move',
+  'wall.remove',
+  'wall.add',
+] as const;
 
 export interface PlanEdit {
   schema: typeof PLAN_EDIT_SCHEMA;

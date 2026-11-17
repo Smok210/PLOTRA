@@ -9,7 +9,8 @@
   import { t } from '../lib/i18n/index.svelte';
   import { ZI_TO_UNIT, fpModelToBuilding, fpWallPoint, parseFpModel, type FpDraw, type FpVariant, type PtM } from '../lib/workspace/floorPlanDto';
   import { drawFromModel, type PlanModelEdit, type PmDoor, type PmSymbol } from '../lib/workspace/planModelDraw';
-  import { isMovableWall } from '../lib/workspace/planWall';
+  import { isEditableWall } from '../lib/workspace/planWall';
+  import { dtoRoomOf, partOfRoom } from '../lib/workspace/planEdit';
 
   interface Props {
     items: { blockIndex: number; variant: FpVariant }[];
@@ -92,12 +93,27 @@
       : items.map(({ variant }) =>
           (parseFpModel(variant) ?? [])
             .filter((p) => !p.skew?.rectified)
-            .flatMap((p) => p.walls.filter(isMovableWall).map((w) => {
+            .flatMap((p) => p.walls.filter(isEditableWall).map((w) => {
               const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
               const h = w.thickness / 2;
               return { id: w.id, ring: [fpWallPoint(w, 0, -h), fpWallPoint(w, len, -h), fpWallPoint(w, len, h), fpWallPoint(w, 0, h)].map((q) => fpModelToBuilding(p.frame, q)) };
             }))
         )
+  );
+  /** Bearbeitungsmodus: gewählter Raum und Räume mit Hinweis (zu klein, ohne Tür) als Umriss */
+  const roomMarks = $derived(
+    !editing
+      ? items.map(() => [])
+      : items.map(({ variant }) => {
+          const parts = parseFpModel(variant);
+          if (!parts) return [];
+          const ids = [...(selectedFp ? [selectedFp] : []), ...[...(flagged ?? [])].filter((id) => id !== selectedFp)];
+          return ids.flatMap((id) => {
+            const part = partOfRoom(parts, id);
+            const hit = part ? dtoRoomOf(variant, part, id) : null;
+            return hit ? [{ id, polygon: hit.room.polygon, sel: id === selectedFp }] : [];
+          });
+        })
   );
   const SEL = 'var(--ui-select)';
   const WARN = 'var(--ui-warn)';
@@ -283,6 +299,9 @@
       {/each}
       </g>
     {/if}
+    {#each roomMarks[itemIndex] ?? [] as m (m.id)}
+      <path class="room-mark" d={d(m.polygon)} fill={m.sel ? SEL : 'none'} fill-opacity={m.sel ? 0.08 : 0} stroke={m.sel ? SEL : WARN} stroke-width={m.sel ? 2.4 : 1.6} stroke-dasharray={m.sel ? undefined : '4 3'} vector-effect="non-scaling-stroke" pointer-events="none" />
+    {/each}
     {#each v.units as u (u.index)}
       {#if selectedKey === unitKey(blockIndex, u.index)}
         <path d={d(u.polygon)} fill="none" stroke="var(--ui-select)" stroke-width="3" vector-effect="non-scaling-stroke" pointer-events="none" />

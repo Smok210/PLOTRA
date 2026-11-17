@@ -17,8 +17,9 @@ describe('wallChain', () => {
     expect(c.ids).toEqual(['w28']);
     expect(c.attached).toEqual([{ id: 'w30', end: 'a', extendOnly: true }]);
   });
-  it('Außen-, Trenn- und Kernwände sind gesperrt', () => {
-    for (const w of part().walls.filter((x) => x.kind !== 'innen')) expect(wallChain(part(), w.id)).toBeNull();
+  it('Außen-, Kern-, Brüstungs- und offene Wände sind gesperrt; Trennwände sind verschiebbar (E2c)', () => {
+    for (const w of part().walls.filter((x) => x.kind !== 'innen' && x.kind !== 'trenn')) expect(wallChain(part(), w.id), w.id).toBeNull();
+    for (const w of part().walls.filter((x) => x.kind === 'trenn')) expect(wallChain(part(), w.id)?.ids, w.id).toEqual([w.id]);
   });
 });
 

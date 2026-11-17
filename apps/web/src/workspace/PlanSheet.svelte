@@ -28,9 +28,11 @@
   import { t } from '../lib/i18n/index.svelte';
   import { planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
   import { planEditApiFor } from '../lib/workspace/planEditApi';
-  import { clampDoorT, dtoRoomOf, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanOp } from '../lib/workspace/planEdit';
-  import { parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt } from '../lib/workspace/floorPlanDto';
-  import { roomDepths, snapWallDelta, wallChain, wallMoveRange, type WallChain } from '../lib/workspace/planWall';
+  import { clampDoorT, dtoRoomOf, freeDoorT, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanOp } from '../lib/workspace/planEdit';
+  import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt } from '../lib/workspace/floorPlanDto';
+  import { WALL_GRID_M, roomDepths, snapWallDelta, toLocal, wallChain, wallMoveRange, type WallChain } from '../lib/workspace/planWall';
+  import { NEW_DOOR, canAddWall, isRemovableWall, snapWallInsert } from '../lib/workspace/planRoomEdit';
+  import { FURNITURE_CATALOG, addPlacement, editId, entryOf, modelIds, swapOptions, swapPlacement, type CatalogEntry } from '../lib/workspace/planFurniture';
 
   const ws = getWorkspace();
   const building = $derived(ws.objects.find((o) => o.id === plan.buildingId && o.type === 'building') as BuildingObject | undefined);
@@ -108,12 +110,16 @@
     if (s.kind === 'door') { const part = partOfDoor(parts, s.id); const d = part?.doors.find((x) => x.id === s.id); return part && d ? { kind: 'door' as const, blockIndex, part, d } : null; }
     if (s.kind === 'wall') {
       const part = parts.find((p) => p.walls.some((w) => w.id === s.id));
+      const wall = part?.walls.find((w) => w.id === s.id);
       const chain = part ? wallChain(part, s.id) : null;
       const it = shown.find((x) => x.blockIndex === blockIndex)!;
-      if (!part || !chain) return null;
-      const dep = roomDepths(part, it.variant.units, s.id);
+      if (!part || !wall) return null;
+      const dep = chain ? roomDepths(part, it.variant.units, s.id) : { left: null, right: null };
       const side = (x: { roomId: string; depth: number } | null) => { if (!x) return null; const hit = dtoRoomOf(it.variant, part, x.roomId); return { depth: x.depth, label: hit?.room.label ?? '' }; };
-      return { kind: 'wall' as const, blockIndex, part, id: s.id, chain, left: side(dep.left), right: side(dep.right) };
+      // Tür: an der zuletzt angeklickten Stelle der Wand, sonst in der Mitte – nur Innenwände, nur mit Platz für Tür und Pfeiler
+      const len = Math.hypot(wall.b[0] - wall.a[0], wall.b[1] - wall.a[1]);
+      const doorT = wall.kind === 'innen' ? freeDoorT(part, wall.id, NEW_DOOR.width, lastPick?.id === wall.id ? lastPick.t : len / 2) : null;
+      return { kind: 'wall' as const, blockIndex, part, id: s.id, wall, chain, removable: isRemovableWall(part, s.id), doorT, left: side(dep.left), right: side(dep.right) };
     }
     const part = partOfRoom(parts, s.id);
     const it = shown.find((x) => x.blockIndex === blockIndex)!;
@@ -121,7 +127,7 @@
     return part && hit ? { kind: 'room' as const, blockIndex, part, id: s.id, room: hit.room } : null;
   });
   const ROOM_TYPES: [string, string][] = [['WOHNEN', 'Room type · living room'], ['WOHNKUECHE', 'Room type · living room with kitchen'], ['KUECHE', 'Room type · kitchen'], ['ESSEN', 'Room type · dining'], ['SCHLAFEN', 'Room type · bedroom'], ['ZIMMER', 'Room type · room'], ['BAD', 'Room type · bathroom'], ['WC', 'Room type · WC'], ['DIELE', 'Room type · hall'], ['FLUR', 'Room type · corridor'], ['ABSTELL', 'Room type · storage'], ['HWR', 'Room type · utility room']];
-  const ISSUE_TEXT: Record<string, string> = { 'MOEBEL-AUSSERHALB': 'The furniture extends beyond its room.', 'MOEBEL-UEBERLAPPT': 'The furniture stands on other furniture.', 'TUER-PFEILER': 'No pier is left between the door and the next opening.', 'TUER-AUSSERHALB': 'The door is too close to the end of the wall.' };
+  const ISSUE_TEXT: Record<string, string> = { 'MOEBEL-AUSSERHALB': 'The furniture extends beyond its room.', 'MOEBEL-UEBERLAPPT': 'The furniture stands on other furniture.', 'TUER-PFEILER': 'No pier is left between the door and the next opening.', 'TUER-AUSSERHALB': 'The door is too close to the end of the wall.', 'RAUM-KLEIN': 'The room is very small.', 'RAUM-ZUGANG': 'The room has no door.' };
   function startEditing() {
     editing = true;
     plan.editing = true;
@@ -133,6 +139,7 @@
     editing = false;
     plan.editing = false;
     grab = null;
+    tool = null;
     planEditor.setPreview('', 0, null);
     planEditor.selection = null;
     void planEditor.flush();
@@ -168,9 +175,131 @@
     const key = ROOM_TYPES.find(([ty]) => ty === type)?.[1];
     if (sel?.kind === 'room' && key && type !== sel.room.type) pushOp(sel.blockIndex, { op: 'room.rename', id: sel.id, type, label: t(key).replace(/^.*· /, '') });
   }
+  // ---- E2b/E2c: Wände löschen und einfügen, Türen setzen und entfernen, Möbel aus dem Katalog ----
+  /** neue Kennung, eindeutig im Abschnitt (deterministisch aus Art, Bezug und Zahl der bisherigen Schritte) */
+  function newId(blockIndex: number, prefix: string, seed: string): string {
+    const ids = modelIds(partsOf(blockIndex) ?? []);
+    const n = building ? (planEditor.entry(building.id, blockIndex)?.ops.length ?? 0) : 0;
+    return editId(prefix, `${seed}:${n}`, (id) => ids.has(id) || ids.has(`${id}.r`) || ids.has(`${id}.d`));
+  }
+  function removeWallSel() {
+    if (sel?.kind !== 'wall' || !sel.removable) return;
+    pushOp(sel.blockIndex, { op: 'wall.remove', id: sel.id });
+    planEditor.selection = null;
+  }
+  function addDoorSel() {
+    if (sel?.kind !== 'wall' || sel.doorT === null || !building) return;
+    const id = newId(sel.blockIndex, 'nd', `door:${sel.id}`);
+    pushOp(sel.blockIndex, { op: 'door.add', id, wallId: sel.id, t: sel.doorT });
+    planEditor.selection = { key: planEditKey(building.id, sel.blockIndex), kind: 'door', id };
+  }
+  function removeDoorSel() {
+    if (sel?.kind !== 'door' || sel.d.kind !== 'innen') return;
+    pushOp(sel.blockIndex, { op: 'door.remove', id: sel.d.id });
+    planEditor.selection = null;
+  }
+  /** Pfeiltasten: gewählte Wand um ein Raster (Shift: 0,25 m) senkrecht zu ihr verschieben, in Richtung der Taste auf dem Blatt */
+  function nudgeWall(key: string, big: boolean): boolean {
+    if (sel?.kind !== 'wall' || !sel.chain) return false;
+    const vx = key === 'ArrowLeft' ? -1 : key === 'ArrowRight' ? 1 : 0, vy = key === 'ArrowUp' ? -1 : key === 'ArrowDown' ? 1 : 0;
+    const w = sel.wall, n = sel.chain.n;
+    const m: FpModelPt = [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2];
+    const b0 = fpModelToBuilding(sel.part.frame, m), b1 = fpModelToBuilding(sel.part.frame, [m[0] + n[0], m[1] + n[1]]);
+    const s0 = rot(b0.x, b0.y), s1 = rot(b1.x, b1.y);
+    const l = Math.hypot(s1[0] - s0[0], s1[1] - s0[1]) || 1;
+    const dot = ((s1[0] - s0[0]) * vx + (s1[1] - s0[1]) * vy) / l;
+    // Taste längs der Wand: nichts zu tun (das Blatt verschiebt sich dann wie sonst)
+    if (Math.abs(dot) < 0.35) return false;
+    const [lo, hi] = wallMoveRange(sel.part, sel.chain);
+    const delta = Math.round(Math.max(lo, Math.min(hi, Math.sign(dot) * (big ? 0.25 : WALL_GRID_M))) * 10000) / 10000;
+    if (Math.abs(delta) >= 0.0005) pushOp(sel.blockIndex, { op: 'wall.move', id: sel.id, delta });
+    return true;
+  }
+  /** Werkzeug „Wand einfügen“: Raum, Richtung (Grad im Modellrahmen), mit Tür; die Wand folgt dem Zeiger, ein Klick setzt sie */
+  let tool = $state<{ blockIndex: number; roomId: string; angle: number; door: boolean; id: string } | null>(null);
+  let lastToolPoint: { x: number; y: number } | null = null;
+  function startWallTool() {
+    if (sel?.kind !== 'room') return;
+    // quer zur längsten Raumkante: der Raum wird in seiner Länge geteilt
+    const frame = sel.part.frame;
+    const L = sel.room.polygon.map((p) => toLocal(frame, p));
+    let best = 0, deg = 0;
+    for (let i = 0; i < L.length; i++) {
+      const a = L[i]!, b = L[(i + 1) % L.length]!;
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (len > best) { best = len; deg = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI; }
+    }
+    lastToolPoint = null;
+    tool = { blockIndex: sel.blockIndex, roomId: sel.id, angle: Math.round(((((deg + 90) % 180) + 180) % 180) * 1000) / 1000, door: true, id: newId(sel.blockIndex, 'nw', `wall:${sel.id}`) };
+  }
+  function cancelTool() {
+    if (tool && building) planEditor.setPreview(building.id, tool.blockIndex, null);
+    tool = null;
+  }
+  function turnTool() {
+    if (!tool) return;
+    tool = { ...tool, angle: (tool.angle + 90) % 180 };
+    if (lastToolPoint) toolAt(lastToolPoint.x, lastToolPoint.y);
+  }
+  function setToolDoor(door: boolean) {
+    if (!tool) return;
+    tool = { ...tool, door };
+    if (lastToolPoint) toolAt(lastToolPoint.x, lastToolPoint.y);
+  }
+  /** Wand-Operation an der Zeigerstelle (gefangen) oder null, wenn sie dort nicht passt */
+  function toolOp(clientX: number, clientY: number): PlanOp | null {
+    const tl = tool;
+    if (!tl || !building) return null;
+    const parts = partsOf(tl.blockIndex);
+    const part = parts ? partOfRoom(parts, tl.roomId) : undefined;
+    const it = shown.find((x) => x.blockIndex === tl.blockIndex);
+    const q = part ? modelPoint(part, clientX, clientY) : null;
+    if (!part || !it || !q) return null;
+    const p = snapWallInsert(part, it.variant.units, tl.roomId, tl.angle, q);
+    if (!p) return null;
+    const spec = { id: tl.id, roomId: tl.roomId, p, angle: tl.angle, door: tl.door };
+    return canAddWall(part, it.variant.units, spec) ? { op: 'wall.add', ...spec } : null;
+  }
+  function toolAt(clientX: number, clientY: number) {
+    if (!tool || !building) return;
+    lastToolPoint = { x: clientX, y: clientY };
+    planEditor.setPreview(building.id, tool.blockIndex, toolOp(clientX, clientY));
+  }
+  function toolPlace(clientX: number, clientY: number) {
+    const tl = tool;
+    if (!tl || !building) return;
+    const op = toolOp(clientX, clientY);
+    if (!op || op.op !== 'wall.add') return;
+    tool = null;
+    pushOp(tl.blockIndex, op);
+    // der neue Raum ist gewählt: Typ und Name gleich anpassen
+    planEditor.selection = { key: planEditKey(building.id, tl.blockIndex), kind: 'room', id: `${op.id}.r` };
+  }
+  /** zuletzt angeklickte Stelle auf einer Wand (dort entsteht eine neue Tür) bzw. in einem Raum (dort entstehen neue Möbel) */
+  let lastPick: { id: string; t: number } | null = null;
+  let lastRoomPoint: { roomId: string; q: FpModelPt } | null = null;
+  function addFurniture(key: string) {
+    const e = FURNITURE_CATALOG.find((x) => x.key === key);
+    if (sel?.kind !== 'room' || !e || !building) return;
+    const roomId = sel.id;
+    const c = lastRoomPoint?.roomId === roomId ? lastRoomPoint.q : (sel.part.rooms.find((r) => r.id === roomId)?.at ?? null);
+    const pl = c ? addPlacement(sel.part, sel.room.polygon, c, e.w, e.d) : null;
+    if (!pl) return;
+    const id = newId(sel.blockIndex, 'nf', `furniture:${e.key}:${roomId}`);
+    pushOp(sel.blockIndex, { op: 'furniture.add', id, type: e.type, w: e.w, d: e.d, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId });
+    planEditor.selection = { key: planEditKey(building.id, sel.blockIndex), kind: 'furniture', id };
+  }
+  function swapFurniture(key: string) {
+    const e = FURNITURE_CATALOG.find((x) => x.key === key);
+    if (sel?.kind !== 'furniture' || !e) return;
+    const pl = swapPlacement(sel.part, sel.f, e.w, e.d);
+    if (pl) pushOp(sel.blockIndex, { op: 'furniture.swap', id: sel.f.id, type: e.type, w: e.w, d: e.d, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId });
+  }
+  const entryName = (e: CatalogEntry) => t(e.name, e.values ? Object.fromEntries(Object.entries(e.values).map(([k, v]) => [k, String(v)])) : undefined);
+
   /** Maßeingabe: neue lichte Tiefe des Raums links (+1) bzw. rechts (−1) der Wand → Versatz (ohne Raster, begrenzt) */
   function setDepth(side: 1 | -1, value: string) {
-    if (sel?.kind !== 'wall') return;
+    if (sel?.kind !== 'wall' || !sel.chain) return;
     const now = side === 1 ? sel.left : sel.right;
     const v = Number(value.replace(',', '.'));
     if (!now || !Number.isFinite(v)) return;
@@ -337,6 +466,8 @@
   };
   function editDown(e: PointerEvent): boolean {
     if (!editing || !building || e.button !== 0) return false;
+    // Wand einfügen: der Klick setzt die Wand, er greift nichts
+    if (tool) { toolPlace(e.clientX, e.clientY); moved = true; return true; }
     const el = (e.target as Element | null)?.closest?.('[data-fp-kind]') as SVGElement | null;
     if (!el) return false;
     const kind = el.dataset.fpKind as 'furniture' | 'door' | 'wall';
@@ -359,10 +490,15 @@
       grab = { kind, id, blockIndex, part, f, back0: back, p0, x: e.clientX, y: e.clientY, moved: false, op: null };
     } else if (kind === 'wall') {
       const part = parts.find((p) => p.walls.some((w) => w.id === id));
+      const w = part?.walls.find((x) => x.id === id);
       const chain = part ? wallChain(part, id) : null;
       const p0 = part ? modelPoint(part, e.clientX, e.clientY) : null;
-      if (!part || !chain || !p0) return true;
+      if (!part || !w || !p0) return true;
       planEditor.selection = { key: planEditKey(building.id, blockIndex), kind, id };
+      const l = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1;
+      lastPick = { id, t: ((p0[0] - w.a[0]) * (w.b[0] - w.a[0]) + (p0[1] - w.a[1]) * (w.b[1] - w.a[1])) / l };
+      // nicht verschiebbar (gesperrte Kette), aber vielleicht löschbar: nur wählen
+      if (!chain) return true;
       grab = { kind, id, blockIndex, part, chain, p0, x: e.clientX, y: e.clientY, moved: false, op: null };
     } else {
       const part = partOfDoor(parts, id);
@@ -376,6 +512,7 @@
     return true;
   }
   function editMove(e: PointerEvent): boolean {
+    if (tool && editing) { toolAt(e.clientX, e.clientY); return true; }
     if (!grab || !building) return false;
     if (!grab.moved && Math.hypot(e.clientX - grab.x, e.clientY - grab.y) < 4) return true;
     const q = modelPoint(grab.part, e.clientX, e.clientY);
@@ -424,6 +561,7 @@
         if (hit && inRing(hit.room.polygon)) {
           planEditor.begin(building.id, it.blockIndex, detailed.find((x) => x.blockIndex === it.blockIndex)!.variant);
           planEditor.selection = { key: planEditKey(building.id, it.blockIndex), kind: 'room', id: r.id };
+          lastRoomPoint = { roomId: r.id, q: toModel(part.frame, b) };
           editBlock = it.blockIndex;
           return;
         }
@@ -474,9 +612,21 @@
       const z = e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey);
       if (z && e.shiftKey) { planEditor.redo(building.id, activeBlock); e.preventDefault(); return; }
       if (z) { planEditor.undo(building.id, activeBlock); e.preventDefault(); return; }
-      if (e.key === 'Escape') { planEditor.selection = null; e.preventDefault(); return; }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && sel?.kind === 'furniture') { removeSel(); e.preventDefault(); return; }
-      if (e.key.toLowerCase() === 'r' && sel?.kind === 'furniture') { rotateSel(); e.preventDefault(); return; }
+      if (e.key === 'Escape') { if (tool) cancelTool(); else planEditor.selection = null; e.preventDefault(); return; }
+      if (tool) {
+        if (e.key.toLowerCase() === 'r') { turnTool(); e.preventDefault(); return; }
+      } else {
+        // Entf löscht, was gewählt ist: Möbel, Wand (zwischen Räumen derselben Wohnung) oder Innentür
+        if ((e.key === 'Delete' || e.key === 'Backspace') && sel && sel.kind !== 'room') {
+          if (sel.kind === 'furniture') removeSel();
+          else if (sel.kind === 'wall') removeWallSel();
+          else if (sel.kind === 'door') removeDoorSel();
+          e.preventDefault();
+          return;
+        }
+        if (e.key.toLowerCase() === 'r' && sel?.kind === 'furniture') { rotateSel(); e.preventDefault(); return; }
+        if (e.key.startsWith('Arrow') && nudgeWall(e.key, e.shiftKey)) { e.preventDefault(); return; }
+      }
     }
     const step = win.w * 0.12;
     if (e.key === '+' || e.key === '=') zoomAt(1.4);
@@ -716,14 +866,36 @@
           <IconButton size="small" icon="undo" label={t('Undo')} placement="bottom" disabled={!planEditor.canUndo(building.id, activeBlock)} onclick={() => planEditor.undo(building!.id, activeBlock!)} />
           <IconButton size="small" icon="redo" label={t('Redo')} placement="bottom" disabled={!planEditor.canRedo(building.id, activeBlock)} onclick={() => planEditor.redo(building!.id, activeBlock!)} />
           <span class="sep"></span>
-          {#if sel?.kind === 'furniture'}
-            <IconButton size="small" icon="rotate" label={t('Rotate 90°')} placement="bottom" onclick={rotateSel} />
-            <IconButton size="small" icon="trash" label={t('Remove furniture')} placement="bottom" onclick={removeSel} />
+          {#if tool}
+            <span class="wall-label">{t('Add wall')}</span>
+            <IconButton size="small" icon="rotate" label={t('Turn wall direction')} description="R" placement="bottom" onclick={turnTool} />
+            <label class="check" title={t('Insert a door into the new wall')}><input type="checkbox" checked={tool.door} onchange={(e) => setToolDoor(e.currentTarget.checked)} />{t('With door')}</label>
+            <span class="hint">{t('Click in the room to place the wall. R turns it, Esc cancels.')}</span>
+            <IconButton size="small" icon="x" label={t('Cancel')} description="Esc" placement="bottom" onclick={cancelTool} />
+          {:else if sel?.kind === 'furniture'}
+            {@const opts = sel.f.group === undefined || sel.f.group === sel.f.id ? swapOptions(sel.f) : []}
+            {@const cur = entryOf(sel.f)}
+            <IconButton size="small" icon="rotate" label={t('Rotate 90°')} description="R" placement="bottom" onclick={rotateSel} />
+            <IconButton size="small" icon="trash" label={t('Remove furniture')} description={t('Del key')} placement="bottom" onclick={removeSel} />
+            {#if opts.length > 1}
+              <select class="room-type" title={t('Replace with …')} aria-label={t('Replace with …')} value={cur?.key ?? ''} onchange={(e) => swapFurniture(e.currentTarget.value)}>
+                {#if !cur}<option value="" disabled>{t('Replace with …')}</option>{/if}
+                {#each opts as o (o.key)}<option value={o.key}>{entryName(o)}</option>{/each}
+              </select>
+            {/if}
+            <span class="hint">{t('Drag to move. R rotates, Del removes.')}</span>
           {:else if sel?.kind === 'door'}
             <IconButton size="small" icon="swap" label={t('Flip hinge side')} placement="bottom" onclick={flipHinge} />
             <IconButton size="small" icon="refresh" label={t('Flip swing side')} placement="bottom" onclick={flipSwing} />
+            {#if sel.d.kind === 'innen'}
+              <IconButton size="small" icon="trash" label={t('Remove door')} description={t('Del key')} placement="bottom" onclick={removeDoorSel} />
+              <span class="hint">{t('Drag along the wall to move the door. Del removes it.')}</span>
+            {/if}
           {:else if sel?.kind === 'wall'}
-            <span class="wall-label">{t('Interior wall')}</span>
+            <span class="wall-label">{sel.wall.kind === 'trenn' ? t('Party wall') : t('Interior wall')}</span>
+            {#if sel.wall.kind === 'trenn'}<span class="division" title={t('Moving this wall changes the floor areas of both units and the key figures.')}>{t('Changes the unit division')}</span>{/if}
+            {#if sel.removable}<IconButton size="small" icon="trash" label={t('Delete wall')} description={t('Del key')} placement="bottom" onclick={removeWallSel} />{/if}
+            {#if sel.wall.kind === 'innen'}<IconButton size="small" icon="plus" label={t('Add door')} description={sel.doorT === null ? t('No room for a door on this wall') : undefined} placement="bottom" disabled={sel.doorT === null} onclick={addDoorSel} />{/if}
             {#each [[1, sel.left], [-1, sel.right]] as [side, x] (side)}
               {#if x && typeof x === 'object'}
                 {#key `${sel.id}:${x.depth}`}
@@ -733,17 +905,26 @@
                 {/key}
               {/if}
             {/each}
+            {#if sel.chain}<span class="hint">{sel.removable ? t('Drag the wall or use the arrow keys (Shift: 0.25 m). Del deletes it.') : t('Drag the wall or use the arrow keys (Shift: 0.25 m).')}</span>{/if}
           {:else if sel?.kind === 'room'}
             {#key sel.id}
-              <input class="room-name" type="text" maxlength="80" value={sel.room.label} aria-label={t('Room name')} onchange={(e) => renameRoom(e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+              <input class="room-name" type="text" maxlength="80" value={sel.room.label} title={t('Room name')} aria-label={t('Room name')} onchange={(e) => renameRoom(e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
             {/key}
-            <select class="room-type" aria-label={t('Room type')} value={sel.room.type} onchange={(e) => retypeRoom(e.currentTarget.value)}>
+            <select class="room-type" title={t('Room type')} aria-label={t('Room type')} value={sel.room.type} onchange={(e) => retypeRoom(e.currentTarget.value)}>
               {#if !ROOM_TYPES.some(([ty]) => ty === sel.room.type)}<option value={sel.room.type}>{sel.room.label}</option>{/if}
               {#each ROOM_TYPES as [ty, key] (ty)}<option value={ty}>{t(key).replace(/^.*· /, '')}</option>{/each}
             </select>
+            <IconButton size="small" icon="polyline" label={t('Add wall')} description={t('Divides the room with a new interior wall')} placement="bottom" onclick={startWallTool} />
+            {#key `${sel.id}:${activeEntry?.ops.length ?? 0}`}
+              <select class="room-type" title={t('Add furniture …')} aria-label={t('Add furniture …')} value="" onchange={(e) => addFurniture(e.currentTarget.value)}>
+                <option value="" disabled>{t('Add furniture …')}</option>
+                {#each FURNITURE_CATALOG as o (o.key)}<option value={o.key}>{entryName(o)}</option>{/each}
+              </select>
+            {/key}
           {:else}
-            <span class="hint">{t('Click furniture, a door or an interior wall to move it. Click a room to rename it.')}</span>
+            <span class="hint">{t('Click furniture, a door or a wall to edit it. Click a room to rename it, divide it or add furniture.')}</span>
           {/if}
+
           <span class="grow"></span>
           {#if issues.length}<span class="warn" title={issues.map((i) => t(ISSUE_TEXT[i.code] ?? i.message_de)).join(' · ')}>{t(ISSUE_TEXT[issues[0].code] ?? issues[0].message_de)}{issues.length > 1 ? ` (+${issues.length - 1})` : ''}</span>{/if}
           <span class="state" class:err={activeEntry?.save === 'error'}>{activeEntry?.save === 'saving' || activeEntry?.save === 'dirty' ? t('Saving …') : activeEntry?.save === 'error' ? t('Not saved') : activeEntry?.save === 'saved' ? t('Saved') : ''}</span>
@@ -1167,6 +1348,21 @@
   .edit-bar .wall-label {
     color: var(--ui-text-2);
     white-space: nowrap;
+  }
+  .edit-bar .division {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--ui-warn-soft);
+    color: var(--ui-warn);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .edit-bar .check {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+    cursor: pointer;
   }
   .edit-bar .depth {
     display: inline-flex;

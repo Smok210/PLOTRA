@@ -10,8 +10,11 @@
 // - Lage auf angeschlossenen Wänden (Türen, Fenster, Öffnungen, Möbel) bleibt im Raum stehen: wandert das Ende a, wird t nachgeführt.
 // - Räume links und rechts der Kette: Ecken auf der jeweiligen Wandfläche wandern mit; läuft eine Raumkante über das Kettenende
 //   hinaus, entsteht dort ein Versatz (zwei Ecken). Flächen werden aus den Polygonen neu berechnet.
-// Gesperrt sind alle Wände außer Innenwänden (Außen-, Trenn-, Kern-, Schachtwände) und Ketten, die eine gesperrte Wand mitziehen
-// müssten. Wohnungstrennwände ändern die Teilung und folgen in E2c.
+// Gesperrt sind Außen-, Kern- und Schachtwände und Ketten, die eine gesperrte Wand mitziehen müssten.
+//
+// E2c: Wohnungstrennwände (`trenn`) lassen sich ebenso verschieben. Sie tragen keine Raumverweise; die Räume beider Wohnungen
+// an ihren Flächen und die Wohnungsumrisse (an der Achse) werden geometrisch gefunden und nachgeführt. Gesperrte Wände, an denen
+// die Kette endet (Kernwand am Treppenhaus), folgen nicht – die Kette darf nur so weit wandern, wie ihr Ende auf ihnen bleibt.
 
 import { fpModelToBuilding, type FpModel, type FpModelPt, type FpModelWall, type FpUnit, type PtM } from './floorPlanDto';
 
@@ -44,6 +47,10 @@ const local = (ax: Ax, p: FpModelPt): { t: number; o: number } => {
 const r4 = (n: number): number => Math.round(n * 10000) / 10000;
 
 export const isMovableWall = (w: FpModelWall): boolean => w.kind === 'innen' && w.thickness > 0;
+/** im Editor verschiebbar: Innenwände und (E2c) Wohnungstrennwände */
+export const isEditableWall = (w: FpModelWall): boolean => (w.kind === 'innen' || w.kind === 'trenn') && w.thickness > 0;
+/** Wände dieser Arten folgen einer verschobenen Kette (ihr Ende wandert mit); andere halten fest */
+const follows = (chainKind: string, w: FpModelWall): boolean => w.kind === 'innen' || w.kind === 'virtuell' || w.kind === chainKind;
 
 /** Wand und Kette, wie sie verschoben würden; null, wenn die Wand nicht verschiebbar ist */
 export interface WallChain {
@@ -57,11 +64,13 @@ export interface WallChain {
   t1: number;
   /** angeschlossene Wände: welches Ende, ob es nur verlängert werden darf */
   attached: { id: string; end: 'a' | 'b'; extendOnly: boolean }[];
+  /** angeschlossene gesperrte Wände (Kern-, Außenwände): folgen nicht, begrenzen den Versatz */
+  locked: { id: string; end: 'a' | 'b' }[];
 }
 
 export function wallChain(part: FpModel, wallId: string): WallChain | null {
   const w = part.walls.find((x) => x.id === wallId);
-  if (!w || !isMovableWall(w)) return null;
+  if (!w || !isEditableWall(w)) return null;
   // eingefroren: moveWall verändert die Wände, die Bezugsachse muss die alte Lage behalten
   const ax = axisOf({ ...w, a: [...w.a] as FpModelPt, b: [...w.b] as FpModelPt });
   if (!(ax.len > 0)) return null;
@@ -81,7 +90,7 @@ export function wallChain(part: FpModel, wallId: string): WallChain | null {
     if (!colinear(o)) continue;
     // läuft eine fremde Wand durch den Knoten (T von der Seite), ist es kein reiner Teilungsknoten
     if (part.walls.some((x) => !ids.has(x.id) && x.id !== o.w.id && Math.abs(local(axes.get(x.id)!, p).o) <= axes.get(x.id)!.w.thickness / 2 + LINE_M && (() => { const l = local(axes.get(x.id)!, p); return l.t > -LINE_M && l.t < axes.get(x.id)!.len + LINE_M; })())) continue;
-    if (!isMovableWall(o.w)) return null;
+    if (o.w.kind !== w.kind || !(o.w.thickness > 0)) return null;
     ids.add(o.w.id);
     queue.push(near(o.w.a, p) ? o.w.b : o.w.a);
   }
@@ -90,6 +99,7 @@ export function wallChain(part: FpModel, wallId: string): WallChain | null {
 
   // angeschlossene Wände: ein Ende auf der Kettenachse, innerhalb der Kette
   const attached: WallChain['attached'] = [];
+  const locked: WallChain['locked'] = [];
   for (const o of axes.values()) {
     if (ids.has(o.w.id) || parallel(ax, o) || !(o.len > 0)) continue;
     for (const end of ['a', 'b'] as const) {
@@ -98,10 +108,11 @@ export function wallChain(part: FpModel, wallId: string): WallChain | null {
       if (Math.abs(l.o) > LINE_M || l.t < t0 - LINE_M || l.t > t1 + LINE_M) continue;
       // stehen bleibende gleichgerichtete Wand am selben Knoten hält das Ende fest
       const held = part.walls.some((x) => !ids.has(x.id) && x.id !== o.w.id && (near(x.a, p) || near(x.b, p)) && colinear(axes.get(x.id)!));
-      attached.push({ id: o.w.id, end, extendOnly: held });
+      if (follows(w.kind, o.w)) attached.push({ id: o.w.id, end, extendOnly: held });
+      else locked.push({ id: o.w.id, end });
     }
   }
-  return { ax, n: [-ax.ey, ax.ex], ids: [...ids], t0, t1, attached };
+  return { ax, n: [-ax.ey, ax.ex], ids: [...ids], t0, t1, attached, locked };
 }
 
 /** zulässiger Versatz [min, max] längs n: lichte Weite zur nächsten gleichgerichteten Wand je Seite bleibt ≥ MIN_CLEAR_M */
@@ -127,6 +138,28 @@ export function wallMoveRange(part: FpModel, chain: WallChain): [number, number]
     const other = local(chain.ax, x[a.end === 'a' ? 'b' : 'a']).o;
     if (other > 0) hi = Math.min(hi, other - MIN_CLEAR_M);
     else lo = Math.max(lo, other + MIN_CLEAR_M);
+  }
+  // gesperrte Wand am Kettenende: das Ende muss auf ihr (bzw. ihrer gleichgerichteten Fortsetzung am Knoten) bleiben
+  for (const lk of chain.locked) {
+    const x = part.walls.find((y) => y.id === lk.id)!;
+    const lax = axisOf(x);
+    const node = x[lk.end];
+    const tn = local(lax, node).t;
+    let s0 = Infinity, s1 = -Infinity;
+    for (const y of part.walls) {
+      const yax = axisOf(y);
+      if (!(yax.len > 0) || !parallel(lax, yax)) continue;
+      const la = local(lax, y.a), lb = local(lax, y.b);
+      if (Math.abs(la.o) > LINE_M || Math.abs(lb.o) > LINE_M) continue;
+      const y0 = Math.min(la.t, lb.t), y1 = Math.max(la.t, lb.t);
+      if (tn < y0 - LINE_M || tn > y1 + LINE_M) continue;
+      s0 = Math.min(s0, y0); s1 = Math.max(s1, y1);
+    }
+    const k = chain.n[0] * lax.ex + chain.n[1] * lax.ey;
+    if (!Number.isFinite(s0) || Math.abs(k) < 0.5) { lo = Math.max(lo, 0); hi = Math.min(hi, 0); continue; }
+    const a = (s0 + th / 2 - tn) / k, b = (s1 - th / 2 - tn) / k;
+    lo = Math.max(lo, Math.min(a, b));
+    hi = Math.min(hi, Math.max(a, b));
   }
   return [Math.min(0, lo), Math.max(0, hi)];
 }
@@ -159,12 +192,12 @@ function intersect(p: FpModelPt, u: FpModelPt, q: FpModelPt, v: FpModelPt): FpMo
   return [p[0] + u[0] * s, p[1] + u[1] * s];
 }
 
-function polyArea(p: readonly PtM[]): number {
+export function polyArea(p: readonly PtM[]): number {
   let a = 0;
   for (let i = 0; i < p.length; i++) { const q = p[i]!, r = p[(i + 1) % p.length]!; a += q.x * r.y - r.x * q.y; }
   return Math.abs(a) / 2;
 }
-function inRing(p: PtM, ring: readonly PtM[]): boolean {
+export function inRing(p: PtM, ring: readonly PtM[]): boolean {
   let c = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const a = ring[i]!, b = ring[j]!;
@@ -173,7 +206,7 @@ function inRing(p: PtM, ring: readonly PtM[]): boolean {
   return c;
 }
 /** Punkt im Inneren eines Polygons (Schwerpunkt, sonst Mitte der breitesten waagrechten Sehne durch den Schwerpunkt) */
-function innerPoint(ring: readonly PtM[]): PtM {
+export function innerPoint(ring: readonly PtM[]): PtM {
   let a = 0, cx = 0, cy = 0;
   for (let i = 0; i < ring.length; i++) { const p = ring[i]!, q = ring[(i + 1) % ring.length]!; const f = p.x * q.y - q.x * p.y; a += f; cx += (p.x + q.x) * f; cy += (p.y + q.y) * f; }
   const c = a ? { x: cx / (3 * a), y: cy / (3 * a) } : ring[0]!;
@@ -189,7 +222,7 @@ function innerPoint(ring: readonly PtM[]): PtM {
   return { x: bx, y: c.y };
 }
 /** gebäudelokal → Modellrahmen */
-function toLocal(frame: FpModel['frame'], p: PtM): FpModelPt {
+export function toLocal(frame: FpModel['frame'], p: PtM): FpModelPt {
   const s = 1 / 100;
   const ux = (frame.ox.x - frame.o.x) * s, uy = (frame.ox.y - frame.o.y) * s;
   const vx = (frame.oy.x - frame.o.x) * s, vy = (frame.oy.y - frame.o.y) * s;
@@ -242,7 +275,7 @@ const fpLine = (chain: WallChain, t: number, off: number): FpModelPt => [
 ];
 
 /** Raum der Variante, in dem der Modellpunkt liegt */
-function dtoRoomAt(units: readonly FpUnit[], frame: FpModel['frame'], at: FpModelPt): { ui: number; ri: number } | null {
+export function dtoRoomAt(units: readonly FpUnit[], frame: FpModel['frame'], at: FpModelPt): { ui: number; ri: number } | null {
   const p = fpModelToBuilding(frame, at);
   for (let ui = 0; ui < units.length; ui++) {
     const rooms = units[ui]!.rooms;
@@ -310,6 +343,7 @@ export function moveWall(part: FpModel, units: FpUnit[], wallId: string, delta: 
 
   // Raumpolygone und Flächen
   let next = units;
+  if (chain.ax.w.kind === 'trenn') return { units: shiftUnits(part, units, chain, delta), touched: [...touched] };
   for (const r of roomHits) {
     if (!r.hit) continue;
     const { ui, ri } = r.hit;
@@ -325,6 +359,42 @@ export function moveWall(part: FpModel, units: FpUnit[], wallId: string, delta: 
   return { units: next, touched: [...touched] };
 }
 
+/** liegt eine Ecke des Polygons auf der Fläche (Abstand `face` von der Kettenachse) innerhalb der Kette? */
+function faceMoves(poly: readonly PtM[], frame: FpModel['frame'], chain: WallChain, face: number): boolean {
+  return poly.some((q) => {
+    const l = local(chain.ax, toLocal(frame, q));
+    return Math.abs(l.o - face) <= LINE_M && l.t >= chain.t0 - LINE_M && l.t <= chain.t1 + LINE_M;
+  });
+}
+
+/**
+ * Wohnungstrennwand (E2c): Räume beider Wohnungen an den Wandflächen und Wohnungsumrisse an der Achse nachführen. Die Räume
+ * werden geometrisch gefunden (Trennwände tragen keine Raumverweise); Schildpunkt und Fläche der Modellräume folgen.
+ */
+function shiftUnits(part: FpModel, units: FpUnit[], chain: WallChain, delta: number): FpUnit[] {
+  const th = chain.ax.w.thickness;
+  return units.map((u) => {
+    let changed = false;
+    const rooms = u.rooms.map((r) => {
+      // ein Raum liegt auf einer Seite; beide Flächen am Ausgangspolygon prüfen (nach dem Verschieben läge er auf der anderen)
+      const face = r.polygon.length < 3 ? undefined : [th / 2, -th / 2].find((x) => faceMoves(r.polygon, part.frame, chain, x));
+      if (face === undefined) return r;
+      const poly = shiftFace(r.polygon, part.frame, chain, face, delta);
+      changed = true;
+      const areaM2 = Math.round(polyArea(poly) * 100) / 100;
+      const mr = part.rooms.find((m) => inRing(fpModelToBuilding(part.frame, m.at), r.polygon));
+      if (mr) {
+        const at = toLocal(part.frame, innerPoint(poly));
+        part.rooms = part.rooms.map((x) => (x.id === mr.id ? { ...x, at: [r4(at[0]), r4(at[1])], areaM2 } : x));
+      }
+      return { ...r, polygon: poly, areaM2 };
+    });
+    const polygon = u.polygon.length >= 3 && faceMoves(u.polygon, part.frame, chain, 0) ? shiftFace(u.polygon, part.frame, chain, 0, delta) : u.polygon;
+    if (!changed && polygon === u.polygon) return u;
+    return { ...u, rooms, polygon };
+  });
+}
+
 /**
  * Lichte Tiefe der Räume links (+1) und rechts (−1) der Wand, gemessen in der Mitte der Wand senkrecht zu ihr bis zur nächsten
  * Kante des Raumpolygons (für die Maßeingabe). null, wenn kein Raum anliegt.
@@ -335,11 +405,19 @@ export function roomDepths(part: FpModel, units: readonly FpUnit[], wallId: stri
   const ax = axisOf(w);
   const n: FpModelPt = [-ax.ey, ax.ex];
   const mid = fpLineOf(ax, ax.len / 2, 0);
-  const depth = (roomId: string | undefined, sign: 1 | -1): { roomId: string; depth: number } | null => {
-    if (!roomId) return null;
-    const mr = part.rooms.find((r) => r.id === roomId);
-    const hit = mr ? dtoRoomAt(units, part.frame, mr.at) : null;
-    if (!hit) return null;
+  const depth = (roomId0: string | undefined, sign: 1 | -1): { roomId: string; depth: number } | null => {
+    let roomId = roomId0;
+    let hit: { ui: number; ri: number } | null = null;
+    if (roomId) {
+      const mr = part.rooms.find((r) => r.id === roomId);
+      hit = mr ? dtoRoomAt(units, part.frame, mr.at) : null;
+    } else {
+      // ohne Raumverweis (Trennwand): Raum neben der Wandmitte, Modellraum über seinen Schildpunkt
+      hit = dtoRoomAt(units, part.frame, [mid[0] + n[0] * sign * (w.thickness / 2 + 0.05), mid[1] + n[1] * sign * (w.thickness / 2 + 0.05)]);
+      const poly = hit ? units[hit.ui]!.rooms[hit.ri]!.polygon : null;
+      roomId = poly ? part.rooms.find((r) => inRing(fpModelToBuilding(part.frame, r.at), poly))?.id : undefined;
+    }
+    if (!hit || !roomId) return null;
     const poly = units[hit.ui]!.rooms[hit.ri]!.polygon.map((p) => toLocal(part.frame, p));
     const start: FpModelPt = [mid[0] + n[0] * sign * (w.thickness / 2 + 0.01), mid[1] + n[1] * sign * (w.thickness / 2 + 0.01)];
     const dir: FpModelPt = [n[0] * sign, n[1] * sign];
