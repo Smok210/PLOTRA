@@ -152,6 +152,8 @@ const PACKAGE_VERSION = '0.1.0';
  *    Möbeldrehung im Gebäuderahmen; Modell mit Wandöffnungen ohne Tür (`openings`).
  * 29 (Zweig modell12, Dok. 53 E5) = Bauteilmodell auch in den Stufen 1 und 2 im Gebäuderahmen (skew.rectified false): Wände,
  *    Türen, Fenster, Möbel, Balkone und Räume folgen dem zurückgedrehten Plan; nur Stufe 3 bleibt im rechtwinkligen Rahmen.
+ *    Dazu (Zweig wt/punkthaus): Punkthaus der Teilung (Windmühle um den innenliegenden Kern): Skelett mit festem Innenkern (Eckkern mit
+ *    Stichflur), Felder der Teilung unverändert – vorher „Kein Grundgerüst trägt die Teilung".
  */
 const DTO_REVISION = 29;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;

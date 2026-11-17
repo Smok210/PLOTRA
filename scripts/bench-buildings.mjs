@@ -29,6 +29,20 @@ const CASES = [
   { name: 'riegel', polygon: rect(80, 30), inputs: { typology: 'single-row' } },
   { name: 'zeilen', polygon: rect(80, 60), inputs: { typology: 'parallel' } },
   { name: 'block', polygon: rect(70, 70), inputs: { typology: 'perimeter' } },
+  // Punkthaus (17.11.2026): Kern innen mittig, vier Wohnungen als Windmühle – je Variante (16/17/18 m) ein Haus auf 30 × 30 m,
+  // fünf Geschosse (unter der Hochhausgrenze)
+  ...['pointHouse16m', 'pointHouse17m', 'pointHouse18m'].map((v) => ({
+    name: `punkt-${v.slice(10)}`, polygon: rect(30, 30), punkt: true,
+    inputs: { slabBuildings: false, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: false, pointHouseBuildings: true, pointHouseVariant: v, averageNumberOfFloorsMin: 5, averageNumberOfFloorsMax: 5 },
+  })),
+  // wie der gemeldete Fall (Staging, Projekt Cotta, Haus 2): Mix je zur Hälfte 2- und 3-Zi → „2× 2-Zi · 2× 3-Zi"
+  {
+    name: 'punkt-18m-mix', polygon: rect(30, 30), punkt: true,
+    inputs: {
+      slabBuildings: false, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: false, pointHouseBuildings: true, pointHouseVariant: 'pointHouse18m', averageNumberOfFloorsMin: 5, averageNumberOfFloorsMax: 5,
+      targetUnitDistribution: { targetDistribution: [{ name: 'Studio', percentage: 0 }, { name: '1-bed', percentage: 50 }, { name: '2-bed', percentage: 50 }, { name: '3-bed', percentage: 0 }, { name: '4-bed', percentage: 0 }] },
+    },
+  },
   { name: 'schief', polygon: [{ x: -35, y: -30 }, { x: 35, y: -35 }, { x: 30, y: 35 }, { x: -32, y: 28 }], inputs: { typology: 'perimeter' } },
   // Laubengang (14.11.2026): Riegel mit Laubengang-Option, Tiefen 10,5 und 11,5 m – nur mit --lg (bzw. --case=lg-…)
   ...[[60, 20], [80, 30]].flatMap(([w, h]) => [10.5, 11.5].map((d) => ({
@@ -66,6 +80,8 @@ const records = [];
 const flush = () => writeFileSync(outFile, JSON.stringify(records, null, 1));
 
 const lgOnly = process.argv.includes('--lg');
+// --punkt: nur die Punkthaus-Fälle (bzw. --case=punkt-…); der Standardlauf (24 Teilstücke) bleibt unverändert
+const punktOnly = process.argv.includes('--punkt');
 const blockRecords = [];
 /** ein Block wie der Server: Teilung → Ersatzteilungen → Ecken teilen; Ergebnis je Stufe */
 function planLikeServer(block, pipeline) {
@@ -99,6 +115,7 @@ function planLikeServer(block, pipeline) {
 for (const c of CASES) {
   if (onlyCase && c.name !== onlyCase) continue;
   if (!onlyCase && !!c.lg !== lgOnly) continue;
+  if (!onlyCase && !!c.punkt !== punktOnly) continue;
   const zone = makeZone(c.polygon);
   const result = generateOnParcel({ generativeZone: zone, inputs: c.inputs, plotraObjects: [], seed: 1 });
   const buildings = result.plotraObjects.filter((o) => o.type === 'building');

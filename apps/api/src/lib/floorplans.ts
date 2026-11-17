@@ -502,6 +502,12 @@ export class FloorplanService {
       const hint = 'Die Wohnungsteilung dieser Ecke stammt aus einer älteren Version – bitte den Baukörper neu generieren und die Grundrisse danach berechnen.';
       b.plan = { ...b.plan, notice_de: b.plan.notice_de ? `${b.plan.notice_de} ${hint}` : hint };
     }
+    // Punkthaus-Teilung vor Revision 16 (Querkern innen: die Wohnung hinter Treppe und Aufzug hat keinen Eingang) ohne Grundriss:
+    // derselbe Hinweis – seit Revision 16 steht dort der Eckkern mit Stichflur, die gespeicherte Teilung muss neu entstehen
+    if (!b.plan.variants.length && b.geom && (rev ?? 1) < 16 && isOldPointTeilung(b.geom)) {
+      const hint = 'Die Wohnungsteilung dieses Punkthauses stammt aus einer älteren Version (Kern ohne Stichflur) – bitte den Baukörper neu generieren und die Grundrisse danach berechnen.';
+      b.plan = { ...b.plan, notice_de: b.plan.notice_de ? `${b.plan.notice_de} ${hint}` : hint };
+    }
     delete b.preview;
     b.status = status;
     for (const p of b.parts) delete p.input;
@@ -660,4 +666,20 @@ export class FloorplanService {
     const cutoff = Date.now() - KEEP_FINISHED_MS;
     for (const [id, j] of this.jobs) if (j.finishedAt && Date.parse(j.finishedAt) < cutoff) this.jobs.delete(id);
   }
+}
+
+/**
+ * Punkthaus-Teilung (Windmühle): gerader Abschnitt mit genau einem Kern und vier Feldern, der Kern liegt innen – jede Kernecke
+ * bleibt mindestens 2,5 m hinter der Längsfassade (Abstand zur Mittellinie ≤ halbe Tiefe − 2,5 m).
+ */
+function isOldPointTeilung(geom: FloorplanBlockGeometry): boolean {
+  const t = geom['teilung'] as { cores?: { rect?: { x: number; y: number }[] }[]; fields?: unknown[] } | undefined;
+  const cl = geom.centerline;
+  if (!t || cl.length !== 2 || t.cores?.length !== 1 || t.fields?.length !== 4) return false;
+  const pts = t.cores[0]?.rect ?? [];
+  const [a, b] = cl as [{ x: number; y: number }, { x: number; y: number }];
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  if (!pts.length || !(len > 0)) return false;
+  const off = (p: { x: number; y: number }) => Math.abs(((p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x)) / len);
+  return pts.every((p) => off(p) <= geom.width / 2 - 2.5);
 }

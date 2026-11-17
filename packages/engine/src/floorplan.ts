@@ -147,8 +147,11 @@ export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
  *   oder Außenecke), wenn er weniger solche Wohnungen ergibt; Kern gerader Drei- und Mehrspänner als Puffer an der lauten Seite
  *   (Zweispänner behalten den Kern zum Hof); Ecken behalten die Wohnungstypen der Teilung ohne Lärm, wenn der Wohnungsmix sonst ±10 %
  *   verließe (kein Ausgleich über die geraden Abschnitte); Teilung.noise mit Befund. Ohne Lärmwerte unverändert.
+ * 16 (17.11.2026, Zweig wt/punkthaus): Punkthaus (Windmühle um den innenliegenden Kern) mit dem Eckkern samt Stichflur (6,75 m statt
+ *   5,125 m breit) – jede der vier Wohnungen liegt an Podest oder Stichflur; vorher blieb die Wohnung hinter der Treppe ohne Eingang
+ *   und der Grundrissgenerator plante das Haus nicht. Typ je Feld nach Fläche (größere Typen der Variante in die größeren Felder).
  */
-export const TEILUNG_REVISION = 15;
+export const TEILUNG_REVISION = 16;
 /**
  * Erste Revision, in der `isFlipped` eines Laubengang-Eckabschnitts die Galerieseite des zweiten Arms trägt (Regel LG-7a).
  * Bleibt 9 (Zusammenführung 15.11.2026): ausgeliefert wurde nur Revision 4 (keine Laubengang-Eckabschnitte). Laubengang-Eckabschnitte
@@ -1971,8 +1974,23 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
       ? lc(eckW, { landD, stich: ECK_STICH, noLegacy: true }) ?? lc(coreW, { landD })
       : lc(coreW, { landD, noLegacy: true }) ?? lc(eckW, { landD, stich: ECK_STICH, noLegacy: true }) ?? lc(coreW, { landD });
   // Free-standing square-ish block (point house) → inner core with a pinwheel of four units
-  const point = !generic && !lg && !corner && s0 && isPointBlock(strips.length, s0.len, w, input.startGable, input.endGable) ? layoutPoint(s0, y0, y1, coreW, coreD) : null;
-  let unitTypes: UnitType[] = point ? [0, 1, 2, 3].map((i) => input.units[i % input.units.length]) : corner ? corner.types : input.units;
+  // Kern des Punkthauses (17.11.2026): der Eckkern mit Stichflur (Breite eckW) statt des Querkerns – am Querkern liegt das Podest
+  // nur an einer Kernseite, die Wohnung an der Gegenseite (hinter Treppe und Aufzug) hätte keinen Eingang („Kein Grundgerüst trägt
+  // die Teilung"); der Stichflur neben der Treppe führt vom Podest bis an die Gegenseite. Nur wo der breitere Kern nicht passt, der Querkern.
+  const point = !generic && !lg && !corner && s0 && isPointBlock(strips.length, s0.len, w, input.startGable, input.endGable) ? layoutPoint(s0, y0, y1, eckW, coreD) ?? layoutPoint(s0, y0, y1, coreW, coreD) : null;
+  // Punkthaus: Typ je Feld nach Fläche (wie Regel B der Eckteilung) – die größeren Typen der Variante in die größeren Felder. Mit dem
+  // Eckkern sind die Felder an den Kern-Längsseiten breiter (z. B. 12,4 × 5,9 m) als die an den Schmalseiten (5,6 × 11,1 m); ein
+  // 3-Zi-Typ im schmalen Feld fand keinen Grundriss. Die Zahl der Wohnungen je Typ bleibt unverändert.
+  const pointTypes = (l: BlockLayout): UnitType[] => {
+    const cyc = [0, 1, 2, 3].map((i) => input.units[i % input.units.length]);
+    const area = l.tiles.map((ps) => ps.reduce((sum, q) => sum + (q.x1 - q.x0) * (q.y1 - q.y0), 0));
+    const order = area.map((_, i) => i).sort((a, b) => area[b] - area[a] || a - b);
+    const bySize = cyc.map((t, i) => ({ t, i })).sort((a, b) => UNIT_SIZES[b.t].nominal - UNIT_SIZES[a.t].nominal || a.i - b.i).map((x) => x.t);
+    const out = [...cyc];
+    order.forEach((tile, k) => { out[tile] = bySize[k]; });
+    return out;
+  };
+  let unitTypes: UnitType[] = point ? pointTypes(point) : corner ? corner.types : input.units;
   const layStraight = (ws?: typeof widthSpan): BlockLayout => fitStripDepths(layoutBlock(strips, shares, y0, y1, coreW, coreD, cfg.shaftWallThickness, input.startGable, input.endGable, laengs, ws), w, y1);
   // Verbreiterte Endwohnung nur, wenn dadurch keine Wohnung aus dem Flächenband ihres Typs fällt – sonst die Teilung
   // nach Flächen (die Variantenwahl in building.ts meidet dann die nicht planbare Variante)
@@ -2086,7 +2104,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
     if (!sides.size || !s0) return null;
     const key = [...sides].sort().join(',');
     if (!coveredPlans.has(key)) {
-      const l = layoutPointCovered(s0, y0, y1, coreW, coreD, sides);
+      const l = layoutPointCovered(s0, y0, y1, eckW, coreD, sides) ?? layoutPointCovered(s0, y0, y1, coreW, coreD, sides);
       const big = [...input.units].sort((a, b) => UNIT_SIZES[b].nominal - UNIT_SIZES[a].nominal);
       coveredPlans.set(key, l ? { apt: shrinkTiles(l.tiles, cfg.unitSeparatingWallThickness, l.cores, cfg.shaftWallThickness), walls: unitWallEdges(l.tiles), types: [big[0], big[1] ?? big[0]] } : null);
     }
