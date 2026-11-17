@@ -83,7 +83,7 @@ export function isLearningAdmin(ctx: Ctx, user: Pick<UserRow, 'email'>): boolean
 type Pt2 = [number, number] | { x: number; y: number };
 interface MWall { id: string; a: Pt2; b: Pt2; kind?: string; roomLeft?: string | null; roomRight?: string | null; unitId?: string }
 interface MRoom { id: string; type?: string; areaM2?: number; unitId?: string | null }
-interface MDoor { id: string; kind?: string; rooms?: string[]; hinge?: string; swingInto?: string | null }
+interface MDoor { id: string; kind?: string; wallId?: string; rooms?: string[]; hinge?: string; swingInto?: string | null }
 interface MFurn { id: string; type?: string; roomId?: string }
 interface BaseUnit { index?: number; unitType?: string; persons?: number; polygon?: { x: number; y: number }[] }
 
@@ -186,6 +186,25 @@ function netEffect(ops: PlanOp[]): Map<string, unknown> {
         m.set(`room:${o.id}`, { ...prev, ...(o.label !== undefined ? { label: o.label } : {}), ...(o.type !== undefined ? { type: o.type } : {}) });
         break;
       }
+      // Editor E2b/E2c und Möbelkatalog (Autonomlauf 17.11.2026)
+      case 'wall.remove':
+        m.set(`wall.remove:${o.id}`, true);
+        break;
+      case 'wall.add':
+        m.set(`wall.add:${o.id}`, { roomId: o.roomId, type: o.type ?? null, door: o.door ?? null });
+        break;
+      case 'door.add':
+        m.set(`door.add:${o.id}`, { wallId: o.wallId });
+        break;
+      case 'door.remove':
+        m.set(`door.remove:${o.id}`, true);
+        break;
+      case 'furniture.add':
+        m.set(`furniture.add:${o.id}`, { type: o.type, w: o.w });
+        break;
+      case 'furniture.swap':
+        m.set(`furniture.swap:${o.id}`, { type: o.type, w: o.w });
+        break;
     }
   }
   return m;
@@ -195,7 +214,8 @@ function netEffect(ops: PlanOp[]): Map<string, unknown> {
 
 export interface FeedbackSignal {
   op: string;
-  signal: 'room.area' | 'room.retype' | 'room.rename' | 'furniture.remove' | 'furniture.move' | 'door.flip' | 'door.move' | 'wall.move';
+  signal: 'room.area' | 'room.retype' | 'room.rename' | 'furniture.remove' | 'furniture.move' | 'door.flip' | 'door.move' | 'wall.move'
+    | 'room.merge' | 'room.split' | 'door.add' | 'door.remove' | 'furniture.add' | 'furniture.swap';
   elementId: string;
   roomType: string | null;
   otherType: string | null;
@@ -318,6 +338,38 @@ export function deriveSignals(base: unknown, prevOps: PlanOp[], nextOps: PlanOp[
         detail: { furniture: f?.type ?? null, ...(removed ? {} : { rotation: (b as { rotation?: number } | undefined)?.rotation ?? null }) },
         context: { ...ctxBase, ...unitCtx(room?.unitId) },
       });
+    } else if (kind === 'wall.remove') {
+      // Räume zusammengelegt: der kleinere Raum geht im größeren auf (gerichtetes Signal „kleiner“ für seinen Typ)
+      if (!b) continue;
+      const w = idx.walls.get(id);
+      const rooms = [w?.roomLeft, w?.roomRight].map((r) => (r ? idx.rooms.get(r) : undefined)).filter((r): r is NonNullable<typeof r> => !!r && UNIT_ROOM(r.type));
+      if (rooms.length < 2) continue;
+      rooms.sort((x, y) => (x.areaM2 ?? 0) - (y.areaM2 ?? 0));
+      const [small, big] = rooms as [typeof rooms[number], typeof rooms[number]];
+      const ts = typeOf(small.id, before), tb = typeOf(big.id, before);
+      out.push({ op: 'wall.remove', signal: 'room.merge', elementId: id, roomType: ts, otherType: tb, value: -1, valueM: null, dir: -1, label_de: `Wand zwischen ${ts} und ${tb} entfernt – Räume zusammengelegt`, detail: { smallAreaM2: r2(small.areaM2 ?? 0), bigAreaM2: r2(big.areaM2 ?? 0) }, context: { ...ctxBase, ...unitCtx(small.unitId), roomAreaM2: r2(round(small.areaM2 ?? 0, 0.05)) } });
+    } else if (kind === 'wall.add') {
+      if (!b) continue;
+      const spec = b as { roomId: string; type: string | null; door: boolean | null };
+      const room = idx.rooms.get(spec.roomId);
+      const t0 = typeOf(spec.roomId, before);
+      out.push({ op: 'wall.add', signal: 'room.split', elementId: id, roomType: t0, otherType: spec.type, value: null, valueM: null, dir: 0, label_de: `Raum ${t0 ?? '?'} geteilt${spec.type ? ` (neu: ${spec.type})` : ''}`, detail: { door: spec.door }, context: { ...ctxBase, ...unitCtx(room?.unitId), ...(room?.areaM2 ? { roomAreaM2: r2(round(room.areaM2, 0.05)) } : {}) } });
+    } else if (kind === 'door.add' || kind === 'door.remove') {
+      if (!b) continue;
+      const wallId = kind === 'door.add' ? (b as { wallId: string }).wallId : idx.doors.get(id)?.wallId;
+      const w = wallId ? idx.walls.get(wallId) : undefined;
+      const d = idx.doors.get(id);
+      const ids = kind === 'door.add' ? [w?.roomLeft, w?.roomRight] : (d?.rooms ?? []);
+      const types = ids.map((r) => typeOf(r, after) ?? '?');
+      const room = ids.map((r) => (r ? idx.rooms.get(r) : undefined)).find((r) => r?.unitId);
+      out.push({ op: kind, signal: kind, elementId: id, roomType: types[0] ?? null, otherType: types[1] ?? null, value: null, valueM: null, dir: 0, label_de: `Tür ${kind === 'door.add' ? 'eingesetzt' : 'entfernt'}${types.length ? ` (${types.join('/')})` : ''}`, detail: {}, context: { ...ctxBase, ...unitCtx(room?.unitId) } });
+    } else if (kind === 'furniture.add' || kind === 'furniture.swap') {
+      if (!b) continue;
+      const nf = b as { type: string; w: number };
+      const f = idx.furniture.get(id);
+      const rtp = typeOf(f?.roomId, after);
+      const room = f?.roomId ? idx.rooms.get(f.roomId) : undefined;
+      out.push({ op: kind, signal: kind, elementId: id, roomType: rtp, otherType: null, value: null, valueM: r2(nf.w), dir: 0, label_de: kind === 'furniture.add' ? `Möbel ${nf.type} hinzugefügt` : `Möbel ${f?.type ?? id} getauscht gegen ${nf.type} (${de(nf.w * 100, 0)} cm)`, detail: { furniture: nf.type, from: f?.type ?? null, widthM: r2(nf.w) }, context: { ...ctxBase, ...unitCtx(room?.unitId) } });
     } else if (kind === 'door.flip' || kind === 'door.move') {
       const d = idx.doors.get(id);
       const types = (d?.rooms ?? []).map((r) => typeOf(r, after) ?? '?');
@@ -450,6 +502,8 @@ function contributions(s: SignalRow): [string, number][] {
     out.push([`room:${s.room_type}`, s.value]);
     if (s.room_type === 'DIELE' || s.room_type === 'FLUR') out.push(['weight:s_circ', -Math.sign(s.value)]);
   }
+  // zusammengelegt: der aufgegangene Raumtyp war zu groß bzw. überflüssig – wie eine deutliche Verkleinerung
+  if (s.signal === 'room.merge' && s.room_type) out.push([`room:${s.room_type}`, -0.25]);
   if (s.signal === 'room.retype' && s.room_type !== s.other_type) {
     if (s.room_type === 'ABSTELL') out.push(['weight:s_storage', -1]);
     if (s.other_type === 'ABSTELL') out.push(['weight:s_storage', 1]);

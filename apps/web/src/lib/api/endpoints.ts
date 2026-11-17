@@ -190,7 +190,7 @@ export const getPlanEdit = <B = unknown>(key: PlanEditKey) => http.get<{ edit: P
  */
 export const savePlanEdit = async (
   key: PlanEditKey,
-  body: { variantKey: string; generatorVersion?: string | null; base?: unknown; ops: PlanOp[]; ifRevision?: number }
+  body: { variantKey: string; generatorVersion?: string | null; base?: unknown; ops: PlanOp[]; ifRevision?: number; learningContext?: Record<string, unknown> }
 ) => (await http.put<{ edit: PlanEdit }>(planEditPath(key), body, { timeout: TIMEOUT.long })).edit;
 
 /**

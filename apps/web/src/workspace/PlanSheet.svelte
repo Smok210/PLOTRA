@@ -250,6 +250,9 @@
   function toolOp(clientX: number, clientY: number): PlanOp | null {
     const tl = tool;
     if (!tl || !building) return null;
+    // ohne Vorschau rechnen: sonst steht die einzufügende Wand schon im Modell und der Raum lässt sich nicht mehr teilen
+    // (Browsertest 17.11.: der Klick setzte nichts)
+    planEditor.setPreview(building.id, tl.blockIndex, null);
     const parts = partsOf(tl.blockIndex);
     const part = parts ? partOfRoom(parts, tl.roomId) : undefined;
     const it = shown.find((x) => x.blockIndex === tl.blockIndex);

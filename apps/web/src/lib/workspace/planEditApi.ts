@@ -16,7 +16,9 @@ export const planEditApi: PlanEditApi = {
       throw e;
     }
   },
-  save: (projectId, scenarioId, buildingId, blockIndex, body) => savePlanEdit({ projectId, scenarioId, buildingId, blockIndex }, body),
+  // Lernkontext ohne Ortsbezug (Dok. 52 §4.4 Nr. 5): Landesrecht, mit dem gerechnet wurde bzw. das am Standort gilt
+  save: (projectId, scenarioId, buildingId, blockIndex, body) =>
+    savePlanEdit({ projectId, scenarioId, buildingId, blockIndex }, { ...body, learningContext: { state: detailedPlans.entries[buildingId]?.job?.settings?.state ?? detailedPlans.legalState } }),
   remove: (projectId, scenarioId, buildingId, blockIndex) => deletePlanEdit({ projectId, scenarioId, buildingId, blockIndex }),
   // Landesrecht, mit dem der Grundriss berechnet wurde (Auftrag); sonst das aktuelle (Standort bzw. Übersteuerung)
   check: (projectId, scenarioId, buildingId, blockIndex, variant) =>

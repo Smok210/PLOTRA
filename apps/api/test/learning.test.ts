@@ -131,6 +131,25 @@ describe('Signale aus der Ausgangsfassung (L-a, rein)', () => {
     expect(deriveSignals(BASE, prev, [])[0]!.dir).toBe(-1);
   });
 
+  it('Editor E2b/E2c und Katalog: Wand löschen/einfügen, Tür setzen/entfernen, Möbel hinzufügen/tauschen werden protokolliert', () => {
+    const s = deriveSignals(BASE, [], [
+      { op: 'wall.remove', id: 'w28' },
+      { op: 'wall.add', id: 'nw1', roomId: 'r4', p: [3, 3], angle: 90, door: true },
+      { op: 'door.add', id: 'nd1', wallId: 'w30', t: 1 },
+      { op: 'door.remove', id: 'd2' },
+      { op: 'furniture.add', id: 'nf1', type: 'sessel', w: 0.8, d: 0.85, t: 1, offset: 0.05, rotation: 0, refWallId: 'w1' },
+      { op: 'furniture.swap', id: 'm5', type: 'sofa', w: 2.4, d: 0.9, t: 1, offset: 0.05, rotation: 0 },
+    ] as PlanOp[]);
+    const by = Object.fromEntries(s.map((x) => [x.signal, x]));
+    expect(Object.keys(by).sort()).toEqual(['door.add', 'door.remove', 'furniture.add', 'furniture.swap', 'room.merge', 'room.split']);
+    // Bad (4,5 m²) geht im Wohnraum auf: gerichtetes Signal „Bad kleiner“
+    expect(by['room.merge']).toMatchObject({ roomType: 'BAD', otherType: 'WOHNEN', dir: -1 });
+    expect(by['room.split']).toMatchObject({ roomType: 'WOHNEN' });
+    expect(by['furniture.swap']!.label_de).toBe('Möbel sofa getauscht gegen sofa (240 cm)');
+    const json = JSON.stringify(s.map((x) => x.context));
+    expect(json).not.toMatch(/"x"|"y"|polygon|outline|address|lat|lon/i);
+  });
+
   it('Verdichtung: Gewichte aus eindeutigen Korrekturen, Einigkeit und Stufen begrenzt', () => {
     let id = 0;
     const row = (office: string, project: string, signal: string, roomType: string, otherType: string | null, value: number | null, dir: number) => ({
