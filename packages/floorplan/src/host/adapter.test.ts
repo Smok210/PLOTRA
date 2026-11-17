@@ -256,6 +256,17 @@ describe('laubengangCornerParts (Regel LG-2c)', () => {
     for (const p of g.parts) expect(p.skew).toHaveLength(1);
     expect(g.parts[0]!.input.options?.skewRoomMinScale ?? 1).toBeGreaterThan(1);
     expect(g.parts[1]!.input.options?.skewRoomMinScale).toBeUndefined();
+    // Gelenkdaten an den Generator nur mit skewChains (Standard aus: Eingaben wie zuvor)
+    for (const p of g.parts) expect(p.input.skewJoints).toBeUndefined();
+    const gk = blockToGenInputs(block(cl, { width: 10.5, teilung: t as never }), { ...SN, skewChains: true });
+    expect(gk.ok).toBe(true);
+    if (!gk.ok) return;
+    for (const p of gk.parts) {
+      expect(p.input.skewJoints).toHaveLength(1);
+      const j = p.input.skewJoints![0]!;
+      expect(Math.abs(j.intoA.x * j.intoB.x + j.intoA.y * j.intoB.y)).toBeLessThan(1e-9);
+      expect(j.spanU).toBe(10500);
+    }
   });
 
   it('schief mit Lärmseite: zuerst mit Lärmangaben (quietRetry), skewNoise false plant beide Teilstücke ohne; skewReserve false ohne Reserve', () => {

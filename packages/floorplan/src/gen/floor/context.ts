@@ -15,7 +15,7 @@
  */
 import {
   type BoxSide, type BoundaryLabel, type CorePlacement, type FacadeEdge, type Id, type Interval, type LabelKind, type Mm, type ParamKey,
-  type PlateContext, type Rect, type Sector8, type ShaftPlan, type Skeleton, type SlotContext, type SlotPartition,
+  type PlateContext, type Rect, type Sector8, type ShaftPlan, type Skeleton, type SkewSlotCtx, type SlotContext, type SlotPartition,
   type TrackedProfileView, type Transform2, type Typology,
 } from '@/model';
 import { cmpStr, deriveSeed, hashHex, makeId, stableStringify } from '@/core';
@@ -203,7 +203,35 @@ function sortLabels(ls: BoundaryLabel[]): BoundaryLabel[] {
   return ls.sort((a, b) => cmpStr(a.kind, b.kind) || rank(a.side) - rank(b.side) || a.interval.lo - b.interval.lo || a.interval.hi - b.interval.hi || cmpStr(a.id, b.id));
 }
 
-type CtxCore = Pick<SlotContext, 'unitType' | 'persons' | 'rooms' | 'mode' | 'kind' | 'typology' | 'box' | 'voids' | 'labels' | 'entry' | 'daySide' | 'nightSide' | 'galleryFacadeSide' | 'facadeAxisGrid' | 'targetArea' | 'areaBand'>;
+type CtxCore = Pick<SlotContext, 'unitType' | 'persons' | 'rooms' | 'mode' | 'kind' | 'typology' | 'box' | 'voids' | 'labels' | 'entry' | 'daySide' | 'nightSide' | 'galleryFacadeSide' | 'facadeAxisGrid' | 'targetArea' | 'areaBand' | 'skew'>;
+
+/** Rand um den Slot, auf den die Anker-Bereiche eines schiefen Eckgelenks begrenzt werden (mm) */
+const SKEW_CLAMP = 20_000;
+/** kleinste Überdeckung Slot ∩ Gelenk, ab der der Slot im Gelenk liegt (mm²) */
+const SKEW_MIN_OVERLAP = 1_000_000;
+
+/** Schiefes Eckgelenk im Slot-Rahmen (gen/unit/skewJoint.ts); undefined, wenn der Slot nicht im Gelenk liegt */
+function slotSkew(plate: PlateContext, rects: readonly Rect[], dx: number, dy: number, box: Rect): SkewSlotCtx | undefined {
+  for (const j of plate.skewJointsLocal ?? []) {
+    let ov = 0;
+    for (const r of rects) {
+      const i = intersection(r, j.joint);
+      if (i) ov += (i.x1 - i.x0) * (i.y1 - i.y0);
+    }
+    if (ov < SKEW_MIN_OVERLAP) continue;
+    const cl = (r: Rect): Rect => {
+      const t = translate(r, dx, dy);
+      const c = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+      const xl = box.x0 - SKEW_CLAMP;
+      const xh = box.x1 + SKEW_CLAMP;
+      const yl = box.y0 - SKEW_CLAMP;
+      const yh = box.y1 + SKEW_CLAMP;
+      return { x0: c(t.x0, xl, xh), y0: c(t.y0, yl, yh), x1: c(t.x1, xl, xh), y1: c(t.y1, yl, yh) };
+    };
+    return { joint: translate(j.joint, dx, dy), a: j.a.map(cl), b: j.b.map(cl), facA: cl(j.facA), facB: cl(j.facB), cores: j.cores.map(cl), coreFrames: [...j.coreFrames], pi: translate(j.pi, dx, dy), tan: Math.round(j.tan * 1e4) / 1e4, shrink: j.shrink };
+  }
+  return undefined;
+}
 
 /** Quantised D4 encoding of a context under transform t (architektur-generator §4.7). */
 function encodeContext(c: CtxCore, t: Transform2): string {
@@ -240,6 +268,8 @@ function encodeContext(c: CtxCore, t: Transform2): string {
     sides: [side(c.daySide), side(c.nightSide), side(c.galleryFacadeSide ?? null)],
     labels,
     grid,
+    // schiefes Eckgelenk: nur angehängt, wenn vorhanden (Schlüssel ohne Gelenk unverändert)
+    ...(c.skew ? { skew: [rr(c.skew.joint), c.skew.a.map(rr).map((x) => x.join(',')).sort(cmpStr), c.skew.b.map(rr).map((x) => x.join(',')).sort(cmpStr), rr(c.skew.facA), rr(c.skew.facB), c.skew.cores.map(rr).map((x) => x.join(',')).sort(cmpStr), c.skew.coreFrames.join(''), rr(c.skew.pi), c.skew.tan, c.skew.shrink] } : {}),
   });
 }
 
@@ -435,6 +465,8 @@ export function buildSlotContexts(part: SlotPartition, sk: Skeleton, sp: ShaftPl
       targetArea: slot.targetArea,
       areaBand: [slot.areaBand[0], slot.areaBand[1]],
     };
+    const skew = slotSkew(plate, slot.rects, dx, dy, box);
+    if (skew) core.skew = skew;
     const canon = canonicalD4(box, (t) => encodeContext(core, t));
     // canonical label ids: numbered per kind in the canonical label order ⇒ equal ids in contexts sharing a key
     const pairs = labels.map((l) => ({ l, m: mapLabel(canon.t, box, l) }));
@@ -542,5 +574,6 @@ export function canonicalizeContext(ctx: SlotContext): SlotContext {
   };
   if (ctx.galleryFacadeSide) out.galleryFacadeSide = applyD4Side(t.d4, ctx.galleryFacadeSide);
   else delete out.galleryFacadeSide;
+  if (ctx.skew) out.skew = { ...ctx.skew, joint: applyD4Rect(t, ctx.skew.joint), a: ctx.skew.a.map((r) => applyD4Rect(t, r)), b: ctx.skew.b.map((r) => applyD4Rect(t, r)), facA: applyD4Rect(t, ctx.skew.facA), facB: applyD4Rect(t, ctx.skew.facB), cores: ctx.skew.cores.map((r) => applyD4Rect(t, r)), pi: applyD4Rect(t, ctx.skew.pi) };
   return out;
 }

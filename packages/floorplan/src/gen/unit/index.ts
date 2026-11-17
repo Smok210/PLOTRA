@@ -9,13 +9,14 @@ import { OWN_SHAFT } from './engine/intents';
 import { Lru } from './engine/memo';
 import { unitParams, type CompactOptions } from './engine/params';
 import { genericDerive } from './generic';
-import { streifenMemoTag, streifenMild, zoneDerive } from './zones';
+import { streifenMemoTag, streifenMild, withSkewStrict, zoneDerive } from './zones';
 import { hasLoggia, loggiaSituation } from './loggiaTrigger';
 import { AUTO_KINDS, contractKitchenKind, kitchenAccepts, kitchenKindOf, kitchenRank, kochnischeBelow, type KitchenKind } from './kitchen';
 import { LIBRARY_VERSION } from './library';
 import { ASPECT_SEVERE } from '@/rules';
 
 import { stichLast, trimStich } from './stich';
+import { SKEW_CHAIN_COST, SKEW_CHAIN_TERM } from './skewJoint';
 import { wohnflurVariant } from './wohnflur';
 import { strategyDerive } from './strategies';
 
@@ -41,6 +42,7 @@ export { runProbes, furnitureCost, type ProbeRoom } from './probes';
 export { genericDerive, genericPattern, instanceIntents } from './generic';
 export { searchDerive } from './search';
 export { streifenMemoTag, withStreifenMild, zoneDerive, type ZoneSearchHint } from './zones';
+export { SKEW_CHAIN_COST, SKEW_CHAIN_TERM } from './skewJoint';
 export { STRATEGY_SEARCH_SHARE, STRATEGY_SEARCH_SHARE_FIRST, strategyDerive, type StrategyDeriveResult } from './strategies';
 export { AUTO_KINDS, KITCHEN_ALONG, contractKitchenKind, diverseByKind, kitchenAccepts, kitchenKindOf, kitchenRank, type KitchenKind } from './kitchen';
 export { kitchenVariant, kitchenVariants } from './library/kitchenVariants';
@@ -97,6 +99,8 @@ const KITCHEN_FALLBACK_SHARE = 0.5;
  */
 const VARIANT_SEARCH_SHARE = 0.5;
 const VARIANT_DERIVATIONS_MAX = 3;
+/** schiefe Ecke: Budget-Anteil der Zonen-Suche, wenn alle Grundrisse eines Gelenk-Felds eine Kette aus Nebenräumen haben */
+const SKEW_SEARCH_SHARE = 1;
 
 /** Context fingerprint without toFloor / slotId (the result must not depend on them). */
 function ctxKey(ctx: SlotContext): string {
@@ -481,6 +485,26 @@ function deriveUncached(ctx: SlotContext, lib: readonly UnitPattern[], cert: Lib
       if (!v) continue;
       const dev = v.status === 'sonderloesung' && v.deviations_de.length ? ` – Sonderlösung, Abweichungen: ${v.deviations_de.join('; ')}` : '';
       d.trace.unshift(trace('fallback', 'TEMPLATE_VARIANT', `Kein Grundriss aus den Standardvorlagen – Vorlagenvariante „${v.label_de}“${dev}`, ['RFC 013', 'Regelwerk C4'], { variant: v.id, status: v.status }));
+    }
+  }
+  // schiefe Ecke (gen/unit/skewJoint.ts, Koordinator 17.11.2026): haben alle Grundrisse des Felds eine Kette aus Bad, WC oder
+  // Abstell quer zur Lagengrenze (Rückdrehen nur in Stufe 3), sucht die Zonen-Suche (volles Budget, Ketten vor der Bewertung
+  // übergangen) mit; ihre Grundrisse mit
+  // kürzerer Kette kommen vor die übrigen – die bisherigen bleiben (kein Planverlust), die Kosten entscheiden im Geschoss
+  if (ctx.skew && derivations.length && derivations.every((d) => (d.costTerms[SKEW_CHAIN_TERM] ?? 0) > SKEW_CHAIN_COST + 1e-9)) {
+    const worst = Math.min(...derivations.map((d) => d.costTerms[SKEW_CHAIN_TERM] ?? 0));
+    const z = withSkewStrict(() => zoneDerive(ctx, baseCert, P, budget, undefined, opts, undefined, SKEW_SEARCH_SHARE));
+    env.rejections.push(...z.rejections);
+    let better = z.derivations.filter((d) => (d.costTerms[SKEW_CHAIN_TERM] ?? 0) < worst - 1e-9);
+    if (!better.length && opts.storage.enabled) {
+      // … auch mit den Instanzen ohne Abstellraum (weniger Nebenräume am Gelenk; EV-STORAGE meldet den fehlenden Raum)
+      const zs = withSkewStrict(() => zoneDerive(ctx, baseCert, P, budget, undefined, { ...opts, storage: { ...opts.storage, enabled: false } }, undefined, SKEW_SEARCH_SHARE));
+      env.rejections.push(...zs.rejections);
+      better = zs.derivations.filter((d) => (d.costTerms[SKEW_CHAIN_TERM] ?? 0) < worst - 1e-9);
+    }
+    if (better.length) {
+      for (const d of better) d.trace.unshift(trace('derive', 'SKEW_CHAIN', 'Schiefe Ecke: Zonen-Suche ohne Kette aus Nebenräumen quer zur Lagengrenze (starres Rückdrehen)', ['Dok. 53 E1']));
+      derivations = [...better, ...derivations].slice(0, Math.max(derivations.length, budget.derivationsPerContext) + better.length);
     }
   }
   // RFC 015 (strategie-engine §6.2): option „Entwurfsstrategien“ – situation, strategy plan and the layouts of the

@@ -15,7 +15,7 @@ import { cmpStr, fmtM2, fmtNum, m2, makeId, resolveProjectOptions, toM } from '@
 import {
   areaMm2, aspect, bboxOf, clipDifference, decomposeArms, dominantAxisDeg, innerRectilinearApprox, insetRectilinear, isRectilinear,
   localFrameOrigin, maxRectDecomposition, normalizePolygon, outwardAzimuth, polygonArea, polygonBBox, polygonEdges, rect,
-  rectsToPolygons, sector8, snapPolygon, toLocal,
+  rectsToPolygons, sector8, snapPolygon, toLocal, toLocalPoint,
 } from '@/geom';
 import { facesWind, laOfLevel, ldenOfLevel, measuredSunHours, nightClassOfLevel, noiseClassOfLevel, noiseTags } from '@/rules';
 import { floorFinding } from './findings';
@@ -489,6 +489,7 @@ export function analysePlate(input: GenInput, P: ProfileView): PlateContext {
 
   // fixed cores and shafts in LOCAL
   const fixedShaftsLocal = (input.fixedShafts ?? []).map(toLocalRect).sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
+  const skewJointsLocal = skewJointsToLocal(input, rotDeg, origin, fixedCoresLocal);
 
   const nufEstimate: M2 = m2(innerArea * NUF_FACTOR);
   // Fixer 1: the real outline outside the usable plate (wedge, curve, staircase) is kept as Restfläche and drawn
@@ -513,8 +514,80 @@ export function analysePlate(input: GenInput, P: ProfileView): PlateContext {
     ...(residualLocal.length ? { residualLocal } : {}),
     fixedCoresLocal,
     fixedShaftsLocal,
+    ...(skewJointsLocal.length ? { skewJointsLocal } : {}),
     warnings,
   };
+}
+
+/** Reichweite der Anker-Bereiche (Schenkel, Fassaden) über das Gelenk hinaus; je Slot auf dessen Umgebung beschnitten */
+const SKEW_FAR = 100_000;
+/** Kern berührt die Gelenkseite zu einem Schenkel (Trennwand dazwischen), mm */
+const SKEW_CORE_TOUCH = 450;
+
+/**
+ * Schiefe Eckgelenke (GenInput.skewJoints) im LOCAL-Rahmen: Gelenkrechteck und Anker der Lagen A/B (gen/unit/skewJoint.ts).
+ * Kerne gehen wie im Host (host/skew.ts jointObjects) mit dem Schenkel, in den sie reichen, sonst mit der näheren Gelenkseite.
+ */
+function skewJointsToLocal(input: GenInput, rotDeg: Deg, origin: Vec2, cores: readonly { rect: Rect }[]): NonNullable<PlateContext['skewJointsLocal']> {
+  const out: NonNullable<PlateContext['skewJointsLocal']> = [];
+  for (const j of input.skewJoints ?? []) {
+    const P = toLocalPoint(j.p, rotDeg, origin);
+    const dir = (d: Vec2): Vec2 => {
+      const q = toLocalPoint({ x: j.p.x + d.x * 10_000, y: j.p.y + d.y * 10_000 }, rotDeg, origin);
+      const v = { x: (q.x - P.x) / 10_000, y: (q.y - P.y) / 10_000 };
+      // LOCAL ist achsparallel zu den Schenkeln: auf die Achse runden
+      return Math.abs(v.x) >= Math.abs(v.y) ? { x: Math.sign(v.x), y: 0 } : { x: 0, y: Math.sign(v.y) };
+    };
+    const A = dir(j.intoA);
+    const B = dir(j.intoB);
+    if (A.x * B.x + A.y * B.y !== 0) continue;
+    const at = (u: number, v: number): Vec2 => ({ x: P.x + B.x * u + A.x * v, y: P.y + B.y * u + A.y * v });
+    const box = (u0: number, u1: number, v0: number, v1: number): Rect => {
+      const p = at(u0, v0);
+      const q = at(u1, v1);
+      return { x0: Math.min(p.x, q.x), y0: Math.min(p.y, q.y), x1: Math.max(p.x, q.x), y1: Math.max(p.y, q.y) };
+    };
+    const U = j.spanU;
+    const V = j.spanV;
+    const a: Rect[] = [box(-U - SKEW_FAR, 0, 0, SKEW_FAR)];
+    const b: Rect[] = [box(0, SKEW_FAR, -V - SKEW_FAR, 0)];
+    const jc: Rect[] = [];
+    // spitzes Gelenk: ein Kern, der bis an einen Nachbarschenkel reicht, kann nicht in die andere Lage (der Keil schlösse sich
+    // gegen die starren Räume des Schenkels); stumpfes Gelenk: der Keil öffnet sich (Trapezkern), Kerne binden nicht
+    let canA = true;
+    let canB = true;
+    for (const c of cores) {
+      const r = c.rect;
+      const cs = [{ x: r.x0, y: r.y0 }, { x: r.x1, y: r.y0 }, { x: r.x1, y: r.y1 }, { x: r.x0, y: r.y1 }];
+      const uv = cs.map((p) => ({ u: (p.x - P.x) * B.x + (p.y - P.y) * B.y, v: (p.x - P.x) * A.x + (p.y - P.y) * A.y }));
+      const near = uv.some((q) => q.u > -U - 1000 && q.u < 1000 && q.v > -V - 1000 && q.v < 1000);
+      if (!near) continue;
+      const hasA = uv.some((q) => q.v > 50);
+      const hasB = uv.some((q) => q.u > 50);
+      if (hasA && hasB) continue;
+      if (hasA) a.push({ ...r });
+      else if (hasB) b.push({ ...r });
+      else if (j.shrink) {
+        jc.push({ ...r });
+        if (uv.some((q) => q.v > -SKEW_CORE_TOUCH)) canB = false;
+        if (uv.some((q) => q.u > -SKEW_CORE_TOUCH)) canA = false;
+      }
+    }
+    const coreFrames: ('A' | 'B')[] = canA && canB ? ['A', 'B'] : canA ? ['A'] : canB ? ['B'] : ['A', 'B'];
+    out.push({
+      joint: box(-U, 0, -V, 0),
+      a,
+      b,
+      facA: box(-U - SKEW_FAR, -U, -V - SKEW_FAR, SKEW_FAR),
+      facB: box(-U - SKEW_FAR, SKEW_FAR, -V - SKEW_FAR, -V),
+      cores: jc,
+      coreFrames: jc.length ? coreFrames : [],
+      pi: { x0: P.x, y0: P.y, x1: P.x, y1: P.y },
+      tan: j.tan,
+      shrink: j.shrink,
+    });
+  }
+  return out;
 }
 
 /**

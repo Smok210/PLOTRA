@@ -3,7 +3,7 @@
  * Gebäudetiefen) durch Engine (`generateOnParcel`) und Generator (pipeline 'v2') und meldet je Eckabschnitt
  * (Block mit Knick in der Mittellinie), ob ein sauberer Grundriss mit Mehrspänner-Kern in der Innenecke entsteht.
  *
- * Aufruf (vorher: npm run build -w packages/engine && npm run build -w packages/floorplan):
+ * Aufruf (vorher: npm run build -w packages/engine && npm run build -w packages/floorplan; CM_KETTEN=1: Gelenkdaten an den Generator, skewChains):
  *   node scripts/corner-matrix.mjs [--name=cm] [--only=<Teilstring der Fall-ID>] [--shard=i/n]   (i = 0…n-1)
  *   node scripts/corner-matrix.mjs --summary=<name>   fasst out/cornerMatrix/<name>*.json (alle Shards) zusammen
  *   node scripts/corner-matrix.mjs --list             listet die Fälle
@@ -206,7 +206,7 @@ function engineViolations(raw, geom, teilung) {
 }
 
 // ── Messung eines Eckabschnitts ────────────────────────────────────────────────────────────────────────────────────
-function measureCorner(c, bIndex, raw, geom, blockIndex, depthM, shape, settings = { state: 'SN', effort: 'normal' }) {
+function measureCorner(c, bIndex, raw, geom, blockIndex, depthM, shape, settings = { state: 'SN', effort: 'normal', ...(process.env.CM_KETTEN ? { skewChains: true } : {}) }) {
   const rec = {
     id: `${c.id}/g${bIndex}b${blockIndex}`, case: c.id, group: c.group, zone: c.meta.zone, building: bIndex, block: blockIndex, shape,
     typologyId: raw.typologyId, variantId: raw.variantId,
@@ -378,6 +378,16 @@ function summarize(records) {
     b.n++; if (r.clean) b.clean++;
     bAngle.set(k, b);
   }
+  // Stufe des Rückdrehens (skewStage im DTO) je sauberem schiefen Abschnitt: höchste Stufe der ersten Variante über alle Teilstücke
+  const bStage = new Map();
+  for (const r of corners.filter((x) => x.clean && x.adapter?.skewed)) {
+    const st = Math.max(0, ...(r.gen?.parts ?? []).map((p) => p.skewStages?.[0] ?? 0));
+    const k = `${Math.round(r.angleDeg)}`;
+    const b = bStage.get(k) ?? { 0: 0, 1: 0, 2: 0, 3: 0 };
+    b[st] = (b[st] ?? 0) + 1;
+    bStage.set(k, b);
+  }
+  console.log('Stufe je Winkel (saubere schiefe Abschnitte, S0 = ohne Rückdrehen): ' + [...bStage.entries()].sort((a, b) => Number(a[0]) - Number(b[0])).map(([k, b]) => `${k}° S1 ${b[1]} S2 ${b[2]} S3 ${b[3]}${b[0] ? ` S0 ${b[0]}` : ''}`).join('  '));
   console.log('Je Winkel (sauber/alle): ' + [...bAngle.entries()].sort((a, b) => Number(a[0]) - Number(b[0])).map(([k, b]) => `${k}° ${b.clean}/${b.n}`).join('  '));
   const noCorner = records.filter((r) => !r.id);
   if (noCorner.length) console.log(`Fälle ohne Eckabschnitt: ${noCorner.map((r) => `${r.case} (${r.note})`).join('; ')}`);

@@ -7,7 +7,7 @@
  * `BlockFrame` bildet Generator-Koordinaten (Plan, mm) zurück auf gebäudelokale Meter ab.
  */
 import { MAX_SKEW_DEG, rectifyBends, rectifyTeilung, skewRoomMinScale, type SkewBend } from './skew';
-import type { FacadeNoiseInput, FacadeNoiseLevel, FacadeSunInput, FacadeSunLevel, SiteHazardsInput, FacadeTag, NoiseClass, FacadeTagInput, FundingId, GenInput, MixTarget, Polygon, StateId, UnitTypeKey, Vec2 } from '@/model';
+import type { FacadeNoiseInput, FacadeNoiseLevel, FacadeSunInput, FacadeSunLevel, SiteHazardsInput, FacadeTag, NoiseClass, FacadeTagInput, FundingId, GenInput, MixTarget, Polygon, SkewJointInput, StateId, UnitTypeKey, Vec2 } from '@/model';
 import { AXIS_GRID_MM, GRID_MM, MODEL_SCHEMA_VERSION } from '@/model';
 import { splitTeilung, teilungToAnchored, type Teilung } from './teilung';
 
@@ -109,6 +109,12 @@ export interface ProjectSettings {
    * ersten Schenkels nur ohne Reserve planbar). Die Regelprüfung nach dem Zurückdrehen (skewAcceptor) bleibt in beiden Fällen.
    */
   skewReserve?: boolean;
+  /**
+   * Schiefe Ecken: Gelenkdaten an den Generator (GenInput.skewJoints, Kosten gegen Ketten aus Nebenräumen, gen/unit/skewJoint.ts).
+   * Standard: aus. Grund (Prüfung 17.11.2026): die so erreichten Pläne der Stufe 2 haben an 96°-Ecken Löcher zwischen Eckraum und
+   * Nachbarräumen (Rückdrehen Stufe 2, host/skew.ts) – erst einschalten, wenn das Rückdrehen sie schließt.
+   */
+  skewChains?: boolean;
 }
 
 /** Rückabbildung Generator-Plan (mm) → gebäudelokale Meter. */
@@ -861,6 +867,28 @@ export function clipHalfPlane(poly: readonly PtM[], p0: PtM, n: PtM): PtM[] {
 }
 
 /**
+ * Eckgelenke der schiefen Knicke in Plan-Koordinaten (GenInput.skewJoints): Innenecke, Richtungen in beide Schenkel und Tiefen wie
+ * im Rückdrehen (host/skew.ts skewDTO: u längs dBrect, v längs −dA). Der Generator bevorzugt damit starr zurückdrehbare Grundrisse.
+ */
+export function skewJointsOf(bends: readonly SkewBend[], frame: BlockFrame): SkewJointInput[] {
+  const toPlan = (p: PtM): Vec2 => {
+    const dx = p.x - frame.origin.x;
+    const dy = p.y - frame.origin.y;
+    return { x: Math.round((dx * frame.ex.x + dy * frame.ex.y - frame.shift.x) * 1000), y: Math.round((dx * frame.ey.x + dy * frame.ey.y - frame.shift.y) * 1000) };
+  };
+  const vec = (d: PtM): Vec2 => ({ x: d.x * frame.ex.x + d.y * frame.ex.y, y: d.x * frame.ey.x + d.y * frame.ey.y });
+  return bends.filter((b) => !!b.P).map((b) => ({
+    p: toPlan(b.P),
+    intoA: vec({ x: -b.dA.x, y: -b.dA.y }),
+    intoB: vec(b.dBrect),
+    spanU: Math.round(2 * b.h * 1000),
+    spanV: Math.round(2 * (b.hB ?? b.h) * 1000),
+    tan: Math.tan(Math.abs(b.delta)),
+    shrink: skewRoomMinScale([b]) > 1,
+  }));
+}
+
+/**
  * Block → ein oder mehrere Generator-Eingaben. Knicke, die höchstens MAX_SKEW_DEG vom rechten Winkel abweichen, werden
  * nicht geteilt: der Block wird rechtwinklig geplant (Teilung mitgedreht) und danach über `parts[0].skew` zurückgedreht
  * (`placeDTO(dto, frame, skew)`); die Übergangswohnung des zweiten Schenkels wird zum Trapez. Liegt ein Knick darüber,
@@ -899,7 +927,9 @@ export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings)
       const k = pi === 0 ? skewRoomMinScale(lg.bends) : 1;
       const reserve = k > 1 && project.skewReserve !== false;
       if (reserve) reserved = true;
-      const input = reserve ? { ...a.input, options: { ...(a.input.options ?? {}), skewRoomMinScale: k } } : a.input;
+      const input0 = reserve ? { ...a.input, options: { ...(a.input.options ?? {}), skewRoomMinScale: k } } : a.input;
+      const joints = project.skewChains === true ? skewJointsOf(lg.bends, a.frame) : [];
+      const input = joints.length ? { ...input0, skewJoints: joints } : input0;
       parts.push({ ...a, input, skew: lg.bends.map((bd) => ({ ...bd, profile })) });
     }
     return {
@@ -933,7 +963,9 @@ export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings)
         // spitzes Gelenk: Reserve auf die Mindestmaße der Räume (sie schrumpfen beim Zurückdrehen), siehe skewRoomMinScale
         const k = skewRoomMinScale(r.bends);
         const reserve = k > 1 && project.skewReserve !== false;
-        const input = reserve ? { ...a.input, options: { ...(a.input.options ?? {}), skewRoomMinScale: k } } : a.input;
+        const input0 = reserve ? { ...a.input, options: { ...(a.input.options ?? {}), skewRoomMinScale: k } } : a.input;
+        const joints = project.skewChains === true ? skewJointsOf(r.bends, a.frame) : [];
+        const input = joints.length ? { ...input0, skewJoints: joints } : input0;
         return { ok: true, parts: [{ ...a, input, skew: r.bends.map((b) => ({ ...b, profile })) }], split: false, skewed: true, ...(hasNoise && !quiet ? { quietRetry: true as const } : {}), ...(reserve ? { reserved: true } : {}) };
       }
     }

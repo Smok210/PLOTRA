@@ -221,6 +221,11 @@ export function withDeviationScore(v: V): V {
   return { ...v, score: { ...sc, deviationPenalty: d, S: roundScore(sc.G * sum) } };
 }
 
+/** Trace-Code der Kandidaten an schiefen Ecken (gen/pipeline.ts): params.skewStrict = Wohnungen mit Kette aus Nebenräumen */
+export const SKEW_TRACE = 'SKEW_CHAINS';
+/** Varianten ohne Kette gehen vor, wenn die beste von ihnen mindestens diesen Anteil des besten S erreicht */
+const SKEW_PREF_RATIO = 0.9;
+
 /** Selected, ranked and flagged variants (≤ n). */
 export function selectVariants(cands: readonly Candidate[], o: SelectOptions): Variant[] {
   const n = Math.max(0, Math.floor(o.n));
@@ -283,7 +288,12 @@ export function selectVariants(cands: readonly Candidate[], o: SelectOptions): V
   // when the option is off, and the requested mix with „Mix strikt einhalten“. The deviation band and the soft mix
   // preference no longer outrank S (they let a 123-m² 4 Zi beat a 4 × 73-m² Zweispänner, G2)
   void bestDev;
-  const ord = (c: Candidate): number => (severe.has(c.variant.id) ? 8 : 0) + (!allowSonder && c.variant.sonderloesung ? 4 : 0) + (strict && anyPrimary && !primary(c) ? 2 : 0);
+  // schiefe Ecke (gen/unit/skewJoint.ts, Koordinator 17.11.2026): Varianten mit einer Kette aus Bad/WC/Abstell quer zur
+  // Lagengrenze (nur Rückdrehen der Stufe 3) nach denen ohne, solange eine ohne mindestens SKEW_PREF_RATIO des besten S erreicht
+  const chainOf = (c: Candidate): number => Number(c.variant.trace.find((t) => t.code === SKEW_TRACE)?.params?.['skewStrict'] ?? 0);
+  const bestFree = pool.filter((c) => chainOf(c) === 0 && c.variant.trace.some((t) => t.code === SKEW_TRACE)).reduce((m, c) => Math.max(m, c.variant.score.S), Number.NEGATIVE_INFINITY);
+  const skewPref = bestFree >= SKEW_PREF_RATIO * bestS;
+  const ord = (c: Candidate): number => (severe.has(c.variant.id) ? 8 : 0) + (!allowSonder && c.variant.sonderloesung ? 4 : 0) + (strict && anyPrimary && !primary(c) ? 2 : 0) + (skewPref && chainOf(c) > 0 ? 1 : 0);
   // Fixer 1: among Sonderlösungen the smaller deviation weight per unit first, in bands of DEVIATION_LOAD_BAND (02.11.2026)
   // – within a band the score S decides (a 151-m² 3 Zi with 11 deviations must not rank
   // before a plan with 3 small ones only because its S is higher)

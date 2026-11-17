@@ -3,6 +3,7 @@ import { noiseClassOf } from '@/rules';
 import { GRID_MM } from '@/model';
 import { applyD4Linear, applyD4Point, applyD4Rect, applyD4Side, composeT, d4ToOrigin, invertT, intersection, areaMm2 } from '@/geom';
 import { alignHintsOf, mapHints, type AlignHint } from './align';
+import { mapSkew, type SkewFrame } from '../skewJoint';
 
 /**
  * A boundary label of the slot resolved to an actual line piece in a working frame.
@@ -72,6 +73,8 @@ export interface FCtx {
   targetArea: number;
   /** wall lines of the neighbours at the shared walls (align.ts), empty without hints */
   align: AlignHint[];
+  /** schiefes Eckgelenk im Arbeitsrahmen (gen/unit/skewJoint.ts); fehlt außerhalb von Gelenken */
+  skew?: SkewFrame;
 }
 
 const CACHE = new WeakMap<SlotContext, Map<string, FCtx>>();
@@ -238,6 +241,7 @@ function build(ctx: SlotContext, kindOfFrame: 'canon' | 'pattern'): FCtx {
     typology: ctx.typology,
     targetArea: ctx.targetArea,
     align: mapHints(t, alignHintsOf(ctx)),
+    ...(ctx.skew ? { skew: mapSkew(t, ctx.skew) } : {}),
   };
 }
 
