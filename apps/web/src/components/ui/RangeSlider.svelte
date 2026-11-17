@@ -70,8 +70,8 @@
     position: absolute;
     left: 0;
     right: 0;
-    top: 9px;
-    height: 3px;
+    top: 10px;
+    height: 2px;
     background: var(--grey-300);
     border-radius: 2px;
   }
@@ -79,7 +79,7 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    background: var(--green-500);
+    background: var(--blue-400);
   }
   input {
     position: absolute;
@@ -95,21 +95,22 @@
   input::-webkit-slider-thumb {
     appearance: none;
     pointer-events: all;
+    box-sizing: border-box;
     width: 14px;
     height: 14px;
     border-radius: 50%;
     background: var(--white);
-    border: 2px solid var(--green-500);
-    box-shadow: var(--shadow-xs);
+    border: 3px solid var(--grey-700);
     cursor: pointer;
   }
   input::-moz-range-thumb {
     pointer-events: all;
-    width: 12px;
-    height: 12px;
+    box-sizing: border-box;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
     background: var(--white);
-    border: 2px solid var(--green-500);
+    border: 3px solid var(--grey-700);
     cursor: pointer;
   }
   .ticks {

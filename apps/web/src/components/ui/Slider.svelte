@@ -142,32 +142,34 @@
     background: transparent;
     cursor: pointer;
   }
+  /* Designsystem D: violette Kante, Griff als Grenzpunkt (weißer Ring, dunkelgrüner Rand) */
   .slider::-webkit-slider-runnable-track {
-    height: 3px;
+    height: 2px;
     border-radius: 2px;
     background: linear-gradient(to right, var(--ui-accent-strong) var(--pct), var(--ui-line) var(--pct));
   }
   .slider::-moz-range-track {
-    height: 3px;
+    height: 2px;
     border-radius: 2px;
     background: linear-gradient(to right, var(--ui-accent-strong) var(--pct), var(--ui-line) var(--pct));
   }
   .slider::-webkit-slider-thumb {
     appearance: none;
+    box-sizing: border-box;
     width: 14px;
     height: 14px;
-    margin-top: -5.5px;
+    margin-top: -6px;
     border-radius: 50%;
     background: var(--ui-surface);
-    border: 2px solid var(--ui-accent-strong);
-    box-shadow: var(--shadow-xs);
+    border: 3px solid var(--grey-700);
   }
   .slider::-moz-range-thumb {
-    width: 12px;
-    height: 12px;
+    box-sizing: border-box;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
     background: var(--ui-surface);
-    border: 2px solid var(--ui-accent-strong);
+    border: 3px solid var(--grey-700);
   }
   .disabled .slider {
     cursor: default;

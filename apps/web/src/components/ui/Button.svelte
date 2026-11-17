@@ -61,20 +61,21 @@
 
 <style>
   .btn {
-    --btn-bg: var(--grey-50);
-    --btn-fg: var(--grey-600);
+    /* Designsystem D wie .knopf auf plotra.ai: Zweitknopf weiß mit Haarlinie, Hauptknopf Grünblau */
+    --btn-bg: var(--white);
+    --btn-fg: var(--grey-700);
     --btn-border: var(--grey-200);
-    --btn-bg-hover: var(--green-50);
-    --btn-border-hover: var(--green-300);
-    --btn-bg-active: var(--green-100);
+    --btn-bg-hover: var(--white);
+    --btn-border-hover: var(--grey-500);
+    --btn-bg-active: var(--grey-100);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.6em;
-    padding: 10px 18px;
+    padding: 11px 19px;
     min-height: 40px;
     border-radius: var(--radius-md);
-    border: 2px solid var(--btn-border);
+    border: 1px solid var(--btn-border);
     background: var(--btn-bg);
     color: var(--btn-fg);
     font-size: var(--fs-sm);
@@ -103,10 +104,10 @@
     outline-offset: 2px;
   }
   .primary {
-    --btn-bg: var(--green-600);
-    --btn-fg: var(--green-50);
+    --btn-bg: var(--green-500);
+    --btn-fg: var(--white);
     --btn-border: transparent;
-    --btn-bg-hover: var(--green-700);
+    --btn-bg-hover: var(--green-600);
     --btn-border-hover: transparent;
     --btn-bg-active: var(--green-700);
   }
@@ -125,12 +126,12 @@
   }
   .small {
     font-size: var(--fs-xs);
-    padding: 5px 12px;
+    padding: 6px 13px;
     min-height: 30px;
   }
   .large {
     font-size: var(--fs-base);
-    padding: 14px 22px;
+    padding: 15px 23px;
     min-height: 48px;
   }
   .stretch {

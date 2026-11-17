@@ -889,13 +889,17 @@
     font-weight: 600;
     color: var(--ui-text);
   }
+  /* Geschoss als Kennung (Designsystem D): Mono, Großbuchstaben, violette Kante auf Weiß */
   .floor {
-    font-size: var(--ui-fs-2);
-    color: var(--ui-accent-ink);
-    background: var(--ui-accent-soft);
-    padding: 1px 8px;
+    font-family: var(--font-family-mono);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--blue-500);
+    background: var(--white);
+    border: 1px solid var(--blue-400);
+    padding: 1px 7px;
     border-radius: var(--ui-r-sm);
-    font-weight: 600;
   }
   .spacer {
     flex: 1;
