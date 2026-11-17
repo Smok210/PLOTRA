@@ -152,6 +152,16 @@ describe('checkPlanEdit', () => {
     expect(checkPlanEdit(applyPlanOps(base, ops2), ops2).some((x) => x.code === 'MOEBEL-UEBERLAPPT')).toBe(true);
     expect(checkPlanEdit(applyPlanOps(base, []), [])).toEqual([]);
   });
+  it('ein Möbel darf den Raum wechseln: ganz im Nachbarraum kein Hinweis, auf der Raumgrenze schon', () => {
+    const base = variant();
+    const ganz: PlanOp[] = [{ op: 'furniture.move', id: 'm2', t: 3, offset: -1.5, rotation: 0 }];
+    expect(checkPlanEdit(applyPlanOps(base, ganz), ganz)).toEqual([]);
+    const halb: PlanOp[] = [{ op: 'furniture.move', id: 'm2', t: 3, offset: -0.5, rotation: 0 }];
+    expect(checkPlanEdit(applyPlanOps(base, halb), halb).map((x) => x.code)).toEqual(['MOEBEL-AUSSERHALB']);
+    // im Nachbarraum fängt das Möbel an dessen Wandseite, obwohl es dem Modell nach zum alten Raum gehört
+    const p = part();
+    expect(placeFurniture(p, p.furniture[1]!, [3, -0.15], 180)).toMatchObject({ refWallId: 'w1', offset: -0.1, snapped: true });
+  });
   it('dtoRoomOf findet den Raum der Variante zum Modellraum', () => {
     const base = variant();
     expect(dtoRoomOf(base, part(), 'r2')!.room.label).toBe('Diele');

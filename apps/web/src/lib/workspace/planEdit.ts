@@ -79,19 +79,17 @@ export function furnitureRect(part: FpModel, f: FpModelFurniture): FpModelPt[] |
 }
 
 /**
- * Lage eines Möbels aus der Mitte seiner Rückseite (Modellrahmen) und seiner Drehung: gefangen an der Wandfläche einer Wand
- * seines Raums, die parallel hinter ihm liegt (innerhalb SNAP_M); sonst frei, bezogen auf die nächste parallele Wand dahinter
+ * Lage eines Möbels aus der Mitte seiner Rückseite (Modellrahmen) und seiner Drehung: gefangen an der Wandfläche der nächsten
+ * Wand, die parallel hinter ihm liegt – auch in einem anderen Raum als bisher, Möbel dürfen den Raum wechseln (innerhalb SNAP_M); sonst frei, bezogen auf die nächste parallele Wand dahinter
  * bzw. die bisherige Bezugswand.
  */
 export function placeFurniture(part: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: number): { t: number; offset: number; rotation: number; refWallId: string | null; snapped: boolean } {
   const rad = (rotation * Math.PI) / 180;
   const lx = Math.cos(rad), ly = Math.sin(rad);
   const dxD = -ly, dyD = lx; // Tiefe zeigt in den Raum
-  const room = part.rooms.find((r) => r.id === f.roomId);
-  const ids = new Set(room?.wallIds ?? []);
   let best: { ax: WallAxis; dist: number; sign: number; t: number } | null = null;
   for (const w of part.walls) {
-    if (!(w.thickness > 0) || (ids.size && !ids.has(w.id))) continue;
+    if (!(w.thickness > 0)) continue;
     const ax = axisOf(w);
     if (!(ax.len > 0) || Math.abs(lx * ax.ey - ly * ax.ex) > 0.02) continue; // parallel zur Länge
     const { t, offset } = onAxis(ax, back);
@@ -259,13 +257,15 @@ export function checkPlanEdit(res: PlanEditResult, ops: readonly PlanOp[]): Plan
       if (!movedFurn.has(f.id)) continue;
       const rect = furnitureRect(part, f);
       if (!rect) continue;
-      const hit = dtoRoomOf(res.variant, part, f.roomId);
-      if (hit && rect.some((p) => { const b = fpModelToBuilding(part.frame, p); return !inRing(b, hit.room.polygon) && distToRing(b, hit.room.polygon) > 0.03; })) {
-        out.push({ id: f.id, code: 'MOEBEL-AUSSERHALB', message_de: 'Das Möbel ragt aus seinem Raum.' });
-      }
+      // Maßgeblich ist der Raum, in dem das Möbel jetzt steht (Mitte), nicht der, in dem es der Generator aufgestellt hat
+      const ring = rect.map((p) => fpModelToBuilding(part.frame, p));
+      const c = { x: ring.reduce((a, p) => a + p.x, 0) / ring.length, y: ring.reduce((a, p) => a + p.y, 0) / ring.length };
+      const poly = res.variant.units.flatMap((u) => u.rooms).find((r) => r.polygon.length >= 3 && inRing(c, r.polygon))?.polygon;
+      if (!poly) out.push({ id: f.id, code: 'MOEBEL-AUSSERHALB', message_de: 'Das Möbel steht außerhalb der Räume.' });
+      else if (ring.some((b) => !inRing(b, poly) && distToRing(b, poly) > 0.03)) out.push({ id: f.id, code: 'MOEBEL-AUSSERHALB', message_de: 'Das Möbel ragt über die Raumgrenze.' });
       const key = f.group ?? f.id;
       for (const o of part.furniture) {
-        if (o.id === f.id || o.roomId !== f.roomId || (o.group ?? o.id) === key) continue;
+        if (o.id === f.id || (o.group ?? o.id) === key) continue;
         const or = furnitureRect(part, o);
         if (or && rectsOverlap(rect, or, 0.02)) { out.push({ id: f.id, code: 'MOEBEL-UEBERLAPPT', message_de: 'Das Möbel steht auf einem anderen Möbel.' }); break; }
       }
