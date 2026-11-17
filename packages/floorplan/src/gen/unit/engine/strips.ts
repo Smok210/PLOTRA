@@ -6,7 +6,7 @@
  * Fortsätze eines breiteren Kerns; Diele und Flur, die aneinandergrenzen, als ein Raum (im ausgelieferten Plan „Diele“).
  */
 import type { Rect, RoomType } from '@/model';
-import { FLUR_STREIFEN_MIN_MM, netStripArea, STREIFEN_MIN_AREA_M2, STREIFEN_MIN_MM, STREIFEN_SERVICE_TYPES, ABSTELL_NISCHE_MAX_M2, type StripInset } from '@/core';
+import { FLUR_STREIFEN_MIN_MM, netStripArea, STREIFEN_MIN_AREA_M2, STREIFEN_MIN_MM, STREIFEN_SERVICE_TYPES, type StripInset } from '@/core';
 import { sharedLength } from '@/geom';
 import { type FCtx } from './frame';
 import { carvePieces } from './tree';
@@ -33,15 +33,15 @@ export function stripInsetOf(f: FCtx, params: UnitParams): StripInset {
   };
 }
 
-const STORE_TYPES: ReadonlySet<string> = new Set(['ABSTELL', 'HWR']);
 const NO_STRIP: ReadonlySet<RoomType> = new Set(['FREISITZ', 'SCHACHT'] as RoomType[]);
 const CIRC: ReadonlySet<RoomType> = new Set(['DIELE', 'FLUR'] as RoomType[]);
 
 /** Streifenfläche (m²) eines Raums aus Achsrechtecken (Flächen bis STREIFEN_MIN_AREA_M2 zählen nicht) */
 export function stripM2(type: RoomType, rects: readonly Rect[], ins: StripInset): number {
   const r = netStripArea(rects, ins, type === 'FLUR' ? FLUR_STREIFEN_MIN_MM : STREIFEN_MIN_MM);
-  // Nebenräume: nur Fortsätze – ein Abstellraum ab ABSTELL_NISCHE_MAX_M2 aber auch als Ganzes (kein langer Schlauch)
-  if (STREIFEN_SERVICE_TYPES.has(type) && r.core === 0 && !(STORE_TYPES.has(type) && r.thin / 1e6 >= ABSTELL_NISCHE_MAX_M2)) return 0;
+  // Nebenräume: nur Fortsätze (der Abstell-Schlauch ab ABSTELL_NISCHE_MAX_M2 gilt nur in der Zonen-Suche: in den Mustern verschob
+  // er Z2-4Zi-MITTELZONE-a zu Dielen von 12,8–16,7 m², gemessen 17.11.2026)
+  if (STREIFEN_SERVICE_TYPES.has(type) && r.core === 0) return 0;
   const a = r.thin / 1e6;
   return a > STREIFEN_MIN_AREA_M2 ? a : 0;
 }

@@ -95,8 +95,14 @@ const DOOR_MIN_DEPTH_STORE = 400;
 /** room pieces thinner than this are slivers (no usable floor, no door backing) */
 const SLIVER = 600;
 /** Diele mit Flur über DIELE_MAX_M2 (EV-DIELE-MAX): Grundkosten und Kosten je m² darüber */
-const DIELE_MAX_COST = 3.0;
-const DIELE_MAX_COST_M2 = 1.0;
+const DIELE_MAX_COST = 1.0;
+const DIELE_MAX_COST_M2 = 0.5;
+/**
+ * Diele mit Flur ab dieser Fläche (m²) wird bis Stufe 2 zurückgestellt wie ein Streifen (Mickten B1 k3: 15,1 m² als langer Gang);
+ * zwischen DIELE_MAX_M2 und hier nur Kosten – die Rückstellung brachte dort andere Grundrisse mit Schlauch (Bench zeilen g1 b2:
+ * 12,7 → 13,1 m² und Wohnküchen-Schlauch, gemessen 17.11.2026)
+ */
+const DIELE_DEFER_M2 = 13.5;
 /** Nebenflächenanteil (Diele, Flur, Bad, WC, Abstell an der Nettofläche), ab dem Kosten anfallen, und Kosten je Anteil darüber */
 const SIDE_SHARE_GOOD = 0.28;
 const SIDE_SHARE_COST = 12;
@@ -1434,10 +1440,10 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
   }
   // Nutzervorgabe „keine Dielen über 12 m²“ (Diele und Flur zusammen, netto – im Plan ein Raum, EV-DIELE-MAX): Kosten, damit
   // die Suche Grundrisse darunter bevorzugt
-  // Koordinator 17.11.2026 (Mickten B1 k3: Diele 15,1 m² als langer Gang): bis Stufe 2 zurückgestellt wie ein Streifen – ein Grundriss
-  // darunter geht vor, wenn er nach Kosten nicht schlechter ist (zoneDeriveOver)
+  // Koordinator 17.11.2026 (Mickten B1 k3: Diele 15,1 m² als langer Gang): ab DIELE_DEFER_M2 bis Stufe 2 zurückgestellt wie ein
+  // Streifen – ein Grundriss darunter geht vor, wenn er nach Kosten nicht schlechter ist (zoneDeriveOver); sonst nur Kosten
   if (!streifenMildOn && circArea > DIELE_MAX_M2 * 1e6) {
-    if (wetHard && !stripSoft) return { ruleId: STREIFEN_RULE, message_de: `Diele und Flur ${(circArea / 1e6).toFixed(1)} m² > ${DIELE_MAX_M2} m²` };
+    if (wetHard && !stripSoft && circArea > DIELE_DEFER_M2 * 1e6) return { ruleId: STREIFEN_RULE, message_de: `Diele und Flur ${(circArea / 1e6).toFixed(1)} m² > ${DIELE_MAX_M2} m²` };
     add('dieleMax', DIELE_MAX_COST + DIELE_MAX_COST_M2 * ((circArea - DIELE_MAX_M2 * 1e6) / 1e6));
   }
   // Koordinator 17.11.2026: Nebenflächen (Diele, Flur, Bad, WC, Abstellraum) im Verhältnis zur Wohnung – über SIDE_SHARE_GOOD steil
@@ -2919,7 +2925,7 @@ function zoneDeriveOver(ctx: SlotContext, cert: LibraryCertification, P: Profile
   // Bad am Schacht (Prüfung 16.11.2026: Bench zeilen g1 b2 U2 bekam in Stufe 3 Diele 14,4 statt 12,7 m² mit kleinerem
   // Schlauch). Der Schlauch steht dann als Befund im Bericht – lieber ein Befund als ein fehlender oder schlechterer Plan
   if (!streifenMildOn) {
-    const isStrip = (c: (typeof all)[number]) => c.ev.terms['livingStrip'] !== undefined || c.ev.terms['roomStrip'] !== undefined || c.ev.terms['dieleMax'] !== undefined;
+    const isStrip = (c: (typeof all)[number]) => c.ev.terms['livingStrip'] !== undefined || c.ev.terms['roomStrip'] !== undefined;
     const free = all.filter((c) => !isStrip(c));
     const minFree = free.length ? Math.min(...free.map((c) => c.ev.cost)) : Number.POSITIVE_INFINITY;
     const t0 = deferred.length ? (Math.min(...deferred.map((d) => d.tier)) as Tier) : null;
