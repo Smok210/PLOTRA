@@ -95,9 +95,9 @@ export function resolveSetting<T>(override: T | undefined, detected: T): { value
 }
 
 /**
- * Angenommene Hauptwindrichtung (Herkunft, Grad ab Nord): West-Südwest. Es gibt im Projekt noch keine Winddaten (Dok. 49, W2:
- * DWD-Windrose der nächsten Station ist eine eigene, offene Aufgabe); in Deutschland überwiegen Winde aus West bis Südwest. Der
- * Wert gilt für jeden Standort und wird in der Oberfläche als „angenommen“ ausgewiesen.
+ * Angenommene Hauptwindrichtung (Herkunft, Grad ab Nord): West-Südwest; in Deutschland überwiegen Winde aus West bis Südwest. Nur
+ * noch der Rückfall: der Server bestimmt die Richtung aus den Windrosen der DWD-Stationen am Bezugspunkt (Dok. 49, W2; siteWind.ts,
+ * apps/api environment/wind.ts). Ohne Station in der Nähe bzw. ohne Auskunft gilt dieser Wert, in der Oberfläche als „angenommen“.
  */
 export const ASSUMED_WIND_DEG = 240;
 /** Windrichtungen, die von Hand wählbar sind */
