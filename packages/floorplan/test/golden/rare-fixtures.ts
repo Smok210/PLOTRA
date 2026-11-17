@@ -9,6 +9,7 @@
  */
 import type { GenInput, MixTarget, Polygon, StateId } from '@/model';
 import { MODEL_SCHEMA_VERSION } from '@/model';
+import { fundingOf } from '../fixtures/builders';
 
 export type RareGoldenId = 'G7-SPITZ-40x12.5' | 'G8-KNICK15-2x20' | 'G9-TIEF-36x16' | 'G10-KOPF-24x13' | 'G11-RUND-R8';
 export const RARE_GOLDEN_IDS: readonly RareGoldenId[] = ['G7-SPITZ-40x12.5', 'G8-KNICK15-2x20', 'G9-TIEF-36x16', 'G10-KOPF-24x13', 'G11-RUND-R8'];
@@ -40,7 +41,7 @@ function base(state: StateId, outline: Polygon, storeys: number, m: MixTarget[],
     outline,
     northDeg: 0,
     state,
-    funding: state,
+    funding: fundingOf(state),
     mode: 'standard',
     building: { storeys, storeyHeight: 3000, slabThickness: 250, topFloorFFL: (storeys - 1) * 3000 },
     mix: m,

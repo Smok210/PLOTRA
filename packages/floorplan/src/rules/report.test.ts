@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ParamKey, RuleMeta, StateId } from '@/model';
+import type { FundingId, ParamKey, RuleMeta, StateId } from '@/model';
 import { loadBundledData } from './loader';
 import { profileView, resolveProfile, type ResolveOptions } from './profile';
 import { ruleMeta } from './registry';
@@ -7,7 +7,7 @@ import { buildReport, findingHeadline_de, makeFinding } from './report';
 
 const D = loadBundledData();
 const P = (o: Partial<ResolveOptions> & { state: StateId }) =>
-  profileView(resolveProfile(D.rules, D.stateProfiles, { funding: o.state, mode: 'standard', ...o }));
+  profileView(resolveProfile(D.rules, D.stateProfiles, { funding: o.state as FundingId, mode: 'standard', ...o }));
 
 describe('makeFinding / buildReport', () => {
   it('attaches severity, provenance and a deterministic id', () => {

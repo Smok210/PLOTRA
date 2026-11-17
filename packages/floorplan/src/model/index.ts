@@ -108,7 +108,17 @@ export const HWR_TAG = 'hwr' as const;
 export const ANKLEIDE_TAG = 'ak' as const;
 
 export type Mode = 'standard' | 'BF' | 'R';
-export type StateId = 'SN' | 'BY';
+/** Kürzel der 16 Länder (ISO 3166-2:DE). */
+export const LAND_IDS = ['BW', 'BY', 'BE', 'BB', 'HB', 'HH', 'HE', 'MV', 'NI', 'NW', 'RP', 'SL', 'SN', 'ST', 'SH', 'TH'] as const;
+export type LandId = (typeof LAND_IDS)[number];
+/** Profil der Musterbauordnung: Rückfall für jedes Land ohne eigenes Profil (Nutzerentscheidung 17.11.2026). */
+export const FALLBACK_STATE = 'MBO' as const;
+/**
+ * Landesrecht einer Berechnung: ein Land oder die Musterbauordnung. Ob ein Land ein eigenes Profil hat, entscheiden
+ * allein die Daten (Block in state-profiles.json); ohne Block wird nach `FALLBACK_STATE` gerechnet (core/stateLaw.ts).
+ * Ein weiteres Land braucht deshalb keine Änderung an diesem Typ.
+ */
+export type StateId = LandId | typeof FALLBACK_STATE;
 export type FundingId = 'SN' | 'BY' | 'BE2026' | 'WIEN' | 'CH' | 'free';
 /** 'KalibriertCH' (RFC 010/011, AP-4): weights calibrated against SD v3 (AP-11); until then equal to 'Default'. */
 /** RFC 020 (Nutzer 04.11.2026): priorities Ausgewogen (Default), Wirtschaftlichkeit, Wohnqualität, Förderung (GefoerdertDE) set the group weights. */
@@ -382,15 +392,13 @@ export interface ProfileParam<T = unknown> {
 }
 
 /**
- * Typed view of research/state-profiles.json: common block + one block per Land.
- * A further Land = a further top-level key with the same parameter names; no code change
- * except adding the id to StateId and a row in rules/paramMap (module-contracts.md §6).
+ * Typed view of research/state-profiles.json: common block + one block per profile (Länder, MBO).
+ * A further Land = a further top-level key with the same parameter names; no code change (docs/landesprofil-anlegen.md).
+ * A profile block may restate a parameter of `common`; it then replaces the common entry for that profile
+ * (value, Fundstelle, verified) – so each Land cites its own statute.
  */
-export interface StateProfilesFile {
-  common: Record<string, ProfileParam>;
-  SN: Record<string, ProfileParam>;
-  BY: Record<string, ProfileParam>;
-}
+export type StateProfilesFile = { common: Record<string, ProfileParam>; MBO: Record<string, ProfileParam>; SN: Record<string, ProfileParam>; BY: Record<string, ProfileParam> }
+  & Partial<Record<LandId, Record<string, ProfileParam>>>;
 
 // =====================================================================================
 // 3. Resolved profile (pluggable state profile with provenance)

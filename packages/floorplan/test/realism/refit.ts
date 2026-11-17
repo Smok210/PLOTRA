@@ -25,6 +25,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { GenInput, GenResult, ProfileView, RulesJson, StateId, Variant } from '@/model';
 import { type TypedGraph, type UnitGraphJson, gedSimilarity, nearestByGed } from '@/graph';
+import { fundingOf } from '../fixtures/builders';
 import { sampleUnit, wlHashOf } from './extract';
 import { quantile } from './stats';
 
@@ -113,7 +114,7 @@ export const CORE_MODES: readonly CoreMode[] = ['fest', 'frei'];
 
 /** GenInput eines Falls für ein Land (Förderung folgt dem Land, wie die Golden Floors). */
 export function caseInput(c: RefitSetCase, state: StateId, cores: CoreMode = 'fest', raw = false): GenInput {
-  const g: GenInput = { ...structuredClone(c.input), state, funding: state };
+  const g: GenInput = { ...structuredClone(c.input), state, funding: fundingOf(state) };
   if (cores === 'frei') delete g.fixedCores;
   const outlineRaw = (c.geometry as { outlineRaw?: GenInput['outline'] }).outlineRaw;
   if (raw && outlineRaw) {

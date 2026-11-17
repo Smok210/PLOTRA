@@ -8,7 +8,7 @@
  *  - project overrides: accepted for `hard_override` params only WITH justification; a relaxation of a `hard`
  *    law param is rejected (only via Abweichung); everything else (tightening, design values) is accepted.
  */
-import { ProfileMissingError, hashHex, mm as toMm, sortedKeys, type FundingCapsExt } from '@/core';
+import { ProfileMissingError, hashHex, mm as toMm, profileIdFor, sortedKeys, type FundingCapsExt } from '@/core';
 import type {
   DeviationRequest, FundingId, GenInput, Mode, ParamKey, ParamRef, ParamSource, ParamValueMap, ProfileLevel, ProfileView, ProfileGap,
   ProvenanceEntry, ResolvedParam, ResolvedProfileData, ResolvedRoomPrior, RoomSpec, RoomType, RuleId, RulesJson, Severity, Stage,
@@ -87,7 +87,9 @@ function lookup(src: ParamSourceSpec, rules: RulesJson, sp: StateProfilesFile, o
       return { value, ref: src.ref ?? `Regelwerk ${path}`, verified: false, level: 'score', layerId: 'rules.json', source: 'base' };
     }
     case 'common':
-      return profileHit(sp.common as Record<string, unknown>, path, 'state-profiles.common', 'common');
+      // a profile block may restate a common parameter (own value, Fundstelle, verified) – it then replaces the common entry
+      return profileHit((sp as unknown as Record<string, Record<string, unknown>>)[o.state], path, `state-profiles.${o.state}`, 'common')
+        ?? profileHit(sp.common as Record<string, unknown>, path, 'state-profiles.common', 'common');
     case 'state':
       return profileHit((sp as unknown as Record<string, Record<string, unknown>>)[o.state], path, `state-profiles.${o.state}`, 'state');
     case 'funding': {
@@ -136,10 +138,14 @@ function isRelaxation(m: ParamMapping, next: unknown, cur: unknown): boolean {
 const LAYERS: ParamSourceSpec['layer'][] = ['rules', 'common', 'state', 'funding'];
 
 /** Resolves all ParamKeys with provenance chain (top layer first), gaps and non-fatal warnings. */
-export function resolveProfile(rules: RulesJson, sp: StateProfilesFile, o: ResolveOptions): ResolvedProfileData {
+export function resolveProfile(rules: RulesJson, sp: StateProfilesFile, opts: ResolveOptions): ResolvedProfileData {
   const params: Record<string, ResolvedParam> = {};
   const gaps: ProfileGap[] = [];
   const warnings: string[] = [];
+  // Land ohne eigenes Profil: gerechnet wird nach der Musterbauordnung (Nutzerentscheidung 17.11.2026), mit Hinweis
+  const effective = profileIdFor(opts.state, sp);
+  const o: ResolveOptions = effective === opts.state ? opts : { ...opts, state: effective };
+  if (effective !== opts.state) warnings.push(`Für ${opts.state} liegt kein Landesprofil vor – gerechnet wird nach der Musterbauordnung (${effective}).`);
   const ctx = { state: o.state, funding: o.funding, mode: o.mode };
 
   for (const key of PARAM_KEYS) {

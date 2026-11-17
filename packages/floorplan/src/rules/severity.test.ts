@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ParamKey, RuleMeta, StateId } from '@/model';
+import type { FundingId, ParamKey, RuleMeta, StateId } from '@/model';
 import { loadBundledData } from './loader';
 import { profileView, resolveProfile, type ResolveOptions } from './profile';
 import { effectiveSeverity, isRuleEnabled, levelToSeverity } from './severity';
@@ -7,7 +7,7 @@ import { RULE_METAS } from './catalog';
 
 const D = loadBundledData();
 const P = (o: Partial<ResolveOptions> & { state: StateId }) =>
-  profileView(resolveProfile(D.rules, D.stateProfiles, { funding: o.state, mode: 'standard', ...o }));
+  profileView(resolveProfile(D.rules, D.stateProfiles, { funding: o.state as FundingId, mode: 'standard', ...o }));
 
 const meta = (o: Partial<RuleMeta> & { paramKeys: ParamKey[] }): RuleMeta => ({
   id: 'LBO-FENSTER', title_de: 'Test', scope: 'unit', category: 'law', basis: 'statute', defaultSeverity: 'hard',
@@ -36,8 +36,8 @@ describe('effectiveSeverity – the 7 cases of the severity policy', () => {
     if (c.drop) {
       const sp = structuredClone(D.stateProfiles);
       const drop = c.drop;
-      sp[c.o.state] = Object.fromEntries(Object.entries(sp[c.o.state]).filter(([k]) => k !== drop));
-      view = profileView(resolveProfile(D.rules, sp, { funding: c.o.state, mode: 'standard', ...c.o }));
+      sp[c.o.state] = Object.fromEntries(Object.entries(sp[c.o.state] ?? {}).filter(([k]) => k !== drop));
+      view = profileView(resolveProfile(D.rules, sp, { funding: c.o.state as FundingId, mode: 'standard', ...c.o }));
     }
     expect(effectiveSeverity(c.m, view)).toMatchObject(c.expect);
   });
