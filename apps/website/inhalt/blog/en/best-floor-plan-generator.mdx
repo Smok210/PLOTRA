@@ -3,11 +3,11 @@ title: "Best Floor Plan Generator Software: An Honest Comparison"
 description: "Looking for the best floor plan generator? Five software categories, from drawing apps to rule-based generators, rated on accuracy, codes, export and pricing."
 translationKey: floor-plan-generator-comparison
 primaryKeyword: best floor plan generator
-secondaryKeywords: [floor plan generator software, floor plan software comparison, best floor plan software, test fit software, feasibility software for developers, floor plan software for architects, automated floor plan generator, apartment layout generator, floor plan DXF export, free floor plan generator]
+secondaryKeywords: [floor plan generator software, floor plan software comparison, best floor plan software, test fit software, feasibility software for developers, floor plan software for architects, floor plan DXF export, free floor plan generator]
 cluster: vergleiche
 funnel: BOFU
 publishedAt: 2026-11-16
-updatedAt: 2026-11-16
+updatedAt: 2026-11-17
 author: plotra
 pillar: true
 draft: false
@@ -17,187 +17,175 @@ imageAlt: "Best floor plan generator software: five tool categories side by side
 relatedPosts: [plotra-vs-testfit, plotra-vs-forma, ai-floor-plan-generator]
 cta:
   titel: "Try a massing study with German building rules"
-  text: "Start from an address or parcel, place or generate the massing to a target FAR and see setback distances under the model building code. Floor plans are included from the Pro plan."
+  text: "Place or generate massing to a target FAR and see setback distances under the German model building code. Floor plans from the Pro plan."
   knopf: "Try for free"
   ziel: app
 faq:
   - frage: "What is the best floor plan generator?"
-    antwort: "It depends on the question you need answered. To furnish an apartment, a drawing app is enough; to find out how many units fit on a site, you need test-fit software or a rule-based generator; for permit and construction drawings, you work in BIM. In our research no single tool covers every level equally well."
+    antwort: "It depends on the question you need answered: a drawing app to furnish an apartment, test-fit software or a rule-based generator to count units on a site, BIM for permit and construction drawings. In our research no single tool covers every level equally well."
   - frage: "Is there floor plan software that checks building codes?"
     antwort: "Some tools check zoning parameters or design criteria, but the scope differs by product and country, so ask which rules are actually encoded. PLOTRA starts with German regulations: it checks setback distances under the basic rule of the German model building code and the 22 m high-rise threshold; state-specific rule sets and zoning plan checks are not built yet."
   - frage: "Which floor plan software exports DXF or IFC?"
-    antwort: "According to the vendors' pages, Maket, Architechtures, Rhino and PLOTRA export DXF among others; Architechtures, Hektar, Revit and Autodesk Forma Site Design (as a beta) list IFC. PLOTRA does not export IFC but does export DXF and Rhino 3DM. Check the vendor's current page before you rely on it."
-  - frage: "Does a floor plan generator replace the architect?"
-    antwort: "No. Generators speed up the early, repetitive work: producing variants, counting areas, checking rules. Design quality, judgement and responsibility for the permit set stay with the architect."
+    antwort: "According to the vendors' pages, Maket, Architechtures, Rhino and PLOTRA export DXF among others; Architechtures, Hektar, Revit and Autodesk Forma Site Design (as a beta) list IFC. PLOTRA does not export IFC but does export DXF and Rhino 3DM; check the vendor's current page before you rely on it."
 ---
 
-There is no single **best floor plan generator**, and a comparison that ranks every product on one list would mislead you: these tools answer different questions. To furnish an apartment you need a drawing app; to find out how many units fit on a site you need test-fit software or a rule-based generator; for permit drawings you work in BIM. Full disclosure up front: **we build PLOTRA.** This comparison is therefore not neutral, but we have tried to make it fair. We name the strengths of the other tools and the weaknesses of our own.
+There is no single **best floor plan generator**: these tools answer different questions, so we sort them into five categories instead of one ranking. Full disclosure: **we build PLOTRA.** We've tried to stay fair; product details come from vendors' own pages as of November 2026, and we name pricing models, not prices.
 
-This article sorts the market into five categories, names well-known products in each, rates them on seven criteria and gives guidance for architects, developers and municipalities. Everything we say about other products comes from the vendors' official pages, as of November 2026. We don't quote prices, only the pricing model. PLOTRA starts with German regulations, so where codes come up, our examples are German.
+<Kasten titel="In short">
 
-## Seven criteria for comparing floor plan software
+- Drawing apps, AI image generators, test-fit SaaS, scripted BIM/CAD and rule-based generators each solve a different job.
+- For a feasibility decision, dimensional accuracy, level of detail and encoded rules matter more than a convincing image.
+- None of the other vendors we looked at mentions German building regulations on their pages.
 
-1. **Dimensional accuracy:** Is the output scaled geometry you can measure areas from, or an image?
-2. **Level:** Does the tool work at the level of the massing, the floor plate or the individual apartment?
-3. **Rules and codes:** Which regulations are encoded, and are they enforced during generation or checked afterwards?
-4. **Region:** Which country are the rules, data and conventions designed for?
-5. **Export:** Do results reach the next stage as DXF, IFC or Rhino 3DM?
-6. **Learning curve:** How long until you produce results you can rely on?
-7. **Pricing model:** Free, subscription, credits, perpetual licence or quote on request?
+</Kasten>
 
-Criteria 1 to 3 decide whether a result can support a feasibility decision. Why accuracy and rules matter more than a convincing image is shown with a worked check in <Artikel k="ai-floor-plan-generator">AI Floor Plan Generator vs. Parametric Floor Plans</Artikel>.
+## Seven criteria
 
-<Grafik bild="/img/blog/software-karte-en.svg" breite={1200} hoehe={560} alt="Best floor plan generator comparison as a category map: five software categories placed by dimensional accuracy and level of detail" unterschrift="Five categories by level of detail and dimensional accuracy; individual products may differ." />
+| Criterion | Question |
+|---|---|
+| Dimensional accuracy | Scaled geometry or a picture? |
+| Level | Massing, floor plate or apartment? |
+| Rules and codes | Which regulations, enforced while generating or checked afterwards? |
+| Region | Which country are the rules and data built for? |
+| Export | DXF, IFC, Rhino 3DM? |
+| Learning curve | How soon do you get results you can rely on? |
+| Pricing model | Free, subscription, credits, perpetual licence, quote? |
 
-## Category 1: Consumer floor plan drawing apps
+The first three decide whether a result can support a feasibility decision; <Artikel k="ai-floor-plan-generator">AI Floor Plan Generator vs. Parametric Floor Plans</Artikel> shows why with a worked check.
 
-These apps are made for homeowners, estate agents and interior designers: draw walls, place doors and furniture, view the result in 3D. They are quick to learn and to scale, but they don't check regulations and they think in rooms, not in buildings.
+<Grafik bild="/img/blog/software-karte-en.svg" breite={1200} hoehe={560} alt="Best floor plan generator comparison as a category map: five software categories placed by dimensional accuracy and level of detail" unterschrift="Five categories by level of detail and dimensional accuracy." />
 
-- **RoomSketcher** describes itself as a tool for "editable floor plans" with AI support. Drawing happens in a desktop or tablet app, while a web portal manages projects. "AI Convert" turns uploaded PDFs, images or scans into editable projects. Pricing model: Free, Pro and Team, monthly or annual. Export: download and print "in different formats"; specific file formats are not stated publicly.
-- **Floorplanner** is an online editor for 2D plans with 3D views and renders. A Basic account is free with no time limit; extras run on credits, bought one-off or by subscription. Export formats are not stated publicly on the home page.
+## The five categories
+
+### 1. Consumer drawing apps
+
+Walls, furniture, 3D views: quick to learn and to scale, but no code checks.
+
+| Product | Per the vendor | Pricing model |
+|---|---|---|
+| RoomSketcher | "editable floor plans" with AI support; desktop or tablet app, "AI Convert" turns PDFs and scans into editable projects | Free, Pro, Team |
+| Floorplanner | online editor for 2D plans with 3D views and renders | free Basic account, extras on credits |
 
 As of November 2026. Sources: [roomsketcher.com](https://www.roomsketcher.com/), [floorplanner.com](https://floorplanner.com/).
 <Todo>verifizieren – Angaben zu RoomSketcher laut https://www.roomsketcher.com/ und zu Floorplanner laut https://floorplanner.com/, Stand November 2026</Todo>
 
-**Good for:** surveying existing apartments, showing furniture, sales brochures. **Not designed for:** unit counts on a site, setbacks, development metrics.
+**Good for:** surveys, furniture layouts, sales brochures. **Not for:** unit counts, setbacks, development metrics.
 
-## Category 2: AI image generators for floor plans
+### 2. AI image generators
 
-Here you describe your requirements in words or provide an outline, and a learning model proposes layouts. The range runs from general image generators that return only a picture to specialised platforms with editable plans. How these methods work and where they fail is covered in <Artikel k="ai-floor-plan-generator">AI floor plan generator</Artikel>.
+Describe what you need and a learning model proposes layouts, from a plain picture to an editable plan.
 
-- **Maket** calls itself an "AI home design platform built specifically for residential projects". You enter a room programme in plain language, compare several options and refine them by chat or by editing walls and openings directly. Export as PDF, DXF and image. To its credit, the vendor itself describes results as design-stage documents that a licensed architect or engineer should review against local codes before permits or construction. Focus on single-family homes; no countries or codes are named. Pricing model: free tier with credits, paid monthly plans by user type.
+| Product | Per the vendor | Pricing model |
+|---|---|---|
+| Maket | "AI home design platform built specifically for residential projects"; refine by chat or by editing walls; single-family focus. To its credit, the vendor calls results design-stage documents that a licensed professional should review before permits. | credits, monthly plans |
 
 As of November 2026. Source: [maket.ai](https://www.maket.ai/).
 <Todo>verifizieren – Angaben zu Maket laut https://www.maket.ai/, Stand November 2026</Todo>
 
-**Good for:** ideas, room programme variants, client conversations on single-family homes. **Not designed for:** multifamily buildings with stair cores, setbacks and German building regulations.
+**Good for:** ideas and room programme variants. **Not for:** multifamily buildings with stair cores and German building regulations.
 
-## Category 3: Test-fit and feasibility SaaS
+### 3. Test-fit and feasibility SaaS
 
-This category starts with the site: location, context, massing, metrics. The output is a <Begriff id="bgf">gross floor area</Begriff>, a unit count, a parking count – the numbers on which an acquisition is decided. Floor plans are a later step here, if they appear at all. The difference between a massing study and a feasibility study is explained in <Artikel k="volumenstudie-machbarkeitsstudie">Massing Study vs. Feasibility Study</Artikel>.
+Starts with the site and returns <Begriff id="bgf">gross floor area</Begriff>, unit count and parking, the numbers behind an acquisition decision. See <Artikel k="volumenstudie-machbarkeitsstudie">Massing Study vs. Feasibility Study</Artikel>.
 
-- **TestFit** describes itself as a "Real Estate Feasibility Platform". Products: Site Solver (site plans with "generative design"), Parking Solver and Urban Planner (massing with live tabulations), plus add-ons for site and zoning data and a pro forma. Building types range from multifamily to retail and data centres. Export to Revit, AutoCAD, SketchUp, Excel and PDF. No region is stated explicitly; the sources and examples on the site are from the US. Pricing model: monthly subscriptions with published prices for the smaller packages, annual licences via demo for Site Solver. More in <Artikel k="plotra-vs-testfit">PLOTRA vs. TestFit</Artikel>.
-- **Autodesk Forma Site Design** is a cloud tool that runs in the browser for early site planning: context data through a Data Marketplace, 3D Sketch, "AI-powered Site Automation", Line Buildings, a Floor plan sketcher for units, cores and corridors, and a wide set of environmental analyses (sun, daylight, wind, noise, microclimate). Export as OBJ, IFC (beta), PNG, SVG and CSV; import of IFC and OBJ. Pricing model: subscription with a 30-day free trial. More in <Artikel k="plotra-vs-forma">PLOTRA vs. Autodesk Forma</Artikel>.
-- **Hektar** describes itself as "AI for the built environment" for massing studies: massing scenarios with metrics, a unit mix distributed across floors, sun and daylight, renders. Export to Rhino, OBJ and IFC. No countries or codes are named on the home page. Pricing model: free plan with daily credits, Enterprise on request.
+| Product | Per the vendor | Pricing model |
+|---|---|---|
+| TestFit | "Real Estate Feasibility Platform": Site Solver, Parking Solver, Urban Planner, pro forma; examples from the US | monthly plans, annual licence via demo |
+| Autodesk Forma Site Design | cloud tool for early site planning, Floor plan sketcher, wide set of environmental analyses (sun, daylight, wind, noise) | subscription, 30-day trial |
+| Hektar | "AI for the built environment": massing scenarios, unit mix across floors, sun and daylight | free with credits, Enterprise |
 
 As of November 2026. Sources: [testfit.io](https://www.testfit.io/), [testfit.io/pricing](https://www.testfit.io/pricing), [Forma Site Design product details](https://www.autodesk.com/products/forma-site-design/product-details), [hektar.ai](https://hektar.ai/), [hektar.ai/pricing](https://hektar.ai/pricing).
 <Todo>verifizieren – Angaben zu TestFit laut https://www.testfit.io/ und https://www.testfit.io/pricing, zu Autodesk Forma Site Design laut https://www.autodesk.com/products/forma-site-design/product-details und zu Hektar laut https://hektar.ai/ und https://hektar.ai/pricing, Stand November 2026</Todo>
 
-**Good for:** acquisition checks, comparing options, metrics. Forma is particularly strong in environmental analysis and in Autodesk offices; TestFit in parking and site plans for the US market. **Limits:** apartment layouts are mostly schematic or not part of the output; none of the three vendors mentions German building regulations on the pages we read.
+**Good for:** acquisition checks and options; Forma excels at environmental analysis, TestFit at parking in the US. **Limits:** layouts mostly schematic or missing. Head-to-heads: <Artikel k="plotra-vs-testfit">PLOTRA vs. TestFit</Artikel>, <Artikel k="plotra-vs-forma">PLOTRA vs. Autodesk Forma</Artikel>.
 
-## Category 4: BIM and CAD with scripting
+### 4. BIM and CAD with scripting
 
-Rhino with Grasshopper and Revit with Dynamo are not floor plan generators, but they are where many offices build their own. They can do anything you program – and only that.
+Not generators themselves, but where many offices build their own: they do anything you program, and nothing more.
 
-- **Rhino and Grasshopper:** McNeel describes Grasshopper as "a graphical algorithm editor included with Rhino". Rhino reads and writes DWG and DXF among many formats; its own format is 3DM. Pricing model: perpetual licence; according to the vendor there are "no maintenance or subscription fees".
-- **Revit and Dynamo:** Revit is Autodesk's BIM software. According to the vendor, Revit imports and exports common formats including IFC and 3DM and can be extended with Dynamo. Dynamo describes itself as "a visual programming plugin for designers". Pricing model: subscription.
+| Product | Per the vendor | Pricing model |
+|---|---|---|
+| Rhino + Grasshopper | Grasshopper is "a graphical algorithm editor included with Rhino"; native format 3DM | perpetual licence, "no maintenance or subscription fees" |
+| Revit + Dynamo | BIM software, extendable with Dynamo, "a visual programming plugin for designers" | subscription |
 
 As of November 2026. Sources: [rhino3d.com/features](https://www.rhino3d.com/features/), [Revit overview](https://www.autodesk.com/products/revit/overview), [dynamobim.org](https://dynamobim.org/).
 <Todo>verifizieren – Angaben zu Rhino/Grasshopper laut https://www.rhino3d.com/features/, zu Revit laut https://www.autodesk.com/products/revit/overview und zu Dynamo laut https://dynamobim.org/, Stand November 2026</Todo>
 
-**Good for:** offices with scripting skills, custom rules, full control, direct handover to construction documents. **Limits:** you build and maintain the generator yourself – rules, edge cases, updates. What that means in practice is set out in <Artikel k="grasshopper-floor-plan">Grasshopper Floor Plan Generator</Artikel>.
+**Good for:** offices with scripting skills and their own rules. **Limits:** you maintain the generator, edge cases and updates yourself; see <Artikel k="grasshopper-floor-plan">Grasshopper Floor Plan Generator</Artikel>.
 
-## Category 5: Rule-based floor plan generators
+### 5. Rule-based floor plan generators
 
-These tools generate apartments and floor plates from explicit inputs: room sizes, <Begriff id="unit-mix">unit mix</Begriff>, circulation, building depth. Many market this as AI; the vendors don't describe in detail how their generators work internally. We group them here because the inputs are entered as parameters and the output is vector geometry. The method behind them is explained in <Artikel k="parametric-floor-plan-generator">What Is a Parametric Floor Plan Generator?</Artikel> and <Artikel k="constraint-based-design">Constraint-Based Design</Artikel>.
+Generate apartments and floor plates as vector geometry from explicit inputs: room sizes, <Begriff id="unit-mix">unit mix</Begriff>, circulation, building depth. The method is explained in <Artikel k="parametric-floor-plan-generator">What Is a Parametric Floor Plan Generator?</Artikel>
 
-- **Architechtures** calls itself a "generative AI-powered building design platform" for residential developments. You enter criteria such as minimum and maximum room areas, room dimensions, heights and vertical circulation; the platform generates unit layouts, buildings and underground parking and, according to the vendor, checks compliance with urban parameters. Adaptation to local regulations on request. Export as XLSX, DXF and IFC, in the browser. Pricing model: annual subscriptions with published prices, Enterprise on request, trial for the smallest plan.
-- **Finch** describes itself as an "AI-native platform for building design" and names detailed floor plans, area calculations and BIM geometry. Its documentation lists topics such as "Area Graph rules", a corridor and unit mix algorithm, and connections to Revit, Rhino and Forma. Export formats and pricing model are not stated publicly; access is by demo and waitlist.
+| Product | Per the vendor | Pricing model |
+|---|---|---|
+| Architechtures | "generative AI-powered building design platform"; unit layouts, buildings, underground parking, checks urban parameters; local regulations on request | annual plans, Enterprise on request |
+| Finch | "AI-native platform for building design"; floor plans, area calculations, BIM geometry, links to Revit, Rhino and Forma | not public; demo and waitlist |
 
 As of November 2026. Sources: [architechtures.com](https://architechtures.com/en), [architechtures.com/en/pricing](https://architechtures.com/en/pricing), [finch3d.com](https://www.finch3d.com/), [docs.finch3d.com](https://docs.finch3d.com/).
 <Todo>verifizieren – Angaben zu Architechtures laut https://architechtures.com/en und https://architechtures.com/en/pricing und zu Finch laut https://www.finch3d.com/ und https://docs.finch3d.com/, Stand November 2026</Todo>
 
-**Good for:** early-stage apartment layouts, mix variants, handover to CAD and BIM. **Limits:** which rules are encoded for which country is something to ask about case by case.
+**Good for:** early apartment layouts and mix variants. **Limits:** ask which rules are encoded for which country.
 
 ## The best floor plan generator by category: comparison table
 
-The table below rates categories, not individual products. It reflects our assessment and the vendor information above; individual products may differ.
+By category, our assessment; individual products may differ:
 
 | Criterion | Drawing apps | AI image generators | Test-fit SaaS | BIM/CAD with scripting | Rule-based generators |
 |---|---|---|---|---|---|
-| Dimensional accuracy | drawn to scale | from image to editable plan; dimensions not guaranteed | to scale, metrics measured | to scale | to scale, generated from inputs |
-| Level | apartment, room, furniture | apartment or house | site, massing, partly floor plate | all levels | floor plate and apartment, partly massing |
-| Rules and codes | none | no compliance promised | metrics, partly zoning data; scope by product | only what you script | room sizes, mix, circulation; codes by product |
-| Region | international | international | by product, often US focus | international | by product |
-| Export | image, PDF, partly CAD | image, PDF, partly DXF | DXF/IFC/3DM by product | DXF, IFC, 3DM | DXF, IFC by product |
+| Accuracy | to scale | not guaranteed | to scale | to scale | to scale |
+| Level | apartment, room | apartment, house | site, massing | all | floor plate, apartment |
+| Rules | none | none promised | metrics, by product | only what you script | room sizes, mix; codes by product |
 | Learning curve | low | low | medium | high | medium |
-| Pricing model | free to subscription, credits | credits, subscription | subscription, annual licence, quote | perpetual licence or subscription | subscription, quote |
 
-And the same criteria per product, as far as the vendors state them publicly:
+By product, as far as vendors state it publicly:
 
-| Product | Category | Level | German regulations mentioned | Export per vendor | Pricing model |
-|---|---|---|---|---|---|
-| RoomSketcher | drawing app | apartment, room | no | formats not stated publicly | Free, Pro, Team |
-| Floorplanner | drawing app | apartment, room | no | not stated publicly | free, credits |
-| Maket | AI generator | house, apartment | no | PDF, DXF, image | credits, monthly |
-| TestFit | test-fit SaaS | site, massing | no | Revit, AutoCAD, SketchUp, Excel, PDF | subscription, annual licence |
-| Forma Site Design | test-fit SaaS | site, massing, floor plate | no | OBJ, IFC (beta), PNG, SVG, CSV | subscription, trial |
-| Hektar | test-fit SaaS | massing, unit mix | no | Rhino, OBJ, IFC | free with credits, Enterprise |
-| Rhino + Grasshopper | CAD with scripting | all | no | DWG, DXF, 3DM and more | perpetual licence |
-| Revit + Dynamo | BIM with scripting | all | no | IFC, 3DM and more | subscription |
-| Architechtures | rule-based | massing, floor plate, apartment | no | XLSX, DXF, IFC | annual, quote |
-| Finch | rule-based | floor plate, apartment | no | not stated publicly | not stated publicly |
-| PLOTRA | test-fit + floor plans | site, massing, floor plate | setbacks (model code basic rule), 22 m threshold | PDF, PNG, SVG, DXF, 3DM, OBJ, XLSX, CSV | Free to Business (per pricing page; plans are a draft) |
+| Product | Level | German regulations mentioned | Export per vendor | Pricing model |
+|---|---|---|---|---|
+| RoomSketcher | apartment, room | no | formats not stated publicly | Free, Pro, Team |
+| Floorplanner | apartment, room | no | not stated publicly | free, credits |
+| Maket | house, apartment | no | PDF, DXF, image | credits, monthly |
+| TestFit | site, massing | no | Revit, AutoCAD, SketchUp, Excel, PDF | subscription, annual licence |
+| Forma Site Design | site, massing, floor plate | no | OBJ, IFC (beta), PNG, SVG, CSV | subscription, trial |
+| Hektar | massing, unit mix | no | Rhino, OBJ, IFC | free with credits, Enterprise |
+| Rhino + Grasshopper | all | no | DWG, DXF, 3DM and more | perpetual licence |
+| Revit + Dynamo | all | no | IFC, 3DM and more | subscription |
+| Architechtures | massing, floor plate, apartment | no | XLSX, DXF, IFC | annual, quote |
+| Finch | floor plate, apartment | no | not stated publicly | not stated publicly |
+| PLOTRA | site, massing, floor plate | setbacks (model code basic rule), 22 m threshold | PDF, PNG, SVG, DXF, 3DM, OBJ, XLSX, CSV | Free to Business (plans are a draft) |
 
-"German regulations mentioned" means mentioned on the vendor pages we read. A "no" does not mean a product is useless in Germany; it means that checks against German rules are not promised there. As of November 2026.
+"No" means not promised on the vendor pages we read, not that a product is useless in Germany. As of November 2026.
 <Todo>verifizieren – Angaben zu RoomSketcher, Floorplanner, Maket, TestFit, Forma Site Design, Hektar, Rhino/Grasshopper, Revit/Dynamo, Architechtures und Finch laut den in den Abschnitten oben genannten Herstellerseiten (roomsketcher.com, floorplanner.com, maket.ai, testfit.io, autodesk.com/products/forma-site-design/product-details, hektar.ai, rhino3d.com/features, autodesk.com/products/revit/overview, dynamobim.org, architechtures.com/en, finch3d.com, docs.finch3d.com), Stand November 2026</Todo>
-
-## An example: which category answers which question?
-
-<Kasten titel="Assumptions for the example">
-Site of 2,000 m² in a general residential zone, <Begriff id="grz">site coverage ratio</Begriff> 0.4, <Begriff id="gfz">floor area ratio (FAR)</Begriff> 1.2, four full storeys. Net-to-gross assumption 0.75, average apartment size around 72 m². All values are assumptions for the example.
-</Kasten>
-
-- **How much can I build?** 2,000 m² × 1.2 = 2,400 m² of floor area; 2,000 m² × 0.4 = 800 m² of footprint. You can work that out in your head, but whether that area fits on the site as two 25 × 12 m bars of four storeys while respecting <Begriff id="abstandsflaeche">setback distances</Begriff> takes a category 3 tool or your own script (category 4).
-- **How many units?** 2,400 m² × 0.75 = 1,800 m² of living area; at 72 m² on average, around 25 units. Whether the target unit mix fits into the bars and how many stair cores are needed is answered by a rule-based generator (category 5) or a test-fit tool with floor plates.
-- **What does the apartment look like?** Furnished plans for the brochure come from drawing apps (category 1); AI generators (category 2) help with ideas.
-- **How does it get into design development?** DXF, IFC or 3DM into Rhino or Revit (category 4).
-
-No tool covers the whole chain equally well. What matters is that the handover between stages works without redrawing.
 
 ## Which tool fits your role?
 
-<Grafik bild="/img/blog/software-rollen-en.svg" breite={1200} hoehe={500} alt="Decision matrix for choosing the best floor plan generator: architect, developer and municipality against the five software categories" unterschrift="Which category for which role – our assessment, not a vendor’s." />
+<Grafik bild="/img/blog/software-rollen-en.svg" breite={1200} hoehe={500} alt="Decision matrix for choosing the best floor plan generator: architect, developer and municipality against the five software categories" unterschrift="Which category for which role: our assessment." />
 
-### Architects
+| Role | Core question | Obvious fit |
+|---|---|---|
+| Architects | Does the design hold up, and does it reach construction documents without loss? | With scripting: category 4. Without: category 5 or 3 with DXF/IFC. Revit offices: Forma. |
+| Developers | How many units, how much area and parking for the acquisition? | Category 3, plus 5 once the mix matters. In the US, TestFit is well positioned. |
+| Municipalities | Density, heights, sunlight, noise? | Category 3; Forma for environmental analysis. Floor plans rarely needed. |
 
-Your question is usually: does the design hold up, and how does it reach construction documents without loss? If your office knows Grasshopper or Dynamo, your own generator in category 4 is the most flexible solution – at the price of maintaining it yourself. Without scripting capacity, rule-based generators and test-fit tools with DXF or IFC export are the faster route to options. If you already work in Revit, Forma is the obvious choice because it sits close to the Autodesk ecosystem.
+## Where PLOTRA fits, and where it doesn't
 
-### Developers
+PLOTRA is a browser tool for early-stage residential massing studies that starts with German regulations: category 3, reaching into category 5 from the Pro plan.
 
-You need a reliable number fast – units, area, parking – to decide on an acquisition. Category 3 is your core tool, supplemented by category 5 floor plans once the mix matters. Check which rules the tool covers for the country your site is in. For projects in the US, TestFit is well positioned, with parking and a pro forma in one tool.
+| Does | Doesn't (yet) |
+|---|---|
+| Place massing or generate it to a target <Begriff id="gfz">floor area ratio (FAR)</Begriff> | Check against a <Begriff id="bebauungsplan">zoning plan (Bebauungsplan)</Begriff>; shown only as a map layer for Berlin and Hamburg |
+| Gross and net floor area, FAR, site coverage, units, parking per option | State-specific rule sets; only the basic rule of the model building code (Musterbauordnung, MBO) |
+| <Begriff id="abstandsflaeche">Setback distances</Begriff> under the MBO basic rule, 22 m high-rise threshold | Escape routes, accessibility, living area under the German living area ordinance (WoFlV) |
+| From Pro: division into apartments with a unit mix per section | Furnished or dimensioned plans; environmental analysis |
+| Export PDF, PNG, SVG, DXF, 3DM, OBJ, XLSX, CSV | IFC export; projects outside Germany |
 
-### Municipalities and planning departments
+PLOTRA is young: Forma offers more in environmental analysis, TestFit in parking.
 
-Here the question is options for a place: density, heights, sunlight, noise, housing targets. Forma's environmental analyses are strong when sun, wind and noise are the focus. To see how much housing a draft zoning plan allows, the massing level with metrics is enough; floor plans are rarely needed.
-
-## Where PLOTRA fits – and where it doesn't
-
-PLOTRA is a browser tool for early-stage massing and feasibility studies that starts with German regulations. It belongs to category 3 and, from the Pro plan, reaches into category 5.
-
-**What PLOTRA does:** site by address or German land parcel, with map, terrain and surroundings. Draw massing, compose it from building forms such as bar, L-shape, point block or U-shape, or generate it to a target FAR; our home page calls this generator an "AI generator", and an AI assistant creates variants and checks metrics and setbacks. FAR, site coverage, gross floor area, unit mix and parking update with every building. Setback distances are checked wall by wall under the basic rule of the German model building code (Musterbauordnung, MBO), with overlaps highlighted; the 22 m high-rise threshold is checked. From Pro: division into apartments and floor plates with stair cores and party walls. Export as PDF, PNG, SVG, DXF, Rhino 3DM, OBJ, XLSX and CSV.
-
-**What PLOTRA doesn't do (yet):**
-
-- Floor plans are schematic; furniture, dimensioning, living area under the German living area ordinance (WoFlV), daylight and facades are in progress.
-- No state-specific rule sets, only the MBO basic rule for setbacks.
-- No check against the provisions of a <Begriff id="bebauungsplan">zoning plan (Bebauungsplan)</Begriff>; zoning plans are shown only as a map layer for Berlin and Hamburg.
-- No checks of escape routes or accessibility.
-- No IFC export.
-- Focus on Germany; for projects in other countries, other tools are a better fit.
-- A young product: other vendors offer more breadth and depth, for example Forma in environmental analysis or TestFit in parking.
-
-Pricing model: Free, Starter, Pro and Business per the pricing page; plans are a draft.
-
-**Who PLOTRA suits:** developers and architects working in Germany who want a massing study with setbacks and metrics in the browser and need floor plans as a schematic next step. **Who it doesn't suit:** anyone who needs in-depth environmental analysis, IFC workflows, furnished plans or projects outside Germany.
-
-<Grafik bild="/img/blog/software-kette-en.svg" breite={1200} hoehe={440} alt="Best floor plan generator in context: typical tool chain from site and massing to floor plate and BIM, with categories per stage" unterschrift="Hardly any tool covers everything; DXF, 3DM, XLSX and IFC connect the stages." />
+<Grafik bild="/img/blog/software-kette-en.svg" breite={1200} hoehe={440} alt="Best floor plan generator in context: typical tool chain from site and massing to floor plate and BIM, with categories per stage" unterschrift="Hardly any tool covers everything; file formats connect the stages." />
 
 ## Further reading
 
 - <Artikel k="plotra-vs-testfit">PLOTRA vs. TestFit</Artikel>
 - <Artikel k="plotra-vs-forma">PLOTRA vs. Autodesk Forma</Artikel>
 - <Artikel k="ai-floor-plan-generator">AI Floor Plan Generator vs. Parametric Floor Plans</Artikel>
-- <Artikel k="parametric-floor-plan-generator">What Is a Parametric Floor Plan Generator?</Artikel>
-- <Artikel k="constraint-based-design">Constraint-Based Design</Artikel>
-- <Artikel k="grasshopper-floor-plan">Grasshopper Floor Plan Generator</Artikel>
+- <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>
