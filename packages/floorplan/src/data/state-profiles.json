@@ -761,7 +761,7 @@
         "refPattern": "BayBO|Bayer|Bayern",
         "setbackDepth": "Art. 6 Abs. 5 S. 1 BayBO",
         "setbackStreetCentre": "Art. 6 Abs. 2 BayBO",
-        "setbackBoundaryWall": "§ 6 Abs. 1 S. 3 BayBO",
+        "setbackBoundaryWall": "Art. 6 Abs. 1 S. 3 BayBO",
         "deviation": "Art. 63 BayBO",
         "escapeDistance": "Art. 33 Abs. 2 BayBO",
         "playground": "BayBO: nur mit Gemeindesatzung (> 5 WE)"
@@ -770,7 +770,7 @@
       "url": "",
       "verified": true,
       "level": "info",
-      "note": "setbackBoundaryWall: Wortlaut der bisherigen Meldung ('§' statt 'Art.') unverändert übernommen, damit sich Ergebnisse für BY nicht ändern – richtig wäre Art. 6 Abs. 1 S. 3 BayBO."
+      "note": "setbackBoundaryWall: bis 17.11.2026 stand in der Meldung '§ 6 Abs. 1 S. 3 BayBO'; auf Nutzerentscheid berichtigt zu Art. 6 Abs. 1 S. 3 BayBO."
     }
   },
   "MBO": {

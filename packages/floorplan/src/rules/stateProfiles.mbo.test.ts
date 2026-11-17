@@ -141,7 +141,7 @@ describe('SN und BY unverändert', () => {
       parkingRangeNote: 'VwVSächsBO: Richtzahl 1–2 je WE – gerechnet mit dem unteren Wert, die Bauaufsicht kann mehr fordern',
     });
     expect(stateLaw('BY').texts).toMatchObject({
-      shortName: 'BayBO', setbackDepth: 'Art. 6 Abs. 5 S. 1 BayBO', setbackStreetCentre: 'Art. 6 Abs. 2 BayBO', setbackBoundaryWall: '§ 6 Abs. 1 S. 3 BayBO',
+      shortName: 'BayBO', setbackDepth: 'Art. 6 Abs. 5 S. 1 BayBO', setbackStreetCentre: 'Art. 6 Abs. 2 BayBO', setbackBoundaryWall: 'Art. 6 Abs. 1 S. 3 BayBO',
       deviation: 'Art. 63 BayBO', escapeDistance: 'Art. 33 Abs. 2 BayBO', playground: 'BayBO: nur mit Gemeindesatzung (> 5 WE)',
       secondStair: '§ 33 Abs. 1 SächsBO / Art. 31 Abs. 1 BayBO', safetyStairwell: '§ 33 Abs. 2 S. 3 SächsBO / Art. 31 Abs. 2 S. 3 BayBO',
       innerCornerFirewall: '§ 30 Abs. 6 SächsBO / Art. 28 Abs. 6 BayBO', openWalkwayDeadEnd: '', parkingRangeNote: '',
