@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeRuleInput, run, unit0 } from '../ruleInput.testkit';
 import { swingSector } from '@/geom';
+import { netStripArea } from '@/core';
 import { ABSTELL_USABLE_MIN_M2, BAD_FASSADE_MIN_MM, DIELE_M2_PER_DOOR, DIELE_MAX_M2, STREIFEN_MIN_MM, doorFurnitureClashes, thinPartArea } from './grundriss';
 
 describe('Grundrissfehler aus den Nutzer-Screenshots 16.11.2026 (Bericht, Warnung)', () => {
@@ -111,5 +112,25 @@ describe('Grundrissfehler aus den Nutzer-Screenshots 16.11.2026 (Bericht, Warnun
     bad.facadeLength = 2000;
     hab[1]!.axisRects = [{ x0: 20000, y0: 0, x1: 24000, y1: 4500 }];
     expect(run('EV-BAD-FASSADE', ri).find((x) => x.elementIds.includes(bad.id))?.status).toBe('pass');
+  });
+});
+
+describe('netStripArea (Netto-Streifen, Nutzer 17.11.2026)', () => {
+  const in50 = () => 50;
+  const L = (w: number) => [{ x0: 0, y0: 0, x1: 4000, y1: 2000 }, { x0: 0, y0: 2000, x1: w, y1: 4000 }];
+  it('Dielenarm 1,25 m Achsmaß ist zwischen Innenwänden 1,15 m licht – ein Streifen; 1,375 m Achse nicht', () => {
+    expect(netStripArea(L(1250), in50).thin / 1e6).toBeCloseTo(1.15 * 2.0, 1);
+    expect(netStripArea(L(1375), in50).thin).toBe(0);
+  });
+  it('misst wie die Prüfregel STREIFEN am Plan (Mickten B1 k3, Bad mit 0,5-m-Fortsatz an der Trennwand: 0,63 m²)', () => {
+    const bad = [{ x0: 10500, y0: 6100, x1: 11000, y1: 8100 }, { x0: 9125, y0: 8100, x1: 11000, y1: 10475 }];
+    const r = netStripArea(bad, (_s, c) => (c === 11000 || c === 6100 ? 125 : 50));
+    expect(r.thin / 1e6).toBeCloseTo(0.63, 2);
+    expect(r.core).toBeGreaterThan(0);
+  });
+  it('ein Rechteck: ganz schmal oder gar nicht; eine Nische an der Langseite zählt nicht', () => {
+    expect(netStripArea([{ x0: 0, y0: 0, x1: 1300, y1: 5000 }], in50)).toMatchObject({ core: 0 });
+    expect(netStripArea([{ x0: 0, y0: 0, x1: 1400, y1: 5000 }], in50).thin).toBe(0);
+    expect(netStripArea([{ x0: 0, y0: 0, x1: 4000, y1: 3000 }, { x0: 500, y0: 3000, x1: 3500, y1: 3500 }], in50).thin).toBe(0);
   });
 });

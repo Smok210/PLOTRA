@@ -6,9 +6,9 @@
  *  b0-k0  Bild 6: Schlauch der Wohnküche neben der Diele (Generator, Stand 00ba8b5) – mit 30244ce behoben
  *  b0-k1  Bild 9: schiefe Ecke Δ −7,4°, Diele wird Keil/Streifen, Möbel/Balkon/Türen verzerrt (Rückdrehen)
  *  b0-k6  Bild 8: schiefe Ecke Δ −3,0°, WC und Diele trapezförmig, Diele schmaler als 1,25 m (Rückdrehen)
- *  b0-k8  Bild 7: Streifen des Bads unter der Diele (Generator)
- *  b1-k2  Schlauch der Wohnküche (Generator)
- *  b1-k3  Dielenarm 1,0 m zur Schlafzimmertür, Bad-Streifen (Generator)
+ *  b0-k8  Bild 7: Streifen des Bads unter der Diele (Generator) – behoben 17.11.2026 (Netto-Streifenprüfung, Stich-Kürzung)
+ *  b1-k2  Schlauch der Wohnküche (Generator) – offen: ohne ihn bliebe nur eine Diele von 18 m² (Wohnküche im Schenkel des L-Felds)
+ *  b1-k3  Dielenarm 1,0 m zur Schlafzimmertür, Bad-Streifen (Generator) – behoben 17.11.2026
  *
  * „vor“ = rechtwinkliger Generatorplan (placeDTO ohne Knick), „nach“ = ausgeliefert (placeDTO mit Knick). Die Ist-Zahlen
  * dürfen nur sinken; die Zielzustände stehen als it.fails und werden mit E1 (Rückdrehen) bzw. der Zonen-Suche umgedreht.
@@ -30,14 +30,14 @@ const CASES: Record<string, string> = {
   'b1-k3': 'mickten/mickten-b1-k3.skew.json',
   'leipziger1-b0': 'leipziger1/leipziger1-b0.skew.json',
 };
-/** Ist 17.11.2026 (Basis 5e9e871), ausgeliefertes DTO: TUER, WAND, STREIFEN, RECHTWINKLIG, TRAPEZ */
+/** Ist 17.11.2026 (Basis 5e9e871; B0 k8 und B1 k3 nach der Netto-Streifenprüfung der Zonen-Suche), ausgeliefertes DTO: TUER, WAND, STREIFEN, RECHTWINKLIG, TRAPEZ */
 const IST: Record<string, [number, number, number, number, number]> = {
   'b0-k0': [0, 0, 0, 0, 0],
   'b0-k1': [2, 6, 2, 7, 3],
   'b0-k6': [4, 12, 1, 6, 3],
-  'b0-k8': [0, 0, 1, 0, 0],
+  'b0-k8': [0, 0, 0, 0, 0],
   'b1-k2': [0, 0, 1, 0, 0],
-  'b1-k3': [0, 0, 2, 0, 0],
+  'b1-k3': [0, 0, 0, 0, 0],
   'leipziger1-b0': [0, 2, 0, 16, 1],
 };
 const RULES: DtoRuleId[] = ['TUER', 'WAND', 'STREIFEN', 'RECHTWINKLIG', 'TRAPEZ'];
@@ -100,14 +100,16 @@ describe('Mickten/Leipziger 1: Prüfregeln auf dem ausgelieferten DTO (Dok. 53 E
     const { nach } = measure('leipziger1-b0');
     expect(nach, fmt(nach)).toEqual([]);
   }, 600_000);
-  it.fails('Ziel Generator: Bild 7 (B0 k8) ohne Bad-Streifen unter der Diele', () => {
+  it('Generator: Bild 7 (B0 k8) ohne Bad-Streifen unter der Diele', () => {
     const { vor } = measure('b0-k8');
     expect(only(vor, 'STREIFEN'), fmt(vor)).toEqual([]);
   }, 600_000);
-  it.fails('Ziel Generator: B1 k3 ohne Dielenarm schmaler als 1,25 m', () => {
+  it('Generator: B1 k3 ohne Dielenarm schmaler als 1,25 m und ohne Bad-Streifen', () => {
     const { vor } = measure('b1-k3');
-    expect(vor.filter((x) => x.rule === 'STREIFEN' && /DIELE/.test(x.where)), fmt(vor)).toEqual([]);
+    expect(only(vor, 'STREIFEN'), fmt(vor)).toEqual([]);
   }, 600_000);
+  // offen: die Wohnküche liegt im Schenkel des L-Felds weit vom Eingang; ohne den Schlauch entlang des Gangs findet die Zonen-Suche nur
+  // einen Grundriss mit 2,45 m tiefer Diele von 18 m² (Kosten 15,0 gegen 11,9) – Nachbarn dürfen nicht schlechter werden
   it.fails('Ziel Generator: B1 k2 ohne Wohnküchen-Schlauch', () => {
     const { vor } = measure('b1-k2');
     expect(only(vor, 'STREIFEN'), fmt(vor)).toEqual([]);
