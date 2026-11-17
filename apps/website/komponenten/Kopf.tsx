@@ -19,6 +19,7 @@ const WEITERE = [
   { name: 'Export', href: '/produkt/export/' },
   { name: 'Preise', href: '/preise/' },
   { name: 'Blog', href: '/de/blog/' },
+  { name: 'Kontakt', href: '/unternehmen/kontakt/' },
 ];
 const EN_NAV = [
   { name: 'Blog', href: '/en/blog/' },
@@ -92,7 +93,6 @@ export function Kopf({ lang = 'de' }: { lang?: 'de' | 'en' }) {
             <ul className="hk-menue__liste">
               {WEITERE.map((e) => <li key={e.href}><a href={e.href} aria-current={hier(e.href)}>{e.name}</a></li>)}
               <li><a href="/de/glossar/">Glossar</a></li>
-              <li><a href="/unternehmen/kontakt/">Kontakt</a></li>
             </ul>
           </>
         )}

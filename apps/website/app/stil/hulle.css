@@ -46,7 +46,7 @@ html.hk-gesperrt { overflow: hidden; }
 .hk-nav + .hk-rechts { margin-left: 0; }
 .hk-anmelden { display: none; color: var(--g-text); font-size: 14.5px; text-decoration: none; }
 .hk-anmelden:hover { color: #fff; }
-.hk-testen { display: inline-flex; align-items: center; height: 36px; padding: 0 14px; border-radius: 6px; background: var(--v-500); color: #fff; font-size: 14.5px; font-weight: 600; text-decoration: none; transition: background-color 160ms; }
+.hk-testen { white-space: nowrap; display: inline-flex; align-items: center; height: 36px; padding: 0 14px; border-radius: 6px; background: var(--v-500); color: #fff; font-size: 14.5px; font-weight: 600; text-decoration: none; transition: background-color 160ms; }
 .hk-testen:hover { background: var(--v-400); }
 .hk-menueknopf { display: grid; gap: 5px; place-content: center; width: 38px; height: 38px; border: 1px solid var(--g-linie-stark); border-radius: 6px; background: none; cursor: pointer; }
 .hk-menueknopf span { display: block; width: 16px; height: 1.5px; background: var(--g-text); transition: transform 240ms var(--kurve); }
@@ -72,7 +72,7 @@ html.hk-gesperrt { overflow: hidden; }
 @keyframes hk-auf { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
 @keyframes hk-zeile { from { opacity: 0; transform: translateY(10px); } }
 
-@media (min-width: 1080px) {
+@media (min-width: 1180px) {
   .hk-nav { display: flex; }
   .hk-anmelden { display: inline; }
   .hk-menueknopf, .hk-menue { display: none !important; }
