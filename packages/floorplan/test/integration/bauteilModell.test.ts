@@ -212,8 +212,9 @@ describe('Bauteilmodell im DTO (Dok. 53 E2)', () => {
       raw.variants.forEach((v, i) => bad.push(...checkVariant(`${name}#${i}`, v, stats)));
       for (const v of placed.variants) {
         for (const md of v.model ?? []) {
-          // Stufen 1–3: Modell im rechtwinkligen Rahmen; Stufe 4 (Dok. 53 E3): Modell selbst zurückgedreht
-          if (skew) expect(md.skew?.rectified, name).toBe(v.skewStage !== 4);
+          // Stufe 4 (Dok. 53 E3): Modell selbst zurückgedreht; Stufen 1 und 2 (E5, DTO 29): Modell folgt dem zurückgedrehten
+          // Plan in den Gebäuderahmen; nur Stufe 3 (Übergang) bleibt im rechtwinkligen Rahmen
+          if (skew) expect(md.skew?.rectified, `${name} Stufe ${v.skewStage}`).toBe(v.skewStage === 3);
           else expect(md.skew, name).toBeUndefined();
         }
       }
