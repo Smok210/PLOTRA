@@ -15,11 +15,11 @@ import { PERMISSIONS } from '../db.js';
 import { authOf, requireAuth } from '../lib/auth.js';
 import { getCredits, outOfCreditsMessage } from '../lib/credits.js';
 import { HttpError } from '../lib/errors.js';
-import { applyEnvironment, getSiteEnvironment, type SiteEnvironment } from '../lib/environment/index.js';
+import { applyEnvironment, environmentHasNoise, getSiteEnvironment, type SiteEnvironment } from '../lib/environment/index.js';
 import { noiseTeilung, type NoiseTeilungEngine, type NoiseTeilungResult } from '../lib/environment/teilung.js';
 import { loadEngine } from '../engine.js';
 import { floorplanLoadError, loadFloorplan, type FloorplanJob } from '../lib/floorplans.js';
-import { requireProject } from '../lib/permissions.js';
+import { requireProject, type ProjectRow } from '../lib/permissions.js';
 import { createLimiter } from '../lib/rateLimit.js';
 import { objectIdSchema, parse } from '../lib/validate.js';
 
@@ -28,6 +28,15 @@ export const FLOORPLAN_PLANS = new Set(['PRO', 'TRIAL']);
 
 /** Höchstdauer der Umweltdaten-Abfrage vor der Grundrissberechnung (ms) */
 const ENVIRONMENT_BUDGET_MS = 45_000;
+
+type EnvironmentSource = (ctx: Ctx, project: ProjectRow, building: Record<string, unknown>) => Promise<SiteEnvironment | null>;
+
+let environmentOverride: EnvironmentSource | undefined;
+
+/** Nur für Tests: Umweltdaten der Grundrissberechnung aus eingespielten Werten statt aus den Anbietern (nie Live-Dienste in Tests) */
+export function setFloorplanEnvironmentOverride(fn: EnvironmentSource | undefined): void {
+  environmentOverride = fn;
+}
 
 export function floorplanRouter(ctx: Ctx): Router {
   const r = Router();
@@ -73,7 +82,10 @@ export function floorplanRouter(ctx: Ctx): Router {
         effort: z.enum(['fast', 'normal']).default('normal'),
         /** Hauptwindrichtung (Herkunft, Grad ab Nord) für die Freisitzlage, Regel UMW-W1 */
         windFromDeg: z.number().min(0).max(360).optional(),
-        /** Lärmstufe der Straßenseite im geschlossenen Blockrand (Regeln UMW-L*); ohne Angabe laut wie bisher */
+        /**
+         * Lärmstufe der Straßenseite im geschlossenen Blockrand (Regeln UMW-L*); ohne Angabe laut wie bisher. Nur Rückfall: liegen
+         * Lärmwerte der Lärmkarte vor, bestimmen sie den Lärm und diese Angabe entfällt (Antwort: settings.noiseSource = 'map')
+         */
         streetNoise: z.enum(['quiet', 'moderate', 'loud', 'very_loud']).optional(),
         /** Baukörper der übrigen Gebäude des Szenarios (Projekt-Koordinaten, Traufhöhe) für die Besonnung (UMW-B5) */
         scenarioPrisms: z
@@ -115,7 +127,7 @@ export function floorplanRouter(ctx: Ctx): Router {
     }
     // Umweltdaten aus öffentlichen Karten (Dok. 49); ohne Ergebnis in der Zeitgrenze gelten die bisherigen Annahmen
     const env = await Promise.race([
-      getSiteEnvironment(ctx, access.project, body.building, undefined, body.scenarioPrisms ?? []).catch((): SiteEnvironment | null => null),
+      (environmentOverride ? environmentOverride(ctx, access.project, body.building) : getSiteEnvironment(ctx, access.project, body.building, undefined, body.scenarioPrisms ?? [])).catch((): SiteEnvironment | null => null),
       new Promise<null>((resolve) => setTimeout(() => resolve(null), ENVIRONMENT_BUDGET_MS).unref()),
     ]);
     // Regel UMW-L12: passt die Teilung nicht zu den jetzt bekannten Lärmwerten, rechnet die Engine den Baukörper mit ihnen neu (gleiche
@@ -129,6 +141,10 @@ export function floorplanRouter(ctx: Ctx): Router {
       noise = await noiseTeilung(engine as NoiseTeilungEngine, body.building, env, body.userProjectDefaults, { alternative: body.blockIndex === undefined });
       if (noise) building = noise.building;
     }
+    // Straßenlärm von Hand ist nur der Rückfall ohne Lärmdaten (Nutzer 17.11.2026): mit Werten der Lärmkarte gilt die Karte, auch für
+    // Straßenseiten ohne eigenen Kartenwert (dort die Standardannahme des Generators). Korrekturen je Fassade (Karte „Umwelt“) bleiben.
+    const mapNoise = environmentHasNoise(noise ? noise.env : env);
+    const streetNoise = mapNoise ? undefined : body.streetNoise;
     const job = await svc.create({
       userId: user.id,
       projectId: body.projectId,
@@ -138,7 +154,8 @@ export function floorplanRouter(ctx: Ctx): Router {
       ...(noise ? { noise: { blocks: noise.blocks, ...(noise.alternative ? { alternative: noise.alternative } : {}) } } : {}),
       ...(body.blockIndex !== undefined ? { blockIndex: body.blockIndex } : {}),
       adoptBase: building,
-      project: { state: body.state, ...(body.mix ? { mix: body.mix } : {}), effort: body.effort, ...(body.windFromDeg !== undefined ? { windFromDeg: body.windFromDeg } : {}), ...(body.streetNoise ? { streetNoise: body.streetNoise } : {}) },
+      project: { state: body.state, ...(body.mix ? { mix: body.mix } : {}), effort: body.effort, ...(body.windFromDeg !== undefined ? { windFromDeg: body.windFromDeg } : {}), ...(streetNoise ? { streetNoise } : {}) },
+      noiseSource: mapNoise ? 'map' : streetNoise ? 'manual' : 'default',
     });
     if (!job.blocks.length) throw new HttpError(400, 'The building has no detailed blocks.');
     // Gebäude mit der Teilung nach Lärm nur in dieser Antwort (die Abfragen des Stands bleiben klein)
