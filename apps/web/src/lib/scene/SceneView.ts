@@ -2305,8 +2305,8 @@ export class SceneView {
     l.userData.category = category;
     l.renderOrder = 2;
     grp.add(l);
-    // Grenzpunkte an den Ecken der Zonen (nicht an Statistikzonen); die gewählte Zone zeigt stattdessen ihre Griffe
-    if (o.type === 'zone' && o.properties.type !== 'statistics-zone' && !sel) this.addCornerPoints(grp, poly, y);
+    // Grenzpunkte an den Ecken nur bei Auswahl (Nutzer 17.11.2026), nicht an Statistikzonen
+    if (o.type === 'zone' && o.properties.type !== 'statistics-zone' && sel) this.addCornerPoints(grp, poly, y);
     // selected zone: vertex handles (white circle, blue ring)
     // selected zone: its corners are drawn as edit handles (setHandles, draggable)
     if (o.type === 'parking' && o.properties.type === 'ground-parking') this.addParkingMarkings(grp, o, y);

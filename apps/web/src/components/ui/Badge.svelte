@@ -28,15 +28,12 @@
     background: var(--grey-100);
     color: var(--grey-500);
   }
-  /* Kennung (Designsystem D): Mono, Großbuchstaben, violette Kante auf Weiß */
+  /* Marke: violette Kante auf Weiß */
   .dark {
     background: var(--white);
     color: var(--blue-500);
     border: 1px solid var(--blue-400);
-    font-family: var(--font-family-mono);
-    font-weight: 400;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    font-weight: 600;
   }
   .blue {
     background: var(--blue-50);

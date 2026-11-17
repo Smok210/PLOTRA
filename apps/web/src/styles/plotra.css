@@ -49,17 +49,6 @@
 .hk-float { border-color: transparent; }
 .hk-num { font-family: var(--font-family-num); font-variant-numeric: tabular-nums; }
 
-/* Kennung wie auf der Website: Mono, Großbuchstaben, leicht gesperrt (Flurstück, Haus, Geschoss) */
-.hk-kennung {
-  font-family: var(--font-family-mono);
-  font-size: 11px;
-  line-height: 1.4;
-  font-weight: 400;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--ui-text-2);
-  font-feature-settings: 'zero' 0;
-}
 
 ::selection { background: #e6e0f4; color: #16332f; }
 html { caret-color: #5b4ba3; accent-color: #5b4ba3; scrollbar-color: #8fc4b5 transparent; }

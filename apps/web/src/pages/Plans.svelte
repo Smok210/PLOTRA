@@ -154,7 +154,7 @@
   .eckpunkt:nth-of-type(2) { right: -7px; top: -7px; }
   .eckpunkt:nth-of-type(3) { left: -7px; bottom: -7px; }
   .eckpunkt:nth-of-type(4) { right: -7px; bottom: -7px; }
-  /* Kennung statt Pille: Mono, Großbuchstaben, violette Kante */
+  /* Marke statt Pille: violette Kante auf Weiß */
   .plan-badge {
     position: absolute;
     top: -0.7rem;
@@ -162,10 +162,8 @@
     background: var(--white);
     color: var(--blue-500);
     border: 1px solid var(--blue-400);
-    font-family: var(--font-family-mono);
-    font-size: 11px;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    font-size: var(--fs-2xs);
+    font-weight: 600;
     padding: 2px 8px;
     border-radius: var(--ui-r-sm);
   }

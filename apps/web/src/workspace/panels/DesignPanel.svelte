@@ -39,13 +39,10 @@
       {/each}
     </div>
   {/if}
-  <!-- Designsystem D: Kennung in Mono über der Zeile, wie „Flurstück 848/a“ auf plotra.ai -->
   <div class="zone-head">
-    <span class="hk-kennung">{t('Generative zone')}</span>
-    <div class="zone-row">
-      <span class="zone-name" title={objectLabel(zone)}>{objectLabel(zone)}</span>
-      <span class="zone-area"><span class="hk-num">{formatNumber(area(zone), 0)}</span> <span class="hk-unit">m²</span></span>
-    </div>
+    <Icon name="zone-gen" size={18} />
+    <span class="zone-name" title={objectLabel(zone)}>{objectLabel(zone)}</span>
+    <span class="zone-area"><span class="hk-num">{formatNumber(area(zone), 0)}</span> <span class="hk-unit">m²</span></span>
   </div>
   {#key zone.id}<GenerativeZonePanel {zone} />{/key}
 {:else}
@@ -82,15 +79,11 @@
     color: var(--ui-accent-ink);
   }
   .zone-head {
-    display: grid;
-    gap: 2px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
     color: var(--ui-text-2);
     margin-bottom: 12px;
-  }
-  .zone-row {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
   }
   .zone-name {
     flex: 1;

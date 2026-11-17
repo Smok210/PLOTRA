@@ -261,8 +261,8 @@ export function sitePlanSVG(m: SitePlanModel, o: SitePlanSvgOptions = {}): strin
   group('site', `fill="none" stroke="${C.site}" stroke-width="${n2(u * 0.34)}" stroke-linejoin="round" stroke-dasharray="${n2(u * 1.6)} ${n2(u * 0.5)} ${n2(u * 0.3)} ${n2(u * 0.5)}"`);
   // Grenzpunkte (Designsystem D, wie im Lageplan des Vermessers): Ringe an den Ecken der Grundstücksgrenze, ohne Grenze an
   // den Ecken der generativen Zone
-  const corners = m.shapes.filter((x) => x.layer === 'site');
-  const cornerShapes = corners.length ? corners : m.shapes.filter((x) => x.layer === 'zone');
+  // nur für die gewählte Grenze oder Zone (Nutzer 17.11.2026: Eckpunkte nur bei Auswahl)
+  const cornerShapes = o.selectedId ? m.shapes.filter((x) => (x.layer === 'site' || x.layer === 'zone') && x.id === o.selectedId) : [];
   if (cornerShapes.length) {
     out.push(`<g id="grenzpunkte" fill="${C.paper}" stroke="${C.ink}" stroke-width="${n2(u * 0.22)}">`);
     for (const sh of cornerShapes) {
