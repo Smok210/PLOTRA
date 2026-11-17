@@ -21,7 +21,7 @@ import * as fsDump from 'node:fs';
 import { mkdirSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { generateOnParcel, planBlock, DEFAULT_BLOCK_PLAN_CONFIG } from '@plotra/engine';
-import { blocksOfBuilding, blockToGenInputs, generate, newCaches, resetDeriveMemo, resultToDTO, placeDTO, skewAcceptor, IDENTITY_FRAME } from '@plotra/floorplan';
+import { blocksOfBuilding, blockToGenInputs, checkPlanDTO, countByRule, generate, newCaches, resetDeriveMemo, resultToDTO, placeDTO, skewAcceptor, IDENTITY_FRAME } from '@plotra/floorplan';
 
 const arg = (k, d) => {
   const a = process.argv.find((x) => x === `--${k}` || x.startsWith(`--${k}=`));
@@ -278,6 +278,8 @@ function measureCorner(c, bIndex, raw, geom, blockIndex, depthM, shape, settings
       pr.shippedBeforeSkew = dto.variants.length;
       pr.shipped = placed.variants.length;
       pr.skewStages = placed.variants.map((v) => v.skewStage ?? 0);
+      // Prüfregeln (Dok. 53) je ausgelieferter Variante: TUER/WAND/STREIFEN/RECHTWINKLIG/TRAPEZ/LOCH
+      pr.dtoChecks = placed.variants.map((v) => countByRule(checkPlanDTO(v)));
       pr.notice = placed.notice_de ? String(placed.notice_de).slice(0, 260) : null;
     } catch (e) {
       pr.error = String(e).slice(0, 200);
