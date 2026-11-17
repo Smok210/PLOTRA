@@ -13,11 +13,12 @@ import { generateSync, newCaches, type GenerateSyncOptions, type PipelineCaches 
 import { bundledAttributionText, loadBundledData } from '@/rules';
 import { hash64Hex } from '@/core';
 import { planToBuilding, type BlockFrame } from './adapter';
-import { SKEW_UNSAFE, variantToDTO, type FloorPlanVariantDTO } from './dto';
-import { checkPlanDTO, countByRule, type DtoRuleId } from './dtoChecks';
+import { SKEW_UNSAFE, variantToDTO, type FloorPlanVariantDTO, type SkewStage } from './dto';
+import { checkPlanDTO, countByRule, unitHoles, type DtoRuleId, type DtoViolation } from './dtoChecks';
 import { checkSkewVariant, skewDTOAll, type SkewBend, type SkewOptions, type SkewRules } from './skew';
 import { checkSkewVariant as checkSkewVariantLegacy, skewDTOAll as skewDTOAllLegacy } from './skewLegacy';
 import { markModelSkew } from './model';
+import { skewModelVariant } from './skewModel';
 import { profileView, resolveProfileForInput } from '@/rules';
 import { createNodeGenerator, serverWorkerCount, type GenerateRunOptions, type Generator, type NodeGeneratorOptions } from '@/worker';
 
@@ -92,7 +93,7 @@ export function createServerGenerator(o: Omit<NodeGeneratorOptions, 'init' | 'de
 export { blockToGenInput, blockToGenInputs, splitObliqueCorners, blocksOfBuilding, type EngineBuildingLike, planToBuilding, toMix, ENGINE_UNIT_TO_ZI, ZI_TO_ENGINE_UNIT, DEFAULT_MIX, type BlockGeometry, type BlockFrame, type ProjectSettings, type AdapterResult, type PtM } from './adapter';
 export { rectifyBend, rectifyBends, rectifyTeilung, skewDTO, skewDTOAll, checkSkewVariant, MAX_SKEW_DEG, type SkewBend, type SkewRules } from './skew';
 /** Prüfregeln auf dem ausgelieferten DTO (Dok. 53, E0): Messgröße, noch keine Nutzerregel */
-export { checkPlanDTO, countByRule, narrowStrips, facadeDirections, DTO_RULES, type DtoViolation, type DtoRuleId, type DtoCheckOptions } from './dtoChecks';
+export { checkPlanDTO, countByRule, narrowStrips, facadeDirections, unitHoles, DTO_RULES, type DtoViolation, type DtoRuleId, type DtoCheckOptions } from './dtoChecks';
 /** Bauteilmodell im DTO (Dok. 53 E2) */
 export { modelToBuilding, DIN18100_WIDTHS_MM, DIN18100_HEIGHTS_MM, DOOR_HEIGHT_MM, DOOR_REVEAL_MM, type FloorPlanModelDTO, type ModelWallDTO, type ModelDoorDTO, type ModelWindowDTO, type ModelFurnitureDTO, type ModelBalconyDTO, type ModelRoomDTO, type ModelSkewDTO, type ModelPt, type ModelWallKind, type ModelDoorKind } from './model';
 export type { FurnType } from '@/export';
@@ -142,8 +143,12 @@ const PACKAGE_VERSION = '0.1.0';
  * 26 (Zweig bauteil-e1, Dok. 53 E1) = schiefe Ecken starr je Bauteil: Wände (Achse starr, Knoten gelöst), Türen samt Blatt und
  *    Bogen, Fenster, Möbel, Balkone als Ganzes mit ihrer Lage; Ausgleichsräume aus den Wänden; Lagenwahl in Stufen (1 streng, 2 Diele/Flur
  *    trapezförmig, 3 Übergang: Rückdrehen wie vor E1); Vorsatzschale als Wandfläche; skewStage je Variante; Prüfregeln checkPlanDTO.
+ * 27 (Zweig bauteil-e3, Dok. 53 E3) = Rückdrehen auf dem Bauteilmodell (skewModel.ts) als Stufe 4 zwischen Stufe 2 und 3: Wände je
+ *    Lage starr gedreht (durchlaufende Linien, Knoten als Achsschnitt), Gelenk gleitet längs der Fassaden (Versatz auf mehrere Räume),
+ *    Räume aus den Wänden neu (Flächen exakt), Türen/Fenster auf ihrer Achse, Möbel/Balkone starr, Vorsatzschale an Diele/Flur,
+ *    Trapezkern; Zeichnung aus dem Modell erzeugt; Modell im Gebäuderahmen (skew.rectified false, skewStage 4).
  */
-const DTO_REVISION = 26;
+const DTO_REVISION = 27;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
@@ -206,7 +211,9 @@ function skewOptionsOf(rules: SkewRules | undefined): SkewOptions | undefined {
 }
 
 /** Prüfregeln auf dem ausgelieferten DTO, die das Rückdrehen nicht verschlechtern darf (Dok. 53 E1) */
-const SKEW_DTO_RULES: readonly DtoRuleId[] = ['TUER', 'WAND', 'STREIFEN', 'RECHTWINKLIG', 'TRAPEZ'];
+const SKEW_DTO_RULES: readonly DtoRuleId[] = ['TUER', 'WAND', 'STREIFEN', 'RECHTWINKLIG', 'TRAPEZ', 'LOCH'];
+/** Prüfregeln, die nach dem Zurückdrehen in jedem Fall 0 sein müssen (Koordinator 17.11.2026: Löcher sind ein harter Fehler) */
+const SKEW_DTO_HARD: readonly DtoRuleId[] = ['LOCH'];
 
 /**
  * Rückdrehen einer platzierten Variante + Regelprüfung in zwei Stufen (Stufe 1 streng, Stufe 2 nur ohne Lösung in Stufe 1, siehe
@@ -216,16 +223,21 @@ const SKEW_DTO_RULES: readonly DtoRuleId[] = ['TUER', 'WAND', 'STREIFEN', 'RECHT
  * Flächenverlust je Aufenthaltsraum) und was nach den Prüfregeln auf dem DTO (checkPlanDTO: Türen, Wände, Streifen, Möbel/Balkone, keine
  * Trapez-Nebenräume) mehr Verstöße hat als der rechtwinklige Plan. Ohne regelsichere Lösung rückt die nächste Variante nach.
  */
-function skewTry(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undefined): { after: unknown; stage: 1 | 2 | 3 } | { violations: string[] } {
+function skewTry(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undefined): { after: unknown; stage: SkewStage } | { violations: string[] } {
   const s1 = skewTryStage(v, skew, rules, 1);
   if ('after' in s1) return mark(s1.after, 1);
   // Stufe 2 (Koordinator 17.11.2026: „Plan schlägt Strenge“) nur, wenn Stufe 1 keine Lösung hat
   const s2 = skewTryStage(v, skew, rules, 2);
   if ('after' in s2) return mark(s2.after, 2);
-  // Stufe 3 (Übergang bis E3): das Rückdrehen vor E1 (skewLegacy) mit seinen Rückfällen – kein Planverlust gegenüber dem Hauptstand
+  // Stufe 4 = Bauteilmodell (Dok. 53 E3): Rückdrehen auf dem Modell, Zeichnung neu erzeugt – vor dem Übergang
+  const s4 = SKEW_MODEL_OFF ? { violations: ['Bauteilmodell abgeschaltet'] } : skewTryModel(v, skew, rules);
+  if ('after' in s4) return mark(s4.after, 4);
+  // Stufe 3 (Übergang): das Rückdrehen vor E1 (skewLegacy) mit seinen Rückfällen – kein Planverlust gegenüber dem Hauptstand
   const s3 = skewTryLegacy(v, skew, rules);
   if ('after' in s3) {
     const a = s3.after as { findings?: unknown[] };
+    // Löcher (Prüfregel LOCH) werden im Übergang gemessen und als Befund ausgewiesen (Koordinator 17.11.2026)
+    const holes = unitHoles(s3.after as FloorPlanVariantDTO);
     a.findings = [
       ...(a.findings ?? []),
       {
@@ -235,14 +247,68 @@ function skewTry(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undef
         message: 'Schiefe Ecke: Ausgleich Stufe 3 (Übergang) – Wände/Türen können verzogen sein, wird mit dem Bauteilmodell behoben.',
         refs: [],
       },
+      ...(holes.length
+        ? [{
+            severity: 'warning',
+            category: 'Schiefe Ecke',
+            title: 'Schiefe Ecke: Lücke zwischen Räumen',
+            message: `Nach dem Ausgleich (Stufe 3) bleiben Flächen ohne Raum: ${holes.map((h) => `Wohnung ${h.unit} ${h.areaM2.toFixed(2)} m²`).join(', ')}.`,
+            refs: [],
+          }]
+        : []),
     ];
     return mark(s3.after, 3);
   }
-  return { violations: [...s1.violations, ...s2.violations.map((x) => `Stufe 2: ${x}`), ...s3.violations.map((x) => `Stufe 3: ${x}`)] };
+  return { violations: [...s1.violations, ...s2.violations.map((x) => `Stufe 2: ${x}`), ...s4.violations.map((x) => `Bauteilmodell: ${x}`), ...s3.violations.map((x) => `Stufe 3: ${x}`)] };
+}
+
+/** Schalter für Vergleichsläufe (Eck-Matrix vorher/nachher): SKEW_MODEL_OFF=1 überspringt Stufe 4 */
+const SKEW_MODEL_OFF = typeof process !== 'undefined' && process.env?.['SKEW_MODEL_OFF'] === '1';
+/** Flächenverlust je Aufenthaltsraum im Bauteilmodell (Dok. 53 E3: höchstens 15 %) */
+export const SKEW_MODEL_MAX_ROOM_LOSS = 0.15;
+
+/**
+ * Stufe 4 (Dok. 53 E3): Rückdrehen auf dem Bauteilmodell (skewModel.ts). Danach dieselben Prüfungen wie in Stufe 2: Regeln des
+ * Regelwerks (checkSkewVariant mit höchstens 15 % Flächenverlust je Aufenthaltsraum, Mindestflächen/-breiten) und die Prüfregeln
+ * auf dem DTO (checkPlanDTO: TUER/WAND/STREIFEN/RECHTWINKLIG/TRAPEZ nicht mehr als im rechtwinkligen Plan); nur Diele und Flur
+ * dürfen trapezförmig werden (Befund im Bericht).
+ */
+function skewTryModel(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undefined): { after: unknown } | { violations: string[] } {
+  const before = countByRule(checkPlanDTO(v as FloorPlanVariantDTO));
+  let trapezDiele: DtoViolation[] = [];
+  const accept = (after: FloorPlanVariantDTO): string[] => {
+    const c = checkSkewVariant(v, after, skew, rules, SKEW_MODEL_MAX_ROOM_LOSS);
+    const violations = [...c.violations];
+    const nowAll = checkPlanDTO(after);
+    trapezDiele = nowAll.filter((x) => x.rule === 'TRAPEZ' && STAGE2_TRAPEZ.has(x.code));
+    const now = nowAll.filter((x) => !trapezDiele.includes(x));
+    const cnt = countByRule(now);
+    for (const rr of SKEW_DTO_RULES) {
+      if (cnt[rr] <= (SKEW_DTO_HARD.includes(rr) ? 0 : before[rr])) continue;
+      const x = now.find((y) => y.rule === rr);
+      violations.push(`Prüfregel ${rr} nach dem Zurückdrehen (${cnt[rr]} statt ${before[rr]}${x ? `: ${x.detail}` : ''})`);
+    }
+    return violations;
+  };
+  const r = skewModelVariant(v as FloorPlanVariantDTO, skew, { ...(rules ? { rules } : {}), maxRoomLoss: SKEW_MODEL_MAX_ROOM_LOSS, accept });
+  if ('unsafe' in r) return { violations: r.unsafe };
+  const after = r.after;
+  const where = trapezDiele.map((x) => x.detail).join('; ');
+  after.findings = [
+    ...(after.findings ?? []),
+    {
+      severity: 'warning',
+      category: 'Schiefe Ecke',
+      title: 'Schiefe Ecke: Ausgleich über das Bauteilmodell',
+      message: `Die schiefe Ecke wurde auf dem Bauteilmodell ausgeglichen: Wände je Schenkel gedreht, der Versatz der Außenecke auf mehrere Räume längs der Fassade verteilt${where ? `; trapezförmige Diele bzw. Flur (${where})` : ''}${r.info.length ? ` (${r.info.join('; ')})` : ''}.`,
+      refs: [],
+    },
+  ];
+  return { after };
 }
 
 /** Kennzeichen der Stufe je Variante (maschinenlesbar, FloorPlanVariantDTO.skewStage) */
-function mark(after: unknown, stage: 1 | 2 | 3): { after: unknown; stage: 1 | 2 | 3 } {
+function mark(after: unknown, stage: SkewStage): { after: unknown; stage: SkewStage } {
   (after as { skewStage?: number }).skewStage = stage;
   return { after, stage };
 }
@@ -276,7 +342,7 @@ function skewTryStage(v: unknown, skew: readonly SkewBend[], rules: SkewRules | 
   const now = nowAll.filter((x) => !trapezDiele.includes(x));
   const cnt = countByRule(now);
   for (const r of SKEW_DTO_RULES) {
-    if (cnt[r] <= before[r]) continue;
+    if (cnt[r] <= (SKEW_DTO_HARD.includes(r) ? 0 : before[r])) continue;
     const x = now.find((y) => y.rule === r);
     violations.push(`Prüfregel ${r} nach dem Zurückdrehen (${cnt[r]} statt ${before[r]}${x ? `: ${x.detail}` : ''})`);
   }
@@ -334,15 +400,17 @@ function skewPlaced<T>(placed: T, skew: readonly SkewBend[]): T {
       stages.push(t.stage);
     } else problems.push(...t.violations);
   }
-  // Stufe 3 als Malus (Koordinator 17.11.2026): eine gleichwertige Variante (gleiche Qualitätsstufe) aus Stufe 1/2 geht vor
+  // Stufe 3 als Malus (Koordinator 17.11.2026): eine gleichwertige Variante (gleiche Qualitätsstufe) aus Stufe 1/2 geht vor; Stufe 4
+  // (Bauteilmodell, E3) liegt dazwischen: hinter gleichwertigen Varianten aus Stufe 1/2, vor Stufe 3
   const GR = ['A', 'B', 'C'];
   const gi = (x: unknown) => GR.indexOf(String((x as { grade?: string }).grade ?? 'C'));
+  const worse = (x: number | undefined, y: number | undefined) => (x === 3 && y !== 3) || (x === 4 && (y === 1 || y === 2));
   const order = kept.map((_, i) => i);
   for (let i = 0; i < order.length; i++) {
     for (let j = order.length - 1; j > i; j--) {
       const a = order[j - 1]!;
       const b = order[j]!;
-      if (stages[a] === 3 && stages[b] !== 3 && gi(kept[b]) <= gi(kept[a])) {
+      if (worse(stages[a], stages[b]) && gi(kept[b]) <= gi(kept[a])) {
         order[j - 1] = b;
         order[j] = a;
       }

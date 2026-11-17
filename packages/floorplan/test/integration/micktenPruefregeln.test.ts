@@ -4,7 +4,7 @@
  * Knickdaten); erzeugt aus uebergabe_2026-11-15/daten/staging-anderes-projekt/objs-mickten-b{0,1}.json.
  *
  *  b0-k0  Bild 6: Schlauch der Wohnküche neben der Diele (Generator, Stand 00ba8b5) – mit 30244ce behoben
- *  b0-k1  Bild 9: schiefe Ecke Δ −7,4°, Diele wird Keil/Streifen, Möbel/Balkon/Türen verzerrt (Rückdrehen)
+ *  b0-k1  Bild 9: schiefe Ecke Δ −7,4°, Diele wird Keil/Streifen, Möbel/Balkon/Türen verzerrt (Rückdrehen) – mit E3 (Bauteilmodell) behoben
  *  b0-k6  Bild 8: schiefe Ecke Δ −3,0°, WC und Diele trapezförmig, Diele schmaler als 1,25 m (Rückdrehen)
  *  b0-k8  Bild 7: Streifen des Bads unter der Diele (Generator) – behoben 17.11.2026 (Netto-Streifenprüfung, Stich-Kürzung)
  *  b1-k2  Schlauch der Wohnküche (Generator) – offen: ohne ihn bliebe nur eine Diele von 18 m² (Wohnküche im Schenkel des L-Felds)
@@ -31,13 +31,14 @@ const CASES: Record<string, string> = {
   'leipziger1-b0': 'leipziger1/leipziger1-b0.skew.json',
 };
 /**
- * Ist nach Dok. 53 E1 (Bauteile starr, Stufen der Lagenwahl), ausgeliefertes DTO: TUER, WAND, STREIFEN, RECHTWINKLIG, TRAPEZ; null = keine
- * Variante ausgeliefert. b0-k6: Stufe 2 (Diele 2,7–3° trapezförmig, als Befund im Bericht). b0-k1: Stufe 3 (Übergang, Rückdrehen
- * wie vor E1, Zahlen wie E0) bis zum Bauteilmodell (E3). B0 k8 und B1 k3 nach der Netto-Streifenprüfung der Zonen-Suche. E0 (17.11.2026, 5e9e871): b0-k1 2/6/2/7/3, b0-k6 4/12/1/6/3, leipziger1-b0 0/2/0/16/1.
+ * Ist nach Dok. 53 E1/E3 (Bauteile starr, Stufen der Lagenwahl, Bauteilmodell), ausgeliefertes DTO: TUER, WAND, STREIFEN, RECHTWINKLIG,
+ * TRAPEZ; null = keine Variante ausgeliefert. b0-k6: Stufe 2 (Diele 2,7–3° trapezförmig, als Befund im Bericht). b0-k1: Stufe 4
+ * (Bauteilmodell, E3, 17.11.2026; vorher Stufe 3 mit 2/6/2/7/3). B0 k8 und B1 k3 nach der Netto-Streifenprüfung der Zonen-Suche.
+ * E0 (17.11.2026, 5e9e871): b0-k1 2/6/2/7/3, b0-k6 4/12/1/6/3, leipziger1-b0 0/2/0/16/1.
  */
 const IST: Record<string, [number, number, number, number, number] | null> = {
   'b0-k0': [0, 0, 0, 0, 0],
-  'b0-k1': [2, 6, 2, 7, 3],
+  'b0-k1': [0, 0, 0, 0, 0],
   'b0-k6': [0, 0, 0, 0, 1],
   'b0-k8': [0, 0, 0, 0, 0],
   'b1-k2': [0, 0, 1, 0, 0],
@@ -105,10 +106,10 @@ describe('Mickten/Leipziger 1: Prüfregeln auf dem ausgelieferten DTO (Dok. 53 E
   // ---- E1: was ausgeliefert wird, hält alle Regeln; Mickten B0 k1/k6 lassen sich mit den Grundrissen des Generators nicht starr
   // zurückdrehen (Ketten aus Diele/WC/Abstell/Bad zwischen beiden Schenkeln, Flächenverlust des spitzen Gelenks über 10 %) und werden
   // als SKEW-UNSAFE gemeldet statt verzerrt ausgeliefert
-  it('Übergang: Bild 9 (B0 k1) mit Plan aus Stufe 3 (Rückdrehen wie vor E1, Befund im Bericht)', () => {
+  it('E3: Bild 9 (B0 k1) mit Plan aus Stufe 4 (Bauteilmodell statt Übergang Stufe 3)', () => {
     const { nach, stage } = measure('b0-k1');
     expect(nach, 'kein Plan').toBeTruthy();
-    expect(stage).toBe(3);
+    expect(stage).toBe(4);
   }, 600_000);
   it('Ziel E1: Bild 8 (B0 k6) mit Plan; Stufe 2: nur die Diele trapezförmig (Befund), sonst keine Verstöße', () => {
     const { nach, stage2 } = measure('b0-k6');
@@ -122,7 +123,7 @@ describe('Mickten/Leipziger 1: Prüfregeln auf dem ausgelieferten DTO (Dok. 53 E
     expect(nach, fmt(nach ?? [])).toEqual([]);
     expect(measure('leipziger1-b0').stage).toBe(1);
   }, 600_000);
-  it.fails('Ziel E3/Generator: Bild 9 (B0 k1) mit regelsicherem Plan', () => {
+  it('Ziel E3: Bild 9 (B0 k1) mit regelsicherem Plan (Bauteilmodell)', () => {
     expect(measure('b0-k1').nach).toEqual([]);
   }, 600_000);
   it('Generator: Bild 7 (B0 k8) ohne Bad-Streifen unter der Diele', () => {

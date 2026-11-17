@@ -129,8 +129,11 @@ export interface FpModelBalcony { id: string; kind: 'balcony' | 'loggia'; facade
 export interface FpModelRoom { id: string; type: string; unitId: string | null; wallIds: string[]; at: FpModelPt; areaM2: number }
 export interface FpModel {
   frame: { o: PtM; ox: PtM; oy: PtM };
-  /** schiefe Ecke: Zeichnung zurückgedreht, Modell noch im rechtwinkligen Rahmen (E3) */
-  skew?: { rectified: true; bends: { P: PtM; deltaDeg: number }[] };
+  /**
+   * schiefe Ecke: rectified true = Zeichnung zurückgedreht, Modell im rechtwinkligen Rahmen (Stufen 1–3); false = Modell selbst
+   * zurückgedreht (Stufe 4, Dok. 53 E3 skewModel: gebäudelokale Koordinaten, Einheitsrahmen)
+   */
+  skew?: { rectified: boolean; bends: { P: PtM; deltaDeg: number }[]; stage?: number };
   walls: FpModelWall[];
   doors: FpModelDoor[];
   windows: FpModelWindow[];
@@ -164,7 +167,7 @@ const okBalcony = (b: unknown): b is FpModelBalcony =>
 const okRoom = (r: unknown): r is FpModelRoom =>
   isObj(r) && isStr(r.id) && isStr(r.type) && isStrN(r.unitId) && Array.isArray(r.wallIds) && r.wallIds.every(isStr) && isMPt(r.at) && isNum(r.areaM2);
 const okSkew = (s: unknown): boolean =>
-  s === undefined || (isObj(s) && s.rectified === true && Array.isArray(s.bends) && s.bends.every((b) => isObj(b) && isPtM(b.P) && isNum(b.deltaDeg)));
+  s === undefined || (isObj(s) && typeof s.rectified === 'boolean' && Array.isArray(s.bends) && s.bends.every((b) => isObj(b) && isPtM(b.P) && isNum(b.deltaDeg)));
 
 function okModel(m: unknown): m is FpModel {
   if (!isObj(m) || !isObj(m.frame) || !isPtM(m.frame.o) || !isPtM(m.frame.ox) || !isPtM(m.frame.oy) || !okSkew(m.skew)) return false;

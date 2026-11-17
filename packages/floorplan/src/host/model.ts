@@ -7,12 +7,13 @@
  * keine {x, y}-Objekte, damit die generischen Abbildungen des DTO (placeDTO, skewDTO) das Modell nicht Punkt für Punkt
  * verzerren. Die Lage im Gebäude steht in `frame`: Bilder der lokalen Punkte (0, 0), (100 m, 0) und (0, 100 m) als {x, y} –
  * placeDTO bildet sie mit ab, der Rahmen ist danach die affine Abbildung lokal → gebäudelokal (siehe modelToBuilding).
- * An schiefen Ecken (Knickdaten) bleibt das Modell im rechtwinkligen Rahmen; `skew` sagt, dass die Zeichnung zurückgedreht
- * ist und das Modell (noch) nicht (E3).
+ * An schiefen Ecken (Knickdaten) bleibt das Modell in den Stufen 1–3 im rechtwinkligen Rahmen; `skew` sagt, dass die Zeichnung
+ * zurückgedreht ist und das Modell nicht. In Stufe 4 (E3, skewModel in skewModel.ts) ist das Modell selbst zurückgedreht:
+ * gebäudelokale Koordinaten, Einheitsrahmen, `skew.rectified: false`.
  *
- * Offen für E3: Knoten (Wandenden als gemeinsame Punkte mit Vorrang außen > Trenn > Kern > innen) fehlen noch – Wände
- * enden heute an Koordinaten, nicht an Knoten-IDs; Räume sind über wallIds + `at` (Fläche zwischen den Wandkörpern)
- * ableitbar, nicht als Zyklus geordneter Wände; Lage je Schenkel (A/B) wird erst von skewModel bestimmt.
+ * E3 (skewModel.ts) leitet Knoten, Raumzyklen und Lage A/B je Wand beim Rückdrehen aus dem Modell ab: kollineare Wände bilden
+ * eine durchlaufende Linie, Wandenden werden als Schnitt mit der vorrangigen Linie gelöst (außen > Trenn > Kern > innen), jede
+ * Raumkante liegt auf einer Linie (Achse ± halbe Stärke). Im DTO stehen weiterhin Koordinaten, keine Knoten-IDs.
  *
  * IDs sind kurz, stabil und deterministisch (Reihenfolge des Generators): Wände w…, Türen d…, Fenster f…, Möbel m…, Balkone/
  * Loggien b…, Räume r…, Wohnungen u<index> (wie units[].index). Interne Kennungen (Mustertags) werden nicht ausgeliefert.
@@ -132,12 +133,15 @@ export interface ModelRoomDTO {
   areaM2: number;
 }
 export interface ModelSkewDTO {
-  /** Zeichnung zurückgedreht, Modell im rechtwinkligen Rahmen (E3: Rückdrehen je Bauteil) */
-  rectified: true;
+  /**
+   * true: Zeichnung zurückgedreht, Modell im rechtwinkligen Rahmen (Stufen 1–3). false: Modell selbst zurückgedreht (Stufe 4,
+   * Dok. 53 E3 skewModel) – Koordinaten gebäudelokal, `frame` ist der Einheitsrahmen, Wände je Lage gedreht.
+   */
+  rectified: boolean;
   /** Knicke (gebäudelokal): echte Innenecke P, Drehung (Grad, gegen den Uhrzeigersinn) */
   bends: { P: PtM; deltaDeg: number }[];
-  /** Stufe des Ausgleichs (Dok. 53 E1, wie FloorPlanVariantDTO.skewStage) */
-  stage?: 1 | 2 | 3;
+  /** Stufe des Ausgleichs (Dok. 53 E1/E3, wie FloorPlanVariantDTO.skewStage; 4 = Bauteilmodell) */
+  stage?: 1 | 2 | 3 | 4;
 }
 export interface FloorPlanModelDTO {
   /** Bilder der lokalen Punkte (0, 0), (100 m, 0), (0, 100 m) im Ausgaberahmen (nach placeDTO: gebäudelokal) */
@@ -461,7 +465,7 @@ export function buildModel(v: Variant, tf: (p: Vec2) => PtM): BuiltModel {
  * gleiche Varianten-Schlüssel) übernehmen – skewDTO hat die Rahmenpunkte Punkt für Punkt abgebildet – und `skew` setzen.
  */
 export function markModelSkew<T>(after: T, before: T, bends: readonly { P: PtM; delta: number }[]): T {
-  type V = { key?: string; model?: FloorPlanModelDTO[]; skewStage?: 1 | 2 | 3 };
+  type V = { key?: string; model?: FloorPlanModelDTO[]; skewStage?: 1 | 2 | 3 | 4 };
   const a = after as unknown as { variants?: V[] };
   const b = before as unknown as { variants?: V[] };
   if (!Array.isArray(a.variants) || !Array.isArray(b.variants)) return after;
@@ -472,6 +476,8 @@ export function markModelSkew<T>(after: T, before: T, bends: readonly { P: PtM; 
     if (!v.model) return v;
     const pre = v.key ? byKey.get(v.key)?.model : undefined;
     const sk: ModelSkewDTO = v.skewStage ? { ...skew, stage: v.skewStage } : skew;
+    // Stufe 4 (skewModel): das Modell ist selbst zurückgedreht und liegt im Gebäuderahmen
+    if (v.skewStage === 4) return { ...v, model: v.model.map((p) => ({ ...p, skew: { ...sk, rectified: false } })) };
     return { ...v, model: v.model.map((p, i) => ({ ...p, frame: pre?.[i]?.frame ?? p.frame, skew: sk })) };
   });
   return { ...(after as object), variants } as T;

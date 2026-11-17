@@ -14,14 +14,17 @@
  *  D RECHTWINKLIG Möbel (Polygone) und Balkone rechtwinklig; Möbel an einer Raumkante, Balkone an einer Fassade
  *             ausgerichtet.
  *  E TRAPEZ   Diele, Flur, Bad, WC, Abstell: alle Innenwinkel 90°/180°/270° ± 1°.
+ *  F LOCH     (Koordinator 17.11.2026) Die Wohnung ist lückenlos von Räumen bedeckt: Wohnungspolygon minus Raumpolygone,
+ *             Wandstreifen bis 0,16 m je Raumseite (wie die Messung im Zweig kern-ketten), Vorsatzschalen und Schächte;
+ *             Reste schmaler als 2 cm (Rundung) entfallen, jedes Stück über 0,05 m² ist ein Verstoß.
  */
 import type { Polygon, Vec2 } from '@/model';
-import { clipDifference, offsetPolygon, polygonArea } from '@/geom';
+import { clipDifference, clipUnion, offsetPolygon, polygonArea } from '@/geom';
 import type { FloorPlanVariantDTO } from './dto';
 
 type P = { x: number; y: number };
-export type DtoRuleId = 'TUER' | 'WAND' | 'STREIFEN' | 'RECHTWINKLIG' | 'TRAPEZ';
-export const DTO_RULES: readonly DtoRuleId[] = ['TUER', 'WAND', 'STREIFEN', 'RECHTWINKLIG', 'TRAPEZ'];
+export type DtoRuleId = 'TUER' | 'WAND' | 'STREIFEN' | 'RECHTWINKLIG' | 'TRAPEZ' | 'LOCH';
+export const DTO_RULES: readonly DtoRuleId[] = ['TUER', 'WAND', 'STREIFEN', 'RECHTWINKLIG', 'TRAPEZ', 'LOCH'];
 export interface DtoViolation { rule: DtoRuleId; code: string; where: string; detail: string; at?: P }
 export interface DtoCheckOptions {
   /** Winkeltoleranz in Grad (Standard 1) */
@@ -32,6 +35,8 @@ export interface DtoCheckOptions {
   corridorMinM?: number;
   /** Flächenschwelle eines Streifens in m² (Standard 0,25) */
   stripMinAreaM2?: number;
+  /** Regel LOCH prüfen (Standard ja) */
+  holes?: boolean;
 }
 
 const sub = (a: P, b: P): P => ({ x: a.x - b.x, y: a.y - b.y });
@@ -278,15 +283,46 @@ function checkTrapez(v: FloorPlanVariantDTO, tol: number): DtoViolation[] {
   return out;
 }
 
-/** alle Prüfregeln A–E auf einer Variante des ausgelieferten DTO */
+// ---------------------------------------------------------------------------------------------------------------- F
+/** Löcher je Wohnung: Teile des Wohnungspolygons, die weder Raum noch Wand noch Schacht/Kern sind (m², Lage) */
+export function unitHoles(v: FloorPlanVariantDTO, minAreaM2 = 0.05): { unit: number; areaM2: number; at: P }[] {
+  const mm = (r: readonly P[]): Polygon => toMm(r);
+  // Wandstreifen bis 2 · 0,16 m zählen nicht (Raumkanten liegen an den Wandflächen); Vorsatzschalen und Schächte sind Körper. Der Kern
+  // zählt nicht: ragt das Wohnungspolygon in ihn, ist das ebenfalls eine Lücke zwischen Wohnung und Räumen
+  const W = 160;
+  const solids: Polygon[] = [];
+  for (const d of v.drawing ?? []) if (d.k === 'poly' && d.art === 'vorsatz' && d.p.length >= 3) solids.push(mm(d.p));
+  for (const s of v.shafts ?? []) if (s.length >= 3) solids.push(mm(s));
+  const out: { unit: number; areaM2: number; at: P }[] = [];
+  for (const u of v.units) {
+    if (u.polygon.length < 3) continue;
+    const cover = [...solids];
+    for (const r of u.rooms) if (r.polygon.length >= 3) cover.push(...offsetPolygon(mm(r.polygon), W, 'miter'));
+    let rest: Polygon[] = offsetPolygon(mm(u.polygon), -W, 'miter');
+    for (const c of clipUnion(cover)) rest = rest.flatMap((x) => clipDifference(x, c));
+    // Reste schmaler als 2 cm entfallen (Rundung)
+    const opened = rest.flatMap((x) => offsetPolygon(x, -10, 'miter')).flatMap((x) => offsetPolygon(x, 10, 'miter'));
+    for (const o of opened) {
+      const a = polygonArea(o) / 1e6;
+      if (a > minAreaM2) out.push({ unit: u.index, areaM2: a, at: centroid(o.outer.map((q) => ({ x: q.x / 1000, y: q.y / 1000 }))) });
+    }
+  }
+  return out;
+}
+function checkHoles(v: FloorPlanVariantDTO): DtoViolation[] {
+  return unitHoles(v).map((h) => ({ rule: 'LOCH' as const, code: 'LOCH', where: `W${h.unit} ${fmt(h.at)}`, detail: `Loch ${r2(h.areaM2)} m² in Wohnung ${h.unit} (weder Raum noch Wand)`, at: h.at }));
+}
+
+/** alle Prüfregeln A–F auf einer Variante des ausgelieferten DTO */
 export function checkPlanDTO(v: FloorPlanVariantDTO, opts: DtoCheckOptions = {}): DtoViolation[] {
-  const o: Required<DtoCheckOptions> = { angleTolDeg: 1, stripMinM: 1.25, corridorMinM: 1.2, stripMinAreaM2: 0.25, ...opts };
+  const o: Required<DtoCheckOptions> = { angleTolDeg: 1, stripMinM: 1.25, corridorMinM: 1.2, stripMinAreaM2: 0.25, holes: true, ...opts };
   return [
     ...checkDoors(v, o.angleTolDeg),
     ...checkWalls(v, o.angleTolDeg),
     ...checkStrips(v, o),
     ...checkRectangular(v, o.angleTolDeg),
     ...checkTrapez(v, o.angleTolDeg),
+    ...(o.holes ? checkHoles(v) : []),
   ];
 }
 

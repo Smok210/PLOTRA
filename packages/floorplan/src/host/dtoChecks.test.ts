@@ -11,8 +11,9 @@ function variant(p: Partial<FloorPlanVariantDTO>): FloorPlanVariantDTO {
     circulation: [], drawing: [], metrics: { bgfM2: 0, wohnflaecheM2: 0, effizienz: 0, wohnungen: 0, mix: {} }, grade: 'A', findings: [], conform: true, ...p,
   } as FloorPlanVariantDTO;
 }
-const unit = (rooms: ReturnType<typeof room>[], freisitze: FloorPlanVariantDTO['units'][number]['freisitze'] = []) =>
-  ({ index: 1, unitType: '2Zi', woflvM2: 0, persons: 2, polygon: rect(0, 0, 20, 10), rooms, freisitze }) as FloorPlanVariantDTO['units'][number];
+// Wohnungspolygon = erster Raum (die Tests A–E prüfen keine Löcher; F mit eigenem Polygon)
+const unit = (rooms: ReturnType<typeof room>[], freisitze: FloorPlanVariantDTO['units'][number]['freisitze'] = [], polygon?: P[]) =>
+  ({ index: 1, unitType: '2Zi', woflvM2: 0, persons: 2, polygon: polygon ?? rooms[0]?.polygon ?? rect(0, 0, 1, 1), rooms, freisitze }) as FloorPlanVariantDTO['units'][number];
 /** Tür 0,885 m in einer Wand längs x bei y = 5, Angel bei x = 2, Aufschlag nach +y; `sx` schert den Bogen zur Ellipse */
 function door(sx = 1): Pick<FloorPlanVariantDTO, 'doors' | 'drawing'> {
   const h = { x: 2, y: 5 }, r = 0.885;
@@ -65,5 +66,21 @@ describe('dtoChecks', () => {
     const wohnen = [{ x: 3, y: 0 }, { x: 7, y: 0 }, { x: 7.5, y: 4 }, { x: 3, y: 4 }];
     const vs = checkPlanDTO(variant({ units: [unit([room('WC', trap), room('WOHNEN', wohnen)])] }));
     expect(countByRule(vs)).toMatchObject({ TRAPEZ: 1, STREIFEN: 0 });
+  });
+  it('F: Loch zwischen Räumen (weder Raum noch Wand) – Wandkörper und Rundungsreste zählen nicht', () => {
+    // Wohnung 0..9 × 0..5, zwei Räume mit 0,1-m-Wand dazwischen: lückenlos
+    const ok = variant({
+      units: [unit([room('WOHNEN', rect(0, 0, 4.45, 5)), room('SCHLAFEN', rect(4.55, 0, 9, 5))], [], rect(0, 0, 9, 5))],
+      walls: [{ a: { x: 4.5, y: 0 }, b: { x: 4.5, y: 5 }, thicknessM: 0.1, kind: 'inner' }],
+    });
+    expect(checkPlanDTO(ok).filter((x) => x.rule === 'LOCH')).toEqual([]);
+    // Keil 0,6 m × 5 m zwischen den Räumen ohne Wand: Loch
+    const bad = variant({
+      units: [unit([room('WOHNEN', rect(0, 0, 4.2, 5)), room('SCHLAFEN', [{ x: 4.8, y: 0 }, { x: 9, y: 0 }, { x: 9, y: 5 }, { x: 4.55, y: 5 }])], [], rect(0, 0, 9, 5))],
+      walls: [{ a: { x: 4.5, y: 0 }, b: { x: 4.5, y: 5 }, thicknessM: 0.1, kind: 'inner' }],
+    });
+    const holes = checkPlanDTO(bad).filter((x) => x.rule === 'LOCH');
+    expect(holes.length).toBeGreaterThan(0);
+    expect(countByRule(checkPlanDTO(bad)).LOCH).toBe(holes.length);
   });
 });

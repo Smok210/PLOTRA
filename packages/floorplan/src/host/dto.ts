@@ -30,6 +30,10 @@ export function worstGrade(gs: readonly FloorPlanGrade[]): FloorPlanGrade {
   return gs.length ? GRADE_ORDER[Math.max(...gs.map((g) => GRADE_ORDER.indexOf(g)))]! : 'C';
 }
 
+/** Stufe des Ausgleichs einer schiefen Ecke (siehe FloorPlanVariantDTO.skewStage) */
+export type SkewStage = 1 | 2 | 3 | 4;
+/** Reihenfolge der Stufen von streng nach Übergang (4 = Bauteilmodell liegt zwischen 2 und 3) */
+export const SKEW_STAGE_ORDER: readonly SkewStage[] = [1, 2, 4, 3];
 export interface FloorPlanRoomDTO { type: RoomType; label: string; areaM2: number; polygon: PtM[] }
 export interface FloorPlanUnitDTO {
   index: number;
@@ -81,10 +85,12 @@ export interface FloorPlanVariantDTO {
   findings: FloorPlanFindingDTO[];
   conform: boolean;
   /**
-   * Ausgleich einer schiefen Ecke (Dok. 53 E1): 1 = Nebenräume rechtwinklig, 2 = Diele/Flur trapezförmig, 3 = Übergang (Rückdrehen wie vor
-   * E1, Wände/Türen können verzogen sein). Fehlt ohne schiefe Ecke.
+   * Ausgleich einer schiefen Ecke (Dok. 53 E1/E3): 1 = Nebenräume rechtwinklig, 2 = Diele/Flur trapezförmig, 4 = Bauteilmodell (E3,
+   * skewModel: Wände je Lage gedreht, Gelenk gleitet längs der Fassaden, Zeichnung aus dem Modell; versucht zwischen 2 und 3),
+   * 3 = Übergang (Rückdrehen wie vor E1, Wände/Türen können verzogen sein). Reihenfolge der Versuche 1 → 2 → 4 → 3. Fehlt ohne
+   * schiefe Ecke.
    */
-  skewStage?: 1 | 2 | 3;
+  skewStage?: SkewStage;
   /**
    * Bauteilmodell (Dok. 53 E2), je Teilstück ein Eintrag (combinePlans: IDs mit Präfix „<Teilstück>.“). Ältere Ergebnisse
    * (Cache) ohne.
@@ -365,7 +371,7 @@ export function combinePlans(plans: FloorPlanDTO[], ctx: { buildingId: string; b
       grade: worstGrade(vs.map((v) => v.grade)),
       findings: vs.flatMap((v) => v.findings),
       conform: vs.every((v) => v.conform) && vs.length === plans.length,
-      ...(vs.some((v) => v.skewStage) ? { skewStage: Math.max(...vs.map((v) => v.skewStage ?? 1)) as 1 | 2 | 3 } : {}),
+      ...(vs.some((v) => v.skewStage) ? { skewStage: vs.map((v) => v.skewStage ?? 1).reduce((a, b) => (SKEW_STAGE_ORDER.indexOf(b) > SKEW_STAGE_ORDER.indexOf(a) ? b : a), 1 as SkewStage) } : {}),
       ...(vs.some((v) => v.model) ? { model } : {}),
     });
   }
