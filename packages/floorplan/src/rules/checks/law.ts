@@ -2,7 +2,7 @@
  * Bauordnung checks (category law, basis statute) – module-contracts §5, architektur-generator §4.16/§6.4.
  * All state differences come from the profile (SN/BY values in state-profiles.json), never from code.
  */
-import { barrierFreeCount, blindCornerWalls, fireWallCuts, lArms, mm, plateAxisLength, resolveProjectOptions, stairAccess } from '@/core';
+import { barrierFreeCount, blindCornerWalls, fireWallCuts, lArms, mm, plateAxisLength, resolveProjectOptions, stairAccess, stateLaw } from '@/core';
 import { pointInPolygon } from '@/geom';
 import type { CirculationSpace, CoreLayout, ProfileView, RuleInput } from '@/model';
 import type { CheckFn, RuleOutcome } from './types';
@@ -154,8 +154,12 @@ const rettungsweg35: CheckFn = (ri, P) => {
 };
 
 /** RFC 024: SächsBO § 36 Abs. 3 S. 5/6 – 15 m with one escape direction to a Sicherheitstreppenraum also on open galleries;
- *  BayBO Art. 34 Abs. 3 S. 5 exempts open galleries (Gesetzestext geprüft 06.11.2026). */
-const OPEN_GALLERY_STUB_TO_SAFETY_STAIR_MM: Readonly<Record<string, number | null>> = { SN: 15_000, BY: null };
+ *  BayBO Art. 34 Abs. 3 S. 5 and MBO § 36 Abs. 3 S. 5 exempt open galleries (Gesetzestext geprüft 06.11.2026 / 17.11.2026).
+ *  From the Landesprofil (openWalkwayDeadEnd15mApplies, notwendigerFlur.deadEndToSafetyStairMax) via core/stateLaw. */
+const openGalleryStubMm = (state: string): number | null => {
+  const m = stateLaw(state).openWalkwayDeadEndM;
+  return m === null ? null : Math.round(m * 1000);
+};
 
 /**
  * RFC 024 L3 (Nutzer 06.11.2026: „2. Rettungsweg muss baulich gelöst werden … Spänner können Sicherheitstreppenräume
@@ -165,17 +169,18 @@ const OPEN_GALLERY_STUB_TO_SAFETY_STAIR_MM: Readonly<Record<string, number | nul
  */
 function zweiterRettungswegBaulich(ri: RuleInput): RuleOutcome[] {
   const inside = (p: { x: number; y: number }) => pointInPolygon(p, ri.floor.outline);
-  const stub = OPEN_GALLERY_STUB_TO_SAFETY_STAIR_MM[ri.input.state] ?? null;
+  const stub = openGalleryStubMm(ri.input.state);
+  const lt = stateLaw(ri.input.state).texts;
   return sortedUnits(ri).map((u) => {
     const door = u.doors.find((d) => d.id === u.entranceDoorId)?.center;
     const a = stairAccess(door, ri.floor.circulation, ri.floor.cores, inside);
     const ex = { elementIds: [u.id], idSuffix: u.id };
-    if (a.stairs >= 2) return pass(`Zweiter Rettungsweg baulich über eine zweite notwendige Treppe (${a.stairs} Treppen an der Erschließung, § 33 Abs. 1 SächsBO / Art. 31 Abs. 1 BayBO).`, { ...ex, measured: a.stairs, required: 2 });
+    if (a.stairs >= 2) return pass(`Zweiter Rettungsweg baulich über eine zweite notwendige Treppe (${a.stairs} Treppen an der Erschließung, ${lt.secondStair}).`, { ...ex, measured: a.stairs, required: 2 });
     if (a.stairs === 1 && a.viaOpenAir) {
       if (stub !== null && a.distToStair > stub) {
-        return fail(`Sicherheitstreppenraum über den offenen Gang: Weg mit nur einer Fluchtrichtung ${fm(a.distToStair / 1000)} > ${fm(stub / 1000)} (§ 36 Abs. 3 S. 5 SächsBO gilt auch für offene Gänge) – zweite Treppe nötig.`, { ...ex, measured: toMeter(a.distToStair), required: stub / 1000, unit: 'm' });
+        return fail(`Sicherheitstreppenraum über den offenen Gang: Weg mit nur einer Fluchtrichtung ${fm(a.distToStair / 1000)} > ${fm(stub / 1000)} (${lt.openWalkwayDeadEnd} gilt auch für offene Gänge) – zweite Treppe nötig.`, { ...ex, measured: toMeter(a.distToStair), required: stub / 1000, unit: 'm' });
       }
-      return pass(`Zweiter Rettungsweg entbehrlich: außenliegender Sicherheitstreppenraum über den offenen Gang als Schleuse (§ 33 Abs. 2 S. 3 SächsBO / Art. 31 Abs. 2 S. 3 BayBO)${stub !== null ? `, Weg ${fm(a.distToStair / 1000)} ≤ ${fm(stub / 1000)}` : ''}.`, { ...ex, measured: toMeter(a.distToStair), unit: 'm' });
+      return pass(`Zweiter Rettungsweg entbehrlich: außenliegender Sicherheitstreppenraum über den offenen Gang als Schleuse (${lt.safetyStairwell})${stub !== null ? `, Weg ${fm(a.distToStair / 1000)} ≤ ${fm(stub / 1000)}` : ''}.`, { ...ex, measured: toMeter(a.distToStair), unit: 'm' });
     }
     if (a.stairs === 1) return pass('Zweiter Rettungsweg entbehrlich: Sicherheitstreppenraum mit Druckbelüftung (Vorraum, Überdruckanlage; Mehrkosten in der Wirtschaftlichkeit).', { ...ex, measured: 1, required: 1 });
     return fail('Zweiter Rettungsweg baulich gefordert: keine notwendige Treppe an der Erschließung der Wohnungstür gefunden.', { ...ex, measured: 0, required: 1 });

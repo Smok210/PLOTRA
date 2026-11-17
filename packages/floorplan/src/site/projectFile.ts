@@ -3,7 +3,7 @@
  * (zod, grob, tolerant gegen Zusatzfelder) und migriert ältere Fassungen. Rein – Datei- und Speicherzugriff in ui/.
  */
 import { z } from 'zod';
-import { PROJECT_FILE_SCHEMA, STAGE_IDS, type ProjectFile, type StageId } from '@/model';
+import { FALLBACK_STATE, LAND_IDS, PROJECT_FILE_SCHEMA, STAGE_IDS, type ProjectFile, type StageId } from '@/model';
 
 const xy = z.object({ x: z.number(), y: z.number() });
 const source = z.looseObject({ origin: z.enum(['daten', 'annahme', 'nutzer', 'abgeleitet']), label_de: z.string() });
@@ -16,7 +16,7 @@ const siteSchema = z.looseObject({
   origin: xy,
   lonLat: z.object({ lon: z.number(), lat: z.number() }),
   convergenceDeg: z.number(),
-  state: z.enum(['SN', 'BY']),
+  state: z.enum([FALLBACK_STATE, ...LAND_IDS]),
   parcels: z.array(z.looseObject({ id: z.string(), number: z.string(), ring: z.array(xy), areaM2: z.number(), source })),
   boundary: z.array(xy),
   buildings: z.array(z.looseObject({ id: z.string(), footprint: z.array(xy), groundZ: z.number(), heightM: z.number(), onSite: z.boolean(), source })),

@@ -1,11 +1,12 @@
 /**
- * Abstandsflächen (RFC 026, research/landesrecht-sachsen-bayern.md §22): § 6 SächsBO, Art. 6 BayBO.
+ * Abstandsflächen (RFC 026, research/landesrecht-sachsen-bayern.md §22): § 6 MBO, § 6 SächsBO, Art. 6 BayBO.
  * Vereinfachung der Massenstudie (ANNAHME, in der UI ausgewiesen): Gelände eben je Baukörper, H = Wandhöhe bis
  * Attika bzw. Traufe (Staffelgeschoss mit eigener, zurückgesetzter Wand), Dachanrechnung entfällt (Flachdach),
  * Vorbauten entfallen. Tiefe T = max(f · H, min). Lage: eigenes Grundstück; öffentliche Verkehrsflächen bis zur
  * Mitte (Straßenkanten, Breite als ANNAHME); Überdeckung eigener Abstandsflächen nur bei Winkel > 75°.
  */
 import type { PlanningLaw, SiteModel, StateId, XY } from '@/model';
+import { stateLaw } from '@/core';
 import { absArea, ccw, intersect, offset, subtract, sumArea, union } from './metric';
 
 export interface SetbackRule {
@@ -15,11 +16,13 @@ export interface SetbackRule {
   ref: string;
 }
 
-/** Standardregel je Land (ohne Satzung). BY-Großstadtregel (1 H) nur nach Bestätigung, siehe lawDefaults. */
+/**
+ * Standardregel je Land (ohne Satzung) aus dem Landesprofil (state-profiles.json: setbackBase/setback, lawTexts);
+ * ein Land ohne eigenes Profil rechnet nach der MBO. BY-Großstadtregel (1 H) nur nach Bestätigung, siehe lawDefaults.
+ */
 export function setbackRuleFor(state: StateId): SetbackRule {
-  return state === 'BY'
-    ? { factor: 0.4, minM: 3, ref: 'Art. 6 Abs. 5 S. 1 BayBO' }
-    : { factor: 0.4, minM: 3, ref: '§ 6 Abs. 5 S. 1 SächsBO' };
+  const law = stateLaw(state);
+  return { factor: law.setback.factor, minM: law.setback.minM, ref: law.texts.setbackDepth };
 }
 
 export interface WallSetback {

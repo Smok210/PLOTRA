@@ -12,6 +12,7 @@
 import type {
   Ampel, MassingBuilding, MassingFinding, MassingMetrics, MassingTypology, MassingVariant, MassingVolume, PlanningLaw, SiteHazardsInput, SiteModel, XY,
 } from '@/model';
+import { stateLaw } from '@/core';
 import { hazardMassFindings } from '../../rules/environment.hazards';
 import {
   absArea, setbackAreas, heightProfile, intersect, longestEdge, neighbourSetbacks, offset, overlapArea, outsideArea, parkingDemand, potential,
@@ -522,7 +523,7 @@ export function evaluateMassing(site: SiteModel, law: PlanningLaw, buildings: Ma
     ? af('MASS-AF', 'rot', `Abstandsflächen verletzt (${conflicts} Wände): ${[...new Set(conflictText)].join('; ')} – ${rule.ref}`)
     : af('MASS-AF', 'gruen', `Abstandsflächen eingehalten (T bis ${T.toFixed(2)} m, ${rule.ref}); Nachbar-Abstandsflächen aus LoD2 berücksichtigt.`));
   if (deviationM2 > 0.5) {
-    const ref = site.state === 'BY' ? 'Art. 63 BayBO' : '§ 67 SächsBO';
+    const ref = stateLaw(site.state).texts.deviation;
     findings.push(af('MASS-AF-ABWEICHUNG', 'gelb', `Abweichung nötig: Abstandsflächen reichen ${Math.round(deviationM2)} m² über die Straßenmitte (${ref}; beantragt bis ${law.setbackDeviationM?.value ?? 0} m).`));
   }
   findings.push(af('MASS-GRZ', metrics.grzUse > 1.001 ? 'rot' : metrics.grzUse > 0.95 ? 'gelb' : 'gruen', `GRZ ${metrics.grz.toFixed(2)} von ${law.grz.value.toFixed(2)} (${pct(metrics.grzUse)})`));
@@ -536,10 +537,10 @@ export function evaluateMassing(site: SiteModel, law: PlanningLaw, buildings: Ma
       ? `Baukörper ${Math.round(outside)} m² außerhalb der Baugrenzen (§ 23 BauNVO; ${law.buildableArea!.source.label_de})`
       : `Baukörper innerhalb der Baugrenzen (${law.buildableArea!.source.label_de})`));
   }
-  if (boundaryWalls) findings.push(af('MASS-GRENZBEBAUUNG', 'grau', `Geschlossene Bauweise: ${boundaryWalls} Wand/Wände auf der seitlichen Nachbargrenze ohne Abstandsfläche (§ 6 Abs. 1 S. 3 ${site.state === 'BY' ? 'BayBO' : 'SächsBO'}) – als Brandwand ausbilden.`));
+  if (boundaryWalls) findings.push(af('MASS-GRENZBEBAUUNG', 'grau', `Geschlossene Bauweise: ${boundaryWalls} Wand/Wände auf der seitlichen Nachbargrenze ohne Abstandsfläche (${stateLaw(site.state).texts.setbackBoundaryWall}) – als Brandwand ausbilden.`));
   for (const h of hazardMassFindings(law.floodZone?.value, ctx.hazards)) findings.push(af(h.ruleId, h.ampel, h.message_de));
   if (law.monument?.value) findings.push(af('MASS-DENKMAL', 'gelb', 'Denkmalschutz: Abstimmung mit der Denkmalbehörde.'));
-  if (typology === 'blockrand' || typology === 'u' || typology === 'winkel') findings.push(af('MASS-INNENECKE', 'grau', 'Innenecken: Brandwand/Abstand an der Innenecke im Grundriss prüfen (§ 30 Abs. 6 SächsBO / Art. 28 Abs. 6 BayBO).'));
+  if (typology === 'blockrand' || typology === 'u' || typology === 'winkel') findings.push(af('MASS-INNENECKE', 'grau', `Innenecken: Brandwand/Abstand an der Innenecke im Grundriss prüfen (${stateLaw(site.state).texts.innerCornerFirewall}).`));
   const reasons = [
     `Ausnutzung ${pct(use)} (Gewicht 40 %)`,
     `Kompaktheit ${metrics.facadePerBgf.toFixed(2)} m² Fassade je m² BGF (20 %)`,
