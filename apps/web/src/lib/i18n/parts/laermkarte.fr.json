@@ -1,0 +1,12 @@
+{
+ "street assumed loud": "rue supposée bruyante",
+ "below 55 dB according to the noise map": "moins de 55 dB d’après la carte de bruit",
+ "not mapped on this street – below 55 dB according to the noise map": "non cartographié dans cette rue – moins de 55 dB d’après la carte de bruit",
+ "noise map only partly available – fallback for the other street sides: {level}": "carte de bruit partiellement disponible – repli pour les autres côtés sur rue : {level}",
+ "noise map not available – fallback, set manually: {level}": "carte de bruit indisponible – repli, défini manuellement : {level}",
+ "noise map not available – fallback: street assumed loud, courtyard quiet": "carte de bruit indisponible – repli : rue supposée bruyante, cour calme",
+ "Outside the mapped agglomerations the noise map only covers major roads, major railways and major airports. The street is rated by the map (below 55 dB); a single facade can be corrected in the card “Environment”.": "En dehors des agglomérations cartographiées, la carte de bruit ne couvre que les grands axes routiers, les grands axes ferroviaires et les grands aéroports. La rue est évaluée d’après la carte (moins de 55 dB) ; une façade peut être corrigée dans la carte « Environnement ».",
+ "Street noise while the noise map is not available (fallback)": "Bruit de la rue tant que la carte de bruit est indisponible (repli)",
+ "Only used for facades the noise map could not be queried for. As soon as the noise map answers, its values apply – including “not mapped” (below 55 dB).": "Utilisé uniquement pour les façades pour lesquelles la carte de bruit n’a pas pu être interrogée. Dès que la carte répond, ses valeurs s’appliquent – y compris « non cartographié » (moins de 55 dB).",
+ "Street noise always follows the noise map: where nothing is mapped, the map value applies (below 55 dB Lden, 50 dB at night) – no assumed loud street. Single facades can be corrected in the card “Environment”.": "Le bruit de la rue suit toujours la carte de bruit : là où rien n’est cartographié, la valeur de la carte s’applique (moins de 55 dB Lden, 50 dB la nuit) – pas de rue supposée bruyante. Les façades peuvent être corrigées une à une dans la carte « Environnement »."
+}

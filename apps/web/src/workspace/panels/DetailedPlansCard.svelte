@@ -11,7 +11,7 @@
   import Callout from '../../components/ui/Callout.svelte';
   import { detailedPlans, type LegalState, type StreetNoiseSetting, type WindChoice } from '../../lib/workspace/detailedPlans.svelte';
   import { environmentData } from '../../lib/workspace/environmentData.svelte';
-  import { ASSUMED_WIND_DEG, LAW_NAME, hasNoiseValues, noiseSourceOf, windDirectionKey } from '../../lib/workspace/siteDefaults';
+  import { ASSUMED_WIND_DEG, LAW_NAME, noiseFallbackActive, noiseMapFinding, noiseMapStateOf, noiseSourceOf, windDirectionKey } from '../../lib/workspace/siteDefaults';
   import { plan } from '../../lib/workspace/planState.svelte';
   import { ZI_TO_UNIT } from '../../lib/workspace/floorPlanDto';
   import { unitTypeColor } from '../../lib/scene/SceneView';
@@ -101,19 +101,39 @@
   const noiseLevel = (s: StreetNoiseSetting) =>
     s === 'quiet' ? t('quiet street') : s === 'moderate' ? t('moderate (noise level range III)') : s === 'loud' ? t('loud (noise level range IV)') : s === 'very_loud' ? t('very loud (noise level range V and above)') : t('Standard (street loud, courtyard quiet)');
   /**
-   * Herkunft des Lärms: zum aktuellen Ergebnis die Meldung des Servers (er fragt die Lärmkarte bei jeder Berechnung ab), sonst nach den
-   * in der Karte „Umwelt“ geladenen Daten; ohne geladene Daten „wird beim Berechnen abgefragt“
+   * Herkunft des Lärms (Nutzer 17.11.2026: Straße immer nach der Lärmkarte): zum aktuellen Ergebnis die Meldung des Servers (er fragt
+   * die Lärmkarte bei jeder Berechnung ab), sonst nach den in der Karte „Umwelt“ geladenen Daten; ohne geladene Daten „wird beim
+   * Berechnen abgefragt“. Zeigt die Karte nichts, gilt ihr Wert (unter 55 dB) – die Angabe von Hand ist nur der Rückfall.
    */
-  const mapNoise = $derived(environmentData.isCurrent(building) ? hasNoiseValues(environmentData.of(building)) : null);
-  const noiseSource = $derived(noiseSourceOf(job && current ? job.settings?.noiseSource : null, mapNoise, detailedPlans.streetNoise !== 'auto'));
+  const envCurrent = $derived(environmentData.isCurrent(building));
+  const mapState = $derived(envCurrent ? noiseMapStateOf(environmentData.of(building)) : null);
+  const served = $derived(job && current ? job.settings : null);
+  const noiseSource = $derived(noiseSourceOf(served?.noiseSource, mapState, detailedPlans.streetNoise !== 'auto'));
+  /** Stand der Karte zur angezeigten Herkunft: vom Ergebnis, sonst aus den geladenen Umweltdaten */
+  const noiseMap = $derived(served ? (served.noiseMap ?? null) : envCurrent ? (environmentData.of(building)?.noise ?? null) : null);
+  const noiseFallback = $derived(noiseFallbackActive(noiseSource));
+  const noiseFinding = $derived(noiseMapFinding(noiseMap));
+  const fallbackLevel = $derived(detailedPlans.streetNoise === 'auto' ? t('street assumed loud') : noiseLevel(detailedPlans.streetNoise));
   const noiseText = $derived(
     noiseSource === 'map'
-      ? t('from the noise map')
+      ? noiseFinding === 'below'
+        ? t('below 55 dB according to the noise map')
+        : noiseFinding === 'unmapped'
+          ? t('not mapped on this street – below 55 dB according to the noise map')
+          : t('from the noise map')
       : noiseSource === 'pending'
         ? t('from the noise map (queried when calculating)')
-        : noiseSource === 'manual'
-          ? t('no noise data – set manually: {level}', { level: noiseLevel(detailedPlans.streetNoise) })
-          : t('no noise data – standard assumption')
+        : noiseSource === 'partial'
+          ? t('noise map only partly available – fallback for the other street sides: {level}', { level: fallbackLevel })
+          : noiseSource === 'manual'
+            ? t('noise map not available – fallback, set manually: {level}', { level: fallbackLevel })
+            : t('noise map not available – fallback: street assumed loud, courtyard quiet')
+  );
+  /** Einschränkung der Lärmkarte außerhalb der Ballungsräume (Dok. 46): die Bewertung folgt trotzdem der Karte */
+  const noiseNote = $derived(
+    noiseSource === 'map' && noiseFinding === 'unmapped'
+      ? t('Outside the mapped agglomerations the noise map only covers major roads, major railways and major airports. The street is rated by the map (below 55 dB); a single facade can be corrected in the card “Environment”.')
+      : null
   );
 
   // ---- Typengrundrisse des angewählten Abschnitts ----
@@ -196,12 +216,15 @@
     </div>
     <ul class="det-list">
       <li><span class="det-k">{t('Building law')}</span><span class="det-v" class:own={lawOverridden}>{lawText}</span></li>
-      <li><span class="det-k">{t('Street noise')}</span><span class="det-v" class:own={noiseSource === 'manual'}>{noiseText}</span></li>
+      <li><span class="det-k">{t('Street noise')}</span><span class="det-v" class:own={noiseFallback}>{noiseText}</span></li>
       <li><span class="det-k">{t('Main wind direction')}</span><span class="det-v" class:own={windOverridden}>{windText}</span></li>
     </ul>
   </div>
   {#if lawNote}
     <p class="warn"><Icon name="alert" size={13} /><span>{lawNote}</span></p>
+  {/if}
+  {#if noiseNote}
+    <p class="hint">{noiseNote}</p>
   {/if}
 
   {#if editing}
@@ -239,12 +262,11 @@
         ]}
         onchange={(v: WindChoice) => detailedPlans.setWindFromDeg(v)}
       />
-      {#if noiseSource === 'map'}
-        <p class="hint wide">{t('Street noise comes from the noise map. Single facades can be corrected in the card “Environment”.')}</p>
-      {:else}
+      {#if noiseFallback}
+        <!-- Handschalter nur beim Rückfall: Lärmkarte nicht (oder nur teilweise) abrufbar -->
         <div class="wide">
           <Select
-            label={t('Street noise without noise data (fallback)')}
+            label={t('Street noise while the noise map is not available (fallback)')}
             size="small"
             stretch
             disabled={readOnly}
@@ -259,7 +281,9 @@
             onchange={(v: StreetNoiseSetting) => detailedPlans.setStreetNoise(v)}
           />
         </div>
-        <p class="hint wide">{t('Only used when the noise map has no values for this building; with values the noise map applies.')}</p>
+        <p class="hint wide">{t('Only used for facades the noise map could not be queried for. As soon as the noise map answers, its values apply – including “not mapped” (below 55 dB).')}</p>
+      {:else}
+        <p class="hint wide">{t('Street noise always follows the noise map: where nothing is mapped, the map value applies (below 55 dB Lden, 50 dB at night) – no assumed loud street. Single facades can be corrected in the card “Environment”.')}</p>
       {/if}
       <p class="hint wide">{t('Street noise acts on the street side of closed perimeter blocks: bedrooms go to the quiet side, living rooms may face the street. The wind direction keeps balconies out of the wind.')}</p>
     </div>

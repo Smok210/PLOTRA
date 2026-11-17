@@ -1,6 +1,8 @@
 // Ergebnisformat der Grundriss-Aufträge (Server: @plotra/floorplan, Schema plotra-floorplan/1).
 // Koordinaten in gebäudelokalen Metern – derselbe Rahmen wie meshDatas. Der Generator selbst läuft nur auf dem Server.
 
+import type { NoiseMapStatus } from './environment';
+
 export interface PtM { x: number; y: number }
 export type FpUnitType = '1Zi' | '2Zi' | '3Zi' | '4Zi' | '5Zi';
 export type FpWallKind = 'outer' | 'gallery' | 'parapet' | 'party' | 'core' | 'inner' | 'shaft';
@@ -96,7 +98,7 @@ export interface FpJob {
    * Einstellungen, mit denen der Server rechnet (apps/api JobSettings): Landesrecht, Hauptwindrichtung (null = keine Windregel),
    * Straßenlärm von Hand (null = keiner) und Herkunft des Lärms – 'map' Lärmkarte, 'manual' Angabe von Hand, 'default' Standardannahme
    */
-  settings?: { state: 'SN' | 'BY'; windFromDeg: number | null; streetNoise: 'quiet' | 'moderate' | 'loud' | 'very_loud' | null; noiseSource: 'map' | 'manual' | 'default' };
+  settings?: { state: 'SN' | 'BY'; windFromDeg: number | null; streetNoise: 'quiet' | 'moderate' | 'loud' | 'very_loud' | null; noiseSource: 'map' | 'partial' | 'manual' | 'default'; noiseMap?: NoiseMapStatus };
 }
 
 /** Zimmerzahl des Generators → Wohnungstyp der Engine (Farben, Legende) */

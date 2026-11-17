@@ -129,19 +129,57 @@ export function windDirectionKey(deg: number): string | null {
   }
 }
 
-/** Herkunft des Lärms einer Berechnung, wie der Server sie meldet (job.settings.noiseSource) */
-export type NoiseSource = 'map' | 'manual' | 'default';
+/**
+ * Herkunft des Lärms einer Berechnung, wie der Server sie meldet (job.settings.noiseSource; Nutzer 17.11.2026: Straße immer nach der
+ * Lärmkarte). 'map': die Lärmkarte hat geantwortet, es gilt allein die Karte – auch „nichts kartiert“ (unter der Kartierungsschwelle);
+ * 'partial': sie hat nur einen Teil der Fassaden beantwortet, für die übrigen Straßenseiten gilt der Rückfall; 'manual'/'default':
+ * Rückfall, weil die Karte nicht abrufbar war – Angabe von Hand bzw. Standardannahme (Straße laut, Hof ruhig).
+ */
+export type NoiseSource = 'map' | 'partial' | 'manual' | 'default';
+/** Stand der Lärmkarte nach dem Wissen der App (geladene Umweltdaten): wie NoiseMapStatus.state; null = noch nicht geladen */
+export type NoiseMapState = 'map' | 'partial' | 'unavailable';
 
 /**
  * Herkunft des Lärms für die Anzeige. `served`: Meldung des Servers zum aktuellen Ergebnis (maßgeblich, er fragt die Lärmkarte
- * bei jeder Berechnung selbst ab). Sonst nach dem Wissen der App: `mapNoise` true/false = geladene Umweltdaten mit/ohne Lärmwerte,
- * null = noch nicht geladen → 'pending' (die Karte wird beim Berechnen abgefragt; ohne Werte gilt der Rückfall).
+ * bei jeder Berechnung selbst ab). Sonst nach dem Wissen der App: `mapState` = Stand der Karte in den geladenen Umweltdaten,
+ * null = noch nicht geladen → 'pending' (die Karte wird beim Berechnen abgefragt; nur ohne Antwort gilt der Rückfall).
  */
-export function noiseSourceOf(served: NoiseSource | null | undefined, mapNoise: boolean | null, manual: boolean): NoiseSource | 'pending' {
+export function noiseSourceOf(served: NoiseSource | null | undefined, mapState: NoiseMapState | null, manual: boolean): NoiseSource | 'pending' {
   if (served) return served;
-  if (mapNoise === true) return 'map';
-  if (mapNoise === null) return 'pending';
+  if (mapState === null) return 'pending';
+  if (mapState === 'map' || mapState === 'partial') return mapState;
   return manual ? 'manual' : 'default';
+}
+
+/** Der Handschalter „Straßenlärm“ ist nur der Rückfall: sichtbar, wenn die Lärmkarte nicht oder nur teilweise abrufbar war */
+export function noiseFallbackActive(source: NoiseSource | 'pending'): boolean {
+  return source === 'manual' || source === 'default' || source === 'partial';
+}
+
+type NoiseEnv = {
+  blocks: { sideNoise?: Partial<Record<string, { levelDbA?: number; lpb?: string; class?: string } | undefined>> }[];
+  noise?: { state: NoiseMapState };
+};
+
+/**
+ * Stand der Lärmkarte in geladenen Umweltdaten (wie noiseMapState des Servers): der Stand des Anbieters, ohne ihn (ältere Daten)
+ * 'map' mit Lärmwerten; ohne Umweltdaten (Dienst abgeschaltet, Zeitgrenze, Fehler) 'unavailable'.
+ */
+export function noiseMapStateOf(env: NoiseEnv | null | undefined): NoiseMapState {
+  if (!env) return 'unavailable';
+  if (env.noise) return env.noise.state;
+  return hasNoiseValues(env) ? 'map' : 'unavailable';
+}
+
+/**
+ * Was die Lärmkarte für die Straße sagt, für die Zeile „Straßenlärm“: 'values' = kartierte Pegel an mindestens einer Fassade;
+ * 'below' = nichts kartiert, Standort im kartierten Ballungsraum („unter 55 dB laut Lärmkarte“); 'unmapped' = nichts kartiert
+ * außerhalb der Ballungsräume bzw. Lage unbekannt (laut Karte unter 55 dB – dort sind nur Hauptverkehrsstraßen erfasst).
+ * Ohne Angaben des Servers zur Kartierung (ältere Daten) 'values'.
+ */
+export function noiseMapFinding(m: { coverage: string; facades: number; belowThreshold: number } | null | undefined): 'values' | 'below' | 'unmapped' {
+  if (!m || m.facades <= 0 || m.belowThreshold < m.facades) return 'values';
+  return m.coverage === 'agglomeration' ? 'below' : 'unmapped';
 }
 
 /** Haben die geladenen Umweltdaten Lärmwerte (wie environmentHasNoise des Servers)? */

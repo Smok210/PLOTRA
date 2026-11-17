@@ -51,9 +51,22 @@ export interface BlockEnvironment {
   sideNoise?: Partial<Record<FacadeSide, SideNoise>>;
   sideSun?: Partial<Record<FacadeSide, SideSun>>;
 }
+/** Stand der Lärmkarte für ein Gebäude (Server: environment/types.ts NoiseMapStatus) */
+export interface NoiseMapStatus {
+  /** 'map' alle Außenfassaden beantwortet, 'partial' nur ein Teil, 'unavailable' Karte nicht abrufbar (Rückfall auf die Annahme) */
+  state: 'map' | 'partial' | 'unavailable';
+  /** Standort in einem kartierten Ballungsraum, außerhalb (nur Hauptlärmquellen erfasst) oder nicht abfragbar */
+  coverage: 'agglomeration' | 'major-sources' | 'unknown';
+  agglomeration?: string;
+  facades: number;
+  answered: number;
+  /** Außenfassaden ohne Kartierung: dort gilt „unter der Kartierungsschwelle“ (Lden < 55 dB, Lnight < 50 dB) */
+  belowThreshold: number;
+}
 export interface SiteEnvironment {
   revision: number;
   blocks: BlockEnvironment[];
+  noise?: NoiseMapStatus;
   hazards?: SiteHazards;
   sources: EnvSource[];
   notes_de: string[];
@@ -109,7 +122,9 @@ export function noiseText(v: SideNoise | null | undefined): string {
   const lpb = v.lpb ?? (typeof v.levelDbA === 'number' ? lpbOfDbA(v.levelDbA) : undefined);
   if (lpb) parts.push(t('NLR {lpb}', { lpb }));
   const c = noiseClassOf(v);
-  if (!parts.length && c) parts.push(noiseClassLabel(c));
+  // Kartenwert ohne Kartierung (Server belowThresholdNoise): unter der Kartierungsschwelle, kein Pegel
+  if (!parts.length && v.detail?.['unmapped'] === true) parts.push('< 55 dB');
+  if (c && (!parts.length || v.detail?.['unmapped'] === true)) parts.push(noiseClassLabel(c));
   return parts.join(' · ') || '–';
 }
 

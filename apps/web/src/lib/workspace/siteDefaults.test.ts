@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ASSUMED_WIND_DEG, hasNoiseValues, landOfShortCode, lawOfRegion, noiseSourceOf, regionOfFeatures, resolveSetting, windDirectionKey } from './siteDefaults';
+import { ASSUMED_WIND_DEG, hasNoiseValues, landOfShortCode, lawOfRegion, noiseFallbackActive, noiseMapFinding, noiseMapStateOf, noiseSourceOf, regionOfFeatures, resolveSetting, windDirectionKey } from './siteDefaults';
 
 /** Antwort des Geocodings (Typen region, country), gekürzt auf die gelesenen Felder */
 const features = (regionCode: string | null, regionText: string, countryCode: string) => [
@@ -62,14 +62,37 @@ describe('Hauptwindrichtung', () => {
 
 describe('Herkunft des Lärms', () => {
   it('die Meldung des Servers zum aktuellen Ergebnis geht vor', () => {
-    expect(noiseSourceOf('map', false, true)).toBe('map');
-    expect(noiseSourceOf('default', true, true)).toBe('default');
+    expect(noiseSourceOf('map', 'unavailable', true)).toBe('map');
+    expect(noiseSourceOf('default', 'map', true)).toBe('default');
+    expect(noiseSourceOf('partial', 'map', false)).toBe('partial');
   });
-  it('ohne Ergebnis: geladene Lärmdaten → Karte; geladen ohne Werte → Angabe von Hand bzw. Standard; nicht geladen → Abfrage beim Berechnen', () => {
-    expect(noiseSourceOf(null, true, true)).toBe('map');
-    expect(noiseSourceOf(null, false, true)).toBe('manual');
-    expect(noiseSourceOf(null, false, false)).toBe('default');
+  it('ohne Ergebnis: Karte hat geantwortet → Karte (auch ohne Kartierung); nicht abrufbar → Angabe von Hand bzw. Standard; nicht geladen → Abfrage beim Berechnen', () => {
+    expect(noiseSourceOf(null, 'map', true)).toBe('map');
+    expect(noiseSourceOf(null, 'partial', true)).toBe('partial');
+    expect(noiseSourceOf(null, 'unavailable', true)).toBe('manual');
+    expect(noiseSourceOf(null, 'unavailable', false)).toBe('default');
     expect(noiseSourceOf(undefined, null, true)).toBe('pending');
+  });
+  it('der Handschalter ist nur der Rückfall: nicht bei Kartenwerten und nicht vor der Abfrage', () => {
+    expect(noiseFallbackActive('map')).toBe(false);
+    expect(noiseFallbackActive('pending')).toBe(false);
+    expect(noiseFallbackActive('manual')).toBe(true);
+    expect(noiseFallbackActive('default')).toBe(true);
+    expect(noiseFallbackActive('partial')).toBe(true);
+  });
+  it('Stand der Karte aus den Umweltdaten: Stand des Anbieters, sonst nach Lärmwerten; ohne Daten nicht abrufbar', () => {
+    expect(noiseMapStateOf(null)).toBe('unavailable');
+    expect(noiseMapStateOf({ blocks: [], noise: { state: 'map' } })).toBe('map');
+    expect(noiseMapStateOf({ blocks: [{ sideNoise: { left: { class: 'quiet' } } }], noise: { state: 'partial' } })).toBe('partial');
+    expect(noiseMapStateOf({ blocks: [{ sideNoise: { left: { lpb: 'III' } } }] })).toBe('map');
+    expect(noiseMapStateOf({ blocks: [{}] })).toBe('unavailable');
+  });
+  it('Befund der Karte: Pegel, „unter 55 dB“ im Ballungsraum, „nicht kartiert“ außerhalb bzw. bei unbekannter Lage', () => {
+    expect(noiseMapFinding(null)).toBe('values');
+    expect(noiseMapFinding({ coverage: 'agglomeration', facades: 4, belowThreshold: 1 })).toBe('values');
+    expect(noiseMapFinding({ coverage: 'agglomeration', facades: 4, belowThreshold: 4 })).toBe('below');
+    expect(noiseMapFinding({ coverage: 'major-sources', facades: 4, belowThreshold: 4 })).toBe('unmapped');
+    expect(noiseMapFinding({ coverage: 'unknown', facades: 4, belowThreshold: 4 })).toBe('unmapped');
   });
   it('Lärmwerte liegen vor, sobald eine Fassade Pegel, Lärmpegelbereich oder Klasse hat', () => {
     expect(hasNoiseValues(null)).toBe(false);
