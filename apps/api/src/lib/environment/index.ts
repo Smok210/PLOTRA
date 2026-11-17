@@ -223,6 +223,14 @@ export function applyEnvironment(building: Record<string, unknown>, env: SiteEnv
   return out;
 }
 
+/**
+ * Liegen Lärmwerte aus den Karten vor (mindestens eine Fassadenseite mit Pegel, Lärmpegelbereich oder Klasse)? Dann bestimmt die
+ * Lärmkarte den Lärm der Grundrissberechnung; die Angabe von Hand (streetNoise) ist nur der Rückfall ohne Daten (routes/floorplans.ts).
+ */
+export function environmentHasNoise(env: Pick<SiteEnvironment, 'blocks'> | null | undefined): boolean {
+  return !!env?.blocks.some((b) => Object.values(b.sideNoise ?? {}).some((v) => !!v && (v.levelDbA !== undefined || v.lpb !== undefined || v.class !== undefined)));
+}
+
 /** Nur für Tests: Zwischenspeicher leeren */
 export function clearEnvironmentCache(): void {
   cache.clear();

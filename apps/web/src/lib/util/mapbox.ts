@@ -1,5 +1,6 @@
 import { MAPBOX_TOKEN } from '../config';
 import { locale } from '../i18n/index.svelte';
+import { regionOfFeatures, type SiteRegion } from '../workspace/siteDefaults';
 
 /** Statisches Kartenbild für Bounds (Projekt-Thumbnails, Fallback wenn kein Server-Thumbnail). */
 export function staticMapUrl(bounds: [number, number, number, number] | undefined, w = 320, h = 200, style = 'mapbox/light-v11'): string | null {
@@ -57,5 +58,20 @@ export async function reverseGeocode(lon: number, lat: number): Promise<{ city?:
     return { city, district, name: [district, city].filter(Boolean).join(', ') || undefined };
   } catch {
     return {};
+  }
+}
+
+/**
+ * Bundesland und Staat eines Punkts (Reverse-Geocoding, Typen region/country) – für das Landesrecht der Grundrisse
+ * (workspace/siteDefaults.ts). null ohne Token, ohne Treffer oder bei einem Fehler des Dienstes.
+ */
+export async function reverseRegion(lon: number, lat: number, signal?: AbortSignal): Promise<SiteRegion | null> {
+  if (!MAPBOX_TOKEN || !Number.isFinite(lon) || !Number.isFinite(lat)) return null;
+  try {
+    const res = await fetch(`https://api.mapbox.com/geocoding/v5/mapbox.places/${lon},${lat}.json?types=region,country&language=${locale.current}&access_token=${MAPBOX_TOKEN}`, { signal });
+    if (!res.ok) return null;
+    return regionOfFeatures((await res.json()).features);
+  } catch {
+    return null;
   }
 }

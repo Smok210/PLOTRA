@@ -11,6 +11,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeContext, createApp, createContext } from '../src/app.js';
 import type { Ctx } from '../src/context.js';
 import { setFloorplanOverride, type FloorplanModule } from '../src/lib/floorplans.js';
+import { environmentHasNoise } from '../src/lib/environment/index.js';
+import { setFloorplanEnvironmentOverride } from '../src/routes/floorplans.js';
 import { DEMO_EMAIL } from '../src/seed.js';
 
 const PASSWORD = 'demo-password-123';
@@ -229,5 +231,62 @@ describe('Straßenlärm (UMW-L*)', () => {
     expect(lastSettings['streetNoise']).toBe('very_loud');
     for (let i = 0; i < 300 && ['queued', 'running'].includes((await request(app).get(`/api/compute/floor-plans/${r.body.id}`).set(h)).body.status); i++) await new Promise((res) => setTimeout(res, 10));
     await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: b, streetNoise: 'ohrenbetäubend' }).expect(400);
+  });
+});
+
+describe('Einstellungen des Auftrags: Antwort nennt, womit gerechnet wird (Nutzer 17.11.2026)', () => {
+  const bar = (id: string, x: number) => ({ id, type: 'building', footprint: { type: 'polyline', width: 12 }, detailing: { type: 'detailed', blocks: [{ centerline: [{ x, y: 0 }, { x: x + 30, y: 0 }] }] } });
+  const done = async (id: string) => {
+    for (let i = 0; i < 300 && ['queued', 'running'].includes((await request(app).get(`/api/compute/floor-plans/${id}`).set(h)).body.status); i++) await new Promise((res) => setTimeout(res, 10));
+  };
+
+  it('Landesrecht, Wind und Straßenlärm von Hand stehen in der Antwort und in der Abfrage des Stands', async () => {
+    okKeys = new Set(['-']);
+    const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: bar('e1', 700), state: 'BY', windFromDeg: 240, streetNoise: 'loud' }).expect(202);
+    expect(r.body.settings).toEqual({ state: 'BY', windFromDeg: 240, streetNoise: 'loud', noiseSource: 'manual' });
+    expect(lastSettings['state']).toBe('BY');
+    await done(r.body.id);
+    expect((await request(app).get(`/api/compute/floor-plans/${r.body.id}`).set(h)).body.settings).toEqual(r.body.settings);
+  });
+
+  it('ohne Angaben: SächsBO, keine Windregel, Standardannahme für den Lärm', async () => {
+    okKeys = new Set(['-']);
+    const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: bar('e2', 740) }).expect(202);
+    expect(r.body.settings).toEqual({ state: 'SN', windFromDeg: null, streetNoise: null, noiseSource: 'default' });
+    await done(r.body.id);
+  });
+
+  it('Lärmkarte hat Werte: der Straßenlärm von Hand entfällt (nur Rückfall ohne Daten), Herkunft „map“', async () => {
+    okKeys = new Set(['-']);
+    setFloorplanEnvironmentOverride(async () => ({ revision: 1, blocks: [{ blockIndex: 0, sideNoise: { right: { levelDbA: 68, lpb: 'IV', class: 'loud' } } }], sources: [], notes_de: [] }));
+    try {
+      const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: bar('e3', 780), streetNoise: 'quiet' }).expect(202);
+      expect(r.body.settings).toEqual({ state: 'SN', windFromDeg: null, streetNoise: null, noiseSource: 'map' });
+      expect(lastSettings['streetNoise']).toBeUndefined();
+      await done(r.body.id);
+    } finally {
+      setFloorplanEnvironmentOverride(undefined);
+    }
+  });
+
+  it('Umweltdienst antwortet ohne Lärmwerte (nur Besonnung): die Angabe von Hand gilt', async () => {
+    okKeys = new Set(['-']);
+    setFloorplanEnvironmentOverride(async () => ({ revision: 1, blocks: [{ blockIndex: 0, sideSun: { right: { hours21Mar: 4 } } }], sources: [], notes_de: [] }));
+    try {
+      const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: bar('e4', 820), streetNoise: 'moderate' }).expect(202);
+      expect(r.body.settings.noiseSource).toBe('manual');
+      expect(lastSettings['streetNoise']).toBe('moderate');
+      await done(r.body.id);
+    } finally {
+      setFloorplanEnvironmentOverride(undefined);
+    }
+  });
+
+  it('environmentHasNoise: nur Seiten mit Pegel, Lärmpegelbereich oder Klasse zählen', () => {
+    expect(environmentHasNoise(null)).toBe(false);
+    expect(environmentHasNoise({ blocks: [] })).toBe(false);
+    expect(environmentHasNoise({ blocks: [{ blockIndex: 0, sideSun: { left: { hours21Mar: 2 } } }] })).toBe(false);
+    expect(environmentHasNoise({ blocks: [{ blockIndex: 0, sideNoise: { left: { source_de: 'ohne Wert' } } }] })).toBe(false);
+    expect(environmentHasNoise({ blocks: [{ blockIndex: 0, sideNoise: { left: { lpb: 'III' } } }] })).toBe(true);
   });
 });

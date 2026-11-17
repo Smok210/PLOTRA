@@ -1,0 +1,150 @@
+// Einstellungen der Grundrissberechnung, die der Generator aus dem Standort selbst bestimmt (Nutzer 17.11.2026):
+// Landesrecht aus dem Bundesland des Projektstandorts, Hauptwindrichtung als dokumentierte Annahme, Straßenlärm aus der
+// Lärmkarte (Angabe von Hand nur als Rückfall ohne Daten). Reine Funktionen ohne Netz und ohne Zustand – der Zustand
+// (erkannt, übersteuert, je Projekt gespeichert) liegt in detailedPlans.svelte.ts, die Abfrage des Bundeslands in
+// util/mapbox.ts (reverseRegion, derselbe Geocoding-Dienst wie beim Anlegen eines Projekts).
+//
+// Vorrang überall gleich: Übersteuerung des Nutzers vor erkanntem Wert vor Rückfall. Die App sendet immer den Wert, den sie
+// anzeigt; der Server nennt in der Antwort (job.settings), womit er gerechnet hat.
+
+/** Landesrecht-Profile des Generators (@plotra/floorplan StateId) */
+export type LegalState = 'SN' | 'BY';
+export const LAW_NAME: Readonly<Record<LegalState, string>> = { SN: 'SächsBO', BY: 'BayBO' };
+
+/** Bundesländer nach ISO 3166-2:DE */
+export const LAND_NAMES_DE = {
+  BW: 'Baden-Württemberg',
+  BY: 'Bayern',
+  BE: 'Berlin',
+  BB: 'Brandenburg',
+  HB: 'Bremen',
+  HH: 'Hamburg',
+  HE: 'Hessen',
+  MV: 'Mecklenburg-Vorpommern',
+  NI: 'Niedersachsen',
+  NW: 'Nordrhein-Westfalen',
+  RP: 'Rheinland-Pfalz',
+  SL: 'Saarland',
+  SN: 'Sachsen',
+  ST: 'Sachsen-Anhalt',
+  SH: 'Schleswig-Holstein',
+  TH: 'Thüringen'
+} as const;
+export type LandCode = keyof typeof LAND_NAMES_DE;
+const isLand = (v: string): v is LandCode => v in LAND_NAMES_DE;
+
+/** Länder mit eigenem Profil im Generator */
+const PROFILE_OF_LAND: Partial<Record<LandCode, LegalState>> = { SN: 'SN', BY: 'BY' };
+/**
+ * Profil für Länder ohne eigenes Profil und für nicht erkannte Standorte. Die SächsBO folgt weitgehend der Musterbauordnung
+ * (MBO), an der sich auch die übrigen Landesbauordnungen orientieren – sie ist deshalb das nächstliegende vorhandene Profil für
+ * alle Länder außer Bayern. Das ist eine Näherung, kein Landesrecht des jeweiligen Landes; die Oberfläche sagt das.
+ */
+export const FALLBACK_PROFILE: LegalState = 'SN';
+
+/** Standort aus dem Geocoding: Staat (ISO 3166-1 alpha-2, klein), Bundesland, Anzeigename des Landes in der Sprache der App */
+export interface SiteRegion {
+  country: string | null;
+  land: LandCode | null;
+  name: string | null;
+}
+
+/** Bundesland aus einem ISO-3166-2-Kürzel wie „DE-SN“ (Mapbox properties.short_code der Region); null außerhalb Deutschlands */
+export function landOfShortCode(shortCode: unknown): LandCode | null {
+  const m = /^DE-([A-Z]{2})$/.exec(String(shortCode ?? '').trim().toUpperCase());
+  return m && isLand(m[1]!) ? m[1] : null;
+}
+
+/** Region und Staat aus der Antwort des Mapbox-Geocodings (features mit place_type region/country); null ohne brauchbaren Treffer */
+export function regionOfFeatures(features: unknown): SiteRegion | null {
+  if (!Array.isArray(features)) return null;
+  const of = (type: string) => features.find((f) => Array.isArray(f?.place_type) && f.place_type.includes(type)) as { text?: unknown; properties?: { short_code?: unknown } } | undefined;
+  const region = of('region');
+  const countryCode = String(of('country')?.properties?.short_code ?? '').trim().toLowerCase();
+  const land = landOfShortCode(region?.properties?.short_code);
+  const country = countryCode || (land ? 'de' : null);
+  if (!country && !land) return null;
+  return { country, land, name: typeof region?.text === 'string' && region.text ? region.text : land ? LAND_NAMES_DE[land] : null };
+}
+
+/**
+ * Erkanntes Landesrecht. `exact`: das Land hat ein eigenes Profil. `nearest`: deutsches Land ohne Profil – nächstliegendes Profil.
+ * `abroad`: Standort außerhalb Deutschlands. `unknown`: Standort nicht bestimmbar (kein Geocoding, Dienst ohne Antwort).
+ */
+export interface DetectedLaw {
+  profile: LegalState;
+  kind: 'exact' | 'nearest' | 'abroad' | 'unknown';
+  land: LandCode | null;
+  /** Anzeigename des Landes (nearest/exact), sonst null */
+  landName: string | null;
+}
+
+export function lawOfRegion(region: SiteRegion | null | undefined): DetectedLaw {
+  if (!region) return { profile: FALLBACK_PROFILE, kind: 'unknown', land: null, landName: null };
+  if (region.land) {
+    const own = PROFILE_OF_LAND[region.land];
+    return { profile: own ?? FALLBACK_PROFILE, kind: own ? 'exact' : 'nearest', land: region.land, landName: region.name ?? LAND_NAMES_DE[region.land] };
+  }
+  if (region.country && region.country !== 'de') return { profile: FALLBACK_PROFILE, kind: 'abroad', land: null, landName: null };
+  return { profile: FALLBACK_PROFILE, kind: 'unknown', land: null, landName: null };
+}
+
+/** Vorrang Übersteuerung vor erkanntem Wert: `undefined` = nicht übersteuert (ein übersteuertes `null` bleibt null) */
+export function resolveSetting<T>(override: T | undefined, detected: T): { value: T; overridden: boolean } {
+  return override === undefined ? { value: detected, overridden: false } : { value: override, overridden: true };
+}
+
+/**
+ * Angenommene Hauptwindrichtung (Herkunft, Grad ab Nord): West-Südwest. Es gibt im Projekt noch keine Winddaten (Dok. 49, W2:
+ * DWD-Windrose der nächsten Station ist eine eigene, offene Aufgabe); in Deutschland überwiegen Winde aus West bis Südwest. Der
+ * Wert gilt für jeden Standort und wird in der Oberfläche als „angenommen“ ausgewiesen.
+ */
+export const ASSUMED_WIND_DEG = 240;
+/** Windrichtungen, die von Hand wählbar sind */
+export const WIND_DIRS: readonly number[] = [0, 45, 90, 135, 180, 225, 270, 315];
+
+/** Übersetzungsschlüssel der Windrichtung („aus Südwesten“); null für Richtungen ohne eigenen Text */
+export function windDirectionKey(deg: number): string | null {
+  switch (((Math.round(deg) % 360) + 360) % 360) {
+    case 0:
+      return 'from the north';
+    case 45:
+      return 'from the north-east';
+    case 90:
+      return 'from the east';
+    case 135:
+      return 'from the south-east';
+    case 180:
+      return 'from the south';
+    case 225:
+      return 'from the south-west';
+    case 240:
+      return 'from the west-south-west';
+    case 270:
+      return 'from the west';
+    case 315:
+      return 'from the north-west';
+    default:
+      return null;
+  }
+}
+
+/** Herkunft des Lärms einer Berechnung, wie der Server sie meldet (job.settings.noiseSource) */
+export type NoiseSource = 'map' | 'manual' | 'default';
+
+/**
+ * Herkunft des Lärms für die Anzeige. `served`: Meldung des Servers zum aktuellen Ergebnis (maßgeblich, er fragt die Lärmkarte
+ * bei jeder Berechnung selbst ab). Sonst nach dem Wissen der App: `mapNoise` true/false = geladene Umweltdaten mit/ohne Lärmwerte,
+ * null = noch nicht geladen → 'pending' (die Karte wird beim Berechnen abgefragt; ohne Werte gilt der Rückfall).
+ */
+export function noiseSourceOf(served: NoiseSource | null | undefined, mapNoise: boolean | null, manual: boolean): NoiseSource | 'pending' {
+  if (served) return served;
+  if (mapNoise === true) return 'map';
+  if (mapNoise === null) return 'pending';
+  return manual ? 'manual' : 'default';
+}
+
+/** Haben die geladenen Umweltdaten Lärmwerte (wie environmentHasNoise des Servers)? */
+export function hasNoiseValues(env: { blocks: { sideNoise?: Partial<Record<string, { levelDbA?: number; lpb?: string; class?: string } | undefined>> }[] } | null | undefined): boolean {
+  return !!env?.blocks.some((b) => Object.values(b.sideNoise ?? {}).some((v) => !!v && (v.levelDbA !== undefined || v.lpb !== undefined || v.class !== undefined)));
+}

@@ -213,6 +213,20 @@ export interface FloorplanJob {
   adoptBase?: Record<string, unknown>;
   /** Gebäude mit den übernommenen Ersatzteilungen (einmal berechnet, routes/floorplans.ts); null = nichts zu übernehmen */
   adopted?: { building: Record<string, unknown>; blocks: number[] } | null;
+  /** Einstellungen, mit denen gerechnet wird (die App zeigt genau diese an), siehe JobSettings */
+  settings: JobSettings;
+}
+
+/**
+ * Einstellungen eines Auftrags, wie sie an den Generator gehen: Landesrecht, Hauptwindrichtung (null = keine Windregel), Straßenlärm
+ * von Hand (null = keiner) und die Herkunft des Lärms – 'map': Werte der Lärmkarte je Fassade (die Angabe von Hand entfällt),
+ * 'manual': Angabe von Hand, 'default': Standardannahme des Generators (Straße laut, Hof ruhig).
+ */
+export interface JobSettings {
+  state: 'SN' | 'BY';
+  windFromDeg: number | null;
+  streetNoise: 'quiet' | 'moderate' | 'loud' | 'very_loud' | null;
+  noiseSource: 'map' | 'manual' | 'default';
 }
 
 /**
@@ -255,6 +269,8 @@ export interface JobRequest {
    * übernimmt die Antwort sie in dieses Gebäude (Befund, Teilung.noise und Mixangaben passen dann zum Grundriss)
    */
   adoptBase?: Record<string, unknown>;
+  /** Herkunft des Lärms (JobSettings.noiseSource); ohne Angabe aus project.streetNoise abgeleitet ('manual' bzw. 'default') */
+  noiseSource?: JobSettings['noiseSource'];
 }
 
 /** Teilung nach Lärm im Auftrag (Regel UMW-L12) */
@@ -336,6 +352,12 @@ export class FloorplanService {
       cost: pending ? this.ctx.cfg.floorplanCost : 0,
       charged: false,
       progress: null,
+      settings: {
+        state: req.project.state,
+        windFromDeg: req.project.windFromDeg ?? null,
+        streetNoise: req.project.streetNoise ?? null,
+        noiseSource: req.noiseSource ?? (req.project.streetNoise ? 'manual' : 'default'),
+      },
       ...(req.noise ? { noise: req.noise } : {}),
       ...(req.adoptBase ? { adoptBase: req.adoptBase } : {}),
       ...(pending ? {} : { finishedAt: nowIso() }),
@@ -380,6 +402,8 @@ export class FloorplanService {
       progress: job.progress,
       position: job.status === 'queued' ? this.queue.indexOf(job) + 1 : 0,
       error: job.error ?? null,
+      // womit gerechnet wird: die App zeigt diese Werte an (erkannt bzw. übersteuert), Server und App laufen nicht auseinander
+      settings: job.settings,
       // Regel UMW-L12: Blöcke mit neu abgeleiteter Teilung und Laubengang-Alternative (Bericht)
       noiseTeilung: job.noise ? { blocks: job.noise.blocks, alternative: job.noise.alternative ?? null } : null,
       blocks: job.blocks.map((b) => ({ blockIndex: b.blockIndex, status: b.status, reason: b.reason ?? null, split: b.split ?? false, plan: b.plan ?? null, preview: b.plan ? null : (b.preview ?? null), ...(b.teilungAlt ? { teilungAlt: b.teilungAlt } : {}) })),

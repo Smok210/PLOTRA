@@ -7,15 +7,54 @@ import { notify, openUpgrade, storage } from '../stores/ui';
 import { t } from '../i18n/index.svelte';
 import type { BuildingObject } from '../types';
 import type { FpJob, FpPlan, FpVariant } from './floorPlanDto';
+import { reverseRegion } from '../util/mapbox';
+import { ASSUMED_WIND_DEG, FALLBACK_PROFILE, WIND_DIRS, lawOfRegion, resolveSetting, type DetectedLaw, type LegalState, type SiteRegion } from './siteDefaults';
 
-export type LegalState = 'SN' | 'BY';
-/** Straßenlärm im geschlossenen Blockrand: 'auto' = Standard des Generators (Straßenseite laut, Hof ruhig) */
+export type { LegalState } from './siteDefaults';
+/**
+ * Straßenlärm von Hand – nur der Rückfall ohne Lärmdaten (mit Werten der Lärmkarte lässt der Server ihn weg): 'auto' = Standard des
+ * Generators (Straßenseite laut, Hof ruhig)
+ */
 export type StreetNoiseSetting = 'auto' | StreetNoise;
 /** Hauptwindrichtung (Herkunft, Grad ab Nord) oder null = keine Windregel */
 export type WindSetting = number | null;
+/** Wahl des Nutzers für die Windrichtung: 'auto' = angenommener Standardwert (nicht übersteuert) */
+export type WindChoice = 'auto' | WindSetting;
 
 const STREET_NOISE: readonly StreetNoiseSetting[] = ['auto', 'quiet', 'moderate', 'loud', 'very_loud'];
-const WIND_DIRS: readonly number[] = [0, 45, 90, 135, 180, 225, 270, 315];
+
+/**
+ * Übersteuerungen des Nutzers je Projekt (localStorage `fpSite:<Projekt>`): nur gesetzte Felder übersteuern, alles andere gilt wie
+ * erkannt. `wind: null` = bewusst ohne Windregel.
+ */
+export interface SiteOverrides {
+  state?: LegalState;
+  wind?: WindSetting;
+  streetNoise?: StreetNoise;
+}
+
+/** Gespeicherte Übersteuerungen prüfen (fremde oder alte Werte fallen weg) */
+export function validOverrides(v: unknown): SiteOverrides {
+  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const out: SiteOverrides = {};
+  if (o['state'] === 'SN' || o['state'] === 'BY') out.state = o['state'];
+  if (o['wind'] === null || (typeof o['wind'] === 'number' && WIND_DIRS.includes(o['wind']))) out.wind = o['wind'] as WindSetting;
+  const n = validStreetNoise(o['streetNoise']);
+  if (n !== 'auto') out.streetNoise = n;
+  return out;
+}
+
+/**
+ * Werte der Berechnung: Übersteuerung vor erkanntem Wert (Landesrecht aus dem Standort, Wind als Annahme). Derselbe Satz geht in
+ * die Signatur, in die Anzeige und an den Server.
+ */
+export function effectiveSettings(law: DetectedLaw | null, o: SiteOverrides): { legalState: LegalState; streetNoise: StreetNoiseSetting; windFromDeg: WindSetting } {
+  return {
+    legalState: resolveSetting(o.state, law?.profile ?? FALLBACK_PROFILE).value,
+    streetNoise: o.streetNoise ?? 'auto',
+    windFromDeg: resolveSetting<WindSetting>(o.wind, ASSUMED_WIND_DEG).value
+  };
+}
 
 /** Umweltangaben der Anfrage (nur gesetzte Werte, damit Cache-Schlüssel ohne Angaben unverändert bleiben) */
 export function environmentBody(streetNoise: StreetNoiseSetting, windFromDeg: WindSetting): { streetNoise?: StreetNoise; windFromDeg?: number } {
@@ -73,30 +112,107 @@ function validStreetNoise(v: unknown): StreetNoiseSetting {
   return STREET_NOISE.includes(v as StreetNoiseSetting) ? (v as StreetNoiseSetting) : 'auto';
 }
 
-function validWind(v: unknown): WindSetting {
-  return typeof v === 'number' && WIND_DIRS.includes(v) ? v : null;
+/**
+ * Übersteuerungen eines Projekts. Ohne eigenen Eintrag gelten die früheren, geräteweiten Angaben weiter (bis 17.11.2026 Auswahl in der
+ * Karte: `fpStreetNoise`, `fpWindFromDeg`) – eine dort gewählte Lärmstufe bzw. Windrichtung war eine bewusste Wahl. Das frühere
+ * Landesrecht (`fpLegalState`) nicht: es war eine Pflichtauswahl mit Vorgabe und galt für alle Projekte; jetzt bestimmt es der Standort.
+ */
+function loadOverrides(projectId: string): SiteOverrides {
+  const own = storage.get<unknown>(`fpSite:${projectId}`, null);
+  if (own) return validOverrides(own);
+  const wind = storage.get<unknown>('fpWindFromDeg', null);
+  return validOverrides({ streetNoise: storage.get<unknown>('fpStreetNoise', 'auto'), ...(typeof wind === 'number' ? { wind } : {}) });
 }
 
 class DetailedPlans {
   entries = $state<Record<string, Entry>>({});
-  legalState = $state<LegalState>(storage.get<LegalState>('fpLegalState', 'SN'));
-  streetNoise = $state<StreetNoiseSetting>(validStreetNoise(storage.get<unknown>('fpStreetNoise', 'auto')));
-  windFromDeg = $state<WindSetting>(validWind(storage.get<unknown>('fpWindFromDeg', null)));
+  /** Projekt, für das Standort und Übersteuerungen gelten */
+  private siteProject = $state<string | null>(null);
+  /** erkanntes Landesrecht des Projektstandorts; null, solange der Standort noch bestimmt wird */
+  law = $state<DetectedLaw | null>(null);
+  /** der Standort wird gerade bestimmt (Berechnung wartet darauf) */
+  detecting = $state(false);
+  overrides = $state<SiteOverrides>({});
   private wired = false;
+  private siteToken = 0;
+  private siteKey: string | null = null;
 
-  setLegalState(s: LegalState) {
-    this.legalState = s;
-    storage.set('fpLegalState', s);
+  private get effective() {
+    return effectiveSettings(this.law, this.overrides);
+  }
+  /** Landesrecht der Berechnung: Übersteuerung, sonst aus dem Standort */
+  get legalState(): LegalState {
+    return this.effective.legalState;
+  }
+  /** Straßenlärm von Hand (Rückfall ohne Lärmdaten) */
+  get streetNoise(): StreetNoiseSetting {
+    return this.effective.streetNoise;
+  }
+  /** Hauptwindrichtung der Berechnung: Übersteuerung, sonst der angenommene Standardwert */
+  get windFromDeg(): WindSetting {
+    return this.effective.windFromDeg;
   }
 
+  /**
+   * Standort des Projekts setzen (Karte „Detaillierte Grundrisse“): lädt die Übersteuerungen des Projekts und bestimmt das Bundesland
+   * am Bezugspunkt – aus dem Zwischenspeicher (je Punkt auf ~100 m) oder über das Geocoding. `lookup` nur für Tests.
+   */
+  async setSite(projectId: string, ref: readonly [number, number] | null | undefined, lookup: (lon: number, lat: number) => Promise<SiteRegion | null> = reverseRegion): Promise<void> {
+    const point = ref && Number.isFinite(ref[0]) && Number.isFinite(ref[1]) ? `${ref[0].toFixed(3)},${ref[1].toFixed(3)}` : null;
+    const key = `${projectId}|${point}`;
+    if (this.siteKey === key) return;
+    this.siteKey = key;
+    const token = ++this.siteToken;
+    if (this.siteProject !== projectId) {
+      this.siteProject = projectId;
+      this.overrides = loadOverrides(projectId);
+      this.law = null;
+    }
+    if (!point) {
+      this.law = lawOfRegion(null);
+      this.detecting = false;
+      return;
+    }
+    const cached = storage.get<SiteRegion | null>(`fpRegion:${point}`, null);
+    if (cached) {
+      this.law = lawOfRegion(cached);
+      this.detecting = false;
+      return;
+    }
+    this.detecting = true;
+    const region = await lookup(ref![0], ref![1]).catch(() => null);
+    if (token !== this.siteToken) return;
+    if (region) storage.set(`fpRegion:${point}`, region);
+    // ohne Treffer: nicht merken (beim nächsten Öffnen erneut versuchen) und einen neuen Versuch für denselben Punkt zulassen
+    else this.siteKey = null;
+    this.law = lawOfRegion(region);
+    this.detecting = false;
+  }
+  private saveOverrides(o: SiteOverrides) {
+    this.overrides = o;
+    if (this.siteProject) storage.set(`fpSite:${this.siteProject}`, o);
+  }
+
+  /** Landesrecht übersteuern; null = wieder aus dem Standort */
+  setLegalState(s: LegalState | null) {
+    const { state: _s, ...rest } = this.overrides;
+    void _s;
+    this.saveOverrides(s ? { ...rest, state: s } : rest);
+  }
+
+  /** Straßenlärm von Hand (Rückfall ohne Lärmdaten); 'auto' = Standardannahme des Generators */
   setStreetNoise(s: StreetNoiseSetting) {
-    this.streetNoise = validStreetNoise(s);
-    storage.set('fpStreetNoise', this.streetNoise);
+    const { streetNoise: _n, ...rest } = this.overrides;
+    void _n;
+    const v = validStreetNoise(s);
+    this.saveOverrides(v === 'auto' ? rest : { ...rest, streetNoise: v });
   }
 
-  setWindFromDeg(d: WindSetting) {
-    this.windFromDeg = validWind(d);
-    storage.set('fpWindFromDeg', this.windFromDeg);
+  /** Windrichtung übersteuern; 'auto' = wieder der angenommene Standardwert, null = ohne Windregel */
+  setWindFromDeg(d: WindChoice) {
+    const { wind: _w, ...rest } = this.overrides;
+    void _w;
+    this.saveOverrides(d === 'auto' ? rest : validOverrides({ ...rest, wind: d }));
   }
 
   /** Signatur für den Baukörper mit den aktuellen Einstellungen */
