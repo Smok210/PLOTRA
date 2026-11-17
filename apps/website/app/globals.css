@@ -1342,3 +1342,34 @@ main .abschnitt--linie { border-top-color: var(--start-linie); }
 .einladung .knopf--hell:hover { background: var(--flieder-hell); }
 @media (min-width: 900px) { .einladung { padding-bottom: calc(88 * var(--px)); } }
 .fuss__wort { color: var(--flieder); }
+
+/* ---------- Designsystem D auf den Unterseiten (17.11.2026) ---------- */
+/* Kleine Radien überall: Karten 4 px, Knöpfe und Marken 3 px. Keine Pillen. */
+.karte, .aufnahme, .datenkarte { border-radius: var(--r-karte); }
+.marke, .themen__punkt { border-radius: var(--r-knopf); }
+
+/* Kennung über der Hauptzeile, wie im Einstieg der Startseite */
+.seitenkopf__kennung { color: var(--violett-text); text-transform: uppercase; letter-spacing: 0.04em; }
+.seitenkopf__text .seitenkopf__kennung { margin-bottom: calc(-6 * var(--px)); }
+
+/* Blogthemen: das gewählte Thema bekommt den vollen Grenzpunkt */
+.themen__punkt[aria-current="page"] { gap: calc(8 * var(--px)); border-color: var(--violett); background: var(--weiss); color: var(--tinte); }
+.themen__punkt[aria-current="page"]::before { content: ""; width: calc(9 * var(--px)); height: calc(9 * var(--px)); border-radius: 50%; background: var(--tinte); }
+.marke { border-color: var(--violett); background: var(--weiss); color: var(--violett-text); }
+.marke--still { border-color: var(--start-linie); color: var(--tinte-2); }
+
+/* Empfohlener Tarif: violette Kante mit vier Grenzpunkten statt Farbbalken */
+.tarif--betont { position: relative; border: calc(1.5 * var(--px)) solid var(--violett); box-shadow: none; }
+.eckpunkt { position: absolute; width: calc(13 * var(--px)); height: calc(13 * var(--px)); border: calc(3 * var(--px)) solid var(--tinte); border-radius: 50%; background: var(--weiss); }
+.eckpunkt:nth-of-type(1) { left: calc(-7 * var(--px)); top: calc(-7 * var(--px)); }
+.eckpunkt:nth-of-type(2) { right: calc(-7 * var(--px)); top: calc(-7 * var(--px)); }
+.eckpunkt:nth-of-type(3) { left: calc(-7 * var(--px)); bottom: calc(-7 * var(--px)); }
+.eckpunkt:nth-of-type(4) { right: calc(-7 * var(--px)); bottom: calc(-7 * var(--px)); }
+.tarif--betont .knopf--haupt { background: var(--tinte); }
+.tarif--betont .knopf--haupt:hover { background: #1F4A44; }
+.vergleich thead .spalte-betont { box-shadow: inset 0 calc(2 * var(--px)) 0 var(--violett); }
+
+/* Davor / Danach: gestrichelte Kante zum vollen Punkt des Nachbarschritts */
+.nachbar__kante { flex: none; width: calc(64 * var(--px)); height: calc(16 * var(--px)); }
+.nachbar__kante--zurueck { transform: scaleX(-1); }
+.nachbar:hover .nachbar__kante path { stroke-dasharray: none; }

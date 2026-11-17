@@ -11,6 +11,7 @@ export default function Preise() {
         <section className="seitenkopf" style={{ 'paddingBottom': '0' } as React.CSSProperties}>
           <div className="rahmen">
             <div className="seitenkopf__text">
+              <p className="kennung seitenkopf__kennung">4 Tarife · ab 0 €</p>
               <h1 className="hauptzeile">Preise</h1>
               <p className="vorspann">Grundstück, Baukörper und Auswertung sind in jedem Tarif enthalten. Grundrisse gibt es ab Pro.</p>
             </div>
@@ -35,6 +36,8 @@ export default function Preise() {
                 <ul className="tarif__liste"><li><Ic n="haken" /><span>10 Projekte</span></li><li><Ic n="haken" /><span>Varianten vergleichen</span></li><li><Ic n="haken" /><span>Präsentationsblätter als PDF</span></li></ul>
               </div>
               <div className="karte tarif tarif--betont">
+                {/* Vier Grenzpunkte: der empfohlene Tarif ist „das Ausgewählte“ */}
+                <i className="eckpunkt" aria-hidden="true"></i><i className="eckpunkt" aria-hidden="true"></i><i className="eckpunkt" aria-hidden="true"></i><i className="eckpunkt" aria-hidden="true"></i>
                 <h2 className="untertitel">Pro</h2>
                 <p className="klein">Grundrisse, alle Exporte, beliebig viele Projekte.</p>
                 <p className="tarif__preis">99 €<small>pro Monat</small></p>

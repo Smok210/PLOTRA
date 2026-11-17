@@ -15,7 +15,7 @@ const AUSGABEN: [string, string, string[]][] = [
 export default function Export() {
   return (
     <>
-      <Seitenkopf titel="Export" satz="Vier Blätter je Variante als PDF. Geometrie und Zahlen für Ihre eigenen Programme." />
+      <Seitenkopf kennung="Blätter 01–04 je Variante" titel="Export" satz="Vier Blätter je Variante als PDF. Geometrie und Zahlen für Ihre eigenen Programme." />
       <section className="teile teile--dicht">
         <div className="rahmen">
           <Boegen />
