@@ -14,11 +14,7 @@ export default function Startseite() {
 
       <section className="start-abschnitt">
         <div className="rahmen start-geteilt start-geteilt--bild">
-          {/* Rahmen mit vier Grenzpunkten: so zeigt das Designsystem etwas Ausgewähltes */}
-          <div className="eckrahmen">
-            <img className="start-bild" src="/img/start/grundriss.jpg" width={1040} height={790} loading="lazy" alt="PLOTRA: Grundriss eines Blockrands mit Wänden, Türen, Fenstern, Möbeln, Treppenhäusern und Raumflächen" />
-            <i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i>
-          </div>
+          <img className="start-bild" src="/img/start/grundriss.jpg" width={1040} height={790} loading="lazy" alt="PLOTRA: Grundriss eines Blockrands mit Wänden, Türen, Fenstern, Möbeln, Treppenhäusern und Raumflächen" />
           <div className="start-text">
             <h2 className="titel">108 Wohnungen. Jede Wand lässt sich verschieben.</h2>
             <ul className="punkte">

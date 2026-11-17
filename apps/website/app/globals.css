@@ -1373,3 +1373,12 @@ main .abschnitt--linie { border-top-color: var(--start-linie); }
 .nachbar__kante { flex: none; width: calc(64 * var(--px)); height: calc(16 * var(--px)); }
 .nachbar__kante--zurueck { transform: scaleX(-1); }
 .nachbar:hover .nachbar__kante path { stroke-dasharray: none; }
+
+/* Netz nur unter dem Text in der linken Spalte, nie unter dem Assistentfenster (17.11.2026) */
+@media (min-width: 900px) {
+  .assistentband__netz {
+    left: max(var(--rand), calc(50% - var(--breite) / 2));
+    width: calc((min(100%, var(--breite) + 2 * var(--rand)) - 2 * var(--rand)) * 0.36);
+    height: auto;
+  }
+}
