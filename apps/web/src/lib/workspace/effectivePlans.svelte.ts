@@ -20,7 +20,12 @@ export interface EffectivePlan {
   edited: boolean;
   /** Abschnitt kommt nur aus der gespeicherten Bearbeitung (kein berechneter Plan in dieser Sitzung) */
   frozenOnly: boolean;
+  /** berechnete Variante dieser Sitzung (für „Neu anwenden“), auch wenn die Bearbeitung gilt */
+  computed: FpVariant | null;
 }
+
+// der Editor kennt den Generatorstand, mit dem ein Gebäude in dieser Sitzung berechnet wurde (Einfrieren, E4)
+planEditor.versionOf = (buildingId) => detailedPlans.entry(buildingId)?.job?.generatorVersion ?? null;
 
 const stubPlan = (buildingId: string, blockIndex: number, v: FpVariant): FpPlan => ({ schema: 'plotra-floorplan/1', buildingId, blockIndex, variants: [v], notice_de: null, attribution: null });
 
@@ -29,10 +34,10 @@ export function effectivePlans(b: BuildingObject, applyEdits = true): EffectiveP
   const computed = detailedPlans.selected(b);
   const { blocks } = planEditor.frozen(b.id);
   const byBlock = new Map<number, EffectivePlan>();
-  for (const x of computed) byBlock.set(x.blockIndex, { blockIndex: x.blockIndex, plan: x.plan, variant: x.variant, base: x.variant, edited: false, frozenOnly: false });
+  for (const x of computed) byBlock.set(x.blockIndex, { blockIndex: x.blockIndex, plan: x.plan, variant: x.variant, base: x.variant, edited: false, frozenOnly: false, computed: x.variant });
   for (const f of blocks) {
     const cur = byBlock.get(f.blockIndex);
-    byBlock.set(f.blockIndex, { blockIndex: f.blockIndex, plan: cur?.plan ?? stubPlan(b.id, f.blockIndex, f.base), variant: f.base, base: f.base, edited: true, frozenOnly: !cur });
+    byBlock.set(f.blockIndex, { blockIndex: f.blockIndex, plan: cur?.plan ?? stubPlan(b.id, f.blockIndex, f.base), variant: f.base, base: f.base, edited: true, frozenOnly: !cur, computed: cur?.computed ?? null });
   }
   const out = [...byBlock.values()].sort((a, c) => a.blockIndex - c.blockIndex);
   if (!applyEdits) return out;

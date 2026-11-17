@@ -53,6 +53,9 @@ class PlanEditor {
   selection = $state<{ key: string; kind: 'furniture' | 'door' | 'room' | 'wall'; id: string } | null>(null);
   readOnly = $state(false);
 
+  /** Generatorstand, mit dem ein Gebäude gerade berechnet ist (gesetzt von effectivePlans); null = unbekannt */
+  versionOf: (buildingId: string) => string | null = () => null;
+
   #projectId = '';
   #scenarioId = '';
   #api: PlanEditApi | null = null;
@@ -157,7 +160,51 @@ class PlanEditor {
     if (this.entries[key] || this.readOnly) return;
     // tiefe Kopie: die Ausgangsfassung darf sich mit dem Ergebnis des Grundrissdienstes nicht mehr ändern
     const base = JSON.parse(JSON.stringify(variant)) as FpVariant;
-    this.entries[key] = { buildingId, blockIndex, variantKey: variant.key, generatorVersion, base, ops: [], redo: [], revision: 0, save: 'idle', error: null };
+    this.entries[key] = { buildingId, blockIndex, variantKey: variant.key, generatorVersion: generatorVersion ?? this.versionOf(buildingId), base, ops: [], redo: [], revision: 0, save: 'idle', error: null };
+  }
+
+  /**
+   * Dok. 52 E4 – neuer Generatorstand: Die Bearbeitung bleibt auf ihrer eingefrorenen Ausgangsfassung. `outdated` sagt, ob der
+   * Dienst inzwischen mit einem anderen Stand rechnet oder für den Abschnitt einen anderen Plan liefert (dann bietet die App
+   * „Neu anwenden“ an).
+   */
+  outdated(buildingId: string, blockIndex: number, current: FpVariant | null): { generator: boolean; plan: boolean } | null {
+    const e = this.entry(buildingId, blockIndex);
+    if (!e || (!e.ops.length && e.revision === 0)) return null;
+    const v = this.versionOf(buildingId);
+    const generator = !!v && !!e.generatorVersion && v !== e.generatorVersion;
+    const plan = !!current && current.key !== e.variantKey;
+    return generator || plan ? { generator, plan } : null;
+  }
+
+  /** Vorschau „Neu anwenden“: welche Operationen auf der neuen Fassung greifen und welche ins Leere laufen */
+  rebasePreview(buildingId: string, blockIndex: number, next: FpVariant): { total: number; applied: number; conflicts: PlanOp[] } | null {
+    const e = this.entry(buildingId, blockIndex);
+    if (!e) return null;
+    const ops = compactOps(e.ops);
+    const conflicts = ops.filter((op) => applyPlanOps(next, [op]).skipped > 0);
+    return { total: ops.length, applied: ops.length - conflicts.length, conflicts };
+  }
+
+  /**
+   * „Neu anwenden“: neue Ausgangsfassung, Operationen ohne Ziel entfallen. Am Server wird die alte Bearbeitung gelöscht und mit der
+   * neuen Fassung neu angelegt (sonst Konflikt 409 wegen anderer Ausgangsfassung).
+   */
+  async rebase(buildingId: string, blockIndex: number, next: FpVariant): Promise<void> {
+    const key = keyOf(buildingId, blockIndex);
+    const e = this.entries[key];
+    if (!e || this.readOnly) return;
+    const ops = compactOps(e.ops).filter((op) => applyPlanOps(next, [op]).skipped === 0);
+    const t = this.#timers.get(key);
+    if (t) clearTimeout(t);
+    this.#timers.delete(key);
+    if (e.revision > 0 && this.#api) {
+      try { await this.#api.remove(this.#projectId, this.#scenarioId, buildingId, blockIndex); } catch { /* das Speichern meldet den Fehler */ }
+    }
+    const base = JSON.parse(JSON.stringify(next)) as FpVariant;
+    this.#results.delete(key);
+    this.entries[key] = { buildingId, blockIndex, variantKey: next.key, generatorVersion: this.versionOf(buildingId), base, ops, redo: [], revision: 0, save: 'dirty', error: null };
+    this.#schedule(key);
   }
 
   /** Vorschau beim Ziehen setzen oder löschen */

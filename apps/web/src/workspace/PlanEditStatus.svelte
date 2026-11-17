@@ -1,0 +1,133 @@
+<script lang="ts">
+  // Dok. 52 E4: Hinweis am Plan-Blatt, wenn ein bearbeiteter Abschnitt auf einem älteren Generatorstand bzw. einem anderen Plan
+  // beruht als dem, den der Dienst gerade liefert. Der bearbeitete Plan bleibt eingefroren (Nutzerentscheid 16.11.2026);
+  // „Neu anwenden“ überträgt die Bearbeitungen auf den neuen Plan – vorher zeigt die App, welche greifen und welche entfallen.
+  import { t } from '../lib/i18n/index.svelte';
+  import Button from '../components/ui/Button.svelte';
+  import Modal from '../components/ui/Modal.svelte';
+  import type { BuildingObject } from '../lib/types';
+  import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
+  import { planEditor } from '../lib/workspace/planEditor.svelte';
+  import type { FpVariant } from '../lib/workspace/floorPlanDto';
+  import type { PlanOp } from '../lib/workspace/planEdit';
+
+  interface Props { building: BuildingObject; readOnly?: boolean }
+  let { building, readOnly = false }: Props = $props();
+
+  const stale = $derived(
+    effectivePlans(building, false)
+      .filter((x) => x.edited)
+      .flatMap((x) => {
+        const o = planEditor.outdated(building.id, x.blockIndex, x.computed);
+        return o ? [{ blockIndex: x.blockIndex, computed: x.computed, ...o }] : [];
+      })
+  );
+  let open = $state(false);
+  let target = $state<{ blockIndex: number; computed: FpVariant } | null>(null);
+  const preview = $derived(target ? planEditor.rebasePreview(building.id, target.blockIndex, target.computed) : null);
+
+  const OP_TEXT: Record<string, string> = {
+    'furniture.move': 'Move furniture',
+    'furniture.remove': 'Remove furniture',
+    'door.move': 'Move door',
+    'door.flip': 'Flip door',
+    'room.rename': 'Rename room',
+    'wall.move': 'Move wall'
+  };
+  const opText = (op: PlanOp) => t(OP_TEXT[op.op] ?? 'Other edit');
+
+  function ask(s: (typeof stale)[number]) {
+    if (!s.computed) return;
+    target = { blockIndex: s.blockIndex, computed: s.computed };
+    open = true;
+  }
+  async function apply() {
+    const tg = target;
+    open = false;
+    if (tg) await planEditor.rebase(building.id, tg.blockIndex, tg.computed);
+    target = null;
+  }
+</script>
+
+{#if stale.length}
+  <div class="stale" role="status">
+    <span class="dot" aria-hidden="true"></span>
+    <span class="msg">
+      {stale.some((s) => s.generator) ? t('A newer floor plan generator is available.') : t('The floor plan service now delivers a different plan.')}
+      {t('Your edited plan stays as it is.')}
+    </span>
+    {#if !readOnly}
+      {#each stale as s (s.blockIndex)}
+        {#if s.computed}
+          <button type="button" class="act" onclick={() => ask(s)}>{stale.length > 1 ? t('Re-apply edits (section {n})', { n: s.blockIndex + 1 }) : t('Re-apply edits')}</button>
+        {:else}
+          <span class="note">{t('Calculate the floor plans to re-apply your edits to the new plan.')}</span>
+        {/if}
+      {/each}
+    {/if}
+  </div>
+{/if}
+
+<Modal bind:open title={t('Re-apply edits to the new plan')} width="30rem">
+  {#if preview}
+    <p>{t('{a} of {n} edits can be transferred to the new plan.', { a: preview.applied, n: preview.total })}</p>
+    {#if preview.conflicts.length}
+      <p class="sub">{t('These edits have no counterpart in the new plan and will be dropped:')}</p>
+      <ul>
+        {#each preview.conflicts as op, i (i)}<li>{opText(op)}</li>{/each}
+      </ul>
+    {/if}
+    <p class="sub">{t('The new plan then becomes the basis of your edits. Undo is reset.')}</p>
+  {/if}
+  {#snippet footer()}
+    <Button onclick={() => (open = false)}>{t('Cancel')}</Button>
+    <Button variant="primary" onclick={apply}>{t('Re-apply')}</Button>
+  {/snippet}
+</Modal>
+
+<style>
+  .stale {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    max-width: min(560px, calc(100% - 180px));
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 8px 12px;
+    border-radius: var(--ui-r);
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-line);
+    box-shadow: var(--ui-float-shadow);
+    font-size: var(--ui-fs-1);
+    z-index: 3;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ui-warn);
+    flex: none;
+  }
+  .msg {
+    flex: 1 1 260px;
+  }
+  .act {
+    border: 1px solid var(--ui-line);
+    background: var(--ui-surface);
+    border-radius: var(--ui-r-sm);
+    padding: 3px 10px;
+    font: inherit;
+    color: var(--ui-accent);
+    cursor: pointer;
+  }
+  .note,
+  .sub {
+    color: var(--ui-text-2);
+  }
+  ul {
+    margin: 4px 0 8px;
+    padding-left: 18px;
+  }
+</style>

@@ -31,5 +31,22 @@
   "Interior wall": "Ściana wewnętrzna",
   "Clear depth of {room} in m": "Głębokość w świetle {room} w m",
   "Discard edits": "Odrzuć zmiany",
-  "Discard": "Odrzuć"
+  "Discard": "Odrzuć",
+  "A newer floor plan generator is available.": "Dostępny jest nowszy generator rzutów.",
+  "The floor plan service now delivers a different plan.": "Usługa rzutów dostarcza teraz inny rzut.",
+  "Your edited plan stays as it is.": "Edytowany rzut pozostaje bez zmian.",
+  "Re-apply edits (section {n})": "Zastosuj zmiany ponownie (sekcja {n})",
+  "Re-apply edits": "Zastosuj zmiany ponownie",
+  "Calculate the floor plans to re-apply your edits to the new plan.": "Oblicz rzuty, aby przenieść zmiany na nowy rzut.",
+  "Re-apply edits to the new plan": "Przenieś zmiany na nowy rzut",
+  "{a} of {n} edits can be transferred to the new plan.": "{a} z {n} zmian można przenieść na nowy rzut.",
+  "These edits have no counterpart in the new plan and will be dropped:": "Te zmiany nie mają odpowiednika w nowym rzucie i zostaną pominięte:",
+  "The new plan then becomes the basis of your edits. Undo is reset.": "Nowy rzut stanie się podstawą zmian. Historia cofania zostanie wyczyszczona.",
+  "Re-apply": "Zastosuj ponownie",
+  "Move furniture": "Przesunięty mebel",
+  "Move door": "Przesunięte drzwi",
+  "Flip door": "Odwrócone drzwi",
+  "Rename room": "Zmieniona nazwa pomieszczenia",
+  "Move wall": "Przesunięta ściana",
+  "Other edit": "Inna zmiana"
 }

@@ -88,6 +88,8 @@ export interface FpJob {
   progress: FpProgress | null;
   position: number;
   error: string | null;
+  /** Generatorstand des Dienstes (ab 17.11.2026); der Editor friert ihn mit der Ausgangsfassung ein */
+  generatorVersion?: string | null;
   /** `preview`: vorläufige beste Auswahl, solange der Block rechnet */
   blocks: { blockIndex: number; status: FpBlockStatus; reason: string | null; split?: boolean; plan: FpPlan | null; preview?: FpPlan | null; /** Grundriss aus der Ersatzteilung dieser Stufe (Teilung.alt) */ teilungAlt?: number }[];
   /** Blöcke, deren Ersatzteilung der Server in das Gebäude übernommen hat (Antwort mit `building`) */

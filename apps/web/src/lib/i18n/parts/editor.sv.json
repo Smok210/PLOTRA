@@ -31,5 +31,22 @@
   "Interior wall": "Innervägg",
   "Clear depth of {room} in m": "Fritt djup för {room} i m",
   "Discard edits": "Kasta ändringar",
-  "Discard": "Kasta"
+  "Discard": "Kasta",
+  "A newer floor plan generator is available.": "En nyare planlösningsgenerator finns.",
+  "The floor plan service now delivers a different plan.": "Planlösningstjänsten levererar nu en annan plan.",
+  "Your edited plan stays as it is.": "Din redigerade plan förblir oförändrad.",
+  "Re-apply edits (section {n})": "Tillämpa ändringar igen (avsnitt {n})",
+  "Re-apply edits": "Tillämpa ändringar igen",
+  "Calculate the floor plans to re-apply your edits to the new plan.": "Beräkna planlösningarna för att föra över dina ändringar till den nya planen.",
+  "Re-apply edits to the new plan": "För över ändringar till den nya planen",
+  "{a} of {n} edits can be transferred to the new plan.": "{a} av {n} ändringar kan föras över till den nya planen.",
+  "These edits have no counterpart in the new plan and will be dropped:": "Dessa ändringar saknar motsvarighet i den nya planen och tas bort:",
+  "The new plan then becomes the basis of your edits. Undo is reset.": "Den nya planen blir då grunden för dina ändringar. Ångra börjar om.",
+  "Re-apply": "Tillämpa igen",
+  "Move furniture": "Möbel flyttad",
+  "Move door": "Dörr flyttad",
+  "Flip door": "Dörr vänd",
+  "Rename room": "Rum omdöpt",
+  "Move wall": "Vägg flyttad",
+  "Other edit": "Annan ändring"
 }

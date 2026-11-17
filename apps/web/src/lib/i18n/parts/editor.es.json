@@ -31,5 +31,22 @@
   "Interior wall": "Tabique interior",
   "Clear depth of {room} in m": "Profundidad libre de {room} en m",
   "Discard edits": "Descartar cambios",
-  "Discard": "Descartar"
+  "Discard": "Descartar",
+  "A newer floor plan generator is available.": "Hay disponible un generador de planos más reciente.",
+  "The floor plan service now delivers a different plan.": "El servicio de planos entrega ahora otro plano.",
+  "Your edited plan stays as it is.": "Su plano editado se mantiene tal cual.",
+  "Re-apply edits (section {n})": "Volver a aplicar cambios (sección {n})",
+  "Re-apply edits": "Volver a aplicar cambios",
+  "Calculate the floor plans to re-apply your edits to the new plan.": "Calcule los planos para trasladar sus cambios al nuevo plano.",
+  "Re-apply edits to the new plan": "Trasladar cambios al nuevo plano",
+  "{a} of {n} edits can be transferred to the new plan.": "{a} de {n} cambios se pueden trasladar al nuevo plano.",
+  "These edits have no counterpart in the new plan and will be dropped:": "Estos cambios no tienen equivalente en el nuevo plano y se descartarán:",
+  "The new plan then becomes the basis of your edits. Undo is reset.": "El nuevo plano pasa a ser la base de sus cambios. Deshacer se reinicia.",
+  "Re-apply": "Volver a aplicar",
+  "Move furniture": "Mueble movido",
+  "Move door": "Puerta movida",
+  "Flip door": "Puerta invertida",
+  "Rename room": "Estancia renombrada",
+  "Move wall": "Tabique movido",
+  "Other edit": "Otro cambio"
 }

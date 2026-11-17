@@ -31,5 +31,22 @@
   "Interior wall": "Binnenwand",
   "Clear depth of {room} in m": "Vrije diepte van {room} in m",
   "Discard edits": "Bewerkingen verwerpen",
-  "Discard": "Verwerpen"
+  "Discard": "Verwerpen",
+  "A newer floor plan generator is available.": "Er is een nieuwere plattegrondgenerator beschikbaar.",
+  "The floor plan service now delivers a different plan.": "De plattegronddienst levert inmiddels een andere plattegrond.",
+  "Your edited plan stays as it is.": "Uw bewerkte plattegrond blijft ongewijzigd.",
+  "Re-apply edits (section {n})": "Bewerkingen opnieuw toepassen (deel {n})",
+  "Re-apply edits": "Bewerkingen opnieuw toepassen",
+  "Calculate the floor plans to re-apply your edits to the new plan.": "Bereken de plattegronden om uw bewerkingen op de nieuwe plattegrond toe te passen.",
+  "Re-apply edits to the new plan": "Bewerkingen naar de nieuwe plattegrond overzetten",
+  "{a} of {n} edits can be transferred to the new plan.": "{a} van {n} bewerkingen kunnen naar de nieuwe plattegrond worden overgezet.",
+  "These edits have no counterpart in the new plan and will be dropped:": "Deze bewerkingen hebben geen tegenhanger in de nieuwe plattegrond en vervallen:",
+  "The new plan then becomes the basis of your edits. Undo is reset.": "De nieuwe plattegrond wordt dan de basis van uw bewerkingen. Ongedaan maken begint opnieuw.",
+  "Re-apply": "Opnieuw toepassen",
+  "Move furniture": "Meubel verplaatst",
+  "Move door": "Deur verplaatst",
+  "Flip door": "Deur omgedraaid",
+  "Rename room": "Ruimte hernoemd",
+  "Move wall": "Wand verplaatst",
+  "Other edit": "Andere bewerking"
 }

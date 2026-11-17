@@ -31,5 +31,22 @@
   "Interior wall": "Parete interna",
   "Clear depth of {room} in m": "Profondità netta di {room} in m",
   "Discard edits": "Annulla modifiche",
-  "Discard": "Annulla"
+  "Discard": "Annulla",
+  "A newer floor plan generator is available.": "È disponibile un generatore di piante più recente.",
+  "The floor plan service now delivers a different plan.": "Il servizio piante fornisce ora un'altra pianta.",
+  "Your edited plan stays as it is.": "La pianta modificata resta invariata.",
+  "Re-apply edits (section {n})": "Riapplica modifiche (sezione {n})",
+  "Re-apply edits": "Riapplica modifiche",
+  "Calculate the floor plans to re-apply your edits to the new plan.": "Calcola le piante per trasferire le modifiche alla nuova pianta.",
+  "Re-apply edits to the new plan": "Trasferisci le modifiche alla nuova pianta",
+  "{a} of {n} edits can be transferred to the new plan.": "{a} di {n} modifiche possono essere trasferite alla nuova pianta.",
+  "These edits have no counterpart in the new plan and will be dropped:": "Queste modifiche non hanno corrispondenza nella nuova pianta e verranno scartate:",
+  "The new plan then becomes the basis of your edits. Undo is reset.": "La nuova pianta diventa la base delle modifiche. Annulla riparte da zero.",
+  "Re-apply": "Riapplica",
+  "Move furniture": "Arredo spostato",
+  "Move door": "Porta spostata",
+  "Flip door": "Porta invertita",
+  "Rename room": "Locale rinominato",
+  "Move wall": "Parete spostata",
+  "Other edit": "Altra modifica"
 }

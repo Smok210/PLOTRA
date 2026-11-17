@@ -94,12 +94,13 @@ describe('planEditor', () => {
     await planEditor.flush();
     expect(f.calls.filter((c) => c.startsWith('save'))).toEqual(['save+base', 'save']);
     expect(f.store.get('b1:0')!.edit.revision).toBe(2);
-    // neu verbinden (Seite neu geladen): Liste ohne Ausgangsfassung, die beim Anzeigen nachkommt
+    // neu verbinden (Seite neu geladen): Liste ohne Ausgangsfassung; sie wird gleich nachgeladen (bearbeitete Pläne gelten ohne Neuberechnung)
     await planEditor.connect('p', 's', null);
     await planEditor.connect('p', 's', f.api);
     expect(planEditor.edited('b1', 0)).toBe(true);
-    expect(planEditor.shown('b1', 0)).toEqual({ pending: true });
+    expect(f.calls).toContain('get');
     await planEditor.ensureBase('b1', 0);
+    expect(planEditor.frozen('b1')).toMatchObject({ blocks: [{ blockIndex: 0 }], missing: [] });
     const s = planEditor.shown('b1', 0);
     expect(s && 'res' in s && [s.res.parts![0]!.furniture[0]!.t, s.res.parts![0]!.doors[0]!.t]).toEqual([1.4, 2]);
   });
@@ -128,5 +129,26 @@ describe('planEditor', () => {
     expect(planEditor.entry('b1', 0)).toMatchObject({ save: 'error', error: 'offline' });
     const s = planEditor.shown('b1', 0);
     expect(s && 'res' in s && s.res.parts![0]!.furniture[0]!.t).toBe(2);
+  });
+  it('neuer Generatorstand bzw. anderer Plan: erkannt; Neu anwenden überträgt, was ein Ziel hat, und legt am Server neu an', async () => {
+    planEditor.versionOf = () => 'g1';
+    planEditor.begin('b1', 0, variant());
+    planEditor.push('b1', 0, move(2));
+    planEditor.push('b1', 0, { op: 'door.flip', id: 'd1', hinge: 'b' });
+    await planEditor.flush();
+    expect(planEditor.outdated('b1', 0, variant())).toBeNull();
+    planEditor.versionOf = () => 'g2';
+    expect(planEditor.outdated('b1', 0, variant())).toEqual({ generator: true, plan: false });
+    // neuer Plan ohne die Tür d1: das Umschlagen läuft ins Leere
+    const next = variant('k2');
+    next.model![0]!.doors = [];
+    expect(planEditor.outdated('b1', 0, next)).toEqual({ generator: true, plan: true });
+    expect(planEditor.rebasePreview('b1', 0, next)).toMatchObject({ total: 2, applied: 1, conflicts: [{ op: 'door.flip' }] });
+    await planEditor.rebase('b1', 0, next);
+    await planEditor.flush();
+    expect(f.calls.slice(-2)).toEqual(['remove', 'save+base']);
+    expect(planEditor.entry('b1', 0)).toMatchObject({ variantKey: 'k2', generatorVersion: 'g2', ops: [move(2)] });
+    expect(planEditor.outdated('b1', 0, next)).toBeNull();
+    planEditor.versionOf = () => null;
   });
 });

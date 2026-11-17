@@ -433,6 +433,8 @@ export class FloorplanService {
       error: job.error ?? null,
       // womit gerechnet wird: die App zeigt diese Werte an (erkannt bzw. übersteuert), Server und App laufen nicht auseinander
       settings: job.settings,
+      // Generatorstand (Cache-Schlüssel): der Editor friert ihn mit der Ausgangsfassung ein und erkennt so einen neueren Stand (Dok. 52 E4)
+      generatorVersion: this.mod?.generatorVersion() ?? null,
       // Regel UMW-L12: Blöcke mit neu abgeleiteter Teilung und Laubengang-Alternative (Bericht)
       noiseTeilung: job.noise ? { blocks: job.noise.blocks, alternative: job.noise.alternative ?? null } : null,
       blocks: job.blocks.map((b) => ({ blockIndex: b.blockIndex, status: b.status, reason: b.reason ?? null, split: b.split ?? false, plan: b.plan ?? null, preview: b.plan ? null : (b.preview ?? null), ...(b.teilungAlt ? { teilungAlt: b.teilungAlt } : {}) })),

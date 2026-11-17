@@ -14,6 +14,7 @@
   import { plan } from '../lib/workspace/planState.svelte';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
   import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
+  import PlanEditStatus from './PlanEditStatus.svelte';
   import { ZI_TO_UNIT } from '../lib/workspace/floorPlanDto';
   import DetailedPlanLayer from './DetailedPlanLayer.svelte';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
@@ -743,6 +744,7 @@
           <button class="done" type="button" onclick={stopEditing}>{t('Done')}</button>
         </div>
       {/if}
+      {#if building && !overview && mode === 'final'}<PlanEditStatus {building} readOnly={ws.readOnly} />{/if}
       <div class="north" title={t('North')} aria-label={t('North')}>
         <svg viewBox="0 0 24 24" width="30" height="30" style:transform="rotate({north}deg)" aria-hidden="true">
           <path d="M12 3 17.5 19 12 15.6 6.5 19Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
