@@ -345,12 +345,17 @@ export function addWall(part: FpModel, units: FpUnit[], spec: WallAddSpec): { un
   }
   part.walls.push(wall);
 
-  // Tür nahe dem Wandanfang (Pfeiler zur anschließenden Wand), bei kurzer Wand mittig
+  // Tür nahe dem Wandende, das von der Fassade weg liegt (innen, zur Erschließung hin; nicht ans Fenster), mit Pfeiler zur
+  // anschließenden Wand; bei kurzer Wand mittig (Browsertest 17.11.: die Tür lag am Fensterende)
   if (spec.door) {
     const len = Math.hypot(wall.b[0] - wall.a[0], wall.b[1] - wall.a[1]);
     const hd = NEW_DOOR.width / 2;
     if (len >= NEW_DOOR.width + 2 * PIER_M + 0.1) {
-      const t = len >= 2 ? r4(Math.max(hd + PIER_M + NEW_WALL_M, hd + 0.3)) : r4(len / 2);
+      const facade = part.walls.filter((x) => x.kind === 'aussen' || x.kind === 'bruestung');
+      const toFacade = (p: FpModelPt): number => facade.reduce((m, x) => Math.min(m, distToSeg(p, x.a, x.b)), Infinity);
+      const nearStart = hd + Math.max(PIER_M + NEW_WALL_M, 0.3);
+      const atB = toFacade(wall.b) > toFacade(wall.a) + 0.05;
+      const t = len >= 2 ? r4(atB ? len - nearStart : nearStart) : r4(len / 2);
       const door: FpModelDoor = { id: doorId, wallId: wall.id, t, ...NEW_DOOR, hinge: 'a', swing: 'in', swingInto: newRoomId, kind: 'innen', rooms: [wall.roomLeft ?? null, wall.roomRight ?? null] };
       part.doors.push(door);
     }

@@ -345,3 +345,19 @@ describe('Ausgangsfassung bleibt unverändert', () => {
     expect(applyPlanOps(base, ops).skipped).toBe(0);
   });
 });
+
+describe('Tür in der eingefügten Wand', () => {
+  it('sitzt am Wandende weg von der Fassade (innen), nicht am Fenster', () => {
+    // Wohnküche der Wohnung 1 (r4): Fassade unten (w1, y ≈ 0,18), Innenwände oben (y ≈ 6,1); senkrechte Wand bei x = 3
+    const p0 = part();
+    const r4 = p0.rooms.find((r) => r.unitId === 'u1' && r.type === 'WOHNEN')!;
+    const res = applyPlanOps(base, [{ op: 'wall.add', id: 'tw', roomId: r4.id, p: [3, 3], angle: 90, door: true }]);
+    expect(res.skipped).toBe(0);
+    const p = res.parts![0]!;
+    const w = p.walls.find((x) => x.id === 'tw')!;
+    const d = p.doors.find((x) => x.wallId === 'tw')!;
+    const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+    const y = w.a[1] + ((w.b[1] - w.a[1]) / len) * d.t;
+    expect(y).toBeGreaterThan(4);
+  });
+});
