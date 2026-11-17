@@ -18,7 +18,7 @@ import { checkPlanDTO, countByRule, unitHoles, type DtoRuleId, type DtoViolation
 import { checkSkewVariant, skewDTOAll, type SkewBend, type SkewOptions, type SkewRules } from './skew';
 import { checkSkewVariant as checkSkewVariantLegacy, skewDTOAll as skewDTOAllLegacy } from './skewLegacy';
 import { markModelSkew } from './model';
-import { mergeLandings } from './landing';
+import { extendLiftWalls, mergeLandings } from './landing';
 import { skewModelVariant } from './skewModel';
 import { profileView, resolveProfileForInput } from '@/rules';
 import { createNodeGenerator, serverWorkerCount, type GenerateRunOptions, type Generator, type NodeGeneratorOptions } from '@/worker';
@@ -180,11 +180,11 @@ export function placeDTO<T>(dto: T, frame: BlockFrame, skew?: readonly SkewBend[
   return withMergedLandings(skew?.length ? markModelSkew(skewPlaced(placed, skew), placed, skew) : placed);
 }
 
-/** Podest und Stichflur je Treppenhaus als eine Fläche (landing.ts) – letzter Schritt vor der Auslieferung */
+/** Podest und Stichflur je Treppenhaus als eine Fläche, Aufzugswand zur Treppe bis an die Treppenhauswand (landing.ts) – letzter Schritt vor der Auslieferung */
 function withMergedLandings<T>(dto: T): T {
   const d = dto as unknown as { variants?: FloorPlanVariantDTO[] };
   if (!Array.isArray(d.variants)) return dto;
-  return { ...(dto as object), variants: d.variants.map((v) => (Array.isArray(v?.circulation) && Array.isArray(v?.cores) ? mergeLandings(v) : v)) } as T;
+  return { ...(dto as object), variants: d.variants.map((v) => (Array.isArray(v?.circulation) && Array.isArray(v?.cores) ? extendLiftWalls(mergeLandings(v)) : v)) } as T;
 }
 
 

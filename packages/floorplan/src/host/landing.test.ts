@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { generate, IDENTITY_FRAME, newCaches, placeDTO, resetDeriveMemo, resultToDTO, skewAcceptor, type BlockFrame, type FloorPlanDTO, type FloorPlanVariantDTO, type SkewBend } from '@/host';
-import { mergeLandings } from './landing';
+import { extendLiftWalls, mergeLandings } from './landing';
 
 type P = { x: number; y: number };
 const rect = (x0: number, y0: number, x1: number, y1: number): P[] => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
@@ -57,6 +57,57 @@ describe('mergeLandings: Podest und Stichflur als eine Fläche', () => {
   it('ein einzelnes Podest bleibt unverändert', () => {
     const v = variant({ cores: [{ stair, landing: podest }], circulation: [{ kind: 'LANDING', polygon: podest }] });
     expect(mergeLandings(v)).toBe(v);
+  });
+});
+
+describe('extendLiftWalls: Aufzugswand zur Treppe bis an die Treppenhauswand', () => {
+  // Kern 0..6 × 0..6: Treppe oben (y 2,5..6), Aufzug unten Mitte (x 2..4, y 0..2,5), Podest rechts davon (x 4..6, y 0..2,5),
+  // links vom Aufzug der Rest hinter dem Schacht (x 0..2); Kernwände ringsum
+  const lift = rect(2, 0, 4, 2.5);
+  const stair = rect(0, 2.5, 6, 6);
+  const podest = rect(4, 0, 6, 2.5);
+  const coreWalls: FloorPlanVariantDTO['walls'] = [
+    { a: { x: -0.125, y: 0 }, b: { x: -0.125, y: 6 }, thicknessM: 0.25, kind: 'core' },
+    { a: { x: 6.125, y: 0 }, b: { x: 6.125, y: 6 }, thicknessM: 0.25, kind: 'core' },
+    { a: { x: 0, y: -0.125 }, b: { x: 6, y: -0.125 }, thicknessM: 0.25, kind: 'core' },
+  ];
+  const base = (p: Partial<FloorPlanVariantDTO> = {}): FloorPlanVariantDTO => variant({
+    cores: [{ stair, landing: podest, lift }], circulation: [{ kind: 'LANDING', polygon: podest }], walls: coreWalls,
+    drawing: [{ s: 'core', k: 'poly', p: stair }], ...p,
+  });
+  it('zur freien Seite bis an die Kernwand, am Podest keine Verlängerung', () => {
+    const v = extendLiftWalls(base());
+    const added = v.drawing!.filter((d) => d.s === 'wallCore');
+    expect(added).toHaveLength(1);
+    const xs = added[0]!.p.map((q) => q.x), ys = added[0]!.p.map((q) => q.y);
+    // von der Aufzugsecke (x = 2) bis an die Innenfläche der linken Kernwand (x = 0), 0,2 m stark an der Treppenkante (y = 2,5)
+    expect(Math.min(...xs)).toBeCloseTo(0, 3);
+    expect(Math.max(...xs)).toBeCloseTo(2, 3);
+    expect(Math.max(...ys)).toBeCloseTo(2.5, 3);
+    expect(Math.min(...ys)).toBeCloseTo(2.3, 3);
+  });
+  it('Aufzug bündig an der Kernwand, ohne Aufzug oder ohne Treppe an der Kante: unverändert', () => {
+    const flush = base({ cores: [{ stair, landing: podest, lift: rect(0, 0, 2, 2.5) }], circulation: [{ kind: 'LANDING', polygon: rect(2, 0, 6, 2.5) }] });
+    expect(extendLiftWalls(flush)).toBe(flush);
+    const noLift = base({ cores: [{ stair, landing: podest }] });
+    expect(extendLiftWalls(noLift)).toBe(noLift);
+    const far = base({ cores: [{ stair: rect(0, 4, 6, 6), landing: podest, lift }] });
+    expect(extendLiftWalls(far)).toBe(far);
+  });
+  it('gedrehter Kern: die Verlängerung folgt der Richtung der Aufzugskante', () => {
+    const rot = (pt: P): P => ({ x: pt.x * Math.cos(0.1) - pt.y * Math.sin(0.1), y: pt.x * Math.sin(0.1) + pt.y * Math.cos(0.1) });
+    const R = (r: P[]) => r.map(rot);
+    const v = extendLiftWalls(base({
+      cores: [{ stair: R(stair), landing: R(podest), lift: R(lift) }], circulation: [{ kind: 'LANDING', polygon: R(podest) }],
+      walls: coreWalls.map((w) => ({ ...w, a: rot(w.a), b: rot(w.b) })), drawing: [{ s: 'core', k: 'poly', p: R(stair) }],
+    }));
+    const added = v.drawing!.filter((d) => d.s === 'wallCore');
+    expect(added).toHaveLength(1);
+    const e = added[0]!.p;
+    // Richtung = gedrehte −x-Richtung (π + 0,1), unabhängig vom Umlauf des Winkels verglichen
+    const ang = Math.atan2(e[1]!.y - e[0]!.y, e[1]!.x - e[0]!.x);
+    expect(Math.cos(ang - (Math.PI + 0.1))).toBeCloseTo(1, 4);
+    expect(Math.hypot(e[1]!.x - e[0]!.x, e[1]!.y - e[0]!.y)).toBeCloseTo(2, 2);
   });
 });
 

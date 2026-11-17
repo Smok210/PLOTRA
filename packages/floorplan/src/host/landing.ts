@@ -91,3 +91,85 @@ export function mergeLandings<V extends FloorPlanVariantDTO>(v: V): V {
   }
   return { ...v, circulation, cores, ...(drawing ? { drawing } : {}) };
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Aufzugswand zur Treppe bis an die Treppenhauswand (Nutzer 17.11.2026: „Die Aufzugswand zur Treppe hin sollte immer bis an die
+// Treppenhauswand verlängert werden, damit sich der Schacht hinter dem Aufzug korrekt darstellt“)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Stärke der Aufzugswand (wie die gezeichneten Schachtwände in dto.ts) */
+const LIFT_WALL_M = 0.2;
+/** größte Verlängerung (m) – weiter entfernt liegt keine Wand des eigenen Treppenhauses */
+const LIFT_EXT_MAX_M = 4;
+const HEAVY: ReadonlySet<string> = new Set(['core', 'party', 'outer', 'gallery']);
+
+/** Abstand längs des Strahls o + t·d bis zur Strecke a–b (null: kein Treffer oder fast parallel) */
+function rayHit(o: P, d: P, a: P, b: P): number | null {
+  const ex = b.x - a.x, ey = b.y - a.y;
+  const den = d.x * ey - d.y * ex;
+  if (Math.abs(den) < 0.2 * Math.hypot(ex, ey)) return null;
+  const t = ((a.x - o.x) * ey - (a.y - o.y) * ex) / den;
+  const u = ((a.x - o.x) * d.y - (a.y - o.y) * d.x) / den;
+  return t > 0 && u >= -0.02 && u <= 1.02 ? t : null;
+}
+function distToSeg(p: P, a: P, b: P): number {
+  const ex = b.x - a.x, ey = b.y - a.y;
+  const l2 = ex * ex + ey * ey;
+  const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * ex + (p.y - a.y) * ey) / l2)) : 0;
+  return Math.hypot(p.x - a.x - ex * t, p.y - a.y - ey * t);
+}
+
+/**
+ * Je Kern mit Aufzug: die Schachtwand an der Treppenseite läuft über den Aufzug hinaus bis an die nächste tragende Wand
+ * (Kern-, Trenn-, Außenwand). Am Podest endet sie – dort ist der Zugang. Ergänzt wird eine Wandfläche in der Zeichnung.
+ */
+export function extendLiftWalls<V extends FloorPlanVariantDTO>(v: V): V {
+  if (!v.drawing?.length) return v;
+  const added: FloorPlanDrawDTO[] = [];
+  for (const core of v.cores) {
+    const lift = core.lift;
+    if (!lift || lift.length !== 4 || core.stair.length < 3) continue;
+    const c = centroid(lift);
+    // Kante des Aufzugs an der Treppe: ihre Mitte liegt am Treppenlauf
+    let best: { i: number; gap: number } | null = null;
+    for (let i = 0; i < 4; i++) {
+      const m = { x: (lift[i]!.x + lift[(i + 1) % 4]!.x) / 2, y: (lift[i]!.y + lift[(i + 1) % 4]!.y) / 2 };
+      const gap = Math.min(...core.stair.map((a, k) => distToSeg(m, a, core.stair[(k + 1) % core.stair.length]!)));
+      if (!best || gap < best.gap) best = { i, gap };
+    }
+    if (!best || best.gap > 0.3) continue;
+    const p0 = lift[best.i]!, p1 = lift[(best.i + 1) % 4]!;
+    const L = dist(p0, p1);
+    if (L < 0.5) continue;
+    const d = { x: (p1.x - p0.x) / L, y: (p1.y - p0.y) / L };
+    // Normale in den Aufzug hinein
+    let n = { x: -d.y, y: d.x };
+    if ((c.x - p0.x) * n.x + (c.y - p0.y) * n.y < 0) n = { x: -n.x, y: -n.y };
+    const landings = v.circulation.filter((x) => x.kind === 'LANDING').map((x) => x.polygon);
+    if (core.landing.length >= 3) landings.push(core.landing);
+    for (const [start, dir] of [[p0, { x: -d.x, y: -d.y }], [p1, d]] as const) {
+      // Strahl in der Wandmitte, vom Aufzug weg
+      const o = { x: start.x + n.x * (LIFT_WALL_M / 2), y: start.y + n.y * (LIFT_WALL_M / 2) };
+      let wallAt = Infinity;
+      for (const w of v.walls) {
+        if (!HEAVY.has(w.kind)) continue;
+        const t = rayHit(o, dir, w.a, w.b);
+        if (t !== null) wallAt = Math.min(wallAt, t - w.thicknessM / 2);
+      }
+      let landingAt = Infinity;
+      for (const ring of landings) {
+        // beginnt der Strahl im oder am Podest, ist hier der Zugang
+        if (inside({ x: o.x + dir.x * 0.1, y: o.y + dir.y * 0.1 }, ring)) landingAt = 0;
+        for (let k = 0; k < ring.length; k++) {
+          const t = rayHit(o, dir, ring[k]!, ring[(k + 1) % ring.length]!);
+          if (t !== null) landingAt = Math.min(landingAt, t);
+        }
+      }
+      if (!(wallAt > 0.05) || wallAt > LIFT_EXT_MAX_M || landingAt <= wallAt) continue;
+      const far = { x: start.x + dir.x * wallAt, y: start.y + dir.y * wallAt };
+      const q = (a: P, k: number): P => ({ x: r3(a.x + n.x * k), y: r3(a.y + n.y * k) });
+      added.push({ s: 'wallCore', k: 'poly', p: [q(start, 0), q(far, 0), q(far, LIFT_WALL_M), q(start, LIFT_WALL_M)] });
+    }
+  }
+  return added.length ? { ...v, drawing: [...v.drawing, ...added] } : v;
+}

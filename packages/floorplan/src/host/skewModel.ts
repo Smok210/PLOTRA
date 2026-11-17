@@ -93,6 +93,24 @@ function distToPoly(p: V2, poly: readonly V2[]): number {
   return d;
 }
 /** kleinste Breite (Feret) eines Polygons */
+/** engste Stelle eines Polygons: kleinster Abstand einer Ecke zu einer Kante, an der sie nicht liegt */
+function throat(poly: readonly V2[]): number {
+  const n = poly.length;
+  let best = Infinity;
+  for (let i = 0; i < n; i++) {
+    const p = poly[i]!;
+    for (let j = 0; j < n; j++) {
+      if (j === i || (j + 1) % n === i) continue;
+      const a = poly[j]!, b = poly[(j + 1) % n]!;
+      const ab = sub(b, a);
+      const l2 = dot(ab, ab);
+      if (l2 < 0.0025) continue;
+      const t = Math.max(0, Math.min(1, dot(sub(p, a), ab) / l2));
+      best = Math.min(best, len(sub(p, add(a, mul(ab, t)))));
+    }
+  }
+  return best;
+}
 function feret(poly: readonly V2[]): number {
   let best = Infinity;
   for (let i = 0; i < poly.length; i++) {
@@ -829,7 +847,8 @@ function buildIneqs(lines: readonly Line[], polys: readonly PolyRef[], contacts:
   const out: Ineq[] = [];
   const seen = new Set<string>();
   polys.forEach((pr) => {
-    if (pr.rigid || pr.kind === 'unit' || pr.kind === 'outline' || pr.kind === 'circ') return;
+    // Treppenhausflur (circ, Stichflur des Eckkerns) wie das Podest: seine Breite ist eine Bedingung des Lösers (Nutzer 17.11.2026)
+    if (pr.rigid || pr.kind === 'unit' || pr.kind === 'outline') return;
     const n = pr.pts.length;
     const sg = Math.sign(signedArea(pr.pts)) || 1;
     for (let k = 0; k < n; k++) {
@@ -870,7 +889,8 @@ function buildIneqs(lines: readonly Line[], polys: readonly PolyRef[], contacts:
       const orig = best.t;
       let dmin: number;
       // Podest/Treppenhausflur: bleibt mindestens 1,20 m und verliert höchstens 0,35 m (Lauf und Podest frei)
-      if (pr.kind === 'landing') dmin = Math.min(orig - 0.01, Math.max(1.2, orig - 0.35));
+      // (Nutzer 17.11.2026: auch der Stichflur – er verjüngte sich an der Wohnungstür auf unter 1 m)
+      if (pr.kind === 'landing' || pr.kind === 'circ') dmin = Math.min(orig - 0.01, Math.max(1.2, orig - 0.35));
       else if (DIELE_FLUR.has(pr.type)) dmin = Math.min(orig, 1.25);
       else {
         const mw = rules?.roomMinWidth(pr.type) ?? 0;
@@ -1109,6 +1129,10 @@ function regenPoly(F: BendFrame, g: Geo, k: number): V2[] {
 const VORSATZ_MAX_M = 0.25;
 /** Pfeiler zwischen zwei Öffnungen einer Wand nach dem Rückdrehen (design.windowPier 0,36 m; kleinere Pfeiler des Plans bleiben) */
 const OPENING_PIER_M = 0.36;
+/** Überlappung zweier Möbel, ab der sie als Kollision zählt (m²; Stühle stehen am Tisch auf Stoß) */
+const FURN_OVERLAP_M2 = 0.02;
+/** Abstand der Rückseite von der Wandfläche, bis zu dem ein Möbel an seiner Bezugswand steht (m) */
+const FURN_AT_WALL_M = 0.6;
 const STYLE_OF_RANK = ['wallOuter', 'wallParty', 'wallCore', 'wallInner', 'wallInner', 'wallInner'] as const;
 
 /**
@@ -1254,6 +1278,15 @@ function evaluate(F: BendFrame, v: FloorPlanVariantDTO, g: Geo, rules: SkewRules
         score += 100;
         notes.push(`${pr.type}: schmaler`);
       }
+      // engste Stelle (Nutzer 17.11.2026): ein Stichflur, der sich zur Wohnungstür verjüngt, behält dort seine Breite – sonst
+      // dreht das Kerninnere (Lauf, Aufzug) mit der anderen Lage, bis der Flur wieder parallel ist. Gleichwertige Lösungen:
+      // die mit der breiteren engsten Stelle
+      const t0 = throat(pr.pts);
+      const t1 = throat(now);
+      if (t1 < Math.min(t0, Math.max(1.2, t0 - 0.35)) - 0.01) {
+        score += 100;
+        notes.push(`${pr.type}: engste Stelle ${r3(t1)} m`);
+      } else score += Math.max(0, t0 - t1) * 3;
       return;
     }
     if (HABIT.has(pr.type)) {
@@ -1676,7 +1709,11 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
     const cN = add(c, F.disp(c, g.sA, g.sB));
     drawing.push({ ...d, p: d.p.map((q) => rp(add(rotV(sub(q, c), F.th(L)), cN))) });
   }
-  // Möbel starr mit Bezugswand bzw. starrem Raum; passt es nicht in den Raum: längs der Wand gleiten, sonst entfällt es
+  // Möbel starr mit Bezugswand bzw. starrem Raum; passt es nicht in den Raum oder trifft es ein anderes Möbel: längs der Wand
+  // gleiten, sonst entfällt es. Zwei Durchgänge: erst alles, was an seinem Platz bleibt, dann das Gleitende um die Platzierten
+  // herum (Nutzer-Bild 17.11.2026: die Essgruppe war auf das Sofa geschoben – geprüft wurde nur der Raum).
+  type FurnJob = { e: string; prims: FloorPlanDrawDTO[]; fm: (typeof model.furniture)[number] | undefined; pts: V2[]; c: V2; k: number; room: V2[] | null; tf: (p: V2) => V2; th: number; slideDir: V2 | null };
+  const jobs: FurnJob[] = [];
   const furnOut: FloorPlanModelDTO['furniture'] = [];
   for (const [e, prims] of furnGroups) {
     const fm = furnById.get(e);
@@ -1691,7 +1728,7 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
     if (rb) {
       tf = (p) => applyBody(F, rb, p);
       th = F.th(rb.lage);
-    } else if (fm?.refWallId && wallNew.has(fm.refWallId)) {
+    } else if (fm?.refWallId && wallNew.has(fm.refWallId) && Math.abs(fm.offset) <= (model.walls.find((w) => w.id === fm.refWallId)?.thickness ?? 0) / 2 + FURN_AT_WALL_M) {
       const wn = wallNew.get(fm.refWallId)!;
       const back = add(add(wn.oldA, mul(wn.dirOld, fm.t)), mul(wn.nOld, fm.offset));
       const onOld = add(wn.oldA, mul(wn.dirOld, fm.t));
@@ -1701,32 +1738,106 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
       tf = (p) => add(rotV(sub(p, back), th), backNew);
       slideDir = wn.dirNew;
     } else {
+      // frei im Raum (auch: Bezugswand weiter als FURN_AT_WALL_M entfernt – die Essgruppe hing an der schrägen Trennwand am
+      // anderen Ende der Wohnküche und drehte mit ihr aus dem Raum): mit der Lage seines Standorts, Gleiten längs seiner Rückseite
       const L: Lage = F.legB(c) ? 'B' : 'A';
       th = F.th(L);
       const cN = add(c, F.disp(c, g.sA, g.sB));
       tf = (p) => add(rotV(sub(p, c), th), cN);
+      const wn = fm?.refWallId ? wallNew.get(fm.refWallId) : undefined;
+      if (wn) slideDir = rotV(wn.dirOld, th);
     }
-    const fits = (shift: V2): boolean => !room || pts.every((p) => {
-      const q = add(tf!(p), shift);
-      return pip(q, room) || distToPoly(q, room) < 0.02;
-    });
-    let shift: V2 | null = fits({ x: 0, y: 0 }) ? { x: 0, y: 0 } : null;
-    // passt nicht mehr: längs der Bezugswand gleiten, ggf. etwas von ihr abrücken (bis 0,2 m), kleinste Verschiebung zuerst
-    if (!shift && slideDir) {
-      const inw = { x: -slideDir.y, y: slideDir.x };
-      const cRoom = room ? centroidOf(room) : c;
-      const sIn = Math.sign(dot(sub(cRoom, tf(c)), inw)) || 1;
-      const tries: V2[] = [];
-      for (const o of [0, 0.05, 0.1, 0.2]) for (let s = 0; s <= 1.5 + 1e-9; s += 0.05) for (const sg of s ? [1, -1] : [1]) tries.push(add(mul(slideDir, s * sg), mul(inw, o * sIn)));
-      tries.sort((a, b) => len(a) - len(b));
-      shift = tries.find((t) => fits(t)) ?? null;
+    jobs.push({ e, prims, fm, pts, c, k, room, tf: tf!, th, slideDir });
+  }
+  /** entschiedene Möbel mit ihrer Verschiebung; verglichen wird je Raum (im rechtwinkligen Plan schon überlappende Paare – Stuhl unter dem Tisch – zählen nicht) */
+  const decided = new Map<FurnJob, V2>();
+  const footprintOld = (job: FurnJob): V2[][] => {
+    const polys = job.prims.filter((d) => d.k === 'poly' && d.p.length >= 3).map((d) => d.p);
+    if (polys.length) return polys;
+    const xs = job.pts.map((q) => q.x), ys = job.pts.map((q) => q.y);
+    return [[{ x: Math.min(...xs), y: Math.min(...ys) }, { x: Math.max(...xs), y: Math.min(...ys) }, { x: Math.max(...xs), y: Math.max(...ys) }, { x: Math.min(...xs), y: Math.max(...ys) }]];
+  };
+  /** Umrisse eines Möbels (gezeichnete Flächen, sonst die Hülle seiner Punkte) nach der Abbildung */
+  const footprint = (job: FurnJob, shift: V2): V2[][] => {
+    const polys = job.prims.filter((d) => d.k === 'poly' && d.p.length >= 3).map((d) => d.p.map((q) => add(job.tf(q), shift)));
+    if (polys.length) return polys;
+    const q = job.pts.map((p) => add(job.tf(p), shift));
+    const xs = q.map((p) => p.x), ys = q.map((p) => p.y);
+    return [[{ x: Math.min(...xs), y: Math.min(...ys) }, { x: Math.max(...xs), y: Math.min(...ys) }, { x: Math.max(...xs), y: Math.max(...ys) }, { x: Math.min(...xs), y: Math.max(...ys) }]];
+  };
+  const roomFits = (job: FurnJob, shift: V2): boolean =>
+    !job.room || job.pts.every((p) => { const q = add(job.tf(p), shift); return pip(q, job.room!) || distToPoly(q, job.room!) < 0.02; });
+  /** entschiedene Möbel desselben Raums, auf denen das Möbel bei dieser Verschiebung stünde */
+  const hits = (job: FurnJob, shift: V2): FurnJob[] => {
+    const now = footprint(job, shift);
+    const old = footprintOld(job);
+    const out: FurnJob[] = [];
+    for (const [o, sh] of decided) {
+      if (o === job || o.k !== job.k) continue;
+      const oNow = footprint(o, sh);
+      const oOld = footprintOld(o);
+      if (now.some((a, x) => oNow.some((b, y) => overlapM2(a, b) > overlapM2(old[x] ?? a, oOld[y] ?? b) + FURN_OVERLAP_M2))) out.push(o);
     }
-    if (!shift) {
-      dropped.push(fm ? fm.type : e);
-      continue;
+    return out;
+  };
+  /** Verschiebungen längs der Bezugswand, ggf. etwas von ihr abgerückt (bis 0,2 m), kleinste zuerst */
+  const triesOf = (job: FurnJob): V2[] => {
+    if (!job.slideDir) return [];
+    const slideDir = job.slideDir;
+    const inw = { x: -slideDir.y, y: slideDir.x };
+    const cRoom = job.room ? centroidOf(job.room) : job.c;
+    const sIn = Math.sign(dot(sub(cRoom, job.tf(job.c)), inw)) || 1;
+    const tries: V2[] = [];
+    for (const o of [0, 0.05, 0.1, 0.2]) for (let sl = 0; sl <= 1.5 + 1e-9; sl += 0.05) for (const sg of sl ? [1, -1] : [1]) tries.push(add(mul(slideDir, sl * sg), mul(inw, o * sIn)));
+    return tries.sort((a, b) => len(a) - len(b));
+  };
+  const freeShift = (job: FurnJob): V2 | null => triesOf(job).find((t) => roomFits(job, t) && !hits(job, t).length) ?? null;
+  const ZERO: V2 = { x: 0, y: 0 };
+  const sliding: FurnJob[] = [];
+  for (const job of jobs) {
+    if (roomFits(job, ZERO) && !hits(job, ZERO).length) decided.set(job, ZERO);
+    else sliding.push(job);
+  }
+  for (const job of sliding) {
+    const free = freeShift(job);
+    if (free) { decided.set(job, free); continue; }
+    // kein freier Platz: Nachbarn an derselben Wand rücken mit (eine Stufe) – das Möbel nimmt den nächsten Platz im Raum,
+    // die getroffenen Möbel gleiten ihrerseits zur Seite; gelingt das nicht, bleibt alles wie zuvor
+    let done = false;
+    for (const t of triesOf(job)) {
+      if (len(t) > 1.0 || !roomFits(job, t)) continue;
+      const blockers = hits(job, t);
+      if (!blockers.length || blockers.some((b) => !b.slideDir)) continue;
+      const before = blockers.map((b) => [b, decided.get(b)!] as const);
+      decided.set(job, t);
+      for (const b of blockers) decided.delete(b);
+      let ok = true;
+      for (const b of blockers) {
+        const sh = freeShift(b);
+        if (!sh) { ok = false; break; }
+        decided.set(b, sh);
+      }
+      if (ok) { done = true; break; }
+      decided.delete(job);
+      for (const [b, sh] of before) decided.set(b, sh);
     }
-    const sh = shift;
-    const tfin = (p: V2): V2 => add(tf!(p), sh);
+    if (done) continue;
+    if (DEBUG) {
+      const worst = job.room ? Math.max(...job.pts.map((q) => { const x = job.tf(q); return pip(x, job.room!) ? 0 : distToPoly(x, job.room!); })) : 0;
+      console.log(`[skewModel] Möbel ${job.e} ${job.fm?.type} entfällt: an seinem Platz ${roomFits(job, ZERO) ? 'im Raum, aber auf einem anderen Möbel' : `ragt ${r3(worst)} m aus dem Raum`}; Bezugswand ${job.fm?.refWallId} gleiten ${job.slideDir ? 'ja' : 'nein (starr mit Raum)'}`);
+    }
+    if (DEBUG) {
+      const rf = triesOf(job).filter((t) => roomFits(job, t));
+      console.log(`[skewModel]   Richtung ${job.slideDir ? `${r3(job.slideDir.x)}/${r3(job.slideDir.y)}` : '-'}; Verschiebungen im Raum ${rf.length}${rf[0] ? `, kleinste ${r3(len(rf[0]))} m trifft ${hits(job, rf[0]).map((h) => `${h.fm?.type}${h.slideDir ? '' : ' (starr)'}`).join(', ') || 'nichts'}` : ''}; Mitte alt ${r3(job.c.x)}/${r3(job.c.y)} neu ${r3(job.tf(job.c).x)}/${r3(job.tf(job.c).y)}`);
+    }
+    dropped.push(job.fm ? job.fm.type : job.e);
+  }
+  // Zeichnung und Modell in der Reihenfolge des Plans
+  for (const job of jobs) {
+    const sh = decided.get(job);
+    if (!sh) continue;
+    const { e, prims, th } = job;
+    const tfin = (p: V2): V2 => add(job.tf(p), sh);
     for (const d of prims) drawing.push({ ...d, p: d.p.map((q) => rp(tfin(q))) });
     // Drehung im Gebäuderahmen: Richtung der Länge aus dem lokalen Rahmen des Plans abgebildet, dann mit der Lage gedreht
     // (17.11.2026: bisher fehlte die Drehung des Rahmens, das Modell der Stufe 4 trug die Drehung des rechtwinkligen Plans)
