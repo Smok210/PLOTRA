@@ -86,7 +86,7 @@ export function computeRouter(ctx: Ctx): Router {
     );
   });
 
-  // Abstandsflächen check of a scenario (SächsBO § 6), see packages/engine/src/abstand.ts
+  // Abstandsflächen check of a scenario (§ 6 MBO, gleichlautend § 6 SächsBO und Art. 6 BayBO: 0,4 H, mindestens 3 m), see packages/engine/src/abstand.ts
   r.post('/compute/setback-check', async (req, res) => {
     const body = parse(z.object({ plotraObjects: z.array(obj).max(1000), rules: obj.optional(), context: z.array(obj).max(5000).optional() }), req.body);
     const engine = await engineOrFail();

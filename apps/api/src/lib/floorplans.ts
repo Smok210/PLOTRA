@@ -23,6 +23,14 @@ interface GenResultLike { variants: unknown[]; stats: { safetyBrakeHit?: boolean
 interface HandleLike { result: Promise<GenResultLike>; onProgress(cb: (p: { phase: string; jobsDone: number; jobsTotal: number; partial?: GenResultLike }) => void): () => void; cancel(): void }
 interface GeneratorLike { generate(input: unknown, ro?: { accept?: (v: any) => boolean }): HandleLike; dispose(): void }
 
+/**
+ * Landesrecht-Profile, die der Dienst annimmt (= Blöcke in state-profiles.json des Generators, `stateProfileIds()`): Sachsen,
+ * Bayern und die Musterbauordnung als Rückfall für alle Länder ohne eigenes Profil (Nutzerentscheidung 17.11.2026). Ein weiteres
+ * Landesprofil wird hier und in der App (siteDefaults.ts PROFILE_OF_LAND) eingetragen – siehe packages/floorplan/docs/landesprofil-anlegen.md.
+ */
+export const LEGAL_STATES = ['SN', 'BY', 'MBO'] as const;
+export type LegalState = (typeof LEGAL_STATES)[number];
+
 export interface FloorplanModule {
   blocksOfBuilding(b: unknown): FloorplanBlockGeometry[];
   /** ein oder mehrere Eingaben je Block (schiefe Ecken werden in gerade Teilstücke geteilt) */
@@ -227,7 +235,7 @@ export interface FloorplanJob {
  * Standardannahme des Generators (Straße laut, Hof ruhig). `noiseMap`: Stand der Karte (Abdeckung, Ballungsraum, Zahl der Fassaden).
  */
 export interface JobSettings {
-  state: 'SN' | 'BY';
+  state: LegalState;
   windFromDeg: number | null;
   streetNoise: 'quiet' | 'moderate' | 'loud' | 'very_loud' | null;
   noiseSource: 'map' | 'partial' | 'manual' | 'default';
@@ -263,7 +271,7 @@ export interface JobRequest {
    * windFromDeg: Hauptwindrichtung (UMW-W1); streetNoise: Lärmstufe der Straßenseite im geschlossenen Blockrand (UMW-L*,
    * Projekteinstellung der App); Lärmwerte je Fassade kommen mit dem Gebäude (Block.sideNoise, siehe blocksOfBuilding)
    */
-  project: { state: 'SN' | 'BY'; mix?: Record<string, number>; effort?: 'fast' | 'normal'; windFromDeg?: number; streetNoise?: 'quiet' | 'moderate' | 'loud' | 'very_loud' };
+  project: { state: LegalState; mix?: Record<string, number>; effort?: 'fast' | 'normal'; windFromDeg?: number; streetNoise?: 'quiet' | 'moderate' | 'loud' | 'very_loud' };
   /**
    * Regel UMW-L12: der Server hat die Teilung dieser Blöcke mit den Lärmwerten neu abgeleitet (routes/floorplans.ts, environment/teilung.ts);
    * `alternative`: bewertete Laubengang-Fassung bei sehr hohem Lärm (ohne ihr Gebäude)

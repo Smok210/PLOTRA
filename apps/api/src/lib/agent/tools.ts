@@ -245,7 +245,7 @@ const checkSetbacks: ToolSpec<typeof setbackInput> = {
   name: 'check_setbacks',
   kind: 'read',
   description:
-    'Check the Abstandsflächen (setback areas, German building code § 6 SächsBO/MBO) of all buildings in the open scenario: depth 0.4·H (min. 3 m) per wall, pitched roofs and gables included; areas may reach the middle of adjoining streets but not neighbour plots and must not overlap. Returns violations per building.',
+    'Check the Abstandsflächen (setback areas, German model building code § 6 MBO, identical in § 6 SächsBO and Art. 6 BayBO) of all buildings in the open scenario: depth 0.4·H (min. 3 m) per wall, pitched roofs and gables included; areas may reach the middle of adjoining streets but not neighbour plots and must not overlap. Returns violations per building.',
   input_schema: {
     type: 'object',
     properties: {

@@ -18,7 +18,7 @@ import { HttpError } from '../lib/errors.js';
 import { applyEnvironment, getSiteEnvironment, noiseMapState, type SiteEnvironment } from '../lib/environment/index.js';
 import { noiseTeilung, type NoiseTeilungEngine, type NoiseTeilungResult } from '../lib/environment/teilung.js';
 import { loadEngine } from '../engine.js';
-import { floorplanLoadError, loadFloorplan, type FloorplanJob } from '../lib/floorplans.js';
+import { floorplanLoadError, LEGAL_STATES, loadFloorplan, type FloorplanJob } from '../lib/floorplans.js';
 import { requireProject, type ProjectRow } from '../lib/permissions.js';
 import { createLimiter } from '../lib/rateLimit.js';
 import { objectIdSchema, parse } from '../lib/validate.js';
@@ -77,7 +77,8 @@ export function floorplanRouter(ctx: Ctx): Router {
         projectId: objectIdSchema,
         building: z.record(z.string(), z.unknown()),
         blockIndex: z.number().int().min(0).max(200).optional(),
-        state: z.enum(['SN', 'BY']).default('SN'),
+        /** Landesrecht-Profil; die App sendet das Profil des Standorts (Land ohne eigenes Profil: 'MBO'). Ohne Angabe wie bisher 'SN' */
+        state: z.enum(LEGAL_STATES).default('SN'),
         mix: z.record(z.string(), z.number().min(0).max(1000)).optional(),
         effort: z.enum(['fast', 'normal']).default('normal'),
         /** Hauptwindrichtung (Herkunft, Grad ab Nord) für die Freisitzlage, Regel UMW-W1 */

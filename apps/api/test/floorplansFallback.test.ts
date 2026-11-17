@@ -251,6 +251,16 @@ describe('Einstellungen des Auftrags: Antwort nennt, womit gerechnet wird (Nutze
     expect((await request(app).get(`/api/compute/floor-plans/${r.body.id}`).set(h)).body.settings).toEqual(r.body.settings);
   });
 
+  it('Landesprofil MBO (Rückfall für Länder ohne eigenes Profil) wird angenommen und an den Generator gereicht; unbekannte Kürzel nicht', async () => {
+    okKeys = new Set(['-']);
+    const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: bar('e1m', 720), state: 'MBO' }).expect(202);
+    expect(r.body.settings).toEqual({ state: 'MBO', windFromDeg: null, streetNoise: null, noiseSource: 'default' });
+    expect(lastSettings['state']).toBe('MBO');
+    await done(r.body.id);
+    // ein Land ohne eigenes Profil sendet die App als 'MBO'; das Länderkürzel selbst ist kein Profil des Dienstes
+    await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: bar('e1n', 760), state: 'BE' }).expect(400);
+  });
+
   it('ohne Angaben: SächsBO, keine Windregel, Standardannahme für den Lärm', async () => {
     okKeys = new Set(['-']);
     const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: bar('e2', 740) }).expect(202);
