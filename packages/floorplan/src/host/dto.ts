@@ -81,6 +81,11 @@ export interface FloorPlanVariantDTO {
   findings: FloorPlanFindingDTO[];
   conform: boolean;
   /**
+   * Ausgleich einer schiefen Ecke (Dok. 53 E1): 1 = Nebenräume rechtwinklig, 2 = Diele/Flur trapezförmig, 3 = Übergang (Rückdrehen wie vor
+   * E1, Wände/Türen können verzogen sein). Fehlt ohne schiefe Ecke.
+   */
+  skewStage?: 1 | 2 | 3;
+  /**
    * Bauteilmodell (Dok. 53 E2), je Teilstück ein Eintrag (combinePlans: IDs mit Präfix „<Teilstück>.“). Ältere Ergebnisse
    * (Cache) ohne.
    */
@@ -360,6 +365,7 @@ export function combinePlans(plans: FloorPlanDTO[], ctx: { buildingId: string; b
       grade: worstGrade(vs.map((v) => v.grade)),
       findings: vs.flatMap((v) => v.findings),
       conform: vs.every((v) => v.conform) && vs.length === plans.length,
+      ...(vs.some((v) => v.skewStage) ? { skewStage: Math.max(...vs.map((v) => v.skewStage ?? 1)) as 1 | 2 | 3 } : {}),
       ...(vs.some((v) => v.model) ? { model } : {}),
     });
   }

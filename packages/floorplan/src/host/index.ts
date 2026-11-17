@@ -16,6 +16,7 @@ import { planToBuilding, type BlockFrame } from './adapter';
 import { SKEW_UNSAFE, variantToDTO, type FloorPlanVariantDTO } from './dto';
 import { checkPlanDTO, countByRule, type DtoRuleId } from './dtoChecks';
 import { checkSkewVariant, skewDTOAll, type SkewBend, type SkewOptions, type SkewRules } from './skew';
+import { checkSkewVariant as checkSkewVariantLegacy, skewDTOAll as skewDTOAllLegacy } from './skewLegacy';
 import { markModelSkew } from './model';
 import { profileView, resolveProfileForInput } from '@/rules';
 import { createNodeGenerator, serverWorkerCount, type GenerateRunOptions, type Generator, type NodeGeneratorOptions } from '@/worker';
@@ -214,12 +215,48 @@ const SKEW_DTO_RULES: readonly DtoRuleId[] = ['TUER', 'WAND', 'STREIFEN', 'RECHT
  * Flächenverlust je Aufenthaltsraum) und was nach den Prüfregeln auf dem DTO (checkPlanDTO: Türen, Wände, Streifen, Möbel/Balkone, keine
  * Trapez-Nebenräume) mehr Verstöße hat als der rechtwinklige Plan. Ohne regelsichere Lösung rückt die nächste Variante nach.
  */
-function skewTry(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undefined): { after: unknown } | { violations: string[] } {
+function skewTry(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undefined): { after: unknown; stage: 1 | 2 | 3 } | { violations: string[] } {
   const s1 = skewTryStage(v, skew, rules, 1);
-  if ('after' in s1) return s1;
+  if ('after' in s1) return mark(s1.after, 1);
   // Stufe 2 (Koordinator 17.11.2026: „Plan schlägt Strenge“) nur, wenn Stufe 1 keine Lösung hat
   const s2 = skewTryStage(v, skew, rules, 2);
-  return 'after' in s2 ? s2 : { violations: [...s1.violations, ...s2.violations.map((x) => `Stufe 2: ${x}`)] };
+  if ('after' in s2) return mark(s2.after, 2);
+  // Stufe 3 (Übergang bis E3): das Rückdrehen vor E1 (skewLegacy) mit seinen Rückfällen – kein Planverlust gegenüber dem Hauptstand
+  const s3 = skewTryLegacy(v, skew, rules);
+  if ('after' in s3) {
+    const a = s3.after as { findings?: unknown[] };
+    a.findings = [
+      ...(a.findings ?? []),
+      {
+        severity: 'warning',
+        category: 'Schiefe Ecke',
+        title: 'Schiefe Ecke: Ausgleich Stufe 3 (Übergang)',
+        message: 'Schiefe Ecke: Ausgleich Stufe 3 (Übergang) – Wände/Türen können verzogen sein, wird mit dem Bauteilmodell behoben.',
+        refs: [],
+      },
+    ];
+    return mark(s3.after, 3);
+  }
+  return { violations: [...s1.violations, ...s2.violations.map((x) => `Stufe 2: ${x}`), ...s3.violations.map((x) => `Stufe 3: ${x}`)] };
+}
+
+/** Kennzeichen der Stufe je Variante (maschinenlesbar, FloorPlanVariantDTO.skewStage) */
+function mark(after: unknown, stage: 1 | 2 | 3): { after: unknown; stage: 1 | 2 | 3 } {
+  (after as { skewStage?: number }).skewStage = stage;
+  return { after, stage };
+}
+
+/** Stufe 3: das Rückdrehen des Hauptstands vor E1 (umbau/pipeline-v2 9d803c0) unverändert */
+function skewTryLegacy(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undefined): { after: unknown } | { violations: string[] } {
+  const o = skewOptionsOf(rules);
+  const after = (skewDTOAllLegacy({ variants: [v] }, skew, o) as { variants: unknown[] }).variants[0]!;
+  const c = checkSkewVariantLegacy(v, after, skew, rules);
+  if (c.ok) return { after };
+  const afterG = (skewDTOAllLegacy({ variants: [v] }, skew, { ...o, solver: 'greedy' }) as { variants: unknown[] }).variants[0]!;
+  if (checkSkewVariantLegacy(v, afterG, skew, rules).ok) return { after: afterG };
+  const after2 = (skewDTOAllLegacy({ variants: [v] }, skew, { ...o, rigid: false }) as { variants: unknown[] }).variants[0]!;
+  const c2 = checkSkewVariantLegacy(v, after2, skew, rules);
+  return c2.ok ? { after: after2 } : { violations: c.violations };
 }
 
 /** Raumarten, die in Stufe 2 trapezförmig werden dürfen (Prüfregel TRAPEZ, Code = Raumart) */
@@ -288,11 +325,31 @@ function skewPlaced<T>(placed: T, skew: readonly SkewBend[]): T {
   const rules = skewRulesOf(skew);
   const kept: unknown[] = [];
   const problems: string[] = [];
+  const stages: number[] = [];
   for (const v of d.variants) {
     const t = skewTry(v, skew, rules);
-    if ('after' in t) kept.push(t.after);
-    else problems.push(...t.violations);
+    if ('after' in t) {
+      kept.push(t.after);
+      stages.push(t.stage);
+    } else problems.push(...t.violations);
   }
+  // Stufe 3 als Malus (Koordinator 17.11.2026): eine gleichwertige Variante (gleiche Qualitätsstufe) aus Stufe 1/2 geht vor
+  const GR = ['A', 'B', 'C'];
+  const gi = (x: unknown) => GR.indexOf(String((x as { grade?: string }).grade ?? 'C'));
+  const order = kept.map((_, i) => i);
+  for (let i = 0; i < order.length; i++) {
+    for (let j = order.length - 1; j > i; j--) {
+      const a = order[j - 1]!;
+      const b = order[j]!;
+      if (stages[a] === 3 && stages[b] !== 3 && gi(kept[b]) <= gi(kept[a])) {
+        order[j - 1] = b;
+        order[j] = a;
+      }
+    }
+  }
+  const sorted = order.map((i, r) => ({ ...(kept[i] as object), rank: r + 1 }));
+  kept.length = 0;
+  kept.push(...sorted);
   const notice = kept.length
     ? (d.notice_de ?? null)
     : d.variants.length
