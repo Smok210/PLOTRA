@@ -709,6 +709,8 @@
         </div>
       {/if}
       {#if editing && building && activeBlock !== null}
+        <!-- Leiste und Befundliste übereinander gestapelt: eine zweizeilige Leiste schiebt die Liste nach unten -->
+        <div class="edit-stack">
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div class="edit-bar" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
           <IconButton size="small" icon="undo" label={t('Undo')} placement="bottom" disabled={!planEditor.canUndo(building.id, activeBlock)} onclick={() => planEditor.undo(building!.id, activeBlock!)} />
@@ -749,6 +751,7 @@
           <button class="done" type="button" onclick={stopEditing}>{t('Done')}</button>
         </div>
         <PlanEditFindings buildingId={building.id} blocks={shown.map((x) => x.blockIndex)} />
+        </div>
       {/if}
       {#if building && !overview && mode === 'final'}<PlanEditStatus {building} readOnly={ws.readOnly} />{/if}
       <div class="north" title={t('North')} aria-label={t('North')}>
@@ -1093,11 +1096,24 @@
   .canvas.editing {
     cursor: default;
   }
-  .edit-bar {
+  .edit-stack {
     position: absolute;
     left: 12px;
     right: 12px;
     top: 12px;
+    max-height: calc(100% - 80px);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    z-index: 3;
+    pointer-events: none;
+  }
+  .edit-stack > :global(*) {
+    pointer-events: auto;
+  }
+  .edit-bar {
+    align-self: stretch;
     display: flex;
     align-items: center;
     gap: 6px;

@@ -86,11 +86,9 @@
 
 <style>
   .pef {
-    position: absolute;
-    left: 12px;
-    top: 60px;
-    width: min(380px, calc(100% - 24px));
-    max-height: calc(100% - 140px);
+    width: min(380px, 100%);
+    min-height: 0;
+    max-height: 100%;
     display: flex;
     flex-direction: column;
     border-radius: var(--ui-r);
