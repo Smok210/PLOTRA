@@ -1445,3 +1445,32 @@ p, li { text-wrap: pretty; }
 @keyframes linie-ziehen { from { clip-path: inset(-10px 100% -10px -2px); } to { clip-path: inset(-10px -10px -10px -2px); } }
 @keyframes kante-ziehen { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes auftauchen { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- Bewegung, zweite Runde (17.11.2026) ---------- */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    /* Das Wortzeichen schiebt sich aus der Unterkante des Fußes hoch; der Fuß schneidet es ab (overflow: hidden) */
+    /* Zeitleiste ist der ganze Fuß: er endet mit der Seite, das Wort ist also sicher oben, bevor man unten ankommt */
+    .fuss { view-timeline: --fuss block; }
+    .fuss__wort { animation: hochschieben linear both; animation-timeline: --fuss; animation-range: entry 0% entry 95%; }
+    /* Wohnungsmix: der Balken wird von links aufgetragen, wie eine Messlinie */
+    .bogen__mixbalken, .datenkarte__balken { animation: auftragen linear both; animation-timeline: view(); animation-range: entry 10% entry 100%; }
+    /* Grundrisse: von oben nach unten geplottet */
+    .start-bild, .aufnahme--plan { animation: plotten linear both; animation-timeline: view(); animation-range: entry 0% cover 35%; }
+  }
+}
+@keyframes hochschieben { from { transform: translateY(70%); } to { transform: none; } }
+@keyframes auftragen { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes plotten { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Davor/Danach: beim Zeigen läuft die gestrichelte Kante zum Punkt */
+  .nachbar:hover .nachbar__kante path { stroke-dasharray: 5 4; animation: kante-laufen 600ms linear infinite; }
+  /* Pro-Tarif: die vier Grenzpunkte setzen sich nacheinander, wenn die Seite lädt */
+  .eckpunkt { animation: punkt-setzen 520ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .eckpunkt:nth-of-type(1) { animation-delay: 200ms; }
+  .eckpunkt:nth-of-type(2) { animation-delay: 320ms; }
+  .eckpunkt:nth-of-type(4) { animation-delay: 440ms; }
+  .eckpunkt:nth-of-type(3) { animation-delay: 560ms; }
+}
+@keyframes kante-laufen { to { stroke-dashoffset: -9; } }
