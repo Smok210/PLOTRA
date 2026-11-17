@@ -28,14 +28,15 @@ describe('mergeLandings: Podest und Stichflur als eine Fläche', () => {
     ],
   });
 
-  it('eine Podestfläche in Erschließung, Kern und Zeichnung; Treppe und Gang bleiben', () => {
+  it('eine Podestfläche in Erschließung und Zeichnung; Treppe und Gang bleiben', () => {
     const m = mergeLandings(base());
     const landings = m.circulation.filter((c) => c.kind === 'LANDING');
     expect(landings).toHaveLength(1);
     expect(landings[0]!.polygon).toHaveLength(6);
     expect(area(landings[0]!.polygon)).toBeCloseTo(3 * 1.5 + 1.5 * 4, 3);
     expect(m.circulation.filter((c) => c.kind === 'CORRIDOR')).toHaveLength(1);
-    expect(m.cores[0]!.landing).toEqual(landings[0]!.polygon);
+    // der Kern nennt weiter das Podest allein (daran misst die Regelprüfung die Überlappung mit Räumen)
+    expect(m.cores[0]!.landing).toEqual(podest);
     expect(m.cores[0]!.stair).toEqual(stair);
     const polys = m.drawing!.filter((d) => d.s === 'core' && d.k === 'poly');
     // vorher drei Podest-Teilflächen (Podest doppelt, Stichflur), jetzt eine – keine Linie mehr zwischen Podest und Stichflur
@@ -55,8 +56,21 @@ describe('mergeLandings: Podest und Stichflur als eine Fläche', () => {
     expect(same).toBe(far);
   });
   it('ein einzelnes Podest bleibt unverändert', () => {
-    const v = variant({ cores: [{ stair, landing: podest }], circulation: [{ kind: 'LANDING', polygon: podest }] });
+    const v = variant({ cores: [{ stair, landing: podest }], circulation: [{ kind: 'LANDING', polygon: podest }], drawing: [{ s: 'core', k: 'poly', p: podest }] });
     expect(mergeLandings(v)).toBe(v);
+  });
+  it('grobe Kernhülle der Erschließung (schiefe Ecke, Stufen 1–3) ohne gezeichnete Fläche bleibt außen vor', () => {
+    const v = base();
+    const hull = [{ x: -0.5, y: -0.5 }, { x: 5, y: -0.5 }, { x: 5, y: 5.5 }, { x: -0.5, y: 5.5 }];
+    v.circulation = [{ kind: 'LANDING', polygon: hull }, ...v.circulation.slice(1)];
+    const m = mergeLandings(v);
+    // Hülle unverändert an erster Stelle; Podest (aus dem Kern) und Stichflur dennoch vereinigt
+    expect(m.circulation[0]!.polygon).toBe(hull);
+    const mergedRing = m.circulation.filter((c) => c.kind === 'LANDING' && c.polygon !== hull);
+    expect(mergedRing).toHaveLength(1);
+    expect(area(mergedRing[0]!.polygon)).toBeCloseTo(3 * 1.5 + 1.5 * 4, 3);
+    expect(m.drawing!.filter((d) => d.s === 'core' && d.k === 'poly')).toHaveLength(2);
+    expect(m.cores[0]!.landing).toEqual(podest);
   });
 });
 
@@ -126,11 +140,11 @@ describe('ausgelieferter Plan (placeDTO): Eckkern mit Stichflur', () => {
     for (const placed of [placeDTO<FloorPlanDTO>(raw, f.frame), placeDTO<FloorPlanDTO>(raw, f.frame, f.skew)]) {
       expect(placed.variants.length).toBeGreaterThan(0);
       for (const v of placed.variants) {
-        const landings = v.circulation.filter((c) => c.kind === 'LANDING');
+        // gezeichnete Podestflächen: je Kern genau eine (in den Stufen 1–3 steht in der Erschließung zusätzlich die Kernhülle)
+        const landings = v.circulation.filter((c) => c.kind === 'LANDING' && v.drawing!.some((d) => d.s === 'core' && d.k === 'poly' && d.p === c.polygon));
         expect(landings).toHaveLength(v.cores.length);
         // zurückgedreht nimmt der Kern den Keil der Ecke auf (hier rund 2 m²); rechtwinklig ist die Fläche exakt die Summe
         expect(Math.abs(area(landings[0]!.polygon) - sum)).toBeLessThan(v.skewStage ? 3 : 0.01);
-        expect(v.cores[0]!.landing).toEqual(landings[0]!.polygon);
         // in der Zeichnung genau eine Fläche mit diesem Umriss
         expect(v.drawing!.filter((d) => d.s === 'core' && d.k === 'poly' && d.p === landings[0]!.polygon)).toHaveLength(1);
       }

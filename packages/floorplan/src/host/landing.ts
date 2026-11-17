@@ -5,7 +5,7 @@
  * Der Generator führt den Stichflur des Eckkerns (landingExt) und verlängerte Podeste als eigene Erschließungsrechtecke neben dem
  * Podest. Im ausgelieferten Plan standen sie deshalb als getrennte Flächen mit einer Linie dazwischen, und `cores[].landing` nannte
  * nur das Podest – Darstellungen färbten den Stichflur nicht mit. Hier werden aneinanderstoßende Podestflächen im fertigen DTO zu
- * einem Polygon vereinigt: in `circulation`, in `cores[].landing` und in der Zeichnung (eine Fläche statt mehrerer). Das Bauteilmodell
+ * einem Polygon vereinigt: in `circulation` und in der Zeichnung (eine Fläche statt mehrerer). Das Bauteilmodell
  * und die Generierung bleiben unberührt; der Schritt läuft nach dem Platzieren und Rückdrehen.
  */
 import type { Polygon } from '@/model';
@@ -44,52 +44,57 @@ function cleanRing(r: readonly P[]): P[] {
   return out.length >= 3 ? out : [...r];
 }
 
-/** aneinanderstoßende Podestflächen (Podest, Stichflur, verlängertes Podest) einer Variante zu je einem Polygon vereinigen */
+/**
+ * Aneinanderstoßende Podestflächen (Podest, Stichflur, verlängertes Podest) einer Variante zu je einem Polygon vereinigen.
+ * Vereinigt werden nur Flächen, die auch gezeichnet sind: an schiefen Ecken (Stufen 1–3) steht in `circulation` zusätzlich eine
+ * grobe Hülle über den ganzen Kern, die in Nachbarräume ragen kann – sie bleibt, wie sie ist. `cores[].landing` bleibt das Podest
+ * allein (die Regelprüfung misst daran die Überlappung von Räumen mit dem Kern).
+ */
 export function mergeLandings<V extends FloorPlanVariantDTO>(v: V): V {
-  const landings = v.circulation.filter((c) => c.kind === 'LANDING' && c.polygon.length >= 3);
-  if (landings.length < 2) return v;
+  const drawing = v.drawing;
+  if (!drawing?.length) return v;
+  const drawn = drawing.filter((d) => d.s === 'core' && d.k === 'poly' && d.p.length >= 3);
+  const isDrawn = (ring: readonly P[]): boolean => drawn.some((d) => sameRing(d.p, ring));
+  // Teilflächen: Podestflächen der Erschließung und das Podest je Kern, jeweils nur einmal
+  const pieces: P[][] = [];
+  for (const ring of [...v.circulation.filter((c) => c.kind === 'LANDING').map((c) => c.polygon), ...v.cores.map((c) => c.landing)]) {
+    if (ring.length >= 3 && isDrawn(ring) && !pieces.some((x) => sameRing(x, ring))) pieces.push(ring);
+  }
+  if (pieces.length < 2) return v;
   // Fuge schließen: aufweiten, vereinigen, zurücknehmen
-  const grown = landings.flatMap((c) => offsetPolygon(toMm(c.polygon), JOIN_MM, 'miter'));
+  const grown = pieces.flatMap((r) => offsetPolygon(toMm(r), JOIN_MM, 'miter'));
   const merged = clipUnion(grown).flatMap((u) => offsetPolygon(u, -JOIN_MM, 'miter'));
   const groups = merged
     .map((u) => {
       const ring = cleanRing(u.outer.map((q) => ({ x: r3(q.x / 1000), y: r3(q.y / 1000) })));
-      return { ring, members: landings.filter((c) => inside(centroid(c.polygon), ring)) };
+      return { ring, members: pieces.filter((r) => inside(centroid(r), ring)) };
     })
     .filter((gr) => gr.members.length > 1);
   if (!groups.length) return v;
-  const groupOf = (c: (typeof landings)[number]) => groups.find((gr) => gr.members.includes(c));
+  const groupOf = (ring: readonly P[]) => groups.find((gr) => gr.members.some((m) => sameRing(m, ring)));
 
-  // Erschließung: je Gruppe eine Fläche an der Stelle des ersten Mitglieds
+  // Erschließung: je Gruppe eine Fläche an der Stelle des ersten Mitglieds; ohne Mitglied in der Erschließung kommt sie dazu
   const done = new Set<(typeof groups)[number]>();
   const circulation: FloorPlanVariantDTO['circulation'] = [];
   for (const c of v.circulation) {
-    const gr = c.kind === 'LANDING' ? groupOf(c) : undefined;
+    const gr = c.kind === 'LANDING' ? groupOf(c.polygon) : undefined;
     if (!gr) { circulation.push(c); continue; }
     if (done.has(gr)) continue;
     done.add(gr);
     circulation.push({ kind: 'LANDING', polygon: gr.ring });
   }
-  // Kern: Podest = ganze Podestfläche
-  const cores = v.cores.map((c) => {
-    const gr = groups.find((x) => inside(centroid(c.landing), x.ring));
-    return gr ? { ...c, landing: gr.ring } : c;
-  });
+  for (const gr of groups) if (!done.has(gr)) circulation.push({ kind: 'LANDING', polygon: gr.ring });
   // Zeichnung: die Teilflächen (auch das doppelt gezeichnete Podest des Kerns) durch die ganze Fläche ersetzen
-  let drawing = v.drawing;
-  if (drawing?.length) {
-    const drawnOnce = new Set<(typeof groups)[number]>();
-    const out: FloorPlanDrawDTO[] = [];
-    for (const d of drawing) {
-      const gr = d.s === 'core' && d.k === 'poly' ? groups.find((x) => x.members.some((m) => sameRing(m.polygon, d.p))) : undefined;
-      if (!gr) { out.push(d); continue; }
-      if (drawnOnce.has(gr)) continue;
-      drawnOnce.add(gr);
-      out.push({ ...d, p: gr.ring });
-    }
-    drawing = out;
+  const drawnOnce = new Set<(typeof groups)[number]>();
+  const out: FloorPlanDrawDTO[] = [];
+  for (const d of drawing) {
+    const gr = d.s === 'core' && d.k === 'poly' ? groupOf(d.p) : undefined;
+    if (!gr) { out.push(d); continue; }
+    if (drawnOnce.has(gr)) continue;
+    drawnOnce.add(gr);
+    out.push({ ...d, p: gr.ring });
   }
-  return { ...v, circulation, cores, ...(drawing ? { drawing } : {}) };
+  return { ...v, circulation, drawing: out };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
