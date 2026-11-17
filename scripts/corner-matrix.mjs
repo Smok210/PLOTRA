@@ -277,6 +277,7 @@ function measureCorner(c, bIndex, raw, geom, blockIndex, depthM, shape, settings
       const placed = placeDTO(dto, part.frame, part.skew);
       pr.shippedBeforeSkew = dto.variants.length;
       pr.shipped = placed.variants.length;
+      pr.skewStages = placed.variants.map((v) => v.skewStage ?? 0);
       pr.notice = placed.notice_de ? String(placed.notice_de).slice(0, 260) : null;
     } catch (e) {
       pr.error = String(e).slice(0, 200);

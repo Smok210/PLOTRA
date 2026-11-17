@@ -14,6 +14,14 @@ import {
   type BlockGeometry, type EngineBuildingLike, type PtM, type Teilung,
 } from '@/host';
 
+/**
+ * Dok. 53 E1, Stufen der Lagenwahl: Stufe 1 hält die 10-%-Grenze je Aufenthaltsraum; Stufe 2/3 dürfen bis zur Mindestfläche
+ * verlieren (die übrigen Regeln gelten unverändert). Vergleich mit der rechtwinkligen Fassung derselben Variante (Schlüssel), da
+ * Varianten aus Stufe 3 hinter gleichwertige aus Stufe 1/2 rücken.
+ */
+const stageLoss = (v: { skewStage?: number }): number | undefined => ((v.skewStage ?? 1) >= 2 ? 1 : undefined);
+const beforeOf = (rect: { variants: { key: string }[] }, v: { key: string }, i: number): unknown => rect.variants.find((x) => x.key === v.key) ?? rect.variants[i];
+
 const LOG: string[] = [];
 
 const project = { state: 'SN' as const, effort: 'fast' as const, nVariants: 10, mix: { '1-bed': 1, '2-bed': 2, '3-bed': 1 } };
@@ -155,7 +163,7 @@ describe('synthetischer L-Block mit schiefer Ecke', () => {
       expectInsidePolygon(block, dto.variants.map((v) => v.outline), `L ${turn}°`);
       const poly = ringArea(blockPolygon(block));
       for (const [i, v] of dto.variants.entries()) {
-        const chk = checkSkewVariant(placedRect.variants[i], v, g.parts[0]!.skew!, skewRulesOf(g.parts[0]!.skew!));
+        const chk = checkSkewVariant(beforeOf(placedRect, v, i), v, g.parts[0]!.skew!, skewRulesOf(g.parts[0]!.skew!), stageLoss(v));
         expect(chk.violations).toEqual([]);
         if (i === 0) LOG.push(`L ${turn}°: größter Raumverlust ${chk.worstRoomLoss.m2.toFixed(2)} m² (${chk.worstRoomLoss.label}), Regelprüfung hält`);
         // Gesamtfläche der Wohnungen/Flure/Kerne: Umriss des Plans gegen das echte Polygon
@@ -256,7 +264,7 @@ describe('echte Gebäude (Staging): schiefe 96°-Ecken', () => {
       expectInsidePolygon(block, dto.variants.map((v) => v.outline), `Block ${bi} ohne Teilung`, 0.0626);
       const polyArea = ringArea(blockPolygon(block));
       dto.variants.forEach((v, i) => {
-        expect(checkSkewVariant(placedRect.variants[i], v, part.skew!, skewRulesOf(part.skew!)).violations).toEqual([]);
+        expect(checkSkewVariant(beforeOf(placedRect, v, i), v, part.skew!, skewRulesOf(part.skew!), stageLoss(v)).violations).toEqual([]);
         // Option A: die Fassade wird auf die echte Linie zurückgenommen, die Planfläche darf dabei um den abgeschnittenen Zwickel
         // (≤ h·tan|Δ|·h) schrumpfen; sie wächst höchstens um den gefüllten Keil
         const before = ringArea(placedRect.variants[i]!.outline);
@@ -301,7 +309,7 @@ describe('echte Gebäude (Staging): schiefe 96°-Ecken', () => {
       const poly = blockPolygon(block);
       const polyArea = ringArea(poly);
       dto.variants.forEach((v, i) => {
-        const chk = checkSkewVariant(placedRect.variants[i], v, part.skew ?? [], skewRulesOf(part.skew ?? []));
+        const chk = checkSkewVariant(beforeOf(placedRect, v, i), v, part.skew ?? [], skewRulesOf(part.skew ?? []), stageLoss(v));
         expect(chk.violations).toEqual([]);
         if (i === 0) LOG.push(`Block ${bi} ohne Teilung: größter Raumverlust ${chk.worstRoomLoss.m2.toFixed(2)} m² (${chk.worstRoomLoss.label}), Regelprüfung hält`);
         // Keil geschlossen: Planumriss deckt das Polygon bis auf < 0,05 m² im Eckbereich; Gesamtfläche ≈ Polygon

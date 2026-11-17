@@ -136,6 +136,8 @@ export interface ModelSkewDTO {
   rectified: true;
   /** Knicke (gebäudelokal): echte Innenecke P, Drehung (Grad, gegen den Uhrzeigersinn) */
   bends: { P: PtM; deltaDeg: number }[];
+  /** Stufe des Ausgleichs (Dok. 53 E1, wie FloorPlanVariantDTO.skewStage) */
+  stage?: 1 | 2 | 3;
 }
 export interface FloorPlanModelDTO {
   /** Bilder der lokalen Punkte (0, 0), (100 m, 0), (0, 100 m) im Ausgaberahmen (nach placeDTO: gebäudelokal) */
@@ -459,7 +461,7 @@ export function buildModel(v: Variant, tf: (p: Vec2) => PtM): BuiltModel {
  * gleiche Varianten-Schlüssel) übernehmen – skewDTO hat die Rahmenpunkte Punkt für Punkt abgebildet – und `skew` setzen.
  */
 export function markModelSkew<T>(after: T, before: T, bends: readonly { P: PtM; delta: number }[]): T {
-  type V = { key?: string; model?: FloorPlanModelDTO[] };
+  type V = { key?: string; model?: FloorPlanModelDTO[]; skewStage?: 1 | 2 | 3 };
   const a = after as unknown as { variants?: V[] };
   const b = before as unknown as { variants?: V[] };
   if (!Array.isArray(a.variants) || !Array.isArray(b.variants)) return after;
@@ -469,7 +471,8 @@ export function markModelSkew<T>(after: T, before: T, bends: readonly { P: PtM; 
   const variants = a.variants.map((v) => {
     if (!v.model) return v;
     const pre = v.key ? byKey.get(v.key)?.model : undefined;
-    return { ...v, model: v.model.map((p, i) => ({ ...p, frame: pre?.[i]?.frame ?? p.frame, skew })) };
+    const sk: ModelSkewDTO = v.skewStage ? { ...skew, stage: v.skewStage } : skew;
+    return { ...v, model: v.model.map((p, i) => ({ ...p, frame: pre?.[i]?.frame ?? p.frame, skew: sk })) };
   });
   return { ...(after as object), variants } as T;
 }

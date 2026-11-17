@@ -13,8 +13,10 @@ import { generateSync, newCaches, type GenerateSyncOptions, type PipelineCaches 
 import { bundledAttributionText, loadBundledData } from '@/rules';
 import { hash64Hex } from '@/core';
 import { planToBuilding, type BlockFrame } from './adapter';
-import { SKEW_UNSAFE, variantToDTO } from './dto';
+import { SKEW_UNSAFE, variantToDTO, type FloorPlanVariantDTO } from './dto';
+import { checkPlanDTO, countByRule, type DtoRuleId } from './dtoChecks';
 import { checkSkewVariant, skewDTOAll, type SkewBend, type SkewOptions, type SkewRules } from './skew';
+import { checkSkewVariant as checkSkewVariantLegacy, skewDTOAll as skewDTOAllLegacy } from './skewLegacy';
 import { markModelSkew } from './model';
 import { profileView, resolveProfileForInput } from '@/rules';
 import { createNodeGenerator, serverWorkerCount, type GenerateRunOptions, type Generator, type NodeGeneratorOptions } from '@/worker';
@@ -137,8 +139,11 @@ const PACKAGE_VERSION = '0.1.0';
  * 23 = Zusammenführung grundriss + teilung (beide 22).
  * 24 = Bauteilmodell `model` im DTO (Dok. 53 E2): Wände, Türen DIN 18100, Fenster, Möbel, Balkone, Räume mit IDs.
  * 25 = Streifenregel netto für alle Räume (Diele/Flur/Bad/WC/Abstell), Dielen > 12 m² seltener, kompakte Abstellräume.
+ * 26 (Zweig bauteil-e1, Dok. 53 E1) = schiefe Ecken starr je Bauteil: Wände (Achse starr, Knoten gelöst), Türen samt Blatt und
+ *    Bogen, Fenster, Möbel, Balkone als Ganzes mit ihrer Lage; Ausgleichsräume aus den Wänden; Lagenwahl in Stufen (1 streng, 2 Diele/Flur
+ *    trapezförmig, 3 Übergang: Rückdrehen wie vor E1); Vorsatzschale als Wandfläche; skewStage je Variante; Prüfregeln checkPlanDTO.
  */
-const DTO_REVISION = 25;
+const DTO_REVISION = 26;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
@@ -200,20 +205,98 @@ function skewOptionsOf(rules: SkewRules | undefined): SkewOptions | undefined {
   return rules ? { reserve: (type, area) => { const min = rules.roomMinArea(type); return min > 0 ? area / min : Number.POSITIVE_INFINITY; } } : undefined;
 }
 
-/** Rückdrehen einer platzierten Variante + Regelprüfung: zurückgedrehte Variante oder die Verletzungen */
-function skewTry(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undefined): { after: unknown } | { violations: string[] } {
-  // Nutzer 14.11.2026: zuerst starre Räume im Gelenk (rechtwinklige Innenwände, Schräge in Ausgleichsräumen); hält das die
-  // Regeln nicht (spitzes Gelenk: die Ausgleichsräume verlieren zu viel), die gleichmäßige Verzerrung über das Gelenk
-  const after = (skewDTOAll({ variants: [v] }, skew, skewOptionsOf(rules)) as { variants: unknown[] }).variants[0]!;
-  const c = checkSkewVariant(v, after, skew, rules);
+/** Prüfregeln auf dem ausgelieferten DTO, die das Rückdrehen nicht verschlechtern darf (Dok. 53 E1) */
+const SKEW_DTO_RULES: readonly DtoRuleId[] = ['TUER', 'WAND', 'STREIFEN', 'RECHTWINKLIG', 'TRAPEZ'];
+
+/**
+ * Rückdrehen einer platzierten Variante + Regelprüfung in zwei Stufen (Stufe 1 streng, Stufe 2 nur ohne Lösung in Stufe 1, siehe
+ * SkewOptions.stage): zurückgedrehte Variante oder die Verletzungen. Dok. 53 E1: nur noch die
+ * starre Lagenwahl (kleinster Schnitt, Bauteile starr je Lage) – kein schrittweiser oder bilinearer Rückfall mehr. Verworfen wird,
+ * was sich nicht starr zurückdrehen lässt, was die Regeln des Regelwerks danach nicht hält (checkSkewVariant, u. a. höchstens 10 %
+ * Flächenverlust je Aufenthaltsraum) und was nach den Prüfregeln auf dem DTO (checkPlanDTO: Türen, Wände, Streifen, Möbel/Balkone, keine
+ * Trapez-Nebenräume) mehr Verstöße hat als der rechtwinklige Plan. Ohne regelsichere Lösung rückt die nächste Variante nach.
+ */
+function skewTry(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undefined): { after: unknown; stage: 1 | 2 | 3 } | { violations: string[] } {
+  const s1 = skewTryStage(v, skew, rules, 1);
+  if ('after' in s1) return mark(s1.after, 1);
+  // Stufe 2 (Koordinator 17.11.2026: „Plan schlägt Strenge“) nur, wenn Stufe 1 keine Lösung hat
+  const s2 = skewTryStage(v, skew, rules, 2);
+  if ('after' in s2) return mark(s2.after, 2);
+  // Stufe 3 (Übergang bis E3): das Rückdrehen vor E1 (skewLegacy) mit seinen Rückfällen – kein Planverlust gegenüber dem Hauptstand
+  const s3 = skewTryLegacy(v, skew, rules);
+  if ('after' in s3) {
+    const a = s3.after as { findings?: unknown[] };
+    a.findings = [
+      ...(a.findings ?? []),
+      {
+        severity: 'warning',
+        category: 'Schiefe Ecke',
+        title: 'Schiefe Ecke: Ausgleich Stufe 3 (Übergang)',
+        message: 'Schiefe Ecke: Ausgleich Stufe 3 (Übergang) – Wände/Türen können verzogen sein, wird mit dem Bauteilmodell behoben.',
+        refs: [],
+      },
+    ];
+    return mark(s3.after, 3);
+  }
+  return { violations: [...s1.violations, ...s2.violations.map((x) => `Stufe 2: ${x}`), ...s3.violations.map((x) => `Stufe 3: ${x}`)] };
+}
+
+/** Kennzeichen der Stufe je Variante (maschinenlesbar, FloorPlanVariantDTO.skewStage) */
+function mark(after: unknown, stage: 1 | 2 | 3): { after: unknown; stage: 1 | 2 | 3 } {
+  (after as { skewStage?: number }).skewStage = stage;
+  return { after, stage };
+}
+
+/** Stufe 3: das Rückdrehen des Hauptstands vor E1 (umbau/pipeline-v2 9d803c0) unverändert */
+function skewTryLegacy(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undefined): { after: unknown } | { violations: string[] } {
+  const o = skewOptionsOf(rules);
+  const after = (skewDTOAllLegacy({ variants: [v] }, skew, o) as { variants: unknown[] }).variants[0]!;
+  const c = checkSkewVariantLegacy(v, after, skew, rules);
   if (c.ok) return { after };
-  // die Ausgleichsräume aus dem kleinsten Schnitt halten die Regeln nicht (z. B. spitzes Gelenk: ein WC schrumpft unter die
-  // Mindestbreite): die frühere schrittweise Wahl, dann die gleichmäßige Verzerrung
-  const afterG = (skewDTOAll({ variants: [v] }, skew, { ...skewOptionsOf(rules), solver: 'greedy' }) as { variants: unknown[] }).variants[0]!;
-  if (checkSkewVariant(v, afterG, skew, rules).ok) return { after: afterG };
-  const after2 = (skewDTOAll({ variants: [v] }, skew, { ...skewOptionsOf(rules), rigid: false }) as { variants: unknown[] }).variants[0]!;
-  const c2 = checkSkewVariant(v, after2, skew, rules);
+  const afterG = (skewDTOAllLegacy({ variants: [v] }, skew, { ...o, solver: 'greedy' }) as { variants: unknown[] }).variants[0]!;
+  if (checkSkewVariantLegacy(v, afterG, skew, rules).ok) return { after: afterG };
+  const after2 = (skewDTOAllLegacy({ variants: [v] }, skew, { ...o, rigid: false }) as { variants: unknown[] }).variants[0]!;
+  const c2 = checkSkewVariantLegacy(v, after2, skew, rules);
   return c2.ok ? { after: after2 } : { violations: c.violations };
+}
+
+/** Raumarten, die in Stufe 2 trapezförmig werden dürfen (Prüfregel TRAPEZ, Code = Raumart) */
+const STAGE2_TRAPEZ: ReadonlySet<string> = new Set(['DIELE', 'FLUR']);
+
+function skewTryStage(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undefined, stage: 1 | 2): { after: unknown } | { violations: string[] } {
+  const unsafe: string[] = [];
+  const after = (skewDTOAll({ variants: [v] }, skew, { ...skewOptionsOf(rules), stage, onUnsafe: (r) => unsafe.push(r) }) as { variants: unknown[] }).variants[0]!;
+  if (unsafe.length) return { violations: [...new Set(unsafe)].map((r) => `nicht starr zurückdrehbar: ${r}`) };
+  // Stufe 2: Aufenthaltsräume dürfen bis zur Mindestfläche verlieren (die Mindestflächen prüft checkSkewVariant weiter)
+  const c = checkSkewVariant(v, after, skew, rules, stage === 2 ? 1 : undefined);
+  const violations = [...c.violations];
+  const before = countByRule(checkPlanDTO(v as FloorPlanVariantDTO));
+  const nowAll = checkPlanDTO(after as FloorPlanVariantDTO);
+  const trapezDiele = stage === 2 ? nowAll.filter((x) => x.rule === 'TRAPEZ' && STAGE2_TRAPEZ.has(x.code)) : [];
+  const now = nowAll.filter((x) => !trapezDiele.includes(x));
+  const cnt = countByRule(now);
+  for (const r of SKEW_DTO_RULES) {
+    if (cnt[r] <= before[r]) continue;
+    const x = now.find((y) => y.rule === r);
+    violations.push(`Prüfregel ${r} nach dem Zurückdrehen (${cnt[r]} statt ${before[r]}${x ? `: ${x.detail}` : ''})`);
+  }
+  if (violations.length) return { violations };
+  if (stage === 2) {
+    // Befund im Bericht des Plans: welche Stufe gegriffen hat
+    const a = after as { findings?: unknown[] };
+    const where = trapezDiele.map((x) => x.detail).join('; ');
+    a.findings = [
+      ...(a.findings ?? []),
+      {
+        severity: 'warning',
+        category: 'Schiefe Ecke',
+        title: 'Schiefe Ecke: Ausgleich Stufe 2',
+        message: `Die schiefe Ecke ließ sich nicht mit rechtwinkligen Nebenräumen ausgleichen (Stufe 1). Ausgleich in Stufe 2: ${where ? `trapezförmige Diele bzw. Flur (${where}); ` : ''}Aufenthaltsräume bis zur Mindestfläche, Treppenhaus mit breiterem Keil.`,
+        refs: [],
+      },
+    ];
+  }
+  return { after };
 }
 
 /**
@@ -243,11 +326,31 @@ function skewPlaced<T>(placed: T, skew: readonly SkewBend[]): T {
   const rules = skewRulesOf(skew);
   const kept: unknown[] = [];
   const problems: string[] = [];
+  const stages: number[] = [];
   for (const v of d.variants) {
     const t = skewTry(v, skew, rules);
-    if ('after' in t) kept.push(t.after);
-    else problems.push(...t.violations);
+    if ('after' in t) {
+      kept.push(t.after);
+      stages.push(t.stage);
+    } else problems.push(...t.violations);
   }
+  // Stufe 3 als Malus (Koordinator 17.11.2026): eine gleichwertige Variante (gleiche Qualitätsstufe) aus Stufe 1/2 geht vor
+  const GR = ['A', 'B', 'C'];
+  const gi = (x: unknown) => GR.indexOf(String((x as { grade?: string }).grade ?? 'C'));
+  const order = kept.map((_, i) => i);
+  for (let i = 0; i < order.length; i++) {
+    for (let j = order.length - 1; j > i; j--) {
+      const a = order[j - 1]!;
+      const b = order[j]!;
+      if (stages[a] === 3 && stages[b] !== 3 && gi(kept[b]) <= gi(kept[a])) {
+        order[j - 1] = b;
+        order[j] = a;
+      }
+    }
+  }
+  const sorted = order.map((i, r) => ({ ...(kept[i] as object), rank: r + 1 }));
+  kept.length = 0;
+  kept.push(...sorted);
   const notice = kept.length
     ? (d.notice_de ?? null)
     : d.variants.length
