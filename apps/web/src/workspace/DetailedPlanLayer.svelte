@@ -89,7 +89,14 @@
   /** Strichfarbe eines Bauteils: gewählt vor Hinweis vor Standard */
   const tone = (id: string, normal: string) => (selectedFp === id ? SEL : flagged?.has(id) ? WARN : normal);
   /** Trefferfläche eines Möbels: sein Umriss (erste geschlossene Form), sonst alle Punkte als Hülle */
-  const symbolHit = (sy: PmSymbol) => { const sh = sy.shapes.find((x) => x.closed) ?? sy.shapes[0]; return sh ? symbolPath(sy, sh.p, true) : ''; };
+  /** Greiffläche: Rechteck um alle Formen des Symbols (Esstisch = Tisch + Stühle, nicht nur die erste geschlossene Form) */
+  const symbolHit = (sy: PmSymbol) => {
+    const pts = sy.shapes.flatMap((x) => x.p);
+    if (!pts.length) return '';
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    return symbolPath(sy, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], true);
+  };
   const seg = (a: PtM, b: PtM) => { const [x1, y1] = P(a), [x2, y2] = P(b); return `M${x1.toFixed(3)} ${y1.toFixed(3)}L${x2.toFixed(3)} ${y2.toFixed(3)}`; };
   /** Türbogen als echter Kreisbogen um die Angel: vom Blattende zur geschlossenen Lage */
   const doorArc = (dr: PmDoor) => {
@@ -235,6 +242,8 @@
 
     <!-- Beschriftung -->
     {#if labels}
+      <!-- Schilder fangen keine Klicks: ein Möbel unter einem Schild muss sich greifen lassen (Editor), sonst zählt die Wohnung darunter -->
+      <g pointer-events="none">
       {#each v.units as u (u.index)}
         {#each u.rooms as r, k (k)}
           {@const c = centroid(r.polygon)}
@@ -252,6 +261,7 @@
           {/if}
         {/each}
       {/each}
+      </g>
     {/if}
     {#each v.units as u (u.index)}
       {#if selectedKey === unitKey(blockIndex, u.index)}

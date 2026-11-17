@@ -351,8 +351,11 @@
     const g = grab;
     grab = null;
     dragging = false;
-    if (g.moved && g.op) { pushOp(g.blockIndex, g.op); moved = true; }
+    if (g.moved && g.op) pushOp(g.blockIndex, g.op);
     else planEditor.setPreview(building.id, g.blockIndex, null);
+    // der folgende Klick gehört zum Bauteil: wegen der Zeigererfassung zielt er auf den Container und würde sonst in
+    // editClick den Raum darunter wählen (Auswahl des Möbels ginge verloren)
+    moved = true;
     return true;
   }
   /** Klick neben ein Bauteil: Raum wählen (zum Umbenennen) oder Auswahl aufheben */

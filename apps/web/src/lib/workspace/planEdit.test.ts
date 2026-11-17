@@ -136,6 +136,16 @@ describe('Türen auf ihrer Wand', () => {
   it('rechts des Fensters ist in dieser Wand kein Platz mehr: die Tür bleibt links davon', () => {
     expect(clampDoorT(p, d, 4.9)).toBeLessThan(3);
   });
+  it('rundet am Rand nach innen: kurze Dielenwand (Neustadt, Browsertest 17.11.) meldet danach keinen Pfeilerfehler', () => {
+    // Wand 1,625 m, Tür 0,885 m: zulässig t ∈ [0,5575; 1,0675] – auf Millimeter nach außen gerundet fehlten 0,5 mm Pfeiler
+    const q: FpModel = { frame: FRAME, walls: [{ id: 'w', a: [0, 0], b: [1.625, 0], thickness: 0.1, kind: 'innen', tragend: false }], rooms: [], doors: [{ id: 'dd', wallId: 'w', t: 1, width: 0.885, kind: 'innen', hinge: 'b', rooms: ['a', 'b'], swingInto: 'b' }], windows: [], furniture: [] } as unknown as FpModel;
+    const dd = q.doors[0]!;
+    for (const want of [5, -5]) {
+      const t = clampDoorT(q, dd, want);
+      expect(t - dd.width / 2).toBeGreaterThanOrEqual(MIN_PIER_M);
+      expect(1.625 - (t + dd.width / 2)).toBeGreaterThanOrEqual(MIN_PIER_M);
+    }
+  });
 });
 
 describe('checkPlanEdit', () => {

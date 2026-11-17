@@ -145,12 +145,16 @@ export function clampDoorT(part: FpModel, d: FpModelDoor, t: number): number {
   if (cur < hi) free.push([cur, hi]);
   const ok = free.filter(([a, b]) => b >= a);
   if (!ok.length) return d.t;
-  let best = d.t, bd = Infinity;
+  let best = d.t, bd = Infinity, seg: [number, number] = [d.t, d.t];
   for (const [a, b] of ok) {
     const c = Math.max(a, Math.min(b, t));
-    if (Math.abs(c - t) < bd) { bd = Math.abs(c - t); best = c; }
+    if (Math.abs(c - t) < bd) { bd = Math.abs(c - t); best = c; seg = [a, b]; }
   }
-  return r3(best);
+  // auf Millimeter runden, am Rand aber nach innen – sonst fehlt dem Pfeiler ein halber Millimeter und die Prüfung schlägt an
+  const r = r3(best);
+  if (r > seg[1]) return Math.floor(seg[1] * 1000) / 1000;
+  if (r < seg[0]) return Math.ceil(seg[0] * 1000) / 1000;
+  return r;
 }
 
 function inRing(p: PtM, ring: readonly PtM[]): boolean {
