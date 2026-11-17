@@ -58,7 +58,7 @@ export default function Startseite() {
         </div>
       </section>
 
-      <Einladung titel="Probieren Sie es an Ihrem Grundstück aus." satz="Im Beispiel: 3.566 m², 108 Wohnungen. Ihr erstes Projekt kostet nichts." />
+      <Einladung titel="Probieren Sie es an Ihrem Grundstück aus." ohneDemo />
     </div>
   );
 }
