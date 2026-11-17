@@ -65,12 +65,9 @@ function paeth(a: number, b: number, c: number) {
   return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
 }
 
-/**
- * True when every pixel of a PNG is fully transparent (= "noData" preview status).
- * Supports 8-bit grey/RGB/palette/grey-alpha/RGBA; anything else (JPEG, 16 bit, interlaced) counts as data.
- */
-export function isFullyTransparent(buf: Buffer): boolean {
-  if (!(buf[0] === 0x89 && buf[1] === 0x50)) return false;
+/** Entfilterte Zeilen eines 8-Bit-PNG (grey/RGB/palette/grey-alpha/RGBA, nicht interlaced); null für alles andere. */
+function pngRows(buf: Buffer): { w: number; h: number; bpp: number; ctype: number; trns: Buffer | null; rows: () => Generator<Buffer> } | null {
+  if (!(buf[0] === 0x89 && buf[1] === 0x50)) return null;
   let off = 8;
   let w = 0;
   let h = 0;
@@ -84,6 +81,7 @@ export function isFullyTransparent(buf: Buffer): boolean {
     const type = buf.toString('ascii', off + 4, off + 8);
     const data = buf.subarray(off + 8, off + 8 + len);
     if (type === 'IHDR') {
+      if (data.length < 13) return null;
       w = data.readUInt32BE(0);
       h = data.readUInt32BE(4);
       depth = data[8]!;
@@ -94,31 +92,58 @@ export function isFullyTransparent(buf: Buffer): boolean {
     else if (type === 'IEND') break;
     off += 12 + len;
   }
-  if (depth !== 8 || interlace !== 0) return false;
+  if (depth !== 8 || interlace !== 0 || !w || !h) return null;
   const bpp = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[ctype as 0 | 2 | 3 | 4 | 6];
-  if (!bpp) return false;
-  // Without alpha channel or tRNS everything is opaque.
-  if ((ctype === 0 || ctype === 2) && !trns) return false;
-  if (ctype === 3 && !trns) return false;
-  let raw: Buffer;
-  try {
-    raw = zlib.inflateSync(Buffer.concat(idat));
-  } catch {
-    return false;
-  }
+  if (!bpp) return null;
   const stride = w * bpp;
-  let prev = Buffer.alloc(stride);
-  const cur = Buffer.alloc(stride);
-  for (let y = 0; y < h; y++) {
-    const base = y * (stride + 1);
-    const ft = raw[base]!;
-    for (let x = 0; x < stride; x++) {
-      const v = raw[base + 1 + x]!;
-      const a = x >= bpp ? cur[x - bpp]! : 0;
-      const b = prev[x]!;
-      const c = x >= bpp ? prev[x - bpp]! : 0;
-      cur[x] = (v + (ft === 1 ? a : ft === 2 ? b : ft === 3 ? (a + b) >> 1 : ft === 4 ? paeth(a, b, c) : 0)) & 0xff;
-    }
+  // Schutz vor übergroßen Bildern (Dekompression): höchstens 64 MB entpackt
+  if ((stride + 1) * h > 64 * 1024 * 1024) return null;
+  return {
+    w,
+    h,
+    bpp,
+    ctype,
+    trns,
+    rows: function* () {
+      let raw: Buffer;
+      try {
+        raw = zlib.inflateSync(Buffer.concat(idat), { maxOutputLength: (stride + 1) * h + 1024 });
+      } catch {
+        return;
+      }
+      if (raw.length < (stride + 1) * h) return;
+      let prev = Buffer.alloc(stride);
+      for (let y = 0; y < h; y++) {
+        const cur = Buffer.alloc(stride);
+        const base = y * (stride + 1);
+        const ft = raw[base]!;
+        for (let x = 0; x < stride; x++) {
+          const v = raw[base + 1 + x]!;
+          const a = x >= bpp ? cur[x - bpp]! : 0;
+          const b = prev[x]!;
+          const c = x >= bpp ? prev[x - bpp]! : 0;
+          cur[x] = (v + (ft === 1 ? a : ft === 2 ? b : ft === 3 ? (a + b) >> 1 : ft === 4 ? paeth(a, b, c) : 0)) & 0xff;
+        }
+        yield cur;
+        prev = cur;
+      }
+    },
+  };
+}
+
+/**
+ * True when every pixel of a PNG is fully transparent (= "noData" preview status).
+ * Supports 8-bit grey/RGB/palette/grey-alpha/RGBA; anything else (JPEG, 16 bit, interlaced) counts as data.
+ */
+export function isFullyTransparent(buf: Buffer): boolean {
+  const png = pngRows(buf);
+  if (!png) return false;
+  const { w, ctype, trns } = png;
+  // Without alpha channel or tRNS everything is opaque.
+  if ((ctype === 0 || ctype === 2 || ctype === 3) && !trns) return false;
+  let seen = 0;
+  for (const cur of png.rows()) {
+    seen++;
     for (let x = 0; x < w; x++) {
       let alpha = 255;
       if (ctype === 6) alpha = cur[x * 4 + 3]!;
@@ -128,9 +153,31 @@ export function isFullyTransparent(buf: Buffer): boolean {
       else if (ctype === 2) alpha = trns && cur[x * 3] === trns[1] && cur[x * 3 + 1] === trns[3] && cur[x * 3 + 2] === trns[5] ? 0 : 255;
       if (alpha !== 0) return false;
     }
-    prev = Buffer.from(cur);
   }
-  return true;
+  return seen === png.h;
+}
+
+/** Breite und Höhe eines PNG aus dem IHDR; null, wenn es kein PNG ist. */
+export function pngSize(buf: Buffer): { width: number; height: number } | null {
+  if (buf.length < 24 || !(buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) || buf.toString('ascii', 12, 16) !== 'IHDR') return null;
+  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+}
+
+/**
+ * True, wenn ein PNG nichts zeigt: alle Pixel gleich (einfarbige Fläche, z. B. weißes Bild) oder alle durchsichtig. Für Legenden –
+ * manche Dienste antworten auf GetLegendGraphic mit einem leeren Bild. Nicht lesbare PNG (16 Bit, interlaced) gelten als Inhalt.
+ */
+export function isBlankPng(buf: Buffer): boolean {
+  const png = pngRows(buf);
+  if (!png) return false;
+  let first: Buffer | null = null;
+  let seen = 0;
+  for (const cur of png.rows()) {
+    seen++;
+    first ??= Buffer.from(cur.subarray(0, png.bpp));
+    for (let x = 0; x < cur.length; x++) if (cur[x] !== first[x % png.bpp]) return isFullyTransparent(buf);
+  }
+  return seen === png.h;
 }
 
 /* ---------------- storage ---------------- */

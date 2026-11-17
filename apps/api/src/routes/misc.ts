@@ -14,6 +14,7 @@ import { HttpError } from '../lib/errors.js';
 import { nowIso, objectId, randomToken, sha256 } from '../lib/ids.js';
 import { placeholderPng } from '../lib/png.js';
 import { renderPdfPages } from '../lib/pdfPages.js';
+import { layerLegends } from '../lib/layerLegends.js';
 import { fetchLayerImage, imageSizeFor, isFullyTransparent, mapLimit, toMercator, writeLayerFile } from '../lib/layerImages.js';
 import { requireProject } from '../lib/permissions.js';
 import { MAX_BBOX_DEG, providerFor, searchParcels, type Bbox } from '../lib/parcels.js';
@@ -53,6 +54,20 @@ export function miscRouter(ctx: Ctx): Router {
 
   r.get('/mapbox/layer', auth, (req, res) => {
     res.json(layersAt(ctx.cfg, num(req.query.longitude), num(req.query.latitude)));
+  });
+
+  /**
+   * Legenden der Kartenebenen (Nutzer 17.11.2026): ?layerIds=a,b,… → LayerLegend[]. Nur Ebenen aus dem Katalog (die Anfrage nennt
+   * Ids, nie eine URL); der Server holt die Legende aus dem Dienst der Ebene und speichert sie zwischen (lib/layerLegends.ts).
+   */
+  r.get('/mapbox/layer-legend', auth, async (req, res) => {
+    const ids = String(req.query.layerIds ?? '')
+      .split(',')
+      .map((x) => x.trim())
+      .filter((x) => /^[a-z0-9-]{1,80}$/i.test(x))
+      .slice(0, 60);
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.json(await layerLegends(ctx.cfg, ids));
   });
 
   r.get('/mapbox/time-zone', auth, (req, res) => {
