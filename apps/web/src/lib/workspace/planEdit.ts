@@ -166,6 +166,18 @@ export function clampDoorT(part: FpModel, d: FpModelDoor, t: number): number {
   return r;
 }
 
+/** Lage für eine neue Tür der Breite `width` auf der Wand, möglichst nah an `t`, mit Pfeilern; null, wenn kein Platz ist */
+export function freeDoorT(part: FpModel, wallId: string, width: number, t: number): number | null {
+  const w = part.walls.find((x) => x.id === wallId);
+  if (!w) return null;
+  const probe: FpModelDoor = { id: '', wallId, t, width, height: 0, clearWidth: 0, clearHeight: 0, hinge: 'a', swing: 'in', swingInto: null, kind: 'innen', rooms: [null, null] };
+  const c = clampDoorT(part, probe, t);
+  const len = axisOf(w).len, h = width / 2;
+  if (c - h < MIN_PIER_M - 1e-6 || c + h > len - MIN_PIER_M + 1e-6) return null;
+  const others = [...part.doors, ...part.windows, ...(part.openings ?? [])].filter((x) => x.wallId === wallId);
+  return others.some((o) => Math.abs(o.t - c) < (o.width + width) / 2 + MIN_PIER_M - 1e-6) ? null : c;
+}
+
 function inRing(p: PtM, ring: readonly PtM[]): boolean {
   let c = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {

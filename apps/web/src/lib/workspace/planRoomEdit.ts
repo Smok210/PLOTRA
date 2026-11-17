@@ -370,3 +370,8 @@ export function addWall(part: FpModel, units: FpUnit[], spec: WallAddSpec): { un
   const next = units.map((un, ui) => (ui !== room.ui ? un : { ...un, rooms: [...un.rooms.map((r, ri) => (ri === room.ri ? { ...r, polygon: big, areaM2: bigArea } : r)), { type, label, areaM2: smallArea, polygon: small }] }));
   return { units: next, touched: [spec.id], newRoom: newRoomId };
 }
+
+/** ließe sich die Wand so einfügen? (auf Kopien geprüft – für die Vorschau beim Platzieren) */
+export function canAddWall(part: FpModel, units: FpUnit[], spec: WallAddSpec): boolean {
+  return addWall(structuredClone(part), units, spec) !== null;
+}
