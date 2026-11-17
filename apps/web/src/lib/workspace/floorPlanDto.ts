@@ -100,7 +100,7 @@ export const ZI_TO_UNIT: Record<FpUnitType, string> = { '1Zi': 'Studio', '2Zi': 
 // ---------------------------------------------------------------------------------------------------------------------
 // Bauteilmodell (Dok. 53 E2): Wände (Mittelachse + Stärke), Türen/Fenster auf ihrer Wand, Möbel und Balkone an Wand bzw.
 // Fassade, Räume aus Wänden. Lokaler, achsparalleler Rahmen des Plans in Metern, Punkte als [x, y]; `frame` = Bilder der
-// lokalen Punkte (0, 0), (100 m, 0), (0, 100 m) im gebäudelokalen Rahmen. Das Web zeichnet noch nicht daraus (E4).
+// lokalen Punkte (0, 0), (100 m, 0), (0, 100 m) im gebäudelokalen Rahmen. Das Web zeichnet daraus (E4, planModelDraw.ts).
 // ---------------------------------------------------------------------------------------------------------------------
 
 export type FpModelPt = [number, number];

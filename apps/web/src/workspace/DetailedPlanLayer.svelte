@@ -8,6 +8,7 @@
   import { unitTypeColor } from '../lib/scene/SceneView';
   import { t } from '../lib/i18n/index.svelte';
   import { ZI_TO_UNIT, type FpDraw, type FpVariant, type PtM } from '../lib/workspace/floorPlanDto';
+  import { drawFromModel, type PmDoor, type PmSymbol } from '../lib/workspace/planModelDraw';
 
   interface Props {
     items: { blockIndex: number; variant: FpVariant }[];
@@ -73,11 +74,27 @@
     doors: dr.filter((x) => x.s === 'door' || x.s === 'doorSwing')
   });
 
+  // Zeichnen aus dem Bauteilmodell (Dok. 53 E4); null = ohne Modell bzw. Modell im rechtwinkligen Rahmen einer schiefen Ecke
+  const models = $derived(items.map(({ variant }) => drawFromModel(variant)));
+  const seg = (a: PtM, b: PtM) => { const [x1, y1] = P(a), [x2, y2] = P(b); return `M${x1.toFixed(3)} ${y1.toFixed(3)}L${x2.toFixed(3)} ${y2.toFixed(3)}`; };
+  /** Türbogen als echter Kreisbogen um die Angel: vom Blattende zur geschlossenen Lage */
+  const doorArc = (dr: PmDoor) => {
+    const [hx, hy] = P(dr.hinge), [lx, ly] = P(dr.leafEnd), [cx, cy] = P(dr.closedEnd);
+    const r = Math.hypot(lx - hx, ly - hy);
+    const sweep = (lx - hx) * (cy - hy) - (ly - hy) * (cx - hx) > 0 ? 1 : 0;
+    return `M${lx.toFixed(3)} ${ly.toFixed(3)}A${r.toFixed(3)} ${r.toFixed(3)} 0 0 ${sweep} ${cx.toFixed(3)} ${cy.toFixed(3)}`;
+  };
+  /** Möbelsymbol: Linien in Metern im Rahmen des Objekts (Ursprung, Länge, Tiefe) → Blatt */
+  const symbolPath = (sy: PmSymbol, p: [number, number][], closed: boolean) =>
+    p.map(([x, y], i) => { const [X, Y] = tf(sy.o.x + sy.ux.x * x + sy.uy.x * y, sy.o.y + sy.ux.y * x + sy.uy.y * y); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ') + (closed ? 'Z' : '');
+  const wallColor = (dark: boolean) => (dark ? '#16332f' : '#5c706c');
+
   /** Öffnung: weiße Lücke über der Wand (Breite = Wandstärke + Zugabe) */
   const gap = (a: PtM, b: PtM) => wallPath(a, b, 0.42);
 </script>
 
-{#each items as { blockIndex, variant: v } (blockIndex)}
+{#each items as { blockIndex, variant: v }, itemIndex (blockIndex)}
+  {@const M = models[itemIndex]}
   <g class="detailed">
     <!-- Grundfläche weiß: Tür- und Fensteröffnungen in den Wänden zeigen Weiß, nicht die Wohnungsfarbe -->
     {#if v.drawing?.length}<path d={d(v.outline)} fill="#ffffff" stroke="none" />{/if}
@@ -102,7 +119,56 @@
       <path d={d(c.polygon)} fill="#f2f4f3" stroke="none" />
     {/each}
 
-    {#if v.drawing?.length}
+    {#if M}
+      <!-- aus dem Bauteilmodell (Dok. 53 E4): Treppe und Aufzug weiter aus der Zeichnung -->
+      {#each M.core as x, i (i)}
+        {#if x.k === 'poly'}
+          <path d={d(x.p)} fill="#ffffff" stroke="#16332f" stroke-width="0.6" vector-effect="non-scaling-stroke" />
+        {:else}
+          <path d={line(x.p)} fill="none" stroke="#16332f" stroke-width="0.45" vector-effect="non-scaling-stroke" />
+        {/if}
+      {/each}
+      {#if furniture}
+        {#each M.symbols as sy (sy.id)}
+          <g class="fp-symbol" data-fp={sy.id} data-type={sy.type}>
+            {#each sy.shapes as sh, i (i)}
+              <path d={symbolPath(sy, sh.p, sh.closed)} fill="none" stroke="#9aa8a4" stroke-width="0.4" vector-effect="non-scaling-stroke" />
+            {/each}
+          </g>
+        {/each}
+        {#each M.looseFurniture as x, i (i)}
+          <path d={x.k === 'poly' ? d(x.p) : line(x.p)} fill="none" stroke="#9aa8a4" stroke-width="0.4" vector-effect="non-scaling-stroke" />
+        {/each}
+      {/if}
+      <!-- Wände: Ausbauwände zuerst, tragende obenauf; Stücke je Bauteil mit Kennung -->
+      {#each [false, true] as dark (dark)}
+        {#each M.walls as w, i (i)}
+          {#if w.dark === dark}<path data-fp={w.id} d={d(w.ring)} fill={wallColor(dark)} stroke={wallColor(dark)} stroke-width="0.3" vector-effect="non-scaling-stroke" />{/if}
+        {/each}
+        {#each M.extraWalls as x, i (i)}
+          {#if DARK.has(x.s) === dark}<path data-fp={x.e} d={d(x.p)} fill={wallColor(dark)} stroke={wallColor(dark)} stroke-width="0.3" vector-effect="non-scaling-stroke" />{/if}
+        {/each}
+      {/each}
+      {#each M.windows as w (w.id)}
+        <g data-fp={w.id}>
+          {#if w.frame}<path d={d(w.frame)} fill="#ffffff" stroke="none" />{/if}
+          {#each w.lines as l, i (i)}
+            <path d={seg(l[0], l[1])} fill="none" stroke="#16332f" stroke-width="0.6" vector-effect="non-scaling-stroke" />
+          {/each}
+        </g>
+      {/each}
+      {#each M.doors as dr (dr.id)}
+        <g class="fp-door" data-fp={dr.id}>
+          {#if dr.sliding}
+            <path d={seg(dr.sliding[0][0], dr.sliding[0][1])} fill="none" stroke="#16332f" stroke-width="0.8" vector-effect="non-scaling-stroke" />
+            <path d={seg(dr.sliding[1][0], dr.sliding[1][1])} fill="none" stroke="#5c706c" stroke-width="0.5" vector-effect="non-scaling-stroke" />
+          {:else}
+            <path d={seg(dr.hinge, dr.leafEnd)} fill="none" stroke="#16332f" stroke-width="0.8" vector-effect="non-scaling-stroke" />
+            <path class="fp-door-arc" d={doorArc(dr)} fill="none" stroke="#5c706c" stroke-width="0.5" vector-effect="non-scaling-stroke" />
+          {/if}
+        </g>
+      {/each}
+    {:else if v.drawing?.length}
       {@const L = layersOf(v.drawing)}
       <!-- Treppe (Läufe, Stufen, Podeste) und Aufzug (Kreuz) -->
       {#each L.core as x, i (i)}

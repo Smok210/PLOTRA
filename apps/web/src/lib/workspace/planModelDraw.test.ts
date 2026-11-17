@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { drawFromModel, wallPieces } from './planModelDraw';
+import type { FpDraw, FpModel, FpVariant, PtM } from './floorPlanDto';
+
+type Fx = Pick<FpVariant, 'model' | 'drawing'> & { skewStage: number | null };
+const fx = (name: string): Fx => JSON.parse(readFileSync(new URL(`./__fixtures__/${name}.json`, import.meta.url), 'utf8')) as Fx;
+const dist = (a: PtM, b: PtM) => Math.hypot(a.x - b.x, a.y - b.y);
+const same = (a: readonly PtM[], b: readonly PtM[], tol: number) => a.length === b.length && a.every((p) => b.some((q) => dist(p, q) <= tol));
+
+/** Einheitsrahmen: lokal = gebäudelokal */
+const FRAME = { o: { x: 0, y: 0 }, ox: { x: 100, y: 0 }, oy: { x: 0, y: 100 } };
+const model = (m: Partial<FpModel>): FpModel => ({ frame: FRAME, walls: [], doors: [], windows: [], furniture: [], balconies: [], rooms: [], ...m });
+const CORE: FpDraw = { s: 'core', k: 'line', p: [{ x: 0, y: 0 }, { x: 1, y: 0 }] };
+
+describe('wallPieces', () => {
+  it('ohne Öffnung: ein Stück, beidseitig um die halbe Stärke verlängert', () => {
+    expect(wallPieces(4, 0.2, [])).toEqual([[-0.1, 4.1]]);
+  });
+  it('Öffnungen teilen die Wand, überlappende Öffnungen zählen als eine', () => {
+    expect(wallPieces(6, 0.2, [{ lo: 1, hi: 2 }, { lo: 1.5, hi: 2.5 }, { lo: 4, hi: 5 }])).toEqual([[-0.1, 1], [2.5, 4], [5, 6.1]]);
+  });
+  it('Öffnung bis ans Wandende lässt kein Reststück', () => {
+    expect(wallPieces(3, 0.2, [{ lo: 2, hi: 3.1 }])).toEqual([[-0.1, 2]]);
+  });
+});
+
+describe('drawFromModel: Geometrie am kleinen Modell', () => {
+  // Wand längs x von (0,0) nach (4,0), 0,2 m stark; Raum r1 links (y > 0), r2 rechts
+  const wall = { id: 'w1', a: [0, 0] as [number, number], b: [4, 0] as [number, number], thickness: 0.2, kind: 'innen' as const, tragend: false, roomLeft: 'r1', roomRight: 'r2' };
+  const door = { id: 'd1', wallId: 'w1', t: 2, width: 1.01, height: 2.135, clearWidth: 0.935, clearHeight: 2.06, hinge: 'a' as const, swing: 'in' as const, swingInto: 'r1', kind: 'innen' as const, rooms: ['r1', 'r2'] as [string, string] };
+  const draw = (m: Partial<FpModel>, drawing: FpDraw[] = [CORE]) => drawFromModel({ model: [model(m)], drawing })!;
+
+  it('Tür: Angel an der Wandfläche der Aufschlagseite, Blatt senkrecht zur Wand, Bogen mit Radius = lichte Breite', () => {
+    const d = draw({ walls: [wall], doors: [door] }).doors[0];
+    expect(d.hinge.x).toBeCloseTo(2 - 0.4675, 6);
+    expect(d.hinge.y).toBeCloseTo(0.1, 6);
+    expect(d.leafEnd.x).toBeCloseTo(d.hinge.x, 6);
+    expect(d.leafEnd.y).toBeCloseTo(0.1 + 0.935, 6);
+    expect(d.closedEnd.x).toBeCloseTo(2 + 0.4675, 6);
+    expect(d.closedEnd.y).toBeCloseTo(0.1, 6);
+    expect(dist(d.hinge, d.leafEnd)).toBeCloseTo(dist(d.hinge, d.closedEnd), 6);
+    expect(d.sliding).toBeNull();
+  });
+  it('Tür schlägt in den Raum rechts der Achse: Blatt auf der anderen Wandseite', () => {
+    const d = draw({ walls: [wall], doors: [{ ...door, swingInto: 'r2', hinge: 'b' }] }).doors[0];
+    expect(d.hinge.x).toBeCloseTo(2 + 0.4675, 6);
+    expect(d.hinge.y).toBeCloseTo(-0.1, 6);
+    expect(d.leafEnd.y).toBeCloseTo(-0.1 - 0.935, 6);
+  });
+  it('Aufschlagseite über den Raumpunkt, wenn die Wand den Raum nicht nennt', () => {
+    const w = { ...wall, roomLeft: undefined, roomRight: undefined };
+    const rooms = [{ id: 'r2', type: 'BAD', unitId: 'u0', wallIds: ['w1'], at: [2, -1.5] as [number, number], areaM2: 4 }];
+    expect(draw({ walls: [w], doors: [{ ...door, swingInto: 'r2' }], rooms }).doors[0].leafEnd.y).toBeLessThan(0);
+  });
+  it('Schiebetür: zwei Linien statt Bogen', () => {
+    const d = draw({ walls: [wall], doors: [{ ...door, swing: 'sliding' }] }).doors[0];
+    expect(d.sliding).toHaveLength(2);
+    expect(d.sliding![0][0].y).toBeCloseTo(0.1 + 0.06, 6);
+  });
+  it('Freisitztür: Fensterzeichen aus Glaslinie und beiden Wandkanten, kein Flügel', () => {
+    const r = draw({ walls: [wall], doors: [{ ...door, kind: 'freisitz' }] });
+    expect(r.doors).toHaveLength(0);
+    expect(r.windows).toHaveLength(1);
+    expect(r.windows[0].frame).toBeNull();
+    expect(r.windows[0].lines.map((l) => l[0].y).sort()).toEqual([-0.1, 0, 0.1]);
+    expect(dist(r.windows[0].lines[0][0], r.windows[0].lines[0][1])).toBeCloseTo(1.01, 6);
+  });
+  it('Fenster: Rahmen ±40 mm um die Achse über das Rohbaumaß', () => {
+    const win = { id: 'f1', wallId: 'w1', t: 1, width: 1.26, height: 1.5, sill: 0.9, roomId: 'r1', frenchDoor: false };
+    const w = draw({ walls: [wall], windows: [win] }).windows[0];
+    expect(w.frame!.map((p) => [p.x, p.y])).toEqual([[0.37, -0.04], [1.63, -0.04], [1.63, 0.04], [0.37, 0.04]]);
+    expect(w.lines).toHaveLength(3);
+  });
+  it('Wand: gezeichnete Stücke des Generators bestätigen die Stücke aus dem Modell; Öffnung ohne Tür gilt aus der Zeichnung', () => {
+    const pieceA: FpDraw = { s: 'wallInner', k: 'poly', e: 'w1', p: [{ x: -0.1, y: -0.1 }, { x: 1.495, y: -0.1 }, { x: 1.495, y: 0.1 }, { x: -0.1, y: 0.1 }] };
+    // rechts der Tür zeichnet der Generator nur bis 3,2 (Wandöffnung ohne Tür von 3,2 bis zum Ende)
+    const pieceB: FpDraw = { s: 'wallInner', k: 'poly', e: 'w1', p: [{ x: 2.505, y: -0.1 }, { x: 3.2, y: -0.1 }, { x: 3.2, y: 0.1 }, { x: 2.505, y: 0.1 }] };
+    const r = draw({ walls: [wall], doors: [door] }, [CORE, pieceA, pieceB]);
+    expect(r.walls).toHaveLength(1);
+    expect(r.walls[0].ring[1].x).toBeCloseTo(1.495, 6);
+    expect(r.walls[0].dark).toBe(false);
+    expect(r.extraWalls).toEqual([pieceB]);
+  });
+  it('Möbel: Symbol im Rahmen des Objekts; passt die Drehung des Modells nicht, gilt Wandrichtung + k·90°', () => {
+    // Bett 2,0 × 1,6 an der Wandfläche links der Achse, Rückseite mittig bei t = 2
+    const rect: FpDraw = { s: 'furniture', k: 'poly', e: 'm1', p: [{ x: 1, y: 0.1 }, { x: 3, y: 0.1 }, { x: 3, y: 1.7 }, { x: 1, y: 1.7 }] };
+    const furn = { id: 'm1', type: 'bett-doppel', roomId: 'r1', refWallId: 'w1', t: 2, offset: 0.1, rotation: 0, w: 2, d: 1.6 };
+    const ok = draw({ walls: [wall], furniture: [furn] }, [CORE, rect]).symbols[0];
+    expect(ok.o).toEqual({ x: 2, y: 0.1 });
+    expect(ok.shapes[0].p.map(([x, y]) => [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000])).toEqual([[-1, 0], [1, 0], [1, 1.6], [-1, 1.6]]);
+    const stale = draw({ walls: [wall], furniture: [{ ...furn, rotation: 37 }] }, [CORE, rect]);
+    expect(stale.symbols).toHaveLength(1);
+    expect(stale.symbols[0].ux.x).toBeCloseTo(1, 6);
+    // ohne Bezugswand: Linien unverändert aus der Zeichnung
+    const loose = draw({ walls: [wall], furniture: [{ ...furn, refWallId: null }] }, [CORE, rect]);
+    expect(loose.symbols).toHaveLength(0);
+    expect(loose.looseFurniture).toEqual([rect]);
+  });
+  it('kein Modellzeichnen: ohne Modell, ohne Zeichnung, bei fehlerhaftem Modell und im rechtwinkligen Rahmen einer schiefen Ecke', () => {
+    expect(drawFromModel({ drawing: [CORE] })).toBeNull();
+    expect(drawFromModel({ model: [model({ walls: [wall] })], drawing: [] })).toBeNull();
+    expect(drawFromModel({ model: [{ ...model({}), walls: [{ id: 'w1' }] }], drawing: [CORE] })).toBeNull();
+    expect(drawFromModel({ model: [model({ walls: [wall], skew: { rectified: true, bends: [] } })], drawing: [CORE] })).toBeNull();
+    expect(drawFromModel({ model: [model({ walls: [wall], skew: { rectified: false, bends: [] } })], drawing: [CORE] })).not.toBeNull();
+  });
+});
+
+describe('drawFromModel: echte Pläne (Mickten, DTO 27)', () => {
+  for (const [name, stage] of [['planModel-gerade', null], ['planModel-stufe4', 4]] as const) {
+    it(`${name}: Wände, Türen, Fenster und Möbel decken sich mit der Zeichnung des Generators`, () => {
+      const v = fx(name);
+      expect(v.skewStage).toBe(stage);
+      const pm = drawFromModel(v)!;
+      const dr = v.drawing!;
+      // Wände: jedes Stück aus dem Modell hat sein gezeichnetes Gegenstück; zusammen ergibt sich jede gezeichnete Wandfläche genau einmal
+      const polys = dr.filter((d) => d.k === 'poly' && d.s.startsWith('wall'));
+      for (const w of pm.walls) expect(polys.some((d) => d.e === w.id && same(w.ring, d.p, 0.003)), `Wandstück ${w.id}`).toBe(true);
+      expect(pm.walls.length + pm.extraWalls.length).toBe(polys.length);
+      expect(pm.walls.length / polys.length).toBeGreaterThan(0.7);
+      // Türen: Angel und Bogen wie gezeichnet; das Modell führt die lichte Breite 35 mm größer (Rohbaumaß − 75 mm)
+      const drawnDoors = new Set(dr.filter((d) => d.s === 'door' && d.e).map((d) => d.e));
+      expect(pm.doors.length).toBe(drawnDoors.size);
+      for (const d of pm.doors) {
+        const leaf = dr.find((x) => x.s === 'door' && x.e === d.id)!;
+        const arc = dr.find((x) => x.s === 'doorSwing' && x.e === d.id)!;
+        expect(dist(leaf.p[0], d.hinge), `Angel ${d.id}`).toBeLessThan(0.045);
+        expect(dist(leaf.p[1], d.leafEnd), `Blattende ${d.id}`).toBeLessThan(0.045);
+        const r = dist(d.hinge, d.leafEnd);
+        for (const p of arc.p) expect(Math.abs(dist(p, d.hinge) - r), `Bogen ${d.id}`).toBeLessThan(0.045);
+        // Blatt senkrecht zur Wand
+        const lx = d.leafEnd.x - d.hinge.x, ly = d.leafEnd.y - d.hinge.y, cx = d.closedEnd.x - d.hinge.x, cy = d.closedEnd.y - d.hinge.y;
+        expect(Math.abs(lx * cx + ly * cy) / (r * r)).toBeLessThan(1e-3);
+      }
+      // Fenster und Freisitztüren: deckungsgleich
+      const drawnWin = new Set(dr.filter((d) => d.s === 'window' && d.e).map((d) => d.e));
+      expect(pm.windows.length).toBe(drawnWin.size);
+      for (const w of pm.windows) {
+        const own = dr.filter((x) => x.s === 'window' && x.e === w.id);
+        if (w.frame) expect(own.some((x) => x.k === 'poly' && same(w.frame!, x.p, 0.003)), `Rahmen ${w.id}`).toBe(true);
+        for (const l of w.lines) expect(own.some((x) => x.k === 'line' && same(l, x.p, 0.003)), `Linie ${w.id}`).toBe(true);
+      }
+      // Möbel: alle als Symbol; zurück in den Gebäuderahmen gerechnet ergeben sich die gezeichneten Linien
+      expect(pm.looseFurniture).toHaveLength(0);
+      const drawnFurn = dr.filter((d) => d.s === 'furniture');
+      expect(pm.symbols.reduce((n, s) => n + s.shapes.length, 0)).toBe(drawnFurn.length);
+      for (const s of pm.symbols) {
+        const own = drawnFurn.filter((d) => d.e === s.id);
+        s.shapes.forEach((sh, i) => {
+          const back = sh.p.map(([x, y]) => ({ x: s.o.x + s.ux.x * x + s.uy.x * y, y: s.o.y + s.ux.y * x + s.uy.y * y }));
+          back.forEach((p, k) => expect(dist(p, own[i].p[k]), `Symbol ${s.id}`).toBeLessThan(1e-6));
+        });
+        // Rahmen des Objekts rechtwinklig und unverzerrt
+        expect(Math.hypot(s.ux.x, s.ux.y)).toBeCloseTo(1, 3);
+        expect(Math.abs(s.ux.x * s.uy.x + s.ux.y * s.uy.y)).toBeLessThan(1e-3);
+      }
+      expect(pm.core.length).toBe(dr.filter((d) => d.s === 'core').length);
+    });
+  }
+  it('planModel-stufe1: Modell im rechtwinkligen Rahmen – das Web zeichnet weiter aus der Zeichnung', () => {
+    const v = fx('planModel-stufe1');
+    expect(v.skewStage).toBe(1);
+    expect(drawFromModel(v)).toBeNull();
+  });
+});
