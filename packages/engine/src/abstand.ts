@@ -1,9 +1,13 @@
 /**
- * Abstandsflächen (setback areas) after the German model building code (MBO § 6, here SächsBO § 6):
+ * Abstandsflächen (setback areas) after the German model building code (§ 6 MBO, Fassung 09/2024). The engine has no
+ * Landesrecht switch: the values used here – 0.4 H, at least 3 m (§ 6 Abs. 5 S. 1), 75° (Abs. 3 Nr. 1), roofs below 70°
+ * one third (Abs. 4), street middle (Abs. 2) – are the same in the MBO, § 6 SächsBO and Art. 6 BayBO (checked 17.11.2026
+ * against the texts; profiles in packages/floorplan/src/data/state-profiles.json). A Land with other values would pass
+ * them in `SetbackRules` (factor, minDepth). Rule:
  * in front of every external wall lies a free strip of depth `factor · H` (0.4 H), at least `minDepth` (3 m).
  * It must lie on the building's own plot and must not overlap another one; walls of the same building that stand
  * at more than 75° to each other are exempt from the overlap rule (inner corners).
- * Roofs (SächsBO § 6 Abs. 4, VwV figures): eaves walls H = Hw + D/3 (pitch < 70°, else + D); gable walls are walls up
+ * Roofs (§ 6 Abs. 4 MBO/SächsBO, VwVSächsBO figures): eaves walls H = Hw + D/3 (pitch < 70°, else + D); gable walls are walls up
  * to the roof outline, so the area follows the gable (depth 0.4 · local height, pentagon / trapezoid); the high wall of
  * a monopitch roof reaches Hw + D. Not modelled: Baulast, 16 m privilege, Gewerbegebiete, dormers, sloped terrain,
  * the § 6 Abs. 5 relief for GK 1/2.

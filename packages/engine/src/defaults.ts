@@ -97,7 +97,7 @@ export const PLAN = {
    * und Aufzugsart wie der Grundrissgenerator (Nutzer 13.11.2026).
    */
   laengsCoreLength: 2.525,
-  /** Aufzug für Krankentragen, wenn der Fußboden des obersten Geschosses höher liegt (m; § 39 Abs. 4 SächsBO, Art. 37 Abs. 4 BayBO) */
+  /** Aufzug für Krankentragen, wenn der Fußboden des obersten Geschosses höher liegt (m; § 39 Abs. 4 MBO, § 39 Abs. 4 SächsBO, Art. 37 Abs. 4 BayBO) */
   stretcherLiftAboveM: 13,
   /** Der Längskern braucht hinter sich mindestens so viel Tiefe (m) bis zur Gegenfassade; sonst bleibt der Querkern */
   laengsMinRest: 2.5,

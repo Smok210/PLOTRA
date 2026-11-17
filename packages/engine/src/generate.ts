@@ -153,7 +153,7 @@ function staggerHeights(l: ScoredLayout, blockFloors: number[][], refs: { polygo
   return any;
 }
 
-/** SächsBO § 2 (4) Nr. 1: high-rise above 22 m floor level of the top storey (above ground) */
+/** § 2 Abs. 4 Nr. 1 MBO (gleichlautend SächsBO, BayBO Art. 2 Abs. 4 Nr. 1): high-rise above 22 m floor level of the top storey (above ground) */
 export const HIGH_RISE_LEVEL = 22;
 /** floor level of the top storey of n storeys */
 export const topFloorLevel = (n: number, first: number, fh: number) => (n <= 1 ? 0 : first + (n - 2) * fh);
