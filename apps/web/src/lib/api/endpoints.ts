@@ -245,7 +245,10 @@ export const shareApi = {
   revoke: (id: string) => http.del(`/share-link/${id}`),
   sharedProject: (token: string) => http.get<AnyObj>('/shared/project', { query: { token }, anonymous: true }),
   sharedEvaluation: (evaluationId: string, token: string) =>
-    http.get<Evaluation>(`/shared/project/evaluation/${evaluationId}`, { query: { token }, anonymous: true })
+    http.get<Evaluation>(`/shared/project/evaluation/${evaluationId}`, { query: { token }, anonymous: true }),
+  /** Grundriss-Bearbeitungen der Variante mit Ausgangsfassung, nur lesend */
+  sharedPlanEdits: async (evaluationId: string, token: string) =>
+    (await http.get<{ edits: { edit: PlanEdit; base: unknown }[] }>(`/shared/project/evaluation/${evaluationId}/plan-edits`, { query: { token }, anonymous: true })).edits ?? []
 };
 
 export const renderApi = {

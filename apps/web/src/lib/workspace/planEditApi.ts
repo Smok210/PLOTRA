@@ -1,6 +1,6 @@
 // Anbindung des Grundriss-Editors an den Server (plan-edits, siehe lib/api/endpoints.ts).
 import { ApiError } from '../api/http';
-import { deletePlanEdit, getPlanEdit, listPlanEdits, savePlanEdit } from '../api/endpoints';
+import { deletePlanEdit, getPlanEdit, listPlanEdits, savePlanEdit, shareApi } from '../api/endpoints';
 import type { FpVariant } from './floorPlanDto';
 import type { PlanEditApi } from './planEditor.svelte';
 
@@ -17,3 +17,30 @@ export const planEditApi: PlanEditApi = {
   save: (projectId, scenarioId, buildingId, blockIndex, body) => savePlanEdit({ projectId, scenarioId, buildingId, blockIndex }, body),
   remove: (projectId, scenarioId, buildingId, blockIndex) => deletePlanEdit({ projectId, scenarioId, buildingId, blockIndex })
 };
+
+/**
+ * Freigabe-Link (nur lesend): Bearbeitungen samt Ausgangsfassung kommen in einem Abruf; Speichern und Löschen gibt es nicht.
+ * Je Token und Variante ein Objekt, damit planEditor.connect bei gleichem Stand nichts neu lädt.
+ */
+const sharedApis = new Map<string, PlanEditApi>();
+export function sharedPlanEditApi(token: string): PlanEditApi {
+  const hit = sharedApis.get(token);
+  if (hit) return hit;
+  let cache: Promise<{ edit: import('./planEditTypes').PlanEdit; base: unknown }[]> | null = null;
+  let cachedFor = '';
+  const load = (scenarioId: string) => {
+    if (!cache || cachedFor !== scenarioId) { cachedFor = scenarioId; cache = shareApi.sharedPlanEdits(scenarioId, token); }
+    return cache;
+  };
+  const api: PlanEditApi = {
+    list: async (_p, s) => (await load(s)).map((x) => x.edit),
+    async get(_p, s, b, i) {
+      const x = (await load(s)).find((y) => y.edit.buildingId === b && y.edit.blockIndex === i);
+      return x ? { edit: x.edit, base: x.base as FpVariant } : null;
+    },
+    save: async () => { throw new Error('read-only'); },
+    remove: async () => { throw new Error('read-only'); }
+  };
+  sharedApis.set(token, api);
+  return api;
+}

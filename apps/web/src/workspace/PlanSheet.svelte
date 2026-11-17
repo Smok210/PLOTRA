@@ -26,7 +26,7 @@
   import { sheetAngle } from '../lib/workspace/planOrientation';
   import { t } from '../lib/i18n/index.svelte';
   import { planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
-  import { planEditApi } from '../lib/workspace/planEditApi';
+  import { planEditApi, sharedPlanEditApi } from '../lib/workspace/planEditApi';
   import { clampDoorT, dtoRoomOf, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanOp } from '../lib/workspace/planEdit';
   import { parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt } from '../lib/workspace/floorPlanDto';
   import { roomDepths, snapWallDelta, wallChain, wallMoveRange, type WallChain } from '../lib/workspace/planWall';
@@ -72,7 +72,7 @@
   const mode = $derived(calculating ? (detailed.length ? 'interim' : 'massing') : detailed.length ? 'final' : 'massing');
   // ---- Bearbeiten (Dok. 52 E0/E1): Möbel, Türen und Raumnamen; angezeigt wird Ausgangsfassung + Bearbeitungen ----
   $effect(() => {
-    void planEditor.connect(ws.projectId, ws.evaluationId, planEditApi, ws.readOnly);
+    void planEditor.connect(ws.projectId, ws.evaluationId, ws.shareToken ? sharedPlanEditApi(ws.shareToken) : planEditApi, ws.readOnly || !!ws.shareToken);
   });
   let editing = $state(false);
   /** Abschnitt, auf den Rückgängig/Zurücksetzen wirken (zuletzt angefasst) */
