@@ -270,6 +270,8 @@ export interface UserSettings {
   projectDefaults?: GlobalInputs;
   onboarding?: { firstBuildingGuideCompleted?: boolean };
   aiChatMode?: AgentMode;
+  /** Lernen aus Korrekturen (Dok. 52 §3): 'on' Büro und global (Standard), 'office' nur fürs eigene Büro, 'off' aus */
+  learning?: 'on' | 'office' | 'off';
 }
 
 export type AgentMode = 'read-only' | 'ask-for-approval' | 'accept-edits';
