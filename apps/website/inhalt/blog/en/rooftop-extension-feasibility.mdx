@@ -1,0 +1,106 @@
+---
+title: "Rooftop Extension Feasibility: Adding Storeys to Existing Buildings in Germany"
+description: "Rooftop extension feasibility in Germany: five checks from planning law and setbacks to building class, lift and structure, with a worked example."
+translationKey: aufstockung-machbarkeit
+primaryKeyword: rooftop extension feasibility
+secondaryKeywords: [vertical extension, building on top of existing buildings, urban infill, adding floors planning rules, rooftop extension Germany, vertical extension fire safety, rooftop extension setback rules, adding storeys building class]
+cluster: machbarkeit
+funnel: TOFU
+publishedAt: 2026-11-16
+updatedAt: 2026-11-17
+author: plotra
+pillar: false
+draft: false
+legal: true
+image: /img/blog/titel-aufstockung.svg
+imageAlt: "Rooftop extension feasibility: existing building with two new storeys"
+relatedPosts: [volumenstudie-machbarkeitsstudie, german-building-code, parametric-floor-plan-generator]
+cta:
+  titel: "Compare options for your site"
+  text: "Place building masses with different storey counts and compare FAR, site coverage, GFA and setbacks side by side. Existing buildings appear as 3D context."
+  knopf: "Try for free"
+  ziel: app
+faq:
+  - frage: "Does a rooftop extension need planning permission in Germany?"
+    antwort: "As a rule, yes, because it changes height, floor area and often the building class. The state building code sets the procedure. Under planning law the extension must comply with the zoning plan or fit in under section 34 BauGB, otherwise it needs an exemption or deviation."
+  - frage: "Do setback rules apply when adding storeys?"
+    antwort: "Under the model building code (MBO), yes: the new wall height sets the depth. Baden-Württemberg does not count up to two storeys for housing towards wall height, under conditions, and Berlin disregards setbacks for a first extension of at most one storey that creates housing."
+  - frage: "Is a lift required when adding floors?"
+    antwort: "Section 39(4) MBO requires lifts above 13 m, but not for a rooftop extension of up to two storeys. Each state's own code is what applies."
+---
+
+**Rooftop extension feasibility** in Germany comes down to four questions: does planning law allow more floor area, do the setbacks work, which building class results, and can the existing structure carry the load? The first three can be answered early from the regulations; the fourth needs an engineer. Status: Federal Building Code (BauGB) and model building code (MBO 09/2024), November 2026.
+
+<Kasten titel="In short">
+
+- Every new storey counts fully against the zoning plan's FAR and storey limit; new deviation routes exist for housing.
+- The critical line is 13 m, between building class 4 and 5.
+- Lift and step-free access duties are relaxed for extensions of up to two storeys.
+
+</Kasten>
+
+## Rooftop extension feasibility: the order of checks
+
+Footprint, access and grid are given. Check in this order and carry the structure as an open risk from day one:
+
+<Grafik bild="/img/blog/aufstockung-pruefung-en.svg" breite={1200} hoehe={300} alt="Rooftop extension feasibility: flow diagram of checks from planning law through setbacks, building class, lift and parking to structure" unterschrift="Planning law first, then setbacks, fire safety and equipment, structure last." />
+
+## Planning law: zoning plan or section 34
+
+Under a zoning plan (<Begriff id="bebauungsplan">Bebauungsplan</Begriff>) with a <Begriff id="gfz">floor area ratio</Begriff> (GFZ, the German FAR) and a storey limit, existing and new floors count together. Beyond the limits, two routes for housing exist since October 2025, both needing municipal consent: an exemption under section 31(3) BauGB and the time-limited "Bau-Turbo" deviation under section 246e.
+
+For **urban infill** without a zoning plan, section 34 BauGB requires the project to fit into its surroundings, which an extension above neighbouring eaves often does not. Section 34(3a) allows a case-by-case deviation if it creates new dwellings, is justifiable in planning terms and weighs neighbours' interests.
+
+## Setback rules: baseline and state exceptions
+
+Under the MBO the <Begriff id="abstandsflaeche">setback distance</Begriff> (Abstandsfläche) is 0.4 H, at least 3 m, where H is the wall height. Section 6 MBO has no special rule for rooftop extensions.
+
+| State | Rule for rooftop extensions |
+|---|---|
+| MBO (section 6) | new wall height counts in full |
+| Baden-Württemberg (section 5(5) LBO BW) | up to two storeys for housing not counted, within the external walls, permit at least five years old |
+| Berlin (section 6(12) BauO Bln, since 9 July 2026) | setbacks disregarded for a first extension of at most one storey that creates housing |
+
+Otherwise a deviation under section 67 MBO remains, which expressly names the continued use of existing buildings.
+
+## Building class, fire safety and equipment
+
+The <Begriff id="gebaeudeklasse">building class</Begriff> (Gebäudeklasse, GK) follows the floor level of the highest possible habitable storey: up to 13 m class 4, above that class 5, above 22 m a high-rise. Class 5 requires fire-resisting structure and stair walls built like fire walls, so whether the existing stair must be upgraded is the central fire question. Berlin eases first extensions in section 48(5) to (7) BauO Bln.
+
+For extensions of up to two storeys, the MBO waives the lift duty above 13 m (section 39(4)) and step-free access (section 50(1); check the state version). Berlin and Hamburg require no car parking for dwellings.
+
+## Worked example: adding one and two storeys
+
+<Kasten titel="Assumptions for the example">
+Four full storeys, flat roof, permit older than five years. Footprint 600 m², plot 2,000 m². Wall height = storeys × 3.0 m + 0.5 m. New storeys within the external walls. <Begriff id="net-to-gross">Net-to-gross</Begriff> 0.75, average unit 70 m².
+</Kasten>
+
+| Metric | Existing (4) | + 1 storey | + 2 storeys |
+|---|---:|---:|---:|
+| <Begriff id="bgf">Gross floor area</Begriff> | 2,400 m² | 3,000 m² | 3,600 m² |
+| FAR | 1.20 | 1.50 | 1.80 |
+| New units (450 or 900 m² ÷ 70 m², rounded down) | – | **6** | **12** |
+| Top floor level | 9.5 m | 12.5 m | 15.5 m |
+| Building class | 4 | 4 | **5** |
+| Setback under MBO (0.4 × wall height) | 5.00 m | 6.20 m | 7.40 m |
+
+With a zoning plan at FAR 1.2 and four storeys, both options need an exemption or deviation. In Baden-Württemberg both would stay at a 5.00 m setback; in Berlin only the one-storey option. The second storey adds six units but moves the building into class 5.
+
+<Grafik bild="/img/blog/aufstockung-schnitt-en.svg" breite={1200} hoehe={590} alt="Rooftop extension worked example in section: existing four-storey building, extension by one and two storeys, floor levels 9.5 m, 12.5 m and 15.5 m, 13 m building class threshold and setbacks 5.00, 6.20 and 7.40 m" unterschrift="The second new storey lifts the building above 13 m into building class 5 (assumptions)." />
+
+<Grafik bild="/img/blog/aufstockung-abstand-en.svg" breite={1200} hoehe={490} alt="Rooftop extension setback rules compared: setback depth under the MBO, Baden-Württemberg and Berlin for adding one and two storeys" unterschrift="Depending on the state, the setback stays the same or grows (assumptions)." />
+
+## Structure and floor plan: what stays open
+
+The structure cannot be calculated early, but the risks can be named: load reserves, foundations, bracing. Answers come from the building file and an engineer; without them, compare a lightweight option with no extension. Grid, stair and shafts also constrain the floor plan.
+
+## What PLOTRA covers and what it does not
+
+We are building PLOTRA, a browser tool for early residential massing studies, designed for **new building masses**: vary storeys and see FAR, site coverage, gross floor area, units, parking, MBO baseline setbacks and the 22 m high-rise threshold. Existing buildings appear only as 3D context. PLOTRA does not model rooftop extensions or check state rules, building classes, fire safety or structure.
+
+## Further reading
+
+- <Artikel k="volumenstudie-machbarkeitsstudie">Massing Study vs. Feasibility Study</Artikel>
+- <Artikel k="german-building-code">German Building Code Explained</Artikel>
+- <Artikel k="parametric-floor-plan-generator">Parametric Floor Plan Generator</Artikel>
+- [Abstandsflächen berechnen: alle 16 Bundesländer](/de/blog/abstandsflaechen-berechnen-bundeslaender/) (in German)

@@ -1,0 +1,112 @@
+---
+title: "Flächeneffizienz im Grundriss: Netto-Brutto, Kernanteil und Fassade je Wohnung"
+description: "Flächeneffizienz im Grundriss messen: Netto-Brutto-Verhältnis, Bezugsgrößen und Gebäudetiefe, gerechnet an einem Riegel 34 × 12 m mit drei Teilungen."
+translationKey: floor-plan-efficiency
+primaryKeyword: Flächeneffizienz Grundriss
+secondaryKeywords: [Netto-Brutto-Verhältnis berechnen, Flächeneffizienz Wohnungsbau, Verkehrsfläche Anteil, Kernfläche, Fassadenlänge je Wohnung, Gebäudetiefe Effizienz, NUF BGF Verhältnis, Laubengang Zweispänner Vergleich]
+cluster: grundrisse
+funnel: TOFU
+publishedAt: 2026-11-16
+updatedAt: 2026-11-17
+author: plotra
+pillar: false
+draft: false
+legal: false
+image: /img/blog/titel-flaecheneffizienz.svg
+imageAlt: "Flächeneffizienz im Grundriss: Wohnfläche, Treppenkerne und Wände eines Geschosses"
+relatedPosts: [wohnflaeche-bgf, residualwert, parametric-floor-plan-generator]
+cta:
+  titel: "Flächeneffizienz Ihrer Varianten vergleichen"
+  text: "Baukörper setzen, in Wohnungen teilen und NUF/BGF je Variante vergleichen. Grundrisse sind ab dem Tarif Pro enthalten."
+  knopf: "Kostenlos testen"
+  ziel: app
+faq:
+  - frage: "Wie berechnet man das Netto-Brutto-Verhältnis?"
+    antwort: "Nutzbare Fläche geteilt durch Brutto-Grundfläche (BGF). Als nutzbare Fläche dient die Wohnfläche nach WoFlV oder die Nutzungsfläche (NUF) nach DIN 277. Nennen Sie die Bezugsgröße immer mit, denn beide ergeben unterschiedliche Werte."
+  - frage: "Ist ein Laubengang effizienter als ein Zweispänner?"
+    antwort: "Nicht automatisch. Er spart Treppenhäuser, doch die Galerie kostet selbst Fläche. Im Beispielriegel 34 × 12 m kommt der Laubengang auf 0,71, zwei Zweispänner auf 0,73."
+  - frage: "Macht eine größere Gebäudetiefe den Grundriss effizienter?"
+    antwort: "Meist ja. Im Beispielriegel steigt das Netto-Brutto-Verhältnis zweier Zweispänner von 0,70 bei 11 m auf 0,76 bei 14 m Tiefe. Die Wohnungszahl bleibt gleich, die Wohnungen werden größer."
+---
+
+Die **Flächeneffizienz im Grundriss** messen Sie vor allem mit dem <Begriff id="net-to-gross">Netto-Brutto-Verhältnis</Begriff>: nutzbare Fläche geteilt durch <Begriff id="bgf">BGF</Begriff>. Der Wert ist nur vergleichbar, wenn Zähler und Nenner benannt sind. Und er hängt weniger an der Fläche als an <Begriff id="erschliessungstyp">Erschließungstyp</Begriff> und Gebäudetiefe.
+
+<Kasten titel="Kurz gesagt">
+
+- Ein Netto-Brutto-Verhältnis ohne Bezugsgröße lässt sich mit keinem anderen Wert vergleichen.
+- Im Riegel 34 × 12 m liegen Zweispänner, Laubengang und Dreispänner nur zwischen 0,71 und 0,73, ergeben aber 16, 20 oder 24 Wohnungen.
+- Mehr Tiefe hebt die Effizienz; die Wohnungen werden größer, nicht zahlreicher.
+
+</Kasten>
+
+## Die Kennzahlen der Flächeneffizienz im Grundriss
+
+| Kennzahl | Rechnung | Was sie zeigt |
+|---|---|---|
+| Netto-Brutto-Verhältnis | Wohnfläche oder NUF ÷ BGF | wie viel der gebauten Fläche genutzt oder verkauft werden kann |
+| Verkehrsflächenanteil | VF ÷ BGF | was Treppenräume, Aufzüge und Gänge kosten |
+| Kernanteil je Geschoss | Kernfläche ÷ BGF des Geschosses | was jedes zusätzliche Treppenhaus kostet |
+| Fassadenlänge je Wohnung | belichtbare Fassade ÷ Zahl der Wohnungen | wie viel Fensterfront jede Wohnung bekommt |
+
+<Grafik bild="/img/blog/flaechenarten-regelgeschoss-de.svg" breite={1200} hoehe={460} alt="Flächeneffizienz im Grundriss: Regelgeschoss eines Riegels mit farbig markierter Konstruktionsfläche, Verkehrsfläche, Kernfläche, Nutzungsfläche und Fassadenabwicklung" unterschrift="Welche Fläche wohin zählt: Wände, Treppenräume, Wohnungen, Fassade." />
+
+Den Kernanteil fassen wir enger als die Verkehrsfläche nach DIN 277: nur Treppenraum und Aufzug mit ihren Wänden. Er ist eine Arbeitskennzahl, keine Normgröße.
+
+## Netto-Brutto-Verhältnis berechnen: welche Bezugsgröße?
+
+| Frage | Varianten |
+|---|---|
+| **Zähler** | Wohnfläche nach WoFlV (lichte Maße, Höhenminderung, Balkone meist zu einem Viertel) oder <Begriff id="nuf">NUF</Begriff> nach DIN 277 (ohne beides) |
+| **Nenner** | BGF nur der umschlossenen Bereiche (Regelfall R) oder mit nicht umschlossenen (Sonderfall S); mit oder ohne Untergeschoss |
+| **Ebene** | Regelgeschoss oder ganzes Gebäude |
+
+Im Regelgeschoss ohne Schrägen liegen Wohnfläche und NUF nah beieinander, im Dachgeschoss weit auseinander. Die Regeln erklärt <Artikel k="wohnflaeche-bgf">Wohnfläche berechnen: BGF, NUF und WoFlV</Artikel>.
+
+## Rechenbeispiel: Zweispänner, Laubengang, Dreispänner
+
+Ein Riegel 34 × 12 m mit vier Geschossen, 408 m² Geschossfläche je Geschoss. Die Teilungs-Engine in PLOTRA teilt ihn auf drei Arten. Netto-Brutto heißt hier: Wohnungsfläche (NIA) je Geschoss ÷ 408 m².
+
+<Grafik bild="/img/blog/plan-zwei-zweispaenner-de.svg" breite={1200} hoehe={602} alt="Flächeneffizienz im Grundriss, zwei Zweispänner: Riegel 34 × 12 m mit zwei Treppenhäusern und vier 3-Zimmer-Wohnungen mit 74 und 75 m²" unterschrift="Zwei Zweispänner: vier 3-Zimmer-Wohnungen je Geschoss, Netto-Brutto 0,73." />
+
+<Grafik bild="/img/blog/plan-laubengang-de.svg" breite={1200} hoehe={602} alt="Flächeneffizienz im Grundriss, Laubengang: Riegel 34 × 12 m mit einem Treppenhaus, Galerie an der Fassade und fünf 2-Zimmer-Wohnungen" unterschrift="Laubengang: ein Treppenhaus, fünf 2-Zimmer-Wohnungen, Netto-Brutto 0,71." />
+
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-de.svg" breite={1200} hoehe={602} alt="Flächeneffizienz im Grundriss, zwei Dreispänner: Riegel 34 × 12 m mit vier 2-Zimmer-Wohnungen und zwei 1-Zimmer-Wohnungen" unterschrift="Zwei Dreispänner: sechs Wohnungen je Geschoss, Netto-Brutto 0,71." />
+
+| Teilung | Treppenhäuser | Wohnungen je Geschoss | Wohnungen gesamt | NIA je Geschoss | Ø Wohnung | Netto-Brutto |
+|---|---:|---:|---:|---:|---:|---:|
+| zwei Zweispänner | 2 | 4 | 16 | 297,8 m² | 74 m² | 0,73 |
+| Laubengang | 1 | 5 | 20 | 288,4 m² | 58 m² | 0,71 |
+| zwei Dreispänner | 2 | 6 | 24 | 289,7 m² | 48 m² | 0,71 |
+
+Beim Laubengang liegt die Erschließung als Galerie an der Fassade; die Engine braucht dafür nur ein Treppenhaus. Die Galerie liegt innerhalb der 12 m Tiefe und kostet Wohnungsfläche; der Vorteil des gesparten Treppenhauses geht dabei verloren. Ob ein Treppenraum für den Laubengang genügt, entscheidet das Brandschutzkonzept; siehe <Artikel k="gebaeudeklassen-mbo">Gebäudeklassen und Rettungswege nach MBO</Artikel>. Liegt ein offener Gang dagegen vor der Fassade, zählt er nach DIN 277 zum Sonderfall (S). Vergleichen Sie dann mit derselben BGF-Abgrenzung.
+
+Die Effizienz unterscheidet sich um zwei Hundertstel, knapp 10 m² Wohnungsfläche je Geschoss. Die Wohnungszahl dagegen steigt von 16 auf 24, um die Hälfte. Der Pauschal-Überschlag mit 0,75 und 70 m² (1.632 m² × 0,75 ÷ 70 m² ≈ 17,5 Wohnungen) überschätzt die Effizienz aller drei Varianten.
+
+## Gebäudetiefe und Effizienz: 11 bis 14 m
+
+Derselbe Riegel, 34 m lang, nur die Tiefe ändert sich.
+
+<Grafik bild="/img/blog/tiefe-effizienz-de.svg" breite={1200} hoehe={620} alt="Gebäudetiefe und Flächeneffizienz im Grundriss: Netto-Brutto-Verhältnis zweier Zweispänner und zweier Dreispänner bei 11 bis 14 m Tiefe" unterschrift="Mehr Tiefe hebt die Effizienz, die Wohnungszahl bleibt gleich." />
+
+| Tiefe | Zweispänner (16 WE) | Ø Wohnung | Dreispänner (24 WE) | Ø Wohnung |
+|---|---:|---:|---:|---:|
+| 11 m | 0,70 | 64 m² | 0,69 | 43 m² |
+| 12 m | 0,73 | 75 m² | 0,71 | 48 m² |
+| 13 m | 0,75 | 83 m² | 0,73 | 54 m² |
+| 13,5 m | 0,75 | 87 m² | 0,74 | 56 m² |
+| 14 m | 0,76 | 91 m² | 0,75 | 59 m² |
+
+Treppenhäuser und Wohnungstrennwände verteilen sich auf mehr Fläche, die Effizienz steigt. Die Zahl der Wohnungen bleibt bei 16 und 24; ab 13,5 m werden aus den 3-Zimmer-Wohnungen im Zweispänner 4-Zimmer-Wohnungen. Die Fassadenlänge bleibt gleich, also bekommt jeder Quadratmeter weniger Fensterfront.
+
+## Was PLOTRA dabei übernimmt und was nicht
+
+Wir entwickeln PLOTRA, ein Werkzeug im Browser für frühe Bebauungsstudien im Wohnungsbau. Ab dem Tarif Pro teilt PLOTRA Baukörper in Wohnungen. Das Statistik-Panel weist dann NUF/BGF als Flächeneffizienz aus, als Näherung aus der Wohnungsteilung in Anlehnung an DIN 277, keine Wohnfläche nach WoFlV. Dazu kommt die Zahl der Wohnungen je Erschließungskern.
+
+Kernanteil und Fassadenlänge je Wohnung weist PLOTRA nicht als eigene Kennzahlen aus; die Flächenwerte exportieren Sie als XLSX oder CSV in Ihre eigene Rechnung.
+
+## Weiterlesen
+
+- <Artikel k="massing-to-floor-plan">Von der Volumenstudie zum Grundriss</Artikel>
+- <Artikel k="wohnflaeche-bgf">Wohnfläche berechnen: BGF, NUF und WoFlV</Artikel>
+- <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel>
+- <Artikel k="residualwert">Residualwert trifft Grundriss</Artikel>

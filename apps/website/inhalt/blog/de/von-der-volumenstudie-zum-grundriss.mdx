@@ -1,0 +1,94 @@
+---
+title: "Von der Volumenstudie zum Grundriss: wie viele Wohnungen passen wirklich?"
+description: "Von der Volumenstudie zum Grundriss: warum Fläche geteilt durch Wohnungsgröße die Wohnungszahl verfehlt und welche drei Stellgrößen wirklich zählen."
+translationKey: massing-to-floor-plan
+primaryKeyword: von der Volumenstudie zum Grundriss
+secondaryKeywords: [Testentwurf, Grundrissstudie, Gebäudetiefe Wohnungsbau, Baukörper in Wohnungen teilen, Grundriss aus Baukörper, Wohnungen pro Geschoss, Wohnungszahl berechnen, Zweispänner Dreispänner]
+cluster: grundrisse
+funnel: MOFU
+publishedAt: 2026-11-16
+updatedAt: 2026-11-16
+author: plotra
+pillar: false
+draft: false
+legal: false
+image: /img/blog/titel-volumen-grundriss.svg
+imageAlt: "Von der Volumenstudie zum Grundriss: Baukörper und darüber der Geschossplan mit Wohnungen und Treppenkern"
+relatedPosts: [parametric-floor-plan-generator, volumenstudie-machbarkeitsstudie, unit-mix-optimization]
+cta:
+  titel: "Baukörper in Wohnungen teilen"
+  text: "Setzen Sie Baukörper auf Ihr Grundstück und lassen Sie PLOTRA sie in Wohnungen teilen. Grundrisse sind ab dem Tarif Pro enthalten."
+  knopf: "Kostenlos testen"
+  ziel: app
+faq:
+  - frage: "Wie viele Wohnungen passen in einen Baukörper?"
+    antwort: "Aus der Fläche allein lässt sich das nicht sicher sagen. Entscheidend ist, wie viele Wohnungen ein Treppenhaus je Geschoss erschließt und wie Länge und Tiefe des Baukörpers sich teilen lassen. Eine Teilung je Geschoss liefert eine belastbarere Zahl als Fläche geteilt durch eine mittlere Wohnungsgröße."
+  - frage: "Was ist ein Testentwurf?"
+    antwort: "Ein Testentwurf teilt ein Geschoss oder ein Gebäude probeweise in Wohnungen. Er zeigt, ob der geplante Wohnungsmix in den Baukörper passt und welche Flächeneffizienz erreichbar ist."
+  - frage: "Bringt ein tieferer Baukörper mehr Wohnungen?"
+    antwort: "Nicht automatisch. Bei gleicher Geschossfläche wird ein tieferer Baukörper kürzer, und die Wohnungen werden tiefer statt zahlreicher. Mehr Wohnungen entstehen erst, wenn sich auch die Teilung ändert."
+---
+
+Der Schritt **von der Volumenstudie zum Grundriss** entscheidet, ob die Wohnungszahl einer Machbarkeitsstudie stimmt. Die Volumenstudie liefert Geschossfläche. Wie viele Wohnungen daraus werden, zeigt erst die Teilung des Baukörpers – und die hängt an Treppenkernen, Länge und Tiefe.
+
+<Kasten titel="Kurz gesagt">
+
+- Fläche × Effizienzfaktor ÷ Wohnungsgröße ist ein Schätzwert, keine Wohnungszahl.
+- Die stärkste Stellgröße ist der Erschließungstyp: wie viele Wohnungen ein Kern je Geschoss erreicht.
+- Teilen Sie den Baukörper, solange Sie ihn noch ändern können – vor dem Grundstücksgebot.
+
+</Kasten>
+
+## Warum die Pauschalrechnung danebenliegt
+
+Die übliche Überschlagsrechnung lautet: <Begriff id="bgf">BGF</Begriff> × <Begriff id="net-to-gross">Netto-Brutto-Verhältnis</Begriff> ÷ mittlere Wohnungsgröße. Sie unterstellt, dass jeder Baukörper gleich gut teilbar ist. Das stimmt nicht: Kerne, Trennwände, Ecken und schlecht belichtete Innenzonen hängen von der Form ab, nicht von der Fläche.
+
+## Rechenbeispiel: von der Volumenstudie zum Grundriss
+
+Ein Riegel mit 34 × 12 m und vier Geschossen, zusammen 1.632 m² Geschossfläche. Der Überschlag mit 0,75 und 70 m² ergibt **rund 17 Wohnungen**. Jetzt lassen wir die Teilungs-Engine in PLOTRA denselben Riegel in Wohnungen teilen. Bei dieser Länge bildet sie zwei Abschnitte mit je einem Treppenhaus; je Abschnitt wählen wir einen Zweispänner oder einen Dreispänner:
+
+<Grafik bild="/img/blog/plan-zwei-zweispaenner-de.svg" breite={1200} hoehe={602} alt="Zwei Zweispänner aus der PLOTRA-Engine: Riegel 34 × 12 m mit zwei Treppenhäusern und vier 3-Zimmer-Wohnungen mit 74 und 75 m²" unterschrift="Zwei Zweispänner: vier 3-Zimmer-Wohnungen je Geschoss." />
+
+<Grafik bild="/img/blog/plan-zweispaenner-dreispaenner-de.svg" breite={1200} hoehe={602} alt="Zweispänner und Dreispänner aus der PLOTRA-Engine: Riegel 34 × 12 m mit zwei 3-Zimmer-, zwei 2-Zimmer- und einer 1-Zimmer-Wohnung" unterschrift="Zweispänner und Dreispänner: fünf Wohnungen je Geschoss." />
+
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-de.svg" breite={1200} hoehe={602} alt="Zwei Dreispänner aus der PLOTRA-Engine: Riegel 34 × 12 m mit vier 2-Zimmer-Wohnungen mit 53 und 54 m² und zwei 1-Zimmer-Wohnungen mit 38 m²" unterschrift="Zwei Dreispänner: sechs Wohnungen je Geschoss." />
+
+| Teilung | Wohnungen je Geschoss | Wohnungen gesamt | Ø Wohnung | Netto-Brutto |
+|---|---:|---:|---:|---:|
+| Pauschalwert | – | rund 17 | 70 m² | 0,75 |
+| zwei Zweispänner | 4 | 16 | 74 m² | 0,73 |
+| Zweispänner und Dreispänner | 5 | 20 | 59 m² | 0,72 |
+| zwei Dreispänner | 6 | 24 | 48 m² | 0,71 |
+
+Netto-Brutto hier: Wohnungsfläche (NIA) je Geschoss geteilt durch 408 m² Geschossfläche.
+
+Dasselbe Haus, fast dieselbe nutzbare Fläche – und trotzdem 16, 20 oder 24 Wohnungen. Die Zahl folgt aus der Erschließung: Ein Treppenhaus mit drei Wohnungen bringt eine Wohnung mehr, macht aber alle kleiner. Der Überschlag kann das nicht unterscheiden. Was das für den Grundstückspreis bedeutet, zeigt <Artikel k="residualwert">das Residualwertverfahren</Artikel>.
+
+## Drei Stellgrößen beim Baukörper in Wohnungen teilen
+
+| Stellgröße | Wirkt auf |
+|---|---|
+| **Erschließungstyp** (Zweispänner, Dreispänner, Laubengang) | Wohnungen je Kern und Geschoss, Verkehrsfläche, Ausrichtung |
+| **Länge** | ob sich der Riegel ohne Restfläche in Wohnungsbreiten teilen lässt |
+| **Gebäudetiefe** | Zuschnitt, Innenzone, durchgesteckte Wohnungen – selten die Zahl |
+
+Ecken brauchen eine eigene Teilung: Im inneren Winkel entsteht eine schlecht belichtete Zone. Und wer die Tiefe erhöht, muss die <Begriff id="gfz">GFZ</Begriff> erneut prüfen – ein tieferer Riegel gleicher Länge hat mehr Geschossfläche.
+
+## So sieht der Übergang in PLOTRA aus
+
+Wir entwickeln PLOTRA. Baukörper, Wohnungsteilung und Kennzahlen liegen dort im selben Modell. Die Bilder stammen aus einem Demoprojekt in Dresden.
+
+<Grafik bild="/img/blog/screens/plotra-baukoerper-de.webp" breite={1600} hoehe={850} alt="PLOTRA Baukörper-Generator: Blockrand auf einem Grundstück in Dresden mit Ziel-GFZ 3,0 und Geschossspanne im Seitenpanel" unterschrift="Baukörper: Ziel-GFZ, Geschossspanne, Bauform und Abstandsflächen einstellen." />
+
+<Grafik bild="/img/blog/screens/plotra-kennzahlen-de.webp" breite={1600} hoehe={633} alt="PLOTRA Kennzahlen einer Variante: BGF, NUF, Zahl der Wohnungen und Stellplätze neben dem 3D-Modell" unterschrift="Auswerten: BGF, NUF, Wohnungen und Stellplätze der Variante." />
+
+Ändern Sie den Baukörper, ändern sich Wohnungszahl und Kennzahlen im selben Schritt. So wird aus der linearen Folge Volumenstudie → Testentwurf eine Schleife: Baukörper setzen, teilen, Abweichungen lesen, Baukörper anpassen.
+
+Die Teilung ist eine Machbarkeitsaussage, kein Entwurf. Entwurfs- und Genehmigungsplanung ersetzt sie nicht.
+
+## Weiterlesen
+
+- <Artikel k="parametric-floor-plan-generator">Parametrischer Grundriss-Generator</Artikel>
+- <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel>
+- <Artikel k="floor-plan-efficiency">Flächeneffizienz im Grundriss</Artikel>
+- <Artikel k="wohnflaeche-bgf">Wohnfläche berechnen: BGF, NUF und WoFlV</Artikel>

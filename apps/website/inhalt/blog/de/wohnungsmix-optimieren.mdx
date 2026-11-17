@@ -1,0 +1,109 @@
+---
+title: "Wohnungsmix optimieren: mehr und bessere Wohnungen je Geschoss"
+description: "Wohnungsmix optimieren heißt abwägen: Wohnungszahl, Fläche, Stellplätze und Ziel. Rechenbeispiel mit drei Mixen im selben Riegel aus der PLOTRA-Engine."
+translationKey: unit-mix-optimization
+primaryKeyword: Wohnungsmix optimieren
+secondaryKeywords: [Wohnungsschlüssel, Wohnungsmix Projektentwicklung, Wohnungsmix Neubau, Zimmerverteilung, geförderter Wohnungsbau Mix, Wohnungsmix berechnen, Wohnungsmix Beispiel, Wohnungsmix Erlös]
+cluster: grundrisse
+funnel: MOFU
+publishedAt: 2026-11-16
+updatedAt: 2026-11-17
+author: plotra
+pillar: false
+draft: false
+legal: false
+image: /img/blog/titel-wohnungsmix.svg
+imageAlt: "Wohnungsmix optimieren: Geschossplatte mit Wohnungen nach Zimmerzahl"
+relatedPosts: [parametric-floor-plan-generator, floor-plan-efficiency, residualwert]
+cta:
+  titel: "Wohnungsmix für Ihr Grundstück durchspielen"
+  text: "Baukörper setzen, in Wohnungen teilen und sehen, wie sich Wohnungsmix und Stellplätze ändern. Grundrisse ab dem Tarif Pro."
+  knopf: "Kostenlos testen"
+  ziel: app
+faq:
+  - frage: "Was bedeutet es, einen Wohnungsmix zu optimieren?"
+    antwort: "Unter mehreren gültigen Aufteilungen eines Geschosses diejenige zu wählen, die das Ziel des Projekts am besten erfüllt. Weil Wohnungszahl, Fläche, Erlös und Qualität sich widersprechen, gehört immer eine Gewichtung dazu."
+  - frage: "Bringen mehr Wohnungen je Geschoss automatisch mehr Erlös?"
+    antwort: "Nein. Mehr Wohnungen kosten etwas Fläche und bringen mehr Stellplätze, Bäder und Eingänge. Ob sich das lohnt, hängt an den Preisen je Wohnungstyp und an den Folgekosten."
+  - frage: "Was ist ein Wohnungsschlüssel?"
+    antwort: "Meist gleichbedeutend mit Wohnungsmix: die Verteilung der Wohnungen nach Zimmerzahl oder Größe. Angegeben wird er als Stückzahl, als Anteil an allen Wohnungen oder als Anteil an der Fläche."
+---
+
+Einen **Wohnungsmix optimieren** heißt, unter den möglichen Aufteilungen eines Baukörpers diejenige zu finden, die Ihr Ziel am besten erfüllt. Mehr Wohnungen, mehr Fläche, Familienwohnungen oder Vorgaben aus Förderung und Konzeptvergabe ziehen in verschiedene Richtungen. „Optimal“ gibt es deshalb nur zusammen mit einem Ziel.
+
+<Kasten titel="Kurz gesagt">
+
+- Mehr Wohnungen kosten etwas Fläche: im Beispiel sinkt das Netto-Brutto-Verhältnis von 0,73 auf 0,71.
+- Jede zusätzliche Wohnung bringt einen Stellplatz, ein Bad und einen Eingang mehr.
+- Welcher Mix optimal ist, entscheidet das Ziel: Förderung, Vermarktung oder Konzeptvergabe.
+
+</Kasten>
+
+## Zielgrößen beim Wohnungsmix
+
+Der <Begriff id="unit-mix">Wohnungsmix</Begriff> beschreibt die Verteilung der Wohnungen nach Zimmerzahl und Größe, in der Projektentwicklung oft Wohnungsschlüssel genannt.
+
+| Zielgröße | Zielkonflikt |
+|---|---|
+| Wohnungszahl | mehr kleine Wohnungen kosten Fläche für Wände, Bäder, Eingänge |
+| Fläche | ungünstige Kombinationen lassen Restflächen ungenutzt |
+| Erlös | kleine Wohnungen erzielen oft mehr je m², aber nicht mehr Fläche |
+| Qualität | gute Lagen wie Ecken und Giebel sind begrenzt |
+
+Der <Begriff id="erschliessungstyp">Erschließungstyp</Begriff> legt fest, wie viele Wohnungen ein Treppenhaus je Geschoss versorgt. Jeder Abschnitt zwischen zwei Kernen muss für sich aufgehen. Geben Sie den Mix deshalb als Spannen an, nicht als feste Anteile: Ein Geschoss besteht aus ganzen Wohnungen.
+
+## Rechenbeispiel: Wohnungsmix optimieren im Riegel 34 × 12 m
+
+Ein Riegel mit 34 × 12 m und vier Geschossen, 408 m² <Begriff id="bgf">BGF</Begriff> je Geschoss. Die Teilungs-Engine in PLOTRA bildet zwei Abschnitte zu 17 m mit je einem Treppenhaus. Je Abschnitt wählen wir einen Zweispänner oder einen Dreispänner:
+
+<Grafik bild="/img/blog/plan-mix-familie-de.svg" breite={1200} hoehe={602} alt="Wohnungsmix optimieren, Familienmix: zwei Zweispänner im Riegel 34 × 12 m mit je einer 4-Zimmer- und einer 3-Zimmer-Wohnung" unterschrift="Familienmix: vier Wohnungen je Geschoss, davon zwei mit vier Zimmern." />
+
+<Grafik bild="/img/blog/plan-mix-gemischt-de.svg" breite={1200} hoehe={602} alt="Gemischter Wohnungsmix: Zweispänner mit 4- und 3-Zimmer-Wohnung neben Dreispänner mit 1-Zimmer- und zwei 2-Zimmer-Wohnungen im Riegel 34 × 12 m" unterschrift="Gemischt: fünf Wohnungen je Geschoss von 1 bis 4 Zimmern." />
+
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-de.svg" breite={1200} hoehe={602} alt="Kleinteiliger Wohnungsmix: zwei Dreispänner im Riegel 34 × 12 m mit je einer 1-Zimmer- und zwei 2-Zimmer-Wohnungen" unterschrift="Kleinteilig: sechs Wohnungen je Geschoss." />
+
+| | Familienmix | gemischt | kleinteilig |
+|---|---:|---:|---:|
+| 1-Zimmer | – | 4 | 8 |
+| 2-Zimmer | – | 8 | 16 |
+| 3-Zimmer | 8 | 4 | – |
+| 4-Zimmer | 8 | 4 | – |
+| **Wohnungen gesamt** | **16** | **20** | **24** |
+| Wohnungsfläche gesamt | 1.191,2 m² | 1.175,2 m² | 1.158,8 m² |
+| <Begriff id="net-to-gross">Netto-Brutto</Begriff> | 0,73 | 0,72 | 0,71 |
+
+Wohnungsfläche gesamt = Wohnungsfläche (NIA) je Geschoss aus der Engine × 4, keine Wohnfläche nach WoFlV. Netto-Brutto = NIA je Geschoss ÷ 408 m².
+
+Acht Wohnungen mehr kosten 32,4 m² Fläche, knapp 3 Prozent. Dafür braucht jede zusätzliche Wohnung ein eigenes Bad, eine Küche und einen Eingang, bei einem Stellplatzschlüssel von 1,0 auch einen Stellplatz (16, 20 oder 24).
+
+## Wohnungsmix und Erlös: nur mit Annahmen
+
+**Alle Preise sind Annahmen für das Beispiel, keine Marktwerte.**
+
+| Annahme | Familienmix | gemischt | kleinteilig |
+|---|---:|---:|---:|
+| einheitlich 7.000 €/m² | 8.338.400 € | 8.226.400 € | 8.111.600 € |
+| je Typ: 1 Zi 7.800, 2 Zi 7.200, 3 Zi 6.900, 4 Zi 6.600 €/m² | 8.028.480 € | 8.274.960 € | 8.521.440 € |
+
+Typpreise gerechnet mit den gerundeten Einzelflächen der Wohnungen. Bei einheitlichem Preis gewinnt der Familienmix, weil er die meiste Fläche hat. Mit Typpreisen dreht sich die Reihenfolge: Kleinteilig liegt 492.960 € vorn. Bei angenommenen 36.000 € je Tiefgaragenstellplatz kosten die acht zusätzlichen Stellplätze 288.000 €; übrig bleiben 204.960 €, vor den Mehrkosten für Bäder, Küchen und Eingänge. Rechnen Sie Varianten bis zum <Artikel k="residualwert">Residualwert</Artikel> durch.
+
+## Das Ziel entscheidet
+
+| Ziel | naheliegender Mix |
+|---|---|
+| Förderung mit Größenvorgaben je Haushalt | Mix nach Programm, Vorgaben als harte Grenzen |
+| Vermarktung kleiner Einheiten | kleinteilig |
+| Konzeptvergabe mit Familienanteil | Familienmix oder gemischt |
+
+Förderprogramme der Länder und Vergabeunterlagen unterscheiden sich und ändern sich regelmäßig. Tragen Sie solche Vorgaben zuerst als Nebenbedingungen ein und optimieren Sie dann den freien Teil. Wo der Stellplatzbedarf je Wohnung bemessen wird, etwa nach § 37 Abs. 1 LBO BW, wächst er mit jeder Wohnung; mehr dazu in <Artikel k="stellplatzsatzung">Stellplatzsatzung, Fahrradräume, Technik</Artikel>.
+
+## Was PLOTRA dabei übernimmt
+
+Wir entwickeln PLOTRA, ein Werkzeug im Browser für frühe Bebauungsstudien im Wohnungsbau. Ab dem Tarif Pro teilt PLOTRA Baukörper in Wohnungen, mit Wohnungsmix je Abschnitt; Wohnungen und Stellplätze ändern sich mit der Teilung. Die Erlösrechnung führen Sie mit eigenen Preisen, etwa nach Export als XLSX oder CSV. Vorgaben aus Förderprogrammen sind nicht hinterlegt.
+
+## Weiterlesen
+
+- <Artikel k="massing-to-floor-plan">Von der Volumenstudie zum Grundriss</Artikel>
+- <Artikel k="floor-plan-efficiency">Flächeneffizienz im Grundriss</Artikel>
+- <Artikel k="parametric-floor-plan-generator">Parametrischer Grundriss-Generator</Artikel>
+- <Artikel k="residualwert">Residualwertverfahren</Artikel>

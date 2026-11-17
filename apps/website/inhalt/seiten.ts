@@ -27,6 +27,15 @@ export const LOESUNGEN: Eintrag[] = [
   { name: 'Für Stadtplanung und Kommunen', zeichen: 'stadt', zeile: 'Dichte und Abstände im Quartier prüfen', href: '/loesungen/stadtplanung-kommunen/' },
 ];
 
+export const RESSOURCEN: Eintrag[] = [
+  { name: 'Blog', href: '/de/blog/' },
+  { name: 'Glossar', href: '/de/glossar/' },
+];
+
+export const UNTERNEHMEN: Eintrag[] = [
+  { name: 'Kontakt und Demo-Termin', href: KONTAKT_URL },
+];
+
 export const RECHT: Eintrag[] = [
   { name: 'Impressum', href: '/impressum/' },
   { name: 'Datenschutz', href: '/datenschutz/' },

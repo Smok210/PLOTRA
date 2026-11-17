@@ -1,0 +1,143 @@
+---
+title: "Parametrischer Grundriss-Generator: Funktionsweise, Grenzen und Einsatz in der Praxis"
+description: "Wie ein parametrischer Grundriss-Generator Baukörper in Wohnungen teilt, wo er in der Machbarkeit hilft und wo seine Grenzen liegen, am Riegel 34 × 12 m."
+translationKey: parametric-floor-plan-generator
+primaryKeyword: Grundriss Generator parametrisch
+secondaryKeywords: [Grundriss Generator, Grundrisse automatisch erstellen, Grundriss Software Architekten, Grundrissplaner Mehrfamilienhaus, parametrische Grundrisse, generative Grundrissplanung, Grundrissvarianten, Wohnungsgrundrisse]
+cluster: grundrisse
+funnel: TOFU
+publishedAt: 2026-11-16
+updatedAt: 2026-11-17
+author: plotra
+pillar: true
+draft: false
+legal: true
+relatedPosts: [ai-floor-plan-generator, massing-to-floor-plan, constraint-based-design]
+image: /img/blog/titel-grundriss-generator.svg
+imageAlt: "Ergebnis eines parametrischen Grundriss-Generators: Geschossplan eines Mehrfamilienhauses mit Wohnungen nach Zimmerzahl und zwei Treppenkernen"
+cta:
+  titel: "Grundrissvarianten für Ihr Grundstück erzeugen"
+  text: "Baukörper setzen und in Wohnungen teilen. Grundrisse sind ab dem Tarif Pro enthalten."
+  knopf: "Kostenlos testen"
+  ziel: app
+faq:
+  - frage: "Was ist ein parametrischer Grundriss-Generator?"
+    antwort: "Eine Software, die Grundrisse aus Parametern und Regeln erzeugt, etwa Gebäudetiefe, Erschließungstyp und Wohnungsmix, statt jeden Plan von Hand zu zeichnen. Ändert sich ein Parameter, passen sich die Pläne an."
+  - frage: "Ist ein parametrischer Grundriss-Generator dasselbe wie ein KI-Grundriss-Generator?"
+    antwort: "Nein. Parametrische Generatoren folgen ausdrücklichen Regeln, ihre Ergebnisse lassen sich auf diese Regeln zurückführen. Viele KI-Generatoren erzeugen Layouts aus gelernten Beispielen, ohne dass Maße oder Vorschriften garantiert eingehalten werden."
+  - frage: "Ersetzt ein Grundriss-Generator die Entwurfsplanung?"
+    antwort: "Nein. Er beschleunigt die frühe Frage, ob ein Wohnungsmix in einen Baukörper passt. Die erzeugten Grundrisse sind schematisch und werden im Entwurf weiterentwickelt."
+---
+
+Ein **parametrischer Grundriss-Generator** erzeugt Wohnungsgrundrisse aus Parametern und Regeln, statt dass jeder Plan von Hand gezeichnet wird. Sie geben Baukörper, Erschließung und Wohnungsmix vor, der Generator teilt die Geschosse in Wohnungen und Treppenhäuser. Ändert sich ein Parameter, ändern sich die Grundrisse mit.
+
+<Kasten titel="Kurz gesagt">
+
+- Parametrisch heißt regelbasiert: Jedes Ergebnis lässt sich auf Eingaben und Regeln zurückführen.
+- Im Riegel 34 × 12 m ergibt allein der Erschließungstyp 16, 20 oder 24 Wohnungen bei fast gleicher Fläche.
+- Ein Generator ist ein Werkzeug der Machbarkeit, kein Ersatz für Entwurf und Genehmigungsplanung.
+
+</Kasten>
+
+## Was ist ein parametrischer Grundriss-Generator?
+
+„Parametrisch“ heißt: Der Entwurf wird von Parametern gesteuert, die über Regeln verknüpft sind. Eine Wand steht nicht an einer festen Koordinate, sondern dort, wo eine Regel sie hinsetzt. Typische Eingaben:
+
+| Eingabe | Beispiele |
+|---|---|
+| Geometrie | Umriss des Baukörpers aus der Volumenstudie, Geschosse, Gebäudetiefe |
+| Erschließung | <Begriff id="erschliessungstyp">Erschließungstyp</Begriff>: Zweispänner, Dreispänner, Laubengang |
+| Programm | <Begriff id="unit-mix">Wohnungsmix</Begriff>, Größenspannen je Wohnungstyp |
+| Regeln | Mindestmaße, Belichtung, Rettungswege, Barrierefreiheit |
+
+Das Ergebnis sind Geschosspläne mit Wohnungen und Treppenhäusern, dazu Kennzahlen wie Wohnungszahl, Mix und <Begriff id="net-to-gross">Netto-Brutto-Verhältnis</Begriff>. Drei Begriffe werden oft verwechselt:
+
+| Ansatz | Wie Grundrisse entstehen | Stärke | Schwäche |
+|---|---|---|---|
+| Parametrisch | ausdrückliche Regeln und Parameter | nachvollziehbar, prüfbar | nur so gut wie die Regeln |
+| Generatives Design | viele Varianten, nach Zielen bewertet | großer Lösungsraum | braucht gute Bewertungskriterien |
+| KI-Bild- oder Layoutmodelle | aus Beispielgrundrissen gelernt | schnell, sieht plausibel aus | keine Gewähr für Maße oder Vorschriften |
+
+Mehr dazu in <Artikel k="ai-floor-plan-generator">KI-Grundriss-Generator oder parametrische Grundrisse</Artikel>.
+
+## So arbeitet ein Grundriss-Generator
+
+Die meisten Generatoren arbeiten in Stufen. Jede Stufe schränkt die Möglichkeiten ein, bevor die nächste Details ergänzt.
+
+<Grafik bild="/img/blog/grundriss-pipeline-de.svg" breite={1200} hoehe={380} alt="So arbeitet ein parametrischer Grundriss-Generator in fünf Stufen: Grundgerüst mit Treppenkernen, Teilung in Wohnungen, Raumzonierung, Wände und Türen, Auswertung mit Kennzahlen" unterschrift="Fünf Stufen vom Baukörper zum Geschossplan." />
+
+| Stufe | Was entschieden wird |
+|---|---|
+| 1. Grundgerüst | Lage der Treppenhäuser, abhängig von Erschließungstyp, Rettungswegen und Länge |
+| 2. Teilung | Wohnungen entlang der Fassade, bewertet nach Zielmix, Breiten und Tiefe |
+| 3. Raumzonierung | Wohnräume an der Fassade, Bad und Abstellraum zum Kern |
+| 4. Wände und Türen | Dicken, Türlagen, Prüfung der Nutzbarkeit |
+| 5. Auswertung | Wohnungszahl, Mix, Flächen aus dem tatsächlichen Plan |
+
+Entscheidend ist Stufe 5: Die Kennzahlen stammen aus dem Grundriss, nicht aus einem Pauschalfaktor auf die <Begriff id="bgf">BGF</Begriff>.
+
+## Rechenbeispiel: ein Riegel, drei Erschließungstypen
+
+Ein Riegel mit 34 × 12 m und vier Geschossen, 408 m² Geschossfläche je Geschoss, 1.632 m² gesamt. Der Pauschal-Überschlag lautet: 1.632 m² × 0,75 ÷ 70 m² ≈ **17,5 Wohnungen**. Die PLOTRA-Engine teilt denselben Riegel in zwei Abschnitte zu 17 m mit je einem Treppenhaus; beim Laubengang erschließt ein Treppenhaus den ganzen Riegel.
+
+<Grafik bild="/img/blog/plan-zwei-zweispaenner-de.svg" breite={1200} hoehe={602} alt="Parametrischer Grundriss-Generator, zwei Zweispänner: Riegel 34 × 12 m mit zwei Treppenhäusern und vier 3-Zimmer-Wohnungen mit 74 und 75 m²" unterschrift="Zwei Zweispänner: vier 3-Zimmer-Wohnungen je Geschoss." />
+
+<Grafik bild="/img/blog/plan-laubengang-de.svg" breite={1200} hoehe={602} alt="Laubengang aus dem Grundriss-Generator: Riegel 34 × 12 m mit einem Treppenhaus und fünf 2-Zimmer-Wohnungen von 47 bis 61 m²" unterschrift="Laubengang: fünf 2-Zimmer-Wohnungen an einem Treppenhaus." />
+
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-de.svg" breite={1200} hoehe={602} alt="Zwei Dreispänner aus dem Grundriss-Generator: Riegel 34 × 12 m mit je einer 1-Zimmer- und zwei 2-Zimmer-Wohnungen" unterschrift="Zwei Dreispänner: sechs Wohnungen je Geschoss." />
+
+| Teilung | Wohnungen je Geschoss | Wohnungen gesamt | NIA je Geschoss | Ø Wohnung | Netto-Brutto |
+|---|---:|---:|---:|---:|---:|
+| Pauschalwert | – | rund 17,5 | – | 70 m² | 0,75 |
+| zwei Zweispänner | 4 | 16 | 297,8 m² | 74 m² | 0,73 |
+| Laubengang | 5 | 20 | 288,4 m² | 58 m² | 0,71 |
+| zwei Dreispänner | 6 | 24 | 289,7 m² | 48 m² | 0,71 |
+
+NIA = Wohnungsfläche je Wohnung aus der Engine, Regelgeschoss, keine Wohnfläche nach WoFlV. Netto-Brutto = NIA je Geschoss ÷ 408 m².
+
+Fast gleiche Fläche, aber 16 bis 24 Wohnungen. Der Mix ist ein zweiter Parameter: Kombiniert man einen Zweispänner mit einem Dreispänner, entstehen fünf Wohnungen je Geschoss.
+
+<Grafik bild="/img/blog/plan-mix-gemischt-de.svg" breite={1200} hoehe={602} alt="Gemischter Wohnungsmix aus dem Grundriss-Generator: Zweispänner mit 4- und 3-Zimmer-Wohnung neben Dreispänner mit 1-Zimmer- und zwei 2-Zimmer-Wohnungen" unterschrift="Gemischt: fünf Wohnungen von 1 bis 4 Zimmern je Geschoss." />
+
+Mit 4-Zi 79,5 m² und 3-Zi 69,4 m² im Zweispänner kommt der Riegel auf 20 Wohnungen, 293,8 m² NIA je Geschoss und 0,72. Wie man Mixe gegeneinander abwägt, zeigt <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel>.
+
+## Regeln und Vorschriften im Generator
+
+Ein Generator prüft nur, was in ihm abgebildet ist. Für Deutschland wirken mehrere Ebenen zusammen:
+
+| Ebene | Was sie vorgibt |
+|---|---|
+| Bauplanungsrecht | <Begriff id="grz">GRZ</Begriff> und <Begriff id="gfz">GFZ</Begriff>; der Baukörper, den der Generator erhält, muss sie einhalten |
+| Landesbauordnung | <Begriff id="abstandsflaeche">Abstandsflächen</Begriff>, Brandschutz nach <Begriff id="gebaeudeklasse">Gebäudeklasse</Begriff>, Rettungswege |
+| Barrierefreiheit | § 50 Abs. 1 MBO und Länderregeln, technisch DIN 18040-2 |
+| Flächenberechnung | Wohnfläche nach WoFlV oder <Begriff id="nuf">NUF</Begriff> nach DIN 277 |
+| Örtliche Satzungen | Stellplätze, Fahrradräume, Gestaltung |
+
+<Grafik bild="/img/blog/gebaeudeklassen-de.svg" breite={1200} hoehe={560} alt="Gebäudeklassen nach MBO in der Höhe: bis 7 m, bis 13 m, darüber und Hochhaus ab 22 m, gemessen am Fußboden des obersten Aufenthaltsgeschosses" unterschrift="Die Gebäudeklasse bestimmt das Rettungswegkonzept und damit die Erschließung." />
+
+Ob der zweite Rettungsweg über Leitern der Feuerwehr gesichert werden kann oder ein zweites Treppenhaus nötig ist, verändert den ganzen Geschossplan. Nach § 50 Abs. 1 MBO müssen in Gebäuden mit mehr als zwei Wohnungen die Wohnungen eines Geschosses barrierefrei erreichbar sein. Mehrere Länder gehen weiter: Nordrhein-Westfalen verlangt in den Gebäudeklassen 3 bis 5 alle Wohnungen barrierefrei, Bayern und Hamburg bei vorhandenem Aufzug ein Drittel, Berlin die Hälfte. Details: <Artikel k="gebaeudeklassen-mbo">Gebäudeklassen und Rettungswege nach MBO</Artikel> und <Artikel k="din-18040-2-grundriss">Barrierefreie Grundrisse nach DIN 18040-2</Artikel>.
+
+## Grenzen und Prüffragen
+
+Erzeugte Grundrisse sind schematisch. Sie genügen, um Wohnungen zu zählen und Effizienz zu beurteilen, nicht für den Bauantrag. Ungewöhnliche Geometrie fordert jeden Generator, und Entwurfsqualität ist kein Parameter. Diese Fragen helfen bei der Auswahl:
+
+| Frage | Warum sie zählt |
+|---|---|
+| Welche Vorschriften sind abgebildet, für welches Land? | Was nicht abgebildet ist, wird nicht geprüft. |
+| Startet der Generator von Ihrem Baukörper? | Sonst passt er nicht in die Volumenstudie. |
+| Woher stammen die Kennzahlen? | Sie sollten aus dem erzeugten Plan kommen, nach benannter Norm. |
+| Was passiert, wenn nichts passt? | Ein gutes Werkzeug sagt, warum. |
+| Lässt sich ein Ergebnis auf seine Eingaben zurückführen? | Der Bauherr wird fragen, warum es 16 und nicht 24 Wohnungen sind. |
+
+Einen Marktüberblick gibt <Artikel k="floor-plan-generator-comparison">Grundriss-Software im Vergleich</Artikel>.
+
+## Wie PLOTRA Grundrisse erzeugt
+
+Wir entwickeln PLOTRA, ein Werkzeug im Browser für frühe Bebauungsstudien im Wohnungsbau. Sie setzen oder generieren Baukörper und lesen Kennzahlen wie BGF, NUF, GFZ, GRZ, Wohnungen und Stellplätze. Ab dem Tarif Pro teilt PLOTRA Baukörper in Wohnungen: Der Baukörper wird in Abschnitte mit je einem Treppenhaus geteilt; je Abschnitt wählt die Engine eine Typologie (Zwei-, Drei-, Vierspänner, Laubengang) und einen Wohnungsmix aus einem Katalog. Die Teilung ist deterministisch: Gleiche Eingaben ergeben dieselben Wohnungen. Exportieren lässt sich unter anderem als DXF, XLSX oder PDF.
+
+## Weiterlesen
+
+- <Artikel k="massing-to-floor-plan">Von der Volumenstudie zum Grundriss</Artikel>
+- <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel>
+- <Artikel k="floor-plan-efficiency">Flächeneffizienz im Grundriss</Artikel>
+- <Artikel k="constraint-based-design">Regelbasierte Grundrissplanung erklärt</Artikel>

@@ -1,0 +1,118 @@
+---
+title: "Rules as Code: How Building Codes Become Parametric Constraints"
+description: "Rules as code for building regulations: how a setback rule becomes a checkable constraint, what resists coding, and how to version, test and explain rules."
+translationKey: rules-as-code
+primaryKeyword: rules as code
+secondaryKeywords: [automated code compliance, automated building code checking, machine-readable building codes, code compliance software, building regulations as code, computable building codes, setback calculation automation, regulatory constraints parametric design]
+cluster: daten
+funnel: TOFU
+publishedAt: 2026-11-16
+updatedAt: 2026-11-17
+author: plotra
+pillar: false
+draft: false
+legal: true
+image: /img/blog/titel-rules-as-code.svg
+imageAlt: "Rules as code: building code text with a marked rule turned into a checked setback in section"
+relatedPosts: [constraint-based-design, parametric-floor-plan-generator, german-building-code]
+cta:
+  titel: "See setback zones while you shape the massing"
+  text: "Load a German site, place or generate buildings and see setback zones wall by wall under the model building code's base rule."
+  knopf: "Try for free"
+  ziel: app
+faq:
+  - frage: "What does rules as code mean?"
+    antwort: "Rules as code means writing a regulation, or its checkable parts, as a machine-readable version alongside the legal text. Software can then apply the rule to a design and point back to the paragraph it came from."
+  - frage: "Can building codes be fully automated?"
+    antwort: "No. Numeric rules such as setback depths translate well; indefinite legal terms, discretion and exemptions need a human decision. Good automated code compliance marks those points instead of guessing."
+  - frage: "How do you test machine-readable building codes?"
+    antwort: "With known cases worked out by hand from the legal text, including edge cases such as a roof pitch of exactly 70 degrees. Every change to the rule or the legal version is run against them again."
+---
+
+**Rules as code** means writing a regulation, or the parts of it that can be checked, in a form a computer can execute, next to the legal text and traceable to it. For building codes, that turns "the setback depth is 0.4 H, at least 3 m" into a constraint a design tool evaluates on every change. This article explains the general method with German examples.
+
+<Kasten titel="In short">
+
+- Code some rules, not all, and always alongside the legal text, citing paragraph and version.
+- Test each coded rule against cases worked out by hand, including boundary values.
+- Mark what cannot be computed (indefinite terms, discretion, exemptions) instead of guessing.
+
+</Kasten>
+
+## What rules as code means for building codes
+
+The OECD report [Cracking the Code](https://oecd-opsi.org/publications/cracking-the-code/) (2020) describes a machine-consumable version of some rules, alongside the natural-language original. The legal text stays authoritative; the code is a translation that can be wrong. In design software it is the layer underneath automated code compliance: a <Artikel k="parametric-floor-plan-generator">parametric floor plan generator</Artikel> can only check what someone has translated first. How a solver then searches for valid layouts is covered in <Artikel k="constraint-based-design">constraint-based design</Artikel>.
+
+## Anatomy of a rule: five parts
+
+| Part | Question | Example from § 6 of the German model building code (MBO) |
+|---|---|---|
+| Condition | When does it apply? | in front of external walls of buildings |
+| Consequence | What follows? | a setback zone must be kept free |
+| Parameters | Which values? | depth 0.4 H, minimum 3 m; H from wall height plus part of the roof |
+| Exceptions | When not, or differently? | 0.2 H in commercial and industrial areas; 3 m for small residential buildings; walls on the boundary |
+| References | Which other rules? | zoning plan, § 34 BauGB, local bylaws, deviations under § 67 MBO |
+
+Without exceptions and references, a coded rule is just a formula.
+
+<Grafik bild="/img/blog/rules-anatomie-en.svg" breite={1200} hoehe={480} alt="Rules as code: anatomy of a building code rule, the setback sentence of § 6 MBO split into condition, consequence, parameters, exceptions and references" unterschrift="One sentence of § 6 MBO, five parts." />
+
+## Worked example: the MBO setback rule as a constraint
+
+§ 6(4) MBO measures H from the ground surface to the top of the wall; roofs pitched below 70 degrees add one third of their height, steeper roofs their full height. § 6(5) sets the depth at 0.4 H, at least 3 m (0.2 H in commercial and industrial areas). § 6(3) says zones must not overlap, with exceptions. Source: MBO as last amended on 26/27 September 2024. Illustrative pseudocode, not production code:
+
+```text
+rule  setback_depth            # source: § 6(4), (5) MBO, version 09/2024
+H      = wall_height + (roof_height / 3 if roof_pitch < 70° else roof_height)
+factor = 0.2 if land_use in [commercial, industrial] else 0.4
+depth  = max(factor * H, 3.0 m)
+check  zones on own plot; zones of different walls do not overlap
+output depth, H, factor, rule id, legal version, exceptions not evaluated
+```
+
+**Assumption for the example:** 2,000 m² site in a general residential area, two bars of 25 × 12 m, four storeys, flat roof, wall height 12.0 m. Depth = max(0.4 × 12.0 m, 3.0 m) = **4.80 m**; the bars must be at least **9.60 m** apart.
+
+<Grafik bild="/img/blog/parametrisch-setback-en.svg" breite={1200} hoehe={540} alt="Setback calculation automation: site plan with two 25 by 12 m bars, 4.80 m setback zones and 9.60 m minimum distance, plus section with H = 12.0 m" unterschrift="H = 12.0 m: 4.80 m setback per wall, at least 9.60 m between the bars." />
+
+## Test cases against known results
+
+Assumptions for the example:
+
+| Case | Inputs | H | Depth |
+|---|---|---:|---:|
+| Base case | wall 12.0 m, flat roof | 12.0 m | 4.80 m |
+| Minimum applies | wall 6.0 m, flat roof | 6.0 m | 3.00 m |
+| Shallow roof | wall 12.0 m, roof 3.0 m, 35° | 13.0 m | 5.20 m |
+| Boundary value | wall 12.0 m, roof 3.0 m, exactly 70° | 15.0 m | 6.00 m |
+| Industrial area | wall 12.0 m, flat roof | 12.0 m | 3.00 m |
+
+The MBO adds one third only "below" 70 degrees; Bavaria's code includes 70 degrees. A test suite catches exactly such differences.
+
+## Where rules as code stops
+
+| Limit | Example | Honest output |
+|---|---|---|
+| Indefinite legal terms | § 34(1) BauGB: a project must fit into the character of its surroundings; § 6(1) MBO refers to it ([§ 34 BauGB](/de/blog/paragraf-34-baugb-machbarkeit/), in German) | collect evidence, do not decide |
+| Discretion | § 67(1) MBO: the authority *should* permit deviations compatible with public interests | "not met; a deviation could be applied for" |
+| Zoning plan exemptions | § 31 BauGB: exceptions provided by the plan (para. 1) vs. variances (para. 2) | code para. 1 if precise, never para. 2 |
+| Measurement conventions | wall height on sloping ground; Hesse averages over sections of up to 16 m | choose a method and document it |
+| Definitions | the 22 m high-rise threshold (§ 2(4) No. 1 MBO) refers to the floor level of the highest storey with a possible habitable room (§ 2(3)), not the parapet | code the defined quantity |
+
+<Grafik bild="/img/blog/rules-ablauf-en.svg" breite={1200} hoehe={440} alt="Automated building code checking: flow from legal text to coded rule, test cases and geometry check, with a separate path for human judgement" unterschrift="Coded rules are tested against hand-checked cases; questions of judgement stay open." />
+
+## State variation, versions and explanations
+
+Germany has one model code and 16 state codes. The minimum setback is 3 m under the MBO but 2.50 m in Hamburg and Hesse; Bavaria has 1 H for certain large cities; Mecklenburg-Western Pomerania uses fixed depths per building class. A library needs one rule set per state ([all 16 states](/de/blog/abstandsflaechen-berechnen-bundeslaender/), in German). Each rule should carry source, legal version, effective date and test cases; each result should state its derivation, assumptions and what was not checked.
+
+Site-specific rules come from the <Begriff id="bebauungsplan">zoning plan (Bebauungsplan)</Begriff>: <Begriff id="grz">GRZ</Begriff>, <Begriff id="gfz">GFZ</Begriff>, <Begriff id="baugrenze">Baugrenze</Begriff>, storeys. The exchange standard [XPlanung](/de/blog/xplanung-bebauungsplan-digital/) (in German), currently XPlanGML 6.1, stores many contents as structured objects; written provisions can remain text.
+
+## What PLOTRA does and doesn't do
+
+We build PLOTRA, a browser tool for early housing site studies. It checks <Begriff id="abstandsflaeche">setback zones</Begriff> wall by wall under the MBO base rule, with overlaps marked, and the 22 m high-rise threshold. There are no state-specific setback rule sets yet. Zoning plans appear only as a map layer for Berlin and Hamburg; PLOTRA does not read XPlanung data or compare designs with plan provisions.
+
+## Further reading
+
+- <Artikel k="constraint-based-design">Constraint-based design explained</Artikel>
+- <Artikel k="german-building-code">German building code explained</Artikel>
+- <Artikel k="parametric-floor-plan-generator">Parametric floor plan generator</Artikel>
+- <Artikel k="grasshopper-floor-plan">Grasshopper floor plan generator</Artikel>

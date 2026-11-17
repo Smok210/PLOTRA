@@ -1,15 +1,12 @@
 import type { Metadata } from 'next';
-import { DM_Mono, DM_Sans } from 'next/font/google';
 import { Fuss } from '@/komponenten/Fuss';
 import { Piktogramme } from '@/komponenten/Ic';
 import { Kopf } from '@/komponenten/Kopf';
+import { schriftKlassen } from '@/komponenten/schriften';
 import { SUCHMASCHINEN_FREIGEGEBEN, WEBSITE_URL } from '@/inhalt/seiten';
-import './globals.css';
+import '../globals.css';
 
-/* Mit optischer Größe (opsz), damit große Überschriften so schmal laufen wie im Entwurf. */
-const sans = DM_Sans({ subsets: ['latin'], axes: ['opsz'], variable: '--font-dm-sans', display: 'swap' });
-const mono = DM_Mono({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-dm-mono', display: 'swap' });
-
+/* Wurzel-Layout der deutschen Seiten (alle bisherigen Seiten sowie /de/blog und /de/glossar). */
 export const metadata: Metadata = {
   metadataBase: new URL(WEBSITE_URL),
   title: { default: 'PLOTRA – Sehen, was ein Grundstück kann.', template: '%s – PLOTRA' },
@@ -20,12 +17,12 @@ export const metadata: Metadata = {
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="de" className={`${sans.variable} ${mono.variable}`}>
+    <html lang="de" className={schriftKlassen}>
       <body>
         <Piktogramme />
-        <Kopf />
+        <Kopf lang="de" />
         <main>{children}</main>
-        <Fuss />
+        <Fuss lang="de" />
       </body>
     </html>
   );

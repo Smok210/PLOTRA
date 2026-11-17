@@ -1,0 +1,146 @@
+---
+title: "Bebauungsplan lesen und digital auswerten: GRZ, GFZ und Baugrenzen prüfen"
+description: "Bebauungsplan lesen Schritt für Schritt: Planzeichen und Festsetzungen verstehen, GRZ und GFZ am Beispiel berechnen, Baufenster prüfen, B-Pläne digital nutzen."
+translationKey: bebauungsplan-grz-gfz
+primaryKeyword: Bebauungsplan lesen
+secondaryKeywords: [GRZ GFZ berechnen, Bebauungsplan Festsetzungen, Planzeichen Bebauungsplan, Baufenster Bebauungsplan, Bebauungsplan einsehen, Nutzungsschablone, qualifizierter Bebauungsplan, Bebauungsplan digital]
+cluster: baurecht
+funnel: TOFU
+publishedAt: 2026-11-16
+updatedAt: 2026-11-17
+author: plotra
+pillar: true
+draft: false
+legal: true
+image: /img/blog/titel-bebauungsplan.svg
+imageAlt: "Bebauungsplan lesen: Planausschnitt mit Grundstücken, Baufenster, Baulinie und Nutzungsschablone"
+relatedPosts: [abstandsflaechen-bundeslaender, paragraf-34-baugb, volumenstudie-machbarkeitsstudie]
+cta:
+  titel: "GRZ und GFZ für Ihr Grundstück prüfen"
+  text: "Grundstück über Adresse oder Flurstück wählen, Baukörper setzen und sehen, wie sich GRZ, GFZ und BGF mit jeder Änderung verschieben."
+  knopf: "Kostenlos testen"
+  ziel: app
+faq:
+  - frage: "Wie liest man einen Bebauungsplan?"
+    antwort: "Zuerst Geltungsbereich und Grundstück finden, dann die Legende, danach in der Planzeichnung Baugebiet, Nutzungsschablone und Baugrenzen. Anschließend die textlichen Festsetzungen und zuletzt die Begründung lesen."
+  - frage: "Wie berechnet man GRZ und GFZ?"
+    antwort: "Zulässige Grundfläche = GRZ × maßgebliche Grundstücksfläche, zulässige Geschossfläche = GFZ × Grundstücksfläche. Bei 2.000 m², GRZ 0,4 und GFZ 1,2 sind das 800 m² Grundfläche und 2.400 m² Geschossfläche in den Vollgeschossen."
+  - frage: "Wo kann ich einen Bebauungsplan einsehen?"
+    antwort: "Bei der Gemeinde, meist im Stadtplanungs- oder Bauamt: Der Plan ist nach § 10 Abs. 3 BauGB zu jedermanns Einsicht bereitzuhalten. Zusätzlich soll er nach § 10a Abs. 2 BauGB im Internet und über ein zentrales Portal des Landes zugänglich sein."
+---
+
+Einen **Bebauungsplan lesen** heißt, drei Fragen zu beantworten: was auf dem Grundstück gebaut werden darf (Art der Nutzung), wie viel (Maß: GRZ, GFZ, Geschosse, Höhe) und wo (Baugrenzen, Baulinien, Bauweise). Wer die Teile des Plans in der richtigen Reihenfolge liest und die Kennzahlen auf das eigene Grundstück umrechnet, weiß schnell, wie groß ein Projekt werden kann. Grundlage sind BauGB (Fassung vom 23. Juli 2026) und BauNVO (Fassung vom 3. Juli 2023).
+
+<Kasten titel="Kurz gesagt">
+
+- Erst die Legende, dann die Zeichnung, dann der Textteil: Dort stehen oft die entscheidenden Einschränkungen.
+- GRZ, GFZ, Geschosszahl und Baufenster gelten nebeneinander. Die engste Grenze bestimmt.
+- Software kann Geometrie prüfen; Ausnahmen, Befreiungen und Einfügen bleiben fachliche Bewertung.
+
+</Kasten>
+
+## Aufbau und Planzeichen: Bebauungsplan lesen in der richtigen Reihenfolge
+
+Der <Begriff id="bebauungsplan">Bebauungsplan</Begriff> ist eine Satzung der Gemeinde (§ 10 Abs. 1 BauGB). Was er festsetzen kann, zählt § 9 Abs. 1 BauGB auf. Die Einzelheiten regelt die BauNVO: Ein „WA“ im Plan macht § 4 BauNVO zum Bestandteil des Plans (§ 1 Abs. 3 Satz 2 BauNVO).
+
+| Teil | Inhalt | rechtsverbindlich? |
+|---|---|---|
+| Planzeichnung (Teil A) | Geltungsbereich, Baugebiete, Nutzungsschablonen, Baugrenzen und Baulinien, Verkehrs- und Grünflächen | ja |
+| Textteil (Teil B) | textliche Festsetzungen, oft örtliche Bauvorschriften nach Landesrecht | ja |
+| Legende | Erklärung der Planzeichen, nachrichtliche Übernahmen, Hinweise | erläuternd |
+| Begründung | Ziele und Auswirkungen der Planung, ggf. Umweltbericht (§ 9 Abs. 8, § 2a BauGB) | Auslegungshilfe |
+
+Die Planzeichen sollen der Planzeichenverordnung (PlanZV 90) folgen; Gemeinden dürfen sie ergänzen (§ 2 PlanZV). Deshalb zuerst die Legende lesen.
+
+| Planzeichen | Bedeutung |
+|---|---|
+| Dezimalzahl, z. B. 0,4 oder „GRZ 0,4“ | Grundflächenzahl |
+| Dezimalzahl im Kreis oder „GFZ 1,2“ | Geschossflächenzahl |
+| römische Ziffer, z. B. IV | Vollgeschosse als Höchstmaß; im Kreis zwingend |
+| TH, FH, OK mit Bezugspunkt | Trauf-, First-, Oberkantenhöhe |
+| blaue Linie, Strich-Strich-Punkt | <Begriff id="baugrenze">Baugrenze</Begriff> |
+| rote Linie, Strich-Punkt-Punkt | <Begriff id="baulinie">Baulinie</Begriff> |
+| o / g | offene / geschlossene Bauweise |
+
+Die Angaben zu einem Baugebiet stehen meist gebündelt in der **Nutzungsschablone**. Die Anordnung ihrer Felder ist nicht überall gleich.
+
+<Grafik bild="/img/blog/bplan-ausschnitt-de.svg" breite={1200} hoehe={540} alt="Bebauungsplan lesen: Ausschnitt einer Planzeichnung mit Nutzungsschablone WA, IV, GRZ 0,4, GFZ 1,2, Baugrenze, Baulinie und Geltungsbereich" unterschrift="Planausschnitt, vereinfacht: Nutzungsschablone, Baugrenze, Baulinie und Geltungsbereich." />
+
+## Art der Nutzung: die Baugebiete
+
+| Kürzel | Baugebiet | BauNVO |
+|---|---|---|
+| WR / WA | reines / allgemeines Wohngebiet | §§ 3, 4 |
+| MI / MU | Mischgebiet / urbanes Gebiet | §§ 6, 6a |
+| MK | Kerngebiet | § 7 |
+| GE / GI | Gewerbe- / Industriegebiet | §§ 8, 9 |
+
+Absatz 2 jedes Gebietsparagrafen nennt die allgemein zulässigen Nutzungen, Absatz 3 die Ausnahmen. Der Plan kann dieses Raster ändern (§ 1 Abs. 4 bis 9 BauNVO). Solche Festsetzungen stehen fast immer im Textteil.
+
+## Maß der Nutzung: GRZ, GFZ und Geschosse
+
+Festgesetzt werden muss stets die GRZ oder die Grundfläche (§ 16 Abs. 3 BauNVO).
+
+| Größe | Regel |
+|---|---|
+| <Begriff id="grz">GRZ</Begriff> (§ 19) | Grundfläche je m² Grundstücksfläche; maßgebend ist das Bauland hinter der Straßenbegrenzungslinie |
+| Überschreitung (§ 19 Abs. 4) | Garagen, Stellplätze mit Zufahrten, Nebenanlagen und Tiefgaragen zählen mit; sie dürfen die Grundfläche um bis zu 50 % überschreiten, höchstens bis GRZ 0,8, sofern der Plan nichts anderes regelt |
+| <Begriff id="gfz">GFZ</Begriff> (§ 20) | Geschossfläche nach Außenmaßen in allen Vollgeschossen; Nicht-Vollgeschosse nur, wenn der Plan es festsetzt; Balkone und Loggien bleiben unberücksichtigt |
+| Vollgeschosse | Definition nach Landesrecht (§ 20 Abs. 1 BauNVO) |
+| Höhe (§ 18) | Trauf-, First- oder Oberkantenhöhe mit Bezugspunkt |
+
+„GRZ I“ und „GRZ II“ sind Praxisbegriffe, nicht Verordnungstext. Die Geschossfläche ist nicht dasselbe wie die <Begriff id="bgf">BGF</Begriff> nach DIN 277. § 17 BauNVO nennt Orientierungswerte für Obergrenzen, im WA etwa GRZ 0,4 und GFZ 1,2. Für den Bauherrn gilt, was im Plan steht.
+
+## Baufenster und Bauweise
+
+Die überbaubare Fläche, das **Baufenster**, bestimmen Baulinien, Baugrenzen oder Bebauungstiefen (§ 23 BauNVO). Auf der Baulinie *muss* gebaut werden, die Baugrenze *darf* nicht überschritten werden; geringfügiges Vor- oder Zurücktreten kann zugelassen werden. In offener Bauweise sind Gebäude höchstens 50 m lang, in geschlossener Bauweise ohne seitlichen Grenzabstand (§ 22 BauNVO). Muss nach Planungsrecht an die Grenze gebaut werden, ist dort nach Landesrecht keine <Begriff id="abstandsflaeche">Abstandsfläche</Begriff> erforderlich.
+
+Baufenster und GRZ sind zwei getrennte Grenzen. Ein großes Baufenster erlaubt nicht automatisch eine große Grundfläche.
+
+## GRZ und GFZ berechnen: Rechenbeispiel
+
+**Annahme:** Grundstück 2.000 m², vollständig im Bauland. WA, GRZ 0,4, GFZ 1,2, IV Vollgeschosse als Höchstmaß, offene Bauweise, Baufenster 45 × 16 m. Keine abweichende Regel zu § 19 Abs. 4, keine Anrechnung von Nicht-Vollgeschossen.
+
+| Schritt | Rechnung | Ergebnis |
+|---|---|---:|
+| zulässige Grundfläche | 0,4 × 2.000 m² | 800 m² |
+| Baufenster | 45 m × 16 m | 720 m² |
+| zulässige Geschossfläche | 1,2 × 2.000 m² | 2.400 m² |
+| vier Vollgeschosse im ganzen Baufenster | 4 × 720 m² | 2.880 m², zu viel |
+| Grundfläche bei vier Vollgeschossen | 2.400 m² ÷ 4 | 600 m² |
+| Grenze nach § 19 Abs. 4 | 800 m² × 1,5 | 1.200 m² |
+| Gebäude 600 + Tiefgarage außerhalb 380 + Zufahrt und Stellplätze 120 + Nebenanlagen 60 | Summe | 1.160 m² (GRZ 0,58) |
+
+Begrenzend ist hier die **GFZ**, nicht die GRZ und nicht die Geschosszahl. Alternative: drei Vollgeschosse auf 720 m² (2.160 m²) plus ein Staffelgeschoss, das nach Landesrecht kein Vollgeschoss ist. Der Teil der Tiefgarage unter dem Gebäude ist im Beispiel nicht doppelt gezählt; eine ausdrückliche Regel dazu enthält die BauNVO nicht. Klären Sie die Zählweise bei knappen Werten mit der Bauaufsicht.
+
+<Grafik bild="/img/blog/grz-gfz-tiefgarage-de.svg" breite={1200} hoehe={600} alt="GRZ GFZ berechnen am Beispiel: 2.000 m² Grundstück im WA mit GRZ 0,4, GFZ 1,2, IV Vollgeschossen, Baufenster und Tiefgarage" unterschrift="Rechenbeispiel: Die GFZ begrenzt hier, nicht die GRZ oder das Baufenster." />
+
+Die Wohnfläche liegt deutlich unter den 2.400 m²; wie viel, erklärt <Artikel k="wohnflaeche-bgf">Wohnfläche, BGF und Geschossfläche</Artikel>.
+
+## Bebauungsplan einsehen und digital auswerten
+
+Der Plan ist mit Begründung zu jedermanns Einsicht bereitzuhalten (§ 10 Abs. 3 BauGB) und soll ins Internet sowie in ein zentrales Landesportal eingestellt werden (§ 10a Abs. 2). Prüfen Sie Rechtskraft, Änderungspläne und die BauNVO-Fassung, auf der der Plan beruht.
+
+Digital ausgetauscht werden Bauleitpläne im Standard **XPlanung** (Format XPlanGML), den der IT-Planungsrat 2017 verbindlich beschlossen hat. Darin ist ein Baugebiet ein Objekt mit Attributen, keine Farbfläche. Viele ältere Pläne liegen aber nur als Scan vor; mehr dazu in <Artikel k="xplanung">XPlanung: Bebauungspläne als Daten</Artikel>.
+
+| automatisch prüfbar | nur mit Plan als Daten | Bewertung durch Menschen |
+|---|---|---|
+| GRZ, GFZ, Geschosse, Höhen eines Entwurfs | Abgleich mit festgesetzten Werten | Ausnahmen und Befreiungen (§ 31 BauGB) |
+| Lage zu Baugrenzen, Abstandsflächen | Anrechnungsregeln aus dem Textteil | „geringfügiges“ Vortreten, Einfügen nach § 34 |
+
+<Grafik bild="/img/blog/bplan-digital-de.svg" breite={1200} hoehe={420} alt="Bebauungsplan digital auswerten: Vergleich von XPlanung-Vektorplan und gescanntem PDF, mit automatisch und manuell prüfbaren Festsetzungen" unterschrift="Vom Scan zum Plan als Objekte: Was sich automatisch prüfen lässt und was fachlich bleibt." />
+
+## Qualifizierter Plan, einfacher Plan oder gar keiner
+
+Ein **qualifizierter Bebauungsplan** setzt mindestens Art und Maß, überbaubare Flächen und örtliche Verkehrsflächen fest (§ 30 Abs. 1 BauGB). Ein einfacher Plan regelt weniger; im Übrigen gilt § 34 oder § 35. Ohne Plan im Innenbereich muss sich ein Vorhaben in die nähere Umgebung einfügen (§ 34), im Außenbereich sind vor allem privilegierte Vorhaben zulässig (§ 35). Weicht ein Projekt ab, kommen Ausnahmen und Befreiungen nach § 31 BauGB in Betracht, für Wohnungsbau auch § 246e (<Artikel k="bau-turbo-gebaeudetyp-e">Bau-Turbo</Artikel>).
+
+## Was PLOTRA übernimmt und was nicht
+
+Wir entwickeln PLOTRA, ein Werkzeug im Browser für frühe Bebauungsstudien im Wohnungsbau. Sie setzen oder generieren Baukörper und sehen GRZ, GFZ, BGF, Wohnungen und Stellplätze; Abstandsflächen werden nach der MBO-Grundregel berechnet, die Hochhausgrenze von 22 m wird geprüft. Bebauungspläne gibt es nur für Berlin und Hamburg als Kartenebene, **ohne automatischen Abgleich** mit den Festsetzungen. Ob GRZ 0,4 oder IV Vollgeschosse eingehalten sind, vergleichen Sie selbst mit dem Plan.
+
+## Weiterlesen
+
+- <Artikel k="abstandsflaechen-bundeslaender">Abstandsflächen berechnen: alle 16 Bundesländer im Vergleich</Artikel>
+- <Artikel k="paragraf-34-baugb">§ 34 BauGB: Machbarkeit im unbeplanten Innenbereich</Artikel>
+- <Artikel k="gebaeudeklassen-mbo">Gebäudeklassen und Rettungswege nach MBO</Artikel>
+- <Artikel k="stellplatzsatzung">Stellplatzsatzung und Stellplatzschlüssel</Artikel>

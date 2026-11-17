@@ -1,0 +1,190 @@
+---
+# Titel nach Eingang der Daten anpassen
+title: "Machbarkeitsstudie Beispiel: Fallstudie zu einem Innenstadtgrundstück mit mehreren Varianten"
+description: "Machbarkeitsstudie Beispiel aus der Praxis: wie ein Innenstadtgrundstück in PLOTRA mit mehreren Bebauungsvarianten geprüft wurde und was manuell blieb."
+translationKey: fallstudie-innenstadt
+primaryKeyword: Machbarkeitsstudie Beispiel
+secondaryKeywords: [Fallstudie Machbarkeitsstudie, Machbarkeitsstudie Wohnungsbau Beispiel, Bebauungsstudie Beispiel, Variantenvergleich Bebauung, Machbarkeitsstudie Innenstadt, Nachverdichtung Innenstadt Wohnungsbau, Bebauungsvarianten vergleichen, Machbarkeitsstudie Projektentwicklung Praxis]
+cluster: fallstudien
+funnel: BOFU
+publishedAt: 2026-11-16
+updatedAt: 2026-11-16
+author: plotra
+pillar: false
+draft: true
+legal: false
+image: /img/blog/titel-fallstudie.svg
+imageAlt: "Machbarkeitsstudie Beispiel: Varianten auf einem Innenstadtgrundstück zwischen Bestandsgebäuden"
+relatedPosts: [volumenstudie-machbarkeitsstudie, machbarkeitsstudie-kosten, massing-to-floor-plan]
+cta:
+  titel: "Eigene Varianten für Ihr Grundstück rechnen"
+  text: "Adresse oder Flurstück eingeben, Baukörper zeichnen oder zu einer Ziel-GFZ generieren und BGF, GFZ, Stellplätze und Abstandsflächen je Variante ablesen."
+  knopf: "Kostenlos testen"
+  ziel: app
+faq:
+  - frage: "Wie viele Varianten sollte eine Machbarkeitsstudie vergleichen?"
+    antwort: "Eine feste Zahl gibt es nicht. Hilfreich sind Varianten, die sich jeweils in einer Hauptfrage unterscheiden, etwa Bauform, Höhe oder Stellplatzlösung. Dann zeigt der Vergleich, welche Entscheidung welche Kennzahl bewegt. Varianten, die sich nur in Details unterscheiden, kosten Zeit, ohne die Entscheidung zu verbessern."
+  - frage: "Welche Daten braucht man für eine Machbarkeitsstudie?"
+    antwort: "Mindestens das Grundstück (Adresse oder Flurstück), das Planungsrecht (Bebauungsplan oder § 34 BauGB), die örtliche Stellplatzsatzung und die Ziele des Bauherrn, etwa Wohnungszahl, Wohnungsmix und Zielgruppe. Für die Wirtschaftlichkeit kommen Kosten- und Erlösannahmen hinzu."
+  - frage: "Ersetzt eine softwaregestützte Machbarkeitsstudie die Prüfung durch die Bauaufsicht?"
+    antwort: "Nein. Software rechnet Kennzahlen und prüft einzelne Regeln, in PLOTRA etwa Abstandsflächen nach der MBO-Grundregel und die Hochhausgrenze. Verbindlich klärt die Zulässigkeit nur die Bauaufsichtsbehörde, zum Beispiel über einen Bauvorbescheid."
+---
+
+<Todo>Platzhalter – Artikel bleibt draft, bis alle Projektdaten vorliegen und der Bauherr der Veröffentlichung zugestimmt hat (auch: Name nennen oder anonymisieren)</Todo>
+
+Dieses **Machbarkeitsstudie-Beispiel** zeigt an einem realen Innenstadtgrundstück, wie eine frühe Studie mit mehreren Bebauungsvarianten abläuft: welche Daten am Anfang stehen, welche Schritte in PLOTRA erledigt werden, wie die Varianten im Vergleich abschneiden und was am Ende entschieden wurde. Wir entwickeln PLOTRA. Die Fallstudie ist deshalb nicht neutral, sie soll aber nachvollziehbar sein: Wir nennen auch, was das Werkzeug nicht prüft.
+
+Ziel des Projekts war eine Bebauung mit <Todo>Platzhalter – tatsächliche Zahl der Wohnungen (Zielwert laut Arbeitstitel: 120 WE; nur übernehmen, wenn belegt)</Todo>. Die Varianten entstanden in <Todo>Platzhalter – tatsächlicher, gemessener Zeitaufwand für alle Varianten (Zielwert laut Arbeitstitel: ein Nachmittag; nur übernehmen, wenn gemessen)</Todo>.
+
+Was eine Volumen- und eine Machbarkeitsstudie grundsätzlich enthalten, beschreibt der Übersichtsartikel <Artikel k="volumenstudie-machbarkeitsstudie">Volumenstudie, Machbarkeitsstudie, Bebauungsstudie</Artikel>. Hier geht es um die Anwendung an einem Fall.
+
+## Das Machbarkeitsstudie-Beispiel: Ausgangslage
+
+Das Grundstück liegt in <Todo>Platzhalter – Stadt und Lagebeschreibung (z. B. Stadtteil, Blockrand oder Baulücke, Nachbarbebauung); anonymisieren, falls gewünscht</Todo>. Bauherr war <Todo>Platzhalter – Art des Bauherrn (z. B. Projektentwickler, Wohnungsunternehmen, Genossenschaft) und ob er genannt werden darf</Todo>.
+
+| Steckbrief | Angabe |
+|---|---|
+| Lage | [Platzhalter] |
+| Grundstücksfläche | [Platzhalter] |
+| Zuschnitt und Erschließung | [Platzhalter] |
+| Planungsrecht | [Platzhalter] |
+| Umgebung und Bestand | [Platzhalter] |
+| Ziel des Bauherrn | [Platzhalter] |
+
+<Todo>Platzhalter – Steckbrief: Lage (Stadt, Lagetyp), Grundstücksfläche in m², Zuschnitt und Erschließung (Straßenseiten, Zufahrt), Planungsrecht (Bebauungsplan mit Festsetzungen oder § 34 BauGB), Umgebung und Bestand (Höhen der Nachbarbebauung), Ziel des Bauherrn</Todo>
+
+### Planungsrecht
+
+Für das Grundstück gilt <Todo>Platzhalter – Bebauungsplan (mit Art der Nutzung, GRZ, GFZ, Zahl der Vollgeschosse, Baugrenzen) oder Innenbereich nach § 34 BauGB (mit maßgeblicher Umgebung)</Todo>. Je nach Fall unterscheidet sich die Ausgangsfrage deutlich. Mit einem <Begriff id="bebauungsplan">Bebauungsplan</Begriff> sind die Obergrenzen festgesetzt, und die Studie sucht die beste Ausnutzung innerhalb dieser Grenzen. Im unbeplanten Innenbereich muss sich das Vorhaben in die Eigenart der näheren Umgebung einfügen; die Studie zeigt dann, welche Dichte im Vergleich zur Nachbarschaft plausibel ist. Wie man Festsetzungen liest, erklärt <Artikel k="bebauungsplan-grz-gfz">Bebauungsplan lesen und GRZ/GFZ berechnen</Artikel>, den Innenbereich behandelt <Artikel k="paragraf-34-baugb">§ 34 BauGB in der Machbarkeitsstudie</Artikel>.
+
+## Aufgabe und Randbedingungen
+
+Die Aufgabe des Bauherrn lautete: <Todo>Platzhalter – Fragestellung des Bauherrn in einem Satz (z. B. maximale Wohnungszahl bei vorgegebenem Mix, Ankaufsentscheidung, Vorbereitung eines Gesprächs mit der Stadt)</Todo>.
+
+| Randbedingung | Vorgabe |
+|---|---|
+| zulässige <Begriff id="grz">GRZ</Begriff> | [Platzhalter] |
+| zulässige oder angestrebte <Begriff id="gfz">GFZ</Begriff> | [Platzhalter] |
+| Geschosse | [Platzhalter] |
+| Stellplatzschlüssel und Stellplatzlösung | [Platzhalter] |
+| angestrebter <Begriff id="unit-mix">Wohnungsmix</Begriff> | [Platzhalter] |
+| weitere Vorgaben | [Platzhalter] |
+
+<Todo>Platzhalter – Randbedingungen: GRZ, GFZ (zulässig oder Ziel), Zahl der Geschosse, Stellplatzschlüssel laut Satzung und gewünschte Lösung (Tiefgarage, Parkhaus, oberirdisch), Wohnungsmix (Anteile nach Zimmerzahl oder Größe), weitere Vorgaben (z. B. geförderter Anteil, Gewerbe im Erdgeschoss)</Todo>
+
+Stellplätze sind in Innenstadtlagen oft der Engpass, weil eine Tiefgarage Fläche und Geld kostet und oberirdisch kaum Platz bleibt. Welche Flächen die Stellplatzsatzung, Fahrradräume und Technik zusätzlich verlangen, beschreibt <Artikel k="stellplatzsatzung">Stellplatzsatzung, Fahrradräume, Technik</Artikel>.
+
+## Vorgehen in PLOTRA, Schritt für Schritt
+
+<Grafik bild="/img/blog/fallstudie-ablauf-de.svg" breite={1200} hoehe={330} alt="Machbarkeitsstudie Beispiel als Ablauf: Grundstück, Randbedingungen, Baukörper, Prüfung, Kennzahlen, Grundrisse und Export, daneben die Prüfungen außerhalb der Software" unterschrift="Vorgehen je Variante; was außerhalb der Software blieb, steht im grauen Band." />
+
+Die folgenden Schritte beschreiben, was PLOTRA in einer solchen Studie übernimmt. Wo der konkrete Projektverlauf steht, folgen Platzhalter.
+
+### 1. Grundstück über Adresse oder Flurstück
+
+Das Grundstück wird über die Adresse oder das Flurstück gewählt. Karte, Gelände und Umgebung kommen dazu. Bestandsgebäude der Umgebung erscheinen im 3D-Modell, zählen aber nicht in die Kennzahlen. Bebauungspläne sind derzeit nur für Berlin und Hamburg als Kartenebene verfügbar; einen automatischen Abgleich mit Festsetzungen gibt es nicht.
+
+Im Projekt: <Todo>Platzhalter – wie das Grundstück gewählt wurde (Adresse oder Flurstück, ggf. mehrere Flurstücke) und ob die Umgebung für die Höhenentwicklung relevant war</Todo>
+
+### 2. Baukörper zeichnen oder zu einer Ziel-GFZ generieren
+
+Baukörper lassen sich frei zeichnen, aus Bauformen wie Zeile, Winkel, Punkthaus und U-Form zusammensetzen oder zu einer Ziel-GFZ generieren. Geschosszahl und Dachform werden je Baukörper eingestellt. Jede Variante ist damit eine bewusste Entscheidung über Bauform und Höhe, nicht nur ein Rechenwert.
+
+Im Projekt: <Todo>Platzhalter – welche Bauformen je Variante gewählt wurden und ob gezeichnet oder generiert wurde</Todo>
+
+### 3. Abstandsflächen und Hochhausgrenze prüfen
+
+PLOTRA zeigt die <Begriff id="abstandsflaeche">Abstandsflächen</Begriff> wandweise nach der Grundregel der Musterbauordnung (0,4 H, mindestens 3 m) und markiert Überschneidungen. Eigene Regelsätze für die einzelnen Bundesländer gibt es noch nicht. Wo das Landesrecht abweicht, muss nachgerechnet werden; die Unterschiede zeigt <Artikel k="abstandsflaechen-bundeslaender">Abstandsflächen berechnen in allen 16 Bundesländern</Artikel>. Außerdem prüft PLOTRA, ob ein Baukörper die Hochhausgrenze von 22 m erreicht.
+
+Im Projekt: <Todo>Platzhalter – welche Variante Abstandsflächen-Konflikte hatte, wo (Nachbargrenze, zwischen eigenen Baukörpern) und wie sie gelöst wurden; welches Landesrecht gilt und ob nachgerechnet wurde</Todo>
+
+### 4. Kennzahlen, Wohnungsmix und Stellplätze ablesen
+
+<Begriff id="bgf">BGF</Begriff>, GFZ, GRZ, Wohnungsmix und Stellplätze ändern sich mit jedem Baukörper. Die Stellplätze ergeben sich aus dem Stellplatzschlüssel, wahlweise als Tiefgarage, Parkhaus oder oberirdisch. So ist bei jeder Änderung sichtbar, ob eine zusätzliche Etage mehr Wohnungen bringt oder vor allem mehr Stellplatzbedarf. Wie Wohnungszahl und Mix zusammenhängen, vertieft <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel>.
+
+Im Projekt: <Todo>Platzhalter – welcher Stellplatzschlüssel und welche Stellplatzlösung angesetzt wurden und welche Annahme zur Netto-Brutto-Relation galt</Todo>
+
+### 5. Grundrisse ab Tarif Pro
+
+Ab dem Tarif Pro teilt PLOTRA die Baukörper in Wohnungen und erzeugt Geschosspläne mit Treppenkernen und Wohnungstrennwänden. Die Raumzonierung ist schematisch; Möblierung, Bemaßung und Wohnfläche nach WoFlV sind in Arbeit. Für eine Machbarkeitsstudie reicht das, um zu prüfen, ob der angenommene Mix in die Gebäudetiefe passt. Mehr dazu in <Artikel k="massing-to-floor-plan">Von der Volumenstudie zum Grundriss</Artikel>.
+
+Im Projekt: <Todo>Platzhalter – ob Grundrisse erzeugt wurden, für welche Variante und welche Erkenntnis sie brachten (z. B. Gebäudetiefe, Zahl der Kerne)</Todo>
+
+### 6. Export
+
+Die Ergebnisse lassen sich als PDF (A3/A4), PNG, SVG, DXF, Rhino 3DM, OBJ, XLSX und CSV exportieren. Kennzahlen gehen so in die eigene Kalkulation, Geometrie ins CAD.
+
+Im Projekt: <Todo>Platzhalter – welche Exporte genutzt wurden und wofür (z. B. PDF für die Bauherrenbesprechung, XLSX für die Kalkulation, DXF für das Architekturbüro)</Todo>
+
+## Varianten im Vergleich
+
+<Grafik bild="/img/blog/fallstudie-lageplan-de.svg" breite={1200} hoehe={490} alt="Machbarkeitsstudie Beispiel mit drei Bebauungsvarianten im schematischen Lageplan: dasselbe Innenstadtgrundstück mit unterschiedlichen Baukörpern und Abstandsflächen" unterschrift="Schematische Varianten ohne Maße – die echten Bauformen folgen mit den Projektdaten." />
+
+Die Tabelle stellt die Varianten nebeneinander. Alle Werte stammen aus PLOTRA; die Abstandsflächen beziehen sich auf die MBO-Grundregel.
+
+| Kennzahl | Variante A | Variante B | Variante C |
+|---|---|---|---|
+| Bauform | [Platzhalter] | [Platzhalter] | [Platzhalter] |
+| Geschosse | [Platzhalter] | [Platzhalter] | [Platzhalter] |
+| BGF | [Platzhalter] | [Platzhalter] | [Platzhalter] |
+| GFZ | [Platzhalter] | [Platzhalter] | [Platzhalter] |
+| GRZ | [Platzhalter] | [Platzhalter] | [Platzhalter] |
+| Wohnungen (WE) | [Platzhalter] | [Platzhalter] | [Platzhalter] |
+| Wohnungsmix | [Platzhalter] | [Platzhalter] | [Platzhalter] |
+| Stellplätze und Lösung | [Platzhalter] | [Platzhalter] | [Platzhalter] |
+| Abstandsflächen (MBO-Grundregel) eingehalten | [Platzhalter] | [Platzhalter] | [Platzhalter] |
+
+<Todo>Platzhalter – Variantentabelle, je Variante A, B, C: Bauform, Geschosse, BGF in m², GFZ, GRZ, Zahl der Wohnungen, Wohnungsmix (Anteile), Stellplätze (Zahl und Lösung: Tiefgarage, Parkhaus, oberirdisch), Abstandsflächen eingehalten ja/nein (mit Ort des Konflikts)</Todo>
+
+<Grafik bild="/img/blog/fallstudie-kennzahlen-de.svg" breite={1200} hoehe={430} alt="Kennzahlenvergleich im Machbarkeitsstudie-Beispiel: BGF, GFZ, Wohnungen und Stellplätze der Varianten A, B und C als Balken, dazu die Abstandsflächenprüfung" unterschrift="Kennzahlen je Variante; die Werte werden nach Eingang der Projektdaten eingesetzt." />
+
+Was der Vergleich zeigt: <Todo>Platzhalter – zwei bis drei Sätze zur Lesart der Tabelle (z. B. welche Variante die meisten Wohnungen bringt, welche an Abstandsflächen oder Stellplätzen scheitert, wo der Zielwert erreicht oder verfehlt wurde)</Todo>
+
+## Was die Studie entschieden hat
+
+<Todo>Platzhalter – Ergebnis und Empfehlung: welche Variante weiterverfolgt wurde und warum, was angepasst wurde, nächster Schritt (z. B. Gespräch mit Stadtplanung, Bauvoranfrage, Ankauf, Wettbewerb)</Todo>
+
+Eine Machbarkeitsstudie endet mit einer Empfehlung, nicht mit einem Entwurf. Die Kennzahlen machen die Entscheidung begründbar. Was sie wirtschaftlich bedeutet, muss in der Kalkulation des Bauherrn geprüft werden; wie man vom Bebauungskonzept auf einen tragbaren Grundstückspreis kommt, zeigt <Artikel k="residualwert">Residualwert trifft Grundriss</Artikel>.
+
+## Was manuell blieb
+
+Diese Punkte prüft PLOTRA nicht. Sie gehören in jede Machbarkeitsstudie und müssen außerhalb des Werkzeugs bearbeitet werden:
+
+- **Festsetzungen des Bebauungsplans:** Es gibt keinen automatischen Abgleich. Baugrenzen, Baulinien, Art der Nutzung und Maß der Nutzung müssen Sie selbst mit den Varianten vergleichen. Im Innenbereich nach § 34 BauGB bleibt das Einfügen eine fachliche Beurteilung.
+- **Landesrecht bei Abstandsflächen:** PLOTRA rechnet nach der MBO-Grundregel. Abweichende Tiefen und Sonderregeln des jeweiligen Landes sind nachzurechnen.
+- **Stellplatzsatzung:** PLOTRA rechnet mit dem eingegebenen Schlüssel. Welcher Schlüssel gilt und ob die Herstellungspflicht abgelöst werden kann, regeln Landesbauordnung und örtliche Satzung.
+- **Brandschutz und Rettungswege:** keine Prüfung. Gebäudeklasse, zweiter Rettungsweg und Anleiterbarkeit gehören zur Planung, siehe <Artikel k="gebaeudeklassen-mbo">Gebäudeklassen und Rettungswege nach MBO</Artikel>.
+- **Barrierefreiheit:** keine Prüfung nach DIN 18040-2.
+- **Wohnfläche nach WoFlV:** noch nicht berechnet; die BGF ist keine Wohnfläche, siehe <Artikel k="wohnflaeche-bgf">Wohnfläche berechnen</Artikel>.
+- **Kosten und Erlöse:** PLOTRA liefert Mengen, keine Preise.
+- **Abstimmung mit Stadt und Nachbarn**, Baugrund, Altlasten, Lärm und Denkmalschutz.
+
+Im Projekt: <Todo>Platzhalter – wer diese Punkte im Projekt bearbeitet hat (z. B. Architekturbüro, Bauherr) und ob einer davon das Ergebnis verändert hat</Todo>
+
+## Learnings
+
+<Todo>Platzhalter – drei bis fünf Learnings aus dem Projekt, je ein Satz, z. B. zu Variantenzahl, Engpass (Stellplätze, Abstandsflächen, Mix), Datenlage, Zusammenarbeit mit Bauherr oder Behörde; nur belegte Aussagen</Todo>
+
+Wie sich der Aufwand einer softwaregestützten Studie gegenüber einer klassischen zusammensetzt, behandelt <Artikel k="machbarkeitsstudie-kosten">Was kostet eine Machbarkeitsstudie?</Artikel>. Einen Überblick, welche Werkzeugkategorien es für diese Phase gibt, gibt <Artikel k="floor-plan-generator-comparison">Grundriss-Software im Vergleich</Artikel>.
+
+## Kennzahlen auf einen Blick
+
+<Kasten titel="Projektkennzahlen">
+
+| Kennzahl | Wert |
+|---|---|
+| Grundstücksfläche | [Platzhalter] |
+| Planungsrecht | [Platzhalter] |
+| Zahl der Varianten | [Platzhalter] |
+| gewählte Variante | [Platzhalter] |
+| BGF der gewählten Variante | [Platzhalter] |
+| GFZ der gewählten Variante | [Platzhalter] |
+| Wohnungen | [Platzhalter] |
+| Stellplätze | [Platzhalter] |
+| Zeitaufwand für die Varianten | [Platzhalter] |
+
+</Kasten>
+
+<Todo>Platzhalter – Kennzahlen-Kasten: Grundstücksfläche in m², Planungsrecht (B-Plan oder § 34 BauGB), Zahl der Varianten, gewählte Variante, deren BGF in m² und GFZ, Zahl der Wohnungen (Zielwert laut Arbeitstitel 120, nur wenn belegt), Stellplätze, gemessener Zeitaufwand (Zielwert laut Arbeitstitel ein Nachmittag, nur wenn gemessen)</Todo>
+
+Die verwendeten Begriffe wie GFZ, BGF oder Netto-Brutto-Verhältnis erklärt unser [Glossar](/de/glossar/).

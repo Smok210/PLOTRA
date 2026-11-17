@@ -1,0 +1,145 @@
+---
+title: "What Is a Parametric Floor Plan Generator? A Practical Guide for Architects and Developers"
+description: "How a parametric floor plan generator divides a building into apartments, where it helps in feasibility and where it stops, worked through on a 34 × 12 m bar."
+translationKey: parametric-floor-plan-generator
+primaryKeyword: parametric floor plan generator
+secondaryKeywords: [floor plan generator, apartment floor plan generator, multifamily floor plan software, parametric floor plans, automated floor plan design, generative floor plan, floor plan optimization, apartment layout generator]
+cluster: grundrisse
+funnel: TOFU
+publishedAt: 2026-11-16
+updatedAt: 2026-11-17
+author: plotra
+pillar: true
+draft: false
+legal: false
+relatedPosts: [ai-floor-plan-generator, massing-to-floor-plan, constraint-based-design]
+image: /img/blog/titel-grundriss-generator.svg
+imageAlt: "Parametric floor plan generator output: floor plate of an apartment building with units by room count and two stair cores"
+cta:
+  titel: "Generate floor plan options for your site"
+  text: "Set up the massing and divide it into apartments. Floor plans are included from the Pro plan."
+  knopf: "Try for free"
+  ziel: app
+faq:
+  - frage: "What is a parametric floor plan generator?"
+    antwort: "Software that creates floor plans from parameters and rules, such as building depth, core type and unit mix, instead of drawing each plan by hand. Change a parameter and the plans update."
+  - frage: "Is a parametric floor plan generator the same as an AI floor plan generator?"
+    antwort: "No. Parametric generators follow explicit rules, so every result can be traced back to them. Many AI generators produce layouts learned from examples, without guaranteeing that dimensions or codes are met."
+  - frage: "Does a floor plan generator replace the architect?"
+    antwort: "No. It speeds up the early question of whether a unit mix fits a building. Generated plans are schematic and need design development."
+---
+
+A **parametric floor plan generator** creates apartment layouts from parameters and rules instead of drawing each plan by hand. You define the building, the circulation and the unit mix; the generator divides each floor into apartments and cores. Change a parameter and the plans update.
+
+<Kasten titel="In short">
+
+- Parametric means rule-based: every result can be traced back to its inputs and rules.
+- In a 34 × 12 m bar, the circulation type alone yields 16, 20 or 24 apartments on almost the same area.
+- A generator is a feasibility tool, not a substitute for design and permit drawings.
+
+</Kasten>
+
+## What is a parametric floor plan generator?
+
+"Parametric" means the design is driven by parameters linked through rules. A wall isn't drawn at a fixed position; it sits where a rule puts it. Typical inputs:
+
+| Input | Examples |
+|---|---|
+| Geometry | building outline from the massing study, storeys, depth |
+| Circulation | <Begriff id="erschliessungstyp">circulation type</Begriff>: two- or three-unit core, access gallery |
+| Programme | target <Begriff id="unit-mix">unit mix</Begriff>, size ranges per unit type |
+| Rules | minimum sizes, daylight, escape routes, accessibility |
+
+The output is a set of floor plates with units and cores, plus metrics such as unit count, mix and <Begriff id="net-to-gross">net-to-gross ratio</Begriff>. Three terms are often confused:
+
+| Approach | How plans are created | Strength | Weakness |
+|---|---|---|---|
+| Parametric | explicit rules and parameters | traceable, checkable | only as good as its rules |
+| Generative design | many options scored against goals | wide solution space | needs good scoring criteria |
+| AI image or layout models | learned from example plans | fast, visually plausible | no guarantee of dimensions or compliance |
+
+More in <Artikel k="ai-floor-plan-generator">AI Floor Plan Generator vs. Parametric Floor Plans</Artikel>.
+
+## How a floor plan generator works
+
+Most generators work in stages. Each stage narrows the options before the next adds detail.
+
+<Grafik bild="/img/blog/grundriss-pipeline-en.svg" breite={1200} hoehe={380} alt="How a parametric floor plan generator works in five stages: skeleton with cores, division into apartments, room zoning, walls and doors, evaluation with metrics" unterschrift="Five stages from building outline to floor plate." />
+
+| Stage | What gets decided |
+|---|---|
+| 1. Skeleton | core positions, driven by circulation type, escape routes and length |
+| 2. Division | units along the facade, scored against target mix, widths and depth |
+| 3. Room zoning | living spaces on the facade, bathroom and storage towards the core |
+| 4. Walls and doors | thicknesses, door positions, usability checks |
+| 5. Evaluation | unit count, mix and areas from the actual plan |
+
+Stage 5 is the one that matters: metrics come from the plan, not from a rule of thumb applied to <Begriff id="bgf">gross floor area</Begriff>.
+
+## Worked example: one bar, three circulation types
+
+Take a bar building of 34 × 12 m with four storeys: 408 m² gross floor area per storey, 1,632 m² in total. The rule of thumb gives 1,632 m² × 0.75 ÷ 70 m² ≈ **17.5 apartments**. The PLOTRA engine divides the same bar into two 17 m sections, each with its own stair core; with an access gallery, one core serves the whole bar.
+
+In German practice the core types have their own names: a *Zweispänner* has two apartments per core and floor, a *Dreispänner* three, and a *Laubengang* is an external access gallery.
+
+<Grafik bild="/img/blog/plan-zwei-zweispaenner-en.svg" breite={1200} hoehe={602} alt="Parametric floor plan generator, two two-unit cores: 34 × 12 m bar with two stair cores and four 2-bedroom apartments of 74 and 75 m²" unterschrift="Two two-unit cores: four 2-bedroom apartments per floor." />
+
+<Grafik bild="/img/blog/plan-laubengang-en.svg" breite={1200} hoehe={602} alt="Access gallery from the floor plan generator: 34 × 12 m bar with one stair core and five 1-bedroom apartments from 47 to 61 m²" unterschrift="Access gallery: five 1-bedroom apartments off one core." />
+
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-en.svg" breite={1200} hoehe={602} alt="Two three-unit cores from the floor plan generator: 34 × 12 m bar with one studio and two 1-bedroom apartments per core" unterschrift="Two three-unit cores: six apartments per floor." />
+
+| Division | Units per floor | Units total | NIA per floor | Avg. unit | Net-to-gross |
+|---|---:|---:|---:|---:|---:|
+| Rule of thumb | – | approx. 17.5 | – | 70 m² | 0.75 |
+| two two-unit cores | 4 | 16 | 297.8 m² | 74 m² | 0.73 |
+| access gallery | 5 | 20 | 288.4 m² | 58 m² | 0.71 |
+| two three-unit cores | 6 | 24 | 289.7 m² | 48 m² | 0.71 |
+
+NIA = net internal area of the apartments from the engine, typical floor; not living area under the German WoFlV standard. Net-to-gross = NIA per floor ÷ 408 m².
+
+Almost the same area, but 16 to 24 apartments. The mix is a second parameter: combine a two-unit core with a three-unit core and you get five apartments per floor.
+
+<Grafik bild="/img/blog/plan-mix-gemischt-en.svg" breite={1200} hoehe={602} alt="Mixed unit mix from the floor plan generator: two-unit core with a 3-bedroom and a 2-bedroom apartment next to a three-unit core with a studio and two 1-bedroom apartments" unterschrift="Mixed: five apartments from studio to 3-bedroom per floor." />
+
+With a 3-bedroom of 79.5 m² and a 2-bedroom of 69.4 m² in the two-unit core, the bar reaches 20 apartments, 293.8 m² NIA per floor and 0.72. How to weigh mixes against each other: <Artikel k="unit-mix-optimization">Unit Mix Optimization</Artikel>.
+
+## Rules and codes in a parametric floor plan generator
+
+A generator only checks what has been encoded. In Germany, several layers shape the floor plate:
+
+| Layer | What it sets |
+|---|---|
+| Federal planning law | site coverage (<Begriff id="grz">GRZ</Begriff>) and floor area ratio (<Begriff id="gfz">GFZ</Begriff>); the massing must respect them |
+| State building code | <Begriff id="abstandsflaeche">setback areas</Begriff>, fire safety by <Begriff id="gebaeudeklasse">building class</Begriff>, escape routes |
+| Accessibility | § 50(1) of the model building code (MBO), state rules, technically DIN 18040-2 |
+| Area measurement | living area under WoFlV or usable area (<Begriff id="nuf">NUF</Begriff>) under DIN 277 |
+| Local bylaws | parking, bike storage, design rules |
+
+<Grafik bild="/img/blog/gebaeudeklassen-en.svg" breite={1200} hoehe={560} alt="German building classes by height: up to 7 m, up to 13 m, above 13 m and high-rise above 22 m, measured to the floor of the top habitable storey" unterschrift="Building class decides the escape route concept, and with it the circulation." />
+
+Whether fire brigade ladders can serve as the second escape route, or a second stair is needed, changes the whole floor plate. Under § 50(1) MBO, buildings with more than two apartments must make the apartments of one storey accessible without steps. Several states go further: North Rhine-Westphalia requires all apartments in building classes 3 to 5 to be accessible, Bavaria and Hamburg one third where a lift exists, Berlin half. An introduction: <Artikel k="german-building-code">German Building Regulations Explained</Artikel>; how rules become code: <Artikel k="rules-as-code">Rules as Code</Artikel>.
+
+## Limits and questions to ask
+
+Generated plans are schematic. They are good enough to count units and judge efficiency, not to submit for a permit. Unusual geometry challenges every generator, and design quality isn't a parameter. Questions that help when choosing a tool:
+
+| Question | Why it matters |
+|---|---|
+| Which codes are encoded, for which country? | If a rule isn't modelled, it isn't checked. |
+| Does it start from your massing? | Otherwise it won't fit your feasibility workflow. |
+| Where do the metrics come from? | They should come from the generated plan, measured to a named standard. |
+| What happens when nothing fits? | A good tool tells you why. |
+| Can you trace a result back to its inputs? | Your client will ask why it's 16 and not 24 apartments. |
+
+A market overview: <Artikel k="floor-plan-generator-comparison">Best Floor Plan Generator Software: An Honest Comparison</Artikel>.
+
+## How PLOTRA generates floor plans
+
+We build PLOTRA, a browser-based tool for early-stage housing studies. You place or generate buildings and read metrics such as gross floor area, NUF, GFZ, GRZ, apartments and parking spaces. From the Pro plan, PLOTRA divides buildings into apartments: the building is split into sections, each with one stair core; for each section the engine picks a typology (two-, three- or four-unit core, access gallery) and a unit mix from a catalogue. The division is deterministic: the same inputs give the same apartments. Exports include DXF, XLSX and PDF.
+
+## Further reading
+
+- <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>
+- <Artikel k="unit-mix-optimization">Unit Mix Optimization</Artikel>
+- <Artikel k="floor-plan-efficiency">Floor Plan Efficiency Metrics</Artikel>
+- <Artikel k="constraint-based-design">Constraint-Based Design Explained</Artikel>

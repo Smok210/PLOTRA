@@ -1,0 +1,111 @@
+---
+title: "Generative KI und parametrisches Design: Was Sprachmodelle bei Grundrissen können und was nicht"
+description: "Generative KI und parametrisches Design im Vergleich: wofür Sprachmodelle in der Planung taugen, wo sie sich verrechnen und wie man beide sinnvoll kombiniert."
+translationKey: generative-ai-vs-parametric
+primaryKeyword: generative KI und parametrisches Design
+secondaryKeywords: [generatives Design vs. generative KI, generatives Design Architektur, parametrisches Design Architektur, KI in der Architektur, Sprachmodelle in der Planung, Raumprogramm mit KI erstellen, KI Halluzinationen Normen, KI Datenschutz Planungsbüro]
+cluster: daten
+funnel: TOFU
+publishedAt: 2026-11-16
+updatedAt: 2026-11-17
+author: plotra
+pillar: false
+draft: false
+legal: false
+image: /img/blog/titel-genai-parametrisch.svg
+imageAlt: "Generative KI und parametrisches Design: Sprachmodell-Vorschlag, Prüfung und maßhaltige Geschossplatte"
+relatedPosts: [ai-floor-plan-generator, parametric-floor-plan-generator, constraint-based-design]
+cta:
+  titel: "Kennzahlen rechnen lassen statt schätzen"
+  text: "Baukörper zeichnen oder zu einer Ziel-GFZ generieren. GFZ, GRZ, BGF und Wohnungen ändern sich mit jedem Baukörper."
+  knopf: "Kostenlos testen"
+  ziel: app
+faq:
+  - frage: "Was ist der Unterschied zwischen generativem Design und generativer KI?"
+    antwort: "Generatives Design erzeugt Varianten aus ausdrücklichen Parametern und Regeln; gleiche Eingaben führen zu nachvollziehbaren Ergebnissen. Generative KI sind gelernte Modelle, die Text oder Bilder nach Mustern aus Trainingsdaten erzeugen und plausible, aber falsche Ergebnisse liefern können."
+  - frage: "Kann ein Sprachmodell einen Grundriss erstellen?"
+    antwort: "Es kann ein Raumprogramm formulieren, Koordinaten ausgeben oder ein Skript schreiben. Maßhaltigkeit, Flächensummen und Normwerte sind dabei nicht garantiert; belastbar wird das Ergebnis erst, wenn ein Rechenwerkzeug die Geometrie erzeugt und Regeln sie prüfen."
+  - frage: "Wofür eignen sich Sprachmodelle in der Architektur?"
+    antwort: "Für Arbeit mit Text: Briefings strukturieren, Satzungstexte zusammenfassen, Skripte entwerfen, Berichte formulieren. Jede Zahl und jede Rechtsangabe muss gegen die Quelle oder eine Rechnung geprüft werden."
+---
+
+**Generative KI und parametrisches Design** lösen verschiedene Aufgaben. Ein parametrisches Werkzeug rechnet: Es erzeugt Geometrie aus Regeln, und jede Fläche lässt sich nachmessen. Ein Sprachmodell formuliert: Es übersetzt Anforderungen und schreibt Skripte, rechnet ohne Werkzeug aber nicht verlässlich.
+
+<Kasten titel="Kurz gesagt">
+
+- Generatives Design rechnet mit Regeln, generative KI setzt Gelerntes wahrscheinlich fort.
+- Sprachmodelle sind stark bei Text, schwach bei Flächen, Summen und Normwerten.
+- Die beste Arbeitsteilung: Das Sprachmodell übersetzt, die Engine rechnet, der Mensch prüft.
+
+</Kasten>
+
+## Begriffe: generatives Design vs. generative KI
+
+**Generatives Design** erzeugt aus Parametern und Regeln viele Varianten und bewertet sie nach Zielen wie Wohnungszahl oder <Begriff id="net-to-gross">Netto-Brutto-Verhältnis</Begriff>. Es baut auf **parametrischem Design** auf: Geometrie hängt über Regeln von Eingaben ab. **Generative KI** sind gelernte Modelle; ein Sprachmodell (LLM) erzeugt Text nach Wahrscheinlichkeiten aus Trainingsdaten, ohne eingebaute Geometrie, Rechenprüfung oder garantiert aktuelles Wissen über Vorschriften.
+
+| | generatives / parametrisches Design | generative KI (Sprachmodell) |
+|---|---|---|
+| Grundlage | ausdrückliche Parameter und Regeln | aus Beispielen gelernte Muster |
+| Ausgabe | Geometrie, Kennzahlen | Text, Code, Tabellen, Bilder |
+| Gleiche Eingabe | nachvollziehbares Ergebnis | kann je Lauf abweichen |
+| Fehlerbild | Regel fehlt oder ist falsch abgebildet | plausible, aber falsche Aussage |
+
+<Grafik bild="/img/blog/genai-vergleich-de.svg" breite={1200} hoehe={520} alt="Generative KI und parametrisches Design im Vergleich: links Parameter und Regeln zu Varianten mit Kennzahlen, rechts Trainingsdaten und Eingabetext zu Text oder Bild" unterschrift="Generatives Design rechnet mit Regeln; generative KI setzt Gelerntes fort." />
+
+## Was Sprachmodelle in der Planung können und was nicht
+
+| Aufgabe | Sprachmodell geeignet? | worauf achten |
+|---|---|---|
+| Briefing in Raumprogramm oder <Begriff id="unit-mix">Wohnungsmix</Begriff> übersetzen | ja | Summen und Anteile nachrechnen |
+| Festsetzungen eines <Begriff id="bebauungsplan">Bebauungsplans</Begriff> zusammenfassen | ja | gegen Original und gültige Fassung prüfen |
+| Skript für Grasshopper oder Python entwerfen | als Entwurf | mit bekannten Werten testen |
+| Bericht, Variantenbeschreibung | ja | Zahlen nur aus der Rechnung |
+| Maßhaltige Geometrie | nein | Überlappungen, Anschlüsse, Breiten prüft es nicht |
+| Flächen und Summen ohne Rechenwerkzeug | nein | Ergebnis kann falsch sein und überzeugt klingen |
+| Normwerte „auswendig“ | nein | veraltete Fassung, anderes Land oder erfundener Wert möglich |
+
+Landesbauordnungen werden regelmäßig geändert, die BayBO etwa zuletzt durch Gesetz vom 23.04.2026. Ein Modell kennt Änderungen nach seinem Trainingsstand nicht.
+
+## Konstruiertes Beispiel: Faktencheck am Riegel 34 × 12 m
+
+Das Beispiel ist **konstruiert**, keine Ausgabe eines bestimmten Modells. Annahme: Riegel 34 × 12 m, vier Geschosse, 408 m² Geschossfläche je Geschoss. Die konstruierte Antwort auf „Wie viele Wohnungen passen?“:
+
+> Je Geschoss 6 Wohnungen à 68 m², zusammen 398 m², das liegt unter 408 m² Geschossfläche. Insgesamt 24 Wohnungen. Abstandsflächen: 0,4 H, mindestens 3 m, das gilt in allen Bundesländern.
+
+Zum Vergleich hat die Teilungs-Engine von PLOTRA denselben Riegel geteilt:
+
+| Prüfpunkt | Aussage im Text | nachgerechnet | Ergebnis |
+|---|---|---|---|
+| Summe | 398 m² | 6 × 68 = 408 m² | Rechenfehler |
+| Bezugsgröße | „unter 408 m² Geschossfläche“ | Maßstab ist die Wohnungsfläche: bei sechs Wohnungen 289,7 m² (Netto-Brutto 0,71) | 118 m² zu viel |
+| Zahl und Größe | 24 Wohnungen à 68 m² | zwei Dreispänner: 24 Wohnungen, Ø 48 m²; zwei Zweispänner: 16 Wohnungen, Ø 74 m² | passt nicht zusammen |
+| Abstandsflächen | „in allen Bundesländern gleich“ | Bayern kennt nach Art. 6 Abs. 5a BayBO einen Sonderfall mit 1 H in Gemeinden über 250 000 Einwohner | so nicht richtig |
+
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-de.svg" breite={1200} hoehe={602} alt="Faktencheck generative KI und parametrisches Design: zwei Dreispänner aus der PLOTRA-Engine im Riegel 34 × 12 m mit sechs Wohnungen je Geschoss zwischen 38 und 54 m²" unterschrift="Sechs Wohnungen je Geschoss passen, aber mit Ø 48 m² statt 68 m²." />
+
+Entscheidend war nicht der Rechenfehler, sondern die Verwechslung von Geschossfläche und Wohnungsfläche. Auch ein sauberer Überschlag hilft nur begrenzt: 1.632 m² × 0,75 ÷ 70 m² ≈ 17,5 Wohnungen, während die Teilung je nach Erschließung 16, 20 oder 24 ergibt. Die Länderunterschiede zeigt <Artikel k="abstandsflaechen-bundeslaender">Abstandsflächen berechnen</Artikel>.
+
+## Generative KI und parametrisches Design kombinieren
+
+1. **Übersetzen:** Das Sprachmodell macht aus Briefing oder Satzung strukturierte Parameter mit Quellenangabe.
+2. **Prüfen:** Ein Mensch gleicht die Parameter mit der Quelle ab.
+3. **Rechnen:** Eine parametrische Engine erzeugt Baukörper, Geschosspläne und Kennzahlen.
+4. **Regeln prüfen:** Ausdrückliche Regeln prüfen die Geometrie, siehe <Artikel k="constraint-based-design">Regelbasierte Grundrissplanung</Artikel>.
+5. **Erklären:** Das Sprachmodell formuliert den Bericht, nur mit Zahlen aus Schritt 3 und 4.
+
+<Grafik bild="/img/blog/genai-ablauf-de.svg" breite={1200} hoehe={400} alt="Generative KI und parametrisches Design kombiniert: Ablauf von Briefing über Sprachmodell, Prüfung durch den Menschen, parametrische Engine und Regelprüfung bis zum Bericht" unterschrift="Das Sprachmodell übersetzt und berichtet, die Zahlen kommen aus der Rechnung." />
+
+**Datenschutz:** Wer Projektdaten in einen Cloud-KI-Dienst eingibt, gibt sie an einen Dritten weiter. Personenbezogene Daten unterliegen dem Datenschutzrecht, Ankaufspreise und nicht öffentliche Planungen oft einer vertraglichen Verschwiegenheit; lesen Sie außerdem, ob der Dienst Eingaben speichert oder zum Training nutzt. Das ist keine Rechtsberatung; klären Sie es mit Ihrer Datenschutzbeauftragten.
+
+## Was PLOTRA dabei übernimmt und was nicht
+
+Wir entwickeln PLOTRA, ein Werkzeug im Browser für frühe Bebauungsstudien im Wohnungsbau. Baukörper lassen sich setzen oder zu einer Ziel-<Begriff id="gfz">GFZ</Begriff> generieren; <Begriff id="grz">GRZ</Begriff>, GFZ, <Begriff id="bgf">BGF</Begriff>, Wohnungen und Stellplätze ändern sich mit jedem Baukörper. <Begriff id="abstandsflaeche">Abstandsflächen</Begriff> prüft PLOTRA nach der MBO-Grundregel. Ab dem Tarif Pro teilt die Engine Baukörper in Wohnungen, wie im Beispiel oben.
+
+PLOTRA fasst keine Satzungen zusammen und gleicht Festsetzungen nicht automatisch ab; Bebauungspläne gibt es nur als Kartenebene für Berlin und Hamburg.
+
+## Weiterlesen
+
+- <Artikel k="ai-floor-plan-generator">KI-Grundriss-Generator oder parametrische Grundrisse</Artikel>
+- <Artikel k="parametric-floor-plan-generator">Parametrischer Grundriss-Generator</Artikel>
+- <Artikel k="constraint-based-design">Regelbasierte Grundrissplanung erklärt</Artikel>
+- <Artikel k="massing-to-floor-plan">Von der Volumenstudie zum Grundriss</Artikel>

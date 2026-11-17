@@ -1,0 +1,190 @@
+---
+# Titel nach Eingang der Daten anpassen
+title: "Feasibility Study Example: Case Study of an Inner-City Site with Several Options"
+description: "A feasibility study example from practice: how an inner-city site in Germany was tested with several massing options in PLOTRA, and what stayed manual."
+translationKey: fallstudie-innenstadt
+primaryKeyword: feasibility study example
+secondaryKeywords: [feasibility study case study, residential feasibility study example, massing options comparison, site feasibility case study, urban infill feasibility study, development feasibility example, compare massing options, real estate feasibility study example]
+cluster: fallstudien
+funnel: BOFU
+publishedAt: 2026-11-16
+updatedAt: 2026-11-16
+author: plotra
+pillar: false
+draft: true
+legal: false
+image: /img/blog/titel-fallstudie.svg
+imageAlt: "Feasibility study example: options on an inner-city site between existing buildings"
+relatedPosts: [volumenstudie-machbarkeitsstudie, machbarkeitsstudie-kosten, massing-to-floor-plan]
+cta:
+  titel: "Run your own options for your site"
+  text: "Enter an address or parcel, draw buildings or generate them to a target FAR, and read GFA, FAR, parking and setback conflicts for every option."
+  knopf: "Try for free"
+  ziel: app
+faq:
+  - frage: "How many options should a feasibility study compare?"
+    antwort: "There is no fixed number. Options are most useful when each one differs in a single key decision, such as building form, height or parking solution. The comparison then shows which decision moves which metric. Options that differ only in details cost time without improving the decision."
+  - frage: "What data do you need for a feasibility study?"
+    antwort: "At a minimum: the site (address or land parcel), the planning framework (in Germany a zoning plan or § 34 of the Federal Building Code for infill sites), the local parking requirements and the client's goals, such as unit count, unit mix and target group. Cost and revenue assumptions are added for the financial appraisal."
+  - frage: "Does a software-based feasibility study replace approval by the building authority?"
+    antwort: "No. Software calculates metrics and checks specific rules; PLOTRA, for example, checks setbacks under the basic rule of the German model building code and the 22 m high-rise threshold. Only the building authority can confirm what is permissible, for instance through a preliminary building decision (Bauvorbescheid)."
+---
+
+<Todo>Platzhalter – article stays draft until all project data is available and the client has agreed to publication (including whether they may be named or must be anonymised)</Todo>
+
+This **feasibility study example** follows a real inner-city site through an early study with several massing options: what data was available at the start, which steps were done in PLOTRA, how the options compare and what was decided. We build PLOTRA, so this case study is not neutral. It is meant to be traceable, which is why it also lists what the tool does not check.
+
+The client's goal was a scheme with <Todo>Platzhalter – actual number of apartments (target value from working title: 120 units; only use if confirmed)</Todo>. The options were produced in <Todo>Platzhalter – actual, measured time for all options (target value from working title: one afternoon; only use if measured)</Todo>.
+
+For the general scope of both study types, see <Artikel k="volumenstudie-machbarkeitsstudie">Massing Study vs. Feasibility Study</Artikel>. The site is in Germany, and PLOTRA starts with German regulations, so German terms appear in brackets.
+
+## The feasibility study example: starting point
+
+The site is located in <Todo>Platzhalter – city and description of the location (e.g. district, perimeter block or gap site, neighbouring buildings); anonymise if required</Todo>. The client was <Todo>Platzhalter – type of client (e.g. developer, housing company, cooperative) and whether they may be named</Todo>.
+
+| Site profile | Details |
+|---|---|
+| Location | [placeholder] |
+| Site area | [placeholder] |
+| Shape and access | [placeholder] |
+| Planning framework | [placeholder] |
+| Surroundings and existing buildings | [placeholder] |
+| Client's goal | [placeholder] |
+
+<Todo>Platzhalter – site profile: location (city, type of location), site area in m², shape and access (street frontages, vehicle access), planning framework (zoning plan with its parameters or § 34 BauGB), surroundings and existing buildings (heights of neighbours), client's goal</Todo>
+
+### Planning framework
+
+The site is governed by <Todo>Platzhalter – zoning plan (Bebauungsplan, with land use, site coverage, FAR, number of full storeys, building limit lines) or infill rule under § 34 BauGB (with relevant surroundings)</Todo>. With a <Begriff id="bebauungsplan">zoning plan</Begriff>, the upper limits are fixed and the study looks for the best use within them. On an unplanned infill site, a project has to fit in with the character of its immediate surroundings, and the study shows which density is plausible. The German system overall is explained in <Artikel k="german-building-code">The German Building Code Explained</Artikel>; for infill sites see the [article on § 34 BauGB](/de/blog/paragraf-34-baugb-machbarkeit/) (in German).
+
+## Brief and constraints
+
+The client's question was: <Todo>Platzhalter – the client's question in one sentence (e.g. maximum unit count for a given mix, acquisition decision, preparing a meeting with the planning department)</Todo>.
+
+| Constraint | Requirement |
+|---|---|
+| Permitted <Begriff id="grz">site coverage ratio (GRZ)</Begriff> | [placeholder] |
+| Permitted or target <Begriff id="gfz">floor area ratio (FAR, GFZ)</Begriff> | [placeholder] |
+| Storeys | [placeholder] |
+| Parking ratio and parking solution | [placeholder] |
+| Target <Begriff id="unit-mix">unit mix</Begriff> | [placeholder] |
+| Other requirements | [placeholder] |
+
+<Todo>Platzhalter – constraints: GRZ, GFZ (permitted or target), number of storeys, parking ratio under the local bylaw and preferred solution (underground garage, parking structure, surface), unit mix (shares by number of rooms or size), other requirements (e.g. share of subsidised housing, commercial ground floor)</Todo>
+
+In inner-city locations parking is often the bottleneck. Required spaces are set by the local parking bylaw (Stellplatzsatzung); see the [article on parking bylaws](/de/blog/stellplatzsatzung-flaechenbedarf-machbarkeit/) (in German).
+
+## Step by step in PLOTRA
+
+<Grafik bild="/img/blog/fallstudie-ablauf-en.svg" breite={1200} hoehe={330} alt="Feasibility study example as a workflow: site, constraints, massing, checks, metrics, floor plates and export, with the checks done outside the software" unterschrift="Approach per option; what stayed outside the software is in the grey band." />
+
+Each step describes what PLOTRA covers, followed by the project specifics.
+
+### 1. Site by address or land parcel
+
+The site is selected by address or land parcel (Flurstück). Map, terrain and surroundings are loaded. Existing neighbouring buildings appear in the 3D model but do not count towards the metrics. Zoning plans are currently available only for Berlin and Hamburg, as a map layer; there is no automatic check against zoning plan parameters.
+
+In this project: <Todo>Platzhalter – how the site was selected (address or parcel, possibly several parcels) and whether the surroundings mattered for building heights</Todo>
+
+### 2. Draw massing or generate it to a target FAR
+
+Buildings can be drawn freely, assembled from building forms such as bars, L-shapes, point blocks and U-shapes, or generated to a target FAR. Storeys and roof form are set per building.
+
+In this project: <Todo>Platzhalter – which building forms were chosen for each option and whether they were drawn or generated</Todo>
+
+### 3. Check setbacks and the high-rise threshold
+
+PLOTRA shows <Begriff id="abstandsflaeche">setback zones (Abstandsflächen)</Begriff> wall by wall under the basic rule of the German model building code (0.4 H, at least 3 m) and highlights overlaps. State-specific rule sets are not available yet. Where state law differs, setbacks have to be recalculated; the differences are listed in the [article on setbacks in all 16 states](/de/blog/abstandsflaechen-berechnen-bundeslaender/) (in German). PLOTRA also checks whether a building reaches the 22 m high-rise threshold.
+
+In this project: <Todo>Platzhalter – which option had setback conflicts, where (site boundary, between own buildings) and how they were resolved; which state law applies and whether setbacks were recalculated</Todo>
+
+### 4. Read metrics, unit mix and parking
+
+<Begriff id="bgf">Gross floor area (GFA)</Begriff>, FAR, site coverage, unit mix and parking update with every building. Parking follows from the parking ratio, as an underground garage, parking structure or surface parking, so every change shows its effect on parking demand. How unit count and mix interact is covered in <Artikel k="unit-mix-optimization">Unit Mix Optimization</Artikel>.
+
+In this project: <Todo>Platzhalter – which parking ratio and parking solution were used and which net-to-gross assumption applied</Todo>
+
+### 5. Floor plates from the Pro plan
+
+From the Pro plan, PLOTRA divides buildings into apartments and generates floor plates with stair cores and party walls. Room zoning is schematic; furniture, dimensioning and living area under the German living space ordinance (WoFlV) are in development. For a feasibility study, this is enough to check whether the assumed mix fits the building depth. More on this in <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>.
+
+In this project: <Todo>Platzhalter – whether floor plates were generated, for which option and what they revealed (e.g. building depth, number of cores)</Todo>
+
+### 6. Export
+
+Results export as PDF (A3/A4), PNG, SVG, DXF, Rhino 3DM, OBJ, XLSX and CSV. Metrics go into your own appraisal, geometry into CAD.
+
+In this project: <Todo>Platzhalter – which exports were used and for what (e.g. PDF for the client meeting, XLSX for the appraisal, DXF for the architect)</Todo>
+
+## Comparing the options
+
+<Grafik bild="/img/blog/fallstudie-lageplan-en.svg" breite={1200} hoehe={490} alt="Feasibility study example with three massing options in a schematic site plan: the same inner-city site with different buildings and setback zones" unterschrift="Schematic options without dimensions – the real building forms follow with the project data." />
+
+The table sets the options side by side. All values come from PLOTRA; setbacks refer to the basic rule of the model building code (MBO).
+
+| Metric | Option A | Option B | Option C |
+|---|---|---|---|
+| Building form | [placeholder] | [placeholder] | [placeholder] |
+| Storeys | [placeholder] | [placeholder] | [placeholder] |
+| GFA | [placeholder] | [placeholder] | [placeholder] |
+| FAR (GFZ) | [placeholder] | [placeholder] | [placeholder] |
+| Site coverage (GRZ) | [placeholder] | [placeholder] | [placeholder] |
+| Apartments | [placeholder] | [placeholder] | [placeholder] |
+| Unit mix | [placeholder] | [placeholder] | [placeholder] |
+| Parking spaces and solution | [placeholder] | [placeholder] | [placeholder] |
+| Setbacks met (MBO basic rule) | [placeholder] | [placeholder] | [placeholder] |
+
+<Todo>Platzhalter – options table, for each option A, B, C: building form, storeys, GFA in m², FAR, site coverage, number of apartments, unit mix (shares), parking (number and solution: underground garage, parking structure, surface), setbacks met yes/no (with location of conflict)</Todo>
+
+<Grafik bild="/img/blog/fallstudie-kennzahlen-en.svg" breite={1200} hoehe={430} alt="Metrics comparison in the feasibility study example: GFA, FAR, apartments and parking for options A, B and C as bars, plus the setback check" unterschrift="Metrics per option; values will be filled in once the project data arrive." />
+
+What the comparison shows: <Todo>Platzhalter – two or three sentences on how to read the table (e.g. which option yields the most apartments, which fails on setbacks or parking, where the target value was reached or missed)</Todo>
+
+## What the study decided
+
+<Todo>Platzhalter – result and recommendation: which option was taken forward and why, what was adjusted, next step (e.g. meeting with the planning department, preliminary building enquiry, acquisition, competition)</Todo>
+
+A feasibility study ends with a recommendation, not a design. Its financial meaning is tested in the client's appraisal; see <Artikel k="residualwert">Residual Land Value Meets Floor Plan</Artikel>.
+
+## What stayed manual
+
+PLOTRA does not check the following. They belong in every feasibility study and have to be handled outside the tool:
+
+- **Zoning plan parameters:** no automatic check. Building lines, land use and density have to be compared by hand. Under § 34 BauGB, whether a project fits in remains a professional judgement.
+- **State law on setbacks:** PLOTRA uses the basic rule of the model building code. Different depths and special rules of the respective state have to be recalculated.
+- **Parking bylaw:** PLOTRA calculates with the parking ratio you enter. Which ratio applies and whether the obligation can be bought out is governed by the state building code and the local bylaw.
+- **Fire safety and escape routes:** not checked. Building class, second escape route and fire brigade access belong to the design; see the [article on building classes and escape routes](/de/blog/gebaeudeklassen-rettungswege-mbo/) (in German).
+- **Accessibility:** no check against DIN 18040-2, the German standard for accessible housing.
+- **Living area under WoFlV:** not calculated yet; GFA is not living area.
+- **Costs and revenues:** PLOTRA provides quantities, not prices.
+- **Coordination with the city and neighbours**, ground conditions, contamination, noise and heritage protection.
+
+In this project: <Todo>Platzhalter – who handled these points in the project (e.g. architect, client) and whether any of them changed the result</Todo>
+
+## Lessons learned
+
+<Todo>Platzhalter – three to five lessons from the project, one sentence each, e.g. on number of options, bottleneck (parking, setbacks, mix), data availability, cooperation with client or authority; confirmed statements only</Todo>
+
+How the effort of a software-based study compares with a traditional one is covered in <Artikel k="machbarkeitsstudie-kosten">What Does a Feasibility Study Cost?</Artikel>. An overview of the tool categories for this phase is in <Artikel k="floor-plan-generator-comparison">Best Floor Plan Generator Software</Artikel>.
+
+## Key figures at a glance
+
+<Kasten titel="Project key figures">
+
+| Metric | Value |
+|---|---|
+| Site area | [placeholder] |
+| Planning framework | [placeholder] |
+| Number of options | [placeholder] |
+| Selected option | [placeholder] |
+| GFA of selected option | [placeholder] |
+| FAR of selected option | [placeholder] |
+| Apartments | [placeholder] |
+| Parking spaces | [placeholder] |
+| Time spent on the options | [placeholder] |
+
+</Kasten>
+
+<Todo>Platzhalter – key figures box: site area in m², planning framework (zoning plan or § 34 BauGB), number of options, selected option, its GFA in m² and FAR, number of apartments (target value from working title 120, only if confirmed), parking spaces, measured time spent (target value from working title one afternoon, only if measured)</Todo>
+
+Terms such as FAR, GFA or net-to-gross ratio are explained in our [glossary](/en/glossary/).

@@ -1,0 +1,100 @@
+---
+title: "Parametric Design in Architecture: 10 Use Cases in Residential Projects Beyond Form-Finding"
+description: "Parametric design architecture beyond form-finding: 10 residential use cases, from zoning and setbacks to unit mix, parking, costs and option comparison."
+translationKey: parametric-design-architecture
+primaryKeyword: parametric design architecture
+secondaryKeywords: [parametric design residential, parametric architecture examples, computational design housing, parametric modelling use cases, parametric design vs parametricism, parametric massing study, rule-based design housing, parametric design workflow architecture]
+cluster: grundrisse
+funnel: TOFU
+publishedAt: 2026-11-16
+updatedAt: 2026-11-17
+author: plotra
+pillar: false
+draft: false
+legal: false
+image: /img/blog/titel-parametrisch.svg
+imageAlt: "Parametric design architecture: massing options driven by parameters"
+relatedPosts: [parametric-floor-plan-generator, massing-to-floor-plan, constraint-based-design]
+cta:
+  titel: "Test parametric massing on your site"
+  text: "Place or generate buildings and watch FAR, site coverage, GFA, units and parking update with every change. Runs in the browser."
+  knopf: "Try for free"
+  ziel: app
+faq:
+  - frage: "What is parametric design in architecture?"
+    antwort: "Designing with geometry driven by parameters and the rules that link them. You define inputs such as height, depth or setback factor, and the model updates whenever one changes."
+  - frage: "Is parametric design the same as parametricism?"
+    antwort: "No. Parametricism is generally used as the name of a style of flowing, complex forms. Parametric design is a method that works just as well for a plain residential bar."
+  - frage: "Do I need to code to use parametric design?"
+    antwort: "Not necessarily. Visual programming lets you build parametric models without writing code, and specialised tools encode common rules for you."
+---
+
+**Parametric design in architecture** means a building model driven by parameters and the rules connecting them: change the storey count or the depth, and everything that depends on it updates. In housing, its most useful applications are not spectacular shapes but faster, consistent checks of density, setbacks, unit mix, parking and costs.
+
+<Kasten titel="In short">
+
+- Parametric design is a method, not a style; it links decisions instead of drawing fixed shapes.
+- In residential projects it pays off from the zoning check through to option comparison.
+- A model only checks the rules it contains; wrong assumptions give consistently wrong numbers.
+
+</Kasten>
+
+## What parametric design architecture means
+
+A parametric model stores relationships: a wall sits where the rule "building depth = 12 m" puts it, setback zones follow wall heights, unit counts follow floor area. **Parametricism**, by contrast, is generally used for a style of flowing forms. A rectangular block under tight zoning rules can be more parametric in its process than a curved landmark.
+
+Models are built with visual programming, for example Grasshopper, described by its maker as "a graphical algorithm editor included with Rhino" (rhino3d.com, as of November 2026), with scripts, or in specialised tools. More in <Artikel k="grasshopper-floor-plan">Grasshopper Floor Plan</Artikel> and <Artikel k="constraint-based-design">Constraint-Based Design Explained</Artikel>.
+
+## 10 parametric design use cases in housing
+
+<Grafik bild="/img/blog/parametrisch-phasen-en.svg" breite={1200} hoehe={440} alt="Parametric design architecture in residential projects: ten use cases arranged along the project phases from site check to option comparison" unterschrift="Ten use cases along the project phases; a changed parameter updates everything downstream." />
+
+| # | Use case | Key parameters | Where it stops |
+|---|---|---|---|
+| 1 | Massing vs. zoning | site area, <Begriff id="grz">GRZ</Begriff>, <Begriff id="gfz">GFZ (FAR)</Begriff>, storeys | reading the <Begriff id="bebauungsplan">Bebauungsplan</Begriff> (zoning plan) stays your job |
+| 2 | Setback envelopes | wall height, factor, minimum depth | the 16 German states deviate from the model code |
+| 3 | Sun and shadow | location, date, heights | sun hours are no daylight proof for rooms |
+| 4 | Unit mix and division | unit types, mix shares, depth | a counted mix is not a designed apartment |
+| 5 | Core position | <Begriff id="erschliessungstyp">circulation type</Begriff>, number of cores | no substitute for the fire safety concept |
+| 6 | Parking | parking ratio, stall grid, ramp | ratios differ by state and bylaw |
+| 7 | Facade grid | axis spacing, window size | thermal and daylight need verification |
+| 8 | Metrics dashboard | all of the above | shows only what is modelled |
+| 9 | Cost from quantities | areas, spaces, your own rates | only as good as the rates |
+| 10 | Option comparison | identical rules for every option | shows trade-offs, doesn't decide them |
+
+## Example: setback envelope
+
+<Begriff id="abstandsflaeche">Abstandsflächen</Begriff> are height-based setback zones in front of each wall. Under the model building code (§ 6 MBO) the depth is 0.4 H, at least 3 m. Assumption: four storeys of 3.0 m, H = 12.0 m.
+
+- setback depth: 0.4 × 12.0 m = **4.80 m**
+- two parallel bars: at least 2 × 4.80 m = **9.60 m** apart
+- one storey more (H = 15.0 m): 6.00 m each, 12.00 m apart
+
+<Grafik bild="/img/blog/parametrisch-setback-en.svg" breite={1200} hoehe={540} alt="Parametric setback envelope: two parallel bars of 25 × 12 m with 4.80 m setback zones and the minimum distance of 9.60 m between them" unterschrift="Four storeys: 4.80 m setback zones, at least 9.60 m between the bars." />
+
+All states compared: [setback distances in all German states](/de/blog/abstandsflaechen-berechnen-bundeslaender/) (in German).
+
+## Example: unit mix and cores in one bar
+
+A bar of 34 × 12 m, four storeys, 408 m² <Begriff id="bgf">GFA</Begriff> per floor (1,632 m² in total). A flat estimate gives 1,632 m² × 0.75 ÷ 70 m² ≈ 17.5 units. A parametric division counts whole units: the PLOTRA engine splits the bar into two 17 m segments with one stair each and picks a typology per segment (German *Zweispänner* and *Dreispänner*: two or three units off one stair per floor).
+
+| Division | Units in total | <Begriff id="net-to-gross">Net-to-gross</Begriff> |
+|---|---:|---:|
+| two two-unit cores | 16 | 0.73 |
+| two-unit + three-unit core | 20 | 0.72 |
+| two three-unit cores | 24 | 0.71 |
+
+<Grafik bild="/img/blog/plan-zweispaenner-dreispaenner-en.svg" breite={1200} hoehe={602} alt="Parametric design architecture example: 34 × 12 m bar divided into a two-unit core and a three-unit core with five apartments per floor" unterschrift="Two-unit plus three-unit core: five apartments per floor, 20 in total." />
+
+Net-to-gross = net internal area per floor ÷ 408 m². More in <Artikel k="unit-mix-optimization">Unit Mix Optimization</Artikel>.
+
+## What PLOTRA does
+
+We are building PLOTRA, a browser tool for early-stage residential studies, starting with German regulations. You place or generate buildings and see GFA, net internal area, FAR, site coverage, units and parking. Setbacks follow the model code's base rule, and the 22 m high-rise threshold is checked. From the Pro plan, PLOTRA divides buildings into apartments with a mix per segment. Exports: PDF, PNG, SVG, DXF, 3DM, OBJ, XLSX, CSV. Zoning plans appear only as a map layer for Berlin and Hamburg, without automatic checks. Costs you calculate with your own rates, for example after exporting to XLSX.
+
+## Further reading
+
+- <Artikel k="parametric-floor-plan-generator">What Is a Parametric Floor Plan Generator?</Artikel>
+- <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>
+- <Artikel k="floor-plan-efficiency">Floor Plan Efficiency Metrics</Artikel>
+- <Artikel k="volumenstudie-machbarkeitsstudie">Massing Study vs. Feasibility Study</Artikel>
