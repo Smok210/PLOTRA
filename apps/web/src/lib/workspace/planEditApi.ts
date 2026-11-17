@@ -1,7 +1,9 @@
 // Anbindung des Grundriss-Editors an den Server (plan-edits, siehe lib/api/endpoints.ts).
 import { ApiError } from '../api/http';
-import { deletePlanEdit, getPlanEdit, listPlanEdits, savePlanEdit } from '../api/endpoints';
+import { checkPlanEdit, deletePlanEdit, getPlanEdit, listPlanEdits, savePlanEdit } from '../api/endpoints';
+import { detailedPlans } from './detailedPlans.svelte';
 import type { FpVariant } from './floorPlanDto';
+import type { PlanCheckResult } from './planCheck';
 import type { PlanEditApi } from './planEditor.svelte';
 
 export const planEditApi: PlanEditApi = {
@@ -15,5 +17,11 @@ export const planEditApi: PlanEditApi = {
     }
   },
   save: (projectId, scenarioId, buildingId, blockIndex, body) => savePlanEdit({ projectId, scenarioId, buildingId, blockIndex }, body),
-  remove: (projectId, scenarioId, buildingId, blockIndex) => deletePlanEdit({ projectId, scenarioId, buildingId, blockIndex })
+  remove: (projectId, scenarioId, buildingId, blockIndex) => deletePlanEdit({ projectId, scenarioId, buildingId, blockIndex }),
+  // Landesrecht, mit dem der Grundriss berechnet wurde (Auftrag); sonst das aktuelle (Standort bzw. Übersteuerung)
+  check: (projectId, scenarioId, buildingId, blockIndex, variant) =>
+    checkPlanEdit<PlanCheckResult>(
+      { projectId, scenarioId, buildingId, blockIndex },
+      { variant: { units: variant.units, model: variant.model }, state: detailedPlans.entries[buildingId]?.job?.settings?.state ?? detailedPlans.legalState }
+    )
 };

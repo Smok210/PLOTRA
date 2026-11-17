@@ -31,5 +31,22 @@
   "Interior wall": "Tabique interior",
   "Clear depth of {room} in m": "Profundidad libre de {room} en m",
   "Discard edits": "Descartar cambios",
-  "Discard": "Descartar"
+  "Discard": "Descartar",
+  "Building law": "Normativa urbanística",
+  "House rule": "Regla propia",
+  "Errors": "Errores",
+  "Warnings": "Advertencias",
+  "Check of the edit": "Comprobación de la edición",
+  "Checking …": "Comprobando …",
+  "Check failed": "La comprobación ha fallado",
+  "{n} new findings": "{n} observaciones nuevas",
+  "No new findings": "Sin observaciones nuevas",
+  "Living area": "Superficie habitable",
+  "{n} findings already in the original plan": "{n} observaciones ya en el plano original",
+  "Areas and unit count follow the edited plan. The grade is that of the original plan and is not recalculated.": "Las superficies y el número de viviendas siguen el plano editado. La nota es la del plano original y no se recalcula.",
+  "Edited – grade of the original plan, not recalculated": "Editado – nota del plano original, sin recalcular",
+  "edited": "editado",
+  "Arising from the edit": "Surgidas por la edición",
+  "From the calculation": "Del cálculo",
+  "original plan, section {n}": "plano original, sección {n}"
 }

@@ -26,6 +26,9 @@
   import { getWorkspace } from '../../lib/workspace/context';
   import { scenarioPrismsBody } from '../../lib/scene/scenarioPrisms';
   import { commonFrame, fpVariantShape, mainAxisAngle, orient, shapeBounds, type ThumbShape } from '../../lib/workspace/planThumbs';
+  import { effectivePlans } from '../../lib/workspace/effectivePlans.svelte';
+  import { planEditor } from '../../lib/workspace/planEditor.svelte';
+  import { isEditFinding } from '../../lib/workspace/planCheck';
 
   interface Props {
     building: BuildingObject;
@@ -43,12 +46,22 @@
   const current = $derived(detailedPlans.isCurrent(building));
   const stale = $derived(!!job && !current && !running);
   const blocks = $derived(job && current ? job.blocks : []);
-  const selected = $derived(detailedPlans.selected(building));
+  /**
+   * gewählte Grundrisse, wie sie gelten (effectivePlans): bearbeitete Abschnitte mit dem gespeicherten Stand und neu berechneten
+   * Kennzahlen (Wohnfläche je Wohnung und gesamt, Wohnungen, Mix). Note und Befunde des Generators bleiben die der Ausgangsfassung.
+   */
+  const selected = $derived(effectivePlans(building));
+  const anyEdited = $derived(selected.some((s) => s.edited));
+  const editedBlock = (i: number) => selected.find((s) => s.blockIndex === i && s.edited) ?? null;
+  /** Befunde der Server-Prüfung, die durch die Bearbeitung entstanden sind (Dok. 52 E3) */
+  const editFindings = $derived(
+    selected.flatMap((s) => (s.edited ? (planEditor.checkOf(building.id, s.blockIndex)?.result?.findings ?? []).filter(isEditFinding).map((f) => ({ ...f, blockIndex: s.blockIndex })) : []))
+  );
   // Grundriss → 3D und Kennzahlen: übernimmt der Arbeitsbereich (Workspace.svelte), auch wenn diese Karte nicht angezeigt wird
   /** Zwischenstände während der Berechnung (beste Variante bisher je Abschnitt) */
   const interim = $derived(running ? detailedPlans.previews(building) : []);
-  const findings = $derived(selected.flatMap((s) => s.variant.findings.map((f) => ({ ...f, blockIndex: s.blockIndex }))));
-  const hard = $derived(findings.filter((f) => f.severity === 'hard').length);
+  const findings = $derived(selected.flatMap((s) => (s.variant.findings ?? []).map((f) => ({ ...f, blockIndex: s.blockIndex, fromBase: s.edited }))));
+  const hard = $derived(findings.filter((f) => f.severity === 'hard').length + editFindings.filter((f) => f.severity === 'error').length);
   const totals = $derived(selected.reduce((a, s) => ({ units: a.units + s.variant.metrics.wohnungen, wf: a.wf + s.variant.metrics.wohnflaecheM2 }), { units: 0, wf: 0 }));
   const unit = $derived.by(() => {
     const m = /^fp:(\d+):(\d+)$/.exec(plan.unitKey ?? '');
@@ -381,6 +394,9 @@
       <span><span class="hk-num">{totals.units}</span> {t('units')} · <span class="hk-num">{formatNumber(totals.wf, 0)}</span> <span class="hk-unit">m² {t('living area')}</span></span>
       <span class:bad={hard > 0}>{hard ? t('{n} hard findings', { n: hard }) : t('law checks passed')}</span>
     </div>
+    {#if anyEdited}
+      <p class="edited-note"><span class="edited-tag">{t('Edited')}</span> {t('Areas and unit count follow the edited plan. The grade is that of the original plan and is not recalculated.')}</p>
+    {/if}
     {/if}
     <ul class="blocks">
       {#each blocks as b (b.blockIndex)}
@@ -394,7 +410,7 @@
             </button>
           {:else}
             <button type="button" class="sec-row" class:on={focus === b.blockIndex} aria-pressed={focus === b.blockIndex} onclick={() => toggleSection(b.blockIndex)}>
-              <span class="sec">{t('Section {n}', { n: b.blockIndex + 1 })}{#if b.split}<span class="approx" title={t('Oblique corner: planned as two straight arms, the wedge at the outer corner stays free.')}> · {t('corner split')}</span>{/if}</span>
+              <span class="sec">{t('Section {n}', { n: b.blockIndex + 1 })}{#if editedBlock(b.blockIndex)}<span class="edited-tag small">{t('Edited')}</span>{/if}{#if b.split}<span class="approx" title={t('Oblique corner: planned as two straight arms, the wedge at the outer corner stays free.')}> · {t('corner split')}</span>{/if}</span>
               {#if b.plan?.variants.length}
                 <span class="muted">{t('Variant {i} of {n}', { i: ci + 1, n: b.plan.variants.length })}{#if b.plan.variants[ci] && !b.plan.variants[ci].conform} · <span class="bad">{t('not compliant')}</span>{/if}</span>
               {:else}
@@ -413,14 +429,17 @@
         <div class="type-grid" role="radiogroup" aria-label={t('Type plans')}>
           {#each focusBlock.plan.variants as v, i (v.key)}
             {@const on = (entry?.choice[focusBlock.blockIndex] ?? 0) === i}
+            {@const ed = editedBlock(focusBlock.blockIndex)}
+            {@const isEd = !!ed && ed.base.key === v.key}
+            {@const m = isEd ? ed!.variant.metrics : v.metrics}
             <button type="button" role="radio" aria-checked={on} class="type-card" class:on class:bad={!v.conform}
-              title={`${v.metrics.wohnungen} ${t('units')} · ${formatNumber(v.metrics.wohnflaecheM2, 0)} m² · ${t('score')} ${v.grade}`}
+              title={`${m.wohnungen} ${t('units')} · ${formatNumber(m.wohnflaecheM2, 0)} m² · ${t('score')} ${v.grade}${isEd ? ` · ${t('Edited – grade of the original plan, not recalculated')}` : ''}`}
               onclick={() => detailedPlans.choose(building.id, focusBlock.blockIndex, i)}>
               {#if shapes[i]}<PlanThumb shape={shapes[i]} {frame} {order} label={`${t('Variant')} ${i + 1}`} bar={i === 0} />{/if}
               <span class="type-meta">
                 <span class="type-n">{i + 1}</span>
-                <span><span class="hk-num">{v.metrics.wohnungen}</span> {t('units')} · <span class="hk-num">{formatNumber(v.metrics.wohnflaecheM2, 0)}</span> m²</span>
-                <span class="grade" class:bad={!v.conform}>{v.grade}</span>
+                <span><span class="hk-num">{m.wohnungen}</span> {t('units')} · <span class="hk-num">{formatNumber(m.wohnflaecheM2, 0)}</span> m²</span>
+                <span class="grade" class:bad={!v.conform}>{v.grade}{#if isEd}<span class="edited-tag small" title={t('Edited – grade of the original plan, not recalculated')}>{t('edited')}</span>{/if}</span>
               </span>
             </button>
           {/each}
@@ -448,12 +467,25 @@
     </div>
   {/if}
 
-  {#if findings.length}
-    <Disclosure id="fp-findings" icon="step-check" title={t('Check report')} summary={t('{n} notes', { n: findings.length })} tone={hard ? 'warn' : 'default'}>
+  {#if findings.length || editFindings.length}
+    <Disclosure id="fp-findings" icon="step-check" title={t('Check report')} summary={t('{n} notes', { n: findings.length + editFindings.length })} tone={hard ? 'warn' : 'default'}>
+      {#if editFindings.length}
+        <span class="f-head">{t('Arising from the edit')}</span>
+        <ul class="findings">
+          {#each editFindings as f, i (i)}
+            <li class:hard={f.severity === 'error'}>
+              <span class="f-title">{f.category === 'law' ? t('Building law') : t('House rule')} · {t('Section {n}', { n: f.blockIndex + 1 })}</span>
+              <span class="f-msg" lang="de">{f.message_de}</span>
+              {#if f.ref}<span class="f-ref">{f.ref}</span>{/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      {#if findings.length && editFindings.length}<span class="f-head">{t('From the calculation')}</span>{/if}
       <ul class="findings">
         {#each findings as f, i (i)}
           <li class:hard={f.severity === 'hard'}>
-            <span class="f-title">{f.title}</span>
+            <span class="f-title">{f.title}{#if f.fromBase} <span class="f-base">· {t('original plan, section {n}', { n: f.blockIndex + 1 })}</span>{/if}</span>
             <span class="f-msg">{f.message}</span>
             {#if f.refs.length}<span class="f-ref">{f.refs.join(' · ')}</span>{/if}
           </li>
@@ -825,6 +857,40 @@
   }
   .f-msg {
     color: var(--ui-text-2);
+  }
+  .f-head {
+    display: block;
+    margin: 4px 0;
+    font-size: var(--ui-fs-1);
+    font-weight: 600;
+    color: var(--ui-text-2);
+  }
+  .f-base {
+    font-weight: 400;
+    color: var(--ui-text-2);
+  }
+  .edited-note {
+    margin: 0;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  .edited-tag {
+    display: inline-block;
+    padding: 0 6px;
+    margin-left: 6px;
+    border-radius: 999px;
+    background: var(--ui-warn-soft);
+    color: var(--ui-warn);
+    font-size: var(--ui-fs-1);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .edited-note .edited-tag {
+    margin-left: 0;
+  }
+  .edited-tag.small {
+    font-size: 10px;
+    padding: 0 5px;
   }
   .f-ref {
     font-family: var(--font-family-mono);

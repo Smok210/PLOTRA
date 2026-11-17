@@ -31,5 +31,22 @@
   "Interior wall": "Parete interna",
   "Clear depth of {room} in m": "Profondità netta di {room} in m",
   "Discard edits": "Annulla modifiche",
-  "Discard": "Annulla"
+  "Discard": "Annulla",
+  "Building law": "Normativa edilizia",
+  "House rule": "Regola interna",
+  "Errors": "Errori",
+  "Warnings": "Avvisi",
+  "Check of the edit": "Verifica della modifica",
+  "Checking …": "Verifica in corso …",
+  "Check failed": "Verifica non riuscita",
+  "{n} new findings": "{n} nuovi rilievi",
+  "No new findings": "Nessun nuovo rilievo",
+  "Living area": "Superficie abitabile",
+  "{n} findings already in the original plan": "{n} rilievi già nella pianta originale",
+  "Areas and unit count follow the edited plan. The grade is that of the original plan and is not recalculated.": "Superfici e numero di alloggi seguono la pianta modificata. Il voto è quello della pianta originale e non viene ricalcolato.",
+  "Edited – grade of the original plan, not recalculated": "Modificato – voto della pianta originale, non ricalcolato",
+  "edited": "modificato",
+  "Arising from the edit": "Derivanti dalla modifica",
+  "From the calculation": "Dal calcolo",
+  "original plan, section {n}": "pianta originale, sezione {n}"
 }

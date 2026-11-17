@@ -31,5 +31,22 @@
   "Interior wall": "Cloison intérieure",
   "Clear depth of {room} in m": "Profondeur libre de {room} en m",
   "Discard edits": "Annuler les modifications",
-  "Discard": "Annuler"
+  "Discard": "Annuler",
+  "Building law": "Droit de la construction",
+  "House rule": "Règle interne",
+  "Errors": "Erreurs",
+  "Warnings": "Avertissements",
+  "Check of the edit": "Contrôle de la modification",
+  "Checking …": "Contrôle en cours …",
+  "Check failed": "Échec du contrôle",
+  "{n} new findings": "{n} nouvelles remarques",
+  "No new findings": "Aucune nouvelle remarque",
+  "Living area": "Surface habitable",
+  "{n} findings already in the original plan": "{n} remarques déjà dans le plan d'origine",
+  "Areas and unit count follow the edited plan. The grade is that of the original plan and is not recalculated.": "Les surfaces et le nombre de logements suivent le plan modifié. La note est celle du plan d'origine et n'est pas recalculée.",
+  "Edited – grade of the original plan, not recalculated": "Modifié – note du plan d'origine, non recalculée",
+  "edited": "modifié",
+  "Arising from the edit": "Issues de la modification",
+  "From the calculation": "Du calcul",
+  "original plan, section {n}": "plan d'origine, section {n}"
 }

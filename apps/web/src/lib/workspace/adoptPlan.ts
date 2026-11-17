@@ -31,20 +31,23 @@ function inRing(q: Point2, r: Point2[], tol: number): boolean {
   return false;
 }
 
-/** Schlüssel eines gewählten Grundrisses je Abschnitt (Variante) */
-export const planKey = (plan: FpPlan, v: FpVariant): string => `${plan.blockIndex}:${v.key}`;
+/**
+ * Schlüssel eines gewählten Grundrisses je Abschnitt (Variante); bei einem bearbeiteten Plan mit dem Bearbeitungsstand (`editKey`,
+ * effectivePlans), damit 3D und Kennzahlen nach jedem gespeicherten Schritt neu übernommen werden.
+ */
+export const planKey = (plan: FpPlan, v: FpVariant, editKey = ''): string => `${plan.blockIndex}:${v.key}${editKey ? `:${editKey}` : ''}`;
 
 /**
  * Abschnitte, deren Volumen dem gewählten Grundriss noch nicht folgen. Kerne gehen nur mit, wenn der Grundriss andere Treppenräume
  * hat als die Teilung (freie Suche ohne Kerne der Teilung oder andere Lage).
  */
-export function adoptionBlocks(b: BuildingObject, selected: { blockIndex: number; plan: FpPlan; variant: FpVariant }[]): AdoptBlock[] {
+export function adoptionBlocks(b: BuildingObject, selected: { blockIndex: number; plan: FpPlan; variant: FpVariant; editKey?: string }[]): AdoptBlock[] {
   if (b.detailing.type !== 'detailed') return [];
   const blocks = b.detailing.blocks;
   const out: AdoptBlock[] = [];
   for (const s of selected) {
     const bl = blocks[s.blockIndex];
-    const key = planKey(s.plan, s.variant);
+    const key = planKey(s.plan, s.variant, s.editKey);
     if (!bl || bl.floorplanKey === key || !s.variant.units.length) continue;
     const tCores = bl.teilung?.cores ?? [];
     const pCores = s.variant.cores.map((c) => [...c.stair, ...c.landing, ...(c.lift ?? [])]).filter((c) => c.length >= 3);

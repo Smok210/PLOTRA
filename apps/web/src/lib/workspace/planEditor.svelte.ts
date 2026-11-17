@@ -7,6 +7,8 @@
 
 import { applyPlanOps, checkPlanEdit, compactOps, type PlanEditResult, type PlanIssue, type PlanOp } from './planEdit';
 import type { FpVariant } from './floorPlanDto';
+import { withEditedMetrics } from './planMetrics';
+import { isEditFinding, opsSignature, type PlanCheckResult, type PlanCheckState } from './planCheck';
 
 /** gespeicherte Bearbeitung, wie der Server sie führt (ohne Ausgangsfassung) */
 export interface StoredPlanEdit {
@@ -24,6 +26,8 @@ export interface PlanEditApi {
   get(projectId: string, scenarioId: string, buildingId: string, blockIndex: number): Promise<{ edit: StoredPlanEdit; base: FpVariant } | null>;
   save(projectId: string, scenarioId: string, buildingId: string, blockIndex: number, body: { variantKey: string; generatorVersion: string | null; base?: FpVariant; ops: PlanOp[]; ifRevision?: number }): Promise<StoredPlanEdit>;
   remove(projectId: string, scenarioId: string, buildingId: string, blockIndex: number): Promise<void>;
+  /** Server-Prüfung der bearbeiteten Variante (Dok. 52 E3); fehlt = keine Prüfung */
+  check?(projectId: string, scenarioId: string, buildingId: string, blockIndex: number, variant: Pick<FpVariant, 'units' | 'model'>): Promise<PlanCheckResult>;
 }
 
 export type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
@@ -44,6 +48,14 @@ interface Entry {
 
 const keyOf = (buildingId: string, blockIndex: number): string => `${buildingId}:${blockIndex}`;
 const SAVE_DELAY_MS = 700;
+/** Prüfung nach dem Speichern: entprellt, damit schnelle Folgen von Schritten nur einmal geprüft werden */
+const CHECK_DELAY_MS = 400;
+
+/** Ausgangsfassung + Operationen, mit neu berechneten Kennzahlen (Wohnfläche je Wohnung und gesamt) */
+const applyEdits = (base: FpVariant, ops: readonly PlanOp[]): PlanEditResult => {
+  const res = applyPlanOps(base, ops);
+  return res.parts ? { ...res, variant: withEditedMetrics(res.variant, base) } : res;
+};
 
 class PlanEditor {
   entries = $state<Record<string, Entry>>({});
@@ -52,12 +64,16 @@ class PlanEditor {
   /** ausgewähltes Bauteil im Bearbeitungsmodus */
   selection = $state<{ key: string; kind: 'furniture' | 'door' | 'room' | 'wall'; id: string } | null>(null);
   readOnly = $state(false);
+  /** Server-Prüfung je Abschnitt (Schlüssel wie entries) */
+  checks = $state<Record<string, PlanCheckState>>({});
 
   #projectId = '';
   #scenarioId = '';
   #api: PlanEditApi | null = null;
   #timers = new Map<string, ReturnType<typeof setTimeout>>();
   #results = new Map<string, { base: FpVariant; ops: PlanOp[]; preview: PlanOp | null; res: PlanEditResult }>();
+  #committed = new Map<string, { base: FpVariant; ops: PlanOp[]; res: PlanEditResult }>();
+  #checkTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   /** Projekt und Variante wechseln: gespeicherte Bearbeitungen laden (ohne Ausgangsfassungen; die kommen beim Anzeigen) */
   async connect(projectId: string, scenarioId: string, api: PlanEditApi | null, readOnly = false): Promise<void> {
@@ -66,7 +82,11 @@ class PlanEditor {
     void this.flush();
     for (const t of this.#timers.values()) clearTimeout(t);
     this.#timers.clear();
+    for (const t of this.#checkTimers.values()) clearTimeout(t);
+    this.#checkTimers.clear();
     this.#results.clear();
+    this.#committed.clear();
+    this.checks = {};
     this.#projectId = projectId;
     this.#scenarioId = scenarioId;
     this.#api = api;
@@ -124,6 +144,8 @@ class PlanEditor {
       if (!cur || cur.base) return;
       if (!got) { const { [key]: _gone, ...rest } = this.entries; this.entries = rest; return; }
       this.entries[key] = { ...cur, base: got.base, revision: got.edit.revision, ops: cur.save === 'saved' ? got.edit.ops : cur.ops };
+      // gespeicherte Bearbeitung nach dem Laden einmal prüfen (Befunde auch ohne neuen Schritt)
+      this.#scheduleCheck(key);
     } catch {
       const cur = this.entries[key];
       if (cur) this.entries[key] = { ...cur, save: 'error', error: 'load' };
@@ -145,10 +167,49 @@ class PlanEditor {
     let res: PlanEditResult;
     if (hit && hit.base === e.base && hit.ops === e.ops && hit.preview === pv) res = hit.res;
     else {
-      res = applyPlanOps(e.base, pv ? [...e.ops, pv] : e.ops);
+      res = applyEdits(e.base, pv ? [...e.ops, pv] : e.ops);
       this.#results.set(key, { base: e.base, ops: e.ops, preview: pv, res });
     }
     return { base: e.base, res, issues: checkPlanEdit(res, pv ? [...e.ops, pv] : e.ops) };
+  }
+
+  /**
+   * Gespeicherter bzw. übernommener Stand ohne laufende Vorschau (3D, Kennzahlen, Export): Ausgangsfassung + Operationen mit neu
+   * berechneten Kennzahlen und einer Signatur des Bearbeitungsstands. null ohne Bearbeitung oder solange die Ausgangsfassung fehlt.
+   */
+  committed(buildingId: string, blockIndex: number): { base: FpVariant; res: PlanEditResult; sig: string } | null {
+    const key = keyOf(buildingId, blockIndex);
+    const e = this.entries[key];
+    if (!e?.base || !e.ops.length) return null;
+    const hit = this.#committed.get(key);
+    let res: PlanEditResult;
+    if (hit && hit.base === e.base && hit.ops === e.ops) res = hit.res;
+    else {
+      res = applyEdits(e.base, e.ops);
+      this.#committed.set(key, { base: e.base, ops: e.ops, res });
+    }
+    return { base: e.base, res, sig: this.signature(buildingId, blockIndex) };
+  }
+
+  /** Bearbeitungsstand eines Abschnitts als kurze Zeichenkette (Operationen; leer ohne Bearbeitung) */
+  signature(buildingId: string, blockIndex: number): string {
+    const e = this.entry(buildingId, blockIndex);
+    return e && e.ops.length ? `e${opsSignature(e.ops)}` : '';
+  }
+
+  /** Ergebnis der Server-Prüfung eines Abschnitts (null: noch nicht geprüft oder ohne Bearbeitung) */
+  checkOf(buildingId: string, blockIndex: number): PlanCheckState | null {
+    return this.checks[keyOf(buildingId, blockIndex)] ?? null;
+  }
+
+  /** Ids der Bauteile mit Befunden aus der Bearbeitung (Server), für die Hervorhebung im Plan */
+  checkIds(buildingId: string): string[] {
+    const out: string[] = [];
+    for (const [k, c] of Object.entries(this.checks)) {
+      if (!k.startsWith(`${buildingId}:`) || !c.result) continue;
+      for (const f of c.result.findings) if (isEditFinding(f) && f.ids[0]) out.push(f.ids[0]);
+    }
+    return out;
   }
 
   /** Bearbeitung eines Abschnitts beginnen: friert die gezeigte Variante als Ausgangsfassung ein (falls noch keine besteht) */
@@ -204,6 +265,8 @@ class PlanEditor {
     const { [key]: _gone, ...rest } = this.entries;
     this.entries = rest;
     this.#results.delete(key);
+    this.#committed.delete(key);
+    this.#clearCheck(key);
     if (this.selection?.key === key) this.selection = null;
     if (this.preview?.key === key) this.preview = null;
     if (e.revision > 0 && this.#api) {
@@ -216,6 +279,45 @@ class PlanEditor {
     if (old) clearTimeout(old);
     if (!this.#api) return;
     this.#timers.set(key, setTimeout(() => void this.flush(key), SAVE_DELAY_MS));
+  }
+
+  #clearCheck(key: string): void {
+    const t = this.#checkTimers.get(key);
+    if (t) clearTimeout(t);
+    this.#checkTimers.delete(key);
+    if (this.checks[key]) { const { [key]: _gone, ...rest } = this.checks; this.checks = rest; }
+  }
+
+  #scheduleCheck(key: string): void {
+    const old = this.#checkTimers.get(key);
+    if (old) clearTimeout(old);
+    if (!this.#api?.check) return;
+    this.#checkTimers.set(key, setTimeout(() => void this.runCheck(key), CHECK_DELAY_MS));
+  }
+
+  /** Server-Prüfung des gespeicherten Stands eines Abschnitts (sofort; sonst entprellt nach dem Speichern) */
+  async runCheck(key: string): Promise<void> {
+    const t = this.#checkTimers.get(key);
+    if (t) clearTimeout(t);
+    this.#checkTimers.delete(key);
+    const e = this.entries[key];
+    const api = this.#api;
+    if (!e || !api?.check) return;
+    // ohne Operationen gilt die Ausgangsfassung: nichts aus der Bearbeitung zu prüfen
+    const c = this.committed(e.buildingId, e.blockIndex);
+    if (!c || !c.res.parts) return this.#clearCheck(key);
+    const sig = c.sig;
+    const project = this.#projectId, scenario = this.#scenarioId;
+    const prev = this.checks[key];
+    this.checks[key] = { status: 'pending', sig, result: prev?.result ?? null };
+    try {
+      const result = await api.check(project, scenario, e.buildingId, e.blockIndex, { units: c.res.variant.units, model: c.res.variant.model });
+      // inzwischen anderer Stand, anderes Projekt oder verworfen: Ergebnis verwerfen
+      if (project !== this.#projectId || scenario !== this.#scenarioId || this.checks[key]?.sig !== sig) return;
+      this.checks[key] = { status: 'done', sig, result };
+    } catch {
+      if (this.checks[key]?.sig === sig) this.checks[key] = { status: 'error', sig, result: null };
+    }
   }
 
   /** sofort speichern (Tests, Verlassen des Bearbeitungsmodus) */
@@ -242,6 +344,7 @@ class PlanEditor {
         const again = cur.ops !== sent;
         this.entries[k] = { ...cur, revision: saved.revision, save: again ? 'dirty' : 'saved', error: null };
         if (again) this.#schedule(k);
+        else this.#scheduleCheck(k);
       } catch (err) {
         const cur = this.entries[k];
         if (cur) this.entries[k] = { ...cur, save: 'error', error: err instanceof Error ? err.message : 'save' };

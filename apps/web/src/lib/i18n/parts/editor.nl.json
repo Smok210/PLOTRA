@@ -31,5 +31,22 @@
   "Interior wall": "Binnenwand",
   "Clear depth of {room} in m": "Vrije diepte van {room} in m",
   "Discard edits": "Bewerkingen verwerpen",
-  "Discard": "Verwerpen"
+  "Discard": "Verwerpen",
+  "Building law": "Bouwregelgeving",
+  "House rule": "Eigen regel",
+  "Errors": "Fouten",
+  "Warnings": "Waarschuwingen",
+  "Check of the edit": "Controle van de bewerking",
+  "Checking …": "Wordt gecontroleerd …",
+  "Check failed": "Controle mislukt",
+  "{n} new findings": "{n} nieuwe bevindingen",
+  "No new findings": "Geen nieuwe bevindingen",
+  "Living area": "Woonoppervlakte",
+  "{n} findings already in the original plan": "{n} bevindingen al in de oorspronkelijke plattegrond",
+  "Areas and unit count follow the edited plan. The grade is that of the original plan and is not recalculated.": "Oppervlakten en aantal woningen volgen de bewerkte plattegrond. Het cijfer is dat van de oorspronkelijke plattegrond en wordt niet opnieuw berekend.",
+  "Edited – grade of the original plan, not recalculated": "Bewerkt – cijfer van de oorspronkelijke plattegrond, niet opnieuw berekend",
+  "edited": "bewerkt",
+  "Arising from the edit": "Ontstaan door de bewerking",
+  "From the calculation": "Uit de berekening",
+  "original plan, section {n}": "oorspronkelijke plattegrond, sectie {n}"
 }

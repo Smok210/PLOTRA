@@ -6,6 +6,7 @@ import { centroid, transformPoints } from '../util/geo';
 import type { SitePlanModel, PlanLayer } from '../workspace/sitePlan';
 import { labelPoint, roman } from '../workspace/sitePlan';
 import { extractFloor, roomSchema, unitFloors, type Ring } from '../workspace/floorPlan';
+import { fpModelToBuilding, fpWallPoint, parseFpModel, ZI_TO_UNIT, type FpVariant, type PtM } from '../workspace/floorPlanDto';
 
 export type DxfEntity =
   | { kind: 'polyline'; layer: string; pts: Point2[]; closed?: boolean }
@@ -122,19 +123,34 @@ export const FLOOR_LAYERS = {
   unit: { name: 'HK_WOHNUNGEN', color: 5 },
   room: { name: 'HK_RAEUME', color: 8 },
   core: { name: 'HK_KERNE', color: 1 },
+  wall: { name: 'HK_WAENDE', color: 7 },
   text: { name: 'HK_TEXT', color: 7 }
 } satisfies Record<string, DxfLayer>;
+
+/** detaillierter Grundriss je Abschnitt, wie er gilt (berechnet oder bearbeitet; effectivePlans) */
+export type FloorPlanDetail = (b: BuildingObject) => { blockIndex: number; variant: FpVariant }[];
+let detailSource: FloorPlanDetail | null = null;
+/**
+ * Quelle der detaillierten Grundrisse für floorPlanDXF (der Arbeitsbereich setzt effectivePlans, Dok. 52 E3): Abschnitte mit
+ * detailliertem Plan werden mit dessen Wohnungen, Räumen und Wänden geschrieben – bearbeitete im bearbeiteten Stand. Ohne Quelle
+ * (null) wie bisher aus den Volumen und der Raumzonierung.
+ */
+export function setFloorPlanDetail(fn: FloorPlanDetail | null): void {
+  detailSource = fn;
+}
 
 /**
  * Floor plans of one building. Coordinates in the site system (same origin as the site plan), so floors lie on top of
  * each other and on the site plan. One layer set per floor (suffix _EG, _OG1 …) when several floors are written.
  * @param label translated names: unit types and rooms
  */
-export function floorPlanDXF(b: BuildingObject, floors: number[] | 'all', label: (s: string) => string = (s) => s): string {
+export function floorPlanDXF(b: BuildingObject, floors: number[] | 'all', label: (s: string) => string = (s) => s, detailed: { blockIndex: number; variant: FpVariant }[] = detailSource?.(b) ?? []): string {
   const list = floors === 'all' ? unitFloors(b) : floors;
   const es: DxfEntity[] = [];
   const layers: DxfLayer[] = [];
   const world = (r: Ring): Point2[] => transformPoints(r.map(([x, y]) => ({ x, y })), b.transformation);
+  const worldM = (r: readonly PtM[]): Point2[] => transformPoints(r.map((p) => ({ x: p.x, y: p.y })), b.transformation);
+  const det = new Map(detailed.filter((d) => d.variant.units.length).map((d) => [d.blockIndex, d.variant]));
   for (const f of list) {
     const fp = extractFloor(b, f);
     if (!fp) continue;
@@ -143,7 +159,39 @@ export function floorPlanDXF(b: BuildingObject, floors: number[] | 'all', label:
     layers.push(...Object.values(L));
     for (const r of fp.outline) es.push({ kind: 'polyline', layer: L.outline.name, pts: world(r) });
     for (const r of fp.cores) es.push({ kind: 'polyline', layer: L.core.name, pts: world(r) });
+    // Abschnitte mit detailliertem Grundriss: Wohnungen, Räume und Wände aus dem Plan (wie das Plan-Blatt, für jedes Wohngeschoss)
+    const drawn = new Set<number>();
     for (const u of fp.units) {
+      const v = det.get(u.blockIndex);
+      if (!v || drawn.has(u.blockIndex)) continue;
+      drawn.add(u.blockIndex);
+      for (const du of v.units) {
+        const pts = worldM(du.polygon);
+        if (pts.length < 3) continue;
+        es.push({ kind: 'polyline', layer: L.unit.name, pts });
+        const c = centroid(pts);
+        es.push({ kind: 'text', layer: L.text.name, x: c.x, y: c.y + 0.6, height: 0.35, text: `${label(ZI_TO_UNIT[du.unitType] ?? du.unitType)} ${du.woflvM2.toFixed(1)} m2`, center: true });
+        for (const r of du.rooms) {
+          const rp = worldM(r.polygon);
+          if (rp.length < 3) continue;
+          es.push({ kind: 'polyline', layer: L.room.name, pts: rp });
+          const rc = centroid(rp);
+          es.push({ kind: 'text', layer: L.text.name, x: rc.x, y: rc.y - 0.5, height: 0.22, text: `${r.label} ${r.areaM2.toFixed(1)}`, center: true });
+        }
+      }
+      // schiefe Ecke mit zurückgedrehter Zeichnung: das Modell liegt im rechtwinkligen Rahmen, seine Wände passen nicht zum Plan
+      for (const part of (parseFpModel(v) ?? []).filter((p) => !p.skew?.rectified)) {
+        for (const w of part.walls) {
+          const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+          if (!(len > 0) || !(w.thickness > 0)) continue;
+          const h = w.thickness / 2;
+          const ring = [fpWallPoint(w, 0, -h), fpWallPoint(w, len, -h), fpWallPoint(w, len, h), fpWallPoint(w, 0, h)].map((q) => fpModelToBuilding(part.frame, q));
+          es.push({ kind: 'polyline', layer: L.wall.name, pts: worldM(ring) });
+        }
+      }
+    }
+    for (const u of fp.units) {
+      if (drawn.has(u.blockIndex)) continue;
       const pts = world(u.ring);
       es.push({ kind: 'polyline', layer: L.unit.name, pts });
       const c = centroid(pts);

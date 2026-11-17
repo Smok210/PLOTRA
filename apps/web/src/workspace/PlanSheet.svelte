@@ -16,6 +16,7 @@
   import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
   import { ZI_TO_UNIT } from '../lib/workspace/floorPlanDto';
   import DetailedPlanLayer from './DetailedPlanLayer.svelte';
+  import PlanEditFindings from './PlanEditFindings.svelte';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
   import { facadeBands, originLabel } from '../lib/workspace/environment';
   import { unitTypeColor } from '../lib/scene/SceneView';
@@ -88,7 +89,7 @@
   });
   const editMap = $derived(Object.fromEntries(shown.flatMap((x) => (x.live ? [[x.blockIndex, { base: x.live.base, edit: { parts: x.live.res.parts!, touchedWalls: x.live.res.touchedWalls, removed: x.live.res.removed } }]] : []))));
   const issues = $derived(shown.flatMap((x) => x.live?.issues ?? []));
-  const flagged = $derived(new Set(issues.map((i) => i.id)));
+  const flagged = $derived(new Set([...issues.map((i) => i.id), ...(building ? planEditor.checkIds(building.id) : [])]));
   const canEdit = $derived(mode === 'final' && !!building && !overview && !ws.readOnly && shown.some((x) => parseFpModel(x.variant)?.every((p) => !p.skew?.rectified)));
   $effect(() => { if (!canEdit && editing) stopEditing(); });
   const activeBlock = $derived(editBlock ?? shown[0]?.blockIndex ?? null);
@@ -742,6 +743,7 @@
           {#if activeEntry && (activeEntry.ops.length || activeEntry.revision > 0)}<IconButton size="small" icon="eraser" label={t('Reset edits')} placement="bottom" onclick={resetEdits} />{/if}
           <button class="done" type="button" onclick={stopEditing}>{t('Done')}</button>
         </div>
+        <PlanEditFindings buildingId={building.id} blocks={shown.map((x) => x.blockIndex)} />
       {/if}
       <div class="north" title={t('North')} aria-label={t('North')}>
         <svg viewBox="0 0 24 24" width="30" height="30" style:transform="rotate({north}deg)" aria-hidden="true">
