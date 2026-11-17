@@ -385,7 +385,12 @@ export function analysePlate(input: GenInput, P: ProfileView): PlateContext {
   // 1,23 ≤ 1,3) wurde es sonst fälschlich Punkthaus (nur 4 WE, D-11 scheitert, ANCHOR-INCOMPATIBLE), bei 13 m (1,35) nicht.
   const fixedCoreOnFacade = input.pipeline === 'v2' && !!input.anchoredDivision?.fields.length && fixedCoresLocal.some((c) =>
     Math.min(c.rect.x0 - innerBB.x0, innerBB.x1 - c.rect.x1, c.rect.y0 - innerBB.y0, innerBB.y1 - c.rect.y1) <= FIXED_CORE_FACADE_TOL_MM);
-  if (!armRects.length && isSingleRect && aspect(innerBB) <= ptRatio[1] + 1e-9 && pointBigEnough && !fixedCoreOnFacade) {
+  // Punkthaus der Engine (v2, 17.11.2026): fester Kern innen (nicht an der Fassade), die Felder der Teilung liegen als Windmühle
+  // um ihn. Das freie Punkthaus-Skelett setzt einen eigenen Zentralkern und kennt keine Armrahmen – die Felder ließen sich nie
+  // übernehmen („Kein Grundgerüst trägt die Teilung"). Solche Stücke gelten als ein Arm; das Skelett mit dem festen Innenkern
+  // (skeleton.ts fixedInnerCoreSkeletons) übernimmt Kern und Felder unverändert.
+  const fixedCoreInside = input.pipeline === 'v2' && !!input.anchoredDivision?.fields.length && fixedCoresLocal.length === 1 && !fixedCoreOnFacade;
+  if (!armRects.length && isSingleRect && aspect(innerBB) <= ptRatio[1] + 1e-9 && pointBigEnough && !fixedCoreOnFacade && !fixedCoreInside) {
     shapeClass = 'point';
     jointRects = [];
   } else {

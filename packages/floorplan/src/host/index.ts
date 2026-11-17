@@ -150,8 +150,10 @@ const PACKAGE_VERSION = '0.1.0';
  *    Trapezkern; Zeichnung aus dem Modell erzeugt; Modell im Gebäuderahmen (skew.rectified false, skewStage 4).
  * 28 (Zweig bauteil-e5, Dok. 53 E5) = Modellstufe: Pfeiler zwischen gleitenden Öffnungen bleiben (Prüfregel PFEILER, hart),
  *    Möbeldrehung im Gebäuderahmen; Modell mit Wandöffnungen ohne Tür (`openings`).
+ * 29 (Zweig wt/punkthaus) = Punkthaus der Teilung (Windmühle um den innenliegenden Kern): Skelett mit festem Innenkern (Eckkern mit
+ *    Stichflur), Felder der Teilung unverändert – vorher „Kein Grundgerüst trägt die Teilung".
  */
-const DTO_REVISION = 28;
+const DTO_REVISION = 29;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

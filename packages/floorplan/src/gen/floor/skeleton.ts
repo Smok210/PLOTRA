@@ -1031,6 +1031,78 @@ function fixedJointCoreSkeleton(env: ArmEnv): Skeleton | null {
   return ext ? { ...sk, circulation: [...sk.circulation, { id: makeId('circ', 'landing-ext', 'eck'), kind: 'LANDING', rect: { ...ext }, coreId: sk.cores[0]!.id }] } : sk;
 }
 
+/**
+ * Punkthaus der Baukörper-Engine (pipeline 'v2', 17.11.2026): ein gerades Stück mit EINEM festen Kern im Inneren (keine
+ * Kernseite an der Fassade), die Felder der Teilung liegen als Windmühle um ihn. Der Kern bleibt unverändert an seiner Stelle
+ * (kein A-16-Verlegen an die Fassade): Kernart wie beim festen Eckkern nach dem Kernmaß – `stairEck+lift` (Stichflur neben der
+ * Treppe vom Podest bis an die Gegenseite des Kerns, so liegt jede der vier Wohnungen an Podest oder Stichflur), bis 6 m der
+ * Querkern. Je Lage des Podests (zwei Seiten) und des Stichflurs (gespiegelt) ein Skelett; die Auswahl in gen/pipeline nimmt
+ * das erste, dessen Erschließung alle Felder erreicht (partitionFromFields: Eingang je Feld am Podest/Stichflur).
+ */
+function fixedInnerCoreSkeletons(env: ArmEnv): Skeleton[] {
+  const { plate, pre, P, input, rejections } = env;
+  if (input.pipeline !== 'v2' || !input.anchoredDivision?.fields.length) return [];
+  if (plate.shapeClass !== 'bar' || plate.arms.length !== 1 || plate.joints.length !== 0 || plate.fixedCoresLocal.length !== 1) return [];
+  const arm = plate.arms[0] as Arm;
+  const R = (plate.fixedCoresLocal[0] as { rect: Rect }).rect;
+  const A = arm.rect;
+  // Kern innen: zu jeder Fassade bleibt mindestens ein Raum (sonst ist es ein Kern an der Fassade – Regelmodul des Arms)
+  if (Math.min(R.x0 - A.x0, A.x1 - R.x1, R.y0 - A.y0, A.y1 - R.y1) < INNER_CORE_MIN_MARGIN_MM) return [];
+  const rw = R.x1 - R.x0;
+  const rh = R.y1 - R.y0;
+  const kind: CoreKind = Math.max(rw, rh) > 6000 ? 'stairEck+lift' : 'stairQuer+lift';
+  const cb0 = buildCoreBaustein(kind, P, input.building, input.mode, pre.liftPlanned ?? pre.liftRequired);
+  const devY = Math.max(Math.abs(cb0.w - rw), Math.abs(cb0.d - rh));
+  const devX = Math.max(Math.abs(cb0.d - rw), Math.abs(cb0.w - rh));
+  const facing: 'x' | 'y' = devY <= devX ? 'y' : 'x';
+  const dev = Math.min(devY, devX);
+  if (dev > FIXED_CORE_ADAPT_MM) {
+    rejections.push(rejection('skeleton', `fixedInner|${kind}`, 'A-16', `Fester Innenkern ${fmtM(rw)} × ${fmtM(rh)} passt nicht zur Kernart ${kind} (${fmtM(cb0.w)} × ${fmtM(cb0.d)}) – nicht übernommen`, { measured: toM(dev), required: toM(FIXED_CORE_ADAPT_MM) }));
+    return [];
+  }
+  // wie beim festen Eckkern: das Podest nimmt eine Maßabweichung bis FIXED_CORE_ADAPT_MM auf (Treppe und Aufzug fest)
+  const w = facing === 'y' ? rw : rh;
+  const d = facing === 'y' ? rh : rw;
+  const cbA: CoreBaustein = w === cb0.w && d === cb0.d ? cb0 : {
+    ...cb0,
+    id: makeId('cb', kind, w, d),
+    w,
+    d,
+    landing: rect(cb0.landing.x0, cb0.landing.y0, w, d),
+    stair: rect(cb0.stair.x0, cb0.stair.y0, cb0.stair.x1 === cb0.w ? w : cb0.stair.x1, cb0.stair.y1),
+    ...(cb0.landingExt ? { landingExt: rect(cb0.landingExt.x0, cb0.landingExt.y0, w, cb0.landingExt.y1) } : {}),
+  };
+  const flipX = (q: Rect): Rect => rect(cbA.w - q.x1, q.y0, cbA.w - q.x0, q.y1);
+  const cbB: CoreBaustein = { ...cbA, id: `${cbA.id}~m`, stair: flipX(cbA.stair), landing: flipX(cbA.landing), ...(cbA.landingExt ? { landingExt: flipX(cbA.landingExt) } : {}), shafts: cbA.shafts.map(flipX), ...(cbA.lift ? { lift: flipX(cbA.lift) } : {}) };
+  const units = input.anchoredDivision.fields.length;
+  const typology: Typology = units <= 2 ? 'Zweispaenner' : units === 3 ? 'Dreispaenner' : 'Vierspaenner';
+  const out: Skeleton[] = [];
+  const sides: ('N' | 'S' | 'E' | 'W')[] = facing === 'y' ? ['N', 'S'] : ['E', 'W'];
+  for (const side of sides) {
+    for (const cb of [cbA, cbB]) {
+      const t = coreTransform(cb, R, side);
+      const rectL = applyD4Rect(t, rect(0, 0, cb.w, cb.d));
+      if (!rectEquals(rectL, R)) throw new RangeError('Fester Innenkern: Kerntransformation inkonsistent');
+      const mirrored = cb === cbB;
+      const keyPart = `${typology}|fixedInner|${kind}|${units}`;
+      const option: ArmOption = { armId: arm.id, typology, cores: [], behind: 'none', side: 'lo', gallery: false, score: 0.7 - (side === sides[0] ? 0 : 0.002) - (mirrored ? 0.001 : 0), unitsPerCore: [], keyPart, trace: [] };
+      const draft: CornerCoreDraft = {
+        placement: { armId: null, baustein: cb, transform: t, rect: rectL, landing: applyD4Rect(t, cb.landing), ...(cb.landingExt ? { landingExt: applyD4Rect(t, cb.landingExt) } : {}), position: 'fixed', fixed: true },
+        units,
+        keyPart: `fixedInner:${kind}@${side}${mirrored ? '~m' : ''}`,
+        trace: [trace('skeleton', 'CORE_POSITION', `Fester Innenkern ${kind} (${fmtM(rw)} × ${fmtM(rh)}) der Teilung unverändert übernommen, Treppe zur ${side}-Seite; ${units} Wohnungen der Teilung am Podest${cb.landingExt ? ' und Stichflur' : ''} (${typology})`, ['A-16', 'A-06'], { side })],
+      };
+      const sk = buildSkeleton(plate, P, [option], [], draft);
+      const ext = sk.cores[0]?.landingExt;
+      out.push(ext ? { ...sk, circulation: [...sk.circulation, { id: makeId('circ', 'landing-ext', 'innen'), kind: 'LANDING', rect: { ...ext }, coreId: sk.cores[0]!.id }] } : sk);
+    }
+  }
+  return out;
+}
+
+/** Mindestabstand eines festen Innenkerns zu jeder Fassade (Achsmaß): darunter ist es ein Kern an der Fassade. */
+const INNER_CORE_MIN_MARGIN_MM = 2500;
+
 /** Arm options per arm on plates with several Eckkerne (bounded product) [ANNAHME]. */
 const MULTI_CORNER_ARM_OPTIONS = 2;
 /** Eckkern skeletons of a multi-corner plate kept at most (job order and budget) [ANNAHME]. */
@@ -1281,6 +1353,9 @@ export function enumerateSkeletons(plate: PlateContext, pre: PrecheckResult, P: 
   // Eckabschnitt der Teilung (v2): genau ein Skelett mit dem festen Kern im Gelenk, unverändert (keine A-16-Verlegung)
   const fixedJoint = fixedJointCoreSkeleton({ plate, pre, P, input, rejections });
   if (fixedJoint) return { skeletons: [fixedJoint], rejections };
+  // Punkthaus der Teilung (v2): fester Kern im Inneren, unverändert (nie an die Fassade verlegt)
+  const fixedInner = fixedInnerCoreSkeletons({ plate, pre, P, input, rejections });
+  if (fixedInner.length) return { skeletons: fixedInner, rejections };
   let all: Skeleton[] = [];
   if (plate.shapeClass === 'point') {
     all = punkthausSkeletons(plate, pre, P, input, rejections);
