@@ -467,6 +467,12 @@
     min-width: 0;
     flex: 1;
   }
+  .meta .hk-kennung {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-bottom: 2px;
+  }
   .project-name {
     font-weight: 600;
     color: var(--grey-700);
