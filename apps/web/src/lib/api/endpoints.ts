@@ -141,7 +141,7 @@ export const floorPlanApi = {
     projectId: string;
     building: unknown;
     blockIndex?: number;
-    state?: 'SN' | 'BY';
+    state?: 'SN' | 'BY' | 'MBO';
     mix?: Record<string, number>;
     effort?: 'fast' | 'normal';
     /** Hauptwindrichtung (Herkunft, Grad ab Nord) für die Freisitzlage, Regel UMW-W1 */

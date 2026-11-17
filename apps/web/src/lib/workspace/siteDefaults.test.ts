@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ASSUMED_WIND_DEG, hasNoiseValues, landOfShortCode, lawOfRegion, noiseFallbackActive, noiseMapFinding, noiseMapStateOf, noiseSourceOf, regionOfFeatures, resolveSetting, windDirectionKey } from './siteDefaults';
+import { ASSUMED_WIND_DEG, FALLBACK_PROFILE, LAND_NAMES_DE, LAW_NAME, LEGAL_STATES, hasNoiseValues, isLegalState, landOfShortCode, lawOfRegion, noiseFallbackActive, noiseMapFinding, noiseMapStateOf, noiseSourceOf, regionOfFeatures, resolveSetting, windDirectionKey } from './siteDefaults';
 
 /** Antwort des Geocodings (Typen region, country), gekürzt auf die gelesenen Felder */
 const features = (regionCode: string | null, regionText: string, countryCode: string) => [
@@ -28,15 +28,25 @@ describe('Bundesland aus dem Standort', () => {
     expect(lawOfRegion({ country: 'de', land: 'BY', name: 'Bayern' })).toMatchObject({ profile: 'BY', kind: 'exact' });
   });
 
-  it('andere Länder: nächstliegendes Profil SächsBO, als Näherung gekennzeichnet, mit dem Namen des Landes', () => {
-    expect(lawOfRegion({ country: 'de', land: 'BE', name: 'Berlin' })).toEqual({ profile: 'SN', kind: 'nearest', land: 'BE', landName: 'Berlin' });
-    expect(lawOfRegion({ country: 'de', land: 'NW', name: null })).toMatchObject({ profile: 'SN', kind: 'nearest', landName: 'Nordrhein-Westfalen' });
+  it('Länder ohne eigenes Profil: Musterbauordnung (MBO), als Näherung gekennzeichnet, mit dem Namen des Landes', () => {
+    expect(lawOfRegion({ country: 'de', land: 'BE', name: 'Berlin' })).toEqual({ profile: 'MBO', kind: 'nearest', land: 'BE', landName: 'Berlin' });
+    expect(lawOfRegion({ country: 'de', land: 'NW', name: null })).toMatchObject({ profile: 'MBO', kind: 'nearest', landName: 'Nordrhein-Westfalen' });
   });
 
-  it('Ausland und nicht erkannter Standort: SächsBO, jeweils eigens gekennzeichnet', () => {
-    expect(lawOfRegion({ country: 'at', land: null, name: 'Wien' })).toMatchObject({ profile: 'SN', kind: 'abroad' });
-    expect(lawOfRegion(null)).toMatchObject({ profile: 'SN', kind: 'unknown' });
-    expect(lawOfRegion({ country: 'de', land: null, name: null })).toMatchObject({ profile: 'SN', kind: 'unknown' });
+  it('Ausland und nicht erkannter Standort: Musterbauordnung, jeweils eigens gekennzeichnet', () => {
+    expect(lawOfRegion({ country: 'at', land: null, name: 'Wien' })).toMatchObject({ profile: 'MBO', kind: 'abroad' });
+    expect(lawOfRegion(null)).toMatchObject({ profile: 'MBO', kind: 'unknown' });
+    expect(lawOfRegion({ country: 'de', land: null, name: null })).toMatchObject({ profile: 'MBO', kind: 'unknown' });
+  });
+
+  it('jedes der 14 Länder ohne eigenes Profil rechnet nach der MBO; die MBO ist ein wählbares Profil mit Namen', () => {
+    const without = (Object.keys(LAND_NAMES_DE) as (keyof typeof LAND_NAMES_DE)[]).filter((l) => l !== 'SN' && l !== 'BY');
+    expect(without).toHaveLength(14);
+    for (const land of without) expect(lawOfRegion({ country: 'de', land, name: null })).toMatchObject({ profile: 'MBO', kind: 'nearest', landName: LAND_NAMES_DE[land] });
+    expect(FALLBACK_PROFILE).toBe('MBO');
+    expect([...LEGAL_STATES]).toEqual(['SN', 'BY', 'MBO']);
+    expect(LAW_NAME).toEqual({ SN: 'SächsBO', BY: 'BayBO', MBO: 'MBO' });
+    expect([isLegalState('MBO'), isLegalState('BE'), isLegalState(undefined)]).toEqual([true, false, false]);
   });
 });
 

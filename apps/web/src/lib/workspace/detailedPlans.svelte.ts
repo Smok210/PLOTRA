@@ -8,7 +8,7 @@ import { t } from '../i18n/index.svelte';
 import type { BuildingObject } from '../types';
 import type { FpJob, FpPlan, FpVariant } from './floorPlanDto';
 import { reverseRegion } from '../util/mapbox';
-import { ASSUMED_WIND_DEG, FALLBACK_PROFILE, WIND_DIRS, lawOfRegion, resolveSetting, type DetectedLaw, type LegalState, type SiteRegion } from './siteDefaults';
+import { ASSUMED_WIND_DEG, FALLBACK_PROFILE, WIND_DIRS, isLegalState, lawOfRegion, resolveSetting, type DetectedLaw, type LegalState, type SiteRegion } from './siteDefaults';
 
 export type { LegalState } from './siteDefaults';
 /**
@@ -37,7 +37,7 @@ export interface SiteOverrides {
 export function validOverrides(v: unknown): SiteOverrides {
   const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
   const out: SiteOverrides = {};
-  if (o['state'] === 'SN' || o['state'] === 'BY') out.state = o['state'];
+  if (isLegalState(o['state'])) out.state = o['state'];
   if (o['wind'] === null || (typeof o['wind'] === 'number' && WIND_DIRS.includes(o['wind']))) out.wind = o['wind'] as WindSetting;
   const n = validStreetNoise(o['streetNoise']);
   if (n !== 'auto') out.streetNoise = n;

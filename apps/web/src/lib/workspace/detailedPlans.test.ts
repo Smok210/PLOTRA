@@ -51,9 +51,12 @@ describe('Einstellungen der Berechnung: Übersteuerung vor erkanntem Wert', () =
     expect(effectiveSettings(bayern, {})).toEqual({ legalState: 'BY', streetNoise: 'auto', windFromDeg: 240 });
   });
 
-  it('Standort noch nicht bestimmt oder Land ohne Profil: SächsBO', () => {
-    expect(effectiveSettings(null, {}).legalState).toBe('SN');
-    expect(effectiveSettings(lawOfRegion({ country: 'de', land: 'HH', name: 'Hamburg' }), {}).legalState).toBe('SN');
+  it('Standort noch nicht bestimmt oder Land ohne Profil: Musterbauordnung (MBO); von Hand bleibt jedes Profil wählbar', () => {
+    expect(effectiveSettings(null, {}).legalState).toBe('MBO');
+    const hamburg = lawOfRegion({ country: 'de', land: 'HH', name: 'Hamburg' });
+    expect(effectiveSettings(hamburg, {}).legalState).toBe('MBO');
+    expect(effectiveSettings(hamburg, { state: 'SN' }).legalState).toBe('SN');
+    expect(effectiveSettings(sachsen, { state: 'MBO' }).legalState).toBe('MBO');
   });
 
   it('Übersteuerungen gelten vor dem erkannten Wert; „keine Windregel“ bleibt eine Übersteuerung', () => {
@@ -64,6 +67,7 @@ describe('Einstellungen der Berechnung: Übersteuerung vor erkanntem Wert', () =
   it('gespeicherte Übersteuerungen: unbekannte Werte fallen weg', () => {
     expect(validOverrides({ state: 'BY', wind: 270, streetNoise: 'quiet' })).toEqual({ state: 'BY', wind: 270, streetNoise: 'quiet' });
     expect(validOverrides({ state: 'HH', wind: 200, streetNoise: 'auto' })).toEqual({});
+    expect(validOverrides({ state: 'MBO' })).toEqual({ state: 'MBO' });
     expect(validOverrides({ wind: null })).toEqual({ wind: null });
     expect(validOverrides('kaputt')).toEqual({});
   });
@@ -110,12 +114,13 @@ describe('Standort des Projekts und Übersteuerungen je Projekt', () => {
     expect(detailedPlans.overrides).toEqual({});
   });
 
-  it('Land ohne Profil und Dienst ohne Antwort: SächsBO, gekennzeichnet; ohne Antwort wird nichts gemerkt', async () => {
+  it('Land ohne Profil und Dienst ohne Antwort: Musterbauordnung, gekennzeichnet; ohne Antwort wird nichts gemerkt', async () => {
     await detailedPlans.setSite('p-be', [13.4, 52.52], async () => region('BE', 'Berlin'));
-    expect(detailedPlans.law).toMatchObject({ profile: 'SN', kind: 'nearest', landName: 'Berlin' });
+    expect(detailedPlans.law).toMatchObject({ profile: 'MBO', kind: 'nearest', landName: 'Berlin' });
     const failing = vi.fn(async () => null);
     await detailedPlans.setSite('p-x', [9.99, 53.55], failing);
-    expect(detailedPlans.law).toMatchObject({ profile: 'SN', kind: 'unknown' });
+    expect(detailedPlans.law).toMatchObject({ profile: 'MBO', kind: 'unknown' });
+    expect(detailedPlans.legalState).toBe('MBO');
     expect(detailedPlans.detecting).toBe(false);
     await detailedPlans.setSite('p-x', [9.99, 53.55], failing);
     expect(failing).toHaveBeenCalledTimes(2);

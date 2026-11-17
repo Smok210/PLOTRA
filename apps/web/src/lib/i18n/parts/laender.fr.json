@@ -1,0 +1,6 @@
+{
+  "Model Building Code": "Règlement type de construction",
+  "Model Building Code (MBO)": "Règlement type de construction (MBO)",
+  "{law} (no state profile for {land} yet)": "{law} (pas encore de profil régional pour {land})",
+  "There is no building-law profile for {land} yet – the calculation uses the Model Building Code (MBO), which the state building codes follow. Individual rules of {land} may differ.": "Il n’existe pas encore de profil de droit de la construction pour {land} – le calcul utilise le règlement type de construction (MBO), dont s’inspirent les règlements des Länder. Certaines règles de {land} peuvent différer."
+}

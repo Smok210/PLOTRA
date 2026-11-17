@@ -71,20 +71,21 @@
   });
   let editing = $state(false);
   const law = $derived(detailedPlans.law);
-  const lawName = $derived(LAW_NAME[detailedPlans.legalState]);
+  /** Name des Gesetzes in der Zeile: SächsBO, BayBO; die Musterbauordnung ausgeschrieben */
+  const lawName = $derived(detailedPlans.legalState === 'MBO' ? t('Model Building Code') : LAW_NAME[detailedPlans.legalState]);
   const lawOverridden = $derived(detailedPlans.overrides.state !== undefined);
   const lawText = $derived.by(() => {
     if (lawOverridden) return t('{law} (set manually)', { law: lawName });
     if (!law) return t('Detecting building law …');
     if (law.kind === 'exact') return t('{law} (from the location)', { law: lawName });
-    if (law.kind === 'nearest') return t('{law} (no profile for {land} yet)', { law: lawName, land: law.landName ?? '' });
+    if (law.kind === 'nearest') return t('{law} (no state profile for {land} yet)', { law: lawName, land: law.landName ?? '' });
     if (law.kind === 'abroad') return t('{law} (location outside Germany)', { law: lawName });
     return t('{law} (location not detected)', { law: lawName });
   });
   /** Hinweis, wenn nicht nach dem Recht des Standorts gerechnet wird (nur ohne Übersteuerung – dann hat der Nutzer gewählt) */
   const lawNote = $derived.by(() => {
     if (lawOverridden || !law || law.kind === 'exact') return null;
-    if (law.kind === 'nearest') return t('There is no building-law profile for {land} yet – the calculation uses {law}, the closest available profile.', { land: law.landName ?? '', law: lawName });
+    if (law.kind === 'nearest') return t('There is no building-law profile for {land} yet – the calculation uses the Model Building Code (MBO), which the state building codes follow. Individual rules of {land} may differ.', { land: law.landName ?? '' });
     if (law.kind === 'abroad') return t('The site is outside Germany – the calculation uses {law}.', { law: lawName });
     return t('The federal state of the site could not be determined – the calculation uses {law}. You can change it.', { law: lawName });
   });
@@ -238,7 +239,8 @@
         options={[
           { value: null, label: law ? t('automatic: {value}', { value: LAW_NAME[law.profile] }) : t('automatic') },
           { value: 'SN', label: 'SächsBO' },
-          { value: 'BY', label: 'BayBO' }
+          { value: 'BY', label: 'BayBO' },
+          { value: 'MBO', label: t('Model Building Code (MBO)') }
         ]}
         onchange={(v: LegalState | null) => detailedPlans.setLegalState(v)}
       />

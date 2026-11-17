@@ -7,9 +7,15 @@
 // Vorrang überall gleich: Übersteuerung des Nutzers vor erkanntem Wert vor Rückfall. Die App sendet immer den Wert, den sie
 // anzeigt; der Server nennt in der Antwort (job.settings), womit er gerechnet hat.
 
-/** Landesrecht-Profile des Generators (@plotra/floorplan StateId) */
-export type LegalState = 'SN' | 'BY';
-export const LAW_NAME: Readonly<Record<LegalState, string>> = { SN: 'SächsBO', BY: 'BayBO' };
+/**
+ * Landesrecht-Profile des Generators (Blöcke in @plotra/floorplan state-profiles.json; Server: LEGAL_STATES): Länder mit eigenem
+ * Profil und die Musterbauordnung (MBO) als Rückfall. Ein weiteres Landesprofil wird hier und in PROFILE_OF_LAND eingetragen.
+ */
+export const LEGAL_STATES = ['SN', 'BY', 'MBO'] as const;
+export type LegalState = (typeof LEGAL_STATES)[number];
+export const isLegalState = (v: unknown): v is LegalState => (LEGAL_STATES as readonly unknown[]).includes(v);
+/** Kurzname des Gesetzes */
+export const LAW_NAME: Readonly<Record<LegalState, string>> = { SN: 'SächsBO', BY: 'BayBO', MBO: 'MBO' };
 
 /** Bundesländer nach ISO 3166-2:DE */
 export const LAND_NAMES_DE = {
@@ -36,11 +42,11 @@ const isLand = (v: string): v is LandCode => v in LAND_NAMES_DE;
 /** Länder mit eigenem Profil im Generator */
 const PROFILE_OF_LAND: Partial<Record<LandCode, LegalState>> = { SN: 'SN', BY: 'BY' };
 /**
- * Profil für Länder ohne eigenes Profil und für nicht erkannte Standorte. Die SächsBO folgt weitgehend der Musterbauordnung
- * (MBO), an der sich auch die übrigen Landesbauordnungen orientieren – sie ist deshalb das nächstliegende vorhandene Profil für
- * alle Länder außer Bayern. Das ist eine Näherung, kein Landesrecht des jeweiligen Landes; die Oberfläche sagt das.
+ * Profil für Länder ohne eigenes Profil und für nicht erkannte Standorte: die Musterbauordnung (MBO, Fassung 09/2024) der
+ * Bauministerkonferenz, an der sich die Landesbauordnungen orientieren (Nutzerentscheidung 17.11.2026; vorher die SächsBO). Das ist
+ * eine Näherung, kein Landesrecht des jeweiligen Landes; die Oberfläche sagt das. Die Länderprofile werden stufenweise nachgeführt.
  */
-export const FALLBACK_PROFILE: LegalState = 'SN';
+export const FALLBACK_PROFILE: LegalState = 'MBO';
 
 /** Standort aus dem Geocoding: Staat (ISO 3166-1 alpha-2, klein), Bundesland, Anzeigename des Landes in der Sprache der App */
 export interface SiteRegion {
@@ -68,7 +74,7 @@ export function regionOfFeatures(features: unknown): SiteRegion | null {
 }
 
 /**
- * Erkanntes Landesrecht. `exact`: das Land hat ein eigenes Profil. `nearest`: deutsches Land ohne Profil – nächstliegendes Profil.
+ * Erkanntes Landesrecht. `exact`: das Land hat ein eigenes Profil. `nearest`: deutsches Land ohne Profil – Musterbauordnung.
  * `abroad`: Standort außerhalb Deutschlands. `unknown`: Standort nicht bestimmbar (kein Geocoding, Dienst ohne Antwort).
  */
 export interface DetectedLaw {

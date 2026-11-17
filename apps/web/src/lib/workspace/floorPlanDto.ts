@@ -98,7 +98,7 @@ export interface FpJob {
    * Einstellungen, mit denen der Server rechnet (apps/api JobSettings): Landesrecht, Hauptwindrichtung (null = keine Windregel),
    * Straßenlärm von Hand (null = keiner) und Herkunft des Lärms – 'map' Lärmkarte, 'manual' Angabe von Hand, 'default' Standardannahme
    */
-  settings?: { state: 'SN' | 'BY'; windFromDeg: number | null; streetNoise: 'quiet' | 'moderate' | 'loud' | 'very_loud' | null; noiseSource: 'map' | 'partial' | 'manual' | 'default'; noiseMap?: NoiseMapStatus };
+  settings?: { state: 'SN' | 'BY' | 'MBO'; windFromDeg: number | null; streetNoise: 'quiet' | 'moderate' | 'loud' | 'very_loud' | null; noiseSource: 'map' | 'partial' | 'manual' | 'default'; noiseMap?: NoiseMapStatus };
 }
 
 /** Zimmerzahl des Generators → Wohnungstyp der Engine (Farben, Legende) */
