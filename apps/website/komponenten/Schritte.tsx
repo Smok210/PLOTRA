@@ -2,18 +2,15 @@ import { Ic } from './Ic';
 import { PRODUKT } from '@/inhalt/seiten';
 
 /**
- * Schmale Leiste am Ende der Produktseiten in der Sprache der App-Reiter: alle Reiter, der aktuelle gewählt,
- * rechts der Link auf den nächsten Schritt. Nach Export geht es zu den Preisen.
+ * Schlanker Link am Ende einer Unterseite auf die nächste Seite. Die Schritte selbst stehen nur im Kopf der Website.
+ * Nach Export geht es zu den Preisen. `ziel` überschreibt das Ziel (Lösungsseiten).
  */
-export function Weiter({ hier }: { hier: string }) {
+export function Weiter({ hier, ziel }: { hier?: string; ziel?: { name: string; href: string } }) {
   const i = PRODUKT.findIndex((p) => p.zeichen === hier);
-  const naechster = PRODUKT[i + 1] ?? { name: 'Preise', href: '/preise/' };
+  const naechster = ziel ?? PRODUKT[i + 1] ?? { name: 'Preise', href: '/preise/' };
   return (
-    <nav className="s-wt" aria-label="Weitere Schritte">
+    <nav className="s-wt" aria-label="Nächste Seite">
       <div className="s-wt-innen">
-        <div className="s-wt-reiter">
-          {PRODUKT.map((p) => <a key={p.href} href={p.href} aria-current={p.zeichen === hier ? 'page' : undefined}>{p.name}</a>)}
-        </div>
         <a className="s-wt-weiter" href={naechster.href}>Weiter mit {naechster.name}<Ic n="pfeil" /></a>
       </div>
     </nav>

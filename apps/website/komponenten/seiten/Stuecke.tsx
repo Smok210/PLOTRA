@@ -1,6 +1,5 @@
-import { WOHNUNGSMIX } from '@/inhalt/beispiel';
-import { Ausschnitt, Feld, Kipp, Pruef, Segment, Titel, Werte } from '../Produkt';
-import { BLOCK_ABSTAND, PLAN_DETAIL, SONNE } from './bilder';
+import { Ausschnitt, Buehne, Feld, Pruef, Titel, Werte } from '../Produkt';
+import { BLOCK_ABSTAND, PLAN_DETAIL } from './bilder';
 
 /*
  * Wiederkehrende Stücke der App-Oberfläche für Produkt- und Lösungsseiten. Alle Werte aus dem Beispielprojekt
@@ -55,7 +54,7 @@ export function Abstandsflaechen() {
     <Feld
       panel={
         <>
-          <Titel rechts={<Kipp an />}>Abstandsflächen</Titel>
+          <Titel>Abstandsflächen</Titel>
           <Werte zeilen={[['Tiefe', '0,4 H'], ['Mindestens', '3,0 m'], ['Landesrecht', 'SächsBO'], ['Geprüft', '24 Flächen'], ['Konfliktfläche', '0 m²']]} />
           <Pruef>Alle 24 Flächen in Ordnung</Pruef>
           <p className="s-fp-klein">Ohne Landesprofil rechnet PLOTRA nach der Musterbauordnung.</p>
@@ -67,23 +66,15 @@ export function Abstandsflaechen() {
   );
 }
 
-/** Sonne und Schatten am 21. Juni, 18 Uhr. */
-export function SonneSchatten() {
+/** Sonne und Schatten am 21. Juni, 18 Uhr: vollflächige Bühne mit dem Panel darüber. */
+export function SonneSchatten({ titel, satz }: { titel: string; satz: string }) {
   return (
-    <Feld
-      panel={
-        <>
-          <Titel>Sonne und Schatten</Titel>
-          <Segment namen={['Schatten', 'Sonnenstunden']} an={0} />
-          <div className="s-fp-regler" aria-hidden="true"><span>21. Juni</span><i style={{ ['--w' as string]: '47%' }}></i></div>
-          <Segment namen={['Frühling', 'Sommer', 'Herbst', 'Winter']} an={1} />
-          <div className="s-fp-regler" aria-hidden="true"><span>18:00</span><i style={{ ['--w' as string]: '74%' }}></i></div>
-          <Segment namen={['09:00', '12:00', '15:00', '18:00']} an={3} />
-        </>
-      }
-    >
-      <Ausschnitt c={SONNE} alt="PLOTRA: Schattenwurf des Blockrands und der Nachbarbebauung am 21. Juni um 18 Uhr" />
-    </Feld>
+    <Buehne
+      bild={{ src: '/img/app/sonne.jpg', w: 1600, h: 850, x: 334 }}
+      alt="PLOTRA: Schattenwurf des Blockrands und der Nachbarbebauung am 21. Juni um 18 Uhr"
+      kopf={<><h2 className="s-bu-titel">{titel}</h2><p className="s-bu-satz">{satz}</p></>}
+      panel={<Werte zeilen={[['Ansicht', 'Schatten'], ['Datum', '21. Juni'], ['Uhrzeit', '18:00'], ['Weitere Ansicht', 'Direkte Sonnenstunden']]} />}
+    />
   );
 }
 
@@ -106,25 +97,5 @@ export function Laermregel() {
     >
       <Ausschnitt k="s-as--plan" c={PLAN_DETAIL} alt="Ausschnitt aus einem Grundriss in PLOTRA: Wohnküche 35,2 m², Bad 4,3 m², Schlafen 15,2 m², Diele, Treppenhaus mit Aufzug" />
     </Feld>
-  );
-}
-
-/** Wohnungsmix der Variante 1 als breiter Balken mit Tabelle. */
-export function Wohnungsmix() {
-  return (
-    <div className="s-mx">
-      <div className="s-mx-balken" role="img" aria-label="Wohnungsmix der Variante 1: 22 % 1 Zimmer, 41 % 2 Zimmer, 33 % 3 Zimmer, 4 % 4 Zimmer">
-        {WOHNUNGSMIX.map(([name, , anteil, farbe], i) => <span key={name} style={{ flexGrow: anteil, background: farbe, ['--i' as string]: i }}></span>)}
-      </div>
-      <dl className="s-mx-liste">
-        {WOHNUNGSMIX.map(([name, anzahl, anteil, farbe]) => (
-          <div key={name}>
-            <dt><span style={{ background: farbe }} aria-hidden="true"></span>{name}</dt>
-            <dd><b>{anzahl}</b> Wohnungen<small>{anteil} %</small></dd>
-          </div>
-        ))}
-        <div className="s-mx-summe"><dt>Summe</dt><dd><b>108</b> Wohnungen<small>Ø 62 m²</small></dd></div>
-      </dl>
-    </div>
   );
 }

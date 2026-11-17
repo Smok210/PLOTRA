@@ -17,7 +17,7 @@ const KARTEN: [string, [string, string][]][] = [
 export default function Grundstueck() {
   return (
     <>
-      <Kopfband titel="Leipziger Straße 1: drei Flurstücke, 3.566 m²." satz="Adresse oder Flurstück eingeben, die Flurstücke anklicken. Nachbargebäude, Bäume und Karten lädt PLOTRA mit.">
+      <Kopfband titel="Leipziger Straße 1: drei Flurstücke, 3.566 m²." satz="Adresse oder Flurstück eingeben, die Flurstücke anklicken. Nachbargebäude, Bäume und Karten lädt PLOTRA mit.">
         <Fenster
           aktiv="grundstueck"
           panel={
@@ -32,9 +32,7 @@ export default function Grundstueck() {
         </Fenster>
       </Kopfband>
 
-      <Abschnitt titel="Lärm und Hochwasser liegen auf derselben Szene." satz="Schalten Sie die Karten um wie in der App. Der Straßenlärm geht später in die Grundrisse ein: Schlafräume kommen zur ruhigen Seite.">
-        <Ebenen />
-      </Abschnitt>
+      <Ebenen />
 
       <Abschnitt titel="Jede Karte nennt Reichweite und Quelle." satz="Eine Auswahl der 13 Karten am Beispielgrundstück. Eigene Pläne laden Sie als weitere Ebene hoch.">
         <div className="s-kt">
@@ -48,7 +46,7 @@ export default function Grundstueck() {
       </Abschnitt>
 
       <Weiter hier="grundstueck" />
-      <Einladung titel="Beginnen Sie mit der Adresse Ihres Grundstücks." satz="Nachbargebäude, Bäume, Lärm- und Hochwasserkarte kommen mit." />
+      <Einladung titel="Für den Anfang genügt eine Adresse." satz="Nachbargebäude, Bäume und Karten kommen mit." />
     </>
   );
 }

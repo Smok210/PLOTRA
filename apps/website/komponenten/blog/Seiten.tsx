@@ -13,7 +13,7 @@ import { absolut, meta } from '@/inhalt/meta';
 import { WEBSITE_URL } from '@/inhalt/seiten';
 import { datumText, texte } from '@/inhalt/texte';
 import {
-  ArtikelKarte, ArtikelLink, Aufruf, BegriffLink, Brotkrumen, Datumszeile, FaqAbschnitt, Inhaltsverzeichnis, JsonLd,
+  ArtikelBuehne, ArtikelKarte, ArtikelLink, ArtikelZeile, Aufruf, BegriffLink, Brotkrumen, Datumszeile, FaqAbschnitt, Inhaltsverzeichnis, JsonLd,
   Rechtshinweis, Seitenwahl, Themenleiste, Titel, type Krume,
 } from './Bausteine';
 import { NurHinweis } from './NurHinweis';
@@ -63,6 +63,12 @@ export function metaUebersicht(lang: Sprache, seite = 1, cluster?: ClusterId): M
   return meta({ lang, pfad, titel, beschreibung: t.blogBeschreibung, gegenstueck: gegen });
 }
 
+/* Hauptzeile der Übersicht: konkret statt „Blog“ (der Seitentitel im Browser bleibt „Blog“). */
+const BLOG_HAUPTZEILE: Record<Sprache, string> = {
+  de: 'Abstandsflächen, GFZ, Wohnungsmix: Fachwissen für die frühe Studie.',
+  en: 'Setbacks, density, unit mix: notes for early feasibility studies.',
+};
+
 export function BlogUebersicht({ lang, seite = 1, cluster }: { lang: Sprache; seite?: number; cluster?: ClusterId }) {
   const t = texte(lang);
   const alle = artikel(lang, cluster);
@@ -73,31 +79,40 @@ export function BlogUebersicht({ lang, seite = 1, cluster }: { lang: Sprache; se
   const haupt = cluster ? hauptseite(lang, cluster) : undefined;
   const pfad = cluster ? [...krumenBlog(lang), { name: c!.name, href: PFAD.thema(lang, cluster) }] : krumenBlog(lang);
 
+  const [erster, ...rest] = liste;
+
   return (
     <>
-      <section className="seitenkopf blogkopf">
-        <div className="rahmen">
-          <div className="seitenkopf__text">
-            <Brotkrumen lang={lang} pfad={pfad} />
-            <h1 className="hauptzeile">{c ? c.name : t.blogTitel}</h1>
-            <p className="vorspann">{c ? c.satz : t.blogSatz}</p>
+      <section className="s-sk s-bk">
+        <div className="s-sk-kopf">
+          <div className="s-bk-titel">
+            {cluster ? <Brotkrumen lang={lang} pfad={pfad} /> : <JsonLd daten={{ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: pfad.map((k, i) => ({ '@type': 'ListItem', position: i + 1, name: k.name, item: absolut(k.href) })) }} />}
+            <h1 className="s-sk-titel">{c ? c.name : BLOG_HAUPTZEILE[lang]}</h1>
           </div>
+          <div className="s-sk-rechts">
+            <p className="s-sk-satz">{c ? c.satz : t.blogSatz}</p>
+          </div>
+        </div>
+        <div className="s-bk-leiste">
           <Suspense fallback={null}><NurHinweis lang={lang} /></Suspense>
           <Themenleiste lang={lang} aktiv={cluster} />
         </div>
       </section>
-      <section className="abschnitt blogliste">
-        <div className="rahmen">
+      <section className="s-ab s-bl-liste">
+        <div className="s-ab-innen">
           {haupt ? (
-            <p className="hinweis blogliste__haupt"><b>{t.hauptseite}</b><a href={PFAD.artikel(lang, haupt.slug)}>{haupt.title}</a></p>
+            <p className="s-bl-haupt"><b>{t.hauptseite}</b><a href={PFAD.artikel(lang, haupt.slug)}>{haupt.title}</a></p>
           ) : null}
-          {liste.length ? (
-            <div className="spalten spalten--3 artikelraster">{liste.map((a) => <ArtikelKarte a={a} key={a.slug} />)}</div>
+          {erster ? (
+            <>
+              {seite === 1 ? <ArtikelBuehne a={erster} /> : null}
+              <ol className="s-bz-liste">{(seite === 1 ? rest : liste).map((a) => <ArtikelZeile a={a} key={a.slug} />)}</ol>
+            </>
           ) : (
-            <p className="vorspann">{t.keineArtikel}</p>
+            <p className="s-ab-satz">{t.keineArtikel}</p>
           )}
           {!cluster ? <Seitenwahl lang={lang} seite={seite} seiten={seiten} basis={(n) => PFAD.seite(lang, n)} /> : null}
-          <p className="klein blogliste__feed"><a href={PFAD.feed(lang)}>{t.feed}</a> · <a href={PFAD.glossar(lang)}>{t.glossar}</a></p>
+          <p className="s-bl-fuss"><a href={PFAD.feed(lang)}>{t.feed}</a><a href={PFAD.glossar(lang)}>{t.glossar}</a></p>
         </div>
       </section>
     </>

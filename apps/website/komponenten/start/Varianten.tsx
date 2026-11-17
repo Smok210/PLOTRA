@@ -46,16 +46,16 @@ function useZaehler(ziel: number) {
   return wert;
 }
 
-function Zeile({ w, aktiv }: { w: Wert; aktiv: number }) {
+function Zelle({ w, aktiv }: { w: Wert; aktiv: number }) {
   const x = useZaehler(w.v[aktiv]);
   const andere = w.v[1 - aktiv];
   const diff = w.v[aktiv] - andere;
   return (
-    <div className="vg-zeile">
+    <div className="vg-zelle">
       <dt>{w.name}</dt>
       <dd>
         <span className="vg-zahl">{zahl(x, w.stellen)}{w.einheit ? <small> {w.einheit}</small> : null}</span>
-        <span className="vg-diff">{diff > 0 ? '+' : '−'}{zahl(Math.abs(diff), w.stellen)} gegenüber V{2 - aktiv}</span>
+        <span className="vg-diff">V{2 - aktiv}: {zahl(andere, w.stellen)}{w.einheit ? ` ${w.einheit}` : ''} <i>({diff > 0 ? '+' : '−'}{zahl(Math.abs(diff), w.stellen)})</i></span>
       </dd>
     </div>
   );
@@ -68,27 +68,19 @@ export function Varianten() {
 
   return (
     <section className="st st--weiss" aria-labelledby="st-varianten">
-      <div className="st-kopf">
-        <h2 className="st-titel" id="st-varianten">Blockrand oder Zeilen: 108 oder 90 Wohnungen.</h2>
-        <div className="st-rechts">
-          <p className="st-satz">Varianten bleiben nebeneinander im Projekt. Der Vergleich legt GFZ, BGF, Wohnungen und Geschosse gegeneinander, Abweichungen sind markiert.</p>
-          <a className="st-link" href="/produkt/auswerten/">Variantenvergleich ansehen <Ic n="pfeil" k="ic--klein" /></a>
-        </div>
-      </div>
-
       <div className="vg">
-        <div className="vg-kopf">
-          <p className="vg-kopf__titel">Variantenvergleich</p>
-          <div className="vg-segment" role="radiogroup" aria-label="Gewählte Variante">
-            {NAMEN.map((n, i) => (
-              <button key={n} type="button" role="radio" aria-checked={aktiv === i} onClick={() => setLage(i === 0 ? 78 : 22)}>
-                Variante {i + 1} <span>{n}</span>
-              </button>
-            ))}
+        <div className="vg-buehne-weit">
+          <div className="vg-text">
+            <h2 className="st-titel" id="st-varianten">Blockrand oder Zeilen: 108 oder 90 Wohnungen.</h2>
+            <p className="st-satz">Varianten bleiben nebeneinander im Projekt. Ziehen Sie die Linie über den Lageplan, die Werte darunter folgen der gewählten Variante.</p>
+            <div className="vg-segment" role="radiogroup" aria-label="Gewählte Variante">
+              {NAMEN.map((n, i) => (
+                <button key={n} type="button" role="radio" aria-checked={aktiv === i} onClick={() => setLage(i === 0 ? 78 : 22)}>
+                  Variante {i + 1} <span>{n}</span>
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-
-        <div className="vg-koerper">
           <div className="vg-buehne" style={{ ['--lage' as string]: `${lage}%` }}>
             <img className="vg-bild" src="/img/start/variante-1-lageplan.png" width={356} height={356} loading="lazy" alt="Lageplan Variante 1: geschlossener Blockrand mit Innenhof auf dem Flurstück" />
             <img className="vg-bild vg-bild--2" src="/img/start/variante-2-lageplan.png" width={356} height={356} loading="lazy" alt="Lageplan Variante 2: drei Zeilen auf demselben Flurstück" />
@@ -106,16 +98,12 @@ export function Varianten() {
               aria-valuetext={`${lage} % Variante 1, ${100 - lage} % Variante 2`}
             />
           </div>
-
-          <div className="vg-werte">
-            <p className="vg-werte__kopf" aria-live="polite">
-              <b>Variante {aktiv + 1}</b> {NAMEN[aktiv]}
-            </p>
-            <dl>
-              {WERTE.map((w) => <Zeile key={w.name} w={w} aktiv={aktiv} />)}
-            </dl>
-          </div>
         </div>
+        <p className="nur-vorlesen" aria-live="polite">Gewählt: Variante {aktiv + 1}, {NAMEN[aktiv]}</p>
+        <dl className="vg-leiste" aria-label={`Werte der Variante ${aktiv + 1}, ${NAMEN[aktiv]}`}>
+          {WERTE.map((w) => <Zelle key={w.name} w={w} aktiv={aktiv} />)}
+        </dl>
+        <a className="st-link vg-link" href="/produkt/auswerten/">Variantenvergleich ansehen <Ic n="pfeil" k="ic--klein" /></a>
       </div>
     </section>
   );

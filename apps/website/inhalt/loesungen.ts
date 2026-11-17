@@ -15,6 +15,8 @@ export type Loesung = {
   satz: string;
   lagen: Lage[];
   vertiefung: { stueck: 'laermregel' | 'vergleich' | 'sonne'; titel: string; satz: string };
+  /** Werteleiste: ein dunkles Band mit großen Werten aus dem Beispiel */
+  leiste: { titel: string; satz: string; zeilen: { name: string; zusatz?: string; werte: [string, string][] }[] };
   abschluss: string;
 };
 
@@ -49,8 +51,16 @@ export const LOESUNGSSEITEN: Loesung[] = [
         werte: [['Wohnungen', '108'], ['Mittlere Größe', '62 m²'], ['Landesrecht', 'SächsBO'], ['Export', 'DXF, 3DM']],
       },
     ],
-    vertiefung: { stueck: 'laermregel', titel: 'Schlafräume zur ruhigen Seite, ohne dass Sie es einstellen.', satz: 'Landesrecht aus dem Standort, Straßenlärm aus der Lärmkarte. Der Grundriss folgt beidem.' },
-    abschluss: 'Prüfen Sie das nächste Grundstück Ihres Büros.',
+    vertiefung: { stueck: 'laermregel', titel: 'Der Straßenlärm entscheidet mit, wo geschlafen wird.', satz: 'Landesrecht aus dem Standort, Straßenlärm aus der Lärmkarte. Der Grundriss folgt beidem.' },
+    leiste: {
+      titel: 'Was auf dem Blatt zum Erstgespräch steht.',
+      satz: 'Variante 1 des Beispiels, so wie sie Blatt 01 und 02 zeigen.',
+      zeilen: [
+        { name: 'Flächen', zusatz: 'Blockrand', werte: [['Grundstück', '3.566 m²'], ['GFZ', '3,08'], ['GRZ', '0,62'], ['BGF', '10.965 m²'], ['NUF', '8.471 m²']] },
+        { name: 'Wohnungen', zusatz: 'nach Zimmern', werte: [['1 Zimmer', '24'], ['2 Zimmer', '44'], ['3 Zimmer', '36'], ['4 Zimmer', '4']] },
+      ],
+    },
+    abschluss: 'Das nächste Erstgespräch mit Blatt.',
   },
   {
     slug: 'projektentwicklung',
@@ -83,7 +93,14 @@ export const LOESUNGSSEITEN: Loesung[] = [
       },
     ],
     vertiefung: { stueck: 'vergleich', titel: 'Blockrand gegen Zeilen, Zahl für Zahl.', satz: 'Eine Variante ist Referenz, deutliche Abweichungen sind hervorgehoben.' },
-    abschluss: 'Schätzen Sie Ihr nächstes Grundstück ein.',
+    leiste: {
+      titel: 'Von 3.566 m² Grundstück zu 8.471 m² Nutzfläche.',
+      satz: 'Der Weg der Zahlen im Beispiel, ohne Planer und ohne Tabelle.',
+      zeilen: [
+        { name: 'Variante 1', zusatz: 'Blockrand', werte: [['Grundstück', '3.566 m²'], ['Ziel-GFZ', '3,0'], ['Erreicht', '3,08'], ['BGF', '10.965 m²'], ['NUF', '8.471 m²']] },
+      ],
+    },
+    abschluss: 'Wie viel BGF steckt in Ihrem nächsten Grundstück?',
   },
   {
     slug: 'stadtplanung-kommunen',
@@ -116,6 +133,14 @@ export const LOESUNGSSEITEN: Loesung[] = [
       },
     ],
     vertiefung: { stueck: 'sonne', titel: '21. Juni, 18 Uhr: wohin der Schatten fällt.', satz: 'Schatten für jeden Tag und jede Stunde, auf die echte Nachbarbebauung.' },
-    abschluss: 'Prüfen Sie ein Grundstück aus Ihrem Quartier.',
+    leiste: {
+      titel: 'Zwei Dichten auf demselben Grundstück.',
+      satz: 'Blockrand und Zeilen im Beispiel, nebeneinander gemessen.',
+      zeilen: [
+        { name: 'Variante 1', zusatz: 'Blockrand', werte: [['Geschosse', '5'], ['GFZ', '3,08'], ['GRZ', '0,62'], ['Konfliktfläche', '0 m²']] },
+        { name: 'Variante 2', zusatz: 'Zeilen', werte: [['Geschosse', '6'], ['GFZ', '2,50'], ['BGF', '8.897 m²']] },
+      ],
+    },
+    abschluss: 'Ein Grundstück aus dem Quartier reicht zum Ausprobieren.',
   },
 ];

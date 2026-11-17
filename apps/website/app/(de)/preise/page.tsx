@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import { Einladung } from '@/komponenten/Einladung';
 import { Ic } from '@/komponenten/Ic';
-import { Kopfband } from '@/komponenten/Produkt';
+import { Ausschnitt, Kopfband } from '@/komponenten/Produkt';
+import { RAUM_BAD_SCHLAFEN, RAUM_WOHNKUECHE } from '@/komponenten/seiten/bilder';
 import { APP_URL, KONTAKT_URL } from '@/inhalt/seiten';
 
 export const metadata: Metadata = { title: 'Preise', description: 'Tarife von PLOTRA: Free 0 € mit einem Projekt, Starter 49 € im Monat, Pro 99 € im Monat mit Grundrissen, Business auf Anfrage.' };
@@ -35,8 +36,7 @@ const VERGLEICH: [string, Zeile[]][] = [
   ]],
   ['Büro', [
     ['Lizenzen zentral verwalten', [false, false, false, true]],
-    ['Zahlung auf Rechnung', [false, false, false, true]],
-    ['Einführung für das Büro', [false, false, false, true]],
+    ['Mehrere Arbeitsplätze, eine Rechnung', [false, false, false, true]],
   ]],
 ];
 
@@ -64,10 +64,28 @@ export default function Preise() {
         </div>
       </Kopfband>
 
+      <section className="s-pp" aria-labelledby="s-pp-titel">
+        <div className="s-pp-innen">
+          <div className="s-pp-bilder">
+            <Ausschnitt k="s-as--plan" c={RAUM_WOHNKUECHE} alt="Grundrissausschnitt aus PLOTRA: Wohnküche mit 35,2 m², Esstisch, Küchenzeile und Balkon" />
+            <Ausschnitt k="s-as--plan" c={RAUM_BAD_SCHLAFEN} alt="Grundrissausschnitt aus PLOTRA: Bad mit 4,3 m² und Schlafzimmer mit 15,2 m²" />
+          </div>
+          <div className="s-pp-text">
+            <h2 className="s-pp-titel" id="s-pp-titel">Was Pro dazulegt: der Grundriss bis zum Bett.</h2>
+            <dl className="s-pp-werte">
+              <div><dt>Typengrundrisse in der Bibliothek</dt><dd>61</dd></div>
+              <div><dt>CAD und 3D</dt><dd>DXF, 3DM, OBJ</dd></div>
+              <div><dt>Tabelle</dt><dd>XLSX, CSV</dd></div>
+            </dl>
+          </div>
+        </div>
+      </section>
+
       <section className="s-ab">
         <div className="s-ab-innen">
           <div className="s-ab-kopf"><h2 className="s-ab-titel">Tarife im Vergleich</h2></div>
-          <div className="s-pt-rolle">
+          <p className="s-pt-hinweis" aria-hidden="true">Tabelle seitlich wischen<Ic n="pfeil" /></p>
+          <div className="s-pt-rolle" tabIndex={0} role="region" aria-label="Tarife im Vergleich, seitlich scrollbar">
             <table className="s-pt">
               <thead>
                 <tr><th scope="col"><span className="nur-vorlesen">Leistung</span></th>{TARIFE.map((t) => <th scope="col" key={t.name} data-pro={t.pro ? '' : undefined}>{t.name}</th>)}</tr>
@@ -97,7 +115,7 @@ export default function Preise() {
         </div>
       </section>
 
-      <Einladung titel="Beginnen Sie mit dem kostenlosen Tarif." satz="Ein Projekt, ohne Installation." />
+      <Einladung titel="Free: ein Projekt für 0 €." satz="Ohne Installation, im Browser." />
     </>
   );
 }

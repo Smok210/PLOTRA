@@ -17,3 +17,10 @@ export const TYPEN_PLAN: Crop = { src: '/img/app/typen.jpg', w: 1600, h: 850, x:
 export const BLATT_GRUNDRISS: Crop = { src: '/img/ui/blaetter.jpg', w: 1600, h: 900, x: 560, y: 325, cw: 940, ch: 575 };
 export const SONNE: Crop = { src: '/img/app/sonne.jpg', w: 1600, h: 850, x: 640, y: 60, cw: 900, ch: 660 };
 export const PLAN_DETAIL: Crop = { src: '/img/app/grundriss-detail.jpg', w: 920, h: 740, x: 0, y: 0, cw: 920, ch: 600 };
+
+/* Enge Ausschnitte aus dem Grundriss-Detail (public/img/app/grundriss-detail.jpg, 920 × 740) */
+const DETAIL = { src: '/img/app/grundriss-detail.jpg', w: 920, h: 740 };
+export const RAUM_WOHNKUECHE: Crop = { ...DETAIL, x: 290, y: 22, cw: 250, ch: 196 };
+export const RAUM_BAD_SCHLAFEN: Crop = { ...DETAIL, x: 516, y: 4, cw: 210, ch: 196 };
+export const RAUM_TREPPE: Crop = { ...DETAIL, x: 552, y: 192, cw: 200, ch: 196 };
+export const RAUM_ZIMMER: Crop = { ...DETAIL, x: 318, y: 328, cw: 172, ch: 224 };

@@ -43,7 +43,8 @@ function Marke() {
 }
 
 /**
- * Idealisiertes App-Fenster einer Produktseite. Die Reiter sind Links auf die Schrittseiten, der aktuelle ist gewählt.
+ * Idealisiertes App-Fenster einer Produktseite. Die Reiter zeigen nur den Zustand (welcher Schritt offen ist) und navigieren nicht;
+ * Navigation gibt es im Kopf der Website und im Link „Weiter mit …“ am Seitenende.
  * `leiste` ersetzt die Reiter (Export zeigt die Blattreiter), `panel` ist das Seitenpanel links, `children` die Arbeitsfläche.
  */
 export function Fenster({ aktiv, panel, leiste, children }: { aktiv?: string; panel?: ReactNode; leiste?: ReactNode; children: ReactNode }) {
@@ -53,9 +54,9 @@ export function Fenster({ aktiv, panel, leiste, children }: { aktiv?: string; pa
         <Marke />
         <span className="wb-projekt">Leipziger Straße 1, Dresden <i>·</i> Variante 1</span>
         {leiste ?? (
-          <nav className="wb-reiter s-fw-reiter" aria-label="Schritte in PLOTRA">
-            {SCHRITTE.map((s) => <a key={s.href} href={s.href} aria-current={s.zeichen === aktiv ? 'page' : undefined}>{s.name}</a>)}
-          </nav>
+          <div className="wb-reiter s-fw-reiter" role="img" aria-label={`PLOTRA, Schritt ${SCHRITTE.find((s) => s.zeichen === aktiv)?.name ?? ''} geöffnet`}>
+            {SCHRITTE.map((s) => <span key={s.href} data-an={s.zeichen === aktiv ? '' : undefined}>{s.name}</span>)}
+          </div>
         )}
       </div>
       <div className={panel ? 's-fw-koerper' : 's-fw-koerper s-fw-koerper--voll'}>
@@ -74,28 +75,16 @@ export function Titel({ children, rechts }: { children: ReactNode; rechts?: Reac
   return <p className="wb-panel__titel s-fp-titel"><span>{children}</span>{rechts ? <span className="s-fp-titel__rechts">{rechts}</span> : null}</p>;
 }
 
-export function Segment({ namen, an }: { namen: string[]; an: number }) {
-  return <div className="wb-segment">{namen.map((n, i) => <span key={n} data-an={i === an ? '' : undefined}>{n}</span>)}</div>;
-}
-
 export function Werte({ zeilen }: { zeilen: Wert[] }) {
   // Mono nur für Zahlen und Werte; Wörter wie „aus der Lärmkarte“ stehen in DM Sans
   const text = (w: ReactNode) => typeof w === 'string' && !/^[\d−+–]/.test(w);
   return <dl className="wb-werte">{zeilen.map(([n, w]) => <div key={n}><dt>{n}</dt><dd data-text={text(w) ? '' : undefined}>{w}</dd></div>)}</dl>;
 }
 
-export function Kipp({ an }: { an?: boolean }) {
-  return <span className="wb-kipp" data-an={an ? '' : undefined} role="img" aria-label={an ? 'an' : 'aus'}></span>;
-}
-
 export function Pruef({ children }: { children: ReactNode }) {
   return <p className="wb-pruef"><span aria-hidden="true"></span>{children}</p>;
 }
 
-/** Aktionsknopf im Panel, nur Abbildung (die Website löst in der App nichts aus). */
-export function Aktion({ children }: { children: ReactNode }) {
-  return <span className="s-fp-aktion" aria-hidden="true">{children}</span>;
-}
 
 /* ---------- Abschnitte ---------- */
 
@@ -121,5 +110,49 @@ export function Feld({ panel, children, breit }: { panel?: ReactNode; children: 
       {panel ? <div className="s-fe-panel">{panel}</div> : null}
       <div className="s-fe-flaeche">{children}</div>
     </div>
+  );
+}
+
+/**
+ * Vollflächige Bühne: eine App-Aufnahme über die ganze Breite (links um das Seitenpanel der App beschnitten, `x` Bildpunkte),
+ * das Panel liegt darüber wie in der App. `kopf` steht im Panel über den Werten, `ueber` liegt zusätzlich auf der Fläche.
+ */
+export function Buehne({ bild, alt, kopf, panel, ueber }: { bild: { src: string; w: number; h: number; x: number }; alt: string; kopf: ReactNode; panel?: ReactNode; ueber?: ReactNode }) {
+  const breite = bild.w - bild.x;
+  return (
+    <section className="s-bu">
+      <div className="s-bu-flaeche" style={{ ['--s-bu-v' as string]: `${breite} / ${bild.h}` }}>
+        <img src={bild.src} width={bild.w} height={bild.h} alt={alt} loading="lazy" style={{ width: `${(bild.w / breite) * 100}%`, left: `${(-bild.x / breite) * 100}%` }} />
+        {ueber}
+      </div>
+      <div className="s-bu-innen">
+        <div className="s-bu-panel">
+          <div className="s-bu-kopf">{kopf}</div>
+          {panel}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Dunkles Band mit einer Werteleiste: je Zeile ein Name und große Werte nebeneinander (dritte Schriftgröße der Seite). */
+export function Leiste({ titel, satz, zeilen }: { titel: ReactNode; satz?: ReactNode; zeilen: { name: ReactNode; werte: [string, string][]; an?: boolean }[] }) {
+  return (
+    <section className="s-le">
+      <div className="s-le-innen">
+        <div className="s-le-kopf">
+          <h2 className="s-le-titel">{titel}</h2>
+          {satz ? <p className="s-le-satz">{satz}</p> : null}
+        </div>
+        <div className="s-le-zeilen">
+          {zeilen.map((z, i) => (
+            <div className={z.an ? 's-le-zeile s-le-zeile--an' : 's-le-zeile'} key={i}>
+              <p className="s-le-name">{z.name}</p>
+              <dl>{z.werte.map(([n, w]) => <div key={n}><dt>{n}</dt><dd>{w}</dd></div>)}</dl>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }

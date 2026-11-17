@@ -37,16 +37,14 @@ export default function Startseite() {
         </div>
       </section>
 
-      <section className="st st--weiss" aria-labelledby="st-blaetter">
-        <div className="st-kopf">
-          <h2 className="st-titel" id="st-blaetter">Vier Blätter je Variante, fertig zum Erstgespräch.</h2>
-          <div className="st-rechts">
-            <p className="st-satz">Lageplan, Flächen und Wohnungen, Visualisierung, Grundriss: aus der Geometrie der Variante berechnet, ohne Nacharbeit im Layout.</p>
-            <a className="st-link" href="/produkt/export/">Export ansehen <Ic n="pfeil" k="ic--klein" /></a>
-          </div>
-        </div>
-        <div className="bl">
+      <section className="st st--weiss bl" aria-labelledby="st-blaetter">
+        <h2 className="st-titel bl-titel" id="st-blaetter">Vier Blätter je Variante, fertig zum Erstgespräch.</h2>
+        {/* Seitenreihe: natives Querscrollen mit Einrasten, kein Scroll-Kapern */}
+        <div className="bl-reihe" tabIndex={0} role="region" aria-label="Die vier Blätter der Variante 1, quer scrollbar">
           <Boegen />
+        </div>
+        <div className="bl-fuss">
+          <p className="st-satz">Lageplan, Flächen und Wohnungen, Visualisierung, Grundriss: aus der Geometrie der Variante berechnet, ohne Nacharbeit im Layout. <a className="st-link" href="/produkt/export/">Export ansehen <Ic n="pfeil" k="ic--klein" /></a></p>
           <ul className="bl-formate" aria-label="Exportformate">
             {FORMATE.map(([f, z]) => <li key={f}><b>{f}</b><span>{z}</span></li>)}
           </ul>
@@ -66,18 +64,12 @@ export default function Startseite() {
                 </a>
               </li>
             ))}
-            <li className="fw-preise">
-              <a href="/preise/">
-                <span className="fw-name">Preise</span>
-                <span className="fw-satz">Free mit einem Projekt für 0 €, Grundrisse ab Pro mit 99 € im Monat.</span>
-                <Ic n="pfeil" k="fw-pfeil" />
-              </a>
-            </li>
           </ul>
+          <p className="fw-preise">Free mit einem Projekt für 0 €, Starter 49 €, Pro mit Grundrissen 99 € im Monat. <a className="st-link" href="/preise/">Preise ansehen <Ic n="pfeil" k="ic--klein" /></a></p>
         </div>
       </section>
 
-      <Einladung titel="Laden Sie Ihr Grundstück. Das erste Projekt ist kostenlos." />
+      <Einladung titel="Das erste Projekt kostet nichts." />
     </div>
   );
 }

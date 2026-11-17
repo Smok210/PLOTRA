@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /**
  * Fenster des KI-Assistenten mit einem abgetippten Gespräch.
@@ -40,7 +40,11 @@ const PLATZHALTER = 'Sagen Sie PLOTRA, was Sie tun möchten';
 export function Assistentchat() {
   // Start mit dem vollständigen Gespräch (so steht es auch im ausgelieferten HTML), danach läuft die Schleife.
   const [takt, setTakt] = useState(ENDE);
+  const verlauf = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    // Schmal wächst der Verlauf mit dem Inhalt: Höhe des vollständigen Gesprächs festhalten, damit die Schleife nichts verschiebt.
+    const el = verlauf.current;
+    if (el && window.matchMedia('(max-width: 999px)').matches) el.style.minHeight = `${el.offsetHeight}px`;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const uhr = window.setInterval(() => setTakt((t) => (t >= ENDE ? NEUSTART : t + 1)), 45);
     return () => window.clearInterval(uhr);
@@ -56,7 +60,7 @@ export function Assistentchat() {
         <span className="ki-projekt">Leipziger Straße 1 · Variante 1</span>
         <span className="ki-modus">Nur lesen</span>
       </div>
-      <div className="ki-verlauf" aria-hidden="true">
+      <div className="ki-verlauf" aria-hidden="true" ref={verlauf}>
         {GESPRAECH.filter((m) => takt >= m.start).map((m, i) => {
           if (m.art === 'frage') return <p className="ki-frage" key={i}>{m.text}</p>;
           if (m.art === 'werkzeug') return <p className="ki-werkzeug" key={i}><span></span>{m.text}</p>;

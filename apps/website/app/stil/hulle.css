@@ -82,7 +82,7 @@ html.hk-gesperrt { overflow: hidden; }
 .ein { position: relative; background: var(--g-800); color: var(--g-text); padding-top: clamp(48px, 7vw, 96px); overflow: hidden; }
 .ein::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 22%; background: var(--papier); }
 .ein-kopf { position: relative; z-index: 1; display: grid; gap: 28px; width: var(--innen); margin-inline: auto; }
-.ein-titel { max-width: 9.5em; font-size: clamp(44px, 7.4vw, 104px); line-height: 0.94; letter-spacing: -0.045em; font-weight: 600; color: #fff; text-wrap: balance; }
+.ein-titel { max-width: 9.5em; font-size: clamp(44px, 7.4vw, 104px); line-height: 0.94; letter-spacing: -0.04em; font-weight: 600; color: #fff; text-wrap: balance; }
 .ein-rechts { display: grid; gap: 20px; align-content: end; }
 .ein-satz { max-width: 25em; font-size: 18px; line-height: 1.5; color: var(--g-text-2); }
 .ein-form { display: flex; flex-wrap: wrap; gap: 8px; max-width: 520px; }
@@ -113,6 +113,12 @@ html.hk-gesperrt { overflow: hidden; }
 .wb-reiter button { position: relative; flex: none; padding: 5px 11px; border: 0; border-radius: 5px; background: none; color: var(--g-text-2); font: 500 12.5px var(--schrift); cursor: pointer; overflow: hidden; }
 .wb-reiter button:hover { color: #fff; }
 .wb-reiter button[aria-selected="true"] { background: var(--g-text); color: var(--g-800); }
+/* Schmal: Reiter in eigener Zeile, vier gleiche Spalten, nichts abgeschnitten */
+@media (max-width: 559px) {
+  .wb-leiste { flex-wrap: wrap; height: auto; gap: 8px; padding: 8px; }
+  .wb-reiter { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); flex: 1 1 0; min-width: 0; margin-left: 0; overflow: visible; }
+  .wb-reiter button { min-width: 0; padding: 6px 0; font-size: 11.5px; letter-spacing: -0.01em; text-align: center; white-space: nowrap; }
+}
 .wb-lauf { position: absolute; left: 6px; right: 6px; bottom: 2px; height: 2px; border-radius: 1px; background: var(--v-500); transform-origin: 0 50%; transform: scaleX(0); }
 .wb[data-laeuft] .wb-lauf { animation: wb-lauf var(--wb-dauer) linear forwards; }
 @keyframes wb-lauf { to { transform: scaleX(1); } }

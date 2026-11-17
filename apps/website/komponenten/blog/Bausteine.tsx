@@ -52,18 +52,19 @@ export function Brotkrumen({ lang, pfad }: { lang: Sprache; pfad: Krume[] }) {
 
 /* ---------- Übersicht ---------- */
 
+/** Themen als eine Reiterzeile wie im Kopf der Website; mobil eine waagerecht scrollbare Zeile. */
 export function Themenleiste({ lang, aktiv }: { lang: Sprache; aktiv?: ClusterId }) {
   const t = texte(lang);
   const mitArtikeln = CLUSTER_IDS.filter((c) => artikel(lang, c).length > 0);
   if (!mitArtikeln.length) return null;
   return (
-    <nav className="themen" aria-label={t.themen}>
-      <a className="themen__punkt" href={PFAD.blog(lang)} aria-current={!aktiv ? 'page' : undefined}>{t.alle}</a>
-      {mitArtikeln.map((c) => (
-        <a className="themen__punkt" key={c} href={PFAD.thema(lang, c)} aria-current={aktiv === c ? 'page' : undefined}>
-          {CLUSTER[c][lang].name}
-        </a>
-      ))}
+    <nav className="s-bt" aria-label={t.themen}>
+      <div className="s-bt-zeile">
+        <a href={PFAD.blog(lang)} aria-current={!aktiv ? 'page' : undefined}>{t.alle}</a>
+        {mitArtikeln.map((c) => (
+          <a key={c} href={PFAD.thema(lang, c)} aria-current={aktiv === c ? 'page' : undefined}>{CLUSTER[c][lang].name}</a>
+        ))}
+      </div>
     </nav>
   );
 }
@@ -86,15 +87,58 @@ export function ArtikelKarte({ a, ueberschrift = 'h2' }: { a: Artikel; ueberschr
   return (
     <a className="karte artikelkarte" href={PFAD.artikel(a.lang, a.slug)}>
       {a.image ? <img className="artikelkarte__bild" src={a.image} alt="" width={1200} height={675} loading="lazy" decoding="async" /> : null}
+      <H className="untertitel"><Titel text={a.title} /></H>
       <span className="markenreihe">
         <span className="marke marke--still">{CLUSTER[a.cluster][a.lang].name}</span>
         {a.pillar ? <span className="marke">{t.hauptseite}</span> : null}
         {a.draft ? <span className="marke marke--bestand">{t.entwurf}</span> : null}
       </span>
-      <H className="untertitel"><Titel text={a.title} /></H>
       <span className="klein">{a.description}</span>
       <Datumszeile a={a} />
     </a>
+  );
+}
+
+/** Erster Artikel der Übersicht als Bühne: großer Titel, Beschreibung, Bild daneben. */
+export function ArtikelBuehne({ a }: { a: Artikel }) {
+  const t = texte(a.lang);
+  return (
+    <a className="s-ba" href={PFAD.artikel(a.lang, a.slug)}>
+      <span className="s-ba-text">
+        <span className="s-ba-titel"><Titel text={a.title} /></span>
+        <span className="s-ba-satz">{a.description}</span>
+        <span className="s-bz-meta">
+          <span>{CLUSTER[a.cluster][a.lang].name}</span>
+          <time dateTime={a.publishedAt}>{datumText(a.lang, a.publishedAt)}</time>
+          <span>{t.lesezeit(a.readingTime)}</span>
+          {a.pillar ? <span>{t.hauptseite}</span> : null}
+          {a.draft ? <span className="s-bz-entwurf">{t.entwurf}</span> : null}
+        </span>
+      </span>
+      {a.image ? <img className="s-ba-bild" src={a.image} alt="" width={1200} height={675} decoding="async" /> : null}
+    </a>
+  );
+}
+
+/** Weitere Artikel als Zeilen: Datum, Titel mit Beschreibung, Thema und Lesezeit. Keine Karten, keine Bilder. */
+export function ArtikelZeile({ a }: { a: Artikel }) {
+  const t = texte(a.lang);
+  return (
+    <li>
+      <a className="s-bz" href={PFAD.artikel(a.lang, a.slug)}>
+        <time className="s-bz-datum" dateTime={a.publishedAt}>{datumText(a.lang, a.publishedAt)}</time>
+        <span className="s-bz-text">
+          <span className="s-bz-titel"><Titel text={a.title} /></span>
+          <span className="s-bz-satz">{a.description}</span>
+        </span>
+        <span className="s-bz-meta">
+          <span>{CLUSTER[a.cluster][a.lang].name}</span>
+          <span>{t.lesezeit(a.readingTime)}</span>
+          {a.pillar ? <span>{t.hauptseite}</span> : null}
+          {a.draft ? <span className="s-bz-entwurf">{t.entwurf}</span> : null}
+        </span>
+      </a>
+    </li>
   );
 }
 
