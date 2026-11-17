@@ -115,8 +115,9 @@ describe('drawFromModel: Geometrie am kleinen Modell', () => {
   });
 });
 
-describe('drawFromModel: echte Pläne (Mickten, DTO 27)', () => {
-  for (const [name, stage] of [['planModel-gerade', null], ['planModel-stufe4', 4]] as const) {
+describe('drawFromModel: echte Pläne (Mickten)', () => {
+  // Stufe 2 ab DTO 29: das Modell liegt auch in den Stufen 1 und 2 im Gebäuderahmen
+  for (const [name, stage] of [['planModel-gerade', null], ['planModel-stufe4', 4], ['planModel-stufe2', 2]] as const) {
     it(`${name}: Wände, Türen, Fenster und Möbel decken sich mit der Zeichnung des Generators`, () => {
       const v = fx(name);
       expect(v.skewStage).toBe(stage);
@@ -124,7 +125,9 @@ describe('drawFromModel: echte Pläne (Mickten, DTO 27)', () => {
       const dr = v.drawing!;
       // Wände: jedes Stück aus dem Modell hat sein gezeichnetes Gegenstück; zusammen ergibt sich jede gezeichnete Wandfläche genau einmal
       const polys = dr.filter((d) => d.k === 'poly' && d.s.startsWith('wall'));
-      for (const w of pm.walls) expect(polys.some((d) => d.e === w.id && same(w.ring, d.p, 0.003)), `Wandstück ${w.id}`).toBe(true);
+      // gerade und Modellstufe: auf 3 mm; Stufe 1/2: das Modell folgt den Wandachsen des Plans, einzelne Stücke weichen bis 2 cm ab
+      const wallTol = stage === 2 ? 0.02 : 0.003;
+      for (const w of pm.walls) expect(polys.some((d) => d.e === w.id && same(w.ring, d.p, wallTol)), `Wandstück ${w.id}`).toBe(true);
       expect(pm.walls.length + pm.extraWalls.length).toBe(polys.length);
       expect(pm.walls.length / polys.length).toBeGreaterThan(0.7);
       // Türen: Angel und Bogen wie gezeichnet; das Modell führt die lichte Breite 35 mm größer (Rohbaumaß − 75 mm)
@@ -166,7 +169,7 @@ describe('drawFromModel: echte Pläne (Mickten, DTO 27)', () => {
       expect(pm.core.length).toBe(dr.filter((d) => d.s === 'core').length);
     });
   }
-  it('planModel-stufe1: Modell im rechtwinkligen Rahmen – das Web zeichnet weiter aus der Zeichnung', () => {
+  it('planModel-stufe1 (DTO 27, älteres Ergebnis): Modell im rechtwinkligen Rahmen – das Web zeichnet weiter aus der Zeichnung', () => {
     const v = fx('planModel-stufe1');
     expect(v.skewStage).toBe(1);
     expect(drawFromModel(v)).toBeNull();

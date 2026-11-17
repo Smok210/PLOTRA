@@ -9,8 +9,8 @@
 //
 // Nicht im Modell und deshalb weiter aus `drawing`: Treppe und Aufzug (Stil `core`), Wandflächen ohne Bauteilverweis
 // (Aufzugsschacht) und Wandstücke, die der Generator über das Modell hinaus zeichnet (überbrückte Schächte).
-// Modelle im rechtwinkligen Rahmen einer schiefen Ecke (`skew.rectified`, Stufen 1–3) lassen sich nicht direkt zeichnen;
-// drawFromModel gibt dann null zurück und das Web zeichnet wie bisher aus `drawing`.
+// Modelle im rechtwinkligen Rahmen einer schiefen Ecke (`skew.rectified`: Stufe 3, vor DTO 29 auch Stufe 1 und 2) lassen sich
+// nicht direkt zeichnen; drawFromModel gibt dann null zurück und das Web zeichnet wie bisher aus `drawing`.
 
 import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpDraw, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpVariant, type PtM } from './floorPlanDto';
 

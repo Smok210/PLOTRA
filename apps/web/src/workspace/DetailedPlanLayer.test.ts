@@ -19,7 +19,7 @@ const svgOf = (v: FpVariant): string =>
 const count = (s: string, re: RegExp) => (s.match(re) ?? []).length;
 
 describe('DetailedPlanLayer: Zeichnen aus dem Bauteilmodell', () => {
-  for (const name of ['planModel-gerade', 'planModel-stufe4']) {
+  for (const name of ['planModel-gerade', 'planModel-stufe4', 'planModel-stufe2']) {
     it(`${name}: Türbögen als Kreisbogen, Möbel als Symbol je Objekt, Bauteile mit Kennung`, () => {
       const v = variant(name);
       const pm = drawFromModel(v)!;
