@@ -130,5 +130,6 @@
   "Rejected by test run": "Door proefrun afgewezen",
   "Test run in progress": "Proefrun loopt",
   "Test run passed": "Proefrun geslaagd",
-  "The room cannot be reached from the apartment door.": "De ruimte is vanaf de voordeur van de woning niet bereikbaar."
+  "The room cannot be reached from the apartment door.": "De ruimte is vanaf de voordeur van de woning niet bereikbaar.",
+  "Not saved – someone else edited this section. Reload the page.": "Niet opgeslagen – iemand anders heeft dit deel bewerkt. Laad de pagina opnieuw."
 }

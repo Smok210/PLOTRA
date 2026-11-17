@@ -930,7 +930,7 @@
 
           <span class="grow"></span>
           {#if issues.length}<span class="warn" title={issues.map((i) => t(ISSUE_TEXT[i.code] ?? i.message_de)).join(' · ')}>{t(ISSUE_TEXT[issues[0].code] ?? issues[0].message_de)}{issues.length > 1 ? ` (+${issues.length - 1})` : ''}</span>{/if}
-          <span class="state" class:err={activeEntry?.save === 'error'}>{activeEntry?.save === 'saving' || activeEntry?.save === 'dirty' ? t('Saving …') : activeEntry?.save === 'error' ? t('Not saved') : activeEntry?.save === 'saved' ? t('Saved') : ''}</span>
+          <span class="state" class:err={activeEntry?.save === 'error'}>{activeEntry?.save === 'saving' || activeEntry?.save === 'dirty' ? t('Saving …') : activeEntry?.save === 'error' ? (activeEntry.error === 'conflict' ? t('Not saved – someone else edited this section. Reload the page.') : t('Not saved')) : activeEntry?.save === 'saved' ? t('Saved') : ''}</span>
           {#if activeEntry && (activeEntry.ops.length || activeEntry.revision > 0)}<IconButton size="small" icon="eraser" label={t('Reset edits')} placement="bottom" onclick={resetEdits} />{/if}
           <button class="done" type="button" onclick={stopEditing}>{t('Done')}</button>
         </div>

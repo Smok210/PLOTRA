@@ -371,3 +371,14 @@ describe('Zugang nach Tür entfernen', () => {
     expect(issues.map((i) => i.id)).toEqual(['r12']);
   });
 });
+
+describe('Neu anwenden mit abhängigen Operationen', () => {
+  it('Umbenennen eines eingefügten Raums überträgt sich mit der Wand', async () => {
+    const { transferOps } = await import('./planEditor.svelte');
+    const r4 = part().rooms.find((r) => r.unitId === 'u1' && r.type === 'WOHNEN')!;
+    const ops: PlanOp[] = [{ op: 'wall.add', id: 'nw1', roomId: r4.id, p: [3, 3], angle: 90, door: true }, { op: 'room.rename', id: 'nw1.r', label: 'Arbeiten' }, { op: 'door.flip', id: 'gibtsnicht', hinge: 'a' }];
+    const { kept, dropped } = transferOps(base, ops);
+    expect(kept.map((o) => o.op)).toEqual(['wall.add', 'room.rename']);
+    expect(dropped.map((o) => o.op)).toEqual(['door.flip']);
+  });
+});

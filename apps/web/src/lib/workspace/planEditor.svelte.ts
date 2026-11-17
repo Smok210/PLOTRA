@@ -82,7 +82,10 @@ class PlanEditor {
   async connect(projectId: string, scenarioId: string, api: PlanEditApi | null, readOnly = false): Promise<void> {
     // derselbe Stand (Plan-Blatt erneut geöffnet): nichts neu laden, ungespeicherte Schritte bleiben
     if (this.#api === api && api && this.#projectId === projectId && this.#scenarioId === scenarioId && this.readOnly === readOnly) return;
-    void this.flush();
+    // ungespeicherte Schritte der bisherigen Variante mit deren Kennungen speichern, unabhängig vom neuen Zustand (Review 17.11.:
+    // flush() lief gegen die schon geleerten Einträge weiter, Schritte gingen verloren)
+    const before = { api: this.#api, projectId: this.#projectId, scenarioId: this.#scenarioId, entries: Object.values(this.entries), readOnly: this.readOnly };
+    if (before.api && !before.readOnly) void saveDetached(before.api, before.projectId, before.scenarioId, before.entries);
     for (const t of this.#timers.values()) clearTimeout(t);
     this.#timers.clear();
     for (const t of this.#checkTimers.values()) clearTimeout(t);
@@ -243,8 +246,8 @@ class PlanEditor {
     const e = this.entry(buildingId, blockIndex);
     if (!e) return null;
     const ops = compactOps(e.ops);
-    const conflicts = ops.filter((op) => applyPlanOps(next, [op]).skipped > 0);
-    return { total: ops.length, applied: ops.length - conflicts.length, conflicts };
+    const { kept, dropped } = transferOps(next, ops);
+    return { total: ops.length, applied: kept.length, conflicts: dropped };
   }
 
   /**
@@ -255,7 +258,7 @@ class PlanEditor {
     const key = keyOf(buildingId, blockIndex);
     const e = this.entries[key];
     if (!e || this.readOnly) return;
-    const ops = compactOps(e.ops).filter((op) => applyPlanOps(next, [op]).skipped === 0);
+    const ops = transferOps(next, compactOps(e.ops)).kept;
     const t = this.#timers.get(key);
     if (t) clearTimeout(t);
     this.#timers.delete(key);
@@ -399,9 +402,36 @@ class PlanEditor {
         else this.#scheduleCheck(k);
       } catch (err) {
         const cur = this.entries[k];
-        if (cur) this.entries[k] = { ...cur, save: 'error', error: err instanceof Error ? err.message : 'save' };
+        const conflict = !!err && typeof err === 'object' && (err as { status?: number }).status === 409;
+        if (cur) this.entries[k] = { ...cur, save: 'error', error: conflict ? 'conflict' : err instanceof Error ? err.message : 'save' };
       }
     }
+  }
+}
+
+/**
+ * Operationen fortlaufend auf eine neue Fassung übertragen: eine Operation bleibt, wenn sie im Zusammenhang aller vorigen greift
+ * (Review 17.11.: einzeln geprüft fielen z. B. das Umbenennen eines eingefügten Raums oder Möbel an einer eingefügten Wand weg).
+ */
+export function transferOps(next: FpVariant, ops: readonly PlanOp[]): { kept: PlanOp[]; dropped: PlanOp[] } {
+  const kept: PlanOp[] = [];
+  const dropped: PlanOp[] = [];
+  for (const op of ops) {
+    if (applyPlanOps(next, [...kept, op]).skipped === 0) kept.push(op);
+    else dropped.push(op);
+  }
+  return { kept, dropped };
+}
+
+/** Bearbeitungen einer verlassenen Variante speichern (ohne Rückwirkung auf den aktuellen Zustand) */
+async function saveDetached(api: PlanEditApi, projectId: string, scenarioId: string, entries: readonly Entry[]): Promise<void> {
+  for (const e of entries) {
+    if (e.save !== 'dirty' || !e.base || (!e.ops.length && e.revision === 0)) continue;
+    try {
+      await api.save(projectId, scenarioId, e.buildingId, e.blockIndex, {
+        variantKey: e.variantKey, generatorVersion: e.generatorVersion, ops: compactOps(e.ops), ...(e.revision === 0 ? { base: e.base } : { ifRevision: e.revision })
+      });
+    } catch { /* die Variante ist nicht mehr offen; beim nächsten Öffnen gilt der gespeicherte Stand */ }
   }
 }
 

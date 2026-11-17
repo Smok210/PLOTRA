@@ -192,8 +192,11 @@ describe('Bearbeitung anlegen, lesen, fortschreiben, löschen', () => {
     expect(next.ops).toEqual([ops[0]]);
     // dieselbe Ausgangsfassung in anderer Schlüsselreihenfolge ist kein Konflikt
     const reordered = { walls: base.walls, flats: base.flats, label: base.label, key: base.key };
-    const third = (await request(app).put(url()).set(h).send({ variantKey: 'v1', base: reordered, ops }).expect(200)).body.edit;
+    const third = (await request(app).put(url()).set(h).send({ variantKey: 'v1', base: reordered, ops, ifRevision: 2 }).expect(200)).body.edit;
     expect(third.revision).toBe(3);
+    // erneutes „erstes Speichern“ (Ausgangsfassung ohne Fassung) überschreibt eine vorhandene Bearbeitung nicht (zweiter Nutzer)
+    const clash = await request(app).put(url()).set(h).send({ variantKey: 'v1', base, ops: [] }).expect(409);
+    expect(clash.body).toMatchObject({ reason: 'REVISION', edit: { revision: 3 } });
     expect((await request(app).get(url()).set(h).expect(200)).body.base).toEqual(base);
   });
 

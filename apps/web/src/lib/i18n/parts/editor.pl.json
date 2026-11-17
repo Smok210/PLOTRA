@@ -130,5 +130,6 @@
   "Rejected by test run": "Odrzucone przez test",
   "Test run in progress": "Test w toku",
   "Test run passed": "Test zaliczony",
-  "The room cannot be reached from the apartment door.": "Pomieszczenie nie jest dostępne od drzwi mieszkania."
+  "The room cannot be reached from the apartment door.": "Pomieszczenie nie jest dostępne od drzwi mieszkania.",
+  "Not saved – someone else edited this section. Reload the page.": "Nie zapisano – ktoś inny edytował tę sekcję. Odśwież stronę."
 }

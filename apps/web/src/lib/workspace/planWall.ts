@@ -292,6 +292,10 @@ export function moveWall(part: FpModel, units: FpUnit[], wallId: string, delta: 
   const chain = wallChain(part, wallId);
   if (!chain || !Number.isFinite(delta)) return null;
   if (Math.abs(delta) < 1e-6) return { units, touched: [] };
+  // außerhalb des zulässigen Bereichs (Mindestlichte) nicht anwenden – gilt auch für fremde bzw. übertragene Operationen
+  // (Review 17.11.: die Grenze galt nur beim Ziehen, eine Operation mit großem Versatz verschob Wände durch Räume)
+  const [lo, hi] = wallMoveRange(part, chain);
+  if (delta < lo - 1e-3 || delta > hi + 1e-3) return null;
   const dx = chain.n[0] * delta, dy = chain.n[1] * delta;
   const touched = new Set<string>(chain.ids);
   const byId = new Map(part.walls.map((w) => [w.id, w]));

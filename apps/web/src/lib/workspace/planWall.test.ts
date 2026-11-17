@@ -77,6 +77,11 @@ describe('wall.move', () => {
     expect(res.skipped).toBe(0);
     expect(room(res.variant, 0, 'BAD').label).toBe('Gäste-WC');
   });
+  it('Versatz außerhalb der Grenzen (Mindestlichte) wird nicht angewandt', () => {
+    const [, hi] = wallMoveRange(part(), wallChain(part(), 'w28')!);
+    expect(applyPlanOps(base, [{ op: 'wall.move', id: 'w28', delta: hi + 3 }]).skipped).toBe(1);
+    expect(applyPlanOps(base, [{ op: 'wall.move', id: 'w28', delta: hi }]).skipped).toBe(0);
+  });
   it('nicht verschiebbare Wand: Operation wird übersprungen', () => {
     expect(applyPlanOps(base, [{ op: 'wall.move', id: 'w1', delta: 0.5 }]).skipped).toBe(1);
   });

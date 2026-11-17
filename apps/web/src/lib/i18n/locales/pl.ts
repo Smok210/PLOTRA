@@ -1093,6 +1093,7 @@ const dict: Record<string, string> = {
   "not mapped on this street – below 55 dB according to the noise map": "przy tej ulicy nie skartowano – według mapy hałasu poniżej 55 dB",
   "not plannable": "nieplanowalne",
   "Not saved": "Nie zapisano",
+  "Not saved – someone else edited this section. Reload the page.": "Nie zapisano – ktoś inny edytował tę sekcję. Odśwież stronę.",
   "not specified": "nie podano",
   "not supported": "nieobsługiwane",
   "not supported: {reason}": "nieobsługiwane: {reason}",

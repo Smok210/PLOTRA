@@ -124,6 +124,11 @@ export function planEditRouter(ctx: Ctx): Router {
         if (input.base && input.base.hash !== existing.base_hash) {
           throw conflict('The floor plan has changed since the edit was started.', current, 'BASE');
         }
+        // erstes Speichern (mit Ausgangsfassung, ohne Fassung) trifft auf eine vorhandene Bearbeitung: nicht überschreiben (Review 17.11.:
+        // sonst ersetzt ein zweiter Nutzer, der den Abschnitt gleichzeitig begonnen hat, die Operationen des ersten ohne Warnung)
+        if (input.base && input.ifRevision === undefined) {
+          throw conflict('Someone else has started editing this section in the meantime.', current, 'REVISION');
+        }
         // Ausgangsfassung und ihr Generatorstand bleiben unverändert; nur die Operationen werden ersetzt
         ctx.db
           .prepare(`UPDATE floorplan_edits SET ops = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE ${WHERE}`)
