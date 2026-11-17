@@ -15,8 +15,8 @@ const EN_NAV = [
 function Logo({ en }: { en?: boolean }) {
   return (
     <a className="logo" href={en ? '/en/blog/' : '/'} aria-label={en ? 'PLOTRA, English home' : 'PLOTRA, zur Startseite'}>
-      <img src="/brand/plotra_symbol.svg" alt="" width={17} height={25} />
-      <span>PLOTRA</span>
+      {/* Wortbildmarke D „Grenzpunkte“ (Stufe Mittel) mit dem Schriftzug als Umriss; der Linkname steht im aria-label */}
+      <img src="/brand/plotra_logo.svg" alt="" width={111} height={24} />
     </a>
   );
 }

@@ -59,13 +59,15 @@ export function Szene() {
 
       <div className="rahmen szene__inhalt">
         <div className="szene__einstieg">
+          <p className="kennung szene__kennung">Flurstück 848/a · 3.566 m²</p>
           <h1 className="hauptzeile">Sehen, was ein Grundstück kann.</h1>
           {/* Die Adresse geht als ?adresse= an „Neues Projekt“ der App. Die App führt bei Bedarf über die Anmeldung dorthin und springt dann zum ersten Treffer. */}
           <form className="szene__form" action={`${APP_URL}project/new`} method="get">
             <label className="nur-vorlesen" htmlFor="adresse">Adresse oder Flurstück Ihres Grundstücks</label>
             <div className="szene__feld">
               <span className="szene__marke" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /><circle cx="12" cy="10" r="2.3" fill="currentColor" /></svg>
+                {/* Grenzpunkt aus dem Zeichen: ein Ring */}
+                <svg viewBox="0 0 18 18" width="18" height="18"><circle cx="9" cy="9" r="6.5" fill="#FFFFFF" stroke="currentColor" strokeWidth="3.5" /></svg>
               </span>
               <input id="adresse" name="adresse" type="text" placeholder={platzhalter} autoComplete="street-address" onFocus={() => setImFeld(true)} onBlur={() => setImFeld(false)} />
             </div>

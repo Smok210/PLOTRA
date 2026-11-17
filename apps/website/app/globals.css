@@ -1276,3 +1276,69 @@ main .abschnitt--linie { border-top-color: var(--start-linie); }
   .aufruf { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); padding: calc(56 * var(--px)); }
   .aufruf__titel { font-size: calc(44 * var(--px-t)); }
 }
+
+/* ================= Designsystem D „Punkt, Kante, Fläche“ (17.11.2026) =================
+   Baut auf dem Zeichen D (P als Flurstück mit Grenzpunkten) auf. Vier Farben: Weiß, Salbei, Dunkelgrün, Violett.
+   Gelborange entfällt auf der Website; --akzent zeigt deshalb auf Violett. Punkte stehen nur an echten Ecken und Enden. */
+:root { --akzent: var(--violett); --r-knopf: calc(3 * var(--px)); --r-karte: calc(4 * var(--px)); --violett-text: #4A3C8C; }
+
+.logo img { width: calc(111 * var(--px)); height: calc(24 * var(--px)); }
+.knopf--akzent { background: var(--violett); color: var(--weiss); }
+.knopf--akzent:hover { background: var(--violett-text); }
+
+/* Einstieg: Kennung in Mono, Adressfeld mit Grenzpunkt */
+.szene__kennung { color: var(--violett-text); text-transform: uppercase; letter-spacing: 0.04em; }
+.szene__feld { border: calc(1.5 * var(--px)) solid var(--violett); }
+.szene__marke { width: calc(44 * var(--px)); background: none; color: var(--tinte); }
+.szene__feld input { padding-left: 0; }
+.szene__karte { border-radius: var(--r-karte); }
+
+/* Schrittleiste: vier Punkte auf einer Kante. Voller Punkt = aktiv, gestrichelt = kommt noch. */
+.szene__schritte { background: var(--weiss); }
+.szene__schritte :is(button, a) { position: relative; flex-direction: column; align-items: center; justify-content: flex-start; gap: calc(8 * var(--px)); padding-top: calc(14 * var(--px)); border-top: 0; background: none; }
+.szene__schritte :is(button, a) span { display: none; }
+.szene__schritte :is(button, a)::before { content: ""; position: relative; z-index: 1; flex: none; box-sizing: border-box; width: calc(14 * var(--px)); height: calc(14 * var(--px)); margin-block: calc(2 * var(--px)); border: calc(3 * var(--px)) solid var(--tinte); border-radius: 50%; background: var(--weiss); }
+.szene__schritte :is(button, a)::after { content: ""; position: absolute; left: 50%; top: calc(22 * var(--px)); width: 100%; border-top: calc(2 * var(--px)) solid var(--violett); }
+.szene__schritte :is(button, a):last-child::after { display: none; }
+.szene__schritte button[aria-pressed="true"], .szene__schritte a[aria-current="page"] { background: none; }
+.szene__schritte button[aria-pressed="true"]::before, .szene__schritte a[aria-current="page"]::before { width: calc(18 * var(--px)); height: calc(18 * var(--px)); margin-block: 0; border: 0; background: var(--tinte); }
+.szene__schritte button[aria-pressed="true"]::after, .szene__schritte button[aria-pressed="true"] ~ button::after,
+.szene__schritte a[aria-current="page"]::after, .szene__schritte a[aria-current="page"] ~ a::after { border-top-style: dashed; }
+@media (min-width: 1000px) { .szene__schritte { border-radius: var(--r-karte); } }
+
+/* Aufzählungen: Ring statt Quadrat */
+.punkte li::before, .lagen .lage .untertitel::before { box-sizing: border-box; width: calc(11 * var(--px)); height: calc(11 * var(--px)); border: calc(2.5 * var(--px)) solid var(--tinte); border-radius: 50%; background: none; }
+
+/* Rahmen mit vier Grenzpunkten: für das eine Bild, das gerade gemeint ist */
+.eckrahmen { position: relative; border: calc(1.5 * var(--px)) solid var(--violett); }
+.eckrahmen .start-bild { display: block; border: 0; border-radius: 0; }
+.eckrahmen i { position: absolute; box-sizing: border-box; width: calc(13 * var(--px)); height: calc(13 * var(--px)); border: calc(3 * var(--px)) solid var(--tinte); border-radius: 50%; background: var(--weiss); }
+.eckrahmen i:nth-of-type(1) { left: calc(-7 * var(--px)); top: calc(-7 * var(--px)); }
+.eckrahmen i:nth-of-type(2) { right: calc(-7 * var(--px)); top: calc(-7 * var(--px)); }
+.eckrahmen i:nth-of-type(3) { left: calc(-7 * var(--px)); bottom: calc(-7 * var(--px)); }
+.eckrahmen i:nth-of-type(4) { right: calc(-7 * var(--px)); bottom: calc(-7 * var(--px)); }
+
+/* Dunkle Bühne mit Punktraster; das Netz gibt es nur im KI-Abschnitt */
+.assistentband, .fuss { background-color: var(--tinte); background-image: radial-gradient(#2E4F49 1.3px, transparent 1.5px); background-size: 22px 22px; }
+.assistentband { position: relative; overflow: hidden; }
+.assistentband > .rahmen { position: relative; }
+.assistentband__netz { display: none; }
+@media (min-width: 900px) { .assistentband__netz { display: block; position: absolute; left: max(0px, calc(50% - 640px)); bottom: 0; width: calc(620 * var(--px)); height: calc(200 * var(--px)); pointer-events: none; } }
+
+/* Variantenvergleich: Linie mit Punkt statt Balken; die zweite Variante gestrichelt mit Ring */
+.vergleich-streifen li .vergleich-streifen__farbe { box-sizing: border-box; width: calc(12 * var(--px)); height: calc(12 * var(--px)); border-radius: 50%; }
+.vergleich-streifen li .vergleich-streifen__farbe--1 { background: var(--tinte); }
+.vergleich-streifen li .vergleich-streifen__farbe--2 { background: var(--weiss); border: calc(3 * var(--px)) solid var(--tinte); }
+.vergleich-streifen__spur { padding: calc(6 * var(--px)) calc(6 * var(--px)) calc(6 * var(--px)) 0; }
+.vergleich-streifen__spur span { position: relative; height: 0; border-top: calc(2 * var(--px)) solid var(--violett); background: none; }
+.vergleich-streifen__spur .vergleich-streifen__farbe--2 { border-top-style: dashed; }
+.vergleich-streifen__spur span::after { content: ""; position: absolute; right: calc(-6 * var(--px)); top: calc(-7 * var(--px)); box-sizing: border-box; width: calc(12 * var(--px)); height: calc(12 * var(--px)); border-radius: 50%; background: var(--tinte); }
+.vergleich-streifen__spur .vergleich-streifen__farbe--2::after { background: var(--weiss); border: calc(3 * var(--px)) solid var(--tinte); }
+
+/* Abschluss: violettes Band, darunter der dunkle Fuß mit dem Wortzeichen in Flieder */
+.einladung { padding-bottom: calc(64 * var(--px)); background: var(--violett); box-shadow: none; }
+.einladung__text { color: var(--weiss); }
+.einladung .knopf--umriss { border-color: rgba(255, 255, 255, 0.75); }
+.einladung .knopf--hell:hover { background: var(--flieder-hell); }
+@media (min-width: 900px) { .einladung { padding-bottom: calc(88 * var(--px)); } }
+.fuss__wort { color: var(--flieder); }
