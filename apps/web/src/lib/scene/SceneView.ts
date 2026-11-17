@@ -1127,9 +1127,27 @@ export class SceneView {
       return o;
     };
     this.cornerPoints = this.cornerPoints.filter((sp) => root(sp) === this.scene);
+    // Verdeckung über den Tiefentest; damit der Ring nicht im Boden steckt, hebt er sich um seinen Radius entlang der
+    // Senkrechten, soweit die Bildschirm-Oben-Richtung nach oben zeigt (Draufsicht: 0, flacher Blick: voller Radius)
+    const h = this.renderer.domElement.clientHeight || 600;
+    const upY = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion).y;
+    const camPos = this.camera.getWorldPosition(new THREE.Vector3());
+    const w = new THREE.Vector3();
     for (const sp of this.cornerPoints) {
-      const sc = this.spriteScaleForPx(sp.userData.px as number);
+      const px = sp.userData.px as number;
+      const sc = this.spriteScaleForPx(px);
       sp.scale.set(sc, sc, 1);
+      const base = sp.userData.base as THREE.Vector3;
+      sp.position.copy(base);
+      let perPx: number;
+      if (this.camera instanceof THREE.PerspectiveCamera) {
+        sp.parent!.localToWorld(w.copy(base));
+        perPx = (2 * w.distanceTo(camPos) * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2)) / h;
+      } else {
+        const o = this.camera as THREE.OrthographicCamera;
+        perPx = (o.top - o.bottom) / (h * o.zoom);
+      }
+      sp.position.y += (px / 2) * perPx * Math.max(0, upY) + 0.05;
     }
   }
 
@@ -1137,12 +1155,13 @@ export class SceneView {
     const tex = SceneView.markerTexture('grenzpunkt');
     const ring = poly.length > 1 && poly[0].x === poly[poly.length - 1].x && poly[0].y === poly[poly.length - 1].y ? poly.slice(0, -1) : poly;
     for (const p of ring) {
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, sizeAttenuation: false, transparent: true }));
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: true, depthWrite: false, sizeAttenuation: false, transparent: true }));
       sp.userData.px = 11;
       sp.userData.category = 'zone-corner';
       const sc = this.spriteScaleForPx(11);
       sp.scale.set(sc, sc, 1);
-      sp.position.copy(toV3(p.x, p.y, y + 0.1));
+      sp.userData.base = toV3(p.x, p.y, y + 0.1);
+      sp.position.copy(sp.userData.base);
       sp.renderOrder = 3;
       grp.add(sp);
       this.cornerPoints.push(sp);
