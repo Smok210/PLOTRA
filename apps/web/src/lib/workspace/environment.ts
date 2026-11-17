@@ -107,6 +107,12 @@ export function noiseClassOf(v: SideNoise | null | undefined): NoiseClass | null
   return null;
 }
 
+/**
+ * Bereich des maßgeblichen Außenlärmpegels La je Lärmklasse in dB(A) (aus lpbOfDbA und LPB_CLASS: I–II ruhig, III mäßig, IV laut,
+ * V–VII sehr laut) – für die Legende
+ */
+export const NOISE_CLASS_RANGE: Readonly<Record<NoiseClass, string>> = { quiet: '≤ 60 dB(A)', moderate: '> 60–65 dB(A)', loud: '> 65–70 dB(A)', very_loud: '> 70 dB(A)' };
+
 /** Farbsaum je Lärmklasse (grün ruhig → rot sehr laut) */
 export const NOISE_COLORS: Readonly<Record<NoiseClass, string>> = { quiet: '#3f9b6a', moderate: '#d9b23b', loud: '#e07b35', very_loud: '#c0392b' };
 
@@ -133,10 +139,13 @@ export function noiseText(v: SideNoise | null | undefined): string {
 // ------------------------------------------------------------------------------------------------
 
 export type SunBand = 'none' | 'low' | 'medium' | 'high';
+/** Grenzen der Besonnungsstufen in Stunden am 21.3. (DIN EN 17037): gering, mittel, hoch – auch für die Legende */
+export const SUN_BAND_LIMITS = [1.5, 3, 4] as const;
+export const SUN_BANDS: readonly SunBand[] = ['none', 'low', 'medium', 'high'];
 export function sunBandOf(h: number): SunBand {
-  if (h < 1.5) return 'none';
-  if (h < 3) return 'low';
-  if (h < 4) return 'medium';
+  if (h < SUN_BAND_LIMITS[0]) return 'none';
+  if (h < SUN_BAND_LIMITS[1]) return 'low';
+  if (h < SUN_BAND_LIMITS[2]) return 'medium';
   return 'high';
 }
 export const SUN_COLORS: Readonly<Record<SunBand, string>> = { none: '#5d6f8f', low: '#e3cf6d', medium: '#f0a53c', high: '#e4702a' };

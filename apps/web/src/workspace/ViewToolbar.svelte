@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Legend from '../components/ui/Legend.svelte';
+  import { setbackLegend, unitTypeEntries } from '../lib/workspace/legends';
   import { GOOGLE_MAPS_KEY } from '../lib/config';
   // Unten rechts: „3D“ · „Colour buildings by“ · „View options“ · Kompass „Turn north up“.
   import IconButton from '../components/ui/IconButton.svelte';
@@ -51,13 +53,7 @@
       if (o.type !== 'building' || o.detailing.type !== 'detailed') continue;
       for (const md of o.detailing.meshDatas ?? []) if (md.properties?.type === 'apartment') present.add(md.properties.unitTypeName ?? 'Generic');
     }
-    const order = ws.unitAreaSpans.map((a) => a.name);
-    const names = [...order.filter((n) => present.delete(n)), ...[...present].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))];
-    return names.map((n) => ({
-      label: n,
-      color: unitTypeColor(n, order),
-      areaSpan: n === 'Generic' ? undefined : ws.unitAreaSpans.find((a) => a.name === n)?.areaSpan
-    }));
+    return unitTypeEntries(present, ws.unitAreaSpans);
   });
 
   const options = $derived<{ mode: Mode; label: string; description: string; swatch: string[] }[]>([
@@ -200,6 +196,8 @@
         <Toggle checked={ws.showGoogle3d} label={t('Google 3D (photorealistic)')} onchange={(v) => (ws.showGoogle3d = v)} />
       {/if}
       {#if ws.showSetbacks}
+        <!-- Legende an der Stelle, wo die Abstandsflächen eingeschaltet werden -->
+        <div class="setback-legend"><Legend legend={setbackLegend(!!ws.setbacks?.context?.length)} compact /></div>
         <span class="note" class:bad={!!ws.setbacks?.violations}>
           {#if ws.setbacksLoading && !ws.setbacks}{t('Checking…')}
           {:else if !ws.setbacks}{t('No buildings to check.')}
@@ -232,6 +230,9 @@
 </div>
 
 <style>
+  .setback-legend {
+    padding: 2px 0 2px 2px;
+  }
   .terrain-head {
     margin-top: 0.6rem;
   }

@@ -5,8 +5,10 @@
   import Toggle from '../../../components/ui/Toggle.svelte';
   import Spinner from '../../../components/ui/Spinner.svelte';
   import IconButton from '../../../components/ui/IconButton.svelte';
+  import Legend from '../../../components/ui/Legend.svelte';
   import { tooltip } from '../../../lib/actions/tooltip';
   import { t } from '../../../lib/i18n/index.svelte';
+  import type { LegendModel } from '../../../lib/workspace/legends';
 
   interface Props {
     name: string;
@@ -26,9 +28,17 @@
     onRefresh?: () => void;
     onRemove?: () => void;
     onToggleLock?: () => void;
+    /** Legende der eingeschalteten Karte: 'loading' solange sie geholt wird, 'error' wenn der Abruf scheiterte, null = keine Zeile */
+    legend?: LegendModel | 'loading' | 'error' | null;
+    legendOpen?: boolean;
+    onToggleLegend?: () => void;
   }
-  let { name, meta, description, on, opacity = 1, busy = false, failed = false, unknown = false, disabled = false, locked, removeLabel, onToggle, onOpacityInput, onOpacityCommit, onRefresh, onRemove, onToggleLock }: Props = $props();
+  let {
+    name, meta, description, on, opacity = 1, busy = false, failed = false, unknown = false, disabled = false, locked, removeLabel,
+    onToggle, onOpacityInput, onOpacityCommit, onRefresh, onRemove, onToggleLock, legend = null, legendOpen = false, onToggleLegend
+  }: Props = $props();
   const pct = $derived(Math.round(opacity * 100));
+  const legendId = `lg-${Math.random().toString(36).slice(2, 8)}`;
 </script>
 
 <li class="lrow" class:on>
@@ -77,9 +87,63 @@
       {/if}
     </div>
   {/if}
+  {#if on && legend}
+    <!-- Legende der eingeschalteten Karte: aufklappbar, zurückhaltend -->
+    <div class="lg">
+      <button type="button" class="lg-head" aria-expanded={legendOpen} aria-controls={legendId} onclick={() => onToggleLegend?.()}>
+        <span class="chev" class:open={legendOpen}><Icon name="chevron-right" size={12} /></span>
+        {t('Legend')}
+      </button>
+      {#if legendOpen}
+        <div class="lg-body" id={legendId}>
+          {#if legend === 'loading'}
+            <span class="lg-state"><Spinner size={12} /> {t('Loading legend…')}</span>
+          {:else if legend === 'error'}
+            <span class="lg-state">{t('The legend could not be loaded.')}</span>
+          {:else}
+            <Legend {legend} />
+          {/if}
+        </div>
+      {/if}
+    </div>
+  {/if}
 </li>
 
 <style>
+  .lg {
+    padding: 0 6px 2px 46px;
+  }
+  .lg-head {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 4px 2px 0;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+    border-radius: var(--ui-r-sm);
+  }
+  .lg-head:hover {
+    color: var(--ui-text);
+  }
+  .lg-head .chev {
+    display: flex;
+    transition: transform var(--ui-fast, 140ms) var(--ui-ease, ease);
+  }
+  .lg-head .chev.open {
+    transform: rotate(90deg);
+  }
+  .lg-body {
+    padding: 4px 0 6px;
+    max-height: 320px;
+    overflow: auto;
+  }
+  .lg-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
   .lrow {
     display: flex;
     flex-direction: column;

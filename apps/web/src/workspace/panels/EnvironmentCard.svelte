@@ -6,6 +6,8 @@
   import Icon from '../../components/ui/Icon.svelte';
   import Button from '../../components/ui/Button.svelte';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
+  import Legend from '../../components/ui/Legend.svelte';
+  import { bandLegend } from '../../lib/workspace/legends';
   import Select from '../../components/ui/Select.svelte';
   import Disclosure from '../../components/ui/Disclosure.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
@@ -14,7 +16,6 @@
   import {
     NOISE_CLASSES,
     NOISE_COLORS,
-    SUN_COLORS,
     SUN_OVERRIDE_HOURS,
     clearOverrides,
     effective,
@@ -59,6 +60,8 @@
   const blockCount = $derived(building.detailing.type === 'detailed' ? building.detailing.blocks.length : 0);
   const focus = $derived(sectionFocus.of(building.id, blockCount) ?? (blockCount === 1 ? 0 : null));
   const corrections = $derived(overrideCount(building));
+  /** Legende der Fassadenfarben (Lärm bzw. Sonne), aus denselben Konstanten wie der Farbsaum */
+  const bandLegendModel = $derived(bandLegend(environmentData.bandMode));
   const hints = $derived(hazardHints(env?.hazards));
   // Entwarnung nur für Themen, deren Dienst geantwortet hat; Ausfall und „nicht geprüft“ werden genannt
   const hazardStatus = $derived(env ? hazardStatusLines(env, hints) : []);
@@ -160,18 +163,9 @@
       onchange={(v: BandMode) => environmentData.setBandMode(v)}
     />
   </div>
-  {#if environmentData.bandMode === 'noise'}
-    <div class="legend" aria-label={t('Legend')}>
-      {#each NOISE_CLASSES as c (c)}<span><i style:background={NOISE_COLORS[c]}></i>{noiseClassLabel(c)}</span>{/each}
-    </div>
-  {:else if environmentData.bandMode === 'sun'}
-    <div class="legend" aria-label={t('Legend')}>
-      <span><i style:background={SUN_COLORS.none}></i>&lt; {formatNumber(1.5, 1)} h</span>
-      <span><i style:background={SUN_COLORS.low}></i>{formatNumber(1.5, 1)}–3 h</span>
-      <span><i style:background={SUN_COLORS.medium}></i>3–4 h</span>
-      <span><i style:background={SUN_COLORS.high}></i>≥ 4 h</span>
-      <span class="muted">{t('on 21 March')}</span>
-    </div>
+  {#if bandLegendModel}
+    <!-- Legende an der Stelle, wo die Fassadenfarben eingeschaltet werden (dieselbe wie in der Ansicht) -->
+    <div class="band-legend"><Legend legend={bandLegendModel} compact /></div>
   {/if}
 
   <ul class="sections">
@@ -320,19 +314,9 @@
     font-size: var(--ui-fs-1);
     color: var(--ui-warn, #8a6d1f);
   }
-  .legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 10px;
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+  .band-legend {
+    padding: 2px 0 4px;
   }
-  .legend span {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-  }
-  .legend i,
   .f-val i {
     display: inline-block;
     width: 10px;

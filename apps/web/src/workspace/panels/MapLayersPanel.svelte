@@ -15,6 +15,8 @@
   import { miscApi } from '../../lib/api/endpoints';
   import { LAYER_GROUPS, type CatalogSceneLayer, type ImportedSceneLayer, type LayerGroup } from '../../lib/scene/layers/sceneLayers.svelte';
   import { isImageOverlay, type ImageOverlayObject } from '../../lib/scene/layers/imageOverlays';
+  import { layerLegends } from '../../lib/scene/layers/layerLegends.svelte';
+  import { layerLegendModel, type LegendModel } from '../../lib/workspace/legends';
   import { storage, notify } from '../../lib/stores/ui';
   import { t, tServer } from '../../lib/i18n/index.svelte';
 
@@ -92,6 +94,24 @@
     open = { ...open, [g]: !isOpen(g, list) };
     storage.set('mapLayersOpen', open);
   }
+
+  /* ---------- Legenden (Nutzer 17.11.2026): bei jeder eingeschalteten Karte, aufklappbar; Zustand je Karte gemerkt ---------- */
+  $effect(() => {
+    const ids = rows.filter((r) => isOn(r) && (r.cat || r.imp?.available)).map((r) => r.key);
+    untrack(() => void layerLegends.ensure(ids));
+  });
+  let legendOpen = $state<Record<string, boolean>>(untrack(() => storage.get<Record<string, boolean>>('mapLayerLegendOpen', {})));
+  function toggleLegend(key: string) {
+    legendOpen = { ...legendOpen, [key]: !legendOpen[key] };
+    storage.set('mapLayerLegendOpen', legendOpen);
+    // ein gescheiterter Abruf wird beim Aufklappen noch einmal versucht
+    if (legendOpen[key]) void layerLegends.ensure([key], true);
+  }
+  const legendOf = (r: Row): LegendModel | 'loading' | 'error' | null => {
+    const s = layerLegends.of(r.key);
+    if (!s) return null;
+    return s.status === 'done' ? layerLegendModel(r.name, s.legend) : s.status;
+  };
 
   /* ---------- Aktionen ---------- */
   async function setOn(r: Row, on: boolean) {
@@ -217,6 +237,9 @@
               onRefresh={canEdit && r.imp && r.imp.type !== 'live' ? () => void layers.refreshLayer(r.imp!).catch(() => notify.error(t('Failed to load layer image “{name}”.', { name: r.name }))) : undefined}
               onRemove={canEdit && r.imp ? () => void layers.removeLayer(r.imp!) : undefined}
               removeLabel={t('Remove from project')}
+              legend={legendOf(r)}
+              legendOpen={!!legendOpen[r.key]}
+              onToggleLegend={() => toggleLegend(r.key)}
             />
           {/each}
         </ul>

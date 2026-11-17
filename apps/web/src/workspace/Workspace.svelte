@@ -10,6 +10,7 @@
   import ToolPrompt from './ToolPrompt.svelte';
   import ParcelBar from './ParcelBar.svelte';
   import ViewToolbar from './ViewToolbar.svelte';
+  import SceneLegend from './SceneLegend.svelte';
   import StepPanel from './StepPanel.svelte';
   import Inspector from './Inspector.svelte';
   import PlanSheet from './PlanSheet.svelte';
@@ -317,6 +318,7 @@
           <BottomToolbar />
         {/if}
         <ViewToolbar onShortcuts={() => (shortcutsOpen = true)} />
+        <SceneLegend />
 
         {#if floatingOpen}
           <AgentPanel

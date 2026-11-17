@@ -1,6 +1,8 @@
 <script lang="ts">
   // Linkes Panel: Inhalt des aktiven Ablauf-Schritts (Redesign 2026-11-09). Ein Panel zur Zeit,
   // Unterseiten als Piktogramm-Reiter. Die Fachpanels selbst sind unverändert eingebunden.
+  import Legend from '../components/ui/Legend.svelte';
+  import { setbackLegend } from '../lib/workspace/legends';
   import Icon from '../components/ui/Icon.svelte';
   import IconButton from '../components/ui/IconButton.svelte';
   import Toggle from '../components/ui/Toggle.svelte';
@@ -100,6 +102,10 @@
       </span>
       <Toggle checked={ws.showSetbacks} label={t('Setback areas')} hideLabel onchange={(v) => ws.setShowSetbacks(v)} />
     </div>
+    {#if ws.showSetbacks && ws.setbacks}
+      <!-- Legende an der Stelle, wo die Abstandsflächen eingeschaltet werden -->
+      <div class="check-legend"><Legend legend={setbackLegend(!!ws.setbacks.context?.length)} compact /></div>
+    {/if}
   {/if}
 
   <div class="body hk-scroll">
@@ -184,6 +190,10 @@
     border-radius: var(--ui-r);
     background: var(--ui-sunken);
     color: var(--ui-text-2);
+  }
+  .check-legend {
+    margin: 6px 12px 0;
+    padding: 0 12px;
   }
   .check-row.bad {
     background: var(--ui-warn-soft);

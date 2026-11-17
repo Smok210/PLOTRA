@@ -1,0 +1,16 @@
+{
+ "No legend from the service.": "Pas de légende fournie par le service.",
+ "Facade colours: noise": "Couleurs de façade : bruit",
+ "Relevant outdoor noise level La": "Niveau de bruit extérieur déterminant La",
+ "Facades without a colour have no noise value.": "Les façades sans couleur n’ont pas de valeur de bruit.",
+ "Facade colours: sun": "Couleurs de façade : soleil",
+ "Hours of sunlight on 21 March": "Heures d’ensoleillement le 21 mars",
+ "Setback area": "Distance de recul",
+ "Setback area of neighbouring buildings": "Distance de recul des bâtiments voisins",
+ "Conflict: off the plot or overlapping": "Conflit : hors de la parcelle ou en chevauchement",
+ "Hide legend": "Masquer la légende",
+ "Show legend": "Afficher la légende",
+ "Colours of the visible map layers and overlays": "Couleurs des couches de carte et des représentations visibles",
+ "Loading legend…": "Chargement de la légende…",
+ "The legend could not be loaded.": "La légende n’a pas pu être chargée."
+}

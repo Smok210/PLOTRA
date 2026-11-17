@@ -249,6 +249,8 @@ export const miscApi = {
   addLayer: (body: AnyObj) => http.post<AnyObj>('/project-layer', body, { timeout: TIMEOUT.long }),
   removeLayer: (id: string) => http.del(`/project-layer/${id}`),
   refreshLayer: (id: string, body: AnyObj) => http.post<AnyObj>(`/project-layer/${id}/refresh`, body, { timeout: TIMEOUT.long }),
+  /** Legenden der Kartenebenen (nur Katalog-Ids; der Server holt sie aus den Diensten und speichert sie zwischen) */
+  layerLegends: (layerIds: string[]) => http.get<AnyObj[]>('/mapbox/layer-legend', { query: { layerIds: layerIds.join(',') }, timeout: TIMEOUT.long }),
   layerPreviews: (projectId: string) => http.get<AnyObj[]>(`/project-layer/previews/${projectId}`, { timeout: TIMEOUT.long }),
   reorderLayers: (body: { projectId: string; orderedIds: string[] }) => http.post(`/project-layer/reorder`, body),
   layerState: (id: string, body: { isVisible?: boolean; opacity?: number }) => http.post(`/project-layer/${id}/state`, body),

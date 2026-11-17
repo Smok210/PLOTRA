@@ -123,6 +123,17 @@ export const DEFAULT_UNIT_TYPE_ORDER = ['Studio', '1-bed', '2-bed', '3-bed', '4-
 // apartment-size ramp (yellow → green → petrol: Studio #fafa6e, 1bd #95dd7d,
 // 2bd #3fb58f, 3bd #008d8c, 4bd #1c6373), slightly adapted: the studio yellow is a little deeper so it reads on the light
 // ground and roofs, the 3-bed teal a touch lighter so it stays apart from the 4-bed petrol in the shade
+/**
+ * Darstellung der Abstandsflächen (setSetbackAreas) – eine Quelle für Szene und Legende (lib/workspace/legends.ts): frei = Gelborange
+ * der Warnfarbe (COLORS.setback / setbackLine), Bestand (Umgebungsgebäude) blasser, Konflikt (außerhalb des Grundstücks oder
+ * überlappend) rot und kräftiger.
+ */
+export const SETBACK_STYLE = {
+  free: { fill: COLORS.setback, line: COLORS.setbackLine, fillOpacity: 0.26, lineOpacity: 0.9, lineWidth: 1.5 },
+  existing: { fill: COLORS.setback, line: COLORS.setbackLine, fillOpacity: 0.14, lineOpacity: 0.55, lineWidth: 1 },
+  conflict: { fill: 0xe53935, line: 0xc62828, fillOpacity: 0.38, lineOpacity: 0.95, lineWidth: 2 }
+} as const;
+
 export const UNIT_TYPE_COLORS = ['#ece8f7', '#d9d1ee', '#bcb0e0', '#9c8ad0', '#5b4ba3'];
 export const UNIT_TYPE_GENERIC = '#8a9a96';
 /** colour by index in the project's area-span list (cyclic), unknown / "Generic" grey */
@@ -549,12 +560,13 @@ export class SceneView {
         }
         const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos);
         // halbtransparente Fläche mit klarer Kante: Gebäude, Grundstücksgrenze und Beschriftung bleiben lesbar; Konflikte rot und kräftiger
-        const fill = new THREE.Mesh(merged, new THREE.MeshBasicMaterial({ color: ok ? COLORS.setback : 0xe53935, transparent: true, opacity: ok ? (existing ? 0.14 : 0.26) : 0.38, depthWrite: false, side: THREE.DoubleSide }));
+        const st = ok ? (existing ? SETBACK_STYLE.existing : SETBACK_STYLE.free) : SETBACK_STYLE.conflict;
+        const fill = new THREE.Mesh(merged, new THREE.MeshBasicMaterial({ color: st.fill, transparent: true, opacity: st.fillOpacity, depthWrite: false, side: THREE.DoubleSide }));
         fill.renderOrder = ok ? 4 : 5;
         this.setbackGroup.add(fill);
         const lg = new LineSegmentsGeometry();
         lg.setPositions(segs);
-        const lm = new LineMaterial({ color: ok ? COLORS.setbackLine : 0xc62828, linewidth: ok ? (existing ? 1 : 1.5) : 2, transparent: true, opacity: ok ? (existing ? 0.55 : 0.9) : 0.95, depthWrite: false });
+        const lm = new LineMaterial({ color: st.line, linewidth: st.lineWidth, transparent: true, opacity: st.lineOpacity, depthWrite: false });
         lm.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
         this.fatLineMaterials.add(lm);
         lm.addEventListener('dispose', () => this.fatLineMaterials.delete(lm));
