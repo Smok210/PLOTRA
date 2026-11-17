@@ -28,6 +28,10 @@ import { LEGAL_STATES, loadFloorplan } from '../lib/floorplans.js';
 import { checkEditedPlan, parseCheckBody, type CheckVariant, type PlanCheckModule } from '../lib/planCheck.js';
 import { recordPlanFeedback } from '../lib/learning.js';
 
+/** Prüfung: Umfang je Anfrage (ein Abschnitt hat typisch < 100 Räume) und Anfragen je Nutzer und Minute */
+const CHECK_LIMITS = { parts: 12, rooms: 600, points: 30_000 };
+const CHECK_PER_MINUTE = 120;
+
 /** Recht zum Schreiben und Zurücksetzen: dasselbe wie beim Speichern einer Variante (PATCH /evaluation/:id) */
 const WRITE = PERMISSIONS.CREATE_EVALUATION;
 
@@ -142,11 +146,23 @@ export function planEditRouter(ctx: Ctx): Router {
     res.json({ edit: planEditFromRow(saved) });
   });
 
+  // Prüfung läuft synchron im Server: Umfang je Anfrage und Häufigkeit je Nutzer begrenzen (Review 17.11.)
+  const checkCalls = new Map<string, number[]>();
   r.post('/projects/:projectId/plan-edits/:scenarioId/:buildingId/:blockIndex/check', async (req, res) => {
     const { user } = authOf(req);
     requireProject(ctx, user.id, req.params.projectId);
+    const now = Date.now();
+    const recent = (checkCalls.get(user.id) ?? []).filter((t) => now - t < 60_000);
+    if (recent.length >= CHECK_PER_MINUTE) throw new HttpError(429, 'Too many floor plan checks, please wait a moment');
+    recent.push(now);
+    checkCalls.set(user.id, recent);
     const key = target(req.params);
     const input = parseCheckBody(req.body, LEGAL_STATES);
+    const rooms = input.variant.units.reduce((n, u) => n + (Array.isArray(u.rooms) ? u.rooms.length : 0), 0);
+    const points = input.variant.units.reduce((n, u) => n + (Array.isArray(u.polygon) ? u.polygon.length : 0) + (Array.isArray(u.rooms) ? u.rooms.reduce((m, r) => m + (Array.isArray(r.polygon) ? r.polygon.length : 0), 0) : 0), 0);
+    if (input.variant.model.length > CHECK_LIMITS.parts || rooms > CHECK_LIMITS.rooms || points > CHECK_LIMITS.points) {
+      throw new HttpError(413, `The floor plan is too large to check (at most ${CHECK_LIMITS.rooms} rooms, ${CHECK_LIMITS.points} polygon points)`);
+    }
     const mod = await loadFloorplan();
     if (!mod?.checkPlanDTO || !mod.narrowStrips || !mod.initData || !mod.stateLaw) throw new HttpError(503, 'The floor plan check is not available');
     const row = ctx.db.prepare(`SELECT base, base_hash FROM floorplan_edits WHERE ${WHERE}`).get(...keyArgs(key)) as { base: string; base_hash: string } | undefined;

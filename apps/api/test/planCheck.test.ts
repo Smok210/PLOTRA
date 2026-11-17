@@ -208,6 +208,16 @@ describe('Route POST …/check', () => {
     expect(by.body.findings.find((f: { code: string }) => f.code === 'LBO-WC').ref).toContain('BayBO');
   });
 
+  it('Umfang begrenzt: zu viele Räume → 413', async () => {
+    const auth = await token();
+    const v = edited();
+    const room = v.units[0]!.rooms[0]!;
+    // je Wohnung ≤ 200 Räume (Schema); insgesamt 6 × 150 = 900 > 600
+    for (const u of v.units) u.rooms = Array.from({ length: 150 }, () => room);
+    const r = await request(app).post(`${url()}/check`).set(auth).send({ variant: v });
+    expect(r.status, JSON.stringify(r.body)).toBe(413);
+  });
+
   it('Rechte und Eingaben: ohne Anmeldung 401, fremd abgewiesen, falscher Rumpf 400, fremde Variante 404', async () => {
     await request(app).post(`${url()}/check`).send({ variant: edited() }).expect(401);
     const stranger = await token('fremd-check@plotra.local');

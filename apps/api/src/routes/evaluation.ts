@@ -241,8 +241,6 @@ export function evaluationRouter(ctx: Ctx): Router {
              version = version + 1, invalid = 0, updated_at = ? WHERE id = ?`,
         )
         .run(toJson(objects), toJson(config), toJson(stats.list), stats.raw === null ? null : toJson(stats.raw), checksum, nowIso(), ev.id);
-      // Bearbeitungen entfernter Gebäude aufräumen
-      prunePlanEdits(ctx.db, ev.project_id, ev.id, buildingIdsOf(objects));
       touchProject(ctx, ev.project_id);
       return loadEval(ev.id);
     })();

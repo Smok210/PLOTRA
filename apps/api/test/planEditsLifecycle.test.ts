@@ -54,7 +54,7 @@ describe('buildingIdsOf', () => {
 });
 
 describe('Lebenslauf der Bearbeitungen', () => {
-  it('Speichern räumt entfernte Gebäude auf; Kopieren nimmt die Bearbeitungen mit; Löschen räumt auf', async () => {
+  it('Speichern behält Bearbeitungen entfernter Gebäude (Rückgängig); Kopieren nimmt nur vorhandene mit; Löschen räumt auf', async () => {
     const ev = await scenario();
     const ids = [...buildingIdsOf(ev.plotraObjects)];
     // eigenes Gebäude-Objekt, falls die Demo keine Gebäude hat
@@ -66,16 +66,17 @@ describe('Lebenslauf der Bearbeitungen', () => {
 
     const globalInputs = { blockPlanConfig: {}, parkingConfig: {}, ...(ev.config ?? {}) };
     await request(app).patch(`/api/evaluation/${scenarioId}`).set(auth).send({ plotraObjects: objects, globalInputs }).expect(200);
-    expect(buildings(scenarioId)).toEqual([keep]);
+    // Autosave nach „Gebäude löschen“ darf nichts endgültig entfernen: das Gebäude kann per Rückgängig zurückkommen (Review 17.11.)
+    expect(buildings(scenarioId)).toEqual([keep, 'bGone'].sort());
 
     const copy = await request(app).post(`/api/evaluation/duplicate/${scenarioId}`).set(auth).expect(200);
-    expect(buildings(copy.body._id)).toEqual([keep]);
+    expect(buildings(copy.body._id)).toEqual([keep, 'bGone'].sort());
     const copy2 = await request(app).patch(`/api/evaluation/${scenarioId}`).set(auth).send({ plotraObjects: objects, globalInputs, duplicate: true }).expect(200);
     expect(buildings(copy2.body._id)).toEqual([keep]);
 
     await request(app).delete(`/api/evaluation/${copy.body._id}`).set(auth).expect(200);
     expect(count(copy.body._id)).toBe(0);
-    expect(count(scenarioId)).toBe(1);
+    expect(count(scenarioId)).toBe(2);
   });
 
   it('Freigabe-Link liefert die Bearbeitungen mit Ausgangsfassung, nur für die freigegebene Variante', async () => {
