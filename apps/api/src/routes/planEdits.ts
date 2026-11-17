@@ -5,6 +5,11 @@
  *   GET    /api/projects/:projectId/plan-edits/:scenarioId/:buildingId/:blockIndex       → { edit, base } | 404
  *   PUT    /api/projects/:projectId/plan-edits/:scenarioId/:buildingId/:blockIndex       → { edit }
  *   DELETE /api/projects/:projectId/plan-edits/:scenarioId/:buildingId/:blockIndex       → 204
+ *   POST   /api/projects/:projectId/plan-edits/:scenarioId/:buildingId/:blockIndex/check → PlanCheckResult (Dok. 52 E3)
+ *
+ * Die Prüfung (Leserecht genügt) läuft auf der bearbeiteten Variante aus dem Rumpf ({ variant: { units, model }, state }) und
+ * vergleicht mit der gespeicherten Ausgangsfassung: Befunde der Hausregeln und des Landesrechts, neu berechnete Kennzahlen. Eigene
+ * Regeln laufen nur hier, nie im Browser (Dok. 52 §4.4 Nr. 3). Ohne Credits, nichts wird gespeichert.
  *
  * Lesen mit Leserecht am Projekt, Schreiben und Löschen mit dem Recht, Varianten zu speichern (ab Contributor). Alle Routen
  * verlangen eine Anmeldung – über einen Freigabe-Link (nur /shared/…, ohne Anmeldung) ist hier nichts erreichbar.
@@ -19,6 +24,8 @@ import { HttpError } from '../lib/errors.js';
 import { isObjectId, nowIso } from '../lib/ids.js';
 import { requireProject } from '../lib/permissions.js';
 import { parsePlanEditBody, parsePlanEditKey, planEditFromRow, type PlanEdit, type PlanEditRow } from '../lib/planEdits.js';
+import { LEGAL_STATES, loadFloorplan } from '../lib/floorplans.js';
+import { checkEditedPlan, parseCheckBody, type CheckVariant, type PlanCheckModule } from '../lib/planCheck.js';
 
 /** Recht zum Schreiben und Zurücksetzen: dasselbe wie beim Speichern einer Variante (PATCH /evaluation/:id) */
 const WRITE = PERMISSIONS.CREATE_EVALUATION;
@@ -123,6 +130,29 @@ export function planEditRouter(ctx: Ctx): Router {
     })();
     res.setHeader('Cache-Control', 'no-store');
     res.json({ edit: planEditFromRow(saved) });
+  });
+
+  r.post('/projects/:projectId/plan-edits/:scenarioId/:buildingId/:blockIndex/check', async (req, res) => {
+    const { user } = authOf(req);
+    requireProject(ctx, user.id, req.params.projectId);
+    const key = target(req.params);
+    const input = parseCheckBody(req.body, LEGAL_STATES);
+    const mod = await loadFloorplan();
+    if (!mod?.checkPlanDTO || !mod.narrowStrips || !mod.initData || !mod.stateLaw) throw new HttpError(503, 'The floor plan check is not available');
+    const row = ctx.db.prepare(`SELECT base, base_hash FROM floorplan_edits WHERE ${WHERE}`).get(...keyArgs(key)) as { base: string; base_hash: string } | undefined;
+    let base: CheckVariant | null = null;
+    if (row) {
+      try {
+        const b = JSON.parse(row.base) as CheckVariant;
+        // Ausgangsfassung ohne Bauteilmodell (ältere Ergebnisse): ohne Vergleich prüfen
+        if (Array.isArray(b?.units) && Array.isArray(b.model) && b.model.length) base = b;
+      } catch {
+        throw new HttpError(500, 'The stored floor plan is damaged');
+      }
+    }
+    const result = checkEditedPlan(mod as PlanCheckModule, input.variant, base, input.state, row?.base_hash);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(result);
   });
 
   r.delete('/projects/:projectId/plan-edits/:scenarioId/:buildingId/:blockIndex', (req, res) => {

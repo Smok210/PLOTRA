@@ -13,6 +13,7 @@ import type { Ctx } from '../context.js';
 import { nowIso } from './ids.js';
 import type { NoiseMapStatus } from './environment/types.js';
 import type { JobWind, WindSource } from './environment/wind.js';
+import type { PlanCheckModule } from './planCheck.js';
 
 /* ---------------- Schnittstelle zu @plotra/floorplan (dynamisch geladen, wie die Engine) ---------------- */
 
@@ -49,6 +50,11 @@ export interface FloorplanModule {
   /** Musterverzeichnis für die Bibliotheksansicht (nur Lesen); optional (ältere Pakete) */
   patternCatalog?(): unknown;
   IDENTITY_FRAME: unknown;
+  /** Prüfteile für bearbeitete Grundrisse (lib/planCheck.ts); optional (ältere Pakete: Prüfung nicht verfügbar) */
+  checkPlanDTO?: PlanCheckModule['checkPlanDTO'];
+  narrowStrips?: PlanCheckModule['narrowStrips'];
+  initData?: PlanCheckModule['initData'];
+  stateLaw?: PlanCheckModule['stateLaw'];
 }
 
 /**
