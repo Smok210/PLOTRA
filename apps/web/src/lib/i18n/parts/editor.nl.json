@@ -62,5 +62,12 @@
   "Undo: Ctrl/Cmd+Z · Redo: Ctrl/Cmd+Shift+Z · Delete: Del · Rotate: R · Deselect: Esc": "Ongedaan maken: Ctrl/Cmd+Z · Opnieuw: Ctrl/Cmd+Shift+Z · Verwijderen: Del · Draaien: R · Selectie opheffen: Esc",
   "Hints in the bar and orange outlines show conflicts – you decide, nothing is blocked.": "Meldingen in de balk en oranje contouren tonen conflicten – u beslist, niets wordt geblokkeerd.",
   "Edit plan": "Bewerken",
-  "1 change": "1 wijziging"
+  "1 change": "1 wijziging",
+  "Floor plan editor": "Plattegrondeditor",
+  "Move furniture, door or interior wall": "Meubel, deur of binnenwand verplaatsen",
+  "Rotate furniture 90°": "Meubel 90° draaien",
+  "Del / ⌫": "Del / ⌫",
+  "Delete selection": "Selectie verwijderen",
+  "Move wall by 62.5 mm · by 0.25 m": "Wand 62,5 mm · 0,25 m verplaatsen",
+  "Deselect": "Selectie opheffen"
 }

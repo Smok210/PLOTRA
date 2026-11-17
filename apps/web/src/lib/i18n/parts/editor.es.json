@@ -62,5 +62,12 @@
   "Undo: Ctrl/Cmd+Z · Redo: Ctrl/Cmd+Shift+Z · Delete: Del · Rotate: R · Deselect: Esc": "Deshacer: Ctrl/Cmd+Z · Rehacer: Ctrl/Cmd+Mayús+Z · Borrar: Supr · Girar: R · Deseleccionar: Esc",
   "Hints in the bar and orange outlines show conflicts – you decide, nothing is blocked.": "Los avisos de la barra y los contornos naranjas muestran conflictos; usted decide, nada se bloquea.",
   "Edit plan": "Editar",
-  "1 change": "1 cambio"
+  "1 change": "1 cambio",
+  "Floor plan editor": "Editor de planos",
+  "Move furniture, door or interior wall": "Mover mueble, puerta o tabique",
+  "Rotate furniture 90°": "Girar mueble 90°",
+  "Del / ⌫": "Supr / ⌫",
+  "Delete selection": "Eliminar selección",
+  "Move wall by 62.5 mm · by 0.25 m": "Mover tabique 62,5 mm · 0,25 m",
+  "Deselect": "Deseleccionar"
 }

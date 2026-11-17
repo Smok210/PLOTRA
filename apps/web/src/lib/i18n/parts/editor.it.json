@@ -62,5 +62,12 @@
   "Undo: Ctrl/Cmd+Z · Redo: Ctrl/Cmd+Shift+Z · Delete: Del · Rotate: R · Deselect: Esc": "Annulla: Ctrl/Cmd+Z · Ripeti: Ctrl/Cmd+Maiusc+Z · Elimina: Canc · Ruota: R · Deseleziona: Esc",
   "Hints in the bar and orange outlines show conflicts – you decide, nothing is blocked.": "Gli avvisi nella barra e i contorni arancioni mostrano i conflitti – decidi tu, nulla viene bloccato.",
   "Edit plan": "Modifica",
-  "1 change": "1 modifica"
+  "1 change": "1 modifica",
+  "Floor plan editor": "Editor di piante",
+  "Move furniture, door or interior wall": "Sposta arredo, porta o parete interna",
+  "Rotate furniture 90°": "Ruota arredo di 90°",
+  "Del / ⌫": "Canc / ⌫",
+  "Delete selection": "Elimina selezione",
+  "Move wall by 62.5 mm · by 0.25 m": "Sposta parete di 62,5 mm · di 0,25 m",
+  "Deselect": "Deseleziona"
 }

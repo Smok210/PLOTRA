@@ -62,5 +62,12 @@
   "Undo: Ctrl/Cmd+Z · Redo: Ctrl/Cmd+Shift+Z · Delete: Del · Rotate: R · Deselect: Esc": "Rückgängig: Strg/Cmd+Z · Wiederholen: Strg/Cmd+Umschalt+Z · Löschen: Entf · Drehen: R · Auswahl aufheben: Esc",
   "Hints in the bar and orange outlines show conflicts – you decide, nothing is blocked.": "Hinweise in der Leiste und orange Umrisse zeigen Konflikte – Sie entscheiden, nichts wird blockiert.",
   "Edit plan": "Bearbeiten",
-  "1 change": "1 Änderung"
+  "1 change": "1 Änderung",
+  "Floor plan editor": "Grundriss-Editor",
+  "Move furniture, door or interior wall": "Möbel, Tür oder Innenwand verschieben",
+  "Rotate furniture 90°": "Möbel um 90° drehen",
+  "Del / ⌫": "Entf / ⌫",
+  "Delete selection": "Auswahl löschen",
+  "Move wall by 62.5 mm · by 0.25 m": "Wand um 62,5 mm · um 0,25 m verschieben",
+  "Deselect": "Auswahl aufheben"
 }

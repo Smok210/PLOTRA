@@ -62,5 +62,12 @@
   "Undo: Ctrl/Cmd+Z · Redo: Ctrl/Cmd+Shift+Z · Delete: Del · Rotate: R · Deselect: Esc": "Annuler : Ctrl/Cmd+Z · Rétablir : Ctrl/Cmd+Maj+Z · Supprimer : Suppr · Pivoter : R · Désélectionner : Échap",
   "Hints in the bar and orange outlines show conflicts – you decide, nothing is blocked.": "Les messages de la barre et les contours orange signalent les conflits – vous décidez, rien n'est bloqué.",
   "Edit plan": "Modifier",
-  "1 change": "1 modification"
+  "1 change": "1 modification",
+  "Floor plan editor": "Éditeur de plans",
+  "Move furniture, door or interior wall": "Déplacer meuble, porte ou cloison",
+  "Rotate furniture 90°": "Pivoter le meuble de 90°",
+  "Del / ⌫": "Suppr / ⌫",
+  "Delete selection": "Supprimer la sélection",
+  "Move wall by 62.5 mm · by 0.25 m": "Déplacer la cloison de 62,5 mm · de 0,25 m",
+  "Deselect": "Désélectionner"
 }

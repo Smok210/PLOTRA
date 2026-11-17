@@ -62,5 +62,12 @@
   "Undo: Ctrl/Cmd+Z · Redo: Ctrl/Cmd+Shift+Z · Delete: Del · Rotate: R · Deselect: Esc": "Cofnij: Ctrl/Cmd+Z · Ponów: Ctrl/Cmd+Shift+Z · Usuń: Del · Obróć: R · Odznacz: Esc",
   "Hints in the bar and orange outlines show conflicts – you decide, nothing is blocked.": "Komunikaty na pasku i pomarańczowe obrysy pokazują konflikty – decydujesz ty, nic nie jest blokowane.",
   "Edit plan": "Edytuj",
-  "1 change": "1 zmiana"
+  "1 change": "1 zmiana",
+  "Floor plan editor": "Edytor rzutów",
+  "Move furniture, door or interior wall": "Przesuń mebel, drzwi lub ścianę wewnętrzną",
+  "Rotate furniture 90°": "Obróć mebel o 90°",
+  "Del / ⌫": "Del / ⌫",
+  "Delete selection": "Usuń zaznaczenie",
+  "Move wall by 62.5 mm · by 0.25 m": "Przesuń ścianę o 62,5 mm · o 0,25 m",
+  "Deselect": "Odznacz"
 }

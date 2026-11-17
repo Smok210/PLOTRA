@@ -62,5 +62,12 @@
   "Undo: Ctrl/Cmd+Z · Redo: Ctrl/Cmd+Shift+Z · Delete: Del · Rotate: R · Deselect: Esc": "Ångra: Ctrl/Cmd+Z · Gör om: Ctrl/Cmd+Skift+Z · Ta bort: Del · Rotera: R · Avmarkera: Esc",
   "Hints in the bar and orange outlines show conflicts – you decide, nothing is blocked.": "Tips i fältet och orange konturer visar konflikter – du bestämmer, inget blockeras.",
   "Edit plan": "Redigera",
-  "1 change": "1 ändring"
+  "1 change": "1 ändring",
+  "Floor plan editor": "Planlösningsredigerare",
+  "Move furniture, door or interior wall": "Flytta möbel, dörr eller innervägg",
+  "Rotate furniture 90°": "Rotera möbel 90°",
+  "Del / ⌫": "Del / ⌫",
+  "Delete selection": "Ta bort markering",
+  "Move wall by 62.5 mm · by 0.25 m": "Flytta vägg 62,5 mm · 0,25 m",
+  "Deselect": "Avmarkera"
 }
