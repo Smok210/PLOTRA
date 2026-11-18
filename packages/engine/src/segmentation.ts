@@ -205,11 +205,19 @@ export function segmentRun(
     widths?: readonly number[];
     /** Nordrichtung im Rahmen der Punkte (Galerieseite des Laubengangs je Arm, Regel LG-7) */
     north?: V;
+    /**
+     * vorgegebene Galerieseite je Seite (true = Hof, false = Straße, null/fehlend = frei; Index wie `widths`), nur im Laubengang-Lauf
+     * mit Stoß-Ecken bzw. Laubengang-Eckabschnitten (Regel LG-1/LG-7, Lärmfassung UMW-L12 in noiseAlternative.ts). Die Vorgabe ist
+     * hart: lässt sie keine Belegung nach Regel LG-2 zu (an jedem Stoß ein Arm mit Hofgalerie), gibt es keine Segmentierung (null)
+     */
+    galleryCourt?: readonly (boolean | null | undefined)[];
   } = {},
 ): SegBlock[] | null {
   const n = pts.length;
   const sides = closed ? n : n - 1;
   if (sides < 1) return null;
+  // Punkte oder Tiefe ohne Zahlenwert (NaN aus einer kaputten Eingabe): keine Segmentierung statt RangeError bei der Abschnittszahl
+  if (!Number.isFinite(width) || pts.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y))) return null;
   const wOf = (k: number): number => {
     const v = opts.widths?.[((k % sides) + sides) % sides];
     return v !== undefined && v > 0 ? v : width;
@@ -223,7 +231,7 @@ export function segmentRun(
   let uniform = true;
   for (let k = 1; k < sides; k++) if (Math.abs(wOf(k) - w0) > 1e-6 || lgOf(k) !== lg0) uniform = false;
   if (!uniform) return segmentRunPerSide(pts, closed, width, cfg, gables, wOf, lgOf);
-  const segs = segmentRunUniform(pts, closed, w0, cfg, gables, { laubengang: lg0, ...(opts.north ? { north: opts.north } : {}) });
+  const segs = segmentRunUniform(pts, closed, w0, cfg, gables, { laubengang: lg0, ...(opts.north ? { north: opts.north } : {}), ...(opts.galleryCourt ? { galleryCourt: opts.galleryCourt } : {}) });
   if (!segs) return null;
   for (const b of segs) {
     b.widths = b.centerline.slice(1).map(() => w0);
@@ -233,7 +241,7 @@ export function segmentRun(
 }
 
 /** Lauf mit einer Tiefe und einem Laubengang-Schalter für alle Seiten (siehe segmentRun) */
-function segmentRunUniform(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables: { start: boolean; end: boolean }, opts: { laubengang?: boolean; north?: V }): SegBlock[] | null {
+function segmentRunUniform(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables: { start: boolean; end: boolean }, opts: { laubengang?: boolean; north?: V; galleryCourt?: readonly (boolean | null | undefined)[] }): SegBlock[] | null {
   const segs = segmentRunWith(pts, closed, width, cfg, gables, opts, false);
   // Regel LG-2d (Prüfung 15.11.2026, Leipziger Zone bei 11,5 m): ab 11 m Tiefe sind die Ecken eines Laubengangs Spänner-Eckmodule.
   // Verlangt eine Seite zwischen zwei Ecken Eckschenkel, die der Generator nicht plant (spaennerLegsPlannable: 32,5-m-Seite mit zwei
@@ -261,7 +269,7 @@ export function spaennerLegsPlannable(cl: readonly V[], width: number): boolean 
 }
 
 /** segmentRun; `lgButt`: Stoß-Ecken eines Laubengangs auch ab 11 m Tiefe (Regel LG-2d) */
-function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables: { start: boolean; end: boolean }, opts: { laubengang?: boolean; north?: V }, lgButtDeep: boolean): SegBlock[] | null {
+function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables: { start: boolean; end: boolean }, opts: { laubengang?: boolean; north?: V; galleryCourt?: readonly (boolean | null | undefined)[] }, lgButtDeep: boolean): SegBlock[] | null {
   const generic = usesGeneric(width);
   // Laubengang (14.11.2026): gerade Abschnitte als Laubengang-Familien mit eigener Abschnittslänge; Ecken ab 11 m Tiefe bleiben
   // Eckmodule (Spänner), darunter Laubengang-Ecken mit langen Schenkeln (LG_CORNER_LEG, Familien LG4–6_corner: je Arm Galerie zum
@@ -370,16 +378,21 @@ function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlan
     // Stoß weg, zwei 20-m-Schenkel passten nicht auf die Seite und der Blockrand bildete sich nicht
     // fest vorgegebene Galerieseiten: ein zu kurzer Arm wird an seiner Stoß-Ecke zum durchlaufenden (Galerie zum Hof, der andere Arm
     // zur Straße), wenn er dadurch lang genug wird (Leipziger Zone 15.11.2026: 32,5-m-Seite zwischen Stoß- und schiefer Ecke)
-    const fixed = new Array<boolean | undefined>(sides).fill(undefined);
+    // Vorgabe des Aufrufers (opts.galleryCourt, Regel LG-1: eine Galerieseite je Seite) ist hart, die eigenen Vorgaben unten nicht
+    const given = Array.from({ length: sides }, (_, k): boolean | undefined => opts.galleryCourt?.[k] ?? undefined);
+    const hasGiven = given.some((x) => x !== undefined);
+    const fixed = given.slice();
     const north = opts.north ?? { x: 0, y: 1 };
     for (let changed = true; changed; ) {
       changed = false;
       lgTurn = lgCornerTurns();
       court = turnSign !== 0 ? assignGalleries(dirs, closed, butt, turnSign, north, fixed, lgTurn) : null;
       if (turnSign !== 0 && !court) {
-        // widersprüchliche Vorgaben: ohne sie neu belegen (die betroffenen Stöße fallen unten weg)
-        fixed.fill(undefined);
+        // widersprüchliche Vorgaben: ohne die eigenen neu belegen (die betroffenen Stöße fallen unten weg); die des Aufrufers bleiben,
+        // lassen sie keine Belegung zu, gibt es keine Segmentierung (keine Galerie, die im Schenkel die Seite wechselt)
+        for (let k = 0; k < sides; k++) fixed[k] = given[k];
         court = assignGalleries(dirs, closed, butt, turnSign, north, fixed, lgTurn);
+        if (!court && hasGiven) return null;
       }
       for (let k = 0; k < sides; k++) {
         const cs = closed || k > 0;

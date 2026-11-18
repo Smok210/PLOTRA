@@ -6,7 +6,11 @@
  * Für jede Seite des Umrisses, an der ein Abschnitt mit sehr hohem Lärm (noiseDivision.ts: Lnight ≥ 60 dB(A) bzw. La ≥ 76 dB(A))
  * liegt, wird der Laubengang eingeschaltet (Tiefe höchstens 12 m, Laubengang-Familien 1–3 Zi). Die Galerie liegt ab 11 m Tiefe an
  * der Straße (Regel LG-1/LG-7: im Blockrand je Gebäude einheitlich), Küche, Bad und Diele an der Galerie, Wohn- und Schlafräume und
- * die Freisitze am Hof (UMW-L11). Ecken bleiben Spänner-Eckmodule (ab 11 m Tiefe) und bekommen die Eckteilung nach UMW-L12.
+ * die Freisitze am Hof (UMW-L11). Ecken bleiben ab 11 m Tiefe Spänner-Eckmodule und bekommen die Eckteilung nach UMW-L12.
+ * Unter 11 m sind die Ecken Stöße zweier gerader Laubengang-Abschnitte bzw. Laubengang-Eckabschnitte (Regel LG-2): dort wird die
+ * Galerieseite je Umrissseite vorgegeben und neu segmentiert (Galerie an der Lärmseite, Eckarme und durchlaufende Arme gehen mit,
+ * an jedem Stoß behält ein Arm die Galerie am Hof); lässt die Vorgabe keine Belegung zu, bleibt die Galerieseite der Segmentierung
+ * (Prüfung 18.11.2026, Dok. 56 §1.1: vorher drehte die Regel nur die geraden Abschnitte, die Galerie wechselte im Schenkel die Seite).
  *
  * Bewertet werden beide Fassungen mit denselben Maßen wie die Teilung: Wohnungen, Wohnungsmix (Abweichung vom Ziel), Wohnfläche
  * (NUF der Teilung), Felder nur an der lauten Seite und geschätzte Schlafräume ohne Fenster zur ruhigen Seite. Die Alternative wird
@@ -18,10 +22,11 @@
 import { mixDeviation } from './building.js';
 import { carryNoise, noiseSourceBlock } from './generate.js';
 import { blockNoisePlan, mergeSideNoise, type SideNoiseMap } from './noiseDivision.js';
-import { LG_W, isLaubengangId, targetShares } from './typologies.js';
+import { LG_W, THROUGH_MIN_DEPTH, isLaubengangId, targetShares } from './typologies.js';
 import type { Block, Building, DetailedDetailing, PolylineFootprint, RegenerateBuildingRequest } from './types.js';
 import type { Teilung } from './floorplan.js';
-import { dist, dot, norm, sub, type V } from './geometry.js';
+import { galleryLegConflicts } from './teilungCheck.js';
+import { dist, dot, norm, signedArea, sub, type V } from './geometry.js';
 
 /** Kennzahlen einer Fassung für den Vergleich */
 export interface NoiseVariantMetrics {
@@ -172,6 +177,57 @@ function veryHighSides(fp: PolylineFootprint, blocks: readonly Block[], noise: r
   return out;
 }
 
+/** Seite des Umrisses, an der ein Stück der Mittellinie liegt (parallel, nächste; −1: keine), wie veryHighSides */
+function sideOfSegment(pts: readonly V[], a: V, b: V, maxDist: number): number {
+  const d = norm(sub(b, a));
+  const m: V = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  let best = -1;
+  let bd = Infinity;
+  for (let k = 0; k + 1 < pts.length; k++) {
+    const p = pts[k]!;
+    const q = pts[k + 1]!;
+    if (dist(p, q) < 1e-6) continue;
+    const e = norm(sub(q, p));
+    if (Math.abs(dot(d, e)) < 0.9) continue;
+    const u = Math.max(0, Math.min(dist(p, q), dot(sub(m, p), e)));
+    const dd = dist(m, { x: p.x + e.x * u, y: p.y + e.y * u });
+    if (dd < bd) {
+      bd = dd;
+      best = k;
+    }
+  }
+  return bd <= maxDist ? best : -1;
+}
+
+/**
+ * Galerieseite je Umrissseite für „Galerie an der Lärmseite“ (Regel LG-1, UMW-L12): je Seite die laute Seite der geraden
+ * Laubengang-Abschnitte mit Lärmlage (true = Hof, false = Straße); null, wenn dort keiner liegt oder sie sich widersprechen.
+ */
+export function noisyGallerySides(fp: PolylineFootprint, blocks: readonly Block[], noise: readonly (SideNoiseMap | undefined)[]): (boolean | null)[] {
+  const pts = fp.points.map((p) => ({ x: p.x, y: p.y }));
+  const sides = Math.max(0, pts.length - 1);
+  const out: (boolean | null | undefined)[] = new Array(sides).fill(undefined);
+  const ts = Math.sign(signedArea(pts)) || 1;
+  blocks.forEach((bl, i) => {
+    if (!isLaubengangId(bl.typologyId) || bl.centerline.length !== 2) return;
+    const plan = blockNoisePlan(noise[i]);
+    if (!plan) return;
+    const a = bl.centerline[0]!;
+    const b = bl.centerline[1]!;
+    if (dist(a, b) < 1e-6) return;
+    const k = sideOfSegment(pts, a, b, Math.max(fp.width, 8));
+    if (k < 0) return;
+    const d = norm(sub(b, a));
+    const e = norm(sub(pts[k + 1]!, pts[k]!));
+    // Hofnormale der Seite (Innenseite der Drehung, wie assignGalleries) und laute Seite des Blocks
+    const nc = { x: -e.y * ts, y: e.x * ts };
+    const nl = plan.loud === 'left' ? { x: -d.y, y: d.x } : { x: d.y, y: -d.x };
+    const court = dot(nc, nl) > 0;
+    out[k] = out[k] === undefined ? court : out[k] === court ? court : null;
+  });
+  return out.map((x) => x ?? null);
+}
+
 /**
  * Laubengang-Alternative für ein Gebäude mit sehr hohem Lärm an einer Seite, oder null (kein sehr hoher Lärm, kein Polylinien-Umriss,
  * Laubengang an allen betroffenen Seiten schon gewählt oder vom Nutzer abgeschaltet, keine Teilung möglich). `regen`: regenerateBuilding
@@ -214,18 +270,34 @@ export function laubengangNoiseAlternative(
   let altBlocks = (altB.detailing as DetailedDetailing).blocks;
   if (!altBlocks.some((bl) => isLaubengangId(bl.typologyId))) return null;
   const bareBlocks = blocks.map((b) => ({ ...b, sideNoise: undefined }) as Block);
-  const serviceNoise = altBlocks.map((bl) => carryNoise(bareBlocks, noise, bl.centerline).serviceNoise);
-  const sourceBlocks = altBlocks.map((bl) => {
-    const h = noiseSourceBlock(bareBlocks, noise, bl.centerline);
-    return h ? { i: h.i, reversed: h.reversed } : null;
-  });
+  const serviceOf = (bls: readonly Block[]) => bls.map((bl) => carryNoise(bareBlocks, noise, bl.centerline).serviceNoise);
+  let serviceNoise = serviceOf(altBlocks);
   // Galerie an die Lärmseite (Prüfung 16.11.2026): außerhalb des geschlossenen Blockrands wählt die Segmentierung die Galerieseite nach
   // der Lage (Riegel: Hofseite) – gerade Laubengang-Abschnitte mit Lärmlage, deren Galerie an der ruhigen Seite liegt, wechseln die
   // Seite (gleiche Abschnitte, Lärmwerte je neuem Abschnitt)
   // (Laubengang: die Felder stehen mitunter erst in der Ersatzteilung hinter der freien Suche, wie metricsOf)
   const stageOf = (bl: Block) => (bl.teilung?.noise ?? bl.teilung?.alt?.noise)?.stage;
   const wrongSide = altBlocks.map((bl, i) => isLaubengangId(bl.typologyId) && bl.centerline.length === 2 && !!blockNoisePlan(serviceNoise[i]) && !!stageOf(bl) && stageOf(bl) !== 'core');
-  if (wrongSide.some(Boolean)) {
+  // Laubengang-Lauf unter 11 m mit einer Tiefe (segmentation.ts segmentRunUniform): Ecken sind Stöße bzw. Laubengang-Eckabschnitte,
+  // die Galerieseite je Seite bindet die Segmentierung (Regel LG-2/LG-7a). Drehen je Abschnitt ließe die Eckarme am Hof (Dok. 56
+  // §1.1) – statt dessen Galerieseite je Umrissseite vorgeben und neu segmentieren (Regel LG-1: eine Galerieseite je Schenkel)
+  // (ohne Drehung – gerader Riegel – gibt es weder Stoß noch Eckarm: dort bleibt das Drehen je Abschnitt)
+  const turns = Math.abs(signedArea(fp0.points.map((p) => ({ x: p.x, y: p.y })))) > 1e-6;
+  const lgRun = turns && width >= LG_W[0] - 1e-6 && width < THROUGH_MIN_DEPTH - 1e-6 && !(widths ?? []).some((w) => Math.abs(w - width) > 1e-6) && lg.every((v) => v !== false);
+  /** Galerie nicht an die Lärmseite gelegt, weil keine Belegung nach Regel LG-1/LG-2 zulässig ist */
+  let galleryKept = false;
+  if (wrongSide.some(Boolean) && lgRun) {
+    const galleryCourt = noisyGallerySides(altB.footprint as PolylineFootprint, altBlocks, serviceNoise);
+    const res2 = galleryCourt.some((x) => x !== null) ? regen({ ...altReq, options: { ...altReq.options, galleryCourt } }) : null;
+    const b2 = res2?.success ? (res2.plotraObjects.find((o) => (o as { type?: string }).type === 'building') as Building | undefined) : undefined;
+    const bl2 = b2?.detailing.type === 'detailed' ? (b2.detailing as DetailedDetailing).blocks : null;
+    const lgBlocks = (bls: readonly Block[]) => bls.map((bl) => ({ centerline: bl.centerline, laubengang: isLaubengangId(bl.typologyId), ...(bl.teilung ? { teilung: bl.teilung } : {}) }));
+    if (b2 && bl2 && bl2.some((bl) => isLaubengangId(bl.typologyId)) && galleryLegConflicts(lgBlocks(bl2)).length === 0) {
+      altB = b2;
+      altBlocks = bl2;
+      serviceNoise = serviceOf(altBlocks);
+    } else galleryKept = true;
+  } else if (wrongSide.some(Boolean)) {
     const flippedB: Building = { ...altB, detailing: { ...(altB.detailing as DetailedDetailing), blocks: altBlocks.map((bl, i) => (wrongSide[i] ? { ...bl, isFlipped: !bl.isFlipped } : bl)) } };
     const res2 = regen({
       ...req,
@@ -240,6 +312,10 @@ export function laubengangNoiseAlternative(
       altBlocks = bl2;
     }
   }
+  const sourceBlocks = altBlocks.map((bl) => {
+    const h = noiseSourceBlock(bareBlocks, noise, bl.centerline);
+    return h ? { i: h.i, reversed: h.reversed } : null;
+  });
   const mb = metricsOf(base);
   const ma = metricsOf(altB);
   const { selected, adoptable, why } = chooseNoiseAlternative(mb, ma, reduced);
@@ -255,6 +331,6 @@ export function laubengangNoiseAlternative(
     depthReducedM: Math.round(reduced * 100) / 100,
     selected,
     adoptable,
-    summary_de: `Regel UMW-L12, sehr hoher Lärm (Lnight ≥ 60 dB(A) bzw. La ≥ 76 dB(A)): Laubengang an der Lärmseite geprüft – ${why}. Spänner: ${f(mb)}. Laubengang: ${f(ma)}. Galerie an der lauten Seite in ${ma.galleryAtLoud[0]} von ${ma.galleryAtLoud[1]} Laubengang-Abschnitten, Freisitze dann zum Hof (UMW-L11); die Ecken bleiben Spänner-Eckmodule. Die Kennzahlen stammen aus der Teilung – ob jeder Block der Laubengang-Fassung einen Grundriss bekommt, zeigt erst die Grundrissberechnung nach der Übernahme.${adoptable || selected ? '' : ' Nicht zum Übernehmen angeboten: die Fassung verlässt den Wohnungsmix (±10 %).'}`,
+    summary_de: `Regel UMW-L12, sehr hoher Lärm (Lnight ≥ 60 dB(A) bzw. La ≥ 76 dB(A)): Laubengang an der Lärmseite geprüft – ${why}. Spänner: ${f(mb)}. Laubengang: ${f(ma)}. Galerie an der lauten Seite in ${ma.galleryAtLoud[0]} von ${ma.galleryAtLoud[1]} Laubengang-Abschnitten, Freisitze dann zum Hof (UMW-L11); ${lgRun ? `eine Galerieseite je Schenkel, auch in den Laubengang-Ecken (Regel LG-1)${galleryKept ? ' – die Galerie bleibt an der Seite der Segmentierung, weil keine Belegung mit der Galerie an der Lärmseite die Stoßregel LG-2 erfüllt' : ''}` : 'die Ecken bleiben Spänner-Eckmodule'}. Die Kennzahlen stammen aus der Teilung – ob jeder Block der Laubengang-Fassung einen Grundriss bekommt, zeigt erst die Grundrissberechnung nach der Übernahme.${adoptable || selected ? '' : ' Nicht zum Übernehmen angeboten: die Fassung verlässt den Wohnungsmix (±10 %).'}`,
   };
 }

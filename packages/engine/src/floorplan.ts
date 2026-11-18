@@ -156,8 +156,12 @@ export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
  * 16 (17.11.2026, Zweig wt/punkthaus): Punkthaus (Windmühle um den innenliegenden Kern) mit dem Eckkern samt Stichflur (6,75 m statt
  *   5,125 m breit) – jede der vier Wohnungen liegt an Podest oder Stichflur; vorher blieb die Wohnung hinter der Treppe ohne Eingang
  *   und der Grundrissgenerator plante das Haus nicht. Typ je Feld nach Fläche (größere Typen der Variante in die größeren Felder).
+ * 17 (18.11.2026, Zweig wt/g1, Dok. 56 §1.1): Laubengang an der Lärmseite (UMW-L12) unter 11 m – Galerieseite je Umrissseite
+ *   vorgegeben und neu segmentiert statt gerade Abschnitte einzeln zu drehen: Eckarme und durchlaufende Arme gehen mit, an jedem Stoß
+ *   behält ein Arm die Hofgalerie (LG-2); ohne zulässige Belegung bleibt die Galerieseite der Segmentierung. Prüfung „eine
+ *   Galerieseite je Schenkel“ (teilungCheck.ts galleryLegConflicts, Regel LG-1). Ab 11 m unverändert.
  */
-export const TEILUNG_REVISION = 16;
+export const TEILUNG_REVISION = 17;
 /**
  * Erste Revision, in der `isFlipped` eines Laubengang-Eckabschnitts die Galerieseite des zweiten Arms trägt (Regel LG-7a).
  * Bleibt 9 (Zusammenführung 15.11.2026): ausgeliefert wurde nur Revision 4 (keine Laubengang-Eckabschnitte). Laubengang-Eckabschnitte

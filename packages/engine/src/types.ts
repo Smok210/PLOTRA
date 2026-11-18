@@ -431,6 +431,12 @@ export interface RegenerateBuildingOptions {
   targetUnitDistribution?: TargetUnitDistribution;
   editedFootprint?: PolylineFootprint;
   changedParameter?: ChangedParameter;
+  /**
+   * Galerieseite je Seite des Umrisses für den Laubengang-Lauf (true = Hof, false = Straße, null = frei; Regel LG-1/LG-7). Nur beim
+   * Neuzuschnitt (editedFootprint) und nur im Laubengang-Lauf mit Stoß-Ecken bzw. Laubengang-Eckabschnitten wirksam; lässt die Vorgabe
+   * keine Belegung nach Regel LG-2 zu, schlägt die Neuberechnung fehl. Intern für die Lärmfassung (noiseAlternative.ts, UMW-L12).
+   */
+  galleryCourt?: (boolean | null)[];
 }
 
 export interface RegenerateBuildingRequest {
