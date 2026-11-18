@@ -91,7 +91,7 @@ export function typologiesForDepth(depth: number, hasGallery: boolean, restrict?
  * Facade edges of the working outline (LOCAL, CCW). `seg` lies on the outer wall axis; sourceEdgeIndex is the
  * index of the best matching input edge (same outward direction, nearest midpoint).
  */
-function facadeEdges(work: Polygon, original: Polygon, input: GenInput, rotDeg: Deg, wallHalf: number, P: ProfileView): FacadeEdge[] {
+function facadeEdges(work: Polygon, original: Polygon, input: GenInput, rotDeg: Deg, wallHalf: number, P: ProfileView, origin: Vec2): FacadeEdge[] {
   const edges = polygonEdges(work);
   const origEdges: { seg: Segment; idx: number }[] = [];
   const o = original.outer;
@@ -195,6 +195,93 @@ function facadeEdges(work: Polygon, original: Polygon, input: GenInput, rotDeg: 
       approximated,
     });
   }
+  return splitPartySpans(out, input, rotDeg, origin);
+}
+
+/** Kürzere offene Reststücke neben einer Trennwand-Spanne tragen kein Fenster und gehören zur Spanne (mm). */
+const PARTY_SPAN_REST_MIN_MM = 625;
+/** Spannen kürzer als dies bleiben unbeachtet (Rundung, Berührung an der Ecke) – mm. */
+const PARTY_SPAN_MIN_MM = 500;
+/** Höchster Abstand der Spannenpunkte von der Fassadenachse (angenäherte Kanten, Raster) – mm. */
+const PARTY_SPAN_LINE_TOL_MM = 1000;
+
+/**
+ * Paket G2 (Dok. 56 §1.2): Trennwand-Spannen (GenInput.partyWallSpans) als eigene Fassadenstücke mit Tag 'noWindows'. Stößt ein
+ * Nachbarabschnitt an die Längsseite (Stoß-Ecke), ist das Wandstück dort Trennwand: keine Fenster, keine Freisitze, keine belichtete
+ * Seite – alle Verbraucher lesen das Tag je Fassade. Das längste offene Reststück behält die ID der Kante (Editor, gelernte
+ * Präferenzen), weitere Stücke bekommen abgeleitete IDs (`fac:i:tw:k` Trennwand, `fac:i:r:k` Rest). Keine kollinearen Umrisspunkte:
+ * die Kantennummern und Fassaden-IDs der übrigen Kanten bleiben unverändert.
+ */
+function splitPartySpans(facades: FacadeEdge[], input: GenInput, rotDeg: Deg, origin: Vec2): FacadeEdge[] {
+  const spans = input.partyWallSpans ?? [];
+  if (!spans.length) return facades;
+  const out: FacadeEdge[] = [];
+  for (const f of facades) {
+    const mine = spans.filter((s) => s.edgeIndex === f.sourceEdgeIndex);
+    const L = Math.hypot(f.seg.b.x - f.seg.a.x, f.seg.b.y - f.seg.a.y);
+    if (!mine.length || !(L > 0)) {
+      out.push(f);
+      continue;
+    }
+    const d = unitDir(f.seg);
+    // Intervalle längs der Fassade (0 … L ab seg.a), in Plankoordinaten nach außen auf das Raster gerundet
+    const base = f.seg.a.x * d.x + f.seg.a.y * d.y;
+    let ivs: [number, number][] = [];
+    for (const s of mine) {
+      const pa = toLocalPoint(s.a, rotDeg, origin);
+      const pb = toLocalPoint(s.b, rotDeg, origin);
+      const ta = (pa.x - f.seg.a.x) * d.x + (pa.y - f.seg.a.y) * d.y;
+      const tb = (pb.x - f.seg.a.x) * d.x + (pb.y - f.seg.a.y) * d.y;
+      const off = (p: Vec2) => Math.abs((p.x - f.seg.a.x) * d.y - (p.y - f.seg.a.y) * d.x);
+      if (off(pa) > PARTY_SPAN_LINE_TOL_MM || off(pb) > PARTY_SPAN_LINE_TOL_MM) continue;
+      const lo = Math.max(0, Math.floor((base + Math.min(ta, tb)) / GRID_MM + 1e-9) * GRID_MM - base);
+      const hi = Math.min(L, Math.ceil((base + Math.max(ta, tb)) / GRID_MM - 1e-9) * GRID_MM - base);
+      if (hi - lo >= PARTY_SPAN_MIN_MM) ivs.push([lo, hi]);
+    }
+    if (!ivs.length) {
+      out.push(f);
+      continue;
+    }
+    ivs.sort((p, q) => p[0] - q[0]);
+    const merged: [number, number][] = [];
+    for (const iv of ivs) {
+      const last = merged[merged.length - 1];
+      if (last && iv[0] <= last[1] + PARTY_SPAN_REST_MIN_MM) last[1] = Math.max(last[1], iv[1]);
+      else merged.push([iv[0], iv[1]]);
+    }
+    // kurze Reste an den Kantenenden zur Spanne
+    const first = merged[0]!;
+    if (first[0] < PARTY_SPAN_REST_MIN_MM) first[0] = 0;
+    const lastIv = merged[merged.length - 1]!;
+    if (L - lastIv[1] < PARTY_SPAN_REST_MIN_MM) lastIv[1] = L;
+    ivs = merged;
+    const pieces: { lo: number; hi: number; party: boolean }[] = [];
+    let t = 0;
+    for (const [lo, hi] of ivs) {
+      if (lo > t) pieces.push({ lo: t, hi: lo, party: false });
+      pieces.push({ lo, hi, party: true });
+      t = hi;
+    }
+    if (t < L) pieces.push({ lo: t, hi: L, party: false });
+    const open = pieces.filter((p) => !p.party);
+    const keep = [...open].sort((p, q) => (q.hi - q.lo) - (p.hi - p.lo) || p.lo - q.lo)[0];
+    const at = (u: number): Vec2 => (u <= 0 ? { ...f.seg.a } : u >= L ? { ...f.seg.b } : { x: Math.round(f.seg.a.x + d.x * u), y: Math.round(f.seg.a.y + d.y * u) });
+    let nTw = 0;
+    let nRest = 0;
+    for (const p of pieces) {
+      const id = p.party ? makeId(f.id, 'tw', nTw++) : p === keep ? f.id : makeId(f.id, 'r', nRest++);
+      const cut: { a?: true; b?: true } = {};
+      if (p.lo > 0) cut.a = true;
+      if (p.hi < L) cut.b = true;
+      out.push({
+        ...f,
+        id,
+        seg: { a: at(p.lo), b: at(p.hi) },
+        ...(p.party ? { tags: [...new Set<FacadeTag>([...f.tags, 'noWindows'])].sort(cmpStr) } : {}),
+        ...(cut.a || cut.b ? { cut } : {}),
+      });
+    }
+  }
   return out;
 }
 
@@ -203,10 +290,15 @@ export function facadeInnerLine(f: FacadeEdge, wallHalf: number): { horizontal: 
   const horizontal = f.seg.a.y === f.seg.b.y;
   const d = unitDir(f.seg);
   const inward = { x: -d.y, y: d.x };
+  // Teilstück einer Kante (Trennwand-Spanne, G2): an der Trennstelle keine Zugabe, sonst überlappten sich die Stücke
+  const ca = f.cut?.a ? 0 : wallHalf;
+  const cb = f.cut?.b ? 0 : wallHalf;
   if (horizontal) {
-    return { horizontal, at: f.seg.a.y + Math.round(inward.y * wallHalf), lo: Math.min(f.seg.a.x, f.seg.b.x) - wallHalf, hi: Math.max(f.seg.a.x, f.seg.b.x) + wallHalf };
+    const aLow = f.seg.a.x <= f.seg.b.x;
+    return { horizontal, at: f.seg.a.y + Math.round(inward.y * wallHalf), lo: Math.min(f.seg.a.x, f.seg.b.x) - (aLow ? ca : cb), hi: Math.max(f.seg.a.x, f.seg.b.x) + (aLow ? cb : ca) };
   }
-  return { horizontal, at: f.seg.a.x + Math.round(inward.x * wallHalf), lo: Math.min(f.seg.a.y, f.seg.b.y) - wallHalf, hi: Math.max(f.seg.a.y, f.seg.b.y) + wallHalf };
+  const aLow = f.seg.a.y <= f.seg.b.y;
+  return { horizontal, at: f.seg.a.x + Math.round(inward.x * wallHalf), lo: Math.min(f.seg.a.y, f.seg.b.y) - (aLow ? ca : cb), hi: Math.max(f.seg.a.y, f.seg.b.y) + (aLow ? cb : ca) };
 }
 
 /** Facade ids touching a given side line of a rect (inner face), sorted. */
@@ -364,7 +456,7 @@ export function analysePlate(input: GenInput, P: ProfileView): PlateContext {
     .map((c) => ({ id: c.id, rect: toLocalRect(c.polygon), kind: c.kind }))
     .sort((a, b) => cmpStr(a.id, b.id));
   const innerArea = polygonArea(inner);
-  const facades = facadeEdges(work, localRaw, input, rotDeg, half, P);
+  const facades = facadeEdges(work, localRaw, input, rotDeg, half, P, origin);
 
   // arms and joints
   const dec = inner.outer.length >= 4 ? decomposeArms(inner, 1.5, relaxedArms) : { arms: [] as Rect[], joints: [] as Rect[] };
