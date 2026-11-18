@@ -1,0 +1,12 @@
+{
+  "Rotate": "Obróć",
+  "Choose pivot point": "Wybierz punkt obrotu",
+  "Move to rotate, click to apply. Snaps parallel to walls and furniture nearby. Type a number for an exact angle; B pivot point, R +90°, Alt free, Esc cancels.": "Przesuń, aby obrócić, kliknij, aby zatwierdzić. Przyciąga równolegle do pobliskich ścian i mebli. Wpisz liczbę, aby podać dokładny kąt; B punkt obrotu, R +90°, Alt swobodnie, Esc anuluje.",
+  "Click the pivot point.": "Kliknij punkt obrotu.",
+  "R · click, move, click": "R · klik, przesuń, klik",
+  "Shift + R": "Shift + R",
+  "Drag to move or type a value. R rotates freely, Del removes.": "Przeciągnij lub wpisz wartość. R obraca swobodnie, Del usuwa.",
+  "Rotate (click, move, click)": "Obróć (klik, przesuń, klik)",
+  "Undo: Ctrl/Cmd+Z · Redo: Ctrl/Cmd+Shift+Z · Delete: Del · Rotate: R (click, move, click; snaps parallel to walls and furniture) · 90°: Shift+R · Deselect: Esc": "Cofnij: Ctrl/Cmd+Z · Ponów: Ctrl/Cmd+Shift+Z · Usuń: Del · Obróć: R (klik, przesuń, klik; przyciąga równolegle do ścian i mebli) · 90°: Shift+R · Odznacz: Esc",
+  "Parallel/perpendicular": "Równolegle/prostopadle"
+}

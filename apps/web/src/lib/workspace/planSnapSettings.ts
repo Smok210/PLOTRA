@@ -51,7 +51,7 @@ export const SNAP_NAME: Record<SnapKind, string> = {
   perpendicular: 'Perpendicular',
   face: 'Wall face',
   extension: 'Extension',
-  parallel: 'Parallel/perpendicular to the wall',
+  parallel: 'Parallel/perpendicular',
   angle: 'Facade angle',
   step15: 'Angle in 15° steps',
   grid: 'Grid 62.5 mm'
