@@ -353,7 +353,8 @@ export function adoptTeilungAlternatives(building: Building, picks: readonly Tei
   const changed: number[] = [];
   for (const p of picks) {
     const bl = blocks[p.blockIndex];
-    if (!bl?.teilung || p.depth < 1 || (bl as { floorplanKey?: string }).floorplanKey) continue;
+    // Vorgabe des Nutzers (Grundriss-Editor, Dok. 52 E5) nie still durch eine Ersatzteilung ersetzen (Review 18.11.)
+    if (!bl?.teilung || p.depth < 1 || (bl as { floorplanKey?: string }).floorplanKey || bl.teilung.user) continue;
     const before = bl.teilung;
     let t: Teilung | undefined = bl.teilung;
     for (let k = 0; k < p.depth && t; k++) t = t.alt;

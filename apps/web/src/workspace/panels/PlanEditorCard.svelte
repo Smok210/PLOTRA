@@ -42,14 +42,16 @@
       : []
   );
   /** Rücknahme wartet auf Bestätigung, weil weitere Änderungen davon abhängen */
-  let confirm = $state<{ blockIndex: number; index: number; dependent: number } | null>(null);
+  let confirm = $state<{ blockIndex: number; index: number; dependent: number; sig: string } | null>(null);
   function removeChange(blockIndex: number, index: number) {
     const e = planEditor.entry(building.id, blockIndex);
     if (!e?.base) return;
     const ops = compactOps(e.ops);
     const dependent = transferOps(e.base, ops.filter((_, i) => i !== index)).dropped.length;
-    if (dependent && !(confirm && confirm.blockIndex === blockIndex && confirm.index === index)) {
-      confirm = { blockIndex, index, dependent };
+    // Rückfrage gilt nur für genau diese Änderung: hat sich die Liste inzwischen verschoben (z. B. ⌘Z), neu fragen (Review 18.11.)
+    const sig = JSON.stringify(ops[index]);
+    if (dependent && !(confirm && confirm.blockIndex === blockIndex && confirm.index === index && confirm.sig === sig && confirm.dependent === dependent)) {
+      confirm = { blockIndex, index, dependent, sig };
       return;
     }
     confirm = null;

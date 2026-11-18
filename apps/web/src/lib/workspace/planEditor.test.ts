@@ -62,6 +62,25 @@ describe('planEditor', () => {
     expect(s && 'res' in s && s.res.parts![0]!.furniture[0]!.t).toBe(2);
     expect(s && 'base' in s && (s.base.model as { furniture: { t: number }[] }[])[0]!.furniture[0]!.t).toBe(3);
   });
+  it('Wiederholen während des Löschens: kein paralleles Speichern, am Ende gilt der neue Stand (Review 18.11.)', async () => {
+    planEditor.begin('b1', 0, variant(), 'gen-1');
+    planEditor.push('b1', 0, move(2));
+    await planEditor.flush();
+    let release!: () => void;
+    const slow = new Promise<void>((r) => (release = r));
+    const orig = f.api.remove;
+    f.api.remove = async (...a) => { await slow; return orig(...a); };
+    planEditor.undo('b1', 0);
+    const deleting = planEditor.flush();
+    planEditor.redo('b1', 0);
+    await planEditor.flush(); // darf nicht parallel speichern
+    expect(f.calls.filter((c) => c.startsWith('save')).length).toBe(1);
+    release();
+    await deleting;
+    await planEditor.flush();
+    expect(f.store.get('b1:0')?.edit.ops).toEqual([move(2)]);
+    f.api.remove = orig;
+  });
   it('leere gespeicherte Bearbeitung wird beim Laden nicht übernommen und gelöscht', async () => {
     f.store.set('b9:0', { edit: { buildingId: 'b9', blockIndex: 0, variantKey: 'v', generatorVersion: null, ops: [], revision: 3 }, base: variant() });
     await planEditor.connect('p', 's2', f.api);

@@ -135,3 +135,17 @@ describe('regenerateBuilding behält die Teilung mit Vorgabe des Nutzers', () =>
     for (const bl of (res.plotraObjects[0] as any).detailing.blocks) expect(bl.teilung?.user).toBeUndefined();
   });
 });
+
+describe('Vorgabe und Ersatzteilung (Review 18.11.)', () => {
+  it('moveTeilungBoundaries verwirft alt; adoptTeilungAlternatives lässt eine Vorgabe stehen', async () => {
+    const { adoptTeilungAlternatives } = await import('../src/building.js');
+    const t0 = { schema: 'plotra-teilung/1', revision: 1, cores: [], fields: [{ id: 'f0', coreId: 'c0', unitType: '2-bed', rects: [[{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 5, y: 8 }, { x: 0, y: 8 }]], nominalAreaM2: 40 }, { id: 'f1', coreId: 'c0', unitType: '2-bed', rects: [[{ x: 5, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 8 }, { x: 5, y: 8 }]], nominalAreaM2: 40 }] } as never as import('../src/floorplan.js').Teilung;
+    (t0 as { alt?: unknown }).alt = { ...t0, fields: [t0.fields[0]] };
+    const r = moveTeilungBoundaries(t0, [{ a: { x: 5, y: 0 }, b: { x: 5, y: 8 }, offset: -0.5 }]);
+    expect(r.moved.length).toBeGreaterThan(0);
+    expect((r.teilung as { alt?: unknown }).alt).toBeUndefined();
+    const withAlt = { ...r.teilung, alt: t0 };
+    const b = { id: 'b', type: 'building', properties: {}, detailing: { type: 'detailed', blocks: [{ centerline: [], teilung: withAlt }] } } as never;
+    expect(adoptTeilungAlternatives(b, [{ blockIndex: 0, depth: 1 } as never]).changed).toEqual([]);
+  });
+});

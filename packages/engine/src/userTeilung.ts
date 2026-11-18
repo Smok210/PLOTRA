@@ -153,8 +153,11 @@ export function moveTeilungBoundaries(teilung: Teilung, moves: readonly Boundary
   });
 
   if (!moved.size) return { teilung, moved: [], rejected };
+  // Ersatzteilungen der Engine (alt) passen nicht mehr zur Vorgabe des Nutzers und dürfen sie nicht ersetzen (Review 18.11.)
+  const { alt: _alt, ...withoutAlt } = teilung as Teilung & { alt?: unknown };
+  void _alt;
   const out: Teilung = {
-    ...teilung,
+    ...(withoutAlt as Teilung),
     // Machbarkeit (fit) galt für die alte Feldbreite; ohne Messung zeigt die App keine Ampel
     fields: fields.map((f) => {
       if (!moved.has(f.id)) return teilung.fields.find((g) => g.id === f.id) ?? f;

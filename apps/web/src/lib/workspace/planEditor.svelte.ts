@@ -77,6 +77,9 @@ class PlanEditor {
   #results = new Map<string, { base: FpVariant; ops: PlanOp[]; preview: PlanOp | null; res: PlanEditResult }>();
   #committed = new Map<string, { base: FpVariant; ops: PlanOp[]; res: PlanEditResult }>();
   #checkTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Abschnitte mit laufendem Speichern bzw. Löschen auf dem Server: kein zweiter Aufruf parallel (Review 18.11.: ein Wiederholen während
+   * des Löschens setzte `save` auf 'dirty', ein zweites Speichern lief los, und das spätere Löschen konnte den neuen Stand entfernen) */
+  #inflight = new Set<string>();
 
   /** Projekt und Variante wechseln: gespeicherte Bearbeitungen laden (ohne Ausgangsfassungen; die kommen beim Anzeigen) */
   async connect(projectId: string, scenarioId: string, api: PlanEditApi | null, readOnly = false): Promise<void> {
@@ -92,6 +95,7 @@ class PlanEditor {
     this.#checkTimers.clear();
     this.#results.clear();
     this.#committed.clear();
+    this.#inflight.clear();
     this.checks = {};
     this.#projectId = projectId;
     this.#scenarioId = scenarioId;
@@ -426,7 +430,7 @@ class PlanEditor {
       if (t) clearTimeout(t);
       this.#timers.delete(k);
       const e = this.entries[k];
-      if (!e || !this.#api || !e.base || e.save === 'saving') continue;
+      if (!e || !this.#api || !e.base || e.save === 'saving' || this.#inflight.has(k)) continue;
       // nichts mehr zu speichern und nie gespeichert: der Eintrag bleibt lokal (leere Bearbeitung)
       if (!e.ops.length && e.revision === 0) { this.entries[k] = { ...e, save: 'idle' }; continue; }
       // alles zurückgenommen, aber schon gespeichert: die Bearbeitung auf dem Server löschen (Browsertest 18.11.: sonst fror die leere
@@ -434,6 +438,7 @@ class PlanEditor {
       // Eintrag mit Ausgangsfassung und Wiederholen-Stapel; ein Wiederholen speichert wieder mit Ausgangsfassung (revision 0).
       if (!e.ops.length) {
         this.entries[k] = { ...e, save: 'saving' };
+        this.#inflight.add(k);
         try {
           await this.#api.remove(this.#projectId, this.#scenarioId, e.buildingId, e.blockIndex);
           const cur = this.entries[k];
@@ -445,12 +450,15 @@ class PlanEditor {
         } catch (err) {
           const cur = this.entries[k];
           if (cur) this.entries[k] = { ...cur, save: 'error', error: err instanceof Error ? err.message : 'save' };
+        } finally {
+          this.#inflight.delete(k);
         }
         continue;
       }
       const ops = compactOps(e.ops);
       const sent = e.ops;
       this.entries[k] = { ...e, save: 'saving' };
+      this.#inflight.add(k);
       try {
         const saved = await this.#api.save(this.#projectId, this.#scenarioId, e.buildingId, e.blockIndex, {
           variantKey: e.variantKey, generatorVersion: e.generatorVersion, ops, ...(e.revision === 0 ? { base: e.base } : { ifRevision: e.revision })
@@ -466,6 +474,8 @@ class PlanEditor {
         const cur = this.entries[k];
         const conflict = !!err && typeof err === 'object' && (err as { status?: number }).status === 409;
         if (cur) this.entries[k] = { ...cur, save: 'error', error: conflict ? 'conflict' : err instanceof Error ? err.message : 'save' };
+      } finally {
+        this.#inflight.delete(k);
       }
     }
   }
