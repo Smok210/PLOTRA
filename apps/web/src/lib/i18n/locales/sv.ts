@@ -1856,6 +1856,7 @@ const dict: Record<string, string> = {
   "The total FAR includes all buildings placed inside a site boundary.": "Det totala exploateringstalet omfattar alla byggnader inom en tomtgräns.",
   "The underground garage gets as many levels as the demand needs, at most this many; a shortfall is reported.": "Garaget får så många plan som behovet kräver, högst så många; ett underskott rapporteras.",
   "The underground garage is laid out with 90° spots and two-way drive aisles (wall rows, double rows, aisles around the cores).": "Garaget planeras med 90°-platser och dubbelriktade körgångar (rader längs väggarna, dubbelrader, körgångar runt kärnorna).",
+  "The unit division of the building has changed since the plan of section {n} was calculated. Recalculate the floor plans – then a moved party wall can be adopted as a requirement.": "Byggnadens lägenhetsindelning har ändrats sedan planen för avsnitt {n} beräknades. Beräkna planerna på nytt – sedan kan en flyttad lägenhetsskiljande vägg tas över som krav.",
   "The unit mix could not be optimised.": "Lägenhetsfördelningen kunde inte optimeras.",
   "The unit mix is already as close to the target as the buildings allow ({p} %).": "Lägenhetsfördelningen ligger redan så nära målet som byggnaderna tillåter ({p} %).",
   "The view of the 3D model could not be captured.": "Vyn av 3D-modellen kunde inte fångas.",

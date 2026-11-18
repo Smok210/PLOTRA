@@ -222,5 +222,6 @@
   "Changed door": "Porte modifiée",
   "Changed door ({place})": "Porte modifiée ({place})",
   "Moved door to another wall": "Porte déplacée sur un autre mur",
-  "Moved door to another wall ({place})": "Porte déplacée sur un autre mur ({place})"
+  "Moved door to another wall ({place})": "Porte déplacée sur un autre mur ({place})",
+  "The unit division of the building has changed since the plan of section {n} was calculated. Recalculate the floor plans – then a moved party wall can be adopted as a requirement.": "La division en logements du bâtiment a changé depuis le calcul du plan de la section {n}. Recalcule les plans – un mur mitoyen déplacé pourra alors être adopté comme contrainte."
 }

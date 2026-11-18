@@ -1856,6 +1856,7 @@ const dict: Record<string, string> = {
   "The total FAR includes all buildings placed inside a site boundary.": "L'IF totale comprende tutti gli edifici collocati entro il confine di un lotto.",
   "The underground garage gets as many levels as the demand needs, at most this many; a shortfall is reported.": "L'autorimessa riceve tanti piani quanti ne servono, al massimo questo numero; il deficit viene segnalato.",
   "The underground garage is laid out with 90° spots and two-way drive aisles (wall rows, double rows, aisles around the cores).": "Il garage interrato è progettato con posti a 90° e corsie a doppio senso (file lungo i muri, file doppie, corsie attorno ai nuclei).",
+  "The unit division of the building has changed since the plan of section {n} was calculated. Recalculate the floor plans – then a moved party wall can be adopted as a requirement.": "La suddivisione in alloggi dell'edificio è cambiata da quando è stata calcolata la pianta della sezione {n}. Ricalcola le piante: poi una parete divisoria spostata potrà essere adottata come vincolo.",
   "The unit mix could not be optimised.": "Il mix di alloggi non è stato ottimizzato.",
   "The unit mix is already as close to the target as the buildings allow ({p} %).": "Il mix di alloggi è già il più vicino possibile all'obiettivo consentito dagli edifici ({p} %).",
   "The view of the 3D model could not be captured.": "Impossibile acquisire la vista del modello 3D.",

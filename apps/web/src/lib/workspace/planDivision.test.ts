@@ -107,12 +107,12 @@ describe('userDivision', () => {
     expect(divisionState(null, building(), 0)).toBe('none');
   });
 
-  it('Teilung ohne passende Grenze: „unmatched“', () => {
+  it('Teilung ohne eine einzige passende Grenze (ein Feld für mehrere Wohnungen): der Plan stammt aus einer anderen Teilung', () => {
     const t = teilung();
     t.fields = [{ ...t.fields[0]!, rects: [R(0, 0, 38.125, 9)] }];
     const d = userDivision(building(t), 0, base, edited([{ op: 'wall.move', id: 'w21', delta: 0.5 }]))!;
     expect(d.moved).toEqual([]);
-    expect(divisionState(d, building(t), 0)).toBe('unmatched');
+    expect(divisionState(d, building(t), 0)).toBe('foreign');
   });
 });
 
@@ -122,5 +122,23 @@ describe('absorbedByDivision', () => {
     expect(ops.filter(absorbedByDivision(building(), 0, base))).toEqual([]);
     const withUser = building({ ...teilung(), user: { source: 'plan-edit', fields: ['f0', 'f1'] } });
     expect(ops.filter(absorbedByDivision(withUser, 0, base))).toEqual([ops[0]]);
+  });
+});
+
+describe('Plan aus einer anderen Teilung (Browsertest 18.11.)', () => {
+  it('Haus 2: Teilung des Gebäudes wurde seit dem Plan neu gerechnet → „foreign“ statt „unmatched“', () => {
+    const h2 = JSON.parse(readFileSync(new URL('./__fixtures__/planModel-zeile-haus2.json', import.meta.url), 'utf8')) as FpVariant;
+    const other = JSON.parse(readFileSync(new URL('./__fixtures__/teilung-haus2-anders.json', import.meta.url), 'utf8')) as Teilung;
+    const b = building(other);
+    const res = applyPlanOps(h2, [{ op: 'wall.move', id: 'w18', delta: 0.25 }]);
+    const d = userDivision(b, 0, h2, res.variant)!;
+    expect(d.moved).toEqual([]);
+    expect(d.foreign).toBe(true);
+    expect(divisionState(d, b, 0)).toBe('foreign');
+  });
+  it('passende Teilung bleibt „pending“ (Neustadt)', () => {
+    const w = part().walls.find((x) => x.kind === 'trenn')!;
+    const d = userDivision(building(), 0, base, edited([{ op: 'wall.move', id: w.id, delta: 0.25 }]))!;
+    expect(d.foreign).toBe(false);
   });
 });

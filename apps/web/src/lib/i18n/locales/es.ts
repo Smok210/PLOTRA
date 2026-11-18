@@ -1856,6 +1856,7 @@ const dict: Record<string, string> = {
   "The total FAR includes all buildings placed inside a site boundary.": "La edificabilidad total incluye todos los edificios situados dentro del límite de un solar.",
   "The underground garage gets as many levels as the demand needs, at most this many; a shortfall is reported.": "El garaje recibe tantas plantas como requiera la demanda, como máximo estas; se indica el déficit.",
   "The underground garage is laid out with 90° spots and two-way drive aisles (wall rows, double rows, aisles around the cores).": "El garaje subterráneo se planifica con plazas a 90° y calles de doble sentido (filas en los muros, filas dobles, calles alrededor de los núcleos).",
+  "The unit division of the building has changed since the plan of section {n} was calculated. Recalculate the floor plans – then a moved party wall can be adopted as a requirement.": "La división en viviendas del edificio ha cambiado desde que se calculó el plano de la sección {n}. Vuelve a calcular los planos; después se podrá adoptar un muro medianero desplazado como requisito.",
   "The unit mix could not be optimised.": "No se ha podido optimizar el mix de viviendas.",
   "The unit mix is already as close to the target as the buildings allow ({p} %).": "El mix de viviendas ya está tan cerca del objetivo como permiten los edificios ({p} %).",
   "The view of the 3D model could not be captured.": "No se pudo capturar la vista del modelo 3D.",

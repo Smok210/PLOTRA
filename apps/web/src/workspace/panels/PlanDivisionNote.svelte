@@ -40,6 +40,7 @@
   const pending = $derived(rows.filter((r) => r.state === 'pending'));
   const applied = $derived(rows.filter((r) => r.state === 'applied'));
   const unmatched = $derived(rows.filter((r) => r.state === 'unmatched'));
+  const foreign = $derived(rows.filter((r) => r.state === 'foreign'));
   const stale = $derived(applied.length > 0 && !detailedPlans.isCurrent(building) && !detailedPlans.running(building.id));
   const sections = (rs: Row[]) => rs.map((r) => r.blockIndex + 1).join(', ');
 
@@ -82,6 +83,9 @@
             {/each}
           </div>
         {/if}
+      {/if}
+      {#if foreign.length}
+        <p class="sub">{t('The unit division of the building has changed since the plan of section {n} was calculated. Recalculate the floor plans – then a moved party wall can be adopted as a requirement.', { n: sections(foreign) })}</p>
       {/if}
       {#if unmatched.length}
         <p class="sub">{t('The moved party wall of section {n} does not lie on a boundary of the unit division – it stays an edit of this plan only.', { n: sections(unmatched) })}</p>

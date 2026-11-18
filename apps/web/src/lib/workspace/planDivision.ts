@@ -54,6 +54,26 @@ export function divisionMoves(base: FpVariant, edited: FpVariant): BoundaryMove[
   return out;
 }
 
+/**
+ * Passt die Teilung überhaupt zu diesem Plan? Ja, wenn mindestens eine Trennwand der Ausgangsfassung auf einer Feldgrenze liegt.
+ * Nein (Browsertest 18.11.): der Plan stammt aus einer anderen Teilung – z. B. wurde der Baukörper seitdem neu gerechnet (andere
+ * Geschosszahl, Lärm). Dann ist „keine passende Grenze“ irreführend; richtig ist „erst neu berechnen“.
+ */
+export function teilungMatchesPlan(t: Teilung, base: FpVariant): boolean {
+  const parts = parseFpModel(base);
+  if (!parts) return false;
+  const probes: BoundaryMove[] = [];
+  for (const part of parts) {
+    if (part.skew) continue;
+    for (const w of part.walls) {
+      if (w.kind !== 'trenn' || !(w.thickness > 0)) continue;
+      probes.push({ a: fpModelToBuilding(part.frame, w.a), b: fpModelToBuilding(part.frame, w.b), offset: 0.001 });
+    }
+  }
+  if (!probes.length) return true;
+  return probes.some((p) => !moveTeilungBoundaries(t, [p]).rejected.some((r) => r.reason === 'no-boundary'));
+}
+
 export interface UserDivision {
   /** Teilung mit den neuen Feldgrenzen (Teilung.user markiert die Felder) */
   teilung: Teilung;
@@ -63,6 +83,8 @@ export interface UserDivision {
   moves: BoundaryMove[];
   /** Verschiebungen ohne passende Feldgrenze, mit zu schmalem Feld oder Überschneidung */
   rejected: number;
+  /** die Teilung des Gebäudes ist nicht die, aus der der Plan entstand (keine Trennwand der Ausgangsfassung liegt auf einer Feldgrenze) */
+  foreign: boolean;
 }
 
 const teilungOf = (b: BuildingObject, blockIndex: number): Teilung | undefined =>
@@ -78,18 +100,21 @@ export function userDivision(b: BuildingObject, blockIndex: number, base: FpVari
   const moves = divisionMoves(base, edited);
   if (!moves.length) return null;
   const r = moveTeilungBoundaries(t, moves);
-  return { teilung: r.teilung, moved: r.moved, moves, rejected: r.rejected.length };
+  const foreign = !r.moved.length && !t.user && !teilungMatchesPlan(t, base);
+  return { teilung: r.teilung, moved: r.moved, moves, rejected: r.rejected.length, foreign };
 }
 
 /**
  * Stand der Teilung zur Bearbeitung: 'none' = keine verschobene Trennwand; 'pending' = die Bearbeitung ändert Feldgrenzen, die
  * Teilung des Gebäudes kennt sie noch nicht; 'applied' = die Teilung trägt die Grenzen der Bearbeitung als Vorgabe;
- * 'unmatched' = verschobene Trennwände, aber keine passende Feldgrenze (z. B. schiefe Ecke).
+ * 'unmatched' = verschobene Trennwände, aber keine passende Feldgrenze (z. B. schiefe Ecke); 'foreign' = der Plan entstand aus einer
+ * anderen Teilung als der jetzigen des Gebäudes (erst neu berechnen).
  */
-export type DivisionState = 'none' | 'pending' | 'applied' | 'unmatched';
+export type DivisionState = 'none' | 'pending' | 'applied' | 'unmatched' | 'foreign';
 export function divisionState(d: UserDivision | null, b: BuildingObject, blockIndex: number): DivisionState {
   if (!d) return 'none';
   if (d.moved.length) return 'pending';
+  if (d.foreign) return 'foreign';
   return teilungOf(b, blockIndex)?.user && d.rejected < d.moves.length ? 'applied' : 'unmatched';
 }
 

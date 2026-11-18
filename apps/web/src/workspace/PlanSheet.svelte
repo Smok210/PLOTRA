@@ -1494,10 +1494,16 @@
     color: var(--ui-warn);
   }
   .edit-bar .warn {
+    flex: 1 1 0;
+    min-width: 60px;
     max-width: 320px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .edit-bar .light.warn {
+    flex: none;
+    max-width: none;
   }
   .edit-bar .room-name,
   .edit-bar .room-type {
