@@ -411,5 +411,7 @@ export function addWall(part: FpModel, units: FpUnit[], spec: WallAddSpec): { un
 
 /** ließe sich die Wand so einfügen? (auf Kopien geprüft – für die Vorschau beim Platzieren) */
 export function canAddWall(part: FpModel, units: FpUnit[], spec: WallAddSpec): boolean {
-  return addWall(structuredClone(part), units, spec) !== null;
+  // JSON-Kopie statt structuredClone: Pläne aus reaktivem Zustand sind Proxies, structuredClone wirft dort DataCloneError
+  // (Browsertest 18.11.: Wand einfügen setzte nichts, jede Zeigerbewegung warf)
+  return addWall(JSON.parse(JSON.stringify(part)) as FpModel, units, spec) !== null;
 }

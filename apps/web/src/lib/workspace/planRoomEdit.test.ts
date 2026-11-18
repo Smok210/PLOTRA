@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { applyPlanOps, checkPlanEdit, clampDoorT, compactOps, furnitureRect, type PlanOp } from './planEdit';
-import { NEW_DOOR, NEW_WALL_M, isRemovableWall, snapWallInsert } from './planRoomEdit';
+import { NEW_DOOR, NEW_WALL_M, canAddWall, isRemovableWall, snapWallInsert } from './planRoomEdit';
 import { WALL_GRID_M, polyArea, snapWallDelta, toLocal, wallChain, wallMoveRange } from './planWall';
 import { FURNITURE_CATALOG, addPlacement, editId, furnitureShapes, modelIds, swapOptions, swapPlacement } from './planFurniture';
 import { drawFromModel } from './planModelDraw';
@@ -430,5 +430,16 @@ describe('Neue Wand meidet Fenster (Bericht Fenster-Agent 18.11.)', () => {
     const res = applyPlanOps(base, [{ op: 'wall.add', id: 'nw9', roomId: r4.id, p: q, angle: 90 }]);
     expect(res.skipped).toBe(0);
     expect(checkPlanEdit(res, [{ op: 'wall.add', id: 'nw9', roomId: r4.id, p: q, angle: 90 }]).some((i) => i.code === 'FENSTER-AUSSERHALB')).toBe(false);
+  });
+});
+
+describe('canAddWall mit reaktivem Zustand (Browsertest 18.11.)', () => {
+  it('Plan als Proxy (wie Svelte-$state): kein DataCloneError, Ergebnis wie ohne Proxy', () => {
+    const p = part();
+    const r4 = p.rooms.find((r) => r.unitId === 'u1' && r.type === 'WOHNEN')!;
+    const deep = <T extends object>(o: T): T => new Proxy(o, { get: (t, k) => { const v = Reflect.get(t, k); return v && typeof v === 'object' ? deep(v) : v; } });
+    const spec = { id: 'nw1', roomId: r4.id, p: [3, 3] as [number, number], angle: 90, door: true };
+    expect(() => canAddWall(deep(p), base.units, spec)).not.toThrow();
+    expect(canAddWall(deep(p), base.units, spec)).toBe(canAddWall(p, base.units, spec));
   });
 });
