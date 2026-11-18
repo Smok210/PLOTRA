@@ -1847,6 +1847,7 @@ const dict: Record<string, string> = {
   "The request was aborted or timed out.": "Żądanie zostało przerwane lub przekroczyło limit czasu.",
   "The role of the project owner cannot be changed": "Nie można zmienić roli właściciela projektu",
   "The roof is for visualization only. It shapes the building in the scene and the sun simulation, but adds no floor area and is not counted in the statistics. It counts for the setback areas (< 70°: one third of its height).": "Dach służy wyłącznie do wizualizacji. Kształtuje budynek na scenie i w symulacji nasłonecznienia, ale nie dodaje powierzchni kondygnacji i nie jest wliczany do statystyk. Jest uwzględniany w strefach odległości (< 70°: jedna trzecia jego wysokości).",
+  "The room can only be reached through another room.": "Do pomieszczenia można wejść tylko przez inny pokój.",
   "The room cannot be reached from the apartment door.": "Pomieszczenie nie jest dostępne od drzwi mieszkania.",
   "The room is very small.": "Pomieszczenie jest bardzo małe.",
   "The scenario has been changed by another save. Please reload the scenario.": "Scenariusz został zmieniony przez inny zapis. Wczytaj scenariusz ponownie.",

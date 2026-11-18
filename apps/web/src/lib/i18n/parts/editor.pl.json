@@ -226,5 +226,6 @@
   "The floor plan of section {n} does not follow the unit division of the building (e.g. after the building was recalculated, or with some gallery-access types) – the moved party wall stays an edit of this plan only.": "Rzut sekcji {n} nie odpowiada podziałowi budynku na mieszkania (np. po przeliczeniu bryły lub przy niektórych typach galeriowych) – przesunięta ściana międzylokalowa pozostaje edycją tylko tego rzutu.",
   "Moved party wall by {d} m": "Przesunięto ścianę międzylokalową o {d} m",
   "Sliding door, width {w} m": "Drzwi przesuwne, szerokość {w} m",
-  "Sliding door, width {w} m ({place})": "Drzwi przesuwne, szerokość {w} m ({place})"
+  "Sliding door, width {w} m ({place})": "Drzwi przesuwne, szerokość {w} m ({place})",
+  "The room can only be reached through another room.": "Do pomieszczenia można wejść tylko przez inny pokój."
 }

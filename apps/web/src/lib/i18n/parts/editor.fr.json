@@ -226,5 +226,6 @@
   "The floor plan of section {n} does not follow the unit division of the building (e.g. after the building was recalculated, or with some gallery-access types) – the moved party wall stays an edit of this plan only.": "Le plan de la section {n} ne suit pas la division en logements du bâtiment (p. ex. après un recalcul du volume ou pour certains types à coursive) – le mur mitoyen déplacé reste une modification de ce seul plan.",
   "Moved party wall by {d} m": "Mur mitoyen déplacé de {d} m",
   "Sliding door, width {w} m": "Porte coulissante, largeur {w} m",
-  "Sliding door, width {w} m ({place})": "Porte coulissante, largeur {w} m ({place})"
+  "Sliding door, width {w} m ({place})": "Porte coulissante, largeur {w} m ({place})",
+  "The room can only be reached through another room.": "La pièce n'est accessible qu'en traversant une autre chambre."
 }

@@ -401,3 +401,19 @@ describe('Haus 2 (Neustadt, 4 WE mit Küche, Schlafen, Zimmer)', () => {
     for (const w of p.walls.filter((x) => isRemovableWall(p, x.id))) expect(applyPlanOps(h2, [{ op: 'wall.remove', id: w.id }]).skipped, w.id).toBe(0);
   });
 });
+
+describe('Gefangener Raum (RAUM-DURCHGANG, Browsertest 18.11.)', () => {
+  const h2 = JSON.parse(readFileSync(new URL('./__fixtures__/planModel-zeile-haus2.json', import.meta.url), 'utf8')) as FpVariant;
+  it('Zimmertür auf die Wand zum Schlafzimmer: Zimmer nur durch das Schlafzimmer erreichbar', () => {
+    const ops: PlanOp[] = [{ op: 'door.rehost', id: 'd6', wallId: 'w29', t: 2 }];
+    const res = applyPlanOps(h2, ops);
+    expect(res.skipped).toBe(0);
+    const issues = checkPlanEdit(res, ops);
+    expect(issues.filter((i) => i.code === 'RAUM-DURCHGANG').map((i) => i.id)).toEqual(['r8']);
+    expect(issues.some((i) => i.code === 'RAUM-ZUGANG')).toBe(false);
+  });
+  it('unveränderter Plan: kein gefangener Raum', () => {
+    const ops: PlanOp[] = [{ op: 'door.remove', id: 'gibtsnicht' }];
+    expect(checkPlanEdit(applyPlanOps(h2, []), ops).some((i) => i.code === 'RAUM-DURCHGANG')).toBe(false);
+  });
+});

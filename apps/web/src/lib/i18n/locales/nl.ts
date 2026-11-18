@@ -1847,6 +1847,7 @@ const dict: Record<string, string> = {
   "The request was aborted or timed out.": "De aanvraag is afgebroken of heeft de time-out overschreden.",
   "The role of the project owner cannot be changed": "De rol van de projecteigenaar kan niet worden gewijzigd",
   "The roof is for visualization only. It shapes the building in the scene and the sun simulation, but adds no floor area and is not counted in the statistics. It counts for the setback areas (< 70°: one third of its height).": "Het dak dient alleen ter visualisatie. Het geeft vorm aan het gebouw in de scène en in de zonsimulatie, maar levert geen vloeroppervlak op en telt niet mee in de kengetallen. Voor de bouwafstanden telt het wel mee (< 70°: een derde van de hoogte).",
+  "The room can only be reached through another room.": "De kamer is alleen via een andere kamer bereikbaar.",
   "The room cannot be reached from the apartment door.": "De ruimte is vanaf de voordeur van de woning niet bereikbaar.",
   "The room is very small.": "De ruimte is erg klein.",
   "The scenario has been changed by another save. Please reload the scenario.": "Het scenario is door een andere opslag gewijzigd. Laad het scenario opnieuw.",

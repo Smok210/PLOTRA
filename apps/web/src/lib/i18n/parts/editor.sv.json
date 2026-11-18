@@ -226,5 +226,6 @@
   "The floor plan of section {n} does not follow the unit division of the building (e.g. after the building was recalculated, or with some gallery-access types) – the moved party wall stays an edit of this plan only.": "Planen för avsnitt {n} följer inte byggnadens lägenhetsindelning (t.ex. efter en omräkning av byggnadskroppen eller vid vissa loftgångstyper) – den flyttade lägenhetsskiljande väggen förblir en ändring av bara denna plan.",
   "Moved party wall by {d} m": "Lägenhetsskiljande vägg flyttad {d} m",
   "Sliding door, width {w} m": "Skjutdörr, bredd {w} m",
-  "Sliding door, width {w} m ({place})": "Skjutdörr, bredd {w} m ({place})"
+  "Sliding door, width {w} m ({place})": "Skjutdörr, bredd {w} m ({place})",
+  "The room can only be reached through another room.": "Rummet nås bara genom ett annat rum."
 }

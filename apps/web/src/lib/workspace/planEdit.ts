@@ -30,7 +30,7 @@ export interface PlanEditResult {
   skipped: number;
 }
 
-export interface PlanIssue { id: string; code: 'MOEBEL-AUSSERHALB' | 'MOEBEL-UEBERLAPPT' | 'TUER-PFEILER' | 'TUER-AUSSERHALB' | 'RAUM-KLEIN' | 'RAUM-ZUGANG' | OpeningIssueCode; message_de: string }
+export interface PlanIssue { id: string; code: 'MOEBEL-AUSSERHALB' | 'MOEBEL-UEBERLAPPT' | 'TUER-PFEILER' | 'TUER-AUSSERHALB' | 'RAUM-KLEIN' | 'RAUM-ZUGANG' | 'RAUM-DURCHGANG' | OpeningIssueCode; message_de: string }
 
 /** kleinere Räume meldet die Prüfung (neu entstandene und durch Wände veränderte) */
 export const MIN_ROOM_M2 = 1.5;
@@ -346,7 +346,14 @@ function withAreas(base: FpVariant, units: FpUnit[], parts: FpModel[]): FpVarian
  * Räume, die von einer Wohnungstür aus über Innentüren, Wandöffnungen und virtuelle Wände erreichbar sind; null, wenn das Teilstück
  * keine Wohnungstür kennt (dann ist keine Aussage möglich).
  */
-export function reachableRooms(part: FpModel): Set<string> | null {
+/** Individualräume: Zugang durch einen solchen Raum macht den dahinter liegenden zum „gefangenen“ Raum (RAUM-DURCHGANG) */
+const PRIVATE_ROOM_TYPES = new Set(['SCHLAFEN', 'ZIMMER']);
+
+/**
+ * Räume einer Wohnung, die von der Wohnungstür aus erreichbar sind. `noPass`: Raumarten, die betreten, aber nicht durchquert werden
+ * dürfen (für RAUM-DURCHGANG: ein Zimmer, das nur durch ein anderes Zimmer erreichbar ist).
+ */
+export function reachableRooms(part: FpModel, noPass?: ReadonlySet<string>): Set<string> | null {
   const adj = new Map<string, Set<string>>();
   const link = (a: string | null | undefined, b: string | null | undefined) => {
     if (!a || !b || a === b) return;
@@ -363,7 +370,13 @@ export function reachableRooms(part: FpModel): Set<string> | null {
   if (!start.length) return null;
   const seen = new Set(start);
   const queue = [...start];
-  while (queue.length) for (const n of adj.get(queue.pop()!) ?? []) if (!seen.has(n)) { seen.add(n); queue.push(n); }
+  const blocked = noPass ? new Set(part.rooms.filter((r) => noPass.has(r.type)).map((r) => r.id)) : null;
+  while (queue.length) {
+    const cur = queue.pop()!;
+    // Startraum (Diele) wird immer durchquert; ein gesperrter Raum ist erreichbar, führt aber nicht weiter
+    if (blocked?.has(cur) && !start.includes(cur)) continue;
+    for (const n of adj.get(cur) ?? []) if (!seen.has(n)) { seen.add(n); queue.push(n); }
+  }
   return seen;
 }
 
@@ -394,7 +407,8 @@ export function checkPlanEdit(res: PlanEditResult, ops: readonly PlanOp[]): Plan
   // Räume, deren Größe bzw. Zugang zu prüfen ist: neu entstandene und die an geänderten Wänden
   const checkRooms = new Set(res.newRooms);
   const accessRooms = new Set(res.newRooms);
-  const doorsGone = ops.some((o) => o.op === 'door.remove' || o.op === 'wall.add');
+  // Zugang neu prüfen: Tür entfernt, Raum geteilt oder Tür auf eine andere Wand gesetzt (Browsertest 18.11.: gefangener Raum blieb unbemerkt)
+  const doorsGone = ops.some((o) => o.op === 'door.remove' || o.op === 'wall.add' || o.op === 'door.rehost');
   // geänderte Wände: Möbel der anliegenden Räume bzw. mit der Wand als Bezug und Türen auf den Wänden mitprüfen
   if (wallOps || doorsGone) {
     for (const part of parts) {
@@ -411,11 +425,14 @@ export function checkPlanEdit(res: PlanEditResult, ops: readonly PlanOp[]): Plan
     // Erreichbarkeit je Wohnung von der Wohnungstür aus: über Innentüren, Wandöffnungen und offene (virtuelle) Kanten; die Balkontür
     // zählt nicht (Browsertest 17.11.: nach dem Entfernen der Dielentür galt der Wohnraum wegen seiner Balkontür als erreichbar)
     const reached = reachableRooms(part);
+    let direct: Set<string> | null | undefined;
     for (const r of part.rooms) {
       if (!r.unitId) continue;
       if (checkRooms.has(r.id) && r.areaM2 < MIN_ROOM_M2) out.push({ id: r.id, code: 'RAUM-KLEIN', message_de: 'Der Raum ist sehr klein.' });
       if (!accessRooms.has(r.id)) continue;
       if (reached && !reached.has(r.id)) out.push({ id: r.id, code: 'RAUM-ZUGANG', message_de: 'Der Raum ist von der Wohnungstür aus nicht erreichbar.' });
+      else if (reached && PRIVATE_ROOM_TYPES.has(r.type) && !(direct ??= reachableRooms(part, PRIVATE_ROOM_TYPES))?.has(r.id))
+        out.push({ id: r.id, code: 'RAUM-DURCHGANG', message_de: 'Der Raum ist nur durch ein anderes Zimmer erreichbar (gefangener Raum).' });
     }
   }
   for (const part of parts) {

@@ -226,5 +226,6 @@
   "The floor plan of section {n} does not follow the unit division of the building (e.g. after the building was recalculated, or with some gallery-access types) – the moved party wall stays an edit of this plan only.": "El plano de la sección {n} no sigue la división en viviendas del edificio (p. ej., tras recalcular el volumen o en algunos tipos con galería) – el muro medianero desplazado sigue siendo una edición solo de este plano.",
   "Moved party wall by {d} m": "Muro medianero movido {d} m",
   "Sliding door, width {w} m": "Puerta corredera, ancho {w} m",
-  "Sliding door, width {w} m ({place})": "Puerta corredera, ancho {w} m ({place})"
+  "Sliding door, width {w} m ({place})": "Puerta corredera, ancho {w} m ({place})",
+  "The room can only be reached through another room.": "La estancia solo es accesible a través de otro dormitorio."
 }

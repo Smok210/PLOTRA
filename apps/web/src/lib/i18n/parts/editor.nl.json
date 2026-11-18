@@ -226,5 +226,6 @@
   "The floor plan of section {n} does not follow the unit division of the building (e.g. after the building was recalculated, or with some gallery-access types) – the moved party wall stays an edit of this plan only.": "De plattegrond van sectie {n} volgt de woningindeling van het gebouw niet (bijv. na herberekening van het volume of bij sommige galerijtypen) – de verschoven woningscheidende wand blijft een bewerking van alleen deze plattegrond.",
   "Moved party wall by {d} m": "Woningscheidende wand {d} m verschoven",
   "Sliding door, width {w} m": "Schuifdeur, breedte {w} m",
-  "Sliding door, width {w} m ({place})": "Schuifdeur, breedte {w} m ({place})"
+  "Sliding door, width {w} m ({place})": "Schuifdeur, breedte {w} m ({place})",
+  "The room can only be reached through another room.": "De kamer is alleen via een andere kamer bereikbaar."
 }
