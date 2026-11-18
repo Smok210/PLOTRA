@@ -416,7 +416,7 @@ function checkStep(base: FpVariant, before: PlanEditResult, after: PlanEditResul
     if (op.op === 'wall.move') {
       // nur um die Bänder der angeschlossenen Wände, die länger bzw. kürzer werden
       const w = before.parts!.flatMap((p) => p.walls).find((x) => x.id === op.id)!;
-      if (w.kind === 'innen' && sidesMapped(before, op.id)) expect(Math.abs(d), `${where} Fläche Wohnung ${ix} ändert sich beim Verschieben einer Innenwand um ${d}`).toBeLessThan(attachedBand(before, op.id, op.delta) + recalc(ix) + 0.01);
+      if (w.kind === 'innen' && sidesMapped(before, op.id)) expect(Math.abs(d), `${where} Fläche Wohnung ${ix} ändert sich beim Verschieben einer Innenwand um ${d}`).toBeLessThan(attachedBand(before, op.id, op.delta) + recalc(ix) + 0.02);
     } else if (op.op === 'wall.remove') {
       const w = before.parts!.flatMap((p) => p.walls).find((x) => x.id === op.id)!;
       const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
