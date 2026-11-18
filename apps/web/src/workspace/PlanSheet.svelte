@@ -33,7 +33,7 @@
   import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWindow } from '../lib/workspace/floorPlanDto';
   import { WALL_GRID_M, roomDepths, snapWallDelta, toLocal, wallChain, wallMoveRange, type WallChain } from '../lib/workspace/planWall';
   import { NEW_DOOR, canAddWall, isRemovableWall, snapWallInsert } from '../lib/workspace/planRoomEdit';
-  import { FURNITURE_CATALOG, addPlacement, editId, entryOf, modelIds, swapOptions, swapPlacement, type CatalogEntry } from '../lib/workspace/planFurniture';
+  import { FURNITURE_CATALOG, addPlacement, editId, entryOf, familyOf, modelIds, swapOptions, swapPlacement, type CatalogEntry } from '../lib/workspace/planFurniture';
   import { DOOR_WIDTHS, HABITABLE, WINDOW_GRID_M, WINDOW_MAX_M, WINDOW_MIN_HEIGHT_M, WINDOW_MIN_M, WINDOW_RATIO, clampOpeningT, clampWindowT, placeNewWindow, rehostTarget, roomDaylight, snapWindowWidth, windowPartner } from '../lib/workspace/planOpening';
   import { liveDims } from '../lib/workspace/planLiveDims';
   import PlanLiveDims from './PlanLiveDims.svelte';
@@ -156,6 +156,7 @@
     return it && parts ? liveDims(parts, it.variant.units, pv.op) : [];
   });
   const ROOM_TYPES: [string, string][] = [['WOHNEN', 'Room type · living room'], ['WOHNKUECHE', 'Room type · living room with kitchen'], ['KUECHE', 'Room type · kitchen'], ['ESSEN', 'Room type · dining'], ['SCHLAFEN', 'Room type · bedroom'], ['ZIMMER', 'Room type · room'], ['BAD', 'Room type · bathroom'], ['WC', 'Room type · WC'], ['DIELE', 'Room type · hall'], ['FLUR', 'Room type · corridor'], ['ABSTELL', 'Room type · storage'], ['HWR', 'Room type · utility room']];
+  const MOD_KEY = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl';
   const ISSUE_TEXT: Record<string, string> = { 'MOEBEL-AUSSERHALB': 'The furniture extends beyond its room.', 'MOEBEL-UEBERLAPPT': 'The furniture stands on other furniture.', 'TUER-PFEILER': 'No pier is left between the door and the next opening.', 'TUER-AUSSERHALB': 'The door is too close to the end of the wall.', 'RAUM-KLEIN': 'The room is very small.', 'RAUM-ZUGANG': 'The room cannot be reached from the apartment door.', 'RAUM-DURCHGANG': 'The room can only be reached through another room.', 'FENSTER-PFEILER': 'No pier is left between the window and the next opening.', 'FENSTER-AUSSERHALB': 'The window is too close to the end of the wall or to a wall.', 'RAUM-FENSTER': 'The habitable room has no window.', 'RAUM-BELICHTUNG': 'The window area is less than one eighth of the floor area.' };
   function startEditing() {
     editing = true;
@@ -189,6 +190,19 @@
     if (sel?.kind !== 'furniture') return;
     const r = rotateFurniture(sel.part, sel.f, 90);
     if (r) pushOp(sel.blockIndex, { op: 'furniture.move', id: sel.f.id, t: r.t, offset: r.offset, rotation: r.rotation, refWallId: r.refWallId });
+  }
+  /** Möbel duplizieren (⌘/Strg + D): gleiche Art und Größe, freie Lage im selben Raum nahe dem Original */
+  function duplicateSel() {
+    if (sel?.kind !== 'furniture' || !building || !familyOf(sel.f.type) || (sel.f.group !== undefined && sel.f.group !== sel.f.id)) return;
+    const it = shown.find((x) => x.blockIndex === sel.blockIndex);
+    const room = it ? dtoRoomOf(it.live?.res.variant ?? it.variant, sel.part, sel.f.roomId) : null;
+    const back = furnitureBack(sel.part, sel.f);
+    if (!room || !back) return;
+    const pl = addPlacement(sel.part, room.room.polygon, back, sel.f.w, sel.f.d);
+    if (!pl) return;
+    const id = newId(sel.blockIndex, 'nf', `furniture:dup:${sel.f.id}`);
+    pushOp(sel.blockIndex, { op: 'furniture.add', id, type: sel.f.type, w: sel.f.w, d: sel.f.d, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId });
+    planEditor.selection = { key: planEditKey(building.id, sel.blockIndex), kind: 'furniture', id };
   }
   function removeSel() {
     if (sel?.kind !== 'furniture') return;
@@ -769,7 +783,8 @@
           e.preventDefault();
           return;
         }
-        if (e.key.toLowerCase() === 'r' && sel?.kind === 'furniture') { rotateSel(); e.preventDefault(); return; }
+        if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && sel?.kind === 'furniture') { rotateSel(); e.preventDefault(); return; }
+        if (e.key.toLowerCase() === 'd' && (e.metaKey || e.ctrlKey) && sel?.kind === 'furniture') { duplicateSel(); e.preventDefault(); return; }
         if (e.key.startsWith('Arrow') && (nudgeWall(e.key, e.shiftKey) || nudgeSel(e.key, e.shiftKey))) { e.preventDefault(); return; }
       }
     }
@@ -1034,6 +1049,7 @@
             {@const opts = sel.f.group === undefined || sel.f.group === sel.f.id ? swapOptions(sel.f) : []}
             {@const cur = entryOf(sel.f)}
             <IconButton size="small" icon="rotate" label={t('Rotate 90°')} description="R" placement="bottom" onclick={rotateSel} />
+            {#if familyOf(sel.f.type) && (sel.f.group === undefined || sel.f.group === sel.f.id)}<IconButton size="small" icon="copy" label={t('Duplicate')} description={`${MOD_KEY} + D`} placement="bottom" onclick={duplicateSel} />{/if}
             <IconButton size="small" icon="trash" label={t('Remove furniture')} description={t('Del key')} placement="bottom" onclick={removeSel} />
             {#if opts.length > 1}
               <select class="room-type" title={t('Replace with …')} aria-label={t('Replace with …')} value={cur?.key ?? ''} onchange={(e) => swapFurniture(e.currentTarget.value)}>

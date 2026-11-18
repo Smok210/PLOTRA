@@ -580,6 +580,8 @@ const dict: Record<string, string> = {
   "Draw zone instead": "Disegna invece una zona",
   "Drive aisle width": "Larghezza corsia",
   "Driveway width": "Larghezza della corsia di manovra",
+  "Duplicate": "Duplica",
+  "Duplicate furniture": "Duplica mobile",
   "DXF for CAD": "DXF per CAD",
   "E": "E",
   "Each side of the building can have its own depth, e.g. a 12 m north wing and a 14 m south wing. Corners between different depths are mitred; gallery access is possible at 9.5–12 m depth.": "Ogni lato dell’edificio può avere una propria profondità, ad es. un’ala nord di 12 m e un’ala sud di 14 m. Gli angoli tra profondità diverse sono risolti a quartabuono; il ballatoio è possibile con 9,5–12 m di profondità.",

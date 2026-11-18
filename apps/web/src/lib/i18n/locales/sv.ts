@@ -580,6 +580,8 @@ const dict: Record<string, string> = {
   "Draw zone instead": "Rita zon i stället",
   "Drive aisle width": "Körgatans bredd",
   "Driveway width": "Körbanebredd",
+  "Duplicate": "Duplicera",
+  "Duplicate furniture": "Duplicera möbel",
   "DXF for CAD": "DXF för CAD",
   "E": "Ö",
   "Each side of the building can have its own depth, e.g. a 12 m north wing and a 14 m south wing. Corners between different depths are mitred; gallery access is possible at 9.5–12 m depth.": "Varje sida av byggnaden kan ha ett eget djup, t.ex. en 12 m djup norrflygel och en 14 m djup söderflygel. Hörn mellan olika djup utförs i geringsvinkel; loftgång är möjlig vid 9,5–12 m djup.",

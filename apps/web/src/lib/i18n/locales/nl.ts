@@ -580,6 +580,8 @@ const dict: Record<string, string> = {
   "Draw zone instead": "In plaats daarvan zone tekenen",
   "Drive aisle width": "Rijbaanbreedte",
   "Driveway width": "Breedte rijbaan",
+  "Duplicate": "Dupliceren",
+  "Duplicate furniture": "Meubel dupliceren",
   "DXF for CAD": "DXF voor CAD",
   "E": "O",
   "Each side of the building can have its own depth, e.g. a 12 m north wing and a 14 m south wing. Corners between different depths are mitred; gallery access is possible at 9.5–12 m depth.": "Elke zijde van het gebouw kan een eigen diepte hebben, bijv. een noordvleugel van 12 m en een zuidvleugel van 14 m. Hoeken tussen verschillende diepten worden in verstek uitgevoerd; galerijontsluiting is mogelijk bij 9,5–12 m diepte.",

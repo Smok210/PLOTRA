@@ -228,5 +228,7 @@
   "Sliding door, width {w} m": "Porta scorrevole, larghezza {w} m",
   "Sliding door, width {w} m ({place})": "Porta scorrevole, larghezza {w} m ({place})",
   "The room can only be reached through another room.": "Il locale è raggiungibile solo attraverso un'altra camera.",
-  "Move furniture, door or window by 5 cm · by 25 cm": "Spostare mobile, porta o finestra di 5 cm · di 25 cm"
+  "Move furniture, door or window by 5 cm · by 25 cm": "Spostare mobile, porta o finestra di 5 cm · di 25 cm",
+  "Duplicate furniture": "Duplica mobile",
+  "Duplicate": "Duplica"
 }
