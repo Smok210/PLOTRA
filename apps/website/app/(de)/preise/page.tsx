@@ -9,14 +9,14 @@ export const metadata: Metadata = { title: 'Preise', description: 'Tarife von PL
 /*
  * Tarife der Website (Nutzerentscheidung 18.11.2026: höhere Preise, Grundrisse erst im oberen Tarif):
  *   Free 0 € · Pro 79 €/Monat (alle Exporte, 1.000 Credits) · Studio 249 €/Monat (mit Grundrissen, 2.500 Credits) · Enterprise auf Anfrage.
- * Credit-Modell und Kosten je Aktion wie in der App: plotra/apps/api/src/lib/catalog.ts (Free 50 Credits/Tag, 1 Projekt),
+ * Credit-Modell und Kosten je Aktion wie in der App: plotra/apps/api/src/lib/catalog.ts (Free 50 Credits/Monat, 1 Projekt; Nutzerentscheidung 18.11.2026: Monat statt Tag),
  * plotra/apps/api/src/config.ts (floorplanCost 2 je Gebäude, renderCost 3, chatCost 1, saveCost 1 bei charge-on-save).
- * Hinweis: Die App selbst führt noch Pro mit Grundrissen ab 25 € – ihre Tarife müssen nachgezogen werden.
+ * Die App (plotra, catalog.ts) führt seit 18.11.2026 dieselben Tarife; Grundrisse dort nur in Studio/Enterprise.
  */
 type Tarif = { name: string; satz: string; preis?: string; knopf: string; href: string; pro?: boolean; eckdaten: [string, string][] };
 
 const TARIFE: Tarif[] = [
-  { name: 'Free', satz: 'Ein Projekt, von der Adresse bis zur Auswertung.', preis: '0 €', knopf: 'Kostenlos testen', href: APP_URL, eckdaten: [['Projekte', '1'], ['Credits', '50 am Tag'], ['Grundrisse', '–'], ['Export', '–']] },
+  { name: 'Free', satz: 'Ein Projekt, von der Adresse bis zur Auswertung.', preis: '0 €', knopf: 'Kostenlos testen', href: APP_URL, eckdaten: [['Projekte', '1'], ['Credits', '50 im Monat'], ['Grundrisse', '–'], ['Export', '–']] },
   { name: 'Pro', satz: 'Baukörper, Varianten und Blätter für jedes Projekt.', preis: '79 €', knopf: 'Pro wählen', href: APP_URL, eckdaten: [['Projekte', 'ohne Grenze'], ['Credits', '1.000 im Monat'], ['Grundrisse', '–'], ['Export', 'alle Formate']] },
   { name: 'Studio', satz: 'Dazu Grundrisse bis zum Möbel, geprüft nach Landesrecht.', preis: '249 €', knopf: 'Studio wählen', href: APP_URL, pro: true, eckdaten: [['Projekte', 'ohne Grenze'], ['Credits', '2.500 im Monat'], ['Grundrisse', 'ja'], ['Export', 'alle Formate']] },
   { name: 'Enterprise', satz: 'Für Büros mit eigenen Anforderungen.', preis: 'Auf Anfrage', knopf: 'Anfrage schreiben', href: KONTAKT_URL, eckdaten: [['Credits', 'individuell'], ['Anmeldung', 'SSO'], ['Support', 'persönlich'], ['Daten', 'eigene Anbindungen']] },
@@ -32,7 +32,7 @@ const KOSTEN: [string, string, string][] = [
 
 type Zeile = [string, (boolean | string)[]];
 const VERGLEICH: [string, Zeile[]][] = [
-  ['Umfang', [['Projekte', ['1', 'ohne Grenze', 'ohne Grenze', 'ohne Grenze']], ['Credits', ['50 am Tag', '1.000 im Monat', '2.500 im Monat', 'individuell']]]],
+  ['Umfang', [['Projekte', ['1', 'ohne Grenze', 'ohne Grenze', 'ohne Grenze']], ['Credits', ['50 im Monat', '1.000 im Monat', '2.500 im Monat', 'individuell']]]],
   ['Schritte', [
     ['Grundstück: Umgebung, Kartenebenen', [true, true, true, true]],
     ['Baukörper: Generator, Bauformen', [true, true, true, true]],
@@ -63,7 +63,7 @@ function Zelle({ w }: { w: boolean | string }) {
 export default function Preise() {
   return (
     <>
-      <Kopfband titel="Kostenlos anfangen." satz="Free mit einem Projekt und 50 Credits am Tag. Pro für 79 € im Monat mit allen Exporten, Studio für 249 € mit Grundrissen. Credits bezahlen die Rechenarbeit: Grundrisse, Renderings, Assistent.">
+      <Kopfband titel="Kostenlos anfangen." satz="Free mit einem Projekt und 50 Credits im Monat. Pro für 79 € im Monat mit allen Exporten, Studio für 249 € mit Grundrissen. Credits bezahlen die Rechenarbeit: Grundrisse, Renderings, Assistent.">
         <div className="s-tf">
           {TARIFE.map((t) => (
             <section key={t.name} className={t.pro ? 's-tf-spalte s-tf-spalte--pro' : 's-tf-spalte'} aria-labelledby={`tarif-${t.name}`}>
@@ -82,7 +82,7 @@ export default function Preise() {
         <div className="s-ck-innen">
           <div className="s-ck-kopf">
             <h2 className="s-ck-titel" id="s-ck-titel">Was ein Credit bewegt.</h2>
-            <p className="s-ab-satz">Credits zahlen die Rechenarbeit und das Speichern von Varianten. Im Tarif Free kommen jeden Tag 50 neue, in Pro und Studio zu Beginn jedes Abrechnungszeitraums.</p>
+            <p className="s-ab-satz">Credits zahlen die Rechenarbeit und das Speichern von Varianten. Im Tarif Free kommen zu Beginn jedes Monats 50 neue, in Pro und Studio zu Beginn jedes Abrechnungszeitraums.</p>
           </div>
           <dl className="s-ck-liste">
             {KOSTEN.map(([name, wert, zusatz]) => (
@@ -140,7 +140,7 @@ export default function Preise() {
           <div className="s-fr">
             <details><summary>Muss ich etwas installieren?<Ic n="plus" /></summary><p>Nein. PLOTRA läuft im Browser.</p></details>
             <details><summary>Was ist ein Credit?<Ic n="plus" /></summary><p>Credits bezahlen die Rechenarbeit in PLOTRA: Grundrisse berechnen kostet 2 Credits je Gebäude, ein KI-Rendering 3, eine Nachricht an den Assistenten 1, eine gespeicherte Variante 1.</p></details>
-            <details><summary>Wann kommen neue Credits?<Ic n="plus" /></summary><p>Im Tarif Free jeden Tag 50 neue. In Pro (1.000) und Studio (2.500) zu Beginn jedes Abrechnungszeitraums.</p></details>
+            <details><summary>Wann kommen neue Credits?<Ic n="plus" /></summary><p>Im Tarif Free zu Beginn jedes Monats 50 neue. In Pro (1.000) und Studio (2.500) zu Beginn jedes Abrechnungszeitraums.</p></details>
             <details><summary>Was kann ich exportieren?<Ic n="plus" /></summary><p>In Pro und Studio: Präsentationsblätter in A3 und A4 als PDF, Kurzbericht, PNG, DXF, SVG, Rhino 3DM, OBJ, XLSX und CSV. Im Tarif Free gibt es keinen Export.</p></details>
             <details><summary>Ab welchem Tarif gibt es Grundrisse?<Ic n="plus" /></summary><p>Im Tarif Studio. Grundstück, Baukörper und Auswertung sind schon im Tarif Free enthalten, Exporte ab Pro.</p></details>
             <details><summary>Was kostet Enterprise?<Ic n="plus" /></summary><p>Enterprise hat keinen Listenpreis: Credits, Anmeldung per SSO und Datenanbindungen richten wir nach Ihrem Büro. Schreiben Sie uns an <a href="mailto:hello@plotra.ai">hello@plotra.ai</a>.</p></details>

@@ -37,7 +37,7 @@ export default function Kontakt() {
           </div>
           <div className="s-kn-seite">
             <h2 className="s-ab-titel">Selbst ausprobieren.</h2>
-            <p className="s-ab-satz">Der Tarif Free hat ein Projekt und 50 Credits am Tag, von der Adresse bis zur Auswertung. Ohne Installation.</p>
+            <p className="s-ab-satz">Der Tarif Free hat ein Projekt und 50 Credits im Monat, von der Adresse bis zur Auswertung. Ohne Installation.</p>
             <a className="s-kn-link" href={APP_URL}>Kostenlos testen<Ic n="pfeil" /></a>
             <address className="s-kn-anschrift">PLOTRA, {ANBIETER.name}<br />{ANBIETER.strasse}, {ANBIETER.ort}</address>
           </div>
