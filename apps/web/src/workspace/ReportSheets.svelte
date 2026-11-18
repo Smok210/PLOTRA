@@ -31,6 +31,7 @@
   import { t } from '../lib/i18n/index.svelte';
   import { variantName } from '../lib/workspace/variants';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
+  import { siteAnalysis, categoryLabel, groupLabel, formatDistance, POI_GROUPS, GROUP_COLOR } from '../lib/workspace/siteAnalysis.svelte';
   import { environmentReportRows, hazardHints, hazardStatusLines, originLabel, overrideCount } from '../lib/workspace/environment';
 
   interface Props {
@@ -136,15 +137,46 @@
   const envStatus = $derived(envData ? hazardStatusLines(envData, envHints) : []);
 
   // ---- Blätter ------------------------------------------------------------
-  type SheetKey = 'site' | 'areas' | 'view' | 'plans' | 'env';
+  type SheetKey = 'site' | 'location' | 'areas' | 'view' | 'plans' | 'env';
+  // Standortsteckbrief (Dok. 56 §4.3): Daten der Standortanalyse des Projekts
+  $effect(() => {
+    if (open && ws.projectId) siteAnalysis.open(ws.projectId);
+  });
+  const site = $derived(siteAnalysis.projectId === ws.projectId ? siteAnalysis.analysis : null);
+  const siteSpark = $derived.by(() => {
+    const s = site?.landValues?.series ?? [];
+    if (s.length < 2) return null;
+    const W = 420;
+    const H = 110;
+    const pad = 14;
+    const y0 = s[0]!.year;
+    const y1 = s[s.length - 1]!.year;
+    const vmin = Math.min(...s.map((p) => p.value));
+    const vmax = Math.max(...s.map((p) => p.value));
+    const span = vmax - vmin || vmax * 0.1 || 1;
+    const x = (y: number) => pad + ((y - y0) / Math.max(1, y1 - y0)) * (W - 2 * pad);
+    // oben Platz für die Wertbeschriftung, unten für die Jahreszahl
+    const top = 24;
+    const y = (v: number) => H - pad - ((v - vmin) / span) * (H - pad - top);
+    return { W, H, pts: s.map((p) => ({ x: x(p.year), y: y(p.value), ...p })), path: s.map((p, i) => `${i ? 'L' : 'M'}${x(p.year).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ') };
+  });
+  const sitePct = (v?: number) => (v === undefined ? '–' : `${formatNumber(v * 100, v < 0.1 ? 1 : 0)} %`);
+  const siteNum = (v?: number, d = 0, unit = '') => (v === undefined ? '–' : `${formatNumber(v, d)}${unit}`);
+  const SITE_PARAGRAPH: Record<string, string> = {
+    '30': '§ 30 BauGB',
+    '34': '§ 34 BauGB',
+    '35': '§ 35 BauGB',
+    unknown: '–'
+  };
   const SHEETS = $derived<{ key: SheetKey; icon: string; title: string; available: boolean }[]>([
     { key: 'site', icon: 'potential', title: t('Site potential'), available: true },
+    { key: 'location', icon: 'target', title: t('Location profile'), available: !!site },
     { key: 'areas', icon: 'area', title: t('Areas and apartments'), available: Q.numberOfBuildings > 0 },
     { key: 'view', icon: 'cube', title: t('Visualisation'), available: true },
     { key: 'plans', icon: 'step-plans', title: t('Floor plan'), available: !!fp },
     { key: 'env', icon: 'globe', title: t('Environment'), available: !!envBuilding }
   ]);
-  const chosen = persisted<Partial<Record<SheetKey, boolean>>>('reportSheets', { site: true, areas: true, view: true, plans: true, env: true });
+  const chosen = persisted<Partial<Record<SheetKey, boolean>>>('reportSheets', { site: true, location: true, areas: true, view: true, plans: true, env: true });
   /** gespeicherte Auswahl älterer Fassung kennt neue Blätter nicht: dann gewählt */
   const isChosen = (k: SheetKey) => $chosen[k] ?? true;
   const pages = $derived(SHEETS.filter((s) => s.available && isChosen(s.key)));
@@ -506,6 +538,81 @@
                       </table>
                     </section>
                     <p class="hint small">{t('Room zoning stage 1 (schematic): living rooms on the facade, bath and hall on the core side. Furniture, WoFlV and daylight follow.')}</p>
+                  </div>
+                </div>
+              {:else if pg.key === 'location' && site}
+                <div class="p-body loc" data-testid="report-location">
+                  <section class="loc-main">
+                    <h3><Icon name="walk" size={18} />{t('Accessibility')}<span class="aside">{t('Straight-line distance from the centre of the site')}</span></h3>
+                    {#if site.accessibility}
+                      <table class="tbl loc-tbl">
+                        <thead><tr><th>{t('Destination')}</th><th>{t('Nearest')}</th><th class="r">{t('Distance')}</th><th class="r">{t('500 m / 1 km')}</th></tr></thead>
+                        <tbody>
+                          {#each POI_GROUPS as g (g)}
+                            <tr class="grp-row"><td colspan="4"><i style:background={GROUP_COLOR[g]}></i>{groupLabel(g)}</td></tr>
+                            {#each site.accessibility.topics.filter((x) => x.group === g) as tp (tp.category)}
+                              <tr>
+                                <td>{categoryLabel(tp.category)}</td>
+                                <td class="nm">{tp.nearest?.name ?? ''}</td>
+                                <td class="r">{tp.nearest ? formatDistance(tp.nearest.distance, formatNumber) : '–'}</td>
+                                <td class="r">{tp.within500} / {tp.within1000}</td>
+                              </tr>
+                            {/each}
+                          {/each}
+                        </tbody>
+                      </table>
+                      {#if site.accessibility.greenShare300 !== undefined}<p class="hint small">{t('Green and wooded area within 300 m')}: {sitePct(site.accessibility.greenShare300)}</p>{/if}
+                    {:else}
+                      <p class="hint small">{t('Accessibility data could not be loaded.')}</p>
+                    {/if}
+                  </section>
+                  <div class="side">
+                    <section class="blk">
+                      <h3>{t('Land value')}</h3>
+                      {#if site.landValues?.current}
+                        <p class="loc-big">{formatNumber(site.landValues.current.value, 0)} <small>€/m²</small></p>
+                        <p class="hint small">{[site.landValues.current.use, site.landValues.current.development, site.landValues.current.wgfz ? `WGFZ ${site.landValues.current.wgfz}` : '', t('Reference date {date}', { date: site.landValues.current.stand })].filter(Boolean).join(' · ')}</p>
+                        {#if siteSpark}
+                          <svg viewBox="0 0 {siteSpark.W} {siteSpark.H}" width="100%" height={siteSpark.H} role="img" aria-label={t('Land value history')}>
+                            <path d={siteSpark.path} fill="none" stroke="var(--v-500)" stroke-width="2" />
+                            {#each siteSpark.pts as p (p.year)}
+                              <circle cx={p.x} cy={p.y} r="3.5" fill="#fff" stroke="var(--v-500)" stroke-width="2" />
+                              <text x={p.x} y={p.y - 8} text-anchor="middle" font-size="11" fill="var(--tinte-2)">{formatNumber(p.value, 0)}</text>
+                              <text x={p.x} y={siteSpark.H - 1} text-anchor="middle" font-size="10" fill="var(--ui-text-3)">{p.year}</text>
+                            {/each}
+                          </svg>
+                          {#if site.landValues.changePa !== undefined}<p class="hint small">{t('Average change')}: {site.landValues.changePa >= 0 ? '+' : '−'}{formatNumber(Math.abs(site.landValues.changePa) * 100, 1)} % p. a.</p>{/if}
+                        {/if}
+                      {:else}
+                        <p class="hint small">{site.landValues?.unavailable ? t('No official land value service for this state.') : t('No land value zone at the site.')}</p>
+                      {/if}
+                    </section>
+                    {#if site.demography}
+                      <section class="blk">
+                        <h3>{t('Population & housing')}<span class="aside">{t('Census 2022')}</span></h3>
+                        <table class="tbl loc-tbl">
+                          <thead><tr><th></th><th class="r">{t('Cell 100 m')}</th><th class="r">{t('Quarter 1 km')}</th></tr></thead>
+                          <tbody>
+                            <tr><td>{t('Residents')}</td><td class="r">{siteNum(site.demography.cell.population)}</td><td class="r">{siteNum(site.demography.km.population)}</td></tr>
+                            <tr><td>{t('Net cold rent')}</td><td class="r">{siteNum(site.demography.cell.rentPerSqm, 2, ' €/m²')}</td><td class="r">{siteNum(site.demography.km.rentPerSqm, 2, ' €/m²')}</td></tr>
+                            <tr><td>{t('Mean age')}</td><td class="r">{siteNum(site.demography.cell.meanAge, 1)}</td><td class="r">{siteNum(site.demography.km.meanAge, 1)}</td></tr>
+                            <tr><td>{t('65 and older')}</td><td class="r">{sitePct(site.demography.cell.share65plus)}</td><td class="r">{sitePct(site.demography.km.share65plus)}</td></tr>
+                            <tr><td>{t('Vacancy rate')}</td><td class="r">{sitePct(site.demography.cell.vacancy)}</td><td class="r">{sitePct(site.demography.km.vacancy)}</td></tr>
+                          </tbody>
+                        </table>
+                      </section>
+                    {/if}
+                    {#if site.planning}
+                      <section class="blk">
+                        <h3>{t('Planning')}<span class="aside">{SITE_PARAGRAPH[site.planning.hint.paragraph]}</span></h3>
+                        <p class="hint small">{site.planning.hint.reason}</p>
+                        <ul class="env-list">
+                          {#each site.planning.hits.slice(0, 6) as h, i (i)}<li><strong>{h.layerName}</strong> · {h.label}</li>{/each}
+                          {#if !site.planning.hits.length}<li class="st">{t('No plan or protected area found at the site.')}</li>{/if}
+                        </ul>
+                      </section>
+                    {/if}
+                    <p class="hint small">{t('Indicative values from public data – they replace neither an expert opinion nor information from the planning authority.')} {site.sources.map((s) => s.attribution).join(' · ')}</p>
                   </div>
                 </div>
               {:else if pg.key === 'env' && envBuilding}
@@ -1017,6 +1124,48 @@
   .strip :global(.fig:first-child) {
     padding-left: 0;
     border-left: none;
+  }
+
+  /* Blatt Standortsteckbrief */
+  .loc-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .loc-tbl {
+    font-size: 13px;
+  }
+  .tbl.loc-tbl td,
+  .tbl.loc-tbl th {
+    padding: 3px 10px 3px 0;
+  }
+  .loc-tbl .nm {
+    max-width: 260px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--ui-text-2);
+  }
+  .loc-tbl .grp-row td {
+    padding-top: 8px;
+    font-weight: 600;
+  }
+  .loc-tbl .grp-row i {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    margin-right: 6px;
+  }
+  .loc-big {
+    margin: 0;
+    font: 500 34px/1.1 var(--font-family-mono);
+    color: var(--tinte);
+  }
+  .loc-big small {
+    font-size: 16px;
   }
 
   /* Blatt Umwelt */

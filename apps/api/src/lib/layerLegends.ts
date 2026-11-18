@@ -17,7 +17,7 @@ import { layerCatalog, resolveUpstream, type CatalogLayer, type LegendClass } fr
 import { isBlankPng, mapLimit, pngSize } from './layerImages.js';
 
 /** Version des Verfahrens: Teil der Zwischenspeicherung (andere Regeln → neu abrufen) */
-export const LEGEND_REVISION = 1;
+export const LEGEND_REVISION = 2;
 
 /** Browser-UA wie beim Kartenbild (einige Anbieter weisen andere Clients ab) */
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
@@ -45,7 +45,9 @@ const TTL_FAIL_MS = 6 * 3600 * 1000;
 export interface LegendEntry {
   label: string;
   color?: string;
-  shape?: 'fill' | 'line';
+  shape?: 'fill' | 'line' | 'dash' | 'hatch' | 'point';
+  outline?: string;
+  opacity?: number;
   image?: string;
 }
 /** Legendenbild des Dienstes mit eigener Beschriftung (data:-URL) */
@@ -98,6 +100,8 @@ export function legendRequests(layer: CatalogLayer, cfg: Pick<AppConfig, 'public
 }
 
 export interface LegendDeps {
+  /** nur Prüflauf/Tests: Legende beim Dienst holen statt allein aus dem Katalog */
+  allowServiceImages?: boolean;
   fetch: (url: string, init: { headers: Record<string, string>; signal: AbortSignal; redirect: 'error' }) => Promise<{ ok: boolean; status: number; headers: { get(name: string): string | null }; arrayBuffer(): Promise<ArrayBuffer> }>;
 }
 const DEFAULT_DEPS: LegendDeps = { fetch: (url, init) => fetch(url, init) };
@@ -156,7 +160,8 @@ export function parseArcgisLegend(text: string, show: readonly string[]): Legend
   return out;
 }
 
-const catalogEntries = (classes: readonly LegendClass[] | undefined): LegendEntry[] => (classes ?? []).map((c) => ({ label: c.label, color: c.color, shape: c.shape ?? 'fill' }));
+const catalogEntries = (classes: readonly LegendClass[] | undefined): LegendEntry[] =>
+  (classes ?? []).map((c) => ({ label: c.label, color: c.color, shape: c.shape ?? 'fill', ...(c.outline ? { outline: c.outline } : {}), ...(c.opacity !== undefined ? { opacity: c.opacity } : {}) }));
 
 /**
  * Legende einer Katalogebene ermitteln (ein echter Abruf je Layername). Reihenfolge: bewusst ohne Legende → Katalog →
@@ -177,6 +182,9 @@ export async function fetchLayerLegend(layer: CatalogLayer, cfg: AppConfig, deps
     };
   };
   if (spec.from === 'none' || spec.from === 'catalog') return fromCatalog();
+  // Seit 18.11.2026 (Dok. 56 §2) zeigt die App nur noch Legenden als Vektordaten aus dem Katalog (layerLegendClasses.ts), keine
+  // Legendenbilder der Dienste mehr. Der Abruf beim Dienst bleibt für den Änderungs-Prüflauf (scripts/check-legends.ts).
+  if (!deps.allowServiceImages) return fromCatalog();
   const reqs = legendRequests(layer, cfg);
   if (!reqs.length) return fromCatalog('kein Legendendienst');
   if (cfg.offlineLayers) return fromCatalog('Kartendienste abgeschaltet');

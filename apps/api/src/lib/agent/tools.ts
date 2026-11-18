@@ -4,6 +4,7 @@
  * like an autosave (statistics, checksum, `evaluationUpdated` with `source: 'agent'`).
  */
 import type { BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
+import { cachedSiteAnalysis, siteAnalysisRunning, startSiteAnalysis } from '../site/index.js';
 import { z } from 'zod';
 import type { Ctx } from '../../context.js';
 import { PERMISSIONS, fromJson, toJson } from '../../db.js';
@@ -291,6 +292,34 @@ const listScenarios: ToolSpec<typeof empty> = {
       const v = (n: string) => s.find((x) => x.name === n)?.value;
       return { id: r.id, name: r.name, open: r.id === t.evaluationId, GFA: v('GFA'), FAR: v('FLOOR_AREA_RATIO'), units: v('NUMBER_OF_APTS'), updatedAt: r.updated_at };
     });
+  },
+};
+
+/** Standortanalyse (Dok. 56 §4) kompakt für das Modell: nächste Ziele, Zensus, Bodenrichtwert, Planungstreffer */
+const getSiteAnalysis: ToolSpec<typeof empty> = {
+  name: 'get_site_analysis',
+  kind: 'read',
+  description:
+    'Location factors of the project site (German data): straight-line distance to the nearest kindergarten, schools, supermarket, pharmacy, doctor, public transport stops, playground, park, forest and water, with counts within 500 m / 1 km (OpenStreetMap); census 2022 values of the 100 m and 1 km grid cell (population, net cold rent €/m², mean age, vacancy); official land value (Bodenrichtwert, €/m²) with its history; planning documents and protected areas touching the site and a non-binding hint on § 30/34/35 BauGB. Values are indicative, not an expert opinion. Returns status "running" while the analysis is still being computed.',
+  input_schema: emptyJson,
+  schema: empty,
+  async run(_i, t) {
+    const a = cachedSiteAnalysis(t.ctx, t.access.project.id);
+    if (!a) {
+      void startSiteAnalysis(t.ctx, t.access.project.id);
+      return { status: siteAnalysisRunning(t.access.project.id) ? 'running' : 'unavailable' };
+    }
+    return {
+      status: 'ready',
+      at: a.at,
+      nearest: Object.fromEntries((a.accessibility?.topics ?? []).map((tp) => [tp.category, tp.nearest ? { name: tp.nearest.name, distanceM: tp.nearest.distance, within500: tp.within500, within1000: tp.within1000 } : null])),
+      greenShare300m: a.accessibility?.greenShare300,
+      census2022: a.demography ? { cell100m: a.demography.cell, cell1km: a.demography.km } : null,
+      landValue: a.landValues?.current ? { ...a.landValues.current, series: a.landValues.series, changePerYear: a.landValues.changePa } : a.landValues?.unavailable ? 'no land value service for this state' : null,
+      planning: a.planning ? { hits: a.planning.hits.map((h) => ({ layer: h.layerName, label: h.label })), hint: a.planning.hint } : null,
+      failedParts: a.failed,
+      sources: a.sources.map((s) => s.attribution),
+    };
   },
 };
 
@@ -645,7 +674,7 @@ function pointIn(p: { x: number; y: number }, poly: { x: number; y: number }[]) 
 
 /* ---------------- registry ---------------- */
 
-export const TOOLS: ToolSpec[] = [getScenario, getStatistics, checkSetbacks, listScenarios, renameScenario, updateBuilding, generateZone, sectionToTowerTool, deleteObjects] as unknown as ToolSpec[];
+export const TOOLS: ToolSpec[] = [getScenario, getStatistics, checkSetbacks, listScenarios, getSiteAnalysis, renameScenario, updateBuilding, generateZone, sectionToTowerTool, deleteObjects] as unknown as ToolSpec[];
 export const toolByName = (name: string) => TOOLS.find((x) => x.name === name);
 
 /** Tool definitions for the API (stable order → stable cache prefix). */

@@ -290,6 +290,15 @@ CREATE TABLE IF NOT EXISTS credit_ledger (
 );
 
 -- Grundriss-Ergebnisse je Blockeingabe (Schlüssel = Hash aus Generatorstand und Eingabe), DTO in Plan-Metern
+-- Standortanalyse je Projekt (Dok. 56 §4): Ergebnis als JSON, Revision des Verfahrens, Punkt der Abfrage
+CREATE TABLE IF NOT EXISTS site_analysis (
+  project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+  revision INTEGER NOT NULL,
+  point TEXT NOT NULL,
+  data TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS floorplan_cache (
   key TEXT PRIMARY KEY,
   dto TEXT NOT NULL,

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { t } from '../../lib/i18n/index.svelte';
+  import PreloadSetting from '../../components/settings/PreloadSetting.svelte';
   import Card from './Section.svelte';
   import Slider from '../../components/ui/Slider.svelte';
   import Button from '../../components/ui/Button.svelte';
@@ -60,6 +61,7 @@
     </Card>
   {/each}
 </div>
+<PreloadSetting />
 
 <style>
   .h {

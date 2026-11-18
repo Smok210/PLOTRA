@@ -14,6 +14,7 @@ import { authRouter } from './routes/auth.js';
 import { chatRouter } from './routes/chat.js';
 import { computeRouter } from './routes/compute.js';
 import { environmentRouter } from './routes/environment.js';
+import { siteRouter } from './routes/site.js';
 import { floorplanRouter } from './routes/floorplans.js';
 import { chargeCredits } from './lib/credits.js';
 import { FloorplanService, loadFloorplan } from './lib/floorplans.js';
@@ -151,6 +152,7 @@ export function createApp(ctx: Ctx) {
   api.use(evaluationRouter(ctx));
   api.use(floorplanRouter(ctx));
   api.use(environmentRouter(ctx));
+  api.use(siteRouter(ctx));
   api.use(planEditRouter(ctx));
   api.use(learningRouter(ctx));
   api.use(computeRouter(ctx));

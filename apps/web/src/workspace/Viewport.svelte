@@ -35,6 +35,8 @@
   import { sunPosition, sunDirectionENU, localTimeToUTC } from '../lib/solar';
   import type { ContextBuildingNormalized, Point2 } from '../lib/types';
   import MeasureOverlay from './MeasureOverlay.svelte';
+  import SiteOverlay from './SiteOverlay.svelte';
+  import { siteAnalysis } from '../lib/workspace/siteAnalysis.svelte';
   import { moveTarget, normalizeDeg, parseAngle, parseLength, typedKey } from '../lib/scene/numericEntry';
   import { formatNumber } from '../lib/util/math';
 
@@ -1339,6 +1341,9 @@
 {/if}
 {#if xfHint}
   <div class="walk-hint">{xfHint}</div>
+{/if}
+{#if siteAnalysis.showInScene && siteAnalysis.projectId === ws.projectId && host && ws.view}
+  <SiteOverlay {host} view={ws.view} referencePoint={ws.referencePoint} />
 {/if}
 {#if ws.tool === 'measure' && host && ws.view}
   <MeasureOverlay bind:this={measure} {host} view={ws.view} {snapGeometry} />

@@ -7,10 +7,12 @@
 // Bilder holt der Server (layerImages.ts) → CORS der Anbieter spielt keine Rolle; nur der Mapbox-Luftbild-Layer
 // wird im Browser als Kachel geladen.
 import type { AppConfig } from '../config.js';
+import { datasetYear } from './datasetYears.js';
+import { LEGEND_CLASSES } from './layerLegendClasses.js';
 
 /** Themen der Ebenen (Reihenfolge = Reihenfolge im Panel). */
-export type LayerGroup = 'base' | 'cadastre' | 'planning' | 'value' | 'environment' | 'protection';
-export const LAYER_GROUPS: LayerGroup[] = ['base', 'cadastre', 'planning', 'value', 'environment', 'protection'];
+export type LayerGroup = 'base' | 'cadastre' | 'planning' | 'value' | 'demography' | 'environment' | 'protection';
+export const LAYER_GROUPS: LayerGroup[] = ['base', 'cadastre', 'planning', 'value', 'demography', 'environment', 'protection'];
 
 /** Gültigkeitsgebiet einer Ebene. */
 export type LayerRegion = 'DE' | 'SN' | 'BY' | 'BE' | 'BB' | 'ST' | 'NW' | 'HH' | 'GLOBAL';
@@ -42,13 +44,29 @@ export interface CatalogLayer {
   };
   /** Legende (Nutzer 17.11.2026: „überall Legenden für die Kartenebenen“), siehe LegendSpec und layerLegends.ts */
   legend?: LegendSpec;
+  /**
+   * Höchste Bildauflösung in Pixel je Geländemeter (Dok. 56 §1). Kartenserver zeichnen Linien und Beschriftung in fester
+   * Pixelgröße; bei 4096 px für ein 570-m-Gelände wird ein Bodenrichtwert zum Punkt von 2–3 px. Beschriftete Ebenen werden
+   * deshalb maßstabsgerecht geholt (≈ 1,5 px/m: Zahlen ≈ 7 m hoch, in der Szene lesbar). Ohne Angabe: 4096 px.
+   */
+  pxPerMeter?: number;
+  /**
+   * Kleinster Maßstab (Nenner), bei dem der Dienst noch zeichnet (WMS: unter MinScaleDenominator bleibt das Bild leer). Die
+   * Bildgröße wird so begrenzt, dass dieser Maßstab nicht unterschritten wird – z. B. Zensusatlas: 100-m-Zellen erst ab ≈ 1 : 3 000.
+   */
+  minScale?: number;
 }
 
 /** Eine Zeile einer im Katalog hinterlegten Legende: Farbe wie vom Dienst gezeichnet, Text; Linie oder Fläche */
 export interface LegendClass {
   color: string;
   label: string;
-  shape?: 'fill' | 'line';
+  /** fill Fläche · line Linie · dash gestrichelte Linie · hatch schraffierte Fläche · point Punktsymbol */
+  shape?: 'fill' | 'line' | 'dash' | 'hatch' | 'point';
+  /** Randfarbe der Fläche wie vom Dienst gezeichnet */
+  outline?: string;
+  /** Deckkraft der Fläche (Standard 1) */
+  opacity?: number;
 }
 
 /**
@@ -93,8 +111,10 @@ const REGION_NAME: Record<LayerRegion, string> = {
 };
 
 /** WMS-GetMap-Vorlage. 1.3.0 mit crs=, 1.1.1 mit srs= (bei EPSG:3857 ist die Achsfolge in beiden x,y). */
-const wms = (base: string, layers: string, version: '1.3.0' | '1.1.1' = '1.3.0') =>
-  `${base}${base.includes('?') ? '&' : '?'}service=WMS&request=GetMap&version=${version}&layers=${encodeURIComponent(layers).replace(/%2C/g, ',')}&styles=&${version === '1.3.0' ? 'crs' : 'srs'}=EPSG:3857&bbox={bbox-epsg-3857}&width=256&height=256&format=image/png&transparent=true`;
+const wms = (base: string, layers: string, version: '1.3.0' | '1.1.1' = '1.3.0', format: 'png' | 'jpeg' = 'png') =>
+  `${base}${base.includes('?') ? '&' : '?'}service=WMS&request=GetMap&version=${version}&layers=${encodeURIComponent(layers).replace(/%2C/g, ',')}&styles=&${version === '1.3.0' ? 'crs' : 'srs'}=EPSG:3857&bbox={bbox-epsg-3857}&width=256&height=256&format=image/${format}${format === 'png' ? '&transparent=true' : ''}`;
+/** deckende Grundlagen (Luftbild, Grundkarte) als JPEG: ein 4096er-Luftbild ist als PNG ≈ 25 MB, als JPEG ≈ 2–3 MB (Dok. 56 §3) */
+const wmsPhoto = (base: string, layers: string, version: '1.3.0' | '1.1.1' = '1.3.0') => wms(base, layers, version, 'jpeg');
 /** ArcGIS-REST-Export-Vorlage. */
 const arcgis = (base: string, show: string) =>
   `${base}?layers=show:${show}&bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&f=image`;
@@ -109,13 +129,16 @@ interface Def {
   source: string;
   group: LayerGroup;
   region: LayerRegion;
-  url: string;
+  /** Dienst-URL; als Funktion, wenn sie vom aktuellen Jahrgang abhängt (datasetYears.ts) */
+  url: string | (() => string);
   description: string;
   license: string;
   attribution?: string;
-  stand?: string;
+  stand?: string | (() => string);
   serviceType?: 'WMS' | 'WMTS';
   legend?: LegendSpec;
+  pxPerMeter?: number;
+  minScale?: number;
 }
 
 /* ---------- Legenden (Prüfung 17.11.2026) ---------- */
@@ -142,35 +165,57 @@ const NOISE_LNIGHT: LegendClass[] = [
 ];
 const noiseLegend = (title: string, classes: LegendClass[]): LegendSpec => ({ title, classes, note: 'Unter der kleinsten Klasse ist nichts kartiert.' });
 
+/** Auflösung beschrifteter Ebenen (px je Geländemeter, siehe CatalogLayer.pxPerMeter) */
+const LABELLED = 1.5;
+/** Flurstücksnummern sind kleiner gesetzt als Bodenrichtwerte → etwas feiner */
+const PARCEL = 2;
+
+/** Zensusatlas 2022 als WMS (betrieben von IT.NRW, Daten bundesweit); 100-m-Gitterzellen, geprüft 18.11.2026 */
+export const ZENSUS_WMS = 'https://www.wms.nrw.de/wms/zensusatlas';
+/** Die 100-m-Ebenen zeichnen erst ab ≈ 1 : 2 600 (gemessen 18.11.2026, Mercator-Maßstab); mit Reserve */
+const ZENSUS_MIN_SCALE = 4000;
+/** [WMS-Layer, Katalog-Id, Name, Beschreibung] */
+const ZENSUS: [string, string, string, string][] = [
+  ['bevoelkerung_100m', 'de-zensus-einwohner', 'Einwohner je Hektar (Zensus 2022)', 'Einwohnerzahl je 100-m-Gitterzelle.'],
+  ['durchschnittMiete_100m', 'de-zensus-miete', 'Nettokaltmiete (Zensus 2022)', 'Durchschnittliche Nettokaltmiete in €/m² je 100-m-Gitterzelle (Stichtag 15.05.2022).'],
+  ['durchschnittsalter_100m', 'de-zensus-alter', 'Durchschnittsalter (Zensus 2022)', 'Durchschnittsalter der Bevölkerung je 100-m-Gitterzelle.'],
+  ['anteilue65_100m', 'de-zensus-65plus', 'Anteil ab 65 Jahre (Zensus 2022)', 'Anteil der Bevölkerung ab 65 Jahren je 100-m-Gitterzelle.'],
+  ['leerstandsquote_100m', 'de-zensus-leerstand', 'Leerstandsquote (Zensus 2022)', 'Anteil leer stehender Wohnungen je 100-m-Gitterzelle.'],
+  ['eigentuemerquote_100m', 'de-zensus-eigentum', 'Eigentümerquote (Zensus 2022)', 'Anteil der von Eigentümern bewohnten Wohnungen je 100-m-Gitterzelle.'],
+];
+
 const UBA_LK = 'https://datahub.uba.de/server/services/VeLa/LK/MapServer/WMSServer';
 
 const DEFS: Def[] = [
   /* ---------- Grundlage ---------- */
-  { id: 'de-topplus', name: 'Topografische Karte', source: 'BKG', group: 'base', region: 'DE', url: wms('https://sgx.geodatenzentrum.de/wms_topplus_open', 'web'), description: 'TopPlusOpen: amtliche topografische Webkarte für ganz Deutschland, gut als ruhiger Hintergrund.', license: DL_BY, attribution: '© BKG (2026), dl-de/by-2-0', legend: { from: 'none', note: 'Topografische Grundkarte – die Zeichenerklärung des Dienstes ist für die Ansicht zu umfangreich (380 × 2580 px).' } },
-  { id: 'sn-dop', name: 'Luftbild Sachsen (DOP 20 cm)', source: 'GeoSN', group: 'base', region: 'SN', url: wms('https://geodienste.sachsen.de/wms_geosn_dop-rgb/guest', 'sn_dop_020'), description: 'Amtliche Digitale Orthophotos mit 20 cm Bodenauflösung.', license: DL_BY, attribution: '© GeoSN, dl-de/by-2-0', legend: PHOTO },
-  { id: 'by-dop', name: 'Luftbild Bayern (DOP 20 cm)', source: 'LDBV Bayern', group: 'base', region: 'BY', url: wms('https://geoservices.bayern.de/od/wms/dop/v1/dop20', 'by_dop20c', '1.1.1'), description: 'Amtliche Digitale Orthophotos mit 20 cm Bodenauflösung (Open Data).', license: CC_BY, attribution: '© Bayerische Vermessungsverwaltung, CC BY 4.0', legend: PHOTO },
-  { id: 'be-dop', name: 'Luftbild Berlin (TrueDOP 2024)', source: 'GDI Berlin', group: 'base', region: 'BE', url: wms('https://gdi.berlin.de/services/wms/truedop_2024', 'truedop_2024'), description: 'Echte Orthophotos (ohne Gebäudekippung) 2024, 20 cm.', license: DL_ZERO, attribution: 'Geoportal Berlin / TrueDOP 2024', stand: '2024', legend: PHOTO },
-  { id: 'bb-dop', name: 'Luftbild Brandenburg (DOP 20 cm)', source: 'LGB Brandenburg', group: 'base', region: 'BB', url: wms('https://isk.geobasis-bb.de/mapproxy/dop20c/service/wms', 'bebb_dop20c'), description: 'Amtliche Digitale Orthophotos Brandenburg/Berlin, 20 cm.', license: DL_BY, attribution: '© GeoBasis-DE/LGB, dl-de/by-2-0', legend: PHOTO },
-  { id: 'nw-dop', name: 'Luftbild NRW (DOP)', source: 'Geobasis NRW', group: 'base', region: 'NW', url: wms('https://www.wms.nrw.de/geobasis/wms_nw_dop', 'nw_dop_rgb'), description: 'Amtliche Digitale Orthophotos Nordrhein-Westfalen.', license: DL_ZERO, attribution: 'Geobasis NRW', legend: PHOTO },
+  { id: 'de-topplus', name: 'Topografische Karte', source: 'BKG', group: 'base', region: 'DE', url: wmsPhoto('https://sgx.geodatenzentrum.de/wms_topplus_open', 'web'), description: 'TopPlusOpen: amtliche topografische Webkarte für ganz Deutschland, gut als ruhiger Hintergrund.', license: DL_BY, attribution: '© BKG (2026), dl-de/by-2-0', legend: { from: 'none', note: 'Topografische Grundkarte – die Zeichenerklärung des Dienstes ist für die Ansicht zu umfangreich (380 × 2580 px).' } },
+  { id: 'sn-dop', name: 'Luftbild Sachsen (DOP 20 cm)', source: 'GeoSN', group: 'base', region: 'SN', url: wmsPhoto('https://geodienste.sachsen.de/wms_geosn_dop-rgb/guest', 'sn_dop_020'), description: 'Amtliche Digitale Orthophotos mit 20 cm Bodenauflösung.', license: DL_BY, attribution: '© GeoSN, dl-de/by-2-0', legend: PHOTO },
+  { id: 'by-dop', name: 'Luftbild Bayern (DOP 20 cm)', source: 'LDBV Bayern', group: 'base', region: 'BY', url: wmsPhoto('https://geoservices.bayern.de/od/wms/dop/v1/dop20', 'by_dop20c', '1.1.1'), description: 'Amtliche Digitale Orthophotos mit 20 cm Bodenauflösung (Open Data).', license: CC_BY, attribution: '© Bayerische Vermessungsverwaltung, CC BY 4.0', legend: PHOTO },
+  { id: 'be-dop', name: 'Luftbild Berlin (TrueDOP 2024)', source: 'GDI Berlin', group: 'base', region: 'BE', url: wmsPhoto('https://gdi.berlin.de/services/wms/truedop_2024', 'truedop_2024'), description: 'Echte Orthophotos (ohne Gebäudekippung) 2024, 20 cm.', license: DL_ZERO, attribution: 'Geoportal Berlin / TrueDOP 2024', stand: '2024', legend: PHOTO },
+  { id: 'bb-dop', name: 'Luftbild Brandenburg (DOP 20 cm)', source: 'LGB Brandenburg', group: 'base', region: 'BB', url: wmsPhoto('https://isk.geobasis-bb.de/mapproxy/dop20c/service/wms', 'bebb_dop20c'), description: 'Amtliche Digitale Orthophotos Brandenburg/Berlin, 20 cm.', license: DL_BY, attribution: '© GeoBasis-DE/LGB, dl-de/by-2-0', legend: PHOTO },
+  { id: 'nw-dop', name: 'Luftbild NRW (DOP)', source: 'Geobasis NRW', group: 'base', region: 'NW', url: wmsPhoto('https://www.wms.nrw.de/geobasis/wms_nw_dop', 'nw_dop_rgb'), description: 'Amtliche Digitale Orthophotos Nordrhein-Westfalen.', license: DL_ZERO, attribution: 'Geobasis NRW', legend: PHOTO },
 
   /* ---------- Kataster ---------- */
-  { id: 'saxony-cadastral-parcels', name: 'Flurstücke Sachsen', source: 'GeoSN', group: 'cadastre', region: 'SN', url: wms('https://geodienste.sachsen.de/wms_geosn_flurstuecke/guest', 'Flurstueck'), description: 'Flurstücksgrenzen und -nummern aus ALKIS (nur in großem Maßstab sichtbar).', license: DL_BY, attribution: '© GeoSN, dl-de/by-2-0', legend: { labels: { Flurstueck: 'Flurstücksgrenze' }, classes: [{ color: '#343434', label: 'Flurstücksgrenze', shape: 'line' }] } },
-  { id: 'by-flurstuecke', name: 'Flurstücke Bayern', source: 'LDBV Bayern', group: 'cadastre', region: 'BY', url: wms('https://geoservices.bayern.de/od/wms/alkis/v1/parzellarkarte', 'by_alkis_parzellarkarte_umr_schwarz'), description: 'ALKIS-Parzellarkarte: Flurstücksumringe (Open Data).', license: CC_BY, attribution: '© Bayerische Vermessungsverwaltung, CC BY 4.0', legend: PARCEL_LINES },
-  { id: 'be-flurstuecke', name: 'Flurstücke Berlin', source: 'GDI Berlin', group: 'cadastre', region: 'BE', url: wms('https://gdi.berlin.de/services/wms/alkis_flurstuecke', 'flurstuecke'), description: 'Flurstücke aus ALKIS Berlin.', license: DL_ZERO, attribution: 'Geoportal Berlin / ALKIS' },
-  { id: 'bb-flurstuecke', name: 'Flurstücke Brandenburg', source: 'LGB Brandenburg', group: 'cadastre', region: 'BB', url: wms('https://isk.geobasis-bb.de/ows/alkis_wms', 'adv_alkis_flurstuecke'), description: 'Flurstücke aus ALKIS Brandenburg.', license: DL_BY, attribution: '© GeoBasis-DE/LGB, dl-de/by-2-0', legend: PARCEL_LINES },
-  { id: 'st-flurstuecke', name: 'Flurstücke Sachsen-Anhalt', source: 'LVermGeo Sachsen-Anhalt', group: 'cadastre', region: 'ST', url: wms('https://www.geodatenportal.sachsen-anhalt.de/wss/service/ST_LVermGeo_ALKIS_WMS_AdV_konform_App/guest', 'adv_alkis_flurstuecke'), description: 'Flurstücke aus ALKIS Sachsen-Anhalt.', license: DL_BY, attribution: '© GeoBasis-DE/LVermGeo ST, dl-de/by-2-0', legend: PARCEL_LINES },
-  { id: 'nw-flurstuecke', name: 'Flurstücke NRW', source: 'Geobasis NRW', group: 'cadastre', region: 'NW', url: wms('https://www.wms.nrw.de/geobasis/wms_nw_alkis', 'adv_alkis_flurstuecke'), description: 'Flurstücke aus ALKIS Nordrhein-Westfalen.', license: DL_ZERO, attribution: 'Geobasis NRW', legend: PARCEL_LINES },
+  { id: 'saxony-cadastral-parcels', name: 'Flurstücke Sachsen', source: 'GeoSN', group: 'cadastre', region: 'SN', url: wms('https://geodienste.sachsen.de/wms_geosn_flurstuecke/guest', 'Flurstueck'), description: 'Flurstücksgrenzen und -nummern aus ALKIS (nur in großem Maßstab sichtbar).', license: DL_BY, attribution: '© GeoSN, dl-de/by-2-0', legend: { labels: { Flurstueck: 'Flurstücksgrenze' }, classes: [{ color: '#343434', label: 'Flurstücksgrenze', shape: 'line' }] }, pxPerMeter: PARCEL },
+  { id: 'by-flurstuecke', name: 'Flurstücke Bayern', source: 'LDBV Bayern', group: 'cadastre', region: 'BY', url: wms('https://geoservices.bayern.de/od/wms/alkis/v1/parzellarkarte', 'by_alkis_parzellarkarte_umr_schwarz'), description: 'ALKIS-Parzellarkarte: Flurstücksumringe (Open Data).', license: CC_BY, attribution: '© Bayerische Vermessungsverwaltung, CC BY 4.0', legend: PARCEL_LINES, pxPerMeter: PARCEL },
+  { id: 'be-flurstuecke', name: 'Flurstücke Berlin', source: 'GDI Berlin', group: 'cadastre', region: 'BE', url: wms('https://gdi.berlin.de/services/wms/alkis_flurstuecke', 'flurstuecke'), description: 'Flurstücke aus ALKIS Berlin.', license: DL_ZERO, attribution: 'Geoportal Berlin / ALKIS', pxPerMeter: PARCEL },
+  { id: 'bb-flurstuecke', name: 'Flurstücke Brandenburg', source: 'LGB Brandenburg', group: 'cadastre', region: 'BB', url: wms('https://isk.geobasis-bb.de/ows/alkis_wms', 'adv_alkis_flurstuecke'), description: 'Flurstücke aus ALKIS Brandenburg.', license: DL_BY, attribution: '© GeoBasis-DE/LGB, dl-de/by-2-0', legend: PARCEL_LINES, pxPerMeter: PARCEL },
+  { id: 'st-flurstuecke', name: 'Flurstücke Sachsen-Anhalt', source: 'LVermGeo Sachsen-Anhalt', group: 'cadastre', region: 'ST', url: wms('https://www.geodatenportal.sachsen-anhalt.de/wss/service/ST_LVermGeo_ALKIS_WMS_AdV_konform_App/guest', 'adv_alkis_flurstuecke'), description: 'Flurstücke aus ALKIS Sachsen-Anhalt.', license: DL_BY, attribution: '© GeoBasis-DE/LVermGeo ST, dl-de/by-2-0', legend: PARCEL_LINES, pxPerMeter: PARCEL },
+  { id: 'nw-flurstuecke', name: 'Flurstücke NRW', source: 'Geobasis NRW', group: 'cadastre', region: 'NW', url: wms('https://www.wms.nrw.de/geobasis/wms_nw_alkis', 'adv_alkis_flurstuecke'), description: 'Flurstücke aus ALKIS Nordrhein-Westfalen.', license: DL_ZERO, attribution: 'Geobasis NRW', legend: PARCEL_LINES, pxPerMeter: PARCEL },
 
   /* ---------- Planungsrecht ---------- */
-  { id: 'be-bplan', name: 'Bebauungspläne Berlin', source: 'SenSBW Berlin', group: 'planning', region: 'BE', url: wms('https://gdi.berlin.de/services/wms/bplan', 'b_bp_fs,a_bp_iv'), description: 'Geltungsbereiche festgesetzter Bebauungspläne und solcher im Verfahren.', license: DL_ZERO, attribution: 'Geoportal Berlin / Bebauungspläne' },
+  { id: 'be-bplan', name: 'Bebauungspläne Berlin', source: 'SenSBW Berlin', group: 'planning', region: 'BE', url: wms('https://gdi.berlin.de/services/wms/bplan', 'b_bp_fs,a_bp_iv'), description: 'Geltungsbereiche festgesetzter Bebauungspläne und solcher im Verfahren.', license: DL_ZERO, attribution: 'Geoportal Berlin / Bebauungspläne', pxPerMeter: LABELLED },
   { id: 'be-fnp', name: 'Flächennutzungsplan Berlin', source: 'SenSBW Berlin', group: 'planning', region: 'BE', url: wms('https://gdi.berlin.de/services/wms/fnp_ak', 'fnp_ak'), description: 'Flächennutzungsplan Berlin, aktuelle Arbeitskarte.', license: DL_ZERO, attribution: 'Geoportal Berlin / FNP' },
-  { id: 'hh-bplan', name: 'Bebauungspläne Hamburg', source: 'LGV Hamburg', group: 'planning', region: 'HH', url: wms('https://geodienste.hamburg.de/HH_WMS_Bebauungsplaene', 'hh_hh_festgestellt,hh_lgv_imverfahren'), description: 'Festgestellte Bebauungspläne und Pläne im Verfahren.', license: DL_BY, attribution: 'Freie und Hansestadt Hamburg, LGV' },
+  { id: 'hh-bplan', name: 'Bebauungspläne Hamburg', source: 'LGV Hamburg', group: 'planning', region: 'HH', url: wms('https://geodienste.hamburg.de/HH_WMS_Bebauungsplaene', 'hh_hh_festgestellt,hh_lgv_imverfahren'), description: 'Festgestellte Bebauungspläne und Pläne im Verfahren.', license: DL_BY, attribution: 'Freie und Hansestadt Hamburg, LGV', pxPerMeter: LABELLED },
   { id: 'saxony-regional-planning-settlement', name: 'Regionalplan Sachsen (Siedlung, Grünzüge)', source: 'Regionale Planungsverbände Sachsen', group: 'planning', region: 'SN', url: wms('https://geodienste.sachsen.de/wms_rpv_siedlungsstruktur/guest', 'regionaler_gruenzug,gruenzaesur,siedlungsbeschraenkungsbereich,industrie_gewerbe_vrg'), description: 'Ziele der Regionalpläne: regionale Grünzüge, Grünzäsuren, Siedlungsbeschränkung, Vorranggebiete Industrie/Gewerbe.', license: DL_BY, attribution: 'Regionale Planungsverbände Sachsen', legend: { labels: { regionaler_gruenzug: 'Regionaler Grünzug', gruenzaesur: 'Grünzäsur', siedlungsbeschraenkungsbereich: 'Siedlungsbeschränkungsbereich', industrie_gewerbe_vrg: 'Vorranggebiet Industrie und Gewerbe' } } },
 
   /* ---------- Bodenwert ---------- */
-  { id: 'sn-brw', name: 'Bodenrichtwerte Sachsen', source: 'Gutachterausschüsse Sachsen / GeoSN', group: 'value', region: 'SN', url: wms('https://www.landesvermessung.sachsen.de/fp/httpproxy/svcdep/wms/boris_2024', 'brw_bauland_2024,brw_massnahme_2024'), description: 'Bodenrichtwertzonen und -werte für Bauland und Sanierungsgebiete (BORIS Sachsen).', license: DL_BY, attribution: '© Gutachterausschüsse Sachsen, GeoSN', stand: '01.01.2024' },
-  { id: 'be-brw', name: 'Bodenrichtwerte Berlin', source: 'Gutachterausschuss Berlin', group: 'value', region: 'BE', url: wms('https://gdi.berlin.de/services/wms/brw2025', 'brw2025'), description: 'Bodenrichtwertzonen Berlin.', license: DL_ZERO, attribution: 'Geoportal Berlin / Bodenrichtwerte', stand: '01.01.2025', legend: { from: 'none', note: 'Rote Zahl: Bodenrichtwert in €/m²; darunter Art der Nutzung (W Wohnen, M Mischgebiet, G Gewerbe) und WGFZ. Die Zeichenerklärung des Dienstes ist für die Ansicht zu umfangreich (612 × 1829 px).' } },
-  { id: 'nw-brw', name: 'Bodenrichtwerte NRW', source: 'Gutachterausschüsse NRW', group: 'value', region: 'NW', url: wms('https://www.wms.nrw.de/boris/wms_nw_brw', '14,15,17,18,20,21'), description: 'Bodenrichtwerte für Wohnbau (ein-/mehrgeschossig) und Gewerbe (BORIS-NRW).', license: DL_ZERO, attribution: 'Gutachterausschüsse NRW, BORIS-NRW', legend: { labels: { '14': 'Bodenrichtwertzone', '17': 'Bodenrichtwertzone', '20': 'Bodenrichtwertzone' }, note: 'Zahl in der Zone: Bodenrichtwert in €/m².' } },
+  { id: 'sn-brw', name: 'Bodenrichtwerte Sachsen', source: 'Gutachterausschüsse Sachsen / GeoSN', group: 'value', region: 'SN', url: () => { const y = datasetYear('sn-brw'); return wms(`https://www.landesvermessung.sachsen.de/fp/httpproxy/svcdep/wms/boris_${y}`, `brw_bauland_${y},brw_massnahme_${y}`); }, description: 'Bodenrichtwertzonen und -werte für Bauland und Sanierungsgebiete (BORIS Sachsen).', license: DL_BY, attribution: '© Gutachterausschüsse Sachsen, GeoSN', stand: () => `01.01.${datasetYear('sn-brw')}`, pxPerMeter: LABELLED },
+  { id: 'be-brw', name: 'Bodenrichtwerte Berlin', source: 'Gutachterausschuss Berlin', group: 'value', region: 'BE', url: () => { const y = datasetYear('be-brw'); return wms(`https://gdi.berlin.de/services/wms/brw${y}`, `brw${y}`); }, description: 'Bodenrichtwertzonen Berlin.', license: DL_ZERO, attribution: 'Geoportal Berlin / Bodenrichtwerte', stand: () => `01.01.${datasetYear('be-brw')}`, pxPerMeter: LABELLED },
+  { id: 'nw-brw', name: 'Bodenrichtwerte NRW', source: 'Gutachterausschüsse NRW', group: 'value', region: 'NW', url: wms('https://www.wms.nrw.de/boris/wms_nw_brw', '14,15,17,18,20,21'), description: 'Bodenrichtwerte für Wohnbau (ein-/mehrgeschossig) und Gewerbe (BORIS-NRW).', license: DL_ZERO, attribution: 'Gutachterausschüsse NRW, BORIS-NRW', legend: { labels: { '14': 'Bodenrichtwertzone', '17': 'Bodenrichtwertzone', '20': 'Bodenrichtwertzone' }, note: 'Zahl in der Zone: Bodenrichtwert in €/m².' }, pxPerMeter: LABELLED },
+
+  /* ---------- Bevölkerung (Zensus 2022, 100-m-Gitter; Dok. 56 §4) ---------- */
+  ...ZENSUS.map(([layer, id, name, description]): Def => ({ id, name, source: 'Zensus 2022 (IT.NRW, Zensusatlas)', group: 'demography', region: 'DE', url: wms(ZENSUS_WMS, layer), description, license: DL_BY, attribution: '© Statistische Ämter des Bundes und der Länder, Zensus 2022', stand: '15.05.2022', minScale: ZENSUS_MIN_SCALE })),
 
   /* ---------- Umwelt & Risiko ---------- */
   { id: 'germany-road-noise-lden', name: 'Straßenlärm Lden', source: 'Umweltbundesamt', group: 'environment', region: 'DE', url: wms(UBA_LK, '27,30'), description: 'EU-Lärmkartierung: Straßenverkehr ganztags (Lden) an Hauptverkehrsstraßen und in Ballungsräumen.', license: DL_BY, attribution: '© Umweltbundesamt, Lärmkartierung', stand: '2022', legend: noiseLegend('Lärmpegelklasse Lden', NOISE_LDEN) },
@@ -187,9 +232,9 @@ const DEFS: Def[] = [
 
   /* ---------- Schutzgebiete & Denkmal ---------- */
   { id: 'germany-protected-areas', name: 'Naturschutzgebiete (NSG, FFH, Vogelschutz)', source: 'BfN', group: 'protection', region: 'DE', url: wms('https://geodienste.bfn.de/ogc/wms/schutzgebiet', 'Naturschutzgebiete,Nationalparke,Fauna_Flora_Habitat_Gebiete,Vogelschutzgebiete'), description: 'Naturschutzgebiete, Nationalparke, FFH- und Vogelschutzgebiete.', license: DL_BY, attribution: '© BfN / Länder' },
-  { id: 'germany-water-protection-areas-bfg', name: 'Wasserschutzgebiete', source: 'BfG', group: 'protection', region: 'DE', url: wms('https://geoportal.bafg.de/arcgis3/services/WFD/WSG/MapServer/WMSServer', '1'), description: 'Trinkwasser- und Heilquellenschutzgebiete, bundesweit zusammengeführt.', license: DL_BY, attribution: '© BfG / Länder', legend: { labels: { '1': 'Wasserschutzgebiet' }, classes: [{ color: '#bcddf4', label: 'Wasserschutzgebiet' }] } },
-  { id: 'by-denkmal', name: 'Denkmäler Bayern', source: 'BLfD', group: 'protection', region: 'BY', url: wms('https://geoservices.bayern.de/od/wms/gdi/v1/denkmal', 'einzeldenkmalO,bauensembleO,bodendenkmalO,landschaftsdenkmalO', '1.1.1'), description: 'Baudenkmäler, Ensembles, Bodendenkmäler und landschaftsprägende Denkmäler.', license: CC_BY, attribution: '© Bayerisches Landesamt für Denkmalpflege' },
-  { id: 'be-denkmal', name: 'Denkmalkarte Berlin', source: 'LDA Berlin', group: 'protection', region: 'BE', url: wms('https://gdi.berlin.de/services/wms/denkmale', 'a_baudenkmal,b_bodendenkmal,c_gartendenkmal,d_denkmalbereich_gesamtanlage,e_denkmalbereich_ensemble'), description: 'Bau-, Boden- und Gartendenkmäler sowie Denkmalbereiche.', license: DL_ZERO, attribution: 'Geoportal Berlin / Denkmalkarte' },
+  { id: 'germany-water-protection-areas-bfg', name: 'Wasserschutzgebiete', source: 'BfG', group: 'protection', region: 'DE', url: wms('https://geoportal.bafg.de/arcgis3/services/WFD/WSG/MapServer/WMSServer', '1'), description: 'Trinkwasserschutzgebiete, bundesweit zusammengeführt.', license: DL_BY, attribution: '© BfG / Länder', legend: { labels: { '1': 'Wasserschutzgebiet' }, classes: [{ color: '#bcddf4', label: 'Wasserschutzgebiet' }] } },
+  { id: 'by-denkmal', name: 'Denkmäler Bayern', source: 'BLfD', group: 'protection', region: 'BY', url: wms('https://geoservices.bayern.de/od/wms/gdi/v1/denkmal', 'einzeldenkmalO,bauensembleO,bodendenkmalO,landschaftsdenkmalO', '1.1.1'), description: 'Baudenkmäler, Ensembles, Bodendenkmäler und landschaftsprägende Denkmäler.', license: CC_BY, attribution: '© Bayerisches Landesamt für Denkmalpflege', pxPerMeter: LABELLED },
+  { id: 'be-denkmal', name: 'Denkmalkarte Berlin', source: 'LDA Berlin', group: 'protection', region: 'BE', url: wms('https://gdi.berlin.de/services/wms/denkmale', 'a_baudenkmal,b_bodendenkmal,c_gartendenkmal,d_denkmalbereich_gesamtanlage,e_denkmalbereich_ensemble'), description: 'Bau-, Boden- und Gartendenkmäler sowie Denkmalbereiche.', license: DL_ZERO, attribution: 'Geoportal Berlin / Denkmalkarte', pxPerMeter: LABELLED },
 ];
 
 /** Upstreams hinter dem alten WMS-Proxy (/proxy/mapbox-layer/<layerId>/…) – nur noch für gespeicherte Alt-URLs. */
@@ -199,8 +244,14 @@ export const PROXY_UPSTREAMS: Record<string, string> = {
 };
 
 export function layerCatalog(cfg: AppConfig): CatalogLayer[] {
-  const list: CatalogLayer[] = DEFS.map((d) => ({
-    serviceUrl: d.url,
+  const list: CatalogLayer[] = DEFS.map((d) => {
+    const url = typeof d.url === 'function' ? d.url() : d.url;
+    const stand = typeof d.stand === 'function' ? d.stand() : d.stand;
+    // Legende als Vektordaten (layerLegendClasses.ts, Dok. 56 §2) vor der Angabe im Eintrag
+    // Grundkarten bleiben ohne Legende (die Zeichenerklärung der TopPlus wäre für die Ansicht zu umfangreich)
+    const legend = LEGEND_CLASSES[d.id] && d.legend?.from !== 'none' ? { from: 'catalog' as const, ...LEGEND_CLASSES[d.id] } : d.legend;
+    return {
+    serviceUrl: url,
     layerId: d.id,
     layerName: d.name,
     layerType: 'WMS',
@@ -216,11 +267,14 @@ export function layerCatalog(cfg: AppConfig): CatalogLayer[] {
       regionName: REGION_NAME[d.region],
       attribution: d.attribution ?? `© ${d.source}`,
       license: d.license,
-      ...(d.stand ? { stand: d.stand } : {}),
-      webpageUrl: new URL(d.url.replace('{bbox-epsg-3857}', '0')).origin,
+      ...(stand ? { stand } : {}),
+      webpageUrl: new URL(url.replace('{bbox-epsg-3857}', '0')).origin,
     },
-    ...(d.legend ? { legend: d.legend } : {}),
-  }));
+    ...(legend ? { legend } : {}),
+    ...(d.pxPerMeter ? { pxPerMeter: d.pxPerMeter } : {}),
+    ...(d.minScale ? { minScale: d.minScale } : {}),
+  };
+  });
   // Live-Luftbild von Mapbox (Kacheln im Browser) – nur mit öffentlichem Token aus der Server-Umgebung.
   if (cfg.mapboxPublicToken) {
     list.unshift({

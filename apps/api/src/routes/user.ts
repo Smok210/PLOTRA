@@ -46,6 +46,8 @@ const settingsPatch = z
     aiChatMode: z.enum(['read-only', 'ask-for-approval', 'accept-edits']).optional(),
     /** Lernen aus Korrekturen (Dok. 52 §3): 'on' Büro und global (Standard), 'office' nur fürs eigene Büro, 'off' aus */
     learning: z.enum(LEARNING_MODES).optional(),
+    /** Kartenebenen vorladen (Dok. 56 §3): 'all' im Hintergrund beim Anlegen/Öffnen (Standard), 'onDemand' erst beim Einschalten */
+    preloadLayers: z.enum(['all', 'onDemand']).optional(),
   })
   .strict();
 
@@ -155,6 +157,7 @@ export function userRouter(ctx: Ctx): Router {
       ...(body.onboarding ? { onboarding: { ...current.onboarding, ...body.onboarding } } : {}),
       ...(body.aiChatMode ? { aiChatMode: body.aiChatMode } : {}),
       ...(body.learning ? { learning: body.learning } : {}),
+      ...(body.preloadLayers ? { preloadLayers: body.preloadLayers } : {}),
     };
     ctx.db.prepare('UPDATE users SET settings = ?, updated_at = ? WHERE id = ?').run(toJson(next), nowIso(), user.id);
     if (body.learning) applyLearningMode(ctx.db, user.id, body.learning);

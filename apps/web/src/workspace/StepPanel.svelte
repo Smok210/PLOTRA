@@ -8,6 +8,7 @@
   import Toggle from '../components/ui/Toggle.svelte';
   import SiteObjectsPanel from './panels/SiteObjectsPanel.svelte';
   import MapLayersPanel from './panels/MapLayersPanel.svelte';
+  import SitePanel from './panels/SitePanel.svelte';
   import StatisticsPanel, { statisticsView } from './panels/StatisticsPanel.svelte';
   import SunShadowPanel from './panels/SunShadowPanel.svelte';
   import ScenariosPanel from './panels/ScenariosPanel.svelte';
@@ -33,12 +34,15 @@
   let { contextBuildings, onClose, onCompare, onExport }: Props = $props();
   const ws = getWorkspace();
 
-  type Sub = 'objects' | 'layers' | 'generator' | 'plans' | 'figures' | 'sun' | 'scenarios' | 'render';
+  type Sub = 'objects' | 'layers' | 'location' | 'generator' | 'plans' | 'figures' | 'sun' | 'scenarios' | 'render';
   const SUBS = $derived<Record<Step, { key: Sub; icon: string; label: string }[]>>({
     // Varianten im ersten Schritt (2026-11-13): weitere Variante auf demselben Grundstück anlegen, bevor entworfen wird
     site: [
       { key: 'objects', icon: 'list', label: t('Objects') },
-      { key: 'layers', icon: 'layers', label: t('Map layers') },
+      // kurz „Karten“, damit vier Reiter in die Kopfzeile passen (Standort kam am 18.11.2026 dazu)
+      { key: 'layers', icon: 'layers', label: t('Maps') },
+      // Standortanalyse (Dok. 56 §4): neben den Kartenebenen
+      { key: 'location', icon: 'target', label: t('Location') },
       { key: 'scenarios', icon: 'scenarios', label: t('Scenarios') }
     ],
     design: [{ key: 'generator', icon: 'zone-gen', label: t('Generator') }],
@@ -106,6 +110,7 @@
   <div class="body hk-scroll">
     {#if sub === 'objects'}<SiteObjectsPanel />
     {:else if sub === 'layers'}<MapLayersPanel />
+    {:else if sub === 'location'}<SitePanel />
     {:else if sub === 'generator'}<DesignPanel />
     {:else if sub === 'plans'}<FloorPlanPanel />
     {:else if sub === 'figures'}<StatisticsPanel />

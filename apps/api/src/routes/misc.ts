@@ -15,7 +15,8 @@ import { nowIso, objectId, randomToken, sha256 } from '../lib/ids.js';
 import { placeholderPng } from '../lib/png.js';
 import { renderPdfPages } from '../lib/pdfPages.js';
 import { layerLegends } from '../lib/layerLegends.js';
-import { fetchLayerImage, imageSizeFor, isFullyTransparent, mapLimit, toMercator, writeLayerFile } from '../lib/layerImages.js';
+import { writeLayerFile } from '../lib/layerImages.js';
+import { nextStackIndex, preloadProjectLayers, preloadState, projectLayerStatuses, renderStaticLayer, repairLayerImages } from '../lib/layerPreload.js';
 import { requireProject } from '../lib/permissions.js';
 import { MAX_BBOX_DEG, providerFor, searchParcels, type Bbox } from '../lib/parcels.js';
 import { parse } from '../lib/validate.js';
@@ -436,16 +437,8 @@ export function miscRouter(ctx: Ctx): Router {
   const bboxSchema = z.array(z.number()).length(4);
   const staticReq = z.object({ bbox: bboxSchema, width: z.number().int().min(1).max(8192), height: z.number().int().min(1).max(8192) });
 
-  /** Render + store the static image; returns warning text when the provider delivered no (or a smaller) image. */
-  async function renderStatic(layer: ReturnType<typeof layerCatalog>[number], projectId: string, rowId: string, req: z.infer<typeof staticReq>) {
-    const img = await fetchLayerImage(layer, req.bbox, req.width, req.height, ctx.cfg);
-    if (!img) return { rel: null as string | null, warning: 'The data provider did not return an image for this area. Try refreshing the layer later.' };
-    const ext = img.contentType.includes('jpeg') ? 'jpg' : 'png';
-    const rel = `project-layers/${projectId}/${rowId}-${Date.now()}.${ext}`;
-    writeLayerFile(ctx.cfg, rel, img.buffer);
-    const warning = img.width < req.width ? `The provider limits image size; loaded at ${img.width}×${img.height} px.` : undefined;
-    return { rel, warning };
-  }
+  const renderStatic = (layer: ReturnType<typeof layerCatalog>[number], projectId: string, rowId: string, req: z.infer<typeof staticReq>) =>
+    renderStaticLayer(ctx, layer, projectId, rowId, req);
 
   r.post('/project-layer', auth, async (req, res) => {
     const { user } = authOf(req);
@@ -465,14 +458,7 @@ export function miscRouter(ctx: Ctx): Router {
     let warning: string | undefined;
     if (!cat.isLive) ({ rel, warning } = await renderStatic(cat, body.projectId, id, body as z.infer<typeof staticReq>));
     // Stack index: new layers go on top (highest index), shared stack with uploaded references.
-    const max = (
-      ctx.db
-        .prepare(
-          `SELECT MAX(m) AS m FROM (SELECT COALESCE(MAX(sort_order), -1) AS m FROM project_layers WHERE project_id = ?
-             UNION ALL SELECT COALESCE(MAX(stack_index), -1) FROM project_references WHERE project_id = ?)`,
-        )
-        .get(body.projectId, body.projectId) as { m: number }
-    ).m;
+    const max = nextStackIndex(ctx, body.projectId) - 1;
     ctx.db
       .prepare(
         `INSERT INTO project_layers (id, project_id, layer_id, mode, bbox, width, height, is_visible, opacity, sort_order, image_path, imported_at, created_by, created_at, updated_at)
@@ -499,65 +485,32 @@ export function miscRouter(ctx: Ctx): Router {
     res.send('OK');
   });
 
-  /** 256-px thumbnails for every non-live catalogue layer at the project's terrain bbox, cached per project. */
-  const previewJobs = new Map<string, Promise<unknown>>();
+  /**
+   * 256-px thumbnails for every non-live catalogue layer at the project's terrain bbox, cached per project (lib/layerPreload.ts).
+   * Startet außerdem das Vorladen aller Ebenen mit Daten im Hintergrund (Dok. 56 §3), sofern der Nutzer es nicht abgeschaltet hat.
+   */
   r.get('/project-layer/previews/:projectId', auth, async (req, res) => {
     const projectId = req.params.projectId as string;
-    requireProject(ctx, authOf(req).user.id, projectId);
-    const p = ctx.db.prepare('SELECT context_bounds FROM projects WHERE id = ?').get(projectId) as { context_bounds: string } | undefined;
-    const b = fromJson<number[]>(p?.context_bounds, []);
-    if (b.length !== 4) return void res.json([]);
-    const [cx, cy] = [(b[0]! + b[2]!) / 2, (b[1]! + b[3]!) / 2];
-    const layers = layersAt(ctx.cfg, cx, cy).filter((l) => !l.isLive);
-    const [x0, y0] = toMercator(b[0]!, b[1]!);
-    const [x1, y1] = toMercator(b[2]!, b[3]!);
-    const bbox = [x0, y0, x1, y1];
-    const size = imageSizeFor((x1 - x0) / (y1 - y0));
-    const tw = Math.round((size.width / 4096) * 256);
-    const th = Math.round((size.height / 4096) * 256);
-    const dir = `project-layers/${projectId}/thumbnails`;
-    const statusFile = path.join(ctx.cfg.filesDir, dir, `status-${sha256(bbox.join(',')).slice(0, 12)}.json`);
-    let status: Record<string, 'data' | 'noData' | 'unknown'> = fromJson(fs.existsSync(statusFile) ? fs.readFileSync(statusFile, 'utf8') : null, {});
-    const missing = layers.filter((l) => !status[l.layerId]);
-    if (missing.length) {
-      const key = statusFile;
-      let job = previewJobs.get(key);
-      if (!job) {
-        job = mapLimit(missing, 8, async (l) => {
-          // statuses: data | noData (fully transparent image) | unknown (provider failed → still selectable, monogram)
-          const img = await fetchLayerImage(l, bbox, tw, th, ctx.cfg, 15_000);
-          if (!img) return [l.layerId, 'unknown'] as const;
-          if (!isFullyTransparent(img.buffer)) {
-            writeLayerFile(ctx.cfg, `${dir}/${l.layerId}.png`, img.buffer);
-            return [l.layerId, 'data'] as const;
-          }
-          // Viele Dienste (ALKIS-Flurstücke, Bodenrichtwerte) zeichnen nur in großem Maßstab → ein leeres Übersichtsbild
-          // heißt nicht „keine Daten“. Zweiter Blick: 400 × 400 m um die Mitte mit 512 px (≈ 0,8 m/px).
-          const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
-          const k = 200 / Math.cos((((b[1]! + b[3]!) / 2) * Math.PI) / 180); // 200 m Halbbreite in Mercator-Metern
-          const near = await fetchLayerImage(l, [mx - k, my - k, mx + k, my + k], 512, 512, ctx.cfg, 15_000);
-          if (!near) return [l.layerId, 'unknown'] as const;
-          if (isFullyTransparent(near.buffer)) return [l.layerId, 'noData'] as const;
-          writeLayerFile(ctx.cfg, `${dir}/${l.layerId}.png`, near.buffer);
-          return [l.layerId, 'data'] as const;
-        }).then((pairs) => {
-          const merged = { ...fromJson<Record<string, string>>(fs.existsSync(statusFile) ? fs.readFileSync(statusFile, 'utf8') : null, {}), ...Object.fromEntries(pairs) };
-          // only definitive answers are cached; 'unknown' is retried on the next request
-          const definitive = Object.fromEntries(Object.entries(merged).filter(([, v]) => v !== 'unknown'));
-          fs.mkdirSync(path.dirname(statusFile), { recursive: true });
-          fs.writeFileSync(statusFile, JSON.stringify(definitive));
-          return merged;
-        }).finally(() => previewJobs.delete(key));
-        previewJobs.set(key, job);
-      }
-      status = (await job) as Record<string, 'data' | 'noData' | 'unknown'>;
+    const access = requireProject(ctx, authOf(req).user.id, projectId);
+    const out = await projectLayerStatuses(ctx, projectId);
+    if (!out) return void res.json([]);
+    if (access.permissions.includes(P.UPDATE_PROJECT)) {
+      void preloadProjectLayers(ctx, projectId, authOf(req).user.id, () => layersChanged(projectId));
+      // alte 4096-px-Bilder beschrifteter Ebenen einmalig maßstabsgerecht ersetzen (Dok. 56 §1)
+      void repairLayerImages(ctx, projectId, () => layersChanged(projectId));
     }
     res.json(
-      layers.map((l) => {
-        const st = status[l.layerId] ?? 'unknown';
-        return { layerId: l.layerId, imageUrl: st === 'data' ? `/api/files/${dir}/${l.layerId}.png` : null, status: st };
+      out.layers.map((l) => {
+        const st = out.status[l.layerId] ?? 'unknown';
+        return { layerId: l.layerId, imageUrl: st === 'data' ? `/api/files/${out.dir}/${l.layerId}.png` : null, status: st };
       }),
     );
+  });
+
+  /** Stand des Vorladens: { running, total, done } (null: kein Lauf) */
+  r.get('/project-layer/preload/:projectId', auth, (req, res) => {
+    requireProject(ctx, authOf(req).user.id, req.params.projectId as string);
+    res.json(preloadState(req.params.projectId as string));
   });
 
   r.post('/project-layer/:layerId/refresh', auth, async (req, res) => {

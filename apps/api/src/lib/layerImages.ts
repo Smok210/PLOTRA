@@ -217,3 +217,40 @@ export function imageSizeFor(aspect: number): { width: number; height: number } 
   const EM = 4096;
   return aspect >= 1 ? { width: EM, height: Math.max(1, Math.round(EM / aspect)) } : { width: Math.max(1, Math.round(EM * aspect)), height: EM };
 }
+
+/** Mercator-y → geografische Breite (Grad) */
+function latOfMercatorY(y: number): number {
+  return ((2 * Math.atan(Math.exp(y / 6378137)) - Math.PI / 2) * 180) / Math.PI;
+}
+
+/** kleinste Kantenlänge eines maßstabsgerecht geholten Bildes (px): darunter wird auch Flächenhaftes unscharf */
+const MIN_LABELLED_PX = 512;
+
+/**
+ * Bildgröße für eine Ebene (Dok. 56 §1): Ebenen mit `pxPerMeter` werden maßstabsgerecht geholt, damit Linien und Beschriftung des
+ * Kartenservers lesbar bleiben (lange Seite = Geländemeter × pxPerMeter, mindestens 512 px, höchstens die angefragte Größe);
+ * alle anderen in der angefragten Größe.
+ */
+export function layerImageSize(layer: { pxPerMeter?: number; minScale?: number }, bbox: number[], width: number, height: number): { width: number; height: number } {
+  if (bbox.length !== 4) return { width, height };
+  if (layer.minScale) {
+    // WMS-Maßstab = Mercator-Meter / (Pixel × 0,28 mm); darunter zeichnet der Dienst nichts
+    const mercLong = Math.max(Math.abs(bbox[2]! - bbox[0]!), Math.abs(bbox[3]! - bbox[1]!));
+    const maxPx = Math.max(128, Math.floor(mercLong / (0.00028 * layer.minScale)));
+    const long = Math.max(width, height);
+    if (maxPx < long) {
+      const f = maxPx / long;
+      width = Math.max(1, Math.round(width * f));
+      height = Math.max(1, Math.round(height * f));
+    }
+  }
+  if (!layer.pxPerMeter) return { width, height };
+  const lat = latOfMercatorY((bbox[1]! + bbox[3]!) / 2);
+  const k = Math.cos((lat * Math.PI) / 180);
+  const groundLong = Math.max(Math.abs(bbox[2]! - bbox[0]!), Math.abs(bbox[3]! - bbox[1]!)) * k;
+  const want = Math.max(MIN_LABELLED_PX, Math.round(groundLong * layer.pxPerMeter));
+  const long = Math.max(width, height);
+  if (want >= long) return { width, height };
+  const f = want / long;
+  return { width: Math.max(1, Math.round(width * f)), height: Math.max(1, Math.round(height * f)) };
+}

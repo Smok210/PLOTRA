@@ -13,12 +13,13 @@ import type { ImageOverlayObject } from './imageOverlays';
 export type LayerType = 'static' | 'live' | 'staticWithFeatures';
 
 /** Themen in Panel-Reihenfolge (oben → unten). */
-export const LAYER_GROUPS = ['base', 'cadastre', 'planning', 'value', 'environment', 'protection'] as const;
+export const LAYER_GROUPS = ['base', 'cadastre', 'planning', 'value', 'demography', 'environment', 'protection'] as const;
 export type LayerGroup = (typeof LAYER_GROUPS)[number];
 
 /** Zeichenreihenfolge im Stapel (unten → oben): Grundlage zuunterst, Linien (Kataster) und eigene Pläne obenauf. */
 export const STACK_RANK: Record<LayerGroup | 'reference', number> = {
   base: 0,
+  demography: 1,
   environment: 1,
   protection: 2,
   value: 3,
@@ -158,6 +159,31 @@ export function rankedOrder(entries: { id: string; kind: 'wms' | 'reference'; la
     .sort((a, b) => rank(a.e) - rank(b.e) || a.i - b.i)
     .map((x) => x.e.id);
 }
+
+/**
+ * Vorgeladene Kartenbilder (Dok. 56 §3): Der Server legt alle Ebenen mit Daten unsichtbar im Projekt ab; der Browser lädt und
+ * dekodiert ihre Bilder in Leerlaufzeiten vor, damit das Einschalten sofort zeigt. Gehalten wird nur das dekodierte Bild – die
+ * Textur entsteht erst beim Einschalten (15 Texturen à 4096² würden über 1 GB Grafikspeicher belegen).
+ */
+const imageCache = new Map<string, Promise<HTMLImageElement>>();
+const IMAGE_CACHE_MAX = 40;
+
+function cachedImage(src: string): Promise<HTMLImageElement> {
+  let p = imageCache.get(src);
+  if (!p) {
+    p = loadImage(src).then(async (img) => {
+      await img.decode?.().catch(() => undefined);
+      return img;
+    });
+    p.catch(() => imageCache.delete(src));
+    imageCache.set(src, p);
+    while (imageCache.size > IMAGE_CACHE_MAX) imageCache.delete(imageCache.keys().next().value!);
+  }
+  return p;
+}
+
+const idle = (fn: () => void) =>
+  typeof (globalThis as any).requestIdleCallback === 'function' ? (globalThis as any).requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 200);
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -306,6 +332,25 @@ export class SceneLayers {
     this.imported = [...list].sort((a, b) => a.stackIndex - b.stackIndex);
     this.publishAvailable();
     this.applyStack();
+    this.schedulePrefetch();
+  }
+
+  private prefetching = false;
+  /** Bilder unsichtbarer (vorgeladener) Ebenen nacheinander in Leerlaufzeiten laden und dekodieren */
+  private schedulePrefetch() {
+    if (this.prefetching || this.disposed) return;
+    const next = this.imported.find((l) => l.type !== 'live' && l.imageUrl && !imageCache.has(l.imageUrl) && !this.failedUrls.has(l.imageUrl));
+    if (!next?.imageUrl) return;
+    this.prefetching = true;
+    const url = next.imageUrl;
+    idle(() => {
+      void cachedImage(url)
+        .catch(() => undefined)
+        .finally(() => {
+          this.prefetching = false;
+          if (!this.disposed) this.schedulePrefetch();
+        });
+    });
   }
 
   private publishAvailable() {
@@ -392,12 +437,23 @@ export class SceneLayers {
     const have = this.imported.find((l) => l.layerId === c.id);
     if (have) {
       this.setVisible(have.projectLayerId, true);
+      // vorgeladene Ebenen kommen parallel an – Stapel beim ersten Einschalten nach Thema ordnen
+      this.autoOrder();
       return;
     }
     if (this.activating.has(c.id)) return;
     this.activating = new Set(this.activating).add(c.id);
     try {
-      await this.importLayer(c);
+      try {
+        await this.importLayer(c);
+      } catch (e) {
+        // Der Server hat die Ebene inzwischen vorgeladen (409): Liste neu holen und nur sichtbar schalten
+        if ((e as { status?: number })?.status !== 409) throw e;
+        await this.applyServerLayers();
+        const got = this.imported.find((l) => l.layerId === c.id);
+        if (got) this.setVisible(got.projectLayerId, true);
+        return;
+      }
       this.autoOrder();
     } finally {
       const next = new Set(this.activating);
@@ -602,7 +658,7 @@ export class SceneLayers {
       if (l.type === 'live') tex = await this.compositeLiveTexture(l, t);
       else {
         if (!l.imageUrl) throw new Error('no image');
-        tex = new THREE.Texture(await loadImage(l.imageUrl));
+        tex = new THREE.Texture(await cachedImage(l.imageUrl));
         tex.needsUpdate = true;
       }
       tex.colorSpace = THREE.SRGBColorSpace;

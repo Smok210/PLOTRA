@@ -26,6 +26,13 @@
             <img class="sym" src={e.image} alt="" />
           {:else if e.shape === 'line'}
             <span class="swatch line" style:--c={e.color} aria-hidden="true"></span>
+          {:else if e.shape === 'dash'}
+            <span class="swatch line dash" style:--c={e.color} aria-hidden="true"></span>
+          {:else if e.shape === 'point'}
+            <span class="swatch-point" aria-hidden="true"><span style:background={e.color}></span></span>
+          {:else if e.shape === 'hatch'}
+            <!-- schraffierte Fläche als Vektormuster (Dok. 56 §2): Streifen in der Farbe des Dienstes, Rand wie gezeichnet -->
+            <span class="swatch" style:--o={e.outline ?? e.color} aria-hidden="true"><span class="hatch" style:--c={e.color} style:opacity={e.opacity ?? 1}></span></span>
           {:else}
             <span class="swatch" style:--o={e.outline ?? 'rgba(27, 24, 24, 0.18)'} aria-hidden="true"><span style:background={e.color} style:opacity={e.opacity ?? 1}></span></span>
           {/if}
@@ -96,6 +103,24 @@
     border-top: 2px solid var(--c);
     border-radius: 0;
     background: none;
+  }
+  .swatch.line.dash {
+    border-top-style: dashed;
+  }
+  .swatch-point {
+    flex: none;
+    width: 16px;
+    height: 10px;
+    display: grid;
+    place-items: center;
+  }
+  .swatch-point > span {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+  }
+  .hatch {
+    background: repeating-linear-gradient(135deg, var(--c) 0 1.5px, transparent 1.5px 4px) !important;
   }
   .sym {
     flex: none;

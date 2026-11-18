@@ -2573,6 +2573,14 @@ export class SceneView {
     return this.groundPoint(clientX, clientY);
   }
 
+  /** wie toScreen, aber null für Punkte hinter der Kamera bzw. außerhalb des Sichtkegels (Overlays wie die Standortziele) */
+  toScreenVisible(p: Point2, z = 0): { x: number; y: number } | null {
+    const v = toV3(p.x, p.y, z + this.heightAt(p)).project(this.camera);
+    if (v.z < -1 || v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) return null;
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+  }
+
   toScreen(p: Point2, z = 0): { x: number; y: number } {
     const v = toV3(p.x, p.y, z + this.heightAt(p)).project(this.camera);
     const r = this.renderer.domElement.getBoundingClientRect();
