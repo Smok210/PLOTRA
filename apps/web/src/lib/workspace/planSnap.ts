@@ -330,3 +330,42 @@ export function snapDirection(deg: number, opts: { kinds: ReadonlySet<SnapKind>;
   const b = best as { deg: number; kind: SnapKind } | null;
   return b ? { deg: Math.round(b.deg * 1e6) / 1e6, kind: b.kind } : { deg: roundDeg(deg), kind: null };
 }
+
+// ---- Winkelfang beim Drehen (Dok. 57, Drehmodus) ----
+
+/** Kandidatenrichtung für den Winkelfang: Richtung eines Bezugsobjekts (Grad), Fangart, Bezugsstrecke für Symbol und Hilfslinie */
+export interface AngleCandidate {
+  deg: number;
+  kind: SnapKind;
+  /** Bezugsobjekt (Wandachse, Möbelkante): dort stehen Symbol und Hilfslinie */
+  ref?: { a: SnapPt; b: SnapPt };
+  /** < 1 bevorzugt (z. B. Bezugswand), Standard 1 */
+  bias?: number;
+}
+export interface AngleSnapResult { deg: number; kind: SnapKind | null; cand: AngleCandidate | null }
+/** Fangtoleranz beim Drehen (Grad) */
+export const ANGLE_TOL_DEG = 1.5;
+
+/**
+ * Winkel fangen: `deg` rastet ein, wenn es bis auf `tolDeg` parallel (bzw. bei `period` 90 auch rechtwinklig) zu einer
+ * Kandidatenrichtung steht; mit der Fangart 'step15' zusätzlich in festen Schritten. Sonst frei auf 0,1°. Das Ergebnis liegt
+ * nahe beim Eingabewinkel (keine Sprünge um die Periode).
+ */
+export function snapAngle(deg: number, cands: readonly AngleCandidate[], opts: { kinds: ReadonlySet<SnapKind>; period?: number; tolDeg?: number; stepDeg?: number }): AngleSnapResult {
+  const period = opts.period ?? 180;
+  const tol = opts.tolDeg ?? ANGLE_TOL_DEG;
+  // Abstand von deg zur nächsten Lage target + k·period (vorzeichenbehaftet)
+  const off = (target: number): number => { const d = (((deg - target) % period) + period) % period; return d > period / 2 ? d - period : d; };
+  let best: { deg: number; d: number; kind: SnapKind; cand: AngleCandidate | null } | null = null;
+  const consider = (target: number, kind: SnapKind, cand: AngleCandidate | null, bias: number) => {
+    if (!opts.kinds.has(kind)) return;
+    const o = off(target);
+    const d = Math.abs(o) * bias;
+    if (Math.abs(o) > tol) return;
+    if (!best || d < best.d - 1e-9 || (Math.abs(d - best.d) <= 1e-9 && RANK[kind] < RANK[best.kind])) best = { deg: deg - o, d, kind, cand };
+  };
+  for (const c of cands) consider(c.deg, c.kind, c, c.bias ?? 1);
+  if (opts.kinds.has('step15')) { const step = opts.stepDeg ?? 15; for (let a = 0; a < period - 1e-9; a += step) consider(a, 'step15', null, 1.2); }
+  const b = best as { deg: number; kind: SnapKind; cand: AngleCandidate | null } | null;
+  return b ? { deg: Math.round(b.deg * 1e6) / 1e6, kind: b.kind, cand: b.cand } : { deg: roundDeg(deg), kind: null, cand: null };
+}

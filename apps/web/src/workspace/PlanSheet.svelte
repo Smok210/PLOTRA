@@ -42,6 +42,8 @@
   import PlanSnapLayer from './PlanSnapLayer.svelte';
   import PlanSnapBar from './PlanSnapBar.svelte';
   import PlanDimInput from './PlanDimInput.svelte';
+  import PlanRotateLayer from './PlanRotateLayer.svelte';
+  import { RotateMode, rotateHandleOf } from '../lib/workspace/planRotateMode.svelte';
   import type { SnapKind, SnapResult } from '../lib/workspace/planSnap';
   import { loadSnapSettings, saveSnapSettings } from '../lib/workspace/planSnapSettings';
   import { evalExpr } from '../lib/workspace/planExpr';
@@ -213,6 +215,7 @@
     tool = null;
     dim = null;
     snapFb = null;
+    rotMode.cancel();
     planEditor.setPreview('', 0, null);
     planEditor.selection = null;
     void planEditor.flush();
@@ -226,6 +229,43 @@
     if (sel?.kind !== 'furniture') return;
     const r = rotateFurniture(sel.part, sel.f, 90);
     if (r) pushOp(sel.blockIndex, { op: 'furniture.move', id: sel.f.id, t: r.t, offset: r.offset, rotation: r.rotation, refWallId: r.refWallId });
+  }
+  // ---- Drehmodus (Klick – Bewegen – Klick, Winkelfang parallel zur Umgebung): planRotateMode.svelte.ts ----
+  const rotMode = new RotateMode();
+  const rotMods = (e: { altKey: boolean; shiftKey: boolean }) => ({ kinds: new Set(snapOn ? snapKinds : []), altKey: e.altKey, shiftKey: e.shiftKey });
+  /** Drehgriff am gewählten Möbel (18 px vor der Vorderkante) */
+  const rotHandle = () => (editing && !rotMode.active && sel?.kind === 'furniture' && sel.f.refWallId && !dragging ? rotateHandleOf(sel.part, sel.f, (px * 18) / modelScale(sel.part.frame)) : null);
+  function startRotate(pickPivot: boolean, start: FpModelPt | null = null): boolean {
+    if (sel?.kind !== 'furniture' || !sel.f.refWallId) return false;
+    dim = null;
+    snapFb = null;
+    rotMode.minR = (px * 12) / modelScale(sel.part.frame);
+    return rotMode.start({ blockIndex: sel.blockIndex, part: sel.part, f: sel.f, view: viewOf(sel.part) }, { pickPivot, start });
+  }
+  function rotPreview(op: PlanOp | null) {
+    const tg = rotMode.target;
+    if (!building || !tg) return;
+    planEditor.setPreview(building.id, tg.blockIndex, op);
+    const fb = rotMode.feedback();
+    snapFb = fb?.kind ? { kind: fb.kind, marker: fb.marker, guides: fb.guides } : null;
+    dim = dim?.editing ? dim : { blockIndex: tg.blockIndex, fields: rotMode.fields(), texts: [], active: 0, changed: 0, editing: false, x: lastPtr.x, y: lastPtr.y, apply: () => null };
+  }
+  function cancelRotate() {
+    const tg = rotMode.target;
+    rotMode.cancel();
+    snapFb = null;
+    dim = null;
+    if (building && tg) planEditor.setPreview(building.id, tg.blockIndex, null);
+  }
+  /** Maßeingabe im Drehmodus: Winkel bzw. Drehung eintippen */
+  function dimOfRotate(): Pick<DimSession, 'blockIndex' | 'fields' | 'apply' | 'done'> | null {
+    const tg = rotMode.target;
+    if (!tg) return null;
+    return {
+      blockIndex: tg.blockIndex, fields: rotMode.fields(),
+      apply: (vals, i) => rotMode.typed(i === 0 ? 'angle' : 'rotate', vals[i]!),
+      done: () => { rotMode.cancel(); snapFb = null; }
+    };
   }
   /** Möbel duplizieren (⌘/Strg + D): gleiche Art und Größe, freie Lage im selben Raum nahe dem Original */
   function duplicateSel() {
@@ -805,7 +845,8 @@
       grab = null;
       dragging = false;
       moved = true;
-    } else if (tool) base = dimOfTool();
+    } else if (rotMode.active) base = dimOfRotate();
+    else if (tool) base = dimOfTool();
     else base = dimOfSel();
     if (!base || !base.fields.length) return false;
     snapFb = null;
@@ -878,6 +919,19 @@
     if (!editing || !building || e.button !== 0) return false;
     // Wand einfügen: der Klick setzt die Wand, er greift nichts
     if (tool) { if (!dim?.editing) toolPlace(e.clientX, e.clientY, e); moved = true; return true; }
+    // Drehmodus: Klick setzt den Drehpunkt bzw. übernimmt; Klick auf den Drehgriff startet ihn
+    if (rotMode.active && rotMode.target) {
+      const q = modelPoint(rotMode.target.part, e.clientX, e.clientY);
+      if (q && !dim?.editing) { const tg = rotMode.target; const r = rotMode.click(q, rotMods(e)); if (r.done) { snapFb = null; dim = null; if (r.commit) pushOp(tg.blockIndex, r.commit); else if (building) planEditor.setPreview(building.id, tg.blockIndex, null); } else rotPreview(null); }
+      moved = true;
+      return true;
+    }
+    if ((e.target as Element | null)?.closest?.('[data-fp-rot]') && sel?.kind === 'furniture') {
+      const q = modelPoint(sel.part, e.clientX, e.clientY);
+      startRotate(false, q);
+      moved = true;
+      return true;
+    }
     const el = (e.target as Element | null)?.closest?.('[data-fp-kind]') as SVGElement | null;
     if (!el) return false;
     const kind = el.dataset.fpKind as 'furniture' | 'door' | 'wall' | 'window';
@@ -935,6 +989,7 @@
     notePtr(e);
     if (dim?.editing) return true;
     if (tool && editing) { toolAt(e.clientX, e.clientY, e); return true; }
+    if (rotMode.active && rotMode.target && editing) { const q = modelPoint(rotMode.target.part, e.clientX, e.clientY); if (q) rotPreview(rotMode.move(q, rotMods(e))); return true; }
     if (editing && !grab) showLockTip(lockAt(e), e.clientX, e.clientY);
     else if (lockTip) lockTip = null;
     if (!grab || !building) return false;
@@ -1070,10 +1125,18 @@
       if (e.key === 'Escape') {
         // Ziehen abbrechen: die Vorschau entfällt, das Bauteil bleibt gewählt
         if (grab) { const g = grab; grab = null; dragging = false; moved = true; snapFb = null; dim = null; planEditor.setPreview(building.id, g.blockIndex, null); }
+        else if (rotMode.active) cancelRotate();
         else if (tool) cancelTool();
         else planEditor.selection = null;
         e.preventDefault();
         return;
+      }
+      // Drehmodus: R dreht um 90° weiter, B wählt den Drehpunkt neu, Enter übernimmt
+      if (rotMode.active && !e.metaKey && !e.ctrlKey) {
+        const k = e.key.toLowerCase();
+        if (k === 'r') { rotPreview(rotMode.step(90)); e.preventDefault(); return; }
+        if (k === 'b') { rotMode.pickPivot(); rotPreview(null); e.preventDefault(); return; }
+        if (e.key === 'Enter') { const tg = rotMode.target; const op = rotMode.op(); rotMode.cancel(); snapFb = null; dim = null; if (tg && op) pushOp(tg.blockIndex, op); e.preventDefault(); return; }
       }
       if (tool) {
         if (e.key.toLowerCase() === 'r') { turnTool(); e.preventDefault(); return; }
@@ -1087,7 +1150,8 @@
           e.preventDefault();
           return;
         }
-        if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && sel?.kind === 'furniture') { rotateSel(); e.preventDefault(); return; }
+        // R: Drehmodus (Winkel folgt dem Zeiger, Klick übernimmt); Umschalt+R: 90° wie bisher
+        if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && sel?.kind === 'furniture') { if (e.shiftKey) rotateSel(); else startRotate(false); e.preventDefault(); return; }
         if (e.key.toLowerCase() === 'd' && (e.metaKey || e.ctrlKey) && sel?.kind === 'furniture') { duplicateSel(); e.preventDefault(); return; }
         if (e.key.startsWith('Arrow') && (nudgeWall(e.key, e.shiftKey) || nudgeSel(e.key, e.shiftKey))) { e.preventDefault(); return; }
       }
@@ -1310,6 +1374,7 @@
           <g class="detailed-wrap" class:interim={mode === 'interim'}>
             <DetailedPlanLayer items={shown} tf={rot} {fs} {px} labels={plan.layers.labels} {order} selectedKey={editing ? null : plan.unitKey} onselect={(k) => (plan.unitKey = k)} edits={editMap} {editing} selectedFp={editing ? (planEditor.selection?.id ?? null) : null} {flagged} />
             {#if dims.length}<PlanLiveDims {dims} tf={rot} {fs} />{/if}
+            {#if editing && (rotHandle() || rotMode.active)}<PlanRotateLayer handle={rotHandle()} rotating={rotMode.feedback()} tf={rot} {px} />{/if}
             {#if editing && snapFb}<PlanSnapLayer kind={snapFb.kind} marker={snapFb.marker} guides={snapFb.guides} tf={rot} {px} />{/if}
           </g>
         {:else}
@@ -1368,10 +1433,16 @@
             <label class="check" title={t('Insert a door into the new wall')}><input type="checkbox" checked={tool.door} onchange={(e) => setToolDoor(e.currentTarget.checked)} />{t('With door')}</label>
             <span class="hint" title={t('Click in the room to place the wall or type the distance. R turns it, Esc cancels.')}>{t('Click in the room to place the wall or type the distance. R turns it, Esc cancels.')}</span>
             <IconButton size="small" icon="x" label={t('Cancel')} description="Esc" placement="bottom" onclick={cancelTool} />
+          {:else if rotMode.active}
+            <span class="wall-label">{t('Rotate')}</span>
+            <IconButton size="small" icon="point" label={t('Choose pivot point')} description="B" pressed={rotMode.state?.phase === 'pivot'} placement="bottom" onclick={() => { rotMode.pickPivot(); rotPreview(null); }} />
+            <span class="hint" title={t('Move to rotate, click to apply. Snaps parallel to walls and furniture nearby. Type a number for an exact angle; B pivot point, R +90°, Alt free, Esc cancels.')}>{rotMode.state?.phase === 'pivot' ? t('Click the pivot point.') : t('Move to rotate, click to apply. Snaps parallel to walls and furniture nearby. Type a number for an exact angle; B pivot point, R +90°, Alt free, Esc cancels.')}</span>
+            <IconButton size="small" icon="x" label={t('Cancel')} description="Esc" placement="bottom" onclick={cancelRotate} />
           {:else if sel?.kind === 'furniture'}
             {@const opts = sel.f.group === undefined || sel.f.group === sel.f.id ? swapOptions(sel.f) : []}
             {@const cur = entryOf(sel.f)}
-            <IconButton size="small" icon="rotate" label={t('Rotate 90°')} description="R" placement="bottom" onclick={rotateSel} />
+            <IconButton size="small" icon="rotate" label={t('Rotate')} description={t('R · click, move, click')} placement="bottom" onclick={() => startRotate(false)} />
+            <IconButton size="small" icon="refresh" label={t('Rotate 90°')} description={t('Shift + R')} placement="bottom" onclick={rotateSel} />
             {#if familyOf(sel.f.type) && (sel.f.group === undefined || sel.f.group === sel.f.id)}<IconButton size="small" icon="copy" label={t('Duplicate')} description={`${MOD_KEY} + D`} placement="bottom" onclick={duplicateSel} />{/if}
             <IconButton size="small" icon="trash" label={t('Remove furniture')} description={t('Del key')} placement="bottom" onclick={removeSel} />
             {#if opts.length > 1}
@@ -1380,7 +1451,7 @@
                 {#each opts as o (o.key)}<option value={o.key}>{entryName(o)}</option>{/each}
               </select>
             {/if}
-            <span class="hint" title={t('Drag to move or type a value. R rotates, Del removes.')}>{t('Drag to move or type a value. R rotates, Del removes.')}</span>
+            <span class="hint" title={t('Drag to move or type a value. R rotates freely, Del removes.')}>{t('Drag to move or type a value. R rotates freely, Del removes.')}</span>
           {:else if sel?.kind === 'door'}
             <IconButton size="small" icon="swap" label={t('Flip hinge side')} placement="bottom" onclick={flipHinge} />
             <IconButton size="small" icon="refresh" label={t('Flip swing side')} placement="bottom" onclick={flipSwing} />
