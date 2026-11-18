@@ -474,7 +474,7 @@
         <ul class="findings">
           {#each editFindings as f, i (i)}
             <li class:hard={f.severity === 'error'}>
-              <span class="f-title">{f.category === 'law' ? t('Building law') : t('House rule')} · {t('Section {n}', { n: f.blockIndex + 1 })}</span>
+              <span class="f-title">{f.category === 'law' ? t('Building law') : f.category === 'norm' ? t('Standards') : t('House rule')} · {t('Section {n}', { n: f.blockIndex + 1 })}</span>
               <span class="f-msg" lang="de">{f.message_de}</span>
               {#if f.ref}<span class="f-ref">{f.ref}</span>{/if}
             </li>

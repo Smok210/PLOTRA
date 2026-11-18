@@ -9,6 +9,7 @@ import { applyPlanOps, checkPlanEdit, compactOps, type PlanEditResult, type Plan
 import type { FpVariant } from './floorPlanDto';
 import { withEditedMetrics } from './planMetrics';
 import { isEditFinding, opsSignature, type PlanCheckResult, type PlanCheckState } from './planCheck';
+import type { ClearanceMode } from '@plotra/engine/clearances';
 
 /** gespeicherte Bearbeitung, wie der Server sie führt (ohne Ausgangsfassung) */
 export interface StoredPlanEdit {
@@ -27,7 +28,7 @@ export interface PlanEditApi {
   save(projectId: string, scenarioId: string, buildingId: string, blockIndex: number, body: { variantKey: string; generatorVersion: string | null; base?: FpVariant; ops: PlanOp[]; ifRevision?: number }): Promise<StoredPlanEdit>;
   remove(projectId: string, scenarioId: string, buildingId: string, blockIndex: number): Promise<void>;
   /** Server-Prüfung der bearbeiteten Variante (Dok. 52 E3); fehlt = keine Prüfung */
-  check?(projectId: string, scenarioId: string, buildingId: string, blockIndex: number, variant: Pick<FpVariant, 'units' | 'model'>): Promise<PlanCheckResult>;
+  check?(projectId: string, scenarioId: string, buildingId: string, blockIndex: number, variant: Pick<FpVariant, 'units' | 'model'>, opts?: { clearanceMode?: ClearanceMode }): Promise<PlanCheckResult>;
 }
 
 export type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
@@ -66,6 +67,11 @@ class PlanEditor {
   readOnly = $state(false);
   /** Server-Prüfung je Abschnitt (Schlüssel wie entries) */
   checks = $state<Record<string, PlanCheckState>>({});
+  /**
+   * Prüfmodus der Bewegungsflächen (Dok. 58): Standard oder barrierefrei nach DIN 18040-2 ('BF'). Projekte und Wohnungen kennen keine
+   * Markierung „barrierefrei“, deshalb ein Schalter in der Editor-Leiste; Vorgabe aus.
+   */
+  clearanceMode = $state<ClearanceMode>('standard');
 
   /** Generatorstand, mit dem ein Gebäude gerade berechnet ist (gesetzt von effectivePlans); null = unbekannt */
   versionOf: (buildingId: string) => string | null = () => null;
@@ -185,7 +191,7 @@ class PlanEditor {
       res = applyEdits(e.base, pv ? [...e.ops, pv] : e.ops);
       this.#results.set(key, { base: e.base, ops: e.ops, preview: pv, res });
     }
-    return { base: e.base, res, issues: checkPlanEdit(res, pv ? [...e.ops, pv] : e.ops) };
+    return { base: e.base, res, issues: checkPlanEdit(res, pv ? [...e.ops, pv] : e.ops, { clearanceMode: this.clearanceMode }) };
   }
 
   /**
@@ -385,6 +391,14 @@ class PlanEditor {
     if (this.checks[key]) { const { [key]: _gone, ...rest } = this.checks; this.checks = rest; }
   }
 
+  /** Prüfmodus der Bewegungsflächen umschalten; die Server-Prüfung läuft neu */
+  setClearanceMode(mode: ClearanceMode): void {
+    if (this.clearanceMode === mode) return;
+    this.clearanceMode = mode;
+    this.#results.clear();
+    this.recheckAll();
+  }
+
   /** alle bearbeiteten Abschnitte neu prüfen (z. B. wenn das Landesrecht des Standorts feststeht oder sich ändert) */
   recheckAll(): void {
     for (const [k, e] of Object.entries(this.entries)) if (e.base && (e.ops.length || e.revision > 0)) this.#scheduleCheck(k);
@@ -408,12 +422,13 @@ class PlanEditor {
     // ohne Operationen gilt die Ausgangsfassung: nichts aus der Bearbeitung zu prüfen
     const c = this.committed(e.buildingId, e.blockIndex);
     if (!c || !c.res.parts) return this.#clearCheck(key);
-    const sig = c.sig;
+    // Prüfmodus gehört zum geprüften Stand (Umschalten verwirft ein laufendes Ergebnis)
+    const sig = `${c.sig}:${this.clearanceMode}`;
     const project = this.#projectId, scenario = this.#scenarioId;
     const prev = this.checks[key];
     this.checks[key] = { status: 'pending', sig, result: prev?.result ?? null };
     try {
-      const result = await api.check(project, scenario, e.buildingId, e.blockIndex, { units: c.res.variant.units, model: c.res.variant.model });
+      const result = await api.check(project, scenario, e.buildingId, e.blockIndex, { units: c.res.variant.units, model: c.res.variant.model }, { clearanceMode: this.clearanceMode });
       // inzwischen anderer Stand, anderes Projekt oder verworfen: Ergebnis verwerfen
       if (project !== this.#projectId || scenario !== this.#scenarioId || this.checks[key]?.sig !== sig) return;
       this.checks[key] = { status: 'done', sig, result };

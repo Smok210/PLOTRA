@@ -176,7 +176,7 @@ export function planEditRouter(ctx: Ctx): Router {
         throw new HttpError(500, 'The stored floor plan is damaged');
       }
     }
-    const result = checkEditedPlan(mod as PlanCheckModule, input.variant, base, input.state, row?.base_hash);
+    const result = checkEditedPlan(mod as PlanCheckModule, input.variant, base, input.state, row?.base_hash, input.clearanceMode);
     res.setHeader('Cache-Control', 'no-store');
     res.json(result);
   });

@@ -99,27 +99,61 @@ describe('Befunde', () => {
     expect(checkEditedPlan(mod, withoutWc(v), v, 'BY').findings.find((f) => f.code === 'LBO-WC')!.ref).toContain('BayBO');
   });
 
-  it('zu kleiner Wohnraum: Hausregel B2-MINAREA mit Raum-Id, Kennzahlen folgen, keine Score-Interna', () => {
+  it('Raumgrößen sind kein Befund der Bearbeitung mehr (Nutzerwunsch 18.11.): zu kleiner und zu schmaler Raum ohne B2-*', () => {
     const v = load();
     const r = checkEditedPlan(mod, smallLiving(v), v, 'SN');
-    const f = r.findings.find((x) => x.code === 'B2-MINAREA')!;
-    expect(f).toMatchObject({ rule: 'B2-MINAREA', category: 'design', severity: 'error', unit: 2, fromEdit: true });
-    expect(f.ids.length).toBeGreaterThan(0);
-    expect(f.message_de).toContain('14,00 m²');
+    expect(r.findings.some((f) => f.rule.startsWith('B2-'))).toBe(false);
     expect(r.deltaWohnflaecheM2).toBeLessThan(0);
     expect(JSON.stringify(r)).not.toMatch(/score|grade|terms/i);
+    const narrow = { ...v, units: v.units.map((u) => (u.index !== 3 ? u : { ...u, rooms: u.rooms.map((x) => {
+      if (x.type !== 'BAD') return x;
+      const xs = x.polygon.map((p) => p.x), ys = x.polygon.map((p) => p.y);
+      const x0 = Math.min(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      return { ...x, polygon: [{ x: x0, y: y0 }, { x: x0 + 1.1, y: y0 }, { x: x0 + 1.1, y: y1 }, { x: x0, y: y1 }] };
+    }) })) };
+    expect(checkEditedPlan(mod, narrow, v, 'SN').findings.some((f) => f.rule.startsWith('B2-') || (f.rule === 'STREIFEN' && f.fromEdit))).toBe(false);
   });
 
-  it('zu schmaler Raum: B2-MINWIDTH', () => {
+  it('Bewegungsflächen (Dok. 58): Möbel vor ein anderes geschoben → MOEBEL-* mit Norm, Bauteilen und „durch Bearbeitung“', () => {
     const v = load();
-    const narrow = { ...v, units: v.units.map((u) => (u.index !== 3 ? u : { ...u, rooms: u.rooms.map((r) => {
-      if (r.type !== 'BAD') return r;
-      const xs = r.polygon.map((p) => p.x), ys = r.polygon.map((p) => p.y);
-      const x0 = Math.min(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-      return { ...r, polygon: [{ x: x0, y: y0 }, { x: x0 + 1.1, y: y0 }, { x: x0 + 1.1, y: y1 }, { x: x0, y: y1 }] };
-    }) })) };
-    const r = checkEditedPlan(mod, narrow, v, 'SN');
-    expect(r.findings.some((f) => f.code === 'B2-MINWIDTH' && f.unit === 3 && f.fromEdit)).toBe(true);
+    const e = JSON.parse(JSON.stringify(v)) as CheckVariant;
+    type F = { id: string; type: string; roomId: string; refWallId: string; t: number; offset: number; rotation: number; w: number; d: number; group?: string };
+    const furn = e.model[0]!.furniture as unknown as F[];
+    const sofa = furn.find((f) => f.type === 'sofa' && f.w > 1.5)!;
+    const base = checkEditedPlan(mod, v, v, 'SN').findings.filter((f) => f.rule.startsWith('MOEBEL-'));
+    expect(base.every((f) => f.fromEdit === false)).toBe(true);
+    // ein zweites Sofa gegenüber, 0,2 m vor der Vorderkante des ersten (Bezug wie das Sofa, umgedreht)
+    furn.push({ ...sofa, id: 'x-sofa', group: undefined, offset: sofa.offset + (sofa.offset >= 0 ? 1 : -1) * (sofa.d * 2 + 0.2), rotation: (sofa.rotation + 180) % 360 });
+    const r = checkEditedPlan(mod, e, v, 'SN');
+    const mine = r.findings.filter((f) => f.fromEdit && f.rule === 'MOEBEL-BEWEGUNG');
+    expect(mine.length).toBeGreaterThan(0);
+    expect(mine[0]).toMatchObject({ category: 'norm', severity: 'error', ref: expect.stringContaining('Raumpilot') });
+    expect(mine.some((f) => f.ids.includes('x-sofa'))).toBe(true);
+    expect(mine[0]!.message_de).toMatch(/fehlen \d+ cm/);
+  });
+
+  it('Couchtisch näher als 0,40 m am Sofa: PLOTRA-Annahme nur auf dem Server (Warnung)', () => {
+    const v = load();
+    const e = JSON.parse(JSON.stringify(v)) as CheckVariant;
+    type F = { id: string; type: string; group?: string; offset: number; refWallId: string };
+    const furn = e.model[0]!.furniture as unknown as F[];
+    const ct = furn.find((f) => f.type === 'couchtisch' && f.group)!;
+    const sofa = furn.find((f) => f.id === ct.group)!;
+    expect(sofa.refWallId).toBe(ct.refWallId);
+    // 0,25 m näher an die Wand des Sofas
+    ct.offset += (ct.offset > sofa.offset ? -1 : 1) * 0.25;
+    const r = checkEditedPlan(mod, e, v, 'SN');
+    const f = r.findings.find((x) => x.code === 'MOEBEL-COUCHTISCH');
+    expect(f).toMatchObject({ severity: 'warning', fromEdit: true, ids: [ct.id, sofa.id] });
+  });
+
+  it('barrierefrei (DIN 18040-2): strengere Bewegungsflächen und Wendefläche; Ausgangsfassung im selben Modus verglichen', () => {
+    const v = load();
+    const std = checkEditedPlan(mod, v, v, 'SN', undefined, 'standard').findings.filter((f) => f.rule.startsWith('MOEBEL-'));
+    const bf = checkEditedPlan(mod, v, v, 'SN', undefined, 'BF').findings.filter((f) => f.rule.startsWith('MOEBEL-'));
+    expect(bf.length).toBeGreaterThan(std.length);
+    expect(bf.some((f) => f.ref?.includes('DIN 18040-2'))).toBe(true);
+    expect(bf.every((f) => f.fromEdit === false)).toBe(true);
   });
 
   it('Pfeiler: zwei Türen derselben Wand übereinander → Bauteil-Ids von Wand und Öffnungen', () => {
@@ -197,6 +231,15 @@ describe('Route POST …/check', () => {
     expect(res.body.deltaWohnflaecheM2).toBe(0);
     const row = ctx.db.prepare('SELECT revision FROM floorplan_edits').get() as { revision: number };
     expect(row.revision).toBe(1);
+  });
+
+  it('Prüfmodus barrierefrei über den Rumpf; unbekannter Modus 400', async () => {
+    const auth = await token();
+    const std = await request(app).post(`${url('b9', 4)}/check`).set(auth).send({ variant: edited() }).expect(200);
+    const bf = await request(app).post(`${url('b9', 4)}/check`).set(auth).send({ variant: edited(), clearanceMode: 'BF' }).expect(200);
+    const n = (b: { findings: { rule: string }[] }) => b.findings.filter((f) => f.rule.startsWith('MOEBEL-')).length;
+    expect(n(bf.body)).toBeGreaterThan(n(std.body));
+    await request(app).post(`${url('b9', 4)}/check`).set(auth).send({ variant: edited(), clearanceMode: 'XL' }).expect(400);
   });
 
   it('ohne gespeicherte Bearbeitung: Prüfung ohne Vergleich; Land wählbar, Vorgabe Sachsen', async () => {

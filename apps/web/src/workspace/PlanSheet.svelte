@@ -30,7 +30,7 @@
   import { t } from '../lib/i18n/index.svelte';
   import { planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
   import { planEditApiFor } from '../lib/workspace/planEditApi';
-  import { clampDoorT, dtoRoomOf, freeDoorT, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanOp } from '../lib/workspace/planEdit';
+  import { clampDoorT, dtoRoomOf, freeDoorT, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanIssue, type PlanOp } from '../lib/workspace/planEdit';
   import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWindow } from '../lib/workspace/floorPlanDto';
   import { WALL_GRID_M, roomDepths, toLocal, wallChain, wallMoveRange, type WallChain } from '../lib/workspace/planWall';
   import { NEW_DOOR, canAddWall, isRemovableWall } from '../lib/workspace/planRoomEdit';
@@ -39,6 +39,8 @@
   import { liveDims } from '../lib/workspace/planLiveDims';
   import { LOCK_TEXT, wallLock, type LockReason } from '../lib/workspace/planLock';
   import PlanLiveDims from './PlanLiveDims.svelte';
+  import PlanClearanceLayer from './PlanClearanceLayer.svelte';
+  import { clearanceShapes } from '../lib/workspace/planClearanceView';
   import PlanSnapLayer from './PlanSnapLayer.svelte';
   import PlanSnapBar from './PlanSnapBar.svelte';
   import PlanDimInput from './PlanDimInput.svelte';
@@ -106,7 +108,8 @@
   });
   const editMap = $derived(Object.fromEntries(shown.flatMap((x) => (x.live ? [[x.blockIndex, { base: x.live.base, edit: { parts: x.live.res.parts!, touchedWalls: x.live.res.touchedWalls, removed: x.live.res.removed } }]] : []))));
   const issues = $derived(shown.flatMap((x) => x.live?.issues ?? []));
-  const flagged = $derived(new Set([...issues.map((i) => i.id), ...(building ? planEditor.checkIds(building.id) : [])]));
+  // Hinweise (Bewegungsfläche unter der Empfehlung) markieren kein Bauteil
+  const flagged = $derived(new Set([...issues.filter((i) => i.severity !== 'hint').map((i) => i.id), ...(building ? planEditor.checkIds(building.id) : [])]));
   const canEdit = $derived(mode === 'final' && !!building && !overview && !ws.readOnly && shown.some((x) => parseFpModel(x.variant)?.every((p) => !p.skew?.rectified)));
   $effect(() => { if (!canEdit && editing) stopEditing(); });
   /** gesperrte Ansicht (E0): warum „Plan bearbeiten“ hier nicht geht – Übersicht, Geschoss ohne Wohnungen (Gewerbe), nur Stufe-3-Pläne */
@@ -187,9 +190,11 @@
     const parts = it?.live?.res.parts;
     return it && parts ? liveDims(parts, it.variant.units, pv.op) : [];
   });
+  /** Text eines Befunds der Bearbeitung: Bewegungsflächen mit Maß und Fundstelle, sonst je Regel */
+  const issueText = (i: PlanIssue): string => (i.text ? t(i.text, i.params) : t(ISSUE_TEXT[i.code] ?? i.message_de));
   const ROOM_TYPES: [string, string][] = [['WOHNEN', 'Room type · living room'], ['WOHNKUECHE', 'Room type · living room with kitchen'], ['KUECHE', 'Room type · kitchen'], ['ESSEN', 'Room type · dining'], ['SCHLAFEN', 'Room type · bedroom'], ['ZIMMER', 'Room type · room'], ['BAD', 'Room type · bathroom'], ['WC', 'Room type · WC'], ['DIELE', 'Room type · hall'], ['FLUR', 'Room type · corridor'], ['ABSTELL', 'Room type · storage'], ['HWR', 'Room type · utility room']];
   const MOD_KEY = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl';
-  const ISSUE_TEXT: Record<string, string> = { 'MOEBEL-AUSSERHALB': 'The furniture extends beyond its room.', 'MOEBEL-UEBERLAPPT': 'The furniture stands on other furniture.', 'TUER-PFEILER': 'No pier is left between the door and the next opening.', 'TUER-AUSSERHALB': 'The door is too close to the end of the wall.', 'RAUM-KLEIN': 'The room is very small.', 'RAUM-ZUGANG': 'The room cannot be reached from the apartment door.', 'RAUM-DURCHGANG': 'The room can only be reached through another room.', 'FENSTER-PFEILER': 'No pier is left between the window and the next opening.', 'FENSTER-AUSSERHALB': 'The window is too close to the end of the wall or to a wall.', 'RAUM-FENSTER': 'The habitable room has no window.', 'RAUM-BELICHTUNG': 'The window area is less than one eighth of the floor area.' };
+  const ISSUE_TEXT: Record<string, string> = { 'MOEBEL-AUSSERHALB': 'The furniture extends beyond its room.', 'TUER-PFEILER': 'No pier is left between the door and the next opening.', 'TUER-AUSSERHALB': 'The door is too close to the end of the wall.', 'RAUM-ZUGANG': 'The room cannot be reached from the apartment door.', 'RAUM-DURCHGANG': 'The room can only be reached through another room.', 'FENSTER-PFEILER': 'No pier is left between the window and the next opening.', 'FENSTER-AUSSERHALB': 'The window is too close to the end of the wall or to a wall.', 'RAUM-FENSTER': 'The habitable room has no window.', 'RAUM-BELICHTUNG': 'The window area is less than one eighth of the floor area.' };
   function startEditing() {
     editing = true;
     plan.editing = true;
@@ -234,7 +239,7 @@
     const room = it ? dtoRoomOf(it.live?.res.variant ?? it.variant, sel.part, sel.f.roomId) : null;
     const back = furnitureBack(sel.part, sel.f);
     if (!room || !back) return;
-    const pl = addPlacement(sel.part, room.room.polygon, back, sel.f.w, sel.f.d);
+    const pl = addPlacement(sel.part, room.room.polygon, back, sel.f.w, sel.f.d, sel.f.type);
     if (!pl) return;
     const id = newId(sel.blockIndex, 'nf', `furniture:dup:${sel.f.id}`);
     pushOp(sel.blockIndex, { op: 'furniture.add', id, type: sel.f.type, w: sel.f.w, d: sel.f.d, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId });
@@ -479,7 +484,7 @@
     if (sel?.kind !== 'room' || !e || !building) return;
     const roomId = sel.id;
     const c = lastRoomPoint?.roomId === roomId ? lastRoomPoint.q : (sel.part.rooms.find((r) => r.id === roomId)?.at ?? null);
-    const pl = c ? addPlacement(sel.part, sel.room.polygon, c, e.w, e.d) : null;
+    const pl = c ? addPlacement(sel.part, sel.room.polygon, c, e.w, e.d, e.type) : null;
     if (!pl) return;
     const id = newId(sel.blockIndex, 'nf', `furniture:${e.key}:${roomId}`);
     pushOp(sel.blockIndex, { op: 'furniture.add', id, type: e.type, w: e.w, d: e.d, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId });
@@ -603,6 +608,8 @@
   let canvasH = $state(0);
   const px = $derived(canvasW > 40 && canvasH > 40 ? 1 / Math.min((canvasW - 36) / win.w, (canvasH - 36) / win.h) : win.w / 800);
   let dragging = $state(false);
+  /** Bewegungsflächen (Dok. 58): gewähltes Möbel, beim Ziehen auch die Flächen benachbarter Möbel */
+  const clearance = $derived(editing && sel?.kind === 'furniture' ? clearanceShapes(sel.part, sel.f.id, planEditor.clearanceMode, dragging) : []);
 
   function fit() {
     zoom = 1;
@@ -1309,6 +1316,7 @@
         {#if detailed.length}
           <g class="detailed-wrap" class:interim={mode === 'interim'}>
             <DetailedPlanLayer items={shown} tf={rot} {fs} {px} labels={plan.layers.labels} {order} selectedKey={editing ? null : plan.unitKey} onselect={(k) => (plan.unitKey = k)} edits={editMap} {editing} selectedFp={editing ? (planEditor.selection?.id ?? null) : null} {flagged} />
+            {#if clearance.length}<PlanClearanceLayer shapes={clearance} tf={rot} {px} />{/if}
             {#if dims.length}<PlanLiveDims {dims} tf={rot} {fs} />{/if}
             {#if editing && snapFb}<PlanSnapLayer kind={snapFb.kind} marker={snapFb.marker} guides={snapFb.guides} tf={rot} {px} />{/if}
           </g>
@@ -1456,7 +1464,8 @@
 
           <span class="grow"></span>
           {#if planEditor.rejected && building && planEditor.rejected.key === planEditKey(building.id, activeBlock)}<span class="warn" role="status">{t('This change is not possible here.')}</span>{/if}
-          {#if issues.length}<span class="warn" title={issues.map((i) => t(ISSUE_TEXT[i.code] ?? i.message_de)).join(' · ')}>{t(ISSUE_TEXT[issues[0].code] ?? issues[0].message_de)}{issues.length > 1 ? ` (+${issues.length - 1})` : ''}</span>{/if}
+          <label class="check" title={t('Check clearance zones for barrier-free use (DIN 18040-2)')}><input type="checkbox" checked={planEditor.clearanceMode !== 'standard'} onchange={(e) => planEditor.setClearanceMode(e.currentTarget.checked ? 'BF' : 'standard')} />{t('Barrier-free')}</label>
+          {#if issues.length}<span class="warn" class:soft={issues[0].severity === 'hint'} class:err={issues[0].severity === 'error'} title={issues.map(issueText).join(' · ')}>{issueText(issues[0])}{issues.length > 1 ? ` (+${issues.length - 1})` : ''}</span>{/if}
           <span class="state" class:err={activeEntry?.save === 'error'}>{activeEntry?.save === 'saving' || activeEntry?.save === 'dirty' ? t('Saving …') : activeEntry?.save === 'error' ? (activeEntry.error === 'conflict' ? t('Not saved – someone else edited this section. Reload the page.') : t('Not saved')) : activeEntry?.save === 'saved' ? t('Saved') : ''}</span>
           {#if activeEntry && (activeEntry.ops.length || activeEntry.revision > 0)}<IconButton size="small" icon="eraser" label={t('Reset edits')} placement="bottom" onclick={resetEdits} />{/if}
           <button class="done" type="button" onclick={stopEditing}>{t('Done')}</button>
@@ -1954,6 +1963,13 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  /* Bewegungsflächen (Dok. 58): Fehler rot wie die Konflikte im Plan, Hinweise gedämpft */
+  .edit-bar .warn.err {
+    color: var(--ui-danger);
+  }
+  .edit-bar .warn.soft {
+    color: var(--ui-text-2);
   }
   .edit-bar .light.warn {
     flex: none;

@@ -190,7 +190,10 @@ describe('door.add / door.remove', () => {
     const res = applyPlanOps(base, ops);
     expect(res.skipped).toBe(0);
     expect(res.parts![0]!.doors.find((d) => d.id === 'nd1')).toMatchObject({ wallId: 'w28', kind: 'innen', rooms: ['r1', 'r4'], width: NEW_DOOR.width, clearWidth: NEW_DOOR.clearWidth });
-    expect(checkPlanEdit(res, ops)).toEqual([]);
+    // die neue Tür schlägt über den Waschtisch des Bads: Befund der Bewegungsflächen (Dok. 58), sonst nichts
+    const found = checkPlanEdit(res, ops);
+    expect(found.filter((i) => !i.code.startsWith('MOEBEL-'))).toEqual([]);
+    expect(found.find((i) => i.code === 'MOEBEL-TUER')).toMatchObject({ id: 'm3', other: 'nd1', severity: 'error' });
     expect(drawn(res).doors.some((d) => d.id === 'nd1')).toBe(true);
     // ohne Pfeiler: Hinweis
     const bad: PlanOp[] = [{ op: 'door.add', id: 'nd1', wallId: 'w28', t: 0.2 }];
@@ -231,7 +234,9 @@ describe('Trennwände verschieben (E2c)', () => {
     // das Bad der rechten Wohnung wird schmaler: die Dusche in seiner Ecke ragt jetzt über die Raumgrenze
     const issues = checkPlanEdit(res, [{ op: 'wall.move', id: 'w21', delta: -0.25 }]);
     expect(issues.map((i) => i.id)).toContain('m12');
-    expect(new Set(issues.map((i) => i.code))).toEqual(new Set(['MOEBEL-AUSSERHALB']));
+    // dazu die Bewegungsflächen im schmaleren Bad (nur Befunde, die es vorher nicht gab)
+    expect(issues.map((i) => i.code)).toContain('MOEBEL-AUSSERHALB');
+    expect(issues.filter((i) => i.code !== 'MOEBEL-AUSSERHALB' && !i.code.startsWith('MOEBEL-'))).toEqual([]);
     expect(checkPlanEdit(applyPlanOps(base, [{ op: 'wall.move', id: 'w21', delta: WALL_GRID_M }]), [{ op: 'wall.move', id: 'w21', delta: WALL_GRID_M }])).toEqual([]);
   });
   it('w24 endet an der Kernwand: die Kernwand bleibt, die Trennwand darf nur so weit wandern, wie sie auf ihr endet', () => {
@@ -284,7 +289,7 @@ describe('Möbelkatalog', () => {
     const r4 = p0.rooms.find((r) => r.id === 'r4')!;
     const poly = base.units[0]!.rooms.find((r) => r.type === 'WOHNEN')!.polygon;
     const e = FURNITURE_CATALOG.find((x) => x.key === 'bett-160')!;
-    const pl = addPlacement(p0, poly, [5, 5.8], e.w, e.d)!;
+    const pl = addPlacement(p0, poly, [5, 5.8], e.w, e.d, e.type)!;
     expect(pl.snapped).toBe(true);
     const id = editId('f', `add:${e.key}:${r4.id}`, (x) => modelIds([p0]).has(x));
     expect(id).toMatch(/^f[0-9a-z]+$/);
@@ -292,7 +297,11 @@ describe('Möbelkatalog', () => {
     const res = applyPlanOps(base, ops);
     expect(res.skipped).toBe(0);
     expect(res.parts![0]!.furniture.find((f) => f.id === id)).toMatchObject({ roomId: 'r4', type: 'bett-doppel', w: 1.6, d: 2 });
-    expect(checkPlanEdit(res, ops)).toEqual([]);
+    // keine Raum- oder Lagefehler; Bewegungsflächen: die Lage mit den wenigsten Fehlern (der Wohnraum ist für ein 1,60-m-Bett mit
+    // 0,70 m auf beiden Seiten zu eng – höchstens ein Fehler bleibt)
+    const found = checkPlanEdit(res, ops);
+    expect(found.filter((i) => !i.code.startsWith('MOEBEL-') || i.code === 'MOEBEL-AUSSERHALB' || i.code === 'MOEBEL-STELLFLAECHE')).toEqual([]);
+    expect(found.filter((i) => i.severity === 'error').length).toBeLessThanOrEqual(1);
     const sy = drawn(res).symbols.find((s) => s.id === id)!;
     expect(sy.shapes.length).toBe(3);
     // doppelte Kennung bzw. unbekannte Bezugswand: übersprungen
@@ -453,7 +462,7 @@ describe('Neues Möbel sucht eine freie Lage (Browsertest 18.11.)', () => {
     let placed = 0;
     for (const r of p0.rooms.filter((x) => ['SCHLAFEN', 'ZIMMER', 'WOHNEN'].includes(x.type))) {
       const poly = dtoRoomOf(h2, p0, r.id)!.room.polygon;
-      const pl = addPlacement(p0, poly, r.at, e.w, e.d);
+      const pl = addPlacement(p0, poly, r.at, e.w, e.d, e.type);
       if (!pl) continue;
       const op: PlanOp = { op: 'furniture.add', id: `nf-${r.id}`, type: e.type, w: e.w, d: e.d, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId };
       const res = applyPlanOps(h2, [op]);

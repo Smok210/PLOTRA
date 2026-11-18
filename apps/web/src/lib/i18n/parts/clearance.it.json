@@ -1,0 +1,17 @@
+{
+ "Clearance zone too small: {missing} cm missing (needs {need} cm, {src}).": "Superficie di manovra troppo piccola: mancano {missing} cm (necessari {need} cm, {src}).",
+ "Clearance zone below the recommended {need} cm ({src}).": "Superficie di manovra inferiore ai {need} cm consigliati ({src}).",
+ "The furniture overlaps other furniture.": "L’arredo si sovrappone a un altro arredo.",
+ "The furniture extends into a wall.": "L’arredo sporge in una parete.",
+ "The furniture stands in a door swing.": "L’arredo si trova nell’apertura di una porta.",
+ "Too close to the door reveal: {missing} cm missing ({src}).": "Troppo vicino allo stipite della porta: mancano {missing} cm ({src}).",
+ "Side clearance too small: {missing} cm missing (needs {need} cm, {src}).": "Distanza laterale troppo piccola: mancano {missing} cm (necessari {need} cm, {src}).",
+ "The door swing covers more than half of the clearance zone ({src}).": "L’apertura della porta copre più della metà della superficie di manovra ({src}).",
+ "Window sill below the worktop height of 92 cm ({src}).": "Davanzale sotto l’altezza del piano di lavoro di 92 cm ({src}).",
+ "No free turning space of {size} × {size} cm in the room ({src}).": "Nessuna area di rotazione libera di {size} × {size} cm nel locale ({src}).",
+ "{n} cm missing": "mancano {n} cm",
+ "recommended {n} cm": "consigliati {n} cm",
+ "Barrier-free": "Senza barriere",
+ "Check clearance zones for barrier-free use (DIN 18040-2)": "Verifica le superfici di manovra per l’uso senza barriere (DIN 18040-2)",
+ "Standards": "Norme"
+}

@@ -7,8 +7,8 @@ import { isMovableWall } from './planWall';
 export interface PlanFinding {
   code: string;
   rule: string;
-  /** law = Landesrecht; design = Hausregel (Generator-Prüfregeln, Mindestmaße) */
-  category: 'law' | 'design';
+  /** law = Landesrecht; norm = Norm/Fachliteratur (Bewegungsflächen, Dok. 58); design = Hausregel (Generator-Prüfregeln) */
+  category: 'law' | 'norm' | 'design';
   severity: 'error' | 'warning';
   message_de: string;
   /** Bauteile und Räume des Modells, erstes = Hauptbauteil */
@@ -45,15 +45,15 @@ export interface PlanCheckState {
 export const isEditFinding = (f: PlanFinding): boolean => f.fromEdit !== false;
 
 export interface FindingGroup {
-  category: 'law' | 'design';
+  category: 'law' | 'norm' | 'design';
   severity: 'error' | 'warning';
   items: PlanFinding[];
 }
 
-/** Gruppen in fester Reihenfolge: Gesetz vor Hausregel, Fehler vor Warnung; leere Gruppen entfallen */
+/** Gruppen in fester Reihenfolge: Gesetz, Norm, Hausregel; Fehler vor Warnung; leere Gruppen entfallen */
 export function groupFindings(fs: readonly PlanFinding[]): FindingGroup[] {
   const out: FindingGroup[] = [];
-  for (const category of ['law', 'design'] as const) {
+  for (const category of ['law', 'norm', 'design'] as const) {
     for (const severity of ['error', 'warning'] as const) {
       const items = fs.filter((f) => f.category === category && f.severity === severity);
       if (items.length) out.push({ category, severity, items });

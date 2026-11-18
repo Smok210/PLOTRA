@@ -199,7 +199,7 @@ export const savePlanEdit = async (
  * Bearbeitete Variante auf dem Server prüfen (Dok. 52 E3; Leserecht genügt, nichts wird gespeichert): Befunde der Hausregeln und des
  * Landesrechts (`state` wie bei der Grundrissberechnung), Vergleich mit der gespeicherten Ausgangsfassung, neu berechnete Kennzahlen.
  */
-export const checkPlanEdit = <R = unknown>(key: PlanEditKey, body: { variant: { units: unknown; model: unknown }; state: string }) =>
+export const checkPlanEdit = <R = unknown>(key: PlanEditKey, body: { variant: { units: unknown; model: unknown }; state: string; clearanceMode?: 'BF' | 'R' }) =>
   http.post<R>(`${planEditPath(key)}/check`, body, { timeout: TIMEOUT.long });
 
 /** Bearbeitung verwerfen (zurück auf den berechneten Plan) */
