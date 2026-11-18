@@ -9,10 +9,17 @@
  * 0,75 m). Movement areas are respected while placing (inside the room, free of objects) but never drawn.
  *
  * Dining table by the unit's number of rooms (Nutzer): 2 Zi → 4 seats, 3 Zi → 6 seats where there is room,
- * otherwise 4, 4–5 Zi → 6 seats. Chairs stand 0,10 m off the table, or half pushed under it where space is short.
+ * otherwise 4, 4–5 Zi → 6 seats. Chairs stand 0,10 m off the table.
+ *
+ * Normabstände (Dok. 58, Nutzerentscheid 18.11.2026): Stellflächen und Bewegungsflächen kommen aus `@plotra/engine/clearances`
+ * – derselben Quelle, mit der Editor und Server-Prüfung messen (checkClearances). Esstisch: Fläche nur an den Stuhlseiten
+ * (Stuhlzone 0,50 + 0,30 zur Wand bzw. + 0,70 zu Möbeln), Stirnseiten dürfen an der Wand stehen; Küchenzeile 1,20 m davor;
+ * Bad: Seitenabstände DIN 18022/VDI 6000-1, Türleibung ≥ 0,10 m, der Türaufschlag überdeckt höchstens die Hälfte einer
+ * Bewegungsfläche (VDI 6000-1 9.2). Reicht ein Raum nicht, wird ein kleineres Möbel gewählt oder es entfällt.
  */
-import { DXF_LAYERS, type DrawPrimitive, type FloorPlan, type FurnitureProbe, type Id, type Mm, type Rect, type Room, type Unit, type Vec2 } from '@/model';
-import { maxRectDecomposition, pointInPolygon } from '@/geom';
+import { CLEARANCES, STELLMASSE, type ZoneRule } from '@plotra/engine/clearances';
+import { DXF_LAYERS, type Door, type DrawPrimitive, type FloorPlan, type FurnitureProbe, type Id, type Mm, type Rect, type Room, type Unit, type Variant, type Vec2 } from '@/model';
+import { maxRectDecomposition, pointInPolygon, swingSector, swingsCollide, type SwingSector } from '@/geom';
 
 export type FurnPrim = Omit<DrawPrimitive, 'id'>;
 
@@ -29,26 +36,51 @@ export type FurnSide = 'S' | 'N' | 'W' | 'E';
 export interface FurnObject { id: Id; group: Id; type: FurnType; roomId: Id; rect: Rect; side: FurnSide }
 
 // --------------------------------------------------------------------------------------------------------------------
-// dimensions (mm)
+// dimensions (mm) – Stellflächen und Bewegungsflächen aus @plotra/engine/clearances (Dok. 58)
 // --------------------------------------------------------------------------------------------------------------------
-const CHAIR = 400;
-const CHAIR_GAP = 100;
-/** chair pushed half under the table: it reaches this far beyond the table edge */
-const CHAIR_PUSHED = 200;
-/** free depth behind the table edge on a chair side (sitting down / getting up, DIN 18011 ≈ 0,75 m) */
-const DINING_SIDE = 750;
-/** reduced free depth when the chairs are pushed under the table */
-const DINING_SIDE_TIGHT = 600;
-const TABLE4: [Mm, Mm] = [1000, 800];
-/** office „Tisch 2 Personen“ – only as the last resort of a 1-Zi unit */
-const TABLE2: [Mm, Mm] = [800, 800];
-const TABLE6: [Mm, Mm] = [1600, 800];
-/** 6 seats around a shorter table: 2 + 2 on the long sides, 1 at each end */
-const TABLE6_COMPACT: [Mm, Mm] = [1200, 800];
+const M = (m: number): Mm => Math.round(m * 1000);
+const std = (type: string, id = 'vorn'): ZoneRule => {
+  const z = CLEARANCES[type]?.zones.find((x) => x.id === id);
+  if (!z) throw new Error(`clearances: keine Zone ${type}/${id}`);
+  return z.rule.standard;
+};
+const DINING = CLEARANCES['esstisch']!.dining!;
+const CHAIR = M(STELLMASSE.esstisch.stuhl);
+const CHAIR_GAP = M(STELLMASSE.esstisch.stuhlAbstand);
+/** Stuhlzone ab Tischkante (Raumpilot 50–55 cm), mindestens Stuhl + Abstand */
+const CHAIR_ZONE = Math.max(M(DINING.chair), CHAIR_GAP + CHAIR);
+/** hinter der Stuhlzone frei: bis zur Wand bzw. bis zu anderen Möbeln (Raumpilot G 45:220) */
+const DINING_WALL = M(DINING.wall);
+const DINING_OBJ = M(DINING.obj);
+const TABLE_DEPTH = M(STELLMASSE.esstisch.tiefe);
+const TABLE4: [Mm, Mm] = [M(STELLMASSE.esstisch.laenge[4]), TABLE_DEPTH];
+/** „Tisch 2 Personen“ – only as the last resort of a 1-Zi unit */
+const TABLE2: [Mm, Mm] = [M(STELLMASSE.esstisch.laenge[2]), TABLE_DEPTH];
+const TABLE6: [Mm, Mm] = [M(STELLMASSE.esstisch.laenge[6]), TABLE_DEPTH];
+/** 6 seats around the 4-seat table: 2 + 2 on the long sides, 1 at each end */
+const TABLE6_COMPACT: [Mm, Mm] = TABLE4;
 const DOOR_ZONE = 900;
-const WARDROBE_DEPTH = 600;
-const FRONT_FREE = 900;
-const BED_FREE_SIDE = 700;
+/** Abstand der Stellfläche zur Türleibung (Küche, Bad: DIN 18022 3.5/4.3) */
+const DOOR_REVEAL = M(CLEARANCES['wc']!.doorReveal!.min);
+/** Türflügel im Bauteilmodell: lichte Breite = Rohbaubreite − 75 mm (host/model DOOR_REVEAL_MM), so misst die Prüfung den Aufschlag */
+const LEAF_REVEAL = 75;
+const WARDROBE_DEPTH = M(STELLMASSE.schrank.tiefe);
+/** Bewegungsfläche vor Schrank und Schreibtisch: empfohlen, sonst Mindestmaß */
+const WARDROBE_FRONT: readonly Mm[] = [M(std('kleiderschrank').rec ?? std('kleiderschrank').min), M(std('kleiderschrank').min)];
+const DESK_FRONT: readonly Mm[] = [M(std('schreibtisch').rec ?? std('schreibtisch').min), M(std('schreibtisch').min)];
+const DESK_DEPTH = M(STELLMASSE.schreibtisch.tiefe);
+/** Bett: Länge (Stellfläche) und freie Längsseite / Fußende (Mindestmaß) */
+const BED_LEN = M(STELLMASSE.bett.laenge);
+const BED_FREE_SIDE = M(CLEARANCES['bett-doppel']!.bedSides!.standard.min[0]);
+/** Küchenzeile: Bewegungsfläche davor (DIN 18022 Tab. 1) */
+const KITCHEN_FRONT = M(std('kuechenzeile').min);
+const KITCHEN_DEPTH = M(STELLMASSE.kueche.tiefe);
+/** Sofa: Bewegungsfläche davor (Mindestmaß), Couchtisch 0,40 m davor (PLOTRA, Server-Prüfung) */
+const SOFA_FRONT = M(std('sofa').min);
+const SOFA_DEPTH = 850;
+const COFFEE_GAP = 400;
+/** Kleiderschrank je Person (Raumpilot ≥ 1,10 m): Doppelzimmer 2 Personen */
+const WARDROBE_PERSON = M(STELLMASSE.schrank.jePerson);
 const STEP = 50;
 
 interface Ctx {
@@ -143,6 +175,10 @@ interface RoomCtx {
   doorZones: Rect[];
   /** window reveals: no tall furniture (wardrobes) */
   windowZones: Rect[];
+  /** Türleibungen ± 0,10 m: keine Stellfläche von Küche und Bad (DIN 18022) */
+  revealZones: Rect[];
+  /** Aufschläge der Türen, die in den Raum schlagen (Viertelkreis als Polygon, LOCAL) */
+  swings: Vec2[][];
 }
 
 function netRects(r: Room): Rect[] {
@@ -182,9 +218,29 @@ function isVertical(p: Vec2, rooms: readonly Room[]): boolean {
   return rooms.some((r) => r.axisRects.some((q) => (Math.abs(q.x0 - p.x) < 2 || Math.abs(q.x1 - p.x) < 2) && p.y >= q.y0 && p.y <= q.y1));
 }
 
-function roomCtxs(u: Unit): Map<Id, RoomCtx> {
+function roomCtxs(u: Unit, floor: FloorPlan): Map<Id, RoomCtx> {
   const m = new Map<Id, RoomCtx>();
-  for (const room of u.rooms) m.set(room.id, { room, ns: netRects(room), solids: [], doorZones: [], windowZones: [] });
+  for (const room of u.rooms) m.set(room.id, { room, ns: netRects(room), solids: [], doorZones: [], windowZones: [], revealZones: [], swings: [] });
+  const wallOf = (id: Id) => u.walls.find((w) => w.id === id) ?? floor.walls.find((w) => w.id === id);
+  for (const d of u.doors) {
+    const wall = wallOf(d.wallId);
+    const half = d.roughWidth / 2 + DOOR_REVEAL;
+    const across = (wall?.thickness ?? 250) / 2 + DOOR_REVEAL;
+    const z = openingZone(d.center.x, d.center.y, half * 2, across, isVertical(d.center, u.rooms));
+    for (const id of d.between) m.get(id)?.revealZones.push(z);
+    const into = m.get(d.swingInto);
+    if (into && d.swing !== 'sliding' && d.kind !== 'freisitz') {
+      const sec = swingSector({ ...d, clearWidth: d.roughWidth - LEAF_REVEAL }, wall, into.room.axisRects);
+      if (sec) {
+        const ring: Vec2[] = [sec.hinge];
+        for (let k = 0; k <= 12; k++) {
+          const a = ((Math.PI / 2) * k) / 12;
+          ring.push({ x: sec.hinge.x + sec.r * (Math.cos(a) * sec.n.x + Math.sin(a) * sec.o.x), y: sec.hinge.y + sec.r * (Math.cos(a) * sec.n.y + Math.sin(a) * sec.o.y) });
+        }
+        into.swings.push(ring);
+      }
+    }
+  }
   const add = (ids: readonly Id[], z: Rect, key: 'doorZones' | 'windowZones') => {
     for (const id of ids) m.get(id)?.[key].push(z);
   };
@@ -311,21 +367,68 @@ interface Fixture {
   depth: Mm;
   /** side distance to walls and other objects */
   pad: Mm;
-  /** movement area in front: width × depth */
+  /** movement area in front used while placing: width × depth (empfohlen bzw. Mindestmaß) */
   zone: [Mm, Mm];
+  /** movement area as the check measures it (width × Mindesttiefe): the door swing may cover at most half of it */
+  normZone: [Mm, Mm];
 }
-
-const FIX: Record<Fixture['key'], Fixture> = {
-  wc: { key: 'wc', len: 400, depth: 600, pad: 250, zone: [800, 750] },
-  basin: { key: 'basin', len: 600, depth: 450, pad: 200, zone: [900, 550] },
-  handbasin: { key: 'handbasin', len: 450, depth: 350, pad: 200, zone: [700, 450] },
-  shower: { key: 'shower', len: 900, depth: 900, pad: 0, zone: [800, 750] },
-  tub: { key: 'tub', len: 1700, depth: 750, pad: 0, zone: [900, 750] },
-};
 
 const SANITARY_TYPE: Record<Fixture['key'], FurnType> = { wc: 'wc', basin: 'waschtisch', handbasin: 'handwaschbecken', shower: 'dusche', tub: 'badewanne' };
 
+/** Sanitärobjekt aus den Normwerten (Stellfläche, Seitenabstand, Bewegungsfläche); `tier` 'rec' = empfohlene Tiefe, 'min' = Mindesttiefe */
+function fixture(key: Fixture['key'], size: readonly [number, number], tier: 'rec' | 'min'): Fixture {
+  const def = CLEARANCES[SANITARY_TYPE[key]]!;
+  const r = std(SANITARY_TYPE[key]);
+  const len = M(size[0]);
+  const width = M(r.width ?? size[0]);
+  const side = def.side;
+  return {
+    key, len, depth: M(size[1]),
+    pad: side ? M(Math.max(side.wall, side.wallBoth ?? 0)) : 0,
+    zone: [width, M(tier === 'rec' ? (r.rec ?? r.min) : r.min)],
+    normZone: [width, M(r.min)],
+  };
+}
+const FIX = (tier: 'rec' | 'min'): Record<Fixture['key'], Fixture> => ({
+  wc: fixture('wc', STELLMASSE.wc, tier),
+  basin: fixture('basin', STELLMASSE.waschtisch, tier),
+  handbasin: fixture('handbasin', STELLMASSE.handwaschbecken, tier),
+  shower: fixture('shower', STELLMASSE.dusche, tier),
+  tub: fixture('tub', STELLMASSE.badewanne, tier),
+});
+
 interface FixPos { fx: Fixture; side: Side; body: Rect; padded: Rect; zone: Rect }
+
+/** Ring an der Halbebene n·p ≥ c abschneiden */
+function clipHalf(poly: readonly Vec2[], nx: number, ny: number, c: number): Vec2[] {
+  const out: Vec2[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i] as Vec2, q = poly[(i + 1) % poly.length] as Vec2;
+    const sp = p.x * nx + p.y * ny - c, sq = q.x * nx + q.y * ny - c;
+    if (sp >= 0) out.push(p);
+    if ((sp >= 0) !== (sq >= 0)) { const k = sp / (sp - sq); out.push({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k }); }
+  }
+  return out;
+}
+
+/**
+ * VDI 6000-1 9.2: der Aufschlag einer Tür in den Raum darf eine Bewegungsfläche höchstens zur Hälfte der Breite oder der Tiefe
+ * überdecken (wie checkClearances MOEBEL-TUERSCHWENK; 5 % Spielraum für die Rundung des Bauteilmodells).
+ */
+function swingCoversHalf(rc: RoomCtx, z: Rect): boolean {
+  for (const ring of rc.swings) {
+    let p = clipHalf(ring, 1, 0, z.x0);
+    p = clipHalf(p, -1, 0, -z.x1);
+    p = clipHalf(p, 0, 1, z.y0);
+    p = clipHalf(p, 0, -1, -z.y1);
+    if (p.length < 3) continue;
+    const xs = p.map((q) => q.x), ys = p.map((q) => q.y);
+    const fw = (Math.max(...xs) - Math.min(...xs)) / Math.max(1, z.x1 - z.x0);
+    const fd = (Math.max(...ys) - Math.min(...ys)) / Math.max(1, z.y1 - z.y0);
+    if (fw > 0.45 && fd > 0.45) return true;
+  }
+  return false;
+}
 
 function fixtureCandidates(rc: RoomCtx, fx: Fixture, shafts: readonly Rect[], max = 60): FixPos[] {
   const out: FixPos[] = [];
@@ -338,7 +441,8 @@ function fixtureCandidates(rc: RoomCtx, fx: Fixture, shafts: readonly Rect[], ma
       if (ts[ts.length - 1] !== L - fx.len) ts.push(L - fx.len);
       for (const t of ts) {
         const { body, zone } = onWall(n, side, t, fx.len, fx.depth, fx.zone[1], fx.zone[0]);
-        if (!bodyOk(rc, body)) continue;
+        if (!bodyOk(rc, body) || rc.revealZones.some((z) => overlaps(z, body))) continue;
+        if (swingCoversHalf(rc, onWall(n, side, t, fx.len, fx.depth, fx.normZone[1], fx.normZone[0]).zone)) continue;
         const horiz = side === 'S' || side === 'N';
         const padded = horiz ? R(body.x0 - fx.pad, body.y0, body.x1 + fx.pad, body.y1) : R(body.x0, body.y0 - fx.pad, body.x1, body.y1 + fx.pad);
         // the side distance applies to walls too (inside the room); a zone that leaves the room is shifted: the
@@ -370,7 +474,12 @@ function compatible(a: FixPos, b: FixPos): boolean {
 }
 
 function solveSanitary(rc: RoomCtx, sets: readonly (readonly Fixture[])[], shafts: readonly Rect[]): FixPos[] {
-  for (const set of sets) {
+  return solveSanitaryAt(rc, sets, shafts).pick;
+}
+
+/** erste lösbare Ausstattung (Index in `sets`, sets.length = keine) */
+function solveSanitaryAt(rc: RoomCtx, sets: readonly (readonly Fixture[])[], shafts: readonly Rect[]): { pick: FixPos[]; index: number } {
+  for (const [index, set] of sets.entries()) {
     const cands = set.map((fx) => fixtureCandidates(rc, fx, shafts));
     if (cands.some((cs) => cs.length === 0)) continue;
     const pick: FixPos[] = [];
@@ -386,18 +495,31 @@ function solveSanitary(rc: RoomCtx, sets: readonly (readonly Fixture[])[], shaft
       }
       return false;
     };
-    if (rec(0)) return pick;
+    if (rec(0)) return { pick, index };
   }
-  return [];
+  return { pick: [], index: sets.length };
+}
+
+/** Ausstattungen eines Sanitärraums, beste zuerst: je Ausstattung mit empfohlener, dann mit Mindesttiefe der Bewegungsflächen */
+function sanitarySets(rc: RoomCtx, u: Unit): Fixture[][] {
+  const bf = u.mode !== 'standard';
+  // je Ausstattung zuerst mit der empfohlenen, dann mit der Mindesttiefe der Bewegungsflächen
+  const sets: Fixture[][] = [];
+  for (const tierSets of [FIX('rec'), FIX('min')].map((F) => {
+    const shower: Fixture = bf ? { ...F.shower, len: 1200, depth: 1200 } : F.shower;
+    const small: Fixture = { ...F.shower, len: M(STELLMASSE.duscheMin[0]), depth: M(STELLMASSE.duscheMin[1]) };
+    return rc.room.type === 'WC'
+      ? [[F.wc, F.handbasin], [F.wc]]
+      // kleineres Becken vor dem Verzicht auf die Dusche (Waschtisch ≥ 0,55 m tief, DIN 18022)
+      : [[F.tub, F.wc, F.basin], [shower, F.wc, F.basin], [small, F.wc, F.basin], [shower, F.wc, F.handbasin], [small, F.wc, F.handbasin], [F.wc, F.basin], [F.basin]];
+  })) sets.push(...tierSets);
+  // Reihenfolge: Ausstattung vor Tiefe (volle Ausstattung mit Mindesttiefe vor weniger Objekten mit empfohlener Tiefe)
+  const half = sets.length / 2;
+  return Array.from({ length: half }, (_, i) => [sets[i] as Fixture[], sets[half + i] as Fixture[]]).flat();
 }
 
 function furnishSanitary(c: Ctx, rc: RoomCtx, u: Unit, shafts: readonly Rect[]): void {
-  const bf = u.mode !== 'standard';
-  const shower: Fixture = bf ? { ...FIX.shower, len: 1200, depth: 1200 } : FIX.shower;
-  const sets: Fixture[][] = rc.room.type === 'WC'
-    ? [[FIX.wc, FIX.handbasin], [FIX.wc]]
-    : [[FIX.tub, FIX.wc, FIX.basin], [shower, FIX.wc, FIX.basin], [{ ...FIX.shower, len: 800, depth: 800 }, FIX.wc, FIX.basin], [FIX.wc, FIX.basin], [FIX.basin]];
-  const pick = solveSanitary(rc, sets, shafts);
+  const pick = solveSanitary(rc, sanitarySets(rc, u), shafts);
   for (const p of pick) {
     rc.solids.push(p.body);
     const f = frameOf(p.body, p.side);
@@ -428,34 +550,50 @@ function furnishKitchen(c: Ctx, rc: RoomCtx, u: Unit, shafts: readonly Rect[]): 
   if (!runs.length) return;
   const shDist = (p: Vec2) => (shafts.length ? Math.min(...shafts.map((s) => Math.hypot(p.x - (s.x0 + s.x1) / 2, p.y - (s.y0 + s.y1) / 2))) : 0);
   // a run whose back is no wall (probe on an inner edge of the net-rect decomposition of an L room) moves to a
-  // free wall of the same length for the drawing
-  const fixed: Rect[] = runs.map((r) => {
+  // free wall of the same length for the drawing; runs are placed one after another (a moved run keeps off the others)
+  let i = 0;
+  for (const r of runs) {
     const horiz = r.x1 - r.x0 >= r.y1 - r.y0;
     const back = wallSides(rc, r).filter((s) => (horiz ? s === 'S' || s === 'N' : s === 'W' || s === 'E'));
-    if (back.length) return r;
-    const f = placeAlongWall(rc, [Math.max(r.x1 - r.x0, r.y1 - r.y0)], 600, 1200, false);
-    return f ? f.r : r;
-  });
-  fixed.forEach((r, i) => {
-    const f = backFrame(rc, r, true);
+    let f0: Frame | null = back.length ? backFrame(rc, r, true) : placeAlongWall(rc, [Math.max(r.x1 - r.x0, r.y1 - r.y0)], KITCHEN_DEPTH, [KITCHEN_FRONT], false);
+    if (!f0 && !rc.solids.some((q) => overlaps(q, r))) f0 = backFrame(rc, r, true);
+    if (!f0 || rc.solids.some((q) => overlaps(q, f0!.r))) continue;
+    // Abstand zur Türleibung ≥ 0,10 m (DIN 18022 3.5): die Zeile wird am betroffenen Ende gekürzt
+    const f = clearOfReveals(rc, f0);
+    if (!f) continue;
+    const k = i++;
     const sinkAtStart = shDist(fp(f, 0, 0)) <= shDist(fp(f, f.len, 0));
     const single = runs.length === 1;
-    drawKitchen(c, f, `${rc.room.id}:kitchen${i}`, single || i === 0, single || i === 1, sinkAtStart);
-    obj(c, `${rc.room.id}:kitchen${i}`, `${rc.room.id}:kitchen${i}`, 'kuechenzeile', rc.room.id, f.r, f.side);
-    rc.solids.push(r);
-    // work strip in front of the run stays free of other objects (movement areas may cross it)
-    rc.doorZones.push(fr(f, 0, f.depth, f.len, f.depth + 1000));
-  });
+    drawKitchen(c, f, `${rc.room.id}:kitchen${k}`, single || k === 0, single || k === 1, sinkAtStart);
+    obj(c, `${rc.room.id}:kitchen${k}`, `${rc.room.id}:kitchen${k}`, 'kuechenzeile', rc.room.id, f.r, f.side);
+    rc.solids.push(f.r);
+    // Bewegungsfläche vor der Zeile (1,20 m) bleibt frei von anderen Stellflächen (Bewegungsflächen dürfen hinein)
+    rc.doorZones.push(fr(f, 0, f.depth, f.len, f.depth + KITCHEN_FRONT));
+  }
 }
 
-interface TablePlan { table: Rect; chairs: Rect[]; zone: Rect }
+/** Zeile ohne Überschneidung mit den Leibungszonen der Türen: kleinste Kürzung an den Enden (Schritte 50 mm, höchstens 0,60 m) */
+function clearOfReveals(rc: RoomCtx, f: Frame): Frame | null {
+  for (let k = 0; k <= 600 && f.len - k >= 600; k += 50) {
+    for (let a = 0; a <= k; a += 50) {
+      const r = fr(f, a, 0, f.len - (k - a), f.depth);
+      if (!rc.revealZones.some((z) => overlaps(z, r))) return k === 0 ? f : frameOf(r, f.side);
+    }
+  }
+  return null;
+}
 
-/** Table of `t` (long × short) centred at p, long side along x (rot false) or y; chairs out (0,10 m) or pushed under. */
-function tablePlan(p: Vec2, t: [Mm, Mm], rot: boolean, seatsLong: number, ends: boolean, pushed: boolean): TablePlan {
+interface TablePlan { table: Rect; chairs: Rect[]; wallZone: Rect[]; objZone: Rect[] }
+
+/**
+ * Table of `t` (long × short) centred at p, long side along x (rot false) or y; chairs 0,10 m off the table. Bewegungsflächen nur
+ * an den Stuhlseiten (Längsseiten, bei `ends` auch die Stirnseiten): Stuhlzone + 0,30 m bis zur Wand (`wallZone`, im Raum) und
+ * Stuhlzone + 0,70 m bis zu anderen Möbeln (`objZone`, frei von Stellflächen). Stirnseiten ohne Stühle dürfen an der Wand stehen.
+ */
+function tablePlan(p: Vec2, t: [Mm, Mm], rot: boolean, seatsLong: number, ends: boolean): TablePlan {
   const [L, W] = rot ? [t[1], t[0]] : t;
   const table = R(p.x - L / 2, p.y - W / 2, p.x + L / 2, p.y + W / 2);
-  const off = pushed ? CHAIR_PUSHED - CHAIR : CHAIR_GAP; // distance table edge → chair inner edge (negative = under)
-  const side = pushed ? DINING_SIDE_TIGHT : DINING_SIDE;
+  const off = CHAIR_GAP;
   const chairs: Rect[] = [];
   const long = rot ? W : L; // length of the seated side
   for (let k = 0; k < seatsLong; k++) {
@@ -477,9 +615,14 @@ function tablePlan(p: Vec2, t: [Mm, Mm], rot: boolean, seatsLong: number, ends: 
       chairs.push(R(p.x - CHAIR / 2, table.y0 - off - CHAIR, p.x + CHAIR / 2, table.y0 - off));
     }
   }
-  const endFree = ends ? side : 0;
-  const zone = !rot ? R(table.x0 - endFree, table.y0 - side, table.x1 + endFree, table.y1 + side) : R(table.x0 - side, table.y0 - endFree, table.x1 + side, table.y1 + endFree);
-  return { table, chairs, zone };
+  const zones = (d: Mm): Rect[] => {
+    const a = CHAIR_ZONE + d;
+    // Längsseiten (mit Stühlen) über die Tischlänge, Stirnseiten nur mit Stühlen
+    const longSides = !rot ? [R(table.x0, table.y1, table.x1, table.y1 + a), R(table.x0, table.y0 - a, table.x1, table.y0)] : [R(table.x1, table.y0, table.x1 + a, table.y1), R(table.x0 - a, table.y0, table.x0, table.y1)];
+    const endSides = !ends ? [] : !rot ? [R(table.x1, table.y0, table.x1 + a, table.y1), R(table.x0 - a, table.y0, table.x0, table.y1)] : [R(table.x0, table.y1, table.x1, table.y1 + a), R(table.x0, table.y0 - a, table.x1, table.y0)];
+    return [...longSides, ...endSides];
+  };
+  return { table, chairs, wallZone: zones(DINING_WALL), objZone: zones(DINING_OBJ) };
 }
 
 /** seat programmes by rooms of the unit (Nutzer 06.11.2026), best first */
@@ -504,28 +647,36 @@ function furnishDining(c: Ctx, rc: RoomCtx, u: Unit, zi: number): boolean {
   const target = seed ? center(seed) : center(rc.ns[0] as Rect);
   // positions on a 125 grid in the net rects, nearest to the probe's dining rect first
   const pts: Vec2[] = [];
+  // Raster 125 mm von beiden Rändern der Nettorechtecke (Stirnseite bündig an der Wand auf beiden Seiten möglich)
+  const axis = (a: number, b: number): number[] => {
+    const v = new Set<number>();
+    for (let x = a + 400; x <= b - 400; x += 125) v.add(x);
+    for (let x = b - 400; x >= a + 400; x -= 125) v.add(x);
+    return [...v].sort((p, q) => p - q);
+  };
   for (const n of rc.ns.slice(0, 3)) {
-    for (let x = n.x0 + 400; x <= n.x1 - 400; x += 125) for (let y = n.y0 + 400; y <= n.y1 - 400; y += 125) pts.push({ x, y });
+    for (const x of axis(n.x0, n.x1)) for (const y of axis(n.y0, n.y1)) pts.push({ x, y });
   }
   pts.sort((a, b) => Math.hypot(a.x - target.x, a.y - target.y) - Math.hypot(b.x - target.x, b.y - target.y) || a.x - b.x || a.y - b.y);
   const cand = pts;
   for (const prog of diningProgrammes(zi)) {
-    for (const pushed of [false, true]) {
-      for (const p of cand) {
-        for (const rot of [false, true]) {
-          const plan = tablePlan(p, prog.t, rot, prog.seatsLong, prog.ends, pushed);
-          if (!bodyOk(rc, plan.table) || !plan.chairs.every((ch) => bodyOk(rc, ch)) || !zoneOk(rc, plan.zone)) continue;
-          // the zone behind the chairs must not cover door swings of the room completely – a door zone may be
-          // crossed (circulation), but the table itself keeps out of it (bodyOk)
-          const id = `${rc.room.id}:dining`;
-          // chairs first, the table (white) covers the pushed-in part of the chairs
-          for (const ch of plan.chairs) rect(c, ch, id);
-          rect(c, plan.table, id);
-          obj(c, id, id, 'esstisch', rc.room.id, plan.table, 'S');
-          plan.chairs.forEach((ch, k) => obj(c, `${id}:stuhl${k}`, id, 'stuhl', rc.room.id, ch, chairBack(ch, plan.table)));
-          rc.solids.push(plan.table, ...plan.chairs, plan.zone);
-          return true;
-        }
+    for (const p of cand) {
+      for (const rot of [false, true]) {
+        const plan = tablePlan(p, prog.t, rot, prog.seatsLong, prog.ends);
+        if (!bodyOk(rc, plan.table) || !plan.chairs.every((ch) => bodyOk(rc, ch))) continue;
+        // hinter den Stühlen: 0,30 m bis zur Wand (im Raum), 0,70 m bis zu anderen Stellflächen; Bewegungsflächen anderer
+        // Möbel und Türzonen dürfen sie überlagern
+        if (!plan.wallZone.every((z) => inRoom(rc, z)) || plan.objZone.some((z) => rc.solids.some((q) => overlaps(q, z)))) continue;
+        const id = `${rc.room.id}:dining`;
+        // chairs first, the table (white) on top
+        for (const ch of plan.chairs) rect(c, ch, id);
+        rect(c, plan.table, id);
+        obj(c, id, id, 'esstisch', rc.room.id, plan.table, 'S');
+        plan.chairs.forEach((ch, k) => obj(c, `${id}:stuhl${k}`, id, 'stuhl', rc.room.id, ch, chairBack(ch, plan.table)));
+        rc.solids.push(plan.table, ...plan.chairs);
+        // die Flächen hinter den Stühlen bleiben frei von später gestellten Möbeln
+        rc.doorZones.push(...plan.objZone);
+        return true;
       }
     }
   }
@@ -538,14 +689,16 @@ function drawSofaWithTable(c: Ctx, rc: RoomCtx, f: Frame): void {
   obj(c, `${rc.room.id}:sofa`, `${rc.room.id}:sofa`, 'sofa', rc.room.id, f.r, f.side);
   rc.solids.push(f.r);
   // coffee table 0,80 × 0,60 m (office „Beistelltisch“) 0,40 m in front of the sofa
-  const t = fr(f, (len - 800) / 2, 850 + 400, (len + 800) / 2, 850 + 400 + 600);
-  const free = fr(f, 0, 850, len, 850 + 400 + 600 + 600);
+  const t = fr(f, (len - 800) / 2, SOFA_DEPTH + COFFEE_GAP, (len + 800) / 2, SOFA_DEPTH + COFFEE_GAP + 600);
+  const free = fr(f, 0, SOFA_DEPTH, len, SOFA_DEPTH + COFFEE_GAP + 600 + 600);
   if (bodyOk(rc, t) && zoneOk(rc, free)) {
     rect(c, t, `${rc.room.id}:sofa`);
     obj(c, `${rc.room.id}:sofa:tisch`, `${rc.room.id}:sofa`, 'couchtisch', rc.room.id, t, f.side);
     rc.solids.push(t);
   }
-  rc.solids.push(fr(f, 0, 850, len, 850 + 400));
+  rc.solids.push(fr(f, 0, SOFA_DEPTH, len, SOFA_DEPTH + COFFEE_GAP));
+  // Bewegungsfläche vor dem Sofa (0,70 m) bleibt frei von anderen Stellflächen (der Couchtisch gehört zur Gruppe)
+  rc.doorZones.push(fr(f, 0, SOFA_DEPTH, len, SOFA_DEPTH + SOFA_FRONT));
 }
 
 /** Sofa on the probe position (2,20 × 0,90 m) drawn as office Canapé 3er (2,00 × 0,85 m); false if there is none. */
@@ -554,15 +707,17 @@ function furnishSofa(c: Ctx, rc: RoomCtx, u: Unit): boolean {
   if (!sofa) return false;
   const f0 = backFrame(rc, sofa, true);
   const len = Math.min(2000, f0.len);
-  const s = fr(f0, (f0.len - len) / 2, 0, (f0.len + len) / 2, 850);
+  const s = fr(f0, (f0.len - len) / 2, 0, (f0.len + len) / 2, SOFA_DEPTH);
   if (!bodyOk(rc, s)) return false;
-  drawSofaWithTable(c, rc, frameOf(s, f0.side));
+  const f = frameOf(s, f0.side);
+  if (!zoneOk(rc, fr(f, 0, SOFA_DEPTH, len, SOFA_DEPTH + SOFA_FRONT))) return false;
+  drawSofaWithTable(c, rc, f);
   return true;
 }
 
 /** Fallback without a passing sofa probe: Canapé 3er / 2er along a free wall with 1,20 m in front (EV-08). */
 function furnishSofaFallback(c: Ctx, rc: RoomCtx): void {
-  const f = placeAlongWall(rc, [2000, 1800, 1600], 850, 1200, false);
+  const f = placeAlongWall(rc, [2000, 1800, 1600], SOFA_DEPTH, [1200], false);
   if (f) drawSofaWithTable(c, rc, f);
 }
 
@@ -576,8 +731,8 @@ function furnishSofaFallback(c: Ctx, rc: RoomCtx): void {
  */
 function furnishBedFallback(c: Ctx, rc: RoomCtx): void {
   const dbl = rc.room.type === 'SCHLAFEN';
-  const bw = dbl ? 1800 : 900;
-  const bl = 2000;
+  const bw = M(dbl ? STELLMASSE.bett.doppel : STELLMASSE.bett.einzel);
+  const bl = BED_LEN;
   let best: { f: Frame; score: number } | null = null;
   for (const n of rc.ns.slice(0, 2)) {
     for (const side of SIDES) {
@@ -617,12 +772,12 @@ function furnishBed(c: Ctx, rc: RoomCtx, u: Unit): void {
   const W = pos.x1 - pos.x0;
   const H = pos.y1 - pos.y0;
   // the probe rect is (bed width + side access) along the wall × bed length into the room
-  const depthAlongY = Math.abs(H - 2000) <= Math.abs(W - 2000);
+  const depthAlongY = Math.abs(H - BED_LEN) <= Math.abs(W - BED_LEN);
   const len = depthAlongY ? H : W;
   const sides = wallSides(rc, pos);
   const head: Side = depthAlongY ? (sides.includes('S') ? 'S' : sides.includes('N') ? 'N' : 'S') : sides.includes('W') ? 'W' : sides.includes('E') ? 'E' : 'W';
   const f0 = frameOf(pos, head);
-  const bw = Math.min(f0.len, dbl ? 1800 : 900);
+  const bw = Math.min(f0.len, M(dbl ? STELLMASSE.bett.doppel : STELLMASSE.bett.einzel));
   // double bed in the middle of its access zones, single bed with a long side against a wall where there is one
   let u0 = (f0.len - bw) / 2;
   if (!dbl) {
@@ -630,7 +785,7 @@ function furnishBed(c: Ctx, rc: RoomCtx, u: Unit): void {
     const endWall = isWallAt(rc, fp(f0, f0.len + 20, len / 2));
     u0 = startWall ? 0 : endWall ? f0.len - bw : 0;
   }
-  const body = fr(f0, u0, 0, u0 + bw, Math.min(len, 2000));
+  const body = fr(f0, u0, 0, u0 + bw, Math.min(len, BED_LEN));
   const f = frameOf(body, head);
   drawBed(c, f, `${rc.room.id}:bed`);
   obj(c, `${rc.room.id}:bed`, `${rc.room.id}:bed`, dbl ? 'bett-doppel' : 'bett-einzel', rc.room.id, f.r, f.side);
@@ -641,9 +796,13 @@ function furnishBed(c: Ctx, rc: RoomCtx, u: Unit): void {
 
 const isWallAt = (rc: RoomCtx, p: Vec2): boolean => !pointInPolygon(p, rc.room.polygonNet);
 
-/** Wardrobe / desk along a free wall: longest fitting length first, never in front of a window or a door. */
-function placeAlongWall(rc: RoomCtx, lens: readonly Mm[], depth: Mm, front: Mm, avoidWindows: boolean): Frame | null {
-  for (const len of lens) {
+/**
+ * Wardrobe / desk along a free wall: longest fitting length first (je Länge zuerst mit der empfohlenen, dann mit der
+ * Mindesttiefe der Bewegungsfläche `fronts`), never in front of a window or a door. `extra`: Stellfläche, die über die
+ * Vorderkante hinausragt (Schreibtischstuhl), bleibt ebenfalls frei.
+ */
+function placeAlongWall(rc: RoomCtx, lens: readonly Mm[], depth: Mm, fronts: readonly Mm[], avoidWindows: boolean, extra = 0): Frame | null {
+  for (const len of lens) for (const front of fronts) {
     let best: { f: Frame; score: number } | null = null;
     for (const n of rc.ns.slice(0, 2)) {
       for (const side of SIDES) {
@@ -652,6 +811,7 @@ function placeAlongWall(rc: RoomCtx, lens: readonly Mm[], depth: Mm, front: Mm, 
           if (t < 0 || t + len > L) continue;
           const { body, zone } = onWall(n, side, t, len, depth, front);
           if (!bodyOk(rc, body) || !zoneOk(rc, zone)) continue;
+          if (extra > 0 && !bodyOk(rc, onWall(n, side, t, len, depth + extra, 0).body)) continue;
           if (avoidWindows && rc.windowZones.some((w) => overlaps(w, body))) continue;
           if (!wallSides(rc, body).includes(side)) continue;
           // prefer corners
@@ -667,15 +827,18 @@ function placeAlongWall(rc: RoomCtx, lens: readonly Mm[], depth: Mm, front: Mm, 
 
 function furnishBedroomExtras(c: Ctx, rc: RoomCtx): void {
   const dbl = rc.room.type === 'SCHLAFEN';
-  const ward = placeAlongWall(rc, dbl ? [2400, 2000, 1600] : [1200, 1000, 800], WARDROBE_DEPTH, FRONT_FREE, true);
+  // Raumpilot: je Person ≥ 1,10 m (Doppelzimmer 2,20 m); kleinere nur, wo die Norm-Breite nicht passt
+  const lens = dbl ? [2400, 2 * WARDROBE_PERSON, 2000, 1600] : [1200, WARDROBE_PERSON, 1000, 800];
+  const ward = placeAlongWall(rc, lens, WARDROBE_DEPTH, WARDROBE_FRONT, true);
   if (ward) {
     drawWardrobe(c, ward, `${rc.room.id}:wardrobe`);
     obj(c, `${rc.room.id}:wardrobe`, `${rc.room.id}:wardrobe`, 'kleiderschrank', rc.room.id, ward.r, ward.side);
-    rc.solids.push(ward.r, fr(ward, 0, ward.depth, ward.len, ward.depth + FRONT_FREE));
+    rc.solids.push(ward.r);
+    rc.doorZones.push(fr(ward, 0, ward.depth, ward.len, ward.depth + (WARDROBE_FRONT[WARDROBE_FRONT.length - 1] as Mm)));
   }
   if (!dbl) {
     // desk 1,20 × 0,60 m (office „Schreibtisch“) with its chair
-    const desk = placeAlongWall(rc, [1200, 1000], 600, FRONT_FREE, false);
+    const desk = placeAlongWall(rc, [1200, 1000], DESK_DEPTH, DESK_FRONT, false, CHAIR - 150);
     if (desk) {
       const id = `${rc.room.id}:desk`;
       const chair = fr(desk, desk.len / 2 - CHAIR / 2, desk.depth - 150, desk.len / 2 + CHAIR / 2, desk.depth - 150 + CHAIR);
@@ -683,9 +846,95 @@ function furnishBedroomExtras(c: Ctx, rc: RoomCtx): void {
       rect(c, desk.r, id);
       obj(c, id, id, 'schreibtisch', rc.room.id, desk.r, desk.side);
       obj(c, `${id}:stuhl`, id, 'stuhl', rc.room.id, chair, OPPOSITE[desk.side]);
-      rc.solids.push(desk.r);
+      rc.solids.push(desk.r, chair);
+      rc.doorZones.push(fr(desk, 0, desk.depth, desk.len, desk.depth + (DESK_FRONT[DESK_FRONT.length - 1] as Mm)));
     }
   }
+}
+
+// --------------------------------------------------------------------------------------------------------------------
+// Türen der Sanitärräume (VDI 6000-1 9.2): der Aufschlag überdeckt höchstens die Hälfte einer Bewegungsfläche
+// --------------------------------------------------------------------------------------------------------------------
+
+const unitShafts = (u: Unit, floor: FloorPlan): Rect[] => {
+  const own = floor.shafts.filter((s) => u.shaftIds.includes(s.id)).map((s) => s.rect);
+  return own.length ? own : floor.shafts.map((s) => s.rect);
+};
+
+/**
+ * Türen einer Wohnung mit normgerechtem Aufschlag in Bad und WC (Standard; barrierefrei schlagen sie schon nach außen bzw.
+ * sind Schiebetüren): Lässt der Aufschlag in den Raum die beste Ausstattung (dieselbe wie ohne Aufschlag) nicht zu, wird – in
+ * dieser Reihenfolge – der Anschlag gewechselt, die Tür nach außen geschlagen (in den Nachbarraum, ohne andere Aufschläge und
+ * Stellflächen der Möbelproben zu treffen) oder eine Schiebetür gesetzt. null = keine Änderung.
+ */
+export function normDoors(u: Unit, floor: FloorPlan): Door[] | null {
+  if (u.mode !== 'standard') return null;
+  const shafts = unitShafts(u, floor);
+  const wallOf = (id: Id) => u.walls.find((w) => w.id === id) ?? floor.walls.find((w) => w.id === id);
+  const rectsOf = new Map(u.rooms.map((r) => [r.id, r.axisRects]));
+  const sectorOf = (d: Door): SwingSector | null => swingSector(d, wallOf(d.wallId), rectsOf.get(d.swingInto));
+  let doors = u.doors;
+  let changed = false;
+  for (const room of [...u.rooms].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+    if (room.type !== 'BAD' && room.type !== 'WC') continue;
+    const inward = doors.filter((d) => d.swingInto === room.id && d.swing !== 'sliding' && d.kind !== 'freisitz' && d.between.includes(room.id));
+    if (!inward.length) continue;
+    const solve = (ds: readonly Door[], noSwing = false): number => {
+      const rc = roomCtxs({ ...u, doors: ds as Door[] }, floor).get(room.id);
+      if (!rc || !rc.ns.length) return Infinity;
+      if (noSwing) rc.swings = [];
+      return solveSanitaryAt(rc, sanitarySets(rc, u), shafts).index;
+    };
+    const now = solve(doors);
+    const best = solve(doors, true);
+    if (now <= best) continue;
+    for (const d0 of inward) {
+      const i = doors.indexOf(d0);
+      const other = d0.between.find((x) => x !== room.id) ?? null;
+      const flip: Door['hinge'] = d0.hinge === 'a' ? 'b' : 'a';
+      const alts: Door[] = [{ ...d0, hinge: flip }];
+      if (other && rectsOf.has(other)) alts.push({ ...d0, swingInto: other }, { ...d0, swingInto: other, hinge: flip });
+      alts.push({ ...d0, swing: 'sliding' });
+      const others = doors.filter((x) => x !== d0).map(sectorOf).filter((x): x is SwingSector => !!x);
+      for (const alt of alts) {
+        const sec = alt.swing === 'sliding' ? null : sectorOf(alt);
+        if (sec && others.some((q) => swingsCollide(sec, q))) continue;
+        // nach außen: nicht über Stellflächen der Möbelproben des Nachbarraums (Einbauschrank, Waschmaschine …)
+        if (sec && alt.swingInto !== room.id) {
+          const r = sec.r;
+          const box: Rect = R(sec.hinge.x, sec.hinge.y, sec.hinge.x + (sec.n.x + sec.o.x) * r, sec.hinge.y + (sec.n.y + sec.o.y) * r);
+          if (u.probes.some((p) => p.roomId === alt.swingInto && p.pass && p.placements.some((q) => overlaps(q, box)))) continue;
+        }
+        const ds = doors.slice();
+        ds[i] = alt;
+        if (solve(ds) <= best) {
+          doors = ds;
+          changed = true;
+          break;
+        }
+      }
+      if (doors[i] !== d0) break;
+    }
+  }
+  return changed ? doors as Door[] : null;
+}
+
+const NORM_DOORS = new WeakMap<Variant, Variant>();
+const NORM_DONE = new WeakSet<Variant>();
+/** Variante mit normgerechten Türen der Sanitärräume (normDoors); Zeichnung, Bauteilmodell und Türliste lesen dieselbe Fassung */
+export function withNormDoors(v: Variant): Variant {
+  if (NORM_DONE.has(v)) return v;
+  const hit = NORM_DOORS.get(v);
+  if (hit) return hit;
+  let out = v;
+  const units = v.floor.units.map((u) => {
+    const ds = normDoors(u, v.floor);
+    return ds ? { ...u, doors: ds } : u;
+  });
+  if (units.some((u, i) => u !== v.floor.units[i])) out = { ...v, floor: { ...v.floor, units } };
+  NORM_DOORS.set(v, out);
+  NORM_DONE.add(out);
+  return out;
 }
 
 // --------------------------------------------------------------------------------------------------------------------
@@ -718,9 +967,8 @@ function furnishUnit(u: Unit, floor: FloorPlan): { prims: FurnPrim[]; objects: F
 function furnishCompute(u: Unit, floor: FloorPlan): { prims: FurnPrim[]; objects: FurnObject[] } {
   const c: Ctx = { out: [], unitId: u.id, objs: [] };
   const zi = Number.parseInt(u.unitType, 10) || 1;
-  const rcs = roomCtxs(u);
-  const shafts = floor.shafts.filter((s) => u.shaftIds.includes(s.id)).map((s) => s.rect);
-  const allShafts = shafts.length ? shafts : floor.shafts.map((s) => s.rect);
+  const rcs = roomCtxs(u, floor);
+  const allShafts = unitShafts(u, floor);
   const isK = (r: Room) => r.tag === 'k' || r.mergedTags.includes('k') || r.tag.split('+').includes('k') || ['KUECHE', 'WOHNKUECHE', 'KOCHNISCHE'].includes(r.type);
   const isE = (r: Room) => r.tag === 'e' || r.mergedTags.includes('e') || r.tag.split('+').includes('e') || r.type === 'ESSEN' || r.type === 'WOHNKUECHE';
   const rooms = [...u.rooms].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

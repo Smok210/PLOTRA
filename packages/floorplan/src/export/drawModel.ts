@@ -14,7 +14,7 @@ import {
 } from '@/model';
 import { fmtM2 } from '@/core';
 import { areaMm2, bboxOf, expandRect, intersection, mergeIntervals, normDeg, polygonBBox, rectToPolygon, toPlanPoint } from '@/geom';
-import { furnishPrims } from './furnish';
+import { furnishPrims, withNormDoors } from './furnish';
 import { wallContours, type WallQuad } from './wallOutline';
 
 export interface DrawOptions {
@@ -485,7 +485,9 @@ function computeBBox(prims: readonly DrawPrimitive[]): Rect {
 }
 
 /** Builds the drawing model of a variant (see file header). */
-export function buildDrawModel(v: Variant, o: DrawOptions): DrawModel {
+export function buildDrawModel(v0: Variant, o: DrawOptions): DrawModel {
+  // Türen der Sanitärräume normgerecht (VDI 6000-1 9.2), wie Bauteilmodell und Türliste (host/dto)
+  const v = withNormDoors(v0);
   const floor = v.floor;
   const rot = o.frame === 'plan' ? floor.frameRotationDeg : 0;
   const origin = floor.frameOrigin;
