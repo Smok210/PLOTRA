@@ -9,11 +9,15 @@ import { formatNumber } from '../util/math';
 import { SETBACK_STYLE, unitTypeColor } from '../scene/SceneView';
 import { NOISE_CLASSES, NOISE_CLASS_RANGE, NOISE_COLORS, SUN_BANDS, SUN_BAND_LIMITS, SUN_COLORS, noiseClassLabel, type BandMode } from './environment';
 
+export type LegendShape = 'fill' | 'line' | 'dash' | 'hatch' | 'point';
+const SHAPES: readonly LegendShape[] = ['fill', 'line', 'dash', 'hatch', 'point'];
+
 /** Eine Zeile: Farbe (Fläche oder Linie, mit Deckkraft und Randfarbe wie gezeichnet) oder Symbolbild eines Dienstes, Text, Zusatz */
 export interface LegendEntry {
   label: string;
   color?: string;
-  shape?: 'fill' | 'line';
+  /** fill Fläche · line Linie · dash gestrichelte Linie · hatch schraffierte Fläche · point Punktsymbol */
+  shape?: LegendShape;
   /** Deckkraft der Fläche wie in der Zeichnung (Standard 1) */
   opacity?: number;
   /** Randfarbe wie in der Zeichnung */
@@ -47,7 +51,7 @@ export interface ServerLegend {
   layerId: string;
   origin: 'service' | 'catalog' | 'none';
   title?: string;
-  entries: { label: string; color?: string; shape?: 'fill' | 'line'; image?: string }[];
+  entries: { label: string; color?: string; shape?: LegendShape; outline?: string; opacity?: number; image?: string }[];
   images: LegendImage[];
   note?: string;
   serviceIssue?: string;
@@ -64,7 +68,16 @@ export function layerLegendModel(name: string, g: ServerLegend): LegendModel {
     if (!e || typeof e.label !== 'string' || !e.label) continue;
     const label = tServer(e.label);
     if (safeImage(e.image)) entries.push({ label, image: e.image });
-    else if (safeColor(e.color)) entries.push({ label, color: e.color, shape: e.shape === 'line' ? 'line' : 'fill' });
+    else if (safeColor(e.color)) {
+      const shape = SHAPES.includes(e.shape as LegendShape) ? (e.shape as LegendShape) : 'fill';
+      entries.push({
+        label,
+        color: e.color,
+        shape,
+        ...(safeColor(e.outline) ? { outline: e.outline } : {}),
+        ...(typeof e.opacity === 'number' && e.opacity >= 0 && e.opacity <= 1 ? { opacity: e.opacity } : {})
+      });
+    }
   }
   const images = (Array.isArray(g.images) ? g.images : []).filter((i) => i && safeImage(i.src) && i.width > 0 && i.height > 0).map((i) => ({ src: i.src, width: i.width, height: i.height }));
   const has = entries.length > 0 || images.length > 0;

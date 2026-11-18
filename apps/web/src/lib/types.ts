@@ -274,6 +274,8 @@ export interface UserSettings {
   aiChatMode?: AgentMode;
   /** Lernen aus Korrekturen (Dok. 52 §3): 'on' Büro und global (Standard), 'office' nur fürs eigene Büro, 'off' aus */
   learning?: 'on' | 'office' | 'off';
+  /** Kartenebenen im Hintergrund vorladen (Dok. 56 §3): 'all' Standard, 'onDemand' erst beim Einschalten */
+  preloadLayers?: 'all' | 'onDemand';
 }
 
 export type AgentMode = 'read-only' | 'ask-for-approval' | 'accept-edits';

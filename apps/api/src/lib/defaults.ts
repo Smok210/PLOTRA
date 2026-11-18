@@ -41,6 +41,8 @@ export const DEFAULT_USER_SETTINGS = {
   projectDefaults: DEFAULT_GLOBAL_INPUTS,
   onboarding: { firstBuildingGuideCompleted: false },
   aiChatMode: 'ask-for-approval',
+  /** Kartenebenen im Hintergrund vorladen (Dok. 56 §3) */
+  preloadLayers: 'all',
 };
 
 export const DEFAULT_MARKETING_CONSENT = {

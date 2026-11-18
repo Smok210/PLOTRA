@@ -29,6 +29,7 @@
     cadastre: { label: 'Cadastre', icon: 'parcel' },
     planning: { label: 'Planning law', icon: 'zone-site' },
     value: { label: 'Land values', icon: 'receipt' },
+    demography: { label: 'Population & housing', icon: 'users' },
     environment: { label: 'Environment & risks', icon: 'alert' },
     protection: { label: 'Protected areas & monuments', icon: 'shield' }
   };

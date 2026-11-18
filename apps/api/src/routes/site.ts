@@ -1,0 +1,59 @@
+/**
+ * Standortanalyse (Dok. 56 §4):
+ *
+ *   GET  /api/site-analysis/:projectId          → { status: 'ready' | 'running' | 'none', analysis: SiteAnalysis | null }
+ *   POST /api/site-analysis/:projectId/refresh  → startet einen neuen Lauf (Ergebnis per Ereignis siteAnalysisUpdated)
+ *
+ * Der GET-Abruf startet einen Lauf, wenn noch kein passendes Ergebnis vorliegt, und wartet höchstens kurz darauf. Gesendet
+ * werden an die Dienste nur Koordinaten. Die Werte sind orientierend und ersetzen weder Gutachten noch Planungsauskunft.
+ */
+import { Router } from 'express';
+import type { Ctx } from '../context.js';
+import { PERMISSIONS } from '../db.js';
+import { authOf, requireAuth } from '../lib/auth.js';
+import { HttpError } from '../lib/errors.js';
+import { requireProject } from '../lib/permissions.js';
+import { createLimiter } from '../lib/rateLimit.js';
+import { cachedSiteAnalysis, RETRY_FAILED_AFTER_MS, siteAnalysisRunning, startSiteAnalysis } from '../lib/site/index.js';
+
+/** neue Läufe je Nutzer und Stunde (jeder Lauf fragt rund 20 öffentliche Dienste ab) */
+const REFRESH_PER_HOUR = 30;
+/** so lange wartet der GET-Abruf auf einen laufenden Lauf (ms), danach antwortet er mit status 'running' */
+const WAIT_MS = 1500;
+
+export function siteRouter(ctx: Ctx): Router {
+  const r = Router();
+  const perHour = createLimiter(REFRESH_PER_HOUR, 60 * 60 * 1000);
+  r.use('/site-analysis', requireAuth(ctx));
+
+  r.get('/site-analysis/:projectId', async (req, res) => {
+    const projectId = req.params.projectId as string;
+    const access = requireProject(ctx, authOf(req).user.id, projectId);
+    let analysis = cachedSiteAnalysis(ctx, projectId);
+    // Leserechte genügen zum Ansehen; einen Lauf starten nur Mitglieder mit Schreibrecht
+    // fehlende Teile (Dienst war nicht erreichbar) frühestens nach 10 min automatisch neu versuchen; sofort nur per „Neu laden“
+    const retryFailed = !!analysis && (analysis.failed.length > 0 || !!analysis.pending?.length) && Date.now() - Date.parse(analysis.computedAt) > RETRY_FAILED_AFTER_MS;
+    if ((!analysis || retryFailed) && !siteAnalysisRunning(projectId) && access.permissions.includes(PERMISSIONS.UPDATE_PROJECT)) {
+      const job = startSiteAnalysis(ctx, projectId);
+      const done = await Promise.race([job, new Promise<'wait'>((ok) => setTimeout(() => ok('wait'), WAIT_MS))]);
+      if (done !== 'wait' && done) analysis = done;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ status: siteAnalysisRunning(projectId) ? 'running' : analysis ? 'ready' : 'none', analysis });
+  });
+
+  r.post('/site-analysis/:projectId/refresh', (req, res) => {
+    const { user } = authOf(req);
+    const projectId = req.params.projectId as string;
+    requireProject(ctx, user.id, projectId, PERMISSIONS.UPDATE_PROJECT);
+    const limit = perHour.hit(user.id);
+    if (!limit.ok) {
+      res.setHeader('Retry-After', String(limit.retryAfterSec));
+      throw new HttpError(429, 'Hourly limit for site analyses reached.', { retryAfter: limit.retryAfterSec });
+    }
+    void startSiteAnalysis(ctx, projectId, true);
+    res.json({ status: 'running' });
+  });
+
+  return r;
+}

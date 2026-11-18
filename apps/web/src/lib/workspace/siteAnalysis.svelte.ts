@@ -1,0 +1,236 @@
+// Standortanalyse im Browser (Dok. 56 §4): Ergebnis vom Server (GET /site-analysis/:projectId), aktualisiert über das
+// Projekt-Ereignis `siteAnalysisUpdated`. Ein Speicher je geöffnetem Projekt; Panel „Standort“, Szenen-Overlay und Berichtsseite
+// lesen daraus. Das Datenmodell spiegelt apps/api src/lib/site/types.ts.
+import { http, TIMEOUT } from '../api/http';
+import { on as onSocket } from '../socket';
+import { t } from '../i18n/index.svelte';
+
+export type LonLat = [number, number];
+export interface SiteSource {
+  id: string;
+  name: string;
+  attribution: string;
+  license: string;
+  stand?: string;
+  url?: string;
+}
+export type PoiGroup = 'education' | 'supply' | 'mobility' | 'leisure' | 'green';
+export type PoiCategory =
+  | 'kita'
+  | 'primary_school'
+  | 'secondary_school'
+  | 'supermarket'
+  | 'bakery'
+  | 'drugstore'
+  | 'pharmacy'
+  | 'doctor'
+  | 'hospital'
+  | 'rail'
+  | 'tram'
+  | 'bus'
+  | 'carsharing'
+  | 'playground'
+  | 'sport'
+  | 'culture'
+  | 'park'
+  | 'forest'
+  | 'water';
+export interface Poi {
+  name?: string;
+  at: LonLat;
+  distance: number;
+  areaHa?: number;
+  detail?: string;
+}
+export interface PoiTopic {
+  category: PoiCategory;
+  group: PoiGroup;
+  nearest?: Poi;
+  within500: number;
+  within1000: number;
+  items: Poi[];
+}
+export interface ZensusCell {
+  population?: number;
+  rentPerSqm?: number;
+  meanAge?: number;
+  shareUnder18?: number;
+  share65plus?: number;
+  vacancy?: number;
+  householdSize?: number;
+  livingSpacePerPerson?: number;
+  ownerShare?: number;
+}
+export interface LandValue {
+  value: number;
+  year: number;
+  stand: string;
+  use?: string;
+  development?: string;
+  wgfz?: string;
+  contribution?: string;
+  redevelopment?: string;
+  zone?: string;
+  committee?: string;
+  link?: string;
+}
+export interface PlanningHit {
+  layerId: string;
+  layerName: string;
+  group: string;
+  label: string;
+  details: { key: string; value: string }[];
+}
+export interface SiteAnalysis {
+  revision: number;
+  at: LonLat;
+  computedAt: string;
+  accessibility?: { radius: number; method: 'airline'; topics: PoiTopic[]; greenShare300?: number; source: SiteSource };
+  demography?: { cell: ZensusCell; km: ZensusCell; stand: string; source: SiteSource };
+  landValues?: { current?: LandValue; series: { year: number; value: number }[]; changePa?: number; source: SiteSource; unavailable?: boolean };
+  planning?: {
+    hits: PlanningHit[];
+    checked: { layerId: string; layerName: string; ok: boolean }[];
+    hint: { paragraph: '30' | '34' | '35' | 'unknown'; reason: string };
+    noBplanData: boolean;
+  };
+  failed: ('accessibility' | 'demography' | 'landValues' | 'planning')[];
+  /** noch in Arbeit (Zwischenstand) */
+  pending?: ('accessibility' | 'demography' | 'landValues' | 'planning')[];
+  sources: SiteSource[];
+}
+
+export const POI_GROUPS: PoiGroup[] = ['education', 'supply', 'mobility', 'leisure', 'green'];
+
+export function groupLabel(g: PoiGroup): string {
+  return { education: t('Education'), supply: t('Daily needs'), mobility: t('Mobility'), leisure: t('Leisure'), green: t('Recreation & green') }[g];
+}
+
+export function categoryLabel(c: PoiCategory): string {
+  return {
+    kita: t('Day-care centre'),
+    primary_school: t('Primary school'),
+    secondary_school: t('Secondary school'),
+    supermarket: t('Supermarket'),
+    bakery: t('Bakery'),
+    drugstore: t('Drugstore'),
+    pharmacy: t('Pharmacy'),
+    doctor: t('Doctor'),
+    hospital: t('Hospital'),
+    rail: t('Rail station'),
+    tram: t('Tram stop'),
+    bus: t('Bus stop'),
+    carsharing: t('Car sharing'),
+    playground: t('Playground'),
+    sport: t('Sports facility'),
+    culture: t('Culture & community'),
+    park: t('Park'),
+    forest: t('Forest'),
+    water: t('Water')
+  }[c];
+}
+
+/** Kürzel für die Marke in der Szene (ein bis zwei Zeichen) */
+export const CATEGORY_MARK: Record<PoiCategory, string> = {
+  kita: 'K',
+  primary_school: 'GS',
+  secondary_school: 'S',
+  supermarket: 'SM',
+  bakery: 'B',
+  drugstore: 'D',
+  pharmacy: 'A',
+  doctor: 'Ä',
+  hospital: 'KH',
+  rail: 'S',
+  tram: 'T',
+  bus: 'H',
+  carsharing: 'CS',
+  playground: 'SP',
+  sport: 'Sp',
+  culture: 'Ku',
+  park: 'P',
+  forest: 'W',
+  water: 'G'
+};
+
+/** Farbe je Thema – nur aus den Farben des Designsystems D (Grünblau-Stufen, Violett, Tinte; kein Orange) */
+export const GROUP_COLOR: Record<PoiGroup, string> = {
+  education: 'var(--v-500)',
+  supply: 'var(--tinte)',
+  mobility: 'var(--g-600)',
+  leisure: 'var(--v-300)',
+  green: 'var(--g-700)'
+};
+
+export type SiteStatus = 'idle' | 'loading' | 'running' | 'ready' | 'none' | 'error';
+
+class SiteAnalysisStore {
+  projectId = $state<string | null>(null);
+  status = $state<SiteStatus>('idle');
+  analysis = $state.raw<SiteAnalysis | null>(null);
+  /** Ziele in der Szene zeigen (Panel „Standort“) */
+  showInScene = $state(false);
+  /** in der Szene gezeigte Themen */
+  sceneGroups = $state<PoiGroup[]>(['education', 'supply', 'mobility']);
+  private off: (() => void) | null = null;
+  private poll: ReturnType<typeof setTimeout> | null = null;
+
+  /** Projekt öffnen: einmal laden und auf Aktualisierungen hören */
+  open(projectId: string) {
+    if (this.projectId === projectId) return;
+    this.close();
+    this.projectId = projectId;
+    this.off = onSocket('siteAnalysisUpdated', (p) => (p === projectId || p?.projectId === projectId) && void this.load());
+    void this.load();
+  }
+
+  close() {
+    this.off?.();
+    this.off = null;
+    if (this.poll) clearTimeout(this.poll);
+    this.poll = null;
+    this.projectId = null;
+    this.analysis = null;
+    this.status = 'idle';
+    this.showInScene = false;
+  }
+
+  async load() {
+    const id = this.projectId;
+    if (!id) return;
+    if (!this.analysis) this.status = 'loading';
+    try {
+      const r = await http.get<{ status: 'ready' | 'running' | 'none'; analysis: SiteAnalysis | null }>(`/site-analysis/${id}`, { timeout: TIMEOUT.long });
+      if (this.projectId !== id) return;
+      if (r.analysis) this.analysis = r.analysis;
+      this.status = r.status === 'running' ? 'running' : r.analysis ? 'ready' : 'none';
+      // Ereignis kann verloren gehen (Verbindung kurz weg): solange gerechnet wird, alle 8 s nachsehen
+      if (this.poll) clearTimeout(this.poll);
+      this.poll = r.status === 'running' ? setTimeout(() => void this.load(), 8000) : null;
+    } catch {
+      if (this.projectId === id) this.status = this.analysis ? 'ready' : 'error';
+    }
+  }
+
+  async refresh() {
+    const id = this.projectId;
+    if (!id) return;
+    this.status = 'running';
+    try {
+      await http.post(`/site-analysis/${id}/refresh`, {});
+      if (this.poll) clearTimeout(this.poll);
+      this.poll = setTimeout(() => void this.load(), 8000);
+    } catch {
+      this.status = this.analysis ? 'ready' : 'error';
+    }
+  }
+}
+
+export const siteAnalysis = new SiteAnalysisStore();
+
+/** Entfernung lesbar: unter 1 km in 10-m-Schritten, darüber in km mit einer Nachkommastelle */
+export function formatDistance(m: number, fmt: (v: number, d: number) => string): string {
+  if (m === 0) return t('on the site');
+  if (m < 1000) return `${Math.round(m / 10) * 10} m`;
+  return `${fmt(m / 1000, 1)} km`;
+}

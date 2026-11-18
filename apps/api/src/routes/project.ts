@@ -1,4 +1,6 @@
 import { mails, sendMail } from '../lib/mail.js';
+import { preloadProjectLayers } from '../lib/layerPreload.js';
+import { startSiteAnalysis } from '../lib/site/index.js';
 import path from 'node:path';
 import { computeContextBuildings } from '../lib/contextBuilder.js';
 import { computeContextTrees } from '../lib/contextTrees.js';
@@ -79,6 +81,9 @@ export function finalizeProjectContext(ctx: Ctx, projectId: string, userId: stri
   ctx.rt.toUser(userId, 'contextReady', payload);
   ctx.rt.toProject(projectId, 'contextReady', payload);
   ctx.rt.toUser(userId, 'projectUpdated', { projectId });
+  // Kartenebenen im Hintergrund vorladen (Dok. 56 §3) und die Standortanalyse anstoßen (Dok. 56 §4)
+  void preloadProjectLayers(ctx, projectId, userId, () => ctx.rt.toProject(projectId, 'projectLayersUpdated', projectId));
+  void startSiteAnalysis(ctx, projectId);
 }
 
 export function projectRouter(ctx: Ctx): Router {

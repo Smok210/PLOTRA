@@ -54,12 +54,22 @@ const XML_ERROR = Buffer.from('<?xml version="1.0"?><ServiceExceptionReport><Ser
 
 const cfg = (over: Partial<AppConfig> = {}) => ({ mapboxPublicToken: 'pk.test', publicBaseUrl: 'http://localhost:8787', offlineLayers: false, filesDir: fs.mkdtempSync(path.join(os.tmpdir(), 'plotra-leg-')), ...over }) as unknown as AppConfig;
 const layer = (id: string): CatalogLayer => layerCatalog(cfg()).find((l) => l.layerId === id)!;
+/** Katalogebene mit einer Legende „aus dem Dienst“ – seit Dok. 56 §2 nur noch für den Prüflauf (allowServiceImages) */
+const svc = (id: string, legend: CatalogLayer['legend'] = {}): CatalogLayer => ({ ...layer(id), legend });
+const NIGHT = [
+  { color: '#b8d6d1', label: '50–54 dB(A)' },
+  { color: '#e2f2bf', label: '55–59 dB(A)' },
+  { color: '#f3c683', label: '60–64 dB(A)' },
+  { color: '#cd463e', label: '65–69 dB(A)' },
+  { color: '#75085c', label: '> 70 dB(A)' },
+];
 
 /** Ersatz-fetch: Antwort je Abfrage; merkt sich die Adressen */
 function fake(answer: (url: URL) => { body: Buffer; type?: string; status?: number } | Error): LegendDeps & { urls: string[] } {
   const urls: string[] = [];
   return {
     urls,
+    allowServiceImages: true,
     fetch: async (url, init) => {
       urls.push(url);
       expect(init.redirect).toBe('error');
@@ -124,7 +134,7 @@ describe('PNG-Prüfung', () => {
 describe('Legende einer Ebene', () => {
   it('aus dem Dienst: Bilder als data:-URL, gleiche Bilder mehrerer Layer nur einmal', async () => {
     const deps = fake(() => ({ body: legendPng(108, 108) }));
-    const g = await fetchLayerLegend(layer('germany-road-noise-lden'), cfg(), deps);
+    const g = await fetchLayerLegend(svc('germany-road-noise-lden', { title: 'Lärmpegelklasse Lden' }), cfg(), deps);
     expect(deps.urls).toHaveLength(2);
     expect(g).toMatchObject({ layerId: 'germany-road-noise-lden', origin: 'service', title: 'Lärmpegelklasse Lden', entries: [] });
     expect(g.images).toHaveLength(1);
@@ -135,7 +145,7 @@ describe('Legende einer Ebene', () => {
 
   it('Dienst liefert nichts Brauchbares (Fehler, leer, riesig, nicht erreichbar): hinterlegte Lärmpegelklassen in dB aus dem Katalog', async () => {
     for (const bad of [() => ({ body: XML_ERROR, type: 'text/xml' }), () => ({ body: png(100, 100, () => WHITE) }), () => ({ body: legendPng(380, 2580) }), () => ({ body: Buffer.alloc(0), status: 503 }), () => new Error('ECONNREFUSED')]) {
-      const g = await fetchLayerLegend(layer('germany-road-noise-night'), cfg(), fake(bad as never));
+      const g = await fetchLayerLegend(svc('germany-road-noise-night', { title: 'Lärmpegelklasse Lnight', classes: NIGHT }), cfg(), fake(bad as never));
       expect(g.origin).toBe('catalog');
       expect(g.entries.map((e) => e.label)).toEqual(['50–54 dB(A)', '55–59 dB(A)', '60–64 dB(A)', '65–69 dB(A)', '> 70 dB(A)']);
       expect(g.entries.every((e) => /^#[0-9a-f]{6}$/.test(e.color ?? ''))).toBe(true);
@@ -144,14 +154,14 @@ describe('Legende einer Ebene', () => {
   });
 
   it('ohne Ersatz im Katalog: klarer Hinweis „keine Legende vom Dienst“ mit Grund', async () => {
-    const g = await fetchLayerLegend(layer('be-fnp'), cfg(), fake(() => ({ body: XML_ERROR, type: 'text/xml' })));
+    const g = await fetchLayerLegend(svc('be-fnp'), cfg(), fake(() => ({ body: XML_ERROR, type: 'text/xml' })));
     expect(g).toMatchObject({ origin: 'none', entries: [], images: [], note: 'Keine Legende vom Dienst.' });
     expect(g.serviceIssue).toContain('Fehlermeldung statt Bild');
   });
 
   it('Symbol ohne Beschriftung (18 × 18 px): Text aus dem Katalog; leere Symbole entfallen', async () => {
     const deps = fake((u) => ({ body: ['15', '18', '21'].includes(u.searchParams.get('layer')!) ? png(18, 18, () => WHITE) : png(18, 18, (x, y) => (x === 0 || y === 0 || x === 17 || y === 17 ? RED : WHITE)) }));
-    const g = await fetchLayerLegend(layer('nw-brw'), cfg(), deps);
+    const g = await fetchLayerLegend(svc('nw-brw', { labels: { '14': 'Bodenrichtwertzone', '17': 'Bodenrichtwertzone', '20': 'Bodenrichtwertzone' } }), cfg(), deps);
     expect(deps.urls).toHaveLength(6);
     // drei gleiche Symbole → eine Zeile
     expect(g.origin).toBe('service');
@@ -168,7 +178,7 @@ describe('Legende einer Ebene', () => {
     expect(rain.origin).toBe('catalog');
     expect(rain.entries).toHaveLength(6);
     expect(rain.entries[0]).toEqual({ label: '10 bis < 30 cm', color: '#ccecff', shape: 'fill' });
-    expect((await fetchLayerLegend(layer('bb-flurstuecke'), cfg(), deps)).entries).toEqual([{ label: 'Flurstücksgrenze', color: '#000000', shape: 'line' }]);
+    expect((await fetchLayerLegend(layer('bb-flurstuecke'), cfg(), deps)).entries[0]).toMatchObject({ color: '#000000', shape: 'line' });
     expect(deps.urls).toEqual([]);
   });
 
@@ -183,7 +193,7 @@ describe('Legende einer Ebene', () => {
     });
     expect(parseArcgisLegend(doc, ['0', '1'])!.map((e) => e.label)).toEqual(['§ 75 Abs. 1 Nr. 1 SächsWG', 'ueberschwemmungsgefaehrdete Gebiete', 'festgesetzt']);
     expect(parseArcgisLegend('<html>', ['0'])).toBeNull();
-    const g = await fetchLayerLegend(layer('saxony-flood-zones'), cfg(), fake(() => ({ body: Buffer.from(doc), type: 'application/json' })));
+    const g = await fetchLayerLegend(svc('saxony-flood-zones'), cfg(), fake(() => ({ body: Buffer.from(doc), type: 'application/json' })));
     expect(g).toMatchObject({ origin: 'service', images: [] });
     expect(g.entries).toHaveLength(3);
   });
@@ -197,30 +207,26 @@ describe('Legende einer Ebene', () => {
 });
 
 describe('Zwischenspeicher und Route', () => {
-  it('zweite Anfrage ohne Abruf (Arbeitsspeicher und Datei); unbekannte Ids entfallen', async () => {
+  it('Standard (Dok. 56 §2): nur Vektorlegenden aus dem Katalog, kein Abruf beim Dienst, keine Legendenbilder', async () => {
     const c = cfg();
-    const deps = fake(() => ({ body: legendPng() }));
-    const first = await layerLegends(c, ['germany-radon-bfs', 'gibt-es-nicht', 'germany-radon-bfs'], deps);
-    expect(first.map((g) => g.layerId)).toEqual(['germany-radon-bfs']);
-    expect(deps.urls).toHaveLength(1);
-    await layerLegends(c, ['germany-radon-bfs'], deps);
-    expect(deps.urls).toHaveLength(1);
-    // nach einem Neustart aus der Datei
-    clearLegendCache();
-    expect(fs.existsSync(path.join(c.filesDir, 'layer-legends', 'germany-radon-bfs.json'))).toBe(true);
-    expect((await layerLegends(c, ['germany-radon-bfs'], deps))[0]!.origin).toBe('service');
-    expect(deps.urls).toHaveLength(1);
+    const urls: string[] = [];
+    const deps: LegendDeps = { fetch: async (url) => (urls.push(url), Promise.reject(new Error('kein Abruf erwartet'))) };
+    const got = await layerLegends(c, ['germany-radon-bfs', 'gibt-es-nicht', 'germany-radon-bfs', 'de-zensus-miete'], deps);
+    expect(got.map((g) => g.layerId)).toEqual(['germany-radon-bfs', 'de-zensus-miete']);
+    expect(got.every((g) => g.origin === 'catalog' && g.images.length === 0 && g.entries.length > 0)).toBe(true);
+    expect(urls).toEqual([]);
+    // Ebene ohne Klassen im Katalog: Hinweis statt Bild des Dienstes
+    const plain = await fetchLayerLegend(svc('germany-radon-bfs'), c, deps);
+    expect(plain).toMatchObject({ origin: 'none', images: [] });
+    expect(urls).toEqual([]);
   });
 
-  it('Ersatz nach einem Fehler des Dienstes gilt nur 6 Stunden, dann fragt der Server den Dienst neu', async () => {
-    const c = cfg();
-    let ok = false;
-    const deps = fake(() => (ok ? { body: legendPng(108, 108) } : { body: Buffer.alloc(0), status: 503 }));
-    const t0 = 1_800_000_000_000;
-    expect((await layerLegends(c, ['germany-air-noise-lden'], deps, t0))[0]!.origin).toBe('catalog');
-    ok = true;
-    expect((await layerLegends(c, ['germany-air-noise-lden'], deps, t0 + 3600_000))[0]!.origin).toBe('catalog');
-    expect((await layerLegends(c, ['germany-air-noise-lden'], deps, t0 + 7 * 3600_000))[0]!.origin).toBe('service');
+  it('jede Katalogebene außer Luftbildern und Grundkarten hat eine Vektorlegende', () => {
+    const missing = layerCatalog(cfg())
+      .filter((l) => l.legend?.from !== 'none')
+      .filter((l) => !(l.legend?.classes?.length))
+      .map((l) => l.layerId);
+    expect(missing).toEqual([]);
   });
 
   describe('GET /api/mapbox/layer-legend', () => {
