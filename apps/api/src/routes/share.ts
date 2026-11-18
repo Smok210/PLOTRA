@@ -9,6 +9,7 @@ import { nowIso, objectId, randomToken } from '../lib/ids.js';
 import { accessFor, getProject, hasPerm, requireProject } from '../lib/permissions.js';
 import { objectIdSchema, parse } from '../lib/validate.js';
 import { projectContext } from './project.js';
+import { listPlanEditsWithBase } from '../lib/planEditsLifecycle.js';
 
 const P = PERMISSIONS;
 
@@ -137,6 +138,16 @@ export function shareRouter(ctx: Ctx): Router {
     }
     const full = evaluationFull(ctx, ev);
     res.json({ ...full, creator: { firstName: full.creator.firstName, lastName: full.creator.lastName } });
+  });
+
+  /** Grundriss-Bearbeitungen der Variante, nur lesend (bearbeitete Pläne erscheinen auch im Freigabe-Link) */
+  r.get('/shared/project/evaluation/:evaluationId/plan-edits', (req, res) => {
+    const link = resolveToken(req.query.token);
+    const ev = getEvaluation(ctx, req.params.evaluationId);
+    if (!ev || ev.project_id !== link.project_id || (link.evaluation_id && link.evaluation_id !== ev.id)) {
+      throw new HttpError(404, 'Scenario not found');
+    }
+    res.json({ edits: listPlanEditsWithBase(ctx.db, ev.project_id, ev.id) });
   });
 
   return r;

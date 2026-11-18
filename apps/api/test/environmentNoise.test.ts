@@ -602,7 +602,7 @@ describe('Grundriss-Dienst: Block mit Kartenwerten ohne Plan → dieselbe Teilun
     try {
       createApp(ctx);
       const userId = (ctx.db.prepare('SELECT id FROM users WHERE email = ?').get(DEMO_EMAIL) as { id: string }).id;
-      ctx.db.prepare("UPDATE users SET plan_type = 'PRO', credits_license = 500 WHERE id = ?").run(userId);
+      ctx.db.prepare("UPDATE users SET plan_type = 'STUDIO', credits_license = 500 WHERE id = ?").run(userId);
       const projectId = (ctx.db.prepare('SELECT project_id AS id FROM project_members WHERE user_id = ? LIMIT 1').get(userId) as { id: string }).id;
       const svc = ctx.floorplans!;
       const run = async (building: Record<string, unknown>, userBuilding: Record<string, unknown>) => {

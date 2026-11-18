@@ -9,7 +9,7 @@
 
   // Zahl = Wert (DM Mono), Wort in DM Sans: die übersetzte Zeile an der Zahl teilen
   const MARK = '\u0000';
-  const quota = $derived(($planType === 'FREE' ? t('{n} credits / day', { n: MARK }) : t('{n} credits / month', { n: MARK })).split(MARK));
+  const quota = $derived(t('{n} credits / month', { n: MARK }).split(MARK));
 
   onMount(() => {
     void billingApi.fetchOrCreate().catch(() => undefined);
@@ -29,6 +29,8 @@
     </div>
     {#if $planType === 'FREE'}
       <div class="mt"><Button variant="primary" href="/plans">{t('Upgrade to Pro')}</Button></div>
+    {:else if $planType === 'PRO'}
+      <div class="mt"><Button variant="primary" href="/plans">{t('Upgrade to Studio')}</Button></div>
     {:else}
       <div class="mt"><Button href="/plans/buy-more">{t('Buy more credits')}</Button></div>
     {/if}

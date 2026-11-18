@@ -7,7 +7,39 @@ export type PlanOp =
   | { op: 'furniture.remove'; id: string }
   | { op: 'door.move'; id: string; t: number }
   | { op: 'door.flip'; id: string; hinge?: 'a' | 'b'; swingInto?: string | null }
-  | { op: 'room.rename'; id: string; label?: string; type?: string };
+  | { op: 'room.rename'; id: string; label?: string; type?: string }
+  /** Innen- oder (E2c) Wohnungstrennwand mit ihrer Kette senkrecht verschieben: Versatz in m längs der linken Normalen a→b (Dok. 52 E2a) */
+  | { op: 'wall.move'; id: string; delta: number }
+  /** Innenwand zwischen zwei Räumen derselben Wohnung löschen; die Räume werden einer (E2b) */
+  | { op: 'wall.remove'; id: string }
+  /**
+   * Raum mit einer neuen Innenwand teilen (E2b): Kennung der neuen Wand (daraus `<id>.r` neuer Raum, `<id>.d` Tür), Punkt auf der
+   * Achse und Richtung in Grad im Modellrahmen; Typ und Name des neuen Raums (Standard ZIMMER bzw. ABSTELL unter 4 m²), optional mit Tür
+   */
+  | { op: 'wall.add'; id: string; roomId: string; p: [number, number]; angle: number; type?: string; label?: string; door?: boolean }
+  /** Innentür in eine Innenwand setzen: Lage t (m ab a), Rohbaumaß (Standard 0,885 m nach DIN 18100) */
+  | { op: 'door.add'; id: string; wallId: string; t: number; width?: number }
+  | { op: 'door.remove'; id: string }
+  /** Möbel aus dem Katalog hinzufügen: Art, Länge w und Tiefe d (m), Lage wie furniture.move */
+  | { op: 'furniture.add'; id: string; type: string; w: number; d: number; t: number; offset: number; rotation: number; refWallId: string | null }
+  /** Möbel tauschen (andere Art bzw. Größe aus dem Katalog), mit neuer Lage; eine Gruppe (Stühle am Tisch) entfällt */
+  | { op: 'furniture.swap'; id: string; type: string; w: number; d: number; t: number; offset: number; rotation: number; refWallId?: string | null }
+  // ---- Fenster und Türen (planOpening.ts) ----
+  /** Fenster längs seiner Außenwand verschieben: Mitte t (m ab a); eine deckungsgleiche Freisitztür wandert mit */
+  | { op: 'window.move'; id: string; t: number }
+  /** Rohbaubreite eines Fensters (Raster 0,25 m, 0,5–4 m), mit neuer Mitte, wenn es sonst nicht passt */
+  | { op: 'window.resize'; id: string; width: number; t?: number }
+  /** neues Fenster in einer Außenwand; der Raum ergibt sich aus der Lage (Innenseite der Wand) */
+  | { op: 'window.add'; id: string; wallId: string; t: number; width: number; sill?: number; frenchDoor?: boolean }
+  | { op: 'window.remove'; id: string }
+  /** Fenster ↔ Fenstertür (Brüstung 0) und Brüstungshöhe (m); die Sturzhöhe bleibt */
+  | { op: 'window.set'; id: string; frenchDoor?: boolean; sill?: number }
+  /** Tür: Rohbaubreite aus dem Katalog (DIN 18100, lichte Breite = Rohbau − 0,075 m) und Art (Drehtür ↔ Schiebetür) */
+  | { op: 'door.set'; id: string; width?: number; swing?: 'in' | 'out' | 'sliding' }
+  /** Innentür auf eine andere Innenwand eines ihrer Räume setzen (Dok. 52 §2.2), Lage t auf der neuen Wand */
+  | { op: 'door.rehost'; id: string; wallId: string; t: number };
+
+export type PlanOpName = PlanOp['op'];
 
 export interface PlanEdit {
   schema: 'plotra-plan-edit/1';

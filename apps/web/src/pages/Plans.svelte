@@ -1,49 +1,41 @@
 <script lang="ts">
+  // Tarife wie auf plotra.ai/preise (Nutzerentscheidung 18.11.2026): Free · Pro 79 € ohne Grundrisse · Studio 249 € mit
+  // Grundrissen · Enterprise auf Anfrage. Werte aus /billing/plans, Rückfall auf dieselben Zahlen.
   import { createQuery } from '@tanstack/svelte-query';
   import AppTopbar from '../components/layout/AppTopbar.svelte';
   import Button from '../components/ui/Button.svelte';
-  import Badge from '../components/ui/Badge.svelte';
+  import Icon from '../components/ui/Icon.svelte';
   import { billingApi } from '../lib/api/endpoints';
   import { qk } from '../lib/query';
   import { planType } from '../lib/stores/session';
   import { notify, storage } from '../lib/stores/ui';
-  import { t, tServer, locale } from '../lib/i18n/index.svelte';
-  import { formatNumber } from '../lib/util/math';
+  import { t, tServer } from '../lib/i18n/index.svelte';
 
   const plans = createQuery({ queryKey: qk.plans, queryFn: billingApi.plans });
   createQuery({ queryKey: qk.subscriptions, queryFn: billingApi.subscriptions });
 
-  let credits = $state(500);
-  let loading = $state(false);
+  let loading = $state<string | null>(null);
   let enterpriseSent = $state(storage.get('plotra-enterprise-request-sent', false, 'session'));
 
-  const tiers = $derived.by(() => {
+  type Paid = { planType: 'PRO' | 'STUDIO'; credits: number; price: number; priceId?: string };
+  const FALLBACK: Record<Paid['planType'], Paid> = {
+    PRO: { planType: 'PRO', credits: 1000, price: 79 },
+    STUDIO: { planType: 'STUDIO', credits: 2500, price: 249 }
+  };
+  const paid = $derived.by(() => {
     const raw: any = $plans.data;
     const list: any[] = Array.isArray(raw) ? raw : (raw?.plans ?? []);
-    const pro = list.filter((p) => String(p.planType ?? p.title ?? '').toUpperCase().includes('PRO'));
-    if (pro.length) return pro.map((p) => ({ credits: Number(p.credits ?? 500), price: Math.round(Number(p.monthlyPriceCents ?? 2500) / 100), priceId: p.priceId }));
-    return [
-      { credits: 500, price: 25, priceId: undefined },
-      { credits: 1000, price: 45, priceId: undefined },
-      { credits: 2500, price: 99, priceId: undefined }
-    ];
+    const pick = (type: Paid['planType']): Paid => {
+      const p = list.find((x) => String(x.planType ?? '').toUpperCase() === type);
+      if (!p) return FALLBACK[type];
+      return { planType: type, credits: Number(p.credits ?? FALLBACK[type].credits), price: Math.round(Number(p.monthlyPriceCents ?? FALLBACK[type].price * 100) / 100), priceId: p.priceId ?? undefined };
+    };
+    return { PRO: pick('PRO'), STUDIO: pick('STUDIO') };
   });
-  // Die Stufen kommen aus der API; startet die Auswahl auf einem Wert, den es dort nicht gibt,
-  // stünde die Select leer und Preis und Liste widersprächen sich. Darum immer auf eine echte Stufe setzen.
-  $effect(() => {
-    if (tiers.length && !tiers.some((tr) => tr.credits === credits)) credits = tiers[0].credits;
-  });
-  const tier = $derived(tiers.find((tr) => tr.credits === credits) ?? tiers[0]);
-  const planName = $derived($planType ? $planType.charAt(0) + $planType.slice(1).toLowerCase() : '');
-  const price = $derived(
-    new Intl.NumberFormat(locale.current, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(tier.price)
-  );
+  const fmt = (n: number) => n.toLocaleString();
 
-  // Ab Free/Testphase ist Pro ein Aufstieg; aus einem höheren Tarif (Studio, Enterprise) nicht – dort kein „upgraden“
-  const canUpgrade = $derived(!$planType || $planType === 'FREE' || $planType === 'TRIAL');
-
-  async function upgrade() {
-    loading = true;
+  async function upgrade(tier: Paid) {
+    loading = tier.planType;
     try {
       const res: any = await billingApi.checkout({ priceId: tier.priceId, trigger: 'direct', surface: 'page' });
       if (res?.url) window.location.href = res.url;
@@ -51,7 +43,7 @@
     } catch (e) {
       notify.error(tServer((e as Error).message));
     } finally {
-      loading = false;
+      loading = null;
     }
   }
   async function talkToSales() {
@@ -70,61 +62,69 @@
   <AppTopbar />
   <main class="wrap">
     <header class="ph">
-      <h1>{t('Choose your plan')}</h1>
-      <p>{t('Unlock unlimited projects, more credits and exports.')}</p>
-      {#if planName && $planType !== 'PRO'}
-        <p class="mine">{t('Your plan')}: <strong>{planName}</strong></p>
-      {/if}
+      <h2>{t('Choose your plan')}</h2>
+      <p>{t('Pro with all exports, Studio with floor plans.')}</p>
     </header>
     {#if $plans.isPending}
-      <div class="skeleton-box sk"></div>
+      <div class="grid"><div class="skeleton-box sk"></div><div class="skeleton-box sk"></div><div class="skeleton-box sk"></div><div class="skeleton-box sk"></div></div>
     {:else}
-      <div class="tafel">
-        <section class="spalte spalte--wahl" aria-labelledby="pro-title">
-          <!-- Auswahlrahmen wie auf plotra.ai: violette Kante, vier Ringgriffe -->
-          <i class="griff" aria-hidden="true"></i><i class="griff" aria-hidden="true"></i><i class="griff" aria-hidden="true"></i><i class="griff" aria-hidden="true"></i>
-          <h2 id="pro-title" class="name">PLOTRA <Badge tone="blue">Pro</Badge></h2>
-          {#if tiers.length > 1}
-          <fieldset class="stufen">
-            <legend class="visually-hidden">{t('Select credit tier')}</legend>
-            {#each tiers as tr (tr.credits)}
-              <label data-an={tr.credits === credits ? '' : undefined}>
-                <input type="radio" name="credit-stufe" value={tr.credits} bind:group={credits} />
-                {formatNumber(tr.credits)}
-              </label>
-            {/each}
-          </fieldset>
-          {:else}
-            <!-- nur eine Stufe: keine Wahl zeigen, die Zeile bleibt für die gemeinsame Achse -->
-            <span aria-hidden="true"></span>
-          {/if}
-          <div class="preis"><strong>{price}</strong><small>{t('/month')}</small></div>
-          {#if $planType === 'PRO'}
-            <p class="current">{t('Current plan')}</p>
-          {:else if canUpgrade}
-            <Button variant="primary" size="large" stretch {loading} onclick={upgrade}>{t('Upgrade to Pro')}</Button>
-          {:else}
-            <span aria-hidden="true"></span>
-          {/if}
-          <!-- Eckdaten als Wertzeilen wie .s-tf-eckdaten auf plotra.ai/preise: Name gedämpft links, Wert rechts -->
-          <dl class="eckdaten">
-            <div><dt>{t('Credits')}</dt><dd>{t('{n} per month', { n: formatNumber(tier.credits) })}</dd></div>
-            <div><dt>{t('Projects')}</dt><dd>{t('no limit')}</dd></div>
-            <div><dt>{t('Scenarios')}</dt><dd>{t('Compare')}</dd></div>
-            <div><dt>{t('Export format')}</dt><dd>PDF, 3DM, OBJ, XLS</dd></div>
-          </dl>
+      <div class="grid">
+        <section class="plan-card" aria-labelledby="free-title">
+          <h3 id="free-title">Free</h3>
+          <p class="sub">{t('One project, from the address to the evaluation.')}</p>
+          <div class="price"><strong>€0</strong></div>
+          {#if $planType === 'FREE'}<Button stretch disabled>{t('Current plan')}</Button>{/if}
+          <ul>
+            <li><Icon name="check" size={16} /> {t('1 project')}</li>
+            <li><Icon name="check" size={16} /> {t('{n} credits / month', { n: 50 })}</li>
+            <li class="no"><Icon name="x" size={16} /> {t('No export')}</li>
+            <li class="no"><Icon name="x" size={16} /> {t('No floor plans')}</li>
+          </ul>
         </section>
-        <section class="spalte" aria-labelledby="ent-title">
-          <h2 id="ent-title" class="name">Enterprise</h2>
-          <p class="satz">{t('For teams and organisations')}</p>
-          <div class="preis preis--text"><strong>{t('Custom')}</strong></div>
-          <Button size="large" stretch disabled={enterpriseSent} onclick={talkToSales}>{enterpriseSent ? t('Request sent') : t('Talk to sales')}</Button>
-          <dl class="eckdaten">
-            <div><dt>{t('Credits')}</dt><dd>{t('Custom')}</dd></div>
-            <div><dt>{t('Onboarding')}</dt><dd>{t('personal')}</dd></div>
-            <div><dt>{t('Support')}</dt><dd>{t('priority')}</dd></div>
-            <div><dt>{t('Licences')}</dt><dd>{t('by volume')}</dd></div>
-          </dl>
+        {#each [paid.PRO, paid.STUDIO] as tier (tier.planType)}
+          {@const studio = tier.planType === 'STUDIO'}
+          <section class="plan-card" class:plan-card--highlight={studio} aria-labelledby="{tier.planType}-title">
+            {#if studio}<span class="plan-badge">{t('WITH FLOOR PLANS')}</span>{/if}
+            <h3 id="{tier.planType}-title">{studio ? 'Studio' : 'Pro'}</h3>
+            <p class="sub">{studio ? t('Plus floor plans down to the furniture, checked against state law.') : t('Massing, variants and sheets for every project.')}</p>
+            <div class="price"><strong>€{tier.price}</strong><span>{t('/month')}</span></div>
+            {#if $planType === tier.planType}
+              <Button stretch disabled>{t('Current plan')}</Button>
+            {:else if studio && $planType === 'TRIAL'}
+              <Button stretch disabled>{t('Trial running')}</Button>
+            {:else if $planType !== 'ENTERPRISE' && !(studio === false && $planType === 'STUDIO')}
+              <Button variant={studio ? 'primary' : 'secondary'} stretch loading={loading === tier.planType} onclick={() => upgrade(tier)}>{studio ? t('Choose Studio') : t('Choose Pro')}</Button>
+            {/if}
+            <ul>
+              <li><Icon name="check" size={16} /> {t('Unlimited projects')}</li>
+              <li><Icon name="check" size={16} /> {t('{n} credits / month', { n: fmt(tier.credits) })}</li>
+              <li><Icon name="check" size={16} /> {t('All exports: PDF, PNG, DXF, SVG, 3DM, OBJ, XLSX, CSV')}</li>
+              <li><Icon name="check" size={16} /> {t('Team collaboration')}</li>
+              {#if studio}
+                <li><Icon name="check" size={16} /> <b>{t('Floor plans')}</b></li>
+              {:else}
+                <li class="no"><Icon name="x" size={16} /> {t('No floor plans')}</li>
+              {/if}
+            </ul>
+            {#if studio}<p class="fine">{t('7-day trial when you take out an annual subscription.')}</p>{/if}
+          </section>
+        {/each}
+        <section class="plan-card" aria-labelledby="ent-title">
+          <h3 id="ent-title">Enterprise</h3>
+          <p class="sub">{t('For offices with their own requirements.')}</p>
+          <div class="price"><strong>{t('On request')}</strong></div>
+          {#if $planType === 'ENTERPRISE'}
+            <Button stretch disabled>{t('Current plan')}</Button>
+          {:else}
+            <Button stretch disabled={enterpriseSent} onclick={talkToSales}>{enterpriseSent ? t('Request sent') : t('Talk to sales')}</Button>
+          {/if}
+          <ul>
+            <li><Icon name="check" size={16} /> {t('Custom credits')}</li>
+            <li><Icon name="check" size={16} /> {t('Floor plans')}</li>
+            <li><Icon name="check" size={16} /> {t('Single sign-on (SSO)')}</li>
+            <li><Icon name="check" size={16} /> {t('Personal support')}</li>
+            <li><Icon name="check" size={16} /> {t('Custom data integrations')}</li>
+          </ul>
         </section>
       </div>
     {/if}
@@ -134,237 +134,110 @@
 
 <style>
   .wrap {
-    width: min(56rem, 100% - 2 * clamp(20px, 4vw, 56px));
+    max-width: 76rem;
     margin: 0 auto;
-    padding: clamp(40px, 6vw, 72px) 0 64px;
+    padding: 3rem 16px;
   }
   .ph {
-    margin-bottom: 32px;
-  }
-  .ph h1 {
-    font-size: 32px;
-    line-height: 1.06;
-    letter-spacing: -0.035em;
-    color: var(--tinte);
-    text-wrap: balance;
+    text-align: center;
+    margin-bottom: 2rem;
   }
   .ph p {
-    max-width: 34em;
-    margin-top: 10px;
-    font-size: 15px;
-    line-height: 1.55;
-    color: var(--tinte-2);
+    color: var(--grey-400);
+    margin-top: 0.5rem;
   }
-  .ph .mine {
-    margin-top: 6px;
-    font-size: 14px;
-  }
-  .ph .mine strong {
-    font-weight: 600;
-    color: var(--tinte);
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1.25rem;
   }
   .sk {
-    height: 30rem;
-    border-radius: var(--r-fenster);
+    height: 26rem;
   }
-
-  /* Tafel nach plotra.ai/preise (.s-tf): eine Fläche, Spalten durch Haarlinien getrennt.
-     Beide Spalten teilen dieselben fünf Zeilen, damit Preise, Knöpfe und Listen auf einer Achse stehen. */
-  .tafel {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: repeat(4, auto) 1fr;
-    border: 1px solid var(--linie);
-    border-radius: var(--r-fenster);
-    background: #fff;
-  }
-  .spalte {
+  .plan-card {
     position: relative;
-    display: grid;
-    grid-row: span 5;
-    grid-template-rows: subgrid;
-    gap: 14px;
-    align-items: center;
-    padding: 26px 24px 22px;
+    border: 2px solid var(--grey-200);
+    border-radius: var(--radius-lg);
+    padding: 1.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    background: var(--white);
   }
-  .spalte + .spalte {
-    border-left: 1px solid var(--linie-2);
+  .plan-card--highlight {
+    border-color: var(--green-300);
+    transition: box-shadow var(--transition-control);
   }
-  /* gewählte Spalte: Auswahlrahmen (Kante 1,5 px violett, Fliederhauch innen, vier Ringgriffe) */
-  .spalte--wahl {
-    z-index: 1;
-    margin: -1px 0 -1px -1px;
-    border-radius: var(--r-fenster) 0 0 var(--r-fenster);
-    background: var(--v-50);
-    box-shadow: inset 0 0 0 1.5px var(--v-500);
+  .plan-card--highlight:hover {
+    box-shadow: var(--shadow-md);
   }
-  .griff {
+  .plan-badge {
     position: absolute;
-    z-index: 2;
-    width: 10px;
-    height: 10px;
-    border: 2px solid var(--v-500);
-    border-radius: 50%;
-    background: #fff;
-  }
-  .griff:nth-of-type(1) { top: -5px; left: -5px; }
-  .griff:nth-of-type(2) { top: -5px; right: -5px; }
-  .griff:nth-of-type(3) { bottom: -5px; left: -5px; }
-  .griff:nth-of-type(4) { bottom: -5px; right: -5px; }
-
-  .name {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-    min-height: 32px;
-    font-size: 21px;
+    top: -0.75rem;
+    right: 1.25rem;
+    background: var(--green-600);
+    color: var(--green-50);
+    font-size: var(--fs-2xs);
     font-weight: 600;
-    letter-spacing: -0.02em;
-    color: var(--tinte);
+    letter-spacing: 0.08em;
+    padding: 3px 10px;
+    border-radius: 999px;
   }
-  .satz {
-    font-size: 14.5px;
-    line-height: 1.45;
-    color: var(--tinte-2);
+  h3 {
+    font-size: var(--fs-lg);
   }
-
-  /* Credit-Stufen wie .s-tf-stufen: Werte in DM Mono, gewählte Stufe violett */
-  .stufen {
+  .sub {
+    color: var(--grey-400);
+  }
+  .price strong {
+    font-size: var(--fs-2xl);
+    color: var(--grey-700);
+  }
+  .price span {
+    color: var(--grey-400);
+    margin-left: 0.25rem;
+  }
+  ul {
+    list-style: none;
+    padding: 0;
     display: flex;
-    margin: 0;
-    padding: 3px;
-    border: 1px solid var(--linie);
-    border-radius: var(--r-kasten);
-    background: #fff;
-    min-inline-size: 0;
+    flex-direction: column;
+    gap: 0.5rem;
+    font-size: var(--fs-sm);
   }
-  .stufen label {
-    position: relative;
-    flex: 1;
-    padding: 7px 4px;
-    border-radius: var(--r-reiter);
-    text-align: center;
-    font: 500 13px/1.2 var(--font-family-mono);
-    font-variant-numeric: tabular-nums;
-    color: var(--tinte-2);
-    cursor: pointer;
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
-  }
-  .stufen label:hover {
-    color: var(--tinte);
-  }
-  .stufen label[data-an] {
-    background: var(--v-500);
-    color: #fff;
-  }
-  .stufen input {
-    position: absolute;
-    inset: 0;
-    margin: 0;
-    opacity: 0;
-    cursor: pointer;
-  }
-  .stufen label:has(input:focus-visible) {
-    outline: 2px solid var(--v-500);
-    outline-offset: 2px;
-  }
-
-  /* Preis wie auf der Website in DM Sans 44 px mit Tabellenziffern */
-  .preis {
+  li {
     display: flex;
-    align-items: baseline;
-    gap: 8px;
-    min-height: 52px;
-    color: var(--tinte);
-  }
-  .preis strong {
-    font-size: 44px;
-    font-weight: 600;
-    line-height: 1.1;
-    letter-spacing: -0.04em;
-    font-variant-numeric: tabular-nums;
-  }
-  .preis small {
-    font-size: 14px;
-    line-height: 1.2;
-    color: var(--tinte-2);
-  }
-  .preis--text {
+    gap: 0.5rem;
     align-items: center;
   }
-  .preis--text strong {
-    font-size: 28px;
-    letter-spacing: -0.03em;
+  li :global(svg) {
+    color: var(--green-500);
+    flex: none;
   }
-  /* Aktiver Tarif: Text statt deaktiviertem Knopf – der Auswahlrahmen zeichnet Pro schon aus */
-  .current {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-    margin: 0;
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--tinte);
+  li.no {
+    color: var(--grey-400);
   }
-
-  .eckdaten {
-    align-self: start;
-    margin: 4px 0 0;
-    font-size: 14px;
-    line-height: 1.4;
+  li.no :global(svg) {
+    color: var(--grey-300);
   }
-  .eckdaten div {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 9px 0;
-    border-top: 1px solid var(--linie-2);
+  .fine {
+    font-size: var(--fs-xs);
+    color: var(--grey-400);
   }
-  .spalte--wahl .eckdaten div {
-    border-top-color: var(--v-100);
-  }
-  .eckdaten dt {
-    color: var(--tinte-2);
-  }
-  .eckdaten dd {
-    margin: 0;
-    font-weight: 500;
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-    color: var(--tinte);
-  }
-
   .contact {
-    margin-top: 28px;
-    font-size: 14px;
-    color: var(--tinte-2);
+    text-align: center;
+    margin-top: 2rem;
+    color: var(--grey-400);
   }
-  .contact a {
-    font-weight: 600;
-    color: var(--v-500);
-    text-decoration: none;
-    text-underline-offset: 3px;
+  @media (max-width: 1100px) {
+    .grid {
+      grid-template-columns: 1fr 1fr;
+      gap: 2rem 1.25rem;
+    }
   }
-  .contact a:hover {
-    text-decoration: underline;
-  }
-  @media (max-width: 720px) {
-    .tafel {
+  @media (max-width: 640px) {
+    .grid {
       grid-template-columns: 1fr;
-      grid-template-rows: none;
-    }
-    .spalte {
-      grid-row: auto;
-      grid-template-rows: none;
-    }
-    .spalte--wahl {
-      margin: -1px -1px 0;
-      border-radius: var(--r-fenster) var(--r-fenster) 0 0;
-    }
-    .spalte + .spalte {
-      border-left: 0;
-      border-top: 1px solid var(--linie-2);
     }
   }
 </style>

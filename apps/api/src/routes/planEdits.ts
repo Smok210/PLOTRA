@@ -5,6 +5,11 @@
  *   GET    /api/projects/:projectId/plan-edits/:scenarioId/:buildingId/:blockIndex       → { edit, base } | 404
  *   PUT    /api/projects/:projectId/plan-edits/:scenarioId/:buildingId/:blockIndex       → { edit }
  *   DELETE /api/projects/:projectId/plan-edits/:scenarioId/:buildingId/:blockIndex       → 204
+ *   POST   /api/projects/:projectId/plan-edits/:scenarioId/:buildingId/:blockIndex/check → PlanCheckResult (Dok. 52 E3)
+ *
+ * Die Prüfung (Leserecht genügt) läuft auf der bearbeiteten Variante aus dem Rumpf ({ variant: { units, model }, state }) und
+ * vergleicht mit der gespeicherten Ausgangsfassung: Befunde der Hausregeln und des Landesrechts, neu berechnete Kennzahlen. Eigene
+ * Regeln laufen nur hier, nie im Browser (Dok. 52 §4.4 Nr. 3). Ohne Credits, nichts wird gespeichert.
  *
  * Lesen mit Leserecht am Projekt, Schreiben und Löschen mit dem Recht, Varianten zu speichern (ab Contributor). Alle Routen
  * verlangen eine Anmeldung – über einen Freigabe-Link (nur /shared/…, ohne Anmeldung) ist hier nichts erreichbar.
@@ -19,6 +24,13 @@ import { HttpError } from '../lib/errors.js';
 import { isObjectId, nowIso } from '../lib/ids.js';
 import { requireProject } from '../lib/permissions.js';
 import { parsePlanEditBody, parsePlanEditKey, planEditFromRow, type PlanEdit, type PlanEditRow } from '../lib/planEdits.js';
+import { LEGAL_STATES, loadFloorplan } from '../lib/floorplans.js';
+import { checkEditedPlan, parseCheckBody, type CheckVariant, type PlanCheckModule } from '../lib/planCheck.js';
+import { recordPlanFeedback } from '../lib/learning.js';
+
+/** Prüfung: Umfang je Anfrage (ein Abschnitt hat typisch < 100 Räume) und Anfragen je Nutzer und Minute */
+const CHECK_LIMITS = { parts: 12, rooms: 600, points: 30_000 };
+const CHECK_PER_MINUTE = 120;
 
 /** Recht zum Schreiben und Zurücksetzen: dasselbe wie beim Speichern einer Variante (PATCH /evaluation/:id) */
 const WRITE = PERMISSIONS.CREATE_EVALUATION;
@@ -88,8 +100,10 @@ export function planEditRouter(ctx: Ctx): Router {
     const key = target(req.params);
     const input = parsePlanEditBody(req.body);
     const now = nowIso();
+    let prevOps = '[]';
     const saved = ctx.db.transaction((): Omit<PlanEditRow, 'base'> => {
       const existing = loadMeta(key);
+      prevOps = existing?.ops ?? '[]';
       if (!existing) {
         // die Bearbeitung, auf die sich der Aufrufer bezieht, gibt es nicht (mehr): nicht stillschweigend neu anlegen
         if (input.ifRevision !== undefined && input.ifRevision !== 0) {
@@ -114,6 +128,11 @@ export function planEditRouter(ctx: Ctx): Router {
         if (input.base && input.base.hash !== existing.base_hash) {
           throw conflict('The floor plan has changed since the edit was started.', current, 'BASE');
         }
+        // erstes Speichern (mit Ausgangsfassung, ohne Fassung) trifft auf eine vorhandene Bearbeitung: nicht überschreiben (Review 17.11.:
+        // sonst ersetzt ein zweiter Nutzer, der den Abschnitt gleichzeitig begonnen hat, die Operationen des ersten ohne Warnung)
+        if (input.base && input.ifRevision === undefined) {
+          throw conflict('Someone else has started editing this section in the meantime.', current, 'REVISION');
+        }
         // Ausgangsfassung und ihr Generatorstand bleiben unverändert; nur die Operationen werden ersetzt
         ctx.db
           .prepare(`UPDATE floorplan_edits SET ops = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE ${WHERE}`)
@@ -121,8 +140,45 @@ export function planEditRouter(ctx: Ctx): Router {
       }
       return loadMeta(key)!;
     })();
+    // Lernen aus Korrekturen (Dok. 52 §3, L-a): neue bzw. geänderte Operationen als Signale protokollieren (nie blockierend)
+    recordPlanFeedback(ctx, user, key, prevOps, saved.ops, (req.body as { learningContext?: unknown } | undefined)?.learningContext);
     res.setHeader('Cache-Control', 'no-store');
     res.json({ edit: planEditFromRow(saved) });
+  });
+
+  // Prüfung läuft synchron im Server: Umfang je Anfrage und Häufigkeit je Nutzer begrenzen (Review 17.11.)
+  const checkCalls = new Map<string, number[]>();
+  r.post('/projects/:projectId/plan-edits/:scenarioId/:buildingId/:blockIndex/check', async (req, res) => {
+    const { user } = authOf(req);
+    requireProject(ctx, user.id, req.params.projectId);
+    const now = Date.now();
+    const recent = (checkCalls.get(user.id) ?? []).filter((t) => now - t < 60_000);
+    if (recent.length >= CHECK_PER_MINUTE) throw new HttpError(429, 'Too many floor plan checks, please wait a moment');
+    recent.push(now);
+    checkCalls.set(user.id, recent);
+    const key = target(req.params);
+    const input = parseCheckBody(req.body, LEGAL_STATES);
+    const rooms = input.variant.units.reduce((n, u) => n + (Array.isArray(u.rooms) ? u.rooms.length : 0), 0);
+    const points = input.variant.units.reduce((n, u) => n + (Array.isArray(u.polygon) ? u.polygon.length : 0) + (Array.isArray(u.rooms) ? u.rooms.reduce((m, r) => m + (Array.isArray(r.polygon) ? r.polygon.length : 0), 0) : 0), 0);
+    if (input.variant.model.length > CHECK_LIMITS.parts || rooms > CHECK_LIMITS.rooms || points > CHECK_LIMITS.points) {
+      throw new HttpError(413, `The floor plan is too large to check (at most ${CHECK_LIMITS.rooms} rooms, ${CHECK_LIMITS.points} polygon points)`);
+    }
+    const mod = await loadFloorplan();
+    if (!mod?.checkPlanDTO || !mod.narrowStrips || !mod.initData || !mod.stateLaw) throw new HttpError(503, 'The floor plan check is not available');
+    const row = ctx.db.prepare(`SELECT base, base_hash FROM floorplan_edits WHERE ${WHERE}`).get(...keyArgs(key)) as { base: string; base_hash: string } | undefined;
+    let base: CheckVariant | null = null;
+    if (row) {
+      try {
+        const b = JSON.parse(row.base) as CheckVariant;
+        // Ausgangsfassung ohne Bauteilmodell (ältere Ergebnisse): ohne Vergleich prüfen
+        if (Array.isArray(b?.units) && Array.isArray(b.model) && b.model.length) base = b;
+      } catch {
+        throw new HttpError(500, 'The stored floor plan is damaged');
+      }
+    }
+    const result = checkEditedPlan(mod as PlanCheckModule, input.variant, base, input.state, row?.base_hash);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(result);
   });
 
   r.delete('/projects/:projectId/plan-edits/:scenarioId/:buildingId/:blockIndex', (req, res) => {

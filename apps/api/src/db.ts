@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS users (
   company TEXT,              -- JSON {name,size,type[]}
   use_case TEXT,             -- JSON
   utm_parameters TEXT,       -- JSON
-  plan_type TEXT NOT NULL DEFAULT 'FREE' CHECK (plan_type IN ('FREE','TRIAL','PRO')),
+  plan_type TEXT NOT NULL DEFAULT 'FREE' CHECK (plan_type IN ('FREE','TRIAL','PRO','STUDIO','ENTERPRISE')),
   license_status TEXT NOT NULL DEFAULT 'FREE' CHECK (license_status IN ('FREE','PRO','CHURNED')),
   status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','INACTIVE','BANNED')),
   onboarding_completed INTEGER NOT NULL DEFAULT 1,
@@ -318,6 +318,70 @@ CREATE TABLE IF NOT EXISTS floorplan_edits (
 );
 CREATE INDEX IF NOT EXISTS floorplan_edits_scenario ON floorplan_edits(scenario_id);
 
+-- Lernen aus Korrekturen (Dok. 52 §3, L-a): je gespeicherter Änderung ein semantisches Signal. Büro-Datensatz mit Projektbezug
+-- (office_key, project_id …); der globale Datensatz (global = 1) wird nur über office_hash/project_hash, Art der Änderung und
+-- Kontextmerkmale ohne Ortsbezug ausgewertet (keine Adresse, Koordinaten, Projektnamen oder Gesamtgeometrie in context/detail)
+CREATE TABLE IF NOT EXISTS plan_feedback (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at TEXT NOT NULL,
+  office_key TEXT NOT NULL,                  -- Büro: normalisierter Firmenname bzw. user:<id>
+  project_id TEXT,
+  scenario_id TEXT,
+  building_id TEXT,
+  block_index INTEGER,
+  user_id TEXT,
+  global INTEGER NOT NULL DEFAULT 0,         -- 1 = trägt zum globalen Lernen bei (Einstellung learning = 'on')
+  office_hash TEXT NOT NULL,
+  project_hash TEXT NOT NULL,
+  op TEXT NOT NULL,                          -- Operation des Editors (wall.move …)
+  signal TEXT NOT NULL,                      -- room.area | room.retype | room.rename | furniture.* | door.* | wall.move
+  element_id TEXT,
+  room_type TEXT,
+  other_type TEXT,
+  value REAL,                                -- room.area: relative Flächenänderung
+  value_m REAL,                              -- Betrag in m (Wandversatz)
+  dir INTEGER NOT NULL DEFAULT 0,            -- Richtung (−1, 0, +1); 0 = nur Protokoll
+  label_de TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '{}',
+  context TEXT NOT NULL DEFAULT '{}',
+  generator_version TEXT
+);
+CREATE INDEX IF NOT EXISTS plan_feedback_office ON plan_feedback(office_key, id);
+CREATE INDEX IF NOT EXISTS plan_feedback_global ON plan_feedback(global, id);
+
+-- Gelernte Präferenzen (L-b), versioniert je Ebene (global bzw. Büro); Rücknahme = neue Version mit den Werten einer früheren
+CREATE TABLE IF NOT EXISTS learned_preferences (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  scope TEXT NOT NULL CHECK (scope IN ('global','office')),
+  scope_key TEXT NOT NULL,                   -- '' (global) bzw. Büro-Schlüssel
+  version INTEGER NOT NULL,
+  prefs TEXT NOT NULL,                       -- JSON {roomScale, weightScale}
+  evidence TEXT NOT NULL DEFAULT '{}',
+  summary_de TEXT NOT NULL,
+  reason TEXT NOT NULL CHECK (reason IN ('auto','rollback')),
+  based_on INTEGER,                          -- Rücknahme: übernommene Version (0 = Standard)
+  since_signal INTEGER NOT NULL DEFAULT 0,   -- Belege: Signale mit id > since_signal
+  last_signal INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  created_by TEXT,
+  gate TEXT NOT NULL DEFAULT 'none',         -- Benchmark-Gate globaler Anpassungen: none | pending | passed | failed
+  gate_detail TEXT NOT NULL DEFAULT '{}',
+  UNIQUE (scope, scope_key, version)
+);
+
+-- Meldungen an die Admins (stilles Nachjustieren des globalen Standards, Rücknahmen)
+CREATE TABLE IF NOT EXISTS learning_notices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('global-adjust','rollback','gate-failed')),
+  scope TEXT NOT NULL,
+  scope_key TEXT NOT NULL DEFAULT '',
+  version INTEGER NOT NULL,
+  summary_de TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '{}',
+  read_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS feature_flags (
   key TEXT PRIMARY KEY,
   enabled INTEGER NOT NULL
@@ -390,6 +454,47 @@ function migrate(db: DB) {
   if (!pl.has('image_path')) db.exec('ALTER TABLE project_layers ADD COLUMN image_path TEXT');
   if (!pl.has('imported_at')) db.exec('ALTER TABLE project_layers ADD COLUMN imported_at TEXT');
   if (!cols('users').has('code_attempts')) db.exec('ALTER TABLE users ADD COLUMN code_attempts INTEGER NOT NULL DEFAULT 0');
+  // Lernen: Benchmark-Gate (Autonomlauf 17.11.2026)
+  const lp = cols('learned_preferences');
+  if (!lp.has('gate')) db.exec("ALTER TABLE learned_preferences ADD COLUMN gate TEXT NOT NULL DEFAULT 'none'");
+  if (!lp.has('gate_detail')) db.exec("ALTER TABLE learned_preferences ADD COLUMN gate_detail TEXT NOT NULL DEFAULT '{}'");
+  migratePlanTypes(db);
+  const ln = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'learning_notices'").get() as { sql: string } | undefined;
+  if (ln && !ln.sql.includes('gate-failed')) {
+    db.exec(`BEGIN;
+      ALTER TABLE learning_notices RENAME TO learning_notices_old;
+      CREATE TABLE learning_notices (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('global-adjust','rollback','gate-failed')), scope TEXT NOT NULL, scope_key TEXT NOT NULL DEFAULT '', version INTEGER NOT NULL, summary_de TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '{}', read_at TEXT);
+      INSERT INTO learning_notices SELECT * FROM learning_notices_old;
+      DROP TABLE learning_notices_old;
+      COMMIT;`);
+  }
+}
+
+/**
+ * Tarife Studio/Enterprise (Nutzerentscheidung 18.11.2026): die CHECK-Bedingung von users.plan_type kennt sie in älteren
+ * Datenbanken nicht. SQLite ändert CHECK nur über einen Neubau der Tabelle (Ablauf nach sqlite.org/lang_altertable.html:
+ * Fremdschlüssel aus, neue Tabelle, Daten nach Spaltennamen kopieren, alte löschen, umbenennen, prüfen).
+ * Einmalig dabei: bestehende PRO-Konten werden STUDIO – sie hatten Grundrisse und behalten sie.
+ */
+function migratePlanTypes(db: DB) {
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").get() as { sql: string } | undefined;
+  if (!row || row.sql.includes("'STUDIO'")) return;
+  const create = /CREATE TABLE IF NOT EXISTS users \(([\s\S]*?)\n\);/.exec(SCHEMA);
+  if (!create) throw new Error('users schema not found');
+  const names = (db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map((c) => `"${c.name}"`).join(', ');
+  db.pragma('foreign_keys = OFF');
+  try {
+    db.transaction(() => {
+      db.exec(`CREATE TABLE users_new (${create[1]}\n);`);
+      db.exec(`INSERT INTO users_new (${names}) SELECT ${names} FROM users;`);
+      db.exec("UPDATE users_new SET plan_type = 'STUDIO' WHERE plan_type = 'PRO';");
+      db.exec('DROP TABLE users; ALTER TABLE users_new RENAME TO users;');
+      const broken = db.pragma('foreign_key_check') as unknown[];
+      if (broken.length) throw new Error(`foreign key check failed after users migration (${broken.length})`);
+    })();
+  } finally {
+    db.pragma('foreign_keys = ON');
+  }
 }
 
 export const toJson = (v: unknown): string => JSON.stringify(v ?? null);

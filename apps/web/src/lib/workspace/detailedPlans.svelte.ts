@@ -105,7 +105,9 @@ export function buildingSignature(b: BuildingObject): string {
     b: blocks.map((bl) => [bl.centerline.map((p) => [Math.round(p.x * 100), Math.round(p.y * 100)]), bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight, bl.widths ?? null]),
     m: b.targets?.targetUnitDistribution?.targetDistribution ?? null,
     n: blocks.map((bl) => (bl as { sideNoise?: unknown }).sideNoise ?? null),
-    s: blocks.map((bl) => (bl as { sideSun?: unknown }).sideSun ?? null)
+    s: blocks.map((bl) => (bl as { sideSun?: unknown }).sideSun ?? null),
+    // Dok. 52 E5: vom Nutzer gesetzte Feldgrenzen (Grundriss-Editor) – übernommen, ist der berechnete Grundriss veraltet
+    u: blocks.map((bl) => (bl.teilung?.user ? bl.teilung.fields.filter((f) => bl.teilung!.user!.fields.includes(f.id)).map((f) => f.rects ?? null) : null))
   });
 }
 
@@ -346,7 +348,7 @@ class DetailedPlans {
       if (err instanceof ApiError && err.status === 461) {
         e.error = null;
         delete this.entries[b.id];
-        openUpgrade(String(err.body?.reason) === 'OUT_OF_CREDITS' ? 'credit_cap_pro' : 'feature_gate');
+        openUpgrade(String(err.body?.reason) === 'OUT_OF_CREDITS' ? 'credit_cap_pro' : 'floor_plans');
         return;
       }
       e.error = err instanceof Error ? err.message : String(err);

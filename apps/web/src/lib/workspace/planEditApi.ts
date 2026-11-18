@@ -1,7 +1,9 @@
 // Anbindung des Grundriss-Editors an den Server (plan-edits, siehe lib/api/endpoints.ts).
 import { ApiError } from '../api/http';
-import { deletePlanEdit, getPlanEdit, listPlanEdits, savePlanEdit } from '../api/endpoints';
+import { checkPlanEdit, deletePlanEdit, getPlanEdit, listPlanEdits, savePlanEdit, shareApi } from '../api/endpoints';
+import { detailedPlans } from './detailedPlans.svelte';
 import type { FpVariant } from './floorPlanDto';
+import type { PlanCheckResult } from './planCheck';
 import type { PlanEditApi } from './planEditor.svelte';
 
 export const planEditApi: PlanEditApi = {
@@ -14,6 +16,44 @@ export const planEditApi: PlanEditApi = {
       throw e;
     }
   },
-  save: (projectId, scenarioId, buildingId, blockIndex, body) => savePlanEdit({ projectId, scenarioId, buildingId, blockIndex }, body),
-  remove: (projectId, scenarioId, buildingId, blockIndex) => deletePlanEdit({ projectId, scenarioId, buildingId, blockIndex })
+  // Lernkontext ohne Ortsbezug (Dok. 52 §4.4 Nr. 5): Landesrecht, mit dem gerechnet wurde bzw. das am Standort gilt
+  save: (projectId, scenarioId, buildingId, blockIndex, body) =>
+    savePlanEdit({ projectId, scenarioId, buildingId, blockIndex }, { ...body, learningContext: { state: detailedPlans.entries[buildingId]?.job?.settings?.state ?? detailedPlans.legalState } }),
+  remove: (projectId, scenarioId, buildingId, blockIndex) => deletePlanEdit({ projectId, scenarioId, buildingId, blockIndex }),
+  // Landesrecht, mit dem der Grundriss berechnet wurde (Auftrag); sonst das aktuelle (Standort bzw. Übersteuerung)
+  check: (projectId, scenarioId, buildingId, blockIndex, variant) =>
+    checkPlanEdit<PlanCheckResult>(
+      { projectId, scenarioId, buildingId, blockIndex },
+      { variant: { units: variant.units, model: variant.model }, state: detailedPlans.entries[buildingId]?.job?.settings?.state ?? detailedPlans.legalState }
+    )
 };
+
+/**
+ * Freigabe-Link (nur lesend): Bearbeitungen samt Ausgangsfassung kommen in einem Abruf; Speichern und Löschen gibt es nicht.
+ * Je Token und Variante ein Objekt, damit planEditor.connect bei gleichem Stand nichts neu lädt.
+ */
+const sharedApis = new Map<string, PlanEditApi>();
+export function sharedPlanEditApi(token: string): PlanEditApi {
+  const hit = sharedApis.get(token);
+  if (hit) return hit;
+  let cache: Promise<{ edit: import('./planEditTypes').PlanEdit; base: unknown }[]> | null = null;
+  let cachedFor = '';
+  const load = (scenarioId: string) => {
+    if (!cache || cachedFor !== scenarioId) { cachedFor = scenarioId; cache = shareApi.sharedPlanEdits(scenarioId, token); }
+    return cache;
+  };
+  const api: PlanEditApi = {
+    list: async (_p, s) => (await load(s)).map((x) => x.edit),
+    async get(_p, s, b, i) {
+      const x = (await load(s)).find((y) => y.edit.buildingId === b && y.edit.blockIndex === i);
+      return x ? { edit: x.edit, base: x.base as FpVariant } : null;
+    },
+    save: async () => { throw new Error('read-only'); },
+    remove: async () => { throw new Error('read-only'); }
+  };
+  sharedApis.set(token, api);
+  return api;
+}
+
+/** die eine Anbindung für Workspace und Plan-Blatt: im Freigabe-Link nur lesend, sonst am Projekt */
+export const planEditApiFor = (shareToken: string | null): PlanEditApi => (shareToken ? sharedPlanEditApi(shareToken) : planEditApi);

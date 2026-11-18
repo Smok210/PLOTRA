@@ -88,6 +88,8 @@ export interface FpJob {
   progress: FpProgress | null;
   position: number;
   error: string | null;
+  /** Generatorstand des Dienstes (ab 17.11.2026); der Editor friert ihn mit der Ausgangsfassung ein */
+  generatorVersion?: string | null;
   /** `preview`: vorläufige beste Auswahl, solange der Block rechnet */
   blocks: { blockIndex: number; status: FpBlockStatus; reason: string | null; split?: boolean; plan: FpPlan | null; preview?: FpPlan | null; /** Grundriss aus der Ersatzteilung dieser Stufe (Teilung.alt) */ teilungAlt?: number }[];
   /** Blöcke, deren Ersatzteilung der Server in das Gebäude übernommen hat (Antwort mit `building`) */
@@ -99,7 +101,7 @@ export interface FpJob {
    * Straßenlärm von Hand (null = keiner) und Herkunft des Lärms – 'map' Lärmkarte, 'manual' Angabe von Hand, 'default' Standardannahme;
    * Herkunft der Windrichtung (`windSource`: 'station' = Windrosen der DWD-Stationen mit `wind`, 'manual', 'default' = Annahme)
    */
-  settings?: { state: 'SN' | 'BY' | 'MBO'; windFromDeg: number | null; windSource?: import('./siteWind').WindSource; wind?: import('./siteWind').JobWind; streetNoise: 'quiet' | 'moderate' | 'loud' | 'very_loud' | null; noiseSource: 'map' | 'partial' | 'manual' | 'default'; noiseMap?: NoiseMapStatus };
+  settings?: { state: 'SN' | 'BY' | 'MBO'; windFromDeg: number | null; windSource?: import('./siteWind').WindSource; wind?: import('./siteWind').JobWind; streetNoise: 'quiet' | 'moderate' | 'loud' | 'very_loud' | null; noiseSource: 'map' | 'partial' | 'manual' | 'default'; noiseMap?: NoiseMapStatus; /** gelernte Präferenzen der Berechnung (Dok. 52 §3); fehlt = ohne */ learned?: import('../api/learning').LearnedInfo };
 }
 
 /** Zimmerzahl des Generators → Wohnungstyp der Engine (Farben, Legende) */

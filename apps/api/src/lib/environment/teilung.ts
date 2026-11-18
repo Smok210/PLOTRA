@@ -47,8 +47,9 @@ export function staleNoiseBlocks(engine: NoiseTeilungEngine, building: Rec, env:
   const svc = serviceNoiseOf(env);
   const out: number[] = [];
   det.blocks.forEach((bl, i) => {
-    const t = bl['teilung'] as { noise?: { sig?: string } } | undefined;
-    if (!t) return;
+    const t = bl['teilung'] as { noise?: { sig?: string }; user?: unknown } | undefined;
+    // Teilung mit Vorgabe des Nutzers (Grundriss-Editor, Dok. 52 E5): nie nach Lärm neu teilen (die Engine behielte sie ohnehin)
+    if (!t || t.user) return;
     if (!env) {
       if (!t.noise && engine.blockNoisePlan!(engine.mergeSideNoise!(bl['sideNoise'], undefined))) out.push(i);
       return;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   // Szenario-Arbeitsbereich /project/:projectId/scenario/:evaluationId
   import { sectionFocus } from '../lib/workspace/sectionFocus.svelte';
   import { onMount, onDestroy } from 'svelte';
@@ -30,6 +31,10 @@
   import { setWorkspace } from '../lib/workspace/context';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
   import { adoptionBlocks } from '../lib/workspace/adoptPlan';
+  import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
+  import { planEditor } from '../lib/workspace/planEditor.svelte';
+  import { planEditApiFor } from '../lib/workspace/planEditApi';
+  import { setFloorPlanDetail } from '../lib/export/dxf';
   import { persisted, notify } from '../lib/stores/ui';
   import { tooltip } from '../lib/actions/tooltip';
   import { user } from '../lib/stores/session';
@@ -74,15 +79,35 @@
 
   // Grundriss → 3D und Kennzahlen (Engine adoptFloorplan): nach der Berechnung und bei jeder Variantenwahl tragen die Volumen die
   // Wohnungen (und bei der freien Suche die Kerne) des gewählten detaillierten Grundrisses – auch wenn der Dienst eine Ersatzteilung
-  // oder die freie Suche geplant hat, und unabhängig davon, ob die Karte „Detaillierte Grundrisse“ angezeigt wird
+  // oder die freie Suche geplant hat, und unabhängig davon, ob die Karte „Detaillierte Grundrisse“ angezeigt wird.
+  // Bearbeitete Abschnitte (Dok. 52 E3): es gilt der wirksame Plan (effectivePlans: gespeicherter Stand ohne Vorschau, Wohnflächen neu
+  // berechnet); der Schlüssel enthält den Bearbeitungsstand, so wird nach jedem Schritt neu übernommen
   $effect(() => {
     if (ws.readOnly) return;
     for (const o of ws.objects) {
       if (o.type !== 'building' || detailedPlans.running(o.id)) continue;
-      const todo = adoptionBlocks(o, detailedPlans.selected(o));
+      const todo = adoptionBlocks(o, effectivePlans(o));
       if (todo.length) void ws.adoptFloorplan(o, todo);
     }
   });
+  // gespeicherte Bearbeitungen laden, auch ohne geöffnetes Plan-Blatt (3D, Kennzahlen und Export folgen dem bearbeiteten Plan)
+  $effect(() => {
+    if (ws.projectId && ws.evaluationId) void planEditor.connect(ws.projectId, ws.evaluationId, planEditApiFor(ws.shareToken), ws.readOnly || !!ws.shareToken);
+  });
+  // Landesrecht des Standorts auch ohne geöffnete Grundriss-Karte ermitteln (Prüfung bearbeiteter Pläne braucht es)
+  $effect(() => {
+    const ref = ws.referencePoint;
+    const id = ws.projectId;
+    if (id && !ws.shareToken) untrack(() => void detailedPlans.setSite(id, ref));
+  });
+  // Prüfung bearbeiteter Pläne nach dem Landesrecht des Standorts: neu prüfen, sobald es feststeht oder sich ändert
+  $effect(() => {
+    void detailedPlans.legalState;
+    untrack(() => planEditor.recheckAll());
+  });
+  // DXF-Export der Grundrisse: Räume und Wände aus dem wirksamen detaillierten Plan (lib/export/dxf.ts)
+  setFloorPlanDetail((b) => effectivePlans(b));
+  onDestroy(() => setFloorPlanDetail(null));
 
   $effect(() => {
     if (ws.evaluation) document.title = `${variantName(ws.evaluation.name)} · ${ws.project?.name ?? ''} · PLOTRA`;
@@ -157,6 +182,8 @@
 
   function onKeydown(e: KeyboardEvent) {
     if (isTyping(e) || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+    // Grundriss-Editor aktiv: Tasten gehören dem Editor (Strg+Z, Entf, Pfeile) – sonst träfen sie Variante bzw. gewähltes Gebäude
+    if (plan.editing) return;
     const mod = e.metaKey || e.ctrlKey;
     if (viewport?.handleKey(e)) {
       e.preventDefault();

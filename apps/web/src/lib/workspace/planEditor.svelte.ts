@@ -7,6 +7,8 @@
 
 import { applyPlanOps, checkPlanEdit, compactOps, type PlanEditResult, type PlanIssue, type PlanOp } from './planEdit';
 import type { FpVariant } from './floorPlanDto';
+import { withEditedMetrics } from './planMetrics';
+import { isEditFinding, opsSignature, type PlanCheckResult, type PlanCheckState } from './planCheck';
 
 /** gespeicherte Bearbeitung, wie der Server sie führt (ohne Ausgangsfassung) */
 export interface StoredPlanEdit {
@@ -24,6 +26,8 @@ export interface PlanEditApi {
   get(projectId: string, scenarioId: string, buildingId: string, blockIndex: number): Promise<{ edit: StoredPlanEdit; base: FpVariant } | null>;
   save(projectId: string, scenarioId: string, buildingId: string, blockIndex: number, body: { variantKey: string; generatorVersion: string | null; base?: FpVariant; ops: PlanOp[]; ifRevision?: number }): Promise<StoredPlanEdit>;
   remove(projectId: string, scenarioId: string, buildingId: string, blockIndex: number): Promise<void>;
+  /** Server-Prüfung der bearbeiteten Variante (Dok. 52 E3); fehlt = keine Prüfung */
+  check?(projectId: string, scenarioId: string, buildingId: string, blockIndex: number, variant: Pick<FpVariant, 'units' | 'model'>): Promise<PlanCheckResult>;
 }
 
 export type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
@@ -44,29 +48,55 @@ interface Entry {
 
 const keyOf = (buildingId: string, blockIndex: number): string => `${buildingId}:${blockIndex}`;
 const SAVE_DELAY_MS = 700;
+/** Prüfung nach dem Speichern: entprellt, damit schnelle Folgen von Schritten nur einmal geprüft werden */
+const CHECK_DELAY_MS = 400;
+
+/** Ausgangsfassung + Operationen, mit neu berechneten Kennzahlen (Wohnfläche je Wohnung und gesamt) */
+const applyEdits = (base: FpVariant, ops: readonly PlanOp[]): PlanEditResult => {
+  const res = applyPlanOps(base, ops);
+  return res.parts ? { ...res, variant: withEditedMetrics(res.variant, base) } : res;
+};
 
 class PlanEditor {
   entries = $state<Record<string, Entry>>({});
   /** Operation, die gerade gezogen wird (noch nicht in der Liste) */
   preview = $state<{ key: string; op: PlanOp } | null>(null);
   /** ausgewähltes Bauteil im Bearbeitungsmodus */
-  selection = $state<{ key: string; kind: 'furniture' | 'door' | 'room'; id: string } | null>(null);
+  selection = $state<{ key: string; kind: 'furniture' | 'door' | 'room' | 'wall' | 'window'; id: string } | null>(null);
   readOnly = $state(false);
+  /** Server-Prüfung je Abschnitt (Schlüssel wie entries) */
+  checks = $state<Record<string, PlanCheckState>>({});
+
+  /** Generatorstand, mit dem ein Gebäude gerade berechnet ist (gesetzt von effectivePlans); null = unbekannt */
+  versionOf: (buildingId: string) => string | null = () => null;
 
   #projectId = '';
   #scenarioId = '';
   #api: PlanEditApi | null = null;
   #timers = new Map<string, ReturnType<typeof setTimeout>>();
   #results = new Map<string, { base: FpVariant; ops: PlanOp[]; preview: PlanOp | null; res: PlanEditResult }>();
+  #committed = new Map<string, { base: FpVariant; ops: PlanOp[]; res: PlanEditResult }>();
+  #checkTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Abschnitte mit laufendem Speichern bzw. Löschen auf dem Server: kein zweiter Aufruf parallel (Review 18.11.: ein Wiederholen während
+   * des Löschens setzte `save` auf 'dirty', ein zweites Speichern lief los, und das spätere Löschen konnte den neuen Stand entfernen) */
+  #inflight = new Set<string>();
 
   /** Projekt und Variante wechseln: gespeicherte Bearbeitungen laden (ohne Ausgangsfassungen; die kommen beim Anzeigen) */
   async connect(projectId: string, scenarioId: string, api: PlanEditApi | null, readOnly = false): Promise<void> {
     // derselbe Stand (Plan-Blatt erneut geöffnet): nichts neu laden, ungespeicherte Schritte bleiben
     if (this.#api === api && api && this.#projectId === projectId && this.#scenarioId === scenarioId && this.readOnly === readOnly) return;
-    void this.flush();
+    // ungespeicherte Schritte der bisherigen Variante mit deren Kennungen speichern, unabhängig vom neuen Zustand (Review 17.11.:
+    // flush() lief gegen die schon geleerten Einträge weiter, Schritte gingen verloren)
+    const before = { api: this.#api, projectId: this.#projectId, scenarioId: this.#scenarioId, entries: Object.values(this.entries), readOnly: this.readOnly };
+    if (before.api && !before.readOnly) void saveDetached(before.api, before.projectId, before.scenarioId, before.entries);
     for (const t of this.#timers.values()) clearTimeout(t);
     this.#timers.clear();
+    for (const t of this.#checkTimers.values()) clearTimeout(t);
+    this.#checkTimers.clear();
     this.#results.clear();
+    this.#committed.clear();
+    this.#inflight.clear();
+    this.checks = {};
     this.#projectId = projectId;
     this.#scenarioId = scenarioId;
     this.#api = api;
@@ -76,11 +106,17 @@ class PlanEditor {
     this.selection = null;
     if (!api) return;
     try {
-      const list = await api.list(projectId, scenarioId);
+      let list = await api.list(projectId, scenarioId);
       if (this.#projectId !== projectId || this.#scenarioId !== scenarioId) return;
       const next: Record<string, Entry> = {};
+      // leere Bearbeitungen (alles zurückgenommen, vor dem 18.11. so gespeichert) frieren nichts ein: nicht laden, auf dem Server löschen
+      const empty = list.filter((e) => !e.ops.length);
+      if (!readOnly) for (const e of empty) void api.remove(projectId, scenarioId, e.buildingId, e.blockIndex).catch(() => undefined);
+      list = list.filter((e) => e.ops.length > 0);
       for (const e of list) next[keyOf(e.buildingId, e.blockIndex)] = { buildingId: e.buildingId, blockIndex: e.blockIndex, variantKey: e.variantKey, generatorVersion: e.generatorVersion, base: null, ops: e.ops, redo: [], revision: e.revision, save: 'saved', error: null };
       this.entries = { ...next, ...this.entries };
+      // Ausgangsfassungen gleich nachladen: bearbeitete Abschnitte gelten auch ohne berechneten Plan (effectivePlans)
+      for (const e of list) void this.ensureBase(e.buildingId, e.blockIndex);
     } catch {
       // ohne Liste: es gelten die berechneten Pläne; ein späteres Speichern meldet den Fehler
     }
@@ -91,8 +127,25 @@ class PlanEditor {
   }
   /** Abschnitt hat gespeicherte oder laufende Bearbeitungen */
   edited(buildingId: string, blockIndex: number): boolean {
+    // „bearbeitet“ nur mit wirksamen Änderungen – nach vollständigem Rückgängig bleibt die Ausgangsfassung eingefroren, das Kennzeichen nicht
     const e = this.entry(buildingId, blockIndex);
-    return !!e && (e.ops.length > 0 || e.revision > 0);
+    return !!e && e.ops.length > 0;
+  }
+
+  /**
+   * Bearbeitete Abschnitte eines Gebäudes mit geladener Ausgangsfassung – sie gelten auch ohne berechneten Plan (eingefroren,
+   * Nutzerentscheid 16.11.2026). Abschnitte, deren Ausgangsfassung noch fehlt, stehen in `missing` (→ ensureBase).
+   */
+  frozen(buildingId: string): { blocks: { blockIndex: number; base: FpVariant }[]; missing: number[] } {
+    const blocks: { blockIndex: number; base: FpVariant }[] = [];
+    const missing: number[] = [];
+    for (const e of Object.values(this.entries)) {
+      if (e.buildingId !== buildingId || (!e.ops.length && e.revision === 0)) continue;
+      if (e.base) blocks.push({ blockIndex: e.blockIndex, base: e.base });
+      else missing.push(e.blockIndex);
+    }
+    blocks.sort((a, b) => a.blockIndex - b.blockIndex);
+    return { blocks, missing };
   }
 
   /** Ausgangsfassung einer gespeicherten Bearbeitung nachladen (einmal je Abschnitt) */
@@ -106,6 +159,8 @@ class PlanEditor {
       if (!cur || cur.base) return;
       if (!got) { const { [key]: _gone, ...rest } = this.entries; this.entries = rest; return; }
       this.entries[key] = { ...cur, base: got.base, revision: got.edit.revision, ops: cur.save === 'saved' ? got.edit.ops : cur.ops };
+      // gespeicherte Bearbeitung nach dem Laden einmal prüfen (Befunde auch ohne neuen Schritt)
+      this.#scheduleCheck(key);
     } catch {
       const cur = this.entries[key];
       if (cur) this.entries[key] = { ...cur, save: 'error', error: 'load' };
@@ -127,10 +182,49 @@ class PlanEditor {
     let res: PlanEditResult;
     if (hit && hit.base === e.base && hit.ops === e.ops && hit.preview === pv) res = hit.res;
     else {
-      res = applyPlanOps(e.base, pv ? [...e.ops, pv] : e.ops);
+      res = applyEdits(e.base, pv ? [...e.ops, pv] : e.ops);
       this.#results.set(key, { base: e.base, ops: e.ops, preview: pv, res });
     }
     return { base: e.base, res, issues: checkPlanEdit(res, pv ? [...e.ops, pv] : e.ops) };
+  }
+
+  /**
+   * Gespeicherter bzw. übernommener Stand ohne laufende Vorschau (3D, Kennzahlen, Export): Ausgangsfassung + Operationen mit neu
+   * berechneten Kennzahlen und einer Signatur des Bearbeitungsstands. null ohne Bearbeitung oder solange die Ausgangsfassung fehlt.
+   */
+  committed(buildingId: string, blockIndex: number): { base: FpVariant; res: PlanEditResult; sig: string } | null {
+    const key = keyOf(buildingId, blockIndex);
+    const e = this.entries[key];
+    if (!e?.base || !e.ops.length) return null;
+    const hit = this.#committed.get(key);
+    let res: PlanEditResult;
+    if (hit && hit.base === e.base && hit.ops === e.ops) res = hit.res;
+    else {
+      res = applyEdits(e.base, e.ops);
+      this.#committed.set(key, { base: e.base, ops: e.ops, res });
+    }
+    return { base: e.base, res, sig: this.signature(buildingId, blockIndex) };
+  }
+
+  /** Bearbeitungsstand eines Abschnitts als kurze Zeichenkette (Operationen; leer ohne Bearbeitung) */
+  signature(buildingId: string, blockIndex: number): string {
+    const e = this.entry(buildingId, blockIndex);
+    return e && e.ops.length ? `e${opsSignature(e.ops)}` : '';
+  }
+
+  /** Ergebnis der Server-Prüfung eines Abschnitts (null: noch nicht geprüft oder ohne Bearbeitung) */
+  checkOf(buildingId: string, blockIndex: number): PlanCheckState | null {
+    return this.checks[keyOf(buildingId, blockIndex)] ?? null;
+  }
+
+  /** Ids der Bauteile mit Befunden aus der Bearbeitung (Server), für die Hervorhebung im Plan */
+  checkIds(buildingId: string): string[] {
+    const out: string[] = [];
+    for (const [k, c] of Object.entries(this.checks)) {
+      if (!k.startsWith(`${buildingId}:`) || !c.result) continue;
+      for (const f of c.result.findings) if (isEditFinding(f) && f.ids[0]) out.push(f.ids[0]);
+    }
+    return out;
   }
 
   /** Bearbeitung eines Abschnitts beginnen: friert die gezeigte Variante als Ausgangsfassung ein (falls noch keine besteht) */
@@ -139,7 +233,53 @@ class PlanEditor {
     if (this.entries[key] || this.readOnly) return;
     // tiefe Kopie: die Ausgangsfassung darf sich mit dem Ergebnis des Grundrissdienstes nicht mehr ändern
     const base = JSON.parse(JSON.stringify(variant)) as FpVariant;
-    this.entries[key] = { buildingId, blockIndex, variantKey: variant.key, generatorVersion, base, ops: [], redo: [], revision: 0, save: 'idle', error: null };
+    this.entries[key] = { buildingId, blockIndex, variantKey: variant.key, generatorVersion: generatorVersion ?? this.versionOf(buildingId), base, ops: [], redo: [], revision: 0, save: 'idle', error: null };
+  }
+
+  /**
+   * Dok. 52 E4 – neuer Generatorstand: Die Bearbeitung bleibt auf ihrer eingefrorenen Ausgangsfassung. `outdated` sagt, ob der
+   * Dienst inzwischen mit einem anderen Stand rechnet oder für den Abschnitt einen anderen Plan liefert (dann bietet die App
+   * „Neu anwenden“ an).
+   */
+  outdated(buildingId: string, blockIndex: number, current: FpVariant | null): { generator: boolean; plan: boolean } | null {
+    const e = this.entry(buildingId, blockIndex);
+    if (!e || (!e.ops.length && e.revision === 0)) return null;
+    const v = this.versionOf(buildingId);
+    const generator = !!v && !!e.generatorVersion && v !== e.generatorVersion;
+    const plan = !!current && current.key !== e.variantKey;
+    return generator || plan ? { generator, plan } : null;
+  }
+
+  /** Vorschau „Neu anwenden“: welche Operationen auf der neuen Fassung greifen und welche ins Leere laufen */
+  rebasePreview(buildingId: string, blockIndex: number, next: FpVariant, absorbed?: (op: PlanOp) => boolean): { total: number; applied: number; conflicts: PlanOp[]; absorbed: number } | null {
+    const e = this.entry(buildingId, blockIndex);
+    if (!e) return null;
+    const all = compactOps(e.ops);
+    // Dok. 52 E5: in der Teilung aufgegangene Trennwand-Verschiebungen (planDivision.ts) trägt der neue Plan schon
+    const ops = absorbed ? all.filter((op) => !absorbed(op)) : all;
+    const { kept, dropped } = transferOps(next, ops);
+    return { total: all.length, applied: kept.length, conflicts: dropped, absorbed: all.length - ops.length };
+  }
+
+  /**
+   * „Neu anwenden“: neue Ausgangsfassung, Operationen ohne Ziel entfallen. Am Server wird die alte Bearbeitung gelöscht und mit der
+   * neuen Fassung neu angelegt (sonst Konflikt 409 wegen anderer Ausgangsfassung).
+   */
+  async rebase(buildingId: string, blockIndex: number, next: FpVariant, absorbed?: (op: PlanOp) => boolean): Promise<void> {
+    const key = keyOf(buildingId, blockIndex);
+    const e = this.entries[key];
+    if (!e || this.readOnly) return;
+    const ops = transferOps(next, compactOps(e.ops).filter((op) => !absorbed?.(op))).kept;
+    const t = this.#timers.get(key);
+    if (t) clearTimeout(t);
+    this.#timers.delete(key);
+    if (e.revision > 0 && this.#api) {
+      try { await this.#api.remove(this.#projectId, this.#scenarioId, buildingId, blockIndex); } catch { /* das Speichern meldet den Fehler */ }
+    }
+    const base = JSON.parse(JSON.stringify(next)) as FpVariant;
+    this.#results.delete(key);
+    this.entries[key] = { buildingId, blockIndex, variantKey: next.key, generatorVersion: this.versionOf(buildingId), base, ops, redo: [], revision: 0, save: 'dirty', error: null };
+    this.#schedule(key);
   }
 
   /** Vorschau beim Ziehen setzen oder löschen */
@@ -148,13 +288,30 @@ class PlanEditor {
   }
 
   /** Operation übernehmen (Ende eines Ziehens, Klick auf eine Aktion) */
-  push(buildingId: string, blockIndex: number, op: PlanOp): void {
+  /** zuletzt abgelehnte Operation (greift auf dieser Fassung nicht); die Leiste zeigt einen Hinweis */
+  rejected = $state<{ key: string; op: PlanOp['op']; at: number } | null>(null);
+
+  /**
+   * Operation übernehmen (Ende eines Ziehens, Klick auf eine Aktion). Greift sie auf dem aktuellen Stand nicht (z. B. Wand lässt sich
+   * nicht löschen), wird sie nicht gespeichert: false, und `rejected` ist gesetzt (Browsertest 18.11.: sonst lag eine wirkungslose
+   * Operation in der Bearbeitung, ohne Rückmeldung).
+   */
+  push(buildingId: string, blockIndex: number, op: PlanOp): boolean {
     const key = keyOf(buildingId, blockIndex);
     const e = this.entries[key];
-    if (!e || this.readOnly) return;
+    if (!e || this.readOnly) return false;
     this.preview = null;
+    if (e.base) {
+      const before = applyPlanOps(e.base, e.ops).skipped;
+      if (applyPlanOps(e.base, [...e.ops, op]).skipped > before) {
+        this.rejected = { key, op: op.op, at: Date.now() };
+        return false;
+      }
+    }
+    this.rejected = null;
     this.entries[key] = { ...e, ops: [...e.ops, op], redo: [], save: 'dirty', error: null };
     this.#schedule(key);
+    return true;
   }
   canUndo(buildingId: string, blockIndex: number): boolean { return (this.entry(buildingId, blockIndex)?.ops.length ?? 0) > 0 && !this.readOnly; }
   canRedo(buildingId: string, blockIndex: number): boolean { return (this.entry(buildingId, blockIndex)?.redo.length ?? 0) > 0 && !this.readOnly; }
@@ -175,6 +332,25 @@ class PlanEditor {
     this.#schedule(key);
   }
 
+  /**
+   * Eine Änderung aus der Mitte zurücknehmen (Änderungsliste): Grundlage ist die zusammengefasste Liste (wie gespeichert); Änderungen,
+   * die ohne sie nicht mehr greifen (z. B. Tür in einer eingefügten Wand), entfallen mit. Ergebnis: Zahl der mit entfallenen.
+   * Der Wiederholen-Stapel wird geleert; die Oberfläche fragt deshalb vorher nach.
+   */
+  removeOp(buildingId: string, blockIndex: number, index: number): number {
+    const key = keyOf(buildingId, blockIndex);
+    const e = this.entries[key];
+    if (!e || !e.base || this.readOnly) return 0;
+    const ops = compactOps(e.ops);
+    if (index < 0 || index >= ops.length) return 0;
+    const { kept, dropped } = transferOps(e.base, ops.filter((_, i) => i !== index));
+    this.preview = null;
+    this.selection = null;
+    this.entries[key] = { ...e, ops: kept, redo: [], save: 'dirty', error: null };
+    this.#schedule(key);
+    return dropped.length;
+  }
+
   /** Bearbeitung verwerfen: der berechnete Plan gilt wieder */
   async reset(buildingId: string, blockIndex: number): Promise<void> {
     const key = keyOf(buildingId, blockIndex);
@@ -186,6 +362,8 @@ class PlanEditor {
     const { [key]: _gone, ...rest } = this.entries;
     this.entries = rest;
     this.#results.delete(key);
+    this.#committed.delete(key);
+    this.#clearCheck(key);
     if (this.selection?.key === key) this.selection = null;
     if (this.preview?.key === key) this.preview = null;
     if (e.revision > 0 && this.#api) {
@@ -200,6 +378,50 @@ class PlanEditor {
     this.#timers.set(key, setTimeout(() => void this.flush(key), SAVE_DELAY_MS));
   }
 
+  #clearCheck(key: string): void {
+    const t = this.#checkTimers.get(key);
+    if (t) clearTimeout(t);
+    this.#checkTimers.delete(key);
+    if (this.checks[key]) { const { [key]: _gone, ...rest } = this.checks; this.checks = rest; }
+  }
+
+  /** alle bearbeiteten Abschnitte neu prüfen (z. B. wenn das Landesrecht des Standorts feststeht oder sich ändert) */
+  recheckAll(): void {
+    for (const [k, e] of Object.entries(this.entries)) if (e.base && (e.ops.length || e.revision > 0)) this.#scheduleCheck(k);
+  }
+
+  #scheduleCheck(key: string): void {
+    const old = this.#checkTimers.get(key);
+    if (old) clearTimeout(old);
+    if (!this.#api?.check) return;
+    this.#checkTimers.set(key, setTimeout(() => void this.runCheck(key), CHECK_DELAY_MS));
+  }
+
+  /** Server-Prüfung des gespeicherten Stands eines Abschnitts (sofort; sonst entprellt nach dem Speichern) */
+  async runCheck(key: string): Promise<void> {
+    const t = this.#checkTimers.get(key);
+    if (t) clearTimeout(t);
+    this.#checkTimers.delete(key);
+    const e = this.entries[key];
+    const api = this.#api;
+    if (!e || !api?.check) return;
+    // ohne Operationen gilt die Ausgangsfassung: nichts aus der Bearbeitung zu prüfen
+    const c = this.committed(e.buildingId, e.blockIndex);
+    if (!c || !c.res.parts) return this.#clearCheck(key);
+    const sig = c.sig;
+    const project = this.#projectId, scenario = this.#scenarioId;
+    const prev = this.checks[key];
+    this.checks[key] = { status: 'pending', sig, result: prev?.result ?? null };
+    try {
+      const result = await api.check(project, scenario, e.buildingId, e.blockIndex, { units: c.res.variant.units, model: c.res.variant.model });
+      // inzwischen anderer Stand, anderes Projekt oder verworfen: Ergebnis verwerfen
+      if (project !== this.#projectId || scenario !== this.#scenarioId || this.checks[key]?.sig !== sig) return;
+      this.checks[key] = { status: 'done', sig, result };
+    } catch {
+      if (this.checks[key]?.sig === sig) this.checks[key] = { status: 'error', sig, result: null };
+    }
+  }
+
   /** sofort speichern (Tests, Verlassen des Bearbeitungsmodus) */
   async flush(key?: string): Promise<void> {
     const keys = key ? [key] : Object.keys(this.entries).filter((k) => this.entries[k]!.save === 'dirty');
@@ -208,12 +430,35 @@ class PlanEditor {
       if (t) clearTimeout(t);
       this.#timers.delete(k);
       const e = this.entries[k];
-      if (!e || !this.#api || !e.base || e.save === 'saving') continue;
+      if (!e || !this.#api || !e.base || e.save === 'saving' || this.#inflight.has(k)) continue;
       // nichts mehr zu speichern und nie gespeichert: der Eintrag bleibt lokal (leere Bearbeitung)
       if (!e.ops.length && e.revision === 0) { this.entries[k] = { ...e, save: 'idle' }; continue; }
+      // alles zurückgenommen, aber schon gespeichert: die Bearbeitung auf dem Server löschen (Browsertest 18.11.: sonst fror die leere
+      // Bearbeitung den Plan dauerhaft ein und verdeckte spätere Neuberechnungen, ohne Kennzeichen „bearbeitet“). Lokal bleibt der
+      // Eintrag mit Ausgangsfassung und Wiederholen-Stapel; ein Wiederholen speichert wieder mit Ausgangsfassung (revision 0).
+      if (!e.ops.length) {
+        this.entries[k] = { ...e, save: 'saving' };
+        this.#inflight.add(k);
+        try {
+          await this.#api.remove(this.#projectId, this.#scenarioId, e.buildingId, e.blockIndex);
+          const cur = this.entries[k];
+          if (!cur) continue;
+          const again = cur.ops.length > 0;
+          this.entries[k] = { ...cur, revision: 0, save: again ? 'dirty' : 'saved', error: null };
+          this.#clearCheck(k);
+          if (again) this.#schedule(k);
+        } catch (err) {
+          const cur = this.entries[k];
+          if (cur) this.entries[k] = { ...cur, save: 'error', error: err instanceof Error ? err.message : 'save' };
+        } finally {
+          this.#inflight.delete(k);
+        }
+        continue;
+      }
       const ops = compactOps(e.ops);
       const sent = e.ops;
       this.entries[k] = { ...e, save: 'saving' };
+      this.#inflight.add(k);
       try {
         const saved = await this.#api.save(this.#projectId, this.#scenarioId, e.buildingId, e.blockIndex, {
           variantKey: e.variantKey, generatorVersion: e.generatorVersion, ops, ...(e.revision === 0 ? { base: e.base } : { ifRevision: e.revision })
@@ -224,11 +469,45 @@ class PlanEditor {
         const again = cur.ops !== sent;
         this.entries[k] = { ...cur, revision: saved.revision, save: again ? 'dirty' : 'saved', error: null };
         if (again) this.#schedule(k);
+        else this.#scheduleCheck(k);
       } catch (err) {
         const cur = this.entries[k];
-        if (cur) this.entries[k] = { ...cur, save: 'error', error: err instanceof Error ? err.message : 'save' };
+        const conflict = !!err && typeof err === 'object' && (err as { status?: number }).status === 409;
+        if (cur) this.entries[k] = { ...cur, save: 'error', error: conflict ? 'conflict' : err instanceof Error ? err.message : 'save' };
+      } finally {
+        this.#inflight.delete(k);
       }
     }
+  }
+}
+
+/**
+ * Operationen fortlaufend auf eine neue Fassung übertragen: eine Operation bleibt, wenn sie im Zusammenhang aller vorigen greift
+ * (Review 17.11.: einzeln geprüft fielen z. B. das Umbenennen eines eingefügten Raums oder Möbel an einer eingefügten Wand weg).
+ */
+export function transferOps(next: FpVariant, ops: readonly PlanOp[]): { kept: PlanOp[]; dropped: PlanOp[] } {
+  const kept: PlanOp[] = [];
+  const dropped: PlanOp[] = [];
+  for (const op of ops) {
+    if (applyPlanOps(next, [...kept, op]).skipped === 0) kept.push(op);
+    else dropped.push(op);
+  }
+  return { kept, dropped };
+}
+
+/** Bearbeitungen einer verlassenen Variante speichern (ohne Rückwirkung auf den aktuellen Zustand) */
+async function saveDetached(api: PlanEditApi, projectId: string, scenarioId: string, entries: readonly Entry[]): Promise<void> {
+  for (const e of entries) {
+    if (e.save !== 'dirty' || !e.base || (!e.ops.length && e.revision === 0)) continue;
+    if (!e.ops.length) {
+      try { await api.remove(projectId, scenarioId, e.buildingId, e.blockIndex); } catch { /* bleibt eingefroren bis zum nächsten Öffnen */ }
+      continue;
+    }
+    try {
+      await api.save(projectId, scenarioId, e.buildingId, e.blockIndex, {
+        variantKey: e.variantKey, generatorVersion: e.generatorVersion, ops: compactOps(e.ops), ...(e.revision === 0 ? { base: e.base } : { ifRevision: e.revision })
+      });
+    } catch { /* die Variante ist nicht mehr offen; beim nächsten Öffnen gilt der gespeicherte Stand */ }
   }
 }
 

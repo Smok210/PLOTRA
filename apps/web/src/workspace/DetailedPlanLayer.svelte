@@ -7,9 +7,11 @@
   import { formatNumber } from '../lib/util/math';
   import { unitTypeColor } from '../lib/scene/SceneView';
   import { t } from '../lib/i18n/index.svelte';
-  import { ZI_TO_UNIT, type FpDraw, type FpVariant, type PtM } from '../lib/workspace/floorPlanDto';
+  import { ZI_TO_UNIT, fpModelToBuilding, fpWallPoint, parseFpModel, type FpDraw, type FpVariant, type PtM } from '../lib/workspace/floorPlanDto';
   import PlanSelection from './PlanSelection.svelte';
   import { drawFromModel, type PlanModelEdit, type PmDoor, type PmSymbol } from '../lib/workspace/planModelDraw';
+  import { isEditableWall } from '../lib/workspace/planWall';
+  import { dtoRoomOf, partOfRoom } from '../lib/workspace/planEdit';
 
   interface Props {
     items: { blockIndex: number; variant: FpVariant }[];
@@ -87,11 +89,39 @@
 
   // Zeichnen aus dem Bauteilmodell (Dok. 53 E4); null = ohne Modell bzw. Modell im rechtwinkligen Rahmen einer schiefen Ecke
   const models = $derived(items.map(({ blockIndex, variant }) => { const e = edits?.[blockIndex]; return e ? drawFromModel(e.base, e.edit) : drawFromModel(variant); }));
+  /** Greifflächen der verschiebbaren Innenwände (Bearbeitungsmodus): das Wandband aus dem (bearbeiteten) Modell */
+  const wallHits = $derived(
+    !editing
+      ? items.map(() => [])
+      : items.map(({ variant }) =>
+          (parseFpModel(variant) ?? [])
+            .filter((p) => !p.skew?.rectified)
+            .flatMap((p) => p.walls.filter(isEditableWall).map((w) => {
+              const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+              const h = w.thickness / 2;
+              return { id: w.id, ring: [fpWallPoint(w, 0, -h), fpWallPoint(w, len, -h), fpWallPoint(w, len, h), fpWallPoint(w, 0, h)].map((q) => fpModelToBuilding(p.frame, q)) };
+            }))
+        )
+  );
+  /** Bearbeitungsmodus: gewählter Raum und Räume mit Hinweis (zu klein, ohne Tür) als Umriss */
+  const roomMarks = $derived(
+    !editing
+      ? items.map(() => [])
+      : items.map(({ variant }) => {
+          const parts = parseFpModel(variant);
+          if (!parts) return [];
+          const ids = [...(selectedFp ? [selectedFp] : []), ...[...(flagged ?? [])].filter((id) => id !== selectedFp)];
+          return ids.flatMap((id) => {
+            const part = partOfRoom(parts, id);
+            const hit = part ? dtoRoomOf(variant, part, id) : null;
+            return hit ? [{ id, polygon: hit.room.polygon, sel: id === selectedFp }] : [];
+          });
+        })
+  );
   const SEL = 'var(--ui-select)';
   const WARN = 'var(--ui-warn)';
   /** Strichfarbe eines Bauteils: gewählt vor Hinweis vor Standard */
   const tone = (id: string, normal: string) => (selectedFp === id ? SEL : flagged?.has(id) ? WARN : normal);
-  /** Trefferfläche eines Möbels: sein Umriss (erste geschlossene Form), sonst alle Punkte als Hülle */
   /** Greiffläche: Rechteck um alle Formen des Symbols (Esstisch = Tisch + Stühle, nicht nur die erste geschlossene Form) */
   const symbolHit = (sy: PmSymbol) => {
     const pts = sy.shapes.flatMap((x) => x.p);
@@ -107,6 +137,12 @@
     const r = Math.hypot(lx - hx, ly - hy);
     const sweep = (lx - hx) * (cy - hy) - (ly - hy) * (cx - hx) > 0 ? 1 : 0;
     return `M${lx.toFixed(3)} ${ly.toFixed(3)}A${r.toFixed(3)} ${r.toFixed(3)} 0 0 ${sweep} ${cx.toFixed(3)} ${cy.toFixed(3)}`;
+  };
+  /** Greiffläche einer Drehtür: geschlossener Kreissektor Angel → Blattende → Bogen → geschlossene Lage (getrennte Teilpfade füllten
+   *  nur das Segment zwischen Bogen und Sehne – ein Klick mitten auf den Aufschlag traf den Raum darunter) */
+  const doorSector = (dr: PmDoor) => {
+    const [hx, hy] = P(dr.hinge);
+    return `M${hx.toFixed(3)} ${hy.toFixed(3)}L${doorArc(dr).slice(1)}Z`;
   };
   /** Möbelsymbol: Linien in Metern im Rahmen des Objekts (Ursprung, Länge, Tiefe) → Blatt */
   const symbolPath = (sy: PmSymbol, p: [number, number][], closed: boolean) =>
@@ -174,17 +210,26 @@
           {#if DARK.has(x.s) === dark}<path data-fp={x.e} d={d(x.p)} fill={wallColor(dark)} stroke={wallColor(dark)} stroke-width="0.3" vector-effect="non-scaling-stroke" />{/if}
         {/each}
       {/each}
+      {#if editing}
+        <!-- Innenwände greifbar (Dok. 52 E2a); Türen und Fenster liegen darüber und bleiben greifbar -->
+        {#each wallHits[itemIndex] ?? [] as w (w.id)}
+          <path class="wall-hit" class:pick={editing} data-fp={w.id} data-fp-kind="wall" data-block={blockIndex} d={d(w.ring)} fill={selectedFp === w.id ? SEL : 'transparent'} fill-opacity={selectedFp === w.id ? 0.55 : 0} stroke="transparent" stroke-width="6" vector-effect="non-scaling-stroke" pointer-events="all" />
+        {/each}
+      {/if}
       {#each M.windows as w (w.id)}
-        <g data-fp={w.id}>
+        <!-- Fenster greifbar (verschieben längs der Außenwand); die Freisitztür nicht – das deckungsgleiche Fenster steht für sie -->
+        {@const pick = editing && !w.door}
+        <g class="fp-window" class:pick data-fp={w.id} data-fp-kind={pick ? 'window' : undefined} data-block={pick ? blockIndex : undefined}>
           {#if w.frame}<path d={d(w.frame)} fill="#ffffff" stroke="none" />{/if}
+          {#if pick && w.lines[0]}<path d={seg(w.lines[0][0], w.lines[0][1])} fill="none" stroke={selectedFp === w.id ? SEL : 'transparent'} stroke-opacity={selectedFp === w.id ? 0.25 : 0} stroke-width="12" vector-effect="non-scaling-stroke" pointer-events="all" />{/if}
           {#each w.lines as l, i (i)}
-            <path d={seg(l[0], l[1])} fill="none" stroke="#16332f" stroke-width="0.6" vector-effect="non-scaling-stroke" />
+            <path d={seg(l[0], l[1])} fill="none" stroke={w.door ? '#16332f' : tone(w.id, '#16332f')} stroke-width={!w.door && (selectedFp === w.id || flagged?.has(w.id)) ? 1.3 : 0.6} vector-effect="non-scaling-stroke" />
           {/each}
         </g>
       {/each}
       {#each M.doors as dr (dr.id)}
         <g class="fp-door" class:pick={editing && dr.kind !== 'freisitz'} data-fp={dr.id} data-fp-kind="door" data-block={blockIndex}>
-          {#if editing}<path d={dr.sliding ? seg(dr.sliding[0][0], dr.sliding[0][1]) : `${seg(dr.hinge, dr.leafEnd)} ${doorArc(dr)} ${seg(dr.closedEnd, dr.hinge)}`} fill={selectedFp === dr.id ? 'var(--ui-select)' : 'transparent'} fill-opacity={selectedFp === dr.id ? 0.1 : 0} stroke="transparent" stroke-width="10" vector-effect="non-scaling-stroke" pointer-events="all" />{/if}
+          {#if editing}<path d={dr.sliding ? seg(dr.sliding[0][0], dr.sliding[0][1]) : doorSector(dr)} fill={selectedFp === dr.id ? 'var(--ui-select)' : 'transparent'} fill-opacity={selectedFp === dr.id ? 0.1 : 0} stroke="transparent" stroke-width="10" vector-effect="non-scaling-stroke" pointer-events="all" />{/if}
           {#if dr.sliding}
             <path d={seg(dr.sliding[0][0], dr.sliding[0][1])} fill="none" stroke="#16332f" stroke-width="0.8" vector-effect="non-scaling-stroke" />
             <path d={seg(dr.sliding[1][0], dr.sliding[1][1])} fill="none" stroke="#5c706c" stroke-width="0.5" vector-effect="non-scaling-stroke" />
@@ -266,6 +311,9 @@
       {/each}
       </g>
     {/if}
+    {#each roomMarks[itemIndex] ?? [] as m (m.id)}
+      <path class="room-mark" d={d(m.polygon)} fill={m.sel ? SEL : 'none'} fill-opacity={m.sel ? 0.08 : 0} stroke={m.sel ? SEL : WARN} stroke-width={m.sel ? 2.4 : 1.6} stroke-dasharray={m.sel ? undefined : '4 3'} vector-effect="non-scaling-stroke" pointer-events="none" />
+    {/each}
   </g>
 {/each}
 <!-- Auswahlrahmen wie auf plotra.ai (violette Kante, Ringgriffe, Wertmarke) zuletzt, damit kein Abschnitt darüber liegt -->
@@ -289,6 +337,9 @@
     cursor: grab;
   }
   /* Hover: Kante Flieder 1 px (der Auswahlrahmen selbst ist violett) */
+  .wall-hit.pick {
+    cursor: move;
+  }
   .unit:not(.still):hover .unit-outline,
   .unit:not(.still):focus-visible .unit-outline {
     stroke: var(--v-300);

@@ -1,0 +1,142 @@
+// Lesbare Beschreibung der Bearbeitungen eines Abschnitts (Änderungsliste in der Editor-Karte, Autonomlauf 18.11.2026).
+// Jede Operation wird gegen den Stand unmittelbar davor beschrieben, damit auch eingefügte Räume, Türen und Möbel Namen haben.
+
+import { applyPlanOps, dtoRoomOf, partOfRoom, type PlanOp } from './planEdit';
+import type { FpModel, FpVariant } from './floorPlanDto';
+import { FURNITURE_CATALOG } from './planFurniture';
+
+/** Übersetzungsschlüssel mit Werten; ein Wert kann selbst ein Schlüssel sein (Möbelname) */
+export interface OpText { key: string; values?: Record<string, string | number | OpText> }
+export interface OpLabel { index: number; op: PlanOp; text: OpText }
+
+const FALLBACK_FURNITURE: OpText = { key: 'Furniture' };
+
+/** Möbelname aus dem Katalog: genaue Größe, sonst die erste Größe derselben Art ohne Maß */
+export function furnitureText(type: string, w?: number, d?: number): OpText {
+  const exact = w !== undefined && d !== undefined ? FURNITURE_CATALOG.find((x) => x.type === type && Math.abs(x.w - w) < 0.005 && Math.abs(x.d - d) < 0.005) : undefined;
+  const any = exact ?? FURNITURE_CATALOG.find((x) => x.type === type);
+  if (!any) return FALLBACK_FURNITURE;
+  if (exact) return { key: exact.name, ...(exact.values ? { values: exact.values } : {}) };
+  // ohne passende Größe: Name mit den tatsächlichen Maßen (cm), damit kein falsches Maß erscheint
+  if (!any.values) return { key: any.name };
+  const values: Record<string, number> = { ...any.values };
+  if ('w' in values && w !== undefined) values.w = Math.round(w * 100);
+  if ('d' in values && d !== undefined) values.d = Math.round(d * 100);
+  return { key: any.name, values };
+}
+
+const roomLabel = (v: Pick<FpVariant, 'units'>, parts: readonly FpModel[], roomId: string | null | undefined): string | null => {
+  if (!roomId) return null;
+  const part = partOfRoom(parts, roomId);
+  return part ? dtoRoomOf(v, part, roomId)?.room.label ?? null : null;
+};
+
+const fmtM = (m: number): string => (Math.round(Math.abs(m) * 100) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function describe(op: PlanOp, v: FpVariant, parts: readonly FpModel[]): OpText {
+  const furniture = (id: string) => parts.flatMap((p) => p.furniture).find((f) => f.id === id);
+  const wall = (id: string) => parts.flatMap((p) => p.walls).find((w) => w.id === id);
+  const doorRooms = (id: string) => {
+    const d = parts.flatMap((p) => p.doors).find((x) => x.id === id);
+    const w = d ? wall(d.wallId) : undefined;
+    return w ? betweenText(w.roomLeft, w.roomRight) : null;
+  };
+  const betweenText = (a: string | null | undefined, b: string | null | undefined): OpText | null => {
+    const la = roomLabel(v, parts, a);
+    const lb = roomLabel(v, parts, b);
+    if (la && lb) return { key: '{a} and {b}', values: { a: la, b: lb } };
+    return la || lb ? { key: '{a}', values: { a: (la ?? lb)! } } : null;
+  };
+  const windowRoom = (id: string): OpText | null => {
+    const w = parts.flatMap((p) => p.windows).find((x) => x.id === id);
+    const r = roomLabel(v, parts, w?.roomId);
+    return r ? { key: '{a}', values: { a: r } } : null;
+  };
+  const withPlace = (key: string, keyAt: string, place: OpText | null): OpText => (place ? { key: keyAt, values: { place } } : { key });
+
+  switch (op.op) {
+    case 'furniture.move': {
+      const f = furniture(op.id);
+      return { key: 'Moved {item}', values: { item: f ? furnitureText(f.type, f.w, f.d) : FALLBACK_FURNITURE } };
+    }
+    case 'furniture.remove': {
+      const f = furniture(op.id);
+      return { key: 'Removed {item}', values: { item: f ? furnitureText(f.type, f.w, f.d) : FALLBACK_FURNITURE } };
+    }
+    case 'furniture.add':
+      return { key: 'Added {item}', values: { item: furnitureText(op.type, op.w, op.d) } };
+    case 'furniture.swap': {
+      const f = furniture(op.id);
+      return { key: 'Replaced {from} with {to}', values: { from: f ? furnitureText(f.type, f.w, f.d) : FALLBACK_FURNITURE, to: furnitureText(op.type, op.w, op.d) } };
+    }
+    case 'door.move': return withPlace('Moved door', 'Moved door ({place})', doorRooms(op.id));
+    case 'door.flip': return withPlace('Changed door swing', 'Changed door swing ({place})', doorRooms(op.id));
+    case 'door.remove': return withPlace('Removed door', 'Removed door ({place})', doorRooms(op.id));
+    case 'door.add': {
+      const w = wall(op.wallId);
+      return withPlace('Added door', 'Added door ({place})', w ? betweenText(w.roomLeft, w.roomRight) : null);
+    }
+    case 'room.rename': {
+      const from = roomLabel(v, parts, op.id);
+      if (op.label !== undefined) return from && from !== op.label ? { key: 'Renamed {from} to {to}', values: { from, to: op.label } } : { key: 'Renamed room to {to}', values: { to: op.label } };
+      return from ? { key: 'Changed room type of {from}', values: { from } } : { key: 'Changed room type' };
+    }
+    case 'wall.move': {
+      const w = wall(op.id);
+      const place = w ? betweenText(w.roomLeft, w.roomRight) : null;
+      if (w?.kind === 'trenn') return { key: 'Moved party wall by {d} m', values: { d: fmtM(op.delta) } };
+      return place ? { key: 'Moved wall by {d} m ({place})', values: { d: fmtM(op.delta), place } } : { key: 'Moved wall by {d} m', values: { d: fmtM(op.delta) } };
+    }
+    case 'wall.remove': {
+      const w = wall(op.id);
+      return withPlace('Removed wall', 'Removed wall ({place})', w ? betweenText(w.roomLeft, w.roomRight) : null);
+    }
+    case 'wall.add': {
+      const r = roomLabel(v, parts, op.roomId);
+      return r ? { key: 'Split {room} with a new wall', values: { room: r } } : { key: 'Added wall' };
+    }
+    case 'window.move': return withPlace('Moved window', 'Moved window ({place})', windowRoom(op.id));
+    case 'window.resize': return windowRoom(op.id) ? { key: 'Window width {w} m ({place})', values: { w: fmtM(op.width), place: windowRoom(op.id)! } } : { key: 'Window width {w} m', values: { w: fmtM(op.width) } };
+    case 'window.remove': return withPlace('Removed window', 'Removed window ({place})', windowRoom(op.id));
+    case 'window.add': {
+      const w = wall(op.wallId);
+      return withPlace('Added window', 'Added window ({place})', w ? betweenText(w.roomLeft, w.roomRight) : null);
+    }
+    case 'window.set':
+      if (op.frenchDoor !== undefined) return withPlace(op.frenchDoor ? 'Changed window to French door' : 'Changed French door to window', op.frenchDoor ? 'Changed window to French door ({place})' : 'Changed French door to window ({place})', windowRoom(op.id));
+      return withPlace('Changed sill height', 'Changed sill height ({place})', windowRoom(op.id));
+    case 'door.set':
+      if (op.swing === 'sliding' && op.width !== undefined) return doorRooms(op.id) ? { key: 'Sliding door, width {w} m ({place})', values: { w: fmtM(op.width), place: doorRooms(op.id)! } } : { key: 'Sliding door, width {w} m', values: { w: fmtM(op.width) } };
+      if (op.swing === 'sliding') return withPlace('Changed door to sliding door', 'Changed door to sliding door ({place})', doorRooms(op.id));
+      if (op.width !== undefined) return doorRooms(op.id) ? { key: 'Door width {w} m ({place})', values: { w: fmtM(op.width), place: doorRooms(op.id)! } } : { key: 'Door width {w} m', values: { w: fmtM(op.width) } };
+      return withPlace('Changed door', 'Changed door ({place})', doorRooms(op.id));
+    case 'door.rehost': return withPlace('Moved door to another wall', 'Moved door to another wall ({place})', doorRooms(op.id));
+    default:
+      return { key: 'Other change' };
+  }
+}
+
+/** alle Operationen beschreiben, jede gegen den Stand davor */
+export function describeOps(base: FpVariant, ops: readonly PlanOp[]): OpLabel[] {
+  const out: OpLabel[] = [];
+  for (let i = 0; i < ops.length; i++) {
+    const op = ops[i]!;
+    // ein eingesetztes Fenster kennt seinen Raum erst danach (Außenwände tragen keine Räume)
+    const at = op.op === 'window.add' ? applyPlanOps(base, ops.slice(0, i + 1)) : applyPlanOps(base, ops.slice(0, i));
+    let text: OpText = at.parts ? describe(op, at.variant, at.parts) : { key: 'Other change' };
+    if (op.op === 'window.add' && at.parts) {
+      const w = at.parts.flatMap((p) => p.windows).find((x) => x.id === op.id);
+      const r = roomLabel(at.variant, at.parts, w?.roomId);
+      if (r) text = { key: 'Added window ({place})', values: { place: { key: '{a}', values: { a: r } } } };
+    }
+    out.push({ index: i, op, text });
+  }
+  return out;
+}
+
+/** Text mit einer Übersetzungsfunktion auflösen (verschachtelte Werte zuerst) */
+export function renderOpText(text: OpText, tr: (key: string, values?: Record<string, string | number>) => string): string {
+  const values: Record<string, string | number> = {};
+  for (const [k, v] of Object.entries(text.values ?? {})) values[k] = typeof v === 'object' ? renderOpText(v, tr) : v;
+  return tr(text.key, values);
+}

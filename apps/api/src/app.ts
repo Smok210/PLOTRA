@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { recoverLearningGates } from './lib/learning.js';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { Router } from 'express';
@@ -20,6 +21,7 @@ import { createLimiter, ipKey, rateLimit } from './lib/rateLimit.js';
 import { evaluationRouter } from './routes/evaluation.js';
 import { miscRouter, wmsProxy } from './routes/misc.js';
 import { planEditRouter } from './routes/planEdits.js';
+import { learningRouter } from './routes/learning.js';
 import { projectRouter } from './routes/project.js';
 import { renderRouter } from './routes/render.js';
 import { shareRouter } from './routes/share.js';
@@ -33,6 +35,8 @@ export function createContext(overrides: Partial<AppConfig> = {}, opts: { seed?:
   const empty = (db.prepare('SELECT COUNT(*) AS n FROM users').get() as { n: number }).n === 0;
   if ((opts.seed ?? cfg.seedOnStart) && empty) seedDemo(ctx);
   ctx.floorplans = new FloorplanService(ctx, { charge: (userId, amount, ref) => void chargeCredits(ctx, userId, amount, 'floor-plans', ref) });
+  // vom Neustart unterbrochene Probeläufe des Lernens als verworfen markieren
+  recoverLearningGates(ctx);
   pruneSessions(ctx);
   const daily = setInterval(() => pruneSessions(ctx), 24 * 3600_000);
   daily.unref();
@@ -148,6 +152,7 @@ export function createApp(ctx: Ctx) {
   api.use(floorplanRouter(ctx));
   api.use(environmentRouter(ctx));
   api.use(planEditRouter(ctx));
+  api.use(learningRouter(ctx));
   api.use(computeRouter(ctx));
   api.use(shareRouter(ctx));
   api.use(renderRouter(ctx));

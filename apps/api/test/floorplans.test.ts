@@ -106,7 +106,7 @@ async function token(email = DEMO_EMAIL) {
   const res = await request(app).post('/api/auth/login').send({ email, password: PASSWORD }).expect(200);
   return { Authorization: `Bearer ${res.body.accessToken as string}` };
 }
-const setPlan = (plan: 'FREE' | 'PRO', license = 50) => ctx.db.prepare('UPDATE users SET plan_type = ?, credits_license = ? WHERE id = ?').run(plan, license, userId);
+const setPlan = (plan: 'FREE' | 'PRO' | 'STUDIO', license = 50) => ctx.db.prepare('UPDATE users SET plan_type = ?, credits_license = ? WHERE id = ?').run(plan, license, userId);
 const credits = () => (ctx.db.prepare('SELECT credits_license AS c FROM users WHERE id = ?').get(userId) as { c: number }).c;
 
 async function waitDone(h: Record<string, string>, id: string) {
@@ -147,15 +147,18 @@ describe('Grundrissbibliothek', () => {
 });
 
 describe('Grundriss-Aufträge', () => {
-  it('ohne Pro-Tarif: 461 PLAN_REQUIRED', async () => {
-    setPlan('FREE');
-    const h = await token();
-    const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: building('b-free') }).expect(461);
-    expect(r.body.reason).toBe('PLAN_REQUIRED');
+  it('ohne Studio-Tarif: 461 PLAN_REQUIRED (Free und Pro, Tarife 18.11.2026)', async () => {
+    for (const plan of ['FREE', 'PRO'] as const) {
+      setPlan(plan, 500);
+      const h = await token();
+      const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: building('b-free') }).expect(461);
+      expect(r.body.reason, plan).toBe('PLAN_REQUIRED');
+      expect(r.body.message).toMatch(/Studio/);
+    }
   });
 
-  it('Pro: Auftrag läuft, Ergebnis in Blocklage, 2 Credits gebucht, Socket-Meldung', async () => {
-    setPlan('PRO', 50);
+  it('Studio: Auftrag läuft, Ergebnis in Blocklage, 2 Credits gebucht, Socket-Meldung', async () => {
+    setPlan('STUDIO', 50);
     const h = await token();
     const before = generateCalls;
     const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: building('b1', [10, 40, 75]) }).expect(202);

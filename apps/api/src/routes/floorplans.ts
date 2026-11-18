@@ -21,12 +21,12 @@ import { resolveWind, windForSite } from '../lib/environment/wind.js';
 import { projectReferencePoint } from '../lib/domain.js';
 import { loadEngine } from '../engine.js';
 import { floorplanLoadError, LEGAL_STATES, loadFloorplan, type FloorplanJob } from '../lib/floorplans.js';
+import { effectiveLearned } from '../lib/learning.js';
 import { requireProject, type ProjectRow } from '../lib/permissions.js';
+import { FLOORPLAN_PLANS } from '../lib/catalog.js';
 import { createLimiter } from '../lib/rateLimit.js';
 import { objectIdSchema, parse } from '../lib/validate.js';
 
-/** Tarife mit Grundrissen */
-export const FLOORPLAN_PLANS = new Set(['PRO', 'TRIAL']);
 
 /** Höchstdauer der Umweltdaten-Abfrage vor der Grundrissberechnung (ms) */
 const ENVIRONMENT_BUDGET_MS = 45_000;
@@ -109,7 +109,7 @@ export function floorplanRouter(ctx: Ctx): Router {
     const { user } = authOf(req);
     const access = requireProject(ctx, user.id, body.projectId, PERMISSIONS.CREATE_EVALUATION);
     if (!FLOORPLAN_PLANS.has(user.plan_type)) {
-      throw new HttpError(461, 'Floor plans are available from the Pro plan.', { reason: 'PLAN_REQUIRED', feature: 'floor-plans' });
+      throw new HttpError(461, 'Floor plans are available from the Studio plan.', { reason: 'PLAN_REQUIRED', feature: 'floor-plans' });
     }
     const svc = service();
     if (svc.openJobsOf(user.id) >= ctx.cfg.floorplanJobsPerUser) {
@@ -173,6 +173,8 @@ export function floorplanRouter(ctx: Ctx): Router {
       windSource: wind.windSource,
       ...(wind.wind ? { wind: wind.wind } : {}),
       noiseSource: mapState === 'map' ? 'map' : mapState === 'partial' ? 'partial' : streetNoise ? 'manual' : 'default',
+      // Lernen aus Korrekturen (Dok. 52 §3): wirksame Präferenzen des Nutzers (global + Büro, Büro gewinnt; aus bei learning = 'off')
+      learned: effectiveLearned(ctx, user),
       ...((noise ? noise.env : env)?.noise ? { noiseMap: (noise ? noise.env : env)!.noise! } : {}),
     });
     if (!job.blocks.length) throw new HttpError(400, 'The building has no detailed blocks.');

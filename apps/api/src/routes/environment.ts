@@ -1,6 +1,6 @@
 /**
  * Umweltdaten eines Gebäudes für die App (Dok. 49, Paket U4): Lärm und Besonnung je Fassadenseite, Standortgefahren,
- * Quellen mit Namensnennung. Gleiche Rechte wie die Grundrisse (Projektrecht und Pro-Tarif), ohne Credits.
+ * Quellen mit Namensnennung. Gleiche Rechte wie die Grundrisse (Projektrecht und ab Pro-Tarif), ohne Credits.
  *
  *   POST /api/compute/environment  { projectId, building }  → { enabled, environment: SiteEnvironment | null, timedOut }
  *   GET  /api/environment/wind/:projectId                    → { wind: SiteWind }  Hauptwindrichtung am Bezugspunkt (Dok. 49, W2)
@@ -20,7 +20,7 @@ import { windForSite } from '../lib/environment/wind.js';
 import { requireProject, type ProjectRow } from '../lib/permissions.js';
 import { createLimiter } from '../lib/rateLimit.js';
 import { objectIdSchema, parse } from '../lib/validate.js';
-import { FLOORPLAN_PLANS } from './floorplans.js';
+import { ENVIRONMENT_PLANS } from '../lib/catalog.js';
 
 /** Höchstdauer einer Abfrage (ms), wie vor der Grundrissberechnung */
 const ENVIRONMENT_BUDGET_MS = 45_000;
@@ -50,7 +50,7 @@ export function environmentRouter(ctx: Ctx): Router {
     );
     const { user } = authOf(req);
     const access = requireProject(ctx, user.id, body.projectId, PERMISSIONS.CREATE_EVALUATION);
-    if (!FLOORPLAN_PLANS.has(user.plan_type)) {
+    if (!ENVIRONMENT_PLANS.has(user.plan_type)) {
       throw new HttpError(461, 'Environmental data is available from the Pro plan.', { reason: 'PLAN_REQUIRED', feature: 'environment' });
     }
     const det = body.building['detailing'] as { type?: unknown; blocks?: unknown } | undefined;

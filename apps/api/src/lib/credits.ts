@@ -9,30 +9,31 @@ export interface Credits {
   licenseMax: number;
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
+/** Abrechnungsmonat des Free-Tarifs (UTC, „JJJJ-MM“); steht in der Spalte credits_free_day (Name aus der Zeit der Tagescredits) */
+export const freeCreditPeriod = (d = new Date()) => d.toISOString().slice(0, 7);
 
-/** Applies the daily free-credit reset (UTC day) and returns the current credit state. */
+/** Applies the monthly free-credit reset (UTC calendar month) and returns the current credit state. */
 export function getCredits(ctx: Ctx, userId: string): Credits {
   const user = ctx.db.prepare('SELECT * FROM users WHERE id = ?').get(userId) as UserRow | undefined;
   if (!user) throw new HttpError(404, 'User not found');
-  const day = today();
-  if (user.credits_free_day !== day) {
+  const period = freeCreditPeriod();
+  if (user.credits_free_day !== period) {
     ctx.db
       .prepare('UPDATE users SET credits_free = ?, credits_free_day = ? WHERE id = ?')
-      .run(ctx.cfg.freeDailyCredits, day, userId);
-    user.credits_free = ctx.cfg.freeDailyCredits;
+      .run(ctx.cfg.freeMonthlyCredits, period, userId);
+    user.credits_free = ctx.cfg.freeMonthlyCredits;
   }
   return { free: user.credits_free, license: user.credits_license, licenseMax: user.credits_license_max };
 }
 
 export function outOfCreditsMessage(plan: string): string {
-  if (plan === 'PRO') return 'You have used all credits of your plan. Your credits renew at the start of your next billing period.';
+  if (plan === 'PRO' || plan === 'STUDIO' || plan === 'ENTERPRISE') return 'You have used all credits of your plan. Your credits renew at the start of your next billing period.';
   if (plan === 'TRIAL') return 'Your trial credits are used up. Upgrade your plan to get more credits.';
-  return "You've reached today's free credit limit. Upgrade your plan to get more credits or come back tomorrow.";
+  return "You've used this month's free credits. Upgrade your plan to get more credits or come back next month.";
 }
 
 /**
- * Charges `amount` credits (FREE → daily free pool, TRIAL/PRO → license pool).
+ * Charges `amount` credits (FREE → monthly free pool, TRIAL/PRO/STUDIO/ENTERPRISE → license pool).
  * Throws 461 RequiresPlanUpgrade when insufficient. Emits `onCreditsChanged` to the user's socket room.
  */
 export function chargeCredits(ctx: Ctx, userId: string, amount: number, reason: string, ref?: string): Credits {

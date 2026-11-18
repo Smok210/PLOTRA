@@ -7,8 +7,10 @@
  * `BlockFrame` bildet Generator-Koordinaten (Plan, mm) zurück auf gebäudelokale Meter ab.
  */
 import { MAX_SKEW_DEG, rectifyBends, rectifyTeilung, skewRoomMinScale, type SkewBend } from './skew';
-import type { FacadeNoiseInput, FacadeNoiseLevel, FacadeSunInput, FacadeSunLevel, SiteHazardsInput, FacadeTag, NoiseClass, FacadeTagInput, FundingId, GenInput, MixTarget, Polygon, SkewJointInput, StateId, UnitTypeKey, Vec2 } from '@/model';
-import { AXIS_GRID_MM, GRID_MM, MODEL_SCHEMA_VERSION } from '@/model';
+import type { FacadeNoiseInput, FacadeNoiseLevel, FacadeSunInput, FacadeSunLevel, SiteHazardsInput, FacadeTag, NoiseClass, FacadeTagInput, FundingId, GenInput, MixTarget, Polygon, RoomType, RulesJson, ScoreTermId, SkewJointInput, StateId, UnitTypeKey, Vec2 } from '@/model';
+import { AXIS_GRID_MM, GRID_MM, LEARNED_ROOM_SCALE_MAX, LEARNED_ROOM_SCALE_MIN, MODEL_SCHEMA_VERSION } from '@/model';
+import { resolveWeights, SCORE_TERM_IDS } from '@/score';
+import rulesJson from '@/data/rules.json';
 import { splitTeilung, teilungToAnchored, type Teilung } from './teilung';
 
 /** Punkt in Metern (gebäudelokal, x Ost, y Nord bei Gebäudedrehung 0). */
@@ -115,6 +117,54 @@ export interface ProjectSettings {
    * Nachbarräumen (Rückdrehen Stufe 2, host/skew.ts) – erst einschalten, wenn das Rückdrehen sie schließt.
    */
   skewChains?: boolean;
+  /**
+   * Lernen aus Korrekturen (Dok. 52 §3, L-b): vom Server bestimmte, wirksame Präferenzen des anfragenden Nutzers (global + Büro).
+   * `roomScale`: Faktor je Raumtyp auf das Raumgrößen-Ziel (GenInput.learnedRoomScale); `weightScale`: Faktor je Score-Term auf das
+   * Gewicht des Standard-Presets (wird zu GenInput.weightsOverride). Beide auf 0,7…1,3 begrenzt; Faktor 1 entfällt. Ohne Angabe
+   * (oder leer) ist die Eingabe des Generators unverändert – gleicher Cache-Schlüssel wie ohne Lernen.
+   */
+  learned?: LearnedSettings;
+}
+
+/** Gelernte Präferenzen je Anfrage (ProjectSettings.learned) */
+export interface LearnedSettings {
+  roomScale?: Partial<Record<string, number>>;
+  weightScale?: Partial<Record<string, number>>;
+}
+
+const clampLearned = (f: unknown): number | null => {
+  if (typeof f !== 'number' || !Number.isFinite(f) || f <= 0) return null;
+  const c = Math.round(Math.min(LEARNED_ROOM_SCALE_MAX, Math.max(LEARNED_ROOM_SCALE_MIN, f)) * 1000) / 1000;
+  return c === 1 ? null : c;
+};
+
+/**
+ * Gelernte Präferenzen → Felder der Generator-Eingabe: `learnedRoomScale` (Raumtypen, sortiert, begrenzt) und `weightsOverride`
+ * (Gewicht des Standard-Presets × Faktor je Term; die übrigen Terme skaliert der Generator auf Σ = 1, score/weights fixWeights).
+ * Unbekannte Raumtypen bzw. Terme und Faktoren ≈ 1 entfallen.
+ */
+export function learnedGenFields(l: LearnedSettings | undefined): Pick<GenInput, 'learnedRoomScale' | 'weightsOverride'> {
+  const out: Pick<GenInput, 'learnedRoomScale' | 'weightsOverride'> = {};
+  if (!l) return out;
+  const rooms = (rulesJson as unknown as RulesJson).roomTypes as Record<string, unknown>;
+  const rs: Partial<Record<RoomType, number>> = {};
+  for (const k of Object.keys(l.roomScale ?? {}).sort()) {
+    const c = clampLearned(l.roomScale![k]);
+    if (c !== null && k in rooms) rs[k as RoomType] = c;
+  }
+  if (Object.keys(rs).length) out.learnedRoomScale = rs;
+  const ws = l.weightScale ?? {};
+  const terms = Object.keys(ws).filter((k) => (SCORE_TERM_IDS as readonly string[]).includes(k)).sort() as ScoreTermId[];
+  if (terms.length) {
+    const base = resolveWeights(rulesJson as unknown as RulesJson, 'Default');
+    const wo: Partial<Record<ScoreTermId, number>> = {};
+    for (const t of terms) {
+      const c = clampLearned(ws[t]);
+      if (c !== null && base[t] > 0) wo[t] = Math.round(base[t] * c * 1e6) / 1e6;
+    }
+    if (Object.keys(wo).length) out.weightsOverride = wo;
+  }
+  return out;
 }
 
 /** Rückabbildung Generator-Plan (mm) → gebäudelokale Meter. */
@@ -379,6 +429,7 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
     exploration: false,
     coresInsideOutline: true,
     ...(project.safetyMs ? { budgetOverride: { safetyMs: project.safetyMs } } : {}),
+    ...learnedGenFields(project.learned),
   };
   const frame: BlockFrame = { origin: { ...cl[0]! }, ex, ey, shift: { x: minX, y: minY }, ...(cuts.length ? { cuts } : {}) };
   // verankerte Teilung des Baukörpers: Kerne + Felder je Feldtyp an den Generator durchreichen (sonst freie Suche)
@@ -919,7 +970,7 @@ export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings)
       }
       const i = a.input;
       const profile: Record<string, unknown> = { state: i.state, funding: i.funding, mode: i.mode };
-      for (const k of ['municipality', 'projectOverrides', 'overrideJustifications', 'ruleOverrides', 'deviations'] as const) if (i[k] !== undefined) profile[k] = i[k];
+      for (const k of ['municipality', 'projectOverrides', 'overrideJustifications', 'ruleOverrides', 'deviations', 'learnedRoomScale'] as const) if (i[k] !== undefined) profile[k] = i[k];
       // Reserve auf die Mindestmaße nur für den ersten Arm: nur sein Eckquadrat wird beim Zurückdrehen verzogen, der zweite Arm
       // dreht starr (Prüfung 15.11.2026, Trapez-Blockrand 80,5°/99,5°: mit der Reserve fanden die 1-Zi-Felder von 4,9–5,5 m beider
       // Arme keinen Grundriss, die Ecken fielen auf die freie Suche). Die Regelprüfung nach dem Zurückdrehen (skewAcceptor) bleibt.
@@ -959,7 +1010,7 @@ export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings)
         // Profil-Eingaben mitgeben: die Regelprüfung nach dem Zurückdrehen holt ihre Schwellen aus demselben Profil wie der Generator
         const i = a.input;
         const profile: Record<string, unknown> = { state: i.state, funding: i.funding, mode: i.mode };
-        for (const k of ['municipality', 'projectOverrides', 'overrideJustifications', 'ruleOverrides', 'deviations'] as const) if (i[k] !== undefined) profile[k] = i[k];
+        for (const k of ['municipality', 'projectOverrides', 'overrideJustifications', 'ruleOverrides', 'deviations', 'learnedRoomScale'] as const) if (i[k] !== undefined) profile[k] = i[k];
         // spitzes Gelenk: Reserve auf die Mindestmaße der Räume (sie schrumpfen beim Zurückdrehen), siehe skewRoomMinScale
         const k = skewRoomMinScale(r.bends);
         const reserve = k > 1 && project.skewReserve !== false;

@@ -461,7 +461,7 @@ export class WorkspaceStore {
 
   creditTrigger() {
     const p = get(planType);
-    return p === 'PRO' ? 'credit_cap_pro' : p === 'TRIAL' ? 'credit_cap_trial' : 'credit_cap_free';
+    return p === 'PRO' || p === 'STUDIO' || p === 'ENTERPRISE' ? 'credit_cap_pro' : p === 'TRIAL' ? 'credit_cap_trial' : 'credit_cap_free';
   }
 
   // ---------------- Szenario-Operationen ----------------

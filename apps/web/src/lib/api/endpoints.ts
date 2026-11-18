@@ -190,8 +190,15 @@ export const getPlanEdit = <B = unknown>(key: PlanEditKey) => http.get<{ edit: P
  */
 export const savePlanEdit = async (
   key: PlanEditKey,
-  body: { variantKey: string; generatorVersion?: string | null; base?: unknown; ops: PlanOp[]; ifRevision?: number }
+  body: { variantKey: string; generatorVersion?: string | null; base?: unknown; ops: PlanOp[]; ifRevision?: number; learningContext?: Record<string, unknown> }
 ) => (await http.put<{ edit: PlanEdit }>(planEditPath(key), body, { timeout: TIMEOUT.long })).edit;
+
+/**
+ * Bearbeitete Variante auf dem Server prüfen (Dok. 52 E3; Leserecht genügt, nichts wird gespeichert): Befunde der Hausregeln und des
+ * Landesrechts (`state` wie bei der Grundrissberechnung), Vergleich mit der gespeicherten Ausgangsfassung, neu berechnete Kennzahlen.
+ */
+export const checkPlanEdit = <R = unknown>(key: PlanEditKey, body: { variant: { units: unknown; model: unknown }; state: string }) =>
+  http.post<R>(`${planEditPath(key)}/check`, body, { timeout: TIMEOUT.long });
 
 /** Bearbeitung verwerfen (zurück auf den berechneten Plan) */
 export const deletePlanEdit = (key: PlanEditKey) => http.del<void>(planEditPath(key));
@@ -245,7 +252,10 @@ export const shareApi = {
   revoke: (id: string) => http.del(`/share-link/${id}`),
   sharedProject: (token: string) => http.get<AnyObj>('/shared/project', { query: { token }, anonymous: true }),
   sharedEvaluation: (evaluationId: string, token: string) =>
-    http.get<Evaluation>(`/shared/project/evaluation/${evaluationId}`, { query: { token }, anonymous: true })
+    http.get<Evaluation>(`/shared/project/evaluation/${evaluationId}`, { query: { token }, anonymous: true }),
+  /** Grundriss-Bearbeitungen der Variante mit Ausgangsfassung, nur lesend */
+  sharedPlanEdits: async (evaluationId: string, token: string) =>
+    (await http.get<{ edits: { edit: PlanEdit; base: unknown }[] }>(`/shared/project/evaluation/${evaluationId}/plan-edits`, { query: { token }, anonymous: true })).edits ?? []
 };
 
 export const renderApi = {

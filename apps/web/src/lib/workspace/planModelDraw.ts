@@ -12,6 +12,7 @@
 // Modelle im rechtwinkligen Rahmen einer schiefen Ecke (`skew.rectified`: Stufe 3, vor DTO 29 auch Stufe 1 und 2) lassen sich
 // nicht direkt zeichnen; drawFromModel gibt dann null zurück und das Web zeichnet wie bisher aus `drawing`.
 
+import { furnitureShapes } from './planFurniture';
 import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpDraw, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpVariant, type PtM } from './floorPlanDto';
 
 export interface PmWallPiece { id: string; dark: boolean; ring: PtM[] }
@@ -25,7 +26,8 @@ export interface PmDoor {
   /** Schiebetür: Schwelle und Flügel als Linien, kein Bogen */
   sliding: [PtM, PtM][] | null;
 }
-export interface PmWindow { id: string; frame: PtM[] | null; lines: [PtM, PtM][] }
+/** Fensterzeichen; `door`: Freisitztür (nicht greifbar, das deckungsgleiche Fenster ist es), `french`: Fenstertür ohne Brüstung */
+export interface PmWindow { id: string; frame: PtM[] | null; lines: [PtM, PtM][]; door?: boolean; french?: boolean }
 /** Symbol im Rahmen des Objekts: Ursprung = Mitte der Rückseite, ux = Richtung der Länge, uy = Richtung der Tiefe (je 1 m, gebäudelokal) */
 export interface PmSymbol {
   id: string;
@@ -90,7 +92,7 @@ const sameRing = (a: readonly PtM[], b: readonly PtM[], tol: number): boolean =>
   a.length === b.length && a.every((p) => b.some((q) => dist(p, q) <= tol)) && b.every((q) => a.some((p) => dist(p, q) <= tol));
 
 /** Bearbeitung einer Variante (planEdit.ts applyPlanOps): bearbeitete Teilstücke, Wände mit geänderten Öffnungen, entfernte Möbel */
-export interface PlanModelEdit { parts: readonly FpModel[]; touchedWalls: ReadonlySet<string>; removed: ReadonlySet<string> }
+export interface PlanModelEdit { parts: readonly FpModel[]; touchedWalls: ReadonlySet<string>; removed: ReadonlySet<string>; /** hinzugefügte bzw. getauschte Möbel: Symbol aus dem Katalog */ catalog?: ReadonlySet<string> }
 
 /**
  * `md0` ist das Teilstück der Ausgangsfassung (zu ihm gehört `drawing`), `md` das bearbeitete (ohne Bearbeitung dasselbe).
@@ -162,7 +164,7 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
     // Freisitztür: Fensterzeichen (Glaslinie und beide Wandkanten), kein Flügel
     if (d.kind === 'freisitz') {
       const h = d.width / 2;
-      out.windows.push({ id: d.id, frame: null, lines: [-e, 0, e].map((off) => [at(ax, d.t - h, off), at(ax, d.t + h, off)] as [PtM, PtM]) });
+      out.windows.push({ id: d.id, frame: null, lines: [-e, 0, e].map((off) => [at(ax, d.t - h, off), at(ax, d.t + h, off)] as [PtM, PtM]), door: true });
       continue;
     }
     const s = d.hinge === 'a' ? -1 : 1;
@@ -190,7 +192,9 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
     out.windows.push({
       id: f.id,
       frame: [at(ax, f.t - h, -fr), at(ax, f.t + h, -fr), at(ax, f.t + h, fr), at(ax, f.t - h, fr)],
-      lines: [0, -e, e].map((off) => [at(ax, f.t - h, off), at(ax, f.t + h, off)] as [PtM, PtM])
+      // Fenstertür: nur die Glaslinie – die Wandkanten stehen für die Brüstung unter dem Schnitt
+      lines: (f.frenchDoor ? [0] : [0, -e, e]).map((off) => [at(ax, f.t - h, off), at(ax, f.t + h, off)] as [PtM, PtM]),
+      ...(f.frenchDoor ? { french: true } : {})
     });
   }
 
@@ -203,19 +207,36 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
   const axes0 = md0 === md ? axes : new Map(md0.walls.map((w) => [w.id, axisOf(w)]));
   const B0 = md0 === md ? B : (p: FpModelPt): PtM => fpModelToBuilding(md0.frame, p);
   const edited = new Map(md.furniture.map((f) => [f.id, f]));
+  // hinzugefügte und getauschte Möbel (andere Art oder Größe als in der Ausgangsfassung): Symbol aus dem Katalog
+  const base0 = new Map(md0.furniture.map((f) => [f.id, f]));
+  const catalog = new Set(edit?.catalog ?? []);
+  if (md !== md0) for (const f of md.furniture) { const f0 = base0.get(f.id); if (!f0 || f0.type !== f.type || f0.w !== f.w || f0.d !== f.d) catalog.add(f.id); }
   for (const f of md0.furniture) {
     const ds = furnDraw.get(f.id);
     if (!ds) continue;
     furnDraw.delete(f.id);
-    if (edit?.removed.has(f.id)) continue;
+    if (edit?.removed.has(f.id) || catalog.has(f.id)) continue;
     const ax0 = f.refWallId ? axes0.get(f.refWallId) : undefined;
     const sym = ax0 ? symbolOf(f, ax0, B0, ds, members.get(f.id) ?? [f]) : null;
     if (!sym) { out.looseFurniture.push(...ds); continue; }
     const now = edited.get(f.id);
     const axN = now?.refWallId ? axes.get(now.refWallId) : undefined;
     // verschoben oder gedreht: gleicher Symbolinhalt, neuer Rahmen
-    if (now && axN && (now.t !== f.t || now.offset !== f.offset || now.rotation !== f.rotation || now.refWallId !== f.refWallId)) out.symbols.push({ ...sym, ...poseOf(now, axN, B, now.rotation) });
-    else out.symbols.push(sym);
+    // verschoben, gedreht oder an einer verschobenen Wand: gleicher Symbolinhalt, neuer Rahmen. Die Drehung des Symbols kann von der
+    // des Modells abweichen (siehe symbolOf) – diese Abweichung bleibt erhalten, sonst stünde das Möbel gespiegelt hinter der Wand
+    if (now && axN && (now.t !== f.t || now.offset !== f.offset || now.rotation !== f.rotation || now.refWallId !== f.refWallId || (now.refWallId && edit?.touchedWalls.has(now.refWallId)))) {
+      const { deg, ...base } = sym;
+      out.symbols.push({ ...base, ...poseOf(now, axN, B, now.rotation + (deg - f.rotation)) });
+    } else { const { deg: _d, ...base } = sym; out.symbols.push(base); }
+  }
+  // hinzugefügte und getauschte Möbel: Symbol aus dem Katalog in der Lage des bearbeiteten Modells
+  if (catalog.size) {
+    for (const f of md.furniture) {
+      if (!catalog.has(f.id) || (f.group !== undefined && f.group !== f.id)) continue;
+      const ax = f.refWallId ? axes.get(f.refWallId) : undefined;
+      if (!ax) continue;
+      out.symbols.push({ id: f.id, type: f.type, ...poseOf(f, ax, B, f.rotation), shapes: furnitureShapes(f.type, f.w, f.d) });
+    }
   }
   // Linien mit Verweis auf ein Möbel, das dieses Teilstück nicht kennt: bleiben für die anderen Teilstücke bzw. lose
   for (const [id, ds] of furnDraw) if (md0.furniture.some((f) => f.id === id)) out.looseFurniture.push(...ds);
@@ -236,7 +257,7 @@ function poseOf(f: FpModelFurniture, ax: Axis, B: (p: FpModelPt) => PtM, deg: nu
  * gilt, wenn der Umriss des Objekts dazu passt; sonst die Wandrichtung + k·90° (Modelle der Stufe 4 führen die Drehung nicht
  * bei jedem Möbel nach).
  */
-function symbolOf(f: FpModelFurniture, ax: Axis, B: (p: FpModelPt) => PtM, ds: readonly FpDraw[], group: readonly FpModelFurniture[]): PmSymbol | null {
+function symbolOf(f: FpModelFurniture, ax: Axis, B: (p: FpModelPt) => PtM, ds: readonly FpDraw[], group: readonly FpModelFurniture[]): (PmSymbol & { deg: number }) | null {
   const oL = fpWallPoint(ax.w, f.t, f.offset);
   const o = B(oL);
   const wallDeg = (Math.atan2(ax.ey, ax.ex) * 180) / Math.PI;
@@ -256,7 +277,7 @@ function symbolOf(f: FpModelFurniture, ax: Axis, B: (p: FpModelPt) => PtM, ds: r
     const inBox = ([x, y]: FpModelPt, slack: number): boolean => Math.abs(x) <= f.w / 2 + slack && y >= -slack && y <= f.d + slack;
     // der Umriss des Objekts (Länge w längs x, Tiefe d längs y) ist als Fläche gezeichnet; Stühle und Couchtisch liegen darum
     const outline = shapes.some((sh) => sh.closed && sh.p.every((q) => inBox(q, SYMBOL_FIT_M)) && spanOf(sh.p, 0) >= f.w - 2 * SYMBOL_FIT_M && spanOf(sh.p, 1) >= f.d - 2 * SYMBOL_FIT_M);
-    if (outline && shapes.every((sh) => sh.p.every((q) => inBox(q, reach)))) return { id: f.id, type: f.type, o, ux, uy, shapes };
+    if (outline && shapes.every((sh) => sh.p.every((q) => inBox(q, reach)))) return { id: f.id, type: f.type, o, ux, uy, shapes, deg };
   }
   return null;
 }

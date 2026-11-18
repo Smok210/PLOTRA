@@ -12,7 +12,7 @@ import type { Ctx } from '../src/context.js';
 import { ROLE_IDS } from '../src/db.js';
 import { hashPassword } from '../src/lib/auth.js';
 import { objectId, sha256 } from '../src/lib/ids.js';
-import { canonicalJson, freezeBase, parsePlanEditKey, PLAN_EDIT_LIMITS, validateOps } from '../src/lib/planEdits.js';
+import { canonicalJson, freezeBase, parsePlanEditKey, PLAN_EDIT_LIMITS, PLAN_OP_NAMES, validateOps } from '../src/lib/planEdits.js';
 import { recordAgreement } from '../src/routes/auth.js';
 import { DEMO_EMAIL } from '../src/seed.js';
 
@@ -49,6 +49,9 @@ const ops = [
   { op: 'furniture.move', id: 'fu:1', t: 0.4, offset: 0.1, rotation: 90, refWallId: 'w1' },
   { op: 'door.flip', id: 'd.2', hinge: 'b', swingInto: null },
   { op: 'room.rename', id: 'r1', label: 'Arbeiten', type: 'study' },
+  { op: 'wall.move', id: 'w1', delta: -0.375 },
+  { op: 'wall.add', id: 'nw1', roomId: 'r1', p: [1.5, 2], angle: 90, door: true },
+  { op: 'furniture.add', id: 'f9', type: 'sessel', w: 0.8, d: 0.8, t: 1, offset: 0.05, rotation: 0, refWallId: 'w1' },
 ];
 const url = (b = 'b1', i: number | string = 0, s = scenarioId, p = projectId) => `/api/projects/${p}/plan-edits/${s}/${b}/${i}`;
 const count = () => (ctx.db.prepare('SELECT COUNT(*) AS n FROM floorplan_edits').get() as { n: number }).n;
@@ -95,11 +98,75 @@ describe('reine Funktionen', () => {
   it('Operationen: unbekannte Felder entfallen, Fehler nennen die Stelle', () => {
     const r = validateOps([{ op: 'door.move', id: 'd1', t: 0.5, fremd: 1 }]);
     expect(r.ops).toEqual([{ op: 'door.move', id: 'd1', t: 0.5 }]);
-    expect(() => validateOps([{ op: 'door.move', id: 'd1', t: 0.5 }, { op: 'wall.move', id: 'w1' }])).toThrow(/ops\.1\.op: unknown operation/);
+    expect(() => validateOps([{ op: 'door.move', id: 'd1', t: 0.5 }, { op: 'wall.delete', id: 'w1' }])).toThrow(/ops\.1\.op: unknown operation/);
     expect(() => validateOps([{ op: 'door.move', id: 'd 1', t: 0.5 }])).toThrow(/ops\.0\.id/);
     expect(() => validateOps([{ op: 'door.move', id: 'd1', t: Infinity }])).toThrow(/ops\.0\.t/);
     expect(() => validateOps([{ op: 'door.move', id: 'd1', t: '0.5' }])).toThrow(/ops\.0\.t/);
     expect(() => validateOps({})).toThrow(/array/);
+  });
+
+  it('Operationen des Editors E2b/E2c und des Möbelkatalogs werden angenommen', () => {
+    const all = [
+      { op: 'wall.remove', id: 'w31' },
+      { op: 'wall.add', id: 'nw.1', roomId: 'r4', p: [1.6, 3], angle: 90, type: 'ZIMMER', label: 'Zimmer', door: true },
+      { op: 'wall.add', id: 'nw.2', roomId: 'r4', p: [-3.25, 0], angle: 0 },
+      { op: 'door.add', id: 'nd1', wallId: 'w28', t: 0.6 },
+      { op: 'door.add', id: 'nd2', wallId: 'w28', t: 1.6, width: 1.01 },
+      { op: 'door.remove', id: 'd2' },
+      { op: 'furniture.add', id: 'f1', type: 'bett-doppel', w: 1.6, d: 2, t: 1, offset: 0.05, rotation: 90, refWallId: 'w28' },
+      { op: 'furniture.swap', id: 'm18', type: 'esstisch', w: 1.6, d: 1.8, t: 1, offset: 0.05, rotation: 0, refWallId: null },
+      { op: 'furniture.swap', id: 'm4', type: 'kuechenzeile', w: 3.3, d: 0.6, t: 1, offset: 0.125, rotation: 90 },
+    ];
+    expect(validateOps(all).ops).toEqual(all);
+    for (const name of ['wall.remove', 'wall.add', 'door.add', 'door.remove', 'furniture.add', 'furniture.swap']) expect(PLAN_OP_NAMES).toContain(name);
+    // Fehler nennen Stelle und Feld
+    const bad: [unknown, RegExp][] = [
+      [{ op: 'wall.add', id: 'n', roomId: 'r4', p: [1], angle: 0 }, /ops\.0\.p/],
+      [{ op: 'wall.add', id: 'n', roomId: 'r4', p: [1, 2], angle: 400 }, /ops\.0\.angle/],
+      [{ op: 'wall.add', id: 'n', roomId: 'r 4', p: [1, 2], angle: 0 }, /ops\.0\.roomId/],
+      [{ op: 'wall.add', id: 'n', roomId: 'r4', p: [1, 20000], angle: 0 }, /ops\.0\.p/],
+      [{ op: 'wall.add', id: 'n', roomId: 'r4', p: [1, 2], angle: 0, door: 'ja' }, /ops\.0\.door/],
+      [{ op: 'wall.add', id: 'n', roomId: 'r4', p: [1, 2], angle: 0, type: 'x'.repeat(41) }, /ops\.0\.type/],
+      [{ op: 'door.add', id: 'n', wallId: 'w1' }, /ops\.0\.t/],
+      [{ op: 'door.add', id: 'n', wallId: 'w1', t: 1, width: 0.2 }, /ops\.0\.width/],
+      [{ op: 'furniture.add', id: 'f', type: 'Bett', w: 1, d: 2, t: 0, offset: 0, rotation: 0, refWallId: 'w1' }, /ops\.0\.type/],
+      [{ op: 'furniture.add', id: 'f', type: 'bett', w: 0, d: 2, t: 0, offset: 0, rotation: 0, refWallId: 'w1' }, /ops\.0\.w/],
+      [{ op: 'furniture.add', id: 'f', type: 'bett', w: 1, d: 11, t: 0, offset: 0, rotation: 0, refWallId: 'w1' }, /ops\.0\.d/],
+      [{ op: 'furniture.add', id: 'f', type: 'bett', w: 1, d: 2, t: 0, offset: 0, rotation: 0 }, /ops\.0\.refWallId/],
+      [{ op: 'furniture.swap', id: 'f', type: 'bett', w: 1, d: 2, t: 0, offset: 0 }, /ops\.0\.rotation/],
+    ];
+    for (const [op, re] of bad) expect(() => validateOps([op]), JSON.stringify(op)).toThrow(re);
+  });
+
+  it('Operationen für Fenster und Türen werden angenommen und geprüft', () => {
+    const all = [
+      { op: 'window.move', id: 'f3', t: 5.2 },
+      { op: 'window.resize', id: 'f3', width: 1.5 },
+      { op: 'window.resize', id: 'f2', width: 1.25, t: 3 },
+      { op: 'window.add', id: 'nf1', wallId: 'w12', t: 2, width: 0.75 },
+      { op: 'window.add', id: 'nf2', wallId: 'w1', t: 14, width: 2, sill: 0, frenchDoor: true },
+      { op: 'window.remove', id: 'f6' },
+      { op: 'window.set', id: 'f3', frenchDoor: true },
+      { op: 'window.set', id: 'f4', sill: 0.6 },
+      { op: 'door.set', id: 'd2', width: 1.01 },
+      { op: 'door.set', id: 'd3', swing: 'sliding' },
+      { op: 'door.rehost', id: 'd2', wallId: 'w28', t: 1.2 },
+    ];
+    expect(validateOps(all).ops).toEqual(all);
+    for (const name of ['window.move', 'window.resize', 'window.add', 'window.remove', 'window.set', 'door.set', 'door.rehost']) expect(PLAN_OP_NAMES).toContain(name);
+    const bad: [unknown, RegExp][] = [
+      [{ op: 'window.move', id: 'f3' }, /ops\.0\.t/],
+      [{ op: 'window.resize', id: 'f3', width: 0.3 }, /ops\.0\.width/],
+      [{ op: 'window.resize', id: 'f3', width: 4.5 }, /ops\.0\.width/],
+      [{ op: 'window.add', id: 'nf', wallId: 'w 1', t: 1, width: 1 }, /ops\.0\.wallId/],
+      [{ op: 'window.add', id: 'nf', wallId: 'w1', t: 1, width: 1, sill: -0.1 }, /ops\.0\.sill/],
+      [{ op: 'window.set', id: 'f3', frenchDoor: 'ja' }, /ops\.0\.frenchDoor/],
+      [{ op: 'window.set', id: 'f3', sill: 2.5 }, /ops\.0\.sill/],
+      [{ op: 'door.set', id: 'd2', swing: 'pendel' }, /ops\.0\.swing/],
+      [{ op: 'door.set', id: 'd2', width: 5 }, /ops\.0\.width/],
+      [{ op: 'door.rehost', id: 'd2', t: 1 }, /ops\.0\.wallId/],
+    ];
+    for (const [op, re] of bad) expect(() => validateOps([op]), JSON.stringify(op)).toThrow(re);
   });
 
   it('Schlüssel aus dem Pfad', () => {
@@ -156,8 +223,11 @@ describe('Bearbeitung anlegen, lesen, fortschreiben, löschen', () => {
     expect(next.ops).toEqual([ops[0]]);
     // dieselbe Ausgangsfassung in anderer Schlüsselreihenfolge ist kein Konflikt
     const reordered = { walls: base.walls, flats: base.flats, label: base.label, key: base.key };
-    const third = (await request(app).put(url()).set(h).send({ variantKey: 'v1', base: reordered, ops }).expect(200)).body.edit;
+    const third = (await request(app).put(url()).set(h).send({ variantKey: 'v1', base: reordered, ops, ifRevision: 2 }).expect(200)).body.edit;
     expect(third.revision).toBe(3);
+    // erneutes „erstes Speichern“ (Ausgangsfassung ohne Fassung) überschreibt eine vorhandene Bearbeitung nicht (zweiter Nutzer)
+    const clash = await request(app).put(url()).set(h).send({ variantKey: 'v1', base, ops: [] }).expect(409);
+    expect(clash.body).toMatchObject({ reason: 'REVISION', edit: { revision: 3 } });
     expect((await request(app).get(url()).set(h).expect(200)).body.base).toEqual(base);
   });
 
@@ -281,6 +351,9 @@ describe('Grenzen', () => {
       [{ op: 'door.flip', id: 'd1', swingInto: 'r 1' }],
       [{ op: 'room.rename', id: 'r1', label: 'x'.repeat(81) }],
       [{ op: 'room.rename', id: 'r1', type: 'x'.repeat(41) }],
+      [{ op: 'wall.move', id: 'w1' }],
+      [{ op: 'wall.move', id: 'w1', delta: 51 }],
+      [{ op: 'wall.move', id: 'w1', delta: '0.5' }],
       { op: 'furniture.remove', id: 'f1' },
     ];
     for (const c of cases) {

@@ -22,6 +22,7 @@ import {
   type EvaluationRow,
 } from '../lib/domain.js';
 import { HttpError } from '../lib/errors.js';
+import { buildingIdsOf, copyPlanEdits, prunePlanEdits } from '../lib/planEditsLifecycle.js';
 import { nowIso, objectId } from '../lib/ids.js';
 import { requireProject } from '../lib/permissions.js';
 import { objectIdSchema, parse, sanitizedName } from '../lib/validate.js';
@@ -148,6 +149,8 @@ export function evaluationRouter(ctx: Ctx): Router {
       seed: src.seed,
       imgUrl: src.img_url,
     });
+    // Grundriss-Bearbeitungen gehören zur Variante: mitkopieren
+    copyPlanEdits(ctx.db, src.project_id, src.id, copy.id);
     ctx.rt.toProject(src.project_id, 'evaluationCreated', { projectId: src.project_id, evaluationId: copy.id });
     res.json(evaluationFull(ctx, copy, user.id));
   });
@@ -216,6 +219,8 @@ export function evaluationRouter(ctx: Ctx): Router {
           imgUrl: ev.img_url,
         });
       })();
+      copyPlanEdits(ctx.db, ev.project_id, ev.id, copy.id);
+      prunePlanEdits(ctx.db, ev.project_id, copy.id, buildingIdsOf(objects));
       ctx.rt.toProject(ev.project_id, 'evaluationCreated', { projectId: ev.project_id, evaluationId: copy.id, sourceEvaluationId: ev.id });
       res.json(evaluationSummary(ctx, copy, user.id));
       return;
@@ -253,6 +258,7 @@ export function evaluationRouter(ctx: Ctx): Router {
     const ev = loadEval(req.params.evaluationId);
     requireProject(ctx, user.id, ev.project_id, P.UPDATE_PROJECT);
     ctx.db.prepare('DELETE FROM evaluations WHERE id = ?').run(ev.id);
+    prunePlanEdits(ctx.db, ev.project_id, ev.id, new Set());
     touchProject(ctx, ev.project_id);
     ctx.rt.toProject(ev.project_id, 'projectUpdated', { projectId: ev.project_id, deletedEvaluationIds: [ev.id] });
     res.json({ success: true });

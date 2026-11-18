@@ -1,0 +1,11 @@
+{
+  "You moved a party wall (section {n}). Adopt the new division and it applies as a requirement for the next calculation – the unit boundaries then stay where you put them.": "Vous avez déplacé un mur séparatif (section {n}). Adoptez la nouvelle division : elle s’appliquera comme exigence au prochain calcul et les limites des logements resteront là où vous les avez placées.",
+  "Adopt division": "Adopter la division",
+  "The new division of section {n} is the requirement for future calculations. Recalculate the floor plans so that unit mix and figures follow.": "La nouvelle division de la section {n} est l’exigence pour les calculs futurs. Recalculez les plans pour que la répartition des logements et les indicateurs suivent.",
+  "The division of section {n} follows your edit and is kept on every recalculation.": "La division de la section {n} suit votre modification et est conservée à chaque recalcul.",
+  "Recalculate with this division": "Recalculer avec cette division",
+  "Release requirement (section {n})": "Lever l’exigence (section {n})",
+  "Release requirement": "Lever l’exigence",
+  "The moved party wall of section {n} does not lie on a boundary of the unit division – it stays an edit of this plan only.": "Le mur séparatif déplacé de la section {n} ne se trouve sur aucune limite de la division – il reste une modification de ce plan uniquement.",
+  "{n} moved party walls are already part of the new division and are not applied again.": "{n} murs séparatifs déplacés font déjà partie de la nouvelle division et ne sont pas appliqués une seconde fois."
+}

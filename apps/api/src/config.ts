@@ -20,7 +20,8 @@ export interface AppConfig {
   filesDir: string;
   /** Feature flag `charge-on-save`: 1 credit per scenario save */
   chargeOnSave: boolean;
-  freeDailyCredits: number;
+  /** Free-Tarif: Credits je Kalendermonat (UTC), Nutzerentscheidung 18.11.2026 – vorher 50 je Tag */
+  freeMonthlyCredits: number;
   freeProjectLimit: number;
   saveCost: number;
   renderCost: number;
@@ -72,6 +73,15 @@ export interface AppConfig {
   offlineLayers: boolean;
   /** TopoExport API key (TOPOEXPORT_API_KEY, .env.local in the repo root, never logged) – worldwide context trees; empty → not used */
   topoexportApiKey: string | null;
+  /**
+   * Lernen aus Korrekturen (Dok. 52 §3): Admins = Nutzer mit einer dieser E-Mail-Adressen (ADMIN_EMAILS, kommagetrennt). Sie bekommen
+   * die Meldungen zum stillen Nachjustieren per Mail und dürfen Präferenzversionen zurücknehmen.
+   */
+  adminEmails: string[];
+  /** Entprellung der Auswertung nach einem protokollierten Signal (ms) */
+  learningDebounceMs: number;
+  /** Benchmark-Gate vor globalen Anpassungen (Probelauf des Generators an Referenzblöcken); LEARNING_GATE=off schaltet es ab */
+  learningGate: boolean;
 }
 
 /** Read a key from .env.local in the repo root (gitignored) without printing it. */
@@ -104,8 +114,9 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     dbPath: env.DB_PATH ?? path.join(API_ROOT, 'data.sqlite'),
     filesDir: env.FILES_DIR ?? path.join(API_ROOT, 'data', 'files'),
     chargeOnSave: flag(env.FEATURE_CHARGE_ON_SAVE, true),
-    // local test account: daily free credits configurable (FREE_DAILY_CREDITS in env or .env.local), default 50
-    freeDailyCredits: Number(env.FREE_DAILY_CREDITS ?? readEnvLocal('FREE_DAILY_CREDITS') ?? 50) || 50,
+    // Free-Tarif: 50 Credits je Monat; lokal einstellbar (FREE_MONTHLY_CREDITS, älterer Name FREE_DAILY_CREDITS, in env oder .env.local)
+    freeMonthlyCredits:
+      Number(env.FREE_MONTHLY_CREDITS ?? readEnvLocal('FREE_MONTHLY_CREDITS') ?? env.FREE_DAILY_CREDITS ?? readEnvLocal('FREE_DAILY_CREDITS') ?? 50) || 50,
     freeProjectLimit: 1,
     saveCost: 1,
     renderCost: 3,
@@ -148,6 +159,9 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     mapboxPublicToken: [env.VITE_MAPBOX_TOKEN, readEnvLocal('VITE_MAPBOX_TOKEN'), env.MAPBOX_TOKEN].find((t) => t?.startsWith('pk.')) ?? null,
     offlineLayers: flag(env.OFFLINE_LAYERS, false),
     topoexportApiKey: env.TOPOEXPORT_API_KEY ?? readEnvLocal('TOPOEXPORT_API_KEY'),
+    adminEmails: (env.ADMIN_EMAILS ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
+    learningDebounceMs: Number(env.LEARNING_DEBOUNCE_MS ?? 5000),
+    learningGate: (env.LEARNING_GATE ?? 'on') !== 'off',
     ...overrides,
   };
   return cfg;
