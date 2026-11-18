@@ -34,6 +34,8 @@
   import { NEW_DOOR, canAddWall, isRemovableWall, snapWallInsert } from '../lib/workspace/planRoomEdit';
   import { FURNITURE_CATALOG, addPlacement, editId, entryOf, modelIds, swapOptions, swapPlacement, type CatalogEntry } from '../lib/workspace/planFurniture';
   import { DOOR_WIDTHS, HABITABLE, WINDOW_GRID_M, WINDOW_MAX_M, WINDOW_MIN_HEIGHT_M, WINDOW_MIN_M, WINDOW_RATIO, clampOpeningT, clampWindowT, placeNewWindow, rehostTarget, roomDaylight, snapWindowWidth, windowPartner } from '../lib/workspace/planOpening';
+  import { liveDims } from '../lib/workspace/planLiveDims';
+  import PlanLiveDims from './PlanLiveDims.svelte';
 
   const ws = getWorkspace();
   const building = $derived(ws.objects.find((o) => o.id === plan.buildingId && o.type === 'building') as BuildingObject | undefined);
@@ -143,6 +145,14 @@
     // neues Fenster: in einer Außenwand des Raums, nahe der zuletzt angeklickten Stelle
     const windowSpot = part && hit ? placeNewWindow(part, it.variant.units, s.id, lastRoomPoint?.roomId === s.id ? lastRoomPoint.q : null) : null;
     return part && hit ? { kind: 'room' as const, blockIndex, part, id: s.id, room: hit.room, windowSpot } : null;
+  });
+  /** Live-Maße zur gerade gezogenen Operation (Wand: lichte Tiefen, Möbel: Wandabstände, Tür/Fenster: Pfeiler) */
+  const dims = $derived.by(() => {
+    const pv = planEditor.preview;
+    if (!editing || !pv || !building) return [];
+    const it = shown.find((x) => planEditKey(building.id, x.blockIndex) === pv.key);
+    const parts = it?.live?.res.parts;
+    return it && parts ? liveDims(parts, it.variant.units, pv.op) : [];
   });
   const ROOM_TYPES: [string, string][] = [['WOHNEN', 'Room type · living room'], ['WOHNKUECHE', 'Room type · living room with kitchen'], ['KUECHE', 'Room type · kitchen'], ['ESSEN', 'Room type · dining'], ['SCHLAFEN', 'Room type · bedroom'], ['ZIMMER', 'Room type · room'], ['BAD', 'Room type · bathroom'], ['WC', 'Room type · WC'], ['DIELE', 'Room type · hall'], ['FLUR', 'Room type · corridor'], ['ABSTELL', 'Room type · storage'], ['HWR', 'Room type · utility room']];
   const ISSUE_TEXT: Record<string, string> = { 'MOEBEL-AUSSERHALB': 'The furniture extends beyond its room.', 'MOEBEL-UEBERLAPPT': 'The furniture stands on other furniture.', 'TUER-PFEILER': 'No pier is left between the door and the next opening.', 'TUER-AUSSERHALB': 'The door is too close to the end of the wall.', 'RAUM-KLEIN': 'The room is very small.', 'RAUM-ZUGANG': 'The room cannot be reached from the apartment door.', 'FENSTER-PFEILER': 'No pier is left between the window and the next opening.', 'FENSTER-AUSSERHALB': 'The window is too close to the end of the wall or to a wall.', 'RAUM-FENSTER': 'The habitable room has no window.', 'RAUM-BELICHTUNG': 'The window area is less than one eighth of the floor area.' };
@@ -905,6 +915,7 @@
         {#if detailed.length}
           <g class="detailed-wrap" class:interim={mode === 'interim'}>
             <DetailedPlanLayer items={shown} tf={rot} {fs} labels={plan.layers.labels} {order} selectedKey={editing ? null : plan.unitKey} onselect={(k) => (plan.unitKey = k)} edits={editMap} {editing} selectedFp={editing ? (planEditor.selection?.id ?? null) : null} {flagged} />
+            {#if dims.length}<PlanLiveDims {dims} tf={rot} {fs} />{/if}
           </g>
         {:else}
           {#each fp.galleries ?? [] as r, i (i)}
