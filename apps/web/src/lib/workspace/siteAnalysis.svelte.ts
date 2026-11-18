@@ -23,6 +23,7 @@ export type PoiCategory =
   | 'bakery'
   | 'drugstore'
   | 'pharmacy'
+  | 'gp'
   | 'doctor'
   | 'hospital'
   | 'rail'
@@ -115,7 +116,8 @@ export function categoryLabel(c: PoiCategory): string {
     bakery: t('Bakery'),
     drugstore: t('Drugstore'),
     pharmacy: t('Pharmacy'),
-    doctor: t('Doctor'),
+    gp: t('General practitioner'),
+    doctor: t('Other doctor'),
     hospital: t('Hospital'),
     rail: t('Rail station'),
     tram: t('Tram stop'),
@@ -139,6 +141,7 @@ export const CATEGORY_MARK: Record<PoiCategory, string> = {
   bakery: 'B',
   drugstore: 'D',
   pharmacy: 'A',
+  gp: 'HA',
   doctor: 'Ä',
   hospital: 'KH',
   rail: 'S',

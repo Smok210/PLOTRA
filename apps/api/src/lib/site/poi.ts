@@ -5,6 +5,7 @@
 // Schulart: OSM unterscheidet sie nicht einheitlich. Erkannt wird sie aus `isced:level` und, wo das fehlt, aus dem Namen
 // (Grundschule, Oberschule, Gymnasium …); Berufs- und Förderschulen ohne diese Angaben zählen nicht mit.
 import { closestOnLine, haversine, localFrame, pointInRing, polygonArea, type XY } from './geo.js';
+import { osmElementsAround } from './osmDb.js';
 import type { Accessibility, LonLat, Poi, PoiCategory, PoiGroup, PoiTopic, SiteDeps, SiteSource } from './types.js';
 
 export const OVERPASS_ENDPOINTS = [
@@ -33,6 +34,7 @@ export const CATEGORY_GROUP: Record<PoiCategory, PoiGroup> = {
   bakery: 'supply',
   drugstore: 'supply',
   pharmacy: 'supply',
+  gp: 'supply',
   doctor: 'supply',
   hospital: 'supply',
   rail: 'mobility',
@@ -48,8 +50,12 @@ export const CATEGORY_GROUP: Record<PoiCategory, PoiGroup> = {
 };
 export const CATEGORIES = Object.keys(CATEGORY_GROUP) as PoiCategory[];
 
+/** unbenannte Ziele dieser Kategorien im Abstand unter CLUSTER_M (m) zählen als eine Anlage */
+const CLUSTER = new Set<PoiCategory>(['sport', 'playground', 'carsharing']);
+const CLUSTER_M = 80;
+
 /** Mindestgröße für Park, Wald und Gewässer als Naherholungsziel (ha) */
-const MIN_GREEN_HA: Partial<Record<PoiCategory, number>> = { park: 0.5, forest: 1, water: 1 };
+export const MIN_GREEN_HA: Partial<Record<PoiCategory, number>> = { park: 0.5, forest: 1, water: 1 };
 
 export function overpassQuery([lon, lat]: LonLat): string {
   const a = `(around:${RADIUS_M},${lat},${lon})`;
@@ -58,7 +64,8 @@ export function overpassQuery([lon, lat]: LonLat): string {
 (
  nwr${a}[amenity~"^(kindergarten|childcare|school|pharmacy|doctors|clinic|hospital|theatre|cinema|library|community_centre|arts_centre|car_sharing)$"];
  nwr${a}[shop~"^(supermarket|bakery|chemist)$"];
- nwr${a}[leisure~"^(playground|sports_centre|swimming_pool|fitness_centre|sports_hall)$"];
+ nwr${a}[leisure~"^(playground|sports_centre|swimming_pool|sports_hall|stadium|pitch)$"];
+ nwr${a}[healthcare=doctor];
  node${a}[highway=bus_stop];
  node${a}[railway~"^(tram_stop|station|halt)$"];
 )->.poi;
@@ -75,7 +82,7 @@ export function overpassQuery([lon, lat]: LonLat): string {
 .green out tags geom qt;`;
 }
 
-interface OsmElement {
+export interface OsmElement {
   type: 'node' | 'way' | 'relation';
   id: number;
   lat?: number;
@@ -146,7 +153,14 @@ export function classifyPoi(t: Record<string, string>): PoiCategory | null {
     return null;
   }
   if (am === 'pharmacy') return 'pharmacy';
-  if (am === 'doctors' || am === 'clinic') return 'doctor';
+  if (am === 'doctors' || am === 'clinic' || t.healthcare === 'doctor') {
+    // Psychotherapie, Heilpraktiker u. Ä. sind keine Arztpraxis der Grundversorgung (OSM taggt sie oft als amenity=doctors)
+    const spec = `${t['healthcare:speciality'] ?? ''} ${t.name ?? ''}`;
+    if (/psychotherap|heilprakti|psycholog|logopäd|physiother|ergother|osteopath|dent|zahn|kieferorthop|oralchir/i.test(spec) || t.healthcare === 'psychotherapist') return null;
+    // Hausarzt: Allgemeinmedizin / hausärztliche Innere Medizin
+    if (/general|allgemein|hausarzt|hausärzt|family/i.test(spec)) return 'gp';
+    return 'doctor';
+  }
   if (am === 'hospital') return 'hospital';
   if (am === 'theatre' || am === 'cinema' || am === 'library' || am === 'community_centre' || am === 'arts_centre') return 'culture';
   if (am === 'car_sharing') return 'carsharing';
@@ -154,7 +168,9 @@ export function classifyPoi(t: Record<string, string>): PoiCategory | null {
   if (t.shop === 'bakery') return 'bakery';
   if (t.shop === 'chemist') return 'drugstore';
   if (t.leisure === 'playground') return 'playground';
-  if (t.leisure && /^(sports_centre|swimming_pool|fitness_centre|sports_hall)$/.test(t.leisure)) return 'sport';
+  // Sportanlagen und frei zugängliche Sportplätze; kommerzielle Fitness- und Yogastudios zählen nicht (OSM fitness_centre)
+  if (t.leisure && /^(sports_centre|swimming_pool|sports_hall|stadium)$/.test(t.leisure) && t.access !== 'private') return 'sport';
+  if (t.leisure === 'pitch' && t.sport && !/^(private|no|customers)$/.test(t.access ?? '')) return 'sport';
   if (t.highway === 'bus_stop') return 'bus';
   if (t.railway === 'tram_stop') return 'tram';
   if (t.railway === 'station' || t.railway === 'halt') return t.station === 'subway' || t.subway === 'yes' ? 'rail' : t.tram === 'yes' && t.train !== 'yes' ? 'tram' : 'rail';
@@ -162,7 +178,7 @@ export function classifyPoi(t: Record<string, string>): PoiCategory | null {
 }
 
 /** Kategorie einer Fläche als Naherholungsziel; null = nur für den Grünanteil */
-function classifyArea(t: Record<string, string>): PoiCategory | null {
+export function classifyArea(t: Record<string, string>): PoiCategory | null {
   if (t.leisure === 'park' || t.landuse === 'recreation_ground') return 'park';
   if (t.landuse === 'forest' || t.natural === 'wood') return 'forest';
   if (t.natural === 'water' || t.waterway === 'river') return 'water';
@@ -170,7 +186,7 @@ function classifyArea(t: Record<string, string>): PoiCategory | null {
 }
 
 /** zählt für den Grünanteil (versiegelungsfreie, bewachsene Fläche) */
-function isGreen(t: Record<string, string>): boolean {
+export function isGreen(t: Record<string, string>): boolean {
   return t.natural !== 'water' && t.waterway !== 'river';
 }
 
@@ -252,7 +268,15 @@ export function analyseAccessibility(at: LonLat, elements: OsmElement[]): Access
     // gleiche Fläche aus Weg und Relation bzw. mehrfach erfasste Ziele: nach Name + Lage zusammenfassen
     const list = byCat.get(category)!.sort((a, b) => a.distance - b.distance);
     const unique: Poi[] = [];
-    for (const p of list) if (!unique.some((u) => u.name && u.name === p.name && haversine(u.at, p.at) < 150)) unique.push(p);
+    for (const p of list) {
+      const dup = unique.some(
+        (u) =>
+          (u.name && u.name === p.name && haversine(u.at, p.at) < 150) ||
+          // unbenannte Spiel- und Sportplätze, Carsharing-Stellplätze: dicht beieinander (eine Anlage mit mehreren Feldern) einmal
+          (!p.name && CLUSTER.has(category) && haversine(u.at, p.at) < CLUSTER_M),
+      );
+      if (!dup) unique.push(p);
+    }
     return {
       category,
       group: CATEGORY_GROUP[category],
@@ -291,7 +315,21 @@ function greenShare(rings: XY[][]): number | undefined {
   return total ? Math.round((green / total) * 100) / 100 : undefined;
 }
 
-export async function accessibilityAt(deps: SiteDeps, at: LonLat): Promise<Accessibility> {
+/**
+ * Erreichbarkeit am Punkt: aus der eigenen OSM-Datei (osmDb.ts, Dok. 56 §7), wenn vorhanden – Millisekunden, keine fremden
+ * Server, keine Koordinaten nach außen. Ohne Datei wie bisher über Overpass.
+ */
+export async function accessibilityAt(deps: SiteDeps, at: LonLat, osmFile?: string): Promise<Accessibility> {
+  const local = osmFile ? osmElementsAround(osmFile, at, RADIUS_M) : null;
+  if (local) {
+    const a = analyseAccessibility(at, local.elements);
+    return { ...a, source: { ...OSM_SOURCE, ...(local.meta.osmDate ? { stand: formatDe(local.meta.osmDate) } : {}) } };
+  }
   const elements = await fetchOverpass(deps, overpassQuery(at));
   return analyseAccessibility(at, elements);
 }
+
+const formatDe = (iso: string) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : iso;
+};

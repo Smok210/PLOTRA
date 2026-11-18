@@ -91,5 +91,7 @@
  "After a project is created or opened, PLOTRA first loads the terrain, 3D view, surrounding buildings and trees. All other map layers with data at the site are then fetched in the background and stay hidden until you switch them on – they appear immediately. Switch this off to fetch a map only when you switch it on.": "Na het aanmaken of openen van een project laadt PLOTRA eerst het terrein, de 3D-weergave, de omliggende gebouwen en bomen. Daarna worden alle andere kaartlagen met gegevens op de locatie op de achtergrond opgehaald en blijven ze verborgen tot u ze inschakelt – dan verschijnen ze direct. Uitgeschakeld wordt een kaart pas opgehaald wanneer u die inschakelt.",
  "Location": "Locatie",
  "Maps": "Kaarten",
- "Loading destinations from OpenStreetMap… the public servers are slow at times.": "Bestemmingen uit OpenStreetMap worden geladen… de openbare servers zijn soms traag."
+ "Loading destinations from OpenStreetMap… the public servers are slow at times.": "Bestemmingen uit OpenStreetMap worden geladen… de openbare servers zijn soms traag.",
+ "General practitioner": "Huisarts",
+ "Other doctor": "Andere artsenpraktijk"
 }

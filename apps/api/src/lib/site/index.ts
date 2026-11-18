@@ -9,6 +9,7 @@ import { boundsCenter, outerRing, type LonLat } from '../geo.js';
 import { nowIso } from '../ids.js';
 import { landValuesAt } from './landValue.js';
 import { accessibilityAt } from './poi.js';
+import { osmDbPath } from './osmDb.js';
 import { planningAt } from './planning.js';
 import type { SiteAnalysis, SiteDeps, SiteSource } from './types.js';
 import { demographyAt } from './zensus.js';
@@ -16,7 +17,7 @@ import { demographyAt } from './zensus.js';
 export type * from './types.js';
 
 /** Version des Verfahrens: höher → gespeicherte Ergebnisse werden neu gerechnet */
-export const SITE_REVISION = 1;
+export const SITE_REVISION = 2;
 
 const DEFAULT_DEPS: SiteDeps = { fetch: (url, init) => fetch(url, init), timeoutMs: 35_000 };
 let depsOverride: SiteDeps | undefined;
@@ -105,7 +106,7 @@ export async function computeSiteAnalysis(
       },
     );
   const fast = Promise.all([settle('demography', demographyAt(deps, at)), settle('landValues', landValuesAt(deps, at)), settle('planning', planningAt(deps, ctx.cfg, at, context))]);
-  const slow = settle('accessibility', accessibilityAt(deps, at));
+  const slow = settle('accessibility', accessibilityAt(deps, at, depsOverride || !ctx.cfg.filesDir ? undefined : osmDbPath(ctx.cfg)));
   await fast;
   if (!got.accessibility && onPartial) onPartial(assemble(at, got));
   await slow;

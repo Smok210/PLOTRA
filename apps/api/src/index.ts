@@ -3,6 +3,7 @@ import { closeContext, createApp, createContext } from './app.js';
 import { closeEnginePool, loadEngine } from './engine.js';
 import { attachSocket } from './socket.js';
 import { refreshDatasetYears } from './lib/datasetYears.js';
+import { scheduleOsmRefresh } from './lib/site/osmBuild.js';
 
 const ctx = createContext();
 const app = createApp(ctx);
@@ -32,6 +33,8 @@ server.listen(ctx.cfg.port, async () => {
     check();
     setInterval(check, 24 * 3600 * 1000).unref();
   }
+  // eigene OSM-Datei für die Erreichbarkeit (Dok. 56 §7): fehlt sie, gleich aufbauen, sonst wöchentlich nachts
+  scheduleOsmRefresh(ctx.cfg);
 });
 
 const shutdown = () => {

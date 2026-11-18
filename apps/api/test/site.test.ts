@@ -232,3 +232,56 @@ describe('alte 4096-px-Bilder beschrifteter Ebenen (Dok. 56 §1)', () => {
     }
   });
 });
+
+describe('eigene OSM-Datei (Dok. 56 §7)', () => {
+  it('Import der osmium-GeoJSON-Folge, Abfrage im Umkreis, gleiche Auswertung wie Overpass', async () => {
+    const { default: fs } = await import('node:fs');
+    const { default: os } = await import('node:os');
+    const { default: path } = await import('node:path');
+    const { Readable } = await import('node:stream');
+    const { importGeojsonSeq, osmElementsAround, closeOsmDb } = await import('../src/lib/site/osmDb.js');
+    const at: [number, number] = [13.7357, 51.0637];
+    const dLat = (m: number) => m / 111_195;
+    const RS = '\u001e';
+    const feat = (geometry: unknown, properties: Record<string, unknown>) => RS + JSON.stringify({ type: 'Feature', geometry, properties });
+    const sq = (cx: number, cy: number, half: number) => [[[cx - half, cy - half], [cx + half, cy - half], [cx + half, cy + half], [cx - half, cy + half], [cx - half, cy - half]]];
+    const lines = [
+      feat({ type: 'Point', coordinates: [at[0], at[1] + dLat(300)] }, { '@type': 'node', amenity: 'kindergarten', name: 'Kita A', 'addr:street': 'nicht gespeichert' }),
+      feat({ type: 'Point', coordinates: [at[0], at[1] + dLat(450)] }, { '@type': 'node', amenity: 'doctors', name: 'Praxis Allgemeinmedizin Dr. B' }),
+      feat({ type: 'Point', coordinates: [at[0], at[1] + dLat(200)] }, { '@type': 'node', amenity: 'doctors', name: 'Zahnarztpraxis C' }),
+      // Schulgelände als Fläche → Punktziel in der Mitte
+      feat({ type: 'Polygon', coordinates: sq(at[0] + 0.004, at[1], 0.0005) }, { '@type': 'way', amenity: 'school', name: '48. Grundschule' }),
+      // Park 1 ha (Ziel + Grün), kleine Rasenfläche (nur Grün), winzige Fläche (entfällt)
+      feat({ type: 'Polygon', coordinates: sq(at[0], at[1] - dLat(250), 0.0007) }, { '@type': 'way', leisure: 'park', name: 'Palaisgarten' }),
+      feat({ type: 'Polygon', coordinates: sq(at[0] + 0.001, at[1], 0.0002) }, { '@type': 'way', landuse: 'grass' }),
+      feat({ type: 'Polygon', coordinates: sq(at[0] - 0.001, at[1], 0.00003) }, { '@type': 'way', landuse: 'grass' }),
+      feat({ type: 'LineString', coordinates: [[at[0] - 0.01, at[1] + dLat(600)], [at[0] + 0.01, at[1] + dLat(600)]] }, { '@type': 'way', waterway: 'river', name: 'Elbe' }),
+      // weit weg: nicht im Umkreis
+      feat({ type: 'Point', coordinates: [at[0] + 0.5, at[1]] }, { '@type': 'node', shop: 'supermarket', name: 'Fern' }),
+      'kaputt{',
+    ];
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plotra-osm-'));
+    const file = path.join(dir, 'pois.sqlite');
+    try {
+      const stats = await importGeojsonSeq(Readable.from(lines.map((l) => l + '\n')), file, { osmDate: '2026-11-18' });
+      expect(stats).toMatchObject({ pois: 4, lines: 1, skipped: 1 });
+      expect(stats.areas).toBe(2);
+      const got = osmElementsAround(file, at, 1500)!;
+      expect(got.meta.osmDate).toBe('2026-11-18');
+      expect(got.elements.some((e) => e.tags?.name === 'Fern')).toBe(false);
+      expect(JSON.stringify(got.elements)).not.toContain('nicht gespeichert');
+      const a = analyseAccessibility(at, got.elements);
+      const top = (c: string) => a.topics.find((x) => x.category === c)!;
+      expect(top('kita').nearest?.name).toBe('Kita A');
+      expect(top('gp').nearest?.name).toBe('Praxis Allgemeinmedizin Dr. B');
+      expect(top('doctor').nearest).toBeUndefined(); // Zahnarzt zählt nicht
+      expect(top('primary_school').nearest?.name).toBe('48. Grundschule');
+      expect(top('park').nearest?.name).toBe('Palaisgarten');
+      expect(top('water').nearest?.name).toBe('Elbe');
+      expect(a.greenShare300).toBeGreaterThan(0);
+    } finally {
+      closeOsmDb();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

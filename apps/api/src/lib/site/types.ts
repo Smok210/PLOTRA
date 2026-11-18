@@ -24,6 +24,7 @@ export type PoiCategory =
   | 'bakery'
   | 'drugstore'
   | 'pharmacy'
+  | 'gp'
   | 'doctor'
   | 'hospital'
   | 'rail'

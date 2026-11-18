@@ -91,5 +91,7 @@
  "After a project is created or opened, PLOTRA first loads the terrain, 3D view, surrounding buildings and trees. All other map layers with data at the site are then fetched in the background and stay hidden until you switch them on – they appear immediately. Switch this off to fetch a map only when you switch it on.": "Al crear o abrir un proyecto, PLOTRA carga primero el terreno, la vista 3D, los edificios del entorno y los árboles. Después, todas las demás capas del mapa con datos en el lugar se obtienen en segundo plano y permanecen ocultas hasta que las activas; entonces aparecen al instante. Si lo desactivas, cada mapa se obtiene solo al activarlo.",
  "Location": "Ubicación",
  "Maps": "Mapas",
- "Loading destinations from OpenStreetMap… the public servers are slow at times.": "Cargando destinos de OpenStreetMap… los servidores públicos a veces van lentos."
+ "Loading destinations from OpenStreetMap… the public servers are slow at times.": "Cargando destinos de OpenStreetMap… los servidores públicos a veces van lentos.",
+ "General practitioner": "Médico de cabecera",
+ "Other doctor": "Otra consulta médica"
 }
