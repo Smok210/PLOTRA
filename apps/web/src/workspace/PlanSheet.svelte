@@ -985,7 +985,7 @@
             <span class="wall-label">{t('Add wall')}</span>
             <IconButton size="small" icon="rotate" label={t('Turn wall direction')} description="R" placement="bottom" onclick={turnTool} />
             <label class="check" title={t('Insert a door into the new wall')}><input type="checkbox" checked={tool.door} onchange={(e) => setToolDoor(e.currentTarget.checked)} />{t('With door')}</label>
-            <span class="hint">{t('Click in the room to place the wall. R turns it, Esc cancels.')}</span>
+            <span class="hint" title={t('Click in the room to place the wall. R turns it, Esc cancels.')}>{t('Click in the room to place the wall. R turns it, Esc cancels.')}</span>
             <IconButton size="small" icon="x" label={t('Cancel')} description="Esc" placement="bottom" onclick={cancelTool} />
           {:else if sel?.kind === 'furniture'}
             {@const opts = sel.f.group === undefined || sel.f.group === sel.f.id ? swapOptions(sel.f) : []}
@@ -998,7 +998,7 @@
                 {#each opts as o (o.key)}<option value={o.key}>{entryName(o)}</option>{/each}
               </select>
             {/if}
-            <span class="hint">{t('Drag to move. R rotates, Del removes.')}</span>
+            <span class="hint" title={t('Drag to move. R rotates, Del removes.')}>{t('Drag to move. R rotates, Del removes.')}</span>
           {:else if sel?.kind === 'door'}
             <IconButton size="small" icon="swap" label={t('Flip hinge side')} placement="bottom" onclick={flipHinge} />
             <IconButton size="small" icon="refresh" label={t('Flip swing side')} placement="bottom" onclick={flipSwing} />
@@ -1011,7 +1011,7 @@
             {#if sel.d.kind === 'innen'}
               <IconButton size="small" icon="arrow-right" label={sel.d.swing === 'sliding' ? t('Make it a hinged door') : t('Make it a sliding door')} pressed={sel.d.swing === 'sliding'} placement="bottom" onclick={toggleSliding} />
               <IconButton size="small" icon="trash" label={t('Remove door')} description={t('Del key')} placement="bottom" onclick={removeDoorSel} />
-              <span class="hint">{t('Drag along the wall to move the door, or onto another wall of its room. Del removes it.')}</span>
+              <span class="hint" title={t('Drag along the wall to move the door, or onto another wall of its room. Del removes it.')}>{t('Drag along the wall to move the door, or onto another wall of its room. Del removes it.')}</span>
             {/if}
           {:else if sel?.kind === 'window'}
             <span class="wall-label">{sel.f.frenchDoor ? t('French window') : t('Window')}</span>
@@ -1030,9 +1030,9 @@
             {/key}
             <IconButton size="small" icon="trash" label={t('Remove window')} description={sel.partner ? t('The balcony door stays') : t('Del key')} disabled={!!sel.partner} placement="bottom" onclick={removeWindowSel} />
             {#if sel.light}
-              <span class="hint" class:warn={sel.light.ratio < WINDOW_RATIO} title={t('Window area (structural opening) relative to the floor area of the room; at least one eighth')}>{t('Daylight {pct} %', { pct: formatNumber(sel.light.ratio * 100, 0) })}</span>
+              <span class="hint light" class:warn={sel.light.ratio < WINDOW_RATIO} title={t('Window area (structural opening) relative to the floor area of the room; at least one eighth')}>{t('Daylight {pct} %', { pct: formatNumber(sel.light.ratio * 100, 0) })}</span>
             {/if}
-            <span class="hint">{t('Drag along the facade to move the window. Del removes it.')}</span>
+            <span class="hint" title={t('Drag along the facade to move the window. Del removes it.')}>{t('Drag along the facade to move the window. Del removes it.')}</span>
           {:else if sel?.kind === 'wall'}
             <span class="wall-label">{sel.wall.kind === 'trenn' ? t('Party wall') : t('Interior wall')}</span>
             {#if sel.wall.kind === 'trenn'}<span class="division" title={t('Moving this wall changes the floor areas of both units and the key figures.')}>{t('Changes the unit division')}</span>{/if}
@@ -1065,7 +1065,7 @@
               </select>
             {/key}
           {:else}
-            <span class="hint">{t('Click furniture, a door, a window or a wall to edit it. Click a room to rename it, divide it or add furniture or windows.')}</span>
+            <span class="hint" title={t('Click furniture, a door, a window or a wall to edit it. Click a room to rename it, divide it or add furniture or windows.')}>{t('Click furniture, a door, a window or a wall to edit it. Click a room to rename it, divide it or add furniture or windows.')}</span>
           {/if}
 
           <span class="grow"></span>
@@ -1480,6 +1480,14 @@
   .edit-bar .hint,
   .edit-bar .state {
     color: var(--ui-text-2);
+  }
+  /* Bedienhinweis: füllt den Rest der Zeile und kürzt, statt „Fertig“ in eine zweite Zeile zu schieben (Browsertest 18.11.) */
+  .edit-bar .hint:not(.light) {
+    flex: 1 1 0;
+    min-width: 80px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .edit-bar .state.err,
   .edit-bar .warn {
