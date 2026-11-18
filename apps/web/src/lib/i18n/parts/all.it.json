@@ -1430,5 +1430,13 @@
   "South": "Sud",
   "West": "Ovest",
   "All {n} areas kept": "Tutte le {n} aree rispettate",
-  "Gallery access only at 9.5–12 m depth": "Ballatoio solo con profondità di 9,5–12 m"
+  "Gallery access only at 9.5–12 m depth": "Ballatoio solo con profondità di 9,5–12 m",
+  "{n} per month": "{n} al mese",
+  "no limit": "senza limiti",
+  "Onboarding": "Onboarding",
+  "personal": "personale",
+  "Support": "Supporto",
+  "priority": "prioritario",
+  "Licences": "Licenze",
+  "by volume": "a volume"
 }

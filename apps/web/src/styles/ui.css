@@ -1,88 +1,171 @@
-/* Semantische UI-Ebene über den Primär-Tokens (tokens.css), Designsystem D „Punkt, Kante, Fläche“ (17.11.2026).
-   Grünblau = nur der Hauptknopf. Violett = Auswahl, aktive Zustände, Prüfungen. Gelborange = Verstoß, Rot = Fehler.
-   Alles andere: Grau aus Dunkelgrün. Form-Entscheidungen und Grenzpunkt: plotra.css. */
+/* Semantische UI-Ebene über den Primär-Tokens (tokens.css). Website-Sprache von plotra.ai (18.11.2026):
+   vier Farbfamilien – Bühnengrün, Weiß, Salbei, Violett mit Fliedertönen. Violett heißt „gewählt“ oder „hier handeln“
+   (Hauptknopf, Link, Fokus, Auswahl, Grundstücksgrenze). App-Ausnahme: Gelborange = Verstoß, Rot = Fehler.
+   DM Mono nur für Werte (Zahlen mit Einheit, Kennungen, Normen, Kürzel). Haarlinie vor Schatten.
+   Form-Entscheidungen und Schrift: plotra.css. */
 :root {
+  /* ---- Website-Sprache 18.11. (Namen wie in plotra-website DESIGN.md) ---- */
+  /* Bühnengrün */
+  --g-900: #0e2421; /* Tiefgrün: Reiterschiene, Marke, Tooltip */
+  --g-800: #16332f; /* Bühne: Kopfleiste, Haupttext */
+  --g-700: #1f433e; /* Avatar auf Grün */
+  --g-600: #2e5a53; /* Statusring „erfüllt“ */
+  --g-linie: rgba(228, 240, 236, 0.14); /* Haarlinie auf Grün */
+  --g-linie-stark: rgba(228, 240, 236, 0.26); /* Rahmen von Bedienelementen auf Grün */
+  --g-text: #e4f0ec;
+  --g-text-2: #9db8b0; /* gedämpft, inaktive Reiter */
+  --g-hover: rgba(228, 240, 236, 0.07);
+
+  /* Violett und Flieder */
+  --v-500: #5b4ba3;
+  --v-400: #7a69c4; /* Hover */
+  --v-300: #9c8ad0; /* Flieder: Violett auf Grün */
+  --v-200: #c9bee6;
+  --v-100: #e6e0f4;
+  --v-50: #f6f3fc; /* Grund des Gewählten */
+
+  /* Salbei, Tinte, Linien, Flächen */
+  --salbei: #e4f0ec; /* Prüfhinweis, Kürzel */
+  --salbei-2: #eef3f1; /* Kasten „Erkannt“, Hover in Listen */
+  --tinte: #16332f;
+  --tinte-2: #4e6460; /* Feldnamen, Sätze, Einheiten */
+  --linie: #dce4e1;
+  --linie-2: #e5ece9; /* Wertzeilen, Tabellenzeilen */
+  --linie-knopf: #c3d0cc; /* Kante Zweitknopf, Feld-Hover */
+  --panel: #fbfcfc;
+  --flaeche: #f3f5f4; /* Arbeitsfläche */
+  --flaeche-plan: #f8faf9;
+  --segment: #eaefed; /* Segmentschiene, deaktiviert */
+  --kipp-aus: #cdd6d3;
+  --hover: #f1f5f3;
+
+  /* Bewegung, Tiefe */
+  --kurve: cubic-bezier(0.16, 1, 0.3, 1);
+  --schatten-schwebe: 0 22px 44px -30px rgba(14, 36, 33, 0.42);
+  --schatten-feld: 0 28px 56px -40px rgba(14, 36, 33, 0.45);
+
+  /* Radien wachsen mit der Größe */
+  --r-balken: 2px;
+  --r-marke: 4px;
+  --r-reiter: 5px;
+  --r-knopf-s: 6px;
+  --r-knopf: 7px;
+  --r-kasten: 8px;
+  --r-panel: 10px;
+  --r-fenster: 12px;
+
+  /* Typo-Stufen der App-Oberfläche */
+  --fs-wert: 12.5px;
+  --fs-ui: 13px;
+
+  /* ---- Rollen (bestehende Namen, Website-Werte) ---- */
   /* Flächen */
-  --ui-app: var(--grey-50);
-  --ui-surface: var(--white);
-  --ui-sunken: var(--grey-100);
-  --ui-hover: var(--grey-150);
-  --ui-line: var(--grey-200);
-  --ui-line-strong: var(--grey-300);
+  --ui-app: var(--flaeche);
+  --ui-surface: #ffffff;
+  --ui-sunken: var(--segment);
+  --ui-hover: var(--hover);
+  --ui-line: var(--linie);
+  --ui-line-strong: var(--linie-knopf);
+  --ui-line-2: var(--linie-2);
 
   /* Text: drei Stufen */
-  --ui-text: var(--grey-700);
-  --ui-text-2: var(--grey-500);
+  --ui-text: var(--tinte);
+  --ui-text-2: var(--tinte-2);
   --ui-text-3: #6f827e; /* 4.2:1 auf Weiß – nur für Einheiten/Platzhalter neben stärkerem Text */
 
-  /* aktiv / gewählt: Violett */
-  --ui-accent: var(--blue-400);
-  --ui-accent-strong: var(--blue-400);
-  --ui-accent-ink: var(--blue-500);
-  --ui-accent-soft: var(--blue-50);
-  --ui-accent-line: var(--blue-300);
+  /* gewählt / handeln: Violett */
+  --ui-accent: var(--v-500);
+  --ui-accent-strong: var(--v-500);
+  --ui-accent-ink: var(--v-500); /* Link-/Akzenttext; #4A3C8C nur noch für Hover von Textlinks */
+  --ui-accent-soft: var(--v-50);
+  --ui-accent-line: var(--v-300);
 
   /* Auswahl in der Szene */
-  --ui-select: var(--blue-400);
+  --ui-select: var(--v-500);
 
-  /* Signale */
+  /* Signale (App-Ausnahme) */
   --ui-warn: #b76e00;
+  --ui-warn-text: #8a5300; /* Verstoß als Text: 4,5:1 auf Panelweiß; #b76e00 nur für Symbol, Balken, Ring */
   --ui-warn-soft: #fff4dc;
   --ui-danger: #c4320a;
   --ui-danger-soft: #fdece6;
-  --ui-ok: var(--grey-700);
+  --ui-ok: var(--g-600);
 
   /* Form */
-  --ui-r-sm: 3px;
-  --ui-r: 4px;
-  --ui-r-lg: 4px;
-  --ui-float-shadow: 0 0 0 1px rgba(22, 51, 47, 0.1); /* nur Haarlinie */
-  --ui-ease: cubic-bezier(0.2, 0, 0, 1);
-  --ui-fast: 140ms;
+  --ui-r-sm: 6px;
+  --ui-r: 7px;
+  --ui-r-lg: 10px;
+  /* Haarlinie als Ring (kein Layoutsprung) + Schwebeschatten */
+  --ui-float-shadow: 0 0 0 1px rgba(22, 51, 47, 0.12), 0 22px 44px -30px rgba(14, 36, 33, 0.42);
+  --ui-ease: var(--kurve);
+  --ui-fast: 160ms;
 
-  /* Typo: vier Stufen */
+  /* Typo: vier Stufen + Panel-Titel */
   --ui-fs-1: 12px;
   --ui-fs-2: 13px;
   --ui-fs-3: 15px;
   --ui-fs-4: 20px;
+  --ui-fs-titel: 13.5px;
 
   /* Arbeitsbereich */
   --ws-gap: 12px;
-  --ws-panel-w: 320px;
+  --ws-panel-w: 300px;
 }
 
-/* schwebende Fläche über der Szene (Leisten, Panels, Popover) */
+/* schwebende Fläche über der Szene (Leisten, Panels, Popover): weiß, Radius 10, Haarlinie + Schwebeschatten */
 .hk-float {
   background: var(--ui-surface);
-  border-radius: var(--ui-r-lg);
+  border-radius: var(--r-panel);
   box-shadow: var(--ui-float-shadow);
 }
 
-/* Überschrift einer Gruppe in Panels: klein, ruhig, ohne Großbuchstaben-Geschrei */
+/* Überschrift einer Gruppe in Panels: 13px 600 Tinte, nie klein-grau-versal */
 .hk-group-title {
-  font-size: var(--ui-fs-1);
+  font-size: var(--ui-fs-2);
   font-weight: 600;
-  color: var(--ui-text-2);
-  letter-spacing: 0.01em;
+  color: var(--ui-text);
+  letter-spacing: -0.005em;
 }
 
-/* Zahlen */
+/* Werte: DM Mono 500 mit Tabellenziffern (Schrift in plotra.css) */
 .hk-num {
   font-variant-numeric: tabular-nums;
   color: var(--ui-text);
 }
 .hk-unit {
-  color: var(--ui-text-3);
+  color: var(--ui-text-2);
+  font-family: var(--font-family-mono);
   font-weight: 400;
+  font-size: 0.92em;
+}
+
+/* Wertzeilen wie im App-Fenster der Website: Name links gedämpft, Wert rechts in Mono */
+.hk-werte { display: grid; margin: 0; }
+.hk-werte > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--linie-2);
+}
+.hk-werte > div:last-child { border-bottom: 0; }
+.hk-werte dt { font-size: var(--fs-wert); color: var(--tinte-2); }
+.hk-werte dd {
+  margin: 0;
+  font: 500 var(--fs-wert) / 1.3 var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--tinte);
+  text-align: right;
 }
 
 ::selection {
-  background: var(--blue-100);
-  color: var(--grey-700);
+  background: var(--v-100);
+  color: var(--g-800);
 }
 
 /* ruhige Scrollleisten in Panels */
 .hk-scroll {
   scrollbar-width: thin;
-  scrollbar-color: var(--grey-300) transparent;
+  scrollbar-color: var(--linie-knopf) transparent;
 }

@@ -71,7 +71,7 @@
   <Card title={t('Account information')}>
     <dl class="kv">
       <div><dt>{t('Your plan')}</dt><dd>{planName} <a class="more" href="/plans">{t('See plans')}</a></dd></div>
-      <div><dt>{t('Created at')}</dt><dd>{formatDate($user?.createdAt as string)}</dd></div>
+      <div><dt>{t('Created at')}</dt><dd class="datum">{formatDate($user?.createdAt as string)}</dd></div>
     </dl>
   </Card>
   <Card title={t('Preferences')}>
@@ -102,44 +102,56 @@
 
 <style>
   .h {
-    font-size: var(--fs-xl);
-    margin-bottom: 2rem;
+    font-size: 32px;
+    line-height: 1.06;
+    letter-spacing: -0.035em;
+    color: var(--tinte);
+    margin-bottom: 8px;
   }
   .stack {
     display: flex;
     flex-direction: column;
-    gap: 2.25rem;
+    gap: 0;
     max-width: 44rem;
   }
   .kv {
     margin: 0;
     font-size: var(--fs-sm);
   }
+  /* Wertzeilen: Name gedämpft links, Wert rechts daneben, leise Haarlinie */
   .kv > div {
     display: grid;
     grid-template-columns: 12rem minmax(0, 1fr);
-    gap: 1rem;
-    padding: 0.4rem 0;
+    gap: 16px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--linie-2);
+  }
+  .kv > div:last-child {
+    border-bottom: 0;
   }
   dt {
-    color: var(--grey-500);
+    color: var(--tinte-2);
   }
   dd {
     margin: 0;
-    color: var(--grey-700);
+    color: var(--tinte);
+    font-weight: 500;
     overflow-wrap: anywhere;
-    font-variant-numeric: tabular-nums;
   }
+  dd.wert,
+  dd.datum {
+    font-size: 13px;
+  }
+  /* Textlink: Violett 600, Unterstreichung erst bei Hover */
   .more {
-    margin-left: 0.75rem;
-    color: var(--grey-600);
-    text-decoration: underline;
+    margin-left: 12px;
+    font-weight: 600;
+    color: var(--v-500);
+    text-decoration: none;
     text-underline-offset: 3px;
-    text-decoration-color: var(--grey-300);
   }
   .more:hover {
-    color: var(--grey-700);
-    text-decoration-color: currentColor;
+    text-decoration: underline;
   }
   .fields {
     display: grid;
@@ -148,9 +160,10 @@
   }
   .help {
     grid-column: 2;
-    margin: -0.5rem 0 0;
-    font-size: 12px;
-    color: var(--grey-500);
+    margin: -8px 0 0;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--tinte-2);
   }
   .checks {
     display: flex;

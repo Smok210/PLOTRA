@@ -22,7 +22,10 @@
 
 <style>
   .h {
-    font-size: var(--fs-xl);
+    font-size: 32px;
+    line-height: 1.06;
+    letter-spacing: -0.035em;
+    color: var(--tinte);
     margin-bottom: 2rem;
   }
   .links {
@@ -30,23 +33,23 @@
     padding: 0;
     margin: 0;
     max-width: 44rem;
-    border-bottom: 1px solid var(--grey-200);
+    border-bottom: 1px solid var(--linie-2);
   }
   li {
-    border-top: 1px solid var(--grey-200);
+    border-top: 1px solid var(--linie-2);
   }
   .link {
     display: flex;
     align-items: center;
     gap: 1rem;
     padding: 0.875rem 0.5rem;
-    color: var(--grey-700);
+    color: var(--tinte);
     text-decoration: none;
     font-size: var(--fs-sm);
-    transition: background-color 120ms ease-out;
+    transition: background-color 160ms var(--kurve);
   }
   .link :global(svg) {
-    color: var(--grey-400);
+    color: var(--ui-text-3);
   }
   .text {
     flex: 1;
@@ -59,10 +62,10 @@
   }
   .desc {
     font-size: var(--fs-xs);
-    color: var(--grey-500);
+    color: var(--tinte-2);
   }
   .link:hover {
-    background: var(--grey-50);
+    background: var(--hover);
   }
   @media (prefers-reduced-motion: reduce) {
     .link {

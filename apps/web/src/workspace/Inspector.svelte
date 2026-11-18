@@ -25,6 +25,7 @@
 {/if}
 
 <style>
+  /* Schwebepanel rechts (Website-Sprache 18.11.2026): weiß, Radius 10, Haarlinie + Schwebeschatten, 16/18 innen */
   .inspector {
     position: absolute;
     top: var(--ws-gap);
@@ -35,18 +36,23 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    animation: insp-in 160ms var(--ui-ease);
+    color: var(--tinte);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .inspector {
+      animation: insp-in 240ms var(--kurve) both;
+    }
   }
   .close {
     position: absolute;
-    top: 10px;
-    right: 8px;
+    top: 14px;
+    right: 12px;
     z-index: 1;
   }
   .body {
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 14px 14px 16px;
+    padding: 16px 18px;
   }
   /* header row of the properties sits next to the close button */
   .body :global(.obj-head),

@@ -62,15 +62,29 @@
   .profile {
     position: relative;
   }
+  /* Auslöser in der grünen Kopfleiste: Avatar 28 px auf Bühnengrün hell, Fokus Flieder */
   .clickable {
     border-radius: 50%;
-    outline: 2px solid transparent;
     display: flex;
-    transition: outline-color var(--transition-control);
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    transition: outline-color 160ms var(--kurve);
   }
-  .clickable:hover {
-    outline: 2px solid var(--grey-300);
+  .clickable :global(.itemCircle) {
+    width: 28px;
+    height: 28px;
+    font-size: 12px;
+    background: var(--g-700);
+    color: var(--g-text);
+    transition: background-color 160ms var(--kurve);
   }
+  .clickable:hover :global(.itemCircle) {
+    background: var(--g-600);
+  }
+  .clickable:focus-visible {
+    outline: 2px solid var(--v-300);
+  }
+  /* Menü als Schwebepanel: Radius 10, Haarlinie als Ring plus Schwebeschatten */
   .dropdownMenu {
     position: absolute;
     right: 0;
@@ -78,19 +92,21 @@
     width: 16rem;
     max-width: calc(100vw - 24px);
     background: var(--white);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-md);
-    border: 1px solid var(--grey-200);
-    padding: 0.5rem;
+    border-radius: var(--r-panel);
+    box-shadow: var(--ui-float-shadow);
+    padding: 6px;
     z-index: var(--z-modal);
     display: flex;
     flex-direction: column;
-    animation: menu-in 160ms ease-out;
+    gap: 1px;
+    color: var(--tinte);
+    transform-origin: top right;
+    animation: menu-in 240ms var(--kurve);
   }
   @keyframes menu-in {
     from {
       opacity: 0;
-      transform: translateY(-4px);
+      transform: translateY(-6px) scale(0.985);
     }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -100,63 +116,79 @@
   }
   .userDetails {
     display: flex;
-    gap: 0.75rem;
+    gap: 10px;
     align-items: center;
-    padding: 0.5rem;
+    padding: 8px 8px 10px;
   }
   .who {
     display: flex;
     flex-direction: column;
+    gap: 1px;
     min-width: 0;
-    font-size: var(--fs-sm);
-    color: var(--grey-700);
+    font-size: 13.5px;
+    color: var(--tinte);
+  }
+  .who strong {
+    font-weight: 600;
   }
   .email {
-    font-size: var(--fs-xs);
-    color: var(--grey-500);
+    font-size: 12.5px;
+    color: var(--tinte-2);
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* Wertzeilen: Name gedämpft links, Wert rechts */
   .planDetails {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 0.5rem;
-    margin: 0.25rem 0;
-    border-top: 1px solid var(--grey-200);
-    font-size: var(--fs-xs);
-    color: var(--grey-600);
-  }
-  .planDetails + .planDetails {
-    margin-top: 0;
+    min-height: 34px;
+    padding: 0 4px 0 8px;
+    border-top: 1px solid var(--linie-2);
+    font-size: 12.5px;
+    color: var(--tinte-2);
   }
   .planDetails + [role='menuitem'] {
-    margin-top: 0.25rem;
-    border-top: 1px solid var(--grey-200);
-    border-radius: 0;
+    margin-top: 6px;
+    position: relative;
+  }
+  .planDetails + [role='menuitem']::before {
+    content: '';
+    position: absolute;
+    left: -6px;
+    right: -6px;
+    top: -4px;
+    border-top: 1px solid var(--linie-2);
   }
   [role='menuitem'] {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
-    padding: 0.55rem 0.5rem;
-    border-radius: var(--radius-sm);
-    font-size: var(--fs-sm);
-    color: var(--grey-600);
+    gap: 10px;
+    min-height: 32px;
+    padding: 0 8px;
+    border-radius: var(--r-knopf-s);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--tinte);
     text-decoration: none;
     text-align: left;
+    transition: background-color 160ms var(--kurve);
+  }
+  [role='menuitem'] :global(svg) {
+    color: var(--tinte-2);
   }
   [role='menuitem']:hover,
   [role='menuitem']:focus-visible {
-    background: var(--grey-100);
+    background: var(--hover);
   }
   .plan-name {
+    padding-right: 4px;
     font-weight: 600;
-    color: var(--grey-700);
+    color: var(--tinte);
   }
   .version {
-    font-size: var(--ui-fs-1);
-    color: var(--grey-500);
-    padding: 0.25rem 0.5rem 0;
+    font: 400 11.5px var(--font-family-mono);
+    color: var(--ui-text-3);
+    padding: 6px 8px 2px;
   }
 </style>

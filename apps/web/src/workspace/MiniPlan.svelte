@@ -44,9 +44,12 @@
 </svg>
 
 <style>
+  /* Website-Sprache (18.11.2026): Plan auf Planweiß, Gebäude weiß mit Tintenkante, Grundstücksgrenze und Zone violett,
+     Grün Salbei, Parken Flieder. */
   .mini {
-    background: var(--ui-sunken);
-    border-radius: var(--ui-r-sm);
+    background: var(--flaeche-plan);
+    border-radius: var(--r-knopf-s);
+    box-shadow: inset 0 0 0 1px var(--linie-2);
     display: block;
     width: 100%;
     height: auto;
@@ -54,29 +57,30 @@
   }
   path {
     fill: none;
-    stroke: var(--ui-line-strong);
+    stroke: var(--linie-knopf);
     stroke-width: 1;
   }
   .building {
-    fill: var(--ui-surface);
-    stroke: var(--ui-text);
-    stroke-width: 1.4;
+    fill: #fff;
+    stroke: var(--tinte);
+    stroke-width: 1.2;
   }
   .generative-zone {
-    stroke: var(--ui-ok);
-    fill: rgba(35, 150, 109, 0.08);
+    stroke: var(--v-300);
+    fill: rgba(91, 75, 163, 0.06);
   }
   .statistics-zone {
-    stroke: var(--grey-500);
+    stroke: var(--tinte-2);
     stroke-dasharray: 4 3;
   }
   .site-boundary {
-    stroke-dasharray: 3 2;
+    stroke: var(--v-500);
+    stroke-width: 1.5;
   }
   .park {
-    fill: rgba(140, 196, 154, 0.5);
+    fill: rgba(191, 221, 211, 0.7);
   }
   .parking {
-    fill: rgba(168, 164, 158, 0.3);
+    fill: rgba(201, 190, 230, 0.45);
   }
 </style>

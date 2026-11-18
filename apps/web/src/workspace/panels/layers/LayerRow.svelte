@@ -43,7 +43,6 @@
 
 <li class="lrow" class:on>
   <div class="main">
-    <Toggle checked={on} label={name} hideLabel {disabled} onchange={(v) => onToggle?.(v)} />
     <div class="text" use:tooltip={description ? { text: name, description, placement: 'right' } : { text: '' }}>
       <span class="name">{name}</span>
       {#if meta}<span class="meta">{meta}</span>{/if}
@@ -58,6 +57,8 @@
     {#if !on && onRemove && !onOpacityInput}
       <IconButton size="small" icon="trash" label={removeLabel ?? t('Delete')} onclick={onRemove} />
     {/if}
+    <!-- Kippschalter rechts wie in der Ebenenliste der Website (Name links, Schalter rechts) -->
+    <Toggle checked={on} label={name} hideLabel {disabled} onchange={(v) => onToggle?.(v)} />
   </div>
   {#if on && (onOpacityInput || onRemove)}
     <div class="more">
@@ -110,8 +111,10 @@
 </li>
 
 <style>
+  /* Ebenenzeile wie `.s-fp-ebenen` (Website-Sprache 18.11.2026): 8/6 px, Radius 6, Hover Salbei hell, Name 12,5/500,
+     Nebenzeile 11 px gedämpft, Kippschalter rechts; Deckkraft-Regler als Ringgriff mit violetter Füllung (harter Stopp). */
   .lg {
-    padding: 0 6px 2px 46px;
+    padding: 0 6px 2px;
   }
   .lg-head {
     display: inline-flex;
@@ -119,15 +122,19 @@
     gap: 4px;
     padding: 2px 4px 2px 0;
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
-    border-radius: var(--ui-r-sm);
+    color: var(--tinte-2);
+    border-radius: var(--r-marke);
   }
   .lg-head:hover {
-    color: var(--ui-text);
+    color: var(--tinte);
+  }
+  .lg-head:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
   }
   .lg-head .chev {
     display: flex;
-    transition: transform var(--ui-fast, 140ms) var(--ui-ease, ease);
+    transition: transform 160ms var(--kurve);
   }
   .lg-head .chev.open {
     transform: rotate(90deg);
@@ -142,33 +149,36 @@
     align-items: center;
     gap: 6px;
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
   .lrow {
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    padding: 5px 2px 5px 4px;
-    border-radius: var(--ui-r-sm);
+    padding: 8px 6px;
+    border-radius: var(--r-knopf-s);
+    transition: background-color 160ms var(--kurve);
   }
   .lrow:hover {
-    background: var(--ui-sunken);
+    background: var(--salbei-2);
   }
   .main {
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 30px;
+    min-height: 28px;
   }
   .text {
     display: flex;
     flex-direction: column;
+    gap: 1px;
     min-width: 0;
     flex: 1;
   }
   .name {
-    font-size: var(--ui-fs-2);
-    color: var(--ui-text);
+    font-size: var(--fs-wert);
+    font-weight: 500;
+    color: var(--tinte);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -177,18 +187,18 @@
     font-weight: 600;
   }
   .meta {
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-3);
+    font-size: 11px;
+    color: var(--tinte-2);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .state {
     display: flex;
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
   .state.warn {
-    color: var(--ui-warn);
+    color: var(--ui-warn-text);
   }
   .state.dim {
     color: var(--ui-text-3);
@@ -197,7 +207,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 2px 0 2px 46px;
+    padding: 6px 0 2px;
   }
   .opacity {
     appearance: none;
@@ -206,41 +216,48 @@
     background: transparent;
     cursor: pointer;
   }
+  /* harter Stopp = Füllung der Schiene, kein Verlauf */
   .opacity::-webkit-slider-runnable-track {
-    height: 3px;
-    border-radius: 2px;
-    background: linear-gradient(to right, var(--ui-accent) var(--pct), var(--ui-line-strong) var(--pct));
+    height: 4px;
+    border-radius: var(--r-balken);
+    background: linear-gradient(to right, var(--v-500) var(--pct), var(--segment) var(--pct));
   }
   .opacity::-moz-range-track {
-    height: 3px;
-    border-radius: 2px;
-    background: linear-gradient(to right, var(--ui-accent) var(--pct), var(--ui-line-strong) var(--pct));
+    height: 4px;
+    border-radius: var(--r-balken);
+    background: linear-gradient(to right, var(--v-500) var(--pct), var(--segment) var(--pct));
   }
   .opacity::-webkit-slider-thumb {
     appearance: none;
-    width: 12px;
-    height: 12px;
-    margin-top: -4.5px;
+    box-sizing: border-box;
+    width: 14px;
+    height: 14px;
+    margin-top: -5px;
     border-radius: 50%;
-    background: var(--ui-surface);
-    border: 1.5px solid var(--ui-accent-strong);
+    background: #fff;
+    border: 2px solid var(--v-500);
+    transition: box-shadow 160ms var(--kurve);
   }
   .opacity::-moz-range-thumb {
-    width: 12px;
-    height: 12px;
+    box-sizing: border-box;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
-    background: var(--ui-surface);
-    border: 1.5px solid var(--ui-accent-strong);
+    background: #fff;
+    border: 2px solid var(--v-500);
+  }
+  .opacity:hover::-webkit-slider-thumb,
+  .opacity:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 4px var(--v-100);
   }
   .opacity:focus-visible {
-    outline: 2px solid var(--focus-ring-color);
-    outline-offset: 2px;
+    outline: none;
   }
   .pct {
     min-width: 44px;
     white-space: nowrap;
     text-align: right;
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    font-size: var(--fs-wert);
+    color: var(--tinte);
   }
 </style>

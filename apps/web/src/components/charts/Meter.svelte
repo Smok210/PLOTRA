@@ -74,12 +74,14 @@
 </div>
 
 <style>
+  /* Website-Sprache (18.11.2026): Schiene 6 px, Radius 2, #EAEFED; Ist in Flieder, Zielspanne Flieder hell,
+     Zielstrich 1,5 px Tinte. Überschritten: Gelborange (App-Ausnahme). Wert DM Mono (--font-family-num). */
   .meter {
     display: flex;
     flex-direction: column;
     gap: 6px;
     font-size: var(--chart-fs, var(--ui-fs-1));
-    color: var(--ui-text);
+    color: var(--tinte);
   }
   .head {
     display: flex;
@@ -91,20 +93,22 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
+    font-size: var(--chart-fs, var(--fs-wert));
     align-self: center;
   }
   .val {
-    font-family: var(--font-family-num);
-    font-variant-numeric: tabular-nums;
     display: inline-flex;
     align-items: baseline;
     gap: 4px;
     white-space: nowrap;
   }
   .val b {
-    font-size: var(--chart-fs-strong, var(--ui-fs-3));
-    font-weight: 600;
+    font-family: var(--font-family-num);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--chart-fs-strong, 15px);
+    font-weight: 500;
+    letter-spacing: -0.02em;
   }
   .val :global(svg) {
     align-self: center;
@@ -112,28 +116,31 @@
   }
   .over .val b,
   .outside .val b {
-    color: var(--ui-warn-ink, var(--ui-warn));
+    color: var(--ui-warn-text);
   }
   .unit {
-    color: var(--ui-text-3);
+    font-family: var(--font-family-num);
+    color: var(--tinte-2);
   }
   .why {
-    color: var(--ui-warn-ink, var(--ui-warn));
+    color: var(--ui-warn-text);
+    line-height: 1.4;
   }
   .goal {
     margin-left: 6px;
+    font-size: var(--chart-fs, 11.5px);
     color: var(--ui-text-3);
   }
   .track {
     position: relative;
     height: 6px;
-    border-radius: 3px;
-    background: var(--ui-sunken);
+    border-radius: var(--r-balken);
+    background: var(--segment);
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
   .track:focus-visible {
-    outline: 2px solid var(--ui-select);
+    outline: 2px solid var(--v-500);
     outline-offset: 3px;
   }
   .fill,
@@ -147,26 +154,24 @@
   .fill {
     left: 0;
     min-width: 2px;
-    border-radius: 3px;
-    background: var(--ui-accent);
+    border-radius: var(--r-balken);
+    background: var(--chart-fill, var(--v-300));
   }
   .over .fill {
     background: var(--ui-warn);
   }
-  /* Zielspanne: hellere Stufe derselben Farbe, liegt unter dem Ist-Balken */
+  /* Zielspanne: Flieder hell, liegt unter dem Ist-Balken */
   .band {
-    background: var(--ui-accent-line);
-    opacity: 0.55;
+    background: var(--v-100);
   }
   .tick {
     position: absolute;
     top: -4px;
     bottom: -4px;
-    width: 2px;
-    margin-left: -1px;
-    border-radius: 1px;
-    background: var(--ui-text);
-    box-shadow: 0 0 0 2px var(--ui-surface);
+    width: 1.5px;
+    margin-left: -0.75px;
+    background: var(--tinte);
+    box-shadow: 0 0 0 1.5px #fff;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
@@ -174,6 +179,10 @@
   .tick.edge {
     top: -3px;
     bottom: -3px;
-    background: var(--ui-text-2);
+    background: var(--tinte-2);
+  }
+  /* Präsentationsblätter: Ist bleibt im Druck Violett */
+  :global(.report) .fill {
+    background: var(--chart-fill, var(--ui-accent));
   }
 </style>

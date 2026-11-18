@@ -35,6 +35,10 @@
   let loaded = false;
   let pkg = $state<number>(500);
   let loading = $state(false);
+  const nf = $derived(new Intl.NumberFormat(locale.current));
+  // Zahl = Wert (DM Mono), Wort in DM Sans: die übersetzte Zeile an der Zahl teilen
+  const MARK = '\u0000';
+  const creditsLine = $derived(t('{n} credits every month', { n: MARK }).split(MARK));
   const copy = $derived(COPY[$upgradeModal.trigger] ?? COPY.direct);
   const open = $derived($upgradeModal.open);
   const tier = $derived(tiers.find((tr) => tr.credits === pkg) ?? tiers[0]);
@@ -83,12 +87,12 @@
           bind:value={pkg}
           size="small"
           ariaLabel={t('Select credit package')}
-          options={tiers.map((tr) => ({ value: tr.credits, label: t('{n} credits', { n: tr.credits }) }))}
+          options={tiers.map((tr) => ({ value: tr.credits, label: t('{n} credits', { n: nf.format(tr.credits) }) }))}
         />
       </div>
       <div class="price"><strong>{price}</strong> <span>{t('/month')}</span></div>
       <ul class="benefits">
-        <li>{t('{n} credits every month', { n: pkg })}</li>
+        <li>{creditsLine[0]}<span class="wert">{nf.format(pkg)}</span>{creditsLine[1]}</li>
         <li>{t('Unlimited projects and scenario comparisons')}</li>
         <li>{t('Export to PDF, 3DM, OBJ and XLS')}</li>
       </ul>
@@ -113,77 +117,90 @@
     flex-direction: column;
   }
   .head {
-    padding: 1.5rem 3.5rem 0 1.5rem;
+    padding: 24px 56px 0 24px;
   }
   .head h3 {
-    margin: 0 0 0.4rem;
-    font-size: var(--fs-md);
+    margin: 0 0 8px;
+    font-size: 22px;
     font-weight: 600;
-    color: var(--grey-700);
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    color: var(--tinte);
+    text-wrap: balance;
   }
   .head p {
     margin: 0;
-    color: var(--grey-600);
-    font-size: var(--fs-sm);
+    color: var(--tinte-2);
+    font-size: 14px;
     line-height: 1.5;
   }
   .offer {
-    margin: 1.25rem 1.5rem 0;
-    padding-top: 1.25rem;
-    border-top: 1px solid var(--grey-200);
+    margin: 20px 24px 0;
+    padding-top: 20px;
+    border-top: 1px solid var(--linie-2);
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 14px;
   }
   .offer-head {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 0.5rem;
+    gap: 8px;
   }
+  /* Preis wie auf der Tarifseite: DM Sans mit Tabellenziffern */
   .price {
-    font-variant-numeric: tabular-nums;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    color: var(--tinte);
   }
   .price strong {
-    font-size: var(--fs-xl);
+    font-size: 36px;
     font-weight: 600;
-    color: var(--grey-700);
+    line-height: 1.1;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
   }
   .price span {
-    color: var(--grey-500);
-    font-size: var(--fs-sm);
+    color: var(--tinte-2);
+    font-size: 14px;
   }
   .benefits {
     list-style: none;
     padding: 0;
     margin: 0;
-    font-size: var(--fs-sm);
-    color: var(--grey-600);
+    font-size: 14px;
+    color: var(--tinte);
   }
   .benefits li {
-    padding: 0.45rem 0;
-    border-top: 1px solid var(--grey-150);
+    padding: 9px 0;
+    border-top: 1px solid var(--linie-2);
   }
   .benefits li:last-child {
-    border-bottom: 1px solid var(--grey-150);
+    border-bottom: 1px solid var(--linie-2);
+  }
+  .benefits .wert {
+    font-size: 13.5px;
   }
   .fine {
     margin: 0;
     text-align: center;
-    font-size: var(--ui-fs-1);
-    color: var(--grey-500);
+    font-size: 12px;
+    color: var(--tinte-2);
   }
   .compare {
     text-align: center;
-    padding: 1rem 1rem 1.25rem;
+    padding: 16px 16px 20px;
   }
+  /* Textlink: Violett 600, Unterstreichung erst bei Hover */
   .compare-link {
-    color: var(--grey-600);
-    font-size: var(--fs-xs);
-    text-decoration: underline;
-    text-underline-offset: 2px;
+    color: var(--v-500);
+    font-size: 13px;
+    font-weight: 600;
+    text-underline-offset: 3px;
   }
   .compare-link:hover {
-    color: var(--blue-400);
+    text-decoration: underline;
   }
 </style>

@@ -198,18 +198,27 @@
 </Modal>
 
 <style>
+  /* Website-Sprache (18.11.2026): Bilder mit Radius 8 auf Arbeitsfläche, Aufklapper 13/600. */
   .form {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 14px;
   }
   .collapsible {
     display: flex;
     align-items: center;
-    gap: 0.25rem;
-    font-size: var(--fs-sm);
-    color: var(--grey-700);
-    font-weight: 500;
+    gap: 4px;
+    font-size: var(--fs-ui);
+    color: var(--tinte);
+    font-weight: 600;
+    border-radius: var(--r-marke);
+  }
+  .collapsible :global(svg) {
+    color: var(--tinte-2);
+  }
+  .collapsible:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
   }
   textarea {
     resize: vertical;
@@ -220,13 +229,18 @@
   .gallery {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
-    gap: 0.4rem;
+    gap: 8px;
   }
   .thumb {
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-kasten);
     overflow: hidden;
     aspect-ratio: 4 / 3;
-    background: var(--grey-100);
+    background: var(--flaeche);
+    box-shadow: inset 0 0 0 1px var(--linie);
+  }
+  .thumb:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
   }
   .thumb img {
     width: 100%;
@@ -238,13 +252,13 @@
   }
   .result-frame img {
     width: 100%;
-    border-radius: var(--radius-md);
+    border-radius: var(--r-kasten);
   }
   .result-actions {
     position: absolute;
-    right: 0.75rem;
-    bottom: 0.75rem;
+    right: 12px;
+    bottom: 12px;
     display: flex;
-    gap: 0.4rem;
+    gap: 6px;
   }
 </style>

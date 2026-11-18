@@ -47,8 +47,8 @@
   }
   .sep {
     width: 1px;
-    height: 20px;
+    height: 18px;
     margin: 0 4px;
-    background: var(--ui-line);
+    background: var(--linie);
   }
 </style>

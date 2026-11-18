@@ -72,14 +72,19 @@
     right: 8px;
     top: 50%;
     transform: translateY(-50%);
-    color: var(--grey-400);
+    color: var(--tinte-2);
     padding: 4px;
-    border-radius: var(--radius-xs);
+    border-radius: var(--r-reiter);
     display: flex;
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
+  }
+  .password-toggle:hover {
+    background: var(--hover);
+    color: var(--tinte);
   }
   .hint {
-    font-size: var(--fs-xs);
-    color: var(--grey-400);
+    font-size: 12px;
+    color: var(--tinte-2);
     margin-top: 0.25rem;
   }
 </style>

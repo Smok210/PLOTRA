@@ -107,7 +107,7 @@
                   </div>
                   <div class="badges">
                     {#if c.id === ws.evaluationId}<span class="badge">{t('Open now')}</span>{/if}
-                    {#if c.id === refId}<span class="badge">{t('Reference')}</span>
+                    {#if c.id === refId}<span class="badge ref">{t('Reference')}</span>
                     {:else}<button class="ref-btn" onclick={() => (reference = c.id)}>{t('Set as reference')}</button>{/if}
                   </div>
                 </th>
@@ -143,29 +143,38 @@
 </Modal>
 
 <style>
+  /* Variantenvergleich wie `.s-vv` auf plotra.ai (Website-Sprache 18.11.2026): Kopf mit Variantenname 15/600,
+     Referenz als violette Marke und Auswahlrahmen am Vorschaubild (violette Kante, vier Ringgriffe), Kopfzeile mit
+     Unterkante in Tinte, Zeilen 11/18 px zwischen leisen Haarlinien, Werte DM Mono 500 rechts, deutliche Abweichung
+     als Fliederzelle mit violetter Abweichung. */
   .compare-modal {
     display: flex;
     flex-direction: column;
     max-height: 92vh;
+    color: var(--tinte);
   }
   .top {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 14px 16px 12px;
-    border-bottom: 1px solid var(--ui-line);
+    gap: 8px 16px;
+    padding: 20px 24px 16px;
+    border-bottom: 1px solid var(--linie);
     flex-wrap: wrap;
   }
   h2 {
-    font-size: var(--ui-fs-4);
+    font-size: 22px;
     font-weight: 600;
-    color: var(--ui-text);
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    color: var(--tinte);
     margin: 0;
   }
   .hint {
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-3);
+    font-size: var(--fs-ui);
+    line-height: 1.45;
+    color: var(--tinte-2);
     margin: 0;
+    max-width: 34em;
   }
   .spacer {
     flex: 1;
@@ -176,64 +185,66 @@
     justify-content: center;
   }
   .empty {
-    color: var(--ui-text-2);
-    font-size: var(--ui-fs-2);
+    color: var(--tinte-2);
+    font-size: 14px;
   }
   .scroll {
     overflow: auto;
     min-height: 0;
+    scrollbar-width: thin;
+    scrollbar-color: var(--linie-knopf) transparent;
   }
   table {
     border-collapse: separate;
     border-spacing: 0;
-    /* Die Tabelle füllt den Dialog: Linien und Abschnittstitel laufen bis an dieselbe rechte Achse wie die Kopfzeile.
-       Die Dialogbreite folgt der Spaltenzahl, die Werte bleiben so nah an der Bezeichnung. */
+    /* Die Tabelle füllt den Dialog: Linien und Abschnittstitel laufen bis an dieselbe rechte Achse wie die Kopfzeile. */
     width: 100%;
-    font-size: var(--ui-fs-2);
+    font-size: 14px;
   }
   th,
   td {
     /* globale Klassen (z. B. Block-Darstellung) dürfen die Tabellenzellen nicht umbauen */
     display: table-cell;
-    padding: 4px 12px;
-    height: 32px;
+    padding: 9px 18px;
     box-sizing: border-box;
-    border-bottom: 1px solid var(--ui-line);
+    border-bottom: 1px solid var(--linie-2);
   }
   thead th {
     position: sticky;
     top: 0;
     z-index: 2;
-    background: var(--ui-surface);
-    vertical-align: top;
-    padding-top: 14px;
+    background: #fff;
+    vertical-align: bottom;
+    padding-block: 18px 14px;
+    border-bottom-color: var(--tinte);
   }
   .corner,
   .rl {
     position: sticky;
     left: 0;
     z-index: 1;
-    background: var(--ui-surface);
+    background: #fff;
     text-align: left;
     font-weight: 400;
-    color: var(--ui-text);
+    color: var(--tinte);
     white-space: nowrap;
-    width: 180px;
-    min-width: 180px;
+    width: 200px;
+    min-width: 200px;
   }
   .corner {
     z-index: 3;
   }
   th:first-child,
   td:first-child {
-    padding-left: 16px;
+    padding-left: 24px;
   }
   th:last-child,
   td:last-child {
-    padding-right: 16px;
+    padding-right: 24px;
   }
   .rl.indent {
-    padding-left: 26px;
+    padding-left: 36px;
+    color: var(--tinte-2);
   }
   .variant {
     min-width: 13rem;
@@ -244,40 +255,60 @@
     position: relative;
     display: block;
     width: 100%;
-    border-radius: var(--ui-r-sm);
+    border-radius: var(--r-knopf-s);
   }
-  /* Designsystem D: die Bezugsvariante bekommt die violette Kante mit vier Grenzpunkten (wie der Pro-Tarif auf plotra.ai) */
+  .thumb:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 3px;
+  }
+  /* Referenz = Auswahlrahmen: violette Kante 1,5 px, vier weiße Ringgriffe mit violettem Ring auf den Ecken */
   .thumb.eckrahmen {
-    outline: 1.5px solid var(--blue-400);
+    box-shadow: 0 0 0 1.5px var(--v-500);
+    border-radius: 0;
+  }
+  .thumb.eckrahmen :global(.mini) {
     border-radius: 0;
   }
   .thumb.eckrahmen i {
     position: absolute;
     box-sizing: border-box;
-    width: var(--punkt-s);
-    height: var(--punkt-s);
-    border: var(--punkt-s-rand) solid var(--grey-700);
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--v-500);
     border-radius: 50%;
-    background: var(--white);
+    background: #fff;
   }
   .thumb.eckrahmen i:nth-of-type(1) { left: -6px; top: -6px; }
   .thumb.eckrahmen i:nth-of-type(2) { right: -6px; top: -6px; }
   .thumb.eckrahmen i:nth-of-type(3) { left: -6px; bottom: -6px; }
   .thumb.eckrahmen i:nth-of-type(4) { right: -6px; bottom: -6px; }
-  .thumb:hover :global(.mini) {
-    outline: 2px solid var(--ui-accent-line);
+  .thumb:not(.eckrahmen):hover :global(.mini) {
+    box-shadow: inset 0 0 0 1px var(--linie-knopf);
   }
   .title-row {
-    margin-top: 8px;
+    margin-top: 10px;
   }
   .title {
     display: inline-flex;
     align-items: center;
     gap: 4px;
     max-width: 100%;
-    font-size: var(--ui-fs-3);
+    font-size: 15px;
     font-weight: 600;
-    color: var(--ui-text);
+    letter-spacing: -0.01em;
+    color: var(--tinte);
+    border-radius: var(--r-marke);
+  }
+  .title :global(svg) {
+    color: var(--tinte-2);
+    transition: transform 200ms var(--kurve);
+  }
+  .title:hover :global(svg) {
+    transform: translate(2px, -2px);
+  }
+  .title:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
   }
   .title .name {
     overflow: hidden;
@@ -286,46 +317,57 @@
   }
   .badges {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
+    min-height: 22px;
     margin-top: 6px;
   }
   .badge {
     font-weight: 400;
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
-  /* Referenz nur einmal markiert (Eckpunkte am Vorschaubild); die anderen Spalten bieten das Verb als leisen Textknopf */
+  /* Referenz ist ein Zustand, keine Handlung: Marke wie die Tarifmarke der Website (Flieder hell, violetter
+     Text, Radius 4) – keine volle Violettfläche, die wie der Hauptknopf aussähe */
+  .badge.ref {
+    padding: 1px 6px;
+    border-radius: var(--r-marke);
+    background: var(--v-100);
+    color: var(--v-500);
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.5;
+  }
+  /* die anderen Spalten bieten das Verb als leisen Textlink */
   .ref-btn {
     font-size: var(--ui-fs-1);
-    font-weight: 500;
-    border-radius: var(--ui-r-sm);
-    padding: 2px 6px;
-    margin-left: -6px;
-    color: var(--ui-accent-ink);
-    transition: background var(--ui-fast) ease-out;
+    font-weight: 600;
+    border-radius: var(--r-marke);
+    color: var(--v-500);
   }
   .ref-btn:hover {
-    background: var(--ui-accent-soft);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
-  .badges .badge + .badge::before {
-    content: '·';
-    margin-right: 6px;
+  .ref-btn:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
   }
-  /* Gruppenzeile als schlichte Zwischenüberschrift: keine Versalien, keine Fläche (17.11.) */
+  /* Gruppenzeile als Zwischenüberschrift: 13/600 gedämpft, Luft darüber, keine Versalien, keine Fläche */
   .group th {
     text-align: left;
-    padding-top: 18px;
-    font-size: var(--ui-fs-2);
+    padding-top: 24px;
+    font-size: var(--fs-ui);
     font-weight: 600;
-    color: var(--ui-text);
-    background: var(--ui-surface);
+    color: var(--tinte-2);
+    background: #fff;
     position: sticky;
     left: 0;
   }
   .cell {
     text-align: right;
     white-space: nowrap;
+    transition: background-color 160ms var(--kurve);
   }
   .cv {
     display: flex;
@@ -334,29 +376,30 @@
     gap: 12px;
   }
   .v {
-    color: var(--ui-text);
+    font: 500 var(--fs-wert) / 14px var(--font-family-mono);
+    color: var(--tinte);
   }
   .share {
-    color: var(--ui-text-3);
+    font-weight: 400;
+    color: var(--tinte-2);
   }
-  /* Abweichung in derselben Zeile wie der Wert, damit die Zeilen 32 px hoch bleiben */
+  /* Abweichung in derselben Zeile wie der Wert */
   .d {
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    font: 400 11.5px var(--font-family-mono);
+    color: var(--tinte-2);
   }
   .delta-sign {
     color: var(--ui-text-3);
-    font-weight: 400;
   }
-  /* deutliche Abweichung: nur Wert und Abweichung kräftiger, ohne Füllung und ohne Marker; keine Wertung gut/schlecht. */
-  .cell.up .v,
-  .cell.down .v {
-    font-weight: 600;
+  /* deutliche Abweichung: Fliederzelle wie `td[data-hervor]`, Abweichung violett; keine Wertung gut/schlecht */
+  .cell.up,
+  .cell.down {
+    background: var(--v-100);
   }
-  /* Abweichung ohne Wertung: beide Richtungen in Textfarbe, das Vorzeichen trägt die Richtung, das Gewicht die Deutlichkeit */
   .cell.up .d,
-  .cell.down .d {
-    color: var(--ui-text);
-    font-weight: 600;
+  .cell.down .d,
+  .cell.up .delta-sign,
+  .cell.down .delta-sign {
+    color: var(--v-500);
   }
 </style>

@@ -116,7 +116,6 @@
 
 {#if !buildings.length}
   <div class="empty">
-    <div class="picto" aria-hidden="true"><Icon name="step-plans" size={44} strokeWidth={1.2} /></div>
     <p class="empty-title">{t('No unit division yet')}</p>
     <p class="empty-text">{t('Generate buildings in the massing step – their unit division is the base for the floor plans.')}</p>
     <Button variant="primary" size="small" icon="step-design" onclick={() => ws.setStep('design')}>{t('To massing')}</Button>
@@ -262,108 +261,119 @@
 <PatternLibrary bind:open={libraryOpen} />
 
 <style>
+  /* Website-Sprache (18.11.2026): Haus- und Geschosswahl als Segmentschiene (#EAEFED, gewählt weiß mit violettem
+     Ring), Häuser als Zeilen zwischen Haarlinien statt Kästen, Werte in DM Mono, Abschnitte mit Haarlinie. */
   .empty {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    text-align: center;
-    padding: 40px 12px;
-    gap: 8px;
-  }
-  .picto {
-    width: 88px;
-    height: 88px;
-    border-radius: 50%;
-    display: grid;
-    place-items: center;
-    background: var(--ui-accent-soft);
-    color: var(--ui-accent);
-    margin-bottom: 8px;
+    align-items: flex-start;
+    padding: 8px 0;
+    gap: 6px;
   }
   .empty-title {
-    font-size: var(--ui-fs-3);
+    font-size: var(--ui-fs-titel);
     font-weight: 600;
-    color: var(--ui-text);
+    letter-spacing: -0.01em;
+    color: var(--tinte);
   }
   .empty-text {
-    font-size: var(--ui-fs-2);
-    color: var(--ui-text-2);
-    max-width: 30ch;
-    margin-bottom: 10px;
+    font-size: var(--ui-fs-1);
+    line-height: 1.45;
+    color: var(--tinte-2);
+    max-width: 34ch;
+    margin-bottom: 8px;
   }
   .houses {
     list-style: none;
-    margin: 0 0 8px;
+    margin: 0 0 4px;
     padding: 0;
     display: grid;
-    gap: 4px;
+  }
+  .houses li + li {
+    border-top: 1px solid var(--linie-2);
   }
   .houses button {
     width: 100%;
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 8px 10px;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r-sm);
-    color: var(--ui-text);
-    font-size: var(--ui-fs-2);
+    padding: 8px 6px;
+    border-radius: var(--r-knopf-s);
+    color: var(--tinte);
+    font-size: var(--fs-wert);
     text-align: left;
+    transition: background-color 160ms var(--kurve);
+  }
+  .houses button :global(svg) {
+    color: var(--tinte-2);
+    flex: none;
   }
   .houses button:hover {
-    border-color: var(--ui-accent-line);
-    background: var(--ui-accent-soft);
+    background: var(--salbei-2);
+  }
+  .houses button:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 1px;
   }
   .house-name {
     font-weight: 600;
     flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .house-n,
   .house-a {
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
     white-space: nowrap;
   }
   .chips,
   .floors {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: 0;
+    padding: 2px;
+    border-radius: var(--r-knopf);
+    background: var(--segment);
     margin-bottom: 14px;
   }
-  /* Geschoss- und Auswahlknöpfe wie die Werkzeugknöpfe: kein Rahmen, Hover grau, gewählt Flieder ohne Linie */
   .chips button,
   .floors button {
-    border-radius: var(--ui-r-sm);
-    color: var(--ui-text-2);
+    flex: 1;
+    border-radius: var(--r-reiter);
+    color: var(--tinte-2);
+    font-size: var(--fs-wert);
+    font-weight: 500;
+    white-space: nowrap;
     transition:
-      background var(--ui-fast) ease-out,
-      color var(--ui-fast) ease-out;
+      background-color 160ms var(--kurve),
+      color 160ms var(--kurve),
+      box-shadow 160ms var(--kurve);
   }
   .chips button {
-    font-size: var(--ui-fs-1);
-    padding: 4px 9px;
+    padding: 5px 8px;
   }
   .floors button {
     min-width: 38px;
-    height: 30px;
+    height: 28px;
     padding: 0 8px;
-    font-size: var(--ui-fs-2);
-    font-variant-numeric: tabular-nums;
   }
   .chips button:hover,
   .floors button:hover {
-    background: var(--ui-hover);
-    color: var(--ui-text);
+    color: var(--tinte);
   }
   .chips button.on,
   .floors button.on {
-    background: var(--blue-50);
-    color: var(--blue-400);
+    background: #fff;
+    color: var(--tinte);
+    font-weight: 600;
+    box-shadow: 0 0 0 1px var(--v-500);
   }
   .chips button:focus-visible,
   .floors button:focus-visible {
-    outline: 2px solid var(--focus-ring-color);
-    outline-offset: -2px;
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
   }
   .floor-head,
   .row-head,
@@ -377,72 +387,90 @@
     margin-bottom: 8px;
   }
   .opt {
-    font-size: var(--ui-fs-2);
-    color: var(--ui-text);
+    font-size: var(--fs-ui);
+    color: var(--tinte);
   }
+  /* Ansicht Plan / 3D: Zweitknopf klein (weiß, Haarlinie #C3D0CC), „3D“ ist ein Kürzel */
   .sheet-toggle {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    font-size: var(--ui-fs-1);
+    height: 28px;
+    font-size: var(--fs-wert);
     font-weight: 600;
-    color: var(--ui-text-2);
-    padding: 3px 8px;
-    border-radius: var(--ui-r-sm);
-    border: 1px solid var(--ui-line);
+    color: var(--tinte);
+    padding: 0 10px;
+    border-radius: var(--r-knopf-s);
+    border: 1px solid var(--linie-knopf);
+    background: #fff;
+    transition: border-color 160ms var(--kurve);
   }
   .sheet-toggle:hover {
-    color: var(--ui-text);
-    border-color: var(--ui-line-strong);
+    border-color: var(--tinte);
+  }
+  .sheet-toggle:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
   }
   .group {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    margin-bottom: 18px;
+    padding-top: 14px;
+    margin-top: 14px;
+    border-top: 1px solid var(--linie-2);
+  }
+  .floor-head + .floors + .group,
+  .floors + .group,
+  .hint + .group {
+    margin-top: 0;
   }
   .group > :global(.btn) {
     align-self: flex-start;
   }
   .sum {
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
   .mix,
   .rooms,
   .issues {
     list-style: none;
     padding: 0;
+    margin: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
   }
   .mix li {
     display: grid;
-    grid-template-columns: 12px 1fr auto 5.5rem;
+    grid-template-columns: 22px 1fr auto 5.5rem;
     align-items: center;
     gap: 8px;
-    font-size: var(--ui-fs-2);
-    color: var(--ui-text);
-    padding: 3px 0;
+    font-size: var(--fs-wert);
+    color: var(--tinte);
+    padding: 5px 0;
+    border-bottom: 1px solid var(--linie-2);
+  }
+  .mix li:last-child {
+    border-bottom: 0;
   }
   .mix-n {
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
   .mix-a {
     text-align: right;
   }
   .dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 2px;
+    width: 9px;
+    height: 9px;
+    border-radius: var(--r-balken);
     display: inline-block;
     flex-shrink: 0;
   }
   .unit-card {
-    padding-top: 16px;
-    border-top: 1px solid var(--ui-line);
-    margin-bottom: 18px;
+    padding-top: 14px;
+    margin-top: 14px;
+    border-top: 1px solid var(--linie-2);
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -451,20 +479,21 @@
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    font-size: var(--ui-fs-2);
+    font-size: var(--fs-ui);
     font-weight: 600;
-    color: var(--ui-text);
+    color: var(--tinte);
   }
   .rooms li {
     display: grid;
     grid-template-columns: 14px 1fr auto auto;
     align-items: center;
     gap: 6px;
-    font-size: var(--ui-fs-2);
-    color: var(--ui-text);
+    font-size: var(--fs-wert);
+    color: var(--tinte);
+    padding: 3px 0;
   }
   .rooms li :global(.icon) {
-    color: var(--ui-ok);
+    color: var(--g-600);
   }
   .rooms li.bad,
   .rooms li.bad :global(.icon) {
@@ -476,33 +505,36 @@
     gap: 7px;
     text-align: left;
     font-size: var(--ui-fs-1);
-    color: var(--ui-warn);
+    color: var(--ui-warn-text);
     padding: 3px 0;
   }
   .rules {
-    border-bottom: 1px solid var(--ui-line);
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--linie-2);
+    border-bottom: 1px solid var(--linie-2);
   }
   .lib {
     margin-bottom: 8px;
   }
   .hint {
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
-    line-height: 1.4;
+    color: var(--tinte-2);
+    line-height: 1.45;
   }
   .soon {
     display: flex;
     align-items: center;
     gap: 8px;
     color: var(--ui-text-3);
-    font-size: var(--ui-fs-2);
+    font-size: var(--fs-ui);
     cursor: default;
   }
   .soon-label {
     flex: 1;
   }
   .soon-badge {
-    font-size: var(--ui-fs-1);
+    font-size: 11.5px;
     color: var(--ui-text-3);
   }
 </style>

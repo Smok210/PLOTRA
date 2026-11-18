@@ -216,11 +216,13 @@
 </Modal>
 
 <style>
+  /* Website-Sprache (18.11.2026): Varianten als Karten mit Haarlinie (Radius 10), aktive Variante mit violetter Kante,
+     markierte mit Fliederhauch; Kennzahlen als Wertzeilen in DM Mono. */
   .scenario-list-controls {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    margin-bottom: 16px;
+    margin-bottom: 14px;
   }
   .actions,
   .sort-row {
@@ -246,112 +248,140 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    background: var(--ui-accent-soft);
-    border-radius: var(--ui-r-sm);
-    padding: 2px 4px 2px 8px;
+    background: var(--v-50);
+    border-radius: var(--r-knopf-s);
+    padding: 2px 4px 2px 10px;
     font-size: var(--ui-fs-1);
-    color: var(--ui-text);
+    color: var(--tinte);
   }
   .sep {
-    color: var(--grey-400);
+    color: var(--ui-text-3);
   }
   .link {
-    color: var(--ui-accent-ink);
+    color: var(--v-500);
     font-weight: 600;
   }
+  .link:hover:not(:disabled) {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
   .link:disabled {
-    color: var(--grey-400);
+    color: var(--ui-text-3);
     cursor: not-allowed;
   }
   .empty {
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
     font-size: var(--ui-fs-1);
   }
   .cards {
     list-style: none;
+    margin: 0;
     padding: 0;
     display: flex;
     flex-direction: column;
     gap: 8px;
   }
-  /* aktive Variante = Auswahl (Violett), markierte = zarte Fläche; Grünblau bleibt dem Hauptknopf */
+  /* aktive Variante = Auswahl (violette Kante), markierte = Fliederhauch */
   .scenario-card {
     position: relative;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r);
-    transition: border-color var(--ui-fast) var(--ui-ease);
+    border-radius: var(--r-panel);
+    background: #fff;
+    box-shadow: inset 0 0 0 1px var(--linie);
+    transition: box-shadow 160ms var(--kurve), background-color 160ms var(--kurve);
   }
   .scenario-card:hover {
-    border-color: var(--ui-line-strong);
+    box-shadow: inset 0 0 0 1px var(--linie-knopf);
   }
   .scenario-card.active {
-    border-color: var(--ui-select);
+    box-shadow: inset 0 0 0 1.5px var(--v-500);
   }
   .scenario-card.highlighted {
-    background: var(--ui-accent-soft);
+    background: var(--v-50);
   }
   .select-chip {
     position: absolute;
-    left: 0.45rem;
-    top: 0.45rem;
+    left: 10px;
+    top: 10px;
     z-index: 2;
   }
   .body {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 10px;
+    gap: 12px;
     padding: 6px;
     width: 100%;
     text-align: left;
+    border-radius: var(--r-panel);
+  }
+  .body:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
   }
   .thumb img,
   .ph {
     display: block;
     width: 100%;
     aspect-ratio: 1;
-    border-radius: var(--ui-r-sm);
-    background: var(--ui-sunken);
+    border-radius: var(--r-knopf-s);
+    background: var(--flaeche);
     object-fit: cover;
   }
   .info {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: 4px;
     min-width: 0;
-    padding-top: 0.2rem;
+    padding-top: 4px;
   }
   .name {
-    font-size: var(--ui-fs-2);
-    color: var(--ui-text);
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    color: var(--tinte);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    padding-right: 1.1rem;
+    padding-right: 20px;
   }
   .param-grid {
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 0.15rem 0.5rem;
+    gap: 0 8px;
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
+  }
+  .param-grid span {
+    padding: 3px 0;
+    border-bottom: 1px solid var(--linie-2);
+  }
+  .param-grid span:nth-last-child(-n + 2) {
+    border-bottom: 0;
   }
   .param-grid span:nth-child(even) {
     text-align: right;
     white-space: nowrap;
-    color: var(--ui-text);
+    color: var(--tinte);
+    font: 500 var(--fs-wert) var(--font-family-mono);
     font-variant-numeric: tabular-nums;
   }
   .favourite-chip {
     position: absolute;
-    right: 0.45rem;
-    top: 0.45rem;
+    right: 10px;
+    top: 10px;
     fill: none;
-    stroke: var(--grey-400);
+    stroke: var(--ui-text-3);
     stroke-width: 2;
     display: flex;
+    border-radius: var(--r-marke);
+  }
+  .favourite-chip:hover {
+    stroke: var(--tinte);
   }
   .favourite-chip.on {
-    fill: var(--blue-400);
-    stroke: var(--blue-400);
+    fill: var(--v-500);
+    stroke: var(--v-500);
+  }
+  .favourite-chip:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
   }
 </style>

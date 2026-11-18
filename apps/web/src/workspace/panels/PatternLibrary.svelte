@@ -193,10 +193,10 @@
   .err,
   .warn {
     font-size: var(--ui-fs-2);
-    color: var(--ui-danger, #a33a3a);
+    color: var(--ui-danger);
   }
   .warn {
-    color: var(--ui-warn, #8a6d1f);
+    color: var(--ui-warn-text);
   }
   .bar {
     margin-bottom: 8px;
@@ -208,27 +208,40 @@
     gap: 4px;
     margin-bottom: 6px;
   }
+  /* Filter: Zweitknopf klein (Haarlinie #C3D0CC), gewählt = Fliederhauch mit violetter Kante */
   .chips button {
-    padding: 3px 9px;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r-sm);
-    background: var(--ui-surface);
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--linie-knopf);
+    border-radius: var(--r-knopf-s);
+    background: #fff;
     font: inherit;
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    font-size: var(--fs-wert);
+    font-weight: 500;
+    color: var(--tinte);
     cursor: pointer;
+    transition: border-color 160ms var(--kurve), background-color 160ms var(--kurve);
+  }
+  .chips button:hover:not(:disabled):not(.on) {
+    border-color: var(--tinte);
   }
   .chips button.on {
-    border-color: var(--ui-select, var(--ui-accent-line));
-    background: var(--ui-accent-soft);
-    color: var(--ui-text);
+    border-color: var(--v-500);
+    background: var(--v-50);
+    color: var(--tinte);
+    font-weight: 600;
+  }
+  .chips button:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
   }
   .chips button:disabled {
     opacity: 0.45;
     cursor: default;
   }
   .chips .n {
-    color: var(--ui-text-3, var(--ui-text-2));
+    font: 500 11.5px var(--font-family-mono);
+    color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
   }
   .only {
@@ -253,10 +266,10 @@
     gap: 4px;
   }
   .legend i {
-    width: 10px;
-    height: 10px;
-    border-radius: 2px;
-    border: 1px solid rgba(0, 0, 0, 0.15);
+    width: 9px;
+    height: 9px;
+    border-radius: var(--r-balken);
+    box-shadow: inset 0 0 0 1px rgba(22, 51, 47, 0.15);
   }
   .count {
     font-size: var(--ui-fs-1);
@@ -274,13 +287,14 @@
   .card {
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r);
+    border: 1px solid var(--linie);
+    border-radius: var(--r-panel);
     overflow: hidden;
-    background: var(--ui-surface);
+    background: #fff;
   }
   .fig {
-    background: var(--ui-sunken);
+    background: var(--flaeche-plan);
+    border-bottom: 1px solid var(--linie-2);
     aspect-ratio: 4 / 3;
   }
   .fig.none {
@@ -313,8 +327,8 @@
     justify-content: space-between;
   }
   .id {
-    font-weight: 600;
-    color: var(--ui-text);
+    font: 500 var(--fs-wert) var(--font-family-mono);
+    color: var(--tinte);
   }
   .mono {
     font-family: var(--font-family-mono);
@@ -326,15 +340,16 @@
     gap: 3px;
   }
   .tag {
-    padding: 0 6px;
-    border-radius: var(--ui-r-sm);
-    background: var(--ui-accent-soft);
-    color: var(--ui-accent-ink, var(--ui-text));
-    font-size: var(--ui-fs-1);
+    padding: 1px 6px;
+    border-radius: var(--r-marke);
+    background: var(--salbei);
+    color: var(--tinte);
+    font-size: 11.5px;
+    font-weight: 500;
   }
   .tag.soft {
-    background: var(--ui-sunken);
-    color: var(--ui-text-2);
+    background: var(--segment);
+    color: var(--tinte-2);
   }
   .label {
     margin: 0;
@@ -354,9 +369,13 @@
     padding: 0;
     font: inherit;
     font-size: var(--ui-fs-1);
-    color: var(--ui-accent-ink, var(--ui-accent));
-    text-decoration: underline;
+    font-weight: 600;
+    color: var(--v-500);
     cursor: pointer;
+  }
+  .more:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   dl {
     margin: 2px 0 0;
@@ -367,8 +386,8 @@
     color: var(--ui-text-2);
   }
   dt {
-    font-weight: 600;
-    color: var(--ui-text);
+    font-weight: 500;
+    color: var(--tinte);
   }
   dd {
     margin: 0;

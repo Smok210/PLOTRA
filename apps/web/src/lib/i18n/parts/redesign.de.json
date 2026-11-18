@@ -130,5 +130,13 @@
  "South": "Süden",
  "West": "Westen",
  "All {n} areas kept": "Alle {n} Flächen eingehalten",
- "Gallery access only at 9.5–12 m depth": "Laubengang nur bei 9,5–12 m Tiefe"
+ "Gallery access only at 9.5–12 m depth": "Laubengang nur bei 9,5–12 m Tiefe",
+ "{n} per month": "{n} im Monat",
+ "no limit": "ohne Grenze",
+ "Onboarding": "Onboarding",
+ "personal": "persönlich",
+ "Support": "Support",
+ "priority": "bevorzugt",
+ "Licences": "Lizenzen",
+ "by volume": "nach Volumen"
 }

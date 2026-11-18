@@ -107,10 +107,10 @@
             <h5 id={titleId}>{title}</h5>
             {#if description}<p class="desc">{description}</p>{/if}
           </div>
-          {#if closable}<IconButton icon="x" label={t('Close')} onclick={close} />{/if}
+          {#if closable}<IconButton icon="x" size="small" label={t('Close')} onclick={close} />{/if}
         </div>
       {:else if closable}
-        <div class="close-abs"><IconButton icon="x" label={t('Close')} onclick={close} /></div>
+        <div class="close-abs"><IconButton icon="x" size="small" label={t('Close')} onclick={close} /></div>
       {/if}
       {@render children?.()}
       {#if footer}<div class="footer">{@render footer()}</div>{/if}
@@ -132,57 +132,87 @@
   .backdrop {
     position: absolute;
     inset: 0;
-    background: #0000008c;
+    background: rgba(14, 36, 33, 0.65);
     cursor: pointer;
-    animation: fade 160ms ease-out;
   }
   .lightbox .backdrop {
-    background: #000000d9;
+    background: rgba(14, 36, 33, 0.9);
   }
+  /* Dialog: Haarlinie, Radius 12, Feldschatten */
   .content {
     position: relative;
-    background: var(--white);
-    border-radius: var(--radius-md);
+    background: #fff;
+    border: 1px solid var(--linie);
+    border-radius: var(--r-fenster);
     width: min(var(--w), 100%);
     max-height: 92vh;
     overflow: auto;
-    box-shadow: var(--shadow-md);
-    animation: pop 160ms cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow:
+      0 28px 56px -40px rgba(14, 36, 33, 0.45),
+      0 50px 90px -50px rgba(4, 16, 14, 0.5);
     outline: none;
+    scrollbar-width: thin;
+    scrollbar-color: var(--linie-knopf) transparent;
   }
   .content.padded {
-    padding: 1.5rem;
+    padding: 24px;
   }
   .fullscreen .content {
     width: min(var(--w), 96vw);
   }
   .lightbox .content {
     background: transparent;
+    border: 0;
     box-shadow: none;
   }
   .head {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 1rem;
-    margin-bottom: 1rem;
+    gap: 16px;
+    margin-bottom: 18px;
+  }
+  .head h5 {
+    font-size: 22px;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    color: var(--tinte);
+    text-wrap: balance;
+  }
+  .head > :global(button) {
+    margin: -6px -10px 0 0;
   }
   .desc {
-    color: var(--grey-500);
-    margin-top: 0.25rem;
+    font-size: 14px;
+    line-height: 1.5;
+    max-width: 34em;
+    color: var(--tinte-2);
+    margin-top: 6px;
+    text-wrap: pretty;
   }
   .close-abs {
     position: absolute;
-    right: 0.75rem;
-    top: 0.75rem;
+    right: 12px;
+    top: 12px;
     z-index: 2;
   }
   .footer {
     display: flex;
     justify-content: flex-end;
-    gap: 0.5rem;
-    margin-top: 1.25rem;
+    gap: 8px;
+    margin-top: 24px;
+    padding-top: 16px;
+    border-top: 1px solid var(--linie-2);
     flex-wrap: wrap;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .backdrop {
+      animation: fade 200ms var(--kurve);
+    }
+    .content {
+      animation: pop 240ms var(--kurve);
+    }
   }
   @keyframes fade {
     from {
@@ -192,13 +222,7 @@
   @keyframes pop {
     from {
       opacity: 0;
-      transform: translateY(4px);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .backdrop,
-    .content {
-      animation: none;
+      transform: translateY(6px) scale(0.985);
     }
   }
 </style>

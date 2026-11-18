@@ -12,21 +12,21 @@
 <style>
   .legal {
     display: flex;
-    gap: 0.25rem 1.25rem;
+    gap: 4px 20px;
     justify-content: center;
     flex-wrap: wrap;
-    font-size: var(--ui-fs-1);
-    padding: 1.5rem 0;
+    font-size: 12.5px;
+    padding: 20px 0;
   }
   a {
-    color: var(--grey-500);
+    color: var(--tinte-2);
     text-decoration: none;
-    transition: color 120ms ease-out;
+    text-underline-offset: 3px;
+    transition: color 160ms var(--kurve);
   }
   a:hover {
-    color: var(--grey-700);
+    color: var(--tinte);
     text-decoration: underline;
-    text-underline-offset: 2px;
   }
   @media (prefers-reduced-motion: reduce) {
     a {

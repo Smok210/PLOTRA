@@ -1,5 +1,5 @@
 <script lang="ts" generics="V extends string">
-  // Auswahl über Piktogramm-Kacheln statt Dropdown (Redesign 2026-11-09).
+  // Auswahl über Piktogramm-Kacheln statt Dropdown (Redesign 2026-11-09); kompakte Einzelwahl als Segmentschiene (18.11.).
   // Einzelwahl (radio) oder Mehrfachwahl (checkbox). Beschriftung klein unter dem Bild, Tooltip mit Erklärung.
   import Icon from './Icon.svelte';
   import { tooltip } from '../../lib/actions/tooltip';
@@ -22,8 +22,15 @@
     compact?: boolean;
     onchange?: (v: V) => void;
     ontoggle?: (v: V, on: boolean) => void;
+    /** Bezeichnung zum Anzeigen neben der Gruppe: Option unter Zeiger/Fokus, sonst die gewählte (Einzelwahl) */
+    shown?: string;
   }
-  let { options, value, values, label, columns, disabled = false, compact = false, onchange, ontoggle }: Props = $props();
+  let { options, value, values, label, columns, disabled = false, compact = false, onchange, ontoggle, shown = $bindable() }: Props = $props();
+  let pointed = $state<V | null>(null);
+  $effect(() => {
+    const v = pointed ?? (multi ? null : value);
+    shown = v == null ? undefined : options.find((o) => o.value === v)?.label;
+  });
   const multi = $derived(values !== undefined);
   const isOn = (v: V) => (multi ? !!values?.includes(v) : value === v);
   // Einzelwahl als echte Radiogruppe: ein Tab-Stopp (gewählte Option), Pfeiltasten wechseln und wählen
@@ -40,7 +47,7 @@
   }
 </script>
 
-<div bind:this={root} class="picto-picker" class:compact role={multi ? 'group' : 'radiogroup'} aria-label={label} style:--cols={columns ?? options.length}>
+<div bind:this={root} class="picto-picker" class:compact class:rail={compact && !multi} role={multi ? 'group' : 'radiogroup'} aria-label={label} style:--cols={columns ?? options.length}>
   {#each options as o, i (o.value)}
     <button
       type="button"
@@ -52,6 +59,10 @@
       tabindex={multi || i === tabStop ? 0 : -1}
       {disabled}
       onkeydown={(e) => onkey(e, i)}
+      onpointerenter={() => (pointed = o.value)}
+      onpointerleave={() => (pointed = null)}
+      onfocus={() => (pointed = o.value)}
+      onblur={() => (pointed = null)}
       use:tooltip={{ text: o.label, description: o.hint, placement: 'top' }}
       onclick={() => (multi ? ontoggle?.(o.value, !isOn(o.value)) : onchange?.(o.value))}
     >
@@ -75,12 +86,13 @@
     gap: 4px;
     min-height: 58px;
     padding: 8px 2px 6px;
-    border-radius: var(--ui-r-sm);
+    border-radius: var(--r-knopf-s);
     background: transparent;
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
     transition:
-      background var(--ui-fast) var(--ui-ease),
-      color var(--ui-fast) var(--ui-ease);
+      background-color 160ms var(--kurve),
+      color 160ms var(--kurve),
+      box-shadow 160ms var(--kurve);
   }
   /* kompakt überall gleich (Generator und Inspector): feste 40-px-Zellen, linksbündig */
   .picto-picker.compact {
@@ -90,31 +102,62 @@
     min-height: 40px;
     padding: 8px 2px;
   }
-  /* wie alle Werkzeugknöpfe (17.11.): kein Rahmen, Hover grau, gewählt Flieder-Fläche mit violettem Symbol */
+  /* wie alle Werkzeugknöpfe: Hover ruhig, gewählt = Fliederhauch, 1 px violetter Innenring, violettes Symbol */
   .tile:hover:not(:disabled) {
-    background: var(--ui-hover);
-    color: var(--ui-text);
+    background: var(--hover);
+    color: var(--tinte);
   }
   .tile.on,
   .tile.on:hover:not(:disabled) {
-    background: var(--blue-50);
-    color: var(--blue-400);
+    background: var(--v-50);
+    color: var(--v-500);
+    box-shadow: inset 0 0 0 1px var(--v-500);
+  }
+  /* kompakte Einzelwahl als Segmentschalter wie auf der Website (.wb-segment): Schiene #EAEFED, 2 px innen,
+     gewähltes Segment weiß mit 1 px violettem Ring statt Fliederfläche */
+  .picto-picker.rail {
+    display: inline-grid;
+    gap: 0;
+    padding: 2px;
+    border-radius: var(--r-knopf);
+    background: var(--segment);
+    grid-template-columns: repeat(var(--cols), 38px);
+    justify-self: start;
+    width: max-content;
+  }
+  .rail .tile {
+    min-height: 32px;
+    padding: 6px 2px;
+    border-radius: var(--r-reiter);
+  }
+  .rail .tile:hover:not(:disabled) {
+    background: transparent;
+    color: var(--tinte);
+  }
+  .rail .tile.on,
+  .rail .tile.on:hover:not(:disabled) {
+    background: #fff;
+    color: var(--tinte);
+    box-shadow: 0 0 0 1px var(--v-500);
   }
   .tile:focus-visible {
-    outline: 2px solid var(--focus-ring-color);
-    outline-offset: -2px;
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
   }
   .tile:disabled {
     opacity: 0.5;
     cursor: not-allowed;
   }
   .tl {
-    font-size: var(--ui-fs-1);
-    line-height: 1.1;
+    font-size: 11.5px;
+    line-height: 1.15;
     font-weight: 500;
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .on .tl {
+    color: var(--tinte);
   }
 </style>

@@ -63,17 +63,22 @@
 
 <style>
   .h {
-    font-size: var(--fs-xl);
+    font-size: 32px;
+    line-height: 1.06;
+    letter-spacing: -0.035em;
+    color: var(--tinte);
   }
   .sub {
-    color: var(--grey-500);
-    margin: 0.5rem 0 2rem;
-    max-width: 44rem;
+    color: var(--tinte-2);
+    font-size: 15px;
+    line-height: 1.55;
+    margin: 10px 0 28px;
+    max-width: 34em;
   }
   .groups {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 2.25rem 3rem;
+    gap: 0 48px;
     max-width: 60rem;
   }
   .params {

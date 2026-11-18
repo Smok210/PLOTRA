@@ -146,58 +146,86 @@
 <style>
   .invite-row {
     display: flex;
-    gap: 0.4rem;
+    gap: 8px;
   }
   .invite-row .control {
     flex: 1;
     min-width: 0;
   }
+  /* Mitglieder als Zeilen zwischen Haarlinien */
   .members {
     list-style: none;
-    padding: 0;
-    margin: 1.25rem 0;
+    padding: 0 0 20px;
+    margin: 20px 0;
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
-    border-bottom: 1px solid var(--grey-200);
-    padding-bottom: 1.25rem;
+    border-bottom: 1px solid var(--linie-2);
   }
   .members li {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: 12px;
+    padding: 8px 0;
+  }
+  .members li + li {
+    border-top: 1px solid var(--linie-2);
   }
   .who {
     flex: 1;
     display: flex;
     flex-direction: column;
-    font-size: var(--fs-xs);
+    gap: 1px;
+    font-size: var(--fs-ui);
+    color: var(--tinte);
     min-width: 0;
   }
+  .who strong {
+    font-weight: 600;
+  }
   .who .muted {
+    font-size: var(--fs-wert);
+    color: var(--tinte-2);
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .role {
-    font-size: var(--fs-xs);
-    color: var(--grey-600);
+    font-size: var(--fs-wert);
+    color: var(--tinte-2);
   }
   .createLinkContainer {
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
+    gap: 10px;
+  }
+  .createLinkContainer > .muted {
+    margin: 0;
+    font-size: var(--fs-ui);
+    line-height: 1.5;
+    color: var(--tinte-2);
   }
   h6 {
-    font-size: var(--fs-sm);
-    font-weight: 500;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--tinte);
+    margin: 0;
   }
   .link-row {
     display: flex;
-    gap: 0.4rem;
+    gap: 8px;
   }
   .manageHint {
     font-size: var(--ui-fs-1);
-    color: var(--grey-400);
+    color: var(--tinte-2);
+  }
+  .manageHint a {
+    color: var(--v-500);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .manageHint a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   @media (max-width: 480px) {
     .invite-row,

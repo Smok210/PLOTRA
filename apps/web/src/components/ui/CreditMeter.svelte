@@ -9,10 +9,15 @@
   interface Props {
     /** Balken zum Monats-/Tageskontingent zeigen (nur dort, wo das Kontingent daneben steht) */
     bar?: boolean;
+    /** Fassung auf Bühnengrün (Kopfleiste) */
+    gruen?: boolean;
   }
-  let { bar = false }: Props = $props();
+  let { bar = false, gruen = false }: Props = $props();
 
   const level = $derived(creditLevel($creditInfo.ratio));
+  // Zahl = Wert (DM Mono), Wort in DM Sans: die übersetzte Zeile an der Zahl teilen
+  const MARK = '\u0000';
+  const parts = $derived((bar ? t('{n} credits left', { n: MARK }) : t('{n} credits', { n: MARK })).split(MARK));
   const left = $derived(t('{remaining} of {max} credits left', { remaining: $creditInfo.remaining, max: $creditInfo.max }));
 </script>
 
@@ -21,10 +26,11 @@
   class="credits {level}"
   class:empty={$creditInfo.remaining <= 0}
   class:withbar={bar}
+  class:gruen
   aria-label={left}
   use:tooltip={{ text: t('Credits'), description: left }}
 >
-  <span class="amount">{bar ? t('{n} credits left', { n: $creditInfo.remaining }) : t('{n} credits', { n: $creditInfo.remaining })}</span>
+  <span class="amount">{parts[0]}<span class="n">{$creditInfo.remaining}</span>{parts.slice(1).join('')}</span>
   {#if bar}
     <span class="bar" role="meter" aria-valuemin="0" aria-valuemax={$creditInfo.max} aria-valuenow={$creditInfo.remaining}>
       <span class="fill" style:width="{$creditInfo.ratio * 100}%"></span>
@@ -37,17 +43,24 @@
     display: inline-flex;
     align-items: center;
     text-decoration: none;
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
     padding: 4px 6px;
-    border-radius: var(--ui-r-sm);
-    font-size: var(--ui-fs-2);
-    font-variant-numeric: tabular-nums;
+    border-radius: var(--r-knopf-s);
+    font-size: 12.5px;
     white-space: nowrap;
-    transition: background var(--ui-fast) ease-out;
+    transition:
+      background-color 160ms var(--kurve),
+      color 160ms var(--kurve);
   }
   .credits:hover {
-    background: var(--ui-hover);
-    color: var(--ui-text);
+    background: var(--hover);
+    color: var(--tinte);
+  }
+  .n {
+    font-family: var(--font-family-mono);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--tinte);
   }
   .withbar {
     flex-direction: column;
@@ -62,27 +75,48 @@
   .amount {
     line-height: 1.2;
   }
-  .low .amount {
-    color: var(--ui-warn);
+  .low .amount,
+  .low .n {
+    color: var(--ui-warn-text);
   }
-  .empty .amount {
+  .empty .amount,
+  .empty .n {
     color: var(--ui-danger);
+  }
+  /* auf Bühnengrün: Zahl hell, Wort gedämpft; Signale in hellen Tönen für Kontrast */
+  .gruen {
+    color: var(--g-text-2);
+  }
+  .gruen .n {
+    color: var(--g-text);
+  }
+  .gruen:hover {
+    background: var(--g-hover);
+    color: var(--g-text);
+  }
+  .gruen.low .amount,
+  .gruen.low .n {
+    color: #fdb022;
+  }
+  .gruen.empty .amount,
+  .gruen.empty .n {
+    color: #fc9b82;
   }
   .bar {
     display: block;
     height: 4px;
-    background: var(--grey-200);
+    background: var(--segment);
     border-radius: 2px;
     overflow: hidden;
   }
   .fill {
     display: block;
     height: 100%;
-    background: var(--grey-700);
-    transition: width 200ms ease-out;
+    background: var(--v-500);
+    transition: width 200ms var(--kurve);
   }
   .low .fill {
-    background: var(--ui-warn);
+    background: #fdb022;
   }
   .empty .fill {
     background: var(--ui-danger);

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t, decimalSeparator } from '../../lib/i18n/index.svelte';
   // − | Wert | +  mit Clamp; −/+ an Grenzen deaktiviert. Direkteingabe wird beim Verlassen geklemmt.
-  import { clampStep } from '../../lib/util/math';
+  import { clampStep, normalizeNumberInput } from '../../lib/util/math';
   import Icon from './Icon.svelte';
 
   interface Props {
@@ -31,7 +31,7 @@
   }
   function onBlur() {
     editing = false;
-    const n = parseFloat(draft.replace(/\s/g, '').replace(',', '.'));
+    const n = parseFloat(normalizeNumberInput(draft));
     if (!Number.isNaN(n)) commit(n);
   }
 </script>
@@ -72,58 +72,75 @@
 </div>
 
 <style>
+  /* Zahlenfeld = Wert: DM Mono 500, rechtsbündig; Stepper-Knöpfe innen 24×24, Radius 5 */
   .stepper {
     display: inline-flex;
-    align-items: stretch;
-    border: 1px solid var(--grey-200);
-    border-radius: var(--radius-md);
-    background: var(--white);
-    overflow: hidden;
-    height: 38px;
+    align-items: center;
+    gap: 2px;
+    padding: 0 6px;
+    border: 1px solid var(--linie);
+    border-radius: var(--r-knopf);
+    background: #fff;
+    height: 40px;
+    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+  }
+  .stepper:hover:not(.disabled) {
+    border-color: var(--linie-knopf);
   }
   .stepper:focus-within {
-    border-color: var(--focus-ring-color);
+    border-color: var(--v-500);
+    box-shadow: 0 0 0 3px var(--v-100);
   }
   .step-btn {
-    width: 36px;
+    width: 24px;
+    height: 24px;
+    flex: none;
     display: flex;
     align-items: center;
     justify-content: center;
-    color: var(--grey-600);
+    border-radius: var(--r-reiter);
+    color: var(--tinte-2);
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
   }
   .step-btn:hover:not(:disabled) {
-    background: var(--ui-hover);
+    background: var(--hover);
+    color: var(--tinte);
   }
   .step-btn:disabled {
-    color: var(--grey-300);
+    color: var(--linie-knopf);
     cursor: not-allowed;
   }
   .sep {
-    width: 1px;
-    background: var(--grey-200);
+    display: none;
   }
   .step-value {
-    width: 60px;
+    width: 56px;
     border: none;
     text-align: center;
-    font-size: var(--fs-h6);
-    color: var(--grey-700);
+    font: 500 12.5px/1 var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--tinte);
     background: transparent;
   }
   .step-value:focus {
     outline: none;
   }
   .sm {
-    height: 28px;
+    height: 32px;
+    padding: 0 3px;
+    border-radius: var(--r-knopf-s);
   }
   .sm .step-btn {
-    width: 28px;
+    width: 24px;
+    height: 24px;
   }
   .sm .step-value {
     width: 40px;
-    font-size: var(--fs-xs);
+    font-size: 12px;
   }
   .disabled {
-    opacity: 0.6;
+    background: var(--segment);
+    border-color: transparent;
+    opacity: 0.7;
   }
 </style>

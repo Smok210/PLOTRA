@@ -83,7 +83,7 @@
     <div class="generic">
       {#if area}<div class="kv"><span>{t('Area')}</span><strong>{formatNumber(area, 0)} m²</strong></div>{/if}
       {#if !(ws.step === 'design' && ws.panelOpen)}
-        <Button variant="primary" size="small" icon="zone-gen" stretch onclick={() => ws.setStep('design')}>{t('Open generator')}</Button>
+        <Button variant="secondary" size="small" icon="zone-gen" stretch onclick={() => ws.setStep('design')}>{t('Open generator')}</Button>
       {:else}
         <p class="muted small">{t('The generator for this zone is open on the left.')}</p>
       {/if}
@@ -185,63 +185,87 @@
 {/if}
 
 <style>
+  /* Website-Sprache (18.11.2026): Kopf mit Objektname 13,5/600, Wertzeilen (Name gedämpft, Wert DM Mono),
+     Erläuterungen als leise Sätze ohne Kasten. */
   .tag {
     font-size: var(--ui-fs-1);
-    color: var(--grey-400);
+    color: var(--tinte-2);
     margin-right: auto;
     white-space: nowrap;
   }
   .info-box {
-    display: inline-flex;
+    display: flex;
     flex-direction: column;
-    gap: 0.15rem;
-    align-self: flex-start;
-    padding: 0.5rem 0.6rem;
-    border-radius: var(--radius-sm);
-    background: var(--grey-100);
-    font-size: var(--ui-fs-1);
-    color: var(--grey-500);
+    font-size: var(--fs-wert);
+    color: var(--tinte);
+  }
+  .info-box span {
+    padding: 7px 0;
+    border-bottom: 1px solid var(--linie-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .info-box span:last-child {
+    border-bottom: 0;
   }
   .obj-head {
     display: flex;
     align-items: center;
-    gap: 0.25rem;
-    margin-bottom: 0.9rem;
-    color: var(--grey-600);
+    gap: 4px;
+    min-height: 28px;
+    margin-bottom: 12px;
+    color: var(--tinte-2);
   }
   .title {
     flex: 1;
-    font-size: var(--fs-sm);
-    font-weight: 500;
-    color: var(--grey-700);
-    white-space: nowrap;
+    font-size: var(--ui-fs-titel);
+    font-weight: 600;
+    color: var(--tinte);
+    /* lange Namen (Flurstück, Zone) zweizeilig statt nach 20 Zeichen abgeschnitten; voller Name im title */
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     overflow: hidden;
-    text-overflow: ellipsis;
-    margin-left: 0.25rem;
-    letter-spacing: 0;
+    overflow-wrap: anywhere;
+    line-height: 1.3;
+    min-width: 0;
+    margin: 0 0 0 4px;
+    letter-spacing: -0.01em;
   }
   .empty-state {
-    color: var(--grey-400);
-    font-size: var(--fs-xs);
+    color: var(--tinte-2);
+    font-size: var(--ui-fs-1);
+    line-height: 1.45;
   }
   .generic {
     display: flex;
     flex-direction: column;
-    gap: 0.9rem;
+    gap: 14px;
   }
+  /* Wertzeile: Name links gedämpft, Wert rechts in DM Mono */
   .kv {
     display: flex;
     justify-content: space-between;
-    font-size: var(--fs-xs);
+    align-items: center;
+    gap: 10px;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--linie-2);
+    font-size: var(--fs-wert);
+    color: var(--tinte-2);
+  }
+  .kv strong {
+    font: 500 var(--fs-wert) var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--tinte);
   }
   .hint-box {
-    background: var(--grey-100);
-    border-radius: var(--radius-md);
-    padding: 0.6rem;
-    font-size: var(--fs-xs);
-    color: var(--grey-500);
+    margin: 0;
+    font-size: var(--ui-fs-1);
+    line-height: 1.45;
+    color: var(--tinte-2);
   }
   .small {
-    font-size: var(--fs-xs);
+    font-size: var(--ui-fs-1);
+    line-height: 1.45;
   }
 </style>

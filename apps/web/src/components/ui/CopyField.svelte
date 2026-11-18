@@ -26,36 +26,38 @@
 <style>
   .linkBox {
     display: flex;
-    gap: 0.4rem;
+    gap: 6px;
     align-items: center;
-    background: var(--grey-50);
-    border: 1px solid var(--grey-200);
-    border-radius: var(--radius-md);
-    padding: 3px 3px 3px 10px;
+    background: var(--flaeche-plan);
+    border: 1px solid var(--linie);
+    border-radius: var(--r-knopf);
+    padding: 3px 3px 3px 12px;
     min-width: 0;
   }
+  /* Link/Schlüssel ist ein Wert: DM Mono */
   input {
     flex: 1;
     min-width: 0;
     border: none;
     background: transparent;
-    font-size: var(--fs-xs);
-    color: var(--grey-600);
+    font: 400 12.5px/1.3 var(--font-family-mono);
+    color: var(--tinte);
   }
   input:focus {
     outline: none;
   }
   .copy {
-    background: var(--grey-200);
-    color: var(--grey-700);
-    font-size: var(--fs-xs);
+    background: #fff;
+    border: 1px solid var(--linie-knopf);
+    color: var(--tinte);
+    font-size: 12.5px;
     font-weight: 600;
-    padding: 6px 12px;
-    border-radius: var(--radius-sm);
-    transition: background var(--transition-control);
+    min-height: 32px;
+    padding: 0 12px;
+    border-radius: var(--r-knopf-s);
+    transition: border-color 160ms var(--kurve), background-color 160ms var(--kurve);
   }
   .copy:hover {
-    background: var(--ui-hover);
-    color: var(--grey-700);
+    border-color: var(--tinte);
   }
 </style>

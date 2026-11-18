@@ -51,9 +51,11 @@
 {/if}
 
 <style>
+  /* Schwebepanel (Website-Sprache 18.11.2026): weiß, Radius 10, Haarlinie + Schwebeschatten, auf der freien
+     Arbeitsfläche mittig (--ws-left), Hauptknopf violett, Fläche in DM Mono. */
   .parcel-bar {
     position: absolute;
-    left: 50%;
+    left: calc(50% + var(--ws-left, 0px) / 2);
     bottom: 4.75rem;
     transform: translateX(-50%);
     z-index: 26;
@@ -61,73 +63,93 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 0.4rem 0.6rem;
-    background: var(--white);
-    color: var(--grey-700);
-    font-size: var(--fs-sm);
-    padding: 0.5rem 0.75rem;
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-md);
+    gap: 6px 10px;
+    background: #fff;
+    color: var(--tinte);
+    font-size: var(--fs-ui);
+    padding: 10px 14px;
+    border-radius: var(--r-panel);
+    box-shadow: var(--ui-float-shadow);
     width: max-content;
-    max-width: min(44rem, calc(100% - 2rem));
+    max-width: min(44rem, calc(100% - var(--ws-left, 0px) - 2rem));
   }
   .msg {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 6px;
   }
   .chip {
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
+    gap: 8px;
+  }
+  .chip b {
+    font-weight: 600;
   }
   .swatch {
-    width: 1rem;
-    height: 1rem;
-    border-radius: 3px;
-    background: var(--ui-accent-soft);
-    border: 1.5px solid var(--ui-accent);
+    width: 14px;
+    height: 14px;
+    border-radius: var(--r-marke);
+    background: rgba(91, 75, 163, 0.1);
+    border: 1.5px solid var(--v-500);
   }
   .area {
-    color: var(--grey-500);
+    font: 500 var(--fs-wert) var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--tinte-2);
   }
   .primary {
-    background: var(--green-500);
-    color: var(--white);
-    border-radius: var(--radius-sm);
-    padding: 0.3rem 0.7rem;
+    background: var(--v-500);
+    color: #fff;
+    border-radius: var(--r-knopf-s);
+    padding: 0 12px;
     font-weight: 600;
-    font-size: var(--fs-xs);
+    font-size: var(--fs-wert);
+    transition: background-color 160ms var(--kurve);
   }
   .primary:hover {
-    background: var(--green-600);
+    background: var(--v-400);
+  }
+  .primary:active {
+    background: #4a3c8c;
+  }
+  .primary:focus-visible,
+  .icon:focus-visible,
+  .link:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
   }
   .icon {
     display: inline-flex;
-    padding: 0.25rem;
-    border-radius: var(--radius-sm);
-    color: var(--grey-600);
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    border-radius: var(--r-knopf-s);
+    color: var(--tinte-2);
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
   }
   .icon:hover {
-    background: var(--grey-100);
+    background: var(--hover);
+    color: var(--tinte);
   }
   .hint,
   .hover-info,
   .attribution {
     flex-basis: 100%;
     text-align: center;
-    font-size: var(--fs-xs);
-    color: var(--grey-500);
+    font-size: var(--ui-fs-1);
+    color: var(--tinte-2);
   }
   .hint.warn {
-    color: var(--ui-warn);
+    color: var(--ui-warn-text);
   }
   .hover-info {
-    color: var(--grey-700);
+    color: var(--tinte);
     min-height: 2.6em;
     display: flex;
     align-items: center;
     justify-content: center;
+    font-variant-numeric: tabular-nums;
   }
   .hover-info.empty {
     color: var(--ui-text-3);
@@ -135,27 +157,38 @@
   .chip,
   .primary,
   .icon {
-    min-height: 1.9rem;
+    min-height: 32px;
   }
   .attribution {
-    font-size: 10px;
+    font-size: 10.5px;
+    color: var(--ui-text-3);
   }
   .link {
-    font-size: var(--fs-xs);
-    color: var(--ui-accent-ink);
+    font-size: var(--fs-wert);
+    font-weight: 600;
+    color: var(--v-500);
+    border-radius: var(--r-marke);
+  }
+  .link:hover {
     text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .spinner {
     width: 12px;
     height: 12px;
-    border: 2px solid var(--grey-300);
-    border-top-color: var(--grey-600);
+    border: 2px solid var(--linie-knopf);
+    border-top-color: var(--v-500);
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
   }
   @keyframes spin {
     to {
       transform: rotate(360deg);
+    }
+  }
+  @media (max-width: 640px) {
+    .parcel-bar {
+      left: 50%;
     }
   }
 </style>

@@ -79,8 +79,8 @@
   .swatch {
     flex: none;
     width: 16px;
-    height: 12px;
-    border-radius: 3px;
+    height: 10px;
+    border-radius: var(--r-balken);
     border: 1px solid var(--o);
     overflow: hidden;
     background: var(--white, #fff);
@@ -113,7 +113,8 @@
   .detail {
     margin-left: auto;
     padding-left: 8px;
-    color: var(--ui-text-3);
+    font: 500 11.5px/1.3 var(--font-family-mono);
+    color: var(--tinte);
     white-space: nowrap;
   }
   .pic-box {
@@ -122,7 +123,7 @@
     align-self: flex-start;
     background: var(--white, #fff);
     border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r-sm);
+    border-radius: var(--r-knopf-s);
   }
   .pic {
     display: block;

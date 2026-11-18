@@ -4,6 +4,7 @@
   // Farbsaum am Baukörper in 3D und Plan, Standortgefahren als Hinweise, Quellen mit Namensnennung.
   // Alle Werte sind abgeleitet: orientierend, ersetzen kein Gutachten.
   import Icon from '../../components/ui/Icon.svelte';
+  import Badge from '../../components/ui/Badge.svelte';
   import Button from '../../components/ui/Button.svelte';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
   import Legend from '../../components/ui/Legend.svelte';
@@ -136,7 +137,7 @@
 <section class="card" data-testid="environment-card">
   <div class="head">
     <span class="title">{t('Environment')}</span>
-    {#if !pro}<span class="badge">Pro</span>{/if}
+    {#if !pro}<Badge tone="blue">Pro</Badge>{/if}
   </div>
   <p class="hint">{t('Noise and sunlight per facade and site hazards from public maps. Bedrooms go to the quiet side, living rooms to the street; your corrections take precedence.')}</p>
 
@@ -264,14 +265,15 @@
 </section>
 
 <style>
-  /* Abschnitt statt Karte (17.11.): Haarlinie oben, kein Rahmen, keine Fläche */
+  /* Website-Sprache (18.11.2026): Abschnitt zwischen Haarlinien, Zeilen statt Kästen, gewählter Abschnitt mit
+     Fliederhauch und violettem Innenring, Hinweise mit Statusring/Gelborange statt farbiger Seitenkante. */
   .card {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding-top: 16px;
-    margin-bottom: 18px;
-    border-top: 1px solid var(--ui-line);
+    padding-top: 14px;
+    margin-top: 14px;
+    border-top: 1px solid var(--linie-2);
   }
   .head,
   .opt,
@@ -286,47 +288,47 @@
     align-items: center;
     gap: 6px;
     font-weight: 600;
-    font-size: var(--ui-fs-2);
-    color: var(--ui-text);
-  }
-  .badge {
-    font-size: var(--ui-fs-1);
-    font-weight: 500;
-    color: var(--ui-accent-ink);
+    font-size: var(--fs-ui);
+    letter-spacing: -0.005em;
+    color: var(--tinte);
   }
   .hint,
   .cost,
   .muted,
   .disclaimer {
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    line-height: 1.45;
+    color: var(--tinte-2);
   }
   .disclaimer {
     color: var(--ui-text-3);
   }
   .opt {
-    font-size: var(--ui-fs-2);
-    color: var(--ui-text-2);
+    font-size: var(--fs-wert);
+    color: var(--tinte-2);
   }
   .warn {
     display: flex;
     gap: 6px;
     align-items: flex-start;
     font-size: var(--ui-fs-1);
-    color: var(--ui-warn, #8a6d1f);
+    line-height: 1.45;
+    color: var(--ui-warn-text);
+  }
+  .warn :global(svg) {
+    flex: none;
+    margin-top: 2px;
   }
   .band-legend {
     padding: 2px 0 4px;
   }
   .f-val i {
     display: inline-block;
-    width: 10px;
-    height: 10px;
-    border-radius: 3px;
-  }
-  .f-val i {
+    width: 9px;
+    height: 9px;
+    border-radius: var(--r-balken);
     margin-right: 5px;
-    vertical-align: -1px;
+    vertical-align: 0;
   }
   .sections {
     list-style: none;
@@ -342,22 +344,28 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 5px 8px;
-    border: 1px solid transparent;
-    border-radius: var(--ui-r-sm);
+    padding: 6px 8px;
+    border: 0;
+    border-radius: var(--r-knopf-s);
     background: none;
     font: inherit;
-    font-size: var(--ui-fs-2);
+    font-size: var(--fs-wert);
+    font-weight: 500;
     text-align: left;
     cursor: pointer;
-    color: var(--ui-text);
+    color: var(--tinte);
+    transition: background-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
   }
   .sec-row:hover {
-    background: var(--ui-sunken);
+    background: var(--salbei-2);
   }
   .sec-row.on {
-    border-color: var(--ui-select, var(--ui-accent-line));
-    background: var(--ui-accent-soft);
+    background: var(--v-50);
+    box-shadow: inset 0 0 0 1px var(--v-500);
+  }
+  .sec-row:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
   }
   .chips {
     display: inline-flex;
@@ -372,11 +380,11 @@
     display: block;
     width: 14px;
     height: 5px;
-    border-radius: 2px;
-    border: 1px solid var(--ui-line);
+    border-radius: var(--r-balken);
+    box-shadow: inset 0 0 0 1px rgba(22, 51, 47, 0.12);
   }
   .chip i.own {
-    outline: 1px solid var(--ui-text);
+    outline: 1px solid var(--tinte);
     outline-offset: 0;
   }
   .facades,
@@ -384,13 +392,13 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding-top: 6px;
-    border-top: 1px solid var(--ui-line);
+    padding-top: 10px;
+    border-top: 1px solid var(--linie-2);
   }
   .sub-title {
-    font-size: var(--ui-fs-2);
+    font-size: var(--fs-ui);
     font-weight: 600;
-    color: var(--ui-text);
+    color: var(--tinte);
   }
   .sub-title .muted {
     font-weight: 400;
@@ -400,12 +408,12 @@
     flex-direction: column;
     gap: 4px;
     padding: 8px 0;
-    border-bottom: 1px solid var(--ui-line);
+    border-bottom: 1px solid var(--linie-2);
   }
   .f-label {
-    font-size: var(--ui-fs-1);
+    font-size: var(--fs-wert);
     font-weight: 600;
-    color: var(--ui-text);
+    color: var(--tinte);
   }
   .f-row {
     display: flex;
@@ -414,7 +422,7 @@
     gap: 6px;
     margin-top: 2px;
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
   .f-kind {
     display: inline-flex;
@@ -426,17 +434,17 @@
     line-height: 1.45;
     padding-left: 17px;
     font-size: var(--ui-fs-1);
-    color: var(--ui-text);
+    color: var(--tinte);
     min-width: 0;
   }
   .origin {
     margin-left: 6px;
-    color: var(--ui-text-2);
-    font-size: var(--ui-fs-1);
+    color: var(--tinte-2);
+    font-size: 11.5px;
     white-space: nowrap;
   }
   .origin.own {
-    color: var(--ui-accent-ink);
+    color: var(--v-500);
     font-weight: 600;
   }
   .hazards ul,
@@ -446,22 +454,27 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 5px;
     font-size: var(--ui-fs-1);
   }
   .hazards li {
     display: flex;
     gap: 6px;
     align-items: flex-start;
-    color: var(--ui-text);
-    padding-left: 6px;
-    border-left: 1px solid var(--ui-line);
+    color: var(--tinte);
+    padding: 5px 0;
+    border-bottom: 1px solid var(--linie-2);
+    line-height: 1.45;
   }
-  .hazards li.high {
-    border-left-color: var(--ui-danger, #a33a3a);
+  .hazards li :global(svg) {
+    flex: none;
+    margin-top: 2px;
+    color: var(--tinte-2);
   }
-  .hazards li.medium {
-    border-left-color: var(--ui-warn, #8a6d1f);
+  .hazards li.high :global(svg) {
+    color: var(--ui-danger);
+  }
+  .hazards li.medium :global(svg) {
+    color: var(--ui-warn);
   }
   .status {
     display: flex;
@@ -469,38 +482,58 @@
     align-items: flex-start;
     margin: 0;
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    line-height: 1.45;
+    color: var(--tinte-2);
+  }
+  .status :global(svg) {
+    flex: none;
+    margin-top: 2px;
+  }
+  .status.clear :global(svg) {
+    color: var(--g-600);
   }
   .status.failed {
-    color: var(--ui-warn, #8a6d1f);
+    color: var(--ui-warn-text);
   }
   .sources li {
     display: flex;
     flex-direction: column;
     gap: 1px;
-    padding-left: 8px;
-    border-left: 1px solid var(--ui-line);
+    padding: 6px 0;
+    border-bottom: 1px solid var(--linie-2);
   }
-  .sources li.bad {
-    border-left-color: var(--ui-warn, #8a6d1f);
+  .sources li:last-child {
+    border-bottom: 0;
+  }
+  .sources li.bad .s-name {
+    color: var(--ui-warn-text);
   }
   .s-name {
     font-weight: 600;
-    color: var(--ui-text);
+    color: var(--tinte);
   }
   .s-attr,
   .s-reason,
   .note {
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
   .link {
     border: 0;
     background: none;
     font: inherit;
-    font-size: var(--ui-fs-1);
-    color: var(--ui-accent-ink);
+    font-size: var(--fs-wert);
+    font-weight: 600;
+    color: var(--v-500);
     cursor: pointer;
-    text-decoration: underline;
     flex: none;
+  }
+  .link:hover:not(:disabled) {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .link:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
+    border-radius: var(--r-marke);
   }
 </style>

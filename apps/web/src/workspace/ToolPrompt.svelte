@@ -117,137 +117,158 @@
 {/if}
 
 <style>
-  /* nur der tippbare Wert bekommt eine Linie */
+  /* Website-Sprache: Hinweis als Schwebepanel (weiß, Radius 10, Haarlinie + Schwebeschatten), Tasten als Kürzel-Marke
+     (Salbei, DM Mono), Maße in DM Mono; der tippbare Wert trägt eine violette Kante. */
   .readout-row.editable .readout-value {
-    box-shadow: inset 0 0 0 1px var(--grey-300);
+    box-shadow: inset 0 0 0 1px var(--v-300);
   }
   .tool-prompt {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
-    background: var(--white);
-    color: var(--ui-text);
-    font-size: var(--ui-fs-2);
+    gap: 10px;
+    background: #fff;
+    color: var(--tinte);
+    font-size: 13px;
     line-height: 1.45;
-    padding: 0.45rem 0.6rem 0.45rem 0.8rem;
-    border-radius: var(--ui-r);
-    box-shadow: var(--shadow-md);
+    padding: 8px 8px 8px 14px;
+    border-radius: var(--r-panel);
+    box-shadow: var(--ui-float-shadow);
     max-width: 100%;
-    animation: hint-fade 160ms ease-out;
   }
   .prompt-stack {
     position: absolute;
-    left: 50%;
+    left: calc(50% + var(--ws-left, 0px) / 2);
     bottom: 4.75rem;
     transform: translateX(-50%);
     z-index: 26;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.4rem;
+    gap: 8px;
     width: max-content;
-    max-width: min(44rem, calc(100% - 2rem));
+    max-width: min(44rem, calc(100% - var(--ws-left, 0px) - 2rem));
     pointer-events: none;
   }
   .prompt-stack > * {
     pointer-events: auto;
   }
+  @media (prefers-reduced-motion: no-preference) {
+    .tool-prompt,
+    .draw-align {
+      animation: hint-fade 240ms var(--kurve);
+    }
+  }
   .draw-align {
     display: flex;
     align-items: center;
-    gap: 0.25rem;
-    background: var(--white);
-    border-radius: var(--ui-r);
-    box-shadow: var(--shadow-md);
-    padding: 0.25rem;
-    font-size: var(--ui-fs-1);
+    gap: 2px;
+    background: #fff;
+    border-radius: var(--r-panel);
+    box-shadow: var(--ui-float-shadow);
+    padding: 4px;
+    font-size: 12.5px;
   }
   .draw-align-lbl {
-    color: var(--grey-500);
-    padding: 0 0.4rem;
+    color: var(--tinte-2);
+    padding: 0 6px 0 8px;
   }
   .draw-align button {
     display: flex;
     align-items: center;
-    gap: 0.3rem;
-    padding: 0.3rem 0.55rem;
-    border-radius: var(--ui-r-sm);
-    color: var(--grey-600);
-    transition: background var(--ui-fast) ease-out;
+    gap: 6px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: var(--r-knopf-s);
+    color: var(--tinte-2);
+    font-weight: 500;
+    transition:
+      background-color 160ms var(--kurve),
+      color 160ms var(--kurve),
+      box-shadow 160ms var(--kurve);
   }
   .draw-align button:hover {
-    background: var(--ui-hover);
+    background: var(--hover);
+    color: var(--tinte);
   }
   .draw-align button.checked {
-    background: var(--blue-50);
-    color: var(--blue-400);
+    background: var(--v-50);
+    color: var(--v-500);
+    box-shadow: inset 0 0 0 1px var(--v-500);
   }
   .prompt-key {
-    font-family: var(--font-family-mono);
-    font-size: var(--ui-fs-1);
-    padding: 1px 5px;
-    border-radius: var(--ui-r-sm);
-    background: var(--grey-100);
-    box-shadow: inset 0 0 0 1px var(--ui-line);
-    color: var(--ui-text);
+    font: 500 11.5px/1.4 var(--font-family-mono);
+    padding: 1px 6px;
+    border-radius: var(--r-marke);
+    background: var(--salbei);
+    color: var(--tinte);
     white-space: nowrap;
   }
   .prompt-divider {
     width: 1px;
     height: 16px;
-    background: var(--ui-line);
+    background: var(--linie);
   }
   .prompt-dismiss {
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
     display: flex;
-    padding: 4px;
-    border-radius: var(--ui-r-sm);
+    padding: 5px;
+    border-radius: var(--r-knopf-s);
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
   }
   .prompt-dismiss:hover {
-    background: var(--ui-hover);
-    color: var(--ui-text);
+    background: var(--hover);
+    color: var(--tinte);
   }
+  /* Live-Messwerte am Cursor */
   .tool-readout {
     position: fixed;
     z-index: 10000;
-    background: var(--white);
-    border-radius: var(--ui-r);
-    box-shadow: var(--shadow-md);
-    padding: 0.5rem;
+    background: #fff;
+    border-radius: var(--r-kasten);
+    box-shadow: var(--ui-float-shadow);
+    padding: 6px 8px;
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
+    gap: 2px;
     pointer-events: none;
-    font-size: var(--fs-xs);
+    font-size: 12px;
     min-width: 6.5rem;
   }
   .readout-row {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    color: var(--grey-500);
+    gap: 8px;
+    color: var(--tinte-2);
   }
   .readout-value {
     flex: 1;
     text-align: right;
-    border-radius: var(--ui-r-sm);
+    border-radius: var(--r-marke);
     padding: 1px 4px;
-    color: var(--grey-700);
+    color: var(--tinte);
+    font: 500 12.5px/1.3 var(--font-family-mono);
     font-variant-numeric: tabular-nums;
   }
   .readout-unit {
-    color: var(--ui-text-3);
+    font-weight: 400;
+    font-size: 11.5px;
+    color: var(--tinte-2);
   }
+  /* getippter Wert = Wertmarke */
   .typed {
-    text-align: right;
-    color: var(--blue-400);
-    font-weight: 600;
+    align-self: flex-end;
+    margin-top: 2px;
+    padding: 2px 7px;
+    border-radius: var(--r-marke);
+    background: var(--v-500);
+    color: #fff;
+    font: 500 11.5px/1.3 var(--font-family-mono);
     font-variant-numeric: tabular-nums;
   }
   @keyframes hint-fade {
     from {
       opacity: 0;
-      transform: translateY(4px);
+      transform: translateY(6px);
     }
   }
 </style>

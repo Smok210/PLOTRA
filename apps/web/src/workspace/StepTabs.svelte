@@ -1,12 +1,11 @@
 <script lang="ts">
   // Ablauf-Schritte des Arbeitsbereichs (Redesign 2026-11-09): Grundstück · Baukörper · Grundrisse · Auswerten.
   // Klick auf den aktiven Schritt klappt dessen Panel ein/aus. Tasten 1–4 (siehe Workspace).
-  // Designsystem D (17.11.2026), wie die Schrittleiste von plotra.ai: vier Grenzpunkte auf einer Kante, die Beschriftung
-  // mittig unter dem Punkt, die Kante von Punkt zu Punkt. Eine Stiftbreite (Ring und Kante 2 px), Ring 11 px.
-  // Zustände: voller Punkt = aktiver Schritt, dunkler Ring = erreicht (es gibt Inhalt dafür), heller Ring und leise
-  // Beschriftung = noch nicht erreicht. Die Kante ist durchgezogen: violett zwischen zwei erreichten Schritten, sonst
-  // grey-300; sie zieht sich in 180 ms nach, wenn ein Schritt erreicht wird. Feste Zellbreite, damit der aktive Schritt
-  // (Gewicht 500) die Leiste nicht verschiebt.
+  // Website-Sprache (18.11.2026), wie die Reiter im App-Fenster von plotra.ai: vier Reiter in einer tiefgrünen Schiene
+  // (#0E2421, 3 px innen, Radius 7), aktiver Reiter hell (Salbei auf Grün umgekehrt), inaktive gedämpft.
+  // Noch nicht erreichte Schritte (stepReach: es gibt noch keinen Inhalt dafür) stehen leiser (eigene Farbe, ≈ 5:1 auf der
+  // Schiene, damit sie anklickbar wirken) – der Grund steht im Tooltip. Aktiver Reiter bei eingeklapptem Panel: nur Ring. Gleiches Gewicht für aktiv und inaktiv, damit die Schiene nicht springt.
+  // Schmal (< 560 px): nur der aktive Reiter zeigt sein Wort, die anderen ihre Ziffer = Tastenkürzel.
   import { tooltip } from '../lib/actions/tooltip';
   import { getWorkspace } from '../lib/workspace/context';
   import type { Step } from '../lib/workspace/store.svelte';
@@ -56,8 +55,7 @@
       use:tooltip={{ text: s.label, description: ws.step === s.key ? t('Click again to show or hide the panel.') : reached[s.key] ? s.hint : `${s.hint}. ${notYet[s.key]}`, shortcut: `${i + 1}`, placement: 'bottom' }}
       onclick={() => pick(s.key)}
     >
-      {#if i < STEPS.length - 1}<span class="kante" class:done={reached[s.key] && reached[STEPS[i + 1].key]} aria-hidden="true"></span>{/if}
-      <span class="punkt" aria-hidden="true"></span>
+      <span class="nr" aria-hidden="true">{i + 1}</span>
       <span class="name">{s.label}</span>
     </button>
   {/each}
@@ -65,124 +63,82 @@
 
 <style>
   .steps {
-    --zelle: 92px;
-    --ring: 11px;
     display: flex;
-    align-items: center;
-    /* Kopfzeile 56 px mit 1-px-Haarlinie: der Inhalt ist 55 px hoch */
-    margin-bottom: 1px;
+    gap: 2px;
+    padding: 3px;
+    border-radius: var(--r-knopf);
+    background: var(--g-900);
+    max-width: 100%;
   }
   .step {
     position: relative;
     flex: none;
-    width: var(--zelle);
-    height: 44px;
-    display: flex;
-    flex-direction: column;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    padding: 0;
-    border-radius: var(--ui-r-sm);
-    color: var(--ui-text-2);
-    font-size: var(--ui-fs-2);
-    font-weight: 400;
-    line-height: 15px;
+    padding: 5px 11px;
+    border-radius: var(--r-reiter);
+    background: none;
+    color: var(--g-text-2);
+    font: 500 12.5px/1.2 var(--font-family-sans);
     white-space: nowrap;
-    transition: color var(--ui-fast) ease-out;
-  }
-  .step:focus-visible {
-    outline: 2px solid var(--focus-ring-color);
-    outline-offset: 0;
-  }
-  /* noch nicht erreicht: nur der helle Ring trägt den Zustand, die Beschriftung bleibt gut lesbar */
-  .step.ahead {
-    color: var(--ui-text-2);
+    transition:
+      color 160ms var(--kurve),
+      background-color 160ms var(--kurve),
+      opacity 160ms var(--kurve);
   }
   .step:hover {
-    color: var(--ui-text);
+    color: #fff;
   }
-  .step.active {
-    color: var(--ui-text);
-    font-weight: 500;
+  /* noch nicht erreicht: leiser, Hover hebt auf volle Deckkraft */
+  .step.ahead {
+    color: color-mix(in srgb, var(--g-text-2) 78%, var(--g-900));
   }
-  /* Grenzpunkt: weißer Ring, 2 px Dunkelgrün; aktiv voll */
-  .punkt {
-    position: relative;
-    z-index: 1;
-    box-sizing: border-box;
-    flex: none;
-    width: var(--ring);
-    height: var(--ring);
-    border: 2px solid var(--grey-700);
-    border-radius: 50%;
-    background: var(--white);
-    transition:
-      border-color var(--ui-fast) ease-out,
-      background-color 160ms ease-out;
+  .step.ahead:hover,
+  .step.ahead:focus-visible {
+    color: #fff;
   }
-  .step.ahead .punkt {
-    border-color: var(--grey-300);
+  .step.active,
+  .step.active:hover {
+    background: var(--g-text);
+    color: var(--g-800);
+    opacity: 1;
   }
-  .step:hover .punkt {
-    border-color: var(--grey-700);
-    background: var(--green-100);
+  /* Schritt gewählt, Panel eingeklappt: Reiter bleibt markiert, aber nur als heller Ring */
+  .step.active[aria-expanded='false'],
+  .step.active[aria-expanded='false']:hover {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--g-text);
+    color: var(--g-text);
   }
-  .step.active .punkt {
-    border-color: var(--grey-700);
-    background: var(--grey-700);
+  .step:focus-visible {
+    outline: 2px solid var(--v-300);
+    outline-offset: 1px;
   }
-  /* Kante von Ring zu Ring: beginnt am rechten Rand des Punkts, endet am linken Rand des nächsten (eine Zelle weiter).
-     Punktoberkante = (44 − 11 − 6 − 15) / 2 = 6 px; 2-px-Kante auf der Ringmitte. */
-  .kante {
-    position: absolute;
-    top: 10px;
-    left: calc(50% + var(--ring) / 2);
-    width: calc(var(--zelle) - var(--ring));
-    height: 2px;
-    background: var(--grey-300);
-    pointer-events: none;
-  }
-  .kante::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: var(--blue-400);
-    transform: scaleX(0);
-    transform-origin: left center;
-    transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  .kante.done::after {
-    transform: scaleX(1);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .kante::after,
-    .punkt,
-    .step {
-      transition: none;
-    }
-  }
-  /* schmale Fenster: engere Zellen, nur das Wort des aktiven Schritts bleibt */
-  @media (max-width: 1180px) {
-    .steps {
-      --zelle: 76px;
-    }
-    .step:not(.active) .name {
-      visibility: hidden;
-    }
+  .nr {
+    display: none;
+    font: 500 11.5px/1.2 var(--font-family-mono);
   }
   @media (max-width: 760px) {
-    .steps {
-      --zelle: 36px;
-    }
-    .step .name {
-      display: none;
-    }
     .step {
-      height: 43px;
+      padding: 5px 8px;
+      font-size: 11.5px;
     }
-    .kante {
-      top: 20px;
+  }
+  @media (max-width: 560px) {
+    .step:not(.active) .nr {
+      display: inline;
+    }
+    .step:not(.active) .name {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+    }
+    .step:not(.active) {
+      padding-inline: 9px;
     }
   }
 </style>

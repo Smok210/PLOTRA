@@ -234,33 +234,41 @@
     gap: 0.85rem;
   }
   .link {
-    font-size: var(--fs-xs);
-    color: var(--grey-600);
-    text-decoration: underline;
-    text-underline-offset: 2px;
+    font-size: 13px;
     align-self: flex-start;
   }
   .options {
     display: grid;
     gap: 0.5rem;
   }
+  /* Wahlfelder: Haarlinie, gewählt = Auswahlkante violett mit Fliederhauch */
   .option-box {
-    border: 1px solid var(--grey-200);
-    border-radius: var(--radius-md);
-    padding: 0.75rem 1rem;
+    border: 1px solid var(--linie);
+    border-radius: var(--r-knopf);
+    padding: 12px 14px;
     text-align: left;
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
-    font-size: var(--fs-sm);
+    gap: 2px;
+    font-size: 14px;
+    color: var(--tinte);
+    background: #fff;
+    transition: border-color 160ms var(--kurve), background-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+  }
+  .option-box strong {
+    font-weight: 600;
+  }
+  .option-box:hover:not(.selected) {
+    border-color: var(--linie-knopf);
   }
   .option-box span {
-    color: var(--grey-500);
-    font-size: var(--fs-xs);
+    color: var(--tinte-2);
+    font-size: 12.5px;
   }
   .option-box.selected {
-    border-color: var(--blue-400);
-    background: var(--blue-50);
+    border-color: var(--v-500);
+    background: var(--v-50);
+    box-shadow: inset 0 0 0 0.5px var(--v-500);
   }
   .option-box.small {
     padding: 0.5rem 0.75rem;
@@ -273,7 +281,12 @@
     gap: 0.5rem;
   }
   .alt {
-    font-size: var(--fs-xs);
-    color: var(--grey-500);
+    font-size: 13px;
+    color: var(--tinte-2);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .option-box {
+      transition: none;
+    }
   }
 </style>

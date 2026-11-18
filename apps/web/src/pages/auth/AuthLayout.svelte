@@ -17,10 +17,10 @@
   <main class="content">
     <div class="top"><Wordmark href="/login" /><LanguageSelect compact /></div>
     {#if step}
-      <!-- Grenzpunkte wie die Schrittleiste: erledigt/aktuell = voller Punkt, offen = Ring -->
+      <!-- Fortschritt als Balken wie der Mixbalken der Website: erledigt/aktuell violett, offen Segmentgrund -->
       <div class="steps" role="progressbar" aria-valuemin="1" aria-valuemax={step.total} aria-valuenow={step.index} aria-label={t('Sign-up progress')}>
         {#each Array.from({ length: step.total }) as _, i (i)}
-          <span class="punkt" class:voll={i < step.index}></span>
+          <span class="stufe" class:voll={i < step.index}></span>
         {/each}
       </div>
     {/if}
@@ -49,12 +49,13 @@
     justify-content: space-between;
     gap: 12px;
   }
-  /* Weiße Hälfte bündig an der Bühne: keine Karte auf Hintergrund */
+  /* Weiße Hälfte bündig an der Bühne: keine Karte auf Hintergrund.
+     Das Punktraster ist ein Raster, kein Verlauf (harte Punkte auf Bühnengrün). */
   .welcome {
     min-height: 100vh;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    background-color: var(--grey-700);
+    background-color: var(--g-800);
     background-image: radial-gradient(#2e4f49 1.3px, transparent 1.5px);
     background-size: 22px 22px;
   }
@@ -62,30 +63,26 @@
     background: var(--white);
     display: flex;
     flex-direction: column;
-    padding: 1.5rem 2rem 1.25rem;
+    padding: 20px clamp(20px, 3vw, 32px) 20px;
     min-width: 0;
   }
   .steps {
     display: flex;
-    align-items: center;
-    gap: 0.5rem;
+    gap: 2px;
     width: 100%;
     max-width: 22rem;
     margin: 0 auto;
     padding-top: 12vh;
   }
-  .punkt {
-    box-sizing: border-box;
-    flex: none;
-    width: var(--punkt-s);
-    height: var(--punkt-s);
-    border-radius: 50%;
-    border: var(--punkt-s-rand) solid var(--grey-700);
-    background: var(--white);
-    transition: background-color 160ms ease-out;
+  .stufe {
+    flex: 1;
+    height: 4px;
+    border-radius: var(--r-balken);
+    background: var(--segment);
+    transition: background-color 240ms var(--kurve);
   }
-  .punkt.voll {
-    background: var(--grey-700);
+  .stufe.voll {
+    background: var(--v-500);
   }
   .inner {
     flex: 1;
@@ -95,28 +92,50 @@
     max-width: 22rem;
     width: 100%;
     margin: 0 auto;
-    padding: 2rem 0 10vh;
+    padding: 32px 0 10vh;
   }
   .steps + .inner {
     justify-content: flex-start;
-    padding-top: 1.5rem;
+    padding-top: 28px;
   }
   h2 {
-    font-size: var(--fs-xl);
-    color: var(--grey-700);
+    font-size: 28px;
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -0.035em;
+    color: var(--tinte);
     text-wrap: balance;
   }
   .sub {
-    color: var(--grey-500);
-    margin-top: 0.6rem;
+    color: var(--tinte-2);
+    margin-top: 10px;
+    font-size: 15px;
     white-space: pre-line;
     line-height: 1.5;
   }
   .body {
-    margin-top: 1.75rem;
+    margin-top: 28px;
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 12px;
+  }
+  /* Anmeldeseiten: Knöpfe und Felder 44 px wie die Panelknöpfe der Website */
+  .body :global(.btn.medium),
+  .body :global(.control),
+  .body :global(.trigger.medium) {
+    min-height: 44px;
+  }
+  /* Links: Violett 600 ohne Unterstreichung, Unterstreichung erst bei Hover */
+  .body :global(a),
+  .body :global(button.link) {
+    color: var(--v-500);
+    font-weight: 600;
+    text-decoration: none;
+    text-underline-offset: 3px;
+  }
+  .body :global(a:hover),
+  .body :global(button.link:hover) {
+    text-decoration: underline;
   }
   /* Fußzeile an derselben linken Kante wie das Formular (eine Achse) */
   .legal {
@@ -125,27 +144,32 @@
     max-width: 22rem;
     width: 100%;
     margin: 0 auto;
-    gap: 0.25rem 1.25rem;
+    gap: 4px 20px;
     flex-wrap: wrap;
-    font-size: var(--ui-fs-1);
-    color: var(--grey-500);
+    font-size: 12.5px;
+    color: var(--tinte-2);
   }
   .legal a {
-    color: var(--grey-500);
+    color: var(--tinte-2);
     text-decoration: none;
+    text-underline-offset: 3px;
+    transition: color 160ms var(--kurve);
   }
   .legal a:hover {
-    color: var(--grey-700);
+    color: var(--tinte);
     text-decoration: underline;
-    text-underline-offset: 2px;
   }
   .buehne {
     min-height: 100vh;
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
-    gap: 1.5rem;
-    padding: 3rem;
+    gap: 24px;
+    padding: clamp(32px, 4vw, 56px);
+  }
+  .buehne ::selection {
+    background: var(--v-300);
+    color: #fff;
   }
   .zeichen {
     width: 5.5rem;
@@ -156,12 +180,14 @@
     max-width: 12em;
     color: var(--white);
     font-size: clamp(2rem, 3.4vw, 3.25rem);
-    line-height: 1.1;
+    line-height: 1.04;
     font-weight: 600;
-    letter-spacing: -0.025em;
+    letter-spacing: -0.04em;
+    text-wrap: balance;
   }
   @media (prefers-reduced-motion: reduce) {
-    .punkt {
+    .stufe,
+    .legal a {
       transition: none;
     }
   }
@@ -171,7 +197,7 @@
     }
     .content {
       min-height: 100vh;
-      padding: 1.25rem 16px;
+      padding: 20px 16px;
     }
     .buehne {
       display: none;

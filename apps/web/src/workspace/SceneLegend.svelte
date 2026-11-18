@@ -101,8 +101,8 @@
 <style>
   .scene-legend {
     position: absolute;
-    /* freier Streifen unter dem Schritt-Panel, rechts neben dem Assistenten-Knopf (48 px) */
-    left: calc(var(--ws-gap) + 56px);
+    /* rechts neben dem Assistenten-Knopf (48 px), rechts vom angedockten Panel (--ws-left aus Workspace) */
+    left: calc(var(--ws-left, 0px) + var(--ws-gap) + 56px);
     bottom: var(--ws-gap);
     z-index: 24;
   }
@@ -111,33 +111,46 @@
     height: 48px;
     display: grid;
     place-items: center;
-    border-radius: var(--ui-r);
-    color: var(--ui-text-2);
-    transition: background var(--ui-fast, 140ms), color var(--ui-fast, 140ms);
+    border-radius: var(--r-panel);
+    color: var(--tinte-2);
+    transition:
+      background-color 160ms var(--kurve),
+      color 160ms var(--kurve),
+      box-shadow 160ms var(--kurve);
   }
   .toggle:hover {
-    color: var(--ui-text);
-    background: var(--ui-sunken);
+    color: var(--tinte);
+    background: var(--hover);
   }
   .toggle.on {
-    color: var(--ui-accent-strong);
-    background: var(--ui-accent-soft);
+    color: var(--v-500);
+    background: var(--v-50);
+    box-shadow:
+      inset 0 0 0 1px var(--v-500),
+      var(--schatten-schwebe);
   }
   .card {
     position: absolute;
-    /* über dem Streifen der Werkzeugleisten; ohne Panel bündig am linken Rand */
+    /* über dem Streifen der Werkzeugleisten, bündig mit dem Assistenten-Knopf */
     left: -56px;
-    bottom: calc(100% + 16px);
+    bottom: calc(100% + 12px);
     width: 248px;
     max-width: calc(100vw - var(--ws-gap) * 2);
     max-height: min(50vh, 440px);
     display: flex;
     flex-direction: column;
-    padding: 10px 12px 12px;
+    padding: 12px 14px;
   }
-  /* Schritt-Panel offen: rechts daneben, damit die Legende keine Bedienelemente des Panels überdeckt */
-  .beside-panel .card {
-    left: calc(var(--ws-panel-w) + var(--ws-gap) - 56px);
+  @media (prefers-reduced-motion: no-preference) {
+    .card {
+      animation: auf 240ms var(--kurve);
+    }
+  }
+  @keyframes auf {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.985);
+    }
   }
   header {
     display: flex;
@@ -145,17 +158,21 @@
     justify-content: space-between;
     margin-bottom: 8px;
   }
+  header :global(.hk-group-title) {
+    font-size: 12.5px;
+  }
   .close {
     display: grid;
     place-items: center;
-    width: 22px;
-    height: 22px;
-    border-radius: var(--ui-r-sm);
-    color: var(--ui-text-2);
+    width: 24px;
+    height: 24px;
+    border-radius: var(--r-reiter);
+    color: var(--tinte-2);
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
   }
   .close:hover {
-    background: var(--ui-sunken);
-    color: var(--ui-text);
+    background: var(--hover);
+    color: var(--tinte);
   }
   .list {
     display: flex;
@@ -163,16 +180,14 @@
     gap: 12px;
     overflow: auto;
     min-height: 0;
+    scrollbar-width: thin;
+    scrollbar-color: var(--linie-knopf) transparent;
   }
   .list > :global(.legend + .legend) {
     padding-top: 10px;
-    border-top: 1px solid var(--ui-line);
+    border-top: 1px solid var(--linie-2);
   }
-  /* schmale Fenster: das Panel füllt die Breite – die Legende liegt dann links über dem Streifen und ist eingeklappt gestartet */
   @media (max-width: 900px) {
-    .beside-panel .card {
-      left: -56px;
-    }
     .card {
       width: min(248px, calc(100vw - var(--ws-gap) * 2));
       max-height: min(42vh, 360px);

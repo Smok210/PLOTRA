@@ -21,22 +21,25 @@
 </section>
 
 <style>
+  /* Abschnitt ohne Kasten (Website .s-fp-gruppe): leise Haarlinie oben, Luft statt Rahmen */
   .section {
     min-width: 0;
-    padding-top: 1rem;
-    border-top: 1px solid var(--grey-200);
+    padding-block: 28px;
+    border-top: 1px solid var(--linie-2);
   }
   .section-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
-    margin-bottom: 0.875rem;
+    gap: 8px;
+    margin-bottom: 14px;
   }
   h3 {
     margin: 0;
-    font-size: var(--fs-h6);
+    font-size: 17px;
     font-weight: 600;
-    color: var(--grey-700);
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+    color: var(--tinte);
   }
 </style>

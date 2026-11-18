@@ -126,7 +126,7 @@
 
 {#if ws.sun.mode === 'shadows'}
   <div class="section">
-    <span class="lbl">{fmtTime(ws.sun.minutes)}</span>
+    <span class="lbl wert">{fmtTime(ws.sun.minutes)}</span>
     <Slider bind:value={ws.sun.minutes} min={0} max={1439} step={15} showInput={false} />
     <div class="pills">
       {#each [9, 12, 15, 18] as h (h)}
@@ -139,7 +139,7 @@
     <div class="section">
       <span class="lbl">{t('Time range')}</span>
       <RangeSlider label={t('Time range')} min={0} max={1440} step={30} bind:low={ws.sun.from} bind:high={ws.sun.to} ticks={[0, 360, 720, 1080, 1440]} format={(v) => String(v / 60).padStart(2, '0')} />
-      <span class="muted small">{fmtTime(ws.sun.from)} – {fmtTime(ws.sun.to)}</span>
+      <span class="muted small wert">{fmtTime(ws.sun.from)} – {fmtTime(ws.sun.to)}</span>
     </div>
   {/if}
   {#if res}
@@ -147,7 +147,7 @@
       <span class="lbl">{res.mode === 'sun' ? t('Filter sun hours [h]') : t('Filter VSC [%]')}</span>
       <div class="gradient" style:background="linear-gradient(to right, {palette.join(', ')})"></div>
       <RangeSlider label={t('Filter')} min={0} max={1} step={0.01} bind:low={ws.analysisFilter[0]} bind:high={ws.analysisFilter[1]} />
-      <div class="legend-scale muted small"><span>0</span><span>{res.max.toFixed(res.mode === 'sun' ? 0 : 1)} {res.unit}</span></div>
+      <div class="legend-scale muted small wert"><span>0</span><span>{res.max.toFixed(res.mode === 'sun' ? 0 : 1)} {res.unit}</span></div>
     </div>
     <div class="section">
       <span class="lbl">{t('Facade distribution')}</span>
@@ -156,7 +156,7 @@
           {@const frac = (i + 0.5) / res.histogram.length}
           <div class="bar-col" class:muted={frac < ws.analysisFilter[0] || frac > ws.analysisFilter[1]}>
             <span class="pct">{h > 0.02 ? Math.round(h * 100) + ' %' : ''}</span>
-            <span class="bar" style:height="{Math.max(2, h * 100)}%" style:background={`linear-gradient(${palette[Math.min(palette.length - 1, Math.floor(frac * palette.length))]}, ${palette[Math.min(palette.length - 1, Math.floor(frac * palette.length))]})`}></span>
+            <span class="bar" style:height="{Math.max(2, h * 100)}%" style:background={palette[Math.min(palette.length - 1, Math.floor(frac * palette.length))]}></span>
           </div>
         {/each}
       </div>
@@ -169,63 +169,88 @@
 {/if}
 
 <style>
+  /* Website-Sprache (18.11.2026): Abschnitte zwischen Haarlinien, Vorgaben als Segmentschiene (gewählt weiß mit
+     violettem Ring), Zeiten/Achsen in DM Mono. Die Sonnenstunden-Farbskala ist eine Datenskala, kein Schmuckverlauf. */
   .desc {
     font-size: var(--ui-fs-1);
     line-height: 1.45;
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
     margin: 8px 0 0;
   }
   .section {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    margin: 18px 0;
+    margin: 14px 0;
+    padding-top: 14px;
+    border-top: 1px solid var(--linie-2);
   }
   .lbl {
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    font-size: var(--fs-wert);
+    color: var(--tinte-2);
     font-weight: 500;
     font-variant-numeric: tabular-nums;
+  }
+  .lbl.wert {
+    color: var(--tinte);
   }
   .date {
     display: grid;
     grid-template-columns: 1fr 4.5rem;
     gap: 8px;
   }
-  /* Vorgaben: ohne Rahmen; nur die gewählte trägt Kante und zarte Fläche (Violett = Zustand) */
   .pills {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 4px;
+    gap: 0;
+    padding: 2px;
+    border-radius: var(--r-knopf);
+    background: var(--segment);
   }
   .pill {
     font-size: var(--ui-fs-1);
+    font-weight: 500;
     padding: 5px 4px;
-    border: 1px solid transparent;
-    border-radius: var(--ui-r-sm);
-    color: var(--ui-text-2);
+    border-radius: var(--r-reiter);
+    color: var(--tinte-2);
+    white-space: nowrap;
     font-variant-numeric: tabular-nums;
-    transition: background var(--ui-fast) var(--ui-ease), color var(--ui-fast) var(--ui-ease);
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+  }
+  .pill.tabular {
+    font-family: var(--font-family-mono);
+    font-size: 11.5px;
   }
   .pill:hover {
-    background: var(--ui-hover);
-    color: var(--ui-text);
+    color: var(--tinte);
   }
   .pill.active {
-    background: var(--ui-accent-soft);
-    border-color: var(--ui-accent-line);
-    color: var(--ui-accent-ink);
+    background: #fff;
+    color: var(--tinte);
+    font-weight: 600;
+    box-shadow: 0 0 0 1px var(--v-500);
+  }
+  .pill.tabular.active {
+    font-weight: 500;
   }
   .pill:focus-visible {
-    outline: 2px solid var(--ui-select);
-    outline-offset: 1px;
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
   }
   .small {
     font-size: var(--ui-fs-1);
   }
+  .muted {
+    color: var(--tinte-2);
+  }
+  .small.wert {
+    font-weight: 400;
+    font-size: 11px;
+  }
+  /* Datenskala (Sonnenstunden/VSC) */
   .gradient {
     height: 8px;
-    border-radius: var(--ui-r-sm);
+    border-radius: var(--r-balken);
   }
   .legend-scale {
     display: flex;
@@ -236,6 +261,7 @@
     align-items: flex-end;
     gap: 4px;
     height: 80px;
+    border-bottom: 1px solid var(--linie);
   }
   .bar-col {
     flex: 1;
@@ -251,11 +277,11 @@
   }
   .bar {
     width: 100%;
-    border-radius: 2px 2px 0 0;
+    border-radius: var(--r-balken) var(--r-balken) 0 0;
   }
   .pct {
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    font: 400 10.5px var(--font-family-mono);
+    color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
   }
 </style>

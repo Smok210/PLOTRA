@@ -1,11 +1,14 @@
 <script lang="ts">
   import { t } from '../../lib/i18n/index.svelte';
-  // Topbar (60 px): links Wortmarke (+ optionale Gruppe), Mitte Titel, rechts Credits · Get Pro · Avatar.
+  // Kopfleiste (Website-Sprache 18.11.2026, wie der Kopf und die Fensterleiste von plotra.ai): Bühnengrün mit Haarlinie,
+  // links Marke (+ optionale Gruppe), Mitte Titel oder Schritt-Reiter, rechts Credits · Pro · Avatar.
+  // 52 px auf den Seiten, 44 px im Arbeitsbereich (--topbar-height setzt Workspace). Kein violetter Knopf in der Leiste:
+  // „Pro“ ist ein ruhiger Rahmenknopf auf Grün, der eine Hauptknopf der Ansicht liegt im Inhalt.
   // Responsiv ohne Überlauf: Mitte schrumpft mit Ellipsis, Credits werden < 1024 px ausgeblendet.
   import type { Snippet } from 'svelte';
   import Wordmark from '../ui/Wordmark.svelte';
   import CreditMeter from '../ui/CreditMeter.svelte';
-  import Button from '../ui/Button.svelte';
+  import Icon from '../ui/Icon.svelte';
   import ProfileMenu from './ProfileMenu.svelte';
   import { planType, authStatus } from '../../lib/stores/session';
 
@@ -16,16 +19,18 @@
     title?: string;
     showCredits?: boolean;
     leading?: Snippet;
-    /** workspace: compact upgrade link instead of the filled button */
+    /** Arbeitsbereich: kurzer „Pro“-Knopf statt „Pro holen“ */
     quietPro?: boolean;
+    /** Arbeitsbereich: 44-px-Leiste, Marke als Zeichen in der Kachel */
+    kompakt?: boolean;
   }
-  let { left, center, right, title, showCredits = true, leading, quietPro = false }: Props = $props();
+  let { left, center, right, title, showCredits = true, leading, quietPro = false, kompakt = false }: Props = $props();
 </script>
 
-<header class="topbar">
+<header class="topbar" class:kompakt>
   <div class="left">
     {@render leading?.()}
-    <span class="logo"><Wordmark /></span>
+    <span class="logo">{#if kompakt}<Wordmark zeichen />{:else}<Wordmark hell size="sm" />{/if}</span>
     {@render left?.()}
   </div>
   <div class="center">
@@ -38,9 +43,9 @@
   <div class="right">
     {@render right?.()}
     {#if $authStatus === 'authenticated'}
-      {#if showCredits}<span class="credits"><CreditMeter /></span>{/if}
+      {#if showCredits}<span class="credits"><CreditMeter gruen /></span>{/if}
       {#if $planType === 'FREE'}
-        {#if quietPro}<a class="pro-link" href="/plans">Pro</a>{:else}<span class="getpro"><Button variant="primary" size="small" iconRight="arrow-up-right" href="/plans">{t('Get Pro')}</Button></span>{/if}
+        <a class="pro" class:quiet={quietPro} href="/plans">{#if quietPro}Pro{:else}{t('Get Pro')}<Icon name="arrow-up-right" size={14} />{/if}</a>
       {/if}
       <ProfileMenu />
     {/if}
@@ -53,25 +58,41 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
     align-items: center;
-    gap: 0.75rem;
-    padding: 0 1.25rem 0 1.5rem;
-    border-bottom: 1px solid var(--grey-200);
-    background: var(--white);
+    gap: 14px;
+    padding: 0 20px 0 24px;
+    border-bottom: 1px solid var(--g-linie);
+    background: var(--g-800);
+    color: var(--g-text);
     position: relative;
     z-index: var(--z-topbar);
+  }
+  .topbar.kompakt {
+    padding: 0 12px 0 14px;
+  }
+  .topbar ::selection {
+    background: var(--v-300);
+    color: #fff;
+  }
+  /* Fokus auf Grün: Flieder */
+  .topbar :global(:focus-visible) {
+    outline: 2px solid var(--v-300);
+    outline-offset: 2px;
   }
   .left,
   .right {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: 14px;
     min-width: 0;
   }
   .right {
     justify-content: flex-end;
+    gap: 10px;
   }
   .logo {
     flex-shrink: 0;
+    display: flex;
+    align-items: center;
   }
   .center {
     min-width: 0;
@@ -80,30 +101,50 @@
     overflow: hidden;
   }
   .title {
-    font-size: var(--fs-sm);
-    font-weight: 500;
-    color: var(--grey-700);
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: #fff;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    letter-spacing: 0;
+    letter-spacing: -0.01em;
   }
-  .pro-link {
-    font-size: var(--ui-fs-1);
+  /* Werkzeugknöpfe in der Leiste: gedämpft auf Grün, Hover heller Hauch */
+  .topbar :global(.ib) {
+    width: 32px;
+    height: 32px;
+    color: var(--g-text-2);
+    border-radius: var(--r-knopf-s);
+  }
+  .topbar :global(.ib:hover:not(:disabled)) {
+    background: var(--g-hover);
+    color: #fff;
+  }
+  .topbar :global(.ib:disabled) {
+    opacity: 0.35;
+  }
+  /* „Pro“ / „Pro holen“: ruhiger Rahmenknopf auf Grün */
+  .pro {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--g-linie-stark);
+    border-radius: var(--r-knopf-s);
+    color: var(--g-text);
+    font-size: 12.5px;
     font-weight: 600;
-    color: var(--ui-accent-ink);
     text-decoration: none;
-    padding: 3px 8px;
-    border-radius: var(--ui-r-sm);
-    border: 1px solid var(--ui-accent-line);
+    white-space: nowrap;
+    transition:
+      background-color 160ms var(--kurve),
+      color 160ms var(--kurve);
   }
-  .pro-link:hover {
-    background: var(--ui-accent-soft);
-  }
-  .getpro :global(.btn) {
-    font-size: var(--fs-sm);
-    padding: 7px 14px 7px 16px;
-    min-height: 33px;
+  .pro:hover {
+    background: var(--g-hover);
+    color: #fff;
   }
   .credits {
     display: flex;
@@ -115,12 +156,13 @@
     }
   }
   @media (max-width: 576px) {
-    .topbar {
-      padding: 0 0.75rem;
-      gap: 0.5rem;
+    .topbar,
+    .topbar.kompakt {
+      padding: 0 12px;
+      gap: 8px;
       grid-template-columns: auto minmax(0, 1fr) auto;
     }
-    .getpro {
+    .pro:not(.quiet) {
       display: none;
     }
   }

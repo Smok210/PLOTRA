@@ -70,16 +70,17 @@
     position: absolute;
     left: 0;
     right: 0;
-    top: 10px;
-    height: 2px;
-    background: var(--ui-line);
+    top: 9px;
+    height: 4px;
+    background: var(--segment);
     border-radius: 2px;
+    overflow: hidden;
   }
   .fill {
     position: absolute;
     top: 0;
     bottom: 0;
-    background: var(--blue-400);
+    background: var(--v-500);
   }
   input {
     position: absolute;
@@ -99,9 +100,17 @@
     width: 14px;
     height: 14px;
     border-radius: 50%;
-    background: var(--white);
-    border: 3px solid var(--grey-700);
+    background: #fff;
+    border: 2px solid var(--v-500);
     cursor: pointer;
+    transition: box-shadow 160ms var(--kurve);
+  }
+  input::-webkit-slider-thumb:hover,
+  input:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 4px var(--v-100);
+  }
+  input:focus-visible {
+    outline: none;
   }
   input::-moz-range-thumb {
     pointer-events: all;
@@ -109,17 +118,20 @@
     width: 14px;
     height: 14px;
     border-radius: 50%;
-    background: var(--white);
-    border: 3px solid var(--grey-700);
+    background: #fff;
+    border: 2px solid var(--v-500);
     cursor: pointer;
+  }
+  input:focus-visible::-moz-range-thumb {
+    box-shadow: 0 0 0 4px var(--v-100);
   }
   .ticks {
     position: absolute;
     left: 0;
     right: 0;
     top: 22px;
-    font-size: var(--ui-fs-1);
-    color: var(--grey-500);
+    font: 400 11px/1.3 var(--font-family-mono);
+    color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
   }
   .ticks span {

@@ -369,30 +369,46 @@
 </aside>
 
 <style>
+  /* Website-Sprache (18.11.2026): angedockt mit Haarlinie, schwebend als Schwebepanel (Radius 10, Haarlinie +
+     Schwebeschatten); keine Bühne. Frage auf Salbei, Antwort als Text; Eingabe wie ein Feld (Fokus violett). */
   .dock {
     position: relative;
     display: flex;
     flex-direction: column;
-    background: var(--white);
-    border-right: 1px solid var(--grey-200);
+    background: var(--panel);
+    border-right: 1px solid var(--linie);
+    color: var(--tinte);
     min-height: 0;
     height: 100%;
     flex-shrink: 0;
   }
   .dock.right {
     border-right: none;
-    border-left: 1px solid var(--grey-200);
+    border-left: 1px solid var(--linie);
   }
   .floating {
     position: absolute;
-    top: 1rem;
+    top: var(--ws-gap, 12px);
     bottom: 5rem;
-    left: 5rem;
+    left: calc(var(--ws-left, 0px) + var(--ws-gap, 12px));
     height: auto;
     z-index: 40;
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-md);
-    border: 1px solid var(--grey-200);
+    background: #fff;
+    border: 0;
+    border-radius: var(--r-panel);
+    box-shadow: var(--ui-float-shadow);
+    overflow: hidden;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .floating {
+      animation: agent-in 240ms var(--kurve) both;
+    }
+  }
+  @keyframes agent-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.985);
+    }
   }
   @media (max-width: 640px) {
     .floating {
@@ -404,16 +420,18 @@
   .head {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
-    padding: 1rem 0.75rem 0.5rem 1rem;
-    color: var(--grey-600);
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 8px 0 16px;
+    border-bottom: 1px solid var(--linie);
+    color: var(--tinte-2);
   }
   h2 {
     white-space: nowrap;
-    font-size: var(--fs-base);
-    font-weight: 500;
-    color: var(--grey-600);
-    letter-spacing: 0;
+    font-size: var(--ui-fs-titel);
+    font-weight: 600;
+    color: var(--tinte);
+    letter-spacing: -0.01em;
   }
   .spacer {
     flex: 1;
@@ -421,125 +439,145 @@
   .messages {
     flex: 1;
     overflow-y: auto;
-    padding: 0.5rem 1rem 1rem;
+    padding: 16px;
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 14px;
     min-height: 0;
+    scrollbar-width: thin;
+    scrollbar-color: var(--linie-knopf) transparent;
   }
   .intro {
-    margin-top: 2rem;
+    margin-top: 16px;
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 8px;
   }
   .intro-title {
-    color: var(--grey-700);
-    font-weight: 500;
+    color: var(--tinte);
+    font-size: var(--ui-fs-titel);
+    font-weight: 600;
+    letter-spacing: -0.01em;
   }
   .examples {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
   }
+  /* Beispiele als Zeilen zwischen Haarlinien, nicht als Kästen */
   .example {
     text-align: left;
-    border: 1px solid var(--grey-200);
-    border-radius: var(--radius-md);
-    padding: 0.5rem 0.75rem;
-    font-size: var(--fs-xs);
+    padding: 9px 6px;
+    border-bottom: 1px solid var(--linie-2);
+    border-radius: var(--r-knopf-s);
+    font-size: var(--fs-ui);
+    color: var(--tinte);
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
   }
   .example:hover {
-    background: var(--green-50);
-    border-color: var(--green-300);
+    background: var(--salbei-2);
+  }
+  .example:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 1px;
   }
   .message.user {
     align-self: flex-end;
     max-width: 90%;
   }
   .user-text {
-    background: var(--white);
-    border: 1px solid var(--grey-200);
-    color: var(--grey-700);
-    padding: 0.6rem 0.8rem;
-    border-radius: var(--radius-md);
-    font-size: var(--fs-xs);
+    background: var(--salbei);
+    color: var(--tinte);
+    padding: 9px 12px;
+    border-radius: var(--r-kasten);
+    font-size: var(--fs-ui);
+    line-height: 1.45;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
   .markdown-body {
-    font-size: var(--fs-xs);
-    color: var(--grey-700);
+    font-size: var(--fs-ui);
+    line-height: 1.5;
+    color: var(--tinte);
     overflow-wrap: anywhere;
   }
   .markdown-body :global(p) {
-    font-size: var(--fs-xs);
-    margin-bottom: 0.4rem;
+    font-size: var(--fs-ui);
+    margin-bottom: 6px;
+  }
+  .markdown-body :global(a) {
+    color: var(--v-500);
+    font-weight: 600;
+  }
+  .markdown-body :global(code) {
+    font: 500 11.5px var(--font-family-mono);
+    background: var(--salbei);
+    padding: 1px 5px;
+    border-radius: var(--r-marke);
   }
   .tool-call {
     display: flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 6px;
     font-size: var(--ui-fs-1);
-    color: var(--grey-500);
-    background: var(--grey-100);
-    border-radius: var(--radius-xs);
-    padding: 2px 6px;
+    color: var(--tinte-2);
+    background: var(--segment);
+    border-radius: var(--r-marke);
+    padding: 2px 7px;
     width: max-content;
     max-width: 100%;
   }
   .approval {
-    background: var(--white);
-    border: 1px solid var(--grey-200);
-    border-radius: var(--radius-md);
-    padding: 0.6rem;
-    font-size: var(--fs-xs);
+    background: #fff;
+    border: 1px solid var(--linie);
+    border-radius: var(--r-kasten);
+    padding: 12px 14px;
+    font-size: var(--fs-ui);
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 8px;
   }
   .approval p {
     margin: 0;
   }
   .approval .change {
     font-weight: 600;
-    color: var(--grey-900, inherit);
-    padding: 0.4rem 0.5rem;
-    background: var(--grey-50, #f6f6f4);
-    border-radius: var(--radius-sm, 4px);
+    color: var(--tinte);
+    padding: 7px 10px;
+    background: var(--salbei-2);
+    border-radius: var(--r-knopf-s);
   }
   .approval.approved .change,
   .approval.denied .change {
     font-weight: 400;
-    color: var(--grey-500, inherit);
+    color: var(--tinte-2);
   }
   .approval .actions {
     display: flex;
-    gap: 0.35rem;
+    gap: 6px;
     flex-wrap: wrap;
   }
   .error-part {
     display: flex;
-    gap: 0.4rem;
+    gap: 8px;
     align-items: flex-start;
     color: var(--ui-danger);
     background: var(--ui-danger-soft);
-    border-radius: var(--radius-md);
-    padding: 0.5rem 0.6rem;
-    font-size: var(--fs-xs);
+    border-radius: var(--r-knopf-s);
+    padding: 8px 10px;
+    font-size: var(--ui-fs-1);
   }
   .progress-indicator-wrapper {
-    font-size: var(--fs-xs);
-    color: var(--grey-400);
+    font-size: var(--ui-fs-1);
+    color: var(--tinte-2);
     display: flex;
-    gap: 0.4rem;
+    gap: 6px;
     align-items: center;
   }
   .dots {
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--green-300);
+    background: var(--v-300);
     animation: dotPulse 1.5s infinite;
   }
   @keyframes dotPulse {
@@ -547,128 +585,150 @@
       opacity: 0.3;
     }
   }
+  @media (prefers-reduced-motion: reduce) {
+    .dots {
+      animation: none;
+    }
+  }
   .jump {
     position: absolute;
     bottom: 9.5rem;
     left: 50%;
     transform: translateX(-50%);
-    background: var(--white);
-    border: 1px solid var(--grey-200);
-    border-radius: var(--ui-r-sm);
+    background: #fff;
+    border-radius: var(--r-knopf-s);
     font-size: var(--ui-fs-1);
-    padding: 4px 10px;
-    box-shadow: var(--shadow-sm);
+    font-weight: 600;
+    color: var(--tinte);
+    padding: 5px 10px;
+    box-shadow: var(--ui-float-shadow);
   }
   .composer {
-    margin: 0 1rem 1rem;
-    background: var(--white);
-    border: 1px solid var(--grey-200);
-    border-radius: var(--control-radius);
-    box-shadow: var(--shadow-sm);
-    transition: border-color var(--transition-control);
+    margin: 0 16px 16px;
+    background: #fff;
+    border: 1px solid var(--linie);
+    border-radius: var(--r-knopf);
+    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
   }
   .composer:hover {
-    border-color: var(--grey-300);
+    border-color: var(--linie-knopf);
   }
   .composer:focus-within {
-    border-color: var(--green-300);
+    border-color: var(--v-500);
+    box-shadow: 0 0 0 3px var(--v-100);
   }
   .composer.read-only:focus-within {
-    border-color: var(--grey-400);
+    border-color: var(--linie-knopf);
+    box-shadow: none;
   }
   textarea {
     width: 100%;
     border: none;
     resize: none;
-    padding: 0.6rem 0.75rem;
-    font-size: var(--fs-sm);
+    padding: 10px 12px;
+    font-size: var(--fs-ui);
     background: transparent;
-    color: var(--grey-700);
+    color: var(--tinte);
   }
   textarea:focus {
     outline: none;
   }
   textarea::placeholder {
-    color: var(--grey-400);
+    color: var(--ui-text-3);
   }
   .composer-bar {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    padding: 0 0.5rem 0.5rem;
+    gap: 8px;
+    padding: 0 8px 8px;
   }
   .count {
     flex: 1;
-    font-size: var(--ui-fs-1);
+    font: 400 11px var(--font-family-mono);
+    color: var(--tinte-2);
   }
   .mode {
     position: relative;
   }
   .mode-pill {
     display: inline-flex;
-    gap: 0.35rem;
+    gap: 6px;
     align-items: center;
+    height: 26px;
     font-size: var(--ui-fs-1);
     font-weight: 600;
-    color: var(--ui-text);
-    background: var(--green-100);
-    border: 1px solid transparent;
-    border-radius: var(--ui-r-sm);
-    padding: 3px 8px;
+    color: var(--tinte);
+    background: var(--segment);
+    border-radius: var(--r-knopf-s);
+    padding: 0 9px;
+    transition: background-color 160ms var(--kurve);
+  }
+  .mode-pill:hover {
+    background: var(--hover);
+  }
+  .mode-pill:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
   }
   .dot {
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: var(--grey-700);
+    background: var(--tinte);
     flex-shrink: 0;
   }
   .dot.read-only {
-    background: var(--grey-400);
+    background: var(--ui-text-3);
   }
   .dot.accept-edits {
-    background: var(--blue-400);
+    background: var(--v-500);
   }
   .mode-menu {
     position: absolute;
     bottom: calc(100% + 6px);
     left: 0;
     list-style: none;
-    padding: 4px;
-    background: var(--white);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-md);
+    padding: 6px;
+    background: #fff;
+    border-radius: var(--r-panel);
+    box-shadow: var(--ui-float-shadow);
     width: 15rem;
     z-index: 5;
   }
   .mode-menu button {
     display: flex;
-    gap: 0.6rem;
+    gap: 10px;
     align-items: center;
     width: 100%;
-    min-height: 36px;
-    padding: 0.4rem 0.5rem;
-    border-radius: var(--radius-sm);
+    min-height: 32px;
+    padding: 6px 8px;
+    border-radius: var(--r-knopf-s);
     text-align: left;
-    font-size: var(--fs-sm);
+    font-size: var(--fs-ui);
+    font-weight: 500;
+    color: var(--tinte);
   }
   .mode-menu button > span:nth-child(2) {
     flex: 1;
   }
   .mode-menu button:hover,
-  .mode-menu button:focus-visible,
+  .mode-menu button:focus-visible {
+    background: var(--hover);
+    outline: none;
+  }
   .mode-menu button.active {
-    background: var(--grey-100);
+    background: var(--v-50);
   }
   .mode-menu .muted {
     font-size: var(--ui-fs-1);
+    color: var(--tinte-2);
   }
   kbd {
-    font-size: var(--ui-fs-1);
-    color: var(--grey-400);
-    border: 1px solid var(--grey-300);
-    border-radius: 3px;
-    padding: 0 4px;
+    font: 500 11px var(--font-family-mono);
+    color: var(--tinte);
+    background: var(--salbei);
+    border-radius: var(--r-marke);
+    padding: 1px 6px;
   }
   .resize-handle {
     position: absolute;
@@ -682,12 +742,5 @@
   .right .resize-handle {
     right: auto;
     left: -3px;
-  }
-  /* PLOTRA: Antworten des Assistenten stehen wie auf der Website auf hellem Flieder. */
-  .message:not(.user) .markdown-body {
-    background: #f4f1fa;
-    border: 1px solid #e6e0f4;
-    border-radius: var(--ui-r);
-    padding: 0.6rem 0.75rem;
   }
 </style>

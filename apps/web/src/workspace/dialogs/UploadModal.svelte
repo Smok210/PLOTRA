@@ -197,22 +197,26 @@
 </Modal>
 
 <style>
+  /* Website-Sprache (18.11.2026): Titel 22/600, Ablagefläche mit gestrichelter Haarlinie auf Planweiß,
+     Datei als Zeile mit Haarlinie, gewählte Seite mit violetter Kante. */
   .head {
-    padding: 1.5rem 2rem 1.25rem;
-    border-bottom: 1px solid var(--grey-100);
+    padding: 24px 24px 16px;
+    border-bottom: 1px solid var(--linie-2);
   }
   .head h5 {
     margin: 0;
-    font-size: var(--fs-lg);
-    font-weight: var(--fw-semi);
-    letter-spacing: var(--ls-tight);
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    color: var(--tinte);
   }
   .body {
     display: flex;
     flex-direction: column;
     align-items: center;
     min-height: 0;
-    padding: 1.5rem 2rem 0.5rem;
+    padding: 24px 24px 8px;
     overflow-y: auto;
   }
   .foot {
@@ -223,7 +227,7 @@
   .upload-form {
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
+    gap: 20px;
     width: 100%;
     max-width: 36rem;
   }
@@ -232,19 +236,24 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 2px dashed var(--grey-300);
-    border-radius: var(--radius-lg);
-    background-color: var(--off-white);
+    border: 1.5px dashed var(--linie-knopf);
+    border-radius: var(--r-panel);
+    background-color: var(--flaeche-plan);
     cursor: pointer;
-    transition: all var(--motion-fast) ease;
+    transition: border-color 160ms var(--kurve), background-color 160ms var(--kurve);
   }
   .drop-zone:hover {
-    border-color: var(--ui-accent-line);
-    background-color: var(--light-grey);
+    border-color: var(--tinte-2);
+    background-color: var(--salbei-2);
+  }
+  .drop-zone:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
   }
   .drop-zone.dragging {
-    border-color: var(--ui-select);
-    background-color: var(--ui-accent-soft);
+    border-color: var(--v-500);
+    border-style: solid;
+    background-color: var(--v-50);
   }
   .drop-zone.loading {
     cursor: not-allowed;
@@ -254,36 +263,39 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.75rem;
-    color: var(--grey-400);
+    gap: 10px;
+    color: var(--tinte-2);
     text-align: center;
-    padding: 1.5rem;
+    padding: 24px;
   }
   .drop-zone-content p {
-    font-size: var(--fs-base);
+    font-size: 14px;
     margin: 0;
-    color: var(--dark-grey);
+    color: var(--tinte);
   }
   .browse-link {
-    color: var(--ui-accent-ink);
-    font-weight: var(--fw-medium);
+    color: var(--v-500);
+    font-weight: 600;
+  }
+  .drop-zone:hover .browse-link {
     text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .drop-zone-content small {
-    font-size: var(--fs-sm);
-    color: var(--grey-400);
+    font-size: var(--fs-wert);
+    color: var(--tinte-2);
   }
   .file-card {
-    border: 1px solid var(--grey-300);
-    border-radius: var(--radius-lg);
+    border: 1px solid var(--linie);
+    border-radius: var(--r-panel);
     overflow: hidden;
-    background-color: var(--white);
+    background-color: #fff;
   }
   .preview {
     position: relative;
     height: 200px;
-    background-color: var(--off-white);
-    border-bottom: 1px solid var(--grey-300);
+    background-color: var(--flaeche-plan);
+    border-bottom: 1px solid var(--linie);
   }
   .preview img {
     width: 100%;
@@ -293,42 +305,43 @@
   }
   .page-badge {
     position: absolute;
-    right: 0.5rem;
-    bottom: 0.5rem;
-    padding: 0.25rem 0.6rem;
+    right: 8px;
+    bottom: 8px;
+    padding: 4px 9px;
     border: none;
-    border-radius: var(--ui-r-sm);
-    background-color: #0009;
-    color: var(--white);
-    font-size: var(--fs-xs);
-    font-weight: var(--fw-medium);
+    border-radius: var(--r-knopf-s);
+    background-color: #fff;
+    box-shadow: var(--ui-float-shadow);
+    color: var(--tinte);
+    font-size: var(--ui-fs-1);
+    font-weight: 600;
     cursor: pointer;
   }
   .page-badge:hover {
-    background-color: #000c;
+    background-color: var(--hover);
   }
   .file-row {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    padding: 0.75rem 1rem;
-    background-color: var(--white);
+    gap: 12px;
+    padding: 12px 14px;
+    background-color: #fff;
   }
   .file-icon {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 2rem;
-    height: 2rem;
-    background-color: var(--ui-accent-soft);
-    border-radius: var(--ui-r-sm);
-    color: var(--ui-accent-ink);
+    width: 32px;
+    height: 32px;
+    background-color: var(--salbei);
+    border-radius: var(--r-knopf-s);
+    color: var(--tinte);
     flex-shrink: 0;
   }
   .file-name {
-    font-size: var(--fs-sm);
-    color: var(--dark-grey);
-    font-weight: var(--fw-medium);
+    font-size: var(--fs-ui);
+    color: var(--tinte);
+    font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -338,36 +351,38 @@
   .remove-file {
     background: none;
     border: none;
-    color: var(--grey-400);
+    color: var(--tinte-2);
     cursor: pointer;
-    padding: 0.25rem;
-    border-radius: var(--radius-xs);
+    width: 28px;
+    height: 28px;
+    border-radius: var(--r-knopf-s);
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
   }
   .remove-file:hover {
-    color: var(--dark-grey);
-    background-color: var(--grey-200);
+    color: var(--tinte);
+    background-color: var(--hover);
   }
   .upload-error {
-    color: var(--error-color);
-    font-size: var(--fs-sm);
+    color: var(--ui-danger);
+    font-size: var(--fs-ui);
     text-align: center;
     margin: 0;
   }
   .spinning-dots {
     display: flex;
-    gap: 0.5rem;
+    gap: 8px;
     align-items: center;
     justify-content: center;
-    height: 2rem;
+    height: 32px;
   }
   .dot {
-    width: 0.5rem;
-    height: 0.5rem;
-    background-color: var(--dark-grey);
+    width: 8px;
+    height: 8px;
+    background-color: var(--v-300);
     border-radius: 50%;
     animation: dotPulse 1.5s ease-in-out infinite;
   }
@@ -388,21 +403,26 @@
       transform: scale(1);
     }
   }
+  @media (prefers-reduced-motion: reduce) {
+    .dot {
+      animation: none;
+    }
+  }
   .image-selector {
-    padding: 0.75rem;
-    border-bottom: 1px solid var(--grey-300);
-    background-color: var(--off-white);
+    padding: 12px;
+    border-bottom: 1px solid var(--linie);
+    background-color: var(--flaeche-plan);
   }
   .selector-label {
-    margin: 0 0 0.5rem 0.25rem;
-    font-size: var(--fs-xs);
-    font-weight: var(--fw-medium);
-    color: var(--grey-500);
+    margin: 0 0 8px 4px;
+    font-size: var(--fs-wert);
+    font-weight: 600;
+    color: var(--tinte);
   }
   .image-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
-    gap: 0.6rem;
+    gap: 10px;
     max-height: 340px;
     overflow-y: auto;
   }
@@ -410,21 +430,26 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.25rem;
+    gap: 4px;
     padding: 0;
     border: none;
     background: none;
     cursor: pointer;
   }
+  .image-item:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
+    border-radius: var(--r-knopf-s);
+  }
   .thumbnail {
     display: block;
     width: 100%;
     aspect-ratio: 1/1.3;
-    border: 1px solid var(--grey-300);
-    border-radius: var(--radius-sm);
-    background-color: var(--white);
+    border: 1px solid var(--linie);
+    border-radius: var(--r-knopf-s);
+    background-color: #fff;
     overflow: hidden;
-    transition: all var(--motion-fast) ease;
+    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
   }
   .thumbnail img {
     width: 100%;
@@ -433,18 +458,17 @@
     display: block;
   }
   .page-number {
-    font-size: var(--fs-xs);
-    color: var(--grey-500);
+    font: 500 11.5px var(--font-family-mono);
+    color: var(--tinte-2);
   }
   .image-item:hover .thumbnail {
-    border-color: var(--ui-accent-line);
+    border-color: var(--linie-knopf);
   }
   .image-item.selected .thumbnail {
-    border-color: var(--ui-select);
-    box-shadow: 0 0 0 1px var(--ui-select);
+    border-color: var(--v-500);
+    box-shadow: 0 0 0 1px var(--v-500);
   }
   .image-item.selected .page-number {
-    color: var(--ui-accent-ink);
-    font-weight: var(--fw-medium);
+    color: var(--v-500);
   }
 </style>

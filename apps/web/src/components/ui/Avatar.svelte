@@ -6,7 +6,8 @@
   }
   let { name = '', email = '', size = '2rem' }: Props = $props();
   const initial = $derived((name || email || '?').trim()[0]?.toUpperCase() ?? '?');
-  // Designsystem D (17.11.): Salbei mit dunkelgrünem Buchstaben, ohne Rahmen – Violett bleibt Zuständen vorbehalten.
+  // Salbei mit dunkelgrünem Buchstaben, ohne Rahmen – Violett bleibt Zuständen vorbehalten. In der grünen Kopfleiste
+  // färbt ProfileMenu den Kreis auf Bühnengrün hell um (28 px).
 </script>
 
 <span class="itemCircle" style:--sz={size} aria-hidden="true">{initial}</span>
@@ -19,8 +20,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: var(--green-100);
-    color: var(--grey-700);
+    background: var(--salbei);
+    color: var(--tinte);
     font-weight: 600;
     font-size: calc(var(--sz) * 0.42);
     flex-shrink: 0;

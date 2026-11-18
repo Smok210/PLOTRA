@@ -101,76 +101,88 @@
     width: 15rem;
     flex-shrink: 0;
     background: var(--white);
-    border-right: 1px solid var(--grey-200);
-    padding: 2rem 1.25rem;
+    border-right: 1px solid var(--linie);
+    padding: 28px 16px;
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
+    gap: 2px;
   }
   .back {
     display: flex;
-    gap: 0.4rem;
+    gap: 6px;
     align-items: center;
-    font-size: var(--fs-xs);
-    color: var(--grey-500);
+    align-self: flex-start;
+    padding: 2px 10px;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--v-500);
     text-decoration: none;
-    margin-bottom: 1.5rem;
+    text-underline-offset: 3px;
+    margin-bottom: 20px;
   }
   .back:hover {
-    color: var(--grey-700);
+    text-decoration: underline;
   }
   .me {
     display: flex;
     flex-direction: column;
-    font-size: var(--fs-sm);
-    color: var(--grey-700);
-    margin-bottom: 1rem;
+    gap: 2px;
+    padding: 0 10px;
+    font-size: 13.5px;
+    color: var(--tinte);
+    margin-bottom: 12px;
     min-width: 0;
   }
+  .me strong {
+    font-weight: 600;
+  }
   .me span {
-    font-size: var(--fs-xs);
-    color: var(--grey-500);
+    font-size: 12.5px;
+    color: var(--tinte-2);
     overflow: hidden;
     text-overflow: ellipsis;
   }
   /* Gruppentitel in normaler Schreibung (DESIGN.md: keine Versalien-Zeilen) */
   .nav-category {
-    font-size: var(--ui-fs-1);
+    font-size: 12.5px;
     font-weight: 600;
-    color: var(--grey-500);
-    margin: 0.9rem 0 0.3rem;
+    color: var(--tinte-2);
+    margin: 18px 10px 4px;
   }
   .navItem {
     display: flex;
-    gap: 0.6rem;
+    gap: 10px;
     align-items: center;
-    padding: 0.45rem 0.6rem;
-    border-radius: var(--ui-r-sm);
-    font-size: var(--fs-sm);
-    color: var(--grey-500);
+    min-height: 34px;
+    padding: 0 10px;
+    border-radius: var(--r-knopf-s);
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--tinte-2);
     text-decoration: none;
-    transition: background-color 120ms ease-out, color 120ms ease-out;
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
   }
   .navItem :global(.nav-icon) {
-    color: var(--grey-400);
+    color: var(--ui-text-3);
   }
   .navItem:hover:not(.active) {
-    background: var(--grey-50);
-    color: var(--grey-700);
+    background: var(--hover);
+    color: var(--tinte);
   }
-  /* aktiver Ort = Flieder-Fläche ohne Linie, wie die gewählte Zeile im Objektbaum */
+  /* aktiver Ort: Fliederhauch, Text in Tinte 600, Symbol violett */
   .navItem.active {
-    background: var(--blue-50);
-    color: var(--blue-400);
-    font-weight: 500;
+    background: var(--v-50);
+    color: var(--tinte);
+    font-weight: 600;
   }
   .navItem.active :global(.nav-icon) {
-    color: var(--blue-400);
+    color: var(--v-500);
   }
   .content {
     flex: 1;
     min-width: 0;
-    padding: 2.5rem 3rem;
+    padding: 32px clamp(24px, 4vw, 56px) 48px;
   }
   @media (prefers-reduced-motion: reduce) {
     .navItem,
@@ -194,7 +206,7 @@
       bottom: 0;
       z-index: var(--z-modal);
       transform: translateX(-100%);
-      transition: transform 180ms ease-out;
+      transition: transform 240ms var(--kurve);
       width: min(18rem, 85vw);
       overflow-y: auto;
     }
@@ -210,11 +222,11 @@
       display: block;
       position: fixed;
       inset: 0;
-      background: rgb(22 51 47 / 0.4);
+      background: rgb(14 36 33 / 0.65);
       z-index: var(--z-modal-backdrop);
     }
     .content {
-      padding: 1.5rem 16px;
+      padding: 24px 16px;
     }
   }
 </style>

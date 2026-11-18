@@ -44,7 +44,7 @@ describe('Legend: ein Baustein für alle Legenden', () => {
     const sb = html(setbackLegend());
     expect(sb).toMatch(/--o:\s*#b76e00/);
     expect(sb).toMatch(new RegExp(`background:\\s*#fdb022;\\s*opacity:\\s*${SETBACK_STYLE.free.fillOpacity}`));
-    expect(sb).toMatch(new RegExp(`background:\\s*#e53935;\\s*opacity:\\s*${SETBACK_STYLE.conflict.fillOpacity}`));
+    expect(sb).toMatch(new RegExp(`background:\\s*#c4320a;\\s*opacity:\\s*${SETBACK_STYLE.conflict.fillOpacity}`));
   });
 
   it('ohne Legende: nur der Hinweis', () => {

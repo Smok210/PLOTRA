@@ -44,26 +44,31 @@
 <style>
   .otp {
     display: flex;
-    gap: 0.5rem;
+    gap: 8px;
     justify-content: center;
   }
   .codeInput {
-    width: 2.75rem;
-    height: 3.25rem;
+    width: 44px;
+    height: 48px;
     text-align: center;
-    font-size: var(--fs-lg);
-    border: 1px solid var(--grey-200);
-    border-radius: var(--radius-md);
-    background: var(--grey-50);
-    color: var(--grey-700);
+    font: 500 18px/1 var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
+    border: 1px solid var(--linie);
+    border-radius: var(--r-knopf);
+    background: #fff;
+    color: var(--tinte);
+    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+  }
+  .codeInput:hover {
+    border-color: var(--linie-knopf);
   }
   .codeInput:focus {
     outline: none;
-    border-color: var(--green-300);
-    background: var(--white);
+    border-color: var(--v-500);
+    box-shadow: 0 0 0 3px var(--v-100);
   }
   .filled {
-    border-color: var(--green-200);
+    border-color: var(--linie-knopf);
   }
   @media (max-width: 400px) {
     .codeInput {

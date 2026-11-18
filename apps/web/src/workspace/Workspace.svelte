@@ -284,7 +284,7 @@
           onFloat={() => chatLayout.update((c) => ({ ...c, floating: true }))}
         />
       {/if}
-      <main class="viewport" aria-label={t('Scenario viewport')}>
+      <main class="viewport" class:panel-open={ws.panelOpen} aria-label={t('Scenario viewport')}>
         <Viewport bind:this={viewport} onContextLoaded={(b) => (contextBuildings = b)} onContextSelect={(c) => (contextSelection = c)} />
 
         {#if ws.panelOpen}
@@ -378,9 +378,9 @@
     overflow: hidden;
   }
   .desktop-hint {
-    background: var(--grey-600);
-    color: var(--white);
-    font-size: var(--fs-xs);
+    background: var(--g-900);
+    color: var(--g-text);
+    font-size: 12px;
     text-align: center;
     padding: 0.35rem 1rem;
   }
@@ -403,74 +403,87 @@
   .body.dock-right {
     flex-direction: row-reverse;
   }
+  /* --ws-left: Breite, die das angedockte Schritt-Panel links belegt. Die Schwebeelemente (Assistent, Legende,
+     Werkzeugleisten, Hinweise) lesen sie, damit sie auf der freien Arbeitsfläche liegen. */
   .viewport {
+    --ws-left: 0px;
     position: relative;
     flex: 1;
     min-width: 0;
     overflow: hidden;
   }
+  .viewport.panel-open {
+    --ws-left: var(--ws-panel-w);
+  }
+  @media (max-width: 640px) {
+    .viewport.panel-open {
+      --ws-left: 0px;
+    }
+  }
+  /* 44-px-Leiste wie das App-Fenster der Website, Arbeitsfläche #F3F5F4 */
   .scene-page {
-    --topbar-height: 56px;
-    background: var(--ui-app);
+    --topbar-height: 44px;
+    background: var(--flaeche);
   }
   .panel-reopen {
     position: absolute;
     top: var(--ws-gap);
     left: var(--ws-gap);
     z-index: 20;
-    height: 40px;
+    height: 36px;
     display: flex;
     align-items: center;
     gap: 6px;
     padding: 0 8px 0 12px;
-    border-radius: var(--ui-r);
-    font-size: var(--ui-fs-2);
-    font-weight: 500;
-    color: var(--ui-text);
-    transition: background var(--ui-fast) ease-out;
+    border-radius: var(--r-panel);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--tinte);
+    transition: background-color 160ms var(--kurve);
   }
   .panel-reopen:hover {
-    background: var(--ui-hover);
+    background: var(--hover);
   }
   .panel-reopen :global(svg) {
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
   .agent-fab {
     position: absolute;
-    left: var(--ws-gap);
+    left: calc(var(--ws-left) + var(--ws-gap));
     bottom: var(--ws-gap);
     z-index: 30;
     width: 48px;
     height: 48px;
     display: grid;
     place-items: center;
-    border-radius: var(--ui-r);
-    color: var(--ui-text-2);
+    border-radius: var(--r-panel);
+    color: var(--tinte-2);
     transition:
-      background var(--ui-fast) ease-out,
-      color var(--ui-fast) ease-out;
+      background-color 160ms var(--kurve),
+      color 160ms var(--kurve);
   }
-  /* gleiche Höhe wie die Leisten unten (48 px), schwebende Fläche mit Haarlinie. Das Symbol ist neutral:
+  /* gleiche Höhe wie die Leisten unten (48 px), Schwebepanel. Das Symbol ist neutral:
      Violett ist ein Zustand, und der Knopf ist nur zu sehen, solange der Assistent geschlossen ist. */
   .agent-fab:hover {
-    color: var(--ui-text);
-    background: var(--ui-hover);
+    color: var(--tinte);
+    background: var(--hover);
   }
 
   .computing {
     position: absolute;
-    top: 1rem;
-    left: 50%;
+    top: var(--ws-gap);
+    left: calc(50% + var(--ws-left) / 2);
     transform: translateX(-50%);
     z-index: 30;
-    background: var(--white);
-    padding: 0.5rem 1rem;
-    border-radius: var(--ui-r-sm);
-    box-shadow: var(--shadow-md);
+    background: #fff;
+    padding: 8px 14px;
+    border-radius: var(--r-panel);
+    box-shadow: var(--ui-float-shadow);
     display: flex;
-    gap: 0.5rem;
+    gap: 8px;
     align-items: center;
-    font-size: var(--fs-xs);
+    font-size: 13px;
+    color: var(--tinte);
   }
   @media (max-width: 640px) {
     .agent-fab {

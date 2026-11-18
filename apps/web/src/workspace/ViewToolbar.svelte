@@ -120,8 +120,8 @@
       {#if ws.colorBy === 'heights'}
         <ul class="legend">
           <li><span class="color-dot marker" style:background-color="#ffffff" style:border-color="#5b4ba3"></span><span class="legend-label">{t('Building roofs')}</span></li>
-          <li><span class="color-dot marker" style:background-color="#eef4f1" style:border-color="#8fc4b5"></span><span class="legend-label">{t('Terrain')}</span></li>
-          <li><span class="color-dot marker" style:background-color="#f3f1f7" style:border-color="#c9bfe4"></span><span class="legend-label">{t('Context buildings')}</span></li>
+          <li><span class="color-dot marker" style:background-color="#e4f0ec" style:border-color="#c3d0cc"></span><span class="legend-label">{t('Terrain')}</span></li>
+          <li><span class="color-dot marker" style:background-color="#f6f3fc" style:border-color="#c9bee6"></span><span class="legend-label">{t('Context buildings')}</span></li>
         </ul>
         <span class="note">
           {ws.terrain3d
@@ -250,14 +250,11 @@
     gap: 0.5rem;
   }
   .cam-val {
-    font-size: var(--fs-xs);
-    color: var(--grey-700);
+    font: 500 12.5px/1.3 var(--font-family-mono);
+    color: var(--tinte);
     font-variant-numeric: tabular-nums;
-    font-family: var(--font-family-num);
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
   }
-  /* wie ui/Slider: violette Kante, Griff als Grenzpunkt */
+  /* wie ui/Slider: Schiene 4 px, Füllung Violett (harter Stopp), Ringgriff */
   .cam-slider {
     appearance: none;
     width: 100%;
@@ -266,56 +263,68 @@
     cursor: pointer;
   }
   .cam-slider::-webkit-slider-runnable-track {
-    height: 2px;
+    height: 4px;
     border-radius: 2px;
-    background: linear-gradient(to right, var(--blue-400) var(--pct), var(--ui-line) var(--pct));
+    background: linear-gradient(to right, var(--v-500) var(--pct), var(--segment) var(--pct));
   }
   .cam-slider::-moz-range-track {
-    height: 2px;
-    background: linear-gradient(to right, var(--blue-400) var(--pct), var(--ui-line) var(--pct));
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(to right, var(--v-500) var(--pct), var(--segment) var(--pct));
   }
   .cam-slider::-webkit-slider-thumb {
     appearance: none;
     box-sizing: border-box;
     width: 14px;
     height: 14px;
-    margin-top: -6px;
+    margin-top: -5px;
     border-radius: 50%;
-    background: var(--white);
-    border: 3px solid var(--grey-700);
+    background: #fff;
+    border: 2px solid var(--v-500);
+    transition: box-shadow 160ms var(--kurve);
   }
   .cam-slider::-moz-range-thumb {
     box-sizing: border-box;
     width: 14px;
     height: 14px;
     border-radius: 50%;
-    background: var(--white);
-    border: 3px solid var(--grey-700);
+    background: #fff;
+    border: 2px solid var(--v-500);
+  }
+  .cam-slider:hover::-webkit-slider-thumb,
+  .cam-slider:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 4px var(--v-100);
+  }
+  .cam-slider:focus-visible {
+    outline: none;
   }
   .cam-ends {
     display: flex;
     justify-content: space-between;
-    font-size: var(--ui-fs-1);
-    color: var(--grey-500);
+    font-size: 11.5px;
+    color: var(--tinte-2);
     margin-top: -0.2rem;
   }
+  /* Neigung: Segmentschiene */
   .chips {
     display: flex;
-    gap: 2px;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r-sm);
+    gap: 0;
+    background: var(--segment);
+    border-radius: var(--r-knopf);
     padding: 2px;
     margin-bottom: 0.3rem;
   }
   .chips button {
     flex: 1;
-    font-size: var(--fs-xs);
+    font-size: 12px;
     padding: 0.25rem 0.3rem;
-    border-radius: var(--radius-xs);
-    color: var(--grey-700);
+    border-radius: var(--r-reiter);
+    color: var(--tinte-2);
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve), box-shadow 160ms var(--kurve);
   }
   .chips button:hover {
-    background: var(--ui-hover);
+    background: #fff;
+    color: var(--tinte);
   }
   .terrain-3d {
     display: flex;
@@ -341,7 +350,7 @@
   }
   .ramp {
     height: 8px;
-    border-radius: var(--ui-r-sm);
+    border-radius: var(--r-balken);
   }
   .ramp-labels {
     display: flex;
@@ -354,8 +363,8 @@
     align-items: center;
     gap: 10px;
     padding: 8px 10px;
-    border-radius: var(--ui-r);
-    background: var(--ui-sunken);
+    border-radius: var(--r-kasten);
+    background: var(--salbei-2);
   }
   .site-glyph {
     display: inline-flex;
@@ -369,16 +378,16 @@
     font-size: var(--ui-fs-1);
   }
   .site-fig b {
-    font-size: var(--ui-fs-2);
-    font-weight: 600;
+    font-size: 12.5px;
+    font-weight: 500;
     color: var(--ui-text);
   }
   .sep {
     width: 1px;
-    height: 20px;
+    height: 18px;
     align-self: center;
-    margin: 0 2px;
-    background: var(--ui-line);
+    margin: 0 4px;
+    background: var(--linie);
   }
   .view-toolbar {
     position: absolute;
@@ -396,18 +405,17 @@
     gap: 2px;
     padding: 4px;
   }
+  /* „3D“/„2D“ ist ein Kürzel: DM Mono */
   .text-btn {
     width: 40px;
     height: 40px;
-    border-radius: var(--ui-r-sm);
-    font-size: var(--ui-fs-2);
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    color: var(--ui-text);
-    transition: background var(--ui-fast) ease-out;
+    border-radius: var(--r-knopf-s);
+    font: 500 12px/1 var(--font-family-mono);
+    color: var(--tinte);
+    transition: background-color 160ms var(--kurve);
   }
   .text-btn:hover {
-    background: var(--ui-hover);
+    background: var(--hover);
   }
   /* Zifferblatt: der einzige Kreis der Leiste, auf Leistenhöhe */
   .compass {
@@ -421,7 +429,7 @@
     justify-content: center;
   }
   .compass:hover {
-    background: var(--ui-hover);
+    background: var(--hover);
   }
   .dial {
     position: relative;
@@ -433,9 +441,8 @@
     transition: transform 0.1s linear;
   }
   .north {
-    font-size: 11px;
-    font-weight: 700;
-    color: var(--grey-700);
+    font: 500 11px/1 var(--font-family-mono);
+    color: var(--tinte);
   }
   .needle {
     position: absolute;
@@ -446,7 +453,7 @@
     transform: translateX(-50%);
     border-left: 4px solid transparent;
     border-right: 4px solid transparent;
-    border-bottom: 7px solid var(--blue-400);
+    border-bottom: 7px solid var(--v-500);
   }
   .map-popover {
     position: absolute;
@@ -454,17 +461,33 @@
     bottom: calc(100% + 8px);
     max-height: calc(100vh - 9rem);
     overflow-y: auto;
-    background: var(--white);
-    border-radius: var(--ui-r);
-    box-shadow: var(--shadow-md);
-    padding: 0.9rem;
+    background: #fff;
+    border-radius: var(--r-panel);
+    box-shadow: var(--ui-float-shadow);
+    padding: 16px;
     min-width: 13rem;
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
+    gap: 10px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--linie-knopf) transparent;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .map-popover {
+      animation: auf 240ms var(--kurve);
+    }
+  }
+  @keyframes auf {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.985);
+    }
   }
   h6 {
-    font-size: var(--fs-xs);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+    color: var(--tinte);
   }
   .colour-menu {
     gap: 2px;
@@ -481,28 +504,28 @@
     width: 100%;
     min-width: 0;
     padding: 0.5rem 0.75rem;
-    border-radius: var(--ui-r-sm);
-    color: var(--grey-700);
+    border-radius: var(--r-knopf-s);
+    color: var(--tinte);
     text-align: left;
-    transition: background-color var(--ui-fast) ease-out;
+    transition: background-color 160ms var(--kurve);
   }
   .option:hover {
-    background-color: var(--ui-hover);
+    background-color: var(--hover);
   }
   .option.selected {
-    background-color: var(--blue-50);
+    background-color: var(--v-50);
   }
   .option.selected :global(svg) {
-    color: var(--blue-400);
+    color: var(--v-500);
   }
   .swatch {
     display: flex;
     flex-shrink: 0;
     width: 2rem;
     height: 2rem;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-knopf-s);
     overflow: hidden;
-    box-shadow: inset 0 0 0 1px #00000014;
+    box-shadow: inset 0 0 0 1px rgba(22, 51, 47, 0.1);
   }
   .swatch > span {
     flex: 1;
@@ -514,13 +537,13 @@
     min-width: 0;
   }
   .opt-label {
-    font-size: var(--fs-h6, var(--fs-sm));
+    font-size: 13px;
     font-weight: 600;
   }
   .description {
     overflow: hidden;
-    font-size: var(--fs-xs);
-    color: var(--grey-500);
+    font-size: 12px;
+    color: var(--tinte-2);
     white-space: nowrap;
     text-overflow: ellipsis;
   }
@@ -531,58 +554,68 @@
     max-height: 14rem;
     margin: 6px 0 0;
     padding: 10px 0.75rem 4px;
-    border-top: 1px solid var(--grey-200);
+    border-top: 1px solid var(--linie-2);
     overflow-y: auto;
     list-style: none;
-    font-size: var(--fs-sm);
-    color: var(--grey-600);
+    font-size: 12px;
+    color: var(--tinte-2);
   }
   .legend li {
     display: flex;
     align-items: center;
     gap: 0.5rem;
   }
+  /* Farbfeld wie in den Legenden der Website: 9×9, Radius 2 */
   .color-dot {
     flex-shrink: 0;
-    width: 0.75rem;
-    height: 0.75rem;
-    border: 1px solid var(--grey-300);
-    border-radius: 50%;
+    width: 9px;
+    height: 9px;
+    border: 1px solid rgba(22, 51, 47, 0.12);
+    border-radius: var(--r-balken);
   }
   /* Höhenmarken: Legende zeigt die Marke selbst (Fläche + Kante wie HEIGHT_LABEL_STYLES in SceneView) */
   .color-dot.marker {
     width: 1rem;
     height: 0.625rem;
     border-width: 1.5px;
-    border-radius: 3px;
+    border-radius: var(--r-balken);
   }
   .legend-label {
     min-width: 0;
     overflow-wrap: anywhere;
   }
   .legend-range {
+    font: 500 11.5px/1.3 var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--tinte);
     flex-shrink: 0;
     margin-left: auto;
     text-align: right;
     white-space: nowrap;
   }
   .note.bad {
-    color: var(--ui-warn);
+    color: var(--ui-warn-text);
   }
   .note :global(.rule) {
     display: block;
     color: var(--ui-text-3);
   }
   .note {
-    font-size: var(--ui-fs-1);
-    color: var(--grey-500);
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--tinte-2);
     margin-top: -0.35rem;
   }
+  /* Textlink-Knopf: Violett 600, Unterstreichung erst auf Hover */
   .link {
+    align-self: flex-start;
     text-align: left;
-    font-size: var(--fs-xs);
-    color: var(--blue-400);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--v-500);
+    text-underline-offset: 3px;
+  }
+  .link:hover {
     text-decoration: underline;
-    text-underline-offset: 2px;
   }
 </style>

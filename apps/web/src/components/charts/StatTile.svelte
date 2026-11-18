@@ -21,40 +21,42 @@
 </div>
 
 <style>
+  /* Website-Sprache (18.11.2026): Bezeichnung DM Sans gedämpft, Wert DM Mono 500 (--font-family-num; die
+     Präsentationsblätter setzen sie in `.report` auf DM Sans zurück), Einheit DM Mono 400 gedämpft. */
   .tile {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 3px;
     min-width: 0;
   }
   .lbl {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
     font-size: var(--chart-fs, var(--ui-fs-1));
     white-space: nowrap;
   }
   .val {
     font-family: var(--font-family-num);
     font-variant-numeric: tabular-nums;
-    color: var(--ui-text);
-    font-size: var(--chart-fs-value, var(--ui-fs-4));
-    font-weight: 600;
-    line-height: 1.2;
-    letter-spacing: -0.01em;
+    color: var(--tinte);
+    font-size: var(--chart-fs-value, 20px);
+    font-weight: 500;
+    line-height: 1.15;
+    letter-spacing: -0.03em;
     white-space: nowrap;
   }
   .unit {
-    margin-left: 4px;
-    color: var(--ui-text-3);
-    font-size: var(--chart-fs, var(--ui-fs-1));
+    margin-left: 3px;
+    color: var(--tinte-2);
+    font-size: var(--chart-fs, 11.5px);
     font-weight: 400;
     letter-spacing: 0;
   }
   .sub {
     color: var(--ui-text-3);
-    font-size: var(--chart-fs, var(--ui-fs-1));
+    font-size: var(--chart-fs, 11.5px);
     line-height: 1.35;
   }
 </style>

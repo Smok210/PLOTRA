@@ -1,3 +1,9 @@
+<script lang="ts" module>
+  import { persisted as persistedStore } from '../../lib/stores/ui';
+  /** Grafik oder Tabelle – geteilt mit StepPanel, das danach den Hauptknopf der Ansicht wählt. */
+  export const statisticsView = persistedStore<'charts' | 'table'>('statisticsView', 'charts');
+</script>
+
 <script lang="ts">
   // Kennzahlen: zuerst als Grafik (Kacheln, Messbalken, Anteile, Rangfolgen), auf Wunsch als Tabelle (Lauf 2, 2026-11-10).
   import StatTable from './StatTable.svelte';
@@ -7,7 +13,6 @@
   import Button from '../../components/ui/Button.svelte';
   import Icon from '../../components/ui/Icon.svelte';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
-  import StatTile from '../../components/charts/StatTile.svelte';
   import Meter from '../../components/charts/Meter.svelte';
   import SegmentBar from '../../components/charts/SegmentBar.svelte';
   import RankBars from '../../components/charts/RankBars.svelte';
@@ -53,7 +58,7 @@
   }
 
   // Grafik oder Tabelle
-  const mode = persisted<'charts' | 'table'>('statisticsView', 'charts');
+  const mode = statisticsView;
   const report = $derived(
     buildReport(scope, ws.stats, { norm: $norm, mixTarget: ws.mixTarget, objects: ws.objects, saved: storage.get<any[]>('buildableAreasInputs', []), zoneId: zoneId === 'all' ? undefined : zoneId })
   );
@@ -112,20 +117,29 @@
 {#if $mode === 'charts'}
   {#if !hasBuildings}
     <div class="empty">
-      <Icon name="chart" size={28} />
       <p>{t('No buildings yet.')}</p>
       <p class="note">{t('Generate or draw buildings in the step "Massing" to see the figures here.')}</p>
     </div>
   {:else}
-    <div class="tiles">
-      <StatTile label={T.gfa} title={t('Gross floor area')} value={formatNumber(A.grossFloorArea, 0)} unit="m²" sub={t('{n} buildings · avg. {f} floors', { n: Q.numberOfBuildings, f: formatNumber(Q.averageFloors, 1) })} />
-      <StatTile label={T.nia} title={t('Net internal area')} value={formatNumber(A.netInternalArea, 0)} unit="m²" sub={R.niaGfaRatio === undefined ? undefined : t('{pct} of the {term}', { pct: `${pct(R.niaGfaRatio)} %`, term: T.gfa })} />
-      <StatTile label={t('Apartments')} value={formatNumber(Q.numberOfUnits, 0)} sub={Q.numberOfUnits ? t('avg. {a} m²', { a: formatNumber(A.averageUnitSize, 0) }) : undefined} />
-      <StatTile label={t('Parking spots')} value={formatNumber(Q.numberOfParkingSpots, 0)} sub={R.parkingPerApartment === undefined ? undefined : t('{r} per apartment', { r: formatNumber(R.parkingPerApartment, 2) })} />
-    </div>
+    <!-- Kennzahlen als Wertzeilen wie im Panel auf plotra.ai: Name gedämpft links, Wert rechts in DM Mono;
+         die Nebenangabe als leise Zeile darunter (17.11.: statt 2×2-Großzahlen). -->
+    <dl class="kennzahlen">
+      {#each [
+        { label: T.gfa, title: t('Gross floor area'), value: formatNumber(A.grossFloorArea, 0), unit: 'm²', sub: t('{n} buildings · avg. {f} floors', { n: Q.numberOfBuildings, f: formatNumber(Q.averageFloors, 1) }) },
+        { label: T.nia, title: t('Net internal area'), value: formatNumber(A.netInternalArea, 0), unit: 'm²', sub: R.niaGfaRatio === undefined ? undefined : t('{pct} of the {term}', { pct: `${pct(R.niaGfaRatio)} %`, term: T.gfa }) },
+        { label: t('Apartments'), title: undefined, value: formatNumber(Q.numberOfUnits, 0), unit: undefined, sub: Q.numberOfUnits ? t('avg. {a} m²', { a: formatNumber(A.averageUnitSize, 0) }) : undefined },
+        { label: t('Parking spots'), title: undefined, value: formatNumber(Q.numberOfParkingSpots, 0), unit: undefined, sub: R.parkingPerApartment === undefined ? undefined : t('{r} per apartment', { r: formatNumber(R.parkingPerApartment, 2) }) }
+      ] as k (k.label)}
+        <div class="kz">
+          <dt title={k.title}>{k.label}</dt>
+          <dd class="wert">{k.value}{#if k.unit}<span class="u">{k.unit}</span>{/if}</dd>
+          {#if k.sub}<dd class="kz-sub">{k.sub}</dd>{/if}
+        </div>
+      {/each}
+    </dl>
 
     <section class="block" aria-label={t('Site potential')}>
-      <h4>{t('Site potential')}{#if A.siteArea !== undefined}<span class="aside">{formatNumber(A.siteArea, 0)} m²</span>{/if}</h4>
+      <h4>{t('Site potential')}{#if A.siteArea !== undefined}<span class="aside num-aside">{formatNumber(A.siteArea, 0)} <span class="u">m²</span></span>{/if}</h4>
       {#if A.siteArea === undefined}
         <p class="note">{t('Draw a site boundary to see the ratios and the use of the plot.')}</p>
       {:else}
@@ -269,38 +283,73 @@
 
 
 <style>
+  /* Website-Sprache (18.11.2026): Abschnitte zwischen Haarlinien, Werte in DM Mono, Tabellen wie `.gr-mix__tabelle`,
+     Balken Radius 2 in Fliedertönen; Verstoß gelborange. */
   .controls {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 6px;
-    margin-bottom: 12px;
+    margin-bottom: 14px;
   }
   .spacer {
     flex: 1;
   }
-  .tiles {
+  .kennzahlen {
+    margin: 0;
+  }
+  .kz {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px 12px;
-    margin-top: 4px;
+    grid-template-columns: 1fr auto;
+    align-items: baseline;
+    column-gap: 12px;
+    padding: 7px 0;
+  }
+  .kz + .kz {
+    border-top: 1px solid var(--linie-2);
+  }
+  .kz dt {
+    font-size: var(--fs-ui);
+    color: var(--tinte-2);
+  }
+  .kz .wert {
+    margin: 0;
+    font: 500 var(--fs-wert) var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--tinte);
+    text-align: right;
+    white-space: nowrap;
+  }
+  .kz .wert .u {
+    margin-left: 3px;
+    font-weight: 400;
+    font-size: 11.5px;
+    color: var(--tinte-2);
+  }
+  .kz-sub {
+    grid-column: 1 / -1;
+    margin: 1px 0 0;
+    font-size: 11.5px;
+    line-height: 1.35;
+    color: var(--tinte-2);
   }
   .block {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    margin-top: 18px;
-    padding-top: 16px;
-    border-top: 1px solid var(--ui-line);
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--linie-2);
   }
   h4 {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: 0 0 4px;
-    font-size: var(--ui-fs-2);
+    margin: 0 0 2px;
+    font-size: var(--fs-ui);
     font-weight: 600;
-    color: var(--ui-text);
+    letter-spacing: -0.005em;
+    color: var(--tinte);
   }
   .aside {
     margin-left: auto;
@@ -309,8 +358,21 @@
     gap: 4px;
     font-size: var(--ui-fs-1);
     font-weight: 400;
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
+  }
+  /* reiner Wert (Grundstücksfläche) in DM Mono */
+  .num-aside {
+    font: 500 var(--fs-wert) var(--font-family-mono);
+    color: var(--tinte);
+  }
+  .num-aside .u {
+    font-weight: 400;
+    font-size: 11.5px;
+    color: var(--tinte-2);
+  }
+  .aside.warn {
+    color: var(--ui-warn-text);
   }
   .aside.warn :global(svg),
   .note.warn :global(svg) {
@@ -319,14 +381,14 @@
   .sub-title {
     margin-top: 4px;
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
   .key {
     display: flex;
     align-items: center;
     gap: 12px;
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-3);
+    font-size: 11.5px;
+    color: var(--tinte-2);
   }
   .key span {
     display: inline-flex;
@@ -339,144 +401,159 @@
   .k-bar {
     width: 12px;
     height: 6px;
-    border-radius: 0 2px 2px 0;
-    background: var(--ui-accent);
+    border-radius: var(--r-balken);
+    background: var(--v-300);
   }
   .k-mark {
-    width: 2px;
+    width: 1.5px;
     height: 12px;
-    border-radius: 1px;
-    background: var(--ui-text);
+    background: var(--tinte);
   }
   .actions {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
   }
+  /* leerer Zustand: Satz, kein Symbol */
   .empty {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    padding: 28px 12px;
-    text-align: center;
-    color: var(--ui-text-3);
+    gap: 4px;
+    padding: 8px 0;
   }
   .empty p {
     margin: 0;
-    color: var(--ui-text-2);
-    font-size: var(--ui-fs-2);
+    color: var(--tinte);
+    font-size: var(--ui-fs-titel);
+    font-weight: 600;
+    letter-spacing: -0.01em;
   }
   .note,
   .empty .note {
     margin: 0;
     font-size: var(--ui-fs-1);
+    font-weight: 400;
+    letter-spacing: 0;
     line-height: 1.45;
-    color: var(--ui-text-3);
+    color: var(--tinte-2);
   }
   .note.warn {
     display: flex;
     align-items: center;
     gap: 5px;
-    color: var(--ui-text-2);
+    color: var(--ui-warn-text);
   }
 
   /* Tabellenansicht */
-  /* Filter als schlichte Umschaltwörter in einer Zeile: gewählt = Textfarbe mit violetter Unterkante */
+  /* Filter als kleine Umschalter (Mehrfachwahl): gewählt = Fliederhauch mit violettem Innenring */
   .tabs {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 12px;
-    margin-bottom: 16px;
-    border-bottom: 1px solid var(--ui-line);
+    gap: 6px;
+    margin-bottom: 14px;
   }
   .tab {
-    padding: 6px 0;
-    margin-bottom: -1px;
-    border-bottom: 2px solid transparent;
+    height: 26px;
+    padding: 0 9px;
+    border-radius: var(--r-knopf-s);
+    box-shadow: inset 0 0 0 1px var(--linie-knopf);
+    background: #fff;
     font-size: var(--ui-fs-1);
     font-weight: 500;
-    color: var(--ui-text-2);
-    transition: color var(--ui-fast) var(--ui-ease), border-color var(--ui-fast) var(--ui-ease);
+    color: var(--tinte-2);
+    transition: color 160ms var(--kurve), background-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
   }
   .tab:hover {
-    color: var(--ui-text);
+    color: var(--tinte);
+    box-shadow: inset 0 0 0 1px var(--tinte);
   }
   .tab.active {
-    color: var(--ui-text);
-    border-bottom-color: var(--ui-select);
+    color: var(--tinte);
+    background: var(--v-50);
+    box-shadow: inset 0 0 0 1px var(--v-500);
   }
   .tab:focus-visible {
-    outline: 2px solid var(--ui-select);
+    outline: 2px solid var(--v-500);
     outline-offset: 2px;
-    border-radius: var(--ui-r-sm);
   }
   .mix {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    margin-bottom: 1rem;
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--linie-2);
+  }
+  .mix:first-child {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
   }
   .score {
     display: flex;
     align-items: baseline;
     gap: 8px;
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
     font-size: var(--ui-fs-1);
   }
   .score .value {
-    font-size: var(--ui-fs-4);
-    font-weight: 600;
-    color: var(--ui-text);
+    font: 500 20px/1.15 var(--font-family-mono);
+    letter-spacing: -0.03em;
+    color: var(--tinte);
     font-variant-numeric: tabular-nums;
-    font-family: var(--font-family-num);
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
   }
   .score.bad .value {
-    color: var(--ui-warn);
+    color: var(--ui-warn-text);
   }
   .meter {
     height: 6px;
-    border-radius: 3px;
-    background: var(--ui-sunken);
+    border-radius: var(--r-balken);
+    background: var(--segment);
     overflow: hidden;
   }
   .meter span {
     display: block;
     height: 100%;
-    border-radius: 3px;
-    background: var(--ui-accent);
+    border-radius: var(--r-balken);
+    background: var(--v-300);
+  }
+  .score.bad + .meter span {
+    background: var(--ui-warn);
   }
   table {
     width: 100%;
     border-collapse: collapse;
-    font-size: var(--ui-fs-1);
+    font-size: var(--fs-ui);
   }
   th {
     text-align: left;
-    font-weight: 500;
-    color: var(--ui-text-3);
-    padding: 4px 0;
-    border-bottom: 1px solid var(--ui-line);
+    font-size: var(--ui-fs-1);
+    font-weight: 400;
+    color: var(--tinte-2);
+    padding: 0 0 6px;
+    border-bottom: 1px solid var(--tinte);
   }
   td {
-    padding: 4px 0;
-    color: var(--ui-text);
+    padding: 7px 0;
+    color: var(--tinte);
+    border-bottom: 1px solid var(--linie-2);
   }
   .num {
     text-align: right;
     white-space: nowrap;
+    font: 500 var(--fs-wert) / 14px var(--font-family-mono);
     font-variant-numeric: tabular-nums;
-    font-family: var(--font-family-num);
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
+  }
+  th.num {
+    font: 400 var(--ui-fs-1) var(--font-family-sans);
   }
   td.off {
-    color: var(--ui-warn);
+    color: var(--ui-warn-text);
   }
   .count {
-    color: var(--ui-text-3);
+    font-weight: 400;
+    font-size: 11.5px;
+    color: var(--tinte-2);
   }
   .bars {
     width: 34%;
@@ -486,37 +563,45 @@
     display: block;
     height: 4px;
     min-width: 1px;
-    border-radius: 0 2px 2px 0;
+    border-radius: var(--r-balken);
   }
   .bar.target {
-    background: var(--ui-line-strong);
+    background: var(--v-200);
     margin-bottom: 2px;
   }
   .bar.actual {
-    background: var(--ui-accent);
+    background: var(--v-500);
   }
   .target-input {
     width: 3.2rem;
-    padding: 2px 4px;
+    height: 26px;
+    box-sizing: border-box;
+    padding: 0 6px;
     text-align: right;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r-sm);
-    background: var(--ui-surface);
+    border: 1px solid var(--linie);
+    border-radius: var(--r-knopf-s);
+    background: #fff;
     color: inherit;
     font: inherit;
+    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+  }
+  .target-input:hover:not(:disabled) {
+    border-color: var(--linie-knopf);
   }
   .target-input:focus {
     outline: none;
-    border-color: var(--ui-accent-line);
+    border-color: var(--v-500);
+    box-shadow: 0 0 0 3px var(--v-100);
   }
   .warn {
     margin: 0;
     font-size: var(--ui-fs-1);
-    color: var(--ui-warn);
+    color: var(--ui-warn-text);
   }
   .approx {
     margin: 14px 0 0;
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-3);
+    line-height: 1.45;
+    color: var(--tinte-2);
   }
 </style>

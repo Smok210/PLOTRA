@@ -187,9 +187,10 @@
             >
               <span class="ic"><Icon name={f.icon} size={16} /></span>
               <span class="tx">
-                <span class="ti">{t(f.title)}<span class="ext">{f.ext}</span></span>
+                <span class="ti">{t(f.title)}</span>
                 <span class="d">{off ?? t(f.desc)}</span>
               </span>
+              <span class="ext">{f.ext}</span>
             </button>
           {/each}
         </div>
@@ -211,88 +212,93 @@
 </Modal>
 
 <style>
+  /* Website-Sprache (18.11.2026): Formate als Zeilen zwischen Haarlinien (kein Kachelraster), Format-Kürzel als
+     Salbei-Marke in DM Mono rechts, gewählt = Fliederhauch mit violettem Innenring. */
   .groups {
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: 20px;
   }
   h3 {
-    margin: 0 0 8px;
+    margin: 0 0 4px;
   }
-  /* Liste statt Kartenraster (17.11.): Zeilen ohne Rahmen, Piktogramm ohne Kachel, Format als grauer Text.
-     Gewählt = zarte violette Fläche mit Haarkante. */
   .formats {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 2px 12px;
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--linie-2);
   }
   .card {
     display: flex;
-    gap: 10px;
-    align-items: flex-start;
+    gap: 12px;
+    align-items: center;
+    width: 100%;
     text-align: left;
-    border: 1px solid transparent;
-    border-radius: var(--ui-r);
-    padding: 8px;
+    border: 0;
+    border-bottom: 1px solid var(--linie-2);
+    border-radius: 0;
+    padding: 11px 10px;
     background: none;
-    color: var(--ui-text);
-    transition: border-color var(--ui-fast) var(--ui-ease), background var(--ui-fast) var(--ui-ease);
+    color: var(--tinte);
+    transition: background-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
   }
   .card:hover:not(:disabled) {
-    background: var(--ui-hover);
+    background: var(--salbei-2);
   }
   .card.selected,
   .card.selected:hover {
-    border-color: var(--ui-accent-line);
-    background: var(--ui-accent-soft);
+    background: var(--v-50);
+    box-shadow: inset 0 0 0 1px var(--v-500);
+    border-radius: var(--r-knopf-s);
   }
   .card:disabled {
     opacity: 0.5;
     cursor: not-allowed;
   }
   .card:focus-visible {
-    outline: 2px solid var(--ui-select);
+    outline: 2px solid var(--v-500);
     outline-offset: 2px;
   }
   .ic {
     display: flex;
     flex-shrink: 0;
-    padding-top: 1px;
-    color: var(--ui-text-3);
+    color: var(--tinte-2);
   }
   .card.selected .ic {
-    color: var(--ui-accent-ink);
+    color: var(--v-500);
   }
   .tx {
     display: flex;
     flex-direction: column;
     gap: 2px;
+    flex: 1;
     min-width: 0;
   }
   .ti {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
-    font-size: var(--ui-fs-2);
+    font-size: 14px;
     font-weight: 600;
+    letter-spacing: -0.005em;
   }
+  /* Format-Kürzel wie auf der Website: Salbei, DM Mono, Radius 4 */
   .ext {
-    font-size: var(--ui-fs-1);
-    font-weight: 400;
-    color: var(--ui-text-3);
+    flex: none;
+    padding: 1px 6px;
+    border-radius: var(--r-marke);
+    background: var(--salbei);
+    color: var(--tinte);
+    font: 500 11.5px/1.4 var(--font-family-mono);
   }
   .d {
-    font-size: var(--ui-fs-1);
-    line-height: 1.35;
-    color: var(--ui-text-2);
+    font-size: var(--fs-ui);
+    line-height: 1.4;
+    color: var(--tinte-2);
   }
   .foot {
     display: flex;
     align-items: center;
     gap: 16px;
-    margin-top: 18px;
+    margin-top: 24px;
     padding-top: 16px;
-    border-top: 1px solid var(--ui-line);
+    border-top: 1px solid var(--linie-2);
     min-height: 44px;
   }
   .opt {
@@ -303,12 +309,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
-  }
-  @media (max-width: 600px) {
-    .formats {
-      grid-template-columns: 1fr;
-    }
+    font-size: var(--fs-ui);
+    color: var(--tinte-2);
   }
 </style>

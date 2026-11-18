@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { clamp, clampStep, roundDisplay, formatNumber } from './util/math';
+import { clamp, clampStep, roundDisplay, formatNumber, normalizeNumberInput } from './util/math';
+import { setLocale } from './i18n/index.svelte';
 import { farFromGfa, gfaFromFar, targetRange, validateTargets, validateUnitDistribution, DEFAULT_GENERATION_INPUTS } from './far';
 import { sunPosition, localTimeToUTC } from './solar';
 import { polygonArea, polylineToPolygon, lonLatToLocal, localToLonLat } from './util/geo';
@@ -18,9 +19,23 @@ describe('clamp', () => {
   });
   it('rounds statistics (decimalPlaces -1 → tens)', () => {
     expect(roundDisplay(15369, -1)).toBe('15370');
-    expect(formatNumber(15369, -1)).toBe('15 370');
-    expect(formatNumber(12287, -1)).toBe('12 290');
-    expect(formatNumber(2562.4, 0)).toBe('2 562');
+    expect(formatNumber(15369, -1)).toBe('15,370');
+    expect(formatNumber(12287, -1)).toBe('12,290');
+    expect(formatNumber(2562.4, 0)).toBe('2,562');
+  });
+  it('groups thousands like plotra.ai in German and reads them back', async () => {
+    await setLocale('de', false);
+    try {
+      expect(formatNumber(10965, 0)).toBe('10.965');
+      expect(formatNumber(-2070, 0)).toBe('-2.070');
+      expect(formatNumber(1234.5, 1)).toBe('1.234,5');
+      expect(normalizeNumberInput('10.965')).toBe('10965');
+      expect(normalizeNumberInput('1.234,5')).toBe('1234.5');
+      expect(normalizeNumberInput('3,5')).toBe('3.5');
+      expect(normalizeNumberInput('3.5')).toBe('3.5');
+    } finally {
+      await setLocale('en', false);
+    }
   });
 });
 

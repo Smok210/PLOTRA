@@ -8,7 +8,7 @@
   <Wordmark />
   <h1>{t('Page not found')}</h1>
   <p>{t("We couldn't find the page you were looking for.")}</p>
-  <Button href="/">{t('Back to my projects')}</Button>
+  <Button variant="primary" href="/">{t('Back to my projects')}</Button>
 </main>
 
 <style>
@@ -18,21 +18,25 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 1.25rem;
+    gap: 20px;
     text-align: center;
     padding: 16px;
   }
   h1 {
-    margin: 1rem 0 0;
-    max-width: 24ch;
-    font-size: var(--fs-lg);
+    margin: 16px 0 0;
+    max-width: 18ch;
+    font-size: 32px;
     font-weight: 600;
-    color: var(--grey-700);
+    line-height: 1.06;
+    letter-spacing: -0.035em;
+    color: var(--tinte);
     text-wrap: balance;
   }
   p {
-    margin: -0.5rem 0 0;
-    color: var(--ui-text-2);
-    font-size: var(--fs-sm);
+    margin: -8px 0 4px;
+    max-width: 34em;
+    color: var(--tinte-2);
+    font-size: 15px;
+    line-height: 1.55;
   }
 </style>

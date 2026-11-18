@@ -93,6 +93,8 @@
 </div>
 
 <style>
+  /* Website-Sprache (18.11.2026): Mixbalken wie `.wb-mix` (10 px, Segmente Radius 2, Fliederstufen aus
+     unitTypeColor), Zeilenschienen 6 px #EAEFED mit hartem Stopp, Werte DM Mono. */
   .mix {
     display: flex;
     flex-direction: column;
@@ -102,24 +104,24 @@
   .stack {
     display: flex;
     gap: 2px;
-    height: 8px;
-    margin-bottom: 4px;
+    height: 10px;
+    margin-bottom: 6px;
   }
   .seg {
     min-width: 2px;
-    border-radius: 2px;
+    border-radius: var(--r-balken);
   }
   .seg.rest {
-    background: var(--ui-sunken);
-    outline: 1px dashed var(--ui-line-strong);
+    background: var(--segment);
+    outline: 1px dashed var(--linie-knopf);
     outline-offset: -1px;
   }
   .row {
     display: grid;
-    grid-template-columns: 26px 4.6rem 1fr 3.2rem;
+    grid-template-columns: 26px 4.6rem 1fr 3.4rem;
     align-items: center;
     gap: 8px;
-    color: var(--ui-text);
+    color: var(--tinte);
   }
   .row.off {
     color: var(--ui-text-3);
@@ -134,11 +136,12 @@
     min-width: 0;
   }
   .n {
+    font-size: var(--fs-wert);
     font-weight: 500;
   }
   .sp {
-    color: var(--ui-text-3);
-    font-size: var(--ui-fs-1);
+    color: var(--tinte-2);
+    font-size: 11px;
     white-space: nowrap;
   }
   .bar {
@@ -155,35 +158,36 @@
     background: transparent;
     cursor: pointer;
   }
+  /* harter Stopp = Füllung der Schiene, kein Verlauf */
   .bar input::-webkit-slider-runnable-track {
-    height: 8px;
-    border-radius: 0 4px 4px 0;
-    background: linear-gradient(to right, var(--c) var(--pct), var(--ui-sunken) var(--pct));
+    height: 6px;
+    border-radius: var(--r-balken);
+    background: linear-gradient(to right, var(--c) var(--pct), var(--segment) var(--pct));
   }
   .bar input::-moz-range-track {
-    height: 8px;
-    border-radius: 0 4px 4px 0;
-    background: linear-gradient(to right, var(--c) var(--pct), var(--ui-sunken) var(--pct));
+    height: 6px;
+    border-radius: var(--r-balken);
+    background: linear-gradient(to right, var(--c) var(--pct), var(--segment) var(--pct));
   }
   .bar input::-webkit-slider-thumb {
     appearance: none;
-    width: 4px;
-    height: 16px;
+    width: 3px;
+    height: 14px;
     margin-top: -4px;
-    border-radius: 2px;
-    background: var(--ui-text);
+    border-radius: 1px;
+    background: var(--tinte);
   }
   .bar input::-moz-range-thumb {
-    width: 4px;
-    height: 16px;
+    width: 3px;
+    height: 14px;
     border: none;
-    border-radius: 2px;
-    background: var(--ui-text);
+    border-radius: 1px;
+    background: var(--tinte);
   }
   .bar input:focus-visible {
-    outline: 2px solid var(--ui-select);
+    outline: 2px solid var(--v-500);
     outline-offset: 2px;
-    border-radius: 4px;
+    border-radius: var(--r-marke);
   }
   /* Ist-Anteil: kleine Marke unter dem Balken */
   .cur {
@@ -194,7 +198,7 @@
     margin-left: -4px;
     border-left: 4px solid transparent;
     border-right: 4px solid transparent;
-    border-bottom: 5px solid var(--ui-text-2);
+    border-bottom: 5px solid var(--tinte-2);
     pointer-events: none;
   }
   .pct {
@@ -205,26 +209,33 @@
   .pct input {
     width: 100%;
     min-width: 0;
+    height: 26px;
+    box-sizing: border-box;
     text-align: right;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r-sm);
-    padding: 3px 5px;
-    background: var(--ui-surface);
+    border: 1px solid var(--linie);
+    border-radius: var(--r-knopf-s);
+    padding: 0 6px;
+    background: #fff;
     color: inherit;
-    font-size: var(--ui-fs-1);
+    font-size: var(--fs-wert);
+    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+  }
+  .pct input:hover {
+    border-color: var(--linie-knopf);
   }
   .pct input:focus {
     outline: none;
-    border-color: var(--ui-accent-line);
+    border-color: var(--v-500);
+    box-shadow: 0 0 0 3px var(--v-100);
   }
   .foot {
     display: flex;
     align-items: center;
     gap: 8px;
     min-height: 24px;
-    padding-top: 6px;
-    border-top: 1px solid var(--ui-line);
-    color: var(--ui-text-3);
+    padding-top: 7px;
+    border-top: 1px solid var(--linie-2);
+    color: var(--tinte-2);
   }
   .legend,
   .err {
@@ -242,11 +253,11 @@
     height: 0;
     border-left: 4px solid transparent;
     border-right: 4px solid transparent;
-    border-bottom: 5px solid var(--ui-text-2);
+    border-bottom: 5px solid var(--tinte-2);
   }
   .sum {
-    font-weight: 600;
-    color: var(--ui-text);
+    font-size: var(--fs-wert);
+    color: var(--tinte);
   }
   .sum.bad {
     color: var(--ui-danger);
@@ -254,11 +265,16 @@
   .reset {
     display: inline-flex;
     padding: 4px;
-    border-radius: var(--ui-r-sm);
-    color: var(--ui-text-2);
+    border-radius: var(--r-knopf-s);
+    color: var(--tinte-2);
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
   }
   .reset:hover {
-    background: var(--ui-sunken);
-    color: var(--ui-text);
+    background: var(--hover);
+    color: var(--tinte);
+  }
+  .reset:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
   }
 </style>

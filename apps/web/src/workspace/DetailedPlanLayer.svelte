@@ -8,6 +8,7 @@
   import { unitTypeColor } from '../lib/scene/SceneView';
   import { t } from '../lib/i18n/index.svelte';
   import { ZI_TO_UNIT, type FpDraw, type FpVariant, type PtM } from '../lib/workspace/floorPlanDto';
+  import PlanSelection from './PlanSelection.svelte';
   import { drawFromModel, type PlanModelEdit, type PmDoor, type PmSymbol } from '../lib/workspace/planModelDraw';
 
   interface Props {
@@ -29,8 +30,10 @@
     selectedFp?: string | null;
     /** Bauteile mit Hinweis aus der schnellen Prüfung */
     flagged?: ReadonlySet<string>;
+    /** Blatt-Einheiten je Bildschirmpixel (Auswahlrahmen) */
+    px?: number;
   }
-  let { items, tf, fs, labels, furniture = true, order, selectedKey, onselect, edits, editing = false, selectedFp = null, flagged }: Props = $props();
+  let { items, tf, fs, labels, furniture = true, order, selectedKey, onselect, edits, editing = false, selectedFp = null, flagged, px }: Props = $props();
 
   const P = (p: PtM) => tf(p.x, p.y);
   const d = (ring: PtM[]) => ring.map((p, i) => { const [X, Y] = P(p); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ') + 'Z';
@@ -263,12 +266,15 @@
       {/each}
       </g>
     {/if}
-    {#each v.units as u (u.index)}
-      {#if selectedKey === unitKey(blockIndex, u.index)}
-        <path d={d(u.polygon)} fill="none" stroke="var(--ui-select)" stroke-width="3" vector-effect="non-scaling-stroke" pointer-events="none" />
-      {/if}
-    {/each}
   </g>
+{/each}
+<!-- Auswahlrahmen wie auf plotra.ai (violette Kante, Ringgriffe, Wertmarke) zuletzt, damit kein Abschnitt darüber liegt -->
+{#each items as { blockIndex, variant: v } (blockIndex)}
+  {#each v.units as u (u.index)}
+    {#if selectedKey === unitKey(blockIndex, u.index)}
+      <PlanSelection rings={[u.polygon.map(P)]} name={t(ZI_TO_UNIT[u.unitType])} value={`${formatNumber(u.woflvM2, 0)} m²`} px={px ?? fs * 0.1} />
+    {/if}
+  {/each}
 {/each}
 
 <style>
@@ -282,9 +288,11 @@
   .pick {
     cursor: grab;
   }
+  /* Hover: Kante Flieder 1 px (der Auswahlrahmen selbst ist violett) */
   .unit:not(.still):hover .unit-outline,
   .unit:not(.still):focus-visible .unit-outline {
-    stroke: var(--ui-select);
-    stroke-width: 2;
+    stroke: var(--v-300);
+    stroke-width: 1.5;
+    fill: rgba(91, 75, 163, 0.05);
   }
 </style>

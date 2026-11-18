@@ -19,7 +19,7 @@
   import { getWorkspace } from '../../lib/workspace/context';
   import { DEFAULT_GENERATION_INPUTS, farFromGfa, gfaFromFar, targetRange, validateTargets, validateUnitDistribution } from '../../lib/far';
   import { centroid, footprintPolygon, pointInPolygon, polygonArea, transformPoints } from '../../lib/util/geo';
-  import { deepClone, formatNumber } from '../../lib/util/math';
+  import { deepClone, formatNumber, normalizeNumberInput } from '../../lib/util/math';
   import { storage, persisted, notify } from '../../lib/stores/ui';
   import { tooltip } from '../../lib/actions/tooltip';
   import type { GenerateOnParcelInputs, Roof, ZoneObject } from '../../lib/types';
@@ -71,7 +71,7 @@
 
   // GFA ⇄ FAR gekoppelt: GFA = FAR × Zonenfläche
   function setGfa(v: string) {
-    const n = Number(v.replace(/\s/g, '').replace(',', '.'));
+    const n = Number(normalizeNumberInput(v));
     if (!Number.isFinite(n) || n < 0) return;
     inputs.targetFloorAreaRatio = +farFromGfa(n, area).toFixed(2);
   }
@@ -85,7 +85,7 @@
     if (lo > 0) inputs.averageNumberOfFloorsMax = Math.max(inputs.averageNumberOfFloorsMin, Math.round(far / lo));
   }
   function setNum(key: 'averageNumberOfFloorsMin' | 'averageNumberOfFloorsMax' | 'maxHeight', v: string) {
-    const n = Number(v.replace(/\s/g, '').replace(',', '.'));
+    const n = Number(normalizeNumberInput(v));
     if (Number.isFinite(n)) (inputs as any)[key] = n;
   }
   /** Beschriftung ohne „[m]“: die Einheit steht im Panel als Suffix am Feld, Klammern nur in Tabellenköpfen */
@@ -148,6 +148,10 @@
     // Rückmeldung, weil der Textknopf ohne Rückfrage löscht; Rückgängig bleibt über die Kopfzeile bzw. Ctrl/⌘ + Z
     notify.info(t('{n} buildings removed. Undo with Ctrl/⌘ + Z.', { n }), t('Zone cleared'));
   }
+  // angezeigte Bezeichnung der Symbolwahlen: Option unter Zeiger/Fokus, sonst die gewählte (aus PictoPicker)
+  let shapeName = $state<string | undefined>();
+  let modeName = $state<string | undefined>();
+  let roofName = $state<string | undefined>();
 </script>
 
 <div class="gz">
@@ -160,11 +164,12 @@
       label={t('Typologies')}
       compact
       values={TYPES.filter(([k]) => !!inputs[k]).map(([k]) => k as string)}
+      bind:shown={shapeName}
       options={TYPES.map(([k, l, ic]) => ({ value: k as string, icon: ic, label: t(l) }))}
       disabled={locked}
       ontoggle={(k, on) => ((inputs as any)[k] = on)}
     />
-    <p class="hint">{TYPES.some(([k]) => !!inputs[k]) ? TYPES.filter(([k]) => !!inputs[k]).map(([, l]) => t(l)).join(', ') : t('None selected lets PLOTRA mix shapes.')}</p>
+    <p class="hint">{shapeName ? shapeName : TYPES.some(([k]) => !!inputs[k]) ? TYPES.filter(([k]) => !!inputs[k]).map(([, l]) => t(l)).join(', ') : t('None selected lets PLOTRA mix shapes.')}</p>
     <div class="box-head">
       <span class="mini-lbl" use:tooltip={{ text: t('Laubengang'), description: t('Gallery access at 9.5–12 m depth: units side by side, entered from an open gallery. Below 11 m it is used automatically, also at the corners; each wing has its gallery on one side, chosen for noise and daylight (living rooms and bedrooms towards the quiet or sunny side), and the wing that runs through to the outer corner keeps it on the courtyard side. From 11 m the corners are stair-core corner modules and the galleries face the street.') }}>{t('Laubengang')}</span>
       <Toggle checked={inputs.laubengang === true} label={t('Laubengang')} hideLabel disabled={locked} onchange={(v) => (inputs.laubengang = v ? true : undefined)} />
@@ -195,6 +200,7 @@
           label={t('Generation mode')}
           compact
           value={inputs.siteDivisionActive ? 'subdivide' : 'whole'}
+          bind:shown={modeName}
           options={[
             { value: 'whole', icon: 'mode-whole', label: t('Whole zone') },
             { value: 'subdivide', icon: 'mode-subdivide', label: t('Subdivide'), hint: t('Split the zone into blocks with streets') }
@@ -202,7 +208,7 @@
           disabled={locked}
           onchange={(v) => (inputs.siteDivisionActive = v === 'subdivide')}
         />
-        <span class="pick-name">{inputs.siteDivisionActive ? t('Subdivide') : t('Whole zone')}</span>
+        <span class="pick-name">{modeName}</span>
       </div>
       <div class="pair-col roof">
         <span class="hk-group-title">{t('Roof')}</span>
@@ -210,6 +216,7 @@
           label={t('Roof of generated buildings')}
           compact
           value={(inputs.roof?.type ?? 'flat') as string}
+          bind:shown={roofName}
           options={[
             { value: 'flat', icon: 'roof-flat', label: t('Flat') },
             { value: 'gable', icon: 'roof-gable', label: t('Gable') },
@@ -219,7 +226,7 @@
           disabled={locked}
           onchange={(v) => (inputs.roof = defaultRoof(v as Roof['type']))}
         />
-        <span class="pick-name">{t(({ flat: 'Flat', gable: 'Gable', truncatedGable: 'Truncated gable', monopitch: 'Pulpet' } as Record<string, string>)[inputs.roof?.type ?? 'flat'] ?? 'Flat')}</span>
+        <span class="pick-name">{roofName}</span>
       </div>
     </div>
     {#if inputs.siteDivisionActive}
@@ -249,7 +256,7 @@
     <span class="hk-group-title">{t('Target')}</span>
     <div class="far">
       <label class="far-lbl" for="far-in">{t('FAR')}</label>
-      <input id="far-in" class="far-num" inputmode="decimal" value={formatNumber(inputs.targetFloorAreaRatio, 1)} onchange={(e) => setFar(Number((e.currentTarget as HTMLInputElement).value.replace(/\s/g, '').replace(',', '.')))} disabled={locked} />
+      <input id="far-in" class="far-num" inputmode="decimal" value={formatNumber(inputs.targetFloorAreaRatio, 1)} onchange={(e) => setFar(Number(normalizeNumberInput((e.currentTarget as HTMLInputElement).value)))} disabled={locked} />
       <input id="gfa-in" class="gfa-num" aria-label={t('GFA [m²]')} inputmode="decimal" value={formatNumber(gfa, 0)} onchange={(e) => setGfa((e.currentTarget as HTMLInputElement).value)} disabled={locked} />
       <span class="hk-unit">{t('m² GFA')}</span>
     </div>
@@ -475,15 +482,22 @@
 </div>
 
 <style>
+  /* Website-Sprache (18.11.2026): Abschnitte zwischen Haarlinien (s-fp-gruppe), Feldnamen DM Sans gedämpft,
+     Zahlenfelder und Werte in DM Mono, gewählte Chips mit Fliederhauch und violettem Innenring. */
   .gz {
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: 14px;
   }
   .group {
     display: flex;
     flex-direction: column;
     gap: 8px;
+  }
+  .group + .group,
+  .rules {
+    padding-top: 14px;
+    border-top: 1px solid var(--linie-2);
   }
   .group-head,
   .box-head,
@@ -505,7 +519,6 @@
     gap: 6px;
     min-width: 0;
   }
-  /* Ziel ohne eingesenkte Fläche (17.11.): die Gruppe steht wie die anderen frei im Panel */
   .target {
     padding: 0;
   }
@@ -515,50 +528,55 @@
     gap: 6px;
   }
   .far-lbl {
-    font-size: var(--ui-fs-2);
-    font-weight: 600;
-    color: var(--ui-text-2);
+    font-size: var(--fs-wert);
+    font-weight: 500;
+    color: var(--tinte-2);
   }
-  /* Ein Feldstil für GFZ, BGF, Geschosse und Max. Höhe (Prüfer 17.11.): Haarlinie, 3 px, 32 px hoch; die GFZ steht
-     größer im selben Feld. Gestrichelt bleibt dem Zustand „noch nicht“ vorbehalten. */
+  /* Ein Feldstil für GFZ, BGF, Geschosse und Max. Höhe: Haarlinie, Radius 6, 32 px; Wert in DM Mono rechts */
   .far-num,
   .gfa-num,
   .num {
     box-sizing: border-box;
     height: 32px;
     padding: 0 8px;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r-sm);
-    background: var(--ui-surface);
-    color: var(--ui-text);
-    font-size: var(--ui-fs-2);
+    border: 1px solid var(--linie);
+    border-radius: var(--r-knopf-s);
+    background: #fff;
+    color: var(--tinte);
+    font: 500 var(--fs-wert) var(--font-family-mono);
     text-align: right;
     font-variant-numeric: tabular-nums;
-    transition: border-color var(--ui-fast) ease-out;
+    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
   }
   .far-num:hover:not(:disabled),
   .gfa-num:hover:not(:disabled),
   .num:hover:not(:disabled) {
-    border-color: var(--ui-line-strong);
+    border-color: var(--linie-knopf);
   }
   .far-num:focus,
   .gfa-num:focus,
   .num:focus {
     outline: none;
-    border-color: var(--ui-accent);
+    border-color: var(--v-500);
+    box-shadow: 0 0 0 3px var(--v-100);
   }
-  /* GFZ im Standardfeld: die Bedeutung trägt die Beschriftung, nicht die Schriftgröße */
+  .far-num:disabled,
+  .gfa-num:disabled,
+  .num:disabled {
+    background: var(--segment);
+    border-color: transparent;
+    color: var(--ui-text-3);
+  }
   .far-num {
     width: 4rem;
-    font-weight: 600;
   }
   .gfa-num {
     margin-left: auto;
     width: 5.5rem;
-    font-weight: 500;
   }
   .far :global(.hk-unit) {
     white-space: nowrap;
+    font-size: 11.5px;
   }
   .height-head {
     margin-top: 6px;
@@ -567,16 +585,16 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: var(--ui-fs-2);
+    font-size: var(--fs-wert);
     font-weight: 500;
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
   .mini-lbl {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    font-size: var(--ui-fs-2);
-    color: var(--ui-text);
+    font-size: var(--fs-ui);
+    color: var(--tinte);
     cursor: help;
   }
   .mini-lbl.plain {
@@ -595,56 +613,78 @@
   }
   .end {
     display: inline-flex;
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
   .hint {
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
-    line-height: 1.4;
+    color: var(--tinte-2);
+    line-height: 1.45;
   }
   .pick-name {
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    font-size: 11.5px;
+    color: var(--tinte-2);
   }
   .result {
     display: flex;
     flex-direction: column;
     font-size: var(--ui-fs-1);
-    line-height: 1.4;
-    color: var(--ui-text-2);
+    line-height: 1.45;
+    color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
   }
   .result .bad {
-    color: var(--ui-warn-ink, var(--ui-warn));
+    color: var(--ui-warn-text);
   }
   .result-actions {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
-    gap: 8px;
+    gap: 4px 12px;
   }
   .text-link.review {
     margin-left: auto;
   }
   .note {
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
-    line-height: 1.4;
+    color: var(--tinte-2);
+    line-height: 1.45;
   }
+  /* Textlink: Violett 600, Unterstreichung erst bei Hover, Chevron schiebt sich 3 px nach rechts */
   .text-link {
     display: inline-flex;
     align-items: center;
     gap: 2px;
-    font-size: var(--ui-fs-1);
-    font-weight: 500;
-    color: var(--ui-accent-strong);
+    font-size: var(--fs-wert);
+    font-weight: 600;
+    color: var(--v-500);
+    white-space: nowrap;
+  }
+  .text-link :global(svg) {
+    transition: transform 200ms var(--kurve);
   }
   .text-link:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+  .text-link:hover :global(svg) {
+    transform: translateX(3px);
+  }
+  .text-link:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
+    border-radius: var(--r-marke);
+  }
+  /* leiser Entfernen-Link: Tinte 2 mit dauerhafter, dezenter Unterstreichung (gleich wie im Gebäude-Inspector) */
   .text-link.remove {
-    color: var(--ui-text-2);
-    font-weight: 400;
+    color: var(--tinte-2);
+    font-weight: 500;
+    text-decoration: underline;
+    text-decoration-color: var(--linie-knopf);
+    text-underline-offset: 3px;
+  }
+  .text-link.remove:hover {
+    color: var(--tinte);
+    text-decoration-color: currentColor;
   }
   .metric {
     display: flex;
@@ -661,8 +701,8 @@
     color: var(--ui-text-3);
   }
   .ro-note {
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    font: 400 11.5px var(--font-family-mono);
+    color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
   }
   .num {
@@ -674,34 +714,34 @@
   .ro {
     min-width: 3.2rem;
     text-align: right;
-    font-size: var(--ui-fs-2);
-    padding: 4px 7px;
-    background: var(--ui-surface);
-    border-radius: var(--ui-r-sm);
-    color: var(--ui-text-2);
+    font: 500 var(--fs-wert) var(--font-family-mono);
+    padding: 6px 8px;
+    background: var(--segment);
+    border-radius: var(--r-knopf-s);
+    color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
   }
   .grid2 {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 6px;
+    gap: 8px;
   }
   .mini {
     display: flex;
     flex-direction: column;
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
-    gap: 3px;
+    color: var(--tinte-2);
+    gap: 4px;
   }
-  /* Feld mit Einheit als Suffix in --ui-text-3 */
+  /* Feld mit Einheit als Suffix (DM Mono, gedämpft) */
   .fld {
     display: flex;
     align-items: center;
     gap: 6px;
   }
   .fld .u {
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-3);
+    font: 400 11.5px var(--font-family-mono);
+    color: var(--tinte-2);
   }
   .fld-row {
     display: inline-flex;
@@ -711,25 +751,39 @@
   .mini input {
     flex: 1;
     min-width: 0;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r-sm);
-    padding: 4px 7px;
-    font-size: var(--ui-fs-2);
-    color: var(--ui-text);
+    height: 32px;
+    box-sizing: border-box;
+    border: 1px solid var(--linie);
+    border-radius: var(--r-knopf-s);
+    padding: 0 8px;
+    background: #fff;
+    font: 500 var(--fs-wert) var(--font-family-mono);
+    color: var(--tinte);
     text-align: right;
     font-variant-numeric: tabular-nums;
+    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+  }
+  .mini input:hover {
+    border-color: var(--linie-knopf);
+  }
+  .mini input:focus {
+    outline: none;
+    border-color: var(--v-500);
+    box-shadow: 0 0 0 3px var(--v-100);
   }
   .rules {
-    border-bottom: 1px solid var(--ui-line);
+    border-bottom: 1px solid var(--linie-2);
   }
+  /* haftende Fußzeile mit dem einen Hauptknopf des Panels, Haarlinie oben */
   .footer {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     position: sticky;
     bottom: -18px;
-    background: var(--ui-surface);
-    padding: 10px 0 4px;
+    z-index: 1;
+    background: var(--panel);
+    padding: 12px 0 6px;
     margin-top: -6px;
   }
   .dist {
@@ -752,19 +806,24 @@
     flex-direction: column;
     align-items: center;
     gap: 1px;
-    font-size: var(--ui-fs-1);
+    font: 500 11.5px var(--font-family-mono);
     font-variant-numeric: tabular-nums;
     padding: 3px 6px;
-    border: 1px solid transparent;
-    border-radius: var(--ui-r-sm);
-    color: var(--ui-text-2);
+    border-radius: var(--r-knopf-s);
+    color: var(--tinte-2);
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
   }
   .chips button:hover:not(:disabled) {
-    background: var(--ui-hover);
+    background: var(--hover);
+    color: var(--tinte);
   }
   .chips button.on {
-    background: var(--ui-accent-soft);
-    border-color: var(--ui-accent-line);
-    color: var(--ui-accent-ink);
+    background: var(--v-50);
+    box-shadow: inset 0 0 0 1px var(--v-500);
+    color: var(--v-500);
+  }
+  .chips button:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
   }
 </style>

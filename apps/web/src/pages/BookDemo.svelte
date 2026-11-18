@@ -8,7 +8,7 @@
 <div class="page">
   <AppTopbar />
   <main class="wrap">
-    <h3>{t('Book a demo')}</h3>
+    <h1>{t('Book a demo')}</h1>
     <p class="sub">{t('Get a personal walkthrough of PLOTRA with our team.')}</p>
     <div class="widget">
       <div class="skeleton-box shimmer"></div>
@@ -22,24 +22,41 @@
 
 <style>
   .wrap {
-    max-width: 52rem;
+    width: min(52rem, 100% - 2 * clamp(20px, 4vw, 56px));
     margin: 0 auto;
-    padding: 3rem 16px;
+    padding: clamp(40px, 6vw, 72px) 0;
+  }
+  h1 {
+    font-size: 32px;
+    font-weight: 600;
+    line-height: 1.06;
+    letter-spacing: -0.035em;
+    color: var(--tinte);
+    text-wrap: balance;
   }
   .sub {
-    color: var(--grey-500);
-    margin: 0.5rem 0 1.5rem;
+    max-width: 34em;
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--tinte-2);
+    margin: 10px 0 28px;
   }
   .widget {
     position: relative;
     height: 32rem;
-    border-radius: var(--radius-lg);
+    border: 1px solid var(--linie);
+    border-radius: var(--r-fenster);
     overflow: hidden;
   }
   .shimmer {
     position: absolute;
     inset: 0;
-    border-radius: var(--radius-lg);
+    border-radius: 0;
+    opacity: 0.6;
+  }
+  .placeholder p {
+    font-size: 14px;
+    color: var(--tinte-2);
   }
   .placeholder {
     position: relative;

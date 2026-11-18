@@ -24,12 +24,14 @@
 </label>
 
 <style>
+  /* Kippschalter wie im App-Fenster der Website: 28×16, aus #CDD6D3, an Violett, Knopf gleitet 220 ms */
   .toggle {
     display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 10px;
     cursor: pointer;
-    font-size: var(--fs-sm);
+    font-size: 13px;
+    color: var(--tinte);
     position: relative;
   }
   input {
@@ -39,47 +41,47 @@
     height: 1px;
   }
   .track {
-    width: 36px;
-    height: 20px;
-    border-radius: 999px;
-    background: var(--grey-300);
+    width: 28px;
+    height: 16px;
+    border-radius: 8px;
+    background: var(--kipp-aus);
     position: relative;
-    transition: background var(--ui-fast) ease-out;
+    transition: background-color 200ms var(--kurve);
     flex-shrink: 0;
   }
   .knob {
     position: absolute;
     top: 2px;
     left: 2px;
-    width: 16px;
-    height: 16px;
+    width: 12px;
+    height: 12px;
     border-radius: 50%;
-    background: var(--white);
-    box-shadow: 0 0 0 1px rgba(22, 51, 47, 0.12);
-    transition: transform 150ms ease-out;
+    background: #fff;
+    transition: transform 220ms var(--kurve);
   }
   .lg .track {
-    width: 44px;
-    height: 24px;
+    width: 34px;
+    height: 20px;
+    border-radius: 10px;
   }
   .lg .knob {
-    width: 20px;
-    height: 20px;
+    width: 16px;
+    height: 16px;
   }
   input:checked + .track {
-    background: var(--blue-400);
+    background: var(--v-500);
   }
   input:checked + .track .knob {
-    transform: translateX(16px);
+    transform: translateX(12px);
   }
   .lg input:checked + .track .knob {
-    transform: translateX(20px);
+    transform: translateX(14px);
   }
-  .toggle:hover input:not(:checked) + .track {
-    background: var(--grey-400);
+  .toggle:hover input:not(:checked):not(:disabled) + .track {
+    background: #b9c6c2;
   }
   input:focus-visible + .track {
-    outline: 2px solid var(--focus-ring-color);
+    outline: 2px solid var(--v-500);
     outline-offset: 2px;
   }
   .disabled {

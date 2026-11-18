@@ -22,8 +22,8 @@
   .requirementsList {
     list-style: none;
     padding: 0;
-    font-size: var(--fs-xs);
-    color: var(--grey-400);
+    font-size: 12px;
+    color: var(--tinte-2);
     display: flex;
     flex-direction: column;
     gap: 0.2rem;
@@ -34,6 +34,6 @@
     align-items: center;
   }
   .checked {
-    color: var(--ui-accent-ink);
+    color: var(--g-600);
   }
 </style>

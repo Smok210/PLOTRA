@@ -7,6 +7,10 @@
   import { planType, creditInfo, loadCredits } from '../../lib/stores/session';
   import { billingApi } from '../../lib/api/endpoints';
 
+  // Zahl = Wert (DM Mono), Wort in DM Sans: die übersetzte Zeile an der Zahl teilen
+  const MARK = '\u0000';
+  const quota = $derived(($planType === 'FREE' ? t('{n} credits / day', { n: MARK }) : t('{n} credits / month', { n: MARK })).split(MARK));
+
   onMount(() => {
     void billingApi.fetchOrCreate().catch(() => undefined);
     void loadCredits();
@@ -19,7 +23,7 @@
     <div class="hero">
       <div>
         <span class="tier">{$planType ? $planType.charAt(0) + $planType.slice(1).toLowerCase() : ''}</span>
-        <span class="muted">· {$planType === 'FREE' ? t('{n} credits / day', { n: 50 }) : t('{n} credits / month', { n: $creditInfo.max })}</span>
+        <span class="muted">· {quota[0]}<span class="wert">{$planType === 'FREE' ? 50 : $creditInfo.max}</span>{quota[1]}</span>
       </div>
       <CreditMeter bar />
     </div>
@@ -33,11 +37,14 @@
 
 <style>
   .muted {
-    color: var(--grey-500);
+    color: var(--tinte-2);
   }
   .h {
-    font-size: var(--fs-xl);
-    margin-bottom: 2rem;
+    font-size: 32px;
+    line-height: 1.06;
+    letter-spacing: -0.035em;
+    color: var(--tinte);
+    margin-bottom: 8px;
   }
   .stack {
     max-width: 44rem;
@@ -49,11 +56,17 @@
     gap: 1rem;
     flex-wrap: wrap;
   }
+  .hero {
+    font-size: 14px;
+  }
+  .wert {
+    color: var(--tinte);
+  }
   .tier {
     font-weight: 600;
-    color: var(--grey-700);
+    color: var(--tinte);
   }
   .mt {
-    margin-top: 1rem;
+    margin-top: 16px;
   }
 </style>

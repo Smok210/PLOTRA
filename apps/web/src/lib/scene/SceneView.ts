@@ -21,17 +21,19 @@ import { boxCount, dropSeamSegments, meshOutline } from './unitOutline';
 import { pointInRing, type Ring } from '../workspace/floorPlan';
 
 export const COLORS = {
-  background: 0xf1f6f4,
-  terrain: 0xf1f6f4,
-  terrainSide: 0xc4d2cd, // grey-300 (Grau aus Dunkelgrün)
+  // Arbeitsfläche wie das App-Fenster der Website (18.11.2026): #F3F5F4
+  background: 0xf3f5f4,
+  terrain: 0xf3f5f4,
+  terrainSide: 0xc3d0cc, // Haarlinie Knopf (Website)
   building: 0xffffff,
   // Umgebungsgebäude weiß wie die eigenen (Nutzer 11.11.2026); Abgrenzung über die dunklere Kontur (contextEdge)
   context: 0xffffff,
-  selected: 0xcfc6ea,
-  hovered: 0xe6e0f4,
-  selectedHovered: 0x483b85,
+  // Auswahl wie der Auswahlrahmen der Website: ≈ 10 % Violett innen, Hover Fliederhauch
+  selected: 0xefedf6,
+  hovered: 0xf6f3fc,
+  selectedHovered: 0xe6e0f4,
   invalid: 0xc4320a, // --ui-danger: eine Fehlerfarbe
-  edge: 0x5c706c,
+  edge: 0x4e6460,
   /**
    * contour lines of the context buildings at device-pixel resolution: ≈ 3 device px
    * (1.5 CSS px) wide incl. anti-aliasing, core 172 on facades of 195–200 → #adacab as 1 px fat line (1-device-px lines were too
@@ -46,7 +48,7 @@ export const COLORS = {
   generative: 0x5b4ba3,
   /** generative zone fill: #6bc3a0 at 20 % opacity over the ground */
   generativeFill: 0x9c8ad0,
-  statistics: 0x5c706c,
+  statistics: 0x4e6460,
   siteBoundary: 0x5b4ba3,
   /**
    * Abstandsflächen (Nutzer 17.11.2026: hoben sich in Violett kaum vom Grundstück ab, dessen Grenze und Zonen ebenfalls violett
@@ -84,31 +86,31 @@ const HEMI_INTENSITY = 1.35 * Math.PI;
 /** Deckkraft der blassen Karte außerhalb des Projektbereichs (beim Reinzoomen auf 0 ausgeblendet) */
 const SURROUND_OPACITY = 0.5;
 /** parcel colours from the UI palette: boundaries grey-500, hover green-300, selection green-400 (generative zone tone) */
-const PARCEL_LINE = 0x5c706c;
+const PARCEL_LINE = 0x4e6460;
 const PARCEL_HOVER = 0x9c8ad0;
 const PARCEL_SELECTED = 0x5b4ba3;
 /** staircase cores in the colour modes – very light grey instead of rgb(240) (user request) */
-export const STAIRCASE_COLOR = '#dedede';
+export const STAIRCASE_COLOR = '#eaefed';
 /** Laubengang (Galerie): Erschließungsfläche, heller als der Kern, nicht als Wohnung gefärbt */
-export const GALLERY_COLOR = '#ece9df';
+export const GALLERY_COLOR = '#e5ece9';
 /* PLOTRA: Gebäude sind im Standardmodus weiß. Violett sind nur das Grundstück und die Kontur der Auswahl. */
 const PLAN_WALL = '#ffffff';
 /* Kontur bei Auswahl: dunkles Violett, beim Überfahren Flieder. */
-const SEL_WALL = '#e6e0f4';
-const SEL_ROOF = '#cfc6ea';
-const LINE_SEL = 0x483b85;
+const SEL_WALL = '#efedf6';
+const SEL_ROOF = '#e6e0f4';
+const LINE_SEL = 0x5b4ba3;
 const LINE_HOV = 0x9c8ad0;
-const LINE_SEL_HOV = 0x2f2658;
-const PLAN_ROOF = '#f6f6f4';
+const LINE_SEL_HOV = 0x4a3c8c;
+const PLAN_ROOF = '#f8faf9';
 const SHADOW_MAP = 4096;
 
 /** NN height-label pill styles per source ("Höhen" display mode) – brand violet for buildings, green for terrain */
 type HeightLabelVariant = 'building' | 'section' | 'terrain' | 'context';
 const HEIGHT_LABEL_STYLES: Record<HeightLabelVariant, { bg: string; border: string; text: string }> = {
-  building: { bg: '#ffffff', border: '#5b4ba3', text: '#2f2658' },
+  building: { bg: '#ffffff', border: '#5b4ba3', text: '#16332f' },
   section: { bg: '#ffffff', border: '#9c8ad0', text: '#5b4ba3' },
-  terrain: { bg: '#eef4f1', border: '#8fc4b5', text: '#2a4a45' },
-  context: { bg: '#f3f1f7', border: '#c9bfe4', text: '#6a5aa8' }
+  terrain: { bg: '#e4f0ec', border: '#c3d0cc', text: '#16332f' },
+  context: { bg: '#f6f3fc', border: '#c9bee6', text: '#4e6460' }
 };
 
 /** line styles: edge & detail edge 1.5 px @ 0.12, block division 1.5 px @ 0.3, unit division 1 px @ 0.18 */
@@ -137,7 +139,7 @@ export const DEFAULT_UNIT_TYPE_ORDER = ['Studio', '1-bed', '2-bed', '3-bed', '4-
 export const SETBACK_STYLE = {
   free: { fill: COLORS.setback, line: COLORS.setbackLine, fillOpacity: 0.26, lineOpacity: 0.9, lineWidth: 1.5 },
   existing: { fill: COLORS.setback, line: COLORS.setbackLine, fillOpacity: 0.14, lineOpacity: 0.55, lineWidth: 1 },
-  conflict: { fill: 0xe53935, line: 0xc62828, fillOpacity: 0.38, lineOpacity: 0.95, lineWidth: 2 }
+  conflict: { fill: 0xc4320a, line: 0xc4320a, fillOpacity: 0.38, lineOpacity: 0.95, lineWidth: 2 }
 } as const;
 
 export const UNIT_TYPE_COLORS = ['#ece8f7', '#d9d1ee', '#bcb0e0', '#9c8ad0', '#5b4ba3'];
@@ -1162,9 +1164,10 @@ export class SceneView {
     const ring = poly.length > 1 && poly[0].x === poly[poly.length - 1].x && poly[0].y === poly[poly.length - 1].y ? poly.slice(0, -1) : poly;
     for (const p of ring) {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: true, depthWrite: false, sizeAttenuation: false, transparent: true }));
-      sp.userData.px = 11;
+      // 12 px Sprite → Ringgriff ≈ 10 px Außendurchmesser mit ≈ 2 px violettem Ring (Textur: Radius 21 + Strich 10 von 64)
+      sp.userData.px = 12;
       sp.userData.category = 'zone-corner';
-      const sc = this.spriteScaleForPx(11);
+      const sc = this.spriteScaleForPx(12);
       sp.scale.set(sc, sc, 1);
       sp.userData.base = toV3(p.x, p.y, y + 0.1);
       sp.position.copy(sp.userData.base);
@@ -1203,8 +1206,8 @@ export class SceneView {
     const fs = 26;
     const padX = 13;
     const padY = 7;
-    // Canvas kennt keine CSS-Variablen: Schrift direkt nennen (DM Sans wie die Oberfläche)
-    const font = `600 ${fs}px 'DM Sans Variable', 'DM Sans', system-ui, sans-serif`;
+    // Canvas kennt keine CSS-Variablen: Schrift direkt nennen. Höhen sind Werte → DM Mono 500 (Website-Sprache 18.11.)
+    const font = `500 ${fs}px 'DM Mono', ui-monospace, monospace`;
     const measure = document.createElement('canvas').getContext('2d')!;
     measure.font = font;
     const tw = Math.ceil(measure.measureText(text).width);
@@ -1215,8 +1218,8 @@ export class SceneView {
     canvas.height = Math.ceil(ch * dpr);
     const g = canvas.getContext('2d')!;
     g.scale(dpr, dpr);
-    // Marke statt Pille (Designsystem D): Radius ≈ 3 px bei der dargestellten Höhe von 22 px
-    const r = 6;
+    // Marke statt Pille: Radius ≈ 4 px bei der dargestellten Höhe von 22 px (Wertmarke der Website)
+    const r = 8;
     g.beginPath();
     g.moveTo(r, 0);
     g.arcTo(cw, 0, cw, ch, r);
@@ -1884,7 +1887,7 @@ export class SceneView {
         const v3 = [toV3(r[0].x, r[0].y, top), toV3(r[1].x, r[1].y, top), toV3(r[2].x, r[2].y, y + 0.05), toV3(r[3].x, r[3].y, y + 0.05)];
         const g = new THREE.BufferGeometry().setFromPoints([v3[0], v3[1], v3[2], v3[0], v3[2], v3[3]]);
         g.computeVertexNormals();
-        const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0xd9a441, side: THREE.DoubleSide }));
+        const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0xc9bee6, side: THREE.DoubleSide }));
         m.raycast = () => {};
         this.garageGroup.add(m);
       }
@@ -2662,20 +2665,20 @@ export class SceneView {
       arrow(-1);
       g.fillRect(mid - 3.5, mid - 10, 7, 20);
     } else if (kind === 'grenzpunkt') {
-      // Grenzpunkt wie im Zeichen D: weißer Ring mit dunkelgrünem Rand (Rand ≈ 1/3 des Radius)
+      // Grenzpunkt = Ringgriff des Website-Auswahlrahmens: weißer Kreis mit violettem Ring
       g.fillStyle = '#ffffff';
       g.beginPath();
-      g.arc(mid, mid, mid - 12, 0, Math.PI * 2);
+      g.arc(mid, mid, 21, 0, Math.PI * 2);
       g.fill();
-      g.strokeStyle = '#16332f';
-      g.lineWidth = 14;
+      g.strokeStyle = '#5b4ba3';
+      g.lineWidth = 10;
       g.stroke();
     } else if (kind === 'halo') {
-      g.fillStyle = 'rgba(5, 37, 255, 0.22)';
+      g.fillStyle = 'rgba(91, 75, 163, 0.18)';
       g.beginPath();
       g.arc(mid, mid, mid - 2, 0, Math.PI * 2);
       g.fill();
-      g.strokeStyle = 'rgba(5, 37, 255, 0.9)';
+      g.strokeStyle = 'rgba(91, 75, 163, 0.9)';
       g.lineWidth = 4;
       g.stroke();
     } else {
@@ -2683,7 +2686,7 @@ export class SceneView {
       g.beginPath();
       g.arc(mid, mid, mid - 8, 0, Math.PI * 2);
       g.fill();
-      g.strokeStyle = kind === 'closing' ? '#483b85' : blue;
+      g.strokeStyle = kind === 'closing' ? '#4a3c8c' : blue;
       g.lineWidth = kind === 'closing' ? 12 : 9;
       g.stroke();
     }

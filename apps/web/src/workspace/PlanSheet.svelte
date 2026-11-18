@@ -13,6 +13,7 @@
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
   import { ZI_TO_UNIT } from '../lib/workspace/floorPlanDto';
   import DetailedPlanLayer from './DetailedPlanLayer.svelte';
+  import PlanSelection from './PlanSelection.svelte';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
   import { facadeBands, originLabel } from '../lib/workspace/environment';
   import { unitTypeColor } from '../lib/scene/SceneView';
@@ -236,6 +237,10 @@
   let origin = $state<{ x: number; y: number } | null>(null);
   const win = $derived({ x: origin?.x ?? base.x, y: origin?.y ?? base.y, w: base.w / zoom, h: base.h / zoom });
   const vb = $derived(`${win.x} ${win.y} ${win.w} ${win.h}`);
+  /** Blatt-Einheiten je Bildschirmpixel (Ringgriffe und Wertmarke des Auswahlrahmens bleiben gleich groß) */
+  let canvasW = $state(0);
+  let canvasH = $state(0);
+  const px = $derived(canvasW > 40 && canvasH > 40 ? 1 / Math.min((canvasW - 36) / win.w, (canvasH - 36) / win.h) : win.w / 800);
   let dragging = $state(false);
 
   function fit() {
@@ -481,6 +486,8 @@
     const clone = svgEl.cloneNode(true) as SVGSVGElement;
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
     clone.setAttribute('viewBox', baseVb);
+    // der Auswahlrahmen gehört zur Bedienung, nicht in die Planausgabe
+    clone.querySelectorAll('.plan-sel').forEach((n) => n.remove());
     const blob = new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -491,7 +498,7 @@
 </script>
 
 {#if (fp && building) || overview}
-  <section class="sheet hk-float" class:with-panel={ws.panelOpen} class:with-inspector={!!ws.selected} aria-label={t('Floor plan')}>
+  <section class="sheet" class:with-panel={ws.panelOpen} class:with-inspector={!!ws.selected} aria-label={t('Floor plan')}>
     <header class="bar">
       <Icon name="step-plans" size={16} />
       {#if overview || !building}
@@ -514,7 +521,7 @@
           <span class="lg"><Glyph kind="unit" value={unitRooms(ty)} color={unitTypeColor(ty, order)} size={18} />{t(ty)}</span>
         {/each}
         {#if hasNoFit}
-          <span class="lg"><svg width="18" height="12" aria-hidden="true"><rect x="1" y="1" width="16" height="10" fill="#c0392b" fill-opacity="0.12" stroke="#c0392b" stroke-width="1.4" stroke-dasharray="4 2" /></svg>{t('not plannable')}</span>
+          <span class="lg"><svg width="18" height="12" aria-hidden="true"><rect x="1" y="1" width="16" height="10" fill="#c4320a" fill-opacity="0.12" stroke="#c4320a" stroke-width="1.4" stroke-dasharray="4 2" /></svg>{t('not plannable')}</span>
         {/if}
       </span>
       {#if anyEdited && !editing}<span class="edited-tag">{t('Edited')}</span>{/if}
@@ -526,6 +533,8 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div
       class="canvas"
+      bind:clientWidth={canvasW}
+      bind:clientHeight={canvasH}
       class:dragging
       class:editing
       class:zoomed={zoom > 1}
@@ -559,7 +568,7 @@
                 {#each hfp.units.filter((u) => !h.done.has(u.blockIndex)) as u (u.key)}
                   <path d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill={unitTypeColor(u.type, order)} fill-opacity="0.3" stroke="#16332f" stroke-width="0.8" vector-effect="non-scaling-stroke" />
                   {#if u.fit && !u.fit.ok}
-                    <path class="nofit" d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill="#c0392b" fill-opacity="0.12" stroke="#c0392b" stroke-width="1.6" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" pointer-events="none" />
+                    <path class="nofit" d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill="#c4320a" fill-opacity="0.12" stroke="#c4320a" stroke-width="1.6" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" pointer-events="none" />
                   {/if}
                 {/each}
                 {#if h.det.length}
@@ -595,8 +604,8 @@
             <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill="#ffffff" stroke="none" />
             <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill={unitTypeColor(u.type, order)} fill-opacity={s ? 0.18 : 0.3} stroke="none" />
             {#if u.fit && !u.fit.ok}
-              <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill="#c0392b" fill-opacity="0.12" stroke="none" pointer-events="none" />
-              <path d={rp(u.rings)} fill="none" stroke="#c0392b" stroke-width="1.6" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" pointer-events="none" />
+              <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill="#c4320a" fill-opacity="0.12" stroke="none" pointer-events="none" />
+              <path d={rp(u.rings)} fill="none" stroke="#c4320a" stroke-width="1.6" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" pointer-events="none" />
             {/if}
             {#if s}
               {#each s.rooms as rm, k (k)}
@@ -623,7 +632,7 @@
         {/each}
         {#if detailed.length}
           <g class="detailed-wrap" class:interim={mode === 'interim'}>
-            <DetailedPlanLayer items={shown} tf={rot} {fs} labels={plan.layers.labels} {order} selectedKey={editing ? null : plan.unitKey} onselect={(k) => (plan.unitKey = k)} edits={editMap} {editing} selectedFp={editing ? (planEditor.selection?.id ?? null) : null} {flagged} />
+            <DetailedPlanLayer items={shown} tf={rot} {fs} {px} labels={plan.layers.labels} {order} selectedKey={editing ? null : plan.unitKey} onselect={(k) => (plan.unitKey = k)} edits={editMap} {editing} selectedFp={editing ? (planEditor.selection?.id ?? null) : null} {flagged} />
           </g>
         {:else}
           {#each fp.galleries ?? [] as r, i (i)}
@@ -633,6 +642,12 @@
             <path d={d(r)} fill="url(#core-hatch)" stroke="#16332f" stroke-width="1.2" vector-effect="non-scaling-stroke" />
           {/each}
         {/if}
+        <!-- Auswahlrahmen der Wohnung zuletzt, damit Kerne und Laubengänge nicht darüber liegen -->
+        {#each zoned as { u } (u.key)}
+          {#if plan.unitKey === u.key}
+            <PlanSelection rings={u.rings.map((r) => r.map(([x, y]) => rot(x, y)))} name={t(u.type)} value={`${formatNumber(u.nia, 0)} m²`} {px} />
+          {/if}
+        {/each}
         {/if}
         {#if scaleBar}
           <g transform="translate({scaleBar.x} {scaleBar.y})">
@@ -717,53 +732,66 @@
         {#if detailed[0]?.plan.attribution}<span class="attr">{detailed[0].plan.attribution}</span>{/if}
       {:else}
         {t('Preview: only the unit outlines of the massing. Calculate detailed floor plans in the panel on the left.')}
+        <!-- eingeklappt steht links kein Panel: der Hinweis bekommt den Weg dorthin -->
+        {#if !ws.panelOpen}<button class="note-link" type="button" onclick={() => ws.setPanelOpen(true)}>{t('Show panel')}</button>{/if}
       {/if}
     </footer>
   </section>
 {/if}
 
 <style>
-  /* Darstellungsart im Kopf: Vorschau (Umrisse), Zwischenstand, Ergebnis */
+  /* Website-Sprache (18.11.2026): Planblatt als Fläche mit Haarlinie, Radius 12 und Schwebeschatten; Kopfleiste
+     wie `.gr-plan__leiste` (44 px, weiß, Titel 13/600, Geschoss DM Sans 500 gedämpft), Grund #F8FAF9, Zoomleiste als
+     Schwebeleiste, Auswahl im Plan = Auswahlrahmen (PlanSelection). */
   .mode {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    font-size: var(--fs-wert);
+    color: var(--tinte-2);
     white-space: nowrap;
   }
   .back {
     display: inline-flex;
     align-items: center;
     gap: 2px;
-    padding: 2px 8px 2px 4px;
-    border-radius: var(--ui-r-sm);
-    border: 1px solid var(--ui-line);
-    color: var(--ui-text-2);
-    font-size: var(--ui-fs-1);
+    height: 28px;
+    padding: 0 10px 0 6px;
+    border-radius: var(--r-knopf-s);
+    border: 1px solid var(--linie-knopf);
+    background: #fff;
+    color: var(--tinte);
+    font-size: var(--fs-wert);
+    font-weight: 600;
     white-space: nowrap;
+    transition: border-color 160ms var(--kurve);
   }
   .back:hover {
-    border-color: var(--ui-accent-line);
-    color: var(--ui-accent-ink);
+    border-color: var(--tinte);
+  }
+  .back:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
   }
   .house {
     cursor: pointer;
+    outline: none;
   }
   .house:hover .house-hit,
   .house:focus-visible .house-hit {
-    stroke: var(--ui-accent);
-    stroke-width: 3;
+    stroke: var(--v-500);
+    stroke-width: 2;
+    fill: rgba(91, 75, 163, 0.05);
   }
   /* Darstellungsart als schlichter Text; nur der Zwischenstand trägt die Zustandsfarbe */
   .mode-interim {
-    color: var(--ui-accent-ink);
+    color: var(--v-500);
   }
   .pulse {
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--ui-accent);
+    background: var(--v-500);
     animation: pulse 1.2s ease-in-out infinite;
   }
   @keyframes pulse {
@@ -787,12 +815,12 @@
     left: 50%;
     transform: translateX(-50%);
     width: min(440px, calc(100% - 32px));
-    padding: 10px 14px 12px;
-    border-radius: var(--ui-r);
-    background: var(--ui-surface);
+    padding: 12px 14px;
+    border-radius: var(--r-panel);
+    background: #fff;
     box-shadow: var(--ui-float-shadow);
-    font-size: var(--ui-fs-2);
-    color: var(--ui-text);
+    font-size: var(--fs-ui);
+    color: var(--tinte);
     pointer-events: none;
   }
   .calc-row {
@@ -800,16 +828,19 @@
     align-items: center;
     gap: 8px;
   }
+  .calc-row strong {
+    font-weight: 600;
+  }
   .calc-time {
     margin-left: auto;
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
   .spinner {
     width: 14px;
     height: 14px;
     border-radius: 50%;
-    border: 2px solid var(--ui-accent-soft);
-    border-top-color: var(--ui-accent);
+    border: 2px solid var(--v-100);
+    border-top-color: var(--v-500);
     animation: spin 0.9s linear infinite;
   }
   @keyframes spin {
@@ -821,29 +852,29 @@
     gap: 4px 14px;
     margin-top: 6px;
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
   .calc-stats .hk-num {
-    color: var(--ui-text);
-    font-weight: 600;
+    color: var(--tinte);
   }
   .calc-bar {
     height: 4px;
     margin-top: 8px;
-    border-radius: var(--ui-r-sm);
-    background: var(--ui-sunken);
+    border-radius: var(--r-balken);
+    background: var(--segment);
     overflow: hidden;
   }
   .calc-bar span {
     display: block;
     height: 100%;
-    background: var(--ui-accent);
-    transition: width 500ms var(--ui-ease);
+    border-radius: var(--r-balken);
+    background: var(--v-500);
+    transition: width 500ms var(--kurve);
   }
   .calc-hint {
     margin: 6px 0 0;
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
   @media (prefers-reduced-motion: reduce) {
     .pulse, .spinner, svg.calculating :global(.unit) { animation: none; }
@@ -858,10 +889,23 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    animation: sheet-in 200ms var(--ui-ease);
+    border-radius: var(--r-fenster);
+    background: var(--flaeche-plan);
+    box-shadow: 0 0 0 1px var(--linie), var(--schatten-schwebe);
   }
+  @media (prefers-reduced-motion: no-preference) {
+    .sheet {
+      animation: sheet-in 240ms var(--kurve) both;
+    }
+  }
+  /* Panel eingeklappt: oben links steht der Schritt-Chip zum Öffnen (Workspace .panel-reopen, 36 px) –
+     das Blatt beginnt darunter, damit er Haus und Geschoss im Kopf nicht verdeckt */
+  .sheet:not(.with-panel) {
+    top: calc(var(--ws-gap) * 2 + 36px);
+  }
+  /* Panel ist angedockt: das Blatt beginnt rechts daneben */
   .sheet.with-panel {
-    left: calc(var(--ws-gap) * 2 + var(--ws-panel-w));
+    left: calc(var(--ws-left, var(--ws-panel-w)) + var(--ws-gap));
   }
   .sheet.with-inspector {
     right: calc(var(--ws-gap) * 2 + 300px);
@@ -870,22 +914,26 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 8px 8px 8px 14px;
-    border-bottom: 1px solid var(--ui-line);
-    color: var(--ui-text-2);
-    min-height: 48px;
+    padding: 0 8px 0 16px;
+    border-bottom: 1px solid var(--linie);
+    background: #fff;
+    color: var(--tinte-2);
+    min-height: 44px;
+    flex: none;
   }
   .title {
-    font-size: var(--ui-fs-2);
+    font-size: var(--fs-ui);
     font-weight: 600;
-    color: var(--ui-text);
+    color: var(--tinte);
+    white-space: nowrap;
   }
-  /* Geschoss als Marke: violette Kante auf Weiß */
+  /* Geschoss in DM Sans 500 gedämpft wie im Geschoss-Segment des Panels (Mono setzt „1. OG“ zu breit) */
   .floor {
-    font-size: var(--ui-fs-2);
+    font-size: var(--fs-ui);
     font-weight: 500;
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
   .spacer {
     flex: 1;
@@ -895,19 +943,20 @@
     gap: 12px;
     margin-right: 8px;
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
   .lg {
     display: inline-flex;
     align-items: center;
     gap: 5px;
+    white-space: nowrap;
   }
   .canvas {
     flex: 1;
     min-height: 0;
     position: relative;
     padding: 18px;
-    background: var(--ui-app);
+    background: var(--flaeche-plan);
     cursor: grab;
     touch-action: none;
     outline: none;
@@ -917,7 +966,7 @@
     cursor: grabbing;
   }
   .canvas:focus-visible {
-    box-shadow: inset 0 0 0 2px var(--ui-select);
+    box-shadow: inset 0 0 0 2px var(--v-500);
   }
   .north {
     position: absolute;
@@ -925,12 +974,11 @@
     right: 16px;
     display: grid;
     justify-items: center;
-    color: var(--ui-text-2);
-    font-size: var(--ui-fs-1);
-    font-weight: 600;
-    line-height: 1;
+    color: var(--tinte-2);
+    font: 500 11px/1 var(--font-family-mono);
     pointer-events: none;
   }
+  /* Zoom als Schwebeleiste (Radius 10, Haarlinie + Schwebeschatten), Prozent als Wert */
   .zoom {
     position: absolute;
     right: 12px;
@@ -938,10 +986,10 @@
     display: flex;
     align-items: center;
     gap: 2px;
-    padding: 3px;
-    background: var(--ui-surface);
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r);
+    padding: 4px;
+    background: #fff;
+    border-radius: var(--r-panel);
+    box-shadow: var(--ui-float-shadow);
     cursor: default;
   }
   .pct {
@@ -949,22 +997,25 @@
     height: 28px;
     border: 0;
     background: none;
-    border-radius: var(--ui-r-sm);
-    font: inherit;
-    font-size: var(--ui-fs-1);
+    border-radius: var(--r-knopf-s);
+    font: 500 12px var(--font-family-mono);
     font-variant-numeric: tabular-nums;
-    color: var(--ui-text-2);
+    color: var(--tinte);
     cursor: pointer;
+    transition: background-color 160ms var(--kurve);
   }
   .pct:hover {
-    background: var(--ui-sunken);
-    color: var(--ui-text);
+    background: var(--hover);
+  }
+  .pct:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
   }
   .sep {
     width: 1px;
     height: 18px;
-    background: var(--ui-line);
-    margin: 0 2px;
+    background: var(--linie);
+    margin: 0 4px;
   }
   .canvas svg {
     width: 100%;
@@ -975,25 +1026,45 @@
     cursor: pointer;
     outline: none;
   }
+  /* Hover: 5 % Violett innen, Kante Flieder; die Auswahl selbst zeichnet PlanSelection */
   .unit:hover .unit-outline,
   .unit:focus-visible .unit-outline {
-    stroke: var(--ui-select);
-    stroke-width: 2;
-  }
-  .unit.sel .unit-outline {
-    stroke: var(--ui-select);
-    stroke-width: 3;
+    stroke: var(--v-300);
+    stroke-width: 1.5;
+    fill: rgba(91, 75, 163, 0.05);
   }
   .attr {
     display: block;
     margin-top: 2px;
-    opacity: 0.8;
+    color: var(--ui-text-3);
+  }
+  .note-link {
+    margin-left: 6px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-weight: 600;
+    color: var(--v-500);
+    cursor: pointer;
+    text-underline-offset: 3px;
+  }
+  .note-link:hover {
+    text-decoration: underline;
+  }
+  .note-link:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
+    border-radius: 2px;
   }
   .note {
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
-    padding: 8px 14px;
-    border-top: 1px solid var(--ui-line);
+    font-size: var(--fs-wert);
+    line-height: 1.45;
+    color: var(--tinte-2);
+    padding: 10px 16px;
+    border-top: 1px solid var(--linie);
+    background: #fff;
+    flex: none;
   }
   @keyframes sheet-in {
     from {
@@ -1004,7 +1075,7 @@
   /* „Bearbeitet“ ist kein Verstoß: schlichter Text statt Warnmarke */
   .edited-tag {
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
     white-space: nowrap;
   }
   .canvas.editing {
@@ -1020,9 +1091,8 @@
     gap: 6px;
     min-height: 40px;
     padding: 4px 8px;
-    border-radius: var(--ui-r);
-    background: var(--ui-surface);
-    border: 1px solid var(--ui-line);
+    border-radius: var(--r-panel);
+    background: #fff;
     box-shadow: var(--ui-float-shadow);
     font-size: var(--ui-fs-1);
     z-index: 3;
@@ -1031,7 +1101,7 @@
   .edit-bar .sep {
     width: 1px;
     align-self: stretch;
-    background: var(--ui-line);
+    background: var(--linie);
     margin: 4px 2px;
   }
   .edit-bar .grow {
@@ -1039,11 +1109,11 @@
   }
   .edit-bar .hint,
   .edit-bar .state {
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
   .edit-bar .state.err,
   .edit-bar .warn {
-    color: var(--ui-warn);
+    color: var(--ui-warn-text);
   }
   .edit-bar .warn {
     max-width: 320px;
@@ -1055,12 +1125,18 @@
   .edit-bar .room-type {
     height: 28px;
     padding: 0 8px;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r-sm);
-    background: var(--ui-surface);
+    border: 1px solid var(--linie);
+    border-radius: var(--r-knopf-s);
+    background: #fff;
     font: inherit;
     color: inherit;
     min-width: 0;
+  }
+  .edit-bar .room-name:focus,
+  .edit-bar .room-type:focus {
+    outline: none;
+    border-color: var(--v-500);
+    box-shadow: 0 0 0 3px var(--v-100);
   }
   .edit-bar .room-name {
     width: 150px;
@@ -1069,10 +1145,15 @@
     height: 28px;
     padding: 0 12px;
     border: 0;
-    border-radius: var(--ui-r-sm);
-    background: var(--ui-accent);
+    border-radius: var(--r-knopf-s);
+    background: var(--v-500);
     color: #fff;
     font: inherit;
+    font-weight: 600;
     cursor: pointer;
+    transition: background-color 160ms var(--kurve);
+  }
+  .edit-bar .done:hover {
+    background: var(--v-400);
   }
 </style>

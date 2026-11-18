@@ -26,7 +26,7 @@
 </div>
 
 <style>
-  /* D (17.11.): weiße Fläche mit Haarlinie, nur das Symbol trägt den Ton – keine Vollflächen */
+  /* Weiße Fläche mit Haarlinie und Schwebeschatten, nur das Symbol trägt den Ton – keine Vollflächen */
   .stack {
     position: fixed;
     right: 16px;
@@ -34,22 +34,27 @@
     z-index: var(--z-index-notification);
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 8px;
     align-items: flex-end;
     max-width: calc(100vw - 32px);
   }
   .toast {
     display: flex;
-    gap: 0.6rem;
+    gap: 10px;
     align-items: flex-start;
     text-align: left;
     max-width: 22rem;
-    padding: 10px 14px 10px 12px;
-    border-radius: var(--ui-r);
-    background: var(--white);
-    color: var(--ui-text);
-    box-shadow: var(--shadow-md);
-    animation: in 160ms ease-out;
+    padding: 12px 14px 12px 12px;
+    border-radius: var(--r-panel);
+    border: 1px solid var(--linie);
+    background: #fff;
+    color: var(--tinte);
+    box-shadow: var(--schatten-schwebe);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .toast {
+      animation: in 240ms var(--kurve);
+    }
   }
   .icon {
     display: flex;
@@ -57,7 +62,7 @@
     padding-top: 1px;
   }
   .success .icon {
-    color: var(--grey-700);
+    color: var(--g-600);
   }
   .warning .icon {
     color: var(--ui-warn);
@@ -66,24 +71,24 @@
     color: var(--ui-danger);
   }
   .info .icon {
-    color: var(--blue-400);
+    color: var(--v-500);
   }
   .body {
     display: flex;
     flex-direction: column;
     gap: 2px;
-    font-size: var(--ui-fs-2);
+    font-size: 13px;
     line-height: 1.4;
   }
   .title {
     font-weight: 600;
   }
   .text {
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
   @keyframes in {
     from {
-      transform: translateY(4px);
+      transform: translateY(6px);
       opacity: 0;
     }
   }

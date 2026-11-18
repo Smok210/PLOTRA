@@ -334,6 +334,9 @@
     });
     notify.info(t('Undo with Ctrl/⌘ + Z.'), t('Type plans removed'));
   }
+  // angezeigte Bezeichnung der Symbolwahlen (Zeiger/Fokus, sonst gewählt) – kommt aus PictoPicker
+  let alignName = $state<string | undefined>();
+  let roofName = $state<string | undefined>();
 </script>
 
 <div class="building-panel" aria-busy={busy}>
@@ -374,7 +377,7 @@
               <img class="thumb" src="data:image/svg+xml;base64,{v.thumbnailBase64}" alt="" draggable="false" />
             {/if}
             <span class="mix">{mixLabel(v)}</span>
-            <span class="area">{formatNumber(v.nia, -1)} m²{#if v.current} · {t('Current')}{/if}</span>
+            <span class="area"><span class="wert">{formatNumber(v.nia, -1)} m²</span>{#if v.current} · {t('Current')}{/if}</span>
           </button>
         {/each}
       </div>
@@ -390,10 +393,12 @@
 
   {#if building.footprint.type === 'polyline'}
     <div class="field">
-      <span class="lbl">{t('Alignment')}</span>
+      <!-- Wahl als Segmentschiene, die gewählte (oder angezeigte) Option als Wert rechts in der Kopfzeile -->
+      <div class="pick-head"><span class="lbl">{t('Alignment')}</span><span class="pick-val">{alignName}</span></div>
       <PictoPicker
         label={t('Alignment')}
         compact
+        bind:shown={alignName}
         value={alignment as string}
         options={[
           { value: 'left', icon: 'align-left', label: t('Left') },
@@ -403,15 +408,15 @@
         disabled={locked || busy}
         onchange={(v) => setAlignment(v as Alignment)}
       />
-      <span class="pick-name">{t(({ left: 'Left', center: 'Center', right: 'Right' } as Record<string, string>)[alignment as string] ?? 'Center')}</span>
     </div>
   {/if}
 
   <div class="field">
-    <span class="lbl">{t('Roof')} <span use:tooltip={{ text: t('Roof'), description: t('The roof is for visualization only. It shapes the building in the scene and the sun simulation, but adds no floor area and is not counted in the statistics. It counts for the setback areas (< 70°: one third of its height).') }} class="q"><Icon name="info" size={13} /></span></span>
+    <div class="pick-head"><span class="lbl">{t('Roof')} <span use:tooltip={{ text: t('Roof'), description: t('The roof is for visualization only. It shapes the building in the scene and the sun simulation, but adds no floor area and is not counted in the statistics. It counts for the setback areas (< 70°: one third of its height).') }} class="q"><Icon name="info" size={13} /></span></span><span class="pick-val">{roofName}</span></div>
     <PictoPicker
       label={t('Roof')}
       compact
+      bind:shown={roofName}
       value={roofType as string}
       options={[
         { value: 'flat', icon: 'roof-flat', label: t('Flat') },
@@ -422,7 +427,6 @@
       disabled={locked || busy}
       onchange={(v) => setRoof(v as any)}
     />
-    <span class="pick-name">{t(({ flat: 'Flat', gable: 'Gable', truncatedGable: 'Truncated gable', monopitch: 'Pulpet' } as Record<string, string>)[roofType as string] ?? 'Flat')}</span>
     {#if roof.type !== 'flat'}
       {#if !polylineFootprint}<p class="roof-note">{t('Roof shapes are drawn for line buildings only.')}</p>{/if}
       {#snippet pitchGlyph()}<Glyph kind="pitch" value={roof.angle} roof={roof.type as any} size={22} />{/snippet}
@@ -509,7 +513,7 @@
 
   <div class="footer">
     <span class="grow" use:tooltip={{ text: t('Regenerate type plans from the current generative settings.'), placement: 'top' }}>
-      <Button variant="primary" stretch loading={busy} disabled={locked || building.footprint.type !== 'polyline'} onclick={generateTypePlans}>{t('Generate type plans')}</Button>
+      <Button variant="secondary" stretch loading={busy} disabled={locked || building.footprint.type !== 'polyline'} onclick={generateTypePlans}>{t('Generate type plans')}</Button>
     </span>
     <!-- wie im Generator: Entfernen als leiser Textlink unter dem Hauptknopf, nicht als gleichrangiges Symbol daneben -->
     {#if det && !locked}
@@ -519,6 +523,8 @@
 </div>
 
 <style>
+  /* Website-Sprache (18.11.2026): Feldnamen DM Sans gedämpft, Werte DM Mono, Varianten gewählt mit Fliederhauch und
+     violettem Innenring, Abschnitte mit Haarlinie, Textlinks Violett. */
   /* je Seite zwei Zeilen: Beschriftung in voller Breite, darunter Tiefe und Erschließung */
   .side-row {
     display: flex;
@@ -536,37 +542,54 @@
   }
   .side-lbl {
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
   }
   .side-note {
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
-    line-height: 1.35;
+    color: var(--tinte-2);
+    line-height: 1.45;
     margin-top: 4px;
   }
-  .pick-name {
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+  .pick-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
   }
+  .pick-val {
+    font-size: var(--fs-ui);
+    font-weight: 500;
+    color: var(--tinte);
+  }
+  /* leiser Entfernen-Link: Tinte 2 mit dauerhafter, dezenter Unterstreichung, damit er als Link lesbar bleibt */
   .text-link {
     align-self: flex-start;
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    font-size: var(--fs-wert);
+    font-weight: 500;
+    color: var(--tinte-2);
+    text-decoration: underline;
+    text-decoration-color: var(--linie-knopf);
+    text-underline-offset: 3px;
+    transition: color 160ms var(--kurve), text-decoration-color 160ms var(--kurve);
   }
   .text-link:hover:not(:disabled) {
-    color: var(--ui-text);
-    text-decoration: underline;
-    text-underline-offset: 3px;
+    color: var(--tinte);
+    text-decoration-color: currentColor;
+  }
+  .text-link:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
+    border-radius: var(--r-marke);
   }
   .roof-note {
     font-size: var(--ui-fs-1);
-    color: var(--grey-500);
+    color: var(--tinte-2);
   }
   .building-panel {
     display: flex;
     flex-direction: column;
-    gap: 0.9rem;
+    gap: 14px;
   }
   .row-field {
     display: flex;
@@ -576,11 +599,11 @@
   .field {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: 6px;
   }
   .lbl {
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    font-size: var(--fs-wert);
+    color: var(--tinte-2);
   }
   .lbl.ic {
     display: inline-flex;
@@ -588,26 +611,27 @@
     gap: 8px;
   }
   .lbl.ic :global(.glyph) {
-    color: var(--ui-text);
+    color: var(--tinte);
   }
   .q {
-    color: var(--grey-400);
+    color: var(--ui-text-3);
     cursor: help;
   }
   .muted {
-    color: var(--ui-text-3, var(--grey-400));
+    color: var(--ui-text-3);
     font-weight: 400;
     margin-left: 4px;
   }
   .variants {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
-    gap: 0.4rem;
+    gap: 8px;
     max-height: 258px;
     overflow-y: auto;
-    padding-right: 2px;
+    padding: 1px 2px 1px 1px;
   }
-  /* Varianten ohne Rahmen: gewählt nur Flieder-Fläche, Hover grey-50 */
+  /* Variante ohne Rahmen (kein Kasten im Schwebepanel): nur das Vorschaubild auf hellem Grund;
+     gewählt = Auswahlrahmen (Fliederhauch mit violetter Kante) */
   .variant-card {
     position: relative;
     display: flex;
@@ -616,16 +640,22 @@
     gap: 4px;
     padding: 4px;
     border: 0;
-    border-radius: var(--ui-r-sm, 3px);
+    border-radius: var(--r-kasten);
     background: transparent;
     text-align: left;
     cursor: pointer;
+    transition: box-shadow 160ms var(--kurve), background-color 160ms var(--kurve);
   }
-  .variant-card:hover:not(:disabled):not(.checked) {
-    background: var(--grey-50);
+  .variant-card:hover:not(:disabled):not(.checked) .thumb {
+    box-shadow: inset 0 0 0 1px var(--linie-knopf);
   }
   .variant-card.checked {
-    background: var(--ui-accent-soft);
+    background: var(--v-50);
+    box-shadow: inset 0 0 0 1.5px var(--v-500);
+  }
+  .variant-card:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
   }
   .variant-card:disabled {
     opacity: 0.55;
@@ -635,9 +665,10 @@
     width: 100%;
     height: auto;
     aspect-ratio: 16 / 10;
-    border-radius: 2px;
-    background: var(--ui-surface);
+    border-radius: var(--r-knopf-s);
+    background: #f8faf9;
     display: block;
+    transition: box-shadow 160ms var(--kurve);
     overflow: hidden;
   }
   .variant-card img.thumb {
@@ -649,45 +680,54 @@
     align-items: flex-start;
     margin: 0;
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
-    line-height: 1.35;
+    color: var(--tinte-2);
+    line-height: 1.45;
   }
   .variant-card .mix {
+    padding: 0 2px;
     font-size: var(--ui-fs-1);
     font-weight: 500;
-    color: var(--ui-text);
+    color: var(--tinte);
     line-height: 1.25;
+    text-wrap: balance;
   }
   .variant-card .area {
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
-    font-variant-numeric: tabular-nums;
+    padding: 0 2px 2px;
+    font-size: 11.5px;
+    color: var(--tinte-2);
+  }
+  .variant-card .area .wert {
+    font-weight: 400;
   }
   .collapsible {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    margin-top: 4px;
+    gap: 8px;
+    margin-top: 0;
     padding-top: 14px;
-    border-top: 1px solid var(--ui-line);
-    font-size: var(--ui-fs-2);
-    color: var(--ui-text);
-    font-weight: 500;
+    border-top: 1px solid var(--linie-2);
+    font-size: var(--fs-ui);
+    color: var(--tinte);
+    font-weight: 600;
+  }
+  .collapsible:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
   }
   /* Abschnitt ohne Fläche: nur die Haarlinie über dem Aufklapper trennt */
   .gen {
     display: flex;
     flex-direction: column;
-    gap: 0.9rem;
+    gap: 14px;
   }
   .stats {
     display: flex;
     justify-content: space-between;
     gap: 8px;
     padding-top: 12px;
-    border-top: 1px solid var(--ui-line);
+    border-top: 1px solid var(--linie-2);
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
   .stats > span {
     display: inline-flex;
@@ -695,8 +735,8 @@
     gap: 5px;
   }
   .stats b {
-    font-weight: 600;
-    color: var(--ui-text);
+    font-weight: 500;
+    color: var(--tinte);
   }
   .footer {
     display: flex;
@@ -704,8 +744,8 @@
     gap: 6px;
     position: sticky;
     bottom: -16px;
-    background: var(--ui-surface);
-    padding: 10px 0 4px;
+    background: #fff;
+    padding: 12px 0 4px;
   }
   .grow {
     flex: 1;

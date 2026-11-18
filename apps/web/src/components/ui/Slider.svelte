@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t, decimalSeparator } from '../../lib/i18n/index.svelte';
   // Slider mit Wertefeld (wie „Floor height [m]  3,2“).
-  import { clampStep } from '../../lib/util/math';
+  import { clampStep, normalizeNumberInput } from '../../lib/util/math';
   import type { Snippet } from 'svelte';
 
   interface Props {
@@ -41,7 +41,7 @@
 
   function commitDraft() {
     if (draft === null) return;
-    const n = parseFloat(draft.replace(/\s/g, '').replace(',', '.'));
+    const n = parseFloat(normalizeNumberInput(draft));
     draft = null;
     if (Number.isNaN(n)) return;
     value = clampStep(n, min, max, step);
@@ -125,24 +125,32 @@
     gap: 5px;
     flex: none;
   }
+  /* Wert und Einheit in DM Mono */
   .unit {
     min-width: 1.4em;
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-3);
+    font: 400 11.5px/1 var(--font-family-mono);
+    color: var(--tinte-2);
   }
   .num {
     width: 3.6rem;
+    height: 28px;
     text-align: right;
-    font-size: var(--ui-fs-1);
-    padding: 3px 6px;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r-sm);
-    background: var(--ui-surface);
-    color: var(--ui-text);
+    font: 500 12.5px/1 var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
+    padding: 0 7px;
+    border: 1px solid var(--linie);
+    border-radius: var(--r-knopf-s);
+    background: #fff;
+    color: var(--tinte);
+    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+  }
+  .num:hover {
+    border-color: var(--linie-knopf);
   }
   .num:focus {
     outline: none;
-    border-color: var(--blue-400);
+    border-color: var(--v-500);
+    box-shadow: 0 0 0 3px var(--v-100);
   }
   .slider {
     appearance: none;
@@ -151,39 +159,60 @@
     background: transparent;
     cursor: pointer;
   }
-  /* Designsystem D: violette Kante, Griff als Grenzpunkt (weißer Ring, dunkelgrüner Rand) */
+  /* Website-Sprache: Schiene 4 px #EAEFED, Füllung Violett (harter Stopp), Griff = Ringgriff weiß mit violettem Ring */
   .slider::-webkit-slider-runnable-track {
-    height: 2px;
+    height: 4px;
     border-radius: 2px;
-    background: linear-gradient(to right, var(--ui-accent-strong) var(--pct), var(--ui-line) var(--pct));
+    background: linear-gradient(to right, var(--v-500) var(--pct), var(--segment) var(--pct));
   }
   .slider::-moz-range-track {
-    height: 2px;
+    height: 4px;
     border-radius: 2px;
-    background: linear-gradient(to right, var(--ui-accent-strong) var(--pct), var(--ui-line) var(--pct));
+    background: linear-gradient(to right, var(--v-500) var(--pct), var(--segment) var(--pct));
   }
   .slider::-webkit-slider-thumb {
     appearance: none;
     box-sizing: border-box;
     width: 14px;
     height: 14px;
-    margin-top: -6px;
+    margin-top: -5px;
     border-radius: 50%;
-    background: var(--ui-surface);
-    border: 3px solid var(--grey-700);
+    background: #fff;
+    border: 2px solid var(--v-500);
+    transition: box-shadow 160ms var(--kurve);
   }
   .slider::-moz-range-thumb {
     box-sizing: border-box;
     width: 14px;
     height: 14px;
     border-radius: 50%;
-    background: var(--ui-surface);
-    border: 3px solid var(--grey-700);
+    background: #fff;
+    border: 2px solid var(--v-500);
+    transition: box-shadow 160ms var(--kurve);
+  }
+  .slider:hover::-webkit-slider-thumb,
+  .slider:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 4px var(--v-100);
+  }
+  .slider:hover::-moz-range-thumb,
+  .slider:focus-visible::-moz-range-thumb {
+    box-shadow: 0 0 0 4px var(--v-100);
+  }
+  .slider:focus-visible {
+    outline: none;
   }
   .disabled .slider {
     cursor: default;
   }
+  .disabled .slider::-webkit-slider-runnable-track {
+    background: linear-gradient(to right, var(--linie-knopf) var(--pct), var(--segment) var(--pct));
+  }
   .disabled .slider::-webkit-slider-thumb {
-    border-color: var(--ui-text-3);
+    border-color: var(--grey-400);
+    box-shadow: none;
+  }
+  .disabled .slider::-moz-range-thumb {
+    border-color: var(--grey-400);
+    box-shadow: none;
   }
 </style>

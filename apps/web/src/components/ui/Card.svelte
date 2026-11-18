@@ -22,28 +22,32 @@
 </section>
 
 <style>
+  /* Außerhalb der Panels: Haarlinie, Radius 10, kein Schatten. Gewählt = violette Kante + Fliederhauch. */
   .cardContainer {
-    border: 1px solid var(--grey-200);
-    border-radius: var(--radius-lg);
-    background: var(--white);
+    border: 1px solid var(--linie);
+    border-radius: var(--r-panel);
+    background: #fff;
     min-width: 0;
+    transition: border-color 160ms var(--kurve), background-color 160ms var(--kurve);
   }
   .padded {
-    padding: 1.25rem;
+    padding: 18px;
   }
   .selected {
-    border-color: var(--blue-400);
+    border-color: var(--v-500);
+    background: var(--v-50);
   }
   .card-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
-    margin-bottom: 1rem;
+    gap: 8px;
+    margin-bottom: 14px;
   }
   h6 {
-    font-size: var(--fs-h6);
-    font-weight: 500;
-    color: var(--grey-600);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--tinte);
   }
 </style>

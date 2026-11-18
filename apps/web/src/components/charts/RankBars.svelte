@@ -47,6 +47,8 @@
 </ul>
 
 <style>
+  /* Website-Sprache (18.11.2026): Balken Radius 2 in Flieder (#9C8AD0), gewählter Eintrag Violett;
+     Werte DM Mono (--font-family-num). Wachsen einmal beim ersten Erscheinen. */
   .rank {
     list-style: none;
     margin: 0;
@@ -55,7 +57,7 @@
     flex-direction: column;
     gap: 2px;
     font-size: var(--chart-fs, var(--ui-fs-1));
-    color: var(--ui-text);
+    color: var(--tinte);
   }
   .row {
     display: grid;
@@ -63,20 +65,24 @@
     align-items: center;
     gap: 8px;
     width: 100%;
-    padding: 3px 0;
-    border-radius: var(--ui-r-sm);
+    padding: 4px 0;
+    border-radius: var(--r-knopf-s);
     text-align: left;
     color: inherit;
     font: inherit;
+    transition: background-color 160ms var(--kurve);
   }
   button.row {
     cursor: pointer;
   }
   button.row:hover {
-    background: var(--ui-hover);
+    background: var(--hover);
+  }
+  button.row:hover .bar {
+    background: var(--v-500);
   }
   .row:focus-visible {
-    outline: 2px solid var(--ui-select);
+    outline: 2px solid var(--v-500);
     outline-offset: 1px;
   }
   .lbl {
@@ -84,7 +90,7 @@
     align-items: center;
     gap: 6px;
     min-width: 0;
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
   .name {
     overflow: hidden;
@@ -101,7 +107,7 @@
   .lane {
     position: relative;
     height: var(--bh);
-    border-left: 1px solid var(--ui-line-strong);
+    border-left: 1px solid var(--linie-knopf);
   }
   .bar {
     position: absolute;
@@ -109,20 +115,32 @@
     top: 0;
     bottom: 0;
     min-width: 2px;
-    border-radius: 0 2px 2px 0;
-    background: var(--ui-accent);
+    border-radius: 0 var(--r-balken) var(--r-balken) 0;
+    background: var(--v-300);
+    transition: background-color 160ms var(--kurve);
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .bar {
+      transform-origin: 0 50%;
+      animation: rank-grow 700ms var(--kurve) both;
+      animation-delay: 140ms;
+    }
+  }
+  @keyframes rank-grow {
+    from {
+      transform: scaleX(0);
+    }
   }
   .mark {
     position: absolute;
     top: -3px;
     bottom: -3px;
-    width: 2px;
-    margin-left: -1px;
-    border-radius: 1px;
-    background: var(--ui-text);
-    box-shadow: 0 0 0 1.5px var(--ui-surface);
+    width: 1.5px;
+    margin-left: -0.75px;
+    background: var(--tinte);
+    box-shadow: 0 0 0 1.5px #fff;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
@@ -130,12 +148,23 @@
     min-width: var(--vw, 4.2rem);
     text-align: right;
     white-space: nowrap;
-    font-variant-numeric: tabular-nums;
     font-family: var(--font-family-num);
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
   .note {
     margin-left: 6px;
-    color: var(--ui-text-3);
+    font-weight: 400;
+    color: var(--tinte-2);
+  }
+  /* Präsentationsblätter: feste Druckfarbe Violett, keine Bewegung */
+  :global(.report) .bar {
+    background: var(--ui-accent);
+    animation: none;
+  }
+  @media print {
+    .bar {
+      animation: none;
+    }
   }
 </style>

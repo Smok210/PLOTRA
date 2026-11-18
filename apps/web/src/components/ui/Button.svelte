@@ -61,35 +61,40 @@
 
 <style>
   .btn {
-    /* Designsystem D wie .knopf auf plotra.ai: Zweitknopf weiß mit Haarlinie, Hauptknopf Grünblau */
-    --btn-bg: var(--white);
-    --btn-fg: var(--grey-700);
-    --btn-border: var(--grey-200);
-    --btn-bg-hover: var(--white);
-    --btn-border-hover: var(--grey-500);
-    --btn-bg-active: var(--grey-100);
+    /* Website-Sprache (18.11.): Zweitknopf weiß mit Haarlinie #C3D0CC, Hover Kante Bühnengrün;
+       Hauptknopf Violett #5B4BA3, Hover #7A69C4 – genau einer je Ansicht. */
+    --btn-bg: #fff;
+    --btn-fg: var(--tinte);
+    --btn-border: var(--linie-knopf);
+    --btn-bg-hover: #fff;
+    --btn-border-hover: var(--tinte);
+    --btn-bg-active: var(--hover);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.6em;
-    padding: 11px 19px;
+    gap: 8px;
+    padding: 0 16px;
     min-height: 40px;
-    border-radius: var(--ui-r-sm);
+    border-radius: var(--r-knopf);
     border: 1px solid var(--btn-border);
     background: var(--btn-bg);
     color: var(--btn-fg);
-    font-size: var(--fs-sm);
-    font-weight: 600;
-    line-height: 1;
+    font: 600 13.5px/1 var(--font-family-sans);
+    letter-spacing: -0.005em;
     white-space: nowrap;
     text-decoration: none;
-    transition: background var(--transition-control), border-color var(--transition-control), color var(--transition-control);
+    transition:
+      background-color 160ms var(--kurve),
+      border-color 160ms var(--kurve),
+      color 160ms var(--kurve);
     max-width: 100%;
     cursor: pointer;
   }
   .btn-label {
     overflow: hidden;
     text-overflow: ellipsis;
+    /* Unterlängen nicht abschneiden */
+    padding-block: 2px;
   }
   .btn:hover:not(:disabled) {
     background: var(--btn-bg-hover);
@@ -100,48 +105,50 @@
     background: var(--btn-bg-active);
   }
   .btn:focus-visible {
-    outline: 2px solid var(--focus-ring-color);
+    outline: 2px solid var(--v-500);
     outline-offset: 2px;
   }
   .primary {
-    --btn-bg: var(--green-500);
-    --btn-fg: var(--white);
+    --btn-bg: var(--v-500);
+    --btn-fg: #fff;
     --btn-border: transparent;
-    --btn-bg-hover: var(--green-600);
+    --btn-bg-hover: var(--v-400);
     --btn-border-hover: transparent;
-    --btn-bg-active: var(--green-700);
+    --btn-bg-active: #4a3c8c;
   }
   .ghost {
     --btn-bg: transparent;
     --btn-border: transparent;
     --btn-border-hover: transparent;
+    --btn-bg-hover: var(--hover);
   }
   .danger {
     --btn-bg: var(--ui-danger);
-    --btn-fg: var(--white);
+    --btn-fg: #fff;
     --btn-border: transparent;
-    --btn-bg-hover: color-mix(in srgb, var(--ui-danger) 88%, var(--grey-700));
+    --btn-bg-hover: color-mix(in srgb, var(--ui-danger) 88%, var(--g-800));
     --btn-border-hover: transparent;
-    --btn-bg-active: color-mix(in srgb, var(--ui-danger) 76%, var(--grey-700));
+    --btn-bg-active: color-mix(in srgb, var(--ui-danger) 76%, var(--g-800));
   }
   .small {
-    font-size: var(--fs-xs);
-    padding: 6px 13px;
+    font-size: 12.5px;
+    padding: 0 12px;
     min-height: 32px;
+    border-radius: var(--r-knopf-s);
   }
   .large {
-    font-size: var(--fs-base);
-    padding: 15px 23px;
-    min-height: 48px;
+    font-size: 14.5px;
+    padding: 0 20px;
+    min-height: 44px;
   }
   .stretch {
     width: 100%;
   }
-  /* deaktiviert: ruhige Fläche, durchgezogene Linie – gestrichelt heißt in PLOTRA „noch nicht“ (Schrittleiste) */
+  /* deaktiviert: ruhige Segmentfläche ohne Kante */
   .btn:disabled {
-    background: var(--grey-100);
+    background: var(--segment);
     color: var(--grey-400);
-    border-color: var(--grey-200);
+    border-color: transparent;
     cursor: not-allowed;
   }
   .spinner {

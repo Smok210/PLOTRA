@@ -10,6 +10,7 @@
   import Select from '../../components/ui/Select.svelte';
   import Disclosure from '../../components/ui/Disclosure.svelte';
   import Callout from '../../components/ui/Callout.svelte';
+  import Badge from '../../components/ui/Badge.svelte';
   import { detailedPlans, type LegalState, type StreetNoiseSetting, type WindChoice } from '../../lib/workspace/detailedPlans.svelte';
   import { environmentData } from '../../lib/workspace/environmentData.svelte';
   import { ASSUMED_WIND_DEG, LAW_NAME, noiseFallbackActive, noiseMapFinding, noiseMapStateOf, noiseSourceOf } from '../../lib/workspace/siteDefaults';
@@ -218,7 +219,7 @@
 <section class="card">
   <div class="head">
     <span class="title">{t('Detailed floor plans')}</span>
-    {#if !pro}<span class="badge">Pro</span>{/if}
+    {#if !pro}<Badge tone="blue">Pro</Badge>{/if}
   </div>
   <p class="hint">{t('Rooms, walls, doors and windows per section, checked against state building law and funding rules.')}</p>
 
@@ -460,6 +461,8 @@
 </section>
 
 <style>
+  /* Website-Sprache (18.11.2026): Abschnitt zwischen Haarlinien, „Erkannt“ als Salbei-Kasten (br-erkannt),
+     Werte DM Mono, gewählter Abschnitt/Typplan mit Fliederhauch und violetter Kante, Verstoß gelborange. */
   .live {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -471,14 +474,13 @@
     flex-direction: column;
     gap: 1px;
     padding: 6px 0;
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    font-size: 11.5px;
+    color: var(--tinte-2);
   }
   .live-n .hk-num {
-    font-size: var(--ui-fs-3, 15px);
-    font-weight: 600;
-    color: var(--ui-text);
-    transition: color 300ms;
+    font-size: 15px;
+    letter-spacing: -0.02em;
+    color: var(--tinte);
   }
   .interim {
     list-style: none;
@@ -486,26 +488,31 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 3px;
     font-size: var(--ui-fs-1);
   }
   .interim li {
     display: flex;
     justify-content: space-between;
     gap: 8px;
-    animation: appear 400ms var(--ui-ease, ease-out);
+    padding: 5px 0;
+    border-bottom: 1px solid var(--linie-2);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .interim li {
+      animation: appear 420ms var(--kurve) both;
+    }
   }
   @keyframes appear {
-    from { opacity: 0; transform: translateY(-3px); }
+    from { opacity: 0; transform: translateY(6px); }
   }
-  /* Abschnitt statt Karte (17.11.): Haarlinie oben, kein Rahmen, keine Fläche */
+  /* Abschnitt statt Karte: Haarlinie oben, kein Rahmen, keine Fläche */
   .card {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding-top: 16px;
-    margin-bottom: 18px;
-    border-top: 1px solid var(--ui-line);
+    padding-top: 14px;
+    margin-top: 14px;
+    border-top: 1px solid var(--linie-2);
   }
   .head,
   .row,
@@ -522,59 +529,69 @@
     align-items: center;
     gap: 6px;
     font-weight: 600;
-    font-size: var(--ui-fs-2);
-    color: var(--ui-text);
-  }
-  .badge {
-    font-size: var(--ui-fs-1);
-    font-weight: 500;
-    color: var(--ui-accent-ink);
+    font-size: var(--fs-ui);
+    letter-spacing: -0.005em;
+    color: var(--tinte);
   }
   .hint,
   .cost,
   .muted {
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    line-height: 1.45;
+    color: var(--tinte-2);
   }
-  /* erkannte Einstellungen: ohne Fläche, je Zeile Bezeichnung über Wert; von Hand gesetzte Werte fett (nicht farbig) */
+  /* „Erkannt“ wie `.br-erkannt`: Salbei hell, Radius 8, Name links gedämpft, Wert rechts; von Hand gesetzte Werte 600 */
   .detected {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    font-size: var(--ui-fs-1);
+    gap: 4px;
+    padding: 12px 14px;
+    border-radius: var(--r-kasten);
+    background: var(--salbei-2);
+    font-size: var(--fs-wert);
   }
   .det-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+    margin-bottom: 2px;
   }
   .det-title {
+    font-size: var(--fs-ui);
     font-weight: 600;
-    color: var(--ui-text);
+    color: var(--tinte);
   }
+  /* Die erkannten Werte sind Sätze, keine Zahlen: Name als kleine gedämpfte Zeile, Satz darunter in voller Breite
+     (nebeneinander bliebe dem Satz im 252-px-Panel nur eine schmale Spalte mit 4–5 Umbrüchen) */
   .det-list {
     list-style: none;
     margin: 0;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 10px;
   }
   .det-list li {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 1px;
+    padding-block: 5px;
+  }
+  .det-list li + li {
+    border-top: 1px solid color-mix(in srgb, var(--linie) 70%, transparent);
+  }
+  .det-k,
+  .det-v {
     line-height: 1.4;
   }
   .det-k {
-    color: var(--ui-text-2);
+    font-size: var(--ui-fs-1);
+    color: var(--tinte-2);
   }
   .det-v {
     min-width: 0;
-    font-size: var(--ui-fs-2);
-    line-height: 1.4;
-    color: var(--ui-text);
+    font-weight: 500;
+    color: var(--tinte);
   }
   .det-v.own {
     font-weight: 600;
@@ -589,73 +606,89 @@
   }
   .progress .bar {
     height: 6px;
-    border-radius: var(--ui-r-sm);
-    background: var(--ui-sunken);
+    border-radius: var(--r-balken);
+    background: var(--segment);
     overflow: hidden;
   }
   .progress .bar span {
     display: block;
     height: 100%;
-    background: var(--ui-accent);
-    transition: width 400ms var(--ui-ease);
+    border-radius: var(--r-balken);
+    background: var(--v-500);
+    transition: width 400ms var(--kurve);
   }
   .progress .row {
     margin-top: 6px;
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
+  /* Textlink: Violett 600, Unterstreichung erst bei Hover */
   .link {
     border: 0;
     background: none;
     font: inherit;
-    color: var(--ui-accent-ink);
+    font-size: var(--fs-wert);
+    font-weight: 600;
+    color: var(--v-500);
     cursor: pointer;
+  }
+  .link:hover {
     text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .link:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
+    border-radius: var(--r-marke);
   }
   .warn {
     display: flex;
     gap: 6px;
     align-items: flex-start;
     font-size: var(--ui-fs-1);
-    color: var(--ui-warn, #8a6d1f);
+    line-height: 1.45;
+    color: var(--ui-warn-text);
   }
   .warn :global(svg) {
     flex: none;
-    margin-top: 1px;
+    margin-top: 2px;
   }
   .noise-findings {
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
-  /* eigener Aufklapper statt Browser-Dreieck: Hinweis-Symbol in Bernstein, Chevron rechts wie bei Disclosure */
+  /* eigener Aufklapper statt Browser-Dreieck: Hinweis-Symbol gelborange, Chevron rechts wie bei Disclosure */
   .noise-findings summary {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 6px;
+    line-height: 1.35;
     list-style: none;
     cursor: pointer;
     padding: 2px 0;
-    border-radius: var(--ui-r-sm);
+    border-radius: var(--r-knopf-s);
   }
   .noise-findings summary::-webkit-details-marker {
     display: none;
   }
   .noise-findings summary:hover {
-    color: var(--ui-text);
+    color: var(--tinte);
   }
   .noise-findings summary:focus-visible {
-    outline: 2px solid var(--focus-ring-color);
+    outline: 2px solid var(--v-500);
     outline-offset: 2px;
   }
   .noise-findings summary > :global(svg:first-child) {
     flex: none;
+    margin-top: 1px;
     color: var(--ui-warn);
   }
   .noise-findings .chev {
     display: flex;
+    align-self: center;
     margin-left: auto;
-    color: var(--ui-text-3);
-    transition: transform 160ms ease-out;
+    color: var(--tinte-2);
+    transition: transform 160ms var(--kurve);
   }
   .noise-findings[open] .chev {
     transform: rotate(180deg);
@@ -676,21 +709,21 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding-top: 6px;
-    border-top: 1px solid var(--ui-line);
+    padding-top: 10px;
+    border-top: 1px solid var(--linie-2);
   }
   .noise-alt .title {
-    font-size: var(--ui-fs-1);
+    font-size: var(--fs-wert);
     font-weight: 600;
   }
   .sum-row {
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
-    padding-top: 4px;
-    border-top: 1px solid var(--ui-line);
+    color: var(--tinte-2);
+    padding-top: 8px;
+    border-top: 1px solid var(--linie-2);
   }
   .bad {
-    color: var(--ui-danger, #a33a3a);
+    color: var(--ui-danger);
   }
   .blocks,
   .rooms,
@@ -711,18 +744,20 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 5px 8px;
-    border: 1px solid transparent;
-    border-radius: var(--ui-r-sm);
+    padding: 6px 8px;
+    border: 0;
+    border-radius: var(--r-knopf-s);
     background: none;
     font: inherit;
-    font-size: var(--ui-fs-2);
+    font-size: var(--fs-wert);
     text-align: left;
     cursor: pointer;
     flex-wrap: wrap;
+    transition: background-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
   }
   .sec-row .sec {
     flex: none;
+    font-weight: 500;
   }
   .sec-row .muted {
     flex: 1 1 12rem;
@@ -735,33 +770,39 @@
     width: 100%;
     padding: 0;
     border: 0;
-    border-radius: var(--ui-r);
+    border-radius: var(--r-knopf-s);
     background: none;
     font: inherit;
     text-align: left;
     cursor: pointer;
   }
   .sec-warn.on {
-    box-shadow: 0 0 0 2px var(--ui-warn);
+    box-shadow: 0 0 0 1.5px var(--ui-warn);
   }
   .sec-row:hover {
-    background: var(--ui-sunken);
+    background: var(--salbei-2);
   }
   .sec-row.on {
-    border-color: var(--ui-select, var(--ui-accent-line));
-    background: var(--ui-accent-soft);
+    background: var(--v-50);
+    box-shadow: inset 0 0 0 1px var(--v-500);
+  }
+  .sec-row:focus-visible,
+  .sec-warn:focus-visible,
+  .type-card:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
   }
   .types {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding-top: 6px;
-    border-top: 1px solid var(--ui-line);
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--linie-2);
   }
   .types-title {
-    font-size: var(--ui-fs-2);
+    font-size: var(--fs-ui);
     font-weight: 600;
-    color: var(--ui-text);
+    color: var(--tinte);
   }
   .types-title .muted {
     font-weight: 400;
@@ -769,91 +810,103 @@
   .type-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
-    gap: 6px;
+    gap: 8px;
   }
+  /* Typplan: weiße Fläche mit Haarlinie; gewählt = Auswahlrahmen (Kante violett, Fliederhauch) */
   .type-card {
     display: flex;
     flex-direction: column;
     gap: 4px;
     padding: 4px;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r);
-    background: var(--ui-surface);
+    border: 1px solid var(--linie);
+    border-radius: var(--r-kasten);
+    background: #fff;
     font: inherit;
     text-align: left;
     cursor: pointer;
+    transition: border-color 160ms var(--kurve), background-color 160ms var(--kurve);
   }
   .type-card:hover {
-    border-color: var(--ui-accent-line);
+    border-color: var(--linie-knopf);
   }
   .type-card.on {
-    border-color: var(--ui-select, var(--ui-accent-line));
-    background: var(--ui-accent-soft);
+    border-color: var(--v-500);
+    background: var(--v-50);
+    box-shadow: inset 0 0 0 0.5px var(--v-500);
   }
   .type-meta {
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    padding: 0 2px 2px;
+    font-size: 11.5px;
+    color: var(--tinte-2);
   }
   .type-n {
-    font-weight: 600;
-    color: var(--ui-text);
+    font: 500 11.5px var(--font-family-mono);
+    color: var(--tinte);
     font-variant-numeric: tabular-nums;
   }
   .grade {
     margin-left: auto;
-    font-weight: 600;
-    color: var(--ui-text);
+    font: 500 11.5px var(--font-family-mono);
+    color: var(--tinte);
+  }
+  .grade.bad {
+    color: var(--ui-danger);
   }
   .sec {
-    color: var(--ui-text);
+    color: var(--tinte);
   }
   .approx {
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
     font-size: var(--ui-fs-1);
   }
   .unit {
-    padding-top: 6px;
-    border-top: 1px solid var(--ui-line);
+    padding-top: 10px;
+    border-top: 1px solid var(--linie-2);
   }
   .dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 2px;
+    width: 9px;
+    height: 9px;
+    border-radius: var(--r-balken);
   }
   .rooms {
     margin-top: 6px;
-    gap: 3px;
+    gap: 0;
   }
   .rooms li {
     display: flex;
     justify-content: space-between;
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    padding: 4px 0;
+    font-size: var(--fs-wert);
+    color: var(--tinte-2);
+    border-bottom: 1px solid var(--linie-2);
+  }
+  .rooms li:last-child {
+    border-bottom: 0;
   }
   .findings li {
     display: flex;
     flex-direction: column;
     gap: 2px;
     font-size: var(--ui-fs-1);
-    padding-left: 8px;
-    border-left: 1px solid var(--ui-line);
+    padding: 4px 0;
+    border-bottom: 1px solid var(--linie-2);
   }
-  .findings li.hard {
-    border-left-color: var(--ui-danger, #a33a3a);
+  .findings li.hard .f-title {
+    color: var(--ui-danger);
   }
   .f-title {
     font-weight: 600;
-    color: var(--ui-text);
+    color: var(--tinte);
   }
   .f-msg {
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
   .f-ref {
     font-family: var(--font-family-mono);
-    color: var(--ui-text-2);
-    opacity: 0.8;
+    font-size: 11.5px;
+    color: var(--tinte-2);
   }
 </style>

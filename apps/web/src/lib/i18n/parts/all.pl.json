@@ -1430,5 +1430,13 @@
   "South": "Południe",
   "West": "Zachód",
   "All {n} areas kept": "Wszystkie strefy ({n}) zachowane",
-  "Gallery access only at 9.5–12 m depth": "Galeria tylko przy głębokości 9,5–12 m"
+  "Gallery access only at 9.5–12 m depth": "Galeria tylko przy głębokości 9,5–12 m",
+  "{n} per month": "{n} miesięcznie",
+  "no limit": "bez limitu",
+  "Onboarding": "Wdrożenie",
+  "personal": "osobiste",
+  "Support": "Wsparcie",
+  "priority": "priorytetowe",
+  "Licences": "Licencje",
+  "by volume": "wolumenowe"
 }

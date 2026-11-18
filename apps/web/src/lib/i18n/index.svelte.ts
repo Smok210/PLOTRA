@@ -98,8 +98,16 @@ export const locale = {
 /** BCP 47 tag for Intl (dates, numbers). */
 export const intlLocale = (): string => ({ en: 'en-GB', de: 'de-DE', fr: 'fr-FR', it: 'it-IT', es: 'es-ES', nl: 'nl-NL', pl: 'pl-PL', sv: 'sv-SE' })[current];
 
-/** Decimal separator of the UI language (thousands stay a space). */
+/** Decimal separator of the UI language. */
 export const decimalSeparator = (): string => (current === 'en' ? '.' : ',');
+
+/**
+ * Thousands separator of the UI language, as on plotra.ai („10.965 m²“).
+ * A real character, not a space: in DM Mono a space is as wide as a digit
+ * and splits one number visually into two. fr/sv/pl keep their space.
+ */
+export const groupSeparator = (): string =>
+  current === 'en' ? ',' : current === 'fr' || current === 'sv' || current === 'pl' ? '\u00A0' : '.';
 
 /** Translate an English source text. */
 export function t(src: string, params?: Record<string, string | number>): string {

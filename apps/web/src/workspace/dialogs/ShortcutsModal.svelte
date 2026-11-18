@@ -37,11 +37,12 @@
 </Modal>
 
 <style>
+  /* Tasten als Kürzel-Marke (Salbei, DM Mono, Radius 4), Beschreibung DM Sans; Zeilen zwischen leisen Haarlinien */
   h6 {
-    margin: 18px 0 4px;
-    font-size: var(--ui-fs-2);
+    margin: 20px 0 4px;
+    font-size: var(--fs-ui);
     font-weight: 600;
-    color: var(--ui-text);
+    color: var(--tinte);
   }
   h6:first-child {
     margin-top: 0;
@@ -49,16 +50,17 @@
   .shortcut-row {
     display: flex;
     justify-content: space-between;
-    align-items: baseline;
-    gap: 1rem;
-    font-size: var(--ui-fs-2);
-    padding: 4px 0;
+    align-items: center;
+    gap: 16px;
+    font-size: var(--fs-ui);
+    padding: 7px 0;
+    border-bottom: 1px solid var(--linie-2);
   }
   .keys {
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
   .action {
-    color: var(--ui-text);
+    color: var(--tinte);
     text-align: right;
   }
   .sep {
@@ -68,14 +70,11 @@
   kbd {
     display: inline-block;
     min-width: 20px;
-    padding: 0 5px;
-    border: 1px solid var(--ui-line-strong);
-    border-radius: var(--ui-r-sm);
-    font-family: var(--font-mono);
-    font-size: var(--ui-fs-1);
-    line-height: 18px;
+    padding: 1px 6px;
+    border-radius: var(--r-marke);
+    font: 500 11.5px/1.4 var(--font-family-mono);
     text-align: center;
-    color: var(--ui-text);
-    background: var(--ui-surface);
+    color: var(--tinte);
+    background: var(--salbei);
   }
 </style>

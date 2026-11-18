@@ -264,10 +264,11 @@ export function sitePlanSVG(m: SitePlanModel, o: SitePlanSvgOptions = {}): strin
   // nur für die gewählte Grenze oder Zone (Nutzer 17.11.2026: Eckpunkte nur bei Auswahl)
   const cornerShapes = o.selectedId ? m.shapes.filter((x) => (x.layer === 'site' || x.layer === 'zone') && x.id === o.selectedId) : [];
   if (cornerShapes.length) {
-    out.push(`<g id="grenzpunkte" fill="${C.paper}" stroke="${C.ink}" stroke-width="${n2(u * 0.22)}">`);
+    // Website-Sprache 18.11.2026: Ringgriffe wie der Auswahlrahmen auf plotra.ai – weiß mit violettem Ring (PLAN_COLORS bleiben)
+    out.push(`<g id="grenzpunkte" fill="${C.paper}" stroke="${C.zone}" stroke-width="${n2(u * 0.2)}">`);
     for (const sh of cornerShapes) {
       const pts = sh.pts.length > 1 && sh.pts[0].x === sh.pts[sh.pts.length - 1].x && sh.pts[0].y === sh.pts[sh.pts.length - 1].y ? sh.pts.slice(0, -1) : sh.pts;
-      for (const p of pts) out.push(`<circle cx="${n2(p.x)}" cy="${n2(Y(p.y))}" r="${n2(u * 0.5)}"/>`);
+      for (const p of pts) out.push(`<circle cx="${n2(p.x)}" cy="${n2(Y(p.y))}" r="${n2(u * 0.45)}"/>`);
     }
     out.push('</g>');
   }

@@ -128,26 +128,30 @@
 </div>
 
 <style>
+  /* Website-Sprache (18.11.2026): Winkelwahl als Segmentschiene, Garagenwerte als Wertzeilen (DM Mono), keine Kästen. */
   .parking {
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
+    gap: 12px;
   }
   .row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: 8px;
   }
   .lbl {
-    font-size: var(--fs-sm);
-    color: var(--grey-700);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--fs-ui);
+    color: var(--tinte);
   }
   .chips {
     display: flex;
-    gap: 2px;
-    background: var(--grey-100);
-    border-radius: var(--radius-sm);
+    gap: 0;
+    background: var(--segment);
+    border-radius: var(--r-knopf);
     padding: 2px;
   }
   .chips button {
@@ -155,27 +159,33 @@
     flex-direction: column;
     align-items: center;
     gap: 1px;
-    font-size: var(--ui-fs-1);
+    font: 500 11.5px var(--font-family-mono);
     font-variant-numeric: tabular-nums;
     padding: 3px 6px;
-    border-radius: var(--radius-xs);
-    color: var(--grey-600);
+    border-radius: var(--r-reiter);
+    color: var(--tinte-2);
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+  }
+  .chips button:hover:not(:disabled) {
+    color: var(--tinte);
   }
   .chips button.on {
-    background: var(--white);
-    color: var(--grey-900);
-    box-shadow: var(--ui-float-shadow);
+    background: #fff;
+    color: var(--tinte);
+    box-shadow: 0 0 0 1px var(--v-500);
+  }
+  .chips button:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
   }
   .info {
     display: flex;
     justify-content: space-between;
     gap: 8px;
-    background: var(--grey-100);
-    border-radius: var(--radius-sm);
-    padding: 0.5rem 0.75rem;
-    font-size: var(--fs-xs);
-    color: var(--grey-600);
-    width: max-content;
+    padding-top: 12px;
+    border-top: 1px solid var(--linie-2);
+    font-size: var(--ui-fs-1);
+    color: var(--tinte-2);
   }
   .info > span {
     display: inline-flex;
@@ -183,42 +193,54 @@
     gap: 5px;
   }
   .info b {
-    font-weight: 600;
-    color: var(--ui-text);
-  }
-  .lbl {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
+    font-weight: 500;
+    color: var(--tinte);
   }
   .muted {
-    color: var(--grey-500);
+    color: var(--tinte-2);
   }
   .garage {
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
-    background: var(--grey-100);
-    border-radius: var(--radius-sm);
-    padding: 0.5rem 0.75rem;
-    font-size: var(--fs-sm);
+    font-size: var(--fs-wert);
   }
   .kv {
     display: flex;
     justify-content: space-between;
-    gap: 1rem;
-    color: var(--grey-700);
+    align-items: center;
+    gap: 10px;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--linie-2);
+    color: var(--tinte-2);
+  }
+  .kv:last-child {
+    border-bottom: 0;
+  }
+  .kv b {
+    font: 500 var(--fs-wert) var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--tinte);
   }
   .kv.short b {
     color: var(--ui-danger);
   }
   .link {
     align-self: flex-start;
-    font-size: var(--fs-sm);
-    color: var(--ui-accent-ink);
+    font-size: var(--fs-wert);
+    font-weight: 600;
+    color: var(--v-500);
+  }
+  .link:hover:not(:disabled) {
     text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .link:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
+    border-radius: var(--r-marke);
   }
   .small {
-    font-size: var(--fs-xs);
+    font-size: var(--ui-fs-1);
+    line-height: 1.45;
   }
 </style>

@@ -130,8 +130,8 @@
           <tbody>
             {#each $sessions.data ?? [] as s (s._id)}
               <tr>
-                <td>{device(s.userAgent)}{#if s.ip}<br /><span class="muted">{s.ip}</span>{/if}</td>
-                <td>{formatDate(s.createdAt)}</td>
+                <td>{device(s.userAgent)}{#if s.ip}<br /><span class="muted wert ip">{s.ip}</span>{/if}</td>
+                <td class="datum">{formatDate(s.createdAt)}</td>
                 <td class="r">
                   {#if s.isCurrent}<span class="current">{t('Current session')}</span>{:else}<Button size="small" onclick={() => endSession(s._id)}>{t('Sign out')}</Button>{/if}
                 </td>
@@ -167,16 +167,19 @@
 
 <style>
   .muted {
-    color: var(--grey-500);
+    color: var(--tinte-2);
   }
   .h {
-    font-size: var(--fs-xl);
-    margin-bottom: 2rem;
+    font-size: 32px;
+    line-height: 1.06;
+    letter-spacing: -0.035em;
+    color: var(--tinte);
+    margin-bottom: 8px;
   }
   .stack {
     display: flex;
     flex-direction: column;
-    gap: 2.25rem;
+    gap: 0;
     max-width: 44rem;
   }
   .row {
@@ -200,7 +203,7 @@
   }
   .sso-row {
     font-size: var(--fs-sm);
-    color: var(--grey-700);
+    color: var(--tinte);
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -216,21 +219,28 @@
   }
   .sessions-table th {
     text-align: left;
-    font-weight: 500;
-    font-size: var(--fs-xs);
-    color: var(--grey-500);
-    padding: 0.4rem;
+    font-weight: 400;
+    font-size: 12.5px;
+    color: var(--tinte-2);
+    padding: 0 10px 10px 0;
+    border-bottom: 1px solid var(--tinte);
   }
   .sessions-table td {
-    padding: 0.5rem 0.4rem;
-    border-top: 1px solid var(--grey-200);
+    padding: 9px 10px 9px 0;
+    border-bottom: 1px solid var(--linie-2);
+    color: var(--tinte);
+  }
+  .sessions-table td.wert,
+  .sessions-table td.datum,
+  .ip {
+    font-size: 12px;
   }
   .r {
     text-align: right;
   }
   .current {
     font-size: var(--fs-xs);
-    color: var(--grey-500);
+    color: var(--tinte-2);
   }
   .end-all,
   .mt {

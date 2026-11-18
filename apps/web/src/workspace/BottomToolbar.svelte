@@ -84,7 +84,8 @@
   .dock {
     position: absolute;
     bottom: var(--ws-gap);
-    left: 50%;
+    /* mittig auf der freien Arbeitsfläche rechts vom angedockten Panel (--ws-left aus Workspace) */
+    left: calc(50% + var(--ws-left, 0px) / 2);
     transform: translateX(-50%);
     display: flex;
     align-items: center;
@@ -99,12 +100,14 @@
   }
   .sep {
     width: 1px;
-    height: 20px;
+    height: 18px;
     margin: 0 4px;
-    background: var(--ui-line);
+    background: var(--linie);
   }
-  .sub {
-    animation: sub-in 140ms var(--ui-ease);
+  @media (prefers-reduced-motion: no-preference) {
+    .sub {
+      animation: sub-in 240ms var(--kurve);
+    }
   }
   @keyframes sub-in {
     from {
@@ -114,7 +117,7 @@
   }
   @media (max-width: 640px) {
     .dock {
-      left: var(--ws-gap);
+      left: calc(var(--ws-left, 0px) + var(--ws-gap));
       transform: none;
       flex-wrap: wrap;
       max-width: calc(100% - 13rem);

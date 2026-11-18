@@ -8,7 +8,7 @@
   import Toggle from '../components/ui/Toggle.svelte';
   import SiteObjectsPanel from './panels/SiteObjectsPanel.svelte';
   import MapLayersPanel from './panels/MapLayersPanel.svelte';
-  import StatisticsPanel from './panels/StatisticsPanel.svelte';
+  import StatisticsPanel, { statisticsView } from './panels/StatisticsPanel.svelte';
   import SunShadowPanel from './panels/SunShadowPanel.svelte';
   import ScenariosPanel from './panels/ScenariosPanel.svelte';
   import RenderPanel from './panels/RenderPanel.svelte';
@@ -16,7 +16,6 @@
   import FloorPlanPanel from './panels/FloorPlanPanel.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { persisted } from '../lib/stores/ui';
-  import { tooltip } from '../lib/actions/tooltip';
   import type { ContextBuildingNormalized } from '../lib/types';
   import type { Step } from '../lib/workspace/store.svelte';
   import { t } from '../lib/i18n/index.svelte';
@@ -61,7 +60,7 @@
   });
 </script>
 
-<aside class="step-panel hk-float" aria-label={t('Step panel')}>
+<aside class="step-panel" aria-label={t('Step panel')}>
   <header class="head">
     {#if subs.length > 1}
       <div class="subs" role="tablist" aria-label={t('Sections')}>
@@ -90,11 +89,12 @@
           {#if ws.setbacksLoading && !ws.setbacks}{t('Checking…')}
           {:else if !ws.setbacks}{t('No buildings to check.')}
           {:else if ws.setbacks.violations}{t('{n} wall(s) violate · {area} m² off the plot or overlapping', { n: ws.setbacks.violations, area: Math.round(ws.setbacks.conflictArea) })}
-          {:else}{t('All {n} areas kept', { n: ws.setbacks.areas.length })}<span class="rule">{formatNumber(0.4, 2)} H · {t('min.')} {formatNumber(3, 1)} m</span>{/if}
+          {:else}{t('All {n} areas kept', { n: ws.setbacks.areas.length })}<span class="rule"><span class="wert">{formatNumber(0.4, 2)} H</span> · {t('min.')} <span class="wert">{formatNumber(3, 1)} m</span></span>{/if}
         </span>
-      </span>
-      <span use:tooltip={{ text: t('Show in the scene'), placement: 'top' }}>
-        <Toggle checked={ws.showSetbacks} label={t('Show in the scene')} hideLabel onchange={(v) => ws.setShowSetbacks(v)} />
+        <!-- Schalter als Wertzeile wie auf der Website: Name links gedämpft, Kippschalter rechts -->
+        <span class="check-show">
+          <Toggle checked={ws.showSetbacks} label={t('Show in the scene')} onchange={(v) => ws.setShowSetbacks(v)} />
+        </span>
       </span>
     </div>
     {#if ws.showSetbacks && ws.setbacks}
@@ -119,133 +119,202 @@
     <footer class="foot">
       <Button variant="secondary" size="small" onclick={() => onCompare([])}>{t('Compare scenarios')}</Button>
       <span class="spacer"></span>
-      <Button variant="secondary" size="small" icon="download" onclick={onExport}>{t('Export')}</Button>
+      <!-- Hauptknopf der Ansicht ist Exportieren – außer der Teilschritt hat einen eigenen (Sonne, Varianten,
+           Rendering, Tabelle mit „Wohnungsmix optimieren“): dann bleibt es bei einem violetten Knopf je Ansicht -->
+      <Button variant={sub === 'figures' && $statisticsView === 'charts' ? 'primary' : 'secondary'} size="small" icon="download" onclick={onExport}>{t('Export')}</Button>
     </footer>
   {/if}
 </aside>
 
 <style>
+  /* Website-Sprache (18.11.2026): angedocktes Panel wie `.wb-panel` im App-Fenster von plotra.ai –
+     oben, links, unten bündig, Panelweiß mit Haarlinie rechts, Kopf 44 px, Titel 13,5/600. */
   .step-panel {
     position: absolute;
-    top: var(--ws-gap);
-    left: var(--ws-gap);
-    bottom: calc(var(--ws-gap) + 64px);
+    top: 0;
+    left: 0;
+    bottom: 0;
     width: var(--ws-panel-w);
     z-index: 20;
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    animation: panel-in 180ms var(--ui-ease);
+    background: var(--panel);
+    border-right: 1px solid var(--linie);
+    color: var(--tinte);
   }
   .head {
     display: flex;
     align-items: stretch;
-    gap: 4px;
-    padding: 0 6px 0 12px;
-    border-bottom: 1px solid var(--ui-line);
+    gap: 0;
+    padding: 0 4px 0 12px;
+    border-bottom: 1px solid var(--linie);
     min-height: 44px;
+    flex: none;
   }
   .head > :global(button:not(.sub)) {
     align-self: center;
+    flex: none;
+  }
+  .head > :global(button:not(.sub) + button) {
+    margin-left: 2px;
   }
   .spacer {
     flex: 1;
   }
+  /* drei Unterreiter passen in 300 px (12 px, gleiches Gewicht wie die Reiter der Website); längere Sprachen
+     scrollen waagerecht statt umzubrechen */
   .subs {
     display: flex;
-    gap: 12px;
+    gap: 8px;
     min-width: 0;
+    flex: 0 1 auto;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .subs::-webkit-scrollbar {
+    display: none;
   }
   .title {
     align-self: center;
     margin: 0;
-    color: var(--ui-text);
-    font-size: var(--ui-fs-1);
-    font-weight: 500;
-    letter-spacing: 0;
+    color: var(--tinte);
+    font-size: var(--ui-fs-titel);
+    font-weight: 600;
+    letter-spacing: -0.01em;
   }
   .sub {
     position: relative;
+    flex: none;
     display: flex;
     align-items: center;
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
     font-size: var(--ui-fs-1);
     font-weight: 500;
+    letter-spacing: -0.01em;
     white-space: nowrap;
-    transition: color var(--ui-fast) var(--ui-ease);
+    transition: color 160ms var(--kurve);
   }
   .sub::after {
     content: '';
     position: absolute;
     left: 0;
     right: 0;
-    bottom: -1px;
+    bottom: 0;
     height: 2px;
-    background: var(--ui-select);
+    background: var(--v-500);
     transform: scaleX(0);
-    transition: transform 150ms var(--ui-ease);
+    transition: transform 160ms var(--kurve);
   }
-  .sub:hover,
+  .sub:hover {
+    color: var(--tinte);
+  }
   .sub.on {
-    color: var(--ui-text);
+    color: var(--tinte);
   }
   .sub.on::after {
     transform: scaleX(1);
   }
   .sub:focus-visible {
-    outline: 2px solid var(--ui-select);
+    outline: 2px solid var(--v-500);
     outline-offset: 2px;
-    border-radius: var(--ui-r-sm);
+    border-radius: var(--r-reiter);
   }
+  /* Prüfzeile Abstandsflächen als Prüfprotokoll-Zeile (.br-protokoll): Statusring, Regel, Schalter rechts */
   .check-row {
     display: flex;
     align-items: center;
     gap: 10px;
     margin: 0 16px;
     padding: 12px 0;
-    border-bottom: 1px solid var(--ui-line);
-    color: var(--ui-text-2);
+    border-bottom: 1px solid var(--linie-2);
+    color: var(--tinte-2);
+    flex: none;
+  }
+  .check-row::before {
+    content: '';
+    flex: none;
+    align-self: flex-start;
+    margin-top: 3px;
+    width: 12px;
+    height: 12px;
+    box-sizing: border-box;
+    border-radius: 50%;
+    border: 3px solid var(--g-600);
+    background: var(--salbei);
+  }
+  .check-row.bad::before {
+    border-color: var(--ui-warn);
+    background: var(--ui-warn-soft);
   }
   .check-legend {
     margin: 8px 16px 0;
+    flex: none;
   }
-  .check-row.bad {
-    color: var(--ui-warn);
+  .check-row.bad .check-state {
+    color: var(--ui-warn-text);
   }
   .check-text {
     display: flex;
     flex-direction: column;
     flex: 1;
     min-width: 0;
-    line-height: 1.35;
+    line-height: 1.4;
   }
   .check-title {
-    font-size: var(--ui-fs-2);
+    font-size: var(--fs-ui);
     font-weight: 600;
-    color: var(--ui-text);
+    color: var(--tinte);
   }
   .check-state {
     font-size: var(--ui-fs-1);
   }
-  /* Regel als eigene, leise Zeile unter dem Ergebnis */
+  .check-show {
+    display: block;
+    margin-top: 8px;
+  }
+  .check-show :global(.toggle) {
+    display: flex;
+    flex-direction: row-reverse;
+    justify-content: space-between;
+    width: 100%;
+    font-size: var(--ui-fs-1);
+    color: var(--tinte-2);
+  }
+  /* Regel als eigene, leise Zeile unter dem Ergebnis: Satz in DM Sans, nur die Werte in DM Mono */
   .check-state :global(.rule) {
     display: block;
-    color: var(--ui-text-3);
+    color: var(--tinte-2);
+    font-size: 11.5px;
+    line-height: 1.4;
+  }
+  .check-state :global(.rule .wert) {
+    font: 400 11.5px/1.4 var(--font-family-mono);
     font-variant-numeric: tabular-nums;
   }
   .foot {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    padding: 8px 12px;
-    border-top: 1px solid var(--ui-line);
+    padding: 12px 16px;
+    border-top: 1px solid var(--linie);
+    background: var(--panel);
+    flex: none;
+  }
+  /* passen beide Handlungen nicht in eine Zeile, steht jede in voller Breite */
+  .foot > :global(.btn) {
+    flex: 1 1 auto;
+  }
+  .foot > .spacer {
+    flex: 0 0 0;
   }
   .body {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 16px;
+    padding: 16px 16px 18px;
   }
   /* the section tab already names the content: the inner panel titles are dropped, their actions stay */
   .body > :global(.header-wrapper .title-section) {
@@ -258,23 +327,43 @@
   .body > :global(.header-wrapper:empty) {
     display: none;
   }
+  /* Der eine gestaltete Moment im Arbeitsbereich (wie `.wb-panel > *`): beim Schritt- oder Reiterwechsel steigen die
+     ersten Bausteine des Panels versetzt 6 px auf. Panel-Öffnen: von links, 240 ms. Ohne Bewegung: Endzustand. */
+  @media (prefers-reduced-motion: no-preference) {
+    .step-panel {
+      animation: panel-in 240ms var(--kurve) both;
+    }
+    .body > :global(*) {
+      animation: panel-rise 420ms var(--kurve) both;
+    }
+    .body > :global(:nth-child(2)) {
+      animation-delay: 50ms;
+    }
+    .body > :global(:nth-child(3)) {
+      animation-delay: 100ms;
+    }
+    .body > :global(:nth-child(4)) {
+      animation-delay: 150ms;
+    }
+    .body > :global(:nth-child(n + 5)) {
+      animation-delay: 200ms;
+    }
+  }
   @keyframes panel-in {
     from {
       opacity: 0;
       transform: translateX(-8px);
     }
   }
-  @media (prefers-reduced-motion: reduce) {
-    .step-panel {
-      animation-name: panel-fade;
-    }
-    .sub::after {
-      transition: none;
-    }
-  }
-  @keyframes panel-fade {
+  @keyframes panel-rise {
     from {
       opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sub::after {
+      transition: none;
     }
   }
   @media (max-width: 900px) {

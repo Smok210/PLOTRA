@@ -1430,5 +1430,13 @@
   "South": "Zuiden",
   "West": "Westen",
   "All {n} areas kept": "Alle {n} gebieden aangehouden",
-  "Gallery access only at 9.5–12 m depth": "Galerijontsluiting alleen bij 9,5–12 m diepte"
+  "Gallery access only at 9.5–12 m depth": "Galerijontsluiting alleen bij 9,5–12 m diepte",
+  "{n} per month": "{n} per maand",
+  "no limit": "onbeperkt",
+  "Onboarding": "Onboarding",
+  "personal": "persoonlijk",
+  "Support": "Support",
+  "priority": "met voorrang",
+  "Licences": "Licenties",
+  "by volume": "op volume"
 }

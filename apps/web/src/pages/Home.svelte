@@ -9,6 +9,7 @@
   import SearchInput from '../components/ui/SearchInput.svelte';
   import Modal from '../components/ui/Modal.svelte';
   import Avatar from '../components/ui/Avatar.svelte';
+  import Icon from '../components/ui/Icon.svelte';
   import { projectApi } from '../lib/api/endpoints';
   import { qk } from '../lib/query';
   import { user, planType } from '../lib/stores/session';
@@ -16,6 +17,7 @@
   import { formatDate } from '../lib/util/math';
   import { staticPlotUrl } from '../lib/util/mapbox';
   import { navigate } from '../lib/router';
+  import { tooltip } from '../lib/actions/tooltip';
   import type { Project } from '../lib/types';
   import { t, tServer } from '../lib/i18n/index.svelte';
 
@@ -61,6 +63,10 @@
     return l;
   });
 
+  // Zahl = Wert (DM Mono), Wort in DM Sans: die übersetzte Zeile an der Zahl teilen
+  const MARK = '\u0000';
+  const totalParts = $derived(t('Total: {n} projects', { n: MARK }).split(MARK));
+
   const heading = $derived(filter === 'all' ? t('All projects') : filter === 'mine' ? t('Created by me') : t('Shared with me'));
 
   function newProject() {
@@ -93,11 +99,11 @@
           <Button size="small" href="/plans">{t('Upgrade')}</Button>
         </div>
       {/if}
-      <Button variant="ghost" size="small" iconRight="arrow-up-right" onclick={() => (inviteOpen = true)}>{t('Invite to PLOTRA')}</Button>
+      <button class="textlink" onclick={() => (inviteOpen = true)}>{t('Invite to PLOTRA')}<Icon name="arrow-up-right" size={14} /></button>
     </nav>
 
     <main class="main">
-      <div class="project-header-grid">
+      <div class="kopf">
         <h1>{heading}</h1>
         <div class="mobile-filter">
           <Select
@@ -111,35 +117,35 @@
             ]}
           />
         </div>
-        <div class="controls">
-          <div class="search-wrap"><SearchInput bind:value={search} label={t('Search projects')} /></div>
-          <div class="sort">
-            <Select
-              bind:value={sort}
-              ariaLabel={t('Sort projects by')}
-              options={[
-                { value: 'createdDate', label: t('Created at') },
-                { value: 'az', label: 'A-Z' },
-                { value: 'numberOfEvaluations', label: t('Scenarios') }
-              ]}
-            />
-            <IconButton
-              shape="square"
-              variant="secondary"
-              icon={ascending ? 'sort-asc' : 'sort-desc'}
-              label={ascending ? t('Sort ascending') : t('Sort descending')}
-              onclick={() => (ascending = !ascending)}
-            />
-          </div>
-        </div>
-        <div class="view-toggle" role="group" aria-label={t('View')}>
-          <IconButton shape="square" icon="grid" label={t('Display as grid')} selected={$view === 'grid'} pressed={$view === 'grid'} onclick={() => view.set('grid')} />
-          <IconButton shape="square" icon="table" label={t('Display as table')} selected={$view === 'table'} pressed={$view === 'table'} onclick={() => view.set('table')} />
-        </div>
         <Button variant="primary" icon="plus" onclick={newProject}>{t('New project')}</Button>
       </div>
-
-      <p class="total">{t('Total: {n} projects', { n: list.length })}</p>
+      <div class="werkzeuge">
+        <div class="search-wrap"><SearchInput bind:value={search} label={t('Search projects')} stretch /></div>
+        <div class="sort">
+          <Select
+            bind:value={sort}
+            variant="quiet"
+            ariaLabel={t('Sort projects by')}
+            options={[
+              { value: 'createdDate', label: t('Created at') },
+              { value: 'az', label: 'A-Z' },
+              { value: 'numberOfEvaluations', label: t('Scenarios') }
+            ]}
+          />
+          <IconButton
+            size="small"
+            icon={ascending ? 'sort-asc' : 'sort-desc'}
+            label={ascending ? t('Sort ascending') : t('Sort descending')}
+            onclick={() => (ascending = !ascending)}
+          />
+        </div>
+        <p class="total">{totalParts[0]}<span class="wert">{list.length}</span>{totalParts[1]}</p>
+        <!-- Ansicht als Segmentschiene: Schiene #EAEFED, aktives Segment weiß mit violettem Ring -->
+        <div class="view-toggle" role="group" aria-label={t('View')}>
+          <button class="seg" class:active={$view === 'grid'} aria-pressed={$view === 'grid'} aria-label={t('Display as grid')} use:tooltip={t('Display as grid')} onclick={() => view.set('grid')}><Icon name="grid" size={16} /></button>
+          <button class="seg" class:active={$view === 'table'} aria-pressed={$view === 'table'} aria-label={t('Display as table')} use:tooltip={t('Display as table')} onclick={() => view.set('table')}><Icon name="table" size={16} /></button>
+        </div>
+      </div>
 
       {#if $projects.isPending}
         <div class="grid">
@@ -159,7 +165,7 @@
                 <div class="meta">
                   <span class="project-name">{p.name}</span>
                   {#if p.city || p.district}<span class="project-city">{[p.city, p.district].filter(Boolean).join(' · ')}</span>{/if}
-                  <span class="created-at-text">{formatDate(p.createdAt)} · {t('Scenarios: {n}', { n: p.numberOfEvaluations ?? 0 })}</span>
+                  <span class="created-at-text"><span class="datum">{formatDate(p.createdAt)}</span> · {t('Scenarios: {n}', { n: p.numberOfEvaluations ?? 0 })}</span>
                 </div>
               </a>
               {#if canDelete(p)}
@@ -181,7 +187,7 @@
                 <tr class="projectRow" onclick={() => navigate(`/project/${p._id}`)}>
                   <td class="t-thumb">{#if thumb(p)}<img src={thumb(p)} alt="" loading="lazy" />{/if}</td>
                   <td><a href="/project/{p._id}" onclick={(e) => e.stopPropagation()}>{p.name}</a>{#if p.city}<br /><span class="muted">{p.city}</span>{/if}</td>
-                  <td>{formatDate(p.createdAt)}</td>
+                  <td class="datum">{formatDate(p.createdAt)}</td>
                   <td>{[p.creator?.firstName, p.creator?.lastName].filter(Boolean).join(' ')}</td>
                   <td>
                     <span class="stack">
@@ -237,16 +243,16 @@
     display: flex;
     min-height: 0;
   }
-  /* Filterleiste: keine Fläche, nur eine Haarlinie zur Liste */
+  /* Seitenleiste: keine Fläche, nur eine Haarlinie zur Liste */
   .home-menu {
     width: 15rem;
     flex-shrink: 0;
-    border-right: 1px solid var(--grey-200);
-    padding: 2.5rem 1.25rem 1.5rem;
+    border-right: 1px solid var(--linie);
+    padding: 32px 16px 20px;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 1rem;
+    gap: 16px;
     min-height: calc(100vh - var(--topbar-height));
     position: sticky;
     top: 0;
@@ -262,22 +268,24 @@
   }
   .home-menu-button {
     width: 100%;
+    min-height: 34px;
     text-align: left;
-    font-size: var(--fs-sm);
-    border-radius: var(--ui-r-sm);
-    padding: 0.45rem 0.75rem;
-    color: var(--grey-500);
-    transition: background-color 120ms ease-out, color 120ms ease-out;
+    font-size: 14px;
+    font-weight: 500;
+    border-radius: var(--r-knopf-s);
+    padding: 0 10px;
+    color: var(--tinte-2);
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
   }
   .home-menu-button:hover:not(.selected) {
-    background: var(--grey-50);
-    color: var(--grey-700);
+    background: var(--hover);
+    color: var(--tinte);
   }
-  /* aktiver Ort = derselbe Baustein wie die gewählte Zeile im Objektbaum: Flieder-Fläche ohne Linie */
+  /* aktiver Ort: Fliederhauch, Text in Tinte 600 */
   .home-menu-button.selected {
-    background: var(--blue-50);
-    color: var(--blue-400);
-    font-weight: 500;
+    background: var(--v-50);
+    color: var(--tinte);
+    font-weight: 600;
   }
   .spacer {
     flex: 1;
@@ -286,84 +294,132 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 0.5rem;
-    padding: 0 0.75rem;
+    gap: 8px;
+    padding: 0 10px;
   }
   .upgrade p {
-    font-size: var(--fs-xs);
-    color: var(--grey-600);
+    font-size: 12.5px;
+    color: var(--tinte-2);
     line-height: 1.45;
     margin: 0;
+  }
+  /* Textlink wie auf plotra.ai: Violett 600, Unterstreichung erst bei Hover, Pfeil rückt 3 px */
+  .textlink {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--v-500);
+    text-underline-offset: 3px;
+  }
+  .textlink:hover {
+    text-decoration: underline;
+  }
+  .textlink :global(svg) {
+    transition: transform 200ms var(--kurve);
+  }
+  .textlink:hover :global(svg) {
+    transform: translate(2px, -2px);
   }
   .main {
     flex: 1;
     min-width: 0;
-    padding: 2.5rem 2.5rem 0;
+    padding: 32px clamp(20px, 3vw, 40px) 0;
     display: flex;
     flex-direction: column;
   }
-  .project-header-grid {
+  .kopf {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    flex-wrap: wrap;
+    gap: 12px;
   }
   h1 {
-    font-size: var(--fs-xl);
-    font-weight: 600;
-    color: var(--grey-700);
-    margin: 0 0.75rem 0 0;
-    letter-spacing: -0.01em;
-  }
-  .controls {
-    display: flex;
-    gap: 0.5rem;
     flex: 1;
     min-width: 0;
+    font-size: 32px;
+    font-weight: 600;
+    line-height: 1.06;
+    letter-spacing: -0.035em;
+    color: var(--tinte);
+    margin: 0;
+  }
+  .werkzeuge {
+    display: flex;
     align-items: center;
+    gap: 8px;
+    margin: 24px 0 16px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--linie-2);
   }
   .search-wrap {
-    width: 14rem;
+    width: 15rem;
     min-width: 0;
+  }
+  .search-wrap :global(.search) {
+    height: 36px;
   }
   .sort {
     display: flex;
-    gap: 0.5rem;
+    gap: 2px;
     align-items: center;
+  }
+  .total {
+    margin: 0 0 0 auto;
+    padding-right: 8px;
+    font-size: 12.5px;
+    color: var(--tinte-2);
+  }
+  .total .wert {
+    color: var(--tinte);
   }
   .view-toggle {
     display: flex;
-    gap: 2px;
-    margin-left: auto;
+    padding: 2px;
+    border-radius: var(--r-knopf);
+    background: var(--segment);
+  }
+  .seg {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 28px;
+    border-radius: var(--r-reiter);
+    color: var(--tinte-2);
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+  }
+  .seg:hover {
+    color: var(--tinte);
+  }
+  .seg.active {
+    background: #fff;
+    color: var(--tinte);
+    box-shadow: 0 0 0 1px var(--v-500);
   }
   .mobile-filter {
     display: none;
   }
-  .total {
-    color: var(--grey-500);
-    font-size: var(--fs-xs);
-    font-variant-numeric: tabular-nums;
-    margin: 1.5rem 0 0.75rem;
-  }
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
-    gap: 1.25rem;
+    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+    gap: 20px;
   }
   .card {
     position: relative;
-    border-radius: var(--ui-r);
-    border: 1px solid var(--grey-200);
-    background: var(--white);
+    border-radius: var(--r-panel);
+    border: 1px solid var(--linie);
+    background: #fff;
     overflow: hidden;
-    transition: border-color 120ms ease-out;
+    transition: border-color 160ms var(--kurve);
   }
   .card-sk {
     aspect-ratio: 14 / 12;
+    border-radius: var(--r-panel);
   }
   .card.project:hover,
   .card.project:focus-within {
-    border-color: var(--grey-400);
+    border-color: var(--linie-knopf);
   }
   .card-link {
     display: flex;
@@ -372,11 +428,18 @@
     text-decoration: none;
     color: inherit;
   }
+  .card-link:focus-visible {
+    outline: none;
+  }
+  .card:has(.card-link:focus-visible) {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
+  }
   .thumb {
     position: relative;
     aspect-ratio: 16 / 10;
-    background: var(--grey-50);
-    border-bottom: 1px solid var(--grey-200);
+    background: var(--flaeche);
+    border-bottom: 1px solid var(--linie);
     flex-shrink: 0;
   }
   .thumb img {
@@ -388,47 +451,53 @@
   .pendingOverlay {
     position: absolute;
     inset: 0;
-    background: rgb(255 255 255 / 0.7);
+    background: rgb(255 255 255 / 0.75);
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: var(--fs-xs);
-    color: var(--grey-600);
+    font-size: 12.5px;
+    color: var(--tinte-2);
   }
   .meta {
-    padding: 0.75rem 0.875rem 0.875rem;
+    padding: 12px 14px 14px;
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
+    gap: 3px;
     min-width: 0;
   }
   .project-name {
     font-weight: 600;
-    color: var(--grey-700);
-    font-size: var(--fs-sm);
+    color: var(--tinte);
+    font-size: 14px;
+    letter-spacing: -0.01em;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .project-city {
-    font-size: var(--fs-xs);
-    color: var(--grey-500);
+    font-size: 12.5px;
+    color: var(--tinte-2);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .created-at-text {
-    font-size: var(--fs-xs);
-    color: var(--grey-500);
+    font-size: 12.5px;
+    color: var(--tinte-2);
+    font-variant-numeric: tabular-nums;
+  }
+  /* Datum mit Monatswort ist kein Messwert: DM Sans mit Tabellenziffern, damit die Metazeile eine Schrift hat */
+  .datum {
+    font-weight: 400;
     font-variant-numeric: tabular-nums;
   }
   .deleteButtonWrapper {
     position: absolute;
-    top: 0.5rem;
-    right: 0.5rem;
+    top: 8px;
+    right: 8px;
     z-index: var(--z-projectcard-delete-button);
     opacity: 0;
-    transition: opacity 120ms ease-out;
+    transition: opacity 160ms var(--kurve);
   }
   .card:hover .deleteButtonWrapper,
   .card:focus-within .deleteButtonWrapper {
@@ -437,40 +506,45 @@
   .table-wrap {
     overflow-x: auto;
   }
+  /* Liste als Tabelle nach .s-vv: Kopf leise, Unterkante in Tinte, Zeilen mit leiser Haarlinie */
   .projects {
     width: 100%;
     border-collapse: collapse;
-    font-size: var(--fs-sm);
+    font-size: 13.5px;
   }
   th {
     text-align: left;
-    font-weight: 500;
-    color: var(--grey-500);
-    font-size: var(--fs-xs);
-    padding: 0.5rem;
-    border-bottom: 1px solid var(--grey-200);
+    font-weight: 400;
+    color: var(--tinte-2);
+    font-size: 12.5px;
+    padding: 0 10px 10px;
+    border-bottom: 1px solid var(--tinte);
   }
   .projectRow td {
-    padding: 0.5rem;
-    border-bottom: 1px solid var(--grey-200);
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--linie-2);
     vertical-align: middle;
-    font-variant-numeric: tabular-nums;
-    transition: background-color 120ms ease-out;
+    color: var(--tinte);
+    transition: background-color 160ms var(--kurve);
+  }
+  .projectRow td.datum {
+    font-size: 12.5px;
+    color: var(--tinte-2);
   }
   .projectRow {
     cursor: pointer;
   }
   .projectRow:hover td {
-    background: var(--grey-50);
+    background: var(--hover);
   }
   .projectRow a {
-    color: var(--grey-700);
+    color: var(--tinte);
     font-weight: 600;
     text-decoration: none;
   }
   .projectRow .muted {
-    color: var(--grey-500);
-    font-size: var(--fs-xs);
+    color: var(--tinte-2);
+    font-size: 12.5px;
   }
   .t-thumb {
     width: 3.5rem;
@@ -480,8 +554,8 @@
     width: 48px;
     height: 32px;
     object-fit: cover;
-    border-radius: var(--ui-r-sm);
-    border: 1px solid var(--grey-200);
+    border-radius: var(--r-marke);
+    border: 1px solid var(--linie);
   }
   .stack {
     display: inline-flex;
@@ -501,25 +575,24 @@
     .home-menu-button,
     .card,
     .deleteButtonWrapper,
-    .projectRow td {
+    .projectRow td,
+    .seg,
+    .textlink :global(svg) {
       transition: none;
     }
   }
-  @media (max-width: 1279px) {
+  @media (max-width: 1100px) {
     .view-toggle {
       display: none;
     }
   }
   @media (max-width: 992px) {
-    .controls {
-      flex-wrap: wrap;
-    }
     .home-menu {
       width: 13rem;
-      padding: 2rem 0.75rem 1rem;
+      padding: 28px 10px 16px;
     }
     .main {
-      padding: 2rem 1.5rem 0;
+      padding: 28px 24px 0;
     }
   }
   @media (max-width: 767px) {
@@ -527,22 +600,25 @@
       display: none;
     }
     .main {
-      padding: 1.5rem 16px 0;
+      padding: 24px 16px 0;
+    }
+    .kopf {
+      flex-wrap: wrap;
+    }
+    h1 {
+      flex-basis: 100%;
+      font-size: 26px;
     }
     .mobile-filter {
       display: block;
-      margin-left: auto;
+      flex: 1;
+      min-width: 0;
     }
-    .controls {
-      flex-direction: column;
-      align-items: stretch;
-      flex-basis: 100%;
+    .werkzeuge {
+      flex-wrap: wrap;
     }
     .search-wrap {
       width: 100%;
-    }
-    .sort :global(.dropdown) {
-      flex: 1;
     }
     .grid {
       grid-template-columns: 1fr;

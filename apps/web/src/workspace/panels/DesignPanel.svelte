@@ -47,7 +47,6 @@
   {#key zone.id}<GenerativeZonePanel {zone} />{/key}
 {:else}
   <div class="empty">
-    <div class="picto" aria-hidden="true"><Icon name="zone-gen" size={44} strokeWidth={1.2} /></div>
     <p class="empty-title">{t('Where should it be built?')}</p>
     <p class="empty-text">{t('Draw a generative zone or pick parcels – then set targets and generate.')}</p>
     {#if !ws.readOnly}
@@ -60,71 +59,88 @@
 {/if}
 
 <style>
+  /* Zonenwahl als Segmentschiene (wie `.br-segment`), gewählte Zone weiß mit violettem Ring */
   .zones {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
-    margin-bottom: 10px;
+    gap: 0;
+    padding: 2px;
+    border-radius: var(--r-knopf);
+    background: var(--segment);
+    margin-bottom: 14px;
   }
   .zones button {
-    font-size: var(--ui-fs-1);
-    padding: 4px 9px;
-    border-radius: var(--ui-r-sm);
-    border: 1px solid var(--ui-line);
-    color: var(--ui-text-2);
+    flex: 1;
+    font-size: var(--fs-wert);
+    font-weight: 500;
+    padding: 5px 8px;
+    border-radius: var(--r-reiter);
+    color: var(--tinte-2);
+    white-space: nowrap;
+    transition: color 160ms var(--kurve), background-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+  }
+  .zones button:hover {
+    color: var(--tinte);
   }
   .zones button.on {
-    border-color: var(--ui-accent-line);
-    background: var(--ui-accent-soft);
-    color: var(--ui-accent-ink);
+    background: #fff;
+    color: var(--tinte);
+    font-weight: 600;
+    box-shadow: 0 0 0 1px var(--v-500);
   }
+  .zones button:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
+  }
+  /* Titelzeile mit Wert: Name 13,5/600 DM Sans, Fläche DM Mono rechts */
   .zone-head {
     display: flex;
     align-items: center;
     gap: 8px;
-    color: var(--ui-text-2);
-    margin-bottom: 12px;
+    color: var(--tinte-2);
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid var(--linie-2);
   }
   .zone-name {
     flex: 1;
     min-width: 0;
-    font-size: var(--ui-fs-3);
+    font-size: var(--ui-fs-titel);
     font-weight: 600;
-    color: var(--ui-text);
+    letter-spacing: -0.01em;
+    color: var(--tinte);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .zone-area {
-    font-size: var(--ui-fs-2);
+    flex: none;
+    font: 500 var(--fs-wert) var(--font-family-mono);
+    color: var(--tinte-2);
+    white-space: nowrap;
   }
+  .zone-area :global(.hk-num) {
+    color: var(--tinte-2);
+  }
+  /* leerer Zustand: Satz + Handlung, kein Bildkreis */
   .empty {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    text-align: center;
-    padding: 40px 12px;
-    gap: 8px;
-  }
-  .picto {
-    width: 88px;
-    height: 88px;
-    border-radius: 50%;
-    display: grid;
-    place-items: center;
-    background: var(--ui-accent-soft);
-    color: var(--ui-accent);
-    margin-bottom: 8px;
+    align-items: flex-start;
+    padding: 8px 0;
+    gap: 6px;
   }
   .empty-title {
-    font-size: var(--ui-fs-3);
+    font-size: var(--ui-fs-titel);
     font-weight: 600;
-    color: var(--ui-text);
+    letter-spacing: -0.01em;
+    color: var(--tinte);
   }
   .empty-text {
-    font-size: var(--ui-fs-2);
-    color: var(--ui-text-2);
-    max-width: 30ch;
+    font-size: var(--ui-fs-1);
+    line-height: 1.45;
+    color: var(--tinte-2);
+    max-width: 34ch;
   }
   .empty-actions {
     display: flex;

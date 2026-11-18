@@ -1,77 +1,71 @@
 # DESIGN – PLOTRA, Arbeitsbereich
 
-Stand 2026-11-17 (Designsystem D „Punkt, Kante, Fläche“, wie plotra.ai). Gilt für den Szenario-Arbeitsbereich (`src/workspace`) und alle neuen Bausteine. Die Produktregeln stehen in `PRODUCT.md`.
+Stand 2026-11-18: **UI-Sprache der Website plotra.ai** (`plotra-website-h/apps/website/DESIGN.md`, `globals.css`, `stil/*.css`, `komponenten/Werkbank.tsx`). Vorbild ist die gestaltete Oberfläche im App-Fenster der Website (Leiste, Panel, Marken, Schalter), nicht die Bildschirmaufnahmen darin. Gilt für den Arbeitsbereich (`src/workspace`), alle Seiten und neuen Bausteine. Produktregeln in `PRODUCT.md`. Tokens: `src/styles/ui.css` (Website-Werte und Rollen), `plotra.css` (Fokus, Schrift, Griffe), `tokens.json` → `tokens.css`.
 
 ## Haltung
-- **Die Szene ist das Arbeitsfeld.** Die Oberfläche liegt in wenigen schwebenden Flächen am Rand und tritt zurück.
-- **Ruhe vor Vollständigkeit:** Sichtbar ist, was der aktuelle Schritt braucht. Alles Weitere liegt einen Klick entfernt (aufklappen, Tooltip, Inspector).
-- **Bild vor Wort:** Werkzeuge, Formen, Dächer, Parkarten und Bebauungsart werden über Piktogramme gewählt. Text steht im Tooltip.
-- **Keine Deko:** keine Verläufe, kein Glas, keine Schatten (nur eine Haarlinie), keine Emoji, keine Unicode-Ersatzsymbole (ⓘ), keine Vorzeilen/Eyebrows über Überschriften, keine Versalien-Zeilen, keine Mono-Schrift als Gestaltungsmittel, kein Sparkles-Icon.
-- **Abschnitte mit Haarlinie statt Karten:** Gruppen im Panel trennen Überschrift, Abstand und eine 1-px-Linie – keine gerahmten Kästen, keine Füllflächen.
+- **Die Szene ist das Arbeitsfeld.** Die Oberfläche liegt in wenigen Flächen am Rand und tritt zurück.
+- **Ruhe vor Vollständigkeit:** sichtbar ist, was der aktuelle Schritt braucht; der Rest liegt einen Klick entfernt.
+- **Bild vor Wort:** Werkzeuge, Formen, Dächer, Parkarten über Piktogramme, Text im Tooltip.
+- **Keine Deko:** keine Verläufe (außer Reglerfüllung), kein Glas, kein Glow, keine Emoji, kein Funkeln-Symbol, keine Dachzeilen/Eyebrows über Titeln, keine Versalien-Zeilen, keine Icon-Kachel-Raster, keine Kästen in Kästen.
+- **Haarlinien statt Karten:** Gruppen trennen Abstand und eine 1-px-Linie.
 
 ## Raster des Arbeitsbereichs
 | Bereich | Inhalt | Regel |
 |---|---|---|
-| Kopfzeile (56 px) | links Projekt › Szenario, Speicherstatus nur bei Arbeit oder Fehler (Wolke, kein Punkt) · Mitte Ablauf-Schritte · rechts Rückgängig/Wiederholen, Teilen, Credits, Pro, Profil | Nur Navigation und Zustand, keine Werkzeuge |
-| Schritt-Panel links (320 px) | Inhalt des aktiven Schritts, Unterseiten als Piktogramm-Reiter | Immer nur ein Panel offen, einklappbar (‹, Klick auf aktiven Schritt, Taste 1–4); eingeklappt steht an seiner Stelle eine schmale Leiste „Schritt ›“ |
-| Inspector rechts (300 px) | Eigenschaften der Auswahl | Nur bei Auswahl sichtbar, schließt mit ✕ oder Esc |
-| Werkzeugleiste unten Mitte | Werkzeuge des Schritts, nur Icons, Unterleiste für Modus (Linie/Polygon, Zeichnen/Flurstücke) | Daneben die dunkelgrüne Auswahl-Leiste (Verschieben, Drehen, Löschen) |
-| Ansicht unten rechts | 3D/2D, Fußgänger, Farbmodus, Karte, Ansichtsoptionen, Tastenkürzel, Kompass | Ändert nur die Darstellung, nie Daten |
-| Agent unten links | quadratischer Knopf (48 px, Symbol neutral), Seitenleiste auf Abruf | Startet geschlossen |
-| Plan-Blatt (nur Schritt ③) | 2D-Geschossplan über der Szene | Umschalten Plan ⇄ 3D im Panel und im Blattkopf |
+| Kopfleiste (44 px, Seiten 52 px) | Bühnengrün `#16332F`: Marke, Projekt › Variante · Mitte Schritt-Reiter · rechts Rückgängig/Wiederholen, Teilen, Credits, Profil | Nur Navigation und Zustand; kein violetter Knopf in der Leiste |
+| Schritt-Panel links (`--ws-panel-w` 300 px) | Panelweiß `#FBFCFC`, Haarlinie; Titel, Segment, Wertzeilen, Kippschalter | Ein Panel, einklappbar (‹, Klick auf aktiven Reiter, Taste 1–4) |
+| Arbeitsfläche | `#F3F5F4` | – |
+| Schwebende Leisten/Panels | weiß, Radius 10, Haarlinie als Ring + Schwebeschatten `0 22px 44px -30px` | Werkzeuge unten Mitte, Ansicht unten rechts, Agent unten links |
+| Inspector rechts | Eigenschaften der Auswahl | nur bei Auswahl, schließt mit ✕/Esc |
+| Plan-Blatt (Schritt 3) | 2D-Geschossplan über der Szene | Plan ⇄ 3D im Panel und Blattkopf |
 
 ## Ablauf (Schritte)
-**Grundstück** · **Baukörper** · **Grundrisse** · **Auswerten**
-
-Die Funktionen sind diesen vier Schritten zugeordnet. Die Schrittleiste (`StepTabs`) zeichnet sie wie die Schrittleiste auf plotra.ai als Grenzpunkte auf einer Kante, die Beschriftung mittig unter dem Punkt:
-- **Eine Stiftbreite:** Ring und Kante 2 px, Ring 11 px. Die Kante läuft von Ring zu Ring; feste Zellbreite (92 px), damit nichts springt.
-- **Drei Zustände:** voller dunkelgrüner Punkt = aktiver Schritt (Beschriftung 500, sonst 400) · dunkler Ring = erreicht · heller Ring (grey-300) mit leiserer Beschriftung = noch nicht erreicht.
-- **Erreicht nach Inhalt, nicht nach Position** (`lib/workspace/stepReach.ts`): Grundstück immer; Baukörper und Auswerten, sobald es ein Gebäude gibt; Grundrisse erst mit einem detaillierten Grundriss (übernommen oder berechnet) – Wohnungsumrisse des Baukörpers zählen nicht.
-- **Kante durchgezogen:** violett zwischen zwei erreichten Schritten, sonst grey-300. Keine Strichelung in der Leiste.
-- Hover ohne Fläche: Text dunkel, Ring dunkel mit Salbei-Innenraum. Eigener Fokusrahmen. Unter 1180 px bleibt nur das aktive Wort, unter 760 px nur die Punkte.
+**Grundstück** · **Baukörper** · **Grundrisse** · **Auswerten** als Schritt-Reiter wie im App-Fenster der Website (`StepTabs`): vier Reiter in einer tiefgrünen Schiene (`--g-900`, 3 px innen), Radius 5; aktiver Reiter hell, inaktive gedämpft, gleiches Gewicht (nichts springt). Aktiver Reiter bei eingeklapptem Panel: nur Ring.
+- **Erreicht nach Inhalt** (`lib/workspace/stepReach.ts`) bleibt als leisere Abstufung: noch nicht erreichte Reiter stehen leiser (≈ 5:1 auf der Schiene), der Grund steht im Tooltip.
+- Schmal (< 560 px): nur der aktive Reiter zeigt sein Wort, die anderen ihre Ziffer (= Tastenkürzel).
 
 ## Farbe
-Vier Farben: **Weiß**, **Salbei** `#E4F0EC`, **Dunkelgrün** `#16332F`, **Violett** `#5B4BA3` (Flieder `#9C8AD0` / `#E6E0F4` / `#F4F1FA` als Abstufungen). Die Rollen stehen in `src/styles/ui.css` über den Primär-Tokens aus `tokens.json`.
-- **Grau aus Dunkelgrün** (grey-50 … grey-700) für Flächen, Linien und Text in drei Stufen.
-- **Grünblau** `#2C7A6E` nur für den Hauptknopf (`Button`/`IconButton` primary, „Zone erstellen“ in der Flurstücksleiste). Ladeanzeigen, erfüllte Prüfungen und Flurstücksauswahl sind violett, Statuspunkte dunkelgrün.
-- **Violett** = Grundstücksgrenze, Auswahl, Prüfungen und UI-Zustände. Gewählt = Flieder-Fläche `--blue-50` mit violetter Schrift/Icon (`--blue-400`), ohne Linie – für Werkzeugknöpfe, Geschosswahl, `PictoPicker`, `SegmentedControl`.
-- **Textreiter** mit 2-px-violetter Unterkante sind der Standard für Unterseiten; bei nur einem Abschnitt steht der Titel ohne Unterkante.
-- **Gelborange** `--ui-warn` nur für Verstöße (Warnungen, Abstandsflächen), **Rot** `--ui-danger` nur für Fehler. Kein dritter Farbton.
-- **Szene:** Gebäude neutral weiß, Umgebung weiß mit dunklerer Kontur, Bäume Salbei-hell. Netz/Punktraster nur auf den Anmeldeseiten.
-- **Grenzpunkt** (weißer Ring, dunkelgrüner Rand; voll = aktiv) sparsam und nur mit Bedeutung: Schrittleiste, Reglergriffe, Ecken der gewählten Zone, Bezugsvariante im Vergleich, Pro-Tarif.
-- **Wohnungstypen:** feste Rampe (`UNIT_TYPE_COLORS`). Im Plan mit 18 % Deckung hinter den Räumen, ohne Räume mit 42 %.
+Vier Familien wie die Website: **Bühnengrün** (`#16332F`, tiefer `#0E2421`), **Weiß/Panelweiß** (`#FFF`, `#FBFCFC`, Fläche `#F3F5F4`), **Salbei** (`#E4F0EC` … `#8FC4B5`), **Violett** `#5B4BA3` mit Fliedertönen (`#7A69C4` Hover, `#9C8AD0`, `#C9BEE6`, `#E6E0F4`, `#F6F3FC`). Grau ist aus Bühnengrün gemischt (Tinte `#16332F`, `#4E6460`, Haarlinien `#DCE4E1`/`#E5ECE9`, Zweitknopfkante `#C3D0CC`). Nichts bunt.
+- **Violett** = Hauptknopf, Link, Fokus, Auswahl, Handlung, Grundstücksgrenze.
+- **App-Ausnahme:** Gelborange `--ui-warn` (`#B76E00`, Text `#8A5300`, Fläche `#FFF4DC`) nur für Verstöße (Abstandsflächen, überschrittene Grenzwerte, knappe Credits); Rot `--ui-danger` `#C4320A` nur für Fehler. Kein weiterer Signalton.
+- **Szene:** Gebäude neutral weiß, Umgebung weiß mit dunklerer Kontur, Bäume Salbei-hell, Grundstücksgrenze violett. Ringgriffe an den Grundstücksecken nur bei Auswahl (`SceneView.addCornerPoints`, `sitePlan.ts`).
+- **Auswahlrahmen** wie auf der Website: violette Kante 1,5–2 px, 5–10 % Violett innen, vier weiße Ringgriffe mit violettem Ring (14 px, Rand 2 px).
+- **Wertmarke:** Violett, weiße DM Mono 11,5 px, Radius 4.
+- Punktraster nur auf der Anmeldebühne (dunkelgrün, mit Zeichen und Leitsatz).
+- Wohnungstypen: feste Rampe (`UNIT_TYPE_COLORS`), Funktionsfarben sind Projektdaten.
 
 ## Typografie
-- DM Sans in vier Stufen: 12 / 13 / 15 / 20 px. DM Mono nur für Codes, Tastenkürzel und Fundstellen.
-- Kennwerte größer im selben Feld: Ziel-GFZ 22 px / 600 in einem 40 px hohen Feld.
-- Kleinste Schrift 12 px (auch Zähler, Marken, Hinweise); kleiner nur Kartenzuschreibungen und das N im Kompass.
-- Dezimalkomma überall, auch in Reglern und Steppern (`formatNumber`/`decimalSeparator`); Eingaben nehmen Komma und Punkt.
-- Tastenkürzel im Tooltip als eigene Taste rechts in der Titelzeile (`tooltip({ shortcut })`), nie als nackte Ziffer im Text.
-- Zahlen in DM Sans, immer `tabular-nums` (z. B. „400 Credits“ in der Kopfzeile, ohne Icon und Balken). Einheiten in `--ui-text-3` neben der Zahl.
-- Gruppentitel `.hk-group-title` mit 12 px / 600 in normaler Schreibung, keine Versalien-Zeilen.
+- **DM Sans** für alles außer Werten: Titel, Beschriftungen, Knöpfe, Fließtext. Panel 13 px, Werte 12,5 px.
+- **DM Mono nur für Werte** – Zahlen mit Einheit, Kennzahlen, Kennungen, Normen, Kürzel, Tastenkürzel (`.wert`, `.hk-num`). Nie für Titel, Beschriftungen, Fließtext, Dachzeilen.
+- **Wertzeile:** Name links gedämpft (`--tinte-2`), Wert rechts in DM Mono, Haarlinie `--linie-2` dazwischen.
+- Keine Versalien-Zeilen, keine Dachzeilen; Gruppentitel in normaler Schreibung, 600.
+- Dezimalkomma überall (`formatNumber`), `tabular-nums` für Zahlen. Präsentationsblätter behalten ihre Typografie (Zahlen dort in DM Sans).
 
 ## Form
-- Radien 3 px (Knöpfe, Felder, Marken) und 4 px (Karten, schwebende Flächen). Keine Pillen außer dem Ein/Aus-Schalter.
-- Keine Schatten: `--shadow-xs … --shadow-lg` und `--ui-float-shadow` sind eine 1-px-Haarlinie (`tokens.json`). Innen trennen 1-px-Linien und Abstände.
-- Abstände im 4-px-Raster: Gruppen 18 px, innerhalb 8 px.
-- **Ein Feldstil:** Zahlenfelder mit Haarlinie grey-200, 3 px, 32 px hoch (Hover grey-300, Fokus Violett). Keine gestrichelten Unterkanten – gestrichelt heißt in PLOTRA „noch nicht“ bzw. „bald“.
-- **Eine Steuerhöhe je Zeile:** Felder, Auswahlen und Knöpfe einer Werkzeugzeile 40 px (klein 32 px). `Select variant="quiet"` ohne Rahmen und Fläche für Auswahlen in einer Werkzeugzeile.
-- Abschnitte trennt eine Haarlinie, keine Karten. Aufklapper zeichnen ihren Chevron selbst (nie das Browser-Dreieck).
+- **Radien wachsen mit der Größe:** 2 Balken · 4 Marken · 5 Reiter, Segmente · 6–7 Knöpfe, Felder · 8–10 Panels · 12 Fenster, Dialoge. Kreise nur für Ringgriffe, Punkte, Avatare. Keine Pillen außer dem Kippschalter.
+- **Knöpfe:** Hauptknopf Violett `#5B4BA3`, Hover `#7A69C4`, **pro Ansicht genau einer**; Zweitknopf weiß mit Haarlinie `#C3D0CC`.
+- **Segmentschalter:** Schiene `#EAEFED`, aktives Segment weiß, 600, 1-px-violetter Ring.
+- **Kippschalter:** aus `#CDD6D3`, an Violett.
+- **Felder:** weiß, 1-px-Haarlinie, Hover `#C3D0CC`, Fokus violett (2 px Ring, Flieder-Halo `#E6E0F4`).
+- **Mixbalken/Messbalken:** Radius 2, Schiene `#EAEFED`, Füllung Violett/Flieder; über dem Grenzwert Gelborange.
+- **Prüfhinweis** auf Salbei; Verstoß auf `--ui-warn-soft`.
+- **Tiefe:** nur Schwebeschatten mit Versatz (`--schatten-schwebe`, `--schatten-feld`); keine Halos ohne Versatz außer Fokusringen.
+- Gestrichelt heißt „noch nicht“ bzw. „bald“.
 
 ## Bausteine (neu)
 | Baustein | Zweck |
 |---|---|
-| `StepTabs` | Ablauf-Schritte in der Kopfzeile als Grenzpunkte auf einer Kante (siehe Ablauf). Unter 1180 px nur das aktive Wort. |
+| `StepTabs` | Schritt-Reiter in tiefgrüner Schiene (siehe Ablauf) |
 | `StepPanel` | linkes Panel mit Unterseiten. Abstandsflächen-Prüfung oben bei den Kennzahlen: rechnet in Baukörper und Auswerten immer im Hintergrund, der Schalter zeigt die Flächen nur in der Szene. Fußzeile Auswerten: „Varianten vergleichen“ und „Exportieren“ als Textknöpfe (Blätter liegen im Export, Teilen in der Kopfzeile). |
 | `Inspector` | rechte Eigenschaften, nur bei Auswahl |
 | `PictoPicker` | Einzel- oder Mehrfachwahl über Piktogramm-Knöpfe ohne Rahmen (`compact` = nur Bild) |
-| `SegmentedControl` | Umschalter ohne Rahmen und Wanne; gewählt Flieder-Fläche |
+| `SegmentedControl` | Schiene `#EAEFED`, aktives Segment weiß 600 mit violettem 1-px-Ring |
 | `Disclosure` | aufklappbare Regelgruppe mit Piktogramm, Titel und Kurzfassung. Zustand je id gespeichert. |
 | `DesignPanel` | Generator der Zone, leerer Zustand mit direktem Einstieg |
 | `FloorPlanPanel` / `PlanSheet` | Schritt Grundrisse: Gebäude, Geschoss, Wohnungsteilung, Raumzonierung, Qualität, Ausgabe |
 | `Glyph` | Wert-Piktogramm, das seinen Wert zeichnet: `pitch`, `slope`, `tilt`, `floors`, `setback`, `coverage`, `skyline`, `spot`, `unit` (Grundriss mit Zimmerzahl in Typfarbe) |
 | `charts/StatTile` | Kennzahl-Kachel: Piktogramm, Zahl, Einheit, Unterzeile |
-| `charts/Meter` | Messbalken Ist gegen Ziel (GFZ, GRZ). Grenzen einer Zielspanne als Striche über dem Balken; außerhalb der Spanne Wert und Symbol in Bernstein (Abweichung), der Balken bleibt violett. Bernsteiner Balken nur bei überschrittener Grenze (`limit`). |
+| `charts/Meter` | Messbalken Ist gegen Ziel (GFZ, GRZ). Grenzen einer Zielspanne als Striche über dem Balken; außerhalb der Spanne Wert und Symbol in Gelborange (Abweichung), der Balken bleibt violett. Gelboranger Balken nur bei überschrittener Grenze (`limit`). |
 | `charts/SegmentBar` | ein gestapelter Balken mit Legende (Grundstücksnutzung, Wohnungsmix) |
 | `charts/RankBars` | waagerechte Balken gleicher Skala (Flächenkette BGF → Nutzfläche) |
 | `ReportSheets` / `FloorPlanFigure` | Präsentationsblätter A3/A4 quer, Druck über `#hk-print-root` |
@@ -113,6 +107,6 @@ Sie stehen mit dem Hinweis „bald“ (gestrichelter Rahmen) in der Oberfläche,
 - Fassade aus dem Grundriss
 
 ## Bewegung
-- 120–200 ms, ease-out, nur für Zustandswechsel und Auf-/Zuklappen.
+- 120–200 ms mit `--kurve` = `cubic-bezier(0.16, 1, 0.3, 1)`, nur für Zustandswechsel und Auf-/Zuklappen.
 - Panels gleiten herein; Dialoge öffnen mit Deckkraft und 4 px Versatz (160 ms).
-- `prefers-reduced-motion` wird global beachtet (`global.css`).
+- Reduzierte Fassung: `prefers-reduced-motion` schaltet Bewegung global ab (`global.css`), Zustände wechseln dann ohne Weg.

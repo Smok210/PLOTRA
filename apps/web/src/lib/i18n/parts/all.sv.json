@@ -1430,5 +1430,13 @@
   "South": "Söder",
   "West": "Väster",
   "All {n} areas kept": "Alla {n} ytor uppfyllda",
-  "Gallery access only at 9.5–12 m depth": "Loftgång endast vid 9,5–12 m djup"
+  "Gallery access only at 9.5–12 m depth": "Loftgång endast vid 9,5–12 m djup",
+  "{n} per month": "{n} per månad",
+  "no limit": "obegränsat",
+  "Onboarding": "Introduktion",
+  "personal": "personlig",
+  "Support": "Support",
+  "priority": "prioriterad",
+  "Licences": "Licenser",
+  "by volume": "efter volym"
 }

@@ -4,9 +4,9 @@
 
 :root {
   --font: var(--font-family-brand);
-  --text-color: var(--grey-500);
-  --tooltip-bg: var(--grey-600);
-  --header-h: var(--topbar-height, 60px);
+  --text-color: var(--tinte-2);
+  --tooltip-bg: var(--g-900);
+  --header-h: var(--topbar-height, 52px);
   color-scheme: light;
 }
 
@@ -63,9 +63,10 @@ img {
   display: block;
 }
 
-h1 { font-size: var(--fs-3xl); font-weight: 700; line-height: var(--lh-tight); letter-spacing: var(--ls-tight); color: var(--grey-700); }
-h2 { font-size: var(--fs-2xl); font-weight: 600; line-height: var(--lh-tight); letter-spacing: var(--ls-tight); color: var(--grey-700); }
-h3 { font-size: var(--fs-xl); font-weight: 600; line-height: var(--lh-snug); color: var(--grey-700); }
+/* Titel eng wie auf plotra.ai, nie 700 */
+h1 { font-size: var(--fs-3xl); font-weight: 600; line-height: var(--lh-tight); letter-spacing: -0.035em; color: var(--grey-700); }
+h2 { font-size: var(--fs-2xl); font-weight: 600; line-height: var(--lh-tight); letter-spacing: -0.03em; color: var(--grey-700); }
+h3 { font-size: var(--fs-xl); font-weight: 600; line-height: var(--lh-snug); letter-spacing: -0.02em; color: var(--grey-700); }
 h4 { font-size: var(--fs-lg); font-weight: 500; line-height: var(--lh-tight); color: var(--grey-700); }
 h5 { font-size: var(--fs-md); font-weight: 500; line-height: var(--lh-snug); color: var(--grey-700); }
 h6 { font-size: var(--fs-h6); font-weight: 600; line-height: var(--lh-snug); color: var(--grey-700); }
@@ -99,18 +100,18 @@ small { font-size: 12px; line-height: 1rem; }
   padding: var(--control-padding-y) var(--control-padding-x);
   font-size: var(--control-font-size);
   color: var(--control-fg-color, var(--grey-700));
-  background: var(--control-surface-color, var(--grey-50));
-  border: var(--control-border-width) solid var(--control-border-color, var(--grey-200));
-  border-radius: var(--control-radius);
+  background: #fff;
+  border: 1px solid var(--linie);
+  border-radius: var(--r-knopf);
   width: 100%;
-  transition: border-color var(--transition-control), background var(--transition-control);
+  transition: border-color var(--transition-control), background-color var(--transition-control), box-shadow var(--transition-control);
 }
-.control::placeholder { color: var(--grey-400); }
-.control:hover { border-color: var(--grey-300); }
-.control:focus { outline: none; border-color: var(--blue-400); box-shadow: var(--focus-ring-halo); background: var(--white); }
+.control::placeholder { color: var(--ui-text-3); }
+.control:hover { border-color: var(--linie-knopf); }
+.control:focus { outline: none; border-color: var(--v-500); box-shadow: 0 0 0 3px var(--v-100); background: #fff; }
 .control.error { border-color: var(--ui-danger); }
 /* deaktiviert: durchgezogen – gestrichelt heißt in PLOTRA „noch nicht“ */
-.control:disabled { background: var(--grey-100); color: var(--grey-400); border-color: var(--grey-200); cursor: not-allowed; }
+.control:disabled { background: var(--segment); color: var(--grey-400); border-color: transparent; cursor: not-allowed; }
 
 @media (pointer: coarse) {
   :root { --control-font-size: 16px; }
@@ -118,9 +119,9 @@ small { font-size: 12px; line-height: 1rem; }
 
 .label {
   display: block;
-  font-size: var(--fs-xs);
+  font-size: 12.5px;
   font-weight: 500;
-  color: var(--grey-500);
+  color: var(--ui-text-2);
   margin-bottom: 0.375rem;
 }
 
@@ -134,11 +135,15 @@ small { font-size: 12px; line-height: 1rem; }
 .row { display: flex; align-items: center; gap: 0.5rem; }
 .spacer { flex: 1; }
 .tabular { font-variant-numeric: tabular-nums; }
+/* Wert: DM Mono 500 mit Tabellenziffern (Zahlen mit Einheit, Kennungen, Normen, Kürzel) */
+.wert { font-family: var(--font-family-mono); font-weight: 500; font-variant-numeric: tabular-nums; }
+/* Datum mit Monatswort („8. Nov. 2026“) ist kein Messwert: DM Sans, Tabellenziffern, gleiche Stärke wie Werte */
+.datum { font-weight: 500; font-variant-numeric: tabular-nums; }
 
 .skeleton-box {
-  background: var(--grey-100);
+  background: var(--segment);
   animation: skeleton-pulse 1.6s ease-in-out infinite;
-  border-radius: var(--radius-md);
+  border-radius: var(--r-knopf-s);
 }
 @keyframes skeleton-pulse { 50% { opacity: 0.55; } }
 @media (prefers-reduced-motion: reduce) { .skeleton-box { animation: none; } }
@@ -156,26 +161,24 @@ small { font-size: 12px; line-height: 1rem; }
   position: fixed;
   display: none;
   z-index: var(--z-data-tooltip, 2100);
-  background: var(--grey-600);
-  color: var(--white);
-  padding: 0.45rem 0.625rem;
-  border-radius: var(--radius-sm);
+  background: var(--g-900);
+  color: var(--g-text);
+  padding: 7px 10px;
+  border-radius: var(--r-knopf-s);
   max-width: 260px;
-  font-size: var(--fs-xs);
+  font-size: 12px;
   line-height: 1.35;
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--schatten-schwebe);
   pointer-events: none;
 }
 .hk-tooltip-title { font-weight: 600; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 /* Tastenkürzel im Tooltip: echte Taste in DM Mono, rechts in der Titelzeile */
 .hk-tooltip-key {
   flex: none;
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 16px;
-  padding: 0 4px;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  border-radius: 3px;
+  font: 500 11px/16px var(--font-family-mono);
+  padding: 0 5px;
+  border: 1px solid var(--g-linie-stark);
+  border-radius: var(--r-marke);
+  color: var(--g-text);
 }
-.hk-tooltip-desc { font-weight: 400; opacity: 0.85; margin-top: 0.2rem; }
+.hk-tooltip-desc { font-weight: 400; color: var(--g-text-2); margin-top: 0.2rem; }

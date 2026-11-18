@@ -51,27 +51,29 @@
 </button>
 
 <style>
-  /* Designsystem D (17.11.): ein Aussehen für alle Werkzeugknöpfe. Radius 3 px (auch „round“ – keine Kreise),
-     Hover grau aus Dunkelgrün, gewählt = Flieder-Fläche mit violettem Symbol, ohne Rahmen. */
+  /* Website-Sprache (18.11.): ein Aussehen für alle Werkzeugknöpfe. Radius 6 (auch „round“ – Kreise nur für
+     Ringgriff, Statuspunkt, Kippschalter, Avatar). Gewählt = Fliederhauch, violetter Innenring, violettes Symbol. */
   .ib {
     position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: var(--grey-600);
-    border-radius: var(--ui-r-sm);
+    color: var(--tinte-2);
+    border-radius: var(--r-knopf-s);
     transition:
-      background var(--ui-fast) ease-out,
-      color var(--ui-fast) ease-out;
+      background-color 160ms var(--kurve),
+      border-color 160ms var(--kurve),
+      box-shadow 160ms var(--kurve),
+      color 160ms var(--kurve);
     flex-shrink: 0;
   }
   .round {
-    width: 2rem;
-    height: 2rem;
+    width: 32px;
+    height: 32px;
   }
   .round.small {
-    width: 1.75rem;
-    height: 1.75rem;
+    width: 28px;
+    height: 28px;
   }
   .square {
     width: 40px;
@@ -86,29 +88,34 @@
     height: 48px;
   }
   .ib:hover:not(:disabled) {
-    background: var(--ui-hover);
-    color: var(--grey-700);
+    background: var(--hover);
+    color: var(--tinte);
   }
   .secondary {
-    background: var(--white);
-    border: 1px solid var(--grey-200);
+    background: #fff;
+    border: 1px solid var(--linie-knopf);
   }
   .secondary:hover:not(:disabled) {
-    background: var(--white);
-    border-color: var(--grey-400);
+    background: #fff;
+    border-color: var(--tinte);
   }
   .primary {
-    background: var(--green-500);
-    color: var(--white);
+    background: var(--v-500);
+    color: #fff;
   }
   .primary:hover:not(:disabled) {
-    background: var(--green-600);
-    color: var(--white);
+    background: var(--v-400);
+    color: #fff;
   }
   .ib.selected,
   .ib.selected:hover:not(:disabled) {
-    background: var(--blue-50);
-    color: var(--blue-400);
+    background: var(--v-50);
+    color: var(--v-500);
+    box-shadow: inset 0 0 0 1px var(--v-500);
+  }
+  .ib:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
   }
   .ib:disabled {
     opacity: 0.4;

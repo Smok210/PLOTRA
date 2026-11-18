@@ -1430,5 +1430,13 @@
   "South": "Sud",
   "West": "Ouest",
   "All {n} areas kept": "Les {n} surfaces sont respectées",
-  "Gallery access only at 9.5–12 m depth": "Coursive uniquement pour 9,5–12 m de profondeur"
+  "Gallery access only at 9.5–12 m depth": "Coursive uniquement pour 9,5–12 m de profondeur",
+  "{n} per month": "{n} par mois",
+  "no limit": "sans limite",
+  "Onboarding": "Prise en main",
+  "personal": "personnalisée",
+  "Support": "Support",
+  "priority": "prioritaire",
+  "Licences": "Licences",
+  "by volume": "selon volume"
 }

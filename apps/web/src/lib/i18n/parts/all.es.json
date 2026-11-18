@@ -1430,5 +1430,13 @@
   "South": "Sur",
   "West": "Oeste",
   "All {n} areas kept": "Los {n} retranqueos se cumplen",
-  "Gallery access only at 9.5–12 m depth": "Galería de acceso solo con 9,5–12 m de fondo"
+  "Gallery access only at 9.5–12 m depth": "Galería de acceso solo con 9,5–12 m de fondo",
+  "{n} per month": "{n} al mes",
+  "no limit": "sin límite",
+  "Onboarding": "Incorporación",
+  "personal": "personal",
+  "Support": "Soporte",
+  "priority": "prioritario",
+  "Licences": "Licencias",
+  "by volume": "por volumen"
 }

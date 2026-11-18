@@ -62,19 +62,23 @@
   .search {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    border: 1px solid var(--grey-200);
-    background: var(--white);
-    border-radius: var(--control-radius);
-    padding: 0 8px 0 10px;
+    gap: 8px;
+    border: 1px solid var(--linie);
+    background: #fff;
+    border-radius: var(--r-knopf);
+    padding: 0 8px 0 12px;
     height: 40px;
     min-width: 0;
-    color: var(--grey-400);
-    transition: border-color var(--transition-control);
+    color: var(--ui-text-3);
+    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+  }
+  .search:hover {
+    border-color: var(--linie-knopf);
   }
   .search:focus-within {
-    border-color: var(--blue-400);
-    background: var(--white);
+    border-color: var(--v-500);
+    box-shadow: 0 0 0 3px var(--v-100);
+    background: #fff;
   }
   .stretch {
     display: flex;
@@ -83,8 +87,8 @@
   input {
     border: none;
     background: transparent;
-    font-size: var(--fs-sm);
-    color: var(--grey-700);
+    font-size: 13px;
+    color: var(--tinte);
     flex: 1;
     min-width: 0;
     height: 100%;
@@ -93,18 +97,20 @@
     outline: none;
   }
   input::placeholder {
-    color: var(--grey-400);
+    color: var(--ui-text-3);
   }
   input::-webkit-search-cancel-button {
     display: none;
   }
   .clear-button {
-    color: var(--grey-400);
+    color: var(--tinte-2);
     display: flex;
-    padding: 2px;
-    border-radius: 4px;
+    padding: 3px;
+    border-radius: var(--r-reiter);
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
   }
   .clear-button:hover {
-    color: var(--grey-700);
+    background: var(--hover);
+    color: var(--tinte);
   }
 </style>

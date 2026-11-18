@@ -75,64 +75,75 @@
     box-sizing: border-box;
     height: 40px;
     padding: 0 32px 0 12px;
-    font-size: var(--control-font-size);
-    color: var(--grey-700);
-    background-color: var(--white);
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235c706c' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    font-size: 13px;
+    color: var(--tinte);
+    background-color: #fff;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%234e6460' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 12px center;
-    border: 1px solid var(--grey-200);
-    border-radius: var(--control-radius);
+    border: 1px solid var(--linie);
+    border-radius: var(--r-knopf);
     cursor: pointer;
     width: 100%;
     text-overflow: ellipsis;
-    transition: border-color var(--ui-fast) ease-out, background-color var(--ui-fast) ease-out;
+    transition:
+      border-color 160ms var(--kurve),
+      background-color 160ms var(--kurve),
+      box-shadow 160ms var(--kurve),
+      color 160ms var(--kurve);
   }
   .trigger:hover {
-    border-color: var(--grey-300);
+    border-color: var(--linie-knopf);
   }
   .trigger:focus {
     outline: none;
-    border-color: var(--blue-400);
-    background-color: var(--white);
+    border-color: var(--v-500);
+    background-color: #fff;
   }
   .trigger:focus-visible {
-    outline: 2px solid var(--focus-ring-color);
-    outline-offset: 2px;
+    outline: none;
+    box-shadow: 0 0 0 3px var(--v-100);
   }
   .trigger.placeholder {
-    color: var(--grey-400);
+    color: var(--ui-text-3);
   }
   .quiet {
     height: 32px;
-    font-size: var(--fs-xs);
-    color: var(--ui-text-2);
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--tinte-2);
     background-color: transparent;
     border-color: transparent;
-    border-radius: var(--ui-r-sm);
+    border-radius: var(--r-knopf-s);
     padding: 0 26px 0 8px;
     background-position: right 8px center;
   }
   .quiet:hover {
-    color: var(--ui-text);
-    background-color: var(--ui-hover);
+    color: var(--tinte);
+    background-color: var(--hover);
     border-color: transparent;
   }
   .quiet:focus {
     border-color: transparent;
     background-color: transparent;
   }
+  .quiet:focus-visible {
+    box-shadow: none;
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
+  }
   .small {
     height: 32px;
-    font-size: var(--fs-xs);
+    font-size: 12.5px;
+    border-radius: var(--r-knopf-s);
   }
   .large {
-    height: 48px;
+    height: 44px;
   }
   .trigger:disabled {
-    background-color: var(--grey-100);
+    background-color: var(--segment);
     color: var(--grey-400);
-    border-color: var(--grey-200);
+    border-color: transparent;
     cursor: not-allowed;
   }
 </style>

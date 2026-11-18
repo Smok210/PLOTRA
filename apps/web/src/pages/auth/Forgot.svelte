@@ -85,7 +85,7 @@
     gap: 0.75rem;
   }
   .back {
-    font-size: var(--fs-xs);
-    color: var(--grey-500);
+    align-self: flex-start;
+    font-size: 13px;
   }
 </style>

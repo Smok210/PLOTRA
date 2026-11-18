@@ -5,8 +5,7 @@
   import AppTopbar from '../components/layout/AppTopbar.svelte';
   import IconButton from '../components/ui/IconButton.svelte';
   import Icon from '../components/ui/Icon.svelte';
-  import Badge from '../components/ui/Badge.svelte';
-  import StepTabs from './StepTabs.svelte';
+    import StepTabs from './StepTabs.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { tooltip } from '../lib/actions/tooltip';
   import { t } from '../lib/i18n/index.svelte';
@@ -58,12 +57,11 @@
   });
 </script>
 
-<AppTopbar quietPro>
+<AppTopbar quietPro kompakt>
   {#snippet left()}
-    <span class="vr" aria-hidden="true"></span>
     <div class="doc">
       <button class="project" onclick={onInfo} use:tooltip={{ text: t('Project info'), placement: 'bottom' }}>{ws.project?.name ?? ''}</button>
-      <Icon name="chevron-right" size={14} class="sep" />
+      <i class="sep" aria-hidden="true">·</i>
       {#if editing}
         <input
           bind:this={input}
@@ -89,7 +87,7 @@
           aria-label={t('Scenario {name} – double-click to rename', { name: variantName(ws.evaluation?.name) })}>{variantName(ws.evaluation?.name)}</button
         >
       {/if}
-      {#if ws.readOnly}<Badge tone="grey">{t('View only')}</Badge>{:else if sync.tone !== 'ok'}
+      {#if ws.readOnly}<span class="nur-ansehen">{t('View only')}</span>{:else if sync.tone !== 'ok'}
         <button
           class="sync {sync.tone}"
           aria-label={sync.label}
@@ -105,9 +103,9 @@
   {#snippet right()}
     {#if !ws.readOnly}
       <div class="actions">
-        <IconButton shape="square" size="small" icon="undo" label={t('Undo')} description="Ctrl/⌘ + Z" disabled={!ws.canUndo} onclick={() => ws.undo()} />
-        <IconButton shape="square" size="small" icon="redo" label={t('Redo')} description="Ctrl/⌘ + Y" disabled={!ws.canRedo} onclick={() => ws.redo()} />
-        <span class="vr" aria-hidden="true"></span>
+        <IconButton class="hist" shape="square" size="small" icon="undo" label={t('Undo')} description="Ctrl/⌘ + Z" disabled={!ws.canUndo} onclick={() => ws.undo()} />
+        <IconButton class="hist" shape="square" size="small" icon="redo" label={t('Redo')} description="Ctrl/⌘ + Y" disabled={!ws.canRedo} onclick={() => ws.redo()} />
+        <span class="vr hist" aria-hidden="true"></span>
         <IconButton shape="square" size="small" icon="user-plus" label={t('Share project')} onclick={onShare} />
       </div>
     {/if}
@@ -115,21 +113,28 @@
 </AppTopbar>
 
 <style>
+  /* Website-Sprache (18.11.): Projekt · Variante wie .wb-projekt im App-Fenster – auf Bühnengrün, Projekt gedämpft,
+     Variante hell 600, Trenner ein halbtransparenter Mittelpunkt. */
   .vr {
     width: 1px;
-    height: 20px;
-    background: var(--ui-line);
+    height: 18px;
+    background: var(--g-linie);
     flex-shrink: 0;
+    margin-inline: 4px;
   }
   .doc {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: 0;
     min-width: 0;
-    font-size: var(--ui-fs-2);
+    font-size: 12.5px;
+    line-height: 1.2;
   }
-  .doc :global(.sep) {
-    color: var(--ui-text-3);
+  .sep {
+    font-style: normal;
+    color: var(--g-text-2);
+    opacity: 0.5;
+    margin-inline: 2px;
     flex-shrink: 0;
   }
   .project,
@@ -138,50 +143,71 @@
     overflow: hidden;
     text-overflow: ellipsis;
     padding: 4px 6px;
-    border-radius: var(--ui-r-sm);
+    border-radius: var(--r-reiter);
     min-width: 2.5rem;
+    transition:
+      background-color 160ms var(--kurve),
+      color 160ms var(--kurve);
   }
   .project {
-    color: var(--ui-text-2);
+    color: var(--g-text-2);
     flex-shrink: 1;
     max-width: 14rem;
   }
   .scenario {
-    color: var(--ui-text);
+    color: var(--g-text);
     font-weight: 600;
     max-width: 12rem;
     flex-shrink: 0;
   }
   .project:hover,
   .scenario:hover {
-    background: var(--ui-hover);
+    background: var(--g-hover);
+    color: #fff;
   }
   .rename {
-    font-size: var(--ui-fs-2);
+    font-size: 12.5px;
+    font-weight: 600;
     padding: 3px 6px;
-    border-radius: var(--ui-r-sm);
-    border: none;
-    outline: 2px solid var(--focus-ring-color);
+    border-radius: var(--r-reiter);
+    border: 1px solid var(--v-300);
+    background: rgba(14, 36, 33, 0.6);
+    color: #fff;
+    box-shadow: 0 0 0 3px rgba(156, 138, 208, 0.28);
+    outline: none;
     width: 11rem;
   }
+  .nur-ansehen {
+    flex: none;
+    margin-left: 6px;
+    padding: 2px 7px;
+    border: 1px solid var(--g-linie-stark);
+    border-radius: var(--r-marke);
+    color: var(--g-text);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  /* Speicherstatus: „alles gespeichert“ zeigt nichts. Speichern/ungespeichert: Wolke gedämpft, Fehler: helles Rot auf Grün. */
   .sync {
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
     display: grid;
     place-items: center;
-    border-radius: var(--ui-r-sm);
+    border-radius: var(--r-reiter);
     flex-shrink: 0;
-  }
-  /* Speicherstatus (17.11.): „alles gespeichert“ zeigt nichts – kein Kreis, der neben der Schrittleiste wie ein
-     fünfter Punkt wirkt. Speichern/ungespeichert: Wolke in ui-text-3, Fehler: durchgestrichene Wolke in Rot. */
-  .sync {
-    color: var(--ui-text-3);
+    margin-left: 2px;
+    color: var(--g-text-2);
+    transition:
+      background-color 160ms var(--kurve),
+      color 160ms var(--kurve);
   }
   .sync.bad {
-    color: var(--ui-danger);
+    color: #fc9b82;
   }
   .sync:hover {
-    background: var(--ui-hover);
+    background: var(--g-hover);
+    color: #fff;
   }
   .actions {
     display: flex;
@@ -190,7 +216,18 @@
   }
   @media (max-width: 1024px) {
     .project,
-    .doc :global(.sep) {
+    .sep {
+      display: none;
+    }
+  }
+  /* schmal: Rückgängig/Wiederholen weichen den Schritt-Reitern (Tastenkürzel bleiben), sehr schmal auch der Variantenname */
+  @media (max-width: 560px) {
+    .actions :global(.hist) {
+      display: none;
+    }
+  }
+  @media (max-width: 400px) {
+    .doc {
       display: none;
     }
   }
