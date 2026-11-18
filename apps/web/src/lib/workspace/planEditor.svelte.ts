@@ -322,6 +322,25 @@ class PlanEditor {
     this.#schedule(key);
   }
 
+  /**
+   * Eine Änderung aus der Mitte zurücknehmen (Änderungsliste): Grundlage ist die zusammengefasste Liste (wie gespeichert); Änderungen,
+   * die ohne sie nicht mehr greifen (z. B. Tür in einer eingefügten Wand), entfallen mit. Ergebnis: Zahl der mit entfallenen.
+   * Der Wiederholen-Stapel wird geleert; die Oberfläche fragt deshalb vorher nach.
+   */
+  removeOp(buildingId: string, blockIndex: number, index: number): number {
+    const key = keyOf(buildingId, blockIndex);
+    const e = this.entries[key];
+    if (!e || !e.base || this.readOnly) return 0;
+    const ops = compactOps(e.ops);
+    if (index < 0 || index >= ops.length) return 0;
+    const { kept, dropped } = transferOps(e.base, ops.filter((_, i) => i !== index));
+    this.preview = null;
+    this.selection = null;
+    this.entries[key] = { ...e, ops: kept, redo: [], save: 'dirty', error: null };
+    this.#schedule(key);
+    return dropped.length;
+  }
+
   /** Bearbeitung verwerfen: der berechnete Plan gilt wieder */
   async reset(buildingId: string, blockIndex: number): Promise<void> {
     const key = keyOf(buildingId, blockIndex);
