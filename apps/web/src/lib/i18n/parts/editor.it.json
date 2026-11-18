@@ -230,5 +230,18 @@
   "The room can only be reached through another room.": "Il locale è raggiungibile solo attraverso un'altra camera.",
   "Move furniture, door or window by 5 cm · by 25 cm": "Spostare mobile, porta o finestra di 5 cm · di 25 cm",
   "Duplicate furniture": "Duplica mobile",
-  "Duplicate": "Duplica"
+  "Duplicate": "Duplica",
+  "Exterior walls belong to the building shell and are fixed.": "Le pareti esterne fanno parte dell’involucro e sono fisse.",
+  "Core walls (stairwell, lift) are fixed.": "Le pareti del nucleo (scala, ascensore) sono fisse.",
+  "Shaft walls are fixed: the shafts are stacked across all floors.": "Le pareti dei cavedi sono fisse: i cavedi sono sovrapposti su tutti i piani.",
+  "Open room boundary without a wall – nothing to move here.": "Confine di stanza aperto senza parete: qui non c’è nulla da spostare.",
+  "Parapets belong to the facade and are fixed.": "I parapetti fanno parte della facciata e sono fissi.",
+  "Cannot be moved: the wall continues in a fixed wall.": "Non spostabile: la parete prosegue in una parete fissa.",
+  "Cannot be moved: no room left (clear width at least 0.60 m).": "Non spostabile: nessun margine (larghezza libera almeno 0,60 m).",
+  "This piece of furniture has no reference wall and cannot be moved.": "Questo arredo non ha una parete di riferimento e non può essere spostato.",
+  "The balcony door belongs to its window: click the window.": "La porta del balcone appartiene alla sua finestra: fai clic sulla finestra.",
+  "Strongly skewed corner (stage 3): this section cannot be edited yet.": "Angolo molto obliquo (livello 3): questa sezione non è ancora modificabile.",
+  "Overview: open a house to edit its floor plan.": "Panoramica: apri un edificio per modificarne la pianta.",
+  "No residential floor (e.g. commercial ground floor): there is no floor plan to edit.": "Nessun piano residenziale (ad es. piano terra commerciale): non c’è una pianta da modificare.",
+  "Strongly skewed corners (stage 3): this floor plan cannot be edited yet.": "Angoli molto obliqui (livello 3): questa pianta non è ancora modificabile."
 }

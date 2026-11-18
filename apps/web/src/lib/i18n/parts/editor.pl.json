@@ -230,5 +230,18 @@
   "The room can only be reached through another room.": "Do pomieszczenia można wejść tylko przez inny pokój.",
   "Move furniture, door or window by 5 cm · by 25 cm": "Przesuń mebel, drzwi lub okno o 5 cm · o 25 cm",
   "Duplicate furniture": "Powiel mebel",
-  "Duplicate": "Powiel"
+  "Duplicate": "Powiel",
+  "Exterior walls belong to the building shell and are fixed.": "Ściany zewnętrzne należą do obudowy budynku i są stałe.",
+  "Core walls (stairwell, lift) are fixed.": "Ściany trzonu (klatka schodowa, winda) są stałe.",
+  "Shaft walls are fixed: the shafts are stacked across all floors.": "Ściany szachtów są stałe: szachty leżą nad sobą na wszystkich kondygnacjach.",
+  "Open room boundary without a wall – nothing to move here.": "Otwarta granica pomieszczenia bez ściany – nie ma tu czego przesuwać.",
+  "Parapets belong to the facade and are fixed.": "Balustrady należą do elewacji i są stałe.",
+  "Cannot be moved: the wall continues in a fixed wall.": "Nie można przesunąć: ściana przechodzi w stałą ścianę.",
+  "Cannot be moved: no room left (clear width at least 0.60 m).": "Nie można przesunąć: brak zapasu (szerokość w świetle min. 0,60 m).",
+  "This piece of furniture has no reference wall and cannot be moved.": "Ten mebel nie ma ściany odniesienia i nie można go przesunąć.",
+  "The balcony door belongs to its window: click the window.": "Drzwi balkonowe należą do swojego okna: kliknij okno.",
+  "Strongly skewed corner (stage 3): this section cannot be edited yet.": "Mocno skośny narożnik (poziom 3): tego odcinka nie można jeszcze edytować.",
+  "Overview: open a house to edit its floor plan.": "Przegląd: otwórz budynek, aby edytować jego rzut.",
+  "No residential floor (e.g. commercial ground floor): there is no floor plan to edit.": "To nie jest kondygnacja mieszkalna (np. parter usługowy): nie ma rzutu do edycji.",
+  "Strongly skewed corners (stage 3): this floor plan cannot be edited yet.": "Mocno skośne narożniki (poziom 3): tego rzutu nie można jeszcze edytować."
 }

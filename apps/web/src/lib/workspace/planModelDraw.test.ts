@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { drawFromModel, wallPieces } from './planModelDraw';
-import type { FpDraw, FpModel, FpVariant, PtM } from './floorPlanDto';
+import { parseFpModel, type FpDraw, type FpModel, type FpVariant, type PtM } from './floorPlanDto';
+import { isEditableWall, wallChain, wallMoveRange } from './planWall';
+import { applyPlanOps, toModel } from './planEdit';
 
 type Fx = Pick<FpVariant, 'model' | 'drawing'> & { skewStage: number | null };
 const fx = (name: string): Fx => JSON.parse(readFileSync(new URL(`./__fixtures__/${name}.json`, import.meta.url), 'utf8')) as Fx;
@@ -156,11 +158,16 @@ describe('drawFromModel: echte Pläne (Mickten)', () => {
       expect(pm.looseFurniture).toHaveLength(0);
       const drawnFurn = dr.filter((d) => d.s === 'furniture');
       expect(pm.symbols.reduce((n, s) => n + s.shapes.length, 0)).toBe(drawnFurn.length);
+      // Glieder einer Gruppe (Stühle, Couchtisch) sind eigene Symbole; ihre Linien stehen in der Zeichnung beim Hauptmöbel
+      expect(pm.symbols.some((s) => s.group)).toBe(true);
+      const used = new Set<FpDraw>();
       for (const s of pm.symbols) {
-        const own = drawnFurn.filter((d) => d.e === s.id);
-        s.shapes.forEach((sh, i) => {
+        const own = drawnFurn.filter((d) => d.e === (s.group ?? s.id));
+        s.shapes.forEach((sh) => {
           const back = sh.p.map(([x, y]) => ({ x: s.o.x + s.ux.x * x + s.uy.x * y, y: s.o.y + s.ux.y * x + s.uy.y * y }));
-          back.forEach((p, k) => expect(dist(p, own[i].p[k]), `Symbol ${s.id}`).toBeLessThan(1e-6));
+          const hit = own.find((d) => !used.has(d) && d.p.length === back.length && back.every((p, k) => dist(p, d.p[k]) < 1e-6));
+          expect(hit, `Symbol ${s.id}`).toBeTruthy();
+          used.add(hit!);
         });
         // Rahmen des Objekts rechtwinklig und unverzerrt
         expect(Math.hypot(s.ux.x, s.ux.y)).toBeCloseTo(1, 3);
@@ -173,5 +180,68 @@ describe('drawFromModel: echte Pläne (Mickten)', () => {
     const v = fx('planModel-stufe1');
     expect(v.skewStage).toBe(1);
     expect(drawFromModel(v)).toBeNull();
+  });
+});
+
+describe('drawFromModel nach Bearbeitung (E0): keine Altstücke unter dem Modell', () => {
+  // Messung aus Dok. 56 §1.3: jede verschiebbare Wand um 0,5 m (soweit zulässig); kein gezeichnetes Stück der Ausgangsfassung darf im
+  // Band der alten Wandlage liegen bleiben (vorher 4 von 41 Verschiebungen in diesem Abschnitt, 17 von 282 im Szenario)
+  const v = JSON.parse(readFileSync(new URL('./__fixtures__/planModel-staging-848a.json', import.meta.url), 'utf8')) as FpVariant;
+  const parts = parseFpModel(v)!;
+  it('+0,5 m an jeder verschiebbaren Wand: 0 Altstücke im Band der alten Lage, nichts Neues aus der Zeichnung', () => {
+    const base = drawFromModel(v)!;
+    let moves = 0;
+    const ghosts: string[] = [];
+    for (const p of parts) for (const w of p.walls) {
+      if (!isEditableWall(w)) continue;
+      const c = wallChain(p, w.id);
+      if (!c) continue;
+      const [lo, hi] = wallMoveRange(p, c);
+      const d = hi >= 0.5 ? 0.5 : lo <= -0.5 ? -0.5 : 0;
+      if (!d) continue;
+      const r = applyPlanOps(v as FpVariant, [{ op: 'wall.move', id: w.id, delta: d }]);
+      if (r.skipped) continue;
+      moves++;
+      const m = drawFromModel(v, { parts: r.parts!, touchedWalls: r.touchedWalls, removed: r.removed, catalog: r.catalog })!;
+      expect(m.extraWalls.length).toBeLessThanOrEqual(base.extraWalls.length);
+      const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+      const inOldBand = (q: PtM) => {
+        const [mx, my] = toModel(p.frame, q);
+        const t = ((mx - w.a[0]) * (w.b[0] - w.a[0]) + (my - w.a[1]) * (w.b[1] - w.a[1])) / L;
+        const o = (-(mx - w.a[0]) * (w.b[1] - w.a[1]) + (my - w.a[1]) * (w.b[0] - w.a[0])) / L;
+        return t > 0.05 && t < L - 0.05 && Math.abs(o) <= w.thickness / 2 + 0.01;
+      };
+      for (const x of m.extraWalls) if (x.p.some(inOldBand)) ghosts.push(`${w.id}: ${x.e ?? 'ohne Bauteil'}`);
+      // die verschobene Wand selbst steht in der neuen Lage
+      const now = r.parts!.flatMap((q) => q.walls).find((x) => x.id === w.id)!;
+      expect(m.walls.some((x) => x.id === w.id)).toBe(Math.abs(now.thickness) > 0);
+    }
+    expect(moves).toBeGreaterThan(30);
+    expect(ghosts).toEqual([]);
+  });
+  it('vollständiges Modell: nach einer Bearbeitung ganz aus dem Modell, auch Stücke, die der Generator nicht zeichnet', () => {
+    const wall = { id: 'w1', a: [0, 0] as [number, number], b: [4, 0] as [number, number], thickness: 0.2, kind: 'innen' as const, tragend: false, roomLeft: 'r1', roomRight: 'r2' };
+    const wall2 = { ...wall, id: 'w2', a: [0, 3] as [number, number], b: [4, 3] as [number, number] };
+    const piece = (id: string, y: number): FpDraw => ({ s: 'wallInner', k: 'poly', e: id, p: [{ x: -0.1, y: y - 0.1 }, { x: 4.1, y: y - 0.1 }, { x: 4.1, y: y + 0.1 }, { x: -0.1, y: y + 0.1 }] });
+    const md = model({ walls: [wall, wall2] });
+    const v2 = { model: [md], drawing: [CORE, piece('w1', 0), piece('w2', 3)] };
+    const moved = { ...md, walls: [{ ...wall, a: [0, 0.5] as [number, number], b: [4, 0.5] as [number, number] }, wall2] };
+    const r = drawFromModel(v2, { parts: [moved], touchedWalls: new Set(['w1']), removed: new Set() })!;
+    expect(r.extraWalls).toHaveLength(0);
+    expect(r.walls.map((w) => w.id).sort()).toEqual(['w1', 'w2']);
+    expect(r.walls.find((w) => w.id === 'w1')!.ring[0].y).toBeCloseTo(0.4, 6);
+  });
+  it('Nachbar am berührten Knoten: abweichend gezeichnetes Stück der Kernwand entfällt, die Kernwand kommt aus dem Modell', () => {
+    // Innenwand w1 endet bei (4,0) an der Kernwand w2 (senkrecht); der Generator zeichnet w2 über den Knoten hinaus verlängert
+    const w1 = { id: 'w1', a: [0, 0] as [number, number], b: [4, 0] as [number, number], thickness: 0.1, kind: 'innen' as const, tragend: false };
+    const w2 = { id: 'w2', a: [4, -3] as [number, number], b: [4, 0] as [number, number], thickness: 0.25, kind: 'kern' as const, tragend: true };
+    const longCore: FpDraw = { s: 'wallCore', k: 'poly', e: 'w2', p: [{ x: 3.875, y: -3.125 }, { x: 4.125, y: -3.125 }, { x: 4.125, y: 1.2 }, { x: 3.875, y: 1.2 }] };
+    const md = model({ walls: [w1, w2] });
+    const moved = { ...md, walls: [{ ...w1, b: [4, 0] as [number, number], a: [1, 0] as [number, number] }, w2] };
+    const r = drawFromModel({ model: [md], drawing: [CORE, longCore] }, { parts: [moved], touchedWalls: new Set(['w1']), removed: new Set() })!;
+    expect(r.extraWalls).toHaveLength(0);
+    const core = r.walls.filter((w) => w.id === 'w2');
+    expect(core).toHaveLength(1);
+    expect(Math.max(...core[0].ring.map((p) => p.y))).toBeCloseTo(0.125, 6);
   });
 });

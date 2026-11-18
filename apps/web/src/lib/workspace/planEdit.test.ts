@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { applyPlanOps, checkPlanEdit, clampDoorT, compactOps, dtoRoomOf, furnitureBack, furnitureRect, placeFurniture, rotateFurniture, toModel, MIN_PIER_M, type PlanOp } from './planEdit';
 import { drawFromModel } from './planModelDraw';
-import { fpModelToBuilding, type FpModel, type FpVariant } from './floorPlanDto';
+import { transferOps } from './planEditor.svelte';
+import { fpModelToBuilding, type FpDraw, type FpModel, type FpVariant } from './floorPlanDto';
 
 const FRAME = { o: { x: 0, y: 0 }, ox: { x: 100, y: 0 }, oy: { x: 0, y: 100 } };
 const rect = (x0: number, y0: number, x1: number, y1: number) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
@@ -105,7 +106,8 @@ describe('Möbel fangen und drehen', () => {
     expect(r).toMatchObject({ refWallId: 'w2', offset: -0.1, snapped: true });
     expect(r.t).toBeCloseTo(2, 6);
   });
-  it('Drehen um 90° hält die Mitte des Möbels', () => {
+  it('Drehen um 90° hält die Mitte des Möbels (frei im Raum)', () => {
+    const m2 = { ...p.furniture[1]!, offset: 1.5 };
     const before = furnitureRect(p, m2)!;
     const c0 = [before.reduce((s, q) => s + q[0] / 4, 0), before.reduce((s, q) => s + q[1] / 4, 0)];
     const rot = rotateFurniture(p, m2, 90)!;
@@ -114,6 +116,11 @@ describe('Möbel fangen und drehen', () => {
     const c1 = [after.reduce((s, q) => s + q[0] / 4, 0), after.reduce((s, q) => s + q[1] / 4, 0)];
     expect(c1[0]).toBeCloseTo(c0[0]!, 3);
     expect(c1[1]).toBeCloseTo(c0[1]!, 3);
+  });
+  it('Drehen an der Wand: das Möbel ragt nicht in die Wand, es wird an die Wandfläche geschoben', () => {
+    const rot = rotateFurniture(p, m2, 90)!;
+    const r = furnitureRect(p, { ...m2, ...rot })!;
+    expect(Math.min(...r.map((q) => q[1]))).toBeCloseTo(0.1, 6);
   });
   it('toModel ist die Umkehrung von fpModelToBuilding, auch im gedrehten Rahmen', () => {
     const frame = { o: { x: 10, y: 5 }, ox: { x: 10 + 100 * Math.cos(0.3), y: 5 + 100 * Math.sin(0.3) }, oy: { x: 10 - 100 * Math.sin(0.3), y: 5 + 100 * Math.cos(0.3) } };
@@ -221,5 +228,121 @@ describe('bearbeitete Fassung zeichnen (drawFromModel mit Bearbeitung)', () => {
     expect(after.symbols.some((x) => x.id === before.symbols[1]!.id)).toBe(false);
     expect(after.symbols.length).toBe(before.symbols.length - 1);
     expect(after.looseFurniture).toEqual(before.looseFurniture);
+  });
+});
+
+describe('Möbel: Kollision mit Wänden und Fang (E0)', () => {
+  const p = part();
+  const m2 = p.furniture[1]!; // Schrank 1,2 × 0,6 an w1, Rückseite bei y = 0,1
+  const box = (pl: ReturnType<typeof placeFurniture>, f = m2) => {
+    const r = furnitureRect(p, { ...f, ...pl })!;
+    return { x0: Math.min(...r.map((q) => q[0])), x1: Math.max(...r.map((q) => q[0])), y0: Math.min(...r.map((q) => q[1])), y1: Math.max(...r.map((q) => q[1])) };
+  };
+  it('an der Wand entlang in die Querwand gezogen: klemmt an deren Fläche statt hineinzurutschen', () => {
+    const pl = placeFurniture(p, m2, [0.2, 0.1], 0);
+    expect(pl).toMatchObject({ refWallId: 'w1', offset: 0.1, snapped: true });
+    expect(box(pl).x0).toBeCloseTo(0.1, 6);
+  });
+  it('in der Ecke: fängt zusätzlich mit der Seite an der Querwand (zwei Wände)', () => {
+    const pl = placeFurniture(p, m2, [0.85, 0.15], 0);
+    expect(pl.snapped).toBe(true);
+    expect(box(pl).x0).toBeCloseTo(0.1, 6);
+    expect(box(pl).y0).toBeCloseTo(0.1, 6);
+  });
+  it('frei in eine Wand geschoben: steht danach an der Wandfläche, nicht im Wandband', () => {
+    // Länge quer zu w1 (90°), Mitte 0,25 m über der Achse: die untere Kante läge 0,35 m in der Wand
+    const pl = placeFurniture(p, m2, [2.3, 0.25], 90);
+    const b = box(pl, { ...m2, rotation: 90 });
+    expect(b.y0).toBeGreaterThanOrEqual(0.1 - 1e-3);
+    expect(pl.snapped).toBe(false);
+  });
+  it('beim Ziehen: an einer Querwand dreht es sich mit der Rückseite zur Wand', () => {
+    const pl = placeFurniture(p, m2, [0.6, 1.5], 0, { turn: true });
+    expect(pl).toMatchObject({ refWallId: 'w2', rotation: 270, snapped: true });
+    expect(box(pl, { ...m2, rotation: 270 }).x0).toBeCloseTo(0.1, 6);
+    // ohne Ziehen (Pfeiltasten, Drehen) bleibt die Drehung
+    expect(placeFurniture(p, m2, [0.6, 1.5], 0).rotation).toBe(0);
+  });
+  it('beim Ziehen: mit der Vorderseite an die Wand – umgedreht, Rückseite an der Wand', () => {
+    const pl = placeFurniture(p, m2, [3, 0.75], 180, { turn: true });
+    expect(pl).toMatchObject({ refWallId: 'w1', rotation: 0, offset: 0.1, snapped: true });
+    expect(pl.t).toBeCloseTo(3, 6);
+  });
+  it('Raumgrenze: ganz im Raum, in den Nachbarraum nur durch die Tür, nicht durch die Wand', () => {
+    const rooms = variant().units[0]!.rooms.map((r) => r.polygon);
+    // Schrank quer durch w1 (keine Tür bei x = 3) in die Diele gezogen: bleibt im Schlafzimmer
+    const wall = placeFurniture(p, m2, [3, -1.5], 0, { rooms, turn: true });
+    expect(box(wall).y0).toBeGreaterThanOrEqual(0.1 - 1e-3);
+    // Stuhl durch die Tür (x = 0,5 … 1,5) in die Diele: erlaubt
+    const chair = { ...p.furniture[2]!, t: 1, offset: 0.5 };
+    const door = placeFurniture(p, chair, [1, -1.5], 0, { rooms, turn: true });
+    expect(box(door, chair).y1).toBeLessThan(-0.1 + 1e-3);
+    // ragt über die Raumgrenze (Außenkante): zurück bis an die Grenze
+    const out = placeFurniture(p, { ...chair, offset: 2 }, [1, 3.9], 0, { rooms });
+    expect(box(out, chair).y1).toBeLessThanOrEqual(4 + 0.03);
+  });
+  it('kein Fang durch eine Wand hindurch: Rückseite im Nachbarraum zählt nicht als Fläche dieses Raums', () => {
+    // Mitte unter w1 im Raum r2, Rückseite zeigt nach unten (Drehung 180): fängt an der Unterseite von w1, nicht an w2 o. Ä.
+    const pl = placeFurniture(p, m2, [3, -0.15], 180);
+    expect(pl).toMatchObject({ refWallId: 'w1', offset: -0.1, snapped: true });
+  });
+});
+
+describe('Gruppenglieder einzeln (E0)', () => {
+  // m3 (Stuhl) ist Glied von m2 (Schrank an w1)
+  const base = variant();
+  const backOf = (res: ReturnType<typeof applyPlanOps>, id: string) => { const p = res.parts![0]!; return furnitureBack(p, p.furniture.find((f) => f.id === id)!)!; };
+  it('ein Glied lässt sich allein verschieben; das Hauptmöbel bleibt', () => {
+    const ops: PlanOp[] = [{ op: 'furniture.move', id: 'm3', t: 4, offset: 1.5, rotation: 90, refWallId: 'w1' }];
+    const res = applyPlanOps(base, ops);
+    expect(res.skipped).toBe(0);
+    expect(backOf(res, 'm3')).toEqual([4, 1.5]);
+    expect(backOf(res, 'm2')).toEqual([3, 0.1]);
+  });
+  it('verschiebt und dreht man das Hauptmöbel, folgen die Glieder starr', () => {
+    // Schrank 1 m nach rechts: Stuhl ebenso; dann Schrank um 90° um seine Rückseite: Stuhl dreht mit
+    const moved = applyPlanOps(base, [{ op: 'furniture.move', id: 'm2', t: 4, offset: 0.1, rotation: 0 }]);
+    expect(backOf(moved, 'm3')[0]).toBeCloseTo(4, 6);
+    expect(backOf(moved, 'm3')[1]).toBeCloseTo(0.9, 6);
+    const turned = applyPlanOps(base, [{ op: 'furniture.move', id: 'm2', t: 3, offset: 0.1, rotation: 90 }]);
+    const m3 = turned.parts![0]!.furniture.find((f) => f.id === 'm3')!;
+    expect(m3.rotation).toBe(90);
+    expect(backOf(turned, 'm3')[0]).toBeCloseTo(3 - 0.8, 6);
+    expect(backOf(turned, 'm3')[1]).toBeCloseTo(0.1, 6);
+    // ein vorher einzeln verschobenes Glied folgt danach ebenso (relativ zu seiner neuen Lage)
+    const both = applyPlanOps(base, [{ op: 'furniture.move', id: 'm3', t: 3.5, offset: 1, rotation: 0 }, { op: 'furniture.move', id: 'm2', t: 3.5, offset: 0.1, rotation: 0 }]);
+    expect(backOf(both, 'm3')[0]).toBeCloseTo(4, 6);
+  });
+  it('Entfernen eines Glieds entfernt nur das Glied; Entfernen des Hauptmöbels die ganze Gruppe', () => {
+    const one = applyPlanOps(base, [{ op: 'furniture.remove', id: 'm3' }]);
+    expect(one.parts![0]!.furniture.map((f) => f.id)).toEqual(['m1', 'm2']);
+    expect([...one.removed]).toEqual(['m3']);
+    const all = applyPlanOps(base, [{ op: 'furniture.remove', id: 'm2' }]);
+    expect(all.parts![0]!.furniture.map((f) => f.id)).toEqual(['m1']);
+  });
+  it('Zeichnung: das Glied ist ein eigenes Symbol (greifbar) und steht nach dem Verschieben in seiner neuen Lage', () => {
+    // Zeichnung: Schrankumriss und Stuhlumriss, beide mit Verweis auf das Hauptmöbel m2
+    const v = variant();
+    const wardrobe = { s: 'furniture', k: 'poly', e: 'm2', p: [{ x: 2.4, y: 0.1 }, { x: 3.6, y: 0.1 }, { x: 3.6, y: 0.7 }, { x: 2.4, y: 0.7 }] } as FpDraw;
+    const chair = { s: 'furniture', k: 'poly', e: 'm2', p: [{ x: 2.8, y: 0.9 }, { x: 3.2, y: 0.9 }, { x: 3.2, y: 1.3 }, { x: 2.8, y: 1.3 }] } as FpDraw;
+    v.drawing = [...v.drawing!, wardrobe, chair];
+    const m0 = drawFromModel(v)!;
+    expect(m0.symbols.map((s) => [s.id, s.group ?? null, s.shapes.length])).toEqual([['m2', null, 1], ['m3', 'm2', 1]]);
+    const res = applyPlanOps(v, [{ op: 'furniture.move', id: 'm3', t: 4, offset: 1.5, rotation: 0, refWallId: 'w1' }]);
+    const m1 = drawFromModel(v, { parts: res.parts!, touchedWalls: res.touchedWalls, removed: res.removed, catalog: res.catalog })!;
+    const sy = m1.symbols.find((s) => s.id === 'm3')!;
+    expect(sy.o.x).toBeCloseTo(4, 6);
+    expect(sy.o.y).toBeCloseTo(1.5, 6);
+    expect(m1.symbols.find((s) => s.id === 'm2')!.o).toEqual(m0.symbols.find((s) => s.id === 'm2')!.o);
+    // entfernt: kein Symbol mehr, der Schrank bleibt
+    const gone = applyPlanOps(v, [{ op: 'furniture.remove', id: 'm3' }]);
+    expect(drawFromModel(v, { parts: gone.parts!, touchedWalls: gone.touchedWalls, removed: gone.removed, catalog: gone.catalog })!.symbols.map((s) => s.id)).toEqual(['m2']);
+  });
+  it('compactOps fasst Ziehen eines Glieds zusammen; transferOps trägt es auf eine neue Fassung', () => {
+    const ops: PlanOp[] = [{ op: 'furniture.move', id: 'm3', t: 3.5, offset: 1, rotation: 0 }, { op: 'furniture.move', id: 'm3', t: 3.6, offset: 1, rotation: 0 }];
+    expect(compactOps(ops)).toEqual([ops[1]]);
+    const { kept, dropped } = transferOps(variant(), [...compactOps(ops), { op: 'furniture.remove', id: 'm3' }]);
+    expect(kept).toHaveLength(2);
+    expect(dropped).toEqual([]);
   });
 });

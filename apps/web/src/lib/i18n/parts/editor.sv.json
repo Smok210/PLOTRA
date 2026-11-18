@@ -230,5 +230,18 @@
   "The room can only be reached through another room.": "Rummet nås bara genom ett annat rum.",
   "Move furniture, door or window by 5 cm · by 25 cm": "Flytta möbel, dörr eller fönster 5 cm · 25 cm",
   "Duplicate furniture": "Duplicera möbel",
-  "Duplicate": "Duplicera"
+  "Duplicate": "Duplicera",
+  "Exterior walls belong to the building shell and are fixed.": "Ytterväggar hör till klimatskalet och är fasta.",
+  "Core walls (stairwell, lift) are fixed.": "Kärnväggar (trapphus, hiss) är fasta.",
+  "Shaft walls are fixed: the shafts are stacked across all floors.": "Schaktväggar är fasta: schakten ligger över varandra på alla våningar.",
+  "Open room boundary without a wall – nothing to move here.": "Öppen rumsgräns utan vägg – här finns inget att flytta.",
+  "Parapets belong to the facade and are fixed.": "Bröstningar hör till fasaden och är fasta.",
+  "Cannot be moved: the wall continues in a fixed wall.": "Kan inte flyttas: väggen fortsätter i en fast vägg.",
+  "Cannot be moved: no room left (clear width at least 0.60 m).": "Kan inte flyttas: inget utrymme (fri bredd minst 0,60 m).",
+  "This piece of furniture has no reference wall and cannot be moved.": "Den här möbeln har ingen referensvägg och kan inte flyttas.",
+  "The balcony door belongs to its window: click the window.": "Balkongdörren hör till sitt fönster: klicka på fönstret.",
+  "Strongly skewed corner (stage 3): this section cannot be edited yet.": "Kraftigt sned hörna (nivå 3): det här avsnittet kan inte redigeras ännu.",
+  "Overview: open a house to edit its floor plan.": "Översikt: öppna ett hus för att redigera dess planlösning.",
+  "No residential floor (e.g. commercial ground floor): there is no floor plan to edit.": "Ingen bostadsvåning (t.ex. kommersiell bottenvåning): det finns ingen planlösning att redigera.",
+  "Strongly skewed corners (stage 3): this floor plan cannot be edited yet.": "Kraftigt sneda hörn (nivå 3): den här planlösningen kan inte redigeras ännu."
 }

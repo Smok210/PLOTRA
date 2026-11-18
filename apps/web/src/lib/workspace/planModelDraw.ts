@@ -15,7 +15,8 @@
 import { furnitureShapes } from './planFurniture';
 import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpDraw, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpVariant, type PtM } from './floorPlanDto';
 
-export interface PmWallPiece { id: string; dark: boolean; ring: PtM[] }
+/** Wandstück aus dem Modell; `kind` = Wandart des Bauteils (Hinweis, warum es gesperrt ist) */
+export interface PmWallPiece { id: string; dark: boolean; ring: PtM[]; kind?: FpModelWall['kind'] }
 /** Drehflügel: Blatt von der Angel zum Blattende, Bogen vom Blattende zur geschlossenen Lage um die Angel */
 export interface PmDoor {
   id: string;
@@ -32,6 +33,8 @@ export interface PmWindow { id: string; frame: PtM[] | null; lines: [PtM, PtM][]
 export interface PmSymbol {
   id: string;
   type: string;
+  /** Glied einer Gruppe (Stuhl, Couchtisch): Kennung des Hauptmöbels */
+  group?: string;
   o: PtM;
   ux: PtM;
   uy: PtM;
@@ -61,6 +64,14 @@ const SAME_PIECE_M = 0.02;
 const SYMBOL_SLACK_M = 1.2;
 /** Toleranz, mit der der gezeichnete Umriss eines Möbels zu Länge und Tiefe im Modell passen muss */
 const SYMBOL_FIT_M = 0.03;
+/** Spiel, mit dem die Linien eines Glieds (Stuhl) in seinem Umriss liegen müssen */
+const MEMBER_SLACK_M = 0.03;
+/** Knoten gelten als berührt, wenn ein Wandende bzw. eine Wandachse so nah liegt (zusätzlich zur halben Wandstärke) */
+const NODE_TOL_M = 0.02;
+/** ein gezeichnetes Stück liegt im überstrichenen Band, wenn es mindestens so tief hineinragt */
+const SWEEP_DEPTH_M = 0.01;
+/** Schachtwände: größte halbe Stärke, die aus der Zeichnung übernommen wird */
+const MAX_SHAFT_HALF_M = 0.2;
 
 interface Axis { w: FpModelWall; len: number; ex: number; ey: number }
 const axisOf = (w: FpModelWall): Axis => {
@@ -99,7 +110,7 @@ export interface PlanModelEdit { parts: readonly FpModel[]; touchedWalls: Readon
  * Wände, Türen und Fenster kommen aus `md`; die Form eines Möbelsymbols aus der Zeichnung in der Lage von `md0`, seine Lage
  * aus `md`.
  */
-function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out: PlanModelDrawing, edit?: PlanModelEdit): void {
+function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out: PlanModelDrawing, edit: PlanModelEdit | undefined, sweeps: Sweep[]): void {
   const B = (p: FpModelPt): PtM => fpModelToBuilding(md.frame, p);
   const axes = new Map<string, Axis>();
   for (const w of md.walls) axes.set(w.id, axisOf(w));
@@ -119,28 +130,53 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
   // Wände
   const drawnByWall = new Map<string, FpDraw[]>();
   for (const d of drawing) if (d.k === 'poly' && d.s.startsWith('wall') && d.e) drawnByWall.set(d.e, [...(drawnByWall.get(d.e) ?? []), d]);
+  const ownPieces = (ax: Axis, half = ax.w.thickness / 2): PtM[][] =>
+    wallPieces(ax.len, ax.w.thickness, gaps.get(ax.w.id) ?? []).map(([lo, hi]) => [at(ax, lo, -half), at(ax, hi, -half), at(ax, hi, half), at(ax, lo, half)]);
+  const drawable = (w: FpModelWall, ax: Axis): boolean => w.kind !== 'virtuell' && w.kind !== 'schacht' && w.thickness > 0 && ax.len > 0;
+  // Abgleich mit dem Generator: ein Stück aus dem Modell gilt, wenn er es genauso zeichnet. Wo er anders zeichnet, kennt das
+  // Modell die Ursache nicht (Schnitt am Umriss des Blocks, überbrückter Schacht, Wandöffnung in älteren Ergebnissen) – dort gelten die
+  // gezeichneten Stücke, und ein Stück nur im Modell entfällt
+  const match = new Map<string, { own: PtM[][]; matched: boolean[]; extra: FpDraw[] }>();
+  let complete = true;
   for (const ax of axes.values()) {
-    const w = ax.w;
-    if (w.kind === 'virtuell' || w.kind === 'schacht' || !(w.thickness > 0) || !(ax.len > 0)) continue;
-    const e = w.thickness / 2;
-    const own = wallPieces(ax.len, w.thickness, gaps.get(w.id) ?? []).map(([lo, hi]) => [at(ax, lo, -e), at(ax, hi, -e), at(ax, hi, e), at(ax, lo, e)]);
-    const drawn = drawnByWall.get(w.id) ?? [];
-    drawnByWall.delete(w.id);
-    // bearbeitete Wand (Tür verschoben): die Stücke des Generators passen nicht mehr – ganz aus dem Modell
-    if (edit?.touchedWalls.has(w.id)) {
-      for (const ring of own) out.walls.push({ id: w.id, dark: DARK_KINDS.has(w.kind), ring });
-      continue;
-    }
-    // Abgleich mit dem Generator: ein Stück aus dem Modell gilt, wenn er es genauso zeichnet. Wo er anders zeichnet, kennt das
-    // Modell die Ursache nicht (Schnitt am Umriss des Blocks, überbrückter Schacht, Wandöffnung in älteren Ergebnissen) – dort gelten die
-    // gezeichneten Stücke, und ein Stück nur im Modell entfällt
+    const drawn = drawnByWall.get(ax.w.id) ?? [];
+    if (!drawable(ax.w, ax)) { if (drawn.length) complete = false; continue; }
+    const own = ownPieces(ax);
     const matched = own.map(() => false);
+    const extra: FpDraw[] = [];
     for (const d of drawn) {
       const i = own.findIndex((r, k) => !matched[k] && sameRing(r, d.p, SAME_PIECE_M));
       if (i >= 0) matched[i] = true;
-      else out.extraWalls.push(d);
+      else extra.push(d);
     }
-    own.forEach((ring, i) => { if (matched[i]) out.walls.push({ id: w.id, dark: DARK_KINDS.has(w.kind), ring }); });
+    if (extra.length) complete = false;
+    match.set(ax.w.id, { own, matched, extra });
+  }
+  for (const id of drawnByWall.keys()) if (!axes.has(id) && md0.walls.some((w) => w.id === id)) complete = false;
+  // Bearbeitung (E0): Wände, deren Bauteil sich geändert hat, und ihre Nachbarn an berührten Knoten kommen ganz aus dem Modell;
+  // gezeichnete Stücke im überstrichenen Band entfallen. Ist das Modell vollständig (jedes gezeichnete Stück hat sein Modellstück),
+  // kommt die ganze Zeichnung aus dem Modell.
+  const affected = edit ? editedWalls(md0, md, edit, B, drawnByWall, sweeps, complete) : new Set<string>();
+  for (const ax of axes.values()) {
+    const w = ax.w;
+    const drawn = drawnByWall.get(w.id) ?? [];
+    if (affected.has(w.id)) {
+      drawnByWall.delete(w.id);
+      // Schachtwand: aus dem Modell in der gezeichneten Stärke (das Modell führt sie dünner)
+      if (w.kind === 'schacht' && ax.len > 0 && drawn.length) {
+        const half = Math.min(MAX_SHAFT_HALF_M, Math.max(w.thickness / 2, ...drawn.flatMap((d) => d.p.map((p) => Math.abs(offsetOf(B, ax, p))))));
+        for (const ring of ownPieces(ax, half)) out.walls.push({ id: w.id, dark: true, ring, kind: w.kind });
+        continue;
+      }
+      if (!drawable(w, ax)) continue;
+      for (const ring of match.get(w.id)?.own ?? ownPieces(ax)) out.walls.push({ id: w.id, dark: DARK_KINDS.has(w.kind), ring, kind: w.kind });
+      continue;
+    }
+    const m = match.get(w.id);
+    if (!m) continue;
+    drawnByWall.delete(w.id);
+    out.extraWalls.push(...m.extra);
+    m.own.forEach((ring, i) => { if (m.matched[i]) out.walls.push({ id: w.id, dark: DARK_KINDS.has(w.kind), ring, kind: w.kind }); });
   }
   // gezeichnete Wände ohne gezeichnetes Modellstück (Schachtwände, die eine andere Wand fortsetzen)
   for (const [id, ds] of drawnByWall) if (axes.has(id)) out.extraWalls.push(...ds);
@@ -211,23 +247,50 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
   const base0 = new Map(md0.furniture.map((f) => [f.id, f]));
   const catalog = new Set(edit?.catalog ?? []);
   if (md !== md0) for (const f of md.furniture) { const f0 = base0.get(f.id); if (!f0 || f0.type !== f.type || f0.w !== f.w || f0.d !== f.d) catalog.add(f.id); }
+  const place = (f: FpModelFurniture, sym: PmSymbol & { deg: number }): void => {
+    const now = edited.get(f.id);
+    // nicht mehr im bearbeiteten Modell (entfernt, mit dem Hauptmöbel getauscht)
+    if (md !== md0 && !now) return;
+    const axN = now?.refWallId ? axes.get(now.refWallId) : undefined;
+    // verschoben, gedreht oder an einer verschobenen Wand: gleicher Symbolinhalt, neuer Rahmen. Die Drehung des Symbols kann von der
+    // des Modells abweichen (siehe symbolOf) – diese Abweichung bleibt erhalten, sonst stünde das Möbel gespiegelt hinter der Wand
+    const { deg, ...base } = sym;
+    if (now && axN && (now.t !== f.t || now.offset !== f.offset || now.rotation !== f.rotation || now.refWallId !== f.refWallId || (now.refWallId && edit?.touchedWalls.has(now.refWallId)))) {
+      out.symbols.push({ ...base, ...poseOf(now, axN, B, now.rotation + (deg - f.rotation)) });
+    } else out.symbols.push(base);
+  };
   for (const f of md0.furniture) {
     const ds = furnDraw.get(f.id);
     if (!ds) continue;
     furnDraw.delete(f.id);
     if (edit?.removed.has(f.id) || catalog.has(f.id)) continue;
+    // Glieder einer Gruppe (Stühle, Couchtisch) als eigene Symbole (E0): jede Linie, die ganz im Umriss eines Glieds liegt, gehört ihm
+    const own: FpModelFurniture[] = [];
+    const memberSyms: { m: FpModelFurniture; sym: PmSymbol & { deg: number } }[] = [];
+    let rest = ds;
+    for (const m of members.get(f.id) ?? []) {
+      if (m.id === f.id) continue;
+      const ax0m = m.refWallId ? axes0.get(m.refWallId) : undefined;
+      // Umriss in der Drehung des Modells bzw. (Stufe 4 führt sie nicht immer nach) in Wandrichtung + k·90°: die mit den meisten Linien
+      let mine: FpDraw[] = [];
+      if (ax0m) {
+        const wallDeg = (Math.atan2(ax0m.ey, ax0m.ex) * 180) / Math.PI;
+        for (const deg of [m.rotation, wallDeg, wallDeg + 90, wallDeg + 180, wallDeg + 270]) {
+          const ring = memberRing(m, ax0m, B0, deg);
+          const hit = rest.filter((d) => d.p.every((q) => inConvex(q, ring, MEMBER_SLACK_M)));
+          if (hit.length > mine.length) mine = hit;
+        }
+      }
+      const sym = mine.length && ax0m ? symbolOf(m, ax0m, B0, mine, [m]) : null;
+      if (!sym) { own.push(m); continue; }
+      memberSyms.push({ m, sym });
+      rest = rest.filter((d) => !mine.includes(d));
+    }
     const ax0 = f.refWallId ? axes0.get(f.refWallId) : undefined;
-    const sym = ax0 ? symbolOf(f, ax0, B0, ds, members.get(f.id) ?? [f]) : null;
+    const sym = ax0 ? symbolOf(f, ax0, B0, rest, [f, ...own]) : null;
     if (!sym) { out.looseFurniture.push(...ds); continue; }
-    const now = edited.get(f.id);
-    const axN = now?.refWallId ? axes.get(now.refWallId) : undefined;
-    // verschoben oder gedreht: gleicher Symbolinhalt, neuer Rahmen
-    // verschoben, gedreht oder an einer verschobenen Wand: gleicher Symbolinhalt, neuer Rahmen. Die Drehung des Symbols kann von der
-    // des Modells abweichen (siehe symbolOf) – diese Abweichung bleibt erhalten, sonst stünde das Möbel gespiegelt hinter der Wand
-    if (now && axN && (now.t !== f.t || now.offset !== f.offset || now.rotation !== f.rotation || now.refWallId !== f.refWallId || (now.refWallId && edit?.touchedWalls.has(now.refWallId)))) {
-      const { deg, ...base } = sym;
-      out.symbols.push({ ...base, ...poseOf(now, axN, B, now.rotation + (deg - f.rotation)) });
-    } else { const { deg: _d, ...base } = sym; out.symbols.push(base); }
+    place(f, sym);
+    for (const { m, sym: ms } of memberSyms) if (!edit?.removed.has(m.id)) place(m, { ...ms, group: f.id });
   }
   // hinzugefügte und getauschte Möbel: Symbol aus dem Katalog in der Lage des bearbeiteten Modells
   if (catalog.size) {
@@ -240,6 +303,115 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
   }
   // Linien mit Verweis auf ein Möbel, das dieses Teilstück nicht kennt: bleiben für die anderen Teilstücke bzw. lose
   for (const [id, ds] of furnDraw) if (md0.furniture.some((f) => f.id === id)) out.looseFurniture.push(...ds);
+}
+
+/** überstrichenes Band einer geänderten Wand (gebäudelokal): `band` mit, `core` ohne die Endzugaben (für Stücke ohne Bauteil) */
+interface Sweep { band: PtM[]; core: PtM[] }
+
+/** Querlage eines gebäudelokalen Punkts zur Achse (links positiv) */
+function offsetOf(B: (p: FpModelPt) => PtM, ax: Axis, p: PtM): number {
+  const a = B(ax.w.a), b = B(ax.w.b);
+  const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  return ((p.x - a.x) * -(b.y - a.y) + (p.y - a.y) * (b.x - a.x)) / l;
+}
+
+/**
+ * Wände eines bearbeiteten Teilstücks, die ganz aus dem Modell gezeichnet werden: geänderte (Lage, Stärke, Öffnungen, neu, entfernt),
+ * Nachbarn an ihren Knoten (alte und neue Lage, auch durchlaufende Wände eines T-Stoßes) und Wände, deren gezeichnete Stücke in das
+ * überstrichene Band ragen. Die Bänder kommen nach `sweeps` (für Stücke ohne Bauteilverweis). Vollständiges Modell: alle Wände.
+ */
+function editedWalls(md0: FpModel, md: FpModel, edit: PlanModelEdit, B: (p: FpModelPt) => PtM, drawnByWall: ReadonlyMap<string, FpDraw[]>, sweeps: Sweep[], complete: boolean): Set<string> {
+  const before = new Map(md0.walls.map((w) => [w.id, w]));
+  const now = new Map(md.walls.map((w) => [w.id, w]));
+  const same = (a: FpModelWall, b: FpModelWall): boolean =>
+    a.thickness === b.thickness && a.kind === b.kind && Math.abs(a.a[0] - b.a[0]) + Math.abs(a.a[1] - b.a[1]) + Math.abs(a.b[0] - b.b[0]) + Math.abs(a.b[1] - b.b[1]) < 1e-6;
+  const changed = new Set<string>([...edit.touchedWalls].filter((id) => before.has(id) || now.has(id)));
+  for (const [id, w0] of before) { const w = now.get(id); if (!w || !same(w0, w)) changed.add(id); }
+  for (const id of now.keys()) if (!before.has(id)) changed.add(id);
+  if (!changed.size) return complete ? new Set(now.keys()) : new Set();
+  // Knoten und überstrichene Bänder
+  const nodes: FpModelPt[] = [];
+  const local: Sweep[] = [];
+  for (const id of changed) {
+    const vs = [before.get(id), now.get(id)].filter((w): w is FpModelWall => !!w);
+    for (const w of vs) nodes.push(w.a, w.b);
+    const band: PtM[] = [], core: PtM[] = [];
+    for (const w of vs) {
+      const ax = axisOf(w);
+      if (!(ax.len > 0)) continue;
+      const e = Math.max(w.thickness, 0.01) / 2;
+      for (const [t, o] of [[-e, -e], [ax.len + e, -e], [ax.len + e, e], [-e, e]] as const) band.push(B(fpWallPoint(w, t, o)));
+      for (const [t, o] of [[0, -e], [ax.len, -e], [ax.len, e], [0, e]] as const) core.push(B(fpWallPoint(w, t, o)));
+    }
+    if (band.length >= 3) local.push({ band: hull(band), core: hull(core) });
+  }
+  sweeps.push(...local);
+  if (complete) return new Set(now.keys());
+  const affected = new Set(changed);
+  for (const w of md.walls) {
+    if (affected.has(w.id)) continue;
+    const ax = axisOf(w);
+    const reach = w.thickness / 2 + NODE_TOL_M;
+    const atNode = nodes.some((p) => {
+      if (Math.hypot(p[0] - w.a[0], p[1] - w.a[1]) <= reach || Math.hypot(p[0] - w.b[0], p[1] - w.b[1]) <= reach) return true;
+      if (!(ax.len > 0)) return false;
+      const dx = p[0] - w.a[0], dy = p[1] - w.a[1];
+      const t = dx * ax.ex + dy * ax.ey, o = -dx * ax.ey + dy * ax.ex;
+      return Math.abs(o) <= reach && t >= -NODE_TOL_M && t <= ax.len + NODE_TOL_M;
+    });
+    if (atNode || (drawnByWall.get(w.id) ?? []).some((d) => local.some((sw) => penetrates(d.p, sw.band, SWEEP_DEPTH_M)))) affected.add(w.id);
+  }
+  return affected;
+}
+
+/** konvexe Hülle (monotone Kette), gegen den Uhrzeigersinn */
+function hull(pts: readonly PtM[]): PtM[] {
+  const p = [...pts].sort((a, b) => a.x - b.x || a.y - b.y);
+  if (p.length < 3) return p;
+  const cross = (o: PtM, a: PtM, b: PtM): number => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const lower: PtM[] = [], upper: PtM[] = [];
+  for (const q of p) { while (lower.length >= 2 && cross(lower[lower.length - 2]!, lower[lower.length - 1]!, q) <= 1e-12) lower.pop(); lower.push(q); }
+  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]!; while (upper.length >= 2 && cross(upper[upper.length - 2]!, upper[upper.length - 1]!, q) <= 1e-12) upper.pop(); upper.push(q); }
+  return [...lower.slice(0, -1), ...upper.slice(0, -1)];
+}
+
+/** zwei Flächen überdecken sich mindestens `depth` tief (Trennachsen über die Kanten beider; für konvexe Flächen genau) */
+export function penetrates(a: readonly PtM[], b: readonly PtM[], depth: number): boolean {
+  if (a.length < 3 || b.length < 3) return false;
+  for (const ring of [a, b]) {
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i]!, q = ring[(i + 1) % ring.length]!;
+      const l = Math.hypot(q.x - p.x, q.y - p.y);
+      if (l < 1e-9) continue;
+      const nx = -(q.y - p.y) / l, ny = (q.x - p.x) / l;
+      let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+      for (const v of a) { const s = v.x * nx + v.y * ny; a0 = Math.min(a0, s); a1 = Math.max(a1, s); }
+      for (const v of b) { const s = v.x * nx + v.y * ny; b0 = Math.min(b0, s); b1 = Math.max(b1, s); }
+      if (Math.min(a1, b1) - Math.max(a0, b0) < depth) return false;
+    }
+  }
+  return true;
+}
+
+/** Umriss eines Möbels (gebäudelokal) in der Lage des Modells */
+function memberRing(f: FpModelFurniture, ax: Axis, B: (p: FpModelPt) => PtM, deg: number): PtM[] {
+  const { o, ux, uy } = poseOf(f, ax, B, deg);
+  const h = f.w / 2;
+  return [[-h, 0], [h, 0], [h, f.d], [-h, f.d]].map(([x, y]) => ({ x: o.x + ux.x * x! + uy.x * y!, y: o.y + ux.y * x! + uy.y * y! }));
+}
+/** Punkt in der konvexen Fläche (beliebiger Umlaufsinn), mit Spiel */
+function inConvex(p: PtM, ring: readonly PtM[], slack: number): boolean {
+  let sign = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
+    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const c = ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / l;
+    if (Math.abs(c) <= slack) continue;
+    const sg = Math.sign(c);
+    if (sign && sg !== sign) return false;
+    sign = sg;
+  }
+  return true;
 }
 
 /** Rahmen eines Möbels an seiner Bezugswand: Ursprung = Mitte der Rückseite, ux = Länge, uy = Tiefe (je 1 m, gebäudelokal) */
@@ -294,10 +466,12 @@ export function drawFromModel(v: Pick<FpVariant, 'model' | 'drawing'>, edit?: Pl
   if (parts.some((p) => p.skew?.rectified)) return null;
   const out: PlanModelDrawing = { walls: [], extraWalls: [], doors: [], windows: [], symbols: [], looseFurniture: [], core: [] };
   // `v` ist die Ausgangsfassung; mit `edit` wird die bearbeitete Fassung gezeichnet (gleiche Teilstücke, gleiche Reihenfolge)
-  parts.forEach((md0, i) => partDrawing(md0, edit?.parts[i] ?? md0, drawing, out, edit));
+  const sweeps: Sweep[] = [];
+  parts.forEach((md0, i) => partDrawing(md0, edit?.parts[i] ?? md0, drawing, out, edit, sweeps));
   out.core = drawing.filter((d) => d.s === 'core');
-  // Wandflächen und Möbel ohne Bauteilverweis (Aufzugsschacht, ältere Ergebnisse)
-  out.extraWalls.push(...drawing.filter((d) => d.k === 'poly' && d.s.startsWith('wall') && !d.e));
+  // Wandflächen und Möbel ohne Bauteilverweis (Aufzugsschacht, ältere Ergebnisse); nach einer Bearbeitung entfallen die, die im
+  // überstrichenen Band einer geänderten Wand liegen
+  out.extraWalls.push(...drawing.filter((d) => d.k === 'poly' && d.s.startsWith('wall') && !d.e && !sweeps.some((sw) => penetrates(d.p, sw.core, SWEEP_DEPTH_M))));
   out.looseFurniture.push(...drawing.filter((d) => d.s === 'furniture' && !d.e));
   return out;
 }
