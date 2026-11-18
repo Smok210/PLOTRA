@@ -12,6 +12,7 @@
   import { drawFromModel, type PlanModelEdit, type PmDoor, type PmSymbol } from '../lib/workspace/planModelDraw';
   import { isEditableWall } from '../lib/workspace/planWall';
   import { dtoRoomOf, partOfRoom } from '../lib/workspace/planEdit';
+  import { wallLock, type LockReason } from '../lib/workspace/planLock';
 
   interface Props {
     items: { blockIndex: number; variant: FpVariant }[];
@@ -99,10 +100,18 @@
             .flatMap((p) => p.walls.filter(isEditableWall).map((w) => {
               const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
               const h = w.thickness / 2;
-              return { id: w.id, ring: [fpWallPoint(w, 0, -h), fpWallPoint(w, len, -h), fpWallPoint(w, len, h), fpWallPoint(w, 0, h)].map((q) => fpModelToBuilding(p.frame, q)) };
+              // nicht verschiebbar (Kette über eine feste Wand, kein Spielraum): wählbar (löschen, Tür), mit Hinweis beim Überfahren
+              return { id: w.id, lock: wallLock(p, w), ring: [fpWallPoint(w, 0, -h), fpWallPoint(w, len, -h), fpWallPoint(w, len, h), fpWallPoint(w, 0, h)].map((q) => fpModelToBuilding(p.frame, q)) };
             }))
         )
   );
+  /** Bearbeitungsmodus (E0): Grund, warum ein Wandstück fest ist – nach Wandart des Bauteils; Stücke ohne Bauteil sind Aufzugs-/Kernwände */
+  const FIXED_KINDS: ReadonlySet<string> = new Set(['aussen', 'kern', 'schacht', 'bruestung']);
+  const kindsOf = $derived(!editing ? [] : items.map(({ variant }) => new Map((parseFpModel(variant) ?? []).flatMap((p) => p.walls.map((w) => [w.id, w.kind] as const)))));
+  const pieceLock = (kind: string | undefined): LockReason | undefined => (editing && kind && FIXED_KINDS.has(kind) ? (kind as LockReason) : undefined);
+  const extraLock = (itemIndex: number, e: string | undefined): LockReason | undefined => (!editing ? undefined : e ? pieceLock(kindsOf[itemIndex]?.get(e)) : 'kern');
+  /** Abschnitt im rechtwinkligen Rahmen einer schiefen Ecke (Stufe 3): nicht bearbeitbar */
+  const rectified = $derived(!editing ? [] : items.map(({ variant }) => !!parseFpModel(variant)?.some((p) => p.skew?.rectified)));
   /** Bearbeitungsmodus: gewählter Raum und Räume mit Hinweis (zu klein, ohne Tür) als Umriss */
   const roomMarks = $derived(
     !editing
@@ -155,7 +164,7 @@
 
 {#each items as { blockIndex, variant: v }, itemIndex (blockIndex)}
   {@const M = models[itemIndex]}
-  <g class="detailed">
+  <g class="detailed" data-fp-lock={editing && rectified[itemIndex] ? 'stage3' : undefined}>
     <!-- Grundfläche weiß: Tür- und Fensteröffnungen in den Wänden zeigen Weiß, nicht die Wohnungsfarbe -->
     {#if v.drawing?.length}<path d={d(v.outline)} fill="#ffffff" stroke="none" />{/if}
     <!-- Wohnungen (Fläche, Klick zur Auswahl) -->
@@ -191,7 +200,8 @@
       {#if furniture}
         {#each M.symbols as sy (sy.id)}
           <g class="fp-symbol" class:pick={editing} data-fp={sy.id} data-fp-kind="furniture" data-block={blockIndex} data-type={sy.type}>
-            {#if editing}<path d={symbolHit(sy)} fill={selectedFp === sy.id ? 'var(--ui-select)' : 'transparent'} fill-opacity={selectedFp === sy.id ? 0.1 : 0} stroke="none" pointer-events="all" />{/if}
+            <!-- Trefferfläche nur die Fläche: mit pointer-events="all" zählte der (unsichtbare) Strich von 1 m Planbreite mit, kleine Glieder (Stühle) verdeckten das Hauptmöbel -->
+            {#if editing}<path d={symbolHit(sy)} fill={selectedFp === sy.id ? 'var(--ui-select)' : 'transparent'} fill-opacity={selectedFp === sy.id ? 0.1 : 0} stroke="none" pointer-events="fill" />{/if}
             {#each sy.shapes as sh, i (i)}
               <path d={symbolPath(sy, sh.p, sh.closed)} fill="none" stroke={tone(sy.id, '#9aa8a4')} stroke-width={selectedFp === sy.id || flagged?.has(sy.id) ? 1.2 : 0.4} vector-effect="non-scaling-stroke" />
             {/each}
@@ -199,27 +209,29 @@
         {/each}
         {#each M.looseFurniture as x, i (i)}
           <path d={x.k === 'poly' ? d(x.p) : line(x.p)} fill="none" stroke="#9aa8a4" stroke-width="0.4" vector-effect="non-scaling-stroke" />
+          <!-- ohne sichere Lage im Modell (keine Bezugswand): nicht greifbar, Hinweis beim Überfahren -->
+          {#if editing}<path data-fp-lock="noref" d={x.k === 'poly' ? d(x.p) : line(x.p)} fill="none" stroke="transparent" stroke-width="6" vector-effect="non-scaling-stroke" pointer-events="stroke" />{/if}
         {/each}
       {/if}
       <!-- Wände: Ausbauwände zuerst, tragende obenauf; Stücke je Bauteil mit Kennung -->
       {#each [false, true] as dark (dark)}
         {#each M.walls as w, i (i)}
-          {#if w.dark === dark}<path data-fp={w.id} d={d(w.ring)} fill={wallColor(dark)} stroke={wallColor(dark)} stroke-width="0.3" vector-effect="non-scaling-stroke" />{/if}
+          {#if w.dark === dark}<path data-fp={w.id} data-fp-lock={pieceLock(w.kind)} d={d(w.ring)} fill={wallColor(dark)} stroke={wallColor(dark)} stroke-width="0.3" vector-effect="non-scaling-stroke" />{/if}
         {/each}
         {#each M.extraWalls as x, i (i)}
-          {#if DARK.has(x.s) === dark}<path data-fp={x.e} d={d(x.p)} fill={wallColor(dark)} stroke={wallColor(dark)} stroke-width="0.3" vector-effect="non-scaling-stroke" />{/if}
+          {#if DARK.has(x.s) === dark}<path data-fp={x.e} data-fp-lock={extraLock(itemIndex, x.e)} d={d(x.p)} fill={wallColor(dark)} stroke={wallColor(dark)} stroke-width="0.3" vector-effect="non-scaling-stroke" />{/if}
         {/each}
       {/each}
       {#if editing}
         <!-- Innenwände greifbar (Dok. 52 E2a); Türen und Fenster liegen darüber und bleiben greifbar -->
         {#each wallHits[itemIndex] ?? [] as w (w.id)}
-          <path class="wall-hit" class:pick={editing} data-fp={w.id} data-fp-kind="wall" data-block={blockIndex} d={d(w.ring)} fill={selectedFp === w.id ? SEL : 'transparent'} fill-opacity={selectedFp === w.id ? 0.55 : 0} stroke="transparent" stroke-width="6" vector-effect="non-scaling-stroke" pointer-events="all" />
+          <path class="wall-hit" class:pick={editing && !w.lock} data-fp={w.id} data-fp-kind="wall" data-fp-lock={w.lock ?? undefined} data-block={blockIndex} d={d(w.ring)} fill={selectedFp === w.id ? SEL : 'transparent'} fill-opacity={selectedFp === w.id ? 0.55 : 0} stroke="transparent" stroke-width="6" vector-effect="non-scaling-stroke" pointer-events="all" />
         {/each}
       {/if}
       {#each M.windows as w (w.id)}
         <!-- Fenster greifbar (verschieben längs der Außenwand); die Freisitztür nicht – das deckungsgleiche Fenster steht für sie -->
         {@const pick = editing && !w.door}
-        <g class="fp-window" class:pick data-fp={w.id} data-fp-kind={pick ? 'window' : undefined} data-block={pick ? blockIndex : undefined}>
+        <g class="fp-window" class:pick data-fp={w.id} data-fp-kind={pick ? 'window' : undefined} data-fp-lock={editing && w.door ? 'freisitz' : undefined} data-block={pick ? blockIndex : undefined}>
           {#if w.frame}<path d={d(w.frame)} fill="#ffffff" stroke="none" />{/if}
           {#if pick && w.lines[0]}<path d={seg(w.lines[0][0], w.lines[0][1])} fill="none" stroke={selectedFp === w.id ? SEL : 'transparent'} stroke-opacity={selectedFp === w.id ? 0.25 : 0} stroke-width="12" vector-effect="non-scaling-stroke" pointer-events="all" />{/if}
           {#each w.lines as l, i (i)}
@@ -228,7 +240,7 @@
         </g>
       {/each}
       {#each M.doors as dr (dr.id)}
-        <g class="fp-door" class:pick={editing && dr.kind !== 'freisitz'} data-fp={dr.id} data-fp-kind="door" data-block={blockIndex}>
+        <g class="fp-door" class:pick={editing && dr.kind !== 'freisitz'} data-fp={dr.id} data-fp-kind="door" data-fp-lock={editing && dr.kind === 'freisitz' ? 'freisitz' : undefined} data-block={blockIndex}>
           {#if editing}<path d={dr.sliding ? seg(dr.sliding[0][0], dr.sliding[0][1]) : doorSector(dr)} fill={selectedFp === dr.id ? 'var(--ui-select)' : 'transparent'} fill-opacity={selectedFp === dr.id ? 0.1 : 0} stroke="transparent" stroke-width="10" vector-effect="non-scaling-stroke" pointer-events="all" />{/if}
           {#if dr.sliding}
             <path d={seg(dr.sliding[0][0], dr.sliding[0][1])} fill="none" stroke="#16332f" stroke-width="0.8" vector-effect="non-scaling-stroke" />

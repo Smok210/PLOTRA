@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { generate, IDENTITY_FRAME, modelToBuilding, newCaches, placeDTO, resetDeriveMemo, resultToDTO, skewAcceptor, type BlockFrame, type FloorPlanDTO, type FloorPlanModelDTO, type PtM, type SkewBend } from '@/host';
-import { rectifyModel, type SkewedVariantLike } from '@/host/model';
+import { modelClosureIssues, rectifyModel, type SkewedVariantLike } from '@/host/model';
 
 type Fx = { input: Record<string, unknown>; frame: BlockFrame; skew: SkewBend[] };
 const fx = (p: string): Fx => JSON.parse(readFileSync(fileURLToPath(new URL(`../fixtures/${p}`, import.meta.url)), 'utf8'));
@@ -48,6 +48,8 @@ describe('Bauteilmodell im Gebäuderahmen in Stufe 1 und 2 (Dok. 53 E5)', () => 
         expect(md.doors.length).toBe(before.doors.length);
         expect(md.windows.length).toBe(before.windows.length);
         expect(md.rooms.length).toBe(before.rooms.length);
+        // Dok. 56 G3: das Modell ist geschlossen (jeder Wohnungsraum in einer eigenen Fläche, keine Wandlücke über 1 cm)
+        for (const x of modelClosureIssues(md, before)) bad.push(`#${i} ${x}`);
         // jede Wand des Modells (mit Stärke) ist eine Wand des zurückgedrehten Plans
         for (const w of md.walls) {
           if (!(w.thickness > 0)) continue;

@@ -28,8 +28,10 @@ export interface FpDraw {
   s: FpDrawStyle;
   k: 'poly' | 'line';
   p: PtM[];
-  /** Bauteil des Modells (Wand, Tür, Fenster, Möbel), ab Dok. 53 E2 */
+  /** Bauteil des Modells (Wand, Tür, Fenster, Möbel, Vorsatzschale), ab Dok. 53 E2 */
   e?: string;
+  /** Art der Fläche; 'vorsatz' = Vorsatzschale (Keil an einer schiefen Ecke, `e` = Kennung in model.linings, Dok. 56 G3) */
+  art?: string;
 }
 
 export interface FpVariant {
@@ -139,6 +141,8 @@ export interface FpModelOpening { id: string; wallId: string; t: number; width: 
 export interface FpModelFurniture { id: string; type: string; roomId: string; refWallId: string | null; t: number; offset: number; rotation: number; w: number; d: number; /** Hauptobjekt der Gruppe (Stühle, Couchtisch); fehlt = eigene ID */ group?: string }
 export interface FpModelBalcony { id: string; kind: 'balcony' | 'loggia'; facadeWallId: string | null; t: number; offset: number; width: number; depth: number; unitId: string; roomId: string | null; areaM2: number }
 export interface FpModelRoom { id: string; type: string; unitId: string | null; wallIds: string[]; at: FpModelPt; areaM2: number }
+/** Vorsatzschale (Dok. 56 G3, ab DTO 30): Keil eines Nebenraums an einer schiefen Ecke, vor der Wand `wallId` im Raum `roomId` */
+export interface FpModelLining { id: string; wallId: string | null; roomId: string | null; poly: FpModelPt[]; areaM2: number }
 export interface FpModel {
   frame: { o: PtM; ox: PtM; oy: PtM };
   /**
@@ -153,6 +157,8 @@ export interface FpModel {
   furniture: FpModelFurniture[];
   balconies: FpModelBalcony[];
   rooms: FpModelRoom[];
+  /** Vorsatzschalen (nur zurückgedrehte Pläne der Stufen 1 und 2) */
+  linings?: FpModelLining[];
 }
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -184,11 +190,14 @@ const okRoom = (r: unknown): r is FpModelRoom =>
 const okSkew = (s: unknown): boolean =>
   s === undefined || (isObj(s) && typeof s.rectified === 'boolean' && Array.isArray(s.bends) && s.bends.every((b) => isObj(b) && isPtM(b.P) && isNum(b.deltaDeg)));
 
+const okLining = (l: unknown): l is FpModelLining =>
+  isObj(l) && isStr(l.id) && isStrN(l.wallId) && isStrN(l.roomId) && Array.isArray(l.poly) && l.poly.length >= 3 && l.poly.every(isMPt) && isNum(l.areaM2);
 function okModel(m: unknown): m is FpModel {
   if (!isObj(m) || !isObj(m.frame) || !isPtM(m.frame.o) || !isPtM(m.frame.ox) || !isPtM(m.frame.oy) || !okSkew(m.skew)) return false;
   const lists: [unknown, (x: unknown) => boolean][] = [[m.walls, okWall], [m.doors, okDoor], [m.windows, okWindow], [m.furniture, okFurniture], [m.balconies, okBalcony], [m.rooms, okRoom]];
   if (!lists.every(([l, ok]) => Array.isArray(l) && l.every(ok))) return false;
   if (m.openings !== undefined && !(Array.isArray(m.openings) && m.openings.every(okOpening))) return false;
+  if (m.linings !== undefined && !(Array.isArray(m.linings) && m.linings.every(okLining))) return false;
   // Verweise: Türen/Fenster auf bekannte Wände, Räume auf bekannte Wände
   const walls = new Set((m.walls as FpModelWall[]).map((w) => w.id));
   return (m.doors as FpModelDoor[]).every((d) => walls.has(d.wallId)) && (m.windows as FpModelWindow[]).every((w) => walls.has(w.wallId)) && ((m.openings ?? []) as FpModelOpening[]).every((o) => walls.has(o.wallId)) && (m.rooms as FpModelRoom[]).every((r) => r.wallIds.every((id) => walls.has(id)));

@@ -31,12 +31,34 @@ export function galleryFacades(circulation: readonly CirculationSpace[], facades
     const r = c.rect;
     const opp = { S: 'N', N: 'S', W: 'E', E: 'W' } as const;
     const side = opp[real.side];
-    const seg = side === 'S' ? { a: { x: r.x0, y: r.y0 }, b: { x: r.x1, y: r.y0 } }
-      : side === 'N' ? { a: { x: r.x0, y: r.y1 }, b: { x: r.x1, y: r.y1 } }
-        : side === 'W' ? { a: { x: r.x0, y: r.y0 }, b: { x: r.x0, y: r.y1 } }
-          : { a: { x: r.x1, y: r.y0 }, b: { x: r.x1, y: r.y1 } };
-    const f = real.facade;
-    out.push({ ...f, id: makeId('galfac', c.id), seg, tags: [...new Set([...f.tags, 'gallery' as const])].sort(), kind: 'facade', approximated: false });
+    const segOf = (lo: Mm, hi: Mm) => side === 'S' ? { a: { x: lo, y: r.y0 }, b: { x: hi, y: r.y0 } }
+      : side === 'N' ? { a: { x: lo, y: r.y1 }, b: { x: hi, y: r.y1 } }
+        : side === 'W' ? { a: { x: r.x0, y: lo }, b: { x: r.x0, y: hi } }
+          : { a: { x: r.x1, y: lo }, b: { x: r.x1, y: hi } };
+    const horiz = side === 'S' || side === 'N';
+    const pseudo = (f: FacadeEdge, id: Id, seg: { a: { x: Mm; y: Mm }; b: { x: Mm; y: Mm } }): FacadeEdge =>
+      ({ ...f, id, seg, tags: [...new Set([...f.tags, 'gallery' as const])].sort(), kind: 'facade', approximated: false });
+    // Paket G2: liegt die Galerie vor einer geteilten Kante (Stoßspanne 'noWindows' + offenes Reststück, FacadeEdge.cut), bekommt jedes
+    // Stück seine eigene Galerie-Pseudofassade – sonst übertrug das längste Stück sein 'noWindows' auf die ganze Galerie (Bench
+    // lg-block-t10.5 b2: Küche hinter dem offenen Galerieteil ohne Fenster). Ohne Teilung wie bisher eine Fassade über die ganze Galerie.
+    const pieces = contacts.filter((k) => k.side === real.side && k.line === real.line && k.facade.sourceEdgeIndex === real.facade.sourceEdgeIndex);
+    if (pieces.length < 2 || !pieces.some((k) => k.facade.cut)) {
+      out.push(pseudo(real.facade, makeId('galfac', c.id), segOf(horiz ? r.x0 : r.y0, horiz ? r.x1 : r.y1)));
+      continue;
+    }
+    pieces.sort((a, b) => a.lo - b.lo);
+    const open = pieces.filter((k) => !k.facade.tags.includes('noWindows'));
+    const keep = [...(open.length ? open : pieces)].sort((a, b) => (b.hi - b.lo) - (a.hi - a.lo) || a.lo - b.lo)[0]!;
+    const rlo = horiz ? r.x0 : r.y0;
+    const rhi = horiz ? r.x1 : r.y1;
+    let k = 0;
+    pieces.forEach((pc, i) => {
+      // Stücke lückenlos über die Galerie: das erste ab Galerieanfang, das letzte bis Galerieende
+      const lo = i === 0 ? rlo : pc.lo;
+      const hi = i === pieces.length - 1 ? rhi : pieces[i + 1]!.lo;
+      if (hi <= lo) return;
+      out.push(pseudo(pc.facade, pc === keep ? makeId('galfac', c.id) : makeId('galfac', c.id, k++), segOf(lo, hi)));
+    });
   }
   return out;
 }

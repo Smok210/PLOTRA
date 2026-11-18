@@ -230,5 +230,18 @@
   "The room can only be reached through another room.": "De kamer is alleen via een andere kamer bereikbaar.",
   "Move furniture, door or window by 5 cm · by 25 cm": "Meubel, deur of raam 5 cm · 25 cm verschuiven",
   "Duplicate furniture": "Meubel dupliceren",
-  "Duplicate": "Dupliceren"
+  "Duplicate": "Dupliceren",
+  "Exterior walls belong to the building shell and are fixed.": "Buitenmuren horen bij de gebouwschil en liggen vast.",
+  "Core walls (stairwell, lift) are fixed.": "Kernwanden (trappenhuis, lift) liggen vast.",
+  "Shaft walls are fixed: the shafts are stacked across all floors.": "Schachtwanden liggen vast: de schachten liggen op alle verdiepingen boven elkaar.",
+  "Open room boundary without a wall – nothing to move here.": "Open ruimtegrens zonder wand – hier valt niets te verschuiven.",
+  "Parapets belong to the facade and are fixed.": "Borstweringen horen bij de gevel en liggen vast.",
+  "Cannot be moved: the wall continues in a fixed wall.": "Niet verschuifbaar: de wand loopt door in een vaste wand.",
+  "Cannot be moved: no room left (clear width at least 0.60 m).": "Niet verschuifbaar: geen speling (vrije breedte minstens 0,60 m).",
+  "This piece of furniture has no reference wall and cannot be moved.": "Dit meubel heeft geen referentiewand en kan niet worden verschoven.",
+  "The balcony door belongs to its window: click the window.": "De balkondeur hoort bij haar raam: klik op het raam.",
+  "Strongly skewed corner (stage 3): this section cannot be edited yet.": "Sterk scheve hoek (niveau 3): dit deel kan nog niet worden bewerkt.",
+  "Overview: open a house to edit its floor plan.": "Overzicht: open een gebouw om de plattegrond te bewerken.",
+  "No residential floor (e.g. commercial ground floor): there is no floor plan to edit.": "Geen woonverdieping (bijv. commerciële begane grond): er is geen plattegrond om te bewerken.",
+  "Strongly skewed corners (stage 3): this floor plan cannot be edited yet.": "Sterk scheve hoeken (niveau 3): deze plattegrond kan nog niet worden bewerkt."
 }

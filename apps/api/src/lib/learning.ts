@@ -93,7 +93,7 @@ type Pt2 = [number, number] | { x: number; y: number };
 interface MWall { id: string; a: Pt2; b: Pt2; kind?: string; roomLeft?: string | null; roomRight?: string | null; unitId?: string }
 interface MRoom { id: string; type?: string; areaM2?: number; unitId?: string | null }
 interface MDoor { id: string; kind?: string; wallId?: string; rooms?: string[]; hinge?: string; swingInto?: string | null }
-interface MFurn { id: string; type?: string; roomId?: string }
+interface MFurn { id: string; type?: string; roomId?: string; /** Hauptmöbel einer Gruppe (Stuhl am Tisch); fehlt = eigenständig */ group?: string }
 interface MWin { id: string; wallId?: string; roomId?: string | null; width?: number; frenchDoor?: boolean }
 interface BaseUnit { index?: number; unitType?: string; persons?: number; polygon?: { x: number; y: number }[] }
 
@@ -374,7 +374,8 @@ export function deriveSignals(base: unknown, prevOps: PlanOp[], nextOps: PlanOp[
       out.push({
         op: kind, signal: kind, elementId: id, roomType: rtp, otherType: null, value: null, valueM: null, dir: 0,
         label_de: `Möbel ${f?.type ?? id} ${removed ? 'entfernt' : 'verschoben'} in ${rtp ?? 'Raum'}`,
-        detail: { furniture: f?.type ?? null, ...(removed ? {} : { rotation: (b as { rotation?: number } | undefined)?.rotation ?? null }) },
+        // Glied einer Gruppe (E0: Stühle einzeln greifbar): Art des Hauptmöbels, damit das Lernen Stuhl am Tisch von freiem Stuhl trennt
+        detail: { furniture: f?.type ?? null, ...(f?.group && f.group !== f.id ? { memberOf: idx.furniture.get(f.group)?.type ?? null } : {}), ...(removed ? {} : { rotation: (b as { rotation?: number } | undefined)?.rotation ?? null }) },
         context: { ...ctxBase, ...unitCtx(room?.unitId) },
       });
     } else if (kind === 'wall.remove') {

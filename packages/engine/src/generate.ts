@@ -1284,6 +1284,8 @@ function resegment(
   /** Laubengang-Schalter je Seite (null/fehlend: `laubengang` bzw. automatisch nach Tiefe) */
   lgSides?: readonly (boolean | null | undefined)[],
   rotationDeg = 0,
+  /** vorgegebene Galerieseite je Seite (segmentRun opts.galleryCourt; Laubengang an der Lärmseite, noiseAlternative.ts) */
+  galleryCourt?: readonly (boolean | null | undefined)[],
 ): BlockSpec[] | null {
   const closed = isClosed(pts);
   const ring = closed ? pts.slice(0, -1) : pts;
@@ -1291,7 +1293,7 @@ function resegment(
   const wOf = (k: number): number => widths?.[k] ?? width;
   const lg = Array.from({ length: Math.max(0, sides) }, (_, k) => laubengangFor(wOf(k), lgSides?.[k] ?? laubengang));
   // Nordrichtung im Gebäuderahmen (Galerieseite des Laubengangs je Arm, Regel LG-7)
-  const segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: lg, ...(widths?.length ? { widths } : {}), north: rotate({ x: 0, y: 1 }, -rotationDeg) });
+  const segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: lg, ...(widths?.length ? { widths } : {}), north: rotate({ x: 0, y: 1 }, -rotationDeg), ...(galleryCourt?.length ? { galleryCourt } : {}) });
   if (!segs) return null;
   return segBlocksToSpecs(segs, floors, (p) => p, true).map((b) => ({ ...template, ...b, floorFunctionIds: template?.floorFunctionIds }));
 }
@@ -1566,7 +1568,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     specs = resegment(centerline, width, floors, global, { start: !closed && (p0?.isStartGable ?? true), end: !closed && (pl?.isEndGable ?? true) }, {
       floorFunctionIds: first?.floorFunctionIds,
       roof: first?.roof,
-    }, undefined, widths, mergeLegacyLaubengang(lgSides, legacyLaubengangSides(centerline, blocks)), b.transformation.rotation ?? 0);
+    }, undefined, widths, mergeLegacyLaubengang(lgSides, legacyLaubengangSides(centerline, blocks)), b.transformation.rotation ?? 0, opts.galleryCourt);
     if (!specs) {
       return { plotraObjects: [b], messages: [{ message: 'The building is too short for a block plan.' }], success: false };
     }

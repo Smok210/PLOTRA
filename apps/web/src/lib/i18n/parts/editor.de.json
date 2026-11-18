@@ -230,5 +230,18 @@
   "The room can only be reached through another room.": "Der Raum ist nur durch ein anderes Zimmer erreichbar (gefangener Raum).",
   "Move furniture, door or window by 5 cm · by 25 cm": "Möbel, Tür oder Fenster um 5 cm · um 25 cm verschieben",
   "Duplicate furniture": "Möbel duplizieren",
-  "Duplicate": "Duplizieren"
+  "Duplicate": "Duplizieren",
+  "Exterior walls belong to the building shell and are fixed.": "Außenwände gehören zur Gebäudehülle und sind fest.",
+  "Core walls (stairwell, lift) are fixed.": "Kernwände (Treppenhaus, Aufzug) sind fest.",
+  "Shaft walls are fixed: the shafts are stacked across all floors.": "Schachtwände sind fest: Die Schächte liegen in allen Geschossen übereinander.",
+  "Open room boundary without a wall – nothing to move here.": "Offene Raumgrenze ohne Wand – hier gibt es nichts zu verschieben.",
+  "Parapets belong to the facade and are fixed.": "Brüstungen gehören zur Fassade und sind fest.",
+  "Cannot be moved: the wall continues in a fixed wall.": "Nicht verschiebbar: Die Wand setzt sich in einer festen Wand fort.",
+  "Cannot be moved: no room left (clear width at least 0.60 m).": "Nicht verschiebbar: kein Spielraum (lichte Weite mind. 0,60 m).",
+  "This piece of furniture has no reference wall and cannot be moved.": "Dieses Möbel hat keine Bezugswand und lässt sich nicht verschieben.",
+  "The balcony door belongs to its window: click the window.": "Die Balkontür gehört zu ihrem Fenster: Fenster anklicken.",
+  "Strongly skewed corner (stage 3): this section cannot be edited yet.": "Stark schiefe Ecke (Stufe 3): Dieser Abschnitt lässt sich noch nicht bearbeiten.",
+  "Overview: open a house to edit its floor plan.": "Übersicht: Haus öffnen, um seinen Grundriss zu bearbeiten.",
+  "No residential floor (e.g. commercial ground floor): there is no floor plan to edit.": "Kein Wohngeschoss (z. B. Gewerbe im Erdgeschoss): Hier gibt es keinen Grundriss zu bearbeiten.",
+  "Strongly skewed corners (stage 3): this floor plan cannot be edited yet.": "Stark schiefe Ecken (Stufe 3): Dieser Grundriss lässt sich noch nicht bearbeiten."
 }

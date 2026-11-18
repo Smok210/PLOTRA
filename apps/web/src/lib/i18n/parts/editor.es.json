@@ -230,5 +230,18 @@
   "The room can only be reached through another room.": "La estancia solo es accesible a través de otro dormitorio.",
   "Move furniture, door or window by 5 cm · by 25 cm": "Mover mueble, puerta o ventana 5 cm · 25 cm",
   "Duplicate furniture": "Duplicar mueble",
-  "Duplicate": "Duplicar"
+  "Duplicate": "Duplicar",
+  "Exterior walls belong to the building shell and are fixed.": "Los muros exteriores forman parte de la envolvente y son fijos.",
+  "Core walls (stairwell, lift) are fixed.": "Los muros del núcleo (escalera, ascensor) son fijos.",
+  "Shaft walls are fixed: the shafts are stacked across all floors.": "Los muros de los patinillos son fijos: los patinillos se superponen en todas las plantas.",
+  "Open room boundary without a wall – nothing to move here.": "Límite de estancia abierto sin muro: aquí no hay nada que mover.",
+  "Parapets belong to the facade and are fixed.": "Los antepechos forman parte de la fachada y son fijos.",
+  "Cannot be moved: the wall continues in a fixed wall.": "No se puede mover: el muro continúa en un muro fijo.",
+  "Cannot be moved: no room left (clear width at least 0.60 m).": "No se puede mover: no queda margen (ancho libre mínimo 0,60 m).",
+  "This piece of furniture has no reference wall and cannot be moved.": "Este mueble no tiene muro de referencia y no se puede mover.",
+  "The balcony door belongs to its window: click the window.": "La puerta del balcón pertenece a su ventana: haz clic en la ventana.",
+  "Strongly skewed corner (stage 3): this section cannot be edited yet.": "Esquina muy oblicua (nivel 3): este tramo aún no se puede editar.",
+  "Overview: open a house to edit its floor plan.": "Vista general: abre un edificio para editar su planta.",
+  "No residential floor (e.g. commercial ground floor): there is no floor plan to edit.": "No es una planta residencial (p. ej. planta baja comercial): no hay planta que editar.",
+  "Strongly skewed corners (stage 3): this floor plan cannot be edited yet.": "Esquinas muy oblicuas (nivel 3): esta planta aún no se puede editar."
 }

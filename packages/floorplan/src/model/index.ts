@@ -728,6 +728,14 @@ export interface FixedCore {
 export interface FacadeTagInput { edgeIndex: number; tags: FacadeTag[] }
 
 /**
+ * Trennwand-Spanne einer Umrisskante (Paket G2, Dok. 56 §1.2): Stück der Kante `edgeIndex`, an das ein Nachbarabschnitt stößt
+ * (Stoß-Ecke: der abgehende Arm beginnt an der Längsseite des durchlaufenden). Der Generator führt das Stück als eigene Fassade
+ * mit Tag 'noWindows' (keine Fenster, keine Freisitze, keine belichtete Seite); die übrige Kante behält ihre Fassaden-ID.
+ * `a`/`b`: Plan-Koordinaten (mm) auf oder nahe der Kante; maßgeblich ist ihre Projektion auf die Kante.
+ */
+export interface PartyWallSpanInput { edgeIndex: number; a: Vec2; b: Vec2 }
+
+/**
  * Lärmwert einer Fassade (UMW-L*, Schnittstelle für Lärmkarten der App/des Servers). Eine der Angaben genügt; Vorrang:
  * levelDbA vor lpb vor class. levelDbA = maßgeblicher Außenlärmpegel La in dB(A) (DIN 4109-2, Tag; bei Schlafräumen
  * der um 3 dB erhöhte Nachtwert, wenn höher).
@@ -854,6 +862,8 @@ export interface GenInput {
   /** azimuth (clockwise from north) of the plan +Y direction; 0 = plan up is north */
   northDeg: Deg;
   facadeTags?: FacadeTagInput[];
+  /** Trennwand-Spannen innerhalb von Umrisskanten (Stoß eines Nachbarabschnitts an der Längsseite); fehlt = keine */
+  partyWallSpans?: PartyWallSpanInput[];
   /** Regelwerk Umweltfaktoren: Lärmwerte je Fassade, Hauptwindrichtung */
   environment?: EnvironmentInput;
   fixedCores?: FixedCore[];
@@ -1069,6 +1079,11 @@ export interface FacadeEdge {
   sourceEdgeIndex: number;            // index in input outline
   /** true if produced by the inner rectilinear approximation of an angled edge (N1 warning) */
   approximated: boolean;
+  /**
+   * Teilstück einer Umrisskante (GenInput.partyWallSpans): das Ende a bzw. b ist eine Trennstelle innerhalb der Kante, keine
+   * Ecke – die Innenlinie (facadeInnerLine) reicht dort nicht über das Stück hinaus.
+   */
+  cut?: { a?: true; b?: true };
 }
 
 export interface Arm {

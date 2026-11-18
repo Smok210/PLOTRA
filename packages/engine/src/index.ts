@@ -53,3 +53,5 @@ export { blockNoisePlan, mergeSideNoise, sleepNoiseLevel, NOISE_LOUD_NIGHT_DB, N
 export type { SideNoiseValue, SideNoiseMap, BlockNoisePlan, TeilungNoise } from './noiseDivision.js';
 export { laubengangNoiseAlternative } from './noiseAlternative.js';
 export type { NoiseAlternative, NoiseVariantMetrics } from './noiseAlternative.js';
+export { galleryLegConflicts } from './teilungCheck.js';
+export type { GalleryCheckBlock } from './teilungCheck.js';

@@ -161,7 +161,8 @@ function genOp(rnd: Rnd, ctx: Ctx, kind: (typeof OPS)[number]): PlanOp | null {
       const f = pick(rnd, part.furniture.filter((x) => furnitureBack(part, x)));
       if (!f) return null;
       const b = furnitureBack(part, f)!;
-      const pl = placeFurniture(part, f, [b[0] + range(rnd, -1.5, 1.5), b[1] + range(rnd, -1.5, 1.5)], f.rotation);
+      // wie beim Ziehen (PlanSheet): Drehen an Querwänden erlaubt, Raumgrenze hart
+      const pl = placeFurniture(part, f, [b[0] + range(rnd, -1.5, 1.5), b[1] + range(rnd, -1.5, 1.5)], f.rotation, { turn: true, rooms: units.flatMap((u) => u.rooms.map((r) => r.polygon)) });
       return { op: 'furniture.move', id: f.id, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId };
     }
     case 'furniture.rotate': {

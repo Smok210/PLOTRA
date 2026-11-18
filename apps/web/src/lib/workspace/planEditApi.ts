@@ -3,6 +3,7 @@ import { ApiError } from '../api/http';
 import { checkPlanEdit, deletePlanEdit, getPlanEdit, listPlanEdits, savePlanEdit, shareApi } from '../api/endpoints';
 import { detailedPlans } from './detailedPlans.svelte';
 import type { FpVariant } from './floorPlanDto';
+import { withModelAreas } from './planAreas';
 import type { PlanCheckResult } from './planCheck';
 import type { PlanEditApi } from './planEditor.svelte';
 
@@ -10,7 +11,9 @@ export const planEditApi: PlanEditApi = {
   list: (projectId, scenarioId) => listPlanEdits(projectId, scenarioId),
   async get(projectId, scenarioId, buildingId, blockIndex) {
     try {
-      return await getPlanEdit<FpVariant>({ projectId, scenarioId, buildingId, blockIndex });
+      // eingefrorene Ausgangsfassung: Raumflächen aus dem Modell wie bei frischen Ergebnissen (planAreas.ts)
+      const got = await getPlanEdit<FpVariant>({ projectId, scenarioId, buildingId, blockIndex });
+      return { ...got, base: withModelAreas(got.base) };
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) return null;
       throw e;
@@ -46,7 +49,7 @@ export function sharedPlanEditApi(token: string): PlanEditApi {
     list: async (_p, s) => (await load(s)).map((x) => x.edit),
     async get(_p, s, b, i) {
       const x = (await load(s)).find((y) => y.edit.buildingId === b && y.edit.blockIndex === i);
-      return x ? { edit: x.edit, base: x.base as FpVariant } : null;
+      return x ? { edit: x.edit, base: withModelAreas(x.base as FpVariant) } : null;
     },
     save: async () => { throw new Error('read-only'); },
     remove: async () => { throw new Error('read-only'); }
