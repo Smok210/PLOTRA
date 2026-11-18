@@ -120,8 +120,16 @@ function describe(op: PlanOp, v: FpVariant, parts: readonly FpModel[]): OpText {
 export function describeOps(base: FpVariant, ops: readonly PlanOp[]): OpLabel[] {
   const out: OpLabel[] = [];
   for (let i = 0; i < ops.length; i++) {
-    const before = applyPlanOps(base, ops.slice(0, i));
-    out.push({ index: i, op: ops[i]!, text: before.parts ? describe(ops[i]!, before.variant, before.parts) : { key: 'Other change' } });
+    const op = ops[i]!;
+    // ein eingesetztes Fenster kennt seinen Raum erst danach (Außenwände tragen keine Räume)
+    const at = op.op === 'window.add' ? applyPlanOps(base, ops.slice(0, i + 1)) : applyPlanOps(base, ops.slice(0, i));
+    let text: OpText = at.parts ? describe(op, at.variant, at.parts) : { key: 'Other change' };
+    if (op.op === 'window.add' && at.parts) {
+      const w = at.parts.flatMap((p) => p.windows).find((x) => x.id === op.id);
+      const r = roomLabel(at.variant, at.parts, w?.roomId);
+      if (r) text = { key: 'Added window ({place})', values: { place: { key: '{a}', values: { a: r } } } };
+    }
+    out.push({ index: i, op, text });
   }
   return out;
 }

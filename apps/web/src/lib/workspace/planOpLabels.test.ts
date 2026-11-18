@@ -73,6 +73,10 @@ describe('Fenster und Türen in der Änderungsliste', () => {
     expect(out.slice(0, 5).every((s) => !s.startsWith('Other'))).toBe(true);
     expect(out[1]).toMatch(/^Window width 1[.,]25 m/);
     expect(out[3]).toMatch(/^Changed door to sliding door/);
+    const outer = p.walls.find((w) => w.id === win.wallId)!;
+    const added = describeOps(base, [{ op: 'window.add', id: 'nwin', wallId: outer.id, t: win.t > 2 ? 0.9 : win.t + 1.5, width: 0.75 }]);
+    const s = renderOpText(added[0]!.text, tr);
+    expect(s.startsWith('Added window')).toBe(true);
     const both = describeOps(base, [{ op: 'door.set', id: door.id, width: 1.01, swing: 'sliding' }]);
     expect(renderOpText(both[0]!.text, tr)).toMatch(/^Sliding door, width 1[.,]01 m/);
   });
