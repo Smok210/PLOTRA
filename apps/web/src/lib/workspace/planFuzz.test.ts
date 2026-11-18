@@ -595,3 +595,120 @@ describe('Fuzz-Regressionen (18.11.)', () => {
     expect(r.parts![0]!.rooms.find((x) => x.id === 'r15')!.areaM2).toBeCloseTo(r0.areaM2, 2);
   });
 });
+
+// Gezielte Randfälle (Auftrag 18.11.): über alle Fixtures, jeweils mit den Schritt-Invarianten (replay)
+describe('Randfälle', () => {
+  const all = FIXTURES.map((name) => ({ name, base: deepFreeze(fixture(name)) }));
+  const partOf = (b: FpVariant) => (b.model as FpModel[])[0]!;
+  const run = (name: string, b: FpVariant, ops: PlanOp[]) => { danglingInBase = dangling(b); return replay(b, ops); };
+
+  it('Ketten über reine Teilungsknoten (nach dem Löschen der Querwand): alle Wände der Kette wandern, Invarianten halten', () => {
+    // in den Fixtures endet jede Kette an einem Anschluss; reine Teilungsknoten entstehen, wenn die Querwand am Knoten gelöscht ist
+    let seen = 0;
+    for (const { name, base } of all) {
+      const part0 = partOf(base);
+      for (const x of part0.walls.filter((y) => isRemovableWall(part0, y.id))) {
+        const r0 = applyPlanOps(base, [{ op: 'wall.remove', id: x.id }]);
+        if (r0.skipped) continue;
+        const part = r0.parts![0]!;
+        for (const w of part.walls.filter(isEditableWall)) {
+          const c = wallChain(part, w.id);
+          if (!c || c.ids.length < 2 || seen > 12) continue;
+          const delta = snapWallDelta(part, c, 0.25) || snapWallDelta(part, c, -0.25);
+          if (!delta) continue;
+          seen++;
+          const ops: PlanOp[] = [{ op: 'wall.remove', id: x.id }, { op: 'wall.move', id: w.id, delta }];
+          expect(run(name, base, ops), `${name} ${x.id} ${w.id}`).toBeNull();
+          const p1 = applyPlanOps(base, ops).parts![0]!;
+          for (const id of c.ids) {
+            const a = part.walls.find((y) => y.id === id)!, b = p1.walls.find((y) => y.id === id)!;
+            expect(Math.abs(Math.hypot(b.a[0] - a.a[0], b.a[1] - a.a[1]) - Math.abs(delta)), `${name} ${id}`).toBeLessThan(1e-3);
+          }
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  it('Wand löschen neben Türen und Fenstern: Türen auf der Wand entfallen, alle anderen Öffnungen bleiben unverändert', () => {
+    for (const { name, base } of all) {
+      const part = partOf(base);
+      for (const w of part.walls.filter((x) => isRemovableWall(part, x.id))) {
+        const ops: PlanOp[] = [{ op: 'wall.remove', id: w.id }];
+        const res = applyPlanOps(base, ops);
+        if (res.skipped) continue;
+        expect(run(name, base, ops), `${name} ${w.id}`).toBeNull();
+        const p = res.parts![0]!;
+        expect(p.doors.some((d) => d.wallId === w.id), `${name} ${w.id}`).toBe(false);
+        for (const d of part.doors.filter((x) => x.wallId !== w.id)) expect(p.doors.find((x) => x.id === d.id)?.t, `${name} ${d.id}`).toBe(d.t);
+        for (const f of part.windows) expect(p.windows.find((x) => x.id === f.id)?.t, `${name} ${f.id}`).toBe(f.t);
+      }
+    }
+  });
+
+  it('Möbel an gelöschten Wänden: neue Bezugswand, Lage unverändert', () => {
+    for (const { name, base } of all) {
+      const part = partOf(base);
+      for (const w of part.walls.filter((x) => isRemovableWall(part, x.id) && part.furniture.some((f) => f.refWallId === x.id))) {
+        const res = applyPlanOps(base, [{ op: 'wall.remove', id: w.id }]);
+        if (res.skipped) continue;
+        const p = res.parts![0]!;
+        for (const f of part.furniture.filter((x) => x.refWallId === w.id)) {
+          const g = p.furniture.find((x) => x.id === f.id)!;
+          expect(g.refWallId && p.walls.some((x) => x.id === g.refWallId), `${name} ${f.id}`).toBe(true);
+          const a = furnitureBack(part, f)!, b = furnitureBack(p, g)!;
+          expect(Math.hypot(a[0] - b[0], a[1] - b[1]), `${name} ${f.id}`).toBeLessThan(2e-3);
+        }
+      }
+    }
+  });
+
+  it('Wand einfügen in L- und Trapezräume (beide Richtungen, mehrere Lagen)', () => {
+    let tried = 0;
+    for (const { name, base } of all) {
+      const part = partOf(base);
+      for (const r of part.rooms.filter((x) => x.unitId)) {
+        const hit = dtoRoomOf(base, part, r.id);
+        if (!hit) continue;
+        const L = hit.room.polygon.map((q) => toLocal(part.frame, q));
+        const edges = L.map((a, i) => { const b = L[(i + 1) % L.length]!; return (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI; });
+        const skewed = edges.some((d) => Math.abs(((d % 90) + 90) % 90) > 1 && Math.abs(((d % 90) + 90) % 90) < 89 && edges.some((e) => Math.abs(Math.abs(e - d) % 180 - 90) > 1 && Math.abs(e - d) % 180 > 1));
+        if (L.length < 6 && !skewed) continue; // nur L-förmige (≥ 6 Ecken) und trapezförmige Räume
+        for (const angle of [edges[0]! + 90, edges[0]!]) {
+          for (const k of [0.35, 0.65]) {
+            const xs = L.map((q) => q[0]), ys = L.map((q) => q[1]);
+            const q: FpModelPt = [Math.min(...xs) + (Math.max(...xs) - Math.min(...xs)) * k, Math.min(...ys) + (Math.max(...ys) - Math.min(...ys)) * k];
+            const a = Math.round((((angle % 180) + 180) % 180) * 1000) / 1000;
+            const p = snapWallInsert(part, base.units, r.id, a, q);
+            const spec = p ? { id: `nwx${tried}`, roomId: r.id, p, angle: a, door: true } : null;
+            if (!spec || !canAddWall(part, base.units, spec)) continue;
+            tried++;
+            expect(run(name, base, [{ op: 'wall.add', ...spec }]), `${name} ${r.id} ${a} ${k}`).toBeNull();
+          }
+        }
+      }
+    }
+    expect(tried).toBeGreaterThan(5);
+  });
+
+  it('Trennwand an der Kernwand: bis an die Grenze verschiebbar, darüber hinaus nicht; Kernwand bleibt stehen', () => {
+    let seen = 0;
+    for (const { name, base } of all) {
+      const part = partOf(base);
+      for (const w of part.walls.filter((x) => x.kind === 'trenn')) {
+        const c = wallChain(part, w.id);
+        if (!c || !c.locked.length || c.ids[0] !== w.id) continue;
+        seen++;
+        const [lo, hi] = wallMoveRange(part, c);
+        for (const d of [lo, hi].filter((x) => Math.abs(x) > 0.01).map((x) => Math.round(x * 1000) / 1000 - Math.sign(x) * 0.001)) {
+          expect(run(name, base, [{ op: 'wall.move', id: w.id, delta: d }]), `${name} ${w.id} ${d}`).toBeNull();
+          const p = applyPlanOps(base, [{ op: 'wall.move', id: w.id, delta: d }]).parts![0]!;
+          for (const l of c.locked) expect(p.walls.find((x) => x.id === l.id), `${name} ${l.id}`).toEqual(part.walls.find((x) => x.id === l.id));
+        }
+        expect(applyPlanOps(base, [{ op: 'wall.move', id: w.id, delta: hi + 0.1 }]).skipped, `${name} ${w.id}`).toBe(1);
+        expect(applyPlanOps(base, [{ op: 'wall.move', id: w.id, delta: lo - 0.1 }]).skipped, `${name} ${w.id}`).toBe(1);
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+});
