@@ -40,14 +40,15 @@ describe('Legenden der eigenen Farbdarstellungen: Farben aus derselben Quelle wi
     expect(bandLegend('noise')!.id).toBe('own:noise');
   });
 
-  it('Abstandsflächen: Gelborange der Szene (COLORS.setback), Bestand blasser, Konflikt rot – Deckkraft und Kante wie gezeichnet', () => {
+  it('Abstandsflächen: dunkelgrüne Schraffur (COLORS.setback), Bestand grau schraffiert, Konflikt rot flächig – wie gezeichnet', () => {
     const g = setbackLegend();
     const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
     expect(g.entries).toHaveLength(3);
-    expect(g.entries[0]).toMatchObject({ color: hex(COLORS.setback), outline: hex(COLORS.setbackLine), opacity: SETBACK_STYLE.free.fillOpacity });
-    expect(g.entries[0]!.color).toBe('#fdb022');
-    expect(g.entries[1]).toMatchObject({ color: hex(COLORS.setback), opacity: SETBACK_STYLE.existing.fillOpacity });
+    expect(g.entries[0]).toMatchObject({ shape: 'hatch', color: hex(COLORS.setback), outline: hex(COLORS.setbackLine), opacity: SETBACK_STYLE.free.hatch });
+    expect(g.entries[0]!.color).toBe('#16332f');
+    expect(g.entries[1]).toMatchObject({ shape: 'hatch', color: hex(COLORS.setbackExisting), opacity: SETBACK_STYLE.existing.hatch });
     expect(g.entries[2]).toMatchObject({ color: hex(SETBACK_STYLE.conflict.fill), outline: hex(SETBACK_STYLE.conflict.line), opacity: SETBACK_STYLE.conflict.fillOpacity });
+    expect(g.entries[2]!.shape).toBeUndefined();
     expect(setbackLegend(false).entries).toHaveLength(2);
   });
 

@@ -52,10 +52,11 @@ export const COLORS = {
   siteBoundary: 0x5b4ba3,
   /**
    * Abstandsflächen (Nutzer 17.11.2026: hoben sich in Violett kaum vom Grundstück ab, dessen Grenze und Zonen ebenfalls violett
-   * sind): Gelborange der Warnfarbe – Fläche = Token yellow-300 (--warning-color), Kante = --ui-warn. Nur hier und für Warnungen.
+   * sind); 18.11.2026 statt Gelborange dunkelgrüne Schraffur (Variante B), Bestand grau. Siehe SETBACK_STYLE.
    */
-  setback: 0xfdb022,
-  setbackLine: 0xb76e00,
+  setback: 0x16332f, // Nutzer 18.11.2026: Schraffur Dunkelgrün statt Gelborange (Lageplan-Konvention)
+  setbackLine: 0x16332f,
+  setbackExisting: 0x8a9a96,
   parking: 0x8a9a96,
   /** ground parking surface */
   asphalt: 0x5c706c,
@@ -132,15 +133,52 @@ export const DEFAULT_UNIT_TYPE_ORDER = ['Studio', '1-bed', '2-bed', '3-bed', '4-
 // 2bd #3fb58f, 3bd #008d8c, 4bd #1c6373), slightly adapted: the studio yellow is a little deeper so it reads on the light
 // ground and roofs, the 3-bed teal a touch lighter so it stays apart from the 4-bed petrol in the shade
 /**
- * Darstellung der Abstandsflächen (setSetbackAreas) – eine Quelle für Szene und Legende (lib/workspace/legends.ts): frei = Gelborange
- * der Warnfarbe (COLORS.setback / setbackLine), Bestand (Umgebungsgebäude) blasser, Konflikt (außerhalb des Grundstücks oder
- * überlappend) rot und kräftiger.
+ * Darstellung der Abstandsflächen (setSetbackAreas) – eine Quelle für Szene und Legende (lib/workspace/legends.ts).
+ * Nutzer 18.11.2026 (Variante B): frei = dunkelgrüne Schraffur mit durchgezogener Kante, Bestand (Umgebungsgebäude) graue
+ * Schraffur mit gestrichelter Kante, Konflikt (außerhalb des Grundstücks oder überlappend) rot flächig und kräftiger.
+ * `hatch`: Deckkraft der Schraffurlinien, `fillOpacity`: Hauch der Fläche darunter.
  */
 export const SETBACK_STYLE = {
-  free: { fill: COLORS.setback, line: COLORS.setbackLine, fillOpacity: 0.26, lineOpacity: 0.9, lineWidth: 1.5 },
-  existing: { fill: COLORS.setback, line: COLORS.setbackLine, fillOpacity: 0.14, lineOpacity: 0.55, lineWidth: 1 },
-  conflict: { fill: 0xc4320a, line: 0xc4320a, fillOpacity: 0.38, lineOpacity: 0.95, lineWidth: 2 }
+  free: { fill: COLORS.setback, line: COLORS.setbackLine, fillOpacity: 0.06, hatch: 0.45, lineOpacity: 0.9, lineWidth: 1.2, dashed: false },
+  existing: { fill: COLORS.setbackExisting, line: COLORS.setbackExisting, fillOpacity: 0, hatch: 0.5, lineOpacity: 0.8, lineWidth: 1, dashed: true },
+  conflict: { fill: 0xc4320a, line: 0xc4320a, fillOpacity: 0.38, hatch: 0, lineOpacity: 0.95, lineWidth: 2, dashed: false }
 } as const;
+
+/** Schraffur der Abstandsflächen: Linien „/“ im Abstand von HATCH_M Metern (UV der ShapeGeometry = Weltmeter) */
+const HATCH_M = 1.5;
+const hatchTextures = new Map<string, THREE.Texture>();
+function hatchTexture(color: number, lineAlpha: number, fillAlpha: number): THREE.Texture | null {
+  if (typeof document === 'undefined') return null;
+  const key = `${color}:${lineAlpha}:${fillAlpha}`;
+  const hit = hatchTextures.get(key);
+  if (hit) return hit;
+  const n = 64;
+  const c = document.createElement('canvas');
+  c.width = c.height = n;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  const r = (color >> 16) & 255, g = (color >> 8) & 255, b = color & 255;
+  if (fillAlpha > 0) {
+    ctx.fillStyle = `rgba(${r},${g},${b},${fillAlpha})`;
+    ctx.fillRect(0, 0, n, n);
+  }
+  ctx.strokeStyle = `rgba(${r},${g},${b},${lineAlpha})`;
+  ctx.lineWidth = 3;
+  // Diagonale samt Eckstücken, damit die Kachel nahtlos wiederholt
+  for (const o of [-n, 0, n]) {
+    ctx.beginPath();
+    ctx.moveTo(o, n);
+    ctx.lineTo(o + n, 0);
+    ctx.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(1 / HATCH_M, 1 / HATCH_M);
+  t.anisotropy = 4;
+  t.colorSpace = THREE.SRGBColorSpace;
+  hatchTextures.set(key, t);
+  return t;
+}
 
 export const UNIT_TYPE_COLORS = ['#ece8f7', '#d9d1ee', '#bcb0e0', '#9c8ad0', '#5b4ba3'];
 export const UNIT_TYPE_GENERIC = '#8a9a96';
@@ -538,8 +576,8 @@ export class SceneView {
   }
 
   // ---------------- Abstandsflächen ----------------
-  /** Setback areas on the ground: amber (warning hue) where free, red where they leave the plot or overlap. null clears. */
-  /** `existing`: areas of context (neighbour) buildings – same amber, fainter and with a thinner edge; red when in conflict */
+  /** Setback areas on the ground: dark-green hatch where free, red where they leave the plot or overlap. null clears. */
+  /** `existing`: areas of context (neighbour) buildings – grey hatch with a dashed edge; red when in conflict */
   private lastSetbacks: { polygon: Point2[]; ok: boolean; existing?: boolean }[] | null = null;
   setSetbackAreas(areas: { polygon: Point2[]; ok: boolean; existing?: boolean }[] | null) {
     this.lastSetbacks = areas;
@@ -570,16 +608,21 @@ export class SceneView {
         const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos);
         // halbtransparente Fläche mit klarer Kante: Gebäude, Grundstücksgrenze und Beschriftung bleiben lesbar; Konflikte rot und kräftiger
         const st = ok ? (existing ? SETBACK_STYLE.existing : SETBACK_STYLE.free) : SETBACK_STYLE.conflict;
-        const fill = new THREE.Mesh(merged, new THREE.MeshBasicMaterial({ color: st.fill, transparent: true, opacity: st.fillOpacity, depthWrite: false, side: THREE.DoubleSide }));
+        const map = st.hatch > 0 ? hatchTexture(st.fill, st.hatch, st.fillOpacity) : null;
+        const mat = map
+          ? new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide })
+          : new THREE.MeshBasicMaterial({ color: st.fill, transparent: true, opacity: st.fillOpacity, depthWrite: false, side: THREE.DoubleSide });
+        const fill = new THREE.Mesh(merged, mat);
         fill.renderOrder = ok ? 4 : 5;
         this.setbackGroup.add(fill);
         const lg = new LineSegmentsGeometry();
         lg.setPositions(segs);
-        const lm = new LineMaterial({ color: st.line, linewidth: st.lineWidth, transparent: true, opacity: st.lineOpacity, depthWrite: false });
+        const lm = new LineMaterial({ color: st.line, linewidth: st.lineWidth, transparent: true, opacity: st.lineOpacity, depthWrite: false, dashed: st.dashed, dashSize: 0.9, gapSize: 0.6 });
         lm.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
         this.fatLineMaterials.add(lm);
         lm.addEventListener('dispose', () => this.fatLineMaterials.delete(lm));
         const line = new LineSegments2(lg, lm);
+        if (st.dashed) line.computeLineDistances();
         line.renderOrder = ok ? 4 : 6;
         this.setbackGroup.add(line);
       }

@@ -122,7 +122,9 @@ export function bandLegend(mode: BandMode): LegendModel | null {
 
 /** Abstandsflächen: Farben, Deckkraft und Kante wie SceneView.setSetbackAreas (SETBACK_STYLE); `withExisting`: Bestand gezeigt */
 export function setbackLegend(withExisting = true): LegendModel {
-  const row = (s: (typeof SETBACK_STYLE)[keyof typeof SETBACK_STYLE], label: string): LegendEntry => ({ label, color: hex(s.fill), opacity: s.fillOpacity, outline: hex(s.line) });
+  // frei und Bestand schraffiert (Schraffur-Deckkraft), Konflikt flächig rot
+  const row = (s: (typeof SETBACK_STYLE)[keyof typeof SETBACK_STYLE], label: string): LegendEntry =>
+    s.hatch > 0 ? { label, shape: 'hatch', color: hex(s.fill), opacity: s.hatch, outline: hex(s.line) } : { label, color: hex(s.fill), opacity: s.fillOpacity, outline: hex(s.line) };
   return {
     id: 'own:setbacks',
     name: t('Setback areas'),

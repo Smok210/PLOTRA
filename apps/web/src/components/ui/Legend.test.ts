@@ -42,8 +42,9 @@ describe('Legend: ein Baustein für alle Legenden', () => {
     for (const c of Object.values(NOISE_COLORS)) expect(noise).toContain(c);
     expect(noise).toContain('> 70 dB(A)');
     const sb = html(setbackLegend());
-    expect(sb).toMatch(/--o:\s*#b76e00/);
-    expect(sb).toMatch(new RegExp(`background:\\s*#fdb022;\\s*opacity:\\s*${SETBACK_STYLE.free.fillOpacity}`));
+    // frei: dunkelgrüne Schraffur mit Kante der Szene (Nutzer 18.11.2026, Variante B)
+    expect(sb).toMatch(/--o:\s*#16332f/);
+    expect(sb).toMatch(new RegExp(`class="hatch[^>]*--c:\\s*#16332f;\\s*opacity:\\s*${SETBACK_STYLE.free.hatch}`));
     expect(sb).toMatch(new RegExp(`background:\\s*#c4320a;\\s*opacity:\\s*${SETBACK_STYLE.conflict.fillOpacity}`));
   });
 
