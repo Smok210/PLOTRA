@@ -93,6 +93,15 @@ export function moveTeilungBoundaries(teilung: Teilung, moves: readonly Boundary
       return signedArea(ring) > 0 === ccw ? ring : ring.reverse();
     };
     const onLine = (o: number) => Math.abs(o) <= tol || Math.abs(o - mv.offset) <= tol;
+    // Felder, deren Grenze der Nutzer schon gesetzt hat: die Kante liegt evtl. an einer Zwischenlage zwischen alter und neuer Achse
+    // (zweites Nachjustieren derselben Wand, Review 18.11.: sonst „keine passende Grenze“)
+    const userFields = new Set(teilung.user?.fields ?? []);
+    const onLineUser = (o: number) => o >= Math.min(0, mv.offset) - tol && o <= Math.max(0, mv.offset) + tol;
+    const nearer = (r: LRect, ok: (o: number) => boolean): 'o0' | 'o1' | null => {
+      const a = ok(r.o0), b = ok(r.o1);
+      if (a && b) return Math.abs(r.o0 - mv.offset) <= Math.abs(r.o1 - mv.offset) ? 'o0' : 'o1';
+      return a ? 'o0' : b ? 'o1' : null;
+    };
     const minPiece = 1.0;
     // Kacheln an der Wand: an den Wandenden geteilt (nur das Stück längs der Wand wandert), die Kante auf die neue Achse
     const next = fields.map((f) => ({ ...f, rects: f.rects.map((r) => r.map((p) => ({ ...p }))) }));
@@ -104,7 +113,7 @@ export function moveTeilungBoundaries(teilung: Teilung, moves: readonly Boundary
       let changed = false;
       for (const ring of f.rects) {
         const r = rectOf(ring);
-        const side = !r ? null : onLine(r.o0) ? 'o0' : onLine(r.o1) ? 'o1' : null;
+        const side = !r ? null : (onLine(r.o0) ? 'o0' : onLine(r.o1) ? 'o1' : null) ?? (userFields.has(f.id) ? nearer(r, onLineUser) : null);
         const c0 = r ? Math.max(r.t0, 0) : 0;
         const c1 = r ? Math.min(r.t1, len) : 0;
         if (!r || !side || c1 - c0 < Math.min(minOverlap, len * 0.5)) {

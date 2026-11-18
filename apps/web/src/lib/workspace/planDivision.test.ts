@@ -117,11 +117,18 @@ describe('userDivision', () => {
 });
 
 describe('absorbedByDivision', () => {
-  it('nur Trennwand-Verschiebungen und nur mit Vorgabe am Abschnitt', () => {
+  it('nur Trennwand-Verschiebungen, deren Endlage die übernommene Teilung schon trägt (Review 18.11.)', () => {
     const ops: PlanOp[] = [{ op: 'wall.move', id: 'w21', delta: 0.5 }, { op: 'wall.move', id: 'w28', delta: -0.5 }, { op: 'room.rename', id: 'r1', label: 'X' }];
-    expect(ops.filter(absorbedByDivision(building(), 0, base))).toEqual([]);
-    const withUser = building({ ...teilung(), user: { source: 'plan-edit', fields: ['f0', 'f1'] } });
-    expect(ops.filter(absorbedByDivision(withUser, 0, base))).toEqual([ops[0]]);
+    // ohne Vorgabe: nichts aufgegangen
+    expect(ops.filter(absorbedByDivision(building(), 0, base, ops))).toEqual([]);
+    // w21 übernommen, w28 nicht: nur w21 entfällt
+    const d = userDivision(building(), 0, base, edited([ops[0]!]))!;
+    expect(d.moved.length).toBeGreaterThan(0);
+    const adopted = building(d.teilung);
+    expect(ops.filter(absorbedByDivision(adopted, 0, base, ops))).toEqual([ops[0]]);
+    // Vorgabe ohne passende Grenze (Kennzeichen user, Grenzen unverändert): nichts entfällt
+    const flagged = building({ ...teilung(), user: { source: 'plan-edit', fields: ['f0', 'f1'] } });
+    expect(ops.filter(absorbedByDivision(flagged, 0, base, ops))).toEqual([]);
   });
 });
 
@@ -140,5 +147,16 @@ describe('Plan aus einer anderen Teilung (Browsertest 18.11.)', () => {
     const w = part().walls.find((x) => x.kind === 'trenn')!;
     const d = userDivision(building(), 0, base, edited([{ op: 'wall.move', id: w.id, delta: 0.25 }]))!;
     expect(d.foreign).toBe(false);
+  });
+});
+
+describe('Übernommene Trennwand nachjustieren (Review 18.11.)', () => {
+  it('erst +0,5 m übernehmen, dann +1,0 m: die neue Lage lässt sich wieder übernehmen', () => {
+    const d1 = userDivision(building(), 0, base, edited([{ op: 'wall.move', id: 'w21', delta: 0.5 }]))!;
+    const adopted = building(d1.teilung);
+    const d2 = userDivision(adopted, 0, base, edited([{ op: 'wall.move', id: 'w21', delta: 1.0 }]))!;
+    expect(divisionState(d2, adopted, 0)).toBe('pending');
+    const again = building(d2.teilung);
+    expect(divisionState(userDivision(again, 0, base, edited([{ op: 'wall.move', id: 'w21', delta: 1.0 }])), again, 0)).toBe('applied');
   });
 });

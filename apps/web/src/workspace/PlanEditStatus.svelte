@@ -27,8 +27,8 @@
   let target = $state<{ blockIndex: number; computed: FpVariant } | null>(null);
   // Dok. 52 E5: Trennwand-Verschiebungen, die als Teilung übernommen sind, trägt der neue Plan schon – sie entfallen beim Übertragen
   const absorbed = (blockIndex: number) => {
-    const base = planEditor.entry(building.id, blockIndex)?.base;
-    return base ? absorbedByDivision(building, blockIndex, base) : undefined;
+    const e = planEditor.entry(building.id, blockIndex);
+    return e?.base ? absorbedByDivision(building, blockIndex, e.base, e.ops) : undefined;
   };
   const preview = $derived(target ? planEditor.rebasePreview(building.id, target.blockIndex, target.computed, absorbed(target.blockIndex)) : null);
 

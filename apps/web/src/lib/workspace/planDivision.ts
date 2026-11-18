@@ -11,7 +11,7 @@
 import { moveTeilungBoundaries, type BoundaryMove, type Teilung } from '@plotra/engine';
 import type { BuildingObject } from '../types';
 import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelWall, type FpVariant, type PtM } from './floorPlanDto';
-import type { PlanOp } from './planEdit';
+import { applyPlanOps, type PlanOp } from './planEdit';
 
 /** kleinster Versatz, der als Verschiebung zählt (m) */
 const MIN_SHIFT_M = 0.01;
@@ -136,15 +136,31 @@ export function withoutUserDivision(b: BuildingObject, blockIndex: number): Buil
 }
 
 /**
- * Operationen, die in der Teilung aufgegangen sind: Verschiebungen von Trennwänden, wenn die Teilung des Abschnitts eine Vorgabe des
- * Nutzers trägt. Beim „Neu anwenden“ auf einen neu berechneten Plan entfallen sie – der Plan hat die Grenze schon an der neuen
- * Stelle, ein zweites Verschieben ginge um den Versatz zu weit.
+ * Operationen, die in der Teilung aufgegangen sind: Verschiebungen von Trennwänden, deren Endlage schon eine Feldgrenze der
+ * Nutzerteilung ist. Beim „Neu anwenden“ auf einen neu berechneten Plan entfallen sie – der Plan hat die Grenze schon an der neuen
+ * Stelle, ein zweites Verschieben ginge um den Versatz zu weit. Nicht übernommene Verschiebungen (andere Wand, keine passende Grenze)
+ * bleiben (Review 18.11.: vorher galt jede Trennwand-Verschiebung als aufgegangen, sobald die Teilung irgendeine Vorgabe trug).
+ * `ops`: alle Operationen der Bearbeitung (mehrere Schritte an derselben Wand ergeben zusammen die Endlage).
  */
-export function absorbedByDivision(b: BuildingObject, blockIndex: number, base: FpVariant): (op: PlanOp) => boolean {
+export function absorbedByDivision(b: BuildingObject, blockIndex: number, base: FpVariant, ops: readonly PlanOp[] = []): (op: PlanOp) => boolean {
+  const t = teilungOf(b, blockIndex);
+  if (!t?.user) return () => false;
   const parts = parseFpModel(base);
   const trenn = new Set((parts ?? []).flatMap((p) => p.walls.filter((w) => w.kind === 'trenn').map((w) => w.id)));
-  const user = !!teilungOf(b, blockIndex)?.user;
-  return (op) => user && op.op === 'wall.move' && trenn.has(op.id);
+  const cache = new Map<string, boolean>();
+  return (op) => {
+    if (op.op !== 'wall.move' || !trenn.has(op.id)) return false;
+    let hit = cache.get(op.id);
+    if (hit === undefined) {
+      const own = ops.filter((o) => o.op === 'wall.move' && o.id === op.id);
+      const res = applyPlanOps(base, own.length ? own : [op]);
+      const moves = res.parts ? divisionMoves(base, res.variant) : [];
+      const r = moves.length ? moveTeilungBoundaries(t, moves) : null;
+      hit = !!r && !r.moved.length && !r.rejected.length;
+      cache.set(op.id, hit);
+    }
+    return hit;
+  };
 }
 
 export type { PtM };
