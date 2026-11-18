@@ -189,7 +189,7 @@
 .s-tf-eckdaten dd { font-weight: 500; text-align: right; }
 .s-tf-eckdaten dd[data-leer] { color: #9DB8B0; }
 @media (min-width: 900px) {
-  .s-tf { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(4, auto) 1fr; }
+  .s-tf { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(4, auto) 1fr; }
   /* gleiche Zeilenhöhen über alle vier Tarife: Preis, Knopf und Eckdaten stehen auf einer Linie */
   @supports (grid-template-rows: subgrid) { .s-tf-spalte { grid-row: span 5; grid-template-rows: subgrid; } }
   .s-tf-spalte:nth-child(n) { border-top: 0; }

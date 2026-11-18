@@ -10,7 +10,7 @@ const BLAETTER = ['Grundstückspotenzial', 'Flächen und Wohnungen', 'Visualisie
 
 /*
  * Exportformate wie im Export-Dialog der App (plotra/apps/web/src/workspace/dialogs/ExportDialog.svelte).
- * Alle Exporte sind ab Pro enthalten; im Tarif Free sperrt EXPORT_GATE = 'plan' den Export (apps/web/src/lib/config.ts).
+ * Alle Exporte sind ab Pro enthalten (Website-Tarife 18.11.2026: Pro 79 €, Studio 249 €); im Tarif Free sperrt EXPORT_GATE = 'plan' den Export (apps/web/src/lib/config.ts).
  */
 const FORMATE: { name: string; formate: string[]; inhalt: string }[] = [
   { name: 'Präsentationsblätter', formate: ['PDF'], inhalt: 'Vier Blätter je Variante, A3 oder A4' },
@@ -69,9 +69,9 @@ export default function Export() {
         </ol>
       </section>
 
-      <Abschnitt titel="Formate für Ihre Programme." satz="Alle Exporte sind im Tarif Pro enthalten, ab 25 € im Monat. Im Tarif Free bleibt die Studie in PLOTRA.">
+      <Abschnitt titel="Formate für Ihre Programme." satz="Alle Exporte sind ab dem Tarif Pro enthalten, 79 € im Monat. Im Tarif Free bleibt die Studie in PLOTRA.">
         <table className="s-ft">
-          <caption className="nur-vorlesen">Exportformate von PLOTRA, alle im Tarif Pro enthalten</caption>
+          <caption className="nur-vorlesen">Exportformate von PLOTRA, alle ab dem Tarif Pro enthalten</caption>
           <thead><tr><th scope="col">Ausgabe</th><th scope="col">Formate</th><th scope="col">Inhalt</th></tr></thead>
           <tbody>
             {FORMATE.map((f) => (

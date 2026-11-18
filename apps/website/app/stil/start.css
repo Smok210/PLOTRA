@@ -329,7 +329,7 @@
 
 /* ---------- Das Zeichen groß im Fuß ---------- */
 .fs-abschluss { position: relative; }
-.fs-zeichen { width: clamp(120px, 22vw, 300px); height: auto; overflow: visible; }
+.fs-zeichen { width: clamp(64px, 9vw, 120px); height: auto; overflow: visible; }
 .fs-logo img { width: 130px; height: auto; }
 @media (min-width: 900px) {
   .fs-abschluss { grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) auto; }
