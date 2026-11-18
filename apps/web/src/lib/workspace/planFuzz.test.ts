@@ -14,6 +14,7 @@ import { NEW_DOOR, canAddWall, isRemovableWall, snapWallInsert } from './planRoo
 import { WALL_GRID_M, dtoRoomAt, isEditableWall, polyArea, snapWallDelta, toLocal, wallChain, wallMoveRange } from './planWall';
 import { FURNITURE_CATALOG, addPlacement, editId, modelIds, swapOptions, swapPlacement } from './planFurniture';
 import { drawFromModel } from './planModelDraw';
+import { graphNodes, wallAddLine } from './planGraphOps';
 import { withEditedMetrics } from './planMetrics';
 import { transferOps } from './planEditor.svelte';
 import { fpModelToBuilding, type FpModel, type FpModelPt, type FpUnit, type FpVariant, type PtM } from './floorPlanDto';
@@ -128,7 +129,9 @@ const FIXTURES = ['planModel-zeile-neustadt', 'planModel-zeile-haus2', 'planMode
 
 // ---- Erzeugen gültiger Operationen (wie die Oberfläche) ----
 const ROOM_TYPES = ['ZIMMER', 'SCHLAFEN', 'ABSTELL', 'BAD', 'KUECHE', 'WOHNEN', 'FLUR'];
-const OPS = ['furniture.move', 'furniture.rotate', 'furniture.remove', 'furniture.add', 'furniture.swap', 'door.move', 'door.flip', 'door.add', 'door.remove', 'room.rename', 'wall.move', 'wall.nudge', 'wall.depth', 'wall.remove', 'wall.add'] as const;
+const OPS_BASE = ['furniture.move', 'furniture.rotate', 'furniture.remove', 'furniture.add', 'furniture.swap', 'door.move', 'door.flip', 'door.add', 'door.remove', 'room.rename', 'wall.move', 'wall.nudge', 'wall.depth', 'wall.remove', 'wall.add'] as const;
+/** mit den Grundoperationen des Wandgraphen (Dok. 57 E2); eigene Folgen, damit die bisherigen Folgen gleich bleiben */
+const OPS = [...OPS_BASE, 'wall.draw', 'node.move', 'wall.split'] as const;
 
 interface Ctx { base: FpVariant; res: PlanEditResult; ops: PlanOp[] }
 
@@ -259,7 +262,42 @@ function genOp(rnd: Rnd, ctx: Ctx, kind: (typeof OPS)[number]): PlanOp | null {
       const spec = { id: newId(ctx, 'nw', `wall:${r.id}`), roomId: r.id, p, angle, door: rnd() < 0.7 };
       return canAddWall(part, units, spec) ? { op: 'wall.add', ...spec } : null;
     }
+    // ---- Wandgraph (Dok. 57 E2): wie die Werkzeuge in E3 sie erzeugen werden; gültig = angewandt ohne Überspringen ----
+    case 'wall.draw': {
+      const r = pick(rnd, part.rooms.filter((x) => x.unitId))!;
+      const hit = r ? dtoRoomOf(ctx.res.variant, part, r.id) : null;
+      if (!hit) return null;
+      const L = hit.room.polygon.map((q) => toLocal(part.frame, q));
+      const p = pointIn(rnd, L);
+      if (!p) return null;
+      const line = wallAddLine(part, { roomId: r.id, p, angle: Math.round(range(rnd, 0, 180) * 10) / 10 });
+      if (!line) return null;
+      // ganz durch den Raum (teilt ihn) oder frei endend
+      const k = rnd() < 0.6 ? 1 : range(rnd, 0.4, 0.8);
+      const b: [number, number] = [line.a[0] + (line.b[0] - line.a[0]) * k, line.a[1] + (line.b[1] - line.a[1]) * k];
+      const op: PlanOp = { op: 'wall.draw', id: newId(ctx, 'nd', `draw:${r.id}`), a: [r4(line.a[0]), r4(line.a[1])], b: [r4(b[0]), r4(b[1])], door: rnd() < 0.5 };
+      return valid(ctx, op);
+    }
+    case 'node.move': {
+      const nodes = graphNodes(part).filter((n) => n.movable && n.walls.some((id) => part.walls.find((w) => w.id === id)?.kind === 'innen'));
+      const n = pick(rnd, nodes);
+      if (!n) return null;
+      const id = n.walls.find((x) => part.walls.find((w) => w.id === x)?.kind === 'innen')!;
+      const op: PlanOp = { op: 'node.move', id, p: [r4(n.p[0]), r4(n.p[1])], to: [r4(n.p[0] + range(rnd, -0.5, 0.5)), r4(n.p[1] + range(rnd, -0.5, 0.5))] };
+      return valid(ctx, op);
+    }
+    case 'wall.split': {
+      const w = pick(rnd, part.walls.filter((x) => x.kind === 'innen' && Math.hypot(x.b[0] - x.a[0], x.b[1] - x.a[1]) > 1));
+      if (!w) return null;
+      const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+      return valid(ctx, { op: 'wall.split', id: w.id, t: r4(range(rnd, 0.3, len - 0.3)) });
+    }
   }
+}
+const r4 = (n: number): number => Math.round(n * 10000) / 10000;
+/** Operation, die sich anwenden lässt (die Werkzeuge bieten nur solche an) */
+function valid(ctx: Ctx, op: PlanOp): PlanOp | null {
+  return applyPlanOps(ctx.base, [...ctx.ops, op]).skipped === 0 ? op : null;
 }
 
 // ---- Invarianten ----
@@ -303,7 +341,9 @@ function sidesMapped(res: PlanEditResult, wallId: string): boolean {
 function attachedBand(res: PlanEditResult, wallId: string, delta: number): number {
   const part = res.parts!.find((p) => p.walls.some((w) => w.id === wallId))!;
   const ch = wallChain(part, wallId);
-  return ch ? ch.attached.reduce((s, a) => s + (part.walls.find((w) => w.id === a.id)?.thickness ?? 0), 0) * Math.abs(delta) * 1.5 : 0;
+  // schief angeschlossene Wände (Knoten verschoben, Dok. 57 E2): Band um 1/sin(Winkel) breiter
+  const sinTo = (w: { a: FpModelPt; b: FpModelPt }) => { const l = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1; return Math.max(0.2, Math.abs(((w.b[0] - w.a[0]) / l) * ch!.ax.ey - ((w.b[1] - w.a[1]) / l) * ch!.ax.ex)); };
+  return ch ? ch.attached.reduce((s, a) => { const w = part.walls.find((x) => x.id === a.id); return s + (w ? w.thickness / sinTo(w) : 0); }, 0) * Math.abs(delta) * 1.5 : 0;
 }
 /** Modellräume, die über ihren Schildpunkt genau ein Raumpolygon finden */
 function mappedRooms(res: PlanEditResult): Map<string, string> {
@@ -387,6 +427,16 @@ function checkStep(base: FpVariant, before: PlanEditResult, after: PlanEditResul
       const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
       expect(d, `${where} Fläche Wohnung ${ix} nach Einfügen`).toBeLessThanOrEqual(0.03);
       expect(d, `${where} Fläche Wohnung ${ix} nach Einfügen`).toBeGreaterThanOrEqual(-(len * (w.thickness + 0.004) + 0.03));
+    } else if (op.op === 'wall.draw') {
+      // neue Wand: Fläche nimmt höchstens um ihr Band ab (Kopf am freien Ende inklusive)
+      const w = after.parts!.flatMap((p) => p.walls).find((x) => x.id === op.id)!;
+      const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+      expect(d, `${where} Fläche Wohnung ${ix} nach Zeichnen`).toBeLessThanOrEqual(0.03);
+      expect(d, `${where} Fläche Wohnung ${ix} nach Zeichnen`).toBeGreaterThanOrEqual(-((len + w.thickness) * (w.thickness + 0.004) + 0.03 + slack));
+    } else if (op.op === 'node.move') {
+      // Wände am Knoten drehen bzw. strecken sich: höchstens ihre Bänder über den Weg
+      const dist = Math.hypot(op.to[0] - op.p[0], op.to[1] - op.p[1]);
+      expect(Math.abs(d), `${where} Fläche Wohnung ${ix} nach Knoten verschieben`).toBeLessThan(dist * 0.6 + recalc(ix) + 0.05);
     } else expect(Math.abs(d), `${where} Fläche Wohnung ${ix} ändert sich bei ${op.op}`).toBeLessThan(1e-9);
   }
   if (op.op === 'wall.move') expect(Math.abs(total), `${where} Gesamtfläche ändert sich beim Verschieben um ${total}`).toBeLessThan(attachedBand(before, op.id, op.delta) + slack + 0.01);
@@ -493,7 +543,7 @@ function compactFail(base: FpVariant, ops: readonly PlanOp[]): string | null {
 }
 
 /** eine Zufallsfolge: Schritte erzeugen, anwenden, prüfen; gibt die Folge zurück */
-function runSequence(base: FpVariant, seed: number, stats: Stats): PlanOp[] {
+function runSequence(base: FpVariant, seed: number, stats: Stats, kinds: readonly (typeof OPS)[number][] = OPS_BASE): PlanOp[] {
   const rnd = mulberry32(seed);
   const snapshot = JSON.stringify(base);
   const len = 10 + Math.floor(rnd() * 31);
@@ -501,7 +551,7 @@ function runSequence(base: FpVariant, seed: number, stats: Stats): PlanOp[] {
   const states: string[] = [JSON.stringify(shape(ctx.res, 1e-9))];
   let guard = 0;
   while (ctx.ops.length < len && guard++ < len * 8) {
-    const kind = pick(rnd, OPS)!;
+    const kind = pick(rnd, kinds)!;
     const op = genOp(rnd, ctx, kind);
     if (!op) { stats.rejected[kind] = (stats.rejected[kind] ?? 0) + 1; continue; }
     const ops = [...ctx.ops, op];
@@ -549,6 +599,21 @@ describe('Fuzz: Zufallsfolgen gültiger Operationen', () => {
       if (process.env.FUZZ_STATS) console.log(name, JSON.stringify(stats));
       // jede Operationsart kommt vor (sonst prüft der Fuzz sie nicht)
       for (const k of ['furniture.move', 'furniture.add', 'door.move', 'door.flip', 'room.rename', 'wall.move']) expect(stats.applied[k] ?? 0, `${name} ${k}`).toBeGreaterThan(0);
+    }, 120_000);
+  }
+});
+
+// Wandgraph (Dok. 57 E2): Folgen mit freien Wänden, Knoten und Teilungen auf den Plänen, die der Graph genau wiedergibt
+describe('Fuzz: Wandgraph-Operationen', () => {
+  for (const name of ['planModel-zeile-neustadt', 'planModel-zeile-haus2', 'planModel-staging-848a'] as const) {
+    it(`${name}: ${SEQS * RUNS} Folgen à 10–40 Schritte`, () => {
+      const base = deepFreeze(fixture(name));
+      danglingInBase = dangling(base);
+      const stats: Stats = { applied: {}, rejected: {}, unexpectedSkip: {} };
+      const seed0 = [...name].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0, 2166136261) ^ 0x9e3779b9;
+      for (let s = 0; s < SEQS * RUNS; s++) runSequence(base, (seed0 + s * 7919) >>> 0, stats, OPS);
+      if (process.env.FUZZ_STATS) console.log(name, JSON.stringify(stats));
+      for (const k of ['wall.draw', 'node.move', 'wall.split']) expect(stats.applied[k] ?? 0, `${name} ${k}`).toBeGreaterThan(0);
     }, 120_000);
   }
 });

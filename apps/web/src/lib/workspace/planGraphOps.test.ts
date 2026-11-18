@@ -74,15 +74,18 @@ describe('Wandgraph im Editor', () => {
   });
 
   it('Beispiel des Nutzers: Wohnen/Kochen/Essen 42 m² an der 84°-Ecke per Wand in 2-Zi umbauen', () => {
+    // das Teilstück gibt der Graph nicht genau wieder (Polygone der schiefen Ecke anders geschnitten): „Wand einfügen“ rechnet dort mit
+    // Polygonen, der Wohnungstyp wird trotzdem nachgezählt; freie Wände (wall.draw) gibt es dort erst mit E4
     const p0 = part(ecke84);
     const living = p0.rooms.find((r) => r.unitId === 'u2' && r.type === 'WOHNEN')!;
-    const { a, b } = drawThrough(ecke84, living.id, 90 - 5.72);
-    const res = applyPlanOps(ecke84, [{ op: 'wall.draw', id: 'nw1', a, b }]);
+    const res = applyPlanOps(ecke84, [{ op: 'wall.add', id: 'nw1', roomId: living.id, p: living.at, angle: 90 - 5.72 }]);
     expect(res.skipped).toBe(0);
     const u = res.variant.units.find((x) => x.index === 2)!;
     expect(u.unitType).toBe('2Zi');
     expect(u.rooms).toHaveLength(5);
     for (const r of u.rooms) expect(Math.abs(polyArea(r.polygon) - r.areaM2)).toBeLessThan(0.02);
+    const { a, b } = drawThrough(ecke84, living.id, 90 - 5.72);
+    expect(applyPlanOps(ecke84, [{ op: 'wall.draw', id: 'nw2', a, b }]).skipped).toBe(1);
   });
 
   it('freies Wandende: Wand nur bis in den Raum – kein neuer Raum, der Raum umfließt sie', () => {

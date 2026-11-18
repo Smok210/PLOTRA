@@ -33,10 +33,13 @@ export interface Face {
   area: number;
   /** Fläche des Achsrings minus Löcher */
   axisArea: number;
+  /** die lichte Fläche zerfällt (Wandkopf berührt eine andere Wand): nur der größte Teil ist in `clear` */
+  pinched?: boolean;
 }
 
 const SPLIT_TOL_M = 0.002;
-const PAR_EPS = 1e-6;
+/** Kanten gelten als gleichgerichtet unter diesem Sinus (0,2 mm auf 1 m: gerundete Knoten auf einer geteilten Wand) */
+const PAR_EPS = 2e-4;
 /** größte Gehrungslänge als Vielfaches der halben Wandstärke */
 const MITER_MAX = 12;
 
@@ -178,21 +181,23 @@ function selfIntersects(r: readonly Pt[]): boolean {
 }
 
 /** selbstschneidenden Ring entwirren: größtes Teilstück der Vereinigung (gegen den Uhrzeigersinn, Löcher im Uhrzeigersinn) */
-function untangle(outer: Pt[], holes: Pt[][]): { outer: Pt[]; holes: Pt[][] } | null {
+function untangle(outer: Pt[], holes: Pt[][]): { outer: Pt[]; holes: Pt[][]; pinched: boolean } | null {
   try {
     const close = (r: Pt[]): Pt[] => [...r, r[0]!];
     let mp = polygonClipping.union([close(outer)] as never);
     if (holes.length) mp = polygonClipping.difference(mp, ...holes.map((h) => [close(h.slice().reverse())] as never));
     let best: Pt[][] | null = null, bestA = 0;
+    let pieces = 0;
     for (const pg of mp) {
       const a = Math.abs(signedArea(pg[0] as Pt[]));
+      if (a > 0.05) pieces++;
       if (a > bestA) { bestA = a; best = pg as Pt[][]; }
     }
     if (!best) return null;
     const open = (r: Pt[]): Pt[] => (r.length > 1 && dist(r[0]!, r[r.length - 1]!) < 1e-12 ? r.slice(0, -1) : r);
     const o = open(best[0]!);
     const hs = best.slice(1).map(open);
-    return { outer: signedArea(o) >= 0 ? o : o.reverse(), holes: hs.map((h) => (signedArea(h) <= 0 ? h : h.reverse())) };
+    return { outer: signedArea(o) >= 0 ? o : o.reverse(), holes: hs.map((h) => (signedArea(h) <= 0 ? h : h.reverse())), pinched: pieces > 1 };
   } catch {
     return null;
   }
@@ -232,6 +237,7 @@ export function deriveFaces(g: WallGraph): Face[] {
     const holes = (holesOf.get(fi) ?? []).map((hi) => neg[hi]!);
     const wallIds: string[] = [];
     for (const l of [f.loop, ...holes.map((h) => h.loop)]) for (const hi of l) { const id = halves[hi]!.edge.wallId; if (!wallIds.includes(id)) wallIds.push(id); }
+    let pinched = false;
     let clear = offsetLoop(arr, halves, f.loop);
     let clearHoles = holes.map((h) => offsetLoop(arr, halves, h.loop)).filter((r) => r.length >= 3 && signedArea(r) < 0);
     if (clear.length >= 3 && (selfIntersects(clear) || clearHoles.some(selfIntersects))) {
@@ -239,10 +245,11 @@ export function deriveFaces(g: WallGraph): Face[] {
       const fixed = untangle(clear, clearHoles);
       clear = fixed?.outer ?? [];
       clearHoles = fixed?.holes ?? [];
+      pinched = fixed?.pinched ?? false;
     }
     if (clear.length < 3 || signedArea(clear) <= 1e-6) { clear = []; clearHoles = []; }
     const area = clear.length ? signedArea(clear) + clearHoles.reduce((s, r) => s + signedArea(r), 0) : 0;
-    faces.push({ axis: f.axis, holeAxes: holes.map((h) => h.axis), wallIds, clear, clearHoles, area: Math.max(0, area), axisArea: f.area + holes.reduce((s, h) => s + h.area, 0) });
+    faces.push({ axis: f.axis, holeAxes: holes.map((h) => h.axis), wallIds, clear, clearHoles, area: Math.max(0, area), axisArea: f.area + holes.reduce((s, h) => s + h.area, 0), ...(pinched ? { pinched } : {}) });
   });
   return faces;
 }

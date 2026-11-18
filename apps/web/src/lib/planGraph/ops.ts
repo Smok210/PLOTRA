@@ -206,10 +206,18 @@ export function moveChain(g: WallGraph, ids: readonly string[], n: Pt, delta: nu
   return valid(g);
 }
 
-/** Wand entfernen */
+/** Wand entfernen; offene Raumgrenzen (Stärke 0), die danach frei enden, entfallen mit (sie trennen nichts mehr) */
 export function removeWall(g: WallGraph, id: string): boolean {
   if (!g.walls.delete(id)) return false;
-  pruneNodes(g);
+  for (let changed = true; changed;) {
+    changed = false;
+    pruneNodes(g);
+    for (const w of [...g.walls.values()]) {
+      if (w.thickness > 0 || w.kind !== 'virtuell') continue;
+      const free = [w.a, w.b].some((nid) => wallsAt(g, nid).length === 1 && !hostOf(g, nid));
+      if (free) { g.walls.delete(w.id); changed = true; }
+    }
+  }
   return true;
 }
 
@@ -229,6 +237,9 @@ export function splitWall(g: WallGraph, id: string, p: Pt): { first: GWall; seco
   g.walls.set(second.id, second);
   return { first, second };
 }
+
+/** kleinster Winkel zwischen einer neuen Wand und der Wand, an der sie anschließt */
+export const MIN_JOINT_DEG = 15;
 
 /** Wandarten, an deren Fläche (nicht Achse) eine neue Wand endet – wie der Generator */
 const FACE_END: ReadonlySet<GWallKind> = new Set(['aussen', 'kern', 'schacht', 'bruestung']);
@@ -250,17 +261,27 @@ export function snapEnd(g: WallGraph, p: Pt, dir: Pt, tol = 0.05, nodeTol = 0.01
   for (const w of g.walls.values()) {
     const ax = wallAxis(g, w);
     const l = onSeg(ax.A, ax.B, p);
-    if (Math.abs(l.off) > w.thickness / 2 + tol || l.t < -0.001 || l.t > l.len + 0.001) continue;
+    const h = w.thickness / 2;
+    if (Math.abs(l.off) > h + tol || l.t < -h - tol || l.t > l.len + h + tol) continue;
     let X: Pt | null = Math.abs(cross(dir, ax.d)) >= 0.05 ? lineX(p, dir, ax.A, ax.d) : null;
-    X ??= add(ax.A, mul(ax.d, l.t));
+    // fast gleichgerichtet: der Achsschnitt läge weit weg – dann das Lot
+    if (!X || dist(X, p) > 2 * (h + tol)) X = add(ax.A, mul(ax.d, l.t));
     const lx = onSeg(ax.A, ax.B, X);
-    if (lx.t < 0 || lx.t > lx.len) continue;
+    // im Eckblock (über das Wandende hinaus, im Körper): an den Endknoten
+    if (lx.t < 0 || lx.t > lx.len) {
+      const end = lx.t < 0 ? w.a : w.b;
+      const ep = g.nodes.get(end)!.p;
+      if (dist(ep, p) > h * Math.SQRT2 + tol + 0.01) continue;
+      const d = dist(ep, p);
+      if (d < bd) { bd = d; best = { p: ep, host: w }; }
+      continue;
+    }
     const d = dist(X, p);
     if (d < bd) { bd = d; best = { p: X, host: w }; }
   }
   if (best) {
     // (fast) auf einem Knoten der Wand: dort
-    const k = nodeNear(g, best.p, nodeTol);
+    const k = nodeNear(g, best.p, Math.max(nodeTol, 1e-6));
     if (k) return { p: k.p, snap: { kind: 'node', nodeId: k.id } };
     return { p: best.p, snap: { kind: 'wall', wallId: best.host.id }, host: best.host };
   }
@@ -283,6 +304,18 @@ export function addWall(g: WallGraph, spec: AddWallSpec): { wall: GWall; snaps: 
     if (NO_CROSS.has(w.kind) && segX(ea.p, eb.p, ax.A, ax.B, 0.01)) return null;
     const la = onSeg(ax.A, ax.B, ea.p), lb = onSeg(ax.A, ax.B, eb.p);
     if (Math.abs(la.off) < 0.01 && Math.abs(lb.off) < 0.01 && Math.min(la.t, lb.t) < ax.len - 0.01 && Math.max(la.t, lb.t) > 0.01) return null;
+  }
+  // spitzer Anschluss (unter MIN_JOINT_DEG an die Wand bzw. an eine Wand am Knoten): ergäbe einen Keil ohne Breite
+  const dd0 = unit(sub(eb.p, ea.p));
+  const tooFlat = (e: typeof ea): boolean => {
+    const others = e.snap.kind === 'wall' ? [g.walls.get(e.snap.wallId)!] : e.snap.kind === 'node' ? wallsAt(g, e.snap.nodeId) : [];
+    return others.some((w) => Math.abs(cross(dd0, wallAxis(g, w).d)) < Math.sin((MIN_JOINT_DEG * Math.PI) / 180) && (e.snap.kind === 'wall' || dot(dd0, wallAxis(g, w).d) * (w.a === (e.snap as { nodeId: string }).nodeId ? 1 : -1) * (e === ea ? 1 : -1) > 0));
+  };
+  if (tooFlat(ea) || tooFlat(eb)) return null;
+  // ein freies Ende darf nicht im Körper einer Wand liegen
+  for (const e of [ea, eb]) {
+    if (e.snap.kind !== 'free') continue;
+    for (const w of g.walls.values()) { const ax = wallAxis(g, w); const l = onSeg(ax.A, ax.B, e.p); if (Math.abs(l.off) < w.thickness / 2 + spec.thickness / 2 && l.t > -w.thickness / 2 && l.t < l.len + w.thickness / 2) return null; }
   }
   const na = ea.snap.kind === 'node' ? g.nodes.get(ea.snap.nodeId)! : addNode(g, ea.p);
   const nb = eb.snap.kind === 'node' ? g.nodes.get(eb.snap.nodeId)! : addNode(g, eb.p);

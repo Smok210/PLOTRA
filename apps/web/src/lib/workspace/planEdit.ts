@@ -523,8 +523,9 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[]): PlanEditR
       for (const id of r.touched) touchedWalls.add(id);
       newRooms.add(r.newRoom);
     } else if (op.op === 'wall.draw') {
+      // nur, wo der Graph die Räume des Teilstücks wiedergibt (schiefe Ecken mit anders geschnittenen Polygonen: erst mit E4)
       const part = parts.find((p) => p.rooms.length && graphPartHas(p, op.a, op.b));
-      const r = part ? graphDrawWall(part, units, op) : null;
+      const r = part && useGraph(part) ? graphDrawWall(part, units, op) : null;
       if (!r) { skipped++; return; }
       units = r.units;
       for (const id of r.touched) touchedWalls.add(id);
@@ -532,13 +533,13 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[]): PlanEditR
       for (const m of r.res.merged) newRooms.delete(m.drop);
     } else if (op.op === 'wall.split') {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
-      const r = part ? graphSplitWall(part, units, op.id, op.t) : null;
+      const r = part && useGraph(part) ? graphSplitWall(part, units, op.id, op.t) : null;
       if (!r) { skipped++; return; }
       units = r.units;
       for (const id of r.touched) touchedWalls.add(id);
     } else if (op.op === 'node.move') {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
-      const r = part ? graphMoveNode(part, units, op.id, op.p, op.to) : null;
+      const r = part && useGraph(part) ? graphMoveNode(part, units, op.id, op.p, op.to) : null;
       if (!r) { skipped++; return; }
       units = r.units;
       for (const id of r.touched) touchedWalls.add(id);

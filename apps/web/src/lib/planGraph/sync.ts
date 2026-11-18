@@ -95,8 +95,8 @@ export interface GraphEditOptions {
   /** Räume dürfen weder geteilt noch verbunden werden (Verschieben): sonst nicht möglich */
   keepRooms?: boolean;
   /**
-   * Abweichung der abgeleiteten von der bisherigen Raumfläche, bis zu der abgeleitet wird: streng (2 dm², Standard – die bisherigen
-   * Operationen fallen sonst auf die Polygonrechnung zurück) bzw. großzügig (neue Operationen ohne Rückfall: 0,3 m² bzw. 2 %)
+   * Abweichung der abgeleiteten von der bisherigen Raumfläche, bis zu der abgeleitet wird: streng (1 dm², Standard – die bisherigen
+   * Operationen fallen sonst auf die Polygonrechnung zurück) bzw. etwas weiter (neue Operationen ohne Rückfall: 2 dm²)
    */
   tolerant?: boolean;
 }
@@ -111,20 +111,20 @@ export interface GraphEditResult {
   split: { from: string; to: string }[];
 }
 
-const SIG_MM = 1000;
 /** abgeleitete Fläche passt zum Raum (Modellfläche bzw. Polygon der Variante), wenn sie so wenig abweicht */
 const MATCH_M2 = 0.01;
 const MATCH_REL = 0;
-/** Kennung einer Fläche (lichte Ringe auf Millimeter) */
-function sig(f: Face): string {
-  const ring = (r: readonly Pt[]) => {
-    const pts = r.map((p) => `${Math.round(p[0] * SIG_MM)},${Math.round(p[1] * SIG_MM)}`);
-    let k = 0;
-    for (let i = 1; i < pts.length; i++) if (pts[i]! < pts[k]!) k = i;
-    return [...pts.slice(k), ...pts.slice(0, k)].join(';');
-  };
-  return [ring(f.clear.length ? f.clear : f.axis), ...f.clearHoles.map(ring).sort()].join('|');
+/** neue Operationen (ohne Rückfall): bis 2 dm² (Rundung der Generator-Flächen) */
+const TOLERANT_M2 = 0.02;
+/** dieselbe Fläche: gleiche Fläche (±1 dm²·10⁻²), gleich viele Ecken und Löcher, jede Ecke höchstens 1 mm neben einer der anderen */
+function sameFace(a: Face, b: Face): boolean {
+  if (Math.abs(a.area - b.area) > 1e-3 || Math.abs(a.axisArea - b.axisArea) > 1e-3) return false;
+  const ra = a.clear.length ? a.clear : a.axis, rb = b.clear.length ? b.clear : b.axis;
+  if (ra.length !== rb.length || a.clearHoles.length !== b.clearHoles.length) return false;
+  const near = (x: readonly Pt[], y: readonly Pt[]) => x.every((p) => y.some((q) => Math.abs(p[0] - q[0]) <= SAME_M && Math.abs(p[1] - q[1]) <= SAME_M));
+  return near(ra, rb) && near(rb, ra) && a.clearHoles.every((h, i) => near(h, b.clearHoles[i]!));
 }
+const SAME_M = 0.001;
 
 type MP = [number, number][][][];
 const asPoly = (f: Face): [number, number][][] => [f.clear, ...f.clearHoles].map((r) => [...r, r[0]!].map((p) => [p[0], p[1]] as [number, number]));
@@ -171,10 +171,12 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
   lastGraphFailure = null;
   if (!edit(g1)) return fail('edit');
   const F1 = deriveFaces(g1);
-  const s0 = new Map<string, Face>(), s1 = new Set<string>();
-  for (const f of F0) s0.set(sig(f), f);
-  for (const f of F1) s1.add(sig(f));
-  const changedF1 = F1.filter((f) => !s0.has(sig(f)));
+  // gleiche Flächen vorher/nachher (Ecken bis 1 mm): Räume darin bleiben unberührt
+  const same0 = new Set<Face>(), same1 = new Set<Face>();
+  for (const f1 of F1) for (const f0 of F0) if (!same0.has(f0) && sameFace(f0, f1)) { same0.add(f0); same1.add(f1); break; }
+  const changedF1 = F1.filter((f) => !same1.has(f));
+  // eingeschnürte Fläche (zwei Teile, nur über einen Wandkopf verbunden): nicht eindeutig ableitbar
+  for (const f of changedF1) if (f.pinched) return fail('pinched');
 
   // Räume und ihre Fläche vorher
   const faceOf0 = new Map<string, Face | null>();
@@ -185,7 +187,7 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
   }
   const roomsIn = new Map<Face, string[]>();
   for (const [id, f] of faceOf0) if (f) roomsIn.set(f, [...(roomsIn.get(f) ?? []), id]);
-  const involved = part.rooms.filter((r) => { const f = faceOf0.get(r.id); return !!f && !s1.has(sig(f)); });
+  const involved = part.rooms.filter((r) => { const f = faceOf0.get(r.id); return !!f && !same0.has(f); });
   for (const r of involved) {
     // Fläche schon vorher nicht eindeutig (Lücke im Modell): hier keine Ableitung möglich
     if (r.unitId && (roomsIn.get(faceOf0.get(r.id)!)?.length ?? 0) > 1) return fail(`ambiguous:${r.id}`);
@@ -196,7 +198,7 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
   for (const r of unitInvolved) {
     const h = units.length ? dtoRoomIndex(units, part.frame, r.at as Pt) : null;
     const a = faceOf0.get(r.id)!.area;
-    const near = (ref: number) => Math.abs(a - ref) <= (opts.tolerant ? Math.max(0.3, ref * 0.02) : Math.max(MATCH_M2, ref * MATCH_REL));
+    const near = (ref: number) => Math.abs(a - ref) <= (opts.tolerant ? TOLERANT_M2 : Math.max(MATCH_M2, ref * MATCH_REL));
     if (!near(r.areaM2) && !(h && near(areaB(units[h.ui]!.rooms[h.ri]!.polygon)))) return fail(`mismatch:${r.id}:${a.toFixed(2)}/${r.areaM2.toFixed(2)}`);
   }
   // Nachfolger: Paare (Raum, neue Fläche) nach Überdeckung absteigend; jede Fläche und jeder Raum einmal (der Raum, der eine Fläche
@@ -250,7 +252,7 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
   // eine Fläche ohne Raum (Lücke im Modell, Nebenfläche ohne Schild) darf nicht in einem Raum aufgehen
   const seeded = new Set(roomsIn.keys());
   for (const f0 of F0) {
-    if (seeded.has(f0) || s1.has(sig(f0)) || f0.area < 0.05) continue;
+    if (seeded.has(f0) || same0.has(f0) || f0.area < 0.05) continue;
     for (const f of roomOfFace.keys()) if (overlap(f0, f) > 0.05) return fail(`absorb:${roomOfFace.get(f)}`);
   }
   if (opts.keepRooms && (merged.length || split.length)) return fail(`topology:${[...merged.map((m) => `${m.drop}>${m.keep}`), ...split.map((x) => `${x.from}<${x.to}`)].join(',')}`);
@@ -258,6 +260,17 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
   // ---- Variante: Zuordnung Modellraum → Raum der Variante, bevor sich Saatpunkte ändern ----
   const dtoOf = new Map<string, { ui: number; ri: number }>();
   for (const r of unitInvolved) { const h = dtoRoomIndex(units, part.frame, r.at as Pt); if (h) dtoOf.set(r.id, h); }
+  // jeder geänderte Raum braucht sein Polygon in der Variante (sonst ginge Fläche verloren); zwei Räume nie dasselbe
+  if (units.length) {
+    const used = new Set<string>();
+    for (const r of unitInvolved) {
+      const h = dtoOf.get(r.id);
+      if (!h) return fail(`nodto:${r.id}`);
+      const k = `${h.ui}:${h.ri}`;
+      if (used.has(k)) return fail(`shared:${r.id}`);
+      used.add(k);
+    }
+  }
 
   // ---- Wände schreiben ----
   const touched = writeWalls(part, g0, g1, opts.carry);
