@@ -186,7 +186,13 @@ export function removeWall(part: FpModel, units: FpUnit[], wallId: string): { un
   const wallIds = [...new Set([...keep.wallIds, ...drop.wallIds])].filter((id) => id !== w.id && part.walls.some((x) => x.id === id));
   part.rooms = part.rooms.filter((r) => r.id !== drop.id).map((r) => (r.id === keep.id ? { ...r, wallIds, at: [r4(at[0]), r4(at[1])], areaM2 } : r));
 
-  const next = units.map((u, ui) => (ui !== hk.ui ? u : { ...u, rooms: u.rooms.flatMap((r, ri) => (ri === hd.ri ? [] : ri === hk.ri ? [{ ...r, polygon: merged, areaM2 }] : [r])) }));
+  // Küche mit Wohnen bzw. Essen zusammengelegt: Name wie im Generator (offene Küche), Raumart bleibt die des Wohnraums
+  const merges = new Set([units[hl.ui]!.rooms[hl.ri]!.type, units[hr.ui]!.rooms[hr.ri]!.type]);
+  const openKitchen = merges.has('KUECHE') && (merges.has('WOHNEN') || merges.has('ESSEN') || merges.has('WOHNKUECHE'));
+  const label = openKitchen ? (merges.has('ESSEN') || /essen/i.test(units[hk.ui]!.rooms[hk.ri]!.label) ? 'Wohnen/Kochen/Essen' : 'Wohnen/Kochen') : null;
+  const keepType = openKitchen && units[hk.ui]!.rooms[hk.ri]!.type === 'KUECHE' ? 'WOHNEN' : null;
+  if (keepType) part.rooms = part.rooms.map((r) => (r.id === keep.id ? { ...r, type: keepType } : r));
+  const next = units.map((u, ui) => (ui !== hk.ui ? u : { ...u, rooms: u.rooms.flatMap((r, ri) => (ri === hd.ri ? [] : ri === hk.ri ? [{ ...r, polygon: merged, areaM2, ...(label ? { label } : {}), ...(keepType ? { type: keepType } : {}) }] : [r])) }));
   return { units: next, touched: [], keptRoom: keep.id, removedRoom: drop.id };
 }
 

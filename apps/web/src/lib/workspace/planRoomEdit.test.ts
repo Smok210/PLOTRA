@@ -391,6 +391,7 @@ describe('Haus 2 (Neustadt, 4 WE mit Küche, Schlafen, Zimmer)', () => {
     const types = res.variant.units[2]!.rooms.map((r) => r.type);
     expect(types).not.toContain('KUECHE');
     const wohnen = res.variant.units[2]!.rooms.find((r) => r.type === 'WOHNEN')!;
+    expect(wohnen.label).toBe('Wohnen/Kochen');
     expect(wohnen.areaM2).toBeGreaterThan(22.3 + 7.6);
     expect(wohnen.areaM2).toBeLessThan(22.3 + 7.6 + 0.5);
   });
