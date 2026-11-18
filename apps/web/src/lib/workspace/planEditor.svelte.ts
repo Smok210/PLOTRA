@@ -102,9 +102,13 @@ class PlanEditor {
     this.selection = null;
     if (!api) return;
     try {
-      const list = await api.list(projectId, scenarioId);
+      let list = await api.list(projectId, scenarioId);
       if (this.#projectId !== projectId || this.#scenarioId !== scenarioId) return;
       const next: Record<string, Entry> = {};
+      // leere Bearbeitungen (alles zurückgenommen, vor dem 18.11. so gespeichert) frieren nichts ein: nicht laden, auf dem Server löschen
+      const empty = list.filter((e) => !e.ops.length);
+      if (!readOnly) for (const e of empty) void api.remove(projectId, scenarioId, e.buildingId, e.blockIndex).catch(() => undefined);
+      list = list.filter((e) => e.ops.length > 0);
       for (const e of list) next[keyOf(e.buildingId, e.blockIndex)] = { buildingId: e.buildingId, blockIndex: e.blockIndex, variantKey: e.variantKey, generatorVersion: e.generatorVersion, base: null, ops: e.ops, redo: [], revision: e.revision, save: 'saved', error: null };
       this.entries = { ...next, ...this.entries };
       // Ausgangsfassungen gleich nachladen: bearbeitete Abschnitte gelten auch ohne berechneten Plan (effectivePlans)
@@ -425,6 +429,25 @@ class PlanEditor {
       if (!e || !this.#api || !e.base || e.save === 'saving') continue;
       // nichts mehr zu speichern und nie gespeichert: der Eintrag bleibt lokal (leere Bearbeitung)
       if (!e.ops.length && e.revision === 0) { this.entries[k] = { ...e, save: 'idle' }; continue; }
+      // alles zurückgenommen, aber schon gespeichert: die Bearbeitung auf dem Server löschen (Browsertest 18.11.: sonst fror die leere
+      // Bearbeitung den Plan dauerhaft ein und verdeckte spätere Neuberechnungen, ohne Kennzeichen „bearbeitet“). Lokal bleibt der
+      // Eintrag mit Ausgangsfassung und Wiederholen-Stapel; ein Wiederholen speichert wieder mit Ausgangsfassung (revision 0).
+      if (!e.ops.length) {
+        this.entries[k] = { ...e, save: 'saving' };
+        try {
+          await this.#api.remove(this.#projectId, this.#scenarioId, e.buildingId, e.blockIndex);
+          const cur = this.entries[k];
+          if (!cur) continue;
+          const again = cur.ops.length > 0;
+          this.entries[k] = { ...cur, revision: 0, save: again ? 'dirty' : 'saved', error: null };
+          this.#clearCheck(k);
+          if (again) this.#schedule(k);
+        } catch (err) {
+          const cur = this.entries[k];
+          if (cur) this.entries[k] = { ...cur, save: 'error', error: err instanceof Error ? err.message : 'save' };
+        }
+        continue;
+      }
       const ops = compactOps(e.ops);
       const sent = e.ops;
       this.entries[k] = { ...e, save: 'saving' };
@@ -466,6 +489,10 @@ export function transferOps(next: FpVariant, ops: readonly PlanOp[]): { kept: Pl
 async function saveDetached(api: PlanEditApi, projectId: string, scenarioId: string, entries: readonly Entry[]): Promise<void> {
   for (const e of entries) {
     if (e.save !== 'dirty' || !e.base || (!e.ops.length && e.revision === 0)) continue;
+    if (!e.ops.length) {
+      try { await api.remove(projectId, scenarioId, e.buildingId, e.blockIndex); } catch { /* bleibt eingefroren bis zum nächsten Öffnen */ }
+      continue;
+    }
     try {
       await api.save(projectId, scenarioId, e.buildingId, e.blockIndex, {
         variantKey: e.variantKey, generatorVersion: e.generatorVersion, ops: compactOps(e.ops), ...(e.revision === 0 ? { base: e.base } : { ifRevision: e.revision })

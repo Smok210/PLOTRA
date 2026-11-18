@@ -62,6 +62,29 @@ describe('planEditor', () => {
     expect(s && 'res' in s && s.res.parts![0]!.furniture[0]!.t).toBe(2);
     expect(s && 'base' in s && (s.base.model as { furniture: { t: number }[] }[])[0]!.furniture[0]!.t).toBe(3);
   });
+  it('leere gespeicherte Bearbeitung wird beim Laden nicht übernommen und gelöscht', async () => {
+    f.store.set('b9:0', { edit: { buildingId: 'b9', blockIndex: 0, variantKey: 'v', generatorVersion: null, ops: [], revision: 3 }, base: variant() });
+    await planEditor.connect('p', 's2', f.api);
+    expect(planEditor.entry('b9', 0)).toBeUndefined();
+    await Promise.resolve();
+    expect(f.store.size).toBe(0);
+  });
+  it('alles zurückgenommen: die gespeicherte Bearbeitung wird gelöscht und friert den Plan nicht mehr ein; Wiederholen speichert neu', async () => {
+    planEditor.begin('b1', 0, variant(), 'gen-1');
+    planEditor.push('b1', 0, move(2));
+    await planEditor.flush();
+    expect(f.store.size).toBe(1);
+    planEditor.undo('b1', 0);
+    await planEditor.flush();
+    expect(f.calls).toContain('remove');
+    expect(f.store.size).toBe(0);
+    expect(planEditor.frozen('b1').blocks).toEqual([]);
+    expect(planEditor.canRedo('b1', 0)).toBe(true);
+    planEditor.redo('b1', 0);
+    await planEditor.flush();
+    expect(f.calls.at(-1)).toBe('save+base');
+    expect(f.store.get('b1:0')!.edit.ops).toEqual([move(2)]);
+  });
   it('Vorschau beim Ziehen zeigt sich sofort und zählt nicht als Schritt; Rückgängig und Wiederholen', () => {
     planEditor.begin('b1', 0, variant());
     planEditor.setPreview('b1', 0, move(1.5));
