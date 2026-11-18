@@ -113,6 +113,13 @@ describe('Signale aus der Ausgangsfassung (L-a, rein)', () => {
     expect(json).not.toMatch(/"x"|"y"|polygon|outline|address|lat|lon/i);
   });
 
+  it('Glied einer Gruppe einzeln verschoben (E0): Signal nennt das Hauptmöbel', () => {
+    const s = deriveSignals(BASE, [], [{ op: 'furniture.move', id: 'm6', t: 5, offset: 1.5, rotation: 270, refWallId: 'w12' }]);
+    expect(s).toHaveLength(1);
+    expect(s[0]!.detail).toMatchObject({ furniture: 'couchtisch', memberOf: 'sofa' });
+    expect(deriveSignals(BASE, [], [{ op: 'furniture.move', id: 'm5', t: 5, offset: 0.1, rotation: 270 }])[0]!.detail).not.toHaveProperty('memberOf');
+  });
+
   it('Möbel, Türen, Raumtyp; nur neue bzw. geänderte Operationen gegenüber der vorigen Fassung', () => {
     const prev: PlanOp[] = [...GROW_BATH];
     const next: PlanOp[] = [

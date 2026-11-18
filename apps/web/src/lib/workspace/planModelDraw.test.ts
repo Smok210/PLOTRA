@@ -158,11 +158,16 @@ describe('drawFromModel: echte Pläne (Mickten)', () => {
       expect(pm.looseFurniture).toHaveLength(0);
       const drawnFurn = dr.filter((d) => d.s === 'furniture');
       expect(pm.symbols.reduce((n, s) => n + s.shapes.length, 0)).toBe(drawnFurn.length);
+      // Glieder einer Gruppe (Stühle, Couchtisch) sind eigene Symbole; ihre Linien stehen in der Zeichnung beim Hauptmöbel
+      expect(pm.symbols.some((s) => s.group)).toBe(true);
+      const used = new Set<FpDraw>();
       for (const s of pm.symbols) {
-        const own = drawnFurn.filter((d) => d.e === s.id);
-        s.shapes.forEach((sh, i) => {
+        const own = drawnFurn.filter((d) => d.e === (s.group ?? s.id));
+        s.shapes.forEach((sh) => {
           const back = sh.p.map(([x, y]) => ({ x: s.o.x + s.ux.x * x + s.uy.x * y, y: s.o.y + s.ux.y * x + s.uy.y * y }));
-          back.forEach((p, k) => expect(dist(p, own[i].p[k]), `Symbol ${s.id}`).toBeLessThan(1e-6));
+          const hit = own.find((d) => !used.has(d) && d.p.length === back.length && back.every((p, k) => dist(p, d.p[k]) < 1e-6));
+          expect(hit, `Symbol ${s.id}`).toBeTruthy();
+          used.add(hit!);
         });
         // Rahmen des Objekts rechtwinklig und unverzerrt
         expect(Math.hypot(s.ux.x, s.ux.y)).toBeCloseTo(1, 3);

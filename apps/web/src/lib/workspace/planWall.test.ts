@@ -109,7 +109,9 @@ describe('wall.move', () => {
 describe('Möbel an verschobenen Wänden', () => {
   it('an der Wandfläche: wandern mit; frei im Raum (nur auf die Wand bezogen): bleiben an ihrem Platz', () => {
     const p0 = part();
-    const free = p0.furniture.find((f) => { const w = p0.walls.find((x) => x.id === f.refWallId); return w && isMovableWall(w) && wallChain(p0, w.id) && Math.abs(f.offset) - w.thickness / 2 > 0.05; })!;
+    // Glieder einer Gruppe folgen ihrem Hauptmöbel (E0) – hier eines, dessen Hauptmöbel an einer anderen Wand steht
+    const mainWall = (f: (typeof p0.furniture)[number]) => p0.furniture.find((x) => x.id === (f.group ?? f.id))!.refWallId;
+    const free = p0.furniture.find((f) => { const w = p0.walls.find((x) => x.id === f.refWallId); return mainWall(f) !== f.refWallId && w && isMovableWall(w) && wallChain(p0, w.id) && Math.abs(f.offset) - w.thickness / 2 > 0.05; })!;
     const atFace = p0.furniture.find((f) => f.refWallId === 'w36')!;
     expect(free).toBeTruthy();
     for (const f of [free, atFace]) {

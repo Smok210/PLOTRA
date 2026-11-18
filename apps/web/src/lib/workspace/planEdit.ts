@@ -388,64 +388,76 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[]): PlanEditR
   let units = base.units;
   let skipped = 0;
   for (const op of ops) {
+    // Gruppen (Stühle am Tisch, Couchtisch am Sofa): bewegt eine Operation das Hauptmöbel, folgen die Glieder starr (E0)
+    const poses = groupPoses(parts);
+    applyOne(op);
+    if (poses.size) followGroups(parts, poses);
+  }
+  function applyOne(op: PlanOp): void {
     if (op.op === 'furniture.move') {
       const part = partOfFurniture(parts, op.id);
       const f = part?.furniture.find((x) => x.id === op.id);
       const ref = op.refWallId === undefined ? f?.refWallId : op.refWallId;
-      if (!part || !f || (ref && !part.walls.some((w) => w.id === ref))) { skipped++; continue; }
+      if (!part || !f || (ref && !part.walls.some((w) => w.id === ref))) { skipped++; return; }
       f.t = op.t; f.offset = op.offset; f.rotation = op.rotation; f.refWallId = ref ?? null;
       // der Raum folgt der neuen Lage (Möbel dürfen den Raum wechseln; sonst unterschieden sich Hinzufügen + Verschieben und
       // Hinzufügen an der neuen Stelle, die compactOps daraus macht – Fuzz 18.11.)
       if (catalog.has(f.id)) f.roomId = roomAtFurniture(part, { units }, f) ?? f.roomId;
     } else if (op.op === 'furniture.remove') {
       const part = partOfFurniture(parts, op.id);
-      if (!part) { skipped++; continue; }
+      if (!part) { skipped++; return; }
       const main = part.furniture.find((x) => x.id === op.id)!;
-      const key = main.group ?? main.id;
+      // ein Glied (Stuhl) allein; das Hauptmöbel mit seiner Gruppe
+      if (main.group !== undefined && main.group !== main.id) {
+        removed.add(main.id);
+        part.furniture = part.furniture.filter((x) => x.id !== main.id);
+        return;
+      }
+      const key = main.id;
       removed.add(key);
       part.furniture = part.furniture.filter((x) => x.id !== key && x.group !== key);
     } else if (op.op === 'door.move') {
       const part = partOfDoor(parts, op.id);
       const d = part?.doors.find((x) => x.id === op.id);
-      if (!part || !d) { skipped++; continue; }
+      if (!part || !d) { skipped++; return; }
       d.t = op.t;
       touchedWalls.add(d.wallId);
     } else if (op.op === 'door.flip') {
       const part = partOfDoor(parts, op.id);
       const d = part?.doors.find((x) => x.id === op.id);
-      if (!part || !d) { skipped++; continue; }
+      if (!part || !d) { skipped++; return; }
       if (op.hinge) d.hinge = op.hinge;
       if (op.swingInto !== undefined) d.swingInto = op.swingInto;
     } else if (op.op === 'room.rename') {
       const part = partOfRoom(parts, op.id);
       const hit = part ? dtoRoomOf({ units }, part, op.id) : null;
-      if (!part || !hit) { skipped++; continue; }
+      if (!part || !hit) { skipped++; return; }
       units = units.map((u, ui) => (ui !== hit.ui ? u : { ...u, rooms: u.rooms.map((r, ri) => (ri !== hit.ri ? r : { ...r, ...(op.label !== undefined ? { label: op.label } : {}), ...(op.type !== undefined ? { type: op.type } : {}) })) }));
       if (op.type !== undefined) part.rooms = part.rooms.map((r) => (r.id === op.id ? { ...r, type: op.type! } : r));
     } else if (op.op === 'wall.move') {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
       const r = part ? moveWall(part, units, op.id, op.delta) : null;
-      if (!r) { skipped++; continue; }
+      if (!r) { skipped++; return; }
       units = r.units;
       for (const id of r.touched) touchedWalls.add(id);
     } else if (op.op === 'wall.remove') {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
       const r = part ? removeWall(part, units, op.id) : null;
-      if (!r) { skipped++; continue; }
+      if (!r) { skipped++; return; }
       units = r.units;
       newRooms.delete(r.removedRoom);
       touchedWalls.delete(op.id);
     } else if (op.op === 'wall.add') {
       const part = partOfRoom(parts, op.roomId);
       const r = part ? addWall(part, units, op) : null;
-      if (!r) { skipped++; continue; }
+      if (!r) { skipped++; return; }
       units = r.units;
       for (const id of r.touched) touchedWalls.add(id);
       newRooms.add(r.newRoom);
     } else if (op.op === 'door.add') {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.wallId));
       const w = part?.walls.find((x) => x.id === op.wallId);
-      if (!part || !w || w.kind !== 'innen' || !(w.thickness > 0) || parts.some((p) => p.doors.some((d) => d.id === op.id))) { skipped++; continue; }
+      if (!part || !w || w.kind !== 'innen' || !(w.thickness > 0) || parts.some((p) => p.doors.some((d) => d.id === op.id))) { skipped++; return; }
       const width = op.width ?? NEW_DOOR.width;
       const k = width / NEW_DOOR.width;
       part.doors.push({ id: op.id, wallId: w.id, t: op.t, width, height: NEW_DOOR.height, clearWidth: Math.round(NEW_DOOR.clearWidth * k * 1000) / 1000, clearHeight: NEW_DOOR.clearHeight, hinge: 'a', swing: 'in', swingInto: w.roomLeft ?? w.roomRight ?? null, kind: 'innen', rooms: [w.roomLeft ?? null, w.roomRight ?? null] });
@@ -454,12 +466,12 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[]): PlanEditR
       const part = partOfDoor(parts, op.id);
       const d = part?.doors.find((x) => x.id === op.id);
       // nur Innentüren: Wohnungseingang und Freisitztür gehören zur Teilung bzw. Fassade
-      if (!part || !d || d.kind !== 'innen') { skipped++; continue; }
+      if (!part || !d || d.kind !== 'innen') { skipped++; return; }
       part.doors = part.doors.filter((x) => x.id !== op.id);
       touchedWalls.add(d.wallId);
     } else if (op.op === 'furniture.add') {
       const part = op.refWallId ? parts.find((p) => p.walls.some((w) => w.id === op.refWallId)) : undefined;
-      if (!part || parts.some((p) => p.furniture.some((f) => f.id === op.id)) || !(op.w > 0) || !(op.d > 0)) { skipped++; continue; }
+      if (!part || parts.some((p) => p.furniture.some((f) => f.id === op.id)) || !(op.w > 0) || !(op.d > 0)) { skipped++; return; }
       const f: FpModelFurniture = { id: op.id, type: op.type, roomId: '', refWallId: op.refWallId, t: op.t, offset: op.offset, rotation: op.rotation, w: op.w, d: op.d };
       f.roomId = roomAtFurniture(part, { units }, f) ?? '';
       part.furniture.push(f);
@@ -468,7 +480,7 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[]): PlanEditR
       const part = partOfFurniture(parts, op.id);
       const f = part?.furniture.find((x) => x.id === op.id);
       const ref = op.refWallId === undefined ? f?.refWallId : op.refWallId;
-      if (!part || !f || f.group !== undefined && f.group !== f.id || !(op.w > 0) || !(op.d > 0) || (ref && !part.walls.some((w) => w.id === ref))) { skipped++; continue; }
+      if (!part || !f || f.group !== undefined && f.group !== f.id || !(op.w > 0) || !(op.d > 0) || (ref && !part.walls.some((w) => w.id === ref))) { skipped++; return; }
       f.type = op.type; f.w = op.w; f.d = op.d; f.t = op.t; f.offset = op.offset; f.rotation = op.rotation; f.refWallId = ref ?? null;
       // die Gruppe (Stühle, Couchtisch) gehört zum alten Möbel
       part.furniture = part.furniture.filter((x) => x.id === f.id || x.group !== f.id);
@@ -480,6 +492,53 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[]): PlanEditR
   }
   return { variant: withAreas(base, units, parts), parts, touchedWalls, removed, catalog, newRooms, skipped };
 }
+
+/** Lage (Rückseite, Drehung) der Hauptmöbel mit Gruppe und ihrer Glieder vor einer Operation */
+type GroupPoses = Map<string, { back: FpModelPt; rotation: number; members: Map<string, FpModelPt | null> }>;
+function groupPoses(parts: readonly FpModel[]): GroupPoses {
+  const out: GroupPoses = new Map();
+  for (const part of parts) {
+    const members = part.furniture.filter((x) => x.group !== undefined && x.group !== x.id);
+    if (!members.length) continue;
+    for (const f of part.furniture) {
+      if (f.group !== undefined && f.group !== f.id) continue;
+      const own = members.filter((m) => m.group === f.id);
+      const back = own.length ? furnitureBack(part, f) : null;
+      if (back) out.set(f.id, { back, rotation: f.rotation, members: new Map(own.map((m) => [m.id, furnitureBack(part, m)])) });
+    }
+  }
+  return out;
+}
+/**
+ * Glieder folgen ihrem Hauptmöbel: hat sich dessen Lage geändert, werden sie um dieselbe Drehung und Verschiebung mitgeführt
+ * (Bezugswand bleibt, Lage darauf neu). Glieder, die die Operation selbst bewegt hat, bleiben, wie sie sind.
+ */
+function followGroups(parts: readonly FpModel[], before: GroupPoses): void {
+  for (const part of parts) {
+    for (const f of part.furniture) {
+      const was = before.get(f.id);
+      if (!was) continue;
+      const back = furnitureBack(part, f);
+      if (!back) continue;
+      const dDeg = f.rotation - was.rotation;
+      if (Math.hypot(back[0] - was.back[0], back[1] - was.back[1]) < 1e-6 && Math.abs(dDeg) < 1e-9) continue;
+      const rad = (dDeg * Math.PI) / 180, c = Math.cos(rad), sn = Math.sin(rad);
+      for (const m of part.furniture) {
+        if (m.group !== f.id || m.id === f.id) continue;
+        const mb0 = was.members.get(m.id);
+        const mb = furnitureBack(part, m);
+        if (!mb0 || !mb || Math.hypot(mb[0] - mb0[0], mb[1] - mb0[1]) > 1e-6) continue;
+        const vx = mb0[0] - was.back[0], vy = mb0[1] - was.back[1];
+        const p: FpModelPt = [back[0] + c * vx - sn * vy, back[1] + sn * vx + c * vy];
+        const ax = part.walls.filter((w) => w.id === m.refWallId).map(axisOf)[0];
+        if (!ax) continue;
+        const { t, offset } = onAxis(ax, p);
+        m.t = r4(t); m.offset = r4(offset); m.rotation = normDeg(m.rotation + dDeg);
+      }
+    }
+  }
+}
+const r4 = (n: number): number => Math.round(n * 10000) / 10000;
 
 /** Raum (Modell), in dem die Mitte eines Möbels steht */
 function roomAtFurniture(part: FpModel, v: Pick<FpVariant, 'units'>, f: FpModelFurniture): string | null {

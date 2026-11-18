@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { applyPlanOps, checkPlanEdit, clampDoorT, compactOps, dtoRoomOf, furnitureBack, furnitureRect, placeFurniture, rotateFurniture, toModel, MIN_PIER_M, type PlanOp } from './planEdit';
 import { drawFromModel } from './planModelDraw';
+import { transferOps } from './planEditor.svelte';
 import { fpModelToBuilding, type FpModel, type FpVariant } from './floorPlanDto';
 
 const FRAME = { o: { x: 0, y: 0 }, ox: { x: 100, y: 0 }, oy: { x: 0, y: 100 } };
@@ -271,5 +272,64 @@ describe('Möbel: Kollision mit Wänden und Fang (E0)', () => {
     // Mitte unter w1 im Raum r2, Rückseite zeigt nach unten (Drehung 180): fängt an der Unterseite von w1, nicht an w2 o. Ä.
     const pl = placeFurniture(p, m2, [3, -0.15], 180);
     expect(pl).toMatchObject({ refWallId: 'w1', offset: -0.1, snapped: true });
+  });
+});
+
+describe('Gruppenglieder einzeln (E0)', () => {
+  // m3 (Stuhl) ist Glied von m2 (Schrank an w1)
+  const base = variant();
+  const backOf = (res: ReturnType<typeof applyPlanOps>, id: string) => { const p = res.parts![0]!; return furnitureBack(p, p.furniture.find((f) => f.id === id)!)!; };
+  it('ein Glied lässt sich allein verschieben; das Hauptmöbel bleibt', () => {
+    const ops: PlanOp[] = [{ op: 'furniture.move', id: 'm3', t: 4, offset: 1.5, rotation: 90, refWallId: 'w1' }];
+    const res = applyPlanOps(base, ops);
+    expect(res.skipped).toBe(0);
+    expect(backOf(res, 'm3')).toEqual([4, 1.5]);
+    expect(backOf(res, 'm2')).toEqual([3, 0.1]);
+  });
+  it('verschiebt und dreht man das Hauptmöbel, folgen die Glieder starr', () => {
+    // Schrank 1 m nach rechts: Stuhl ebenso; dann Schrank um 90° um seine Rückseite: Stuhl dreht mit
+    const moved = applyPlanOps(base, [{ op: 'furniture.move', id: 'm2', t: 4, offset: 0.1, rotation: 0 }]);
+    expect(backOf(moved, 'm3')[0]).toBeCloseTo(4, 6);
+    expect(backOf(moved, 'm3')[1]).toBeCloseTo(0.9, 6);
+    const turned = applyPlanOps(base, [{ op: 'furniture.move', id: 'm2', t: 3, offset: 0.1, rotation: 90 }]);
+    const m3 = turned.parts![0]!.furniture.find((f) => f.id === 'm3')!;
+    expect(m3.rotation).toBe(90);
+    expect(backOf(turned, 'm3')[0]).toBeCloseTo(3 - 0.8, 6);
+    expect(backOf(turned, 'm3')[1]).toBeCloseTo(0.1, 6);
+    // ein vorher einzeln verschobenes Glied folgt danach ebenso (relativ zu seiner neuen Lage)
+    const both = applyPlanOps(base, [{ op: 'furniture.move', id: 'm3', t: 3.5, offset: 1, rotation: 0 }, { op: 'furniture.move', id: 'm2', t: 3.5, offset: 0.1, rotation: 0 }]);
+    expect(backOf(both, 'm3')[0]).toBeCloseTo(4, 6);
+  });
+  it('Entfernen eines Glieds entfernt nur das Glied; Entfernen des Hauptmöbels die ganze Gruppe', () => {
+    const one = applyPlanOps(base, [{ op: 'furniture.remove', id: 'm3' }]);
+    expect(one.parts![0]!.furniture.map((f) => f.id)).toEqual(['m1', 'm2']);
+    expect([...one.removed]).toEqual(['m3']);
+    const all = applyPlanOps(base, [{ op: 'furniture.remove', id: 'm2' }]);
+    expect(all.parts![0]!.furniture.map((f) => f.id)).toEqual(['m1']);
+  });
+  it('Zeichnung: das Glied ist ein eigenes Symbol (greifbar) und steht nach dem Verschieben in seiner neuen Lage', () => {
+    // Zeichnung: Schrankumriss und Stuhlumriss, beide mit Verweis auf das Hauptmöbel m2
+    const v = variant();
+    const wardrobe = { s: 'furniture', k: 'poly', e: 'm2', p: [{ x: 2.4, y: 0.1 }, { x: 3.6, y: 0.1 }, { x: 3.6, y: 0.7 }, { x: 2.4, y: 0.7 }] } as const;
+    const chair = { s: 'furniture', k: 'poly', e: 'm2', p: [{ x: 2.8, y: 0.9 }, { x: 3.2, y: 0.9 }, { x: 3.2, y: 1.3 }, { x: 2.8, y: 1.3 }] } as const;
+    v.drawing = [...v.drawing!, wardrobe, chair];
+    const m0 = drawFromModel(v)!;
+    expect(m0.symbols.map((s) => [s.id, s.group ?? null, s.shapes.length])).toEqual([['m2', null, 1], ['m3', 'm2', 1]]);
+    const res = applyPlanOps(v, [{ op: 'furniture.move', id: 'm3', t: 4, offset: 1.5, rotation: 0, refWallId: 'w1' }]);
+    const m1 = drawFromModel(v, { parts: res.parts!, touchedWalls: res.touchedWalls, removed: res.removed, catalog: res.catalog })!;
+    const sy = m1.symbols.find((s) => s.id === 'm3')!;
+    expect(sy.o.x).toBeCloseTo(4, 6);
+    expect(sy.o.y).toBeCloseTo(1.5, 6);
+    expect(m1.symbols.find((s) => s.id === 'm2')!.o).toEqual(m0.symbols.find((s) => s.id === 'm2')!.o);
+    // entfernt: kein Symbol mehr, der Schrank bleibt
+    const gone = applyPlanOps(v, [{ op: 'furniture.remove', id: 'm3' }]);
+    expect(drawFromModel(v, { parts: gone.parts!, touchedWalls: gone.touchedWalls, removed: gone.removed, catalog: gone.catalog })!.symbols.map((s) => s.id)).toEqual(['m2']);
+  });
+  it('compactOps fasst Ziehen eines Glieds zusammen; transferOps trägt es auf eine neue Fassung', () => {
+    const ops: PlanOp[] = [{ op: 'furniture.move', id: 'm3', t: 3.5, offset: 1, rotation: 0 }, { op: 'furniture.move', id: 'm3', t: 3.6, offset: 1, rotation: 0 }];
+    expect(compactOps(ops)).toEqual([ops[1]]);
+    const { kept, dropped } = transferOps(variant(), [...compactOps(ops), { op: 'furniture.remove', id: 'm3' }]);
+    expect(kept).toHaveLength(2);
+    expect(dropped).toEqual([]);
   });
 });

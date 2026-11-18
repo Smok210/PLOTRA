@@ -32,6 +32,8 @@ export interface PmWindow { id: string; frame: PtM[] | null; lines: [PtM, PtM][]
 export interface PmSymbol {
   id: string;
   type: string;
+  /** Glied einer Gruppe (Stuhl, Couchtisch): Kennung des Hauptmöbels */
+  group?: string;
   o: PtM;
   ux: PtM;
   uy: PtM;
@@ -61,6 +63,8 @@ const SAME_PIECE_M = 0.02;
 const SYMBOL_SLACK_M = 1.2;
 /** Toleranz, mit der der gezeichnete Umriss eines Möbels zu Länge und Tiefe im Modell passen muss */
 const SYMBOL_FIT_M = 0.03;
+/** Spiel, mit dem die Linien eines Glieds (Stuhl) in seinem Umriss liegen müssen */
+const MEMBER_SLACK_M = 0.03;
 /** Knoten gelten als berührt, wenn ein Wandende bzw. eine Wandachse so nah liegt (zusätzlich zur halben Wandstärke) */
 const NODE_TOL_M = 0.02;
 /** ein gezeichnetes Stück liegt im überstrichenen Band, wenn es mindestens so tief hineinragt */
@@ -242,23 +246,50 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
   const base0 = new Map(md0.furniture.map((f) => [f.id, f]));
   const catalog = new Set(edit?.catalog ?? []);
   if (md !== md0) for (const f of md.furniture) { const f0 = base0.get(f.id); if (!f0 || f0.type !== f.type || f0.w !== f.w || f0.d !== f.d) catalog.add(f.id); }
+  const place = (f: FpModelFurniture, sym: PmSymbol & { deg: number }): void => {
+    const now = edited.get(f.id);
+    // nicht mehr im bearbeiteten Modell (entfernt, mit dem Hauptmöbel getauscht)
+    if (md !== md0 && !now) return;
+    const axN = now?.refWallId ? axes.get(now.refWallId) : undefined;
+    // verschoben, gedreht oder an einer verschobenen Wand: gleicher Symbolinhalt, neuer Rahmen. Die Drehung des Symbols kann von der
+    // des Modells abweichen (siehe symbolOf) – diese Abweichung bleibt erhalten, sonst stünde das Möbel gespiegelt hinter der Wand
+    const { deg, ...base } = sym;
+    if (now && axN && (now.t !== f.t || now.offset !== f.offset || now.rotation !== f.rotation || now.refWallId !== f.refWallId || (now.refWallId && edit?.touchedWalls.has(now.refWallId)))) {
+      out.symbols.push({ ...base, ...poseOf(now, axN, B, now.rotation + (deg - f.rotation)) });
+    } else out.symbols.push(base);
+  };
   for (const f of md0.furniture) {
     const ds = furnDraw.get(f.id);
     if (!ds) continue;
     furnDraw.delete(f.id);
     if (edit?.removed.has(f.id) || catalog.has(f.id)) continue;
+    // Glieder einer Gruppe (Stühle, Couchtisch) als eigene Symbole (E0): jede Linie, die ganz im Umriss eines Glieds liegt, gehört ihm
+    const own: FpModelFurniture[] = [];
+    const memberSyms: { m: FpModelFurniture; sym: PmSymbol & { deg: number } }[] = [];
+    let rest = ds;
+    for (const m of members.get(f.id) ?? []) {
+      if (m.id === f.id) continue;
+      const ax0m = m.refWallId ? axes0.get(m.refWallId) : undefined;
+      // Umriss in der Drehung des Modells bzw. (Stufe 4 führt sie nicht immer nach) in Wandrichtung + k·90°: die mit den meisten Linien
+      let mine: FpDraw[] = [];
+      if (ax0m) {
+        const wallDeg = (Math.atan2(ax0m.ey, ax0m.ex) * 180) / Math.PI;
+        for (const deg of [m.rotation, wallDeg, wallDeg + 90, wallDeg + 180, wallDeg + 270]) {
+          const ring = memberRing(m, ax0m, B0, deg);
+          const hit = rest.filter((d) => d.p.every((q) => inConvex(q, ring, MEMBER_SLACK_M)));
+          if (hit.length > mine.length) mine = hit;
+        }
+      }
+      const sym = mine.length && ax0m ? symbolOf(m, ax0m, B0, mine, [m]) : null;
+      if (!sym) { own.push(m); continue; }
+      memberSyms.push({ m, sym });
+      rest = rest.filter((d) => !mine.includes(d));
+    }
     const ax0 = f.refWallId ? axes0.get(f.refWallId) : undefined;
-    const sym = ax0 ? symbolOf(f, ax0, B0, ds, members.get(f.id) ?? [f]) : null;
+    const sym = ax0 ? symbolOf(f, ax0, B0, rest, [f, ...own]) : null;
     if (!sym) { out.looseFurniture.push(...ds); continue; }
-    const now = edited.get(f.id);
-    const axN = now?.refWallId ? axes.get(now.refWallId) : undefined;
-    // verschoben oder gedreht: gleicher Symbolinhalt, neuer Rahmen
-    // verschoben, gedreht oder an einer verschobenen Wand: gleicher Symbolinhalt, neuer Rahmen. Die Drehung des Symbols kann von der
-    // des Modells abweichen (siehe symbolOf) – diese Abweichung bleibt erhalten, sonst stünde das Möbel gespiegelt hinter der Wand
-    if (now && axN && (now.t !== f.t || now.offset !== f.offset || now.rotation !== f.rotation || now.refWallId !== f.refWallId || (now.refWallId && edit?.touchedWalls.has(now.refWallId)))) {
-      const { deg, ...base } = sym;
-      out.symbols.push({ ...base, ...poseOf(now, axN, B, now.rotation + (deg - f.rotation)) });
-    } else { const { deg: _d, ...base } = sym; out.symbols.push(base); }
+    place(f, sym);
+    for (const { m, sym: ms } of memberSyms) if (!edit?.removed.has(m.id)) place(m, { ...ms, group: f.id });
   }
   // hinzugefügte und getauschte Möbel: Symbol aus dem Katalog in der Lage des bearbeiteten Modells
   if (catalog.size) {
@@ -357,6 +388,27 @@ export function penetrates(a: readonly PtM[], b: readonly PtM[], depth: number):
       for (const v of b) { const s = v.x * nx + v.y * ny; b0 = Math.min(b0, s); b1 = Math.max(b1, s); }
       if (Math.min(a1, b1) - Math.max(a0, b0) < depth) return false;
     }
+  }
+  return true;
+}
+
+/** Umriss eines Möbels (gebäudelokal) in der Lage des Modells */
+function memberRing(f: FpModelFurniture, ax: Axis, B: (p: FpModelPt) => PtM, deg: number): PtM[] {
+  const { o, ux, uy } = poseOf(f, ax, B, deg);
+  const h = f.w / 2;
+  return [[-h, 0], [h, 0], [h, f.d], [-h, f.d]].map(([x, y]) => ({ x: o.x + ux.x * x! + uy.x * y!, y: o.y + ux.y * x! + uy.y * y! }));
+}
+/** Punkt in der konvexen Fläche (beliebiger Umlaufsinn), mit Spiel */
+function inConvex(p: PtM, ring: readonly PtM[], slack: number): boolean {
+  let sign = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
+    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const c = ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / l;
+    if (Math.abs(c) <= slack) continue;
+    const sg = Math.sign(c);
+    if (sign && sg !== sign) return false;
+    sign = sg;
   }
   return true;
 }
