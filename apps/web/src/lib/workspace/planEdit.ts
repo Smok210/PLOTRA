@@ -10,6 +10,7 @@ import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpModel, type FpMode
 import type { PlanOp } from './planEditTypes';
 import { moveWall } from './planWall';
 import { NEW_DOOR, addWall, removeWall } from './planRoomEdit';
+import { applyOpeningOp, checkOpenings, isOpeningOp, mergeOpeningOps, type OpeningIssueCode } from './planOpening';
 export type { PlanOp } from './planEditTypes';
 
 export interface PlanEditResult {
@@ -29,7 +30,7 @@ export interface PlanEditResult {
   skipped: number;
 }
 
-export interface PlanIssue { id: string; code: 'MOEBEL-AUSSERHALB' | 'MOEBEL-UEBERLAPPT' | 'TUER-PFEILER' | 'TUER-AUSSERHALB' | 'RAUM-KLEIN' | 'RAUM-ZUGANG'; message_de: string }
+export interface PlanIssue { id: string; code: 'MOEBEL-AUSSERHALB' | 'MOEBEL-UEBERLAPPT' | 'TUER-PFEILER' | 'TUER-AUSSERHALB' | 'RAUM-KLEIN' | 'RAUM-ZUGANG' | OpeningIssueCode; message_de: string }
 
 /** kleinere Räume meldet die Prüfung (neu entstandene und durch Wände veränderte) */
 export const MIN_ROOM_M2 = 1.5;
@@ -305,6 +306,9 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[]): PlanEditR
       // die Gruppe (Stühle, Couchtisch) gehört zum alten Möbel
       part.furniture = part.furniture.filter((x) => x.id === f.id || x.group !== f.id);
       catalog.add(op.id);
+    } else if (isOpeningOp(op)) {
+      // Fenster und Türen (planOpening.ts)
+      if (!applyOpeningOp(parts, units, op, touchedWalls)) skipped++;
     }
   }
   return { variant: withAreas(base, units, parts), parts, touchedWalls, removed, catalog, newRooms, skipped };
@@ -442,6 +446,8 @@ export function checkPlanEdit(res: PlanEditResult, ops: readonly PlanOp[]): Plan
       if (others.some((o) => Math.abs(o.t - d.t) < (o.width + d.width) / 2 + MIN_PIER_M - 1e-6)) out.push({ id: d.id, code: 'TUER-PFEILER', message_de: 'Zwischen Tür und nächster Öffnung bleibt kein Pfeiler.' });
     }
   }
+  // Fenster und Türen: Pfeiler und Belichtung (planOpening.ts)
+  out.push(...checkOpenings(res, ops, out));
   return out;
 }
 
@@ -450,6 +456,9 @@ export function compactOps(ops: readonly PlanOp[]): PlanOp[] {
   const out: PlanOp[] = [];
   for (const op of ops) {
     const last = out[out.length - 1];
+    // Fenster und Türen (planOpening.ts): ersetzt bzw. hebt auf
+    const merged = last ? mergeOpeningOps(last, op) : undefined;
+    if (merged !== undefined) { out.pop(); if (merged) out.push(merged); continue; }
     if (last && last.op === 'wall.move' && op.op === 'wall.move' && last.id === op.id) {
       const delta = Math.round((last.delta + op.delta) * 10000) / 10000;
       if (Math.abs(delta) < 1e-6) out.pop();

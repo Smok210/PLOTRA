@@ -150,6 +150,27 @@ describe('Signale aus der Ausgangsfassung (L-a, rein)', () => {
     expect(json).not.toMatch(/"x"|"y"|polygon|outline|address|lat|lon/i);
   });
 
+  it('Fenster und Türen werden nur protokolliert (kein Beitrag zu Präferenzen)', () => {
+    const ops = [
+      { op: 'window.move', id: 'f3', t: 5.2 },
+      { op: 'window.resize', id: 'f3', width: 1.5 },
+      { op: 'window.add', id: 'nf1', wallId: 'w12', t: 2, width: 0.75 },
+      { op: 'window.remove', id: 'f6' },
+      { op: 'window.set', id: 'f4', frenchDoor: true },
+      { op: 'door.set', id: 'd2', width: 1.01 },
+      { op: 'door.set', id: 'd2', swing: 'sliding' },
+      { op: 'door.rehost', id: 'd3', wallId: 'w28', t: 1 },
+    ] as PlanOp[];
+    const s = deriveSignals(BASE, [], ops);
+    expect(s.map((x) => x.signal).sort()).toEqual(['door.rehost', 'door.set', 'window.add', 'window.move', 'window.remove', 'window.resize', 'window.set']);
+    expect(s.every((x) => x.dir === 0 && x.value === null)).toBe(true);
+    expect(s.find((x) => x.signal === 'door.set')!.label_de).toMatch(/^Tür 101 cm, Schiebetür/);
+    expect(s.find((x) => x.signal === 'window.resize')!.label_de).toMatch(/^Fenster auf 150 cm geändert/);
+    // zurückgenommen: kein Signal
+    expect(deriveSignals(BASE, ops, [])).toEqual([]);
+    expect(JSON.stringify(s.map((x) => x.context))).not.toMatch(/"x"|"y"|polygon|outline|address|lat|lon/i);
+  });
+
   it('Verdichtung: Gewichte aus eindeutigen Korrekturen, Einigkeit und Stufen begrenzt', () => {
     let id = 0;
     const row = (office: string, project: string, signal: string, roomType: string, otherType: string | null, value: number | null, dir: number) => ({

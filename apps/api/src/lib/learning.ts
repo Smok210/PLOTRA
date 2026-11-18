@@ -94,6 +94,7 @@ interface MWall { id: string; a: Pt2; b: Pt2; kind?: string; roomLeft?: string |
 interface MRoom { id: string; type?: string; areaM2?: number; unitId?: string | null }
 interface MDoor { id: string; kind?: string; wallId?: string; rooms?: string[]; hinge?: string; swingInto?: string | null }
 interface MFurn { id: string; type?: string; roomId?: string }
+interface MWin { id: string; wallId?: string; roomId?: string | null; width?: number; frenchDoor?: boolean }
 interface BaseUnit { index?: number; unitType?: string; persons?: number; polygon?: { x: number; y: number }[] }
 
 interface BaseIndex {
@@ -101,6 +102,7 @@ interface BaseIndex {
   rooms: Map<string, MRoom>;
   doors: Map<string, MDoor>;
   furniture: Map<string, MFurn>;
+  windows: Map<string, MWin>;
   units: Map<string, BaseUnit>;
   outline: { x: number; y: number }[];
   access: 'laubengang' | 'mittelgang' | 'spaenner' | null;
@@ -113,12 +115,13 @@ const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 function indexBase(base: unknown): BaseIndex {
   const b = (base && typeof base === 'object' ? base : {}) as { model?: unknown; units?: unknown; outline?: unknown };
   const parts = arr<Record<string, unknown>>(b.model);
-  const idx: BaseIndex = { walls: new Map(), rooms: new Map(), doors: new Map(), furniture: new Map(), units: new Map(), outline: arr(b.outline), access: null, unitCount: 0 };
+  const idx: BaseIndex = { walls: new Map(), rooms: new Map(), doors: new Map(), furniture: new Map(), windows: new Map(), units: new Map(), outline: arr(b.outline), access: null, unitCount: 0 };
   for (const p of parts) {
     for (const w of arr<MWall>(p.walls)) if (w && typeof w.id === 'string') idx.walls.set(w.id, w);
     for (const r of arr<MRoom>(p.rooms)) if (r && typeof r.id === 'string') idx.rooms.set(r.id, r);
     for (const d of arr<MDoor>(p.doors)) if (d && typeof d.id === 'string') idx.doors.set(d.id, d);
     for (const f of arr<MFurn>(p.furniture)) if (f && typeof f.id === 'string') idx.furniture.set(f.id, f);
+    for (const f of arr<MWin>(p.windows)) if (f && typeof f.id === 'string') idx.windows.set(f.id, f);
   }
   const units = arr<BaseUnit>(b.units);
   idx.unitCount = units.length;
@@ -214,6 +217,32 @@ function netEffect(ops: PlanOp[]): Map<string, unknown> {
       case 'furniture.swap':
         m.set(`furniture.swap:${o.id}`, { type: o.type, w: o.w });
         break;
+      // Fenster und Türen (nur Protokoll, kein Beitrag zu Präferenzen)
+      case 'window.move':
+        m.set(`window.move:${o.id}`, o.t);
+        break;
+      case 'window.resize':
+        m.set(`window.resize:${o.id}`, { width: o.width });
+        break;
+      case 'window.add':
+        m.set(`window.add:${o.id}`, { wallId: o.wallId, width: o.width, frenchDoor: o.frenchDoor ?? false });
+        break;
+      case 'window.remove':
+        m.set(`window.remove:${o.id}`, true);
+        break;
+      case 'window.set': {
+        const prev = (m.get(`window.set:${o.id}`) as Record<string, unknown> | undefined) ?? {};
+        m.set(`window.set:${o.id}`, { ...prev, ...(o.frenchDoor !== undefined ? { frenchDoor: o.frenchDoor } : {}), ...(o.sill !== undefined ? { sill: o.sill } : {}) });
+        break;
+      }
+      case 'door.set': {
+        const prev = (m.get(`door.set:${o.id}`) as Record<string, unknown> | undefined) ?? {};
+        m.set(`door.set:${o.id}`, { ...prev, ...(o.width !== undefined ? { width: o.width } : {}), ...(o.swing !== undefined ? { swing: o.swing } : {}) });
+        break;
+      }
+      case 'door.rehost':
+        m.set(`door.rehost:${o.id}`, { wallId: o.wallId });
+        break;
     }
   }
   return m;
@@ -224,7 +253,8 @@ function netEffect(ops: PlanOp[]): Map<string, unknown> {
 export interface FeedbackSignal {
   op: string;
   signal: 'room.area' | 'room.retype' | 'room.rename' | 'furniture.remove' | 'furniture.move' | 'door.flip' | 'door.move' | 'wall.move'
-    | 'room.merge' | 'room.split' | 'door.add' | 'door.remove' | 'furniture.add' | 'furniture.swap';
+    | 'room.merge' | 'room.split' | 'door.add' | 'door.remove' | 'furniture.add' | 'furniture.swap'
+    | 'window.move' | 'window.resize' | 'window.add' | 'window.remove' | 'window.set' | 'door.set' | 'door.rehost';
   elementId: string;
   roomType: string | null;
   otherType: string | null;
@@ -379,6 +409,41 @@ export function deriveSignals(base: unknown, prevOps: PlanOp[], nextOps: PlanOp[
       const rtp = typeOf(f?.roomId, after);
       const room = f?.roomId ? idx.rooms.get(f.roomId) : undefined;
       out.push({ op: kind, signal: kind, elementId: id, roomType: rtp, otherType: null, value: null, valueM: r2(nf.w), dir: 0, label_de: kind === 'furniture.add' ? `Möbel ${nf.type} hinzugefügt` : `Möbel ${f?.type ?? id} getauscht gegen ${nf.type} (${de(nf.w * 100, 0)} cm)`, detail: { furniture: nf.type, from: f?.type ?? null, widthM: r2(nf.w) }, context: { ...ctxBase, ...unitCtx(room?.unitId) } });
+    } else if (kind.startsWith('window.')) {
+      // Fenster: nur Protokoll (Raumtyp und Maße, ohne Lage)
+      if (!b) continue;
+      const f = idx.windows.get(id);
+      const rtp = typeOf(f?.roomId, after);
+      const room = f?.roomId ? idx.rooms.get(f.roomId) : undefined;
+      const v = b as { width?: number; frenchDoor?: boolean; sill?: number };
+      const what: Record<string, string> = {
+        'window.move': 'verschoben',
+        'window.resize': `auf ${de((v.width ?? 0) * 100, 0)} cm geändert`,
+        'window.add': `eingesetzt (${de((v.width ?? 0) * 100, 0)} cm${v.frenchDoor ? ', Fenstertür' : ''})`,
+        'window.remove': 'entfernt',
+        'window.set': v.frenchDoor === true ? 'zur Fenstertür' : v.frenchDoor === false ? 'zum Fenster mit Brüstung' : `Brüstung ${de(v.sill ?? 0)} m`,
+      };
+      out.push({
+        op: kind, signal: kind as FeedbackSignal['signal'], elementId: id, roomType: rtp, otherType: null, value: null, valueM: typeof v.width === 'number' ? r2(v.width) : null, dir: 0,
+        label_de: `Fenster ${what[kind] ?? 'geändert'}${rtp ? ` in ${rtp}` : ''}`,
+        detail: { ...(typeof v.width === 'number' ? { widthM: r2(v.width) } : {}), ...(typeof v.frenchDoor === 'boolean' ? { frenchDoor: v.frenchDoor } : {}), ...(typeof v.sill === 'number' ? { sillM: r2(v.sill) } : {}) },
+        context: { ...ctxBase, ...unitCtx(room?.unitId) },
+      });
+    } else if (kind === 'door.set' || kind === 'door.rehost') {
+      if (!b) continue;
+      const d = idx.doors.get(id);
+      const v = b as { width?: number; swing?: string; wallId?: string };
+      const w = kind === 'door.rehost' && v.wallId ? idx.walls.get(v.wallId) : undefined;
+      const ids = w ? [w.roomLeft, w.roomRight] : (d?.rooms ?? []);
+      const types = ids.map((r) => typeOf(r, after) ?? '?');
+      const room = ids.map((r) => (r ? idx.rooms.get(r) : undefined)).find((r) => r?.unitId);
+      const what = kind === 'door.rehost' ? 'auf andere Wand gesetzt' : [v.width !== undefined ? `${de(v.width * 100, Number.isInteger(Math.round(v.width * 1000) / 10) ? 0 : 1)} cm` : '', v.swing === 'sliding' ? 'Schiebetür' : v.swing ? 'Drehtür' : ''].filter(Boolean).join(', ');
+      out.push({
+        op: kind, signal: kind, elementId: id, roomType: types[0] ?? null, otherType: types[1] ?? null, value: null, valueM: typeof v.width === 'number' ? r2(v.width) : null, dir: 0,
+        label_de: `Tür ${what}${types.length ? ` (${types.join('/')})` : ''}`,
+        detail: { doorKind: d?.kind ?? null, ...(typeof v.width === 'number' ? { widthM: v.width } : {}), ...(v.swing ? { swing: v.swing } : {}) },
+        context: { ...ctxBase, ...unitCtx(room?.unitId) },
+      });
     } else if (kind === 'door.flip' || kind === 'door.move') {
       const d = idx.doors.get(id);
       const types = (d?.rooms ?? []).map((r) => typeOf(r, after) ?? '?');
