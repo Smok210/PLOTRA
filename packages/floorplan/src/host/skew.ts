@@ -895,6 +895,8 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
   };
   type WI = {
     w: Seg; dir: PtM; len: number; F: Fr; conflict: boolean; a1: PtM; b1: PtM; shiftA: number; shiftB: number; core: boolean;
+    /** Anteil der Verschiebung aus dem Schließen der Knoten (Dok. 56 G3), für Zeichnungen, die nicht placeWallPts folgen (Kernwände) */
+    closeA: number; closeB: number;
     slides: { o0: number; o1: number; s: number }[];
     /** starre Abbildung der Wand: Richtung ihrer Lage, Lage der Achse aus der Gelenkabbildung ihrer Mitte */
     pos: (q: PtM) => PtM;
@@ -954,8 +956,10 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
       // Kernwände starr mit ihrem Kern; sonst Achse durch das Abbild der Wandmitte
       const fr = w.kind === 'core' ? frameOf([w.a, w.b]) : null;
       const pos = fr ? (q: PtM) => rigid(q, fr) : placeFor(F, [w.a, w.b]);
-      return { w, dir, len, F, conflict, a1: pos(w.a), b1: pos(w.b), shiftA: 0, shiftB: 0, core: w.kind === 'core', slides: [], pos, d1: Tdir(F, dir) };
+      return { w, dir, len, F, conflict, a1: pos(w.a), b1: pos(w.b), shiftA: 0, shiftB: 0, closeA: 0, closeB: 0, core: w.kind === 'core', slides: [], pos, d1: Tdir(F, dir) };
     });
+    /** Stöße: Ende `end` der Wand x trifft die Achse der Wand y */
+    const joins: { x: WI; end: 'a' | 'b'; y: WI }[] = [];
     for (const x of wi) {
       if (x.len < 1e-6) continue;
       const d1 = x.d1;
@@ -984,9 +988,36 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
         if (Math.abs(sh) > SHIFT_MAX) continue;
         if (end === 'a') x.shiftA = sh;
         else x.shiftB = sh;
+        joins.push({ x, end, y: best });
       }
-      x.a1 = round({ x: x.a1.x + d1.x * x.shiftA, y: x.a1.y + d1.y * x.shiftA });
-      x.b1 = round({ x: x.b1.x + d1.x * x.shiftB, y: x.b1.y + d1.y * x.shiftB });
+    }
+    // Knoten schließen (Dok. 56 G3): enden mehrere Wände am Ende einer Wand y (T-Stoß mit zwei fluchtenden Wänden verschiedener Lage,
+    // z. B. Wand Wohnen/Diele in Lage B, Wand Wohnen/Bad in Lage A, quer dazu die Wand Bad/Diele), trifft jede ihre Achse auf der Achse
+    // von y – aber nur eine im Endpunkt von y. Die übrigen Schnitte lagen bisher neben dem Ende (Lücke bis 15 cm, Loch im Modell).
+    // y wird deshalb bis zum äußersten Schnitt verlängert (höchstens CLOSE_MAX; darüber bleibt der Knoten offen, das Modell gilt dann
+    // als nicht verbunden, siehe rectifyModel).
+    const CLOSE_MAX = 0.5;
+    // zwei Durchgänge: eine verlängerte Wand kann selbst am Ende einer anderen stoßen
+    for (let pass = 0; pass < 2; pass++) for (const { x, end, y } of joins) {
+      const e = x.w[end];
+      const ye = Math.hypot(e.x - y.w.a.x, e.y - y.w.a.y) <= Math.hypot(e.x - y.w.b.x, e.y - y.w.b.y) ? 'a' : 'b';
+      const tolE = Math.max(x.w.thicknessM, y.w.thicknessM) / 2 + 0.05;
+      if (Math.hypot(e.x - y.w[ye].x, e.y - y.w[ye].y) > tolE) continue; // Ende von x liegt mitten auf y: T-Stoß, nichts zu verlängern
+      const pa = x.pos(x.w.a);
+      const p = end === 'a' ? { x: pa.x + x.d1.x * x.shiftA, y: pa.y + x.d1.y * x.shiftA } : (() => { const pb = x.pos(x.w.b); return { x: pb.x + x.d1.x * x.shiftB, y: pb.y + x.d1.y * x.shiftB }; })();
+      // Lage des Schnitts längs der abgebildeten Achse von y (ab dem abgebildeten Anfang, ohne Verschiebung)
+      const s = dot(sub(p, y.pos(y.w.a)), y.d1);
+      if (ye === 'b') {
+        const over = s - (y.len + y.shiftB);
+        if (over > 1e-4 && over <= CLOSE_MAX) { y.shiftB += over; y.closeB += over; }
+      } else {
+        const over = y.shiftA - s;
+        if (over > 1e-4 && over <= CLOSE_MAX) { y.shiftA -= over; y.closeA -= over; }
+      }
+    }
+    for (const x of wi) {
+      x.a1 = round({ x: x.a1.x + x.d1.x * x.shiftA, y: x.a1.y + x.d1.y * x.shiftA });
+      x.b1 = round({ x: x.b1.x + x.d1.x * x.shiftB, y: x.b1.y + x.d1.y * x.shiftB });
     }
     return wi;
   };
@@ -1491,7 +1522,30 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
       }
       if ((o.s === 'core' || o.s === 'wallCore') && isPtList(o.p)) {
         const fr = frameOf(o.p);
-        if (fr) return { ...o, p: o.p.map((q) => (trapezPairs.size ? map(q) : rigid(q, fr))) };
+        if (fr) {
+          // Kernwand, deren Ende beim Schließen eines Knotens verlängert wurde (Dok. 56 G3): die Zeichnung mit ihr
+          // Stück dieser Wand: alle Punkte im Wandkörper (auch kurze, fast quadratische Stücke am Wandende)
+          const pts = o.p as PtM[];
+          const x = o.s === 'wallCore' && rig
+            ? ((rig as Rig).walls.find((y) => y.core && (y.closeA || y.closeB) && pts.every((q) => {
+                const al = dot(sub(q, y.w.a), y.dir);
+                return Math.abs(cross2(y.dir, sub(q, y.w.a))) <= y.w.thicknessM / 2 + 0.02 && al >= -y.w.thicknessM / 2 - 0.05 && al <= y.len + y.w.thicknessM / 2 + 0.05;
+              })) ?? null)
+            : null;
+          // nur Punkte am bzw. jenseits des Wandendes (Kopf); die Fläche davor bleibt (Anschluss an die Querwand)
+          const thr = 0.005;
+          return {
+            ...o,
+            p: pts.map((q) => {
+              // Trapezkern: Punkt für Punkt (Ecken an Räumen der anderen Lage gehen mit ihnen), sonst starr mit dem Kern
+              const r = trapezPairs.size ? map(q) : rigid(q, fr);
+              if (!x || !x.core || (!x.closeA && !x.closeB)) return r;
+              const al = dot(sub(q, x.w.a), x.dir);
+              const sh = al <= thr ? x.closeA : al >= x.len - thr ? x.closeB : 0;
+              return sh ? round({ x: r.x + x.d1.x * sh, y: r.y + x.d1.y * sh }) : r;
+            }),
+          };
+        }
       }
       // Podest als Erschließungsfläche: starr mit dem Kern (der Keil zum Trapezkern kommt als eigene Fläche dazu)
       const oc = v as { kind?: unknown; polygon?: unknown };
