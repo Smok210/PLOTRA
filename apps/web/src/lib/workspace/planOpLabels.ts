@@ -106,6 +106,7 @@ function describe(op: PlanOp, v: FpVariant, parts: readonly FpModel[]): OpText {
       if (op.frenchDoor !== undefined) return withPlace(op.frenchDoor ? 'Changed window to French door' : 'Changed French door to window', op.frenchDoor ? 'Changed window to French door ({place})' : 'Changed French door to window ({place})', windowRoom(op.id));
       return withPlace('Changed sill height', 'Changed sill height ({place})', windowRoom(op.id));
     case 'door.set':
+      if (op.swing === 'sliding' && op.width !== undefined) return doorRooms(op.id) ? { key: 'Sliding door, width {w} m ({place})', values: { w: fmtM(op.width), place: doorRooms(op.id)! } } : { key: 'Sliding door, width {w} m', values: { w: fmtM(op.width) } };
       if (op.swing === 'sliding') return withPlace('Changed door to sliding door', 'Changed door to sliding door ({place})', doorRooms(op.id));
       if (op.width !== undefined) return doorRooms(op.id) ? { key: 'Door width {w} m ({place})', values: { w: fmtM(op.width), place: doorRooms(op.id)! } } : { key: 'Door width {w} m', values: { w: fmtM(op.width) } };
       return withPlace('Changed door', 'Changed door ({place})', doorRooms(op.id));

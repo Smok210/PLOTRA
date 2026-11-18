@@ -1687,6 +1687,8 @@
  "Sky",
  "Slab",
  "Slab depth [m]",
+ "Sliding door, width {w} m",
+ "Sliding door, width {w} m ({place})",
  "Slope",
  "slope Ø {mean} %, max. {max} %",
  "Snow",

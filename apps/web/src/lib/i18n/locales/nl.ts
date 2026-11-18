@@ -1688,6 +1688,8 @@ const dict: Record<string, string> = {
   "Sky": "Hemel",
   "Slab": "Lamel",
   "Slab depth [m]": "Lameldiepte [m]",
+  "Sliding door, width {w} m": "Schuifdeur, breedte {w} m",
+  "Sliding door, width {w} m ({place})": "Schuifdeur, breedte {w} m ({place})",
   "Slope": "Helling",
   "slope Ø {mean} %, max. {max} %": "helling Ø {mean} %, max. {max} %",
   "Snow": "Sneeuw",

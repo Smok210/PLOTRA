@@ -224,5 +224,7 @@
   "Moved door to another wall": "Porta spostata su un'altra parete",
   "Moved door to another wall ({place})": "Porta spostata su un'altra parete ({place})",
   "The floor plan of section {n} does not follow the unit division of the building (e.g. after the building was recalculated, or with some gallery-access types) – the moved party wall stays an edit of this plan only.": "La pianta della sezione {n} non segue la suddivisione in alloggi dell'edificio (ad es. dopo un ricalcolo del volume o con alcuni tipi a ballatoio) – la parete divisoria spostata resta una modifica solo di questa pianta.",
-  "Moved party wall by {d} m": "Parete divisoria spostata di {d} m"
+  "Moved party wall by {d} m": "Parete divisoria spostata di {d} m",
+  "Sliding door, width {w} m": "Porta scorrevole, larghezza {w} m",
+  "Sliding door, width {w} m ({place})": "Porta scorrevole, larghezza {w} m ({place})"
 }
