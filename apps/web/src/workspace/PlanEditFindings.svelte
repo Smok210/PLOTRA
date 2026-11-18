@@ -51,7 +51,7 @@
       <Icon name="step-check" size={14} />
       <span class="title">{t('Check of the edit')}</span>
       <span class="sum" class:bad={errors > 0} class:muted={!fromEdit.length}>
-        {#if pending && !items.length}{t('Checking …')}{:else if failed && !items.length}{t('Check failed')}{:else if fromEdit.length}{t('{n} new findings', { n: fromEdit.length })}{:else}{t('No new findings')}{/if}
+        {#if pending && !items.length}{t('Checking …')}{:else if failed && !items.length}{t('Check failed')}{:else if fromEdit.length}{fromEdit.length === 1 ? t('1 new finding') : t('{n} new findings', { n: fromEdit.length })}{:else}{t('No new findings')}{/if}
       </span>
       {#if pending && items.length}<span class="pulse" aria-label={t('Checking …')}></span>{/if}
       <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} />
@@ -76,7 +76,7 @@
         {#if area}
           <p class="foot">
             {t('Living area')}: <span class="hk-num">{formatNumber(area.wf, 1)}</span> m²{#if Math.abs(area.delta) >= 0.005} ({area.delta > 0 ? '+' : ''}<span class="hk-num">{formatNumber(area.delta, 2)}</span> m²){/if}
-            {#if inBase}<br /><span class="muted">{t('{n} findings already in the original plan', { n: inBase })}</span>{/if}
+            {#if inBase}<br /><span class="muted">{inBase === 1 ? t('1 finding already in the original plan') : t('{n} findings already in the original plan', { n: inBase })}</span>{/if}
           </p>
         {/if}
       </div>

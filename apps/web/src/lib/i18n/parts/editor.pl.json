@@ -163,5 +163,7 @@
   "1 later change depends on it and is undone too.": "1 późniejsza zmiana zależy od niej i również zostanie cofnięta.",
   "{n} later changes depend on it and are undone too.": "{n} późniejszych zmian zależy od niej i również zostanie cofniętych.",
   "Undo together": "Cofnij razem",
-  "{a} and {b}": "{a} i {b}"
+  "{a} and {b}": "{a} i {b}",
+  "1 new finding": "Nowe uwagi: 1",
+  "1 finding already in the original plan": "Uwagi już w pierwotnym rzucie: 1"
 }
