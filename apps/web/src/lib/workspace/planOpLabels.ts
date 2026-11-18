@@ -47,6 +47,11 @@ function describe(op: PlanOp, v: FpVariant, parts: readonly FpModel[]): OpText {
     if (la && lb) return { key: '{a} and {b}', values: { a: la, b: lb } };
     return la || lb ? { key: '{a}', values: { a: (la ?? lb)! } } : null;
   };
+  const windowRoom = (id: string): OpText | null => {
+    const w = parts.flatMap((p) => p.windows).find((x) => x.id === id);
+    const r = roomLabel(v, parts, w?.roomId);
+    return r ? { key: '{a}', values: { a: r } } : null;
+  };
   const withPlace = (key: string, keyAt: string, place: OpText | null): OpText => (place ? { key: keyAt, values: { place } } : { key });
 
   switch (op.op) {
@@ -89,6 +94,21 @@ function describe(op: PlanOp, v: FpVariant, parts: readonly FpModel[]): OpText {
       const r = roomLabel(v, parts, op.roomId);
       return r ? { key: 'Split {room} with a new wall', values: { room: r } } : { key: 'Added wall' };
     }
+    case 'window.move': return withPlace('Moved window', 'Moved window ({place})', windowRoom(op.id));
+    case 'window.resize': return windowRoom(op.id) ? { key: 'Window width {w} m ({place})', values: { w: fmtM(op.width), place: windowRoom(op.id)! } } : { key: 'Window width {w} m', values: { w: fmtM(op.width) } };
+    case 'window.remove': return withPlace('Removed window', 'Removed window ({place})', windowRoom(op.id));
+    case 'window.add': {
+      const w = wall(op.wallId);
+      return withPlace('Added window', 'Added window ({place})', w ? betweenText(w.roomLeft, w.roomRight) : null);
+    }
+    case 'window.set':
+      if (op.frenchDoor !== undefined) return withPlace(op.frenchDoor ? 'Changed window to French door' : 'Changed French door to window', op.frenchDoor ? 'Changed window to French door ({place})' : 'Changed French door to window ({place})', windowRoom(op.id));
+      return withPlace('Changed sill height', 'Changed sill height ({place})', windowRoom(op.id));
+    case 'door.set':
+      if (op.swing === 'sliding') return withPlace('Changed door to sliding door', 'Changed door to sliding door ({place})', doorRooms(op.id));
+      if (op.width !== undefined) return doorRooms(op.id) ? { key: 'Door width {w} m ({place})', values: { w: fmtM(op.width), place: doorRooms(op.id)! } } : { key: 'Door width {w} m', values: { w: fmtM(op.width) } };
+      return withPlace('Changed door', 'Changed door ({place})', doorRooms(op.id));
+    case 'door.rehost': return withPlace('Moved door to another wall', 'Moved door to another wall ({place})', doorRooms(op.id));
     default:
       return { key: 'Other change' };
   }

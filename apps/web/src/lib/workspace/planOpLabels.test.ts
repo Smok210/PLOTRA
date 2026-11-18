@@ -53,3 +53,23 @@ describe('Änderung aus der Mitte zurücknehmen', () => {
     expect(planEditor.removeOp('bX', 0, 5)).toBe(0);
   });
 });
+
+describe('Fenster und Türen in der Änderungsliste', () => {
+  it('jede neue Operation hat einen eigenen Text', () => {
+    const p = part()[0]!;
+    const win = p.windows.find((w) => w.roomId)!;
+    const door = p.doors.find((d) => d.kind === 'innen')!;
+    const ops: PlanOp[] = [
+      { op: 'window.move', id: win.id, t: win.t },
+      { op: 'window.resize', id: win.id, width: 1.25 },
+      { op: 'window.set', id: win.id, sill: 0.6 },
+      { op: 'door.set', id: door.id, swing: 'sliding' },
+      { op: 'door.set', id: door.id, width: 1.01 },
+      { op: 'window.remove', id: 'gibtsnicht' }
+    ];
+    const out = describeOps(base, ops).map((x) => renderOpText(x.text, tr));
+    expect(out.slice(0, 5).every((s) => !s.startsWith('Other'))).toBe(true);
+    expect(out[1]).toMatch(/^Window width 1[.,]25 m/);
+    expect(out[3]).toMatch(/^Changed door to sliding door/);
+  });
+});
