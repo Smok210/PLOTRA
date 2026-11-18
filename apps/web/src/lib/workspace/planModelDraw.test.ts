@@ -8,6 +8,8 @@ import { applyPlanOps, toModel } from './planEdit';
 type Fx = Pick<FpVariant, 'model' | 'drawing'> & { skewStage: number | null };
 const fx = (name: string): Fx => JSON.parse(readFileSync(new URL(`./__fixtures__/${name}.json`, import.meta.url), 'utf8')) as Fx;
 const dist = (a: PtM, b: PtM) => Math.hypot(a.x - b.x, a.y - b.y);
+const pointIn = (p: PtM, ring: readonly PtM[]) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const a = ring[i], b = ring[j]; if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c; } return c; };
+const edgeDist = (p: PtM, ring: readonly PtM[]) => Math.min(...ring.map((a, i) => { const b = ring[(i + 1) % ring.length]; const ex = b.x - a.x, ey = b.y - a.y, l2 = ex * ex + ey * ey; const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * ex + (p.y - a.y) * ey) / l2)) : 0; return Math.hypot(p.x - a.x - ex * t, p.y - a.y - ey * t); }));
 const same = (a: readonly PtM[], b: readonly PtM[], tol: number) => a.length === b.length && a.every((p) => b.some((q) => dist(p, q) <= tol));
 
 /** Einheitsrahmen: lokal = gebäudelokal */
@@ -129,9 +131,16 @@ describe('drawFromModel: echte Pläne (Mickten)', () => {
       const polys = dr.filter((d) => d.k === 'poly' && d.s.startsWith('wall'));
       // gerade und Modellstufe: auf 3 mm; Stufe 1/2: das Modell folgt den Wandachsen des Plans, einzelne Stücke weichen bis 2 cm ab
       const wallTol = stage === 2 ? 0.02 : 0.003;
-      for (const w of pm.walls) expect(polys.some((d) => d.e === w.id && same(w.ring, d.p, wallTol)), `Wandstück ${w.id}`).toBe(true);
-      expect(pm.walls.length + pm.extraWalls.length).toBe(polys.length);
-      expect(pm.walls.length / polys.length).toBeGreaterThan(0.7);
+      // Dok. 56: Wände mit Eckanschluss aus dem Modell – jedes Modellstück liegt in den gezeichneten Wandflächen, jede gezeichnete
+      // Wandfläche ist vom Modell bzw. den übrig gebliebenen gezeichneten Stücken abgedeckt (Abtastung, Toleranz wie wallTol + 1 cm)
+      const inAny = (q: PtM, rings: readonly (readonly PtM[])[]) => rings.some((r) => pointIn(q, r) || edgeDist(q, r) <= wallTol + 0.01);
+      const samples = (r: readonly PtM[]) => { const out: PtM[] = []; for (let i = 1; i + 1 < r.length; i++) for (let a = 0; a <= 8; a++) for (let b = 0; a + b <= 8; b++) { const u = a / 8, v = b / 8, w0 = 1 - u - v; out.push({ x: r[0].x * w0 + r[i].x * u + r[i + 1].x * v, y: r[0].y * w0 + r[i].y * u + r[i + 1].y * v }); } return out; };
+      const drawnRings = polys.map((d) => d.p);
+      for (const w of pm.walls) expect(samples(w.ring).every((q) => inAny(q, drawnRings)), `Wandstück ${w.id}`).toBe(true);
+      const shown = [...pm.walls.map((w) => w.ring), ...pm.extraWalls.map((d) => d.p)];
+      for (const d of polys) expect(samples(d.p).every((q) => inAny(q, shown)), `gezeichnet ${d.e}`).toBe(true);
+      // ältere Fixtures (vor G3, Modell an Ecken nicht geschlossen) behalten einzelne Stücke aus der Zeichnung
+      expect(pm.extraWalls.filter((d) => d.e).length / polys.length).toBeLessThan(0.3);
       // Türen: Angel und Bogen wie gezeichnet; das Modell führt die lichte Breite 35 mm größer (Rohbaumaß − 75 mm)
       const drawnDoors = new Set(dr.filter((d) => d.s === 'door' && d.e).map((d) => d.e));
       expect(pm.doors.length).toBe(drawnDoors.size);
@@ -242,6 +251,45 @@ describe('drawFromModel nach Bearbeitung (E0): keine Altstücke unter dem Modell
     expect(r.extraWalls).toHaveLength(0);
     const core = r.walls.filter((w) => w.id === 'w2');
     expect(core).toHaveLength(1);
-    expect(Math.max(...core[0].ring.map((p) => p.y))).toBeCloseTo(0.125, 6);
+    // Eckanschluss: die Kernwand reicht bis zur abgewandten Fläche der Innenwand, die Innenwand um die halbe Kernwandstärke darüber
+    expect(Math.max(...core[0].ring.map((p) => p.y))).toBeCloseTo(0.05, 6);
+    expect(Math.max(...r.walls.filter((w) => w.id === 'w1')[0].ring.map((p) => p.x))).toBeCloseTo(4.125, 6);
+  });
+});
+
+describe('Dok. 56 G3: Eckanschlüsse und Vorsatzschalen', () => {
+  const g3 = (name: string) => JSON.parse(readFileSync(new URL(`./__fixtures__/planModel-g3-${name}.json`, import.meta.url), 'utf8')) as FpVariant;
+  for (const name of ['block2-ecke-84grad', 'block3-gebaeudefuge']) {
+    it(`${name}: keine Ersatzstücke mit Modellbezug aus der Zeichnung (vorher 14 bzw. 13)`, () => {
+      const v = g3(name);
+      const m = drawFromModel(v)!;
+      const ids = new Set(parseFpModel(v)!.flatMap((p) => p.walls.map((w) => w.id)));
+      expect(m.extraWalls.filter((d) => d.e && ids.has(d.e))).toEqual([]);
+    });
+  }
+  it('Block 2: die drei Keile kommen aus model.linings, die gezeichneten Vorsatzflächen entfallen', () => {
+    const v = g3('block2-ecke-84grad');
+    const m = drawFromModel(v)!;
+    const lin = m.walls.filter((w) => w.lining);
+    expect(lin.map((w) => w.id).sort()).toEqual(['v1', 'v2', 'v3']);
+    const drawn = v.drawing!.filter((d) => d.art === 'vorsatz');
+    for (const w of lin) expect(same(w.ring, drawn.find((d) => d.e === w.id)!.p, 0.002), w.id).toBe(true);
+    expect(m.extraWalls.some((d) => d.art === 'vorsatz')).toBe(false);
+  });
+  it('Block 2: verschiebt sich die Wand eines Keils, wandert der Keil mit; entfällt sie, entfällt er', () => {
+    const v = g3('block2-ecke-84grad');
+    const md = parseFpModel(v)![0]!;
+    const l = md.linings!.find((x) => x.id === 'v1')!;
+    const w = md.walls.find((x) => x.id === l.wallId)!;
+    const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+    const n: [number, number] = [-(w.b[1] - w.a[1]) / L * 0.2, (w.b[0] - w.a[0]) / L * 0.2];
+    const moved = { ...md, walls: md.walls.map((x) => (x.id === w.id ? { ...x, a: [x.a[0] + n[0], x.a[1] + n[1]] as [number, number], b: [x.b[0] + n[0], x.b[1] + n[1]] as [number, number] } : x)) };
+    const r = drawFromModel(v, { parts: [moved], touchedWalls: new Set([w.id]), removed: new Set() })!;
+    const before = drawFromModel(v)!.walls.find((x) => x.id === 'v1')!.ring[0];
+    const after = r.walls.find((x) => x.id === 'v1')!.ring[0];
+    expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeCloseTo(0.2, 3);
+    const gone = drawFromModel(v, { parts: [{ ...md, walls: md.walls.filter((x) => x.id !== w.id) }], touchedWalls: new Set(), removed: new Set() })!;
+    expect(gone.walls.some((x) => x.id === 'v1')).toBe(false);
+    expect(gone.extraWalls.some((d) => d.e === 'v1')).toBe(false);
   });
 });

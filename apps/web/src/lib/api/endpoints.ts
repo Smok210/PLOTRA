@@ -1,5 +1,6 @@
 // Typisierte Endpunkt-Funktionen (Pfade relativ zu /api).
 import { http, TIMEOUT } from './http';
+import { jobWithModelAreas } from '../workspace/planAreas';
 import type {
   AgentMode,
   BuildingFunction,
@@ -156,9 +157,10 @@ export const floorPlanApi = {
     /** Projekteinstellungen der Engine für die Teilung nach Lärm (Regel UMW-L12) */
     userProjectDefaults?: unknown;
   }) =>
-    http.post<import('../workspace/floorPlanDto').FpJob & { building?: unknown; alternativeBuilding?: unknown }>('/compute/floor-plans', body, { timeout: TIMEOUT.long }),
-  get: (jobId: string) => http.get<import('../workspace/floorPlanDto').FpJob & { building?: unknown }>(`/compute/floor-plans/${jobId}`),
-  cancel: (jobId: string) => http.del<import('../workspace/floorPlanDto').FpJob>(`/compute/floor-plans/${jobId}`),
+    http.post<import('../workspace/floorPlanDto').FpJob & { building?: unknown; alternativeBuilding?: unknown }>('/compute/floor-plans', body, { timeout: TIMEOUT.long }).then(jobWithModelAreas),
+  // Raumflächen aus dem Bauteilmodell (Dok. 56 G3, planAreas.ts): Beschriftung, Wohnflächen und Kennzahlen folgen dem Modell
+  get: (jobId: string) => http.get<import('../workspace/floorPlanDto').FpJob & { building?: unknown }>(`/compute/floor-plans/${jobId}`).then(jobWithModelAreas),
+  cancel: (jobId: string) => http.del<import('../workspace/floorPlanDto').FpJob>(`/compute/floor-plans/${jobId}`).then(jobWithModelAreas),
   /** Grundrissbibliothek: Musterverzeichnis des Generators (nur Lesen) */
   library: () => http.get<import('../workspace/patternLibrary').PatternCatalog>('/floor-plan-library')
 };

@@ -210,7 +210,9 @@ describe('bearbeitete Fassung zeichnen (drawFromModel mit Bearbeitung)', () => {
     const w = p0.walls.find((x) => x.id === d.wallId)!;
     const wallLen = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
     const openings = [...res.parts![0]!.doors, ...res.parts![0]!.windows].filter((o) => o.wallId === d.wallId).reduce((s, o) => s + o.width, 0);
-    expect(len(after.walls)).toBeCloseTo(wallLen + w.thickness - openings, 2);
+    // (Enden mit Eckanschluss: gleiche Verlängerung vorher und nachher)
+    expect(len(after.walls)).toBeCloseTo(len(before.walls), 2);
+    expect(len(after.walls)).toBeLessThanOrEqual(wallLen + 2 * 0.35 - openings + 1e-6);
     expect(after.extraWalls.some((x) => x.e === d.wallId)).toBe(false);
     // alle anderen Wände unverändert
     expect(after.walls.filter((x) => x.id !== d.wallId)).toEqual(before.walls.filter((x) => x.id !== d.wallId));

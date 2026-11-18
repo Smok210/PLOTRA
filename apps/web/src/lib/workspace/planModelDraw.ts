@@ -16,7 +16,7 @@ import { furnitureShapes } from './planFurniture';
 import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpDraw, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpVariant, type PtM } from './floorPlanDto';
 
 /** Wandstück aus dem Modell; `kind` = Wandart des Bauteils (Hinweis, warum es gesperrt ist) */
-export interface PmWallPiece { id: string; dark: boolean; ring: PtM[]; kind?: FpModelWall['kind'] }
+export interface PmWallPiece { id: string; dark: boolean; ring: PtM[]; kind?: FpModelWall['kind']; /** Vorsatzschale (model.linings) */ lining?: boolean }
 /** Drehflügel: Blatt von der Angel zum Blattende, Bogen vom Blattende zur geschlossenen Lage um die Angel */
 export interface PmDoor {
   id: string;
@@ -80,10 +80,9 @@ const axisOf = (w: FpModelWall): Axis => {
   return { w, len, ex: len > 0 ? dx / len : 1, ey: len > 0 ? dy / len : 0 };
 };
 
-/** Wandstücke [von, bis] längs der Achse (m ab a) zwischen den Öffnungen, Enden um die halbe Stärke verlängert */
-export function wallPieces(len: number, thickness: number, gaps: readonly { lo: number; hi: number }[]): [number, number][] {
-  const ext = thickness / 2;
-  const lo = -ext, hi = len + ext;
+/** Wandstücke [von, bis] längs der Achse (m ab a) zwischen den Öffnungen, Enden um die halbe Stärke (bzw. extA/extB) verlängert */
+export function wallPieces(len: number, thickness: number, gaps: readonly { lo: number; hi: number }[], extA = thickness / 2, extB = thickness / 2): [number, number][] {
+  const lo = -extA, hi = len + extB;
   const sorted = gaps.map((g) => ({ lo: Math.min(g.lo, g.hi), hi: Math.max(g.lo, g.hi) })).sort((a, b) => a.lo - b.lo);
   const pieces: [number, number][] = [];
   let cur = lo;
@@ -127,59 +126,87 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
   for (const f of md.windows) addGap(f.wallId, f.t, f.width);
   for (const o of md.openings ?? []) addGap(o.wallId, o.t, o.width);
 
-  // Wände
+  // Wände (Vorsatzschalen kommen aus model.linings, ihre gezeichneten Flächen entfallen)
   const drawnByWall = new Map<string, FpDraw[]>();
-  for (const d of drawing) if (d.k === 'poly' && d.s.startsWith('wall') && d.e) drawnByWall.set(d.e, [...(drawnByWall.get(d.e) ?? []), d]);
+  for (const d of drawing) if (d.k === 'poly' && d.s.startsWith('wall') && d.e && d.art !== 'vorsatz') drawnByWall.set(d.e, [...(drawnByWall.get(d.e) ?? []), d]);
+  const ring = (ax: Axis, lo: number, hi: number, half: number): PtM[] => [at(ax, lo, -half), at(ax, hi, -half), at(ax, hi, half), at(ax, lo, half)];
   const ownPieces = (ax: Axis, half = ax.w.thickness / 2): PtM[][] =>
-    wallPieces(ax.len, ax.w.thickness, gaps.get(ax.w.id) ?? []).map(([lo, hi]) => [at(ax, lo, -half), at(ax, hi, -half), at(ax, hi, half), at(ax, lo, half)]);
+    wallPieces(ax.len, ax.w.thickness, gaps.get(ax.w.id) ?? []).map(([lo, hi]) => ring(ax, lo, hi, half));
   const drawable = (w: FpModelWall, ax: Axis): boolean => w.kind !== 'virtuell' && w.kind !== 'schacht' && w.thickness > 0 && ax.len > 0;
-  // Abgleich mit dem Generator: ein Stück aus dem Modell gilt, wenn er es genauso zeichnet. Wo er anders zeichnet, kennt das
-  // Modell die Ursache nicht (Schnitt am Umriss des Blocks, überbrückter Schacht, Wandöffnung in älteren Ergebnissen) – dort gelten die
-  // gezeichneten Stücke, und ein Stück nur im Modell entfällt
+  // Schachtwände: das Modell führt sie dünner als die Zeichnung – gezeichnet in der gezeichneten Stärke
+  const shaftHalf = (ax: Axis, drawn: readonly FpDraw[]): number =>
+    Math.min(MAX_SHAFT_HALF_M, Math.max(ax.w.thickness / 2, ...drawn.flatMap((d) => d.p.map((p) => Math.abs(offsetOf(B, ax, p))))));
+  // Eckanschluss (Dok. 56): an einem Knoten reicht das Stück um die halbe Stärke der querenden bzw. anschließenden Wand über den
+  // Achsschnitt hinaus (L-, T- und Kreuzstoß geschlossen), an einem freien Ende und am geraden Stoß nicht
+  const solidAxes = [...axes.values()].filter((x) => x.w.kind !== 'virtuell' && x.w.thickness > 0 && x.len > 0);
+  const jointPieces = (ax: Axis, half: number): PtM[][] =>
+    wallPieces(ax.len, ax.w.thickness, gaps.get(ax.w.id) ?? [], jointExt(solidAxes, ax, 'a'), jointExt(solidAxes, ax, 'b')).map(([lo, hi]) => ring(ax, lo, hi, half));
+
+  // Abgleich mit dem Generator. Deckt die Zeichnung jedes Modellstück einer Wand ab (Stücke mit Eckanschluss bzw. mit halber Stärke
+  // an beiden Enden), kommt die Wand ganz aus dem Modell, und jedes gezeichnete Stück, das die Modellstücke abdecken, entfällt.
+  // Sonst (Schnitt am Umriss des Blocks, überbrückter Schacht, Wandöffnung in älteren Ergebnissen) gilt der stückweise Abgleich: ein
+  // Modellstück gilt, wenn der Generator es genauso zeichnet; die übrigen gezeichneten Stücke bleiben, ein Stück nur im Modell entfällt.
+  const base = baseCoverage(md0, drawing, drawnByWall);
   const match = new Map<string, { own: PtM[][]; matched: boolean[]; extra: FpDraw[] }>();
-  let complete = true;
   for (const ax of axes.values()) {
     const drawn = drawnByWall.get(ax.w.id) ?? [];
-    if (!drawable(ax.w, ax)) { if (drawn.length) complete = false; continue; }
+    if (!drawable(ax.w, ax) || base.fromModel.has(ax.w.id)) continue;
     const own = ownPieces(ax);
     const matched = own.map(() => false);
     const extra: FpDraw[] = [];
     for (const d of drawn) {
       const i = own.findIndex((r, k) => !matched[k] && sameRing(r, d.p, SAME_PIECE_M));
       if (i >= 0) matched[i] = true;
-      else extra.push(d);
+      else if (!base.covered.has(d)) extra.push(d);
     }
-    if (extra.length) complete = false;
     match.set(ax.w.id, { own, matched, extra });
   }
-  for (const id of drawnByWall.keys()) if (!axes.has(id) && md0.walls.some((w) => w.id === id)) complete = false;
   // Bearbeitung (E0): Wände, deren Bauteil sich geändert hat, und ihre Nachbarn an berührten Knoten kommen ganz aus dem Modell;
-  // gezeichnete Stücke im überstrichenen Band entfallen. Ist das Modell vollständig (jedes gezeichnete Stück hat sein Modellstück),
-  // kommt die ganze Zeichnung aus dem Modell.
-  const affected = edit ? editedWalls(md0, md, edit, B, drawnByWall, sweeps, complete) : new Set<string>();
+  // gezeichnete Stücke im überstrichenen Band entfallen. Ist das Modell vollständig, kommt die ganze Zeichnung aus dem Modell.
+  const affected = edit ? editedWalls(md0, md, edit, B, drawnByWall, sweeps, base.complete) : new Set<string>();
   for (const ax of axes.values()) {
     const w = ax.w;
     const drawn = drawnByWall.get(w.id) ?? [];
-    if (affected.has(w.id)) {
+    const mode = base.fromModel.get(w.id);
+    if (affected.has(w.id) || mode) {
       drawnByWall.delete(w.id);
-      // Schachtwand: aus dem Modell in der gezeichneten Stärke (das Modell führt sie dünner)
-      if (w.kind === 'schacht' && ax.len > 0 && drawn.length) {
-        const half = Math.min(MAX_SHAFT_HALF_M, Math.max(w.thickness / 2, ...drawn.flatMap((d) => d.p.map((p) => Math.abs(offsetOf(B, ax, p))))));
-        for (const ring of ownPieces(ax, half)) out.walls.push({ id: w.id, dark: true, ring, kind: w.kind });
+      if (!(ax.len > 0)) continue;
+      if (w.kind === 'schacht') {
+        if (drawn.length || mode) for (const r of (mode === 'joint' ? jointPieces : ownPieces)(ax, drawn.length ? shaftHalf(ax, drawn) : w.thickness / 2)) out.walls.push({ id: w.id, dark: true, ring: r, kind: w.kind });
         continue;
       }
       if (!drawable(w, ax)) continue;
-      for (const ring of match.get(w.id)?.own ?? ownPieces(ax)) out.walls.push({ id: w.id, dark: DARK_KINDS.has(w.kind), ring, kind: w.kind });
+      for (const r of mode === 'joint' || (affected.has(w.id) && !mode) ? jointPieces(ax, w.thickness / 2) : ownPieces(ax)) out.walls.push({ id: w.id, dark: DARK_KINDS.has(w.kind), ring: r, kind: w.kind });
+      // gezeichnete Stücke, die das Modell nicht abdeckt, bleiben (nur ohne Bearbeitung dieser Wand)
+      if (!affected.has(w.id)) out.extraWalls.push(...drawn.filter((d) => !base.covered.has(d)));
       continue;
     }
     const m = match.get(w.id);
     if (!m) continue;
     drawnByWall.delete(w.id);
     out.extraWalls.push(...m.extra);
-    m.own.forEach((ring, i) => { if (m.matched[i]) out.walls.push({ id: w.id, dark: DARK_KINDS.has(w.kind), ring, kind: w.kind }); });
+    m.own.forEach((r, i) => { if (m.matched[i]) out.walls.push({ id: w.id, dark: DARK_KINDS.has(w.kind), ring: r, kind: w.kind }); });
   }
-  // gezeichnete Wände ohne gezeichnetes Modellstück (Schachtwände, die eine andere Wand fortsetzen)
-  for (const [id, ds] of drawnByWall) if (axes.has(id)) out.extraWalls.push(...ds);
+  // gezeichnete Wände ohne gezeichnetes Modellstück (Schachtwände, die eine andere Wand fortsetzen), soweit das Modell sie nicht abdeckt
+  for (const [id, ds] of drawnByWall) if (axes.has(id)) out.extraWalls.push(...ds.filter((d) => !base.covered.has(d)));
+
+  // Vorsatzschalen (Keile an schiefen Ecken) aus dem Modell; verschiebt sich ihre Wand, wandern sie mit, entfällt die Wand, entfallen sie
+  const before = new Map(md0.walls.map((w) => [w.id, w]));
+  for (const l of md.linings ?? []) {
+    let dx = 0, dy = 0;
+    if (l.wallId) {
+      const w0 = before.get(l.wallId), w = md.walls.find((x) => x.id === l.wallId);
+      if (w0 && !w) continue;
+      if (w0 && w) {
+        const a0 = axisOf(w0), a1 = axisOf(w);
+        if (Math.abs(a0.ex * a1.ey - a0.ey * a1.ex) > 0.02) continue;
+        const nx = -a0.ey, ny = a0.ex;
+        const k = (w.a[0] - w0.a[0]) * nx + (w.a[1] - w0.a[1]) * ny;
+        dx = nx * k; dy = ny * k;
+      }
+    }
+    out.walls.push({ id: l.id, dark: false, ring: l.poly.map(([x, y]) => B([x + dx, y + dy])), lining: true });
+  }
 
   // Seite des Aufschlags: +1 = links der Achse a → b
   const roomAt = new Map<string, FpModelPt>();
@@ -303,6 +330,132 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
   }
   // Linien mit Verweis auf ein Möbel, das dieses Teilstück nicht kennt: bleiben für die anderen Teilstücke bzw. lose
   for (const [id, ds] of furnDraw) if (md0.furniture.some((f) => f.id === id)) out.looseFurniture.push(...ds);
+}
+
+/**
+ * Abgleich der Ausgangsfassung mit der Zeichnung (je Teilstück und Zeichnung einmal gerechnet, siehe COVER_CACHE):
+ * `fromModel` – Wände, deren Modellstücke die gezeichneten Wandflächen ganz abdecken ('joint' mit Eckanschluss, 'half' mit halber
+ * Stärke an beiden Enden); `covered` – gezeichnete Stücke, die die Modellstücke dieser Wände ganz abdecken; `complete` – jedes
+ * gezeichnete Stück mit Bauteil ist abgedeckt.
+ */
+interface BaseCoverage { fromModel: Map<string, 'joint' | 'half'>; covered: Set<FpDraw>; complete: boolean }
+const COVER_CACHE = new WeakMap<readonly FpDraw[], Map<string, BaseCoverage>>();
+function baseCoverage(md0: FpModel, drawing: readonly FpDraw[], drawnByWall: ReadonlyMap<string, FpDraw[]>): BaseCoverage {
+  const key = JSON.stringify(md0.frame) + ':' + md0.walls.length + ':' + (md0.walls[0]?.id ?? '');
+  let byPart = COVER_CACHE.get(drawing);
+  const hit = byPart?.get(key);
+  if (hit) return hit;
+  const B = (p: FpModelPt): PtM => fpModelToBuilding(md0.frame, p);
+  const axes = md0.walls.map(axisOf);
+  const gaps = new Map<string, { lo: number; hi: number }[]>();
+  for (const o of [...md0.doors, ...md0.windows, ...(md0.openings ?? [])]) gaps.set(o.wallId, [...(gaps.get(o.wallId) ?? []), { lo: o.t - o.width / 2, hi: o.t + o.width / 2 }]);
+  const solid = axes.filter((x) => x.w.kind !== 'virtuell' && x.w.thickness > 0 && x.len > 0);
+  const allDrawn = drawing.filter((d) => d.k === 'poly' && d.s.startsWith('wall') && d.art !== 'vorsatz' && d.p.length >= 3).map((d) => d.p);
+  const drawnIdx = new SpatialIndex(allDrawn);
+  const fromModel = new Map<string, 'joint' | 'half'>();
+  const modelRings: PtM[][] = [];
+  for (const ax of solid) {
+    const w = ax.w;
+    const drawn = drawnByWall.get(w.id) ?? [];
+    if (!drawn.length) continue;
+    let half = w.thickness / 2;
+    if (w.kind === 'schacht') half = Math.min(MAX_SHAFT_HALF_M, Math.max(half, ...drawn.flatMap((d) => d.p.map((p) => Math.abs(offsetOf(B, ax, p))))));
+    const g = gaps.get(w.id) ?? [];
+    const ringOf = ([lo, hi]: [number, number]): PtM[] => [B(fpWallPoint(w, lo, -half)), B(fpWallPoint(w, hi, -half)), B(fpWallPoint(w, hi, half)), B(fpWallPoint(w, lo, half))];
+    for (const [mode, pieces] of [['joint', wallPieces(ax.len, w.thickness, g, jointExt(solid, ax, 'a'), jointExt(solid, ax, 'b'))], ['half', wallPieces(ax.len, w.thickness, g)]] as const) {
+      const rings = pieces.map(ringOf);
+      if (rings.length && rings.every((r) => covers(drawnIdx, r))) { fromModel.set(w.id, mode); modelRings.push(...rings); break; }
+    }
+  }
+  const modelIdx = new SpatialIndex(modelRings);
+  const covered = new Set<FpDraw>();
+  let complete = true;
+  for (const [id, ds] of drawnByWall) {
+    if (!md0.walls.some((w) => w.id === id)) continue;
+    for (const d of ds) {
+      if (covers(modelIdx, d.p)) covered.add(d);
+      else complete = false;
+    }
+  }
+  const res: BaseCoverage = { fromModel, covered, complete };
+  if (!byPart) { byPart = new Map(); COVER_CACHE.set(drawing, byPart); }
+  byPart.set(key, res);
+  return res;
+}
+
+/**
+ * Eckanschluss: wie weit ein Wandstück am Ende `end` über den Achspunkt hinausreicht – bis zur abgewandten Fläche der querenden bzw.
+ * anschließenden Wand (L-, T-, Kreuzstoß; schräg um 1/|cos| länger). Liegt der Knoten an der abgewandten Fläche (halbierte Außenwand an
+ * der Gebäudefuge, Schnitt am Umriss), endet das Stück dort. Ohne querende Wand (freies Ende, gerader Stoß): die eigene halbe Stärke.
+ */
+function jointExt(solid: readonly Axis[], ax: Axis, end: 'a' | 'b'): number {
+  const p = ax.w[end];
+  const ux = end === 'b' ? ax.ex : -ax.ex, uy = end === 'b' ? ax.ey : -ax.ey;
+  let ext = -1;
+  for (const o of solid) {
+    if (o === ax || o.w.id === ax.w.id) continue;
+    const nx = -o.ey, ny = o.ex;
+    const k = ux * nx + uy * ny;
+    if (Math.abs(k) < 0.2) continue;
+    const dx = p[0] - o.w.a[0], dy = p[1] - o.w.a[1];
+    const t = dx * o.ex + dy * o.ey, off = dx * nx + dy * ny;
+    const h = o.w.thickness / 2;
+    if (Math.abs(off) > h + NODE_TOL_M || t < -h - NODE_TOL_M || t > o.len + h + NODE_TOL_M) continue;
+    ext = Math.max(ext, Math.max(0, (h - Math.sign(k) * off) / Math.abs(k)));
+  }
+  // freies Ende bzw. gerader Stoß: um die eigene halbe Stärke (wie der Generator)
+  return ext < 0 ? ax.w.thickness / 2 : ext;
+}
+
+/** Flächen mit Rechteck um jede (für schnelle Punktabfragen) */
+class SpatialIndex {
+  readonly items: { ring: readonly PtM[]; x0: number; y0: number; x1: number; y1: number }[];
+  constructor(rings: readonly (readonly PtM[])[]) {
+    this.items = rings.map((ring) => ({ ring, x0: Math.min(...ring.map((p) => p.x)), y0: Math.min(...ring.map((p) => p.y)), x1: Math.max(...ring.map((p) => p.x)), y1: Math.max(...ring.map((p) => p.y)) }));
+  }
+  /** liegt p in einer der Flächen oder höchstens `tol` daneben? */
+  has(p: PtM, tol: number): boolean {
+    for (const it of this.items) {
+      if (p.x < it.x0 - tol || p.x > it.x1 + tol || p.y < it.y0 - tol || p.y > it.y1 + tol) continue;
+      if (pointInRing(p, it.ring) || ringDist(p, it.ring) <= tol) return true;
+    }
+    return false;
+  }
+}
+/** Abtastweite und Toleranz der Abdeckungsprüfung */
+const COVER_STEP_M = 0.04;
+const COVER_TOL_M = 0.012;
+/** deckt die Vereinigung der Flächen im Index die Fläche `ring` ab? (Abtastung im Fächer der Dreiecke, Rand mit Toleranz) */
+function covers(idx: SpatialIndex, ring: readonly PtM[]): boolean {
+  const p0 = ring[0]!;
+  for (let i = 1; i + 1 < ring.length; i++) {
+    const p1 = ring[i]!, p2 = ring[i + 1]!;
+    const n = Math.max(1, Math.ceil(Math.max(dist(p0, p1), dist(p1, p2), dist(p0, p2)) / COVER_STEP_M));
+    for (let a = 0; a <= n; a++) for (let b = 0; a + b <= n; b++) {
+      const u = a / n, v = b / n, w = 1 - u - v;
+      const q = { x: p0.x * w + p1.x * u + p2.x * v, y: p0.y * w + p1.y * u + p2.y * v };
+      if (!idx.has(q, COVER_TOL_M)) return false;
+    }
+  }
+  return true;
+}
+function pointInRing(p: PtM, ring: readonly PtM[]): boolean {
+  let c = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i]!, b = ring[j]!;
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+  }
+  return c;
+}
+function ringDist(p: PtM, ring: readonly PtM[]): number {
+  let best = Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
+    const ex = b.x - a.x, ey = b.y - a.y, l2 = ex * ex + ey * ey;
+    const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * ex + (p.y - a.y) * ey) / l2)) : 0;
+    best = Math.min(best, Math.hypot(p.x - a.x - ex * t, p.y - a.y - ey * t));
+  }
+  return best;
 }
 
 /** überstrichenes Band einer geänderten Wand (gebäudelokal): `band` mit, `core` ohne die Endzugaben (für Stücke ohne Bauteil) */
