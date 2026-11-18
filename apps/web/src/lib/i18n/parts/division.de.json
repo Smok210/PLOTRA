@@ -1,0 +1,11 @@
+{
+  "You moved a party wall (section {n}). Adopt the new division and it applies as a requirement for the next calculation – the unit boundaries then stay where you put them.": "Du hast eine Wohnungstrennwand verschoben (Abschnitt {n}). Übernimm die neue Teilung, dann gilt sie bei der nächsten Berechnung als Vorgabe – die Wohnungsgrenzen bleiben, wo du sie hingesetzt hast.",
+  "Adopt division": "Teilung übernehmen",
+  "The new division of section {n} is the requirement for future calculations. Recalculate the floor plans so that unit mix and figures follow.": "Die neue Teilung von Abschnitt {n} ist die Vorgabe für künftige Berechnungen. Berechne die Grundrisse neu, damit Wohnungsmix und Kennzahlen folgen.",
+  "The division of section {n} follows your edit and is kept on every recalculation.": "Die Teilung von Abschnitt {n} folgt deiner Bearbeitung und bleibt bei jeder Neuberechnung erhalten.",
+  "Recalculate with this division": "Neu berechnen mit dieser Teilung",
+  "Release requirement (section {n})": "Vorgabe aufheben (Abschnitt {n})",
+  "Release requirement": "Vorgabe aufheben",
+  "The moved party wall of section {n} does not lie on a boundary of the unit division – it stays an edit of this plan only.": "Die verschobene Trennwand in Abschnitt {n} liegt auf keiner Grenze der Wohnungsteilung – sie bleibt eine Bearbeitung nur dieses Plans.",
+  "{n} moved party walls are already part of the new division and are not applied again.": "{n} verschobene Trennwände sind schon Teil der neuen Teilung und werden nicht noch einmal angewandt."
+}

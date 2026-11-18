@@ -11,6 +11,7 @@
   import { planEditor } from '../../lib/workspace/planEditor.svelte';
   import { parseFpModel } from '../../lib/workspace/floorPlanDto';
   import { userSettings } from '../../lib/stores/session';
+  import PlanDivisionNote from './PlanDivisionNote.svelte';
 
   interface Props { building: BuildingObject; readOnly?: boolean }
   let { building, readOnly = false }: Props = $props();
@@ -38,6 +39,7 @@
   {#if edited.length}
     <p class="state">{edited.length === 1 ? t('1 section edited') : t('{n} sections edited', { n: edited.length })}{opsCount ? ` · ${opsCount === 1 ? t('1 change') : t('{n} changes', { n: opsCount })}` : ''}</p>
   {/if}
+  <PlanDivisionNote {building} {readOnly} />
   {#if readOnly}
     <p class="state">{t('View only – you cannot edit this project.')}</p>
   {:else if editable}

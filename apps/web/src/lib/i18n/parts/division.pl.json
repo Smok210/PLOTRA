@@ -1,0 +1,11 @@
+{
+  "You moved a party wall (section {n}). Adopt the new division and it applies as a requirement for the next calculation – the unit boundaries then stay where you put them.": "Przesunięto ścianę międzylokalową (segment {n}). Przyjmij nowy podział – przy następnym obliczeniu będzie obowiązywał jako wymóg, a granice mieszkań pozostaną tam, gdzie je ustawiono.",
+  "Adopt division": "Przyjmij podział",
+  "The new division of section {n} is the requirement for future calculations. Recalculate the floor plans so that unit mix and figures follow.": "Nowy podział segmentu {n} jest wymogiem dla przyszłych obliczeń. Przelicz rzuty ponownie, aby struktura mieszkań i wskaźniki zostały zaktualizowane.",
+  "The division of section {n} follows your edit and is kept on every recalculation.": "Podział segmentu {n} odpowiada Twojej edycji i zostaje zachowany przy każdym przeliczeniu.",
+  "Recalculate with this division": "Przelicz z tym podziałem",
+  "Release requirement (section {n})": "Usuń wymóg (segment {n})",
+  "Release requirement": "Usuń wymóg",
+  "The moved party wall of section {n} does not lie on a boundary of the unit division – it stays an edit of this plan only.": "Przesunięta ściana międzylokalowa w segmencie {n} nie leży na żadnej granicy podziału – pozostaje edycją tylko tego rzutu.",
+  "{n} moved party walls are already part of the new division and are not applied again.": "{n} przesuniętych ścian międzylokalowych jest już częścią nowego podziału i nie zostanie zastosowanych ponownie."
+}

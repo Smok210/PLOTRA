@@ -242,23 +242,25 @@ class PlanEditor {
   }
 
   /** Vorschau „Neu anwenden“: welche Operationen auf der neuen Fassung greifen und welche ins Leere laufen */
-  rebasePreview(buildingId: string, blockIndex: number, next: FpVariant): { total: number; applied: number; conflicts: PlanOp[] } | null {
+  rebasePreview(buildingId: string, blockIndex: number, next: FpVariant, absorbed?: (op: PlanOp) => boolean): { total: number; applied: number; conflicts: PlanOp[]; absorbed: number } | null {
     const e = this.entry(buildingId, blockIndex);
     if (!e) return null;
-    const ops = compactOps(e.ops);
+    const all = compactOps(e.ops);
+    // Dok. 52 E5: in der Teilung aufgegangene Trennwand-Verschiebungen (planDivision.ts) trägt der neue Plan schon
+    const ops = absorbed ? all.filter((op) => !absorbed(op)) : all;
     const { kept, dropped } = transferOps(next, ops);
-    return { total: ops.length, applied: kept.length, conflicts: dropped };
+    return { total: all.length, applied: kept.length, conflicts: dropped, absorbed: all.length - ops.length };
   }
 
   /**
    * „Neu anwenden“: neue Ausgangsfassung, Operationen ohne Ziel entfallen. Am Server wird die alte Bearbeitung gelöscht und mit der
    * neuen Fassung neu angelegt (sonst Konflikt 409 wegen anderer Ausgangsfassung).
    */
-  async rebase(buildingId: string, blockIndex: number, next: FpVariant): Promise<void> {
+  async rebase(buildingId: string, blockIndex: number, next: FpVariant, absorbed?: (op: PlanOp) => boolean): Promise<void> {
     const key = keyOf(buildingId, blockIndex);
     const e = this.entries[key];
     if (!e || this.readOnly) return;
-    const ops = transferOps(next, compactOps(e.ops)).kept;
+    const ops = transferOps(next, compactOps(e.ops).filter((op) => !absorbed?.(op))).kept;
     const t = this.#timers.get(key);
     if (t) clearTimeout(t);
     this.#timers.delete(key);

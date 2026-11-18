@@ -1,0 +1,11 @@
+{
+  "You moved a party wall (section {n}). Adopt the new division and it applies as a requirement for the next calculation – the unit boundaries then stay where you put them.": "Du har flyttat en lägenhetsskiljande vägg (sektion {n}). Använd den nya indelningen så gäller den som krav vid nästa beräkning – lägenhetsgränserna stannar där du placerade dem.",
+  "Adopt division": "Använd indelningen",
+  "The new division of section {n} is the requirement for future calculations. Recalculate the floor plans so that unit mix and figures follow.": "Den nya indelningen av sektion {n} är kravet för kommande beräkningar. Beräkna planlösningarna på nytt så att lägenhetsfördelning och nyckeltal följer med.",
+  "The division of section {n} follows your edit and is kept on every recalculation.": "Indelningen av sektion {n} följer din redigering och behålls vid varje ny beräkning.",
+  "Recalculate with this division": "Beräkna på nytt med denna indelning",
+  "Release requirement (section {n})": "Häv kravet (sektion {n})",
+  "Release requirement": "Häv kravet",
+  "The moved party wall of section {n} does not lie on a boundary of the unit division – it stays an edit of this plan only.": "Den flyttade lägenhetsskiljande väggen i sektion {n} ligger inte på någon gräns i lägenhetsindelningen – den förblir en redigering av endast denna plan.",
+  "{n} moved party walls are already part of the new division and are not applied again.": "{n} flyttade lägenhetsskiljande väggar ingår redan i den nya indelningen och tillämpas inte igen."
+}
