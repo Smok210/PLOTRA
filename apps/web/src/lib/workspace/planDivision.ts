@@ -57,7 +57,8 @@ export function divisionMoves(base: FpVariant, edited: FpVariant): BoundaryMove[
 /**
  * Passt die Teilung überhaupt zu diesem Plan? Ja, wenn mindestens eine Trennwand der Ausgangsfassung auf einer Feldgrenze liegt.
  * Nein (Browsertest 18.11.): der Plan stammt aus einer anderen Teilung – z. B. wurde der Baukörper seitdem neu gerechnet (andere
- * Geschosszahl, Lärm). Dann ist „keine passende Grenze“ irreführend; richtig ist „erst neu berechnen“.
+ * Geschosszahl, Lärm). Ebenso, wenn der Generator von der Teilung abweicht (Haus 2 Neustadt, LG4: Wohnung 10,9 m statt Feld 7,01 m). Dann ist
+ * „keine passende Grenze“ irreführend; der Hinweis sagt, dass der Plan der Teilung nicht folgt.
  */
 export function teilungMatchesPlan(t: Teilung, base: FpVariant): boolean {
   const parts = parseFpModel(base);
@@ -108,7 +109,7 @@ export function userDivision(b: BuildingObject, blockIndex: number, base: FpVari
  * Stand der Teilung zur Bearbeitung: 'none' = keine verschobene Trennwand; 'pending' = die Bearbeitung ändert Feldgrenzen, die
  * Teilung des Gebäudes kennt sie noch nicht; 'applied' = die Teilung trägt die Grenzen der Bearbeitung als Vorgabe;
  * 'unmatched' = verschobene Trennwände, aber keine passende Feldgrenze (z. B. schiefe Ecke); 'foreign' = der Plan entstand aus einer
- * anderen Teilung als der jetzigen des Gebäudes (erst neu berechnen).
+ * anderen Teilung als der jetzigen des Gebäudes oder weicht von ihr ab.
  */
 export type DivisionState = 'none' | 'pending' | 'applied' | 'unmatched' | 'foreign';
 export function divisionState(d: UserDivision | null, b: BuildingObject, blockIndex: number): DivisionState {

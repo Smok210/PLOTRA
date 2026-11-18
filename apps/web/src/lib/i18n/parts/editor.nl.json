@@ -223,5 +223,5 @@
   "Changed door ({place})": "Deur gewijzigd ({place})",
   "Moved door to another wall": "Deur naar andere wand verplaatst",
   "Moved door to another wall ({place})": "Deur naar andere wand verplaatst ({place})",
-  "The unit division of the building has changed since the plan of section {n} was calculated. Recalculate the floor plans – then a moved party wall can be adopted as a requirement.": "De woningindeling van het gebouw is gewijzigd sinds de plattegrond van sectie {n} is berekend. Bereken de plattegronden opnieuw – daarna kan een verschoven woningscheidende wand als eis worden overgenomen."
+  "The floor plan of section {n} does not follow the unit division of the building (e.g. after the building was recalculated, or with some gallery-access types) – the moved party wall stays an edit of this plan only.": "De plattegrond van sectie {n} volgt de woningindeling van het gebouw niet (bijv. na herberekening van het volume of bij sommige galerijtypen) – de verschoven woningscheidende wand blijft een bewerking van alleen deze plattegrond."
 }

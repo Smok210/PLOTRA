@@ -223,5 +223,5 @@
   "Changed door ({place})": "Dörr ändrad ({place})",
   "Moved door to another wall": "Dörr flyttad till annan vägg",
   "Moved door to another wall ({place})": "Dörr flyttad till annan vägg ({place})",
-  "The unit division of the building has changed since the plan of section {n} was calculated. Recalculate the floor plans – then a moved party wall can be adopted as a requirement.": "Byggnadens lägenhetsindelning har ändrats sedan planen för avsnitt {n} beräknades. Beräkna planerna på nytt – sedan kan en flyttad lägenhetsskiljande vägg tas över som krav."
+  "The floor plan of section {n} does not follow the unit division of the building (e.g. after the building was recalculated, or with some gallery-access types) – the moved party wall stays an edit of this plan only.": "Planen för avsnitt {n} följer inte byggnadens lägenhetsindelning (t.ex. efter en omräkning av byggnadskroppen eller vid vissa loftgångstyper) – den flyttade lägenhetsskiljande väggen förblir en ändring av bara denna plan."
 }

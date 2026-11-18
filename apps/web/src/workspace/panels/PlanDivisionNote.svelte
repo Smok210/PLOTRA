@@ -85,7 +85,7 @@
         {/if}
       {/if}
       {#if foreign.length}
-        <p class="sub">{t('The unit division of the building has changed since the plan of section {n} was calculated. Recalculate the floor plans – then a moved party wall can be adopted as a requirement.', { n: sections(foreign) })}</p>
+        <p class="sub">{t('The floor plan of section {n} does not follow the unit division of the building (e.g. after the building was recalculated, or with some gallery-access types) – the moved party wall stays an edit of this plan only.', { n: sections(foreign) })}</p>
       {/if}
       {#if unmatched.length}
         <p class="sub">{t('The moved party wall of section {n} does not lie on a boundary of the unit division – it stays an edit of this plan only.', { n: sections(unmatched) })}</p>
