@@ -11,6 +11,7 @@ import type { PlanOp } from './planEditTypes';
 import { moveWall } from './planWall';
 import { NEW_DOOR, addWall, removeWall } from './planRoomEdit';
 import { applyOpeningOp, checkOpenings, isOpeningOp, mergeOpeningOps, type OpeningIssueCode } from './planOpening';
+import { checkClearances, type ClearanceCode, type ClearanceFinding, type ClearanceMode, type CPt } from '@plotra/engine/clearances';
 export type { PlanOp } from './planEditTypes';
 
 export interface PlanEditResult {
@@ -28,12 +29,25 @@ export interface PlanEditResult {
   newRooms: Set<string>;
   /** Operationen, deren Bauteil es in der Ausgangsfassung nicht gibt */
   skipped: number;
+  /** Modell der Ausgangsfassung (nur lesen): Vergleich der Bewegungsflächen-Prüfung („durch die Bearbeitung entstanden“) */
+  baseParts?: readonly FpModel[] | null;
 }
 
-export interface PlanIssue { id: string; code: 'MOEBEL-AUSSERHALB' | 'MOEBEL-UEBERLAPPT' | 'TUER-PFEILER' | 'TUER-AUSSERHALB' | 'RAUM-KLEIN' | 'RAUM-ZUGANG' | 'RAUM-DURCHGANG' | OpeningIssueCode; message_de: string }
+export interface PlanIssue {
+  id: string;
+  code: 'MOEBEL-AUSSERHALB' | 'TUER-PFEILER' | 'TUER-AUSSERHALB' | 'RAUM-ZUGANG' | 'RAUM-DURCHGANG' | OpeningIssueCode | ClearanceCode;
+  message_de: string;
+  /** Hinweis (zwischen Mindest- und Empfehlungswert) statt Fehler; fehlt = Fehler */
+  severity?: 'error' | 'hint';
+  /** zweites Bauteil (Hindernis: Möbel, Wand, Tür) */
+  other?: string;
+  /** Bewegungsflächen (Dok. 58): Übersetzungsschlüssel und Werte */
+  text?: string;
+  params?: Record<string, string | number>;
+}
 
-/** kleinere Räume meldet die Prüfung (neu entstandene und durch Wände veränderte) */
-export const MIN_ROOM_M2 = 1.5;
+/** Prüfmodus der Bewegungsflächen: Standard bzw. barrierefrei nach DIN 18040-2 (BF, R) */
+export interface PlanCheckOptions { clearanceMode?: ClearanceMode }
 
 /** kleinster Pfeiler zwischen zwei Öffnungen bzw. zum Wandende (wie die Prüfregel PFEILER des Generators) */
 export const MIN_PIER_M = 0.115;
@@ -519,7 +533,7 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[]): PlanEditR
       if (!applyOpeningOp(parts, units, op, touchedWalls)) skipped++;
     }
   }
-  return { variant: withAreas(base, units, parts), parts, touchedWalls, removed, catalog, newRooms, skipped };
+  return { variant: withAreas(base, units, parts), parts, touchedWalls, removed, catalog, newRooms, skipped, baseParts: parsed };
 }
 
 /** Lage (Rückseite, Drehung) der Hauptmöbel mit Gruppe und ihrer Glieder vor einer Operation */
@@ -651,16 +665,20 @@ export function rectsOverlap(a: readonly FpModelPt[], b: readonly FpModelPt[], g
 }
 
 /** schnelle Prüfungen der bearbeiteten Variante: nur Bauteile, die eine Operation berührt hat */
-export function checkPlanEdit(res: PlanEditResult, ops: readonly PlanOp[]): PlanIssue[] {
+export function checkPlanEdit(res: PlanEditResult, ops: readonly PlanOp[], opts: PlanCheckOptions = {}): PlanIssue[] {
   const parts = res.parts;
   if (!parts) return [];
   const out: PlanIssue[] = [];
   const movedFurn = new Set(ops.filter((o) => o.op === 'furniture.move' || o.op === 'furniture.add' || o.op === 'furniture.swap').map((o) => o.id));
+  /** von Hand bewegte, hinzugefügte oder getauschte Möbel: alle Befunde der Bewegungsflächen */
+  const ownFurn = new Set(movedFurn);
+  /** Türen, deren Lage, Breite oder Aufschlag sich geändert hat: Möbel ihrer Räume nachprüfen */
+  const doorOps = new Set(ops.flatMap((o) => (o.op.startsWith('door.') && 'id' in o ? [o.id] : [])));
   const movedDoor = new Set(ops.filter((o) => o.op === 'door.move' || o.op === 'door.add').map((o) => o.id));
   const removedFurn = new Set(ops.filter((o) => o.op === 'furniture.remove').map((o) => o.id));
   const wallOps = ops.some((o) => o.op === 'wall.move' || o.op === 'wall.add' || o.op === 'wall.remove');
-  // Räume, deren Größe bzw. Zugang zu prüfen ist: neu entstandene und die an geänderten Wänden
-  const checkRooms = new Set(res.newRooms);
+  // Räume, deren Zugang zu prüfen ist: neu entstandene und die an geänderten Wänden. Raumgrößen prüft der Editor nicht mehr
+  // (Nutzerwunsch 18.11.: Fehler bei unterschrittenen Mindestabständen statt bei Raumgrößen, Dok. 58 §4)
   const accessRooms = new Set(res.newRooms);
   // Zugang neu prüfen: Tür entfernt, Raum geteilt oder Tür auf eine andere Wand gesetzt (Browsertest 18.11.: gefangener Raum blieb unbemerkt)
   const doorsGone = ops.some((o) => o.op === 'door.remove' || o.op === 'wall.add' || o.op === 'door.rehost');
@@ -669,7 +687,6 @@ export function checkPlanEdit(res: PlanEditResult, ops: readonly PlanOp[]): Plan
     for (const part of parts) {
       const rooms = new Set(part.walls.filter((w) => res.touchedWalls.has(w.id)).flatMap((w) => [w.roomLeft, w.roomRight]).filter((x): x is string => !!x));
       if (wallOps) {
-        for (const r of rooms) checkRooms.add(r);
         for (const f of part.furniture) if ((rooms.has(f.roomId) || (f.refWallId && res.touchedWalls.has(f.refWallId))) && !removedFurn.has(f.id) && (f.group === undefined || f.group === f.id)) movedFurn.add(f.id);
         for (const d of part.doors) if (res.touchedWalls.has(d.wallId) && d.kind !== 'freisitz') movedDoor.add(d.id);
       }
@@ -683,7 +700,6 @@ export function checkPlanEdit(res: PlanEditResult, ops: readonly PlanOp[]): Plan
     let direct: Set<string> | null | undefined;
     for (const r of part.rooms) {
       if (!r.unitId) continue;
-      if (checkRooms.has(r.id) && r.areaM2 < MIN_ROOM_M2) out.push({ id: r.id, code: 'RAUM-KLEIN', message_de: 'Der Raum ist sehr klein.' });
       if (!accessRooms.has(r.id)) continue;
       if (reached && !reached.has(r.id)) out.push({ id: r.id, code: 'RAUM-ZUGANG', message_de: 'Der Raum ist von der Wohnungstür aus nicht erreichbar.' });
       else if (reached && PRIVATE_ROOM_TYPES.has(r.type) && !(direct ??= reachableRooms(part, PRIVATE_ROOM_TYPES))?.has(r.id))
@@ -701,12 +717,6 @@ export function checkPlanEdit(res: PlanEditResult, ops: readonly PlanOp[]): Plan
       const poly = res.variant.units.flatMap((u) => u.rooms).find((r) => r.polygon.length >= 3 && inRing(c, r.polygon))?.polygon;
       if (!poly) out.push({ id: f.id, code: 'MOEBEL-AUSSERHALB', message_de: 'Das Möbel steht außerhalb der Räume.' });
       else if (ring.some((b) => !inRing(b, poly) && distToRing(b, poly) > 0.03)) out.push({ id: f.id, code: 'MOEBEL-AUSSERHALB', message_de: 'Das Möbel ragt über die Raumgrenze.' });
-      const key = f.group ?? f.id;
-      for (const o of part.furniture) {
-        if (o.id === f.id || (o.group ?? o.id) === key) continue;
-        const or = furnitureRect(part, o);
-        if (or && rectsOverlap(rect, or, 0.02)) { out.push({ id: f.id, code: 'MOEBEL-UEBERLAPPT', message_de: 'Das Möbel steht auf einem anderen Möbel.' }); break; }
-      }
     }
     for (const d of part.doors) {
       if (!movedDoor.has(d.id)) continue;
@@ -718,8 +728,54 @@ export function checkPlanEdit(res: PlanEditResult, ops: readonly PlanOp[]): Plan
       if (others.some((o) => Math.abs(o.t - d.t) < (o.width + d.width) / 2 + MIN_PIER_M - 1e-6)) out.push({ id: d.id, code: 'TUER-PFEILER', message_de: 'Zwischen Tür und nächster Öffnung bleibt kein Pfeiler.' });
     }
   }
+  // Bewegungsflächen und Mindestabstände (Dok. 58): Normwerte, Prüfung im Browser (@plotra/engine/clearances)
+  out.push(...clearanceIssues(res, ownFurn, movedFurn, doorOps, opts.clearanceMode ?? 'standard'));
   // Fenster und Türen: Pfeiler und Belichtung (planOpening.ts)
   out.push(...checkOpenings(res, ops, out));
+  return out;
+}
+
+const issueOf = (f: ClearanceFinding): PlanIssue => ({ id: f.id, code: f.code, message_de: f.message_de, severity: f.severity, ...(f.other ? { other: f.other } : {}), text: f.text, params: f.params });
+const findingKey = (f: ClearanceFinding): string => `${f.code}|${f.id}|${f.zone ?? ''}|${f.other ?? ''}`;
+
+/**
+ * Befunde der Bewegungsflächen einer Bearbeitung. Von Hand bewegte Möbel (`own`): alle ihre Befunde und die der Nachbarn, die sie
+ * stören. Mittelbar berührte Möbel (Wand verschoben, Tür geändert): nur Befunde, die es in der Ausgangsfassung nicht gab – sonst
+ * meldete jede Wandverschiebung die Abweichungen des Generators im ganzen Raum.
+ */
+function clearanceIssues(res: PlanEditResult, own: ReadonlySet<string>, touched: ReadonlySet<string>, doorOps: ReadonlySet<string>, mode: ClearanceMode): PlanIssue[] {
+  const parts = res.parts!;
+  const out: PlanIssue[] = [];
+  for (const part of parts) {
+    const ids = new Set(part.furniture.map((f) => f.id));
+    const mine = new Set([...own].filter((id) => ids.has(id)));
+    const indirect = new Set([...touched].filter((id) => ids.has(id) && !mine.has(id)));
+    // Türen: Möbel der Räume beiderseits der geänderten Türen
+    const doorRooms = new Set(part.doors.filter((d) => doorOps.has(d.id)).flatMap((d) => d.rooms).filter((r): r is string => !!r));
+    for (const f of part.furniture) if (doorRooms.has(f.roomId) && !mine.has(f.id)) indirect.add(f.id);
+    // barrierefrei: Wendefläche in den Räumen der bewegten Möbel
+    const turnRooms = new Set(part.furniture.filter((f) => mine.has(f.id) || indirect.has(f.id)).map((f) => f.roomId));
+    const roomPolys = mode === 'standard' ? undefined : modelRoomPolys(res.variant, part, turnRooms);
+    if (mine.size) out.push(...checkClearances(part, { mode, subjects: mine, ...(roomPolys ? { roomPolys, turnRooms } : {}) }).map(issueOf));
+    if (indirect.size) {
+      const now = checkClearances(part, { mode, subjects: indirect, ...(roomPolys ? { roomPolys, turnRooms } : {}) });
+      const basePart = res.baseParts?.find((p) => p.furniture.some((f) => indirect.has(f.id)));
+      const known = new Set(basePart ? checkClearances(basePart, { mode, subjects: indirect, ...(roomPolys ? { roomPolys, turnRooms } : {}) }).map(findingKey) : []);
+      const have = new Set(out.map((i) => `${i.code}|${i.id}|${i.other ?? ''}`));
+      for (const f of now) if (!known.has(findingKey(f)) && !have.has(`${f.code}|${f.id}|${f.other ?? ''}`)) out.push(issueOf(f));
+    }
+  }
+  // Fehler vor Hinweisen
+  return out.sort((a, b) => (a.severity === 'hint' ? 1 : 0) - (b.severity === 'hint' ? 1 : 0));
+}
+
+/** Raumpolygone (DTO, gebäudelokal) der Modellräume im Modellrahmen – für die Wendefläche (nur barrierefrei) */
+function modelRoomPolys(v: Pick<FpVariant, 'units'>, part: FpModel, ids: ReadonlySet<string>): Map<string, CPt[]> {
+  const out = new Map<string, CPt[]>();
+  for (const id of ids) {
+    const hit = dtoRoomOf(v, part, id);
+    if (hit) out.set(id, hit.room.polygon.map((p) => toModel(part.frame, p)));
+  }
   return out;
 }
 

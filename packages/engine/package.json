@@ -29,6 +29,10 @@
     "./sun": {
       "types": "./dist/environment/sun.d.ts",
       "import": "./dist/environment/sun.js"
+    },
+    "./clearances": {
+      "types": "./dist/clearances.d.ts",
+      "import": "./dist/clearances.js"
     }
   },
   "files": [

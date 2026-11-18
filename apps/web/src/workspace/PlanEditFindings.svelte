@@ -23,7 +23,7 @@
   const items = $derived(states.flatMap((x) => (x.c.result?.findings ?? []).map((f): Item => ({ ...f, blockIndex: x.blockIndex }))));
   const fromEdit = $derived(items.filter(isEditFinding));
   const inBase = $derived(items.length - fromEdit.length);
-  const groups = $derived(groupFindings(fromEdit) as { category: 'law' | 'design'; severity: 'error' | 'warning'; items: Item[] }[]);
+  const groups = $derived(groupFindings(fromEdit) as { category: 'law' | 'norm' | 'design'; severity: 'error' | 'warning'; items: Item[] }[]);
   const errors = $derived(fromEdit.filter((f) => f.severity === 'error').length);
   /** Wohnfläche gesamt und Abweichung gegenüber der Ausgangsfassung (Server) */
   const area = $derived.by(() => {
@@ -33,8 +33,8 @@
   });
   const selectedId = $derived(planEditor.selection?.id ?? null);
 
-  const groupTitle = (g: { category: 'law' | 'design'; severity: 'error' | 'warning' }) =>
-    `${g.category === 'law' ? t('Building law') : t('House rule')} · ${g.severity === 'error' ? t('Errors') : t('Warnings')}`;
+  const groupTitle = (g: { category: 'law' | 'norm' | 'design'; severity: 'error' | 'warning' }) =>
+    `${g.category === 'law' ? t('Building law') : g.category === 'norm' ? t('Standards') : t('House rule')} · ${g.severity === 'error' ? t('Errors') : t('Warnings')}`;
 
   function pick(f: Item) {
     const s = planEditor.shown(buildingId, f.blockIndex);
@@ -184,6 +184,7 @@
     background: var(--ui-danger, #a33a3a);
   }
   .ref {
+    margin-left: 4px;
     font-family: var(--font-family-mono);
     color: var(--ui-text-2);
   }

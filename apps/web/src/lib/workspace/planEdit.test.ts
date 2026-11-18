@@ -163,18 +163,23 @@ describe('checkPlanEdit', () => {
       { op: 'door.move', id: 'd1', t: 3.2 },                                    // an das Fenster
     ];
     const res = applyPlanOps(base, ops);
-    expect(checkPlanEdit(res, ops).map((x) => `${x.id}:${x.code}`).sort()).toEqual(['d1:TUER-PFEILER', 'm2:MOEBEL-AUSSERHALB']);
+    // Bewegungsflächen (Dok. 58) melden dazu den Schrank in der Diele; hier zählen Raum und Pfeiler
+    expect(checkPlanEdit(res, ops).filter((x) => !x.code.startsWith('MOEBEL-') || x.code === 'MOEBEL-AUSSERHALB').map((x) => `${x.id}:${x.code}`).sort()).toEqual(['d1:TUER-PFEILER', 'm2:MOEBEL-AUSSERHALB']);
     const ops2: PlanOp[] = [{ op: 'furniture.move', id: 'm2', t: 1, offset: 2, rotation: 270, refWallId: 'w1' }];
-    // Schrank quer mitten auf das Bett geschoben
-    expect(checkPlanEdit(applyPlanOps(base, ops2), ops2).some((x) => x.code === 'MOEBEL-UEBERLAPPT')).toBe(true);
+    // Schrank quer mitten auf das Bett geschoben: Stellflächen überschneiden sich (früher MOEBEL-UEBERLAPPT)
+    expect(checkPlanEdit(applyPlanOps(base, ops2), ops2).some((x) => x.code === 'MOEBEL-STELLFLAECHE' && x.other === 'm1')).toBe(true);
     expect(checkPlanEdit(applyPlanOps(base, []), [])).toEqual([]);
   });
   it('ein Möbel darf den Raum wechseln: ganz im Nachbarraum kein Hinweis, auf der Raumgrenze schon', () => {
     const base = variant();
     const ganz: PlanOp[] = [{ op: 'furniture.move', id: 'm2', t: 3, offset: -1.5, rotation: 0 }];
-    expect(checkPlanEdit(applyPlanOps(base, ganz), ganz)).toEqual([]);
+    // ganz im Nachbarraum (Diele 2 m tief): kein Fehler, nur der Hinweis auf die Empfehlung vor dem Schrank (0,80 statt 0,90 m)
+    expect(checkPlanEdit(applyPlanOps(base, ganz), ganz).map((x) => `${x.code}:${x.severity}`)).toEqual(['MOEBEL-BEWEGUNG-EMPF:hint']);
     const halb: PlanOp[] = [{ op: 'furniture.move', id: 'm2', t: 3, offset: -0.5, rotation: 0 }];
-    expect(checkPlanEdit(applyPlanOps(base, halb), halb).map((x) => x.code)).toEqual(['MOEBEL-AUSSERHALB']);
+    // auf der Raumgrenze: über die Grenze, dazu in der Wand (Stellfläche) – keine anderen Arten von Befunden
+    const halbCodes = checkPlanEdit(applyPlanOps(base, halb), halb).map((x) => x.code);
+    expect(halbCodes).toContain('MOEBEL-AUSSERHALB');
+    expect(halbCodes.filter((c) => c !== 'MOEBEL-AUSSERHALB' && !['MOEBEL-STELLFLAECHE', 'MOEBEL-BEWEGUNG', 'MOEBEL-BEWEGUNG-EMPF'].includes(c))).toEqual([]);
     // im Nachbarraum fängt das Möbel an dessen Wandseite, obwohl es dem Modell nach zum alten Raum gehört
     const p = part();
     expect(placeFurniture(p, p.furniture[1]!, [3, -0.15], 180)).toMatchObject({ refWallId: 'w1', offset: -0.1, snapped: true });

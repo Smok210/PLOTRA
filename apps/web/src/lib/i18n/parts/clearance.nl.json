@@ -1,0 +1,17 @@
+{
+ "Clearance zone too small: {missing} cm missing (needs {need} cm, {src}).": "Bewegingsruimte te klein: {missing} cm tekort (nodig {need} cm, {src}).",
+ "Clearance zone below the recommended {need} cm ({src}).": "Bewegingsruimte kleiner dan de aanbevolen {need} cm ({src}).",
+ "The furniture overlaps other furniture.": "Het meubel overlapt een ander meubel.",
+ "The furniture extends into a wall.": "Het meubel steekt in een wand.",
+ "The furniture stands in a door swing.": "Het meubel staat in de draairichting van een deur.",
+ "Too close to the door reveal: {missing} cm missing ({src}).": "Te dicht bij de deuropening: {missing} cm tekort ({src}).",
+ "Side clearance too small: {missing} cm missing (needs {need} cm, {src}).": "Zijafstand te klein: {missing} cm tekort (nodig {need} cm, {src}).",
+ "The door swing covers more than half of the clearance zone ({src}).": "De draaicirkel van de deur bedekt meer dan de helft van de bewegingsruimte ({src}).",
+ "Window sill below the worktop height of 92 cm ({src}).": "Borstwering lager dan de werkbladhoogte van 92 cm ({src}).",
+ "No free turning space of {size} × {size} cm in the room ({src}).": "Geen vrije draaicirkel van {size} × {size} cm in de ruimte ({src}).",
+ "{n} cm missing": "{n} cm tekort",
+ "recommended {n} cm": "aanbevolen {n} cm",
+ "Barrier-free": "Rolstoeltoegankelijk",
+ "Check clearance zones for barrier-free use (DIN 18040-2)": "Bewegingsruimtes controleren voor toegankelijk gebruik (DIN 18040-2)",
+ "Standards": "Normen"
+}

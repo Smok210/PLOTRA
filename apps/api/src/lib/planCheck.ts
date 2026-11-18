@@ -8,7 +8,11 @@
  *
  * Regeln:
  *  - Prüfregeln des Generators auf dem DTO (`checkPlanDTO`: TUER, WAND, STREIFEN, RECHTWINKLIG, TRAPEZ, LOCH, PFEILER) – Hausregeln.
- *  - Mindestfläche und Mindestbreite je Raumtyp (rules.json `roomTypes`, Katalog B2-MINAREA/B2-MINWIDTH) – Hausregeln.
+ *    STREIFEN nur noch in Diele und Flur (Erschließung); in Aufenthaltsräumen gelten die Bewegungsflächen.
+ *  - Bewegungsflächen und Mindestabstände der Möbel (Dok. 58, MOEBEL-*): Normwerte aus @plotra/engine/clearances (dieselbe Prüfung
+ *    läuft im Editor live), dazu PLOTRA-eigene Annahmen nur hier (MOEBEL-COUCHTISCH). Prüfmodus Standard oder barrierefrei (BF/R).
+ *  - Raumgrößen (B2-MINAREA/B2-MINWIDTH) prüft die Bearbeitung nicht mehr (Nutzerwunsch 18.11.2026: Fehler bei unterschrittenen
+ *    Mindestabständen statt bei Raumgrößen); im Generator gelten sie weiter.
  *  - Küche oder Kochnische, Bad mit Wanne oder Dusche und Toilette je Wohnung (Landesprofil `kitchenRequired`/`bathRequired`) – Gesetz.
  *
  * Kennzahlen: Wohnfläche je Wohnung wie im Generator (WoFlV: Nettoflächen der Räume ohne Schacht, Freisitze mit ihrem schon
@@ -21,6 +25,7 @@
 import { z } from 'zod';
 import { HttpError, zodMessage } from './errors.js';
 import { canonicalJson, PLAN_EDIT_LIMITS } from './planEdits.js';
+import { checkClearances, convexDist, furnitureFrame, frameRect, type ClearanceMode, type CPart, type CPt } from '@plotra/engine/clearances';
 
 export type Pt = { x: number; y: number };
 type MPt = [number, number];
@@ -65,6 +70,8 @@ const modelSchema = z.object({
 const bodySchema = z.object({
   variant: z.object({ units: z.array(unitSchema).max(200), model: z.array(modelSchema).min(1).max(20), outline: ring.optional() }),
   state: z.string().min(2).max(10).optional(),
+  /** Prüfmodus der Bewegungsflächen: barrierefrei nach DIN 18040-2; fehlt = Standard */
+  clearanceMode: z.enum(['standard', 'BF', 'R']).optional(),
 });
 
 export type CheckUnit = z.infer<typeof unitSchema>;
@@ -83,7 +90,7 @@ export interface CheckVariant {
 }
 
 /** Rumpf von POST …/plan-edits/…/check prüfen (400 mit verständlicher Meldung) */
-export function parseCheckBody(body: unknown, states: readonly string[]): { variant: { units: CheckUnit[]; model: CheckModel[]; outline?: Pt[] }; state: string } {
+export function parseCheckBody(body: unknown, states: readonly string[]): { variant: { units: CheckUnit[]; model: CheckModel[]; outline?: Pt[] }; state: string; clearanceMode: ClearanceMode } {
   // Größe wie bei der Ausgangsfassung (höchstens 2 MB, begrenzte Tiefe); bricht früh ab
   const raw = (body ?? {}) as { variant?: unknown };
   canonicalJson(raw.variant ?? null, { maxChars: PLAN_EDIT_LIMITS.baseBytes, maxDepth: PLAN_EDIT_LIMITS.baseDepth, what: 'variant' });
@@ -91,16 +98,17 @@ export function parseCheckBody(body: unknown, states: readonly string[]): { vari
   if (!r.success) throw new HttpError(400, zodMessage(r.error));
   const state = r.data.state ?? 'SN';
   if (!states.includes(state)) throw new HttpError(400, `state: must be one of ${states.join(', ')}`);
-  return { variant: r.data.variant, state };
+  return { variant: r.data.variant, state, clearanceMode: r.data.clearanceMode ?? 'standard' };
 }
 
 /* ---------------- Befunde ---------------- */
 
 export interface PlanFinding {
   code: string;
-  /** Regel: Prüfregel des Generators (TUER …), Katalog-Id (B2-MINAREA …) oder Fundstelle des Landesrechts (LBO-KUECHE …) */
+  /** Regel: Prüfregel des Generators (TUER …), Bewegungsflächen (MOEBEL-…) oder Fundstelle des Landesrechts (LBO-KUECHE …) */
   rule: string;
-  category: 'law' | 'design';
+  /** law = Landesrecht; norm = Norm/Fachliteratur (Bewegungsflächen, Dok. 58); design = Hausregel */
+  category: 'law' | 'norm' | 'design';
   severity: 'error' | 'warning';
   message_de: string;
   /** Bauteile und Räume des Modells (Ids wie in `model`), erstes = Hauptbauteil */
@@ -109,7 +117,7 @@ export interface PlanFinding {
   unit?: number;
   /** Lage, gebäudelokal in m */
   at?: Pt;
-  /** Fundstelle (Gesetz) */
+  /** Fundstelle (Gesetz bzw. Norm/Fachbuch der Bewegungsflächen) */
   ref?: string;
   /** nur mit Ausgangsfassung: der Befund ist durch die Bearbeitung entstanden (gibt es in der Ausgangsfassung nicht) */
   fromEdit?: boolean;
@@ -125,6 +133,15 @@ function inRing(q: Pt, poly: readonly Pt[]): boolean {
     if (A.y > q.y !== C.y > q.y && q.x < ((C.x - A.x) * (q.y - A.y)) / (C.y - A.y) + A.x) k = !k;
   }
   return k;
+}
+/** gebäudelokal → lokaler Modellpunkt (Umkehrung von modelPoint) */
+export function toModelPoint(frame: CheckModel['frame'], p: Pt): MPt {
+  const s = 1 / 100;
+  const ux = (frame.ox.x - frame.o.x) * s, uy = (frame.ox.y - frame.o.y) * s;
+  const vx = (frame.oy.x - frame.o.x) * s, vy = (frame.oy.y - frame.o.y) * s;
+  const det = ux * vy - uy * vx || 1;
+  const dx = p.x - frame.o.x, dy = p.y - frame.o.y;
+  return [(dx * vy - dy * vx) / det, (ux * dy - uy * dx) / det];
 }
 /** lokaler Modellpunkt → gebäudelokal (wie modelToBuilding im Generator: Rahmenbasis 100 m) */
 export function modelPoint(frame: CheckModel['frame'], p: MPt): Pt {
@@ -154,41 +171,6 @@ function modelRooms(v: { units: CheckUnit[]; model: CheckModel[] }): ModelRoomRe
   return out;
 }
 const idsInPolygon = (rooms: readonly ModelRoomRef[], poly: readonly Pt[]): string[] => (poly.length >= 3 ? rooms.filter((r) => inRing(r.p, poly)).map((r) => r.id) : []);
-
-/** Mindestfläche und -breite je Raumtyp (rules.json roomTypes; Katalog B2-MINAREA/B2-MINWIDTH, Hausregeln) */
-function checkRoomSizes(mod: PlanCheckModule, v: { units: CheckUnit[] }, rooms: readonly ModelRoomRef[]): PlanFinding[] {
-  const types = mod.initData().rules.roomTypes;
-  const out: PlanFinding[] = [];
-  for (const u of v.units) {
-    for (const r of u.rooms) {
-      const rule = types[r.type];
-      if (!rule || r.type === 'FREISITZ' || r.type === 'SCHACHT') continue;
-      const ids = idsInPolygon(rooms, r.polygon);
-      const at = r.polygon.length >= 3 ? centroid(r.polygon) : undefined;
-      const name = r.label || ROOM_NAMES[r.type] || r.type;
-      const min = typeof rule.minArea === 'number' ? rule.minArea : 0;
-      const tol = typeof rule.toleranceArea === 'number' ? rule.toleranceArea : min;
-      if (min > 0 && r.areaM2 < min - 0.005) {
-        const hard = r.areaM2 < tol - 0.005;
-        out.push({
-          code: 'B2-MINAREA', rule: 'B2-MINAREA', category: 'design', severity: hard ? 'error' : 'warning', ids, unit: u.index, ...(at ? { at } : {}),
-          message_de: `${name} (Wohnung ${u.index}) hat ${de(r.areaM2)} m² – Mindestfläche für ${ROOM_NAMES[r.type] ?? r.type} ${de(min)} m²${hard ? '' : ` (Toleranz bis ${de(tol)} m²)`}.`,
-        });
-      }
-      const minW = typeof rule.minWidth === 'number' ? rule.minWidth : 0;
-      if (minW > 0 && r.polygon.length >= 3) {
-        const { coreAreaM2 } = mod.narrowStrips(r.polygon, minW, 0.05);
-        if (coreAreaM2 === 0) {
-          out.push({
-            code: 'B2-MINWIDTH', rule: 'B2-MINWIDTH', category: 'design', severity: 'error', ids, unit: u.index, ...(at ? { at } : {}),
-            message_de: `${name} (Wohnung ${u.index}) ist schmaler als die Mindestbreite von ${de(minW)} m.`,
-          });
-        }
-      }
-    }
-  }
-  return out;
-}
 
 /** Fundstelle eines Landesprofils, auf das Land gekürzt („§ 48 Abs. 1 SächsBO; Art. 46 Abs. 1 BayBO“ → Teil des Landes) */
 function lawRef(mod: PlanCheckModule, state: string, key: string): string {
@@ -251,11 +233,14 @@ const DTO_TEXT: Record<string, (v: DtoViolationLike) => string> = {
         : `Zwischen zwei Öffnungen bleibt weniger als 11,5 cm Wand (${(/Pfeiler ([\d.]+) m/.exec(v.detail)?.[1] ?? '').replace('.', ',')} m).`,
 };
 const ERROR_RULES = new Set(['LOCH', 'PFEILER']);
+/** Raumarten, in denen die Mindestbreite (STREIFEN) als Erschließung weiter gilt; sonst sichern die Bewegungsflächen die Nutzung */
+const STRIP_ROOMS = new Set(['DIELE', 'FLUR']);
 function dtoFindings(mod: PlanCheckModule, v: CheckVariant, rooms: readonly ModelRoomRef[]): PlanFinding[] {
   const openings = new Set(v.model.flatMap((p) => [...p.doors, ...p.windows, ...(p.openings ?? [])].map((o) => o.id)));
   const walls = new Set(v.model.flatMap((p) => p.walls.map((w) => w.id)));
   const allRooms = v.units.flatMap((u) => u.rooms.map((r) => ({ u: u.index, r })));
-  return mod.checkPlanDTO(v).map((x) => {
+  const stripRoom = (x: DtoViolationLike): boolean => !!x.at && allRooms.some((y) => STRIP_ROOMS.has(y.r.type) && y.r.polygon.length >= 3 && inRing(x.at!, y.r.polygon));
+  return mod.checkPlanDTO(v).filter((x) => x.rule !== 'STREIFEN' || stripRoom(x)).map((x) => {
     const unitM = /^W(\d+)\b/.exec(x.where);
     let ids: string[] = [];
     if (x.rule === 'PFEILER') {
@@ -273,12 +258,73 @@ function dtoFindings(mod: PlanCheckModule, v: CheckVariant, rooms: readonly Mode
   });
 }
 
+/** Couchtisch vor dem Sofa: PLOTRA-Annahme wie der Generator (furnish.ts, 0,40 m), ohne Literaturquelle – nur auf dem Server */
+const COFFEE_GAP_M = 0.4;
+const HABITABLE_TURN = new Set(['WOHNEN', 'WOHNKUECHE', 'KUECHE', 'KOCHNISCHE', 'ESSEN', 'SCHLAFEN', 'ZIMMER']);
+
+/**
+ * Bewegungsflächen und Mindestabstände der Möbel (Dok. 58): Normwerte wie im Editor (@plotra/engine/clearances), dazu die
+ * PLOTRA-Annahme Couchtisch ↔ Sofa. Fehler → error, Hinweis → warning; Bauteile = [Möbel, Hindernis].
+ */
+function clearanceFindings(v: { units: CheckUnit[]; model: CheckModel[] }, rooms: readonly ModelRoomRef[], mode: ClearanceMode): PlanFinding[] {
+  const unitOf = new Map(rooms.map((r) => [r.id, r.unit]));
+  const out: PlanFinding[] = [];
+  for (const m of v.model) {
+    const part = m as unknown as CPart;
+    if (!Array.isArray(part.furniture) || !Array.isArray(part.walls)) continue;
+    const furnRoom = new Map(part.furniture.map((f) => [f.id, f.roomId ?? '']));
+    const atOf = (id: string): Pt | undefined => {
+      const f = part.furniture.find((x) => x.id === id);
+      const fr = f ? furnitureFrame(part, f) : null;
+      if (fr) { const c = frameRect(fr).reduce((s, p) => [s[0] + p[0] / 4, s[1] + p[1] / 4], [0, 0]); const b = modelPoint(m.frame, c as MPt); return { x: r2(b.x), y: r2(b.y) }; }
+      const r = rooms.find((x) => x.id === id);
+      return r ? { x: r2(r.p.x), y: r2(r.p.y) } : undefined;
+    };
+    // barrierefrei: Raumpolygone im Modellrahmen für die Wendefläche
+    let roomPolys: Map<string, CPt[]> | undefined;
+    if (mode !== 'standard') {
+      roomPolys = new Map();
+      for (const r of m.rooms) {
+        if (!HABITABLE_TURN.has(r.type)) continue;
+        const p = modelPoint(m.frame, r.at as MPt);
+        const poly = v.units.flatMap((u) => u.rooms).find((x) => x.polygon.length >= 3 && inRing(p, x.polygon))?.polygon;
+        if (poly) roomPolys.set(r.id, poly.map((q) => toModelPoint(m.frame, q) as CPt));
+      }
+    }
+    for (const f of checkClearances(part, { mode, ...(roomPolys ? { roomPolys } : {}) })) {
+      const unit = unitOf.get(furnRoom.get(f.id) ?? f.id) ?? undefined;
+      const at = atOf(f.id);
+      out.push({
+        code: f.code, rule: f.code, category: 'norm', severity: f.severity === 'error' ? 'error' : 'warning', message_de: f.message_de,
+        ids: [f.id, ...(f.other ? [f.other] : [])], ...(unit !== null && unit !== undefined ? { unit } : {}), ...(at ? { at } : {}), ...(f.src ? { ref: f.src } : {}),
+      });
+    }
+    // PLOTRA-Annahme: Couchtisch mindestens 0,40 m vor dem Sofa seiner Gruppe
+    for (const c of part.furniture) {
+      if (c.type !== 'couchtisch' || !c.group || c.group === c.id) continue;
+      const s = part.furniture.find((x) => x.id === c.group && x.type === 'sofa');
+      const fc = furnitureFrame(part, c), fs = s ? furnitureFrame(part, s) : null;
+      if (!s || !fc || !fs) continue;
+      const gap = convexDist(frameRect(fc), frameRect(fs));
+      if (COFFEE_GAP_M - gap > 0.005) {
+        const unit = unitOf.get(c.roomId ?? '') ?? undefined;
+        const at = atOf(c.id);
+        out.push({
+          code: 'MOEBEL-COUCHTISCH', rule: 'MOEBEL-COUCHTISCH', category: 'design', severity: 'warning', ids: [c.id, s.id], ...(unit !== null && unit !== undefined ? { unit } : {}), ...(at ? { at } : {}),
+          message_de: `Zwischen Sofa und Couchtisch bleiben ${de(gap)} m, PLOTRA rechnet mit ${de(COFFEE_GAP_M)} m.`,
+        });
+      }
+    }
+  }
+  return out;
+}
+
 /** alle Regeln auf einer Variante (ohne Vergleich) */
-export function checkVariant(mod: PlanCheckModule, v: CheckVariant, state: string): PlanFinding[] {
+export function checkVariant(mod: PlanCheckModule, v: CheckVariant, state: string, clearanceMode: ClearanceMode = 'standard'): PlanFinding[] {
   const rooms = modelRooms(v);
   const order = { error: 0, warning: 1 } as const;
-  const cat = { law: 0, design: 1 } as const;
-  return [...checkUnitLaw(mod, v, rooms, state), ...checkRoomSizes(mod, v, rooms), ...dtoFindings(mod, v, rooms)]
+  const cat = { law: 0, norm: 1, design: 2 } as const;
+  return [...checkUnitLaw(mod, v, rooms, state), ...clearanceFindings(v, rooms, clearanceMode), ...dtoFindings(mod, v, rooms)]
     .sort((a, b) => cat[a.category] - cat[b.category] || order[a.severity] - order[b.severity] || (a.unit ?? 0) - (b.unit ?? 0));
 }
 
@@ -343,7 +389,7 @@ const BASE_CACHE_MAX = 50;
  * Bearbeitete Variante prüfen. Mit Ausgangsfassung gelten deren Umriss, Zeichnung und Wände (die Bearbeitung ändert nur Räume und
  * Modell); Befunde, die es dort nicht gibt, sind „durch Bearbeitung entstanden“. `baseKey` (Hash der Ausgangsfassung) puffert deren Prüfung.
  */
-export function checkEditedPlan(mod: PlanCheckModule, edited: { units: CheckUnit[]; model: CheckModel[]; outline?: Pt[] }, stored: CheckVariant | null, state: string, baseKey?: string): PlanCheckResult {
+export function checkEditedPlan(mod: PlanCheckModule, edited: { units: CheckUnit[]; model: CheckModel[]; outline?: Pt[] }, stored: CheckVariant | null, state: string, baseKey?: string, clearanceMode: ClearanceMode = 'standard'): PlanCheckResult {
   // fehlende Listen (ältere oder gekürzte Fassungen) als leer: die Regeln, die sie lesen, finden dann nichts
   const base: CheckVariant | null = stored
     ? { ...stored, outline: stored.outline ?? [], drawing: stored.drawing ?? [], walls: stored.walls ?? [], doors: stored.doors ?? [], windows: stored.windows ?? [], shafts: stored.shafts ?? [], units: stored.units.map((u) => ({ ...u, freisitze: u.freisitze ?? [] })) }
@@ -355,10 +401,10 @@ export function checkEditedPlan(mod: PlanCheckModule, edited: { units: CheckUnit
   let findings: PlanFinding[];
   let baseFindings: PlanFinding[] | null = null;
   try {
-    findings = checkVariant(mod, v, state);
+    findings = checkVariant(mod, v, state, clearanceMode);
     if (base) {
-      const key = baseKey ? `${baseKey}|${state}` : null;
-      baseFindings = (key ? BASE_CACHE.get(key) : undefined) ?? checkVariant(mod, base, state);
+      const key = baseKey ? `${baseKey}|${state}|${clearanceMode}` : null;
+      baseFindings = (key ? BASE_CACHE.get(key) : undefined) ?? checkVariant(mod, base, state, clearanceMode);
       if (key && !BASE_CACHE.has(key)) {
         if (BASE_CACHE.size >= BASE_CACHE_MAX) BASE_CACHE.delete(BASE_CACHE.keys().next().value!);
         BASE_CACHE.set(key, baseFindings);

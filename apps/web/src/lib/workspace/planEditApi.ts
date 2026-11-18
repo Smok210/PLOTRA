@@ -24,10 +24,11 @@ export const planEditApi: PlanEditApi = {
     savePlanEdit({ projectId, scenarioId, buildingId, blockIndex }, { ...body, learningContext: { state: detailedPlans.entries[buildingId]?.job?.settings?.state ?? detailedPlans.legalState } }),
   remove: (projectId, scenarioId, buildingId, blockIndex) => deletePlanEdit({ projectId, scenarioId, buildingId, blockIndex }),
   // Landesrecht, mit dem der Grundriss berechnet wurde (Auftrag); sonst das aktuelle (Standort bzw. Übersteuerung)
-  check: (projectId, scenarioId, buildingId, blockIndex, variant) =>
+  // Prüfmodus der Bewegungsflächen (Dok. 58): Standard oder barrierefrei (DIN 18040-2)
+  check: (projectId, scenarioId, buildingId, blockIndex, variant, opts) =>
     checkPlanEdit<PlanCheckResult>(
       { projectId, scenarioId, buildingId, blockIndex },
-      { variant: { units: variant.units, model: variant.model }, state: detailedPlans.entries[buildingId]?.job?.settings?.state ?? detailedPlans.legalState }
+      { variant: { units: variant.units, model: variant.model }, state: detailedPlans.entries[buildingId]?.job?.settings?.state ?? detailedPlans.legalState, ...(opts?.clearanceMode && opts.clearanceMode !== 'standard' ? { clearanceMode: opts.clearanceMode } : {}) }
     )
 };
 

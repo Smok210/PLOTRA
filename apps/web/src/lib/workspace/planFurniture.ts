@@ -6,6 +6,7 @@
 import { fpWallPoint, type FpModel, type FpModelFurniture, type FpModelPt, type PtM } from './floorPlanDto';
 import { furnitureBack, furnitureRect, placeFurniture, rectsOverlap } from './planEdit';
 import { toLocal } from './planWall';
+import { checkClearances } from '@plotra/engine/clearances';
 
 export type FurnitureFamily = 'bed' | 'wardrobe' | 'desk' | 'dining' | 'sofa' | 'armchair' | 'coffee' | 'kitchen' | 'island' | 'wc' | 'basin' | 'shower' | 'tub' | 'washer';
 export interface CatalogEntry {
@@ -166,7 +167,7 @@ export const modelIds = (parts: readonly FpModel[]): Set<string> => new Set(part
  * Möbel überdecken und keinen Türanschlag versperren (Browsertest 18.11.: ein neuer Kleiderschrank landete auf dem Bett). Nur wenn es
  * keine freie Lage gibt, gilt die nächste Lage an der nächsten Wand wie bisher.
  */
-export function addPlacement(part: FpModel, poly: readonly PtM[], c: FpModelPt, w: number, d: number): ReturnType<typeof placeFurniture> | null {
+export function addPlacement(part: FpModel, poly: readonly PtM[], c: FpModelPt, w: number, d: number, type?: string): ReturnType<typeof placeFurniture> | null {
   const L = poly.map((p) => toLocal(part.frame, p));
   const inPoly = (p: FpModelPt, eps = 0.03): boolean => {
     let inside = false;
@@ -221,7 +222,9 @@ export function addPlacement(part: FpModel, poly: readonly PtM[], c: FpModelPt, 
       const rect = furnitureRect(part, { ...probe, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId });
       if (!rect || !rect.every((p) => inPoly(p)) || obstacles.some((o) => rectsOverlap(rect, o, 0.02))) continue;
       const cx = rect.reduce((m, p) => m + p[0], 0) / rect.length, cy = rect.reduce((m, p) => m + p[1], 0) / rect.length;
-      const score = Math.hypot(cx - c[0], cy - c[1]);
+      // mit Möbelart: Lagen ohne Fehler der Bewegungsflächen (Dok. 58) vor näheren Lagen mit Fehlern
+      const errs = type ? clearanceErrors(part, { ...probe, id: PROBE_ID, type, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId }) : 0;
+      const score = Math.hypot(cx - c[0], cy - c[1]) + errs * 100;
       if (!best || score < best.score) best = { pl, score };
     }
   }
@@ -230,6 +233,13 @@ export function addPlacement(part: FpModel, poly: readonly PtM[], c: FpModelPt, 
   const probe: FpModelFurniture = { id: '', type: '', roomId: '', refWallId: null, t: 0, offset: 0, rotation: nearest.deg, w, d };
   const pl = placeFurniture(part, probe, nearest.foot, nearest.deg);
   return pl.refWallId ? pl : null;
+}
+
+const PROBE_ID = '__neu__';
+/** Zahl der Fehler der Bewegungsflächen, die ein neues Möbel an dieser Lage hätte (eigene und die der Nachbarn, die es stört) */
+function clearanceErrors(part: FpModel, f: FpModelFurniture): number {
+  const probe = { ...part, furniture: [...part.furniture, f] };
+  return checkClearances(probe, { subjects: new Set([f.id]) }).filter((x) => x.severity === 'error').length;
 }
 
 /** Lage nach dem Tausch: an der Wand bleibt die Rückseite, frei im Raum die Mitte; dann gefangen */

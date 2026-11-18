@@ -1,0 +1,17 @@
+{
+ "Clearance zone too small: {missing} cm missing (needs {need} cm, {src}).": "Rörelseytan är för liten: {missing} cm saknas (krävs {need} cm, {src}).",
+ "Clearance zone below the recommended {need} cm ({src}).": "Rörelseytan är mindre än rekommenderade {need} cm ({src}).",
+ "The furniture overlaps other furniture.": "Möbeln överlappar en annan möbel.",
+ "The furniture extends into a wall.": "Möbeln går in i en vägg.",
+ "The furniture stands in a door swing.": "Möbeln står i en dörrs slagområde.",
+ "Too close to the door reveal: {missing} cm missing ({src}).": "För nära dörrsmygen: {missing} cm saknas ({src}).",
+ "Side clearance too small: {missing} cm missing (needs {need} cm, {src}).": "För litet sidoavstånd: {missing} cm saknas (krävs {need} cm, {src}).",
+ "The door swing covers more than half of the clearance zone ({src}).": "Dörrens slagområde täcker mer än hälften av rörelseytan ({src}).",
+ "Window sill below the worktop height of 92 cm ({src}).": "Fönsterbröstningen ligger under bänkhöjden 92 cm ({src}).",
+ "No free turning space of {size} × {size} cm in the room ({src}).": "Ingen fri vändyta på {size} × {size} cm i rummet ({src}).",
+ "{n} cm missing": "{n} cm saknas",
+ "recommended {n} cm": "rekommenderat {n} cm",
+ "Barrier-free": "Tillgänglig",
+ "Check clearance zones for barrier-free use (DIN 18040-2)": "Kontrollera rörelseytor för tillgänglig användning (DIN 18040-2)",
+ "Standards": "Normer"
+}
