@@ -101,7 +101,8 @@ describe('wall.move', () => {
   });
   it('Ziehen fasst sich zu einer Operation zusammen; Hin und Zurück hebt sich auf', () => {
     expect(compactOps([{ op: 'wall.move', id: 'w28', delta: -0.25 }, { op: 'wall.move', id: 'w28', delta: -0.125 }])).toEqual([{ op: 'wall.move', id: 'w28', delta: -0.375 }]);
-    expect(compactOps([{ op: 'wall.move', id: 'w28', delta: -0.25 }, { op: 'wall.move', id: 'w28', delta: 0.25 }])).toEqual([]);
+    // hin und zurück bleibt getrennt (gehaltene Anschlusswände machen den Weg nicht umkehrbar, siehe planFuzz.test.ts)
+    expect(compactOps([{ op: 'wall.move', id: 'w28', delta: -0.25 }, { op: 'wall.move', id: 'w28', delta: 0.25 }])).toHaveLength(2);
   });
 });
 
