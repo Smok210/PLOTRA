@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { applyPlanOps, checkPlanEdit, clampDoorT, compactOps, dtoRoomOf, furnitureBack, furnitureRect, placeFurniture, rotateFurniture, toModel, MIN_PIER_M, type PlanOp } from './planEdit';
 import { drawFromModel } from './planModelDraw';
 import { transferOps } from './planEditor.svelte';
-import { fpModelToBuilding, type FpModel, type FpVariant } from './floorPlanDto';
+import { fpModelToBuilding, type FpDraw, type FpModel, type FpVariant } from './floorPlanDto';
 
 const FRAME = { o: { x: 0, y: 0 }, ox: { x: 100, y: 0 }, oy: { x: 0, y: 100 } };
 const rect = (x0: number, y0: number, x1: number, y1: number) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
@@ -268,6 +268,19 @@ describe('Möbel: Kollision mit Wänden und Fang (E0)', () => {
     expect(pl).toMatchObject({ refWallId: 'w1', rotation: 0, offset: 0.1, snapped: true });
     expect(pl.t).toBeCloseTo(3, 6);
   });
+  it('Raumgrenze: ganz im Raum, in den Nachbarraum nur durch die Tür, nicht durch die Wand', () => {
+    const rooms = variant().units[0]!.rooms.map((r) => r.polygon);
+    // Schrank quer durch w1 (keine Tür bei x = 3) in die Diele gezogen: bleibt im Schlafzimmer
+    const wall = placeFurniture(p, m2, [3, -1.5], 0, { rooms, turn: true });
+    expect(box(wall).y0).toBeGreaterThanOrEqual(0.1 - 1e-3);
+    // Stuhl durch die Tür (x = 0,5 … 1,5) in die Diele: erlaubt
+    const chair = { ...p.furniture[2]!, t: 1, offset: 0.5 };
+    const door = placeFurniture(p, chair, [1, -1.5], 0, { rooms, turn: true });
+    expect(box(door, chair).y1).toBeLessThan(-0.1 + 1e-3);
+    // ragt über die Raumgrenze (Außenkante): zurück bis an die Grenze
+    const out = placeFurniture(p, { ...chair, offset: 2 }, [1, 3.9], 0, { rooms });
+    expect(box(out, chair).y1).toBeLessThanOrEqual(4 + 0.03);
+  });
   it('kein Fang durch eine Wand hindurch: Rückseite im Nachbarraum zählt nicht als Fläche dieses Raums', () => {
     // Mitte unter w1 im Raum r2, Rückseite zeigt nach unten (Drehung 180): fängt an der Unterseite von w1, nicht an w2 o. Ä.
     const pl = placeFurniture(p, m2, [3, -0.15], 180);
@@ -310,8 +323,8 @@ describe('Gruppenglieder einzeln (E0)', () => {
   it('Zeichnung: das Glied ist ein eigenes Symbol (greifbar) und steht nach dem Verschieben in seiner neuen Lage', () => {
     // Zeichnung: Schrankumriss und Stuhlumriss, beide mit Verweis auf das Hauptmöbel m2
     const v = variant();
-    const wardrobe = { s: 'furniture', k: 'poly', e: 'm2', p: [{ x: 2.4, y: 0.1 }, { x: 3.6, y: 0.1 }, { x: 3.6, y: 0.7 }, { x: 2.4, y: 0.7 }] } as const;
-    const chair = { s: 'furniture', k: 'poly', e: 'm2', p: [{ x: 2.8, y: 0.9 }, { x: 3.2, y: 0.9 }, { x: 3.2, y: 1.3 }, { x: 2.8, y: 1.3 }] } as const;
+    const wardrobe = { s: 'furniture', k: 'poly', e: 'm2', p: [{ x: 2.4, y: 0.1 }, { x: 3.6, y: 0.1 }, { x: 3.6, y: 0.7 }, { x: 2.4, y: 0.7 }] } as FpDraw;
+    const chair = { s: 'furniture', k: 'poly', e: 'm2', p: [{ x: 2.8, y: 0.9 }, { x: 3.2, y: 0.9 }, { x: 3.2, y: 1.3 }, { x: 2.8, y: 1.3 }] } as FpDraw;
     v.drawing = [...v.drawing!, wardrobe, chair];
     const m0 = drawFromModel(v)!;
     expect(m0.symbols.map((s) => [s.id, s.group ?? null, s.shapes.length])).toEqual([['m2', null, 1], ['m3', 'm2', 1]]);

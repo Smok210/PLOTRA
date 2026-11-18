@@ -37,6 +37,7 @@
   import { FURNITURE_CATALOG, addPlacement, editId, entryOf, familyOf, modelIds, swapOptions, swapPlacement, type CatalogEntry } from '../lib/workspace/planFurniture';
   import { DOOR_WIDTHS, HABITABLE, WINDOW_GRID_M, WINDOW_MAX_M, WINDOW_MIN_HEIGHT_M, WINDOW_MIN_M, WINDOW_RATIO, clampOpeningT, clampWindowT, placeNewWindow, rehostTarget, roomDaylight, snapWindowWidth, windowPartner } from '../lib/workspace/planOpening';
   import { liveDims } from '../lib/workspace/planLiveDims';
+  import { LOCK_TEXT, wallLock, type LockReason } from '../lib/workspace/planLock';
   import PlanLiveDims from './PlanLiveDims.svelte';
 
   const ws = getWorkspace();
@@ -100,6 +101,26 @@
   const flagged = $derived(new Set([...issues.map((i) => i.id), ...(building ? planEditor.checkIds(building.id) : [])]));
   const canEdit = $derived(mode === 'final' && !!building && !overview && !ws.readOnly && shown.some((x) => parseFpModel(x.variant)?.every((p) => !p.skew?.rectified)));
   $effect(() => { if (!canEdit && editing) stopEditing(); });
+  /** gesperrte Ansicht (E0): warum „Plan bearbeiten“ hier nicht geht – Übersicht, Geschoss ohne Wohnungen (Gewerbe), nur Stufe-3-Pläne */
+  const viewLock = $derived.by((): LockReason | null => {
+    if (canEdit || ws.readOnly) return null;
+    if (overview) return 'overview';
+    if (fp && fp.units.length > 0 && fp.units.every((u) => u.type === 'Commercial')) return 'commercial';
+    if (mode === 'final' && building && shown.length && shown.every((x) => parseFpModel(x.variant)?.some((p) => p.skew?.rectified))) return 'stage3-all';
+    return null;
+  });
+  /** Hinweis zu einem gesperrten Bauteil bzw. zur gesperrten Ansicht: beim Überfahren am Zeiger, beim Klicken in der Leiste */
+  let lockTip = $state<{ reason: LockReason; x: number; y: number } | null>(null);
+  let lockNote = $state<LockReason | null>(null);
+  let sheetEl = $state<HTMLElement | null>(null);
+  const lockAt = (e: { target: EventTarget | null }): LockReason | null => (((e.target as Element | null)?.closest?.('[data-fp-lock]') as HTMLElement | SVGElement | null)?.dataset.fpLock as LockReason | undefined) ?? null;
+  function showLockTip(reason: LockReason | null, clientX: number, clientY: number) {
+    if (!reason || !sheetEl) { lockTip = null; return; }
+    const r = sheetEl.getBoundingClientRect();
+    lockTip = { reason, x: clientX - r.left, y: clientY - r.top };
+  }
+  // Klick-Hinweis verschwindet mit der nächsten Auswahl
+  $effect(() => { if (planEditor.selection) lockNote = null; });
   const activeBlock = $derived(editBlock ?? shown[0]?.blockIndex ?? null);
   const activeEntry = $derived(building && activeBlock !== null ? planEditor.entry(building.id, activeBlock) : undefined);
   const anyEdited = $derived(!!building && shown.some((x) => planEditor.edited(building.id, x.blockIndex)));
@@ -179,6 +200,8 @@
     editing = false;
     plan.editing = false;
     grab = null;
+    lockNote = null;
+    lockTip = null;
     tool = null;
     planEditor.setPreview('', 0, null);
     planEditor.selection = null;
@@ -676,6 +699,8 @@
   }
   function editMove(e: PointerEvent): boolean {
     if (tool && editing) { toolAt(e.clientX, e.clientY); return true; }
+    if (editing && !grab) showLockTip(lockAt(e), e.clientX, e.clientY);
+    else if (lockTip) lockTip = null;
     if (!grab || !building) return false;
     if (!grab.moved && Math.hypot(e.clientX - grab.x, e.clientY - grab.y) < 4) return true;
     const q = modelPoint(grab.part, e.clientX, e.clientY);
@@ -684,7 +709,9 @@
     dragging = true;
     if (grab.kind === 'furniture') {
       // beim Ziehen (E0): an Querwänden bzw. umgedreht an der Wand davor ausrichten, Wandbänder und Raumgrenze sind hart
-      const pl = placeFurniture(grab.part, grab.f, [grab.back0[0] + q[0] - grab.p0[0], grab.back0[1] + q[1] - grab.p0[1]], grab.f.rotation, { turn: true, rooms: roomPolys(grab.blockIndex) });
+      // Weg ab der zuletzt gezeigten Lage: durch eine Tür in den Nachbarraum ja, durch die Wand nein
+      const cur = grab.op?.op === 'furniture.move' ? { ...grab.f, t: grab.op.t, offset: grab.op.offset, rotation: grab.op.rotation, refWallId: grab.op.refWallId ?? grab.f.refWallId } : grab.f;
+      const pl = placeFurniture(grab.part, cur, [grab.back0[0] + q[0] - grab.p0[0], grab.back0[1] + q[1] - grab.p0[1]], grab.f.rotation, { turn: true, rooms: roomPolys(grab.blockIndex) });
       grab.op = { op: 'furniture.move', id: grab.id, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId };
     } else if (grab.kind === 'wall') {
       // senkrecht zur Wand: Anteil der Zeigerbewegung längs der Normalen, gefangen an Fluchten bzw. Raster
@@ -737,6 +764,8 @@
       }
     }
     planEditor.selection = null;
+    // gesperrtes Bauteil bzw. gesperrter Abschnitt angeklickt: Grund in der Leiste
+    lockNote = lockAt(e);
   }
 
   let press: { x: number; y: number; ox: number; oy: number; id: number } | null = null;
@@ -873,7 +902,8 @@
 <svelte:window onkeydown={onWindowKey} />
 
 {#if (fp && building) || overview}
-  <section class="sheet" class:with-panel={ws.panelOpen} class:with-inspector={!!ws.selected} aria-label={t('Floor plan')}>
+  <section bind:this={sheetEl} class="sheet" class:with-panel={ws.panelOpen} class:with-inspector={!!ws.selected} aria-label={t('Floor plan')}>
+    {#if lockTip}<div id="plan-lock-tip" class="lock-tip" role="tooltip" style:left="{Math.max(8, Math.min(lockTip.x + 14, (sheetEl?.clientWidth ?? 9999) - 300))}px" style:top="{lockTip.y + 14}px">{t(LOCK_TEXT[lockTip.reason])}</div>{/if}
     <header class="bar">
       <Icon name="step-plans" size={16} />
       {#if overview || !building}
@@ -901,6 +931,11 @@
       </span>
       {#if anyEdited && !editing}<span class="edited-tag">{t('Edited')}</span>{/if}
       {#if canEdit && !editing}<span title={t('Edit floor plan')}><Button size="small" variant="primary" icon="pencil" onclick={startEditing}>{t('Edit plan')}</Button></span>{/if}
+      {#if viewLock && !editing}
+        <!-- gesperrte Ansicht: Knopf ausgegraut, der Grund beim Überfahren bzw. Anklicken -->
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <span class="edit-locked" title={t(LOCK_TEXT[viewLock])} onpointerenter={(e) => showLockTip(viewLock, e.clientX, e.clientY + 18)} onpointerleave={() => (lockTip = null)} onclick={(e) => showLockTip(viewLock, e.clientX, e.clientY + 18)}><Button size="small" variant="secondary" icon="pencil" disabled aria-describedby="plan-lock-tip">{t('Edit plan')}</Button></span>
+      {/if}
       <IconButton size="small" icon="download" label={t('Export floor as SVG')} placement="bottom" onclick={exportSvg} />
       {#if !overview}<IconButton size="small" icon="cad" label={t('Export all floors as DXF (CAD)')} placement="bottom" onclick={exportDxf} />{/if}
       <IconButton size="small" icon="cube" label={t('Show 3D model')} placement="bottom" onclick={() => plan.setSheet(false)} />
@@ -921,6 +956,7 @@
       onpointermove={onPointerMove}
       onpointerup={onPointerUp}
       onpointercancel={onPointerUp}
+      onpointerleave={() => (lockTip = null)}
       onclickcapture={swallowDragClick}
       onclick={editClick}
       ondblclick={(e) => !editing && (zoom > 1 ? fit() : zoomAt(2.5, e.clientX, e.clientY))}
@@ -1127,7 +1163,9 @@
                 {/key}
               {/if}
             {/each}
-            {#if sel.chain}<span class="hint">{sel.removable ? t('Drag the wall or use the arrow keys (Shift: 0.25 m). Del deletes it.') : t('Drag the wall or use the arrow keys (Shift: 0.25 m).')}</span>{/if}
+            {@const wl = wallLock(sel.part, sel.wall)}
+            {#if wl}<span class="hint lock" title={t(LOCK_TEXT[wl])}>{t(LOCK_TEXT[wl])}</span>
+            {:else if sel.chain}<span class="hint">{sel.removable ? t('Drag the wall or use the arrow keys (Shift: 0.25 m). Del deletes it.') : t('Drag the wall or use the arrow keys (Shift: 0.25 m).')}</span>{/if}
           {:else if sel?.kind === 'room'}
             {#key sel.id}
               <input class="room-name" type="text" maxlength="80" value={sel.room.label} title={t('Room name')} aria-label={t('Room name')} onchange={(e) => renameRoom(e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
@@ -1144,6 +1182,8 @@
                 {#each FURNITURE_CATALOG as o (o.key)}<option value={o.key}>{entryName(o)}</option>{/each}
               </select>
             {/key}
+          {:else if lockNote}
+            <span class="hint lock" role="status" title={t(LOCK_TEXT[lockNote])}>{t(LOCK_TEXT[lockNote])}</span>
           {:else}
             <span class="hint" title={t('Click furniture, a door, a window or a wall to edit it. Click a room to rename it, divide it or add furniture or windows.')}>{t('Click furniture, a door, a window or a wall to edit it. Click a room to rename it, divide it or add furniture or windows.')}</span>
           {/if}
@@ -1557,6 +1597,30 @@
   }
   .canvas.editing {
     cursor: default;
+  }
+  /* Hinweis zu gesperrten Bauteilen und Ansichten (E0): klein, sachlich, folgt dem Zeiger */
+  .lock-tip {
+    position: absolute;
+    z-index: 30;
+    max-width: 280px;
+    padding: 6px 9px;
+    border-radius: 6px;
+    background: var(--ui-tooltip-bg, #16332f);
+    color: var(--ui-tooltip-text, #ffffff);
+    font-size: 12px;
+    line-height: 1.35;
+    pointer-events: none;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  }
+  .edit-locked {
+    display: inline-flex;
+    cursor: help;
+  }
+  .edit-locked :global(button) {
+    pointer-events: none;
+  }
+  .edit-bar .hint.lock {
+    color: var(--ui-warn-text);
   }
   .edit-stack {
     position: absolute;

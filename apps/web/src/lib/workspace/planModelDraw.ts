@@ -15,7 +15,8 @@
 import { furnitureShapes } from './planFurniture';
 import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpDraw, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpVariant, type PtM } from './floorPlanDto';
 
-export interface PmWallPiece { id: string; dark: boolean; ring: PtM[] }
+/** Wandstück aus dem Modell; `kind` = Wandart des Bauteils (Hinweis, warum es gesperrt ist) */
+export interface PmWallPiece { id: string; dark: boolean; ring: PtM[]; kind?: FpModelWall['kind'] }
 /** Drehflügel: Blatt von der Angel zum Blattende, Bogen vom Blattende zur geschlossenen Lage um die Angel */
 export interface PmDoor {
   id: string;
@@ -164,18 +165,18 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
       // Schachtwand: aus dem Modell in der gezeichneten Stärke (das Modell führt sie dünner)
       if (w.kind === 'schacht' && ax.len > 0 && drawn.length) {
         const half = Math.min(MAX_SHAFT_HALF_M, Math.max(w.thickness / 2, ...drawn.flatMap((d) => d.p.map((p) => Math.abs(offsetOf(B, ax, p))))));
-        for (const ring of ownPieces(ax, half)) out.walls.push({ id: w.id, dark: true, ring });
+        for (const ring of ownPieces(ax, half)) out.walls.push({ id: w.id, dark: true, ring, kind: w.kind });
         continue;
       }
       if (!drawable(w, ax)) continue;
-      for (const ring of match.get(w.id)?.own ?? ownPieces(ax)) out.walls.push({ id: w.id, dark: DARK_KINDS.has(w.kind), ring });
+      for (const ring of match.get(w.id)?.own ?? ownPieces(ax)) out.walls.push({ id: w.id, dark: DARK_KINDS.has(w.kind), ring, kind: w.kind });
       continue;
     }
     const m = match.get(w.id);
     if (!m) continue;
     drawnByWall.delete(w.id);
     out.extraWalls.push(...m.extra);
-    m.own.forEach((ring, i) => { if (m.matched[i]) out.walls.push({ id: w.id, dark: DARK_KINDS.has(w.kind), ring }); });
+    m.own.forEach((ring, i) => { if (m.matched[i]) out.walls.push({ id: w.id, dark: DARK_KINDS.has(w.kind), ring, kind: w.kind }); });
   }
   // gezeichnete Wände ohne gezeichnetes Modellstück (Schachtwände, die eine andere Wand fortsetzen)
   for (const [id, ds] of drawnByWall) if (axes.has(id)) out.extraWalls.push(...ds);

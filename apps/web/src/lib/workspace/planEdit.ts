@@ -151,19 +151,46 @@ function pushOut(r: readonly FpModelPt[], band: readonly FpModelPt[], toward: Fp
  */
 export function placeFurniture(part: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: number, opts: { turn?: boolean; rooms?: readonly (readonly PtM[])[] } = {}): FurniturePlacement {
   const pl = placeAt(part, f, back, rotation, opts.turn ?? false);
-  // Raumgrenze (E0): mit Raumpolygonen bleibt das Möbel ganz in einem Raum – sonst die letzte gültige Lage auf dem Weg von der
-  // bisherigen Lage zum Ziel (wie eine harte Kante). Steht es schon vorher nicht ganz in einem Raum, gilt das Ziel ohne Grenze.
+  // Raumgrenze (E0): mit Raumpolygonen bleibt das Möbel ganz in einem Raum, und es wechselt den Raum nur durch eine Tür bzw.
+  // Wandöffnung (der Weg seiner Mitte von der bisherigen Lage kreuzt keine Wand) – sonst gilt die letzte gültige Lage auf dem Weg
+  // dorthin (wie eine harte Kante). Steht es schon vorher nicht ganz in einem Raum, gilt das Ziel ohne Grenze.
   const rooms = opts.rooms;
-  if (!rooms?.length || insideRoom(part, { ...f, ...pl }, rooms)) return pl;
-  const from = furnitureBack(part, f);
-  if (!from || !insideRoom(part, f, rooms)) return pl;
+  if (!rooms?.length) return pl;
+  const c0 = furnitureCenter(part, f);
+  if (!c0 || !insideRoom(part, f, rooms)) return pl;
+  const ok = (q: FurniturePlacement): boolean => { const c = furnitureCenter(part, { ...f, ...q }); return !!c && insideRoom(part, { ...f, ...q }, rooms) && !wallBetween(part, c0, c); };
+  if (ok(pl)) return pl;
+  // auf dem Weg der Mitte suchen (Rückseite je Schritt aus der Mitte und der gezogenen Drehung)
+  const rad = (rotation * Math.PI) / 180, dx = -Math.sin(rad) * (f.d / 2), dy = Math.cos(rad) * (f.d / 2);
+  const cT: FpModelPt = [back[0] + dx, back[1] + dy];
   let lo = 0, hi = 1, best: FurniturePlacement | null = null;
   for (let i = 0; i < 12; i++) {
     const k = (lo + hi) / 2;
-    const q = placeAt(part, f, [from[0] + (back[0] - from[0]) * k, from[1] + (back[1] - from[1]) * k], rotation, opts.turn ?? false);
-    if (insideRoom(part, { ...f, ...q }, rooms)) { lo = k; best = q; } else hi = k;
+    const q = placeAt(part, f, [c0[0] + (cT[0] - c0[0]) * k - dx, c0[1] + (cT[1] - c0[1]) * k - dy], rotation, opts.turn ?? false);
+    if (ok(q)) { lo = k; best = q; } else hi = k;
   }
   return best ?? { t: f.t, offset: f.offset, rotation: f.rotation, refWallId: f.refWallId, snapped: false };
+}
+
+/** Mitte eines Möbels im Modellrahmen */
+function furnitureCenter(part: FpModel, f: FpModelFurniture): FpModelPt | null {
+  const r = furnitureRect(part, f);
+  return r ? [(r[0]![0] + r[2]![0]) / 2, (r[0]![1] + r[2]![1]) / 2] : null;
+}
+/** kreuzt die Strecke p–q eine Wand (nicht virtuell) außerhalb ihrer Türen und Wandöffnungen? */
+function wallBetween(part: FpModel, p: FpModelPt, q: FpModelPt): boolean {
+  for (const w of part.walls) {
+    if (!solid(w)) continue;
+    const ax = axisOf(w);
+    if (!(ax.len > 0)) continue;
+    const a = onAxis(ax, p), b = onAxis(ax, q);
+    if ((a.offset > 0) === (b.offset > 0) || Math.abs(b.offset - a.offset) < 1e-9) continue;
+    const t = a.t + ((b.t - a.t) * a.offset) / (a.offset - b.offset);
+    if (t < -w.thickness / 2 || t > ax.len + w.thickness / 2) continue;
+    const gaps = [...part.doors, ...(part.openings ?? [])].filter((d) => d.wallId === w.id);
+    if (!gaps.some((d) => Math.abs(t - d.t) <= d.width / 2)) return true;
+  }
+  return false;
 }
 export type FurniturePlacement = { t: number; offset: number; rotation: number; refWallId: string | null; snapped: boolean };
 
