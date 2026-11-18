@@ -32,13 +32,21 @@
   import { planEditApiFor } from '../lib/workspace/planEditApi';
   import { clampDoorT, dtoRoomOf, freeDoorT, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanOp } from '../lib/workspace/planEdit';
   import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWindow } from '../lib/workspace/floorPlanDto';
-  import { WALL_GRID_M, roomDepths, snapWallDelta, toLocal, wallChain, wallMoveRange, type WallChain } from '../lib/workspace/planWall';
-  import { NEW_DOOR, canAddWall, isRemovableWall, snapWallInsert } from '../lib/workspace/planRoomEdit';
+  import { WALL_GRID_M, roomDepths, toLocal, wallChain, wallMoveRange, type WallChain } from '../lib/workspace/planWall';
+  import { NEW_DOOR, canAddWall, isRemovableWall } from '../lib/workspace/planRoomEdit';
   import { FURNITURE_CATALOG, addPlacement, editId, entryOf, familyOf, modelIds, swapOptions, swapPlacement, type CatalogEntry } from '../lib/workspace/planFurniture';
   import { DOOR_WIDTHS, HABITABLE, WINDOW_GRID_M, WINDOW_MAX_M, WINDOW_MIN_HEIGHT_M, WINDOW_MIN_M, WINDOW_RATIO, clampOpeningT, clampWindowT, placeNewWindow, rehostTarget, roomDaylight, snapWindowWidth, windowPartner } from '../lib/workspace/planOpening';
   import { liveDims } from '../lib/workspace/planLiveDims';
   import { LOCK_TEXT, wallLock, type LockReason } from '../lib/workspace/planLock';
   import PlanLiveDims from './PlanLiveDims.svelte';
+  import PlanSnapLayer from './PlanSnapLayer.svelte';
+  import PlanSnapBar from './PlanSnapBar.svelte';
+  import PlanDimInput from './PlanDimInput.svelte';
+  import type { SnapKind, SnapResult } from '../lib/workspace/planSnap';
+  import { loadSnapSettings, saveSnapSettings } from '../lib/workspace/planSnapSettings';
+  import { evalExpr } from '../lib/workspace/planExpr';
+  import { furnitureDims, furnitureFromDims, modelScale, openingDims, openingTFromDim, snapFurnitureDrag, snapGeometry, snapOpeningDrag, snapWallDrag, snapWallInsertDrag, viewMapOf, wallAddDims, wallAddFromDims, wallDeltaFromDim, wallDims, type DimField, type SnapGeom, type SnapOpts, type ViewMap } from '../lib/workspace/planSnapBind';
+  import type { FpVariant, PtM } from '../lib/workspace/floorPlanDto';
 
   const ws = getWorkspace();
   const building = $derived(ws.objects.find((o) => o.id === plan.buildingId && o.type === 'building') as BuildingObject | undefined);
@@ -203,6 +211,8 @@
     lockNote = null;
     lockTip = null;
     tool = null;
+    dim = null;
+    snapFb = null;
     planEditor.setPreview('', 0, null);
     planEditor.selection = null;
     void planEditor.flush();
@@ -317,8 +327,10 @@
     pushOp(sel.blockIndex, { op: 'window.add', id, wallId: sel.windowSpot.wallId, t: sel.windowSpot.t, width: sel.windowSpot.width });
     planEditor.selection = { key: planEditKey(building.id, sel.blockIndex), kind: 'window', id };
   }
-  /** Pfeiltasten: gewählte Wand um ein Raster (Shift: 0,25 m) senkrecht zu ihr verschieben, in Richtung der Taste auf dem Blatt */
-  function nudgeWall(key: string, big: boolean): boolean {
+  /** feiner Schritt der Pfeiltasten mit Umschalt (E1) */
+  const NUDGE_FINE_M = 0.01;
+  /** Pfeiltasten: gewählte Wand um ein Raster (62,5 mm; Shift fein: 1 cm, E1) senkrecht zu ihr verschieben, in Richtung der Taste auf dem Blatt */
+  function nudgeWall(key: string, fine: boolean): boolean {
     if (sel?.kind !== 'wall' || !sel.chain) return false;
     const vx = key === 'ArrowLeft' ? -1 : key === 'ArrowRight' ? 1 : 0, vy = key === 'ArrowUp' ? -1 : key === 'ArrowDown' ? 1 : 0;
     const w = sel.wall, n = sel.chain.n;
@@ -330,15 +342,15 @@
     // Taste längs der Wand: nichts zu tun (das Blatt verschiebt sich dann wie sonst)
     if (Math.abs(dot) < 0.35) return false;
     const [lo, hi] = wallMoveRange(sel.part, sel.chain);
-    const delta = Math.round(Math.max(lo, Math.min(hi, Math.sign(dot) * (big ? 0.25 : WALL_GRID_M))) * 10000) / 10000;
+    const delta = Math.round(Math.max(lo, Math.min(hi, Math.sign(dot) * (fine ? NUDGE_FINE_M : WALL_GRID_M))) * 10000) / 10000;
     if (Math.abs(delta) >= 0.0005) pushOp(sel.blockIndex, { op: 'wall.move', id: sel.id, delta });
     return true;
   }
   /**
-   * Pfeiltasten für Möbel (frei, dann gefangen wie beim Ziehen), Türen und Fenster (längs ihrer Wand): 5 cm, mit Umschalt 25 cm.
-   * Die Richtung ist die Bildschirmrichtung der Taste, umgerechnet in den Modellrahmen.
+   * Pfeiltasten für Möbel (frei, dann gefangen wie beim Ziehen), Türen und Fenster (längs ihrer Wand): ein Raster (62,5 mm), mit
+   * Umschalt fein (1 cm) (E1). Die Richtung ist die Bildschirmrichtung der Taste, umgerechnet in den Modellrahmen.
    */
-  function nudgeSel(key: string, big: boolean): boolean {
+  function nudgeSel(key: string, fine: boolean): boolean {
     if (!sel || (sel.kind !== 'furniture' && sel.kind !== 'door' && sel.kind !== 'window')) return false;
     const vx = key === 'ArrowLeft' ? -1 : key === 'ArrowRight' ? 1 : 0, vy = key === 'ArrowUp' ? -1 : key === 'ArrowDown' ? 1 : 0;
     const frame = sel.part.frame;
@@ -351,7 +363,7 @@
     if (Math.abs(det) < 1e-9) return false;
     let mx = (vx * ay[1] - ay[0] * vy) / det, my = (ax[0] * vy - vx * ax[1]) / det;
     const ml = Math.hypot(mx, my) || 1;
-    const step = big ? 0.25 : 0.05;
+    const step = fine ? NUDGE_FINE_M : WALL_GRID_M;
     mx = (mx / ml) * step; my = (my / ml) * step;
     if (sel.kind === 'furniture') {
       const back = furnitureBack(sel.part, sel.f);
@@ -397,6 +409,8 @@
   function cancelTool() {
     if (tool && building) planEditor.setPreview(building.id, tool.blockIndex, null);
     tool = null;
+    snapFb = null;
+    dim = null;
   }
   function turnTool() {
     if (!tool) return;
@@ -409,7 +423,7 @@
     if (lastToolPoint) toolAt(lastToolPoint.x, lastToolPoint.y);
   }
   /** Wand-Operation an der Zeigerstelle (gefangen) oder null, wenn sie dort nicht passt */
-  function toolOp(clientX: number, clientY: number): PlanOp | null {
+  function toolOp(clientX: number, clientY: number, mods: { shiftKey: boolean; altKey: boolean } = { shiftKey: false, altKey: false }): PlanOp | null {
     const tl = tool;
     if (!tl || !building) return null;
     // ohne Vorschau rechnen: sonst steht die einzufügende Wand schon im Modell und der Raum lässt sich nicht mehr teilen
@@ -420,20 +434,37 @@
     const it = shown.find((x) => x.blockIndex === tl.blockIndex);
     const q = part ? modelPoint(part, clientX, clientY) : null;
     if (!part || !it || !q) return null;
-    const p = snapWallInsert(part, it.variant.units, tl.roomId, tl.angle, q);
+    // E1: Achse bzw. Flächen der neuen Wand gefangen (Endpunkte, Mitten, Fluchten, sonst Raster ab der näheren Raumkante)
+    const r = snapWallInsertDrag({ part, units: it.variant.units, roomId: tl.roomId, angle: tl.angle, geom: toolGeom(tl.blockIndex, part, it.variant) }, q, snapOpts(part, mods));
+    toolSnap = { part, r: r.snap };
+    const p = r.p;
     if (!p) return null;
     const spec = { id: tl.id, roomId: tl.roomId, p, angle: tl.angle, door: tl.door };
     return canAddWall(part, it.variant.units, spec) ? { op: 'wall.add', ...spec } : null;
   }
-  function toolAt(clientX: number, clientY: number) {
+  function toolAt(clientX: number, clientY: number, mods?: { shiftKey: boolean; altKey: boolean }) {
     if (!tool || !building) return;
     lastToolPoint = { x: clientX, y: clientY };
-    planEditor.setPreview(building.id, tool.blockIndex, toolOp(clientX, clientY));
+    toolSnap = null;
+    planEditor.setPreview(building.id, tool.blockIndex, toolOp(clientX, clientY, mods));
+    const ts = toolSnap as { part: FpModel; r: SnapResult } | null;
+    showSnap(ts?.part ?? null, ts?.r ?? null);
   }
-  function toolPlace(clientX: number, clientY: number) {
+  /** Fang beim Wandeinfügen: Geometrie je Abschnitt und Stand einmal (der Zeiger bewegt sich oft) */
+  let toolGeomCache: { key: string; variant: FpVariant; geom: SnapGeom } | null = null;
+  let toolSnap: { part: FpModel; r: SnapResult } | null = null;
+  function toolGeom(blockIndex: number, part: FpModel, variant: FpVariant): SnapGeom {
+    const key = `${blockIndex}`;
+    if (toolGeomCache?.key === key && toolGeomCache.variant === variant) return toolGeomCache.geom;
+    const geom = snapGeometry(part, variant.units);
+    toolGeomCache = { key, variant, geom };
+    return geom;
+  }
+  function toolPlace(clientX: number, clientY: number, mods?: { shiftKey: boolean; altKey: boolean }) {
     const tl = tool;
     if (!tl || !building) return;
-    const op = toolOp(clientX, clientY);
+    snapFb = null;
+    const op = toolOp(clientX, clientY, mods);
     if (!op || op.op !== 'wall.add') return;
     tool = null;
     pushOp(tl.blockIndex, op);
@@ -621,12 +652,212 @@
     return { destroy: () => node.removeEventListener('wheel', onWheel) };
   }
   // ---- Bearbeiten: Bauteil greifen und ziehen ----
+  // E1: je Ziehvorgang die Kandidatengeometrie des Fangs (einmal beim Greifen) und die Variante vor dem Ziehen (Maßeingabe)
+  type GrabCommon = { id: string; blockIndex: number; part: FpModel; variant: FpVariant; geom: SnapGeom; x: number; y: number; moved: boolean; op: PlanOp | null };
   type Grab =
-    | { kind: 'furniture'; id: string; blockIndex: number; part: FpModel; f: FpModelFurniture; back0: FpModelPt; p0: FpModelPt; x: number; y: number; moved: boolean; op: PlanOp | null }
-    | { kind: 'door'; id: string; blockIndex: number; part: FpModel; d: FpModelDoor; s0: number; x: number; y: number; moved: boolean; op: PlanOp | null }
-    | { kind: 'window'; id: string; blockIndex: number; part: FpModel; f: FpModelWindow; s0: number; x: number; y: number; moved: boolean; op: PlanOp | null }
-    | { kind: 'wall'; id: string; blockIndex: number; part: FpModel; chain: WallChain; p0: FpModelPt; x: number; y: number; moved: boolean; op: PlanOp | null };
+    | (GrabCommon & { kind: 'furniture'; f: FpModelFurniture; back0: FpModelPt; p0: FpModelPt })
+    | (GrabCommon & { kind: 'door'; d: FpModelDoor; s0: number })
+    | (GrabCommon & { kind: 'window'; f: FpModelWindow; s0: number })
+    | (GrabCommon & { kind: 'wall'; chain: WallChain; p0: FpModelPt });
   let grab: Grab | null = null;
+
+  // ---- E1: Fang und Maßeingabe (Dok. 57) ----
+  const snapInit = loadSnapSettings();
+  let snapOn = $state(snapInit.on);
+  let snapKinds = $state<SnapKind[]>(snapInit.kinds);
+  function toggleSnapKind(k: SnapKind) {
+    snapKinds = snapKinds.includes(k) ? snapKinds.filter((x) => x !== k) : [...snapKinds, k];
+    if (!snapOn) snapOn = true;
+    saveSnapSettings({ on: snapOn, kinds: snapKinds });
+  }
+  function toggleSnap() {
+    snapOn = !snapOn;
+    saveSnapSettings({ on: snapOn, kinds: snapKinds });
+  }
+  /** Fang-Einstellungen für einen Ziehschritt: Fangradius in Bildschirmpixeln (über `px`), Shift = nur Raster, Alt = frei */
+  const snapOpts = (part: FpModel, e: { shiftKey: boolean; altKey: boolean }): SnapOpts => ({ kinds: new Set(snapOn ? snapKinds : []), scale: px / modelScale(part.frame), objectOff: e.shiftKey, free: e.altKey });
+  /** sichtbare Rückmeldung des Fangs (gebäudelokal) */
+  let snapFb = $state<{ kind: SnapKind | null; marker: PtM | null; guides: { a: PtM; b: PtM; kind: SnapKind }[] } | null>(null);
+  function showSnap(part: FpModel | null, r: SnapResult | null) {
+    if (!part || !r || !r.kind || (r.kind === 'grid' && !r.guides.length)) { snapFb = null; return; }
+    const B = (p: readonly [number, number]): PtM => fpModelToBuilding(part.frame, [p[0], p[1]]);
+    snapFb = { kind: r.kind, marker: r.marker ? B(r.marker) : null, guides: r.guides.map((g) => ({ a: B(g.a), b: B(g.b), kind: g.kind })) };
+  }
+  /** Modellrahmen → Ansicht (für Winkel und links/rechts in der Maßeingabe) */
+  const viewOf = (part: FpModel): ViewMap => viewMapOf((p) => { const b = fpModelToBuilding(part.frame, p); return rot(b.x, b.y); });
+  /** letzte Zeigerlage über dem Blatt (Pixel im Blatt): dort erscheint die Maßeingabe */
+  let canvasEl = $state<HTMLElement | null>(null);
+  let lastPtr = { x: 120, y: 120 };
+  function notePtr(e: { clientX: number; clientY: number }) {
+    const r = canvasEl?.getBoundingClientRect();
+    if (r) lastPtr = { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+  /** Maßeingabe: Felder, Eingabetexte, aktives Feld; `apply` rechnet aus den Werten (und dem zuletzt geänderten Feld) die Operation */
+  type DimSession = { blockIndex: number; fields: DimField[]; texts: (string | null)[]; active: number; changed: number; editing: boolean; x: number; y: number; apply: (vals: number[], changed: number) => PlanOp | null; done?: (op: PlanOp) => void };
+  let dim = $state<DimSession | null>(null);
+  const roomLabelOf = (variant: FpVariant, part: FpModel) => (roomId: string) => dtoRoomOf(variant, part, roomId)?.room.label ?? '';
+  /** Vorzeichen der Zugrichtung (Versatz in der Maßeingabe zählt in Zugrichtung) */
+  const signOf = (x: number): 1 | -1 => (x < 0 ? -1 : 1);
+  /** Sitzung der Maßeingabe zu einem Bauteil: Stand vor dem Ziehen (`part`, `variant`), aktuelle Operation `op` (Vorschau) */
+  function dimFor(c: { kind: 'wall'; blockIndex: number; part: FpModel; variant: FpVariant; id: string; chain: WallChain } | { kind: 'furniture'; blockIndex: number; part: FpModel; variant: FpVariant; f: FpModelFurniture } | { kind: 'door'; blockIndex: number; part: FpModel; d: FpModelDoor } | { kind: 'window'; blockIndex: number; part: FpModel; f: FpModelWindow }, op: PlanOp | null): Pick<DimSession, 'blockIndex' | 'fields' | 'apply'> | null {
+    const view = viewOf(c.part);
+    if (c.kind === 'wall') {
+      const delta = op?.op === 'wall.move' ? op.delta : 0;
+      const sg = signOf(delta);
+      const fields = wallDims(c.part, c.variant.units, c.chain, delta, roomLabelOf(c.variant, c.part)).map((f) => (f.key === 'offset' ? { ...f, value: Math.abs(f.value) } : f));
+      return {
+        blockIndex: c.blockIndex, fields,
+        apply: (vals, i) => {
+          const f = fields[i]!;
+          const d = wallDeltaFromDim(c.part, c.variant.units, c.chain, f.key, f.key === 'offset' ? vals[i]! * sg : vals[i]!);
+          return Math.abs(d) >= 0.0005 ? { op: 'wall.move', id: c.id, delta: d } : null;
+        }
+      };
+    }
+    if (c.kind === 'furniture') {
+      const back0 = furnitureBack(c.part, c.f);
+      if (!back0) return null;
+      const now = op && (op.op === 'furniture.move') ? { back: furnitureBack(c.part, { ...c.f, t: op.t, offset: op.offset, rotation: op.rotation, refWallId: op.refWallId ?? c.f.refWallId }) ?? back0, rotation: op.rotation } : { back: back0, rotation: c.f.rotation };
+      const fields = furnitureDims(view, back0, c.f, now);
+      const rooms = (c.variant.units ?? []).flatMap((u) => u.rooms.map((r) => r.polygon));
+      return {
+        blockIndex: c.blockIndex, fields,
+        apply: (vals) => {
+          const pl = furnitureFromDims(c.part, c.f, rooms, view, { length: vals[0]!, direction: vals[1]!, rotate: vals[2]! });
+          return pl ? { op: 'furniture.move', id: c.f.id, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId } : null;
+        }
+      };
+    }
+    const o = c.kind === 'door' ? c.d : c.f;
+    const partner = c.kind === 'window' ? windowPartner(c.part, c.f) : null;
+    const ex = new Set(partner ? [o.id, partner.id] : [o.id]);
+    const tNow = op && (op.op === 'door.move' || op.op === 'window.move') ? op.t : o.t;
+    const sg = signOf(tNow - o.t);
+    const fields = openingDims(c.part, o.wallId, o.t, tNow, o.width, ex, view).map((f) => (f.key === 'offset' ? { ...f, value: Math.abs(f.value) } : f));
+    return {
+      blockIndex: c.blockIndex, fields,
+      apply: (vals, i) => {
+        const f = fields[i]!;
+        const raw = openingTFromDim(c.part, o.wallId, o.t, o.width, ex, view, f.key, f.key === 'offset' ? vals[i]! * sg : vals[i]!);
+        if (raw === null) return null;
+        if (c.kind === 'door') { const t = clampDoorT(c.part, c.d, raw); return Math.abs(t - c.d.t) >= 0.0005 ? { op: 'door.move', id: c.d.id, t } : null; }
+        const t = clampWindowT(c.part, c.f, raw);
+        return t !== null && Math.abs(t - c.f.t) >= 0.0005 ? { op: 'window.move', id: c.f.id, t } : null;
+      }
+    };
+  }
+  /** Maßeingabe zum laufenden Ziehen (nur Anzeige) */
+  function dimOfGrab(g: Grab): Pick<DimSession, 'blockIndex' | 'fields' | 'apply'> | null {
+    if (g.kind === 'wall') return dimFor({ kind: 'wall', blockIndex: g.blockIndex, part: g.part, variant: g.variant, id: g.id, chain: g.chain }, g.op);
+    if (g.kind === 'furniture') return dimFor({ kind: 'furniture', blockIndex: g.blockIndex, part: g.part, variant: g.variant, f: g.f }, g.op);
+    if (g.kind === 'door') return g.op?.op === 'door.rehost' ? null : dimFor({ kind: 'door', blockIndex: g.blockIndex, part: g.part, d: g.d }, g.op);
+    return dimFor({ kind: 'window', blockIndex: g.blockIndex, part: g.part, f: g.f }, g.op);
+  }
+  /** Maßeingabe zum Werkzeug „Wand einfügen“ an der letzten Zeigerstelle */
+  function dimOfTool(): Pick<DimSession, 'blockIndex' | 'fields' | 'apply' | 'done'> | null {
+    const tl = tool;
+    if (!tl || !building || !lastToolPoint) return null;
+    planEditor.setPreview(building.id, tl.blockIndex, null);
+    const parts = partsOf(tl.blockIndex);
+    const part = parts ? partOfRoom(parts, tl.roomId) : undefined;
+    const it = shown.find((x) => x.blockIndex === tl.blockIndex);
+    const q = part ? modelPoint(part, lastToolPoint.x, lastToolPoint.y) : null;
+    if (!part || !it || !q) return null;
+    const view = viewOf(part);
+    const ctx = { part, units: it.variant.units, roomId: tl.roomId, angle: tl.angle };
+    const p = toolOp(lastToolPoint.x, lastToolPoint.y);
+    const d = wallAddDims(ctx, p?.op === 'wall.add' ? p.p : q, view);
+    if (!d) return null;
+    const units = it.variant.units;
+    return {
+      blockIndex: tl.blockIndex, fields: d.fields,
+      apply: (vals) => {
+        const r = wallAddFromDims(ctx, q, view, d.ref, vals[0]!, vals[1]!);
+        if (!r.p) return null;
+        const spec = { id: tl.id, roomId: tl.roomId, p: r.p, angle: r.angle, door: tl.door };
+        return canAddWall(part, units, spec) ? { op: 'wall.add', ...spec } : null;
+      },
+      done: (op) => {
+        tool = null;
+        if (building && op.op === 'wall.add') planEditor.selection = { key: planEditKey(building.id, tl.blockIndex), kind: 'room', id: `${op.id}.r` };
+      }
+    };
+  }
+  /** Maßeingabe zur Auswahl (ohne Ziehen) */
+  function dimOfSel(): Pick<DimSession, 'blockIndex' | 'fields' | 'apply'> | null {
+    const s = sel;
+    if (!s) return null;
+    const it = shown.find((x) => x.blockIndex === s.blockIndex);
+    if (!it) return null;
+    if (s.kind === 'wall') return s.chain ? dimFor({ kind: 'wall', blockIndex: s.blockIndex, part: s.part, variant: it.variant, id: s.id, chain: s.chain }, null) : null;
+    if (s.kind === 'furniture') return dimFor({ kind: 'furniture', blockIndex: s.blockIndex, part: s.part, variant: it.variant, f: s.f }, null);
+    if (s.kind === 'door') return s.d.kind === 'freisitz' ? null : dimFor({ kind: 'door', blockIndex: s.blockIndex, part: s.part, d: s.d }, null);
+    if (s.kind === 'window') return dimFor({ kind: 'window', blockIndex: s.blockIndex, part: s.part, f: s.f }, null);
+    return null;
+  }
+  /** Maßeingabe öffnen (Zahl getippt bzw. Tab): beim Ziehen endet das Ziehen, die Vorschau bleibt bis Enter/Esc */
+  function openDim(initial: string | null): boolean {
+    if (!building) return false;
+    let base: Pick<DimSession, 'blockIndex' | 'fields' | 'apply' | 'done'> | null = null;
+    if (grab?.moved) {
+      base = dimOfGrab(grab);
+      if (!base) return false;
+      grab = null;
+      dragging = false;
+      moved = true;
+    } else if (tool) base = dimOfTool();
+    else base = dimOfSel();
+    if (!base || !base.fields.length) return false;
+    snapFb = null;
+    dim = { ...base, texts: base.fields.map((_, i) => (i === 0 && initial !== null ? initial : null)), active: 0, changed: 0, editing: true, x: lastPtr.x, y: lastPtr.y };
+    if (initial !== null) dimPreview();
+    return true;
+  }
+  // Winkel frei auf 0,1° (Nutzer 18.11.), Längen auf den Millimeter
+  const dimValues = (d: DimSession): (number | null)[] => d.fields.map((f, i) => {
+    const s = d.texts[i];
+    const v = s === null || s === undefined ? f.value : evalExpr(s, { length: f.unit === 'm' });
+    return v === null ? null : f.unit === '°' ? Math.round(v * 10) / 10 : Math.round(v * 1000) / 1000;
+  });
+  function dimPreview(): PlanOp | null {
+    const d = dim;
+    if (!d || !building) return null;
+    const vals = dimValues(d);
+    if (vals.some((v) => v === null)) return null;
+    const op = d.apply(vals as number[], d.changed);
+    planEditor.setPreview(building.id, d.blockIndex, op);
+    return op;
+  }
+  function dimInput(i: number, text: string) {
+    if (!dim) return;
+    const texts = [...dim.texts];
+    texts[i] = text;
+    dim = { ...dim, texts, changed: i };
+    dimPreview();
+  }
+  function dimCommit() {
+    const d = dim;
+    if (!d || !building) return;
+    const op = dimPreview();
+    dim = null;
+    if (!op) { planEditor.setPreview(building.id, d.blockIndex, null); return; }
+    pushOp(d.blockIndex, op);
+    d.done?.(op);
+    canvasEl?.focus();
+  }
+  function dimCancel() {
+    const d = dim;
+    dim = null;
+    if (d && building) planEditor.setPreview(building.id, d.blockIndex, null);
+    if (tool && lastToolPoint) toolAt(lastToolPoint.x, lastToolPoint.y);
+    canvasEl?.focus();
+  }
+  // Auswahl wechselt bzw. Bearbeitung endet: offene Maßeingabe schließen
+  $effect(() => {
+    void planEditor.selection;
+    void editing;
+    untrack(() => { if (dim?.editing && !tool) dimCancel(); });
+  });
   const modelPoint = (part: FpModel, clientX: number, clientY: number): FpModelPt | null => {
     const p = toPlan(clientX, clientY);
     return p ? toModel(part.frame, unrot(p.x, p.y)) : null;
@@ -646,7 +877,7 @@
   function editDown(e: PointerEvent): boolean {
     if (!editing || !building || e.button !== 0) return false;
     // Wand einfügen: der Klick setzt die Wand, er greift nichts
-    if (tool) { toolPlace(e.clientX, e.clientY); moved = true; return true; }
+    if (tool) { if (!dim?.editing) toolPlace(e.clientX, e.clientY, e); moved = true; return true; }
     const el = (e.target as Element | null)?.closest?.('[data-fp-kind]') as SVGElement | null;
     if (!el) return false;
     const kind = el.dataset.fpKind as 'furniture' | 'door' | 'wall' | 'window';
@@ -659,6 +890,9 @@
     const parts = planEditor.entry(building.id, blockIndex)?.base ? (partsOf(blockIndex) ?? null) : null;
     if (!parts) return true;
     editBlock = blockIndex;
+    dim = null;
+    // Variante vor dem Ziehen (Raumpolygone für Fang und Maßeingabe)
+    const variant = shown.find((x) => x.blockIndex === blockIndex)?.variant ?? item.variant;
     if (kind === 'furniture') {
       const part = partOfFurniture(parts, id);
       const f = part?.furniture.find((x) => x.id === id);
@@ -666,7 +900,7 @@
       const p0 = part ? modelPoint(part, e.clientX, e.clientY) : null;
       if (!part || !f || !back || !p0) return true;
       planEditor.selection = { key: planEditKey(building.id, blockIndex), kind, id };
-      grab = { kind, id, blockIndex, part, f, back0: back, p0, x: e.clientX, y: e.clientY, moved: false, op: null };
+      grab = { kind, id, blockIndex, part, variant, geom: snapGeometry(part, variant.units), f, back0: back, p0, x: e.clientX, y: e.clientY, moved: false, op: null };
     } else if (kind === 'wall') {
       const part = parts.find((p) => p.walls.some((w) => w.id === id));
       const w = part?.walls.find((x) => x.id === id);
@@ -678,27 +912,29 @@
       lastPick = { id, t: ((p0[0] - w.a[0]) * (w.b[0] - w.a[0]) + (p0[1] - w.a[1]) * (w.b[1] - w.a[1])) / l };
       // nicht verschiebbar (gesperrte Kette), aber vielleicht löschbar: nur wählen
       if (!chain) return true;
-      grab = { kind, id, blockIndex, part, chain, p0, x: e.clientX, y: e.clientY, moved: false, op: null };
+      grab = { kind, id, blockIndex, part, variant, geom: snapGeometry(part, variant.units, { chain }), chain, p0, x: e.clientX, y: e.clientY, moved: false, op: null };
     } else if (kind === 'window') {
       const part = parts.find((p) => p.windows.some((f) => f.id === id));
       const f = part?.windows.find((x) => x.id === id);
       const p0 = part ? modelPoint(part, e.clientX, e.clientY) : null;
       if (!part || !f || !p0) return true;
       planEditor.selection = { key: planEditKey(building.id, blockIndex), kind, id };
-      grab = { kind, id, blockIndex, part, f, s0: alongWall(part, f, p0), x: e.clientX, y: e.clientY, moved: false, op: null };
+      grab = { kind, id, blockIndex, part, variant, geom: snapGeometry(part, variant.units), f, s0: alongWall(part, f, p0), x: e.clientX, y: e.clientY, moved: false, op: null };
     } else {
       const part = partOfDoor(parts, id);
       const d = part?.doors.find((x) => x.id === id);
       const p0 = part ? modelPoint(part, e.clientX, e.clientY) : null;
       if (!part || !d || d.kind === 'freisitz' || !p0) return true;
       planEditor.selection = { key: planEditKey(building.id, blockIndex), kind, id };
-      grab = { kind, id, blockIndex, part, d, s0: alongWall(part, d, p0), x: e.clientX, y: e.clientY, moved: false, op: null };
+      grab = { kind, id, blockIndex, part, variant, geom: snapGeometry(part, variant.units), d, s0: alongWall(part, d, p0), x: e.clientX, y: e.clientY, moved: false, op: null };
     }
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     return true;
   }
   function editMove(e: PointerEvent): boolean {
-    if (tool && editing) { toolAt(e.clientX, e.clientY); return true; }
+    notePtr(e);
+    if (dim?.editing) return true;
+    if (tool && editing) { toolAt(e.clientX, e.clientY, e); return true; }
     if (editing && !grab) showLockTip(lockAt(e), e.clientX, e.clientY);
     else if (lockTip) lockTip = null;
     if (!grab || !building) return false;
@@ -707,26 +943,43 @@
     if (!q) return true;
     grab.moved = true;
     dragging = true;
+    const so = snapOpts(grab.part, e);
+    let snap: SnapResult | null = null;
     if (grab.kind === 'furniture') {
       // beim Ziehen (E0): an Querwänden bzw. umgedreht an der Wand davor ausrichten, Wandbänder und Raumgrenze sind hart
       // Weg ab der zuletzt gezeigten Lage: durch eine Tür in den Nachbarraum ja, durch die Wand nein
+      // E1: vorher Ecken/Mitten des Möbels an Raumecken, Wandmitten, Fluchten, Winkeln vom Start bzw. am Raster fangen
       const cur = grab.op?.op === 'furniture.move' ? { ...grab.f, t: grab.op.t, offset: grab.op.offset, rotation: grab.op.rotation, refWallId: grab.op.refWallId ?? grab.f.refWallId } : grab.f;
-      const pl = placeFurniture(grab.part, cur, [grab.back0[0] + q[0] - grab.p0[0], grab.back0[1] + q[1] - grab.p0[1]], grab.f.rotation, { turn: true, rooms: roomPolys(grab.blockIndex) });
+      const r = snapFurnitureDrag({ part: grab.part, f: grab.f, geom: grab.geom, rooms: roomPolys(grab.blockIndex), back0: grab.back0 }, cur, [grab.back0[0] + q[0] - grab.p0[0], grab.back0[1] + q[1] - grab.p0[1]], grab.f.rotation, so);
+      const pl = r.pl;
+      snap = r.snap;
       grab.op = { op: 'furniture.move', id: grab.id, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId };
     } else if (grab.kind === 'wall') {
-      // senkrecht zur Wand: Anteil der Zeigerbewegung längs der Normalen, gefangen an Fluchten bzw. Raster
-      const raw = (q[0] - grab.p0[0]) * grab.chain.n[0] + (q[1] - grab.p0[1]) * grab.chain.n[1];
-      const delta = snapWallDelta(grab.part, grab.chain, raw);
-      grab.op = Math.abs(delta) < 1e-6 ? null : { op: 'wall.move', id: grab.id, delta };
+      // senkrecht zur Wand: Anteil der Zeigerbewegung längs der Normalen, gefangen (E1: Achse/Flächen an Endpunkten, Mitten, Fluchten, sonst Raster)
+      const r = snapWallDrag({ part: grab.part, chain: grab.chain, geom: grab.geom, p0: grab.p0 }, q, so);
+      snap = r.snap;
+      grab.op = Math.abs(r.delta) < 1e-6 ? null : { op: 'wall.move', id: grab.id, delta: r.delta };
     } else if (grab.kind === 'window') {
-      const t = clampWindowT(grab.part, grab.f, grab.f.t + alongWall(grab.part, grab.f, q) - grab.s0);
+      const partner = windowPartner(grab.part, grab.f);
+      const r = snapOpeningDrag({ part: grab.part, wallId: grab.f.wallId, width: grab.f.width, geom: grab.geom, t0: grab.f.t, exclude: new Set(partner ? [grab.f.id, partner.id] : [grab.f.id]) }, grab.f.t + alongWall(grab.part, grab.f, q) - grab.s0, so);
+      snap = r.snap;
+      const t = clampWindowT(grab.part, grab.f, r.t);
       grab.op = t === null || Math.abs(t - grab.f.t) < 0.0005 ? null : { op: 'window.move', id: grab.id, t };
     } else {
       // weit weg von der eigenen Wand: auf eine andere Wand eines der beiden Räume (nur Innentüren)
       const target = grab.d.kind === 'innen' && offWall(grab.part, grab.d, q) > 0.35 ? rehostTarget(grab.part, grab.d, q) : null;
-      grab.op = target ? { op: 'door.rehost', id: grab.id, ...target } : { op: 'door.move', id: grab.id, t: clampDoorT(grab.part, grab.d, grab.d.t + alongWall(grab.part, grab.d, q) - grab.s0) };
+      if (target) grab.op = { op: 'door.rehost', id: grab.id, ...target };
+      else {
+        const r = snapOpeningDrag({ part: grab.part, wallId: grab.d.wallId, width: grab.d.width, geom: grab.geom, t0: grab.d.t, exclude: new Set([grab.d.id]) }, grab.d.t + alongWall(grab.part, grab.d, q) - grab.s0, so);
+        snap = r.snap;
+        grab.op = { op: 'door.move', id: grab.id, t: clampDoorT(grab.part, grab.d, r.t) };
+      }
     }
+    showSnap(grab.part, snap);
     planEditor.setPreview(building.id, grab.blockIndex, grab.op);
+    // Live-Werte am Zeiger (Versatz, Tiefen, Länge, Winkel, Pfeiler); eine Zahl macht daraus die Eingabe
+    const live = dimOfGrab(grab);
+    dim = live && live.fields.length ? { ...live, texts: [], active: 0, changed: 0, editing: false, x: lastPtr.x, y: lastPtr.y } : null;
     return true;
   }
   function editUp(): boolean {
@@ -734,6 +987,8 @@
     const g = grab;
     grab = null;
     dragging = false;
+    snapFb = null;
+    if (dim && !dim.editing) dim = null;
     if (g.moved && g.op) pushOp(g.blockIndex, g.op);
     else planEditor.setPreview(building.id, g.blockIndex, null);
     // der folgende Klick gehört zum Bauteil: wegen der Zeigererfassung zielt er auf den Container und würde sonst in
@@ -810,7 +1065,16 @@
       const z = e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey);
       if (z && e.shiftKey) { planEditor.redo(building.id, activeBlock); e.preventDefault(); return; }
       if (z) { planEditor.undo(building.id, activeBlock); e.preventDefault(); return; }
-      if (e.key === 'Escape') { if (tool) cancelTool(); else planEditor.selection = null; e.preventDefault(); return; }
+      // E1: Maßeingabe – eine Zahl (bzw. Tab) beim Ziehen, mit gewähltem Bauteil oder beim Wandeinfügen öffnet die Eingabe am Zeiger
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && (/^[0-9.,-]$/.test(e.key) || (e.key === 'Tab' && !e.shiftKey)) && openDim(e.key === 'Tab' ? null : e.key)) { e.preventDefault(); return; }
+      if (e.key === 'Escape') {
+        // Ziehen abbrechen: die Vorschau entfällt, das Bauteil bleibt gewählt
+        if (grab) { const g = grab; grab = null; dragging = false; moved = true; snapFb = null; dim = null; planEditor.setPreview(building.id, g.blockIndex, null); }
+        else if (tool) cancelTool();
+        else planEditor.selection = null;
+        e.preventDefault();
+        return;
+      }
       if (tool) {
         if (e.key.toLowerCase() === 'r') { turnTool(); e.preventDefault(); return; }
       } else {
@@ -943,6 +1207,7 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div
       class="canvas"
+      bind:this={canvasEl}
       bind:clientWidth={canvasW}
       bind:clientHeight={canvasH}
       class:dragging
@@ -1045,6 +1310,7 @@
           <g class="detailed-wrap" class:interim={mode === 'interim'}>
             <DetailedPlanLayer items={shown} tf={rot} {fs} {px} labels={plan.layers.labels} {order} selectedKey={editing ? null : plan.unitKey} onselect={(k) => (plan.unitKey = k)} edits={editMap} {editing} selectedFp={editing ? (planEditor.selection?.id ?? null) : null} {flagged} />
             {#if dims.length}<PlanLiveDims {dims} tf={rot} {fs} />{/if}
+            {#if editing && snapFb}<PlanSnapLayer kind={snapFb.kind} marker={snapFb.marker} guides={snapFb.guides} tf={rot} {px} />{/if}
           </g>
         {:else}
           {#each fp.galleries ?? [] as r, i (i)}
@@ -1100,7 +1366,7 @@
             <span class="wall-label">{t('Add wall')}</span>
             <IconButton size="small" icon="rotate" label={t('Turn wall direction')} description="R" placement="bottom" onclick={turnTool} />
             <label class="check" title={t('Insert a door into the new wall')}><input type="checkbox" checked={tool.door} onchange={(e) => setToolDoor(e.currentTarget.checked)} />{t('With door')}</label>
-            <span class="hint" title={t('Click in the room to place the wall. R turns it, Esc cancels.')}>{t('Click in the room to place the wall. R turns it, Esc cancels.')}</span>
+            <span class="hint" title={t('Click in the room to place the wall or type the distance. R turns it, Esc cancels.')}>{t('Click in the room to place the wall or type the distance. R turns it, Esc cancels.')}</span>
             <IconButton size="small" icon="x" label={t('Cancel')} description="Esc" placement="bottom" onclick={cancelTool} />
           {:else if sel?.kind === 'furniture'}
             {@const opts = sel.f.group === undefined || sel.f.group === sel.f.id ? swapOptions(sel.f) : []}
@@ -1114,7 +1380,7 @@
                 {#each opts as o (o.key)}<option value={o.key}>{entryName(o)}</option>{/each}
               </select>
             {/if}
-            <span class="hint" title={t('Drag to move. R rotates, Del removes.')}>{t('Drag to move. R rotates, Del removes.')}</span>
+            <span class="hint" title={t('Drag to move or type a value. R rotates, Del removes.')}>{t('Drag to move or type a value. R rotates, Del removes.')}</span>
           {:else if sel?.kind === 'door'}
             <IconButton size="small" icon="swap" label={t('Flip hinge side')} placement="bottom" onclick={flipHinge} />
             <IconButton size="small" icon="refresh" label={t('Flip swing side')} placement="bottom" onclick={flipSwing} />
@@ -1165,7 +1431,7 @@
             {/each}
             {@const wl = wallLock(sel.part, sel.wall)}
             {#if wl}<span class="hint lock" title={t(LOCK_TEXT[wl])}>{t(LOCK_TEXT[wl])}</span>
-            {:else if sel.chain}<span class="hint">{sel.removable ? t('Drag the wall or use the arrow keys (Shift: 0.25 m). Del deletes it.') : t('Drag the wall or use the arrow keys (Shift: 0.25 m).')}</span>{/if}
+            {:else if sel.chain}<span class="hint">{sel.removable ? t('Drag the wall, type a value or use the arrow keys (62.5 mm, Shift: 1 cm). Del deletes it.') : t('Drag the wall, type a value or use the arrow keys (62.5 mm, Shift: 1 cm).')}</span>{/if}
           {:else if sel?.kind === 'room'}
             {#key sel.id}
               <input class="room-name" type="text" maxlength="80" value={sel.room.label} title={t('Room name')} aria-label={t('Room name')} onchange={(e) => renameRoom(e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
@@ -1198,6 +1464,10 @@
         <PlanEditFindings buildingId={building.id} blocks={shown.map((x) => x.blockIndex)} />
         </div>
       {/if}
+      {#if editing && dim}
+        <PlanDimInput fields={dim.fields} texts={dim.texts} active={dim.active} editing={dim.editing} x={dim.x} y={dim.y} boxW={canvasW} boxH={canvasH} oninput={dimInput} onactive={(i) => dim && (dim = { ...dim, active: i })} oncommit={dimCommit} oncancel={dimCancel} />
+      {/if}
+      {#if editing}<PlanSnapBar on={snapOn} kinds={snapKinds} ontoggle={toggleSnapKind} onmaster={toggleSnap} />{/if}
       {#if building && !overview && mode === 'final'}<PlanEditStatus {building} readOnly={ws.readOnly} />{/if}
       <div class="north" title={t('North')} aria-label={t('North')}>
         <svg viewBox="0 0 24 24" width="30" height="30" style:transform="rotate({north}deg)" aria-hidden="true">
