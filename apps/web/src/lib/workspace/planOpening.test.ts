@@ -175,10 +175,34 @@ describe('Zusammenfassen (Ziehen = ein Schritt)', () => {
     expect(compactOps([{ op: 'window.move', id: 'f3', t: 5 }, { op: 'window.move', id: 'f3', t: 5.2 }])).toEqual([{ op: 'window.move', id: 'f3', t: 5.2 }]);
     expect(compactOps([{ op: 'window.add', id: 'n', wallId: 'w1', t: 1, width: 1 }, { op: 'window.move', id: 'n', t: 2 }, { op: 'window.resize', id: 'n', width: 1.5 }])).toEqual([{ op: 'window.add', id: 'n', wallId: 'w1', t: 2, width: 1.5 }]);
     expect(compactOps([{ op: 'window.add', id: 'n', wallId: 'w1', t: 1, width: 1 }, { op: 'window.remove', id: 'n' }])).toEqual([]);
-    expect(compactOps([{ op: 'window.set', id: 'f3', frenchDoor: true }, { op: 'window.set', id: 'f3', sill: 0.5 }])).toEqual([{ op: 'window.set', id: 'f3', frenchDoor: true, sill: 0.5 }]);
+    // gemischte Einstellungen bleiben getrennt (Review 18.11.), gleichartige ersetzen
+    expect(compactOps([{ op: 'window.set', id: 'f3', frenchDoor: true }, { op: 'window.set', id: 'f3', sill: 0.5 }])).toHaveLength(2);
+    expect(compactOps([{ op: 'window.set', id: 'f3', sill: 0.6 }, { op: 'window.set', id: 'f3', sill: 0.5 }])).toEqual([{ op: 'window.set', id: 'f3', sill: 0.5 }]);
     expect(compactOps([{ op: 'door.rehost', id: 'd2', wallId: 'w28', t: 1 }, { op: 'door.move', id: 'd2', t: 1.4 }])).toEqual([{ op: 'door.rehost', id: 'd2', wallId: 'w28', t: 1.4 }]);
-    expect(compactOps([{ op: 'door.set', id: 'd2', width: 1.01 }, { op: 'door.set', id: 'd2', swing: 'sliding' }])).toEqual([{ op: 'door.set', id: 'd2', width: 1.01, swing: 'sliding' }]);
+    expect(compactOps([{ op: 'door.set', id: 'd2', width: 1.01 }, { op: 'door.set', id: 'd2', swing: 'sliding' }])).toHaveLength(2);
+    expect(compactOps([{ op: 'door.set', id: 'd2', swing: 'out' }, { op: 'door.set', id: 'd2', swing: 'sliding' }])).toEqual([{ op: 'door.set', id: 'd2', swing: 'sliding' }]);
+    expect(compactOps([{ op: 'door.rehost', id: 'd2', wallId: 'w28', t: 1 }, { op: 'door.rehost', id: 'd2', wallId: 'w29', t: 1 }])).toHaveLength(2);
     // fremde Bauteile bleiben getrennt
     expect(compactOps([{ op: 'window.move', id: 'f3', t: 5 }, { op: 'window.move', id: 'f4', t: 5 }])).toHaveLength(2);
+  });
+});
+
+describe('Zusammenfassen ändert das Ergebnis nicht (Review 18.11.)', () => {
+  const same = (ops: PlanOp[]) => {
+    const a = applyPlanOps(base, ops), b = applyPlanOps(base, compactOps(ops));
+    expect(b.skipped).toBe(a.skipped);
+    expect(JSON.stringify(b.parts)).toBe(JSON.stringify(a.parts));
+  };
+  it('Brüstung, dann Fenstertür', () => same([{ op: 'window.set', id: 'f3', sill: 1.2 }, { op: 'window.set', id: 'f3', frenchDoor: true }]));
+  it('zwei Türbreiten nacheinander', () => same([{ op: 'door.set', id: 'd2', width: 1.135 }, { op: 'door.set', id: 'd2', width: 0.76 }]));
+  it('Tür zweimal auf andere Wände', () => {
+    const p = (base.model as FpModel[])[0]!;
+    const d = p.doors.find((x) => x.id === 'd2')!;
+    const walls = p.walls.filter((w) => w.kind === 'innen' && w.id !== d.wallId && d.rooms.some((r) => r && (w.roomLeft === r || w.roomRight === r)));
+    for (const w1 of walls) for (const w2 of walls) {
+      if (w1.id === w2.id) continue;
+      const ops: PlanOp[] = [{ op: 'door.rehost', id: 'd2', wallId: w1.id, t: 1 }, { op: 'door.rehost', id: 'd2', wallId: w2.id, t: 1 }];
+      same(ops);
+    }
   });
 });

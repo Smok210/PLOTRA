@@ -402,11 +402,18 @@ export function applyOpeningOp(parts: FpModel[], units: readonly FpUnit[], op: O
 export function mergeOpeningOps(last: PlanOp, op: PlanOp): PlanOp | null | undefined {
   if (last.id !== op.id) return undefined;
   if (last.op === 'window.move' && op.op === 'window.move') return op;
-  if (last.op === 'door.rehost' && op.op === 'door.rehost') return op;
+  // nur auf dieselbe Wand: welche Wände erlaubt sind und wohin die Tür aufschlägt, hängt vom Stand nach dem ersten Umsetzen ab
+  // (Review 18.11.: zusammengefasst wurde die Operation auf der Ausgangsfassung übersprungen, die Tür stand nach dem Neuladen woanders)
+  if (last.op === 'door.rehost' && op.op === 'door.rehost') return op.wallId === last.wallId ? op : undefined;
   if (last.op === 'door.rehost' && op.op === 'door.move') return { ...last, t: op.t };
   if (last.op === 'window.resize' && op.op === 'window.resize') return op;
-  if (last.op === 'window.set' && op.op === 'window.set') return { ...last, ...op };
-  if (last.op === 'door.set' && op.op === 'door.set') return { ...last, ...op };
+  // Einstellungen nur zusammenfassen, wenn die spätere dieselben Felder setzt (dann gilt sie allein); gemischte Folgen bleiben
+  // getrennt: applyOpeningOp wertet frenchDoor vor sill aus, und eine Breitenänderung rückt die Mitte vom Zwischenstand aus (Review 18.11.)
+  if (last.op === 'window.set' && op.op === 'window.set') return (op.frenchDoor !== undefined || last.frenchDoor === undefined) && (op.sill !== undefined || last.sill === undefined) ? op : undefined;
+  if (last.op === 'door.set' && op.op === 'door.set') {
+    if (last.width !== undefined || op.width !== undefined) return undefined;
+    return op.swing !== undefined || last.swing === undefined ? op : undefined;
+  }
   if (last.op === 'window.add') {
     if (op.op === 'window.move') return { ...last, t: op.t };
     if (op.op === 'window.resize') return { ...last, width: op.width, ...(op.t !== undefined ? { t: op.t } : {}) };
