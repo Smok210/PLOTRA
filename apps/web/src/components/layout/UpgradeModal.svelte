@@ -3,7 +3,6 @@
   // Paywall-Modal: Pro (79 €, alle Exporte) oder Studio (249 €, mit Grundrissen) – Tarife wie plotra.ai/preise (18.11.2026).
   import Modal from '../ui/Modal.svelte';
   import Button from '../ui/Button.svelte';
-  import Icon from '../ui/Icon.svelte';
   import Select from '../ui/Select.svelte';
   import Wordmark from '../ui/Wordmark.svelte';
   import { upgradeModal, closeUpgrade, type UpgradeTrigger } from '../../lib/stores/ui';
@@ -38,6 +37,9 @@
   const copy = $derived(COPY[$upgradeModal.trigger] ?? COPY.direct);
   const open = $derived($upgradeModal.open);
   const sel = $derived(TIERS[tier]);
+  // Zahl = Wert (DM Mono), Wort in DM Sans: die übersetzte Zeile an der Zahl teilen
+  const MARK = '\u0000';
+  const creditsLine = $derived(t('{n} credits every month', { n: MARK }).split(MARK));
   // Grundrisse und aufgebrauchte Credits in Pro führen zu Studio, sonst zu Pro
   $effect(() => {
     if (!$upgradeModal.open) return;
@@ -64,14 +66,10 @@
 
 <Modal open={open} onclose={closeUpgrade} width="26rem" padded={false}>
   <div class="paywall">
-    <div class="hero">
-      <span class="hero-badge">PLOTRA {tier === 'STUDIO' ? 'STUDIO' : 'PRO'}</span>
+    <header class="head">
       <h3>{t(copy.title)}</h3>
       <p>{t(copy.text)}</p>
-      <div class="hero-art" aria-hidden="true">
-        <span></span><span></span><span></span>
-      </div>
-    </div>
+    </header>
     <div class="offer">
       <div class="offer-head">
         <Wordmark href="" size="md" />
@@ -86,16 +84,17 @@
         />
       </div>
       <div class="price"><strong>€{sel.price}</strong> <span>{t('/month')}</span></div>
+      <!-- Leistungen als Zeilen zwischen Haarlinien: Name in Tinte, Erklärung gedämpft darunter -->
       <ul class="benefits">
-        <li><Icon name="sparkles" size={18} /><span><b>{t('Generate more')}</b><br />{t('{n} credits every month', { n: sel.credits.toLocaleString() })}</span></li>
-        <li><Icon name="layers" size={18} /><span><b>{t('Explore without limits')}</b><br />{t('Unlimited projects and scenario comparisons')}</span></li>
-        <li><Icon name="upload" size={18} /><span><b>{t('Take your designs further')}</b><br />{t('All exports: PDF, PNG, DXF, SVG, 3DM, OBJ, XLSX, CSV')}</span></li>
+        <li><b>{t('Generate more')}</b><span>{creditsLine[0]}<span class="wert">{sel.credits.toLocaleString()}</span>{creditsLine[1]}</span></li>
+        <li><b>{t('Explore without limits')}</b><span>{t('Unlimited projects and scenario comparisons')}</span></li>
+        <li><b>{t('Take your designs further')}</b><span>{t('All exports: PDF, PNG, DXF, SVG, 3DM, OBJ, XLSX, CSV')}</span></li>
         {#if tier === 'STUDIO'}
-          <li><Icon name="furniture" size={18} /><span><b>{t('Floor plans')}</b><br />{t('Down to the furniture, checked against state law')}</span></li>
+          <li><b>{t('Floor plans')}</b><span>{t('Down to the furniture, checked against state law')}</span></li>
         {/if}
       </ul>
-      <Button variant="primary" stretch iconRight="arrow-right" {loading} onclick={checkout}>{tier === 'STUDIO' ? t('Choose Studio') : t('Choose Pro')}</Button>
-      <p class="fine"><Icon name="check" size={12} /> {tier === 'STUDIO' ? t('7-day trial when you take out an annual subscription.') : t('Cancel anytime · Secure checkout')}</p>
+      <Button variant="primary" size="large" stretch {loading} onclick={checkout}>{tier === 'STUDIO' ? t('Choose Studio') : t('Choose Pro')}</Button>
+      <p class="fine">{tier === 'STUDIO' ? t('7-day trial when you take out an annual subscription.') : t('Cancel anytime · Secure checkout')}</p>
     </div>
     <div class="compare">
       <button
@@ -114,118 +113,103 @@
     display: flex;
     flex-direction: column;
   }
-  .hero {
-    position: relative;
-    background: linear-gradient(135deg, var(--green-50), var(--green-100));
-    padding: 1.5rem 9rem 1.5rem 1.5rem;
-    border-radius: var(--radius-md) var(--radius-md) 0 0;
-    min-height: 9rem;
+  /* Kopf ohne Fläche und Marke: Titel und Satz, rechts Platz für das Schließen */
+  .head {
+    padding: 24px 56px 0 24px;
   }
-  .hero h3 {
-    margin: 0.75rem 0 0.4rem;
-  }
-  .hero p {
-    color: var(--grey-600);
-  }
-  .hero-badge {
-    font-size: var(--fs-2xs);
+  .head h3 {
+    margin: 0 0 8px;
+    font-size: 22px;
     font-weight: 600;
-    letter-spacing: 0.08em;
-    background: var(--white);
-    color: var(--green-600);
-    padding: 3px 8px;
-    border-radius: var(--radius-xs);
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    color: var(--tinte);
+    text-wrap: balance;
   }
-  .hero-art {
-    position: absolute;
-    right: 1.5rem;
-    bottom: 1.25rem;
-    display: flex;
-    align-items: flex-end;
-    gap: 4px;
-  }
-  .hero-art span {
-    width: 26px;
-    background: var(--white);
-    border: 1px solid var(--green-200);
-    border-radius: 3px 3px 0 0;
-  }
-  .hero-art span:nth-child(1) {
-    height: 44px;
-  }
-  .hero-art span:nth-child(2) {
-    height: 70px;
-  }
-  .hero-art span:nth-child(3) {
-    height: 32px;
+  .head p {
+    margin: 0;
+    color: var(--tinte-2);
+    font-size: 14px;
+    line-height: 1.5;
   }
   .offer {
-    margin: -0.75rem 1rem 0;
-    background: var(--white);
-    border: 1px solid var(--grey-200);
-    border-radius: var(--radius-lg);
-    padding: 1.25rem;
+    margin: 20px 24px 0;
+    padding-top: 20px;
+    border-top: 1px solid var(--linie-2);
     display: flex;
     flex-direction: column;
-    gap: 1rem;
-    position: relative;
+    gap: 14px;
   }
   .offer-head {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 0.5rem;
+    gap: 8px;
+  }
+  /* Preis wie auf der Tarifseite: DM Sans mit Tabellenziffern */
+  .price {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    color: var(--tinte);
   }
   .price strong {
-    font-size: var(--fs-xl);
-    color: var(--grey-700);
+    font-size: 36px;
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
   }
   .price span {
-    color: var(--grey-400);
-    font-size: var(--fs-sm);
+    color: var(--tinte-2);
+    font-size: 14px;
   }
   .benefits {
     list-style: none;
     padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    font-size: var(--fs-xs);
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.4;
   }
   .benefits li {
     display: flex;
-    gap: 0.75rem;
-    align-items: flex-start;
-    color: var(--grey-500);
+    flex-direction: column;
+    gap: 2px;
+    padding: 9px 0;
+    border-top: 1px solid var(--linie-2);
+    color: var(--tinte-2);
+  }
+  .benefits li:last-child {
+    border-bottom: 1px solid var(--linie-2);
   }
   .benefits b {
-    color: var(--grey-700);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--tinte);
   }
-  .benefits :global(svg) {
-    color: var(--green-500);
-    margin-top: 2px;
+  .benefits .wert {
+    font-size: 13px;
+    color: var(--tinte);
   }
   .fine {
+    margin: 0;
     text-align: center;
-    font-size: var(--fs-2xs);
-    color: var(--grey-400);
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--tinte-2);
   }
   .compare {
     text-align: center;
-    padding: 1rem;
+    padding: 16px 16px 20px;
   }
+  /* Textlink: Violett 600, Unterstreichung erst bei Hover */
   .compare-link {
-    color: var(--green-600);
+    color: var(--v-500);
+    font-size: 13px;
     font-weight: 600;
-    font-size: var(--fs-xs);
-    text-decoration: underline;
+    text-underline-offset: 3px;
   }
-  @media (max-width: 480px) {
-    .hero {
-      padding-right: 1.5rem;
-    }
-    .hero-art {
-      display: none;
-    }
+  .compare-link:hover {
+    text-decoration: underline;
   }
 </style>
