@@ -138,6 +138,37 @@ describe('reine Funktionen', () => {
     for (const [op, re] of bad) expect(() => validateOps([op]), JSON.stringify(op)).toThrow(re);
   });
 
+  it('Operationen für Fenster und Türen werden angenommen und geprüft', () => {
+    const all = [
+      { op: 'window.move', id: 'f3', t: 5.2 },
+      { op: 'window.resize', id: 'f3', width: 1.5 },
+      { op: 'window.resize', id: 'f2', width: 1.25, t: 3 },
+      { op: 'window.add', id: 'nf1', wallId: 'w12', t: 2, width: 0.75 },
+      { op: 'window.add', id: 'nf2', wallId: 'w1', t: 14, width: 2, sill: 0, frenchDoor: true },
+      { op: 'window.remove', id: 'f6' },
+      { op: 'window.set', id: 'f3', frenchDoor: true },
+      { op: 'window.set', id: 'f4', sill: 0.6 },
+      { op: 'door.set', id: 'd2', width: 1.01 },
+      { op: 'door.set', id: 'd3', swing: 'sliding' },
+      { op: 'door.rehost', id: 'd2', wallId: 'w28', t: 1.2 },
+    ];
+    expect(validateOps(all).ops).toEqual(all);
+    for (const name of ['window.move', 'window.resize', 'window.add', 'window.remove', 'window.set', 'door.set', 'door.rehost']) expect(PLAN_OP_NAMES).toContain(name);
+    const bad: [unknown, RegExp][] = [
+      [{ op: 'window.move', id: 'f3' }, /ops\.0\.t/],
+      [{ op: 'window.resize', id: 'f3', width: 0.3 }, /ops\.0\.width/],
+      [{ op: 'window.resize', id: 'f3', width: 4.5 }, /ops\.0\.width/],
+      [{ op: 'window.add', id: 'nf', wallId: 'w 1', t: 1, width: 1 }, /ops\.0\.wallId/],
+      [{ op: 'window.add', id: 'nf', wallId: 'w1', t: 1, width: 1, sill: -0.1 }, /ops\.0\.sill/],
+      [{ op: 'window.set', id: 'f3', frenchDoor: 'ja' }, /ops\.0\.frenchDoor/],
+      [{ op: 'window.set', id: 'f3', sill: 2.5 }, /ops\.0\.sill/],
+      [{ op: 'door.set', id: 'd2', swing: 'pendel' }, /ops\.0\.swing/],
+      [{ op: 'door.set', id: 'd2', width: 5 }, /ops\.0\.width/],
+      [{ op: 'door.rehost', id: 'd2', t: 1 }, /ops\.0\.wallId/],
+    ];
+    for (const [op, re] of bad) expect(() => validateOps([op]), JSON.stringify(op)).toThrow(re);
+  });
+
   it('Schlüssel aus dem Pfad', () => {
     expect(parsePlanEditKey('b-1', '12')).toEqual({ buildingId: 'b-1', blockIndex: 12 });
     for (const bad of ['-1', '1.5', '01', 'x', '', '1e3']) expect(() => parsePlanEditKey('b1', bad)).toThrow(/blockIndex/);

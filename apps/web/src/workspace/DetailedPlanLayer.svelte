@@ -214,10 +214,13 @@
         {/each}
       {/if}
       {#each M.windows as w (w.id)}
-        <g data-fp={w.id}>
+        <!-- Fenster greifbar (verschieben längs der Außenwand); die Freisitztür nicht – das deckungsgleiche Fenster steht für sie -->
+        {@const pick = editing && !w.door}
+        <g class="fp-window" class:pick data-fp={w.id} data-fp-kind={pick ? 'window' : undefined} data-block={pick ? blockIndex : undefined}>
           {#if w.frame}<path d={d(w.frame)} fill="#ffffff" stroke="none" />{/if}
+          {#if pick && w.lines[0]}<path d={seg(w.lines[0][0], w.lines[0][1])} fill="none" stroke={selectedFp === w.id ? SEL : 'transparent'} stroke-opacity={selectedFp === w.id ? 0.25 : 0} stroke-width="12" vector-effect="non-scaling-stroke" pointer-events="all" />{/if}
           {#each w.lines as l, i (i)}
-            <path d={seg(l[0], l[1])} fill="none" stroke="#16332f" stroke-width="0.6" vector-effect="non-scaling-stroke" />
+            <path d={seg(l[0], l[1])} fill="none" stroke={w.door ? '#16332f' : tone(w.id, '#16332f')} stroke-width={!w.door && (selectedFp === w.id || flagged?.has(w.id)) ? 1.3 : 0.6} vector-effect="non-scaling-stroke" />
           {/each}
         </g>
       {/each}

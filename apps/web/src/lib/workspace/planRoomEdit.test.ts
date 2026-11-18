@@ -127,7 +127,8 @@ describe('wall.add (E2b)', () => {
     const d = res.parts![0]!.doors.find((x) => x.id === 'nw1.d')!;
     expect(d).toMatchObject({ wallId: 'nw1', width: NEW_DOOR.width, kind: 'innen', swingInto: 'nw1.r', rooms: ['nw1.r', 'r4'] });
     expect(res.variant.units[0]!.rooms.at(-1)).toMatchObject({ type: 'SCHLAFEN', label: 'Schlafen' });
-    expect(checkPlanEdit(res, [op])).toEqual([]);
+    // Hinweise nur aus planOpening.ts: die Wand endet in der Balkontür f2, das neue Schlafzimmer hat nur f4 (1,23 m² < 15 m²/8)
+    expect(checkPlanEdit(res, [op]).map((i) => `${i.code}:${i.id}`)).toEqual(['FENSTER-AUSSERHALB:f2', 'RAUM-BELICHTUNG:nw1.r']);
     expect(drawn(res).doors.some((x) => x.id === 'nw1.d')).toBe(true);
   });
   it('kleiner Teil wird Abstellraum; die neue Wand lässt sich verschieben und wieder löschen', () => {

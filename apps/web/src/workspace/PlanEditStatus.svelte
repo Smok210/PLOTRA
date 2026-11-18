@@ -32,7 +32,14 @@
     'door.move': 'Move door',
     'door.flip': 'Flip door',
     'room.rename': 'Rename room',
-    'wall.move': 'Move wall'
+    'wall.move': 'Move wall',
+    'window.move': 'Move window',
+    'window.resize': 'Change window width',
+    'window.add': 'Add window',
+    'window.remove': 'Remove window',
+    'window.set': 'Change window type or sill',
+    'door.set': 'Change door width or type',
+    'door.rehost': 'Move door to another wall'
   };
   const opText = (op: PlanOp) => t(OP_TEXT[op.op] ?? 'Other edit');
 

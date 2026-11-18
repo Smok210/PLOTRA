@@ -62,7 +62,7 @@ class PlanEditor {
   /** Operation, die gerade gezogen wird (noch nicht in der Liste) */
   preview = $state<{ key: string; op: PlanOp } | null>(null);
   /** ausgewähltes Bauteil im Bearbeitungsmodus */
-  selection = $state<{ key: string; kind: 'furniture' | 'door' | 'room' | 'wall'; id: string } | null>(null);
+  selection = $state<{ key: string; kind: 'furniture' | 'door' | 'room' | 'wall' | 'window'; id: string } | null>(null);
   readOnly = $state(false);
   /** Server-Prüfung je Abschnitt (Schlüssel wie entries) */
   checks = $state<Record<string, PlanCheckState>>({});

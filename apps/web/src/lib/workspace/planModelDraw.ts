@@ -26,7 +26,8 @@ export interface PmDoor {
   /** Schiebetür: Schwelle und Flügel als Linien, kein Bogen */
   sliding: [PtM, PtM][] | null;
 }
-export interface PmWindow { id: string; frame: PtM[] | null; lines: [PtM, PtM][] }
+/** Fensterzeichen; `door`: Freisitztür (nicht greifbar, das deckungsgleiche Fenster ist es), `french`: Fenstertür ohne Brüstung */
+export interface PmWindow { id: string; frame: PtM[] | null; lines: [PtM, PtM][]; door?: boolean; french?: boolean }
 /** Symbol im Rahmen des Objekts: Ursprung = Mitte der Rückseite, ux = Richtung der Länge, uy = Richtung der Tiefe (je 1 m, gebäudelokal) */
 export interface PmSymbol {
   id: string;
@@ -163,7 +164,7 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
     // Freisitztür: Fensterzeichen (Glaslinie und beide Wandkanten), kein Flügel
     if (d.kind === 'freisitz') {
       const h = d.width / 2;
-      out.windows.push({ id: d.id, frame: null, lines: [-e, 0, e].map((off) => [at(ax, d.t - h, off), at(ax, d.t + h, off)] as [PtM, PtM]) });
+      out.windows.push({ id: d.id, frame: null, lines: [-e, 0, e].map((off) => [at(ax, d.t - h, off), at(ax, d.t + h, off)] as [PtM, PtM]), door: true });
       continue;
     }
     const s = d.hinge === 'a' ? -1 : 1;
@@ -191,7 +192,9 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
     out.windows.push({
       id: f.id,
       frame: [at(ax, f.t - h, -fr), at(ax, f.t + h, -fr), at(ax, f.t + h, fr), at(ax, f.t - h, fr)],
-      lines: [0, -e, e].map((off) => [at(ax, f.t - h, off), at(ax, f.t + h, off)] as [PtM, PtM])
+      // Fenstertür: nur die Glaslinie – die Wandkanten stehen für die Brüstung unter dem Schnitt
+      lines: (f.frenchDoor ? [0] : [0, -e, e]).map((off) => [at(ax, f.t - h, off), at(ax, f.t + h, off)] as [PtM, PtM]),
+      ...(f.frenchDoor ? { french: true } : {})
     });
   }
 

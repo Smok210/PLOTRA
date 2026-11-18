@@ -39,6 +39,10 @@ const coord = num.refine((n) => Math.abs(n) <= 10000, 'must be within ±10000 m'
 /** Maß eines Möbels (m) */
 const size = num.refine((n) => n >= 0.05 && n <= 10, 'must be between 0.05 and 10 m');
 /** Art eines Möbels aus dem Katalog (z. B. bett-doppel) */
+/** Rohbaubreite eines Fensters (m) */
+const windowWidth = num.refine((n) => n >= 0.5 && n <= 4, 'must be between 0.5 and 4 m');
+/** Brüstungshöhe eines Fensters (m) */
+const sill = num.refine((n) => n >= 0 && n <= 2, 'must be between 0 and 2 m');
 const furnitureType = z.string().regex(/^[a-z0-9-]{1,40}$/, 'must be 1 to 40 characters of a-z 0-9 -');
 
 const planOpSchema = z.discriminatedUnion('op', [
@@ -67,6 +71,14 @@ const planOpSchema = z.discriminatedUnion('op', [
   // Möbel aus dem Katalog hinzufügen bzw. tauschen
   z.object({ op: z.literal('furniture.add'), id, type: furnitureType, w: size, d: size, t: num, offset: num, rotation: num, refWallId: id.nullable() }),
   z.object({ op: z.literal('furniture.swap'), id, type: furnitureType, w: size, d: size, t: num, offset: num, rotation: num, refWallId: id.nullable().optional() }),
+  // Fenster (Rohbaubreite 0,5–4 m, Brüstung 0–2 m) und Türen (Rohbaubreite, Dreh- bzw. Schiebetür, andere Wand)
+  z.object({ op: z.literal('window.move'), id, t: num }),
+  z.object({ op: z.literal('window.resize'), id, width: windowWidth, t: num.optional() }),
+  z.object({ op: z.literal('window.add'), id, wallId: id, t: num, width: windowWidth, sill: sill.optional(), frenchDoor: z.boolean().optional() }),
+  z.object({ op: z.literal('window.remove'), id }),
+  z.object({ op: z.literal('window.set'), id, frenchDoor: z.boolean().optional(), sill: sill.optional() }),
+  z.object({ op: z.literal('door.set'), id, width: num.refine((n) => n >= 0.5 && n <= 3, 'must be between 0.5 and 3 m').optional(), swing: z.enum(['in', 'out', 'sliding']).optional() }),
+  z.object({ op: z.literal('door.rehost'), id, wallId: id, t: num }),
 ]);
 
 export type PlanOp = z.infer<typeof planOpSchema>;
@@ -84,6 +96,13 @@ export const PLAN_OP_NAMES = [
   'wall.move',
   'wall.remove',
   'wall.add',
+  'window.move',
+  'window.resize',
+  'window.add',
+  'window.remove',
+  'window.set',
+  'door.set',
+  'door.rehost',
 ] as const;
 
 export interface PlanEdit {
