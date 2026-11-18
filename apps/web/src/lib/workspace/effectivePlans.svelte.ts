@@ -57,4 +57,7 @@ export function effectivePlans(b: BuildingObject, applyEdits = true): EffectiveP
 }
 
 /** hat das Gebäude bearbeitete Abschnitte (gespeichert oder laufend)? */
-export const hasEdits = (buildingId: string): boolean => planEditor.frozen(buildingId).blocks.length > 0 || planEditor.frozen(buildingId).missing.length > 0;
+export const hasEdits = (buildingId: string): boolean => {
+  const f = planEditor.frozen(buildingId);
+  return f.missing.length > 0 || f.blocks.some((b) => planEditor.edited(buildingId, b.blockIndex));
+};

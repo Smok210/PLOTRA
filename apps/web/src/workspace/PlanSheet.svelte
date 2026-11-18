@@ -133,6 +133,8 @@
     plan.editing = true;
     plan.unitKey = null;
   }
+  // Plan-Blatt geschlossen (Schrittwechsel, 3D): Bearbeitungsmodus endet, sonst blieben Workspace-Tasten gesperrt
+  $effect(() => () => { if (editing) void planEditor.flush(); plan.editing = false; });
   // Bearbeiten anfordern aus dem Panel links (Editor-Karte)
   $effect(() => { if (plan.editing && !editing && canEdit) startEditing(); });
   function stopEditing() {
@@ -643,6 +645,16 @@
     e.preventDefault();
   }
 
+  /** Bearbeitungsmodus: Tasten auch ohne Fokus im Plan (Fokus auf Leiste, Panel o. Ä.); Eingabefelder behalten ihre Tasten */
+  function onWindowKey(e: KeyboardEvent) {
+    if (!editing) return;
+    const el = e.target as HTMLElement | null;
+    if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
+    if (el?.closest?.('.canvas')) return; // dort fängt onKey selbst
+    if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+    onKey(e);
+  }
+
   /** north on the sheet: world north in building axes, then the sheet rotation (degrees, clockwise from up) */
   const north = $derived.by(() => {
     if (!building || overview) return 0;
@@ -689,6 +701,8 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 </script>
+
+<svelte:window onkeydown={onWindowKey} />
 
 {#if (fp && building) || overview}
   <section class="sheet hk-float" class:with-panel={ws.panelOpen} class:with-inspector={!!ws.selected} aria-label={t('Floor plan')}>

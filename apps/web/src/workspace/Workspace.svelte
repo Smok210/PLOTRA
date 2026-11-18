@@ -178,6 +178,8 @@
 
   function onKeydown(e: KeyboardEvent) {
     if (isTyping(e) || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+    // Grundriss-Editor aktiv: Tasten gehören dem Editor (Strg+Z, Entf, Pfeile) – sonst träfen sie Variante bzw. gewähltes Gebäude
+    if (plan.editing) return;
     const mod = e.metaKey || e.ctrlKey;
     if (viewport?.handleKey(e)) {
       e.preventDefault();

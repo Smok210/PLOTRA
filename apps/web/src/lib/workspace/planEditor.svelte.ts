@@ -119,8 +119,9 @@ class PlanEditor {
   }
   /** Abschnitt hat gespeicherte oder laufende Bearbeitungen */
   edited(buildingId: string, blockIndex: number): boolean {
+    // „bearbeitet“ nur mit wirksamen Änderungen – nach vollständigem Rückgängig bleibt die Ausgangsfassung eingefroren, das Kennzeichen nicht
     const e = this.entry(buildingId, blockIndex);
-    return !!e && (e.ops.length > 0 || e.revision > 0);
+    return !!e && e.ops.length > 0;
   }
 
   /**

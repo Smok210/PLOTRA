@@ -16,7 +16,7 @@
   let { building, readOnly = false }: Props = $props();
 
   const plans = $derived(effectivePlans(building, false));
-  const edited = $derived(plans.filter((x) => x.edited));
+  const edited = $derived(plans.filter((x) => x.edited && planEditor.edited(building.id, x.blockIndex)));
   const editable = $derived(plans.some((x) => !!parseFpModel(x.base)) && !detailedPlans.running(building.id));
   const opsCount = $derived(edited.reduce((s, x) => s + (planEditor.entry(building.id, x.blockIndex)?.ops.length ?? 0), 0));
 
