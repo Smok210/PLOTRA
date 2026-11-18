@@ -20,7 +20,7 @@
  */
 import type { Door, FloorPlan, Id, Rect, Room, Variant, Vec2, Wall, WallKind, Window } from '@/model';
 import { furnishObjects, type FurnObject, type FurnType } from '@/export';
-import { maxRectDecomposition, rectsToPolygons } from '@/geom';
+import { clipIntersection, clipUnion, maxRectDecomposition, offsetPolygon, polygonArea, rectsToPolygons } from '@/geom';
 import type { PtM } from './adapter';
 
 export type ModelPt = [number, number];
@@ -142,6 +142,18 @@ export interface ModelRoomDTO {
   /** Nettofläche (m²) */
   areaM2: number;
 }
+/**
+ * Vorsatzschale (Dok. 56 G3): Keil eines Nebenraums an einer schiefen Ecke (Stufen 1 und 2) – der Nebenraum bleibt rechtwinklig, der
+ * schmale Keil zwischen ihm und der Wand der anderen Lage wird vor die Wand gesetzt. Fläche (Punkte im Rahmen wie die Wände) an der Wand
+ * `wallId` im Raum `roomId`; in der Zeichnung die Wandfläche mit `art: 'vorsatz'` und `e` = id.
+ */
+export interface ModelLiningDTO {
+  id: string;
+  wallId: string | null;
+  roomId: string | null;
+  poly: ModelPt[];
+  areaM2: number;
+}
 export interface ModelSkewDTO {
   /**
    * true: Zeichnung zurückgedreht, Modell im rechtwinkligen Rahmen (Stufen 1–3). false: Modell selbst zurückgedreht (Stufe 4,
@@ -165,6 +177,8 @@ export interface FloorPlanModelDTO {
   furniture: ModelFurnitureDTO[];
   balconies: ModelBalconyDTO[];
   rooms: ModelRoomDTO[];
+  /** Vorsatzschalen (nur zurückgedrehte Pläne der Stufen 1 und 2, ab DTO-Revision 30) */
+  linings?: ModelLiningDTO[];
 }
 
 /** Basis der Rahmenpunkte (mm): lang, damit die Rundung auf mm die Drehung kaum verfälscht */
@@ -515,6 +529,13 @@ export function markModelSkew<T>(after: T, before: T, bends: readonly { P: PtM; 
         return moved ? { ...moved, skew: { ...sk, rectified: false } } : { ...md, skew: sk };
       }),
     };
+  }).map((v) => {
+    // Vorsatzschalen der Zeichnung: Verweis auf ihr Bauteil im Modell (gleiche Reihenfolge, nur bei einem Modell je Variante)
+    const lin = v.model?.length === 1 ? v.model[0]!.linings : undefined;
+    const dr = (v as { drawing?: { art?: string; e?: string }[] }).drawing;
+    if (!lin?.length || !Array.isArray(dr)) return v;
+    let k = 0;
+    return { ...v, drawing: dr.map((d) => (d.art === 'vorsatz' && lin[k] ? { ...d, e: lin[k++]!.id } : d)) };
   });
   return { ...(after as object), variants } as T;
 }
@@ -525,7 +546,7 @@ export interface SkewedVariantLike {
   walls: { a: XY; b: XY }[];
   doors: { a: XY; b: XY }[];
   windows: { a: XY; b: XY }[];
-  drawing?: { s: string; k: string; p: XY[]; e?: string }[];
+  drawing?: { s: string; k: string; p: XY[]; e?: string; art?: string }[];
   units: { rooms: { polygon: XY[]; areaM2: number }[] }[];
   circulation: { polygon: XY[] }[];
 }
@@ -552,6 +573,7 @@ export function rectifyModel(md: FloorPlanModelDTO, before: SkewedVariantLike, a
   type Seg = { oa: XY; ob: XY; na: XY; nb: XY };
   const segOf = new Map<string, Seg>();
   const used = new Set<number>();
+  const clipped: { w: ModelWallDTO; oa: XY; ob: XY }[] = [];
   for (const w of md.walls) {
     if (!(w.thickness > 0)) continue;
     const oa = B(w.a), ob = B(w.b);
@@ -562,9 +584,10 @@ export function rectifyModel(md: FloorPlanModelDTO, before: SkewedVariantLike, a
       if (d2(x.a, oa) < TOL && d2(x.b, ob) < TOL) { hit = { oa, ob, na: y.a, nb: y.b }; used.add(i); }
       else if (d2(x.a, ob) < TOL && d2(x.b, oa) < TOL) { hit = { oa, ob, na: y.b, nb: y.a }; used.add(i); }
     }
-    if (!hit) return null;
-    segOf.set(w.id, hit);
+    if (!hit) clipped.push({ w, oa, ob });
+    else segOf.set(w.id, hit);
   }
+
   /** Punkt starr mit einer Wand: Lage längs (ab a) und quer zur alten Achse auf die neue Achse übertragen */
   const withSeg = (sg: Seg, q: XY): XY => {
     const lo = d2(sg.oa, sg.ob) || 1, ln = d2(sg.na, sg.nb) || 1;
@@ -574,6 +597,34 @@ export function rectifyModel(md: FloorPlanModelDTO, before: SkewedVariantLike, a
     const c = (q.x - sg.oa.x) * -eo.y + (q.y - sg.oa.y) * eo.x;
     return { x: sg.na.x + en.x * s - en.y * c, y: sg.na.y + en.y * s + en.x * c };
   };
+  // an der Gebäudefuge gekürzte Wände (clipModelAtParty): Teilstück einer Wand des Plans – parallel, innerhalb ihres Körpers. Sie gehen
+  // starr mit dem nächstgelegenen Ende dieser Wand
+  for (const { w, oa, ob } of clipped) {
+    let hit: Seg | null = null;
+    for (let i = 0; i < before.walls.length && !hit; i++) {
+      if (used.has(i)) continue;
+      const x = before.walls[i]!, y = after.walls[i]!;
+      const ex = unit2(x.a, x.b), ew = unit2(oa, ob);
+      if (Math.abs(cross2(ex, ew)) > 0.01) continue;
+      const L = d2(x.a, x.b);
+      const th = (x as { thicknessM?: number }).thicknessM ?? 0.5;
+      const inBody = (q: XY): boolean => {
+        const s = (q.x - x.a.x) * ex.x + (q.y - x.a.y) * ex.y, c = Math.abs(cross2(ex, { x: q.x - x.a.x, y: q.y - x.a.y }));
+        return s > -TOL && s < L + TOL && c <= th / 2 + TOL;
+      };
+      if (!inBody(oa) || !inBody(ob)) continue;
+      used.add(i);
+      const near = (q: XY): XY => {
+        // starr mit dem näheren Ende der Wand des Plans
+        const fromA = d2(q, x.a) <= d2(q, x.b);
+        const sg = fromA ? { oa: x.a, ob: x.b, na: y.a, nb: y.b } : { oa: x.b, ob: x.a, na: y.b, nb: y.a };
+        return withSeg(sg, q);
+      };
+      hit = { oa, ob, na: near(oa), nb: near(ob) };
+    }
+    if (!hit) return null;
+    segOf.set(w.id, hit);
+  }
   const segs = [...segOf.values()];
   const distToSeg = (q: XY, a: XY, b: XY): number => {
     const ex = b.x - a.x, ey = b.y - a.y, l2 = ex * ex + ey * ey;
@@ -597,6 +648,7 @@ export function rectifyModel(md: FloorPlanModelDTO, before: SkewedVariantLike, a
     const L = mirrored ? roomRight : roomLeft, R = mirrored ? roomLeft : roomRight;
     return { ...rest, a: P(a), b: P(b), ...opt('roomLeft', L), ...opt('roomRight', R) };
   });
+  closeVirtualEnds(md, walls);
   const newWall = new Map(walls.map((w) => [w.id, w]));
   const oldWall = new Map(md.walls.map((w) => [w.id, w]));
   /** Lage längs (ab a) und quer (links positiv) zur neuen Achse einer Wand */
@@ -715,10 +767,303 @@ export function rectifyModel(md: FloorPlanModelDTO, before: SkewedVariantLike, a
     return { ...r, at: P(inside(moved, pr.a) ? moved : ca), areaM2: r3(r.areaM2 + pr.dA) };
   });
 
-  return {
+  const out: FloorPlanModelDTO = {
     frame: { o: { x: 0, y: 0 }, ox: { x: FRAME_BASE_MM / 1000, y: 0 }, oy: { x: 0, y: FRAME_BASE_MM / 1000 } },
     walls, doors, windows, ...(openings ? { openings } : {}), furniture, balconies, rooms,
   };
+  // Dok. 56 G3: das zurückgedrehte Modell muss geschlossen sein (Lochprüfung auf dem Modell). Sonst bleibt es im rechtwinkligen Rahmen
+  // (nicht bearbeitbar, der Plan wird aus der Zeichnung gezeigt)
+  if (modelClosureIssues(out, md).length) return null;
+  // Vorsatzschalen: die Keile der Zeichnung als Bauteil – an der nächsten Wand, im Raum der Fläche, in der sie liegen
+  const fi = faceIndex(out, 0.005);
+  const faceRoom = new Map<number, string>();
+  for (const r of rooms) { const f = fi.find({ x: r.at[0], y: r.at[1] }); if (f >= 0 && !faceRoom.has(f)) faceRoom.set(f, r.id); }
+  const linings: ModelLiningDTO[] = [];
+  for (const d of after.drawing ?? []) {
+    if (d.art !== 'vorsatz' || d.p.length < 3) continue;
+    const c = cen(d.p);
+    let wid: string | null = null, bd = Infinity;
+    for (const w of walls) {
+      if (!(w.thickness > 0)) continue;
+      const dd = segDist2(c, { x: w.a[0], y: w.a[1] }, { x: w.b[0], y: w.b[1] }) - w.thickness / 2;
+      if (dd < bd) { bd = dd; wid = w.id; }
+    }
+    const area = Math.abs(d.p.reduce((t, q, i) => t + q.x * d.p[(i + 1) % d.p.length]!.y - d.p[(i + 1) % d.p.length]!.x * q.y, 0)) / 2;
+    // Raum: Fläche um den Schwerpunkt bzw. (schmaler Keil, Schwerpunkt im Wandkörper) um einen Punkt zwischen Schwerpunkt und Ecke
+    let roomId: string | null = null;
+    for (const q of [c, ...d.p.map((x) => ({ x: (x.x + c.x) / 2, y: (x.y + c.y) / 2 }))]) {
+      const f = fi.find(q);
+      if (f >= 0 && faceRoom.has(f)) { roomId = faceRoom.get(f)!; break; }
+    }
+    linings.push({ id: `v${linings.length + 1}`, wallId: wid, roomId, poly: d.p.map(P), areaM2: r3(area) });
+  }
+  // Flächen aus dem Modell (Fläche zwischen den Wandkörpern, ohne Vorsatzschalen): Ausgleichsräume ergeben sich aus den Wänden
+  out.rooms = rooms.map((r) => {
+    const f = fi.find({ x: r.at[0], y: r.at[1] });
+    // Erschließung (Podest und Stichflur in einer Fläche) behält ihre Fläche
+    if (f < 0 || r.unitId === null) return r;
+    const lin = linings.filter((l) => l.roomId === r.id).reduce((t, l) => t + fi.overlapM2(f, l.poly.map(([x, y]) => ({ x, y }))), 0);
+    return { ...r, areaM2: r3(fi.areaM2(f) - lin) };
+  });
+  if (linings.length) out.linings = linings;
+  return out;
+}
+
+/** Rahmen umkehren: gebäudelokaler Punkt → lokaler Modellpunkt (m) */
+function buildingToModel(frame: FloorPlanModelDTO['frame'], q: XY): ModelPt {
+  const s = 1000 / FRAME_BASE_MM;
+  const ux = (frame.ox.x - frame.o.x) * s, uy = (frame.ox.y - frame.o.y) * s;
+  const vx = (frame.oy.x - frame.o.x) * s, vy = (frame.oy.y - frame.o.y) * s;
+  const det = ux * vy - vx * uy || 1;
+  const dx = q.x - frame.o.x, dy = q.y - frame.o.y;
+  return [r3((dx * vy - vx * dy) / det), r3((ux * dy - dx * uy) / det)];
+}
+
+/**
+ * Eine Wand (Achse A–B, Stärke t, gebäudelokal) an den Gebäudefugen kürzen wie die Zeichnung (clipAtParty): längs der Fuge bleibt der
+ * Teil diesseits (Achse in der Mitte des Rests, Stärke = Rest), quer zur Fuge endet die Achse auf ihr. Behalten wird (q − p)·n ≤ 0.
+ */
+export function clipWallAtParty(A0: XY, B0: XY, t0: number, cuts: readonly { p: XY; n: XY }[]): { a: XY; b: XY; t: number } {
+  let A = A0, Bq = B0, t = t0;
+  for (const c of cuts) {
+    const f = (q: XY): number => (q.x - c.p.x) * c.n.x + (q.y - c.p.y) * c.n.y;
+    const fa = f(A), fb = f(Bq), h = t / 2;
+    if (Math.max(fa, fb) + h <= 1e-4) continue; // ganz diesseits
+    const e = unit2(A, Bq);
+    if (Math.abs(e.x * c.n.x + e.y * c.n.y) < 0.2) {
+      // längs der Fuge: Rest [f − h, min(f + h, 0)] je Ende
+      const rest = (fq: number): [number, number] => [fq - h, Math.min(fq + h, 0)];
+      const [la, ha] = rest(fa), [lb, hb] = rest(fb);
+      if (ha - la < 0.005 || hb - lb < 0.005) continue; // (fast) ganz jenseits: unverändert lassen
+      const sa = (la + ha) / 2 - fa, sb = (lb + hb) / 2 - fb;
+      A = { x: A.x + c.n.x * sa, y: A.y + c.n.y * sa };
+      Bq = { x: Bq.x + c.n.x * sb, y: Bq.y + c.n.y * sb };
+      t = (ha - la + hb - lb) / 2;
+    } else if (fa > 1e-4 && fb < 0) {
+      A = { x: A.x + (Bq.x - A.x) * (fa / (fa - fb)), y: A.y + (Bq.y - A.y) * (fa / (fa - fb)) };
+    } else if (fb > 1e-4 && fa < 0) {
+      Bq = { x: Bq.x + (A.x - Bq.x) * (fb / (fb - fa)), y: Bq.y + (A.y - Bq.y) * (fb / (fb - fa)) };
+    }
+  }
+  return { a: A, b: Bq, t };
+}
+
+/**
+ * Haustrennwand (clipAtParty, Dok. 56 G3): die Zeichnung endet an der Gebäudefuge, Wände jenseits davon sind abgeschnitten. Das Modell
+ * folgt: Wände längs der Fuge behalten nur den Teil diesseits (Stärke und Achse wie gezeichnet, Achse in der Mitte des Rests), Wände quer
+ * zur Fuge enden auf ihr. Türen, Fenster, Öffnungen, Möbel und Balkone behalten ihre Lage (neu auf die geänderte Achse bezogen).
+ * `cuts`: gebäudelokal, behalten wird (q − p)·n ≤ 0.
+ */
+export function clipModelAtParty(md: FloorPlanModelDTO, cuts: readonly { p: XY; n: XY }[]): FloorPlanModelDTO {
+  const toB = (q: ModelPt): XY => modelToBuilding(md.frame, q);
+  const changed = new Map<string, { a: XY; b: XY }>();
+  const walls = md.walls.map((w) => {
+    if (!(w.thickness > 0)) return w;
+    const { a: A, b: Bq, t } = clipWallAtParty(toB(w.a), toB(w.b), w.thickness, cuts);
+    const a = buildingToModel(md.frame, A), b = buildingToModel(md.frame, Bq), th = r3(t);
+    if (a[0] === w.a[0] && a[1] === w.a[1] && b[0] === w.b[0] && b[1] === w.b[1] && th === w.thickness) return w;
+    changed.set(w.id, { a: toB(w.a), b: toB(w.b) });
+    return { ...w, a, b, thickness: th };
+  });
+  if (!changed.size) return md;
+  const byId = new Map(walls.map((w) => [w.id, w]));
+  /** Lage (t, offset) auf der alten Achse → auf der neuen */
+  const re = (wallId: string | null, t: number, offset = 0): { t: number; offset: number } | null => {
+    const old = wallId ? changed.get(wallId) : undefined;
+    const nw = wallId ? byId.get(wallId) : undefined;
+    if (!old || !nw) return null;
+    const eo = unit2(old.a, old.b);
+    const q = { x: old.a.x + eo.x * t - eo.y * offset, y: old.a.y + eo.y * t + eo.x * offset };
+    const na = toB(nw.a), en = unit2(na, toB(nw.b));
+    return { t: r3((q.x - na.x) * en.x + (q.y - na.y) * en.y), offset: r3((q.x - na.x) * -en.y + (q.y - na.y) * en.x) };
+  };
+  return {
+    ...md,
+    walls,
+    doors: md.doors.map((d) => { const r = re(d.wallId, d.t); return r ? { ...d, t: r.t } : d; }),
+    windows: md.windows.map((d) => { const r = re(d.wallId, d.t); return r ? { ...d, t: r.t } : d; }),
+    ...(md.openings ? { openings: md.openings.map((d) => { const r = re(d.wallId, d.t); return r ? { ...d, t: r.t } : d; }) } : {}),
+    furniture: md.furniture.map((f) => { const r = re(f.refWallId, f.t, f.offset); return r ? { ...f, ...r } : f; }),
+    balconies: md.balconies.map((b) => { const r = re(b.facadeWallId, b.t, b.offset); return r ? { ...b, ...r } : b; }),
+  };
+}
+
+// ── Geschlossenes Modell (Dok. 56 G3) ───────────────────────────────────────────────────────────────────────────────────────
+type Seg2 = { a: XY; b: XY; t: number; virt: boolean };
+const segDist2 = (q: XY, a: XY, b: XY): number => {
+  const ex = b.x - a.x, ey = b.y - a.y, l2 = ex * ex + ey * ey;
+  const t = l2 > 0 ? Math.max(0, Math.min(1, ((q.x - a.x) * ex + (q.y - a.y) * ey) / l2)) : 0;
+  return Math.hypot(q.x - a.x - ex * t, q.y - a.y - ey * t);
+};
+const unit2 = (a: XY, b: XY): XY => {
+  const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  return { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
+};
+const cross2 = (a: XY, b: XY): number => a.x * b.y - a.y * b.x;
+/** Schnitt der Geraden p + s·d und q + t·e (null: parallel) */
+const lineX2 = (p: XY, d: XY, q: XY, e: XY): XY | null => {
+  const den = cross2(d, e);
+  if (Math.abs(den) < 1e-9) return null;
+  const s = cross2({ x: q.x - p.x, y: q.y - p.y }, e) / den;
+  return { x: p.x + d.x * s, y: p.y + d.y * s };
+};
+const segsOf = (md: FloorPlanModelDTO): Seg2[] => md.walls.map((w) => ({ a: modelToBuilding(md.frame, w.a), b: modelToBuilding(md.frame, w.b), t: w.thickness, virt: !(w.thickness > 0) }));
+
+/**
+ * Enden virtueller Wände nach dem Rückdrehen (rectifyModel) wieder an ihre Wand: im rechtwinkligen Modell (`ref`) liegt das Ende auf der
+ * Achse oder Wandfläche einer quer laufenden Wand; danach liegt es auf dem Schnitt der eigenen (neuen) Geraden mit derselben Linie der
+ * neuen Wand (Achse ± Versatz wie vorher). Schnitte weiter als 0,5 m vom bisherigen Ende bleiben unberücksichtigt.
+ */
+function closeVirtualEnds(ref: FloorPlanModelDTO, walls: ModelWallDTO[]): void {
+  const old = segsOf(ref);
+  const cur = (i: number): { a: XY; b: XY } => ({ a: { x: walls[i]!.a[0], y: walls[i]!.a[1] }, b: { x: walls[i]!.b[0], y: walls[i]!.b[1] } });
+  walls.forEach((w, i) => {
+    if (w.thickness > 0) return;
+    const o = old[i]!;
+    const od = unit2(o.a, o.b);
+    const now = cur(i);
+    const nd = unit2(now.a, now.b);
+    const ends: Record<'a' | 'b', XY> = { a: now.a, b: now.b };
+    for (const end of ['a', 'b'] as const) {
+      const e = o[end];
+      let best = -1, bk = Infinity;
+      old.forEach((y, j) => {
+        if (j === i || Math.abs(cross2(od, unit2(y.a, y.b))) < 0.3) return;
+        const d = segDist2(e, y.a, y.b);
+        if (d > y.t / 2 + 0.005) return;
+        const k = (y.virt ? 1 : 0) * 10 + Math.abs(d - y.t / 2);
+        if (k < bk) { bk = k; best = j; }
+      });
+      if (best < 0) continue;
+      const y = old[best]!, yn = cur(best);
+      const yd = unit2(y.a, y.b), ynd = unit2(yn.a, yn.b);
+      const off = cross2(yd, { x: e.x - y.a.x, y: e.y - y.a.y });
+      const q = lineX2(now[end], nd, { x: yn.a.x - ynd.y * off, y: yn.a.y + ynd.x * off }, ynd);
+      if (q && Math.hypot(q.x - now[end].x, q.y - now[end].y) <= 0.5) ends[end] = q;
+    }
+    w.a = [r3(ends.a.x), r3(ends.a.y)];
+    w.b = [r3(ends.b.x), r3(ends.b.y)];
+  });
+}
+
+/**
+ * Wandkörper (gebäudelokal, mm): Achse ± (Stärke/2 + tol), an den Enden um Stärke/2 + tol verlängert (Wände enden im Modell im
+ * Achsschnitt; die Ecke zweier Wände ist erst mit dem verlängerten Kopf gefüllt); virtuelle Wände 2·tol breit
+ */
+function wallBodiesMm(md: FloorPlanModelDTO, tolM: number): { outer: Vec2[] }[] {
+  const out: { outer: Vec2[] }[] = [];
+  for (const s of segsOf(md)) {
+    const L = Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y);
+    if (L < 1e-6) continue;
+    const e = unit2(s.a, s.b), n = { x: -e.y, y: e.x };
+    const h = s.t / 2 + tolM;
+    const p = (q: XY, k: number, m: number): Vec2 => ({ x: Math.round((q.x + e.x * k + n.x * m) * 1000), y: Math.round((q.y + e.y * k + n.y * m) * 1000) });
+    out.push({ outer: [p(s.a, -h, -h), p(s.b, h, -h), p(s.b, h, h), p(s.a, -h, h)] });
+  }
+  return out;
+}
+const pipMm = (q: Vec2, ring: readonly Vec2[]): boolean => {
+  let c = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i]!, b = ring[j]!;
+    if (a.y > q.y !== b.y > q.y && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+  }
+  return c;
+};
+const ringAreaMm2 = (r: readonly Vec2[]): number => Math.abs(r.reduce((t, p, i) => t + p.x * r[(i + 1) % r.length]!.y - r[(i + 1) % r.length]!.x * p.y, 0)) / 2;
+
+/**
+ * Räume des Modells als Flächen zwischen den Wandkörpern (Dok. 56 G3): Vereinigung aller Wandkörper (Lücken bis 2·tol werden
+ * überbrückt), jede Aussparung darin ist eine Fläche. Je Wohnungsraum die Fläche um seinen Punkt `at` (m², ohne die Toleranz) –
+ * null, wenn der Punkt nicht in einer geschlossenen Fläche liegt (Loch zur Umgebung) oder in der Wand.
+ */
+export function modelRoomFaces(md: FloorPlanModelDTO, tolM = 0.005): Map<string, { face: number; areaM2: number } | null> {
+  const fi = faceIndex(md, tolM);
+  const out = new Map<string, { face: number; areaM2: number } | null>();
+  for (const r of md.rooms) {
+    const hi = fi.find(modelToBuilding(md.frame, r.at));
+    out.set(r.id, hi < 0 ? null : { face: hi, areaM2: fi.areaM2(hi) });
+  }
+  return out;
+}
+
+/** Flächen zwischen den Wandkörpern: Aussparungen der Vereinigung; find → Index der kleinsten Aussparung um den Punkt (−1: keine) */
+function faceIndex(md: FloorPlanModelDTO, tolM: number): { find: (q: XY) => number; areaM2: (i: number) => number; overlapM2: (i: number, poly: readonly XY[]) => number } {
+  const union = clipUnion(wallBodiesMm(md, tolM));
+  const holes: Vec2[][] = union.flatMap((p) => p.holes ?? []);
+  const areas = holes.map(ringAreaMm2);
+  const cache = new Map<number, number>();
+  const grownMemo = new Map<number, ReturnType<typeof offsetPolygon>>();
+  const grownOf = (i: number) => {
+    let g = grownMemo.get(i);
+    if (!g) { g = offsetPolygon({ outer: holes[i]! }, Math.round(tolM * 1000)); grownMemo.set(i, g); }
+    return g;
+  };
+  return {
+    overlapM2: (i, poly) => {
+      const pm = { outer: poly.map((q) => ({ x: Math.round(q.x * 1000), y: Math.round(q.y * 1000) })) };
+      return grownOf(i).reduce((t, g) => t + clipIntersection(g, pm).reduce((u, x) => u + polygonArea(x), 0), 0) / 1e6;
+    },
+    find: (q) => {
+      const qm = { x: Math.round(q.x * 1000), y: Math.round(q.y * 1000) };
+      let hi = -1;
+      holes.forEach((h, i) => { if (pipMm(qm, h) && (hi < 0 || areas[i]! < areas[hi]!)) hi = i; });
+      return hi;
+    },
+    areaM2: (i) => {
+      const hit = cache.get(i);
+      if (hit !== undefined) return hit;
+      // Fläche ohne die Toleranz (Aussparung um tol vergrößert), ohne Inseln (freistehende Wandkörper in der Fläche)
+      const grown = grownOf(i).reduce((t, p) => t + polygonArea(p), 0);
+      const islands = union.filter((p) => p.outer[0] && pipMm(p.outer[0], holes[i]!)).reduce((t, p) => t + ringAreaMm2(p.outer), 0);
+      const a = r3((grown - islands) / 1e6);
+      cache.set(i, a);
+      return a;
+    },
+  };
+}
+
+/**
+ * Lochprüfung auf dem Modell (Dok. 56 G3, harte Regel für das zurückgedrehte Modell): jeder Wohnungsraum liegt in einer eigenen,
+ * geschlossenen Fläche zwischen den Wandkörpern (Lücken > 1 cm wären Löcher), und jedes Wandende, das im Bezugsmodell `ref`
+ * (rechtwinklige Fassung, gleiche Wände in gleicher Reihenfolge) an einer Wand lag, liegt dort weiter (Abstand ≤ 1 cm).
+ * Ergebnis: Befunde (leer = geschlossen).
+ */
+export function modelClosureIssues(md: FloorPlanModelDTO, ref?: FloorPlanModelDTO): string[] {
+  const issues: string[] = [];
+  const faces = modelRoomFaces(md);
+  const byFace = new Map<number, string[]>();
+  for (const r of md.rooms) {
+    const f = faces.get(r.id);
+    if (!f) {
+      if (r.unitId !== null && r.type !== 'SCHACHT') issues.push(`Raum ${r.id} (${r.type}) nicht geschlossen`);
+      continue;
+    }
+    byFace.set(f.face, [...(byFace.get(f.face) ?? []), r.id]);
+  }
+  // Erschließungsflächen dürfen ineinander übergehen (Podest und Stichflur), ein Wohnungsraum teilt seine Fläche mit nichts
+  const unitRoom = new Set(md.rooms.filter((r) => r.unitId !== null && r.type !== 'SCHACHT').map((r) => r.id));
+  for (const ids of byFace.values()) if (ids.length > 1 && ids.some((x) => unitRoom.has(x))) issues.push(`Räume ${ids.join(', ')} ohne Wand dazwischen`);
+  if (ref && ref.walls.length === md.walls.length) {
+    const A = segsOf(ref), Bs = segsOf(md);
+    A.forEach((w, i) => {
+      // ein Ende gilt als verbunden, wenn es an mindestens einer seiner früheren Nachbarwände liegt (an einem Versatz zwischen zwei
+      // fluchtenden Wänden verschiedener Lage liegt es nur noch an der Querwand)
+      for (const end of ['a', 'b'] as const) {
+        let had = false, gap = Infinity, near = '';
+        A.forEach((o, j) => {
+          if (j === i) return;
+          const d0 = segDist2(w[end], o.a, o.b);
+          if (d0 > o.t / 2 + 0.005) return;
+          had = true;
+          const g = segDist2(Bs[i]![end], Bs[j]!.a, Bs[j]!.b) - Math.max(d0, o.t / 2);
+          if (g < gap) { gap = g; near = md.walls[j]!.id; }
+        });
+        if (had && gap > 0.01) issues.push(`Wand ${md.walls[i]!.id} (${md.walls[i]!.kind}) endet ${(gap * 100).toFixed(1)} cm neben Wand ${near}`);
+      }
+    });
+  }
+  return issues;
 }
 
 /** IDs eines Teilstücks eindeutig machen (combinePlans): Präfix für alle Modell-IDs, Wohnungen neu nummeriert */
@@ -735,5 +1080,6 @@ export function prefixModel(md: FloorPlanModelDTO, prefix: string, unitMap: (u: 
     furniture: md.furniture.map((f) => ({ ...f, id: p(f.id), roomId: p(f.roomId), refWallId: pn(f.refWallId), ...(f.group ? { group: p(f.group) } : {}) })),
     balconies: md.balconies.map((b) => ({ ...b, id: p(b.id), facadeWallId: pn(b.facadeWallId), unitId: unitMap(b.unitId), roomId: pn(b.roomId) })),
     rooms: md.rooms.map((r) => ({ ...r, id: p(r.id), unitId: un(r.unitId), wallIds: r.wallIds.map(p) })),
+    ...(md.linings ? { linings: md.linings.map((l) => ({ ...l, id: p(l.id), wallId: pn(l.wallId), roomId: pn(l.roomId) })) } : {}),
   };
 }

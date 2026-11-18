@@ -17,7 +17,7 @@ import { SKEW_UNSAFE, variantToDTO, type FloorPlanVariantDTO, type SkewStage } f
 import { checkPlanDTO, countByRule, unitHoles, type DtoRuleId, type DtoViolation } from './dtoChecks';
 import { checkSkewVariant, skewDTOAll, type SkewBend, type SkewOptions, type SkewRules } from './skew';
 import { checkSkewVariant as checkSkewVariantLegacy, skewDTOAll as skewDTOAllLegacy } from './skewLegacy';
-import { markModelSkew } from './model';
+import { clipModelAtParty, clipWallAtParty, markModelSkew, type FloorPlanModelDTO } from './model';
 import { extendLiftWalls, mergeLandings } from './landing';
 import { skewModelVariant } from './skewModel';
 import { profileView, resolveProfileForInput } from '@/rules';
@@ -99,7 +99,7 @@ export { rectifyBend, rectifyBends, rectifyTeilung, skewDTO, skewDTOAll, checkSk
 /** Prüfregeln auf dem ausgelieferten DTO (Dok. 53, E0): Messgröße, noch keine Nutzerregel */
 export { checkPlanDTO, countByRule, narrowStrips, facadeDirections, unitHoles, DTO_RULES, type DtoViolation, type DtoRuleId, type DtoCheckOptions } from './dtoChecks';
 /** Bauteilmodell im DTO (Dok. 53 E2) */
-export { modelToBuilding, DIN18100_WIDTHS_MM, DIN18100_HEIGHTS_MM, DOOR_HEIGHT_MM, DOOR_REVEAL_MM, type FloorPlanModelDTO, type ModelWallDTO, type ModelDoorDTO, type ModelWindowDTO, type ModelOpeningDTO, type ModelFurnitureDTO, type ModelBalconyDTO, type ModelRoomDTO, type ModelSkewDTO, type ModelPt, type ModelWallKind, type ModelDoorKind } from './model';
+export { modelToBuilding, DIN18100_WIDTHS_MM, DIN18100_HEIGHTS_MM, DOOR_HEIGHT_MM, DOOR_REVEAL_MM, type FloorPlanModelDTO, type ModelWallDTO, type ModelDoorDTO, type ModelWindowDTO, type ModelOpeningDTO, type ModelFurnitureDTO, type ModelBalconyDTO, type ModelRoomDTO, type ModelSkewDTO, type ModelLiningDTO, type ModelPt, type ModelWallKind, type ModelDoorKind } from './model';
 export type { FurnType } from '@/export';
 export { teilungToAnchored, buildingToPlan, type Teilung, type TeilungCore, type TeilungField } from './teilung';
 export { SKEW_UNSAFE, variantToDTO, resultToDTO, combinePlans, planCirculationShare, CIRCULATION_SHARE_LIMIT, FLOORPLAN_DTO_SCHEMA, type FloorPlanDTO, type FloorPlanVariantDTO, type FloorPlanUnitDTO, type FloorPlanRoomDTO, type FloorPlanDoorDTO, type FloorPlanWindowDTO, type FloorPlanFindingDTO, type FloorPlanGrade } from './dto';
@@ -158,7 +158,12 @@ const PACKAGE_VERSION = '0.1.0';
  *    Dazu (Zweig wt/punkthaus): Punkthaus der Teilung (Windmühle um den innenliegenden Kern): Skelett mit festem Innenkern (Eckkern mit
  *    Stichflur), Felder der Teilung unverändert – vorher „Kein Grundgerüst trägt die Teilung".
  */
-const DTO_REVISION = 29;
+/* 30 (Zweig wt/g3, Dok. 56 G3) = Ecken Stufe 1/2: Knoten des zurückgedrehten Modells geschlossen (fluchtende Wände verschiedener Lage:
+ *    die Querwand wird bis zum äußersten Schnitt verlängert, virtuelle Wände wieder an ihre Wand), Lochprüfung auf dem Modell (sonst bleibt
+ *    es im rechtwinkligen Rahmen), Raumflächen aus dem Modell, Keile als Vorsatzschale im Modell (`linings`, Zeichnung mit `e`);
+ *    Modell an der Gebäudefuge wie die Zeichnung (halbierte Außenwände).
+ */
+const DTO_REVISION = 30;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
@@ -507,7 +512,7 @@ function clipLine(pts: Pt[], c: { p: Pt; n: Pt }): Pt[][] {
  * (the generator computed the outer wall there) are cut, so two neighbouring sections share one party wall.
  */
 function clipAtParty<T>(dto: T, cuts: { p: Pt; n: Pt }[]): T {
-  const d = dto as unknown as { variants?: { outline?: Pt[]; drawing?: { s: string; k: 'poly' | 'line'; p: Pt[] }[] }[] };
+  const d = dto as unknown as { variants?: { outline?: Pt[]; drawing?: { s: string; k: 'poly' | 'line'; p: Pt[] }[]; walls?: { a: Pt; b: Pt; thicknessM: number }[]; model?: FloorPlanModelDTO[] }[] };
   if (!Array.isArray(d.variants)) return dto;
   const variants = d.variants.map((v) => {
     let outline = v.outline;
@@ -522,7 +527,15 @@ function clipAtParty<T>(dto: T, cuts: { p: Pt; n: Pt }[]): T {
       for (const c of cuts) runs = runs.flatMap((r) => clipLine(r, c));
       return runs.map((p) => ({ ...it, p }));
     });
-    return { ...v, ...(outline ? { outline } : {}), ...(drawing ? { drawing } : {}) };
+    // Bauteilmodell wie die Zeichnung (Dok. 56 G3): halbierte Wände an der Fuge mit ihrer gezeichneten Stärke und Achse
+    // Wände des Plans ebenso (Bauteilmodell und Wandliste bleiben eins zu eins zugeordnet)
+    const model = v.model?.map((md) => clipModelAtParty(md, cuts));
+    const r3 = (n: number): number => Math.round(n * 1000) / 1000;
+    const walls = v.walls?.map((w) => {
+      const c = clipWallAtParty(w.a, w.b, w.thicknessM, cuts);
+      return c.a === w.a && c.b === w.b && c.t === w.thicknessM ? w : { ...w, a: { x: r3(c.a.x), y: r3(c.a.y) }, b: { x: r3(c.b.x), y: r3(c.b.y) }, thicknessM: r3(c.t) };
+    });
+    return { ...v, ...(outline ? { outline } : {}), ...(drawing ? { drawing } : {}), ...(walls ? { walls } : {}), ...(model ? { model } : {}) };
   });
   return { ...(dto as object), variants } as T;
 }
