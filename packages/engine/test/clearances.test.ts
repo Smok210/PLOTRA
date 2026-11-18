@@ -164,6 +164,17 @@ describe('Überlagerung und Stellflächen', () => {
     expect(checkClearances(grp).filter((f) => f.severity === 'error')).toEqual([]);
   });
 
+  it('freies Wandende endet an der Achse: bündig anschließender Schrank ragt nicht in die Wand, an der Ecke weiter Fehler', () => {
+    // Zungenwand von der Westwand nach Osten, endet frei bei x = 1,5 auf Höhe der Schrankvorderkante (wie Badwand neben Schranknische)
+    const yFront = T / 2 + 0.6;
+    const tongue = { id: 'w5', a: [0, yFront], b: [1.5, yFront], thickness: 0.1, kind: 'innen', roomLeft: 'r1', roomRight: 'r1' } as CPart['walls'][number];
+    const flush: CPart = { ...room([at('s', 'einbauschrank', 0.8, 0.6, 1.5 + 0.4)]), walls: [...walls(), tongue] };
+    expect(checkClearances(flush).filter((f) => f.code === 'MOEBEL-STELLFLAECHE')).toEqual([]);
+    // 3 cm unter das Wandende geschoben: dort steht Wand
+    const under: CPart = { ...room([at('s', 'einbauschrank', 0.8, 0.6, 1.5 + 0.4 - 0.03)]), walls: [...walls(), tongue] };
+    expect(checkClearances(under).filter((f) => f.code === 'MOEBEL-STELLFLAECHE').map((f) => f.other)).toEqual(['w5']);
+  });
+
   it('Übereck-Küche: aneinanderstoßende Zeilen sind eine Einrichtung; parallele Zeilen brauchen 1,20 m', () => {
     const run1 = at('k1', 'kuechenzeile', 2.7, 0.6, T / 2 + 1.35);
     // zweite Zeile an der Westwand, Rückseite an w2, beginnt an der Vorderkante der ersten

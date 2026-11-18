@@ -259,6 +259,13 @@ interface Prepared {
   roomType: Map<string, string>;
 }
 const SOLID = (w: CWall): boolean => w.kind !== 'virtuell' && w.thickness > 0;
+/**
+ * Überstand eines Wandendes über die Achse hinaus: nur wo das Ende an eine andere massive Wand stößt (Ecke, T-Stoß),
+ * damit der Eckwürfel gefüllt ist. Ein freies Wandende (z. B. Badwand neben einer Schranknische) endet an der Achse –
+ * sonst ragte ein bündig anschließendes Möbel scheinbar in die Wand.
+ */
+const capAt = (w: CWall, p: CPt, solid: readonly CWall[]): number =>
+  solid.some((o) => o !== w && segDist(p, o.a, o.b) <= o.thickness / 2 + 1e-3) ? w.thickness / 2 : 0;
 const groupOf = (f: Pick<CFurniture, 'id' | 'group'>): string => f.group ?? f.id;
 
 const cache = new WeakMap<object, Prepared>();
@@ -271,17 +278,18 @@ function prepare(part: CPart): Prepared {
     if (!gapsOf.has(g.wallId)) gapsOf.set(g.wallId, []);
     gapsOf.get(g.wallId)!.push([g.t - g.width / 2, g.t + g.width / 2]);
   }
-  for (const w of part.walls) {
-    if (!SOLID(w)) continue;
+  const solid = part.walls.filter(SOLID);
+  for (const w of solid) {
     const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
     if (!(len > 0)) continue;
     const e = w.thickness / 2;
+    const capA = capAt(w, w.a, solid), capB = capAt(w, w.b, solid);
     // Wandband ohne Türen und Wandöffnungen (dort ist die Wand nicht gebaut)
     const gaps = (gapsOf.get(w.id) ?? []).slice().sort((p, q) => p[0] - q[0]);
-    let t0 = -e;
+    let t0 = -capA;
     const pieces: [number, number][] = [];
     for (const [g0, g1] of gaps) { if (g0 > t0) pieces.push([t0, g0]); t0 = Math.max(t0, g1); }
-    if (len + e > t0) pieces.push([t0, len + e]);
+    if (len + capB > t0) pieces.push([t0, len + capB]);
     for (const [s0, s1] of pieces) if (s1 - s0 > 1e-6) walls.push({ kind: 'wall', id: w.id, ring: [wallPoint(w, s0, -e), wallPoint(w, s1, -e), wallPoint(w, s1, e), wallPoint(w, s0, e)] });
   }
   for (const l of part.linings ?? []) if (l.poly.length >= 3) walls.push({ kind: 'lining', id: l.id, ring: l.poly });
