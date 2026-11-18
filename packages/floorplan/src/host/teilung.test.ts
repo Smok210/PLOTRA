@@ -70,6 +70,15 @@ describe('teilungToAnchored', () => {
     expect(anchoredDivision.fields[1]!.rect.outer).toEqual([{ x: 15000, y: 0 }, { x: 30000, y: 0 }, { x: 30000, y: 13000 }, { x: 15000, y: 13000 }]);
   });
 
+  it('Vorgabe des Nutzers (Dok. 52 E5): nur die markierten Felder tragen user, ohne Vorgabe kein Schlüssel (Cache unverändert)', () => {
+    const r = blockToGenInput(bar(), { state: 'SN' });
+    if (!r.ok) throw new Error('adapter');
+    const t = simpleTeilung(r.frame);
+    expect(teilungToAnchored(t, r.frame).anchoredDivision.fields.every((f) => !('user' in f))).toBe(true);
+    const { anchoredDivision } = teilungToAnchored({ ...t, user: { source: 'plan-edit', fields: ['f1'] } }, r.frame);
+    expect(anchoredDivision.fields.map((f) => f.user ?? false)).toEqual([false, true]);
+  });
+
   it('überspringt Felder mit unbekanntem Engine-Typ', () => {
     const r = blockToGenInput(bar(), { state: 'SN' });
     if (!r.ok) throw new Error('adapter');

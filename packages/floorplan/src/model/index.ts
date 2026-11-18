@@ -832,6 +832,11 @@ export interface AnchoredField {
   /** alle Kacheln des Felds (Plan-mm), z. B. L-Feld am Kern = zwei Rechtecke; fehlt = nur {@link rect} (Dok. 41 Schritt 1d) */
   rects?: Polygon[];
   unitType: UnitTypeKey; // fixer Typ dieses Feldes
+  /**
+   * Feldgrenzen vom Nutzer gesetzt (Grundriss-Editor, Dok. 52 E5: verschobene Wohnungstrennwand): die Kanten rasten nicht auf
+   * Kernlinien (Fangweite der Engine-Felder), nur auf das Raster und die Fassaden – sonst spränge die Grenze zurück
+   */
+  user?: true;
 }
 /** Verankerte Teilung: der Generator sucht nur noch Grundrisse INNERHALB dieser Felder. Die Kerne kommen weiter
  * über {@link GenInput.fixedCores}; hier stehen die Feldgrenzen (Trennwände dürfen um ±{@link tolMm} abweichen) und

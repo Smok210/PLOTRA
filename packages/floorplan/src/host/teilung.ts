@@ -47,6 +47,8 @@ export interface Teilung {
   galleries?: TeilungGallery[];
   /** Ersatzteilung der Engine (schiefe Ecke mit 4-Zi-Eckmuster), wenn diese Teilung keinen Grundriss bekommt */
   alt?: Teilung;
+  /** Vorgabe des Nutzers (Engine userTeilung.ts, Dok. 52 E5): Felder mit vom Nutzer gesetzten Grenzen */
+  user?: { source: string; fields: string[] };
 }
 
 const snap = (mm: number): number => Math.round(mm / GRID_MM) * GRID_MM;
@@ -171,7 +173,8 @@ export function teilungToAnchored(teilung: Teilung, frame: BlockFrame): { fixedC
     if (!unitType) continue; // unbekannter Typ (dürfte nicht vorkommen) – Feld wird nicht verankert
     const rectsPlan = f.rects.map((r) => r.map((p) => buildingToPlan(p, frame)));
     if (!rectsPlan.some((r) => r.length)) continue;
-    fields.push({ rect: boundingPolygon(rectsPlan), rects: rectsPlan.filter((r) => r.length >= 3).map((r) => ({ outer: r })), unitType });
+    const user = teilung.user?.fields.includes(f.id) ? { user: true as const } : {};
+    fields.push({ rect: boundingPolygon(rectsPlan), rects: rectsPlan.filter((r) => r.length >= 3).map((r) => ({ outer: r })), unitType, ...user });
   }
   return { fixedCores, anchoredDivision: { fields, tolMm: AXIS_GRID_MM } };
 }

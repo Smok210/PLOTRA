@@ -5,6 +5,7 @@
  */
 import { PLAN } from './defaults.js';
 import { annotateTeilungFit, sectionRange } from './teilungCheck.js';
+import type { TeilungUser } from './userTeilung.js';
 import { add, dist, dot, mul, norm, perp, round, sub, type V } from './geometry.js';
 import { GENERIC_ID, UNIT_SIZES, UNIT_TYPES, isLaubengangId, type UnitType } from './typologies.js';
 import { ECK_STICH, sharedCoreDepth, sharedGalleryDepth, sharedLandingDepth } from './coreDepth.js';
@@ -104,6 +105,11 @@ export interface Teilung {
    * Teilung keinen Grundriss bekommt. Eine Ersatzteilung kann ihrerseits eine haben (Kette, der Server versucht höchstens drei).
    */
   alt?: Teilung;
+  /**
+   * Vorgabe des Nutzers (Dok. 52 E5, userTeilung.ts): Feldgrenzen aus dem Grundriss-Editor (verschobene Wohnungstrennwand). Eine
+   * solche Teilung behält die Engine bei jeder Neuberechnung des Baukörpers mit unveränderter Geometrie und Typologie.
+   */
+  user?: TeilungUser;
 }
 export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
 /**

@@ -40,6 +40,7 @@ import { buildingSolid, contextSolids, mergeComplexes, roofAdditionParts } from 
 import { checkSetbacks, insetPolygonVar, partRoof, setbackAreas, resolveSetbackRules, setbackDepth, storeyHeight, streetHalfFor, type SetbackBuilding, type SetbackRules } from './abstand.js';
 import { createRng, hashString, type Rng } from './random.js';
 import { segmentRun } from './segmentation.js';
+import { carryUserTeilung } from './userTeilung.js';
 import { LG_CORNER_ARM_SIDE_REVISION } from './floorplan.js';
 import type { SideNoiseMap } from './noiseDivision.js';
 import { laubengangNoiseAlternative } from './noiseAlternative.js';
@@ -1623,8 +1624,9 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         centerline: bl.centerline.map((q) => ({ x: q.x, y: q.y })),
         ...(bl.widths?.length ? { widths: bl.widths.slice() } : {}),
         typologyId: bl.typologyId,
-        variantId: cp === 'unit_mix' ? undefined : bl.variantId,
-        allowFamilyChange: cp === 'unit_mix' && !bl.typologyId.endsWith('_corner'),
+        // Teilung mit Vorgabe des Nutzers (Dok. 52 E5): Typologie und Variante bleiben, die Teilung wird unten übernommen
+        variantId: cp === 'unit_mix' && !bl.teilung?.user ? undefined : bl.variantId,
+        allowFamilyChange: cp === 'unit_mix' && !bl.teilung?.user && !bl.typologyId.endsWith('_corner'),
         startGable: !ringClosed && (p?.isStartGable ?? i === 0),
         endGable: !ringClosed && (p?.isEndGable ?? i === n - 1),
         corner: bl.centerline.length >= 3,
@@ -1650,7 +1652,10 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       };
     });
   }
-  const out = relayoutBuilding(workBuilding, specs, centerline, width, global, distribution, heights, widths);
+  let out = relayoutBuilding(workBuilding, specs, centerline, width, global, distribution, heights, widths);
+  // Dok. 52 E5: vom Nutzer gesetzte Feldgrenzen (Grundriss-Editor) bleiben, solange Lage und Typologie des Abschnitts gleich sind
+  const carried = geometryChanged ? null : carryUserTeilung(blocks, out);
+  if (carried) out = carried.building;
   const ofp = out.footprint as PolylineFootprint;
   if (geometryChanged) {
     ofp.points = fp.points.map((p) => ({ x: p.x, y: p.y }));
@@ -1662,6 +1667,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
   if (lgSides?.some((v) => v !== null && v !== undefined)) ofp.laubengang = lgSides.slice();
   else delete ofp.laubengang;
   const result: ComputeResult = { plotraObjects: [out], messages: [], success: true };
+  if (carried?.lost.length) result.messages.push({ message: `The unit division you set in the floor plan editor no longer fits section ${carried.lost.map((i) => i + 1).join(', ')} and was recalculated.` });
   // Regel UMW-L12: bei sehr hohem Lärm die Laubengang-Fassung an der Lärmseite bewerten (gewählt oder als Alternative). Nur auf Anfrage
   // (Server vor den Grundrissen, environment/teilung.ts): die zweite Neuberechnung kostet mehrere Sekunden und gehört nicht in jede
   // Änderung am Baukörper oder die Vorschau im Browser (Prüfung 16.11.2026: Leipziger 1 kalt 5,7–6,8 s statt 2,1 s)
