@@ -38,6 +38,7 @@
     'door.move': 'Move door',
     'door.flip': 'Flip door',
     'room.rename': 'Rename room',
+    'room.set': 'Rename room',
     'wall.move': 'Move wall',
     'window.move': 'Move window',
     'window.resize': 'Change window width',

@@ -241,5 +241,11 @@
   "Strongly skewed corner (stage 3): this section cannot be edited yet.": "Kraftigt sned hörna (nivå 3): det här avsnittet kan inte redigeras ännu.",
   "Overview: open a house to edit its floor plan.": "Översikt: öppna ett hus för att redigera dess planlösning.",
   "No residential floor (e.g. commercial ground floor): there is no floor plan to edit.": "Ingen bostadsvåning (t.ex. kommersiell bottenvåning): det finns ingen planlösning att redigera.",
-  "Strongly skewed corners (stage 3): this floor plan cannot be edited yet.": "Kraftigt sneda hörn (nivå 3): den här planlösningen kan inte redigeras ännu."
+  "Strongly skewed corners (stage 3): this floor plan cannot be edited yet.": "Kraftigt sneda hörn (nivå 3): den här planlösningen kan inte redigeras ännu.",
+  "Moved wall end": "Väggände flyttad",
+  "Moved wall end ({place})": "Väggände flyttad ({place})",
+  "Drew a wall": "Vägg ritad",
+  "Drew a wall ({place})": "Vägg ritad ({place})",
+  "Split wall": "Vägg delad",
+  "Split wall ({place})": "Vägg delad ({place})"
 }

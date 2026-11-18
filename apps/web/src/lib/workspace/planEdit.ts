@@ -8,10 +8,8 @@
 import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpRoom, type FpUnit, type FpVariant, type PtM } from './floorPlanDto';
 
 import type { PlanOp } from './planEditTypes';
-import { moveWall as legacyMoveWall } from './planWall';
-import { addWall as legacyAddWall, removeWall as legacyRemoveWall } from './planRoomEdit';
-import { NEW_DOOR, graphCapable, graphAddWall, graphDrawWall, graphMoveNode, graphMoveWall, graphRemoveWall, graphSplitWall } from './planGraphOps';
-import { clearGraphFailure, lastGraphFailure, nextUnitType } from '../planGraph/sync';
+import { NEW_DOOR, graphCapable, graphDrawWall, graphMoveNode, graphSplitWall, wallAddAny, wallMoveAny, wallRemoveAny } from './planGraphOps';
+import { clearGraphFailure, nextUnitType } from '../planGraph/sync';
 import { applyOpeningOp, checkOpenings, isOpeningOp, mergeOpeningOps, type OpeningIssueCode } from './planOpening';
 import { checkClearances, type ClearanceCode, type ClearanceFinding, type ClearanceMode, type CPt } from '@plotra/engine/clearances';
 export type { PlanOp } from './planEditTypes';
@@ -505,13 +503,13 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[]): PlanEditR
     } else if (op.op === 'wall.move') {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
       // Wandgraph; wo das Modell dort nicht geschlossen ist (Lücken an schiefen Ecken), die bisherige Polygonrechnung
-      const r = !part ? null : useGraph(part) ? (graphMoveWall(part, units, op.id, op.delta) ?? (graphFallback() ? legacyMoveWall(part, units, op.id, op.delta) : null)) : legacyMoveWall(part, units, op.id, op.delta);
+      const r = part ? wallMoveAny(part, units, op.id, op.delta, useGraph(part)) : null;
       if (!r) { skipped++; return; }
       units = r.units;
       for (const id of r.touched) touchedWalls.add(id);
     } else if (op.op === 'wall.remove') {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
-      const r = !part ? null : useGraph(part) ? (graphRemoveWall(part, units, op.id) ?? (graphFallback() ? legacyRemoveWall(part, units, op.id) : null)) : legacyRemoveWall(part, units, op.id);
+      const r = part ? wallRemoveAny(part, units, op.id, useGraph(part)) : null;
       if (!r) { skipped++; return; }
       units = r.units;
       if (r.removedRoom) newRooms.delete(r.removedRoom);
@@ -519,7 +517,7 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[]): PlanEditR
       touchedWalls.delete(op.id);
     } else if (op.op === 'wall.add') {
       const part = partOfRoom(parts, op.roomId);
-      const r = !part ? null : useGraph(part) ? (graphAddWall(part, units, op) ?? (graphFallback() ? legacyAddWall(part, units, op) : null)) : legacyAddWall(part, units, op);
+      const r = part ? wallAddAny(part, units, op, useGraph(part)) : null;
       if (!r) { skipped++; return; }
       units = r.units;
       for (const id of r.touched) touchedWalls.add(id);
@@ -583,16 +581,6 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[]): PlanEditR
     }
   }
   return { variant: withAreas(base, units, parts), parts, touchedWalls, removed, catalog, newRooms, skipped, baseParts: parsed };
-}
-
-/**
- * Rückfall auf die bisherige Polygonrechnung (planWall.ts/planRoomEdit.ts), wenn der Wandgraph die betroffenen Räume nicht
- * ableiten kann: Lücken im Modell (Generator-Modelle schiefer Ecken), Raum der Variante anders geschnitten als die Fläche.
- * Bei einer Operation, die der Graph aus anderen Gründen ablehnt (Raum verschwindet, Räume verschiedener Wohnungen), nicht.
- */
-function graphFallback(): boolean {
-  const why = lastGraphFailure ?? '';
-  return why.startsWith('ambiguous:') || why.startsWith('mismatch:') || why.startsWith('absorb:') || why === 'edit' || why === '';
 }
 
 /** liegt die Strecke a–b (Modellrahmen) im Bereich des Teilstücks (Mitte in einem Raum oder nahe einer Wand)? */
@@ -742,12 +730,12 @@ export function checkPlanEdit(res: PlanEditResult, ops: readonly PlanOp[], opts:
   const doorOps = new Set(ops.flatMap((o) => (o.op.startsWith('door.') && 'id' in o ? [o.id] : [])));
   const movedDoor = new Set(ops.filter((o) => o.op === 'door.move' || o.op === 'door.add').map((o) => o.id));
   const removedFurn = new Set(ops.filter((o) => o.op === 'furniture.remove').map((o) => o.id));
-  const wallOps = ops.some((o) => o.op === 'wall.move' || o.op === 'wall.add' || o.op === 'wall.remove');
+  const wallOps = ops.some((o) => o.op.startsWith('wall.') || o.op === 'node.move');
   // Räume, deren Zugang zu prüfen ist: neu entstandene und die an geänderten Wänden. Raumgrößen prüft der Editor nicht mehr
   // (Nutzerwunsch 18.11.: Fehler bei unterschrittenen Mindestabständen statt bei Raumgrößen, Dok. 58 §4)
   const accessRooms = new Set(res.newRooms);
   // Zugang neu prüfen: Tür entfernt, Raum geteilt oder Tür auf eine andere Wand gesetzt (Browsertest 18.11.: gefangener Raum blieb unbemerkt)
-  const doorsGone = ops.some((o) => o.op === 'door.remove' || o.op === 'wall.add' || o.op === 'door.rehost');
+  const doorsGone = ops.some((o) => o.op === 'door.remove' || o.op === 'wall.add' || o.op === 'wall.draw' || o.op === 'door.rehost');
   // geänderte Wände: Möbel der anliegenden Räume bzw. mit der Wand als Bezug und Türen auf den Wänden mitprüfen
   if (wallOps || doorsGone) {
     for (const part of parts) {

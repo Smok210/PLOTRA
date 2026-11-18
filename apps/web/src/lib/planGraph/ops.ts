@@ -240,11 +240,11 @@ export interface AddWallSpec { id: string; a: Pt; b: Pt; thickness: number; kind
 export type EndSnap = { kind: 'node'; nodeId: string } | { kind: 'wall'; wallId: string } | { kind: 'free' };
 
 /**
- * Fang eines Wandendes: an einem Knoten (≤ tol), sonst am Achsschnitt der gezeichneten Geraden mit einer Wand, deren Körper (± tol)
+ * Fang eines Wandendes: an einem Knoten (≤ nodeTol – gröberer Fang ist Sache der Oberfläche, planSnap.ts), sonst am Achsschnitt der gezeichneten Geraden mit einer Wand, deren Körper (± tol)
  * das Ende berührt, sonst frei.
  */
-export function snapEnd(g: WallGraph, p: Pt, dir: Pt, tol = 0.05): { p: Pt; snap: EndSnap; host?: GWall } {
-  const n = nodeNear(g, p, tol);
+export function snapEnd(g: WallGraph, p: Pt, dir: Pt, tol = 0.05, nodeTol = 0.01): { p: Pt; snap: EndSnap; host?: GWall } {
+  const n = nodeNear(g, p, nodeTol);
   if (n) return { p: n.p, snap: { kind: 'node', nodeId: n.id } };
   let best: { p: Pt; host: GWall } | null = null, bd = Infinity;
   for (const w of g.walls.values()) {
@@ -259,8 +259,8 @@ export function snapEnd(g: WallGraph, p: Pt, dir: Pt, tol = 0.05): { p: Pt; snap
     if (d < bd) { bd = d; best = { p: X, host: w }; }
   }
   if (best) {
-    // nahe an einem Knoten der Wand: dort
-    const k = nodeNear(g, best.p, tol);
+    // (fast) auf einem Knoten der Wand: dort
+    const k = nodeNear(g, best.p, nodeTol);
     if (k) return { p: k.p, snap: { kind: 'node', nodeId: k.id } };
     return { p: best.p, snap: { kind: 'wall', wallId: best.host.id }, host: best.host };
   }

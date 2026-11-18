@@ -4,6 +4,7 @@
 import { applyPlanOps, dtoRoomOf, partOfRoom, type PlanOp } from './planEdit';
 import type { FpModel, FpVariant } from './floorPlanDto';
 import { FURNITURE_CATALOG } from './planFurniture';
+import { faceAt, graphAndFaces } from '../planGraph/faces';
 
 /** Übersetzungsschlüssel mit Werten; ein Wert kann selbst ein Schlüssel sein (Möbelname) */
 export interface OpText { key: string; values?: Record<string, string | number | OpText> }
@@ -76,7 +77,8 @@ function describe(op: PlanOp, v: FpVariant, parts: readonly FpModel[]): OpText {
       const w = wall(op.wallId);
       return withPlace('Added door', 'Added door ({place})', w ? betweenText(w.roomLeft, w.roomRight) : null);
     }
-    case 'room.rename': {
+    case 'room.rename':
+    case 'room.set': {
       const from = roomLabel(v, parts, op.id);
       if (op.label !== undefined) return from && from !== op.label ? { key: 'Renamed {from} to {to}', values: { from, to: op.label } } : { key: 'Renamed room to {to}', values: { to: op.label } };
       return from ? { key: 'Changed room type of {from}', values: { from } } : { key: 'Changed room type' };
@@ -94,6 +96,23 @@ function describe(op: PlanOp, v: FpVariant, parts: readonly FpModel[]): OpText {
     case 'wall.add': {
       const r = roomLabel(v, parts, op.roomId);
       return r ? { key: 'Split {room} with a new wall', values: { room: r } } : { key: 'Added wall' };
+    }
+    case 'wall.draw': {
+      // Raum an der Mitte der Wand (vor der Operation)
+      const m: [number, number] = [(op.a[0] + op.b[0]) / 2, (op.a[1] + op.b[1]) / 2];
+      const part = parts.find((p) => p.rooms.length);
+      const r = part ? faceAt(graphAndFaces(part.walls).faces, m) : null;
+      const room = r && part ? part.rooms.find((x) => faceAt([r], x.at)) : undefined;
+      const label = room ? roomLabel(v, parts, room.id) : null;
+      return label ? { key: 'Drew a wall ({place})', values: { place: { key: '{a}', values: { a: label } } } } : { key: 'Drew a wall' };
+    }
+    case 'wall.split': {
+      const w = wall(op.id);
+      return withPlace('Split wall', 'Split wall ({place})', w ? betweenText(w.roomLeft, w.roomRight) : null);
+    }
+    case 'node.move': {
+      const w = wall(op.id);
+      return withPlace('Moved wall end', 'Moved wall end ({place})', w ? betweenText(w.roomLeft, w.roomRight) : null);
     }
     case 'window.move': return withPlace('Moved window', 'Moved window ({place})', windowRoom(op.id));
     case 'window.resize': return windowRoom(op.id) ? { key: 'Window width {w} m ({place})', values: { w: fmtM(op.width), place: windowRoom(op.id)! } } : { key: 'Window width {w} m', values: { w: fmtM(op.width) } };

@@ -241,5 +241,11 @@
   "Strongly skewed corner (stage 3): this section cannot be edited yet.": "Mocno skośny narożnik (poziom 3): tego odcinka nie można jeszcze edytować.",
   "Overview: open a house to edit its floor plan.": "Przegląd: otwórz budynek, aby edytować jego rzut.",
   "No residential floor (e.g. commercial ground floor): there is no floor plan to edit.": "To nie jest kondygnacja mieszkalna (np. parter usługowy): nie ma rzutu do edycji.",
-  "Strongly skewed corners (stage 3): this floor plan cannot be edited yet.": "Mocno skośne narożniki (poziom 3): tego rzutu nie można jeszcze edytować."
+  "Strongly skewed corners (stage 3): this floor plan cannot be edited yet.": "Mocno skośne narożniki (poziom 3): tego rzutu nie można jeszcze edytować.",
+  "Moved wall end": "Przesunięto koniec ściany",
+  "Moved wall end ({place})": "Przesunięto koniec ściany ({place})",
+  "Drew a wall": "Narysowano ścianę",
+  "Drew a wall ({place})": "Narysowano ścianę ({place})",
+  "Split wall": "Podzielono ścianę",
+  "Split wall ({place})": "Podzielono ścianę ({place})"
 }

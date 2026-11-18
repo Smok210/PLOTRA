@@ -16,7 +16,9 @@ import { faceAt, graphAndFaces, keyholeRing } from '../planGraph/faces';
 import { addWall as gAddWall, moveChain, moveNode, removeWall as gRemoveWall, splitWall } from '../planGraph/ops';
 import { applyGraphEdit, dtoRoomIndex, type GraphEditResult } from '../planGraph/sync';
 import { dist, onSeg, segDist, type Pt } from '../planGraph/geom';
-import { faceMoves, shiftFace, wallChain, wallMoveRange } from './planWall';
+import { faceMoves, moveWall as legacyMoveWall, shiftFace, wallChain, wallMoveRange } from './planWall';
+import { addWall as legacyAddWall, removeWall as legacyRemoveWall } from './planRoomEdit';
+import { clearGraphFailure, lastGraphFailure } from '../planGraph/sync';
 
 /** Stärke einer eingefügten Innenwand (wie die Ausbauwände des Generators) */
 export const NEW_WALL_M = 0.1;
@@ -212,4 +214,41 @@ export function graphNodes(part: FpModel): { p: Pt; walls: string[]; movable: bo
 /** Lage eines Punktes auf einer Modellwand (für Tests und Oberfläche) */
 export function tOnWall(w: Pick<FpModelWall, 'a' | 'b'>, p: Pt): number {
   return onSeg(w.a as Pt, w.b as Pt, p).t;
+}
+
+// ---- Weiche: Wandgraph oder bisherige Polygonrechnung (für applyPlanOps und die Vorschau der Oberfläche) ----
+
+/**
+ * Rückfall auf die bisherige Polygonrechnung, wenn der Graph die betroffenen Räume nicht ableiten kann (Lücken im Modell, Raum der
+ * Variante anders geschnitten als die Fläche). Lehnt der Graph aus anderen Gründen ab (Raum verschwindet, Räume verschiedener
+ * Wohnungen), gilt das.
+ */
+function fallback(): boolean {
+  const why = lastGraphFailure ?? '';
+  return why === '' || why === 'edit' || why.startsWith('ambiguous:') || why.startsWith('mismatch:') || why.startsWith('absorb:');
+}
+/** Wand verschieben: über den Graphen, wo er das Teilstück wiedergibt (`capable`), sonst bzw. im Rückfall mit Polygonen */
+export function wallMoveAny(part: FpModel, units: FpUnit[], wallId: string, delta: number, capable: boolean): { units: FpUnit[]; touched: string[] } | null {
+  clearGraphFailure();
+  if (!capable) return legacyMoveWall(part, units, wallId, delta);
+  return graphMoveWall(part, units, wallId, delta) ?? (fallback() ? legacyMoveWall(part, units, wallId, delta) : null);
+}
+export function wallRemoveAny(part: FpModel, units: FpUnit[], wallId: string, capable: boolean): { units: FpUnit[]; touched: string[]; removedRoom: string | null } | null {
+  clearGraphFailure();
+  // vom Nutzer gezeichnete Wände (auch frei endende) kennt nur der Graph
+  if (!capable && !isUserWallId(part, wallId)) return legacyRemoveWall(part, units, wallId);
+  return graphRemoveWall(part, units, wallId) ?? (fallback() ? legacyRemoveWall(part, units, wallId) : null);
+}
+export function wallAddAny(part: FpModel, units: FpUnit[], spec: WallAddSpec, capable: boolean): { units: FpUnit[]; touched: string[]; newRoom: string } | null {
+  clearGraphFailure();
+  if (!capable) return legacyAddWall(part, units, spec);
+  return graphAddWall(part, units, spec) ?? (fallback() ? legacyAddWall(part, units, spec) : null);
+}
+const isUserWallId = (part: FpModel, id: string): boolean => { const w = part.walls.find((x) => x.id === id); return !!w && isUserWall(w); };
+
+/** ließe sich die Wand so einfügen? (auf einer Kopie, wie applyPlanOps – Vorschau beim Platzieren) */
+export function canAddWallAny(part: FpModel, units: FpUnit[], spec: WallAddSpec): boolean {
+  // JSON-Kopie statt structuredClone: Pläne aus reaktivem Zustand sind Proxies
+  const copy = JSON.parse(JSON.stringify(part)) as FpModel;
+  return wallAddAny(copy, units, spec, graphCapable(part, units)) !== null;
 }

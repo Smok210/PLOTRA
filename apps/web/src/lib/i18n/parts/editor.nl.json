@@ -241,5 +241,11 @@
   "Strongly skewed corner (stage 3): this section cannot be edited yet.": "Sterk scheve hoek (niveau 3): dit deel kan nog niet worden bewerkt.",
   "Overview: open a house to edit its floor plan.": "Overzicht: open een gebouw om de plattegrond te bewerken.",
   "No residential floor (e.g. commercial ground floor): there is no floor plan to edit.": "Geen woonverdieping (bijv. commerciële begane grond): er is geen plattegrond om te bewerken.",
-  "Strongly skewed corners (stage 3): this floor plan cannot be edited yet.": "Sterk scheve hoeken (niveau 3): deze plattegrond kan nog niet worden bewerkt."
+  "Strongly skewed corners (stage 3): this floor plan cannot be edited yet.": "Sterk scheve hoeken (niveau 3): deze plattegrond kan nog niet worden bewerkt.",
+  "Moved wall end": "Wandeinde verplaatst",
+  "Moved wall end ({place})": "Wandeinde verplaatst ({place})",
+  "Drew a wall": "Wand getekend",
+  "Drew a wall ({place})": "Wand getekend ({place})",
+  "Split wall": "Wand gesplitst",
+  "Split wall ({place})": "Wand gesplitst ({place})"
 }

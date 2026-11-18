@@ -157,6 +157,25 @@ describe('Signale aus der Ausgangsfassung (L-a, rein)', () => {
     expect(json).not.toMatch(/"x"|"y"|polygon|outline|address|lat|lon/i);
   });
 
+  it('Wandgraph (Dok. 57 E2): gezeichnete Wand teilt den Raum an ihrer Mitte (room.split), Wandende/Teilung nur Protokoll; room.set wie Umbenennen', () => {
+    const r4 = ((BASE.model as { rooms: { id: string; at: [number, number] }[] }[])[0]!.rooms).find((r) => r.id === 'r4')!;
+    const ops = [
+      { op: 'wall.draw', id: 'nw1', a: [r4.at[0], 0.4], b: [r4.at[0] + 0.2, 6], door: true },
+      { op: 'node.move', id: 'w28', p: [2.375, 6.15], to: [2.375, 5.9] },
+      { op: 'wall.split', id: 'w30', t: 1.8 },
+      { op: 'room.set', id: 'r1', type: 'WC' },
+    ] as PlanOp[];
+    const s = deriveSignals(BASE, [], ops);
+    const by = Object.fromEntries(s.map((x) => [x.signal, x]));
+    expect(Object.keys(by).sort()).toEqual(['node.move', 'room.retype', 'room.split', 'wall.split']);
+    expect(by['room.split']).toMatchObject({ op: 'wall.draw', roomType: 'WOHNEN', dir: 0 });
+    expect(by['node.move']!.valueM).toBe(0.25);
+    expect(by['room.retype']).toMatchObject({ roomType: 'BAD', otherType: 'WC' });
+    // zurückgenommen: keine Wand-Signale (die Raumart meldet sich wie bei room.rename zurück)
+    expect(deriveSignals(BASE, ops, []).every((x) => x.signal.startsWith('room.re'))).toBe(true);
+    expect(JSON.stringify(s.map((x) => x.context))).not.toMatch(/"x"|"y"|polygon|outline|address|lat|lon/i);
+  });
+
   it('Fenster und Türen werden nur protokolliert (kein Beitrag zu Präferenzen)', () => {
     const ops = [
       { op: 'window.move', id: 'f3', t: 5.2 },
