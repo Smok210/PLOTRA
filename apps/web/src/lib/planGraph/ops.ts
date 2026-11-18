@@ -1,0 +1,304 @@
+// Wandgraph (Dok. 57 E2): Grundoperationen auf dem Graphen. Alle verändern den übergebenen Graphen (Aufrufer arbeitet auf einer
+// Kopie, cloneGraph) und geben null zurück, wenn die Operation hier nicht möglich ist.
+//
+//   node.move   Knoten verschieben; ein T-Knoten bleibt auf seiner durchlaufenden Wand. Wände am Knoten drehen bzw. strecken sich.
+//   wall.add    Wand von a nach b (beliebiger Winkel); Enden fangen an Knoten bzw. an Wandachsen (T-Stoß), sonst freies Ende.
+//   wall.remove Wand entfernen; Knoten ohne Wand entfallen.
+//   wall.split  Wand an einem Punkt in zwei teilen (w12 → w12.1, w12.2).
+//   chain.move  Kette gleichgerichteter Wände parallel verschieben (bisheriges „Wand verschieben“).
+//
+// Angeschlossene Wände folgen: Ein Knoten, der auf der Achse einer geänderten Wand lag (T-Stoß), wandert auf die neue Achse – längs
+// seiner eigenen Wand (sie wird länger bzw. kürzer, ihr Winkel bleibt).
+
+import { add, cross, dist, dot, lineX, mul, onSeg, segX, sub, unit, type Pt } from './geom';
+import { addNode, hostOf, nodeNear, pruneNodes, wallAxis, wallsAt, type GWall, type GWallKind, type WallGraph } from './graph';
+
+const ON_AXIS_M = 0.002;
+/** Wandarten, die eine Operation nicht verändert (sie folgen nicht, Kettenenden gleiten auf ihnen) */
+export const LOCKED: ReadonlySet<GWallKind> = new Set(['aussen', 'kern', 'schacht', 'bruestung']);
+/** kürzeste Wand (Achse), die eine Operation übrig lassen darf */
+export const MIN_WALL_M = 0.05;
+
+type Axes = Map<string, { A: Pt; B: Pt }>;
+const snapshot = (g: WallGraph): Axes => new Map([...g.walls.values()].map((w) => { const ax = wallAxis(g, w); return [w.id, { A: ax.A, B: ax.B }]; }));
+
+/** Knoten, die im Inneren der (alten) Achse einer Wand liegen */
+function nodesOnAxis(g: WallGraph, w: GWall, ax: { A: Pt; B: Pt }): string[] {
+  const out: string[] = [];
+  for (const n of g.nodes.values()) {
+    if (n.id === w.a || n.id === w.b) continue;
+    const l = onSeg(ax.A, ax.B, n.p);
+    if (Math.abs(l.off) <= ON_AXIS_M && l.t > ON_AXIS_M && l.t < l.len - ON_AXIS_M) out.push(n.id);
+  }
+  return out;
+}
+
+/**
+ * Angeschlossene Knoten nachführen: Wände, deren Achse sich gegenüber `before` geändert hat, nehmen ihre T-Knoten mit. Der Knoten
+ * wandert längs seiner eigenen Wand auf die neue Achse (ohne nicht gleichgerichtete eigene Wand: Lot). Mehrere Runden, weil
+ * nachgeführte Wände wiederum Anschlüsse haben können. `fixed`: Knoten, die die Operation selbst gesetzt hat.
+ */
+function follow(g: WallGraph, before: Axes, fixed: ReadonlySet<string>): void {
+  const done = new Set<string>(fixed);
+  for (let round = 0; round < 4; round++) {
+    let moved = false;
+    for (const w of g.walls.values()) {
+      const old = before.get(w.id);
+      if (!old) continue;
+      const ax = wallAxis(g, w);
+      if (dist(old.A, ax.A) < 1e-9 && dist(old.B, ax.B) < 1e-9) continue;
+      for (const nid of nodesOnAxis(g, w, old)) {
+        if (done.has(nid)) continue;
+        const n = g.nodes.get(nid)!;
+        let to: Pt | null = null;
+        for (const x of wallsAt(g, nid)) {
+          const far = g.nodes.get(x.a === nid ? x.b : x.a)!.p;
+          const d = unit(sub(n.p, far));
+          if (Math.abs(cross(d, ax.d)) < 0.2) continue;
+          to = lineX(far, d, ax.A, ax.d);
+          if (to) break;
+        }
+        if (!to) { const l = onSeg(ax.A, ax.B, n.p); to = add(ax.A, mul(ax.d, l.t)); }
+        n.p = [to[0], to[1]];
+        done.add(nid);
+        moved = true;
+      }
+    }
+    if (!moved) break;
+    // nächste Runde: Bezug sind die Achsen nach dieser Runde für die eben nachgeführten Wände
+  }
+}
+
+/** Knoten an derselben Stelle zusammenlegen (ein Kettenende kehrt auf seinen alten Knoten zurück, ein T-Knoten erreicht das Ende) */
+export function weld(g: WallGraph, tol = 0.001): void {
+  const list = [...g.nodes.values()];
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i]!;
+    if (!g.nodes.has(a.id)) continue;
+    for (let j = i + 1; j < list.length; j++) {
+      const b = list[j]!;
+      if (!g.nodes.has(b.id) || dist(a.p, b.p) > tol) continue;
+      for (const w of g.walls.values()) { if (w.a === b.id) w.a = a.id; if (w.b === b.id) w.b = a.id; }
+      g.nodes.delete(b.id);
+    }
+  }
+  for (const [id, w] of [...g.walls]) if (w.a === w.b) g.walls.delete(id);
+}
+
+/** keine Wand kürzer als MIN_WALL_M, kein Knoten doppelt */
+function valid(g: WallGraph): boolean {
+  weld(g);
+  for (const w of g.walls.values()) if (wallAxis(g, w).len < MIN_WALL_M) return false;
+  return true;
+}
+
+/** Knoten verschieben (T-Knoten bleiben auf ihrer durchlaufenden Wand) */
+export function moveNode(g: WallGraph, nodeId: string, to: Pt): boolean {
+  const n = g.nodes.get(nodeId);
+  if (!n || !to.every(Number.isFinite)) return false;
+  const before = snapshot(g);
+  const host = hostOf(g, nodeId);
+  let p = to;
+  if (host) {
+    const ax = wallAxis(g, host);
+    const l = onSeg(ax.A, ax.B, to);
+    if (l.t <= MIN_WALL_M || l.t >= l.len - MIN_WALL_M) return false;
+    p = add(ax.A, mul(ax.d, l.t));
+  }
+  n.p = [p[0], p[1]];
+  follow(g, before, new Set([nodeId]));
+  return valid(g);
+}
+
+/**
+ * Kette gleichgerichteter Wände (`ids`, auf einer Geraden) um `delta` längs `n` verschieben. Kettenenden:
+ * - freies Ende: wandert mit;
+ * - Ende an Wänden auf einer Geraden ℓ bzw. T-Stoß auf einer durchlaufenden Wand: wandert auf ℓ (die Wände dort strecken sich);
+ * - Ende, an dem eine stehen bleibende gleichgerichtete Wand weiterläuft: neuer Knoten auf ℓ, die Querwand führt bis dorthin
+ *   (wird nur verlängert, nie gekürzt) – es entsteht ein Versatz.
+ */
+export function moveChain(g: WallGraph, ids: readonly string[], n: Pt, delta: number): boolean {
+  const chain = ids.map((id) => g.walls.get(id)).filter((w): w is GWall => !!w);
+  if (!chain.length || !Number.isFinite(delta)) return false;
+  if (Math.abs(delta) < 1e-9) return true;
+  const before = snapshot(g);
+  const inChain = new Set(chain.map((w) => w.id));
+  const count = new Map<string, number>();
+  for (const w of chain) for (const k of [w.a, w.b]) count.set(k, (count.get(k) ?? 0) + 1);
+  const ref = wallAxis(g, chain[0]!);
+  const dir = ref.d;
+  const shift = mul(n, delta);
+  const newLineP = add(ref.A, shift);
+  const fixed = new Set<string>();
+  // Endknoten zuerst bestimmen (vor dem Verschieben)
+  const plans: { nid: string; to: Pt; rewire?: { wallId: string; end: 'a' | 'b' }; extend?: { wallId: string; end: 'a' | 'b' } }[] = [];
+  for (const [nid, c] of count) {
+    const node = g.nodes.get(nid)!;
+    if (c >= 2) { plans.push({ nid, to: add(node.p, shift) }); continue; }
+    const others = wallsAt(g, nid).filter((x) => !inChain.has(x.id));
+    const host = hostOf(g, nid);
+    const lines: { w: GWall; d: Pt; through: boolean }[] = [];
+    for (const x of others) { const ax = wallAxis(g, x); lines.push({ w: x, d: x.a === nid ? ax.d : mul(ax.d, -1), through: false }); }
+    if (host) lines.push({ w: host, d: wallAxis(g, host).d, through: true });
+    const cross_ = lines.filter((l) => Math.abs(cross(l.d, dir)) >= 0.2);
+    const colinear = lines.filter((l) => Math.abs(cross(l.d, dir)) < 0.2);
+    if (!cross_.length) {
+      if (colinear.length) return false; // nur gleichgerichtete Fortsetzung ohne Querwand: kein Halt
+      plans.push({ nid, to: add(node.p, shift) });
+      continue;
+    }
+    const q = cross_[0]!;
+    const to = lineX(node.p, q.d, newLineP, dir);
+    if (!to) return false;
+    // T-Knoten, der über das Ende seiner durchlaufenden Wand hinaus wandert: die Wand folgt (ihr Ende geht mit, der alte Endknoten
+    // liegt dann auf ihr)
+    if (host && !others.length) {
+      const hx = wallAxis(g, host);
+      const l = onSeg(hx.A, hx.B, to);
+      if (l.t < -ON_AXIS_M || l.t > l.len + ON_AXIS_M) {
+        if (LOCKED.has(host.kind)) return false;
+        plans.push({ nid, to, extend: { wallId: host.id, end: l.t < 0 ? 'a' : 'b' } });
+        continue;
+      }
+    }
+    // gesperrte Wand am Knoten (Kern, Außenwand): sie bleibt, das Kettenende wandert auf ihr (T-Stoß)
+    const locked = others.some((x) => LOCKED.has(x.kind));
+    // würde eine Wand am Knoten über einen Anschluss hinweg gekürzt (T-Knoten zwischen altem und neuem Ende), bleibt sie stehen und
+    // das Kettenende wird ein T-Stoß auf ihr
+    const passes = others.some((x) => {
+      if (Math.abs(cross(unit(sub(g.nodes.get(x.a === nid ? x.b : x.a)!.p, node.p)), dir)) < 0.2) return false;
+      const far = g.nodes.get(x.a === nid ? x.b : x.a)!.p;
+      const reach = dist(node.p, to);
+      if (dot(sub(to, node.p), sub(far, node.p)) <= 0) return false; // wird länger
+      for (const m of g.nodes.values()) {
+        if (m.id === nid || m.id === x.a || m.id === x.b) continue;
+        const l = onSeg(node.p, far, m.p);
+        if (Math.abs(l.off) <= ON_AXIS_M && l.t > ON_AXIS_M && l.t <= reach + ON_AXIS_M) return true;
+      }
+      return false;
+    });
+    if (!colinear.length && !locked && !passes) { plans.push({ nid, to }); continue; }
+    // stehen bleibende Fortsetzung: Kettenende auf einen neuen Knoten; liegt er auf einer Querwand am Knoten, ist er ein T-Stoß
+    // auf ihr, sonst wird eine Querwand bis dorthin verlängert
+    const chainWall = chain.find((w) => w.a === nid || w.b === nid)!;
+    const toward = unit(sub(to, node.p));
+    const onCross = cross_.find((l) => !l.through && dot(l.d, toward) > 0.5 && wallAxis(g, l.w).len > dist(node.p, to) + MIN_WALL_M)
+      ?? cross_.find((l) => l.through);
+    if (onCross) { plans.push({ nid: '', to, rewire: { wallId: chainWall.id, end: chainWall.a === nid ? 'a' : 'b' } }); continue; }
+    const ext = cross_.find((l) => !l.through && dot(l.d, toward) < -0.5 && !LOCKED.has(l.w.kind));
+    if (!ext) return false;
+    plans.push({ nid: '', to, rewire: { wallId: chainWall.id, end: chainWall.a === nid ? 'a' : 'b' }, extend: { wallId: ext.w.id, end: ext.w.a === nid ? 'a' : 'b' } });
+  }
+  for (const p of plans) {
+    if (p.rewire) {
+      const nn = addNode(g, p.to);
+      const cw = g.walls.get(p.rewire.wallId)!;
+      cw[p.rewire.end] = nn.id;
+      if (p.extend) { const ew = g.walls.get(p.extend.wallId)!; ew[p.extend.end] = nn.id; }
+      fixed.add(nn.id);
+    } else {
+      g.nodes.get(p.nid)!.p = [p.to[0], p.to[1]];
+      if (p.extend) { const ew = g.walls.get(p.extend.wallId)!; ew[p.extend.end] = p.nid; }
+      fixed.add(p.nid);
+    }
+  }
+  follow(g, before, fixed);
+  return valid(g);
+}
+
+/** Wand entfernen */
+export function removeWall(g: WallGraph, id: string): boolean {
+  if (!g.walls.delete(id)) return false;
+  pruneNodes(g);
+  return true;
+}
+
+/** Wand an Punkt p (auf der Achse) teilen: `id.1` von a bis p, `id.2` von p bis b; Herkunft bleibt, Eltern-ID = id */
+export function splitWall(g: WallGraph, id: string, p: Pt): { first: GWall; second: GWall } | null {
+  const w = g.walls.get(id);
+  if (!w) return null;
+  const ax = wallAxis(g, w);
+  const l = onSeg(ax.A, ax.B, p);
+  if (l.t < MIN_WALL_M || l.t > l.len - MIN_WALL_M) return null;
+  const nn = addNode(g, add(ax.A, mul(ax.d, l.t)));
+  const first: GWall = { ...w, id: `${id}.1`, b: nn.id, trimB: 0, parent: id };
+  const second: GWall = { ...w, id: `${id}.2`, a: nn.id, trimA: 0, parent: id };
+  if (g.walls.has(first.id) || g.walls.has(second.id)) return null;
+  g.walls.delete(id);
+  g.walls.set(first.id, first);
+  g.walls.set(second.id, second);
+  return { first, second };
+}
+
+/** Wandarten, an deren Fläche (nicht Achse) eine neue Wand endet – wie der Generator */
+const FACE_END: ReadonlySet<GWallKind> = new Set(['aussen', 'kern', 'schacht', 'bruestung']);
+/** Wandarten, die eine neue Wand nicht kreuzen darf */
+const NO_CROSS: ReadonlySet<GWallKind> = new Set(['aussen', 'trenn', 'kern', 'schacht', 'bruestung']);
+
+export interface AddWallSpec { id: string; a: Pt; b: Pt; thickness: number; kind?: GWallKind; unitId?: string; parent?: string }
+/** wie ein Ende gefangen wurde */
+export type EndSnap = { kind: 'node'; nodeId: string } | { kind: 'wall'; wallId: string } | { kind: 'free' };
+
+/**
+ * Fang eines Wandendes: an einem Knoten (≤ tol), sonst am Achsschnitt der gezeichneten Geraden mit einer Wand, deren Körper (± tol)
+ * das Ende berührt, sonst frei.
+ */
+export function snapEnd(g: WallGraph, p: Pt, dir: Pt, tol = 0.05): { p: Pt; snap: EndSnap; host?: GWall } {
+  const n = nodeNear(g, p, tol);
+  if (n) return { p: n.p, snap: { kind: 'node', nodeId: n.id } };
+  let best: { p: Pt; host: GWall } | null = null, bd = Infinity;
+  for (const w of g.walls.values()) {
+    const ax = wallAxis(g, w);
+    const l = onSeg(ax.A, ax.B, p);
+    if (Math.abs(l.off) > w.thickness / 2 + tol || l.t < -0.001 || l.t > l.len + 0.001) continue;
+    let X: Pt | null = Math.abs(cross(dir, ax.d)) >= 0.05 ? lineX(p, dir, ax.A, ax.d) : null;
+    X ??= add(ax.A, mul(ax.d, l.t));
+    const lx = onSeg(ax.A, ax.B, X);
+    if (lx.t < 0 || lx.t > lx.len) continue;
+    const d = dist(X, p);
+    if (d < bd) { bd = d; best = { p: X, host: w }; }
+  }
+  if (best) {
+    // nahe an einem Knoten der Wand: dort
+    const k = nodeNear(g, best.p, tol);
+    if (k) return { p: k.p, snap: { kind: 'node', nodeId: k.id } };
+    return { p: best.p, snap: { kind: 'wall', wallId: best.host.id }, host: best.host };
+  }
+  return { p, snap: { kind: 'free' } };
+}
+
+/**
+ * Neue Wand (Herkunft Nutzer) von a nach b. Die Enden fangen (snapEnd); an Außen-, Kern- und Schachtwänden endet der Wandkörper an
+ * der Fläche, an Innen- und Trennwänden an der Achse. Sie darf keine Außen-, Trenn-, Kern- oder Schachtwand kreuzen.
+ */
+export function addWall(g: WallGraph, spec: AddWallSpec): { wall: GWall; snaps: [EndSnap, EndSnap] } | null {
+  if (g.walls.has(spec.id) || ![...spec.a, ...spec.b].every(Number.isFinite) || !(spec.thickness >= 0)) return null;
+  const d = unit(sub(spec.b, spec.a));
+  const ea = snapEnd(g, spec.a, d), eb = snapEnd(g, spec.b, d);
+  if (dist(ea.p, eb.p) < MIN_WALL_M * 2) return null;
+  if (ea.snap.kind === 'node' && eb.snap.kind === 'node' && ea.snap.nodeId === eb.snap.nodeId) return null;
+  // keine gesperrte Wand kreuzen, keine bestehende Wand überdecken
+  for (const w of g.walls.values()) {
+    const ax = wallAxis(g, w);
+    if (NO_CROSS.has(w.kind) && segX(ea.p, eb.p, ax.A, ax.B, 0.01)) return null;
+    const la = onSeg(ax.A, ax.B, ea.p), lb = onSeg(ax.A, ax.B, eb.p);
+    if (Math.abs(la.off) < 0.01 && Math.abs(lb.off) < 0.01 && Math.min(la.t, lb.t) < ax.len - 0.01 && Math.max(la.t, lb.t) > 0.01) return null;
+  }
+  const na = ea.snap.kind === 'node' ? g.nodes.get(ea.snap.nodeId)! : addNode(g, ea.p);
+  const nb = eb.snap.kind === 'node' ? g.nodes.get(eb.snap.nodeId)! : addNode(g, eb.p);
+  const dd = unit(sub(nb.p, na.p));
+  const trim = (host: GWall | undefined): number => {
+    if (!host || !FACE_END.has(host.kind)) return 0;
+    const s = Math.abs(cross(dd, wallAxis(g, host).d));
+    return s > 0.05 ? host.thickness / 2 / s : 0;
+  };
+  const wall: GWall = {
+    id: spec.id, a: na.id, b: nb.id, thickness: spec.thickness, kind: spec.kind ?? 'innen', tragend: false, origin: 'nutzer',
+    trimA: trim(ea.host), trimB: trim(eb.host),
+    ...(spec.parent ? { parent: spec.parent } : {}),
+    ...(spec.unitId ? { unitId: spec.unitId } : {})
+  };
+  if (wall.trimA + wall.trimB > dist(na.p, nb.p) - MIN_WALL_M) return null;
+  g.walls.set(wall.id, wall);
+  return { wall, snaps: [ea.snap, eb.snap] };
+}

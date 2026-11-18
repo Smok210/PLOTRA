@@ -37,7 +37,22 @@ export type PlanOp =
   /** Tür: Rohbaubreite aus dem Katalog (DIN 18100, lichte Breite = Rohbau − 0,075 m) und Art (Drehtür ↔ Schiebetür) */
   | { op: 'door.set'; id: string; width?: number; swing?: 'in' | 'out' | 'sliding' }
   /** Innentür auf eine andere Innenwand eines ihrer Räume setzen (Dok. 52 §2.2), Lage t auf der neuen Wand */
-  | { op: 'door.rehost'; id: string; wallId: string; t: number };
+  | { op: 'door.rehost'; id: string; wallId: string; t: number }
+  // ---- Wandgraph (Dok. 57 E2): Grundoperationen; Räume werden aus den Wänden abgeleitet (lib/planGraph) ----
+  /**
+   * Knoten des Wandgraphen verschieben: das Ende der Wand `id` nahe p (Modellrahmen) nach `to`; angeschlossene Wände drehen bzw.
+   * strecken sich, T-Anschlüsse bleiben auf ihrer Wand
+   */
+  | { op: 'node.move'; id: string; p: [number, number]; to: [number, number] }
+  /**
+   * freie Wand von a nach b (Modellrahmen, beliebiger Winkel): Enden fangen an Knoten bzw. als T-Stoß an Wänden, sonst freies Ende.
+   * Teilt sie einen Raum, entsteht `<id>.r` (Typ/Name optional, sonst Vorschlag), optional mit Tür `<id>.d`
+   */
+  | { op: 'wall.draw'; id: string; a: [number, number]; b: [number, number]; thickness?: number; type?: string; label?: string; door?: boolean }
+  /** Wand an Lage t (m ab a) teilen: `<id>.1` und `<id>.2` (Eltern-ID `id`); Türen, Fenster und Möbel gehen nach Lage an die Teile */
+  | { op: 'wall.split'; id: string; t: number }
+  /** Raum: Art und Name setzen (wie room.rename; der Wohnungstyp wird nachgezählt) */
+  | { op: 'room.set'; id: string; label?: string; type?: string };
 
 export type PlanOpName = PlanOp['op'];
 

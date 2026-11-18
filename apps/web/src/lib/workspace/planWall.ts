@@ -584,7 +584,7 @@ function cutAttached(part: FpModel, chain: WallChain, delta: number, poly: PtM[]
 const ringLength = (r: readonly (readonly number[])[]): number => r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]!; return s + Math.hypot(q[0]! - p[0]!, q[1]! - p[1]!); }, 0) || 1;
 
 /** liegt eine Ecke des Polygons auf der Fläche (Abstand `face` von der Kettenachse) innerhalb der Kette? */
-function faceMoves(poly: readonly PtM[], frame: FpModel['frame'], chain: WallChain, face: number): boolean {
+export function faceMoves(poly: readonly PtM[], frame: FpModel['frame'], chain: WallChain, face: number): boolean {
   // eine Kante liegt auf der Fläche und überdeckt die Kette ein Stück (eine bloße Ecke am Kettenende zählt nicht: der Raum jenseits
   // eines Anschlussknotens berührt die verlängerte Fläche nur dort)
   return faceContact(poly, frame, chain, face) >= 0.05;

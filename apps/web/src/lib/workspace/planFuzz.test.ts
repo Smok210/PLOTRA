@@ -442,7 +442,7 @@ function step(base: FpVariant, before: PlanEditResult, ops: PlanOp[], tag: strin
   return res;
 }
 /** ganze Folge Schritt für Schritt prüfen; null oder die erste Fehlermeldung */
-function replay(base: FpVariant, ops: readonly PlanOp[]): string | null {
+export function replay(base: FpVariant, ops: readonly PlanOp[]): string | null {
   let res = applyPlanOps(base, []);
   try {
     for (let k = 1; k <= ops.length; k++) res = step(base, res, ops.slice(0, k), '');

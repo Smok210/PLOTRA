@@ -8,8 +8,10 @@
 import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpRoom, type FpUnit, type FpVariant, type PtM } from './floorPlanDto';
 
 import type { PlanOp } from './planEditTypes';
-import { moveWall } from './planWall';
-import { NEW_DOOR, addWall, removeWall } from './planRoomEdit';
+import { moveWall as legacyMoveWall } from './planWall';
+import { addWall as legacyAddWall, removeWall as legacyRemoveWall } from './planRoomEdit';
+import { NEW_DOOR, graphCapable, graphAddWall, graphDrawWall, graphMoveNode, graphMoveWall, graphRemoveWall, graphSplitWall } from './planGraphOps';
+import { clearGraphFailure, lastGraphFailure, nextUnitType } from '../planGraph/sync';
 import { applyOpeningOp, checkOpenings, isOpeningOp, mergeOpeningOps, type OpeningIssueCode } from './planOpening';
 import { checkClearances, type ClearanceCode, type ClearanceFinding, type ClearanceMode, type CPt } from '@plotra/engine/clearances';
 export type { PlanOp } from './planEditTypes';
@@ -430,6 +432,10 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[]): PlanEditR
   const parts: FpModel[] = JSON.parse(JSON.stringify(parsed)) as FpModel[];
   let units = base.units;
   let skipped = 0;
+  // Wandgraph je Teilstück, wenn er die Räume der Ausgangsfassung wiedergibt (sonst – Lücken im Modell, schiefe Ecken mit anders
+  // geschnittenen Polygonen – rechnen die bisherigen Operationen wie bisher mit Polygonen; die neuen nur über den Graphen)
+  const capable = new Map(parsed.map((p, i) => [parts[i]!, graphCapable(p, base.units)] as const));
+  const useGraph = (part: FpModel): boolean => capable.get(part) ?? false;
   for (const op of ops) {
     // Gruppen (Stühle am Tisch, Couchtisch am Sofa): bewegt eine Operation das Hauptmöbel, folgen die Glieder starr (E0)
     const poses = groupPoses(parts);
@@ -437,6 +443,20 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[]): PlanEditR
     if (poses.size) followGroups(parts, poses);
   }
   function applyOne(op: PlanOp): void {
+    clearGraphFailure();
+    const before = units;
+    applyOp(op);
+    // Wohnungstyp nachzählen, wenn eine Wand-Operation Räume geteilt bzw. verbunden hat (auch über die Polygonrechnung)
+    if (units !== before && op.op.startsWith('wall.')) {
+      units = units.map((u) => {
+        const u0 = before.find((x) => x.index === u.index);
+        if (!u0 || u0 === u || u0.rooms.length === u.rooms.length) return u;
+        const t = nextUnitType(u0, u.rooms);
+        return t === u.unitType ? u : { ...u, unitType: t };
+      });
+    }
+  }
+  function applyOp(op: PlanOp): void {
     if (op.op === 'furniture.move') {
       const part = partOfFurniture(parts, op.id);
       const f = part?.furniture.find((x) => x.id === op.id);
@@ -471,32 +491,59 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[]): PlanEditR
       if (!part || !d) { skipped++; return; }
       if (op.hinge) d.hinge = op.hinge;
       if (op.swingInto !== undefined) d.swingInto = op.swingInto;
-    } else if (op.op === 'room.rename') {
+    } else if (op.op === 'room.rename' || op.op === 'room.set') {
       const part = partOfRoom(parts, op.id);
       const hit = part ? dtoRoomOf({ units }, part, op.id) : null;
       if (!part || !hit) { skipped++; return; }
-      units = units.map((u, ui) => (ui !== hit.ui ? u : { ...u, rooms: u.rooms.map((r, ri) => (ri !== hit.ri ? r : { ...r, ...(op.label !== undefined ? { label: op.label } : {}), ...(op.type !== undefined ? { type: op.type } : {}) })) }));
+      units = units.map((u, ui) => {
+        if (ui !== hit.ui) return u;
+        const rooms = u.rooms.map((r, ri) => (ri !== hit.ri ? r : { ...r, ...(op.label !== undefined ? { label: op.label } : {}), ...(op.type !== undefined ? { type: op.type } : {}) }));
+        // Wohnungstyp nachzählen, wenn ein Raum zum Zimmer wird bzw. keins mehr ist
+        return { ...u, rooms, ...(op.type !== undefined ? { unitType: nextUnitType(u, rooms) } : {}) };
+      });
       if (op.type !== undefined) part.rooms = part.rooms.map((r) => (r.id === op.id ? { ...r, type: op.type! } : r));
     } else if (op.op === 'wall.move') {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
-      const r = part ? moveWall(part, units, op.id, op.delta) : null;
+      // Wandgraph; wo das Modell dort nicht geschlossen ist (Lücken an schiefen Ecken), die bisherige Polygonrechnung
+      const r = !part ? null : useGraph(part) ? (graphMoveWall(part, units, op.id, op.delta) ?? (graphFallback() ? legacyMoveWall(part, units, op.id, op.delta) : null)) : legacyMoveWall(part, units, op.id, op.delta);
       if (!r) { skipped++; return; }
       units = r.units;
       for (const id of r.touched) touchedWalls.add(id);
     } else if (op.op === 'wall.remove') {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
-      const r = part ? removeWall(part, units, op.id) : null;
+      const r = !part ? null : useGraph(part) ? (graphRemoveWall(part, units, op.id) ?? (graphFallback() ? legacyRemoveWall(part, units, op.id) : null)) : legacyRemoveWall(part, units, op.id);
       if (!r) { skipped++; return; }
       units = r.units;
-      newRooms.delete(r.removedRoom);
+      if (r.removedRoom) newRooms.delete(r.removedRoom);
+      for (const id of r.touched) touchedWalls.add(id);
       touchedWalls.delete(op.id);
     } else if (op.op === 'wall.add') {
       const part = partOfRoom(parts, op.roomId);
-      const r = part ? addWall(part, units, op) : null;
+      const r = !part ? null : useGraph(part) ? (graphAddWall(part, units, op) ?? (graphFallback() ? legacyAddWall(part, units, op) : null)) : legacyAddWall(part, units, op);
       if (!r) { skipped++; return; }
       units = r.units;
       for (const id of r.touched) touchedWalls.add(id);
       newRooms.add(r.newRoom);
+    } else if (op.op === 'wall.draw') {
+      const part = parts.find((p) => p.rooms.length && graphPartHas(p, op.a, op.b));
+      const r = part ? graphDrawWall(part, units, op) : null;
+      if (!r) { skipped++; return; }
+      units = r.units;
+      for (const id of r.touched) touchedWalls.add(id);
+      for (const id of r.res.newRooms) newRooms.add(id);
+      for (const m of r.res.merged) newRooms.delete(m.drop);
+    } else if (op.op === 'wall.split') {
+      const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
+      const r = part ? graphSplitWall(part, units, op.id, op.t) : null;
+      if (!r) { skipped++; return; }
+      units = r.units;
+      for (const id of r.touched) touchedWalls.add(id);
+    } else if (op.op === 'node.move') {
+      const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
+      const r = part ? graphMoveNode(part, units, op.id, op.p, op.to) : null;
+      if (!r) { skipped++; return; }
+      units = r.units;
+      for (const id of r.touched) touchedWalls.add(id);
     } else if (op.op === 'door.add') {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.wallId));
       const w = part?.walls.find((x) => x.id === op.wallId);
@@ -525,6 +572,8 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[]): PlanEditR
       const ref = op.refWallId === undefined ? f?.refWallId : op.refWallId;
       if (!part || !f || f.group !== undefined && f.group !== f.id || !(op.w > 0) || !(op.d > 0) || (ref && !part.walls.some((w) => w.id === ref))) { skipped++; return; }
       f.type = op.type; f.w = op.w; f.d = op.d; f.t = op.t; f.offset = op.offset; f.rotation = op.rotation; f.refWallId = ref ?? null;
+      // der Raum folgt der neuen Lage wie bei furniture.move (Hinzufügen + Tauschen = Hinzufügen an der neuen Stelle, Fuzz 18.11.)
+      if (catalog.has(f.id)) f.roomId = roomAtFurniture(part, { units }, f) ?? f.roomId;
       // die Gruppe (Stühle, Couchtisch) gehört zum alten Möbel
       part.furniture = part.furniture.filter((x) => x.id === f.id || x.group !== f.id);
       catalog.add(op.id);
@@ -534,6 +583,23 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[]): PlanEditR
     }
   }
   return { variant: withAreas(base, units, parts), parts, touchedWalls, removed, catalog, newRooms, skipped, baseParts: parsed };
+}
+
+/**
+ * Rückfall auf die bisherige Polygonrechnung (planWall.ts/planRoomEdit.ts), wenn der Wandgraph die betroffenen Räume nicht
+ * ableiten kann: Lücken im Modell (Generator-Modelle schiefer Ecken), Raum der Variante anders geschnitten als die Fläche.
+ * Bei einer Operation, die der Graph aus anderen Gründen ablehnt (Raum verschwindet, Räume verschiedener Wohnungen), nicht.
+ */
+function graphFallback(): boolean {
+  const why = lastGraphFailure ?? '';
+  return why.startsWith('ambiguous:') || why.startsWith('mismatch:') || why.startsWith('absorb:') || why === 'edit' || why === '';
+}
+
+/** liegt die Strecke a–b (Modellrahmen) im Bereich des Teilstücks (Mitte in einem Raum oder nahe einer Wand)? */
+function graphPartHas(part: FpModel, a: readonly number[], b: readonly number[]): boolean {
+  const m: FpModelPt = [(a[0]! + b[0]!) / 2, (a[1]! + b[1]!) / 2];
+  const xs = part.walls.flatMap((w) => [w.a[0], w.b[0]]), ys = part.walls.flatMap((w) => [w.a[1], w.b[1]]);
+  return m[0] >= Math.min(...xs) && m[0] <= Math.max(...xs) && m[1] >= Math.min(...ys) && m[1] <= Math.max(...ys);
 }
 
 /** Lage (Rückseite, Drehung) der Hauptmöbel mit Gruppe und ihrer Glieder vor einer Operation */
