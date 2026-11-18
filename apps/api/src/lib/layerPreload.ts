@@ -11,7 +11,7 @@ import type { Ctx } from '../context.js';
 import { fromJson, toJson } from '../db.js';
 import { nowIso, objectId, sha256 } from './ids.js';
 import { layerCatalog, layersAt, type CatalogLayer, type LayerGroup } from './layerCatalog.js';
-import { fetchLayerImage, imageSizeFor, isFullyTransparent, layerImageSize, mapLimit, toMercator, writeLayerFile } from './layerImages.js';
+import { fetchLayerImage, imageSizeFor, isFullyTransparent, layerImageSize, mapLimit, pngSize, toMercator, writeLayerFile } from './layerImages.js';
 
 export type LayerStatus = 'data' | 'noData' | 'unknown';
 
@@ -210,6 +210,61 @@ export function preloadProjectLayers(ctx: Ctx, projectId: string, userId: string
     });
   preloadJobs.set(projectId, { promise, state });
   return promise;
+}
+
+/* ---------------- alte, zu große Bilder ersetzen ---------------- */
+
+const repaired = new Set<string>();
+
+/**
+ * Einmal je Projekt und Serverlauf (Dok. 56 §1): Ebenen, die vor dem 18.11.2026 mit pauschal 4096 px gespeichert wurden, obwohl
+ * der Katalog sie heute maßstabsgerecht holt (Bodenrichtwerte, Flurstücke, Zensus …), neu holen – sonst bliebe in bestehenden
+ * Projekten die unlesbare bzw. leere Karte stehen. Ersetzt wird nur, wenn das gespeicherte Bild deutlich größer ist als die
+ * heutige Zielgröße; Sichtbarkeit und Deckkraft bleiben.
+ */
+export function repairLayerImages(ctx: Ctx, projectId: string, onChange?: () => void): Promise<number> {
+  if (repaired.has(projectId) || ctx.cfg.offlineLayers) return Promise.resolve(0);
+  repaired.add(projectId);
+  const rows = ctx.db.prepare("SELECT id, layer_id, bbox, width, height, image_path FROM project_layers WHERE project_id = ? AND mode = 'static' AND image_path IS NOT NULL").all(projectId) as {
+    id: string;
+    layer_id: string;
+    bbox: string | null;
+    width: number | null;
+    height: number | null;
+    image_path: string;
+  }[];
+  const catalog = layerCatalog(ctx.cfg);
+  const todo = rows.filter((r) => {
+    const cat = catalog.find((l) => l.layerId === r.layer_id);
+    const bbox = fromJson<number[]>(r.bbox, []);
+    if (!cat || (!cat.pxPerMeter && !cat.minScale) || bbox.length !== 4 || !r.width || !r.height) return false;
+    const want = layerImageSize(cat, bbox, r.width, r.height);
+    let have: { width: number } | null = null;
+    try {
+      have = pngSize(fs.readFileSync(path.join(ctx.cfg.filesDir, r.image_path)));
+    } catch {
+      return false;
+    }
+    return !!have && have.width > want.width * 1.5;
+  });
+  return mapLimit(todo, PRELOAD_PARALLEL, async (r) => {
+    const cat = catalog.find((l) => l.layerId === r.layer_id)!;
+    const { rel } = await renderStaticLayer(ctx, cat, projectId, r.id, { bbox: fromJson<number[]>(r.bbox, []), width: r.width!, height: r.height! });
+    if (!rel) return 0;
+    const now = nowIso();
+    ctx.db.prepare('UPDATE project_layers SET image_path = ?, imported_at = ?, updated_at = ? WHERE id = ?').run(rel, now, now, r.id);
+    fs.rmSync(path.join(ctx.cfg.filesDir, r.image_path), { force: true });
+    return 1 as number;
+  })
+    .then((n) => {
+      const sum = n.reduce((a, b) => a + b, 0);
+      if (sum) onChange?.();
+      return sum;
+    })
+    .catch((e) => {
+      console.warn('[api] repair layer images failed', (e as Error).message);
+      return 0;
+    });
 }
 
 /** Katalogeintrag zu einer Id (für die Route) */

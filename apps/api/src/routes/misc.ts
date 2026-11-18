@@ -16,7 +16,7 @@ import { placeholderPng } from '../lib/png.js';
 import { renderPdfPages } from '../lib/pdfPages.js';
 import { layerLegends } from '../lib/layerLegends.js';
 import { writeLayerFile } from '../lib/layerImages.js';
-import { nextStackIndex, preloadProjectLayers, preloadState, projectLayerStatuses, renderStaticLayer } from '../lib/layerPreload.js';
+import { nextStackIndex, preloadProjectLayers, preloadState, projectLayerStatuses, renderStaticLayer, repairLayerImages } from '../lib/layerPreload.js';
 import { requireProject } from '../lib/permissions.js';
 import { MAX_BBOX_DEG, providerFor, searchParcels, type Bbox } from '../lib/parcels.js';
 import { parse } from '../lib/validate.js';
@@ -494,7 +494,11 @@ export function miscRouter(ctx: Ctx): Router {
     const access = requireProject(ctx, authOf(req).user.id, projectId);
     const out = await projectLayerStatuses(ctx, projectId);
     if (!out) return void res.json([]);
-    if (access.permissions.includes(P.UPDATE_PROJECT)) void preloadProjectLayers(ctx, projectId, authOf(req).user.id, () => layersChanged(projectId));
+    if (access.permissions.includes(P.UPDATE_PROJECT)) {
+      void preloadProjectLayers(ctx, projectId, authOf(req).user.id, () => layersChanged(projectId));
+      // alte 4096-px-Bilder beschrifteter Ebenen einmalig maßstabsgerecht ersetzen (Dok. 56 §1)
+      void repairLayerImages(ctx, projectId, () => layersChanged(projectId));
+    }
     res.json(
       out.layers.map((l) => {
         const st = out.status[l.layerId] ?? 'unknown';

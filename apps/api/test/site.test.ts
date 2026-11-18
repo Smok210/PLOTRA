@@ -182,3 +182,53 @@ describe('Kartenbild maßstabsgerecht (Dok. 56 §1)', () => {
     expect(layerImageSize({ pxPerMeter: 2 }, [0, 0, 4000, 2000], 4096, 2048)).toEqual({ width: 4096, height: 2048 });
   });
 });
+
+describe('alte 4096-px-Bilder beschrifteter Ebenen (Dok. 56 §1)', () => {
+  it('werden einmalig maßstabsgerecht ersetzt, andere Ebenen bleiben', async () => {
+    const { default: fs } = await import('node:fs');
+    const { default: os } = await import('node:os');
+    const { default: path } = await import('node:path');
+    const { createContext, closeContext } = await import('../src/app.js');
+    const { placeholderPng } = await import('../src/lib/png.js');
+    const { repairLayerImages } = await import('../src/lib/layerPreload.js');
+    const { pngSize } = await import('../src/lib/layerImages.js');
+    const filesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'plotra-repair-'));
+    const ctx = createContext({ dbPath: ':memory:', filesDir, cookieSecure: false, offlineLayers: false, anthropicApiKey: null }, { seed: true });
+    const realFetch = globalThis.fetch;
+    const urls: string[] = [];
+    globalThis.fetch = (async (url: string) => {
+      urls.push(String(url));
+      const w = Number(/width=(\d+)/i.exec(String(url))?.[1] ?? 256);
+      const body = placeholderPng(w, w, [120, 0, 0], 255);
+      return new Response(new Uint8Array(body), { status: 200, headers: { 'content-type': 'image/png' } });
+    }) as typeof fetch;
+    try {
+      const project = ctx.db.prepare('SELECT id FROM projects LIMIT 1').get() as { id: string };
+      const user = ctx.db.prepare('SELECT id FROM users LIMIT 1').get() as { id: string };
+      const bbox = [1528779.56, 6632305.49, 1529346.03, 6632871.96];
+      const add = (id: string, layer: string) => {
+        const rel = `project-layers/${project.id}/${id}.png`;
+        fs.mkdirSync(path.join(filesDir, path.dirname(rel)), { recursive: true });
+        fs.writeFileSync(path.join(filesDir, rel), placeholderPng(4096, 4096, [255, 255, 255], 0));
+        const now = new Date().toISOString();
+        ctx.db
+          .prepare(`INSERT INTO project_layers (id, project_id, layer_id, mode, bbox, width, height, is_visible, opacity, sort_order, image_path, imported_at, created_by, created_at, updated_at) VALUES (?, ?, ?, 'static', ?, 4096, 4096, 1, 0.7, 0, ?, ?, ?, ?, ?)`)
+          .run(id, project.id, layer, JSON.stringify(bbox), rel, now, user.id, now, now);
+      };
+      add('a1', 'sn-brw');
+      add('a2', 'germany-road-noise-lden');
+      expect(await repairLayerImages(ctx, project.id)).toBe(1);
+      const brw = ctx.db.prepare('SELECT image_path, is_visible, opacity FROM project_layers WHERE id = ?').get('a1') as { image_path: string; is_visible: number; opacity: number };
+      expect(pngSize(fs.readFileSync(path.join(filesDir, brw.image_path)))!.width).toBeLessThan(600);
+      expect([brw.is_visible, brw.opacity]).toEqual([1, 0.7]);
+      expect(urls.some((u) => u.includes('boris_2026'))).toBe(true);
+      // Lärm (ohne pxPerMeter) unverändert; zweiter Aufruf tut nichts
+      expect((ctx.db.prepare('SELECT image_path FROM project_layers WHERE id = ?').get('a2') as { image_path: string }).image_path).toContain('a2.png');
+      expect(await repairLayerImages(ctx, project.id)).toBe(0);
+    } finally {
+      globalThis.fetch = realFetch;
+      closeContext(ctx);
+      fs.rmSync(filesDir, { recursive: true, force: true });
+    }
+  });
+});
