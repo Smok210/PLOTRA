@@ -14,6 +14,7 @@
   import { compactOps } from '../../lib/workspace/planEdit';
   import { describeOps, renderOpText } from '../../lib/workspace/planOpLabels';
   import { transferOps } from '../../lib/workspace/planEditor.svelte';
+  import PlanDivisionNote from './PlanDivisionNote.svelte';
 
   interface Props { building: BuildingObject; readOnly?: boolean }
   let { building, readOnly = false }: Props = $props();
@@ -92,6 +93,7 @@
       {/each}
     {/if}
   {/if}
+  <PlanDivisionNote {building} {readOnly} />
   {#if readOnly}
     <p class="state">{t('View only – you cannot edit this project.')}</p>
   {:else if editable}

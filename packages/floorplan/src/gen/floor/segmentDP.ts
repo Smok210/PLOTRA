@@ -816,6 +816,8 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
   // eine Fanglinie wie Rahmen und Kerne, sonst bliebe zwischen Feld und Galerie ein Spalt (kein Eingang)
   const xs = [...frames.flatMap((f) => [f.rect.x0, f.rect.x1]), ...coreRects.flatMap((r) => [r.x0, r.x1]), ...galleryRects.flatMap((r) => [r.x0, r.x1])];
   const ys = [...frames.flatMap((f) => [f.rect.y0, f.rect.y1]), ...coreRects.flatMap((r) => [r.y0, r.y1]), ...galleryRects.flatMap((r) => [r.y0, r.y1])];
+  const userXs = [...frames.flatMap((f) => [f.rect.x0, f.rect.x1]), ...galleryRects.flatMap((r) => [r.x0, r.x1])];
+  const userYs = [...frames.flatMap((f) => [f.rect.y0, f.rect.y1]), ...galleryRects.flatMap((r) => [r.y0, r.y1])];
   const snapTo = (v: number, lines: readonly number[]): Mm => {
     let best = Math.round(v / GRID_MM) * GRID_MM;
     let dist = FIELD_SNAP_MM + 1;
@@ -885,8 +887,12 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
   for (let i = 0; i < division.fields.length; i++) {
     const field = division.fields[i] as AnchoredDivision['fields'][number];
     const tiles = (field.rects?.length ? field.rects : [field.rect]).map((p) => polygonBBox(toLocal(p, plate.frameRotationDeg, plate.frameOrigin)));
+    // Feld mit vom Nutzer gesetzten Grenzen (Dok. 52 E5): nicht auf Kernlinien rasten (eine um 0,5 m verschobene Trennwand neben
+    // dem Kern spränge sonst zurück); Rahmen und Galerie bleiben Fanglinien
+    const fx = field.user ? userXs : xs;
+    const fy = field.user ? userYs : ys;
     let rects: Rect[] = tiles.map((t) => ({
-      x0: snapEdge(t.x0, xs, 'x', t.y0, t.y1), y0: snapEdge(t.y0, ys, 'y', t.x0, t.x1), x1: snapEdge(t.x1, xs, 'x', t.y0, t.y1), y1: snapEdge(t.y1, ys, 'y', t.x0, t.x1),
+      x0: snapEdge(t.x0, fx, 'x', t.y0, t.y1), y0: snapEdge(t.y0, fy, 'y', t.x0, t.x1), x1: snapEdge(t.x1, fx, 'x', t.y0, t.y1), y1: snapEdge(t.y1, fy, 'y', t.x0, t.x1),
     })).filter((r) => r.x1 > r.x0 && r.y1 > r.y0);
     if (jointCore) rects = closeTileGaps(rects);
     for (const c of [...coreRects, ...galleryRects]) rects = rects.flatMap((r) => rectMinus(r, c));

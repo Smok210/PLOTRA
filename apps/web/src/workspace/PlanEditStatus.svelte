@@ -10,6 +10,7 @@
   import { planEditor } from '../lib/workspace/planEditor.svelte';
   import type { FpVariant } from '../lib/workspace/floorPlanDto';
   import type { PlanOp } from '../lib/workspace/planEdit';
+  import { absorbedByDivision } from '../lib/workspace/planDivision';
 
   interface Props { building: BuildingObject; readOnly?: boolean }
   let { building, readOnly = false }: Props = $props();
@@ -24,7 +25,12 @@
   );
   let open = $state(false);
   let target = $state<{ blockIndex: number; computed: FpVariant } | null>(null);
-  const preview = $derived(target ? planEditor.rebasePreview(building.id, target.blockIndex, target.computed) : null);
+  // Dok. 52 E5: Trennwand-Verschiebungen, die als Teilung übernommen sind, trägt der neue Plan schon – sie entfallen beim Übertragen
+  const absorbed = (blockIndex: number) => {
+    const base = planEditor.entry(building.id, blockIndex)?.base;
+    return base ? absorbedByDivision(building, blockIndex, base) : undefined;
+  };
+  const preview = $derived(target ? planEditor.rebasePreview(building.id, target.blockIndex, target.computed, absorbed(target.blockIndex)) : null);
 
   const OP_TEXT: Record<string, string> = {
     'furniture.move': 'Move furniture',
@@ -51,7 +57,7 @@
   async function apply() {
     const tg = target;
     open = false;
-    if (tg) await planEditor.rebase(building.id, tg.blockIndex, tg.computed);
+    if (tg) await planEditor.rebase(building.id, tg.blockIndex, tg.computed, absorbed(tg.blockIndex));
     target = null;
   }
 </script>
@@ -78,6 +84,7 @@
 <Modal bind:open title={t('Re-apply edits to the new plan')} width="30rem">
   {#if preview}
     <p>{t('{a} of {n} edits can be transferred to the new plan.', { a: preview.applied, n: preview.total })}</p>
+    {#if preview.absorbed}<p class="sub">{t('{n} moved party walls are already part of the new division and are not applied again.', { n: preview.absorbed })}</p>{/if}
     {#if preview.conflicts.length}
       <p class="sub">{t('These edits have no counterpart in the new plan and will be dropped:')}</p>
       <ul>

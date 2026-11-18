@@ -47,10 +47,12 @@ export interface Block {
   roof?: Roof;
   /** Wohnungsteilung der Engine (Kerne, Felder); `fit` = Machbarkeit nach Messung des Grundrissgenerators */
   teilung?: {
-    fields: { id: string; unitType: string; fit?: { ok: boolean; kind: 'dual' | 'head' | 'L' | 'Ll' | 'single' | 'corner' | 'Ecke' | 'gallery'; widthM: number; depthM: number; range: [number, number] | null } }[];
+    fields: { id: string; unitType: string; rects?: Point2[][]; fit?: { ok: boolean; kind: 'dual' | 'head' | 'L' | 'Ll' | 'single' | 'corner' | 'Ecke' | 'gallery'; widthM: number; depthM: number; range: [number, number] | null } }[];
     cores?: { id: string; rect: Point2[] }[];
     /** Regel UMW-L12 (Schallschutz-Grundriss in der Teilung): Stufe, Kennzahlen und Befund der Engine */
     noise?: { rule: 'UMW-L12'; stage: string; loudOnly: number; loudOnlyBedroomUnits?: number; loudBedrooms: number; befund_de?: string };
+    /** Vorgabe des Nutzers (Grundriss-Editor, Dok. 52 E5): Felder mit vom Nutzer gesetzten Grenzen; die Engine behält diese Teilung */
+    user?: { source: 'plan-edit'; fields: string[] };
   };
   /** Wohnungs- und Kernvolumen aus diesem detaillierten Grundriss übernommen (Engine adoptFloorplan; wird nicht gespeichert) */
   floorplanKey?: string;
