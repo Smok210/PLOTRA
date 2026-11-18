@@ -9,7 +9,7 @@
     [t('General'), [[MOD + ' + S', t('Save scenario')], [MOD + ' + Z · ' + MOD + ' + Y / ' + MOD + ' + Shift + Z', t('Undo · Redo')], [MOD + ' + C · ' + MOD + ' + V', t('Copy · Paste selection')], [t('Esc · Del / ⌫'), t('Deselect · Delete selection')], ['?', t('Toggle this sheet')]]],
     [t('Tools'), [['B', t('Building tool')], ['Esc · ↵', t('Cancel tool · Reactivate last tool')], ['⌫', t('Remove last point')], ['← / ↑ / →', t('Building alignment left/center/right')], ['0–9', t('Type building width / height')], [t('Enter / Double-click'), t('Finish drawing')], ['P / L', t('Polygon / Line footprint')]]],
     [t('Selection'), [['M · R · Esc', t('Move · Rotate · Deselect')], ['0–9 · ↵', t('Type distance (move) or angle (rotate) · Confirm')], ['D', t('Measure distance')]]],
-    [t('Floor plan editor'), [[t('Drag'), t('Move furniture, door or interior wall')], [MOD + ' + Z · ' + MOD + ' + Shift + Z', t('Undo · Redo')], ['R', t('Rotate furniture 90°')], [t('Del / ⌫'), t('Delete selection')], ['← ↑ → ↓ · Shift', t('Move wall by 62.5 mm · by 0.25 m')], ['Esc', t('Deselect')]]]
+    [t('Floor plan editor'), [[t('Drag'), t('Move furniture, door or interior wall')], [MOD + ' + Z · ' + MOD + ' + Shift + Z', t('Undo · Redo')], ['R', t('Rotate furniture 90°')], [t('Del / ⌫'), t('Delete selection')], ['← ↑ → ↓ · Shift', t('Move wall by 62.5 mm · by 0.25 m')], ['← ↑ → ↓ · Shift', t('Move furniture, door or window by 5 cm · by 25 cm')], ['Esc', t('Deselect')]]]
   ]);
 </script>
 
@@ -17,7 +17,7 @@
   <div class="keyboard-shortcuts-modal">
     {#each GROUPS as [title, rows] (title)}
       <h6>{title}</h6>
-      {#each rows as [k, a] (k)}
+      {#each rows as [k, a] (k + a)}
         <div class="shortcut-row"><span class="shortcut-key">{k}</span><span>{a}</span></div>
       {/each}
     {/each}

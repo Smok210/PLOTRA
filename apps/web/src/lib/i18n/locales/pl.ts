@@ -1041,6 +1041,7 @@ const dict: Record<string, string> = {
   "Move door to another wall": "Przeniesiono drzwi na inną ścianę",
   "Move furniture": "Przesunięty mebel",
   "Move furniture, door or interior wall": "Przesuń mebel, drzwi lub ścianę wewnętrzną",
+  "Move furniture, door or window by 5 cm · by 25 cm": "Przesuń mebel, drzwi lub okno o 5 cm · o 25 cm",
   "Move the ramp with its grip in the underground view; it snaps to the garage edge.": "Przesuń rampę uchwytem; przyciąga się do krawędzi garażu.",
   "Move up/down to set the number of floors, or type a height. Click or {enter} to confirm.": "Przesuń w górę/w dół, aby ustawić liczbę kondygnacji, lub wpisz wysokość. Kliknij lub {enter}, aby potwierdzić.",
   "Move wall": "Przesunięta ściana",

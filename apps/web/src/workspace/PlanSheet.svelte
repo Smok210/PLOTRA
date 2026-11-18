@@ -294,6 +294,49 @@
     if (Math.abs(delta) >= 0.0005) pushOp(sel.blockIndex, { op: 'wall.move', id: sel.id, delta });
     return true;
   }
+  /**
+   * Pfeiltasten für Möbel (frei, dann gefangen wie beim Ziehen), Türen und Fenster (längs ihrer Wand): 5 cm, mit Umschalt 25 cm.
+   * Die Richtung ist die Bildschirmrichtung der Taste, umgerechnet in den Modellrahmen.
+   */
+  function nudgeSel(key: string, big: boolean): boolean {
+    if (!sel || (sel.kind !== 'furniture' && sel.kind !== 'door' && sel.kind !== 'window')) return false;
+    const vx = key === 'ArrowLeft' ? -1 : key === 'ArrowRight' ? 1 : 0, vy = key === 'ArrowUp' ? -1 : key === 'ArrowDown' ? 1 : 0;
+    const frame = sel.part.frame;
+    // Bildschirmrichtung je Modellachse: Bild von (0,0)→(1,0) und (0,0)→(0,1)
+    const scr = (p: FpModelPt) => { const b = fpModelToBuilding(frame, p); return rot(b.x, b.y); };
+    const o = scr([0, 0]), ex = scr([1, 0]), ey = scr([0, 1]);
+    const ax: FpModelPt = [ex[0] - o[0], ex[1] - o[1]], ay: FpModelPt = [ey[0] - o[0], ey[1] - o[1]];
+    // Modellvektor, dessen Bild in Tastenrichtung zeigt (2×2 invertieren)
+    const det = ax[0] * ay[1] - ay[0] * ax[1];
+    if (Math.abs(det) < 1e-9) return false;
+    let mx = (vx * ay[1] - ay[0] * vy) / det, my = (ax[0] * vy - vx * ax[1]) / det;
+    const ml = Math.hypot(mx, my) || 1;
+    const step = big ? 0.25 : 0.05;
+    mx = (mx / ml) * step; my = (my / ml) * step;
+    if (sel.kind === 'furniture') {
+      const back = furnitureBack(sel.part, sel.f);
+      if (!back) return true;
+      const pl = placeFurniture(sel.part, sel.f, [back[0] + mx, back[1] + my], sel.f.rotation);
+      pushOp(sel.blockIndex, { op: 'furniture.move', id: sel.f.id, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId });
+      return true;
+    }
+    const wallId = sel.kind === 'door' ? sel.d.wallId : sel.f.wallId;
+    const w = sel.part.walls.find((x) => x.id === wallId);
+    if (!w) return true;
+    const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1;
+    const along = (mx * (w.b[0] - w.a[0]) + my * (w.b[1] - w.a[1])) / len;
+    // Taste quer zur Wand: nichts zu tun
+    if (Math.abs(along) < step * 0.35) return true;
+    const dt = Math.sign(along) * step;
+    if (sel.kind === 'door') {
+      const t = clampDoorT(sel.part, sel.d, sel.d.t + dt);
+      if (Math.abs(t - sel.d.t) >= 0.0005) pushOp(sel.blockIndex, { op: 'door.move', id: sel.d.id, t });
+    } else {
+      const t = clampWindowT(sel.part, sel.f, sel.f.t + dt);
+      if (t !== null && Math.abs(t - sel.f.t) >= 0.0005) pushOp(sel.blockIndex, { op: 'window.move', id: sel.f.id, t });
+    }
+    return true;
+  }
   /** Werkzeug „Wand einfügen“: Raum, Richtung (Grad im Modellrahmen), mit Tür; die Wand folgt dem Zeiger, ein Klick setzt sie */
   let tool = $state<{ blockIndex: number; roomId: string; angle: number; door: boolean; id: string } | null>(null);
   let lastToolPoint: { x: number; y: number } | null = null;
@@ -727,7 +770,7 @@
           return;
         }
         if (e.key.toLowerCase() === 'r' && sel?.kind === 'furniture') { rotateSel(); e.preventDefault(); return; }
-        if (e.key.startsWith('Arrow') && nudgeWall(e.key, e.shiftKey)) { e.preventDefault(); return; }
+        if (e.key.startsWith('Arrow') && (nudgeWall(e.key, e.shiftKey) || nudgeSel(e.key, e.shiftKey))) { e.preventDefault(); return; }
       }
     }
     const step = win.w * 0.12;

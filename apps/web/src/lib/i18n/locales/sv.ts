@@ -1041,6 +1041,7 @@ const dict: Record<string, string> = {
   "Move door to another wall": "Dörr flyttad till annan vägg",
   "Move furniture": "Möbel flyttad",
   "Move furniture, door or interior wall": "Flytta möbel, dörr eller innervägg",
+  "Move furniture, door or window by 5 cm · by 25 cm": "Flytta möbel, dörr eller fönster 5 cm · 25 cm",
   "Move the ramp with its grip in the underground view; it snaps to the garage edge.": "Flytta rampen med handtaget; den fäster mot garagets kant.",
   "Move up/down to set the number of floors, or type a height. Click or {enter} to confirm.": "Flytta upp/ned för att ange antal våningar, eller skriv en höjd. Klicka eller {enter} för att bekräfta.",
   "Move wall": "Vägg flyttad",

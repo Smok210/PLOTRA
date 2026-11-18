@@ -1040,6 +1040,7 @@
  "Move door to another wall",
  "Move furniture",
  "Move furniture, door or interior wall",
+ "Move furniture, door or window by 5 cm · by 25 cm",
  "Move the ramp with its grip in the underground view; it snaps to the garage edge.",
  "Move up/down to set the number of floors, or type a height. Click or {enter} to confirm.",
  "Move wall",
