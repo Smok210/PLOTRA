@@ -170,7 +170,7 @@
   .fine {
     margin: 0;
     text-align: center;
-    font-size: var(--fs-2xs);
+    font-size: var(--ui-fs-1);
     color: var(--grey-500);
   }
   .compare {

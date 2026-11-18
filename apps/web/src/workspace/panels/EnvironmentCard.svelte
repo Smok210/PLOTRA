@@ -140,7 +140,8 @@
   </div>
   <p class="hint">{t('Noise and sunlight per facade and site hazards from public maps. Bedrooms go to the quiet side, living rooms to the street; your corrections take precedence.')}</p>
 
-  <Button variant={env ? 'secondary' : 'primary'} size="small" icon={pro ? 'refresh' : 'lock'} stretch loading={loading} disabled={loading} onclick={load}>
+  <!-- Grünblau bleibt im Panel „Grundrisse berechnen“ vorbehalten: Umweltdaten sind eine Vorbereitung, kein Hauptschritt -->
+  <Button variant="secondary" icon={pro ? 'refresh' : 'lock'} stretch loading={loading} disabled={loading} onclick={load}>
     {env ? t('Reload environmental data') : t('Load environmental data')}
   </Button>
   <p class="cost">{pro ? t('Free of charge · values are cached on the server') : t('Available from the Pro plan')}</p>
@@ -431,7 +432,7 @@
   .origin {
     margin-left: 6px;
     color: var(--ui-text-2);
-    font-size: 11px;
+    font-size: var(--ui-fs-1);
     white-space: nowrap;
   }
   .origin.own {

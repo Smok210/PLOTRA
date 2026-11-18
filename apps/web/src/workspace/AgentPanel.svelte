@@ -257,7 +257,7 @@
 
 <aside class="dock {dock}" class:floating style:width="{width}px" aria-label={t('AI assistant')}>
   <header class="head">
-    <Icon name="funke" size={18} />
+    <Icon name="chat" size={18} />
     <h2>{t('AI assistant')}</h2>
     <Badge>Beta</Badge>
     <span class="spacer"></span>
@@ -480,7 +480,7 @@
     display: flex;
     align-items: center;
     gap: 0.35rem;
-    font-size: var(--fs-2xs);
+    font-size: var(--ui-fs-1);
     color: var(--grey-500);
     background: var(--grey-100);
     border-radius: var(--radius-xs);
@@ -555,7 +555,7 @@
     background: var(--white);
     border: 1px solid var(--grey-200);
     border-radius: var(--ui-r-sm);
-    font-size: var(--fs-2xs);
+    font-size: var(--ui-fs-1);
     padding: 4px 10px;
     box-shadow: var(--shadow-sm);
   }
@@ -599,7 +599,7 @@
   }
   .count {
     flex: 1;
-    font-size: var(--fs-2xs);
+    font-size: var(--ui-fs-1);
   }
   .mode {
     position: relative;
@@ -608,7 +608,7 @@
     display: inline-flex;
     gap: 0.35rem;
     align-items: center;
-    font-size: var(--fs-2xs);
+    font-size: var(--ui-fs-1);
     font-weight: 600;
     color: var(--ui-text);
     background: var(--green-100);
@@ -661,10 +661,10 @@
     background: var(--grey-100);
   }
   .mode-menu .muted {
-    font-size: var(--fs-2xs);
+    font-size: var(--ui-fs-1);
   }
   kbd {
-    font-size: var(--fs-2xs);
+    font-size: var(--ui-fs-1);
     color: var(--grey-400);
     border: 1px solid var(--grey-300);
     border-radius: 3px;

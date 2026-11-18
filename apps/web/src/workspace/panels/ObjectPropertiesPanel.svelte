@@ -68,12 +68,12 @@
 </script>
 
 {#if o}
+  <!-- Löschen steht in der Auswahl-Leiste unten und auf Entf; nicht neben ✕, wo ein Fehlklick das Objekt löscht -->
   <div class="obj-head">
     <Icon name={icon} size={16} />
     <h3 class="title" title={objectLabel(o)}>{objectLabel(o)}</h3>
     <IconButton size="small" icon={o.properties.isLocked ? 'lock' : 'unlock'} label={o.properties.isLocked ? t('Unlock') : t('Lock')} disabled={ws.readOnly} onclick={() => toggle('isLocked')} />
     <IconButton size="small" icon={o.properties.isVisible === false ? 'eye-off' : 'eye'} label={o.properties.isVisible === false ? t('Show') : t('Hide')} disabled={ws.readOnly} onclick={() => toggle('isVisible')} />
-    <IconButton size="small" icon="trash" label={t('Delete')} disabled={ws.readOnly || !!o.properties.isLocked} onclick={() => ws.remove(o.id)} />
   </div>
 
   {#if o.type === 'building'}
@@ -134,7 +134,6 @@
     <h3 class="title">{t('Context tree')}</h3>
     <span class="tag">{t(TREE_SOURCE_LABEL[tree.source ?? 'osm'] ?? 'Map-based')}</span>
     <IconButton size="small" icon="eye" label={t('Hide context tree')} disabled={ws.readOnly} onclick={() => ct.setHidden(tree.id, true)} />
-    <IconButton size="small" icon="trash" label={t('Delete context tree')} disabled={ws.readOnly} onclick={() => ct.remove(tree.id)} />
   </div>
   <div class="generic">
     <div class="info-box">
@@ -151,11 +150,11 @@
     <h3 class="title" title={t('An existing building imported from OpenStreetMap.')}>{t('Context building')}</h3>
     <span class="tag">{t('Map-based')}</span>
     <IconButton size="small" icon="eye" label={t('Hide context building')} disabled={ws.readOnly} onclick={() => cb.setHidden(cbInfo.mapboxBuildingId, true)} />
-    <IconButton size="small" icon="trash" label={t('Delete context building')} disabled={ws.readOnly} onclick={() => cb.remove(cbInfo.mapboxBuildingId)} />
   </div>
   <div class="generic">
     <Slider
-      label={t('Height [m]')}
+      label={t('Height')}
+      unit="m"
       value={cb.heightPreview?.id === cbInfo.mapboxBuildingId ? cb.heightPreview.height : cbInfo.height}
       min={0}
       max={Math.max(100, Math.ceil(cbInfo.height / 10) * 10)}
@@ -187,7 +186,7 @@
 
 <style>
   .tag {
-    font-size: var(--fs-2xs);
+    font-size: var(--ui-fs-1);
     color: var(--grey-400);
     margin-right: auto;
     white-space: nowrap;
@@ -200,7 +199,7 @@
     padding: 0.5rem 0.6rem;
     border-radius: var(--radius-sm);
     background: var(--grey-100);
-    font-size: var(--fs-2xs);
+    font-size: var(--ui-fs-1);
     color: var(--grey-500);
   }
   .obj-head {
@@ -222,7 +221,6 @@
     letter-spacing: 0;
   }
   .empty-state {
-    font-style: italic;
     color: var(--grey-400);
     font-size: var(--fs-xs);
   }

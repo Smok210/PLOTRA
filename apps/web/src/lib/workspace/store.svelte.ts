@@ -181,7 +181,7 @@ export class WorkspaceStore {
   setSetbackOverlap(v: boolean) {
     this.setbackOverlap = v;
     storage.set('setbackOverlapSameBuilding', v);
-    if (this.showSetbacks) void this.refreshSetbacks();
+    if (this.showSetbacks || this.step === 'design' || this.step === 'review') void this.refreshSetbacks();
   }
   setbacks = $state.raw<SetbackCheckJson | null>(null);
   setbacksLoading = $state(false);
@@ -789,7 +789,7 @@ export class WorkspaceStore {
   setShowSetbacks(v: boolean) {
     this.showSetbacks = v;
     storage.set('showSetbackAreas', v);
-    if (!v) this.setbacks = null;
+    // Das Ergebnis bleibt: die Prüfung läuft in Baukörper und Auswerten auch bei ausgeblendeten Flächen (Viewport)
   }
 
   private setbackCtrl: AbortController | null = null;

@@ -31,6 +31,14 @@
   const over = $derived(limit !== undefined && value !== undefined && value > limit + 1e-9);
   const outside = $derived(!!range && value !== undefined && (value > range[1] + 1e-9 || value < range[0] - 1e-9));
   const goal = $derived(range ? `${fmt(range[0])}–${fmt(range[1])}` : target !== undefined ? fmt(target) : null);
+  /** Was genau abweicht, als Zeile unter dem Balken (die Farbe allein erklärt es nicht) */
+  const why = $derived.by(() => {
+    if (value === undefined) return '';
+    if (over && limit !== undefined) return t('{label} {d} above the limit {m}', { label, d: fmt(value - limit), m: fmt(limit) });
+    if (outside && range && value > range[1]) return t('{label} {d} above the maximum {m}', { label, d: fmt(value - range[1]), m: fmt(range[1]) });
+    if (outside && range) return t('{label} {d} below the minimum {m}', { label, d: fmt(range[0] - value), m: fmt(range[0]) });
+    return '';
+  });
   const tip = $derived(
     value === undefined ? label : `${label}: ${fmt(value)}${unit ? ' ' + unit : ''}${goal ? ` · ${targetLabel ?? t('Target')} ${goal}${unit ? ' ' + unit : ''}` : ''}`
   );
@@ -62,6 +70,7 @@
     {#if range}<span class="tick edge" style:left={pos(range[0])}></span><span class="tick edge" style:left={pos(range[1])}></span>{/if}
     {#if target !== undefined}<span class="tick" style:left={pos(target)}></span>{/if}
   </div>
+  {#if why}<span class="why">{why}</span>{/if}
 </div>
 
 <style>
@@ -107,6 +116,9 @@
   }
   .unit {
     color: var(--ui-text-3);
+  }
+  .why {
+    color: var(--ui-warn-ink, var(--ui-warn));
   }
   .goal {
     margin-left: 6px;

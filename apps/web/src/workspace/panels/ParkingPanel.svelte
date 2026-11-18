@@ -97,13 +97,13 @@
           {/each}
         </div>
       </div>
-      <Slider icon="aisle" label={t('Drive aisle width')} unit="m" value={Math.max(p.aisleWidth ?? PARKING_DEFAULTS.aisleWidth, minAisleWidth(angle))} min={minAisleWidth(angle)} max={10} step={0.1} decimals={1} disabled={locked} onchange={(v) => set({ aisleWidth: v })} />
-      <Slider icon="spot-width" label={t('Spot width')} unit="m" value={p.spotWidth ?? PARKING_DEFAULTS.spotWidth} min={2} max={4} step={0.1} decimals={1} disabled={locked} onchange={(v) => set({ spotWidth: v })} />
-      <Slider icon="spot-depth" label={t('Spot depth')} unit="m" value={p.spotDepth ?? PARKING_DEFAULTS.spotDepth} min={4} max={7} step={0.1} decimals={1} disabled={locked} onchange={(v) => set({ spotDepth: v })} />
+      <Slider label={t('Drive aisle width')} unit="m" value={Math.max(p.aisleWidth ?? PARKING_DEFAULTS.aisleWidth, minAisleWidth(angle))} min={minAisleWidth(angle)} max={10} step={0.1} decimals={1} disabled={locked} onchange={(v) => set({ aisleWidth: v })} />
+      <Slider label={t('Spot width')} unit="m" value={p.spotWidth ?? PARKING_DEFAULTS.spotWidth} min={2} max={4} step={0.1} decimals={1} disabled={locked} onchange={(v) => set({ spotWidth: v })} />
+      <Slider label={t('Spot depth')} unit="m" value={p.spotDepth ?? PARKING_DEFAULTS.spotDepth} min={4} max={7} step={0.1} decimals={1} disabled={locked} onchange={(v) => set({ spotDepth: v })} />
       <Slider label={t('Max spots per middle row (0 = no limit)')} value={p.maxSpotsPerRow ?? 0} min={0} max={50} step={1} decimals={0} disabled={locked} onchange={(v) => set({ maxSpotsPerRow: v > 0 ? v : null })} />
     {/if}
   {:else}
-    <Slider icon="floors" label={t('Number of storeys')} value={p.numberOfStoreys ?? 1} min={1} max={10} step={1} decimals={0} disabled={locked} onchange={(v) => set({ numberOfStoreys: v })} />
+    <Slider label={t('Number of storeys')} value={p.numberOfStoreys ?? 1} min={1} max={10} step={1} decimals={0} disabled={locked} onchange={(v) => set({ numberOfStoreys: v })} />
     {#if garage}
       <div class="garage">
         <div class="kv"><span>{t('Spots per level')}</span><b>{formatNumber(perLevel, 0)}</b></div>
@@ -117,7 +117,7 @@
       <p class="muted small">{t('Move the ramp with its grip in the underground view; it snaps to the garage edge.')}</p>
       <button class="link" disabled={locked} onclick={autoRamp}>{t('Place ramp automatically')}</button>
     {:else}
-      <Slider icon="area" label={t('Area per parking spot')} unit="m²" value={p.areaPerParkingSpot ?? 25} min={10} max={40} step={1} decimals={0} disabled={locked} onchange={(v) => set({ areaPerParkingSpot: v })} />
+      <Slider label={t('Area per parking spot')} unit="m²" value={p.areaPerParkingSpot ?? 25} min={10} max={40} step={1} decimals={0} disabled={locked} onchange={(v) => set({ areaPerParkingSpot: v })} />
     {/if}
   {/if}
   <div class="info">
@@ -155,7 +155,7 @@
     flex-direction: column;
     align-items: center;
     gap: 1px;
-    font-size: 11px;
+    font-size: var(--ui-fs-1);
     font-variant-numeric: tabular-nums;
     padding: 3px 6px;
     border-radius: var(--radius-xs);

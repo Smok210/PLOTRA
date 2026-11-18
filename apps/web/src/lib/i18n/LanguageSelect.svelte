@@ -3,8 +3,11 @@
   import { LOCALES, locale, setLocale, isLocale, t } from './index.svelte';
   import { userApi } from '../api/endpoints';
   import { authStatus, userSettings } from '../stores/session';
+  import Select from '../../components/ui/Select.svelte';
 
   let { compact = false }: { compact?: boolean } = $props();
+
+  const options = LOCALES.map((l) => ({ value: l.code as string, label: l.name }));
 
   async function choose(v: string) {
     if (!isLocale(v)) return;
@@ -20,52 +23,9 @@
   }
 </script>
 
-<label class="lang" class:compact>
-  {#if !compact}<span class="lang-label">{t('Language')}</span>{/if}
-  <select aria-label={t('Language')} value={locale.current} onchange={(e) => choose((e.currentTarget as HTMLSelectElement).value)}>
-    {#each LOCALES as l (l.code)}
-      <option value={l.code}>{l.name}</option>
-    {/each}
-  </select>
-</label>
-
-<style>
-  /* Designsystem D (17.11.): wie Select.svelte – Haarlinie grey-200, Radius 3 px, Hover grey-400, violetter Fokus */
-  .lang {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    font-size: var(--ui-fs-2);
-  }
-  .lang.compact {
-    flex-direction: row;
-    align-items: center;
-  }
-  .lang-label {
-    color: var(--ui-text-2);
-    font-size: var(--ui-fs-1);
-  }
-  select {
-    height: 36px;
-    padding: 0 10px;
-    border: 1px solid var(--grey-200);
-    border-radius: var(--ui-r-sm);
-    background: var(--white);
-    color: var(--ui-text);
-    font: inherit;
-    cursor: pointer;
-    transition: border-color var(--ui-fast) ease-out;
-  }
-  select:hover {
-    border-color: var(--grey-400);
-  }
-  select:focus-visible {
-    outline: 2px solid var(--focus-ring-color);
-    outline-offset: 1px;
-  }
-  .compact select {
-    height: 28px;
-    font-size: var(--ui-fs-1);
-    padding: 0 6px;
-  }
-</style>
+<!-- Gleicher Baustein wie alle Auswahlen der App (Select.svelte): kompakt als ruhige Auswahl ohne Rahmen -->
+{#if compact}
+  <Select value={locale.current as string} {options} ariaLabel={t('Language')} variant="quiet" size="small" onchange={(v) => choose(v)} />
+{:else}
+  <Select value={locale.current as string} {options} label={t('Language')} stretch onchange={(v) => choose(v)} />
+{/if}

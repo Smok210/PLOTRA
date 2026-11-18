@@ -70,7 +70,7 @@
   </Card>
   <Card title={t('Account information')}>
     <dl class="kv">
-      <div><dt>{t('Your plan')}</dt><dd>{planName}</dd></div>
+      <div><dt>{t('Your plan')}</dt><dd>{planName} <a class="more" href="/plans">{t('See plans')}</a></dd></div>
       <div><dt>{t('Created at')}</dt><dd>{formatDate($user?.createdAt as string)}</dd></div>
     </dl>
   </Card>
@@ -78,17 +78,18 @@
     <div class="fields">
       <Select label={t('Language')} bind:value={uiLang} onchange={chooseUi} stretch options={LOCALES.map((l) => ({ value: l.code as string, label: l.name }))} />
       <Select
-        label={t('Parameter naming convention')}
+        label={t('Technical terms')}
         bind:value={language}
         onchange={setLanguage}
         stretch
         options={[
-          { value: 'DE', label: 'DE' },
-          { value: 'EN', label: 'EN' },
-          { value: 'LV', label: 'LV' },
-          { value: 'SV', label: 'SV' }
+          { value: 'DE', label: t('German (GFZ, GRZ, BGF)') },
+          { value: 'EN', label: t('International (FAR, SCR, GFA)') },
+          { value: 'LV', label: t('Latvian') },
+          { value: 'SV', label: t('Swedish') }
         ]}
       />
+      <p class="help">{t('Names of the key figures in panels, tables and exports, independent of the interface language.')}</p>
     </div>
   </Card>
   <Card title={t('Email preferences')}>
@@ -129,10 +130,27 @@
     overflow-wrap: anywhere;
     font-variant-numeric: tabular-nums;
   }
+  .more {
+    margin-left: 0.75rem;
+    color: var(--grey-600);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: var(--grey-300);
+  }
+  .more:hover {
+    color: var(--grey-700);
+    text-decoration-color: currentColor;
+  }
   .fields {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1rem;
+  }
+  .help {
+    grid-column: 2;
+    margin: -0.5rem 0 0;
+    font-size: 12px;
+    color: var(--grey-500);
   }
   .checks {
     display: flex;

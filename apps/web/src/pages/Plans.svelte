@@ -28,7 +28,13 @@
       { credits: 2500, price: 99, priceId: undefined }
     ];
   });
+  // Die Stufen kommen aus der API; startet die Auswahl auf einem Wert, den es dort nicht gibt,
+  // stünde die Select leer und Preis und Liste widersprächen sich. Darum immer auf eine echte Stufe setzen.
+  $effect(() => {
+    if (tiers.length && !tiers.some((tr) => tr.credits === credits)) credits = tiers[0].credits;
+  });
   const tier = $derived(tiers.find((tr) => tr.credits === credits) ?? tiers[0]);
+  const planName = $derived($planType ? $planType.charAt(0) + $planType.slice(1).toLowerCase() : '');
   const price = $derived(
     new Intl.NumberFormat(locale.current, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(tier.price)
   );
@@ -63,6 +69,9 @@
     <header class="ph">
       <h2>{t('Choose your plan')}</h2>
       <p>{t('Unlock unlimited projects, more credits and exports.')}</p>
+      {#if planName && $planType !== 'PRO'}
+        <p class="mine">{t('Your plan')}: {planName}</p>
+      {/if}
     </header>
     {#if $plans.isPending}
       <div class="grid"><div class="skeleton-box sk"></div><div class="skeleton-box sk"></div></div>
@@ -84,7 +93,7 @@
             <Button variant="primary" stretch {loading} onclick={upgrade}>{t('Upgrade to Pro')}</Button>
           {/if}
           <ul>
-            <li>{t('{n} credits/month', { n: credits })}</li>
+            <li>{t('{n} credits/month', { n: tier.credits })}</li>
             <li>{t('Unlimited projects')}</li>
             <li>{t('Export to pdf, 3dm, obj and xls')}</li>
             <li>{t('Compare scenarios')}</li>
@@ -93,7 +102,8 @@
         <section class="plan-card" aria-labelledby="ent-title">
           <h3 id="ent-title">Enterprise</h3>
           <p class="sub">{t('For teams and organisations')}</p>
-          <div class="price"><strong>{t('Custom')}</strong></div>
+          <!-- Wort statt Zahl: kleiner und leichter gesetzt, damit „Individuell“ nicht schwerer wirkt als der Pro-Preis -->
+          <div class="price price--text"><strong>{t('Custom')}</strong></div>
           <Button stretch disabled={enterpriseSent} onclick={talkToSales}>{enterpriseSent ? t('Request sent') : t('Talk to sales')}</Button>
           <ul>
             <li>{t('Dedicated onboarding & training')}</li>
@@ -121,6 +131,10 @@
     color: var(--grey-500);
     margin-top: 0.5rem;
   }
+  .ph .mine {
+    color: var(--grey-600);
+    font-size: var(--fs-sm);
+  }
   .grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -129,15 +143,26 @@
   .sk {
     height: 26rem;
   }
+  /* Beide Karten teilen dieselben fünf Zeilen (Kopf, Untertitel/Auswahl, Preis, Handlung, Liste):
+     Preise, Knöpfe und Listen stehen auf gemeinsamen Achsen. */
+  .grid {
+    grid-template-rows: repeat(5, auto);
+    row-gap: 0;
+  }
   .plan-card {
     position: relative;
     border: 1px solid var(--grey-200);
     border-radius: var(--ui-r);
     padding: 1.75rem;
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
+    display: grid;
+    grid-row: span 5;
+    grid-template-rows: subgrid;
+    row-gap: 1rem;
+    align-items: center;
     background: var(--white);
+  }
+  .plan-card ul {
+    align-self: start;
   }
   .plan-card--highlight {
     border: 1.5px solid var(--blue-400);
@@ -156,8 +181,13 @@
   .eckpunkt:nth-of-type(2) { right: -7px; top: -7px; }
   .eckpunkt:nth-of-type(3) { left: -7px; bottom: -7px; }
   .eckpunkt:nth-of-type(4) { right: -7px; bottom: -7px; }
+  /* Titel auf Höhe der Pro-Wortmarke: kein Wort ist größer als der Preis */
   h3 {
-    font-size: var(--fs-lg);
+    display: flex;
+    align-items: center;
+    min-height: 2rem;
+    font-size: var(--fs-md);
+    font-weight: 600;
   }
   .sub {
     color: var(--grey-500);
@@ -168,6 +198,20 @@
     color: var(--grey-700);
     font-variant-numeric: tabular-nums;
   }
+  /* Gleiche Zeilenhöhe wie der Zahlenpreis, Knöpfe beider Karten stehen auf einer Linie */
+  .price {
+    display: flex;
+    align-items: baseline;
+    min-height: calc(var(--fs-2xl) * 1.2);
+  }
+  .price--text {
+    align-items: flex-end;
+  }
+  .price--text strong {
+    font-size: var(--fs-md);
+    font-weight: 500;
+    line-height: 1.6;
+  }
   .price span {
     color: var(--grey-500);
     margin-left: 0.25rem;
@@ -177,7 +221,7 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    min-height: 2.25rem;
+    min-height: 2.5rem;
     margin: 0;
     font-size: var(--fs-sm);
     font-weight: 600;

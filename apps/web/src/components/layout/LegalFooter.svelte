@@ -15,7 +15,7 @@
     gap: 0.25rem 1.25rem;
     justify-content: center;
     flex-wrap: wrap;
-    font-size: var(--fs-2xs);
+    font-size: var(--ui-fs-1);
     padding: 1.5rem 0;
   }
   a {

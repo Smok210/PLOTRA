@@ -70,7 +70,7 @@ h4 { font-size: var(--fs-lg); font-weight: 500; line-height: var(--lh-tight); co
 h5 { font-size: var(--fs-md); font-weight: 500; line-height: var(--lh-snug); color: var(--grey-700); }
 h6 { font-size: var(--fs-h6); font-weight: 600; line-height: var(--lh-snug); color: var(--grey-700); }
 p { font-size: var(--fs-sm); line-height: 1.5; }
-small { font-size: var(--fs-2xs); line-height: 1rem; }
+small { font-size: 12px; line-height: 1rem; }
 
 /* Fokus: nur Tastaturfokus sichtbar */
 *:focus-visible {
@@ -166,5 +166,16 @@ small { font-size: var(--fs-2xs); line-height: 1rem; }
   box-shadow: var(--shadow-md);
   pointer-events: none;
 }
-.hk-tooltip-title { font-weight: 600; }
+.hk-tooltip-title { font-weight: 600; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+/* Tastenkürzel im Tooltip: echte Taste in DM Mono, rechts in der Titelzeile */
+.hk-tooltip-key {
+  flex: none;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+  padding: 0 4px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 3px;
+}
 .hk-tooltip-desc { font-weight: 400; opacity: 0.85; margin-top: 0.2rem; }

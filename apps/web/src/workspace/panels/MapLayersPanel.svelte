@@ -354,7 +354,7 @@
     border-top: 1px solid var(--ui-line);
     margin-top: 4px;
     padding-top: 8px;
-    font-size: 11px;
+    font-size: var(--ui-fs-1);
     line-height: 1.45;
     color: var(--ui-text-3);
   }

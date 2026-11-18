@@ -72,7 +72,7 @@
     <TextInput
       bind:value={email}
       type="email"
-      placeholder="name@work-email.com"
+      placeholder={t('name@company.com')}
       autocomplete="email"
       aria-label={t('Work email')}
       {error}
@@ -104,7 +104,7 @@
     background: var(--grey-200);
   }
   .last {
-    font-size: var(--fs-2xs);
+    font-size: var(--ui-fs-1);
     font-weight: 400;
     color: var(--grey-500);
     margin-left: 0.4rem;

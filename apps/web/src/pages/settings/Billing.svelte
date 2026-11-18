@@ -106,7 +106,7 @@
     font-size: var(--fs-sm);
   }
   dt {
-    font-size: var(--fs-2xs);
+    font-size: var(--ui-fs-1);
     color: var(--grey-500);
   }
   dd {

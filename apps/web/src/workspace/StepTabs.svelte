@@ -35,6 +35,13 @@
       if (!panelOpen) onToggle();
     }
   }
+  /** Grund, warum ein Schritt noch nicht erreicht ist (Tooltip) */
+  const notYet = $derived<Record<Step, string>>({
+    site: '',
+    design: t('No buildings yet.'),
+    plans: t('No detailed floor plans calculated yet.'),
+    review: t('No buildings yet.')
+  });
   const reached = $derived(stepReach(ws.objects, (b) => detailedPlans.selected(b).length > 0));
 </script>
 
@@ -46,7 +53,7 @@
       class:ahead={!reached[s.key]}
       aria-current={ws.step === s.key ? 'step' : undefined}
       aria-expanded={ws.step === s.key ? panelOpen : undefined}
-      use:tooltip={{ text: s.label, description: `${s.hint} · ${i + 1}`, placement: 'bottom' }}
+      use:tooltip={{ text: s.label, description: ws.step === s.key ? t('Click again to show or hide the panel.') : reached[s.key] ? s.hint : `${s.hint}. ${notYet[s.key]}`, shortcut: `${i + 1}`, placement: 'bottom' }}
       onclick={() => pick(s.key)}
     >
       {#if i < STEPS.length - 1}<span class="kante" class:done={reached[s.key] && reached[STEPS[i + 1].key]} aria-hidden="true"></span>{/if}
@@ -88,8 +95,9 @@
     outline: 2px solid var(--focus-ring-color);
     outline-offset: 0;
   }
+  /* noch nicht erreicht: nur der helle Ring trägt den Zustand, die Beschriftung bleibt gut lesbar */
   .step.ahead {
-    color: var(--ui-text-3);
+    color: var(--ui-text-2);
   }
   .step:hover {
     color: var(--ui-text);

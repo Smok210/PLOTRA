@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { t } from '../../lib/i18n/index.svelte';
+  import { t, decimalSeparator } from '../../lib/i18n/index.svelte';
   // Slider mit Wertefeld (wie „Floor height [m]  3,2“).
   import { clampStep } from '../../lib/util/math';
   import type { Snippet } from 'svelte';
-  import Icon from './Icon.svelte';
 
   interface Props {
     value: number;
@@ -15,7 +14,7 @@
     decimals?: number;
     showInput?: boolean;
     disabled?: boolean;
-    /** pictogram in front of the label */
+    /** deprecated: static pictograms before labels are no longer shown */
     icon?: string;
     /** live pictogram in front of the label (e.g. a Glyph that follows the value) */
     lead?: Snippet;
@@ -32,7 +31,6 @@
     decimals = 1,
     showInput = true,
     disabled = false,
-    icon,
     lead,
     oninput,
     onchange
@@ -43,7 +41,7 @@
 
   function commitDraft() {
     if (draft === null) return;
-    const n = parseFloat(draft.replace(',', '.'));
+    const n = parseFloat(draft.replace(/\s/g, '').replace(',', '.'));
     draft = null;
     if (Number.isNaN(n)) return;
     value = clampStep(n, min, max, step);
@@ -56,21 +54,24 @@
     <div class="value-wrapper">
       {#if label}
         <label class="slider-text" for={id}>
-          {#if lead}<span class="lead">{@render lead()}</span>{:else if icon}<span class="lead"><Icon name={icon} size={18} /></span>{/if}
-          <span>{label}{#if unit}<span class="unit"> {unit}</span>{/if}</span>
+          <!-- Symbole vor Beschriftungen nur, wenn sie den Wert zeigen (lead, z. B. Dachneigung); statische Icons entfallen (Runde 2) -->
+          {#if lead}<span class="lead">{@render lead()}</span>{/if}
+          <span>{label}{#if unit && !showInput}<span class="unit"> {unit}</span>{/if}</span>
         </label>
       {/if}
       {#if showInput}
+        <span class="field">
         <input
           class="num tabular"
           aria-label={label ?? t('Value')}
           inputmode="decimal"
           {disabled}
-          value={draft ?? value.toFixed(decimals)}
+          value={draft ?? value.toFixed(decimals).replace('.', decimalSeparator())}
           oninput={(e) => (draft = (e.currentTarget as HTMLInputElement).value)}
           onblur={commitDraft}
           onkeydown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()}
-        />
+        />{#if unit}<span class="unit">{unit}</span>{/if}
+        </span>
       {/if}
     </div>
   {/if}
@@ -117,8 +118,16 @@
     display: inline-flex;
     color: var(--ui-text);
   }
+  /* Einheit als Suffix am Wertefeld, in --ui-text-3 (DESIGN.md) */
+  .field {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: none;
+  }
   .unit {
-    margin-left: 4px;
+    min-width: 1.4em;
+    font-size: var(--ui-fs-1);
     color: var(--ui-text-3);
   }
   .num {

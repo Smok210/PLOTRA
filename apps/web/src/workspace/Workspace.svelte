@@ -104,6 +104,10 @@
     lastStep = st;
   });
 
+  // Leiste des eingeklappten Panels: Name des Schritts, Taste 1–4
+  const STEP_KEYS = ['site', 'design', 'plans', 'review'] as const;
+  const stepLabel = (s: (typeof STEP_KEYS)[number]) => ({ site: t('Site'), design: t('Massing'), plans: t('Floor plans'), review: t('Review') })[s];
+
   const offs: (() => void)[] = [];
   onMount(() => {
     void ws.load();
@@ -295,6 +299,12 @@
             onLayouts={() => (reportOpen = true)}
             onShare={() => (shareOpen = true)}
           />
+        {:else}
+          <!-- eingeklapptes Panel: schmale Leiste an seiner Stelle, damit sichtbar bleibt, wie es zurückkommt -->
+          <button class="panel-reopen hk-float" aria-expanded="false" use:tooltip={{ text: t('Show panel'), shortcut: `${STEP_KEYS.indexOf(ws.step) + 1}`, placement: 'right' }} onclick={() => ws.setPanelOpen(true)}>
+            <span>{stepLabel(ws.step)}</span>
+            <Icon name="chevron-right" size={16} />
+          </button>
         {/if}
         {#if ws.step === 'plans' && plan.sheet}
           <PlanSheet />
@@ -332,8 +342,8 @@
           />
         {/if}
         {#if !docked && !floatingOpen}
-          <button class="agent-fab hk-float" aria-label={t('Open AI assistant')} use:tooltip={{ text: t('AI assistant'), description: `${t('Ask, explain, change the scenario')} · 5`, placement: 'top' }} onclick={toggleAgent}>
-            <Icon name="funke" size={20} />
+          <button class="agent-fab hk-float" aria-label={t('Open AI assistant')} use:tooltip={{ text: t('AI assistant'), description: t('Ask, explain, change the scenario'), shortcut: '5', placement: 'top' }} onclick={toggleAgent}>
+            <Icon name="chat" size={20} />
           </button>
         {/if}
         {#if ws.computing === 'generate'}
@@ -402,6 +412,28 @@
   .scene-page {
     --topbar-height: 56px;
     background: var(--ui-app);
+  }
+  .panel-reopen {
+    position: absolute;
+    top: var(--ws-gap);
+    left: var(--ws-gap);
+    z-index: 20;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 8px 0 12px;
+    border-radius: var(--ui-r);
+    font-size: var(--ui-fs-2);
+    font-weight: 500;
+    color: var(--ui-text);
+    transition: background var(--ui-fast) ease-out;
+  }
+  .panel-reopen:hover {
+    background: var(--ui-hover);
+  }
+  .panel-reopen :global(svg) {
+    color: var(--ui-text-2);
   }
   .agent-fab {
     position: absolute;

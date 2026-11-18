@@ -169,7 +169,7 @@
 <AuthLayout title={titles[step]?.[0] ?? t('Sign up')} subtitle={titles[step]?.[1]} step={{ index: stepIndex, total: STEPS.length }}>
   <form onsubmit={next} novalidate>
     {#if step === ''}
-      <TextInput bind:value={s.email} type="email" label={t('Work email')} placeholder="name@work-email.com" autocomplete="email" />
+      <TextInput bind:value={s.email} type="email" label={t('Work email')} placeholder={t('name@company.com')} autocomplete="email" />
     {:else if step === 'confirm-email'}
       <OtpInput bind:value={s.code} />
       <button type="button" class="link" onclick={resend}>{t('Resend code')}</button>

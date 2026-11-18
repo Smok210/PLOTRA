@@ -95,7 +95,7 @@
     margin: 0.35rem 0;
   }
   .difference {
-    font-size: 11px;
+    font-size: var(--ui-fs-1);
     font-weight: 600;
   }
   .positive {

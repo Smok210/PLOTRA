@@ -441,10 +441,11 @@
     untrack(() => view?.setUnderground(on, objs, level));
   });
 
-  // ---- Abstandsflächen layer: recompute 400 ms after the last change while switched on ----
+  // ---- Abstandsflächen: recompute 400 ms after the last change while switched on, and always in Baukörper/Auswerten,
+  // so the panels can say whether the variant complies even when the areas are hidden in the scene ----
   let setbackTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
-    const on = ws.showSetbacks;
+    const on = ws.showSetbacks || ws.step === 'design' || ws.step === 'review';
     void ws.objects;
     void ws.contextBuildings.entities; // neighbours throw Abstandsflächen too
     clearTimeout(setbackTimer);
@@ -1414,7 +1415,7 @@
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-sm);
     padding: 0.35rem 1.6rem 0.35rem 0.6rem;
-    font-size: 11px;
+    font-size: var(--ui-fs-1);
     color: var(--grey-700);
   }
   .nav-help span {

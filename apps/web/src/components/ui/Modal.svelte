@@ -69,7 +69,7 @@
     if (open) {
       previouslyFocused = document.activeElement;
       tick().then(() => {
-        const target = dialog?.querySelector<HTMLElement>('[autofocus], input, select, textarea') ?? dialog;
+        const target = dialog?.querySelector<HTMLElement>('[autofocus], input:not([type=checkbox]):not([type=radio]), select, textarea') ?? dialog;
         target?.focus();
       });
     } else if (previouslyFocused instanceof HTMLElement) {

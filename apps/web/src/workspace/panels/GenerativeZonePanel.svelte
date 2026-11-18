@@ -20,10 +20,11 @@
   import { DEFAULT_GENERATION_INPUTS, farFromGfa, gfaFromFar, targetRange, validateTargets, validateUnitDistribution } from '../../lib/far';
   import { centroid, footprintPolygon, pointInPolygon, polygonArea, transformPoints } from '../../lib/util/geo';
   import { deepClone, formatNumber } from '../../lib/util/math';
-  import { storage, persisted } from '../../lib/stores/ui';
+  import { storage, persisted, notify } from '../../lib/stores/ui';
   import { tooltip } from '../../lib/actions/tooltip';
   import type { GenerateOnParcelInputs, Roof, ZoneObject } from '../../lib/types';
   import { ROOF_DEFAULTS, defaultRoof } from '../../lib/scene/roofs';
+  import { siteTargets } from '../../lib/workspace/report';
   import { t } from '../../lib/i18n/index.svelte';
 
   let { zone }: { zone: ZoneObject } = $props();
@@ -87,6 +88,23 @@
     const n = Number(v.replace(/\s/g, '').replace(',', '.'));
     if (Number.isFinite(n)) (inputs as any)[key] = n;
   }
+  /** Beschriftung ohne „[m]“: die Einheit steht im Panel als Suffix am Feld, Klammern nur in Tabellenköpfen */
+  const lbl = (key: string) => t(key).replace(/\s*\[[^\]]*\]\s*$/, '');
+
+  // Rückmeldung unter „Generieren“ aus allen vorhandenen Prüfungen: GRZ der Zone gegen den Zielbereich
+  // (gleiche Rechnung wie Auswerten › Kennzahlen) und Abstandsflächen
+  const scrIssue = $derived.by(() => {
+    if (!hasBuildings) return '';
+    const z = ws.stats.statisticsZones.find((s) => s.zoneId === zone.id);
+    const v = z?.ratios.siteCoverageRatio;
+    const tg = siteTargets(ws.objects, storage.get<any[]>('buildableAreasInputs', []), zone.id);
+    if (v === undefined || !tg) return '';
+    const f = (x: number) => formatNumber(x, 2);
+    if (v > tg.scrMax + 1e-9) return t('{label} {d} above the maximum {m}', { label: t('SCR'), d: f(v - tg.scrMax), m: f(tg.scrMax) });
+    if (v < tg.scrMin - 1e-9) return t('{label} {d} below the minimum {m}', { label: t('SCR'), d: f(tg.scrMin - v), m: f(tg.scrMin) });
+    return '';
+  });
+
   /** Zahl im Feld: deutsches Komma, ganze Zahlen ohne Nachkommastelle */
   const fieldNum = (v: number, d = 1) => formatNumber(v, Number.isInteger(v) ? 0 : d);
 
@@ -120,13 +138,15 @@
   }
 
   function clearZone() {
-    ws.commit(
-      ws.objects.filter((o) => {
-        if (!['building', 'parking', 'tree'].includes(o.type) || o.properties.isLocked) return true;
-        const c = 'footprint' in o && o.footprint ? centroid(transformPoints(footprintPolygon(o.footprint), o.transformation)) : o.transformation.position;
-        return !pointInPolygon(c, zonePoly);
-      })
-    );
+    const keep = ws.objects.filter((o) => {
+      if (!['building', 'parking', 'tree'].includes(o.type) || o.properties.isLocked) return true;
+      const c = 'footprint' in o && o.footprint ? centroid(transformPoints(footprintPolygon(o.footprint), o.transformation)) : o.transformation.position;
+      return !pointInPolygon(c, zonePoly);
+    });
+    const n = ws.objects.filter((o) => o.type === 'building' && !keep.includes(o)).length;
+    ws.commit(keep);
+    // Rückmeldung, weil der Textknopf ohne Rückfrage löscht; Rückgängig bleibt über die Kopfzeile bzw. Ctrl/⌘ + Z
+    notify.info(t('{n} buildings removed. Undo with Ctrl/⌘ + Z.', { n }), t('Zone cleared'));
   }
 </script>
 
@@ -144,17 +164,17 @@
       disabled={locked}
       ontoggle={(k, on) => ((inputs as any)[k] = on)}
     />
-    <p class="hint">{TYPES.some(([k]) => !!inputs[k]) ? t('Only the marked shapes are used.') : t('None selected lets PLOTRA mix shapes.')}</p>
+    <p class="hint">{TYPES.some(([k]) => !!inputs[k]) ? TYPES.filter(([k]) => !!inputs[k]).map(([, l]) => t(l)).join(', ') : t('None selected lets PLOTRA mix shapes.')}</p>
     <div class="box-head">
-      <span class="mini-lbl" use:tooltip={{ text: t('Laubengang'), description: t('Gallery access at 9.5–12 m depth: units side by side, entered from an open gallery. Below 11 m it is used automatically, also at the corners; each wing has its gallery on one side, chosen for noise and daylight (living rooms and bedrooms towards the quiet or sunny side), and the wing that runs through to the outer corner keeps it on the courtyard side. From 11 m the corners are stair-core corner modules and the galleries face the street.') }}><Icon name="slab" size={18} />{t('Laubengang')}</span>
+      <span class="mini-lbl" use:tooltip={{ text: t('Laubengang'), description: t('Gallery access at 9.5–12 m depth: units side by side, entered from an open gallery. Below 11 m it is used automatically, also at the corners; each wing has its gallery on one side, chosen for noise and daylight (living rooms and bedrooms towards the quiet or sunny side), and the wing that runs through to the outer corner keeps it on the courtyard side. From 11 m the corners are stair-core corner modules and the galleries face the street.') }}>{t('Laubengang')}</span>
       <Toggle checked={inputs.laubengang === true} label={t('Laubengang')} hideLabel disabled={locked} onchange={(v) => (inputs.laubengang = v ? true : undefined)} />
     </div>
     {#if showDetails}
       <div class="grid2">
-        <label class="mini"><span class="ml"><Icon name="slab" size={16} />{t('Slab depth [m]')}</span><input type="number" min="6" max="30" bind:value={inputs.slabDepth} /></label>
-        <label class="mini"><span class="ml"><Icon name="lshape" size={16} />{t('L depth [m]')}</span><input type="number" min="6" max="30" bind:value={inputs.lDepth} /></label>
-        <label class="mini"><span class="ml"><Icon name="ushape" size={16} />{t('U depth [m]')}</span><input type="number" min="6" max="30" bind:value={inputs.uDepth} /></label>
-        <label class="mini"><span class="ml"><Icon name="oshape" size={16} />{t('O depth [m]')}</span><input type="number" min="6" max="30" bind:value={inputs.oDepth} /></label>
+        <label class="mini"><span class="ml">{lbl('Slab depth [m]')}</span><span class="fld"><input type="number" min="6" max="30" bind:value={inputs.slabDepth} /><span class="u">m</span></span></label>
+        <label class="mini"><span class="ml">{lbl('L depth [m]')}</span><span class="fld"><input type="number" min="6" max="30" bind:value={inputs.lDepth} /><span class="u">m</span></span></label>
+        <label class="mini"><span class="ml">{lbl('U depth [m]')}</span><span class="fld"><input type="number" min="6" max="30" bind:value={inputs.uDepth} /><span class="u">m</span></span></label>
+        <label class="mini"><span class="ml">{lbl('O depth [m]')}</span><span class="fld"><input type="number" min="6" max="30" bind:value={inputs.oDepth} /><span class="u">m</span></span></label>
       </div>
       <Select
         ariaLabel={t('Point house size')}
@@ -182,6 +202,7 @@
           disabled={locked}
           onchange={(v) => (inputs.siteDivisionActive = v === 'subdivide')}
         />
+        <span class="pick-name">{inputs.siteDivisionActive ? t('Subdivide') : t('Whole zone')}</span>
       </div>
       <div class="pair-col roof">
         <span class="hk-group-title">{t('Roof')}</span>
@@ -198,12 +219,13 @@
           disabled={locked}
           onchange={(v) => (inputs.roof = defaultRoof(v as Roof['type']))}
         />
+        <span class="pick-name">{t(({ flat: 'Flat', gable: 'Gable', truncatedGable: 'Truncated gable', monopitch: 'Pulpet' } as Record<string, string>)[inputs.roof?.type ?? 'flat'] ?? 'Flat')}</span>
       </div>
     </div>
     {#if inputs.siteDivisionActive}
       <div class="grid2">
-        <label class="mini"><span class="ml"><Icon name="road" size={16} />{t('Street width [m]')}</span><input type="number" min="0" bind:value={inputs.streetWidth} /></label>
-        <label class="mini"><span class="ml"><Icon name="block-side" size={16} />{t('Block side [m]')}</span><input type="number" min="0" bind:value={inputs.typicalBlockSideLengthTop} /></label>
+        <label class="mini"><span class="ml">{lbl('Street width [m]')}</span><span class="fld"><input type="number" min="0" bind:value={inputs.streetWidth} /><span class="u">m</span></span></label>
+        <label class="mini"><span class="ml">{lbl('Block side [m]')}</span><span class="fld"><input type="number" min="0" bind:value={inputs.typicalBlockSideLengthTop} /><span class="u">m</span></span></label>
       </div>
     {/if}
     {#if inputs.roof && inputs.roof.type !== 'flat'}
@@ -228,14 +250,13 @@
     <div class="far">
       <label class="far-lbl" for="far-in">{t('FAR')}</label>
       <input id="far-in" class="far-num" inputmode="decimal" value={formatNumber(inputs.targetFloorAreaRatio, 1)} onchange={(e) => setFar(Number((e.currentTarget as HTMLInputElement).value.replace(/\s/g, '').replace(',', '.')))} disabled={locked} />
-      <span class="far-eq">≙</span>
       <input id="gfa-in" class="gfa-num" aria-label={t('GFA [m²]')} inputmode="decimal" value={formatNumber(gfa, 0)} onchange={(e) => setGfa((e.currentTarget as HTMLInputElement).value)} disabled={locked} />
       <span class="hk-unit">{t('m² GFA')}</span>
     </div>
     <Slider value={inputs.targetFloorAreaRatio} min={0.1} max={8} step={0.1} showInput={false} oninput={setFar} disabled={locked} />
 
     <div class="height-head">
-      <span class="metric-lbl"><Icon name="height" size={15} /> {$secondary === 'floors' ? t('Avg. floors') : t('SCR')}</span>
+      <span class="metric-lbl">{$secondary === 'floors' ? t('Avg. floors') : t('SCR')}</span>
       <SegmentedControl
         label={t('Secondary target')}
         variant="toggle"
@@ -273,8 +294,8 @@
       />
     {/if}
     <div class="metric">
-      <label class="metric-lbl" for="maxh">{t('Max. height [m]')}</label>
-      <input id="maxh" class="num" inputmode="decimal" value={fieldNum(inputs.maxHeight)} onchange={(e) => setNum('maxHeight', (e.currentTarget as HTMLInputElement).value)} />
+      <label class="metric-lbl" for="maxh">{lbl('Max. height [m]')}</label>
+      <span class="fld-row"><input id="maxh" class="num" inputmode="decimal" value={fieldNum(inputs.maxHeight)} onchange={(e) => setNum('maxHeight', (e.currentTarget as HTMLInputElement).value)} /><span class="hk-unit">m</span></span>
     </div>
     {#each messages as m, i (i)}
       <Callout level={m.level}>{m.text}</Callout>
@@ -285,7 +306,7 @@
   <div class="rules">
     <Disclosure id="gz-setbacks" icon="setback" title={t('Setback areas')} summary={inputs.setbackRules!.enabled ? `${formatNumber(inputs.setbackRules!.factor, 2)} H · ${t('min.')} ${formatNumber(inputs.setbackRules!.minDepth, 1)} m` : t('Off')}>
       <div class="box-head">
-        <span class="mini-lbl" use:tooltip={{ text: t('Setback areas'), description: t('Keeps the setback area of every wall (factor × wall height, at least the minimum) on the plot or up to the street middle, free of other areas and of the neighbours\' areas. Not modelled: Baulast, 16 m privilege.') }}><Icon name="setback" size={18} />{t('Keep setback areas')}</span>
+        <span class="mini-lbl" use:tooltip={{ text: t('Setback areas'), description: t('Keeps the setback area of every wall (factor × wall height, at least the minimum) on the plot or up to the street middle, free of other areas and of the neighbours\' areas. Not modelled: Baulast, 16 m privilege.') }}>{t('Keep setback areas')}</span>
         <Toggle checked={inputs.setbackRules!.enabled} label={t('Keep setback areas')} hideLabel disabled={locked} onchange={(v) => (inputs.setbackRules = { ...inputs.setbackRules!, enabled: v })} />
       </div>
       {#if inputs.setbackRules!.enabled}
@@ -301,7 +322,7 @@
             use:tooltip={{
               text: t('Overlap within one building'),
               description: t('Setback areas of the same building may overlap, and buildings on a shared underground garage count as one building. Note: by its wording § 6 (3) SächsBO forbids overlaps also within one building, except for walls at more than 75° – check with the approval practice.')
-            }}><Icon name="overlap" size={18} />{t('Overlap within one building')}</span
+            }}>{t('Overlap within one building')}</span
           >
           <Toggle
             checked={ws.setbackOverlap}
@@ -316,18 +337,18 @@
         </div>
         <div class="grid2">
           <label class="mini"><span class="ml"><Glyph kind="setback" value={inputs.setbackRules!.factor} size={18} />{t('Factor × H')}</span><input type="number" min="0.2" max="1" step="0.05" bind:value={inputs.setbackRules!.factor} /></label>
-          <label class="mini"><span class="ml"><Icon name="dimension" size={16} />{t('Min. depth [m]')}</span><input type="number" min="0" max="10" step="0.5" bind:value={inputs.setbackRules!.minDepth} /></label>
+          <label class="mini"><span class="ml">{lbl('Min. depth [m]')}</span><span class="fld"><input type="number" min="0" max="10" step="0.5" bind:value={inputs.setbackRules!.minDepth} /><span class="u">m</span></span></label>
         </div>
       {/if}
     </Disclosure>
 
     <Disclosure id="gz-context" icon="context" title={t('Surroundings')} summary={[inputs.alignToContext !== false ? t('Lines') : '', inputs.contextHeights !== false ? t('Heights') : ''].filter(Boolean).join(' · ') || t('Off')}>
       <div class="box-head">
-        <span class="mini-lbl" use:tooltip={{ text: t('Take up building lines'), description: t('Street facades step back to the line of the neighbouring buildings along the same street, where the setback areas allow it.') }}><Icon name="building-line" size={18} />{t('Take up building lines')}</span>
+        <span class="mini-lbl" use:tooltip={{ text: t('Take up building lines'), description: t('Street facades step back to the line of the neighbouring buildings along the same street, where the setback areas allow it.') }}>{t('Take up building lines')}</span>
         <Toggle checked={inputs.alignToContext !== false} label={t('Take up building lines')} hideLabel disabled={locked} onchange={(v) => (inputs.alignToContext = v)} />
       </div>
       <div class="box-head">
-        <span class="mini-lbl" use:tooltip={{ text: t('Stagger heights'), description: t('Section heights follow the neighbouring buildings (±3 storeys around the height from the target FAR); setback areas are re-checked.') }}><Icon name="stagger" size={18} />{t('Stagger heights')}</span>
+        <span class="mini-lbl" use:tooltip={{ text: t('Stagger heights'), description: t('Section heights follow the neighbouring buildings (±3 storeys around the height from the target FAR); setback areas are re-checked.') }}>{t('Stagger heights')}</span>
         <Toggle checked={inputs.contextHeights !== false} label={t('Stagger heights')} hideLabel disabled={locked} onchange={(v) => (inputs.contextHeights = v)} />
       </div>
     </Disclosure>
@@ -350,11 +371,11 @@
         </div>
       </div>
       <div class="box-head">
-        <span class="mini-lbl" use:tooltip={{ text: t('High point as point house'), description: t('The high point is split off the block as a free-standing point house with a rectangular or square footprint and an inner core, deepened towards the courtyard where the Abstandsflächen allow it.') }}><Icon name="point-house" size={18} />{t('High point as point house')}</span>
+        <span class="mini-lbl" use:tooltip={{ text: t('High point as point house'), description: t('The high point is split off the block as a free-standing point house with a rectangular or square footprint and an inner core, deepened towards the courtyard where the Abstandsflächen allow it.') }}>{t('High point as point house')}</span>
         <Toggle checked={inputs.accentShape === 'point'} label={t('High point as point house')} hideLabel disabled={locked} onchange={(v) => (inputs.accentShape = v ? 'point' : 'section')} />
       </div>
       <div class="box-head">
-        <span class="mini-lbl" use:tooltip={{ text: t('Stay below high-rise limit'), description: t('Top floor level at most 22 m above ground (SächsBO § 2 (4) No. 1); above it high-rise rules apply, e.g. a second structural escape route.') }}><Icon name="max-height" size={18} />{t('Stay below high-rise limit')}</span>
+        <span class="mini-lbl" use:tooltip={{ text: t('Stay below high-rise limit'), description: t('Top floor level at most 22 m above ground (SächsBO § 2 (4) No. 1); above it high-rise rules apply, e.g. a second structural escape route.') }}>{t('Stay below high-rise limit')}</span>
         <Toggle checked={!!inputs.stayBelowHighRise} label={t('Stay below high-rise limit')} hideLabel disabled={locked} onchange={(v) => (inputs.stayBelowHighRise = v)} />
       </div>
     </Disclosure>
@@ -395,11 +416,11 @@
         disabled={locked}
         onchange={(v) => setParkingMode(v as ParkingMode)}
       />
-      <Slider icon="car" label={t('Parking ratio')} unit={t('spots/unit')} value={inputs.targetParkingRatio} min={0} max={2} step={0.05} decimals={2} onchange={(v) => (inputs.targetParkingRatio = v)} />
+      <Slider label={t('Parking ratio')} unit={t('spots/unit')} value={inputs.targetParkingRatio} min={0} max={2} step={0.05} decimals={2} onchange={(v) => (inputs.targetParkingRatio = v)} />
       {#if parkingMode !== 'courtyard'}
         {#if parkingMode !== 'surface'}
           <div class="metric">
-            <span class="mini-lbl" use:tooltip={{ text: t('Max. basement levels'), description: t('The underground garage gets as many levels as the demand needs, at most this many; a shortfall is reported.') }}><Icon name="basement" size={18} />{t('Max. basement levels')}</span>
+            <span class="mini-lbl" use:tooltip={{ text: t('Max. basement levels'), description: t('The underground garage gets as many levels as the demand needs, at most this many; a shortfall is reported.') }}>{t('Max. basement levels')}</span>
             <NumberStepper value={inputs.maxUndergroundLevels ?? 2} onchange={(v) => (inputs.maxUndergroundLevels = v)} min={1} max={6} size="sm" label={t('Max. basement levels')} />
           </div>
         {/if}
@@ -415,25 +436,41 @@
             </div>
           </div>
         {/if}
-        <Slider icon="aisle" label={t('Drive aisle width')} unit="m" value={pl.aisleWidth ?? 6.5} min={parkingMode === 'garage' ? 5.5 : minAisleWidth(pl.spotAngle ?? 90)} max={10} step={0.1} decimals={1} onchange={(v) => setParkingLayout({ aisleWidth: v })} />
-        <Slider icon="spot-width" label={t('Spot width')} unit="m" value={pl.spotWidth ?? 2.5} min={2} max={4} step={0.1} decimals={1} onchange={(v) => setParkingLayout({ spotWidth: v })} />
-        <Slider icon="spot-depth" label={t('Spot depth')} unit="m" value={pl.spotDepth ?? 5} min={4} max={7} step={0.1} decimals={1} onchange={(v) => setParkingLayout({ spotDepth: v })} />
+        <Slider label={t('Drive aisle width')} unit="m" value={pl.aisleWidth ?? 6.5} min={parkingMode === 'garage' ? 5.5 : minAisleWidth(pl.spotAngle ?? 90)} max={10} step={0.1} decimals={1} onchange={(v) => setParkingLayout({ aisleWidth: v })} />
+        <Slider label={t('Spot width')} unit="m" value={pl.spotWidth ?? 2.5} min={2} max={4} step={0.1} decimals={1} onchange={(v) => setParkingLayout({ spotWidth: v })} />
+        <Slider label={t('Spot depth')} unit="m" value={pl.spotDepth ?? 5} min={4} max={7} step={0.1} decimals={1} onchange={(v) => setParkingLayout({ spotDepth: v })} />
       {:else}
         <p class="hint">{t('A maximum of 1 will be used per parcel')}</p>
       {/if}
     </Disclosure>
   </div>
 
-  {#if hasBuildings}
-    <Callout level="warning">{t('Generating will replace all existing buildings on this zone.')}</Callout>
-  {/if}
   {#if area < 400}
     <Callout level="error">{t('This zone is below 400 m² and cannot be used for generation. You can still draw buildings on it manually.')}</Callout>
   {/if}
 
+  <!-- Hinweis, Knopf, Ergebnis und Entfernen in einer haftenden Fußzeile: die Rückmeldung steht dort, wo generiert wird -->
   <div class="footer">
+    {#if hasBuildings}
+      <p class="note">{t('Generating will replace all existing buildings on this zone.')}</p>
+    {/if}
     <Button variant="primary" stretch loading={busy} disabled={locked || errors.length > 0 || !!unitError || area < 400} onclick={generate}>{t('Generate')}</Button>
-    <IconButton shape="square" variant="secondary" icon="eraser" label={t('Remove buildings from zone')} placement="top" disabled={locked || !hasBuildings} onclick={clearZone} />
+    {#if hasBuildings}
+      <!-- Ergebnis der Prüfungen (laufen im Hintergrund) direkt unter „Generieren“, mit Weg zu Auswerten -->
+      <!-- je Prüfung eine Zeile; Warnfarbe nur an der Zeile, die verletzt ist -->
+      <div class="result" role="status">
+        {#if scrIssue}<span class="bad">{scrIssue}</span>{/if}
+        {#if ws.setbacksLoading && !ws.setbacks}<span>{t('Checking…')}</span>
+        {:else if ws.setbacks?.violations}<span class="bad">{t('Setback areas: {n} wall(s) violate', { n: ws.setbacks.violations })}</span>
+        {:else if ws.setbacks}<span>{t('Setback areas kept')}</span>{/if}
+      </div>
+      <div class="result-actions">
+        {#if !locked}
+          <button type="button" class="text-link remove" onclick={clearZone}>{t('Remove buildings from zone')}</button>
+        {/if}
+        <button type="button" class="text-link review" onclick={() => ws.setStep('review')}>{t('Review')}<Icon name="chevron-right" size={14} /></button>
+      </div>
+    {/if}
   </div>
 </div>
 
@@ -510,18 +547,13 @@
     outline: none;
     border-color: var(--ui-accent);
   }
+  /* GFZ im Standardfeld: die Bedeutung trägt die Beschriftung, nicht die Schriftgröße */
   .far-num {
-    width: 4.5rem;
-    height: 40px;
-    font-size: 22px;
+    width: 4rem;
     font-weight: 600;
-    letter-spacing: -0.01em;
-  }
-  .far-eq {
-    color: var(--ui-text-3);
-    margin-left: auto;
   }
   .gfa-num {
+    margin-left: auto;
     width: 5.5rem;
     font-weight: 500;
   }
@@ -570,6 +602,50 @@
     color: var(--ui-text-2);
     line-height: 1.4;
   }
+  .pick-name {
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  .result {
+    display: flex;
+    flex-direction: column;
+    font-size: var(--ui-fs-1);
+    line-height: 1.4;
+    color: var(--ui-text-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .result .bad {
+    color: var(--ui-warn-ink, var(--ui-warn));
+  }
+  .result-actions {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .text-link.review {
+    margin-left: auto;
+  }
+  .note {
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+    line-height: 1.4;
+  }
+  .text-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font-size: var(--ui-fs-1);
+    font-weight: 500;
+    color: var(--ui-accent-strong);
+  }
+  .text-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .text-link.remove {
+    color: var(--ui-text-2);
+    font-weight: 400;
+  }
   .metric {
     display: flex;
     justify-content: space-between;
@@ -617,18 +693,38 @@
     color: var(--ui-text-2);
     gap: 3px;
   }
+  /* Feld mit Einheit als Suffix in --ui-text-3 */
+  .fld {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .fld .u {
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-3);
+  }
+  .fld-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
   .mini input {
+    flex: 1;
+    min-width: 0;
     border: 1px solid var(--ui-line);
     border-radius: var(--ui-r-sm);
     padding: 4px 7px;
     font-size: var(--ui-fs-2);
     color: var(--ui-text);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
   }
   .rules {
     border-bottom: 1px solid var(--ui-line);
   }
   .footer {
     display: flex;
+    flex-direction: column;
     gap: 6px;
     position: sticky;
     bottom: -18px;

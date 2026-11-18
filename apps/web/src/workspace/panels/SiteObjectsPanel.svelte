@@ -63,6 +63,7 @@
   <li>
     <div class="group-row">
       <span class="expand static"><Icon name="image" size={16} /><span>{t('Reference images')}</span><span class="count">0</span></span>
+      <span class="eye-slot" aria-hidden="true"></span>
     </div>
     <p class="empty-row">{t('No reference images')}</p>
   </li>
@@ -107,6 +108,7 @@
         <span>{t('Context trees')}</span>
         <span class="count">{ws.contextCounts.trees}</span>
       </button>
+      <span class="eye-slot" aria-hidden="true"></span>
     </div>
     {#if open === 'trees'}
       {#if !ct.entities.length}
@@ -190,10 +192,17 @@
     margin-right: 0.4rem;
     color: var(--grey-400);
   }
+  /* Platz des Auges auch ohne Schalter: alle Zähler stehen auf einer rechten Achse */
+  .eye-slot {
+    flex: none;
+    width: 1.75rem;
+  }
+  .count {
+    font-variant-numeric: tabular-nums;
+  }
   .empty-row {
-    font-size: var(--fs-2xs);
-    color: var(--grey-400);
-    font-style: italic;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
     padding: 0.15rem 0 0.4rem 2.6rem;
   }
   .items li button {

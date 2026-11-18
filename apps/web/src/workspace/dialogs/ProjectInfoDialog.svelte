@@ -150,7 +150,7 @@
     font-size: var(--fs-xl);
   }
   .small {
-    font-size: var(--fs-2xs);
+    font-size: var(--ui-fs-1);
   }
   .detail-wrapper {
     display: grid;

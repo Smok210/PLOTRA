@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from '../../lib/i18n/index.svelte';
+  import { t, decimalSeparator } from '../../lib/i18n/index.svelte';
   // − | Wert | +  mit Clamp; −/+ an Grenzen deaktiviert. Direkteingabe wird beim Verlassen geklemmt.
   import { clampStep } from '../../lib/util/math';
   import Icon from './Icon.svelte';
@@ -31,7 +31,7 @@
   }
   function onBlur() {
     editing = false;
-    const n = parseFloat(draft.replace(',', '.'));
+    const n = parseFloat(draft.replace(/\s/g, '').replace(',', '.'));
     if (!Number.isNaN(n)) commit(n);
   }
 </script>
@@ -46,10 +46,10 @@
     inputmode="decimal"
     aria-label={label}
     {disabled}
-    value={editing ? draft : value.toFixed(decimals)}
+    value={editing ? draft : value.toFixed(decimals).replace('.', decimalSeparator())}
     onfocus={() => {
       editing = true;
-      draft = value.toFixed(decimals);
+      draft = value.toFixed(decimals).replace('.', decimalSeparator());
     }}
     oninput={(e) => (draft = (e.currentTarget as HTMLInputElement).value)}
     onblur={onBlur}

@@ -79,7 +79,11 @@
 
 <div class="view-toolbar" use:clickOutside={() => (menu = null)}>
   <div class="group hk-float">
-    <button class="text-btn" class:active={ws.viewMode === '3d'} aria-label={t('3D')} aria-pressed={ws.viewMode === '3d'} onclick={() => (ws.viewMode = ws.viewMode === '3d' ? '2d' : '3d')}>
+    <button
+      class="text-btn"
+      aria-label={ws.viewMode === '3d' ? t('Switch to top view (2D)') : t('Switch to 3D view')}
+      use:tooltip={{ text: ws.viewMode === '3d' ? t('Switch to top view (2D)') : t('Switch to 3D view'), placement: 'top' }}
+      onclick={() => (ws.viewMode = ws.viewMode === '3d' ? '2d' : '3d')}>
       {ws.viewMode === '3d' ? '3D' : '2D'}
     </button>
     <IconButton shape="square" icon="walk" label={t('Pedestrian view')} description={t('Click a spot on the ground, then look around by dragging and walk with W/A/S/D or the arrow keys. Esc ends it.')} placement="top" selected={ws.walkMode !== 'off'} onclick={() => (ws.walkMode = ws.walkMode === 'off' ? 'placing' : 'off')} />
@@ -115,9 +119,9 @@
       {/if}
       {#if ws.colorBy === 'heights'}
         <ul class="legend">
-          <li><span class="color-dot" style:background-color="#5b4ba3"></span><span class="legend-label">{t('Building roofs')}</span></li>
-          <li><span class="color-dot" style:background-color="#8fc4b5"></span><span class="legend-label">{t('Terrain')}</span></li>
-          <li><span class="color-dot" style:background-color="#c9bfe4"></span><span class="legend-label">{t('Context buildings')}</span></li>
+          <li><span class="color-dot marker" style:background-color="#ffffff" style:border-color="#5b4ba3"></span><span class="legend-label">{t('Building roofs')}</span></li>
+          <li><span class="color-dot marker" style:background-color="#eef4f1" style:border-color="#8fc4b5"></span><span class="legend-label">{t('Terrain')}</span></li>
+          <li><span class="color-dot marker" style:background-color="#f3f1f7" style:border-color="#c9bfe4"></span><span class="legend-label">{t('Context buildings')}</span></li>
         </ul>
         <span class="note">
           {ws.terrain3d
@@ -202,7 +206,7 @@
           {#if ws.setbacksLoading && !ws.setbacks}{t('Checking…')}
           {:else if !ws.setbacks}{t('No buildings to check.')}
           {:else if ws.setbacks.violations}{t('{n} wall(s) violate · {area} m² off the plot or overlapping', { n: ws.setbacks.violations, area: Math.round(ws.setbacks.conflictArea) })}
-          {:else}{t('All {n} areas OK (0.4 H, min. 3 m)', { n: ws.setbacks.areas.length })}{/if}
+          {:else}{t('All {n} areas kept', { n: ws.setbacks.areas.length })}<span class="rule">{formatNumber(0.4, 2)} H · {t('min.')} {formatNumber(3, 1)} m</span>{/if}
         </span>
       {/if}
       <Toggle checked={ws.showParcels} label={t('Parcel boundaries')} onchange={(v) => ws.setShowParcels(v)} />
@@ -291,7 +295,7 @@
   .cam-ends {
     display: flex;
     justify-content: space-between;
-    font-size: var(--fs-2xs, 11px);
+    font-size: var(--ui-fs-1);
     color: var(--grey-500);
     margin-top: -0.2rem;
   }
@@ -362,7 +366,7 @@
     flex-direction: column;
     line-height: 1.3;
     color: var(--ui-text-2);
-    font-size: 11px;
+    font-size: var(--ui-fs-1);
   }
   .site-fig b {
     font-size: var(--ui-fs-2);
@@ -545,6 +549,13 @@
     border: 1px solid var(--grey-300);
     border-radius: 50%;
   }
+  /* Höhenmarken: Legende zeigt die Marke selbst (Fläche + Kante wie HEIGHT_LABEL_STYLES in SceneView) */
+  .color-dot.marker {
+    width: 1rem;
+    height: 0.625rem;
+    border-width: 1.5px;
+    border-radius: 3px;
+  }
   .legend-label {
     min-width: 0;
     overflow-wrap: anywhere;
@@ -558,8 +569,12 @@
   .note.bad {
     color: var(--ui-warn);
   }
+  .note :global(.rule) {
+    display: block;
+    color: var(--ui-text-3);
+  }
   .note {
-    font-size: var(--fs-2xs, 11px);
+    font-size: var(--ui-fs-1);
     color: var(--grey-500);
     margin-top: -0.35rem;
   }

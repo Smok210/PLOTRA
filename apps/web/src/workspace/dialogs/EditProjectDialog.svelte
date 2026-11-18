@@ -91,7 +91,7 @@
     resize: vertical;
   }
   .count {
-    font-size: var(--fs-2xs);
+    font-size: var(--ui-fs-1);
     text-align: right;
     display: block;
   }

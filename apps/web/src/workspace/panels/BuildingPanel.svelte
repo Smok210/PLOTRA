@@ -24,6 +24,7 @@
   import { DEFAULT_UNIT_DISTRIBUTION } from '../../lib/far';
   import { clampStep, deepClone, formatNumber } from '../../lib/util/math';
   import { tooltip } from '../../lib/actions/tooltip';
+  import { notify } from '../../lib/stores/ui';
   import Toggle from '../../components/ui/Toggle.svelte';
   import type { Alignment, BuildingObject, Roof, UnitDistributionEntry } from '../../lib/types';
   import { ROOF_DEFAULTS, defaultRoof } from '../../lib/scene/roofs';
@@ -254,7 +255,7 @@
     const n = pts.length - 1;
     const c = pts.slice(0, n).reduce((a, p) => ({ x: a.x + p.x / n, y: a.y + p.y / n }), { x: 0, y: 0 });
     const rot = ((building.transformation?.rotation ?? 0) * Math.PI) / 180;
-    const compass = [t('N'), t('E'), t('S'), t('W')];
+    const compass = [t('North'), t('East'), t('South'), t('West')];
     return Array.from({ length: n }, (_, i) => {
       const a = pts[i];
       const b = pts[i + 1];
@@ -331,6 +332,7 @@
       b.detailing = { type: 'basic', floors: basicFloors(n).map((f, i) => (i === 0 ? f : { ...f, height: fh })), niaToGfaRatio: 0.8 };
       return b;
     });
+    notify.info(t('Undo with Ctrl/⌘ + Z.'), t('Type plans removed'));
   }
 </script>
 
@@ -352,7 +354,7 @@
 
   {#if targetIndex !== null && variants.length > 1}
     <div class="field">
-      <span class="lbl ic"><Icon name="layout" size={16} />{t('Division variants')}<span class="muted">· {t('Section {n}', { n: targetIndex + 1 })}</span></span>
+      <span class="lbl ic">{t('Division variants')}<span class="muted">· {t('Section {n}', { n: targetIndex + 1 })}</span></span>
       <div class="variants" role="radiogroup" aria-label={t('Division variants')}>
         {#each variants as v (v.typologyId + '/' + v.variantId)}
           {@const sh = oriented.get(variantKey(v))}
@@ -372,8 +374,7 @@
               <img class="thumb" src="data:image/svg+xml;base64,{v.thumbnailBase64}" alt="" draggable="false" />
             {/if}
             <span class="mix">{mixLabel(v)}</span>
-            <span class="area">{formatNumber(v.nia, -1)} m²</span>
-            {#if v.current}<span class="cur-badge"><Icon name="check" size={12} />{t('Current')}</span>{/if}
+            <span class="area">{formatNumber(v.nia, -1)} m²{#if v.current} · {t('Current')}{/if}</span>
           </button>
         {/each}
       </div>
@@ -381,22 +382,28 @@
   {/if}
 
   <div class="row-field">
-    <span class="lbl ic"><Glyph kind="floors" value={floors} size={20} />{t('Floors')}</span>
+    <span class="lbl">{t('Floors')}</span>
     <NumberStepper value={floors} min={1} max={20} label={t('Floors')} size="sm" disabled={locked || busy} onchange={setFloors} />
   </div>
 
-  <Slider icon="floor-height" label={t('Floor height')} unit="m" value={floorHeight} min={2} max={6} step={0.1} decimals={1} disabled={locked || busy || building.detailing.type === 'volume'} onchange={setFloorHeight} />
+  <Slider label={t('Floor height')} unit="m" value={floorHeight} min={2} max={6} step={0.1} decimals={1} disabled={locked || busy || building.detailing.type === 'volume'} onchange={setFloorHeight} />
 
   {#if building.footprint.type === 'polyline'}
     <div class="field">
       <span class="lbl">{t('Alignment')}</span>
-      <div class="align" role="radiogroup" aria-label={t('Alignment')}>
-        {#each [['left', 'Left', 'align-left'], ['center', 'Center', 'align-center'], ['right', 'Right', 'align-right']] as [v, l, ic] (v)}
-          <button role="radio" aria-checked={alignment === v} class="align-card" class:checked={alignment === v} disabled={locked || busy} onclick={() => setAlignment(v as Alignment)}>
-            <Icon name={ic} size={18} />{t(l)}
-          </button>
-        {/each}
-      </div>
+      <PictoPicker
+        label={t('Alignment')}
+        compact
+        value={alignment as string}
+        options={[
+          { value: 'left', icon: 'align-left', label: t('Left') },
+          { value: 'center', icon: 'align-center', label: t('Center') },
+          { value: 'right', icon: 'align-right', label: t('Right') }
+        ]}
+        disabled={locked || busy}
+        onchange={(v) => setAlignment(v as Alignment)}
+      />
+      <span class="pick-name">{t(({ left: 'Left', center: 'Center', right: 'Right' } as Record<string, string>)[alignment as string] ?? 'Center')}</span>
     </div>
   {/if}
 
@@ -415,6 +422,7 @@
       disabled={locked || busy}
       onchange={(v) => setRoof(v as any)}
     />
+    <span class="pick-name">{t(({ flat: 'Flat', gable: 'Gable', truncatedGable: 'Truncated gable', monopitch: 'Pulpet' } as Record<string, string>)[roofType as string] ?? 'Flat')}</span>
     {#if roof.type !== 'flat'}
       {#if !polylineFootprint}<p class="roof-note">{t('Roof shapes are drawn for line buildings only.')}</p>{/if}
       {#snippet pitchGlyph()}<Glyph kind="pitch" value={roof.angle} roof={roof.type as any} size={22} />{/snippet}
@@ -431,7 +439,7 @@
         onchange={(v) => setRoofField('angle', v)}
       />
       {#if roof.type === 'truncatedGable'}
-        <Slider icon="cap-height" label={t('Cap height')} unit="m" value={roof.capHeight} min={ROOF_DEFAULTS.minCap} max={ROOF_DEFAULTS.maxCap} step={0.1} decimals={1} disabled={locked} onchange={(v) => setRoofField('capHeight', v)} />
+        <Slider label={t('Cap height')} unit="m" value={roof.capHeight} min={ROOF_DEFAULTS.minCap} max={ROOF_DEFAULTS.maxCap} step={0.1} decimals={1} disabled={locked} onchange={(v) => setRoofField('capHeight', v)} />
       {/if}
       {#if roof.type === 'monopitch'}
         <span use:tooltip={{ text: t('Flip slope'), description: t('Let the roof rise towards the other facade instead.') }}>
@@ -451,7 +459,7 @@
   {#if genOpen}
     <div class="gen">
       {#if building.footprint.type === 'polyline'}
-        <Slider icon="dimension" label={t('Width')} unit="m" value={width} min={6} max={30} step={0.5} decimals={1} disabled={locked || busy} onchange={setWidth} />
+        <Slider label={t('Width')} unit="m" value={width} min={6} max={30} step={0.5} decimals={1} disabled={locked || busy} onchange={setWidth} />
         {#if det && sides.length >= 2}
           <div class="field">
             <div class="row-field">
@@ -463,12 +471,14 @@
             {#each sides as sd, i (i)}
               <div class="side-row">
                 <span class="side-lbl">{t('Side {n}', { n: i + 1 })} · {sd.dir} · {formatNumber(sd.length, 0)} m</span>
+                <div class="side-ctrl">
                 <NumberStepper size="sm" value={sd.depth} min={6} max={30} step={0.5} decimals={1} disabled={locked || busy} onchange={(v) => setSideDepth(i, v)} />
+                {#if lgPossible(sd.depth)}
                 <Select
                   size="small"
                   ariaLabel={t('Access')}
                   value={accessValue(sd)}
-                  disabled={locked || busy || !lgPossible(sd.depth)}
+                  disabled={locked || busy}
                   options={[
                     { value: 'auto', label: t('Automatic') },
                     { value: 'lg', label: t('Laubengang') },
@@ -476,8 +486,14 @@
                   ]}
                   onchange={(v) => setSideAccess(i, v as 'auto' | 'lg' | 'sp')}
                 />
+                {/if}
+                </div>
               </div>
             {/each}
+            {#if sides.some((sd) => !lgPossible(sd.depth))}
+              <!-- statt gesperrter Auswahlfelder einmal der Grund, warum es dort keine Wahl der Erschließung gibt -->
+              <p class="side-note">{t('Gallery access only at 9.5–12 m depth')}</p>
+            {/if}
           </div>
         {/if}
       {/if}
@@ -495,27 +511,56 @@
     <span class="grow" use:tooltip={{ text: t('Regenerate type plans from the current generative settings.'), placement: 'top' }}>
       <Button variant="primary" stretch loading={busy} disabled={locked || building.footprint.type !== 'polyline'} onclick={generateTypePlans}>{t('Generate type plans')}</Button>
     </span>
-    <IconButton shape="square" variant="secondary" icon="eraser" label={t('Remove type plans')} placement="top" disabled={!det || locked || busy} onclick={removeTypePlans} />
+    <!-- wie im Generator: Entfernen als leiser Textlink unter dem Hauptknopf, nicht als gleichrangiges Symbol daneben -->
+    {#if det && !locked}
+      <button type="button" class="text-link" disabled={busy} onclick={removeTypePlans}>{t('Remove type plans')}</button>
+    {/if}
   </div>
 </div>
 
 <style>
+  /* je Seite zwei Zeilen: Beschriftung in voller Breite, darunter Tiefe und Erschließung */
   .side-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    gap: 0.4rem;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .side-row + .side-row {
+    margin-top: 4px;
+  }
+  .side-ctrl {
+    display: flex;
+    gap: 8px;
     align-items: center;
+    justify-content: space-between;
   }
   .side-lbl {
     font-size: var(--ui-fs-1);
-    color: var(--grey-600);
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    color: var(--ui-text-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .side-note {
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+    line-height: 1.35;
+    margin-top: 4px;
+  }
+  .pick-name {
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  .text-link {
+    align-self: flex-start;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  .text-link:hover:not(:disabled) {
+    color: var(--ui-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .roof-note {
-    font-size: var(--fs-2xs, 11px);
+    font-size: var(--ui-fs-1);
     color: var(--grey-500);
   }
   .building-panel {
@@ -549,32 +594,6 @@
     color: var(--grey-400);
     cursor: help;
   }
-  .align {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 0.4rem;
-  }
-  .align-card {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.2rem;
-    padding: 8px 2px 6px;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r);
-    background: var(--ui-surface);
-    font-size: 11px;
-    font-weight: 500;
-    color: var(--ui-text-2);
-  }
-  .align-card.checked {
-    background: var(--ui-accent-soft);
-    color: var(--ui-accent-strong);
-    border-color: var(--ui-accent-line);
-  }
-  .align-card:disabled {
-    opacity: 0.5;
-  }
   .muted {
     color: var(--ui-text-3, var(--grey-400));
     font-weight: 400;
@@ -588,25 +607,25 @@
     overflow-y: auto;
     padding-right: 2px;
   }
+  /* Varianten ohne Rahmen: gewählt nur Flieder-Fläche, Hover grey-50 */
   .variant-card {
     position: relative;
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 3px;
-    padding: 5px 5px 6px;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r);
-    background: var(--ui-surface);
+    gap: 4px;
+    padding: 4px;
+    border: 0;
+    border-radius: var(--ui-r-sm, 3px);
+    background: transparent;
     text-align: left;
     cursor: pointer;
   }
-  .variant-card:hover:not(:disabled) {
-    border-color: var(--ui-accent-line);
+  .variant-card:hover:not(:disabled):not(.checked) {
+    background: var(--grey-50);
   }
   .variant-card.checked {
     background: var(--ui-accent-soft);
-    border-color: var(--ui-accent-line);
   }
   .variant-card:disabled {
     opacity: 0.55;
@@ -616,8 +635,8 @@
     width: 100%;
     height: auto;
     aspect-ratio: 16 / 10;
-    border-radius: calc(var(--ui-r) - 3px);
-    background: var(--ui-sunken);
+    border-radius: 2px;
+    background: var(--ui-surface);
     display: block;
     overflow: hidden;
   }
@@ -640,35 +659,23 @@
     line-height: 1.25;
   }
   .variant-card .area {
-    font-size: var(--fs-2xs, 11px);
+    font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
-  }
-  .variant-card .cur-badge {
-    position: absolute;
-    top: 6px;
-    right: 6px;
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    padding: 1px 5px 1px 3px;
-    border-radius: var(--ui-r-sm);
-    background: var(--ui-accent-strong, var(--green-600));
-    color: #fff;
-    font-size: 10px;
-    font-weight: 600;
+    font-variant-numeric: tabular-nums;
   }
   .collapsible {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    font-size: var(--fs-sm);
+    margin-top: 4px;
+    padding-top: 14px;
+    border-top: 1px solid var(--ui-line);
+    font-size: var(--ui-fs-2);
     color: var(--ui-text);
     font-weight: 500;
   }
+  /* Abschnitt ohne Fläche: nur die Haarlinie über dem Aufklapper trennt */
   .gen {
-    background: var(--ui-sunken);
-    border-radius: var(--radius-md);
-    padding: 0.75rem;
     display: flex;
     flex-direction: column;
     gap: 0.9rem;
@@ -677,9 +684,8 @@
     display: flex;
     justify-content: space-between;
     gap: 8px;
-    padding: 8px 10px;
-    border-radius: var(--ui-r);
-    background: var(--ui-sunken);
+    padding-top: 12px;
+    border-top: 1px solid var(--ui-line);
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
   }
@@ -694,6 +700,7 @@
   }
   .footer {
     display: flex;
+    flex-direction: column;
     gap: 6px;
     position: sticky;
     bottom: -16px;

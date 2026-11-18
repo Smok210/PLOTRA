@@ -127,7 +127,7 @@
     margin: 0 auto;
     gap: 0.25rem 1.25rem;
     flex-wrap: wrap;
-    font-size: var(--fs-2xs);
+    font-size: var(--ui-fs-1);
     color: var(--grey-500);
   }
   .legal a {

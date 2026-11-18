@@ -177,7 +177,7 @@
     font-weight: 600;
   }
   .meta {
-    font-size: 11px;
+    font-size: var(--ui-fs-1);
     color: var(--ui-text-3);
     white-space: nowrap;
     overflow: hidden;

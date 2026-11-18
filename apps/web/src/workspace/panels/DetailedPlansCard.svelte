@@ -5,6 +5,7 @@
   // maßstäbliche Vorschauen mit echten Wänden, alle im gleichen Maßstab (planThumbs.ts).
   import { untrack } from 'svelte';
   import Icon from '../../components/ui/Icon.svelte';
+  import { tooltip } from '../../lib/actions/tooltip';
   import Button from '../../components/ui/Button.svelte';
   import Select from '../../components/ui/Select.svelte';
   import Disclosure from '../../components/ui/Disclosure.svelte';
@@ -230,14 +231,11 @@
     <ul class="det-list">
       <li><span class="det-k">{t('Building law')}</span><span class="det-v" class:own={lawOverridden}>{lawText}</span></li>
       <li><span class="det-k">{t('Street noise')}</span><span class="det-v" class:own={noiseFallback}>{noiseText}</span></li>
-      <li><span class="det-k">{t('Main wind direction')}</span><span class="det-v" class:own={windOverridden}>{windText}</span></li>
+      <li><span class="det-k">{t('Main wind direction')}</span><span class="det-v" class:own={windOverridden} use:tooltip={{ text: t('Main wind direction'), description: windAttribution || undefined, disabled: !windAttribution }}>{windText}</span></li>
     </ul>
   </div>
   {#if lawNote}
     <p class="warn"><Icon name="alert" size={13} /><span>{lawNote}</span></p>
-  {/if}
-  {#if windAttribution}
-    <p class="hint attribution">{windAttribution}</p>
   {/if}
 
   {#if editing}
@@ -333,7 +331,8 @@
     </div>
   {:else}
     <!-- solange der Standort bestimmt wird, wartet die Berechnung: sonst liefe sie mit einem Landesrecht, das die Karte noch nicht zeigt -->
-    <Button variant={job && current ? 'secondary' : 'primary'} size="small" icon={pro ? 'refresh' : 'lock'} stretch disabled={readOnly || (detailedPlans.detecting && !lawOverridden)} onclick={() => start('normal')}>
+    <!-- Grünblau nur, wenn die Aktion auch ausführbar ist; ohne Pro kein leuchtender gesperrter Hauptknopf -->
+    <Button variant={job && current || !pro ? 'secondary' : 'primary'} icon={pro ? 'refresh' : 'lock'} stretch disabled={readOnly || (detailedPlans.detecting && !lawOverridden)} onclick={() => start('normal')}>
       {job && current ? t('Calculate again') : t('Calculate floor plans')}
     </Button>
     <p class="cost">{pro ? t('2 credits per building · unchanged sections come from the cache for free') : t('Available from the Pro plan')}</p>
@@ -560,12 +559,13 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
   }
   .det-list li {
     display: flex;
     flex-direction: column;
-    gap: 1px;
+    gap: 2px;
+    line-height: 1.4;
   }
   .det-k {
     color: var(--ui-text-2);
@@ -573,6 +573,7 @@
   .det-v {
     min-width: 0;
     font-size: var(--ui-fs-2);
+    line-height: 1.4;
     color: var(--ui-text);
   }
   .det-v.own {

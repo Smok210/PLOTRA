@@ -89,7 +89,6 @@
   }
   .empty {
     color: var(--grey-500);
-    font-style: italic;
   }
   .list {
     list-style: none;

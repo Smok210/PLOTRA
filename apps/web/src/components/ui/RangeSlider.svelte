@@ -118,7 +118,7 @@
     left: 0;
     right: 0;
     top: 22px;
-    font-size: var(--fs-2xs);
+    font-size: var(--ui-fs-1);
     color: var(--grey-500);
     font-variant-numeric: tabular-nums;
   }

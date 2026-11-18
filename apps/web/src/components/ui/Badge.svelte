@@ -13,7 +13,7 @@
   .badge {
     display: inline-flex;
     align-items: center;
-    font-size: var(--fs-2xs);
+    font-size: var(--ui-fs-1);
     font-weight: 600;
     padding: 2px 7px;
     border-radius: var(--radius-xs);

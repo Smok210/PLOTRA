@@ -102,16 +102,16 @@
   .scene-legend {
     position: absolute;
     /* freier Streifen unter dem Schritt-Panel, rechts neben dem Assistenten-Knopf (48 px) */
-    left: calc(var(--ws-gap) + 60px);
-    bottom: calc(var(--ws-gap) + 4px);
+    left: calc(var(--ws-gap) + 56px);
+    bottom: var(--ws-gap);
     z-index: 24;
   }
   .toggle {
-    width: 40px;
-    height: 40px;
+    width: 48px;
+    height: 48px;
     display: grid;
     place-items: center;
-    border-radius: 50%;
+    border-radius: var(--ui-r);
     color: var(--ui-text-2);
     transition: background var(--ui-fast, 140ms), color var(--ui-fast, 140ms);
   }
@@ -126,7 +126,7 @@
   .card {
     position: absolute;
     /* über dem Streifen der Werkzeugleisten; ohne Panel bündig am linken Rand */
-    left: -60px;
+    left: -56px;
     bottom: calc(100% + 16px);
     width: 248px;
     max-width: calc(100vw - var(--ws-gap) * 2);
@@ -137,7 +137,7 @@
   }
   /* Schritt-Panel offen: rechts daneben, damit die Legende keine Bedienelemente des Panels überdeckt */
   .beside-panel .card {
-    left: calc(var(--ws-panel-w) + var(--ws-gap) - 60px);
+    left: calc(var(--ws-panel-w) + var(--ws-gap) - 56px);
   }
   header {
     display: flex;
@@ -171,7 +171,7 @@
   /* schmale Fenster: das Panel füllt die Breite – die Legende liegt dann links über dem Streifen und ist eingeklappt gestartet */
   @media (max-width: 900px) {
     .beside-panel .card {
-      left: -60px;
+      left: -56px;
     }
     .card {
       width: min(248px, calc(100vw - var(--ws-gap) * 2));

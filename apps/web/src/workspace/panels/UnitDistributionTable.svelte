@@ -138,7 +138,7 @@
   }
   .sp {
     color: var(--ui-text-3);
-    font-size: 11px;
+    font-size: var(--ui-fs-1);
     white-space: nowrap;
   }
   .bar {

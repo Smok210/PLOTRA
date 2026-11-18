@@ -3,7 +3,6 @@
   // Unterseiten als Textreiter (17.11.: ohne Piktogramme, alle Wörter sichtbar). Die Fachpanels selbst sind unverändert eingebunden.
   import Legend from '../components/ui/Legend.svelte';
   import { setbackLegend } from '../lib/workspace/legends';
-  import Icon from '../components/ui/Icon.svelte';
   import IconButton from '../components/ui/IconButton.svelte';
   import Button from '../components/ui/Button.svelte';
   import Toggle from '../components/ui/Toggle.svelte';
@@ -21,6 +20,7 @@
   import type { ContextBuildingNormalized } from '../lib/types';
   import type { Step } from '../lib/workspace/store.svelte';
   import { t } from '../lib/i18n/index.svelte';
+  import { formatNumber } from '../lib/util/math';
 
   interface Props {
     contextBuildings: ContextBuildingNormalized[];
@@ -30,7 +30,8 @@
     onLayouts: () => void;
     onShare: () => void;
   }
-  let { contextBuildings, onClose, onCompare, onExport, onLayouts, onShare }: Props = $props();
+  // onLayouts/onShare: die Präsentationsblätter liegen im Export-Dialog, Teilen steht einmal in der Kopfzeile
+  let { contextBuildings, onClose, onCompare, onExport }: Props = $props();
   const ws = getWorkspace();
 
   type Sub = 'objects' | 'layers' | 'generator' | 'plans' | 'figures' | 'sun' | 'scenarios' | 'render';
@@ -81,19 +82,20 @@
 
   {#if ws.step === 'review' && sub === 'figures'}
     <!-- Prüfung Abstandsflächen direkt bei den Kennzahlen (vorher in „View options“ versteckt) -->
-    <div class="check-row" class:bad={ws.showSetbacks && !!ws.setbacks?.violations}>
-      <Icon name="setback" size={18} />
+    <!-- Die Prüfung läuft im Hintergrund (Baukörper, Auswerten); der Schalter bestimmt nur, ob die Flächen in der Szene stehen -->
+    <div class="check-row" class:bad={!!ws.setbacks?.violations}>
       <span class="check-text">
         <span class="check-title">{t('Setback areas')}</span>
         <span class="check-state">
-          {#if !ws.showSetbacks}{t('Show in the scene and check')}
-          {:else if ws.setbacksLoading && !ws.setbacks}{t('Checking…')}
+          {#if ws.setbacksLoading && !ws.setbacks}{t('Checking…')}
           {:else if !ws.setbacks}{t('No buildings to check.')}
           {:else if ws.setbacks.violations}{t('{n} wall(s) violate · {area} m² off the plot or overlapping', { n: ws.setbacks.violations, area: Math.round(ws.setbacks.conflictArea) })}
-          {:else}{t('All {n} areas OK (0.4 H, min. 3 m)', { n: ws.setbacks.areas.length })}{/if}
+          {:else}{t('All {n} areas kept', { n: ws.setbacks.areas.length })}<span class="rule">{formatNumber(0.4, 2)} H · {t('min.')} {formatNumber(3, 1)} m</span>{/if}
         </span>
       </span>
-      <Toggle checked={ws.showSetbacks} label={t('Setback areas')} hideLabel onchange={(v) => ws.setShowSetbacks(v)} />
+      <span use:tooltip={{ text: t('Show in the scene'), placement: 'top' }}>
+        <Toggle checked={ws.showSetbacks} label={t('Show in the scene')} hideLabel onchange={(v) => ws.setShowSetbacks(v)} />
+      </span>
     </div>
     {#if ws.showSetbacks && ws.setbacks}
       <!-- Legende an der Stelle, wo die Abstandsflächen eingeschaltet werden -->
@@ -115,9 +117,7 @@
   {#if ws.step === 'review'}
     <!-- Aktionen des Schritts Auswerten in eigener Fußzeile, damit der Kopf nicht überläuft -->
     <footer class="foot">
-      <IconButton size="small" icon="step-compare" label={t('Compare all scenarios')} onclick={() => onCompare([])} />
-      <IconButton size="small" icon="layout" label={t('Presentation sheets')} onclick={onLayouts} />
-      {#if !ws.readOnly}<IconButton size="small" icon="share" label={t('Share project')} onclick={onShare} />{/if}
+      <Button variant="secondary" size="small" onclick={() => onCompare([])}>{t('Compare scenarios')}</Button>
       <span class="spacer"></span>
       <Button variant="secondary" size="small" icon="download" onclick={onExport}>{t('Export')}</Button>
     </footer>
@@ -227,11 +227,17 @@
   .check-state {
     font-size: var(--ui-fs-1);
   }
+  /* Regel als eigene, leise Zeile unter dem Ergebnis */
+  .check-state :global(.rule) {
+    display: block;
+    color: var(--ui-text-3);
+    font-variant-numeric: tabular-nums;
+  }
   .foot {
     display: flex;
     align-items: center;
-    gap: 4px;
-    padding: 8px 8px 8px 6px;
+    gap: 8px;
+    padding: 8px 12px;
     border-top: 1px solid var(--ui-line);
   }
   .body {

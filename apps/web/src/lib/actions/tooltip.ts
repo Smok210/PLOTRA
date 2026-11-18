@@ -2,6 +2,8 @@
 export interface TooltipOpts {
   text: string;
   description?: string;
+  /** Tastenkürzel, rechts in der Titelzeile als Taste gesetzt (z. B. '2', 'Ctrl/⌘ + Z') */
+  shortcut?: string;
   placement?: 'top' | 'bottom' | 'left' | 'right';
   disabled?: boolean;
 }
@@ -29,6 +31,12 @@ export function tooltip(node: HTMLElement, initial: TooltipOpts | string) {
       const title = document.createElement('div');
       title.className = 'hk-tooltip-title';
       title.textContent = opts.text;
+      if (opts.shortcut) {
+        const k = document.createElement('kbd');
+        k.className = 'hk-tooltip-key';
+        k.textContent = opts.shortcut;
+        title.appendChild(k);
+      }
       t.appendChild(title);
       if (opts.description) {
         const d = document.createElement('div');

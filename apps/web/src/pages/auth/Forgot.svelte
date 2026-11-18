@@ -59,7 +59,7 @@
 {#if !sent}
   <AuthLayout title={t('Forgot your password?')} subtitle={t("Enter your email and we'll send you a code to reset it.")}>
     <form onsubmit={sendCode} novalidate>
-      <TextInput bind:value={email} type="email" placeholder="name@work-email.com" aria-label={t('Email')} {error} />
+      <TextInput bind:value={email} type="email" placeholder={t('name@company.com')} aria-label={t('Email')} {error} />
       <Button type="submit" variant="primary" stretch {loading}>{t('Send reset code')}</Button>
       <a class="back" href="/login">{t('Back to sign in')}</a>
     </form>

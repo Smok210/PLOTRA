@@ -135,7 +135,7 @@
   }
   /* Gruppentitel in normaler Schreibung (DESIGN.md: keine Versalien-Zeilen) */
   .nav-category {
-    font-size: var(--fs-2xs);
+    font-size: var(--ui-fs-1);
     font-weight: 600;
     color: var(--grey-500);
     margin: 0.9rem 0 0.3rem;
@@ -145,7 +145,7 @@
     gap: 0.6rem;
     align-items: center;
     padding: 0.45rem 0.6rem;
-    border-radius: var(--radius-sm);
+    border-radius: var(--ui-r-sm);
     font-size: var(--fs-sm);
     color: var(--grey-500);
     text-decoration: none;
@@ -154,16 +154,18 @@
   .navItem :global(.nav-icon) {
     color: var(--grey-400);
   }
-  .navItem:hover {
-    background: var(--grey-100);
+  .navItem:hover:not(.active) {
+    background: var(--grey-50);
     color: var(--grey-700);
   }
+  /* aktiver Ort = Flieder-Fläche ohne Linie, wie die gewählte Zeile im Objektbaum */
   .navItem.active {
-    color: var(--grey-700);
-    font-weight: 600;
+    background: var(--blue-50);
+    color: var(--blue-400);
+    font-weight: 500;
   }
   .navItem.active :global(.nav-icon) {
-    color: var(--grey-700);
+    color: var(--blue-400);
   }
   .content {
     flex: 1;

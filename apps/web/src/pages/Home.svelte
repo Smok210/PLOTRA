@@ -14,7 +14,7 @@
   import { user, planType } from '../lib/stores/session';
   import { persisted, notify } from '../lib/stores/ui';
   import { formatDate } from '../lib/util/math';
-  import { staticMapUrl } from '../lib/util/mapbox';
+  import { staticPlotUrl } from '../lib/util/mapbox';
   import { navigate } from '../lib/router';
   import type { Project } from '../lib/types';
   import { t, tServer } from '../lib/i18n/index.svelte';
@@ -67,7 +67,9 @@
     if (window.innerWidth < 768) mobileNotice = true;
     else navigate('/project/new');
   }
-  const thumb = (p: Project) => p.thumbnail || p.zoomedThumbnail || staticMapUrl(p.contextBounds, 320, 180);
+  // Vorschau: Server-Thumbnail, sonst Karte mit violetter Grundstücksgrenze (Baukörper kennt die Liste nicht)
+  const plotGeometry = (p: Project) => (p.property as { geometry?: { type?: string; coordinates?: unknown } } | undefined)?.geometry;
+  const thumb = (p: Project) => p.thumbnail || p.zoomedThumbnail || staticPlotUrl(plotGeometry(p), p.contextBounds, 320, 200);
   const canDelete = (p: Project) => isMine(p) || p.userPermissions?.includes('DELETE:PROJECT');
 </script>
 
@@ -267,13 +269,15 @@
     color: var(--grey-500);
     transition: background-color 120ms ease-out, color 120ms ease-out;
   }
-  .home-menu-button:hover {
-    background: var(--grey-100);
+  .home-menu-button:hover:not(.selected) {
+    background: var(--grey-50);
     color: var(--grey-700);
   }
+  /* aktiver Ort = derselbe Baustein wie die gewählte Zeile im Objektbaum: Flieder-Fläche ohne Linie */
   .home-menu-button.selected {
-    color: var(--grey-700);
-    font-weight: 600;
+    background: var(--blue-50);
+    color: var(--blue-400);
+    font-weight: 500;
   }
   .spacer {
     flex: 1;

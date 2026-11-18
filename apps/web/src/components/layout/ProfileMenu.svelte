@@ -155,7 +155,7 @@
     color: var(--grey-700);
   }
   .version {
-    font-size: var(--fs-2xs);
+    font-size: var(--ui-fs-1);
     color: var(--grey-500);
     padding: 0.25rem 0.5rem 0;
   }

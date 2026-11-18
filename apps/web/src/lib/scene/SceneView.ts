@@ -14,6 +14,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import type { BuildingFunction, BuildingObject, ContextBuildingNormalized, ContextTreeNormalized, PlotraObject, MeshData, Point2 } from '../types';
 import { footprintDepths, footprintPolygon, offsetPolyline, polylineToPolygon, rotationToRad, isClockwise, transformPoints } from '../util/geo';
+import { formatNumber } from '../util/math';
 import { roofCaps, roofGeometry } from './roofs';
 import { buildingHeight } from '../workspace/statistics';
 import { boxCount, dropSeamSegments, meshOutline } from './unitOutline';
@@ -1040,7 +1041,7 @@ export class SceneView {
     }
     const datum = this.reliefDatum;
     const abs = this.relief != null && datum != null; // absolute NN available
-    const fmt = (v: number) => (abs ? `+${v.toFixed(2)}` : `${v.toFixed(2)} m`);
+    const fmt = (v: number) => (abs ? `+${formatNumber(v, 2)}` : `${formatNumber(v, 2)} m`);
     const add = (world: THREE.Vector3, text: string, variant: HeightLabelVariant, prio: number) => {
       const sp = this.heightLabelSprite(text, variant);
       sp.position.copy(world);
@@ -1202,7 +1203,8 @@ export class SceneView {
     const fs = 26;
     const padX = 13;
     const padY = 7;
-    const font = `700 ${fs}px var(--font-family-num, 'Inter', system-ui, sans-serif)`;
+    // Canvas kennt keine CSS-Variablen: Schrift direkt nennen (DM Sans wie die Oberfläche)
+    const font = `600 ${fs}px 'DM Sans Variable', 'DM Sans', system-ui, sans-serif`;
     const measure = document.createElement('canvas').getContext('2d')!;
     measure.font = font;
     const tw = Math.ceil(measure.measureText(text).width);
@@ -1213,7 +1215,8 @@ export class SceneView {
     canvas.height = Math.ceil(ch * dpr);
     const g = canvas.getContext('2d')!;
     g.scale(dpr, dpr);
-    const r = ch / 2;
+    // Marke statt Pille (Designsystem D): Radius ≈ 3 px bei der dargestellten Höhe von 22 px
+    const r = 6;
     g.beginPath();
     g.moveTo(r, 0);
     g.arcTo(cw, 0, cw, ch, r);

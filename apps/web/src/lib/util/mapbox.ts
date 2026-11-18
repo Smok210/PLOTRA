@@ -9,6 +9,32 @@ export function staticMapUrl(bounds: [number, number, number, number] | undefine
   return `https://api.mapbox.com/styles/v1/${style}/static/[${b}]/${w}x${h}@2x?padding=0&attribution=false&logo=false&access_token=${MAPBOX_TOKEN}`;
 }
 
+/**
+ * Statisches Kartenbild mit der Grundstücksgrenze (violett, Designsystem D) – Projektvorschau,
+ * wenn der Server kein Thumbnail liefert. Die Projektliste kennt nur die Grundstücksgeometrie,
+ * keine Baukörper; Mapbox rahmt das Grundstück mit Rand ein. Ohne Geometrie: Kartenausschnitt.
+ */
+export function staticPlotUrl(
+  geometry: { type?: string; coordinates?: unknown } | undefined,
+  bounds: [number, number, number, number] | undefined,
+  w = 320,
+  h = 200,
+  style = 'mapbox/light-v11'
+): string | null {
+  if (!MAPBOX_TOKEN) return null;
+  const rings = geometry?.type === 'Polygon' ? (geometry.coordinates as number[][][]) : geometry?.type === 'MultiPolygon' ? (geometry.coordinates as number[][][][]).flat() : null;
+  if (!rings?.length) return staticMapUrl(bounds, w, h, style);
+  const round = (r: number[][]) => r.map(([x, y]) => [+x.toFixed(6), +y.toFixed(6)]);
+  const feature = {
+    type: 'Feature',
+    properties: { stroke: '#5b4ba3', 'stroke-width': 1.5, 'stroke-opacity': 1, fill: '#5b4ba3', 'fill-opacity': 0.08 },
+    geometry: { type: 'MultiPolygon', coordinates: rings.map((r) => [round(r)]) }
+  };
+  const overlay = `geojson(${encodeURIComponent(JSON.stringify(feature))})`;
+  const pad = Math.round(Math.min(w, h) * 0.22);
+  return `https://api.mapbox.com/styles/v1/${style}/static/${overlay}/auto/${w}x${h}@2x?padding=${pad}&attribution=false&logo=false&access_token=${MAPBOX_TOKEN}`;
+}
+
 /** Raster-Kachel (Static Tiles API) – Bodentextur der 3D-Szene. */
 export function tileUrl(z: number, x: number, y: number, style = 'mapbox/light-v11'): string {
   return `https://api.mapbox.com/styles/v1/${style}/tiles/512/${z}/${x}/${y}@2x?access_token=${MAPBOX_TOKEN}`;

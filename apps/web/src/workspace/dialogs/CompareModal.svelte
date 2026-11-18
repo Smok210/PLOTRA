@@ -122,11 +122,14 @@
                   <th scope="row" class="rl" class:indent={r.metric.indent}>{t(r.metric.label)}</th>
                   {#each r.cells as c (c.id)}
                     <td class="cell {c.deviation}" title={c.deviation === 'up' ? t('higher than the reference') : c.deviation === 'down' ? t('lower than the reference') : undefined}>
-                      <span class="v hk-num">
-                        {#if r.metric.share}{formatNumber(countOf(c.id, r.metric.label), 0)} <span class="share">· {c.value === undefined ? '–' : pct(c.value)}</span>
-                        {:else}{fmt(r.metric, c.value)}{/if}
+                      <!-- eine Achse je Spalte: Abweichung an der linken, Wert an der rechten Bildkante -->
+                      <span class="cv">
+                        <span class="d hk-num">{#if deltaText(r, c)}<span class="delta-sign" aria-hidden="true">Δ</span> {deltaText(r, c)}{/if}</span>
+                        <span class="v hk-num">
+                          {#if r.metric.share}{formatNumber(countOf(c.id, r.metric.label), 0)} <span class="share">· {c.value === undefined ? '–' : pct(c.value)}</span>
+                          {:else}{fmt(r.metric, c.value)}{/if}
+                        </span>
                       </span>
-                      <span class="d hk-num">{deltaText(r, c)}</span>
                     </td>
                   {/each}
                 </tr>
@@ -149,7 +152,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 14px 16px 12px 20px;
+    padding: 14px 16px 12px;
     border-bottom: 1px solid var(--ui-line);
     flex-wrap: wrap;
   }
@@ -183,8 +186,9 @@
   table {
     border-collapse: separate;
     border-spacing: 0;
-    /* Werte nah an der Bezeichnung: die Tabelle ist so breit wie ihr Inhalt, nicht wie der Dialog */
-    width: auto;
+    /* Die Tabelle füllt den Dialog: Linien und Abschnittstitel laufen bis an dieselbe rechte Achse wie die Kopfzeile.
+       Die Dialogbreite folgt der Spaltenzahl, die Werte bleiben so nah an der Bezeichnung. */
+    width: 100%;
     font-size: var(--ui-fs-2);
   }
   th,
@@ -211,8 +215,8 @@
     z-index: 1;
     background: var(--ui-surface);
     text-align: left;
-    font-weight: 500;
-    color: var(--ui-text-2);
+    font-weight: 400;
+    color: var(--ui-text);
     white-space: nowrap;
     width: 180px;
     min-width: 180px;
@@ -220,9 +224,16 @@
   .corner {
     z-index: 3;
   }
+  th:first-child,
+  td:first-child {
+    padding-left: 16px;
+  }
+  th:last-child,
+  td:last-child {
+    padding-right: 16px;
+  }
   .rl.indent {
     padding-left: 26px;
-    font-weight: 400;
   }
   .variant {
     min-width: 13rem;
@@ -233,7 +244,6 @@
     position: relative;
     display: block;
     width: 100%;
-    max-width: 12rem;
     border-radius: var(--ui-r-sm);
   }
   /* Designsystem D: die Bezugsvariante bekommt die violette Kante mit vier Grenzpunkten (wie der Pro-Tarif auf plotra.ai) */
@@ -317,6 +327,12 @@
     text-align: right;
     white-space: nowrap;
   }
+  .cv {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+  }
   .v {
     color: var(--ui-text);
   }
@@ -325,11 +341,12 @@
   }
   /* Abweichung in derselben Zeile wie der Wert, damit die Zeilen 32 px hoch bleiben */
   .d {
-    display: inline-block;
-    min-width: 4.5em;
-    margin-left: 8px;
     font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  .delta-sign {
     color: var(--ui-text-3);
+    font-weight: 400;
   }
   /* deutliche Abweichung: nur Wert und Abweichung kräftiger, ohne Füllung und ohne Marker; keine Wertung gut/schlecht. */
   .cell.up .v,
@@ -341,8 +358,5 @@
   .cell.down .d {
     color: var(--ui-text);
     font-weight: 600;
-  }
-  tr.differs .rl {
-    color: var(--ui-text);
   }
 </style>

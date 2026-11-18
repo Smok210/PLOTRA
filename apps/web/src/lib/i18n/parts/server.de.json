@@ -64,5 +64,7 @@
  "You are not allowed to invite members to this project": "Sie dürfen keine Mitglieder zu diesem Projekt einladen",
  "You are not allowed to revoke this share link": "Sie dürfen diesen Freigabelink nicht widerrufen",
  "You must agree to the terms of use and the privacy policy": "Sie müssen den Nutzungsbedingungen und der Datenschutzerklärung zustimmen",
- "bbox is too large – zoom in": "Ausschnitt zu groß – bitte hineinzoomen"
+ "bbox is too large – zoom in": "Ausschnitt zu groß – bitte hineinzoomen",
+ "Too many login attempts. Please try again later.": "Zu viele Anmeldeversuche. Bitte in spätestens 15 Minuten erneut versuchen.",
+ "Too many requests. Please try again later.": "Zu viele Anfragen. Bitte später erneut versuchen."
 }

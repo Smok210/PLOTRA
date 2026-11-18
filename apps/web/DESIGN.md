@@ -13,7 +13,7 @@ Stand 2026-11-17 (Designsystem D „Punkt, Kante, Fläche“, wie plotra.ai). Gi
 | Bereich | Inhalt | Regel |
 |---|---|---|
 | Kopfzeile (56 px) | links Projekt › Szenario, Speicherstatus nur bei Arbeit oder Fehler (Wolke, kein Punkt) · Mitte Ablauf-Schritte · rechts Rückgängig/Wiederholen, Teilen, Credits, Pro, Profil | Nur Navigation und Zustand, keine Werkzeuge |
-| Schritt-Panel links (320 px) | Inhalt des aktiven Schritts, Unterseiten als Piktogramm-Reiter | Immer nur ein Panel offen, einklappbar (‹, Klick auf aktiven Schritt, Taste 1–4) |
+| Schritt-Panel links (320 px) | Inhalt des aktiven Schritts, Unterseiten als Piktogramm-Reiter | Immer nur ein Panel offen, einklappbar (‹, Klick auf aktiven Schritt, Taste 1–4); eingeklappt steht an seiner Stelle eine schmale Leiste „Schritt ›“ |
 | Inspector rechts (300 px) | Eigenschaften der Auswahl | Nur bei Auswahl sichtbar, schließt mit ✕ oder Esc |
 | Werkzeugleiste unten Mitte | Werkzeuge des Schritts, nur Icons, Unterleiste für Modus (Linie/Polygon, Zeichnen/Flurstücke) | Daneben die dunkelgrüne Auswahl-Leiste (Verschieben, Drehen, Löschen) |
 | Ansicht unten rechts | 3D/2D, Fußgänger, Farbmodus, Karte, Ansichtsoptionen, Tastenkürzel, Kompass | Ändert nur die Darstellung, nie Daten |
@@ -44,6 +44,9 @@ Vier Farben: **Weiß**, **Salbei** `#E4F0EC`, **Dunkelgrün** `#16332F`, **Viole
 ## Typografie
 - DM Sans in vier Stufen: 12 / 13 / 15 / 20 px. DM Mono nur für Codes, Tastenkürzel und Fundstellen.
 - Kennwerte größer im selben Feld: Ziel-GFZ 22 px / 600 in einem 40 px hohen Feld.
+- Kleinste Schrift 12 px (auch Zähler, Marken, Hinweise); kleiner nur Kartenzuschreibungen und das N im Kompass.
+- Dezimalkomma überall, auch in Reglern und Steppern (`formatNumber`/`decimalSeparator`); Eingaben nehmen Komma und Punkt.
+- Tastenkürzel im Tooltip als eigene Taste rechts in der Titelzeile (`tooltip({ shortcut })`), nie als nackte Ziffer im Text.
 - Zahlen in DM Sans, immer `tabular-nums` (z. B. „400 Credits“ in der Kopfzeile, ohne Icon und Balken). Einheiten in `--ui-text-3` neben der Zahl.
 - Gruppentitel `.hk-group-title` mit 12 px / 600 in normaler Schreibung, keine Versalien-Zeilen.
 
@@ -59,7 +62,7 @@ Vier Farben: **Weiß**, **Salbei** `#E4F0EC`, **Dunkelgrün** `#16332F`, **Viole
 | Baustein | Zweck |
 |---|---|
 | `StepTabs` | Ablauf-Schritte in der Kopfzeile als Grenzpunkte auf einer Kante (siehe Ablauf). Unter 1180 px nur das aktive Wort. |
-| `StepPanel` | linkes Panel mit Unterseiten. Abstandsflächen-Prüfung oben bei den Kennzahlen. |
+| `StepPanel` | linkes Panel mit Unterseiten. Abstandsflächen-Prüfung oben bei den Kennzahlen: rechnet in Baukörper und Auswerten immer im Hintergrund, der Schalter zeigt die Flächen nur in der Szene. Fußzeile Auswerten: „Varianten vergleichen“ und „Exportieren“ als Textknöpfe (Blätter liegen im Export, Teilen in der Kopfzeile). |
 | `Inspector` | rechte Eigenschaften, nur bei Auswahl |
 | `PictoPicker` | Einzel- oder Mehrfachwahl über Piktogramm-Knöpfe ohne Rahmen (`compact` = nur Bild) |
 | `SegmentedControl` | Umschalter ohne Rahmen und Wanne; gewählt Flieder-Fläche |

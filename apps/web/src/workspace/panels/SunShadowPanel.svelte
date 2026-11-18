@@ -254,7 +254,7 @@
     border-radius: 2px 2px 0 0;
   }
   .pct {
-    font-size: 11px;
+    font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
     font-variant-numeric: tabular-nums;
   }
