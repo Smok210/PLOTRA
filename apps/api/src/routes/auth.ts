@@ -21,6 +21,7 @@ import { HttpError } from '../lib/errors.js';
 import { nowIso, objectId, randomToken, sha256, sixDigitCode } from '../lib/ids.js';
 import { lowercaseEmail, parse, sanitizedName, securePassword, sixDigit } from '../lib/validate.js';
 import { mails, sendMail } from '../lib/mail.js';
+import { freeCreditPeriod } from '../lib/credits.js';
 
 const CODE_TTL_MS = 30 * 60_000;
 
@@ -133,8 +134,8 @@ export function authRouter(ctx: Ctx): Router {
           personalizedEmailsOptIn: body.personalizedEmailsOptIn ?? false,
           partnerOptIn: body.partnerOptIn,
         }),
-        ctx.cfg.freeDailyCredits,
-        new Date().toISOString().slice(0, 10),
+        ctx.cfg.freeMonthlyCredits,
+        freeCreditPeriod(),
         now,
         now,
       );

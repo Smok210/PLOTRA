@@ -20,7 +20,8 @@ export interface AppConfig {
   filesDir: string;
   /** Feature flag `charge-on-save`: 1 credit per scenario save */
   chargeOnSave: boolean;
-  freeDailyCredits: number;
+  /** Free-Tarif: Credits je Kalendermonat (UTC), Nutzerentscheidung 18.11.2026 – vorher 50 je Tag */
+  freeMonthlyCredits: number;
   freeProjectLimit: number;
   saveCost: number;
   renderCost: number;
@@ -113,8 +114,9 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     dbPath: env.DB_PATH ?? path.join(API_ROOT, 'data.sqlite'),
     filesDir: env.FILES_DIR ?? path.join(API_ROOT, 'data', 'files'),
     chargeOnSave: flag(env.FEATURE_CHARGE_ON_SAVE, true),
-    // local test account: daily free credits configurable (FREE_DAILY_CREDITS in env or .env.local), default 50
-    freeDailyCredits: Number(env.FREE_DAILY_CREDITS ?? readEnvLocal('FREE_DAILY_CREDITS') ?? 50) || 50,
+    // Free-Tarif: 50 Credits je Monat; lokal einstellbar (FREE_MONTHLY_CREDITS, älterer Name FREE_DAILY_CREDITS, in env oder .env.local)
+    freeMonthlyCredits:
+      Number(env.FREE_MONTHLY_CREDITS ?? readEnvLocal('FREE_MONTHLY_CREDITS') ?? env.FREE_DAILY_CREDITS ?? readEnvLocal('FREE_DAILY_CREDITS') ?? 50) || 50,
     freeProjectLimit: 1,
     saveCost: 1,
     renderCost: 3,

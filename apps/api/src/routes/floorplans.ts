@@ -23,11 +23,10 @@ import { loadEngine } from '../engine.js';
 import { floorplanLoadError, LEGAL_STATES, loadFloorplan, type FloorplanJob } from '../lib/floorplans.js';
 import { effectiveLearned } from '../lib/learning.js';
 import { requireProject, type ProjectRow } from '../lib/permissions.js';
+import { FLOORPLAN_PLANS } from '../lib/catalog.js';
 import { createLimiter } from '../lib/rateLimit.js';
 import { objectIdSchema, parse } from '../lib/validate.js';
 
-/** Tarife mit Grundrissen */
-export const FLOORPLAN_PLANS = new Set(['PRO', 'TRIAL']);
 
 /** Höchstdauer der Umweltdaten-Abfrage vor der Grundrissberechnung (ms) */
 const ENVIRONMENT_BUDGET_MS = 45_000;
@@ -110,7 +109,7 @@ export function floorplanRouter(ctx: Ctx): Router {
     const { user } = authOf(req);
     const access = requireProject(ctx, user.id, body.projectId, PERMISSIONS.CREATE_EVALUATION);
     if (!FLOORPLAN_PLANS.has(user.plan_type)) {
-      throw new HttpError(461, 'Floor plans are available from the Pro plan.', { reason: 'PLAN_REQUIRED', feature: 'floor-plans' });
+      throw new HttpError(461, 'Floor plans are available from the Studio plan.', { reason: 'PLAN_REQUIRED', feature: 'floor-plans' });
     }
     const svc = service();
     if (svc.openJobsOf(user.id) >= ctx.cfg.floorplanJobsPerUser) {

@@ -46,7 +46,7 @@ async function addUser(email: string, company: string | null, learning?: 'on' | 
   ctx.db
     .prepare(
       `INSERT INTO users (id, email, password_hash, first_name, last_name, email_confirmed, company, settings, plan_type, credits_license, created_at, updated_at)
-       VALUES (?, ?, ?, 'T', 'Est', 1, ?, ?, 'PRO', 100, ?, ?)`,
+       VALUES (?, ?, ?, 'T', 'Est', 1, ?, ?, 'STUDIO', 100, ?, ?)`,
     )
     .run(id, email, hashPassword(PASSWORD), company ? JSON.stringify({ name: company }) : null, JSON.stringify(learning ? { learning } : {}), now, now);
   recordAgreement(ctx, id);

@@ -10,6 +10,7 @@ import { closeContext, createApp, createContext } from '../src/app.js';
 import type { Ctx } from '../src/context.js';
 import { setEngineOverride } from '../src/engine.js';
 import { signJwt } from '../src/lib/auth.js';
+import { freeCreditPeriod, getCredits } from '../src/lib/credits.js';
 import { encodePng } from '../src/lib/png.js';
 import { DEMO_EMAIL } from '../src/seed.js';
 import { attachSocket } from '../src/socket.js';
@@ -386,8 +387,24 @@ describe('evaluations', () => {
       .send({ plotraObjects: evaluation.plotraObjects, globalInputs: evaluation.config, expectedChecksum: evaluation.checksum })
       .expect(461);
     expect(r.body.name).toBe('RequiresPlanUpgrade');
-    expect(r.body.message).toMatch(/^You've reached today's free credit limit/);
+    expect(r.body.message).toMatch(/^You've used this month's free credits/);
     ctx.db.prepare('UPDATE users SET credits_free = 50 WHERE id = ?').run(userId);
+  });
+
+  it('Free-Tarif: 50 Credits je Kalendermonat, aufgefüllt erst im neuen Monat (Nutzerentscheidung 18.11.2026)', async () => {
+    const { res } = await loginAs(DEMO_EMAIL);
+    const userId = decodeJwt(res.body.accessToken).sub;
+    const set = (free: number, period: string | null) => ctx.db.prepare('UPDATE users SET credits_free = ?, credits_free_day = ? WHERE id = ?').run(free, period, userId);
+    // gleicher Monat: kein Auffüllen, auch nicht am nächsten Tag
+    set(7, freeCreditPeriod());
+    expect(getCredits(ctx, userId).free).toBe(7);
+    // Vormonat oder alter Tageswert (JJJJ-MM-TT aus der Zeit der Tagescredits): auf 50 aufgefüllt, Monat vermerkt
+    for (const old of ['2000-01', new Date().toISOString().slice(0, 10)]) {
+      set(3, old);
+      expect(getCredits(ctx, userId).free).toBe(ctx.cfg.freeMonthlyCredits); // Standard 50; lokal per .env.local änderbar
+      expect(ctx.db.prepare('SELECT credits_free_day AS p FROM users WHERE id = ?').get(userId)).toEqual({ p: freeCreditPeriod() });
+    }
+    expect(freeCreditPeriod(new Date('2026-12-31T23:59:59Z'))).toBe('2026-12');
   });
 
   it('duplicate:true creates a copy', async () => {
@@ -652,7 +669,10 @@ describe('render, chat, misc', () => {
     const berlin = await request(app).get('/api/mapbox/layer').query({ longitude: 15.5, latitude: 52.5 }).set(bearer(token)).expect(200);
     expect(berlin.body.some((l: { layerId: string }) => l.layerId.startsWith('saxony-'))).toBe(false);
     const plans = await request(app).get('/api/billing/plans').set(bearer(token)).expect(200);
-    expect(plans.body.find((p: { planType: string }) => p.planType === 'PRO')).toMatchObject({ monthlyPriceCents: 2500, credits: 500 });
+    // Tarife wie plotra.ai/preise (18.11.2026): Pro 79 € ohne Grundrisse, Studio 249 € mit Grundrissen
+    expect(plans.body.map((p: { planType: string }) => p.planType)).toEqual(['FREE', 'PRO', 'STUDIO', 'ENTERPRISE']);
+    expect(plans.body.find((p: { planType: string }) => p.planType === 'PRO')).toMatchObject({ monthlyPriceCents: 7900, credits: 1000, floorPlans: false });
+    expect(plans.body.find((p: { planType: string }) => p.planType === 'STUDIO')).toMatchObject({ monthlyPriceCents: 24900, credits: 2500, floorPlans: true, trial: { days: 7, requiresCommitment: 'year' } });
     await request(app).post('/api/billing/checkout').set(bearer(token)).send({ priceId: 'price_x' }).expect(501);
     await request(app).get('/api/property-search').query({ q: 'Alaunplatz' }).set(bearer(token)).expect(200, []);
     const s = await request(app).patch('/api/user/settings').set(bearer(token)).send({ aiChatMode: 'read-only' }).expect(200);

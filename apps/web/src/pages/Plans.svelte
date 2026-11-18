@@ -1,10 +1,10 @@
 <script lang="ts">
+  // Tarife wie auf plotra.ai/preise (Nutzerentscheidung 18.11.2026): Free · Pro 79 € ohne Grundrisse · Studio 249 € mit
+  // Grundrissen · Enterprise auf Anfrage. Werte aus /billing/plans, Rückfall auf dieselben Zahlen.
   import { createQuery } from '@tanstack/svelte-query';
   import AppTopbar from '../components/layout/AppTopbar.svelte';
   import Button from '../components/ui/Button.svelte';
-  import Select from '../components/ui/Select.svelte';
   import Icon from '../components/ui/Icon.svelte';
-  import Wordmark from '../components/ui/Wordmark.svelte';
   import { billingApi } from '../lib/api/endpoints';
   import { qk } from '../lib/query';
   import { planType } from '../lib/stores/session';
@@ -14,25 +14,28 @@
   const plans = createQuery({ queryKey: qk.plans, queryFn: billingApi.plans });
   createQuery({ queryKey: qk.subscriptions, queryFn: billingApi.subscriptions });
 
-  let credits = $state(500);
-  let loading = $state(false);
+  let loading = $state<string | null>(null);
   let enterpriseSent = $state(storage.get('plotra-enterprise-request-sent', false, 'session'));
 
-  const tiers = $derived.by(() => {
+  type Paid = { planType: 'PRO' | 'STUDIO'; credits: number; price: number; priceId?: string };
+  const FALLBACK: Record<Paid['planType'], Paid> = {
+    PRO: { planType: 'PRO', credits: 1000, price: 79 },
+    STUDIO: { planType: 'STUDIO', credits: 2500, price: 249 }
+  };
+  const paid = $derived.by(() => {
     const raw: any = $plans.data;
     const list: any[] = Array.isArray(raw) ? raw : (raw?.plans ?? []);
-    const pro = list.filter((p) => String(p.planType ?? p.title ?? '').toUpperCase().includes('PRO'));
-    if (pro.length) return pro.map((p) => ({ credits: Number(p.credits ?? 500), price: Math.round(Number(p.monthlyPriceCents ?? 2500) / 100), priceId: p.priceId }));
-    return [
-      { credits: 500, price: 25, priceId: undefined },
-      { credits: 1000, price: 45, priceId: undefined },
-      { credits: 2500, price: 99, priceId: undefined }
-    ];
+    const pick = (type: Paid['planType']): Paid => {
+      const p = list.find((x) => String(x.planType ?? '').toUpperCase() === type);
+      if (!p) return FALLBACK[type];
+      return { planType: type, credits: Number(p.credits ?? FALLBACK[type].credits), price: Math.round(Number(p.monthlyPriceCents ?? FALLBACK[type].price * 100) / 100), priceId: p.priceId ?? undefined };
+    };
+    return { PRO: pick('PRO'), STUDIO: pick('STUDIO') };
   });
-  const tier = $derived(tiers.find((tr) => tr.credits === credits) ?? tiers[0]);
+  const fmt = (n: number) => n.toLocaleString();
 
-  async function upgrade() {
-    loading = true;
+  async function upgrade(tier: Paid) {
+    loading = tier.planType;
     try {
       const res: any = await billingApi.checkout({ priceId: tier.priceId, trigger: 'direct', surface: 'page' });
       if (res?.url) window.location.href = res.url;
@@ -40,7 +43,7 @@
     } catch (e) {
       notify.error(tServer((e as Error).message));
     } finally {
-      loading = false;
+      loading = null;
     }
   }
   async function talkToSales() {
@@ -60,42 +63,67 @@
   <main class="wrap">
     <header class="ph">
       <h2>{t('Choose your plan')}</h2>
-      <p>{t('Unlock unlimited projects, more credits and exports.')}</p>
+      <p>{t('Pro with all exports, Studio with floor plans.')}</p>
     </header>
     {#if $plans.isPending}
-      <div class="grid"><div class="skeleton-box sk"></div><div class="skeleton-box sk"></div></div>
+      <div class="grid"><div class="skeleton-box sk"></div><div class="skeleton-box sk"></div><div class="skeleton-box sk"></div><div class="skeleton-box sk"></div></div>
     {:else}
       <div class="grid">
-        <section class="plan-card plan-card--highlight" aria-labelledby="pro-title">
-          <span class="plan-badge">{t('POPULAR')}</span>
-          <h3 id="pro-title"><Wordmark href="" pro /></h3>
-          <Select
-            bind:value={credits}
-            ariaLabel={t('Select credit tier')}
-            options={tiers.map((tr) => ({ value: tr.credits, label: t('{n} credits', { n: tr.credits }) }))}
-          />
-          <div class="price"><strong>€{tier.price}</strong><span>{t('/month')}</span></div>
-          {#if $planType === 'PRO'}
-            <Button stretch disabled>{t('Current plan')}</Button>
-          {:else}
-            <Button variant="primary" stretch {loading} onclick={upgrade}>{t('Upgrade to Pro')}</Button>
-          {/if}
+        <section class="plan-card" aria-labelledby="free-title">
+          <h3 id="free-title">Free</h3>
+          <p class="sub">{t('One project, from the address to the evaluation.')}</p>
+          <div class="price"><strong>€0</strong></div>
+          {#if $planType === 'FREE'}<Button stretch disabled>{t('Current plan')}</Button>{/if}
           <ul>
-            <li><Icon name="check" size={16} /> {t('{n} credits/month', { n: credits })}</li>
-            <li><Icon name="check" size={16} /> {t('Unlimited projects')}</li>
-            <li><Icon name="check" size={16} /> {t('Export to pdf, 3dm, obj and xls')}</li>
-            <li><Icon name="check" size={16} /> {t('Compare scenarios')}</li>
+            <li><Icon name="check" size={16} /> {t('1 project')}</li>
+            <li><Icon name="check" size={16} /> {t('{n} credits / month', { n: 50 })}</li>
+            <li class="no"><Icon name="x" size={16} /> {t('No export')}</li>
+            <li class="no"><Icon name="x" size={16} /> {t('No floor plans')}</li>
           </ul>
         </section>
+        {#each [paid.PRO, paid.STUDIO] as tier (tier.planType)}
+          {@const studio = tier.planType === 'STUDIO'}
+          <section class="plan-card" class:plan-card--highlight={studio} aria-labelledby="{tier.planType}-title">
+            {#if studio}<span class="plan-badge">{t('WITH FLOOR PLANS')}</span>{/if}
+            <h3 id="{tier.planType}-title">{studio ? 'Studio' : 'Pro'}</h3>
+            <p class="sub">{studio ? t('Plus floor plans down to the furniture, checked against state law.') : t('Massing, variants and sheets for every project.')}</p>
+            <div class="price"><strong>€{tier.price}</strong><span>{t('/month')}</span></div>
+            {#if $planType === tier.planType}
+              <Button stretch disabled>{t('Current plan')}</Button>
+            {:else if studio && $planType === 'TRIAL'}
+              <Button stretch disabled>{t('Trial running')}</Button>
+            {:else if $planType !== 'ENTERPRISE' && !(studio === false && $planType === 'STUDIO')}
+              <Button variant={studio ? 'primary' : 'secondary'} stretch loading={loading === tier.planType} onclick={() => upgrade(tier)}>{studio ? t('Choose Studio') : t('Choose Pro')}</Button>
+            {/if}
+            <ul>
+              <li><Icon name="check" size={16} /> {t('Unlimited projects')}</li>
+              <li><Icon name="check" size={16} /> {t('{n} credits / month', { n: fmt(tier.credits) })}</li>
+              <li><Icon name="check" size={16} /> {t('All exports: PDF, PNG, DXF, SVG, 3DM, OBJ, XLSX, CSV')}</li>
+              <li><Icon name="check" size={16} /> {t('Team collaboration')}</li>
+              {#if studio}
+                <li><Icon name="check" size={16} /> <b>{t('Floor plans')}</b></li>
+              {:else}
+                <li class="no"><Icon name="x" size={16} /> {t('No floor plans')}</li>
+              {/if}
+            </ul>
+            {#if studio}<p class="fine">{t('7-day trial when you take out an annual subscription.')}</p>{/if}
+          </section>
+        {/each}
         <section class="plan-card" aria-labelledby="ent-title">
           <h3 id="ent-title">Enterprise</h3>
-          <p class="sub">{t('For teams and organisations')}</p>
-          <div class="price"><strong>{t('Custom')}</strong></div>
-          <Button stretch disabled={enterpriseSent} onclick={talkToSales}>{enterpriseSent ? t('Request sent') : t('Talk to sales')}</Button>
+          <p class="sub">{t('For offices with their own requirements.')}</p>
+          <div class="price"><strong>{t('On request')}</strong></div>
+          {#if $planType === 'ENTERPRISE'}
+            <Button stretch disabled>{t('Current plan')}</Button>
+          {:else}
+            <Button stretch disabled={enterpriseSent} onclick={talkToSales}>{enterpriseSent ? t('Request sent') : t('Talk to sales')}</Button>
+          {/if}
           <ul>
-            <li><Icon name="check" size={16} /> {t('Dedicated onboarding & training')}</li>
-            <li><Icon name="check" size={16} /> {t('Priority support')}</li>
-            <li><Icon name="check" size={16} /> {t('Volume licensing')}</li>
+            <li><Icon name="check" size={16} /> {t('Custom credits')}</li>
+            <li><Icon name="check" size={16} /> {t('Floor plans')}</li>
+            <li><Icon name="check" size={16} /> {t('Single sign-on (SSO)')}</li>
+            <li><Icon name="check" size={16} /> {t('Personal support')}</li>
+            <li><Icon name="check" size={16} /> {t('Custom data integrations')}</li>
           </ul>
         </section>
       </div>
@@ -106,7 +134,7 @@
 
 <style>
   .wrap {
-    max-width: 52rem;
+    max-width: 76rem;
     margin: 0 auto;
     padding: 3rem 16px;
   }
@@ -120,8 +148,8 @@
   }
   .grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 1.5rem;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1.25rem;
   }
   .sk {
     height: 26rem;
@@ -184,16 +212,32 @@
   }
   li :global(svg) {
     color: var(--green-500);
+    flex: none;
+  }
+  li.no {
+    color: var(--grey-400);
+  }
+  li.no :global(svg) {
+    color: var(--grey-300);
+  }
+  .fine {
+    font-size: var(--fs-xs);
+    color: var(--grey-400);
   }
   .contact {
     text-align: center;
     margin-top: 2rem;
     color: var(--grey-400);
   }
-  @media (max-width: 720px) {
+  @media (max-width: 1100px) {
+    .grid {
+      grid-template-columns: 1fr 1fr;
+      gap: 2rem 1.25rem;
+    }
+  }
+  @media (max-width: 640px) {
     .grid {
       grid-template-columns: 1fr;
-      gap: 2rem;
     }
   }
 </style>

@@ -254,7 +254,7 @@ export interface User {
   email: string;
   firstName?: string;
   lastName?: string;
-  planType?: 'FREE' | 'TRIAL' | 'PRO' | string;
+  planType?: 'FREE' | 'TRIAL' | 'PRO' | 'STUDIO' | 'ENTERPRISE' | string;
   createdAt?: string;
   ssoProviders?: string[];
   hasPassword?: boolean;

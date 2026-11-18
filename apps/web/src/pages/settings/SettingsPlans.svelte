@@ -19,12 +19,14 @@
     <div class="hero">
       <div>
         <span class="tier">{$planType}</span>
-        <span class="muted">· {$planType === 'FREE' ? t('{n} credits / day', { n: 50 }) : t('{n} credits / month', { n: $creditInfo.max })}</span>
+        <span class="muted">· {$planType === 'FREE' ? t('{n} credits / month', { n: 50 }) : t('{n} credits / month', { n: $creditInfo.max })}</span>
       </div>
       <CreditMeter />
     </div>
     {#if $planType === 'FREE'}
       <div class="mt"><Button variant="primary" href="/plans">{t('Upgrade to Pro')}</Button></div>
+    {:else if $planType === 'PRO'}
+      <div class="mt"><Button variant="primary" href="/plans">{t('Upgrade to Studio')}</Button></div>
     {:else}
       <div class="mt"><Button href="/plans/buy-more">{t('Buy more credits')}</Button></div>
     {/if}

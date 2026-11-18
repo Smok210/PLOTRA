@@ -30,6 +30,7 @@ export type UpgradeTrigger =
   | 'credit_cap_free'
   | 'project_limit'
   | 'feature_gate'
+  | 'floor_plans'
   | 'export'
   | 'upgrade_button'
   | 'direct';

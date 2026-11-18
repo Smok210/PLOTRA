@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS users (
   company TEXT,              -- JSON {name,size,type[]}
   use_case TEXT,             -- JSON
   utm_parameters TEXT,       -- JSON
-  plan_type TEXT NOT NULL DEFAULT 'FREE' CHECK (plan_type IN ('FREE','TRIAL','PRO')),
+  plan_type TEXT NOT NULL DEFAULT 'FREE' CHECK (plan_type IN ('FREE','TRIAL','PRO','STUDIO','ENTERPRISE')),
   license_status TEXT NOT NULL DEFAULT 'FREE' CHECK (license_status IN ('FREE','PRO','CHURNED')),
   status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','INACTIVE','BANNED')),
   onboarding_completed INTEGER NOT NULL DEFAULT 1,
@@ -458,6 +458,7 @@ function migrate(db: DB) {
   const lp = cols('learned_preferences');
   if (!lp.has('gate')) db.exec("ALTER TABLE learned_preferences ADD COLUMN gate TEXT NOT NULL DEFAULT 'none'");
   if (!lp.has('gate_detail')) db.exec("ALTER TABLE learned_preferences ADD COLUMN gate_detail TEXT NOT NULL DEFAULT '{}'");
+  migratePlanTypes(db);
   const ln = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'learning_notices'").get() as { sql: string } | undefined;
   if (ln && !ln.sql.includes('gate-failed')) {
     db.exec(`BEGIN;
@@ -466,6 +467,33 @@ function migrate(db: DB) {
       INSERT INTO learning_notices SELECT * FROM learning_notices_old;
       DROP TABLE learning_notices_old;
       COMMIT;`);
+  }
+}
+
+/**
+ * Tarife Studio/Enterprise (Nutzerentscheidung 18.11.2026): die CHECK-Bedingung von users.plan_type kennt sie in älteren
+ * Datenbanken nicht. SQLite ändert CHECK nur über einen Neubau der Tabelle (Ablauf nach sqlite.org/lang_altertable.html:
+ * Fremdschlüssel aus, neue Tabelle, Daten nach Spaltennamen kopieren, alte löschen, umbenennen, prüfen).
+ * Einmalig dabei: bestehende PRO-Konten werden STUDIO – sie hatten Grundrisse und behalten sie.
+ */
+function migratePlanTypes(db: DB) {
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").get() as { sql: string } | undefined;
+  if (!row || row.sql.includes("'STUDIO'")) return;
+  const create = /CREATE TABLE IF NOT EXISTS users \(([\s\S]*?)\n\);/.exec(SCHEMA);
+  if (!create) throw new Error('users schema not found');
+  const names = (db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map((c) => `"${c.name}"`).join(', ');
+  db.pragma('foreign_keys = OFF');
+  try {
+    db.transaction(() => {
+      db.exec(`CREATE TABLE users_new (${create[1]}\n);`);
+      db.exec(`INSERT INTO users_new (${names}) SELECT ${names} FROM users;`);
+      db.exec("UPDATE users_new SET plan_type = 'STUDIO' WHERE plan_type = 'PRO';");
+      db.exec('DROP TABLE users; ALTER TABLE users_new RENAME TO users;');
+      const broken = db.pragma('foreign_key_check') as unknown[];
+      if (broken.length) throw new Error(`foreign key check failed after users migration (${broken.length})`);
+    })();
+  } finally {
+    db.pragma('foreign_keys = ON');
   }
 }
 

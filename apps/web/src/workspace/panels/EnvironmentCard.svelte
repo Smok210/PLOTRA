@@ -38,7 +38,7 @@
     type NoiseClass,
     type Origin
   } from '../../lib/workspace/environment';
-  import { planType } from '../../lib/stores/session';
+  import { environmentAllowed } from '../../lib/stores/session';
   import { openUpgrade } from '../../lib/stores/ui';
   import { formatNumber } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
@@ -52,7 +52,7 @@
   let { building, projectId, readOnly }: Props = $props();
   const ws = getWorkspace();
 
-  const pro = $derived($planType === 'PRO' || $planType === 'TRIAL');
+  const pro = $derived($environmentAllowed);
   const entry = $derived(environmentData.entries[building.id]);
   const loading = $derived(entry?.status === 'loading');
   const env = $derived(environmentData.of(building));

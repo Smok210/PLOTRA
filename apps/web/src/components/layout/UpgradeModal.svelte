@@ -1,42 +1,57 @@
 <script lang="ts">
   import { t } from '../../lib/i18n/index.svelte';
-  // Paywall-Modal: „Go unlimited“ bzw. „Export is a Pro feature“.
+  // Paywall-Modal: Pro (79 €, alle Exporte) oder Studio (249 €, mit Grundrissen) – Tarife wie plotra.ai/preise (18.11.2026).
   import Modal from '../ui/Modal.svelte';
   import Button from '../ui/Button.svelte';
   import Icon from '../ui/Icon.svelte';
   import Select from '../ui/Select.svelte';
   import Wordmark from '../ui/Wordmark.svelte';
   import { upgradeModal, closeUpgrade, type UpgradeTrigger } from '../../lib/stores/ui';
+  import { planType } from '../../lib/stores/session';
   import { billingApi } from '../../lib/api/endpoints';
   import { navigate } from '../../lib/router';
   import { notify } from '../../lib/stores/ui';
 
-  const COPY: Record<UpgradeTrigger, { title: string; text: string }> = {
-    project_limit: { title: 'Go unlimited', text: 'The Free plan includes 1 project. Upgrade to Pro to create as many as you need.' },
-    export: { title: 'Export is a Pro feature', text: 'Upgrade to Pro to export scenarios to .pdf, .3dm, .obj and .xls.' },
-    credit_cap_free: { title: 'Out of credits', text: 'You’ve reached today’s free credit limit. Upgrade to Pro to keep working on your project.' },
-    credit_cap_trial: { title: 'Your trial credits are used up', text: 'Upgrade to Pro to keep working on your project.' },
-    credit_cap_pro: {
-      title: 'You’ve used this month’s credits',
-      text: 'Your credits renew at the start of your next billing period. Move to a higher credit package to keep going now.'
-    },
-    feature_gate: { title: 'Unlock PLOTRA Pro', text: 'This feature is available on PLOTRA Pro.' },
-    upgrade_button: { title: 'Go unlimited', text: 'Get a generous monthly credit allowance, unlimited projects and exports. Unleash the full potential of PLOTRA!' },
-    direct: { title: 'Go unlimited', text: 'Get a generous monthly credit allowance, unlimited projects and exports. Unleash the full potential of PLOTRA!' }
+  type Tier = 'PRO' | 'STUDIO';
+  const TIERS: Record<Tier, { name: string; price: number; credits: number }> = {
+    PRO: { name: 'Pro', price: 79, credits: 1000 },
+    STUDIO: { name: 'Studio', price: 249, credits: 2500 }
   };
 
-  let pkg = $state<number>(500);
+  const COPY: Record<UpgradeTrigger, { title: string; text: string }> = {
+    project_limit: { title: 'Go unlimited', text: 'The Free plan includes 1 project. Upgrade to Pro to create as many as you need.' },
+    export: { title: 'Export is a Pro feature', text: 'Upgrade to Pro to export scenarios to PDF, DXF, 3DM, OBJ, XLSX and more.' },
+    credit_cap_free: { title: 'Out of credits', text: 'You’ve used this month’s free credits. Upgrade to Pro to keep working on your project.' },
+    credit_cap_trial: { title: 'Your trial credits are used up', text: 'Your Studio subscription starts after the trial – your credits renew then.' },
+    credit_cap_pro: {
+      title: 'You’ve used this month’s credits',
+      text: 'Your credits renew at the start of your next billing period. Studio includes 2,500 credits a month.'
+    },
+    feature_gate: { title: 'Unlock PLOTRA Pro', text: 'This feature is available from the Pro plan.' },
+    floor_plans: { title: 'Floor plans come with Studio', text: 'Generate and edit floor plans down to the furniture, checked against state law.' },
+    upgrade_button: { title: 'Go unlimited', text: 'Unlimited projects, monthly credits and all exports. Studio adds floor plans.' },
+    direct: { title: 'Go unlimited', text: 'Unlimited projects, monthly credits and all exports. Studio adds floor plans.' }
+  };
+
+  let tier = $state<Tier>('PRO');
   let loading = $state(false);
   const copy = $derived(COPY[$upgradeModal.trigger] ?? COPY.direct);
   const open = $derived($upgradeModal.open);
+  const sel = $derived(TIERS[tier]);
+  // Grundrisse und aufgebrauchte Credits in Pro führen zu Studio, sonst zu Pro
+  $effect(() => {
+    if (!$upgradeModal.open) return;
+    const trg = $upgradeModal.trigger;
+    tier = trg === 'floor_plans' || trg === 'credit_cap_trial' || $planType === 'PRO' ? 'STUDIO' : 'PRO';
+  });
 
   async function checkout() {
     loading = true;
     try {
       const plans: any = await billingApi.plans().catch(() => null);
       const list: any[] = Array.isArray(plans) ? plans : (plans?.plans ?? []);
-      const pro = list.find((p) => String(p.planType ?? p.title ?? '').toUpperCase().includes('PRO') && (p.credits ?? 500) === pkg) ?? list[0];
-      const res: any = await billingApi.checkout({ priceId: pro?.priceId ?? pro?.tiers?.[0]?.priceId, trigger: $upgradeModal.trigger, surface: 'modal' });
+      const plan = list.find((p) => String(p.planType ?? '').toUpperCase() === tier);
+      const res: any = await billingApi.checkout({ priceId: plan?.priceId ?? undefined, trigger: $upgradeModal.trigger, surface: 'modal' });
       if (res?.url) window.location.href = res.url;
       else notify.info(t('Checkout is not available in this environment.'));
     } catch (e) {
@@ -50,7 +65,7 @@
 <Modal open={open} onclose={closeUpgrade} width="26rem" padded={false}>
   <div class="paywall">
     <div class="hero">
-      <span class="hero-badge">PLOTRA PRO</span>
+      <span class="hero-badge">PLOTRA {tier === 'STUDIO' ? 'STUDIO' : 'PRO'}</span>
       <h3>{t(copy.title)}</h3>
       <p>{t(copy.text)}</p>
       <div class="hero-art" aria-hidden="true">
@@ -59,26 +74,28 @@
     </div>
     <div class="offer">
       <div class="offer-head">
-        <Wordmark href="" size="md" pro />
+        <Wordmark href="" size="md" />
         <Select
-          bind:value={pkg}
+          bind:value={tier}
           size="small"
-          ariaLabel={t('Select credit package')}
+          ariaLabel={t('Select plan')}
           options={[
-            { value: 500, label: t('{n} credits', { n: 500 }) },
-            { value: 1000, label: t('{n} credits', { n: 1000 }) },
-            { value: 2500, label: t('{n} credits', { n: 2500 }) }
+            { value: 'PRO', label: t('Pro · {n} credits', { n: (1000).toLocaleString() }) },
+            { value: 'STUDIO', label: t('Studio · {n} credits', { n: (2500).toLocaleString() }) }
           ]}
         />
       </div>
-      <div class="price"><strong>€{pkg === 500 ? 25 : pkg === 1000 ? 45 : 99}</strong> <span>{t('/month')}</span></div>
+      <div class="price"><strong>€{sel.price}</strong> <span>{t('/month')}</span></div>
       <ul class="benefits">
-        <li><Icon name="sparkles" size={18} /><span><b>{t('Generate more')}</b><br />{t('{n} credits every month', { n: pkg })}</span></li>
+        <li><Icon name="sparkles" size={18} /><span><b>{t('Generate more')}</b><br />{t('{n} credits every month', { n: sel.credits.toLocaleString() })}</span></li>
         <li><Icon name="layers" size={18} /><span><b>{t('Explore without limits')}</b><br />{t('Unlimited projects and scenario comparisons')}</span></li>
-        <li><Icon name="upload" size={18} /><span><b>{t('Take your designs further')}</b><br />{t('Export to PDF, 3DM, OBJ and XLS')}</span></li>
+        <li><Icon name="upload" size={18} /><span><b>{t('Take your designs further')}</b><br />{t('All exports: PDF, PNG, DXF, SVG, 3DM, OBJ, XLSX, CSV')}</span></li>
+        {#if tier === 'STUDIO'}
+          <li><Icon name="furniture" size={18} /><span><b>{t('Floor plans')}</b><br />{t('Down to the furniture, checked against state law')}</span></li>
+        {/if}
       </ul>
-      <Button variant="primary" stretch iconRight="arrow-right" {loading} onclick={checkout}>{t('Unlock PLOTRA Pro')}</Button>
-      <p class="fine"><Icon name="check" size={12} /> {t('Cancel anytime · Secure checkout')}</p>
+      <Button variant="primary" stretch iconRight="arrow-right" {loading} onclick={checkout}>{tier === 'STUDIO' ? t('Choose Studio') : t('Choose Pro')}</Button>
+      <p class="fine"><Icon name="check" size={12} /> {tier === 'STUDIO' ? t('7-day trial when you take out an annual subscription.') : t('Cancel anytime · Secure checkout')}</p>
     </div>
     <div class="compare">
       <button

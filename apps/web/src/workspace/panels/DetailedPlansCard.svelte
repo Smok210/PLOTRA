@@ -16,7 +16,7 @@
   import { plan } from '../../lib/workspace/planState.svelte';
   import { ZI_TO_UNIT } from '../../lib/workspace/floorPlanDto';
   import { unitTypeColor } from '../../lib/scene/SceneView';
-  import { planType } from '../../lib/stores/session';
+  import { floorPlansAllowed } from '../../lib/stores/session';
   import { openUpgrade } from '../../lib/stores/ui';
   import { formatNumber } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
@@ -40,7 +40,7 @@
   let { building, projectId, readOnly, order }: Props = $props();
   const ws = getWorkspace();
 
-  const pro = $derived($planType === 'PRO' || $planType === 'TRIAL');
+  const pro = $derived($floorPlansAllowed);
   const entry = $derived(detailedPlans.entries[building.id]);
   const job = $derived(entry?.job ?? null);
   const running = $derived(job?.status === 'queued' || job?.status === 'running');
@@ -209,7 +209,7 @@
   }
 
   function start(effort: 'fast' | 'normal') {
-    if (!pro) return openUpgrade('feature_gate');
+    if (!pro) return openUpgrade('floor_plans');
     void detailedPlans.start(projectId, building, effort, ws ? scenarioPrismsBody(ws.objects, building.id) : [], {
       // Regel UMW-L12: Teilung nach Lärm vom Server übernehmen – als eigener Schritt (rückgängig zu machen), nur wenn das Gebäude seit
       // der Anfrage unverändert ist
@@ -353,7 +353,7 @@
     <Button variant={job && current ? 'secondary' : 'primary'} size="small" icon={pro ? 'refresh' : 'lock'} stretch disabled={readOnly || (detailedPlans.detecting && !lawOverridden)} onclick={() => start('normal')}>
       {job && current ? t('Calculate again') : t('Calculate floor plans')}
     </Button>
-    <p class="cost">{pro ? t('2 credits per building · unchanged sections come from the cache for free') : t('Available from the Pro plan')}</p>
+    <p class="cost">{pro ? t('2 credits per building · unchanged sections come from the cache for free') : t('Available from the Studio plan')}</p>
   {/if}
 
   {#if stale}

@@ -18,6 +18,12 @@ export const userSettings = writable<UserSettings>({});
 
 export const FREE_MAX_CREDITS = 50;
 export const planType = derived(user, (u) => String(u?.planType ?? u?.plan ?? 'FREE').toUpperCase());
+/** Tarife mit Grundrissen (Studio, Enterprise, 7-Tage-Test von Studio) – gleich mit FLOORPLAN_PLANS der API */
+export const FLOORPLAN_PLANS: ReadonlySet<string> = new Set(['STUDIO', 'ENTERPRISE', 'TRIAL']);
+/** Tarife mit Umweltdaten: ab Pro – gleich mit ENVIRONMENT_PLANS der API */
+export const ENVIRONMENT_PLANS: ReadonlySet<string> = new Set(['PRO', 'STUDIO', 'ENTERPRISE', 'TRIAL']);
+export const floorPlansAllowed = derived(planType, (p) => FLOORPLAN_PLANS.has(p));
+export const environmentAllowed = derived(planType, (p) => ENVIRONMENT_PLANS.has(p));
 export const creditInfo = derived([credits, planType], ([c, plan]) => {
   const isFree = plan === 'FREE';
   const remaining = Number((isFree ? c.free : c.license ?? c.free) ?? 0);

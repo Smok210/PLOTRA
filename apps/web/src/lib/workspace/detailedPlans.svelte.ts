@@ -346,7 +346,7 @@ class DetailedPlans {
       if (err instanceof ApiError && err.status === 461) {
         e.error = null;
         delete this.entries[b.id];
-        openUpgrade(String(err.body?.reason) === 'OUT_OF_CREDITS' ? 'credit_cap_pro' : 'feature_gate');
+        openUpgrade(String(err.body?.reason) === 'OUT_OF_CREDITS' ? 'credit_cap_pro' : 'floor_plans');
         return;
       }
       e.error = err instanceof Error ? err.message : String(err);
