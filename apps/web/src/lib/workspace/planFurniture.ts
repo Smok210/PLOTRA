@@ -3,8 +3,8 @@
 // Möbel haben keine Linien in `drawing`; sie werden aus einfachen Symbolen gezeichnet: Rechteck plus typische Innenlinien im
 // Rahmen des Objekts (wie PmSymbol: Ursprung = Mitte der Rückseite, x längs, y in die Tiefe, Meter).
 
-import type { FpModel, FpModelFurniture, FpModelPt, PtM } from './floorPlanDto';
-import { furnitureBack, placeFurniture } from './planEdit';
+import { fpWallPoint, type FpModel, type FpModelFurniture, type FpModelPt, type PtM } from './floorPlanDto';
+import { furnitureBack, furnitureRect, placeFurniture, rectsOverlap } from './planEdit';
 import { toLocal } from './planWall';
 
 export type FurnitureFamily = 'bed' | 'wardrobe' | 'desk' | 'dining' | 'sofa' | 'armchair' | 'coffee' | 'kitchen' | 'island' | 'wc' | 'basin' | 'shower' | 'tub' | 'washer';
@@ -160,25 +160,75 @@ export const modelIds = (parts: readonly FpModel[]): Set<string> => new Set(part
  * Lage eines neuen Möbels an der nächsten Raumkante zum Punkt `c` (Modellrahmen): Rückseite an der Kante, mittig zum Punkt,
  * Tiefe in den Raum; dann gefangen wie beim Ziehen. `poly` = Raumpolygon (gebäudelokal).
  */
+/**
+ * Lage für ein neues Möbel im Raum `poly` (gebäudelokal), nahe am Punkt `c` (Modellrahmen): Rückseite an einer Raumwand, Tiefe in den
+ * Raum. Gesucht wird an allen Wänden des Raums in Schritten von 0,125 m; bevorzugt werden Lagen, die ganz im Raum stehen, kein anderes
+ * Möbel überdecken und keinen Türanschlag versperren (Browsertest 18.11.: ein neuer Kleiderschrank landete auf dem Bett). Nur wenn es
+ * keine freie Lage gibt, gilt die nächste Lage an der nächsten Wand wie bisher.
+ */
 export function addPlacement(part: FpModel, poly: readonly PtM[], c: FpModelPt, w: number, d: number): ReturnType<typeof placeFurniture> | null {
   const L = poly.map((p) => toLocal(part.frame, p));
-  let best: { foot: FpModelPt; deg: number; dist: number } | null = null;
+  const inPoly = (p: FpModelPt, eps = 0.03): boolean => {
+    let inside = false;
+    for (let i = 0, j = L.length - 1; i < L.length; j = i++) {
+      const a = L[i]!, b = L[j]!;
+      if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
+    }
+    if (inside) return true;
+    // auf dem Rand (Raumpolygone sind auf Millimeter gerundet)
+    for (let i = 0; i < L.length; i++) {
+      const a = L[i]!, b = L[(i + 1) % L.length]!;
+      const ex = b[0] - a[0], ey = b[1] - a[1], l2 = ex * ex + ey * ey || 1;
+      const k = Math.max(0, Math.min(1, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / l2));
+      if (Math.hypot(p[0] - a[0] - ex * k, p[1] - a[1] - ey * k) <= eps) return true;
+    }
+    return false;
+  };
+  const roomIds = new Set(part.rooms.filter((r) => inPoly(r.at, 0)).map((r) => r.id));
+  // Hindernisse: Möbel des Raums und die Schwenkbereiche der Türen an seinen Wänden (Quadrat mit Türbreite auf beiden Seiten)
+  const obstacles: FpModelPt[][] = [];
+  for (const o of part.furniture) {
+    const r = furnitureRect(part, o);
+    if (r && r.some((p) => inPoly(p, 0.05))) obstacles.push(r);
+  }
+  for (const dr of part.doors) {
+    const wall = part.walls.find((x) => x.id === dr.wallId);
+    if (!wall || !(dr.rooms.some((r) => r && roomIds.has(r)) || roomIds.has(dr.swingInto ?? ''))) continue;
+    const h = wall.thickness / 2;
+    for (const side of [1, -1]) obstacles.push([fpWallPoint(wall, dr.t - dr.width / 2, side * h), fpWallPoint(wall, dr.t + dr.width / 2, side * h), fpWallPoint(wall, dr.t + dr.width / 2, side * (h + dr.width)), fpWallPoint(wall, dr.t - dr.width / 2, side * (h + dr.width))]);
+  }
+  let best: { pl: ReturnType<typeof placeFurniture>; score: number } | null = null;
+  let nearest: { foot: FpModelPt; deg: number; dist: number } | null = null;
   for (let i = 0; i < L.length; i++) {
     const a = L[i]!, b = L[(i + 1) % L.length]!;
     const ex = b[0] - a[0], ey = b[1] - a[1], len = Math.hypot(ex, ey);
     if (len < 0.3) continue;
     const ux = ex / len, uy = ey / len;
-    const s = Math.max(Math.min(w / 2, len / 2), Math.min(len - Math.min(w / 2, len / 2), (c[0] - a[0]) * ux + (c[1] - a[1]) * uy));
-    const foot: FpModelPt = [a[0] + ux * s, a[1] + uy * s];
-    const dist = Math.hypot(c[0] - foot[0], c[1] - foot[1]) + (len < w ? 10 : 0);
-    // Tiefe (linke Normale der Länge) zeigt zum Punkt
-    const left = (c[0] - a[0]) * -uy + (c[1] - a[1]) * ux >= 0;
+    // Tiefe zeigt in den Raum: Seite der Kante, auf der das Raumpolygon liegt
+    const mid: FpModelPt = [a[0] + ex / 2, a[1] + ey / 2];
+    const left = inPoly([mid[0] - uy * 0.1, mid[1] + ux * 0.1], 0);
     const deg = (Math.atan2(left ? uy : -uy, left ? ux : -ux) * 180) / Math.PI;
-    if (!best || dist < best.dist) best = { foot, deg, dist };
+    const proj = Math.max(Math.min(w / 2, len / 2), Math.min(len - Math.min(w / 2, len / 2), (c[0] - a[0]) * ux + (c[1] - a[1]) * uy));
+    const foot0: FpModelPt = [a[0] + ux * proj, a[1] + uy * proj];
+    const dist0 = Math.hypot(c[0] - foot0[0], c[1] - foot0[1]) + (len < w ? 10 : 0);
+    if (!nearest || dist0 < nearest.dist) nearest = { foot: foot0, deg, dist: dist0 };
+    if (len < w) continue;
+    for (let s = w / 2; s <= len - w / 2 + 1e-6; s += 0.125) {
+      const foot: FpModelPt = [a[0] + ux * s, a[1] + uy * s];
+      const probe: FpModelFurniture = { id: '', type: '', roomId: '', refWallId: null, t: 0, offset: 0, rotation: deg, w, d };
+      const pl = placeFurniture(part, probe, foot, deg);
+      if (!pl.refWallId) continue;
+      const rect = furnitureRect(part, { ...probe, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId });
+      if (!rect || !rect.every((p) => inPoly(p)) || obstacles.some((o) => rectsOverlap(rect, o, 0.02))) continue;
+      const cx = rect.reduce((m, p) => m + p[0], 0) / rect.length, cy = rect.reduce((m, p) => m + p[1], 0) / rect.length;
+      const score = Math.hypot(cx - c[0], cy - c[1]);
+      if (!best || score < best.score) best = { pl, score };
+    }
   }
-  if (!best) return null;
-  const probe: FpModelFurniture = { id: '', type: '', roomId: '', refWallId: null, t: 0, offset: 0, rotation: best.deg, w, d };
-  const pl = placeFurniture(part, probe, best.foot, best.deg);
+  if (best) return best.pl;
+  if (!nearest) return null;
+  const probe: FpModelFurniture = { id: '', type: '', roomId: '', refWallId: null, t: 0, offset: 0, rotation: nearest.deg, w, d };
+  const pl = placeFurniture(part, probe, nearest.foot, nearest.deg);
   return pl.refWallId ? pl : null;
 }
 

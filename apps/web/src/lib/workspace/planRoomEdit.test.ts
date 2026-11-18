@@ -443,3 +443,26 @@ describe('canAddWall mit reaktivem Zustand (Browsertest 18.11.)', () => {
     expect(canAddWall(deep(p), base.units, spec)).toBe(canAddWall(p, base.units, spec));
   });
 });
+
+describe('Neues Möbel sucht eine freie Lage (Browsertest 18.11.)', () => {
+  const h2 = JSON.parse(readFileSync(new URL('./__fixtures__/planModel-zeile-haus2.json', import.meta.url), 'utf8')) as FpVariant;
+  it('Kleiderschrank 120 cm in jedem Wohn- und Schlafraum: weder auf anderen Möbeln noch über der Raumgrenze', async () => {
+    const { dtoRoomOf } = await import('./planEdit');
+    const p0 = (h2.model as FpModel[])[0]!;
+    const e = FURNITURE_CATALOG.find((x) => x.key === 'schrank-120')!;
+    let placed = 0;
+    for (const r of p0.rooms.filter((x) => ['SCHLAFEN', 'ZIMMER', 'WOHNEN'].includes(x.type))) {
+      const poly = dtoRoomOf(h2, p0, r.id)!.room.polygon;
+      const pl = addPlacement(p0, poly, r.at, e.w, e.d);
+      if (!pl) continue;
+      const op: PlanOp = { op: 'furniture.add', id: `nf-${r.id}`, type: e.type, w: e.w, d: e.d, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId };
+      const res = applyPlanOps(h2, [op]);
+      expect(res.skipped).toBe(0);
+      const codes = checkPlanEdit(res, [op]).map((i) => i.code);
+      expect(codes, r.id).not.toContain('MOEBEL-UEBERLAPPT');
+      expect(codes, r.id).not.toContain('MOEBEL-AUSSERHALB');
+      placed++;
+    }
+    expect(placed).toBeGreaterThanOrEqual(6);
+  });
+});

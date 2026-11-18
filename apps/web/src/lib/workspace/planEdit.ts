@@ -381,7 +381,7 @@ export function reachableRooms(part: FpModel, noPass?: ReadonlySet<string>): Set
 }
 
 /** Rechtecke überlappen (Trennachsen-Test), mit Spiel `gap` */
-function rectsOverlap(a: readonly FpModelPt[], b: readonly FpModelPt[], gap: number): boolean {
+export function rectsOverlap(a: readonly FpModelPt[], b: readonly FpModelPt[], gap: number): boolean {
   for (const ring of [a, b]) {
     for (let i = 0; i < ring.length; i++) {
       const p = ring[i]!, q = ring[(i + 1) % ring.length]!;
