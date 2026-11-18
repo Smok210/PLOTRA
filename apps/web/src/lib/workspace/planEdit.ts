@@ -229,6 +229,9 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[]): PlanEditR
       const ref = op.refWallId === undefined ? f?.refWallId : op.refWallId;
       if (!part || !f || (ref && !part.walls.some((w) => w.id === ref))) { skipped++; continue; }
       f.t = op.t; f.offset = op.offset; f.rotation = op.rotation; f.refWallId = ref ?? null;
+      // der Raum folgt der neuen Lage (Möbel dürfen den Raum wechseln; sonst unterschieden sich Hinzufügen + Verschieben und
+      // Hinzufügen an der neuen Stelle, die compactOps daraus macht – Fuzz 18.11.)
+      if (catalog.has(f.id)) f.roomId = roomAtFurniture(part, { units }, f) ?? f.roomId;
     } else if (op.op === 'furniture.remove') {
       const part = partOfFurniture(parts, op.id);
       if (!part) { skipped++; continue; }
@@ -450,10 +453,10 @@ export function compactOps(ops: readonly PlanOp[]): PlanOp[] {
   const out: PlanOp[] = [];
   for (const op of ops) {
     const last = out[out.length - 1];
-    if (last && last.op === 'wall.move' && op.op === 'wall.move' && last.id === op.id) {
-      const delta = Math.round((last.delta + op.delta) * 10000) / 10000;
-      if (Math.abs(delta) < 1e-6) out.pop();
-      else out[out.length - 1] = { ...last, delta };
+    // Wandversatz nur in derselben Richtung zusammenfassen: hin und zurück ist nicht dasselbe wie die Summe – gehaltene Anschlusswände
+    // bleiben beim Hinschieben stehen und folgen danach nicht mehr (Fuzz 18.11.: nach dem Speichern sah der Plan anders aus)
+    if (last && last.op === 'wall.move' && op.op === 'wall.move' && last.id === op.id && Math.sign(last.delta) === Math.sign(op.delta)) {
+      out[out.length - 1] = { ...last, delta: Math.round((last.delta + op.delta) * 10000) / 10000 };
     } else if (last && last.op === op.op && last.id === op.id && (op.op === 'furniture.move' || op.op === 'door.move' || op.op === 'furniture.swap')) out[out.length - 1] = op;
     // Hinzufügen und gleich danach Verschieben bzw. Tauschen: ein Hinzufügen in der neuen Lage
     else if (last && last.id === op.id && (last.op === 'furniture.add' || last.op === 'furniture.swap') && op.op === 'furniture.move') out[out.length - 1] = { ...last, t: op.t, offset: op.offset, rotation: op.rotation, refWallId: op.refWallId === undefined ? last.refWallId ?? null : op.refWallId };

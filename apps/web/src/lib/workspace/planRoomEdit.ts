@@ -12,13 +12,16 @@
 // Trennwände (wie beim Generator), an Außen- und Kernwänden bis zur Fläche. Der größere Teil behält den Raum, der kleinere ist neu
 // (Kennung `<Wand>.r`, Typ ZIMMER bzw. ABSTELL unter 4 m²); optional mit Tür (`<Wand>.d`, Rohbaumaß 0,885 m nach DIN 18100).
 
-import polygonClipping, { type Ring } from 'polygon-clipping';
+import polygonClipping from 'polygon-clipping';
 import { fpModelToBuilding, fpWallPoint, type FpModel, type FpModelDoor, type FpModelPt, type FpModelWall, type FpUnit, type PtM } from './floorPlanDto';
-import { MIN_CLEAR_M, WALL_FLUCHT_M, WALL_GRID_M, dtoRoomAt, inRing, innerPoint, polyArea, toLocal } from './planWall';
+import { MIN_CLEAR_M, WALL_FLUCHT_M, WALL_GRID_M, dtoRoomAt, fromRing, inRing, innerPoint, polyArea, robustClip, toLocal, unionAll } from './planWall';
 
 /** Stärke einer eingefügten Innenwand (wie die Ausbauwände des Generators) */
 export const NEW_WALL_M = 0.1;
 /** Tür in einer eingefügten Wand: Rohbaumaß und lichte Maße nach DIN 18100 (wie die Innentüren des Generators) */
+/** Flächen darunter gelten bei Polygon-Operationen als Rechenartefakt */
+const SLIVER_M2 = 0.05;
+
 export const NEW_DOOR = { width: 0.885, height: 2.135, clearWidth: 0.81, clearHeight: 2.06 } as const;
 /** kleiner als das wird ein neuer Raum Abstellraum statt Zimmer */
 export const SMALL_ROOM_M2 = 4;
@@ -41,25 +44,6 @@ const local = (ax: Ax, p: FpModelPt): { t: number; o: number } => {
   const dx = p[0] - ax.w.a[0], dy = p[1] - ax.w.a[1];
   return { t: dx * ax.ex + dy * ax.ey, o: -dx * ax.ey + dy * ax.ex };
 };
-const toRing = (poly: readonly PtM[]): Ring => poly.map((p) => [p.x, p.y] as [number, number]);
-/** Ring aus polygon-clipping → Polygon ohne Schlusspunkt, ohne doppelte und gerade durchlaufende Ecken */
-function fromRing(ring: Ring): PtM[] {
-  const pts = ring.map(([x, y]) => ({ x, y }));
-  if (pts.length > 1 && Math.hypot(pts[0]!.x - pts[pts.length - 1]!.x, pts[0]!.y - pts[pts.length - 1]!.y) < 1e-9) pts.pop();
-  const out: PtM[] = [];
-  for (const p of pts) if (!out.length || Math.hypot(out[out.length - 1]!.x - p.x, out[out.length - 1]!.y - p.y) > 0.0005) out.push(p);
-  while (out.length > 1 && Math.hypot(out[0]!.x - out[out.length - 1]!.x, out[0]!.y - out[out.length - 1]!.y) <= 0.0005) out.pop();
-  let changed = true;
-  while (changed && out.length > 3) {
-    changed = false;
-    for (let i = 0; i < out.length; i++) {
-      const a = out[(i - 1 + out.length) % out.length]!, p = out[i]!, b = out[(i + 1) % out.length]!;
-      const cross = (p.x - a.x) * (b.y - p.y) - (p.y - a.y) * (b.x - p.x);
-      if (Math.abs(cross) < 2e-6) { out.splice(i, 1); changed = true; break; }
-    }
-  }
-  return out.map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 }));
-}
 function distToSeg(p: FpModelPt, a: FpModelPt, b: FpModelPt): number {
   const ex = b[0] - a[0], ey = b[1] - a[1], l2 = ex * ex + ey * ey;
   const t = l2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / l2)) : 0;
@@ -150,8 +134,12 @@ export function removeWall(part: FpModel, units: FpUnit[], wallId: string): { un
   const strip = ([[lo, -e], [hi, -e], [hi, e], [lo, e]] as const).map(([t, o]) => fpModelToBuilding(part.frame, fpWallPoint(w, t, o)));
   let merged: PtM[];
   try {
-    const u = polygonClipping.union([toRing(PL.polygon)], [toRing(PR.polygon)], [toRing(strip)]);
-    if (u.length !== 1 || u[0]!.length !== 1) return null;
+    const u = robustClip((r) => unionAll([[r(PL.polygon)], [r(PR.polygon)], [r(strip)]]));
+    // Splitter und Haarlöcher (Gleitkommarauschen der Vereinigung, Browsertest 18.11.: Loch mit 0,000 m² ließ das Löschen scheitern)
+    const ringArea = (r: readonly (readonly number[])[]) => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]!; return s + p[0]! * q[1]! - q[0]! * p[1]!; }, 0)) / 2;
+    const polys = u.filter((pg) => ringArea(pg[0]!) >= SLIVER_M2).map((pg) => [pg[0]!, ...pg.slice(1).filter((h) => ringArea(h) >= SLIVER_M2)]);
+    if (polys.length !== 1 || polys[0]!.length !== 1) return null;
+    u.splice(0, u.length, polys[0] as never);
     merged = fromRing(u[0]![0]!);
   } catch {
     return null;
@@ -177,7 +165,7 @@ export function removeWall(part: FpModel, units: FpUnit[], wallId: string): { un
   renameRoomRefs(part, drop.id, keep.id);
   const at = toLocal(part.frame, innerPoint(merged));
   const wallIds = [...new Set([...keep.wallIds, ...drop.wallIds])].filter((id) => id !== w.id && part.walls.some((x) => x.id === id));
-  part.rooms = part.rooms.filter((r) => r.id !== drop.id).map((r) => (r.id === keep.id ? { ...r, wallIds, at: [r4(at[0]), r4(at[1])], areaM2 } : r));
+  part.rooms = part.rooms.filter((r) => r.id !== drop.id).map((r) => (r.id === keep.id ? { ...r, wallIds, at: [r4(at[0]), r4(at[1])], areaM2: Math.round(polyArea(merged) * 1000) / 1000 } : r));
 
   const next = units.map((u, ui) => (ui !== hk.ui ? u : { ...u, rooms: u.rooms.flatMap((r, ri) => (ri === hd.ri ? [] : ri === hk.ri ? [{ ...r, polygon: merged, areaM2 }] : [r])) }));
   return { units: next, touched: [], keptRoom: keep.id, removedRoom: drop.id };
@@ -286,7 +274,7 @@ export function addWall(part: FpModel, units: FpUnit[], spec: WallAddSpec): { un
   const orig = units[room.ui]!.rooms[room.ri]!;
   let pieces: PtM[][];
   try {
-    const diff = polygonClipping.difference([toRing(orig.polygon)], [toRing(band)]);
+    const diff = robustClip((r) => polygonClipping.difference([r(orig.polygon)], [r(band)]));
     if (diff.length !== 2 || diff.some((pg) => pg.length !== 1)) return null;
     pieces = diff.map((pg) => fromRing(pg[0]!));
   } catch {
