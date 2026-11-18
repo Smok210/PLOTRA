@@ -37,6 +37,15 @@ describe('Live-Maße', () => {
     expect(door.length).toBeGreaterThan(0);
     for (const d of door) expect(len(d)).toBeCloseTo(d.value, 2);
   });
+  it('Wand einfügen (E1): lichte Tiefe der beiden neuen Räume', () => {
+    const p0 = (base.model as FpModel[])[0]!;
+    const room = p0.rooms.find((r) => r.type === 'WOHNEN' && r.unitId === 'u1')!;
+    const op: PlanOp = { op: 'wall.add', id: 'nw1', roomId: room.id, p: [1.955, 3.225], angle: 90, door: false };
+    const { res, dims } = dimsFor(op);
+    expect(res.skipped).toBe(0);
+    expect(dims.length).toBe(2);
+    for (const d of dims) { expect(d.value).toBeGreaterThan(0.6); expect(len(d)).toBeCloseTo(d.value, 3); }
+  });
   it('ohne Vorschau bzw. andere Operationen: nichts', () => {
     expect(liveDims((base.model as FpModel[]), base.units, null)).toEqual([]);
     expect(liveDims((base.model as FpModel[]), base.units, { op: 'room.rename', id: 'r4', label: 'X' })).toEqual([]);
