@@ -382,3 +382,20 @@ describe('Neu anwenden mit abhängigen Operationen', () => {
     expect(dropped.map((o) => o.op)).toEqual(['door.flip']);
   });
 });
+
+describe('Haus 2 (Neustadt, 4 WE mit Küche, Schlafen, Zimmer)', () => {
+  const h2 = JSON.parse(readFileSync(new URL('./__fixtures__/planModel-zeile-haus2.json', import.meta.url), 'utf8')) as FpVariant;
+  it('Wand Küche | Wohnen löschen: Haarloch der Vereinigung (0,000 m²) lässt das Löschen nicht scheitern (Browsertest 18.11.)', () => {
+    const res = applyPlanOps(h2, [{ op: 'wall.remove', id: 'w40' }]);
+    expect(res.skipped).toBe(0);
+    const types = res.variant.units[2]!.rooms.map((r) => r.type);
+    expect(types).not.toContain('KUECHE');
+    const wohnen = res.variant.units[2]!.rooms.find((r) => r.type === 'WOHNEN')!;
+    expect(wohnen.areaM2).toBeGreaterThan(22.3 + 7.6);
+    expect(wohnen.areaM2).toBeLessThan(22.3 + 7.6 + 0.5);
+  });
+  it('alle Innenwände: Löschen scheitert nur, wo es nicht erlaubt ist', () => {
+    const p = (h2.model as FpModel[])[0]!;
+    for (const w of p.walls.filter((x) => isRemovableWall(p, x.id))) expect(applyPlanOps(h2, [{ op: 'wall.remove', id: w.id }]).skipped, w.id).toBe(0);
+  });
+});

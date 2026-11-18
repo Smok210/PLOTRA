@@ -131,5 +131,6 @@
   "Test run in progress": "Prueba en curso",
   "Test run passed": "Prueba superada",
   "The room cannot be reached from the apartment door.": "No se puede llegar a la estancia desde la puerta de la vivienda.",
-  "Not saved – someone else edited this section. Reload the page.": "No guardado: otra persona ha editado esta sección. Vuelva a cargar la página."
+  "Not saved – someone else edited this section. Reload the page.": "No guardado: otra persona ha editado esta sección. Vuelva a cargar la página.",
+  "This change is not possible here.": "Este cambio no es posible aquí."
 }

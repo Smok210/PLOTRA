@@ -131,5 +131,6 @@
   "Test run in progress": "Provkörning pågår",
   "Test run passed": "Provkörning godkänd",
   "The room cannot be reached from the apartment door.": "Rummet går inte att nå från lägenhetsdörren.",
-  "Not saved – someone else edited this section. Reload the page.": "Inte sparat – någon annan har redigerat avsnittet. Ladda om sidan."
+  "Not saved – someone else edited this section. Reload the page.": "Inte sparat – någon annan har redigerat avsnittet. Ladda om sidan.",
+  "This change is not possible here.": "Ändringen är inte möjlig här."
 }

@@ -19,6 +19,9 @@ import { MIN_CLEAR_M, WALL_FLUCHT_M, WALL_GRID_M, dtoRoomAt, inRing, innerPoint,
 /** Stärke einer eingefügten Innenwand (wie die Ausbauwände des Generators) */
 export const NEW_WALL_M = 0.1;
 /** Tür in einer eingefügten Wand: Rohbaumaß und lichte Maße nach DIN 18100 (wie die Innentüren des Generators) */
+/** Flächen darunter gelten bei Polygon-Operationen als Rechenartefakt */
+const SLIVER_M2 = 0.05;
+
 export const NEW_DOOR = { width: 0.885, height: 2.135, clearWidth: 0.81, clearHeight: 2.06 } as const;
 /** kleiner als das wird ein neuer Raum Abstellraum statt Zimmer */
 export const SMALL_ROOM_M2 = 4;
@@ -151,7 +154,11 @@ export function removeWall(part: FpModel, units: FpUnit[], wallId: string): { un
   let merged: PtM[];
   try {
     const u = polygonClipping.union([toRing(PL.polygon)], [toRing(PR.polygon)], [toRing(strip)]);
-    if (u.length !== 1 || u[0]!.length !== 1) return null;
+    // Splitter und Haarlöcher (Gleitkommarauschen der Vereinigung, Browsertest 18.11.: Loch mit 0,000 m² ließ das Löschen scheitern)
+    const ringArea = (r: readonly (readonly number[])[]) => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]!; return s + p[0]! * q[1]! - q[0]! * p[1]!; }, 0)) / 2;
+    const polys = u.filter((pg) => ringArea(pg[0]!) >= SLIVER_M2).map((pg) => [pg[0]!, ...pg.slice(1).filter((h) => ringArea(h) >= SLIVER_M2)]);
+    if (polys.length !== 1 || polys[0]!.length !== 1) return null;
+    u.splice(0, u.length, polys[0] as never);
     merged = fromRing(u[0]![0]!);
   } catch {
     return null;

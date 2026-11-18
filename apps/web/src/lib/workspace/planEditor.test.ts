@@ -259,3 +259,14 @@ describe('planEditor: Server-Prüfung und gespeicherter Stand (Dok. 52 E3)', () 
     expect(planEditor.checkOf('b1', 0)!.status).toBe('done');
   });
 });
+
+describe('abgelehnte Operation', () => {
+  it('greift eine Operation nicht, wird sie nicht gespeichert und als abgelehnt gemeldet', () => {
+    planEditor.begin('bx', 0, variant());
+    expect(planEditor.push('bx', 0, { op: 'door.flip', id: 'gibtsnicht', hinge: 'b' })).toBe(false);
+    expect(planEditor.entry('bx', 0)!.ops).toEqual([]);
+    expect(planEditor.rejected).toMatchObject({ op: 'door.flip' });
+    expect(planEditor.push('bx', 0, { op: 'door.flip', id: 'd1', hinge: 'b' })).toBe(true);
+    expect(planEditor.rejected).toBeNull();
+  });
+});

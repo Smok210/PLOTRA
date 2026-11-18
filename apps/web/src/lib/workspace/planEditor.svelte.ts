@@ -278,13 +278,30 @@ class PlanEditor {
   }
 
   /** Operation übernehmen (Ende eines Ziehens, Klick auf eine Aktion) */
-  push(buildingId: string, blockIndex: number, op: PlanOp): void {
+  /** zuletzt abgelehnte Operation (greift auf dieser Fassung nicht); die Leiste zeigt einen Hinweis */
+  rejected = $state<{ key: string; op: PlanOp['op']; at: number } | null>(null);
+
+  /**
+   * Operation übernehmen (Ende eines Ziehens, Klick auf eine Aktion). Greift sie auf dem aktuellen Stand nicht (z. B. Wand lässt sich
+   * nicht löschen), wird sie nicht gespeichert: false, und `rejected` ist gesetzt (Browsertest 18.11.: sonst lag eine wirkungslose
+   * Operation in der Bearbeitung, ohne Rückmeldung).
+   */
+  push(buildingId: string, blockIndex: number, op: PlanOp): boolean {
     const key = keyOf(buildingId, blockIndex);
     const e = this.entries[key];
-    if (!e || this.readOnly) return;
+    if (!e || this.readOnly) return false;
     this.preview = null;
+    if (e.base) {
+      const before = applyPlanOps(e.base, e.ops).skipped;
+      if (applyPlanOps(e.base, [...e.ops, op]).skipped > before) {
+        this.rejected = { key, op: op.op, at: Date.now() };
+        return false;
+      }
+    }
+    this.rejected = null;
     this.entries[key] = { ...e, ops: [...e.ops, op], redo: [], save: 'dirty', error: null };
     this.#schedule(key);
+    return true;
   }
   canUndo(buildingId: string, blockIndex: number): boolean { return (this.entry(buildingId, blockIndex)?.ops.length ?? 0) > 0 && !this.readOnly; }
   canRedo(buildingId: string, blockIndex: number): boolean { return (this.entry(buildingId, blockIndex)?.redo.length ?? 0) > 0 && !this.readOnly; }

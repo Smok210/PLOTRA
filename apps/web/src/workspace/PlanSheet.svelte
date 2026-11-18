@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { floorPlanDXF } from '../lib/export/dxf';
   import { downloadBlob, safeName } from '../lib/scene/exporters';
   // Plan-Blatt über der Szene im Schritt „Grundrisse“ (Redesign 2026-11-09, Plan-Editor-Layout).
@@ -135,6 +136,11 @@
   }
   // Plan-Blatt geschlossen (Schrittwechsel, 3D): Bearbeitungsmodus endet, sonst blieben Workspace-Tasten gesperrt
   $effect(() => () => { if (editing) void planEditor.flush(); plan.editing = false; });
+  // Hinweis „nicht möglich“ verschwindet mit der nächsten Auswahl
+  $effect(() => {
+    void planEditor.selection;
+    untrack(() => { const r = planEditor.rejected; if (r && Date.now() - r.at > 400) planEditor.rejected = null; });
+  });
   // Bearbeiten anfordern aus dem Panel links (Editor-Karte)
   $effect(() => { if (plan.editing && !editing && canEdit) startEditing(); });
   function stopEditing() {
@@ -943,6 +949,7 @@
           {/if}
 
           <span class="grow"></span>
+          {#if planEditor.rejected && building && planEditor.rejected.key === planEditKey(building.id, activeBlock)}<span class="warn" role="status">{t('This change is not possible here.')}</span>{/if}
           {#if issues.length}<span class="warn" title={issues.map((i) => t(ISSUE_TEXT[i.code] ?? i.message_de)).join(' · ')}>{t(ISSUE_TEXT[issues[0].code] ?? issues[0].message_de)}{issues.length > 1 ? ` (+${issues.length - 1})` : ''}</span>{/if}
           <span class="state" class:err={activeEntry?.save === 'error'}>{activeEntry?.save === 'saving' || activeEntry?.save === 'dirty' ? t('Saving …') : activeEntry?.save === 'error' ? (activeEntry.error === 'conflict' ? t('Not saved – someone else edited this section. Reload the page.') : t('Not saved')) : activeEntry?.save === 'saved' ? t('Saved') : ''}</span>
           {#if activeEntry && (activeEntry.ops.length || activeEntry.revision > 0)}<IconButton size="small" icon="eraser" label={t('Reset edits')} placement="bottom" onclick={resetEdits} />{/if}

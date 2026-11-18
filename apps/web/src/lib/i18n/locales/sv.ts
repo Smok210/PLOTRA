@@ -1788,6 +1788,7 @@ const dict: Record<string, string> = {
   "This action cannot be undone. All data will be lost.": "Det går inte att ångra. All data går förlorad.",
   "This application only uses strictly necessary cookies: a secure, httpOnly session cookie to keep you signed in. No analytics or marketing cookies are set in this build.": "Den här applikationen använder bara strikt nödvändiga cookies: en säker httpOnly-sessionscookie som håller dig inloggad. Inga analys- eller marknadsföringscookies sätts i den här versionen.",
   "This building has no apartments yet.": "Den här byggnaden har inga lägenheter ännu.",
+  "This change is not possible here.": "Ändringen är inte möjlig här.",
   "This feature is available from the Pro plan.": "Den här funktionen är tillgänglig från Pro-planen.",
   "This feature is available on PLOTRA Pro.": "Den här funktionen finns i PLOTRA Pro.",
   "This link is no longer available": "Den här länken är inte längre tillgänglig",
