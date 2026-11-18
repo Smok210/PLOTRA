@@ -100,6 +100,48 @@ describe('Bewegungsfläche je Typ: frei gültig, verkürzt Fehler mit fehlendem 
   });
 });
 
+describe('Esstisch: Flächen nur an den Stuhlseiten (Nutzervorgabe 18.11.2026)', () => {
+  // Tisch 1,30 × 0,80 ohne Stühle (Rotation 0: Breite längs der Südwand)
+  it('Stirnseite an der Wand gültig; Längsseiten brauchen Stuhlzone 0,50 + 0,30 zur Wand bzw. + 0,70 zu Möbeln', () => {
+    // Tisch quer zur Westwand: Stirnseite (links) an der Wand, Längsseiten (vorn/hinten) frei
+    const t = at('t', 'esstisch', 1.3, 0.8, T / 2 + 0.65, 1.2);
+    const p = room([t]);
+    expect(clearanceZones(p, 't').map((z) => z.id).sort()).toEqual(['stuehle-back', 'stuehle-front']);
+    expect(checkClearances(p)).toEqual([]);
+    // Längsseite 0,70 m vor der Südwand: 0,50 Stuhlzone + 0,20 – fehlen 10 cm zur Wand
+    const near = of(checkClearances(room([at('t', 'esstisch', 1.3, 0.8, 2.5, 0.7)])), 't', 'MOEBEL-BEWEGUNG');
+    expect(near.map((f) => [f.zone, Math.round(f.missing! * 100), f.need])).toEqual([['stuehle-back', 10, 0.3]]);
+    // Möbel 1,00 m vor der Längsseite: 0,50 + 0,50 < 0,70 – fehlen 20 cm
+    const obj = of(checkClearances(room([at('t', 'esstisch', 1.3, 0.8, 2.5, 1.2), block('x', 2.5, T / 2 + 1.2 + 0.8 + 1.0)])), 't', 'MOEBEL-BEWEGUNG');
+    expect(obj.map((f) => [f.zone, f.other, Math.round(f.missing! * 100)])).toEqual([['stuehle-front', 'x', 20]]);
+  });
+  it('Stühle der Gruppe bestimmen die Seiten; untergeschobene Stühle zählen mit der vollen Stuhlzone', () => {
+    // Stühle nur vorn, 0,20 m über die Tischkante (halb untergeschoben): hinten an der Wand gültig, vorn Stuhlzone 0,50
+    const t = at('t', 'esstisch', 1.3, 0.8, 2.5, 0);
+    const c = at('c', 'stuhl', 0.4, 0.4, 2.5, 0.6, { group: 't' });
+    const z = clearanceZones(room([t, c]), 't');
+    expect(z.map((x) => x.id)).toEqual(['stuehle-front']);
+    // Hindernis 0,90 m vor der Tischkante: 0,50 + 0,40 < 0,70
+    const fs = of(checkClearances(room([t, c, block('x', 2.5, T / 2 + 0.8 + 0.9)])), 't', 'MOEBEL-BEWEGUNG');
+    expect(fs.map((f) => Math.round(f.missing! * 100))).toEqual([30]);
+  });
+  it('quadratischer Tisch ohne Stühle bzw. mit Stühlen an allen Seiten: alle vier Seiten', () => {
+    expect(clearanceZones(room([at('t', 'esstisch', 0.9, 0.9, 2.5, 1.2)]), 't').map((z) => z.edge).sort()).toEqual(['back', 'front', 'left', 'right']);
+    const t = at('t', 'esstisch', 1.3, 0.8, 2.5, 1.2);
+    const y0 = T / 2 + 1.2;
+    const chairs = [
+      at('c1', 'stuhl', 0.4, 0.4, 2.5, 0.7, { group: 't' }), at('c2', 'stuhl', 0.4, 0.4, 2.5, 1.2 + 0.8 + 0.1, { group: 't' }),
+      { ...at('c3', 'stuhl', 0.4, 0.4, 2.5 - 0.65 - 0.1 - 0.2, 0, { group: 't' }), offset: y0 + 0.2 }, { ...at('c4', 'stuhl', 0.4, 0.4, 2.5 + 0.65 + 0.1 + 0.2, 0, { group: 't' }), offset: y0 + 0.2 }
+    ];
+    expect(clearanceZones(room([t, ...chairs]), 't').map((z) => z.edge).sort()).toEqual(['back', 'front', 'left', 'right']);
+  });
+  it('Möbel hinter der Wand (Nachbarraum) verkürzen die Fläche nicht', () => {
+    // Längsseite 0,80 m vor der Südwand (0,50 + 0,30 gültig); hinter der Wand steht ein Möbel 0,10 m jenseits der Wand
+    const behind: CFurniture = { id: 'x', type: 'stuhl', roomId: 'r0', refWallId: 'w1', t: 2.5, offset: -T / 2 - 0.4, rotation: 0, w: 1, d: 0.3 };
+    expect(of(checkClearances(room([at('t', 'esstisch', 1.3, 0.8, 2.5, 0.8), behind])), 't')).toEqual([]);
+  });
+});
+
 describe('Überlagerung und Stellflächen', () => {
   it('Bewegungsflächen dürfen sich überlagern (VDI 6000-1): zwei Schränke 0,80 m gegenüber – nur Hinweise', () => {
     const p = room([at('a', 'kleiderschrank', 1.2, 0.6, 2.5), facingSouth('b', 'kleiderschrank', 1.2, 0.6, 2.5, T / 2 + 0.6 + 0.8 + 0.6)]);

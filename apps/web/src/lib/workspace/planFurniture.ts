@@ -1,12 +1,13 @@
 // Möbelkatalog des Grundriss-Editors (Dok. 52 §4.4 Nr. 4): die Standardarten der Möblierung des Generators
-// (packages/floorplan/src/export/furnish.ts, Maße wie dort bzw. wie die Möbelproben) plus Kochinsel und Sessel. Neue und getauschte
+// (packages/floorplan/src/export/furnish.ts) plus Kochinsel und Sessel. Stellflächen (Betten, Schränke, Esstische, Sanitärobjekte) aus
+// derselben Quelle wie der Generator: STELLMASSE in @plotra/engine/clearances (Dok. 58 §1). Neue und getauschte
 // Möbel haben keine Linien in `drawing`; sie werden aus einfachen Symbolen gezeichnet: Rechteck plus typische Innenlinien im
 // Rahmen des Objekts (wie PmSymbol: Ursprung = Mitte der Rückseite, x längs, y in die Tiefe, Meter).
 
 import { fpWallPoint, type FpModel, type FpModelFurniture, type FpModelPt, type PtM } from './floorPlanDto';
 import { furnitureBack, furnitureRect, placeFurniture, rectsOverlap } from './planEdit';
 import { toLocal } from './planWall';
-import { checkClearances } from '@plotra/engine/clearances';
+import { STELLMASSE, checkClearances } from '@plotra/engine/clearances';
 
 export type FurnitureFamily = 'bed' | 'wardrobe' | 'desk' | 'dining' | 'sofa' | 'armchair' | 'coffee' | 'kitchen' | 'island' | 'wc' | 'basin' | 'shower' | 'tub' | 'washer';
 export interface CatalogEntry {
@@ -22,29 +23,33 @@ export interface CatalogEntry {
 }
 
 const e = (key: string, type: string, w: number, d: number, family: FurnitureFamily, name: string, values?: Record<string, number>): CatalogEntry => ({ key, type, w, d, family, name, ...(values ? { values } : {}) });
-/** Stuhl und Abstand zum Tisch wie der Generator (CHAIR, CHAIR_GAP) */
-const CHAIR_M = 0.4;
-const CHAIR_GAP_M = 0.1;
-const TABLE_DEPTH_M = 0.8;
+/** Stuhl und Abstand zum Tisch wie der Generator (STELLMASSE.esstisch) */
+const CHAIR_M = STELLMASSE.esstisch.stuhl;
+const CHAIR_GAP_M = STELLMASSE.esstisch.stuhlAbstand;
+const TABLE_DEPTH_M = STELLMASSE.esstisch.tiefe;
+const BED_L = STELLMASSE.bett.laenge;
+const TABLE_L = STELLMASSE.esstisch.laenge;
 /** Tiefe eines Essplatzes: Tisch 0,80 m plus Stühle auf beiden Längsseiten */
 const DINING_D = TABLE_DEPTH_M + 2 * (CHAIR_M + CHAIR_GAP_M);
 
 export const FURNITURE_CATALOG: readonly CatalogEntry[] = [
-  e('bett-90', 'bett-einzel', 0.9, 2, 'bed', 'Single bed {w} cm', { w: 90 }),
-  e('bett-140', 'bett-doppel', 1.4, 2, 'bed', 'Double bed {w} cm', { w: 140 }),
-  e('bett-160', 'bett-doppel', 1.6, 2, 'bed', 'Double bed {w} cm', { w: 160 }),
-  e('bett-180', 'bett-doppel', 1.8, 2, 'bed', 'Double bed {w} cm', { w: 180 }),
+  e('bett-90', 'bett-einzel', 0.9, BED_L, 'bed', 'Single bed {w} cm', { w: 90 }),
+  e('bett-140', 'bett-doppel', 1.4, BED_L, 'bed', 'Double bed {w} cm', { w: 140 }),
+  e('bett-160', 'bett-doppel', 1.6, BED_L, 'bed', 'Double bed {w} cm', { w: 160 }),
+  e('bett-180', 'bett-doppel', 1.8, BED_L, 'bed', 'Double bed {w} cm', { w: 180 }),
   e('schrank-80', 'kleiderschrank', 0.8, 0.6, 'wardrobe', 'Wardrobe {w} cm', { w: 80 }),
   e('schrank-100', 'kleiderschrank', 1, 0.6, 'wardrobe', 'Wardrobe {w} cm', { w: 100 }),
+  e('schrank-110', 'kleiderschrank', 1.1, 0.6, 'wardrobe', 'Wardrobe {w} cm', { w: 110 }),
   e('schrank-120', 'kleiderschrank', 1.2, 0.6, 'wardrobe', 'Wardrobe {w} cm', { w: 120 }),
   e('schrank-160', 'kleiderschrank', 1.6, 0.6, 'wardrobe', 'Wardrobe {w} cm', { w: 160 }),
   e('schrank-200', 'kleiderschrank', 2, 0.6, 'wardrobe', 'Wardrobe {w} cm', { w: 200 }),
+  e('schrank-220', 'kleiderschrank', 2.2, 0.6, 'wardrobe', 'Wardrobe {w} cm', { w: 220 }),
   e('schrank-240', 'kleiderschrank', 2.4, 0.6, 'wardrobe', 'Wardrobe {w} cm', { w: 240 }),
   e('schreibtisch-100', 'schreibtisch', 1, 0.6, 'desk', 'Desk {w} cm', { w: 100 }),
   e('schreibtisch-120', 'schreibtisch', 1.2, 0.6, 'desk', 'Desk {w} cm', { w: 120 }),
-  e('tisch-2', 'esstisch', 0.8, DINING_D, 'dining', 'Dining table for {n}', { n: 2 }),
-  e('tisch-4', 'esstisch', 1, DINING_D, 'dining', 'Dining table for {n}', { n: 4 }),
-  e('tisch-6', 'esstisch', 1.6, DINING_D, 'dining', 'Dining table for {n}', { n: 6 }),
+  e('tisch-2', 'esstisch', TABLE_L[2], DINING_D, 'dining', 'Dining table for {n}', { n: 2 }),
+  e('tisch-4', 'esstisch', TABLE_L[4], DINING_D, 'dining', 'Dining table for {n}', { n: 4 }),
+  e('tisch-6', 'esstisch', TABLE_L[6], DINING_D, 'dining', 'Dining table for {n}', { n: 6 }),
   e('sofa-160', 'sofa', 1.6, 0.85, 'sofa', 'Sofa {w} cm', { w: 160 }),
   e('sofa-200', 'sofa', 2, 0.85, 'sofa', 'Sofa {w} cm', { w: 200 }),
   e('sofa-240', 'sofa', 2.4, 0.85, 'sofa', 'Sofa {w} cm', { w: 240 }),
@@ -56,8 +61,8 @@ export const FURNITURE_CATALOG: readonly CatalogEntry[] = [
   e('kochinsel-180', 'kochinsel', 1.8, 0.9, 'island', 'Kitchen island {w} cm', { w: 180 }),
   e('kochinsel-240', 'kochinsel', 2.4, 0.9, 'island', 'Kitchen island {w} cm', { w: 240 }),
   e('wc', 'wc', 0.4, 0.6, 'wc', 'WC'),
-  e('waschtisch', 'waschtisch', 0.6, 0.45, 'basin', 'Washbasin'),
-  e('handwaschbecken', 'handwaschbecken', 0.45, 0.35, 'basin', 'Hand basin'),
+  e('waschtisch', 'waschtisch', STELLMASSE.waschtisch[0], STELLMASSE.waschtisch[1], 'basin', 'Washbasin'),
+  e('handwaschbecken', 'handwaschbecken', STELLMASSE.handwaschbecken[0], STELLMASSE.handwaschbecken[1], 'basin', 'Hand basin'),
   e('dusche-90', 'dusche', 0.9, 0.9, 'shower', 'Shower {w} × {d} cm', { w: 90, d: 90 }),
   e('dusche-120', 'dusche', 1.2, 0.9, 'shower', 'Shower {w} × {d} cm', { w: 120, d: 90 }),
   e('badewanne', 'badewanne', 1.7, 0.75, 'tub', 'Bathtub'),

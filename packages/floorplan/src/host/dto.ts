@@ -6,7 +6,7 @@
  * Instanz-IDs, Ableitungs-IDs, Graphen, Kandidaten, Prüf-Provenienz und interne Regel-IDs.
  */
 import type { Finding, GenResult, Polygon, Rect, RoomType, UnitTypeKey, Variant, Vec2, Wall, WallKind } from '@/model';
-import { buildDrawModel, roomLabel } from '@/export';
+import { buildDrawModel, roomLabel, withNormDoors } from '@/export';
 import { clipUnion, toPlanPoint } from '@/geom';
 import { planToBuilding, type BlockFrame, type PtM } from './adapter';
 import { buildModel, prefixModel, type FloorPlanModelDTO } from './model';
@@ -225,7 +225,9 @@ function drawingOf(v: Variant, frame: BlockFrame, ids?: ReadonlyMap<string, stri
   return out;
 }
 
-export function variantToDTO(v: Variant, frame: BlockFrame): FloorPlanVariantDTO {
+export function variantToDTO(v0: Variant, frame: BlockFrame): FloorPlanVariantDTO {
+  // Türen der Sanitärräume normgerecht (VDI 6000-1 9.2, export/furnish normDoors): Türliste, Zeichnung und Bauteilmodell gleich
+  const v = withNormDoors(v0);
   const tf = mapper(v, frame);
   const poly = (p: Polygon): PtM[] => p.outer.map(tf);
   const floor = v.floor;

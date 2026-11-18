@@ -23,6 +23,8 @@ const plugin = {
       const r = await b.resolve(`./${p}`, { resolveDir: src, kind: args.kind });
       return r;
     });
+    // Normwerte der Möblierung (Dok. 58): eine Quelle mit Editor und Server-Prüfung, ins Bundle eingebettet (kein Laufzeit-Import)
+    b.onResolve({ filter: /^@plotra\/engine\/clearances$/ }, () => ({ path: resolve(root, '../engine/src/clearances.ts') }));
     b.onResolve({ filter: /\?raw$/ }, (args) => ({ path: resolve(args.resolveDir, args.path.replace(/\?raw$/, '')), namespace: 'raw' }));
     b.onLoad({ filter: /.*/, namespace: 'raw' }, async (args) => ({ contents: await readFile(args.path, 'utf8'), loader: 'text' }));
   },

@@ -166,7 +166,12 @@ const PACKAGE_VERSION = '0.1.0';
  *    es im rechtwinkligen Rahmen), Raumflächen aus dem Modell, Keile als Vorsatzschale im Modell (`linings`, Zeichnung mit `e`);
  *    Modell an der Gebäudefuge wie die Zeichnung (halbierte Außenwände).
  */
-const DTO_REVISION = 31;
+/* 32 (Dok. 58, Normabstände) = Möblierung nach @plotra/engine/clearances: Esstisch nur an den Stuhlseiten mit Stuhlzone + 0,30/0,70 m,
+ *    Tischlängen 1,30/1,80 m, Küchenzeile 1,20 m davor und 0,10 m zur Türleibung, Sofa 0,70 m davor, Bad mit Seitenabständen,
+ *    Waschtisch 0,55 m tief, Türaufschlag über höchstens der Hälfte einer Bewegungsfläche (Anschlag/Aufschlag nach außen/Schiebetür
+ *    in Bad und WC, normDoors).
+ */
+const DTO_REVISION = 32;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
