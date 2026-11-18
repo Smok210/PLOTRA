@@ -197,8 +197,8 @@ function chordAt(L: readonly FpModelPt[], p: FpModelPt, u: FpModelPt): [number, 
   return null;
 }
 
-/** Raum eines Teilstücks mit seinem Polygon der Variante */
-function roomWithPolygon(part: FpModel, units: readonly FpUnit[], roomId: string): { ui: number; ri: number; L: FpModelPt[] } | null {
+/** Raum eines Teilstücks mit seinem Polygon der Variante (Modellrahmen) */
+export function roomWithPolygon(part: FpModel, units: readonly FpUnit[], roomId: string): { ui: number; ri: number; L: FpModelPt[] } | null {
   const mr = part.rooms.find((r) => r.id === roomId);
   if (!mr || !mr.unitId) return null;
   const hit = dtoRoomAt(units, part.frame, mr.at);
@@ -211,7 +211,7 @@ function roomWithPolygon(part: FpModel, units: readonly FpUnit[], roomId: string
  * lichte Tiefe ab der nächsten Raumkante ein Vielfaches des Ausbaurasters ist; begrenzt, sodass beide Räume die Mindestlichte
  * behalten. null, wenn der Raum dafür zu klein ist oder q außerhalb liegt.
  */
-export function snapWallInsert(part: FpModel, units: readonly FpUnit[], roomId: string, angle: number, q: FpModelPt): FpModelPt | null {
+export function snapWallInsert(part: FpModel, units: readonly FpUnit[], roomId: string, angle: number, q: FpModelPt, opts: { free?: boolean } = {}): FpModelPt | null {
   const room = roomWithPolygon(part, units, roomId);
   if (!room) return null;
   const rad = (angle * Math.PI) / 180;
@@ -225,7 +225,9 @@ export function snapWallInsert(part: FpModel, units: readonly FpUnit[], roomId: 
   if (hi < lo) return null;
   const raw = on(q);
   let best: number | null = null;
-  for (const x of part.walls) {
+  // free (E1): der Aufrufer hat schon gefangen (planSnapBind.ts) – hier nur begrenzen und Öffnungen freihalten
+  if (opts.free) best = raw;
+  else for (const x of part.walls) {
     if (x.kind === 'virtuell') continue;
     const ax = axisOf(x);
     if (!(ax.len > 0) || Math.abs(ax.ex * u[1] - ax.ey * u[0]) > 0.02) continue;

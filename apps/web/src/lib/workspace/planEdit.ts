@@ -149,8 +149,9 @@ function pushOut(r: readonly FpModelPt[], band: readonly FpModelPt[], toward: Fp
  *   Wand nur längs der Wand. In Ecken fängt die Seite zusätzlich an der Querwand (zwei Wände).
  * - frei im Raum: bezogen auf die nächste parallele Wand dahinter bzw. die bisherige Bezugswand.
  */
-export function placeFurniture(part: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: number, opts: { turn?: boolean; rooms?: readonly (readonly PtM[])[] } = {}): FurniturePlacement {
-  const pl = placeAt(part, f, back, rotation, opts.turn ?? false);
+export function placeFurniture(part: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: number, opts: { turn?: boolean; rooms?: readonly (readonly PtM[])[]; faceSnap?: boolean } = {}): FurniturePlacement {
+  const face = opts.faceSnap ?? true;
+  const pl = placeAt(part, f, back, rotation, opts.turn ?? false, face);
   // Raumgrenze (E0): mit Raumpolygonen bleibt das Möbel ganz in einem Raum, und es wechselt den Raum nur durch eine Tür bzw.
   // Wandöffnung (der Weg seiner Mitte von der bisherigen Lage kreuzt keine Wand) – sonst gilt die letzte gültige Lage auf dem Weg
   // dorthin (wie eine harte Kante). Steht es schon vorher nicht ganz in einem Raum, gilt das Ziel ohne Grenze.
@@ -166,7 +167,7 @@ export function placeFurniture(part: FpModel, f: FpModelFurniture, back: FpModel
   let lo = 0, hi = 1, best: FurniturePlacement | null = null;
   for (let i = 0; i < 12; i++) {
     const k = (lo + hi) / 2;
-    const q = placeAt(part, f, [c0[0] + (cT[0] - c0[0]) * k - dx, c0[1] + (cT[1] - c0[1]) * k - dy], rotation, opts.turn ?? false);
+    const q = placeAt(part, f, [c0[0] + (cT[0] - c0[0]) * k - dx, c0[1] + (cT[1] - c0[1]) * k - dy], rotation, opts.turn ?? false, face);
     if (ok(q)) { lo = k; best = q; } else hi = k;
   }
   return best ?? { t: f.t, offset: f.offset, rotation: f.rotation, refWallId: f.refWallId, snapped: false };
@@ -204,7 +205,8 @@ export function insideRoom(part: FpModel, f: FpModelFurniture, rooms: readonly (
   return !!poly && ring.every((b) => inRing(b, poly) || distToRing(b, poly) <= 0.03);
 }
 
-function placeAt(part: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: number, turnOk: boolean): FurniturePlacement {
+/** `faceSnap` false (E1: Fangart „Wandfläche“ aus bzw. Maßeingabe): kein Fang an Wandflächen, die Wandbänder bleiben hart */
+function placeAt(part: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: number, turnOk: boolean, faceSnap = true): FurniturePlacement {
   const opts = { turn: turnOk };
   const rad = (rotation * Math.PI) / 180;
   // Mitte des Möbels: bleibt beim Ausrichten an einer anderen Wand stehen
@@ -214,7 +216,7 @@ function placeAt(part: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: 
 
   // Fang: Wandfläche hinter dem Möbel (gleiche Drehung), vor ihm (Drehung + 180°) bzw. quer (± 90°, nur beim Ziehen)
   let snap: { ax: WallAxis; side: 1 | -1; deg: number; score: number } | null = null;
-  for (const ax of walls) {
+  for (const ax of faceSnap ? walls : []) {
     for (const side of [1, -1] as const) {
       const n: FpModelPt = [-ax.ey * side, ax.ex * side];
       const deg = degFacing(n);

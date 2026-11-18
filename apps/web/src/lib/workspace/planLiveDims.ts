@@ -1,5 +1,5 @@
 // Live-Maße beim Bearbeiten (Grundriss-Editor): aus der Operation, die gerade gezogen wird, und dem Modell mit dieser Vorschau.
-//  - Wand: lichte Tiefe der Räume beiderseits, senkrecht zur Wand in ihrer Mitte
+//  - Wand (verschieben und einfügen): lichte Tiefe der Räume beiderseits, senkrecht zur Wand in ihrer Mitte
 //  - Möbel: Abstand jeder Seite zur nächsten Wandfläche davor (bis MAX_REACH_M)
 //  - Tür und Fenster: Pfeiler links und rechts (lichter Abstand zur nächsten Öffnung, anstoßenden Wand bzw. zum Wandende)
 // Ergebnis in gebäudelokalen Metern; gezeichnet von PlanLiveDims.svelte.
@@ -75,7 +75,8 @@ function rayToWall(part: FpModel, p: FpModelPt, d: FpModelPt): number | null {
 export function liveDims(parts: readonly FpModel[], units: readonly FpUnit[], op: PlanOp | null): LiveDim[] {
   if (!op) return [];
   switch (op.op) {
-    case 'wall.move': {
+    case 'wall.move':
+    case 'wall.add': {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
       const w = part?.walls.find((x) => x.id === op.id);
       if (!part || !w) return [];

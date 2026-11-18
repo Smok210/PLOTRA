@@ -111,7 +111,8 @@
   <button type="button" class="more" aria-expanded={help} onclick={() => (help = !help)}>{t('How it works')}<Icon name={help ? 'chevron-up' : 'chevron-down'} size={12} /></button>
   {#if help}
     <ul class="help">
-      <li>{t('Drag furniture, doors and interior walls; walls snap to the 62.5 mm grid and to the lines of other walls.')}</li>
+      <li>{t('Drag furniture, doors, windows and walls: they snap to endpoints, midpoints, intersections, extensions, angles and the 62.5 mm grid. Switch snap modes in the bar at the bottom left; Shift: grid only, Alt: no snapping.')}</li>
+      <li>{t('Type a number while dragging or with something selected: Tab switches the field, Enter applies, Esc cancels. Arrow keys move by 62.5 mm, with Shift by 1 cm.')}</li>
       <li>{t('Click a wall to type the clear depth of the rooms next to it; click a room to rename it or change its type.')}</li>
       <li>{t('Undo: Ctrl/Cmd+Z · Redo: Ctrl/Cmd+Shift+Z · Delete: Del · Rotate: R · Deselect: Esc')}</li>
       <li>{t('Hints in the bar and orange outlines show conflicts – you decide, nothing is blocked.')}</li>
