@@ -105,7 +105,8 @@ describe('Möbel fangen und drehen', () => {
     expect(r).toMatchObject({ refWallId: 'w2', offset: -0.1, snapped: true });
     expect(r.t).toBeCloseTo(2, 6);
   });
-  it('Drehen um 90° hält die Mitte des Möbels', () => {
+  it('Drehen um 90° hält die Mitte des Möbels (frei im Raum)', () => {
+    const m2 = { ...p.furniture[1]!, offset: 1.5 };
     const before = furnitureRect(p, m2)!;
     const c0 = [before.reduce((s, q) => s + q[0] / 4, 0), before.reduce((s, q) => s + q[1] / 4, 0)];
     const rot = rotateFurniture(p, m2, 90)!;
@@ -114,6 +115,11 @@ describe('Möbel fangen und drehen', () => {
     const c1 = [after.reduce((s, q) => s + q[0] / 4, 0), after.reduce((s, q) => s + q[1] / 4, 0)];
     expect(c1[0]).toBeCloseTo(c0[0]!, 3);
     expect(c1[1]).toBeCloseTo(c0[1]!, 3);
+  });
+  it('Drehen an der Wand: das Möbel ragt nicht in die Wand, es wird an die Wandfläche geschoben', () => {
+    const rot = rotateFurniture(p, m2, 90)!;
+    const r = furnitureRect(p, { ...m2, ...rot })!;
+    expect(Math.min(...r.map((q) => q[1]))).toBeCloseTo(0.1, 6);
   });
   it('toModel ist die Umkehrung von fpModelToBuilding, auch im gedrehten Rahmen', () => {
     const frame = { o: { x: 10, y: 5 }, ox: { x: 10 + 100 * Math.cos(0.3), y: 5 + 100 * Math.sin(0.3) }, oy: { x: 10 - 100 * Math.sin(0.3), y: 5 + 100 * Math.cos(0.3) } };
@@ -221,5 +227,49 @@ describe('bearbeitete Fassung zeichnen (drawFromModel mit Bearbeitung)', () => {
     expect(after.symbols.some((x) => x.id === before.symbols[1]!.id)).toBe(false);
     expect(after.symbols.length).toBe(before.symbols.length - 1);
     expect(after.looseFurniture).toEqual(before.looseFurniture);
+  });
+});
+
+describe('Möbel: Kollision mit Wänden und Fang (E0)', () => {
+  const p = part();
+  const m2 = p.furniture[1]!; // Schrank 1,2 × 0,6 an w1, Rückseite bei y = 0,1
+  const box = (pl: ReturnType<typeof placeFurniture>, f = m2) => {
+    const r = furnitureRect(p, { ...f, ...pl })!;
+    return { x0: Math.min(...r.map((q) => q[0])), x1: Math.max(...r.map((q) => q[0])), y0: Math.min(...r.map((q) => q[1])), y1: Math.max(...r.map((q) => q[1])) };
+  };
+  it('an der Wand entlang in die Querwand gezogen: klemmt an deren Fläche statt hineinzurutschen', () => {
+    const pl = placeFurniture(p, m2, [0.2, 0.1], 0);
+    expect(pl).toMatchObject({ refWallId: 'w1', offset: 0.1, snapped: true });
+    expect(box(pl).x0).toBeCloseTo(0.1, 6);
+  });
+  it('in der Ecke: fängt zusätzlich mit der Seite an der Querwand (zwei Wände)', () => {
+    const pl = placeFurniture(p, m2, [0.85, 0.15], 0);
+    expect(pl.snapped).toBe(true);
+    expect(box(pl).x0).toBeCloseTo(0.1, 6);
+    expect(box(pl).y0).toBeCloseTo(0.1, 6);
+  });
+  it('frei in eine Wand geschoben: steht danach an der Wandfläche, nicht im Wandband', () => {
+    // Länge quer zu w1 (90°), Mitte 0,25 m über der Achse: die untere Kante läge 0,35 m in der Wand
+    const pl = placeFurniture(p, m2, [2.3, 0.25], 90);
+    const b = box(pl, { ...m2, rotation: 90 });
+    expect(b.y0).toBeGreaterThanOrEqual(0.1 - 1e-3);
+    expect(pl.snapped).toBe(false);
+  });
+  it('beim Ziehen: an einer Querwand dreht es sich mit der Rückseite zur Wand', () => {
+    const pl = placeFurniture(p, m2, [0.6, 1.5], 0, { turn: true });
+    expect(pl).toMatchObject({ refWallId: 'w2', rotation: 270, snapped: true });
+    expect(box(pl, { ...m2, rotation: 270 }).x0).toBeCloseTo(0.1, 6);
+    // ohne Ziehen (Pfeiltasten, Drehen) bleibt die Drehung
+    expect(placeFurniture(p, m2, [0.6, 1.5], 0).rotation).toBe(0);
+  });
+  it('beim Ziehen: mit der Vorderseite an die Wand – umgedreht, Rückseite an der Wand', () => {
+    const pl = placeFurniture(p, m2, [3, 0.75], 180, { turn: true });
+    expect(pl).toMatchObject({ refWallId: 'w1', rotation: 0, offset: 0.1, snapped: true });
+    expect(pl.t).toBeCloseTo(3, 6);
+  });
+  it('kein Fang durch eine Wand hindurch: Rückseite im Nachbarraum zählt nicht als Fläche dieses Raums', () => {
+    // Mitte unter w1 im Raum r2, Rückseite zeigt nach unten (Drehung 180): fängt an der Unterseite von w1, nicht an w2 o. Ä.
+    const pl = placeFurniture(p, m2, [3, -0.15], 180);
+    expect(pl).toMatchObject({ refWallId: 'w1', offset: -0.1, snapped: true });
   });
 });

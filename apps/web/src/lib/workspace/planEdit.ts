@@ -88,39 +88,203 @@ export function furnitureRect(part: FpModel, f: FpModelFurniture): FpModelPt[] |
   ];
 }
 
-/**
- * Lage eines Möbels aus der Mitte seiner Rückseite (Modellrahmen) und seiner Drehung: gefangen an der Wandfläche der nächsten
- * Wand, die parallel hinter ihm liegt – auch in einem anderen Raum als bisher, Möbel dürfen den Raum wechseln (innerhalb SNAP_M); sonst frei, bezogen auf die nächste parallele Wand dahinter
- * bzw. die bisherige Bezugswand.
- */
-export function placeFurniture(part: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: number): { t: number; offset: number; rotation: number; refWallId: string | null; snapped: boolean } {
+/** Möbel greifen nicht in Wandbänder: so tief dürfen sie hineinragen, bevor sie zurückgeschoben werden */
+const COLLIDE_M = 0.001;
+/** Wandarten, die beim Fangen und bei der Kollision zählen (virtuelle Kanten sind offen) */
+const solid = (w: FpModelWall): boolean => w.kind !== 'virtuell' && w.thickness > 0;
+/** Drehwinkel (Grad), bei dem die Tiefe eines Möbels in Richtung `n` zeigt (Rückseite an einer Fläche mit Normale n) */
+const degFacing = (n: FpModelPt): number => (Math.atan2(-n[0], n[1]) * 180) / Math.PI;
+/** kleinster Winkelabstand zweier Drehungen (Grad, 0–180) */
+const angleDiff = (a: number, b: number): number => { const d = Math.abs((((a - b) % 360) + 540) % 360 - 180); return d; };
+
+/** Wandband (Achse ± halbe Stärke, Enden um die halbe Stärke verlängert) im Modellrahmen */
+function wallBandM(ax: WallAxis): FpModelPt[] {
+  const e = ax.w.thickness / 2;
+  return [[-e, -e], [ax.len + e, -e], [ax.len + e, e], [-e, e]].map(([t, o]) => fpWallPoint(ax.w, t!, o!));
+}
+/** Umriss aus Mitte, Drehung und Maßen (Länge längs der Drehrichtung) */
+function rectAt(c: FpModelPt, rotation: number, w: number, d: number): FpModelPt[] {
   const rad = (rotation * Math.PI) / 180;
+  const lx = Math.cos(rad) * (w / 2), ly = Math.sin(rad) * (w / 2);
+  const dx = -Math.sin(rad) * (d / 2), dy = Math.cos(rad) * (d / 2);
+  return [[c[0] - lx - dx, c[1] - ly - dy], [c[0] + lx - dx, c[1] + ly - dy], [c[0] + lx + dx, c[1] + ly + dy], [c[0] - lx + dx, c[1] - ly + dy]];
+}
+/** Projektion eines Rings auf die Richtung u: [min, max] */
+const proj = (r: readonly FpModelPt[], u: FpModelPt): [number, number] => {
+  let lo = Infinity, hi = -Infinity;
+  for (const p of r) { const s = p[0] * u[0] + p[1] * u[1]; lo = Math.min(lo, s); hi = Math.max(hi, s); }
+  return [lo, hi];
+};
+/**
+ * Kleinste Verschiebung, die das Rechteck `r` aus dem konvexen Band `band` herausschiebt (Trennachsen); null ohne Überdeckung.
+ * Geschoben wird zur Seite, auf der `toward` (Mitte des Möbels vor dem Schieben) liegt, sonst wanderte es durch die Wand.
+ */
+function pushOut(r: readonly FpModelPt[], band: readonly FpModelPt[], toward: FpModelPt, only?: FpModelPt): FpModelPt | null {
+  let best: FpModelPt | null = null, bestLen = Infinity;
+  const axes: FpModelPt[] = only ? [only] : [];
+  if (!only) for (const ring of [r, band]) for (let i = 0; i < ring.length; i++) {
+    const p = ring[i]!, q = ring[(i + 1) % ring.length]!;
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (l > 1e-9) axes.push([-(q[1] - p[1]) / l, (q[0] - p[0]) / l]);
+  }
+  const bc: FpModelPt = [band.reduce((s, p) => s + p[0], 0) / band.length, band.reduce((s, p) => s + p[1], 0) / band.length];
+  for (const u of axes) {
+    const [r0, r1] = proj(r, u), [b0, b1] = proj(band, u);
+    const ov = Math.min(r1, b1) - Math.max(r0, b0);
+    if (ov <= COLLIDE_M) return null;
+    // Richtung: weg vom Band, zur Seite der Mitte
+    const side = (toward[0] - bc[0]) * u[0] + (toward[1] - bc[1]) * u[1];
+    const move = side >= 0 ? b1 - r0 : b0 - r1;
+    if (Math.abs(move) < bestLen) { bestLen = Math.abs(move); best = [u[0] * move, u[1] * move]; }
+  }
+  return best;
+}
+
+/**
+ * Lage eines Möbels aus der Mitte seiner Rückseite (Modellrahmen) und seiner Drehung (E0, Dok. 56 §2):
+ * - Fang: liegt eine Wandfläche näher als SNAP_M an der Lage, in der die Rückseite an ihr stünde, steht das Möbel mit der Rückseite
+ *   an dieser Fläche – auch an der Wand vor ihm oder (mit `turn`, beim Ziehen) an einer Querwand; die Drehung folgt der Wand.
+ *   Möbel dürfen dabei den Raum wechseln.
+ * - Kollision: Wandbänder (Achse ± halbe Stärke) sind hart, das Möbel wird an die Wandfläche geklemmt statt hineinzurutschen; an der
+ *   Wand nur längs der Wand. In Ecken fängt die Seite zusätzlich an der Querwand (zwei Wände).
+ * - frei im Raum: bezogen auf die nächste parallele Wand dahinter bzw. die bisherige Bezugswand.
+ */
+export function placeFurniture(part: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: number, opts: { turn?: boolean; rooms?: readonly (readonly PtM[])[] } = {}): FurniturePlacement {
+  const pl = placeAt(part, f, back, rotation, opts.turn ?? false);
+  // Raumgrenze (E0): mit Raumpolygonen bleibt das Möbel ganz in einem Raum – sonst die letzte gültige Lage auf dem Weg von der
+  // bisherigen Lage zum Ziel (wie eine harte Kante). Steht es schon vorher nicht ganz in einem Raum, gilt das Ziel ohne Grenze.
+  const rooms = opts.rooms;
+  if (!rooms?.length || insideRoom(part, { ...f, ...pl }, rooms)) return pl;
+  const from = furnitureBack(part, f);
+  if (!from || !insideRoom(part, f, rooms)) return pl;
+  let lo = 0, hi = 1, best: FurniturePlacement | null = null;
+  for (let i = 0; i < 12; i++) {
+    const k = (lo + hi) / 2;
+    const q = placeAt(part, f, [from[0] + (back[0] - from[0]) * k, from[1] + (back[1] - from[1]) * k], rotation, opts.turn ?? false);
+    if (insideRoom(part, { ...f, ...q }, rooms)) { lo = k; best = q; } else hi = k;
+  }
+  return best ?? { t: f.t, offset: f.offset, rotation: f.rotation, refWallId: f.refWallId, snapped: false };
+}
+export type FurniturePlacement = { t: number; offset: number; rotation: number; refWallId: string | null; snapped: boolean };
+
+/** steht das Möbel ganz in einem Raum (Ecken im Raum der Mitte, 3 cm Spiel wie die Prüfung MOEBEL-AUSSERHALB)? */
+export function insideRoom(part: FpModel, f: FpModelFurniture, rooms: readonly (readonly PtM[])[]): boolean {
+  const rect = furnitureRect(part, f);
+  if (!rect) return true;
+  const ring = rect.map((p) => fpModelToBuilding(part.frame, p));
+  const c = { x: ring.reduce((a, p) => a + p.x, 0) / 4, y: ring.reduce((a, p) => a + p.y, 0) / 4 };
+  const poly = rooms.find((r) => r.length >= 3 && inRing(c, r));
+  return !!poly && ring.every((b) => inRing(b, poly) || distToRing(b, poly) <= 0.03);
+}
+
+function placeAt(part: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: number, turnOk: boolean): FurniturePlacement {
+  const opts = { turn: turnOk };
+  const rad = (rotation * Math.PI) / 180;
+  // Mitte des Möbels: bleibt beim Ausrichten an einer anderen Wand stehen
+  let c: FpModelPt = [back[0] - Math.sin(rad) * (f.d / 2), back[1] + Math.cos(rad) * (f.d / 2)];
+  const walls = part.walls.filter(solid).map(axisOf).filter((ax) => ax.len > 0);
+  const bands = new Map(walls.map((ax) => [ax.w.id, wallBandM(ax)]));
+
+  // Fang: Wandfläche hinter dem Möbel (gleiche Drehung), vor ihm (Drehung + 180°) bzw. quer (± 90°, nur beim Ziehen)
+  let snap: { ax: WallAxis; side: 1 | -1; deg: number; score: number } | null = null;
+  for (const ax of walls) {
+    for (const side of [1, -1] as const) {
+      const n: FpModelPt = [-ax.ey * side, ax.ex * side];
+      const deg = degFacing(n);
+      const turn = angleDiff(deg, rotation);
+      // gleiche Drehung; umgedreht und quer nur beim Ziehen (Drehen und Pfeiltasten behalten die Drehung). Schiefe Wände: Drehung folgt der Wand, wenn sie höchstens 15° abweicht
+      const k = Math.round(turn / 90);
+      if (Math.abs(turn - k * 90) > 15 || (!opts.turn && k !== 0)) continue;
+      const { t, offset } = onAxis(ax, c);
+      if (offset * side <= ax.w.thickness / 2) continue; // Mitte liegt nicht vor dieser Fläche
+      const gap = offset * side - ax.w.thickness / 2 - f.d / 2;
+      if (Math.abs(gap) > SNAP_M) continue;
+      // die Rückseite muss mindestens 0,1 m an der Wand anliegen
+      if (t < -f.w / 2 + 0.1 - ax.w.thickness / 2 || t > ax.len + f.w / 2 - 0.1 + ax.w.thickness / 2) continue;
+      // zwischen Mitte und Fläche darf keine andere Wand liegen (Fang durch eine Wand hindurch)
+      const foot = fpWallPoint(ax.w, Math.max(0, Math.min(ax.len, t)), side * ax.w.thickness / 2);
+      if (walls.some((o) => o !== ax && crosses(o, c, foot))) continue;
+      const score = Math.abs(gap) + (k === 0 ? 0 : k === 2 ? 0.12 : 0.08);
+      if (!snap || score < snap.score) snap = { ax, side, deg: k === 0 ? rotation : deg, score };
+    }
+  }
+  if (snap) {
+    const { ax, side } = snap;
+    const rot = snap.deg;
+    const u: FpModelPt = [ax.ex, ax.ey];
+    let t = onAxis(ax, c).t;
+    const at = (tt: number): FpModelPt => fpWallPoint(ax.w, tt, side * (ax.w.thickness / 2 + f.d / 2));
+    // längs der Wand aus Querwänden herausschieben, dann die Seite an die nächste Querwand fangen (Ecke)
+    for (let i = 0; i < 3; i++) {
+      let moved = false;
+      for (const o of walls) {
+        if (o === ax || Math.abs(o.ex * ax.ey - o.ey * ax.ex) < 0.5) continue;
+        const v = pushOut(rectAt(at(t), rot, f.w, f.d), bands.get(o.w.id)!, c, u);
+        if (v) { t += v[0] * u[0] + v[1] * u[1]; moved = true; }
+      }
+      if (!moved) break;
+    }
+    let corner: number | null = null;
+    const r = rectAt(at(t), rot, f.w, f.d);
+    const [r0, r1] = proj(r, u);
+    const nd: FpModelPt = [-ax.ey * side, ax.ex * side];
+    for (const o of walls) {
+      if (o === ax || Math.abs(o.ex * ax.ey - o.ey * ax.ex) < 0.5) continue;
+      const band = bands.get(o.w.id)!;
+      const [d0, d1] = proj(band, nd), [q0, q1] = proj(r, nd);
+      if (Math.min(d1, q1) - Math.max(d0, q0) < 0.05) continue; // liegt nicht neben dem Möbel
+      const [b0, b1] = proj(band, u);
+      const gapR = b0 - r1, gapL = r0 - b1;
+      if (gapR >= -COLLIDE_M && gapR <= SNAP_M && (corner === null || Math.abs(gapR) < Math.abs(corner))) corner = gapR;
+      if (gapL >= -COLLIDE_M && gapL <= SNAP_M && (corner === null || Math.abs(gapL) < Math.abs(corner))) corner = -gapL;
+    }
+    if (corner !== null) {
+      const t2 = t + corner;
+      const r2 = rectAt(at(t2), rot, f.w, f.d);
+      if (!walls.some((o) => o !== ax && pushOut(r2, bands.get(o.w.id)!, c))) t = t2;
+    }
+    return { t: r3(t), offset: r3((side * ax.w.thickness) / 2), rotation: normDeg(rot), refWallId: ax.w.id, snapped: true };
+  }
+
+  // frei: aus allen Wandbändern herausschieben (kleinste Verschiebung, zur Seite der Mitte)
+  const c0 = c;
+  for (let i = 0; i < 4; i++) {
+    let moved = false;
+    for (const ax of walls) {
+      const v = pushOut(rectAt(c, rotation, f.w, f.d), bands.get(ax.w.id)!, c0);
+      if (v) { c = [c[0] + v[0], c[1] + v[1]]; moved = true; }
+    }
+    if (!moved) break;
+  }
+  const b: FpModelPt = [c[0] + Math.sin(rad) * (f.d / 2), c[1] - Math.cos(rad) * (f.d / 2)];
+  // Bezug: nächste parallele Wand hinter dem Möbel, sonst die bisherige Bezugswand
   const lx = Math.cos(rad), ly = Math.sin(rad);
-  const dxD = -ly, dyD = lx; // Tiefe zeigt in den Raum
-  let best: { ax: WallAxis; dist: number; sign: number; t: number } | null = null;
-  for (const w of part.walls) {
-    if (!(w.thickness > 0)) continue;
-    const ax = axisOf(w);
-    if (!(ax.len > 0) || Math.abs(lx * ax.ey - ly * ax.ex) > 0.02) continue; // parallel zur Länge
-    const { t, offset } = onAxis(ax, back);
+  let ref: WallAxis | undefined;
+  let refDist = Infinity;
+  for (const ax of walls) {
+    if (Math.abs(lx * ax.ey - ly * ax.ex) > 0.02) continue;
+    const { t, offset } = onAxis(ax, b);
     if (t < -f.w / 2 || t > ax.len + f.w / 2) continue;
     const sign = offset >= 0 ? 1 : -1;
-    // die Wand liegt hinter dem Möbel: von der Achse zur Rückseite geht es in Tiefenrichtung
-    if (sign * (-ax.ey * dxD + ax.ex * dyD) < 0.5) continue;
-    const dist = Math.abs(offset) - w.thickness / 2;
-    if (!best || Math.abs(dist) < Math.abs(best.dist)) best = { ax, dist, sign, t };
+    if (sign * (-ax.ey * -ly + ax.ex * lx) < 0.5) continue;
+    if (Math.abs(offset) < refDist) { refDist = Math.abs(offset); ref = ax; }
   }
-  if (best && best.dist <= SNAP_M && best.dist >= -SNAP_M) {
-    return { t: r3(best.t), offset: r3((best.sign * best.ax.w.thickness) / 2), rotation: normDeg(rotation), refWallId: best.ax.w.id, snapped: true };
-  }
-  const ref = best?.ax ?? (f.refWallId ? part.walls.filter((w) => w.id === f.refWallId).map(axisOf)[0] : undefined);
+  ref ??= f.refWallId ? part.walls.filter((w) => w.id === f.refWallId).map(axisOf)[0] : undefined;
   if (!ref) return { t: f.t, offset: f.offset, rotation: f.rotation, refWallId: f.refWallId, snapped: false };
-  const { t, offset } = onAxis(ref, back);
+  const { t, offset } = onAxis(ref, b);
   return { t: r3(t), offset: r3(offset), rotation: normDeg(rotation), refWallId: ref.w.id, snapped: false };
 }
 
+/** schneidet die Strecke p–q die Achse der Wand (ohne die Wandenden)? Dann läge die Wand zwischen Möbel und Fläche */
+function crosses(ax: WallAxis, p: FpModelPt, q: FpModelPt): boolean {
+  const a = onAxis(ax, p), b = onAxis(ax, q);
+  if ((a.offset > 0) === (b.offset > 0) || Math.abs(b.offset - a.offset) < 1e-9) return false;
+  const t = a.t + ((b.t - a.t) * a.offset) / (a.offset - b.offset);
+  return t > 0.02 && t < ax.len - 0.02;
+}
+
 /** Möbel um seine Mitte um `deltaDeg` drehen (Vielfache von 90°), danach wie beim Verschieben fangen */
-export function rotateFurniture(part: FpModel, f: FpModelFurniture, deltaDeg: number): ReturnType<typeof placeFurniture> | null {
+export function rotateFurniture(part: FpModel, f: FpModelFurniture, deltaDeg: number): FurniturePlacement | null {
   const back = furnitureBack(part, f);
   if (!back) return null;
   const r0 = (f.rotation * Math.PI) / 180, r1 = ((f.rotation + deltaDeg) * Math.PI) / 180;

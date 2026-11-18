@@ -103,6 +103,8 @@
   const activeBlock = $derived(editBlock ?? shown[0]?.blockIndex ?? null);
   const activeEntry = $derived(building && activeBlock !== null ? planEditor.entry(building.id, activeBlock) : undefined);
   const anyEdited = $derived(!!building && shown.some((x) => planEditor.edited(building.id, x.blockIndex)));
+  /** Raumpolygone eines Abschnitts, wie er gerade gezeigt wird (Grenze für Möbel) */
+  const roomPolys = (blockIndex: number) => (shown.find((x) => x.blockIndex === blockIndex)?.variant.units ?? []).flatMap((u) => u.rooms.map((r) => r.polygon));
   /** Modell eines Abschnitts, wie es gerade gezeigt wird */
   const partsOf = (blockIndex: number): FpModel[] | null => { const it = shown.find((x) => x.blockIndex === blockIndex); return it ? (it.live?.res.parts ?? parseFpModel(it.variant)) : null; };
   const sel = $derived.by(() => {
@@ -331,7 +333,7 @@
     if (sel.kind === 'furniture') {
       const back = furnitureBack(sel.part, sel.f);
       if (!back) return true;
-      const pl = placeFurniture(sel.part, sel.f, [back[0] + mx, back[1] + my], sel.f.rotation);
+      const pl = placeFurniture(sel.part, sel.f, [back[0] + mx, back[1] + my], sel.f.rotation, { rooms: roomPolys(sel.blockIndex) });
       pushOp(sel.blockIndex, { op: 'furniture.move', id: sel.f.id, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId });
       return true;
     }
@@ -681,7 +683,8 @@
     grab.moved = true;
     dragging = true;
     if (grab.kind === 'furniture') {
-      const pl = placeFurniture(grab.part, grab.f, [grab.back0[0] + q[0] - grab.p0[0], grab.back0[1] + q[1] - grab.p0[1]], grab.f.rotation);
+      // beim Ziehen (E0): an Querwänden bzw. umgedreht an der Wand davor ausrichten, Wandbänder und Raumgrenze sind hart
+      const pl = placeFurniture(grab.part, grab.f, [grab.back0[0] + q[0] - grab.p0[0], grab.back0[1] + q[1] - grab.p0[1]], grab.f.rotation, { turn: true, rooms: roomPolys(grab.blockIndex) });
       grab.op = { op: 'furniture.move', id: grab.id, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId };
     } else if (grab.kind === 'wall') {
       // senkrecht zur Wand: Anteil der Zeigerbewegung längs der Normalen, gefangen an Fluchten bzw. Raster
