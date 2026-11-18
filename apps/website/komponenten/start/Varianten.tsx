@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Ic } from '../Ic';
+import { LageplanV1, LageplanV2 } from './Lageplaene';
 
 /*
  * Variantenvergleich am Beispiel: Variante 1 Blockrand gegen Variante 2 Zeilen (Werte aus PRODUCT.md / inhalt/beispiel.ts).
- * Die beiden Lagepläne sind die Vorschaubilder aus dem Variantenvergleich der App (Rohaufnahme
+ * Die beiden Lagepläne folgen den Vorschaubildern aus dem Variantenvergleich der App (Rohaufnahme
  * redesign_2026-11-17/aufnahmen/roh/_bilder/vergleich-0.png, je 356 × 356 px ohne Kartenecken ausgeschnitten): gleiche Lage, gleicher Maßstab,
  * deshalb lassen sie sich mit der Trennlinie überblenden. Die Zahlen zählen nur, wenn die Variante wechselt.
  */
@@ -71,8 +72,8 @@ export function Varianten() {
       <div className="vg">
         <div className="vg-buehne-weit">
           <div className="vg-text">
-            <h2 className="st-titel" id="st-varianten">Blockrand oder Zeilen: 108 oder 90 Wohnungen.</h2>
-            <p className="st-satz">Varianten bleiben nebeneinander im Projekt. Ziehen Sie die Linie über den Lageplan, die Werte darunter folgen der gewählten Variante.</p>
+            <h2 className="st-titel" id="st-varianten">Varianten nebeneinander.</h2>
+            <p className="st-satz">Blockrand mit 108 Wohnungen oder Zeilen mit 90: Ziehen Sie die Linie über den Lageplan, die Werte darunter folgen der gewählten Variante.</p>
             <div className="vg-segment" role="radiogroup" aria-label="Gewählte Variante">
               {NAMEN.map((n, i) => (
                 <button key={n} type="button" role="radio" aria-checked={aktiv === i} onClick={() => setLage(i === 0 ? 78 : 22)}>
@@ -82,8 +83,8 @@ export function Varianten() {
             </div>
           </div>
           <div className="vg-buehne" style={{ ['--lage' as string]: `${lage}%` }}>
-            <img className="vg-bild" src="/img/start/variante-1-lageplan.png" width={356} height={356} loading="lazy" alt="Lageplan Variante 1: geschlossener Blockrand mit Innenhof auf dem Flurstück" />
-            <img className="vg-bild vg-bild--2" src="/img/start/variante-2-lageplan.png" width={356} height={356} loading="lazy" alt="Lageplan Variante 2: drei Zeilen auf demselben Flurstück" />
+            <div className="vg-bild"><LageplanV1 /></div>
+            <div className="vg-bild vg-bild--2"><LageplanV2 /></div>
             <span className="vg-name vg-name--1" aria-hidden="true">V1 Blockrand</span>
             <span className="vg-name vg-name--2" aria-hidden="true">V2 Zeilen</span>
             <span className="vg-linie" aria-hidden="true"><i /></span>

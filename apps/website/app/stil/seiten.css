@@ -17,7 +17,7 @@
 .s-sk--buehne { padding-bottom: 0; }
 .s-sk--buehne::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: clamp(110px, 16vw, 240px); background: var(--papier); }
 .s-sk-kopf { position: relative; z-index: 1; display: grid; gap: 20px; width: var(--innen); margin-inline: auto; }
-.s-sk-titel { max-width: 13em; font-size: clamp(34px, 4.7vw, 66px); line-height: 1.02; letter-spacing: -0.04em; font-weight: 600; color: #fff; text-wrap: balance; }
+.s-sk-titel { max-width: 13em; font-size: clamp(34px, 4.6vw, 64px); line-height: 1.02; letter-spacing: -0.04em; font-weight: 600; color: #fff; text-wrap: balance; }
 .s-sk-rechts { display: grid; gap: 18px; align-content: end; justify-items: start; }
 .s-sk-satz { max-width: 30em; font-size: 17px; line-height: 1.55; color: var(--g-text-2); text-wrap: pretty; }
 .s-sk-buehne { position: relative; z-index: 1; width: min(1320px, 100% - 2 * var(--rand-x)); margin: clamp(32px, 4.5vw, 56px) auto 0; }
@@ -250,7 +250,7 @@
 .s-kn-knopf:hover { background: var(--v-400); }
 .s-kn-knopf .ic, .s-kn-link .ic { width: 18px; height: 18px; stroke-width: 2; }
 .s-kn-seite { display: grid; gap: 14px; justify-items: start; }
-.s-kn-seite .s-ab-titel { font-size: clamp(24px, 2.4vw, 32px); }
+.s-kn-seite .s-ab-titel { font-size: 22px; }
 .s-kn-link { display: inline-flex; align-items: center; gap: 8px; color: var(--v-500); font-size: 16px; font-weight: 600; text-decoration: none; }
 .s-kn-link:hover { text-decoration: underline; text-underline-offset: 4px; }
 .s-kn-anschrift { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--s-kante-2); font-size: 14px; font-style: normal; line-height: 1.6; color: var(--tinte-2b); }
@@ -279,7 +279,7 @@
 .s-bu-innen { width: var(--innen); margin-inline: auto; padding-block: 0 48px; }
 .s-bu-panel { display: grid; gap: 14px; margin-top: -40px; position: relative; padding: 22px; border: 1px solid var(--s-kante); border-radius: 12px; background: rgba(251, 252, 252, 0.97); box-shadow: 0 30px 60px -36px rgba(14, 36, 33, 0.5); font-size: 13px; }
 .s-bu-kopf { display: grid; gap: 10px; padding-bottom: 6px; }
-.s-bu-titel { font-size: clamp(26px, 2.6vw, 34px); line-height: 1.08; letter-spacing: -0.03em; font-weight: 600; text-wrap: balance; }
+.s-bu-titel { font-size: clamp(28px, 3.3vw, 44px); line-height: 1.08; letter-spacing: -0.03em; font-weight: 600; text-wrap: balance; }
 .s-bu-satz { font-size: 15px; line-height: 1.5; color: var(--tinte-2b); }
 .s-bu-karte { position: absolute; right: var(--rand-x); bottom: 24px; display: grid; width: min(40%, 520px); overflow: hidden; border: 1px solid rgba(14, 36, 33, 0.85); border-radius: 10px; background: #fff; box-shadow: 0 30px 60px -30px rgba(4, 16, 14, 0.6); opacity: 0; transform: translateY(12px) scale(0.98); transform-origin: 100% 100%; transition: opacity 360ms var(--kurve), transform 420ms var(--kurve); pointer-events: none; }
 .s-bu-karte[data-da] { opacity: 1; transform: none; }
@@ -319,7 +319,9 @@
 /* ---------- Grundrisse: enge Ausschnitte aus dem Plan ---------- */
 .s-rd { padding-block: clamp(64px, 8vw, 112px) 0; background: var(--papier); color: var(--g-800); }
 .s-rd-innen { width: var(--innen); margin-inline: auto; }
-.s-rd-titel { max-width: 15em; margin-bottom: clamp(28px, 4vw, 44px); font-size: clamp(30px, 4vw, 54px); line-height: 1.02; letter-spacing: -0.04em; font-weight: 600; text-wrap: balance; }
+.s-rd-kopf { display: grid; gap: 14px; margin-bottom: clamp(28px, 4vw, 44px); }
+@media (min-width: 900px) { .s-rd-kopf { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: end; column-gap: 56px; } }
+.s-rd-titel { max-width: 15em; font-size: clamp(34px, 4.6vw, 64px); line-height: 1.02; letter-spacing: -0.04em; font-weight: 600; text-wrap: balance; }
 .s-rd-reihe { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .s-rd-reihe li { display: grid; gap: 10px; min-width: 0; }
 .s-rd-reihe .s-as { border: 1px solid var(--s-kante); border-radius: 8px; }
@@ -334,7 +336,7 @@
 /* ---------- Export: Blätter als waagerechte Seitenreihe bis an den Rand ---------- */
 .s-sr { padding-block: clamp(64px, 8vw, 112px); background: var(--salbei); color: var(--g-800); overflow: hidden; }
 .s-sr-kopf { display: grid; gap: 14px; width: var(--innen); margin: 0 auto clamp(28px, 4vw, 44px); }
-.s-sr-titel { max-width: 15em; font-size: clamp(30px, 4vw, 54px); line-height: 1.02; letter-spacing: -0.04em; font-weight: 600; text-wrap: balance; }
+.s-sr-titel { max-width: 15em; font-size: clamp(34px, 4.6vw, 64px); line-height: 1.02; letter-spacing: -0.04em; font-weight: 600; text-wrap: balance; }
 .s-sr .s-bl { --s-sr-rand: calc((100% - var(--innen)) / 2); display: flex; gap: 20px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--s-sr-rand); padding: 4px var(--rand-x) 24px var(--s-sr-rand); scrollbar-width: thin; }
 .s-sr .s-bl-blatt { flex: none; width: min(78vw, 440px); scroll-snap-align: start; }
 .s-sr .s-bl:focus-visible { outline: 2px solid var(--v-500); outline-offset: -2px; }
@@ -345,7 +347,7 @@
 .s-pp-bilder { display: grid; grid-template-columns: 1.2fr 1fr; gap: 12px; align-items: end; }
 .s-pp-bilder .s-as { border: 1px solid var(--s-kante); border-radius: 8px; box-shadow: 0 24px 48px -36px rgba(14, 36, 33, 0.5); }
 .s-pp-text { display: grid; gap: 24px; }
-.s-pp-titel { max-width: 13em; font-size: clamp(30px, 4vw, 54px); line-height: 1.02; letter-spacing: -0.04em; font-weight: 600; text-wrap: balance; }
+.s-pp-titel { max-width: 13em; font-size: clamp(34px, 4.6vw, 64px); line-height: 1.02; letter-spacing: -0.04em; font-weight: 600; text-wrap: balance; }
 .s-pp-werte div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding-block: 14px; border-top: 1px solid rgba(22, 51, 47, 0.2); }
 .s-pp-werte dt { font-size: 15px; color: var(--tinte-2b); }
 .s-pp-werte dd { font: 500 20px var(--mono); color: var(--v-500); white-space: nowrap; }
@@ -363,7 +365,7 @@
 /* ---------- Weiter mit … (ein schlanker Link am Seitenende) ---------- */
 .s-wt { padding-block: 28px; border-top: 1px solid var(--s-kante-2); background: var(--papier); }
 .s-wt-innen { width: var(--innen); margin-inline: auto; }
-.s-wt-weiter { display: inline-flex; align-items: center; gap: 12px; color: var(--g-800); font-size: clamp(20px, 2vw, 26px); font-weight: 600; letter-spacing: -0.02em; text-decoration: none; }
+.s-wt-weiter { display: inline-flex; align-items: center; gap: 12px; color: var(--g-800); font-size: 22px; font-weight: 600; letter-spacing: -0.02em; text-decoration: none; }
 .s-wt-weiter .ic { width: 22px; height: 22px; stroke-width: 2; color: var(--v-500); transition: transform 200ms var(--kurve); }
 .s-wt-weiter:hover { color: var(--v-500); }
 .s-wt-weiter:hover .ic { transform: translateX(4px); }
@@ -397,9 +399,9 @@
 .s-bz-liste li { border-bottom: 1px solid var(--s-kante-2); }
 .s-bz { display: grid; gap: 8px; padding-block: 22px; color: var(--g-800); text-decoration: none; }
 .s-bz-datum { font: 400 13px var(--mono); color: var(--tinte-2b); white-space: nowrap; }
-.s-bk .s-sk-titel { max-width: 15em; font-size: clamp(34px, 4.2vw, 58px); }
+.s-bk .s-sk-titel { max-width: 15em; font-size: clamp(34px, 4.6vw, 64px); }
 .s-bz-text { display: grid; gap: 6px; }
-.s-bz-titel { font-size: 20px; line-height: 1.25; font-weight: 600; letter-spacing: -0.015em; text-wrap: balance; hyphens: auto; transition: color 160ms; }
+.s-bz-titel { font-size: 22px; line-height: 1.25; font-weight: 600; letter-spacing: -0.015em; text-wrap: balance; hyphens: auto; transition: color 160ms; }
 .s-bz-satz { max-width: 44em; font-size: 15px; line-height: 1.5; color: var(--tinte-2b); }
 .s-bz-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--tinte-2b); }
 .s-bz-entwurf { color: var(--v-500); font-weight: 600; }

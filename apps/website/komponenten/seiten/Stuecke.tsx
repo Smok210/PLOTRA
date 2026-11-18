@@ -57,7 +57,6 @@ export function Abstandsflaechen() {
           <Titel>Abstandsflächen</Titel>
           <Werte zeilen={[['Tiefe', '0,4 H'], ['Mindestens', '3,0 m'], ['Landesrecht', 'SächsBO'], ['Geprüft', '24 Flächen'], ['Konfliktfläche', '0 m²']]} />
           <Pruef>Alle 24 Flächen in Ordnung</Pruef>
-          <p className="s-fp-klein">Ohne Landesprofil rechnet PLOTRA nach der Musterbauordnung.</p>
         </>
       }
     >

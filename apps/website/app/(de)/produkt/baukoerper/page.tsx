@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { Einladung } from '@/komponenten/Einladung';
 import { Abschnitt, Ausschnitt, Feld, Fenster, Kopfband, Leiste, Pruef, Titel, Werte } from '@/komponenten/Produkt';
 import { Weiter } from '@/komponenten/Schritte';
 import { BLOCK_GENERATOR, flaeche } from '@/komponenten/seiten/bilder';
@@ -9,7 +8,7 @@ export const metadata: Metadata = { title: 'Baukörper', description: 'Baukörpe
 export default function Baukoerper() {
   return (
     <>
-      <Kopfband titel="Ziel-GFZ 3,0 vorgegeben, 3,08 erreicht." satz="Der Generator setzt Baukörper samt Abstandsflächen auf das Grundstück. Danach sind es normale Baukörper: verschieben, aufstocken, neu zeichnen.">
+      <Kopfband titel="Baukörper aus dem Generator." satz="Ziel-GFZ 3,0 vorgegeben, 3,08 erreicht: Der Generator setzt Blockrand, Zeilen oder Punkthaus samt Abstandsflächen auf das Grundstück. Danach sind es normale Baukörper: verschieben, aufstocken, neu zeichnen.">
         <Fenster
           aktiv="baukoerper"
           panel={
@@ -24,7 +23,7 @@ export default function Baukoerper() {
         </Fenster>
       </Kopfband>
 
-      <Abschnitt titel="Abstandsflächen rechnet der Generator gleich mit." satz="0,4 H, mindestens 3 m, nach SächsBO. Was er setzt, hält die Abstände schon ein, bevor Sie auswerten.">
+      <Abschnitt titel="Abstände von Anfang an." satz="0,4 H, mindestens 3 m, nach Sächsischer Bauordnung. Was der Generator setzt, hält die Abstände schon ein, bevor Sie auswerten.">
         <Feld
           panel={
             <>
@@ -39,8 +38,8 @@ export default function Baukoerper() {
       </Abschnitt>
 
       <Leiste
-        titel="Zeilen statt Block: ein Geschoss mehr, 2.068 m² BGF weniger."
-        satz="Dasselbe Grundstück, zweite Bauform. Jede Variante behält ihre Baukörper und Zahlen."
+        titel="Zweite Bauform, gleiches Grundstück."
+        satz="Zeilen statt Block: ein Geschoss mehr, 2.068 m² BGF weniger. Jede Variante behält ihre Baukörper und Zahlen."
         zeilen={[
           { name: <>Variante 1<span>Blockrand</span></>, an: true, werte: [['Geschosse', '5'], ['GFZ', '3,08'], ['BGF', '10.965 m²']] },
           { name: <>Variante 2<span>Zeilen</span></>, werte: [['Geschosse', '6'], ['GFZ', '2,50'], ['BGF', '8.897 m²']] },
@@ -48,7 +47,6 @@ export default function Baukoerper() {
       />
 
       <Weiter hier="baukoerper" />
-      <Einladung titel="Welche GFZ trägt Ihr Grundstück?" satz="Im Beispiel: Ziel 3,0, erreicht 3,08." />
     </>
   );
 }

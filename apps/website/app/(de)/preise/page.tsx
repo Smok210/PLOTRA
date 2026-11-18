@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { Einladung } from '@/komponenten/Einladung';
 import { Ic } from '@/komponenten/Ic';
 import { Ausschnitt, Kopfband } from '@/komponenten/Produkt';
 import { RAUM_BAD_SCHLAFEN, RAUM_WOHNKUECHE } from '@/komponenten/seiten/bilder';
@@ -49,7 +48,7 @@ function Zelle({ w }: { w: boolean | string }) {
 export default function Preise() {
   return (
     <>
-      <Kopfband titel="Ein Projekt kostenlos. Grundrisse ab Pro." satz="Grundstück, Baukörper und Auswertung sind in jedem Tarif enthalten. PLOTRA läuft im Browser, ohne Installation.">
+      <Kopfband titel="Kostenlos anfangen." satz="Free mit einem Projekt für 0 €, Grundrisse ab Pro für 99 € im Monat. Grundstück, Baukörper und Auswertung sind in jedem Tarif enthalten, ohne Installation.">
         <div className="s-tf">
           {TARIFE.map((t) => (
             <section key={t.name} className={t.pro ? 's-tf-spalte s-tf-spalte--pro' : 's-tf-spalte'} aria-labelledby={`tarif-${t.name}`}>
@@ -71,7 +70,7 @@ export default function Preise() {
             <Ausschnitt k="s-as--plan" c={RAUM_BAD_SCHLAFEN} alt="Grundrissausschnitt aus PLOTRA: Bad mit 4,3 m² und Schlafzimmer mit 15,2 m²" />
           </div>
           <div className="s-pp-text">
-            <h2 className="s-pp-titel" id="s-pp-titel">Was Pro dazulegt: der Grundriss bis zum Bett.</h2>
+            <h2 className="s-pp-titel" id="s-pp-titel">Grundrisse ab Pro.</h2>
             <dl className="s-pp-werte">
               <div><dt>Typengrundrisse in der Bibliothek</dt><dd>61</dd></div>
               <div><dt>CAD und 3D</dt><dd>DXF, 3DM, OBJ</dd></div>
@@ -115,7 +114,6 @@ export default function Preise() {
         </div>
       </section>
 
-      <Einladung titel="Free: ein Projekt für 0 €." satz="Ohne Installation, im Browser." />
     </>
   );
 }

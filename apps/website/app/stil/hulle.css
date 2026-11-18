@@ -27,56 +27,65 @@
 
 ::selection { background: var(--v-300); color: #fff; }
 html { scrollbar-color: var(--g-600) transparent; }
-html.hk-gesperrt { overflow: hidden; }
 
-/* ---------- Kopf ---------- */
-.hk { position: sticky; top: 0; z-index: 40; background: var(--g-800); color: var(--g-text); border-bottom: 1px solid var(--g-linie); }
-.hk-zeile { display: flex; align-items: center; gap: 24px; height: 60px; width: var(--innen); margin-inline: auto; }
-.hk-logo { display: flex; flex: none; }
-.hk-logo img { width: 102px; height: auto; }
-.hk-nav { display: none; align-items: center; gap: 22px; margin-inline: auto; }
-.hk-reiter { display: flex; padding: 3px; border: 1px solid var(--g-linie); border-radius: 8px; background: rgba(14, 36, 33, 0.55); }
-.hk-reiter a, .hk-weitere a { color: var(--g-text-2); text-decoration: none; font-size: 14.5px; font-weight: 500; letter-spacing: -0.005em; transition: color 160ms, background-color 160ms; }
-.hk-reiter a { padding: 6px 13px; border-radius: 5px; }
-.hk-reiter a:hover, .hk-weitere a:hover { color: #fff; }
-.hk-reiter a[aria-current="page"] { background: var(--g-text); color: var(--g-800); }
-.hk-weitere { display: flex; gap: 20px; }
-.hk-weitere a[aria-current="page"] { color: #fff; box-shadow: inset 0 -2px 0 var(--v-300); }
-.hk-rechts { display: flex; align-items: center; gap: 14px; margin-left: auto; }
-.hk-nav + .hk-rechts { margin-left: 0; }
-.hk-anmelden { display: none; color: var(--g-text); font-size: 14.5px; text-decoration: none; }
-.hk-anmelden:hover { color: #fff; }
-.hk-testen { white-space: nowrap; display: inline-flex; align-items: center; height: 36px; padding: 0 14px; border-radius: 6px; background: var(--v-500); color: #fff; font-size: 14.5px; font-weight: 600; text-decoration: none; transition: background-color 160ms; }
+/* ---------- Kopf: schwebende Leiste (Nutzerentscheidung 18.11.2026) ---------- */
+:root { --hk-luft: 84px; }
+.hk { position: fixed; top: 12px; left: 0; right: 0; z-index: 50; pointer-events: none; }
+.hk-leiste { pointer-events: auto; display: flex; align-items: center; gap: 8px; width: min(1000px, 100% - 24px); height: 56px; margin-inline: auto; padding: 0 8px 0 18px; border: 1px solid rgba(228, 240, 236, 0.16); border-radius: 14px; background: rgba(14, 36, 33, 0.82); -webkit-backdrop-filter: saturate(140%) blur(14px); backdrop-filter: saturate(140%) blur(14px); color: var(--g-text); box-shadow: 0 12px 32px -18px rgba(4, 16, 14, 0.6); transition: width 420ms var(--kurve), height 320ms var(--kurve), border-radius 320ms var(--kurve); }
+.hk--schmal .hk-leiste { width: min(860px, 100% - 24px); height: 50px; }
+.hk-logo { display: flex; flex: none; margin-right: auto; }
+.hk-logo img { width: 98px; height: auto; }
+.hk-nav { display: none; align-items: center; gap: 4px; position: absolute; left: 50%; transform: translateX(-50%); }
+.hk-nav a, .hk-produkt { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--g-text-2); font: 500 14.5px var(--schrift); letter-spacing: -0.005em; text-decoration: none; cursor: pointer; transition: color 160ms, background-color 160ms; }
+.hk-nav a:hover, .hk-produkt:hover, .hk-produkt[aria-expanded="true"] { color: #fff; background: rgba(228, 240, 236, 0.07); }
+.hk-nav a[aria-current="page"], .hk-produkt[data-hier] { color: #fff; }
+.hk-produkt svg { transition: transform 240ms var(--kurve); }
+.hk-produkt[aria-expanded="true"] svg { transform: rotate(180deg); }
+.hk-rechts { display: flex; align-items: center; gap: 6px; }
+.hk-anmelden { display: none; height: 34px; align-items: center; padding: 0 12px; color: var(--g-text); font-size: 14.5px; text-decoration: none; border-radius: 8px; }
+.hk-anmelden:hover { color: #fff; background: rgba(228, 240, 236, 0.07); }
+.hk-testen { white-space: nowrap; display: inline-flex; align-items: center; height: 38px; padding: 0 15px; border-radius: 9px; background: var(--v-500); color: #fff; font-size: 14.5px; font-weight: 600; text-decoration: none; transition: background-color 160ms; }
 .hk-testen:hover { background: var(--v-400); }
-.hk-menueknopf { display: grid; gap: 5px; place-content: center; width: 38px; height: 38px; border: 1px solid var(--g-linie-stark); border-radius: 6px; background: none; cursor: pointer; }
-.hk-menueknopf span { display: block; width: 16px; height: 1.5px; background: var(--g-text); transition: transform 240ms var(--kurve); }
+.hk-menueknopf { display: grid; gap: 5px; place-content: center; width: 38px; height: 38px; border: 0; border-radius: 9px; background: rgba(228, 240, 236, 0.08); cursor: pointer; }
+.hk-menueknopf span { display: block; width: 15px; height: 1.5px; background: var(--g-text); transition: transform 240ms var(--kurve); }
 .hk--offen .hk-menueknopf span:first-child { transform: translateY(3.25px) rotate(45deg); }
 .hk--offen .hk-menueknopf span:last-child { transform: translateY(-3.25px) rotate(-45deg); }
 .hk :focus-visible { outline: 2px solid var(--v-300); outline-offset: 2px; }
 
-.hk-menue { position: fixed; inset: 60px 0 0; overflow-y: auto; padding: 28px var(--rand-x) 40px; background: var(--g-800); display: grid; align-content: start; gap: 28px; }
-.hk-menue[hidden] { display: none; }
-.hk-menue__schritte { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--g-linie); }
-.hk-menue__schritte a { display: flex; align-items: baseline; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--g-linie); color: #fff; font-size: 30px; font-weight: 600; letter-spacing: -0.03em; text-decoration: none; }
-.hk-menue__schritte span { font: 400 13px var(--mono); color: var(--v-300); }
-.hk-menue__liste { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 10px 22px; }
-.hk-menue__liste a, .hk-menue__anmelden { color: var(--g-text); font-size: 17px; text-decoration: none; }
-.hk-menue a[aria-current="page"] { color: var(--v-300); }
+/* Produkt-Panel: Liste der Schritte links, kleine App-Vorschau rechts */
+.hk-panel { pointer-events: auto; display: grid; gap: 8px; width: min(1000px, 100% - 24px); max-height: calc(100dvh - 90px); overflow-y: auto; margin: 8px auto 0; padding: 10px; border: 1px solid rgba(228, 240, 236, 0.16); border-radius: 14px; background: rgba(14, 36, 33, 0.94); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); color: var(--g-text); box-shadow: 0 30px 60px -30px rgba(4, 16, 14, 0.7); }
+.hk--schmal .hk-panel { width: min(860px, 100% - 24px); }
+.hk-panel[hidden] { display: none; }
+.hk-panel__liste { list-style: none; margin: 0; padding: 0; display: grid; }
+.hk-panel__liste a { display: grid; gap: 2px; padding: 11px 12px; border-radius: 9px; text-decoration: none; transition: background-color 160ms; }
+.hk-panel__liste a[data-gezeigt], .hk-panel__liste a:hover { background: rgba(228, 240, 236, 0.07); }
+.hk-panel__name { color: #fff; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+.hk-panel__liste a[aria-current="page"] .hk-panel__name { color: var(--v-300); }
+.hk-panel__zeile { color: var(--g-text-2); font-size: 13.5px; line-height: 1.4; }
+.hk-panel__vorschau { display: none; position: relative; overflow: hidden; border-radius: 9px; background: var(--g-900); aspect-ratio: 16 / 9; }
+.hk-panel__vorschau img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 280ms var(--kurve); }
+.hk-panel__vorschau img[data-da] { opacity: 1; }
+.hk-panel__marke { position: absolute; left: 10px; bottom: 10px; padding: 4px 8px; border-radius: 6px; background: rgba(14, 36, 33, 0.85); color: #fff; font: 500 12px var(--mono); }
+.hk-panel__mobil { list-style: none; margin: 4px 0 0; padding: 12px 12px 4px; display: flex; flex-wrap: wrap; gap: 8px 20px; border-top: 1px solid var(--g-linie); }
+.hk-panel__mobil a { color: var(--g-text); font-size: 16px; text-decoration: none; }
 @media (prefers-reduced-motion: no-preference) {
-  .hk-menue:not([hidden]) { animation: hk-auf 360ms var(--kurve); }
-  .hk-menue:not([hidden]) .hk-menue__schritte li { animation: hk-zeile 420ms var(--kurve) both; }
-  .hk-menue:not([hidden]) .hk-menue__schritte li:nth-child(2) { animation-delay: 40ms; }
-  .hk-menue:not([hidden]) .hk-menue__schritte li:nth-child(3) { animation-delay: 80ms; }
-  .hk-menue:not([hidden]) .hk-menue__schritte li:nth-child(4) { animation-delay: 120ms; }
+  .hk-panel:not([hidden]) { animation: hk-auf 300ms var(--kurve); }
 }
-@keyframes hk-auf { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
-@keyframes hk-zeile { from { opacity: 0; transform: translateY(10px); } }
+@keyframes hk-auf { from { opacity: 0; transform: translateY(-6px) scale(0.985); } }
+@media (prefers-reduced-motion: reduce) { .hk-leiste { transition: none; } }
 
-@media (min-width: 1180px) {
+@media (min-width: 900px) {
   .hk-nav { display: flex; }
-  .hk-anmelden { display: inline; }
-  .hk-menueknopf, .hk-menue { display: none !important; }
+  .hk-anmelden { display: inline-flex; }
+  .hk-menueknopf { display: none; }
+  .hk-panel { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); }
+  .hk-panel__vorschau { display: block; aspect-ratio: auto; min-height: 280px; }
+  .hk-panel__mobil { display: none; }
 }
+@media (max-width: 520px) { .hk-testen { padding: 0 11px; font-size: 13.5px; } }
+
+/* Die Leiste liegt über der Seite: der erste Abschnitt jeder Seite bekommt oben Luft in seiner eigenen Farbe */
+main > :first-child:not(.start), main > .start > :first-child { border-top: var(--hk-luft) solid transparent; }
 
 /* ---------- Einstieg ---------- */
 .ein { position: relative; background: var(--g-800); color: var(--g-text); padding-top: clamp(48px, 7vw, 96px); overflow: hidden; }

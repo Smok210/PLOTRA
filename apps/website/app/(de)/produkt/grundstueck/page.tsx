@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { Einladung } from '@/komponenten/Einladung';
 import { Abschnitt, Ausschnitt, Fenster, Kopfband, Pruef, Titel, Werte } from '@/komponenten/Produkt';
 import { Weiter } from '@/komponenten/Schritte';
 import { Ebenen } from '@/komponenten/seiten/Ebenen';
@@ -17,7 +16,7 @@ const KARTEN: [string, [string, string][]][] = [
 export default function Grundstueck() {
   return (
     <>
-      <Kopfband titel="Leipziger Straße 1: drei Flurstücke, 3.566 m²." satz="Adresse oder Flurstück eingeben, die Flurstücke anklicken. Nachbargebäude, Bäume und Karten lädt PLOTRA mit.">
+      <Kopfband titel="Das Grundstück im Kontext." satz="Leipziger Straße 1, Dresden: drei Flurstücke mit 3.566 m². Adresse oder Flurstück eingeben, Nachbargebäude, Bäume und Karten lädt PLOTRA mit.">
         <Fenster
           aktiv="grundstueck"
           panel={
@@ -34,7 +33,7 @@ export default function Grundstueck() {
 
       <Ebenen />
 
-      <Abschnitt titel="Jede Karte nennt Reichweite und Quelle." satz="Eine Auswahl der 13 Karten am Beispielgrundstück. Eigene Pläne laden Sie als weitere Ebene hoch.">
+      <Abschnitt titel="Jede Karte mit Quelle." satz="Eine Auswahl der 13 Karten am Beispielgrundstück. Eigene Pläne laden Sie als weitere Ebene hoch.">
         <div className="s-kt">
           {KARTEN.map(([gruppe, karten]) => (
             <div className="s-kt-gruppe" key={gruppe}>
@@ -46,7 +45,6 @@ export default function Grundstueck() {
       </Abschnitt>
 
       <Weiter hier="grundstueck" />
-      <Einladung titel="Für den Anfang genügt eine Adresse." satz="Nachbargebäude, Bäume und Karten kommen mit." />
     </>
   );
 }

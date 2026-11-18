@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { Einladung } from '@/komponenten/Einladung';
 import { Abschnitt, Ausschnitt, Fenster, Kopfband, Pruef, Titel, Werte } from '@/komponenten/Produkt';
 import { Weiter } from '@/komponenten/Schritte';
 import { Abstandsflaechen, SonneSchatten, Variantenvergleich } from '@/komponenten/seiten/Stuecke';
@@ -10,7 +9,7 @@ export const metadata: Metadata = { title: 'Auswerten', description: 'Auswerten 
 export default function Auswerten() {
   return (
     <>
-      <Kopfband titel="8.471 m² Nutzfläche aus 10.965 m² BGF." satz="Kennzahlen nach DIN 277 stehen neben dem Modell. Jede Änderung am Baukörper ändert sie mit.">
+      <Kopfband titel="Kennzahlen neben dem Modell." satz="Nach DIN 277: 10.965 m² BGF, 8.471 m² Nutzfläche, GFZ 3,08, GRZ 0,62. Jede Änderung am Baukörper ändert sie mit.">
         <Fenster
           aktiv="auswerten"
           panel={
@@ -31,18 +30,17 @@ export default function Auswerten() {
         </Fenster>
       </Kopfband>
 
-      <Abschnitt titel="0,4 H, mindestens 3 m, nach dem Recht des Standorts." satz="Wo sich Abstandsflächen überschneiden, zeigt die Szene den Konflikt. Im Beispiel gibt es keinen.">
+      <Abschnitt titel="Abstandsflächen im Blick." satz="0,4 H, mindestens 3 m, nach Sächsischer Bauordnung. Im Beispiel 24 Flächen geprüft, Konfliktfläche 0 m². Wo sich Flächen überschneiden, zeigt die Szene den Konflikt.">
         <Abstandsflaechen />
       </Abschnitt>
 
-      <SonneSchatten titel="21. Juni, 18 Uhr." satz="Schatten für jeden Tag und jede Stunde, auf die echte Nachbarbebauung. Dazu die direkten Sonnenstunden an den Fassaden." />
+      <SonneSchatten titel="Schatten zu jeder Stunde." satz="Im Bild der 21. Juni um 18 Uhr, mit der echten Nachbarbebauung. Dazu die direkten Sonnenstunden an den Fassaden." />
 
-      <Abschnitt titel="Zeilen: 19 % weniger BGF, 6 Punkte mehr Dreizimmerwohnungen." satz="Der Variantenvergleich setzt eine Variante als Referenz und hebt hervor, was mehr als 5 % abweicht.">
+      <Abschnitt titel="Eine Referenz, klare Abweichungen." satz="Zeilen gegen Blockrand: 19 % weniger BGF, 6 Prozentpunkte mehr Dreizimmerwohnungen. Hervorgehoben ist, was mehr als 5 % abweicht.">
         <Variantenvergleich />
       </Abschnitt>
 
       <Weiter hier="auswerten" />
-      <Einladung titel="Die erste Auswertung kostet nichts." satz="Kennzahlen, Abstandsflächen und Sonne sind im Tarif Free enthalten." />
     </>
   );
 }

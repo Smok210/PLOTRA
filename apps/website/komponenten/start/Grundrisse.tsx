@@ -22,9 +22,9 @@ export function Grundrisse() {
   return (
     <section className="st st--weiss" aria-labelledby="st-grundrisse">
       <div className="st-kopf">
-        <h2 className="st-titel" id="st-grundrisse">108 Wohnungen, jede mit Wänden, Türen und Möbeln.</h2>
+        <h2 className="st-titel" id="st-grundrisse">Grundrisse bis zum Möbel.</h2>
         <div className="st-rechts">
-          <p className="st-satz">Für jeden Hausabschnitt legt PLOTRA Typengrundrisse an: Räume mit Fläche, Fenster, Bäder, Küchen. Schieben Sie eine Wand, Flächen und Mix rechnen sofort nach.</p>
+          <p className="st-satz">Im Beispiel 108 Wohnungen mit Wänden, Türen, Fenstern und Möbeln. Für jeden Hausabschnitt legt PLOTRA Typengrundrisse an; schieben Sie eine Wand, rechnen Flächen und Wohnungsmix sofort nach.</p>
           <a className="st-link" href="/produkt/grundrisse/">Grundrisse ansehen <Ic n="pfeil" k="ic--klein" /></a>
         </div>
       </div>

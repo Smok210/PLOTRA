@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { Einladung } from '@/komponenten/Einladung';
 import { Abschnitt, Kopfband, Leiste } from '@/komponenten/Produkt';
 import { Weiter } from '@/komponenten/Schritte';
 import { Lagen } from '@/komponenten/seiten/Lagen';
@@ -42,7 +41,6 @@ export default async function Loesung({ params }: Props) {
       <Leiste titel={l.leiste.titel} satz={l.leiste.satz} zeilen={l.leiste.zeilen.map((z, n) => ({ name: <>{z.name}{z.zusatz ? <span>{z.zusatz}</span> : null}</>, werte: z.werte, an: n === 0 && z.name.startsWith('Variante') && l.leiste.zeilen.length > 1 }))} />
       <Vertiefung l={l} />
       <Weiter ziel={{ name: naechste.name.replace(/^Für /, ''), href: naechste.href }} />
-      <Einladung titel={l.abschluss} satz="Ein Projekt im Tarif Free: 0 €." />
     </>
   );
 }

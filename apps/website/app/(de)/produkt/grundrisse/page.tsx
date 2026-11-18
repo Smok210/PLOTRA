@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { Einladung } from '@/komponenten/Einladung';
 import { Abschnitt, Ausschnitt, Feld, Fenster, Kopfband, Pruef, Titel, Werte } from '@/komponenten/Produkt';
 import { Weiter } from '@/komponenten/Schritte';
 import { Laermregel } from '@/komponenten/seiten/Stuecke';
@@ -18,7 +17,7 @@ const RAEUME = [
 export default function Grundrisse() {
   return (
     <>
-      <Kopfband titel="Je Hausabschnitt ein Typengrundriss, geprüft nach SächsBO." satz="Wände, Türen, Fenster und Möbel in jeder Wohnung. Wände lassen sich verschieben, Flächen und Wohnungsmix rechnen mit.">
+      <Kopfband titel="Wohnungen, Raum für Raum." satz="Je Hausabschnitt ein Typengrundriss mit Wänden, Türen, Fenstern und Möbeln, geprüft nach Sächsischer Bauordnung. Im Beispiel 108 Wohnungen, im Mittel 62 m²; Flächen und Mix rechnen bei jeder Änderung mit.">
         <Fenster
           aktiv="grundrisse"
           panel={
@@ -39,7 +38,10 @@ export default function Grundrisse() {
 
       <section className="s-rd" aria-labelledby="s-rd-titel">
         <div className="s-rd-innen">
-          <h2 className="s-rd-titel" id="s-rd-titel">Wohnküche 35,2 m², Bad 4,3 m², Treppenhaus mit Aufzug.</h2>
+          <div className="s-rd-kopf">
+            <h2 className="s-rd-titel" id="s-rd-titel">Jeder Raum mit Fläche.</h2>
+            <p className="s-ab-satz">Wohnküche 35,2 m², Bad 4,3 m², Schlafen 15,2 m², Treppenhaus mit Aufzug: Ausschnitte aus dem Regelgeschoss des Beispiels.</p>
+          </div>
           <ul className="s-rd-reihe">
             {RAEUME.map((r) => (
               <li key={r.name} style={{ flexGrow: r.c.cw / r.c.ch }}>
@@ -51,18 +53,17 @@ export default function Grundrisse() {
         </div>
       </section>
 
-      <Abschnitt titel="Schlafräume zur ruhigen Seite, Wohnräume zur Straße." satz="Landesrecht erkennt PLOTRA aus dem Standort, den Straßenlärm aus der Lärmkarte. Beides steuert, wohin die Räume kommen.">
+      <Abschnitt titel="Schlafen auf der ruhigen Seite." satz="Das Landesrecht nimmt PLOTRA aus dem Standort, hier die Sächsische Bauordnung, den Straßenlärm aus der Lärmkarte. Schlafräume kommen zur ruhigen Seite, Wohnräume dürfen zur Straße.">
         <Laermregel />
       </Abschnitt>
 
-      <Abschnitt titel="Vier Vorschläge für Abschnitt 1, je 5 Wohnungen auf 292 m²." satz="Für jeden Hausabschnitt schlägt PLOTRA passende Grundrisse aus seiner Bibliothek mit 61 Typen vor. Ein Klick tauscht ihn aus.">
+      <Abschnitt titel="Typengrundrisse zur Wahl." satz="Vier Vorschläge für Abschnitt 1, je 5 Wohnungen auf 292 m², aus einer Bibliothek mit 61 Typen. Ein Klick tauscht den Grundriss aus.">
         <Feld panel={<><Titel>Typengrundrisse</Titel><Ausschnitt c={TYPEN_KACHELN} alt="Panel aus PLOTRA: vier Typengrundrisse für Abschnitt 1 mit je 5 Wohnungen auf 292 m², der vierte ist gewählt" /></>}>
           <Ausschnitt k="s-as--plan" c={TYPEN_PLAN} alt="Ausschnitt des Geschossgrundrisses in PLOTRA: die Wohnungen eines Blockrandflügels mit Räumen, Türen und Treppenhaus" />
         </Feld>
       </Abschnitt>
 
       <Weiter hier="grundrisse" />
-      <Einladung titel="Grundrisse sind ab Pro dabei." satz="Grundstück, Baukörper und Auswertung gibt es schon im Tarif Free." />
     </>
   );
 }

@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { Einladung } from '@/komponenten/Einladung';
 import { Abschnitt, Ausschnitt, Fenster, Kopfband, Titel, Werte } from '@/komponenten/Produkt';
 import { Weiter } from '@/komponenten/Schritte';
 import { BLATT_GRUNDRISS } from '@/komponenten/seiten/bilder';
@@ -21,7 +20,7 @@ const FORMATE: { name: string; formate: string[]; inhalt: string; tarif: string 
 export default function Export() {
   return (
     <>
-      <Kopfband titel="Vom Modell aufs Blatt: PDF in A3 oder A4, dazu DXF, 3DM und XLSX." satz="Grundstückspotenzial, Flächen und Wohnungen, Visualisierung, Grundriss. Dazu Geometrie und Zahlen für Ihre eigenen Programme.">
+      <Kopfband titel="Vom Modell aufs Blatt." satz="Vier Blätter je Variante als PDF in A3 oder A4. Dazu DXF, 3DM und XLSX für Ihre eigenen Programme.">
         <Fenster
           leiste={<div className="wb-reiter s-fw-reiter s-fw-reiter--blatt" role="img" aria-label="Blatt 04 Grundriss geöffnet">{BLAETTER.map((b, i) => <span key={b} data-an={i === 3 ? '' : undefined}>{b}</span>)}</div>}
           panel={
@@ -38,8 +37,8 @@ export default function Export() {
 
       <section className="s-sr" aria-labelledby="s-sr-titel">
         <div className="s-sr-kopf">
-          <h2 className="s-sr-titel" id="s-sr-titel">Blatt 01 bis 04, jedes aus dem Modell gerechnet.</h2>
-          <p className="s-ab-satz">Ändert sich der Baukörper, ändern sich die Blätter mit.</p>
+          <h2 className="s-sr-titel" id="s-sr-titel">Blätter aus dem Modell.</h2>
+          <p className="s-ab-satz">Grundstückspotenzial, Flächen und Wohnungen, Visualisierung, Grundriss. Ändert sich der Baukörper, ändern sich die Blätter mit.</p>
         </div>
         <ol className="s-bl" tabIndex={0} aria-label="Die vier Präsentationsblätter">
           <li className="s-bl-blatt">
@@ -65,7 +64,7 @@ export default function Export() {
         </ol>
       </section>
 
-      <Abschnitt titel="PNG im Free, PDF ab Starter, CAD und Tabelle ab Pro." satz="Was Sie weitergeben, entscheidet der Tarif. Grundstück, Baukörper und Auswertung sind in jedem Tarif enthalten.">
+      <Abschnitt titel="Formate nach Tarif." satz="PNG im Tarif Free, PDF ab Starter, CAD und Tabelle ab Pro. Grundstück, Baukörper und Auswertung sind in jedem Tarif enthalten.">
         <table className="s-ft">
           <caption className="nur-vorlesen">Exportformate und ab welchem Tarif sie enthalten sind</caption>
           <thead><tr><th scope="col">Ausgabe</th><th scope="col">Formate</th><th scope="col">Inhalt</th><th scope="col">Tarif</th></tr></thead>
@@ -83,7 +82,6 @@ export default function Export() {
       </Abschnitt>
 
       <Weiter hier="export" />
-      <Einladung titel="Ein PNG geht schon im Tarif Free." satz="Ohne Installation, im Browser." />
     </>
   );
 }

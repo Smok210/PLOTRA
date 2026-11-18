@@ -25,7 +25,7 @@ export function Ebenen() {
       alt="PLOTRA: die drei Flurstücke violett umrandet in der 3D-Szene, ringsum Nachbarbebauung und Bäume"
       kopf={
         <>
-          <h2 className="s-bu-titel">Karten zuschalten, wenn Sie sie brauchen.</h2>
+          <h2 className="s-bu-titel">Karten nach Bedarf.</h2>
           <p className="s-bu-satz">13 Karten haben an diesem Ort Daten. Der Straßenlärm geht später in die Grundrisse ein.</p>
         </>
       }

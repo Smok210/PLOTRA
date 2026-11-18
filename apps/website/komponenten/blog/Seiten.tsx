@@ -65,8 +65,8 @@ export function metaUebersicht(lang: Sprache, seite = 1, cluster?: ClusterId): M
 
 /* Hauptzeile der Übersicht: konkret statt „Blog“ (der Seitentitel im Browser bleibt „Blog“). */
 const BLOG_HAUPTZEILE: Record<Sprache, string> = {
-  de: 'Abstandsflächen, GFZ, Wohnungsmix: Fachwissen für die frühe Studie.',
-  en: 'Setbacks, density, unit mix: notes for early feasibility studies.',
+  de: 'Fachwissen für die frühe Studie.',
+  en: 'Notes for early feasibility.',
 };
 
 export function BlogUebersicht({ lang, seite = 1, cluster }: { lang: Sprache; seite?: number; cluster?: ClusterId }) {

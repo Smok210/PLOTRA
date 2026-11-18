@@ -13,16 +13,16 @@ const MAILTO = `mailto:${ANBIETER.email}?subject=${encodeURIComponent(BETREFF)}&
 
 const ZEILEN: [string, string][] = [
   ['Adresse oder Flurstück', 'Leipziger Straße 1, Dresden oder 848/a'],
-  ['Bundesland', 'bestimmt die Landesbauordnung, etwa SächsBO oder BayBO'],
-  ['Ihre Frage', 'Termin, Tarif Business, Einführung für das Büro'],
+  ['Bundesland', 'bestimmt die Landesbauordnung, im Beispiel die Sächsische'],
+  ['Ihre Frage', 'Termin oder Tarif Business'],
 ];
 
 export default function Kontakt() {
   return (
     <>
       <Kopfband
-        titel="Schreiben Sie uns die Adresse Ihres Grundstücks."
-        satz="Wir melden uns mit einem Termin. Fragen zum Tarif Business und zur Einführung für Ihr Büro gehen an dieselbe Adresse."
+        titel="Schreiben Sie uns."
+        satz="Mit der Adresse Ihres Grundstücks melden wir uns mit einem Termin. Fragen zum Tarif Business gehen an dieselbe Adresse."
         nachSatz={<a className="s-kn-mail" href={`mailto:${ANBIETER.email}`}>{ANBIETER.email}</a>}
       />
       <section className="s-ab">
@@ -36,7 +36,7 @@ export default function Kontakt() {
             <a className="s-kn-knopf" href={MAILTO}>Mail mit dieser Vorlage öffnen<Ic n="pfeil" /></a>
           </div>
           <div className="s-kn-seite">
-            <h2 className="s-ab-titel">Lieber gleich selbst?</h2>
+            <h2 className="s-ab-titel">Selbst ausprobieren.</h2>
             <p className="s-ab-satz">Der Tarif Free hat ein Projekt für 0 €, von der Adresse bis zur Auswertung. Ohne Installation.</p>
             <a className="s-kn-link" href={APP_URL}>Kostenlos testen<Ic n="pfeil" /></a>
             <address className="s-kn-anschrift">PLOTRA, {ANBIETER.name}<br />{ANBIETER.strasse}, {ANBIETER.ort}</address>
