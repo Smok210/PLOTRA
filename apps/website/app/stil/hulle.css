@@ -34,7 +34,7 @@ html { scrollbar-color: var(--g-600) transparent; }
 .hk-leiste { pointer-events: auto; display: flex; align-items: center; gap: 8px; width: min(1000px, 100% - 24px); height: 56px; margin-inline: auto; padding: 0 8px 0 18px; border: 1px solid rgba(228, 240, 236, 0.16); border-radius: 14px; background: rgba(14, 36, 33, 0.82); -webkit-backdrop-filter: saturate(140%) blur(14px); backdrop-filter: saturate(140%) blur(14px); color: var(--g-text); box-shadow: 0 12px 32px -18px rgba(4, 16, 14, 0.6); transition: width 420ms var(--kurve), height 320ms var(--kurve), border-radius 320ms var(--kurve); }
 .hk--schmal .hk-leiste { width: min(860px, 100% - 24px); height: 50px; }
 .hk-logo { display: flex; flex: none; margin-right: auto; }
-.hk-logo img { width: 98px; height: auto; }
+.hk-logo img { width: 116px; height: auto; }
 .hk-nav { display: none; align-items: center; gap: 4px; position: absolute; left: 50%; transform: translateX(-50%); }
 .hk-nav a, .hk-produkt { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--g-text-2); font: 500 14.5px var(--schrift); letter-spacing: -0.005em; text-decoration: none; cursor: pointer; transition: color 160ms, background-color 160ms; }
 .hk-nav a:hover, .hk-produkt:hover, .hk-produkt[aria-expanded="true"] { color: #fff; background: rgba(228, 240, 236, 0.07); }

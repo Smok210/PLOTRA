@@ -2,45 +2,62 @@ import type { Metadata } from 'next';
 import { Ic } from '@/komponenten/Ic';
 import { Ausschnitt, Kopfband } from '@/komponenten/Produkt';
 import { RAUM_BAD_SCHLAFEN, RAUM_WOHNKUECHE } from '@/komponenten/seiten/bilder';
+import { ProTarif } from '@/komponenten/seiten/ProTarif';
 import { APP_URL, KONTAKT_URL } from '@/inhalt/seiten';
 
-export const metadata: Metadata = { title: 'Preise', description: 'Tarife von PLOTRA: Free 0 € mit einem Projekt, Starter 49 € im Monat, Pro 99 € im Monat mit Grundrissen, Business auf Anfrage.' };
+export const metadata: Metadata = { title: 'Preise', description: 'Tarife von PLOTRA: Free mit einem Projekt und 50 Credits am Tag, Pro ab 25 € im Monat mit Grundrissen und allen Exporten, Enterprise auf Anfrage.' };
 
-type Tarif = { name: string; satz: string; preis: string; zeit?: string; knopf: string; href: string; pro?: boolean; eckdaten: [string, string][] };
+/*
+ * Tarife und Credits wie in der App, nichts dazuerfunden:
+ *   plotra/apps/api/src/lib/catalog.ts (PLANS: Free 50 Credits/Tag, 1 Projekt; Pro 500 Credits ab 25 €; Enterprise individuell)
+ *   plotra/apps/web/src/pages/Plans.svelte (Pro-Stufen 500/25 €, 1.000/45 €, 2.500/99 €)
+ *   plotra/apps/api/src/config.ts (floorplanCost 2 je Gebäude, renderCost 3, chatCost 1, saveCost 1 bei charge-on-save)
+ *   plotra/apps/api/src/routes/floorplans.ts (FLOORPLAN_PLANS: Grundrisse nur PRO und TRIAL)
+ *   plotra/apps/web/src/lib/config.ts (EXPORT_GATE 'plan': Export im Tarif Free gesperrt)
+ * Einen Testzeitraum (TRIAL) zeigt die Tarifseite der App nicht an; er wird hier nicht erwähnt.
+ */
+type Tarif = { name: string; satz: string; preis?: string; knopf: string; href: string; pro?: boolean; eckdaten: [string, string][] };
 
-/* Fakten wie bisher auf dieser Seite und in PRODUCT.md; nichts dazuerfunden. */
 const TARIFE: Tarif[] = [
-  { name: 'Free', satz: 'Ein Projekt, von der Adresse bis zur Auswertung.', preis: '0 €', knopf: 'Kostenlos testen', href: APP_URL, eckdaten: [['Projekte', '1'], ['Grundrisse', '–'], ['Varianten vergleichen', '–'], ['Export', 'PNG']] },
-  { name: 'Starter', satz: 'Zehn Projekte, Varianten im Vergleich, Blätter als PDF.', preis: '49 €', zeit: 'pro Monat', knopf: 'Starter wählen', href: APP_URL, eckdaten: [['Projekte', '10'], ['Grundrisse', '–'], ['Varianten vergleichen', 'ja'], ['Export', 'PNG, PDF, SVG']] },
-  { name: 'Pro', satz: 'Grundrisse, alle Exporte, Projekte ohne Grenze.', preis: '99 €', zeit: 'pro Monat', knopf: 'Pro wählen', href: APP_URL, pro: true, eckdaten: [['Projekte', 'ohne Grenze'], ['Grundrisse', 'ja'], ['Varianten vergleichen', 'ja'], ['Export', 'alle, mit DXF, 3DM, XLSX']] },
-  { name: 'Business', satz: 'Mehrere Arbeitsplätze, eine Rechnung.', preis: 'Auf Anfrage', knopf: 'Anfrage schreiben', href: KONTAKT_URL, eckdaten: [['Projekte', 'ohne Grenze'], ['Grundrisse', 'ja'], ['Nutzer', 'ab 3'], ['Export', 'alle']] },
+  { name: 'Free', satz: 'Ein Projekt, von der Adresse bis zur Auswertung.', preis: '0 €', knopf: 'Kostenlos testen', href: APP_URL, eckdaten: [['Projekte', '1'], ['Credits', '50 am Tag'], ['Grundrisse', '–'], ['Export', '–']] },
+  { name: 'Pro', satz: 'Grundrisse, alle Exporte, Projekte ohne Grenze.', knopf: 'Pro wählen', href: APP_URL, pro: true, eckdaten: [['Projekte', 'ohne Grenze'], ['Credits', 'je Monat nach Stufe'], ['Grundrisse', 'ja'], ['Export', 'PDF, DXF, 3DM, XLSX …']] },
+  { name: 'Enterprise', satz: 'Für Büros mit eigenen Anforderungen.', preis: 'Auf Anfrage', knopf: 'Anfrage schreiben', href: KONTAKT_URL, eckdaten: [['Credits', 'individuell'], ['Anmeldung', 'SSO'], ['Support', 'persönlich'], ['Daten', 'eigene Anbindungen']] },
+];
+
+/* Was eine Aktion in der App kostet (apps/api/src/config.ts) */
+const KOSTEN: [string, string, string][] = [
+  ['Grundrisse berechnen', '2', 'je Gebäude; unveränderte Abschnitte kommen kostenlos aus dem Speicher'],
+  ['KI-Rendering', '3', 'je Bild'],
+  ['Nachricht an den Assistenten', '1', 'je Frage'],
+  ['Variante speichern', '1', 'je Speicherung'],
 ];
 
 type Zeile = [string, (boolean | string)[]];
 const VERGLEICH: [string, Zeile[]][] = [
-  ['Umfang', [['Nutzer', ['1', '1', '1', 'ab 3']], ['Projekte', ['1', '10', 'ohne Grenze', 'ohne Grenze']]]],
+  ['Umfang', [['Projekte', ['1', 'ohne Grenze', 'ohne Grenze']], ['Credits', ['50 am Tag', '500 bis 2.500 im Monat', 'individuell']]]],
   ['Schritte', [
-    ['Grundstück: Umgebung, Lärm- und Hochwasserkarte', [true, true, true, true]],
-    ['Baukörper: Generator, Bauformen, Parken', [true, true, true, true]],
-    ['Grundrisse generieren und anpassen', [false, false, true, true]],
-    ['Auswerten: Kennzahlen, Abstandsflächen, Sonne', [true, true, true, true]],
-    ['Varianten vergleichen', [false, true, true, true]],
+    ['Grundstück: Umgebung, Kartenebenen', [true, true, true]],
+    ['Baukörper: Generator, Bauformen', [true, true, true]],
+    ['Auswerten: Kennzahlen, Abstandsflächen, Sonne', [true, true, true]],
+    ['Grundrisse generieren und anpassen', [false, true, true]],
+    ['KI-Renderings und KI-Assistent', [true, true, true]],
   ]],
   ['Ausgabe', [
-    ['PNG', [true, true, true, true]],
-    ['Präsentationsblätter A3 und A4 als PDF', [false, true, true, true]],
-    ['SVG', [false, true, true, true]],
-    ['DXF, Rhino 3DM, OBJ', [false, false, true, true]],
-    ['XLSX, CSV', [false, false, true, true]],
+    ['Präsentationsblätter A3 und A4 als PDF', [false, true, true]],
+    ['PNG und Kurzbericht', [false, true, true]],
+    ['DXF, SVG, Rhino 3DM, OBJ', [false, true, true]],
+    ['XLSX, CSV', [false, true, true]],
   ]],
   ['Büro', [
-    ['Lizenzen zentral verwalten', [false, false, false, true]],
-    ['Mehrere Arbeitsplätze, eine Rechnung', [false, false, false, true]],
+    ['Teamarbeit', [false, true, true]],
+    ['SSO', [false, false, true]],
+    ['Persönlicher Support', [false, false, true]],
+    ['Eigene Datenanbindungen', [false, false, true]],
   ]],
 ];
 
 function Zelle({ w }: { w: boolean | string }) {
-  if (w === true) return <Ic n="haken" k="pt-ja" label="enthalten" />;
+  if (w === true) return <Ic n="haken" k="s-pt-ja" label="enthalten" />;
   if (w === false) return <span className="s-pt-nein" role="img" aria-label="nicht enthalten"></span>;
   return <>{w}</>;
 }
@@ -48,20 +65,37 @@ function Zelle({ w }: { w: boolean | string }) {
 export default function Preise() {
   return (
     <>
-      <Kopfband titel="Kostenlos anfangen." satz="Free mit einem Projekt für 0 €, Grundrisse ab Pro für 99 € im Monat. Grundstück, Baukörper und Auswertung sind in jedem Tarif enthalten, ohne Installation.">
+      <Kopfband titel="Kostenlos anfangen." satz="Free mit einem Projekt und 50 Credits am Tag. Pro ab 25 € im Monat mit Grundrissen, allen Exporten und Projekten ohne Grenze. Credits bezahlen die Rechenarbeit: Grundrisse, Renderings, Assistent.">
         <div className="s-tf">
           {TARIFE.map((t) => (
             <section key={t.name} className={t.pro ? 's-tf-spalte s-tf-spalte--pro' : 's-tf-spalte'} aria-labelledby={`tarif-${t.name}`}>
               {t.pro ? <><i className="s-griff" aria-hidden="true"></i><i className="s-griff" aria-hidden="true"></i><i className="s-griff" aria-hidden="true"></i><i className="s-griff" aria-hidden="true"></i></> : null}
-              <h2 className="s-tf-name" id={`tarif-${t.name}`}>{t.name}{t.pro ? <span className="s-tf-marke">mit Grundrissen</span> : null}</h2>
+              <h2 className="s-tf-name" id={`tarif-${t.name}`}>{t.name}{t.pro ? <span className="s-tf-marke">ab 25 €</span> : null}</h2>
               <p className="s-tf-satz">{t.satz}</p>
-              <p className={t.zeit ? 's-tf-preis' : 's-tf-preis s-tf-preis--text'}>{t.preis}{t.zeit ? <small>{t.zeit}</small> : null}</p>
+              <div className="s-tf-preiszeile">{t.pro ? <ProTarif /> : <p className={t.preis === '0 €' ? 's-tf-preis' : 's-tf-preis s-tf-preis--text'}>{t.preis}</p>}</div>
               <a className={t.pro ? 's-tf-knopf s-tf-knopf--haupt' : 's-tf-knopf'} href={t.href}>{t.knopf}</a>
               <dl className="s-tf-eckdaten">{t.eckdaten.map(([n, w]) => <div key={n}><dt>{n}</dt><dd data-leer={w === '–' ? '' : undefined}>{w === '–' ? <><span aria-hidden="true">–</span><span className="nur-vorlesen">nicht enthalten</span></> : w}</dd></div>)}</dl>
             </section>
           ))}
         </div>
       </Kopfband>
+
+      <section className="s-ck" aria-labelledby="s-ck-titel">
+        <div className="s-ck-innen">
+          <div className="s-ck-kopf">
+            <h2 className="s-ck-titel" id="s-ck-titel">Was ein Credit bewegt.</h2>
+            <p className="s-ab-satz">Credits zahlen die Rechenarbeit und das Speichern von Varianten. Im Tarif Free kommen jeden Tag 50 neue, in Pro zu Beginn jedes Abrechnungszeitraums.</p>
+          </div>
+          <dl className="s-ck-liste">
+            {KOSTEN.map(([name, wert, zusatz]) => (
+              <div key={name}>
+                <dt>{name}<small>{zusatz}</small></dt>
+                <dd><b>{wert}</b> {wert === '1' ? 'Credit' : 'Credits'}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </section>
 
       <section className="s-pp" aria-labelledby="s-pp-titel">
         <div className="s-pp-innen">
@@ -91,9 +125,9 @@ export default function Preise() {
               </thead>
               {VERGLEICH.map(([gruppe, zeilen]) => (
                 <tbody key={gruppe}>
-                  <tr className="s-pt-gruppe"><th scope="colgroup" colSpan={5}>{gruppe}</th></tr>
+                  <tr className="s-pt-gruppe"><th scope="colgroup" colSpan={4}>{gruppe}</th></tr>
                   {zeilen.map(([name, werte]) => (
-                    <tr key={name}><th scope="row">{name}</th>{werte.map((w, i) => <td key={i} data-pro={i === 2 ? '' : undefined}><Zelle w={w} /></td>)}</tr>
+                    <tr key={name}><th scope="row">{name}</th>{werte.map((w, i) => <td key={i} data-pro={i === 1 ? '' : undefined}><Zelle w={w} /></td>)}</tr>
                   ))}
                 </tbody>
               ))}
@@ -107,9 +141,11 @@ export default function Preise() {
           <div className="s-ab-kopf"><h2 className="s-ab-titel">Fragen zu den Tarifen</h2></div>
           <div className="s-fr">
             <details><summary>Muss ich etwas installieren?<Ic n="plus" /></summary><p>Nein. PLOTRA läuft im Browser.</p></details>
-            <details><summary>In welchen Formaten kann ich exportieren?<Ic n="plus" /></summary><p>Präsentationsblätter in A3 und A4 als PDF. Dazu PNG, SVG, DXF, Rhino 3DM, OBJ, XLSX und CSV. Welche Formate enthalten sind, hängt vom Tarif ab.</p></details>
+            <details><summary>Was ist ein Credit?<Ic n="plus" /></summary><p>Credits bezahlen die Rechenarbeit in PLOTRA: Grundrisse berechnen kostet 2 Credits je Gebäude, ein KI-Rendering 3, eine Nachricht an den Assistenten 1, eine gespeicherte Variante 1.</p></details>
+            <details><summary>Wann kommen neue Credits?<Ic n="plus" /></summary><p>Im Tarif Free jeden Tag 50 neue. In Pro zu Beginn jedes Abrechnungszeitraums, je nach Stufe 500, 1.000 oder 2.500.</p></details>
+            <details><summary>Was kann ich exportieren?<Ic n="plus" /></summary><p>Ab Pro: Präsentationsblätter in A3 und A4 als PDF, Kurzbericht, PNG, DXF, SVG, Rhino 3DM, OBJ, XLSX und CSV. Im Tarif Free gibt es keinen Export.</p></details>
             <details><summary>Ab welchem Tarif gibt es Grundrisse?<Ic n="plus" /></summary><p>Ab Pro. Grundstück, Baukörper und Auswertung sind schon im Tarif Free enthalten.</p></details>
-            <details><summary>Was kostet Business?<Ic n="plus" /></summary><p>Für Business gibt es keinen Listenpreis. Schreiben Sie uns an <a href="mailto:hello@plotra.ai">hello@plotra.ai</a>, wir machen ein Angebot.</p></details>
+            <details><summary>Was kostet Enterprise?<Ic n="plus" /></summary><p>Enterprise hat keinen Listenpreis: Credits, Anmeldung per SSO und Datenanbindungen richten wir nach Ihrem Büro. Schreiben Sie uns an <a href="mailto:hello@plotra.ai">hello@plotra.ai</a>.</p></details>
           </div>
         </div>
       </section>

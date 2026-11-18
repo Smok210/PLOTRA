@@ -81,12 +81,26 @@ export function Datumszeile({ a }: { a: Artikel }) {
   );
 }
 
+/*
+ * Vorschaubild eines Artikels. Alle Artikel haben derzeit ein eigenes Titelbild (image im Kopf der MDX-Datei).
+ * Fehlt eines, steht das Titelbild des Übersichtsartikels seines Themas da (gleiche Bildsprache, kein Platzhalter).
+ */
+const THEMA_BILD: Record<ClusterId, string> = {
+  grundrisse: '/img/blog/titel-grundriss-generator.svg',
+  baurecht: '/img/blog/titel-abstandsflaechen.svg',
+  machbarkeit: '/img/blog/titel-volumenstudie.svg',
+  vergleiche: '/img/blog/titel-software-vergleich.svg',
+  daten: '/img/blog/titel-geodaten.svg',
+  fallstudien: '/img/blog/titel-fallstudie.svg',
+};
+export const vorschaubild = (a: Artikel) => a.image ?? THEMA_BILD[a.cluster];
+
 export function ArtikelKarte({ a, ueberschrift = 'h2' }: { a: Artikel; ueberschrift?: 'h2' | 'h3' }) {
   const t = texte(a.lang);
   const H = ueberschrift;
   return (
     <a className="karte artikelkarte" href={PFAD.artikel(a.lang, a.slug)}>
-      {a.image ? <img className="artikelkarte__bild" src={a.image} alt="" width={1200} height={675} loading="lazy" decoding="async" /> : null}
+      <img className="artikelkarte__bild" src={vorschaubild(a)} alt="" width={1200} height={675} loading="lazy" decoding="async" />
       <H className="untertitel"><Titel text={a.title} /></H>
       <span className="markenreihe">
         <span className="marke marke--still">{CLUSTER[a.cluster][a.lang].name}</span>
@@ -115,17 +129,18 @@ export function ArtikelBuehne({ a }: { a: Artikel }) {
           {a.draft ? <span className="s-bz-entwurf">{t.entwurf}</span> : null}
         </span>
       </span>
-      {a.image ? <img className="s-ba-bild" src={a.image} alt="" width={1200} height={675} decoding="async" /> : null}
+      <img className="s-ba-bild" src={vorschaubild(a)} alt="" width={1200} height={675} decoding="async" />
     </a>
   );
 }
 
-/** Weitere Artikel als Zeilen: Datum, Titel mit Beschreibung, Thema und Lesezeit. Keine Karten, keine Bilder. */
+/** Weitere Artikel als Zeilen: Vorschaubild, Datum, Titel mit Beschreibung, Thema und Lesezeit. Keine Karten. */
 export function ArtikelZeile({ a }: { a: Artikel }) {
   const t = texte(a.lang);
   return (
     <li>
       <a className="s-bz" href={PFAD.artikel(a.lang, a.slug)}>
+        <img className="s-bz-bild" src={vorschaubild(a)} alt="" width={1200} height={675} loading="lazy" decoding="async" />
         <time className="s-bz-datum" dateTime={a.publishedAt}>{datumText(a.lang, a.publishedAt)}</time>
         <span className="s-bz-text">
           <span className="s-bz-titel"><Titel text={a.title} /></span>

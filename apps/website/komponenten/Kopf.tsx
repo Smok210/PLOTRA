@@ -57,7 +57,7 @@ export function Kopf({ lang = 'de' }: { lang?: 'de' | 'en' }) {
     <header ref={kopf} className={`hk${schmal ? ' hk--schmal' : ''}${offen ? ' hk--offen' : ''}`}>
       <div className="hk-leiste">
         <a className="hk-logo" href={en ? '/en/blog/' : '/'} aria-label={en ? 'PLOTRA, English home' : 'PLOTRA, zur Startseite'}>
-          <img src="/brand/plotra_logo_weiss.svg" alt="" width={98} height={21} />
+          <img src="/brand/plotra_logo_weiss.svg" alt="" width={116} height={25} />
         </a>
         <nav className="hk-nav" aria-label={en ? 'Main navigation' : 'Hauptnavigation'}>
           {en ? EN_NAV.map((e) => (

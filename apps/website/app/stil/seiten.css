@@ -188,14 +188,8 @@
 .s-tf-eckdaten dt { color: var(--tinte-2b); }
 .s-tf-eckdaten dd { font-weight: 500; text-align: right; }
 .s-tf-eckdaten dd[data-leer] { color: #9DB8B0; }
-@media (min-width: 700px) {
-  .s-tf { grid-template-columns: 1fr 1fr; }
-  .s-tf-spalte + .s-tf-spalte { border-top: 0; }
-  .s-tf-spalte:nth-child(even) { border-left: 1px solid var(--s-kante-2); }
-  .s-tf-spalte:nth-child(n + 3) { border-top: 1px solid var(--s-kante-2); }
-}
-@media (min-width: 1100px) {
-  .s-tf { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(4, auto) 1fr; }
+@media (min-width: 900px) {
+  .s-tf { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(4, auto) 1fr; }
   /* gleiche Zeilenhöhen über alle vier Tarife: Preis, Knopf und Eckdaten stehen auf einer Linie */
   @supports (grid-template-rows: subgrid) { .s-tf-spalte { grid-row: span 5; grid-template-rows: subgrid; } }
   .s-tf-spalte:nth-child(n) { border-top: 0; }
@@ -397,7 +391,8 @@
 @media (min-width: 900px) { .s-ba { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 56px; align-items: center; } }
 .s-bz-liste { border-top: 1px solid var(--g-800); }
 .s-bz-liste li { border-bottom: 1px solid var(--s-kante-2); }
-.s-bz { display: grid; gap: 8px; padding-block: 22px; color: var(--g-800); text-decoration: none; }
+.s-bz { display: grid; grid-template-columns: 104px minmax(0, 1fr); column-gap: 16px; row-gap: 6px; align-items: start; padding-block: 22px; color: var(--g-800); text-decoration: none; }
+.s-bz-bild { grid-row: span 3; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border: 1px solid var(--s-kante); border-radius: 6px; background: var(--s-flaeche); }
 .s-bz-datum { font: 400 13px var(--mono); color: var(--tinte-2b); white-space: nowrap; }
 .s-bk .s-sk-titel { max-width: 15em; font-size: clamp(34px, 4.6vw, 64px); }
 .s-bz-text { display: grid; gap: 6px; }
@@ -406,10 +401,14 @@
 .s-bz-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--tinte-2b); }
 .s-bz-entwurf { color: var(--v-500); font-weight: 600; }
 .s-bz:hover .s-bz-titel { color: var(--v-500); }
+@media (max-width: 899px) { .s-bz-text, .s-bz-meta, .s-bz-datum { grid-column: 2; } .s-bz-titel { font-size: 17px; } .s-bz-satz { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 14px; } }
 .s-ba:focus-visible, .s-bz:focus-visible { outline: 2px solid var(--v-500); outline-offset: 4px; border-radius: 4px; }
 @media (min-width: 900px) {
-  .s-bz { grid-template-columns: 160px minmax(0, 1fr) 220px; gap: 32px; align-items: baseline; }
-  .s-bz .s-bz-meta { flex-direction: column; gap: 2px; text-align: right; }
+  .s-bz { grid-template-columns: 200px minmax(0, 1fr) 200px; column-gap: 32px; }
+  .s-bz-bild { grid-row: 1 / span 2; }
+  .s-bz-text { grid-column: 2; grid-row: 1 / span 2; }
+  .s-bz-datum { grid-column: 3; grid-row: 1; text-align: right; }
+  .s-bz .s-bz-meta { grid-column: 3; grid-row: 2; flex-direction: column; gap: 2px; text-align: right; }
 }
 .s-bl-liste .seitenwahl { margin-top: 36px; }
 .s-bl-fuss { display: flex; gap: 20px; margin-top: 36px; font-size: 14px; }
@@ -422,3 +421,27 @@
 /* hulle.css legt die Fensterreiter mobil als Raster mit vier Spalten an; die Unterseiten-Fenster bleiben eine Zeile */
 .s-fw .s-fw-reiter { display: flex; }
 .s-fw .s-fw-reiter button { padding: 5px 11px; font-size: 12.5px; }
+
+/* Preise: Credit-Stufen im Tarif Pro (echte Auswahl, Radiogruppe) */
+.s-tf-preiszeile { display: grid; gap: 12px; align-content: end; }
+.s-tf-stufen { display: flex; margin: 0; padding: 3px; border: 1px solid var(--s-kante); border-radius: 8px; background: #fff; }
+.s-tf-stufen legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.s-tf-stufen label { position: relative; flex: 1; padding: 7px 4px; border-radius: 5px; text-align: center; font: 500 13px var(--mono); color: var(--tinte-2b); cursor: pointer; transition: background-color 160ms, color 160ms; }
+.s-tf-stufen label:hover { color: var(--g-800); }
+.s-tf-stufen label[data-an] { background: var(--v-500); color: #fff; }
+.s-tf-stufen input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.s-tf-stufen label:has(input:focus-visible) { outline: 2px solid var(--v-500); outline-offset: 2px; }
+.s-tf-spalte--pro .s-tf-preis small { display: block; }
+
+/* Preise: was ein Credit bewegt */
+.s-ck { padding-block: clamp(64px, 8vw, 112px); background: var(--papier); color: var(--g-800); }
+.s-ck-innen { display: grid; gap: clamp(28px, 4vw, 48px); width: var(--innen); margin-inline: auto; }
+.s-ck-kopf { display: grid; gap: 14px; }
+.s-ck-titel { max-width: 15em; font-size: clamp(34px, 4.6vw, 64px); line-height: 1; letter-spacing: -0.04em; font-weight: 600; text-wrap: balance; }
+.s-ck-liste { display: grid; border-top: 1px solid var(--g-800); }
+.s-ck-liste div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; padding-block: 18px; border-bottom: 1px solid var(--s-kante-2); }
+.s-ck-liste dt { font-size: 17px; font-weight: 600; }
+.s-ck-liste dt small { display: block; margin-top: 3px; font-size: 14px; font-weight: 400; color: var(--tinte-2b); }
+.s-ck-liste dd { font-size: 14px; color: var(--tinte-2b); white-space: nowrap; }
+.s-ck-liste dd b { font: 500 clamp(28px, 3.3vw, 44px)/1 var(--mono); color: var(--v-500); margin-right: 6px; }
+@media (min-width: 900px) { .s-ck-kopf { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: end; column-gap: 56px; } }

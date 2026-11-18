@@ -4,7 +4,7 @@ import { Kopfband } from '@/komponenten/Produkt';
 import { ANBIETER } from '@/inhalt/recht';
 import { APP_URL } from '@/inhalt/seiten';
 
-export const metadata: Metadata = { title: 'Kontakt', description: 'PLOTRA erreichen: Schreiben Sie die Adresse Ihres Grundstücks an hello@plotra.ai, wir melden uns mit einem Termin. Fragen zu Business und Einführung für das Büro.' };
+export const metadata: Metadata = { title: 'Kontakt', description: 'PLOTRA erreichen: Schreiben Sie die Adresse Ihres Grundstücks an hello@plotra.ai, wir melden uns mit einem Termin. Fragen zum Tarif Enterprise.' };
 
 /* Vorlage für die Mail: was wir brauchen, um ein Grundstück vorzubereiten. */
 const BETREFF = 'Grundstück für PLOTRA';
@@ -14,7 +14,7 @@ const MAILTO = `mailto:${ANBIETER.email}?subject=${encodeURIComponent(BETREFF)}&
 const ZEILEN: [string, string][] = [
   ['Adresse oder Flurstück', 'Leipziger Straße 1, Dresden oder 848/a'],
   ['Bundesland', 'bestimmt die Landesbauordnung, im Beispiel die Sächsische'],
-  ['Ihre Frage', 'Termin oder Tarif Business'],
+  ['Ihre Frage', 'Termin oder Tarif Enterprise'],
 ];
 
 export default function Kontakt() {
@@ -22,7 +22,7 @@ export default function Kontakt() {
     <>
       <Kopfband
         titel="Schreiben Sie uns."
-        satz="Mit der Adresse Ihres Grundstücks melden wir uns mit einem Termin. Fragen zum Tarif Business gehen an dieselbe Adresse."
+        satz="Mit der Adresse Ihres Grundstücks melden wir uns mit einem Termin. Fragen zum Tarif Enterprise gehen an dieselbe Adresse."
         nachSatz={<a className="s-kn-mail" href={`mailto:${ANBIETER.email}`}>{ANBIETER.email}</a>}
       />
       <section className="s-ab">
@@ -37,7 +37,7 @@ export default function Kontakt() {
           </div>
           <div className="s-kn-seite">
             <h2 className="s-ab-titel">Selbst ausprobieren.</h2>
-            <p className="s-ab-satz">Der Tarif Free hat ein Projekt für 0 €, von der Adresse bis zur Auswertung. Ohne Installation.</p>
+            <p className="s-ab-satz">Der Tarif Free hat ein Projekt und 50 Credits am Tag, von der Adresse bis zur Auswertung. Ohne Installation.</p>
             <a className="s-kn-link" href={APP_URL}>Kostenlos testen<Ic n="pfeil" /></a>
             <address className="s-kn-anschrift">PLOTRA, {ANBIETER.name}<br />{ANBIETER.strasse}, {ANBIETER.ort}</address>
           </div>

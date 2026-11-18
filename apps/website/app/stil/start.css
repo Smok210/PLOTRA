@@ -326,3 +326,23 @@
   .fs-abschluss { grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr); align-items: end; }
   .fs-spalten { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
+/* ---------- Das Zeichen groß im Fuß ---------- */
+.fs-abschluss { position: relative; }
+.fs-zeichen { width: clamp(120px, 22vw, 300px); height: auto; overflow: visible; }
+.fs-logo img { width: 130px; height: auto; }
+@media (min-width: 900px) {
+  .fs-abschluss { grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) auto; }
+  .fs-zeichen { grid-column: 3; grid-row: 1 / span 2; align-self: center; justify-self: end; margin-left: clamp(24px, 4vw, 64px); }
+  .fs-titel { grid-column: 1; grid-row: 1 / span 2; align-self: end; }
+  .fs-form { grid-column: 2; grid-row: 1 / span 2; }
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .fs-zeichen { view-timeline: --zeichen block; }
+    .zeichen__punkt { transform-box: fill-box; transform-origin: center; animation: zeichen-punkt linear both; animation-timeline: --zeichen; animation-range: entry calc(5% + var(--i) * 6%) entry calc(25% + var(--i) * 6%); }
+    .zeichen__kante { stroke-dasharray: 1; animation: kante-ziehen linear both; animation-timeline: --zeichen; animation-range: entry 35% entry 85%; }
+    .zeichen__flaeche { animation: auftauchen linear both; animation-timeline: --zeichen; animation-range: entry 70% entry 100%; }
+  }
+}
+@keyframes zeichen-punkt { from { transform: scale(0); } to { transform: none; } }

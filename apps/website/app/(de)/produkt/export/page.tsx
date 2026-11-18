@@ -8,13 +8,18 @@ export const metadata: Metadata = { title: 'Export', description: 'Export aus PL
 
 const BLAETTER = ['Grundstückspotenzial', 'Flächen und Wohnungen', 'Visualisierung', 'Grundriss'];
 
-/* Formate nach Tarif, wie in der Vergleichstabelle der Preisseite */
-const FORMATE: { name: string; formate: string[]; inhalt: string; tarif: string }[] = [
-  { name: 'Bild', formate: ['PNG'], inhalt: 'Bild der Studie', tarif: 'Free' },
-  { name: 'Präsentationsblätter', formate: ['PDF'], inhalt: 'Vier Blätter je Variante, A3 oder A4', tarif: 'ab Starter' },
-  { name: 'Vektorgrafik', formate: ['SVG'], inhalt: 'Lageplan als Vektorgrafik', tarif: 'ab Starter' },
-  { name: 'CAD und 3D', formate: ['DXF', '3DM', 'OBJ'], inhalt: 'Baukörper und Lageplan', tarif: 'ab Pro' },
-  { name: 'Tabelle', formate: ['XLSX', 'CSV'], inhalt: 'Kennzahlen und Listen', tarif: 'ab Pro' },
+/*
+ * Exportformate wie im Export-Dialog der App (plotra/apps/web/src/workspace/dialogs/ExportDialog.svelte).
+ * Alle Exporte sind ab Pro enthalten; im Tarif Free sperrt EXPORT_GATE = 'plan' den Export (apps/web/src/lib/config.ts).
+ */
+const FORMATE: { name: string; formate: string[]; inhalt: string }[] = [
+  { name: 'Präsentationsblätter', formate: ['PDF'], inhalt: 'Vier Blätter je Variante, A3 oder A4' },
+  { name: 'Kurzbericht', formate: ['PDF'], inhalt: 'Eine Seite mit 3D-Ansicht und Kennzahlen' },
+  { name: 'Bild', formate: ['PNG'], inhalt: 'Die 3D-Ansicht wie am Bildschirm' },
+  { name: 'Rhino und 3D', formate: ['3DM', 'OBJ'], inhalt: 'Gebäude auf Ebenen, georeferenziert' },
+  { name: 'Lageplan', formate: ['DXF', 'SVG'], inhalt: 'Grundstück, Zonen, Gebäude, Stellplätze, Bäume' },
+  { name: 'Grundrisse', formate: ['DXF'], inhalt: 'Wohnungen, Räume und Kerne aller Geschosse' },
+  { name: 'Tabelle', formate: ['XLSX', 'CSV'], inhalt: 'Kennzahlen, Gebäude und Wohnungen' },
 ];
 
 export default function Export() {
@@ -64,17 +69,16 @@ export default function Export() {
         </ol>
       </section>
 
-      <Abschnitt titel="Formate nach Tarif." satz="PNG im Tarif Free, PDF ab Starter, CAD und Tabelle ab Pro. Grundstück, Baukörper und Auswertung sind in jedem Tarif enthalten.">
+      <Abschnitt titel="Formate für Ihre Programme." satz="Alle Exporte sind im Tarif Pro enthalten, ab 25 € im Monat. Im Tarif Free bleibt die Studie in PLOTRA.">
         <table className="s-ft">
-          <caption className="nur-vorlesen">Exportformate und ab welchem Tarif sie enthalten sind</caption>
-          <thead><tr><th scope="col">Ausgabe</th><th scope="col">Formate</th><th scope="col">Inhalt</th><th scope="col">Tarif</th></tr></thead>
+          <caption className="nur-vorlesen">Exportformate von PLOTRA, alle im Tarif Pro enthalten</caption>
+          <thead><tr><th scope="col">Ausgabe</th><th scope="col">Formate</th><th scope="col">Inhalt</th></tr></thead>
           <tbody>
             {FORMATE.map((f) => (
               <tr key={f.name}>
                 <th scope="row">{f.name}</th>
                 <td><span className="s-ft-formate">{f.formate.map((x) => <code key={x}>{x}</code>)}</span></td>
                 <td>{f.inhalt}</td>
-                <td><span className="s-ft-tarif" data-pro={f.tarif === 'ab Pro' ? '' : undefined}>{f.tarif}</span></td>
               </tr>
             ))}
           </tbody>

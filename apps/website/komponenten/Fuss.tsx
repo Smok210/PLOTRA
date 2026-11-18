@@ -2,6 +2,7 @@ import { sprachkarte, type Sprache } from '@/inhalt/blog';
 import { LOESUNGSSEITEN } from '@/inhalt/loesungen';
 import { ANMELDEN_URL, APP_URL, RECHT, type Eintrag } from '@/inhalt/seiten';
 import { Sprachwahl } from './Sprachwahl';
+import { Zeichen } from './Zeichen';
 
 /*
  * Fuß (Neugestaltung 18.11.2026, Nutzer: „Footer darf gerne verändert werden“): Er trägt den Abschluss jeder Seite.
@@ -33,6 +34,7 @@ export function Fuss({ lang = 'de' }: { lang?: Sprache }) {
     <footer className="fs">
       {en ? null : (
         <div className="fs-abschluss">
+          <Zeichen k="fs-zeichen" />
           <h2 className="fs-titel">Das erste Projekt kostet nichts.</h2>
           <form className="fs-form" action={`${APP_URL}project/new`} method="get">
             <label className="nur-vorlesen" htmlFor="fs-adresse">Adresse oder Flurstück Ihres Grundstücks</label>
@@ -50,7 +52,7 @@ export function Fuss({ lang = 'de' }: { lang?: Sprache }) {
         ))}
       </nav>
       <div className="fs-unten">
-        <a className="fs-logo" href="/" aria-label={en ? 'PLOTRA, home' : 'PLOTRA, zur Startseite'}><img src="/brand/plotra_logo_weiss.svg" alt="" width={84} height={18} /></a>
+        <a className="fs-logo" href="/" aria-label={en ? 'PLOTRA, home' : 'PLOTRA, zur Startseite'}><img src="/brand/plotra_logo_weiss.svg" alt="" width={130} height={28} /></a>
         <Sprachwahl lang={lang} karte={karte} label={en ? 'Language' : 'Sprache'} />
         <ul className="fs-recht">{(en ? EN_RECHT : RECHT).map((e) => <li key={e.href}><a href={e.href} hrefLang={en ? 'de' : undefined}>{e.name}</a></li>)}</ul>
       </div>
