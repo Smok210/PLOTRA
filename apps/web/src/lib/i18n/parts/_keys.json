@@ -1054,6 +1054,7 @@
  "Moved door ({place})",
  "Moved door to another wall",
  "Moved door to another wall ({place})",
+ "Moved party wall by {d} m",
  "Moved wall by {d} m",
  "Moved wall by {d} m ({place})",
  "Moved window",

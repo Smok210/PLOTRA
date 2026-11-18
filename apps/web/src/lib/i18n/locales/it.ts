@@ -1055,6 +1055,7 @@ const dict: Record<string, string> = {
   "Moved door ({place})": "Porta spostata ({place})",
   "Moved door to another wall": "Porta spostata su un'altra parete",
   "Moved door to another wall ({place})": "Porta spostata su un'altra parete ({place})",
+  "Moved party wall by {d} m": "Parete divisoria spostata di {d} m",
   "Moved wall by {d} m": "Parete spostata di {d} m",
   "Moved wall by {d} m ({place})": "Parete spostata di {d} m ({place})",
   "Moved window": "Finestra spostata",

@@ -29,6 +29,8 @@ describe('Änderungsliste: describeOps', () => {
   });
   it('Wand verschieben nennt den Betrag ohne Vorzeichen', () => {
     const w = part()[0]!.walls.find((x) => x.kind === 'innen' && x.roomLeft && x.roomRight)!;
+    const t = part()[0]!.walls.find((x) => x.kind === 'trenn')!;
+    expect(renderOpText(describeOps(base, [{ op: 'wall.move', id: t.id, delta: 0.5 }])[0]!.text, tr)).toMatch(/^Moved party wall by 0[.,]50 m$/);
     const [x] = describeOps(base, [{ op: 'wall.move', id: w.id, delta: -0.25 }]);
     expect(renderOpText(x!.text, tr)).toMatch(/^Moved wall by 0[.,]25 m \(.+ and .+\)$/);
   });

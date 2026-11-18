@@ -223,5 +223,6 @@
   "Changed door ({place})": "Zmieniono drzwi ({place})",
   "Moved door to another wall": "Przeniesiono drzwi na inną ścianę",
   "Moved door to another wall ({place})": "Przeniesiono drzwi na inną ścianę ({place})",
-  "The floor plan of section {n} does not follow the unit division of the building (e.g. after the building was recalculated, or with some gallery-access types) – the moved party wall stays an edit of this plan only.": "Rzut sekcji {n} nie odpowiada podziałowi budynku na mieszkania (np. po przeliczeniu bryły lub przy niektórych typach galeriowych) – przesunięta ściana międzylokalowa pozostaje edycją tylko tego rzutu."
+  "The floor plan of section {n} does not follow the unit division of the building (e.g. after the building was recalculated, or with some gallery-access types) – the moved party wall stays an edit of this plan only.": "Rzut sekcji {n} nie odpowiada podziałowi budynku na mieszkania (np. po przeliczeniu bryły lub przy niektórych typach galeriowych) – przesunięta ściana międzylokalowa pozostaje edycją tylko tego rzutu.",
+  "Moved party wall by {d} m": "Przesunięto ścianę międzylokalową o {d} m"
 }

@@ -84,6 +84,7 @@ function describe(op: PlanOp, v: FpVariant, parts: readonly FpModel[]): OpText {
     case 'wall.move': {
       const w = wall(op.id);
       const place = w ? betweenText(w.roomLeft, w.roomRight) : null;
+      if (w?.kind === 'trenn') return { key: 'Moved party wall by {d} m', values: { d: fmtM(op.delta) } };
       return place ? { key: 'Moved wall by {d} m ({place})', values: { d: fmtM(op.delta), place } } : { key: 'Moved wall by {d} m', values: { d: fmtM(op.delta) } };
     }
     case 'wall.remove': {
