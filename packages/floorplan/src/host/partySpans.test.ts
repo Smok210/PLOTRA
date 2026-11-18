@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { blockToGenInput, blockToGenInputs, blocksOfBuilding, laubengangCornerParts, rectifySpans, type BlockGeometry, type PtM } from './adapter';
 import { rectifyBends } from './skew';
 import { analysePlate, facadeInnerLine, wallHalfOf } from '@/gen/floor/plate';
+import { galleryFacades } from '@/gen/detail/detailFloor';
 import { generate, newCaches } from '@/host';
 import { makeProfileView } from '../../test/fixtures/builders';
 import type { GenInput, Vec2 } from '@/model';
@@ -278,4 +279,22 @@ describe('Generator: Laubengang-Stoß (Regel LG-2, erster Arm der 87°-Ecke)', (
       }
     }
   }, 600_000);
+});
+
+describe('Galerie vor einer geteilten Kante (Bench lg-block-t10.5 b2)', () => {
+  it('jedes Kantenstück bekommt seine eigene Galerie-Pseudofassade; das offene behält die ID ohne noWindows', () => {
+    const P = makeProfileView('SN');
+    const fs = analysePlate(riegel([{ edgeIndex: 2, a: { x: 0, y: 12_000 }, b: { x: 10_500, y: 12_000 } }]), P).facades;
+    const gal = { id: 'circ:gallery:0', kind: 'GALLERY', rect: { x0: 175, y0: 10_325, x1: 20_000, y1: 11_825 } } as never;
+    const out = galleryFacades([gal], fs, 350);
+    expect(out).toHaveLength(2);
+    const open = out.find((f) => f.id === 'galfac:circ:gallery:0')!;
+    expect(open.tags.includes('noWindows')).toBe(false);
+    expect(Math.min(open.seg.a.x, open.seg.b.x)).toBe(10_500);
+    const tw = out.find((f) => f.id !== open.id)!;
+    expect(tw.tags).toContain('noWindows');
+    expect([Math.min(tw.seg.a.x, tw.seg.b.x), Math.max(tw.seg.a.x, tw.seg.b.x)]).toEqual([175, 10_500]);
+    // ohne Spanne: eine Pseudofassade über die ganze Galerie (unverändert)
+    expect(galleryFacades([gal], analysePlate(riegel(undefined), P).facades, 350)).toHaveLength(1);
+  });
 });
