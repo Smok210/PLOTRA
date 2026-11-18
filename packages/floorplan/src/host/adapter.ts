@@ -7,7 +7,7 @@
  * `BlockFrame` bildet Generator-Koordinaten (Plan, mm) zurück auf gebäudelokale Meter ab.
  */
 import { MAX_SKEW_DEG, rectifyBends, rectifyTeilung, skewRoomMinScale, type SkewBend } from './skew';
-import type { FacadeNoiseInput, FacadeNoiseLevel, FacadeSunInput, FacadeSunLevel, SiteHazardsInput, FacadeTag, NoiseClass, FacadeTagInput, FundingId, GenInput, MixTarget, Polygon, RoomType, RulesJson, ScoreTermId, SkewJointInput, StateId, UnitTypeKey, Vec2 } from '@/model';
+import type { FacadeNoiseInput, FacadeNoiseLevel, FacadeSunInput, FacadeSunLevel, SiteHazardsInput, FacadeTag, NoiseClass, FacadeTagInput, FundingId, GenInput, MixTarget, PartyWallSpanInput, Polygon, RoomType, RulesJson, ScoreTermId, SkewJointInput, StateId, UnitTypeKey, Vec2 } from '@/model';
 import { AXIS_GRID_MM, GRID_MM, LEARNED_ROOM_SCALE_MAX, LEARNED_ROOM_SCALE_MIN, MODEL_SCHEMA_VERSION } from '@/model';
 import { resolveWeights, SCORE_TERM_IDS } from '@/score';
 import rulesJson from '@/data/rules.json';
@@ -34,6 +34,12 @@ export interface BlockGeometry {
   floorHeight: number;
   /** Enden, an denen ein anderer Block anschließt (Trennwand ohne Fenster); Standard: freie Giebel */
   partyEnds?: { start?: boolean; end?: boolean };
+  /**
+   * Trennwand-Spannen an den Längsseiten (Paket G2, Dok. 56 §1.2): Stücke, an die ein anderer Block bzw. Teilstück stößt (Stoß-Ecke,
+   * Laubengang LG-2 und Spänner). `a`/`b` liegen auf der Mittellinie (gebäudelokale m), `side` wie sideTags. Der Adapter gibt sie als
+   * GenInput.partyWallSpans weiter (keine Fenster, keine Freisitze); schiefe Ecken drehen sie mit (rectifySpans).
+   */
+  partySpans?: PartySpan[];
   /** Fassaden-Tags je Längsseite: right = rechts der Laufrichtung (Strip y0), left = links (y1) */
   sideTags?: { right?: FacadeTag[]; left?: FacadeTag[] };
   /**
@@ -63,6 +69,14 @@ export interface BlockGeometry {
    * Feld der Teilung trägt): der Generator erfindet dann nie einen eigenen Kern, das Stück bleibt ungeplant (Dok. 41).
    */
   fromTeilung?: true;
+}
+
+/** Trennwand-Spanne an einer Längsseite eines Blocks (BlockGeometry.partySpans) */
+export interface PartySpan {
+  side: 'left' | 'right';
+  /** Endpunkte auf der Mittellinie, gebäudelokale m */
+  a: PtM;
+  b: PtM;
 }
 
 /** Engine-Wohnungstypen → Zimmerzahl des Generators (Studio = 1 Zi, n-bed = n+1 Zi). */
@@ -276,6 +290,73 @@ function miterOffset(nIn: PtM, nOut: PtM, hIn: number, hOut: number): PtM {
   return { x: (hIn * nOut.y - hOut * nIn.y) / det, y: (nIn.x * hOut - nOut.x * hIn) / det };
 }
 
+/** Abstand (m), bis zu dem eine Trennwand-Spanne auf einem Mittellinien-Segment liegt (Rundung der Engine-Koordinaten) */
+const SPAN_ON_SEG_M = 0.05;
+
+/**
+ * Segment der Mittellinie `cl`, auf dessen Achse die Spanne a–b liegt (gleiche Richtung, Abstand ≤ SPAN_ON_SEG_M, Überlappung
+ * mit dem Segment); −1, wenn keines passt (Spanne eines anderen Teilstücks).
+ */
+function spanSegment(cl: readonly PtM[], a: PtM, b: PtM): number {
+  const ab = sub(b, a);
+  const lab = len(ab);
+  if (!(lab > 1e-6)) return -1;
+  let best = -1;
+  let bestOv = 0;
+  for (let i = 0; i + 1 < cl.length; i++) {
+    const p = cl[i]!;
+    const d = sub(cl[i + 1]!, p);
+    const l = len(d);
+    if (!(l > 1e-6)) continue;
+    const u = { x: d.x / l, y: d.y / l };
+    if (Math.abs(u.x * ab.y - u.y * ab.x) / lab > 1e-3) continue;
+    const off = (q: PtM): number => Math.abs(u.x * (q.y - p.y) - u.y * (q.x - p.x));
+    if (off(a) > SPAN_ON_SEG_M || off(b) > SPAN_ON_SEG_M) continue;
+    const ta = dot(sub(a, p), u);
+    const tb = dot(sub(b, p), u);
+    const ov = Math.min(l, Math.max(ta, tb)) - Math.max(0, Math.min(ta, tb));
+    if (ov > bestOv + 1e-9) {
+      bestOv = ov;
+      best = i;
+    }
+  }
+  return best;
+}
+
+/**
+ * Trennwand-Spannen in die rechtwinklige Fassung schiefer Knicke mitnehmen (rectifyBends dreht Schenkel B und alle folgenden um die
+ * echte Innenecke P um −Δ, Knick für Knick): Spannen auf einem Segment ab dem Knick drehen mit. Das Segment je Spanne wird an der
+ * ursprünglichen Mittellinie bestimmt; Spannen ohne Segment bleiben unverändert.
+ */
+export function rectifySpans(spans: readonly PartySpan[] | undefined, original: readonly PtM[], bends: readonly SkewBend[]): PartySpan[] | undefined {
+  if (!spans?.length) return spans ? [] : undefined;
+  const rotP = (q: PtM, c: PtM, a: number): PtM => {
+    const s = Math.sin(a);
+    const co = Math.cos(a);
+    const d = sub(q, c);
+    return { x: c.x + d.x * co - d.y * s, y: c.y + d.x * s + d.y * co };
+  };
+  return spans.map((sp) => {
+    const seg = spanSegment(original, sp.a, sp.b);
+    if (seg < 0) return { ...sp };
+    let a = sp.a;
+    let b = sp.b;
+    for (const bd of bends) {
+      // Segment `seg` liegt zwischen Punkt seg und seg+1; der Knick an Punkt index dreht die Segmente ab index
+      if (seg < bd.index) continue;
+      a = rotP(a, bd.P, -bd.delta);
+      b = rotP(b, bd.P, -bd.delta);
+    }
+    return { side: sp.side, a, b };
+  });
+}
+
+/** Block mit rechtwinkliger Fassung (rectifyBends) inkl. mitgedrehter Trennwand-Spannen */
+function rectifiedWithSpans(block: BlockGeometry, r: { block: BlockGeometry; bends: SkewBend[] }): BlockGeometry {
+  if (!block.partySpans?.length) return r.block;
+  return { ...r.block, partySpans: rectifySpans(block.partySpans, block.centerline, r.bends) };
+}
+
 /**
  * Block → GenInput. Rechtwinklige Knicke (Riegel, Winkel, U) exakt; schiefe Knicke zwischen 30° und 150° werden als
  * schräger Umriss übergeben und vom Generator angenähert (`approximated`); spitzere/flachere liefern `ok: false`.
@@ -367,6 +448,22 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
   push(m, block.partyEnds?.end ? ['noWindows'] : undefined);
   for (let i = m + 1; i <= 2 * m; i++) push(i, withGallery(block.sideTags?.left, 'left'));
   push(2 * m + 1, block.partyEnds?.start ? ['noWindows'] : undefined);
+  // Trennwand-Spannen an den Längsseiten (G2): Segment der Mittellinie suchen, auf die Fassadenlinie versetzen, in Plan-mm
+  const partyWallSpans: PartyWallSpanInput[] = [];
+  for (const sp of block.partySpans ?? []) {
+    const toLoc = (p: PtM): PtM => {
+      const d = sub(p, cl[0]!);
+      return { x: dot(d, ex), y: dot(d, ey) };
+    };
+    const pa = toLoc(sp.a);
+    const pb = toLoc(sp.b);
+    const i = spanSegment(loc, pa, pb);
+    if (i < 0) continue;
+    const n = left(dirs[i]!);
+    const s = sp.side === 'left' ? 1 : -1;
+    const toPlan = (p: PtM): Vec2 => ({ x: Math.round((p.x + s * n.x * hs[i]! - minX) * 1000), y: Math.round((p.y + s * n.y * hs[i]! - minY) * 1000) });
+    partyWallSpans.push({ edgeIndex: sp.side === 'right' ? i : 2 * m - i, a: toPlan(pa), b: toPlan(pb) });
+  }
   // Lärmwerte je Seite (UMW-L*), gleiche Kantennummern wie die Tags
   const facadeNoise: FacadeNoiseInput[] = [];
   const pushNoise = (edgeIndex: number, n: FacadeNoiseLevel | undefined) => {
@@ -416,6 +513,7 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
     outline,
     northDeg,
     ...(facadeTags.length ? { facadeTags } : {}),
+    ...(partyWallSpans.length ? { partyWallSpans } : {}),
     ...(environment ? { environment } : {}),
     state: project.state,
     funding: project.funding ?? 'free',
@@ -496,6 +594,42 @@ export interface EngineBuildingLike {
   transformation?: { rotation?: number };
 }
 
+/** Kleinster Sinus zwischen stoßendem Block und Längsseite, bis zu dem die Spanne verlängert wird (sonst kein Stoß) */
+const SPAN_MIN_SIN = 0.3;
+
+/**
+ * Trennwand-Spanne auf der Längsseite von `cl`, an die ein Blockende `p` (Richtung `into` in den stoßenden Block, halbe Tiefe
+ * `half`) stößt – gleiche Prüfung wie onSide in blocksOfBuilding (Abstand der halben Tiefe ± 0,5 m, nicht an den Enden). Endpunkte
+ * auf der Mittellinie von `cl`; null ohne Stoß.
+ */
+export function sideSpan(p: PtM, into: PtM, half: number, cl: readonly PtM[], ws: readonly number[] | undefined, width: number): PartySpan | null {
+  for (let k = 0; k + 1 < cl.length; k++) {
+    const h = (ws?.[k] ?? width) / 2;
+    const a = cl[k]!;
+    const d = sub(cl[k + 1]!, a);
+    const l2 = dot(d, d);
+    if (l2 < 1e-9) continue;
+    const t = dot(sub(p, a), d) / l2;
+    const along = Math.sqrt(l2);
+    if (t * along < 0.5 || (1 - t) * along < 0.5) continue;
+    const foot = { x: a.x + d.x * t, y: a.y + d.y * t };
+    const off = len(sub(p, foot));
+    if (Math.abs(off - h) > 0.5) continue;
+    const u = { x: d.x / along, y: d.y / along };
+    const sin = Math.abs(u.x * into.y - u.y * into.x);
+    if (sin < SPAN_MIN_SIN) continue;
+    const cross = u.x * (p.y - a.y) - u.y * (p.x - a.x);
+    // das Blockende liegt auf der Fassadenlinie: seine Seitenlinien schneiden sie bei Station ± half / sin (schräger Stoß länger)
+    const mid = t * along;
+    const hw = half / sin;
+    const s0 = Math.max(0, mid - hw);
+    const s1 = Math.min(along, mid + hw);
+    if (s1 - s0 < 0.5) continue;
+    return { side: cross > 0 ? 'left' : 'right', a: { x: a.x + u.x * s0, y: a.y + u.y * s0 }, b: { x: a.x + u.x * s1, y: a.y + u.y * s1 } };
+  }
+  return null;
+}
+
 /**
  * Blöcke eines Engine-Gebäudes als BlockGeometry. Ein Blockende, das mit dem Ende eines anderen Blocks
  * zusammenfällt (≤ 0,5 m) oder auf dessen Längsseite liegt (Stoß), gilt als Trennwand zum Nachbarblock (keine Fenster).
@@ -526,6 +660,25 @@ export function blocksOfBuilding(b: EngineBuildingLike): BlockGeometry[] {
   };
   const touches = (p: PtM, self: number): boolean =>
     ends.some((e, j) => j !== self && (len(sub(e[0], p)) <= 0.5 || len(sub(e[1], p)) <= 0.5)) || blocks.some((bl, j) => j !== self && onSide(p, bl.centerline, bl.widths));
+  // Paket G2 (Dok. 56 §1.2): das Wandstück der Längsseite, an das ein Blockende stößt, ist Trennwand (Spanne = Breite des stoßenden
+  // Blocks auf der Fassadenlinie, bei schrägem Stoß verlängert); sonst blieb es Fassade und bekam Fenster an der Brandwand
+  const spans: PartySpan[][] = blocks.map(() => []);
+  blocks.forEach((bl, i) => {
+    const cl = bl.centerline;
+    const n = cl.length;
+    if (n < 2) return;
+    const atEnd = [
+      { p: cl[0]!, into: unit(sub(cl[1]!, cl[0]!)), w: bl.widths?.[0] ?? width },
+      { p: cl[n - 1]!, into: unit(sub(cl[n - 2]!, cl[n - 1]!)), w: bl.widths?.[n - 2] ?? width },
+    ];
+    for (const e of atEnd) {
+      blocks.forEach((other, j) => {
+        if (j === i) return;
+        const sp = sideSpan(e.p, e.into, e.w / 2, other.centerline, other.widths, width);
+        if (sp) spans[j]!.push(sp);
+      });
+    }
+  });
   const ring = closedRing(b.footprint);
   return blocks.map((bl, i) => ({
     centerline: bl.centerline.map((p) => ({ x: p.x, y: p.y })),
@@ -535,6 +688,7 @@ export function blocksOfBuilding(b: EngineBuildingLike): BlockGeometry[] {
     firstFloorHeight: bl.firstFloorHeight,
     floorHeight: bl.floorHeight,
     partyEnds: { start: touches(ends[i]![0], i), end: touches(ends[i]![1], i) },
+    ...(spans[i]!.length ? { partySpans: spans[i] } : {}),
     ...(ring ? { sideTags: ringSideTags(ring, bl.centerline) } : {}),
     ...sideNoiseOf(bl.sideNoise),
     ...sideSunOf(bl.sideSun),
@@ -846,7 +1000,7 @@ export function laubengangCornerParts(block: BlockGeometry): { parts: BlockGeome
   if (dev > MAX_SKEW_DEG) return null;
   const blk: BlockGeometry = { ...block, centerline: cl0, ...(block.widths ? { widths: depth0 } : {}) };
   const r = rectifyBends(blk);
-  const rect: BlockGeometry = r ? { ...r.block, teilung: rectifyTeilung(block.teilung, blk, r.bends) } : blk;
+  const rect: BlockGeometry = r ? { ...rectifiedWithSpans(blk, r), teilung: rectifyTeilung(block.teilung, blk, r.bends) } : blk;
   const [a, K, b] = rect.centerline as [PtM, PtM, PtM];
   // Tiefe je Schenkel: der erste Arm reicht um die halbe Tiefe des zweiten über den Knick (bis an dessen Außenfassade), der zweite
   // beginnt um die halbe Tiefe des ersten hinter dem Knick (an dessen Hofseite); jedes Teilstück behält die Tiefe seines Arms
@@ -858,6 +1012,13 @@ export function laubengangCornerParts(block: BlockGeometry): { parts: BlockGeome
   const own = (w: number): Pick<BlockGeometry, 'width' | 'widths'> => (Math.abs(wA - wB) < 1e-6 ? { width: block.width } : { width: w, widths: [w] });
   const A: BlockGeometry = { ...base, ...own(wA), teilung: undefined, centerline: [a, { x: K.x + dA.x * (wB / 2), y: K.y + dA.y * (wB / 2) }], partyEnds: { start: block.partyEnds?.start ?? false, end: false } };
   const B: BlockGeometry = { ...base, ...own(wB), teilung: undefined, centerline: [{ x: K.x + dB.x * (wA / 2), y: K.y + dB.y * (wA / 2) }, b], partyEnds: { start: true, end: block.partyEnds?.end ?? false } };
+  // Paket G2 (Dok. 56 §1.2): die letzten wB m der Hofseite des ersten Arms sind der Stoß des zweiten – Trennwand statt Fassade
+  // (vorher ohne Tag: Fenster der Eckwohnung an der Brandwand)
+  const turn = dA.x * dB.y - dA.y * dB.x;
+  A.partySpans = [
+    ...(A.partySpans ?? []),
+    { side: turn > 0 ? 'left' : 'right', a: { x: K.x - dA.x * (wB / 2), y: K.y - dA.y * (wB / 2) }, b: { x: K.x + dA.x * (wB / 2), y: K.y + dA.y * (wB / 2) } },
+  ];
   const parts = [A, B];
   const split = splitTeilung(rect.teilung!, parts.map((p) => p.centerline));
   // Felder auf das eigene Teilstück zuschneiden (Prüfung 15.11.2026, Trapez-Blockrand 80,5°): an der spitzen Ecke ragt das erste Feld
@@ -995,7 +1156,8 @@ export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings)
   if (project.splitCorners !== 'all') {
     const r = rectifyBends(block);
     if (r) {
-      const rect0: BlockGeometry = block.teilung ? { ...r.block, teilung: rectifyTeilung(block.teilung, block, r.bends) } : r.block;
+      const rb = rectifiedWithSpans(block, r);
+      const rect0: BlockGeometry = block.teilung ? { ...rb, teilung: rectifyTeilung(block.teilung, block, r.bends) } : rb;
       // Lärmseite (UMW-L*) auch in leicht schiefen Ecken; mit ihr verwarf das Zurückdrehen in der Eck-Matrix 14.11.2026
       // alle Kandidaten dreier 84°-Ecken, die ohne sie planten – daher der Rückfall ohne Lärmangaben (skewNoise false,
       // Server/Eck-Matrix rechnen die Ecke dann noch einmal, wenn sie keinen Grundriss bekommt)

@@ -157,8 +157,11 @@ const PACKAGE_VERSION = '0.1.0';
  *    Türen, Fenster, Möbel, Balkone und Räume folgen dem zurückgedrehten Plan; nur Stufe 3 bleibt im rechtwinkligen Rahmen.
  *    Dazu (Zweig wt/punkthaus): Punkthaus der Teilung (Windmühle um den innenliegenden Kern): Skelett mit festem Innenkern (Eckkern mit
  *    Stichflur), Felder der Teilung unverändert – vorher „Kein Grundgerüst trägt die Teilung".
+ * 30 (Zweig g2, Dok. 56 §1.2) = Stoßspannen als Trennwand: das Wandstück der Längsseite, an das ein Nachbarabschnitt stößt
+ *    (Laubengang-Ecke LG-2, Spänner-Stoß), ist eigenes Fassadenstück mit Tag noWindows (GenInput.partyWallSpans) – keine Fenster,
+ *    keine Freisitze, keine belichtete Seite; vorher Fenster an der Brandwand.
  */
-const DTO_REVISION = 29;
+const DTO_REVISION = 30;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

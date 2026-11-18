@@ -391,7 +391,14 @@ export function buildSlotContexts(part: SlotPartition, sk: Skeleton, sp: ShaftPl
     // Nur am Laubengang: bei Spännern trägt die Brandwand als Tagseite die Rahmenwahl einiger Eckwohnungen (Eck-Matrix 84°, 13 m:
     // ohne sie kein Plan) – dort bleibt es beim Bisherigen.
     const blindDay = (l: BoundaryLabel): boolean => galleryFacadeSide !== undefined && (l.tags ?? []).includes('noWindows');
-    const facs = labels.filter((l) => l.kind === 'FACADE' && !(l.tags ?? []).includes('gallery') && !blindDay(l));
+    // Paket G2 (Dok. 56 §1.2): eine Stoßspanne (Teilstück der Längsseite an einem Nachbarabschnitt, FacadeEdge.cut + noWindows) ist nie
+    // Tag- oder Nachtseite – auch bei Spännern; die Seite bleibt über ihr offenes Reststück wählbar
+    const partySpan = (l: BoundaryLabel): boolean => {
+      if (!(l.tags ?? []).includes('noWindows')) return false;
+      const f = plate.facades.find((x) => x.id === l.facadeId);
+      return !!f?.cut;
+    };
+    const facs = labels.filter((l) => l.kind === 'FACADE' && !(l.tags ?? []).includes('gallery') && !blindDay(l) && !partySpan(l));
     const val = (l: BoundaryLabel) => (l.weight ?? 0) * (l.sunHours ?? 0);
     const tieRank = (l: BoundaryLabel) => (l.sector === 'W' || l.sector === 'SW' ? 0 : 1);
     const lenOf = (l: BoundaryLabel) => l.interval.hi - l.interval.lo;
