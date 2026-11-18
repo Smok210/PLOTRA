@@ -257,7 +257,27 @@ export function snapWallInsert(part: FpModel, units: readonly FpUnit[], roomId: 
   const fromLo = oMin + h + Math.round((raw - oMin - h) / WALL_GRID_M) * WALL_GRID_M;
   const fromHi = oMax - h - Math.round((oMax - h - raw) / WALL_GRID_M) * WALL_GRID_M;
   const grid = raw - oMin <= oMax - raw ? fromLo : fromHi;
-  const o = Math.max(lo, Math.min(hi, best ?? grid));
+  let o = Math.max(lo, Math.min(hi, best ?? grid));
+  // Fenster, Türen und Öffnungen an den Wänden dieses Raums freihalten (Bericht Fenster-Agent 18.11.: die neue Wand konnte mitten in
+  // einem Fenster enden): gesperrt ist die Öffnung samt Pfeiler und halber Wanddicke; die Wand rückt auf die nächste freie Lage
+  const blocked: [number, number][] = [];
+  const hostOf = (wallId: string) => part.walls.find((w) => w.id === wallId);
+  const block = (wallId: string, t: number, width: number) => {
+    const x = hostOf(wallId);
+    if (!x) return;
+    const ax = axisOf(x);
+    if (!(ax.len > 0) || Math.abs(ax.ex * n[0] + ax.ey * n[1]) < 0.98) return;
+    const c = on(fpWallPoint(x, t, 0));
+    blocked.push([c - width / 2 - PIER_M - h, c + width / 2 + PIER_M + h]);
+  };
+  for (const f of part.windows) if (f.roomId === roomId) block(f.wallId, f.t, f.width);
+  for (const d of part.doors) if (d.rooms.includes(roomId)) block(d.wallId, d.t, d.width);
+  for (const op of part.openings ?? []) if (op.rooms.includes(roomId)) block(op.wallId, op.t, op.width);
+  const free = (v: number) => !blocked.some(([a, b]) => v > a + 1e-6 && v < b - 1e-6);
+  if (!free(o)) {
+    const cands = blocked.flatMap(([a, b]) => [a, b]).filter((v) => v >= lo - 1e-6 && v <= hi + 1e-6 && free(v));
+    if (cands.length) o = cands.reduce((m, v) => (Math.abs(v - o) < Math.abs(m - o) ? v : m));
+  }
   const d = o - raw;
   return [r4(q[0] + n[0] * d), r4(q[1] + n[1] * d)];
 }

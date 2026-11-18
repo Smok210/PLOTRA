@@ -417,3 +417,18 @@ describe('Gefangener Raum (RAUM-DURCHGANG, Browsertest 18.11.)', () => {
     expect(checkPlanEdit(applyPlanOps(h2, []), ops).some((i) => i.code === 'RAUM-DURCHGANG')).toBe(false);
   });
 });
+
+describe('Neue Wand meidet Fenster (Bericht Fenster-Agent 18.11.)', () => {
+  it('Lage mitten in der Balkontür f2 rückt auf die nächste freie Lage', () => {
+    const p = part();
+    const r4 = p.rooms.find((r) => r.unitId === 'u1' && r.type === 'WOHNEN')!;
+    const q = snapWallInsert(p, base.units, r4.id, 90, [3, 3])!;
+    expect(q).not.toBeNull();
+    // Fenster auf w1 (y = 0,175): f2 Mitte x = 3,125 / 2,01 m, f3 Mitte x = 5,0 / 1,01 m; gesperrt samt Pfeiler und halber Wand
+    const h = NEW_WALL_M / 2 + 0.115;
+    for (const [c, w] of [[3.125, 2.01], [5.0, 1.01]] as const) expect(Math.abs(q[0] - c) >= w / 2 + h - 1e-6).toBe(true);
+    const res = applyPlanOps(base, [{ op: 'wall.add', id: 'nw9', roomId: r4.id, p: q, angle: 90 }]);
+    expect(res.skipped).toBe(0);
+    expect(checkPlanEdit(res, [{ op: 'wall.add', id: 'nw9', roomId: r4.id, p: q, angle: 90 }]).some((i) => i.code === 'FENSTER-AUSSERHALB')).toBe(false);
+  });
+});
