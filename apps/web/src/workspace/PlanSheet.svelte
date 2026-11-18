@@ -29,10 +29,11 @@
   import { planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
   import { planEditApiFor } from '../lib/workspace/planEditApi';
   import { clampDoorT, dtoRoomOf, freeDoorT, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanOp } from '../lib/workspace/planEdit';
-  import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt } from '../lib/workspace/floorPlanDto';
+  import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWindow } from '../lib/workspace/floorPlanDto';
   import { WALL_GRID_M, roomDepths, snapWallDelta, toLocal, wallChain, wallMoveRange, type WallChain } from '../lib/workspace/planWall';
   import { NEW_DOOR, canAddWall, isRemovableWall, snapWallInsert } from '../lib/workspace/planRoomEdit';
   import { FURNITURE_CATALOG, addPlacement, editId, entryOf, modelIds, swapOptions, swapPlacement, type CatalogEntry } from '../lib/workspace/planFurniture';
+  import { DOOR_WIDTHS, HABITABLE, WINDOW_GRID_M, WINDOW_MAX_M, WINDOW_MIN_HEIGHT_M, WINDOW_MIN_M, WINDOW_RATIO, clampOpeningT, clampWindowT, placeNewWindow, rehostTarget, roomDaylight, snapWindowWidth, windowPartner } from '../lib/workspace/planOpening';
 
   const ws = getWorkspace();
   const building = $derived(ws.objects.find((o) => o.id === plan.buildingId && o.type === 'building') as BuildingObject | undefined);
@@ -107,7 +108,22 @@
     const parts = blockIndex === undefined ? null : partsOf(blockIndex);
     if (!parts || blockIndex === undefined) return null;
     if (s.kind === 'furniture') { const part = partOfFurniture(parts, s.id); const f = part?.furniture.find((x) => x.id === s.id); return part && f ? { kind: 'furniture' as const, blockIndex, part, f } : null; }
-    if (s.kind === 'door') { const part = partOfDoor(parts, s.id); const d = part?.doors.find((x) => x.id === s.id); return part && d ? { kind: 'door' as const, blockIndex, part, d } : null; }
+    if (s.kind === 'door') {
+      const part = partOfDoor(parts, s.id);
+      const d = part?.doors.find((x) => x.id === s.id);
+      if (!part || !d) return null;
+      // Katalogbreiten, die an dieser Stelle passen (schmaler passt immer)
+      const widths = DOOR_WIDTHS.map((w) => ({ w, ok: w <= d.width + 1e-6 || clampOpeningT(part, d.wallId, w, d.t, new Set([d.id])) !== null }));
+      return { kind: 'door' as const, blockIndex, part, d, widths };
+    }
+    if (s.kind === 'window') {
+      const part = parts.find((p) => p.windows.some((f) => f.id === s.id));
+      const f = part?.windows.find((x) => x.id === s.id);
+      if (!part || !f) return null;
+      const room = f.roomId ? part.rooms.find((r) => r.id === f.roomId) : undefined;
+      const light = room && HABITABLE.has(room.type) ? roomDaylight(part, room.id) : null;
+      return { kind: 'window' as const, blockIndex, part, f, partner: windowPartner(part, f), light };
+    }
     if (s.kind === 'wall') {
       const part = parts.find((p) => p.walls.some((w) => w.id === s.id));
       const wall = part?.walls.find((w) => w.id === s.id);
@@ -124,10 +140,12 @@
     const part = partOfRoom(parts, s.id);
     const it = shown.find((x) => x.blockIndex === blockIndex)!;
     const hit = part ? dtoRoomOf(it.variant, part, s.id) : null;
-    return part && hit ? { kind: 'room' as const, blockIndex, part, id: s.id, room: hit.room } : null;
+    // neues Fenster: in einer Außenwand des Raums, nahe der zuletzt angeklickten Stelle
+    const windowSpot = part && hit ? placeNewWindow(part, it.variant.units, s.id, lastRoomPoint?.roomId === s.id ? lastRoomPoint.q : null) : null;
+    return part && hit ? { kind: 'room' as const, blockIndex, part, id: s.id, room: hit.room, windowSpot } : null;
   });
   const ROOM_TYPES: [string, string][] = [['WOHNEN', 'Room type · living room'], ['WOHNKUECHE', 'Room type · living room with kitchen'], ['KUECHE', 'Room type · kitchen'], ['ESSEN', 'Room type · dining'], ['SCHLAFEN', 'Room type · bedroom'], ['ZIMMER', 'Room type · room'], ['BAD', 'Room type · bathroom'], ['WC', 'Room type · WC'], ['DIELE', 'Room type · hall'], ['FLUR', 'Room type · corridor'], ['ABSTELL', 'Room type · storage'], ['HWR', 'Room type · utility room']];
-  const ISSUE_TEXT: Record<string, string> = { 'MOEBEL-AUSSERHALB': 'The furniture extends beyond its room.', 'MOEBEL-UEBERLAPPT': 'The furniture stands on other furniture.', 'TUER-PFEILER': 'No pier is left between the door and the next opening.', 'TUER-AUSSERHALB': 'The door is too close to the end of the wall.', 'RAUM-KLEIN': 'The room is very small.', 'RAUM-ZUGANG': 'The room cannot be reached from the apartment door.' };
+  const ISSUE_TEXT: Record<string, string> = { 'MOEBEL-AUSSERHALB': 'The furniture extends beyond its room.', 'MOEBEL-UEBERLAPPT': 'The furniture stands on other furniture.', 'TUER-PFEILER': 'No pier is left between the door and the next opening.', 'TUER-AUSSERHALB': 'The door is too close to the end of the wall.', 'RAUM-KLEIN': 'The room is very small.', 'RAUM-ZUGANG': 'The room cannot be reached from the apartment door.', 'FENSTER-PFEILER': 'No pier is left between the window and the next opening.', 'FENSTER-AUSSERHALB': 'The window is too close to the end of the wall or to a wall.', 'RAUM-FENSTER': 'The habitable room has no window.', 'RAUM-BELICHTUNG': 'The window area is less than one eighth of the floor area.' };
   function startEditing() {
     editing = true;
     plan.editing = true;
@@ -197,6 +215,49 @@
     if (sel?.kind !== 'door' || sel.d.kind !== 'innen') return;
     pushOp(sel.blockIndex, { op: 'door.remove', id: sel.d.id });
     planEditor.selection = null;
+  }
+  // ---- Fenster und Türen (planOpening.ts) ----
+  function setDoorWidth(value: string) {
+    const w = Number(value);
+    if (sel?.kind !== 'door' || !Number.isFinite(w) || Math.abs(w - sel.d.width) < 1e-6) return;
+    pushOp(sel.blockIndex, { op: 'door.set', id: sel.d.id, width: w });
+  }
+  function toggleSliding() {
+    if (sel?.kind !== 'door' || sel.d.kind !== 'innen') return;
+    pushOp(sel.blockIndex, { op: 'door.set', id: sel.d.id, swing: sel.d.swing === 'sliding' ? 'in' : 'sliding' });
+  }
+  /** neue Fensterbreite (Raster 0,25 m); die Mitte rückt, wenn es sonst nicht passt */
+  function setWindowWidth(value: string) {
+    const v = Number(value.replace(',', '.'));
+    if (sel?.kind !== 'window' || !Number.isFinite(v)) return;
+    const width = snapWindowWidth(v);
+    if (Math.abs(width - sel.f.width) < 1e-6) return;
+    const t = clampWindowT(sel.part, sel.f, sel.f.t, width);
+    if (t !== null) pushOp(sel.blockIndex, { op: 'window.resize', id: sel.f.id, width, t });
+  }
+  function stepWindowWidth(dir: 1 | -1) {
+    if (sel?.kind === 'window') setWindowWidth(String(snapWindowWidth(sel.f.width) + dir * WINDOW_GRID_M));
+  }
+  function toggleFrenchDoor() {
+    if (sel?.kind !== 'window' || sel.partner) return;
+    pushOp(sel.blockIndex, { op: 'window.set', id: sel.f.id, frenchDoor: !sel.f.frenchDoor });
+  }
+  function setSill(value: string) {
+    const v = Number(value.replace(',', '.'));
+    if (sel?.kind !== 'window' || sel.partner || !Number.isFinite(v)) return;
+    const sill = Math.round(Math.max(0, Math.min(sel.f.sill + sel.f.height - WINDOW_MIN_HEIGHT_M, v)) * 100) / 100;
+    if (Math.abs(sill - sel.f.sill) >= 0.005) pushOp(sel.blockIndex, { op: 'window.set', id: sel.f.id, sill });
+  }
+  function removeWindowSel() {
+    if (sel?.kind !== 'window' || sel.partner) return;
+    pushOp(sel.blockIndex, { op: 'window.remove', id: sel.f.id });
+    planEditor.selection = null;
+  }
+  function addWindowSel() {
+    if (sel?.kind !== 'room' || !sel.windowSpot || !building) return;
+    const id = newId(sel.blockIndex, 'nfw', `window:${sel.id}`);
+    pushOp(sel.blockIndex, { op: 'window.add', id, wallId: sel.windowSpot.wallId, t: sel.windowSpot.t, width: sel.windowSpot.width });
+    planEditor.selection = { key: planEditKey(building.id, sel.blockIndex), kind: 'window', id };
   }
   /** Pfeiltasten: gewählte Wand um ein Raster (Shift: 0,25 m) senkrecht zu ihr verschieben, in Richtung der Taste auf dem Blatt */
   function nudgeWall(key: string, big: boolean): boolean {
@@ -455,17 +516,24 @@
   type Grab =
     | { kind: 'furniture'; id: string; blockIndex: number; part: FpModel; f: FpModelFurniture; back0: FpModelPt; p0: FpModelPt; x: number; y: number; moved: boolean; op: PlanOp | null }
     | { kind: 'door'; id: string; blockIndex: number; part: FpModel; d: FpModelDoor; s0: number; x: number; y: number; moved: boolean; op: PlanOp | null }
+    | { kind: 'window'; id: string; blockIndex: number; part: FpModel; f: FpModelWindow; s0: number; x: number; y: number; moved: boolean; op: PlanOp | null }
     | { kind: 'wall'; id: string; blockIndex: number; part: FpModel; chain: WallChain; p0: FpModelPt; x: number; y: number; moved: boolean; op: PlanOp | null };
   let grab: Grab | null = null;
   const modelPoint = (part: FpModel, clientX: number, clientY: number): FpModelPt | null => {
     const p = toPlan(clientX, clientY);
     return p ? toModel(part.frame, unrot(p.x, p.y)) : null;
   };
-  /** Lage längs der Wandachse einer Tür (m ab a) */
-  const alongWall = (part: FpModel, d: FpModelDoor, q: FpModelPt): number => {
+  /** Lage längs der Wandachse einer Tür bzw. eines Fensters (m ab a) */
+  const alongWall = (part: FpModel, d: Pick<FpModelDoor, 'wallId'>, q: FpModelPt): number => {
     const w = part.walls.find((x) => x.id === d.wallId)!;
     const l = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1;
     return ((q[0] - w.a[0]) * (w.b[0] - w.a[0]) + (q[1] - w.a[1]) * (w.b[1] - w.a[1])) / l;
+  };
+  /** Abstand des Zeigers von der Wandfläche einer Tür (quer zur Achse, ab der halben Wandstärke) */
+  const offWall = (part: FpModel, d: Pick<FpModelDoor, 'wallId'>, q: FpModelPt): number => {
+    const w = part.walls.find((x) => x.id === d.wallId)!;
+    const l = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1;
+    return Math.abs(((q[0] - w.a[0]) * -(w.b[1] - w.a[1]) + (q[1] - w.a[1]) * (w.b[0] - w.a[0])) / l) - w.thickness / 2;
   };
   function editDown(e: PointerEvent): boolean {
     if (!editing || !building || e.button !== 0) return false;
@@ -473,7 +541,7 @@
     if (tool) { toolPlace(e.clientX, e.clientY); moved = true; return true; }
     const el = (e.target as Element | null)?.closest?.('[data-fp-kind]') as SVGElement | null;
     if (!el) return false;
-    const kind = el.dataset.fpKind as 'furniture' | 'door' | 'wall';
+    const kind = el.dataset.fpKind as 'furniture' | 'door' | 'wall' | 'window';
     const id = el.dataset.fp ?? '';
     const blockIndex = Number(el.dataset.block);
     const item = detailed.find((x) => x.blockIndex === blockIndex);
@@ -503,6 +571,13 @@
       // nicht verschiebbar (gesperrte Kette), aber vielleicht löschbar: nur wählen
       if (!chain) return true;
       grab = { kind, id, blockIndex, part, chain, p0, x: e.clientX, y: e.clientY, moved: false, op: null };
+    } else if (kind === 'window') {
+      const part = parts.find((p) => p.windows.some((f) => f.id === id));
+      const f = part?.windows.find((x) => x.id === id);
+      const p0 = part ? modelPoint(part, e.clientX, e.clientY) : null;
+      if (!part || !f || !p0) return true;
+      planEditor.selection = { key: planEditKey(building.id, blockIndex), kind, id };
+      grab = { kind, id, blockIndex, part, f, s0: alongWall(part, f, p0), x: e.clientX, y: e.clientY, moved: false, op: null };
     } else {
       const part = partOfDoor(parts, id);
       const d = part?.doors.find((x) => x.id === id);
@@ -530,8 +605,13 @@
       const raw = (q[0] - grab.p0[0]) * grab.chain.n[0] + (q[1] - grab.p0[1]) * grab.chain.n[1];
       const delta = snapWallDelta(grab.part, grab.chain, raw);
       grab.op = Math.abs(delta) < 1e-6 ? null : { op: 'wall.move', id: grab.id, delta };
+    } else if (grab.kind === 'window') {
+      const t = clampWindowT(grab.part, grab.f, grab.f.t + alongWall(grab.part, grab.f, q) - grab.s0);
+      grab.op = t === null || Math.abs(t - grab.f.t) < 0.0005 ? null : { op: 'window.move', id: grab.id, t };
     } else {
-      grab.op = { op: 'door.move', id: grab.id, t: clampDoorT(grab.part, grab.d, grab.d.t + alongWall(grab.part, grab.d, q) - grab.s0) };
+      // weit weg von der eigenen Wand: auf eine andere Wand eines der beiden Räume (nur Innentüren)
+      const target = grab.d.kind === 'innen' && offWall(grab.part, grab.d, q) > 0.35 ? rehostTarget(grab.part, grab.d, q) : null;
+      grab.op = target ? { op: 'door.rehost', id: grab.id, ...target } : { op: 'door.move', id: grab.id, t: clampDoorT(grab.part, grab.d, grab.d.t + alongWall(grab.part, grab.d, q) - grab.s0) };
     }
     planEditor.setPreview(building.id, grab.blockIndex, grab.op);
     return true;
@@ -624,6 +704,7 @@
           if (sel.kind === 'furniture') removeSel();
           else if (sel.kind === 'wall') removeWallSel();
           else if (sel.kind === 'door') removeDoorSel();
+          else if (sel.kind === 'window') removeWindowSel();
           e.preventDefault();
           return;
         }
@@ -890,10 +971,37 @@
           {:else if sel?.kind === 'door'}
             <IconButton size="small" icon="swap" label={t('Flip hinge side')} placement="bottom" onclick={flipHinge} />
             <IconButton size="small" icon="refresh" label={t('Flip swing side')} placement="bottom" onclick={flipSwing} />
-            {#if sel.d.kind === 'innen'}
-              <IconButton size="small" icon="trash" label={t('Remove door')} description={t('Del key')} placement="bottom" onclick={removeDoorSel} />
-              <span class="hint">{t('Drag along the wall to move the door. Del removes it.')}</span>
+            {#if sel.d.kind === 'innen' || sel.d.kind === 'wohnungseingang'}
+              <select class="room-type" title={t('Door width (structural opening, DIN 18100)')} aria-label={t('Door width (structural opening, DIN 18100)')} value={String(sel.d.width)} onchange={(e) => setDoorWidth(e.currentTarget.value)}>
+                {#if !DOOR_WIDTHS.some((w) => Math.abs(w - sel.d.width) < 1e-6)}<option value={String(sel.d.width)}>{formatNumber(sel.d.width * 100, 1)} cm</option>{/if}
+                {#each sel.widths as o (o.w)}<option value={String(o.w)} disabled={!o.ok}>{formatNumber(o.w * 100, Number.isInteger(Math.round(o.w * 1000) / 10) ? 0 : 1)} cm ({t('clear')} {formatNumber((o.w - 0.075) * 100, 1)} cm)</option>{/each}
+              </select>
             {/if}
+            {#if sel.d.kind === 'innen'}
+              <IconButton size="small" icon="arrow-right" label={sel.d.swing === 'sliding' ? t('Make it a hinged door') : t('Make it a sliding door')} pressed={sel.d.swing === 'sliding'} placement="bottom" onclick={toggleSliding} />
+              <IconButton size="small" icon="trash" label={t('Remove door')} description={t('Del key')} placement="bottom" onclick={removeDoorSel} />
+              <span class="hint">{t('Drag along the wall to move the door, or onto another wall of its room. Del removes it.')}</span>
+            {/if}
+          {:else if sel?.kind === 'window'}
+            <span class="wall-label">{sel.f.frenchDoor ? t('French window') : t('Window')}</span>
+            <IconButton size="small" icon="minus" label={t('Narrower (0.25 m)')} placement="bottom" disabled={sel.f.width <= WINDOW_MIN_M + 1e-6} onclick={() => stepWindowWidth(-1)} />
+            {#key `${sel.f.id}:${sel.f.width}`}
+              <label class="depth" title={t('Window width (structural opening), grid 0.25 m')}>{t('Width')}
+                <input type="number" step={WINDOW_GRID_M} min={WINDOW_MIN_M} max={WINDOW_MAX_M} value={sel.f.width.toFixed(2)} aria-label={t('Window width in m')} onchange={(e) => setWindowWidth(e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+                m</label>
+            {/key}
+            <IconButton size="small" icon="plus" label={t('Wider (0.25 m)')} placement="bottom" disabled={sel.f.width >= WINDOW_MAX_M - 1e-6} onclick={() => stepWindowWidth(1)} />
+            <IconButton size="small" icon="facade" label={sel.f.frenchDoor ? t('Make it a window with parapet') : t('Make it a French window')} description={sel.partner ? t('The balcony door stays floor-level') : undefined} pressed={sel.f.frenchDoor} disabled={!!sel.partner} placement="bottom" onclick={toggleFrenchDoor} />
+            {#key `${sel.f.id}:${sel.f.sill}`}
+              <label class="depth" title={t('Sill height above the floor')}>{t('Sill')}
+                <input type="number" step="0.05" min="0" max={(sel.f.sill + sel.f.height - WINDOW_MIN_HEIGHT_M).toFixed(2)} value={sel.f.sill.toFixed(2)} disabled={sel.f.frenchDoor || !!sel.partner} aria-label={t('Sill height in m')} onchange={(e) => setSill(e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+                m</label>
+            {/key}
+            <IconButton size="small" icon="trash" label={t('Remove window')} description={sel.partner ? t('The balcony door stays') : t('Del key')} disabled={!!sel.partner} placement="bottom" onclick={removeWindowSel} />
+            {#if sel.light}
+              <span class="hint" class:warn={sel.light.ratio < WINDOW_RATIO} title={t('Window area (structural opening) relative to the floor area of the room; at least one eighth')}>{t('Daylight {pct} %', { pct: formatNumber(sel.light.ratio * 100, 0) })}</span>
+            {/if}
+            <span class="hint">{t('Drag along the facade to move the window. Del removes it.')}</span>
           {:else if sel?.kind === 'wall'}
             <span class="wall-label">{sel.wall.kind === 'trenn' ? t('Party wall') : t('Interior wall')}</span>
             {#if sel.wall.kind === 'trenn'}<span class="division" title={t('Moving this wall changes the floor areas of both units and the key figures.')}>{t('Changes the unit division')}</span>{/if}
@@ -918,6 +1026,7 @@
               {#each ROOM_TYPES as [ty, key] (ty)}<option value={ty}>{t(key).replace(/^.*· /, '')}</option>{/each}
             </select>
             <IconButton size="small" icon="polyline" label={t('Add wall')} description={t('Divides the room with a new interior wall')} placement="bottom" onclick={startWallTool} />
+            <IconButton size="small" icon="facade" label={t('Add window')} description={sel.windowSpot ? t('In an exterior wall of the room, near the last click') : t('No room for a window on the exterior walls of this room')} disabled={!sel.windowSpot} placement="bottom" onclick={addWindowSel} />
             {#key `${sel.id}:${activeEntry?.ops.length ?? 0}`}
               <select class="room-type" title={t('Add furniture …')} aria-label={t('Add furniture …')} value="" onchange={(e) => addFurniture(e.currentTarget.value)}>
                 <option value="" disabled>{t('Add furniture …')}</option>
@@ -925,7 +1034,7 @@
               </select>
             {/key}
           {:else}
-            <span class="hint">{t('Click furniture, a door or a wall to edit it. Click a room to rename it, divide it or add furniture.')}</span>
+            <span class="hint">{t('Click furniture, a door, a window or a wall to edit it. Click a room to rename it, divide it or add furniture or windows.')}</span>
           {/if}
 
           <span class="grow"></span>
