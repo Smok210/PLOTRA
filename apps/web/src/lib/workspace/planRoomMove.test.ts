@@ -1,0 +1,198 @@
+// Raum per Ziehen tauschen bzw. versetzen (Nutzerwunsch 20.11., Cotta Haus 1, Wohnung u4): „Fläche des Abstellraums gedrückt halten
+// und an das Stirnende des Flurs bzw. an das Bad verschieben; der Raum passt sich den Fluchten an und übernimmt annähernd seine Größe“.
+//   - Kandidaten: @plotra/planedit planRoomMove.ts roomMoveCandidates (rein, deterministisch)
+//   - Operationen samt Einrichtung: planRoomDrag.ts roomDragOps (Gruppe g<n>:roommove bzw. g<n>:roomswap, ein Rückgängig-Schritt)
+//   - der Server rechnet nur bestehende Operationen nach (parityDiff)
+
+import { describe, expect, it } from 'vitest';
+import { fixture } from './__fixtures__/fixture';
+import { loadServer, parityDiff } from './__fixtures__/serverParity';
+import { applyPlanOps, checkPlanEdit, reachableRooms, type PlanOp } from './planEdit';
+import { roomDragOps, roomMoveCandidates, type RoomMoveCand, type RoomMoveCandidates } from './planRoomDrag';
+import type { RoomMoveCandidate } from './planRoomMove';
+import type { FpModel, FpVariant } from './floorPlanDto';
+
+const server = await loadServer();
+const base: FpVariant = fixture('planModel-cotta');
+/** Wohnung u4: Abstellraum r20, Bad r21, Diele r22 (Wohnungstür), Wohnküche r23, Schlafen r24 */
+const U = 'u4';
+/** Stand mit kleinerem Abstellraum (3,66 m², wie im Screenshot des Nutzers): die Diele reicht bis an den Abstellraum */
+const SMALL: PlanOp[] = [{ op: 'wall.move', id: 'w43', delta: -1 }];
+
+const run = (ops: readonly PlanOp[]) => { const r = applyPlanOps(base, ops); return { r, part: r.parts![0]!, units: r.variant.units }; };
+const ids = (k: string) => (kind: 'wall' | 'furniture', n: number) => `${k}${kind === 'wall' ? 'w' : 'f'}${n}`;
+const area = (part: FpModel, id: string) => part.rooms.find((x) => x.id === id)?.areaM2 ?? 0;
+/** Innenwände mit demselben Raum auf beiden Seiten */
+const rests = (part: FpModel) => part.walls.filter((w) => w.kind === 'innen' && w.roomLeft && w.roomLeft === w.roomRight).map((w) => w.id).sort();
+const parity = (ops: readonly PlanOp[]) => expect(parityDiff(server.mod, base, ops).diff).toBeNull();
+const moves = (c: RoomMoveCandidates) => c.candidates.filter((x): x is RoomMoveCandidate => x.kind === 'move');
+/** Schritt anwenden wie die Oberfläche: Operationen mit Gruppe */
+function step(pre: readonly PlanOp[], plan: RoomMoveCandidates, cand: RoomMoveCand, group: string) {
+  const { part, units } = run(pre);
+  const ops = roomDragOps(base, pre, part, units, plan, cand, ids('t')).map((o) => ({ ...o, group }));
+  return { ops, ...run([...pre, ...ops]) };
+}
+/** Rechteck berührt die Gerade x = X bzw. y = Y (Modellrahmen) */
+const touchesX = (c: RoomMoveCandidate, x: number) => c.rect.some((p) => Math.abs(p[0] - x) < 1e-3);
+const touchesY = (c: RoomMoveCandidate, y: number) => c.rect.some((p) => Math.abs(p[1] - y) < 1e-3);
+
+describe('Raum versetzen (Cotta, Abstellraum)', () => {
+  it('ans Stirnende der Diele: ein Rechteck über die ganze Breite, eine neue Wand; die Tür zum alten Abstellraum entfällt', () => {
+    const { part, units } = run(SMALL);
+    expect(area(part, 'r20')).toBeCloseTo(3.66, 1);
+    const plan = roomMoveCandidates(part, units, 'r20');
+    expect(plan.removal).toEqual({ into: 'r23', walls: ['w46'] });
+    const c = moves(plan).find((x) => x.target === 'r22')!;
+    expect(c).toBeDefined();
+    // über die lichte Breite der Diele (1,575 m), am Stirnende (Wand w43, y = 2,725 + 0,05)
+    expect(c.walls.length).toBe(1);
+    expect(Math.min(c.a, c.b)).toBeCloseTo(1.575, 3);
+    expect(touchesY(c, 2.775)).toBe(true);
+    expect(c.dropDoors).toEqual(['d23']);
+    const res = step(SMALL, plan, c, 'g2:roommove');
+    expect(res.r.skipped).toBe(0);
+    const fresh = res.part.rooms.find((x) => x.id === 'tw0.r')!;
+    expect(fresh.type).toBe('ABSTELL');
+    // ±10 % der bisherigen Fläche
+    expect(Math.abs(fresh.areaM2 - 3.663) / 3.663).toBeLessThan(0.1);
+    expect(res.part.rooms.some((x) => x.id === 'r20')).toBe(false);
+    // die Wohnküche bekommt die alte Fläche, die Diele wird kürzer und bleibt Diele mit Wohnungstür
+    expect(area(res.part, 'r23')).toBeGreaterThan(area(part, 'r23') + 3.5);
+    expect(res.part.rooms.find((x) => x.id === 'r22')!.type).toBe('DIELE');
+    expect(res.part.doors.find((d) => d.kind === 'wohnungseingang' && d.rooms.includes('r22'))).toBeDefined();
+    // Tür des neuen Raums zur Diele; alle Räume erreichbar
+    expect(res.part.doors.find((d) => d.rooms.includes('tw0.r') && d.rooms.includes('r22'))).toBeDefined();
+    const reach = reachableRooms(res.part)!;
+    for (const r of res.part.rooms.filter((x) => x.unitId === U)) expect(reach.has(r.id), r.id).toBe(true);
+    expect(rests(res.part)).toEqual(rests(part));
+    expect(checkPlanEdit(res.r, res.ops).filter((i) => i.code === 'RAUM-ZUGANG')).toEqual([]);
+    const dto = res.r.variant.units.find((u) => u.index === 4)!;
+    expect(dto.rooms.map((x) => x.type).sort()).toEqual(['ABSTELL', 'BAD', 'DIELE', 'SCHLAFEN', 'WOHNKUECHE']);
+    parity([...SMALL, ...res.ops]);
+  });
+  it('ans Bad: Ecke im Schlafen an der Badwand, die freie Kante in der Flucht der Wand Bad/Diele', () => {
+    const { part, units } = run([]);
+    const plan = roomMoveCandidates(part, units, 'r20');
+    // Ecke an der Wand Bad/Schlafen (w47, Fläche x = 14,675) und an der Außenwand; Kante bei y = 8,775 = Fläche von w45
+    const c = moves(plan).find((x) => x.target === 'r24' && touchesX(x, 14.675) && touchesY(x, 8.775))!;
+    expect(c).toBeDefined();
+    expect(c.walls.length).toBe(2);
+    const res = step([], plan, c, 'g1:roommove');
+    expect(res.r.skipped).toBe(0);
+    const fresh = res.part.rooms.find((x) => x.type === 'ABSTELL' && x.unitId === U)!;
+    expect(Math.abs(fresh.areaM2 - area(part, 'r20')) / area(part, 'r20')).toBeLessThan(0.1);
+    // neue Wand quer zum Schlafen in der Flucht von w45 (Achse y = 8,725)
+    const flucht = res.part.walls.filter((w) => w.id.startsWith('tw') && Math.abs(w.a[1] - 8.725) < 1e-3 && Math.abs(w.b[1] - 8.725) < 1e-3);
+    expect(flucht.length).toBe(1);
+    expect(res.part.rooms.find((x) => x.id === 'r24')!.type).toBe('SCHLAFEN');
+    expect(area(res.part, 'r24')).toBeGreaterThan(8);
+    expect(rests(res.part)).toEqual([]);
+    parity(res.ops);
+  });
+  it('alle angebotenen Lagen greifen: Fläche ±10 %, keine neuen Wandreste, alle Räume erreichbar (drei Stände)', () => {
+    for (const pre of [[], SMALL, [{ op: 'wall.move', id: 'w48', delta: 0.5, line: true }]] as PlanOp[][]) {
+      const { part, units } = run(pre);
+      const plan = roomMoveCandidates(part, units, 'r20');
+      const A0 = area(part, 'r20');
+      expect(moves(plan).length).toBeGreaterThan(0);
+      for (const c of moves(plan)) {
+        const res = step(pre, plan, c, 'g9:roommove');
+        const tag = JSON.stringify({ pre, target: c.target, rect: c.rect });
+        expect(res.r.skipped, tag).toBe(0);
+        const fresh = res.part.rooms.filter((x) => x.unitId === U && x.type === 'ABSTELL');
+        expect(fresh.length, tag).toBe(1);
+        expect(Math.abs(fresh[0]!.areaM2 - A0) / A0, tag).toBeLessThanOrEqual(0.1 + 0.01);
+        expect(rests(res.part), tag).toEqual(rests(part));
+        const reach = reachableRooms(res.part)!;
+        for (const r of res.part.rooms.filter((x) => x.unitId === U)) expect(reach.has(r.id), `${tag} ${r.id}`).toBe(true);
+      }
+    }
+  });
+});
+
+describe('ungültige Ziele werden nicht angeboten', () => {
+  const { part, units } = run([]);
+  it('nur Räume derselben Wohnung; kein Treppenhaus; Mindestmaße und keine verdeckten Türen', () => {
+    const plan = roomMoveCandidates(part, units, 'r20');
+    const own = new Set(part.rooms.filter((r) => r.unitId === U).map((r) => r.id));
+    for (const c of plan.candidates) expect(own.has(c.target)).toBe(true);
+    for (const c of moves(plan)) {
+      expect(Math.min(c.a, c.b)).toBeGreaterThanOrEqual(0.6);
+      // an der Diele liegen an beiden Enden Türen (Bad, Abstellraum/Wohnküche): dort keine Lage
+      expect(c.target).not.toBe('r22');
+    }
+  });
+  it('Diele mit der Wohnungstür: nicht versetzbar, nur mit Wohn- bzw. Verkehrsräumen tauschbar', () => {
+    const plan = roomMoveCandidates(part, units, 'r22');
+    expect(plan.reason).toBe('entrance');
+    expect(moves(plan)).toEqual([]);
+    expect(plan.candidates.map((c) => c.target)).toEqual([]);
+  });
+  it('Schlafen ↔ Abstellraum: nicht angeboten (Abstellraum ohne Fenster, zu klein)', () => {
+    expect(roomMoveCandidates(part, units, 'r24').candidates.some((c) => c.kind === 'swap' && c.target === 'r20')).toBe(false);
+  });
+  it('Treppenhaus und fremde Wohnung: keine Kandidaten', () => {
+    const core = part.rooms.find((r) => !r.unitId)!;
+    expect(roomMoveCandidates(part, units, core.id)).toMatchObject({ candidates: [], reason: 'nounit' });
+  });
+});
+
+describe('Räume tauschen (Cotta)', () => {
+  it('Abstellraum ↔ Bad: angeboten mit Hinweis (fern vom bisherigen Nassraum); Art, Name und Sanitärmöbel wechseln', () => {
+    const { part, units } = run([]);
+    const plan = roomMoveCandidates(part, units, 'r20');
+    const c = plan.candidates.find((x) => x.kind === 'swap' && x.target === 'r21')!;
+    expect(c).toBeDefined();
+    expect(c.notes).toEqual(['shaft']);
+    const res = step([], plan, c, 'g1:roomswap');
+    expect(res.r.skipped).toBe(0);
+    expect(res.part.rooms.find((x) => x.id === 'r20')!.type).toBe('BAD');
+    expect(res.part.rooms.find((x) => x.id === 'r21')!.type).toBe('ABSTELL');
+    const dto = res.r.variant.units.find((u) => u.index === 4)!;
+    expect(dto.rooms.map((x) => x.label).sort()).toEqual([...base.units.find((u) => u.index === 4)!.rooms.map((x) => x.label)].sort());
+    // Wände unverändert
+    expect(res.part.walls.map((w) => [w.id, w.a, w.b])).toEqual(part.walls.map((w) => [w.id, w.a, w.b]));
+    // Dusche, WC und Handwaschbecken stehen jetzt im neuen Bad, im Abstellraum keine mehr
+    const types = (room: string) => res.part.furniture.filter((f) => f.roomId === room).map((f) => f.type).sort();
+    expect(types('r20')).toEqual(['dusche', 'handwaschbecken', 'wc']);
+    expect(types('r21')).toEqual([]);
+    parity(res.ops);
+  });
+  it('Diele ↔ Abstellraum nicht angeboten (Wohnungstür führte in den Abstellraum)', () => {
+    const { part, units } = run([]);
+    expect(roomMoveCandidates(part, units, 'r20').candidates.some((c) => c.kind === 'swap' && c.target === 'r22')).toBe(false);
+  });
+});
+
+describe('Oberfläche: ein Rückgängig-Schritt, Änderungsliste', () => {
+  const tr = (k: string, v?: Record<string, string | number>) => k.replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m));
+  it('Versetzen und Tauschen je als eine Gruppe; Rückgängig nimmt alles zurück', async () => {
+    const { planEditor, groupKind } = await import('./planEditor.svelte');
+    const { describeChanges, renderOpText } = await import('./planOpLabels');
+    await planEditor.connect('prm', 's', null);
+    planEditor.begin('bR', 0, base);
+    const { part, units } = run([]);
+    const plan = roomMoveCandidates(part, units, 'r20');
+    const mv = moves(plan).find((x) => x.target === 'r24')!;
+    expect(planEditor.pushGroup('bR', 0, roomDragOps(base, [], part, units, plan, mv, ids('u')), 'roommove')).toBe(true);
+    const ops = planEditor.entry('bR', 0)!.ops;
+    expect(new Set(ops.map((o) => o.group))).toEqual(new Set(['g1:roommove']));
+    expect(groupKind(ops[0]!.group)).toBe('roommove');
+    expect(describeChanges(base, ops).length).toBe(1);
+    expect(renderOpText(describeChanges(base, ops)[0]!.text, tr)).toBe('Moved a room (Abstellraum)');
+    // danach tauschen (neuer Stand)
+    const s1 = run(ops);
+    const plan2 = roomMoveCandidates(s1.part, s1.units, 'r21');
+    const sw = plan2.candidates.find((x) => x.kind === 'swap' && s1.part.rooms.find((r) => r.id === x.target)?.type === 'ABSTELL')!;
+    expect(sw).toBeDefined();
+    expect(planEditor.pushGroup('bR', 0, roomDragOps(base, ops, s1.part, s1.units, plan2, sw, ids('v')), 'roomswap')).toBe(true);
+    const ops2 = planEditor.entry('bR', 0)!.ops;
+    expect(describeChanges(base, ops2).length).toBe(2);
+    expect(renderOpText(describeChanges(base, ops2)[1]!.text, tr)).toBe('Swapped Bad and Abstellraum');
+    parity(ops2);
+    planEditor.undo('bR', 0);
+    expect(planEditor.entry('bR', 0)!.ops).toEqual(ops);
+    planEditor.undo('bR', 0);
+    expect(planEditor.entry('bR', 0)!.ops).toEqual([]);
+  });
+});

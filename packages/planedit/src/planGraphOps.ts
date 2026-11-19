@@ -149,10 +149,27 @@ export function roomRemoval(part: FpModel, roomId: string): { into: string; wall
   const r = part.rooms.find((x) => x.id === roomId);
   if (!r?.unitId) return { reason: 'nounit' };
   const by = new Map<string, { id: string; len: number }[]>();
+  // Räume beiderseits einer Wand nach den Flächen des Graphen (roomLeft/roomRight nennen je Seite nur einen: eine Wand, an die auf einer
+  // Seite eine andere stößt, grenzt dort an zwei Räume – ihr Löschen verbände alle drei; Nutzerstand Cotta 19.11., Abstellraum versetzen)
+  const { faces } = graphAndFaces(part.walls as never);
+  const roomOfFace = new Map(part.rooms.map((x) => [faceAt(faces, x.at as Pt), x.id] as const));
+  const sides = (w: FpModelWall): Set<string | null> => {
+    const out = new Set<string | null>();
+    const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+    if (!(len > 0)) return out;
+    const ex = (w.b[0] - w.a[0]) / len, ey = (w.b[1] - w.a[1]) / len;
+    for (let k = 1; k < 8; k++) for (const sg of [1, -1]) {
+      const t = (len * k) / 8, o = sg * (w.thickness / 2 + 0.03);
+      const f = faceAt(faces, [w.a[0] + ex * t - ey * o, w.a[1] + ey * t + ex * o]);
+      out.add(f ? roomOfFace.get(f) ?? null : null);
+    }
+    return out;
+  };
   for (const w of part.walls) {
     const other = w.roomLeft === roomId ? w.roomRight : w.roomRight === roomId ? w.roomLeft : null;
     if (!other || other === roomId || !isRemovableWall(part, w.id)) continue;
     if (part.rooms.find((x) => x.id === other)?.unitId !== r.unitId) continue;
+    if ([...sides(w)].some((x) => x !== roomId && x !== other)) continue;
     by.set(other, [...(by.get(other) ?? []), { id: w.id, len: Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) }]);
   }
   let best: { into: string; max: number; sum: number; walls: { id: string; len: number }[] } | null = null;
