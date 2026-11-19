@@ -2,7 +2,7 @@
 // werden nach der Generatorregel verschoben bzw. verkleinert, geteilte Aufenthaltsräume bekommen Fenster. Am Neustadt-Plan.
 
 import { describe, expect, it } from 'vitest';
-import { applyPlanOps, checkPlanEdit, type PlanEditResult, type PlanOp } from './planEdit';
+import { applyPlanOps, checkPlanEdit, compactOps, type PlanEditResult, type PlanOp } from './planEdit';
 import { drawClick, drawSegments, drawStart, type DrawState } from './planDraw';
 import { drawOps } from './planDrawBind';
 import { OPENING_PIER_M, WINDOW_AXIS_M, WINDOW_FINE_M, WINDOW_WIDTHS, openingPiers, placeNewWindow, roomDaylight, wallJoints, windowGridOrigin, windowPartner } from './planOpening';
@@ -151,8 +151,11 @@ describe('Fenster passen sich an', () => {
       expect(f).toMatchObject({ roomId: 'nw1.r', sill: 0.9, frenchDoor: false });
       expect(WINDOW_WIDTHS).toContain(f.width);
     }
-    // Kennungen deterministisch
-    expect(added.map((a) => a.id)).toEqual(['nw1.r~f', 'nw1.r~f2']);
+    // Kennungen deterministisch. Ein Fenster genügt: mit 1,26 m fehlten zum Zielwert 0,20 nur 0,02 m² (unter 10 % der Zielfläche) –
+    // statt eines zweiten wird es eine Okta-Stufe breiter (1,51 m), soweit auf dem Raster Platz ist
+    expect(added.map((a) => a.id)).toEqual(['nw1.r~f']);
+    expect(win(p, 'nw1.r~f').width).toBe(1.51);
+    expect(onGrid(win(p, 'nw1.r~f').t, windowGridOrigin(p0, 'w12', WINDOW_AXIS_M), WINDOW_AXIS_M)).toBe(true);
   });
 
   it('neue Wand mitten in ein Fenster, das im eigenen Abschnitt nicht mehr passt: es entfällt, Befund nur für die echte Lücke', () => {
@@ -185,6 +188,22 @@ describe('Fenster passen sich an', () => {
     expect(f2.t + f2.width / 2).toBeLessThanOrEqual(b1.t + b1.width / 2 + 1e-6);
     expect(res.adjusted?.find((a) => a.id === 'f2')?.change).toBe('resized');
     expect(roomDaylight(p, 'r4').ratio).toBeGreaterThanOrEqual(0.125);
+  });
+
+  it('Rechteck als Gruppe: Fenster und Fenstertür unabhängig vom Zug (Startecke, Richtung) – nachgeführt erst nach der letzten Wand', () => {
+    const A: [number, number] = [1.5, 0.175], B: [number, number] = [3.5, 0.175], C: [number, number] = [3.5, 3], D: [number, number] = [1.5, 3];
+    const orders: [number, number][][] = [[A, B, C], [B, A, D], [C, D, A], [D, C, B], [A, D, C], [B, C, D], [D, A, B], [C, B, A]];
+    const sig = (p: FpModel) => p.windows.map((f) => `${f.id}:${f.wallId}@${f.t}/${f.width}/${p.rooms.find((r) => r.id === f.roomId)?.type}`).sort().join(' ');
+    const grouped = (pts: [number, number][], group?: string): PlanOp[] =>
+      drawOps(p0, drawSegments(clicks(drawStart('rect'), pts).state, 'closed'), 0.1, (k) => `nr${k}`, true).map((o) => (group ? { ...o, group } : o));
+    const sigs = orders.map((pts) => { const res = applyPlanOps(neustadt, grouped(pts, 'g1:rect')); expect(res.skipped).toBe(0); return sig(res.parts![0]!); });
+    expect(new Set(sigs).size).toBe(1);
+    // ohne Gruppe (ältere Bearbeitungen) wie bisher je Operation: dort hängt die Breite der Fenstertür noch vom Zug ab
+    expect(new Set(orders.map((pts) => win(applyPlanOps(neustadt, grouped(pts)).parts![0]!, 'f2').width)).size).toBeGreaterThan(1);
+    // Server und zusammengefasste Operationen rechnen dasselbe
+    const ops = grouped(orders[0]!, 'g1:rect');
+    expect(sig(applyPlanOps(neustadt, compactOps(ops)).parts![0]!)).toBe(sigs[0]);
+    expect(parityDiff(server.mod, neustadt, ops).diff).toBeNull();
   });
 
   it('Rasterursprung aus den Fenstern der Wand: alle angepassten Mitten auf w1 liegen auf dem 125er-Raster der Generatorachsen', () => {

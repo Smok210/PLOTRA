@@ -12,9 +12,9 @@ import { NEW_DOOR, graphCapable, graphDrawWall, graphMoveNode, graphSplitWall, w
 import { clearGraphFailure, nextUnitType, setGraphFailure, type GraphEditResult } from './planGraph/sync.js';
 import { applyOpeningOp, checkOpenings, isOpeningOp, mergeOpeningOps, type OpeningIssueCode } from './planOpening.js';
 import { checkFacades, type FacadeIssueCode } from './planFacade.js';
-import { adjustOpenings, openingState, type OpeningState, type PlanAdjustment } from './planAdjust.js';
+import { adjustOpenings, openingState, slideDoors, type OpeningState, type PlanAdjustment } from './planAdjust.js';
 import { carryFurniture, carryState, newHits, obstacles, type CarryState } from './planCarry.js';
-import { clearDoorSwings, doorFit, relocateBlocked } from './planFit.js';
+import { clearDoorSwings, doorFit, doorTriggered, relocateBlocked } from './planFit.js';
 import { checkClearances, type ClearanceCode, type ClearanceFinding, type ClearanceMode, type CPt } from '@plotra/engine/clearances';
 export type { PlanOp } from './planEditTypes.js';
 export type { PlanAdjustment } from './planAdjust.js';
@@ -477,6 +477,30 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
   const noteBased = (r: { res?: GraphEditResult }): void => {
     for (const b of r.res?.based ?? []) if (!based.some((x) => x.roomId === b.id)) based.push({ roomId: b.id, base: b.base, op: opIndex });
   };
+  /**
+   * laufender Abschnitt für das Nachführen: eine Operation bzw. eine Gruppe (gleiches Feld `group` in Folge – Rechteck, Wandzug,
+   * Polygon). In einer Gruppe werden Türen, Fenster und Möbel erst nach ihrer letzten Operation gegen den Stand vor der Gruppe
+   * abgestimmt (sonst hinge das Ergebnis von der Reihenfolge der Wände des Zugs ab: die erste Wand des Rechtecks teilt den Raum
+   * noch nicht, die Fenstertür am Freisitz wanderte in den kleinen Raum). Ohne Gruppe wie bisher je Operation.
+   */
+  interface Run {
+    /** Lage der Öffnungen und Teilstücke vor dem Abschnitt (nur mit Wand-Operation) */
+    pre: Map<FpModel, OpeningState> | null;
+    snap: FpModel[] | null;
+    unitsBefore: FpUnit[];
+    basedLen: number;
+    /** Operationen des Abschnitts */
+    idx: number[];
+    /** geänderte Wände je Teilstück (Reihenfolge des ersten Auftretens) */
+    walls: Map<FpModel, string[]>;
+    split: string[];
+    /** Wand verschoben bzw. Knoten bewegt (Möbel mitgeführt) */
+    move: boolean;
+    carried: number;
+  }
+  let run: Run | null = null;
+  const inGroup = (k: number, g: string | undefined): boolean => g !== undefined && k >= 0 && k < ops.length && ops[k]!.group === g;
+  const wallOp = (o: PlanOp): boolean => o.op.startsWith('wall.') || o.op === 'node.move';
   for (let i = 0; i < ops.length; i++) {
     const op = ops[i]!;
     opIndex = i;
@@ -485,52 +509,91 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
     const poses = groupPoses(parts);
     opWalls = null;
     opSplit = [];
-    // Wand-Operationen: Lage der Türen und Fenster vorher (nachgeführt wird nur, was die Operation verschlechtert)
-    const pre = op.op.startsWith('wall.') || op.op === 'node.move' ? new Map<FpModel, OpeningState>(parts.map((p) => [p, openingState(p)])) : null;
+    const first = !inGroup(i - 1, op.group), last = !inGroup(i + 1, op.group);
+    if (first) {
+      let j = i;
+      while (inGroup(j + 1, op.group)) j++;
+      // Wand-Operationen: Lage der Türen und Fenster vorher (nachgeführt wird nur, was die Operation verschlechtert)
+      const walls = ops.slice(i, j + 1).some(wallOp);
+      run = {
+        pre: walls ? new Map<FpModel, OpeningState>(parts.map((p) => [p, openingState(p)])) : null,
+        // Sicherung für die Ablehnung durch planAdjust (Zugangstür würde in einen anderen Raum führen)
+        snap: walls ? parts.map((p) => JSON.parse(JSON.stringify(p)) as FpModel) : null,
+        unitsBefore: units, basedLen: based.length, idx: [], walls: new Map(), split: [], move: false, carried: 0
+      };
+    }
+    const r = run!;
+    r.idx.push(i);
     // Möbel an verschobenen bzw. gedrehten Wänden: Lage vorher (planCarry.ts)
     const carryPre = op.op === 'wall.move' || op.op === 'node.move' ? new Map<FpModel, CarryState>(parts.map((p) => [p, carryState(p)])) : null;
     const sk = skipped;
-    // Sicherung für die Ablehnung durch planAdjust (Zugangstür würde in einen anderen Raum führen)
-    const snap = pre ? parts.map((p) => JSON.parse(JSON.stringify(p)) as FpModel) : null;
-    const unitsBefore = units, basedLen = based.length;
     applyOne(op);
     if (skipped > sk) skippedAt.push(i);
     if (poses.size) followGroups(parts, poses);
     const ow = opWalls as { part: FpModel; ids: readonly string[] } | null;
     // Möbel folgen der Wand bzw. rücken an der kürzeren Nachbarwand nach (planCarry.ts) – vor den Türen, damit diese ihre neue Lage
     // frei von den mitgeführten Möbeln wählen (planFit.ts); eine Sammelzeile für die Statuszeile
-    const carried = ow && ow.ids.length && carryPre ? carryFurniture(ow.part, carryPre.get(ow.part)!, ow.ids) : 0;
-    const prior = ow && snap ? snap[parts.indexOf(ow.part)] ?? null : null;
-    let doorsMoved: string[] = [];
-    // Türen und Fenster an geänderten Wänden nachführen (planAdjust.ts)
-    if (ow && ow.ids.length && pre) {
-      const a = adjustOpenings({ part: ow.part, parts, units, touched: ow.ids, splitRooms: opSplit, before: pre.get(ow.part)!, op: i, doorFit: doorFit(ow.part, prior) });
-      if (a.blocked && snap) {
-        // zurück auf den Stand vor der Operation (dieselben Objekte, andere Stellen halten Verweise darauf)
-        parts.forEach((p, k) => {
-          for (const key of Object.keys(p)) delete (p as unknown as Record<string, unknown>)[key];
-          Object.assign(p, snap[k]);
-        });
-        units = unitsBefore;
-        based.length = basedLen;
-        if (skipped === sk) { skipped++; skippedAt.push(i); }
-        setGraphFailure(`access:${a.blocked}`);
-        continue;
-      }
-      adjusted.push(...a.adjusted);
-      for (const id of a.walls) touchedWalls.add(id);
-      doorsMoved = a.adjusted.filter((x) => x.kind === 'door').map((x) => x.id);
-    }
-    if (carried) adjusted.push({ op: i, kind: 'furniture', id: '', change: 'moved', count: carried });
+    r.carried += ow && ow.ids.length && carryPre ? carryFurniture(ow.part, carryPre.get(ow.part)!, ow.ids) : 0;
     if (ow && ow.ids.length) {
+      const list = r.walls.get(ow.part) ?? r.walls.set(ow.part, []).get(ow.part)!;
+      for (const id of ow.ids) if (!list.includes(id)) list.push(id);
+      if (carryPre) r.move = true;
+    }
+    for (const id of opSplit) if (!r.split.includes(id)) r.split.push(id);
+    if (!last) continue;
+    run = null;
+    settleRun(r, i);
+  }
+  /** Türen, Fenster und Möbel nach dem Abschnitt `r` (letzte Operation `i`) abstimmen */
+  function settleRun(r: Run, i: number): void {
+    const { pre, snap } = r;
+    const settle: { part: FpModel; ids: string[]; prior: FpModel | null; doorsMoved: string[] }[] = [];
+    // Türen und Fenster an geänderten Wänden nachführen (planAdjust.ts)
+    for (const [part, ids] of r.walls) {
+      const prior = snap ? snap[parts.indexOf(part)] ?? null : null;
+      let doorsMoved: string[] = [];
+      if (pre) {
+        const a = adjustOpenings({ part, parts, units, touched: ids, splitRooms: r.split, before: pre.get(part)!, op: i, doorFit: doorFit(part, prior) });
+        if (a.blocked && snap) {
+          // zurück auf den Stand vor dem Abschnitt (dieselben Objekte, andere Stellen halten Verweise darauf)
+          parts.forEach((p, k) => {
+            for (const key of Object.keys(p)) delete (p as unknown as Record<string, unknown>)[key];
+            Object.assign(p, snap[k]);
+          });
+          units = r.unitsBefore;
+          based.length = r.basedLen;
+          for (const k of r.idx) if (!skippedAt.includes(k)) { skipped++; skippedAt.push(k); }
+          skippedAt.sort((x, y) => x - y);
+          setGraphFailure(`access:${a.blocked}`);
+          return;
+        }
+        adjusted.push(...a.adjusted);
+        for (const id of a.walls) touchedWalls.add(id);
+        doorsMoved = a.adjusted.filter((x) => x.kind === 'door').map((x) => x.id);
+      }
+      settle.push({ part, ids, prior, doorsMoved });
+    }
+    if (r.carried) adjusted.push({ op: i, kind: 'furniture', id: '', change: 'moved', count: r.carried });
+    for (const { part, ids, prior, doorsMoved } of settle) {
       // Möbel aus dem Aufschlag nachgeführter Türen und (wall.move, node.move) der Türen auf geänderten Wänden rücken (planFit.ts)
-      const wallSet = new Set(ow.ids);
-      const doorIds = [...new Set([...doorsMoved, ...(carryPre ? ow.part.doors.filter((d) => wallSet.has(d.wallId)).map((d) => d.id) : [])])];
-      let rearranged = doorIds.length ? clearDoorSwings(ow.part, units, prior, doorIds) : 0;
-      settleFurniture(ow.part, units, new Set(ow.ids));
+      const wallSet = new Set(ids);
+      const doorIds = [...new Set([...doorsMoved, ...(r.move ? part.doors.filter((d) => wallSet.has(d.wallId)).map((d) => d.id) : [])])];
+      let rearranged = doorIds.length ? clearDoorSwings(part, units, prior, doorIds) : 0;
+      settleFurniture(part, units, wallSet);
       // was danach noch neu in einer Wand steht, im selben Raum umstellen (planFit.ts)
-      if (carryPre) rearranged += relocateBlocked(ow.part, units, prior, ow.ids);
+      if (r.move) rearranged += relocateBlocked(part, units, prior, ids);
       if (rearranged) adjusted.push({ op: i, kind: 'furniture', id: '', change: 'rearranged', count: rearranged });
+      // Türen, die mit ihrer Wand mitgewandert sind und erst dadurch vor Möbeln aufschlagen (Rücken half nicht): längs der Wand zur
+      // nächsten freien Lage (planAdjust.ts slideDoors) – zuletzt, gegen die endgültige Lage der Möbel
+      if (r.move && prior) {
+        const moved = new Set(doorsMoved);
+        // Wände, deren Achse sich geändert hat (verschoben, gestreckt bzw. gekürzt)
+        const changed = new Set(part.walls.filter((w) => { const w0 = prior.walls.find((x) => x.id === w.id); return !w0 || Math.hypot(w.a[0] - w0.a[0], w.a[1] - w0.a[1]) + Math.hypot(w.b[0] - w0.b[0], w.b[1] - w0.b[1]) > 1e-6; }).map((w) => w.id));
+        const slide = part.doors.filter((d) => changed.has(d.wallId) && !moved.has(d.id)).map((d) => d.id);
+        const slid = slideDoors(part, units, slide, doorTriggered(part, prior), doorFit(part, prior), i);
+        adjusted.push(...slid);
+        for (const s of slid) { const d = part.doors.find((x) => x.id === s.id); if (d) touchedWalls.add(d.wallId); }
+      }
     }
   }
   function applyOne(op: PlanOp): void {
