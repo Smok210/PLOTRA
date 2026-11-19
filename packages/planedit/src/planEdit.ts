@@ -452,6 +452,9 @@ export class PlanOpsTimeout extends Error {
   }
 }
 
+/** Gruppe „Raum versetzen“ bzw. „Räume tauschen“ (g<n>:roommove, g<n>:roomswap) */
+const ROOM_DRAG_GROUP = /:(roommove|roomswap)$/;
+
 /** Operationen auf die Ausgangsfassung anwenden */
 export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: ApplyPlanOpsOptions = {}): PlanEditResult {
   const parsed = parseFpModel(base);
@@ -659,7 +662,8 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       f.t = op.t; f.offset = op.offset; f.rotation = op.rotation; f.refWallId = ref ?? null;
       // der Raum folgt der neuen Lage (Möbel dürfen den Raum wechseln; sonst unterschieden sich Hinzufügen + Verschieben und
       // Hinzufügen an der neuen Stelle, die compactOps daraus macht – Fuzz 18.11.)
-      if (catalog.has(f.id)) f.roomId = roomAtFurniture(part, { units }, f) ?? f.roomId;
+      // ebenso beim Raum versetzen bzw. tauschen (apps/web planRoomDrag.ts): die Einrichtung wandert in den anderen Raum
+      if (catalog.has(f.id) || ROOM_DRAG_GROUP.test(op.group ?? '')) f.roomId = roomAtFurniture(part, { units }, f) ?? f.roomId;
     } else if (op.op === 'furniture.remove') {
       const part = partOfFurniture(parts, op.id);
       if (!part) { skipped++; return; }

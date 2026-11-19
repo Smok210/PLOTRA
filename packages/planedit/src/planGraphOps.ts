@@ -143,22 +143,41 @@ export function wallRests(part: FpModel, prior: FpModel): string[] {
 /**
  * Raum löschen (mit einem Nachbarraum derselben Wohnung verschmelzen): Nachbar, mit dem er die längste löschbare Wand teilt (bei
  * Gleichstand die größere gemeinsame Länge); alle löschbaren Wände zwischen beiden, die längste zuerst. Der größere Raum bleibt
- * (graphRemoveWall), mit ihm seine Art. Ohne solchen Nachbarn ein Grund (Kennung für reasons.ts).
+ * (graphRemoveWall), mit ihm seine Art. Ohne solchen Nachbarn ein Grund (Kennung für reasons.ts). `avoid`: Raumarten, die nur zum Zug
+ * kommen, wenn kein anderer Nachbar in Frage kommt (Raum versetzen: die Fläche eines Abstellraums soll nicht ans Bad gehen)
  */
-export function roomRemoval(part: FpModel, roomId: string): { into: string; walls: string[] } | { reason: 'nounit' | 'noneighbor' } {
+export function roomRemoval(part: FpModel, roomId: string, opts: { avoid?: ReadonlySet<string> } = {}): { into: string; walls: string[] } | { reason: 'nounit' | 'noneighbor' } {
   const r = part.rooms.find((x) => x.id === roomId);
   if (!r?.unitId) return { reason: 'nounit' };
   const by = new Map<string, { id: string; len: number }[]>();
+  // Räume beiderseits einer Wand nach den Flächen des Graphen (roomLeft/roomRight nennen je Seite nur einen: eine Wand, an die auf einer
+  // Seite eine andere stößt, grenzt dort an zwei Räume – ihr Löschen verbände alle drei; Nutzerstand Cotta 19.11., Abstellraum versetzen)
+  const { faces } = graphAndFaces(part.walls as never);
+  const roomOfFace = new Map(part.rooms.map((x) => [faceAt(faces, x.at as Pt), x.id] as const));
+  const sides = (w: FpModelWall): Set<string | null> => {
+    const out = new Set<string | null>();
+    const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+    if (!(len > 0)) return out;
+    const ex = (w.b[0] - w.a[0]) / len, ey = (w.b[1] - w.a[1]) / len;
+    for (let k = 1; k < 8; k++) for (const sg of [1, -1]) {
+      const t = (len * k) / 8, o = sg * (w.thickness / 2 + 0.03);
+      const f = faceAt(faces, [w.a[0] + ex * t - ey * o, w.a[1] + ey * t + ex * o]);
+      out.add(f ? roomOfFace.get(f) ?? null : null);
+    }
+    return out;
+  };
   for (const w of part.walls) {
     const other = w.roomLeft === roomId ? w.roomRight : w.roomRight === roomId ? w.roomLeft : null;
     if (!other || other === roomId || !isRemovableWall(part, w.id)) continue;
     if (part.rooms.find((x) => x.id === other)?.unitId !== r.unitId) continue;
+    if ([...sides(w)].some((x) => x !== roomId && x !== other)) continue;
     by.set(other, [...(by.get(other) ?? []), { id: w.id, len: Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) }]);
   }
-  let best: { into: string; max: number; sum: number; walls: { id: string; len: number }[] } | null = null;
+  let best: { into: string; max: number; sum: number; walls: { id: string; len: number }[]; avoided: boolean } | null = null;
   for (const [into, ws] of by) {
     const max = Math.max(...ws.map((x) => x.len)), sum = ws.reduce((s, x) => s + x.len, 0);
-    if (!best || max > best.max + 1e-6 || (Math.abs(max - best.max) <= 1e-6 && sum > best.sum + 1e-6)) best = { into, max, sum, walls: ws };
+    const avoided = !!opts.avoid?.has(part.rooms.find((x) => x.id === into)?.type ?? '');
+    if (!best || (best.avoided && !avoided) || (best.avoided === avoided && (max > best.max + 1e-6 || (Math.abs(max - best.max) <= 1e-6 && sum > best.sum + 1e-6)))) best = { into, max, sum, walls: ws, avoided };
   }
   if (!best) return { reason: 'noneighbor' };
   return { into: best.into, walls: [...best.walls].sort((a, b) => b.len - a.len || (a.id < b.id ? -1 : 1)).map((x) => x.id) };

@@ -32,7 +32,7 @@
   import { planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
   import { planEditApiFor } from '../lib/workspace/planEditApi';
   import { clampDoorT, dtoRoomOf, freeDoorT, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanIssue, type PlanOp } from '../lib/workspace/planEdit';
-  import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWindow } from '../lib/workspace/floorPlanDto';
+  import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWindow, type FpUnit } from '../lib/workspace/floorPlanDto';
   import { WALL_GRID_M, roomDepths, toLocal, wallChain, wallMoveRange, type WallChain } from '../lib/workspace/planWall';
   import { NEW_DOOR } from '../lib/workspace/planRoomEdit';
   import { canAddWallAny as canAddWall, isRemovableWall, roomRemoval } from '../lib/workspace/planGraphOps';
@@ -41,6 +41,8 @@
   import { liveDims } from '../lib/workspace/planLiveDims';
   import { LOCK_TEXT, wallLock, type LockReason } from '../lib/workspace/planLock';
   import PlanLiveDims from './PlanLiveDims.svelte';
+  import PlanRoomDragLayer from './PlanRoomDragLayer.svelte';
+  import { roomAtModelPoint, roomDragPlan, roomDragStep, roomDragTarget, type NewId, type RoomDragShape, type RoomMoveCand, type RoomMoveCandidates } from '../lib/workspace/planRoomDrag';
   import PlanClearanceLayer from './PlanClearanceLayer.svelte';
   import { clearanceShapes } from '../lib/workspace/planClearanceView';
   import PlanSnapLayer from './PlanSnapLayer.svelte';
@@ -220,7 +222,10 @@
     // Raum löschen: mit dem Nachbarn derselben Wohnung verschmelzen, mit dem er die längste löschbare Wand teilt
     const removal = part && hit ? roomRemoval(part, s.id) : null;
     const into = removal && 'into' in removal ? (dtoRoomOf(it.variant, part!, removal.into)?.room.label ?? '') : null;
-    return part && hit ? { kind: 'room' as const, blockIndex, part, id: s.id, room: hit.room, windowSpot, removal, into } : null;
+    // Raum tauschen bzw. versetzen (planRoomDrag.ts): Ziele in derselben Wohnung
+    const base = baseOf(blockIndex);
+    const moves = part && hit && base ? roomDragPlan(base, planEditor.entry(building.id, blockIndex)?.ops ?? [], part, it.variant.units, s.id) : null;
+    return part && hit && moves ? { kind: 'room' as const, blockIndex, part, units: it.variant.units, id: s.id, room: hit.room, windowSpot, removal, into, moves } : null;
   });
   /** Live-Maße zur gerade gezogenen Operation (Wand: lichte Tiefen, Möbel: Wandabstände, Tür/Fenster: Pfeiler) */
   const dims = $derived.by(() => {
@@ -509,6 +514,114 @@
     if (sel?.kind !== 'room' || !building || !sel.removal || !('walls' in sel.removal)) return;
     if (planEditor.pushGroup(building.id, sel.blockIndex, sel.removal.walls.map((id): PlanOp => ({ op: 'wall.remove', id, clean: true })), 'room')) planEditor.selection = null;
   }
+  // ---- Raum ziehen: tauschen bzw. versetzen (planRoomDrag.ts, Nutzerwunsch 20.11.) ----
+  /** gedrückt halten (ms), bis ein nicht gewählter Raum am Zeiger hängt; ein gewählter Raum zieht gleich (ab ROOM_DRAG_PX) */
+  const ROOM_HOLD_MS = 350;
+  /** Weg (px), ab dem ein gewählter Raum gezogen wird – darunter ist es ein Klick */
+  const ROOM_DRAG_PX = 6;
+  let roomPress: { blockIndex: number; roomId: string; x: number; y: number; armed: boolean; timer: ReturnType<typeof setTimeout> | null } | null = null;
+  let roomDrag = $state<{ blockIndex: number; part: FpModel; units: FpUnit[]; plan: RoomMoveCandidates; hover: RoomMoveCand | null } | null>(null);
+  /** Rückmeldung nach dem Tauschen bzw. Versetzen (Statuszeile, verschwindet nach ein paar Sekunden) */
+  let roomNote = $state<string | null>(null);
+  let roomNoteTimer: ReturnType<typeof setTimeout> | null = null;
+  function noteRoom(text: string) {
+    roomNote = text;
+    if (roomNoteTimer) clearTimeout(roomNoteTimer);
+    roomNoteTimer = setTimeout(() => (roomNote = null), 5000);
+  }
+  /** Raum einer Wohnung unter dem Zeiger */
+  function roomUnder(clientX: number, clientY: number): { blockIndex: number; roomId: string } | null {
+    for (const it of shown) {
+      for (const part of partsOf(it.blockIndex) ?? []) {
+        const q = modelPoint(part, clientX, clientY);
+        const id = q ? roomAtModelPoint(part, it.variant.units, q) : null;
+        if (id) return { blockIndex: it.blockIndex, roomId: id };
+      }
+    }
+    return null;
+  }
+  /** warum es für den Raum kein Ziel gibt */
+  const roomMoveReasonText = (plan: RoomMoveCandidates): string =>
+    plan.reason === 'nounit' ? t('The room is not part of an apartment.')
+    : plan.reason === 'nograph' ? t(DRAW_REASON_TEXT.locked)
+    : plan.reason === 'entrance' ? t('The room with the apartment entrance stays in place; no other room fits for a swap.')
+    : plan.reason === 'blocked' ? t('Its area cannot go to the neighbouring room – other rooms are reached through it.')
+    : t('No other place in the apartment fits this room.');
+  /** Ziehen beginnen: Raum wählen, Ziele rechnen; ohne Ziel nur der Grund in der Statuszeile */
+  function startRoomDrag(blockIndex: number, roomId: string): boolean {
+    const item = detailed.find((x) => x.blockIndex === blockIndex);
+    if (!building || !item) return false;
+    planEditor.begin(building.id, blockIndex, item.variant);
+    const part = partOfRoom(partsOf(blockIndex) ?? [], roomId);
+    const units = shown.find((x) => x.blockIndex === blockIndex)?.variant.units;
+    if (!part || !units) return false;
+    planEditor.selection = { key: planEditKey(building.id, blockIndex), kind: 'room', id: roomId };
+    editBlock = blockIndex;
+    const base = baseOf(blockIndex);
+    if (!base) return false;
+    const plan = roomDragPlan(base, planEditor.entry(building.id, blockIndex)?.ops ?? [], part, units, roomId);
+    if (!plan.candidates.length) { noteRoom(roomMoveReasonText(plan)); return false; }
+    roomDrag = { blockIndex, part, units, plan, hover: null };
+    dragging = true;
+    return true;
+  }
+  function roomDragAt(clientX: number, clientY: number) {
+    if (!roomDrag) return;
+    const q = modelPoint(roomDrag.part, clientX, clientY);
+    const hover = q ? roomDragTarget(roomDrag.plan, roomDrag.part, roomDrag.units, q) : null;
+    if (hover !== roomDrag.hover) roomDrag = { ...roomDrag, hover };
+  }
+  /** Tauschen bzw. Versetzen als ein Rückgängig-Schritt; danach ist der gezogene Raum an seiner neuen Stelle gewählt */
+  function applyRoomCand(blockIndex: number, part: FpModel, units: FpUnit[], plan: RoomMoveCandidates, cand: RoomMoveCand) {
+    const base = baseOf(blockIndex);
+    if (!building || !base) return;
+    const entry = planEditor.entry(building.id, blockIndex);
+    const ids = new Map<string, string>();
+    const idOf: NewId = (kind, k) => ids.get(`${kind}${k}`) ?? ids.set(`${kind}${k}`, newId(blockIndex, kind === 'wall' ? 'nw' : 'nf', `room:${plan.source}:${cand.target}:${kind}:${k}`)).get(`${kind}${k}`)!;
+    const step = roomDragStep(base, entry?.ops ?? [], part, units, plan, cand, idOf);
+    const ops = step.ops;
+    if (!ops.length) return;
+    editBlock = blockIndex;
+    if (!planEditor.pushGroup(building.id, blockIndex, ops, cand.kind === 'swap' ? 'roomswap' : 'roommove')) return;
+    const now = partsOf(blockIndex) ?? [];
+    const id = cand.kind === 'swap' ? cand.target : cand.walls.map((_, k) => `${idOf('wall', k)}.r`).find((x) => now.some((p) => p.rooms.some((r) => r.id === x)));
+    planEditor.selection = id ? { key: planEditKey(building.id, blockIndex), kind: 'room', id } : null;
+    const far = cand.notes.includes('shaft');
+    const done = cand.kind === 'swap' ? (far ? t('Rooms swapped – the bathroom is now away from the existing pipes.') : t('Rooms swapped.')) : far ? t('Room moved – the bathroom is now away from the existing pipes.') : t('Room moved.');
+    // Möbel ohne freien Platz im anderen Raum bleiben stehen (nie gelöscht)
+    noteRoom(step.left ? `${done} ${t('{n} pieces of furniture could not be taken along and remain at their old place.', { n: step.left })}` : done);
+  }
+  /** Auswahl in der Leiste (Tastatur): Tausch bzw. Lage nach Index in den Kandidaten des gewählten Raums */
+  function pickRoomCand(value: string) {
+    if (sel?.kind !== 'room') return;
+    const c = sel.moves.candidates[Number(value)];
+    if (c) applyRoomCand(sel.blockIndex, sel.part, sel.units, sel.moves, c);
+  }
+  /** Beschriftung eines Ziels in der Leiste */
+  function roomCandText(c: RoomMoveCand, part: FpModel, units: FpUnit[]): string {
+    const room = dtoRoomOf({ units }, part, c.target)?.room.label ?? '';
+    if (c.kind === 'swap') return c.notes.length ? t('{room} (away from the pipes)', { room }) : room;
+    const area = formatNumber(c.area, 1);
+    const next = c.next ? (dtoRoomOf({ units }, part, c.next)?.room.label ?? null) : null;
+    if (next) return c.walls.length === 1 ? t('{room} · across the end next to {next}, {area} m²', { room, next, area }) : t('{room} · in the corner next to {next}, {area} m²', { room, next, area });
+    return c.walls.length === 1 ? t('{room} · across the end, {area} m²', { room, area }) : t('{room} · in the corner, {area} m²', { room, area });
+  }
+  /** Vorschau beim Ziehen: Quelle, alle Lagen gestrichelt, das Ziel unter dem Zeiger hervorgehoben */
+  const roomDragShapes = $derived.by((): RoomDragShape[] => {
+    const d = roomDrag;
+    if (!d) return [];
+    const B = (p: FpModelPt) => fpModelToBuilding(d.part.frame, p);
+    const roomOf = (id: string) => dtoRoomOf({ units: d.units }, d.part, id)?.room;
+    const out: RoomDragShape[] = [];
+    const src = roomOf(d.plan.source);
+    if (src) out.push({ ring: src.polygon, kind: 'source', active: false });
+    for (const c of d.plan.candidates) {
+      const active = d.hover === c;
+      if (c.kind === 'move') out.push({ ring: c.rect.map(B), kind: 'move', active, label: `${formatNumber(c.area, 1)} m²` });
+      else if (active) { const r = roomOf(c.target); if (r) out.push({ ring: r.polygon, kind: 'swap', active, label: t('Swap with {room}', { room: r.label }) }); }
+    }
+    return out;
+  });
   /** Grund, warum sich der Raum nicht löschen lässt */
   const roomRemovalText = (r: { reason: 'nounit' | 'noneighbor' }): string => (r.reason === 'nounit' ? t('The room is not part of an apartment.') : t('The room shares no removable wall with another room of the apartment.'));
   /** gewählte Wandlinie (beim Ziehen die gegriffene Kette: mit Alt nur das Stück) – hervorgehoben */
@@ -1209,7 +1322,28 @@
       return true;
     }
     const el = (e.target as Element | null)?.closest?.('[data-fp-kind]') as SVGElement | null;
-    if (!el) return false;
+    if (!el) {
+      // Raumfläche: der gewählte Raum zieht gleich (ab ein paar Pixeln), ein anderer nach kurzem Gedrückthalten – sonst verschiebt
+      // Ziehen die Ansicht wie bisher; ein Klick wählt den Raum (editClick)
+      const hit = roomUnder(e.clientX, e.clientY);
+      if (!hit) return false;
+      const own = sel?.kind === 'room' && sel.id === hit.roomId && sel.blockIndex === hit.blockIndex;
+      const target = e.currentTarget as HTMLElement, pid = e.pointerId;
+      const hold = (): void => {
+        const rp = roomPress;
+        if (!rp || rp.armed || moved) return;
+        rp.armed = true;
+        rp.timer = null;
+        press = null;
+        try { target.setPointerCapture(pid); } catch { /* Zeiger schon losgelassen */ }
+        if (startRoomDrag(rp.blockIndex, rp.roomId)) roomDragAt(rp.x, rp.y);
+        moved = true;
+      };
+      roomPress = { ...hit, x: e.clientX, y: e.clientY, armed: own, timer: own ? null : setTimeout(hold, ROOM_HOLD_MS) };
+      if (!own) return false;
+      target.setPointerCapture(pid);
+      return true;
+    }
     const kind = el.dataset.fpKind as 'furniture' | 'door' | 'wall' | 'window';
     const id = el.dataset.fp ?? '';
     const blockIndex = Number(el.dataset.block);
@@ -1264,6 +1398,20 @@
   }
   function editMove(e: PointerEvent): boolean {
     notePtr(e);
+    if (roomPress && editing) {
+      if (roomDrag) { roomDragAt(e.clientX, e.clientY); return true; }
+      const far = Math.hypot(e.clientX - roomPress.x, e.clientY - roomPress.y);
+      if (roomPress.armed) {
+        if (far < ROOM_DRAG_PX) return true;
+        if (!startRoomDrag(roomPress.blockIndex, roomPress.roomId)) { roomPress = null; return true; }
+        moved = true;
+        roomDragAt(e.clientX, e.clientY);
+        return true;
+      }
+      // anderer Raum, vor Ablauf der Haltezeit bewegt: Ansicht verschieben
+      if (far >= 4) { if (roomPress.timer) clearTimeout(roomPress.timer); roomPress = null; }
+      return false;
+    }
     if (dim?.editing) return true;
     if (draw.active && editing) {
       const env = drawEnvAt(e.clientX, e.clientY);
@@ -1349,6 +1497,20 @@
     return true;
   }
   function editUp(): boolean {
+    if (roomPress) {
+      const rp = roomPress;
+      roomPress = null;
+      if (rp.timer) clearTimeout(rp.timer);
+      if (roomDrag) {
+        const d = roomDrag;
+        roomDrag = null;
+        dragging = false;
+        if (d.hover) applyRoomCand(d.blockIndex, d.part, d.units, d.plan, d.hover);
+        moved = true;
+        return true;
+      }
+      if (rp.armed) return true;
+    }
     if (nodeGrab && building) {
       const ng = nodeGrab;
       nodeGrab = null;
@@ -1442,6 +1604,7 @@
   }
   function onKey(e: KeyboardEvent) {
     if (editing && building && activeBlock !== null) {
+      if (roomDrag && e.key === 'Escape') { roomDrag = null; roomPress = null; dragging = false; e.preventDefault(); return; }
       const z = e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey);
       if (z && e.shiftKey) { planEditor.redo(building.id, activeBlock); e.preventDefault(); return; }
       if (z) { planEditor.undo(building.id, activeBlock); e.preventDefault(); return; }
@@ -1727,6 +1890,7 @@
             <DetailedPlanLayer items={shown} tf={rot} {fs} {px} labels={plan.layers.labels} {order} selectedKey={editing ? null : plan.unitKey} onselect={(k) => (plan.unitKey = k)} edits={editMap} {editing} selectedFp={editing ? (planEditor.selection?.id ?? null) : null} selectedLine={editing ? selectedLine : null} {flagged} />
             {#if clearance.length}<PlanClearanceLayer shapes={clearance} tf={rot} {px} />{/if}
             {#if dims.length}<PlanLiveDims {dims} tf={rot} {fs} />{/if}
+            {#if roomDragShapes.length}<PlanRoomDragLayer shapes={roomDragShapes} tf={rot} {fs} />{/if}
             {#if editing && (rotHandle() || rotMode.active)}<PlanRotateLayer handle={rotHandle()} rotating={rotMode.feedback()} tf={rot} {px} />{/if}
             {#if editing}<PlanDrawLayer pieces={draw.pieces} lines={drawLines} guides={draw.guides.filter((g) => shown.some((x) => x.blockIndex === g.blockIndex))} measure={draw.measure} handles={nodeHandles?.handles ?? []} mid={nodeHandles?.mid ?? null} wallId={nodeHandles && sel?.kind === 'wall' ? sel.id : null} blockIndex={nodeHandles && sel?.kind === 'wall' ? sel.blockIndex : null} axis={wallAxisFb} tf={rot} {px} />{/if}
             {#if editing && snapFb}<PlanSnapLayer kind={snapFb.kind} marker={snapFb.marker} guides={snapFb.guides} tf={rot} {px} />{/if}
@@ -1902,6 +2066,24 @@
             </select>
             <IconButton size="small" icon="polyline" label={t('Add wall')} description={t('Divides the room with a new interior wall')} placement="bottom" onclick={startWallTool} />
             <IconButton size="small" icon="facade" label={t('Add window')} description={sel.windowSpot ? t('In an exterior wall of the room, near the last click') : t('No room for a window on the exterior walls of this room')} disabled={!sel.windowSpot} placement="bottom" onclick={addWindowSel} />
+            {#key `${sel.id}:${activeEntry?.ops.length ?? 0}`}
+              {@const swaps = sel.moves.candidates.map((c, i) => ({ c, i })).filter((x) => x.c.kind === 'swap')}
+              {@const spots = sel.moves.candidates.map((c, i) => ({ c, i })).filter((x) => x.c.kind === 'move')}
+              {@const why = roomMoveReasonText(sel.moves)}
+              <select class="room-type" title={swaps.length ? t('Swap type, name and furniture with another room of the apartment; the walls stay. Or drag the room onto the other one.') : why} aria-label={t('Swap room with …')} value="" disabled={!swaps.length} onchange={(e) => pickRoomCand(e.currentTarget.value)}>
+                <option value="" disabled>{t('Swap room with …')}</option>
+                {#each swaps as x (x.i)}<option value={String(x.i)}>{roomCandText(x.c, sel.part, sel.units)}</option>{/each}
+              </select>
+              <select class="room-type" title={spots.length ? t('Move the room to another place in the apartment with about the same area; its old area goes to the neighbouring room. Or hold the room and drag it there.') : (sel.moves.reason ? why : t('No other place in the apartment fits this room.'))} aria-label={t('Move room …')} value="" disabled={!spots.length} onchange={(e) => pickRoomCand(e.currentTarget.value)}>
+                <option value="" disabled>{t('Move room …')}</option>
+                {#each spots as x, k (x.i)}
+                  <!-- gleiche Beschriftung (zwei Ecken desselben Raums): durchgezählt -->
+                  {@const text = roomCandText(x.c, sel.part, sel.units)}
+                  {@const same = spots.filter((y) => roomCandText(y.c, sel.part, sel.units) === text)}
+                  <option value={String(x.i)}>{same.length > 1 ? `${text} (${same.indexOf(x) + 1})` : text}</option>
+                {/each}
+              </select>
+            {/key}
             {#if sel.removal}<IconButton size="small" icon="trash" label={t('Delete room')} description={'reason' in sel.removal ? roomRemovalText(sel.removal) : sel.into ? t('Joins it with {room}; the larger room keeps its type', { room: sel.into }) : t('Joins it with the neighbouring room; the larger room keeps its type')} disabled={'reason' in sel.removal} placement="bottom" onclick={removeRoomSel} />{/if}
             {#key `${sel.id}:${activeEntry?.ops.length ?? 0}`}
               <select class="room-type" title={t('Add furniture …')} aria-label={t('Add furniture …')} value="" onchange={(e) => addFurniture(e.currentTarget.value)}>
@@ -1917,6 +2099,7 @@
 
           <span class="grow"></span>
           {#if planEditor.rejected && building && planEditor.rejected.key === planEditKey(building.id, activeBlock)}<span class="warn" role="status">{t('This change is not possible here.')}</span>{/if}
+          {#if roomNote}<span class="hint" role="status">{roomNote}</span>{/if}
           <label class="check" title={t('Check clearance zones for barrier-free use (DIN 18040-2)')}><input type="checkbox" checked={planEditor.clearanceMode !== 'standard'} onchange={(e) => planEditor.setClearanceMode(e.currentTarget.checked ? 'BF' : 'standard')} />{t('Barrier-free')}</label>
           {#if baseNotes.length}<span class="warn soft" role="status" title={baseNotes.map(baseNoteText).join(' · ')}>{baseNoteText(baseNotes[0]!)}{baseNotes.length > 1 ? ` (+${baseNotes.length - 1})` : ''}</span>{/if}
           {#if adjustNotes.length}<span class="warn soft" role="status" title={adjustNotes.map(adjustNoteText).join(' · ')}>{adjustNoteText(adjustNotes[0]!)}{adjustNotes.length > 1 ? ` (+${adjustNotes.length - 1})` : ''}</span>{/if}
