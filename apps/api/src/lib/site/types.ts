@@ -65,6 +65,11 @@ export interface Accessibility {
   /** Suchradius (m) */
   radius: number;
   method: 'airline';
+  /**
+   * Bezug der Luftlinien: 'plot-edge' = vom Rand des Grundstücks (wie im Standort-Plan, 0 = im bzw. am Grundstück); fehlt =
+   * vom Mittelpunkt des Flurstücks (ältere Ergebnisse, Overpass ohne Grundstück).
+   */
+  reference?: 'plot-edge';
   topics: PoiTopic[];
   /** Anteil Grün- und Waldflächen im Umkreis von 300 m (0–1) */
   greenShare300?: number;
@@ -159,6 +164,11 @@ export interface SiteAnalysis {
   /** Teile, die noch geladen werden (Zwischenstand: die schnellen Teile sind schon da) */
   pending?: ('accessibility' | 'demography' | 'landValues' | 'planning')[];
   sources: SiteSource[];
+  /**
+   * Grundstück (siteMap.ts SitePlot.hash), auf das sich die Luftlinien der Erreichbarkeit beziehen. Ändert sich das Grundstück
+   * (Grenze, Variante), wird nur die Erreichbarkeit aus der eigenen OSM-Datei neu bezogen.
+   */
+  plotHash?: string;
 }
 
 /** Abhängigkeiten (in Tests ersetzt: nie Live-Dienste in Tests) */

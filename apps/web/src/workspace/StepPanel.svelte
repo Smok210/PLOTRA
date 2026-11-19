@@ -8,7 +8,7 @@
   import Toggle from '../components/ui/Toggle.svelte';
   import SiteObjectsPanel from './panels/SiteObjectsPanel.svelte';
   import MapLayersPanel from './panels/MapLayersPanel.svelte';
-  import SitePanel from './panels/SitePanel.svelte';
+  import LocationControls from './location/LocationControls.svelte';
   import StatisticsPanel, { statisticsView } from './panels/StatisticsPanel.svelte';
   import SunShadowPanel from './panels/SunShadowPanel.svelte';
   import ScenariosPanel from './panels/ScenariosPanel.svelte';
@@ -34,17 +34,17 @@
   let { contextBuildings, onClose, onCompare, onExport }: Props = $props();
   const ws = getWorkspace();
 
-  type Sub = 'objects' | 'layers' | 'location' | 'generator' | 'plans' | 'figures' | 'sun' | 'scenarios' | 'render';
+  type Sub = 'objects' | 'layers' | 'analysis' | 'generator' | 'plans' | 'figures' | 'sun' | 'scenarios' | 'render';
   const SUBS = $derived<Record<Step, { key: Sub; icon: string; label: string }[]>>({
     // Varianten im ersten Schritt (2026-11-13): weitere Variante auf demselben Grundstück anlegen, bevor entworfen wird
     site: [
       { key: 'objects', icon: 'list', label: t('Objects') },
-      // kurz „Karten“, damit vier Reiter in die Kopfzeile passen (Standort kam am 18.11.2026 dazu)
+      // kurz „Karten“ (Fachkarten: Bodenrichtwert, B-Plan, Schutzgebiete, Zensus)
       { key: 'layers', icon: 'layers', label: t('Maps') },
-      // Standortanalyse (Dok. 56 §4): neben den Kartenebenen
-      { key: 'location', icon: 'target', label: t('Location') },
       { key: 'scenarios', icon: 'scenarios', label: t('Scenarios') }
     ],
+    // Standort-Tool (Dok. 59, 18.11.2026): eigener Schritt; der bisherige Reiter „Standort“ ist dort der Steckbrief rechts
+    location: [{ key: 'analysis', icon: 'step-location', label: t('Location analysis') }],
     design: [{ key: 'generator', icon: 'zone-gen', label: t('Generator') }],
     plans: [{ key: 'plans', icon: 'step-plans', label: t('Floor plans') }],
     review: [
@@ -53,7 +53,7 @@
       { key: 'render', icon: 'image', label: t('AI render') }
     ]
   });
-  const subStore = persisted<Record<Step, Sub>>('stepPanelSub', { site: 'objects', design: 'generator', plans: 'plans', review: 'figures' });
+  const subStore = persisted<Record<Step, Sub>>('stepPanelSub', { site: 'objects', location: 'analysis', design: 'generator', plans: 'plans', review: 'figures' });
   const subs = $derived(SUBS[ws.step]);
   const sub = $derived(subs.find((s) => s.key === $subStore[ws.step])?.key ?? subs[0].key);
   const pick = (k: Sub) => subStore.update((m) => ({ ...m, [ws.step]: k }));
@@ -110,7 +110,7 @@
   <div class="body hk-scroll">
     {#if sub === 'objects'}<SiteObjectsPanel />
     {:else if sub === 'layers'}<MapLayersPanel />
-    {:else if sub === 'location'}<SitePanel />
+    {:else if sub === 'analysis'}<LocationControls />
     {:else if sub === 'generator'}<DesignPanel />
     {:else if sub === 'plans'}<FloorPlanPanel />
     {:else if sub === 'figures'}<StatisticsPanel />

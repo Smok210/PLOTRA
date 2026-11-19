@@ -205,10 +205,32 @@ function ringsOf(el: OsmElement, to: (p: LonLat) => XY): XY[][] {
   return [];
 }
 
-/** Treffer auf Kategorien verteilen, Luftlinie und Zählung je Kategorie */
-export function analyseAccessibility(at: LonLat, elements: OsmElement[]): Accessibility {
-  const f = localFrame(at);
+/**
+ * Bezug der Luftlinien: das Grundstück als Fläche (Ring ohne Wiederholung des ersten Punkts) und sein Bezugspunkt – dieselben
+ * wie im Standort-Plan (siteMap.ts resolvePlot), damit Steckbrief und Plan dieselben Abstände nennen.
+ */
+export interface AccessPlot {
+  ring: LonLat[];
+  origin: LonLat;
+}
+
+/** Abstand eines Punkts zur Grundstücksfläche (0 innen) – wie structure.ts distToPlot im Standort-Plan */
+function distToRing(p: XY, ring: XY[]): number {
+  if (pointInRing(p, ring)) return 0;
+  return closestOnLine(p, [...ring, ring[0]!]).distance;
+}
+
+/**
+ * Treffer auf Kategorien verteilen, Luftlinie und Zählung je Kategorie. Mit `plot`: Luftlinie bis zum Rand des Grundstücks
+ * (0 = Ziel bzw. Fläche reicht ins Grundstück), Pins von Flächen am Randpunkt, der dem Bezugspunkt des Grundstücks am
+ * nächsten liegt – genau wie die Ziele im Standort-Plan (siteMap.ts mapPoisFrom). Ohne: Luftlinie vom Punkt `at`.
+ */
+export function analyseAccessibility(at: LonLat, elements: OsmElement[], plot?: AccessPlot | null): Accessibility {
+  const usePlot = !!plot && plot.ring.length >= 3;
+  const f = localFrame(usePlot ? plot!.origin : at);
   const origin: XY = { x: 0, y: 0 };
+  const ring = usePlot ? plot!.ring.map((q) => f.to(q)) : null;
+  const dist = (p: XY) => (ring ? distToRing(p, ring) : Math.hypot(p.x, p.y));
   const byCat = new Map<PoiCategory, Poi[]>(CATEGORIES.map((c) => [c, []]));
   const seenStops = new Map<string, Poi>();
   const greenRings: XY[][] = [];
@@ -222,7 +244,7 @@ export function analyseAccessibility(at: LonLat, elements: OsmElement[]): Access
       const lon = el.lon ?? el.center?.lon;
       const lat = el.lat ?? el.center?.lat;
       if (lon === undefined || lat === undefined) continue;
-      const poi: Poi = { at: [lon, lat], distance: Math.round(haversine(at, [lon, lat])), ...(t.name ? { name: t.name } : {}) };
+      const poi: Poi = { at: [lon, lat], distance: Math.round(ring ? dist(f.to([lon, lat])) : haversine(at, [lon, lat])), ...(t.name ? { name: t.name } : {}) };
       const d = detailOf(cat, t);
       if (d) poi.detail = d;
       // Haltestellen sind in OSM oft je Richtung doppelt erfasst: gleicher Name und Kategorie zählt einmal (nächster Punkt)
@@ -246,7 +268,7 @@ export function analyseAccessibility(at: LonLat, elements: OsmElement[]): Access
     if (el.type === 'way' && t.waterway === 'river' && el.geometry) {
       const line = el.geometry.map((p) => f.to([p.lon, p.lat]));
       const c = closestOnLine(origin, line);
-      byCat.get('water')!.push({ at: f.from(c.point), distance: Math.round(c.distance), ...(t.name ? { name: t.name } : {}), detail: 'Fluss' });
+      byCat.get('water')!.push({ at: f.from(c.point), distance: Math.round(dist(c.point)), ...(t.name ? { name: t.name } : {}), detail: 'Fluss' });
       continue;
     }
     if (!rings.length) continue;
@@ -261,7 +283,9 @@ export function analyseAccessibility(at: LonLat, elements: OsmElement[]): Access
       const c = closestOnLine(origin, r);
       if (c.distance < best.distance) best = c;
     }
-    byCat.get(cat)!.push({ at: f.from(best.point), distance: Math.round(best.distance), areaHa: Math.round(areaHa * 10) / 10, ...(t.name ? { name: t.name } : {}) });
+    // Bezugspunkt in der Fläche: 0; sonst Abstand des Pins zum Grundstück (wie im Plan)
+    const distance = best.distance === 0 ? 0 : dist(best.point);
+    byCat.get(cat)!.push({ at: f.from(best.point), distance: Math.round(distance), areaHa: Math.round(areaHa * 10) / 10, ...(t.name ? { name: t.name } : {}) });
   }
 
   const topics: PoiTopic[] = CATEGORIES.map((category) => {
@@ -287,7 +311,7 @@ export function analyseAccessibility(at: LonLat, elements: OsmElement[]): Access
     };
   });
 
-  return { radius: RADIUS_M, method: 'airline', topics, greenShare300: greenShare(greenRings), source: OSM_SOURCE };
+  return { radius: RADIUS_M, method: 'airline', ...(usePlot ? { reference: 'plot-edge' as const } : {}), topics, greenShare300: greenShare(greenRings), source: OSM_SOURCE };
 }
 
 /** Anteil bewachsener Fläche im Kreis von 300 m: Raster mit 10 m Maschenweite, Punkt-in-Polygon */
@@ -319,14 +343,19 @@ function greenShare(rings: XY[][]): number | undefined {
  * Erreichbarkeit am Punkt: aus der eigenen OSM-Datei (osmDb.ts, Dok. 56 §7), wenn vorhanden – Millisekunden, keine fremden
  * Server, keine Koordinaten nach außen. Ohne Datei wie bisher über Overpass.
  */
-export async function accessibilityAt(deps: SiteDeps, at: LonLat, osmFile?: string): Promise<Accessibility> {
-  const local = osmFile ? osmElementsAround(osmFile, at, RADIUS_M) : null;
-  if (local) {
-    const a = analyseAccessibility(at, local.elements);
-    return { ...a, source: { ...OSM_SOURCE, ...(local.meta.osmDate ? { stand: formatDe(local.meta.osmDate) } : {}) } };
-  }
+export async function accessibilityAt(deps: SiteDeps, at: LonLat, osmFile?: string, plot?: AccessPlot | null): Promise<Accessibility> {
+  const local = osmFile ? localAccessibilityAt(osmFile, at, plot) : null;
+  if (local) return local;
   const elements = await fetchOverpass(deps, overpassQuery(at));
-  return analyseAccessibility(at, elements);
+  return analyseAccessibility(at, elements, plot);
+}
+
+/** nur aus der eigenen OSM-Datei (synchron, Millisekunden); null ohne Datei */
+export function localAccessibilityAt(osmFile: string, at: LonLat, plot?: AccessPlot | null): Accessibility | null {
+  const local = osmElementsAround(osmFile, at, RADIUS_M);
+  if (!local) return null;
+  const a = analyseAccessibility(at, local.elements, plot);
+  return { ...a, source: { ...OSM_SOURCE, ...(local.meta.osmDate ? { stand: formatDe(local.meta.osmDate) } : {}) } };
 }
 
 const formatDe = (iso: string) => {

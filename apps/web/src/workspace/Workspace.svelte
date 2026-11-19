@@ -15,6 +15,8 @@
   import StepPanel from './StepPanel.svelte';
   import Inspector from './Inspector.svelte';
   import PlanSheet from './PlanSheet.svelte';
+  import LocationSheet from './location/LocationSheet.svelte';
+  import { siteMap } from '../lib/workspace/siteMap.svelte';
   import { plan } from '../lib/workspace/planState.svelte';
   import UploadModal from './dialogs/UploadModal.svelte';
   import ShareDialog from './dialogs/ShareDialog.svelte';
@@ -25,9 +27,10 @@
   import CompareModal from './dialogs/CompareModal.svelte';
   import ShortcutsModal from './dialogs/ShortcutsModal.svelte';
   import Spinner from '../components/ui/Spinner.svelte';
+  import { projectLoad } from '../lib/workspace/projectLoad.svelte';
   import Button from '../components/ui/Button.svelte';
   import Icon from '../components/ui/Icon.svelte';
-  import { WorkspaceStore } from '../lib/workspace/store.svelte';
+  import { WorkspaceStore, STEPS, type Step } from '../lib/workspace/store.svelte';
   import { setWorkspace } from '../lib/workspace/context';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
   import { adoptionBlocks } from '../lib/workspace/adoptPlan';
@@ -129,12 +132,31 @@
     lastStep = st;
   });
 
-  // Leiste des eingeklappten Panels: Name des Schritts, Taste 1–4
-  const STEP_KEYS = ['site', 'design', 'plans', 'review'] as const;
-  const stepLabel = (s: (typeof STEP_KEYS)[number]) => ({ site: t('Site'), design: t('Massing'), plans: t('Floor plans'), review: t('Review') })[s];
+  // Leiste des eingeklappten Panels: Name des Schritts, Taste 1–5
+  const stepLabel = (s: Step) => ({ site: t('Site'), location: t('Location'), design: t('Massing'), plans: t('Floor plans'), review: t('Review') })[s];
+
+  // Standort-Tool (Dok. 59): Speicher öffnen, sobald das Projekt geladen ist (lädt den Analyseplan im Hintergrund, der
+  // Scan im Schritt „Standort“ ist dann meist schon fertig); beim Verlassen des Arbeitsbereichs schließen
+  $effect(() => {
+    if (ws.loading || ws.loadError || !ws.projectId) return;
+    const canEdit = !ws.readOnly && !ws.shareToken;
+    const shared = !!ws.shareToken;
+    const scenario = ws.evaluationId || null;
+    untrack(() => siteMap.open(ws.projectId, canEdit, shared, scenario, ws.shareToken));
+  });
+  // Plan beim Betreten des Schritts „Standort“ (und vor Reichweiten in 3D) erneut abfragen: der Server rechnet neu, wenn
+  // sich das Grundstück geändert hat; „noch kein Grundstück“ bleibt so nicht bis zum Neuladen der Seite stehen
+  $effect(() => {
+    const st = ws.step;
+    if (st === 'location' || (st === 'design' && siteMap.scene.on)) untrack(() => siteMap.revalidate());
+  });
+  onDestroy(() => siteMap.close());
+  onDestroy(() => projectLoad.cancel());
 
   const offs: (() => void)[] = [];
   onMount(() => {
+    // Ladebild (App.svelte) nur beim Öffnen des Projekts; Variantenwechsel und Neuladen zeigen den kleinen Kreisel
+    projectLoad.begin(ws.projectId);
     void ws.load();
     joinProjectRoom(ws.projectId);
     offs.push(
@@ -180,11 +202,48 @@
     return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
   }
 
+  function pickStep(step: Step) {
+    if (ws.step === step) ws.setPanelOpen(!ws.panelOpen);
+    else ws.setStep(step);
+  }
+
+  /** Tasten im Schritt „Standort“; true = behandelt oder bewusst ignoriert (nicht an die 3D-Szene weiterreichen) */
+  function locationKey(e: KeyboardEvent, mod: boolean): boolean {
+    const k = e.key;
+    if (mod && (k === 's' || k === 'S')) return false;
+    // Rückgängig/Wiederholen der Plan-Änderungen (Skizzen, Achsen, Grünzüge). Der Plan behandelt die Tasten selbst, solange
+    // sein Skizzen-Werkzeug eingehängt ist (dann kommen sie hier nicht an); in den Schichten fehlt es – dann hier.
+    if (mod && !e.defaultPrevented && (k === 'z' || k === 'Z' || k === 'y' || k === 'Y')) {
+      e.preventDefault();
+      if ((k === 'z' || k === 'Z') && !e.shiftKey) siteMap.undoEdits();
+      else siteMap.redoEdits();
+      return true;
+    }
+    if (mod) return true;
+    if (['1', '2', '3', '4', '5', '6', '?'].includes(k) && !e.altKey) return false;
+    if (k === 'Escape') {
+      // erst Werkzeug, dann Auswahl aufheben (der Plan kann dieselbe Taste schon behandelt haben: dann ist nichts mehr zu tun)
+      if (siteMap.tool !== 'select') siteMap.tool = 'select';
+      else if (siteMap.selectedShape) siteMap.selectedShape = null;
+      else if (siteMap.selectedPoi) siteMap.selectPoi(null);
+      return true;
+    }
+    if ((k === 'Delete' || k === 'Backspace') && siteMap.selectedShape && siteMap.canEdit) {
+      e.preventDefault();
+      siteMap.removeShape(siteMap.selectedShape);
+      siteMap.selectedShape = null;
+      return true;
+    }
+    return true;
+  }
+
   function onKeydown(e: KeyboardEvent) {
     if (isTyping(e) || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
     // Grundriss-Editor aktiv: Tasten gehören dem Editor (Strg+Z, Entf, Pfeile) – sonst träfen sie Variante bzw. gewähltes Gebäude
     if (plan.editing) return;
     const mod = e.metaKey || e.ctrlKey;
+    // Schritt „Standort“: das Blatt deckt die Szene ab – Kamera-, Objekt- und Rückgängig-Tasten der 3D-Szene greifen nicht
+    if (ws.step === 'location' && locationKey(e, mod)) return;
     if (viewport?.handleKey(e)) {
       e.preventDefault();
       return;
@@ -226,11 +285,9 @@
       }
     } else if (k === 'Enter' && ws.tool === 'select' && !mod) {
       ws.setTool(ws.lastTool);
-    } else if (['1', '2', '3', '4'].includes(k) && !mod && !e.altKey) {
-      const step = (['site', 'design', 'plans', 'review'] as const)[Number(k) - 1];
-      if (ws.step === step) ws.setPanelOpen(!ws.panelOpen);
-      else ws.setStep(step);
-    } else if (k === '5' && !mod && !e.altKey) {
+    } else if (['1', '2', '3', '4', '5'].includes(k) && !mod && !e.altKey) {
+      pickStep(STEPS[Number(k) - 1]);
+    } else if (k === '6' && !mod && !e.altKey) {
       // KI-Assistent klappt wie die Schritt-Panels ein und aus
       toggleAgent();
     } else if ((k === 'b' || k === 'B') && !mod && !ws.readOnly) {
@@ -292,7 +349,9 @@
     <div class="desktop-hint" role="status">{t('Use PLOTRA on desktop to generate more scenarios')}</div>
   {/if}
 
-  {#if ws.loading}
+  {#if ws.loading && projectLoad.open}
+    <div class="center"></div>
+  {:else if ws.loading}
     <div class="center"><Spinner size={32} label={t('Loading scenario')} /><p class="muted">{t('Setting up your project')}</p></div>
   {:else if ws.loadError}
     <div class="center">
@@ -328,7 +387,7 @@
           />
         {:else}
           <!-- eingeklapptes Panel: schmale Leiste an seiner Stelle, damit sichtbar bleibt, wie es zurückkommt -->
-          <button class="panel-reopen hk-float" aria-expanded="false" use:tooltip={{ text: t('Show panel'), shortcut: `${STEP_KEYS.indexOf(ws.step) + 1}`, placement: 'right' }} onclick={() => ws.setPanelOpen(true)}>
+          <button class="panel-reopen hk-float" aria-expanded="false" use:tooltip={{ text: t('Show panel'), shortcut: `${STEPS.indexOf(ws.step) + 1}`, placement: 'right' }} onclick={() => ws.setPanelOpen(true)}>
             <span>{stepLabel(ws.step)}</span>
             <Icon name="chevron-right" size={16} />
           </button>
@@ -336,7 +395,11 @@
         {#if ws.step === 'plans' && plan.sheet}
           <PlanSheet />
         {/if}
-        {#if width >= 768}
+        {#if ws.step === 'location'}
+          <LocationSheet />
+        {/if}
+        <!-- Schritt „Standort“: kein Inspektor, keine Szenen-Werkzeuge – das Blatt deckt die Szene ab -->
+        {#if width >= 768 && ws.step !== 'location'}
           <Inspector
             {contextSelection}
             onClear={() => {
@@ -349,13 +412,15 @@
           />
         {/if}
 
-        {#if !ws.readOnly}
+        {#if !ws.readOnly && ws.step !== 'location'}
           <ToolPrompt />
           <ParcelBar />
           <BottomToolbar />
         {/if}
-        <ViewToolbar onShortcuts={() => (shortcutsOpen = true)} />
-        <SceneLegend />
+        {#if ws.step !== 'location'}
+          <ViewToolbar onShortcuts={() => (shortcutsOpen = true)} />
+          <SceneLegend />
+        {/if}
 
         {#if floatingOpen}
           <AgentPanel
@@ -369,7 +434,7 @@
           />
         {/if}
         {#if !docked && !floatingOpen}
-          <button class="agent-fab hk-float" aria-label={t('Open AI assistant')} use:tooltip={{ text: t('AI assistant'), description: t('Ask, explain, change the scenario'), shortcut: '5', placement: 'top' }} onclick={toggleAgent}>
+          <button class="agent-fab hk-float" class:on-sheet={ws.step === 'location'} aria-label={t('Open AI assistant')} use:tooltip={{ text: t('AI assistant'), description: t('Ask, explain, change the scenario'), shortcut: '6', placement: 'top' }} onclick={toggleAgent}>
             <Icon name="chat" size={20} />
           </button>
         {/if}
@@ -512,8 +577,10 @@
     font-size: 13px;
     color: var(--tinte);
   }
+  /* schmal: über der unteren Werkzeugleiste. Im Schritt „Standort“ gibt es keine – der Knopf bleibt unten in der Ecke, wo
+     das Blatt ihm Platz lässt (LocationSheet: --loc-safe-bottom-left) */
   @media (max-width: 640px) {
-    .agent-fab {
+    .agent-fab:not(.on-sheet) {
       bottom: 4.5rem;
     }
   }

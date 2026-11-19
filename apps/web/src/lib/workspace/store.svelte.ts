@@ -7,6 +7,7 @@ import { basicFloors, createFromDraw, registerBuildingNumbering } from './factor
 import type { JoinResult } from './joinBuildings';
 import type { AdoptBlock } from './adoptPlan';
 import { ContextTreesStore } from './contextTrees.svelte';
+import { projectLoad } from './projectLoad.svelte';
 import type { SceneLayers } from '../scene/layers/sceneLayers.svelte';
 import type { ReferenceSync } from '../scene/layers/imageOverlays';
 import type {
@@ -60,7 +61,10 @@ export function defaultSun(): SunSettings {
 /** 'measure': Messwerkzeug (Strecken im Viewport, Werkzeugkasten Bearbeiten) */
 export type Tool = 'select' | 'building' | 'zone' | 'measure';
 /** workflow step of the workspace (redesign 2026-11-09): orders panels and tools, never hides data */
-export type Step = 'site' | 'design' | 'plans' | 'review';
+/** 'location' (Standort-Tool, Dok. 59, 18.11.2026): eigener Schritt zwischen Grundstück und Baukörper */
+export type Step = 'site' | 'location' | 'design' | 'plans' | 'review';
+/** Reihenfolge der Schrittleiste (Tasten 1–5) */
+export const STEPS: Step[] = ['site', 'location', 'design', 'plans', 'review'];
 export type BuildingMode = 'polyline' | 'polygon';
 export type ZoneTool = ZoneType | 'parking' | 'road' | 'park';
 export type SaveState = 'saved' | 'dirty' | 'saving' | 'failed' | 'blocked' | 'offline';
@@ -94,7 +98,7 @@ export class WorkspaceStore {
 
   selectedId = $state<string | null>(null);
   hoverId = $state<string | null>(null);
-  step = $state<Step>(((v) => (['site', 'design', 'plans', 'review'].includes(v) ? v : 'design'))(storage.get<string>('workspaceStep', 'design')) as Step);
+  step = $state<Step>(((v) => ((STEPS as string[]).includes(v) ? v : 'design'))(storage.get<string>('workspaceStep', 'design')) as Step);
   /** left step panel open (collapsed state persisted) */
   panelOpen = $state<boolean>(storage.get<boolean>('stepPanelOpen', true));
   setPanelOpen(v: boolean) {
@@ -244,16 +248,20 @@ export class WorkspaceStore {
     this.loadError = null;
     this.evaluationId = evaluationId;
     try {
+      // Ladebild (projectLoad): Projekt und Variante melden sich einzeln fertig
       const [project, evaluation] = await Promise.all([
-        this.project?._id === this.projectId ? Promise.resolve(this.project) : projectApi.get(this.projectId),
-        evaluationApi.get(evaluationId)
+        (this.project?._id === this.projectId ? Promise.resolve(this.project) : projectApi.get(this.projectId)).then((p) => (projectLoad.done('project'), p)),
+        evaluationApi.get(evaluationId).then((e) => (projectLoad.done('scenario'), e))
       ]);
       this.project = project;
+      projectLoad.name = project.name ?? '';
       this.applyEvaluation(evaluation);
+      projectLoad.start('scene');
       storage.set('lastScenarioByProject', { ...storage.get<Record<string, string>>('lastScenarioByProject', {}), [this.projectId]: evaluationId });
     } catch (e) {
       this.loadError = tServer((e as Error).message) || t('Could not load the scenario.');
       if ((e as ApiError).status === Status.UpgradeEvaluationFailed) this.loadError = t('Scenario is outdated. Please create a new one or contact support.');
+      projectLoad.cancel();
     } finally {
       this.loading = false;
     }

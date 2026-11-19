@@ -21,7 +21,9 @@ const FORWARDED = [
   'contextReady',
   'contextFailed',
   'floorPlanProgress',
-  'floorPlanReady'
+  'floorPlanReady',
+  'siteMapUpdated',
+  'siteMapEditsUpdated'
 ];
 
 export function connectSocket() {

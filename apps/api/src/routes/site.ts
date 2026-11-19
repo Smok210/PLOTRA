@@ -5,7 +5,9 @@
  *   POST /api/site-analysis/:projectId/refresh  → startet einen neuen Lauf (Ergebnis per Ereignis siteAnalysisUpdated)
  *
  * Der GET-Abruf startet einen Lauf, wenn noch kein passendes Ergebnis vorliegt, und wartet höchstens kurz darauf. Gesendet
- * werden an die Dienste nur Koordinaten. Die Werte sind orientierend und ersetzen weder Gutachten noch Planungsauskunft.
+ * werden an die Dienste nur Koordinaten. `?scenario=<evaluationId>` (optional): die Luftlinien der Erreichbarkeit beziehen sich auf das
+ * Grundstück dieses Szenarios – dasselbe wie im Standort-Plan (GET /api/site-map/:projectId?scenario=…); ohne Angabe das des
+ * zuletzt bearbeiteten. Die Werte sind orientierend und ersetzen weder Gutachten noch Planungsauskunft.
  */
 import { Router } from 'express';
 import type { Ctx } from '../context.js';
@@ -21,6 +23,9 @@ const REFRESH_PER_HOUR = 30;
 /** so lange wartet der GET-Abruf auf einen laufenden Lauf (ms), danach antwortet er mit status 'running' */
 const WAIT_MS = 1500;
 
+/** `?scenario=<evaluationId>` prüfen; ungültig oder fehlend: null (zuletzt bearbeitetes Szenario) */
+const scenarioOf = (sc: unknown): string | null => (typeof sc === 'string' && /^[\w-]{1,64}$/.test(sc) ? sc : null);
+
 export function siteRouter(ctx: Ctx): Router {
   const r = Router();
   const perHour = createLimiter(REFRESH_PER_HOUR, 60 * 60 * 1000);
@@ -29,14 +34,16 @@ export function siteRouter(ctx: Ctx): Router {
   r.get('/site-analysis/:projectId', async (req, res) => {
     const projectId = req.params.projectId as string;
     const access = requireProject(ctx, authOf(req).user.id, projectId);
-    let analysis = cachedSiteAnalysis(ctx, projectId);
+    const scenarioId = scenarioOf(req.query.scenario);
+    let analysis = cachedSiteAnalysis(ctx, projectId, scenarioId);
     // Leserechte genügen zum Ansehen; einen Lauf starten nur Mitglieder mit Schreibrecht
     // fehlende Teile (Dienst war nicht erreichbar) frühestens nach 10 min automatisch neu versuchen; sofort nur per „Neu laden“
     const retryFailed = !!analysis && (analysis.failed.length > 0 || !!analysis.pending?.length) && Date.now() - Date.parse(analysis.computedAt) > RETRY_FAILED_AFTER_MS;
     if ((!analysis || retryFailed) && !siteAnalysisRunning(projectId) && access.permissions.includes(PERMISSIONS.UPDATE_PROJECT)) {
-      const job = startSiteAnalysis(ctx, projectId);
+      const job = startSiteAnalysis(ctx, projectId, false, scenarioId);
       const done = await Promise.race([job, new Promise<'wait'>((ok) => setTimeout(() => ok('wait'), WAIT_MS))]);
-      if (done !== 'wait' && done) analysis = done;
+      // ein schon laufender Lauf kann für ein anderes Grundstück gestartet sein: Luftlinien für dieses Szenario neu beziehen
+      if (done !== 'wait' && done) analysis = cachedSiteAnalysis(ctx, projectId, scenarioId) ?? done;
     }
     res.setHeader('Cache-Control', 'no-store');
     res.json({ status: siteAnalysisRunning(projectId) ? 'running' : analysis ? 'ready' : 'none', analysis });
@@ -51,7 +58,7 @@ export function siteRouter(ctx: Ctx): Router {
       res.setHeader('Retry-After', String(limit.retryAfterSec));
       throw new HttpError(429, 'Hourly limit for site analyses reached.', { retryAfter: limit.retryAfterSec });
     }
-    void startSiteAnalysis(ctx, projectId, true);
+    void startSiteAnalysis(ctx, projectId, true, scenarioOf(req.query.scenario));
     res.json({ status: 'running' });
   });
 

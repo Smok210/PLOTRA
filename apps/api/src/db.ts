@@ -299,6 +299,33 @@ CREATE TABLE IF NOT EXISTS site_analysis (
   updated_at TEXT NOT NULL
 );
 
+-- Standort-Tool (Dok. 59): 2D-Analyseplan je Projekt und Grundstück (SiteMap als JSON; Varianten mit eigener Grundstücksgrenze
+-- haben eigene Zeilen), Revision des Verfahrens; Änderungen des Nutzers (ausgeblendete/verschobene Achsen und Grünzüge,
+-- Skizzen) je Projekt getrennt, damit sie Neuberechnungen überleben
+CREATE TABLE IF NOT EXISTS site_map (
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  plot_hash TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  data TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  -- Stand der Grundlagen-Dateien (plan.sqlite/pois.sqlite), aus denen der Plan gerechnet wurde; nach dem Neuaufbau neu rechnen
+  data_stamp TEXT,
+  PRIMARY KEY (project_id, plot_hash)
+);
+-- version: steigt mit jedem Speichern; ältere Stände in site_map_edits_log (Basis für das Zusammenführen gleichzeitiger Änderungen)
+CREATE TABLE IF NOT EXISTS site_map_edits (
+  project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+  data TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS site_map_edits_log (
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  version INTEGER NOT NULL,
+  data TEXT NOT NULL,
+  PRIMARY KEY (project_id, version)
+);
+
 CREATE TABLE IF NOT EXISTS floorplan_cache (
   key TEXT PRIMARY KEY,
   dto TEXT NOT NULL,
@@ -468,6 +495,15 @@ function migrate(db: DB) {
   if (!lp.has('gate')) db.exec("ALTER TABLE learned_preferences ADD COLUMN gate TEXT NOT NULL DEFAULT 'none'");
   if (!lp.has('gate_detail')) db.exec("ALTER TABLE learned_preferences ADD COLUMN gate_detail TEXT NOT NULL DEFAULT '{}'");
   migratePlanTypes(db);
+  // Standort-Tool: site_map hatte anfangs eine Zeile je Projekt; jetzt je (Projekt, Grundstück). Reiner Rechenspeicher – neu anlegen
+  const sm = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'site_map'").get() as { sql: string } | undefined;
+  if (sm && !sm.sql.includes('PRIMARY KEY (project_id, plot_hash)')) {
+    db.exec(`DROP TABLE site_map;
+      CREATE TABLE site_map (project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, plot_hash TEXT NOT NULL, revision INTEGER NOT NULL, data TEXT NOT NULL, updated_at TEXT NOT NULL, data_stamp TEXT, PRIMARY KEY (project_id, plot_hash));`);
+  }
+  // Stand der Grundlagen je Plan (ältere Zeilen ohne Stand werden beim nächsten Abruf einmal neu gerechnet)
+  if (!cols('site_map').has('data_stamp')) db.exec('ALTER TABLE site_map ADD COLUMN data_stamp TEXT');
+  if (!cols('site_map_edits').has('version')) db.exec('ALTER TABLE site_map_edits ADD COLUMN version INTEGER NOT NULL DEFAULT 0');
   const ln = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'learning_notices'").get() as { sql: string } | undefined;
   if (ln && !ln.sql.includes('gate-failed')) {
     db.exec(`BEGIN;

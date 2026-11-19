@@ -345,7 +345,8 @@ export class SceneLayers {
     const url = next.imageUrl;
     idle(() => {
       void cachedImage(url)
-        .catch(() => undefined)
+        // fehlgeschlagene Bilder merken – sonst fordert die nächste Leerlaufrunde dieselbe URL endlos neu an
+        .catch(() => void this.failedUrls.add(url))
         .finally(() => {
           this.prefetching = false;
           if (!this.disposed) this.schedulePrefetch();

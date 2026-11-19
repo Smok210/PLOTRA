@@ -1,0 +1,1079 @@
+<script lang="ts" module>
+  import { getContext } from 'svelte';
+  import type { Pt } from '../../lib/workspace/siteMapDraw';
+
+  /** Schnittstelle für Ebenen über dem Plan (Skizzieren, Bearbeiten, Blattexport) */
+  export interface LocationMapApi {
+    /** Bildschirmpunkt (clientX/clientY) → Planmeter (x Ost, y Nord) */
+    toMap(clientX: number, clientY: number): Pt;
+    /** Planmeter → Punkt relativ zur linken oberen Ecke des Plans (px) */
+    toScreen(x: number, y: number): Pt;
+    /** Planmeter → Koordinaten der Ebene `overlay` (dort gilt: x·k, −y·k; die Verschiebung macht die Gruppe) */
+    toLayer(x: number, y: number): Pt;
+    /** aktueller Maßstab (px je m) */
+    readonly k: number;
+    /** das SVG-Element (z. B. für den Blattexport) */
+    svg(): SVGSVGElement | null;
+    fit(): void;
+  }
+  export const LOCATION_MAP_CTX = Symbol('locationMap');
+  /** in Komponenten innerhalb von `overlay`/`hud` */
+  export function getLocationMap(): LocationMapApi | undefined {
+    return getContext<LocationMapApi | undefined>(LOCATION_MAP_CTX);
+  }
+</script>
+
+<script lang="ts">
+  // Standort-Tool (Dok. 59): der 2D-Analyseplan in der Mitte des Schritts „Standort“. Liest den Speicher `siteMap`
+  // (Plan, Änderungen, Ansicht, Fortbewegung, Themen, Ebenen, gewähltes Ziel, Werkzeug, Scan-Lauf) und zeichnet als SVG:
+  //   – Grund: Schwarzplan in Planmetern in einer skalierten Gruppe (ein Pfad je Klasse, Detailstufe nach Maßstab);
+  //   – darüber eine Bildschirmebene (nur verschoben, Koordinaten x·k / −y·k), damit Linien, Pfeile, Pins und Schrift bei
+  //     jedem Zoom scharf und gleich groß bleiben. Beim Verschieben ändert sich nur das transform-Attribut.
+  //   – fünf Ansichten wie im Mockup (Dok. 59): Erreichbarkeit, Wege, Netz & Struktur, Schichten, Umgebungs-Scan.
+  // Bedienung: Ziehen verschiebt, Mausrad/Zwei-Finger-Geste zoomt, Knöpfe +/−/Einpassen, Pfeiltasten/+/−/0 per Tastatur.
+  // Anfangs eingepasst auf die größte Isochrone der gewählten Fortbewegung (15 min zu Fuß / 6 min Rad). Ebenen über dem Plan kommen über `overlay` (SVG, Bildschirmebene)
+  // und `hud` (HTML) und erreichen die Umrechnung über das Argument oder getLocationMap().
+  // Ohne Plan, solange gerechnet wird, läuft der Umgebungs-Scan als Ladeanzeige (`loading` erzwingt das).
+  import { onDestroy, setContext, untrack, type Snippet } from 'svelte';
+  import { siteMap, viewLabel, viewCaption, type LayerSheet, type MapView } from '../../lib/workspace/siteMap.svelte';
+  import type { MapPoi, SiteMap, TravelMode } from '../../lib/workspace/siteMapTypes';
+  import { siteAnalysis, categoryLabel, type PoiGroup } from '../../lib/workspace/siteAnalysis.svelte';
+  import {
+    applyEdits,
+    basePaths,
+    bboxFlat,
+    cleanIsochrones,
+    cullPins,
+    fitView,
+    flatPath,
+    formatRoute,
+    isoLabelItems,
+    layerClipRings,
+    lodTolerance,
+    netMinutes,
+    pinBox,
+    placeLabels,
+    poisInReach,
+    routeFor,
+    textWidth,
+    type Box,
+    type PlacedLabel
+  } from '../../lib/workspace/siteMapDraw';
+  import { formatNumber } from '../../lib/util/math';
+  import { t } from '../../lib/i18n/index.svelte';
+  import IconButton from '../../components/ui/IconButton.svelte';
+  import PoiSymbols, { PIN_PATH } from './map/PoiSymbols.svelte';
+  import MapBase from './map/MapBase.svelte';
+  import Pins, { type PinItem } from './map/Pins.svelte';
+  import ReachLayer from './map/ReachLayer.svelte';
+  import RoutesLayer from './map/RoutesLayer.svelte';
+  import NetworkLayer from './map/NetworkLayer.svelte';
+  import ScanLayer from './map/ScanLayer.svelte';
+  import LayersStack from './map/LayersStack.svelte';
+  import SketchLayer from './map/SketchLayer.svelte';
+  import MapFurniture from './map/MapFurniture.svelte';
+  import MapLegend from './map/MapLegend.svelte';
+  import SketchEditor from './SketchLayer.svelte';
+  import { siteMapContext, TERRAIN_CREDIT } from '../../lib/workspace/siteMapContext.svelte';
+
+  interface Props {
+    /** Plan statt siteMap.map (Vorschau, Tests, Blattexport) */
+    map?: SiteMap | null;
+    /** Ladeanzeige erzwingen (Umgebungs-Scan mit endlos drehendem Strahl) */
+    loading?: boolean;
+    /** ohne Bedienung und Animation (Blattexport); Scan zeigt alle Ziele */
+    still?: boolean;
+    /** feste Größe (px), sonst füllt der Plan sein Elternelement */
+    width?: number;
+    height?: number;
+    /** Ansichtstitel oben links (im Schritt zeigt ihn die Kopfzeile des Blatts, daher aus) */
+    caption?: boolean;
+    /** Zoomknöpfe und Legende */
+    controls?: boolean;
+    legendOpen?: boolean;
+    /** SVG über dem Plan, in Koordinaten der Bildschirmebene (api.toLayer) */
+    overlay?: Snippet<[LocationMapApi]>;
+    /** HTML über dem Plan (z. B. Texteingabe der Skizzen) */
+    hud?: Snippet<[LocationMapApi]>;
+    /** Fortschritt des Scans (0–1), z. B. für die Zählung in der rechten Spalte */
+    onscan?: (fraction: number) => void;
+    /** Untertitel der Ebene „Planungsrecht“; Standard aus der Standortanalyse (§ 30/34/35) */
+    planningNote?: string;
+    /** Ansicht statt siteMap.view (Blattexport je Ansicht) */
+    view?: MapView;
+    /** fester Ausschnitt statt Einpassen (Blattexport im Maßstab): k px/m, Mitte (cx, cy) in Planmetern */
+    fixed?: { k: number; cx: number; cy: number };
+    /** Fortbewegung, Themen, Ebenen und gewähltes Ziel statt des Speichers (Berichtsblätter mit festgehaltenem Stand) */
+    mode?: TravelMode;
+    groups?: PoiGroup[];
+    sheets?: LayerSheet[];
+    selected?: string | null;
+  }
+  let {
+    map: mapProp = undefined,
+    loading = false,
+    still = false,
+    width,
+    height,
+    caption = false,
+    controls = true,
+    // ohne Vorgabe entscheidet die Breite des Plans (nicht des Fensters): unter LEGEND_OPEN_MIN_W startet die Legende
+    // eingeklappt (Telefon, Tablet, schmale Mittelspalte), sonst verdeckt sie einen Großteil des Plans
+    legendOpen = $bindable<boolean | undefined>(undefined),
+    overlay,
+    hud,
+    onscan,
+    planningNote,
+    view: viewProp = undefined,
+    fixed = undefined,
+    mode: modeProp = undefined,
+    groups: groupsProp = undefined,
+    sheets: sheetsProp = undefined,
+    selected: selectedProp = undefined
+  }: Props = $props();
+
+  const pid = $props.id();
+  const uid = 'lm' + pid.replace(/[^a-zA-Z0-9_-]/g, '');
+
+  /* ---------------- Daten ---------------- */
+  const m = $derived(mapProp !== undefined ? mapProp : siteMap.map);
+  const busy = $derived(loading || (!m && (siteMap.status === 'loading' || siteMap.status === 'running' || siteMap.status === 'idle')));
+  const view = $derived<MapView>(busy ? 'scan' : (viewProp ?? siteMap.view));
+  const mode = $derived(modeProp ?? siteMap.mode);
+  const reach = $derived(m?.reach[mode]);
+  const groups = $derived(groupsProp ?? siteMap.groups);
+  const sheets = $derived(sheetsProp ?? siteMap.sheets);
+  const selectedId = $derived(selectedProp !== undefined ? selectedProp : siteMap.selectedPoi);
+  const edited = $derived(m ? applyEdits(m.structure, siteMap.edits) : { axes: [], corridors: [] });
+  const poiById = $derived(new Map((m?.pois ?? []).map((p) => [p.id, p])));
+  const selected = $derived(selectedId ? (poiById.get(selectedId) ?? null) : null);
+  const plotBox = $derived(m ? bboxFlat([m.base.plot]) : null);
+  const stand = $derived(m?.sources.find((s) => s.id === 'osm')?.stand ?? m?.sources[0]?.stand ?? m?.computedAt);
+  const planPara = $derived.by(() => {
+    const p = siteAnalysis.analysis?.planning?.hint.paragraph;
+    return p && p !== 'unknown' ? p : undefined;
+  });
+  const planNote = $derived.by(() => {
+    if (planningNote) return planningNote;
+    const p = siteAnalysis.analysis?.planning?.hint.paragraph;
+    return p && p !== 'unknown' ? t('§ {p} BauGB (indicative)', { p }) : undefined;
+  });
+
+  /**
+   * Schichten: Inhalte, die der Plan nicht mitbringt (siteMapContext) – Höhenlinien aus dem Höhenmodell der App, falls der Plan
+   * keine hat, und die Kartenbilder der Planungsebenen des Projekts. Geladen nur vom Live-Plan (Vorschau und Blattexport
+   * lesen den Zwischenspeicher); nicht in geteilten Ansichten (die Ebenen des Projekts brauchen eine Anmeldung).
+   */
+  const terrainExtra = $derived(m && !m.base.contours.length ? siteMapContext.terrainFor(m.base.origin) : undefined);
+  const layerMap = $derived.by((): SiteMap | null => {
+    if (!m || !terrainExtra?.contours.length) return m ?? null;
+    return {
+      ...m,
+      base: { ...m.base, contours: terrainExtra.contours },
+      layers: { ...m.layers, terrainRange: m.layers.terrainRange ?? Math.round(terrainExtra.range * 10) / 10 }
+    };
+  });
+  const planningRasters = $derived(view === 'layers' && !siteMap.sharedView ? siteMapContext.planningFor(siteMap.projectId, m?.base.origin) : []);
+  $effect(() => {
+    if (!m || view !== 'layers' || mapProp !== undefined) return;
+    if (sheets.includes('ground') && !m.base.contours.length) siteMapContext.ensureTerrain(m.base.origin);
+    if (sheets.includes('planning') && siteMap.projectId && !siteMap.sharedView) siteMapContext.ensurePlanning(siteMap.projectId, m.base.origin);
+  });
+
+  /* ---------------- Ausschnitt ---------------- */
+  let cw = $state(0);
+  let ch = $state(0);
+  const W = $derived(width ?? cw);
+  const H = $derived(height ?? ch);
+  const K_MAX = 6;
+  const kMinFor = (mp: SiteMap | null | undefined, w: number, h: number) => Math.max(0.01, Math.min(w, h) / (2 * (mp?.base.radius ?? 1600) * 1.25));
+
+  /**
+   * Rahmen zum Einpassen: größte Isochrone der Fortbewegung (15 min zu Fuß, 6 min Rad) und Grundstück; ohne Plan ein Umkreis
+   * von gut 1 km. Ohne Isochronen der Fortbewegung die zu Fuß.
+   */
+  function fitBoxFor(mp: SiteMap | null | undefined, md: TravelMode): Box {
+    if (!mp) return { x: -1150, y: -1150, w: 2300, h: 2300 };
+    const src = mp.reach[md]?.isochrones.length ? mp.reach[md].isochrones : mp.reach.walk.isochrones;
+    const isos = [...src].sort((a, b) => b.minutes - a.minutes);
+    const b = bboxFlat([...(isos[0]?.rings ?? []), mp.base.plot]);
+    return b && b.w > 50 ? b : { x: -900, y: -900, w: 1800, h: 1800 };
+  }
+  function fitFor(mp: SiteMap | null | undefined, w: number, h: number) {
+    if (fixed) return { k: fixed.k, tx: w / 2 - fixed.cx * fixed.k, ty: h / 2 + fixed.cy * fixed.k };
+    const c = fitBoxFor(mp, mode);
+    const v = fitView(c, w, h, Math.min(48, Math.min(w, h) * 0.06));
+    const kk = Math.min(K_MAX, Math.max(kMinFor(mp, w, h), v.k));
+    return { k: kk, tx: w / 2 - (c.x + c.w / 2) * kk, ty: h / 2 + (c.y + c.h / 2) * kk };
+  }
+  // feste Größe (Blattexport, Server-Rendering): sofort eingepasst, ohne auf den ersten Effekt zu warten
+  const init = untrack(() => (width && height ? fitFor(m, width, height) : { k: 0.3, tx: 0, ty: 0 }));
+  let k = $state(init.k);
+  let tx = $state(init.tx);
+  let ty = $state(init.ty);
+  let svgEl = $state<SVGSVGElement | null>(null);
+  let userMoved = false;
+  let fittedOrigin = '';
+  let fittedMode: TravelMode | '' = '';
+
+  const kMin = $derived(kMinFor(m, W, H));
+  /** ab dieser Planbreite (px) ist die Legende anfangs aufgeklappt */
+  const LEGEND_OPEN_MIN_W = 720;
+  const legendShown = $derived(legendOpen ?? W >= LEGEND_OPEN_MIN_W);
+  /** Legende der Schichten-Ansicht (unten rechts, s. MapLegend .right: right 12 px, bottom 32 px) – der Stapel hält sie frei */
+  let legendW = $state(0);
+  let legendH = $state(0);
+  const legendBox = $derived<Box | undefined>(
+    controls && !busy && view === 'layers' && legendW > 0 && legendH > 0 ? { x: W - 12 - legendW, y: H - 32 - legendH, w: legendW, h: legendH } : undefined
+  );
+  /** Zoom relativ zum Einpassen (1 = eingepasst) – „Netz & Struktur“ zeigt Erschließungsachsen erst beim Hineinzoomen */
+  const zoom = $derived(view === 'network' && W > 0 && H > 0 && !fixed ? k / fitFor(m, W, H).k : 1);
+  /** Bezugsfläche der Achsengewichtung: 10-Minuten-Fläche zu Fuß (geglättet, wie der Schichtenstapel) */
+  const tenMin = $derived(view === 'network' && m ? layerClipRings(m.reach) : undefined);
+
+  function fit() {
+    if (W <= 0 || H <= 0) return;
+    const v = fitFor(m, W, H);
+    k = v.k;
+    tx = v.tx;
+    ty = v.ty;
+    userMoved = false;
+  }
+  // einpassen: beim ersten Plan und bei neuem Ort immer; bei Größenänderung und beim Wechsel der Fortbewegung (Rad reicht
+  // weiter als zu Fuß) nur, solange der Nutzer nicht selbst verschoben oder gezoomt hat
+  $effect(() => {
+    const w = W;
+    const h = H;
+    const key = m ? m.base.origin.join(',') : 'none';
+    const md = mode;
+    if (w <= 0 || h <= 0) return;
+    untrack(() => {
+      if (key !== fittedOrigin || !userMoved) {
+        fittedOrigin = key;
+        fittedMode = md;
+        fit();
+      } else if (md !== fittedMode) fittedMode = md;
+    });
+  });
+
+  function clampK(v: number) {
+    return Math.min(K_MAX, Math.max(kMin, v));
+  }
+  function zoomAt(sx: number, sy: number, factor: number) {
+    const nk = clampK(k * factor);
+    if (nk === k) return;
+    tx = sx - (sx - tx) * (nk / k);
+    ty = sy - (sy - ty) * (nk / k);
+    k = nk;
+    userMoved = true;
+  }
+  function zoomButton(f: number) {
+    zoomAt(W / 2, H / 2, f);
+  }
+
+  const api: LocationMapApi = {
+    toMap(clientX, clientY) {
+      const r = svgEl?.getBoundingClientRect();
+      const sx = clientX - (r?.left ?? 0);
+      const sy = clientY - (r?.top ?? 0);
+      return [(sx - tx) / k, -(sy - ty) / k];
+    },
+    toScreen: (x, y) => [x * k + tx, -y * k + ty],
+    toLayer: (x, y) => [x * k, -y * k],
+    get k() {
+      return k;
+    },
+    svg: () => svgEl,
+    fit
+  };
+  setContext(LOCATION_MAP_CTX, api);
+  export const toMap = api.toMap;
+  export const toScreen = api.toScreen;
+  export function svgElement() {
+    return svgEl;
+  }
+  export function fitToView() {
+    fit();
+  }
+
+  /* ---------------- Bedienung ---------------- */
+  const pointers = new Map<number, { x: number; y: number }>();
+  let dragDist = 0;
+  let pinch: { d: number; mx: number; my: number } | null = null;
+  const pannable = $derived(!still && view !== 'layers' && !!m);
+
+  function local(e: PointerEvent | WheelEvent | MouseEvent) {
+    const r = svgEl!.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+  function onpointerdown(e: PointerEvent) {
+    if (!pannable || e.defaultPrevented || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    pointers.set(e.pointerId, local(e));
+    dragDist = 0;
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+    }
+  }
+  function onpointermove(e: PointerEvent) {
+    const prev = pointers.get(e.pointerId);
+    if (!prev) return;
+    const p = local(e);
+    pointers.set(e.pointerId, p);
+    if (pointers.size === 1) {
+      tx += p.x - prev.x;
+      ty += p.y - prev.y;
+      dragDist += Math.abs(p.x - prev.x) + Math.abs(p.y - prev.y);
+      if (dragDist > 3) userMoved = true;
+    } else if (pointers.size === 2 && pinch) {
+      const [a, b] = [...pointers.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      tx += mx - pinch.mx;
+      ty += my - pinch.my;
+      zoomAt(mx, my, d / Math.max(1, pinch.d));
+      pinch = { d, mx, my };
+      dragDist += 10;
+    }
+  }
+  function onpointerup(e: PointerEvent) {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
+    // Klick ins Leere hebt die Auswahl auf
+    if (pointers.size === 0 && dragDist <= 3 && !e.defaultPrevented) {
+      if (siteMap.selectedPoi) siteMap.selectedPoi = null;
+      if (siteMap.tool === 'edit' && siteMap.selectedShape) siteMap.selectedShape = null;
+    }
+  }
+
+  // Mausrad: nicht passiv (Seite soll nicht scrollen); Zoom einmal je Bild gebündelt
+  let wheelAcc = 0;
+  let wheelAt = { x: 0, y: 0 };
+  let wheelRaf = 0;
+  $effect(() => {
+    const el = svgEl;
+    if (!el || still) return;
+    const h = (e: WheelEvent) => {
+      if (!pannable) return;
+      e.preventDefault();
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+      wheelAcc += e.deltaY * unit * (e.ctrlKey ? 0.01 : 0.0018);
+      wheelAt = local(e);
+      if (!wheelRaf)
+        wheelRaf = requestAnimationFrame(() => {
+          wheelRaf = 0;
+          zoomAt(wheelAt.x, wheelAt.y, Math.exp(-Math.max(-1, Math.min(1, wheelAcc))));
+          wheelAcc = 0;
+        });
+    };
+    el.addEventListener('wheel', h, { passive: false });
+    return () => el.removeEventListener('wheel', h);
+  });
+  onDestroy(() => wheelRaf && cancelAnimationFrame(wheelRaf));
+
+  function onkeydown(e: KeyboardEvent) {
+    if (!pannable || e.target !== e.currentTarget) return;
+    const step = 60;
+    const map: Record<string, () => void> = {
+      ArrowLeft: () => (tx += step),
+      ArrowRight: () => (tx -= step),
+      ArrowUp: () => (ty += step),
+      ArrowDown: () => (ty -= step),
+      '+': () => zoomButton(1.25),
+      '=': () => zoomButton(1.25),
+      '-': () => zoomButton(0.8),
+      '0': () => fit(),
+      Escape: () => (siteMap.selectedPoi = null)
+    };
+    const f = map[e.key];
+    if (!f) return;
+    e.preventDefault();
+    f();
+    if (e.key !== '0') userMoved = true;
+  }
+
+  /* ---------------- Inhalte ---------------- */
+  const paths = $derived(m ? basePaths(m.base, lodTolerance(k)) : null);
+
+  /** sichtbarer Ausschnitt in Koordinaten der Bildschirmebene (x·k, −y·k) – Rahmen für Pins und Beschriftungen */
+  const viewBox = $derived<Box>({ x: -tx, y: -ty, w: W, h: H });
+  const labelBounds = $derived<Box>({ x: -tx + 8, y: -ty + 8, w: Math.max(0, W - 16), h: Math.max(0, H - 16) });
+
+  /** Grundstückspin: Spitze knapp über dem nördlichsten Eckpunkt, damit er die violette Fläche nicht verdeckt */
+  const PLOT_PIN_S = 1.3;
+  const plotNorth = $derived.by((): Pt => {
+    const f = m?.base.plot ?? [];
+    let best: Pt = [0, 0];
+    for (let i = 0; i + 1 < f.length; i += 2) if (i === 0 || f[i + 1] > best[1]) best = [f[i], f[i + 1]];
+    return best;
+  });
+  const plotPin = $derived({ x: plotNorth[0] * k, y: -plotNorth[1] * k - 2 });
+  /** ab gut 60 px Ausdehnung ist das Grundstück selbst deutlich genug – dann ohne Pin */
+  const showPlotPin = $derived(!plotBox || Math.max(plotBox.w, plotBox.h) * k < 60);
+  const plotD = $derived(m ? flatPath(m.base.plot, true, k) : '');
+  /** Flächen, die kein Pin und keine Beschriftung belegen darf: Grundstück (mit Rand) und sein Pin */
+  const reserved = $derived.by((): Box[] => {
+    const o: Box[] = [];
+    if (plotBox) o.push({ x: plotBox.x * k - 4, y: -(plotBox.y + plotBox.h) * k - 4, w: plotBox.w * k + 8, h: plotBox.h * k + 8 });
+    if (showPlotPin) o.push(pinBox(plotPin.x, plotPin.y, PLOT_PIN_S));
+    return o;
+  });
+
+  /** Isochronen ohne Splitter und ihre Minutenbeschriftung – vor den Pins gesetzt, damit kein Pin sie verdeckt */
+  const isos = $derived(reach ? cleanIsochrones(reach) : []);
+  /**
+   * Pins, die in der Erreichbarkeit immer voll stehen (gewählt, nächstes Ziel je Kategorie, s. `pins`): sie haben Vorrang
+   * vor der Minutenbeschriftung – die Beschriftung weicht entlang des Rings zur nächsten freien Stelle aus.
+   */
+  const forcedPinBoxes = $derived.by((): Box[] => {
+    if (!m || !reach || view !== 'reach') return [];
+    const ids = new Set<string>();
+    if (W * H >= 300000) for (const r of reach.routes) ids.add(r.poiId);
+    if (selected) ids.add(selected.id);
+    const o: Box[] = [];
+    for (const id of ids) {
+      const p = poiById.get(id);
+      if (!p || (id !== selected?.id && !groups.includes(p.group))) continue;
+      o.push(pinBox(p.at[0] * k, -p.at[1] * k));
+    }
+    return o;
+  });
+  /**
+   * Minutenbeschriftung zuerst: sie meidet die erzwungenen Pins, solange entlang des Rings (oder etwas außerhalb) eine freie
+   * Stelle bleibt; findet sie keine, steht sie trotzdem – dann weicht der Pin (cullPins `hard`) seitlich aus, statt die Zahl
+   * zu verdecken. Gezeichnet wird sie über den Pins.
+   */
+  const isoLabels = $derived.by((): PlacedLabel[] => {
+    if (view !== 'reach' || !isos.length) return [];
+    return placeLabels(isoLabelItems(isos, k), reserved, labelBounds, forcedPinBoxes);
+  });
+
+  /**
+   * Pins der Ansicht ohne Überlappung im Bildraum. Wichtigkeit: gewählt, nächstes Ziel je Kategorie (immer voll), dann Ziele
+   * in der mittleren Reichweite (10 min zu Fuß / 4 min Rad), dann der Rest nach Netzentfernung. Wer keinen freien Platz hat,
+   * wird ein kleiner Punkt. Höchstzahl nach Fläche, gezählt im sichtbaren Ausschnitt; Hineinzoomen zeigt mehr.
+   */
+  const pins = $derived.by((): { items: PinItem[]; dots: PinItem[] } => {
+    if (!m || !reach || (view !== 'reach' && view !== 'routes')) return { items: [], dots: [] };
+    const nearest = new Set(reach.routes.map((r) => r.poiId));
+    let list: MapPoi[] =
+      view === 'reach'
+        ? poisInReach(m.pois, reach, groups)
+        : reach.routes
+            .map((r) => poiById.get(r.poiId))
+            .filter((p): p is MapPoi => !!p && groups.includes(p.group))
+            .sort((a, b) => (reach.poiNet[a.id] ?? 0) - (reach.poiNet[b.id] ?? 0));
+    if (view === 'reach') {
+      const mins = [...reach.isochrones].map((i) => i.minutes).sort((a, b) => a - b);
+      const midM = ((mins[Math.floor(mins.length / 2)] ?? 0) * reach.speedKmh * 1000) / 60;
+      const tier = (p: MapPoi) => (nearest.has(p.id) ? 0 : (reach.poiNet[p.id] ?? Infinity) <= midM ? 1 : 2);
+      list = list.map((p, i) => ({ p, i, t: tier(p) })).sort((a, b) => a.t - b.t || a.i - b.i).map((x) => x.p);
+    }
+    if (selected) list = [selected, ...list.filter((p) => p.id !== selected.id)];
+    const pts = list.map((p): Pt => [p.at[0] * k, -p.at[1] * k]);
+    const cull = cullPins(pts, {
+      margin: 2,
+      reserved,
+      hard: isoLabels.map((l) => l.box),
+      view: viewBox,
+      max: view === 'reach' ? Math.max(14, Math.min(48, Math.round((W * H) / 22000))) : undefined,
+      // erzwungen: das gewählte Ziel; in „Wege“ alle Wegziele (jede Beschriftung braucht ihren Pin, dichte rücken seitlich);
+      // in „Erreichbarkeit“ das nächste je Kategorie – auf kleinen Flächen (Telefon) nur vorrangig, nicht erzwungen
+      keep: (i) => list[i].id === selected?.id || view === 'routes' || (view === 'reach' && W * H >= 300000 && nearest.has(list[i].id))
+    });
+    const items: PinItem[] = cull.pins.map((i) => {
+      const sh = cull.shift.get(i);
+      return { poi: list[i], x: pts[i][0], y: pts[i][1], dx: sh?.[0], dy: sh?.[1] };
+    });
+    const dots: PinItem[] = cull.dots.map((i) => ({ poi: list[i], x: pts[i][0], y: pts[i][1] }));
+    // Zeichenreihenfolge: von Nord nach Süd, damit untere Pins die oberen überdecken; der gewählte zuletzt
+    items.sort((a, b) => (a.poi.id === selected?.id ? 1 : 0) - (b.poi.id === selected?.id ? 1 : 0) || a.y - b.y);
+    return { items, dots };
+  });
+  /** Hindernisse für alle übrigen Beschriftungen: Pins, Punkte, Grundstück, Minutenbeschriftung */
+  const obstacles = $derived.by((): Box[] => {
+    const o: Box[] = pins.items.map((p) => pinBox(p.x + (p.dx ?? 0), p.y + (p.dy ?? 0)));
+    for (const d of pins.dots) o.push({ x: d.x - 4, y: d.y - 4, w: 8, h: 8 });
+    if (view !== 'layers') o.push(...reserved);
+    for (const l of isoLabels) o.push(l.box);
+    return o;
+  });
+  /** Beschriftung des gewählten Ziels in der Erreichbarkeit („6 min · 480 m“), über den Pins */
+  const selLabel = $derived.by(() => {
+    if (!selected || !reach || view !== 'reach') return null;
+    const route = routeFor(reach, selected);
+    const net = reach.poiNet[selected.id];
+    const text = route ? formatRoute(route.minutes, route.length, formatNumber) : net !== undefined ? formatRoute(netMinutes(net, reach), net, formatNumber) : '';
+    if (!text) return null;
+    // am (ggf. seitlich gerückten) Pinkopf
+    const it = pins.items.find((p) => p.poi.id === selected.id);
+    const x = selected.at[0] * k + (it?.dx ?? 0);
+    const y = -selected.at[1] * k + (it?.dy ?? 0);
+    const own = pinBox(x, y);
+    const others = obstacles.filter((b) => Math.abs(b.x - own.x) > 0.5 || Math.abs(b.y - own.y) > 0.5);
+    const off = 14;
+    const pl = placeLabels(
+      [
+        {
+          id: 's',
+          x,
+          y,
+          w: textWidth(text, 12, true),
+          h: 13,
+          force: true,
+          candidates: [
+            { dx: off, dy: -off, anchor: 'start' },
+            { dx: -off, dy: -off, anchor: 'end' },
+            { dx: off, dy: 6, anchor: 'start' },
+            { dx: -off, dy: 6, anchor: 'end' },
+            { dx: 0, dy: -38, anchor: 'middle' },
+            { dx: 0, dy: 18, anchor: 'middle' },
+            // weiter weg, falls dicht gesetzte Nachbarpins die nahen Stellen belegen
+            { dx: off + 14, dy: -off - 14, anchor: 'start' },
+            { dx: -off - 14, dy: -off - 14, anchor: 'end' },
+            { dx: off + 14, dy: 20, anchor: 'start' },
+            { dx: -off - 14, dy: 20, anchor: 'end' },
+            { dx: 0, dy: -54, anchor: 'middle' },
+            { dx: 0, dy: 34, anchor: 'middle' }
+          ]
+        }
+      ],
+      others,
+      labelBounds
+    );
+    return pl[0] ? { ...pl[0], text } : null;
+  });
+  const scanPois = $derived((m?.pois ?? []).filter((p) => groups.includes(p.group)));
+
+  /** Scan-Fortschritt an den Speicher (rechte Spalte zählt mit) – nur der Live-Plan, nicht Vorschau oder Blattexport */
+  function scanProgress(f: number) {
+    if (!still && mapProp === undefined) siteMap.scanProgress = f;
+    onscan?.(f);
+  }
+
+  /* ---------------- Tooltip ---------------- */
+  let hover = $state<PinItem | null>(null);
+  const hoverText = $derived.by(() => {
+    if (!hover || !reach) return null;
+    const p = hover.poi;
+    const net = reach.poiNet[p.id];
+    const route = routeFor(reach, p);
+    const sub = route ? formatRoute(route.minutes, route.length, formatNumber) : net !== undefined ? formatRoute(netMinutes(net, reach), net, formatNumber) : '';
+    return { title: p.name ?? categoryLabel(p.category), cat: categoryLabel(p.category), sub };
+  });
+
+  /* ---------------- Texte ---------------- */
+  const cap = $derived(busy ? { title: t('Scanning the surroundings…'), text: '' } : { title: viewLabel(view), text: viewCaption(view, mode) });
+  const emptyText = $derived.by(() => {
+    if (m || busy) return null;
+    if (siteMap.reason === 'no-plot') return t('Draw the site boundary first to analyse the surroundings.');
+    if (siteMap.reason === 'no-plan-data') return t('There are no surroundings data for this location yet.');
+    return t('The surroundings could not be loaded.');
+  });
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+<div
+  class="lm"
+  class:still
+  class:pannable
+  class:sketching={siteMap.tool !== 'select' && siteMap.tool !== 'edit'}
+  bind:clientWidth={cw}
+  bind:clientHeight={ch}
+  style:width={width ? `${width}px` : undefined}
+  style:height={height ? `${height}px` : undefined}
+  role="application"
+  aria-roledescription={t('Site analysis plan')}
+  aria-label={t('Site analysis plan')}
+  tabindex={still ? undefined : 0}
+  onkeydown={still ? undefined : onkeydown}
+>
+  {#if W > 0 && H > 0}
+    <svg
+      bind:this={svgEl}
+      xmlns="http://www.w3.org/2000/svg"
+      width={W}
+      height={H}
+      viewBox="0 0 {W} {H}"
+      role="group"
+      aria-label={cap.title}
+      onpointerdown={still ? undefined : onpointerdown}
+      onpointermove={still ? undefined : onpointermove}
+      onpointerup={still ? undefined : onpointerup}
+      onpointercancel={still ? undefined : onpointerup}
+    >
+      <PoiSymbols {uid} />
+      <rect width={W} height={H} class="m-ground" />
+
+      {#if m && paths}
+        {#if view === 'layers'}
+          <LayersStack
+            map={layerMap ?? m}
+            planning={planningRasters}
+            terrainCredit={terrainExtra?.contours.length ? TERRAIN_CREDIT : undefined}
+            {sheets} axes={edited.axes} w={W} h={H} top={caption ? 88 : 28} {uid} planningNote={planNote} planningPara={planPara} avoid={legendBox} />
+        {:else}
+          <g transform="translate({tx} {ty}) scale({k})">
+            <MapBase {paths} {k} faded={view === 'network' || view === 'scan'} />
+          </g>
+          <g transform="translate({tx} {ty})">
+            {#if view === 'reach' && reach}
+              <ReachLayer {reach} {k} {selected} />
+            {:else if view === 'routes' && reach}
+              <RoutesLayer
+                {reach}
+                pois={poiById}
+                {groups}
+                {k}
+                selected={selectedId}
+                {obstacles}
+                bounds={labelBounds}
+                anchors={new Map(pins.items.map((p) => [p.poi.id, [p.x + (p.dx ?? 0), p.y + (p.dy ?? 0)] as Pt]))}
+              />
+            {:else if view === 'network'}
+              <NetworkLayer
+                structure={m.structure}
+                axes={edited.axes}
+                corridors={edited.corridors}
+                {k}
+                {uid}
+                selectedShape={siteMap.selectedShape}
+                editable={siteMap.tool === 'edit' && siteMap.canEdit && !still}
+                onselectshape={(id) => (siteMap.selectedShape = id)}
+                {obstacles}
+                bounds={labelBounds}
+                area={tenMin}
+                {zoom}
+                pinned={Object.keys(siteMap.edits.moved)}
+              />
+            {:else if view === 'scan'}
+              <ScanLayer pois={scanPois} {k} {uid} run={siteMap.scanRun} loop={busy} {still} onprogress={scanProgress} />
+            {/if}
+
+            <!-- Grundstück noch einmal über den Linien: die einzige violette Fläche bleibt immer voll sichtbar -->
+            <path d={plotD} class="m-plot" />
+
+            <SketchLayer sketches={siteMap.edits.sketches} {k} {uid} selected={siteMap.selectedShape} />
+
+            {#if showPlotPin}
+              <g class="pin plot" transform="translate({plotPin.x} {plotPin.y}) scale({PLOT_PIN_S})" aria-hidden="true">
+                <path d={PIN_PATH} class="pin-b" />
+                <use href="#{uid}-i-loc" x="-7" y="-27" width="14" height="14" class="pin-i" />
+              </g>
+            {/if}
+
+            <Pins
+              {uid}
+              items={pins.items}
+              dots={pins.dots}
+              selected={selectedId}
+              interactive={!still}
+              onselect={(id) => (siteMap.selectedPoi = siteMap.selectedPoi === id ? null : id)}
+              onhover={(p) => (hover = p)}
+            />
+
+            <!-- Minuten der Isochronen über den Pins: auch eine unvermeidbare Berührung verdeckt die Zahl nie -->
+            {#each isoLabels as l (l.id)}
+              <text x={l.x} y={l.y} text-anchor={l.anchor} class="t-lab iso-t">{l.id} min</text>
+            {/each}
+
+            {#if selLabel}
+              <text x={selLabel.x} y={selLabel.y} text-anchor={selLabel.anchor} class="t-lab sel">{selLabel.text}</text>
+            {/if}
+
+            {#if overlay}{@render overlay(api)}{:else if !still && mapProp === undefined}<SketchEditor {api} part="svg" />{/if}
+          </g>
+        {/if}
+      {:else if busy}
+        <!-- Ladeanzeige ohne Plan: Ringe und Strahl um die Mitte -->
+        <g transform="translate({W / 2} {H / 2})">
+          <ScanLayer pois={[]} k={Math.min(W, H) / 2400} {uid} loop {still} />
+          <g class="pin plot" transform="translate(0 -4) scale({PLOT_PIN_S})" aria-hidden="true">
+            <path d={PIN_PATH} class="pin-b" />
+            <use href="#{uid}-i-loc" x="-7" y="-27" width="14" height="14" class="pin-i" />
+          </g>
+        </g>
+      {/if}
+
+      {#if m && view !== 'layers'}
+        <MapFurniture {k} w={W} h={H} {stand} />
+      {:else if m}
+        <MapFurniture {k} w={W} h={H} {stand} scale={false} north={false} />
+      {/if}
+    </svg>
+  {/if}
+
+  {#if caption}
+    <div class="lm-cap hk-float">
+      <b>{cap.title}</b>
+      {#if cap.text}<span>{cap.text}</span>{/if}
+    </div>
+  {/if}
+
+  {#if controls && !still && m && view !== 'layers'}
+    <div class="lm-zoom hk-float">
+      <IconButton icon="plus" label={t('Zoom in')} size="small" placement="left" onclick={() => zoomButton(1.4)} disabled={k >= K_MAX} />
+      <IconButton icon="minus" label={t('Zoom out')} size="small" placement="left" onclick={() => zoomButton(1 / 1.4)} disabled={k <= kMin} />
+      <IconButton icon="fit" label={t('Fit to view')} size="small" placement="left" onclick={fit} />
+    </div>
+  {/if}
+
+  {#if controls && m && !busy}
+    <MapLegend {view} {mode} {groups} {uid} sketches={siteMap.edits.sketches.length > 0}
+      planHatch={view === 'layers' && sheets.includes('planning') && (planPara === '30' || planPara === '34')}
+      bind:open={() => legendShown, (v) => (legendOpen = v)}
+      bind:width={legendW}
+      bind:height={legendH}
+    />
+  {/if}
+
+  {#if hover && hoverText && !still && hover.poi.id !== selectedId}
+    <div class="lm-tip" role="tooltip" style:left="{hover.x + (hover.dx ?? 0) + tx}px" style:top="{hover.y + (hover.dy ?? 0) + ty - 38}px">
+      <b>{hoverText.title}</b>
+      {#if hoverText.title !== hoverText.cat}<span>{hoverText.cat}</span>{/if}
+      {#if hoverText.sub}<span class="hk-num">{hoverText.sub}</span>{/if}
+    </div>
+  {/if}
+
+  {#if emptyText}
+    <div class="lm-empty hk-float"><p>{emptyText}</p></div>
+  {/if}
+
+  {#if hud && m && !still}{@render hud(api)}{:else if m && !still && mapProp === undefined}<SketchEditor {api} part="hud" />{/if}
+</div>
+
+<style>
+  /* Farben nur aus den Tokens (tokens.css, ui.css); fehlende Plantöne als Mischungen davon. Vier Farben, kein Orange. */
+  .lm {
+    --m-ground: var(--flaeche);
+    --m-street: var(--kipp-aus);
+    --m-bldg: var(--linie-2);
+    --m-bldg-line: color-mix(in srgb, var(--linie-knopf) 65%, var(--grey-400));
+    --m-green: var(--green-150);
+    /* Wasser kühl blaugrau, klar vom Grün getrennt (Wasser ist im Plan eine Barriere, kein Park) */
+    --m-water: color-mix(in srgb, var(--grey-300) 60%, var(--blue-100));
+    --m-water-edge: color-mix(in srgb, var(--m-water) 70%, var(--grey-400));
+    --m-tree: color-mix(in srgb, var(--green-300) 70%, var(--green-200));
+    --m-plot: var(--v-500);
+    --m-halo: var(--m-ground);
+    --m-ink: var(--tinte);
+    --m-ink2: var(--tinte-2);
+    --m-ink3: var(--grey-400);
+    --m-accent: var(--v-500);
+    --m-accent-soft: var(--v-100);
+    --m-surface: var(--ui-surface);
+    --pin: var(--tinte);
+    --pin-ink: var(--white);
+    --c-edu: var(--v-500);
+    --c-sup: var(--green-500);
+    --c-mob: var(--tinte);
+    --c-lei: var(--v-300);
+    /* Naherholung heller als Nahversorgung (green-500) – sonst in Streifen, Punkten und Chips nicht zu unterscheiden */
+    --c-grn: var(--green-300);
+    /* Linien in Grün (Grünzug, Weg zum Grün) brauchen auf hellem Grund den kräftigeren Ton */
+    --m-green-line: var(--green-400);
+    /* Einfassung des Wegs zum Grün */
+    --m-green-case: var(--green-500);
+    /* zarte Achsen (Nebenachsen ohne Bezug zur 10-Minuten-Fläche) */
+    --m-accent-minor: var(--v-200);
+    --u-residential: var(--linie);
+    --u-mixed: var(--green-200);
+    --u-commercial: var(--grey-400);
+    --u-public: var(--v-200);
+    --u-other: var(--segment);
+
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-height: 240px;
+    overflow: hidden;
+    background: var(--m-ground);
+    font-family: var(--font-family-sans);
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+    outline: none;
+  }
+  .lm:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--focus-ring-color);
+  }
+  .lm.pannable svg {
+    cursor: grab;
+  }
+  .lm.pannable svg:active {
+    cursor: grabbing;
+  }
+  .lm.sketching svg {
+    cursor: crosshair;
+  }
+  /* dunkles Thema (die App hat derzeit keins; vorbereitet, Werte aus den Bühnengrün-Tokens) */
+  :global(:root[data-theme='dark']) .lm {
+    --m-ground: var(--g-800);
+    --m-street: var(--g-900);
+    --m-bldg: var(--g-700);
+    --m-bldg-line: var(--g-600);
+    --m-green: color-mix(in srgb, var(--g-700) 60%, var(--green-500));
+    --m-water: color-mix(in srgb, var(--g-700) 70%, var(--grey-500));
+    --m-tree: color-mix(in srgb, var(--g-600) 60%, var(--green-400));
+    --m-plot: var(--v-300);
+    --m-ink: var(--g-text);
+    --m-ink2: var(--g-text-2);
+    --m-accent: var(--v-300);
+    --m-accent-soft: var(--blue-600);
+    --m-surface: var(--g-900);
+    --pin: var(--g-text);
+    --pin-ink: var(--g-900);
+    --c-mob: var(--g-text);
+    --m-green-line: var(--green-300);
+    --m-green-case: var(--green-400);
+    --m-accent-minor: color-mix(in srgb, var(--v-300) 45%, var(--g-800));
+  }
+  svg {
+    position: absolute;
+    inset: 0;
+    display: block;
+  }
+
+  /* ---------- Grund ---------- */
+  .lm :global(.m-ground) { fill: var(--m-ground); }
+  .lm :global(.base) { transition: opacity var(--ui-fast) var(--ui-ease); }
+  .lm :global(.base.faded) { opacity: 0.5; }
+  .lm :global(.m-green) { fill: var(--m-green); }
+  .lm :global(.m-water) { fill: var(--m-water); stroke: var(--m-water-edge); stroke-width: 0.8; }
+  .lm :global(.m-water-l) { fill: none; stroke: var(--m-water); stroke-linecap: round; stroke-linejoin: round; }
+  .lm :global(.m-st) { fill: none; stroke: var(--m-street); stroke-linecap: round; stroke-linejoin: round; }
+  .lm :global(.m-bridge) { fill: none; stroke: var(--m-bldg-line); stroke-linecap: butt; }
+  .lm :global(.m-rail) { fill: none; stroke: var(--m-bldg-line); stroke-width: 1.4; stroke-dasharray: 6 3; }
+  .lm :global(.m-b) { fill: var(--m-bldg); stroke: var(--m-bldg-line); stroke-width: 0.6; stroke-linejoin: round; }
+  .lm :global(.m-tree) { fill: var(--m-tree); }
+  .lm :global(.m-plot) { fill: var(--m-plot); }
+  .lm :global(.m-plot-l) { fill: none; stroke: var(--m-plot); stroke-width: 2; }
+
+  /* ---------- Beschriftung ---------- */
+  .lm :global(.t-lab) {
+    font-family: var(--font-family-mono);
+    font-size: 12px;
+    font-weight: 500;
+    fill: var(--m-ink);
+    paint-order: stroke;
+    stroke: var(--m-halo);
+    stroke-width: 4px;
+    stroke-linejoin: round;
+    pointer-events: none;
+  }
+  .lm :global(.t-lab.s) { font-family: var(--font-family-sans); font-size: 11.5px; font-weight: 500; fill: var(--m-ink2); }
+  .lm :global(.t-lab.b) { font-family: var(--font-family-sans); font-weight: 600; font-size: 12.5px; }
+  .lm :global(.t-lab.sel) { fill: var(--m-accent); }
+  /* Minuten der Isochronen: Zahl in DM Mono 12 px (Breite in isoLabelItems mit ISO_FONT_PX), etwas kräftiger */
+  .lm :global(.t-lab.iso-t) { font-family: var(--font-family-mono); font-size: 12px; font-weight: 600; }
+
+  /* ---------- Pins ---------- */
+  .lm :global(.g-edu) { --c: var(--c-edu); }
+  .lm :global(.g-sup) { --c: var(--c-sup); }
+  .lm :global(.g-mob) { --c: var(--c-mob); }
+  .lm :global(.g-lei) { --c: var(--c-lei); }
+  .lm :global(.g-grn) { --c: var(--c-grn); }
+  .lm :global(.pin) { cursor: pointer; outline: none; }
+  .lm :global(.pin-b) { fill: var(--pin); stroke: var(--m-halo); stroke-width: 1.2; }
+  .lm :global(.pin-i) { color: var(--pin-ink); }
+  .lm :global(.pin-s) { fill: var(--c); }
+  .lm :global(.pin-gap) { fill: var(--m-halo); }
+  .lm :global(.pin:hover .pin-b),
+  .lm :global(.pin:focus-visible .pin-b) { stroke: var(--m-accent); stroke-width: 2; }
+  /* gewählt: der Pin bleibt dunkel (violett gefüllt ist nur das Grundstück), ein violetter Ring 2 px außen um den Halo */
+  .lm :global(.pin.sel .pin-b) { stroke: var(--m-halo); stroke-width: 2; }
+  .lm :global(.pin-ring) { fill: none; stroke: var(--m-accent); stroke-width: 6; stroke-linejoin: round; }
+  .lm :global(.pin.plot) { cursor: default; pointer-events: none; }
+  .lm :global(.pin.plot .pin-b) { fill: var(--m-plot); }
+  .lm :global(.pin.plot .pin-i) { color: var(--white); }
+  .lm :global(.pin-dot) { fill: var(--pin); stroke: var(--m-halo); stroke-width: 1; }
+  .lm :global(.pin-lead) { stroke: var(--pin); stroke-width: 1; opacity: 0.7; }
+
+  /* ---------- Reichweite und Wege ---------- */
+  .lm :global(.iso) { fill: none; stroke: var(--m-ink); stroke-width: 1.6; stroke-dasharray: 7 5; stroke-linejoin: round; }
+  .lm :global(.iso-f) { fill: var(--m-accent); opacity: 0.05; stroke: none; }
+  .lm :global(.route) { fill: none; stroke: var(--c); stroke-width: 3.2; stroke-linejoin: round; stroke-linecap: round; transition: opacity var(--ui-fast) var(--ui-ease); }
+  .lm :global(.route-c) { fill: none; stroke: var(--m-halo); stroke-width: 6.5; stroke-linejoin: round; stroke-linecap: round; }
+  .lm :global(.air) { fill: none; stroke: var(--c); stroke-width: 1.1; stroke-dasharray: 2 4; opacity: 0.8; }
+  .lm :global(.routes.has-sel .route:not(.sel)),
+  .lm :global(.routes.has-sel .air:not(.sel)) { opacity: 0.22; }
+  .lm :global(.routes.has-sel .route-c:not(.sel)) { opacity: 0.4; }
+  .lm :global(.routes.has-sel .route.sel) { stroke-width: 4.2; }
+  /* Weg zum Grün: durchgezogen (durchgezogen = Weg, gestrichelt bleibt der Reichweite vorbehalten), heller Grünton auf
+     schmaler Einfassung in Nahversorgungsgrün – so von dessen vollem Strich unterscheidbar, ohne die Linienart zu wechseln */
+  .lm :global(.route-k) { fill: none; stroke: var(--m-green-case); stroke-width: 4.8; stroke-linejoin: round; stroke-linecap: round; transition: opacity var(--ui-fast) var(--ui-ease); }
+  .lm :global(.routes.has-sel .route-k:not(.sel)) { opacity: 0.22; }
+  .lm :global(.routes.has-sel .route-k.sel) { stroke-width: 5.8; }
+  .lm :global(.route.g-grn) { stroke: var(--c-grn); }
+  .lm :global(.air.g-grn) { stroke: var(--m-green-line); }
+
+  /* ---------- Netz & Struktur ---------- */
+  .lm :global(.axis) { fill: none; stroke: var(--m-accent); stroke-linecap: round; stroke-linejoin: round; }
+  /* zarte Achse: Netzandeutung ohne Pfeil, tritt hinter die kräftigen zurück */
+  .lm :global(.axis-minor) { stroke: var(--m-accent-minor); }
+  .lm :global(.knot) { fill: var(--m-halo); stroke: var(--m-accent); stroke-width: 2.5; }
+  .lm :global(.tram) { fill: none; stroke: var(--c-mob); stroke-width: 2.4; stroke-dasharray: 10 5; }
+  /* Eisenbahn zurückhaltend: dünne graue Linie mit Schwellen, damit Gleisbündel die Achsen nicht überdecken */
+  .lm :global(.rail-l) { fill: none; stroke: var(--m-ink3); stroke-width: 1.4; }
+  .lm :global(.rail-t) { fill: none; stroke: var(--m-ink3); stroke-width: 5; stroke-dasharray: 1 7; opacity: 0.6; }
+  .lm :global(.bus) { fill: none; stroke: var(--m-ink2); stroke-width: 1.6; stroke-dasharray: 5 4; }
+  /* Haltestelle: kleiner gefüllter Punkt auf der Linie (Ringe bedeuten „Knoten“) */
+  .lm :global(.stop) { fill: var(--c-mob); stroke: var(--m-halo); stroke-width: 1; }
+  .lm :global(.stop-bus) { fill: var(--m-ink2); }
+  .lm :global(.corr) { fill: none; stroke: var(--m-green-line); stroke-width: 4; stroke-dasharray: 0.1 9; stroke-linecap: round; }
+  .lm :global(.barrier) { fill: none; stroke: var(--m-ink3); stroke-width: 10; stroke-dasharray: 1.5 3.5; opacity: 0.35; }
+  .lm :global(.bridge path) { fill: none; stroke: var(--m-ink); stroke-width: 1.6; stroke-linecap: round; }
+  .lm :global(.sel-halo) { fill: none; stroke: var(--m-accent-soft); stroke-width: 16; stroke-linecap: round; stroke-linejoin: round; opacity: 0.9; }
+  .lm :global(.hit) { fill: none; stroke: transparent; stroke-width: 18; stroke-linecap: round; cursor: pointer; pointer-events: stroke; outline: none; }
+  .lm :global(.hit:focus-visible) { stroke: var(--m-accent-soft); }
+  .lm :global(.mk-accent) { fill: var(--m-accent); }
+  .lm :global(.mk-green) { fill: var(--m-green-line); }
+  .lm :global(.mk-ink) { fill: var(--m-ink); }
+  .lm :global(.hatch-l) { stroke: var(--m-accent); stroke-width: 1.1; }
+  .lm :global(.plan-hatch) { fill: none; stroke: var(--m-accent); opacity: 0.45; }
+  .lm :global(.plan-area) { opacity: 0.55; }
+
+  /* ---------- Scan ---------- */
+  .lm :global(.ring) { fill: none; stroke: var(--m-ink2); stroke-width: 1; stroke-dasharray: 3 4; }
+  .lm :global(.sweep-s0) { stop-color: var(--m-accent); stop-opacity: 0.02; }
+  .lm :global(.sweep-s1) { stop-color: var(--m-accent); stop-opacity: 0.18; }
+  .lm :global(.sweep-l) { stroke: var(--m-accent); stroke-width: 1.5; }
+  .lm :global(.dot) { fill: var(--c); stroke: var(--m-halo); stroke-width: 1.5; transition: opacity 0.25s; }
+  .lm :global(.dot.off) { opacity: 0; }
+  .lm :global(.ripple) { fill: none; stroke: var(--c); stroke-width: 1.5; opacity: 0; }
+  .lm :global(.ripple.go) { animation: lm-rip 1s ease-out; }
+  @keyframes -global-lm-rip {
+    0% { opacity: 0.9; r: 4px; }
+    100% { opacity: 0; r: 18px; }
+  }
+
+  /* ---------- Schichten ---------- */
+  .lm :global(.sheet-bg) { fill: var(--m-surface); opacity: 0.94; }
+  .lm :global(.sheet-l) { fill: none; stroke: var(--m-ink2); stroke-width: 1.3; }
+  .lm :global(.contour) { fill: none; stroke: var(--m-ink3); stroke-width: 0.8; }
+  .lm :global(.contour.major) { stroke-width: 1.3; }
+  .lm :global(.u-b) { stroke: var(--m-bldg-line); stroke-width: 0.5; }
+  .lm :global(.u-residential) { fill: var(--u-residential); }
+  .lm :global(.u-mixed) { fill: var(--u-mixed); }
+  .lm :global(.u-commercial) { fill: var(--u-commercial); }
+  .lm :global(.u-public) { fill: var(--u-public); }
+  .lm :global(.u-other) { fill: var(--u-other); }
+  .lm :global(.u-ghost) { fill: none; stroke: var(--m-bldg-line); stroke-width: 0.5; }
+  .lm :global(.conn) { stroke: var(--m-accent); stroke-width: 1; stroke-dasharray: 3 3; }
+  .lm :global(.lay-t) { font-family: var(--font-family-sans); font-size: 15px; font-weight: 600; fill: var(--m-ink); }
+  .lm :global(.lay-s) { font-family: var(--font-family-sans); font-size: 12px; fill: var(--m-ink2); }
+  .lm :global(.lay-ln) { stroke: var(--m-ink3); stroke-width: 0.8; }
+  .lm :global(.lay-c) { font-family: var(--font-family-sans); font-size: 10.5px; fill: var(--m-ink3); }
+  /* Kartenbild eines Planungsdienstes (Maske): Festsetzungen als Tintenton, die Dienstfarben bleiben draußen */
+  .lm :global(.plan-raster) { fill: var(--m-ink); opacity: 0.32; }
+
+  /* ---------- Skizzen ---------- */
+  .lm :global(.sk) { --sk: var(--m-accent); }
+  .lm :global(.sk-green) { --sk: var(--m-green-line); }
+  .lm :global(.sk-ink) { --sk: var(--m-ink); }
+  /* Skizzenlinie durchgezogen und dünn in Tinte (gestrichelt = Reichweite, kräftig violett = Achse); Violett nur, wenn
+     der Nutzer es als Ton wählt oder die Skizze gewählt ist */
+  .lm :global(.sk-arrow),
+  .lm :global(.sk-line) { fill: none; stroke: var(--sk); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .lm :global(.sk-arrow) { stroke-width: 2.2; }
+  .lm :global(.sk-area) { fill: var(--sk); fill-opacity: 0.12; stroke: var(--sk); stroke-width: 1.8; stroke-linejoin: round; }
+  .lm :global(.sk-text) { fill: var(--sk); }
+  /* runde Endpunkte des Legendenzeichens „Eigene Skizze“ */
+  .lm :global(.sk-end) { fill: var(--sk); }
+
+  /* ---------- Planrand ---------- */
+  .lm :global(.scale-bg) { fill: var(--m-ground); opacity: 0.85; }
+  .lm :global(.scale-l) { stroke: var(--m-ink); stroke-width: 1.4; fill: none; }
+  .lm :global(.scale-t) { font-family: var(--font-family-mono); font-size: 10.5px; fill: var(--m-ink2); }
+  .lm :global(.north path) { fill: var(--m-ink); }
+  .lm :global(.note-t) { font-family: var(--font-family-sans); font-size: 10.5px; fill: var(--m-ink3); paint-order: stroke; stroke: var(--m-halo); stroke-width: 3px; }
+  .lm :global(.lay-note) { font-size: 11.5px; fill: var(--m-ink2); stroke: var(--m-surface); }
+  /* in der Titelspalte (kein Platz auf der Ebene): Halo gegen den Kartengrund */
+  .lm :global(.lay-note.off) { stroke: var(--m-halo); }
+
+  /* ---------- HTML über dem Plan ---------- */
+  .lm-cap {
+    position: absolute;
+    left: 12px;
+    top: 12px;
+    max-width: min(340px, calc(100% - 80px));
+    padding: 8px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .lm-cap b {
+    font-size: var(--ui-fs-titel);
+    font-weight: 600;
+    color: var(--ui-text);
+  }
+  .lm-cap span {
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+    line-height: 1.4;
+  }
+  .lm-zoom {
+    position: absolute;
+    right: 12px;
+    top: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 3px;
+    z-index: 2;
+  }
+  .lm-tip {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    background: var(--tooltip-bg, var(--g-900));
+    color: var(--g-text);
+    border-radius: var(--r-kasten);
+    padding: 6px 10px;
+    font-size: var(--ui-fs-1);
+    line-height: 1.35;
+    display: flex;
+    flex-direction: column;
+    pointer-events: none;
+    white-space: nowrap;
+    z-index: 3;
+  }
+  .lm-tip b {
+    font-weight: 600;
+  }
+  .lm-tip span {
+    color: var(--g-text-2);
+  }
+  .lm-tip .hk-num {
+    color: var(--g-text);
+  }
+  .lm-empty {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    padding: 14px 18px;
+    max-width: min(360px, calc(100% - 32px));
+    font-size: var(--ui-fs-2);
+    color: var(--ui-text-2);
+    text-align: center;
+    z-index: 2;
+  }
+  .lm-empty p {
+    margin: 0;
+  }
+  @media (max-width: 600px) {
+    .lm-cap span {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lm :global(.ripple.go) { animation: none; }
+    .lm :global(.dot) { transition: none; }
+    .lm :global(.base) { transition: none; }
+  }
+</style>

@@ -5,6 +5,8 @@
  */
 import type { BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { cachedSiteAnalysis, siteAnalysisRunning, startSiteAnalysis } from '../site/index.js';
+import { siteMapSummary } from '../site/siteMapSummary.js';
+import { resolvePlot, siteMapEdits, siteMapRunning, siteMapUnavailable, startSiteMap, storedSiteMap } from '../site/siteMap.js';
 import { z } from 'zod';
 import type { Ctx } from '../../context.js';
 import { PERMISSIONS, fromJson, toJson } from '../../db.js';
@@ -300,13 +302,14 @@ const getSiteAnalysis: ToolSpec<typeof empty> = {
   name: 'get_site_analysis',
   kind: 'read',
   description:
-    'Location factors of the project site (German data): straight-line distance to the nearest kindergarten, schools, supermarket, pharmacy, doctor, public transport stops, playground, park, forest and water, with counts within 500 m / 1 km (OpenStreetMap); census 2022 values of the 100 m and 1 km grid cell (population, net cold rent €/m², mean age, vacancy); official land value (Bodenrichtwert, €/m²) with its history; planning documents and protected areas touching the site and a non-binding hint on § 30/34/35 BauGB. Values are indicative, not an expert opinion. Returns status "running" while the analysis is still being computed.',
+    'Location factors of the project site (German data): straight-line distance to the nearest kindergarten, schools, supermarket, pharmacy, doctor, public transport stops, playground, park, forest and water, with counts within 500 m / 1 km (OpenStreetMap); census 2022 values of the 100 m and 1 km grid cell (population, net cold rent €/m², mean age, vacancy); official land value (Bodenrichtwert, €/m²) with its history; planning documents and protected areas touching the site and a non-binding hint on § 30/34/35 BauGB. Values are indicative, not an expert opinion. Returns status "running" while the analysis is still being computed. For walking/cycling times along the path network, isochrones, main axes and transit lines use get_site_map.',
   input_schema: emptyJson,
   schema: empty,
   async run(_i, t) {
-    const a = cachedSiteAnalysis(t.ctx, t.access.project.id);
+    // Grundstück der offenen Variante – wie get_site_map und der Steckbrief
+    const a = cachedSiteAnalysis(t.ctx, t.access.project.id, t.evaluationId);
     if (!a) {
-      void startSiteAnalysis(t.ctx, t.access.project.id);
+      void startSiteAnalysis(t.ctx, t.access.project.id, false, t.evaluationId ?? null);
       return { status: siteAnalysisRunning(t.access.project.id) ? 'running' : 'unavailable' };
     }
     return {
@@ -320,6 +323,34 @@ const getSiteAnalysis: ToolSpec<typeof empty> = {
       failedParts: a.failed,
       sources: a.sources.map((s) => s.attribution),
     };
+  },
+};
+
+/** Standort-Tool (Dok. 59) kompakt für das Modell: Netzminuten und -meter je Kategorie, Isochronen, Achsen, Linien, Befunde */
+const getSiteMap: ToolSpec<typeof empty> = {
+  name: 'get_site_map',
+  kind: 'read',
+  description:
+    'Network-based site analysis of the open scenario\'s site (the site boundary drawn in the Site step, else generative zones, else the parcel; own OpenStreetMap foot and bike network, shortest paths, no external routing service): per category the nearest target with walking and cycling minutes, network metres, straight-line metres and detour factor; number of targets within the 5/10/15-minute walk and 2/4/6-minute bike isochrones per theme; main axes (which touch the site), nodes, tram/rail/bus lines with line numbers, nearest stops with walking distance, green corridors, barriers, bridges, land-use and green shares within 500 m, plus how many sketches/edits the team made. Speeds: walk 4.8 km/h, bike 14 km/h. Returns status "running" while the map is still being computed (ask again shortly) and "unavailable" with a reason when there is no site or no map data.',
+  input_schema: emptyJson,
+  schema: empty,
+  async run(_i, t) {
+    const projectId = t.access.project.id;
+    const plot = resolvePlot(t.ctx, projectId, t.evaluationId);
+    if (!plot) return { status: 'unavailable', reason: 'no site boundary, generative zone or parcel' };
+    const stored = storedSiteMap(t.ctx, projectId, plot);
+    if (!stored?.current) {
+      const reason = siteMapUnavailable(projectId, plot);
+      if (reason) return { status: 'unavailable', reason: reason === 'no-plan-data' ? 'no map data for this region' : 'computation failed' };
+      const job = startSiteMap(t.ctx, projectId, false, plot);
+      // kurze Läufe (meist < 1 s) gleich abwarten
+      await Promise.race([job, new Promise<void>((ok) => setTimeout(ok, 2500))]);
+      const again = storedSiteMap(t.ctx, projectId, plot);
+      if (!again?.current) return { status: siteMapRunning(projectId, plot) ? 'running' : 'unavailable' };
+      return { status: 'ready', plotSource: plot.source, ...siteMapSummary(JSON.parse(again.data), siteMapEdits(t.ctx, projectId, again.origin ?? plot.origin).edits) };
+    }
+    // Änderungen im Rahmen des Plans (verschobene Achsen sind lokale Meter um dessen Bezugspunkt)
+    return { status: 'ready', plotSource: plot.source, ...siteMapSummary(JSON.parse(stored.data), siteMapEdits(t.ctx, projectId, stored.origin ?? plot.origin).edits) };
   },
 };
 
@@ -649,7 +680,8 @@ function parkingInputs(p: z.infer<typeof generateInput>['parking']): Obj {
 const rot = (p: { x: number; y: number }, a: number) => ({ x: p.x * Math.cos(a) - p.y * Math.sin(a), y: p.x * Math.sin(a) + p.y * Math.cos(a) });
 function toWorld(o: Obj, p: { x: number; y: number }) {
   const tr = o.transformation ?? {};
-  const q = rot(p, tr.rotation ?? 0);
+  // transformation.rotation ist in Grad (gegen den Uhrzeigersinn, wie rotationToRad im Browser)
+  const q = rot(p, ((tr.rotation ?? 0) * Math.PI) / 180);
   return { x: q.x + (tr.position?.x ?? 0), y: q.y + (tr.position?.y ?? 0) };
 }
 function worldPolygon(o: Obj) {
@@ -674,7 +706,7 @@ function pointIn(p: { x: number; y: number }, poly: { x: number; y: number }[]) 
 
 /* ---------------- registry ---------------- */
 
-export const TOOLS: ToolSpec[] = [getScenario, getStatistics, checkSetbacks, listScenarios, getSiteAnalysis, renameScenario, updateBuilding, generateZone, sectionToTowerTool, deleteObjects] as unknown as ToolSpec[];
+export const TOOLS: ToolSpec[] = [getScenario, getStatistics, checkSetbacks, listScenarios, getSiteAnalysis, getSiteMap, renameScenario, updateBuilding, generateZone, sectionToTowerTool, deleteObjects] as unknown as ToolSpec[];
 export const toolByName = (name: string) => TOOLS.find((x) => x.name === name);
 
 /** Tool definitions for the API (stable order → stable cache prefix). */

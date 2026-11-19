@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from './lib/i18n/index.svelte';
   import { QueryClientProvider } from '@tanstack/svelte-query';
-  import { onMount, type Component } from 'svelte';
+  import { onMount, untrack, type Component } from 'svelte';
   import { queryClient } from './lib/query';
   import { pathname, navigate, matchPath } from './lib/router';
   import { routes, type RouteDef } from './routes';
@@ -11,6 +11,8 @@
   import Spinner from './components/ui/Spinner.svelte';
   import NotificationBanners from './components/layout/NotificationBanners.svelte';
   import AgreementGate from './pages/auth/AgreementGate.svelte';
+  import ProjectLoader from './workspace/ProjectLoader.svelte';
+  import { projectLoad } from './lib/workspace/projectLoad.svelte';
 
   onMount(() => {
     void bootstrap();
@@ -69,6 +71,14 @@
     }
   });
 
+  // Ladebild beim Öffnen eines Projekts: beginnt mit der Route, also schon während der Arbeitsbereich nachgeladen wird
+  $effect(() => {
+    const m = match;
+    const opens = $authStatus === 'authenticated' && !!m && (m.route.path === '/project/:projectId' || m.route.path.startsWith('/project/:projectId/scenario/'));
+    const id = m?.params.projectId;
+    untrack(() => (opens && id ? projectLoad.begin(id) : projectLoad.leave()));
+  });
+
   const blockedByAuth = $derived(
     $authStatus === 'loading' ||
       (match?.route.access === 'auth' && $authStatus !== 'authenticated') ||
@@ -88,6 +98,9 @@
     {#key match?.route.path + JSON.stringify(match?.params)}
       <Page params={match?.params ?? {}} />
     {/key}
+  {/if}
+  {#if projectLoad.open}
+    <ProjectLoader />
   {/if}
   <UpgradeModal />
   <Toasts />
