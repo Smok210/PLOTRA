@@ -5,7 +5,7 @@
   // Straßenbreiten in Metern, mit Mindestbreite in Pixeln, damit das Netz auch weit herausgezoomt trägt.
   import { STREET_MIN_PX, STREET_WIDTH, type BasePaths } from '../../../lib/workspace/siteMapDraw';
 
-  let { paths, k, faded = false }: { paths: BasePaths; k: number; faded?: boolean } = $props();
+  let { paths, k, faded = false, buildings = true }: { paths: BasePaths; k: number; faded?: boolean; buildings?: boolean } = $props();
 
   const px = (m: number, min: number) => Math.max(min, m * k);
 </script>
@@ -31,7 +31,9 @@
   {#if paths.rail}
     <path d={paths.rail} class="m-rail" vector-effect="non-scaling-stroke" />
   {/if}
-  <path d={paths.buildings} class="m-b" vector-effect="non-scaling-stroke" />
+  {#if buildings}
+    <path d={paths.buildings} class="m-b" vector-effect="non-scaling-stroke" />
+  {/if}
   <path d={paths.trees} class="m-tree" />
   <path d={paths.plot} class="m-plot" />
 </g>

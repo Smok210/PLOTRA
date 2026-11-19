@@ -64,6 +64,12 @@
         </li>
       {/each}
     </ul>
+    {#if siteMap.view !== 'layers'}
+      <!-- Gebäude ausblenden: übrig bleiben die Blöcke zwischen den Straßen (gilt für Bildschirm und SVG-Blatt) -->
+      <div class="overlay">
+        <Toggle checked={siteMap.buildings} label={t('Buildings')} onchange={(on) => siteMap.setBuildings(on)} />
+      </div>
+    {/if}
     {#if siteMap.view === 'reach'}
       <!-- Zuschaltung der Erreichbarkeit: Luftlinien-Ringe 250 / 500 / 1000 m über den Isochronen (Standard aus) -->
       <div class="overlay">
