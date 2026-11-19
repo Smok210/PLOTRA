@@ -1438,5 +1438,6 @@
   "Support": "Support",
   "priority": "prioritaire",
   "Licences": "Licences",
-  "by volume": "selon volume"
+  "by volume": "selon volume",
+  "The target FAR cannot be reached with the selected typologies and storeys on this zone: about {max} without Abstandsflächen, {far} with them.": "Le COS cible ne peut pas être atteint sur cette zone avec les typologies et niveaux sélectionnés : environ {max} sans distances de recul, {far} avec."
 }
