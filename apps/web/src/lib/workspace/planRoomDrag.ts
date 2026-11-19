@@ -1,62 +1,199 @@
 // Raum per Ziehen tauschen bzw. versetzen (Nutzerwunsch 20.11.): Kandidaten und Lagen aus @plotra/planedit (planRoomMove.ts), hier die
 // Operationen der Oberfläche samt Einrichtung. Dieselben Funktionen nutzen PlanSheet.svelte und der Fuzz (planFuzz.test.ts).
 //
-//   Einrichtung beim Tausch: die Möbel beider Räume (Hauptmöbel; Stühle und Couchtisch gehören zu ihrer Gruppe) wandern in den jeweils
-//   anderen Raum, an eine freie Lage (planFurniture.ts addPlacement); was dort keinen freien Platz findet, entfällt
-//   Einrichtung beim Versetzen: die Möbel der Quelle wandern in den neuen Raum (Lage nach dem Versetzen gerechnet), sonst entfallen sie
+//   Einrichtung: Möbel entfallen nie (Nutzervorgabe). Jede Gruppe (Tisch mit Stühlen, Sofa mit Couchtisch, Sanitärobjekte einzeln)
+//   wandert vollständig per furniture.move an eine freie Lage im anderen Raum – ganz im Raum, ohne Überdeckung, ohne Türaufschlag, ohne
+//   mehr Fehler der Bewegungsflächen (STELLMASSE, checkClearances) als vorher. Findet sie keine, bleibt sie an der alten Stelle (beim
+//   Versetzen gehört sie dann zum Nachbarn, der die alte Fläche übernimmt); die Oberfläche meldet die Zahl.
 
-import { applyPlanOps, dtoRoomOf, furnitureRect, rectsOverlap, type PlanOp } from './planEdit';
+import { applyPlanOps, dtoRoomOf, furnitureBack, furnitureRect, placeFurniture, rectsOverlap, type PlanOp } from './planEdit';
 import { roomMoveCandidates, roomMoveOps, type RoomMoveCand, type RoomMoveCandidates } from './planRoomMove';
-import { addPlacement, familyOf } from './planFurniture';
 import { toLocal } from './planWall';
-import type { FpModel, FpModelFurniture, FpModelPt, FpUnit, FpVariant, PtM } from './floorPlanDto';
+import { fpWallPoint, type FpModel, type FpModelFurniture, type FpModelPt, type FpUnit, type FpVariant, type PtM } from './floorPlanDto';
+import { checkClearances } from '@plotra/engine/clearances';
 
 export { roomMoveCandidates, type RoomMoveCand, type RoomMoveCandidates };
 
 /** Kennungen neuer Bauteile: `prefix` + laufende Nummer (die Oberfläche gibt eine im Modell freie Kennung) */
 export type NewId = (kind: 'wall' | 'furniture', k: number) => string;
 
-/** Hauptmöbel eines Raums (ohne Glieder einer Gruppe) mit Katalogfamilie */
-const mainFurniture = (part: FpModel, roomId: string): FpModelFurniture[] =>
-  part.furniture.filter((f) => f.roomId === roomId && (f.group === undefined || f.group === f.id) && familyOf(f.type) !== null);
+/** Möbelgruppen eines Raums: Hauptmöbel mit seinen Gliedern (Stühle am Tisch, Couchtisch am Sofa); Glieder einer Gruppe, deren
+ * Hauptmöbel in einem anderen Raum steht, zählen für sich */
+function groupsIn(part: FpModel, roomId: string): FpModelFurniture[][] {
+  const mains = part.furniture.filter((f) => f.roomId === roomId && (f.group === undefined || f.group === f.id || !part.furniture.some((m) => m.id === f.group)));
+  return mains.map((m) => [m, ...part.furniture.filter((x) => x.id !== m.id && x.group === m.id)]);
+}
 
 /** Raumpolygon (gebäudelokal) eines Modellraums nach der Wohnung */
 const polyOf = (units: readonly FpUnit[], part: FpModel, roomId: string): PtM[] | null => dtoRoomOf({ units: units as FpUnit[] }, part, roomId)?.room.polygon ?? null;
 
+const PLACE_STEP_M = 0.125;
+/** höchstens so viele Lagen je Gruppe mit der Prüfung der Bewegungsflächen bewerten (die nächsten zur Raummitte zuerst) */
+const PLACE_EVAL = 12;
+
+/** Fehler der Bewegungsflächen (Dok. 58, STELLMASSE) der Möbel `ids` im Stand `part` */
+const clearanceErrors = (part: FpModel, ids: ReadonlySet<string>): number => checkClearances(part, { subjects: ids }).filter((x) => x.severity === 'error').length;
+
 /**
- * Möbel `items` frei in den Raum `roomId` von `part` stellen: furniture.add (neue Kennungen) für die, die frei stehen (ganz im Raum,
- * ohne Überdeckung mit anderen Möbeln); die übrigen entfallen. `part` wird nicht verändert.
+ * Lage für eine Möbelgruppe im Raum `roomId` von `sim`: das Hauptmöbel mit dem Rücken an eine Raumkante (wie addPlacement, auch mit
+ * seinem bisherigen Abstand zur Wand), die Glieder starr mit ihm gedreht und verschoben. Gültig, wenn alle Teile ganz im Raum stehen,
+ * kein anderes Möbel und keinen Türaufschlag überdecken und die Bewegungsflächen nicht mehr Fehler haben als an der alten Stelle.
+ * Ergebnis: neue Lagen (Bezugswand des Hauptmöbels für alle) oder null.
  */
-function placeInto(part: FpModel, units: readonly FpUnit[], roomId: string, items: readonly FpModelFurniture[], newId: NewId, k0: number): PlanOp[] {
-  const poly = polyOf(units, part, roomId);
-  const room = part.rooms.find((r) => r.id === roomId);
-  if (!poly || !room || !items.length) return [];
-  const local = poly.map((p) => toLocal(part.frame, p));
-  const inPoly = (p: FpModelPt): boolean => {
+function placeGroup(sim: FpModel, units: readonly FpUnit[], roomId: string, group: readonly FpModelFurniture[], errors0: number): FpModelFurniture[] | null {
+  const poly = polyOf(units, sim, roomId);
+  const room = sim.rooms.find((r) => r.id === roomId);
+  const main = group[0]!;
+  const back0 = furnitureBack(sim, main);
+  if (!poly || !room || !back0) return null;
+  const L = poly.map((p) => toLocal(sim.frame, p));
+  const inPoly = (p: FpModelPt, eps = 0.03): boolean => {
     let c = false;
-    for (let i = 0, j = local.length - 1; i < local.length; j = i++) {
-      const a = local[i]!, b = local[j]!;
+    for (let i = 0, j = L.length - 1; i < L.length; j = i++) {
+      const a = L[i]!, b = L[j]!;
       if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) c = !c;
     }
     if (c) return true;
-    return local.some((a, i) => { const b = local[(i + 1) % local.length]!; const ex = b[0] - a[0], ey = b[1] - a[1], l2 = ex * ex + ey * ey || 1; const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / l2)); return Math.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ey * t) <= 0.03; });
+    return L.some((a, i) => { const b = L[(i + 1) % L.length]!; const ex = b[0] - a[0], ey = b[1] - a[1], l2 = ex * ex + ey * ey || 1; const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / l2)); return Math.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ey * t) <= eps; });
   };
-  const sim: FpModel = { ...part, furniture: [...part.furniture] };
-  const ops: PlanOp[] = [];
-  let k = k0;
-  // große zuerst (Bett, Küchenzeile, Dusche vor Waschtisch)
-  for (const f of [...items].sort((x, y) => y.w * y.d - x.w * x.d || (x.id < y.id ? -1 : 1))) {
-    const pl = addPlacement(sim, poly, room.at, f.w, f.d, f.type);
-    if (!pl?.refWallId) continue;
-    const g: FpModelFurniture = { id: newId('furniture', k), type: f.type, roomId, refWallId: pl.refWallId, t: pl.t, offset: pl.offset, rotation: pl.rotation, w: f.w, d: f.d };
-    const rect = furnitureRect(sim, g);
-    if (!rect || !rect.every(inPoly) || sim.furniture.some((o) => { const r = furnitureRect(sim, o); return !!r && rectsOverlap(rect, r, 0.01); })) continue;
-    sim.furniture.push(g);
-    ops.push({ op: 'furniture.add', id: g.id, type: g.type, w: g.w, d: g.d, t: g.t, offset: g.offset, rotation: g.rotation, refWallId: g.refWallId });
-    k++;
+  const ids = new Set(group.map((f) => f.id));
+  // Hindernisse: übrige Möbel des Raums und die Aufschläge seiner Türen
+  const obstacles: FpModelPt[][] = [];
+  for (const o of sim.furniture) {
+    if (ids.has(o.id)) continue;
+    const r = furnitureRect(sim, o);
+    if (r && r.some((p) => inPoly(p, 0.05))) obstacles.push(r);
   }
-  return ops;
+  for (const dr of sim.doors) {
+    const wall = sim.walls.find((x) => x.id === dr.wallId);
+    if (!wall || !(dr.rooms.includes(roomId) || dr.swingInto === roomId)) continue;
+    const h = wall.thickness / 2;
+    for (const side of [1, -1]) obstacles.push([fpWallPoint(wall, dr.t - dr.width / 2, side * h), fpWallPoint(wall, dr.t + dr.width / 2, side * h), fpWallPoint(wall, dr.t + dr.width / 2, side * (h + dr.width)), fpWallPoint(wall, dr.t - dr.width / 2, side * (h + dr.width))]);
+  }
+  // bisheriger Abstand des Rückens von der Wandfläche (frei stehender Tisch)
+  const ref = sim.walls.find((w) => w.id === main.refWallId);
+  const gap0 = ref ? Math.max(0, Math.abs(main.offset) - ref.thickness / 2) : 0;
+  const gaps = [...new Set([0, Math.round(gap0 * 1000) / 1000])];
+  const at = room.at;
+  const cands: { group: FpModelFurniture[]; d: number }[] = [];
+  for (let i = 0; i < L.length; i++) {
+    const a = L[i]!, b = L[(i + 1) % L.length]!;
+    const ex = b[0] - a[0], ey = b[1] - a[1], len = Math.hypot(ex, ey);
+    if (len < main.w) continue;
+    const ux = ex / len, uy = ey / len;
+    const mid: FpModelPt = [a[0] + ex / 2, a[1] + ey / 2];
+    const left = inPoly([mid[0] - uy * 0.1, mid[1] + ux * 0.1], 0);
+    const nx = left ? -uy : uy, ny = left ? ux : -ux;
+    const deg = (Math.atan2(left ? uy : -uy, left ? ux : -ux) * 180) / Math.PI;
+    for (const gap of gaps) for (let s = main.w / 2; s <= len - main.w / 2 + 1e-6; s += PLACE_STEP_M) {
+      const foot: FpModelPt = [a[0] + ux * s + nx * gap, a[1] + uy * s + ny * gap];
+      const pl = placeFurniture(sim, main, foot, deg, { faceSnap: gap === 0 });
+      if (!pl.refWallId) continue;
+      const m1: FpModelFurniture = { ...main, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId };
+      const back1 = furnitureBack(sim, m1);
+      const wall = sim.walls.find((w) => w.id === pl.refWallId);
+      if (!back1 || !wall) continue;
+      // Glieder starr mit (Drehung um den Rücken des Hauptmöbels), Bezugswand wie das Hauptmöbel
+      const dDeg = pl.rotation - main.rotation, rad = (dDeg * Math.PI) / 180, c = Math.cos(rad), sn = Math.sin(rad);
+      const wl = Math.hypot(wall.b[0] - wall.a[0], wall.b[1] - wall.a[1]) || 1, wx = (wall.b[0] - wall.a[0]) / wl, wy = (wall.b[1] - wall.a[1]) / wl;
+      const moved: FpModelFurniture[] = [m1];
+      let ok = true;
+      for (const m of group.slice(1)) {
+        const mb = furnitureBack(sim, m);
+        if (!mb) { ok = false; break; }
+        const vx = mb[0] - back0[0], vy = mb[1] - back0[1];
+        const p: FpModelPt = [back1[0] + c * vx - sn * vy, back1[1] + sn * vx + c * vy];
+        const dx = p[0] - wall.a[0], dy = p[1] - wall.a[1];
+        moved.push({ ...m, refWallId: wall.id, t: r4(dx * wx + dy * wy), offset: r4(-dx * wy + dy * wx), rotation: normDeg(m.rotation + dDeg) });
+      }
+      if (!ok) continue;
+      const rects = moved.map((f) => furnitureRect(sim, f));
+      if (rects.some((r) => !r || !r.every((q) => inPoly(q)))) continue;
+      if (rects.some((r) => obstacles.some((o) => rectsOverlap(r!, o, 0.01)))) continue;
+      const cx = rects.flatMap((r) => r!).reduce((t, q) => t + q[0], 0) / (rects.length * 4), cy = rects.flatMap((r) => r!).reduce((t, q) => t + q[1], 0) / (rects.length * 4);
+      cands.push({ group: moved, d: Math.hypot(cx - at[0], cy - at[1]) + gap * 0.01 });
+    }
+  }
+  cands.sort((x, y) => x.d - y.d);
+  for (const cnd of cands.slice(0, PLACE_EVAL)) {
+    const probe: FpModel = { ...sim, furniture: [...sim.furniture.filter((f) => !ids.has(f.id)), ...cnd.group] };
+    if (clearanceErrors(probe, ids) <= errors0) return cnd.group;
+  }
+  return null;
 }
+const r4 = (n: number): number => Math.round(n * 10000) / 10000;
+const normDeg = (d: number): number => Math.round((((d % 360) + 360) % 360) * 1000) / 1000;
+
+/**
+ * Gruppen `groups` frei in den Raum `roomId` stellen: furniture.move je Möbel (Gruppe vollständig, alle mit der Bezugswand des
+ * Hauptmöbels). `orig` = Stand mit den Gruppen an ihrer alten Stelle, `sim` wird mitgeführt (gestellte Gruppen stehen danach dort). Was keinen Platz findet, bleibt stehen (`left`).
+ */
+function moveGroups(sim: FpModel, orig: FpModel, units: readonly FpUnit[], roomId: string, groups: readonly FpModelFurniture[][]): { ops: PlanOp[]; left: FpModelFurniture[][] } {
+  const ops: PlanOp[] = [];
+  const left: FpModelFurniture[][] = [];
+  // große zuerst (Bett, Küchenzeile, Dusche vor Waschtisch)
+  const area = (g: readonly FpModelFurniture[]) => g.reduce((t, f) => t + f.w * f.d, 0);
+  for (const g of [...groups].sort((x, y) => area(y) - area(x) || (x[0]!.id < y[0]!.id ? -1 : 1))) {
+    const ids = new Set(g.map((f) => f.id));
+    // Vergleich: Fehler der Gruppe an ihrer alten Stelle
+    const placed = placeGroup(sim, units, roomId, g, clearanceErrors(orig, ids));
+    if (!placed) { left.push(g); continue; }
+    sim.furniture = [...sim.furniture.filter((f) => !ids.has(f.id)), ...placed];
+    for (const f of placed) ops.push({ op: 'furniture.move', id: f.id, t: f.t, offset: f.offset, rotation: f.rotation, refWallId: f.refWallId });
+  }
+  return { ops, left };
+}
+
+/** Schritt „Raum versetzen“ bzw. „Räume tauschen“: Operationen und die Zahl der Möbel, die an ihrer alten Stelle bleiben */
+export interface RoomDragStep { ops: PlanOp[]; left: number }
+
+/**
+ * Operationen für einen Kandidaten (ohne Gruppe) samt Einrichtung. Möbel entfallen nie: sie wandern als ganze Gruppe an eine freie Lage
+ * im anderen Raum (furniture.move), sonst bleiben sie an ihrer alten Stelle (beim Versetzen gehören sie dann zum Nachbarn, der die
+ * alte Fläche übernimmt). `base` + `ops` = Stand vor dem Schritt, `part`/`units` = derselbe Stand gerechnet.
+ */
+export function roomDragStep(base: FpVariant, ops: readonly PlanOp[], part: FpModel, units: readonly FpUnit[], plan: RoomMoveCandidates, cand: RoomMoveCand, newId: NewId): RoomDragStep {
+  const core = roomMoveOps(part, units, plan, cand, (k) => newId('wall', k));
+  if (!core.length) return { ops: [], left: 0 };
+  const count = (gs: readonly FpModelFurniture[][]) => gs.reduce((t, g) => t + g.length, 0);
+  if (cand.kind === 'swap') {
+    const gS = groupsIn(part, plan.source), gT = groupsIn(part, cand.target);
+    if (!gS.length && !gT.length) return { ops: core, left: 0 };
+    // beide Räume geräumt gedacht; was nicht passt, bleibt stehen und ist für die andere Richtung ein Hindernis (bis nichts mehr wechselt)
+    const key = (g: readonly FpModelFurniture[]) => g[0]!.id;
+    let stayS = new Set<string>(), stayT = new Set<string>();
+    for (let round = 0; round < 6; round++) {
+      // wandernde Gruppen aus dem Stand genommen (stehen sich nicht selbst im Weg), bleibende stehen
+      const sim: FpModel = { ...part, furniture: part.furniture.filter((f) => ![...gS, ...gT].some((g) => !(stayS.has(key(g)) || stayT.has(key(g))) && g.some((x) => x.id === f.id))) };
+      const toT = moveGroups(sim, part, units, cand.target, gS.filter((g) => !stayS.has(key(g))));
+      const toS = moveGroups(sim, part, units, plan.source, gT.filter((g) => !stayT.has(key(g))));
+      const s2 = new Set([...stayS, ...toT.left.map(key)]), t2 = new Set([...stayT, ...toS.left.map(key)]);
+      if (s2.size === stayS.size && t2.size === stayT.size) return { ops: [...core, ...toT.ops, ...toS.ops], left: count(gS.filter((g) => stayS.has(key(g)))) + count(gT.filter((g) => stayT.has(key(g)))) };
+      stayS = s2; stayT = t2;
+    }
+    // (nicht erreicht: die Mengen wachsen nur) – zur Sicherheit nichts bewegen
+    return { ops: core, left: count(gS) + count(gT) };
+  }
+  // Versetzen: Lage nach dem Versetzen rechnen; Gruppen des Ziels, die jetzt (teils) im neuen Raum stehen, rücken in den Rest des Ziels,
+  // dann die Gruppen der Quelle in den neuen Raum
+  const groups = groupsIn(part, plan.source);
+  const tIds = new Set(groupsIn(part, cand.target).flat().map((f) => f.id));
+  if (!groups.length && !tIds.size) return { ops: core, left: 0 };
+  const r = applyPlanOps(base, [...ops, ...core.map((o) => ({ ...o, group: 'g0:roommove' }))]);
+  const isNew = (id: string): boolean => cand.walls.some((_, k) => id === `${newId('wall', k)}.r`);
+  const after = r.parts?.find((p) => p.rooms.some((x) => isNew(x.id)));
+  const fresh = after?.rooms.find((x) => isNew(x.id));
+  if (!after || !fresh) return { ops: core, left: count(groups) };
+  const sim: FpModel = { ...after, furniture: [...after.furniture] };
+  const live = (g: readonly FpModelFurniture[]) => g.map((f) => sim.furniture.find((x) => x.id === f.id)).filter((x): x is FpModelFurniture => !!x);
+  const displaced = groupsIn(part, cand.target).map(live).filter((g) => g.some((f) => f.roomId === fresh.id));
+  const back = after.rooms.some((x) => x.id === cand.target) ? moveGroups(sim, after, r.variant.units, cand.target, displaced) : { ops: [], left: displaced };
+  const res = moveGroups(sim, after, r.variant.units, fresh.id, groups.map(live).filter((g) => g.length));
+  return { ops: [...core, ...back.ops, ...res.ops], left: count(back.left) + count(res.left) };
+}
+
+/** wie roomDragStep, nur die Operationen */
+export const roomDragOps = (...a: Parameters<typeof roomDragStep>): PlanOp[] => roomDragStep(...a).ops;
 
 /**
  * Ziele für den Raum `roomId` wie roomMoveCandidates, dazu einmal nachgerechnet, ob die bisherige Fläche im Nachbarn aufgehen kann (für
@@ -71,36 +208,6 @@ export function roomDragPlan(base: FpVariant, ops: readonly PlanOp[], part: FpMo
   const check = ([{ op: 'room.set', id: roomId, type: N?.type, label }, ...plan.removal.walls.map((id): PlanOp => ({ op: 'wall.remove', id, clean: true }))] as PlanOp[]).map((o): PlanOp => ({ ...o, group: 'g0:roommove' }));
   if (applyPlanOps(base, [...ops, ...check]).skipped === applyPlanOps(base, ops).skipped) return plan;
   return { ...plan, candidates: plan.candidates.filter((c) => c.kind === 'swap'), reason: 'blocked' };
-}
-
-/**
- * Operationen für einen Kandidaten (ohne Gruppe): Tausch bzw. Versetzen samt Einrichtung. `base` + `ops` = Stand vor dem Schritt (für
- * die Lage der Möbel im versetzten Raum), `part`/`units` = derselbe Stand gerechnet.
- */
-export function roomDragOps(base: FpVariant, ops: readonly PlanOp[], part: FpModel, units: readonly FpUnit[], plan: RoomMoveCandidates, cand: RoomMoveCand, newId: NewId): PlanOp[] {
-  const core = roomMoveOps(part, units, plan, cand, (k) => newId('wall', k));
-  if (!core.length) return [];
-  if (cand.kind === 'swap') {
-    const a = mainFurniture(part, plan.source), b = mainFurniture(part, cand.target);
-    if (!a.length && !b.length) return core;
-    const gone = new Set([...a, ...b].flatMap((f) => [f.id, ...part.furniture.filter((x) => x.group === f.id).map((x) => x.id)]));
-    const free: FpModel = { ...part, furniture: part.furniture.filter((f) => !gone.has(f.id)) };
-    const intoT = placeInto(free, units, cand.target, a, newId, 0);
-    const placed: FpModel = { ...free, furniture: [...free.furniture] };
-    const intoS = placeInto(placed, units, plan.source, b, newId, intoT.length);
-    return [...core, ...[...a, ...b].map((f): PlanOp => ({ op: 'furniture.remove', id: f.id })), ...intoT, ...intoS];
-  }
-  // Versetzen: Möbel der Quelle vorher entfernen (sonst blieben sie im Nachbarn stehen), dann im neuen Raum neu stellen
-  const items = mainFurniture(part, plan.source);
-  const removeOps = items.map((f): PlanOp => ({ op: 'furniture.remove', id: f.id }));
-  const moveOps = [...removeOps, ...core];
-  if (!items.length) return moveOps;
-  const r = applyPlanOps(base, [...ops, ...moveOps]);
-  const isNew = (id: string): boolean => cand.walls.some((_, k) => id === `${newId('wall', k)}.r`);
-  const after = r.parts?.find((p) => p.rooms.some((x) => isNew(x.id)));
-  const fresh = after?.rooms.find((x) => isNew(x.id));
-  if (!after || !fresh) return moveOps;
-  return [...moveOps, ...placeInto(after, r.variant.units, fresh.id, items, newId, 0)];
 }
 
 const inPolyM = (p: FpModelPt, r: readonly FpModelPt[]): boolean => {

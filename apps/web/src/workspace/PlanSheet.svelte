@@ -42,7 +42,7 @@
   import { LOCK_TEXT, wallLock, type LockReason } from '../lib/workspace/planLock';
   import PlanLiveDims from './PlanLiveDims.svelte';
   import PlanRoomDragLayer from './PlanRoomDragLayer.svelte';
-  import { roomAtModelPoint, roomDragOps, roomDragPlan, roomDragTarget, type NewId, type RoomDragShape, type RoomMoveCand, type RoomMoveCandidates } from '../lib/workspace/planRoomDrag';
+  import { roomAtModelPoint, roomDragPlan, roomDragStep, roomDragTarget, type NewId, type RoomDragShape, type RoomMoveCand, type RoomMoveCandidates } from '../lib/workspace/planRoomDrag';
   import PlanClearanceLayer from './PlanClearanceLayer.svelte';
   import { clearanceShapes } from '../lib/workspace/planClearanceView';
   import PlanSnapLayer from './PlanSnapLayer.svelte';
@@ -578,7 +578,8 @@
     const entry = planEditor.entry(building.id, blockIndex);
     const ids = new Map<string, string>();
     const idOf: NewId = (kind, k) => ids.get(`${kind}${k}`) ?? ids.set(`${kind}${k}`, newId(blockIndex, kind === 'wall' ? 'nw' : 'nf', `room:${plan.source}:${cand.target}:${kind}:${k}`)).get(`${kind}${k}`)!;
-    const ops = roomDragOps(base, entry?.ops ?? [], part, units, plan, cand, idOf);
+    const step = roomDragStep(base, entry?.ops ?? [], part, units, plan, cand, idOf);
+    const ops = step.ops;
     if (!ops.length) return;
     editBlock = blockIndex;
     if (!planEditor.pushGroup(building.id, blockIndex, ops, cand.kind === 'swap' ? 'roomswap' : 'roommove')) return;
@@ -586,7 +587,9 @@
     const id = cand.kind === 'swap' ? cand.target : cand.walls.map((_, k) => `${idOf('wall', k)}.r`).find((x) => now.some((p) => p.rooms.some((r) => r.id === x)));
     planEditor.selection = id ? { key: planEditKey(building.id, blockIndex), kind: 'room', id } : null;
     const far = cand.notes.includes('shaft');
-    noteRoom(cand.kind === 'swap' ? (far ? t('Rooms swapped – the bathroom is now away from the existing pipes.') : t('Rooms swapped.')) : far ? t('Room moved – the bathroom is now away from the existing pipes.') : t('Room moved.'));
+    const done = cand.kind === 'swap' ? (far ? t('Rooms swapped – the bathroom is now away from the existing pipes.') : t('Rooms swapped.')) : far ? t('Room moved – the bathroom is now away from the existing pipes.') : t('Room moved.');
+    // Möbel ohne freien Platz im anderen Raum bleiben stehen (nie gelöscht)
+    noteRoom(step.left ? `${done} ${t('{n} pieces of furniture could not be taken along and remain at their old place.', { n: step.left })}` : done);
   }
   /** Auswahl in der Leiste (Tastatur): Tausch bzw. Lage nach Index in den Kandidaten des gewählten Raums */
   function pickRoomCand(value: string) {

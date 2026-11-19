@@ -66,6 +66,7 @@ const dict: Record<string, string> = {
   "{n} parcel": "{n} fastighet",
   "{n} parcels": "{n} fastigheter",
   "{n} per month": "{n} per månad",
+  "{n} pieces of furniture could not be taken along and remain at their old place.": "{n} möbler kunde inte flyttas med och står kvar på sin gamla plats.",
   "{n} places": "{n} ställen",
   "{n} points · double-click or Enter finishes": "{n} punkter · dubbelklicka eller Enter avslutar",
   "{n} points · keep clicking": "{n} punkter · fortsätt klicka",

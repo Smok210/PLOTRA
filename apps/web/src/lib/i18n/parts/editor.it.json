@@ -379,5 +379,6 @@
   "Swapped two rooms": "Due locali scambiati",
   "{room} · across the end next to {next}, {area} m²": "{room} · su tutta la testata accanto a {next}, {area} m²",
   "{room} · in the corner next to {next}, {area} m²": "{room} · nell'angolo accanto a {next}, {area} m²",
-  "Its area cannot go to the neighbouring room – other rooms are reached through it.": "La sua superficie non può passare al locale vicino: attraverso di esso si accede ad altri locali."
+  "Its area cannot go to the neighbouring room – other rooms are reached through it.": "La sua superficie non può passare al locale vicino: attraverso di esso si accede ad altri locali.",
+  "{n} pieces of furniture could not be taken along and remain at their old place.": "{n} arredi non hanno potuto essere spostati e restano nella posizione precedente."
 }

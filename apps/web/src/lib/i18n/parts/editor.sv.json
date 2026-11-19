@@ -379,5 +379,6 @@
   "Swapped two rooms": "Bytte två rum",
   "{room} · across the end next to {next}, {area} m²": "{room} · över hela gaveln intill {next}, {area} m²",
   "{room} · in the corner next to {next}, {area} m²": "{room} · i hörnet intill {next}, {area} m²",
-  "Its area cannot go to the neighbouring room – other rooms are reached through it.": "Ytan kan inte gå till grannrummet – andra rum nås genom det."
+  "Its area cannot go to the neighbouring room – other rooms are reached through it.": "Ytan kan inte gå till grannrummet – andra rum nås genom det.",
+  "{n} pieces of furniture could not be taken along and remain at their old place.": "{n} möbler kunde inte flyttas med och står kvar på sin gamla plats."
 }

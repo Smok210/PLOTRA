@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { fixture } from './__fixtures__/fixture';
 import { loadServer, parityDiff } from './__fixtures__/serverParity';
 import { applyPlanOps, checkPlanEdit, reachableRooms, type PlanOp } from './planEdit';
-import { roomDragOps, roomDragPlan, roomMoveCandidates, type RoomMoveCand, type RoomMoveCandidates } from './planRoomDrag';
+import { roomDragOps, roomDragPlan, roomDragStep, roomMoveCandidates, type RoomMoveCand, type RoomMoveCandidates } from './planRoomDrag';
 import type { RoomMoveCandidate } from './planRoomMove';
 import type { FpModel, FpVariant } from './floorPlanDto';
 
@@ -163,10 +163,12 @@ describe('Räume tauschen (Cotta)', () => {
     expect(dto.rooms.map((x) => x.label).sort()).toEqual([...base.units.find((u) => u.index === 4)!.rooms.map((x) => x.label)].sort());
     // Wände unverändert
     expect(res.part.walls.map((w) => [w.id, w.a, w.b])).toEqual(part.walls.map((w) => [w.id, w.a, w.b]));
-    // Dusche, WC und Handwaschbecken stehen jetzt im neuen Bad, im Abstellraum keine mehr
+    // Dusche, WC und Handwaschbecken stehen jetzt im neuen Bad (dieselben Möbel, verschoben), im Abstellraum keine mehr
     const types = (room: string) => res.part.furniture.filter((f) => f.roomId === room).map((f) => f.type).sort();
     expect(types('r20')).toEqual(['dusche', 'handwaschbecken', 'wc']);
     expect(types('r21')).toEqual([]);
+    expect(res.part.furniture.map((f) => f.id).sort()).toEqual(part.furniture.map((f) => f.id).sort());
+    expect(res.ops.some((o) => o.op === 'furniture.remove' || o.op === 'furniture.add')).toBe(false);
     parity(res.ops);
   });
   it('Diele ↔ Abstellraum nicht angeboten (Wohnungstür führte in den Abstellraum)', () => {
@@ -206,4 +208,51 @@ describe('Oberfläche: ein Rückgängig-Schritt, Änderungsliste', () => {
     planEditor.undo('bR', 0);
     expect(planEditor.entry('bR', 0)!.ops).toEqual([]);
   });
+});
+
+describe('Einrichtung: nichts entfällt, Gruppen bleiben vollständig', () => {
+  const pose = (f: FpModel['furniture'][number]) => JSON.stringify([f.refWallId, f.t, f.offset, f.rotation]);
+  for (const name of ['planModel-cotta', 'planModel-zeile-neustadt'] as const) {
+    it(`${name}: jeder Kandidat jedes Raums – Möbelzahl gleich, Gruppen vollständig in einem Raum, Nicht-Mitgenommenes an alter Stelle`, () => {
+      const v = fixture(name);
+      const r0 = applyPlanOps(v, []);
+      let checked = 0, movedGroups = 0;
+      for (const part of r0.parts!) for (const room of part.rooms.filter((x) => x.unitId)) {
+        const plan = roomDragPlan(v, [], part, r0.variant.units, room.id);
+        for (const c of plan.candidates) {
+          const st = roomDragStep(v, [], part, r0.variant.units, plan, c, ids('z'));
+          const ops = st.ops.map((o) => ({ ...o, group: `g1:${c.kind === 'swap' ? 'roomswap' : 'roommove'}` }));
+          const res = applyPlanOps(v, ops);
+          const tag = `${name} ${room.id} → ${c.target} (${c.kind})`;
+          expect(res.skipped, tag).toBe(0);
+          expect(ops.some((o) => o.op === 'furniture.remove' || o.op === 'furniture.add'), tag).toBe(false);
+          const p1 = res.parts!.find((p) => p.walls[0]?.id === part.walls[0]?.id)!;
+          expect(p1.furniture.map((f) => f.id).sort(), tag).toEqual(part.furniture.map((f) => f.id).sort());
+          const movedIds = new Set(ops.filter((o) => o.op === 'furniture.move').map((o) => o.id));
+          // Gruppen: verschobene Gruppen stehen vollständig in einem Raum, wenn es vorher so war
+          for (const f of p1.furniture) {
+            if (f.group === undefined || f.group === f.id) continue;
+            const m1 = p1.furniture.find((x) => x.id === f.group), m0 = part.furniture.find((x) => x.id === f.group), f0 = part.furniture.find((x) => x.id === f.id)!;
+            expect(m1, tag).toBeDefined();
+            // (eine Gruppe, die stehen blieb, kann vom neuen Raum geteilt sein – sie zählt dann zu `left`)
+            const allMoved = [f.group, ...part.furniture.filter((x) => x.group === f.group).map((x) => x.id)].every((id) => movedIds.has(id!));
+            if (m0 && m0.roomId === f0.roomId && allMoved) expect(f.roomId, `${tag} ${f.id}`).toBe(m1!.roomId);
+          }
+          // beim Tausch: wer nicht verschoben wurde, steht wie vorher, und das sind genau die gemeldeten
+          if (c.kind === 'swap') {
+            const src = new Set([room.id, c.target]);
+            const affected = part.furniture.filter((f) => src.has(f.roomId) || (f.group && part.furniture.find((x) => x.id === f.group && src.has(x.roomId))));
+            const stayed = affected.filter((f) => !movedIds.has(f.id));
+            expect(stayed.length, tag).toBe(st.left);
+            for (const f of stayed) expect(pose(p1.furniture.find((x) => x.id === f.id)!), `${tag} ${f.id}`).toBe(pose(f));
+          }
+          movedGroups += movedIds.size ? 1 : 0;
+          checked++;
+        }
+      }
+      expect(checked).toBeGreaterThan(5);
+      expect(movedGroups).toBeGreaterThan(0);
+      parity([]);
+    }, 240_000);
+  }
 });

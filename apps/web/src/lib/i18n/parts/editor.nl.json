@@ -379,5 +379,6 @@
   "Swapped two rooms": "Twee ruimtes geruild",
   "{room} · across the end next to {next}, {area} m²": "{room} · over de kopse kant naast {next}, {area} m²",
   "{room} · in the corner next to {next}, {area} m²": "{room} · in de hoek naast {next}, {area} m²",
-  "Its area cannot go to the neighbouring room – other rooms are reached through it.": "De oppervlakte kan niet naar de buurruimte gaan – via deze ruimte worden andere ruimtes ontsloten."
+  "Its area cannot go to the neighbouring room – other rooms are reached through it.": "De oppervlakte kan niet naar de buurruimte gaan – via deze ruimte worden andere ruimtes ontsloten.",
+  "{n} pieces of furniture could not be taken along and remain at their old place.": "{n} meubels konden niet worden meegenomen en staan nog op hun oude plek."
 }

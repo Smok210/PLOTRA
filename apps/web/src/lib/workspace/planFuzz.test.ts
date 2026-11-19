@@ -224,7 +224,11 @@ function genOp(rnd: Rnd, ctx: Ctx, kind: Kind): PlanOp | PlanOp[] | null {
       const group = `g${ctx.ops.length + 1}:${kind === 'room.move' ? 'roommove' : 'roomswap'}`;
       const ops = roomDragOps(ctx.base, ctx.ops, part, units, plan, c, (k, i) => newId(ctx, k === 'wall' ? 'nw' : 'nf', `room:${plan.source}:${c.target}:${k}:${i}`)).map((o) => ({ ...o, group }));
       if (!ops.length) return null;
-      if (applyPlanOps(ctx.base, [...ctx.ops, ...ops]).skipped) { roomOffered.push({ kind, ops, seq: [...ctx.ops] }); return null; }
+      const res = applyPlanOps(ctx.base, [...ctx.ops, ...ops]);
+      if (res.skipped) { roomOffered.push({ kind, ops, seq: [...ctx.ops] }); return null; }
+      // Möbel entfallen nie: dieselben Kennungen vorher und nachher, keine Hinzufügungen bzw. Löschungen
+      const ids = (ps: readonly FpModel[]) => ps.flatMap((p) => p.furniture.map((f) => f.id)).sort().join(',');
+      if (ids(res.parts!) !== ids(parts) || ops.some((o) => o.op === 'furniture.remove' || o.op === 'furniture.add')) { roomOffered.push({ kind: `${kind} Möbel`, ops, seq: [...ctx.ops] }); return null; }
       return ops;
     }
     case 'wall.add': {

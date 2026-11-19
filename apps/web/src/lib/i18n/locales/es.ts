@@ -66,6 +66,7 @@ const dict: Record<string, string> = {
   "{n} parcel": "{n} parcela",
   "{n} parcels": "{n} parcelas",
   "{n} per month": "{n} al mes",
+  "{n} pieces of furniture could not be taken along and remain at their old place.": "{n} muebles no se pudieron trasladar y siguen en su lugar anterior.",
   "{n} places": "{n} locales",
   "{n} points · double-click or Enter finishes": "{n} puntos · doble clic o Intro para terminar",
   "{n} points · keep clicking": "{n} puntos · siga haciendo clic",
