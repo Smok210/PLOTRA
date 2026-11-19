@@ -201,7 +201,7 @@ export const DEFAULT_PALETTE: Palette = {
   bldgLine: '#a7b5b1',
   green: '#3f9486',
   greenCase: '#2c7a6e',
-  groups: { education: '#5b4ba3', supply: '#2c7a6e', mobility: '#16332f', leisure: '#9c8ad0', green: '#3f9486' }
+  groups: { education: '#4e6460', supply: '#2c7a6e', mobility: '#16332f', leisure: '#9c8ad0', green: '#3f9486' }
 };
 
 /* ------------------------------------------------------------------ */
@@ -351,7 +351,8 @@ function legendSymbol(it: LegendItem, x: number, y: number, P: Palette): string 
     case 'air':
       return `<path d="M${x} ${mid}H${x2}" stroke="${c}" stroke-width="0.35" stroke-dasharray="0.6 1.2" fill="none"/>`;
     case 'pin':
-      return `<g transform="translate(${x + 6} ${mid + 3.4}) scale(0.19)"><path d="M-10-30h20q2 0 2 2v18q0 2-2 2h-6l-4 8-4-8h-6q-2 0-2-2v-18q0-2 2-2z" fill="${P.ink}"/><rect x="-10" y="-13.5" width="20" height="5" fill="${c}"/></g>`;
+      // wie im Plan: heller Kopf, Rahmen in der Themenfarbe (Pins.svelte .pin-b)
+      return `<g transform="translate(${x + 6} ${mid + 3.4}) scale(0.19)"><path d="M-10-30h20q2 0 2 2v18q0 2-2 2h-6l-4 8-4-8h-6q-2 0-2-2v-18q0-2 2-2z" fill="${P.paper}" stroke="${c}" stroke-width="3.2" stroke-linejoin="round"/></g>`;
     case 'axis':
       return `<path d="M${x} ${mid}H${x2 - 2.6}" stroke="${P.accent}" stroke-width="1.5" stroke-linecap="round"/><path d="M${x2 - 3} ${mid - 1.8}L${x2} ${mid}L${x2 - 3} ${mid + 1.8}Z" fill="${P.accent}"/>`;
     case 'node':

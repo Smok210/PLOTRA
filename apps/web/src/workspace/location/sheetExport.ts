@@ -223,8 +223,9 @@ export function sheetLegend(map: SiteMap, view: MapView, r: RenderedPlan, st: Sh
       ...(r.has?.contours ? [{ sym: 'contour', label: t('Contour line') } as LegendItem] : []),
       ...(r.has?.raster ? [{ sym: 'raster', label: t('Planning map layer') } as LegendItem] : r.has?.hatch ? [{ sym: 'hatch', label: t('Planning context (indicative)') } as LegendItem] : [])
     ];
-  // Ziele ohne Platz für einen Pin stehen im Plan als kleiner dunkler Punkt
-  if (r.has?.dots && (view === 'reach' || view === 'routes')) items.push({ sym: 'dot', label: t('Further destination'), color: P.ink });
+  // Pins: nächstes Ziel je Kategorie (Papier hat keine Themenchips – die Themenfarben stehen deshalb als Pinzeilen oben);
+  // alle übrigen Ziele als kleiner Punkt in der Themenfarbe (Zeichen hier neutral in Tinte 2)
+  if (r.has?.dots && (view === 'reach' || view === 'routes')) items.push({ sym: 'dot', label: t('Further destination'), color: P.ink2 });
   if (view !== 'layers') items.push(...sketchLegend(siteMap.edits.sketches, P, t('Own sketch')));
   return items;
 }

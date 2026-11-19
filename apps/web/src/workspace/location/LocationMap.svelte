@@ -60,6 +60,7 @@
     textWidth,
     AIR_RINGS,
     ringLabel,
+    MAP_GROUP_COLOR,
     type Box,
     type PlacedLabel
   } from '../../lib/workspace/siteMapDraw';
@@ -121,8 +122,7 @@
     height,
     caption = false,
     controls = true,
-    // ohne Vorgabe entscheidet die Breite des Plans (nicht des Fensters): unter LEGEND_OPEN_MIN_W startet die Legende
-    // eingeklappt (Telefon, Tablet, schmale Mittelspalte), sonst verdeckt sie einen Großteil des Plans
+    // ohne Vorgabe startet die Legende eingeklappt (einzeilige Vorschau der ersten Zeichen, Vereinfachung 19.11.2026)
     legendOpen = $bindable<boolean | undefined>(undefined),
     overlay,
     hud,
@@ -226,9 +226,7 @@
   let fittedMode: TravelMode | '' = '';
 
   const kMin = $derived(kMinFor(m, W, H));
-  /** ab dieser Planbreite (px) ist die Legende anfangs aufgeklappt */
-  const LEGEND_OPEN_MIN_W = 720;
-  const legendShown = $derived(legendOpen ?? W >= LEGEND_OPEN_MIN_W);
+  const legendShown = $derived(legendOpen ?? false);
   /** Legende der Schichten-Ansicht (unten rechts, s. MapLegend .right: right 12 px, bottom 32 px) – der Stapel hält sie frei */
   let legendW = $state(0);
   let legendH = $state(0);
@@ -463,9 +461,10 @@
   });
 
   /**
-   * Pins der Ansicht ohne Überlappung im Bildraum. Wichtigkeit: gewählt, nächstes Ziel je Kategorie (immer voll), dann Ziele
-   * in der mittleren Reichweite (10 min zu Fuß / 4 min Rad), dann der Rest nach Netzentfernung. Wer keinen freien Platz hat,
-   * wird ein kleiner Punkt. Höchstzahl nach Fläche, gezählt im sichtbaren Ausschnitt; Hineinzoomen zeigt mehr.
+   * Pins der Ansicht ohne Überlappung im Bildraum (Vereinfachung 19.11.2026: ruhigere Ziele). Pin wird nur das gewählte Ziel
+   * und das nächste Ziel je Kategorie der aktiven Themen (dieselben Zeilen wie die Zielliste rechts); alle übrigen Ziele in
+   * Reichweite stehen als kleiner Punkt in der Themenfarbe. Reihenfolge: gewählt, nächstes je Kategorie, dann Ziele in der
+   * mittleren Reichweite (10 min zu Fuß / 4 min Rad), dann der Rest nach Netzentfernung – so verdrängt kein Punkt einen Pin.
    */
   const pins = $derived.by((): { items: PinItem[]; dots: PinItem[] } => {
     if (!m || !reach || (view !== 'reach' && view !== 'routes')) return { items: [], dots: [] };
@@ -490,7 +489,8 @@
       reserved,
       hard: isoLabels.map((l) => l.box),
       view: viewBox,
-      max: view === 'reach' ? Math.max(14, Math.min(48, Math.round((W * H) / 22000))) : undefined,
+      // nur das gewählte und das nächste Ziel je Kategorie dürfen Pin werden; alles andere bleibt Punkt
+      pinnable: (i) => list[i].id === selected?.id || nearest.has(list[i].id),
       // erzwungen: das gewählte Ziel; in „Wege“ alle Wegziele (jede Beschriftung braucht ihren Pin, dichte rücken seitlich);
       // in „Erreichbarkeit“ das nächste je Kategorie – auf kleinen Flächen (Telefon) nur vorrangig, nicht erzwungen
       keep: (i) => list[i].id === selected?.id || view === 'routes' || (view === 'reach' && W * H >= 300000 && nearest.has(list[i].id))
@@ -560,6 +560,8 @@
 
   /* ---------------- Tooltip ---------------- */
   let hover = $state<PinItem | null>(null);
+  /** Abstand des Tooltips über der Spitze: Pinkopf (38 px) oder Punkt (10 px) */
+  const hoverOff = $derived(hover && pins.dots.some((d) => d.poi.id === hover!.poi.id) ? 10 : 38);
   const hoverText = $derived.by(() => {
     if (!hover || !reach) return null;
     const p = hover.poi;
@@ -591,6 +593,11 @@
   bind:clientHeight={ch}
   style:width={width ? `${width}px` : undefined}
   style:height={height ? `${height}px` : undefined}
+  style:--grp-edu={MAP_GROUP_COLOR.education}
+  style:--grp-sup={MAP_GROUP_COLOR.supply}
+  style:--grp-mob={MAP_GROUP_COLOR.mobility}
+  style:--grp-lei={MAP_GROUP_COLOR.leisure}
+  style:--grp-grn={MAP_GROUP_COLOR.green}
   role="application"
   aria-roledescription={t('Site analysis plan')}
   aria-label={t('Site analysis plan')}
@@ -743,7 +750,7 @@
   {/if}
 
   {#if controls && m && !busy}
-    <MapLegend {view} {mode} {groups} {uid} rings={showRings} sketches={siteMap.edits.sketches.length > 0}
+    <MapLegend {view} {mode} {uid} targets={groups.length > 0} rings={showRings} sketches={siteMap.edits.sketches.length > 0}
       planHatch={view === 'layers' && sheets.includes('planning') && (planPara === '30' || planPara === '34')}
       bind:open={() => legendShown, (v) => (legendOpen = v)}
       bind:width={legendW}
@@ -752,7 +759,7 @@
   {/if}
 
   {#if hover && hoverText && !still && hover.poi.id !== selectedId}
-    <div class="lm-tip" role="tooltip" style:left="{hover.x + (hover.dx ?? 0) + tx}px" style:top="{hover.y + (hover.dy ?? 0) + ty - 38}px">
+    <div class="lm-tip" role="tooltip" style:left="{hover.x + (hover.dx ?? 0) + tx}px" style:top="{hover.y + (hover.dy ?? 0) + ty - hoverOff}px">
       <b>{hoverText.title}</b>
       {#if hoverText.title !== hoverText.cat}<span>{hoverText.cat}</span>{/if}
       {#if hoverText.sub}<span class="hk-num">{hoverText.sub}</span>{/if}
@@ -795,12 +802,13 @@
     --m-surface: var(--ui-surface);
     --pin: var(--tinte);
     --pin-ink: var(--white);
-    --c-edu: var(--v-500);
-    --c-sup: var(--green-500);
-    --c-mob: var(--tinte);
-    --c-lei: var(--v-300);
-    /* Naherholung heller als Nahversorgung (green-500) – sonst in Streifen, Punkten und Chips nicht zu unterscheiden */
-    --c-grn: var(--green-300);
+    /* Themenfarben: eine Quelle (siteMapDraw MAP_GROUP_COLOR, als --grp-* am Element gesetzt) für Plan, Chips, Zeilen,
+       A3-Blatt (paletteOf liest --c-*), 3D und Bericht. Bildung blaugrau (grey-500): Violett gehört dem Grundstück */
+    --c-edu: var(--grp-edu, var(--grey-500));
+    --c-sup: var(--grp-sup, var(--green-500));
+    --c-mob: var(--grp-mob, var(--tinte));
+    --c-lei: var(--grp-lei, var(--v-300));
+    --c-grn: var(--grp-grn, var(--green-300));
     /* Linien in Grün (Grünzug, Weg zum Grün) brauchen auf hellem Grund den kräftigeren Ton */
     --m-green-line: var(--green-400);
     /* Einfassung des Wegs zum Grün */
@@ -904,21 +912,25 @@
   .lm :global(.g-mob) { --c: var(--c-mob); }
   .lm :global(.g-lei) { --c: var(--c-lei); }
   .lm :global(.g-grn) { --c: var(--c-grn); }
+  /* Pin: heller Kopf (Fläche), dunkles Piktogramm, Rahmen in der Themenfarbe; darunter ein Halo gegen den Kartengrund */
   .lm :global(.pin) { cursor: pointer; outline: none; }
-  .lm :global(.pin-b) { fill: var(--pin); stroke: var(--m-halo); stroke-width: 1.2; }
-  .lm :global(.pin-i) { color: var(--pin-ink); }
-  .lm :global(.pin-s) { fill: var(--c); }
-  .lm :global(.pin-gap) { fill: var(--m-halo); }
+  .lm :global(.pin-h) { fill: none; stroke: var(--m-halo); stroke-width: 4.4; stroke-linejoin: round; }
+  .lm :global(.pin-b) { fill: var(--m-surface); stroke: var(--c, var(--pin)); stroke-width: 1.8; stroke-linejoin: round; }
+  .lm :global(.pin-i) { color: var(--m-ink); }
   .lm :global(.pin:hover .pin-b),
-  .lm :global(.pin:focus-visible .pin-b) { stroke: var(--m-accent); stroke-width: 2; }
-  /* gewählt: der Pin bleibt dunkel (violett gefüllt ist nur das Grundstück), ein violetter Ring 2 px außen um den Halo */
-  .lm :global(.pin.sel .pin-b) { stroke: var(--m-halo); stroke-width: 2; }
-  .lm :global(.pin-ring) { fill: none; stroke: var(--m-accent); stroke-width: 6; stroke-linejoin: round; }
+  .lm :global(.pin:focus-visible .pin-b) { stroke-width: 2.6; }
+  .lm :global(.pin:focus-visible .pin-h) { stroke: var(--m-accent-soft); stroke-width: 7; }
+  /* gewählt: Kopf bleibt hell (violett gefüllt ist nur das Grundstück), ein violetter Ring außen um den Halo */
+  .lm :global(.pin-ring) { fill: none; stroke: var(--m-accent); stroke-width: 7.5; stroke-linejoin: round; }
   .lm :global(.pin.plot) { cursor: default; pointer-events: none; }
-  .lm :global(.pin.plot .pin-b) { fill: var(--m-plot); }
+  .lm :global(.pin.plot .pin-b) { fill: var(--m-plot); stroke: var(--m-halo); stroke-width: 1.2; }
   .lm :global(.pin.plot .pin-i) { color: var(--white); }
-  .lm :global(.pin-dot) { fill: var(--pin); stroke: var(--m-halo); stroke-width: 1; }
-  .lm :global(.pin-lead) { stroke: var(--pin); stroke-width: 1; opacity: 0.7; }
+  /* weiteres Ziel: kleiner Punkt in der Themenfarbe mit feinem Halo */
+  .lm :global(.pin-dot) { fill: var(--c, var(--pin)); stroke: var(--m-halo); stroke-width: 1; }
+  .lm :global(.pin-dot-g) { cursor: pointer; }
+  .lm :global(.pin-dot-hit) { fill: transparent; stroke: none; }
+  .lm :global(.pin-dot-g:hover .pin-dot) { stroke: var(--m-ink); stroke-width: 1.2; }
+  .lm :global(.pin-lead) { stroke: var(--c, var(--pin)); stroke-width: 1; opacity: 0.7; }
 
   /* ---------- Reichweite und Wege ---------- */
   .lm :global(.iso) { fill: none; stroke: var(--m-ink); stroke-width: 1.6; stroke-dasharray: 7 5; stroke-linejoin: round; }

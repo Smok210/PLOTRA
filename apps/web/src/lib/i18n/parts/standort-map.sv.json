@@ -21,7 +21,6 @@
  "Rail": "Järnväg",
  "Residential {a}, mixed {b} within 500 m": "Bostäder {a}, blandat {b} inom 500 m",
  "Route along the network": "Väg längs nätet",
- "Route to {theme}": "Väg till {theme}",
  "Secondary axis": "Sekundär axel",
  "Site analysis plan": "Analyskarta över omgivningen",
  "Site and planning context": "Tomt och planförutsättningar",
@@ -39,5 +38,6 @@
  "Map layers: {a}": "Kartlager: {a}",
  "Elevation data: {a}": "Höjddata: {a}",
  "Other destination": "Övrigt mål",
- "Straight line {list} m": "Fågelvägen {list} m"
+ "Straight line {list} m": "Fågelvägen {list} m",
+ "Nearest destination": "Närmaste mål"
 }

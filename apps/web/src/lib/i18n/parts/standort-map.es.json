@@ -21,7 +21,6 @@
  "Rail": "Ferrocarril",
  "Residential {a}, mixed {b} within 500 m": "Residencial {a}, mixto {b} en 500 m",
  "Route along the network": "Ruta por la red",
- "Route to {theme}": "Ruta a {theme}",
  "Secondary axis": "Eje secundario",
  "Site analysis plan": "Plano de análisis del entorno",
  "Site and planning context": "Solar y marco urbanístico",
@@ -39,5 +38,6 @@
  "Map layers: {a}": "Capas del mapa: {a}",
  "Elevation data: {a}": "Datos de altitud: {a}",
  "Other destination": "Otro destino",
- "Straight line {list} m": "Línea recta {list} m"
+ "Straight line {list} m": "Línea recta {list} m",
+ "Nearest destination": "Destino más cercano"
 }

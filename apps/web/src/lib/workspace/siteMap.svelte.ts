@@ -133,10 +133,6 @@ class SiteMapStore {
   airRings = $state(false);
   /** rechte Spalte: Kennzahlen der Ansicht oder Steckbrief (bisheriges Standort-Panel) */
   detailTab = $state<'view' | 'profile'>('view');
-  /** Ansicht als Berichtsblatt übernehmen (A3 quer, SVG und PDF) – setzt der Blattexport; null = noch nicht angeschlossen */
-  requestSheet: ((view: MapView) => void) | null = null;
-  /** Reichweiten und Wege in die 3D-Szene legen – setzt die 3D-Anbindung; null = noch nicht angeschlossen */
-  showIn3d: ((view: MapView) => void) | null = null;
 
   /* ---- Ausgabe und Bearbeiten (Skizzen, Berichtsblätter, 3D) ---- */
   /** Farbton für neue Skizzen: Tinte. Violett ist dem Grundstück und den Wegen vorbehalten und nur ausdrücklich wählbar */

@@ -22,10 +22,9 @@
   import { t } from '../../lib/i18n/index.svelte';
 
   /**
-   * embedded: als „Steckbrief“ im Schritt „Standort“ (LocationDetails). Dort misst die Ansicht „Erreichbarkeit“ entlang
-   * des Wegenetzes – die Luftlinien-Erreichbarkeit hier heißt dann ausdrücklich „Luftlinie (Übersicht)“, verweist auf die
-   * Netz-Ansicht (onShowReach) und hat keinen eigenen Schalter für die 3D-Szene (die Szene ist vom Blatt verdeckt; Reichweiten
-   * in 3D laufen über „In 3D zeigen“ des Standort-Tools).
+   * embedded: als „Steckbrief“ im Schritt „Standort“ (LocationDetails). Dort zeigt die Ansicht „Erreichbarkeit“ Ziele,
+   * Wege und Luftlinie selbst – statt der Luftlinien-Übersicht steht hier nur eine Zeile mit Verweis dorthin (onShowReach,
+   * Vereinfachung 19.11.2026), ohne eigenen Schalter für die 3D-Szene (Reichweiten in 3D: Menü „Ausgabe“ des Standort-Tools).
    */
   let { embedded = false, onShowReach }: { embedded?: boolean; onShowReach?: () => void } = $props();
 
@@ -160,27 +159,24 @@
     </section>
 
     <!-- Erreichbarkeit -->
-    {#if !acc && a.pending?.includes('accessibility')}
+    {#if embedded}
+      {#if onShowReach}
+        <!-- Ziele und Luftlinie zeigt der Schritt selbst (Erreichbarkeit): nur ein Verweis -->
+        <button type="button" class="reach-link" onclick={onShowReach}>{t('Straight line and destinations: show in Reach')} <span aria-hidden="true">›</span></button>
+      {/if}
+    {:else if !acc && a.pending?.includes('accessibility')}
       <section class="sec">
         <h3 class="sec-title"><Icon name="walk" size={14} />{t('Accessibility')}</h3>
         <p class="state"><Spinner size={12} /> {t('Loading destinations from OpenStreetMap… the public servers are slow at times.')}</p>
       </section>
-    {/if}
-    {#if acc}
+    {:else if acc}
       <section class="sec" aria-labelledby="site-acc">
-        <h3 id="site-acc" class="sec-title"><Icon name="walk" size={14} />{embedded ? t('Straight line (overview)') : t('Accessibility')}</h3>
+        <h3 id="site-acc" class="sec-title"><Icon name="walk" size={14} />{t('Accessibility')}</h3>
         <p class="muted">{t('Straight-line distance from the centre of the site; number within 500 m / 1 km.')}</p>
-        {#if embedded}
-          {#if onShowReach}
-            <!-- Netzzeiten zeigt der Schritt selbst (Erreichbarkeit, Wege): nur ein Verweis, kein zweiter Knopf -->
-            <button type="button" class="reach-link" onclick={onShowReach}>{t('Show in Reach')} <Icon name="arrow-right" size={12} /></button>
-          {/if}
-        {:else}
-          <div class="scene-opt">
-            <Toggle checked={siteAnalysis.showInScene} label={t('Show destinations in the scene')} onchange={(v) => (siteAnalysis.showInScene = v)} />
-          </div>
-        {/if}
-        {#if !embedded && siteAnalysis.showInScene}
+        <div class="scene-opt">
+          <Toggle checked={siteAnalysis.showInScene} label={t('Show destinations in the scene')} onchange={(v) => (siteAnalysis.showInScene = v)} />
+        </div>
+        {#if siteAnalysis.showInScene}
           <div class="chips" role="group" aria-label={t('Topics in the scene')}>
             {#each POI_GROUPS as g (g)}
               <button type="button" class="chip" class:on={siteAnalysis.sceneGroups.includes(g)} aria-pressed={siteAnalysis.sceneGroups.includes(g)} onclick={() => toggleGroup(g)}>

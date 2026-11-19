@@ -10,8 +10,9 @@
   import Icon from '../../components/ui/Icon.svelte';
   import LocationMap from './LocationMap.svelte';
   import LocationDetails from './LocationDetails.svelte';
+  import OutputMenu from './OutputMenu.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
-  import { siteMap, viewLabel, viewCaption, type MapView } from '../../lib/workspace/siteMap.svelte';
+  import { siteMap, viewLabel, viewCaption } from '../../lib/workspace/siteMap.svelte';
   import { notify } from '../../lib/stores/ui';
   import { t, intlLocale } from '../../lib/i18n/index.svelte';
 
@@ -33,14 +34,6 @@
     if (siteMap.selectedPoi) detailsOpen = true;
   });
 
-  function sheet(v: MapView) {
-    if (siteMap.requestSheet) siteMap.requestSheet(v);
-    else notify.info(t('The sheet export is not connected yet.'));
-  }
-  function show3d(v: MapView) {
-    if (siteMap.showIn3d) siteMap.showIn3d(v);
-    else notify.info(t('Showing in 3D is not connected yet.'));
-  }
   function openProfile() {
     siteMap.detailTab = 'profile';
     detailsOpen = true;
@@ -97,11 +90,8 @@
       {#if canEdit && !updating}
         <IconButton size="small" icon="refresh" label={t('Recalculate')} description={t('Recalculate the analysis plan from the current plot and map data')} onclick={recalc} />
       {/if}
-      <IconButton size="small" icon="cube" label={t('Show in 3D')} description={t('Put this view into the 3D scene')} onclick={() => show3d(siteMap.view)} />
-      {#if canEdit}
-        <!-- Berichtsblätter gehören zum Projekt (Server): nur mit Schreibrecht -->
-        <IconButton size="small" icon="print" label={t('Add as report sheet')} description={t('A3 landscape with legend, scale and sources (SVG and PDF)')} onclick={() => sheet(siteMap.view)} />
-      {/if}
+      <!-- Ausgabe nur hier (Berichtsblatt, SVG, 3D): ein Menü statt Symbolknöpfen und Block in der rechten Spalte -->
+      <OutputMenu />
     {/if}
     <span class="details-toggle" class:hidden={solo}>
       <IconButton size="small" icon="panel" label={detailsOpen ? t('Hide key figures') : t('Show key figures')} pressed={detailsOpen} selected={detailsOpen} onclick={() => (detailsOpen = !detailsOpen)} />

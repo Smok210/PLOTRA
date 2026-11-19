@@ -21,7 +21,6 @@
  "Rail": "Spoor",
  "Residential {a}, mixed {b} within 500 m": "Wonen {a}, gemengd {b} binnen 500 m",
  "Route along the network": "Route over het netwerk",
- "Route to {theme}": "Route naar {theme}",
  "Secondary axis": "Secundaire as",
  "Site analysis plan": "Analysekaart van de omgeving",
  "Site and planning context": "Perceel en planologisch kader",
@@ -39,5 +38,6 @@
  "Map layers: {a}": "Kaartlagen: {a}",
  "Elevation data: {a}": "Hoogtegegevens: {a}",
  "Other destination": "Overige bestemming",
- "Straight line {list} m": "Hemelsbreed {list} m"
+ "Straight line {list} m": "Hemelsbreed {list} m",
+ "Nearest destination": "Dichtstbijzijnde bestemming"
 }

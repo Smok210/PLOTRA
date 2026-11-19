@@ -41,8 +41,11 @@ export const GROUP_CLASS: Record<PoiGroup, string> = {
   green: 'g-grn'
 };
 /** Themenfarbe im Plan (CSS-Variable, in LocationMap aus den Tokens abgeleitet) – auch für Chips und Zeilen nutzbar */
+// Eine Quelle für alle Themenfarben: Chips, Zeilen, Pins, Punkte, Wege, Legenden, A3-Blatt (über die CSS-Variablen des Plans),
+// 3D-Überlagerung und Bericht. Violett bleibt dem Grundstück (und den Hauptachsen) vorbehalten: Bildung ist deshalb das
+// Blaugrau der Grünblau-Familie (grey-500), klar getrennt von Tinte (Mobilität), den beiden Grüns und Flieder (Freizeit).
 export const MAP_GROUP_COLOR: Record<PoiGroup, string> = {
-  education: 'var(--v-500)',
+  education: 'var(--grey-500)',
   supply: 'var(--green-500)',
   mobility: 'var(--tinte)',
   leisure: 'var(--v-300)',
@@ -680,6 +683,11 @@ export interface PinCullOptions {
    * Kopf seitlich – lieber an einen anderen Pin heran als über die Zahl.
    */
   hard?: Box[];
+  /**
+   * darf überhaupt ein voller Pin werden? Sonst bleibt das Ziel ein Punkt (Erreichbarkeit: nur das nächste Ziel je Kategorie
+   * und das gewählte stehen als Pin, alle übrigen als Punkt in der Themenfarbe). Ohne Angabe darf jedes Ziel Pin werden.
+   */
+  pinnable?: (i: number) => boolean;
 }
 
 /**
@@ -745,7 +753,7 @@ export function cullPins(pts: Pt[], o: PinCullOptions = {}): { pins: number[]; d
   for (let i = 0; i < pts.length; i++) {
     if (forced.has(i) || !inView(pts[i])) continue;
     const b = pinBox(pts[i][0], pts[i][1]);
-    if (pins.length < max && !taken.some((t) => boxesOverlap(t, b, margin))) {
+    if ((o.pinnable?.(i) ?? true) && pins.length < max && !taken.some((t) => boxesOverlap(t, b, margin))) {
       pins.push(i);
       taken.push(b);
       pinTaken.push(b);

@@ -294,6 +294,19 @@ describe('cullPins', () => {
     expect(cullPins(pts, { view: { x: -50, y: -100, w: 400, h: 200 } }).pins).toEqual([0, 2, 3]);
     expect(cullPins(pts, { max: 2 }).pins).toEqual([0, 2]);
   });
+  it('pinnable: nur zugelassene Ziele werden Pin, alle anderen Punkte (auch mit freiem Platz)', () => {
+    const pts: [number, number][] = [
+      [0, 0],
+      [100, 0],
+      [300, 0],
+      [600, 0]
+    ];
+    const r = cullPins(pts, { pinnable: (i) => i === 1 || i === 3 });
+    expect(r.pins).toEqual([1, 3]);
+    expect(r.dots).toEqual([0, 2]);
+    // erzwungene (keep) stehen immer, auch wenn sie nicht zugelassen wären
+    expect(cullPins(pts, { pinnable: () => false, keep: (i) => i === 2 }).pins).toEqual([2]);
+  });
   it('erzwungene Pins, die sich treffen, rücken seitlich statt zu überlappen', () => {
     const pts: [number, number][] = [
       [0, 0],

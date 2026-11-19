@@ -56,7 +56,7 @@ const texts: SheetInput['texts'] = { legend: 'Legende', facts: 'Kennzahlen', sou
 const legend: LegendItem[] = [
   { sym: 'plot', label: 'Grundstück' },
   { sym: 'iso', label: 'Gehzeit 5 / 10 / 15 min' },
-  { sym: 'pin', label: 'Bildung', color: '#5b4ba3' },
+  { sym: 'pin', label: 'Bildung', color: '#4e6460' },
   { sym: 'route', label: 'Weg & Steg <Netz>', color: '#2c7a6e' }
 ];
 

@@ -1,11 +1,12 @@
 <script lang="ts">
-  // Standort-Tool (Dok. 59): kompakte Legende je Ansicht unten links (Schichten: rechts), einklappbar. Die Zeichen nutzen
-  // dieselben Klassen wie der Plan, damit Legende und Plan nie auseinanderlaufen.
+  // Standort-Tool (Dok. 59, Vereinfachung 19.11.2026): kompakte Legende je Ansicht unten links (Schichten: rechts). Auf dem
+  // Bildschirm nur die Zeichen – keine Zeile je Thema, denn die Themenfarben tragen die Chips der linken Spalte. Anfangs
+  // zugeklappt: dann zeigt die Kopfzeile eine einzeilige Vorschau der ersten Zeichen; aufklappbar. (Das A3-Blatt listet die
+  // Themenfarben weiterhin – Papier hat keine Chips, sheetExport sheetLegend.) Die Zeichen nutzen dieselben Klassen wie der
+  // Plan, damit Legende und Plan nie auseinanderlaufen.
   import type { MapView } from '../../../lib/workspace/siteMap.svelte';
   import type { TravelMode } from '../../../lib/workspace/siteMapTypes';
-  import type { PoiGroup } from '../../../lib/workspace/siteAnalysis.svelte';
-  import { groupLabel } from '../../../lib/workspace/siteAnalysis.svelte';
-  import { AIR_RINGS, GROUP_CLASS } from '../../../lib/workspace/siteMapDraw';
+  import { AIR_RINGS } from '../../../lib/workspace/siteMapDraw';
   import { formatNumber } from '../../../lib/util/math';
   import { t } from '../../../lib/i18n/index.svelte';
   import Icon from '../../../components/ui/Icon.svelte';
@@ -13,19 +14,20 @@
   let {
     view,
     mode,
-    groups,
     uid,
+    targets = true,
     sketches = false,
     planHatch = false,
     rings = false,
-    open = $bindable(true),
+    open = $bindable(false),
     width = $bindable(0),
     height = $bindable(0)
   }: {
     view: MapView;
     mode: TravelMode;
-    groups: PoiGroup[];
     uid: string;
+    /** Ziele zu sehen (mindestens ein Thema aktiv) → Zeichen „Nächstes Ziel“ und „Weiteres Ziel“ */
+    targets?: boolean;
     /** eigene Skizzen vorhanden → Zeile „Eigene Skizze“ (wie auf dem Blatt) */
     sketches?: boolean;
     /** Ebene „Planungsrecht“ mit orientierender Schraffur */
@@ -45,11 +47,14 @@
     svg: '<g class="sk sk-ink"><path d="M4 6h18" class="sk-line"/><circle cx="4" cy="6" r="2" class="sk-end"/><circle cx="22" cy="6" r="2" class="sk-end"/></g>',
     label: t('Own sketch')
   };
-  /** Ziel ohne Platz für einen vollen Pin: kleiner dunkler Punkt (Pins.svelte .pin-dot) */
-  const dot: Entry = { svg: '<circle cx="13" cy="6" r="3.2" class="pin-dot"/>', label: t('Other destination') };
-  /** Pin-Zeichen: dunkler Kopf, darunter mit Abstand der Themenstreifen (4 px), wie im Plan */
-  const pinSwatch = (g: PoiGroup) =>
-    `<g class="${GROUP_CLASS[g]}"><rect x="6" y="-1" width="14" height="9" rx="2" class="pin-b"/><rect x="6" y="8.5" width="14" height="4" class="pin-s"/></g>`;
+  /** Pin des nächsten Ziels: heller Kopf mit Rahmen (Farbe je Thema, hier neutral), wie Pins.svelte */
+  const pin: Entry = {
+    svg: '<g class="lg-neutral"><path d="M-10-30h20q2 0 2 2v18q0 2-2 2h-6l-4 8-4-8h-6q-2 0-2-2v-18q0-2 2-2z" transform="translate(13 12.5) scale(0.42)" class="pin-b" style="stroke-width:4"/></g>',
+    label: t('Nearest destination')
+  };
+  /** weiteres Ziel: kleiner Punkt (Farbe je Thema, hier neutral), wie Pins.svelte .pin-dot */
+  const dot: Entry = { svg: '<g class="lg-neutral"><circle cx="13" cy="6" r="2.8" class="pin-dot"/></g>', label: t('Other destination') };
+  const targetEntries = (): Entry[] => (targets ? [pin, dot] : []);
   const entries = $derived(sketches && view !== 'layers' ? [...base(), sketch] : base());
   function base(): Entry[] {
     switch (view) {
@@ -59,18 +64,17 @@
           ...(rings ? [{ svg: '<circle cx="13" cy="6" r="5.5" class="ring"/>', label: t('Straight line {list} m', { list: AIR_RINGS.map((r) => formatNumber(r, 0)).join(' / ') }) }] : []),
           plot,
           { svg: '<circle cx="13" cy="6" r="4.5" class="m-tree"/>', label: t('Green, trees') },
-          ...groups.map((g) => ({ svg: pinSwatch(g), label: groupLabel(g) })),
-          ...(groups.length ? [dot] : [])
+          ...targetEntries()
         ];
       case 'routes':
-        // Farbe = Thema: je aktivem Thema eine Wegzeile, wie die Legende des A3-Blatts
+        // ein Wegzeichen (neutral): die Farbe des Wegs ist die Farbe des Themas, wie die Chips links
         return [
-          ...groups.map((g) => ({
-            svg: `<path d="M1 6h24" class="route-c"/>${g === 'green' ? '<path d="M1 6h24" class="route-k"/>' : ''}<path d="M1 6h24" class="route ${GROUP_CLASS[g]}"/>`,
-            label: t('Route to {theme}', { theme: groupLabel(g) })
-          })),
-          { svg: '<path d="M1 6h24" class="air g-mob"/>', label: t('Straight line') },
-          plot
+          ...(targets
+            ? [{ svg: '<g class="lg-neutral"><path d="M1 6h24" class="route-c"/><path d="M1 6h24" class="route"/></g>', label: t('Route along the network') }]
+            : []),
+          { svg: '<g class="lg-neutral"><path d="M1 6h24" class="air"/></g>', label: t('Straight line') },
+          plot,
+          ...targetEntries()
         ];
       case 'network':
         return [
@@ -95,15 +99,26 @@
         ];
     }
   }
+  /** Vorschau in der zugeklappten Kopfzeile: die ersten zwei Zeichen (drei passten mit langen Texten wie „Luftlinie 250 / 500 / 1.000 m“ nicht) */
+  const preview = $derived(entries.slice(0, 2));
+  const listId = $derived(`${uid}-legend`);
 </script>
 
 <div class="lm-legend hk-float" class:right={view === 'layers'} class:closed={!open} bind:offsetWidth={width} bind:offsetHeight={height}>
-  <button type="button" class="lg-head" aria-expanded={open} onclick={() => (open = !open)}>
-    <span>{t('Legend')}</span>
+  <button type="button" class="lg-head" aria-expanded={open} aria-controls={listId} onclick={() => (open = !open)}>
+    <span class="lg-title">{t('Legend')}</span>
+    {#if !open}
+      <!-- einzeilige Vorschau der ersten Zeichen; der Knopf öffnet die ganze Legende -->
+      <span class="lg-preview" aria-hidden="true">
+        {#each preview as e (e.label)}
+          <span class="pv"><svg viewBox="0 0 26 12">{@html e.svg}</svg>{e.label}</span>
+        {/each}
+      </span>
+    {/if}
     <Icon name={open ? 'chevron-down' : 'chevron-up'} size={14} />
   </button>
   {#if open}
-    <ul>
+    <ul id={listId}>
       {#each entries as e (e.label)}
         <li>
           <svg viewBox="0 0 26 12" aria-hidden="true">{@html e.svg}</svg>
@@ -120,7 +135,7 @@
     left: 12px;
     /* unten links lässt das Blatt Platz für den Assistenten-Knopf (LocationSheet: --loc-safe-bottom-left) */
     bottom: var(--loc-safe-bottom-left, 12px);
-    max-width: min(240px, calc(100% - 24px));
+    max-width: min(260px, calc(100% - 24px));
     padding: 6px 10px 8px;
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
@@ -133,6 +148,8 @@
   }
   .lm-legend.closed {
     padding-bottom: 6px;
+    /* zugeklappt darf die Kopfzeile breiter werden, damit die Vorschau ganz lesbar bleibt */
+    max-width: min(440px, calc(100% - 24px));
   }
   .lg-head {
     all: unset;
@@ -146,6 +163,33 @@
     color: var(--ui-text);
     font-size: var(--ui-fs-1);
     padding: 2px 0;
+  }
+  /* Zeichen ohne Themenfarbe: die Farbe je Thema zeigen die Chips der linken Spalte */
+  .lm-legend :global(.lg-neutral) {
+    --c: var(--m-ink2, var(--tinte-2));
+  }
+  .lg-title {
+    flex: none;
+  }
+  /* zugeklappt: eine Zeile mit den ersten Zeichen, ohne Umbruch (kein Ausblendverlauf: der ließ auch passende Texte abgeschnitten aussehen) */
+  .lg-preview {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    gap: 10px;
+    overflow: hidden;
+    white-space: nowrap;
+    font-weight: 400;
+    color: var(--ui-text-2);
+  }
+  .pv {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .pv svg {
+    width: 20px;
+    height: 10px;
   }
   .lg-head:focus-visible {
     outline: var(--focus-ring-width) solid var(--focus-ring-color);

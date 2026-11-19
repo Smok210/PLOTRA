@@ -100,7 +100,7 @@ describe('Blattinhalte: Legende und Kennzahlen', async () => {
     const green = items.find((i) => i.sym === 'route' && i.color === DEFAULT_PALETTE.groups.green);
     expect(green?.casing).toBe(DEFAULT_PALETTE.greenCase);
     expect(items.filter((i) => i.casing)).toHaveLength(1);
-    expect(items.some((i) => i.sym === 'dot' && i.label === 'Further destination' && i.color === DEFAULT_PALETTE.ink)).toBe(true);
+    expect(items.some((i) => i.sym === 'dot' && i.label === 'Further destination' && i.color === DEFAULT_PALETTE.ink2)).toBe(true);
     expect(sheetLegend(map, 'routes', rendered(), st).some((i) => i.label === 'Further destination')).toBe(false);
   });
   it('Schichten: Höhenlinie, Kartenbild statt Schraffur; Höhenunterschied aus dem nachgeladenen Höhenmodell', () => {

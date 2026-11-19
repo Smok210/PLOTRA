@@ -16,7 +16,7 @@
   import Inspector from './Inspector.svelte';
   import PlanSheet from './PlanSheet.svelte';
   import LocationSheet from './location/LocationSheet.svelte';
-  import { siteMap } from '../lib/workspace/siteMap.svelte';
+  import { siteMap, viewLabel } from '../lib/workspace/siteMap.svelte';
   import { plan } from '../lib/workspace/planState.svelte';
   import UploadModal from './dialogs/UploadModal.svelte';
   import ShareDialog from './dialogs/ShareDialog.svelte';
@@ -134,6 +134,9 @@
 
   // Leiste des eingeklappten Panels: Name des Schritts, Taste 1–5
   const stepLabel = (s: Step) => ({ site: t('Site'), location: t('Location'), design: t('Massing'), plans: t('Floor plans'), review: t('Review') })[s];
+  /** Zusatz im Chip des eingeklappten Panels, wenn der Schritt einen hat („Standort · Erreichbarkeit“); sonst nur der Schrittname */
+  const stepSubtitle = (s: Step): string | null => (s === 'location' ? viewLabel(siteMap.view) : null);
+  const chipSub = $derived(stepSubtitle(ws.step));
 
   // Standort-Tool (Dok. 59): Speicher öffnen, sobald das Projekt geladen ist (lädt den Analyseplan im Hintergrund, der
   // Plan im Schritt „Standort“ ist dann meist schon fertig); beim Verlassen des Arbeitsbereichs schließen
@@ -388,7 +391,7 @@
         {:else}
           <!-- eingeklapptes Panel: schmale Leiste an seiner Stelle, damit sichtbar bleibt, wie es zurückkommt -->
           <button class="panel-reopen hk-float" aria-expanded="false" use:tooltip={{ text: t('Show panel'), shortcut: `${STEPS.indexOf(ws.step) + 1}`, placement: 'right' }} onclick={() => ws.setPanelOpen(true)}>
-            <span>{stepLabel(ws.step)}</span>
+            <span>{stepLabel(ws.step)}{#if chipSub}<span class="reopen-sub"> · {chipSub}</span>{/if}</span>
             <Icon name="chevron-right" size={16} />
           </button>
         {/if}
@@ -535,6 +538,11 @@
   }
   .panel-reopen:hover {
     background: var(--hover);
+  }
+  /* Zusatz des Schritts (z. B. gewählte Ansicht im Standort): leiser als der Schrittname */
+  .reopen-sub {
+    font-weight: 500;
+    color: var(--tinte-2);
   }
   .panel-reopen :global(svg) {
     color: var(--tinte-2);

@@ -200,7 +200,7 @@ describe('LocationMap (Server-Rendering mit Beispielplan)', () => {
     expect(out.body.match(/class="m-b"/g)?.length).toBe(1);
     expect(ms).toBeLessThan(3000);
   });
-  it('Erreichbarkeit: Pins überlappen sich nicht, nächstes Ziel je Kategorie immer voll', () => {
+  it('Erreichbarkeit: Pins überlappen sich nicht, nur das nächste Ziel je Kategorie als Pin', () => {
     const html = draw('reach');
     const pins = [...html.matchAll(/class="pin g-[a-z]+"[^>]*?transform="translate\(([-\d.]+) ([-\d.]+)\)"/g)].map((m) => [+m[1], +m[2]]);
     expect(pins.length).toBeGreaterThan(3);
@@ -212,8 +212,12 @@ describe('LocationMap (Server-Rendering mit Beispielplan)', () => {
     // auch erzwungene (nächstes Ziel je Kategorie) rücken seitlich statt zu überlappen
     expect(forced.size).toBeGreaterThan(0);
     expect(overlaps).toBe(0);
-    expect(html).toContain('class="pin-s"');
-    expect(html).toContain('class="pin-gap"');
+    // Vereinfachung 19.11.2026: Pins nur für das nächste Ziel je Kategorie (heller Kopf mit Halo, Rahmen in Themenfarbe),
+    // alle übrigen Ziele als kleine Punkte in der Themenfarbe
+    expect(pins.length).toBeLessThanOrEqual(forced.size);
+    expect(html).toContain('class="pin-h"');
+    expect(html).not.toContain('class="pin-s"');
+    expect(html).toMatch(/class="pin-dot g-[a-z]+"/);
   });
   it('Erreichbarkeit: Klick auf ein Ziel zeigt seinen Weg und die Luftlinie', () => {
     const r = map.reach.walk.routes[0];

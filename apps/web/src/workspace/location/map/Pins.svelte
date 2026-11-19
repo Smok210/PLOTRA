@@ -12,11 +12,12 @@
 </script>
 
 <script lang="ts">
-  // Standort-Tool (Dok. 59): Ziele als dunkle Piktogramm-Pins; die Themenfarbe steckt nur im schmalen Streifen.
-  // Der Streifen (3,5 px) liegt bündig an der Unterkante des Kopfs, darüber 1 px Haloabstand, damit die Farbe auf dem dunklen
-  // Grund lesbar bleibt. Bildschirmebene (Koordinaten schon mit k skaliert, Verschiebung macht die Elterngruppe). Pins ohne
-  // freien Platz erscheinen als kleiner Punkt (LocationMap: cullPins). Anklickbar und per Tastatur erreichbar.
-  // Gewählt: dunkel wie alle, mit violettem Ring außen (pin-ring) – violett gefüllt ist nur das Grundstück.
+  // Standort-Tool (Dok. 59, Vereinfachung 19.11.2026): Ziele als Piktogramm-Pins mit hellem Kopf, dunklem Piktogramm und Rahmen
+  // in der Themenfarbe; darunter ein schmaler Halo gegen den Kartengrund. Pins gibt es nur für das nächste Ziel je Kategorie
+  // der aktiven Themen und das gewählte (LocationMap: cullPins `pinnable`), alle übrigen Ziele sind kleine Punkte in der
+  // Themenfarbe. Bildschirmebene (Koordinaten schon mit k skaliert, Verschiebung macht die Elterngruppe). Pins sind anklickbar
+  // und per Tastatur erreichbar; Punkte zeigen beim Überfahren denselben Tooltip und lassen sich anklicken (das Ziel wird
+  // dann gewählt und erscheint als Pin). Gewählt: violetter Ring außen (pin-ring) – violett gefüllt ist nur das Grundstück.
   import type { MapPoi } from '../../../lib/workspace/siteMapTypes';
   import { CATEGORY_ICON, GROUP_CLASS } from '../../../lib/workspace/siteMapDraw';
   import { categoryLabel } from '../../../lib/workspace/siteAnalysis.svelte';
@@ -40,6 +41,8 @@
     onhover?: (p: PinItem | null) => void;
   } = $props();
 
+  /** Halbmesser der Punkte (px): klein, damit die vielen weiteren Ziele den Plan nicht unruhig machen */
+  const DOT_R = 2.8;
   const label = (p: MapPoi) => (p.name ? `${categoryLabel(p.category)}: ${p.name}` : categoryLabel(p.category));
   function key(e: KeyboardEvent, p: MapPoi) {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -51,12 +54,31 @@
 
 <g class="pins">
   {#each dots as d (d.poi.id)}
-    <circle cx={d.x} cy={d.y} r="3.2" class="pin-dot {GROUP_CLASS[d.poi.group]}" />
+    {#if interactive}
+      <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+      <g
+        class="pin-dot-g {GROUP_CLASS[d.poi.group]}"
+        onclick={(e) => {
+          e.stopPropagation();
+          onselect?.(d.poi.id);
+        }}
+        onpointerdown={(e) => e.stopPropagation()}
+        onpointerenter={() => onhover?.(d)}
+        onpointerleave={() => onhover?.(null)}
+      >
+        <circle cx={d.x} cy={d.y} r="7" class="pin-dot-hit" />
+        <circle cx={d.x} cy={d.y} r={DOT_R} class="pin-dot" />
+      </g>
+    {:else}
+      <circle cx={d.x} cy={d.y} r={DOT_R} class="pin-dot {GROUP_CLASS[d.poi.group]}" />
+    {/if}
   {/each}
   {#each items as it (it.poi.id)}
     {#if it.dx || it.dy}
-      <line x1={it.x} y1={it.y} x2={it.x + (it.dx ?? 0)} y2={it.y + (it.dy ?? 0)} class="pin-lead" />
-      <circle cx={it.x} cy={it.y} r="2.6" class="pin-dot" />
+      <g class={GROUP_CLASS[it.poi.group]}>
+        <line x1={it.x} y1={it.y} x2={it.x + (it.dx ?? 0)} y2={it.y + (it.dy ?? 0)} class="pin-lead" />
+        <circle cx={it.x} cy={it.y} r={DOT_R} class="pin-dot" />
+      </g>
     {/if}
   {/each}
   {#each items as it (it.poi.id)}
@@ -81,18 +103,16 @@
         onblur={() => onhover?.(null)}
       >
         {#if selected === it.poi.id}<path d={PIN_PATH} class="pin-ring" />{/if}
+        <path d={PIN_PATH} class="pin-h" />
         <path d={PIN_PATH} class="pin-b" />
-        <use href="#{uid}-i-{CATEGORY_ICON[it.poi.category]}" x="-7" y="-27" width="14" height="14" class="pin-i" />
-        <rect x="-10" y="-12.5" width="20" height="1" class="pin-gap" />
-        <rect x="-10" y="-11.5" width="20" height="3.5" class="pin-s" />
+        <use href="#{uid}-i-{CATEGORY_ICON[it.poi.category]}" x="-7" y="-26" width="14" height="14" class="pin-i" />
       </g>
     {:else}
       <g class="pin {GROUP_CLASS[it.poi.group]}" class:sel={selected === it.poi.id} transform="translate({it.x + (it.dx ?? 0)} {it.y + (it.dy ?? 0)})">
         {#if selected === it.poi.id}<path d={PIN_PATH} class="pin-ring" />{/if}
+        <path d={PIN_PATH} class="pin-h" />
         <path d={PIN_PATH} class="pin-b" />
-        <use href="#{uid}-i-{CATEGORY_ICON[it.poi.category]}" x="-7" y="-27" width="14" height="14" class="pin-i" />
-        <rect x="-10" y="-12.5" width="20" height="1" class="pin-gap" />
-        <rect x="-10" y="-11.5" width="20" height="3.5" class="pin-s" />
+        <use href="#{uid}-i-{CATEGORY_ICON[it.poi.category]}" x="-7" y="-26" width="14" height="14" class="pin-i" />
       </g>
     {/if}
   {/each}
