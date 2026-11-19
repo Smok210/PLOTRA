@@ -3,7 +3,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { applyPlanOps, checkPlanEdit, furnitureRect, type PlanOp } from './planEdit';
+import { applyPlanOps, checkPlanEdit, furnitureRect, toModel, type PlanOp } from './planEdit';
+import polygonClipping from 'polygon-clipping';
 import { graphMismatches, graphNodes, insideBuilding, wallAddLine } from './planGraphOps';
 import { polyArea } from './planWall';
 import { buildGraph, hostOf } from '../planGraph/graph';
@@ -220,3 +221,90 @@ function graphArea(p: FpModel, roomId: string): number {
   const f = faceAt(graphAndFaces(p.walls as never).faces, r.at as Pt)!;
   return minusLinings(p, f).area;
 }
+
+describe('Wohnungsumrisse folgen Knotenverschiebungen an Trennwänden', () => {
+  const p0 = part(neustadt);
+  const M = (q: { x: number; y: number }): Pt => toModel(p0.frame, q) as Pt;
+  /** Abstand eines Punkts (Modellrahmen) von der Achse bzw. Fläche einer Wand */
+  const offOf = (w: { a: number[]; b: number[] }, q: Pt): number => {
+    const dx = w.b[0]! - w.a[0]!, dy = w.b[1]! - w.a[1]!, L = Math.hypot(dx, dy);
+    return (-(q[0] - w.a[0]!) * dy + (q[1] - w.a[1]!) * dx) / L;
+  };
+  const unitArea = (v: FpVariant, i: number): number => polyArea(v.units.find((u) => u.index === i)!.polygon);
+  /** Räume der Wohnung liegen im Umriss (Fläche außerhalb ≈ 0) */
+  const outside = (v: FpVariant, i: number): number => {
+    const u = v.units.find((x) => x.index === i)!;
+    const ring = (p: { x: number; y: number }[]) => [p.map((q) => [q.x, q.y] as [number, number])];
+    let s = 0;
+    for (const r of u.rooms) for (const pg of polygonClipping.difference(ring(r.polygon) as never, ring(u.polygon) as never)) s += Math.abs(polyArea(pg[0]!.slice(0, -1).map(([x, y]) => ({ x: x!, y: y! }))));
+    return s;
+  };
+
+  it('Ausgangsfassung: Umriss des Generators auf Trennwandachse und Innenfläche der Außenwand, Räume liegen darin', () => {
+    const w21 = p0.walls.find((w) => w.id === 'w21')!;
+    const u1 = neustadt.units.find((u) => u.index === 1)!;
+    expect(u1.polygon.filter((q) => Math.abs(offOf(w21, M(q))) < 0.002).length).toBe(2);
+    for (const i of [1, 2]) expect(outside(neustadt, i)).toBeLessThan(0.01);
+  });
+
+  it('T-Knoten der Trennwand gleitet an der Fassade: beide Umrisse folgen der gedrehten Achse, die übrigen bleiben', () => {
+    const r = applyPlanOps(neustadt, [{ op: 'node.move', id: 'w21', p: [6.25, 0.175], to: [7.0, 0.175] }]);
+    expect(r.skipped, lastGraphFailure ?? '').toBe(0);
+    const w21 = r.parts![0]!.walls.find((w) => w.id === 'w21')!;
+    for (const i of [1, 2]) {
+      const u = r.variant.units.find((x) => x.index === i)!;
+      const u0 = neustadt.units.find((x) => x.index === i)!;
+      expect(u.polygon).not.toBe(u0.polygon);
+      // genau zwei Ecken auf der neuen Achse; die an der Längsfassade liegt auf deren Innenfläche (y = 0,35)
+      const on = u.polygon.filter((q) => Math.abs(offOf(w21, M(q))) < 0.002).map(M);
+      expect(on.length).toBe(2);
+      const low = on.reduce((m, q) => (q[1] < m[1] ? q : m));
+      expect(low[1]).toBeCloseTo(0.35, 3);
+      expect(low[0]).toBeCloseTo(7.0 - (0.175 / 8.475) * 0.75, 2);
+      // Räume liegen weiter im Umriss
+      expect(outside(r.variant, i), `Wohnung ${i}`).toBeLessThan(0.02);
+    }
+    // Summe beider Wohnungen bleibt (die gemeinsame Kante wandert nur)
+    expect(unitArea(r.variant, 1) + unitArea(r.variant, 2)).toBeCloseTo(unitArea(neustadt, 1) + unitArea(neustadt, 2), 2);
+    expect(unitArea(r.variant, 1)).toBeGreaterThan(unitArea(neustadt, 1) + 2);
+    for (const i of [3, 4, 5, 6]) expect(r.variant.units.find((u) => u.index === i)!.polygon).toBe(neustadt.units.find((u) => u.index === i)!.polygon);
+  });
+
+  it('Knoten an der Laubengang-Fassade: Ecke wandert mit, Gegenecke an der Längsfassade auf der Innenfläche', () => {
+    const r = applyPlanOps(neustadt, [{ op: 'node.move', id: 'w21', p: [6.25, 8.65], to: [6.75, 8.65] }]);
+    expect(r.skipped).toBe(0);
+    const u1 = r.variant.units.find((x) => x.index === 1)!.polygon.map(M);
+    expect(u1.some((q) => Math.abs(q[0] - 6.75) < 0.002 && Math.abs(q[1] - 8.65) < 0.002)).toBe(true);
+    expect(u1.some((q) => Math.abs(q[0] - (6.25 + (0.175 / 8.475) * 0.5)) < 0.002 && Math.abs(q[1] - 0.35) < 0.002)).toBe(true);
+    expect(u1.length).toBe(4);
+    for (const i of [1, 2]) expect(outside(r.variant, i)).toBeLessThan(0.02);
+  });
+
+  it('Innenwand-Knoten ändert keinen Umriss', () => {
+    const r = applyPlanOps(neustadt, [{ op: 'node.move', id: 'w28', p: [2.375, 6.15], to: [2.6, 6.15] }]);
+    if (r.skipped) return;
+    for (const u of r.variant.units) expect(u.polygon).toBe(neustadt.units.find((x) => x.index === u.index)!.polygon);
+  });
+
+  it('alle verschiebbaren Trennwand-Knoten (4 Pläne, ±0,4 m): Summe der Umrisse bleibt, Räume bleiben im Umriss', () => {
+    let n = 0;
+    for (const name of ['planModel-zeile-neustadt', 'planModel-zeile-haus2', 'planModel-g3-block3-gebaeudefuge', 'planModel-staging-848a'] as const) {
+      const v = fixture(name);
+      const p = part(v);
+      const trenn = new Set(p.walls.filter((w) => w.kind === 'trenn').map((w) => w.id));
+      for (const nd of graphNodes(p).filter((x) => x.movable && x.walls.some((id) => trenn.has(id)))) {
+        for (const d of [[0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]] as const) {
+          const id = nd.walls.find((x) => trenn.has(x))!;
+          const r = applyPlanOps(v, [{ op: 'node.move', id, p: nd.p as [number, number], to: [nd.p[0] + d[0], nd.p[1] + d[1]] }]);
+          if (r.skipped) continue;
+          n++;
+          const tag = `${name} ${id} ${nd.p} ${d}`;
+          const sum = (x: FpVariant) => x.units.reduce((s, u) => s + polyArea(u.polygon), 0);
+          expect(Math.abs(sum(r.variant) - sum(v)), tag).toBeLessThan(0.05);
+          for (const u of r.variant.units) expect(outside(r.variant, u.index), `${tag} Wohnung ${u.index}`).toBeLessThan(0.05);
+        }
+      }
+    }
+    expect(n).toBeGreaterThan(50);
+  });
+});

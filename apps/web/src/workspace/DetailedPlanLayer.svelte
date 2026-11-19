@@ -1,10 +1,8 @@
 <script lang="ts">
-  /** Kürzel kleiner Räume, wenn die volle Bezeichnung nicht passt */
-  const SHORT_LABEL: Record<string, string> = { ABSTELL: 'Abst.', HWR: 'HWR', WC: 'WC', BAD: 'Bad', DIELE: 'Diele', FLUR: 'Flur', KUECHE: 'Küche', ZIMMER: 'Zi.', SCHLAFEN: 'Schl.' };
-
   // Detaillierter Grundriss (Ergebnis des Grundrissgenerators auf dem Server) im Plan-Blatt.
   // Koordinaten: gebäudelokale Meter; `tf` bildet sie auf das (gedrehte) Blatt ab, wie im übrigen PlanSheet.
   import { formatNumber } from '../lib/util/math';
+  import { roomLabelBaselines, roomLabelLayout } from '../lib/workspace/planRoomLabel';
   import { unitTypeColor } from '../lib/scene/SceneView';
   import { t } from '../lib/i18n/index.svelte';
   import { ZI_TO_UNIT, fpModelToBuilding, fpWallPoint, parseFpModel, type FpDraw, type FpVariant, type PtM } from '../lib/workspace/floorPlanDto';
@@ -308,16 +306,14 @@
         {#each u.rooms as r, k (k)}
           {@const c = centroid(r.polygon)}
           {@const area = `${formatNumber(r.areaM2, 1)} m²`}
-          {@const short = SHORT_LABEL[r.type] ?? r.label}
-          {#if fits(r.label, fs * 0.62, r.polygon, 2)}
-            <text x={c[0]} y={c[1] - fs * 0.1} font-size={fs * 0.62} text-anchor="middle" fill="#16332f">{r.label}</text>
-            <text x={c[0]} y={c[1] + fs * 0.65} font-size={fs * 0.52} text-anchor="middle" fill="#5c706c">{area}</text>
-          {:else if short !== r.label && fits(short, fs * 0.55, r.polygon, 2)}
-            <!-- kleine Räume (Abstellraum 2 m²): Kürzel statt nur der Fläche – sonst wirken sie wie Restflächen -->
-            <text x={c[0]} y={c[1] - fs * 0.1} font-size={fs * 0.55} text-anchor="middle" fill="#16332f">{short}</text>
-            <text x={c[0]} y={c[1] + fs * 0.6} font-size={fs * 0.48} text-anchor="middle" fill="#5c706c">{area}</text>
-          {:else if fits(area, fs * 0.52, r.polygon)}
-            <text x={c[0]} y={c[1] + fs * 0.2} font-size={fs * 0.52} text-anchor="middle" fill="#5c706c">{area}</text>
+          <!-- schmale bzw. kleine Räume: zweizeilig, kurzer Name („Wohnen“), kleiner, Kürzel – erst zuletzt nur die Fläche (planRoomLabel.ts) -->
+          {@const lay = roomLabelLayout(r.label, r.type, area, (text, size, lines) => fits(text, size, r.polygon, lines), { name: fs * 0.62, area: fs * 0.52 })}
+          {#if lay}
+            {@const y = roomLabelBaselines(lay)}
+            {#each lay.lines as ln, i (i)}
+              <text x={c[0]} y={c[1] + y.names[i]} font-size={lay.size} text-anchor="middle" fill="#16332f">{ln}</text>
+            {/each}
+            <text x={c[0]} y={c[1] + y.area} font-size={lay.areaSize} text-anchor="middle" fill="#5c706c">{area}</text>
           {/if}
         {/each}
       {/each}

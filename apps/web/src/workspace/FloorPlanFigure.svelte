@@ -4,6 +4,7 @@
   import { extractFloor, labelPoint, roomSchema, type Ring } from '../lib/workspace/floorPlan';
   import { unitTypeColor } from '../lib/scene/SceneView';
   import { formatNumber } from '../lib/util/math';
+  import { roomLabelBaselines, roomLabelLayout } from '../lib/workspace/planRoomLabel';
   import { rotationToRad } from '../lib/util/geo';
   import { sheetAngle } from '../lib/workspace/planOrientation';
   import type { BuildingObject } from '../lib/types';
@@ -93,11 +94,13 @@
           {@const c = centroid(rm.ring)}
           {@const area = `${formatNumber(rm.area, 1)} m²`}
           <path d={d(rm.ring)} fill={WET.has(rm.kind) ? '#e6e0f4' : 'none'} fill-opacity="0.9" stroke="#5c706c" stroke-width="0.08" />
-          {#if fits(t(rm.label), fs * 0.72, rm.ring, 2)}
-            <text x={c[0]} y={c[1] - fs * 0.15} font-size={fs * 0.72} text-anchor="middle" fill="#16332f">{t(rm.label)}</text>
-            <text x={c[0]} y={c[1] + fs * 0.75} font-size={fs * 0.62} text-anchor="middle" fill="#5c706c">{area}</text>
-          {:else if fits(area, fs * 0.62, rm.ring)}
-            <text x={c[0]} y={c[1] + fs * 0.22} font-size={fs * 0.62} text-anchor="middle" fill="#5c706c">{area}</text>
+          {@const lay = roomLabelLayout(t(rm.label), undefined, area, (text, size, lines) => fits(text, size, rm.ring, lines), { name: fs * 0.72, area: fs * 0.62 })}
+          {#if lay}
+            {@const y = roomLabelBaselines(lay)}
+            {#each lay.lines as ln, j (j)}
+              <text x={c[0]} y={c[1] + y.names[j]} font-size={lay.size} text-anchor="middle" fill="#16332f">{ln}</text>
+            {/each}
+            <text x={c[0]} y={c[1] + y.area} font-size={lay.areaSize} text-anchor="middle" fill="#5c706c">{area}</text>
           {/if}
         {/each}
       {:else}

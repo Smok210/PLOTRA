@@ -10,7 +10,8 @@
 //
 // Teilen/Verbinden von Räumen ergibt sich aus dem Flächenvergleich (planGraph/sync.ts), der Wohnungstyp wird nachgezählt.
 
-import type { FpModel, FpModelDoor, FpModelPt, FpModelWall, FpUnit } from './floorPlanDto.js';
+import type { FpModel, FpModelDoor, FpModelPt, FpModelWall, FpUnit, PtM } from './floorPlanDto.js';
+import { followOutline } from './planGraph/outline.js';
 import { wallEnds, wallsAt, hostOf, type WallGraph } from './planGraph/graph.js';
 import { faceAt, graphAndFaces, keyholeRing } from './planGraph/faces.js';
 import { addWall as gAddWall, moveChain, moveNode, removeWall as gRemoveWall, splitWall } from './planGraph/ops.js';
@@ -266,6 +267,9 @@ export function graphMoveNode(part: FpModel, units: FpUnit[], wallId: string, p:
   if (dist(n.p, target) < 1e-6) return { units, touched: [], res: { units, touched: [], newRooms: [], merged: [], split: [] } };
   if (!insideBuilding(part, target)) return setGraphFailure('outside');
   let blocked = false;
+  // Wohnungsumrisse folgen den Wänden (Trennwand-Knoten): Kanten behalten ihre Wandgerade, Ecken = Schnitte (planGraph/outline.ts)
+  const before = part.walls.map((w) => ({ id: w.id, a: [w.a[0], w.a[1]] as FpModelPt, b: [w.b[0], w.b[1]] as FpModelPt, thickness: w.thickness }));
+  const outline = (u: FpUnit): PtM[] => followOutline(u.polygon, part.frame, before, part.walls) as PtM[];
   const res = applyGraphEdit(part, units, (g) => {
     if (!moveNode(g, n.id, target)) return false;
     // Öffnungen in den Wänden am Knoten bleiben stehen (Lage t um die Verschiebung von a nachgeführt) – sie müssen in der Wand bleiben
@@ -287,7 +291,7 @@ export function graphMoveNode(part: FpModel, units: FpUnit[], wallId: string, p:
       }
     }
     return true;
-  }, { newRoomId: `n~r`, keepRooms: true, tolerant: true });
+  }, { newRoomId: `n~r`, keepRooms: true, tolerant: true, outline });
   if (blocked) return setGraphFailure('opening');
   if (!res) return null;
   if (res.merged.length || res.split.length) return setGraphFailure('topology');

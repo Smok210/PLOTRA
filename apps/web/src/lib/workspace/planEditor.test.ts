@@ -345,6 +345,36 @@ describe('Rückgängig-Schritt aus mehreren Operationen (E3: Wandzug)', () => {
     expect(ops()).toEqual([1]);
   });
 
+  it('nach dem Neuladen bleibt ein Wandzug ein Schritt (Feld group wird gespeichert, compactOps fasst über Gruppen nicht zusammen)', async () => {
+    const f = fakeApi();
+    await planEditor.connect('p2', 's', null);
+    await planEditor.connect('p2', 's', f.api);
+    planEditor.begin('bg', 0, variant());
+    const door = (t: number): PlanOp => ({ op: 'door.move', id: 'd1', t });
+    expect(planEditor.push('bg', 0, door(1.2))).toBe(true);
+    expect(planEditor.pushGroup('bg', 0, [move(2), door(1.4), move(3)])).toBe(true);
+    expect(planEditor.pushGroup('bg', 0, [door(1.6), move(3.5)])).toBe(true);
+    await planEditor.flush();
+    const saved = f.store.get('bg:0')!.edit.ops;
+    expect(saved.map((o) => o.group ?? null)).toEqual([null, 'g1', 'g1', 'g1', 'g2', 'g2']);
+    // neu laden
+    await planEditor.connect('p2', 's', null);
+    await planEditor.connect('p2', 's', f.api);
+    await planEditor.ensureBase('bg', 0);
+    expect(planEditor.entry('bg', 0)!.ops).toHaveLength(6);
+    planEditor.undo('bg', 0);
+    expect(planEditor.entry('bg', 0)!.ops).toHaveLength(4);
+    planEditor.undo('bg', 0);
+    expect(planEditor.entry('bg', 0)!.ops).toEqual([door(1.2)]);
+    planEditor.redo('bg', 0);
+    expect(planEditor.entry('bg', 0)!.ops).toHaveLength(4);
+    // neue Gruppe nach dem Neuladen: neue Kennung (g2 lag noch im Wiederholen-Stapel)
+    planEditor.pushGroup('bg', 0, [move(4), door(1.8)]);
+    expect(planEditor.entry('bg', 0)!.ops.slice(-2).map((o) => o.group)).toEqual(['g3', 'g3']);
+    planEditor.undo('bg', 0);
+    expect(planEditor.entry('bg', 0)!.ops).toHaveLength(4);
+  });
+
   it('greift eine Operation der Gruppe nicht, wird nichts übernommen', () => {
     planEditor.begin('bh', 0, variant());
     expect(planEditor.pushGroup('bh', 0, [move(2), { op: 'door.flip', id: 'gibtsnicht', hinge: 'b' }])).toBe(false);

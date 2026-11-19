@@ -944,6 +944,8 @@ export function compactOps(ops: readonly PlanOp[]): PlanOp[] {
   const out: PlanOp[] = [];
   for (const op of ops) {
     const last = out[out.length - 1];
+    // verschiedene Rückgängig-Gruppen (Wandzug) nie zusammenfassen: sonst nähme Rückgängig nach dem Neuladen zu viel bzw. zu wenig zurück
+    if (last && (last.group ?? null) !== (op.group ?? null)) { out.push(op); continue; }
     // Fenster und Türen (planOpening.ts): ersetzt bzw. hebt auf
     const merged = last ? mergeOpeningOps(last, op) : undefined;
     if (merged !== undefined) { out.pop(); if (merged) out.push(merged); continue; }
