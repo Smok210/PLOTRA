@@ -45,17 +45,21 @@ const windowWidth = num.refine((n) => n >= 0.5 && n <= 4, 'must be between 0.5 a
 const sill = num.refine((n) => n >= 0 && n <= 2, 'must be between 0 and 2 m');
 const furnitureType = z.string().regex(/^[a-z0-9-]{1,40}$/, 'must be 1 to 40 characters of a-z 0-9 -');
 
+/** Rückgängig-Gruppe (mehrere Operationen = ein Schritt, z. B. ein gezeichneter Wandzug); optional, Form wie eine Kennung */
+const group = { group: id.optional() };
+
 const planOpSchema = z.discriminatedUnion('op', [
-  z.object({ op: z.literal('furniture.move'), id, t: num, offset: num, rotation: num, refWallId: id.nullable().optional() }),
-  z.object({ op: z.literal('furniture.remove'), id }),
-  z.object({ op: z.literal('door.move'), id, t: num }),
-  z.object({ op: z.literal('door.flip'), id, hinge: z.enum(['a', 'b']).optional(), swingInto: id.nullable().optional() }),
-  z.object({ op: z.literal('room.rename'), id, label: z.string().max(L.labelLength).optional(), type: z.string().max(L.typeLength).optional() }),
+  z.object({ ...group, op: z.literal('furniture.move'), id, t: num, offset: num, rotation: num, refWallId: id.nullable().optional() }),
+  z.object({ ...group, op: z.literal('furniture.remove'), id }),
+  z.object({ ...group, op: z.literal('door.move'), id, t: num }),
+  z.object({ ...group, op: z.literal('door.flip'), id, hinge: z.enum(['a', 'b']).optional(), swingInto: id.nullable().optional() }),
+  z.object({ ...group, op: z.literal('room.rename'), id, label: z.string().max(L.labelLength).optional(), type: z.string().max(L.typeLength).optional() }),
   // Innenwand senkrecht verschieben (Dok. 52 E2a); Versatz in m, mehr als ein Geschoss breit ist es nie
-  z.object({ op: z.literal('wall.move'), id, delta: num.refine((n) => Math.abs(n) <= 50, 'must be within ±50 m') }),
+  z.object({ ...group, op: z.literal('wall.move'), id, delta: num.refine((n) => Math.abs(n) <= 50, 'must be within ±50 m') }),
   // Innenwand löschen bzw. einfügen (Dok. 52 E2b); neue Wand mit Punkt auf der Achse und Richtung im Modellrahmen
-  z.object({ op: z.literal('wall.remove'), id }),
+  z.object({ ...group, op: z.literal('wall.remove'), id }),
   z.object({
+    ...group,
     op: z.literal('wall.add'),
     id,
     roomId: id,
@@ -66,22 +70,23 @@ const planOpSchema = z.discriminatedUnion('op', [
     door: z.boolean().optional(),
   }),
   // Innentür setzen bzw. entfernen; Rohbaumaß in m
-  z.object({ op: z.literal('door.add'), id, wallId: id, t: num, width: num.refine((n) => n >= 0.5 && n <= 3, 'must be between 0.5 and 3 m').optional() }),
-  z.object({ op: z.literal('door.remove'), id }),
+  z.object({ ...group, op: z.literal('door.add'), id, wallId: id, t: num, width: num.refine((n) => n >= 0.5 && n <= 3, 'must be between 0.5 and 3 m').optional() }),
+  z.object({ ...group, op: z.literal('door.remove'), id }),
   // Möbel aus dem Katalog hinzufügen bzw. tauschen
-  z.object({ op: z.literal('furniture.add'), id, type: furnitureType, w: size, d: size, t: num, offset: num, rotation: num, refWallId: id.nullable() }),
-  z.object({ op: z.literal('furniture.swap'), id, type: furnitureType, w: size, d: size, t: num, offset: num, rotation: num, refWallId: id.nullable().optional() }),
+  z.object({ ...group, op: z.literal('furniture.add'), id, type: furnitureType, w: size, d: size, t: num, offset: num, rotation: num, refWallId: id.nullable() }),
+  z.object({ ...group, op: z.literal('furniture.swap'), id, type: furnitureType, w: size, d: size, t: num, offset: num, rotation: num, refWallId: id.nullable().optional() }),
   // Fenster (Rohbaubreite 0,5–4 m, Brüstung 0–2 m) und Türen (Rohbaubreite, Dreh- bzw. Schiebetür, andere Wand)
-  z.object({ op: z.literal('window.move'), id, t: num }),
-  z.object({ op: z.literal('window.resize'), id, width: windowWidth, t: num.optional() }),
-  z.object({ op: z.literal('window.add'), id, wallId: id, t: num, width: windowWidth, sill: sill.optional(), frenchDoor: z.boolean().optional() }),
-  z.object({ op: z.literal('window.remove'), id }),
-  z.object({ op: z.literal('window.set'), id, frenchDoor: z.boolean().optional(), sill: sill.optional() }),
-  z.object({ op: z.literal('door.set'), id, width: num.refine((n) => n >= 0.5 && n <= 3, 'must be between 0.5 and 3 m').optional(), swing: z.enum(['in', 'out', 'sliding']).optional() }),
-  z.object({ op: z.literal('door.rehost'), id, wallId: id, t: num }),
+  z.object({ ...group, op: z.literal('window.move'), id, t: num }),
+  z.object({ ...group, op: z.literal('window.resize'), id, width: windowWidth, t: num.optional() }),
+  z.object({ ...group, op: z.literal('window.add'), id, wallId: id, t: num, width: windowWidth, sill: sill.optional(), frenchDoor: z.boolean().optional() }),
+  z.object({ ...group, op: z.literal('window.remove'), id }),
+  z.object({ ...group, op: z.literal('window.set'), id, frenchDoor: z.boolean().optional(), sill: sill.optional() }),
+  z.object({ ...group, op: z.literal('door.set'), id, width: num.refine((n) => n >= 0.5 && n <= 3, 'must be between 0.5 and 3 m').optional(), swing: z.enum(['in', 'out', 'sliding']).optional() }),
+  z.object({ ...group, op: z.literal('door.rehost'), id, wallId: id, t: num }),
   // Wandgraph (Dok. 57 E2): Knoten verschieben (Ende der Wand `id` nahe p), freie Wand von a nach b, Wand teilen, Raum setzen
-  z.object({ op: z.literal('node.move'), id, p: z.tuple([coord, coord]), to: z.tuple([coord, coord]) }),
+  z.object({ ...group, op: z.literal('node.move'), id, p: z.tuple([coord, coord]), to: z.tuple([coord, coord]) }),
   z.object({
+    ...group,
     op: z.literal('wall.draw'),
     id,
     a: z.tuple([coord, coord]),
@@ -91,8 +96,8 @@ const planOpSchema = z.discriminatedUnion('op', [
     label: z.string().max(L.labelLength).optional(),
     door: z.boolean().optional(),
   }),
-  z.object({ op: z.literal('wall.split'), id, t: num.refine((n) => n > 0 && n <= 1000, 'must be between 0 and 1000 m') }),
-  z.object({ op: z.literal('room.set'), id, label: z.string().max(L.labelLength).optional(), type: z.string().max(L.typeLength).optional() }),
+  z.object({ ...group, op: z.literal('wall.split'), id, t: num.refine((n) => n > 0 && n <= 1000, 'must be between 0 and 1000 m') }),
+  z.object({ ...group, op: z.literal('room.set'), id, label: z.string().max(L.labelLength).optional(), type: z.string().max(L.typeLength).optional() }),
 ]);
 
 export type PlanOp = z.infer<typeof planOpSchema>;

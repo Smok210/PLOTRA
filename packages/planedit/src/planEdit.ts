@@ -1,0 +1,966 @@
+// Grundriss-Editor, Grundstufe (Dok. 52 E1): Bearbeitungen als Liste von Operationen auf dem Bauteilmodell einer Variante.
+// Reine Funktionen ohne Zustand und ohne DOM: Operationen anwenden, Möbel an Wänden fangen und drehen, Türen auf ihrer Wand
+// führen, schnelle Prüfungen. Die Ausgangsfassung (`base`) bleibt unverändert; angezeigt wird immer base + ops.
+//
+// Koordinaten: Das Modell rechnet je Teilstück in seinem Rahmen (`frame`, siehe floorPlanDto.ts), die Oberfläche in
+// gebäudelokalen Metern. toModel/fpModelToBuilding rechnen um. Winkel in Grad gegen den Uhrzeigersinn im Modellrahmen.
+
+import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpRoom, type FpUnit, type FpVariant, type PtM } from './floorPlanDto.js';
+
+import type { PlanOp } from './planEditTypes.js';
+import { NEW_DOOR, graphCapable, graphDrawWall, graphMoveNode, graphSplitWall, wallAddAny, wallMoveAny, wallRemoveAny } from './planGraphOps.js';
+import { clearGraphFailure, nextUnitType, setGraphFailure } from './planGraph/sync.js';
+import { applyOpeningOp, checkOpenings, isOpeningOp, mergeOpeningOps, type OpeningIssueCode } from './planOpening.js';
+import { checkClearances, type ClearanceCode, type ClearanceFinding, type ClearanceMode, type CPt } from '@plotra/engine/clearances';
+export type { PlanOp } from './planEditTypes.js';
+
+export interface PlanEditResult {
+  /** Variante mit bearbeitetem Modell und umbenannten Räumen; `drawing` bleibt die der Ausgangsfassung */
+  variant: FpVariant;
+  /** bearbeitete Teilstücke des Modells (null: Variante ohne lesbares Modell – nichts bearbeitbar) */
+  parts: FpModel[] | null;
+  /** Wände, deren Öffnungen sich geändert haben: sie werden ganz aus dem Modell gezeichnet */
+  touchedWalls: Set<string>;
+  /** entfernte Möbel (Hauptobjekte, mit ihrer Gruppe) */
+  removed: Set<string>;
+  /** hinzugefügte und getauschte Möbel: gezeichnet aus dem Symbolkatalog (planFurniture.ts), nicht aus `drawing` */
+  catalog: Set<string>;
+  /** Räume, die durch Einfügen einer Wand neu entstanden sind */
+  newRooms: Set<string>;
+  /** Operationen, deren Bauteil es in der Ausgangsfassung nicht gibt */
+  skipped: number;
+  /** Nummern (Index in `ops`) der übersprungenen Operationen; nur mit Modell */
+  skippedAt?: number[];
+  /** Modell der Ausgangsfassung (nur lesen): Vergleich der Bewegungsflächen-Prüfung („durch die Bearbeitung entstanden“) */
+  baseParts?: readonly FpModel[] | null;
+}
+
+export interface PlanIssue {
+  id: string;
+  code: 'MOEBEL-AUSSERHALB' | 'TUER-PFEILER' | 'TUER-AUSSERHALB' | 'RAUM-ZUGANG' | 'RAUM-DURCHGANG' | OpeningIssueCode | ClearanceCode;
+  message_de: string;
+  /** Hinweis (zwischen Mindest- und Empfehlungswert) statt Fehler; fehlt = Fehler */
+  severity?: 'error' | 'hint';
+  /** zweites Bauteil (Hindernis: Möbel, Wand, Tür) */
+  other?: string;
+  /** Bewegungsflächen (Dok. 58): Übersetzungsschlüssel und Werte */
+  text?: string;
+  params?: Record<string, string | number>;
+}
+
+/** Prüfmodus der Bewegungsflächen: Standard bzw. barrierefrei nach DIN 18040-2 (BF, R) */
+export interface PlanCheckOptions { clearanceMode?: ClearanceMode }
+
+/** kleinster Pfeiler zwischen zwei Öffnungen bzw. zum Wandende (wie die Prüfregel PFEILER des Generators) */
+export const MIN_PIER_M = 0.115;
+/** Abstand, in dem ein Möbel an eine Wandfläche gefangen wird */
+export const SNAP_M = 0.3;
+const r3 = (n: number): number => Math.round(n * 1000) / 1000;
+const normDeg = (d: number): number => r3(((d % 360) + 360) % 360);
+
+/** gebäudelokaler Punkt → Modellrahmen des Teilstücks */
+export function toModel(frame: FpModel['frame'], p: PtM): FpModelPt {
+  const s = 1 / 100;
+  const ux = (frame.ox.x - frame.o.x) * s, uy = (frame.ox.y - frame.o.y) * s;
+  const vx = (frame.oy.x - frame.o.x) * s, vy = (frame.oy.y - frame.o.y) * s;
+  const det = ux * vy - uy * vx || 1;
+  const dx = p.x - frame.o.x, dy = p.y - frame.o.y;
+  return [(dx * vy - dy * vx) / det, (ux * dy - uy * dx) / det];
+}
+
+interface WallAxis { w: FpModelWall; len: number; ex: number; ey: number }
+const axisOf = (w: FpModelWall): WallAxis => {
+  const dx = w.b[0] - w.a[0], dy = w.b[1] - w.a[1];
+  const len = Math.hypot(dx, dy);
+  return { w, len, ex: len > 0 ? dx / len : 1, ey: len > 0 ? dy / len : 0 };
+};
+/** Lage längs (ab a) und quer (links positiv) zur Achse */
+const onAxis = (ax: WallAxis, p: FpModelPt): { t: number; offset: number } => {
+  const dx = p[0] - ax.w.a[0], dy = p[1] - ax.w.a[1];
+  return { t: dx * ax.ex + dy * ax.ey, offset: dx * -ax.ey + dy * ax.ex };
+};
+
+export const partOfFurniture = (parts: readonly FpModel[], id: string): FpModel | undefined => parts.find((p) => p.furniture.some((f) => f.id === id));
+export const partOfDoor = (parts: readonly FpModel[], id: string): FpModel | undefined => parts.find((p) => p.doors.some((d) => d.id === id));
+export const partOfRoom = (parts: readonly FpModel[], id: string): FpModel | undefined => parts.find((p) => p.rooms.some((r) => r.id === id));
+
+/** Mitte der Rückseite eines Möbels im Modellrahmen; ohne Bezugswand null (nicht bearbeitbar) */
+export function furnitureBack(part: FpModel, f: FpModelFurniture): FpModelPt | null {
+  const w = f.refWallId ? part.walls.find((x) => x.id === f.refWallId) : undefined;
+  return w ? fpWallPoint(w, f.t, f.offset) : null;
+}
+/** Umriss eines Möbels (Länge w längs der Drehrichtung, Tiefe d quer dazu) als Ring im Modellrahmen */
+export function furnitureRect(part: FpModel, f: FpModelFurniture): FpModelPt[] | null {
+  const back = furnitureBack(part, f);
+  if (!back) return null;
+  const rad = (f.rotation * Math.PI) / 180;
+  const lx = Math.cos(rad), ly = Math.sin(rad);
+  const h = f.w / 2;
+  return [
+    [back[0] - lx * h, back[1] - ly * h],
+    [back[0] + lx * h, back[1] + ly * h],
+    [back[0] + lx * h - ly * f.d, back[1] + ly * h + lx * f.d],
+    [back[0] - lx * h - ly * f.d, back[1] - ly * h + lx * f.d]
+  ];
+}
+
+/** Möbel greifen nicht in Wandbänder: so tief dürfen sie hineinragen, bevor sie zurückgeschoben werden */
+const COLLIDE_M = 0.001;
+/** Wandarten, die beim Fangen und bei der Kollision zählen (virtuelle Kanten sind offen) */
+const solid = (w: FpModelWall): boolean => w.kind !== 'virtuell' && w.thickness > 0;
+/** Drehwinkel (Grad), bei dem die Tiefe eines Möbels in Richtung `n` zeigt (Rückseite an einer Fläche mit Normale n) */
+const degFacing = (n: FpModelPt): number => (Math.atan2(-n[0], n[1]) * 180) / Math.PI;
+/** kleinster Winkelabstand zweier Drehungen (Grad, 0–180) */
+const angleDiff = (a: number, b: number): number => { const d = Math.abs((((a - b) % 360) + 540) % 360 - 180); return d; };
+
+/** Wandband (Achse ± halbe Stärke, Enden um die halbe Stärke verlängert) im Modellrahmen */
+function wallBandM(ax: WallAxis): FpModelPt[] {
+  const e = ax.w.thickness / 2;
+  return [[-e, -e], [ax.len + e, -e], [ax.len + e, e], [-e, e]].map(([t, o]) => fpWallPoint(ax.w, t!, o!));
+}
+/** Umriss aus Mitte, Drehung und Maßen (Länge längs der Drehrichtung) */
+function rectAt(c: FpModelPt, rotation: number, w: number, d: number): FpModelPt[] {
+  const rad = (rotation * Math.PI) / 180;
+  const lx = Math.cos(rad) * (w / 2), ly = Math.sin(rad) * (w / 2);
+  const dx = -Math.sin(rad) * (d / 2), dy = Math.cos(rad) * (d / 2);
+  return [[c[0] - lx - dx, c[1] - ly - dy], [c[0] + lx - dx, c[1] + ly - dy], [c[0] + lx + dx, c[1] + ly + dy], [c[0] - lx + dx, c[1] - ly + dy]];
+}
+/** Projektion eines Rings auf die Richtung u: [min, max] */
+const proj = (r: readonly FpModelPt[], u: FpModelPt): [number, number] => {
+  let lo = Infinity, hi = -Infinity;
+  for (const p of r) { const s = p[0] * u[0] + p[1] * u[1]; lo = Math.min(lo, s); hi = Math.max(hi, s); }
+  return [lo, hi];
+};
+/**
+ * Kleinste Verschiebung, die das Rechteck `r` aus dem konvexen Band `band` herausschiebt (Trennachsen); null ohne Überdeckung.
+ * Geschoben wird zur Seite, auf der `toward` (Mitte des Möbels vor dem Schieben) liegt, sonst wanderte es durch die Wand.
+ */
+function pushOut(r: readonly FpModelPt[], band: readonly FpModelPt[], toward: FpModelPt, only?: FpModelPt): FpModelPt | null {
+  let best: FpModelPt | null = null, bestLen = Infinity;
+  const axes: FpModelPt[] = only ? [only] : [];
+  if (!only) for (const ring of [r, band]) for (let i = 0; i < ring.length; i++) {
+    const p = ring[i]!, q = ring[(i + 1) % ring.length]!;
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (l > 1e-9) axes.push([-(q[1] - p[1]) / l, (q[0] - p[0]) / l]);
+  }
+  const bc: FpModelPt = [band.reduce((s, p) => s + p[0], 0) / band.length, band.reduce((s, p) => s + p[1], 0) / band.length];
+  for (const u of axes) {
+    const [r0, r1] = proj(r, u), [b0, b1] = proj(band, u);
+    const ov = Math.min(r1, b1) - Math.max(r0, b0);
+    if (ov <= COLLIDE_M) return null;
+    // Richtung: weg vom Band, zur Seite der Mitte
+    const side = (toward[0] - bc[0]) * u[0] + (toward[1] - bc[1]) * u[1];
+    const move = side >= 0 ? b1 - r0 : b0 - r1;
+    if (Math.abs(move) < bestLen) { bestLen = Math.abs(move); best = [u[0] * move, u[1] * move]; }
+  }
+  return best;
+}
+
+/**
+ * Lage eines Möbels aus der Mitte seiner Rückseite (Modellrahmen) und seiner Drehung (E0, Dok. 56 §2):
+ * - Fang: liegt eine Wandfläche näher als SNAP_M an der Lage, in der die Rückseite an ihr stünde, steht das Möbel mit der Rückseite
+ *   an dieser Fläche – auch an der Wand vor ihm oder (mit `turn`, beim Ziehen) an einer Querwand; die Drehung folgt der Wand.
+ *   Möbel dürfen dabei den Raum wechseln.
+ * - Kollision: Wandbänder (Achse ± halbe Stärke) sind hart, das Möbel wird an die Wandfläche geklemmt statt hineinzurutschen; an der
+ *   Wand nur längs der Wand. In Ecken fängt die Seite zusätzlich an der Querwand (zwei Wände).
+ * - frei im Raum: bezogen auf die nächste parallele Wand dahinter bzw. die bisherige Bezugswand.
+ */
+export function placeFurniture(part: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: number, opts: { turn?: boolean; rooms?: readonly (readonly PtM[])[]; faceSnap?: boolean } = {}): FurniturePlacement {
+  const face = opts.faceSnap ?? true;
+  const pl = placeAt(part, f, back, rotation, opts.turn ?? false, face);
+  // Raumgrenze (E0): mit Raumpolygonen bleibt das Möbel ganz in einem Raum, und es wechselt den Raum nur durch eine Tür bzw.
+  // Wandöffnung (der Weg seiner Mitte von der bisherigen Lage kreuzt keine Wand) – sonst gilt die letzte gültige Lage auf dem Weg
+  // dorthin (wie eine harte Kante). Steht es schon vorher nicht ganz in einem Raum, gilt das Ziel ohne Grenze.
+  const rooms = opts.rooms;
+  if (!rooms?.length) return pl;
+  const c0 = furnitureCenter(part, f);
+  if (!c0 || !insideRoom(part, f, rooms)) return pl;
+  const ok = (q: FurniturePlacement): boolean => { const c = furnitureCenter(part, { ...f, ...q }); return !!c && insideRoom(part, { ...f, ...q }, rooms) && !wallBetween(part, c0, c); };
+  if (ok(pl)) return pl;
+  // auf dem Weg der Mitte suchen (Rückseite je Schritt aus der Mitte und der gezogenen Drehung)
+  const rad = (rotation * Math.PI) / 180, dx = -Math.sin(rad) * (f.d / 2), dy = Math.cos(rad) * (f.d / 2);
+  const cT: FpModelPt = [back[0] + dx, back[1] + dy];
+  let lo = 0, hi = 1, best: FurniturePlacement | null = null;
+  for (let i = 0; i < 12; i++) {
+    const k = (lo + hi) / 2;
+    const q = placeAt(part, f, [c0[0] + (cT[0] - c0[0]) * k - dx, c0[1] + (cT[1] - c0[1]) * k - dy], rotation, opts.turn ?? false, face);
+    if (ok(q)) { lo = k; best = q; } else hi = k;
+  }
+  return best ?? { t: f.t, offset: f.offset, rotation: f.rotation, refWallId: f.refWallId, snapped: false };
+}
+
+/** Mitte eines Möbels im Modellrahmen */
+function furnitureCenter(part: FpModel, f: FpModelFurniture): FpModelPt | null {
+  const r = furnitureRect(part, f);
+  return r ? [(r[0]![0] + r[2]![0]) / 2, (r[0]![1] + r[2]![1]) / 2] : null;
+}
+/** kreuzt die Strecke p–q eine Wand (nicht virtuell) außerhalb ihrer Türen und Wandöffnungen? */
+function wallBetween(part: FpModel, p: FpModelPt, q: FpModelPt): boolean {
+  for (const w of part.walls) {
+    if (!solid(w)) continue;
+    const ax = axisOf(w);
+    if (!(ax.len > 0)) continue;
+    const a = onAxis(ax, p), b = onAxis(ax, q);
+    if ((a.offset > 0) === (b.offset > 0) || Math.abs(b.offset - a.offset) < 1e-9) continue;
+    const t = a.t + ((b.t - a.t) * a.offset) / (a.offset - b.offset);
+    if (t < -w.thickness / 2 || t > ax.len + w.thickness / 2) continue;
+    const gaps = [...part.doors, ...(part.openings ?? [])].filter((d) => d.wallId === w.id);
+    if (!gaps.some((d) => Math.abs(t - d.t) <= d.width / 2)) return true;
+  }
+  return false;
+}
+export type FurniturePlacement = { t: number; offset: number; rotation: number; refWallId: string | null; snapped: boolean };
+
+/** steht das Möbel ganz in einem Raum (Ecken im Raum der Mitte, 3 cm Spiel wie die Prüfung MOEBEL-AUSSERHALB)? */
+export function insideRoom(part: FpModel, f: FpModelFurniture, rooms: readonly (readonly PtM[])[]): boolean {
+  const rect = furnitureRect(part, f);
+  if (!rect) return true;
+  const ring = rect.map((p) => fpModelToBuilding(part.frame, p));
+  const c = { x: ring.reduce((a, p) => a + p.x, 0) / 4, y: ring.reduce((a, p) => a + p.y, 0) / 4 };
+  const poly = rooms.find((r) => r.length >= 3 && inRing(c, r));
+  return !!poly && ring.every((b) => inRing(b, poly) || distToRing(b, poly) <= 0.03);
+}
+
+/** `faceSnap` false (E1: Fangart „Wandfläche“ aus bzw. Maßeingabe): kein Fang an Wandflächen, die Wandbänder bleiben hart */
+function placeAt(part: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: number, turnOk: boolean, faceSnap = true): FurniturePlacement {
+  const opts = { turn: turnOk };
+  const rad = (rotation * Math.PI) / 180;
+  // Mitte des Möbels: bleibt beim Ausrichten an einer anderen Wand stehen
+  let c: FpModelPt = [back[0] - Math.sin(rad) * (f.d / 2), back[1] + Math.cos(rad) * (f.d / 2)];
+  const walls = part.walls.filter(solid).map(axisOf).filter((ax) => ax.len > 0);
+  const bands = new Map(walls.map((ax) => [ax.w.id, wallBandM(ax)]));
+
+  // Fang: Wandfläche hinter dem Möbel (gleiche Drehung), vor ihm (Drehung + 180°) bzw. quer (± 90°, nur beim Ziehen)
+  let snap: { ax: WallAxis; side: 1 | -1; deg: number; score: number } | null = null;
+  for (const ax of faceSnap ? walls : []) {
+    for (const side of [1, -1] as const) {
+      const n: FpModelPt = [-ax.ey * side, ax.ex * side];
+      const deg = degFacing(n);
+      const turn = angleDiff(deg, rotation);
+      // gleiche Drehung; umgedreht und quer nur beim Ziehen (Drehen und Pfeiltasten behalten die Drehung). Schiefe Wände: Drehung folgt der Wand, wenn sie höchstens 15° abweicht
+      const k = Math.round(turn / 90);
+      if (Math.abs(turn - k * 90) > 15 || (!opts.turn && k !== 0)) continue;
+      const { t, offset } = onAxis(ax, c);
+      if (offset * side <= ax.w.thickness / 2) continue; // Mitte liegt nicht vor dieser Fläche
+      const gap = offset * side - ax.w.thickness / 2 - f.d / 2;
+      if (Math.abs(gap) > SNAP_M) continue;
+      // die Rückseite muss mindestens 0,1 m an der Wand anliegen
+      if (t < -f.w / 2 + 0.1 - ax.w.thickness / 2 || t > ax.len + f.w / 2 - 0.1 + ax.w.thickness / 2) continue;
+      // zwischen Mitte und Fläche darf keine andere Wand liegen (Fang durch eine Wand hindurch)
+      const foot = fpWallPoint(ax.w, Math.max(0, Math.min(ax.len, t)), side * ax.w.thickness / 2);
+      if (walls.some((o) => o !== ax && crosses(o, c, foot))) continue;
+      const score = Math.abs(gap) + (k === 0 ? 0 : k === 2 ? 0.12 : 0.08);
+      if (!snap || score < snap.score) snap = { ax, side, deg: k === 0 ? rotation : deg, score };
+    }
+  }
+  if (snap) {
+    const { ax, side } = snap;
+    const rot = snap.deg;
+    const u: FpModelPt = [ax.ex, ax.ey];
+    let t = onAxis(ax, c).t;
+    const at = (tt: number): FpModelPt => fpWallPoint(ax.w, tt, side * (ax.w.thickness / 2 + f.d / 2));
+    // längs der Wand aus Querwänden herausschieben, dann die Seite an die nächste Querwand fangen (Ecke)
+    for (let i = 0; i < 3; i++) {
+      let moved = false;
+      for (const o of walls) {
+        if (o === ax || Math.abs(o.ex * ax.ey - o.ey * ax.ex) < 0.5) continue;
+        const v = pushOut(rectAt(at(t), rot, f.w, f.d), bands.get(o.w.id)!, c, u);
+        if (v) { t += v[0] * u[0] + v[1] * u[1]; moved = true; }
+      }
+      if (!moved) break;
+    }
+    let corner: number | null = null;
+    const r = rectAt(at(t), rot, f.w, f.d);
+    const [r0, r1] = proj(r, u);
+    const nd: FpModelPt = [-ax.ey * side, ax.ex * side];
+    for (const o of walls) {
+      if (o === ax || Math.abs(o.ex * ax.ey - o.ey * ax.ex) < 0.5) continue;
+      const band = bands.get(o.w.id)!;
+      const [d0, d1] = proj(band, nd), [q0, q1] = proj(r, nd);
+      if (Math.min(d1, q1) - Math.max(d0, q0) < 0.05) continue; // liegt nicht neben dem Möbel
+      const [b0, b1] = proj(band, u);
+      const gapR = b0 - r1, gapL = r0 - b1;
+      if (gapR >= -COLLIDE_M && gapR <= SNAP_M && (corner === null || Math.abs(gapR) < Math.abs(corner))) corner = gapR;
+      if (gapL >= -COLLIDE_M && gapL <= SNAP_M && (corner === null || Math.abs(gapL) < Math.abs(corner))) corner = -gapL;
+    }
+    if (corner !== null) {
+      const t2 = t + corner;
+      const r2 = rectAt(at(t2), rot, f.w, f.d);
+      if (!walls.some((o) => o !== ax && pushOut(r2, bands.get(o.w.id)!, c))) t = t2;
+    }
+    return { t: r3(t), offset: r3((side * ax.w.thickness) / 2), rotation: normDeg(rot), refWallId: ax.w.id, snapped: true };
+  }
+
+  // frei: aus allen Wandbändern herausschieben (kleinste Verschiebung, zur Seite der Mitte)
+  const c0 = c;
+  for (let i = 0; i < 4; i++) {
+    let moved = false;
+    for (const ax of walls) {
+      const v = pushOut(rectAt(c, rotation, f.w, f.d), bands.get(ax.w.id)!, c0);
+      if (v) { c = [c[0] + v[0], c[1] + v[1]]; moved = true; }
+    }
+    if (!moved) break;
+  }
+  const b: FpModelPt = [c[0] + Math.sin(rad) * (f.d / 2), c[1] - Math.cos(rad) * (f.d / 2)];
+  // Bezug: nächste parallele Wand hinter dem Möbel, sonst die bisherige Bezugswand
+  const lx = Math.cos(rad), ly = Math.sin(rad);
+  let ref: WallAxis | undefined;
+  let refDist = Infinity;
+  for (const ax of walls) {
+    if (Math.abs(lx * ax.ey - ly * ax.ex) > 0.02) continue;
+    const { t, offset } = onAxis(ax, b);
+    if (t < -f.w / 2 || t > ax.len + f.w / 2) continue;
+    const sign = offset >= 0 ? 1 : -1;
+    if (sign * (-ax.ey * -ly + ax.ex * lx) < 0.5) continue;
+    if (Math.abs(offset) < refDist) { refDist = Math.abs(offset); ref = ax; }
+  }
+  ref ??= f.refWallId ? part.walls.filter((w) => w.id === f.refWallId).map(axisOf)[0] : undefined;
+  if (!ref) return { t: f.t, offset: f.offset, rotation: f.rotation, refWallId: f.refWallId, snapped: false };
+  const { t, offset } = onAxis(ref, b);
+  return { t: r3(t), offset: r3(offset), rotation: normDeg(rotation), refWallId: ref.w.id, snapped: false };
+}
+
+/** schneidet die Strecke p–q die Achse der Wand (ohne die Wandenden)? Dann läge die Wand zwischen Möbel und Fläche */
+function crosses(ax: WallAxis, p: FpModelPt, q: FpModelPt): boolean {
+  const a = onAxis(ax, p), b = onAxis(ax, q);
+  if ((a.offset > 0) === (b.offset > 0) || Math.abs(b.offset - a.offset) < 1e-9) return false;
+  const t = a.t + ((b.t - a.t) * a.offset) / (a.offset - b.offset);
+  return t > 0.02 && t < ax.len - 0.02;
+}
+
+/** Möbel um seine Mitte um `deltaDeg` drehen (Vielfache von 90°), danach wie beim Verschieben fangen */
+export function rotateFurniture(part: FpModel, f: FpModelFurniture, deltaDeg: number): FurniturePlacement | null {
+  const back = furnitureBack(part, f);
+  if (!back) return null;
+  const r0 = (f.rotation * Math.PI) / 180, r1 = ((f.rotation + deltaDeg) * Math.PI) / 180;
+  const c: FpModelPt = [back[0] - Math.sin(r0) * (f.d / 2), back[1] + Math.cos(r0) * (f.d / 2)];
+  const nb: FpModelPt = [c[0] + Math.sin(r1) * (f.d / 2), c[1] - Math.cos(r1) * (f.d / 2)];
+  return placeFurniture(part, f, nb, f.rotation + deltaDeg);
+}
+
+/** zulässige Lage einer Tür auf ihrer Wand, möglichst nah an `t`: innerhalb der Wand, mit Pfeiler zu den anderen Öffnungen */
+export function clampDoorT(part: FpModel, d: FpModelDoor, t: number): number {
+  const w = part.walls.find((x) => x.id === d.wallId);
+  if (!w) return d.t;
+  const len = axisOf(w).len;
+  const h = d.width / 2;
+  const lo = h + MIN_PIER_M, hi = len - h - MIN_PIER_M;
+  if (hi < lo) return d.t;
+  // gesperrte Bereiche für die Türmitte: andere Öffnungen ± (eigene halbe Breite + Pfeiler)
+  const blocked: [number, number][] = [];
+  const others = [...part.doors.filter((x) => x.id !== d.id), ...part.windows, ...(part.openings ?? [])].filter((x) => x.wallId === d.wallId);
+  for (const o of others) {
+    // deckungsgleiche Öffnung (Fenstertür zur Freisitztür) zählt nicht gegen sich selbst
+    blocked.push([o.t - o.width / 2 - h - MIN_PIER_M, o.t + o.width / 2 + h + MIN_PIER_M]);
+  }
+  blocked.sort((a, b) => a[0] - b[0]);
+  const free: [number, number][] = [];
+  let cur = lo;
+  for (const [b0, b1] of blocked) {
+    if (b0 > cur) free.push([cur, Math.min(b0, hi)]);
+    cur = Math.max(cur, b1);
+    if (cur >= hi) break;
+  }
+  if (cur < hi) free.push([cur, hi]);
+  const ok = free.filter(([a, b]) => b >= a);
+  if (!ok.length) return d.t;
+  let best = d.t, bd = Infinity, seg: [number, number] = [d.t, d.t];
+  for (const [a, b] of ok) {
+    const c = Math.max(a, Math.min(b, t));
+    if (Math.abs(c - t) < bd) { bd = Math.abs(c - t); best = c; seg = [a, b]; }
+  }
+  // auf Millimeter runden, am Rand aber nach innen – sonst fehlt dem Pfeiler ein halber Millimeter und die Prüfung schlägt an
+  const r = r3(best);
+  if (r > seg[1]) return Math.floor(seg[1] * 1000) / 1000;
+  if (r < seg[0]) return Math.ceil(seg[0] * 1000) / 1000;
+  return r;
+}
+
+/** Lage für eine neue Tür der Breite `width` auf der Wand, möglichst nah an `t`, mit Pfeilern; null, wenn kein Platz ist */
+export function freeDoorT(part: FpModel, wallId: string, width: number, t: number): number | null {
+  const w = part.walls.find((x) => x.id === wallId);
+  if (!w) return null;
+  const probe: FpModelDoor = { id: '', wallId, t, width, height: 0, clearWidth: 0, clearHeight: 0, hinge: 'a', swing: 'in', swingInto: null, kind: 'innen', rooms: [null, null] };
+  const c = clampDoorT(part, probe, t);
+  const len = axisOf(w).len, h = width / 2;
+  if (c - h < MIN_PIER_M - 1e-6 || c + h > len - MIN_PIER_M + 1e-6) return null;
+  const others = [...part.doors, ...part.windows, ...(part.openings ?? [])].filter((x) => x.wallId === wallId);
+  return others.some((o) => Math.abs(o.t - c) < (o.width + width) / 2 + MIN_PIER_M - 1e-6) ? null : c;
+}
+
+function inRing(p: PtM, ring: readonly PtM[]): boolean {
+  let c = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i]!, b = ring[j]!;
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+  }
+  return c;
+}
+function distToRing(p: PtM, ring: readonly PtM[]): number {
+  let best = Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
+    const ex = b.x - a.x, ey = b.y - a.y, l2 = ex * ex + ey * ey;
+    const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * ex + (p.y - a.y) * ey) / l2)) : 0;
+    best = Math.min(best, Math.hypot(p.x - a.x - ex * t, p.y - a.y - ey * t));
+  }
+  return best;
+}
+
+/** Raum der Variante (units[].rooms), in dem der Punkt des Modellraums liegt: [Wohnungsindex im Array, Raumindex] */
+export function dtoRoomOf(v: Pick<FpVariant, 'units'>, part: FpModel, modelRoomId: string): { ui: number; ri: number; room: FpRoom } | null {
+  const mr = part.rooms.find((r) => r.id === modelRoomId);
+  if (!mr) return null;
+  const p = fpModelToBuilding(part.frame, mr.at);
+  for (let ui = 0; ui < v.units.length; ui++) {
+    const rooms = v.units[ui]!.rooms;
+    for (let ri = 0; ri < rooms.length; ri++) if (rooms[ri]!.polygon.length >= 3 && inRing(p, rooms[ri]!.polygon)) return { ui, ri, room: rooms[ri]! };
+  }
+  return null;
+}
+
+/** Grenzen beim Nachrechnen auf dem Server (Dok. 57 E4); der Browser ruft ohne */
+export interface ApplyPlanOpsOptions {
+  /** Zeitpunkt (Date.now()), ab dem vor der nächsten Operation abgebrochen wird (PlanOpsTimeout) */
+  deadline?: number;
+}
+/** Abbruch beim Nachrechnen: Zeitlimit überschritten, `done` Operationen waren angewendet */
+export class PlanOpsTimeout extends Error {
+  constructor(readonly done: number, readonly total: number) {
+    super(`plan edit replay timed out after ${done} of ${total} operations`);
+    this.name = 'PlanOpsTimeout';
+  }
+}
+
+/** Operationen auf die Ausgangsfassung anwenden */
+export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: ApplyPlanOpsOptions = {}): PlanEditResult {
+  const parsed = parseFpModel(base);
+  const touchedWalls = new Set<string>();
+  const removed = new Set<string>();
+  const catalog = new Set<string>();
+  const newRooms = new Set<string>();
+  if (!parsed) return { variant: base, parts: null, touchedWalls, removed, catalog, newRooms, skipped: ops.length };
+  // tiefe Kopie: Operationen ändern Wände, Türen, Räume, Freisitze an Ort und Stelle – die Ausgangsfassung (oft reaktiver Zustand) darf
+  // dabei nie mitverändert werden (sonst Svelte state_unsafe_mutation und eine verfälschte eingefrorene Fassung)
+  const parts: FpModel[] = JSON.parse(JSON.stringify(parsed)) as FpModel[];
+  let units = base.units;
+  let skipped = 0;
+  const skippedAt: number[] = [];
+  // Wandgraph je Teilstück, wenn er die Räume der Ausgangsfassung wiedergibt (sonst – Lücken im Modell, schiefe Ecken mit anders
+  // geschnittenen Polygonen – rechnen die bisherigen Operationen wie bisher mit Polygonen; die neuen nur über den Graphen)
+  const capable = new Map(parsed.map((p, i) => [parts[i]!, graphCapable(p, base.units)] as const));
+  const useGraph = (part: FpModel): boolean => capable.get(part) ?? false;
+  /** Wände, die die laufende Wand-Operation geändert bzw. angelegt hat (Möbel nachführen) */
+  let opWalls: { part: FpModel; ids: readonly string[] } | null = null;
+  for (let i = 0; i < ops.length; i++) {
+    const op = ops[i]!;
+    if (opts.deadline !== undefined && Date.now() > opts.deadline) throw new PlanOpsTimeout(i, ops.length);
+    // Gruppen (Stühle am Tisch, Couchtisch am Sofa): bewegt eine Operation das Hauptmöbel, folgen die Glieder starr (E0)
+    const poses = groupPoses(parts);
+    opWalls = null;
+    const sk = skipped;
+    applyOne(op);
+    if (skipped > sk) skippedAt.push(i);
+    if (poses.size) followGroups(parts, poses);
+    // Möbel aus geänderten bzw. neuen Wänden holen (nach dem Mitführen der Gruppen: settleFurniture bewegt Gruppen selbst)
+    const ow = opWalls as { part: FpModel; ids: readonly string[] } | null;
+    if (ow && ow.ids.length) settleFurniture(ow.part, units, new Set(ow.ids));
+  }
+  function applyOne(op: PlanOp): void {
+    clearGraphFailure();
+    const before = units;
+    applyOp(op);
+    // Wohnungstyp nachzählen, wenn eine Wand-Operation Räume geteilt bzw. verbunden hat (auch über die Polygonrechnung)
+    if (units !== before && op.op.startsWith('wall.')) {
+      units = units.map((u) => {
+        const u0 = before.find((x) => x.index === u.index);
+        if (!u0 || u0 === u || u0.rooms.length === u.rooms.length) return u;
+        const t = nextUnitType(u0, u.rooms);
+        return t === u.unitType ? u : { ...u, unitType: t };
+      });
+    }
+  }
+  function applyOp(op: PlanOp): void {
+    if (op.op === 'furniture.move') {
+      const part = partOfFurniture(parts, op.id);
+      const f = part?.furniture.find((x) => x.id === op.id);
+      const ref = op.refWallId === undefined ? f?.refWallId : op.refWallId;
+      if (!part || !f || (ref && !part.walls.some((w) => w.id === ref))) { skipped++; return; }
+      f.t = op.t; f.offset = op.offset; f.rotation = op.rotation; f.refWallId = ref ?? null;
+      // der Raum folgt der neuen Lage (Möbel dürfen den Raum wechseln; sonst unterschieden sich Hinzufügen + Verschieben und
+      // Hinzufügen an der neuen Stelle, die compactOps daraus macht – Fuzz 18.11.)
+      if (catalog.has(f.id)) f.roomId = roomAtFurniture(part, { units }, f) ?? f.roomId;
+    } else if (op.op === 'furniture.remove') {
+      const part = partOfFurniture(parts, op.id);
+      if (!part) { skipped++; return; }
+      const main = part.furniture.find((x) => x.id === op.id)!;
+      // ein Glied (Stuhl) allein; das Hauptmöbel mit seiner Gruppe
+      if (main.group !== undefined && main.group !== main.id) {
+        removed.add(main.id);
+        part.furniture = part.furniture.filter((x) => x.id !== main.id);
+        return;
+      }
+      const key = main.id;
+      removed.add(key);
+      part.furniture = part.furniture.filter((x) => x.id !== key && x.group !== key);
+    } else if (op.op === 'door.move') {
+      const part = partOfDoor(parts, op.id);
+      const d = part?.doors.find((x) => x.id === op.id);
+      if (!part || !d) { skipped++; return; }
+      d.t = op.t;
+      touchedWalls.add(d.wallId);
+    } else if (op.op === 'door.flip') {
+      const part = partOfDoor(parts, op.id);
+      const d = part?.doors.find((x) => x.id === op.id);
+      if (!part || !d) { skipped++; return; }
+      if (op.hinge) d.hinge = op.hinge;
+      if (op.swingInto !== undefined) d.swingInto = op.swingInto;
+    } else if (op.op === 'room.rename' || op.op === 'room.set') {
+      const part = partOfRoom(parts, op.id);
+      const hit = part ? dtoRoomOf({ units }, part, op.id) : null;
+      if (!part || !hit) { skipped++; return; }
+      units = units.map((u, ui) => {
+        if (ui !== hit.ui) return u;
+        const rooms = u.rooms.map((r, ri) => (ri !== hit.ri ? r : { ...r, ...(op.label !== undefined ? { label: op.label } : {}), ...(op.type !== undefined ? { type: op.type } : {}) }));
+        // Wohnungstyp nachzählen, wenn ein Raum zum Zimmer wird bzw. keins mehr ist
+        return { ...u, rooms, ...(op.type !== undefined ? { unitType: nextUnitType(u, rooms) } : {}) };
+      });
+      if (op.type !== undefined) part.rooms = part.rooms.map((r) => (r.id === op.id ? { ...r, type: op.type! } : r));
+    } else if (op.op === 'wall.move') {
+      const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
+      // Wandgraph; wo das Modell dort nicht geschlossen ist (Lücken an schiefen Ecken), die bisherige Polygonrechnung
+      const r = part ? wallMoveAny(part, units, op.id, op.delta, useGraph(part)) : null;
+      if (!r) { skipped++; return; }
+      units = r.units;
+      for (const id of r.touched) touchedWalls.add(id);
+      opWalls = { part: part!, ids: r.touched };
+    } else if (op.op === 'wall.remove') {
+      const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
+      const r = part ? wallRemoveAny(part, units, op.id, useGraph(part)) : null;
+      if (!r) { skipped++; return; }
+      units = r.units;
+      if (r.removedRoom) newRooms.delete(r.removedRoom);
+      for (const id of r.touched) touchedWalls.add(id);
+      opWalls = { part: part!, ids: r.touched };
+      touchedWalls.delete(op.id);
+    } else if (op.op === 'wall.add') {
+      const part = partOfRoom(parts, op.roomId);
+      const r = part ? wallAddAny(part, units, op, useGraph(part)) : null;
+      if (!r) { skipped++; return; }
+      units = r.units;
+      for (const id of r.touched) touchedWalls.add(id);
+      opWalls = { part: part!, ids: r.touched };
+      newRooms.add(r.newRoom);
+    } else if (op.op === 'wall.draw') {
+      // nur, wo der Graph die Räume des Teilstücks wiedergibt (schiefe Ecken mit anders geschnittenen Polygonen: erst mit E4)
+      const part = parts.find((p) => p.rooms.length && graphPartHas(p, op.a, op.b));
+      const r = part && useGraph(part) ? graphDrawWall(part, units, op) : (part ? setGraphFailure('nograph') : null);
+      if (!r) { skipped++; return; }
+      units = r.units;
+      for (const id of r.touched) touchedWalls.add(id);
+      opWalls = { part: part!, ids: r.touched };
+      for (const id of r.res.newRooms) newRooms.add(id);
+      for (const m of r.res.merged) newRooms.delete(m.drop);
+    } else if (op.op === 'wall.split') {
+      const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
+      const r = part && useGraph(part) ? graphSplitWall(part, units, op.id, op.t) : (part ? setGraphFailure('nograph') : null);
+      if (!r) { skipped++; return; }
+      units = r.units;
+      for (const id of r.touched) touchedWalls.add(id);
+      opWalls = { part: part!, ids: r.touched };
+    } else if (op.op === 'node.move') {
+      const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
+      const r = part && useGraph(part) ? graphMoveNode(part, units, op.id, op.p, op.to) : (part ? setGraphFailure('nograph') : null);
+      if (!r) { skipped++; return; }
+      units = r.units;
+      for (const id of r.touched) touchedWalls.add(id);
+      opWalls = { part: part!, ids: r.touched };
+    } else if (op.op === 'door.add') {
+      const part = parts.find((p) => p.walls.some((w) => w.id === op.wallId));
+      const w = part?.walls.find((x) => x.id === op.wallId);
+      if (!part || !w || w.kind !== 'innen' || !(w.thickness > 0) || parts.some((p) => p.doors.some((d) => d.id === op.id))) { skipped++; return; }
+      const width = op.width ?? NEW_DOOR.width;
+      const k = width / NEW_DOOR.width;
+      part.doors.push({ id: op.id, wallId: w.id, t: op.t, width, height: NEW_DOOR.height, clearWidth: Math.round(NEW_DOOR.clearWidth * k * 1000) / 1000, clearHeight: NEW_DOOR.clearHeight, hinge: 'a', swing: 'in', swingInto: w.roomLeft ?? w.roomRight ?? null, kind: 'innen', rooms: [w.roomLeft ?? null, w.roomRight ?? null] });
+      touchedWalls.add(w.id);
+    } else if (op.op === 'door.remove') {
+      const part = partOfDoor(parts, op.id);
+      const d = part?.doors.find((x) => x.id === op.id);
+      // nur Innentüren: Wohnungseingang und Freisitztür gehören zur Teilung bzw. Fassade
+      if (!part || !d || d.kind !== 'innen') { skipped++; return; }
+      part.doors = part.doors.filter((x) => x.id !== op.id);
+      touchedWalls.add(d.wallId);
+    } else if (op.op === 'furniture.add') {
+      const part = op.refWallId ? parts.find((p) => p.walls.some((w) => w.id === op.refWallId)) : undefined;
+      if (!part || parts.some((p) => p.furniture.some((f) => f.id === op.id)) || !(op.w > 0) || !(op.d > 0)) { skipped++; return; }
+      const f: FpModelFurniture = { id: op.id, type: op.type, roomId: '', refWallId: op.refWallId, t: op.t, offset: op.offset, rotation: op.rotation, w: op.w, d: op.d };
+      f.roomId = roomAtFurniture(part, { units }, f) ?? '';
+      part.furniture.push(f);
+      catalog.add(op.id);
+    } else if (op.op === 'furniture.swap') {
+      const part = partOfFurniture(parts, op.id);
+      const f = part?.furniture.find((x) => x.id === op.id);
+      const ref = op.refWallId === undefined ? f?.refWallId : op.refWallId;
+      if (!part || !f || f.group !== undefined && f.group !== f.id || !(op.w > 0) || !(op.d > 0) || (ref && !part.walls.some((w) => w.id === ref))) { skipped++; return; }
+      f.type = op.type; f.w = op.w; f.d = op.d; f.t = op.t; f.offset = op.offset; f.rotation = op.rotation; f.refWallId = ref ?? null;
+      // der Raum folgt der neuen Lage wie bei furniture.move (Hinzufügen + Tauschen = Hinzufügen an der neuen Stelle, Fuzz 18.11.)
+      if (catalog.has(f.id)) f.roomId = roomAtFurniture(part, { units }, f) ?? f.roomId;
+      // die Gruppe (Stühle, Couchtisch) gehört zum alten Möbel
+      part.furniture = part.furniture.filter((x) => x.id === f.id || x.group !== f.id);
+      catalog.add(op.id);
+    } else if (isOpeningOp(op)) {
+      // Fenster und Türen (planOpening.ts)
+      if (!applyOpeningOp(parts, units, op, touchedWalls)) skipped++;
+    }
+  }
+  return { variant: withAreas(base, units, parts), parts, touchedWalls, removed, catalog, newRooms, skipped, skippedAt, baseParts: parsed };
+}
+
+/** liegt die Strecke a–b (Modellrahmen) im Bereich des Teilstücks (Mitte in einem Raum oder nahe einer Wand)? */
+function graphPartHas(part: FpModel, a: readonly number[], b: readonly number[]): boolean {
+  const m: FpModelPt = [(a[0]! + b[0]!) / 2, (a[1]! + b[1]!) / 2];
+  const xs = part.walls.flatMap((w) => [w.a[0], w.b[0]]), ys = part.walls.flatMap((w) => [w.a[1], w.b[1]]);
+  return m[0] >= Math.min(...xs) && m[0] <= Math.max(...xs) && m[1] >= Math.min(...ys) && m[1] <= Math.max(...ys);
+}
+
+/** Lage (Rückseite, Drehung) der Hauptmöbel mit Gruppe und ihrer Glieder vor einer Operation */
+type GroupPoses = Map<string, { back: FpModelPt; rotation: number; members: Map<string, FpModelPt | null> }>;
+function groupPoses(parts: readonly FpModel[]): GroupPoses {
+  const out: GroupPoses = new Map();
+  for (const part of parts) {
+    const members = part.furniture.filter((x) => x.group !== undefined && x.group !== x.id);
+    if (!members.length) continue;
+    for (const f of part.furniture) {
+      if (f.group !== undefined && f.group !== f.id) continue;
+      const own = members.filter((m) => m.group === f.id);
+      const back = own.length ? furnitureBack(part, f) : null;
+      if (back) out.set(f.id, { back, rotation: f.rotation, members: new Map(own.map((m) => [m.id, furnitureBack(part, m)])) });
+    }
+  }
+  return out;
+}
+/**
+ * Glieder folgen ihrem Hauptmöbel: hat sich dessen Lage geändert, werden sie um dieselbe Drehung und Verschiebung mitgeführt
+ * (Bezugswand bleibt, Lage darauf neu). Glieder, die die Operation selbst bewegt hat, bleiben, wie sie sind.
+ */
+function followGroups(parts: readonly FpModel[], before: GroupPoses): void {
+  for (const part of parts) {
+    for (const f of part.furniture) {
+      const was = before.get(f.id);
+      if (!was) continue;
+      const back = furnitureBack(part, f);
+      if (!back) continue;
+      const dDeg = f.rotation - was.rotation;
+      if (Math.hypot(back[0] - was.back[0], back[1] - was.back[1]) < 1e-6 && Math.abs(dDeg) < 1e-9) continue;
+      const rad = (dDeg * Math.PI) / 180, c = Math.cos(rad), sn = Math.sin(rad);
+      for (const m of part.furniture) {
+        if (m.group !== f.id || m.id === f.id) continue;
+        const mb0 = was.members.get(m.id);
+        const mb = furnitureBack(part, m);
+        if (!mb0 || !mb || Math.hypot(mb[0] - mb0[0], mb[1] - mb0[1]) > 1e-6) continue;
+        const vx = mb0[0] - was.back[0], vy = mb0[1] - was.back[1];
+        const p: FpModelPt = [back[0] + c * vx - sn * vy, back[1] + sn * vx + c * vy];
+        const ax = part.walls.filter((w) => w.id === m.refWallId).map(axisOf)[0];
+        if (!ax) continue;
+        const { t, offset } = onAxis(ax, p);
+        m.t = r4(t); m.offset = r4(offset); m.rotation = normDeg(m.rotation + dDeg);
+      }
+    }
+  }
+}
+const r4 = (n: number): number => Math.round(n * 10000) / 10000;
+
+/**
+ * Möbel nach einer Wand-Operation nachführen (Dok. 57 E3): Ragt ein Möbel bzw. ein Glied seiner Gruppe (Stühle am Esstisch, Couchtisch
+ * am Sofa) in eine geänderte oder neue Wand, rückt die ganze Gruppe starr quer zu dieser Wand an ihre Fläche – zur Seite, auf der die
+ * Mitte des Hauptmöbels steht (dort ist sein Raum). Das gilt nur, wenn die Gruppe danach in keine Wand ragt, ganz in dem Raum ihres
+ * Hauptmöbels steht (3 cm Spiel wie MOEBEL-AUSSERHALB) und keine Wand zwischen alter und neuer Lage liegt; sonst bleibt sie stehen
+ * und die Prüfung meldet sie. Danach gehört jedes Möbel zu dem Raum, in dem seine Mitte steht.
+ */
+function settleFurniture(part: FpModel, units: readonly FpUnit[], touched: ReadonlySet<string>): void {
+  const walls = part.walls.filter(solid).map(axisOf).filter((ax) => ax.len > 0);
+  const tw = walls.filter((ax) => touched.has(ax.w.id));
+  if (!tw.length) return;
+  const bands = new Map(walls.map((ax) => [ax.w.id, wallBandM(ax)]));
+  const polys = units.flatMap((u) => u.rooms.map((r) => r.polygon)).filter((p) => p.length >= 3);
+  const centerOf = (r: readonly FpModelPt[]): FpModelPt => [r.reduce((a, p) => a + p[0], 0) / r.length, r.reduce((a, p) => a + p[1], 0) / r.length];
+  const shifted = (r: readonly FpModelPt[], v: FpModelPt): FpModelPt[] => r.map((p) => [p[0] + v[0], p[1] + v[1]]);
+  const overlaps = (r: readonly FpModelPt[], ax: WallAxis): boolean => pushOut(r, bands.get(ax.w.id)!, centerOf(r)) !== null;
+  const polyAt = (p: FpModelPt): readonly PtM[] | undefined => { const b = fpModelToBuilding(part.frame, p); return polys.find((x) => inRing(b, x)); };
+  /** Verschiebung, die die Rechtecke `R` starr aus den Wänden holt (zur Seite von `c0`), wenn sie danach ganz im Raum von c0 stehen */
+  const settle = (R: readonly FpModelPt[][], c0: FpModelPt): FpModelPt | null => {
+    const home = polyAt(c0);
+    if (!home) return null;
+    // vorher schon überdeckte, unveränderte Wände (Generator-Lagen bündig an einer Fläche) zählen nicht als Kollision
+    const before = new Set(walls.filter((ax) => !touched.has(ax.w.id) && R.some((r) => overlaps(r, ax))).map((ax) => ax.w.id));
+    const counts = (ax: WallAxis): boolean => touched.has(ax.w.id) || !before.has(ax.w.id);
+    let v: FpModelPt = [0, 0];
+    for (let i = 0; i < 4; i++) {
+      let best: FpModelPt | null = null;
+      for (const ax of walls) {
+        if (!counts(ax)) continue;
+        const n: FpModelPt = [-ax.ey, ax.ex];
+        for (const r of R) {
+          // nur Wände, in die das Möbel wirklich ragt (pushOut mit fester Richtung prüft nur diese Achse)
+          if (!overlaps(shifted(r, v), ax)) continue;
+          const pv = pushOut(shifted(r, v), bands.get(ax.w.id)!, [c0[0] + v[0], c0[1] + v[1]], n);
+          if (pv && (!best || Math.hypot(pv[0], pv[1]) > Math.hypot(best[0], best[1]))) best = pv;
+        }
+      }
+      if (!best) break;
+      v = [v[0] + best[0], v[1] + best[1]];
+    }
+    if (Math.hypot(v[0], v[1]) < 1e-6) return null;
+    const c1: FpModelPt = [c0[0] + v[0], c0[1] + v[1]];
+    const R1 = R.map((r) => shifted(r, v));
+    const ok = polyAt(c1) === home && !wallBetween(part, c0, c1)
+      && R1.every((r) => walls.every((ax) => !counts(ax) || !overlaps(r, ax)))
+      && R1.every((r) => r.every((p) => { const b = fpModelToBuilding(part.frame, p); return inRing(b, home) || distToRing(b, home) <= 0.03; }));
+    return ok ? v : null;
+  };
+  const moveBy = (m: FpModelFurniture, v: FpModelPt): void => {
+    const ref = part.walls.find((w) => w.id === m.refWallId);
+    const b = furnitureBack(part, m);
+    if (!ref || !b) return;
+    const { t, offset } = onAxis(axisOf(ref), [b[0] + v[0], b[1] + v[1]]);
+    m.t = r4(t); m.offset = r4(offset);
+  };
+  for (const main of part.furniture) {
+    if (main.group !== undefined && main.group !== main.id) continue;
+    const members = [main, ...part.furniture.filter((m) => m.group === main.id && m.id !== main.id)];
+    const rects = members.map((m) => furnitureRect(part, m));
+    if (rects.some((r) => !r)) continue;
+    const R = rects as FpModelPt[][];
+    const hit = (r: readonly FpModelPt[]) => tw.some((ax) => overlaps(r, ax));
+    if (!R.some(hit)) continue;
+    // die ganze Gruppe zur Seite des Hauptmöbels; geht das nicht (sie stieße dort an), jedes betroffene Möbel einzeln zur Seite
+    // seiner Mitte (z. B. Couchtisch hinter der neuen Wand: er gehört jetzt zum neuen Raum)
+    const v = settle(R, centerOf(R[0]!));
+    if (v) for (const m of members) moveBy(m, v);
+    else members.forEach((m, i) => { if (!hit(R[i]!)) return; const vi = settle([R[i]!], centerOf(R[i]!)); if (vi) moveBy(m, vi); });
+    // Raum: der Raum, in dem die Mitte jetzt steht
+    for (const m of members) m.roomId = roomAtFurniture(part, { units: units as FpUnit[] }, m) ?? m.roomId;
+  }
+}
+
+/** Raum (Modell), in dem die Mitte eines Möbels steht */
+function roomAtFurniture(part: FpModel, v: Pick<FpVariant, 'units'>, f: FpModelFurniture): string | null {
+  const rect = furnitureRect(part, f);
+  if (!rect) return null;
+  const c = fpModelToBuilding(part.frame, [rect.reduce((s, p) => s + p[0], 0) / 4, rect.reduce((s, p) => s + p[1], 0) / 4]);
+  const poly = v.units.flatMap((u) => u.rooms).find((r) => r.polygon.length >= 3 && inRing(c, r.polygon))?.polygon;
+  return poly ? (part.rooms.find((r) => inRing(fpModelToBuilding(part.frame, r.at), poly))?.id ?? null) : null;
+}
+
+/**
+ * Wohnflächen nachführen: geänderte Raumflächen ändern die Wohnfläche der Wohnung um denselben Betrag (die Freisitzanteile bleiben),
+ * die Kennzahlen der Variante folgen (Summe der Wohnflächen, Effizienz).
+ */
+function withAreas(base: FpVariant, units: FpUnit[], parts: FpModel[]): FpVariant {
+  if (units === base.units) return { ...base, units, model: parts };
+  const sum = (u: FpUnit) => u.rooms.reduce((s, r) => s + r.areaM2, 0);
+  const next = units.map((u) => {
+    const u0 = base.units.find((x) => x.index === u.index);
+    if (!u0 || u === u0) return u;
+    const d = sum(u) - sum(u0);
+    return Math.abs(d) < 0.005 ? u : { ...u, woflvM2: Math.round((u0.woflvM2 + d) * 100) / 100 };
+  });
+  const m = base.metrics;
+  if (!m) return { ...base, units: next, model: parts };
+  const wohn = Math.round((m.wohnflaecheM2 + next.reduce((s, u) => s + u.woflvM2, 0) - base.units.reduce((s, u) => s + u.woflvM2, 0)) * 100) / 100;
+  return { ...base, units: next, model: parts, metrics: { ...m, wohnflaecheM2: wohn, effizienz: m.wohnflaecheM2 > 0 ? Math.round(m.effizienz * (wohn / m.wohnflaecheM2) * 10000) / 10000 : m.effizienz } };
+}
+
+/**
+ * Räume, die von einer Wohnungstür aus über Innentüren, Wandöffnungen und virtuelle Wände erreichbar sind; null, wenn das Teilstück
+ * keine Wohnungstür kennt (dann ist keine Aussage möglich).
+ */
+/** Individualräume: Zugang durch einen solchen Raum macht den dahinter liegenden zum „gefangenen“ Raum (RAUM-DURCHGANG) */
+const PRIVATE_ROOM_TYPES = new Set(['SCHLAFEN', 'ZIMMER']);
+
+/**
+ * Räume einer Wohnung, die von der Wohnungstür aus erreichbar sind. `noPass`: Raumarten, die betreten, aber nicht durchquert werden
+ * dürfen (für RAUM-DURCHGANG: ein Zimmer, das nur durch ein anderes Zimmer erreichbar ist).
+ */
+export function reachableRooms(part: FpModel, noPass?: ReadonlySet<string>): Set<string> | null {
+  const adj = new Map<string, Set<string>>();
+  const link = (a: string | null | undefined, b: string | null | undefined) => {
+    if (!a || !b || a === b) return;
+    if (!adj.has(a)) adj.set(a, new Set());
+    if (!adj.has(b)) adj.set(b, new Set());
+    adj.get(a)!.add(b);
+    adj.get(b)!.add(a);
+  };
+  for (const d of part.doors) if (d.kind === 'innen') link(d.rooms[0], d.rooms[1]);
+  for (const o of part.openings ?? []) link(o.rooms[0], o.rooms[1]);
+  for (const w of part.walls) if (w.kind === 'virtuell') link(w.roomLeft, w.roomRight);
+  const unitRoom = new Set(part.rooms.filter((r) => r.unitId).map((r) => r.id));
+  const start = part.doors.filter((d) => d.kind === 'wohnungseingang').flatMap((d) => d.rooms).filter((r): r is string => !!r && unitRoom.has(r));
+  if (!start.length) return null;
+  const seen = new Set(start);
+  const queue = [...start];
+  const blocked = noPass ? new Set(part.rooms.filter((r) => noPass.has(r.type)).map((r) => r.id)) : null;
+  while (queue.length) {
+    const cur = queue.pop()!;
+    // Startraum (Diele) wird immer durchquert; ein gesperrter Raum ist erreichbar, führt aber nicht weiter
+    if (blocked?.has(cur) && !start.includes(cur)) continue;
+    for (const n of adj.get(cur) ?? []) if (!seen.has(n)) { seen.add(n); queue.push(n); }
+  }
+  return seen;
+}
+
+/** Rechtecke überlappen (Trennachsen-Test), mit Spiel `gap` */
+export function rectsOverlap(a: readonly FpModelPt[], b: readonly FpModelPt[], gap: number): boolean {
+  for (const ring of [a, b]) {
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i]!, q = ring[(i + 1) % ring.length]!;
+      const nx = -(q[1] - p[1]), ny = q[0] - p[0];
+      const l = Math.hypot(nx, ny) || 1;
+      const pr = (r: readonly FpModelPt[]) => r.map((v) => (v[0] * nx + v[1] * ny) / l);
+      const pa = pr(a), pb = pr(b);
+      if (Math.max(...pa) <= Math.min(...pb) + gap || Math.max(...pb) <= Math.min(...pa) + gap) return false;
+    }
+  }
+  return true;
+}
+
+/** schnelle Prüfungen der bearbeiteten Variante: nur Bauteile, die eine Operation berührt hat */
+export function checkPlanEdit(res: PlanEditResult, ops: readonly PlanOp[], opts: PlanCheckOptions = {}): PlanIssue[] {
+  const parts = res.parts;
+  if (!parts) return [];
+  const out: PlanIssue[] = [];
+  const movedFurn = new Set(ops.filter((o) => o.op === 'furniture.move' || o.op === 'furniture.add' || o.op === 'furniture.swap').map((o) => o.id));
+  /** von Hand bewegte, hinzugefügte oder getauschte Möbel: alle Befunde der Bewegungsflächen */
+  const ownFurn = new Set(movedFurn);
+  /** Türen, deren Lage, Breite oder Aufschlag sich geändert hat: Möbel ihrer Räume nachprüfen */
+  const doorOps = new Set(ops.flatMap((o) => (o.op.startsWith('door.') && 'id' in o ? [o.id] : [])));
+  const movedDoor = new Set(ops.filter((o) => o.op === 'door.move' || o.op === 'door.add').map((o) => o.id));
+  const removedFurn = new Set(ops.filter((o) => o.op === 'furniture.remove').map((o) => o.id));
+  const wallOps = ops.some((o) => o.op.startsWith('wall.') || o.op === 'node.move');
+  // Räume, deren Zugang zu prüfen ist: neu entstandene und die an geänderten Wänden. Raumgrößen prüft der Editor nicht mehr
+  // (Nutzerwunsch 18.11.: Fehler bei unterschrittenen Mindestabständen statt bei Raumgrößen, Dok. 58 §4)
+  const accessRooms = new Set(res.newRooms);
+  // Zugang neu prüfen: Tür entfernt, Raum geteilt oder Tür auf eine andere Wand gesetzt (Browsertest 18.11.: gefangener Raum blieb unbemerkt)
+  const doorsGone = ops.some((o) => o.op === 'door.remove' || o.op === 'wall.add' || o.op === 'wall.draw' || o.op === 'door.rehost');
+  // geänderte Wände: Möbel der anliegenden Räume bzw. mit der Wand als Bezug und Türen auf den Wänden mitprüfen
+  if (wallOps || doorsGone) {
+    for (const part of parts) {
+      const rooms = new Set(part.walls.filter((w) => res.touchedWalls.has(w.id)).flatMap((w) => [w.roomLeft, w.roomRight]).filter((x): x is string => !!x));
+      if (wallOps) {
+        for (const f of part.furniture) if ((rooms.has(f.roomId) || (f.refWallId && res.touchedWalls.has(f.refWallId))) && !removedFurn.has(f.id) && (f.group === undefined || f.group === f.id)) movedFurn.add(f.id);
+        for (const d of part.doors) if (res.touchedWalls.has(d.wallId) && d.kind !== 'freisitz') movedDoor.add(d.id);
+      }
+      if (doorsGone) for (const r of rooms) accessRooms.add(r);
+    }
+  }
+  for (const part of parts) {
+    // Erreichbarkeit je Wohnung von der Wohnungstür aus: über Innentüren, Wandöffnungen und offene (virtuelle) Kanten; die Balkontür
+    // zählt nicht (Browsertest 17.11.: nach dem Entfernen der Dielentür galt der Wohnraum wegen seiner Balkontür als erreichbar)
+    const reached = reachableRooms(part);
+    let direct: Set<string> | null | undefined;
+    for (const r of part.rooms) {
+      if (!r.unitId) continue;
+      if (!accessRooms.has(r.id)) continue;
+      if (reached && !reached.has(r.id)) out.push({ id: r.id, code: 'RAUM-ZUGANG', message_de: 'Der Raum ist von der Wohnungstür aus nicht erreichbar.' });
+      else if (reached && PRIVATE_ROOM_TYPES.has(r.type) && !(direct ??= reachableRooms(part, PRIVATE_ROOM_TYPES))?.has(r.id))
+        out.push({ id: r.id, code: 'RAUM-DURCHGANG', message_de: 'Der Raum ist nur durch ein anderes Zimmer erreichbar (gefangener Raum).' });
+    }
+  }
+  for (const part of parts) {
+    for (const f of part.furniture) {
+      if (!movedFurn.has(f.id)) continue;
+      const rect = furnitureRect(part, f);
+      if (!rect) continue;
+      // Maßgeblich ist der Raum, in dem das Möbel jetzt steht (Mitte), nicht der, in dem es der Generator aufgestellt hat
+      const ring = rect.map((p) => fpModelToBuilding(part.frame, p));
+      const c = { x: ring.reduce((a, p) => a + p.x, 0) / ring.length, y: ring.reduce((a, p) => a + p.y, 0) / ring.length };
+      const poly = res.variant.units.flatMap((u) => u.rooms).find((r) => r.polygon.length >= 3 && inRing(c, r.polygon))?.polygon;
+      if (!poly) out.push({ id: f.id, code: 'MOEBEL-AUSSERHALB', message_de: 'Das Möbel steht außerhalb der Räume.' });
+      else if (ring.some((b) => !inRing(b, poly) && distToRing(b, poly) > 0.03)) out.push({ id: f.id, code: 'MOEBEL-AUSSERHALB', message_de: 'Das Möbel ragt über die Raumgrenze.' });
+    }
+    for (const d of part.doors) {
+      if (!movedDoor.has(d.id)) continue;
+      const w = part.walls.find((x) => x.id === d.wallId);
+      if (!w) continue;
+      const len = axisOf(w).len;
+      if (d.t - d.width / 2 < MIN_PIER_M - 1e-6 || d.t + d.width / 2 > len - MIN_PIER_M + 1e-6) out.push({ id: d.id, code: 'TUER-AUSSERHALB', message_de: 'Die Tür sitzt zu nah am Wandende.' });
+      const others = [...part.doors.filter((x) => x.id !== d.id), ...part.windows, ...(part.openings ?? [])].filter((x) => x.wallId === d.wallId);
+      if (others.some((o) => Math.abs(o.t - d.t) < (o.width + d.width) / 2 + MIN_PIER_M - 1e-6)) out.push({ id: d.id, code: 'TUER-PFEILER', message_de: 'Zwischen Tür und nächster Öffnung bleibt kein Pfeiler.' });
+    }
+  }
+  // Bewegungsflächen und Mindestabstände (Dok. 58): Normwerte, Prüfung im Browser (@plotra/engine/clearances)
+  out.push(...clearanceIssues(res, ownFurn, movedFurn, doorOps, opts.clearanceMode ?? 'standard'));
+  // Fenster und Türen: Pfeiler und Belichtung (planOpening.ts)
+  out.push(...checkOpenings(res, ops, out));
+  return out;
+}
+
+const issueOf = (f: ClearanceFinding): PlanIssue => ({ id: f.id, code: f.code, message_de: f.message_de, severity: f.severity, ...(f.other ? { other: f.other } : {}), text: f.text, params: f.params });
+const findingKey = (f: ClearanceFinding): string => `${f.code}|${f.id}|${f.zone ?? ''}|${f.other ?? ''}`;
+
+/**
+ * Befunde der Bewegungsflächen einer Bearbeitung. Von Hand bewegte Möbel (`own`): alle ihre Befunde und die der Nachbarn, die sie
+ * stören. Mittelbar berührte Möbel (Wand verschoben, Tür geändert): nur Befunde, die es in der Ausgangsfassung nicht gab – sonst
+ * meldete jede Wandverschiebung die Abweichungen des Generators im ganzen Raum.
+ */
+function clearanceIssues(res: PlanEditResult, own: ReadonlySet<string>, touched: ReadonlySet<string>, doorOps: ReadonlySet<string>, mode: ClearanceMode): PlanIssue[] {
+  const parts = res.parts!;
+  const out: PlanIssue[] = [];
+  for (const part of parts) {
+    const ids = new Set(part.furniture.map((f) => f.id));
+    const mine = new Set([...own].filter((id) => ids.has(id)));
+    const indirect = new Set([...touched].filter((id) => ids.has(id) && !mine.has(id)));
+    // Türen: Möbel der Räume beiderseits der geänderten Türen
+    const doorRooms = new Set(part.doors.filter((d) => doorOps.has(d.id)).flatMap((d) => d.rooms).filter((r): r is string => !!r));
+    for (const f of part.furniture) if (doorRooms.has(f.roomId) && !mine.has(f.id)) indirect.add(f.id);
+    // barrierefrei: Wendefläche in den Räumen der bewegten Möbel
+    const turnRooms = new Set(part.furniture.filter((f) => mine.has(f.id) || indirect.has(f.id)).map((f) => f.roomId));
+    const roomPolys = mode === 'standard' ? undefined : modelRoomPolys(res.variant, part, turnRooms);
+    if (mine.size) out.push(...checkClearances(part, { mode, subjects: mine, ...(roomPolys ? { roomPolys, turnRooms } : {}) }).map(issueOf));
+    if (indirect.size) {
+      const now = checkClearances(part, { mode, subjects: indirect, ...(roomPolys ? { roomPolys, turnRooms } : {}) });
+      const basePart = res.baseParts?.find((p) => p.furniture.some((f) => indirect.has(f.id)));
+      const known = new Set(basePart ? checkClearances(basePart, { mode, subjects: indirect, ...(roomPolys ? { roomPolys, turnRooms } : {}) }).map(findingKey) : []);
+      const have = new Set(out.map((i) => `${i.code}|${i.id}|${i.other ?? ''}`));
+      for (const f of now) if (!known.has(findingKey(f)) && !have.has(`${f.code}|${f.id}|${f.other ?? ''}`)) out.push(issueOf(f));
+    }
+  }
+  // Fehler vor Hinweisen
+  return out.sort((a, b) => (a.severity === 'hint' ? 1 : 0) - (b.severity === 'hint' ? 1 : 0));
+}
+
+/** Raumpolygone (DTO, gebäudelokal) der Modellräume im Modellrahmen – für die Wendefläche (nur barrierefrei) */
+function modelRoomPolys(v: Pick<FpVariant, 'units'>, part: FpModel, ids: ReadonlySet<string>): Map<string, CPt[]> {
+  const out = new Map<string, CPt[]>();
+  for (const id of ids) {
+    const hit = dtoRoomOf(v, part, id);
+    if (hit) out.set(id, hit.room.polygon.map((p) => toModel(part.frame, p)));
+  }
+  return out;
+}
+
+/** aufeinanderfolgende Operationen desselben Bauteils und derselben Art zu einer zusammenfassen (Ziehen = eine Operation) */
+export function compactOps(ops: readonly PlanOp[]): PlanOp[] {
+  const out: PlanOp[] = [];
+  for (const op of ops) {
+    const last = out[out.length - 1];
+    // verschiedene Rückgängig-Gruppen (Wandzug) nie zusammenfassen: sonst nähme Rückgängig nach dem Neuladen zu viel bzw. zu wenig zurück
+    if (last && (last.group ?? null) !== (op.group ?? null)) { out.push(op); continue; }
+    // Fenster und Türen (planOpening.ts): ersetzt bzw. hebt auf
+    const merged = last ? mergeOpeningOps(last, op) : undefined;
+    if (merged !== undefined) { out.pop(); if (merged) out.push(merged); continue; }
+    // Wandversatz nur in derselben Richtung zusammenfassen: hin und zurück ist nicht dasselbe wie die Summe – gehaltene Anschlusswände
+    // bleiben beim Hinschieben stehen und folgen danach nicht mehr (Fuzz 18.11.: nach dem Speichern sah der Plan anders aus)
+    if (last && last.op === 'wall.move' && op.op === 'wall.move' && last.id === op.id && Math.sign(last.delta) === Math.sign(op.delta)) {
+      out[out.length - 1] = { ...last, delta: Math.round((last.delta + op.delta) * 10000) / 10000 };
+    } else if (last && last.op === op.op && last.id === op.id && (op.op === 'furniture.move' || op.op === 'door.move' || op.op === 'furniture.swap')) out[out.length - 1] = op;
+    // Hinzufügen und gleich danach Verschieben bzw. Tauschen: ein Hinzufügen in der neuen Lage
+    else if (last && last.id === op.id && (last.op === 'furniture.add' || last.op === 'furniture.swap') && op.op === 'furniture.move') out[out.length - 1] = { ...last, t: op.t, offset: op.offset, rotation: op.rotation, refWallId: op.refWallId === undefined ? last.refWallId ?? null : op.refWallId };
+    else if (last && last.id === op.id && last.op === 'furniture.add' && op.op === 'furniture.swap') out[out.length - 1] = { ...last, type: op.type, w: op.w, d: op.d, t: op.t, offset: op.offset, rotation: op.rotation, refWallId: op.refWallId === undefined ? last.refWallId : op.refWallId };
+    else if (last && last.id === op.id && last.op === 'door.add' && op.op === 'door.move') out[out.length - 1] = { ...last, t: op.t };
+    // Hinzufügen und gleich wieder Entfernen hebt sich auf
+    else if (last && last.id === op.id && ((last.op === 'furniture.add' && op.op === 'furniture.remove') || (last.op === 'door.add' && op.op === 'door.remove') || (last.op === 'wall.add' && op.op === 'wall.remove'))) out.pop();
+    else out.push(op);
+  }
+  return out;
+}

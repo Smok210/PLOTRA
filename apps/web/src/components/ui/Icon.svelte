@@ -41,6 +41,8 @@
     cursor: '<path d="M5 3l14 7-6 2-2 6z"/>',
     building: '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>',
     zone: '<path d="M4 9 9 4h6l5 5v6l-5 5H9l-5-5z"/>',
+    'draw-rect': '<path d="M5 8.5 16 4l3.5 8.5-11 4.5z"/><circle cx="5" cy="8.5" r="1.3"/><circle cx="16" cy="4" r="1.3"/><circle cx="19.5" cy="12.5" r="1.3"/>',
+    'guide-line': '<path d="M3 20 21 4" stroke-dasharray="2.5 2.2"/><circle cx="8" cy="15.5" r="1.4"/><circle cx="16" cy="8.4" r="1.4"/>',
     polyline: '<path d="M4 18 9 9l5 6 6-9"/><circle cx="4" cy="18" r="1.4"/><circle cx="20" cy="6" r="1.4"/>',
     star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
     compass: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',

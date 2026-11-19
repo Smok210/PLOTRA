@@ -11,7 +11,7 @@ const selected = { list: [{ blockIndex: 0, plan, variant }] };
 // berechneter Plan (Grundrissdienst) ohne Netz: ein Abschnitt mit der echten Variante
 vi.mock('./detailedPlans.svelte', () => ({ detailedPlans: { selected: () => selected.list } }));
 
-const { effectivePlans } = await import('./effectivePlans.svelte');
+const { effectivePlans, hasEdits } = await import('./effectivePlans.svelte');
 const { planEditor } = await import('./planEditor.svelte');
 const { adoptionBlocks, planKey } = await import('./adoptPlan');
 const b = { id: 'b1' } as BuildingObject;
@@ -59,6 +59,16 @@ describe('wirksamer Plan (effectivePlans) für 3D, Kennzahlen und Export', () =>
     const [x] = effectivePlans(b);
     expect(x).toMatchObject({ edited: true, frozenOnly: true });
     expect(x!.editKey).toMatch(/^e/);
+  });
+
+  it('alles rückgängig: ohne berechneten Plan bleibt die Ausgangsfassung sichtbar, nicht als bearbeitet', () => {
+    planEditor.begin('b1', 0, variant);
+    planEditor.push('b1', 0, { op: 'wall.move', id: 'w28', delta: -0.5 });
+    planEditor.undo('b1', 0);
+    selected.list = [];
+    const [x] = effectivePlans(b);
+    expect(x).toMatchObject({ edited: false, frozenOnly: true, variant });
+    expect(hasEdits('b1')).toBe(false);
   });
 
   it('3D: übernommene Wohnflächen sind die neu berechneten; derselbe Stand wird nicht erneut übernommen', () => {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { flushSync, untrack } from 'svelte';
   import { floorPlanDXF } from '../lib/export/dxf';
   import { downloadBlob, safeName } from '../lib/scene/exporters';
   // Plan-Blatt über der Szene im Schritt „Grundrisse“ (Redesign 2026-11-09, Plan-Editor-Layout).
@@ -24,6 +24,7 @@
   import { facadeBands, originLabel } from '../lib/workspace/environment';
   import { unitTypeColor } from '../lib/scene/SceneView';
   import { formatNumber } from '../lib/util/math';
+  import { roomLabelBaselines, roomLabelLayout } from '../lib/workspace/planRoomLabel';
   import type { BuildingObject } from '../lib/types';
   import { rotationToRad } from '../lib/util/geo';
   import { sheetAngle } from '../lib/workspace/planOrientation';
@@ -45,8 +46,18 @@
   import PlanSnapLayer from './PlanSnapLayer.svelte';
   import PlanSnapBar from './PlanSnapBar.svelte';
   import PlanDimInput from './PlanDimInput.svelte';
+  import { DIM_OPEN_KEY, dimKey } from '../lib/workspace/planDimKeys';
   import PlanRotateLayer from './PlanRotateLayer.svelte';
   import { RotateMode, rotateHandleOf } from '../lib/workspace/planRotateMode.svelte';
+  import { furnitureSubject } from '../lib/workspace/planRotateBind';
+  // E3: Zeichenwerkzeuge, Knotengriffe, Wände drehen (Dok. 57)
+  import PlanToolBar from './PlanToolBar.svelte';
+  import PlanDrawLayer from './PlanDrawLayer.svelte';
+  import { DrawMode, type DrawCommit, type DrawEnv } from '../lib/workspace/planDrawMode.svelte';
+  import { DRAW_TOOLS, drawPreview, type DrawTool } from '../lib/workspace/planDraw';
+  import { DRAW_REASON_TEXT, DRAW_THICKNESSES, drawWhy, lastReason, partHit, snapNodeDrag, wallEnds, wallRotateSubject, type DrawReason, type WallEnd } from '../lib/workspace/planDrawBind';
+  import { graphCapable } from '../lib/workspace/planGraphOps';
+  import { graphFailureText } from '../lib/planGraph/reasons';
   import type { SnapKind, SnapResult } from '../lib/workspace/planSnap';
   import { loadSnapSettings, saveSnapSettings } from '../lib/workspace/planSnapSettings';
   import { evalExpr } from '../lib/workspace/planExpr';
@@ -124,6 +135,8 @@
     return null;
   });
   /** Hinweis zu einem gesperrten Bauteil bzw. zur gesperrten Ansicht: beim Überfahren am Zeiger, beim Klicken in der Leiste */
+  // Gründe aus dem Wandgraphen (nicht aus der Zeichengeometrie): genauer Satz aus planGraph/reasons, sonst der allgemeine
+  const GRAPH_REASONS: ReadonlySet<DrawReason> = new Set<DrawReason>(['outside', 'vanish', 'sliver', 'units', 'other']);
   let lockTip = $state<{ reason: LockReason; x: number; y: number } | null>(null);
   let lockNote = $state<LockReason | null>(null);
   let sheetEl = $state<HTMLElement | null>(null);
@@ -222,6 +235,10 @@
     dim = null;
     snapFb = null;
     rotMode.cancel();
+    draw.setTool(null);
+    draw.clearGuides();
+    nodeGrab = null;
+    previewReason = null;
     planEditor.setPreview('', 0, null);
     planEditor.selection = null;
     void planEditor.flush();
@@ -241,23 +258,47 @@
   const rotMods = (e: { altKey: boolean; shiftKey: boolean }) => ({ kinds: new Set(snapOn ? snapKinds : []), altKey: e.altKey, shiftKey: e.shiftKey });
   /** Drehgriff am gewählten Möbel (18 px vor der Vorderkante) */
   const rotHandle = () => (editing && !rotMode.active && sel?.kind === 'furniture' && sel.f.refWallId && !dragging ? rotateHandleOf(sel.part, sel.f, (px * 18) / modelScale(sel.part.frame)) : null);
+  /** Grund, warum die laufende Vorschau (Knoten ziehen, Wand drehen) nicht greift; null = greift */
+  let previewReason = $state<DrawReason | null>(null);
   function startRotate(pickPivot: boolean, start: FpModelPt | null = null): boolean {
+    if (sel?.kind === 'wall') return startWallRotate();
     if (sel?.kind !== 'furniture' || !sel.f.refWallId) return false;
+    const subject = furnitureSubject(sel.part, sel.f);
+    if (!subject) return false;
     dim = null;
     snapFb = null;
     rotMode.minR = (px * 12) / modelScale(sel.part.frame);
-    return rotMode.start({ blockIndex: sel.blockIndex, part: sel.part, f: sel.f, view: viewOf(sel.part) }, { pickPivot, start });
+    return rotMode.start({ blockIndex: sel.blockIndex, part: sel.part, f: sel.f, view: viewOf(sel.part), subject }, { pickPivot, start });
+  }
+  /** E3: gewählte Wand um ein Ende drehen (das andere Ende als node.move); Drehpunkt = das angeschlossene Ende, B wechselt */
+  function startWallRotate(): boolean {
+    if (sel?.kind !== 'wall' || !building) return false;
+    if (!graphOk(sel.blockIndex, sel.part)) { lockReason = 'locked'; return false; }
+    const ends = wallEnds(sel.part, sel.id);
+    if (!ends) return false;
+    // Drehpunkt: ein festes bzw. angeschlossenes Ende, damit das freie wandern kann
+    const pivotEnd: 0 | 1 = !ends[1].movable ? 1 : !ends[0].movable ? 0 : ends[0].host || !ends[1].host ? 0 : 1;
+    const subject = wallRotateSubject(sel.part, sel.id, pivotEnd) ?? wallRotateSubject(sel.part, sel.id, pivotEnd === 0 ? 1 : 0);
+    if (!subject) { lockReason = 'fixed'; return false; }
+    const item = detailed.find((x) => x.blockIndex === sel.blockIndex);
+    if (item) planEditor.begin(building.id, sel.blockIndex, item.variant);
+    dim = null;
+    snapFb = null;
+    rotMode.minR = (px * 12) / modelScale(sel.part.frame);
+    return rotMode.start({ blockIndex: sel.blockIndex, part: sel.part, view: viewOf(sel.part), subject, wallId: sel.id });
   }
   function rotPreview(op: PlanOp | null) {
     const tg = rotMode.target;
     if (!building || !tg) return;
     planEditor.setPreview(building.id, tg.blockIndex, op);
+    previewReason = op && tg.wallId ? (previewRejected(tg.blockIndex) ? lastReason(op, tg.part, baseOf(tg.blockIndex)) : null) : null;
     const fb = rotMode.feedback();
     snapFb = fb?.kind ? { kind: fb.kind, marker: fb.marker, guides: fb.guides } : null;
     dim = dim?.editing ? dim : { blockIndex: tg.blockIndex, fields: rotMode.fields(), texts: [], active: 0, changed: 0, editing: false, x: lastPtr.x, y: lastPtr.y, apply: () => null };
   }
   function cancelRotate() {
     const tg = rotMode.target;
+    previewReason = null;
     rotMode.cancel();
     snapFb = null;
     dim = null;
@@ -270,9 +311,128 @@
     return {
       blockIndex: tg.blockIndex, fields: rotMode.fields(),
       apply: (vals, i) => rotMode.typed(i === 0 ? 'angle' : 'rotate', vals[i]!),
-      done: () => { rotMode.cancel(); snapFb = null; }
+      done: () => { rotMode.cancel(); snapFb = null; previewReason = null; }
     };
   }
+  // ---- E3: Zeichenwerkzeuge (planDrawMode.svelte.ts), Knotengriffe, Prüfung der Vorschau ----
+  const draw = new DrawMode();
+  /** Grund aus einer Aktion, die gar nicht erst beginnt (z. B. Drehen auf gesperrtem Plan) – bis zur nächsten Auswahl */
+  let lockReason = $state<DrawReason | null>(null);
+  $effect(() => { void planEditor.selection; untrack(() => (lockReason = null)); });
+  /** Ausgangsfassung eines Abschnitts (eingefroren bzw. berechnet) */
+  const baseOf = (blockIndex: number): FpVariant | undefined => (building ? planEditor.entry(building.id, blockIndex)?.base : undefined) ?? detailed.find((x) => x.blockIndex === blockIndex)?.variant;
+  /** gibt der Wandgraph das Teilstück wieder? (sonst sind Zeichnen, Knoten und Drehen von Wänden gesperrt – schiefe Ecken) */
+  const graphMemo = new WeakMap<object, Map<string, boolean>>();
+  function graphOk(blockIndex: number, part: FpModel): boolean {
+    const base = baseOf(blockIndex);
+    if (!base) return false;
+    const bp = (parseFpModel(base) ?? []).find((p) => p.walls[0]?.id === part.walls[0]?.id) ?? part;
+    let m = graphMemo.get(base);
+    if (!m) { m = new Map(); graphMemo.set(base, m); }
+    const k = bp.walls[0]?.id ?? '';
+    if (!m.has(k)) m.set(k, graphCapable(bp, base.units));
+    return m.get(k)!;
+  }
+  /** greift die Vorschau-Operation nicht (mehr übersprungene Operationen als ohne sie)? */
+  function previewRejected(blockIndex: number): boolean {
+    if (!building || !planEditor.preview) return false;
+    const s = planEditor.shown(building.id, blockIndex);
+    if (!s || !('res' in s)) return false;
+    return s.res.skipped > (planEditor.committed(building.id, blockIndex)?.res.skipped ?? 0);
+  }
+  /** Umgebung zum Zeichnen an der Zeigerstelle: Teilstück unter dem Zeiger (Raum vor Wandnähe), während eines Zugs das begonnene */
+  const drawGeomCache = new WeakMap<object, SnapGeom>();
+  function drawEnvAt(clientX: number, clientY: number): DrawEnv | null {
+    if (!building) return null;
+    let best: { blockIndex: number; part: FpModel; variant: FpVariant; hit: number } | null = null;
+    for (const it of shown) {
+      if (draw.env && it.blockIndex !== draw.env.blockIndex) continue;
+      const parts = partsOf(it.blockIndex);
+      for (const part of parts ?? []) {
+        if (draw.env && part.walls[0]?.id !== draw.env.part.walls[0]?.id) continue;
+        const q = modelPoint(part, clientX, clientY);
+        const hit = q ? partHit(part, it.variant.units, q) : 0;
+        if (hit && (!best || hit > best.hit)) best = { blockIndex: it.blockIndex, part, variant: it.variant, hit };
+      }
+    }
+    if (!best && draw.env) return draw.env;
+    if (!best) return null;
+    const b = best;
+    const base = baseOf(b.blockIndex);
+    if (!base) return null;
+    let geom = drawGeomCache.get(b.part);
+    if (!geom) { geom = snapGeometry(b.part, b.variant.units); drawGeomCache.set(b.part, geom); }
+    return {
+      blockIndex: b.blockIndex, part: b.part, base, ops: planEditor.entry(building.id, b.blockIndex)?.ops ?? [], geom, view: viewOf(b.part),
+      idOf: (k) => newId(b.blockIndex, 'nw', `draw:${k}`)
+    };
+  }
+  /** Werkzeug wählen (Leiste bzw. Kürzel); Auswahl, Drehen und „Wand einfügen“ enden */
+  function selectDrawTool(t: DrawTool | null) {
+    if (rotMode.active) cancelRotate();
+    if (tool) cancelTool();
+    if (building && draw.env) planEditor.setPreview(building.id, draw.env.blockIndex, null);
+    draw.setTool(t);
+    dim = null;
+    snapFb = null;
+    if (t) planEditor.selection = null;
+  }
+  /** fertiger Zug: als ein Schritt übernehmen, der neue Raum (falls einer entstand) ist gewählt */
+  function commitDraw(c: DrawCommit | null) {
+    dim = null;
+    snapFb = null;
+    if (!c || !building) return;
+    const item = detailed.find((x) => x.blockIndex === c.blockIndex);
+    if (item) planEditor.begin(building.id, c.blockIndex, item.variant);
+    editBlock = c.blockIndex;
+    if (!planEditor.pushGroup(building.id, c.blockIndex, c.ops, c.kind)) return;
+    const parts = partsOf(c.blockIndex) ?? [];
+    const ids = new Set(c.ops.map((o) => o.id));
+    const room = parts.flatMap((p) => p.rooms).find((r) => ids.has(r.id.replace(/\.r\d*$/, '')) && /\.r\d*$/.test(r.id));
+    if (room) planEditor.selection = { key: planEditKey(building.id, c.blockIndex), kind: 'room', id: room.id };
+  }
+  /** Vorschau des Zugs fürs Blatt: Wandbänder, Hilfs-/Messlinie, Schließlinie, Rechteckumriss (gebäudelokal) */
+  const drawLines = $derived.by(() => {
+    const s = draw.state, e = draw.env;
+    if (!s || !e || !editing) return [];
+    const B = (p: readonly [number, number]) => fpModelToBuilding(e.part.frame, [p[0], p[1]]);
+    const pv = drawPreview(s);
+    const out: { a: PtM; b: PtM; dashed?: boolean }[] = [];
+    if (s.tool === 'guide' || s.tool === 'measure') for (const x of pv.rubber) out.push({ a: B(x[0]), b: B(x[1]), dashed: s.tool === 'guide' });
+    if (s.tool === 'rect') for (const x of [...pv.rubber, ...pv.placed]) out.push({ a: B(x[0]), b: B(x[1]) });
+    if (pv.closing) out.push({ a: B(pv.closing[0]), b: B(pv.closing[1]), dashed: true });
+    return out;
+  });
+  /** Hinweis je Werkzeug und Schritt (Hinweiszeile oben) */
+  const drawHint = $derived.by(() => {
+    const s = draw.state;
+    if (!s) return '';
+    const n = s.pts.length;
+    if (s.tool === 'wall') return n ? t('Click the next point or type length and angle. Enter or double-click finishes, Backspace removes the last point, Esc cancels.') : t('Click the start point of the wall. Snaps to wall ends, axes and faces; angles are free in 0.1° steps.');
+    if (s.tool === 'polygon') return n ? t('Click the next corner; click the start point or press Enter to close. Backspace removes the last point, Esc cancels.') : t('Click the first corner of the room.');
+    if (s.tool === 'rect') return n === 0 ? t('Click the first corner of an edge – at any angle, e.g. parallel to the facade.') : n === 1 ? t('Click the second corner of the edge or type length and angle.') : t('Click or type the depth of the rectangle.');
+    if (s.tool === 'guide') return n ? t('Click a second point. The line only helps snapping and is not saved.') : t('Click the first point of the construction line.');
+    return n ? t('Click the second point.') : t('Click the first point to measure.');
+  });
+  // ---- Knotengriffe der gewählten Wand (E3): Enden ziehen → node.move, T-Stoß gleitet auf seiner Wand ----
+  const nodeHandles = $derived.by(() => {
+    if (!editing || sel?.kind !== 'wall' || rotMode.active || draw.active || tool || dragging) return null;
+    if (!graphOk(sel.blockIndex, sel.part)) return null;
+    const ends = wallEnds(sel.part, sel.id);
+    if (!ends) return null;
+    const B = (p: readonly [number, number]) => fpModelToBuilding(sel.part.frame, [p[0], p[1]]);
+    return { ends, handles: ends.map((e) => ({ at: B(e.p), movable: e.movable, tJoint: !!e.host })), mid: sel.chain ? B([(ends[0].p[0] + ends[1].p[0]) / 2, (ends[0].p[1] + ends[1].p[1]) / 2]) : null };
+  });
+  let nodeGrab = $state<{ blockIndex: number; part: FpModel; wallId: string; end: WallEnd; geom: SnapGeom; op: PlanOp | null; to: FpModelPt; x: number; y: number; moved: boolean } | null>(null);
+  /** Achse der gezogenen bzw. gedrehten Wand (gebäudelokal), rot wenn abgelehnt */
+  const wallAxisFb = $derived.by(() => {
+    if (nodeGrab?.moved) {
+      const B = (p: readonly [number, number]) => fpModelToBuilding(nodeGrab!.part.frame, [p[0], p[1]]);
+      return { a: B(nodeGrab.end.other), b: B(nodeGrab.to), bad: !!previewReason };
+    }
+    const fb = rotMode.target?.wallId ? rotMode.feedback() : null;
+    return fb?.end ? { a: fb.pivot, b: fb.end, bad: !!previewReason } : null;
+  });
   /** Möbel duplizieren (⌘/Strg + D): gleiche Art und Größe, freie Lage im selben Raum nahe dem Original */
   function duplicateSel() {
     if (sel?.kind !== 'furniture' || !building || !familyOf(sel.f.type) || (sel.f.group !== undefined && sel.f.group !== sel.f.id)) return;
@@ -741,7 +901,7 @@
     if (r) lastPtr = { x: e.clientX - r.left, y: e.clientY - r.top };
   }
   /** Maßeingabe: Felder, Eingabetexte, aktives Feld; `apply` rechnet aus den Werten (und dem zuletzt geänderten Feld) die Operation */
-  type DimSession = { blockIndex: number; fields: DimField[]; texts: (string | null)[]; active: number; changed: number; editing: boolean; x: number; y: number; apply: (vals: number[], changed: number) => PlanOp | null; done?: (op: PlanOp) => void };
+  type DimSession = { blockIndex: number; fields: DimField[]; texts: (string | null)[]; active: number; changed: number; editing: boolean; x: number; y: number; apply: (vals: number[], changed: number) => PlanOp | null; done?: (op: PlanOp) => void; /** E3 Zeichnen: Werte setzen einen Punkt statt einer Operation */ custom?: { preview: (vals: number[]) => void; commit: (vals: number[]) => void } };
   let dim = $state<DimSession | null>(null);
   const roomLabelOf = (variant: FpVariant, part: FpModel) => (roomId: string) => dtoRoomOf(variant, part, roomId)?.room.label ?? '';
   /** Vorzeichen der Zugrichtung (Versatz in der Maßeingabe zählt in Zugrichtung) */
@@ -854,13 +1014,31 @@
       dragging = false;
       moved = true;
     } else if (rotMode.active) base = dimOfRotate();
-    else if (tool) base = dimOfTool();
+    else if (draw.active) {
+      const fields = draw.fields();
+      const e = draw.env;
+      if (!fields.length || !e) return false;
+      snapFb = null;
+      dim = { blockIndex: e.blockIndex, fields, texts: fields.map((_, i) => (i === 0 && initial !== null ? initial : null)), active: 0, changed: 0, editing: true, x: lastPtr.x, y: lastPtr.y, apply: () => null,
+        custom: { preview: (vals) => draw.typedPreview(vals), commit: (vals) => { const p = draw.pointFromDims(vals); if (p) commitDraw(draw.place(p)); } } };
+      if (initial !== null) dimPreview();
+      focusDim();
+      return true;
+    } else if (tool) base = dimOfTool();
     else base = dimOfSel();
     if (!base || !base.fields.length) return false;
     snapFb = null;
     dim = { ...base, texts: base.fields.map((_, i) => (i === 0 && initial !== null ? initial : null)), active: 0, changed: 0, editing: true, x: lastPtr.x, y: lastPtr.y };
     if (initial !== null) dimPreview();
+    focusDim();
     return true;
+  }
+  /**
+   * Eingabefeld sofort zeigen und fokussieren (PlanDimInput fokussiert in seinem Effekt): sonst landen schnell getippte Folgezeichen
+   * noch auf dem Plan – Texteingaben ohne Tastenereignis (Automatik, Eingabehilfen) gingen dabei ganz verloren (Browsertest 19.11.)
+   */
+  function focusDim() {
+    try { flushSync(); } catch { /* läuft schon ein Flush: der Effekt fokussiert gleich danach */ }
   }
   // Winkel frei auf 0,1° (Nutzer 18.11.), Längen auf den Millimeter
   const dimValues = (d: DimSession): (number | null)[] => d.fields.map((f, i) => {
@@ -873,6 +1051,7 @@
     if (!d || !building) return null;
     const vals = dimValues(d);
     if (vals.some((v) => v === null)) return null;
+    if (d.custom) { d.custom.preview(vals as number[]); return null; }
     const op = d.apply(vals as number[], d.changed);
     planEditor.setPreview(building.id, d.blockIndex, op);
     return op;
@@ -887,6 +1066,13 @@
   function dimCommit() {
     const d = dim;
     if (!d || !building) return;
+    if (d.custom) {
+      const vals = dimValues(d);
+      dim = null;
+      if (!vals.some((v) => v === null)) d.custom.commit(vals as number[]);
+      canvasEl?.focus();
+      return;
+    }
     const op = dimPreview();
     dim = null;
     if (!op) { planEditor.setPreview(building.id, d.blockIndex, null); return; }
@@ -905,7 +1091,7 @@
   $effect(() => {
     void planEditor.selection;
     void editing;
-    untrack(() => { if (dim?.editing && !tool) dimCancel(); });
+    untrack(() => { if (dim?.editing && !tool && !draw.active) dimCancel(); });
   });
   const modelPoint = (part: FpModel, clientX: number, clientY: number): FpModelPt | null => {
     const p = toPlan(clientX, clientY);
@@ -925,13 +1111,36 @@
   };
   function editDown(e: PointerEvent): boolean {
     if (!editing || !building || e.button !== 0) return false;
+    // E3 Zeichnen: der Klick setzt einen Punkt, er greift nichts
+    if (draw.active) {
+      if (!dim?.editing) {
+        const env = drawEnvAt(e.clientX, e.clientY);
+        const q = env ? modelPoint(env.part, e.clientX, e.clientY) : null;
+        if (env && q) { commitDraw(draw.click(env, q, snapOpts(env.part, e))); showSnap(env.part, draw.snap); }
+      }
+      moved = true;
+      return true;
+    }
     // Wand einfügen: der Klick setzt die Wand, er greift nichts
     if (tool) { if (!dim?.editing) toolPlace(e.clientX, e.clientY, e); moved = true; return true; }
     // Drehmodus: Klick setzt den Drehpunkt bzw. übernimmt; Klick auf den Drehgriff startet ihn
     if (rotMode.active && rotMode.target) {
       const q = modelPoint(rotMode.target.part, e.clientX, e.clientY);
-      if (q && !dim?.editing) { const tg = rotMode.target; const r = rotMode.click(q, rotMods(e)); if (r.done) { snapFb = null; dim = null; if (r.commit) pushOp(tg.blockIndex, r.commit); else if (building) planEditor.setPreview(building.id, tg.blockIndex, null); } else rotPreview(null); }
+      if (q && !dim?.editing) { const tg = rotMode.target; const r = rotMode.click(q, rotMods(e)); if (r.done) { snapFb = null; dim = null; if (r.commit) { const bad = tg.wallId ? previewReason : null; previewReason = null; if (bad) { lockReason = bad; planEditor.setPreview(building.id, tg.blockIndex, null); } else pushOp(tg.blockIndex, r.commit); } else if (building) planEditor.setPreview(building.id, tg.blockIndex, null); } else rotPreview(null); }
       moved = true;
+      return true;
+    }
+    // E3 Knotengriff der gewählten Wand
+    const nodeEl = (e.target as Element | null)?.closest?.('[data-fp-node]') as SVGElement | null;
+    if (nodeEl && sel?.kind === 'wall' && nodeHandles) {
+      const end = nodeHandles.ends[Number(nodeEl.dataset.fpNode)];
+      const item = detailed.find((x) => x.blockIndex === sel.blockIndex);
+      if (!end || !end.movable || !item) return true;
+      planEditor.begin(building.id, sel.blockIndex, item.variant);
+      const variant = shown.find((x) => x.blockIndex === sel.blockIndex)?.variant ?? item.variant;
+      nodeGrab = { blockIndex: sel.blockIndex, part: sel.part, wallId: sel.id, end, geom: snapGeometry(sel.part, variant.units, { walls: new Set([sel.id]) }), op: null, to: end.p, x: e.clientX, y: e.clientY, moved: false };
+      editBlock = sel.blockIndex;
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       return true;
     }
     if ((e.target as Element | null)?.closest?.('[data-fp-rot]') && sel?.kind === 'furniture') {
@@ -996,6 +1205,35 @@
   function editMove(e: PointerEvent): boolean {
     notePtr(e);
     if (dim?.editing) return true;
+    if (draw.active && editing) {
+      const env = drawEnvAt(e.clientX, e.clientY);
+      const q = env ? modelPoint(env.part, e.clientX, e.clientY) : null;
+      if (env && q) {
+        draw.pointer(env, q, snapOpts(env.part, e));
+        showSnap(env.part, draw.snap);
+        const f = draw.busy ? draw.fields() : [];
+        dim = f.length ? { blockIndex: env.blockIndex, fields: f, texts: [], active: 0, changed: 0, editing: false, x: lastPtr.x, y: lastPtr.y, apply: () => null } : null;
+      }
+      return true;
+    }
+    if (nodeGrab && building) {
+      const ng = nodeGrab;
+      if (!ng.moved && Math.hypot(e.clientX - ng.x, e.clientY - ng.y) < 4) return true;
+      const q = modelPoint(ng.part, e.clientX, e.clientY);
+      if (!q) return true;
+      const r = snapNodeDrag({ geom: ng.geom, end: ng.end, wallId: ng.wallId }, q, snapOpts(ng.part, e));
+      nodeGrab = { ...ng, moved: true, op: r.op, to: r.to };
+      dragging = true;
+      showSnap(ng.part, r.snap);
+      planEditor.setPreview(building.id, ng.blockIndex, r.op);
+      previewReason = r.op && previewRejected(ng.blockIndex) ? lastReason(r.op, ng.part, baseOf(ng.blockIndex)) : null;
+      const len = Math.hypot(r.to[0] - ng.end.other[0], r.to[1] - ng.end.other[1]);
+      const v: FpModelPt = [r.to[0] - ng.end.other[0], r.to[1] - ng.end.other[1]];
+      const view = viewOf(ng.part);
+      const deg = ((Math.round(((Math.atan2(view.c * v[0] + view.d * v[1], view.a * v[0] + view.b * v[1]) * 180) / Math.PI) * 10) / 10) % 360 + 360) % 360;
+      dim = { blockIndex: ng.blockIndex, fields: [{ key: 'length', unit: 'm', value: Math.round(len * 1000) / 1000 }, { key: 'angle', unit: '°', value: deg }], texts: [], active: 0, changed: 0, editing: false, x: lastPtr.x, y: lastPtr.y, apply: () => null };
+      return true;
+    }
     if (tool && editing) { toolAt(e.clientX, e.clientY, e); return true; }
     if (rotMode.active && rotMode.target && editing) { const q = modelPoint(rotMode.target.part, e.clientX, e.clientY); if (q) rotPreview(rotMode.move(q, rotMods(e))); return true; }
     if (editing && !grab) showLockTip(lockAt(e), e.clientX, e.clientY);
@@ -1046,6 +1284,20 @@
     return true;
   }
   function editUp(): boolean {
+    if (nodeGrab && building) {
+      const ng = nodeGrab;
+      nodeGrab = null;
+      dragging = false;
+      snapFb = null;
+      dim = null;
+      const bad = previewReason;
+      previewReason = null;
+      if (ng.moved && ng.op && !bad) pushOp(ng.blockIndex, ng.op);
+      else planEditor.setPreview(building.id, ng.blockIndex, null);
+      if (bad) lockReason = bad;
+      moved = true;
+      return true;
+    }
     if (!grab || !building) return false;
     const g = grab;
     grab = null;
@@ -1061,7 +1313,7 @@
   }
   /** Klick neben ein Bauteil: Raum wählen (zum Umbenennen) oder Auswahl aufheben */
   function editClick(e: MouseEvent) {
-    if (!editing || !building) return;
+    if (!editing || !building || draw.active) return;
     if ((e.target as Element | null)?.closest?.('[data-fp-kind]')) return;
     const p = toPlan(e.clientX, e.clientY);
     if (!p) return;
@@ -1128,11 +1380,35 @@
       const z = e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey);
       if (z && e.shiftKey) { planEditor.redo(building.id, activeBlock); e.preventDefault(); return; }
       if (z) { planEditor.undo(building.id, activeBlock); e.preventDefault(); return; }
+      // offene Maßeingabe, Fokus noch nicht im Feld (schnelles Tippen gleich nach der ersten Ziffer): Tasten gehen ins Feld, Enter übernimmt
+      // die getippten Werte – sonst öffnete jede Ziffer die Eingabe neu und Enter schloss den Wandzug ohne sie ab (planDimKeys.ts)
+      if (dim?.editing && !(e.target instanceof HTMLInputElement)) {
+        const r = dimKey({ texts: dim.texts, active: dim.active }, e);
+        if (r.kind !== 'ignore') {
+          e.preventDefault();
+          if (r.kind === 'commit') dimCommit();
+          else if (r.kind === 'cancel') dimCancel();
+          else { const changed = r.texts[r.active] !== dim.texts[r.active] ? r.active : dim.changed; dim = { ...dim, texts: r.texts, active: r.active, changed }; dimPreview(); }
+          return;
+        }
+      }
       // E1: Maßeingabe – eine Zahl (bzw. Tab) beim Ziehen, mit gewähltem Bauteil oder beim Wandeinfügen öffnet die Eingabe am Zeiger
-      if (!e.metaKey && !e.ctrlKey && !e.altKey && (/^[0-9.,-]$/.test(e.key) || (e.key === 'Tab' && !e.shiftKey)) && openDim(e.key === 'Tab' ? null : e.key)) { e.preventDefault(); return; }
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && (DIM_OPEN_KEY.test(e.key) || (e.key === 'Tab' && !e.shiftKey)) && openDim(e.key === 'Tab' ? null : e.key)) { e.preventDefault(); return; }
+      // E3 Zeichnen: Enter/Rücktaste/Esc im Werkzeug
+      if (draw.active && !e.metaKey && !e.ctrlKey) {
+        if (e.key === 'Enter') { commitDraw(draw.enter()); e.preventDefault(); return; }
+        if (e.key === 'Backspace' || e.key === 'Delete') { draw.back(); dim = null; e.preventDefault(); return; }
+        if (e.key === 'Escape') { if (draw.busy) draw.cancel(); else selectDrawTool(null); dim = null; snapFb = null; e.preventDefault(); return; }
+      }
+      // Werkzeuge per Kürzel (V Auswahl, W Wand, N Rechteck, P Polygon, L Hilfslinie, D Messen)
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !grab && !nodeGrab && !rotMode.active) {
+        const d = DRAW_TOOLS.find((x) => x.key === e.key.toUpperCase());
+        if (d && (d.tool !== null || draw.active)) { selectDrawTool(d.tool); e.preventDefault(); return; }
+      }
       if (e.key === 'Escape') {
         // Ziehen abbrechen: die Vorschau entfällt, das Bauteil bleibt gewählt
-        if (grab) { const g = grab; grab = null; dragging = false; moved = true; snapFb = null; dim = null; planEditor.setPreview(building.id, g.blockIndex, null); }
+        if (nodeGrab) { const ng = nodeGrab; nodeGrab = null; dragging = false; moved = true; snapFb = null; dim = null; previewReason = null; planEditor.setPreview(building.id, ng.blockIndex, null); }
+        else if (grab) { const g = grab; grab = null; dragging = false; moved = true; snapFb = null; dim = null; planEditor.setPreview(building.id, g.blockIndex, null); }
         else if (rotMode.active) cancelRotate();
         else if (tool) cancelTool();
         else planEditor.selection = null;
@@ -1144,7 +1420,7 @@
         const k = e.key.toLowerCase();
         if (k === 'r') { rotPreview(rotMode.step(90)); e.preventDefault(); return; }
         if (k === 'b') { rotMode.pickPivot(); rotPreview(null); e.preventDefault(); return; }
-        if (e.key === 'Enter') { const tg = rotMode.target; const op = rotMode.op(); rotMode.cancel(); snapFb = null; dim = null; if (tg && op) pushOp(tg.blockIndex, op); e.preventDefault(); return; }
+        if (e.key === 'Enter') { const tg = rotMode.target; const op = rotMode.op(); const bad = tg?.wallId ? previewReason : null; rotMode.cancel(); snapFb = null; dim = null; previewReason = null; if (bad && tg) { lockReason = bad; planEditor.setPreview(building.id, tg.blockIndex, null); } else if (tg && op) pushOp(tg.blockIndex, op); e.preventDefault(); return; }
       }
       if (tool) {
         if (e.key.toLowerCase() === 'r') { turnTool(); e.preventDefault(); return; }
@@ -1160,6 +1436,7 @@
         }
         // R: Drehmodus (Winkel folgt dem Zeiger, Klick übernimmt); Umschalt+R: 90° wie bisher
         if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && sel?.kind === 'furniture') { if (e.shiftKey) rotateSel(); else startRotate(false); e.preventDefault(); return; }
+        if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && !e.shiftKey && sel?.kind === 'wall') { startWallRotate(); e.preventDefault(); return; }
         if (e.key.toLowerCase() === 'd' && (e.metaKey || e.ctrlKey) && sel?.kind === 'furniture') { duplicateSel(); e.preventDefault(); return; }
         if (e.key.startsWith('Arrow') && (nudgeWall(e.key, e.shiftKey) || nudgeSel(e.key, e.shiftKey))) { e.preventDefault(); return; }
       }
@@ -1296,7 +1573,7 @@
       onpointerleave={() => (lockTip = null)}
       onclickcapture={swallowDragClick}
       onclick={editClick}
-      ondblclick={(e) => !editing && (zoom > 1 ? fit() : zoomAt(2.5, e.clientX, e.clientY))}
+      ondblclick={(e) => (editing ? draw.active && commitDraw(draw.enter()) : zoom > 1 ? fit() : zoomAt(2.5, e.clientX, e.clientY))}
       onkeydown={onKey}
     >
       <svg bind:this={svgEl} class:calculating viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={t('Floor plan')} font-family="DM Sans Variable, DM Sans, sans-serif">
@@ -1361,11 +1638,13 @@
                 {#if plan.layers.labels}
                   {@const c = centroid(rm.ring)}
                   {@const area = `${formatNumber(rm.area, 1)} m²`}
-                  {#if fits(t(rm.label), fs * 0.72, rm.ring, 2)}
-                    <text x={c[0]} y={c[1] - fs * 0.15} font-size={fs * 0.72} text-anchor="middle" fill="#16332f">{t(rm.label)}</text>
-                    <text x={c[0]} y={c[1] + fs * 0.75} font-size={fs * 0.62} text-anchor="middle" fill="#5c706c">{area}</text>
-                  {:else if fits(area, fs * 0.62, rm.ring)}
-                    <text x={c[0]} y={c[1] + fs * 0.22} font-size={fs * 0.62} text-anchor="middle" fill="#5c706c">{area}</text>
+                  {@const lay = roomLabelLayout(t(rm.label), undefined, area, (text, size, lines) => fits(text, size, rm.ring, lines), { name: fs * 0.72, area: fs * 0.62 })}
+                  {#if lay}
+                    {@const y = roomLabelBaselines(lay)}
+                    {#each lay.lines as ln, j (j)}
+                      <text x={c[0]} y={c[1] + y.names[j]} font-size={lay.size} text-anchor="middle" fill="#16332f">{ln}</text>
+                    {/each}
+                    <text x={c[0]} y={c[1] + y.area} font-size={lay.areaSize} text-anchor="middle" fill="#5c706c">{area}</text>
                   {/if}
                 {/if}
               {/each}
@@ -1384,6 +1663,7 @@
             {#if clearance.length}<PlanClearanceLayer shapes={clearance} tf={rot} {px} />{/if}
             {#if dims.length}<PlanLiveDims {dims} tf={rot} {fs} />{/if}
             {#if editing && (rotHandle() || rotMode.active)}<PlanRotateLayer handle={rotHandle()} rotating={rotMode.feedback()} tf={rot} {px} />{/if}
+            {#if editing}<PlanDrawLayer pieces={draw.pieces} lines={drawLines} guides={draw.guides.filter((g) => shown.some((x) => x.blockIndex === g.blockIndex))} measure={draw.measure} handles={nodeHandles?.handles ?? []} mid={nodeHandles?.mid ?? null} wallId={nodeHandles && sel?.kind === 'wall' ? sel.id : null} blockIndex={nodeHandles && sel?.kind === 'wall' ? sel.blockIndex : null} axis={wallAxisFb} tf={rot} {px} />{/if}
             {#if editing && snapFb}<PlanSnapLayer kind={snapFb.kind} marker={snapFb.marker} guides={snapFb.guides} tf={rot} {px} />{/if}
           </g>
         {:else}
@@ -1436,7 +1716,27 @@
           <IconButton size="small" icon="undo" label={t('Undo')} placement="bottom" disabled={!planEditor.canUndo(building.id, activeBlock)} onclick={() => planEditor.undo(building!.id, activeBlock!)} />
           <IconButton size="small" icon="redo" label={t('Redo')} placement="bottom" disabled={!planEditor.canRedo(building.id, activeBlock)} onclick={() => planEditor.redo(building!.id, activeBlock!)} />
           <span class="sep"></span>
-          {#if tool}
+          {#if draw.active}
+            {@const dt = DRAW_TOOLS.find((x) => x.tool === draw.tool)}
+            <span class="wall-label">{dt ? t(dt.label) : ''}</span>
+            {#if draw.wallTool}
+              <select class="room-type" title={t('Wall thickness')} aria-label={t('Wall thickness')} value={String(draw.thickness)} onchange={(e) => { draw.thickness = Number(e.currentTarget.value); }}>
+                {#each DRAW_THICKNESSES as th (th)}<option value={String(th)}>{formatNumber(th * 100, th * 100 === Math.round(th * 100) ? 0 : 1)} cm</option>{/each}
+              </select>
+              <label class="check" title={t('Insert a door into the longest new wall')}><input type="checkbox" checked={draw.door} onchange={(e) => { draw.door = e.currentTarget.checked; }} />{t('With door')}</label>
+            {/if}
+            {#if draw.wallTool && draw.env && !graphOk(draw.env.blockIndex, draw.env.part)}
+              <span class="hint lock" role="status" title={t(DRAW_REASON_TEXT.locked)}>{t(DRAW_REASON_TEXT.locked)}</span>
+            {:else if draw.reason}
+              {@const why = (GRAPH_REASONS.has(draw.reason) && graphFailureText(t, drawWhy)) || t(DRAW_REASON_TEXT[draw.reason])}
+              <span class="hint bad" role="status" title={why}>{why}</span>
+            {:else if draw.tool === 'measure' && draw.measure && !draw.busy}
+              <span class="hint" role="status">{t('Distance {d} m', { d: formatNumber(draw.measure.length, 3) })}</span>
+            {:else}
+              <span class="hint" title={drawHint}>{drawHint}</span>
+            {/if}
+            <IconButton size="small" icon="x" label={draw.busy ? t('Cancel') : t('Select')} description="Esc" placement="bottom" onclick={() => (draw.busy ? draw.cancel() : selectDrawTool(null))} />
+          {:else if tool}
             <span class="wall-label">{t('Add wall')}</span>
             <IconButton size="small" icon="rotate" label={t('Turn wall direction')} description="R" placement="bottom" onclick={turnTool} />
             <label class="check" title={t('Insert a door into the new wall')}><input type="checkbox" checked={tool.door} onchange={(e) => setToolDoor(e.currentTarget.checked)} />{t('With door')}</label>
@@ -1444,8 +1744,14 @@
             <IconButton size="small" icon="x" label={t('Cancel')} description="Esc" placement="bottom" onclick={cancelTool} />
           {:else if rotMode.active}
             <span class="wall-label">{t('Rotate')}</span>
-            <IconButton size="small" icon="point" label={t('Choose pivot point')} description="B" pressed={rotMode.state?.phase === 'pivot'} placement="bottom" onclick={() => { rotMode.pickPivot(); rotPreview(null); }} />
+            <IconButton size="small" icon="point" label={rotMode.target?.wallId ? t('Other end as pivot') : t('Choose pivot point')} description="B" pressed={rotMode.state?.phase === 'pivot'} placement="bottom" onclick={() => { rotMode.pickPivot(); rotPreview(null); }} />
+            {#if previewReason}
+              <span class="hint bad" role="status">{t(DRAW_REASON_TEXT[previewReason])}</span>
+            {:else if rotMode.target?.wallId}
+              <span class="hint" title={t('Move to rotate the wall about its end, click to apply. Snaps parallel or square to walls and the facade nearby. Type an angle; B other end as pivot, Alt free, Esc cancels.')}>{t('Move to rotate the wall about its end, click to apply. Snaps parallel or square to walls and the facade nearby. Type an angle; B other end as pivot, Alt free, Esc cancels.')}</span>
+            {:else}
             <span class="hint" title={t('Move to rotate, click to apply. Snaps parallel to walls and furniture nearby. Type a number for an exact angle; B pivot point, R +90°, Alt free, Esc cancels.')}>{rotMode.state?.phase === 'pivot' ? t('Click the pivot point.') : t('Move to rotate, click to apply. Snaps parallel to walls and furniture nearby. Type a number for an exact angle; B pivot point, R +90°, Alt free, Esc cancels.')}</span>
+            {/if}
             <IconButton size="small" icon="x" label={t('Cancel')} description="Esc" placement="bottom" onclick={cancelRotate} />
           {:else if sel?.kind === 'furniture'}
             {@const opts = sel.f.group === undefined || sel.f.group === sel.f.id ? swapOptions(sel.f) : []}
@@ -1499,6 +1805,7 @@
             <span class="wall-label">{sel.wall.kind === 'trenn' ? t('Party wall') : t('Interior wall')}</span>
             {#if sel.wall.kind === 'trenn'}<span class="division" title={t('Moving this wall changes the floor areas of both units and the key figures.')}>{t('Changes the unit division')}</span>{/if}
             {#if sel.removable}<IconButton size="small" icon="trash" label={t('Delete wall')} description={t('Del key')} placement="bottom" onclick={removeWallSel} />{/if}
+            {#if sel.wall.kind === 'innen' || sel.wall.kind === 'trenn'}<IconButton size="small" icon="rotate" label={t('Rotate wall')} description={t('R · click, move, click')} placement="bottom" onclick={startWallRotate} />{/if}
             {#if sel.wall.kind === 'innen'}<IconButton size="small" icon="plus" label={t('Add door')} description={sel.doorT === null ? t('No room for a door on this wall') : undefined} placement="bottom" disabled={sel.doorT === null} onclick={addDoorSel} />{/if}
             {#each [[1, sel.left], [-1, sel.right]] as [side, x] (side)}
               {#if x && typeof x === 'object'}
@@ -1510,7 +1817,10 @@
               {/if}
             {/each}
             {@const wl = wallLock(sel.part, sel.wall)}
-            {#if wl}<span class="hint lock" title={t(LOCK_TEXT[wl])}>{t(LOCK_TEXT[wl])}</span>
+            {#if lockReason}<span class="hint bad" role="status">{t(DRAW_REASON_TEXT[lockReason])}</span>
+            {:else if wl}<span class="hint lock" title={t(LOCK_TEXT[wl])}>{t(LOCK_TEXT[wl])}</span>
+            {:else if nodeHandles}<span class="hint">{t('Drag the end handles to lengthen or turn the wall, the middle or the wall to move it. R rotates it about an end.')}</span>
+            {:else if !graphOk(sel.blockIndex, sel.part)}<span class="hint lock" title={t(DRAW_REASON_TEXT.locked)}>{t(DRAW_REASON_TEXT.locked)}</span>
             {:else if sel.chain}<span class="hint">{sel.removable ? t('Drag the wall, type a value or use the arrow keys (62.5 mm, Shift: 1 cm). Del deletes it.') : t('Drag the wall, type a value or use the arrow keys (62.5 mm, Shift: 1 cm).')}</span>{/if}
           {:else if sel?.kind === 'room'}
             {#key sel.id}
@@ -1538,7 +1848,7 @@
           {#if planEditor.rejected && building && planEditor.rejected.key === planEditKey(building.id, activeBlock)}<span class="warn" role="status">{t('This change is not possible here.')}</span>{/if}
           <label class="check" title={t('Check clearance zones for barrier-free use (DIN 18040-2)')}><input type="checkbox" checked={planEditor.clearanceMode !== 'standard'} onchange={(e) => planEditor.setClearanceMode(e.currentTarget.checked ? 'BF' : 'standard')} />{t('Barrier-free')}</label>
           {#if issues.length}<span class="warn" class:soft={issues[0].severity === 'hint'} class:err={issues[0].severity === 'error'} title={issues.map(issueText).join(' · ')}>{issueText(issues[0])}{issues.length > 1 ? ` (+${issues.length - 1})` : ''}</span>{/if}
-          <span class="state" class:err={activeEntry?.save === 'error'}>{activeEntry?.save === 'saving' || activeEntry?.save === 'dirty' ? t('Saving …') : activeEntry?.save === 'error' ? (activeEntry.error === 'conflict' ? t('Not saved – someone else edited this section. Reload the page.') : t('Not saved')) : activeEntry?.save === 'saved' ? t('Saved') : ''}</span>
+          <span class="state" class:err={activeEntry?.save === 'error'}>{activeEntry?.save === 'saving' || activeEntry?.save === 'dirty' ? t('Saving …') : activeEntry?.save === 'error' ? (activeEntry.error === 'conflict' ? t('Not saved – someone else edited this section. Reload the page.') : activeEntry.error === 'skipped' ? t('Not saved – the server could not apply the last step. Undo it and try again.') : activeEntry.error === 'replay-time' || activeEntry.error === 'replay-ops' ? t('Not saved – the edit has become too large to check. Reset part of it.') : t('Not saved')) : activeEntry?.save === 'saved' ? t('Saved') : ''}</span>
           {#if activeEntry && (activeEntry.ops.length || activeEntry.revision > 0)}<IconButton size="small" icon="eraser" label={t('Reset edits')} placement="bottom" onclick={resetEdits} />{/if}
           <button class="done" type="button" onclick={stopEditing}>{t('Done')}</button>
         </div>
@@ -1548,6 +1858,7 @@
       {#if editing && dim}
         <PlanDimInput fields={dim.fields} texts={dim.texts} active={dim.active} editing={dim.editing} x={dim.x} y={dim.y} boxW={canvasW} boxH={canvasH} oninput={dimInput} onactive={(i) => dim && (dim = { ...dim, active: i })} oncommit={dimCommit} oncancel={dimCancel} />
       {/if}
+      {#if editing}<PlanToolBar tool={draw.tool} guides={draw.guides.length} onselect={selectDrawTool} onclearguides={() => draw.clearGuides()} />{/if}
       {#if editing}<PlanSnapBar on={snapOn} kinds={snapKinds} ontoggle={toggleSnapKind} onmaster={toggleSnap} />{/if}
       {#if building && !overview && mode === 'final'}<PlanEditStatus {building} readOnly={ws.readOnly} />{/if}
       <div class="north" title={t('North')} aria-label={t('North')}>
@@ -1972,6 +2283,10 @@
   }
   .edit-bar .hint.lock {
     color: var(--ui-warn-text);
+  }
+  /* E3: abgelehnter Abschnitt bzw. Knoten – Grund in Rot */
+  .edit-bar .hint.bad {
+    color: #c4320a;
   }
   .edit-stack {
     position: absolute;

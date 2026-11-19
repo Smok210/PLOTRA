@@ -260,12 +260,22 @@ interface Prepared {
 }
 const SOLID = (w: CWall): boolean => w.kind !== 'virtuell' && w.thickness > 0;
 /**
- * Überstand eines Wandendes über die Achse hinaus: nur wo das Ende an eine andere massive Wand stößt (Ecke, T-Stoß),
- * damit der Eckwürfel gefüllt ist. Ein freies Wandende (z. B. Badwand neben einer Schranknische) endet an der Achse –
- * sonst ragte ein bündig anschließendes Möbel scheinbar in die Wand.
+ * Überstand eines Wandendes über die Achse hinaus: nur wo das Ende an eine quer laufende massive Wand stößt (Ecke, T-Stoß), damit der
+ * Eckwürfel gefüllt ist – bis zur Außenfläche der anderen Wand (deren halbe Dicke; wie die Nettoflächen des Generators). Ein freies
+ * Wandende (z. B. Badwand neben einer Schranknische) endet an der Achse, ebenso ein Ende, an dem die Wand nur in gleicher Flucht weiter-
+ * läuft (Kernwand 0,25 m → Schachtwand 0,10 m): sonst ragte ein bündig anschließendes Möbel scheinbar in die Wand.
  */
-const capAt = (w: CWall, p: CPt, solid: readonly CWall[]): number =>
-  solid.some((o) => o !== w && segDist(p, o.a, o.b) <= o.thickness / 2 + 1e-3) ? w.thickness / 2 : 0;
+const capAt = (w: CWall, p: CPt, solid: readonly CWall[]): number => {
+  const dx = w.b[0] - w.a[0], dy = w.b[1] - w.a[1], l = Math.hypot(dx, dy);
+  let cap = 0;
+  for (const o of solid) {
+    if (o === w || segDist(p, o.a, o.b) > o.thickness / 2 + 1e-3) continue;
+    const ox = o.b[0] - o.a[0], oy = o.b[1] - o.a[1], ol = Math.hypot(ox, oy);
+    if (!(l > 0) || !(ol > 0) || Math.abs(dx * oy - dy * ox) / (l * ol) < 0.2) continue; // gleiche Flucht: kein Eckwürfel
+    cap = Math.max(cap, o.thickness / 2);
+  }
+  return cap;
+};
 const groupOf = (f: Pick<CFurniture, 'id' | 'group'>): string => f.group ?? f.id;
 
 const cache = new WeakMap<object, Prepared>();

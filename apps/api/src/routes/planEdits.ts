@@ -7,9 +7,17 @@
  *   DELETE /api/projects/:projectId/plan-edits/:scenarioId/:buildingId/:blockIndex       → 204
  *   POST   /api/projects/:projectId/plan-edits/:scenarioId/:buildingId/:blockIndex/check → PlanCheckResult (Dok. 52 E3)
  *
- * Die Prüfung (Leserecht genügt) läuft auf der bearbeiteten Variante aus dem Rumpf ({ variant: { units, model }, state }) und
- * vergleicht mit der gespeicherten Ausgangsfassung: Befunde der Hausregeln und des Landesrechts, neu berechnete Kennzahlen. Eigene
- * Regeln laufen nur hier, nie im Browser (Dok. 52 §4.4 Nr. 3). Ohne Credits, nichts wird gespeichert.
+ * Der Server rechnet die bearbeitete Variante selbst (Dok. 57 E4, lib/planReplay.ts): gespeicherte Ausgangsfassung + Operationen.
+ * Die Nachrechnung läuft in einem Rechenprozess mit harter Zeitgrenze (O3); zwischen Lesen und Transaktion kann eine andere Anfrage
+ * schreiben – die Transaktion prüft Fassung, Variante und Ausgangsfassung deshalb erneut (409).
+ *  - Speichern (PUT): nachrechnen; greifen neue Operationen nicht (mehr übersprungene als in der vorigen Fassung), 422 mit ihren
+ *    Nummern. Ausgangsfassungen ohne Bauteilmodell (ältere Ergebnisse) lassen sich nicht nachrechnen – sie werden wie bisher
+ *    gespeichert und als „nicht nachgerechnet“ markiert (floorplan_edits.server_result). Gespeicherte Bearbeitungen laden unverändert.
+ *  - Prüfung (check, Leserecht genügt): auf dem Server-Ergebnis (Operationen aus dem Rumpf bzw. die gespeicherten); eine mitgeschickte
+ *    Variante ({ variant: { units, model } }) dient nur dem Vergleich, Abweichungen werden protokolliert und gemeldet. Ohne gespeicherte
+ *    Bearbeitung bzw. ohne Bauteilmodell wie bisher auf der mitgeschickten Variante. Befunde der Hausregeln und des Landesrechts,
+ *    neu berechnete Kennzahlen; eigene Regeln laufen nur hier, nie im Browser (Dok. 52 §4.4 Nr. 3). Ohne Credits, nichts wird gespeichert.
+ *  - Lernen: Signale aus dem Raumvergleich der Server-Ergebnisse (vorige ↔ neue Fassung, lib/learning.ts).
  *
  * Lesen mit Leserecht am Projekt, Schreiben und Löschen mit dem Recht, Varianten zu speichern (ab Contributor). Alle Routen
  * verlangen eine Anmeldung – über einen Freigabe-Link (nur /shared/…, ohne Anmeldung) ist hier nichts erreichbar.
@@ -23,10 +31,12 @@ import { getEvaluation } from '../lib/domain.js';
 import { HttpError } from '../lib/errors.js';
 import { isObjectId, nowIso } from '../lib/ids.js';
 import { requireProject } from '../lib/permissions.js';
-import { parsePlanEditBody, parsePlanEditKey, planEditFromRow, type PlanEdit, type PlanEditRow } from '../lib/planEdits.js';
+import { parsePlanEditBody, parsePlanEditKey, planEditFromRow, type PlanEdit, type PlanEditRow, type PlanOp } from '../lib/planEdits.js';
 import { LEGAL_STATES, loadFloorplan } from '../lib/floorplans.js';
-import { checkEditedPlan, parseCheckBody, type CheckVariant, type PlanCheckModule } from '../lib/planCheck.js';
+import { checkEditedPlan, parseCheckBody, type CheckModel, type CheckUnit, type CheckVariant, type PlanCheckModule } from '../lib/planCheck.js';
 import { recordPlanFeedback } from '../lib/learning.js';
+import { chargeReplay, replayStored, serverResultOf } from '../lib/planReplay.js';
+import { compareVariants, type PlanReplay } from '@plotra/planedit';
 
 /** Prüfung: Umfang je Anfrage (ein Abschnitt hat typisch < 100 Räume) und Anfragen je Nutzer und Minute */
 const CHECK_LIMITS = { parts: 12, rooms: 600, points: 30_000 };
@@ -94,12 +104,43 @@ export function planEditRouter(ctx: Ctx): Router {
     res.json({ edit: planEditFromRow(row), base });
   });
 
-  r.put('/projects/:projectId/plan-edits/:scenarioId/:buildingId/:blockIndex', (req, res) => {
+  r.put('/projects/:projectId/plan-edits/:scenarioId/:buildingId/:blockIndex', async (req, res) => {
     const { user } = authOf(req);
     requireProject(ctx, user.id, req.params.projectId, WRITE);
     const key = target(req.params);
     const input = parsePlanEditBody(req.body);
     const now = nowIso();
+    // Nachrechnen (Dok. 57 E4) vor dem Schreiben: auf der gespeicherten Ausgangsfassung bzw. der mitgeschickten (erstes Speichern)
+    chargeReplay(user.id);
+    const stored = ctx.db.prepare(`SELECT base, base_hash, ops, revision, variant_key FROM floorplan_edits WHERE ${WHERE}`).get(...keyArgs(key)) as
+      { base: string; base_hash: string; ops: string; revision: number; variant_key: string } | undefined;
+    const baseHash = stored?.base_hash ?? input.base?.hash;
+    const baseJson = stored?.base ?? input.base?.json;
+    // Konflikte (409, unten in der Transaktion) gehen vor: dann nicht erst nachrechnen
+    const conflicting = stored
+      ? (input.ifRevision !== undefined && input.ifRevision !== stored.revision) || input.variantKey !== stored.variant_key || (!!input.base && (input.base.hash !== stored.base_hash || input.ifRevision === undefined))
+      : input.ifRevision !== undefined && input.ifRevision !== 0;
+    let next: PlanReplay | null = null;
+    let prev: PlanReplay | null = null;
+    if (baseHash && baseJson && !conflicting) {
+      next = await replayStored(baseHash, baseJson, input.ops, input.opsJson);
+      if (next?.parts) {
+        // vorige Fassung (für den Vergleich übersprungener Operationen und das Lernen); scheitert sie an den Grenzen, zählt sie nicht
+        try {
+          prev = stored ? await replayStored(baseHash, baseJson, parseOps(stored.ops), stored.ops) : await replayStored(baseHash, baseJson, [], '[]');
+        } catch {
+          prev = null;
+        }
+        const allowed = stored ? (prev?.parts ? prev.skipped : Infinity) : 0;
+        if (next.skipped > allowed) {
+          const at = next.skippedAt.slice(0, 20);
+          throw new HttpError(422, `${next.skipped === 1 ? 'One step' : `${next.skipped} steps`} of the edit cannot be applied to this floor plan`, {
+            reason: 'SKIPPED', skipped: next.skipped, skippedAt: at, ops: at.map((i) => input.ops[i]?.op ?? null),
+          });
+        }
+      }
+    }
+    const serverResult = JSON.stringify(serverResultOf(next, input.ops.length, now));
     let prevOps = '[]';
     const saved = ctx.db.transaction((): Omit<PlanEditRow, 'base'> => {
       const existing = loadMeta(key);
@@ -113,10 +154,10 @@ export function planEditRouter(ctx: Ctx): Router {
         ctx.db
           .prepare(
             `INSERT INTO floorplan_edits (project_id, scenario_id, building_id, block_index, variant_key, generator_version, base, base_hash, ops,
-               revision, created_at, updated_at, updated_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+               revision, created_at, updated_at, updated_by, server_result)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
           )
-          .run(...keyArgs(key), input.variantKey, input.generatorVersion, input.base.json, input.base.hash, input.opsJson, now, now, user.id);
+          .run(...keyArgs(key), input.variantKey, input.generatorVersion, input.base.json, input.base.hash, input.opsJson, now, now, user.id, serverResult);
       } else {
         const current = planEditFromRow(existing);
         if (input.ifRevision !== undefined && input.ifRevision !== existing.revision) {
@@ -135,15 +176,17 @@ export function planEditRouter(ctx: Ctx): Router {
         }
         // Ausgangsfassung und ihr Generatorstand bleiben unverändert; nur die Operationen werden ersetzt
         ctx.db
-          .prepare(`UPDATE floorplan_edits SET ops = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE ${WHERE}`)
-          .run(input.opsJson, now, user.id, ...keyArgs(key));
+          .prepare(`UPDATE floorplan_edits SET ops = ?, revision = revision + 1, updated_at = ?, updated_by = ?, server_result = ? WHERE ${WHERE}`)
+          .run(input.opsJson, now, user.id, serverResult, ...keyArgs(key));
       }
       return loadMeta(key)!;
     })();
     // Lernen aus Korrekturen (Dok. 52 §3, L-a): neue bzw. geänderte Operationen als Signale protokollieren (nie blockierend)
-    recordPlanFeedback(ctx, user, key, prevOps, saved.ops, (req.body as { learningContext?: unknown } | undefined)?.learningContext);
+    // mit den Server-Ergebnissen beider Fassungen: Raumvergleich statt Deutung einzelner Operationen (Dok. 57 E4)
+    const plans = prev?.parts && next?.parts && prevOps === (stored?.ops ?? '[]') ? { prev, next } : undefined;
+    recordPlanFeedback(ctx, user, key, prevOps, saved.ops, (req.body as { learningContext?: unknown } | undefined)?.learningContext, plans);
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ edit: planEditFromRow(saved) });
+    res.json({ edit: planEditFromRow(saved), server: { replayed: !!next?.parts, skipped: next?.parts ? next.skipped : null } });
   });
 
   // Prüfung läuft synchron im Server: Umfang je Anfrage und Häufigkeit je Nutzer begrenzen (Review 17.11.)
@@ -158,14 +201,7 @@ export function planEditRouter(ctx: Ctx): Router {
     checkCalls.set(user.id, recent);
     const key = target(req.params);
     const input = parseCheckBody(req.body, LEGAL_STATES);
-    const rooms = input.variant.units.reduce((n, u) => n + (Array.isArray(u.rooms) ? u.rooms.length : 0), 0);
-    const points = input.variant.units.reduce((n, u) => n + (Array.isArray(u.polygon) ? u.polygon.length : 0) + (Array.isArray(u.rooms) ? u.rooms.reduce((m, r) => m + (Array.isArray(r.polygon) ? r.polygon.length : 0), 0) : 0), 0);
-    if (input.variant.model.length > CHECK_LIMITS.parts || rooms > CHECK_LIMITS.rooms || points > CHECK_LIMITS.points) {
-      throw new HttpError(413, `The floor plan is too large to check (at most ${CHECK_LIMITS.rooms} rooms, ${CHECK_LIMITS.points} polygon points)`);
-    }
-    const mod = await loadFloorplan();
-    if (!mod?.checkPlanDTO || !mod.narrowStrips || !mod.initData || !mod.stateLaw) throw new HttpError(503, 'The floor plan check is not available');
-    const row = ctx.db.prepare(`SELECT base, base_hash FROM floorplan_edits WHERE ${WHERE}`).get(...keyArgs(key)) as { base: string; base_hash: string } | undefined;
+    const row = ctx.db.prepare(`SELECT base, base_hash, ops FROM floorplan_edits WHERE ${WHERE}`).get(...keyArgs(key)) as { base: string; base_hash: string; ops: string } | undefined;
     let base: CheckVariant | null = null;
     if (row) {
       try {
@@ -176,7 +212,41 @@ export function planEditRouter(ctx: Ctx): Router {
         throw new HttpError(500, 'The stored floor plan is damaged');
       }
     }
-    const result = checkEditedPlan(mod as PlanCheckModule, input.variant, base, input.state, row?.base_hash, input.clearanceMode);
+    // maßgeblich: Nachrechnung auf dem Server (Operationen aus dem Rumpf, sonst die gespeicherten); ohne Bearbeitung bzw. Modell die
+    // mitgeschickte Variante
+    let variant: { units: CheckUnit[]; model: CheckModel[] } | null = null;
+    let replay: PlanReplay | null = null;
+    if (row && base) {
+      const ops = input.ops ?? { ops: parseOps(row.ops), json: row.ops };
+      replay = await replayStored(row.base_hash, row.base, ops.ops, ops.json);
+      // Kopie: das Ergebnis liegt im Zwischenspeicher, die Prüfung (Generator-Regeln) darf es nicht verändern
+      if (replay?.parts) variant = structuredClone({ units: replay.variant.units as unknown as CheckUnit[], model: replay.variant.model as CheckModel[] });
+    }
+    const source = variant ? 'server' : 'client';
+    if (!variant) {
+      if (!input.variant) throw new HttpError(400, 'variant: the edited floor plan variant is required (no stored edit to recalculate)');
+      variant = input.variant;
+    }
+    const rooms = variant.units.reduce((n, u) => n + (Array.isArray(u.rooms) ? u.rooms.length : 0), 0);
+    const points = variant.units.reduce((n, u) => n + (Array.isArray(u.polygon) ? u.polygon.length : 0) + (Array.isArray(u.rooms) ? u.rooms.reduce((m, r) => m + (Array.isArray(r.polygon) ? r.polygon.length : 0), 0) : 0), 0);
+    if (variant.model.length > CHECK_LIMITS.parts || rooms > CHECK_LIMITS.rooms || points > CHECK_LIMITS.points) {
+      throw new HttpError(413, `The floor plan is too large to check (at most ${CHECK_LIMITS.rooms} rooms, ${CHECK_LIMITS.points} polygon points)`);
+    }
+    // Vergleich mit der Variante des Browsers: Abweichungen protokollieren (maßgeblich bleibt das Server-Ergebnis)
+    const cmp = replay?.parts && input.variant ? compareVariants(replay.variant, input.variant) : null;
+    if (cmp && !cmp.same) {
+      console.warn(`[plan-edits] Browser-Variante weicht vom Server-Ergebnis ab (${key.projectId}/${key.scenarioId}/${key.buildingId}/${key.blockIndex}, ${cmp.count}): ${cmp.diffs.slice(0, 5).join('; ')}`);
+    }
+    const mod = await loadFloorplan();
+    if (!mod?.checkPlanDTO || !mod.narrowStrips || !mod.initData || !mod.stateLaw) throw new HttpError(503, 'The floor plan check is not available');
+    const result = {
+      ...checkEditedPlan(mod as PlanCheckModule, variant, base, input.state, row?.base_hash, input.clearanceMode),
+      recalculated: {
+        source,
+        ...(replay?.parts ? { skipped: replay.skipped, ms: replay.ms } : {}),
+        ...(cmp ? { mismatches: cmp.count, ...(cmp.count ? { diffs: cmp.diffs.slice(0, 5) } : {}) } : {}),
+      },
+    };
     res.setHeader('Cache-Control', 'no-store');
     res.json(result);
   });
@@ -190,4 +260,14 @@ export function planEditRouter(ctx: Ctx): Router {
   });
 
   return r;
+}
+
+/** gespeicherte Operationen (beschädigt: keine) */
+function parseOps(json: string): PlanOp[] {
+  try {
+    const v = JSON.parse(json) as unknown;
+    return Array.isArray(v) ? (v as PlanOp[]) : [];
+  } catch {
+    return [];
+  }
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import type { PlanOp } from './planEdit';
 import type { FpModel, FpVariant } from './floorPlanDto';
-import { describeOps, furnitureText, renderOpText } from './planOpLabels';
+import { describeChanges, describeOps, furnitureText, renderOpText } from './planOpLabels';
 
 const base = JSON.parse(readFileSync(new URL('./__fixtures__/planModel-zeile-neustadt.json', import.meta.url), 'utf8')) as FpVariant;
 const part = () => base.model as unknown as FpModel[];
@@ -79,5 +79,66 @@ describe('Fenster und Türen in der Änderungsliste', () => {
     expect(s.startsWith('Added window')).toBe(true);
     const both = describeOps(base, [{ op: 'door.set', id: door.id, width: 1.01, swing: 'sliding' }]);
     expect(renderOpText(both[0]!.text, tr)).toMatch(/^Sliding door, width 1[.,]01 m/);
+  });
+});
+
+describe('Gruppen in der Änderungsliste (Wandzug, Rechteck)', () => {
+  /** Wandzug aus drei Stücken quer durch das Wohnzimmer von Wohnung 1 */
+  const chain = async (): Promise<PlanOp[]> => {
+    const { wallAddLine } = await import('./planGraphOps');
+    const p = part()[0]!;
+    const r = p.rooms.find((x) => x.unitId === 'u1' && x.type === 'WOHNEN')!;
+    const line = wallAddLine(p, { roomId: r.id, p: r.at, angle: 90 })!;
+    const at = (s: number): [number, number] => [line.a[0] + (line.b[0] - line.a[0]) * s, line.a[1] + (line.b[1] - line.a[1]) * s];
+    return [[0, 0.3], [0.3, 0.6], [0.6, 1]].map(([s0, s1], i) => ({ op: 'wall.draw', id: `dz${i}`, a: at(s0!), b: at(s1!) }) as PlanOp);
+  };
+
+  it('Gruppe = ein Eintrag mit Werkzeug und Zahl der Wände; Einzeländerungen davor und danach bleiben einzeln', async () => {
+    const draw = await chain();
+    const f = part()[0]!.furniture[0]!;
+    const g = (kind: string) => draw.map((o) => ({ ...o, group: kind }));
+    const ops: PlanOp[] = [{ op: 'furniture.remove', id: f.id }, ...g('g1:wall'), { op: 'room.rename', id: 'dz2.r', label: 'Büro' }];
+    const out = describeChanges(base, ops);
+    expect(out.map((x) => [x.index, x.count])).toEqual([[0, 1], [1, 3], [4, 1]]);
+    expect(renderOpText(out[1]!.text, tr)).toMatch(/^Drew a chain of walls \(3 walls(, .+)?\)$/);
+    expect(renderOpText(describeChanges(base, g('g2:rect'))[0]!.text, tr)).toMatch(/^Drew a rectangle( \(.+\))?$/);
+    expect(renderOpText(describeChanges(base, g('g2:polygon'))[0]!.text, tr)).toMatch(/^Drew a closed outline \(3 walls(, .+)?\)$/);
+    // ältere Gruppe ohne Werkzeug-Vermerk: Wandzug
+    expect(renderOpText(describeChanges(base, g('g7'))[0]!.text, tr)).toMatch(/^Drew a chain of walls \(3 walls/);
+    // zwei Gruppen direkt hintereinander bleiben getrennt
+    expect(describeChanges(base, [...g('g1:wall'), ...g('g2:wall')]).map((x) => x.count)).toEqual([3, 3]);
+  });
+
+  it('changeRange, withoutChange, changeCount', async () => {
+    const { changeRange, changeCount, withoutChange, groupKind } = await import('./planEditor.svelte');
+    const m = (t: number, group?: string): PlanOp => ({ op: 'door.move', id: 'd1', t, ...(group ? { group } : {}) });
+    const ops = [m(1), m(2, 'g1'), m(3, 'g1'), m(4, 'g1'), m(5), m(6, 'g2:rect'), m(7, 'g2:rect')];
+    expect(changeRange(ops, 0)).toEqual([0, 1]);
+    expect(changeRange(ops, 2)).toEqual([1, 4]);
+    expect(changeRange(ops, 6)).toEqual([5, 7]);
+    expect(withoutChange(ops, 3).map((o) => (o as { t: number }).t)).toEqual([1, 5, 6, 7]);
+    expect(changeCount(ops)).toBe(4);
+    expect([groupKind('g2:rect'), groupKind('g1'), groupKind(undefined)]).toEqual(['rect', null, null]);
+  });
+
+  it('Entfernen aus der Mitte nimmt die ganze Gruppe zurück; Kennungen zählen mit Werkzeug-Vermerk weiter', async () => {
+    const { planEditor } = await import('./planEditor.svelte');
+    await planEditor.connect('pg', 's', null);
+    const draw = await chain();
+    const r4 = part()[0]!.rooms.find((r) => r.unitId === 'u1' && r.type === 'WOHNEN')!;
+    planEditor.begin('bG', 0, base);
+    expect(planEditor.push('bG', 0, { op: 'room.rename', id: r4.id, label: 'Wohnen groß' })).toBe(true);
+    expect(planEditor.pushGroup('bG', 0, draw, 'wall')).toBe(true);
+    const f = part()[0]!.furniture.find((x) => x.roomId !== r4.id)!;
+    expect(planEditor.push('bG', 0, { op: 'furniture.remove', id: f.id })).toBe(true);
+    expect(planEditor.entry('bG', 0)!.ops.map((o) => o.group ?? null)).toEqual([null, 'g1:wall', 'g1:wall', 'g1:wall', null]);
+    // Kennung der nächsten Gruppe: g2, auch wenn g1 einen Vermerk trägt
+    const more = part()[0]!.furniture.filter((x) => x.id !== f.id && (x.group === undefined || x.group === x.id)).slice(0, 2);
+    expect(planEditor.pushGroup('bG', 0, more.map((x) => ({ op: 'furniture.remove', id: x.id }) as PlanOp), 'rect')).toBe(true);
+    expect(planEditor.entry('bG', 0)!.ops.at(-1)!.group).toBe('g2:rect');
+    planEditor.undo('bG', 0);
+    // mittlere Wand des Zugs entfernen: der ganze Zug entfällt, die Änderungen davor und danach bleiben
+    expect(planEditor.removeOp('bG', 0, 2)).toBe(0);
+    expect(planEditor.entry('bG', 0)!.ops).toEqual([{ op: 'room.rename', id: r4.id, label: 'Wohnen groß' }, { op: 'furniture.remove', id: f.id }]);
   });
 });

@@ -9,6 +9,7 @@ export const STATUS_NAMES: Record<number, string> = {
   409: 'Conflict',
   412: 'PreconditionFailed',
   413: 'PayloadTooLarge',
+  422: 'UnprocessableEntity',
   424: 'FailedDependency',
   429: 'TooManyRequests',
   460: 'AgreementMissing',

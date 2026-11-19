@@ -350,6 +350,7 @@ CREATE TABLE IF NOT EXISTS floorplan_edits (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   updated_by TEXT NOT NULL,                  -- Nutzer-Id (ohne Fremdschlüssel: bleibt beim Löschen des Kontos stehen)
+  server_result TEXT,                        -- Nachrechnung des Servers beim Speichern (Dok. 57 E4, lib/planReplay.ts); NULL = ältere Fassung
   PRIMARY KEY (project_id, scenario_id, building_id, block_index)
 );
 CREATE INDEX IF NOT EXISTS floorplan_edits_scenario ON floorplan_edits(scenario_id);
@@ -489,6 +490,8 @@ function migrate(db: DB) {
   const pl = cols('project_layers');
   if (!pl.has('image_path')) db.exec('ALTER TABLE project_layers ADD COLUMN image_path TEXT');
   if (!pl.has('imported_at')) db.exec('ALTER TABLE project_layers ADD COLUMN imported_at TEXT');
+  // Grundriss-Bearbeitungen: Nachrechnung des Servers (Dok. 57 E4)
+  if (!cols('floorplan_edits').has('server_result')) db.exec('ALTER TABLE floorplan_edits ADD COLUMN server_result TEXT');
   if (!cols('users').has('code_attempts')) db.exec('ALTER TABLE users ADD COLUMN code_attempts INTEGER NOT NULL DEFAULT 0');
   // Lernen: Benchmark-Gate (Autonomlauf 17.11.2026)
   const lp = cols('learned_preferences');

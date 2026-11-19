@@ -14,6 +14,7 @@ import { hashPassword } from '../src/lib/auth.js';
 import { objectId, sha256 } from '../src/lib/ids.js';
 import { canonicalJson, freezeBase, parsePlanEditKey, PLAN_EDIT_LIMITS, PLAN_OP_NAMES, validateOps } from '../src/lib/planEdits.js';
 import { recordAgreement } from '../src/routes/auth.js';
+import { configureReplayWorkers, replayPoolLoad } from '../src/lib/planReplay.js';
 import { DEMO_EMAIL } from '../src/seed.js';
 
 const PASSWORD = 'demo-password-123';
@@ -106,6 +107,20 @@ describe('reine Funktionen', () => {
     expect(() => validateOps([{ op: 'door.move', id: 'd1', t: Infinity }])).toThrow(/ops\.0\.t/);
     expect(() => validateOps([{ op: 'door.move', id: 'd1', t: '0.5' }])).toThrow(/ops\.0\.t/);
     expect(() => validateOps({})).toThrow(/array/);
+  });
+
+  it('Rückgängig-Gruppe (Wandzug): Feld group bleibt erhalten, optional, Form wie eine Kennung', () => {
+    const ops = [
+      { op: 'wall.draw', id: 'nw1', a: [0, 0], b: [3, 0], group: 'g1' },
+      { op: 'wall.draw', id: 'nw2', a: [3, 0], b: [3, 2], group: 'g1' },
+      { op: 'room.set', id: 'nw1.r', type: 'SCHLAFEN' },
+      { op: 'node.move', id: 'w28', p: [1, 2], to: [1, 2.5], group: 'g2' },
+    ];
+    expect(validateOps(ops).ops).toEqual(ops);
+    expect(validateOps(ops).json).toContain('"group":"g1"');
+    expect(() => validateOps([{ op: 'door.move', id: 'd1', t: 0.5, group: 'g 1' }])).toThrow(/ops\.0\.group/);
+    expect(() => validateOps([{ op: 'door.move', id: 'd1', t: 0.5, group: 7 }])).toThrow(/ops\.0\.group/);
+    expect(() => validateOps([{ op: 'door.move', id: 'd1', t: 0.5, group: 'x'.repeat(65) }])).toThrow(/ops\.0\.group/);
   });
 
   it('Operationen des Editors E2b/E2c und des Möbelkatalogs werden angenommen', () => {
@@ -478,4 +493,85 @@ describe('Mitlöschen', () => {
     expect((ctx.db.prepare('SELECT COUNT(*) AS n FROM floorplan_edits WHERE project_id = ?').get(pid) as { n: number }).n).toBe(0);
     expect(count()).toBe(1);
   });
+});
+
+describe('Nachrechnen auf dem Server (Dok. 57 E4)', () => {
+  const REAL = JSON.parse(fs.readFileSync(path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../web/src/lib/workspace/__fixtures__/planModel-zeile-neustadt.json'), 'utf8')) as Record<string, unknown>;
+  const serverResult = () => JSON.parse((ctx.db.prepare('SELECT server_result FROM floorplan_edits').get() as { server_result: string }).server_result) as Record<string, unknown>;
+
+  it('Speichern rechnet nach und merkt das Ergebnis; nicht greifende neue Schritte: 422 mit ihren Nummern', async () => {
+    const h = await token();
+    const grow = { op: 'wall.move', id: 'w28', delta: -0.5 };
+    const put = await request(app).put(url()).set(h).send({ variantKey: 'v1', base: REAL, ops: [grow] }).expect(200);
+    expect(put.body.server).toEqual({ replayed: true, skipped: 0 });
+    const r = serverResult();
+    expect(r).toMatchObject({ v: 1, replayed: true, skipped: 0, ops: 1 });
+    // das Bad (Wohnung 1) ist größer geworden: Fläche aus der Nachrechnung, nicht aus dem Browser
+    const bath = (r.units as { index: number; rooms: { type: string; areaM2: number }[] }[]).find((u) => u.index === 1)!.rooms.find((x) => x.type === 'BAD')!;
+    expect(bath.areaM2).toBeGreaterThan(5);
+    // Möbel, das es nicht gibt: abgelehnt, nichts gespeichert
+    const bad = await request(app).put(url()).set(h).send({ variantKey: 'v1', ops: [grow, { op: 'furniture.remove', id: 'gibtsnicht' }], ifRevision: 1 }).expect(422);
+    expect(bad.body).toMatchObject({ reason: 'SKIPPED', skipped: 1, skippedAt: [1], ops: ['furniture.remove'] });
+    expect((ctx.db.prepare('SELECT revision FROM floorplan_edits').get() as { revision: number }).revision).toBe(1);
+    // erstes Speichern mit nicht greifendem Schritt ebenso
+    await request(app).put(url('b2', 0)).set(h).send({ variantKey: 'v1', base: REAL, ops: [{ op: 'wall.remove', id: 'w1' }] }).expect(422);
+  });
+
+  it('Altdaten: gespeicherte Bearbeitung mit übersprungenem Schritt lädt und lässt sich fortschreiben; ohne Modell nicht nachgerechnet', async () => {
+    const h = await token();
+    const frozen = freezeBase(REAL);
+    const now = new Date().toISOString();
+    const legacyOps = [{ op: 'furniture.remove', id: 'gibtsnicht' }];
+    ctx.db
+      .prepare(`INSERT INTO floorplan_edits (project_id, scenario_id, building_id, block_index, variant_key, generator_version, base, base_hash, ops, revision, created_at, updated_at, updated_by)
+                VALUES (?, ?, 'b1', 0, 'v1', NULL, ?, ?, ?, 3, ?, ?, ?)`)
+      .run(projectId, scenarioId, frozen.json, frozen.hash, JSON.stringify(legacyOps), now, now, userId);
+    const got = await request(app).get(url()).set(h).expect(200);
+    expect(got.body.edit.ops).toEqual(legacyOps);
+    // der alte, wirkungslose Schritt bleibt erlaubt; ein neuer, greifender kommt dazu
+    const put = await request(app).put(url()).set(h).send({ variantKey: 'v1', ops: [...legacyOps, { op: 'door.flip', id: 'd2', hinge: 'b' }], ifRevision: 3 }).expect(200);
+    expect(put.body.server).toEqual({ replayed: true, skipped: 1 });
+    // Ausgangsfassung ohne Bauteilmodell (ältere Ergebnisse): gespeichert wie bisher, markiert als nicht nachgerechnet
+    await request(app).put(url('b3', 0)).set(h).send({ variantKey: 'v1', base, ops }).expect(200);
+    const old = JSON.parse((ctx.db.prepare("SELECT server_result FROM floorplan_edits WHERE building_id = 'b3'").get() as { server_result: string }).server_result);
+    expect(old).toMatchObject({ replayed: false, units: [] });
+  });
+
+  it('Grenzen: zu viele Schritte zum Nachrechnen → 413 mit Grund', async () => {
+    const h = await token();
+    const many = Array.from({ length: 801 }, (_, i) => ({ op: 'door.flip', id: 'd2', hinge: i % 2 ? 'a' : 'b' }));
+    const r = await request(app).put(url()).set(h).send({ variantKey: 'v1', base: REAL, ops: many }).expect(413);
+    expect(r.body).toMatchObject({ reason: 'REPLAY_OPS', ops: 801, max: 800 });
+    expect(r.body.message).toMatch(/too many steps/);
+  });
+
+  it('harte Zeitgrenze (O3): hängender Schritt im Rechenprozess wird abgebrochen → 422 REPLAY_TIME, die API antwortet währenddessen', async () => {
+    const h = await token();
+    await request(app).get('/api/health').expect(200); // Engine laden (sonst misst die Antwortzeit unten das Laden)
+    const hang = new URL('./fixtures/hang-planedit.mjs', import.meta.url).href;
+    await configureReplayWorkers({ moduleUrl: hang, hardMs: 1500 });
+    try {
+      const t0 = Date.now();
+      const put = request(app).put(url('b9', 0)).set(h).send({ variantKey: 'v1', base: REAL, ops: [{ op: 'door.flip', id: 'd2', hinge: 'a' }] }).then((r) => r);
+      await new Promise((r) => setTimeout(r, 400));
+      // der Schritt hängt im Rechenprozess, der Hauptthread ist frei
+      const t1 = Date.now();
+      const health = await request(app).get('/api/health').expect(200);
+      expect(Date.now() - t1).toBeLessThan(400);
+      expect(health.body.replayPool).toMatchObject({ size: 1, running: 1 });
+      const r = await put;
+      expect(r.status).toBe(422);
+      expect(r.body).toMatchObject({ reason: 'REPLAY_TIME', total: 1 });
+      expect(r.body.message).toMatch(/took too long/);
+      expect(Date.now() - t0).toBeGreaterThanOrEqual(1400);
+      expect(count()).toBe(0);
+      // der Prozess wurde ersetzt: frei für die nächste Nachrechnung
+      expect(replayPoolLoad()).toMatchObject({ size: 1, running: 0 });
+    } finally {
+      await configureReplayWorkers();
+    }
+    // mit dem echten Modul rechnet derselbe Abschnitt wieder
+    const ok = await request(app).put(url('b9', 0)).set(h).send({ variantKey: 'v1', base: REAL, ops: [{ op: 'door.flip', id: 'd2', hinge: 'a' }] }).expect(200);
+    expect(ok.body.server).toEqual({ replayed: true, skipped: 0 });
+  }, 20_000);
 });

@@ -231,12 +231,13 @@ describe('Trennwände verschieben (E2c)', () => {
       const f0 = part().furniture.find((f) => f.id === id)!, f1 = p.furniture.find((f) => f.id === id)!;
       expect(toLocal(fr, { x: 0, y: 0 }) && furnitureRect(p, f1)![0]![0] - furnitureRect(part(), f0)![0]![0]).toBeCloseTo(0.25, 3);
     }
-    // das Bad der rechten Wohnung wird schmaler: die Dusche in seiner Ecke ragt jetzt über die Raumgrenze
+    // das Bad der rechten Wohnung wird schmaler: die Dusche in seiner Ecke rückt an die neue Wandfläche (Dok. 57 E3, Möbel nachführen)
+    // statt über die Raumgrenze zu ragen; es bleiben die Bewegungsflächen im schmaleren Bad (nur Befunde, die es vorher nicht gab)
     const issues = checkPlanEdit(res, [{ op: 'wall.move', id: 'w21', delta: -0.25 }]);
     expect(issues.map((i) => i.id)).toContain('m12');
-    // dazu die Bewegungsflächen im schmaleren Bad (nur Befunde, die es vorher nicht gab)
-    expect(issues.map((i) => i.code)).toContain('MOEBEL-AUSSERHALB');
-    expect(issues.filter((i) => i.code !== 'MOEBEL-AUSSERHALB' && !i.code.startsWith('MOEBEL-'))).toEqual([]);
+    expect(issues.map((i) => i.code)).not.toContain('MOEBEL-AUSSERHALB');
+    expect(issues.filter((i) => i.code === 'MOEBEL-STELLFLAECHE' && i.id === 'm12')).toEqual([]);
+    expect(issues.filter((i) => !i.code.startsWith('MOEBEL-'))).toEqual([]);
     expect(checkPlanEdit(applyPlanOps(base, [{ op: 'wall.move', id: 'w21', delta: WALL_GRID_M }]), [{ op: 'wall.move', id: 'w21', delta: WALL_GRID_M }])).toEqual([]);
   });
   it('w24 endet an der Kernwand: die Kernwand bleibt, die Trennwand darf nur so weit wandern, wie sie auf ihr endet', () => {

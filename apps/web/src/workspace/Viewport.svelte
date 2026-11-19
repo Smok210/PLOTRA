@@ -1,5 +1,6 @@
 <script lang="ts">
   import { pickParcel } from '../lib/workspace/parcels.svelte';
+  import { projectLoad } from '../lib/workspace/projectLoad.svelte';
   // 3D-Viewport: SceneView, Kontext, Bodentextur, Auswahl, Zeichnen, Verschieben/Drehen, Sonne/Analyse.
   import { nextSectionOnClick, sectionFocus } from '../lib/workspace/sectionFocus.svelte';
   import { onMount, onDestroy, untrack } from 'svelte';
@@ -91,6 +92,7 @@
     view = new SceneView(host);
     view.onCameraChange = () => (ws.compassDeg = view!.azimuthDeg);
     ws.view = view;
+    projectLoad.done('scene');
     if (import.meta.env.DEV) Object.assign(window, { __plotraView: view, __plotraWs: ws });
     // pedestrian view: key release and the mouse wheel (steps forward/back)
     const up = (e: KeyboardEvent) => {
@@ -140,7 +142,11 @@
     const style = ws.basemap;
     const terrainMode = ws.terrainMode;
     const relief3d = ws.terrain3d;
-    if (!view || !p?.contextBounds || p.contextBounds.length !== 4) return;
+    if (!view || !p?.contextBounds || p.contextBounds.length !== 4) {
+      // Projekt ohne Projektgebiet: Karte und Umgebung fallen im Ladebild weg
+      if (view && p) untrack(() => (projectLoad.skip('ground'), projectLoad.skip('context')));
+      return;
+    }
     const b = p.contextBounds as [number, number, number, number];
     const min = lonLatToLocal(b[0], b[1], ref);
     const max = lonLatToLocal(b[2], b[3], ref);
@@ -181,6 +187,8 @@
     // terrain analysis (elevation / slope) over the base map; the DEM is cached per bounds
     if (terrainMode !== 'none' || relief3d) untrack(() => (ws.terrainLoading = true));
     const dem = terrainMode !== 'none' || relief3d ? loadDem(b) : Promise.resolve(null);
+    untrack(() => projectLoad.start('ground'));
+    void Promise.allSettled([tex, dem]).then(() => projectLoad.done('ground'));
     void Promise.all([tex, dem]).then(([canvas, d]) => {
       if (!view || boundsKey !== key) return;
       ws.terrainLoading = false;
@@ -220,7 +228,10 @@
     void Promise.resolve(stex).then((c) => {
       if (view && boundsKey === key && c) view.setSurround(sw, sh, c, center);
     });
-    if (first) void loadContext(b, ref);
+    if (first) {
+      untrack(() => projectLoad.start('context'));
+      void loadContext(b, ref).finally(() => projectLoad.done('context'));
+    }
   });
 
   let contextTrees: ReturnType<typeof normalizeContextTrees> = [];

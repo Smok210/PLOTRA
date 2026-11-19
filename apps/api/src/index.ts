@@ -4,6 +4,7 @@ import { closeEnginePool, loadEngine } from './engine.js';
 import { attachSocket } from './socket.js';
 import { refreshDatasetYears } from './lib/datasetYears.js';
 import { scheduleOsmRefresh } from './lib/site/osmBuild.js';
+import { closeReplayPool, warmReplayPool } from './lib/planReplay.js';
 
 const ctx = createContext();
 const app = createApp(ctx);
@@ -24,6 +25,8 @@ if (ctx.cfg.jwtSecret === 'plotra-dev-secret-change-me') {
 
 server.listen(ctx.cfg.port, async () => {
   const engine = await loadEngine();
+  // Nachrechnung von Grundriss-Bearbeitungen (Dok. 57 E4, O3): Rechenprozesse gleich anlegen
+  warmReplayPool();
   console.log(`[api] listening on http://localhost:${ctx.cfg.port}/api (socket.io path /api-event)`);
   console.log(`[api] database ${ctx.cfg.dbPath}`);
   console.log(`[api] @plotra/engine ${engine ? 'loaded' : 'NOT available – compute endpoints answer 503 until packages/engine is built'}`);
@@ -40,7 +43,7 @@ server.listen(ctx.cfg.port, async () => {
 const shutdown = () => {
   server.close();
   closeContext(ctx);
-  void closeEnginePool().finally(() => process.exit(0));
+  void Promise.all([closeEnginePool(), closeReplayPool()]).finally(() => process.exit(0));
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);

@@ -2,6 +2,7 @@
   // /project/:id → zuletzt genutztes Szenario.
   import { onMount } from 'svelte';
   import Spinner from '../components/ui/Spinner.svelte';
+  import { projectLoad } from '../lib/workspace/projectLoad.svelte';
   import { evaluationApi, projectApi } from '../lib/api/endpoints';
   import { navigate } from '../lib/router';
   import { storage, notify } from '../lib/stores/ui';
@@ -29,7 +30,10 @@
   });
 </script>
 
-<div class="c"><Spinner size={32} label={t('Opening project')} /></div>
+<!-- das Ladebild (App.svelte) liegt darüber; der Kreisel ist nur der Rückfall -->
+{#if !projectLoad.open}
+  <div class="c"><Spinner size={32} label={t('Opening project')} /></div>
+{/if}
 
 <style>
   .c {

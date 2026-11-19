@@ -31,6 +31,11 @@ export interface PlanCheckResult {
   };
   base: { wohnflaecheM2: number; wohnungen: number; findings: number } | null;
   deltaWohnflaecheM2: number | null;
+  /**
+   * Dok. 57 E4: woraus geprüft wurde – 'server' = Nachrechnung aus Ausgangsfassung + Operationen (maßgeblich), 'client' = mitgeschickte
+   * Variante (ohne gespeicherte Bearbeitung bzw. ohne Bauteilmodell); `mismatches` = Abweichungen der mitgeschickten Variante
+   */
+  recalculated?: { source: 'server' | 'client'; skipped?: number; ms?: number; mismatches?: number; diffs?: string[] };
 }
 
 /** Stand der Prüfung eines Abschnitts */

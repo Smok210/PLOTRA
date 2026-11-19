@@ -353,3 +353,12 @@ describe('Gruppenglieder einzeln (E0)', () => {
     expect(dropped).toEqual([]);
   });
 });
+
+describe('compactOps und Rückgängig-Gruppen (Feld group)', () => {
+  it('fasst innerhalb einer Gruppe zusammen, über Gruppengrenzen nicht', () => {
+    const mv = (t: number, group?: string): PlanOp => ({ op: 'furniture.move', id: 'm1', t, offset: 0, rotation: 0, ...(group ? { group } : {}) });
+    expect(compactOps([mv(1, 'g1'), mv(2, 'g1')])).toEqual([mv(2, 'g1')]);
+    expect(compactOps([mv(1), mv(2, 'g1'), mv(3, 'g1'), mv(4, 'g2'), mv(5)])).toEqual([mv(1), mv(3, 'g1'), mv(4, 'g2'), mv(5)]);
+    expect(compactOps([mv(1), mv(2)])).toEqual([mv(2)]);
+  });
+});

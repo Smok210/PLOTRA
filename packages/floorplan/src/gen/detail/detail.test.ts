@@ -160,6 +160,20 @@ describe('netRooms', () => {
     expect(r!.label_de).toBe('Zimmer');
     expect(r!.id).toBe('room:u:z1');
   });
+
+  it('leaves out the corner cube of an outer wall corner that touches the room only diagonally', () => {
+    // Badecke (Neustadt, Riegel Haus 1): w39 entlang y = 6150 bis x = 23500, w41 entlang x = 23500 ab y = 6150; die
+    // offene Nische rechts oberhalb berührt die Ecke nur über Eck – gebaut füllt die Wand den Eckwürfel 50 × 50 mm
+    const P = makeProfileView('SN');
+    const walls: Wall[] = [
+      { id: 'w39', a: { x: 21625, y: 6150 }, b: { x: 23500, y: 6150 }, thickness: 100, kind: 'inner', sides: [null, null], openingIds: [] },
+      { id: 'w41', a: { x: 23500, y: 6150 }, b: { x: 23500, y: 8650 }, thickness: 100, kind: 'inner', sides: [null, null], openingIds: [] },
+    ];
+    const [r] = netRooms([{ tag: 'a', type: 'ABSTELL', rects: [{ x0: 23500, y0: 5550, x1: 24625, y1: 6150 }] }], walls, P, { unitId: 'u' });
+    expect(r!.areaNet).toBeCloseTo(1.125 * 0.6 - 0.05 * 0.05, 6);
+    const inCube = r!.polygonNet.outer.some((p) => p.x === 23500 && p.y === 6150);
+    expect(inCube).toBe(false);
+  });
 });
 
 describe('storageNiche probe (D1, Fixer round 2)', () => {

@@ -117,14 +117,42 @@ export function inscribedWidth(rects: readonly Rect[]): Mm {
   return best;
 }
 
-/** Body of a (non-outer) wall: its axis segment widened by half the thickness to both sides. */
-function wallBody(w: Wall): Rect {
+/**
+ * Cap of a wall end (mm): half the thickness of a perpendicular wall the end meets (corner, T-joint), else 0. Gebaut
+ * füllt die Wand den Eckwürfel bis zur Außenfläche der anderen Wand – ohne den Überstand bliebe an einer Außenecke
+ * (z. B. Badecke neben einer offenen Nische) ein Eckquadrat in der Nettofläche eines Raums, der die Ecke nur über
+ * Eck berührt, und ein wandbündiger Einbau ragte dort in die Wand (MOEBEL-STELLFLAECHE).
+ */
+function endCap(w: Wall, p: { x: number; y: number }, walls: readonly Wall[]): number {
+  const horiz = w.a.y === w.b.y;
+  let cap = 0;
+  for (const o of walls) {
+    if (o === w || !insetsRoom(o) || o.thickness <= 0) continue;
+    const oh = o.a.y === o.b.y;
+    if (oh === horiz) continue; // collinear continuation: no cap
+    const on = oh
+      ? Math.abs(p.y - o.a.y) <= 1 && p.x >= Math.min(o.a.x, o.b.x) - 1 && p.x <= Math.max(o.a.x, o.b.x) + 1
+      : Math.abs(p.x - o.a.x) <= 1 && p.y >= Math.min(o.a.y, o.b.y) - 1 && p.y <= Math.max(o.a.y, o.b.y) + 1;
+    if (on) cap = Math.max(cap, Math.ceil(o.thickness / 2));
+  }
+  return cap;
+}
+
+/**
+ * Body of a (non-outer) wall: its axis segment widened by half the thickness to both sides, its ends extended into the
+ * corner cube where they meet a perpendicular wall (endCap).
+ */
+function wallBody(w: Wall, walls: readonly Wall[] = []): Rect {
   const h = Math.ceil(w.thickness / 2);
+  const lo = w.a.x + w.a.y <= w.b.x + w.b.y ? w.a : w.b;
+  const hi = lo === w.a ? w.b : w.a;
+  const c0 = endCap(w, lo, walls);
+  const c1 = endCap(w, hi, walls);
   const x0 = Math.min(w.a.x, w.b.x);
   const x1 = Math.max(w.a.x, w.b.x);
   const y0 = Math.min(w.a.y, w.b.y);
   const y1 = Math.max(w.a.y, w.b.y);
-  return w.a.y === w.b.y ? { x0, y0: y0 - h, x1, y1: y1 + h } : { x0: x0 - h, y0, x1: x1 + h, y1 };
+  return w.a.y === w.b.y ? { x0: x0 - c0, y0: y0 - h, x1: x1 + c1, y1: y1 + h } : { x0: x0 - h, y0: y0 - c0, x1: x1 + h, y1: y1 + c1 };
 }
 
 /**
@@ -136,9 +164,13 @@ export function netRegion(axisRects: readonly Rect[], walls: readonly Wall[]): R
   if (axisRects.length === 0) return [];
   const bb = axisRects.reduce((a, r) => ({ x0: Math.min(a.x0, r.x0), y0: Math.min(a.y0, r.y0), x1: Math.max(a.x1, r.x1), y1: Math.max(a.y1, r.y1) }), { ...axisRects[0]! });
   const bodies: Rect[] = [];
-  for (const w of walls) {
-    if (!insetsRoom(w)) continue;
-    const b = wallBody(w);
+  // walls near the room (a cap reaches at most half a wall beyond the axis segment)
+  const M = 400;
+  const near = walls.filter((w) => insetsRoom(w)
+    && Math.max(w.a.x, w.b.x) >= bb.x0 - M && Math.min(w.a.x, w.b.x) <= bb.x1 + M
+    && Math.max(w.a.y, w.b.y) >= bb.y0 - M && Math.min(w.a.y, w.b.y) <= bb.y1 + M);
+  for (const w of near) {
+    const b = wallBody(w, near);
     if (b.x1 <= bb.x0 || b.x0 >= bb.x1 || b.y1 <= bb.y0 || b.y0 >= bb.y1) continue;
     bodies.push({ x0: Math.max(b.x0, bb.x0), y0: Math.max(b.y0, bb.y0), x1: Math.min(b.x1, bb.x1), y1: Math.min(b.y1, bb.y1) });
   }

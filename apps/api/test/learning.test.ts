@@ -19,11 +19,12 @@ import { ROLE_IDS } from '../src/db.js';
 import { hashPassword } from '../src/lib/auth.js';
 import { setFloorplanOverride, type FloorplanModule } from '../src/lib/floorplans.js';
 import { objectId } from '../src/lib/ids.js';
-import { aggregate, compareGate, recoverLearningGates, rollbackPreferences, deriveSignals, effectiveLearned, forgetFeedback, latestVersion, normalizeCompany, officeOf, runLearning, scheduleLearning } from '../src/lib/learning.js';
+import { aggregate, compareGate, recoverLearningGates, rollbackPreferences, deriveSignals, effectiveLearned, forgetFeedback, latestVersion, normalizeCompany, officeOf, runLearning, scheduleLearning, splitShares } from '../src/lib/learning.js';
 import type { Mailer } from '../src/lib/mail.js';
 import type { PlanOp } from '../src/lib/planEdits.js';
 import { recordAgreement } from '../src/routes/auth.js';
 import { setFloorplanEnvironmentOverride } from '../src/routes/floorplans.js';
+import { replayPlanEdit, type FpVariant } from '@plotra/planedit';
 
 const PASSWORD = 'demo-password-123';
 const ADMIN = 'admin@plotra.test';
@@ -169,11 +170,29 @@ describe('Signale aus der Ausgangsfassung (L-a, rein)', () => {
     const by = Object.fromEntries(s.map((x) => [x.signal, x]));
     expect(Object.keys(by).sort()).toEqual(['node.move', 'room.retype', 'room.split', 'wall.split']);
     expect(by['room.split']).toMatchObject({ op: 'wall.draw', roomType: 'WOHNEN', dir: 0 });
+    // Raumvergleich (E4-Vorstufe): die Wand läuft von Wand zu Wand durch den Wohnraum – geteilt, mit Flächenanteilen beiderseits
+    const sh = by['room.split']!.detail.shares as [number, number];
+    expect(sh[0]).toBeGreaterThan(0.2);
+    expect(sh[0] + sh[1]).toBeCloseTo(1, 3);
+    expect(by['room.split']!.value).toBe(sh[0]);
     expect(by['node.move']!.valueM).toBe(0.25);
     expect(by['room.retype']).toMatchObject({ roomType: 'BAD', otherType: 'WC' });
     // zurückgenommen: keine Wand-Signale (die Raumart meldet sich wie bei room.rename zurück)
     expect(deriveSignals(BASE, ops, []).every((x) => x.signal.startsWith('room.re'))).toBe(true);
     expect(JSON.stringify(s.map((x) => x.context))).not.toMatch(/"x"|"y"|polygon|outline|address|lat|lon/i);
+  });
+
+  it('gezeichnete Wand: frei endend nur am Raum der Mitte, quer durch zwei Räume je ein room.split mit Anteilen', () => {
+    const r4 = ((BASE.model as { rooms: { id: string; at: [number, number] }[] }[])[0]!.rooms).find((r) => r.id === 'r4')!;
+    const free = deriveSignals(BASE, [], [{ op: 'wall.draw', id: 'nw1', a: [r4.at[0], 0.4], b: [r4.at[0], 2.5] }] as PlanOp[]);
+    expect(free).toHaveLength(1);
+    expect(free[0]).toMatchObject({ signal: 'room.split', roomType: 'WOHNEN', value: null });
+    expect(free[0]!.detail.freeEnd).toBe(true);
+    // Hilfsfunktion: Quadrat 4 × 4, Wand bei x = 1 von Rand zu Rand → 25 % / 75 %
+    const sq = [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 4 }, { x: 0, y: 4 }];
+    const inside = (q: { x: number; y: number }, r: { x: number; y: number }[]) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i]!, b = r[j]!; if (a.y > q.y !== b.y > q.y && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) c = !c; } return c; };
+    expect(splitShares(sq, { x: 1, y: -0.1 }, { x: 1, y: 4.1 }, inside)).toEqual([0.25, 0.75]);
+    expect(splitShares(sq, { x: 1, y: 0.1 }, { x: 1, y: 2 }, inside)).toBeNull();
   });
 
   it('Fenster und Türen werden nur protokolliert (kein Beitrag zu Präferenzen)', () => {
@@ -195,6 +214,66 @@ describe('Signale aus der Ausgangsfassung (L-a, rein)', () => {
     // zurückgenommen: kein Signal
     expect(deriveSignals(BASE, ops, [])).toEqual([]);
     expect(JSON.stringify(s.map((x) => x.context))).not.toMatch(/"x"|"y"|polygon|outline|address|lat|lon/i);
+  });
+
+  describe('Raumvergleich der Server-Ergebnisse (Dok. 57 E4)', () => {
+    const plans = (prevOps: PlanOp[], nextOps: PlanOp[]) => ({ prev: replayPlanEdit(BASE as unknown as FpVariant, prevOps as never), next: replayPlanEdit(BASE as unknown as FpVariant, nextOps as never) });
+    const cmp = (prevOps: PlanOp[], nextOps: PlanOp[]) => deriveSignals(BASE, prevOps, nextOps, {}, plans(prevOps, nextOps));
+
+    it('Wand verschoben: Fläche aus dem Ergebnis, Format wie bisher (op, Typen, Richtung, Tiefe)', () => {
+      const s = cmp([], GROW_BATH);
+      expect(s.map((x) => [x.op, x.signal, x.roomType, x.otherType, x.dir])).toEqual([['wall.move', 'room.area', 'BAD', 'WOHNEN', 1], ['wall.move', 'room.area', 'WOHNEN', 'BAD', 0]]);
+      const bad = s[0]!;
+      // tatsächliche Flächen statt Versatz × Wandlänge: ≈ +1 m² auf 4,49 m²
+      expect(bad.value).toBeGreaterThan(0.2);
+      expect(bad.value).toBeLessThan(0.24);
+      expect(bad.valueM).toBeCloseTo(0.5, 1);
+      expect(bad.detail).toMatchObject({ compared: true, roomId: 'r1', wallKind: 'innen' });
+      expect(bad.label_de).toMatch(/^Wand zwischen BAD und WOHNEN: BAD \+0,\d\d m tiefer/);
+      expect(bad.context).toMatchObject({ unitType: '1Zi', persons: 1, access: 'laubengang', units: 6 });
+      // zurückgenommen: Gegensignal
+      expect(cmp(GROW_BATH, []).find((x) => x.roomType === 'BAD')!.dir).toBe(-1);
+      // unverändert: nichts
+      expect(cmp(GROW_BATH, GROW_BATH)).toEqual([]);
+    });
+
+    it('Wandende verschoben: jeder Raum mit seiner tatsächlichen Flächenänderung (bisher nur Protokoll)', () => {
+      const s = cmp([], [{ op: 'node.move', id: 'w28', p: [2.375, 6.15], to: [2.375, 5.9] }] as PlanOp[]);
+      const area = s.filter((x) => x.signal === 'room.area');
+      expect(area.map((x) => x.roomType).sort()).toEqual(['BAD', 'DIELE', 'WOHNEN']);
+      expect(area.every((x) => x.op === 'node.move' && x.detail.compared === true)).toBe(true);
+      // die Diele liegt nicht an w28: ohne Nachbarn
+      expect(area.find((x) => x.roomType === 'DIELE')!.otherType).toBeNull();
+      expect(s.find((x) => x.signal === 'node.move')).toBeDefined();
+    });
+
+    it('gezeichnete Wand teilt den Wohnraum: Anteile aus den Ergebnisflächen, neuer Wohnungstyp', () => {
+      const ops = [{ op: 'wall.draw', id: 'nw1', a: [4.5, 0.175], b: [4.5, 6.15], door: true, type: 'SCHLAFEN' }] as PlanOp[];
+      const s = cmp([], ops);
+      const sp = s.find((x) => x.signal === 'room.split')!;
+      expect(sp).toMatchObject({ op: 'wall.draw', elementId: 'nw1', roomType: 'WOHNEN', otherType: 'SCHLAFEN', dir: 0 });
+      const sh = sp.detail.shares as number[];
+      expect(sh[0]! + sh[1]!).toBeCloseTo(1, 2);
+      expect(sp.value).toBe(sh[0]);
+      expect(s.find((x) => x.signal === 'unit.retype')).toMatchObject({ roomType: '1Zi', otherType: '2Zi', dir: 0 });
+      // keine Flächensignale für den geteilten Raum (das ist eine Teilung, keine Verkleinerung)
+      expect(s.filter((x) => x.signal === 'room.area')).toEqual([]);
+    });
+
+    it('Wand gelöscht: zusammengelegt (kleinerer Raum, gerichtet); Raumart; Möbel nur mit Wirkung, Raum aus dem Ergebnis', () => {
+      const merged = cmp([], [{ op: 'wall.remove', id: 'w28' }] as PlanOp[]);
+      expect(merged.map((x) => [x.signal, x.roomType, x.otherType, x.dir])).toEqual([['room.merge', 'BAD', 'WOHNEN', -1]]);
+      const s = cmp([], [{ op: 'room.set', id: 'r3', type: 'ZIMMER' }, { op: 'furniture.remove', id: 'm5' }] as PlanOp[]);
+      expect(s.find((x) => x.signal === 'room.retype')).toMatchObject({ roomType: 'ABSTELL', otherType: 'ZIMMER' });
+      expect(s.find((x) => x.signal === 'furniture.remove')).toMatchObject({ roomType: 'WOHNEN' });
+      const moved = cmp([], [{ op: 'furniture.move', id: 'm6', t: 5, offset: 1.5, rotation: 270, refWallId: 'w12' }] as PlanOp[]);
+      expect(moved.find((x) => x.signal === 'furniture.move')!.detail).toMatchObject({ furniture: 'couchtisch', memberOf: 'sofa' });
+      // Couchtisch mit dem Sofa entfernt: die Verschiebung hat keine Wirkung mehr – kein Signal
+      const gone = cmp([], [{ op: 'furniture.remove', id: 'm5' }, { op: 'furniture.move', id: 'm6', t: 5, offset: 1.5, rotation: 270, refWallId: 'w12' }] as PlanOp[]);
+      expect(gone.map((x) => x.signal)).toEqual(['furniture.remove']);
+      // Kontext ohne Ortsbezug
+      expect(JSON.stringify([...merged, ...s].map((x) => x.context))).not.toMatch(/"x"|"y"|polygon|outline|address|lat|lon/i);
+    });
   });
 
   it('Verdichtung: Gewichte aus eindeutigen Korrekturen, Einigkeit und Stufen begrenzt', () => {
@@ -246,6 +325,8 @@ describe('Ende zu Ende: Bearbeitungen → Präferenz → Generator', () => {
     expect(feedbackCount()).toBe(2);
     const row = ctx.db.prepare("SELECT * FROM plan_feedback WHERE room_type = 'BAD'").get() as Record<string, unknown>;
     expect(row).toMatchObject({ office_key: 'office:muller@buero-a.test', project_id: p1.projectId, global: 1, op: 'wall.move', signal: 'room.area', dir: 1, generator_version: 'test' });
+    // Dok. 57 E4: aus dem Raumvergleich der Server-Nachrechnung
+    expect(JSON.parse(row.detail as string)).toMatchObject({ compared: true, roomId: 'r1' });
     expect(row.project_hash).not.toBe(p1.projectId);
 
     // Folgespeichern: dieselben Operationen plus eine neue → nur das Neue wird protokolliert

@@ -6,11 +6,12 @@ import { fpModelToBuilding, type FpModel, type FpModelFurniture, type FpModelPt,
 import type { PlanOp } from './planEditTypes';
 import { snapAngle, type SnapKind } from './planSnap';
 import { rotateClick, rotatePickPivot, rotatePointer, rotateStart, rotateStep, rotateTyped, type AngleSnapper, type RotateState } from './planRotate';
-import { angleGuides, deltaForAngle, furnitureAngleCandidates, furnitureCenter, furnitureRotateHandle, rotateFurnitureAbout } from './planRotateBind';
+import { angleGuides, deltaForAngle, furnitureCenter, furnitureRotateHandle, type RotateSubject } from './planRotateBind';
 import { modelDirOf, viewDeg, viewSense, type DimField, type ViewMap } from './planSnapBind';
 import { roundDeg } from './planSnap';
 
-export interface RotateTarget { blockIndex: number; part: FpModel; f: FpModelFurniture; view: ViewMap }
+/** Drehgegenstand im Plan: Möbel (`f`) oder Wand (`wallId`, E3) mit seiner Drehlogik (`subject`) */
+export interface RotateTarget { blockIndex: number; part: FpModel; view: ViewMap; subject: RotateSubject; f?: FpModelFurniture; wallId?: string }
 /** Fang-Einstellungen eines Schritts: aktive Arten, Alt = frei, Shift = nur 15°-Schritte (falls aktiv) */
 export interface RotateMods { kinds: ReadonlySet<SnapKind>; altKey: boolean; shiftKey: boolean }
 
@@ -26,10 +27,8 @@ export class RotateMode {
 
   /** Drehen beginnen; `start` = Zeigerlage beim Start (Griff) als Bezugsstrahl */
   start(t: RotateTarget, opts: { pickPivot?: boolean; start?: FpModelPt | null } = {}): boolean {
-    const c = furnitureCenter(t.part, t.f);
-    if (!c) return false;
     this.target = t;
-    this.state = rotateStart(c, t.f.rotation, { pickPivot: opts.pickPivot, start: opts.start ?? null, minR: this.minR });
+    this.state = rotateStart(t.subject.center, t.subject.base, { pickPivot: opts.pickPivot && !t.subject.fixedPivot, start: opts.start ?? null, minR: this.minR });
     return true;
   }
   cancel(): void { this.state = null; this.target = null; }
@@ -38,17 +37,16 @@ export class RotateMode {
     const t = this.target, s = this.state;
     if (!t || !s || m.altKey) return (d) => ({ deg: roundDeg(d), kind: null, cand: null });
     const kinds = m.shiftKey ? new Set([...m.kinds].filter((k) => k === 'step15')) : m.kinds;
-    const cands = furnitureAngleCandidates(t.part, t.f, s.pivot);
-    // Möbel: Kanten in beiden Richtungen – parallel oder rechtwinklig zum Bezug
-    return (d) => snapAngle(d, cands, { kinds, period: 90 });
+    const cands = t.subject.candidates(s.pivot);
+    // Kanten in beiden Richtungen – parallel oder rechtwinklig zum Bezug
+    return (d) => snapAngle(d, cands, { kinds, period: t.subject.period });
   }
 
   /** Operation zur aktuellen Drehung (null ohne Drehung oder ohne Lage) */
   op(delta = this.state?.delta ?? 0): PlanOp | null {
     const t = this.target, s = this.state;
     if (!t || !s || Math.abs(delta) < 1e-6) return null;
-    const pl = rotateFurnitureAbout(t.part, t.f, s.pivot, delta);
-    return pl ? { op: 'furniture.move', id: t.f.id, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId } : null;
+    return t.subject.op(delta, s.pivot);
   }
 
   /** Zeiger bewegt → Vorschau-Operation */
@@ -68,14 +66,26 @@ export class RotateMode {
     this.cancel();
     return { commit: op, done: true };
   }
-  pickPivot(): void { if (this.state) this.state = rotatePickPivot(this.state); }
+  /** B: Drehpunkt neu wählen (Möbel) bzw. das andere Wandende als Drehpunkt (Wand) */
+  pickPivot(): void {
+    const t = this.target, s = this.state;
+    if (!t || !s) return;
+    if (t.subject.fixedPivot) {
+      const next = t.subject.swap?.();
+      if (!next) return;
+      this.target = { ...t, subject: next };
+      this.state = rotateStart(next.center, next.base, { minR: this.minR });
+      return;
+    }
+    this.state = rotatePickPivot(s);
+  }
   step(deg: number): PlanOp | null { if (!this.state) return null; this.state = rotateStep(this.state, deg); return this.op(); }
 
-  /** Felder der Maßeingabe: Winkel (Richtung der Möbellänge in der Ansicht) und Drehung (gegen den Uhrzeigersinn positiv) */
+  /** Felder der Maßeingabe: Winkel (Richtung des Bauteils in der Ansicht) und Drehung (gegen den Uhrzeigersinn positiv) */
   fields(): DimField[] {
     const t = this.target, s = this.state;
     if (!t || !s) return [];
-    const rot = ((t.f.rotation + s.delta) * Math.PI) / 180;
+    const rot = ((t.subject.base + s.delta) * Math.PI) / 180;
     return [
       { key: 'angle', unit: '°', value: norm360(viewDeg(t.view, [Math.cos(rot), Math.sin(rot)])) },
       { key: 'rotate', unit: '°', value: roundDeg(s.delta * viewSense(t.view)) }
@@ -87,22 +97,24 @@ export class RotateMode {
     if (!t || !s) return null;
     let delta: number;
     if (key === 'rotate') delta = value * viewSense(t.view);
-    else { const d = modelDirOf(t.view, value); delta = deltaForAngle(t.f.rotation, (Math.atan2(d[1], d[0]) * 180) / Math.PI); }
+    else { const d = modelDirOf(t.view, value); delta = deltaForAngle(t.subject.base, (Math.atan2(d[1], d[0]) * 180) / Math.PI); }
     this.state = rotateTyped(s, delta);
     return this.op();
   }
 
-  /** Darstellung (gebäudelokal): Drehpunkt, Bezugs- und Zeigerstrahl, Fangart, Hilfslinien */
-  feedback(): { pivot: PtM; ref: PtM | null; pointer: PtM | null; phase: RotateState['phase']; kind: SnapKind | null; marker: PtM | null; guides: { a: PtM; b: PtM; kind: SnapKind }[] } | null {
+  /** Darstellung (gebäudelokal): Drehpunkt, Bezugs- und Zeigerstrahl, Fangart, Hilfslinien; bei Wänden die gedrehte Achse */
+  feedback(): { pivot: PtM; ref: PtM | null; pointer: PtM | null; phase: RotateState['phase']; kind: SnapKind | null; marker: PtM | null; guides: { a: PtM; b: PtM; kind: SnapKind }[]; end: PtM | null } | null {
     const t = this.target, s = this.state;
     if (!t || !s) return null;
     const B = (p: readonly number[]): PtM => fpModelToBuilding(t.part.frame, [p[0]!, p[1]!]);
     const g = s.snap?.cand ? angleGuides(t.part, s.pivot, s.snap.cand) : [];
     const kind = s.snap?.kind ?? null;
+    const end = t.subject.endAt ? t.subject.endAt(s.delta) : null;
     return {
       pivot: B(s.pivot), ref: s.ref ? B(s.ref) : null, pointer: s.pointer ? B(s.pointer) : null, phase: s.phase, kind,
       marker: g[1] ? g[1].b : null,
-      guides: kind ? g.map((x) => ({ ...x, kind })) : []
+      guides: kind ? g.map((x) => ({ ...x, kind })) : [],
+      end: end ? B(end) : null
     };
   }
 }

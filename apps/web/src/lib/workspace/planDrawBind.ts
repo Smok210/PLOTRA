@@ -1,0 +1,332 @@
+// Anbindung der Zeichenwerkzeuge (planDraw.ts) an das Bauteilmodell (Dok. 57 E3): Fang der Zeichenpunkte und Knotengriffe,
+// Wände aus fertigen Zügen (`wall.draw`, Teile auf bestehenden Wänden ausgeschnitten), Prüfung auf einer Kopie mit Grund der Ablehnung,
+// Drehen einer Wand um ein Ende (`node.move` des anderen Endes). Reine Funktionen auf einem Teilstück (Modellrahmen).
+
+import type { FpModel, FpModelPt, FpUnit, FpVariant } from './floorPlanDto';
+import type { PlanOp } from './planEditTypes';
+import { applyPlanOps } from './planEdit';
+import { toLocal, WALL_GRID_M } from './planWall';
+import { graphCapable, nodeLock } from './planGraphOps';
+import { graphAndFaces } from '../planGraph/faces';
+import { hostOf, wallAxis } from '../planGraph/graph';
+import { lastGraphFailure } from '../planGraph/sync';
+import { closestOnSegment, lineIntersect, snapAngle, snapPoint, type AngleCandidate, type SnapKind, type SnapPt, type SnapResult, type SnapSegment } from './planSnap';
+import type { SnapGeom, SnapOpts } from './planSnapBind';
+import { polar, segLen, trimSegment, MIN_PIECE_M, type DPt, type Seg } from './planDraw';
+import { normDelta, rotatePoint } from './planRotate';
+import type { RotateSubject } from './planRotateBind';
+
+type P = [number, number];
+
+/** Wandstärken zur Wahl beim Zeichnen (m): Ausbauwand, Mauerwerk 11,5 / 17,5 / 24 cm – wie die Wandarten des Generators */
+export const DRAW_THICKNESSES = [0.1, 0.115, 0.175, 0.24] as const;
+export const DEFAULT_DRAW_THICKNESS = 0.1;
+/** Wandarten, die eine neue Wand nicht kreuzen darf (wie planGraph/ops.ts) */
+const NO_CROSS: ReadonlySet<string> = new Set(['aussen', 'trenn', 'kern', 'schacht', 'bruestung']);
+/** Knoten an diesen Wandarten bleiben fest (wie planGraphOps.ts) */
+const FIXED_KINDS: ReadonlySet<string> = new Set(['aussen', 'bruestung', 'kern', 'schacht']);
+const MIN_JOINT_DEG = 15;
+
+const r4 = (n: number): number => Math.round(n * 10000) / 10000;
+const rp = (p: DPt): P => [r4(p[0]), r4(p[1])];
+const dist = (a: DPt, b: DPt): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const unitOf = (a: DPt, b: DPt): P => { const l = dist(a, b) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+const degOf = (a: DPt, b: DPt): number => (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+
+const kindsOf = (o: SnapOpts): Set<SnapKind> => (o.free ? new Set() : new Set(o.objectOff ? [...o.kinds].filter((x) => x === 'grid') : o.kinds));
+
+// ---- Teilstück unter dem Zeiger ----
+
+/** Liegt q (Modellrahmen) in einem Raum des Teilstücks bzw. nahe einer seiner Wände? 2 = im Raum, 1 = nahe einer Wand, 0 = nein */
+export function partHit(part: FpModel, units: readonly FpUnit[], q: DPt): 0 | 1 | 2 {
+  const inRing = (L: readonly DPt[], p: DPt) => { let c = false; for (let i = 0, j = L.length - 1; i < L.length; j = i++) { const a = L[i]!, b = L[j]!; if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+  // Räume der Variante, die zu diesem Teilstück gehören (Schildpunkt eines seiner Räume liegt darin)
+  for (const u of units) for (const r of u.rooms) {
+    const L = r.polygon.map((p) => toLocal(part.frame, p));
+    if (inRing(L, q) && part.rooms.some((x) => inRing(L, x.at))) return 2;
+  }
+  for (const w of part.walls) if (closestOnSegment(q, w.a, w.b).d <= w.thickness / 2 + 0.3) return 1;
+  return 0;
+}
+
+// ---- Fang beim Zeichnen ----
+
+export interface DrawSnapCtx {
+  geom: SnapGeom;
+  /** Hilfslinien (Modellrahmen dieses Teilstücks) */
+  guides: readonly SnapSegment[];
+  /** bisher gesetzte Punkte des Zugs (fangen als Endpunkte, ihre Abschnitte als Kanten) */
+  pts: readonly DPt[];
+  /** Bezugspunkt (letzter Punkt bzw. Startpunkt des Rechtecks); ohne ihn entfallen Lot, Winkel, Parallele */
+  base: DPt | null;
+  /** Richtung der Kante beim Rechteck (Tiefe quer dazu) */
+  rectEdge?: readonly [DPt, DPt] | null;
+}
+/** Richtungen der Wände in 3 m um den Bezugspunkt (für „parallel/rechtwinklig“) */
+function nearDirs(geom: SnapGeom, base: DPt, reach = 3): SnapPt[] {
+  const out: P[] = [];
+  for (const s of geom.segments) {
+    if (s.role !== 'axis' || closestOnSegment(base, s.a, s.b).d > reach) continue;
+    const u = unitOf(s.a, s.b);
+    if (!out.some((d) => Math.abs(d[0] * u[1] - d[1] * u[0]) < 0.004)) out.push(u);
+    if (out.length >= 8) break;
+  }
+  return out;
+}
+
+/**
+ * Zeichenpunkt fangen: Endpunkte, Schnitt, Mitte, Lot vom letzten Punkt, Wandfläche, Fluchten, parallel/rechtwinklig zum letzten
+ * Abschnitt und zu Wänden in der Nähe, Fassadenwinkel. Ohne Objektfang polar: Richtung frei auf 0,1°, Länge im Raster (62,5 mm,
+ * wenn „Raster“ an ist) bzw. auf den Millimeter.
+ */
+export function snapDrawPoint(ctx: DrawSnapCtx, q: DPt, o: SnapOpts): SnapResult {
+  const kinds = kindsOf(o);
+  const grid = kinds.has('grid');
+  kinds.delete('grid');
+  const segs: SnapSegment[] = [...ctx.geom.segments, ...ctx.guides];
+  for (let i = 1; i < ctx.pts.length; i++) segs.push({ a: ctx.pts[i - 1]!, b: ctx.pts[i]!, role: 'edge' });
+  const base = ctx.base;
+  const refDirs: SnapPt[] = [];
+  const n = ctx.pts.length;
+  if (n >= 2) refDirs.push(unitOf(ctx.pts[n - 2]!, ctx.pts[n - 1]!));
+  if (base) refDirs.push(...nearDirs(ctx.geom, base));
+  const none = (p: P): SnapResult => ({ point: p, delta: [p[0] - q[0], p[1] - q[1]], kind: grid ? 'grid' : null, handle: 0, marker: null, dir: null, guides: [] });
+  // Rechtecktiefe: nur quer zur Kante
+  if (ctx.rectEdge) {
+    const [a, b] = ctx.rectEdge;
+    const u = unitOf(a, b), nn: P = [-u[1], u[0]];
+    const r = kinds.size ? snapPoint({ pointer: q, segments: segs, points: ctx.pts, kinds, scale: o.scale, radiusPx: o.radiusPx, constraint: { origin: b, dir: nn }, trackDirs: ctx.geom.trackDirs }) : null;
+    if (r?.kind) return r;
+    const t = (q[0] - b[0]) * nn[0] + (q[1] - b[1]) * nn[1];
+    const step = grid ? WALL_GRID_M : 0.001;
+    const tt = Math.round(t / step) * step;
+    return none([b[0] + nn[0] * tt, b[1] + nn[1] * tt]);
+  }
+  if (kinds.size) {
+    const r = snapPoint({
+      pointer: q, segments: segs, points: ctx.pts, kinds, scale: o.scale, radiusPx: o.radiusPx,
+      base, refDirs, angles: { extraDeg: ctx.geom.facadeDeg }, trackDirs: ctx.geom.trackDirs, grid: null
+    });
+    if (r.kind) return r;
+  }
+  if (base) return none(polar(base, q, grid ? WALL_GRID_M : 0.001));
+  return none([Math.round(q[0] * 1000) / 1000, Math.round(q[1] * 1000) / 1000]);
+}
+
+// ---- Wände aus einem Zug ----
+
+/**
+ * `wall.draw`-Operationen eines fertigen Zugs: jeder Abschnitt ohne die Teile auf bestehenden Wänden (Rechteck an einer Wand), Stücke
+ * unter 5 cm entfallen. Mit Tür: in das längste Stück (ab 1,4 m) – dort, wo es den Raum teilt, setzt der Graph sie hin.
+ */
+export function drawOps(part: FpModel, segs: readonly Seg[], thickness: number, idOf: (i: number) => string, door: boolean): PlanOp[] {
+  const walls = part.walls.filter((w) => w.kind !== 'virtuell' && w.thickness > 0);
+  const pieces: Seg[] = [];
+  for (const s of segs) pieces.push(...trimSegment(s[0], s[1], thickness, walls));
+  let doorAt = -1;
+  if (door) pieces.forEach((s, i) => { if (segLen(s) >= 1.4 && (doorAt < 0 || segLen(s) > segLen(pieces[doorAt]!))) doorAt = i; });
+  return pieces.filter((s) => segLen(s) >= MIN_PIECE_M).map((s, i) => ({
+    op: 'wall.draw', id: idOf(i), a: rp(s[0]), b: rp(s[1]),
+    ...(Math.abs(thickness - DEFAULT_DRAW_THICKNESS) > 1e-6 ? { thickness } : {}),
+    ...(i === doorAt ? { door: true } : {})
+  }));
+}
+
+// ---- Prüfung ----
+
+/** Grund, warum eine Wand-Operation nicht greift (Schlüssel; die Oberfläche übersetzt) */
+export type DrawReason = 'locked' | 'cross' | 'flat' | 'overlap' | 'short' | 'outside' | 'vanish' | 'sliver' | 'units' | 'fixed' | 'other';
+export const DRAW_REASON_TEXT: Record<DrawReason, string> = {
+  locked: 'Not available on this plan yet: the wall graph cannot represent its oblique corners.',
+  cross: 'Crosses an exterior, party or core wall.',
+  flat: 'Meets a wall at less than 15°.',
+  overlap: 'Lies on an existing wall.',
+  short: 'Too short.',
+  outside: 'Outside of an apartment.',
+  vanish: 'A room would disappear.',
+  sliver: 'Would leave a sliver of less than 0.3 m².',
+  units: 'Would join rooms of different apartments.',
+  fixed: 'This end is fixed to an exterior, core or shaft wall.',
+  other: 'Not possible here.'
+};
+
+/** Strecken schneiden sich im Inneren der ersten (Enden ausgenommen, `tol` m) */
+function crossesInside(a: DPt, b: DPt, c: DPt, d: DPt, tol = 0.02): boolean {
+  const L = dist(a, b);
+  const x = lineIntersect(a, [b[0] - a[0], b[1] - a[1]], c, [d[0] - c[0], d[1] - c[1]]);
+  return !!x && x.s * L > tol && x.s * L < L - tol && x.r >= -1e-9 && x.r <= 1 + 1e-9;
+}
+
+/** geometrischer Grund für eine abgelehnte neue Wand (vor der Raumableitung), sonst null */
+export function drawGeomReason(part: FpModel, a: DPt, b: DPt, thickness = DEFAULT_DRAW_THICKNESS): DrawReason | null {
+  if (dist(a, b) < 0.1) return 'short';
+  const u = unitOf(a, b);
+  for (const w of part.walls) {
+    if (w.kind === 'virtuell') continue;
+    if (NO_CROSS.has(w.kind) && crossesInside(a, b, w.a, w.b)) return 'cross';
+  }
+  if (!trimSegment(a, b, thickness, part.walls.filter((w) => w.kind !== 'virtuell' && w.thickness > 0)).length) return 'overlap';
+  const sinMin = Math.sin((MIN_JOINT_DEG * Math.PI) / 180);
+  for (const e of [a, b]) for (const w of part.walls) {
+    if (w.kind === 'virtuell' || !(w.thickness > 0)) continue;
+    const c = closestOnSegment(e, w.a, w.b);
+    if (c.d > w.thickness / 2 + 0.05) continue;
+    const s = Math.abs(u[0] * unitOf(w.a, w.b)[1] - u[1] * unitOf(w.a, w.b)[0]);
+    if (s < sinMin && s > Math.sin(Math.PI / 180)) return 'flat';
+  }
+  return null;
+}
+
+const reasonOfFailure = (why: string | null): DrawReason => {
+  if (!why) return 'outside';
+  if (why.startsWith('vanish')) return 'vanish';
+  if (why.startsWith('sliver') || why.startsWith('noclear') || why.startsWith('pinched')) return 'sliver';
+  if (why.startsWith('units')) return 'units';
+  return 'other';
+};
+
+/**
+ * Operationen `add` nacheinander auf Ausgangsfassung + `ops` prüfen (eine Kopie, wie planEditor.push): je Operation null (greift) bzw.
+ * der Grund. Abgelehnte zählen für die folgenden nicht. `skipped0` = übersprungene Operationen von `ops` allein (wenn bekannt).
+ */
+export function checkOps(base: FpVariant, ops: readonly PlanOp[], add: readonly PlanOp[], part: FpModel | null, skipped0?: number): (DrawReason | null)[] {
+  drawWhy = null;
+  if (!add.length) return [];
+  const sk0 = skipped0 ?? applyPlanOps(base, ops).skipped;
+  if (part && !graphCapable(part, base.units)) return add.map(() => 'locked');
+  if (applyPlanOps(base, [...ops, ...add]).skipped === sk0) return add.map(() => null);
+  const acc: PlanOp[] = [...ops];
+  return add.map((op) => {
+    const r = applyPlanOps(base, [...acc, op]);
+    if (r.skipped === sk0) { acc.push(op); return null; }
+    const why = lastGraphFailure;
+    if (op.op === 'wall.draw' && part) {
+      const geom = drawGeomReason(part, op.a, op.b, op.thickness);
+      if (geom) return geom;
+    }
+    // Knoten an einer Außen-, Kern- oder Schachtwand: graphMoveNode lehnt ohne Raumableitung ab
+    if (op.op === 'node.move' && !why) return 'fixed';
+    if (drawWhy === null) drawWhy = why;
+    return reasonOfFailure(why);
+  });
+}
+
+/** Rohgrund des Wandgraphen zur ersten abgelehnten Operation der letzten `checkOps`-Prüfung (für den genauen Hinweistext, planGraph/reasons) */
+export let drawWhy: string | null = null;
+
+// ---- Knoten des Wandgraphen ----
+
+/** Enden einer Wand im Wandgraphen (Achsknoten): Lage, verschiebbar, T-Stoß mit Achse der Trägerwand */
+export interface WallEnd { p: P; movable: boolean; host: { A: P; B: P } | null; other: P }
+export function wallEnds(part: FpModel, wallId: string): [WallEnd, WallEnd] | null {
+  const { g } = graphAndFaces(part.walls as never);
+  const w = g.walls.get(wallId);
+  if (!w) return null;
+  const end = (id: string, other: string): WallEnd => {
+    const n = g.nodes.get(id)!;
+    const at = [...g.walls.values()].filter((x) => x.a === id || x.b === id);
+    const h = hostOf(g, id);
+    const ax = h ? wallAxis(g, h) : null;
+    // E3a: Knoten an einer gerade durchlaufenden Fassade gleiten längs der Fassade; Kern, Ecken des Baukörpers und Brandwände bleiben fest
+    const lk = nodeLock(part, g, id);
+    const slide = !ax && lk.slide ? { A: [lk.slide.p[0], lk.slide.p[1]] as P, B: [lk.slide.p[0] + lk.slide.d[0], lk.slide.p[1] + lk.slide.d[1]] as P } : null;
+    const movable = lk.movable && (!!slide || !!ax || !at.some((x) => FIXED_KINDS.has(x.kind)));
+    return { p: [n.p[0], n.p[1]], movable, host: ax ? { A: [ax.A[0], ax.A[1]], B: [ax.B[0], ax.B[1]] } : slide, other: [g.nodes.get(other)!.p[0], g.nodes.get(other)!.p[1]] };
+  };
+  return [end(w.a, w.b), end(w.b, w.a)];
+}
+
+export interface NodeDragCtx { geom: SnapGeom; end: WallEnd; wallId: string }
+/**
+ * Knotengriff ziehen: Ziel gefangen wie ein Zeichenpunkt (Bezug = anderes Wandende: Lot, Winkel, parallel); ein T-Stoß gleitet nur längs
+ * seiner Trägerwand. Ergebnis: `node.move` (null ohne Bewegung).
+ */
+export function snapNodeDrag(ctx: NodeDragCtx, q: DPt, o: SnapOpts): { op: PlanOp | null; snap: SnapResult; to: P } {
+  const kinds = kindsOf(o);
+  const grid = kinds.has('grid');
+  kinds.delete('grid');
+  const { end } = ctx;
+  let snap: SnapResult | null = null;
+  let to: P;
+  if (end.host) {
+    const d = unitOf(end.host.A, end.host.B);
+    if (kinds.size) snap = snapPoint({ pointer: q, segments: ctx.geom.segments, kinds, scale: o.scale, radiusPx: o.radiusPx, base: end.other, refDirs: [], angles: { extraDeg: ctx.geom.facadeDeg }, constraint: { origin: end.host.A, dir: d }, trackDirs: ctx.geom.trackDirs });
+    if (snap?.kind) to = snap.point;
+    else {
+      const step = grid ? WALL_GRID_M : 0.001;
+      const t = (q[0] - end.p[0]) * d[0] + (q[1] - end.p[1]) * d[1];
+      const tt = Math.round(t / step) * step;
+      to = [end.p[0] + d[0] * tt, end.p[1] + d[1] * tt];
+    }
+  } else {
+    snap = snapDrawPoint({ geom: ctx.geom, guides: [], pts: [], base: end.other }, q, o);
+    to = snap.point;
+  }
+  const res = snap ?? { point: to, delta: [to[0] - q[0], to[1] - q[1]] as [number, number], kind: null, handle: 0, marker: null, dir: null, guides: [] };
+  const t = rp(to);
+  return { op: dist(t, end.p) < 5e-4 ? null : { op: 'node.move', id: ctx.wallId, p: rp(end.p), to: t }, snap: res, to: t };
+}
+
+// ---- Wand drehen ----
+
+/** Wände in dieser Entfernung vom Drehpunkt bzw. freien Ende zählen für den Winkelfang (m) */
+export const WALL_ROTATE_REACH_M = 4;
+
+/**
+ * Drehen einer Wand um eines ihrer Enden (`pivotEnd` 0 = Anfang, 1 = Ende im Graphen): das andere Ende wandert als `node.move`
+ * auf dem Kreis um den Drehpunkt; ist es ein T-Stoß, gleitet es auf seiner Trägerwand (Schnitt des gedrehten Strahls mit ihr).
+ * Winkelfang: parallel bzw. rechtwinklig zu Wänden in Reichweite, Fassadenwinkel. null, wenn das freie Ende fest ist.
+ */
+export function wallRotateSubject(part: FpModel, wallId: string, pivotEnd: 0 | 1): RotateSubject | null {
+  const ends = wallEnds(part, wallId);
+  if (!ends) return null;
+  const pivot = ends[pivotEnd].p, free = ends[1 - pivotEnd]!;
+  if (!free.movable) return null;
+  const base = degOf(pivot, free.p);
+  const L = dist(pivot, free.p);
+  return {
+    center: pivot,
+    base,
+    period: 90,
+    fixedPivot: true,
+    candidates: () => {
+      const out: AngleCandidate[] = [];
+      for (const w of part.walls) {
+        if (w.id === wallId || w.kind === 'virtuell' || dist(w.a, w.b) < 1e-6) continue;
+        // Wände, die am freien Ende hängen, drehen mit – als Bezug taugen sie nicht
+        if (Math.min(dist(w.a, free.p), dist(w.b, free.p)) < w.thickness / 2 + 0.2) continue;
+        const d = Math.min(closestOnSegment(pivot, w.a, w.b).d, closestOnSegment(free.p, w.a, w.b).d) - w.thickness / 2;
+        if (d > WALL_ROTATE_REACH_M) continue;
+        out.push({ deg: degOf(w.a, w.b), kind: w.kind === 'aussen' ? 'angle' : 'parallel', ref: { a: w.a, b: w.b } });
+      }
+      return out;
+    },
+    endAt,
+    op: (delta) => {
+      if (Math.abs(normDelta(delta)) < 1e-6) return null;
+      const to = endAt(delta);
+      return to ? { op: 'node.move', id: wallId, p: rp(free.p), to: rp(to) } : null;
+    },
+    swap: () => wallRotateSubject(part, wallId, pivotEnd === 0 ? 1 : 0)
+  };
+  function endAt(delta: number): P | null {
+      const q = rotatePoint(free.p, pivot, delta);
+      if (!free.host) return [q[0], q[1]];
+      const x = lineIntersect(pivot, [q[0] - pivot[0], q[1] - pivot[1]], free.host.A, [free.host.B[0] - free.host.A[0], free.host.B[1] - free.host.A[1]]);
+      // Schnitt vor dem Drehpunkt, auf der Trägerwand und nicht beliebig weit weg
+      if (!x || x.s <= 0 || x.r < 0 || x.r > 1 || x.s * L > L + 20) return null;
+      return [x.x[0], x.x[1]];
+  }
+}
+
+/** Winkelfang für eine Wand (Kanten in beiden Richtungen: parallel oder rechtwinklig) */
+export const wallAngleSnap = (cands: readonly AngleCandidate[], kinds: ReadonlySet<SnapKind>) => (d: number) => snapAngle(d, cands, { kinds, period: 90 });
+
+/** Grund der zuletzt im Graphen abgelehnten Operation (gleich nach der Rechnung lesen, z. B. nach der Vorschau) */
+export function lastReason(op: PlanOp, part: FpModel | null, base?: FpVariant): DrawReason {
+  if (part && base && !graphCapable(part, base.units)) return 'locked';
+  const why = lastGraphFailure;
+  if (op.op === 'wall.draw' && part) return drawGeomReason(part, op.a, op.b, op.thickness) ?? reasonOfFailure(why);
+  if (op.op === 'node.move' && !why) return 'fixed';
+  return reasonOfFailure(why);
+}

@@ -47,6 +47,11 @@ export function effectivePlans(b: BuildingObject, applyEdits = true): EffectiveP
     const cur = byBlock.get(f.blockIndex);
     byBlock.set(f.blockIndex, { blockIndex: f.blockIndex, plan: cur?.plan ?? stubPlan(b.id, f.blockIndex, f.base), variant: f.base, base: f.base, edited: true, frozenOnly: !cur, editKey: '', computed: cur?.computed ?? null });
   }
+  // alles zurückgenommen: ohne berechneten Plan gilt die Ausgangsfassung weiter (nicht als bearbeitet)
+  for (const f of planEditor.emptyBases(b.id)) {
+    if (byBlock.has(f.blockIndex)) continue;
+    byBlock.set(f.blockIndex, { blockIndex: f.blockIndex, plan: stubPlan(b.id, f.blockIndex, f.base), variant: f.base, base: f.base, edited: false, frozenOnly: true, editKey: '', computed: null });
+  }
   const out = [...byBlock.values()].sort((a, c) => a.blockIndex - c.blockIndex);
   if (!applyEdits) return out;
   return out.map((x) => {

@@ -6,6 +6,12 @@
  * Wände mit roomLeft/roomRight, Räume mit Typ und Fläche). Beispiel: „Wand zwischen BAD und WOHNEN: BAD +0,50 m tiefer“. Dazu
  * Kontextmerkmale ohne Ortsbezug (Wohnungstyp, Feldmaße, Gebäudetiefe, Erschließung …) und die Ebenen Büro bzw. global.
  *
+ * Raumvergleich (Dok. 57 E4): Rechnet der Server die Bearbeitung nach (lib/planReplay.ts), kommen die Raum-Signale aus dem Vergleich
+ * der Ergebnisse vorher/nachher statt aus der Deutung einzelner Operationen – Fläche (room.area aus der tatsächlichen Flächenänderung
+ * jedes Raums, auch über Knoten und gezeichnete Wände), geteilt (room.split mit Flächenanteilen), verbunden (room.merge), Raumart
+ * (room.retype), Wohnungstyp (unit.retype, nur Protokoll) und Möbel (nur Operationen mit tatsächlicher Wirkung, Raum aus dem
+ * Ergebnis). Signalformat und Beiträge zu den Präferenzen bleiben gleich. Ohne Nachrechnung (Ausgangsfassung ohne Modell) wie bisher.
+ *
  * L-b Präferenzen: Signale werden je Büro und global zu Faktoren verdichtet, die der Generator versteht (ProjectSettings.learned):
  *   - room:<TYP>      Faktor auf das Raumgrößen-Ziel des Raumtyps (Wände, die einen Raum wiederholt vergrößern bzw. verkleinern)
  *   - weight:s_circ   kompakte Erschließung (Diele/Flur wiederholt verkleinert ⇒ Gewicht höher, vergrößert ⇒ niedriger)
@@ -31,6 +37,7 @@ import type { UserRow } from './auth.js';
 import { nowIso } from './ids.js';
 import { sendMail } from './mail.js';
 import type { PlanOp } from './planEdits.js';
+import { diffPlanRooms, type PlanRoomDiff, type PlanState, type RoomRef } from '@plotra/planedit';
 
 /* ---------------- Einstellungen, Büro ---------------- */
 
@@ -109,6 +116,8 @@ interface BaseIndex {
   unitCount: number;
   /** Modellraum an einem Punkt im Modellrahmen (Wandgraph-Operationen tragen Koordinaten statt Raumkennungen) */
   roomAt: (p: [number, number]) => MRoom | undefined;
+  /** Räume, die eine Wand von a nach b (Modellrahmen) ganz durchquert, mit den Flächenanteilen beiderseits (Raumvergleich ohne Graph) */
+  splitBy: (a: [number, number], b: [number, number]) => { room: MRoom; shares: [number, number] }[];
 }
 
 const xy = (p: Pt2): { x: number; y: number } => (Array.isArray(p) ? { x: p[0], y: p[1] } : p);
@@ -117,7 +126,7 @@ const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 function indexBase(base: unknown): BaseIndex {
   const b = (base && typeof base === 'object' ? base : {}) as { model?: unknown; units?: unknown; outline?: unknown };
   const parts = arr<Record<string, unknown>>(b.model);
-  const idx: BaseIndex = { walls: new Map(), rooms: new Map(), doors: new Map(), furniture: new Map(), windows: new Map(), units: new Map(), outline: arr(b.outline), access: null, unitCount: 0, roomAt: () => undefined };
+  const idx: BaseIndex = { walls: new Map(), rooms: new Map(), doors: new Map(), furniture: new Map(), windows: new Map(), units: new Map(), outline: arr(b.outline), access: null, unitCount: 0, roomAt: () => undefined, splitBy: () => [] };
   // Raum an einem Modellpunkt: Polygon der Variante (gebäudelokal) über den Rahmen des Teilstücks, Modellraum über seinen Schildpunkt
   const polys = arr<{ rooms?: { polygon?: { x: number; y: number }[] }[] }>(b.units).flatMap((u) => arr<{ polygon?: { x: number; y: number }[] }>(u.rooms).map((r) => arr<{ x: number; y: number }>(r.polygon)));
   const frames = parts.map((p) => p.frame as { o: { x: number; y: number }; ox: { x: number; y: number }; oy: { x: number; y: number } } | undefined);
@@ -133,6 +142,23 @@ function indexBase(base: unknown): BaseIndex {
     }
     return undefined;
   };
+  idx.splitBy = (a, bq) => {
+    const out: { room: MRoom; shares: [number, number] }[] = [];
+    for (let k = 0; k < parts.length; k++) {
+      const f = frames[k];
+      if (!f?.o || !f.ox || !f.oy) continue;
+      const A = toB(f, a), B = toB(f, bq);
+      for (const poly of polys) {
+        if (poly.length < 3) continue;
+        const room = arr<MRoom & { at?: [number, number] }>(parts[k]!.rooms).find((r) => Array.isArray(r.at) && inPoly(toB(f, r.at), poly));
+        if (!room) continue;
+        const sp = splitShares(poly, A, B, inPoly);
+        if (sp) out.push({ room, shares: sp });
+      }
+      if (out.length) break;
+    }
+    return out;
+  };
   for (const p of parts) {
     for (const w of arr<MWall>(p.walls)) if (w && typeof w.id === 'string') idx.walls.set(w.id, w);
     for (const r of arr<MRoom>(p.rooms)) if (r && typeof r.id === 'string') idx.rooms.set(r.id, r);
@@ -146,6 +172,67 @@ function indexBase(base: unknown): BaseIndex {
   const types = new Set([...idx.rooms.values()].map((r) => r.type));
   idx.access = types.has('GALLERY') ? 'laubengang' : types.has('CORRIDOR') ? 'mittelgang' : types.has('LANDING') ? 'spaenner' : null;
   return idx;
+}
+
+/** Wand ganz quer durch einen Raum: so nah (m) müssen ihre Enden am Raumpolygon liegen (halbe Wandstärken + Fang) */
+const SPLIT_REACH_M = 0.25;
+/** kürzeste Sehne, die als Teilung zählt */
+const SPLIT_MIN_M = 0.3;
+
+/**
+ * Teilt die Strecke A–B (gebäudelokal) das Polygon? Längste Sehne der Strecke im Polygon, deren Enden am Rand liegen (Schnittpunkt
+ * mit einer Kante bzw. Streckenende höchstens SPLIT_REACH_M vom Rand) – dann die Flächenanteile links und rechts der Geraden durch
+ * die Sehne (Halbebenen-Schnitt; bei L-förmigen Räumen, deren anderer Schenkel die Gerade kreuzt, eine Näherung). Sonst null.
+ */
+export function splitShares(poly: { x: number; y: number }[], A: { x: number; y: number }, B: { x: number; y: number }, inside: (q: { x: number; y: number }, r: { x: number; y: number }[]) => boolean): [number, number] | null {
+  const dx = B.x - A.x, dy = B.y - A.y, L = Math.hypot(dx, dy);
+  if (!(L > SPLIT_MIN_M)) return null;
+  const at = (s: number) => ({ x: A.x + dx * s, y: A.y + dy * s });
+  const ss: number[] = [0, 1];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i]!, q = poly[(i + 1) % poly.length]!;
+    const ex = q.x - p.x, ey = q.y - p.y;
+    const det = dx * ey - dy * ex;
+    if (Math.abs(det) < 1e-12) continue;
+    const s = ((p.x - A.x) * ey - (p.y - A.y) * ex) / det, t = ((p.x - A.x) * dy - (p.y - A.y) * dx) / det;
+    if (s > 0 && s < 1 && t >= 0 && t <= 1) ss.push(s);
+  }
+  ss.sort((x, y) => x - y);
+  const segDist = (q: { x: number; y: number }) => {
+    let m = Infinity;
+    for (let i = 0; i < poly.length; i++) {
+      const p = poly[i]!, r = poly[(i + 1) % poly.length]!;
+      const ex = r.x - p.x, ey = r.y - p.y, l2 = ex * ex + ey * ey;
+      const t = l2 > 0 ? Math.max(0, Math.min(1, ((q.x - p.x) * ex + (q.y - p.y) * ey) / l2)) : 0;
+      m = Math.min(m, Math.hypot(q.x - p.x - ex * t, q.y - p.y - ey * t));
+    }
+    return m;
+  };
+  let best: [number, number] | null = null;
+  for (let i = 0; i + 1 < ss.length; i++) {
+    const s0 = ss[i]!, s1 = ss[i + 1]!;
+    if ((s1 - s0) * L < SPLIT_MIN_M || !inside(at((s0 + s1) / 2), poly)) continue;
+    const onRim = (s: number) => (s > 0 && s < 1) || segDist(at(s)) <= SPLIT_REACH_M;
+    if (onRim(s0) && onRim(s1) && (!best || s1 - s0 > best[1] - best[0])) best = [s0, s1];
+  }
+  if (!best) return null;
+  // Halbebene links der Geraden (Sutherland–Hodgman)
+  const side = (q: { x: number; y: number }) => dx * (q.y - A.y) - dy * (q.x - A.x);
+  const clip = (sgn: 1 | -1) => {
+    const out: { x: number; y: number }[] = [];
+    for (let i = 0; i < poly.length; i++) {
+      const p = poly[i]!, q = poly[(i + 1) % poly.length]!;
+      const sp = sgn * side(p), sq = sgn * side(q);
+      if (sp >= 0) out.push(p);
+      if (sp >= 0 !== sq >= 0) { const k = sp / (sp - sq); out.push({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k }); }
+    }
+    return out;
+  };
+  const area = (r: { x: number; y: number }[]) => Math.abs(r.reduce((t, p, i) => t + p.x * r[(i + 1) % r.length]!.y - r[(i + 1) % r.length]!.x * p.y, 0)) / 2;
+  const l = area(clip(1)), r = area(clip(-1));
+  if (!(l + r > 0)) return null;
+  const a = l / (l + r);
+  return [Math.round(Math.min(a, 1 - a) * 1000) / 1000, Math.round(Math.max(a, 1 - a) * 1000) / 1000];
 }
 
 const round = (v: number, step: number) => Math.round(v / step) * step;
@@ -285,7 +372,7 @@ export interface FeedbackSignal {
   signal: 'room.area' | 'room.retype' | 'room.rename' | 'furniture.remove' | 'furniture.move' | 'door.flip' | 'door.move' | 'wall.move'
     | 'room.merge' | 'room.split' | 'door.add' | 'door.remove' | 'furniture.add' | 'furniture.swap'
     | 'window.move' | 'window.resize' | 'window.add' | 'window.remove' | 'window.set' | 'door.set' | 'door.rehost'
-    | 'node.move' | 'wall.split';
+    | 'node.move' | 'wall.split' | 'unit.retype';
   elementId: string;
   roomType: string | null;
   otherType: string | null;
@@ -311,7 +398,7 @@ const pct = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.round(Ma
  * ≈ Versatz × Wandlänge (die Kette kann länger sein – Näherung); positive Verschiebung längs der linken Normalen a→b verkleinert den
  * linken Raum. Kontext ohne Ortsbezug.
  */
-export function deriveSignals(base: unknown, prevOps: PlanOp[], nextOps: PlanOp[], extraContext: Record<string, unknown> = {}): FeedbackSignal[] {
+export function deriveSignals(base: unknown, prevOps: PlanOp[], nextOps: PlanOp[], extraContext: Record<string, unknown> = {}, plans?: { prev: PlanState; next: PlanState }): FeedbackSignal[] {
   const idx = indexBase(base);
   const before = netEffect(prevOps);
   const after = netEffect(nextOps);
@@ -336,13 +423,37 @@ export function deriveSignals(base: unknown, prevOps: PlanOp[], nextOps: PlanOp[
   };
   const out: FeedbackSignal[] = [];
   const keys = [...new Set([...before.keys(), ...after.keys()])].sort();
-  for (const key of keys) {
+  const changed = keys.filter((k) => JSON.stringify(before.get(k)) !== JSON.stringify(after.get(k)));
+  const cmp = plans ? compared(idx, plans, changed, after, ctxBase, unitCtx) : null;
+  if (cmp) out.push(...cmp.signals);
+  for (const key of changed) {
     const a = before.get(key);
     const b = after.get(key);
-    if (JSON.stringify(a) === JSON.stringify(b)) continue;
     const sep = key.indexOf(':');
     const kind = key.slice(0, sep);
     const id = key.slice(sep + 1);
+    if (cmp) {
+      // Raumvergleich: Flächen, Teilen, Verbinden und Raumart kommen aus cmp; Möbel nur mit tatsächlicher Wirkung
+      if (kind === 'wall' || kind === 'wall.remove' || kind === 'wall.add') continue;
+      // gezeichnete Wand ohne Wirkung (nicht im Ergebnis) bzw. schon als Teilung oder Flächenänderung gemeldet: nichts weiter
+      if (kind === 'wall.draw' && (cmp.used.has(key) || !b || !(plans!.next.parts ?? []).some((p) => p.walls.some((w) => w.id === id || w.id.startsWith(`${id}.`))))) continue;
+      if (kind === 'room' && ((b as { type?: string } | undefined)?.type ?? idx.rooms.get(id)?.type ?? null) !== typeOf(id, before)) continue;
+      const fx = cmp.diff.furniture;
+      if (kind === 'furniture.move' && !fx.moved.some((m) => m.before.id === id)) continue;
+      if (kind === 'furniture.remove' && !(b ? fx.removed.some((f) => f.id === id) : fx.added.some((f) => f.id === id))) continue;
+      if (kind === 'furniture.add' && !fx.added.some((f) => f.id === id)) continue;
+      if (kind === 'furniture.swap' && !fx.swapped.some((m) => m.before.id === id) && !fx.added.some((f) => f.id === id)) continue;
+    }
+    if (kind === 'wall.draw' && cmp) {
+      // gezeichnete Wand ohne Teilung (frei endend bzw. ohne neuen Raum): Protokoll am Raum ihrer Mitte
+      const spec = b as { a: [number, number]; b: [number, number]; type: string | null; door: boolean | null };
+      const len = Math.hypot(spec.b[0] - spec.a[0], spec.b[1] - spec.a[1]);
+      const deg = ((Math.atan2(spec.b[1] - spec.a[1], spec.b[0] - spec.a[0]) * 180) / Math.PI + 360) % 180;
+      const room = idx.roomAt([(spec.a[0] + spec.b[0]) / 2, (spec.a[1] + spec.b[1]) / 2]);
+      const t0 = room ? typeOf(room.id, before) : null;
+      out.push({ op: 'wall.draw', signal: 'room.split', elementId: id, roomType: t0, otherType: spec.type, value: null, valueM: r2(len), dir: 0, label_de: `Wand gezeichnet in ${t0 ?? 'Raum'} (${de(len)} m, ohne Teilung)`, detail: { door: spec.door, lengthM: r2(len), angleDeg: Math.round(deg * 10) / 10, freeEnd: true, compared: true }, context: { ...ctxBase, ...unitCtx(room?.unitId), ...(room?.areaM2 ? { roomAreaM2: r2(round(room.areaM2, 0.05)) } : {}) } });
+      continue;
+    }
     if (kind === 'wall') {
       const d0 = (a as number | undefined) ?? 0;
       const dd = ((b as number | undefined) ?? 0) - d0;
@@ -395,7 +506,9 @@ export function deriveSignals(base: unknown, prevOps: PlanOp[], nextOps: PlanOp[
     } else if (kind === 'furniture.remove' || kind === 'furniture.move') {
       if (kind === 'furniture.move' && after.has(`furniture.remove:${id}`)) continue;
       const f = idx.furniture.get(id);
-      const rtp = typeOf(f?.roomId, after);
+      // Raumvergleich: der Raum, in dem das Möbel nach der Bearbeitung steht (verschoben) bzw. vorher stand (entfernt)
+      const resRoom = cmp ? cmp.furnitureRoom(id, kind === 'furniture.remove' ? 'prev' : 'next') : null;
+      const rtp = resRoom?.type ?? typeOf(f?.roomId, after);
       const room = f?.roomId ? idx.rooms.get(f.roomId) : undefined;
       const removed = kind === 'furniture.remove';
       if (removed && !b) {
@@ -426,15 +539,25 @@ export function deriveSignals(base: unknown, prevOps: PlanOp[], nextOps: PlanOp[
       const t0 = typeOf(spec.roomId, before);
       out.push({ op: 'wall.add', signal: 'room.split', elementId: id, roomType: t0, otherType: spec.type, value: null, valueM: null, dir: 0, label_de: `Raum ${t0 ?? '?'} geteilt${spec.type ? ` (neu: ${spec.type})` : ''}`, detail: { door: spec.door }, context: { ...ctxBase, ...unitCtx(room?.unitId), ...(room?.areaM2 ? { roomAreaM2: r2(round(room.areaM2, 0.05)) } : {}) } });
     } else if (kind === 'wall.draw') {
-      // Raumvergleich ohne Geometrie-Nachvollzug (E4): der Raum an der Mitte der Wand gilt als geteilt; ob die Wand ihn wirklich teilt
-      // (beide Enden an Wänden), entscheidet erst der Server-Nachvollzug – bis dahin ungerichtet (dir 0)
+      // Raumvergleich (Vorstufe E4, ohne Wandgraph auf dem Server): Räume, die die Wand ganz durchquert (beide Enden am Raumrand), gelten
+      // als geteilt – je Raum ein Signal mit den Flächenanteilen beiderseits (kleiner/größer). Endet die Wand frei im Raum, bleibt es
+      // ein ungerichtetes Signal am Raum der Wandmitte. dir 0: noch ohne Beitrag zu den Präferenzen
       if (!b) continue;
       const spec = b as { a: [number, number]; b: [number, number]; type: string | null; door: boolean | null };
-      const room = idx.roomAt([(spec.a[0] + spec.b[0]) / 2, (spec.a[1] + spec.b[1]) / 2]);
-      const t0 = room ? typeOf(room.id, before) : null;
       const len = Math.hypot(spec.b[0] - spec.a[0], spec.b[1] - spec.a[1]);
       const deg = ((Math.atan2(spec.b[1] - spec.a[1], spec.b[0] - spec.a[0]) * 180) / Math.PI + 360) % 180;
-      out.push({ op: 'wall.draw', signal: 'room.split', elementId: id, roomType: t0, otherType: spec.type, value: null, valueM: r2(len), dir: 0, label_de: `Wand gezeichnet in ${t0 ?? 'Raum'} (${de(len)} m)${spec.type ? `, neu: ${spec.type}` : ''}`, detail: { door: spec.door, lengthM: r2(len), angleDeg: Math.round(deg * 10) / 10 }, context: { ...ctxBase, ...unitCtx(room?.unitId), ...(room?.areaM2 ? { roomAreaM2: r2(round(room.areaM2, 0.05)) } : {}) } });
+      const splits = idx.splitBy(spec.a, spec.b);
+      const detail0 = { door: spec.door, lengthM: r2(len), angleDeg: Math.round(deg * 10) / 10 };
+      if (splits.length) {
+        for (const sp of splits) {
+          const t0 = typeOf(sp.room.id, before);
+          out.push({ op: 'wall.draw', signal: 'room.split', elementId: id, roomType: t0, otherType: spec.type, value: sp.shares[0], valueM: r2(len), dir: 0, label_de: `Raum ${t0 ?? '?'} geteilt (${Math.round(sp.shares[0] * 100)} % / ${Math.round(sp.shares[1] * 100)} %)${spec.type ? `, neu: ${spec.type}` : ''}`, detail: { ...detail0, shares: sp.shares, splitRooms: splits.length }, context: { ...ctxBase, ...unitCtx(sp.room.unitId), ...(sp.room.areaM2 ? { roomAreaM2: r2(round(sp.room.areaM2, 0.05)) } : {}) } });
+        }
+        continue;
+      }
+      const room = idx.roomAt([(spec.a[0] + spec.b[0]) / 2, (spec.a[1] + spec.b[1]) / 2]);
+      const t0 = room ? typeOf(room.id, before) : null;
+      out.push({ op: 'wall.draw', signal: 'room.split', elementId: id, roomType: t0, otherType: spec.type, value: null, valueM: r2(len), dir: 0, label_de: `Wand gezeichnet in ${t0 ?? 'Raum'} (${de(len)} m, frei endend)${spec.type ? `, neu: ${spec.type}` : ''}`, detail: { ...detail0, freeEnd: true }, context: { ...ctxBase, ...unitCtx(room?.unitId), ...(room?.areaM2 ? { roomAreaM2: r2(round(room.areaM2, 0.05)) } : {}) } });
     } else if (kind === 'node.move' || kind === 'wall.split') {
       // nur Protokoll (ohne Lage)
       if (!b) continue;
@@ -457,7 +580,8 @@ export function deriveSignals(base: unknown, prevOps: PlanOp[], nextOps: PlanOp[
       if (!b) continue;
       const nf = b as { type: string; w: number };
       const f = idx.furniture.get(id);
-      const rtp = typeOf(f?.roomId, after);
+      const resRoom = cmp ? cmp.furnitureRoom(id, 'next') : null;
+      const rtp = resRoom?.type ?? typeOf(f?.roomId, after);
       const room = f?.roomId ? idx.rooms.get(f.roomId) : undefined;
       out.push({ op: kind, signal: kind, elementId: id, roomType: rtp, otherType: null, value: null, valueM: r2(nf.w), dir: 0, label_de: kind === 'furniture.add' ? `Möbel ${nf.type} hinzugefügt` : `Möbel ${f?.type ?? id} getauscht gegen ${nf.type} (${de(nf.w * 100, 0)} cm)`, detail: { furniture: nf.type, from: f?.type ?? null, widthM: r2(nf.w) }, context: { ...ctxBase, ...unitCtx(room?.unitId) } });
     } else if (kind.startsWith('window.')) {
@@ -513,6 +637,122 @@ export function deriveSignals(base: unknown, prevOps: PlanOp[], nextOps: PlanOp[
   return out;
 }
 
+/* ---------------- Raumvergleich (Dok. 57 E4) ---------------- */
+
+/** Operationen, die Wände ändern (Schlüssel aus netEffect) – ihnen werden Raumänderungen zugeordnet */
+const WALL_KINDS = new Set(['wall', 'wall.remove', 'wall.add', 'wall.draw', 'node.move', 'wall.split']);
+
+/**
+ * Signale aus dem Vergleich der Server-Ergebnisse vor und nach der Änderung. `changed`: geänderte Schlüssel der Netto-Wirkung (für die
+ * Zuordnung zu einer Operation: Kennung und Art im Signal wie bisher). Gerichtete Signale wie bisher: room.area mit relativer
+ * Flächenänderung ab AREA_SIGNAL_MIN, room.merge für den kleineren der zusammengelegten Räume.
+ */
+function compared(
+  idx: BaseIndex,
+  plans: { prev: PlanState; next: PlanState },
+  changed: string[],
+  after: Map<string, unknown>,
+  ctxBase: Record<string, unknown>,
+  unitCtx: (unitId: string | null | undefined) => Record<string, unknown>,
+): { signals: FeedbackSignal[]; used: Set<string>; diff: PlanRoomDiff; furnitureRoom: (id: string, from: 'prev' | 'next') => RoomRef | null } {
+  const diff = diffPlanRooms(plans.prev, plans.next);
+  const used = new Set<string>();
+  const signals: FeedbackSignal[] = [];
+  const wallKeys = changed.filter((k) => WALL_KINDS.has(k.slice(0, k.indexOf(':'))));
+  const split = (k: string): [string, string] => [k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)];
+  const opName = (kind: string) => (kind === 'wall' ? 'wall.move' : kind);
+  const roomsOf = (s: PlanState) => new Map((s.parts ?? []).flatMap((p, part) => p.rooms.map((r) => [r.id, { id: r.id, type: r.type, unitId: r.unitId, areaM2: r.areaM2, part }] as const)));
+  const P = roomsOf(plans.prev), N = roomsOf(plans.next);
+  /** Wand-Operation, die einen Raum berührt: Wand der Ausgangsfassung mit diesem Raum auf einer Seite, sonst die erste Wand-Operation */
+  const wallFor = (roomId: string): { key: string; kind: string; id: string } | null => {
+    const hit = wallKeys.find((k) => { const w = idx.walls.get(split(k)[1]); return !!w && (w.roomLeft === roomId || w.roomRight === roomId); }) ?? wallKeys[0];
+    return hit ? { key: hit, kind: split(hit)[0], id: split(hit)[1] } : null;
+  };
+  const ctxRoom = (r: RoomRef) => ({ ...ctxBase, ...unitCtx(r.unitId), roomAreaM2: r2(round(r.areaM2, 0.05)) });
+  // Flächen
+  for (const z of diff.resized) {
+    if (!UNIT_ROOM(z.before.type)) continue;
+    const dA = z.dA, rel = z.rel;
+    const dir: -1 | 0 | 1 = Math.abs(rel) >= AREA_SIGNAL_MIN ? (rel > 0 ? 1 : -1) : 0;
+    const wk = wallFor(z.before.id);
+    if (wk) used.add(wk.key);
+    const w0 = wk ? idx.walls.get(wk.id) : undefined;
+    // die Wand gehört nur dann zum Raum, wenn er auf einer ihrer Seiten liegt (sonst ohne Nachbarn und Tiefe)
+    const w = w0 && (w0.roomLeft === z.before.id || w0.roomRight === z.before.id) ? w0 : undefined;
+    const other = w ? (w.roomLeft === z.before.id ? w.roomRight : w.roomLeft) : undefined;
+    const otherType = other ? (N.get(other)?.type ?? P.get(other)?.type ?? null) : null;
+    const len = w ? wallLength(w) : 0;
+    const depth = wk?.kind === 'wall' && len > 0 ? dA / len : null;
+    const t = z.before.type;
+    const label = depth !== null
+      ? `Wand zwischen ${w!.roomLeft === z.before.id ? t : otherType ?? 'außen'} und ${w!.roomLeft === z.before.id ? otherType ?? 'außen' : t}: ${t} ${signed(depth)} m ${depth > 0 ? 'tiefer' : 'flacher'} (${signed(dA)} m², ${pct(rel)})`
+      : `Raum ${t} ${dA > 0 ? 'größer' : 'kleiner'}: ${signed(dA)} m² (${pct(rel)})`;
+    signals.push({
+      op: wk ? opName(wk.kind) : 'compare', signal: 'room.area', elementId: wk?.id ?? z.before.id, roomType: t, otherType, value: Math.round(rel * 1e4) / 1e4, valueM: depth === null ? null : r2(depth), dir,
+      label_de: label,
+      detail: { compared: true, roomId: z.before.id, ...(w ? { wallKind: w.kind ?? null, lengthM: r2(len) } : {}), areaBeforeM2: r2(z.before.areaM2), areaAfterM2: r2(z.after.areaM2) },
+      context: ctxRoom(z.before),
+    });
+  }
+  // geteilt
+  for (const sp of diff.split) {
+    if (!UNIT_ROOM(sp.parent.type)) continue;
+    const key = changed.find((k) => k === `wall.add:${sp.created[0]!.id.replace(/\.r$/, '')}` || k === `wall.draw:${sp.created[0]!.id.replace(/\.r$/, '')}`)
+      ?? changed.find((k) => split(k)[0] === 'wall.add' && (after.get(k) as { roomId?: string } | undefined)?.roomId === sp.parent.id)
+      ?? wallKeys.find((k) => split(k)[0] === 'wall.draw') ?? wallKeys[0];
+    if (key) used.add(key);
+    const areas = [sp.parentAfter?.areaM2 ?? 0, ...sp.created.map((r) => r.areaM2)];
+    const total = areas.reduce((x, y) => x + y, 0);
+    const shares = total > 0 ? areas.map((a) => Math.round((a / total) * 1000) / 1000).sort((x, y) => x - y) : [];
+    const spec = key ? (after.get(key) as { a?: [number, number]; b?: [number, number]; door?: boolean | null; type?: string | null } | undefined) : undefined;
+    const len = spec?.a && spec.b ? Math.hypot(spec.b[0] - spec.a[0], spec.b[1] - spec.a[1]) : null;
+    const newTypes = sp.created.map((r) => r.type);
+    signals.push({
+      op: key ? opName(split(key)[0]) : 'compare', signal: 'room.split', elementId: key ? split(key)[1] : sp.parent.id, roomType: sp.parent.type, otherType: newTypes[0] ?? null,
+      value: shares.length ? shares[0]! : null, valueM: len === null ? null : r2(len), dir: 0,
+      label_de: `Raum ${sp.parent.type} geteilt (${shares.map((x) => `${Math.round(x * 100)} %`).join(' / ')}), neu: ${newTypes.join(', ')}`,
+      detail: { compared: true, shares, created: newTypes, areaBeforeM2: r2(sp.parent.areaM2), ...(spec?.door !== undefined ? { door: spec.door } : {}) },
+      context: ctxRoom(sp.parent),
+    });
+  }
+  // verbunden: der kleinere der beiden Räume geht im größeren auf
+  for (const m of diff.merged) {
+    if (!UNIT_ROOM(m.gone.type)) continue;
+    const intoBefore = m.into ? P.get(m.into.id) ?? null : null;
+    const pair = intoBefore && UNIT_ROOM(intoBefore.type) ? [m.gone, intoBefore].sort((x, y) => x.areaM2 - y.areaM2) : [m.gone];
+    const small = pair[0]!, big = pair[1] ?? null;
+    const wk = wallFor(m.gone.id) ?? (m.into ? wallFor(m.into.id) : null);
+    if (wk) used.add(wk.key);
+    signals.push({
+      op: wk ? opName(wk.kind) : 'compare', signal: 'room.merge', elementId: wk?.id ?? m.gone.id, roomType: small.type, otherType: big?.type ?? null, value: -1, valueM: null, dir: -1,
+      label_de: `Räume ${small.type} und ${big?.type ?? '?'} zusammengelegt`,
+      detail: { compared: true, smallAreaM2: r2(small.areaM2), ...(big ? { bigAreaM2: r2(big.areaM2) } : {}) },
+      context: ctxRoom(small),
+    });
+  }
+  // Raumart
+  for (const t of diff.retyped) {
+    const key = changed.find((k) => k === `room:${t.before.id}`);
+    signals.push({
+      op: key ? 'room.rename' : 'compare', signal: 'room.retype', elementId: t.before.id, roomType: t.before.type, otherType: t.after.type, value: null, valueM: null, dir: 0,
+      label_de: `Raumtyp ${t.before.type} → ${t.after.type}`, detail: { from: t.before.type, to: t.after.type, compared: true }, context: ctxRoom(t.before),
+    });
+  }
+  // Wohnungstyp (Zimmerzahl): nur Protokoll
+  for (const u of diff.unitRetyped) {
+    signals.push({
+      op: 'compare', signal: 'unit.retype', elementId: `u${u.index}`, roomType: u.from, otherType: u.to, value: null, valueM: null, dir: 0,
+      label_de: `Wohnungstyp ${u.from} → ${u.to}`, detail: { from: u.from, to: u.to, compared: true }, context: { ...ctxBase, ...unitCtx(`u${u.index}`) },
+    });
+  }
+  const furnitureRoom = (id: string, from: 'prev' | 'next'): RoomRef | null => {
+    const s = from === 'prev' ? plans.prev : plans.next;
+    const f = (s.parts ?? []).flatMap((p) => p.furniture).find((x) => x.id === id);
+    return f ? ((from === 'prev' ? P : N).get(f.roomId) ?? null) : null;
+  };
+  return { signals, used, diff, furnitureRoom };
+}
+
 /* ---------------- Protokoll (L-a) ---------------- */
 
 /** Zusätzliche Kontextmerkmale, die die App mitsenden darf (alle ohne Ortsbezug); Unbekanntes wird verworfen */
@@ -556,7 +796,7 @@ export interface PlanEditKeyLike {
  * Protokolliert die Signale einer gespeicherten Bearbeitung (nach dem Speichern, nie blockierend: Fehler werden nur geloggt).
  * Liefert die Zahl der Signale. Ohne Einwilligung (learning = 'off') nichts.
  */
-export function recordPlanFeedback(ctx: Ctx, user: UserRow, key: PlanEditKeyLike, prevOpsJson: string, nextOpsJson: string, clientContext?: unknown): number {
+export function recordPlanFeedback(ctx: Ctx, user: UserRow, key: PlanEditKeyLike, prevOpsJson: string, nextOpsJson: string, clientContext?: unknown, plans?: { prev: PlanState; next: PlanState }): number {
   try {
     const mode = learningModeOf(user);
     if (mode === 'off') return 0;
@@ -564,7 +804,7 @@ export function recordPlanFeedback(ctx: Ctx, user: UserRow, key: PlanEditKeyLike
       .prepare('SELECT base, generator_version FROM floorplan_edits WHERE project_id = ? AND scenario_id = ? AND building_id = ? AND block_index = ?')
       .get(key.projectId, key.scenarioId, key.buildingId, key.blockIndex) as { base: string; generator_version: string | null } | undefined;
     if (!row) return 0;
-    const signals = deriveSignals(fromJson(row.base, {}), fromJson<PlanOp[]>(prevOpsJson, []), fromJson<PlanOp[]>(nextOpsJson, []), parseLearningContext(clientContext));
+    const signals = deriveSignals(fromJson(row.base, {}), fromJson<PlanOp[]>(prevOpsJson, []), fromJson<PlanOp[]>(nextOpsJson, []), parseLearningContext(clientContext), plans);
     if (!signals.length) return 0;
     const office = officeOf(user);
     const now = nowIso();
