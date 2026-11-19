@@ -405,6 +405,92 @@ export function gridCenter(slots: readonly [number, number][], width: number, ne
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
+// Bedienung nach der Generatorregel: Breite (Schmaler/Breiter, Maßeingabe) und Lage (Ziehen, Pfeiltasten) eines vorhandenen
+// Fensters. Nur beim Erzeugen der Operation im Editor; applyOpeningOp und checkOpenings bleiben unverändert, damit gespeicherte
+// Operationen mit Breiten bzw. Lagen außerhalb der Regel (0,25-m-Raster, Pfeiler 0,115 m) genau wie bisher nachgerechnet werden.
+
+/**
+ * Okta-Breiten, die ein Fenster im Editor annehmen kann: dieselbe Liste wie im Generator, bei Fenstertüren ab frenchDoorMin (der
+ * Generator setzt auch die Balkontür mit pickWidth aus roughWidths, die Freisitztür übernimmt ihre Breite – nichts Breiteres)
+ */
+export const windowWidthChoices = (f: Pick<FpModelWindow, 'frenchDoor'>): number[] =>
+  WINDOW_WIDTHS.filter((w) => !f.frenchDoor || w >= FRENCH_DOOR_MIN_M - EPS);
+
+/** nächste Okta-Breite (Maßeingabe); bei Gleichstand die größere */
+export function snapWindowWidthOkta(w: number, choices: readonly number[] = WINDOW_WIDTHS): number {
+  let best = choices[0]!;
+  for (const x of choices) if (Math.abs(x - w) < Math.abs(best - w) - EPS || (Math.abs(Math.abs(x - w) - Math.abs(best - w)) <= EPS && x > best)) best = x;
+  return best;
+}
+
+/**
+ * Schmaler/Breiter: nächste Okta-Breite echt kleiner bzw. größer als `w` – ein Fenster aus einem Altplan (keine Okta-Breite) springt
+ * so auf die nächste Okta-Breite in der Richtung; null am Ende der Liste
+ */
+export function stepWindowWidthOkta(w: number, dir: 1 | -1, choices: readonly number[] = WINDOW_WIDTHS): number | null {
+  const s = [...choices].sort((a, b) => a - b);
+  return (dir > 0 ? s.find((x) => x > w + 0.0005) : [...s].reverse().find((x) => x < w - 0.0005)) ?? null;
+}
+
+/** Rasterursprung für ein vorhandenes Fenster: aus den anderen Fenstern der Wand, ohne sie aus seiner eigenen Lage */
+function ownGridOrigin(part: FpModel, f: FpModelWindow, step: number, exclude: ReadonlySet<string>): number {
+  const others = part.windows.some((x) => x.wallId === f.wallId && !exclude.has(x.id));
+  return windowGridOrigin(part, f.wallId, step, others ? exclude : new Set());
+}
+
+/**
+ * Mitte eines vorhandenen Fensters (Breite `width`) nach der Generatorregel, möglichst nah an `t`: auf dem Achsraster der Wand
+ * (WINDOW_AXIS_M, Ursprung wie windowGridOrigin), mit Pfeilern WINDOW_PIER_M bzw. WINDOW_CORNER_M an Außenecken (windowSlots) im
+ * Raumabschnitt bzw. über dem Freisitz (windowRange). Das Feinraster WINDOW_FINE_M nur, wenn auf dem Achsraster in Reichweite (eine
+ * Achse um die nächste zulässige Lage) nichts passt. Passt das Fenster nach der Regel nirgends: wie bisher (clampWindowT).
+ */
+export function snapWindowT(part: FpModel, f: FpModelWindow, t: number, width = f.width): number | null {
+  const range = windowRange(part, f);
+  if (!range) return null;
+  const ex = selfIds(part, f);
+  const slots = windowSlots(part, f.wallId, ex, { within: range });
+  // nächste zulässige Lage nach der Regel, ohne Raster
+  const h = width / 2;
+  let tc: number | null = null;
+  for (const [a, b] of slots) {
+    if (b - a < width - EPS) continue;
+    const c = Math.max(a + h, Math.min(b - h, t));
+    if (tc === null || Math.abs(c - t) < Math.abs(tc - t)) tc = c;
+  }
+  if (tc !== null) {
+    const ax = gridCenter(slots, width, tc, ownGridOrigin(part, f, WINDOW_AXIS_M, ex), WINDOW_AXIS_M);
+    if (ax !== null && Math.abs(ax - tc) <= WINDOW_AXIS_M + EPS) return ax;
+    const fine = gridCenter(slots, width, tc, ownGridOrigin(part, f, WINDOW_FINE_M, ex), WINDOW_FINE_M);
+    if (fine !== null) return fine;
+    if (ax !== null) return ax;
+  }
+  return clampWindowT(part, f, t, width);
+}
+
+/**
+ * Pfeiltaste: nächste Rasterlage in Richtung `dir` (Achsraster, mit `fine` das Feinraster); ein Fenster außerhalb des Rasters rückt
+ * auf die nächste Rasterlage in der Richtung. Null, wenn es in der Richtung nicht weitergeht.
+ */
+export function stepWindowT(part: FpModel, f: FpModelWindow, dir: 1 | -1, fine = false): number | null {
+  const step = fine ? WINDOW_FINE_M : WINDOW_AXIS_M;
+  const ex = selfIds(part, f);
+  const o = ownGridOrigin(part, f, step, ex);
+  // nächste Rasterlinie echt hinter der heutigen Mitte
+  const k = dir > 0 ? Math.floor((f.t - o) / step + 1e-6) + 1 : Math.ceil((f.t - o) / step - 1e-6) - 1;
+  const want = r3(o + k * step);
+  const t = fine ? fineSnap(part, f, want) : snapWindowT(part, f, want);
+  return t !== null && (t - f.t) * dir > 0.0005 ? t : null;
+}
+/** Feinraster-Schritt: Lage auf dem Feinraster in den Abschnitten der Regel, sonst wie bisher */
+function fineSnap(part: FpModel, f: FpModelWindow, t: number): number | null {
+  const range = windowRange(part, f);
+  if (!range) return null;
+  const ex = selfIds(part, f);
+  const c = gridCenter(windowSlots(part, f.wallId, ex, { within: range }), f.width, t, ownGridOrigin(part, f, WINDOW_FINE_M, ex), WINDOW_FINE_M);
+  return c ?? clampWindowT(part, f, t);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
 // Anwenden
 
 /** Räume, deren Belichtung eine Fensteroperation verändert hat (je bearbeitetem Modell; für checkOpenings) */
