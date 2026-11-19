@@ -20,6 +20,15 @@ export const LOCKED: ReadonlySet<GWallKind> = new Set(['aussen', 'kern', 'schach
 export const MIN_WALL_M = 0.05;
 
 type Axes = Map<string, { A: Pt; B: Pt }>;
+
+/**
+ * Grund, warum die letzte Grundoperation nicht möglich war (Kennung für planGraph/reasons.ts): cross (kreuzt eine tragende oder
+ * Außenwand), overlap (liegt auf einer Wand), flat (Anschluss unter MIN_JOINT_DEG), inwall (freies Ende in einer Wand), short (zu kurz),
+ * slide (Anschluss gleitet über das Wandende), range (Kette hat keinen Halt), split (Teilungspunkt zu nah am Ende)
+ */
+export let opFailure: string | null = null;
+const no = (why: string): false => { opFailure = why; return false; };
+export function clearOpFailure(): void { opFailure = null; }
 const snapshot = (g: WallGraph): Axes => new Map([...g.walls.values()].map((w) => { const ax = wallAxis(g, w); return [w.id, { A: ax.A, B: ax.B }]; }));
 
 /** Knoten, die im Inneren der (alten) Achse einer Wand liegen */
@@ -88,7 +97,7 @@ export function weld(g: WallGraph, tol = 0.001): void {
 /** keine Wand kürzer als MIN_WALL_M, kein Knoten doppelt */
 function valid(g: WallGraph): boolean {
   weld(g);
-  for (const w of g.walls.values()) if (wallAxis(g, w).len < MIN_WALL_M) return false;
+  for (const w of g.walls.values()) if (wallAxis(g, w).len < MIN_WALL_M) return no('short');
   return true;
 }
 
@@ -102,7 +111,7 @@ export function moveNode(g: WallGraph, nodeId: string, to: Pt): boolean {
   if (host) {
     const ax = wallAxis(g, host);
     const l = onSeg(ax.A, ax.B, to);
-    if (l.t <= MIN_WALL_M || l.t >= l.len - MIN_WALL_M) return false;
+    if (l.t <= MIN_WALL_M || l.t >= l.len - MIN_WALL_M) return no('slide');
     p = add(ax.A, mul(ax.d, l.t));
   }
   n.p = [p[0], p[1]];
@@ -143,20 +152,20 @@ export function moveChain(g: WallGraph, ids: readonly string[], n: Pt, delta: nu
     const cross_ = lines.filter((l) => Math.abs(cross(l.d, dir)) >= 0.2);
     const colinear = lines.filter((l) => Math.abs(cross(l.d, dir)) < 0.2);
     if (!cross_.length) {
-      if (colinear.length) return false; // nur gleichgerichtete Fortsetzung ohne Querwand: kein Halt
+      if (colinear.length) return no('range'); // nur gleichgerichtete Fortsetzung ohne Querwand: kein Halt
       plans.push({ nid, to: add(node.p, shift) });
       continue;
     }
     const q = cross_[0]!;
     const to = lineX(node.p, q.d, newLineP, dir);
-    if (!to) return false;
+    if (!to) return no('range');
     // T-Knoten, der über das Ende seiner durchlaufenden Wand hinaus wandert: die Wand folgt (ihr Ende geht mit, der alte Endknoten
     // liegt dann auf ihr)
     if (host && !others.length) {
       const hx = wallAxis(g, host);
       const l = onSeg(hx.A, hx.B, to);
       if (l.t < -ON_AXIS_M || l.t > l.len + ON_AXIS_M) {
-        if (LOCKED.has(host.kind)) return false;
+        if (LOCKED.has(host.kind)) return no('range');
         plans.push({ nid, to, extend: { wallId: host.id, end: l.t < 0 ? 'a' : 'b' } });
         continue;
       }
@@ -186,7 +195,7 @@ export function moveChain(g: WallGraph, ids: readonly string[], n: Pt, delta: nu
       ?? cross_.find((l) => l.through);
     if (onCross) { plans.push({ nid: '', to, rewire: { wallId: chainWall.id, end: chainWall.a === nid ? 'a' : 'b' } }); continue; }
     const ext = cross_.find((l) => !l.through && dot(l.d, toward) < -0.5 && !LOCKED.has(l.w.kind));
-    if (!ext) return false;
+    if (!ext) return no('range');
     plans.push({ nid: '', to, rewire: { wallId: chainWall.id, end: chainWall.a === nid ? 'a' : 'b' }, extend: { wallId: ext.w.id, end: ext.w.a === nid ? 'a' : 'b' } });
   }
   for (const p of plans) {
@@ -227,8 +236,10 @@ export function splitWall(g: WallGraph, id: string, p: Pt): { first: GWall; seco
   if (!w) return null;
   const ax = wallAxis(g, w);
   const l = onSeg(ax.A, ax.B, p);
-  if (l.t < MIN_WALL_M || l.t > l.len - MIN_WALL_M) return null;
+  if (l.t < MIN_WALL_M || l.t > l.len - MIN_WALL_M) { opFailure = 'split'; return null; }
   const nn = addNode(g, add(ax.A, mul(ax.d, l.t)));
+  // genau auf der Achse (nicht auf 0,1 mm gerundet): die Teile bleiben gleichgerichtet, die Flächen daneben unverändert
+  nn.p = add(ax.A, mul(ax.d, l.t));
   const first: GWall = { ...w, id: `${id}.1`, b: nn.id, trimB: 0, parent: id };
   const second: GWall = { ...w, id: `${id}.2`, a: nn.id, trimA: 0, parent: id };
   if (g.walls.has(first.id) || g.walls.has(second.id)) return null;
@@ -296,14 +307,14 @@ export function addWall(g: WallGraph, spec: AddWallSpec): { wall: GWall; snaps: 
   if (g.walls.has(spec.id) || ![...spec.a, ...spec.b].every(Number.isFinite) || !(spec.thickness >= 0)) return null;
   const d = unit(sub(spec.b, spec.a));
   const ea = snapEnd(g, spec.a, d), eb = snapEnd(g, spec.b, d);
-  if (dist(ea.p, eb.p) < MIN_WALL_M * 2) return null;
-  if (ea.snap.kind === 'node' && eb.snap.kind === 'node' && ea.snap.nodeId === eb.snap.nodeId) return null;
+  if (dist(ea.p, eb.p) < MIN_WALL_M * 2) { opFailure = 'short'; return null; }
+  if (ea.snap.kind === 'node' && eb.snap.kind === 'node' && ea.snap.nodeId === eb.snap.nodeId) { opFailure = 'short'; return null; }
   // keine gesperrte Wand kreuzen, keine bestehende Wand überdecken
   for (const w of g.walls.values()) {
     const ax = wallAxis(g, w);
-    if (NO_CROSS.has(w.kind) && segX(ea.p, eb.p, ax.A, ax.B, 0.01)) return null;
+    if (NO_CROSS.has(w.kind) && segX(ea.p, eb.p, ax.A, ax.B, 0.01)) { opFailure = `cross:${w.kind}`; return null; }
     const la = onSeg(ax.A, ax.B, ea.p), lb = onSeg(ax.A, ax.B, eb.p);
-    if (Math.abs(la.off) < 0.01 && Math.abs(lb.off) < 0.01 && Math.min(la.t, lb.t) < ax.len - 0.01 && Math.max(la.t, lb.t) > 0.01) return null;
+    if (Math.abs(la.off) < 0.01 && Math.abs(lb.off) < 0.01 && Math.min(la.t, lb.t) < ax.len - 0.01 && Math.max(la.t, lb.t) > 0.01) { opFailure = 'overlap'; return null; }
   }
   // spitzer Anschluss (unter MIN_JOINT_DEG an die Wand bzw. an eine Wand am Knoten): ergäbe einen Keil ohne Breite
   const dd0 = unit(sub(eb.p, ea.p));
@@ -311,11 +322,11 @@ export function addWall(g: WallGraph, spec: AddWallSpec): { wall: GWall; snaps: 
     const others = e.snap.kind === 'wall' ? [g.walls.get(e.snap.wallId)!] : e.snap.kind === 'node' ? wallsAt(g, e.snap.nodeId) : [];
     return others.some((w) => Math.abs(cross(dd0, wallAxis(g, w).d)) < Math.sin((MIN_JOINT_DEG * Math.PI) / 180) && (e.snap.kind === 'wall' || dot(dd0, wallAxis(g, w).d) * (w.a === (e.snap as { nodeId: string }).nodeId ? 1 : -1) * (e === ea ? 1 : -1) > 0));
   };
-  if (tooFlat(ea) || tooFlat(eb)) return null;
+  if (tooFlat(ea) || tooFlat(eb)) { opFailure = 'flat'; return null; }
   // ein freies Ende darf nicht im Körper einer Wand liegen
   for (const e of [ea, eb]) {
     if (e.snap.kind !== 'free') continue;
-    for (const w of g.walls.values()) { const ax = wallAxis(g, w); const l = onSeg(ax.A, ax.B, e.p); if (Math.abs(l.off) < w.thickness / 2 + spec.thickness / 2 && l.t > -w.thickness / 2 && l.t < l.len + w.thickness / 2) return null; }
+    for (const w of g.walls.values()) { const ax = wallAxis(g, w); const l = onSeg(ax.A, ax.B, e.p); if (Math.abs(l.off) < w.thickness / 2 + spec.thickness / 2 && l.t > -w.thickness / 2 && l.t < l.len + w.thickness / 2) { opFailure = 'inwall'; return null; } }
   }
   const na = ea.snap.kind === 'node' ? g.nodes.get(ea.snap.nodeId)! : addNode(g, ea.p);
   const nb = eb.snap.kind === 'node' ? g.nodes.get(eb.snap.nodeId)! : addNode(g, eb.p);
@@ -331,7 +342,7 @@ export function addWall(g: WallGraph, spec: AddWallSpec): { wall: GWall; snaps: 
     ...(spec.parent ? { parent: spec.parent } : {}),
     ...(spec.unitId ? { unitId: spec.unitId } : {})
   };
-  if (wall.trimA + wall.trimB > dist(na.p, nb.p) - MIN_WALL_M) return null;
+  if (wall.trimA + wall.trimB > dist(na.p, nb.p) - MIN_WALL_M) { opFailure = 'short'; return null; }
   g.walls.set(wall.id, wall);
   return { wall, snaps: [ea.snap, eb.snap] };
 }

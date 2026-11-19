@@ -39,83 +39,8 @@ const pick = <T>(rnd: Rnd, xs: readonly T[]): T | undefined => (xs.length ? xs[M
 const range = (rnd: Rnd, lo: number, hi: number): number => lo + (hi - lo) * rnd();
 
 // ---- Fixtures ----
-const raw = (name: string): Record<string, unknown> => JSON.parse(readFileSync(new URL(`./__fixtures__/${name}.json`, import.meta.url), 'utf8')) as Record<string, unknown>;
-
-/** Raumpolygone aus dem Modell: Rahmen minus Wandbänder; Wohnungen nach unitId der Modellräume */
-function synthUnits(part: FpModel): FpUnit[] {
-  const B = (p: FpModelPt) => fpModelToBuilding(part.frame, p);
-  const bands: Ring[][] = [];
-  for (const w of part.walls) {
-    const dx = w.b[0] - w.a[0], dy = w.b[1] - w.a[1], len = Math.hypot(dx, dy);
-    if (!(len > 0)) continue;
-    const ex = dx / len, ey = dy / len;
-    const h = Math.max(w.thickness, 0.002) / 2;
-    const k = w.thickness / 2; // Enden um die halbe Stärke verlängert (Ecken geschlossen)
-    const pts: FpModelPt[] = [[-k, -h], [len + k, -h], [len + k, h], [-k, h]].map(([t, o]) => [w.a[0] + ex * t! - ey * o!, w.a[1] + ey * t! + ex * o!]);
-    bands.push([pts.map((p) => { const q = B(p); return [q.x, q.y] as [number, number]; })]);
-  }
-  const xs = bands.flatMap((b) => b[0]!.map((p) => p[0])), ys = bands.flatMap((b) => b[0]!.map((p) => p[1]));
-  const box: Ring = [[Math.min(...xs) - 5, Math.min(...ys) - 5], [Math.max(...xs) + 5, Math.min(...ys) - 5], [Math.max(...xs) + 5, Math.max(...ys) + 5], [Math.min(...xs) - 5, Math.max(...ys) + 5]];
-  // Stücke außer dem Rahmen selbst (er umschließt das Gebäude, seine Löcher zählen hier nicht)
-  const pieces = polygonClipping.difference([box], ...bands)
-    .filter((pg) => !pg[0]!.some(([x, y]) => x === box[0]![0] || y === box[0]![1] || x === box[2]![0] || y === box[2]![1]))
-    .map((pg) => pg[0]!.slice(0, -1).map(([x, y]) => ({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 })));
-  const inRing = (p: PtM, ring: readonly PtM[]) => {
-    let c = false;
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const a = ring[i]!, b = ring[j]!;
-      if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c;
-    }
-    return c;
-  };
-  // nur Stücke mit genau einem Schildpunkt (sonst fehlt im Modell eine Wand – solche Räume bleiben ohne Polygon)
-  const owner = new Map<number, string[]>();
-  for (const r of part.rooms) {
-    if (!r.unitId) continue;
-    const i = pieces.findIndex((pc) => inRing(B(r.at), pc));
-    if (i >= 0) owner.set(i, [...(owner.get(i) ?? []), r.id]);
-  }
-  const byUnit = new Map<string, FpUnit['rooms']>();
-  for (const [i, ids] of owner) {
-    if (ids.length !== 1) continue;
-    const r = part.rooms.find((x) => x.id === ids[0])!;
-    const polygon = simplify(pieces[i]!, 0.008);
-    // Modellfläche passend zum nachgebildeten Polygon (sonst unterscheidet sich ein unberührter Raum von einem hin- und zurückgeschobenen)
-    r.areaM2 = Math.round(polyArea(polygon) * 1000) / 1000;
-    if (!byUnit.has(r.unitId!)) byUnit.set(r.unitId!, []);
-    byUnit.get(r.unitId!)!.push({ type: r.type, label: r.type, areaM2: Math.round(polyArea(polygon) * 100) / 100, polygon });
-  }
-  return [...byUnit.entries()].map(([id, rooms], k) => ({
-    index: Number(id.replace(/\D/g, '')) || k + 1, unitType: '2Zi', persons: 2, polygon: [], freisitze: [], rooms,
-    woflvM2: Math.round(rooms.reduce((s, r) => s + r.areaM2, 0) * 100) / 100
-  }));
-}
-
-/** Ecken entfernen, die weniger als `tol` von der Verbindung ihrer Nachbarn abweichen (Kerben schiefer Wandanschlüsse) */
-function simplify(poly: PtM[], tol: number): PtM[] {
-  const out = [...poly];
-  for (let changed = true; changed && out.length > 3;) {
-    changed = false;
-    for (let i = 0; i < out.length && out.length > 3; i++) {
-      const a = out[(i - 1 + out.length) % out.length]!, p = out[i]!, b = out[(i + 1) % out.length]!;
-      const l = Math.hypot(b.x - a.x, b.y - a.y);
-      const d = l > 1e-9 ? Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / l : Math.hypot(p.x - a.x, p.y - a.y);
-      if (d < tol) { out.splice(i, 1); changed = true; }
-    }
-  }
-  return out;
-}
-
-export function fixture(name: string): FpVariant {
-  const v = raw(name) as unknown as FpVariant;
-  const model = (Array.isArray(v.model) ? v.model : [v.model]) as FpModel[];
-  const units = Array.isArray(v.units) ? v.units : model.flatMap(synthUnits);
-  const defaults = {
-    key: name, rank: 0, aborted: false, outline: [], walls: [], doors: [], windows: [], cores: [], shafts: [], circulation: [],
-    metrics: { bgfM2: 0, wohnflaecheM2: units.reduce((s, u) => s + u.woflvM2, 0), effizienz: 0.8, wohnungen: units.length, mix: {} }, grade: 'A', findings: [], conform: true
-  };
-  return Object.assign(defaults, v, { units, model }) as unknown as FpVariant;
-}
+import { fixture, simplify } from './__fixtures__/fixture';
+export { fixture };
 
 function deepFreeze<T>(x: T): T {
   if (x && typeof x === 'object' && !Object.isFrozen(x)) {
@@ -367,7 +292,37 @@ function shape(res: PlanEditResult, tol: number): unknown {
 
 /** Raumkennungen, auf die schon die Ausgangsfassung verweist, ohne dass es den Raum gibt (Treppenhaus u. ä.) */
 let danglingInBase = new Set<string>();
+/**
+ * Eigenheiten der Ausgangsfassung, die die Schritt-Invarianten nicht anmahnen (schiefe Pläne des Generators): Raumpolygone, die sich
+ * schon dort überdecken (Keil an der 84°-Ecke, 1,3 dm²), und Modellräume, deren Schildpunkte im selben Polygon liegen (Gebäudefuge)
+ */
+let overlapInBase = new Set<string>();
+/** Polygone der Ausgangsfassung, die über ihre Wände hinausreichen (Polygon größer als die Modellfläche, Keil an der 84°-Ecke): um
+ *  so viel dürfen neu abgeleitete Nachbarn sie überdecken */
+let oversizeInBase = new Map<string, number>();
+let sharedInBase = new Set<string>();
+const polyKey = (p: readonly PtM[]): string => JSON.stringify(p);
 function dangling(v: FpVariant): Set<string> {
+  overlapInBase = new Set();
+  for (const u of v.units) for (let i = 0; i < u.rooms.length; i++) for (let j = i + 1; j < u.rooms.length; j++) {
+    const a = u.rooms[i]!.polygon, b = u.rooms[j]!.polygon;
+    if (a.length < 3 || b.length < 3 || !bboxHit(a, b)) continue;
+    const ov = polygonClipping.intersection([ring(a)], [ring(b)]).reduce((s, pg) => s + polyArea(pg[0]!.map(([x, y]) => ({ x, y }))), 0);
+    if (ov >= 0.01) { overlapInBase.add(`${polyKey(a)}|${polyKey(b)}`); overlapInBase.add(`${polyKey(b)}|${polyKey(a)}`); }
+  }
+  sharedInBase = new Set();
+  const m = mappedRooms({ variant: v, parts: v.model as FpModel[] } as PlanEditResult);
+  oversizeInBase = new Map();
+  for (const p of v.model as FpModel[]) for (const r of p.rooms) {
+    const k = m.get(r.id);
+    if (!k) continue;
+    const [ui, ri] = k.split(':').map(Number);
+    const dto = v.units[ui!]?.rooms[ri!];
+    if (dto && polyArea(dto.polygon) - r.areaM2 > 0.1) oversizeInBase.set(polyKey(dto.polygon), polyArea(dto.polygon) - r.areaM2);
+  }
+  const byKey = new Map<string, string[]>();
+  for (const [id, key] of m) byKey.set(key, [...(byKey.get(key) ?? []), id]);
+  for (const ids of byKey.values()) if (ids.length > 1) for (const id of ids) sharedInBase.add(id);
   const out = new Set<string>();
   for (const p of v.model as FpModel[]) {
     const rooms = new Set(p.rooms.map((r) => r.id));
@@ -404,9 +359,20 @@ function checkStep(base: FpVariant, before: PlanEditResult, after: PlanEditResul
   // Flächenbilanz je Wohnung: nur Wandbänder (Löschen +, Einfügen −) bzw. Trennwand (beide Wohnungen gegenläufig)
   const s0 = unitSums(before.variant), s1 = unitSums(after.variant);
   // Flächen des Generators weichen bis 0,02 m² vom Polygon ab (eigene Rundung); jeder neu berechnete Raum darf so viel springen
+  // … und ein Raum, dessen Polygon der Variante anders geschnitten ist als die Modellfläche (Keil an der 84°-Ecke: 42,06 statt 41,05 m²),
+  // springt beim Neuberechnen auf die Modellfläche (Wandgraph, planGraph/match.ts)
+  const mapped0 = mappedRooms(before);
+  const modelArea = new Map<string, number>();
+  for (const p of before.parts ?? []) for (const r of p.rooms) { const k = mapped0.get(r.id); if (k) modelArea.set(k, r.areaM2); }
   const recalc = (ix: number) => {
-    const u0 = before.variant.units.find((u) => u.index === ix), u1 = after.variant.units.find((u) => u.index === ix);
-    return u0 && u1 ? u1.rooms.filter((r, i) => r !== u0.rooms[i]).length * 0.02 : 0;
+    const ui = before.variant.units.findIndex((u) => u.index === ix);
+    const u0 = before.variant.units[ui], u1 = after.variant.units.find((u) => u.index === ix);
+    if (!u0 || !u1) return 0;
+    return u0.rooms.reduce((s, r, i) => {
+      if (u1.rooms[i] === r) return s;
+      const m = modelArea.get(`${ui}:${i}`);
+      return s + 0.02 + (m !== undefined && Math.abs(m - r.areaM2) > 0.02 ? Math.abs(m - r.areaM2) : 0);
+    }, 0) + Math.max(0, u1.rooms.length - u0.rooms.length) * 0.02;
   };
   let total = 0, slack = 0;
   for (const [ix, a1] of s1) {
@@ -420,13 +386,13 @@ function checkStep(base: FpVariant, before: PlanEditResult, after: PlanEditResul
     } else if (op.op === 'wall.remove') {
       const w = before.parts!.flatMap((p) => p.walls).find((x) => x.id === op.id)!;
       const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
-      expect(d, `${where} Fläche Wohnung ${ix} nach Löschen`).toBeGreaterThanOrEqual(-0.03);
+      expect(d, `${where} Fläche Wohnung ${ix} nach Löschen`).toBeGreaterThanOrEqual(-0.03 - recalc(ix));
       expect(d, `${where} Fläche Wohnung ${ix} nach Löschen`).toBeLessThanOrEqual(len * (w.thickness + 0.004) + 0.03);
     } else if (op.op === 'wall.add') {
       const w = after.parts!.flatMap((p) => p.walls).find((x) => x.id === op.id)!;
       const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
       expect(d, `${where} Fläche Wohnung ${ix} nach Einfügen`).toBeLessThanOrEqual(0.03);
-      expect(d, `${where} Fläche Wohnung ${ix} nach Einfügen`).toBeGreaterThanOrEqual(-(len * (w.thickness + 0.004) + 0.03));
+      expect(d, `${where} Fläche Wohnung ${ix} nach Einfügen`).toBeGreaterThanOrEqual(-(len * (w.thickness + 0.004) + 0.03 + recalc(ix)));
     } else if (op.op === 'wall.draw') {
       // neue Wand: Fläche nimmt höchstens um ihr Band ab (Kopf am freien Ende inklusive)
       const w = after.parts!.flatMap((p) => p.walls).find((x) => x.id === op.id)!;
@@ -444,9 +410,10 @@ function checkStep(base: FpVariant, before: PlanEditResult, after: PlanEditResul
   for (const u of after.variant.units) {
     for (let i = 0; i < u.rooms.length; i++) for (let j = i + 1; j < u.rooms.length; j++) {
       const a = u.rooms[i]!.polygon, b = u.rooms[j]!.polygon;
-      if (!bboxHit(a, b)) continue;
+      if (!bboxHit(a, b) || overlapInBase.has(`${polyKey(a)}|${polyKey(b)}`)) continue;
       const ov = polygonClipping.intersection([ring(a)], [ring(b)]).reduce((s, pg) => s + polyArea(pg[0]!.map(([x, y]) => ({ x, y }))), 0);
-      expect(ov, `${where} Wohnung ${u.index}: ${u.rooms[i]!.label} und ${u.rooms[j]!.label} überlappen`).toBeLessThan(0.01);
+      const excess = Math.max(oversizeInBase.get(polyKey(a)) ?? 0, oversizeInBase.get(polyKey(b)) ?? 0);
+      expect(ov, `${where} Wohnung ${u.index}: ${u.rooms[i]!.label} und ${u.rooms[j]!.label} überlappen`).toBeLessThan(0.01 + excess);
     }
   }
   // Modellräume finden ihr Polygon (Schildpunkt), eindeutig; was vorher gefunden wurde, bleibt gefunden
@@ -456,7 +423,7 @@ function checkStep(base: FpVariant, before: PlanEditResult, after: PlanEditResul
   if (op.op === 'wall.add') expect(m1.has(`${op.id}.r`), `${where} neuer Raum ohne Polygon`).toBe(true);
   const seen = new Map<string, string>();
   for (const [id, key] of m1) {
-    expect(seen.get(key), `${where} Räume ${seen.get(key)} und ${id} teilen ein Polygon`).toBeUndefined();
+    if (!(sharedInBase.has(id) && sharedInBase.has(seen.get(key) ?? ''))) expect(seen.get(key), `${where} Räume ${seen.get(key)} und ${id} teilen ein Polygon`).toBeUndefined();
     seen.set(key, id);
   }
   // Verweise: Wände/Türen/Möbel zeigen auf vorhandene Räume bzw. Wände (was in der Ausgangsfassung schon fehlte, zählt nicht)
@@ -603,9 +570,10 @@ describe('Fuzz: Zufallsfolgen gültiger Operationen', () => {
   }
 });
 
-// Wandgraph (Dok. 57 E2): Folgen mit freien Wänden, Knoten und Teilungen auf den Plänen, die der Graph genau wiedergibt
+// Wandgraph (Dok. 57 E2/E3): Folgen mit freien Wänden, Knoten und Teilungen – auch auf schiefen Plänen (84°-Ecke Stufe 1,
+// Gebäudefuge, Stufen 2 und 4)
 describe('Fuzz: Wandgraph-Operationen', () => {
-  for (const name of ['planModel-zeile-neustadt', 'planModel-zeile-haus2', 'planModel-staging-848a'] as const) {
+  for (const name of ['planModel-zeile-neustadt', 'planModel-zeile-haus2', 'planModel-staging-848a', 'planModel-g3-block2-ecke-84grad', 'planModel-g3-block3-gebaeudefuge', 'planModel-gerade', 'planModel-stufe2', 'planModel-stufe4'] as const) {
     it(`${name}: ${SEQS * RUNS} Folgen à 10–40 Schritte`, () => {
       const base = deepFreeze(fixture(name));
       danglingInBase = dangling(base);

@@ -109,6 +109,8 @@ interface BaseIndex {
   unitCount: number;
   /** Modellraum an einem Punkt im Modellrahmen (Wandgraph-Operationen tragen Koordinaten statt Raumkennungen) */
   roomAt: (p: [number, number]) => MRoom | undefined;
+  /** Räume, die eine Wand von a nach b (Modellrahmen) ganz durchquert, mit den Flächenanteilen beiderseits (Raumvergleich ohne Graph) */
+  splitBy: (a: [number, number], b: [number, number]) => { room: MRoom; shares: [number, number] }[];
 }
 
 const xy = (p: Pt2): { x: number; y: number } => (Array.isArray(p) ? { x: p[0], y: p[1] } : p);
@@ -117,7 +119,7 @@ const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 function indexBase(base: unknown): BaseIndex {
   const b = (base && typeof base === 'object' ? base : {}) as { model?: unknown; units?: unknown; outline?: unknown };
   const parts = arr<Record<string, unknown>>(b.model);
-  const idx: BaseIndex = { walls: new Map(), rooms: new Map(), doors: new Map(), furniture: new Map(), windows: new Map(), units: new Map(), outline: arr(b.outline), access: null, unitCount: 0, roomAt: () => undefined };
+  const idx: BaseIndex = { walls: new Map(), rooms: new Map(), doors: new Map(), furniture: new Map(), windows: new Map(), units: new Map(), outline: arr(b.outline), access: null, unitCount: 0, roomAt: () => undefined, splitBy: () => [] };
   // Raum an einem Modellpunkt: Polygon der Variante (gebäudelokal) über den Rahmen des Teilstücks, Modellraum über seinen Schildpunkt
   const polys = arr<{ rooms?: { polygon?: { x: number; y: number }[] }[] }>(b.units).flatMap((u) => arr<{ polygon?: { x: number; y: number }[] }>(u.rooms).map((r) => arr<{ x: number; y: number }>(r.polygon)));
   const frames = parts.map((p) => p.frame as { o: { x: number; y: number }; ox: { x: number; y: number }; oy: { x: number; y: number } } | undefined);
@@ -133,6 +135,23 @@ function indexBase(base: unknown): BaseIndex {
     }
     return undefined;
   };
+  idx.splitBy = (a, bq) => {
+    const out: { room: MRoom; shares: [number, number] }[] = [];
+    for (let k = 0; k < parts.length; k++) {
+      const f = frames[k];
+      if (!f?.o || !f.ox || !f.oy) continue;
+      const A = toB(f, a), B = toB(f, bq);
+      for (const poly of polys) {
+        if (poly.length < 3) continue;
+        const room = arr<MRoom & { at?: [number, number] }>(parts[k]!.rooms).find((r) => Array.isArray(r.at) && inPoly(toB(f, r.at), poly));
+        if (!room) continue;
+        const sp = splitShares(poly, A, B, inPoly);
+        if (sp) out.push({ room, shares: sp });
+      }
+      if (out.length) break;
+    }
+    return out;
+  };
   for (const p of parts) {
     for (const w of arr<MWall>(p.walls)) if (w && typeof w.id === 'string') idx.walls.set(w.id, w);
     for (const r of arr<MRoom>(p.rooms)) if (r && typeof r.id === 'string') idx.rooms.set(r.id, r);
@@ -146,6 +165,67 @@ function indexBase(base: unknown): BaseIndex {
   const types = new Set([...idx.rooms.values()].map((r) => r.type));
   idx.access = types.has('GALLERY') ? 'laubengang' : types.has('CORRIDOR') ? 'mittelgang' : types.has('LANDING') ? 'spaenner' : null;
   return idx;
+}
+
+/** Wand ganz quer durch einen Raum: so nah (m) müssen ihre Enden am Raumpolygon liegen (halbe Wandstärken + Fang) */
+const SPLIT_REACH_M = 0.25;
+/** kürzeste Sehne, die als Teilung zählt */
+const SPLIT_MIN_M = 0.3;
+
+/**
+ * Teilt die Strecke A–B (gebäudelokal) das Polygon? Längste Sehne der Strecke im Polygon, deren Enden am Rand liegen (Schnittpunkt
+ * mit einer Kante bzw. Streckenende höchstens SPLIT_REACH_M vom Rand) – dann die Flächenanteile links und rechts der Geraden durch
+ * die Sehne (Halbebenen-Schnitt; bei L-förmigen Räumen, deren anderer Schenkel die Gerade kreuzt, eine Näherung). Sonst null.
+ */
+export function splitShares(poly: { x: number; y: number }[], A: { x: number; y: number }, B: { x: number; y: number }, inside: (q: { x: number; y: number }, r: { x: number; y: number }[]) => boolean): [number, number] | null {
+  const dx = B.x - A.x, dy = B.y - A.y, L = Math.hypot(dx, dy);
+  if (!(L > SPLIT_MIN_M)) return null;
+  const at = (s: number) => ({ x: A.x + dx * s, y: A.y + dy * s });
+  const ss: number[] = [0, 1];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i]!, q = poly[(i + 1) % poly.length]!;
+    const ex = q.x - p.x, ey = q.y - p.y;
+    const det = dx * ey - dy * ex;
+    if (Math.abs(det) < 1e-12) continue;
+    const s = ((p.x - A.x) * ey - (p.y - A.y) * ex) / det, t = ((p.x - A.x) * dy - (p.y - A.y) * dx) / det;
+    if (s > 0 && s < 1 && t >= 0 && t <= 1) ss.push(s);
+  }
+  ss.sort((x, y) => x - y);
+  const segDist = (q: { x: number; y: number }) => {
+    let m = Infinity;
+    for (let i = 0; i < poly.length; i++) {
+      const p = poly[i]!, r = poly[(i + 1) % poly.length]!;
+      const ex = r.x - p.x, ey = r.y - p.y, l2 = ex * ex + ey * ey;
+      const t = l2 > 0 ? Math.max(0, Math.min(1, ((q.x - p.x) * ex + (q.y - p.y) * ey) / l2)) : 0;
+      m = Math.min(m, Math.hypot(q.x - p.x - ex * t, q.y - p.y - ey * t));
+    }
+    return m;
+  };
+  let best: [number, number] | null = null;
+  for (let i = 0; i + 1 < ss.length; i++) {
+    const s0 = ss[i]!, s1 = ss[i + 1]!;
+    if ((s1 - s0) * L < SPLIT_MIN_M || !inside(at((s0 + s1) / 2), poly)) continue;
+    const onRim = (s: number) => (s > 0 && s < 1) || segDist(at(s)) <= SPLIT_REACH_M;
+    if (onRim(s0) && onRim(s1) && (!best || s1 - s0 > best[1] - best[0])) best = [s0, s1];
+  }
+  if (!best) return null;
+  // Halbebene links der Geraden (Sutherland–Hodgman)
+  const side = (q: { x: number; y: number }) => dx * (q.y - A.y) - dy * (q.x - A.x);
+  const clip = (sgn: 1 | -1) => {
+    const out: { x: number; y: number }[] = [];
+    for (let i = 0; i < poly.length; i++) {
+      const p = poly[i]!, q = poly[(i + 1) % poly.length]!;
+      const sp = sgn * side(p), sq = sgn * side(q);
+      if (sp >= 0) out.push(p);
+      if (sp >= 0 !== sq >= 0) { const k = sp / (sp - sq); out.push({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k }); }
+    }
+    return out;
+  };
+  const area = (r: { x: number; y: number }[]) => Math.abs(r.reduce((t, p, i) => t + p.x * r[(i + 1) % r.length]!.y - r[(i + 1) % r.length]!.x * p.y, 0)) / 2;
+  const l = area(clip(1)), r = area(clip(-1));
+  if (!(l + r > 0)) return null;
+  const a = l / (l + r);
+  return [Math.round(Math.min(a, 1 - a) * 1000) / 1000, Math.round(Math.max(a, 1 - a) * 1000) / 1000];
 }
 
 const round = (v: number, step: number) => Math.round(v / step) * step;
@@ -426,15 +506,25 @@ export function deriveSignals(base: unknown, prevOps: PlanOp[], nextOps: PlanOp[
       const t0 = typeOf(spec.roomId, before);
       out.push({ op: 'wall.add', signal: 'room.split', elementId: id, roomType: t0, otherType: spec.type, value: null, valueM: null, dir: 0, label_de: `Raum ${t0 ?? '?'} geteilt${spec.type ? ` (neu: ${spec.type})` : ''}`, detail: { door: spec.door }, context: { ...ctxBase, ...unitCtx(room?.unitId), ...(room?.areaM2 ? { roomAreaM2: r2(round(room.areaM2, 0.05)) } : {}) } });
     } else if (kind === 'wall.draw') {
-      // Raumvergleich ohne Geometrie-Nachvollzug (E4): der Raum an der Mitte der Wand gilt als geteilt; ob die Wand ihn wirklich teilt
-      // (beide Enden an Wänden), entscheidet erst der Server-Nachvollzug – bis dahin ungerichtet (dir 0)
+      // Raumvergleich (Vorstufe E4, ohne Wandgraph auf dem Server): Räume, die die Wand ganz durchquert (beide Enden am Raumrand), gelten
+      // als geteilt – je Raum ein Signal mit den Flächenanteilen beiderseits (kleiner/größer). Endet die Wand frei im Raum, bleibt es
+      // ein ungerichtetes Signal am Raum der Wandmitte. dir 0: noch ohne Beitrag zu den Präferenzen
       if (!b) continue;
       const spec = b as { a: [number, number]; b: [number, number]; type: string | null; door: boolean | null };
-      const room = idx.roomAt([(spec.a[0] + spec.b[0]) / 2, (spec.a[1] + spec.b[1]) / 2]);
-      const t0 = room ? typeOf(room.id, before) : null;
       const len = Math.hypot(spec.b[0] - spec.a[0], spec.b[1] - spec.a[1]);
       const deg = ((Math.atan2(spec.b[1] - spec.a[1], spec.b[0] - spec.a[0]) * 180) / Math.PI + 360) % 180;
-      out.push({ op: 'wall.draw', signal: 'room.split', elementId: id, roomType: t0, otherType: spec.type, value: null, valueM: r2(len), dir: 0, label_de: `Wand gezeichnet in ${t0 ?? 'Raum'} (${de(len)} m)${spec.type ? `, neu: ${spec.type}` : ''}`, detail: { door: spec.door, lengthM: r2(len), angleDeg: Math.round(deg * 10) / 10 }, context: { ...ctxBase, ...unitCtx(room?.unitId), ...(room?.areaM2 ? { roomAreaM2: r2(round(room.areaM2, 0.05)) } : {}) } });
+      const splits = idx.splitBy(spec.a, spec.b);
+      const detail0 = { door: spec.door, lengthM: r2(len), angleDeg: Math.round(deg * 10) / 10 };
+      if (splits.length) {
+        for (const sp of splits) {
+          const t0 = typeOf(sp.room.id, before);
+          out.push({ op: 'wall.draw', signal: 'room.split', elementId: id, roomType: t0, otherType: spec.type, value: sp.shares[0], valueM: r2(len), dir: 0, label_de: `Raum ${t0 ?? '?'} geteilt (${Math.round(sp.shares[0] * 100)} % / ${Math.round(sp.shares[1] * 100)} %)${spec.type ? `, neu: ${spec.type}` : ''}`, detail: { ...detail0, shares: sp.shares, splitRooms: splits.length }, context: { ...ctxBase, ...unitCtx(sp.room.unitId), ...(sp.room.areaM2 ? { roomAreaM2: r2(round(sp.room.areaM2, 0.05)) } : {}) } });
+        }
+        continue;
+      }
+      const room = idx.roomAt([(spec.a[0] + spec.b[0]) / 2, (spec.a[1] + spec.b[1]) / 2]);
+      const t0 = room ? typeOf(room.id, before) : null;
+      out.push({ op: 'wall.draw', signal: 'room.split', elementId: id, roomType: t0, otherType: spec.type, value: null, valueM: r2(len), dir: 0, label_de: `Wand gezeichnet in ${t0 ?? 'Raum'} (${de(len)} m, frei endend)${spec.type ? `, neu: ${spec.type}` : ''}`, detail: { ...detail0, freeEnd: true }, context: { ...ctxBase, ...unitCtx(room?.unitId), ...(room?.areaM2 ? { roomAreaM2: r2(round(room.areaM2, 0.05)) } : {}) } });
     } else if (kind === 'node.move' || kind === 'wall.split') {
       // nur Protokoll (ohne Lage)
       if (!b) continue;
