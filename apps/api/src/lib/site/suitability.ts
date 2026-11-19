@@ -1,6 +1,7 @@
-// Eignungsprofil (Dok. 60, Stufe 1): reine Berechnung aus vorhandenen Daten – Standort-Plan (Wege, Ziele, Grünanteil), Umweltdaten am
-// Grundstück (Lärmkarte, Gefahrendienste, siteEnvironment.ts) und Standortanalyse (Schutzgebiete, Denkmal, Rückfall Hochwasser).
-// Keine Abfragen, keine Datenbank – testbar mit Fixtures (test/suitability.test.ts).
+// Eignungsprofil (Dok. 60, Stufen 1 und 2): reine Berechnung aus vorhandenen Daten – Standort-Plan (Wege, Ziele, Grünanteil, Straßen
+// am Grundstück), Umweltdaten am Grundstück (Lärmkarte laut/ruhig, Gefahrendienste, siteEnvironment.ts), Standortanalyse
+// (Schutzgebiete, Denkmal, planungsrechtlicher Hinweis, Rückfall Hochwasser), Grundstücksring (Zuschnitt), Kennzahlen der Variante
+// (BGF, GFZ) und Prüfliste. Keine Abfragen, keine Datenbank – testbar mit Fixtures (test/suitability.test.ts).
 //
 // Regeln (Konzept §3):
 // - Jedes Kriterium hat eine feste Kurve (Stützpunkte, stückweise linear) bzw. Klassennoten – die Tabelle PROFILES unten ist die
@@ -10,11 +11,19 @@
 // - Ausschlussgründe werden nicht verrechnet (die Teilnote zählt den Befund wie jeden anderen Wert), sondern sperren die Gesamtnote,
 //   bis sie als geprüft markiert sind. Fehlt ein Kriterium, das Ausschlussgrund sein kann (Hochwasser, Störfall, Denkmal, Altlasten),
 //   gibt es ebenfalls keine Gesamtnote („nicht bewertbar: … fehlt“), bis jemand die Prüfung bestätigt.
+// - Prüfliste (Stufe 2): ein Punkt mit Status „Problem“ sperrt die Gesamtnote wie ein Ausschlussgrund. Die Altlastenauskunft der
+//   Prüfliste ist dieselbe Sache wie die fehlende Auskunft beim Kriterium „Altlasten“ (eine Stelle, kein zweites Häkchen).
 import type { EnvSource, SiteHazards } from '../environment/types.js';
-import type { SiteMap } from './mapTypes.js';
+import type { Point2 } from '../geo.js';
+import type { SiteMap, StreetClass } from './mapTypes.js';
 import type { Planning, PlanningHit, PoiCategory } from './types.js';
 import {
+  CHECKLIST_GROUP,
+  CHECKLIST_ITEM_IDS,
   SUITABILITY_PROFILE_IDS,
+  type ChecklistItemId,
+  type ChecklistStatus,
+  type SuitabilityChecklistItem,
   type CriterionId,
   type CriterionSource,
   type CriterionUnit,
@@ -44,11 +53,18 @@ export interface CriterionDef {
 
 export interface ProfileDef {
   /** Gewichte der Teilbereiche in der Gesamtnote (Summe 100) */
-  weights: Record<Exclude<SubAreaId, 'planning'>, number>;
+  weights: Record<SubAreaId, number>;
   location: CriterionDef[];
   environment: CriterionDef[];
   risks: CriterionDef[];
+  planning: CriterionDef[];
+  /** Lärm: Anteil der lauten Seite an der Note (Rest: ruhige Seite – sie macht ruhige Schlafräume möglich) */
+  noiseLoudShare: number;
+  /** Erschließung: Note je Klasse der Zufahrtsstraße */
+  accessScores: Record<AccessClass, number>;
 }
+
+export const SUB_AREA_IDS: readonly SubAreaId[] = ['location', 'environment', 'risks', 'planning'];
 
 /** Datenbasis, ab der eine Teilnote nicht mehr vorläufig ist */
 export const MIN_DATA_BASIS = 0.7;
@@ -70,11 +86,37 @@ export const EXCLUSION_CLASSES: Partial<Record<CriterionId, readonly string[]>> 
   nature: ['nsg'],
   water_protection: ['zone-1-2', 'zone-unknown'],
   monument: ['monument'],
+  planning_basis: ['outer'],
 };
 /** Kriterien, deren Fehlen die Gesamtnote sperrt (sie können Ausschlussgrund sein) */
 export const EXCLUSION_CAPABLE_MISSING: readonly CriterionId[] = ['flood', 'seveso', 'monument', 'contamination'];
 /** Radonvorsorgegebiet: Note höchstens */
 export const RADON_PRECAUTION_MAX = 40;
+
+/** Planungsrecht (Hinweis der Standortanalyse): § 30 b-plan, § 34 inner, § 35 outer (Ausschlussgrund „Bebaubarkeit klären“), unbekannt */
+export const PLANNING_BASIS_SCORES = { 'b-plan': 100, inner: 85, unknown: 50, outer: 0 } as const;
+/** Klasse der Zufahrtsstraße: Wohn-/Anliegerstraße, Sammelstraße (tertiary), Hauptstraße (primary/secondary), nur Wirtschaftsweg */
+export type AccessClass = 'local' | 'collector' | 'arterial' | 'service' | 'none';
+const ACCESS_QUIET: Record<AccessClass, number> = { local: 100, collector: 80, arterial: 50, service: 40, none: 0 };
+const ACCESS_URBAN: Record<AccessClass, number> = { local: 100, collector: 100, arterial: 80, service: 40, none: 0 };
+/** Zuschnitt und Erschließung (alle Profile gleich) */
+const COMPACTNESS: Curve = [[0.5, 0], [0.75, 60], [0.9, 100]];
+const PLOT_WIDTH: Curve = [[12, 0], [20, 50], [30, 100]];
+const PLOT_ANGLE: Curve = [[30, 0], [60, 60], [80, 100]];
+const FRONTAGE: Curve = [[0, 0], [6, 30], [15, 80], [25, 100]];
+
+/** Planungsrecht und Baupotenzial: Gewichte je Profil; GFZ-Kurve je Profil (kompakt rechnet dichter) */
+function planningDefs(w: { basis: number; floor: number; access: number }, floorCurve: Curve): CriterionDef[] {
+  return [
+    { id: 'planning_basis', weight: w.basis },
+    { id: 'floor_area', weight: w.floor, curve: floorCurve },
+    { id: 'plot_compactness', weight: 10, curve: COMPACTNESS },
+    { id: 'plot_width', weight: 10, curve: PLOT_WIDTH },
+    { id: 'plot_angle', weight: 5, curve: PLOT_ANGLE },
+    { id: 'frontage', weight: 15, curve: FRONTAGE },
+    { id: 'access', weight: w.access },
+  ];
+}
 
 const RISKS: CriterionDef[] = [
   { id: 'flood', weight: 30 },
@@ -93,7 +135,9 @@ const LNIGHT_STRICT: Curve = [[50, 100], [55, 70], [60, 40], [65, 15], [70, 0]];
 
 export const PROFILES: Record<SuitabilityProfileId, ProfileDef> = {
   family: {
-    weights: { location: 40, environment: 35, risks: 25 },
+    weights: { location: 35, environment: 30, risks: 20, planning: 15 },
+    noiseLoudShare: 0.4,
+    accessScores: ACCESS_QUIET,
     location: [
       { id: 'kita', weight: 20, curve: [[400, 100], [1200, 0]] },
       { id: 'primary_school', weight: 20, curve: [[600, 100], [1500, 0]] },
@@ -109,9 +153,12 @@ export const PROFILES: Record<SuitabilityProfileId, ProfileDef> = {
       { id: 'green_share', weight: 35, curve: [[0.05, 0], [0.3, 100]] },
     ],
     risks: RISKS,
+    planning: planningDefs({ basis: 25, floor: 15, access: 20 }, [[0.2, 0], [0.6, 60], [1.2, 100]]),
   },
   compact: {
-    weights: { location: 55, environment: 20, risks: 25 },
+    weights: { location: 45, environment: 15, risks: 20, planning: 20 },
+    noiseLoudShare: 0.6,
+    accessScores: ACCESS_URBAN,
     location: [
       { id: 'stop', weight: 25, curve: [[200, 100], [800, 0]] },
       { id: 'rail_tram', weight: 20, curve: [[400, 100], [1500, 0]] },
@@ -126,9 +173,12 @@ export const PROFILES: Record<SuitabilityProfileId, ProfileDef> = {
       { id: 'green_share', weight: 25, curve: [[0.05, 0], [0.25, 100]] },
     ],
     risks: RISKS,
+    planning: planningDefs({ basis: 25, floor: 25, access: 10 }, [[0.4, 0], [1.2, 60], [2, 100]]),
   },
   senior: {
-    weights: { location: 45, environment: 30, risks: 25 },
+    weights: { location: 40, environment: 25, risks: 20, planning: 15 },
+    noiseLoudShare: 0.4,
+    accessScores: ACCESS_QUIET,
     location: [
       { id: 'gp', weight: 20, curve: [[400, 100], [1200, 0]] },
       { id: 'pharmacy', weight: 20, curve: [[400, 100], [1200, 0]] },
@@ -143,6 +193,7 @@ export const PROFILES: Record<SuitabilityProfileId, ProfileDef> = {
       { id: 'green_share', weight: 35, curve: [[0.05, 0], [0.3, 100]] },
     ],
     risks: RISKS,
+    planning: planningDefs({ basis: 25, floor: 15, access: 20 }, [[0.3, 0], [0.8, 60], [1.6, 100]]),
   },
 };
 
@@ -182,16 +233,23 @@ export interface LocationInputs {
   /** Supermärkte, Bäcker, Drogerien bis SUPPLY_WALK_M Gehweg */
   supplyWithinWalk: number;
   greenShare500: number;
+  /** Straßenfront und Zufahrt aus den Straßen des Plans am Grundstücksrand (plotAccess); fehlt bei Plänen ohne Grundstück */
+  access?: PlotAccess;
   /** Ausschnitt (m): darüber hinaus „kein Ziel“ */
   radius: number;
   source: CriterionSource;
 }
 
-/** Lärm am Grundstücksrand (lauteste Stelle) aus der Lärmkarte (siteEnvironment.ts) */
+/**
+ * Lärm am Grundstücksrand aus der Lärmkarte (siteEnvironment.ts): lauteste Stelle (identify entlang des ganzen Rands) und ruhige
+ * Seite (leiseste Messstelle auf der von der lautesten Messstelle abgewandten Hälfte des Rands, siehe quietSide).
+ */
 export interface PlotNoise {
   /** energetische Summe aller Quellen (Klassenobergrenzen) in dB(A); null = unter der Kartierungsschwelle */
   lden: number | null;
   lnight: number | null;
+  /** ruhige Seite; fehlt bei älteren Ständen bzw. wenn zu wenige Messstellen antworteten */
+  quiet?: { lden: number | null; lnight: number | null; distanceM: number; samples: number };
   coverage: 'agglomeration' | 'major-sources' | 'unknown';
   agglomeration?: string;
 }
@@ -212,8 +270,30 @@ export interface SuitabilityInputs {
   locationMissing?: MissingReason;
   environment: PlotEnvironment | null;
   environmentMissing?: MissingReason;
-  planning: Pick<Planning, 'hits' | 'checked'> | null;
+  planning: (Pick<Planning, 'hits' | 'checked'> & { hint?: Planning['hint'] }) | null;
   planningMissing?: MissingReason;
+  /** Zuschnitt des Grundstücks (plotShape); null ohne Grundstück */
+  plot?: PlotShape | null;
+  /** Kennzahlen des Baukörpers der Variante; null = noch kein Baukörper */
+  massing?: MassingInputs | null;
+}
+
+/** Kennzahlen der Variante (Statistik des Szenarios) */
+export interface MassingInputs {
+  /** BGF in m² */
+  gfa: number;
+  /** GFZ (BGF / Grundstücksfläche) */
+  far: number;
+  grz?: number;
+  units?: number;
+}
+
+/** Eintrag der Prüfliste (gespeichert); fehlt = offen */
+export interface ChecklistEntry {
+  status: ChecklistStatus;
+  note?: string;
+  at: string;
+  by?: string;
 }
 
 /** Markierung „geprüft“ je Kriterium (Art, Zeit, Name) */
@@ -242,14 +322,237 @@ export function locationInputsFromSiteMap(map: Pick<SiteMap, 'pois' | 'reach' | 
   for (const p of map.pois) if (SUPPLY_CATS.has(p.category) && (walk.poiNet[p.id] ?? Infinity) <= SUPPLY_WALK_M) supply++;
   const s = map.structure.facts.nearestStop;
   const osm = map.sources[0];
+  const pts = (f: number[]): Point2[] => {
+    const out: Point2[] = [];
+    for (let i = 0; i + 1 < f.length; i += 2) out.push({ x: f[i]!, y: f[i + 1]! });
+    return out;
+  };
+  const ring = pts(map.base.plot ?? []);
+  const access = ring.length >= 3 ? plotAccess(ring, (map.base.streets ?? []).map((st) => ({ pts: pts(st.pts), cls: st.cls, ...(st.name ? { name: st.name } : {}) }))) : undefined;
   return {
     nearest,
     ...(s ? { stop: { net: Math.round(s.net), kind: s.kind, ...(s.name ? { name: s.name } : {}) } } : {}),
     supplyWithinWalk: supply,
     greenShare500: map.layers.greenShare500,
+    ...(access ? { access } : {}),
     radius: map.base.radius,
     source: { id: 'site-map', name: `${osm?.name ?? 'OpenStreetMap'}, eigene Wegeberechnung`, ...(osm?.stand ? { stand: osm.stand } : {}) },
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Zuschnitt und Erschließung (Grundstücksring in Metern)             */
+/* ------------------------------------------------------------------ */
+
+export interface PlotShape {
+  /** Fläche (m²) */
+  area: number;
+  /** Fläche / kleinstes umschließendes Rechteck (1 = Rechteck) */
+  compactness: number;
+  /** Mindestbreite: kleinste Ausdehnung der konvexen Hülle über alle Richtungen (m) */
+  width: number;
+  /** Tiefe quer zur Mindestbreite (m) */
+  depth: number;
+  /** kleinster Innenwinkel an einer konvexen Ecke (Grad), nach Glätten von Knicken unter 0,5 m Stich */
+  minAngle: number;
+}
+
+const sub = (a: Point2, b: Point2): Point2 => ({ x: a.x - b.x, y: a.y - b.y });
+const cross = (a: Point2, b: Point2) => a.x * b.y - a.y * b.x;
+const dot = (a: Point2, b: Point2) => a.x * b.x + a.y * b.y;
+const len = (a: Point2) => Math.hypot(a.x, a.y);
+const signedArea = (r: readonly Point2[]) => r.reduce((s, p, i) => s + cross(p, r[(i + 1) % r.length]!), 0) / 2;
+
+/** Abstand eines Punkts zur Strecke a–b und der nächste Punkt darauf */
+function nearestOnSegment(p: Point2, a: Point2, b: Point2): { d: number; q: Point2 } {
+  const ab = sub(b, a);
+  const l2 = dot(ab, ab);
+  const t = l2 > 0 ? Math.max(0, Math.min(1, dot(sub(p, a), ab) / l2)) : 0;
+  const q = { x: a.x + ab.x * t, y: a.y + ab.y * t };
+  return { d: len(sub(p, q)), q };
+}
+
+function pointInRing(p: Point2, r: readonly Point2[]): boolean {
+  let inside = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const a = r[i]!;
+    const b = r[j]!;
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+/** Ecken mit weniger als `tol` m Stich zur Verbindung der Nachbarn entfernen (kleinste zuerst) – Vermessungsknicke zählen nicht als Ecke */
+function simplifyRing(ring: readonly Point2[], tol = 0.5): Point2[] {
+  const r = ring.filter((p, i) => len(sub(p, ring[(i + 1) % ring.length]!)) > 0.01);
+  while (r.length > 3) {
+    let best = -1;
+    let bestD = tol;
+    for (let i = 0; i < r.length; i++) {
+      const d = nearestOnSegment(r[i]!, r[(i - 1 + r.length) % r.length]!, r[(i + 1) % r.length]!).d;
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    if (best < 0) break;
+    r.splice(best, 1);
+  }
+  return r;
+}
+
+function convexHull(pts: readonly Point2[]): Point2[] {
+  const p = [...pts].sort((a, b) => a.x - b.x || a.y - b.y);
+  if (p.length < 3) return p;
+  const half = (list: Point2[]) => {
+    const h: Point2[] = [];
+    for (const q of list) {
+      while (h.length >= 2 && cross(sub(h[h.length - 1]!, h[h.length - 2]!), sub(q, h[h.length - 2]!)) <= 0) h.pop();
+      h.push(q);
+    }
+    h.pop();
+    return h;
+  };
+  return [...half(p), ...half([...p].reverse())];
+}
+
+/** Zuschnitt aus dem Grundstücksring (lokale Meter): Fläche, Rechteckigkeit, Mindestbreite und -tiefe, spitzester Winkel */
+export function plotShape(ring: readonly Point2[]): PlotShape | null {
+  const r = simplifyRing(ring);
+  if (r.length < 3) return null;
+  const area = Math.abs(signedArea(r));
+  if (!(area > 1)) return null;
+  const hull = convexHull(r);
+  let width = Infinity;
+  let depth = 0;
+  let rect = Infinity;
+  for (let i = 0; i < hull.length; i++) {
+    const a = hull[i]!;
+    const e = sub(hull[(i + 1) % hull.length]!, a);
+    const l = len(e);
+    if (l < 1e-6) continue;
+    const u = { x: e.x / l, y: e.y / l };
+    const v = { x: -u.y, y: u.x };
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (const q of hull) {
+      const d = sub(q, a);
+      const pu = dot(d, u);
+      const pv = dot(d, v);
+      u0 = Math.min(u0, pu);
+      u1 = Math.max(u1, pu);
+      v0 = Math.min(v0, pv);
+      v1 = Math.max(v1, pv);
+    }
+    const w = v1 - v0;
+    if (w < width) {
+      width = w;
+      depth = u1 - u0;
+    }
+    rect = Math.min(rect, w * (u1 - u0));
+  }
+  const ccw = signedArea(r) > 0;
+  let minAngle = 180;
+  for (let i = 0; i < r.length; i++) {
+    const b = r[i]!;
+    const ba = sub(r[(i - 1 + r.length) % r.length]!, b);
+    const bc = sub(r[(i + 1) % r.length]!, b);
+    // konvexe Ecke: Drehung im Umlaufsinn des Rings
+    const turn = cross(sub(b, r[(i - 1 + r.length) % r.length]!), sub(r[(i + 1) % r.length]!, b));
+    if (ccw ? turn <= 0 : turn >= 0) continue;
+    const ang = (Math.acos(Math.max(-1, Math.min(1, dot(ba, bc) / (len(ba) * len(bc) || 1)))) * 180) / Math.PI;
+    minAngle = Math.min(minAngle, ang);
+  }
+  const r1 = (v: number) => Math.round(v * 10) / 10;
+  return { area: Math.round(area), compactness: Math.round((area / rect) * 1000) / 1000, width: r1(width), depth: r1(depth), minAngle: Math.round(minAngle) };
+}
+
+export interface PlotAccess {
+  /** Länge des Grundstücksrands mit befahrbarer Straße davor (m) */
+  frontage: number;
+  /** beste Zufahrt (mind. ACCESS_MIN_M Front): Anliegerstraße vor Sammelstraße vor Hauptstraße vor Wirtschaftsweg */
+  cls: AccessClass;
+  /** Name der Straße dieser Klasse mit der längsten Front */
+  street?: string;
+  /** Front je Klasse (m) */
+  byClass: Partial<Record<AccessClass, number>>;
+}
+
+/** Straßenklasse des Plans → Klasse der Zufahrt (nicht befahrbar bzw. Autobahn: keine) */
+const ACCESS_OF: Partial<Record<StreetClass, Exclude<AccessClass, 'none'>>> = { primary: 'arterial', secondary: 'arterial', tertiary: 'collector', residential: 'local', service: 'service' };
+/** höchster Abstand Grundstücksrand – Straßenachse (m), je Klasse (halbe Straßenbreite mit Gehweg und Vorgarten) */
+export const ACCESS_REACH_M: Record<Exclude<AccessClass, 'none'>, number> = { arterial: 25, collector: 18, local: 14, service: 8 };
+/** so viel Front braucht eine Klasse, um als Zufahrt zu zählen (m) */
+export const ACCESS_MIN_M = 5;
+const ACCESS_RANK: Exclude<AccessClass, 'none'>[] = ['local', 'collector', 'arterial', 'service'];
+/** Abstand der Messpunkte entlang des Rands (m) */
+const ACCESS_STEP_M = 2;
+
+/**
+ * Straßenfront und Zufahrt: Messpunkte alle 2 m entlang des Rands; ein Punkt liegt an einer Straße, wenn die Achse einer befahrbaren
+ * Straße höchstens ACCESS_REACH_M entfernt ist, außerhalb des Grundstücks liegt und nach außen zeigt (innerhalb ±70° der
+ * Außennormalen; berührt die Achse den Rand, zählt sie immer). Die Straße kann vor einem Nachbarhaus liegen, wenn das Grundstück
+ * nur über Eck angrenzt – die Richtungsprüfung hält das klein.
+ */
+export function plotAccess(plot: readonly Point2[], streets: readonly { pts: readonly Point2[]; cls: StreetClass; name?: string }[]): PlotAccess {
+  const ring = [...plot];
+  const ccw = signedArea(ring) > 0;
+  const xs = ring.map((p) => p.x);
+  const ys = ring.map((p) => p.y);
+  const m = Math.max(...Object.values(ACCESS_REACH_M)) + 1;
+  const box = { x0: Math.min(...xs) - m, x1: Math.max(...xs) + m, y0: Math.min(...ys) - m, y1: Math.max(...ys) + m };
+  type Seg = { a: Point2; b: Point2; cls: Exclude<AccessClass, 'none'>; name?: string };
+  const segs: Seg[] = [];
+  for (const st of streets) {
+    const cls = ACCESS_OF[st.cls];
+    if (!cls) continue;
+    for (let i = 1; i < st.pts.length; i++) {
+      const a = st.pts[i - 1]!;
+      const b = st.pts[i]!;
+      if (Math.max(a.x, b.x) < box.x0 || Math.min(a.x, b.x) > box.x1 || Math.max(a.y, b.y) < box.y0 || Math.min(a.y, b.y) > box.y1) continue;
+      segs.push({ a, b, cls, ...(st.name ? { name: st.name } : {}) });
+    }
+  }
+  const byClass: Partial<Record<AccessClass, number>> = {};
+  const byName = new Map<string, number>();
+  let frontage = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[i]!;
+    const e = sub(ring[(i + 1) % ring.length]!, p);
+    const l = len(e);
+    if (l < 0.01) continue;
+    const n = ccw ? { x: e.y / l, y: -e.x / l } : { x: -e.y / l, y: e.x / l };
+    const k = Math.max(1, Math.round(l / ACCESS_STEP_M));
+    const piece = l / k;
+    for (let j = 0; j < k; j++) {
+      const t = (j + 0.5) / k;
+      const sp = { x: p.x + e.x * t, y: p.y + e.y * t };
+      const hit = new Map<Exclude<AccessClass, 'none'>, string | undefined>();
+      for (const sg of segs) {
+        const { d, q } = nearestOnSegment(sp, sg.a, sg.b);
+        if (d > ACCESS_REACH_M[sg.cls]) continue;
+        if (d >= 1.5 && (dot(sub(q, sp), n) < Math.cos((70 * Math.PI) / 180) * d || pointInRing(q, ring))) continue;
+        if (!hit.has(sg.cls) || (!hit.get(sg.cls) && sg.name)) hit.set(sg.cls, sg.name);
+      }
+      if (!hit.size) continue;
+      frontage += piece;
+      for (const [c, name] of hit) {
+        byClass[c] = (byClass[c] ?? 0) + piece;
+        if (name) byName.set(`${c}|${name}`, (byName.get(`${c}|${name}`) ?? 0) + piece);
+      }
+    }
+  }
+  const cls: AccessClass = ACCESS_RANK.find((c) => (byClass[c] ?? 0) >= ACCESS_MIN_M) ?? (frontage > 0 ? (ACCESS_RANK.find((c) => byClass[c]) ?? 'none') : 'none');
+  let street: string | undefined;
+  let best = 0;
+  for (const [k, v] of byName) {
+    const [c, name] = [k.slice(0, k.indexOf('|')), k.slice(k.indexOf('|') + 1)];
+    if (c === cls && v > best) {
+      best = v;
+      street = name;
+    }
+  }
+  for (const c of Object.keys(byClass) as AccessClass[]) byClass[c] = Math.round(byClass[c]!);
+  return { frontage: Math.round(frontage), cls, ...(street ? { street } : {}), byClass };
 }
 
 /* ------------------------------------------------------------------ */
@@ -271,6 +574,8 @@ interface Raw {
   missing?: MissingReason;
   /** Befund ist Ausschlussgrund */
   excluded?: boolean;
+  /** Lärm: ruhige Seite (gleiche Einheit wie `value`) */
+  quiet?: { value: number; below?: boolean };
   target?: SuitabilityCriterion['target'];
   link?: SuitabilityCriterion['link'];
   note?: SuitabilityCriterion['note'];
@@ -317,15 +622,19 @@ function envMissing(inp: SuitabilityInputs, s: EnvSource | undefined): MissingRe
 
 function noiseRaw(id: 'noise_lden' | 'noise_lnight', inp: SuitabilityInputs): Raw {
   const s = envSource(inp.environment, 'uba-noise');
-  const source: CriterionSource = { id: 'uba-noise', name: 'UBA Lärmkartierung 2022 (Runde 4), lauteste Stelle am Grundstücksrand' };
+  const source: CriterionSource = { id: 'uba-noise', name: 'UBA Lärmkartierung 2022 (Runde 4), lauteste Stelle und ruhige Seite am Grundstücksrand' };
   const miss = envMissing(inp, s) ?? (inp.environment?.noise ? null : 'service-failed');
   if (miss) return missingRaw('db', miss, source);
   const n = inp.environment!.noise!;
-  const v = id === 'noise_lden' ? n.lden : n.lnight;
-  const threshold = id === 'noise_lden' ? 55 : 50;
-  const note = { coverage: n.coverage, ...(n.agglomeration ? { agglomeration: n.agglomeration } : {}) };
-  if (v === null) return { unit: 'db', value: threshold, below: true, source, note };
-  return { unit: 'db', value: Math.round(v * 10) / 10, source, note };
+  const m = id === 'noise_lden' ? 'lden' : 'lnight';
+  const threshold = m === 'lden' ? 55 : 50;
+  const side = (v: number | null) => (v === null ? { value: threshold, below: true } : { value: Math.round(v * 10) / 10 });
+  const loud = side(n[m]);
+  // die ruhige Seite ist nie lauter als die lauteste Stelle (identify entlang des ganzen Rands)
+  const q = n.quiet ? side(n.quiet[m]) : null;
+  const quiet = q && !loud.below && (q.below || q.value <= loud.value) ? q : q ? loud : null;
+  const note = { coverage: n.coverage, ...(n.agglomeration ? { agglomeration: n.agglomeration } : {}), ...(n.quiet ? { quietDistance: Math.round(n.quiet.distanceM) } : { quietMissing: 1 }) };
+  return { unit: 'db', ...loud, ...(quiet ? { quiet } : {}), source, note };
 }
 
 function greenRaw(inp: SuitabilityInputs): Raw {
@@ -479,8 +788,57 @@ function riskRaw(id: CriterionId, inp: SuitabilityInputs): Raw {
   }
 }
 
-function rawFor(id: CriterionId, area: SubAreaId, inp: SuitabilityInputs): Raw {
+const PARAGRAPH_CLASS: Record<Planning['hint']['paragraph'], keyof typeof PLANNING_BASIS_SCORES> = { '30': 'b-plan', '34': 'inner', '35': 'outer', unknown: 'unknown' };
+
+function planningRaw(id: CriterionId, inp: SuitabilityInputs, def: ProfileDef): Raw {
+  switch (id) {
+    case 'planning_basis': {
+      const classes: Record<string, number> = { ...PLANNING_BASIS_SCORES };
+      const source: CriterionSource = { id: 'planning-basis', name: 'Standortanalyse: Hinweis aus Bebauungsplänen und Umgebungsbebauung (100 m) – keine Auskunft der Behörde' };
+      if (!inp.planning) return { ...missingRaw('class', inp.planningMissing ?? 'pending', source), classes };
+      if (!inp.planning.hint) return { ...missingRaw('class', 'no-answer', source), classes };
+      const cls = PARAGRAPH_CLASS[inp.planning.hint.paragraph] ?? 'unknown';
+      return { unit: 'class', value: null, valueClass: cls, classScore: classes[cls], classes, source, excluded: EXCLUSION_CLASSES.planning_basis!.includes(cls) };
+    }
+    case 'floor_area': {
+      const source: CriterionSource = { id: 'scenario', name: 'Kennzahlen der Variante (Baukörper aus Generator oder eigener Planung)' };
+      const mm = inp.massing;
+      if (!mm || !(mm.gfa > 0) || !(mm.far > 0)) return missingRaw('ratio', 'no-massing', source);
+      return { unit: 'ratio', value: Math.round(mm.far * 100) / 100, source, note: { gfa: Math.round(mm.gfa), ...(mm.grz !== undefined ? { grz: Math.round(mm.grz * 100) / 100 } : {}), ...(mm.units !== undefined ? { units: mm.units } : {}) } };
+    }
+    case 'plot_compactness':
+    case 'plot_width':
+    case 'plot_angle': {
+      const unit: CriterionUnit = id === 'plot_compactness' ? 'share' : id === 'plot_width' ? 'm' : 'deg';
+      const source: CriterionSource = { id: 'plot', name: 'Grundstücksgrenze der Variante, eigene Berechnung' };
+      const sh = inp.plot;
+      if (!sh) return missingRaw(unit, 'no-plot', source);
+      if (id === 'plot_compactness') return { unit, value: sh.compactness, source, note: { area: sh.area } };
+      if (id === 'plot_width') return { unit, value: sh.width, source, note: { depth: sh.depth, area: sh.area } };
+      return { unit, value: sh.minAngle, source };
+    }
+    case 'frontage':
+    case 'access': {
+      const loc = inp.location;
+      const unit: CriterionUnit = id === 'frontage' ? 'm' : 'class';
+      const classes = id === 'access' ? { ...def.accessScores } : undefined;
+      const base = (r: Raw): Raw => (classes ? { ...r, classes } : r);
+      if (!loc) return base(missingRaw(unit, inp.locationMissing ?? 'no-site-map'));
+      const source: CriterionSource = { id: 'site-map', name: `${loc.source.name.split(',')[0]}, Straßen am Grundstücksrand (eigene Berechnung)`, ...(loc.source.stand ? { stand: loc.source.stand } : {}) };
+      const a = loc.access;
+      if (!a) return base(missingRaw(unit, 'no-answer', source));
+      const note = { ...(a.street ? { street: a.street } : {}) };
+      if (id === 'frontage') return { unit, value: a.frontage, source, note };
+      return { unit, value: null, valueClass: a.cls, classScore: def.accessScores[a.cls], classes, source, note };
+    }
+    default:
+      return missingRaw('class', 'not-available');
+  }
+}
+
+function rawFor(id: CriterionId, area: SubAreaId, inp: SuitabilityInputs, def: ProfileDef): Raw {
   if (area === 'location') return locationRaw(id, inp);
+  if (area === 'planning') return planningRaw(id, inp, def);
   if (id === 'noise_lden' || id === 'noise_lnight') return noiseRaw(id, inp);
   if (id === 'green_share') return greenRaw(inp);
   return riskRaw(id, inp);
@@ -492,19 +850,28 @@ function rawFor(id: CriterionId, area: SubAreaId, inp: SuitabilityInputs): Raw {
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
-function subArea(id: Exclude<SubAreaId, 'planning'>, defs: CriterionDef[], weight: number, inp: SuitabilityInputs, marks: ReadonlyMap<CriterionId, SuitabilityMark>): SuitabilitySubArea {
+function subArea(id: SubAreaId, def: ProfileDef, inp: SuitabilityInputs, marks: ReadonlyMap<CriterionId, SuitabilityMark>): SuitabilitySubArea {
+  const defs = def[id];
+  const weight = def.weights[id];
   const rows = defs.map((d) => {
-    const raw = rawFor(d.id, id, inp);
+    const raw = rawFor(d.id, id, inp, def);
     let score: number | null = null;
+    let sides: SuitabilityCriterion['sides'];
     if (!raw.missing) {
       score = raw.classScore ?? (d.curve && raw.value !== null ? curveScore(d.curve, raw.value) : null);
       if (score !== null && raw.cap !== undefined) score = Math.min(score, raw.cap);
+      // Lärm: laute und ruhige Seite gewichtet (die ruhige Seite macht ruhige Schlafräume möglich)
+      if (raw.quiet && d.curve && score !== null && raw.value !== null) {
+        const qs = curveScore(d.curve, raw.quiet.value);
+        sides = { loud: { value: raw.value, ...(raw.below ? { below: true } : {}), score }, quiet: { ...raw.quiet, score: qs }, loudShare: def.noiseLoudShare };
+        score = Math.round(def.noiseLoudShare * score + (1 - def.noiseLoudShare) * qs);
+      }
     }
-    return { d, raw, score };
+    return { d, raw, score, sides };
   });
   const total = defs.reduce((s, d) => s + d.weight, 0);
   const withData = rows.filter((r) => r.score !== null).reduce((s, r) => s + r.d.weight, 0);
-  const criteria: SuitabilityCriterion[] = rows.map(({ d, raw, score }) => {
+  const criteria: SuitabilityCriterion[] = rows.map(({ d, raw, score, sides }) => {
     const share = withData > 0 && score !== null ? d.weight / withData : null;
     const kind: 'found' | 'missing' | null = raw.excluded ? 'found' : raw.missing && EXCLUSION_CAPABLE_MISSING.includes(d.id) ? 'missing' : null;
     const mark = kind ? marks.get(d.id) : undefined;
@@ -515,6 +882,7 @@ function subArea(id: Exclude<SubAreaId, 'planning'>, defs: CriterionDef[], weigh
       unit: raw.unit,
       value: raw.value,
       ...(raw.below ? { below: true } : {}),
+      ...(sides ? { sides } : {}),
       ...(raw.valueClass ? { valueClass: raw.valueClass } : {}),
       score,
       points: share !== null ? r1(share * score!) : null,
@@ -534,23 +902,71 @@ function subArea(id: Exclude<SubAreaId, 'planning'>, defs: CriterionDef[], weigh
   return { id, weight, score, dataBasis: Math.round(dataBasis * 1000) / 1000, provisional: score === null || dataBasis < MIN_DATA_BASIS, criteria };
 }
 
-/** ein Profil rechnen; `marks`: als geprüft markierte Ausschlussgründe bzw. fehlende Prüfungen */
-export function computeProfile(profile: SuitabilityProfileId, inp: SuitabilityInputs, marks: ReadonlyMap<CriterionId, SuitabilityMark> = new Map()): SuitabilityProfile {
+/** Prüfliste ↔ Kriterium: derselbe Sachverhalt (die Prüfliste ist die einzige Stelle, an der er bestätigt wird) */
+export const CHECKLIST_CRITERION: Partial<Record<ChecklistItemId, CriterionId>> = { contamination: 'contamination' };
+const CRITERION_CHECKLIST = new Map(Object.entries(CHECKLIST_CRITERION).map(([k, v]) => [v, k as ChecklistItemId]));
+
+/**
+ * Markierungen, wie sie in die Rechnung eingehen: fehlende Auskunft eines Kriteriums mit Prüflistenpunkt (Altlasten) gilt als
+ * geprüft, sobald der Punkt nicht mehr offen ist – frühere Häkchen „Altlastenauskunft fehlt“ zählen nicht mehr (die Datenbank
+ * überführt sie in die Prüfliste).
+ */
+function effectiveMarks(marks: ReadonlyMap<CriterionId, SuitabilityMark>, checklist: ReadonlyMap<ChecklistItemId, ChecklistEntry>): Map<CriterionId, SuitabilityMark> {
+  const out = new Map(marks);
+  for (const [crit, item] of CRITERION_CHECKLIST) {
+    if (out.get(crit)?.kind === 'missing') out.delete(crit);
+    const e = checklist.get(item);
+    if (e && e.status !== 'open') out.set(crit, { kind: 'missing', at: e.at, ...(e.by ? { by: e.by } : {}) });
+  }
+  return out;
+}
+
+/** Prüfliste für die Antwort: alle Punkte in fester Reihenfolge, offene ohne Eintrag */
+export function checklistItems(checklist: ReadonlyMap<ChecklistItemId, ChecklistEntry>): SuitabilityChecklistItem[] {
+  return CHECKLIST_ITEM_IDS.map((id) => {
+    const e = checklist.get(id);
+    const crit = CHECKLIST_CRITERION[id];
+    return {
+      id,
+      group: CHECKLIST_GROUP[id],
+      status: e?.status ?? 'open',
+      ...(e?.note ? { note: e.note } : {}),
+      ...(e ? { updatedAt: e.at, ...(e.by ? { updatedBy: e.by } : {}) } : {}),
+      ...(crit ? { criterion: crit, ...(EXCLUSION_CAPABLE_MISSING.includes(crit) ? { blocksWhenOpen: true } : {}) } : {}),
+    };
+  });
+}
+
+/**
+ * ein Profil rechnen; `marks`: als geprüft markierte Ausschlussgründe bzw. fehlende Prüfungen; `checklist`: Prüfliste Grundstück
+ * (Status „Problem“ sperrt die Gesamtnote)
+ */
+export function computeProfile(
+  profile: SuitabilityProfileId,
+  inp: SuitabilityInputs,
+  marks: ReadonlyMap<CriterionId, SuitabilityMark> = new Map(),
+  checklist: ReadonlyMap<ChecklistItemId, ChecklistEntry> = new Map(),
+): SuitabilityProfile {
   const def = PROFILES[profile];
-  const areas = (['location', 'environment', 'risks'] as const).map((a) => subArea(a, def[a], def.weights[a], inp, marks));
-  const planning: SuitabilitySubArea = { id: 'planning', weight: 0, score: null, dataBasis: 0, provisional: false, later: true, criteria: [] };
+  const eff = effectiveMarks(marks, checklist);
+  const areas = SUB_AREA_IDS.map((a) => subArea(a, def, inp, eff));
   const blocks: SuitabilityBlock[] = [];
   const crits = areas.flatMap((a) => a.criteria);
   for (const c of crits) if (c.exclusion?.kind === 'found' && !c.exclusion.checked) blocks.push({ reason: 'exclusion', criterion: c.id });
+  for (const id of CHECKLIST_ITEM_IDS) if (checklist.get(id)?.status === 'problem') blocks.push({ reason: 'checklist', item: id });
   for (const c of crits) if (c.exclusion?.kind === 'missing' && !c.exclusion.checked) blocks.push({ reason: 'missing', criterion: c.id });
   for (const a of areas) if (a.provisional) blocks.push({ reason: 'provisional', subArea: a.id });
   const wSum = areas.reduce((s, a) => s + a.weight, 0);
   const dataBasis = Math.round((areas.reduce((s, a) => s + a.weight * a.dataBasis, 0) / wSum) * 1000) / 1000;
   const score = blocks.length ? null : Math.round(areas.reduce((s, a) => s + a.weight * (a.score ?? 0), 0) / wSum);
-  return { id: profile, subAreas: [...areas, planning], score, dataBasis, blocks };
+  return { id: profile, subAreas: areas, score, dataBasis, blocks };
 }
 
 /** alle Profile (der Browser wechselt ohne neue Anfrage) */
-export function computeSuitability(inp: SuitabilityInputs, marks: ReadonlyMap<CriterionId, SuitabilityMark> = new Map()): Record<SuitabilityProfileId, SuitabilityProfile> {
-  return Object.fromEntries(SUITABILITY_PROFILE_IDS.map((p) => [p, computeProfile(p, inp, marks)])) as Record<SuitabilityProfileId, SuitabilityProfile>;
+export function computeSuitability(
+  inp: SuitabilityInputs,
+  marks: ReadonlyMap<CriterionId, SuitabilityMark> = new Map(),
+  checklist: ReadonlyMap<ChecklistItemId, ChecklistEntry> = new Map(),
+): Record<SuitabilityProfileId, SuitabilityProfile> {
+  return Object.fromEntries(SUITABILITY_PROFILE_IDS.map((p) => [p, computeProfile(p, inp, marks, checklist)])) as Record<SuitabilityProfileId, SuitabilityProfile>;
 }

@@ -1,12 +1,14 @@
-// Eignungsprofil (Dok. 60, Stufe 1): Zustand des Reiters „Eignung“ im Schritt „Standort“. Datenvertrag suitabilityTypes.ts.
+// Eignungsprofil (Dok. 60, Stufen 1 und 2): Zustand des Reiters „Eignung“ im Schritt „Standort“ und des Berichtsblatts
+// „Eignungsprofil“. Datenvertrag suitabilityTypes.ts.
 // Je Projekt und Variante (?scenario=, wie Standort-Plan und Standortanalyse); neu laden bei Variantenwechsel und bei den Ereignissen
 // 'suitabilityUpdated', 'siteMapUpdated', 'siteAnalysisUpdated' (die Eingaben ändern sich). Das Profil liegt am Projekt (Server):
 // es beschreibt die geplante Nutzung und soll für alle Bearbeiter gleich sein; ohne Schreibrecht wechselt die Wahl nur lokal.
+// Prüfliste (je Variante) und Berichtsblatt (am Projekt) speichert nur, wer Schreibrecht hat.
 import { http, TIMEOUT } from '../api/http';
 import { on as onSocket } from '../socket';
 import { notify } from '../stores/ui';
 import { t } from '../i18n/index.svelte';
-import type { CriterionId, SubAreaId, SuitabilityProfile, SuitabilityProfileId, SuitabilityResponse } from './suitabilityTypes';
+import type { ChecklistItemId, ChecklistStatus, CriterionId, SubAreaId, SuitabilityProfile, SuitabilityProfileId, SuitabilityResponse } from './suitabilityTypes';
 
 export type SuitabilityStatus = 'idle' | 'loading' | 'running' | 'ready' | 'unavailable' | 'error';
 
@@ -25,6 +27,10 @@ class SuitabilityStore {
   open_ = $state<SubAreaId | null>(null);
   /** gerade gesendete Markierung (Kriterium) */
   saving = $state<CriterionId | null>(null);
+  /** gerade gesendeter Prüflistenpunkt */
+  savingItem = $state<ChecklistItemId | null>(null);
+  /** Berichtsblatt wird gerade umgeschaltet */
+  savingReport = $state(false);
   private localProfile = false;
   private off: (() => void) | null = null;
   private poll: ReturnType<typeof setTimeout> | null = null;
@@ -122,6 +128,39 @@ class SuitabilityStore {
       notify.error(t('The check mark could not be saved.'));
     } finally {
       this.saving = null;
+    }
+  }
+
+  /** Prüflistenpunkt: Status und (optional) Notiz; ohne `note` bleibt die Notiz, wie sie ist */
+  async setChecklist(item: ChecklistItemId, status: ChecklistStatus, note?: string) {
+    const id = this.projectId;
+    if (!id || !this.canEdit) return;
+    const sc = this.scenarioId;
+    this.savingItem = item;
+    try {
+      const r = await http.put<SuitabilityResponse>(`/suitability/${id}/checklist${this.qs()}`, { item, status, ...(note !== undefined ? { note } : {}) });
+      if (this.projectId === id && this.scenarioId === sc) this.adopt(r);
+    } catch {
+      notify.error(t('The checklist could not be saved.'));
+    } finally {
+      this.savingItem = null;
+    }
+  }
+
+  /** Berichtsblatt „Eignungsprofil“ in die Präsentationsblätter aufnehmen bzw. herausnehmen (am Projekt) */
+  async setReport(on: boolean): Promise<boolean> {
+    const id = this.projectId;
+    if (!id || !this.canEdit) return false;
+    this.savingReport = true;
+    try {
+      const r = await http.put<SuitabilityResponse>(`/suitability/${id}/report${this.qs()}`, { report: on });
+      if (this.projectId === id) this.adopt(r);
+      return true;
+    } catch {
+      notify.error(t('The report sheet could not be saved.'));
+      return false;
+    } finally {
+      this.savingReport = false;
     }
   }
 

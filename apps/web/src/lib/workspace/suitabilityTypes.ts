@@ -1,15 +1,16 @@
-// Eignungsprofil (Dok. 60, Stufe 1, Nutzerentscheidung 19.11.2026): Datenvertrag zwischen Server und Browser.
+// Eignungsprofil (Dok. 60, Stufen 1 und 2, Nutzerentscheidungen 19.11.2026): Datenvertrag zwischen Server und Browser.
 // Spiegel von apps/api src/lib/site/suitabilityTypes.ts (verbindlich); Änderungen immer in beiden Dateien.
 //
 // Entscheidungen: drei Wohnprofile (A); Gewichte sichtbar, in Stufe 1 nicht änderbar (B); Name „Eignungsprofil“ (E); Gesamtnote nur
-// mit Profil, ausreichender Datenbasis und ohne ungeprüften Ausschlussgrund (F); kein Markt-Teilbereich (D). Planungsrecht und
-// Baupotenzial folgen in Stufe 2 (Zeile ohne Note, nicht gewichtet).
+// mit Profil, ausreichender Datenbasis und ohne ungeprüften Ausschlussgrund (F); kein Markt-Teilbereich (D).
+// Stufe 2: Planungsrecht und Baupotenzial als vierter, gewichteter Teilbereich; Lärm mit lauter und ruhiger Seite; Prüfliste
+// Grundstück (Status offen / geprüft / Problem, „Problem“ sperrt wie ein Ausschlussgrund); Berichtsblatt „Eignungsprofil“.
 //
 // Der Server rechnet alle drei Profile auf einmal (wenige Millisekunden); der Browser zeigt das gewählte. Texte setzt der Browser
 // (Kennungen statt Sätze), nur Quellennamen kommen als Eigennamen vom Server.
 
 /** Version des Verfahrens (Kurven, Gewichte, Kriterien); steht in der Antwort, damit Bericht und Vergleich sie nennen können */
-export const SUITABILITY_REVISION = 1;
+export const SUITABILITY_REVISION = 2;
 
 export type SuitabilityProfileId = 'family' | 'compact' | 'senior';
 export const SUITABILITY_PROFILE_IDS: readonly SuitabilityProfileId[] = ['family', 'compact', 'senior'];
@@ -43,18 +44,29 @@ export type CriterionId =
   | 'nature'
   | 'water_protection'
   | 'monument'
-  | 'contamination';
+  | 'contamination'
+  // Planungsrecht und Baupotenzial (Stufe 2)
+  | 'planning_basis'
+  | 'floor_area'
+  | 'plot_compactness'
+  | 'plot_width'
+  | 'plot_angle'
+  | 'frontage'
+  | 'access';
 
-/** m: Netzentfernung bzw. Abstand · db: dB(A) · share: Anteil 0–1 · count: Anzahl · depth: Wassertiefe in m · index: Radonpotenzial · class: Klasse (valueClass) */
-export type CriterionUnit = 'm' | 'db' | 'share' | 'count' | 'depth' | 'index' | 'class';
+/**
+ * m: Netzentfernung, Abstand bzw. Länge · db: dB(A) · share: Anteil 0–1 · count: Anzahl · depth: Wassertiefe in m · index:
+ * Radonpotenzial · ratio: Verhältniszahl (GFZ) · deg: Winkel in Grad · class: Klasse (valueClass)
+ */
+export type CriterionUnit = 'm' | 'db' | 'share' | 'count' | 'depth' | 'index' | 'ratio' | 'deg' | 'class';
 
 /**
  * Warum ein Wert fehlt: pending = wird noch berechnet bzw. abgefragt · no-site-map = kein Standort-Plan (keine Plan-Datei, kein
  * Grundstück) · service-off = Umweltdienste auf diesem Server abgeschaltet · service-failed = Dienst nicht erreichbar · not-in-state =
  * für dieses Land gibt es keinen angebundenen Dienst · no-answer = Dienst ohne Aussage für den Ort · not-available = in PLOTRA
- * noch keine Quelle (z. B. Altlasten)
+ * noch keine Quelle (z. B. Altlasten) · no-massing = in der Variante noch kein Baukörper (keine BGF) · no-plot = kein Grundstück
  */
-export type MissingReason = 'pending' | 'no-site-map' | 'service-off' | 'service-failed' | 'not-in-state' | 'no-answer' | 'not-available';
+export type MissingReason = 'pending' | 'no-site-map' | 'service-off' | 'service-failed' | 'not-in-state' | 'no-answer' | 'not-available' | 'no-massing' | 'no-plot';
 
 export interface CriterionSource {
   id: string;
@@ -75,6 +87,13 @@ export interface SuitabilityExclusion {
   checkedBy?: string;
 }
 
+/** eine Seite des Grundstücks beim Lärm: Messwert (dB(A)), unter der Kartierungsschwelle, Note der Kurve */
+export interface CriterionSide {
+  value: number;
+  below?: boolean;
+  score: number;
+}
+
 export interface SuitabilityCriterion {
   id: CriterionId;
   /** Gewicht im Teilbereich (Profil, Summe je Teilbereich 100) */
@@ -85,10 +104,16 @@ export interface SuitabilityCriterion {
   /** Wert unter der Kartierungsschwelle (Lärm: `value` ist die Schwelle, gemeint ist „unter …“) */
   below?: boolean;
   /**
+   * Lärm (Stufe 2): laute Seite (= `value`) und ruhige Seite des Grundstücks mit eigener Note; `score` = loudShare × laut +
+   * (1 − loudShare) × ruhig. Fehlt, wenn die ruhige Seite nicht gemessen werden konnte (dann zählt nur die laute Seite).
+   */
+  sides?: { loud: CriterionSide; quiet: CriterionSide; loudShare: number };
+  /**
    * Klasse: flood designated | hq100-open (HQ100, Festsetzung unbekannt) | hq100 | extreme | none · nature nsg | natura2000 | none ·
    * water_protection zone-1-2 | zone-unknown | zone-3 | none · monument monument | area | none · seveso none (kein Betriebsbereich im
    * Umkreis 3 km) · radon precaution (Radonvorsorgegebiet) · heavy_rain none (keine Fläche ≥ 10 cm) · Lage: none-in-area (kein Ziel
-   * im Ausschnitt von 1,6 km)
+   * im Ausschnitt von 1,6 km) · planning_basis b-plan (§ 30) | inner (§ 34) | outer (§ 35) | unknown · access local | collector |
+   * arterial | service | none
    */
   valueClass?: string;
   /** Teilnote 0–100; null = fehlt (nicht gewichtet) */
@@ -107,28 +132,31 @@ export interface SuitabilityCriterion {
   target?: { poiId: string; name?: string; minutes: number };
   /** passende Ansicht im Standort-Plan */
   link?: 'reach' | 'layers';
-  /** Zusatzangaben: Lärm coverage ('agglomeration' | 'major-sources'), Seveso name, Haltestelle kind … */
+  /**
+   * Zusatzangaben: Lärm coverage ('agglomeration' | 'major-sources'), quietDistance (m zwischen lauter und ruhiger Messstelle),
+   * quietMissing; Seveso name; Haltestelle kind; floor_area gfa (m²), grz, units; plot_width depth (m), area (m²); frontage/access
+   * street (Name der Zufahrtsstraße) …
+   */
   note?: Record<string, string | number>;
 }
 
 export interface SuitabilitySubArea {
   id: SubAreaId;
-  /** Gewicht in der Gesamtnote (Summe 100; Planungsrecht 0) */
+  /** Gewicht in der Gesamtnote (Summe der vier Teilbereiche 100) */
   weight: number;
-  /** Teilnote 0–100; null ohne Daten bzw. bei `later` */
+  /** Teilnote 0–100; null ohne Daten */
   score: number | null;
   /** gewichteter Anteil der Kriterien mit echten Daten (0–1) */
   dataBasis: number;
   /** Datenbasis unter 70 %: Teilnote grau, „vorläufig“ */
   provisional: boolean;
-  /** folgt in einer späteren Stufe (Planungsrecht und Baupotenzial) */
-  later?: boolean;
   criteria: SuitabilityCriterion[];
 }
 
 /** Grund, warum keine Gesamtnote erscheint (Reihenfolge = Vorrang in der Anzeige) */
 export type SuitabilityBlock =
   | { reason: 'exclusion'; criterion: CriterionId }
+  | { reason: 'checklist'; item: ChecklistItemId }
   | { reason: 'missing'; criterion: CriterionId }
   | { reason: 'provisional'; subArea: SubAreaId };
 
@@ -142,14 +170,73 @@ export interface SuitabilityProfile {
   blocks: SuitabilityBlock[];
 }
 
+/* ---------------- Prüfliste Grundstück (Konzept §4.3, Stufe 2) ---------------- */
+
+export type ChecklistItemId =
+  | 'soil'
+  | 'groundwater'
+  | 'easements'
+  | 'land_register'
+  | 'preemption'
+  | 'charges'
+  | 'water_supply'
+  | 'sewage'
+  | 'power'
+  | 'district_heating'
+  | 'telecom'
+  | 'contamination'
+  | 'ordnance';
+/** Reihenfolge der Anzeige (gruppiert: Boden, Rechte und Beiträge, Medien, Auskünfte) */
+export const CHECKLIST_ITEM_IDS: readonly ChecklistItemId[] = [
+  'soil', 'groundwater', 'easements', 'land_register', 'preemption', 'charges', 'water_supply', 'sewage', 'power', 'district_heating', 'telecom', 'contamination', 'ordnance',
+];
+export type ChecklistGroup = 'ground' | 'legal' | 'utilities' | 'authorities';
+export const CHECKLIST_GROUP: Record<ChecklistItemId, ChecklistGroup> = {
+  soil: 'ground',
+  groundwater: 'ground',
+  easements: 'legal',
+  land_register: 'legal',
+  preemption: 'legal',
+  charges: 'legal',
+  water_supply: 'utilities',
+  sewage: 'utilities',
+  power: 'utilities',
+  district_heating: 'utilities',
+  telecom: 'utilities',
+  contamination: 'authorities',
+  ordnance: 'authorities',
+};
+export type ChecklistStatus = 'open' | 'checked' | 'problem';
+/** höchste Länge der Notiz (Zeichen) */
+export const CHECKLIST_NOTE_MAX = 280;
+
+/**
+ * Punkt der Prüfliste (je Projekt und Variante). „problem“ sperrt die Gesamtnote wie ein Ausschlussgrund, bis der Status geändert
+ * wird. `criterion`: derselbe Sachverhalt wie ein Kriterium – Altlastenauskunft = fehlende Auskunft beim Kriterium „Altlasten“
+ * (nur eine Stelle: „geprüft“ hier hebt auch die Sperre „Altlastenauskunft fehlt“ auf).
+ */
+export interface SuitabilityChecklistItem {
+  id: ChecklistItemId;
+  group: ChecklistGroup;
+  status: ChecklistStatus;
+  note?: string;
+  updatedAt?: string;
+  updatedBy?: string;
+  criterion?: CriterionId;
+  /** offen sperrt die Gesamtnote (fehlende Auskunft zu einem möglichen Ausschlussgrund) */
+  blocksWhenOpen?: boolean;
+}
+
 /** Stand der Eingaben: Standort-Plan, Umweltdaten am Grundstück, Standortanalyse (Schutzgebiete, Denkmal) */
 export type InputState = 'ready' | 'running' | 'unavailable' | 'off' | 'failed';
 
 /**
  * API
- *   GET /api/suitability/:projectId?scenario=<evaluationId>        → SuitabilityResponse (stößt fehlende Eingaben an)
- *   PUT /api/suitability/:projectId/profile                        ← SuitabilityProfileBody → SuitabilityResponse (Schreibrecht)
- *   PUT /api/suitability/:projectId/marks?scenario=<evaluationId>  ← SuitabilityMarkBody → SuitabilityResponse (Schreibrecht)
+ *   GET /api/suitability/:projectId?scenario=<evaluationId>            → SuitabilityResponse (stößt fehlende Eingaben an)
+ *   PUT /api/suitability/:projectId/profile                            ← SuitabilityProfileBody → SuitabilityResponse (Schreibrecht)
+ *   PUT /api/suitability/:projectId/marks?scenario=<evaluationId>      ← SuitabilityMarkBody → SuitabilityResponse (Schreibrecht)
+ *   PUT /api/suitability/:projectId/checklist?scenario=<evaluationId>  ← SuitabilityChecklistBody → SuitabilityResponse (Schreibrecht)
+ *   PUT /api/suitability/:projectId/report                             ← SuitabilityReportBody → SuitabilityResponse (Schreibrecht)
  *   Socket-Ereignis an den Projektraum: 'suitabilityUpdated' { projectId } (Umweltdaten fertig, Profil oder Markierung geändert);
  *   außerdem ändern 'siteMapUpdated' und 'siteAnalysisUpdated' die Eingaben.
  */
@@ -161,6 +248,10 @@ export interface SuitabilityResponse {
   profile: SuitabilityProfileId;
   profiles: Record<SuitabilityProfileId, SuitabilityProfile> | null;
   inputs: { siteMap: InputState; environment: InputState; analysis: InputState };
+  /** Prüfliste der Variante (alle Punkte in CHECKLIST_ITEM_IDS-Reihenfolge, auch offene ohne Eintrag) */
+  checklist: SuitabilityChecklistItem[];
+  /** Berichtsblatt „Eignungsprofil“ in den Präsentationsblättern (am Projekt, für alle gleich) */
+  report: boolean;
   computedAt: string;
 }
 
@@ -172,4 +263,15 @@ export interface SuitabilityMarkBody {
   criterion: CriterionId;
   kind: 'found' | 'missing';
   checked: boolean;
+}
+
+export interface SuitabilityChecklistBody {
+  item: ChecklistItemId;
+  status: ChecklistStatus;
+  /** fehlt = Notiz unverändert; leer = Notiz löschen */
+  note?: string;
+}
+
+export interface SuitabilityReportBody {
+  report: boolean;
 }

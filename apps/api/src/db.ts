@@ -352,6 +352,18 @@ CREATE TABLE IF NOT EXISTS suitability_marks (
   created_at TEXT NOT NULL,
   PRIMARY KEY (project_id, scenario_key, criterion)
 );
+-- Prüfliste Grundstück (Dok. 60 Stufe 2, Konzept §4.3) je Projekt und Variante; status 'open' | 'checked' | 'problem'. Die
+-- Altlastenauskunft ist dieselbe Sache wie die fehlende Auskunft beim Kriterium „Altlasten“ (frühere Häkchen werden überführt)
+CREATE TABLE IF NOT EXISTS suitability_checklist (
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  scenario_key TEXT NOT NULL,
+  item TEXT NOT NULL,
+  status TEXT NOT NULL,
+  note TEXT,
+  user_id TEXT,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, scenario_key, item)
+);
 
 CREATE TABLE IF NOT EXISTS floorplan_cache (
   key TEXT PRIMARY KEY,
@@ -534,6 +546,11 @@ function migrate(db: DB) {
   // Stand der Grundlagen je Plan (ältere Zeilen ohne Stand werden beim nächsten Abruf einmal neu gerechnet)
   if (!cols('site_map').has('data_stamp')) db.exec('ALTER TABLE site_map ADD COLUMN data_stamp TEXT');
   if (!cols('site_map_edits').has('version')) db.exec('ALTER TABLE site_map_edits ADD COLUMN version INTEGER NOT NULL DEFAULT 0');
+  // Eignungsprofil Stufe 2: Berichtsblatt am Projekt; Häkchen „Altlastenauskunft fehlt“ → Prüfliste (eine Stelle für dieselbe Sache)
+  if (!cols('suitability_settings').has('report')) db.exec('ALTER TABLE suitability_settings ADD COLUMN report INTEGER NOT NULL DEFAULT 0');
+  db.exec(`INSERT OR IGNORE INTO suitability_checklist (project_id, scenario_key, item, status, note, user_id, updated_at)
+      SELECT project_id, scenario_key, 'contamination', 'checked', NULL, user_id, created_at FROM suitability_marks WHERE criterion = 'contamination' AND kind = 'missing';
+    DELETE FROM suitability_marks WHERE criterion = 'contamination' AND kind = 'missing';`);
   const ln = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'learning_notices'").get() as { sql: string } | undefined;
   if (ln && !ln.sql.includes('gate-failed')) {
     db.exec(`BEGIN;

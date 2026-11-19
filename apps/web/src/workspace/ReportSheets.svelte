@@ -39,6 +39,9 @@
   import { SPEED_KMH } from '../lib/workspace/siteMapTypes';
   import { networkNearest, reportKey, type MapReportSheet as ReportSheet } from '../lib/workspace/siteMapReport';
   import { buildViewSheet, renderPlan, type RenderedPlan } from './location/sheetExport';
+  import { suitability } from '../lib/workspace/suitability.svelte';
+  import type { SuitabilityCriterion, SuitabilitySubArea } from '../lib/workspace/suitabilityTypes';
+  import { blockText, checklistLabel, checklistStatusLabel, criterionLabel, criterionValue, exclusionText, pointsText, profileLabel, subAreaLabel } from '../lib/workspace/suitabilityText';
 
   interface Props {
     open: boolean;
@@ -148,7 +151,7 @@
   // der Bericht ist für alle gleich und ändert sich nicht mit der Bedienung im Schritt. Die Planblätter ersetzen den
   // Standortsteckbrief (Mockup Dok. 59); der Steckbrief bleibt als abwählbare Seite erhalten und ist ohne Planblätter gewählt.
   type MapSheetKey = `map-${string}`;
-  type SheetKey = 'site' | 'location' | MapSheetKey | 'areas' | 'view' | 'plans' | 'env';
+  type SheetKey = 'site' | 'location' | MapSheetKey | 'suitability' | 'areas' | 'view' | 'plans' | 'env';
   type SheetDef = { key: SheetKey; icon: string; title: string; available: boolean; map?: ReportSheet };
   const isMapKey = (k: SheetKey): k is MapSheetKey => k.startsWith('map-');
   const mapKey = (s: ReportSheet): MapSheetKey => `map-${reportKey(s)}`;
@@ -195,16 +198,48 @@
     }
     return out;
   });
+  // Eignungsprofil (Dok. 60, Stufe 2): Blatt mit dem am Projekt gewählten Profil. Aufnahme in den Bericht am Projekt (Server,
+  // suitability.data.report, im Reiter „Eignung“ oder hier umschaltbar); ohne Schreibrecht wählt der Betrachter nur lokal ab/zu.
+  const suitCanEdit = $derived(!ws.readOnly && !ws.shareToken);
+  $effect(() => {
+    if (open && ws.projectId) suitability.open(ws.projectId, ws.evaluationId || null, suitCanEdit);
+  });
+  const suitData = $derived(suitability.projectId === ws.projectId ? suitability.data : null);
+  const suit = $derived(suitData?.profiles?.[suitData.profile] ?? null);
+  const suitCrits = $derived(suit ? suit.subAreas.flatMap((a) => a.criteria) : []);
+  const suitFound = $derived(suitCrits.filter((c) => c.exclusion?.kind === 'found'));
+  const suitProblems = $derived((suitData?.checklist ?? []).filter((i) => i.status === 'problem'));
+  const suitOpen = $derived((suitData?.checklist ?? []).filter((i) => i.status === 'open'));
+  const suitChecked = $derived((suitData?.checklist ?? []).filter((i) => i.status === 'checked').length);
+  /** Prüflisten-Kriterien (Altlasten) erscheinen in der Prüfliste, nicht als zweite offene Prüfung */
+  const suitMissing = $derived.by(() => {
+    const via = new Set((suitData?.checklist ?? []).map((i) => i.criterion).filter(Boolean));
+    return suitCrits.filter((c) => c.exclusion?.kind === 'missing' && !c.exclusion.checked && !via.has(c.id));
+  });
+  /** Kriterientabelle in zwei Spalten: Lage + Umwelt | Risiken + Planungsrecht */
+  const suitCols = $derived(suit ? [suit.subAreas.filter((a) => a.id === 'location' || a.id === 'environment'), suit.subAreas.filter((a) => a.id === 'risks' || a.id === 'planning')] : []);
+  /** Quellen: jede einmal, mit Stand */
+  const suitSources = $derived.by(() => {
+    const seen = new Map<string, string>();
+    for (const c of suitCrits) if (c.source && !seen.has(c.source.name)) seen.set(c.source.name, c.source.stand ? `${c.source.name} (${t('Status: {date}', { date: c.source.stand })})` : c.source.name);
+    return [...seen.values()];
+  });
+  const suitPct = (v: number) => `${formatNumber(v * 100, 0)} %`;
+  const suitBar = (a: SuitabilitySubArea) => `${Math.max(0, Math.min(100, a.score ?? 0))}%`;
+  const suitPts = (c: SuitabilityCriterion) => (c.points !== null && c.maxPoints !== null ? `${pointsText(c.points)} / ${pointsText(c.maxPoints)}` : '–');
+  const suitDate = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit' }) : '');
   const SHEETS = $derived<SheetDef[]>([
     { key: 'site', icon: 'potential', title: t('Site potential'), available: true },
     { key: 'location', icon: 'target', title: t('Location profile'), available: !!site },
     ...mapSheets,
+    { key: 'suitability', icon: 'chart', title: t('Suitability profile'), available: !!suit },
     { key: 'areas', icon: 'area', title: t('Areas and apartments'), available: Q.numberOfBuildings > 0 },
     { key: 'view', icon: 'cube', title: t('Visualisation'), available: true },
     { key: 'plans', icon: 'step-plans', title: t('Floor plan'), available: !!fp },
     { key: 'env', icon: 'globe', title: t('Environment'), available: !!envBuilding }
   ]);
   const siteMapReady = $derived(!!siteMap.map && siteMap.projectId === ws.projectId);
+
   /** Plan je übernommenem Blatt (Schlüssel wie mapKey), außerhalb des Bildschirms im Blattmaßstab gezeichnet (nach dem Öffnen) */
   let mapPlans = $state.raw<Partial<Record<MapSheetKey, RenderedPlan>>>({});
   $effect(() => {
@@ -260,6 +295,10 @@
   /** gespeicherte Auswahl älterer Fassung kennt neue Blätter nicht: dann gewählt; Steckbrief nur ohne Planblätter */
   const isChosen = (k: SheetKey) => {
     if (isMapKey(k)) return siteMap.report.some((s) => mapKey(s) === k);
+    if (k === 'suitability') {
+      const local = ($chosen as Partial<Record<string, boolean>>).suitability;
+      return !suitCanEdit && local !== undefined ? local : !!suitData?.report;
+    }
     const c = ($chosen as Partial<Record<string, boolean>>)[k];
     return c ?? (k === 'location' ? !hasMapSheets : true);
   };
@@ -272,6 +311,10 @@
       return;
     }
     const on = isChosen(k);
+    if (k === 'suitability' && suitCanEdit) {
+      void suitability.setReport(!on);
+      return;
+    }
     chosen.update((c) => ({ ...c, [k]: !on }));
   }
   const pages = $derived(SHEETS.filter((s) => s.available && isChosen(s.key)));
@@ -730,6 +773,75 @@
                     {/if}
                     <p class="hint small">{t('Indicative values from public data – they replace neither an expert opinion nor information from the planning authority.')} {site.sources.map((s) => s.attribution).join(' · ')}</p>
                   </div>
+                  </div>
+                </div>
+              {:else if pg.key === 'suitability' && suit && suitData}
+                <div class="p-body suit" data-testid="report-suitability">
+                  <section class="suit-main">
+                    <div class="suit-total" class:blocked={suit.score === null}>
+                      <span class="suit-prof">{profileLabel(suit.id)}{suit.score !== null ? ':' : ''}</span>
+                      {#if suit.score !== null}<b class="suit-score">{suit.score}</b>{/if}
+                      <span class="suit-data">{t('Data {pct}', { pct: suitPct(suit.dataBasis) })}</span>
+                      {#if suit.score === null}<span class="suit-reason">{blockText(suit.blocks)}</span>{/if}
+                    </div>
+                    <div class="suit-areas">
+                      {#each suit.subAreas as a (a.id)}
+                        <div class="suit-area" class:prov={a.provisional}>
+                          <span class="sa-name">{subAreaLabel(a.id)}<small>{t('weight {n}', { n: a.weight })}</small></span>
+                          <span class="sa-bar"><i style:width={suitBar(a)}></i></span>
+                          <b class="sa-score">{a.score ?? '–'}</b>
+                          <small class="sa-data">{t('Data {pct}', { pct: suitPct(a.dataBasis) })}{#if a.provisional} · {t('provisional')}{/if}</small>
+                        </div>
+                      {/each}
+                    </div>
+                    <div class="suit-tbls">
+                      {#each suitCols as col, ci (ci)}
+                        <table class="tbl suit-tbl">
+                          <thead><tr><th>{t('Criterion')}</th><th class="r">{t('Value')}</th><th class="r">{t('Points')}</th></tr></thead>
+                          <tbody>
+                            {#each col as a (a.id)}
+                              <tr class="grp-row"><td colspan="3">{subAreaLabel(a.id)}</td></tr>
+                              {#each a.criteria as c (c.id)}
+                                <tr class:none={c.score === null}>
+                                  <td>{criterionLabel(c.id)}<small class="w">{c.weight}</small></td>
+                                  <td class="r" class:excl={c.exclusion?.kind === 'found'}>{criterionValue(c)}</td>
+                                  <td class="r">{suitPts(c)}</td>
+                                </tr>
+                              {/each}
+                            {/each}
+                          </tbody>
+                        </table>
+                      {/each}
+                    </div>
+                  </section>
+                  <div class="side">
+                    <section class="blk">
+                      <h3>{t('Exclusion reasons')}</h3>
+                      <ul class="env-list">
+                        {#each suitProblems as i (i.id)}<li class="high"><strong>{t('Site checklist')}</strong> · {checklistLabel(i.id)}{#if i.note}: {i.note}{/if} – {t('problem')}</li>{/each}
+                        {#each suitFound as c (c.id)}
+                          <li class:high={!c.exclusion?.checked}><strong>{criterionLabel(c.id)}</strong> · {exclusionText(c)} – {c.exclusion?.checked ? (c.exclusion.checkedBy ? t('checked by {name} on {date}', { name: c.exclusion.checkedBy, date: suitDate(c.exclusion.checkedAt) }) : t('checked on {date}', { date: suitDate(c.exclusion.checkedAt) })) : t('not checked')}</li>
+                        {/each}
+                        {#each suitMissing as c (c.id)}<li class="st">{t('{name} is missing', { name: criterionLabel(c.id) })} – {t('open')}</li>{/each}
+                        {#if !suitProblems.length && !suitFound.length && !suitMissing.length}<li class="st">{t('No exclusion reason found in the available data.')}</li>{/if}
+                      </ul>
+                    </section>
+                    <section class="blk">
+                      <h3>{t('Site checklist')}<span class="aside">{t('{n} checked, {m} open', { n: suitChecked, m: suitOpen.length })}</span></h3>
+                      {#if suitOpen.length}
+                        <p class="hint small"><strong>{t('Open')}:</strong> {suitOpen.map((i) => checklistLabel(i.id)).join(', ')}</p>
+                      {:else}
+                        <p class="hint small">{t('All checklist items are dealt with.')}</p>
+                      {/if}
+                      {#each (suitData.checklist ?? []).filter((i) => i.status !== 'open' && i.note) as i (i.id)}
+                        <p class="hint small">{checklistLabel(i.id)} ({checklistStatusLabel(i.status)}): {i.note}</p>
+                      {/each}
+                    </section>
+                    <section class="blk">
+                      <p class="hint small">{t('Orientation for project development from public data. Does not replace an expert report, a valuation or information from the authorities.')}</p>
+                      <p class="hint small">{t('Standard weighting (not adjustable yet). Missing data is left out of the weighting and named.')} {t('Method revision {n}, as of {date}.', { n: suitData.revision, date: suitDate(suitData.computedAt) })}</p>
+                      <p class="hint small suit-src">{t('Sources')}: {suitSources.join(' · ')}</p>
+                    </section>
                   </div>
                 </div>
               {:else if pg.key === 'env' && envBuilding}
@@ -1331,6 +1443,131 @@
     height: 9px;
     border-radius: 50%;
     margin-right: 6px;
+  }
+
+  /* Blatt Eignungsprofil (Dok. 60): Gesamtnote, Teilnoten als Balken in Tinte (keine Ampel), Kriterien kompakt, rechts Ausschluss,
+     Prüfliste, Hinweis und Quellen; Rot nur für Ausschlussgründe */
+  .p-body.suit {
+    gap: 36px;
+  }
+  .suit-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .suit-total {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    padding: 12px 16px;
+    border: 1px solid var(--ui-line-strong);
+    border-radius: 8px;
+  }
+  .suit-prof {
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--tinte);
+  }
+  .suit-score {
+    font: 500 40px/1 var(--font-family-mono);
+    color: var(--tinte);
+  }
+  .suit-data {
+    margin-left: auto;
+    font: 400 13px/1.3 var(--font-family-mono);
+    color: var(--ui-text-2);
+  }
+  .suit-reason {
+    flex-basis: 100%;
+    font-size: 14px;
+    color: var(--tinte-2);
+  }
+  .suit-areas {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .suit-area {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr) 44px 150px;
+    align-items: center;
+    gap: 14px;
+    font-size: 15px;
+  }
+  .sa-name small {
+    margin-left: 8px;
+    font: 400 12px/1 var(--font-family-mono);
+    color: var(--ui-text-2);
+  }
+  .sa-bar {
+    height: 10px;
+    border-radius: 5px;
+    background: var(--segment);
+    overflow: hidden;
+  }
+  .sa-bar i {
+    display: block;
+    height: 100%;
+    background: var(--tinte);
+    border-radius: 5px;
+  }
+  .sa-score {
+    font: 500 20px/1 var(--font-family-mono);
+    text-align: right;
+    color: var(--tinte);
+  }
+  .sa-data {
+    font: 400 12px/1.3 var(--font-family-mono);
+    color: var(--ui-text-2);
+  }
+  .suit-area.prov .sa-name,
+  .suit-area.prov .sa-score {
+    color: var(--ui-text-3);
+  }
+  .suit-area.prov .sa-bar i {
+    background: var(--kipp-aus);
+  }
+  .suit-tbls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 28px;
+    align-items: start;
+    min-height: 0;
+  }
+  .suit-tbl {
+    font-size: 12.5px;
+  }
+  .tbl.suit-tbl td,
+  .tbl.suit-tbl th {
+    padding: 2px 8px 2px 0;
+  }
+  .tbl.suit-tbl .r {
+    white-space: nowrap;
+    text-align: right;
+    font-family: var(--font-family-mono);
+    font-size: 12px;
+  }
+  .suit-tbl .grp-row td {
+    padding-top: 8px;
+    font-weight: 600;
+  }
+  .suit-tbl .w {
+    margin-left: 6px;
+    font: 400 10.5px/1 var(--font-family-mono);
+    color: var(--ui-text-3);
+  }
+  .suit-tbl tr.none td {
+    color: var(--ui-text-3);
+  }
+  .suit-tbl td.excl {
+    color: var(--ui-danger, #a33a3a);
+  }
+  .suit-src {
+    font-size: 11.5px;
+    line-height: 1.4;
   }
 
   /* Blatt Umwelt */
