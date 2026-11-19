@@ -12,9 +12,9 @@ import { NEW_DOOR, graphCapable, graphDrawWall, graphMoveNode, graphSplitWall, w
 import { clearGraphFailure, nextUnitType, setGraphFailure, type GraphEditResult } from './planGraph/sync.js';
 import { applyOpeningOp, checkOpenings, isOpeningOp, mergeOpeningOps, type OpeningIssueCode } from './planOpening.js';
 import { checkFacades, type FacadeIssueCode } from './planFacade.js';
-import { adjustOpenings, openingState, slideDoors, type OpeningState, type PlanAdjustment } from './planAdjust.js';
+import { adjustOpenings, openingState, slideDoors, turnDoors, type OpeningState, type PlanAdjustment } from './planAdjust.js';
 import { carryFurniture, carryState, newHits, obstacles, type CarryState } from './planCarry.js';
-import { clearDoorSwings, doorFit, doorTriggered, relocateBlocked } from './planFit.js';
+import { clearDoorSwings, doorFit, doorTriggered, relocateBlocked, swingClear } from './planFit.js';
 import { checkClearances, type ClearanceCode, type ClearanceFinding, type ClearanceMode, type CPt } from '@plotra/engine/clearances';
 export type { PlanOp } from './planEditTypes.js';
 export type { PlanAdjustment } from './planAdjust.js';
@@ -593,6 +593,13 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
         const slid = slideDoors(part, units, slide, doorTriggered(part, prior), doorFit(part, prior), i);
         adjusted.push(...slid);
         for (const s of slid) { const d = part.doors.find((x) => x.id === s.id); if (d) touchedWalls.add(d.wallId); }
+        // hilft auch das nicht: Anschlag bzw. Aufschlag wechseln (planAdjust.ts turnDoors) – nachgeführte Türen nur an ihrer Lage,
+        // Türen, deren Anschlag bzw. Aufschlag der Nutzer gesetzt hat, nie
+        const fixed = new Set(ops.slice(0, i + 1).filter((o) => o.op === 'door.flip' || (o.op === 'door.set' && o.swing !== undefined)).map((o) => o.id));
+        const swings = swingClear(part, prior);
+        const turned = turnDoors(part, units, [...slide, ...moved], doorTriggered(part, prior), () => { const f = doorFit(part, prior); return (d) => swings(d) && f(d); }, i, moved, fixed);
+        adjusted.push(...turned);
+        for (const s of turned) { const d = part.doors.find((x) => x.id === s.id); if (d) touchedWalls.add(d.wallId); }
       }
     }
   }

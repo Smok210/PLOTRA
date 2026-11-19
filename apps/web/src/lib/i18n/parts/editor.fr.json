@@ -346,5 +346,7 @@
   "Window removed – it no longer fits.": "Fenêtre supprimée – elle ne rentre plus.",
   "The apartment entrance would then lead into another room.": "La porte d'entrée du logement donnerait alors sur une autre pièce.",
   "A bedroom window faces the access gallery.": "La fenêtre d’une chambre donne sur la coursive.",
-  "The apartment no longer has a rescue window of the required size.": "Le logement n’a plus de fenêtre de secours de la taille requise."
+  "The apartment no longer has a rescue window of the required size.": "Le logement n’a plus de fenêtre de secours de la taille requise.",
+  "Door hinge switched.": "Côté des paumelles de la porte inversé.",
+  "Door now opens into the other room.": "La porte s’ouvre désormais dans l’autre pièce."
 }

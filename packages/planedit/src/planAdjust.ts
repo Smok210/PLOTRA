@@ -19,6 +19,12 @@
 //   mitgewanderte Türen (slideDoors, nach dem Abstimmen der Möbel): Tür auf einer verschobenen bzw. gestreckten Wand, die nicht
 //           nachgeführt wurde und erst durch die Operation vor Möbeln aufschlägt (vorher kein Konflikt an ihr), rückt in ihrer Breite
 //           längs der Wand zur nächsten freien Lage mit Pfeilern, die dieselben Räume verbindet; sonst bleibt sie.
+//   Anschlag/Aufschlag (turnDoors, Auftrag 19.11.: Aufschlag lag über der Bewegungsfläche eines Möbels gegenüber, Verschieben half
+//           nicht): hat eine solche Tür (auch eine nachgeführte) danach noch neu einen Konflikt mit Möbeln, in dieser Reihenfolge an
+//           ihrer Lage (1) Anschlag wechseln, (2) in den anderen Raum aufschlagen, (3) beides; dann (4) dieselben Varianten an der
+//           nächsten freien Lage längs der Wand (nur mitgewanderte Türen). Gilt nur, wenn die Variante keinen neuen Konflikt mit Möbeln,
+//           anderen Aufschlägen oder Wänden hat (planFit.ts doorFit, swingClear). Richtung nach der Generatorregel (reverseInto):
+//           Wohnungseingang, Treppenhaus, Freisitz und Schiebetüren nie; Bad/WC nur aus dem Raum hinaus, nie hinein.
 //   Belichtung (c) Räume, die die Operation geteilt hat, und Räume angepasster Fenster: fällt ein Aufenthaltsraum dadurch unter 1/8
 //           (bzw. hat kein Fenster), bekommt er auf seinem Fassadenabschnitt Fenster nach der Regel – Ziel WINDOW_TARGET, mindestens 1/8.
 //           Fehlt nach einem ergänzten Fenster bei erreichtem 1/8 weniger als LIGHT_SLACK der Zielfläche, kein weiteres; das Fenster
@@ -42,7 +48,8 @@ export interface PlanAdjustment {
    */
   kind: 'door' | 'window' | 'furniture';
   id: string;
-  change: 'moved' | 'resized' | 'added' | 'removed' | 'rearranged';
+  /** 'flipped': Anschlag gewechselt (hinge), 'reversed': schlägt in den anderen Raum auf (swingInto) – nur Türen, turnDoors */
+  change: 'moved' | 'resized' | 'added' | 'removed' | 'rearranged' | 'flipped' | 'reversed';
   /** Zahl der mitgeführten bzw. umgestellten Möbel (nur 'furniture') */
   count?: number;
   /** Verschiebung der Mitte längs der Wand (m) */
@@ -405,6 +412,61 @@ export function slideDoors(part: FpModel, units: readonly FpUnit[], doorIds: rea
     const t0 = d.t;
     d.t = r.t;
     out.push({ op, kind: 'door', id: d.id, change: 'moved', delta: r3(d.t - t0) });
+  }
+  return out;
+}
+
+/** Nassräume (Generator WET_TYPES): ihre Türen schlagen im Standard in den Raum oder nach außen, barrierefrei nur nach außen */
+const WET_ROOMS: ReadonlySet<string> = new Set(['BAD', 'WC']);
+
+/**
+ * Raum, in den eine Tür statt bisher aufschlagen darf (Generator gen/detail/doors.ts resolveSwing und export/furnish.ts normDoors);
+ * null = Richtung fest. Nur Innentüren mit Flügel zwischen zwei Räumen: die Wohnungseingangstür schlägt in die Wohnung, Treppenhaus-
+ * und Freisitztüren bleiben, Schiebetüren haben keinen Aufschlag. Bad und WC: nach außen ja (Generator normDoors: Notfall, Stellflächen
+ * im Bad), hinein nie – eine nach außen schlagende Tür hat der Generator so gewählt (barrierefrei Pflicht, sonst normDoors).
+ */
+export function reverseInto(part: FpModel, d: FpModelDoor): string | null {
+  if (d.kind !== 'innen' || d.swing === 'sliding' || !d.swingInto) return null;
+  const [r0, r1] = d.rooms;
+  if (!r0 || !r1 || r0 === r1 || (d.swingInto !== r0 && d.swingInto !== r1)) return null;
+  const other = d.swingInto === r0 ? r1 : r0;
+  const type = (id: string): string | undefined => part.rooms.find((r) => r.id === id)?.type;
+  if (!type(other) || !type(d.swingInto)) return null;
+  return WET_ROOMS.has(type(other)!) ? null : other;
+}
+
+/**
+ * Türen, an denen die Wand-Operation einen Konflikt mit Möbeln ausgelöst hat (`triggered`, planFit.ts doorTriggered) und die auch nach
+ * dem Rücken der Möbel und längs der Wand (slideDoors) nicht frei sind: Anschlag und Aufschlag wechseln (siehe oben). `fit` liefert je
+ * Tür einen frischen Prüfer (planFit.ts doorFit und swingClear); `stay`: nur an der Lage (nachgeführte Türen, planAdjust hat die Lage
+ * schon gewählt); `fixed`: Türen, deren Anschlag bzw. Aufschlag der Nutzer gesetzt hat (bleiben). Verändert `part`.
+ */
+export function turnDoors(part: FpModel, units: readonly FpUnit[], doorIds: readonly string[], triggered: (d: FpModelDoor) => boolean, fit: () => (d: FpModelDoor) => boolean, op: number, stay: ReadonlySet<string>, fixed: ReadonlySet<string>): PlanAdjustment[] {
+  const out: PlanAdjustment[] = [];
+  for (const id of [...doorIds].sort()) {
+    const d = part.doors.find((x) => x.id === id);
+    if (!d || d.kind === 'freisitz' || d.swing === 'sliding' || fixed.has(d.id) || !triggered(d)) continue;
+    const other = reverseInto(part, d);
+    const flip: FpModelDoor['hinge'] = d.hinge === 'a' ? 'b' : 'a';
+    const vs: Pick<FpModelDoor, 'hinge' | 'swingInto'>[] = [{ hinge: flip, swingInto: d.swingInto }];
+    if (other) vs.push({ hinge: d.hinge, swingInto: other }, { hinge: flip, swingInto: other });
+    let hit: { t: number; hinge: FpModelDoor['hinge']; swingInto: string | null } | null = null;
+    const here = fit();
+    for (const v of vs) if (here({ ...d, ...v })) { hit = { t: d.t, ...v }; break; }
+    if (!hit && !stay.has(d.id)) {
+      for (const v of vs) {
+        const r = placeDoor(part, units, { ...d, ...v }, d.rooms, fit(), 'free');
+        if (r) { hit = { t: r.t, ...v }; break; }
+      }
+    }
+    if (!hit) continue;
+    const t0 = d.t;
+    if (Math.abs(hit.t - t0) > EPS) out.push({ op, kind: 'door', id: d.id, change: 'moved', delta: r3(hit.t - t0) });
+    if (hit.hinge !== d.hinge) out.push({ op, kind: 'door', id: d.id, change: 'flipped' });
+    if (hit.swingInto !== d.swingInto) out.push({ op, kind: 'door', id: d.id, change: 'reversed', ...(hit.swingInto ? { roomId: hit.swingInto } : {}) });
+    d.t = hit.t;
+    d.hinge = hit.hinge;
+    d.swingInto = hit.swingInto;
   }
   return out;
 }

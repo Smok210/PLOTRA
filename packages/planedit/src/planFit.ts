@@ -199,6 +199,34 @@ export function doorTriggered(part: FpModel, prior: FpModel | null): (d: FpModel
   };
 }
 
+/** Überdeckung, ab der sich zwei Aufschläge bzw. ein Aufschlag und eine Wand treffen (wie planCarry.ts HIT_M) */
+const SWING_HIT_M = 0.01;
+/**
+ * Prüfer für Anschlag- und Aufschlagwechsel (planAdjust.ts turnDoors), zusätzlich zu doorFit: der Aufschlag der Tür trifft keinen
+ * Aufschlag einer anderen Tür und keine Wand (außer ihrer eigenen), die er vor der Operation (`prior`) nicht traf.
+ */
+export function swingClear(part: FpModel, prior: FpModel | null): (d: FpModelDoor) => boolean {
+  let bands: Bands | null = null;
+  return (d) => {
+    const ring = swingRing(part, d);
+    if (!ring) return true;
+    const d0 = prior?.doors.find((x) => x.id === d.id);
+    const r0 = d0 && prior ? swingRing(prior, d0) : null;
+    for (const x of part.doors) {
+      if (x.id === d.id) continue;
+      const q = swingRing(part, x);
+      if (!q || overlapDepth(ring, q) <= SWING_HIT_M) continue;
+      const x0 = prior?.doors.find((y) => y.id === x.id);
+      const q0 = x0 && prior ? swingRing(prior, x0) : null;
+      if (!r0 || !q0 || overlapDepth(r0, q0) <= SWING_HIT_M) return false;
+    }
+    const hits = wallHits((bands ??= wallBands(part)).filter((o) => o.wall !== d.wallId), [ring]);
+    if (!hits.size) return true;
+    const had = r0 && prior ? wallHits(wallBands(prior).filter((o) => hits.has(o.wall!)), [r0]) : new Set<string>();
+    return [...hits].every((w) => had.has(w));
+  };
+}
+
 /**
  * Schwenk freiräumen: Möbel, die nach dem Nachführen neu im Aufschlag bzw. Durchgang der Türen `doorIds` stehen (oder neu einen
  * Befund an ihnen haben), rücken längs ihrer Wand, bis die Tür frei ist (siehe oben). Gibt die Zahl der bewegten Möbel zurück.

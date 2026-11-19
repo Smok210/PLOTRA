@@ -9,6 +9,7 @@ import { fpWallPoint, type FpModel, type FpModelPt } from './floorPlanDto';
 import { fixture } from './__fixtures__/fixture';
 import { loadServer, parityDiff } from './__fixtures__/serverParity';
 import { checkClearances } from '@plotra/engine/clearances';
+import { wallChain, wallMoveRange } from './planWall';
 
 const haus2 = fixture('planModel-zeile-haus2');
 const p0 = applyPlanOps(haus2, []).parts![0]!;
@@ -236,5 +237,94 @@ describe('Türen und Möbel abstimmen (planFit.ts)', () => {
     expect(back(p, 'm9')[1]).toBeCloseTo(back(p0, 'm9')[1], 4);
     expect(fresh(res, ops)).toEqual(['MOEBEL-TUER:m9/d5']);
     expect(rearranged(res, 0)).toBe(0);
+  });
+});
+
+describe('Anschlag und Aufschlag wechseln (planAdjust.ts turnDoors)', () => {
+  const neustadt = fixture('planModel-zeile-neustadt');
+  const fuge = fixture('planModel-g3-block3-gebaeudefuge');
+  const turned = (res: PlanEditResult, id: string) => (res.adjusted ?? []).filter((a) => a.id === id && (a.change === 'flipped' || a.change === 'reversed')).map((a) => a.change);
+  const atDoor = (res: PlanEditResult, ops: PlanOp[], id: string) => checkPlanEdit(res, ops).filter((i) => i.other === id || i.id === id).map((i) => `${i.code}:${i.id}/${i.other ?? ''}`);
+
+  it('Anschlag wechseln löst den Konflikt: Lage, Aufschlag und Breite bleiben', () => {
+    // Gebäudefuge w21 wandert 0,3 m: die Zimmertür d6 schlüge über das Möbel m9 (MOEBEL-TUER); längs der Wand ist nichts frei –
+    // mit dem Band auf der anderen Seite ist sie frei
+    const ops: PlanOp[] = [{ op: 'wall.move', id: 'w21', delta: 0.3 }];
+    const f0 = applyPlanOps(fuge, []).parts![0]!;
+    const res = applyPlanOps(fuge, ops);
+    const d0 = f0.doors.find((d) => d.id === 'd6')!, d = res.parts![0]!.doors.find((x) => x.id === 'd6')!;
+    expect(turned(res, 'd6')).toEqual(['flipped']);
+    expect(d).toMatchObject({ wallId: d0.wallId, width: d0.width, swingInto: d0.swingInto, hinge: d0.hinge === 'a' ? 'b' : 'a' });
+    expect(atDoor(res, ops, 'd6')).toEqual([]);
+    expect(parityDiff(server.mod, fuge, ops).diff).toBeNull();
+  });
+
+  it('Richtungswechsel: die Badtür schlägt nach außen in die Diele auf, wenn der Aufschlag im Bad über der Bewegungsfläche läge', () => {
+    // Neustadt w45 wandert 0,75 m: d16 (Diele | Bad, Aufschlag ins Bad) schlüge über die Bewegungsfläche von m45; Anschlag wechseln
+    // hilft nicht – sie schlägt jetzt in die Diele auf (wie der Generator normDoors), an derselben Stelle
+    const n0 = applyPlanOps(neustadt, []).parts![0]!;
+    for (const delta of [0.75, -0.75]) {
+      const ops: PlanOp[] = [{ op: 'wall.move', id: 'w45', delta }];
+      const res = applyPlanOps(neustadt, ops);
+      const p = res.parts![0]!;
+      const d0 = n0.doors.find((d) => d.id === 'd16')!, d = p.doors.find((x) => x.id === 'd16')!;
+      expect(p.rooms.find((r) => r.id === d0.swingInto)!.type).toBe('BAD');
+      expect(turned(res, 'd16')).toEqual(['reversed']);
+      expect(res.adjusted?.find((a) => a.id === 'd16' && a.change === 'reversed')).toMatchObject({ op: 0, kind: 'door', roomId: d.swingInto });
+      expect(p.rooms.find((r) => r.id === d.swingInto)!.type).toBe('DIELE');
+      expect(d).toMatchObject({ t: d0.t, hinge: d0.hinge, width: d0.width, swing: d0.swing });
+      expect(atDoor(res, ops, 'd16')).toEqual([]);
+      expect(parityDiff(server.mod, neustadt, ops).diff).toBeNull();
+    }
+  });
+
+  it('hat der Nutzer Anschlag bzw. Aufschlag gesetzt, bleibt die Tür so', () => {
+    const ops: PlanOp[] = [{ op: 'door.flip', id: 'd16', hinge: 'a' }, { op: 'wall.move', id: 'w45', delta: 0.75 }];
+    const res = applyPlanOps(neustadt, ops);
+    expect(turned(res, 'd16')).toEqual([]);
+    expect(res.parts![0]!.doors.find((d) => d.id === 'd16')).toMatchObject({ hinge: 'a', swingInto: applyPlanOps(neustadt, []).parts![0]!.doors.find((d) => d.id === 'd16')!.swingInto });
+  });
+
+  it('Möbelbewegungen des Nutzers stellen keine Tür um', () => {
+    // m45 von Hand vor die Badtür d16: Befund, aber kein Wechsel
+    const f = furn(applyPlanOps(neustadt, []).parts![0]!, 'm45');
+    const res = applyPlanOps(neustadt, [{ op: 'furniture.move', id: 'm45', t: f.t + 0.2, offset: f.offset, rotation: f.rotation, refWallId: f.refWallId }]);
+    expect(res.adjusted ?? []).toEqual([]);
+  });
+
+  it('Wohnungseingang, Treppenhaus und Freisitz schlagen nie um; Bad/WC nie neu hinein; Server rechnet dasselbe', () => {
+    // alle Wände der beiden Zeilenpläne um ±0,5 m (im zulässigen Bereich): jeder Richtungswechsel trifft eine Innentür und führt aus
+    // einem Raum hinaus, nie in Bad oder WC
+    let reversed = 0;
+    const sample: { v: typeof haus2; ops: PlanOp[] }[] = [];
+    for (const v of [haus2, neustadt]) {
+      const base = applyPlanOps(v, []).parts![0]!;
+      const type = (id: string | null) => base.rooms.find((r) => r.id === id)?.type;
+      const seen = new Set<string>();
+      for (const w of base.walls) {
+        const c = wallChain(base, w.id);
+        if (!c || seen.has(c.ids.join())) continue;
+        seen.add(c.ids.join());
+        const [lo, hi] = wallMoveRange(base, c);
+        for (const delta of [-0.5, 0.5]) {
+          if (delta < lo || delta > hi) continue;
+          const ops: PlanOp[] = [{ op: 'wall.move', id: w.id, delta }];
+          const res = applyPlanOps(v, ops);
+          if (res.skipped) continue;
+          const p = res.parts![0]!;
+          for (const d of p.doors) {
+            const d0 = base.doors.find((x) => x.id === d.id);
+            if (!d0 || d0.swingInto === d.swingInto) continue;
+            reversed++;
+            if (sample.length < 3) sample.push({ v, ops });
+            expect(d.kind, `${w.id} ${delta} ${d.id}`).toBe('innen');
+            expect(['BAD', 'WC']).not.toContain(type(d.swingInto));
+            expect(res.adjusted?.some((a) => a.id === d.id && a.change === 'reversed')).toBe(true);
+          }
+        }
+      }
+    }
+    expect(reversed).toBeGreaterThan(0);
+    for (const { v, ops } of sample) expect(parityDiff(server.mod, v, ops).diff, JSON.stringify(ops)).toBeNull();
   });
 });
