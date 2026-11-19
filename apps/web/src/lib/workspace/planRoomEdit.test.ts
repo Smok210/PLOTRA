@@ -334,7 +334,8 @@ describe('Möbelkatalog', () => {
     expect(compactOps([add, { op: 'furniture.move', id: 'f1', t: 2, offset: 0.05, rotation: 90 }])).toEqual([{ ...add, t: 2, rotation: 90 }]);
     expect(compactOps([add, { op: 'furniture.remove', id: 'f1' }])).toEqual([]);
     expect(compactOps([{ op: 'door.add', id: 'd9', wallId: 'w28', t: 1 }, { op: 'door.move', id: 'd9', t: 1.2 }])).toEqual([{ op: 'door.add', id: 'd9', wallId: 'w28', t: 1.2 }]);
-    expect(compactOps([{ op: 'wall.add', id: 'n', roomId: 'r4', p: [1, 1], angle: 0 }, { op: 'wall.remove', id: 'n' }])).toEqual([]);
+    // Wand einfügen und löschen nicht: der verbundene Raum kommt aus den Wänden, nicht als Polygon des Generators (Fuzz 19.11.)
+    expect(compactOps([{ op: 'wall.add', id: 'n', roomId: 'r4', p: [1, 1], angle: 0 }, { op: 'wall.remove', id: 'n' }])).toHaveLength(2);
     expect(compactOps([add, { op: 'furniture.swap', id: 'f1', type: 'sofa', w: 2, d: 0.85, t: 1.5, offset: 0.05, rotation: 0 }])).toEqual([{ ...add, type: 'sofa', w: 2, d: 0.85, t: 1.5 }]);
   });
 });
