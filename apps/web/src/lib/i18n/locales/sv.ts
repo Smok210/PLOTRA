@@ -1472,6 +1472,8 @@ const dict: Record<string, string> = {
   "Not recalculated": "Inte omräknad",
   "Not saved": "Inte sparat",
   "Not saved – someone else edited this section. Reload the page.": "Inte sparat – någon annan har redigerat avsnittet. Ladda om sidan.",
+  "Not saved – the edit has become too large to check. Reset part of it.": "Inte sparat – redigeringen har blivit för stor för att kontrolleras. Återställ en del av den.",
+  "Not saved – the server could not apply the last step. Undo it and try again.": "Inte sparat – servern kunde inte tillämpa det senaste steget. Ångra det och försök igen.",
   "not specified": "ej angiven",
   "not supported": "stöds inte",
   "not supported: {reason}": "stöds inte: {reason}",

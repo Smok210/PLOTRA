@@ -301,7 +301,6 @@
   "The calculated plan has no wall between these rooms.": "Den beräknade planen har ingen vägg mellan dessa rum.",
   "This room of the calculated plan does not match its walls; it cannot be recalculated.": "Detta rum i den beräknade planen stämmer inte med sina väggar och kan inte beräknas om.",
   "A room would be left too narrow or too small.": "Ett rum skulle bli för smalt eller för litet.",
-  "A room would disappear.": "Ett rum skulle försvinna.",
   "The edit would join rooms of different apartments.": "Ändringen skulle slå ihop rum från olika lägenheter.",
   "Two rooms share one area in the calculated plan (building joint).": "Två rum delar en yta i den beräknade planen (byggnadsfog).",
   "An area without a room would be added to a room.": "En yta utan rum skulle läggas till ett rum.",
@@ -317,5 +316,7 @@
   "The wall is not inside an apartment.": "Väggen ligger inte i någon lägenhet.",
   "The wall does not divide the room.": "Väggen delar inte rummet.",
   "Not available on this plan: its model is not closed.": "Inte möjligt på denna plan: dess modell är inte sluten.",
-  "Invalid input.": "Ogiltig inmatning."
+  "Invalid input.": "Ogiltig inmatning.",
+  "Not saved – the server could not apply the last step. Undo it and try again.": "Inte sparat – servern kunde inte tillämpa det senaste steget. Ångra det och försök igen.",
+  "Not saved – the edit has become too large to check. Reset part of it.": "Inte sparat – redigeringen har blivit för stor för att kontrolleras. Återställ en del av den."
 }

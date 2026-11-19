@@ -1471,6 +1471,8 @@
  "Not recalculated",
  "Not saved",
  "Not saved – someone else edited this section. Reload the page.",
+ "Not saved – the edit has become too large to check. Reset part of it.",
+ "Not saved – the server could not apply the last step. Undo it and try again.",
  "not specified",
  "not supported",
  "not supported: {reason}",

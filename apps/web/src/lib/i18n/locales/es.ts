@@ -1472,6 +1472,8 @@ const dict: Record<string, string> = {
   "Not recalculated": "No recalculado",
   "Not saved": "No guardado",
   "Not saved – someone else edited this section. Reload the page.": "No guardado: otra persona ha editado esta sección. Vuelva a cargar la página.",
+  "Not saved – the edit has become too large to check. Reset part of it.": "No guardado: la edición es demasiado grande para comprobarla. Restablezca una parte.",
+  "Not saved – the server could not apply the last step. Undo it and try again.": "No guardado: el servidor no pudo aplicar el último paso. Deshágalo e inténtelo de nuevo.",
   "not specified": "sin indicar",
   "not supported": "no compatible",
   "not supported: {reason}": "no compatible: {reason}",

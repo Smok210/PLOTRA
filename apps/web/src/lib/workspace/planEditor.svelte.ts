@@ -535,7 +535,10 @@ class PlanEditor {
       } catch (err) {
         const cur = this.entries[k];
         const conflict = !!err && typeof err === 'object' && (err as { status?: number }).status === 409;
-        if (cur) this.entries[k] = { ...cur, save: 'error', error: conflict ? 'conflict' : err instanceof Error ? err.message : 'save' };
+        // E4: der Server rechnet nach und lehnt ab, wenn ein Schritt bei ihm nicht greift oder die Nachrechnung zu groß wird
+        const reason = !!err && typeof err === 'object' ? (err as { body?: { reason?: unknown } }).body?.reason : undefined;
+        const replay = reason === 'SKIPPED' ? 'skipped' : reason === 'REPLAY_TIME' ? 'replay-time' : reason === 'REPLAY_OPS' ? 'replay-ops' : null;
+        if (cur) this.entries[k] = { ...cur, save: 'error', error: conflict ? 'conflict' : replay ?? (err instanceof Error ? err.message : 'save') };
       } finally {
         this.#inflight.delete(k);
       }

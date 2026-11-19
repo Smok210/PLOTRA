@@ -282,7 +282,7 @@
   "Lies on an existing wall.": "Leży na istniejącej ścianie.",
   "Too short.": "Za krótka.",
   "Outside of an apartment.": "Poza mieszkaniem.",
-  "A room would disappear.": "Pomieszczenie by zniknęło.",
+  "A room would disappear.": "Pomieszczenie zniknęłoby.",
   "Would leave a sliver of less than 0.3 m².": "Pozostałby skrawek mniejszy niż 0,3 m².",
   "Would join rooms of different apartments.": "Połączyłoby pomieszczenia różnych mieszkań.",
   "This end is fixed to an exterior, core or shaft wall.": "Ten koniec jest zamocowany do ściany zewnętrznej, trzonu lub szachtu.",
@@ -301,7 +301,6 @@
   "The calculated plan has no wall between these rooms.": "W obliczonym planie między tymi pomieszczeniami nie ma ściany.",
   "This room of the calculated plan does not match its walls; it cannot be recalculated.": "To pomieszczenie obliczonego planu nie pasuje do swoich ścian; nie można go przeliczyć.",
   "A room would be left too narrow or too small.": "Pomieszczenie stałoby się zbyt wąskie lub zbyt małe.",
-  "A room would disappear.": "Pomieszczenie zniknęłoby.",
   "The edit would join rooms of different apartments.": "Zmiana połączyłaby pomieszczenia różnych mieszkań.",
   "Two rooms share one area in the calculated plan (building joint).": "Dwa pomieszczenia dzielą w obliczonym planie jedną powierzchnię (dylatacja budynku).",
   "An area without a room would be added to a room.": "Powierzchnia bez pomieszczenia zostałaby dołączona do pomieszczenia.",
@@ -317,5 +316,7 @@
   "The wall is not inside an apartment.": "Ściana nie leży w żadnym mieszkaniu.",
   "The wall does not divide the room.": "Ściana nie dzieli pomieszczenia.",
   "Not available on this plan: its model is not closed.": "Niedostępne w tym planie: jego model nie jest zamknięty.",
-  "Invalid input.": "Nieprawidłowe dane."
+  "Invalid input.": "Nieprawidłowe dane.",
+  "Not saved – the server could not apply the last step. Undo it and try again.": "Nie zapisano – serwer nie mógł zastosować ostatniego kroku. Cofnij go i spróbuj ponownie.",
+  "Not saved – the edit has become too large to check. Reset part of it.": "Nie zapisano – edycja stała się zbyt duża, aby ją sprawdzić. Cofnij jej część."
 }

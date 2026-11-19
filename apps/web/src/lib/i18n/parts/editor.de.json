@@ -301,7 +301,6 @@
   "The calculated plan has no wall between these rooms.": "Im berechneten Plan steht zwischen diesen Räumen keine Wand.",
   "This room of the calculated plan does not match its walls; it cannot be recalculated.": "Dieser Raum des berechneten Plans passt nicht zu seinen Wänden und lässt sich nicht neu berechnen.",
   "A room would be left too narrow or too small.": "Ein Raum würde zu schmal oder zu klein.",
-  "A room would disappear.": "Ein Raum würde verschwinden.",
   "The edit would join rooms of different apartments.": "Die Änderung würde Räume verschiedener Wohnungen verbinden.",
   "Two rooms share one area in the calculated plan (building joint).": "Zwei Räume teilen im berechneten Plan eine Fläche (Gebäudefuge).",
   "An area without a room would be added to a room.": "Eine Fläche ohne Raum käme zu einem Raum hinzu.",
@@ -317,5 +316,7 @@
   "The wall is not inside an apartment.": "Die Wand liegt in keiner Wohnung.",
   "The wall does not divide the room.": "Die Wand teilt den Raum nicht.",
   "Not available on this plan: its model is not closed.": "Auf diesem Plan nicht möglich: sein Modell ist nicht geschlossen.",
-  "Invalid input.": "Ungültige Eingabe."
+  "Invalid input.": "Ungültige Eingabe.",
+  "Not saved – the server could not apply the last step. Undo it and try again.": "Nicht gespeichert – der Server konnte den letzten Schritt nicht anwenden. Bitte machen Sie ihn rückgängig und versuchen Sie es erneut.",
+  "Not saved – the edit has become too large to check. Reset part of it.": "Nicht gespeichert – die Bearbeitung ist zu umfangreich zum Prüfen geworden. Bitte setzen Sie einen Teil zurück."
 }

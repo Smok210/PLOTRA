@@ -301,7 +301,6 @@
   "The calculated plan has no wall between these rooms.": "Het berekende plan heeft geen wand tussen deze ruimten.",
   "This room of the calculated plan does not match its walls; it cannot be recalculated.": "Deze ruimte van het berekende plan past niet bij haar wanden; ze kan niet opnieuw worden berekend.",
   "A room would be left too narrow or too small.": "Een ruimte zou te smal of te klein worden.",
-  "A room would disappear.": "Een ruimte zou verdwijnen.",
   "The edit would join rooms of different apartments.": "De wijziging zou ruimten van verschillende woningen samenvoegen.",
   "Two rooms share one area in the calculated plan (building joint).": "Twee ruimten delen in het berekende plan één oppervlak (bouwnaad).",
   "An area without a room would be added to a room.": "Een oppervlak zonder ruimte zou bij een ruimte worden gevoegd.",
@@ -317,5 +316,7 @@
   "The wall is not inside an apartment.": "De wand ligt in geen enkele woning.",
   "The wall does not divide the room.": "De wand verdeelt de ruimte niet.",
   "Not available on this plan: its model is not closed.": "Niet beschikbaar op dit plan: het model is niet gesloten.",
-  "Invalid input.": "Ongeldige invoer."
+  "Invalid input.": "Ongeldige invoer.",
+  "Not saved – the server could not apply the last step. Undo it and try again.": "Niet opgeslagen – de server kon de laatste stap niet toepassen. Maak hem ongedaan en probeer het opnieuw.",
+  "Not saved – the edit has become too large to check. Reset part of it.": "Niet opgeslagen – de bewerking is te groot geworden om te controleren. Zet een deel terug."
 }
