@@ -658,7 +658,58 @@ function pointOnlyLayouts(ctx: ZoneCtx, opts: CandidateOptions): Layout[] {
       layouts.push({ buildings: [...acc] });
     }
   }
+  for (const l of pointRowLayouts(ctx, opts, minX, maxX, minY, maxY, ang)) layouts.push(l);
   return layouts;
+}
+
+/**
+ * Point houses packed in rows along the zone's main direction. The greedy accumulation above takes the corner houses
+ * first and then whatever still fits between them – on long or irregular zones that leaves most of the land empty
+ * (two houses where four fit). Here each row is swept from one end: a house is set at the first place where it lies
+ * inside the zone and keeps the point-house distance to the houses already set, then the sweep jumps on by house +
+ * gap. Wider gaps (factors) give the sparser, evenly spread layouts needed when the target asks for fewer houses.
+ */
+function pointRowLayouts(ctx: ZoneCtx, opts: CandidateOptions, minX: number, maxX: number, minY: number, maxY: number, ang: number): Layout[] {
+  const spec = opts.point;
+  const gap = ctx.gaps.point;
+  const out: Layout[] = [];
+  const STEP = 1.5;
+  const EDGE = 0.5;
+  const dirX = rotate(v(1, 0), ang);
+  const dirY = rotate(v(0, 1), ang);
+  // house along the row (length in x) or across it
+  for (const along of [true, false]) {
+    const len = along ? spec.length : spec.width;
+    const dep = along ? spec.width : spec.length;
+    const hdir = along ? dirX : dirY;
+    const y0 = minY + dep / 2 + EDGE;
+    const y1 = maxY - dep / 2 - EDGE;
+    if (y1 < y0 - 1e-6 || maxX - minX < len + 2 * EDGE) continue;
+    const maxRows = Math.max(1, Math.min(6, Math.floor((y1 - y0) / (dep + gap) + 1e-9) + 1));
+    const rowSets: number[][] = [[(y0 + y1) / 2], [y0], [y1]];
+    for (let r = 2; r <= maxRows; r++) rowSets.push(Array.from({ length: r }, (_, i) => y0 + ((y1 - y0) * i) / (r - 1)));
+    for (const rows of rowSets) {
+      for (const factor of [1, 1.4, 2, 3]) {
+        for (const fromLeft of [true, false]) {
+          const acc: LayoutBuilding[] = [];
+          for (const y of rows) {
+            const xa = minX + len / 2 + EDGE;
+            const xb = maxX - len / 2 - EDGE;
+            for (let t = 0; xa + t <= xb + 1e-6; ) {
+              const x = fromLeft ? xa + t : xb - t;
+              const b = pointHouseAt(rotate(v(x, y), ang), hdir, spec, opts.cfg);
+              if (buildingInside(b, ctx.zone, ctx.obstacles, ctx.clearance) && acc.every((q) => buildingsCompatible(q, b, ctx.gaps))) {
+                acc.push(b);
+                t += len + gap * factor;
+              } else t += STEP;
+            }
+          }
+          if (acc.length > 1) out.push({ buildings: acc });
+        }
+      }
+    }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -703,20 +754,34 @@ export function scoreLayouts(
   return scorePass(layouts, zoneArea, inputs, rng, noneSelected, lo, hi, T, variation);
 }
 
+/**
+ * All layouts with their floors and score, best first (deterministic, no variation). The setback search uses the list
+ * to fall back to the next layouts when the best-scored one cannot keep its Abstandsflächen.
+ */
+export function rankLayouts(layouts: Layout[], zoneArea: number, inputs: GenerateOnParcelInputs, noneSelected: boolean): ScoredLayout[] {
+  const { lo, hi } = floorBounds(inputs);
+  if (hi <= 0) return [];
+  const T = inputs.targetFloorAreaRatio * zoneArea;
+  const all: ScoredLayout[] = [];
+  scorePass(layouts, zoneArea, inputs, null, noneSelected, lo, hi, T, 0, all);
+  return all.map((l, i) => ({ l, i })).sort((a, b) => a.l.score - b.l.score || a.i - b.i).map((x) => x.l);
+}
+
 function scorePass(
   layouts: Layout[],
   zoneArea: number,
   inputs: GenerateOnParcelInputs,
-  rng: Rng,
+  rng: Rng | null,
   noneSelected: boolean,
   lo: number,
   hi: number,
   T: number,
   variation = 0,
+  collect?: ScoredLayout[],
 ): ScoredLayout | null {
   let best: ScoredLayout[] = [];
   let bestScore = Infinity;
-  const all: ScoredLayout[] = [];
+  const all: ScoredLayout[] = collect ?? [];
   for (const l of layouts) {
     const per = l.buildings.map((b) => b.perFloor);
     const floors = assignFloors(per, T, lo, hi);
@@ -740,7 +805,7 @@ function scorePass(
     }
     if (noneSelected) score -= 0.02 * (new Set(l.buildings.map((b) => b.shape)).size - 1);
     score = Math.round(score * 1e6) / 1e6;
-    if (variation > 0) all.push({ ...l, floors, gfa, score });
+    if (variation > 0 || collect) all.push({ ...l, floors, gfa, score });
     if (score < bestScore - 1e-9) {
       bestScore = score;
       best = [{ ...l, floors, gfa, score }];
@@ -750,7 +815,7 @@ function scorePass(
   }
   if (!best.length) return null;
   // Variation 0 is fully deterministic (no rng draw): the candidate order is seed-independent, so the first best wins.
-  if (variation <= 0) return best[0];
+  if (variation <= 0 || !rng) return best[0];
   // Variation > 0: draw only among options within an ABSOLUTE GFA window of the target (never a far-undershoot layout);
   // the pool content is deterministic, only the weighted draw uses the seed.
   return pickByTarget(all, T, variation, rng) ?? best[0];

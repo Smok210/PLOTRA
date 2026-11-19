@@ -66,5 +66,6 @@
  "You must agree to the terms of use and the privacy policy": "Sie müssen den Nutzungsbedingungen und der Datenschutzerklärung zustimmen",
  "bbox is too large – zoom in": "Ausschnitt zu groß – bitte hineinzoomen",
  "Too many login attempts. Please try again later.": "Zu viele Anmeldeversuche. Bitte in spätestens 15 Minuten erneut versuchen.",
- "Too many requests. Please try again later.": "Zu viele Anfragen. Bitte später erneut versuchen."
+ "Too many requests. Please try again later.": "Zu viele Anfragen. Bitte später erneut versuchen.",
+ "The target FAR cannot be reached with the selected typologies and storeys on this zone: about {max} without Abstandsflächen, {far} with them.": "Die Ziel-GFZ ist mit den gewählten Typologien und Geschossen auf dieser Zone nicht erreichbar: ohne Abstandsflächen etwa {max}, mit Abstandsflächen {far}."
 }

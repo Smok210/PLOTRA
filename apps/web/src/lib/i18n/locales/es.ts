@@ -2434,6 +2434,7 @@ const dict: Record<string, string> = {
   "The suitability profile could not be loaded.": "No se pudo cargar el perfil de idoneidad.",
   "The suitability profile could not be saved.": "No se pudo guardar el perfil de idoneidad.",
   "The surroundings could not be loaded.": "No se pudo cargar el entorno.",
+  "The target FAR cannot be reached with the selected typologies and storeys on this zone: about {max} without Abstandsflächen, {far} with them.": "La edificabilidad objetivo no se puede alcanzar en esta zona con las tipologías y plantas seleccionadas: aprox. {max} sin retranqueos, {far} con ellos.",
   "The target shares add up to {n} % instead of 100 %.": "Las cuotas objetivo suman {n} % en lugar de 100 %.",
   "The terms of using PLOTRA": "Las condiciones de uso de PLOTRA",
   "The total area of all floors combined. Including the external and internal walls.": "La superficie total de todas las plantas juntas, incluidos los muros exteriores e interiores.",
