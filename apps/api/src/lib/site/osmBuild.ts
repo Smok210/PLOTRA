@@ -82,8 +82,17 @@ async function remoteDate(url: string): Promise<string | null> {
 }
 
 /** Arbeitsdateien eines Laufs (werden am Ende und beim Start des Prozesses entfernt) */
+/**
+ * Knotenspeicher für osmium export auf der Platte statt im RAM: die Plan-Auswahl für Deutschland (alle Gebäude und Wege)
+ * hat Hunderte Millionen Knoten, der Standard-Index im Speicher lief auf dem 8-GB-Server in „Out of memory“ (19.11.2026).
+ * sparse_file_array braucht 16 Byte je Knoten auf der Platte; die Datei wird nach jedem Export gelöscht.
+ */
+function exportIndex(dir: string): string[] {
+  return ['-i', `sparse_file_array,${path.join(dir, 'nodes.idx')}`];
+}
+
 function workFiles(dir: string): string[] {
-  return ['source.osm.pbf', 'source.osm.pbf.part', 'filtered.osm.pbf', 'plan-filtered.osm.pbf', 'pois.sqlite.new', 'plan.sqlite.new', 'plan.sqlite.new.stage'].map((f) => path.join(dir, f));
+  return ['source.osm.pbf', 'source.osm.pbf.part', 'filtered.osm.pbf', 'plan-filtered.osm.pbf', 'pois.sqlite.new', 'plan.sqlite.new', 'plan.sqlite.new.stage', 'nodes.idx'].map((f) => path.join(dir, f));
 }
 
 export interface BuildOptions {
@@ -151,17 +160,18 @@ export function buildOsmDb(cfg: Pick<AppConfig, 'filesDir'>, opts: BuildOptions 
       const res: BuildResult = { osmDate, built: [] };
       if (wantPois) {
         log('exportiere und importiere Ziele (pois.sqlite)');
-        const exp = run('osmium', ['export', '-f', 'geojsonseq', '-a', 'type,id', '-o', '-', filtered], { stdout: 'pipe' });
+        const exp = run('osmium', ['export', ...exportIndex(dir), '-f', 'geojsonseq', '-a', 'type,id', '-o', '-', filtered], { stdout: 'pipe' });
         const [stats] = await Promise.all([importGeojsonSeq(exp.child.stdout!, tmp, meta), exp.done]);
         fs.renameSync(tmp, file);
         fs.rmSync(filtered, { force: true });
+        fs.rmSync(path.join(dir, 'nodes.idx'), { force: true });
         res.stats = stats;
         res.built!.push('pois');
         log(`pois fertig: ${stats.pois} Ziele, ${stats.areas} Flächen, ${stats.lines} Flüsse`);
       }
       if (wantPlan) {
         log('exportiere und importiere Plan-Grundlagen (plan.sqlite)');
-        const exp = run('osmium', ['export', '-f', 'geojsonseq', '-a', 'type,id', '-o', '-', planFiltered], { stdout: 'pipe' });
+        const exp = run('osmium', ['export', ...exportIndex(dir), '-f', 'geojsonseq', '-a', 'type,id', '-o', '-', planFiltered], { stdout: 'pipe' });
         const [planStats] = await Promise.all([importPlanGeojsonSeq(exp.child.stdout!, planTmp, meta), exp.done]);
         // ÖPNV-Linien: Route-Relationen als OPL (osmium export liefert für sie keine Geometrie). Scheitert das, bleibt die Datei
         // ohne Linien nutzbar; meta.routes = -1 verhindert, dass die stündliche Prüfung deswegen immer wieder neu baut
