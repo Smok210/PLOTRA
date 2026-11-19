@@ -1,12 +1,14 @@
 <script lang="ts">
   // Standort-Tool (Dok. 59): rechte Spalte – Reiter „Ansicht“ (Kennzahlen der gewählten Ansicht, gewähltes Ziel) und
-  // „Steckbrief“ (bisheriges Standort-Panel: Bodenrichtwert, Bevölkerung, Planungsgrundlagen, Quellen).
+  // „Steckbrief“ (bisheriges Standort-Panel: Bodenrichtwert, Bevölkerung, Planungsgrundlagen, Quellen) und „Eignung“
+  // (Eignungsprofil, Dok. 60: Teilnoten je Nutzungsprofil, SuitabilityPanel).
   // Werte wie im Plan: Minuten und Meter in DM Mono („6 min · 480 m“), Umweg „1,3×“. Themenfarbe nur als kleiner Punkt.
   import Icon from '../../components/ui/Icon.svelte';
   import IconButton from '../../components/ui/IconButton.svelte';
   import Button from '../../components/ui/Button.svelte';
   import Checkbox from '../../components/ui/Checkbox.svelte';
   import SitePanel from '../panels/SitePanel.svelte';
+  import SuitabilityPanel from './SuitabilityPanel.svelte';
   import TargetList from './TargetList.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { siteMap, LAYER_SHEETS, sheetLabel, viewLabel } from '../../lib/workspace/siteMap.svelte';
@@ -156,6 +158,7 @@
     {#if !siteMap.sharedView}
       <!-- Steckbrief braucht die Anmeldung (Standortanalyse des Projekts): im Freigabe-Link nur die Ansicht -->
       <button role="tab" class="tab" class:on={siteMap.detailTab === 'profile'} aria-selected={siteMap.detailTab === 'profile'} onclick={() => (siteMap.detailTab = 'profile')}>{t('Fact sheet')}</button>
+      <button role="tab" class="tab" class:on={siteMap.detailTab === 'suitability'} aria-selected={siteMap.detailTab === 'suitability'} onclick={() => (siteMap.detailTab = 'suitability')}>{t('Suitability')}</button>
     {/if}
   </div>
 
@@ -170,6 +173,8 @@
           siteMap.detailTab = 'view';
         }}
       />
+    {:else if siteMap.detailTab === 'suitability' && !siteMap.sharedView}
+      <SuitabilityPanel />
     {:else if !map}
       <p class="muted">{t('The key figures appear as soon as the analysis plan is ready.')}</p>
     {:else}
@@ -207,8 +212,9 @@
 
       {#if siteMap.view === 'reach'}
         <header class="h">
-          <h3>{mode === 'walk' ? t('Reachable on foot') : t('Reachable by bike')}</h3>
-          <small>{t('Destinations within reach along the path network')}</small>
+          <!-- Minuten und Tempo im Titel: das Rad rechnet mit kürzeren Zeiten (2 / 4 / 6 min) als zu Fuß (5 / 10 / 15 min) -->
+          <h3>{mode === 'walk' ? t('Reachable on foot in {list} min', { list: bands.join(' / ') }) : t('Reachable by bike in {list} min', { list: bands.join(' / ') })}</h3>
+          <small>{t('Destinations along the path network, {speed} km/h', { speed: formatNumber(SPEED_KMH[mode], Number.isInteger(SPEED_KMH[mode]) ? 0 : 1) })}</small>
         </header>
         <div class="stats">
           {#each bands as b, i (b)}

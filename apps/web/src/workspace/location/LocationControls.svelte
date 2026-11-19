@@ -64,12 +64,6 @@
         </li>
       {/each}
     </ul>
-    {#if siteMap.view !== 'layers'}
-      <!-- Gebäudekonturen aus: weiße Gebäude verschmelzen mit den weißen Straßen, es bleiben die Blöcke (Bildschirm und SVG-Blatt) -->
-      <div class="overlay">
-        <Toggle checked={siteMap.contours} label={t('Building outlines')} onchange={(on) => siteMap.setContours(on)} />
-      </div>
-    {/if}
     {#if siteMap.view === 'reach'}
       <!-- Zuschaltung der Erreichbarkeit: Luftlinien-Ringe 250 / 500 / 1000 m über den Isochronen (Standard aus) -->
       <div class="overlay">

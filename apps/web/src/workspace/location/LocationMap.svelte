@@ -114,8 +114,6 @@
     selected?: string | null;
     /** Luftlinien-Ringe in der Erreichbarkeit statt siteMap.airRings (Berichtsblätter) */
     rings?: boolean;
-    /** Gebäudekonturen statt siteMap.contours (Blattexport) */
-    contours?: boolean;
   }
   let {
     map: mapProp = undefined,
@@ -136,8 +134,7 @@
     groups: groupsProp = undefined,
     sheets: sheetsProp = undefined,
     selected: selectedProp = undefined,
-    rings: ringsProp = undefined,
-    contours: contoursProp = undefined
+    rings: ringsProp = undefined
   }: Props = $props();
 
   const pid = $props.id();
@@ -156,7 +153,6 @@
   const sheets = $derived(sheetsProp ?? siteMap.sheets);
   const selectedId = $derived(selectedProp !== undefined ? selectedProp : siteMap.selectedPoi);
   /** Luftlinien-Ringe: Zuschaltung der Erreichbarkeit */
-  const showContours = $derived(contoursProp ?? siteMap.contours);
   const showRings = $derived(view === 'reach' && !!m && (ringsProp ?? siteMap.airRings));
   const edited = $derived(m ? applyEdits(m.structure, siteMap.edits) : { axes: [], corridors: [] });
   const poiById = $derived(new Map((m?.pois ?? []).map((p) => [p.id, p])));
@@ -644,7 +640,7 @@
             {sheets} axes={edited.axes} w={W} h={H} top={caption ? 88 : 28} {uid} planningNote={planNote} planningPara={planPara} avoid={legendBox} />
         {:else}
           <g transform="translate({tx} {ty}) scale({k})">
-            <MapBase {paths} {k} faded={view === 'network'} contours={showContours} />
+            <MapBase {paths} {k} faded={view === 'network'} />
           </g>
           <g transform="translate({tx} {ty})">
             {#if view === 'reach' && reach}
@@ -904,9 +900,8 @@
   .lm :global(.m-st-access) { stroke: var(--m-bldg-line); }
   .lm :global(.m-bridge) { fill: none; stroke: var(--m-bldg-line); stroke-linecap: butt; }
   .lm :global(.m-rail) { fill: none; stroke: var(--m-bldg-line); stroke-width: 1.4; stroke-dasharray: 6 3; }
-  /* Gebäudekonturen aus: weiße Gebäude ohne Haarlinie, sie verschmelzen mit den weißen Straßen; es bleiben die Blöcke */
-  .lm :global(.m-b.m-b-flat) { stroke: none; }
-  .lm :global(.m-b) { fill: var(--m-bldg); stroke: var(--m-bldg-line); stroke-width: 0.6; stroke-linejoin: round; }
+  /* weiße Gebäude mit sehr feiner Haarlinie (immer an; 19.11. von 0,6 auf 0,3 px) */
+  .lm :global(.m-b) { fill: var(--m-bldg); stroke: var(--m-bldg-line); stroke-width: 0.3; stroke-linejoin: round; }
   .lm :global(.m-tree) { fill: var(--m-tree); }
   .lm :global(.m-plot) { fill: var(--m-plot); }
   .lm :global(.m-plot-l) { fill: none; stroke: var(--m-plot); stroke-width: 2; }
