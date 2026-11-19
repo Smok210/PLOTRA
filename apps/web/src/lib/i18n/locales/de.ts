@@ -326,6 +326,7 @@ const dict: Record<string, string> = {
   "Building functions": "Gebäudenutzungen",
   "Building law": "Baurecht",
   "Building list": "Gebäudeliste",
+  "Building outlines": "Gebäudekonturen",
   "Building project context…": "Projektumgebung wird erstellt…",
   "Building roofs": "Gebäudedächer",
   "Building shapes": "Bauformen",

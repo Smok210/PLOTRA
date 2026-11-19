@@ -548,10 +548,10 @@ describe('Ansicht aus gespeicherten Einstellungen', () => {
     expect(siteMap.currentSheet('routes').rings).toBeUndefined();
     siteMap.setAirRings(false);
   });
-  it('Gebäude: Standard an, ausblendbar (nur Blöcke zwischen den Straßen)', () => {
-    expect(siteMap.buildings).toBe(true);
-    siteMap.setBuildings(false);
-    expect(siteMap.buildings).toBe(false);
-    siteMap.setBuildings(true);
+  it('Gebäudekonturen: Standard an, abschaltbar', () => {
+    expect(siteMap.contours).toBe(true);
+    siteMap.setContours(false);
+    expect(siteMap.contours).toBe(false);
+    siteMap.setContours(true);
   });
 });

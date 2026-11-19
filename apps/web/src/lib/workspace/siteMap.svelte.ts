@@ -94,14 +94,14 @@ function retryAfterSec(e: unknown): number | null {
   return typeof v === 'number' && v > 0 ? v : null;
 }
 
-/** Ansicht und Filter überdauern das Neuladen (je Browser); `airRings`: Luftlinien-Ringe in der Erreichbarkeit; `buildings`: Gebäude im Plan (aus: nur die Blöcke zwischen den Straßen) */
-type Prefs = { view: MapView; mode: TravelMode; groups: PoiGroup[]; sheets: LayerSheet[]; airRings: boolean; buildings: boolean };
+/** Ansicht und Filter überdauern das Neuladen (je Browser); `airRings`: Luftlinien-Ringe in der Erreichbarkeit; `contours`: Haarlinie um die Gebäude im Plan (aus: weiße Gebäude verschmelzen mit den Straßen, es bleiben die Blöcke) */
+type Prefs = { view: MapView; mode: TravelMode; groups: PoiGroup[]; sheets: LayerSheet[]; airRings: boolean; contours: boolean };
 const PREFS_KEY = 'siteMapPrefs';
 const prefs = {
   get: (): Prefs => {
-    const p: Prefs = { view: 'reach', mode: 'walk', groups: [...POI_GROUPS], sheets: [...LAYER_SHEETS], airRings: false, buildings: true, ...storage.get<Partial<Prefs>>(PREFS_KEY, {}) };
+    const p: Prefs = { view: 'reach', mode: 'walk', groups: [...POI_GROUPS], sheets: [...LAYER_SHEETS], airRings: false, contours: true, ...storage.get<Partial<Prefs>>(PREFS_KEY, {}) };
     // ältere Einstellungen mit der entfallenen Ansicht 'scan' → Erreichbarkeit
-    return { ...p, view: asMapView(p.view), airRings: p.airRings === true, buildings: p.buildings !== false };
+    return { ...p, view: asMapView(p.view), airRings: p.airRings === true, contours: p.contours !== false };
   },
   set: (p: Prefs) => storage.set(PREFS_KEY, p)
 };
@@ -131,8 +131,8 @@ class SiteMapStore {
   selectedShape = $state<string | null>(null);
   /** Luftlinien-Ringe 250 / 500 / 1000 m über der Erreichbarkeit (Zuschaltung, Standard aus) */
   airRings = $state(false);
-  /** Gebäude im Plan zeigen (aus: nur die Blöcke zwischen den Straßen) */
-  buildings = $state(true);
+  /** Gebäudekonturen im Plan (aus: nur die Blöcke zwischen den Straßen lesen sich) */
+  contours = $state(true);
   /** rechte Spalte: Kennzahlen der Ansicht oder Steckbrief (bisheriges Standort-Panel) */
   detailTab = $state<'view' | 'profile'>('view');
 
@@ -192,11 +192,11 @@ class SiteMapStore {
     this.groups = p.groups;
     this.sheets = p.sheets;
     this.airRings = p.airRings;
-    this.buildings = p.buildings;
+    this.contours = p.contours;
   }
 
   private savePrefs() {
-    prefs.set({ view: this.view, mode: this.mode, groups: this.groups, sheets: this.sheets, airRings: this.airRings, buildings: this.buildings });
+    prefs.set({ view: this.view, mode: this.mode, groups: this.groups, sheets: this.sheets, airRings: this.airRings, contours: this.contours });
   }
   setView(v: MapView) {
     this.view = v;
@@ -221,9 +221,9 @@ class SiteMapStore {
     this.airRings = on;
     this.savePrefs();
   }
-  /** Gebäude im Plan ein- oder ausblenden */
-  setBuildings(on: boolean) {
-    this.buildings = on;
+  /** Gebäudekonturen ein- oder ausschalten */
+  setContours(on: boolean) {
+    this.contours = on;
     this.savePrefs();
   }
   /** Ziel wählen (Plan oder rechte Spalte); null hebt die Wahl auf */

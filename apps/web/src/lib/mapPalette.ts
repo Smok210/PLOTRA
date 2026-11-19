@@ -29,7 +29,5 @@ export const MAP_PALETTE = {
   waterEdge: '#93b6d3',
   /** Gebäude im 2D-Plan: weiß wie die Umgebungsgebäude der 3D-Szene, mit Haarlinie (Nutzerentscheid 19.11.) */
   building: '#ffffff',
-  buildingLine: '#b4c3be',
-  /** Grund, wenn die Gebäude ausgeblendet sind: etwas dunkler, damit die weißen Straßen die Blöcke klar schneiden */
-  block: '#e1e9e6'
+  buildingLine: '#b4c3be'
 } as const;

@@ -65,9 +65,9 @@
       {/each}
     </ul>
     {#if siteMap.view !== 'layers'}
-      <!-- Gebäude ausblenden: übrig bleiben die Blöcke zwischen den Straßen (gilt für Bildschirm und SVG-Blatt) -->
+      <!-- Gebäudekonturen aus: weiße Gebäude verschmelzen mit den weißen Straßen, es bleiben die Blöcke (Bildschirm und SVG-Blatt) -->
       <div class="overlay">
-        <Toggle checked={siteMap.buildings} label={t('Buildings')} onchange={(on) => siteMap.setBuildings(on)} />
+        <Toggle checked={siteMap.contours} label={t('Building outlines')} onchange={(on) => siteMap.setContours(on)} />
       </div>
     {/if}
     {#if siteMap.view === 'reach'}

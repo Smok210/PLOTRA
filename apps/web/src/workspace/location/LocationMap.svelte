@@ -114,8 +114,8 @@
     selected?: string | null;
     /** Luftlinien-Ringe in der Erreichbarkeit statt siteMap.airRings (Berichtsblätter) */
     rings?: boolean;
-    /** Gebäude zeigen statt siteMap.buildings (Blattexport) */
-    buildings?: boolean;
+    /** Gebäudekonturen statt siteMap.contours (Blattexport) */
+    contours?: boolean;
   }
   let {
     map: mapProp = undefined,
@@ -137,7 +137,7 @@
     sheets: sheetsProp = undefined,
     selected: selectedProp = undefined,
     rings: ringsProp = undefined,
-    buildings: buildingsProp = undefined
+    contours: contoursProp = undefined
   }: Props = $props();
 
   const pid = $props.id();
@@ -156,7 +156,7 @@
   const sheets = $derived(sheetsProp ?? siteMap.sheets);
   const selectedId = $derived(selectedProp !== undefined ? selectedProp : siteMap.selectedPoi);
   /** Luftlinien-Ringe: Zuschaltung der Erreichbarkeit */
-  const showBuildings = $derived(buildingsProp ?? siteMap.buildings);
+  const showContours = $derived(contoursProp ?? siteMap.contours);
   const showRings = $derived(view === 'reach' && !!m && (ringsProp ?? siteMap.airRings));
   const edited = $derived(m ? applyEdits(m.structure, siteMap.edits) : { axes: [], corridors: [] });
   const poiById = $derived(new Map((m?.pois ?? []).map((p) => [p.id, p])));
@@ -593,7 +593,6 @@
   class="lm"
   class:still
   class:pannable
-  class:blocks={!showBuildings}
   class:sketching={siteMap.tool !== 'select' && siteMap.tool !== 'edit'}
   bind:clientWidth={cw}
   bind:clientHeight={ch}
@@ -608,7 +607,6 @@
   style:--map-water-edge={MAP_PALETTE.waterEdge}
   style:--map-building={MAP_PALETTE.building}
   style:--map-building-line={MAP_PALETTE.buildingLine}
-  style:--map-block={MAP_PALETTE.block}
   style:--grp-edu={MAP_GROUP_COLOR.education}
   style:--grp-sup={MAP_GROUP_COLOR.supply}
   style:--grp-mob={MAP_GROUP_COLOR.mobility}
@@ -646,7 +644,7 @@
             {sheets} axes={edited.axes} w={W} h={H} top={caption ? 88 : 28} {uid} planningNote={planNote} planningPara={planPara} avoid={legendBox} />
         {:else}
           <g transform="translate({tx} {ty}) scale({k})">
-            <MapBase {paths} {k} faded={view === 'network'} buildings={showBuildings} />
+            <MapBase {paths} {k} faded={view === 'network'} contours={showContours} />
           </g>
           <g transform="translate({tx} {ty})">
             {#if view === 'reach' && reach}
@@ -864,10 +862,6 @@
   .lm.sketching svg {
     cursor: crosshair;
   }
-  /* Gebäude ausgeblendet: nur die Blöcke zwischen den weißen Straßen, auf etwas dunklerem Grund */
-  .lm.blocks {
-    --m-ground: var(--map-block);
-  }
   /* dunkles Thema (die App hat derzeit keins; vorbereitet, Werte aus den Bühnengrün-Tokens) */
   :global(:root[data-theme='dark']) .lm {
     --m-ground: var(--g-800);
@@ -910,6 +904,8 @@
   .lm :global(.m-st-access) { stroke: var(--m-bldg-line); }
   .lm :global(.m-bridge) { fill: none; stroke: var(--m-bldg-line); stroke-linecap: butt; }
   .lm :global(.m-rail) { fill: none; stroke: var(--m-bldg-line); stroke-width: 1.4; stroke-dasharray: 6 3; }
+  /* Gebäudekonturen aus: weiße Gebäude ohne Haarlinie, sie verschmelzen mit den weißen Straßen; es bleiben die Blöcke */
+  .lm :global(.m-b.m-b-flat) { stroke: none; }
   .lm :global(.m-b) { fill: var(--m-bldg); stroke: var(--m-bldg-line); stroke-width: 0.6; stroke-linejoin: round; }
   .lm :global(.m-tree) { fill: var(--m-tree); }
   .lm :global(.m-plot) { fill: var(--m-plot); }
