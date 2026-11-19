@@ -108,6 +108,20 @@ describe('reine Funktionen', () => {
     expect(() => validateOps({})).toThrow(/array/);
   });
 
+  it('Rückgängig-Gruppe (Wandzug): Feld group bleibt erhalten, optional, Form wie eine Kennung', () => {
+    const ops = [
+      { op: 'wall.draw', id: 'nw1', a: [0, 0], b: [3, 0], group: 'g1' },
+      { op: 'wall.draw', id: 'nw2', a: [3, 0], b: [3, 2], group: 'g1' },
+      { op: 'room.set', id: 'nw1.r', type: 'SCHLAFEN' },
+      { op: 'node.move', id: 'w28', p: [1, 2], to: [1, 2.5], group: 'g2' },
+    ];
+    expect(validateOps(ops).ops).toEqual(ops);
+    expect(validateOps(ops).json).toContain('"group":"g1"');
+    expect(() => validateOps([{ op: 'door.move', id: 'd1', t: 0.5, group: 'g 1' }])).toThrow(/ops\.0\.group/);
+    expect(() => validateOps([{ op: 'door.move', id: 'd1', t: 0.5, group: 7 }])).toThrow(/ops\.0\.group/);
+    expect(() => validateOps([{ op: 'door.move', id: 'd1', t: 0.5, group: 'x'.repeat(65) }])).toThrow(/ops\.0\.group/);
+  });
+
   it('Operationen des Editors E2b/E2c und des Möbelkatalogs werden angenommen', () => {
     const all = [
       { op: 'wall.remove', id: 'w31' },

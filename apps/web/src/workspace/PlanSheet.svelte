@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { flushSync, untrack } from 'svelte';
   import { floorPlanDXF } from '../lib/export/dxf';
   import { downloadBlob, safeName } from '../lib/scene/exporters';
   // Plan-Blatt über der Szene im Schritt „Grundrisse“ (Redesign 2026-11-09, Plan-Editor-Layout).
@@ -24,6 +24,7 @@
   import { facadeBands, originLabel } from '../lib/workspace/environment';
   import { unitTypeColor } from '../lib/scene/SceneView';
   import { formatNumber } from '../lib/util/math';
+  import { roomLabelBaselines, roomLabelLayout } from '../lib/workspace/planRoomLabel';
   import type { BuildingObject } from '../lib/types';
   import { rotationToRad } from '../lib/util/geo';
   import { sheetAngle } from '../lib/workspace/planOrientation';
@@ -45,6 +46,7 @@
   import PlanSnapLayer from './PlanSnapLayer.svelte';
   import PlanSnapBar from './PlanSnapBar.svelte';
   import PlanDimInput from './PlanDimInput.svelte';
+  import { DIM_OPEN_KEY, dimKey } from '../lib/workspace/planDimKeys';
   import PlanRotateLayer from './PlanRotateLayer.svelte';
   import { RotateMode, rotateHandleOf } from '../lib/workspace/planRotateMode.svelte';
   import { furnitureSubject } from '../lib/workspace/planRotateBind';
@@ -1020,6 +1022,7 @@
       dim = { blockIndex: e.blockIndex, fields, texts: fields.map((_, i) => (i === 0 && initial !== null ? initial : null)), active: 0, changed: 0, editing: true, x: lastPtr.x, y: lastPtr.y, apply: () => null,
         custom: { preview: (vals) => draw.typedPreview(vals), commit: (vals) => { const p = draw.pointFromDims(vals); if (p) commitDraw(draw.place(p)); } } };
       if (initial !== null) dimPreview();
+      focusDim();
       return true;
     } else if (tool) base = dimOfTool();
     else base = dimOfSel();
@@ -1027,7 +1030,15 @@
     snapFb = null;
     dim = { ...base, texts: base.fields.map((_, i) => (i === 0 && initial !== null ? initial : null)), active: 0, changed: 0, editing: true, x: lastPtr.x, y: lastPtr.y };
     if (initial !== null) dimPreview();
+    focusDim();
     return true;
+  }
+  /**
+   * Eingabefeld sofort zeigen und fokussieren (PlanDimInput fokussiert in seinem Effekt): sonst landen schnell getippte Folgezeichen
+   * noch auf dem Plan – Texteingaben ohne Tastenereignis (Automatik, Eingabehilfen) gingen dabei ganz verloren (Browsertest 19.11.)
+   */
+  function focusDim() {
+    try { flushSync(); } catch { /* läuft schon ein Flush: der Effekt fokussiert gleich danach */ }
   }
   // Winkel frei auf 0,1° (Nutzer 18.11.), Längen auf den Millimeter
   const dimValues = (d: DimSession): (number | null)[] => d.fields.map((f, i) => {
@@ -1369,8 +1380,20 @@
       const z = e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey);
       if (z && e.shiftKey) { planEditor.redo(building.id, activeBlock); e.preventDefault(); return; }
       if (z) { planEditor.undo(building.id, activeBlock); e.preventDefault(); return; }
+      // offene Maßeingabe, Fokus noch nicht im Feld (schnelles Tippen gleich nach der ersten Ziffer): Tasten gehen ins Feld, Enter übernimmt
+      // die getippten Werte – sonst öffnete jede Ziffer die Eingabe neu und Enter schloss den Wandzug ohne sie ab (planDimKeys.ts)
+      if (dim?.editing && !(e.target instanceof HTMLInputElement)) {
+        const r = dimKey({ texts: dim.texts, active: dim.active }, e);
+        if (r.kind !== 'ignore') {
+          e.preventDefault();
+          if (r.kind === 'commit') dimCommit();
+          else if (r.kind === 'cancel') dimCancel();
+          else { const changed = r.texts[r.active] !== dim.texts[r.active] ? r.active : dim.changed; dim = { ...dim, texts: r.texts, active: r.active, changed }; dimPreview(); }
+          return;
+        }
+      }
       // E1: Maßeingabe – eine Zahl (bzw. Tab) beim Ziehen, mit gewähltem Bauteil oder beim Wandeinfügen öffnet die Eingabe am Zeiger
-      if (!e.metaKey && !e.ctrlKey && !e.altKey && (/^[0-9.,-]$/.test(e.key) || (e.key === 'Tab' && !e.shiftKey)) && openDim(e.key === 'Tab' ? null : e.key)) { e.preventDefault(); return; }
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && (DIM_OPEN_KEY.test(e.key) || (e.key === 'Tab' && !e.shiftKey)) && openDim(e.key === 'Tab' ? null : e.key)) { e.preventDefault(); return; }
       // E3 Zeichnen: Enter/Rücktaste/Esc im Werkzeug
       if (draw.active && !e.metaKey && !e.ctrlKey) {
         if (e.key === 'Enter') { commitDraw(draw.enter()); e.preventDefault(); return; }
@@ -1615,11 +1638,13 @@
                 {#if plan.layers.labels}
                   {@const c = centroid(rm.ring)}
                   {@const area = `${formatNumber(rm.area, 1)} m²`}
-                  {#if fits(t(rm.label), fs * 0.72, rm.ring, 2)}
-                    <text x={c[0]} y={c[1] - fs * 0.15} font-size={fs * 0.72} text-anchor="middle" fill="#16332f">{t(rm.label)}</text>
-                    <text x={c[0]} y={c[1] + fs * 0.75} font-size={fs * 0.62} text-anchor="middle" fill="#5c706c">{area}</text>
-                  {:else if fits(area, fs * 0.62, rm.ring)}
-                    <text x={c[0]} y={c[1] + fs * 0.22} font-size={fs * 0.62} text-anchor="middle" fill="#5c706c">{area}</text>
+                  {@const lay = roomLabelLayout(t(rm.label), undefined, area, (text, size, lines) => fits(text, size, rm.ring, lines), { name: fs * 0.72, area: fs * 0.62 })}
+                  {#if lay}
+                    {@const y = roomLabelBaselines(lay)}
+                    {#each lay.lines as ln, j (j)}
+                      <text x={c[0]} y={c[1] + y.names[j]} font-size={lay.size} text-anchor="middle" fill="#16332f">{ln}</text>
+                    {/each}
+                    <text x={c[0]} y={c[1] + y.area} font-size={lay.areaSize} text-anchor="middle" fill="#5c706c">{area}</text>
                   {/if}
                 {/if}
               {/each}

@@ -1,8 +1,15 @@
 // Bearbeitungen eines Grundrisses (Dok. 52, Etappe E0): Vertrag zwischen Web und API (nur Typen).
 // Server: apps/api/src/lib/planEdits.ts (Prüfung) und apps/api/src/routes/planEdits.ts (Routen).
 
-/** eine Bearbeitungsoperation; der Server prüft Form und Größe, nicht die Geometrie */
-export type PlanOp =
+/**
+ * eine Bearbeitungsoperation; der Server prüft Form und Größe, nicht die Geometrie. `group`: Kennung eines Rückgängig-Schritts aus
+ * mehreren Operationen (gezeichneter Wandzug, Rechteck, Polygon) – aufeinanderfolgende Operationen mit derselben Kennung nimmt
+ * Rückgängig zusammen zurück, auch nach dem Neuladen (optional, ältere Bearbeitungen haben keine)
+ */
+export type PlanOp = PlanOpBody & { group?: string };
+
+/** die Operationen ohne gemeinsame Felder */
+export type PlanOpBody =
   | { op: 'furniture.move'; id: string; t: number; offset: number; rotation: number; refWallId?: string | null }
   | { op: 'furniture.remove'; id: string }
   | { op: 'door.move'; id: string; t: number }
