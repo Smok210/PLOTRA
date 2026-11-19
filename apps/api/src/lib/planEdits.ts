@@ -79,6 +79,20 @@ const planOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('window.set'), id, frenchDoor: z.boolean().optional(), sill: sill.optional() }),
   z.object({ op: z.literal('door.set'), id, width: num.refine((n) => n >= 0.5 && n <= 3, 'must be between 0.5 and 3 m').optional(), swing: z.enum(['in', 'out', 'sliding']).optional() }),
   z.object({ op: z.literal('door.rehost'), id, wallId: id, t: num }),
+  // Wandgraph (Dok. 57 E2): Knoten verschieben (Ende der Wand `id` nahe p), freie Wand von a nach b, Wand teilen, Raum setzen
+  z.object({ op: z.literal('node.move'), id, p: z.tuple([coord, coord]), to: z.tuple([coord, coord]) }),
+  z.object({
+    op: z.literal('wall.draw'),
+    id,
+    a: z.tuple([coord, coord]),
+    b: z.tuple([coord, coord]),
+    thickness: num.refine((n) => n > 0 && n <= 0.5, 'must be between 0 and 0.5 m').optional(),
+    type: z.string().max(L.typeLength).optional(),
+    label: z.string().max(L.labelLength).optional(),
+    door: z.boolean().optional(),
+  }),
+  z.object({ op: z.literal('wall.split'), id, t: num.refine((n) => n > 0 && n <= 1000, 'must be between 0 and 1000 m') }),
+  z.object({ op: z.literal('room.set'), id, label: z.string().max(L.labelLength).optional(), type: z.string().max(L.typeLength).optional() }),
 ]);
 
 export type PlanOp = z.infer<typeof planOpSchema>;
@@ -103,6 +117,10 @@ export const PLAN_OP_NAMES = [
   'window.set',
   'door.set',
   'door.rehost',
+  'node.move',
+  'wall.draw',
+  'wall.split',
+  'room.set',
 ] as const;
 
 export interface PlanEdit {

@@ -241,5 +241,11 @@
   "Strongly skewed corner (stage 3): this section cannot be edited yet.": "Esquina muy oblicua (nivel 3): este tramo aún no se puede editar.",
   "Overview: open a house to edit its floor plan.": "Vista general: abre un edificio para editar su planta.",
   "No residential floor (e.g. commercial ground floor): there is no floor plan to edit.": "No es una planta residencial (p. ej. planta baja comercial): no hay planta que editar.",
-  "Strongly skewed corners (stage 3): this floor plan cannot be edited yet.": "Esquinas muy oblicuas (nivel 3): esta planta aún no se puede editar."
+  "Strongly skewed corners (stage 3): this floor plan cannot be edited yet.": "Esquinas muy oblicuas (nivel 3): esta planta aún no se puede editar.",
+  "Moved wall end": "Extremo de muro desplazado",
+  "Moved wall end ({place})": "Extremo de muro desplazado ({place})",
+  "Drew a wall": "Muro dibujado",
+  "Drew a wall ({place})": "Muro dibujado ({place})",
+  "Split wall": "Muro dividido",
+  "Split wall ({place})": "Muro dividido ({place})"
 }

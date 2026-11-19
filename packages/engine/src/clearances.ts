@@ -66,8 +66,11 @@ export interface ClearanceDef {
   /** Bett: Längsseiten links/rechts; die größere Anforderung gilt für die Seite mit mehr Platz (eine Seite darf an der Wand stehen) */
   bedSides?: { standard: { min: [number, number]; rec?: [number, number] } } & Partial<Record<Exclude<ClearanceMode, 'standard'>, { min: [number, number]; rec?: [number, number] }>>;
   bedSrc?: string;
-  /** Esstisch: Bewegungsfläche hinter den Stühlen auf jeder besetzten Seite */
-  dining?: { wall: number; obj: number; src: string };
+  /**
+   * Esstisch: Bewegungsfläche nur an den Stuhlseiten, hinter der Stuhlzone (`chair` ab Tischkante, Raumpilot 50–55 cm):
+   * `wall` bis zur Wand, `obj` bis zu anderen Möbeln. Stirnseiten ohne Stühle dürfen an der Wand stehen (Nutzervorgabe 18.11.2026).
+   */
+  dining?: { wall: number; obj: number; chair: number; src: string };
   side?: SideDef;
   /** Abstand der Stellfläche zur Türleibung (Küche, Bad, WC) */
   doorReveal?: { min: number; src: string };
@@ -108,7 +111,7 @@ export const CLEARANCES: Readonly<Record<string, ClearanceDef>> = {
   sessel: { family: 'armchair', dat_de: 'dem Sessel', zones: [MOEBEL_VORN(RP_ALLG)] },
   couchtisch: { family: 'coffee', dat_de: 'dem Couchtisch', zones: [] },
   stuhl: { family: 'chair', dat_de: 'dem Stuhl', zones: [] },
-  esstisch: { family: 'dining', dat_de: 'dem Esstisch', zones: [], dining: { wall: 0.3, obj: 0.7, src: 'Raumpilot G 45:219–220' } },
+  esstisch: { family: 'dining', dat_de: 'dem Esstisch', zones: [], dining: { wall: 0.3, obj: 0.7, chair: 0.5, src: 'Raumpilot G 45:219–220' } },
   kuechenzeile: { family: 'kitchen', dat_de: 'der Küchenzeile', zones: [front({ standard: { min: 1.2, rec: 1.5 }, BF: { min: 1.2 }, R: { min: 1.5 } }, 'DIN 18022 Tab. 1', 'DIN 18040-2 5.4')], doorReveal: REVEAL },
   kochinsel: {
     family: 'island', dat_de: 'der Kochinsel',
@@ -124,6 +127,37 @@ export const CLEARANCES: Readonly<Record<string, ClearanceDef>> = {
   badewanne: { family: 'tub', dat_de: 'der Badewanne', zones: [BAD_VORN({ min: 0.75, width: 0.8 }, VDI_T4)], side: { wall: 0, obj: SAN_OBJ(0.2, 0), src: SIDE_SRC }, doorReveal: REVEAL },
   waschmaschine: { family: 'washer', dat_de: 'der Waschmaschine', zones: [front({ standard: { min: 0.9, width: 0.8 } }, 'VDI 6000-1 Tab. 4, Raumpilot G 45:268')], side: { wall: 0, obj: SAN_OBJ(0.2, 0), src: SIDE_SRC }, doorReveal: REVEAL }
 };
+
+/**
+ * Stellflächen (Möbelmaße b × t in m) nach Dok. 58 §1 – gemeinsame Quelle für den Möblierungsgenerator
+ * (packages/floorplan/src/export/furnish.ts) und den Katalog des Editors (apps/web planFurniture.ts).
+ */
+export const STELLMASSE = {
+  /** Betten: Länge ca. 2,05–2,20 m, Einzelbett 0,90 m, Doppelbett 1,60–1,80 m (Raumpilot G 45:236) */
+  bett: { laenge: 2.05, einzel: 0.9, doppel: 1.8, doppelMin: 1.6, src: 'Raumpilot G 45:236' },
+  /** Kleiderschrank: je Person ≥ 1,10 m breit, 0,60–0,65 m tief (Raumpilot G 45:236) */
+  schrank: { tiefe: 0.6, jePerson: 1.1, src: 'Raumpilot G 45:236' },
+  /** Arbeitstisch ≥ 0,80 × 0,55 m (Raumpilot G 45:236); Büro-Stuhl 0,40 m */
+  schreibtisch: { tiefe: 0.6, src: 'Raumpilot G 45:236' },
+  /**
+   * Esstisch: Tischtiefe 0,80 m, Stuhl 0,40 m mit 0,10 m Abstand (Stuhlzone 0,50 m ab Tischkante, Raumpilot 50–55 cm);
+   * Tischlänge je Platzzahl aus den Mindeststellflächen Tisch + Stühle (4 P. 1,30 × 1,80, 5–6 P. 1,80 × 1,80 m); 2 P. 0,80 m.
+   */
+  esstisch: { tiefe: 0.8, stuhl: 0.4, stuhlAbstand: 0.1, laenge: { 2: 0.8, 4: 1.3, 6: 1.8 } as Readonly<Record<2 | 4 | 6, number>>, src: 'Raumpilot G 45:219' },
+  /** Sanitärobjekte b × t (DIN 18022 Tab. 2): Einzelwaschtisch ≥ 0,60 × 0,55 m, Handwaschbecken ≥ 0,45 × 0,35 m */
+  wc: [0.4, 0.6] as const,
+  waschtisch: [0.6, 0.55] as const,
+  handwaschbecken: [0.45, 0.35] as const,
+  dusche: [0.9, 0.9] as const,
+  duscheMin: [0.8, 0.8] as const,
+  badewanne: [1.7, 0.75] as const,
+  waschmaschine: [0.6, 0.6] as const,
+  /** Küchenzeile 0,60 m tief (DIN 18022 Tab. 1) */
+  kueche: { tiefe: 0.6 },
+  sanitaerSrc: 'DIN 18022 Tab. 2'
+} as const;
+/** Tiefe eines Katalog-Essplatzes (Tisch samt Stühlen auf beiden Längsseiten), ab der die Stühle im Rechteck liegen */
+const DINING_SET_DEPTH = 1.6;
 
 /** Wendefläche je Raum (nur barrierefrei): DIN 18040-2 5.4 */
 export const TURNING: Record<Exclude<ClearanceMode, 'standard'>, number> = { BF: 1.2, R: 1.5 };
@@ -225,6 +259,13 @@ interface Prepared {
   roomType: Map<string, string>;
 }
 const SOLID = (w: CWall): boolean => w.kind !== 'virtuell' && w.thickness > 0;
+/**
+ * Überstand eines Wandendes über die Achse hinaus: nur wo das Ende an eine andere massive Wand stößt (Ecke, T-Stoß),
+ * damit der Eckwürfel gefüllt ist. Ein freies Wandende (z. B. Badwand neben einer Schranknische) endet an der Achse –
+ * sonst ragte ein bündig anschließendes Möbel scheinbar in die Wand.
+ */
+const capAt = (w: CWall, p: CPt, solid: readonly CWall[]): number =>
+  solid.some((o) => o !== w && segDist(p, o.a, o.b) <= o.thickness / 2 + 1e-3) ? w.thickness / 2 : 0;
 const groupOf = (f: Pick<CFurniture, 'id' | 'group'>): string => f.group ?? f.id;
 
 const cache = new WeakMap<object, Prepared>();
@@ -237,17 +278,18 @@ function prepare(part: CPart): Prepared {
     if (!gapsOf.has(g.wallId)) gapsOf.set(g.wallId, []);
     gapsOf.get(g.wallId)!.push([g.t - g.width / 2, g.t + g.width / 2]);
   }
-  for (const w of part.walls) {
-    if (!SOLID(w)) continue;
+  const solid = part.walls.filter(SOLID);
+  for (const w of solid) {
     const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
     if (!(len > 0)) continue;
     const e = w.thickness / 2;
+    const capA = capAt(w, w.a, solid), capB = capAt(w, w.b, solid);
     // Wandband ohne Türen und Wandöffnungen (dort ist die Wand nicht gebaut)
     const gaps = (gapsOf.get(w.id) ?? []).slice().sort((p, q) => p[0] - q[0]);
-    let t0 = -e;
+    let t0 = -capA;
     const pieces: [number, number][] = [];
     for (const [g0, g1] of gaps) { if (g0 > t0) pieces.push([t0, g0]); t0 = Math.max(t0, g1); }
-    if (len + e > t0) pieces.push([t0, len + e]);
+    if (len + capB > t0) pieces.push([t0, len + capB]);
     for (const [s0, s1] of pieces) if (s1 - s0 > 1e-6) walls.push({ kind: 'wall', id: w.id, ring: [wallPoint(w, s0, -e), wallPoint(w, s1, -e), wallPoint(w, s1, e), wallPoint(w, s0, e)] });
   }
   for (const l of part.linings ?? []) if (l.poly.length >= 3) walls.push({ kind: 'lining', id: l.id, ring: l.poly });
@@ -365,22 +407,30 @@ function zoneSpecs(prep: Prepared, f: CFurniture, fr: FurnitureFrame, def: Clear
     }
   }
   if (def.dining) {
-    // Seiten mit Stühlen: aus den Gliedern der Gruppe; ein Katalog-Essplatz (Tisch samt Stühlen, Tiefe ≥ 1,60) auf beiden Längsseiten
+    // Stuhlseiten: aus den Gliedern der Gruppe (Stuhlzone mindestens `chair` ab Tischkante, auch bei untergeschobenen Stühlen);
+    // ein Katalog-Essplatz (Tisch samt Stühlen, Tiefe ≥ 1,60) hat die Stühle im Rechteck auf beiden Längsseiten (vorn/hinten);
+    // ein Tisch ohne bekannte Stühle hat sie an den Längsseiten, ein quadratischer an allen Seiten.
+    // Stirnseiten ohne Stühle bekommen keine Fläche: sie dürfen an der Wand stehen (Nutzervorgabe 18.11.2026).
     const sides = new Map<ZoneEdge, number>();
     const chairs = [...prep.bodies.values()].filter((b) => b.f.id !== f.id && b.group === groupOf(f));
     for (const c of chairs) {
       const pts = c.ring.map((p) => toFrame(fr, p));
       const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-      const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-      let edge: ZoneEdge, ext: number;
-      if (cy > fr.d) { edge = 'front'; ext = Math.max(...ys) - fr.d; }
-      else if (cy < 0) { edge = 'back'; ext = -Math.min(...ys); }
-      else if (cx < -h) { edge = 'left'; ext = -h - Math.min(...xs); }
-      else if (cx > h) { edge = 'right'; ext = Math.max(...xs) - h; }
-      else continue;
-      sides.set(edge, Math.max(sides.get(edge) ?? 0, ext));
+      // Seite, über die der Stuhl am weitesten hinausragt (auch halb unter den Tisch geschoben)
+      const out4: [ZoneEdge, number][] = [['front', Math.max(...ys) - fr.d], ['back', -Math.min(...ys)], ['left', -h - Math.min(...xs)], ['right', Math.max(...xs) - h]];
+      const [edge, ext] = out4.reduce((a, b) => (b[1] > a[1] ? b : a));
+      if (!(ext > 0.01)) continue;
+      sides.set(edge, Math.max(sides.get(edge) ?? 0, ext, def.dining.chair));
     }
-    if (!chairs.length && fr.d >= 1.6 - 1e-6) { sides.set('front', 0); sides.set('back', 0); }
+    if (!chairs.length) {
+      const c = def.dining.chair;
+      if (fr.d >= DINING_SET_DEPTH - 1e-6) { sides.set('front', 0); sides.set('back', 0); }
+      else {
+        const square = Math.abs(fr.w - fr.d) <= 0.05;
+        if (square || fr.w > fr.d) { sides.set('front', c); sides.set('back', c); }
+        if (square || fr.d > fr.w) { sides.set('left', c); sides.set('right', c); }
+      }
+    }
     for (const [edge, base] of sides) {
       const lat = latOf(edge);
       out.push({ id: `stuehle-${edge}`, edge, base, lat, showLat: lat, min: def.dining.obj, minWall: def.dining.wall, rec: null, src: def.dining.src });
@@ -429,7 +479,8 @@ function measure(prep: Prepared, f: CFurniture, fr: FurnitureFrame, z: ZoneSpec,
   for (const b of prep.bodies.values()) {
     if (b.f.id === f.id || b.group === g) continue;
     const s = depth(b.ring);
-    if (s < res.obj) { res.obj = s; res.objId = b.f.id; }
+    // Möbel hinter der nächsten Wand (Nachbarraum) verkürzen die Fläche nicht: sie endet ohnehin an der Wand
+    if (s < res.obj && s < res.wall - CLEARANCE_EPS) { res.obj = s; res.objId = b.f.id; }
   }
   return res;
 }

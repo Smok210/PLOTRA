@@ -96,6 +96,9 @@ describe('reine Funktionen', () => {
   });
 
   it('Operationen: unbekannte Felder entfallen, Fehler nennen die Stelle', () => {
+    // Wandgraph (Dok. 57 E2)
+    expect(validateOps([{ op: 'node.move', id: 'w28', p: [1, 2], to: [1, 2.5] }, { op: 'wall.draw', id: 'nw1', a: [0, 0], b: [3, 0.2], thickness: 0.1, door: true }, { op: 'wall.split', id: 'w30', t: 1.8 }, { op: 'room.set', id: 'nw1.r', type: 'SCHLAFEN', label: 'Schlafen' }]).ops).toHaveLength(4);
+    expect(() => validateOps([{ op: 'wall.draw', id: 'nw1', a: [0, 0], b: [3, 0], thickness: 2 }])).toThrow(/ops\.0\.thickness/);
     const r = validateOps([{ op: 'door.move', id: 'd1', t: 0.5, fremd: 1 }]);
     expect(r.ops).toEqual([{ op: 'door.move', id: 'd1', t: 0.5 }]);
     expect(() => validateOps([{ op: 'door.move', id: 'd1', t: 0.5 }, { op: 'wall.delete', id: 'w1' }])).toThrow(/ops\.1\.op: unknown operation/);

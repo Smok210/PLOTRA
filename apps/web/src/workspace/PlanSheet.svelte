@@ -33,7 +33,8 @@
   import { clampDoorT, dtoRoomOf, freeDoorT, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanIssue, type PlanOp } from '../lib/workspace/planEdit';
   import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWindow } from '../lib/workspace/floorPlanDto';
   import { WALL_GRID_M, roomDepths, toLocal, wallChain, wallMoveRange, type WallChain } from '../lib/workspace/planWall';
-  import { NEW_DOOR, canAddWall, isRemovableWall } from '../lib/workspace/planRoomEdit';
+  import { NEW_DOOR } from '../lib/workspace/planRoomEdit';
+  import { canAddWallAny as canAddWall, isRemovableWall } from '../lib/workspace/planGraphOps';
   import { FURNITURE_CATALOG, addPlacement, editId, entryOf, familyOf, modelIds, swapOptions, swapPlacement, type CatalogEntry } from '../lib/workspace/planFurniture';
   import { DOOR_WIDTHS, HABITABLE, WINDOW_GRID_M, WINDOW_MAX_M, WINDOW_MIN_HEIGHT_M, WINDOW_MIN_M, WINDOW_RATIO, clampOpeningT, clampWindowT, placeNewWindow, rehostTarget, roomDaylight, snapWindowWidth, windowPartner } from '../lib/workspace/planOpening';
   import { liveDims } from '../lib/workspace/planLiveDims';

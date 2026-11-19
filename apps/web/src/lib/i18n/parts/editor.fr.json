@@ -241,5 +241,11 @@
   "Strongly skewed corner (stage 3): this section cannot be edited yet.": "Angle très oblique (niveau 3) : cette section ne peut pas encore être modifiée.",
   "Overview: open a house to edit its floor plan.": "Vue d’ensemble : ouvrez un bâtiment pour modifier son plan.",
   "No residential floor (e.g. commercial ground floor): there is no floor plan to edit.": "Pas d’étage résidentiel (p. ex. rez-de-chaussée commercial) : aucun plan à modifier.",
-  "Strongly skewed corners (stage 3): this floor plan cannot be edited yet.": "Angles très obliques (niveau 3) : ce plan ne peut pas encore être modifié."
+  "Strongly skewed corners (stage 3): this floor plan cannot be edited yet.": "Angles très obliques (niveau 3) : ce plan ne peut pas encore être modifié.",
+  "Moved wall end": "Extrémité de mur déplacée",
+  "Moved wall end ({place})": "Extrémité de mur déplacée ({place})",
+  "Drew a wall": "Mur dessiné",
+  "Drew a wall ({place})": "Mur dessiné ({place})",
+  "Split wall": "Mur scindé",
+  "Split wall ({place})": "Mur scindé ({place})"
 }

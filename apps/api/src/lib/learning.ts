@@ -107,6 +107,8 @@ interface BaseIndex {
   outline: { x: number; y: number }[];
   access: 'laubengang' | 'mittelgang' | 'spaenner' | null;
   unitCount: number;
+  /** Modellraum an einem Punkt im Modellrahmen (Wandgraph-Operationen tragen Koordinaten statt Raumkennungen) */
+  roomAt: (p: [number, number]) => MRoom | undefined;
 }
 
 const xy = (p: Pt2): { x: number; y: number } => (Array.isArray(p) ? { x: p[0], y: p[1] } : p);
@@ -115,7 +117,22 @@ const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 function indexBase(base: unknown): BaseIndex {
   const b = (base && typeof base === 'object' ? base : {}) as { model?: unknown; units?: unknown; outline?: unknown };
   const parts = arr<Record<string, unknown>>(b.model);
-  const idx: BaseIndex = { walls: new Map(), rooms: new Map(), doors: new Map(), furniture: new Map(), windows: new Map(), units: new Map(), outline: arr(b.outline), access: null, unitCount: 0 };
+  const idx: BaseIndex = { walls: new Map(), rooms: new Map(), doors: new Map(), furniture: new Map(), windows: new Map(), units: new Map(), outline: arr(b.outline), access: null, unitCount: 0, roomAt: () => undefined };
+  // Raum an einem Modellpunkt: Polygon der Variante (gebäudelokal) über den Rahmen des Teilstücks, Modellraum über seinen Schildpunkt
+  const polys = arr<{ rooms?: { polygon?: { x: number; y: number }[] }[] }>(b.units).flatMap((u) => arr<{ polygon?: { x: number; y: number }[] }>(u.rooms).map((r) => arr<{ x: number; y: number }>(r.polygon)));
+  const frames = parts.map((p) => p.frame as { o: { x: number; y: number }; ox: { x: number; y: number }; oy: { x: number; y: number } } | undefined);
+  const toB = (f: NonNullable<(typeof frames)[number]>, q: [number, number]) => ({ x: f.o.x + ((f.ox.x - f.o.x) / 100) * q[0] + ((f.oy.x - f.o.x) / 100) * q[1], y: f.o.y + ((f.ox.y - f.o.y) / 100) * q[0] + ((f.oy.y - f.o.y) / 100) * q[1] });
+  const inPoly = (q: { x: number; y: number }, r: { x: number; y: number }[]) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i]!, bb = r[j]!; if (a.y > q.y !== bb.y > q.y && q.x < ((bb.x - a.x) * (q.y - a.y)) / (bb.y - a.y) + a.x) c = !c; } return c; };
+  idx.roomAt = (q) => {
+    for (let k = 0; k < parts.length; k++) {
+      const f = frames[k];
+      if (!f?.o || !f.ox || !f.oy) continue;
+      const poly = polys.find((r) => r.length >= 3 && inPoly(toB(f, q), r));
+      if (!poly) continue;
+      for (const r of arr<MRoom & { at?: [number, number] }>(parts[k]!.rooms)) if (Array.isArray(r.at) && inPoly(toB(f, r.at), poly)) return r;
+    }
+    return undefined;
+  };
   for (const p of parts) {
     for (const w of arr<MWall>(p.walls)) if (w && typeof w.id === 'string') idx.walls.set(w.id, w);
     for (const r of arr<MRoom>(p.rooms)) if (r && typeof r.id === 'string') idx.rooms.set(r.id, r);
@@ -193,7 +210,8 @@ function netEffect(ops: PlanOp[]): Map<string, unknown> {
       case 'door.move':
         m.set(`door.move:${o.id}`, o.t);
         break;
-      case 'room.rename': {
+      case 'room.rename':
+      case 'room.set': {
         const prev = (m.get(`room:${o.id}`) as { label?: string; type?: string } | undefined) ?? {};
         m.set(`room:${o.id}`, { ...prev, ...(o.label !== undefined ? { label: o.label } : {}), ...(o.type !== undefined ? { type: o.type } : {}) });
         break;
@@ -243,6 +261,18 @@ function netEffect(ops: PlanOp[]): Map<string, unknown> {
       case 'door.rehost':
         m.set(`door.rehost:${o.id}`, { wallId: o.wallId });
         break;
+      // Wandgraph (Dok. 57 E2): gezeichnete Wand (teilt sie einen Raum, gilt sie wie „Wand einfügen“), Wandende, Teilung
+      case 'wall.draw':
+        m.set(`wall.draw:${o.id}`, { a: o.a, b: o.b, type: o.type ?? null, door: o.door ?? null });
+        break;
+      case 'node.move': {
+        const prev = m.get(`node.move:${o.id}`) as { p: [number, number]; to: [number, number] } | undefined;
+        m.set(`node.move:${o.id}`, { p: prev?.p ?? o.p, to: o.to });
+        break;
+      }
+      case 'wall.split':
+        m.set(`wall.split:${o.id}`, { t: o.t });
+        break;
     }
   }
   return m;
@@ -254,7 +284,8 @@ export interface FeedbackSignal {
   op: string;
   signal: 'room.area' | 'room.retype' | 'room.rename' | 'furniture.remove' | 'furniture.move' | 'door.flip' | 'door.move' | 'wall.move'
     | 'room.merge' | 'room.split' | 'door.add' | 'door.remove' | 'furniture.add' | 'furniture.swap'
-    | 'window.move' | 'window.resize' | 'window.add' | 'window.remove' | 'window.set' | 'door.set' | 'door.rehost';
+    | 'window.move' | 'window.resize' | 'window.add' | 'window.remove' | 'window.set' | 'door.set' | 'door.rehost'
+    | 'node.move' | 'wall.split';
   elementId: string;
   roomType: string | null;
   otherType: string | null;
@@ -394,6 +425,25 @@ export function deriveSignals(base: unknown, prevOps: PlanOp[], nextOps: PlanOp[
       const room = idx.rooms.get(spec.roomId);
       const t0 = typeOf(spec.roomId, before);
       out.push({ op: 'wall.add', signal: 'room.split', elementId: id, roomType: t0, otherType: spec.type, value: null, valueM: null, dir: 0, label_de: `Raum ${t0 ?? '?'} geteilt${spec.type ? ` (neu: ${spec.type})` : ''}`, detail: { door: spec.door }, context: { ...ctxBase, ...unitCtx(room?.unitId), ...(room?.areaM2 ? { roomAreaM2: r2(round(room.areaM2, 0.05)) } : {}) } });
+    } else if (kind === 'wall.draw') {
+      // Raumvergleich ohne Geometrie-Nachvollzug (E4): der Raum an der Mitte der Wand gilt als geteilt; ob die Wand ihn wirklich teilt
+      // (beide Enden an Wänden), entscheidet erst der Server-Nachvollzug – bis dahin ungerichtet (dir 0)
+      if (!b) continue;
+      const spec = b as { a: [number, number]; b: [number, number]; type: string | null; door: boolean | null };
+      const room = idx.roomAt([(spec.a[0] + spec.b[0]) / 2, (spec.a[1] + spec.b[1]) / 2]);
+      const t0 = room ? typeOf(room.id, before) : null;
+      const len = Math.hypot(spec.b[0] - spec.a[0], spec.b[1] - spec.a[1]);
+      const deg = ((Math.atan2(spec.b[1] - spec.a[1], spec.b[0] - spec.a[0]) * 180) / Math.PI + 360) % 180;
+      out.push({ op: 'wall.draw', signal: 'room.split', elementId: id, roomType: t0, otherType: spec.type, value: null, valueM: r2(len), dir: 0, label_de: `Wand gezeichnet in ${t0 ?? 'Raum'} (${de(len)} m)${spec.type ? `, neu: ${spec.type}` : ''}`, detail: { door: spec.door, lengthM: r2(len), angleDeg: Math.round(deg * 10) / 10 }, context: { ...ctxBase, ...unitCtx(room?.unitId), ...(room?.areaM2 ? { roomAreaM2: r2(round(room.areaM2, 0.05)) } : {}) } });
+    } else if (kind === 'node.move' || kind === 'wall.split') {
+      // nur Protokoll (ohne Lage)
+      if (!b) continue;
+      const w = idx.walls.get(id);
+      const types = [w?.roomLeft, w?.roomRight].map((r) => typeOf(r, before) ?? '?');
+      const room = [w?.roomLeft, w?.roomRight].map((r) => (r ? idx.rooms.get(r) : undefined)).find((r) => r?.unitId);
+      const v = b as { p?: [number, number]; to?: [number, number] };
+      const dist = v.p && v.to ? Math.hypot(v.to[0] - v.p[0], v.to[1] - v.p[1]) : null;
+      out.push({ op: kind, signal: kind, elementId: id, roomType: types[0] ?? null, otherType: types[1] ?? null, value: null, valueM: dist === null ? null : r2(dist), dir: 0, label_de: kind === 'node.move' ? `Wandende um ${de(dist ?? 0)} m verschoben (${types.join('/')})` : `Wand geteilt (${types.join('/')})`, detail: { wallKind: w?.kind ?? null }, context: { ...ctxBase, ...unitCtx(room?.unitId) } });
     } else if (kind === 'door.add' || kind === 'door.remove') {
       if (!b) continue;
       const wallId = kind === 'door.add' ? (b as { wallId: string }).wallId : idx.doors.get(id)?.wallId;

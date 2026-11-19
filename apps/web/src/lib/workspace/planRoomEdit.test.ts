@@ -296,7 +296,7 @@ describe('Möbelkatalog', () => {
     const ops: PlanOp[] = [{ op: 'furniture.add', id, type: e.type, w: e.w, d: e.d, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId }];
     const res = applyPlanOps(base, ops);
     expect(res.skipped).toBe(0);
-    expect(res.parts![0]!.furniture.find((f) => f.id === id)).toMatchObject({ roomId: 'r4', type: 'bett-doppel', w: 1.6, d: 2 });
+    expect(res.parts![0]!.furniture.find((f) => f.id === id)).toMatchObject({ roomId: 'r4', type: 'bett-doppel', w: e.w, d: e.d });
     // keine Raum- oder Lagefehler; Bewegungsflächen: die Lage mit den wenigsten Fehlern (der Wohnraum ist für ein 1,60-m-Bett mit
     // 0,70 m auf beiden Seiten zu eng – höchstens ein Fehler bleibt)
     const found = checkPlanEdit(res, ops);
@@ -317,7 +317,7 @@ describe('Möbelkatalog', () => {
     expect(res.skipped).toBe(0);
     const p = res.parts![0]!;
     expect(p.furniture.filter((x) => x.group === 'm18' && x.id !== 'm18')).toEqual([]);
-    expect(p.furniture.find((x) => x.id === 'm18')).toMatchObject({ type: 'esstisch', w: 1.6 });
+    expect(p.furniture.find((x) => x.id === 'm18')).toMatchObject({ type: 'esstisch', w: e.w });
     const sy = drawn(res).symbols.find((s) => s.id === 'm18')!;
     expect(sy.shapes.length).toBe(1 + 6);
     // Küchenzeile an der Wand: Rückseite bleibt an der Wandfläche

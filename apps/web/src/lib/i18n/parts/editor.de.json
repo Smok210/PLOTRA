@@ -241,5 +241,11 @@
   "Strongly skewed corner (stage 3): this section cannot be edited yet.": "Stark schiefe Ecke (Stufe 3): Dieser Abschnitt lässt sich noch nicht bearbeiten.",
   "Overview: open a house to edit its floor plan.": "Übersicht: Haus öffnen, um seinen Grundriss zu bearbeiten.",
   "No residential floor (e.g. commercial ground floor): there is no floor plan to edit.": "Kein Wohngeschoss (z. B. Gewerbe im Erdgeschoss): Hier gibt es keinen Grundriss zu bearbeiten.",
-  "Strongly skewed corners (stage 3): this floor plan cannot be edited yet.": "Stark schiefe Ecken (Stufe 3): Dieser Grundriss lässt sich noch nicht bearbeiten."
+  "Strongly skewed corners (stage 3): this floor plan cannot be edited yet.": "Stark schiefe Ecken (Stufe 3): Dieser Grundriss lässt sich noch nicht bearbeiten.",
+  "Moved wall end": "Wandende verschoben",
+  "Moved wall end ({place})": "Wandende verschoben ({place})",
+  "Drew a wall": "Wand gezeichnet",
+  "Drew a wall ({place})": "Wand gezeichnet ({place})",
+  "Split wall": "Wand geteilt",
+  "Split wall ({place})": "Wand geteilt ({place})"
 }
