@@ -16,8 +16,13 @@
 //           dann dasselbe nur mit den Pfeilern des Editors, dann im Nachbarabschnitt (Raum derselben Wohnung). Passt es nirgends und
 //           steht eine Wand darin, entfällt es. Eine Fenstertür am Freisitz bleibt in der Breite des Freisitzes (ihre Freisitztür wandert
 //           mit) und entfällt nie.
+//   mitgewanderte Türen (slideDoors, nach dem Abstimmen der Möbel): Tür auf einer verschobenen bzw. gestreckten Wand, die nicht
+//           nachgeführt wurde und erst durch die Operation vor Möbeln aufschlägt (vorher kein Konflikt an ihr), rückt in ihrer Breite
+//           längs der Wand zur nächsten freien Lage mit Pfeilern, die dieselben Räume verbindet; sonst bleibt sie.
 //   Belichtung (c) Räume, die die Operation geteilt hat, und Räume angepasster Fenster: fällt ein Aufenthaltsraum dadurch unter 1/8
 //           (bzw. hat kein Fenster), bekommt er auf seinem Fassadenabschnitt Fenster nach der Regel – Ziel WINDOW_TARGET, mindestens 1/8.
+//           Fehlt nach einem ergänzten Fenster bei erreichtem 1/8 weniger als LIGHT_SLACK der Zielfläche, kein weiteres; das Fenster
+//           wird dann eine Okta-Stufe breiter, falls es auf seinem Raster Platz hat.
 
 import type { FpModel, FpModelDoor, FpModelPt, FpModelWall, FpModelWindow, FpUnit } from './floorPlanDto.js';
 import {
@@ -57,6 +62,12 @@ const EPS = 1e-6;
 const FIT_STEP_M = 0.05;
 /** Verschlechterung, ab der nachgeführt wird (m) */
 const WORSE_M = 1e-4;
+/**
+ * Belichtungsergänzung: ist 1/8 erreicht und fehlt zum Zielwert WINDOW_TARGET weniger als dieser Anteil der Zielfläche, kommt kein
+ * weiteres Fenster hinzu (sonst setzte die Ergänzung für wenige cm² ein zweites); das zuletzt ergänzte wird stattdessen eine
+ * Okta-Stufe breiter, falls Platz ist. Der Generator (floorplan gen/detail/windows.ts) kennt diese Toleranz nicht.
+ */
+const LIGHT_SLACK = 0.1;
 
 const lenOf = (w: Pick<FpModelWall, 'a' | 'b'>): number => Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
 
@@ -326,7 +337,7 @@ export const doorMinWidth = (d: FpModelDoor): number => Math.min(d.width, minDoo
  * den nächstkleineren Katalogbreiten; null, wenn es keine gibt. Mit `fit` (planFit.ts) gilt in derselben Reihenfolge die nächste Lage,
  * an der die Tür frei von Möbeln ist (Raster FIT_STEP_M); gibt es keine, die nächste gültige.
  */
-function placeDoor(part: FpModel, units: readonly FpUnit[], d: FpModelDoor, rooms: readonly (string | null)[], fit?: (d: FpModelDoor) => boolean): { t: number; width: number } | null {
+function placeDoor(part: FpModel, units: readonly FpUnit[], d: FpModelDoor, rooms: readonly (string | null)[], fit?: (d: FpModelDoor) => boolean, only?: 'free'): { t: number; width: number } | null {
   const want = new Set(rooms.filter((r): r is string => !!r));
   const sameRooms = (t: number): boolean => {
     for (const s of [1, -1] as const) {
@@ -338,7 +349,8 @@ function placeDoor(part: FpModel, units: readonly FpUnit[], d: FpModelDoor, room
   const strict = freeSlots(part, d.wallId, new Set([d.id]));
   const lenient = doorSlots(part, d.wallId, new Set([d.id]));
   const min = minDoorWidth(d);
-  const widths = [d.width, ...[...DOOR_WIDTHS].filter((w) => w < d.width - EPS && w >= min - EPS).sort((a, b) => b - a)];
+  // nur frei von Möbeln (mitgewanderte Tür, slideDoors): in ihrer Breite, sonst keine
+  const widths = only ? [d.width] : [d.width, ...[...DOOR_WIDTHS].filter((w) => w < d.width - EPS && w >= min - EPS).sort((a, b) => b - a)];
   let first: { t: number; width: number } | null = null;
   const tried = new Set<string>();
   for (const width of widths) {
@@ -373,7 +385,28 @@ function placeDoor(part: FpModel, units: readonly FpUnit[], d: FpModelDoor, room
       }
     }
   }
-  return first;
+  return only ? null : first;
+}
+
+/**
+ * Türen, die nur mit ihrer Wand mitgewandert sind (die Operation hat die Wand verschoben bzw. gestreckt, nachgeführt wurde die Tür
+ * nicht), und an denen erst die Bewegung der Wand einen Konflikt mit Möbeln ausgelöst hat (`triggered`, planFit.ts doorTriggered:
+ * vorher keiner an dieser Tür): längs der Wand zur nächsten Lage in ihrer Breite, an der sie frei von Möbeln ist (`fit`, planFit.ts doorFit) und
+ * dieselben Räume verbindet – mit Pfeilern wie beim Nachführen (placeDoor). Gibt es keine, bleibt sie (Befund wie bisher).
+ * Anschlag, Aufschlag und Breite bleiben. Verändert `part`; gibt die Anpassungen zurück.
+ */
+export function slideDoors(part: FpModel, units: readonly FpUnit[], doorIds: readonly string[], triggered: (d: FpModelDoor) => boolean, fit: (d: FpModelDoor) => boolean, op: number): PlanAdjustment[] {
+  const out: PlanAdjustment[] = [];
+  for (const id of [...doorIds].sort()) {
+    const d = part.doors.find((x) => x.id === id);
+    if (!d || d.kind === 'freisitz' || !triggered(d)) continue;
+    const r = placeDoor(part, units, d, d.rooms, fit, 'free');
+    if (!r || Math.abs(r.t - d.t) <= EPS) continue;
+    const t0 = d.t;
+    d.t = r.t;
+    out.push({ op, kind: 'door', id: d.id, change: 'moved', delta: r3(d.t - t0) });
+  }
+  return out;
 }
 
 /** freie Abschnitte für die Kanten einer Tür wie die Prüfung (TUER-AUSSERHALB/-PFEILER): Pfeiler zu Wandenden und Öffnungen, anstoßende Wände nicht überdeckt */
@@ -491,10 +524,14 @@ function addWindows(part: FpModel, parts: readonly FpModel[], units: readonly Fp
   runs.sort((x, y) => (y.s[1] - y.s[0]) - (x.s[1] - x.s[0]) || (x.w.id < y.w.id ? -1 : x.w.id > y.w.id ? 1 : 0) || x.s[0] - y.s[0]);
   const taken = new Set(parts.flatMap((p) => [...p.walls, ...p.doors, ...p.windows, ...(p.openings ?? []), ...p.furniture, ...p.rooms].map((x) => x.id)));
   const nextId = (): string => { for (let k = 1; ; k++) { const id = k === 1 ? `${roomId}~f` : `${roomId}~f${k}`; if (!taken.has(id)) { taken.add(id); return id; } } };
+  // fast am Ziel: 1/8 erreicht, zum Zielwert fehlt weniger als LIGHT_SLACK der Zielfläche (nur nach einem ergänzten Fenster)
+  const close = (): boolean => added.length > 0 && achieved >= law - EPS && goal - achieved < LIGHT_SLACK * goal;
+  /** Lage, Raster und Pfeilerregel der ergänzten Fenster (für die Verbreiterung) */
+  const how = new Map<FpModelWindow, { s: [number, number]; step: number; origin: number; relaxed: boolean }>();
   // Achsraster bis zum Zielwert; Feinraster bis 1/8; zuletzt mit den Pfeilern des Editors bis 1/8 (gesetzlich)
   for (const [step, target, relaxed] of [[WINDOW_AXIS_M, goal, false], [WINDOW_FINE_M, law, false], [WINDOW_FINE_M, law, true]] as const) {
     for (const { w, s } of runs) {
-      if (achieved >= target - EPS) break;
+      if (achieved >= target - EPS || close()) break;
       const plain = part.windows.filter((x) => x.wallId === w.id && !x.frenchDoor);
       const sill = facadeSill(w, plain.length ? mode(plain.map((x) => x.sill)) : WINDOW_SILL_M);
       const head = plain.length ? mode(plain.map((x) => r3(x.sill + x.height))) : WINDOW_HEAD_M;
@@ -503,7 +540,7 @@ function addWindows(part: FpModel, parts: readonly FpModel[], units: readonly Fp
       const mid = (s[0] + s[1]) / 2;
       const origin = windowGridOrigin(part, w.id, WINDOW_AXIS_M) % step;
       let count = part.windows.filter((x) => x.wallId === w.id && x.t >= s[0] && x.t <= s[1]).length;
-      while (achieved < target - EPS && count < WINDOWS_PER_STRETCH) {
+      while (achieved < target - EPS && !close() && count < WINDOWS_PER_STRETCH) {
         const slots = windowSlots(part, w.id, new Set(), { within: s, relaxed });
         // Lagen auf dem Raster, nächste zur Abschnittsmitte zuerst; Breite nach Bedarf (pickWidth), höchstens was dort passt
         let best: { t: number; width: number } | null = null;
@@ -519,10 +556,26 @@ function addWindows(part: FpModel, parts: readonly FpModel[], units: readonly Fp
         const f: FpModelWindow = { id: nextId(), wallId: w.id, t: best.t, width: best.width, height: h, sill, roomId, frenchDoor: false };
         part.windows.push(f);
         added.push(f);
+        how.set(f, { s, step, origin, relaxed });
         achieved += f.width * f.height;
         count++;
       }
     }
+  }
+  // fast am Ziel: das zuletzt ergänzte Fenster eine Okta-Stufe breiter, falls es auf seinem Raster im Abschnitt Platz hat (nächste
+  // Lage zur bisherigen zuerst)
+  const last = added[added.length - 1];
+  const wider = last ? WINDOW_WIDTHS.find((x) => x > last.width + EPS) : undefined;
+  if (last && wider !== undefined && achieved < goal - EPS && close()) {
+    const m = how.get(last)!;
+    let best: number | null = null;
+    for (const [a, b] of windowSlots(part, last.wallId, new Set([last.id]), { within: m.s, relaxed: m.relaxed })) {
+      for (let k = Math.ceil((a + wider / 2 - m.origin) / m.step - 1e-6); m.origin + k * m.step <= b - wider / 2 + 1e-6; k++) {
+        const c = r3(m.origin + k * m.step);
+        if (best === null || Math.abs(c - last.t) < Math.abs(best - last.t) - EPS) best = c;
+      }
+    }
+    if (best !== null) { last.t = best; last.width = wider; }
   }
   return added;
 }

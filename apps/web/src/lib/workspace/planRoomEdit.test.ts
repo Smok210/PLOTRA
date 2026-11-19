@@ -128,9 +128,10 @@ describe('wall.add (E2b)', () => {
     expect(d).toMatchObject({ wallId: 'nw1', width: NEW_DOOR.width, kind: 'innen', swingInto: 'nw1.r', rooms: ['nw1.r', 'r4'] });
     expect(res.variant.units[0]!.rooms.at(-1)).toMatchObject({ type: 'SCHLAFEN', label: 'Schlafen' });
     // die Wand endet in der Balkontür f2: sie rückt im Wohnraum auf das Raster und wird schmaler (planAdjust.ts); das neue
-    // Schlafzimmer hatte nur f4 (1,23 m² < 15 m²/8) und bekommt Fenster nach der Generatorregel – keine Hinweise
+    // Schlafzimmer hatte nur f4 (1,23 m² < 15 m²/8) und bekommt ein Fenster nach der Generatorregel (fast am Zielwert: eine
+    // Okta-Stufe breiter statt eines zweiten, planAdjust.ts LIGHT_SLACK) – keine Hinweise
     expect(checkPlanEdit(res, [op]).map((i) => `${i.code}:${i.id}`)).toEqual([]);
-    expect(res.adjusted?.map((a) => `${a.change}:${a.id}`)).toEqual(['resized:f2', 'added:nw1.r~f', 'added:nw1.r~f2']);
+    expect(res.adjusted?.map((a) => `${a.change}:${a.id}`)).toEqual(['resized:f2', 'added:nw1.r~f']);
     expect(drawn(res).doors.some((x) => x.id === 'nw1.d')).toBe(true);
   });
   it('kleiner Teil wird Abstellraum; die neue Wand lässt sich verschieben und wieder löschen', () => {

@@ -381,19 +381,21 @@ class PlanEditor {
     const e = this.entries[key];
     if (!e || this.readOnly || !ops.length) return false;
     this.preview = null;
+    // Gruppe an den Operationen selbst (Feld `group`): bleibt beim Speichern erhalten, nach dem Neuladen ist der Wandzug weiter ein
+    // Schritt. Kennung g<n>, eindeutig in dieser Bearbeitung, mit Werkzeug (g<n>:rect) für die Änderungsliste
+    const n = 1 + Math.max(0, ...[...e.ops, ...e.redo].map((o) => Number(GROUP_RE.exec(o.group ?? '')?.[1] ?? 0)));
+    const group = kind ? `g${n}:${kind}` : `g${n}`;
+    // mit der Gruppe prüfen: Türen und Fenster werden für sie erst nach ihrer letzten Operation nachgeführt (applyPlanOps)
+    const grouped = ops.map((o) => ({ ...o, group }));
     if (e.base) {
       const before = applyPlanOps(e.base, e.ops).skipped;
-      if (applyPlanOps(e.base, [...e.ops, ...ops]).skipped > before) {
+      if (applyPlanOps(e.base, [...e.ops, ...grouped]).skipped > before) {
         this.rejected = { key, op: ops[0]!.op, at: Date.now() };
         return false;
       }
     }
     this.rejected = null;
-    // Gruppe an den Operationen selbst (Feld `group`): bleibt beim Speichern erhalten, nach dem Neuladen ist der Wandzug weiter ein
-    // Schritt. Kennung g<n>, eindeutig in dieser Bearbeitung, mit Werkzeug (g<n>:rect) für die Änderungsliste
-    const n = 1 + Math.max(0, ...[...e.ops, ...e.redo].map((o) => Number(GROUP_RE.exec(o.group ?? '')?.[1] ?? 0)));
-    const group = kind ? `g${n}:${kind}` : `g${n}`;
-    this.entries[key] = { ...e, ops: [...e.ops, ...ops.map((o) => ({ ...o, group }))], redo: [], save: 'dirty', error: null };
+    this.entries[key] = { ...e, ops: [...e.ops, ...grouped], redo: [], save: 'dirty', error: null };
     this.#schedule(key);
     return true;
   }

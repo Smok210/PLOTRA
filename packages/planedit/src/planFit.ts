@@ -187,6 +187,19 @@ export function doorFit(part: FpModel, prior: FpModel | null): (d: FpModelDoor) 
 }
 
 /**
+ * Hat die Operation an der Tür einen Konflikt mit Möbeln ausgelöst, wo vorher (`prior`: Teilstück vorher) keiner war? Nur Türen, die
+ * es vorher auf derselben Wand in derselben Breite gab (mitgewandert, planAdjust.ts slideDoors).
+ */
+export function doorTriggered(part: FpModel, prior: FpModel | null): (d: FpModelDoor) => boolean {
+  return (d) => {
+    const d0 = prior?.doors.find((x) => x.id === d.id);
+    if (!d0 || !prior || d0.wallId !== d.wallId || Math.abs(d0.width - d.width) > 1e-6) return false;
+    if (sameAround(part, d, prior, d0) || !doorConflicts(part, d).size) return false;
+    return !doorConflicts(prior, d0).size;
+  };
+}
+
+/**
  * Schwenk freiräumen: Möbel, die nach dem Nachführen neu im Aufschlag bzw. Durchgang der Türen `doorIds` stehen (oder neu einen
  * Befund an ihnen haben), rücken längs ihrer Wand, bis die Tür frei ist (siehe oben). Gibt die Zahl der bewegten Möbel zurück.
  */
