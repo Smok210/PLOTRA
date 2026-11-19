@@ -19,6 +19,7 @@ import { cloneGraph, wallEnds, type GWall, type WallGraph } from './graph';
 import { deriveFaces, faceContains, faceSeed, graphAndFaces, type Face } from './faces';
 import { matchRoom, minusLinings } from './match';
 import { clearOpFailure, opFailure } from './ops';
+import { furnitureFrame, frameToModel } from '@plotra/engine/clearances';
 
 // ---- Rahmen ----
 export function toBuilding(frame: FpModel['frame'], p: Pt): PtM {
@@ -75,6 +76,8 @@ export function dtoRoomIndex(units: readonly FpUnit[], frame: FpModel['frame'], 
 }
 
 // ---- Wohnräume und Wohnungstyp ----
+/** feste Einbauten, die bei einer Teilung bei ihrem Raum bleiben */
+const FIXTURES: ReadonlySet<string> = new Set(['kuechenzeile', 'kochinsel', 'wc', 'waschtisch', 'handwaschbecken', 'dusche', 'badewanne']);
 /** Raumarten, die als Zimmer zählen (Wohnungstyp „n-Zi“), ab 6 m² */
 const LIVING: ReadonlySet<string> = new Set(['WOHNEN', 'WOHNKUECHE', 'SCHLAFEN', 'ZIMMER', 'KIND', 'ARBEITEN']);
 const LIVING_MIN_M2 = 6;
@@ -206,7 +209,23 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
     for (const f of changedF1) { const a = overlap(f0, f); if (a > 1e-4) { m.set(f, a); if (a >= 0.05) pairs.push({ id: r.id, f, a }); } }
     ov.set(r.id, m);
   }
-  pairs.sort((x, y) => y.a - x.a);
+  // Eine Teilung trennt die festen Einbauten (Küchenzeile, Kochinsel, Sanitärobjekte) nicht von ihrem Raum: die Teilfläche mit
+  // ihnen setzt den Raum fort (sonst stünde nach einer Teilung die Küche im neuen „Schlafen“), erst danach entscheidet die Fläche
+  const fixtures = new Map<string, Pt[]>();
+  for (const f of part.furniture) {
+    if (!f.roomId || !FIXTURES.has(f.type)) continue;
+    const fr = furnitureFrame(part as never, f as never);
+    if (!fr) continue;
+    const c = frameToModel(fr, 0, fr.d / 2);
+    (fixtures.get(f.roomId) ?? fixtures.set(f.roomId, []).get(f.roomId)!).push([c[0], c[1]]);
+  }
+  // nur für reine Teilstücke (Fläche überdeckt genau einen der beteiligten Räume): beim Verschieben einer Wand liegt ein Einbau
+  // vorübergehend im Streifen des Nachbarn – dort gilt weiter die größte Überdeckung (Verbinden: siehe unten)
+  const sources = new Map<Face, number>();
+  for (const p of pairs) sources.set(p.f, (sources.get(p.f) ?? 0) + 1);
+  const inFace = (id: string, f: Face): number => (fixtures.get(id) ?? []).filter((c) => faceContains(f, c)).length;
+  const holds = (id: string, f: Face): number => (sources.get(f) === 1 ? inFace(id, f) : 0);
+  pairs.sort((x, y) => holds(y.id, y.f) - holds(x.id, x.f) || y.a - x.a);
   const roomOfFace = new Map<Face, string>();
   const succ = new Map<string, Face>();
   for (const p of pairs) {
@@ -217,13 +236,24 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
   }
   const roomById = new Map(part.rooms.map((r) => [r.id, r]));
   const merged: GraphEditResult['merged'] = [];
+  const swapped = new Set<string>();
   for (const r of unitInvolved) {
-    if (succ.has(r.id)) continue;
+    if (succ.has(r.id) || swapped.has(r.id)) continue;
     let best: Face | null = null, ba = 0;
     for (const [f, a] of ov.get(r.id)!) if (a > ba) { ba = a; best = f; }
     if (!best || ba < 0.05 || !roomOfFace.has(best)) return fail(`vanish:${r.id}`); // Raum verschwindet
     const keep = roomOfFace.get(best)!;
     if (roomById.get(keep)!.unitId !== r.unitId) return fail(`units:${r.id}`);
+    // Verbinden: der Raum mit den Einbauten (Küche, Sanitär) setzt sich fort, nicht der größere ohne sie
+    const prev = merged.find((m) => m.keep === keep);
+    if (!prev && ov.get(r.id)!.get(best)! >= 0.5 * faceOf0.get(r.id)!.area && inFace(r.id, best) > 0 && inFace(keep, best) === 0) {
+      roomOfFace.set(best, r.id);
+      succ.delete(keep);
+      succ.set(r.id, best);
+      merged.push({ keep: r.id, drop: keep });
+      swapped.add(keep);
+      continue;
+    }
     merged.push({ keep, drop: r.id });
   }
   // neue Räume: geänderte Flächen ohne Raum, die einen geänderten Raum überdecken

@@ -12,6 +12,7 @@ import { lastGraphFailure } from '../planGraph/sync';
 import type { FpModel, FpModelPt, FpVariant } from './floorPlanDto';
 import { transferOps } from './planEditor.svelte';
 import { describeOps } from './planOpLabels';
+import { furnitureFrame, frameToModel } from '@plotra/engine/clearances';
 
 const load = (name: string): FpVariant => JSON.parse(readFileSync(new URL(`./__fixtures__/${name}.json`, import.meta.url), 'utf8')) as FpVariant;
 const neustadt = load('planModel-zeile-neustadt');
@@ -83,6 +84,36 @@ describe('Wandgraph im Editor', () => {
     expect(u2.unitType).toBe('1Zi');
     expect(u2.rooms.find((r) => r.type === 'WOHNEN')!.areaM2).toBeCloseTo(33.28, 1);
     expect(u2.rooms).toHaveLength(4);
+  });
+
+  it('Teilung nahe der Küchenzeile: der Teil mit der Küche bleibt Wohnen/Kochen, der neue Raum bekommt die übrige Fläche', () => {
+    const p0 = part(neustadt);
+    const living = p0.rooms.find((r) => r.unitId === 'u1' && r.type === 'WOHNEN')!;
+    const k = p0.furniture.find((f) => f.roomId === living.id && f.type === 'kuechenzeile')!;
+    expect(k).toBeTruthy();
+    const fr = furnitureFrame(p0 as never, k as never)!;
+    const c = frameToModel(fr, 0, fr.d / 2);
+    // Wand quer zur Linie Küche → Raummitte, auf halbem Weg: der Küchenteil ist der kleinere
+    const v = [living.at[0] - c[0], living.at[1] - c[1]];
+    const deg = (Math.atan2(v[1], v[0]) * 180) / Math.PI + 90;
+    const { a, b } = drawThrough(neustadt, living.id, deg, [c[0] + v[0] * 0.5, c[1] + v[1] * 0.5]);
+    const res = applyPlanOps(neustadt, [{ op: 'wall.draw', id: 'nw1', a, b }]);
+    expect(res.skipped).toBe(0);
+    const pr = res.parts![0]!;
+    expect(pr.rooms.find((r) => r.id === living.id)!.type).toBe('WOHNEN');
+    const neu = pr.rooms.find((r) => r.id === 'nw1.r')!;
+    expect(pr.furniture.find((f) => f.id === k.id)!.roomId).toBe(living.id);
+    const u = res.variant.units.find((x) => x.index === 1)!;
+    const wo = u.rooms.find((r) => r.type === 'WOHNEN')!;
+    const other = u.rooms.find((r) => r.type === 'SCHLAFEN' || r.type === 'ZIMMER')!;
+    expect(wo.areaM2).toBeLessThan(other.areaM2);
+    expect(neu.type).toBe(other.type);
+    // Wand wieder löschen: der Raum mit der Küche (Wohnen) setzt sich fort, der neue geht in ihm auf
+    const back = applyPlanOps(neustadt, [{ op: 'wall.draw', id: 'nw1', a, b }, { op: 'wall.remove', id: 'nw1' }]);
+    expect(back.skipped).toBe(0);
+    expect(back.parts![0]!.rooms.find((r) => r.id === living.id)!.type).toBe('WOHNEN');
+    expect(back.parts![0]!.rooms.some((r) => r.id === 'nw1.r')).toBe(false);
+    expect(back.variant.units.find((x) => x.index === 1)!.unitType).toBe('1Zi');
   });
 
   it('Beispiel des Nutzers: Wohnen/Kochen/Essen 42 m² an der 84°-Ecke per Wand in 2-Zi umbauen (Graph, auch freie Wand)', () => {
