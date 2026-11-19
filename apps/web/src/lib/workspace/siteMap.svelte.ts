@@ -132,7 +132,8 @@ class SiteMapStore {
   /** Luftlinien-Ringe 250 / 500 / 1000 m über der Erreichbarkeit (Zuschaltung, Standard aus) */
   airRings = $state(false);
   /** rechte Spalte: Kennzahlen der Ansicht oder Steckbrief (bisheriges Standort-Panel) */
-  detailTab = $state<'view' | 'profile'>('view');
+  /** Reiter der rechten Spalte: Ansicht, Steckbrief, Eignung (Eignungsprofil, Dok. 60) */
+  detailTab = $state<'view' | 'profile' | 'suitability'>('view');
 
   /* ---- Ausgabe und Bearbeiten (Skizzen, Berichtsblätter, 3D) ---- */
   /** Farbton für neue Skizzen: Tinte. Violett ist dem Grundstück und den Wegen vorbehalten und nur ausdrücklich wählbar */

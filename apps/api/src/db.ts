@@ -326,6 +326,33 @@ CREATE TABLE IF NOT EXISTS site_map_edits_log (
   PRIMARY KEY (project_id, version)
 );
 
+-- Eignungsprofil (Dok. 60): Umweltdaten am Grundstück (Gefahren, Lärmkarte) je Projekt und Grundstück (Rechenspeicher), das am
+-- Projekt gewählte Profil und die als geprüft markierten Ausschlussgründe bzw. fehlenden Prüfungen je Projekt und Variante
+CREATE TABLE IF NOT EXISTS site_environment (
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  plot_hash TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  data TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, plot_hash)
+);
+CREATE TABLE IF NOT EXISTS suitability_settings (
+  project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+  profile TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  updated_by TEXT
+);
+-- scenario_key: Variante (evaluations.id) bzw. '' ohne Angabe; kind: 'found' (Befund) oder 'missing' (fehlende Daten)
+CREATE TABLE IF NOT EXISTS suitability_marks (
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  scenario_key TEXT NOT NULL,
+  criterion TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  user_id TEXT,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, scenario_key, criterion)
+);
+
 CREATE TABLE IF NOT EXISTS floorplan_cache (
   key TEXT PRIMARY KEY,
   dto TEXT NOT NULL,

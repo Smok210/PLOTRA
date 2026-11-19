@@ -439,8 +439,38 @@ const clip = (s: string) => (s.length <= 300 ? s : `${s.slice(0, 297)}…`);
  * Zeitbudget aller Dienste zusammen (Tests setzen es klein).
  */
 export async function hazardsForSite(q: EnvQuery, deps: EnvDeps, budgetMs: number = HAZARDS_BUDGET_MS): Promise<ProviderResult<SiteHazards>> {
-  const probes = blockProbes(q);
+  return hazardsForProbes(blockProbes(q), q.ref, deps, budgetMs);
+}
+
+/**
+ * Stützpunkte eines Grundstücks (Eignungsprofil, Dok. 60): der Ring als eine Fläche (blockIndex 0), abgefragt am Schwerpunkt, an
+ * den Ecken und Kantenmitten (höchstens `maxPoints`, gleichmäßig verteilt). `ring` in Metern um `ref` (geo.toLocal).
+ */
+export function plotProbes(ring: Point2[], ref: LonLat, maxPoints = 12): BlockProbe[] {
+  if (ring.length < 3) return [];
+  const cand: Point2[] = [{ x: ring.reduce((s, p) => s + p.x, 0) / ring.length, y: ring.reduce((s, p) => s + p.y, 0) / ring.length }];
+  const edge: Point2[] = [];
+  ring.forEach((p, i) => {
+    const q = ring[(i + 1) % ring.length]!;
+    edge.push(p, { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
+  });
+  const step = Math.max(1, edge.length / Math.max(1, maxPoints - 1));
+  for (let i = 0; i < edge.length && cand.length < maxPoints; i += step) cand.push(edge[Math.floor(i)]!);
+  const seen = new Set<string>();
+  const points: LonLat[] = [];
+  for (const p of cand) {
+    const k = `${Math.round(p.x)}:${Math.round(p.y)}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    points.push(toLonLat(p, ref));
+  }
+  return [{ blockIndex: 0, rings: [ring], points }];
+}
+
+/** Standortgefahren an gegebenen Stützpunkten (Baukörper: blockProbes, Grundstück: plotProbes) */
+export async function hazardsForProbes(probes: BlockProbe[], ref: LonLat, deps: EnvDeps, budgetMs: number = HAZARDS_BUDGET_MS): Promise<ProviderResult<SiteHazards>> {
   if (!probes.length) return { sources: [] };
+  const q = { ref };
   const allRings = probes.flatMap((b) => b.rings);
   const allPts = allRings.flat();
   const center = toLonLat({ x: allPts.reduce((s, p) => s + p.x, 0) / allPts.length, y: allPts.reduce((s, p) => s + p.y, 0) / allPts.length }, q.ref);
