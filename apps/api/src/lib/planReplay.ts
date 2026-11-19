@@ -13,6 +13,8 @@
  *
  * PLAN_REPLAY_WORKERS: Zahl der Prozesse (Standard 2, in Tests 1; 0 = im Hauptthread wie vor O3, ohne harte Zeitgrenze).
  * PLAN_REPLAY_HARD_MS: harte Zeitgrenze (Standard REPLAY_LIMITS.timeMs + 2 s, damit die weiche Grenze zuerst greift).
+ * PLAN_REPLAY_QUEUE: höchstens so viele Nachrechnungen warten auf einen Prozess (Standard 4 je Prozess); darüber → 503 REPLAY_BUSY,
+ *   der Editor speichert nach kurzer Pause erneut. So bleibt die Wartezeit begrenzt (≤ Warteschlange / Prozesse × harte Grenze).
  * Die Prozesse bleiben bestehen (kleine Pläne: nur das Übertragen der Daten kommt hinzu, wenige ms).
  *
  * Ergebnisse werden kurz zwischengespeichert (Ausgangsfassung + Operationen → Ergebnis), damit Speichern und die folgende Prüfung
@@ -37,6 +39,8 @@ const calls = new Map<string, number[]>();
 interface WorkerConfig {
   workers: number;
   hardMs: number;
+  /** höchstens so viele wartende Nachrechnungen */
+  maxQueue: number;
   /** ES-Modul mit replayPlanEdit(base, ops, limits) – sonst @plotra/planedit */
   moduleUrl?: string;
 }
@@ -48,7 +52,8 @@ function workerConfig(): WorkerConfig {
   const env = process.env.PLAN_REPLAY_WORKERS;
   const workers = env !== undefined && env !== '' ? Math.max(0, Number(env) || 0) : process.env.VITEST ? 1 : 2;
   const hardMs = Number(process.env.PLAN_REPLAY_HARD_MS) || REPLAY_LIMITS.timeMs + 2000;
-  return (config = { workers, hardMs });
+  const maxQueue = Number(process.env.PLAN_REPLAY_QUEUE) || Math.max(1, workers) * 4;
+  return (config = { workers, hardMs, maxQueue });
 }
 
 /** harte Zeitgrenze einer Nachrechnung in ms (Prozess wird beendet) */
@@ -125,6 +130,11 @@ export async function replayStored(baseHash: string, baseJson: string | (() => s
   const base = parseBase(typeof baseJson === 'function' ? baseJson() : baseJson);
   if (!base) return null;
   const p = replayPool();
+  // Warteschlange voll: lieber gleich ablehnen als unbegrenzt warten lassen (der Editor versucht es nach kurzer Pause erneut)
+  if (p && p.load().queued >= workerConfig().maxQueue) {
+    const retryAfterSec = Math.max(1, Math.ceil(replayHardMs() / 1000));
+    throw new HttpError(503, 'The server is busy recalculating floor plans. Your edit will be saved again in a moment.', { reason: 'REPLAY_BUSY', retryAfterSec });
+  }
   let r: PlanReplay;
   try {
     r = p ? ((await p.run('replayPlanEdit', [base, ops, REPLAY_LIMITS])) as PlanReplay) : replayPlanEdit(base, ops, REPLAY_LIMITS);

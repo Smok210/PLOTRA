@@ -419,11 +419,11 @@ class PlanEditor {
     }
   }
 
-  #schedule(key: string): void {
+  #schedule(key: string, delayMs = SAVE_DELAY_MS): void {
     const old = this.#timers.get(key);
     if (old) clearTimeout(old);
     if (!this.#api) return;
-    this.#timers.set(key, setTimeout(() => void this.flush(key), SAVE_DELAY_MS));
+    this.#timers.set(key, setTimeout(() => void this.flush(key), delayMs));
   }
 
   #clearCheck(key: string): void {
@@ -533,6 +533,13 @@ class PlanEditor {
         const conflict = !!err && typeof err === 'object' && (err as { status?: number }).status === 409;
         // E4: der Server rechnet nach und lehnt ab, wenn ein Schritt bei ihm nicht greift oder die Nachrechnung zu groß wird
         const reason = !!err && typeof err === 'object' ? (err as { body?: { reason?: unknown } }).body?.reason : undefined;
+        // Server ausgelastet (Warteschlange der Nachrechnung voll): kein Fehler, nach der genannten Pause erneut speichern
+        if (reason === 'REPLAY_BUSY' && cur) {
+          const sec = Number((err as { body?: { retryAfterSec?: unknown } }).body?.retryAfterSec) || 5;
+          this.entries[k] = { ...cur, save: 'dirty', error: null };
+          this.#schedule(k, sec * 1000);
+          continue;
+        }
         const replay = reason === 'SKIPPED' ? 'skipped' : reason === 'REPLAY_TIME' ? 'replay-time' : reason === 'REPLAY_OPS' ? 'replay-ops' : null;
         if (cur) this.entries[k] = { ...cur, save: 'error', error: conflict ? 'conflict' : replay ?? (err instanceof Error ? err.message : 'save') };
       } finally {
