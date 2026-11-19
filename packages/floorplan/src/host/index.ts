@@ -171,7 +171,13 @@ const PACKAGE_VERSION = '0.1.0';
  *    Waschtisch 0,55 m tief, Türaufschlag über höchstens der Hälfte einer Bewegungsfläche (Anschlag/Aufschlag nach außen/Schiebetür
  *    in Bad und WC, normDoors).
  */
-const DTO_REVISION = 32;
+/* 33 = Einbauschränke ohne Normfehler: Nettoflächen mit Eckwürfel – ein Wandende, das auf eine quer laufende Wand stößt, reicht bis zu
+ *    deren Außenfläche (gen/detail/rooms.ts endCap); ein Raum, der eine Außenecke nur über Eck berührt (Diele um die Badecke), verliert
+ *    das Eckquadrat, der Nischenschrank ragt nicht mehr in die Wand (MOEBEL-STELLFLAECHE). Nischenschränke: Rückseite an der Wand mit
+ *    offener Gegenseite (export/furnish builtInBack), Durchgangsprüfung schon bei der Wahl der Nische, Abstand zum Türflügel
+ *    (Rohbaubreite + 0,20 m ab Wandachse) – vorher Bewegungsfläche vor einer Wand bzw. Schrank im Aufschlag der Wohnungstür.
+ */
+const DTO_REVISION = 33;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

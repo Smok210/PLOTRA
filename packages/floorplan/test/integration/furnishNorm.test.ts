@@ -8,7 +8,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { checkClearances, CLEARANCES, STELLMASSE, type CPart } from '@plotra/engine/clearances';
-import { generate, newCaches, resetDeriveMemo, resultToDTO, IDENTITY_FRAME } from '@/host';
+import { generateOnParcel } from '@plotra/engine';
+import { blocksOfBuilding, blockToGenInputs, generate, newCaches, resetDeriveMemo, resultToDTO, IDENTITY_FRAME } from '@/host';
 import rulesJson from '@/data/rules.json';
 
 const load = (name: string) => JSON.parse(readFileSync(fileURLToPath(new URL(`../fixtures/streifen/${name}.input.json`, import.meta.url)), 'utf8'));
@@ -19,10 +20,13 @@ describe('Möblierung ohne Normfehler', () => {
       resetDeriveMemo();
       const j = load(name);
       const r = generate({ ...(j.input ?? j), pipeline: 'v2' }, { caches: newCaches() });
-      const v = resultToDTO(r, IDENTITY_FRAME, { buildingId: 'b', blockIndex: 0, attribution: null, maxVariants: 1 }).variants[0]!;
-      const part = v.model![0]! as unknown as CPart;
-      const errors = checkClearances(part).filter((f) => f.severity === 'error');
-      expect(errors.map((f) => `${f.code} ${f.message_de}`)).toEqual([]);
+      const vs = resultToDTO(r, IDENTITY_FRAME, { buildingId: 'b', blockIndex: 0, attribution: null }).variants;
+      // alle ausgelieferten Varianten, nicht nur die oberste
+      for (const [i, w] of vs.entries()) {
+        const errors = checkClearances(w.model![0]! as unknown as CPart).filter((f) => f.severity === 'error');
+        expect(errors.map((f) => `v${i + 1} ${f.code} ${f.message_de}`)).toEqual([]);
+      }
+      const part = vs[0]!.model![0]! as unknown as CPart;
       const types = new Set(part.furniture.map((f) => f.type));
       for (const t of ['esstisch', 'stuhl', 'kuechenzeile', 'wc', 'bett-doppel', 'kleiderschrank']) expect(types.has(t), t).toBe(true);
       // jedes Bad hat Dusche oder Wanne, jedes WC ein Becken
@@ -36,6 +40,31 @@ describe('Möblierung ohne Normfehler', () => {
       for (const f of part.furniture.filter((x) => x.type === 'waschtisch')) expect(f.d).toBeCloseTo(STELLMASSE.waschtisch[1], 3);
     });
   }
+
+  // 19.11.2026: Einbauschränke (Nischenproben) – an der Außenecke einer Badwand (Eckwürfel nicht in der Nettofläche), Rückseite an der
+  // Wand mit offener Gegenseite (Endnische, offene Abstellnische), nicht im Aufschlag der Wohnungstür (Flügel über 0,90 m hinaus)
+  it('Laubengang 100 × 30 m, Tiefe 10 m: Einbauschränke ohne Normfehler in allen Varianten', () => {
+    const half = { w: 50, h: 15 };
+    const polygon = [{ x: -half.w, y: -half.h }, { x: half.w, y: -half.h }, { x: half.w, y: half.h }, { x: -half.w, y: half.h }];
+    const zone = { id: 'zone-test-1', type: 'zone', footprint: { type: 'polygon', polygon }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { isLocked: true, isVisible: true, type: 'generative-zone', name: 'Generative zone 1' } };
+    const inputs = { slabBuildings: true, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: false, pointHouseBuildings: false, slabDepth: 10, laubengang: true };
+    const res = generateOnParcel({ generativeZone: zone as never, inputs: inputs as never, plotraObjects: [], seed: 1 });
+    const b = res.plotraObjects.filter((o) => o.type === 'building')[1]!;
+    const g = blockToGenInputs(blocksOfBuilding(b as never)[0]!, { state: 'SN', effort: 'normal' });
+    if (!g.ok) throw new Error(g.reason_de);
+    resetDeriveMemo();
+    const r = generate({ ...g.parts[0]!.input, pipeline: 'v2' }, { caches: newCaches() });
+    const vs = resultToDTO(r, IDENTITY_FRAME, { buildingId: 'b', blockIndex: 0, attribution: null }).variants;
+    expect(vs.length).toBeGreaterThan(1);
+    let cupboards = 0;
+    for (const [i, v] of vs.entries()) {
+      const part = v.model![0]! as unknown as CPart;
+      cupboards += part.furniture.filter((f) => f.type === 'einbauschrank').length;
+      const errors = checkClearances(part).filter((f) => f.severity === 'error');
+      expect(errors.map((f) => `v${i + 1} ${f.code} ${f.id} ${f.message_de}`)).toEqual([]);
+    }
+    expect(cupboards).toBeGreaterThan(0);
+  }, 300_000);
 
   it('Regelwerk des Generators und Normwerte stimmen überein (Bett, Bewegungsfläche vor der Küchenzeile)', () => {
     const dims = (rulesJson as unknown as { dimensions: { bed: { double: number[]; single: number[] }; kitchenWorkStripDepth: number } }).dimensions;

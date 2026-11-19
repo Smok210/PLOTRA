@@ -280,6 +280,31 @@ function wallSides(rc: RoomCtx, r: Rect): Side[] {
   return out;
 }
 
+const OPP: Readonly<Record<Side, Side>> = { S: 'N', N: 'S', W: 'E', E: 'W' };
+/**
+ * Rückseite eines wandbündigen Einbaus (Nischenschrank, Waschmaschine): eine Wandseite, deren Gegenseite offen ist – die Vorderseite
+ * zeigt in den Raum. `ws` sind die Seiten am Rand des eigenen Raums (wallSides); offen ist eine davon, wenn dahinter ohne Wand ein
+ * anderer Raum der Wohnung liegt (offene Nische zur Diele: dort endet das Nettopolygon an einer virtuellen Wand). Eine Endnische hat
+ * drei Wandseiten; die erste Randseite (bisher) war oft eine Seitenwand oder die offene Seite, die Bewegungsfläche lag dann vor einer
+ * Wand (MOEBEL-BEWEGUNG). Unter mehreren Kandidaten die längere Kante (die Schranktiefe ist die kurze).
+ */
+function builtInBack(ws: readonly Side[], r: Rect, rooms: readonly Room[]): Side | undefined {
+  const beyond = (side: Side): boolean => {
+    for (let i = 1; i < 5; i++) {
+      const t = i / 5;
+      const p = side === 'S' ? { x: r.x0 + (r.x1 - r.x0) * t, y: r.y0 - 20 } : side === 'N' ? { x: r.x0 + (r.x1 - r.x0) * t, y: r.y1 + 20 }
+        : side === 'W' ? { x: r.x0 - 20, y: r.y0 + (r.y1 - r.y0) * t } : { x: r.x1 + 20, y: r.y0 + (r.y1 - r.y0) * t };
+      if (!rooms.some((q) => pointInPolygon(p, q.polygonNet))) return false;
+    }
+    return true;
+  };
+  const walls = ws.filter((s) => !beyond(s));
+  const open = (s: Side) => !walls.includes(s);
+  const cand = walls.filter((s) => open(OPP[s]));
+  const edge = (s: Side) => (s === 'S' || s === 'N' ? r.x1 - r.x0 : r.y1 - r.y0);
+  return [...(cand.length ? cand : walls.length ? walls : ws)].sort((a, b) => edge(b) - edge(a))[0];
+}
+
 // --------------------------------------------------------------------------------------------------------------------
 // symbols
 // --------------------------------------------------------------------------------------------------------------------
@@ -1001,7 +1026,7 @@ function furnishCompute(u: Unit, floor: FloorPlan): { prims: FurnPrim[]; objects
   for (const p of u.probes) {
     if (!p.pass) continue;
     const prc = rcs.get(p.roomId);
-    const backOf = (r: Rect): Side => (prc ? wallSides(prc, r)[0] : undefined) ?? 'S';
+    const backOf = (r: Rect): Side => (prc ? builtInBack(wallSides(prc, r), r, u.rooms) : undefined) ?? 'S';
     if (p.kind === 'storageNiche') for (const [k, r] of p.placements.entries()) {
       rect(c, r, `${p.roomId}:niche`);
       obj(c, k ? `${p.roomId}:niche#${k}` : `${p.roomId}:niche`, `${p.roomId}:niche`, 'einbauschrank', p.roomId, r, backOf(r));

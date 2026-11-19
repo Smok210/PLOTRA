@@ -16,6 +16,8 @@ import { zimmerOf } from './util';
 
 /** Door swing / French door clearance (design.furnitureClearance.standard). */
 const SWING: Mm = 900;
+/** Reichweite eines Türflügels über die Rohbaubreite hinaus, ab Wandachse: halbe Wand (Außenwand 0,35 m) und Zarge */
+const LEAF_REACH: Mm = 200;
 /** Scan step for free rects (dining, Diele). */
 const STEP: Mm = 125;
 /** Sofa 2,20 × 0,90 m with 1,20 m in front (EV-08) – [along the wall, depth, front]. */
@@ -166,14 +168,16 @@ function nichesKeepPath(ns: readonly Rect[], niches: readonly Rect[], keep: Mm):
  * clearance zones and the free rect at the entrance, and leaves a walkway ≥ keepPathWidth through every part of the
  * room (nichesKeepPath). Placements are LOCAL rects; their area counts as niche storage (core.nicheAreaM2).
  */
-function storageNicheRects(room: Room, ns: readonly Rect[], blocked: readonly Rect[], nr: StorageRules['niche']): Rect[] {
+function storageNicheRects(room: Room, ns: readonly Rect[], blocked: readonly Rect[], nr: StorageRules['niche'], passes: (niches: readonly Rect[]) => boolean = () => true): Rect[] {
   const minD = mm(nr.minDepth);
   const maxD = Math.max(minD, mm(nr.maxDepth));
   const minW = mm(nr.minWidth);
   const keep = mm(nr.keepPathWidth);
   const out: Rect[] = [];
   const free = (r: Rect) => !blocked.some((q) => overlaps(q, r)) && !out.some((q) => overlaps(q, r));
-  const ok = (r: Rect) => free(r) && nichesKeepPath(ns, [...out, r], keep);
+  // the exact passage test (EV-PASSAGE) last: a niche in the junction of two net rects passes the conservative per-rect check but
+  // pinches the way – rejected here, a shallower or other niche is tried instead of dropping it afterwards (dropBlockingNiches)
+  const ok = (r: Rect) => free(r) && nichesKeepPath(ns, [...out, r], keep) && passes([...out, r]);
   const sides = ['S', 'N', 'W', 'E'] as const;
   const strip = (n: Rect, side: (typeof sides)[number], d: Mm, a: Mm, b: Mm): Rect =>
     side === 'S' ? { x0: a, y0: n.y0, x1: b, y1: n.y0 + d } : side === 'N' ? { x0: a, y0: n.y1 - d, x1: b, y1: n.y1 }
@@ -421,7 +425,13 @@ export function runDetailProbes(u: DetailedUnit, P: ProfileView, shafts: readonl
     // D1 (Fixer round 2): niches / built-in cupboards at Diele and Flur ends (rules.json storage.niche)
     const nicheRules = P.tryGet('design.storage')?.niche;
     if (nicheRules && (nicheRules.where as readonly string[]).includes(room.type)) {
-      const niches = storageNicheRects(room, ns, blocked, nicheRules);
+      const passOf = (pr: readonly FurnitureProbe[]) => { const q = unitPassageQuery({ ...u, probes: [...pr] }, u.mode); return !q || passageCheck(q).ok; };
+      // only when the unit passes without this room's niches (else the test says nothing about them)
+      const passes = passOf(out) ? (rs: readonly Rect[]) => passOf([...out, { roomId: room.id, kind: 'storageNiche', placements: [...rs], pass: true, count: rs.length }]) : undefined;
+      // der Türflügel schlägt über die Zone SWING (0,90 m ab Wandachse) hinaus: Flügel (≈ Rohbaubreite) + halbe Wand, damit der
+      // Nischenschrank nicht im Aufschlag steht (MOEBEL-TUER der Abstandsprüfung)
+      const leaves = u.doors.filter((d) => d.swingInto === room.id && d.swing !== 'sliding').map((d) => openingZone(d.center, d.roughWidth, d.roughWidth + LEAF_REACH, u.rooms));
+      const niches = storageNicheRects(room, ns, [...blocked, ...leaves], nicheRules, passes);
       if (niches.length) out.push({ roomId: room.id, kind: 'storageNiche', placements: niches, pass: true, count: niches.length });
     }
 
