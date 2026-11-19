@@ -405,6 +405,14 @@ function checkStep(base: FpVariant, before: PlanEditResult, after: PlanEditResul
   const mapped0 = mappedRooms(before);
   const modelArea = new Map<string, number>();
   for (const p of before.parts ?? []) for (const r of p.rooms) { const k = mapped0.get(r.id); if (k) modelArea.set(k, r.areaM2); }
+  // … und ein Raum eines Altplans mit Basisabweichung (Fläche des Generators passt nicht zu den Wänden, planGraph/match.ts) springt
+  // beim ersten Eingriff auf die Fläche seiner Wände – um die vermerkte Abweichung (PlanEditResult.based, der Editor nennt sie)
+  const based0 = new Set((before.based ?? []).map((b) => b.roomId));
+  const basedNow = new Map<string, number>();
+  for (const b of after.based ?? []) {
+    const k = based0.has(b.roomId) ? undefined : mapped0.get(b.roomId);
+    if (k) basedNow.set(k, Math.abs(b.base));
+  }
   const recalc = (ix: number) => {
     const ui = before.variant.units.findIndex((u) => u.index === ix);
     const u0 = before.variant.units[ui], u1 = after.variant.units.find((u) => u.index === ix);
@@ -412,9 +420,11 @@ function checkStep(base: FpVariant, before: PlanEditResult, after: PlanEditResul
     return u0.rooms.reduce((s, r, i) => {
       if (u1.rooms[i] === r) return s;
       const m = modelArea.get(`${ui}:${i}`);
-      return s + 0.02 + (m !== undefined && Math.abs(m - r.areaM2) > 0.02 ? Math.abs(m - r.areaM2) : 0);
+      return s + 0.02 + (m !== undefined && Math.abs(m - r.areaM2) > 0.02 ? Math.abs(m - r.areaM2) : 0) + (basedNow.get(`${ui}:${i}`) ?? 0);
     }, 0) + Math.max(0, u1.rooms.length - u0.rooms.length) * 0.02;
   };
+  /** vermerkte Basisabweichungen der Wohnung in diesem Schritt (Löschen, Einfügen: auch nach oben) */
+  const basedIn = (ix: number) => { const ui = before.variant.units.findIndex((u) => u.index === ix); let t = 0; for (const [k, v] of basedNow) if (k.startsWith(`${ui}:`)) t += v; return t; };
   let total = 0, slack = 0;
   for (const [ix, a1] of s1) {
     const d = a1 - (s0.get(ix) ?? 0);
@@ -429,17 +439,17 @@ function checkStep(base: FpVariant, before: PlanEditResult, after: PlanEditResul
       const gone = before.parts!.flatMap((p) => p.walls).filter((x) => !after.parts!.some((p) => p.walls.some((y) => y.id === x.id)));
       const band = gone.reduce((sum, w) => sum + Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) * (w.thickness + 0.004), 0);
       expect(d, `${where} Fläche Wohnung ${ix} nach Löschen`).toBeGreaterThanOrEqual(-0.03 - recalc(ix));
-      expect(d, `${where} Fläche Wohnung ${ix} nach Löschen`).toBeLessThanOrEqual(band + 0.03 * Math.max(1, gone.length));
+      expect(d, `${where} Fläche Wohnung ${ix} nach Löschen`).toBeLessThanOrEqual(band + 0.03 * Math.max(1, gone.length) + basedIn(ix));
     } else if (op.op === 'wall.add') {
       const w = after.parts!.flatMap((p) => p.walls).find((x) => x.id === op.id)!;
       const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
-      expect(d, `${where} Fläche Wohnung ${ix} nach Einfügen`).toBeLessThanOrEqual(0.03);
+      expect(d, `${where} Fläche Wohnung ${ix} nach Einfügen`).toBeLessThanOrEqual(0.03 + basedIn(ix));
       expect(d, `${where} Fläche Wohnung ${ix} nach Einfügen`).toBeGreaterThanOrEqual(-(len * (w.thickness + 0.004) + 0.03 + recalc(ix)));
     } else if (op.op === 'wall.draw') {
       // neue Wand: Fläche nimmt höchstens um ihr Band ab (Kopf am freien Ende inklusive)
       const w = after.parts!.flatMap((p) => p.walls).find((x) => x.id === op.id)!;
       const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
-      expect(d, `${where} Fläche Wohnung ${ix} nach Zeichnen`).toBeLessThanOrEqual(0.03);
+      expect(d, `${where} Fläche Wohnung ${ix} nach Zeichnen`).toBeLessThanOrEqual(0.03 + basedIn(ix));
       expect(d, `${where} Fläche Wohnung ${ix} nach Zeichnen`).toBeGreaterThanOrEqual(-((len + w.thickness) * (w.thickness + 0.004) + 0.03 + slack));
     } else if (op.op === 'node.move') {
       // Wände am Knoten drehen bzw. strecken sich: höchstens ihre Bänder über den Weg
@@ -638,8 +648,7 @@ describe('Fuzz: Wandgraph-Operationen', () => {
 
 // Nutzerbefund 19.11. (Cotta): ganze Wandlinie verschieben, Wandreste mitnehmen, Raum löschen – auf den Plänen mit Wandgraph
 describe('Fuzz: Wandlinie, Wandreste, Raum löschen', () => {
-  // (zeile-haus2 und alt-diele: dort fand der Fuzz Fehler, die es schon vorher gab – siehe „bekannte Fehler“ unten)
-  for (const name of ['planModel-cotta', 'planModel-zeile-neustadt', 'planModel-staging-848a', 'planModel-laubengang', 'planModel-gerade', 'planModel-stufe2'] as const) {
+  for (const name of ['planModel-cotta', 'planModel-zeile-neustadt', 'planModel-zeile-haus2', 'planModel-alt-diele', 'planModel-staging-848a', 'planModel-laubengang', 'planModel-gerade', 'planModel-stufe2'] as const) {
     it(`${name}: ${SEQS * RUNS} Folgen à 10–40 Schritte`, () => {
       const base = deepFreeze(fixture(name));
       danglingInBase = dangling(base);
@@ -865,12 +874,26 @@ afterAll(() => {
   if (parityStats.sequences) console.log(`[Gleichlauf Server] ${parityStats.sequences} Folgen gleich (${server.from}); längste Nachrechnung ${parityStats.maxMs} ms bei ${parityStats.maxOps} Operationen`);
 });
 
-// Bekannte Fehler (Fuzz 19.11., gefunden mit den Folgen „Wandlinie, Wandreste, Raum löschen“): bestehen schon mit eb6a002 und nur mit
-// den bisherigen Operationen. it.fails: wird einer behoben, schlägt der Test an – dann in einen normalen Test umwandeln.
-describe('Fuzz: bekannte Fehler (19.11.)', () => {
+// Fuzz 19.11. („Wandlinie, Wandreste, Raum löschen“): Fehler, die schon mit eb6a002 und nur mit den bisherigen Operationen bestanden
+describe('Fuzz-Regressionen (19.11.)', () => {
   const ok = (name: string, ops: PlanOp[]) => { const b = deepFreeze(fixture(name)); danglingInBase = dangling(b); expect(replay(b, ops)).toBeNull(); };
-  // frei stehender Wandrest (w26, derselbe Raum beidseitig) ergibt ein Schlitzpolygon; das nächste Löschen lässt es sich überschlagen
-  it.fails('zeile-haus2: Löschen neben einem Wandrest – Polygon überschlägt sich', () => ok('planModel-zeile-haus2', [{ op: 'wall.remove', id: 'w29' }, { op: 'wall.move', id: 'w32', delta: -0.0625 }, { op: 'wall.remove', id: 'w27' }, { op: 'wall.remove', id: 'w32' }]));
-  // Polygonrechnung (Altplan): Fläche ändert sich um 0,20 m² statt höchstens um die Bänder der Anschlusswände (0,18 m²)
-  it.fails('alt-diele: Verschieben ändert die Wohnungsfläche etwas mehr als erlaubt', () => ok('planModel-alt-diele', [{ op: 'wall.move', id: 'w14', delta: 0.822 }]));
+  // Wandrest w26 steht nach dem Löschen von w32 frei im Raum: Loch, als Schlüsselloch an den Ring gehängt; der Steg liegt in der Flucht
+  // der Wandfläche – seine Rückkehr fiel beim Bereinigen als gerade durchlaufende Ecke weg, der Ring überschlug sich (planGraph/sync.ts)
+  it('zeile-haus2: Löschen neben einem Wandrest – Schlüsselloch-Steg bleibt, kein Überschlag', () => ok('planModel-zeile-haus2', [{ op: 'wall.remove', id: 'w29' }, { op: 'wall.move', id: 'w32', delta: -0.0625 }, { op: 'wall.remove', id: 'w27' }, { op: 'wall.remove', id: 'w32' }]));
+  // Altplan: Wohnküche 30,90 m² (Generator), Wände 30,78 m² – unter 1 % ging das als Rundung durch und die Fläche sprang beim ersten
+  // Eingriff unvermerkt um 12 dm²; jetzt Basisabweichung wie die Diele an derselben Grenze (planGraph/match.ts), vermerkt
+  it('alt-diele: Verschieben – Sprung der Wohnküche auf die Fläche ihrer Wände ist als Basisabweichung vermerkt', () => {
+    ok('planModel-alt-diele', [{ op: 'wall.move', id: 'w14', delta: 0.822 }]);
+    const res = applyPlanOps(fixture('planModel-alt-diele'), [{ op: 'wall.move', id: 'w14', delta: 0.822 }]);
+    expect(res.based).toEqual([{ roomId: 'r4', base: expect.closeTo(-0.12, 2) as unknown as number, op: 0 }]);
+  });
+  // FUZZ_RUNS=3: Löschen verbindet die Diele (Basisabweichung +10 dm²) mit dem Bad – die Fläche wächst um Wandband und Abweichung
+  it('alt-diele: Löschen an der Diele – Zuwachs um die vermerkte Basisabweichung', () => ok('planModel-alt-diele', [{ op: 'wall.add', id: 'nwtuo6yh', roomId: 'r4', p: [6.125, 4.2517], angle: 90, door: true }, { op: 'wall.remove', id: 'w12' }]));
+  // … auch wenn die Diele vorher schon beteiligt war, aber den Streifen der Wohnküche ganz abgab (Fläche blieb): vermerkt wird erst der
+  // Sprung (planGraph/sync.ts)
+  it('alt-diele: Basisabweichung vermerkt, wenn die Fläche springt, nicht schon beim Abgeben des Streifens', () => {
+    const ops: PlanOp[] = [{ op: 'wall.draw', id: 'nd17tmz5y', a: [13.227, 0.35], b: [13.168, 2.95], door: true }, { op: 'wall.add', id: 'nwtuo6yh', roomId: 'r4', p: [6.125, 4.2517], angle: 90, door: true }, { op: 'wall.remove', id: 'w12' }];
+    ok('planModel-alt-diele', ops);
+    expect(applyPlanOps(fixture('planModel-alt-diele'), ops).based?.find((b) => b.roomId === 'r2')).toEqual({ roomId: 'r2', base: expect.closeTo(0.1, 1) as unknown as number, op: 2 });
+  });
 });
