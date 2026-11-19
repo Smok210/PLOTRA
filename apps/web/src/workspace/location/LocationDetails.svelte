@@ -18,6 +18,7 @@
   import { formatNumber } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
   import { siteMapContext } from '../../lib/workspace/siteMapContext.svelte';
+  import { suitability } from '../../lib/workspace/suitability.svelte';
 
   const ws = getWorkspace();
 
@@ -56,6 +57,15 @@
   const detourMany = $derived(nearest.filter((x) => x.r.detour >= 1.5).length);
 
   /* ---------------- Netz & Struktur ---------------- */
+  // ÖPNV-Takt aus dem Eignungsprofil (GTFS, Abfahrten werktags 7–9 Uhr im 10-Minuten-Gebiet): derselbe Abruf wie der Reiter „Eignung“
+  // (je Projekt und Variante einmal, dann über die Socket-Ereignisse aktuell), kein eigener Fahrplanabruf
+  $effect(() => {
+    if (siteMap.view === 'network' && !siteMap.sharedView && ws.projectId) suitability.open(ws.projectId, ws.evaluationId || null, !ws.readOnly && !ws.shareToken);
+  });
+  const transitPerHour = $derived.by(() => {
+    const c = suitability.data?.profiles?.family.subAreas.flatMap((a) => a.criteria).find((x) => x.id === 'transit_frequency');
+    return c && !c.missing && c.value !== null ? c.value : null;
+  });
   type Glyph = 'axis' | 'node' | 'transit' | 'corridor' | 'barrier' | 'bridge';
   /** muted: Zusatzangabe (kein Befund zum Grundstück), leiser gesetzt */
   type Finding = { glyph: Glyph; text: string; value?: string; muted?: boolean };
@@ -77,6 +87,8 @@
       const kind = { tram: t('Nearest tram stop'), rail: t('Nearest railway station'), bus: t('Nearest bus stop') }[f.nearestStop.kind];
       out.push({ glyph: 'transit', text: f.nearestStop.name ? `${kind} · ${f.nearestStop.name}` : kind, value: time(f.nearestStop.net, 'walk') });
     } else out.push({ glyph: 'transit', text: t('No tram, rail or bus stop in the plan area.') });
+    if (transitPerHour !== null)
+      out.push({ glyph: 'transit', text: t('Public transport frequency: {n} departures/h (weekdays 7–9 am)', { n: formatNumber(transitPerHour, Number.isInteger(transitPerHour) ? 0 : 1) }) });
     out.push(
       f.corridorsWithin400
         ? { glyph: 'corridor', text: t('Green corridors within 400 m'), value: formatNumber(f.corridorsWithin400, 0) }

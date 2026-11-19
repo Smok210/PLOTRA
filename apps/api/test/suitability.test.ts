@@ -164,8 +164,8 @@ describe('Datenbasis, Gesamtnote', () => {
     const fam = all.family;
     expect(area(fam, 'location').score).toBe(100);
     expect(area(fam, 'environment').score).toBe(100);
-    // Altlasten fehlen (5 von 100): Teilnote aus den übrigen, Datenbasis 95 %
-    expect(area(fam, 'risks').dataBasis).toBeCloseTo(0.95, 3);
+    // Altlasten und Bergbau (Stufe 4: nur Sachsen) fehlen (je 5 von 100): Teilnote aus den übrigen, Datenbasis 90 %
+    expect(area(fam, 'risks').dataBasis).toBeCloseTo(0.9, 3);
     expect(area(fam, 'risks').score).toBe(100);
     // Planungsrecht: § 34 (85) mit Gewicht 25, alles andere 100 → 96
     expect(area(fam, 'planning')).toMatchObject({ score: 96, weight: 15, dataBasis: 1, provisional: false });
@@ -295,6 +295,48 @@ describe('Ausschlussgründe', () => {
     const marks = new Map(NONE, CL);
     marks.set('monument', { kind: 'missing', at: '2026-11-19T11:00:00Z' });
     expect(computeProfile('family', inputs({ planning }), marks, CL).score).not.toBeNull();
+  });
+
+  it('Stufe 4 – Denkmal aus Landesdiensten am Grundstück: Einzeldenkmal sperrt, Bereich Abzug, teilweise erfasst ohne Treffer fehlt', () => {
+    const planning = { hits: [], checked: CHECKED_ALL.filter((c) => c.layerId !== 'by-denkmal') };
+    const src = [...SN_SOURCES, ok('denkmal-sn')];
+    const mon = computeProfile('family', inputs({ planning, environment: environment({ sources: src, monument: { cls: 'monument', names: ['Frauenkirche'], sourceIds: ['denkmal-sn'] } }) }), NONE, CL);
+    expect(crit(mon, 'monument')).toMatchObject({ valueClass: 'monument', score: 0, note: { name: 'Frauenkirche' }, exclusion: { kind: 'found', checked: false } });
+    expect(crit(mon, 'monument').source?.id).toBe('denkmal-sn');
+    const area = computeProfile('family', inputs({ planning, environment: environment({ sources: src, monument: { cls: 'area', sourceIds: ['denkmal-sn'] } }) }), NONE, CL);
+    expect(crit(area, 'monument')).toMatchObject({ valueClass: 'area', score: 50 });
+    expect(area.blocks).toEqual([]);
+    const he = [...SN_SOURCES, ok('denkmal-he')];
+    const partial = computeProfile('family', inputs({ planning, environment: environment({ sources: he, monument: { cls: 'none', partial: true, sourceIds: ['denkmal-he'] } }) }), NONE, CL);
+    expect(crit(partial, 'monument')).toMatchObject({ missing: 'partial-coverage', exclusion: { kind: 'missing', checked: false } });
+    const failed = computeProfile('family', inputs({ planning, environment: environment({ sources: [...SN_SOURCES, { ...ok('denkmal-sn'), ok: false }] }) }), NONE, CL);
+    expect(crit(failed, 'monument')).toMatchObject({ missing: 'service-failed' });
+  });
+
+  it('Stufe 4 – Störfall: Achtungsabstand laut Land (Saarland) ist Ausschlussgrund; Hamburg/Saarland wie Sachsen', () => {
+    const sl = SN_SOURCES.filter((s) => s.id !== 'hazards-sn-stoerfall').concat(ok('hazards-sl-stoerfall'));
+    const inside = computeProfile('family', inputs({ environment: environment({ sources: sl, hazards: { ...environment().hazards, seveso: { distanceM: 400, guidanceDistanceM: 625, name: 'STEAG' } } }) }), NONE, CL);
+    expect(crit(inside, 'seveso')).toMatchObject({ value: 400, note: { name: 'STEAG', guidance: 625 }, exclusion: { kind: 'found' } });
+    expect(crit(inside, 'seveso').source?.id).toBe('hazards-sl-stoerfall');
+    const outside = computeProfile('family', inputs({ environment: environment({ sources: sl, hazards: { ...environment().hazards, seveso: { distanceM: 700, guidanceDistanceM: 625 } } }) }), NONE, CL);
+    expect(crit(outside, 'seveso').exclusion).toBeUndefined();
+    const hh = SN_SOURCES.filter((s) => s.id !== 'hazards-sn-stoerfall').concat({ ...ok('hazards-hh-stoerfall'), ok: false });
+    expect(crit(computeProfile('family', inputs({ environment: environment({ sources: hh }) }), NONE, CL), 'seveso')).toMatchObject({ missing: 'service-failed' });
+  });
+
+  it('Stufe 4 – Bergbau Sachsen: Hohlraum und Baubeschränkung sperren, Betrieb/Bewilligung Abzug; außerhalb fehlt er ohne Sperre', () => {
+    const src = [...SN_SOURCES, ok('mining-sn-hohlraum'), ok('mining-sn-berechtsam'), ok('mining-sn-bergaufsicht')];
+    const at = (mining: PlotEnvironment['mining']) => computeProfile('family', inputs({ environment: environment({ sources: src, mining }) }), NONE, CL);
+    expect(crit(at({ cls: 'cavity', names: ['Gebiet mit unterirdischen Hohlräumen (SächsHohlrVO)'] }), 'mining')).toMatchObject({ score: 0, exclusion: { kind: 'found', checked: false } });
+    expect(crit(at({ cls: 'restriction' }), 'mining')).toMatchObject({ score: 20, exclusion: { kind: 'found' } });
+    expect(crit(at({ cls: 'operation', operationM: 120 }), 'mining')).toMatchObject({ score: 50, note: { operationM: 120 } });
+    expect(crit(at({ cls: 'operation' }), 'mining').exclusion).toBeUndefined();
+    expect(crit(at({ cls: 'permit' }), 'mining')).toMatchObject({ score: 70 });
+    expect(crit(at({ cls: 'none' }), 'mining')).toMatchObject({ valueClass: 'none', score: 100, weight: 5 });
+    const elsewhere = computeProfile('family', inputs(), NONE, CL);
+    expect(crit(elsewhere, 'mining')).toMatchObject({ missing: 'not-in-state' });
+    expect(crit(elsewhere, 'mining').exclusion).toBeUndefined();
+    expect(elsewhere.blocks).toEqual([]);
   });
 
   it('Altlasten fehlen immer: ohne Markierung keine Gesamtnote', () => {
@@ -554,6 +596,8 @@ function fakeEnvFetch(url: string): Promise<{ ok: boolean; status: number; text(
     return body(JSON.stringify({ results: [] }));
   }
   if (url.includes('bafg.de')) return body('<FeatureInfoResponse></FeatureInfoResponse>');
+  // Stufe 4: Denkmaldienst Sachsen fällt hier aus (Denkmal fehlt → Sperre „Denkmalauskunft fehlt“, wie vor Stufe 4 ohne Dienst)
+  if (url.includes('iwms_gsz_schutzgebiete')) return Promise.resolve({ ok: false, status: 503, text: () => Promise.resolve('') });
   if (url.includes('imis.bfs.de') && url.includes('radonpotential')) return body(JSON.stringify({ features: [{ properties: { grp_pb_: 30 } }] }));
   return body(JSON.stringify({ features: [] }));
 }
@@ -603,7 +647,10 @@ describe('API /api/suitability', () => {
 
   it('GET stößt Standort-Plan und Umweltdaten an und liefert alle drei Profile', async () => {
     const r = await getReady();
-    expect(r.inputs).toEqual({ siteMap: 'ready', environment: 'ready', analysis: 'ready' });
+    // ein Umweltdienst (Denkmal Sachsen) fiel aus → Umweltdaten „failed“, die übrigen Werte zählen
+    expect(r.inputs).toEqual({ siteMap: 'ready', environment: 'failed', analysis: 'ready' });
+    expect(crit(r.profiles!.family, 'monument')).toMatchObject({ missing: 'service-failed' });
+    expect(crit(r.profiles!.family, 'mining')).toMatchObject({ valueClass: 'none', score: 100 });
     expect(r.profile).toBe('family');
     expect(Object.keys(r.profiles!)).toEqual(['family', 'compact', 'senior']);
     const fam = r.profiles!.family;
@@ -611,7 +658,7 @@ describe('API /api/suitability', () => {
     expect(crit(fam, 'noise_lden')).toMatchObject({ value: 64, score: 51 });
     expect(crit(fam, 'flood')).toMatchObject({ valueClass: 'none', score: 100 });
     expect(crit(fam, 'radon')).toMatchObject({ value: 30 });
-    // Sachsen: Denkmal und Altlasten fehlen → nicht bewertbar
+    // Sachsen: Denkmal (Dienst ausgefallen) und Altlasten fehlen → nicht bewertbar
     expect(fam.blocks).toEqual([{ reason: 'missing', criterion: 'monument' }, { reason: 'missing', criterion: 'contamination' }]);
     expect(fam.score).toBeNull();
     // Stufe 3 ohne Plan-Datei mit Querungen, ohne Fahrplandatei, ohne Nachbargebäude: fehlt und ist benannt (nicht gut gerechnet)

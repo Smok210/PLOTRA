@@ -41,7 +41,7 @@
   import { buildViewSheet, renderPlan, type RenderedPlan } from './location/sheetExport';
   import { suitability } from '../lib/workspace/suitability.svelte';
   import type { SuitabilityCriterion, SuitabilitySubArea } from '../lib/workspace/suitabilityTypes';
-  import { blockText, checklistLabel, checklistStatusLabel, criterionLabel, criterionValue, exclusionText, pointsText, profileLabel, subAreaLabel, transitModesText } from '../lib/workspace/suitabilityText';
+  import { blockText, checklistLabel, checklistStatusLabel, criterionLabel, criterionValue, exclusionText, pointsText, profileLabel, subAreaLabel } from '../lib/workspace/suitabilityText';
 
   interface Props {
     open: boolean;
@@ -220,8 +220,14 @@
   const suitCols = $derived(suit ? [suit.subAreas.filter((a) => a.id === 'location' || a.id === 'environment'), suit.subAreas.filter((a) => a.id === 'risks' || a.id === 'planning')] : []);
   /** Quellen: jede einmal, mit Stand */
   const suitSources = $derived.by(() => {
+    // auf dem Blatt nur der Anbieter ohne Erläuterung nach „ – “ (Klammern bleiben: Lizenzhinweise wie CC BY 4.0), je Anbieter
+    // einmal; die Erläuterungen stehen im Reiter „Eignung“. Sonst lief die Quellenliste über den Blattrand
     const seen = new Map<string, string>();
-    for (const c of suitCrits) if (c.source && !seen.has(c.source.name)) seen.set(c.source.name, c.source.stand ? `${c.source.name} (${t('Status: {date}', { date: c.source.stand })})` : c.source.name);
+    for (const c of suitCrits) {
+      if (!c.source) continue;
+      const short = c.source.name.split(' – ')[0].trim();
+      if (!seen.has(short)) seen.set(short, c.source.stand ? `${short} (${c.source.stand})` : short);
+    }
     return [...seen.values()];
   });
   const suitPct = (v: number) => `${formatNumber(v * 100, 0)} %`;
@@ -804,7 +810,7 @@
                               {#each a.criteria as c (c.id)}
                                 <tr class:none={c.score === null}>
                                   <td>{criterionLabel(c.id)}<small class="w">{c.weight}</small></td>
-                                  <td class="r" class:excl={c.exclusion?.kind === 'found'}>{criterionValue(c)}{#if c.id === 'transit_frequency' && !c.missing && transitModesText(c.note)}<small class="sub">{transitModesText(c.note)}</small>{/if}</td>
+                                  <td class="r" class:excl={c.exclusion?.kind === 'found'}>{criterionValue(c)}</td>
                                   <td class="r">{suitPts(c)}</td>
                                 </tr>
                               {/each}
@@ -1537,18 +1543,33 @@
     align-items: start;
     min-height: 0;
   }
+  /* Stufe 3 brachte vier Zeilen dazu: feste Spalten (Kriterium breit, Punkte schmal), Werte dürfen umbrechen, damit beide Spalten auf das Blatt passen */
   .suit-tbl {
-    font-size: 12.5px;
+    font-size: 10.5px;
+    width: 100%;
+    table-layout: fixed;
   }
   .tbl.suit-tbl td,
   .tbl.suit-tbl th {
-    padding: 2px 8px 2px 0;
+    padding: 1px 8px 1px 0;
+  }
+  .tbl.suit-tbl td:first-child,
+  .tbl.suit-tbl th:first-child {
+    width: 58%;
+  }
+  .tbl.suit-tbl .grp-row td {
+    width: auto;
   }
   .tbl.suit-tbl .r {
-    white-space: nowrap;
     text-align: right;
     font-family: var(--font-family-mono);
-    font-size: 12px;
+    font-size: 10px;
+  }
+  .tbl.suit-tbl td.r:last-child,
+  .tbl.suit-tbl th.r:last-child {
+    width: 15%;
+    white-space: nowrap;
+    padding-right: 0;
   }
   .suit-tbl .grp-row td {
     padding-top: 8px;
@@ -1557,11 +1578,6 @@
   .suit-tbl .w {
     margin-left: 6px;
     font: 400 10.5px/1 var(--font-family-mono);
-    color: var(--ui-text-3);
-  }
-  .suit-tbl .sub {
-    display: block;
-    font-size: 10.5px;
     color: var(--ui-text-3);
   }
   .suit-tbl tr.none td {

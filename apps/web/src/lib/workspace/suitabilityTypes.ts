@@ -6,12 +6,13 @@
 // Stufe 2: Planungsrecht und Baupotenzial als vierter, gewichteter Teilbereich; Lärm mit lauter und ruhiger Seite; Prüfliste
 // Grundstück (Status offen / geprüft / Problem, „Problem“ sperrt wie ein Ausschlussgrund); Berichtsblatt „Eignungsprofil“.
 // Stufe 3: Besonnung des Baufelds (21.3./21.12.), Schulweg-Sicherheit (Querungen von Hauptstraßen, Familie), ÖPNV-Takt (GTFS).
+// Stufe 4: Denkmal aus Landesdiensten weiterer Länder, Störfall auch Hamburg und Saarland, Bergbau/Altbergbau Sachsen (Kriterium mining).
 //
 // Der Server rechnet alle drei Profile auf einmal (wenige Millisekunden); der Browser zeigt das gewählte. Texte setzt der Browser
 // (Kennungen statt Sätze), nur Quellennamen kommen als Eigennamen vom Server.
 
 /** Version des Verfahrens (Kurven, Gewichte, Kriterien); steht in der Antwort, damit Bericht und Vergleich sie nennen können */
-export const SUITABILITY_REVISION = 3;
+export const SUITABILITY_REVISION = 4;
 
 export type SuitabilityProfileId = 'family' | 'compact' | 'senior';
 export const SUITABILITY_PROFILE_IDS: readonly SuitabilityProfileId[] = ['family', 'compact', 'senior'];
@@ -51,6 +52,8 @@ export type CriterionId =
   | 'nature'
   | 'water_protection'
   | 'monument'
+  // Stufe 4: Bergbau/Altbergbau (Sachsen: Hohlraumkarte, Berechtsamskarte, Bergaufsicht des Oberbergamts)
+  | 'mining'
   | 'contamination'
   // Planungsrecht und Baupotenzial (Stufe 2)
   | 'planning_basis'
@@ -73,7 +76,8 @@ export type CriterionUnit = 'm' | 'db' | 'share' | 'count' | 'depth' | 'index' |
  * für dieses Land gibt es keinen angebundenen Dienst · no-answer = Dienst ohne Aussage für den Ort · not-available = in PLOTRA
  * noch keine Quelle (z. B. Altlasten) · no-massing = in der Variante noch kein Baukörper (keine BGF) · no-plot = kein Grundstück ·
  * no-crossing-data = Plan-Datei noch ohne Querungshilfen (vor dem Neuaufbau) · no-timetable = keine Fahrplandatei (GTFS) auf dem
- * Server · no-buildings = keine Umgebungsgebäude (weder im Projekt noch in der Plan-Datei) für die Besonnung
+ * Server · no-buildings = keine Umgebungsgebäude (weder im Projekt noch in der Plan-Datei) für die Besonnung · partial-coverage = der
+ * Landesdienst erfasst nur einen Teil des Landes bzw. der Objekte (Stufe 4, Denkmal): kein Treffer ist keine Freigabe
  */
 export type MissingReason =
   | 'pending'
@@ -87,7 +91,8 @@ export type MissingReason =
   | 'no-plot'
   | 'no-crossing-data'
   | 'no-timetable'
-  | 'no-buildings';
+  | 'no-buildings'
+  | 'partial-coverage';
 
 export interface CriterionSource {
   id: string;
@@ -131,7 +136,9 @@ export interface SuitabilityCriterion {
   sides?: { loud: CriterionSide; quiet: CriterionSide; loudShare: number };
   /**
    * Klasse: flood designated | hq100-open (HQ100, Festsetzung unbekannt) | hq100 | extreme | none · nature nsg | natura2000 | none ·
-   * water_protection zone-1-2 | zone-unknown | zone-3 | none · monument monument | area | none · seveso none (kein Betriebsbereich im
+   * water_protection zone-1-2 | zone-unknown | zone-3 | none · monument monument | area | none · mining cavity (Hohlraum, Grubenbaue,
+   * Sperrbereich am Grundstück) | restriction (Baubeschränkungsgebiet) | operation (aktiver Hauptbetriebsplan in der Nähe) | permit
+   * (Bewilligung/Bergwerkseigentum am Grundstück) | none · seveso none (kein Betriebsbereich im
    * Umkreis 3 km) · radon precaution (Radonvorsorgegebiet) · heavy_rain none (keine Fläche ≥ 10 cm) · Lage: none-in-area (kein Ziel
    * im Ausschnitt von 1,6 km) · planning_basis b-plan (§ 30) | inner (§ 34) | outer (§ 35) | unknown · access local | collector |
    * arterial | service | none
@@ -155,7 +162,8 @@ export interface SuitabilityCriterion {
   link?: 'reach' | 'layers';
   /**
    * Zusatzangaben: Lärm coverage ('agglomeration' | 'major-sources'), quietDistance (m zwischen lauter und ruhiger Messstelle),
-   * quietMissing; Seveso name; Haltestelle kind; floor_area gfa (m²), grz, units; plot_width depth (m), area (m²); frontage/access
+   * quietMissing; Seveso name, guidance (Achtungsabstand laut Land, m); Stufe 4: monument name (Treffer, „; “-getrennt), mining name,
+   * operationM (m zum nächsten aktiven Hauptbetriebsplan); Haltestelle kind; floor_area gfa (m²), grz, units; plot_width depth (m), area (m²); frontage/access
    * street (Name der Zufahrtsstraße); Stufe 3: school_route secured, unsecured, signals, marked, island (Anzahl je Hilfe),
    * securedPenalty (Abzug je gesicherter Querung), streets (gequerte Hauptstraßen, kommagetrennt); transit_frequency bus, tram,
    * subway, rail, other (Abfahrten je Stunde), lines_<Verkehrsmittel> (Liniennamen, kommagetrennt), stops (Stationen), refDate

@@ -68,6 +68,8 @@ export function criterionLabel(id: CriterionId): string {
       return t('Water protection area');
     case 'monument':
       return t('Listed monument');
+    case 'mining':
+      return t('Mining and old mining');
     case 'contamination':
       return t('Contaminated land');
     case 'planning_basis':
@@ -143,7 +145,8 @@ export function missingLabel(r: MissingReason): string {
     'no-plot': t('no site boundary'),
     'no-crossing-data': t('crossing data missing (plan file not yet rebuilt)'),
     'no-timetable': t('timetable data missing'),
-    'no-buildings': t('no neighbouring buildings loaded')
+    'no-buildings': t('no neighbouring buildings loaded'),
+    'partial-coverage': t('service covers only part of the state – no hit is not an all-clear')
   }[r];
 }
 
@@ -159,6 +162,10 @@ const CLASS_LABEL: Record<string, () => string> = {
   'zone-3': () => t('zone III'),
   monument: () => t('monument on the site'),
   area: () => t('monument area or ensemble'),
+  cavity: () => t('underground cavities or mine workings at the site'),
+  restriction: () => t('mining building restriction area at the site'),
+  operation: () => t('active mining operation nearby'),
+  permit: () => t('mining permit or mining property at the site'),
   'b-plan': () => t('§ 30: within a binding land-use plan'),
   inner: () => t('§ 34: built-up area'),
   outer: () => t('outer area (§ 35) – clarify whether building is permitted'),
@@ -297,6 +304,14 @@ export function criterionDetail(c: SuitabilityCriterion): string {
   if (c.id === 'plot_width' && !c.missing && c.note) return t('depth {d} m · area {a} m²', { d: formatNumber(Number(c.note.depth ?? 0), 0), a: formatNumber(Number(c.note.area ?? 0), 0) });
   if ((c.id === 'frontage' || c.id === 'access') && !c.missing && c.note?.street) return String(c.note.street);
   if (c.id === 'planning_basis' && !c.missing) return t('hint from the site analysis, not an official statement');
+  // Stufe 4: Name des Treffers (Eigenname aus dem Landesdienst), Achtungsabstand laut Land, nächster aktiver Bergbaubetrieb
+  if ((c.id === 'monument' || c.id === 'mining' || c.id === 'seveso') && !c.missing && c.note) {
+    const p: string[] = [];
+    if (c.note.name) p.push(String(c.note.name));
+    if (c.id === 'seveso' && c.note.guidance !== undefined) p.push(t('separation distance stated by the state: {d}', { d: dist(Number(c.note.guidance)) }));
+    if (c.id === 'mining' && c.note.operationM !== undefined && c.valueClass !== 'operation') p.push(t('active mining operation {d} away', { d: dist(Number(c.note.operationM)) }));
+    return p.join(' · ');
+  }
   return '';
 }
 

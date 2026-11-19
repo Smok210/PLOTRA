@@ -1,0 +1,21 @@
+
+  {
+    "type": "FeatureCollection",
+    "features": [
+      {
+        "type": "Feature",
+        "geometry": null,
+        "properties": {
+          "OBJECTID": "76501",
+          "DESIGNATION": "Kulturdenkmal",
+          "SITENAME": "Kulturdenkmal Frauenkirche [Kirche mit Ausstattung]",
+          "DESIGNATIONSCHEME": "nationalMonumentsRecord",
+          "PROTCLASS": "cultural",
+          "ID_LOCALID": "0050_01_1854338_09213916",
+          "ID_NAMESPACE": "DE.SN.PS"
+        },
+        "layerName": "Kulturdenkmale_Flaeche"	
+      }
+    ]
+  }
+  

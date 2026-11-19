@@ -2,7 +2,8 @@
 // am Grundstück), Umweltdaten am Grundstück (Lärmkarte laut/ruhig, Gefahrendienste, siteEnvironment.ts), Standortanalyse
 // (Schutzgebiete, Denkmal, planungsrechtlicher Hinweis, Rückfall Hochwasser), Grundstücksring (Zuschnitt), Kennzahlen der Variante
 // (BGF, GFZ) und Prüfliste; Stufe 3 Besonnung des Baufelds (plotSun.ts), Querungen auf dem Schulweg (schoolRoute.ts) und
-// Abfahrten 7–9 Uhr (gtfs.ts). Keine Abfragen, keine Datenbank – testbar mit Fixtures (test/suitability.test.ts).
+// Abfahrten 7–9 Uhr (gtfs.ts); Stufe 4 Denkmal und Bergbau aus Landesdiensten am Grundstück (stateSources.ts), Störfall auch Hamburg
+// und Saarland (hazards.ts). Keine Abfragen, keine Datenbank – testbar mit Fixtures (test/suitability.test.ts).
 //
 // Regeln (Konzept §3):
 // - Jedes Kriterium hat eine feste Kurve (Stützpunkte, stückweise linear) bzw. Klassennoten – die Tabelle PROFILES unten ist die
@@ -17,6 +18,7 @@
 import type { EnvSource, SiteHazards } from '../environment/types.js';
 import type { Point2 } from '../geo.js';
 import type { SiteMap, StreetClass } from './mapTypes.js';
+import type { PlotMining, PlotMonument } from './stateSources.js';
 import type { Planning, PlanningHit, PoiCategory } from './types.js';
 import {
   CHECKLIST_GROUP,
@@ -80,6 +82,7 @@ export const CLASS_SCORES = {
   nature: { nsg: 0, natura2000: 40, none: 100 },
   water_protection: { 'zone-1-2': 0, 'zone-unknown': 0, 'zone-3': 50, none: 100 },
   monument: { monument: 0, area: 50, none: 100 },
+  mining: { cavity: 0, restriction: 20, operation: 50, permit: 70, none: 100 },
 } as const satisfies Partial<Record<CriterionId, Record<string, number>>>;
 /** Klassen, die Ausschlussgrund sind (Konzept §3.3) */
 export const EXCLUSION_CLASSES: Partial<Record<CriterionId, readonly string[]>> = {
@@ -87,6 +90,7 @@ export const EXCLUSION_CLASSES: Partial<Record<CriterionId, readonly string[]>> 
   nature: ['nsg'],
   water_protection: ['zone-1-2', 'zone-unknown'],
   monument: ['monument'],
+  mining: ['cavity', 'restriction'],
   planning_basis: ['outer'],
 };
 /** Kriterien, deren Fehlen die Gesamtnote sperrt (sie können Ausschlussgrund sein) */
@@ -123,7 +127,9 @@ const RISKS: CriterionDef[] = [
   { id: 'flood', weight: 30 },
   { id: 'heavy_rain', weight: 15, curve: [[0.1, 100], [0.3, 80], [0.5, 50], [1, 15], [2, 0]] },
   { id: 'radon', weight: 10, curve: [[20, 100], [44, 70], [100, 20]] },
-  { id: 'seveso', weight: 15, curve: [[SEVESO_EXCLUSION_M, 0], [1500, 100]] },
+  // Stufe 4: Störfall 15 → 10, dafür Bergbau 5 (fehlt außerhalb Sachsens; so bleibt die Datenbasis dort bei 70 %)
+  { id: 'seveso', weight: 10, curve: [[SEVESO_EXCLUSION_M, 0], [1500, 100]] },
+  { id: 'mining', weight: 5 },
   { id: 'nature', weight: 10 },
   { id: 'water_protection', weight: 5 },
   { id: 'monument', weight: 10 },
@@ -282,6 +288,10 @@ export interface PlotEnvironment {
   computedAt: string;
   hazards?: SiteHazards;
   noise?: PlotNoise;
+  /** Stufe 4: Denkmal aus Landesdiensten am Grundstück (stateSources.ts); fehlt ohne Dienst für das Land (BY/BE: Standortanalyse) */
+  monument?: PlotMonument;
+  /** Stufe 4: Bergbau/Altbergbau (Sachsen, Oberbergamt) */
+  mining?: PlotMining;
   /** Dienste mit Zustand (ok/Grund); Gefahren-Ids wie hazards.ts, Lärm 'uba-noise' */
   sources: EnvSource[];
 }
@@ -827,16 +837,67 @@ function radonRaw(inp: SuitabilityInputs): Raw {
   return { unit: 'index', value: r.potential, ...(r.precautionArea ? { valueClass: 'precaution', cap: RADON_PRECAUTION_MAX } : {}), classes, source };
 }
 
+/** Störfalldienste der Länder (hazards.ts) */
+const SEVESO_SOURCES: Record<string, string> = {
+  'hazards-sn-stoerfall': 'LfULG Sachsen, Betriebsbereiche nach Störfall-Verordnung',
+  'hazards-hh-stoerfall': 'Hamburg BUE, Störfallbetriebe',
+  'hazards-sl-stoerfall': 'Saarland LUA, Seveso-Betriebsbereiche',
+};
+
+/**
+ * Störfall (Stufe 4: Sachsen, Hamburg, Saarland). Ausschlussgrund ≤ SEVESO_EXCLUSION_M oder innerhalb des Achtungsabstands, den das
+ * Land nennt (Saarland). Ohne Dienst für alle Länder im Umkreis von 1,5 km fehlt der Wert.
+ */
 function sevesoRaw(inp: SuitabilityInputs): Raw {
-  const s = envSource(inp.environment, 'hazards-sn-stoerfall');
-  const source: CriterionSource = { id: 'hazards-sn-stoerfall', name: 'LfULG Sachsen, Betriebsbereiche nach Störfall-Verordnung (Umkreis 3 km)' };
+  const used = Object.keys(SEVESO_SOURCES).map((id) => envSource(inp.environment, id)).filter((x): x is EnvSource => !!x);
+  const source: CriterionSource = used.length
+    ? { id: used.length === 1 ? used[0]!.id : 'hazards-stoerfall', name: `${used.map((u) => SEVESO_SOURCES[u.id]).join('; ')} (Umkreis 3 km)` }
+    : { id: 'seveso', name: 'Betriebsbereiche nach Störfall-Verordnung' };
   if (!inp.environment) return missingRaw('m', inp.environmentMissing ?? 'pending', source);
-  // nur Sachsen hat einen angebundenen Dienst
-  if (!s) return missingRaw('m', 'not-in-state', { id: 'seveso', name: 'Betriebsbereiche nach Störfall-Verordnung' });
-  if (!s.ok) return missingRaw('m', 'service-failed', source);
+  if (!used.length) return missingRaw('m', 'not-in-state', source);
+  if (used.some((u) => !u.ok)) return missingRaw('m', 'service-failed', source);
   const sv = inp.environment.hazards?.seveso;
   if (!sv) return { unit: 'm', value: null, valueClass: 'none', classScore: 100, source };
-  return { unit: 'm', value: sv.distanceM, source, excluded: sv.distanceM <= SEVESO_EXCLUSION_M };
+  const inside = sv.guidanceDistanceM !== undefined && sv.distanceM <= sv.guidanceDistanceM;
+  const note = { ...(sv.name ? { name: sv.name } : {}), ...(sv.guidanceDistanceM !== undefined ? { guidance: sv.guidanceDistanceM } : {}) };
+  return { unit: 'm', value: sv.distanceM, source, excluded: sv.distanceM <= SEVESO_EXCLUSION_M || inside, ...(Object.keys(note).length ? { note } : {}) };
+}
+
+const MONUMENT_SOURCE_IDS = /^denkmal-/;
+
+/** Denkmal: Landesdienste am Grundstück (Stufe 4), sonst Standortanalyse (Bayern, Berlin) */
+function monumentRaw(inp: SuitabilityInputs): Raw {
+  const classes: Record<string, number> = { ...CLASS_SCORES.monument };
+  const env = inp.environment;
+  const m = env?.monument;
+  const srcs = (env?.sources ?? []).filter((s) => MONUMENT_SOURCE_IDS.test(s.id));
+  if (m) {
+    const used = srcs.filter((s) => m.sourceIds.includes(s.id));
+    const source: CriterionSource = { id: used.length === 1 ? used[0]!.id : 'denkmal', name: `${used.map((s) => s.name_de.replace(/, Datenbezug.*$/, '')).join('; ') || 'Denkmaldienst des Landes'} – am Grundstück` };
+    const note = m.names?.length ? { name: m.names.join('; ') } : undefined;
+    if (m.cls === 'none' && m.partial) return { ...missingRaw('class', 'partial-coverage', source), classes };
+    return { unit: 'class', value: null, valueClass: m.cls, classScore: classes[m.cls], classes, source, excluded: EXCLUSION_CLASSES.monument!.includes(m.cls), ...(note ? { note } : {}) };
+  }
+  const viaPlanning = planningClassRaw(inp, 'monument', MONUMENT_LAYERS, monumentClass, 'not-in-state');
+  if (!viaPlanning.missing || viaPlanning.missing !== 'not-in-state') return viaPlanning;
+  // kein Katalogdienst: Landesdienst ausgefallen, Umweltdaten noch offen oder kein Dienst für das Land
+  if (!env) return { ...missingRaw('class', inp.environmentMissing ?? 'pending'), classes };
+  if (srcs.some((s) => !s.ok)) return { ...missingRaw('class', 'service-failed', { id: 'denkmal', name: srcs.map((s) => s.name_de.replace(/, Datenbezug.*$/, '')).join('; ') }), classes };
+  return viaPlanning;
+}
+
+/** Bergbau/Altbergbau (Stufe 4, Sachsen): Hohlraum/Sperrbereich und Baubeschränkungsgebiet am Grundstück sind Ausschlussgründe */
+function miningRaw(inp: SuitabilityInputs): Raw {
+  const classes: Record<string, number> = { ...CLASS_SCORES.mining };
+  const env = inp.environment;
+  const srcs = (env?.sources ?? []).filter((s) => s.id.startsWith('mining-'));
+  const source: CriterionSource = { id: 'mining-sn', name: 'Sächsisches Oberbergamt: Hohlraumkarte, Berechtsamskarte, Bergaufsicht – am Grundstück' };
+  if (!env) return { ...missingRaw('class', inp.environmentMissing ?? 'pending', source), classes };
+  if (!srcs.length) return { ...missingRaw('class', 'not-in-state', { id: 'mining', name: 'Bergbaudienste der Länder' }), classes };
+  if (srcs.some((s) => !s.ok) || !env.mining) return { ...missingRaw('class', 'service-failed', source), classes };
+  const m = env.mining;
+  const note = { ...(m.names?.length ? { name: m.names.join('; ') } : {}), ...(m.operationM !== undefined ? { operationM: m.operationM } : {}) };
+  return { unit: 'class', value: null, valueClass: m.cls, classScore: classes[m.cls], classes, source, excluded: EXCLUSION_CLASSES.mining!.includes(m.cls), ...(Object.keys(note).length ? { note } : {}) };
 }
 
 const NATURE_LAYERS = ['germany-protected-areas'];
@@ -900,7 +961,9 @@ function riskRaw(id: CriterionId, inp: SuitabilityInputs): Raw {
     case 'water_protection':
       return planningClassRaw(inp, 'water_protection', WATER_LAYERS, waterZoneClass, 'service-failed');
     case 'monument':
-      return planningClassRaw(inp, 'monument', MONUMENT_LAYERS, monumentClass, 'not-in-state');
+      return monumentRaw(inp);
+    case 'mining':
+      return miningRaw(inp);
     case 'contamination':
       return missingRaw('class', 'not-available', { id: 'contamination', name: 'Altlastenkataster des Landes (in PLOTRA nicht angebunden)' });
     default:

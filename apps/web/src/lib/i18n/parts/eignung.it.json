@@ -170,5 +170,14 @@
  "−{n} points per secured crossing": "−{n} punti per attraversamento protetto",
  "on average {h} of {free} possible · grid {s} m, {n} points, {b} neighbouring buildings{plan}": "in media {h} su {free} possibili · griglia {s} m, {n} punti, {b} edifici vicini{plan}",
  "heights estimated from storeys": "altezze stimate dal numero di piani",
- "beyond the 3D surroundings heights estimated from storeys": "fuori dall’intorno 3D altezze stimate dal numero di piani"
+ "beyond the 3D surroundings heights estimated from storeys": "fuori dall’intorno 3D altezze stimate dal numero di piani",
+ "Mining and old mining": "Attività mineraria e miniere dismesse",
+ "service covers only part of the state – no hit is not an all-clear": "il servizio copre solo parte del Land – nessun risultato non è un via libera",
+ "underground cavities or mine workings at the site": "cavità sotterranee o lavori minerari sul lotto",
+ "mining building restriction area at the site": "area con limitazioni edilizie (miniere) sul lotto",
+ "active mining operation nearby": "attività mineraria attiva nelle vicinanze",
+ "mining permit or mining property at the site": "concessione o proprietà mineraria sul lotto",
+ "separation distance stated by the state: {d}": "distanza di sicurezza indicata dal Land: {d}",
+ "active mining operation {d} away": "attività mineraria attiva a {d}",
+ "Public transport frequency: {n} departures/h (weekdays 7–9 am)": "Frequenza del trasporto pubblico: {n} partenze/h (feriali 7–9)"
 }

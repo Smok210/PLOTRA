@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<msGMLOutput 
+	 xmlns:gml="http://www.opengis.net/gml"
+	 xmlns:xlink="http://www.w3.org/1999/xlink"
+	 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<Denkmal-mit-Flaechencharakter_layer>
+	<gml:name>Denkmal mit Flächencharakter</gml:name>
+		<Denkmal-mit-Flaechencharakter_feature>
+			<gml:boundedBy>
+				<gml:Box srsName="EPSG:4326">
+					<gml:coordinates>12.557415,52.411015 12.571764,52.417050</gml:coordinates>
+				</gml:Box>
+			</gml:boundedBy>
+			<gid>42</gid>
+			<gml_id>93975d09-5e29-4742-8d9a-1427c512dcb6</gml_id>
+			<datensatzn>09145198</datensatzn>
+			<listentext>Dominsel</listentext>
+			<kreis>Brandenburg</kreis>
+			<gemeinde>Brandenburg an der Havel</gemeinde>
+			<plz>14776</plz>
+			<ort>Brandenburg</ort>
+			<adresse></adresse>
+			<datierungen></datierungen>
+		</Denkmal-mit-Flaechencharakter_feature>
+	</Denkmal-mit-Flaechencharakter_layer>
+	<Baudenkmal-Polygon_layer>
+	<gml:name>Baudenkmal, Polygon</gml:name>
+		<Baudenkmal-Polygon_feature>
+			<gml:boundedBy>
+				<gml:Box srsName="EPSG:4326">
+					<gml:coordinates>12.566838,52.415108 12.567901,52.415448</gml:coordinates>
+				</gml:Box>
+			</gml:boundedBy>
+			<gid>1326</gid>
+			<gml_id>fb6c2fb2-98e9-423c-94ca-468740b30095</gml_id>
+			<datensatzn>09145180</datensatzn>
+			<listentext>Dom</listentext>
+			<kreis>Brandenburg</kreis>
+			<gemeinde>Brandenburg an der Havel</gemeinde>
+			<plz>14776</plz>
+			<ort>Brandenburg</ort>
+			<adresse>Burghof</adresse>
+			<datierungen>Datierung 1165, Umbau 1286/1315, Umbau 1377/1389, Umbau 1401/1500, Umbau 1701/1800, Restaurierung 1836 &amp; 1848-1850 &amp; 1868 &amp; 1927 &amp; 1938 &amp; 1961-1965</datierungen>
+		</Baudenkmal-Polygon_feature>
+	</Baudenkmal-Polygon_layer>
+</msGMLOutput>

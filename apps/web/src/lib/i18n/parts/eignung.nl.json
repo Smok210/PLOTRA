@@ -170,5 +170,14 @@
  "−{n} points per secured crossing": "−{n} punten per beveiligde oversteek",
  "on average {h} of {free} possible · grid {s} m, {n} points, {b} neighbouring buildings{plan}": "gemiddeld {h} van {free} mogelijk · raster {s} m, {n} punten, {b} buurgebouwen{plan}",
  "heights estimated from storeys": "hoogtes geschat uit het aantal bouwlagen",
- "beyond the 3D surroundings heights estimated from storeys": "buiten de 3D-omgeving hoogtes geschat uit het aantal bouwlagen"
+ "beyond the 3D surroundings heights estimated from storeys": "buiten de 3D-omgeving hoogtes geschat uit het aantal bouwlagen",
+ "Mining and old mining": "Mijnbouw en oude mijnbouw",
+ "service covers only part of the state – no hit is not an all-clear": "dienst dekt slechts een deel van de deelstaat – geen treffer is geen vrijgave",
+ "underground cavities or mine workings at the site": "ondergrondse holtes of mijngangen op het perceel",
+ "mining building restriction area at the site": "bouwbeperkingsgebied (mijnbouw) op het perceel",
+ "active mining operation nearby": "actief mijnbouwbedrijf in de buurt",
+ "mining permit or mining property at the site": "mijnbouwvergunning of mijneigendom op het perceel",
+ "separation distance stated by the state: {d}": "aandachtsafstand volgens deelstaat: {d}",
+ "active mining operation {d} away": "actief mijnbouwbedrijf op {d}",
+ "Public transport frequency: {n} departures/h (weekdays 7–9 am)": "Ov-frequentie: {n} vertrekken/u (werkdagen 7–9 uur)"
 }

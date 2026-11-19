@@ -170,5 +170,14 @@
  "−{n} points per secured crossing": "−{n} poäng per säkrad korsning",
  "on average {h} of {free} possible · grid {s} m, {n} points, {b} neighbouring buildings{plan}": "i genomsnitt {h} av {free} möjliga · rutnät {s} m, {n} punkter, {b} grannbyggnader{plan}",
  "heights estimated from storeys": "höjder uppskattade från antal våningar",
- "beyond the 3D surroundings heights estimated from storeys": "utanför 3D-omgivningen höjder uppskattade från antal våningar"
+ "beyond the 3D surroundings heights estimated from storeys": "utanför 3D-omgivningen höjder uppskattade från antal våningar",
+ "Mining and old mining": "Gruvdrift och äldre gruvdrift",
+ "service covers only part of the state – no hit is not an all-clear": "tjänsten täcker bara en del av delstaten – ingen träff är ingen friklassning",
+ "underground cavities or mine workings at the site": "underjordiska hålrum eller gruvorter på tomten",
+ "mining building restriction area at the site": "byggbegränsningsområde (gruvdrift) på tomten",
+ "active mining operation nearby": "aktiv gruvdrift i närheten",
+ "mining permit or mining property at the site": "bearbetningskoncession eller gruvegendom på tomten",
+ "separation distance stated by the state: {d}": "skyddsavstånd enligt delstaten: {d}",
+ "active mining operation {d} away": "aktiv gruvdrift på {d} avstånd",
+ "Public transport frequency: {n} departures/h (weekdays 7–9 am)": "Kollektivtrafikturtäthet: {n} avgångar/h (vardagar 7–9)"
 }
