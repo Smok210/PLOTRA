@@ -5,7 +5,7 @@
   // Themenfarben weiterhin – Papier hat keine Chips, sheetExport sheetLegend.) Die Zeichen nutzen dieselben Klassen wie der
   // Plan, damit Legende und Plan nie auseinanderlaufen.
   import type { MapView } from '../../../lib/workspace/siteMap.svelte';
-  import type { TravelMode } from '../../../lib/workspace/siteMapTypes';
+  import { ISO_MINUTES, type TravelMode } from '../../../lib/workspace/siteMapTypes';
   import { AIR_RINGS } from '../../../lib/workspace/siteMapDraw';
   import { formatNumber } from '../../../lib/util/math';
   import { t } from '../../../lib/i18n/index.svelte';
@@ -60,7 +60,7 @@
     switch (view) {
       case 'reach':
         return [
-          { svg: '<path d="M1 6h24" class="iso"/>', label: mode === 'walk' ? t('Walking time (min)') : t('Cycling time (min)') },
+          { svg: '<path d="M1 6h24" class="iso"/>', label: mode === 'walk' ? t('Reach on foot: {list} min', { list: ISO_MINUTES.walk.join(' / ') }) : t('Reach by bike: {list} min', { list: ISO_MINUTES.bike.join(' / ') }) },
           ...(rings ? [{ svg: '<circle cx="13" cy="6" r="5.5" class="ring"/>', label: t('Straight line {list} m', { list: AIR_RINGS.map((r) => formatNumber(r, 0)).join(' / ') }) }] : []),
           plot,
           { svg: '<circle cx="13" cy="6" r="4.5" class="m-tree"/>', label: t('Green, trees') },

@@ -207,8 +207,9 @@
 
       {#if siteMap.view === 'reach'}
         <header class="h">
-          <h3>{mode === 'walk' ? t('Reachable on foot') : t('Reachable by bike')}</h3>
-          <small>{t('Destinations within reach along the path network')}</small>
+          <!-- Minuten und Tempo im Titel: das Rad rechnet mit kürzeren Zeiten (2 / 4 / 6 min) als zu Fuß (5 / 10 / 15 min) -->
+          <h3>{mode === 'walk' ? t('Reachable on foot in {list} min', { list: bands.join(' / ') }) : t('Reachable by bike in {list} min', { list: bands.join(' / ') })}</h3>
+          <small>{t('Destinations along the path network, {speed} km/h', { speed: formatNumber(SPEED_KMH[mode], Number.isInteger(SPEED_KMH[mode]) ? 0 : 1) })}</small>
         </header>
         <div class="stats">
           {#each bands as b, i (b)}
