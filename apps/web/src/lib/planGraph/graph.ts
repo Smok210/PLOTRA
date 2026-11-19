@@ -30,6 +30,13 @@ export interface GWall {
   trimA: number;
   trimB: number;
   unitId?: string;
+  /**
+   * Achse der Modellwand, wenn sie neben der Knotenachse liegt (schiefe Pläne: Wandenden, die der Aufbau an einen versetzten
+   * Knoten gelegt hat): Punkt p und Richtung d (a → b) sowie die Knotenachse beim Aufbau (A, B). Solange die Wand auf dieser
+   * Knotenachse bleibt (auch geteilt bzw. längs gestreckt), liegen Wandkörper und lichte Fläche auf der Modellachse – wie im
+   * Generator; ändert eine Operation die Achse, gilt die Knotenachse.
+   */
+  mline?: { p: Pt; d: Pt; A: Pt; B: Pt };
 }
 export interface WallGraph {
   nodes: Map<string, GNode>;
@@ -70,7 +77,7 @@ const PARALLEL_SIN = 0.2;
  */
 export function buildGraph(walls: readonly WallLike[]): WallGraph {
   const ws = walls.filter((w) => dist(w.a, w.b) > 1e-6);
-  const ends: { w: WallLike; end: 'a' | 'b'; p: Pt }[] = [];
+  const ends: { w: WallLike; end: 'a' | 'b'; p: Pt; /** Stoß an Wand ws[host]: T (Achsschnitt) bzw. an deren Ende */ host?: number; hostEnd?: 'a' | 'b' }[] = [];
   const pending: number[] = [];
   for (const w of ws) {
     for (const end of ['a', 'b'] as const) {
@@ -78,8 +85,9 @@ export function buildGraph(walls: readonly WallLike[]): WallGraph {
       const other = end === 'a' ? w.b : w.a;
       const u = unit(sub(E, other)); // nach außen
       // 1. an einer querenden Wand: Achsschnitt (kleinste Änderung)
-      let p: Pt | null = null, bestExt = Infinity;
-      for (const o of ws) {
+      let p: Pt | null = null, bestExt = Infinity, host = -1, hostEnd: 'a' | 'b' | undefined;
+      for (let oi = 0; oi < ws.length; oi++) {
+        const o = ws[oi]!;
         if (o === w) continue;
         const ou = unit(sub(o.b, o.a));
         if (Math.abs(cross(u, ou)) < PARALLEL_SIN) continue;
@@ -92,10 +100,16 @@ export function buildGraph(walls: readonly WallLike[]): WallGraph {
         const tx = onSeg(o.a, o.b, X).t;
         if (tx < -END_TOL_M || tx > l.len + END_TOL_M) continue;
         const ext = dot(sub(X, E), u);
-        if (Math.abs(ext) < Math.abs(bestExt)) { bestExt = ext; p = X; }
+        if (Math.abs(ext) < Math.abs(bestExt)) {
+          bestExt = ext; host = oi;
+          // knapp hinter dem Ende der anderen Wand (gedrehte Teile schiefer Pläne, Versatz bis END_TOL_M): an deren Ende, sonst
+          // läge der Knoten neben ihrer Achse und die Fläche liefe aus
+          hostEnd = tx < 0 ? 'a' : tx > l.len ? 'b' : undefined;
+          p = hostEnd ? o[hostEnd] : X;
+        }
       }
       if (!p) pending.push(ends.length);
-      ends.push({ w, end, p: p ?? E });
+      ends.push({ w, end, p: p ?? E, ...(host >= 0 ? { host, ...(hostEnd ? { hostEnd } : {}) } : {}) });
     }
   }
   // 2. sonst an das (schon gefangene) Ende einer anderen Wand: gerader Stoß mit kleiner Lücke, oder ein Ende im Körper einer Wand
@@ -136,6 +150,28 @@ export function buildGraph(walls: readonly WallLike[]): WallGraph {
     }
     if (best) e.p = best;
   }
+  // 4. Stöße an Wänden, deren Enden in Schritt 2/3 verlegt wurden (schiefe Pläne: Achse leicht gedreht bzw. versetzt): auf die
+  //    endgültige Achse der anderen Wand nachführen, sonst läge der T-Knoten neben ihr und die Fläche liefe aus
+  for (let round = 0; round < 3; round++) {
+    let moved = false;
+    for (const e of ends) {
+      if (e.host === undefined) continue;
+      const ha = ends[2 * e.host]!.p, hb = ends[2 * e.host + 1]!.p;
+      let to: Pt | null;
+      if (e.hostEnd) to = e.hostEnd === 'a' ? ha : hb;
+      else {
+        const other = e.end === 'a' ? e.w.b : e.w.a;
+        const u = unit(sub(e.w[e.end], other));
+        to = lineX(e.w[e.end], u, ha, unit(sub(hb, ha)));
+        if (!to) continue;
+        const l = onSeg(ha, hb, to);
+        if (l.t < -END_TOL_M || l.t > l.len + END_TOL_M) continue;
+        if (l.t < 0) to = ha; else if (l.t > l.len) to = hb;
+      }
+      if (dist(to, e.p) > 1e-7) { e.p = [to[0], to[1]]; moved = true; }
+    }
+    if (!moved) break;
+  }
   // Knoten: nahe Punkte zusammenfassen (erster Punkt der Gruppe gilt)
   const nodes = new Map<string, GNode>();
   const nodeList: GNode[] = [];
@@ -153,6 +189,10 @@ export function buildGraph(walls: readonly WallLike[]): WallGraph {
     const na = nodeOf(ea.p), nb = nodeOf(eb.p);
     if (na === nb) continue;
     const d = unit(sub(nb.p, na.p));
+    // Modellachse neben der Knotenachse (mehr als 0,5 mm an einem Ende)?
+    const md = unit(sub(w.b, w.a));
+    const offA = Math.abs(cross(d, sub(w.a, na.p))), offB = Math.abs(cross(d, sub(w.b, na.p)));
+    const mline = offA > 5e-4 || offB > 5e-4 ? { p: [w.a[0], w.a[1]] as Pt, d: md, A: na.p, B: nb.p } : undefined;
     gw.set(w.id, {
       id: w.id,
       a: na.id,
@@ -164,17 +204,32 @@ export function buildGraph(walls: readonly WallLike[]): WallGraph {
       ...(w.parent ? { parent: w.parent } : {}),
       trimA: r4(dot(sub(w.a, na.p), d)),
       trimB: r4(dot(sub(nb.p, w.b), d)),
-      ...(w.unitId ? { unitId: w.unitId } : {})
+      ...(w.unitId ? { unitId: w.unitId } : {}),
+      ...(mline ? { mline } : {})
     });
   }
   return { nodes, walls: gw };
 }
 
-/** Modellpunkte a und b einer Wand des Graphen (Knoten ± Trim längs der Achse) */
+/** Modellpunkte a und b einer Wand des Graphen (Knoten ± Trim längs der Achse; auf der Modellachse, solange sie gilt) */
 export function wallEnds(g: WallGraph, w: GWall): { a: Pt; b: Pt } {
   const A = g.nodes.get(w.a)!.p, B = g.nodes.get(w.b)!.p;
   const d = unit(sub(B, A));
-  return { a: add(A, mul(d, w.trimA)), b: sub(B, mul(d, w.trimB)) };
+  const a = add(A, mul(d, w.trimA)), b = sub(B, mul(d, w.trimB));
+  const ml = modelLine(g, w);
+  if (!ml) return { a, b };
+  const proj = (q: Pt): Pt => add(ml.p, mul(ml.d, dot(sub(q, ml.p), ml.d)));
+  return { a: proj(a), b: proj(b) };
+}
+
+/** gültige Modellachse einer Wand (Punkt, Richtung a → b) – nur, solange beide Knoten auf der Knotenachse beim Aufbau liegen */
+export function modelLine(g: WallGraph, w: GWall): { p: Pt; d: Pt } | null {
+  const m = w.mline;
+  if (!m) return null;
+  const e = unit(sub(m.B, m.A));
+  // 0,2 mm: neue Knoten werden auf 0,1 mm gerundet (Teilen)
+  for (const id of [w.a, w.b]) { const q = g.nodes.get(id)!.p; if (Math.abs(cross(e, sub(q, m.A))) > 2e-4) return null; }
+  return { p: m.p, d: m.d };
 }
 
 /** Achse einer Wand von Knoten zu Knoten */

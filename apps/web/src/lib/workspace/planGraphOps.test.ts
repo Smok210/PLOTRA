@@ -3,11 +3,12 @@
 
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { applyPlanOps, compactOps, type PlanOp } from './planEdit';
-import { graphCapable, graphNodes, wallAddLine } from './planGraphOps';
+import { applyPlanOps, compactOps, dtoRoomOf, type PlanOp } from './planEdit';
+import { graphCapable, graphMismatches, graphNodes, wallAddLine } from './planGraphOps';
 import { moveWall as legacyMoveWall, isEditableWall, polyArea, wallChain, wallMoveRange, WALL_GRID_M } from './planWall';
 import { addWall as legacyAddWall, isRemovableWall as legacyRemovable, removeWall as legacyRemoveWall } from './planRoomEdit';
 import { buildGraph, hostOf } from '../planGraph/graph';
+import { lastGraphFailure } from '../planGraph/sync';
 import type { FpModel, FpModelPt, FpVariant } from './floorPlanDto';
 import { transferOps } from './planEditor.svelte';
 import { describeOps } from './planOpLabels';
@@ -16,6 +17,7 @@ const load = (name: string): FpVariant => JSON.parse(readFileSync(new URL(`./__f
 const neustadt = load('planModel-zeile-neustadt');
 const haus2 = load('planModel-zeile-haus2');
 const ecke84 = load('planModel-g3-block2-ecke-84grad');
+const FIXTURES = ['planModel-zeile-neustadt', 'planModel-zeile-haus2', 'planModel-staging-848a', 'planModel-gerade', 'planModel-stufe1', 'planModel-stufe2', 'planModel-stufe4', 'planModel-g3-block2-ecke-84grad', 'planModel-g3-block3-gebaeudefuge'] as const;
 const part = (v: FpVariant): FpModel => (v.model as FpModel[])[0]!;
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
@@ -29,10 +31,20 @@ function drawThrough(v: FpVariant, roomId: string, deg: number, at?: FpModelPt):
 }
 
 describe('Wandgraph im Editor', () => {
-  it('Fixtures, die der Graph genau wiedergibt, rechnen über ihn; schiefe Ecken mit anders geschnittenen Polygonen nicht', () => {
-    expect(graphCapable(part(neustadt), neustadt.units)).toBe(true);
-    expect(graphCapable(part(haus2), haus2.units)).toBe(true);
-    expect(graphCapable(part(ecke84), ecke84.units)).toBe(false);
+  it('alle Fixtures (auch schiefe: 84°-Ecke, Gebäudefuge, Stufen 1/2/4) rechnen über den Graphen; Räume bis 1 dm² genau', () => {
+    for (const name of FIXTURES) {
+      const v = load(name);
+      for (const p of v.model as FpModel[]) {
+        expect(graphCapable(p, v.units ?? []), name).toBe(true);
+        const mm = graphMismatches(p, v.units ?? []);
+        // Stufe 2 (DTO 29, vor G3): das Modell hat Lücken (Wände bis 9 cm neben ihrem Knoten), die Modellflächen kommen aus der Teilung
+        // und weichen von den eigenen Wänden um 0,6–49 dm² ab (r10 Flur: Fläche der Teilung reicht nicht bis zur Wand). Der Graph
+        // schließt die Lücken; diese vier Räume behalten Polygon und Fläche des Generators, solange keine Operation sie ändert –
+        // Operationen, die sie ändern, rechnen dort mit Polygonen (wall.move/remove/add) bzw. werden abgelehnt (neue Operationen).
+        if (name === 'planModel-stufe2') expect(mm.map((m) => m.roomId).sort()).toEqual(['r10', 'r13', 'r18', 'r9']);
+        else expect(mm, name).toEqual([]);
+      }
+    }
   });
 
   it('1-Zi → 2-Zi: freie Wand (93,7°) im Wohnraum, T-Anschluss an beiden Enden; neuer Raum mit Fenster heißt Schlafen, Wohnungstyp 2-Zi', () => {
@@ -73,19 +85,27 @@ describe('Wandgraph im Editor', () => {
     expect(u2.rooms).toHaveLength(4);
   });
 
-  it('Beispiel des Nutzers: Wohnen/Kochen/Essen 42 m² an der 84°-Ecke per Wand in 2-Zi umbauen', () => {
-    // das Teilstück gibt der Graph nicht genau wieder (Polygone der schiefen Ecke anders geschnitten): „Wand einfügen“ rechnet dort mit
-    // Polygonen, der Wohnungstyp wird trotzdem nachgezählt; freie Wände (wall.draw) gibt es dort erst mit E4
+  it('Beispiel des Nutzers: Wohnen/Kochen/Essen 42 m² an der 84°-Ecke per Wand in 2-Zi umbauen (Graph, auch freie Wand)', () => {
     const p0 = part(ecke84);
     const living = p0.rooms.find((r) => r.unitId === 'u2' && r.type === 'WOHNEN')!;
-    const res = applyPlanOps(ecke84, [{ op: 'wall.add', id: 'nw1', roomId: living.id, p: living.at, angle: 90 - 5.72 }]);
-    expect(res.skipped).toBe(0);
-    const u = res.variant.units.find((x) => x.index === 2)!;
-    expect(u.unitType).toBe('2Zi');
-    expect(u.rooms).toHaveLength(5);
-    for (const r of u.rooms) expect(Math.abs(polyArea(r.polygon) - r.areaM2)).toBeLessThan(0.02);
-    const { a, b } = drawThrough(ecke84, living.id, 90 - 5.72);
-    expect(applyPlanOps(ecke84, [{ op: 'wall.draw', id: 'nw2', a, b }]).skipped).toBe(1);
+    for (const op of [
+      { op: 'wall.add', id: 'nw1', roomId: living.id, p: living.at, angle: 90 - 5.72 } as PlanOp,
+      { op: 'wall.draw', id: 'nw1', ...drawThrough(ecke84, living.id, 90 - 5.72) } as PlanOp
+    ]) {
+      const res = applyPlanOps(ecke84, [op]);
+      expect(res.skipped, op.op).toBe(0);
+      const u = res.variant.units.find((x) => x.index === 2)!;
+      expect(u.unitType).toBe('2Zi');
+      expect(u.rooms).toHaveLength(5);
+      for (const r of u.rooms) expect(Math.abs(polyArea(r.polygon) - r.areaM2)).toBeLessThan(0.02);
+      // Flächenbilanz: beide Teile + Wandband = alter Raum (Diele, Bad, Abstellraum unverändert)
+      const w = res.parts![0]!.walls.find((x) => x.id === 'nw1')!;
+      const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+      const neu = u.rooms.filter((r) => r.type === 'WOHNEN' || r.type === 'ZIMMER' || r.type === 'SCHLAFEN');
+      expect(neu.reduce((s, r) => s + r.areaM2, 0) + len * 0.1).toBeCloseTo(41.05, 1);
+      const u0 = ecke84.units.find((x) => x.index === 2)!;
+      for (const t of ['DIELE', 'BAD', 'ABSTELL']) expect(u.rooms.find((r) => r.type === t)!.areaM2).toBe(u0.rooms.find((r) => r.type === t)!.areaM2);
+    }
   });
 
   it('freies Wandende: Wand nur bis in den Raum – kein neuer Raum, der Raum umfließt sie', () => {
@@ -168,17 +188,38 @@ describe('Wandgraph im Editor', () => {
  * rechnen jetzt über den Graphen. Vergleich mit der bisherigen Polygonrechnung: gleiche Räume, Flächen bis 3 dm².
  */
 describe('bisherige Operationen: Graph = bisherige Polygonrechnung', () => {
-  const compare = (v: FpVariant, ops: PlanOp[], legacy: (p: FpModel, u: FpVariant['units']) => FpVariant['units'] | null, tag: string) => {
+  /**
+   * `skew` (schiefe Pläne: 84°-Ecke, Gebäudefuge): die bisherige Polygonrechnung schneidet die Polygone der Variante (Keil im Polygon,
+   * halbierte Außenwand), der Graph rechnet aus den Wänden – Flächen bis 10 dm² plus Keil (unten) verschieden. Der Graph kann dort mehr (die
+   * Polygonrechnung lehnt manche Operation ab); er lehnt nur ab, wo zwei Räume ein Polygon teilen (Gebäudefuge, Grund „shared“).
+   */
+  const compare = (v: FpVariant, ops: PlanOp[], legacy: (p: FpModel, u: FpVariant['units']) => FpVariant['units'] | null, tag: string, skew = false) => {
     const res = applyPlanOps(v, ops);
+    const why = lastGraphFailure;
     const old = legacy(clone(part(v)), v.units);
-    if (!old) { expect(res.skipped, tag).toBe(1); return; }
+    if (!old) { if (!skew) expect(res.skipped, tag).toBe(1); return; }
+    if (skew && res.skipped) { expect(why ?? '', tag).toMatch(/^shared:/); return; }
     expect(res.skipped, tag).toBe(0);
     const a = res.variant.units.map((u) => u.rooms.map((r) => r.areaM2).sort((x, y) => x - y));
     const b = old.map((u) => u.rooms.map((r) => r.areaM2).sort((x, y) => x - y));
     expect(a.map((x) => x.length), tag).toEqual(b.map((x) => x.length));
-    a.forEach((rs, i) => rs.forEach((x, j) => expect(Math.abs(x - b[i]![j]!), `${tag} Wohnung ${i + 1}`).toBeLessThan(0.03)));
+    a.forEach((rs, i) => rs.forEach((x, j) => expect(Math.abs(x - b[i]![j]!), `${tag} Wohnung ${i + 1}`).toBeLessThan(skew ? 0.1 + keil(v, i) : 0.03)));
   };
-  for (const [name, v] of [['neustadt', neustadt], ['haus2', haus2]] as const) {
+  /**
+   * Keil im Polygon der Variante: Summe der Abweichungen Polygon ↔ Modellfläche der Räume einer Wohnung (84°-Ecke: Wohnen 42,06 statt
+   * 41,05 m², Diele 5,18 statt 5,38 m²). Rechnet der Graph einen solchen Raum neu, gilt die Modellfläche; die Polygonrechnung führt
+   * dort teils nur einen der beiden Räume nach (w28 um 12,5 cm: Wohnen −0,12 m², Diele unverändert – der Graph: −0,41/+0,39 m²).
+   */
+  const keil = (v: FpVariant, ui: number): number => {
+    const p = part(v);
+    let k = 0;
+    for (const r of p.rooms) {
+      const h = r.unitId ? dtoRoomOf(v, p, r.id) : null;
+      if (h && h.ui === ui) k += Math.abs(polyArea(h.room.polygon) - r.areaM2);
+    }
+    return k > 0.1 ? k : 0;
+  };
+  for (const [name, v, skew] of [['neustadt', neustadt, false], ['haus2', haus2, false], ['staging-848a', load('planModel-staging-848a'), false], ['ecke84', ecke84, true], ['gebaeudefuge', load('planModel-g3-block3-gebaeudefuge'), true]] as const) {
     it(`${name}: alle Innen- und Trennwände ± 2 Raster verschieben`, () => {
       for (const w of part(v).walls.filter(isEditableWall)) {
         const c = wallChain(part(v), w.id);
@@ -186,18 +227,18 @@ describe('bisherige Operationen: Graph = bisherige Polygonrechnung', () => {
         const [lo, hi] = wallMoveRange(part(v), c);
         for (const d of [2 * WALL_GRID_M, -2 * WALL_GRID_M]) {
           if (d < lo || d > hi) continue;
-          compare(v, [{ op: 'wall.move', id: w.id, delta: d }], (p, u) => legacyMoveWall(p, u, w.id, d)?.units ?? null, `${w.id} ${d}`);
+          compare(v, [{ op: 'wall.move', id: w.id, delta: d }], (p, u) => legacyMoveWall(p, u, w.id, d)?.units ?? null, `${w.id} ${d}`, skew);
         }
       }
     });
     it(`${name}: jede löschbare Wand löschen`, () => {
-      for (const w of part(v).walls.filter((x) => legacyRemovable(part(v), x.id))) compare(v, [{ op: 'wall.remove', id: w.id }], (p, u) => legacyRemoveWall(p, u, w.id)?.units ?? null, w.id);
+      for (const w of part(v).walls.filter((x) => legacyRemovable(part(v), x.id))) compare(v, [{ op: 'wall.remove', id: w.id }], (p, u) => legacyRemoveWall(p, u, w.id)?.units ?? null, w.id, skew);
     });
     it(`${name}: in jedem Wohnraum eine Wand einfügen (quer und längs)`, () => {
       for (const r of part(v).rooms.filter((x) => x.unitId && x.areaM2 > 8)) {
         for (const angle of [0, 90]) {
           const spec = { id: 'nwc', roomId: r.id, p: r.at, angle };
-          compare(v, [{ op: 'wall.add', ...spec }], (p, u) => legacyAddWall(p, u, spec)?.units ?? null, `${r.id} ${angle}`);
+          compare(v, [{ op: 'wall.add', ...spec }], (p, u) => legacyAddWall(p, u, spec)?.units ?? null, `${r.id} ${angle}`, skew);
         }
       }
     });

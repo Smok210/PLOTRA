@@ -13,7 +13,7 @@
 
 import polygonClipping from 'polygon-clipping';
 import { add, cross, dist, dot, interiorPoint, left, lineX, mul, onSeg, pointInRing, segX, signedArea, sub, unit, type Pt } from './geom';
-import { wallAxis, type WallGraph } from './graph';
+import { modelLine, wallAxis, wallEnds, type WallGraph } from './graph';
 
 /** Kante der Anordnung: Stück einer Wandachse zwischen zwei Punkten der Anordnung */
 export interface ArrEdge { u: number; v: number; wallId: string; half: number }
@@ -122,26 +122,34 @@ function cycles(arr: Arrangement): { halves: Half[]; loops: number[][] } {
   return { halves, loops };
 }
 
+type Lines = ReadonlyMap<string, { p: Pt; d: Pt }>;
 /** lichte Fläche eines Umlaufs: Kanten um die halbe Stärke nach links versetzt, Ecken geschnitten */
-function offsetLoop(arr: Arrangement, halves: Half[], loop: readonly number[]): Pt[] {
+function offsetLoop(arr: Arrangement, halves: Half[], loop: readonly number[], lines: Lines): Pt[] {
   const k = loop.length;
   const out: Pt[] = [];
   const seg = loop.map((hi) => {
     const h = halves[hi]!;
     const a = arr.pts[h.from]!, b = arr.pts[h.to]!;
-    const d = unit(sub(b, a));
+    let d = unit(sub(b, a));
+    // Modellachse neben der Knotenachse (schiefe Pläne): Fläche an der Modellachse
+    const ml = lines.get(h.edge.wallId);
+    let base: Pt | null = null;
+    if (ml) { d = dot(ml.d, d) >= 0 ? ml.d : mul(ml.d, -1); base = ml.p; }
     const n = left(d);
-    return { a, b, d, n, half: h.edge.half };
+    /** Punkt der Achse (Modellachse) beim Knoten q */
+    const at = (q: Pt): Pt => (base ? add(base, mul(d, dot(sub(q, base), d))) : q);
+    return { a, b, d, n, half: h.edge.half, at };
   });
   for (let i = 0; i < k; i++) {
     const s = seg[i]!, t = seg[(i + 1) % k]!;
     const node = s.b;
     const c = cross(s.d, t.d), dt = dot(s.d, t.d);
-    const ps = add(node, mul(s.n, s.half)), pt = add(node, mul(t.n, t.half));
+    const ps = add(s.at(node), mul(s.n, s.half)), pt = add(t.at(node), mul(t.n, t.half));
     if (Math.abs(c) < PAR_EPS) {
       if (dt > 0) {
-        // gerade weiter: gleiche Stärke ohne Ecke, sonst Versatz
-        if (Math.abs(s.half - t.half) > 1e-6) { out.push(ps, pt); }
+        // gerade weiter: gleiche Stärke ohne Ecke, sonst Versatz – der Körper der stärkeren Wand reicht wie im Generator (Rechteck,
+        // Enden um die halbe Stärke verlängert) um ihre halbe Stärke über den Knoten hinaus
+        if (Math.abs(s.half - t.half) > 1e-6) { const e = mul(s.d, s.half > t.half ? s.half : -t.half); out.push(add(ps, e), add(pt, e)); }
       } else {
         // Umkehr am freien Ende: Kopf um die halbe Stärke
         const e = mul(s.d, s.half);
@@ -203,10 +211,77 @@ function untangle(outer: Pt[], holes: Pt[][]): { outer: Pt[]; holes: Pt[][]; pin
   }
 }
 
+type Rect = { ring: [number, number][]; box: [number, number, number, number] };
+/** Wandkörper eines Graphen (Rechteck je Wand mit Stärke, Enden um die halbe Stärke verlängert) mit Umgebungsrechteck */
+function wallBodies(g: WallGraph): Rect[] {
+  const rects: Rect[] = [];
+  for (const w of g.walls.values()) {
+    const h = w.thickness / 2;
+    if (!(h > 0)) continue;
+    const e = wallEnds(g, w);
+    const l = dist(e.a, e.b);
+    if (!(l > 1e-6)) continue;
+    const d = unit(sub(e.b, e.a)), n = left(d);
+    const P = (k: number, m: number): [number, number] => { const q = add(add(e.a, mul(d, k)), mul(n, m)); return [q[0], q[1]]; };
+    const ring = [P(-h, -h), P(l + h, -h), P(l + h, h), P(-h, h)];
+    const xs = ring.map((q) => q[0]), ys = ring.map((q) => q[1]);
+    rects.push({ ring: [...ring, ring[0]!], box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
+  }
+  return rects;
+}
+const bodyMemo = new WeakMap<WallGraph, Rect[]>();
+
+/** lichte Fläche als Achsring minus Wandkörper (nur die Körper um die Fläche): größtes Stück (gegen den Uhrzeigersinn, Löcher im Uhrzeigersinn) */
+function bodyClear(g: WallGraph, axis: Pt[], holeAxes: Pt[][]): { outer: Pt[]; holes: Pt[][]; pinched: boolean } | null {
+  if (!bodyMemo.has(g)) bodyMemo.set(g, wallBodies(g));
+  const xs = axis.map((q) => q[0]), ys = axis.map((q) => q[1]);
+  const B = [Math.min(...xs) - 0.01, Math.min(...ys) - 0.01, Math.max(...xs) + 0.01, Math.max(...ys) + 0.01];
+  const near = bodyMemo.get(g)!.filter((r) => r.box[0] <= B[2]! && r.box[2] >= B[0]! && r.box[1] <= B[3]! && r.box[3] >= B[1]!);
+  try {
+    const close = (r: Pt[]): [number, number][] => [...r, r[0]!].map((p) => [p[0], p[1]] as [number, number]);
+    const mp = near.length
+      ? polygonClipping.difference([close(axis), ...holeAxes.map((h) => close(h.slice().reverse()))] as never, ...near.map((r) => [r.ring] as never))
+      : [[close(axis), ...holeAxes.map((h) => close(h.slice().reverse()))]];
+    let best: Pt[][] | null = null, bestA = 0, pieces = 0;
+    for (const pg of mp) {
+      const a = Math.abs(signedArea(pg[0] as Pt[]));
+      if (a > 0.05) pieces++;
+      if (a > bestA) { bestA = a; best = pg as Pt[][]; }
+    }
+    if (!best) return null;
+    const o = tidy(best[0]!);
+    const hs = best.slice(1).map(tidy).filter((h) => h.length >= 3);
+    if (o.length < 3) return null;
+    return { outer: signedArea(o) >= 0 ? o : o.reverse(), holes: hs.map((h) => (signedArea(h) <= 0 ? h : h.reverse())), pinched: pieces > 1 };
+  } catch {
+    return null;
+  }
+}
+
+/** Ring aus der Polygonverknüpfung bereinigen: Schluss- und fast doppelte Punkte (≤ 0,1 mm, nahezu deckungsgleiche Wandkörper), dann
+ *  gerade durchlaufende Punkte und Spitzen ohne Breite (≤ 0,1 mm) entfernen */
+function tidy(r0: readonly Pt[]): Pt[] {
+  let r: Pt[] = [];
+  for (const p of r0) if (!r.length || dist(r[r.length - 1]!, p) > 1e-4) r.push(p);
+  while (r.length > 1 && dist(r[0]!, r[r.length - 1]!) <= 1e-4) r.pop();
+  for (let changed = true; changed && r.length >= 3;) {
+    changed = false;
+    for (let i = 0; i < r.length && r.length >= 3; i++) {
+      const a = r[(i - 1 + r.length) % r.length]!, p = r[i]!, b = r[(i + 1) % r.length]!;
+      const l = dist(a, b);
+      if (l > 1e-9 && Math.abs(cross(sub(p, a), sub(b, a))) / l < 1e-4) { r.splice(i, 1); changed = true; i--; }
+      else if (l <= 1e-9) { r.splice(i, 1); changed = true; i--; }
+    }
+  }
+  return r;
+}
+
 /** alle Flächen des Graphen (ohne Außenflächen) */
 export function deriveFaces(g: WallGraph): Face[] {
   const arr = arrange(g);
   const { halves, loops } = cycles(arr);
+  const lines = new Map<string, { p: Pt; d: Pt }>();
+  for (const w of g.walls.values()) { const ml = modelLine(g, w); if (ml) lines.set(w.id, ml); }
   const ring = (loop: readonly number[]): Pt[] => loop.map((hi) => arr.pts[halves[hi]!.from]!);
   const pos: { loop: number[]; axis: Pt[]; area: number }[] = [];
   const neg: { loop: number[]; axis: Pt[]; area: number }[] = [];
@@ -238,9 +313,14 @@ export function deriveFaces(g: WallGraph): Face[] {
     const wallIds: string[] = [];
     for (const l of [f.loop, ...holes.map((h) => h.loop)]) for (const hi of l) { const id = halves[hi]!.edge.wallId; if (!wallIds.includes(id)) wallIds.push(id); }
     let pinched = false;
-    let clear = offsetLoop(arr, halves, f.loop);
-    let clearHoles = holes.map((h) => offsetLoop(arr, halves, h.loop)).filter((r) => r.length >= 3 && signedArea(r) < 0);
-    if (clear.length >= 3 && (selfIntersects(clear) || clearHoles.some(selfIntersects))) {
+    let clear = offsetLoop(arr, halves, f.loop, lines);
+    let clearHoles = holes.map((h) => offsetLoop(arr, halves, h.loop, lines)).filter((r) => r.length >= 3 && signedArea(r) < 0);
+    // an Wänden, deren Modellachse neben der Knotenachse liegt (schiefe Pläne), schneiden sich die versetzten Kanten nicht sauber:
+    // dort wie der Generator rechnen – Achsring minus Wandkörper (Rechteck je Wand, Enden um die halbe Stärke verlängert)
+    const viaBodies = lines.size > 0 && [f.loop, ...holes.map((h) => h.loop)].some((l) => l.some((hi) => lines.has(halves[hi]!.edge.wallId)));
+    const fixedB = viaBodies ? bodyClear(g, f.axis, holes.map((h) => h.axis)) : null;
+    if (fixedB) { clear = fixedB.outer; clearHoles = fixedB.holes; pinched = fixedB.pinched; }
+    else if (clear.length >= 3 && (selfIntersects(clear) || clearHoles.some(selfIntersects))) {
       // Überschlag (sehr kurze Kanten, spitze Winkel, Wandköpfe nah an einer Fläche): sauber rechnen über die Vereinigung
       const fixed = untangle(clear, clearHoles);
       clear = fixed?.outer ?? [];

@@ -14,9 +14,11 @@
 
 import polygonClipping from 'polygon-clipping';
 import type { FpModel, FpModelPt, FpModelWall, FpUnit, FpUnitType, PtM } from '../workspace/floorPlanDto';
-import { dist, dot, onSeg, pointInRing, r4, signedArea, sub, unit, type Pt } from './geom';
+import { dist, dot, onSeg, pointInRing, r4, ringDist, signedArea, sub, unit, type Pt } from './geom';
 import { cloneGraph, wallEnds, type GWall, type WallGraph } from './graph';
-import { deriveFaces, faceContains, faceSeed, graphAndFaces, keyholeRing, type Face } from './faces';
+import { deriveFaces, faceContains, faceSeed, graphAndFaces, type Face } from './faces';
+import { matchRoom, minusLinings } from './match';
+import { clearOpFailure, opFailure } from './ops';
 
 // ---- Rahmen ----
 export function toBuilding(frame: FpModel['frame'], p: Pt): PtM {
@@ -35,7 +37,14 @@ export function toModelPt(frame: FpModel['frame'], p: PtM): Pt {
 }
 /** Ring gebäudelokal, auf Millimeter (wie die Polygone des Generators); doppelte, gerade durchlaufende und Spitzen ohne Breite entfallen */
 function ringB(frame: FpModel['frame'], r: readonly Pt[]): PtM[] {
-  let pts = r.map((p) => { const q = toBuilding(frame, p); return { x: Math.round(q.x * 1000) / 1000, y: Math.round(q.y * 1000) / 1000 }; });
+  let pts: PtM[] = [];
+  // doppelte Punkte zuerst (auch der Schlusspunkt): sonst fiele eine Ecke neben ihrem Doppel als „gerade durchlaufend“ weg
+  for (const p of r) {
+    const q = toBuilding(frame, p);
+    const m = { x: Math.round(q.x * 1000) / 1000, y: Math.round(q.y * 1000) / 1000 };
+    if (!pts.length || Math.hypot(m.x - pts[pts.length - 1]!.x, m.y - pts[pts.length - 1]!.y) >= 0.0005) pts.push(m);
+  }
+  while (pts.length > 3 && Math.hypot(pts[0]!.x - pts[pts.length - 1]!.x, pts[0]!.y - pts[pts.length - 1]!.y) < 0.0005) pts.pop();
   for (let changed = true; changed && pts.length > 3;) {
     changed = false;
     const out: PtM[] = [];
@@ -113,16 +122,18 @@ export interface GraphEditResult {
 
 /** abgeleitete Fläche passt zum Raum (Modellfläche bzw. Polygon der Variante), wenn sie so wenig abweicht */
 const MATCH_M2 = 0.01;
-const MATCH_REL = 0;
 /** neue Operationen (ohne Rückfall): bis 2 dm² (Rundung der Generator-Flächen) */
 const TOLERANT_M2 = 0.02;
-/** dieselbe Fläche: gleiche Fläche (±1 dm²·10⁻²), gleich viele Ecken und Löcher, jede Ecke höchstens 1 mm neben einer der anderen */
+/**
+ * dieselbe Fläche: gleiche Fläche (±1 dm²·10⁻²), gleich viele Löcher, jede Ecke höchstens 1 mm neben dem Rand der anderen (eine
+ * zusätzliche Ecke auf einer Kante – Teilungspunkt, Stoß zweier Wandkörper – ändert die Fläche nicht)
+ */
 function sameFace(a: Face, b: Face): boolean {
   if (Math.abs(a.area - b.area) > 1e-3 || Math.abs(a.axisArea - b.axisArea) > 1e-3) return false;
   const ra = a.clear.length ? a.clear : a.axis, rb = b.clear.length ? b.clear : b.axis;
-  if (ra.length !== rb.length || a.clearHoles.length !== b.clearHoles.length) return false;
-  const near = (x: readonly Pt[], y: readonly Pt[]) => x.every((p) => y.some((q) => Math.abs(p[0] - q[0]) <= SAME_M && Math.abs(p[1] - q[1]) <= SAME_M));
-  return near(ra, rb) && near(rb, ra) && a.clearHoles.every((h, i) => near(h, b.clearHoles[i]!));
+  if (a.clearHoles.length !== b.clearHoles.length) return false;
+  const near = (x: readonly Pt[], y: readonly Pt[]) => x.every((p) => ringDist(p, y) <= SAME_M);
+  return near(ra, rb) && near(rb, ra) && a.clearHoles.every((h, i) => near(h, b.clearHoles[i]!) && near(b.clearHoles[i]!, h));
 }
 const SAME_M = 0.001;
 
@@ -137,24 +148,6 @@ function overlap(a: Face, b: Face): number {
   try { return mpArea(polygonClipping.intersection(asPoly(a) as never, asPoly(b) as never) as MP); } catch { return 0; }
 }
 
-/** Flächen ohne Vorsatzschalen (Keile an schiefen Ecken): Ring (Modellrahmen) und Fläche */
-function minusLinings(part: FpModel, f: Face): { ring: Pt[]; area: number } {
-  const ring = keyholeRing(f);
-  const lin = (part.linings ?? []).filter((l) => l.poly.length >= 3 && l.poly.some((p) => faceContains(f, p as Pt) || pointInRing(p as Pt, f.clear)));
-  if (!lin.length) return { ring, area: f.area };
-  try {
-    const mp = polygonClipping.difference(asPoly(f) as never, ...lin.map((l) => [[...l.poly, l.poly[0]!]] as never)) as MP;
-    let best: [number, number][][] | null = null, ba = 0;
-    for (const pg of mp) { const a = Math.abs(signedArea(pg[0] as Pt[])); if (a > ba) { ba = a; best = pg; } }
-    if (!best) return { ring, area: f.area };
-    const outer = (best[0] as Pt[]).slice(0, -1);
-    const holes = best.slice(1).map((h) => (h as Pt[]).slice(0, -1));
-    return { ring: keyholeRing({ clear: signedArea(outer) >= 0 ? outer : outer.reverse(), clearHoles: holes }), area: mpArea([best]) };
-  } catch {
-    return { ring, area: f.area };
-  }
-}
-
 /**
  * Graph-Operation anwenden. `part` und `units` werden nicht verändert, wenn null zurückkommt; sonst ist `part` verändert (Aufrufer
  * arbeitet auf einer Kopie) und die neuen Wohnungen kommen zurück.
@@ -163,13 +156,16 @@ function minusLinings(part: FpModel, f: Face): { ring: Pt[]; area: number } {
 export let lastGraphFailure: string | null = null;
 const fail = (why: string): null => { lastGraphFailure = why; return null; };
 /** Grund zurücksetzen (vor einer Operation, die vielleicht gar nicht bis zur Ableitung kommt) */
-export function clearGraphFailure(): void { lastGraphFailure = null; }
+export function clearGraphFailure(): void { lastGraphFailure = null; clearOpFailure(); }
+/** Grund setzen (Prüfungen vor der Ableitung, planGraphOps.ts); gibt null zurück */
+export function setGraphFailure(why: string): null { lastGraphFailure = why; return null; }
 
 export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGraph) => boolean, opts: GraphEditOptions): GraphEditResult | null {
   const { g: g0, faces: F0 } = graphAndFaces(part.walls as never);
   const g1 = cloneGraph(g0);
   lastGraphFailure = null;
-  if (!edit(g1)) return fail('edit');
+  clearOpFailure();
+  if (!edit(g1)) return fail(opFailure ? `edit:${opFailure}` : 'edit');
   const F1 = deriveFaces(g1);
   // gleiche Flächen vorher/nachher (Ecken bis 1 mm): Räume darin bleiben unberührt
   const same0 = new Set<Face>(), same1 = new Set<Face>();
@@ -197,9 +193,8 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
   // Wand oder der Raum ist anders geschnitten (Treppenraum, Keil), und die Ableitung würde ihn verfälschen
   for (const r of unitInvolved) {
     const h = units.length ? dtoRoomIndex(units, part.frame, r.at as Pt) : null;
-    const a = faceOf0.get(r.id)!.area;
-    const near = (ref: number) => Math.abs(a - ref) <= (opts.tolerant ? TOLERANT_M2 : Math.max(MATCH_M2, ref * MATCH_REL));
-    if (!near(r.areaM2) && !(h && near(areaB(units[h.ui]!.rooms[h.ri]!.polygon)))) return fail(`mismatch:${r.id}:${a.toFixed(2)}/${r.areaM2.toFixed(2)}`);
+    const m = matchRoom(part, r, faceOf0.get(r.id)!, h ? units[h.ui]!.rooms[h.ri]!.polygon : null, opts.tolerant ? TOLERANT_M2 : MATCH_M2);
+    if (!m.ok) return fail(`mismatch:${r.id}:${m.area.toFixed(2)}/${r.areaM2.toFixed(2)}`);
   }
   // Nachfolger: Paare (Raum, neue Fläche) nach Überdeckung absteigend; jede Fläche und jeder Raum einmal (der Raum, der eine Fläche
   // am meisten überdeckt, setzt sich in ihr fort); übrige Räume gehen in der Fläche auf, die sie am meisten überdecken (verbunden)
@@ -269,6 +264,13 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
       const k = `${h.ui}:${h.ri}`;
       if (used.has(k)) return fail(`shared:${r.id}`);
       used.add(k);
+    }
+    // ein Polygon der Variante, das auch ein unbeteiligter Raum nutzt (Gebäudefuge: Diele und Flur in einem Polygon), darf die
+    // Operation nicht ändern – sonst verlöre der andere Raum seine Fläche
+    for (const r of part.rooms) {
+      if (!r.unitId || unitInvolved.includes(r)) continue;
+      const h = dtoRoomIndex(units, part.frame, r.at as Pt);
+      if (h && used.has(`${h.ui}:${h.ri}`)) return fail(`shared:${r.id}`);
     }
   }
 
@@ -418,6 +420,9 @@ function writeWalls(part: FpModel, g0: WallGraph, g1: WallGraph, carry?: Readonl
     const old = byId.get(gw.id);
     if (old && g0.walls.has(gw.id)) {
       if (dist(old.a as Pt, e.a) < 1e-6 && dist(old.b as Pt, e.b) < 1e-6) continue;
+      // im Graphen unverändert (Modellpunkte, die der Aufbau neben die Knotenachse gelegt hat, bleiben wie sie sind)
+      const e0 = wallEnds(g0, g0.walls.get(gw.id)!);
+      if (dist(e0.a, e.a) < 1e-9 && dist(e0.b, e.b) < 1e-9) continue;
       const d0 = unit(sub(old.b as Pt, old.a as Pt)), d1 = unit(sub(e.b, e.a));
       const same = Math.abs(d0[0] * d1[1] - d0[1] * d1[0]) < 1e-6 && dot(d0, d1) > 0;
       const s = same ? dot(sub(e.a, old.a as Pt), d0) : 0;

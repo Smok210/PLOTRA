@@ -19,7 +19,7 @@ import { ROLE_IDS } from '../src/db.js';
 import { hashPassword } from '../src/lib/auth.js';
 import { setFloorplanOverride, type FloorplanModule } from '../src/lib/floorplans.js';
 import { objectId } from '../src/lib/ids.js';
-import { aggregate, compareGate, recoverLearningGates, rollbackPreferences, deriveSignals, effectiveLearned, forgetFeedback, latestVersion, normalizeCompany, officeOf, runLearning, scheduleLearning } from '../src/lib/learning.js';
+import { aggregate, compareGate, recoverLearningGates, rollbackPreferences, deriveSignals, effectiveLearned, forgetFeedback, latestVersion, normalizeCompany, officeOf, runLearning, scheduleLearning, splitShares } from '../src/lib/learning.js';
 import type { Mailer } from '../src/lib/mail.js';
 import type { PlanOp } from '../src/lib/planEdits.js';
 import { recordAgreement } from '../src/routes/auth.js';
@@ -169,11 +169,29 @@ describe('Signale aus der Ausgangsfassung (L-a, rein)', () => {
     const by = Object.fromEntries(s.map((x) => [x.signal, x]));
     expect(Object.keys(by).sort()).toEqual(['node.move', 'room.retype', 'room.split', 'wall.split']);
     expect(by['room.split']).toMatchObject({ op: 'wall.draw', roomType: 'WOHNEN', dir: 0 });
+    // Raumvergleich (E4-Vorstufe): die Wand läuft von Wand zu Wand durch den Wohnraum – geteilt, mit Flächenanteilen beiderseits
+    const sh = by['room.split']!.detail.shares as [number, number];
+    expect(sh[0]).toBeGreaterThan(0.2);
+    expect(sh[0] + sh[1]).toBeCloseTo(1, 3);
+    expect(by['room.split']!.value).toBe(sh[0]);
     expect(by['node.move']!.valueM).toBe(0.25);
     expect(by['room.retype']).toMatchObject({ roomType: 'BAD', otherType: 'WC' });
     // zurückgenommen: keine Wand-Signale (die Raumart meldet sich wie bei room.rename zurück)
     expect(deriveSignals(BASE, ops, []).every((x) => x.signal.startsWith('room.re'))).toBe(true);
     expect(JSON.stringify(s.map((x) => x.context))).not.toMatch(/"x"|"y"|polygon|outline|address|lat|lon/i);
+  });
+
+  it('gezeichnete Wand: frei endend nur am Raum der Mitte, quer durch zwei Räume je ein room.split mit Anteilen', () => {
+    const r4 = ((BASE.model as { rooms: { id: string; at: [number, number] }[] }[])[0]!.rooms).find((r) => r.id === 'r4')!;
+    const free = deriveSignals(BASE, [], [{ op: 'wall.draw', id: 'nw1', a: [r4.at[0], 0.4], b: [r4.at[0], 2.5] }] as PlanOp[]);
+    expect(free).toHaveLength(1);
+    expect(free[0]).toMatchObject({ signal: 'room.split', roomType: 'WOHNEN', value: null });
+    expect(free[0]!.detail.freeEnd).toBe(true);
+    // Hilfsfunktion: Quadrat 4 × 4, Wand bei x = 1 von Rand zu Rand → 25 % / 75 %
+    const sq = [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 4 }, { x: 0, y: 4 }];
+    const inside = (q: { x: number; y: number }, r: { x: number; y: number }[]) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i]!, b = r[j]!; if (a.y > q.y !== b.y > q.y && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) c = !c; } return c; };
+    expect(splitShares(sq, { x: 1, y: -0.1 }, { x: 1, y: 4.1 }, inside)).toEqual([0.25, 0.75]);
+    expect(splitShares(sq, { x: 1, y: 0.1 }, { x: 1, y: 2 }, inside)).toBeNull();
   });
 
   it('Fenster und Türen werden nur protokolliert (kein Beitrag zu Präferenzen)', () => {
