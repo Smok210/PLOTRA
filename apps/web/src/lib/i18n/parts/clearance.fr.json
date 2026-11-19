@@ -13,5 +13,6 @@
  "recommended {n} cm": "recommandé {n} cm",
  "Barrier-free": "Accessible PMR",
  "Check clearance zones for barrier-free use (DIN 18040-2)": "Vérifier les surfaces de manœuvre pour un usage accessible (DIN 18040-2)",
- "Standards": "Normes"
+ "Standards": "Normes",
+ "The furniture stands in the clearance area at a door ({src}).": "Le meuble se trouve dans l’aire de manœuvre d’une porte ({src})."
 }

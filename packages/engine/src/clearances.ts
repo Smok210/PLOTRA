@@ -162,6 +162,14 @@ const DINING_SET_DEPTH = 1.6;
 /** Wendefläche je Raum (nur barrierefrei): DIN 18040-2 5.4 */
 export const TURNING: Record<Exclude<ClearanceMode, 'standard'>, number> = { BF: 1.2, R: 1.5 };
 /** Räume, in denen die Wendefläche verlangt ist (Wohnen, Schlafen, Küche; Bäder über die Flächen vor den Objekten) */
+/**
+ * Bewegungsflächen an Türen (nur rollstuhlgerecht R: DIN 18040-2 5.3.1.1/5.3.1.2 verweisen für Wohnungseingangs- und Wohnungstüren
+ * auf 4.3.3.4, Bild 4 und 5; barrierefrei BF und Standard verlangen keine). Drehflügeltür: 1,50 m breit, auf der Aufschlagseite
+ * 1,50 m, auf der Gegenseite 1,20 m tief, beginnend 0,50 m seitlich vom Drücker; Schiebetür: beidseitig 1,20 m tief, je 0,50 m
+ * seitlich über die Öffnung hinaus (Leitfaden Barrierefreies Bauen Bd. 2, Abb. 17 a/18 a nach Bild 4/5). Die größere Tiefe 1,50 m
+ * bei gegenüberliegender Wand (4.3.3.4 Absatz 2) betrifft Wände, nicht Möbel – hier zählen nur Möbel in der Fläche.
+ */
+const DOOR_AREA_R = { width: 1.5, swing: 1.5, other: 1.2, beside: 0.5, src: 'DIN 18040-2 4.3.3.4, 5.3.1' } as const;
 const TURN_ROOMS = new Set(['WOHNEN', 'WOHNKUECHE', 'KUECHE', 'KOCHNISCHE', 'ESSEN', 'SCHLAFEN', 'ZIMMER']);
 /** Räume, in denen der Türaufschlag die Bewegungsfläche höchstens zur Hälfte überdecken darf (VDI 6000-1 9.2) */
 const SANITARY_ROOMS = new Set(['BAD', 'WC']);
@@ -252,10 +260,13 @@ function inPoly(p: CPt, ring: readonly CPt[]): boolean {
 
 interface Obstacle { kind: 'wall' | 'lining' | 'furniture'; id: string; ring: CPt[]; group?: string; family?: ClearanceFamily | null }
 interface Swing { door: CDoor; ring: CPt[]; room: string | null }
+/** Bewegungsfläche an einer Tür (DOOR_AREA_R) */
+interface DoorArea { door: CDoor; ring: CPt[]; depth: number }
 interface Prepared {
   walls: Obstacle[];
   bodies: Map<string, { f: CFurniture; fr: FurnitureFrame; ring: CPt[]; group: string; def: ClearanceDef | null }>;
   swings: Swing[];
+  doorAreas: DoorArea[];
   roomType: Map<string, string>;
 }
 const SOLID = (w: CWall): boolean => w.kind !== 'virtuell' && w.thickness > 0;
@@ -322,8 +333,9 @@ function prepare(part: CPart): Prepared {
   const roomType = new Map(part.rooms.map((r) => [r.id, r.type]));
   const roomAt = new Map(part.rooms.map((r) => [r.id, r.at]));
   const swings: Swing[] = [];
+  const doorAreas: DoorArea[] = [];
   for (const d of part.doors) {
-    if (d.swing === 'sliding' || d.kind === 'freisitz') continue;
+    if (d.kind === 'freisitz') continue;
     const w = part.walls.find((x) => x.id === d.wallId);
     if (!w) continue;
     const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1;
@@ -340,6 +352,18 @@ function prepare(part: CPart): Prepared {
     }
     const cw = d.clearWidth && d.clearWidth > 0 ? d.clearWidth : d.width;
     const s = d.hinge === 'b' ? 1 : -1;
+    const e = w.thickness / 2;
+    const area = (t0: number, t1: number, sd: 1 | -1, depth: number): DoorArea => ({ door: d, depth, ring: [wallPoint(w, t0, sd * e), wallPoint(w, t1, sd * e), wallPoint(w, t1, sd * (e + depth)), wallPoint(w, t0, sd * (e + depth))] });
+    if (d.swing === 'sliding') {
+      const t0 = d.t - cw / 2 - DOOR_AREA_R.beside, t1 = d.t + cw / 2 + DOOR_AREA_R.beside;
+      doorAreas.push(area(t0, t1, 1, DOOR_AREA_R.other), area(t0, t1, -1, DOOR_AREA_R.other));
+      continue;
+    }
+    {
+      // vom Drücker (Gegenseite des Bands) 0,50 m nach außen, dann 1,50 m zum Band hin
+      const t0 = d.t - s * (cw / 2 + DOOR_AREA_R.beside), t1 = t0 + s * DOOR_AREA_R.width;
+      doorAreas.push(area(Math.min(t0, t1), Math.max(t0, t1), side, DOOR_AREA_R.swing), area(Math.min(t0, t1), Math.max(t0, t1), side === 1 ? -1 : 1, DOOR_AREA_R.other));
+    }
     const face = side * (w.thickness / 2);
     const hingeT = d.t + s * (cw / 2);
     // Viertelkreis um das Band: geschlossene Lage längs der Wand → offene Lage quer zur Wand
@@ -351,7 +375,7 @@ function prepare(part: CPart): Prepared {
     }
     swings.push({ door: d, ring, room: d.swingInto ?? null });
   }
-  const out = { walls, bodies, swings, roomType };
+  const out = { walls, bodies, swings, doorAreas, roomType };
   cache.set(part, out);
   return out;
 }
@@ -638,6 +662,14 @@ export function checkClearances(part: CPart, opts: ClearanceOptions = {}): Clear
           if (rv.min - dist > CLEARANCE_EPS && convexOverlap(b.ring, [wallPoint(w, d.t - d.width / 2, -e), wallPoint(w, d.t + d.width / 2, -e), wallPoint(w, d.t + d.width / 2, e), wallPoint(w, d.t - d.width / 2, e)]) <= 0) {
             push(`R|${b.f.id}|${d.id}`, { code: 'MOEBEL-TUER', severity: 'error', id: b.f.id, other: d.id, need: rv.min, have: dist, missing: rv.min - dist, src: rv.src, message_de: `${nameOf(b.f.id)}: ${deM(dist)} m bis zur Türleibung, nötig ${deM(rv.min)} m – fehlen ${cm(rv.min - dist)} cm.`, text: 'Too close to the door reveal: {missing} cm missing ({src}).', params: { missing: cm(rv.min - dist), src: rv.src } });
           }
+        }
+      }
+      // Bewegungsflächen an Türen (nur R, DOOR_AREA_R): Möbel darin, außer es steht schon im Aufschlag derselben Tür
+      if (mode === 'R') {
+        for (const a of prep.doorAreas) {
+          if (convexOverlap(b.ring, a.ring) <= 0.01) continue;
+          if (prep.swings.some((x) => x.door.id === a.door.id && convexOverlap(b.ring, x.ring) > 0.01)) continue;
+          push(`RB|${b.f.id}|${a.door.id}`, { code: 'MOEBEL-TUER', severity: 'error', id: b.f.id, other: a.door.id, need: a.depth, src: DOOR_AREA_R.src, message_de: `${nameOf(b.f.id)} steht in der Bewegungsfläche vor einer Tür.`, text: 'The furniture stands in the clearance area at a door ({src}).', params: { src: DOOR_AREA_R.src } });
         }
       }
       // 3. Küche: Fensterbrüstung unter der Arbeitshöhe

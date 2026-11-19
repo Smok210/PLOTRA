@@ -2478,6 +2478,7 @@ const dict: Record<string, string> = {
   "The furniture extends into a wall.": "El mueble invade un muro.",
   "The furniture overlaps other furniture.": "El mueble se solapa con otro mueble.",
   "The furniture stands in a door swing.": "El mueble está en el barrido de una puerta.",
+  "The furniture stands in the clearance area at a door ({src}).": "El mueble está en la superficie de maniobra de una puerta ({src}).",
   "The generator for this zone is open on the left.": "El generador de esta zona está abierto a la izquierda.",
   "The habitable room has no window.": "La estancia vividera no tiene ventana.",
   "The high point is split off the block as a free-standing point house with a rectangular or square footprint and an inner core, deepened towards the courtyard where the Abstandsflächen allow it.": "El punto alto se separa del bloque como torre exenta de planta rectangular o cuadrada con núcleo interior, ampliada hacia el patio donde lo permitan las distancias.",

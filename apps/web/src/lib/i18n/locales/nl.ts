@@ -2478,6 +2478,7 @@ const dict: Record<string, string> = {
   "The furniture extends into a wall.": "Het meubel steekt in een wand.",
   "The furniture overlaps other furniture.": "Het meubel overlapt een ander meubel.",
   "The furniture stands in a door swing.": "Het meubel staat in de draairichting van een deur.",
+  "The furniture stands in the clearance area at a door ({src}).": "Het meubel staat in het bewegingsvlak bij een deur ({src}).",
   "The generator for this zone is open on the left.": "De generator van deze zone staat links open.",
   "The habitable room has no window.": "De verblijfsruimte heeft geen raam.",
   "The high point is split off the block as a free-standing point house with a rectangular or square footprint and an inner core, deepened towards the courtyard where the Abstandsflächen allow it.": "Het hoogteaccent wordt als vrijstaand punthuis met rechthoekige of vierkante plattegrond en binnenliggende kern losgemaakt en naar de binnenplaats verdiept waar de afstanden het toelaten.",

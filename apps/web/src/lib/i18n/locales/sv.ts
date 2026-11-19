@@ -2478,6 +2478,7 @@ const dict: Record<string, string> = {
   "The furniture extends into a wall.": "Möbeln går in i en vägg.",
   "The furniture overlaps other furniture.": "Möbeln överlappar en annan möbel.",
   "The furniture stands in a door swing.": "Möbeln står i en dörrs slagområde.",
+  "The furniture stands in the clearance area at a door ({src}).": "Möbeln står i rörelseytan vid en dörr ({src}).",
   "The generator for this zone is open on the left.": "Generatorn för den här zonen är öppen till vänster.",
   "The habitable room has no window.": "Vistelserummet har inget fönster.",
   "The high point is split off the block as a free-standing point house with a rectangular or square footprint and an inner core, deepened towards the courtyard where the Abstandsflächen allow it.": "Högpunkten lyfts ut ur kvarteret som fristående punkthus med rektangulär eller kvadratisk grundyta och inre kärna, fördjupad mot gården där avstånden tillåter.",

@@ -2477,6 +2477,7 @@
  "The furniture extends into a wall.",
  "The furniture overlaps other furniture.",
  "The furniture stands in a door swing.",
+ "The furniture stands in the clearance area at a door ({src}).",
  "The generator for this zone is open on the left.",
  "The habitable room has no window.",
  "The high point is split off the block as a free-standing point house with a rectangular or square footprint and an inner core, deepened towards the courtyard where the Abstandsflächen allow it.",

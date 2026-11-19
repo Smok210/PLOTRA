@@ -261,6 +261,23 @@ describe('barrierefrei (DIN 18040-2)', () => {
     const z = clearanceZones(room([at('wc', 'wc', 0.4, 0.6, 2.5)], 'BAD'), 'wc', 'R')[0]!;
     expect([z.min, z.src]).toEqual([1.5, 'DIN 18040-2 5.5.2']);
   });
+  it('Bewegungsfläche an Türen nur rollstuhlgerecht (DIN 18040-2 4.3.3.4, 5.3.1): 1,50 m breit ab 0,50 m neben dem Drücker', () => {
+    // Tür bei t = 1 (lichte Breite 0,81), Band bei a (t = 0,595), Drücker bei t = 1,405: Fläche t 0,405 … 1,905, Aufschlagseite 1,50 tief
+    const d: CDoor = { id: 'd1', wallId: 'w1', t: 1, width: 0.885, clearWidth: 0.81, hinge: 'a', swing: 'in', swingInto: 'r1', kind: 'innen' };
+    const inArea = room([block('x', 1.75, T / 2 + 1.0)], 'SCHLAFEN', [d]);
+    const r = of(checkClearances(inArea, { mode: 'R' }), 'x', 'MOEBEL-TUER');
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ other: 'd1', severity: 'error', need: 1.5, src: 'DIN 18040-2 4.3.3.4, 5.3.1' });
+    expect(of(checkClearances(inArea, { mode: 'BF' }), 'x', 'MOEBEL-TUER')).toEqual([]);
+    expect(of(checkClearances(inArea), 'x', 'MOEBEL-TUER')).toEqual([]);
+    // außerhalb (hinter 1,905 bzw. tiefer als 1,50 m vor der Wandfläche): frei
+    expect(of(checkClearances(room([block('x', 2.3, T / 2 + 1.0)], 'SCHLAFEN', [d]), { mode: 'R' }), 'x', 'MOEBEL-TUER')).toEqual([]);
+    expect(of(checkClearances(room([block('x', 1.0, T / 2 + 1.55)], 'SCHLAFEN', [d]), { mode: 'R' }), 'x', 'MOEBEL-TUER')).toEqual([]);
+    // Schiebetür: beidseitig 1,20 m tief, je 0,50 m über die Öffnung hinaus (t 0,095 … 1,905)
+    const sl = { ...d, swing: 'sliding' as const };
+    expect(of(checkClearances(room([block('x', 0.4, T / 2 + 0.8)], 'SCHLAFEN', [sl]), { mode: 'R' }), 'x', 'MOEBEL-TUER')).toHaveLength(1);
+    expect(of(checkClearances(room([block('x', 1.0, T / 2 + 1.25)], 'SCHLAFEN', [sl]), { mode: 'R' }), 'x', 'MOEBEL-TUER')).toEqual([]);
+  });
   it('Bett: 1,20 an einer, 0,90 an der anderen Längsseite (BF)', () => {
     const p = room([at('b', 'bett-doppel', 1.6, 2, 2.5)]);
     const z = clearanceZones(p, 'b', 'BF').filter((x) => x.edge === 'left' || x.edge === 'right').map((x) => x.min).sort();

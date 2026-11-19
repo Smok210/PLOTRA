@@ -227,16 +227,30 @@ describe('Türen und Möbel abstimmen (planFit.ts)', () => {
     expect(p.doors.find((d) => d.id === 'd2')!.t).toBeCloseTo(p0.doors.find((d) => d.id === 'd2')!.t, 6);
   });
 
-  it('bleibt nichts frei, bleibt das Möbel stehen (Befund), gelöscht wird nichts', () => {
-    // w29 wandert 0,5 m ins Schlafzimmer: die Tür d5 hat neben dem Schrank m9 keinen Platz, der Schrank steht schon an w32 an
+  it('kein Platz neben dem Schrank: die Tür schlägt in die Diele auf, der Schrank bleibt stehen', () => {
+    // w29 wandert 0,5 m ins Schlafzimmer: die Tür d5 hat neben dem Schrank m9 keinen Platz, der Schrank steht schon an w32 an. Eine
+    // eigene Durchgangszone vor der Tür gibt es nicht mehr (nur Befunde der Prüfung): sie schlägt jetzt in die Diele auf
     const ops: PlanOp[] = [{ op: 'wall.move', id: 'w29', delta: -0.5 }];
     const { res, p } = run(ops);
     expect(p.furniture.map((x) => x.id)).toEqual(p0.furniture.map((x) => x.id));
     // (w26 beginnt jetzt an der verschobenen w29: gleiche Lage, anderes t)
     expect(back(p, 'm9')[0]).toBeCloseTo(back(p0, 'm9')[0], 4);
     expect(back(p, 'm9')[1]).toBeCloseTo(back(p0, 'm9')[1], 4);
-    expect(fresh(res, ops)).toEqual(['MOEBEL-TUER:m9/d5']);
+    expect(res.adjusted?.find((a) => a.id === 'd5' && a.change === 'reversed')).toMatchObject({ roomId: 'r3' });
+    expect(fresh(res, ops)).toEqual([]);
     expect(rearranged(res, 0)).toBe(0);
+    expect(parityDiff(server.mod, haus2, ops).diff).toBeNull();
+  });
+
+  it('bleibt nichts frei, bleibt das Möbel stehen (Befund), gelöscht wird nichts – die Eingangstür schlägt nie um', () => {
+    // w45 wandert 0,5 m: die nachgeführte Wohnungseingangstür d12 steht vor m44; Anschlag wechseln hilft nicht, umdrehen darf sie nicht
+    const ops: PlanOp[] = [{ op: 'wall.move', id: 'w45', delta: -0.5 }];
+    const { res, p } = run(ops);
+    const d0 = p0.doors.find((d) => d.id === 'd12')!, d = p.doors.find((x) => x.id === 'd12')!;
+    expect(d.kind).toBe('wohnungseingang');
+    expect(d.swingInto).toBe(d0.swingInto);
+    expect(p.furniture.map((x) => x.id)).toEqual(p0.furniture.map((x) => x.id));
+    expect(fresh(res, ops)).toEqual(['MOEBEL-TUER:m44/d12']);
   });
 });
 
