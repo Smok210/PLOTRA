@@ -6,6 +6,25 @@ import { fpModelToBuilding, type FpModel, type FpModelFurniture, type FpModelPt 
 import { furnitureBack, furnitureRect, placeFurniture, type FurniturePlacement } from './planEdit';
 import { closestOnSegment, type AngleCandidate, type SnapKind } from './planSnap';
 import { normDelta, rotatePoint } from './planRotate';
+import type { PlanOp } from './planEditTypes';
+
+/**
+ * Was gedreht wird (Möbel, Wand – E3): Standard-Drehpunkt, Ausgangsrichtung, Fangperiode, Kandidaten für den Winkelfang und die
+ * Operation zu einer Drehung. Wände drehen um ein Ende (`fixedPivot`; B wechselt das Ende über `swap`).
+ */
+export interface RotateSubject {
+  center: FpModelPt;
+  /** Richtung des Bauteils beim Start (Grad, Modellrahmen) */
+  base: number;
+  /** Fangperiode: 90 = parallel oder rechtwinklig */
+  period: number;
+  fixedPivot?: boolean;
+  candidates(pivot: FpModelPt): AngleCandidate[];
+  op(delta: number, pivot: FpModelPt): PlanOp | null;
+  /** Wand: Lage des freien Endes nach der Drehung (für die Vorschau), null wenn es dort nicht hinkann */
+  endAt?(delta: number): FpModelPt | null;
+  swap?(): RotateSubject | null;
+}
 
 /** Wände und Möbel in dieser Entfernung (m, ab Drehpunkt bzw. Möbelmitte) zählen für den Winkelfang */
 export const ROTATE_REACH_M = 3;
@@ -53,6 +72,22 @@ export function rotateFurnitureAbout(part: FpModel, f: FpModelFurniture, pivot: 
   const r1 = (rot * Math.PI) / 180;
   const back: FpModelPt = [c1[0] + Math.sin(r1) * (f.d / 2), c1[1] - Math.cos(r1) * (f.d / 2)];
   return placeFurniture(part, f, back, rot, { faceSnap: false });
+}
+
+/** Möbel als Drehgegenstand: um die Mitte, Fang parallel/rechtwinklig zu Wänden und Möbeln in Reichweite */
+export function furnitureSubject(part: FpModel, f: FpModelFurniture): RotateSubject | null {
+  const c = furnitureCenter(part, f);
+  if (!c) return null;
+  return {
+    center: c,
+    base: f.rotation,
+    period: 90,
+    candidates: (pivot) => furnitureAngleCandidates(part, f, pivot),
+    op: (delta, pivot) => {
+      const pl = rotateFurnitureAbout(part, f, pivot, delta);
+      return pl ? { op: 'furniture.move', id: f.id, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId } : null;
+    }
+  };
 }
 
 /** Drehgriff: vor der Vorderkante des Möbels, `gap` Modellmeter von ihr entfernt */

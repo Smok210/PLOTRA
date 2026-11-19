@@ -312,3 +312,43 @@ describe('abgelehnte Operation', () => {
     expect(planEditor.rejected).toBeNull();
   });
 });
+
+describe('Rückgängig-Schritt aus mehreren Operationen (E3: Wandzug)', () => {
+  it('pushGroup: ein Schritt für Rückgängig und Wiederholen; Einzelschritte davor und danach bleiben einzeln', () => {
+    planEditor.begin('bg', 0, variant());
+    const ops = () => planEditor.entry('bg', 0)!.ops.map((o) => (o.op === 'furniture.move' ? o.t : o.op));
+    expect(planEditor.push('bg', 0, move(1))).toBe(true);
+    expect(planEditor.pushGroup('bg', 0, [move(2), move(2.5), move(3)])).toBe(true);
+    expect(planEditor.push('bg', 0, move(3.5))).toBe(true);
+    expect(ops()).toEqual([1, 2, 2.5, 3, 3.5]);
+    planEditor.undo('bg', 0);
+    expect(ops()).toEqual([1, 2, 2.5, 3]);
+    planEditor.undo('bg', 0);
+    expect(ops()).toEqual([1]);
+    planEditor.redo('bg', 0);
+    expect(ops()).toEqual([1, 2, 2.5, 3]);
+    planEditor.redo('bg', 0);
+    expect(ops()).toEqual([1, 2, 2.5, 3, 3.5]);
+    planEditor.undo('bg', 0);
+    planEditor.undo('bg', 0);
+    planEditor.undo('bg', 0);
+    expect(ops()).toEqual([]);
+    planEditor.redo('bg', 0);
+    planEditor.redo('bg', 0);
+    expect(ops()).toEqual([1, 2, 2.5, 3]);
+    // neuer Schritt nach Rückgängig: der Wiederholen-Stapel samt Gruppe entfällt
+    planEditor.undo('bg', 0);
+    planEditor.push('bg', 0, move(4));
+    expect(ops()).toEqual([1, 4]);
+    expect(planEditor.canRedo('bg', 0)).toBe(false);
+    planEditor.undo('bg', 0);
+    expect(ops()).toEqual([1]);
+  });
+
+  it('greift eine Operation der Gruppe nicht, wird nichts übernommen', () => {
+    planEditor.begin('bh', 0, variant());
+    expect(planEditor.pushGroup('bh', 0, [move(2), { op: 'door.flip', id: 'gibtsnicht', hinge: 'b' }])).toBe(false);
+    expect(planEditor.entry('bh', 0)!.ops).toEqual([]);
+    expect(planEditor.rejected).not.toBeNull();
+  });
+});

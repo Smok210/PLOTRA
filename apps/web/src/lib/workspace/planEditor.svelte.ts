@@ -86,6 +86,12 @@ class PlanEditor {
   /** Abschnitte mit laufendem Speichern bzw. Löschen auf dem Server: kein zweiter Aufruf parallel (Review 18.11.: ein Wiederholen während
    * des Löschens setzte `save` auf 'dirty', ein zweites Speichern lief los, und das spätere Löschen konnte den neuen Stand entfernen) */
   #inflight = new Set<string>();
+  /**
+   * Rückgängig-Schritte aus mehreren Operationen (E3: ein gezeichneter Wandzug = ein Schritt), je Abschnitt: `undo` = Gruppen am Ende der
+   * Liste (Länge der Liste nach der Gruppe, Größe), `redo` ebenso für den Wiederholen-Stapel. Nur für diese Sitzung; gespeichert wird die
+   * Liste wie bisher, nach dem Neuladen ist jede Operation ein eigener Schritt.
+   */
+  #groups = new Map<string, { undo: { end: number; size: number }[]; redo: { end: number; size: number }[] }>();
 
   /** Projekt und Variante wechseln: gespeicherte Bearbeitungen laden (ohne Ausgangsfassungen; die kommen beim Anzeigen) */
   async connect(projectId: string, scenarioId: string, api: PlanEditApi | null, readOnly = false): Promise<void> {
@@ -101,6 +107,7 @@ class PlanEditor {
     this.#checkTimers.clear();
     this.#results.clear();
     this.#committed.clear();
+    this.#groups.clear();
     this.#inflight.clear();
     this.checks = {};
     this.#projectId = projectId;
@@ -164,6 +171,7 @@ class PlanEditor {
       const cur = this.entries[key];
       if (!cur || cur.base) return;
       if (!got) { const { [key]: _gone, ...rest } = this.entries; this.entries = rest; return; }
+      if (cur.save === 'saved') this.#groups.delete(key);
       this.entries[key] = { ...cur, base: got.base, revision: got.edit.revision, ops: cur.save === 'saved' ? got.edit.ops : cur.ops };
       // gespeicherte Bearbeitung nach dem Laden einmal prüfen (Befunde auch ohne neuen Schritt)
       this.#scheduleCheck(key);
@@ -283,6 +291,7 @@ class PlanEditor {
       try { await this.#api.remove(this.#projectId, this.#scenarioId, buildingId, blockIndex); } catch { /* das Speichern meldet den Fehler */ }
     }
     const base = JSON.parse(JSON.stringify(next)) as FpVariant;
+    this.#groups.delete(key);
     this.#results.delete(key);
     this.entries[key] = { buildingId, blockIndex, variantKey: next.key, generatorVersion: this.versionOf(buildingId), base, ops, redo: [], revision: 0, save: 'dirty', error: null };
     this.#schedule(key);
@@ -316,6 +325,33 @@ class PlanEditor {
     }
     this.rejected = null;
     this.entries[key] = { ...e, ops: [...e.ops, op], redo: [], save: 'dirty', error: null };
+    const g = this.#groups.get(key);
+    if (g) g.redo = [];
+    this.#schedule(key);
+    return true;
+  }
+  /**
+   * Mehrere Operationen als ein Rückgängig-Schritt übernehmen (gezeichneter Wandzug, Rechteck, Polygon). Greift eine davon nicht, wird
+   * nichts übernommen (false, `rejected` gesetzt).
+   */
+  pushGroup(buildingId: string, blockIndex: number, ops: readonly PlanOp[]): boolean {
+    if (ops.length === 1) return this.push(buildingId, blockIndex, ops[0]!);
+    const key = keyOf(buildingId, blockIndex);
+    const e = this.entries[key];
+    if (!e || this.readOnly || !ops.length) return false;
+    this.preview = null;
+    if (e.base) {
+      const before = applyPlanOps(e.base, e.ops).skipped;
+      if (applyPlanOps(e.base, [...e.ops, ...ops]).skipped > before) {
+        this.rejected = { key, op: ops[0]!.op, at: Date.now() };
+        return false;
+      }
+    }
+    this.rejected = null;
+    const end = e.ops.length + ops.length;
+    this.entries[key] = { ...e, ops: [...e.ops, ...ops], redo: [], save: 'dirty', error: null };
+    const g = this.#groups.get(key);
+    this.#groups.set(key, { undo: [...(g?.undo ?? []).filter((x) => x.end <= e.ops.length), { end, size: ops.length }], redo: [] });
     this.#schedule(key);
     return true;
   }
@@ -325,16 +361,24 @@ class PlanEditor {
     const key = keyOf(buildingId, blockIndex);
     const e = this.entries[key];
     if (!e || !e.ops.length || this.readOnly) return;
-    const last = e.ops[e.ops.length - 1]!;
-    this.entries[key] = { ...e, ops: e.ops.slice(0, -1), redo: [...e.redo, last], save: 'dirty', error: null };
+    const g = this.#groups.get(key);
+    const top = g?.undo[g.undo.length - 1];
+    const size = top && top.end === e.ops.length && top.size <= e.ops.length ? top.size : 1;
+    if (g && size > 1) { g.undo.pop(); g.redo.push({ end: e.redo.length + size, size }); }
+    const back = e.ops.slice(e.ops.length - size).reverse();
+    this.entries[key] = { ...e, ops: e.ops.slice(0, e.ops.length - size), redo: [...e.redo, ...back], save: 'dirty', error: null };
     this.#schedule(key);
   }
   redo(buildingId: string, blockIndex: number): void {
     const key = keyOf(buildingId, blockIndex);
     const e = this.entries[key];
     if (!e || !e.redo.length || this.readOnly) return;
-    const op = e.redo[e.redo.length - 1]!;
-    this.entries[key] = { ...e, ops: [...e.ops, op], redo: e.redo.slice(0, -1), save: 'dirty', error: null };
+    const g = this.#groups.get(key);
+    const top = g?.redo[g.redo.length - 1];
+    const size = top && top.end === e.redo.length && top.size <= e.redo.length ? top.size : 1;
+    if (g && size > 1) { g.redo.pop(); g.undo.push({ end: e.ops.length + size, size }); }
+    const again = e.redo.slice(e.redo.length - size).reverse();
+    this.entries[key] = { ...e, ops: [...e.ops, ...again], redo: e.redo.slice(0, e.redo.length - size), save: 'dirty', error: null };
     this.#schedule(key);
   }
 
@@ -352,6 +396,7 @@ class PlanEditor {
     const { kept, dropped } = transferOps(e.base, ops.filter((_, i) => i !== index));
     this.preview = null;
     this.selection = null;
+    this.#groups.delete(key);
     this.entries[key] = { ...e, ops: kept, redo: [], save: 'dirty', error: null };
     this.#schedule(key);
     return dropped.length;
@@ -367,6 +412,7 @@ class PlanEditor {
     this.#timers.delete(key);
     const { [key]: _gone, ...rest } = this.entries;
     this.entries = rest;
+    this.#groups.delete(key);
     this.#results.delete(key);
     this.#committed.delete(key);
     this.#clearCheck(key);
