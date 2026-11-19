@@ -237,7 +237,7 @@
 @media (min-width: 1000px) {
   .as { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 72px; align-items: start; }
   .as-text { position: sticky; top: 108px; }
-  .as-netz { width: min(100%, 380px); margin-top: 28px; margin-left: -14px; }
+  .as-netz { width: min(100%, 400px); margin-top: 28px; margin-left: -18px; }
   .ki-verlauf { height: 500px; padding: 24px; }
 }
 

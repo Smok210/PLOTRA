@@ -4,21 +4,22 @@ import { useEffect, useRef } from 'react';
 
 /*
  * Das Zeichen entfaltet sich zum Netz (19.11.2026, Nutzer: „Punkte-Kette des P faltet sich auseinander und wird zu einer
- * Netzstruktur – Analogie zu KI, Raum-Graphen“). Die Fläche des P verblasst, die sechs Grenzpunkte klappen in ein
- * rechtwinkliges Raster auf; aus ihnen wachsen drei weitere Räume und Nachbarschaftskanten, über die Signale laufen.
+ * Netzstruktur – Analogie zu KI, Raum-Graphen“). Die Fläche des P verblasst, die Schlusskante löst sich, die sechs
+ * Grenzpunkte wandern nach außen; aus ihnen wachsen drei kleinere Knoten und Querverbindungen, das Netz schwebt langsam.
  * Danach zieht sich das Netz wieder zum Zeichen zusammen. Die Grenzpunkte bleiben weiß und größer, damit das P lesbar bleibt.
  * Ausgeliefert und bei „weniger Bewegung“ steht das fertige Netz; die Schleife läuft nur, solange es im Bild ist.
  */
 type P2 = [number, number];
 const P: P2[] = [[154.4, 80.4], [245.6, 80.4], [245.6, 154.8], [197.6, 154.8], [197.6, 219.6], [154.4, 219.6]];
-/** Raumgraph (Variante B, 19.11.2026): das P klappt in ein rechtwinkliges Raster auf, Knoten unterschiedlich groß wie Räume */
-const N: P2[] = [[90, 62], [200, 62], [310, 62], [310, 150], [200, 150], [90, 150]];
-const NR = [9, 6, 7.5, 6, 10, 6.5];
+/** Variante A „Ruhig“ (19.11.2026, Nutzerwahl nach dem Raumgraph-Raster): wenige Nebenknoten, keine Signale, langsames Schweben */
+const N: P2[] = [[72, 72], [188, 48], [312, 96], [226, 160], [302, 238], [112, 226]];
+const NR = [7, 5.5, 6.5, 8, 5.5, 6.5];
+const SCHWEBEN = 5;
 /** Nebenknoten: wachsen aus dem Grenzpunkt p heraus */
-const X = [{ p: 4, x: 200, y: 238, r: 7 }, { p: 5, x: 90, y: 238, r: 5 }, { p: 3, x: 310, y: 238, r: 8 }];
+const X = [{ p: 0, x: 140, y: 140, r: 5 }, { p: 2, x: 350, y: 172, r: 4 }, { p: 4, x: 204, y: 262, r: 4.5 }];
 const KETTE: P2[] = [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]];
-const QUER: P2[] = [[1, 4], [4, 6], [5, 7], [3, 8], [7, 6], [6, 8]];
-const SIGNALE: P2[] = [[1, 4], [4, 6], [6, 8], [5, 7]];
+const QUER: P2[] = [[0, 6], [6, 3], [6, 5], [1, 3], [2, 7], [7, 4], [5, 8], [8, 4]];
+const SIGNALE: P2[] = [];
 const DAUER = 10;
 const STAND = 5.5;
 const FLAECHE = P.map((p) => p.join(',')).join(' ');
@@ -35,19 +36,19 @@ function bild(t: number) {
   const pos: [number, number, number][] = P.map((p, i) => {
     const d = i * 0.08;
     const u = c(ez(pr(t, 1.2 + d, 3.1 + d)) - ez(pr(t, 8.1 - d, 9.6 - d)));
-    return [L(p[0], N[i][0], u), L(p[1], N[i][1], u), u];
+    return [L(p[0], N[i][0], u) + Math.sin(t * 0.54 + i * 1.7) * SCHWEBEN * u, L(p[1], N[i][1], u) + Math.cos(t * 0.42 + i * 2.1) * SCHWEBEN * u, u];
   });
   X.forEach((x, i) => {
     const g = c(ez(pr(t, 2.5 + i * 0.1, 3.8 + i * 0.1)) - ez(pr(t, 7.1, 8.1)));
     const b = pos[x.p];
-    pos.push([L(b[0], x.x, g), L(b[1], x.y, g), g]);
+    pos.push([L(b[0], x.x, g) + Math.sin(t * 0.48 + i * 2.3) * SCHWEBEN * g, L(b[1], x.y, g) + Math.cos(t * 0.36 + i * 1.3) * SCHWEBEN * g, g]);
   });
   const linie = (a: number, b: number): Attr => ({ x1: z(pos[a][0]), y1: z(pos[a][1]), x2: z(pos[b][0]), y2: z(pos[b][1]) });
   const sw = z(L(9.6, 1.6, u0));
   const lebt = c(pr(t, 4.4, 5) - pr(t, 6.5, 6.9));
   return {
     flaeche: { 'fill-opacity': z(0.22 * (1 - pr(u0, 0, 0.12))) } as Attr,
-    schluss: { ...linie(5, 0), 'stroke-width': sw } as Attr,
+    schluss: { ...linie(5, 0), 'stroke-width': sw, 'stroke-opacity': z(1 - pr(u0, 0, 0.18)) } as Attr,
     kette: KETTE.map(([a, b]) => ({ ...linie(a, b), 'stroke-width': sw })),
     quer: QUER.map(([a, b], i) => {
       const d = c(ez(pr(t, 3.0 + i * 0.07, 4.1 + i * 0.07)) - ez(pr(t, 6.9, 7.7)));
@@ -103,7 +104,7 @@ export function Netz({ k }: { k?: string }) {
   }, []);
 
   return (
-    <svg ref={svg} className={k ? `netz ${k}` : 'netz'} viewBox="70 42 260 214" aria-hidden="true">
+    <svg ref={svg} className={k ? `netz ${k}` : 'netz'} viewBox="20 6 360 272" aria-hidden="true">
       <polygon data-n="flaeche" points={FLAECHE} fill="#9C8AD0" {...jsx(START.flaeche)} />
       <g stroke="#9C8AD0">
         <line data-n="schluss" {...jsx(START.schluss)} />
