@@ -331,6 +331,7 @@
   "Area of {room} recalculated from the walls ({delta} m² compared with the calculated plan).": "Superficie di {room} ricalcolata dalle pareti ({delta} m² rispetto alla pianta calcolata).",
   "Area of the room recalculated from the walls ({delta} m² compared with the calculated plan).": "Superficie del locale ricalcolata dalle pareti ({delta} m² rispetto alla pianta calcolata).",
   "Door moved by {d} m.": "Porta spostata di {d} m.",
+  "Furniture moved along with the wall: {n}.": "Mobili spostati con la parete: {n}.",
   "Door narrowed ({from} → {to} m).": "Porta ristretta ({from} → {to} m).",
   "Window moved by {d} m.": "Finestra spostata di {d} m.",
   "Window adjusted ({from} → {to} m).": "Finestra adattata ({from} → {to} m).",

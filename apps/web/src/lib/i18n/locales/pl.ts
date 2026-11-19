@@ -945,6 +945,7 @@ const dict: Record<string, string> = {
   "from the west-south-west": "z zachodniego południowego zachodu",
   "Function name": "Nazwa funkcji",
   "Furniture": "Mebel",
+  "Furniture moved along with the wall: {n}.": "Meble przesunięte razem ze ścianą: {n}.",
   "Further destination": "Inny cel",
   "Gable": "Dwuspadowy",
   "gable end": "szczyt",

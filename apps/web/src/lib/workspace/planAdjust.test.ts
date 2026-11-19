@@ -20,6 +20,8 @@ const run = (ops: PlanOp[]): { res: PlanEditResult; p: FpModel; codes: string[] 
   return { res, p: res.parts![0]!, codes: checkPlanEdit(res, ops).filter((i) => !i.code.startsWith('MOEBEL-')).map((i) => `${i.code}:${i.id}`) };
 };
 const door = (p: FpModel, id: string) => p.doors.find((d) => d.id === id)!;
+/** Anpassungen der Türen und Fenster (ohne die Sammelzeile der mitgeführten Möbel, planCarry.test) */
+const openings = (res: PlanEditResult) => (res.adjusted ?? []).filter((a) => a.kind !== 'furniture');
 const win = (p: FpModel, id: string) => p.windows.find((f) => f.id === id)!;
 const len = (p: FpModel, id: string) => { const w = p.walls.find((x) => x.id === id)!; return Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]); };
 /** Mitte auf dem Raster der Wand (Fenster des Generators: Rest 0,45 m auf w1) */
@@ -35,7 +37,7 @@ describe('Türen ziehen mit', () => {
     expect(d.t - d.width / 2).toBeGreaterThanOrEqual(0.115 - 1e-6);
     expect(d.t + d.width / 2).toBeLessThanOrEqual(len(p, 'w39') - 0.115 + 1e-6);
     expect(d).toMatchObject({ width: before.width, hinge: before.hinge, swingInto: before.swingInto, rooms: before.rooms });
-    expect(res.adjusted).toEqual([{ op: 0, kind: 'door', id: 'd10', change: 'moved', delta: expect.closeTo(0.295, 3) }]);
+    expect(openings(res)).toEqual([{ op: 0, kind: 'door', id: 'd10', change: 'moved', delta: expect.closeTo(0.295, 3) }]);
     expect(codes.filter((c) => c.startsWith('TUER-'))).toEqual([]);
   });
 
@@ -94,7 +96,7 @@ describe('Türen ziehen mit', () => {
 
   it('kein Platz auf der Wand: die Tür bleibt, der Befund wie bisher', () => {
     const { res, codes } = run([{ op: 'wall.move', id: 'w38', delta: 0.675 }]);
-    expect(res.adjusted ?? []).toEqual([]);
+    expect(openings(res)).toEqual([]);
     expect(codes).toContain('TUER-AUSSERHALB:d10');
   });
 });
@@ -193,7 +195,7 @@ describe('Gleichlauf und Rückmeldung', () => {
 
   it('Anpassungen tragen die Nummer ihrer Operation; ohne Wand-Operation keine', () => {
     const { res } = run([{ op: 'door.flip', id: 'd2', hinge: 'b' }, { op: 'wall.move', id: 'w38', delta: 0.337 }]);
-    expect(res.adjusted?.map((a) => a.op)).toEqual([1]);
+    expect(openings(res).map((a) => a.op)).toEqual([1]);
     expect(run([{ op: 'door.flip', id: 'd2', hinge: 'b' }]).res.adjusted).toBeUndefined();
   });
 });

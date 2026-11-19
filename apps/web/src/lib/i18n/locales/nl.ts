@@ -945,6 +945,7 @@ const dict: Record<string, string> = {
   "from the west-south-west": "uit het westzuidwesten",
   "Function name": "Functienaam",
   "Furniture": "Meubel",
+  "Furniture moved along with the wall: {n}.": "Meubels meeverplaatst met de wand: {n}.",
   "Further destination": "Overige bestemming",
   "Gable": "Zadeldak",
   "gable end": "kopgevel",

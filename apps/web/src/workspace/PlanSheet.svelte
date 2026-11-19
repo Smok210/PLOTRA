@@ -156,10 +156,11 @@
     const delta = `${n.delta > 0 ? '+' : ''}${formatNumber(n.delta, 2)}`;
     return n.label ? t('Area of {room} recalculated from the walls ({delta} m² compared with the calculated plan).', { room: n.label, delta }) : t('Area of the room recalculated from the walls ({delta} m² compared with the calculated plan).', { delta });
   };
-  /** Türen und Fenster, die der letzte Schritt automatisch nachgeführt hat (planAdjust.ts) – gedämpfter Hinweis wie baseNotes */
+  /** Türen, Fenster und Möbel, die der letzte Schritt automatisch nachgeführt hat (planAdjust.ts, planCarry.ts) – gedämpfter Hinweis wie baseNotes */
   const adjustNotes = $derived(building && activeBlock !== null && activeEntry?.ops.length ? planEditor.adjustNotes(building.id, activeBlock) : []);
-  const adjustNoteText = (a: { kind: 'door' | 'window'; change: 'moved' | 'resized' | 'added' | 'removed'; delta?: number; from?: number; to?: number; newRoom: boolean }): string => {
+  const adjustNoteText = (a: { kind: 'door' | 'window' | 'furniture'; change: 'moved' | 'resized' | 'added' | 'removed'; delta?: number; from?: number; to?: number; count?: number; newRoom: boolean }): string => {
     const m = (x: number | undefined) => formatNumber(Math.abs(x ?? 0), 2);
+    if (a.kind === 'furniture') return t('Furniture moved along with the wall: {n}.', { n: a.count ?? 0 });
     if (a.kind === 'door') return a.change === 'resized' ? t('Door narrowed ({from} → {to} m).', { from: m(a.from), to: m(a.to) }) : t('Door moved by {d} m.', { d: m(a.delta) });
     if (a.change === 'resized') return t('Window adjusted ({from} → {to} m).', { from: m(a.from), to: m(a.to) });
     if (a.change === 'added') return a.newRoom ? t('Window added in the new room.') : t('Window added for daylight.');

@@ -12,6 +12,7 @@ import { NEW_DOOR, graphCapable, graphDrawWall, graphMoveNode, graphSplitWall, w
 import { clearGraphFailure, nextUnitType, setGraphFailure, type GraphEditResult } from './planGraph/sync.js';
 import { applyOpeningOp, checkOpenings, isOpeningOp, mergeOpeningOps, type OpeningIssueCode } from './planOpening.js';
 import { adjustOpenings, openingState, type OpeningState, type PlanAdjustment } from './planAdjust.js';
+import { carryFurniture, carryState, newHits, obstacles, type CarryState } from './planCarry.js';
 import { checkClearances, type ClearanceCode, type ClearanceFinding, type ClearanceMode, type CPt } from '@plotra/engine/clearances';
 export type { PlanOp } from './planEditTypes.js';
 export type { PlanAdjustment } from './planAdjust.js';
@@ -483,6 +484,8 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
     opSplit = [];
     // Wand-Operationen: Lage der Türen und Fenster vorher (nachgeführt wird nur, was die Operation verschlechtert)
     const pre = op.op.startsWith('wall.') || op.op === 'node.move' ? new Map<FpModel, OpeningState>(parts.map((p) => [p, openingState(p)])) : null;
+    // Möbel an verschobenen bzw. gedrehten Wänden: Lage vorher (planCarry.ts)
+    const carryPre = op.op === 'wall.move' || op.op === 'node.move' ? new Map<FpModel, CarryState>(parts.map((p) => [p, carryState(p)])) : null;
     const sk = skipped;
     // Sicherung für die Ablehnung durch planAdjust (Zugangstür würde in einen anderen Raum führen)
     const snap = pre ? parts.map((p) => JSON.parse(JSON.stringify(p)) as FpModel) : null;
@@ -508,6 +511,11 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       }
       adjusted.push(...a.adjusted);
       for (const id of a.walls) touchedWalls.add(id);
+    }
+    // Möbel folgen der Wand bzw. rücken an der kürzeren Nachbarwand nach (planCarry.ts); eine Sammelzeile für die Statuszeile
+    if (ow && ow.ids.length && carryPre) {
+      const n = carryFurniture(ow.part, carryPre.get(ow.part)!, ow.ids);
+      if (n) adjusted.push({ op: i, kind: 'furniture', id: '', change: 'moved', count: n });
     }
     // Möbel aus geänderten bzw. neuen Wänden holen (nach dem Mitführen der Gruppen: settleFurniture bewegt Gruppen selbst)
     if (ow && ow.ids.length) settleFurniture(ow.part, units, new Set(ow.ids));
@@ -728,7 +736,8 @@ const r4 = (n: number): number => Math.round(n * 10000) / 10000;
  * Möbel nach einer Wand-Operation nachführen (Dok. 57 E3): Ragt ein Möbel bzw. ein Glied seiner Gruppe (Stühle am Esstisch, Couchtisch
  * am Sofa) in eine geänderte oder neue Wand, rückt die ganze Gruppe starr quer zu dieser Wand an ihre Fläche – zur Seite, auf der die
  * Mitte des Hauptmöbels steht (dort ist sein Raum). Das gilt nur, wenn die Gruppe danach in keine Wand ragt, ganz in dem Raum ihres
- * Hauptmöbels steht (3 cm Spiel wie MOEBEL-AUSSERHALB) und keine Wand zwischen alter und neuer Lage liegt; sonst bleibt sie stehen
+ * Hauptmöbels steht (3 cm Spiel wie MOEBEL-AUSSERHALB), keine Wand zwischen alter und neuer Lage liegt und sie dabei nicht neu in ein
+ * anderes Möbel bzw. einen Türaufschlag gerät (wie planCarry.ts); sonst bleibt sie stehen
  * und die Prüfung meldet sie. Danach gehört jedes Möbel zu dem Raum, in dem seine Mitte steht.
  */
 function settleFurniture(part: FpModel, units: readonly FpUnit[], touched: ReadonlySet<string>): void {
@@ -742,7 +751,7 @@ function settleFurniture(part: FpModel, units: readonly FpUnit[], touched: Reado
   const overlaps = (r: readonly FpModelPt[], ax: WallAxis): boolean => pushOut(r, bands.get(ax.w.id)!, centerOf(r)) !== null;
   const polyAt = (p: FpModelPt): readonly PtM[] | undefined => { const b = fpModelToBuilding(part.frame, p); return polys.find((x) => inRing(b, x)); };
   /** Verschiebung, die die Rechtecke `R` starr aus den Wänden holt (zur Seite von `c0`), wenn sie danach ganz im Raum von c0 stehen */
-  const settle = (R: readonly FpModelPt[][], c0: FpModelPt): FpModelPt | null => {
+  const settle = (R: readonly FpModelPt[][], c0: FpModelPt, group: string): FpModelPt | null => {
     const home = polyAt(c0);
     if (!home) return null;
     // vorher schon überdeckte, unveränderte Wände (Generator-Lagen bündig an einer Fläche) zählen nicht als Kollision
@@ -769,6 +778,8 @@ function settleFurniture(part: FpModel, units: readonly FpUnit[], touched: Reado
     const R1 = R.map((r) => shifted(r, v));
     const ok = polyAt(c1) === home && !wallBetween(part, c0, c1)
       && R1.every((r) => walls.every((ax) => !counts(ax) || !overlaps(r, ax)))
+      // nicht in ein anderes Möbel bzw. einen Türaufschlag (planCarry.ts: Möbel rücken nur, soweit frei)
+      && !newHits(obstacles(part, (f) => furnitureRect(part, f), false), group, R, R1)
       && R1.every((r) => r.every((p) => { const b = fpModelToBuilding(part.frame, p); return inRing(b, home) || distToRing(b, home) <= 0.03; }));
     return ok ? v : null;
   };
@@ -789,9 +800,9 @@ function settleFurniture(part: FpModel, units: readonly FpUnit[], touched: Reado
     if (!R.some(hit)) continue;
     // die ganze Gruppe zur Seite des Hauptmöbels; geht das nicht (sie stieße dort an), jedes betroffene Möbel einzeln zur Seite
     // seiner Mitte (z. B. Couchtisch hinter der neuen Wand: er gehört jetzt zum neuen Raum)
-    const v = settle(R, centerOf(R[0]!));
+    const v = settle(R, centerOf(R[0]!), main.id);
     if (v) for (const m of members) moveBy(m, v);
-    else members.forEach((m, i) => { if (!hit(R[i]!)) return; const vi = settle([R[i]!], centerOf(R[i]!)); if (vi) moveBy(m, vi); });
+    else members.forEach((m, i) => { if (!hit(R[i]!)) return; const vi = settle([R[i]!], centerOf(R[i]!), main.id); if (vi) moveBy(m, vi); });
     // Raum: der Raum, in dem die Mitte jetzt steht
     for (const m of members) m.roomId = roomAtFurniture(part, { units: units as FpUnit[] }, m) ?? m.roomId;
   }

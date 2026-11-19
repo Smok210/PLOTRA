@@ -28,9 +28,12 @@ import {
 export interface PlanAdjustment {
   /** Nummer der Operation in `ops` */
   op: number;
-  kind: 'door' | 'window';
+  /** 'furniture': Sammelzeile für die Möbel, die der Wand gefolgt sind (planCarry.ts; id leer, Zahl in `count`) */
+  kind: 'door' | 'window' | 'furniture';
   id: string;
   change: 'moved' | 'resized' | 'added' | 'removed';
+  /** Zahl der mitgeführten Möbel (nur 'furniture') */
+  count?: number;
   /** Verschiebung der Mitte längs der Wand (m) */
   delta?: number;
   /** Rohbaubreite vorher bzw. nachher (m) */

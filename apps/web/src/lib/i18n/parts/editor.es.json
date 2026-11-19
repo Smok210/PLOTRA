@@ -331,6 +331,7 @@
   "Area of {room} recalculated from the walls ({delta} m² compared with the calculated plan).": "Superficie de {room} recalculada a partir de los muros ({delta} m² respecto al plano calculado).",
   "Area of the room recalculated from the walls ({delta} m² compared with the calculated plan).": "Superficie del espacio recalculada a partir de los muros ({delta} m² respecto al plano calculado).",
   "Door moved by {d} m.": "Puerta desplazada {d} m.",
+  "Furniture moved along with the wall: {n}.": "Muebles desplazados con la pared: {n}.",
   "Door narrowed ({from} → {to} m).": "Puerta más estrecha ({from} → {to} m).",
   "Window moved by {d} m.": "Ventana desplazada {d} m.",
   "Window adjusted ({from} → {to} m).": "Ventana ajustada ({from} → {to} m).",
