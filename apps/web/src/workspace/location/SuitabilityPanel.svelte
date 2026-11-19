@@ -111,7 +111,7 @@
     }
     siteMap.setMode('walk');
     if (!c.target) {
-      siteMap.setView(c.id === 'stop' ? 'network' : 'reach');
+      siteMap.setView(c.id === 'stop' || c.id === 'transit_frequency' ? 'network' : 'reach');
       siteMap.detailTab = 'view';
       return;
     }
@@ -121,7 +121,7 @@
     // selectPoi stellt den Reiter auf „Ansicht“ (gewähltes Ziel mit Weg)
     siteMap.selectPoi(c.target.poiId);
   }
-  const linkIcon = (c: SuitabilityCriterion) => (c.link === 'layers' ? 'view-layers' : c.id === 'stop' && !c.target ? 'view-network' : 'view-reach');
+  const linkIcon = (c: SuitabilityCriterion) => (c.link === 'layers' ? 'view-layers' : (c.id === 'stop' || c.id === 'transit_frequency') && !c.target ? 'view-network' : 'view-reach');
 
   const inputsNote = $derived.by(() => {
     const i = data?.inputs;

@@ -3,6 +3,7 @@ import { closeContext, createApp, createContext } from './app.js';
 import { closeEnginePool, loadEngine } from './engine.js';
 import { attachSocket } from './socket.js';
 import { refreshDatasetYears } from './lib/datasetYears.js';
+import { scheduleGtfsRefresh } from './lib/site/gtfs.js';
 import { scheduleOsmRefresh } from './lib/site/osmBuild.js';
 import { closeReplayPool, warmReplayPool } from './lib/planReplay.js';
 
@@ -38,6 +39,8 @@ server.listen(ctx.cfg.port, async () => {
   }
   // eigene OSM-Datei für die Erreichbarkeit (Dok. 56 §7): fehlt sie, gleich aufbauen, sonst wöchentlich nachts
   scheduleOsmRefresh(ctx.cfg);
+  // Fahrplandatei für den ÖPNV-Takt (Dok. 60 Stufe 3): fehlt sie, gleich aufbauen, sonst wöchentlich nachts (GTFS_AUTO)
+  scheduleGtfsRefresh(ctx.cfg);
 });
 
 const shutdown = () => {

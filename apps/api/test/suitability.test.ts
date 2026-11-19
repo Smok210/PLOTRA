@@ -102,6 +102,10 @@ function inputs(over: Partial<SuitabilityInputs> = {}): SuitabilityInputs {
     planning: { hits: [], checked: CHECKED_ALL, hint: { paragraph: '34', reason: '' } },
     plot: PLOT_SQUARE,
     massing: { gfa: 2400, far: 1.5, grz: 0.4, units: 30 },
+    // Stufe 3: gute Werte (offenes Grundstück, keine Querung, dichter Takt)
+    sun: { revision: 1, march: { meanHours: 9, share: 0.95, minHours: 4, freeHours: 10.7 }, winter: { meanHours: 4.5, share: 0.8, minHours: 2, freeHours: 5.8 }, points: 64, spacing: 5, buildings: 10, onPlot: 0, basis: 'context', ms: 1 },
+    schoolRoute: { school: { poiId: 'n600', name: 'Grundschule', length: 600, minutes: 8 }, crossings: [], secured: 0, unsecured: 0, source: { id: 'school-route', name: 'OSM' } },
+    transit: { perHour: { bus: 12, tram: 18, subway: 0, rail: 10, other: 0 }, lines: { tram: ['7', '8'] }, stops: 3, refDate: '2026-11-19', method: 'isochrone', source: { id: 'gtfs', name: 'gtfs.de' } },
     ...over,
   };
 }
@@ -174,8 +178,8 @@ describe('Datenbasis, Gesamtnote', () => {
     const fam = computeProfile('family', inp, NONE, CL);
     const env = area(fam, 'environment');
     expect(crit(fam, 'noise_lden')).toMatchObject({ score: null, points: null, missing: 'service-failed' });
-    // nur Grün mit Daten (35 von 100) → vorläufig, Note = Grün allein
-    expect(env.dataBasis).toBeCloseTo(0.35, 3);
+    // nur Grün und Besonnung mit Daten (25 + 10 + 10 von 100) → vorläufig, Note = Grün und Besonnung
+    expect(env.dataBasis).toBeCloseTo(0.45, 3);
     expect(env.provisional).toBe(true);
     expect(env.score).toBe(100);
     expect(fam.blocks).toContainEqual({ reason: 'provisional', subArea: 'environment' });
@@ -610,6 +614,10 @@ describe('API /api/suitability', () => {
     // Sachsen: Denkmal und Altlasten fehlen → nicht bewertbar
     expect(fam.blocks).toEqual([{ reason: 'missing', criterion: 'monument' }, { reason: 'missing', criterion: 'contamination' }]);
     expect(fam.score).toBeNull();
+    // Stufe 3 ohne Plan-Datei mit Querungen, ohne Fahrplandatei, ohne Nachbargebäude: fehlt und ist benannt (nicht gut gerechnet)
+    expect(crit(fam, 'transit_frequency')).toMatchObject({ score: null, missing: 'no-timetable' });
+    expect(['no-crossing-data', 'no-answer']).toContain(crit(fam, 'school_route').missing);
+    expect(crit(fam, 'sun_march')).toMatchObject({ score: null, missing: 'no-buildings' });
   });
 
   it('PUT marks: geprüft hebt die Sperre auf (je Variante), zurücknehmen sperrt wieder', async () => {

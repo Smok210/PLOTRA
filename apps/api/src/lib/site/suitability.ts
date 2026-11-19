@@ -1,7 +1,8 @@
-// Eignungsprofil (Dok. 60, Stufen 1 und 2): reine Berechnung aus vorhandenen Daten – Standort-Plan (Wege, Ziele, Grünanteil, Straßen
+// Eignungsprofil (Dok. 60, Stufen 1–3): reine Berechnung aus vorhandenen Daten – Standort-Plan (Wege, Ziele, Grünanteil, Straßen
 // am Grundstück), Umweltdaten am Grundstück (Lärmkarte laut/ruhig, Gefahrendienste, siteEnvironment.ts), Standortanalyse
 // (Schutzgebiete, Denkmal, planungsrechtlicher Hinweis, Rückfall Hochwasser), Grundstücksring (Zuschnitt), Kennzahlen der Variante
-// (BGF, GFZ) und Prüfliste. Keine Abfragen, keine Datenbank – testbar mit Fixtures (test/suitability.test.ts).
+// (BGF, GFZ) und Prüfliste; Stufe 3 Besonnung des Baufelds (plotSun.ts), Querungen auf dem Schulweg (schoolRoute.ts) und
+// Abfahrten 7–9 Uhr (gtfs.ts). Keine Abfragen, keine Datenbank – testbar mit Fixtures (test/suitability.test.ts).
 //
 // Regeln (Konzept §3):
 // - Jedes Kriterium hat eine feste Kurve (Stützpunkte, stückweise linear) bzw. Klassennoten – die Tabelle PROFILES unten ist die
@@ -129,6 +130,17 @@ const RISKS: CriterionDef[] = [
   { id: 'contamination', weight: 5 },
 ];
 
+/**
+ * Stufe 3. Schulweg: Note aus der Zahl ungesicherter Querungen von Hauptstraßen (Kurve), je gesicherter Querung (Ampel, markiert,
+ * Mittelinsel) SCHOOL_SECURED_PENALTY Punkte Abzug, höchstens SCHOOL_SECURED_MAX Querungen.
+ */
+export const SCHOOL_ROUTE_CURVE: Curve = [[0, 100], [1, 50], [2, 20], [3, 0]];
+export const SCHOOL_SECURED_PENALTY = 8;
+export const SCHOOL_SECURED_MAX = 3;
+/** Besonnung: Anteil der Grundstücksfläche über der Schwelle (21.3. ≥ 4 h, 21.12. ≥ 2 h) */
+const SUN_MARCH: Curve = [[0.3, 0], [0.6, 50], [0.9, 100]];
+const SUN_WINTER: Curve = [[0.1, 0], [0.4, 50], [0.7, 100]];
+
 /** Lärm Familie/Senioren: Lden und Lnight in dB(A); unter der Kartierungsschwelle (55 / 50) volle Note */
 const LDEN_STRICT: Curve = [[55, 100], [60, 75], [65, 45], [70, 20], [75, 0]];
 const LNIGHT_STRICT: Curve = [[50, 100], [55, 70], [60, 40], [65, 15], [70, 0]];
@@ -140,17 +152,21 @@ export const PROFILES: Record<SuitabilityProfileId, ProfileDef> = {
     accessScores: ACCESS_QUIET,
     location: [
       { id: 'kita', weight: 20, curve: [[400, 100], [1200, 0]] },
-      { id: 'primary_school', weight: 20, curve: [[600, 100], [1500, 0]] },
+      { id: 'primary_school', weight: 15, curve: [[600, 100], [1500, 0]] },
+      { id: 'school_route', weight: 10, curve: SCHOOL_ROUTE_CURVE },
       { id: 'playground', weight: 10, curve: [[250, 100], [800, 0]] },
-      { id: 'park', weight: 15, curve: [[300, 100], [1200, 0]] },
+      { id: 'park', weight: 10, curve: [[300, 100], [1200, 0]] },
       { id: 'supermarket', weight: 15, curve: [[500, 100], [1500, 0]] },
-      { id: 'stop', weight: 15, curve: [[300, 100], [1000, 0]] },
+      { id: 'stop', weight: 10, curve: [[300, 100], [1000, 0]] },
+      { id: 'transit_frequency', weight: 5, curve: [[0, 0], [6, 40], [12, 70], [24, 100]] },
       { id: 'gp', weight: 5, curve: [[600, 100], [2000, 0]] },
     ],
     environment: [
-      { id: 'noise_lden', weight: 30, curve: LDEN_STRICT },
-      { id: 'noise_lnight', weight: 35, curve: LNIGHT_STRICT },
-      { id: 'green_share', weight: 35, curve: [[0.05, 0], [0.3, 100]] },
+      { id: 'noise_lden', weight: 25, curve: LDEN_STRICT },
+      { id: 'noise_lnight', weight: 30, curve: LNIGHT_STRICT },
+      { id: 'green_share', weight: 25, curve: [[0.05, 0], [0.3, 100]] },
+      { id: 'sun_march', weight: 10, curve: SUN_MARCH },
+      { id: 'sun_winter', weight: 10, curve: SUN_WINTER },
     ],
     risks: RISKS,
     planning: planningDefs({ basis: 25, floor: 15, access: 20 }, [[0.2, 0], [0.6, 60], [1.2, 100]]),
@@ -160,17 +176,20 @@ export const PROFILES: Record<SuitabilityProfileId, ProfileDef> = {
     noiseLoudShare: 0.6,
     accessScores: ACCESS_URBAN,
     location: [
-      { id: 'stop', weight: 25, curve: [[200, 100], [800, 0]] },
-      { id: 'rail_tram', weight: 20, curve: [[400, 100], [1500, 0]] },
-      { id: 'supermarket', weight: 20, curve: [[400, 100], [1200, 0]] },
-      { id: 'supply_mix', weight: 15, curve: [[0, 0], [6, 100]] },
+      { id: 'stop', weight: 15, curve: [[200, 100], [800, 0]] },
+      { id: 'transit_frequency', weight: 25, curve: [[0, 0], [12, 40], [24, 75], [40, 100]] },
+      { id: 'rail_tram', weight: 15, curve: [[400, 100], [1500, 0]] },
+      { id: 'supermarket', weight: 15, curve: [[400, 100], [1200, 0]] },
+      { id: 'supply_mix', weight: 10, curve: [[0, 0], [6, 100]] },
       { id: 'culture', weight: 10, curve: [[800, 100], [2000, 0]] },
       { id: 'carsharing', weight: 10, curve: [[300, 100], [1000, 0]] },
     ],
     environment: [
       { id: 'noise_lden', weight: 35, curve: [[55, 100], [65, 70], [75, 20], [80, 0]] },
       { id: 'noise_lnight', weight: 40, curve: [[50, 100], [60, 60], [70, 10], [75, 0]] },
-      { id: 'green_share', weight: 25, curve: [[0.05, 0], [0.25, 100]] },
+      { id: 'green_share', weight: 15, curve: [[0.05, 0], [0.25, 100]] },
+      { id: 'sun_march', weight: 5, curve: SUN_MARCH },
+      { id: 'sun_winter', weight: 5, curve: SUN_WINTER },
     ],
     risks: RISKS,
     planning: planningDefs({ basis: 25, floor: 25, access: 10 }, [[0.4, 0], [1.2, 60], [2, 100]]),
@@ -181,16 +200,19 @@ export const PROFILES: Record<SuitabilityProfileId, ProfileDef> = {
     accessScores: ACCESS_QUIET,
     location: [
       { id: 'gp', weight: 20, curve: [[400, 100], [1200, 0]] },
-      { id: 'pharmacy', weight: 20, curve: [[400, 100], [1200, 0]] },
-      { id: 'supermarket', weight: 20, curve: [[300, 100], [1000, 0]] },
-      { id: 'stop', weight: 20, curve: [[150, 100], [600, 0]] },
+      { id: 'pharmacy', weight: 15, curve: [[400, 100], [1200, 0]] },
+      { id: 'supermarket', weight: 15, curve: [[300, 100], [1000, 0]] },
+      { id: 'stop', weight: 15, curve: [[150, 100], [600, 0]] },
+      { id: 'transit_frequency', weight: 15, curve: [[0, 0], [6, 40], [12, 70], [24, 100]] },
       { id: 'park', weight: 10, curve: [[300, 100], [1000, 0]] },
       { id: 'doctor', weight: 10, curve: [[800, 100], [2000, 0]] },
     ],
     environment: [
-      { id: 'noise_lden', weight: 30, curve: LDEN_STRICT },
-      { id: 'noise_lnight', weight: 35, curve: LNIGHT_STRICT },
-      { id: 'green_share', weight: 35, curve: [[0.05, 0], [0.3, 100]] },
+      { id: 'noise_lden', weight: 25, curve: LDEN_STRICT },
+      { id: 'noise_lnight', weight: 30, curve: LNIGHT_STRICT },
+      { id: 'green_share', weight: 20, curve: [[0.05, 0], [0.3, 100]] },
+      { id: 'sun_march', weight: 10, curve: SUN_MARCH },
+      { id: 'sun_winter', weight: 15, curve: SUN_WINTER },
     ],
     risks: RISKS,
     planning: planningDefs({ basis: 25, floor: 15, access: 20 }, [[0.3, 0], [0.8, 60], [1.6, 100]]),
@@ -264,6 +286,53 @@ export interface PlotEnvironment {
   sources: EnvSource[];
 }
 
+/** Besonnung des Grundstücks (plotSun.ts): je Stichtag mittlere Stunden und Anteil der Messpunkte über der Schwelle (DIN 5034-1) */
+export interface PlotSunDay {
+  meanHours: number;
+  share: number;
+  /** Schwelle (h) */
+  minHours: number;
+  /** ohne Verschattung mögliche Stunden (Sonne ≥ 6°) */
+  freeHours: number;
+}
+export interface PlotSun {
+  revision: number;
+  march: PlotSunDay;
+  winter: PlotSunDay;
+  points: number;
+  /** Rasterweite (m) */
+  spacing: number;
+  /** verschattende Gebäude im Umkreis, Bestandsgebäude auf dem Grundstück (nicht gezählt) */
+  buildings: number;
+  onPlot: number;
+  /** context = Umgebungsgebäude des Projekts (3D-Szene), plan = nur Gebäude der Plan-Datei mit geschätzter Höhe */
+  basis: 'context' | 'plan';
+  /** davon Gebäude der Plan-Datei außerhalb des Ausschnitts der Umgebungsgebäude (Höhe geschätzt) */
+  fromPlan?: number;
+  ms: number;
+}
+
+/** Querungen auf dem Weg zur nächsten Grundschule (schoolRoute.ts) */
+export interface SchoolRouteInputs {
+  school: { poiId: string; name?: string; length: number; minutes: number };
+  crossings: { street?: string; aid: 'signals' | 'marked' | 'island' | 'none' }[];
+  secured: number;
+  unsecured: number;
+  source: CriterionSource;
+}
+
+/** Abfahrten werktags 7–9 Uhr im 10-Minuten-Gebiet (gtfs.ts), je Stunde nach Verkehrsmittel */
+export interface TransitInputs {
+  perHour: Record<'bus' | 'tram' | 'subway' | 'rail' | 'other', number>;
+  /** Linien je Verkehrsmittel (Kurznamen, sortiert) */
+  lines: Partial<Record<'bus' | 'tram' | 'subway' | 'rail' | 'other', string[]>>;
+  /** Stationen mit Abfahrten im Zeitfenster */
+  stops: number;
+  refDate: string;
+  method: 'isochrone' | 'air';
+  source: CriterionSource;
+}
+
 export interface SuitabilityInputs {
   location: LocationInputs | null;
   /** Grund, wenn `location` fehlt */
@@ -276,6 +345,16 @@ export interface SuitabilityInputs {
   plot?: PlotShape | null;
   /** Kennzahlen des Baukörpers der Variante; null = noch kein Baukörper */
   massing?: MassingInputs | null;
+  /** Stufe 3: Besonnung des Grundstücks; fehlt → sunMissing */
+  sun?: PlotSun | null;
+  sunMissing?: MissingReason;
+  sunSource?: CriterionSource;
+  /** Stufe 3: Querungen auf dem Schulweg; fehlt → schoolRouteMissing */
+  schoolRoute?: SchoolRouteInputs | null;
+  schoolRouteMissing?: MissingReason;
+  /** Stufe 3: ÖPNV-Takt; fehlt → transitMissing */
+  transit?: TransitInputs | null;
+  transitMissing?: MissingReason;
 }
 
 /** Kennzahlen der Variante (Statistik des Szenarios) */
@@ -590,7 +669,48 @@ function nearestRaw(loc: LocationInputs, cats: PoiCategory[]): Raw {
   return { unit: 'm', value: best.length, source: loc.source, link: 'reach', target: { poiId: best.poiId, minutes: best.minutes, ...(best.name ? { name: best.name } : {}) } };
 }
 
-function locationRaw(id: CriterionId, inp: SuitabilityInputs): Raw {
+const TRANSIT_SOURCE: CriterionSource = { id: 'gtfs', name: 'gtfs.de, Deutschland-Feed (Daten: DELFI e.V.), CC BY 4.0 – Abfahrten werktags 7–9 Uhr' };
+const SCHOOL_SOURCE: CriterionSource = { id: 'school-route', name: 'OpenStreetMap, eigene Wegeberechnung – Querungen von Hauptstraßen auf dem Weg zur nächsten Grundschule' };
+
+function schoolRouteRaw(inp: SuitabilityInputs, def: CriterionDef): Raw {
+  const sr = inp.schoolRoute;
+  if (!sr) return missingRaw('count', inp.schoolRouteMissing ?? (inp.location ? 'no-answer' : (inp.locationMissing ?? 'no-site-map')), inp.schoolRouteMissing === 'no-crossing-data' ? SCHOOL_SOURCE : null);
+  const count = (a: string) => sr.crossings.filter((c) => c.aid === a).length;
+  const base = curveScore(def.curve ?? SCHOOL_ROUTE_CURVE, sr.unsecured);
+  const score = Math.max(0, base - SCHOOL_SECURED_PENALTY * Math.min(SCHOOL_SECURED_MAX, sr.secured));
+  const streets = [...new Set(sr.crossings.map((c) => c.street).filter((x): x is string => !!x))].join(', ');
+  return {
+    unit: 'count',
+    value: sr.unsecured,
+    classScore: score,
+    source: sr.source,
+    link: 'reach',
+    target: { poiId: sr.school.poiId, minutes: sr.school.minutes, ...(sr.school.name ? { name: sr.school.name } : {}) },
+    note: { secured: sr.secured, unsecured: sr.unsecured, signals: count('signals'), marked: count('marked'), island: count('island'), securedPenalty: SCHOOL_SECURED_PENALTY, ...(streets ? { streets } : {}) },
+  };
+}
+
+function transitRaw(inp: SuitabilityInputs): Raw {
+  const tr = inp.transit;
+  if (!tr) return missingRaw('perhour', inp.transitMissing ?? 'no-timetable', TRANSIT_SOURCE);
+  const total = Object.values(tr.perHour).reduce((a, b) => a + b, 0);
+  const note: Record<string, string | number> = { stops: tr.stops, refDate: tr.refDate, method: tr.method };
+  for (const [m, v] of Object.entries(tr.perHour)) if (v > 0) note[m] = v;
+  for (const [m, l] of Object.entries(tr.lines)) if (l?.length) note[`lines_${m}`] = l.join(', ');
+  return { unit: 'perhour', value: Math.round(total * 10) / 10, source: tr.source, link: 'reach', note };
+}
+
+function sunRaw(id: 'sun_march' | 'sun_winter', inp: SuitabilityInputs): Raw {
+  const s = inp.sun;
+  const source = inp.sunSource ?? { id: 'plot-sun', name: 'Besonnungsrechnung PLOTRA (21.3./21.12., Nachbargebäude) – orientierend, ersetzt kein Gutachten' };
+  if (!s) return missingRaw('share', inp.sunMissing ?? 'pending', source);
+  const d = id === 'sun_march' ? s.march : s.winter;
+  return { unit: 'share', value: d.share, source, note: { meanHours: d.meanHours, minHours: d.minHours, freeHours: d.freeHours, points: s.points, spacing: s.spacing, buildings: s.buildings, basis: s.basis, ...(s.fromPlan ? { fromPlan: s.fromPlan } : {}) } };
+}
+
+function locationRaw(id: CriterionId, inp: SuitabilityInputs, def: CriterionDef): Raw {
+  if (id === 'school_route') return schoolRouteRaw(inp, def);
+  if (id === 'transit_frequency') return transitRaw(inp);
   const loc = inp.location;
   const unit: CriterionUnit = id === 'supply_mix' ? 'count' : 'm';
   if (!loc) return missingRaw(unit, inp.locationMissing ?? 'no-site-map');
@@ -836,10 +956,12 @@ function planningRaw(id: CriterionId, inp: SuitabilityInputs, def: ProfileDef): 
   }
 }
 
-function rawFor(id: CriterionId, area: SubAreaId, inp: SuitabilityInputs, def: ProfileDef): Raw {
-  if (area === 'location') return locationRaw(id, inp);
+function rawFor(d: CriterionDef, area: SubAreaId, inp: SuitabilityInputs, def: ProfileDef): Raw {
+  const id = d.id;
+  if (area === 'location') return locationRaw(id, inp, d);
   if (area === 'planning') return planningRaw(id, inp, def);
   if (id === 'noise_lden' || id === 'noise_lnight') return noiseRaw(id, inp);
+  if (id === 'sun_march' || id === 'sun_winter') return sunRaw(id, inp);
   if (id === 'green_share') return greenRaw(inp);
   return riskRaw(id, inp);
 }
@@ -854,7 +976,7 @@ function subArea(id: SubAreaId, def: ProfileDef, inp: SuitabilityInputs, marks: 
   const defs = def[id];
   const weight = def.weights[id];
   const rows = defs.map((d) => {
-    const raw = rawFor(d.id, id, inp, def);
+    const raw = rawFor(d, id, inp, def);
     let score: number | null = null;
     let sides: SuitabilityCriterion['sides'];
     if (!raw.missing) {

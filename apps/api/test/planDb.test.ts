@@ -78,7 +78,7 @@ const lines = [
   feat({ type: 'Polygon', coordinates: sq(P(-250, -200)[0], P(-250, -200)[1], 30) }, { '@type': 'way', landuse: 'allotments' }),
   feat({ type: 'Point', coordinates: P(10, -10) }, { '@type': 'node', natural: 'tree' }),
   feat({ type: 'Point', coordinates: P(9000, -10) }, { '@type': 'node', natural: 'tree' }),
-  // Kreuzungsknoten mit Tags (kommt bei osmium mit), unbrauchbar
+  // Querungsknoten (kommt bei osmium mit): seit Stufe 3 des Eignungsprofils eine Querung ohne Hilfe
   feat({ type: 'Point', coordinates: X }, { '@type': 'node', highway: 'crossing' }),
   'kaputt{',
 ];
@@ -152,9 +152,9 @@ describe('Plan-Datei: Klassifizierung', () => {
 
 describe('Plan-Datei: Import und Abfrage', () => {
   it('Import zählt richtig', () => {
-    expect(stats).toMatchObject({ ways: 7, rail: 1, buildings: 6, waterLines: 2, water: 1, green: 3, trees: 2, usePoints: 2 });
+    expect(stats).toMatchObject({ ways: 7, rail: 1, buildings: 6, waterLines: 2, water: 1, green: 3, trees: 2, usePoints: 2, crossings: 1 });
     expect(stats.read).toBe(lines.length);
-    expect(stats.skipped).toBe(6); // kaputte Zeile, Baustelle, Kreuzungsknoten, Bank, Abstellgleis, Rasen < 50 m²
+    expect(stats.skipped).toBe(5); // kaputte Zeile, Baustelle, Bank, Abstellgleis, Rasen < 50 m²
   });
 
   it('Info und Pfad', () => {

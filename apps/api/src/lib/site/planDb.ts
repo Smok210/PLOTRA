@@ -31,6 +31,12 @@ export const PLAN_DB_VERSION = 1;
  * an die Punkte an. Ohne den Eintrag (Datei vor dem 19.11.2026) gibt es keine Löcher – planIncomplete meldet sie dann zum Neuaufbau.
  */
 const HOLES_META = 'holes';
+/**
+ * Erweiterung ohne neue Version (Eignungsprofil Stufe 3, 19.11.2026): meta.crossings = '1' – Kacheln der Art T_CROSSINGS mit
+ * Querungshilfen (Ampel, Zebrastreifen/markiert, Mittelinsel) als Punkte. Ohne den Eintrag fehlen sie (Schulweg-Kriterium „fehlt“),
+ * planIncomplete meldet die Datei dann zum Neuaufbau.
+ */
+const CROSSINGS_META = 'crossings';
 
 /** Filter für osmium tags-filter (Plan-Datei). Die genaue Auswahl trifft der Import; der Filter hält nur die Datenmenge klein. */
 export const PLAN_OSMIUM_FILTERS = [
@@ -50,6 +56,11 @@ export const PLAN_OSMIUM_FILTERS = [
   'n/office',
   'n/craft',
   'n/amenity',
+  // Querungshilfen (Schulweg-Sicherheit, Eignungsprofil Stufe 3): Ampeln, Fußgängerüberwege, Mittelinseln als Knoten
+  'n/highway=crossing,traffic_signals',
+  'n/crossing',
+  'n/crossing:island',
+  'n/traffic_calming=island',
 ];
 
 export function planDbPath(cfg: Pick<AppConfig, 'filesDir'>): string {
@@ -185,6 +196,30 @@ export function classifyRail(t: Tags): RailKind | null {
   if (t.service && ['yard', 'siding', 'spur', 'crossover'].includes(t.service)) return null; // Gleisanlagen, Abstellgleise
   if (t.disused === 'yes' || t.abandoned === 'yes' || t['railway:preserved'] === 'yes') return null;
   return r;
+}
+
+/** Querungshilfe eines Knotens (Bits): 1 Ampel, 2 markiert (Zebrastreifen bzw. markierter Überweg), 4 Mittelinsel, 8 Querung ohne Hilfe */
+export const CROSSING_SIGNALS = 1;
+export const CROSSING_MARKED = 2;
+export const CROSSING_ISLAND = 4;
+export const CROSSING_PLAIN = 8;
+
+/**
+ * Querungshilfe aus den Tags eines Knotens; 0 = kein Querungsknoten. highway=traffic_signals (Ampel an der Kreuzung) und
+ * crossing=traffic_signals zählen als Ampel; crossing=zebra/marked/uncontrolled (in DE fast immer Fußgängerüberweg) bzw.
+ * crossing_ref=zebra oder crossing:markings als markiert; crossing:island=yes bzw. traffic_calming=island als Mittelinsel;
+ * crossing=unmarked/informal ohne weitere Angabe als Querung ohne Hilfe. crossing=no ist keine Querung.
+ */
+export function crossingFlags(t: Tags): number {
+  const c = t.crossing;
+  const isCrossing = t.highway === 'crossing' || t.highway === 'traffic_signals' || (!!c && c !== 'no') || t['crossing:island'] === 'yes' || t.traffic_calming === 'island';
+  if (!isCrossing || c === 'no') return 0;
+  let f = 0;
+  if (t.highway === 'traffic_signals' || c === 'traffic_signals' || t['crossing:signals'] === 'yes' || t.crossing_ref === 'pelican' || t.crossing_ref === 'toucan') f |= CROSSING_SIGNALS;
+  const markings = t['crossing:markings'];
+  if (c === 'zebra' || c === 'marked' || c === 'uncontrolled' || t.crossing_ref === 'zebra' || (!!markings && markings !== 'no')) f |= CROSSING_MARKED;
+  if (t['crossing:island'] === 'yes' || t.traffic_calming === 'island') f |= CROSSING_ISLAND;
+  return f || CROSSING_PLAIN;
 }
 
 /** Arten einer ÖPNV-Linie (Index = Spalte route.k) */
@@ -388,6 +423,8 @@ const tileOf = (x: number, y: number): [number, number] => [Math.floor(x / TILE)
 const T_BUILDINGS = 1;
 const T_TREES = 2;
 const T_USES = 3;
+/** Querungsknoten (Stufe 3): je Datensatz Bits (crossingFlags), dx, dy */
+const T_CROSSINGS = 4;
 
 /** Art einer Einzelzeile (Tabelle feat) */
 const F_WAY = 1;
@@ -410,6 +447,7 @@ export interface PlanImportStats {
   green: number;
   trees: number;
   usePoints: number;
+  crossings: number;
   skipped: number;
 }
 
@@ -495,7 +533,7 @@ export async function importPlanGeojsonSeq(input: NodeJS.ReadableStream, file: s
   const insStage = stage.prepare('INSERT INTO s (t, k, rec) VALUES (?, ?, ?)');
   const insFeat = db.prepare('INSERT INTO feat (id, t, c, f, oid, name, ref, g) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
   const insIdx = db.prepare('INSERT INTO feat_idx (id, minx, maxx, miny, maxy) VALUES (?, ?, ?, ?, ?)');
-  const stats: PlanImportStats = { read: 0, buildings: 0, ways: 0, rail: 0, water: 0, waterLines: 0, green: 0, trees: 0, usePoints: 0, skipped: 0 };
+  const stats: PlanImportStats = { read: 0, buildings: 0, ways: 0, rail: 0, water: 0, waterLines: 0, green: 0, trees: 0, usePoints: 0, crossings: 0, skipped: 0 };
   let id = 0;
   type Job = [0, number, number, Buffer] | [1, number, number, number, number, number | null, string | null, string | null, Buffer, [number, number, number, number]];
   let jobs: Job[] = [];
@@ -572,6 +610,16 @@ export async function importPlanGeojsonSeq(input: NodeJS.ReadableStream, file: s
           w.int(y - ty * TILE);
           addTile(T_USES, x, y, w.bytes());
           stats.usePoints++;
+          used = true;
+        }
+        const cf = crossingFlags(t);
+        if (cf) {
+          const w = new Writer();
+          w.uint(cf);
+          w.int(x - tx * TILE);
+          w.int(y - ty * TILE);
+          addTile(T_CROSSINGS, x, y, w.bytes());
+          stats.crossings++;
           used = true;
         }
       }
@@ -680,8 +728,8 @@ export async function importPlanGeojsonSeq(input: NodeJS.ReadableStream, file: s
     if (pending.length) writeTile(pending);
 
     const m = db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)');
-    const counts = { buildings: stats.buildings, ways: stats.ways, rail: stats.rail, water: stats.water, waterLines: stats.waterLines, green: stats.green, trees: stats.trees, usePoints: stats.usePoints };
-    for (const [k, v] of Object.entries({ version: String(PLAN_DB_VERSION), builtAt: new Date().toISOString(), counts: JSON.stringify(counts), [HOLES_META]: '1', ...meta })) m.run(k, v);
+    const counts = { buildings: stats.buildings, ways: stats.ways, rail: stats.rail, water: stats.water, waterLines: stats.waterLines, green: stats.green, trees: stats.trees, usePoints: stats.usePoints, crossings: stats.crossings };
+    for (const [k, v] of Object.entries({ version: String(PLAN_DB_VERSION), builtAt: new Date().toISOString(), counts: JSON.stringify(counts), [HOLES_META]: '1', [CROSSINGS_META]: '1', ...meta })) m.run(k, v);
     db.exec('ANALYZE');
   } finally {
     db.close();
@@ -790,13 +838,18 @@ export function planHasHoles(meta: Record<string, string> | undefined): boolean 
   return !!meta && meta[HOLES_META] === '1';
 }
 
+/** Datei kennt Querungshilfen (Eignungsprofil Stufe 3) – vor dem 19.11.2026 (Stufe 3) gebaute Dateien nicht */
+export function planHasCrossings(meta: Record<string, string> | undefined): boolean {
+  return !!meta && meta[CROSSINGS_META] === '1';
+}
+
 /**
- * Lesbare Datei, der aber Teile des aktuellen Aufbaus fehlen (Linien-Import oder Löcher): soll beim nächsten Fenster neu gebaut
- * werden, statt bis zum wöchentlichen Aufbau ohne Buslinien, Liniennummern und Innenhöfe zu bleiben. Ein gescheiterter
- * Linien-Import (meta.routes = -1) zählt als versucht – sonst baute jede Nacht neu.
+ * Lesbare Datei, der aber Teile des aktuellen Aufbaus fehlen (Linien-Import, Löcher oder Querungshilfen): soll beim nächsten
+ * Fenster neu gebaut werden, statt bis zum wöchentlichen Aufbau ohne Buslinien, Liniennummern, Innenhöfe und Querungen zu bleiben.
+ * Ein gescheiterter Linien-Import (meta.routes = -1) zählt als versucht – sonst baute jede Nacht neu.
  */
 export function planIncomplete(meta: Record<string, string> | undefined): boolean {
-  return !!meta && (!planHasRoutes(meta) || !planHasHoles(meta));
+  return !!meta && (!planHasRoutes(meta) || !planHasHoles(meta) || !planHasCrossings(meta));
 }
 
 /* ------------------------------------------------------------------ */
@@ -1061,11 +1114,43 @@ export function planFeaturesAround(file: string, center: LonLat, radiusM: number
   return out;
 }
 
+/** Querungsknoten [lon, lat, Bits (crossingFlags)] */
+export type CrossingPoint = [number, number, number];
+
+/**
+ * Querungshilfen im Rechteck um `center` (Halbkante `radiusM`). null ohne (gültige) Plan-Datei oder wenn die Datei noch keine
+ * Querungen kennt (Aufbau vor Stufe 3) – dann fehlt das Schulweg-Kriterium, statt „keine Querungshilfe“ zu behaupten.
+ */
+export function planCrossingsAround(file: string, center: LonLat, radiusM: number): CrossingPoint[] | null {
+  const h = openPlanDb(file);
+  if (!h || !planHasCrossings(h.meta)) return null;
+  const dLat = radiusM / 111_195;
+  const dLon = radiusM / (111_195 * Math.cos((center[1] * Math.PI) / 180));
+  const x0 = center[0] - dLon, x1 = center[0] + dLon, y0 = center[1] - dLat, y1 = center[1] + dLat;
+  const [tx0, ty0] = tileOf(toE7(x0), toE7(y0));
+  const [tx1, ty1] = tileOf(toE7(x1), toE7(y1));
+  const stmt = h.db.prepare('SELECT data FROM tiles WHERE t = ? AND k = ?');
+  const out: CrossingPoint[] = [];
+  for (let ty = ty0; ty <= ty1; ty++) {
+    for (let tx = tx0; tx <= tx1; tx++) {
+      const row = stmt.get(T_CROSSINGS, tileKey(tx, ty)) as { data: Buffer } | undefined;
+      if (!row) continue;
+      const r = new Reader(row.data);
+      while (!r.done) {
+        const f = r.uint();
+        const x = (tx * TILE + r.int()) / E7, y = (ty * TILE + r.int()) / E7;
+        if (x >= x0 && x <= x1 && y >= y0 && y <= y1) out.push([x, y, f]);
+      }
+    }
+  }
+  return out;
+}
+
 export interface PlanDbInfo {
   stand?: string;
   builtAt?: string;
   version: number;
-  counts: Partial<Record<'buildings' | 'ways' | 'rail' | 'water' | 'waterLines' | 'green' | 'trees' | 'usePoints', number>>;
+  counts: Partial<Record<'buildings' | 'ways' | 'rail' | 'water' | 'waterLines' | 'green' | 'trees' | 'usePoints' | 'crossings', number>>;
   bytes: number;
 }
 

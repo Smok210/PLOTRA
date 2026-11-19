@@ -13,6 +13,8 @@
  * - Standortanalyse (site_analysis, Schutzgebiete/Denkmal, planungsrechtlicher Hinweis): fehlt sie, startet GET den Lauf nur mit
  *   Schreibrecht (wie /site-analysis);
  * - Zuschnitt aus dem Grundstücksring, BGF/GFZ aus der Statistik der Variante (evaluations.statistics), Prüfliste der Variante.
+ * - Stufe 3: Besonnung des Baufelds (site_sun, gerechnet im Aufruf, wenn Grundstück oder Nachbargebäude neu sind), Querungen auf
+ *   dem Schulweg (Standort-Plan + Querungshilfen der Plan-Datei) und ÖPNV-Takt (Fahrplandatei gtfs.sqlite).
  * Altlastenauskunft: Häkchen über /marks (criterion contamination, kind missing) schreibt in die Prüfliste – eine Stelle.
  * Solange etwas läuft: status 'running' mit dem Profil aus dem, was schon da ist (Fehlendes als „wird berechnet“).
  */
@@ -28,7 +30,10 @@ import { requireProject } from '../lib/permissions.js';
 import { cachedSiteAnalysis, RETRY_FAILED_AFTER_MS, siteAnalysisRunning, startSiteAnalysis } from '../lib/site/index.js';
 import type { SiteMap } from '../lib/site/mapTypes.js';
 import { plotEnvironmentRunning, plotEnvironmentStale, siteEnvironmentEnabled, startPlotEnvironment, storedPlotEnvironment } from '../lib/site/siteEnvironment.js';
-import { resolvePlot, siteMapRunning, siteMapUnavailable, startSiteMap, storedSiteMap, type SitePlot } from '../lib/site/siteMap.js';
+import { planDbPath } from '../lib/site/planDb.js';
+import { fileStamp, resolvePlot, siteMapRunning, siteMapUnavailable, startSiteMap, storedSiteMap, type SitePlot } from '../lib/site/siteMap.js';
+import { osmDbPath } from '../lib/site/osmDb.js';
+import { gtfsDbPath, gtfsInfo, plotSunFor, schoolRouteFromMap, transitFor } from '../lib/site/suitabilityStage3.js';
 import {
   CHECKLIST_ITEM_IDS,
   CHECKLIST_NOTE_MAX,
@@ -47,7 +52,10 @@ import {
   type MassingInputs,
   type InputState,
   type LocationInputs,
+  type MissingReason,
+  type SchoolRouteInputs,
   type SuitabilityInputs,
+  type TransitInputs,
   type SuitabilityMark,
   type SuitabilityProfileId,
   type SuitabilityResponse,
@@ -71,18 +79,31 @@ function scenarioOf(req: Request): string | null {
   return typeof v === 'string' && /^[\w-]{1,64}$/.test(v) ? v : null;
 }
 
-/** Auszug aus dem gespeicherten Standort-Plan (geparst nur bei neuem Stand; der Plan ist bis ~2 MB groß) */
-const locCache = new Map<string, LocationInputs>();
+/**
+ * Auszug aus dem gespeicherten Standort-Plan (geparst nur bei neuem Stand; der Plan ist bis ~2 MB groß): Lage-Eingaben, Querungen
+ * auf dem Schulweg (hängen zusätzlich vom Stand der Plan-Datei ab) und ÖPNV-Takt im 10-Minuten-Gebiet (Stand der Fahrplandatei).
+ * Der Schlüssel enthält alle drei Stände.
+ */
+interface MapDerived {
+  location: LocationInputs;
+  school: SchoolRouteInputs | null;
+  schoolMissing?: MissingReason;
+  transit: TransitInputs | null;
+}
+const locCache = new Map<string, MapDerived>();
 const LOC_CACHE_MAX = 16;
-function locationOf(key: string, data: string): LocationInputs | null {
+function mapDerivedOf(key: string, data: string, plot: SitePlot, planFile: string, gtfsFile: string): MapDerived | null {
   const hit = locCache.get(key);
   if (hit) return hit;
   try {
-    const loc = locationInputsFromSiteMap(JSON.parse(data) as SiteMap);
-    locCache.set(key, loc);
+    const map = JSON.parse(data) as SiteMap;
+    const sr = schoolRouteFromMap(map, planFile);
+    const out: MapDerived = { location: locationInputsFromSiteMap(map), school: sr.route, ...(sr.missing ? { schoolMissing: sr.missing } : {}), transit: transitFor(gtfsFile, plot, map) };
+    locCache.set(key, out);
     if (locCache.size > LOC_CACHE_MAX) locCache.delete(locCache.keys().next().value!);
-    return loc;
-  } catch {
+    return out;
+  } catch (e) {
+    console.warn('[api] suitability map inputs failed', (e as Error).message);
     return null;
   }
 }
@@ -198,10 +219,24 @@ async function respond(ctx: Ctx, projectId: string, scenario: string | null, kic
   const anRunning = siteAnalysisRunning(projectId);
   const anState: InputState = planning ? 'ready' : anRunning ? 'running' : analysis?.failed.includes('planning') ? 'failed' : ctx.cfg.offlineLayers ? 'off' : 'unavailable';
 
-  const location = ownMap ? locationOf(`${projectId}|${ownMap.plotHash}|${ownMap.updatedAt}`, ownMap.data) : null;
+  const planFile = planDbPath(ctx.cfg);
+  const gtfsFile = gtfsDbPath(ctx.cfg);
+  const gtfsStamp = gtfsInfo(gtfsFile)?.stamp ?? '';
+  const derived = ownMap ? mapDerivedOf(`${projectId}|${ownMap.plotHash}|${ownMap.updatedAt}|${fileStamp(planFile, osmDbPath(ctx.cfg)) ?? ''}|${gtfsStamp}`, ownMap.data, plot, planFile, gtfsFile) : null;
+  const location = derived?.location ?? null;
+  // ÖPNV-Takt ohne Standort-Plan: Luftlinie mit Umwegfaktor vom Grundstücksrand
+  const transit = derived ? derived.transit : transitFor(gtfsFile, plot, null);
+  const sun = plotSunFor(ctx, projectId, plot);
   const inputs: SuitabilityInputs = {
     location,
     ...(location ? {} : { locationMissing: mapRunning ? 'pending' : 'no-site-map' }),
+    schoolRoute: derived?.school ?? null,
+    ...(derived?.school ? {} : { schoolRouteMissing: derived?.schoolMissing ?? (mapRunning ? 'pending' : 'no-site-map') }),
+    transit,
+    ...(transit ? {} : { transitMissing: 'no-timetable' as const }),
+    sun: sun.sun,
+    ...(sun.missing ? { sunMissing: sun.missing } : {}),
+    sunSource: sun.source,
     environment: env?.env ?? null,
     ...(env ? {} : { environmentMissing: !envOn ? 'service-off' : envRunning ? 'pending' : 'service-failed' }),
     planning,

@@ -28,6 +28,14 @@ export function criterionLabel(id: CriterionId): string {
     case 'pharmacy':
     case 'carsharing':
       return categoryLabel(id);
+    case 'school_route':
+      return t('Safe route to primary school');
+    case 'transit_frequency':
+      return t('Public transport frequency');
+    case 'sun_march':
+      return t('Sunlight on the site, 21 March');
+    case 'sun_winter':
+      return t('Sunlight on the site, 21 December');
     case 'doctor':
       return t('Specialist doctor');
     case 'culture':
@@ -132,7 +140,10 @@ export function missingLabel(r: MissingReason): string {
     'no-answer': t('no information for the location'),
     'not-available': t('no source in PLOTRA yet'),
     'no-massing': t('no massing yet'),
-    'no-plot': t('no site boundary')
+    'no-plot': t('no site boundary'),
+    'no-crossing-data': t('crossing data missing (plan file not yet rebuilt)'),
+    'no-timetable': t('timetable data missing'),
+    'no-buildings': t('no neighbouring buildings loaded')
   }[r];
 }
 
@@ -162,6 +173,19 @@ const dist = (m: number) => formatDistance(m, formatNumber);
 /** Gehminuten bei 4,8 km/h */
 const walkMin = (m: number) => Math.max(1, Math.round(m / 80));
 
+/** Verkehrsmittel der Fahrplandaten (Reihenfolge der Anzeige) */
+const TRANSIT_ORDER = ['tram', 'rail', 'subway', 'bus', 'other'] as const;
+function transitModeLabel(m: (typeof TRANSIT_ORDER)[number]): string {
+  return { tram: t('Tram'), rail: t('S-Bahn/regional train'), subway: t('Subway'), bus: t('Bus'), other: t('Other (ferry, cable car)') }[m];
+}
+/** „Straßenbahn 12/h · Bus 6/h“ aus den Zusatzangaben des Kriteriums */
+export function transitModesText(note: SuitabilityCriterion['note']): string {
+  return TRANSIT_ORDER.filter((m) => Number(note?.[m] ?? 0) > 0)
+    .map((m) => `${transitModeLabel(m)} ${formatNumber(Number(note![m]), Number.isInteger(Number(note![m])) ? 0 : 1)}/h`)
+    .join(' · ');
+}
+const hours = (v: number) => `${formatNumber(v, 1)} h`;
+
 const db = (v: number, below?: boolean) => `${below ? '< ' : ''}${formatNumber(v, Number.isInteger(v) ? 0 : 1)}`;
 
 /** Wert eines Kriteriums als kurzer Text (ohne Daten: der Grund) */
@@ -183,9 +207,18 @@ export function criterionValue(c: SuitabilityCriterion): string {
     case 'deg':
       return c.value === null ? '–' : `${formatNumber(c.value, 0)}°`;
     case 'share':
+      if ((c.id === 'sun_march' || c.id === 'sun_winter') && c.value !== null)
+        return t('{p} % of the site ≥ {h}', { p: formatNumber(c.value * 100, 0), h: hours(Number(c.note?.minHours ?? 0)) });
       return c.value === null ? '–' : `${formatNumber(c.value * 100, 0)} %`;
     case 'count':
+      if (c.id === 'school_route') {
+        if (c.value === null) return '–';
+        const secured = Number(c.note?.secured ?? 0);
+        return t('{u} unsecured, {s} secured crossings', { u: c.value, s: secured });
+      }
       return c.value === null ? '–' : t('{n} shops', { n: c.value });
+    case 'perhour':
+      return c.value === null ? '–' : t('{n} departures/h', { n: formatNumber(c.value, Number.isInteger(c.value) ? 0 : 1) });
     case 'depth':
       return c.valueClass === 'none' || c.value === null ? t('under 10 cm') : `${formatNumber(c.value * 100, 0)} cm`;
     case 'index': {
@@ -201,7 +234,7 @@ export function criterionValue(c: SuitabilityCriterion): string {
 
 /** Zusatz unter dem Kriterium: Ziel bzw. Haltestelle, Lärmkarten-Abdeckung, ruhige Seite, Kennzahlen */
 export function criterionDetail(c: SuitabilityCriterion): string {
-  if (c.target?.name) return c.target.name;
+  if (c.target?.name && c.id !== 'school_route') return c.target.name;
   if (c.id === 'stop' && c.note?.name) return String(c.note.name);
   if ((c.id === 'noise_lden' || c.id === 'noise_lnight') && !c.missing) {
     const parts: string[] = [];
@@ -220,6 +253,41 @@ export function criterionDetail(c: SuitabilityCriterion): string {
     return parts.join(' · ');
   }
   if (c.id === 'supply_mix' && !c.missing) return t('Supermarkets, bakeries, drugstores within 800 m walk');
+  if (c.id === 'transit_frequency' && !c.missing && c.note) {
+    const p: string[] = [];
+    const modes = transitModesText(c.note);
+    p.push(modes || t('no departures 7–9 am'));
+    const lines = TRANSIT_ORDER.filter((m) => c.note![`lines_${m}`]).map((m) => `${transitModeLabel(m)} ${c.note![`lines_${m}`]}`);
+    if (lines.length) p.push(lines.join(' · '));
+    p.push(
+      c.note.method === 'air'
+        ? t('{n} stops within 800 m walk (straight line with detour factor), weekdays 7–9 am', { n: Number(c.note.stops ?? 0) })
+        : t('{n} stops within the 10-minute walking area, weekdays 7–9 am', { n: Number(c.note.stops ?? 0) })
+    );
+    return p.join(' · ');
+  }
+  if (c.id === 'school_route' && !c.missing && c.note) {
+    const p: string[] = [];
+    if (c.target?.name) p.push(c.target.name);
+    const aids: string[] = [];
+    if (Number(c.note.signals)) aids.push(t('{n} with traffic lights', { n: Number(c.note.signals) }));
+    if (Number(c.note.marked)) aids.push(t('{n} zebra or marked', { n: Number(c.note.marked) }));
+    if (Number(c.note.island)) aids.push(t('{n} with refuge island', { n: Number(c.note.island) }));
+    if (aids.length) p.push(aids.join(', '));
+    if (c.note.streets) p.push(t('main roads crossed: {list}', { list: String(c.note.streets) }));
+    p.push(t('−{n} points per secured crossing', { n: Number(c.note.securedPenalty ?? 0) }));
+    return p.join(' · ');
+  }
+  if ((c.id === 'sun_march' || c.id === 'sun_winter') && !c.missing && c.note) {
+    return t('on average {h} of {free} possible · grid {s} m, {n} points, {b} neighbouring buildings{plan}', {
+      h: hours(Number(c.note.meanHours ?? 0)),
+      free: hours(Number(c.note.freeHours ?? 0)),
+      s: formatNumber(Number(c.note.spacing ?? 0), 0),
+      n: Number(c.note.points ?? 0),
+      b: Number(c.note.buildings ?? 0),
+      plan: c.note.basis === 'plan' ? ` (${t('heights estimated from storeys')})` : Number(c.note.fromPlan ?? 0) > 0 ? ` (${t('beyond the 3D surroundings heights estimated from storeys')})` : ''
+    });
+  }
   if (c.id === 'floor_area' && !c.missing && c.note) {
     const p = [`${t('GFA')} ${formatNumber(Number(c.note.gfa ?? 0), 0)} m²`];
     if (c.note.grz !== undefined) p.push(`${t('SCR')} ${formatNumber(Number(c.note.grz), 2)}`);
@@ -251,6 +319,8 @@ export function curveText(c: SuitabilityCriterion): string {
         return `${formatNumber(x * 100, 0)} cm`;
       case 'ratio':
         return formatNumber(x, 1);
+      case 'perhour':
+        return `${formatNumber(x, 0)}/h`;
       case 'deg':
         return `${formatNumber(x, 0)}°`;
       default:

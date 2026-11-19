@@ -41,7 +41,7 @@
   import { buildViewSheet, renderPlan, type RenderedPlan } from './location/sheetExport';
   import { suitability } from '../lib/workspace/suitability.svelte';
   import type { SuitabilityCriterion, SuitabilitySubArea } from '../lib/workspace/suitabilityTypes';
-  import { blockText, checklistLabel, checklistStatusLabel, criterionLabel, criterionValue, exclusionText, pointsText, profileLabel, subAreaLabel } from '../lib/workspace/suitabilityText';
+  import { blockText, checklistLabel, checklistStatusLabel, criterionLabel, criterionValue, exclusionText, pointsText, profileLabel, subAreaLabel, transitModesText } from '../lib/workspace/suitabilityText';
 
   interface Props {
     open: boolean;
@@ -804,7 +804,7 @@
                               {#each a.criteria as c (c.id)}
                                 <tr class:none={c.score === null}>
                                   <td>{criterionLabel(c.id)}<small class="w">{c.weight}</small></td>
-                                  <td class="r" class:excl={c.exclusion?.kind === 'found'}>{criterionValue(c)}</td>
+                                  <td class="r" class:excl={c.exclusion?.kind === 'found'}>{criterionValue(c)}{#if c.id === 'transit_frequency' && !c.missing && transitModesText(c.note)}<small class="sub">{transitModesText(c.note)}</small>{/if}</td>
                                   <td class="r">{suitPts(c)}</td>
                                 </tr>
                               {/each}
@@ -1557,6 +1557,11 @@
   .suit-tbl .w {
     margin-left: 6px;
     font: 400 10.5px/1 var(--font-family-mono);
+    color: var(--ui-text-3);
+  }
+  .suit-tbl .sub {
+    display: block;
+    font-size: 10.5px;
     color: var(--ui-text-3);
   }
   .suit-tbl tr.none td {

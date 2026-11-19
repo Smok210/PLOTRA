@@ -1,16 +1,17 @@
-// Eignungsprofil (Dok. 60, Stufen 1 und 2, Nutzerentscheidungen 19.11.2026): Datenvertrag zwischen Server und Browser.
+// Eignungsprofil (Dok. 60, Stufen 1–3, Nutzerentscheidungen 19.11.2026): Datenvertrag zwischen Server und Browser.
 // Spiegel von apps/api src/lib/site/suitabilityTypes.ts (verbindlich); Änderungen immer in beiden Dateien.
 //
 // Entscheidungen: drei Wohnprofile (A); Gewichte sichtbar, in Stufe 1 nicht änderbar (B); Name „Eignungsprofil“ (E); Gesamtnote nur
 // mit Profil, ausreichender Datenbasis und ohne ungeprüften Ausschlussgrund (F); kein Markt-Teilbereich (D).
 // Stufe 2: Planungsrecht und Baupotenzial als vierter, gewichteter Teilbereich; Lärm mit lauter und ruhiger Seite; Prüfliste
 // Grundstück (Status offen / geprüft / Problem, „Problem“ sperrt wie ein Ausschlussgrund); Berichtsblatt „Eignungsprofil“.
+// Stufe 3: Besonnung des Baufelds (21.3./21.12.), Schulweg-Sicherheit (Querungen von Hauptstraßen, Familie), ÖPNV-Takt (GTFS).
 //
 // Der Server rechnet alle drei Profile auf einmal (wenige Millisekunden); der Browser zeigt das gewählte. Texte setzt der Browser
 // (Kennungen statt Sätze), nur Quellennamen kommen als Eigennamen vom Server.
 
 /** Version des Verfahrens (Kurven, Gewichte, Kriterien); steht in der Antwort, damit Bericht und Vergleich sie nennen können */
-export const SUITABILITY_REVISION = 2;
+export const SUITABILITY_REVISION = 3;
 
 export type SuitabilityProfileId = 'family' | 'compact' | 'senior';
 export const SUITABILITY_PROFILE_IDS: readonly SuitabilityProfileId[] = ['family', 'compact', 'senior'];
@@ -32,10 +33,16 @@ export type CriterionId =
   | 'doctor'
   | 'culture'
   | 'carsharing'
+  // Stufe 3: Schulweg-Sicherheit (Querungen auf dem Weg zur Grundschule), ÖPNV-Takt (Abfahrten 7–9 Uhr im 10-Minuten-Gebiet)
+  | 'school_route'
+  | 'transit_frequency'
   // Umwelt
   | 'noise_lden'
   | 'noise_lnight'
   | 'green_share'
+  // Stufe 3: Besonnung des Baufelds (Anteil der Fläche mit mindestens 4 h am 21.3. bzw. 2 h am 21.12.)
+  | 'sun_march'
+  | 'sun_winter'
   // Risiken und Bindungen
   | 'flood'
   | 'heavy_rain'
@@ -56,17 +63,31 @@ export type CriterionId =
 
 /**
  * m: Netzentfernung, Abstand bzw. Länge · db: dB(A) · share: Anteil 0–1 · count: Anzahl · depth: Wassertiefe in m · index:
- * Radonpotenzial · ratio: Verhältniszahl (GFZ) · deg: Winkel in Grad · class: Klasse (valueClass)
+ * Radonpotenzial · ratio: Verhältniszahl (GFZ) · deg: Winkel in Grad · class: Klasse (valueClass) · perhour: Abfahrten je Stunde
  */
-export type CriterionUnit = 'm' | 'db' | 'share' | 'count' | 'depth' | 'index' | 'ratio' | 'deg' | 'class';
+export type CriterionUnit = 'm' | 'db' | 'share' | 'count' | 'depth' | 'index' | 'ratio' | 'deg' | 'class' | 'perhour';
 
 /**
  * Warum ein Wert fehlt: pending = wird noch berechnet bzw. abgefragt · no-site-map = kein Standort-Plan (keine Plan-Datei, kein
  * Grundstück) · service-off = Umweltdienste auf diesem Server abgeschaltet · service-failed = Dienst nicht erreichbar · not-in-state =
  * für dieses Land gibt es keinen angebundenen Dienst · no-answer = Dienst ohne Aussage für den Ort · not-available = in PLOTRA
- * noch keine Quelle (z. B. Altlasten) · no-massing = in der Variante noch kein Baukörper (keine BGF) · no-plot = kein Grundstück
+ * noch keine Quelle (z. B. Altlasten) · no-massing = in der Variante noch kein Baukörper (keine BGF) · no-plot = kein Grundstück ·
+ * no-crossing-data = Plan-Datei noch ohne Querungshilfen (vor dem Neuaufbau) · no-timetable = keine Fahrplandatei (GTFS) auf dem
+ * Server · no-buildings = keine Umgebungsgebäude (weder im Projekt noch in der Plan-Datei) für die Besonnung
  */
-export type MissingReason = 'pending' | 'no-site-map' | 'service-off' | 'service-failed' | 'not-in-state' | 'no-answer' | 'not-available' | 'no-massing' | 'no-plot';
+export type MissingReason =
+  | 'pending'
+  | 'no-site-map'
+  | 'service-off'
+  | 'service-failed'
+  | 'not-in-state'
+  | 'no-answer'
+  | 'not-available'
+  | 'no-massing'
+  | 'no-plot'
+  | 'no-crossing-data'
+  | 'no-timetable'
+  | 'no-buildings';
 
 export interface CriterionSource {
   id: string;
@@ -135,7 +156,12 @@ export interface SuitabilityCriterion {
   /**
    * Zusatzangaben: Lärm coverage ('agglomeration' | 'major-sources'), quietDistance (m zwischen lauter und ruhiger Messstelle),
    * quietMissing; Seveso name; Haltestelle kind; floor_area gfa (m²), grz, units; plot_width depth (m), area (m²); frontage/access
-   * street (Name der Zufahrtsstraße) …
+   * street (Name der Zufahrtsstraße); Stufe 3: school_route secured, unsecured, signals, marked, island (Anzahl je Hilfe),
+   * securedPenalty (Abzug je gesicherter Querung), streets (gequerte Hauptstraßen, kommagetrennt); transit_frequency bus, tram,
+   * subway, rail, other (Abfahrten je Stunde), lines_<Verkehrsmittel> (Liniennamen, kommagetrennt), stops (Stationen), refDate
+   * (Stichtag JJJJ-MM-TT), method ('isochrone' 10-Minuten-Gebiet | 'air' Luftlinie mit Umwegfaktor); sun_march/sun_winter
+   * meanHours, minHours (Schwelle), freeHours (ohne Verschattung möglich), points, spacing (m), buildings, basis ('context' |
+   * 'plan') …
    */
   note?: Record<string, string | number>;
 }
