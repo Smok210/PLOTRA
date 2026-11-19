@@ -1,6 +1,7 @@
 import { Boegen } from '@/komponenten/Boegen';
 import { Assistentchat } from '@/komponenten/Assistentchat';
 import { Ic } from '@/komponenten/Ic';
+import { Netz } from '@/komponenten/Netz';
 import { Einstieg } from '@/komponenten/Einstieg';
 import { Grundrisse } from '@/komponenten/start/Grundrisse';
 import { Baurecht } from '@/komponenten/start/Baurecht';
@@ -30,6 +31,7 @@ export default function Startseite() {
           <div className="as-text">
             <h2 className="st-titel" id="st-assistent">Fragen Sie das Projekt.</h2>
             <p className="st-satz">Der Assistent liest Varianten, Kennzahlen und Prüfungen aus dem Modell und antwortet mit Zahlen. Im Modus „Nur lesen“ ändert er nichts.</p>
+            <Netz k="as-netz" />
           </div>
           <Assistentchat />
         </div>
