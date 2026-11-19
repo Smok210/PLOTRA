@@ -17,7 +17,7 @@
 //   Belichtung (c) Räume, die die Operation geteilt hat, und Räume angepasster Fenster: fällt ein Aufenthaltsraum dadurch unter 1/8
 //           (bzw. hat kein Fenster), bekommt er auf seinem Fassadenabschnitt Fenster nach der Regel – Ziel WINDOW_TARGET, mindestens 1/8.
 
-import type { FpModel, FpModelDoor, FpModelWall, FpModelWindow, FpUnit } from './floorPlanDto.js';
+import type { FpModel, FpModelDoor, FpModelPt, FpModelWall, FpModelWindow, FpUnit } from './floorPlanDto.js';
 import {
   DOOR_FRAME_M, DOOR_WIDTHS, FRENCH_DOOR_MIN_M, HABITABLE, OPENING_PIER_M, WINDOWS_PER_STRETCH, WINDOW_AXIS_M, WINDOW_CORNER_M, WINDOW_FINE_M,
   WINDOW_HEAD_M, WINDOW_PIER_M, WINDOW_RATIO, WINDOW_SILL_M, WINDOW_TARGET, WINDOW_WIDTHS, freeSlots, gridCenter, markLightRoom, pickWindowWidth,
@@ -58,6 +58,8 @@ export interface OpeningState {
   room: Map<string, string | null>;
   /** Räume und Aufschlag der Türen */
   door: Map<string, { rooms: [string | null, string | null]; swingInto: string | null }>;
+  /** Wandachsen (Enden a, b) */
+  walls: Map<string, [FpModelPt, FpModelPt]>;
 }
 
 /** Zustand eines Teilstücks vor einer Wand-Operation festhalten */
@@ -68,7 +70,7 @@ export function openingState(part: FpModel): OpeningState {
   for (const f of part.windows) deficit.set(f.id, windowDeficit(part, f, joints));
   const light = new Map<string, number>();
   for (const r of part.rooms) if (r.unitId && HABITABLE.has(r.type)) light.set(r.id, roomDaylight(part, r.id).ratio);
-  return { deficit, light, room: new Map(part.windows.map((f) => [f.id, f.roomId])), door: new Map(part.doors.map((d) => [d.id, { rooms: [d.rooms[0], d.rooms[1]], swingInto: d.swingInto }])) };
+  return { deficit, light, room: new Map(part.windows.map((f) => [f.id, f.roomId])), door: new Map(part.doors.map((d) => [d.id, { rooms: [d.rooms[0], d.rooms[1]], swingInto: d.swingInto }])), walls: new Map(part.walls.map((w) => [w.id, [[w.a[0], w.a[1]], [w.b[0], w.b[1]]]])) };
 }
 
 type Joints = (wallId: string) => WallJoint[];
@@ -143,7 +145,7 @@ export interface AdjustInput {
  * Türen und Fenster nach einer Wand-Operation nachführen (siehe oben). Verändert `part`; gibt die Anpassungen und die Wände zurück,
  * deren Öffnungen sich geändert haben.
  */
-export function adjustOpenings(inp: AdjustInput): { adjusted: PlanAdjustment[]; walls: Set<string> } {
+export function adjustOpenings(inp: AdjustInput): { adjusted: PlanAdjustment[]; walls: Set<string>; blocked?: string } {
   const { part, units, before } = inp;
   const adjusted: PlanAdjustment[] = [];
   const walls = new Set<string>();
@@ -166,6 +168,7 @@ export function adjustOpenings(inp: AdjustInput): { adjusted: PlanAdjustment[]; 
     }
   }
   if (!affected.size) return { adjusted, walls };
+  let blocked: string | undefined;
   const worse = (id: string, now: number): boolean => now > (before.deficit.get(id) ?? 0) + WORSE_M;
 
   // ---- Türen ----
@@ -182,13 +185,46 @@ export function adjustOpenings(inp: AdjustInput): { adjusted: PlanAdjustment[]; 
     const gone = [...was].filter((r) => !now.has(r)), came = [...now].filter((r) => !was.has(r));
     return gone.length + came.length > 0 && ![...gone, ...came].every((r) => split.has(r!));
   };
+  // ist eine geänderte Wand mit einem Ende über die Tür gewandert (Fläche überdeckt die Türbreite jetzt oder unterwegs)? Nur dann
+  // hat die Operation den Zugang verlegt – nicht, wenn nur die Raumzuordnung neu gerechnet wurde (Tür lag schon vorher schief)
+  const crossed = (d: FpModelDoor): boolean => {
+    const h = part.walls.find((x) => x.id === d.wallId);
+    if (!h) return false;
+    const len = lenOf(h);
+    if (!(len > 0)) return false;
+    const ex = (h.b[0] - h.a[0]) / len, ey = (h.b[1] - h.a[1]) / len;
+    const at = (p: FpModelPt): { t: number; off: number } => { const dx = p[0] - h.a[0], dy = p[1] - h.a[1]; return { t: dx * ex + dy * ey, off: Math.abs(-dx * ey + dy * ex) }; };
+    const d0 = d.t - d.width / 2, d1 = d.t + d.width / 2;
+    for (const id of inp.touched) {
+      const w = part.walls.find((x) => x.id === id);
+      const was = before.walls.get(id);
+      if (!w || !was || id === h.id) continue;
+      const wl = lenOf(w);
+      if (!(wl > 0)) continue;
+      const sin = Math.abs(ex * (w.b[1] - w.a[1]) / wl - ey * (w.b[0] - w.a[0]) / wl);
+      if (sin < 0.2) continue;
+      const face = w.thickness / 2 / sin;
+      for (const k of [0, 1] as const) {
+        const now = at(k ? w.b : w.a), pre = at(was[k]);
+        if (now.off > h.thickness / 2 + 0.03 && pre.off > h.thickness / 2 + 0.03) continue;
+        const lo = Math.min(now.t, pre.t) - face, hi = Math.max(now.t, pre.t) + face;
+        if (hi > d0 + EPS && lo < d1 - EPS) return true;
+      }
+    }
+    return false;
+  };
   const doors = part.doors.filter((d) => affected.has(d.wallId) && d.kind !== 'freisitz' && (worse(d.id, doorDeficit(part, d, dj)) || moved(d))).sort((a, b) => (a.id < b.id ? -1 : 1));
   for (const d of doors) {
     const b = prior(d);
     let want = b && moved(d) ? b.rooms : d.rooms;
     let r = placeDoor(part, units, d, want);
-    // die bisherigen Räume bieten keinen Platz mehr: wenigstens aus der Wand heraus, zu den Räumen an ihrer jetzigen Lage
-    if (!r && want !== d.rooms && worse(d.id, doorDeficit(part, d, dj))) { want = d.rooms; r = placeDoor(part, units, d, want); }
+    // die bisherigen Räume bieten keinen Platz mehr: Innentür wenigstens aus der Wand heraus, zu den Räumen an ihrer jetzigen Lage.
+    // Wohnungs- und Treppenhaustüren nie (sonst führte der Zugang still in einen anderen Raum, z. B. den Abstellraum): Befund bleibt
+    const access = d.kind === 'wohnungseingang' || d.kind === 'treppenhaus';
+    if (!r && !access && want !== d.rooms && worse(d.id, doorDeficit(part, d, dj))) { want = d.rooms; r = placeDoor(part, units, d, want); }
+    // Zugangstür, über die eine Wand gewandert ist (sie führte in einen anderen Raum bzw. die Wand stünde in ihr) und die nicht
+    // ausweichen kann: Operation ablehnen. wall.move begrenzt den Bereich vorher (planWall.ts wallMoveRange), node.move nicht.
+    if (!r && access && crossed(d)) blocked ??= d.id;
     if (!r) continue;
     const t0 = d.t, w0 = d.width;
     d.t = r.t;
@@ -249,7 +285,7 @@ export function adjustOpenings(inp: AdjustInput): { adjusted: PlanAdjustment[]; 
       adjusted.push({ op: inp.op, kind: 'window', id: f.id, change: 'added', to: f.width, roomId: id });
     }
   }
-  return { adjusted, walls };
+  return { adjusted, walls, ...(blocked ? { blocked } : {}) };
 }
 
 /** kleinste zulässige Rohbaubreite einer Tür (Katalog DIN 18100, lichte Mindestbreite) */

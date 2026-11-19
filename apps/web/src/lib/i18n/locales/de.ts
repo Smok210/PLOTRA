@@ -2280,6 +2280,7 @@ const dict: Record<string, string> = {
   "The analysis plan could not be loaded": "Der Analyseplan konnte nicht geladen werden",
   "The analysis plan could not be recalculated. Check your connection and try again.": "Der Analyseplan konnte nicht neu berechnet werden. Prüfe deine Verbindung und versuche es erneut.",
   "The analysis plan is not ready yet.": "Der Analyseplan ist noch nicht fertig.",
+  "The apartment entrance would then lead into another room.": "Die Wohnungstür führte dann in einen anderen Raum.",
   "The assistant could not answer. Please try again.": "Der Assistent konnte nicht antworten. Bitte erneut versuchen.",
   "The assistant sent no answer": "Der Assistent hat keine Antwort gesendet",
   "The balcony door belongs to its window: click the window.": "Die Balkontür gehört zu ihrem Fenster: Fenster anklicken.",

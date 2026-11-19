@@ -199,8 +199,60 @@ export function wallMoveRange(part: FpModel, chain: WallChain): [number, number]
     lo = Math.max(lo, Math.min(a, b));
     hi = Math.min(hi, Math.max(a, b));
   }
+  // Wohnungs- und Treppenhaustüren auf Wänden am Kettenende: wandert die Kette auf die Tür zu, rückt sie auf ihrer Wand weiter
+  // (planAdjust.ts), aber nur bis zur nächsten anstoßenden Wand bzw. Öffnung dahinter. Weiter darf die Kette nicht (sonst führte der
+  // Zugang in einen anderen Raum; planAdjust lehnt das ab). Innentüren dürfen ausweichen bzw. den Raum wechseln und begrenzen nicht.
+  for (const d of part.doors) {
+    if (d.kind !== 'wohnungseingang' && d.kind !== 'treppenhaus') continue;
+    const host = part.walls.find((y) => y.id === d.wallId);
+    if (!host || chain.ids.includes(host.id)) continue;
+    const hax = axisOf(host);
+    if (!(hax.len > 0)) continue;
+    // Versatz der Kette je Meter längs der Türwand: Δs = δ / g
+    const g = chain.n[0] * hax.ex + chain.n[1] * hax.ey;
+    if (Math.abs(g) < 0.2) continue;
+    // ein Kettenende auf der Türwand (T-Stoß)
+    let sc: number | null = null;
+    for (const t of [chain.t0, chain.t1]) {
+      const l = local(hax, [chain.ax.w.a[0] + chain.ax.ex * t, chain.ax.w.a[1] + chain.ax.ey * t]);
+      if (Math.abs(l.o) <= host.thickness / 2 + 0.03 && l.t >= -0.05 && l.t <= hax.len + 0.05) sc = l.t;
+    }
+    if (sc === null) continue;
+    const face = th / 2 / Math.abs(g);
+    const dir = d.t > sc ? 1 : -1;
+    // Hindernisse hinter der Tür (von der Kette aus): anstoßende Wände (außer der Kette), andere Öffnungen, Wandende mit Pfeiler
+    let stop = dir > 0 ? hax.len - ACCESS_PIER_M : ACCESS_PIER_M;
+    for (const o of part.walls) {
+      if (o.id === host.id || chain.ids.includes(o.id) || !(o.thickness > 0) || o.kind === 'virtuell' || o.kind === 'schacht') continue;
+      const oa = axisOf(o);
+      const sin = Math.abs(hax.ex * oa.ey - hax.ey * oa.ex);
+      if (!(oa.len > 0) || sin < 0.2) continue;
+      for (const p of [o.a, o.b]) {
+        const l = local(hax, p);
+        if (Math.abs(l.o) > host.thickness / 2 + 0.03 || l.t < -0.05 || l.t > hax.len + 0.05) continue;
+        const h = o.thickness / 2 / sin;
+        if (dir > 0 && l.t > d.t) stop = Math.min(stop, l.t - h);
+        if (dir < 0 && l.t < d.t) stop = Math.max(stop, l.t + h);
+      }
+    }
+    for (const o of [...part.doors, ...part.windows, ...(part.openings ?? [])]) {
+      if (o.wallId !== host.id || o.id === d.id) continue;
+      if (dir > 0 && o.t > d.t) stop = Math.min(stop, o.t - o.width / 2 - ACCESS_PIER_M);
+      if (dir < 0 && o.t < d.t) stop = Math.max(stop, o.t + o.width / 2 + ACCESS_PIER_M);
+    }
+    // weitester Stand des Kettenendes: Fläche + Pfeiler + Türbreite vor dem Hindernis (1 mm Spiel für das Millimeterraster der Tür)
+    // (mindestens bis vor die Tür, falls die Ausgangslage schon zu eng ist: dann bleibt die Tür, wo sie ist)
+    const slide = dir > 0 ? stop - d.width - ACCESS_PIER_M - face - 0.002 - sc : sc - (stop + d.width + ACCESS_PIER_M + face + 0.002);
+    const before = dir > 0 ? d.t - d.width / 2 - ACCESS_PIER_M - face - sc : sc - (d.t + d.width / 2 + ACCESS_PIER_M + face);
+    const lim = Math.max(0, slide, before) * Math.abs(g);
+    if (dir * g > 0) hi = Math.min(hi, lim);
+    else lo = Math.max(lo, -lim);
+  }
   return [Math.min(0, lo), Math.max(0, hi)];
 }
+
+/** Pfeiler neben Zugangstüren, den eine verschobene Wand freilässt (wie MIN_PIER_M in planEdit.ts) */
+const ACCESS_PIER_M = 0.115;
 
 /** Versatz fangen: Flucht mit einer Fläche oder Achse einer anderen gleichgerichteten Wand, sonst Ausbauraster; dann begrenzen */
 export function snapWallDelta(part: FpModel, chain: WallChain, raw: number): number {

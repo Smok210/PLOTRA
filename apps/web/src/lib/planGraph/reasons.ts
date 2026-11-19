@@ -55,6 +55,7 @@ function text(code: string, t: T, p: Record<string, string | number> = {}): stri
     case 'fixed-firewall': return t('Fire walls and building joints stay fixed.');
     case 'fixed-exterior': return t('Exterior walls only slide along the facade.');
     case 'opening': return t('A door or window is in the way.');
+    case 'access': return t('The apartment entrance would then lead into another room.');
     case 'not-removable': return t('Only interior walls within an apartment can be removed.');
     case 'nounit': return t('The wall is not inside an apartment.');
     case 'nosplit': return t('The wall does not divide the room.');

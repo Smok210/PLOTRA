@@ -336,5 +336,6 @@
   "Window adjusted ({from} → {to} m).": "Ventana ajustada ({from} → {to} m).",
   "Window added in the new room.": "Ventana añadida en el nuevo espacio.",
   "Window added for daylight.": "Ventana añadida para la iluminación natural.",
-  "Window removed – it no longer fits.": "Ventana eliminada: ya no cabe."
+  "Window removed – it no longer fits.": "Ventana eliminada: ya no cabe.",
+  "The apartment entrance would then lead into another room.": "La puerta de la vivienda daría entonces a otra estancia."
 }

@@ -606,6 +606,14 @@ describe('Fuzz-Regressionen (18.11.)', () => {
     return fx.get(name)!;
   };
   const ok = (name: string, ops: PlanOp[]) => expect(replay(base(name), ops)).toBeNull();
+  // Wohnungstüren als Innentüren: seit 19.11. hält die Wohnungstür die Kette auf (wallMoveRange, planAdjust), die gefundenen Folgen
+  // gehen über sie hinweg – so prüfen sie weiter dasselbe Raumfolgen
+  const inner = (name: string, doors: string[]) => {
+    const v = structuredClone(fixture(name));
+    for (const p of v.model as FpModel[]) for (const d of p.doors) if (doors.includes(d.id)) d.kind = 'innen';
+    danglingInBase = dangling(v);
+    return deepFreeze(v);
+  };
   it('Raum greift um das Kettenende (offene Diele): verlängerte Anschlusswand schneidet ihn, Fläche stimmt', () => ok('planModel-zeile-neustadt', [{ op: 'wall.move', id: 'w33', delta: -1.5 }]));
   it('Raumkante läuft über beide Kettenenden: der Raum wächst mit (keine Ecke auf der Kette)', () => ok('planModel-gerade', [{ op: 'wall.move', id: 'w30', delta: -0.15 }]));
   it('schiefe Ecke (Stufe 4): Verschiebebereich ist begrenzt, die Wand wandert nicht durch den Raum', () => {
@@ -616,9 +624,14 @@ describe('Fuzz-Regressionen (18.11.)', () => {
   });
   it('frei stehendes Wandstück (Nachbarwände gelöscht): derselbe Raum auf beiden Seiten', () => ok('planModel-zeile-haus2', [{ op: 'wall.remove', id: 'w26' }, { op: 'wall.remove', id: 'w27' }, { op: 'wall.move', id: 'w29', delta: -0.25 }]));
   it('eingefügte Wand teilt die Seite einer Wand: auch der neue Raum folgt dem Verschieben', () => ok('planModel-zeile-haus2', [{ op: 'wall.add', id: 'nwgcpu8l', roomId: 'r19', p: [31.2644, 3.2999], angle: 0.003, door: true }, { op: 'wall.move', id: 'w52', delta: -0.25 }]));
-  it('Raum greift nur am Ende um die Wand: er folgt der längeren Fläche', () => ok('planModel-zeile-haus2', [{ op: 'wall.move', id: 'w51', delta: 0.25 }, { op: 'wall.remove', id: 'w51' }, { op: 'wall.move', id: 'w52', delta: -0.5625 }]));
+  it('Raum greift nur am Ende um die Wand: er folgt der längeren Fläche', () => expect(replay(inner('planModel-zeile-haus2', ['d18']), [{ op: 'wall.move', id: 'w51', delta: 0.25 }, { op: 'wall.remove', id: 'w51' }, { op: 'wall.move', id: 'w52', delta: -0.5625 }])).toBeNull());
   it('gehaltene Anschlusswand, über die die Kette gewandert ist, folgt beim Zurückschieben (keine Lücke)', () => ok('planModel-stufe4', [{ op: 'wall.move', id: 'w21', delta: 0.2831 }, { op: 'wall.move', id: 'w21', delta: -1.1875 }, { op: 'wall.move', id: 'w21', delta: 1.2375 }]));
-  it('verlängerte Anschlusswand schneidet auch einen dritten Raum (Kerbe unter der offenen Diele)', () => ok('planModel-zeile-neustadt', [{ op: 'wall.move', id: 'w34', delta: -0.5 }, { op: 'wall.move', id: 'w32', delta: -0.25 }]));
+  it('verlängerte Anschlusswand schneidet auch einen dritten Raum (Kerbe unter der offenen Diele)', () => expect(replay(inner('planModel-zeile-neustadt', ['d5']), [{ op: 'wall.move', id: 'w34', delta: -0.5 }, { op: 'wall.move', id: 'w32', delta: -0.25 }])).toBeNull());
+  it('… mit der Wohnungstür: die Diele bietet ihr nur 0,27 m, weiter lässt sich die Anschlusswand nicht verschieben', () => {
+    const part = (base('planModel-zeile-neustadt').model as FpModel[])[0]!;
+    expect(wallMoveRange(part, wallChain(part, 'w34')!)[0]).toBeCloseTo(-0.273, 3);
+    ok('planModel-zeile-neustadt', [{ op: 'wall.move', id: 'w34', delta: -0.25 }, { op: 'wall.move', id: 'w32', delta: -0.25 }]);
+  });
   it('mehrere Abzüge auf einmal (polygon-clipping 0.15): der überstrichene Streifen verschwindet nicht', () => ok('planModel-zeile-neustadt', [{ op: 'wall.move', id: 'w28', delta: 0.161 }]));
   it('Wand löschen nach Verschieben der Nachbarwand (polygon-clipping scheitert an fast gleichen Punkten)', () => ok('planModel-gerade', [{ op: 'wall.move', id: 'w35', delta: 0.267 }, { op: 'wall.remove', id: 'w34' }]));
   it('compactOps: hin und zurück bleibt getrennt, das gespeicherte Ergebnis gleicht dem angezeigten', () => {

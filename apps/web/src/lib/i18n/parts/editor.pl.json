@@ -336,5 +336,6 @@
   "Window adjusted ({from} → {to} m).": "Okno dopasowano ({from} → {to} m).",
   "Window added in the new room.": "Dodano okno w nowym pomieszczeniu.",
   "Window added for daylight.": "Dodano okno dla doświetlenia.",
-  "Window removed – it no longer fits.": "Usunięto okno – już się nie mieści."
+  "Window removed – it no longer fits.": "Usunięto okno – już się nie mieści.",
+  "The apartment entrance would then lead into another room.": "Drzwi wejściowe do mieszkania prowadziłyby wtedy do innego pomieszczenia."
 }

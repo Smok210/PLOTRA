@@ -484,6 +484,9 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
     // Wand-Operationen: Lage der Türen und Fenster vorher (nachgeführt wird nur, was die Operation verschlechtert)
     const pre = op.op.startsWith('wall.') || op.op === 'node.move' ? new Map<FpModel, OpeningState>(parts.map((p) => [p, openingState(p)])) : null;
     const sk = skipped;
+    // Sicherung für die Ablehnung durch planAdjust (Zugangstür würde in einen anderen Raum führen)
+    const snap = pre ? parts.map((p) => JSON.parse(JSON.stringify(p)) as FpModel) : null;
+    const unitsBefore = units, basedLen = based.length;
     applyOne(op);
     if (skipped > sk) skippedAt.push(i);
     if (poses.size) followGroups(parts, poses);
@@ -491,6 +494,18 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
     // Türen und Fenster an geänderten Wänden nachführen (planAdjust.ts)
     if (ow && ow.ids.length && pre) {
       const a = adjustOpenings({ part: ow.part, parts, units, touched: ow.ids, splitRooms: opSplit, before: pre.get(ow.part)!, op: i });
+      if (a.blocked && snap) {
+        // zurück auf den Stand vor der Operation (dieselben Objekte, andere Stellen halten Verweise darauf)
+        parts.forEach((p, k) => {
+          for (const key of Object.keys(p)) delete (p as unknown as Record<string, unknown>)[key];
+          Object.assign(p, snap[k]);
+        });
+        units = unitsBefore;
+        based.length = basedLen;
+        if (skipped === sk) { skipped++; skippedAt.push(i); }
+        setGraphFailure(`access:${a.blocked}`);
+        continue;
+      }
       adjusted.push(...a.adjusted);
       for (const id of a.walls) touchedWalls.add(id);
     }

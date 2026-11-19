@@ -5,10 +5,12 @@ import { describe, expect, it } from 'vitest';
 import { applyPlanOps, checkPlanEdit, type PlanEditResult, type PlanOp } from './planEdit';
 import { drawClick, drawSegments, drawStart, type DrawState } from './planDraw';
 import { drawOps } from './planDrawBind';
-import { WINDOW_AXIS_M, WINDOW_FINE_M, WINDOW_WIDTHS, openingPiers, placeNewWindow, roomDaylight, windowGridOrigin, windowPartner } from './planOpening';
+import { OPENING_PIER_M, WINDOW_AXIS_M, WINDOW_FINE_M, WINDOW_WIDTHS, openingPiers, placeNewWindow, roomDaylight, wallJoints, windowGridOrigin, windowPartner } from './planOpening';
 import type { FpModel } from './floorPlanDto';
 import { fixture } from './__fixtures__/fixture';
 import { loadServer, parityDiff } from './__fixtures__/serverParity';
+import { graphFailure } from '../planGraph/reasons';
+import { wallChain, wallMoveRange } from './planWall';
 
 const neustadt = fixture('planModel-zeile-neustadt');
 const p0 = applyPlanOps(neustadt, []).parts![0]!;
@@ -51,12 +53,43 @@ describe('Türen ziehen mit', () => {
     expect(codes.filter((c) => c.startsWith('TUER-'))).toEqual([]);
   });
 
-  it('Wohnungstür: bietet die Diele keinen Platz mehr, rückt sie wenigstens aus der Wand (in den Raum an ihrer Lage)', () => {
-    // w31 (Diele | Abstellraum) wandert 0,8 m in die Diele; ihr Ende läge in der Wohnungstür d1, in der Diele bleiben 0,37 m
-    const { res, p, codes } = run([{ op: 'wall.move', id: 'w31', delta: 0.8 }]);
-    expect(res.adjusted?.map((a) => `${a.kind}:${a.id}:${a.change}`)).toEqual(['door:d1:moved']);
-    expect(door(p, 'd1').rooms).toEqual(['r3', 'r26']);
+  it('Wohnungstür: die Wand lässt sich nur so weit verschieben, wie die Tür in der Diele ausweichen kann', () => {
+    // w31 (Diele | Abstellraum) stößt an w15 neben der Wohnungstür d1; zwischen w30 und w31 bleiben 1,40 m für die 1,01 m breite Tür
+    const before = door(p0, 'd1');
+    const joints = wallJoints(p0, 'w15');
+    const w30 = joints.find((j) => j.wall.id === 'w30')!, w31 = joints.find((j) => j.wall.id === 'w31')!;
+    const hi = wallMoveRange(p0, wallChain(p0, 'w31')!)[1];
+    // Bereichsende ≤ Platz der Tür in der Diele (Fläche w31 − Pfeiler − Türbreite − Fläche w30), > 0
+    expect(hi).toBeGreaterThan(0.2);
+    expect(hi).toBeLessThanOrEqual(w31.lo - OPENING_PIER_M - before.width - w30.hi + 1e-9);
+    // bis ans Bereichsende: Tür rückt in der Diele, bleibt Wohnungstür derselben Räume, kein Befund
+    const { res, p, codes } = run([{ op: 'wall.move', id: 'w31', delta: hi }]);
+    expect(res.skipped).toBe(0);
+    const d = door(p, 'd1');
+    expect(d).toMatchObject({ rooms: before.rooms, swingInto: before.swingInto, width: before.width });
+    expect(d.t - d.width / 2).toBeGreaterThanOrEqual(w30.hi - 1e-6);
+    expect(d.t + d.width / 2).toBeLessThanOrEqual(w31.lo - hi + 1e-6);
     expect(codes.filter((c) => c.startsWith('TUER-'))).toEqual([]);
+    // darüber hinaus (0,8 m: in der Diele blieben 0,37 m): abgelehnt, die Tür bleibt
+    const over = run([{ op: 'wall.move', id: 'w31', delta: 0.8 }]);
+    expect(over.res.skipped).toBe(1);
+    expect(graphFailure()?.code).toBe('range');
+    expect(door(over.p, 'd1')).toEqual(before);
+  });
+
+  it('Wohnungstür: zieht ein Knoten die Wand in die Tür und kann sie nicht ausweichen, wird die Operation abgelehnt', () => {
+    const before = door(p0, 'd1');
+    const end = p0.walls.find((w) => w.id === 'w31')!.b;
+    for (const dx of [0.5, 0.8]) {
+      const { res, p } = run([{ op: 'node.move', id: 'w31', p: end, to: [end[0] - dx, end[1]] }]);
+      expect(res.skipped, `${dx}`).toBe(1);
+      expect(graphFailure()?.code).toBe('access');
+      expect(door(p, 'd1')).toEqual(before);
+    }
+    // ein Stück weit weicht sie aus
+    const { res, p } = run([{ op: 'node.move', id: 'w31', p: end, to: [end[0] - 0.2, end[1]] }]);
+    expect(res.skipped).toBe(0);
+    expect(door(p, 'd1').rooms).toEqual(before.rooms);
   });
 
   it('kein Platz auf der Wand: die Tür bleibt, der Befund wie bisher', () => {

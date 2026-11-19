@@ -336,5 +336,6 @@
   "Window adjusted ({from} → {to} m).": "Fönstret anpassat ({from} → {to} m).",
   "Window added in the new room.": "Fönster tillagt i det nya rummet.",
   "Window added for daylight.": "Fönster tillagt för dagsljus.",
-  "Window removed – it no longer fits.": "Fönstret borttaget – det får inte längre plats."
+  "Window removed – it no longer fits.": "Fönstret borttaget – det får inte längre plats.",
+  "The apartment entrance would then lead into another room.": "Lägenhetsdörren skulle då leda in i ett annat rum."
 }
