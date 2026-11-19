@@ -18,6 +18,22 @@ import type { LonLat } from './types.js';
 
 /** Version des Dateiformats; eine ältere Datei wird beim nächsten Aufbau ersetzt */
 export const OSM_DB_VERSION = 1;
+/**
+ * Erweiterung ohne neue Version (Eignungsprofil Stufe 5, 19.11.2026): meta.gastro = '1' – die Datei enthält Gastronomie
+ * (amenity=restaurant/cafe/fast_food/bar/pub, Kategorie gastro). Ältere Dateien bleiben lesbar (ohne Gastronomie; das Kriterium
+ * fehlt dann mit Grund „no-gastro-data“), osmIncomplete meldet sie zum Neuaufbau im nächsten Nachtfenster.
+ */
+const GASTRO_META = 'gastro';
+
+/** Datei enthält Gastronomie (Stufe 5) */
+export function osmHasGastro(meta: Record<string, string> | undefined): boolean {
+  return !!meta && meta[GASTRO_META] === '1';
+}
+
+/** lesbare Datei, der Teile des aktuellen Aufbaus fehlen (Gastronomie): beim nächsten Nachtfenster neu bauen */
+export function osmIncomplete(meta: Record<string, string> | undefined): boolean {
+  return !!meta && !osmHasGastro(meta);
+}
 
 /** Grünflächen kleiner als das (m²) bleiben für den Grünanteil außen vor (Verkehrsinseln, Pflanzstreifen) */
 const MIN_GREEN_M2 = 150;
@@ -221,7 +237,7 @@ export async function importGeojsonSeq(input: NodeJS.ReadableStream, file: strin
   }
   if (batch.length) flush(batch);
   const m = db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)');
-  for (const [k, v] of Object.entries({ version: String(OSM_DB_VERSION), builtAt: new Date().toISOString(), features: String(id), ...meta })) m.run(k, v);
+  for (const [k, v] of Object.entries({ version: String(OSM_DB_VERSION), builtAt: new Date().toISOString(), features: String(id), [GASTRO_META]: '1', ...meta })) m.run(k, v);
   db.exec('ANALYZE');
   db.close();
   return stats;

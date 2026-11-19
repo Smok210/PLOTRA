@@ -16,10 +16,14 @@ import { arcgisIdentify } from '../environment/wmsQuery.js';
 import { fromLocal, toLocal, type LonLat, type Point2 } from '../geo.js';
 import { nowIso } from '../ids.js';
 import type { SitePlot } from './siteMap.js';
+import { STATE_SOURCES_REVISION, stateProbePoints, stateSourcesForPlot } from './stateSources.js';
 import type { PlotEnvironment, PlotNoise } from './suitability.js';
 
-/** Version (Gefahren-Revision fließt ein): höher → gespeicherte Werte werden neu abgefragt (200: ruhige Seite beim Lärm) */
-export const SITE_ENVIRONMENT_REVISION = 200 + HAZARDS_REVISION;
+/**
+ * Version (Gefahren- und Landesdienst-Revision fließen ein): höher → gespeicherte Werte werden neu abgefragt (200: ruhige Seite beim
+ * Lärm; 1000: Stufe 4 – Denkmal und Bergbau aus Landesdiensten, stateSources.ts)
+ */
+export const SITE_ENVIRONMENT_REVISION = 1000 + 100 * STATE_SOURCES_REVISION + HAZARDS_REVISION;
 /** nach einem Teilausfall frühestens so viel später automatisch neu abfragen (ms) */
 export const RETRY_FAILED_MS = 10 * 60 * 1000;
 /** gespeicherte Grundstücke je Projekt */
@@ -193,12 +197,14 @@ export async function noiseForPlot(ring: LonLat[], deps: EnvDeps): Promise<PlotN
 /** Umweltdaten am Grundstück abfragen (rein bis auf die Dienste) */
 export async function computePlotEnvironment(plot: Pick<SitePlot, 'plot' | 'origin'>, deps: EnvDeps): Promise<PlotEnvironment> {
   const ring = plot.plot.map((p) => toLocal(p, plot.origin));
-  const [hz, noise] = await Promise.all([
+  const centroid = { x: ring.reduce((t, p) => t + p.x, 0) / ring.length, y: ring.reduce((t, p) => t + p.y, 0) / ring.length };
+  const [hz, noise, states] = await Promise.all([
     hazardsForProbes(plotProbes(ring, plot.origin), plot.origin, deps),
     noiseForPlot(plot.plot, deps).then(
       (v) => ({ ok: true as const, v }),
       (e: unknown) => ({ ok: false as const, reason: String((e as Error)?.message ?? e).slice(0, 200) }),
     ),
+    stateSourcesForPlot(plot.plot, stateProbePoints(centroid, quietSamplePoints(ring), plot.origin), deps),
   ]);
   const noiseSource: EnvSource = { id: 'uba-noise', name_de: 'UBA Lärmkartierung 2022 (Runde 4), entlang des Grundstücksrands', attribution: UBA_NOISE_ATTRIBUTION, ok: noise.ok, ...(noise.ok ? {} : { reason_de: noise.reason }) };
   return {
@@ -206,7 +212,9 @@ export async function computePlotEnvironment(plot: Pick<SitePlot, 'plot' | 'orig
     computedAt: nowIso(),
     ...(hz.value ? { hazards: hz.value } : {}),
     ...(noise.ok ? { noise: noise.v } : {}),
-    sources: [...hz.sources, noiseSource],
+    ...(states.monument ? { monument: states.monument } : {}),
+    ...(states.mining ? { mining: states.mining } : {}),
+    sources: [...hz.sources, noiseSource, ...states.sources],
   };
 }
 

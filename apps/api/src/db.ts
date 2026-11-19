@@ -556,6 +556,8 @@ function migrate(db: DB) {
   if (!cols('site_map_edits').has('version')) db.exec('ALTER TABLE site_map_edits ADD COLUMN version INTEGER NOT NULL DEFAULT 0');
   // Eignungsprofil Stufe 2: Berichtsblatt am Projekt; Häkchen „Altlastenauskunft fehlt“ → Prüfliste (eine Stelle für dieselbe Sache)
   if (!cols('suitability_settings').has('report')) db.exec('ALTER TABLE suitability_settings ADD COLUMN report INTEGER NOT NULL DEFAULT 0');
+  // Eignungsprofil Stufe 5 (Entscheidung B): angepasste Gewichte je Profil als JSON { [profil]: { subAreas?, criteria? } }
+  if (!cols('suitability_settings').has('weights')) db.exec('ALTER TABLE suitability_settings ADD COLUMN weights TEXT');
   db.exec(`INSERT OR IGNORE INTO suitability_checklist (project_id, scenario_key, item, status, note, user_id, updated_at)
       SELECT project_id, scenario_key, 'contamination', 'checked', NULL, user_id, created_at FROM suitability_marks WHERE criterion = 'contamination' AND kind = 'missing';
     DELETE FROM suitability_marks WHERE criterion = 'contamination' AND kind = 'missing';`);

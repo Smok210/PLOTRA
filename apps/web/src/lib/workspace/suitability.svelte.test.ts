@@ -17,15 +17,26 @@ vi.mock('../socket', () => ({
 vi.mock('../stores/ui', () => ({ notify: h.notify, storage: { get: (_k: string, f: unknown) => f, set: () => {} } }));
 
 import { suitability } from './suitability.svelte';
-import { blockText, criterionDetail, criterionValue, curveText, exclusionText } from './suitabilityText';
-import type { SuitabilityCriterion, SuitabilityProfile, SuitabilityResponse } from './suitabilityTypes';
+import { blockText, criterionDetail, criterionValue, curveText, exclusionText, normalizeWeights, weightingNote } from './suitabilityText';
+import type { SuitabilityCriterion, SuitabilityProfile, SuitabilityResponse, SuitabilitySubArea } from './suitabilityTypes';
 
-const prof = (id: SuitabilityProfile['id'], score: number | null): SuitabilityProfile => ({ id, subAreas: [], score, dataBasis: 0.9, blocks: score === null ? [{ reason: 'missing', criterion: 'contamination' }] : [] });
+const prof = (id: SuitabilityProfile['id'], score: number | null, subAreas: SuitabilitySubArea[] = [], customWeights = false): SuitabilityProfile => ({
+  id,
+  subAreas,
+  score,
+  dataBasis: 0.9,
+  blocks: score === null ? [{ reason: 'missing', criterion: 'contamination' }] : [],
+  customWeights
+});
+const crit0 = (id: SuitabilityCriterion['id'], w: number, input = w): SuitabilityCriterion => ({ id, weight: w, defaultWeight: w, inputWeight: input, unit: 'm', value: 100, score: 100, points: w, maxPoints: w, source: null });
+const sub0 = (id: SuitabilitySubArea['id'], w: number, criteria: SuitabilityCriterion[] = []): SuitabilitySubArea => ({ id, weight: w, defaultWeight: w, inputWeight: w, score: 80, dataBasis: 1, provisional: false, criteria });
+/** Senioren mit echten Teilbereichen und zwei Lagekriterien (für die Gewichte) */
+const seniorAreas = () => [sub0('location', 40, [crit0('gp', 15), crit0('pharmacy', 85)]), sub0('environment', 25), sub0('risks', 20), sub0('planning', 15)];
 const resp = (over: Partial<SuitabilityResponse> = {}): SuitabilityResponse => ({
   status: 'ready',
   revision: 1,
   profile: 'family',
-  profiles: { family: prof('family', null), compact: prof('compact', 80), senior: prof('senior', 70) },
+  profiles: { family: prof('family', null), compact: prof('compact', 80), senior: prof('senior', 70, seniorAreas()), office: prof('office', 75), mixed: prof('mixed', 72) },
   inputs: { siteMap: 'ready', environment: 'ready', analysis: 'ready' },
   checklist: [],
   report: false,
@@ -126,8 +137,63 @@ describe('suitability store', () => {
   });
 });
 
+describe('Gewichte (Stufe 5, Entscheidung B)', () => {
+  it('Zähler ändern den Entwurf (Anteil sofort), gespeichert wird gebündelt; Antwort ersetzt den Entwurf', async () => {
+    h.get.mockResolvedValue(resp({ profile: 'senior' }));
+    suitability.open('p1', 'A', true);
+    await flush();
+    expect(suitability.profileId).toBe('senior');
+    expect(suitability.shares('sub')).toEqual({ location: 40, environment: 25, risks: 20, planning: 15 });
+    expect(suitability.setWeight('crit', 'gp', 30)).toBe(true);
+    expect(suitability.setWeight('sub', 'risks', 0)).toBe(true);
+    expect(suitability.inputWeight('crit', 'gp')).toBe(30);
+    // 30 von 115 → 26 %
+    expect(suitability.shares('crit', 'location')).toEqual({ gp: 26, pharmacy: 74 });
+    expect(suitability.shares('sub')).toEqual({ location: 50, environment: 31, risks: 0, planning: 19 });
+    expect(suitability.customWeights).toBe(true);
+    expect(h.put).not.toHaveBeenCalled();
+    const areas = seniorAreas();
+    areas[0]!.criteria[0] = { ...crit0('gp', 26), defaultWeight: 15, inputWeight: 30 };
+    h.put.mockResolvedValueOnce(resp({ profile: 'senior', profiles: { ...resp().profiles!, senior: prof('senior', 71, areas, true) } }));
+    await vi.advanceTimersByTimeAsync(400);
+    expect(h.put).toHaveBeenCalledTimes(1);
+    expect(h.put).toHaveBeenCalledWith('/suitability/p1/weights?scenario=A', { profile: 'senior', subAreas: { risks: 0 }, criteria: { gp: 30 } });
+    await flush();
+    expect(suitability.weightDraft).toBeNull();
+    expect(suitability.profile?.customWeights).toBe(true);
+    expect(suitability.inputWeight('crit', 'gp')).toBe(30);
+  });
+
+  it('eine Ebene bleibt über 0; Standard wiederherstellen; ohne Schreibrecht nichts', async () => {
+    h.get.mockResolvedValue(resp({ profile: 'senior' }));
+    suitability.open('p1', null, true);
+    await flush();
+    expect(suitability.setWeight('crit', 'gp', 0)).toBe(true);
+    expect(suitability.setWeight('crit', 'pharmacy', 0)).toBe(false);
+    h.put.mockResolvedValueOnce(resp({ profile: 'senior' }));
+    await suitability.resetWeights();
+    expect(h.put).toHaveBeenLastCalledWith('/suitability/p1/weights', { profile: 'senior', reset: true });
+    expect(suitability.weightDraft).toBeNull();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.put).toHaveBeenCalledTimes(1);
+    suitability.close();
+    suitability.open('p1', null, false);
+    await flush();
+    expect(suitability.setWeight('crit', 'gp', 50)).toBe(false);
+    await suitability.resetWeights();
+    expect(h.put).toHaveBeenCalledTimes(1);
+  });
+
+  it('Normieren wie der Server; Kennzeichnung im Text (Reiter und Berichtsblatt)', () => {
+    expect(normalizeWeights([1, 1, 1])).toEqual([34, 33, 33]);
+    expect(normalizeWeights([0, 0])).toEqual([0, 0]);
+    expect(weightingNote({ customWeights: true })).toMatch(/^Adjusted weighting/);
+    expect(weightingNote({ customWeights: false })).toMatch(/^Standard weighting\./);
+  });
+});
+
 describe('Texte', () => {
-  const c = (over: Partial<SuitabilityCriterion>): SuitabilityCriterion => ({ id: 'kita', weight: 20, unit: 'm', value: 480, score: 90, points: 9, maxPoints: 10, source: null, ...over });
+  const c = (over: Partial<SuitabilityCriterion>): SuitabilityCriterion => ({ id: 'kita', weight: 20, defaultWeight: 20, inputWeight: 20, unit: 'm', value: 480, score: 90, points: 9, maxPoints: 10, source: null, ...over });
   it('Werte je Einheit', () => {
     expect(criterionValue(c({ target: { poiId: 'n1', minutes: 6 } }))).toBe('6 min · 480 m');
     expect(criterionValue(c({ id: 'noise_lden', unit: 'db', value: 55, below: true }))).toBe('< 55 dB(A)');
@@ -154,5 +220,18 @@ describe('Texte', () => {
     expect(criterionValue(c({ id: 'access', unit: 'class', value: null, valueClass: 'none' }))).toBe('no street at the site boundary');
     expect(criterionValue(c({ id: 'floor_area', unit: 'ratio', value: null, missing: 'no-massing', score: null }))).toBe('no massing yet');
     expect(exclusionText(c({ id: 'planning_basis', unit: 'class', value: null, valueClass: 'outer', score: 0 }))).toBe('Outer area – clarify whether building is permitted');
+  });
+  it('Stufe 5: Gastronomie, Steigung, Straßenanbindung, Erdgeschoss-Frequenz', () => {
+    const g = c({ id: 'gastro', unit: 'count', value: 12, target: { poiId: 'x', minutes: 1, name: 'Café Prag' }, note: { walkM: 500, nearestM: 60 } });
+    expect(criterionValue(g)).toBe('12 places');
+    expect(criterionDetail(g)).toBe('nearest 60 m: Café Prag · restaurants, cafés, snack bars, bars and pubs within 500 m walk');
+    expect(criterionValue(c({ id: 'gastro', unit: 'count', value: null, missing: 'no-gastro-data', score: null }))).toBe('restaurant data missing (POI file not yet rebuilt)');
+    const gr = c({ id: 'gradient', unit: 'percent', value: 4.2, curve: [[3, 100], [6, 50], [10, 0]], note: { grade_gp: 4.2, grade_stop: 1, climb: 6, window: 50, worst: 'gp' } });
+    expect(criterionValue(gr)).toMatch(/^max\. 4[.,]2 %$/);
+    expect(criterionDetail(gr)).toMatch(/^General practitioner 4[.,]2 % · Public transport stop 1[.,]0 % · steepest 50 m section, climb up to 6 m; DIN 18040/);
+    expect(curveText(gr)).toBe('3 % → 100 · 6 % → 50 · 10 % → 0');
+    expect(criterionValue(c({ id: 'road_access', value: 0 }))).toBe('at the site boundary');
+    expect(criterionValue(c({ id: 'ground_floor', value: 42 }))).toBe('42 m');
+    expect(criterionDetail(c({ id: 'ground_floor', value: 42, note: { arterial: 30, collector: 24, street: 'Bautzner Straße' } }))).toBe('main road 30 m, collector road 24 m (counted half) · Bautzner Straße');
   });
 });

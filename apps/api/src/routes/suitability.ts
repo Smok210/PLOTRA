@@ -6,6 +6,7 @@
  *   PUT /api/suitability/:projectId/marks?scenario=<evaluationId>      ← { criterion, kind, checked } → SuitabilityResponse (Schreibrecht)
  *   PUT /api/suitability/:projectId/checklist?scenario=<evaluationId>  ← { item, status, note? } → SuitabilityResponse (Schreibrecht)
  *   PUT /api/suitability/:projectId/report                             ← { report } → SuitabilityResponse (Schreibrecht)
+ *   PUT /api/suitability/:projectId/weights                            ← { profile, subAreas?, criteria?, reset? } → SuitabilityResponse (Schreibrecht)
  *
  * Grundstück wie im Standort-Plan (resolvePlot: Grenze der Variante, sonst generative Zonen, sonst Flurstück). Eingaben:
  * - Standort-Plan (site_map): fehlt er, stößt GET den Lauf an wie GET /api/site-map (Leserecht genügt, rechnet lokal);
@@ -15,6 +16,8 @@
  * - Zuschnitt aus dem Grundstücksring, BGF/GFZ aus der Statistik der Variante (evaluations.statistics), Prüfliste der Variante.
  * - Stufe 3: Besonnung des Baufelds (site_sun, gerechnet im Aufruf, wenn Grundstück oder Nachbargebäude neu sind), Querungen auf
  *   dem Schulweg (Standort-Plan + Querungshilfen der Plan-Datei) und ÖPNV-Takt (Fahrplandatei gtfs.sqlite).
+ * - Stufe 5: Gastronomie (Standort-Plan; Ziel-Datei mit meta.gastro), Steigung auf den Alltagswegen (Terrain Tiles, Laden im
+ *   Hintergrund – solange: status 'running'), angepasste Gewichte je Profil (suitability_settings.weights).
  * Altlastenauskunft: Häkchen über /marks (criterion contamination, kind missing) schreibt in die Prüfliste – eine Stelle.
  * Solange etwas läuft: status 'running' mit dem Profil aus dem, was schon da ist (Fehlendes als „wird berechnet“).
  */
@@ -34,10 +37,12 @@ import { planDbPath } from '../lib/site/planDb.js';
 import { fileStamp, resolvePlot, siteMapRunning, siteMapUnavailable, startSiteMap, storedSiteMap, type SitePlot } from '../lib/site/siteMap.js';
 import { osmDbPath } from '../lib/site/osmDb.js';
 import { gtfsDbPath, gtfsInfo, plotSunFor, schoolRouteFromMap, transitFor } from '../lib/site/suitabilityStage3.js';
+import { gastroDataMissing, gradientFor } from '../lib/site/suitabilityStage5.js';
 import {
   CHECKLIST_ITEM_IDS,
   CHECKLIST_NOTE_MAX,
   checklistItems,
+  compactWeights,
   computeSuitability,
   locationInputsFromSiteMap,
   plotShape,
@@ -45,6 +50,8 @@ import {
   SUB_AREA_IDS,
   SUITABILITY_PROFILE_IDS,
   SUITABILITY_REVISION,
+  WEIGHT_MAX,
+  WEIGHT_MIN,
   type ChecklistEntry,
   type ChecklistItemId,
   type ChecklistStatus,
@@ -59,6 +66,8 @@ import {
   type SuitabilityMark,
   type SuitabilityProfileId,
   type SuitabilityResponse,
+  type SuitabilityWeights,
+  type SubAreaId,
 } from '../lib/site/suitability.js';
 
 /** so lange wartet GET auf einen gerade gestarteten Lauf (ms) */
@@ -72,6 +81,15 @@ const checklistSchema = z
   .object({ item: z.enum(CHECKLIST_ITEM_IDS as [ChecklistItemId, ...ChecklistItemId[]]), status: z.enum(['open', 'checked', 'problem']), note: z.string().max(CHECKLIST_NOTE_MAX).optional() })
   .strict();
 const reportSchema = z.object({ report: z.boolean() }).strict();
+const weightValue = z.number().int().min(WEIGHT_MIN).max(WEIGHT_MAX);
+const weightsSchema = z
+  .object({
+    profile: z.enum(SUITABILITY_PROFILE_IDS as [SuitabilityProfileId, ...SuitabilityProfileId[]]),
+    subAreas: z.partialRecord(z.enum(SUB_AREA_IDS as [SubAreaId, ...SubAreaId[]]), weightValue).optional(),
+    criteria: z.partialRecord(z.enum(CRITERIA as [CriterionId, ...CriterionId[]]), weightValue).optional(),
+    reset: z.boolean().optional(),
+  })
+  .strict();
 
 /** Variante aus der Anfrage (?scenario=); ungültig oder fehlend = null */
 function scenarioOf(req: Request): string | null {
@@ -85,6 +103,7 @@ function scenarioOf(req: Request): string | null {
  * Der Schlüssel enthält alle drei Stände.
  */
 interface MapDerived {
+  map: Pick<SiteMap, 'base' | 'reach' | 'pois'>;
   location: LocationInputs;
   school: SchoolRouteInputs | null;
   schoolMissing?: MissingReason;
@@ -98,7 +117,7 @@ function mapDerivedOf(key: string, data: string, plot: SitePlot, planFile: strin
   try {
     const map = JSON.parse(data) as SiteMap;
     const sr = schoolRouteFromMap(map, planFile);
-    const out: MapDerived = { location: locationInputsFromSiteMap(map), school: sr.route, ...(sr.missing ? { schoolMissing: sr.missing } : {}), transit: transitFor(gtfsFile, plot, map) };
+    const out: MapDerived = { map: { base: map.base, reach: map.reach, pois: map.pois }, location: locationInputsFromSiteMap(map), school: sr.route, ...(sr.missing ? { schoolMissing: sr.missing } : {}), transit: transitFor(gtfsFile, plot, map) };
     locCache.set(key, out);
     if (locCache.size > LOC_CACHE_MAX) locCache.delete(locCache.keys().next().value!);
     return out;
@@ -112,10 +131,18 @@ export function profileOf(ctx: Ctx, projectId: string): SuitabilityProfileId {
   return settingsOf(ctx, projectId).profile;
 }
 
-function settingsOf(ctx: Ctx, projectId: string): { profile: SuitabilityProfileId; report: boolean } {
-  const row = ctx.db.prepare('SELECT profile, report FROM suitability_settings WHERE project_id = ?').get(projectId) as { profile: string; report: number } | undefined;
+type WeightsByProfile = Partial<Record<SuitabilityProfileId, SuitabilityWeights>>;
+
+function settingsOf(ctx: Ctx, projectId: string): { profile: SuitabilityProfileId; report: boolean; weights: WeightsByProfile } {
+  const row = ctx.db.prepare('SELECT profile, report, weights FROM suitability_settings WHERE project_id = ?').get(projectId) as { profile: string; report: number; weights: string | null } | undefined;
   const profile = SUITABILITY_PROFILE_IDS.includes(row?.profile as SuitabilityProfileId) ? (row!.profile as SuitabilityProfileId) : 'family';
-  return { profile, report: !!row?.report };
+  const raw = fromJson<Record<string, SuitabilityWeights> | null>(row?.weights ?? null, null);
+  const weights: WeightsByProfile = {};
+  for (const p of SUITABILITY_PROFILE_IDS) {
+    const w = raw && typeof raw === 'object' ? compactWeights(p, raw[p]) : null;
+    if (w) weights[p] = w;
+  }
+  return { profile, report: !!row?.report, weights };
 }
 
 const userName = (first: string | null, last: string | null) => [first, last].filter(Boolean).join(' ').trim();
@@ -184,7 +211,7 @@ export function marksOf(ctx: Ctx, projectId: string, scenarioKey: string): Map<C
  * 20 Dienste ab und startet daher nur für Mitglieder mit Schreibrecht).
  */
 async function respond(ctx: Ctx, projectId: string, scenario: string | null, kick: boolean, canStartAnalysis: boolean): Promise<SuitabilityResponse> {
-  const { profile, report } = settingsOf(ctx, projectId);
+  const { profile, report, weights } = settingsOf(ctx, projectId);
   const plot: SitePlot | null = resolvePlot(ctx, projectId, scenario);
   const computedAt = nowIso();
   const checklist = checklistOf(ctx, projectId, scenario ?? '');
@@ -227,6 +254,13 @@ async function respond(ctx: Ctx, projectId: string, scenario: string | null, kic
   // ÖPNV-Takt ohne Standort-Plan: Luftlinie mit Umwegfaktor vom Grundstücksrand
   const transit = derived ? derived.transit : transitFor(gtfsFile, plot, null);
   const sun = plotSunFor(ctx, projectId, plot);
+  // Stufe 5: Steigung (Kacheln im Hintergrund; kurz warten, damit ein Zwischenspeicher-Treffer gleich zählt)
+  let grad = derived && ownMap ? gradientFor(ctx, projectId, `${projectId}|${ownMap.plotHash}|${ownMap.updatedAt}`, derived.map) : null;
+  if (grad?.promise && kick) {
+    await Promise.race([grad.promise, new Promise<void>((ok) => setTimeout(ok, WAIT_MS))]);
+    grad = gradientFor(ctx, projectId, `${projectId}|${ownMap!.plotHash}|${ownMap!.updatedAt}`, derived!.map);
+  }
+  const gastroMissing = gastroDataMissing(ctx);
   const inputs: SuitabilityInputs = {
     location,
     ...(location ? {} : { locationMissing: mapRunning ? 'pending' : 'no-site-map' }),
@@ -237,6 +271,9 @@ async function respond(ctx: Ctx, projectId: string, scenario: string | null, kic
     sun: sun.sun,
     ...(sun.missing ? { sunMissing: sun.missing } : {}),
     sunSource: sun.source,
+    ...(gastroMissing ? { gastroMissing } : {}),
+    gradient: grad?.inputs ?? null,
+    ...(grad?.inputs ? {} : { gradientMissing: grad?.missing ?? (mapRunning ? 'pending' : 'no-site-map') }),
     environment: env?.env ?? null,
     ...(env ? {} : { environmentMissing: !envOn ? 'service-off' : envRunning ? 'pending' : 'service-failed' }),
     planning,
@@ -244,8 +281,8 @@ async function respond(ctx: Ctx, projectId: string, scenario: string | null, kic
     plot: plotShape(plot.plot.map((p) => toLocal(p, plot.origin))),
     massing: massingOf(ctx, projectId, scenario),
   };
-  const profiles = computeSuitability(inputs, marksOf(ctx, projectId, scenario ?? ''), checklist);
-  const running = mapState === 'running' || envState === 'running' || anState === 'running';
+  const profiles = computeSuitability(inputs, marksOf(ctx, projectId, scenario ?? ''), checklist, weights);
+  const running = mapState === 'running' || envState === 'running' || anState === 'running' || grad?.missing === 'pending';
   return { status: running ? 'running' : 'ready', revision: SUITABILITY_REVISION, profile, profiles, inputs: { siteMap: mapState, environment: envState, analysis: anState }, checklist: checklistItems(checklist), report, computedAt };
 }
 
@@ -321,6 +358,37 @@ export function suitabilityRouter(ctx: Ctx): Router {
     ctx.db
       .prepare("INSERT INTO suitability_settings (project_id, profile, report, updated_at, updated_by) VALUES (?, 'family', ?, ?, ?) ON CONFLICT(project_id) DO UPDATE SET report = excluded.report, updated_at = excluded.updated_at, updated_by = excluded.updated_by")
       .run(projectId, parsed.data.report ? 1 : 0, nowIso(), user.id);
+    ctx.rt.toProject(projectId, 'suitabilityUpdated', { projectId, by: user.id });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(await respond(ctx, projectId, scenarioOf(req), false, false));
+  });
+
+  r.put('/suitability/:projectId/weights', async (req, res) => {
+    const { user } = authOf(req);
+    const projectId = req.params.projectId as string;
+    requireProject(ctx, user.id, projectId, PERMISSIONS.UPDATE_PROJECT);
+    const parsed = weightsSchema.safeParse(req.body);
+    if (!parsed.success) throw new HttpError(400, `Invalid weights: ${parsed.error.issues[0]?.message ?? 'shape'}`);
+    const { profile, subAreas, criteria, reset } = parsed.data;
+    const own = new Set(SUB_AREA_IDS.flatMap((a) => PROFILES[profile][a].map((d) => d.id)));
+    const foreign = Object.keys(criteria ?? {}).find((c) => !own.has(c as CriterionId));
+    if (foreign) throw new HttpError(400, `Criterion ${foreign} is not part of profile ${profile}`);
+    const all = settingsOf(ctx, projectId).weights;
+    const cur = reset ? {} : (all[profile] ?? {});
+    const next: SuitabilityWeights = { subAreas: { ...cur.subAreas, ...subAreas }, criteria: { ...cur.criteria, ...criteria } };
+    // je Ebene mindestens ein Gewicht über 0 (sonst gäbe es keine Note)
+    const subSum = SUB_AREA_IDS.reduce((s, a) => s + (next.subAreas?.[a] ?? PROFILES[profile].weights[a]), 0);
+    if (!(subSum > 0)) throw new HttpError(400, 'At least one sub-area weight must be above 0');
+    for (const a of SUB_AREA_IDS) {
+      if (!(PROFILES[profile][a].reduce((s, d) => s + (next.criteria?.[d.id] ?? d.weight), 0) > 0)) throw new HttpError(400, `At least one criterion weight in ${a} must be above 0`);
+    }
+    const compact = compactWeights(profile, next);
+    if (compact) all[profile] = compact;
+    else delete all[profile];
+    const json = Object.keys(all).length ? JSON.stringify(all) : null;
+    ctx.db
+      .prepare("INSERT INTO suitability_settings (project_id, profile, weights, updated_at, updated_by) VALUES (?, 'family', ?, ?, ?) ON CONFLICT(project_id) DO UPDATE SET weights = excluded.weights, updated_at = excluded.updated_at, updated_by = excluded.updated_by")
+      .run(projectId, json, nowIso(), user.id);
     ctx.rt.toProject(projectId, 'suitabilityUpdated', { projectId, by: user.id });
     res.setHeader('Cache-Control', 'no-store');
     res.json(await respond(ctx, projectId, scenarioOf(req), false, false));

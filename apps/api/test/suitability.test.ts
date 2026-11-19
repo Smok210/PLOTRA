@@ -62,11 +62,15 @@ function location(over: Partial<LocationInputs> = {}): LocationInputs {
       rail: target(400),
       culture: target(800),
       carsharing: target(300),
+      gastro: target(120, 'Café Prag'),
     },
     stop: { net: 150, kind: 'tram', name: 'Markt' },
     supplyWithinWalk: 6,
+    gastroWithinWalk: 10,
+    mainRoad: { distance: 0, name: 'Bautzner Straße' },
+    axesAtPlot: 1,
     greenShare500: 0.3,
-    access: { frontage: 30, cls: 'local', street: 'Hauptstraße', byClass: { local: 30 } },
+    access: { frontage: 70, mainFrontage: 60, mainStreet: 'Bautzner Straße', cls: 'local', street: 'Hauptstraße', byClass: { local: 30, arterial: 60 } },
     radius: 1600,
     source: { id: 'site-map', name: 'OpenStreetMap, eigene Wegeberechnung' },
     ...over,
@@ -106,6 +110,8 @@ function inputs(over: Partial<SuitabilityInputs> = {}): SuitabilityInputs {
     sun: { revision: 1, march: { meanHours: 9, share: 0.95, minHours: 4, freeHours: 10.7 }, winter: { meanHours: 4.5, share: 0.8, minHours: 2, freeHours: 5.8 }, points: 64, spacing: 5, buildings: 10, onPlot: 0, basis: 'context', ms: 1 },
     schoolRoute: { school: { poiId: 'n600', name: 'Grundschule', length: 600, minutes: 8 }, crossings: [], secured: 0, unsecured: 0, source: { id: 'school-route', name: 'OSM' } },
     transit: { perHour: { bus: 12, tram: 18, subway: 0, rail: 10, other: 0 }, lines: { tram: ['7', '8'] }, stops: 3, refDate: '2026-11-19', method: 'isochrone', source: { id: 'gtfs', name: 'gtfs.de' } },
+    // Stufe 5: flache Wege
+    gradient: { targets: [{ category: 'gp', poiId: 'n400', name: 'Praxis', length: 400, minutes: 5, maxGrade: 1.5, climb: 2 }], window: 50, source: { id: 'terrain', name: 'AWS Terrain Tiles' } },
     ...over,
   };
 }
@@ -164,8 +170,8 @@ describe('Datenbasis, Gesamtnote', () => {
     const fam = all.family;
     expect(area(fam, 'location').score).toBe(100);
     expect(area(fam, 'environment').score).toBe(100);
-    // Altlasten fehlen (5 von 100): Teilnote aus den übrigen, Datenbasis 95 %
-    expect(area(fam, 'risks').dataBasis).toBeCloseTo(0.95, 3);
+    // Altlasten und Bergbau (Stufe 4: nur Sachsen) fehlen (je 5 von 100): Teilnote aus den übrigen, Datenbasis 90 %
+    expect(area(fam, 'risks').dataBasis).toBeCloseTo(0.9, 3);
     expect(area(fam, 'risks').score).toBe(100);
     // Planungsrecht: § 34 (85) mit Gewicht 25, alles andere 100 → 96
     expect(area(fam, 'planning')).toMatchObject({ score: 96, weight: 15, dataBasis: 1, provisional: false });
@@ -295,6 +301,48 @@ describe('Ausschlussgründe', () => {
     const marks = new Map(NONE, CL);
     marks.set('monument', { kind: 'missing', at: '2026-11-19T11:00:00Z' });
     expect(computeProfile('family', inputs({ planning }), marks, CL).score).not.toBeNull();
+  });
+
+  it('Stufe 4 – Denkmal aus Landesdiensten am Grundstück: Einzeldenkmal sperrt, Bereich Abzug, teilweise erfasst ohne Treffer fehlt', () => {
+    const planning = { hits: [], checked: CHECKED_ALL.filter((c) => c.layerId !== 'by-denkmal') };
+    const src = [...SN_SOURCES, ok('denkmal-sn')];
+    const mon = computeProfile('family', inputs({ planning, environment: environment({ sources: src, monument: { cls: 'monument', names: ['Frauenkirche'], sourceIds: ['denkmal-sn'] } }) }), NONE, CL);
+    expect(crit(mon, 'monument')).toMatchObject({ valueClass: 'monument', score: 0, note: { name: 'Frauenkirche' }, exclusion: { kind: 'found', checked: false } });
+    expect(crit(mon, 'monument').source?.id).toBe('denkmal-sn');
+    const area = computeProfile('family', inputs({ planning, environment: environment({ sources: src, monument: { cls: 'area', sourceIds: ['denkmal-sn'] } }) }), NONE, CL);
+    expect(crit(area, 'monument')).toMatchObject({ valueClass: 'area', score: 50 });
+    expect(area.blocks).toEqual([]);
+    const he = [...SN_SOURCES, ok('denkmal-he')];
+    const partial = computeProfile('family', inputs({ planning, environment: environment({ sources: he, monument: { cls: 'none', partial: true, sourceIds: ['denkmal-he'] } }) }), NONE, CL);
+    expect(crit(partial, 'monument')).toMatchObject({ missing: 'partial-coverage', exclusion: { kind: 'missing', checked: false } });
+    const failed = computeProfile('family', inputs({ planning, environment: environment({ sources: [...SN_SOURCES, { ...ok('denkmal-sn'), ok: false }] }) }), NONE, CL);
+    expect(crit(failed, 'monument')).toMatchObject({ missing: 'service-failed' });
+  });
+
+  it('Stufe 4 – Störfall: Achtungsabstand laut Land (Saarland) ist Ausschlussgrund; Hamburg/Saarland wie Sachsen', () => {
+    const sl = SN_SOURCES.filter((s) => s.id !== 'hazards-sn-stoerfall').concat(ok('hazards-sl-stoerfall'));
+    const inside = computeProfile('family', inputs({ environment: environment({ sources: sl, hazards: { ...environment().hazards, seveso: { distanceM: 400, guidanceDistanceM: 625, name: 'STEAG' } } }) }), NONE, CL);
+    expect(crit(inside, 'seveso')).toMatchObject({ value: 400, note: { name: 'STEAG', guidance: 625 }, exclusion: { kind: 'found' } });
+    expect(crit(inside, 'seveso').source?.id).toBe('hazards-sl-stoerfall');
+    const outside = computeProfile('family', inputs({ environment: environment({ sources: sl, hazards: { ...environment().hazards, seveso: { distanceM: 700, guidanceDistanceM: 625 } } }) }), NONE, CL);
+    expect(crit(outside, 'seveso').exclusion).toBeUndefined();
+    const hh = SN_SOURCES.filter((s) => s.id !== 'hazards-sn-stoerfall').concat({ ...ok('hazards-hh-stoerfall'), ok: false });
+    expect(crit(computeProfile('family', inputs({ environment: environment({ sources: hh }) }), NONE, CL), 'seveso')).toMatchObject({ missing: 'service-failed' });
+  });
+
+  it('Stufe 4 – Bergbau Sachsen: Hohlraum und Baubeschränkung sperren, Betrieb/Bewilligung Abzug; außerhalb fehlt er ohne Sperre', () => {
+    const src = [...SN_SOURCES, ok('mining-sn-hohlraum'), ok('mining-sn-berechtsam'), ok('mining-sn-bergaufsicht')];
+    const at = (mining: PlotEnvironment['mining']) => computeProfile('family', inputs({ environment: environment({ sources: src, mining }) }), NONE, CL);
+    expect(crit(at({ cls: 'cavity', names: ['Gebiet mit unterirdischen Hohlräumen (SächsHohlrVO)'] }), 'mining')).toMatchObject({ score: 0, exclusion: { kind: 'found', checked: false } });
+    expect(crit(at({ cls: 'restriction' }), 'mining')).toMatchObject({ score: 20, exclusion: { kind: 'found' } });
+    expect(crit(at({ cls: 'operation', operationM: 120 }), 'mining')).toMatchObject({ score: 50, note: { operationM: 120 } });
+    expect(crit(at({ cls: 'operation' }), 'mining').exclusion).toBeUndefined();
+    expect(crit(at({ cls: 'permit' }), 'mining')).toMatchObject({ score: 70 });
+    expect(crit(at({ cls: 'none' }), 'mining')).toMatchObject({ valueClass: 'none', score: 100, weight: 5 });
+    const elsewhere = computeProfile('family', inputs(), NONE, CL);
+    expect(crit(elsewhere, 'mining')).toMatchObject({ missing: 'not-in-state' });
+    expect(crit(elsewhere, 'mining').exclusion).toBeUndefined();
+    expect(elsewhere.blocks).toEqual([]);
   });
 
   it('Altlasten fehlen immer: ohne Markierung keine Gesamtnote', () => {
@@ -533,6 +581,8 @@ function town(): { raw: RawPlanFeatures; elements: OsmElement[] } {
   const c = Array.from({ length: 9 }, (_, i) => -400 + i * 100);
   for (const y of c) for (let i = 1; i < c.length; i++) raw.ways.push({ id: id++, pts: [ll(c[i - 1]!, y), ll(c[i]!, y)], cls: 'residential', foot: true, bike: true });
   for (const x of c) for (let i = 1; i < c.length; i++) raw.ways.push({ id: id++, pts: [ll(x, c[i - 1]!), ll(x, c[i]!)], cls: 'residential', foot: true, bike: true });
+  // Stufe 5: Hauptstraße am Nordrand (Straßenanbindung)
+  raw.ways.push({ id: id++, pts: [ll(-400, 400), ll(400, 400)], cls: 'secondary', name: 'Nordring', foot: true, bike: true });
   const sq = (cx: number, cy: number, h: number) => [ll(cx - h, cy - h), ll(cx + h, cy - h), ll(cx + h, cy + h), ll(cx - h, cy + h)];
   raw.green.push({ ring: sq(-150, -150, 45), kind: 'park', name: 'Stadtpark' });
   const node = (oid: number, x: number, y: number, tags: Record<string, string>): OsmElement => {
@@ -541,7 +591,16 @@ function town(): { raw: RawPlanFeatures; elements: OsmElement[] } {
   };
   return {
     raw,
-    elements: [node(1, 100, 30, { highway: 'bus_stop', name: 'Rathaus' }), node(2, -200, 100, { amenity: 'kindergarten', name: 'Kita Sonnenschein' }), node(3, 5, 300, { shop: 'supermarket', name: 'Markt' })],
+    elements: [
+      node(1, 100, 30, { highway: 'bus_stop', name: 'Rathaus' }),
+      node(2, -200, 100, { amenity: 'kindergarten', name: 'Kita Sonnenschein' }),
+      node(3, 5, 300, { shop: 'supermarket', name: 'Markt' }),
+      // Stufe 5: Gastronomie – zwei nah, eine weit weg, eine Kantine (privat, zählt nicht)
+      node(4, 100, 100, { amenity: 'restaurant', name: 'Ristorante Roma' }),
+      node(5, -100, 200, { amenity: 'cafe', name: 'Café Eck' }),
+      node(6, 390, -390, { amenity: 'pub', name: 'Zur Ecke' }),
+      node(7, 0, 100, { amenity: 'restaurant', name: 'Kantine', access: 'private' }),
+    ],
   };
 }
 
@@ -554,6 +613,8 @@ function fakeEnvFetch(url: string): Promise<{ ok: boolean; status: number; text(
     return body(JSON.stringify({ results: [] }));
   }
   if (url.includes('bafg.de')) return body('<FeatureInfoResponse></FeatureInfoResponse>');
+  // Stufe 4: Denkmaldienst Sachsen fällt hier aus (Denkmal fehlt → Sperre „Denkmalauskunft fehlt“, wie vor Stufe 4 ohne Dienst)
+  if (url.includes('iwms_gsz_schutzgebiete')) return Promise.resolve({ ok: false, status: 503, text: () => Promise.resolve('') });
   if (url.includes('imis.bfs.de') && url.includes('radonpotential')) return body(JSON.stringify({ features: [{ properties: { grp_pb_: 30 } }] }));
   return body(JSON.stringify({ features: [] }));
 }
@@ -603,15 +664,18 @@ describe('API /api/suitability', () => {
 
   it('GET stößt Standort-Plan und Umweltdaten an und liefert alle drei Profile', async () => {
     const r = await getReady();
-    expect(r.inputs).toEqual({ siteMap: 'ready', environment: 'ready', analysis: 'ready' });
+    // ein Umweltdienst (Denkmal Sachsen) fiel aus → Umweltdaten „failed“, die übrigen Werte zählen
+    expect(r.inputs).toEqual({ siteMap: 'ready', environment: 'failed', analysis: 'ready' });
+    expect(crit(r.profiles!.family, 'monument')).toMatchObject({ missing: 'service-failed' });
+    expect(crit(r.profiles!.family, 'mining')).toMatchObject({ valueClass: 'none', score: 100 });
     expect(r.profile).toBe('family');
-    expect(Object.keys(r.profiles!)).toEqual(['family', 'compact', 'senior']);
+    expect(Object.keys(r.profiles!)).toEqual(['family', 'compact', 'senior', 'office', 'mixed']);
     const fam = r.profiles!.family;
     expect(crit(fam, 'kita').target?.name).toBe('Kita Sonnenschein');
     expect(crit(fam, 'noise_lden')).toMatchObject({ value: 64, score: 51 });
     expect(crit(fam, 'flood')).toMatchObject({ valueClass: 'none', score: 100 });
     expect(crit(fam, 'radon')).toMatchObject({ value: 30 });
-    // Sachsen: Denkmal und Altlasten fehlen → nicht bewertbar
+    // Sachsen: Denkmal (Dienst ausgefallen) und Altlasten fehlen → nicht bewertbar
     expect(fam.blocks).toEqual([{ reason: 'missing', criterion: 'monument' }, { reason: 'missing', criterion: 'contamination' }]);
     expect(fam.score).toBeNull();
     // Stufe 3 ohne Plan-Datei mit Querungen, ohne Fahrplandatei, ohne Nachbargebäude: fehlt und ist benannt (nicht gut gerechnet)
@@ -639,7 +703,7 @@ describe('API /api/suitability', () => {
     const r = (await request(app).put(`/api/suitability/${projectId}/profile`).set(auth()).send({ profile: 'senior' }).expect(200)).body as SuitabilityResponse;
     expect(r.profile).toBe('senior');
     expect((await getReady()).profile).toBe('senior');
-    await request(app).put(`/api/suitability/${projectId}/profile`).set(auth()).send({ profile: 'office' }).expect(400);
+    await request(app).put(`/api/suitability/${projectId}/profile`).set(auth()).send({ profile: 'retail' }).expect(400);
   });
 
   it('Planungsrecht in der Antwort: Zuschnitt aus dem Grundstück, Straßenfront aus dem Plan, § 34 aus der Standortanalyse', async () => {
@@ -680,6 +744,52 @@ describe('API /api/suitability', () => {
     expect(on.profile).toBe('senior');
     const off = (await request(app).put(`/api/suitability/${projectId}/report`).set(auth()).send({ report: false }).expect(200)).body as SuitabilityResponse;
     expect(off.report).toBe(false);
+  });
+
+  it('Stufe 5: Gastronomie aus dem Plan (bis 500 m Gehweg, private Kantine zählt nicht), Straßenanbindung, Steigung ohne Netz fehlt', async () => {
+    const r = await getReady();
+    const office = r.profiles!.office;
+    expect(crit(office, 'gastro')).toMatchObject({ value: 2, target: { name: 'Ristorante Roma' }, note: { walkM: 500 } });
+    expect(crit(office, 'road_access').note).toMatchObject({ name: 'Nordring' });
+    expect(crit(office, 'road_access').value).toBeGreaterThan(300);
+    // offlineLayers: keine Terrain-Kacheln → fehlt mit Grund, nicht als „gut“ gerechnet
+    expect(crit(r.profiles!.senior, 'gradient')).toMatchObject({ score: null, missing: 'service-off' });
+    expect(crit(r.profiles!.mixed, 'ground_floor')).toMatchObject({ value: 0, score: 0 });
+  });
+
+  it('PUT weights (Entscheidung B): Eingabe je Ebene normiert auf 100, Kennzeichnung, Standard wiederherstellen', async () => {
+    let r = (await request(app).put(`/api/suitability/${projectId}/weights`).set(auth()).send({ profile: 'senior', criteria: { gp: 30 }, subAreas: { risks: 0 } }).expect(200)).body as SuitabilityResponse;
+    const sen = r.profiles!.senior;
+    expect(sen.customWeights).toBe(true);
+    expect(r.profiles!.family.customWeights).toBe(false);
+    const loc = area(sen, 'location');
+    expect(loc.criteria.reduce((s, c) => s + c.weight, 0)).toBe(100);
+    // 30 von 115 Eingabepunkten = 26 %
+    expect(crit(sen, 'gp')).toMatchObject({ inputWeight: 30, defaultWeight: 15, weight: 26 });
+    expect(area(sen, 'risks')).toMatchObject({ weight: 0, inputWeight: 0, defaultWeight: 20 });
+    expect(sen.subAreas.reduce((s, a) => s + a.weight, 0)).toBe(100);
+    // Teilnote rechnet mit dem normierten Gewicht
+    const sum = loc.criteria.reduce((s, c) => s + (c.points ?? 0), 0);
+    expect(Math.round(sum)).toBe(loc.score);
+    // Ausschlussgründe sperren auch mit Gewicht 0 (Denkmal-/Altlastenauskunft fehlt weiter)
+    expect(sen.blocks.some((b) => b.reason === 'missing')).toBe(true);
+    // weitere Änderung ergänzt, gespeichert bleibt nur, was vom Standard abweicht
+    r = (await request(app).put(`/api/suitability/${projectId}/weights`).set(auth()).send({ profile: 'senior', subAreas: { risks: 20 } }).expect(200)).body as SuitabilityResponse;
+    expect(area(r.profiles!.senior, 'risks').weight).toBe(20);
+    expect(JSON.parse((ctx.db.prepare('SELECT weights FROM suitability_settings WHERE project_id = ?').get(projectId) as { weights: string }).weights)).toEqual({ senior: { criteria: { gp: 30 } } });
+    expect((await getReady()).profiles!.senior.customWeights).toBe(true);
+    // ungültig: fremdes Kriterium, außerhalb des Bereichs, alles 0
+    await request(app).put(`/api/suitability/${projectId}/weights`).set(auth()).send({ profile: 'senior', criteria: { kita: 10 } }).expect(400);
+    await request(app).put(`/api/suitability/${projectId}/weights`).set(auth()).send({ profile: 'senior', criteria: { gp: 101 } }).expect(400);
+    await request(app).put(`/api/suitability/${projectId}/weights`).set(auth()).send({ profile: 'senior', subAreas: { location: 0, environment: 0, risks: 0, planning: 0 } }).expect(400);
+    // Standard wiederherstellen
+    r = (await request(app).put(`/api/suitability/${projectId}/weights`).set(auth()).send({ profile: 'senior', reset: true }).expect(200)).body as SuitabilityResponse;
+    expect(r.profiles!.senior.customWeights).toBe(false);
+    expect(crit(r.profiles!.senior, 'gp')).toMatchObject({ weight: 15, inputWeight: 15 });
+    expect(ctx.db.prepare('SELECT weights FROM suitability_settings WHERE project_id = ?').get(projectId)).toEqual({ weights: null });
+    // Standardwerte ausdrücklich gesetzt: keine Kennzeichnung
+    r = (await request(app).put(`/api/suitability/${projectId}/weights`).set(auth()).send({ profile: 'office', criteria: { gastro: 15 } }).expect(200)).body as SuitabilityResponse;
+    expect(r.profiles!.office.customWeights).toBe(false);
   });
 
   it('ohne Anmeldung kein Zugriff', async () => {

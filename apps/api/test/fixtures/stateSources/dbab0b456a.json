@@ -1,0 +1,73 @@
+
+  {
+    "type": "FeatureCollection",
+    "features": [
+      {
+        "type": "Feature",
+        "geometry": null,
+        "properties": {
+          "OBJECTID_1": "2075",
+          "Shape": "Punkt",
+          "OBJECTID": "2075",
+          "Id_1": "3839",
+          "strhn_1": "Kaltenbachstraße 15",
+          "text_1": "Kaltenbachstraße 15, Miets- und Geschäftshaus, 1893-1894 von Carl Schultheiß, Umbau und Sanierung 1986 (Ensemblebestandteil im Ensemble Altstadt St. Johann)",
+          "Idr": " ",
+          "kreis_1": "Regionalverband Saarbrücken",
+          "gemeinde_1": "Saarbrücken",
+          "ortsteil_1": "St. Johann (SB-Mitte)",
+          "gemarkung_": "St. Johann",
+          "X_1": "2572620,805",
+          "Y_1": "5455620,157",
+          "Baud_Land": "https://www.saarland.de/SharedDocs/Downloads/DE/LDA/Denkmalliste_Saarland_2022_07_01.pdf?__blob=publicationFile",
+          "Baud_Bergb": "http://www.saarland.de/SharedDocs/Downloads/DE/LDA/Denkm%C3%A4ler_des_Steinkohlebergbaus_im_Saarland.pdf?__blob=publicationFile"
+        },
+        "layerName": "Baudenkmale"	
+      },
+      {
+        "type": "Feature",
+        "geometry": null,
+        "properties": {
+          "OBJECTID_1": "2076",
+          "Shape": "Punkt",
+          "OBJECTID": "2076",
+          "Id_1": "3840",
+          "strhn_1": "Kaltenbachstraße 17",
+          "text_1": "Kaltenbachstraße 17, Kleines Traufenhaus, 18. Jh., Aufstockung 1872-1873, Ladenlokal 4. Viertel 19. Jh., Umbau innen 1966 (Ensemblebestandteil im Ensemble Altstadt St. Johann)",
+          "Idr": " ",
+          "kreis_1": "Regionalverband Saarbrücken",
+          "gemeinde_1": "Saarbrücken",
+          "ortsteil_1": "St. Johann (SB-Mitte)",
+          "gemarkung_": "St. Johann",
+          "X_1": "2572624,106",
+          "Y_1": "5455625,606",
+          "Baud_Land": "https://www.saarland.de/SharedDocs/Downloads/DE/LDA/Denkmalliste_Saarland_2022_07_01.pdf?__blob=publicationFile",
+          "Baud_Bergb": "http://www.saarland.de/SharedDocs/Downloads/DE/LDA/Denkm%C3%A4ler_des_Steinkohlebergbaus_im_Saarland.pdf?__blob=publicationFile"
+        },
+        "layerName": "Baudenkmale"	
+      },
+      {
+        "type": "Feature",
+        "geometry": null,
+        "properties": {
+          "OBJECTID_1": "3115",
+          "Shape": "Punkt",
+          "OBJECTID": "3115",
+          "Id_1": "3872",
+          "strhn_1": "Kath.-Kirch-Straße 1",
+          "text_1": "Katholisch-Kirch-Straße 1, Silbereisenhaus, 4. Viertel 18. Jh., 1972 Neubau (Einzeldenkmal im Ensemble Altstadt St. Johann)",
+          "Idr": "(28) 28.11.1983",
+          "kreis_1": "Regionalverband Saarbrücken",
+          "gemeinde_1": "Saarbrücken",
+          "ortsteil_1": "St. Johann (SB-Mitte)",
+          "gemarkung_": "St. Johann",
+          "X_1": "2572629,4581",
+          "Y_1": "5455628,2321",
+          "Baud_Land": "https://www.saarland.de/SharedDocs/Downloads/DE/LDA/Denkmalliste_Saarland_2022_07_01.pdf?__blob=publicationFile",
+          "Baud_Bergb": "http://www.saarland.de/SharedDocs/Downloads/DE/LDA/Denkm%C3%A4ler_des_Steinkohlebergbaus_im_Saarland.pdf?__blob=publicationFile"
+        },
+        "layerName": "Baudenkmale"	
+      }
+    ]
+  }
+  

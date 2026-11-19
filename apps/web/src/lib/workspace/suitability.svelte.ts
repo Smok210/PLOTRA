@@ -4,16 +4,28 @@
 // 'suitabilityUpdated', 'siteMapUpdated', 'siteAnalysisUpdated' (die Eingaben ändern sich). Das Profil liegt am Projekt (Server):
 // es beschreibt die geplante Nutzung und soll für alle Bearbeiter gleich sein; ohne Schreibrecht wechselt die Wahl nur lokal.
 // Prüfliste (je Variante) und Berichtsblatt (am Projekt) speichert nur, wer Schreibrecht hat.
+// Stufe 5 (Entscheidung B): Gewichte je Profil am Projekt (Schreibrecht wie die Profilwahl, ohne Schreibrecht nicht änderbar).
+// Die Knöpfe ändern einen Entwurf (Anteil sofort sichtbar), gespeichert wird 400 ms nach dem letzten Klick.
 import { http, TIMEOUT } from '../api/http';
 import { on as onSocket } from '../socket';
 import { notify } from '../stores/ui';
 import { t } from '../i18n/index.svelte';
-import type { ChecklistItemId, ChecklistStatus, CriterionId, SubAreaId, SuitabilityProfile, SuitabilityProfileId, SuitabilityResponse } from './suitabilityTypes';
+import { normalizeWeights } from './suitabilityText';
+import { WEIGHT_MAX, WEIGHT_MIN, type ChecklistItemId, type ChecklistStatus, type CriterionId, type SubAreaId, type SuitabilityProfile, type SuitabilityProfileId, type SuitabilityResponse } from './suitabilityTypes';
 
 export type SuitabilityStatus = 'idle' | 'loading' | 'running' | 'ready' | 'unavailable' | 'error';
 
 /** solange etwas gerechnet wird, so oft nachsehen (Ereignis kann verloren gehen) */
 const POLL_MS = 6000;
+/** Gewichte: so lange nach dem letzten Klick warten, bevor gespeichert wird */
+const WEIGHT_SAVE_MS = 400;
+
+/** Entwurf der Gewichte eines Profils (Eingabewerte); fehlende Einträge = Stand der Antwort */
+interface WeightDraft {
+  profile: SuitabilityProfileId;
+  subAreas: Partial<Record<SubAreaId, number>>;
+  criteria: Partial<Record<CriterionId, number>>;
+}
 
 class SuitabilityStore {
   projectId = $state<string | null>(null);
@@ -31,6 +43,12 @@ class SuitabilityStore {
   savingItem = $state<ChecklistItemId | null>(null);
   /** Berichtsblatt wird gerade umgeschaltet */
   savingReport = $state(false);
+  /** Gewichte anpassen: Knöpfe je Zeile sichtbar */
+  editWeights = $state(false);
+  /** noch nicht gespeicherte Gewichte */
+  weightDraft = $state<WeightDraft | null>(null);
+  savingWeights = $state(false);
+  private weightTimer: ReturnType<typeof setTimeout> | null = null;
   private localProfile = false;
   private off: (() => void) | null = null;
   private poll: ReturnType<typeof setTimeout> | null = null;
@@ -70,6 +88,10 @@ class SuitabilityStore {
     this.status = 'idle';
     this.open_ = null;
     this.localProfile = false;
+    if (this.weightTimer) clearTimeout(this.weightTimer);
+    this.weightTimer = null;
+    this.weightDraft = null;
+    this.editWeights = false;
   }
 
   private qs(): string {
@@ -161,6 +183,105 @@ class SuitabilityStore {
       return false;
     } finally {
       this.savingReport = false;
+    }
+  }
+
+  /* ---------------- Gewichte (Stufe 5) ---------------- */
+
+  /** Eingabewert eines Teilbereichs bzw. Kriteriums im gewählten Profil (Entwurf vor Antwort) */
+  inputWeight(kind: 'sub', id: SubAreaId): number;
+  inputWeight(kind: 'crit', id: CriterionId): number;
+  inputWeight(kind: 'sub' | 'crit', id: string): number {
+    const p = this.profile;
+    const d = this.weightDraft?.profile === this.profileId ? this.weightDraft : null;
+    if (kind === 'sub') {
+      const v = d?.subAreas[id as SubAreaId];
+      return v ?? p?.subAreas.find((a) => a.id === id)?.inputWeight ?? 0;
+    }
+    const v = d?.criteria[id as CriterionId];
+    return v ?? p?.subAreas.flatMap((a) => a.criteria).find((c) => c.id === id)?.inputWeight ?? 0;
+  }
+
+  /** normierter Anteil (%) je Teilbereich bzw. je Kriterium eines Teilbereichs aus den Eingabewerten (inkl. Entwurf) */
+  shares(kind: 'sub'): Record<string, number>;
+  shares(kind: 'crit', area: SubAreaId): Record<string, number>;
+  shares(kind: 'sub' | 'crit', area?: SubAreaId): Record<string, number> {
+    const p = this.profile;
+    if (!p) return {};
+    const ids = kind === 'sub' ? p.subAreas.map((a) => a.id) : (p.subAreas.find((a) => a.id === area)?.criteria.map((c) => c.id) ?? []);
+    const vals = ids.map((id) => (kind === 'sub' ? this.inputWeight('sub', id as SubAreaId) : this.inputWeight('crit', id as CriterionId)));
+    const norm = normalizeWeights(vals);
+    return Object.fromEntries(ids.map((id, i) => [id, norm[i]!]));
+  }
+
+  /** Entwurf weicht vom gespeicherten Stand ab bzw. das Profil hat angepasste Gewichte */
+  get customWeights(): boolean {
+    const p = this.profile;
+    if (!p) return false;
+    const d = this.weightDraft?.profile === this.profileId ? this.weightDraft : null;
+    if (!d) return p.customWeights;
+    return p.subAreas.some((a) => this.inputWeight('sub', a.id) !== a.defaultWeight || a.criteria.some((c) => this.inputWeight('crit', c.id) !== c.defaultWeight));
+  }
+
+  /**
+   * Gewicht setzen (Eingabewert, ganze Zahl 0–100); je Ebene muss ein Gewicht über 0 bleiben. Gespeichert wird gebündelt nach
+   * WEIGHT_SAVE_MS. false, wenn der Wert nicht geht (kein Schreibrecht, Ebene sonst ganz 0).
+   */
+  setWeight(kind: 'sub' | 'crit', id: SubAreaId | CriterionId, value: number): boolean {
+    const p = this.profile;
+    if (!this.canEdit || !p || !this.projectId) return false;
+    const v = Math.max(WEIGHT_MIN, Math.min(WEIGHT_MAX, Math.round(value)));
+    const level = kind === 'sub' ? p.subAreas.map((a) => a.id as string) : (p.subAreas.find((a) => a.criteria.some((c) => c.id === id))?.criteria.map((c) => c.id as string) ?? []);
+    const sum = level.reduce((s, x) => s + (x === id ? v : kind === 'sub' ? this.inputWeight('sub', x as SubAreaId) : this.inputWeight('crit', x as CriterionId)), 0);
+    if (!(sum > 0)) return false;
+    const d: WeightDraft = this.weightDraft?.profile === this.profileId ? { ...this.weightDraft } : { profile: this.profileId, subAreas: {}, criteria: {} };
+    if (kind === 'sub') d.subAreas = { ...d.subAreas, [id]: v };
+    else d.criteria = { ...d.criteria, [id]: v };
+    this.weightDraft = d;
+    if (this.weightTimer) clearTimeout(this.weightTimer);
+    this.weightTimer = setTimeout(() => void this.saveWeights(), WEIGHT_SAVE_MS);
+    return true;
+  }
+
+  /** Entwurf speichern (Antwort ersetzt den Entwurf, wenn inzwischen nicht weiter verstellt wurde) */
+  async saveWeights() {
+    const id = this.projectId;
+    const d = this.weightDraft;
+    this.weightTimer = null;
+    if (!id || !d || !this.canEdit) return;
+    this.savingWeights = true;
+    try {
+      const r = await http.put<SuitabilityResponse>(`/suitability/${id}/weights${this.qs()}`, {
+        profile: d.profile,
+        ...(Object.keys(d.subAreas).length ? { subAreas: d.subAreas } : {}),
+        ...(Object.keys(d.criteria).length ? { criteria: d.criteria } : {})
+      });
+      if (this.projectId !== id) return;
+      if (this.weightDraft === d) this.weightDraft = null;
+      this.adopt(r);
+    } catch {
+      if (this.weightDraft === d) this.weightDraft = null;
+      notify.error(t('The weights could not be saved.'));
+    } finally {
+      this.savingWeights = false;
+    }
+  }
+
+  /** Standardgewichte des gewählten Profils wiederherstellen */
+  async resetWeights() {
+    const id = this.projectId;
+    if (!id || !this.canEdit) return;
+    if (this.weightTimer) clearTimeout(this.weightTimer);
+    this.weightTimer = null;
+    this.weightDraft = null;
+    this.savingWeights = true;
+    try {
+      const r = await http.put<SuitabilityResponse>(`/suitability/${id}/weights${this.qs()}`, { profile: this.profileId, reset: true });
+      if (this.projectId === id) this.adopt(r);
+    } catch {
+      notify.error(t('The weights could not be saved.'));
+    } finally {
+      this.savingWeights = false;
     }
   }
 

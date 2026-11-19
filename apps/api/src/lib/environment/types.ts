@@ -88,7 +88,8 @@ export interface SiteHazards {
   floodDepthM?: number;
   heavyRainDepthM?: number;
   radon?: { potential?: number; precautionArea?: boolean };
-  seveso?: { distanceM: number; guidanceDistanceM?: number };
+  /** nächster Betriebsbereich (Name laut Landesdienst; Achtungsabstand nur, wo das Land ihn nennt, z. B. Saarland) */
+  seveso?: { distanceM: number; guidanceDistanceM?: number; name?: string };
   sources_de?: string[];
   /** Werte je Block (Hochwasser/Starkregen am jeweiligen Baukörper); die Felder oben sind das Gebäude insgesamt */
   blocks?: BlockHazards[];

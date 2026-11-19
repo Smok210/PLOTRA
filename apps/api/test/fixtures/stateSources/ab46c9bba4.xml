@@ -1,0 +1,23 @@
+<?xml version='1.0' encoding='UTF-8'?><FeatureCollection xmlns="http://www.opengis.net/wfs" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:gml="http://www.opengis.net/gml" xsi:schemaLocation="http://www.opengis.net/wfs http://schemas.opengis.net/wfs/1.0.0/WFS-basic.xsd http://www.geoproxy.geoportal-th.de/tlvermgeo https://www.geoproxy.geoportal-th.de/geoproxy/services/INSPIREps?request=GetFeatureInfoSchema&amp;layers=PS.ProtectedSite">
+  <gml:boundedBy>
+    <gml:Box srsName="EPSG:25832">
+      <gml:coordinates decimal="." cs="," ts=" ">1226762.645,6616648.699 1227494.895,6617230.411</gml:coordinates>
+    </gml:Box>
+  </gml:boundedBy>
+  <gml:featureMember>
+    <tlvermgeo:PS_alkis xmlns:tlvermgeo="http://www.geoproxy.geoportal-th.de/tlvermgeo" fid="ID_PS_ALKIS.896">
+      <tlvermgeo:gml_id>ProtectedSite_DETHL51P0000TM8F</tlvermgeo:gml_id>
+      <tlvermgeo:localId>ProtectedSite_DETHL51P0000TM8F</tlvermgeo:localId>
+      <tlvermgeo:siteName>Altstadt</tlvermgeo:siteName>
+      <tlvermgeo:siteProtectionClassification>cultural</tlvermgeo:siteProtectionClassification>
+    </tlvermgeo:PS_alkis>
+  </gml:featureMember>
+  <gml:featureMember>
+    <tlvermgeo:PS_alkis xmlns:tlvermgeo="http://www.geoproxy.geoportal-th.de/tlvermgeo" fid="ID_PS_ALKIS.904">
+      <tlvermgeo:gml_id>ProtectedSite_DETHL51P0000TM8N</tlvermgeo:gml_id>
+      <tlvermgeo:localId>ProtectedSite_DETHL51P0000TM8N</tlvermgeo:localId>
+      <tlvermgeo:siteName>Dom</tlvermgeo:siteName>
+      <tlvermgeo:siteProtectionClassification>cultural</tlvermgeo:siteProtectionClassification>
+    </tlvermgeo:PS_alkis>
+  </gml:featureMember>
+</FeatureCollection>

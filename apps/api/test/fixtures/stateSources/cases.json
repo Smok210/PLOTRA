@@ -1,0 +1,26 @@
+{
+  "_doc": "Live aufgenommen am 19.11.2026 (Grundstück: Quadrat mit 30 m Seite um den Punkt, Messstellen wie stateProbePoints). expect = Ergebnis von stateSourcesForPlot bzw. Störfall aus hazardsForProbes.",
+  "cases": [
+    { "name": "sn-frauenkirche", "at": [13.7416, 51.0519], "monument": { "cls": "monument", "names": ["Frauenkirche"] }, "mining": "none" },
+    { "name": "sn-gorbitz", "at": [13.665, 51.04], "monument": { "cls": "none" }, "mining": "none" },
+    { "name": "sn-zwickau-cavity", "at": [12.49, 50.72], "monument": { "cls": "none" }, "mining": "cavity" },
+    { "name": "sn-zwickau-restriction", "at": [12.53534, 50.72571], "monument": { "cls": "none" }, "mining": "cavity", "operationM": 26 },
+    { "name": "st-dom", "at": [11.6346, 52.1247], "monument": { "cls": "monument", "names": ["historischer Stadtkern Magdeburg einschließlich der historischen Festungsanlagen", "Dom St. Mauritius und St. Katharina"] } },
+    { "name": "st-olvenstedt", "at": [11.565, 52.15], "monument": { "cls": "none" } },
+    { "name": "he-kurhaus", "at": [8.24617, 50.08562], "monument": { "cls": "monument" } },
+    { "name": "he-field", "at": [8.35, 50.04], "monument": { "cls": "none", "partial": true } },
+    { "name": "hb-rathaus", "at": [8.8073, 53.0758], "monument": { "cls": "area", "names": ["Bremer Marktplatz"] } },
+    { "name": "hh-rathaus", "at": [9.9921, 53.5507], "monument": { "cls": "monument", "names": ["Rathaus"] } },
+    { "name": "hh-steilshoop", "at": [10.07, 53.61], "monument": { "cls": "none" } },
+    { "name": "rp-porta", "at": [6.6438, 49.7597], "monument": { "cls": "monument" } },
+    { "name": "sl-kappenstr", "at": [6.9967, 49.23324], "monument": { "cls": "monument" } },
+    { "name": "sh-flensburg", "at": [9.4323, 54.78982], "monument": { "cls": "monument", "names": ["gepflasterter Kirchhof"] } },
+    { "name": "bb-dom", "at": [12.5674, 52.4152], "monument": { "cls": "monument", "names": ["Dominsel", "Dom"] } },
+    { "name": "th-dom", "at": [11.0236, 50.9755], "monument": { "cls": "monument", "names": ["Altstadt", "Dom"] } },
+    { "name": "nw-koeln-dom", "at": [6.9583, 50.9413], "monument": { "cls": "monument" } },
+    { "name": "ni-hannover", "at": [9.7356, 52.3705], "monument": null, "sources": 0 },
+    { "name": "seveso-hh-holborn", "at": [9.97, 53.49], "monument": { "cls": "none" }, "seveso": { "distanceM": 656, "name": "PROGAS GmbH" } },
+    { "name": "seveso-sl-voelklingen", "at": [6.85, 49.25], "monument": { "cls": "none" }, "seveso": { "distanceM": 459, "name": "Saarstahl AG", "guidanceDistanceM": 200 } },
+    { "name": "seveso-nw-leverkusen", "at": [6.98, 51.02], "monument": { "cls": "none", "partial": true }, "seveso": null }
+  ]
+}

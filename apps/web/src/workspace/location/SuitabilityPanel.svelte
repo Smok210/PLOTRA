@@ -6,14 +6,28 @@
   // passende Ansicht des Plans. Stufe 2: Planungsrecht und Baupotenzial als vierter Teilbereich, Lärm laut/ruhig, Prüfliste
   // Grundstück (offen / geprüft / Problem mit Notiz; „Problem“ steht in der roten Leiste und sperrt die Gesamtnote) und der Knopf
   // „Als Berichtsblatt übernehmen“ (Blatt „Eignungsprofil“ in den Präsentationsblättern, am Projekt gespeichert).
+  // Stufe 5: fünf Profile; „Gewichte anpassen“ (Schreibrecht) zeigt je Teilbereich und Kriterium einen kleinen Zähler (Schritt 5,
+  // Eingabewert) mit dem normierten Anteil; „Standard wiederherstellen“; Kennzeichen „angepasste Gewichtung“ an der Gesamtnote.
   import Button from '../../components/ui/Button.svelte';
   import Checkbox from '../../components/ui/Checkbox.svelte';
   import Icon from '../../components/ui/Icon.svelte';
   import IconButton from '../../components/ui/IconButton.svelte';
+  import NumberStepper from '../../components/ui/NumberStepper.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { siteMap } from '../../lib/workspace/siteMap.svelte';
   import { suitability } from '../../lib/workspace/suitability.svelte';
-  import { SUITABILITY_PROFILE_IDS, type ChecklistItemId, type ChecklistStatus, type SuitabilityChecklistItem, type SuitabilityCriterion, type SuitabilitySubArea } from '../../lib/workspace/suitabilityTypes';
+  import {
+    SUITABILITY_PROFILE_IDS,
+    WEIGHT_MAX,
+    WEIGHT_STEP,
+    type ChecklistItemId,
+    type ChecklistStatus,
+    type CriterionId,
+    type SubAreaId,
+    type SuitabilityChecklistItem,
+    type SuitabilityCriterion,
+    type SuitabilitySubArea
+  } from '../../lib/workspace/suitabilityTypes';
   import {
     blockText,
     checklistGroupLabel,
@@ -27,7 +41,8 @@
     missingInfoLabel,
     pointsText,
     profileLabel,
-    subAreaLabel
+    subAreaLabel,
+    weightingNote
   } from '../../lib/workspace/suitabilityText';
   import { notify } from '../../lib/stores/ui';
   import { formatNumber } from '../../lib/util/math';
@@ -135,15 +150,46 @@
   });
 
   const barW = (a: SuitabilitySubArea) => `${Math.max(0, Math.min(100, a.score ?? 0))}%`;
+
+  /* ---- Gewichte (Stufe 5, Entscheidung B) ---- */
+  const editW = $derived(canEdit && suitability.editWeights);
+  const custom = $derived(suitability.customWeights);
+  const subShares = $derived(profile ? suitability.shares('sub') : {});
+  /** Anteile je Kriterium (nur aufgeklappter Teilbereich) */
+  const critShares = $derived(profile && suitability.open_ ? suitability.shares('crit', suitability.open_) : {});
+  /** kleinster erlaubter Wert: die letzte Zahl über 0 einer Ebene bleibt über 0 */
+  function minFor(kind: 'sub' | 'crit', id: string, level: string[]): number {
+    const others = level.filter((x) => x !== id).reduce((s, x) => s + (kind === 'sub' ? suitability.inputWeight('sub', x as SubAreaId) : suitability.inputWeight('crit', x as CriterionId)), 0);
+    return others > 0 ? 0 : WEIGHT_STEP;
+  }
 </script>
+
+{#snippet weightRow(kind: 'sub' | 'crit', id: SubAreaId | CriterionId, label: string, level: string[], share: number | undefined, changed: boolean)}
+  <div class="w-row" class:changed>
+    <small>{t('Weight')}</small>
+    <NumberStepper
+      size="sm"
+      value={kind === 'sub' ? suitability.inputWeight('sub', id as SubAreaId) : suitability.inputWeight('crit', id as CriterionId)}
+      min={minFor(kind, id, level)}
+      max={WEIGHT_MAX}
+      step={WEIGHT_STEP}
+      label={t('Weight of {name}', { name: label })}
+      onchange={(v) => suitability.setWeight(kind, id, v)}
+    />
+    <small class="w-share hk-num">= {share ?? 0} %</small>
+  </div>
+{/snippet}
 
 {#snippet criterion(c: SuitabilityCriterion)}
   <li class="crit" class:none={c.score === null}>
     <div class="c-main">
-      <span class="c-name">{criterionLabel(c.id)}<small class="hk-num">{t('weight {n}', { n: c.weight })}</small></span>
+      <span class="c-name">{criterionLabel(c.id)}<small class="hk-num">{t('weight {n}', { n: editW ? (critShares[c.id] ?? c.weight) : c.weight })}</small></span>
       <span class="c-val hk-num" class:excl={c.exclusion?.kind === 'found'}>{criterionValue(c)}</span>
       <span class="c-pts hk-num" title={t('Contribution to the sub-score')}>{c.points !== null && c.maxPoints !== null ? `${pointsText(c.points)} / ${pointsText(c.maxPoints)}` : '–'}</span>
     </div>
+    {#if editW}
+      {@render weightRow('crit', c.id, criterionLabel(c.id), Object.keys(critShares), critShares[c.id], suitability.inputWeight('crit', c.id) !== c.defaultWeight)}
+    {/if}
     {#if criterionDetail(c)}<small class="c-sub">{criterionDetail(c)}</small>{/if}
     {#if curveText(c)}<small class="c-curve hk-num">{curveText(c)}</small>{/if}
     <div class="c-foot">
@@ -213,6 +259,7 @@
       {#if profile.score !== null}
         <b class="t-score hk-num">{profile.score}</b>
       {/if}
+      {#if custom}<span class="t-custom" title={weightingNote({ customWeights: true })}>{t('adjusted weighting')}</span>{/if}
       <small class="t-data hk-num">{t('Data {pct}', { pct: pct(profile.dataBasis) })}</small>
       {#if profile.score === null}<span class="t-reason">{blockText(profile.blocks)}</span>{/if}
     </div>
@@ -221,12 +268,15 @@
       {#each profile.subAreas as a (a.id)}
         <li class="area" class:prov={a.provisional} class:open={suitability.open_ === a.id}>
           <button type="button" class="a-head" aria-expanded={suitability.open_ === a.id} onclick={() => suitability.toggle(a.id)}>
-            <span class="a-name">{subAreaLabel(a.id)}<small class="hk-num">{t('weight {n}', { n: a.weight })}</small></span>
+            <span class="a-name">{subAreaLabel(a.id)}<small class="hk-num">{t('weight {n}', { n: editW ? (subShares[a.id] ?? a.weight) : a.weight })}</small></span>
             <span class="a-score hk-num">{a.score ?? '–'}</span>
             <span class="a-bar" aria-hidden="true"><i style:width={barW(a)}></i></span>
             <small class="a-data hk-num">{t('Data {pct}', { pct: pct(a.dataBasis) })}{#if a.provisional} · {t('provisional')}{/if}</small>
             <Icon name="chevron-down" size={16} />
           </button>
+          {#if editW}
+            {@render weightRow('sub', a.id, subAreaLabel(a.id), Object.keys(subShares), subShares[a.id], suitability.inputWeight('sub', a.id) !== a.defaultWeight)}
+          {/if}
           {#if suitability.open_ === a.id}
             <ul class="crits">
               {#each a.criteria as c (c.id)}{@render criterion(c)}{/each}
@@ -235,6 +285,20 @@
         </li>
       {/each}
     </ul>
+
+    {#if canEdit || custom}
+      <div class="w-bar">
+        {#if canEdit}
+          <Button size="small" variant="secondary" icon="sliders" selected={suitability.editWeights} aria-pressed={suitability.editWeights} onclick={() => (suitability.editWeights = !suitability.editWeights)}>
+            {suitability.editWeights ? t('Done') : t('Adjust weights')}
+          </Button>
+          {#if custom}
+            <Button size="small" variant="ghost" icon="undo" disabled={suitability.savingWeights} onclick={() => void suitability.resetWeights()}>{t('Restore default')}</Button>
+          {/if}
+        {/if}
+        {#if editW}<small class="w-hint">{t('Weights are normalised to 100 per level; open a sub-area for its criteria. Weights do not lift exclusion reasons.')}</small>{/if}
+      </div>
+    {/if}
 
     {#if missingChecks.length}
       <!-- Kriterien, die Ausschlussgrund sein können, ohne Daten: Gesamtnote erst nach bestätigter Prüfung -->
@@ -317,7 +381,7 @@
 
     <footer class="src">
       <span>{t('Orientation for project development from public data. Does not replace an expert report, a valuation or information from the authorities.')}</span>
-      <span>{t('Standard weighting (not adjustable yet). Missing data is left out of the weighting and named.')}</span>
+      <span>{weightingNote({ customWeights: custom })}</span>
       <span>{t('As of {date}', { date: date(data.computedAt) })}</span>
     </footer>
   {/if}
@@ -454,6 +518,46 @@
   .t-score {
     font: 500 22px/1 var(--font-family-mono);
     color: var(--tinte);
+  }
+  /* angepasste Gewichtung: Hinweis, keine Wertung (Tinte, Rahmen) */
+  .t-custom {
+    padding: 1px 7px;
+    border: 1px solid var(--linie-knopf);
+    border-radius: 999px;
+    font-size: 11px;
+    color: var(--tinte-2);
+  }
+  .w-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+  }
+  .w-hint {
+    flex-basis: 100%;
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--ui-text-3);
+  }
+  .w-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 0 6px;
+  }
+  .crit .w-row {
+    padding: 2px 0;
+  }
+  .w-row small {
+    font-size: 11px;
+    color: var(--ui-text-3);
+  }
+  .w-row.changed small:first-child {
+    color: var(--tinte);
+    font-weight: 600;
+  }
+  .w-share {
+    font-family: var(--font-family-mono);
   }
   .t-data {
     margin-left: auto;
@@ -665,6 +769,9 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
+    /* lange deutsche Wörter (Grundwasserstand, Baulastenverzeichnis) neben den drei Statusknöpfen trennen statt abschneiden */
+    hyphens: auto;
+    overflow-wrap: anywhere;
   }
   .cl-name small {
     font-size: 11px;
