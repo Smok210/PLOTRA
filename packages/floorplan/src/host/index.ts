@@ -181,7 +181,11 @@ const PACKAGE_VERSION = '0.1.0';
  *    'nowindows' an Fassaden ohne Fenster (Brandwand, Tag noWindows) – der Editor (planedit planFacade.ts) setzt dort keine
  *    Schlafraumfenster bzw. gar keine Fenster und hält die Galeriebrüstung.
  */
-const DTO_REVISION = 34;
+/* 35 = Wand zwischen Wohnung und Laubengang im Bauteilmodell als Außenwand (`kind: 'aussen'`, `facade: 'galerie'`) statt Brüstung –
+ *    fachlich die Außenwand der Wohnung; nur die dünne Brüstung an der offenen Seite bleibt `bruestung`. Der Editor (planedit
+ *    parseFpModel) liest ältere Pläne (Brüstung mit facade 'galerie') als Außenwand.
+ */
+const DTO_REVISION = 35;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

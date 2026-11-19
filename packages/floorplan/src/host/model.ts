@@ -25,7 +25,11 @@ import type { PtM } from './adapter';
 import { galleryFacades } from '@/gen/detail/detailFloor';
 
 export type ModelPt = [number, number];
-/** Wandarten des Modells: außen, Wohnungstrennwand, Kern (Treppenhaus), innen, Schacht, Brüstung (Loggia, Laubengang), virtuell (Raumgrenze ohne Wand) */
+/**
+ * Wandarten des Modells: außen, Wohnungstrennwand, Kern (Treppenhaus), innen, Schacht, Brüstung (Loggia, offene Seite des Laubengangs),
+ * virtuell (Raumgrenze ohne Wand). Die Wand zwischen Wohnung und Laubengang ist ab DTO-Revision 35 eine Außenwand mit facade 'galerie'
+ * (vorher Brüstung in Außenwandstärke).
+ */
 export type ModelWallKind = 'aussen' | 'trenn' | 'kern' | 'innen' | 'schacht' | 'bruestung' | 'virtuell';
 export interface ModelWallDTO {
   id: string;
@@ -45,7 +49,7 @@ export interface ModelWallDTO {
   /** Wohnung der Innenwand (u<index>); fehlt bei Wänden des Geschosses */
   unitId?: string;
   /**
-   * Fassade der Wand (ab DTO-Revision 34, nur Außenwände und Wände zwischen Wohnung und Laubengang): 'galerie' = an der Galerie
+   * Fassade der Wand (ab DTO-Revision 34, nur Außenwände; die Wand zwischen Wohnung und Laubengang ist ab 35 eine): 'galerie' = an der Galerie
    * (Fenster dort mit Galeriebrüstung, keine Schlafraumfenster, C-H7), 'nowindows' = Fassade ohne Fenster (Brandwand an der
    * Grundstücksgrenze bzw. am Nachbarhaus). Fehlt = gewöhnliche Fassade bzw. keine Fassade; ältere Ergebnisse ohne.
    */
@@ -204,6 +208,11 @@ export function modelToBuilding(frame: FloorPlanModelDTO['frame'], p: ModelPt): 
 }
 
 const KIND: Record<WallKind, ModelWallKind> = { outer: 'aussen', party: 'trenn', core: 'kern', inner: 'innen', shaft: 'schacht', gallery: 'bruestung', parapet: 'bruestung' };
+/**
+ * Wandart im Modell: die Wand zwischen Wohnung und Galerie (Generator 'gallery' mit Räumen auf beiden Seiten, trägt immer eine
+ * Fassade) ist fachlich die Außenwand der Wohnung → 'aussen' (DTO 35); die Brüstung auf der offenen Seite bleibt 'bruestung'.
+ */
+const modelKind = (w: Wall, facade: ModelWallFacade | undefined): ModelWallKind => (w.kind === 'gallery' && facade ? 'aussen' : KIND[w.kind]);
 const TRAGEND: ReadonlySet<WallKind> = new Set<WallKind>(['outer', 'party', 'core']);
 const DOOR_KIND: Record<Door['kind'], ModelDoorKind> = { entrance: 'wohnungseingang', interior: 'innen', freisitz: 'freisitz' };
 
@@ -358,7 +367,7 @@ export function buildModel(v: Variant, tf: (p: Vec2) => PtM): BuiltModel {
     if (ax) axes.push({ w, ax });
     const facade = facadeOf(w);
     walls.push({
-      id: assign(w.id, 'w'), a: pt(w.a), b: pt(w.b), thickness: m(w.thickness), kind: KIND[w.kind], tragend: TRAGEND.has(w.kind),
+      id: assign(w.id, 'w'), a: pt(w.a), b: pt(w.b), thickness: m(w.thickness), kind: modelKind(w, facade), tragend: TRAGEND.has(w.kind),
       ...opt('roomLeft', roomId(w.sides[0])), ...opt('roomRight', roomId(w.sides[1])), ...opt('unitId', wallUnit.get(w.id)), ...(facade ? { facade } : {}),
     });
   }

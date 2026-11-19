@@ -79,7 +79,7 @@ describe('Laubengang der Teilung (v2)', () => {
     }
   }, 300_000);
 
-  it('Bauteilmodell (DTO 34): Wände zur Galerie tragen facade galerie, Fassaden mit noWindows facade nowindows, sonst ohne', () => {
+  it('Bauteilmodell (DTO 34/35): Wände zur Galerie sind Außenwände mit facade galerie, Fassaden mit noWindows facade nowindows, sonst ohne', () => {
     const { input } = sectionInput(30, 10.5, ['1-bed', 'Studio', '1-bed', 'Studio']);
     // Ostgiebel (Kante 1) als Brandwand zum Nachbarhaus
     const inp = { ...input, facadeTags: [...(input.facadeTags ?? []), { edgeIndex: 1, tags: ['noWindows'] }] };
@@ -91,15 +91,26 @@ describe('Laubengang der Teilung (v2)', () => {
     const xMax = Math.max(...md.walls.flatMap((w) => [w.a[0], w.b[0]]));
     const gal = md.walls.filter((w) => w.facade === 'galerie');
     const blind = md.walls.filter((w) => w.facade === 'nowindows');
-    // Galerie: die Wände zwischen Wohnung und Laubengang (im Modell Brüstungswände in Außenwandstärke) auf der Galerielinie
+    // Galerie: die Wände zwischen Wohnung und Laubengang (ab DTO 35 Außenwände in Außenwandstärke; auf einer Seite der Galerieraum)
+    // auf der Galerielinie
     expect(gal.length).toBeGreaterThanOrEqual(2);
     for (const w of gal) {
+      expect(w.kind).toBe('aussen');
+      const sides = [w.roomLeft, w.roomRight].map((id) => md.rooms.find((x) => x.id === id));
+      expect(sides.filter((x) => x?.type === 'GALLERY')).toHaveLength(1);
+      expect(sides.filter((x) => x?.unitId)).toHaveLength(0);
       expect(Math.abs(w.a[1] - gy)).toBeLessThan(0.01);
       expect(Math.abs(w.b[1] - gy)).toBeLessThan(0.01);
       expect(w.thickness).toBeGreaterThan(0.2);
     }
-    // die Brüstung auf der offenen Seite und die echte Fassade dahinter sind keine Galeriewände (wie der Generator)
-    expect(md.walls.filter((w) => w.kind === 'bruestung' && w.thickness < 0.2 && w.facade)).toEqual([]);
+    // die Brüstung auf der offenen Seite bleibt Brüstung (dünn, ohne Fassade); sie und die echte Fassade dahinter sind keine
+    // Galeriewände (wie der Generator)
+    const parapets = md.walls.filter((w) => w.kind === 'bruestung');
+    expect(parapets.length).toBeGreaterThan(0);
+    for (const w of parapets) {
+      expect(w.facade).toBeUndefined();
+      expect(w.thickness).toBeLessThan(0.2);
+    }
     // nowindows: nur Außenwände auf dem Ostgiebel, ohne Fenster
     expect(blind.length).toBeGreaterThan(0);
     for (const w of blind) {
@@ -108,7 +119,7 @@ describe('Laubengang der Teilung (v2)', () => {
       expect(md.windows.some((f) => f.wallId === w.id)).toBe(false);
     }
     // Innen-, Trenn- und Kernwände ohne Feld; Fenster an der Galerie nie in Schlafräumen, Brüstung ≥ 0,90 m
-    expect(md.walls.filter((w) => w.facade && w.kind !== 'aussen' && w.kind !== 'bruestung')).toEqual([]);
+    expect(md.walls.filter((w) => w.facade && w.kind !== 'aussen')).toEqual([]);
     const galIds = new Set(gal.map((w) => w.id));
     const atGallery = md.windows.filter((f) => galIds.has(f.wallId));
     expect(atGallery.length).toBeGreaterThan(0);

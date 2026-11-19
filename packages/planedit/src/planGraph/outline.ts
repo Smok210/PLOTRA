@@ -1,9 +1,10 @@
 // Wandgraph (Dok. 57 E3, Restpunkt): Wohnungsumrisse `units[].polygon` nach einer Knotenverschiebung nachführen.
 //
 // Konvention des Generators (Fixtures Neustadt, 84°-Ecke, Gebäudefuge): der Umriss liegt auf der Achse von Trenn-, Kern- und
-// Brüstungswänden und auf der Innenfläche der Außenwände. Statt den Umriss neu zu vereinigen, behält jede Kante des Umrisses ihre
-// tragende Gerade (Achse bzw. Fläche einer Wand, d. h. Wand + Versatz quer): geänderte Wände liefern ihre neue Gerade, die Ecken sind
-// die Schnitte benachbarter Geraden. Unveränderte Kanten bleiben damit Millimeter für Millimeter wie vom Generator.
+// Brüstungswänden samt der Wand zur Galerie (Außenwand mit facade 'galerie', bis DTO 34 Brüstung) und auf der Innenfläche der übrigen
+// Außenwände. Statt den Umriss neu zu vereinigen, behält jede Kante des Umrisses ihre tragende Gerade (Achse bzw. Fläche einer Wand,
+// d. h. Wand + Versatz quer): geänderte Wände liefern ihre neue Gerade, die Ecken sind die Schnitte benachbarter Geraden. Unveränderte
+// Kanten bleiben damit Millimeter für Millimeter wie vom Generator.
 
 import type { FpModel, FpModelWall, PtM } from '../floorPlanDto.js';
 import { dist, lineX, onSeg, sub, unit, type Pt } from './geom.js';
@@ -11,7 +12,7 @@ import { toBuilding, toModelPt } from './sync.js';
 
 /** Abstand, in dem eine Umrisskante als auf einer Wandgeraden liegend gilt (Polygone auf Millimeter gerundet) */
 const ON_M = 0.004;
-type Wall = Pick<FpModelWall, 'id' | 'a' | 'b' | 'thickness'> & { kind?: FpModelWall['kind'] };
+type Wall = Pick<FpModelWall, 'id' | 'a' | 'b' | 'thickness'> & { kind?: FpModelWall['kind']; facade?: FpModelWall['facade'] };
 /** Wände, auf denen ein Umriss liegen kann: Achse von Trenn-, Kern- und Brüstungswänden, Innenfläche der Außenwände */
 const OUTLINE_KINDS = new Set(['trenn', 'kern', 'bruestung', 'aussen']);
 /** tragende Gerade einer Kante: Wand und Versatz quer zur Achse (links positiv); ohne Wand die alte Kante selbst */
@@ -124,7 +125,7 @@ export function followOutline(poly: readonly PtM[], frame: FpModel['frame'], bef
       if (h.kind !== undefined && !OUTLINE_KINDS.has(h.kind)) continue;
       // Gerade der Wand nach der Konvention des Generators: Achse, bei Außenwänden die Fläche auf der Seite der alten Ecke
       const hb = beforeById.get(h.id) ?? h, ov = onSeg(hb.a as Pt, hb.b as Pt, v).off, hh = h.thickness / 2;
-      const off = h.kind === 'aussen' ? Math.sign(ov) * hh : 0;
+      const off = h.kind === 'aussen' && h.facade !== 'galerie' ? Math.sign(ov) * hh : 0;
       const lh = lineOf(h, off);
       const x0 = lineX(lc.p, lc.d, lh.p, lh.d, SKEW_MIN), x1 = lineX(lh.p, lh.d, lo.p, lo.d, SKEW_MIN);
       if (!x0 || !x1) continue;

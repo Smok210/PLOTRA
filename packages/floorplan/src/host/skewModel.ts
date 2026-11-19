@@ -274,6 +274,11 @@ function bendFrame(b: SkewBend, outline: readonly V2[]): BendFrame {
 
 // ── Linien ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const KIND_RANK: Record<ModelWallKind, number> = { aussen: 0, trenn: 1, kern: 2, innen: 3, schacht: 4, bruestung: 5, virtuell: 6 };
+/**
+ * Wandart für die Linien: die Wand zwischen Wohnung und Galerie (ab DTO 35 Außenwand mit facade 'galerie') rangiert wie bisher als
+ * Brüstung – Achse statt Fassadenfläche, nachrangig gegenüber Außen-, Trenn- und Kernwänden (Rückdrehen unverändert).
+ */
+const lineKind = (w: { kind: ModelWallKind; facade?: string }): ModelWallKind => (w.kind === 'aussen' && w.facade === 'galerie' ? 'bruestung' : w.kind);
 interface Line {
   id: number;
   p0: V2;
@@ -507,14 +512,15 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
   {
     const raw: Line[] = [];
     for (const w of model.walls) {
-      const l = makeLine(raw.length, toB(w.a), toB(w.b), w.thickness, KIND_RANK[w.kind], w.kind === 'aussen', false, w.id);
+      const k = lineKind(w);
+      const l = makeLine(raw.length, toB(w.a), toB(w.b), w.thickness, KIND_RANK[k], k === 'aussen', false, w.id);
       if (l) raw.push(l);
     }
     // kollinear und zusammenhängend, gleiche Wandart → eine Linie (durchlaufende Wand); virtuelle Grenzen setzen jede Wand fort.
     // Verschiedene Wände auf einer Achse (Kernwand → Wohnungstrennwand) dürfen verschiedene Lagen haben (Trapezkern).
     const uf = new UF(raw.length);
     const wOf = raw.map((l) => model.walls.find((w) => w.id === l.walls[0]));
-    const kindOf = wOf.map((w) => w?.kind ?? 'innen');
+    const kindOf = wOf.map((w) => (w ? lineKind(w) : 'innen'));
     const unitOf = wOf.map((w) => w?.unitId ?? '');
     const inner = (k: string) => k === 'innen' || k === 'virtuell';
     // gleiche Art; Innenwände und virtuelle Grenzen nur innerhalb derselben Wohnung

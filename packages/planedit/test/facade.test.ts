@@ -3,7 +3,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { applyPlanOps, checkPlanEdit, parseFpModel, type FpModel, type FpVariant, type PlanOp } from '../src/index.js';
-import { placeNewWindow } from '../src/planOpening.js';
+import { placeNewWindow, wallInside, windowSlots, WINDOW_CORNER_M, WINDOW_PIER_M } from '../src/planOpening.js';
+import { isFirewall, isRemovableWall, nodeLock } from '../src/planGraphOps.js';
+import { graphAndFaces } from '../src/planGraph/faces.js';
 import { isRescueWindow, rescueLaw } from '../src/planFacade.js';
 
 const BASE = JSON.parse(readFileSync(new URL('../../../apps/web/src/lib/workspace/__fixtures__/planModel-laubengang.json', import.meta.url), 'utf8')) as FpVariant;
@@ -88,5 +90,83 @@ describe('Altplan ohne facade: wie bisher', () => {
     expect(codes(OLD, [{ op: 'room.set', id: 'r18', type: 'SCHLAFEN' }]).filter((c) => c.startsWith('FENSTER-GALERIE'))).toEqual([]);
     const split: PlanOp[] = [{ op: 'room.set', id: 'r4', type: 'WOHNEN' }, { op: 'wall.draw', id: 'nw', a: [0.35, 7.6], b: [3.9, 7.6] }];
     expect(applyPlanOps(OLD, split).parts![0]!.windows.filter((f) => f.wallId === 'w14')).toEqual([]);
+  });
+});
+
+// DTO 35: die Wand zwischen Wohnung und Laubengang ist eine Außenwand (`aussen` + facade 'galerie'); DTO 34 lieferte sie als Brüstung –
+// parseFpModel liest solche Pläne als Außenwand, die gespeicherten Daten bleiben, wie sie sind.
+describe('Galeriewand als Außenwand (DTO 35)', () => {
+  const GAL = ['w14', 'w15', 'w16', 'w17'];
+  /** derselbe Plan, wie der Generator ihn ab DTO 35 liefert */
+  const NEW: FpVariant = { ...BASE, model: (BASE.model as FpModel[]).map((p) => ({ ...p, walls: p.walls.map((w) => (w.facade === 'galerie' ? { ...w, kind: 'aussen' as const } : w)) })) };
+  const parsed = (v: FpVariant): FpModel => parseFpModel(v)![0]!;
+
+  it('parseFpModel: DTO 34 → Außenwand mit Galerie, Brüstungen und Altpläne ohne facade bleiben; Eingabe unverändert, Ergebnis stabil', () => {
+    const p = parsed(BASE);
+    expect(p.walls.filter((w) => GAL.includes(w.id)).map((w) => `${w.kind}/${w.facade}`)).toEqual(Array(4).fill('aussen/galerie'));
+    expect(p.walls.filter((w) => w.kind === 'bruestung').map((w) => w.id)).toEqual(['w3', 'w6', 'w8', 'w11']);
+    expect(part0(BASE).walls.find((w) => w.id === 'w14')!.kind).toBe('bruestung');
+    expect(parseFpModel(BASE)).toBe(parseFpModel(BASE));
+    expect(parseFpModel(NEW)).toBe(NEW.model);
+    expect(parsed(NEW)).toEqual(p);
+    expect(parsed(OLD).walls.find((w) => w.id === 'w14')!.kind).toBe('bruestung');
+  });
+
+  it('DTO 34 und 35 rechnen gleich (Fenster, Galerieregeln, Wände, Befunde)', () => {
+    const seqs: PlanOp[][] = [
+      [{ op: 'window.add', id: 'nf', wallId: 'w14', t: 1.875, width: 1.01, sill: 0.5 }],
+      [{ op: 'room.set', id: 'r4', type: 'WOHNEN' }, { op: 'wall.draw', id: 'nw', a: [0.35, 7.6], b: [3.9, 7.6] }],
+      [{ op: 'room.set', id: 'r18', type: 'SCHLAFEN' }, { op: 'window.move', id: 'f8', t: 6.5 }],
+      [{ op: 'wall.move', id: 'w28', delta: 0.3 }, { op: 'wall.remove', id: 'w14' }]
+    ];
+    for (const ops of seqs) {
+      const a = applyPlanOps(BASE, ops), b = applyPlanOps(NEW, ops);
+      expect(b.skipped, JSON.stringify(ops)).toBe(a.skipped);
+      expect(b.parts, JSON.stringify(ops)).toEqual(a.parts);
+      expect(codes(NEW, ops), JSON.stringify(ops)).toEqual(codes(BASE, ops));
+    }
+  });
+
+  it('wie eine Außenwand: nicht löschbar, fest bzw. Knoten nur längs der Galerie, keine Brandwand', () => {
+    const p = parsed(NEW);
+    for (const id of GAL) expect(isRemovableWall(p, id)).toBe(false);
+    expect(applyPlanOps(NEW, [{ op: 'wall.remove', id: 'w14' }]).skipped).toBe(1);
+    // Knoten zwischen w14 und w15 (Trennwand w18 stößt an): gleitet längs der Galerie
+    const { g } = graphAndFaces(p.walls as never);
+    const node = [...g.nodes.values()].find((n) => Math.hypot(n.p[0] - 7.75, n.p[1] - 8.65) < 1e-3)!;
+    const lock = nodeLock(p, g, node.id);
+    expect(lock.movable).toBe(true);
+    expect(Math.abs(lock.slide!.d[1])).toBeLessThan(1e-9);
+    // Galeriewand ohne Öffnungen ist keine Brandwand (w15 trägt die Tür d7 – ohne sie wäre die Näherung „Außenwand ohne Öffnung“)
+    const bare = { ...p, doors: p.doors.filter((d) => d.wallId !== 'w15') };
+    expect(isFirewall(bare, p.walls.find((w) => w.id === 'w15')!)).toBe(false);
+    expect(nodeLock(bare, g, node.id).movable).toBe(true);
+  });
+
+  it('isFirewall liest facade: nowindows immer, galerie nie, ohne Angabe die Näherung (Altpläne)', () => {
+    const p = parsed(NEW);
+    const w2 = p.walls.find((w) => w.id === 'w2')!, w1 = p.walls.find((w) => w.id === 'w1')!;
+    expect(isFirewall(p, w2)).toBe(true);
+    // Fassade ohne Fenster bleibt Brandwand, auch wenn eine Öffnung darauf läge
+    expect(isFirewall({ ...p, windows: [...p.windows, { ...p.windows[0]!, id: 'x', wallId: 'w2' }] }, w2)).toBe(true);
+    // Altplan: Näherung
+    const { facade: _f, ...w2old } = w2;
+    expect(isFirewall(p, w2old)).toBe(true);
+    expect(isFirewall({ ...p, windows: [...p.windows, { ...p.windows[0]!, id: 'x', wallId: 'w2' }] }, w2old)).toBe(false);
+    expect(isFirewall(p, w1)).toBe(p.windows.every((f) => f.wallId !== 'w1') && p.doors.every((d) => d.wallId !== 'w1') && p.balconies.every((b) => b.facadeWallId !== 'w1'));
+    expect(isFirewall(p, { ...w1, facade: 'galerie' })).toBe(false);
+  });
+
+  it('Innenseite der Galeriewand = Wohnungsseite (nicht der näher liegende Galerieraum); Eckpfeiler an einer Galerieecke 0,49 m', () => {
+    const p = parsed(NEW);
+    // Achse a → b nach Osten, Galerie im Norden (links), Wohnungen im Süden
+    for (const id of GAL) expect(wallInside(p, p.walls.find((w) => w.id === id)!)).toBe(-1);
+    // Galerieecke: die Kernwand w19 am Ostende von w15 als Galeriewand (Laubengang knickt nach Süden) – Außenecke der Wohnung
+    const corner: FpModel = { ...p, walls: p.walls.map((w) => (w.id === 'w19' ? { ...w, kind: 'aussen' as const, facade: 'galerie' as const } : w)) };
+    const len = 4.875;
+    const slots = windowSlots(corner, 'w15', new Set());
+    expect(slots.at(-1)![1]).toBeCloseTo(len - WINDOW_CORNER_M, 6);
+    // Gegenprobe: an der Kernwand der Pfeiler
+    expect(windowSlots(p, 'w15', new Set()).at(-1)![1]).toBeCloseTo(len - WINDOW_PIER_M, 6);
   });
 });
