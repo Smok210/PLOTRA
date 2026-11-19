@@ -242,6 +242,21 @@ describe('Route POST …/check', () => {
     expect(row.revision).toBe(1);
   });
 
+  it('Laubengang (DTO 34): Schlafraumfenster zur Galerie und verlorenes Rettungsfenster stehen auch im Prüfbericht des Servers', async () => {
+    const auth = await token();
+    const LG = JSON.parse(fs.readFileSync(path.resolve(here, '../../web/src/lib/workspace/__fixtures__/planModel-laubengang.json'), 'utf8')) as CheckVariant;
+    // Raum r18 mit Galeriefenster f8 wird Schlafraum; in Wohnung u1 entfällt das letzte Rettungsfenster (wie packages/planedit/test/facade.test.ts)
+    const ops = [{ op: 'room.set', id: 'r18', type: 'SCHLAFEN' }, { op: 'room.set', id: 'r6', type: 'ABSTELL' }, { op: 'window.remove', id: 'f2' }];
+    await request(app).put(url('lg', 0)).set(auth).send({ variantKey: 'k', base: LG, ops }).expect(200);
+    const res = await request(app).post(`${url('lg', 0)}/check`).set(auth).send({ state: 'SN' }).expect(200);
+    const f = res.body.findings as { code: string; category: string; severity: string; ids: string[]; unit?: number; fromEdit?: boolean }[];
+    expect(f.find((x) => x.code === 'FENSTER-GALERIE')).toMatchObject({ ids: ['f8'], category: 'design', severity: 'warning', fromEdit: true });
+    expect(f.find((x) => x.code === 'RAUM-RETTUNGSFENSTER')).toMatchObject({ ids: ['r5'], category: 'law', severity: 'error', unit: 1, fromEdit: true });
+    // ohne Operationen: keine Fassadenbefunde
+    const none = await request(app).post(`${url('lg', 0)}/check`).set(auth).send({ ops: [], state: 'SN' }).expect(200);
+    expect((none.body.findings as { code: string }[]).filter((x) => x.code === 'FENSTER-GALERIE' || x.code === 'RAUM-RETTUNGSFENSTER')).toEqual([]);
+  });
+
   it('Server-Ergebnis ist maßgeblich (Dok. 57 E4): abweichende Variante des Browsers wird gemeldet, ohne Variante die gespeicherten Operationen', async () => {
     const auth = await token();
     await request(app).put(url()).set(auth).send({ variantKey: 'k', base: load(), ops: [{ op: 'furniture.remove', id: wcOfFirstUnit() }] }).expect(200);
