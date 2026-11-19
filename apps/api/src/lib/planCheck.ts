@@ -24,7 +24,7 @@
  */
 import { z } from 'zod';
 import { HttpError, zodMessage } from './errors.js';
-import { canonicalJson, PLAN_EDIT_LIMITS } from './planEdits.js';
+import { canonicalJson, PLAN_EDIT_LIMITS, validateOps, type PlanOp } from './planEdits.js';
 import { checkClearances, convexDist, furnitureFrame, frameRect, type ClearanceMode, type CPart, type CPt } from '@plotra/engine/clearances';
 
 export type Pt = { x: number; y: number };
@@ -68,7 +68,10 @@ const modelSchema = z.object({
   rooms: z.array(z.object({ id: sid, type: z.string().max(40), at: mpt }).passthrough()).max(1000),
 }).passthrough();
 const bodySchema = z.object({
-  variant: z.object({ units: z.array(unitSchema).max(200), model: z.array(modelSchema).min(1).max(20), outline: ring.optional() }),
+  /** bearbeitete Variante, wie der Browser sie rechnet: nur noch zum Vergleich (Dok. 57 E4), maßgeblich ist die Nachrechnung des Servers */
+  variant: z.object({ units: z.array(unitSchema).max(200), model: z.array(modelSchema).min(1).max(20), outline: ring.optional() }).optional(),
+  /** Operationen des geprüften Stands (fehlt = die gespeicherten) */
+  ops: z.unknown().optional(),
   state: z.string().min(2).max(10).optional(),
   /** Prüfmodus der Bewegungsflächen: barrierefrei nach DIN 18040-2; fehlt = Standard */
   clearanceMode: z.enum(['standard', 'BF', 'R']).optional(),
@@ -90,7 +93,7 @@ export interface CheckVariant {
 }
 
 /** Rumpf von POST …/plan-edits/…/check prüfen (400 mit verständlicher Meldung) */
-export function parseCheckBody(body: unknown, states: readonly string[]): { variant: { units: CheckUnit[]; model: CheckModel[]; outline?: Pt[] }; state: string; clearanceMode: ClearanceMode } {
+export function parseCheckBody(body: unknown, states: readonly string[]): { variant: { units: CheckUnit[]; model: CheckModel[]; outline?: Pt[] } | null; ops: { ops: PlanOp[]; json: string } | null; state: string; clearanceMode: ClearanceMode } {
   // Größe wie bei der Ausgangsfassung (höchstens 2 MB, begrenzte Tiefe); bricht früh ab
   const raw = (body ?? {}) as { variant?: unknown };
   canonicalJson(raw.variant ?? null, { maxChars: PLAN_EDIT_LIMITS.baseBytes, maxDepth: PLAN_EDIT_LIMITS.baseDepth, what: 'variant' });
@@ -98,7 +101,8 @@ export function parseCheckBody(body: unknown, states: readonly string[]): { vari
   if (!r.success) throw new HttpError(400, zodMessage(r.error));
   const state = r.data.state ?? 'SN';
   if (!states.includes(state)) throw new HttpError(400, `state: must be one of ${states.join(', ')}`);
-  return { variant: r.data.variant, state, clearanceMode: r.data.clearanceMode ?? 'standard' };
+  const ops = r.data.ops === undefined || r.data.ops === null ? null : validateOps(r.data.ops);
+  return { variant: r.data.variant ?? null, ops, state, clearanceMode: r.data.clearanceMode ?? 'standard' };
 }
 
 /* ---------------- Befunde ---------------- */

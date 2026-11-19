@@ -24,6 +24,7 @@ import type { Mailer } from '../src/lib/mail.js';
 import type { PlanOp } from '../src/lib/planEdits.js';
 import { recordAgreement } from '../src/routes/auth.js';
 import { setFloorplanEnvironmentOverride } from '../src/routes/floorplans.js';
+import { replayPlanEdit, type FpVariant } from '@plotra/planedit';
 
 const PASSWORD = 'demo-password-123';
 const ADMIN = 'admin@plotra.test';
@@ -215,6 +216,66 @@ describe('Signale aus der Ausgangsfassung (L-a, rein)', () => {
     expect(JSON.stringify(s.map((x) => x.context))).not.toMatch(/"x"|"y"|polygon|outline|address|lat|lon/i);
   });
 
+  describe('Raumvergleich der Server-Ergebnisse (Dok. 57 E4)', () => {
+    const plans = (prevOps: PlanOp[], nextOps: PlanOp[]) => ({ prev: replayPlanEdit(BASE as unknown as FpVariant, prevOps as never), next: replayPlanEdit(BASE as unknown as FpVariant, nextOps as never) });
+    const cmp = (prevOps: PlanOp[], nextOps: PlanOp[]) => deriveSignals(BASE, prevOps, nextOps, {}, plans(prevOps, nextOps));
+
+    it('Wand verschoben: Fläche aus dem Ergebnis, Format wie bisher (op, Typen, Richtung, Tiefe)', () => {
+      const s = cmp([], GROW_BATH);
+      expect(s.map((x) => [x.op, x.signal, x.roomType, x.otherType, x.dir])).toEqual([['wall.move', 'room.area', 'BAD', 'WOHNEN', 1], ['wall.move', 'room.area', 'WOHNEN', 'BAD', 0]]);
+      const bad = s[0]!;
+      // tatsächliche Flächen statt Versatz × Wandlänge: ≈ +1 m² auf 4,49 m²
+      expect(bad.value).toBeGreaterThan(0.2);
+      expect(bad.value).toBeLessThan(0.24);
+      expect(bad.valueM).toBeCloseTo(0.5, 1);
+      expect(bad.detail).toMatchObject({ compared: true, roomId: 'r1', wallKind: 'innen' });
+      expect(bad.label_de).toMatch(/^Wand zwischen BAD und WOHNEN: BAD \+0,\d\d m tiefer/);
+      expect(bad.context).toMatchObject({ unitType: '1Zi', persons: 1, access: 'laubengang', units: 6 });
+      // zurückgenommen: Gegensignal
+      expect(cmp(GROW_BATH, []).find((x) => x.roomType === 'BAD')!.dir).toBe(-1);
+      // unverändert: nichts
+      expect(cmp(GROW_BATH, GROW_BATH)).toEqual([]);
+    });
+
+    it('Wandende verschoben: jeder Raum mit seiner tatsächlichen Flächenänderung (bisher nur Protokoll)', () => {
+      const s = cmp([], [{ op: 'node.move', id: 'w28', p: [2.375, 6.15], to: [2.375, 5.9] }] as PlanOp[]);
+      const area = s.filter((x) => x.signal === 'room.area');
+      expect(area.map((x) => x.roomType).sort()).toEqual(['BAD', 'DIELE', 'WOHNEN']);
+      expect(area.every((x) => x.op === 'node.move' && x.detail.compared === true)).toBe(true);
+      // die Diele liegt nicht an w28: ohne Nachbarn
+      expect(area.find((x) => x.roomType === 'DIELE')!.otherType).toBeNull();
+      expect(s.find((x) => x.signal === 'node.move')).toBeDefined();
+    });
+
+    it('gezeichnete Wand teilt den Wohnraum: Anteile aus den Ergebnisflächen, neuer Wohnungstyp', () => {
+      const ops = [{ op: 'wall.draw', id: 'nw1', a: [4.5, 0.175], b: [4.5, 6.15], door: true, type: 'SCHLAFEN' }] as PlanOp[];
+      const s = cmp([], ops);
+      const sp = s.find((x) => x.signal === 'room.split')!;
+      expect(sp).toMatchObject({ op: 'wall.draw', elementId: 'nw1', roomType: 'WOHNEN', otherType: 'SCHLAFEN', dir: 0 });
+      const sh = sp.detail.shares as number[];
+      expect(sh[0]! + sh[1]!).toBeCloseTo(1, 2);
+      expect(sp.value).toBe(sh[0]);
+      expect(s.find((x) => x.signal === 'unit.retype')).toMatchObject({ roomType: '1Zi', otherType: '2Zi', dir: 0 });
+      // keine Flächensignale für den geteilten Raum (das ist eine Teilung, keine Verkleinerung)
+      expect(s.filter((x) => x.signal === 'room.area')).toEqual([]);
+    });
+
+    it('Wand gelöscht: zusammengelegt (kleinerer Raum, gerichtet); Raumart; Möbel nur mit Wirkung, Raum aus dem Ergebnis', () => {
+      const merged = cmp([], [{ op: 'wall.remove', id: 'w28' }] as PlanOp[]);
+      expect(merged.map((x) => [x.signal, x.roomType, x.otherType, x.dir])).toEqual([['room.merge', 'BAD', 'WOHNEN', -1]]);
+      const s = cmp([], [{ op: 'room.set', id: 'r3', type: 'ZIMMER' }, { op: 'furniture.remove', id: 'm5' }] as PlanOp[]);
+      expect(s.find((x) => x.signal === 'room.retype')).toMatchObject({ roomType: 'ABSTELL', otherType: 'ZIMMER' });
+      expect(s.find((x) => x.signal === 'furniture.remove')).toMatchObject({ roomType: 'WOHNEN' });
+      const moved = cmp([], [{ op: 'furniture.move', id: 'm6', t: 5, offset: 1.5, rotation: 270, refWallId: 'w12' }] as PlanOp[]);
+      expect(moved.find((x) => x.signal === 'furniture.move')!.detail).toMatchObject({ furniture: 'couchtisch', memberOf: 'sofa' });
+      // Couchtisch mit dem Sofa entfernt: die Verschiebung hat keine Wirkung mehr – kein Signal
+      const gone = cmp([], [{ op: 'furniture.remove', id: 'm5' }, { op: 'furniture.move', id: 'm6', t: 5, offset: 1.5, rotation: 270, refWallId: 'w12' }] as PlanOp[]);
+      expect(gone.map((x) => x.signal)).toEqual(['furniture.remove']);
+      // Kontext ohne Ortsbezug
+      expect(JSON.stringify([...merged, ...s].map((x) => x.context))).not.toMatch(/"x"|"y"|polygon|outline|address|lat|lon/i);
+    });
+  });
+
   it('Verdichtung: Gewichte aus eindeutigen Korrekturen, Einigkeit und Stufen begrenzt', () => {
     let id = 0;
     const row = (office: string, project: string, signal: string, roomType: string, otherType: string | null, value: number | null, dir: number) => ({
@@ -264,6 +325,8 @@ describe('Ende zu Ende: Bearbeitungen → Präferenz → Generator', () => {
     expect(feedbackCount()).toBe(2);
     const row = ctx.db.prepare("SELECT * FROM plan_feedback WHERE room_type = 'BAD'").get() as Record<string, unknown>;
     expect(row).toMatchObject({ office_key: 'office:muller@buero-a.test', project_id: p1.projectId, global: 1, op: 'wall.move', signal: 'room.area', dir: 1, generator_version: 'test' });
+    // Dok. 57 E4: aus dem Raumvergleich der Server-Nachrechnung
+    expect(JSON.parse(row.detail as string)).toMatchObject({ compared: true, roomId: 'r1' });
     expect(row.project_hash).not.toBe(p1.projectId);
 
     // Folgespeichern: dieselben Operationen plus eine neue → nur das Neue wird protokolliert

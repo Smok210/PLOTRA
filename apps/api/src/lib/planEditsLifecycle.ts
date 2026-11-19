@@ -9,8 +9,8 @@ import { planEditFromRow, type PlanEdit, type PlanEditRow } from './planEdits.js
 export function copyPlanEdits(db: Database.Database, projectId: string, fromScenario: string, toScenario: string): number {
   const r = db
     .prepare(
-      `INSERT OR IGNORE INTO floorplan_edits (project_id, scenario_id, building_id, block_index, variant_key, generator_version, base, base_hash, ops, revision, created_at, updated_at, updated_by)
-       SELECT project_id, ?, building_id, block_index, variant_key, generator_version, base, base_hash, ops, revision, created_at, updated_at, updated_by
+      `INSERT OR IGNORE INTO floorplan_edits (project_id, scenario_id, building_id, block_index, variant_key, generator_version, base, base_hash, ops, revision, created_at, updated_at, updated_by, server_result)
+       SELECT project_id, ?, building_id, block_index, variant_key, generator_version, base, base_hash, ops, revision, created_at, updated_at, updated_by, server_result
        FROM floorplan_edits WHERE project_id = ? AND scenario_id = ?`
     )
     .run(toScenario, projectId, fromScenario);

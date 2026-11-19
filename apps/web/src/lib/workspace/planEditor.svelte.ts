@@ -28,7 +28,7 @@ export interface PlanEditApi {
   save(projectId: string, scenarioId: string, buildingId: string, blockIndex: number, body: { variantKey: string; generatorVersion: string | null; base?: FpVariant; ops: PlanOp[]; ifRevision?: number }): Promise<StoredPlanEdit>;
   remove(projectId: string, scenarioId: string, buildingId: string, blockIndex: number): Promise<void>;
   /** Server-Prüfung der bearbeiteten Variante (Dok. 52 E3); fehlt = keine Prüfung */
-  check?(projectId: string, scenarioId: string, buildingId: string, blockIndex: number, variant: Pick<FpVariant, 'units' | 'model'>, opts?: { clearanceMode?: ClearanceMode }): Promise<PlanCheckResult>;
+  check?(projectId: string, scenarioId: string, buildingId: string, blockIndex: number, variant: Pick<FpVariant, 'units' | 'model'>, opts?: { clearanceMode?: ClearanceMode; ops?: PlanOp[] }): Promise<PlanCheckResult>;
 }
 
 export type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
@@ -474,7 +474,8 @@ class PlanEditor {
     const prev = this.checks[key];
     this.checks[key] = { status: 'pending', sig, result: prev?.result ?? null };
     try {
-      const result = await api.check(project, scenario, e.buildingId, e.blockIndex, { units: c.res.variant.units, model: c.res.variant.model }, { clearanceMode: this.clearanceMode });
+      // der Server rechnet den Stand aus Ausgangsfassung + Operationen selbst nach (Dok. 57 E4); die Variante dient dort dem Vergleich
+      const result = await api.check(project, scenario, e.buildingId, e.blockIndex, { units: c.res.variant.units, model: c.res.variant.model }, { clearanceMode: this.clearanceMode, ops: compactOps(e.ops) });
       // inzwischen anderer Stand, anderes Projekt oder verworfen: Ergebnis verwerfen
       if (project !== this.#projectId || scenario !== this.#scenarioId || this.checks[key]?.sig !== sig) return;
       this.checks[key] = { status: 'done', sig, result };

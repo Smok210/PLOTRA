@@ -6,7 +6,7 @@
 // Fixtures ohne Wohnungen (nur `model`/`drawing`, schiefe Ecken) bekommen Raumpolygone aus dem Modell: Gebäuderahmen minus
 // Wandbänder, je Modellraum das Stück, in dem sein Schildpunkt liegt.
 
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import polygonClipping, { type Ring } from 'polygon-clipping';
 import { applyPlanOps, checkPlanEdit, clampDoorT, compactOps, dtoRoomOf, freeDoorT, furnitureBack, placeFurniture, rotateFurniture, type PlanEditResult, type PlanOp } from './planEdit';
@@ -18,6 +18,11 @@ import { graphNodes, wallAddLine } from './planGraphOps';
 import { withEditedMetrics } from './planMetrics';
 import { transferOps } from './planEditor.svelte';
 import { fpModelToBuilding, type FpModel, type FpModelPt, type FpUnit, type FpVariant, type PtM } from './floorPlanDto';
+import { loadServer, parityDiff } from './__fixtures__/serverParity';
+
+/** Server-Nachrechnung (Dok. 57 E4, packages/planedit/dist): jede Folge ergibt auf dem Server dasselbe wie im Browser */
+const server = await loadServer();
+const parityStats = { sequences: 0, maxMs: 0, maxOps: 0 };
 
 const RUNS = Math.max(1, Number(process.env.FUZZ_RUNS ?? 1) || 1);
 /** Folgen je Fixture und Durchlauf */
@@ -552,6 +557,11 @@ function runSequence(base: FpVariant, seed: number, stats: Stats, kinds: readonl
   }
   // Übertragen auf dieselbe Fassung behält alles
   expect(transferOps(base, ctx.ops).dropped, `${where} transferOps`).toEqual([]);
+  // Server rechnet dasselbe (gespeicherte Ausgangsfassung + zusammengefasste Operationen)
+  const par = parityDiff(server.mod, base, ctx.ops);
+  expect(par.diff, `${where} Server ≠ Browser (${server.from})`).toBeNull();
+  parityStats.sequences++;
+  if (par.ms > parityStats.maxMs) { parityStats.maxMs = par.ms; parityStats.maxOps = ctx.ops.length; }
   return ctx.ops;
 }
 
@@ -745,4 +755,8 @@ describe('Randfälle', () => {
     }
     expect(seen).toBeGreaterThan(0);
   });
+});
+
+afterAll(() => {
+  if (parityStats.sequences) console.log(`[Gleichlauf Server] ${parityStats.sequences} Folgen gleich (${server.from}); längste Nachrechnung ${parityStats.maxMs} ms bei ${parityStats.maxOps} Operationen`);
 });

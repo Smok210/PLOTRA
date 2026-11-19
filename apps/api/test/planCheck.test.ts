@@ -217,11 +217,20 @@ describe('Route POST …/check', () => {
   });
   beforeEach(() => ctx.db.prepare('DELETE FROM floorplan_edits').run());
 
+  /** WC der ersten Wohnung (Möbel-Id), wie der Editor es mit furniture.remove entfernt */
+  const wcOfFirstUnit = () => {
+    const part = load().model[0]!;
+    const bath = (part.rooms as unknown as MRoom[]).find((r) => r.unitId === 'u1' && r.type === 'BAD')!.id;
+    return (part.furniture as unknown as Furn[]).find((f) => f.type === 'wc' && f.roomId === bath)!.id;
+  };
+
   it('mit gespeicherter Ausgangsfassung: Befunde mit Vergleich und Kennzahlen; Leserecht genügt; nichts wird gespeichert', async () => {
     const auth = await token();
-    await request(app).put(url()).set(auth).send({ variantKey: 'k', base: load(), ops: [{ op: 'furniture.remove', id: 'x1' }] }).expect(200);
+    await request(app).put(url()).set(auth).send({ variantKey: 'k', base: load(), ops: [{ op: 'furniture.remove', id: wcOfFirstUnit() }] }).expect(200);
     const viewer = await token('leser-check@plotra.local');
     const res = await request(app).post(`${url()}/check`).set(viewer).send({ variant: edited(), state: 'SN' }).expect(200);
+    // Dok. 57 E4: geprüft wird die Nachrechnung des Servers; die mitgeschickte Variante stimmt mit ihr überein
+    expect(res.body.recalculated).toMatchObject({ source: 'server', skipped: 0, mismatches: 0 });
     expect(res.headers['cache-control']).toBe('no-store');
     const wc = (res.body.findings as { code: string; fromEdit?: boolean; ids: string[] }[]).filter((f) => f.code === 'LBO-WC');
     expect(wc).toHaveLength(1);
@@ -231,6 +240,26 @@ describe('Route POST …/check', () => {
     expect(res.body.deltaWohnflaecheM2).toBe(0);
     const row = ctx.db.prepare('SELECT revision FROM floorplan_edits').get() as { revision: number };
     expect(row.revision).toBe(1);
+  });
+
+  it('Server-Ergebnis ist maßgeblich (Dok. 57 E4): abweichende Variante des Browsers wird gemeldet, ohne Variante die gespeicherten Operationen', async () => {
+    const auth = await token();
+    await request(app).put(url()).set(auth).send({ variantKey: 'k', base: load(), ops: [{ op: 'furniture.remove', id: wcOfFirstUnit() }] }).expect(200);
+    const wc = (b: { findings: { code: string }[] }) => b.findings.filter((f) => f.code === 'LBO-WC').length;
+    // der Browser behauptet, das WC stehe noch (unbearbeitete Variante): geprüft wird trotzdem ohne WC
+    const lie = await request(app).post(`${url()}/check`).set(auth).send({ variant: (({ units, model }) => ({ units, model }))(load()) }).expect(200);
+    expect(wc(lie.body)).toBe(1);
+    expect(lie.body.recalculated.source).toBe('server');
+    expect(lie.body.recalculated.mismatches).toBeGreaterThan(0);
+    expect(lie.body.recalculated.diffs.join(' ')).toMatch(/Möbel/);
+    // ohne Variante: nur die gespeicherten Operationen
+    const plain = await request(app).post(`${url()}/check`).set(auth).send({}).expect(200);
+    expect(wc(plain.body)).toBe(1);
+    expect(plain.body.recalculated).toEqual({ source: 'server', skipped: 0, ms: expect.any(Number) });
+    // Operationen im Rumpf (Stand im Browser, noch nicht gespeichert): ohne Operationen kein Befund aus der Bearbeitung
+    const none = await request(app).post(`${url()}/check`).set(auth).send({ ops: [] }).expect(200);
+    expect(wc(none.body)).toBe(0);
+    await request(app).post(`${url()}/check`).set(auth).send({ ops: [{ op: 'nope' }] }).expect(400);
   });
 
   it('Prüfmodus barrierefrei über den Rumpf; unbekannter Modus 400', async () => {

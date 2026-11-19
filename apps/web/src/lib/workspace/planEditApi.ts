@@ -28,7 +28,7 @@ export const planEditApi: PlanEditApi = {
   check: (projectId, scenarioId, buildingId, blockIndex, variant, opts) =>
     checkPlanEdit<PlanCheckResult>(
       { projectId, scenarioId, buildingId, blockIndex },
-      { variant: { units: variant.units, model: variant.model }, state: detailedPlans.entries[buildingId]?.job?.settings?.state ?? detailedPlans.legalState, ...(opts?.clearanceMode && opts.clearanceMode !== 'standard' ? { clearanceMode: opts.clearanceMode } : {}) }
+      { variant: { units: variant.units, model: variant.model }, ...(opts?.ops ? { ops: opts.ops } : {}), state: detailedPlans.entries[buildingId]?.job?.settings?.state ?? detailedPlans.legalState, ...(opts?.clearanceMode && opts.clearanceMode !== 'standard' ? { clearanceMode: opts.clearanceMode } : {}) }
     )
 };
 
