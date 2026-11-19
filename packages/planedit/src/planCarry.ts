@@ -12,7 +12,7 @@
 //                 die es vorher nicht ragte, rückt es nur bis dorthin (nie in eine neue Überdeckung, nie gelöscht).
 //   Sonst         Frei stehende Möbel bleiben stehen; was danach noch in einer Wand steht, holt settleFurniture (planEdit.ts) heraus.
 
-import { fpWallPoint, type FpModel, type FpModelFurniture, type FpModelPt, type FpModelWall } from './floorPlanDto.js';
+import { fpWallPoint, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall } from './floorPlanDto.js';
 
 type Ring = FpModelPt[];
 /** Rückseite höchstens so weit von der Wandfläche entfernt (bzw. so tief darin): das Möbel steht an der Wand */
@@ -181,32 +181,37 @@ function atFace(x: Axis, back: FpModelPt, rotation: number, w: number): number |
 export function swingRings(part: FpModel): { id: string; ring: Ring }[] {
   const out: { id: string; ring: Ring }[] = [];
   for (const d of part.doors) {
-    if (d.swing === 'sliding' || d.kind === 'freisitz') continue;
-    const w = part.walls.find((x) => x.id === d.wallId);
-    if (!w) continue;
-    const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1;
-    const ex = (w.b[0] - w.a[0]) / len, ey = (w.b[1] - w.a[1]) / len;
-    let side: 1 | -1 = 1;
-    if (d.swingInto) {
-      if (w.roomLeft === d.swingInto && w.roomRight !== d.swingInto) side = 1;
-      else if (w.roomRight === d.swingInto && w.roomLeft !== d.swingInto) side = -1;
-      else {
-        const p = part.rooms.find((r) => r.id === d.swingInto)?.at, c = fpWallPoint(w, d.t);
-        if (p) side = (p[0] - c[0]) * -ey + (p[1] - c[1]) * ex >= 0 ? 1 : -1;
-      }
-    }
-    const cw = d.clearWidth && d.clearWidth > 0 ? d.clearWidth : d.width;
-    const s = d.hinge === 'b' ? 1 : -1;
-    const face = side * (w.thickness / 2);
-    const hingeT = d.t + s * (cw / 2);
-    const ring: Ring = [fpWallPoint(w, hingeT, face)];
-    for (let k = 0; k <= 8; k++) {
-      const a = ((Math.PI / 2) * k) / 8;
-      ring.push(fpWallPoint(w, hingeT - s * cw * Math.cos(a), face + side * cw * Math.sin(a)));
-    }
-    out.push({ id: d.id, ring });
+    const ring = swingRing(part, d);
+    if (ring) out.push({ id: d.id, ring });
   }
   return out;
+}
+/** Seite des Aufschlags (links bzw. rechts der Wandachse) wie die Zeichnung (planModelDraw.ts sideOf) */
+export function swingSide(part: Pick<FpModel, 'rooms'>, d: Pick<FpModelDoor, 'swingInto' | 't'>, w: FpModelWall): 1 | -1 {
+  if (!d.swingInto) return 1;
+  if (w.roomLeft === d.swingInto && w.roomRight !== d.swingInto) return 1;
+  if (w.roomRight === d.swingInto && w.roomLeft !== d.swingInto) return -1;
+  const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1;
+  const ex = (w.b[0] - w.a[0]) / len, ey = (w.b[1] - w.a[1]) / len;
+  const p = part.rooms.find((r) => r.id === d.swingInto)?.at, c = fpWallPoint(w, d.t);
+  return p && (p[0] - c[0]) * -ey + (p[1] - c[1]) * ex < 0 ? -1 : 1;
+}
+/** Türaufschlag einer Tür (Viertelkreis um das Band, wie checkClearances); null bei Schiebe- und Freisitztüren */
+export function swingRing(part: FpModel, d: FpModelDoor): Ring | null {
+  if (d.swing === 'sliding' || d.kind === 'freisitz') return null;
+  const w = part.walls.find((x) => x.id === d.wallId);
+  if (!w) return null;
+  const side = swingSide(part, d, w);
+  const cw = d.clearWidth && d.clearWidth > 0 ? d.clearWidth : d.width;
+  const s = d.hinge === 'b' ? 1 : -1;
+  const face = side * (w.thickness / 2);
+  const hingeT = d.t + s * (cw / 2);
+  const ring: Ring = [fpWallPoint(w, hingeT, face)];
+  for (let k = 0; k <= 8; k++) {
+    const a = ((Math.PI / 2) * k) / 8;
+    ring.push(fpWallPoint(w, hingeT - s * cw * Math.cos(a), face + side * cw * Math.sin(a)));
+  }
+  return ring;
 }
 
 const groupOf = (f: Pick<FpModelFurniture, 'id' | 'group'>): string => f.group ?? f.id;

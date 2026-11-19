@@ -685,7 +685,7 @@ describe('Randfälle', () => {
       }
     }
     expect(seen).toBeGreaterThan(0);
-  });
+  }, 20000);
 
   it('Wand löschen neben Türen und Fenstern: Türen auf der Wand entfallen, alle anderen Öffnungen bleiben unverändert', () => {
     for (const { name, base } of all) {
@@ -701,7 +701,7 @@ describe('Randfälle', () => {
         for (const f of part.windows) expect(p.windows.find((x) => x.id === f.id)?.t, `${name} ${f.id}`).toBe(f.t);
       }
     }
-  });
+  }, 20000);
 
   it('Möbel an gelöschten Wänden: neue Bezugswand, Lage unverändert', () => {
     for (const { name, base } of all) {

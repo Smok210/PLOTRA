@@ -13,6 +13,7 @@ import { clearGraphFailure, nextUnitType, setGraphFailure, type GraphEditResult 
 import { applyOpeningOp, checkOpenings, isOpeningOp, mergeOpeningOps, type OpeningIssueCode } from './planOpening.js';
 import { adjustOpenings, openingState, type OpeningState, type PlanAdjustment } from './planAdjust.js';
 import { carryFurniture, carryState, newHits, obstacles, type CarryState } from './planCarry.js';
+import { clearDoorSwings, doorFit, relocateBlocked } from './planFit.js';
 import { checkClearances, type ClearanceCode, type ClearanceFinding, type ClearanceMode, type CPt } from '@plotra/engine/clearances';
 export type { PlanOp } from './planEditTypes.js';
 export type { PlanAdjustment } from './planAdjust.js';
@@ -494,9 +495,14 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
     if (skipped > sk) skippedAt.push(i);
     if (poses.size) followGroups(parts, poses);
     const ow = opWalls as { part: FpModel; ids: readonly string[] } | null;
+    // Möbel folgen der Wand bzw. rücken an der kürzeren Nachbarwand nach (planCarry.ts) – vor den Türen, damit diese ihre neue Lage
+    // frei von den mitgeführten Möbeln wählen (planFit.ts); eine Sammelzeile für die Statuszeile
+    const carried = ow && ow.ids.length && carryPre ? carryFurniture(ow.part, carryPre.get(ow.part)!, ow.ids) : 0;
+    const prior = ow && snap ? snap[parts.indexOf(ow.part)] ?? null : null;
+    let doorsMoved: string[] = [];
     // Türen und Fenster an geänderten Wänden nachführen (planAdjust.ts)
     if (ow && ow.ids.length && pre) {
-      const a = adjustOpenings({ part: ow.part, parts, units, touched: ow.ids, splitRooms: opSplit, before: pre.get(ow.part)!, op: i });
+      const a = adjustOpenings({ part: ow.part, parts, units, touched: ow.ids, splitRooms: opSplit, before: pre.get(ow.part)!, op: i, doorFit: doorFit(ow.part, prior) });
       if (a.blocked && snap) {
         // zurück auf den Stand vor der Operation (dieselben Objekte, andere Stellen halten Verweise darauf)
         parts.forEach((p, k) => {
@@ -511,14 +517,19 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       }
       adjusted.push(...a.adjusted);
       for (const id of a.walls) touchedWalls.add(id);
+      doorsMoved = a.adjusted.filter((x) => x.kind === 'door').map((x) => x.id);
     }
-    // Möbel folgen der Wand bzw. rücken an der kürzeren Nachbarwand nach (planCarry.ts); eine Sammelzeile für die Statuszeile
-    if (ow && ow.ids.length && carryPre) {
-      const n = carryFurniture(ow.part, carryPre.get(ow.part)!, ow.ids);
-      if (n) adjusted.push({ op: i, kind: 'furniture', id: '', change: 'moved', count: n });
+    if (carried) adjusted.push({ op: i, kind: 'furniture', id: '', change: 'moved', count: carried });
+    if (ow && ow.ids.length) {
+      // Möbel aus dem Aufschlag nachgeführter Türen und (wall.move, node.move) der Türen auf geänderten Wänden rücken (planFit.ts)
+      const wallSet = new Set(ow.ids);
+      const doorIds = [...new Set([...doorsMoved, ...(carryPre ? ow.part.doors.filter((d) => wallSet.has(d.wallId)).map((d) => d.id) : [])])];
+      let rearranged = doorIds.length ? clearDoorSwings(ow.part, units, prior, doorIds) : 0;
+      settleFurniture(ow.part, units, new Set(ow.ids));
+      // was danach noch neu in einer Wand steht, im selben Raum umstellen (planFit.ts)
+      if (carryPre) rearranged += relocateBlocked(ow.part, units, prior, ow.ids);
+      if (rearranged) adjusted.push({ op: i, kind: 'furniture', id: '', change: 'rearranged', count: rearranged });
     }
-    // Möbel aus geänderten bzw. neuen Wänden holen (nach dem Mitführen der Gruppen: settleFurniture bewegt Gruppen selbst)
-    if (ow && ow.ids.length) settleFurniture(ow.part, units, new Set(ow.ids));
   }
   function applyOne(op: PlanOp): void {
     clearGraphFailure();

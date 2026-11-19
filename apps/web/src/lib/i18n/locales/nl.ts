@@ -948,6 +948,7 @@ const dict: Record<string, string> = {
   "Function name": "Functienaam",
   "Furniture": "Meubel",
   "Furniture moved along with the wall: {n}.": "Meubels meeverplaatst met de wand: {n}.",
+  "Furniture rearranged: {n}.": "Meubels herschikt: {n}.",
   "Further destination": "Overige bestemming",
   "Gable": "Zadeldak",
   "gable end": "kopgevel",

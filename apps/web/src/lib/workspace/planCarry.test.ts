@@ -4,7 +4,7 @@
 // Sofa m37 mit Couchtisch m38 an w21).
 
 import { describe, expect, it } from 'vitest';
-import { applyPlanOps, furnitureBack, furnitureRect, type PlanEditResult, type PlanOp } from './planEdit';
+import { applyPlanOps, checkPlanEdit, furnitureBack, furnitureRect, type PlanEditResult, type PlanOp } from './planEdit';
 import { fpWallPoint, type FpModel, type FpModelPt } from './floorPlanDto';
 import { fixture } from './__fixtures__/fixture';
 import { loadServer, parityDiff } from './__fixtures__/serverParity';
@@ -30,7 +30,7 @@ const rehome = (id: string, wallId: string): PlanOp => {
   expect(fpWallPoint(w, q.t, q.off)[0]).toBeCloseTo(back(p0, id)[0], 6);
   return { op: 'furniture.move', id, t: Math.round(q.t * 10000) / 10000, offset: Math.round(q.off * 10000) / 10000, rotation: f.rotation, refWallId: wallId };
 };
-const moved = (res: PlanEditResult, op: number) => res.adjusted?.find((a) => a.kind === 'furniture' && a.op === op)?.count ?? 0;
+const moved = (res: PlanEditResult, op: number) => res.adjusted?.find((a) => a.kind === 'furniture' && a.change === 'moved' && a.op === op)?.count ?? 0;
 /** Überdeckungen Möbel ↔ Möbel und Möbel im Türaufschlag (Prüfung des Editors); mit `ids` nur die dieser Möbel */
 const overlaps = (p: FpModel, ids?: string[]) => checkClearances(p as never)
   .filter((f) => (f.code === 'MOEBEL-STELLFLAECHE' && !f.other?.startsWith('w')) || (f.code === 'MOEBEL-TUER' && !f.need))
@@ -145,5 +145,75 @@ describe('Möbel an der Nachbarwand und frei stehende', () => {
       [{ op: 'wall.move', id: 'w29', delta: -0.5 }, { op: 'wall.move', id: 'w32', delta: 0.25 }],
       [rehome('m37', 'w9'), { op: 'wall.move', id: 'w21', delta: 0.5 }, { op: 'wall.move', id: 'w21', delta: 0.25 }]
     ] as PlanOp[][]) expect(parityDiff(server.mod, haus2, ops).diff, JSON.stringify(ops)).toBeNull();
+  });
+});
+
+describe('Türen und Möbel abstimmen (planFit.ts)', () => {
+  /** Befunde an Türen und Stellflächen, die die Operation neu erzeugt (Prüfung des Editors) */
+  const fresh = (res: PlanEditResult, ops: PlanOp[]) => checkPlanEdit(res, ops).filter((i) => /^MOEBEL-(TUER|TUERSCHWENK|STELLFLAECHE)$/.test(i.code)).map((i) => `${i.code}:${i.id}/${i.other ?? ''}`);
+  const rearranged = (res: PlanEditResult, op: number) => res.adjusted?.find((a) => a.kind === 'furniture' && a.change === 'rearranged' && a.op === op)?.count ?? 0;
+
+  it('Tür, die mit ihrer Wand ins Zimmer rückt: der Schrank im Aufschlag rückt längs seiner Wand, Rückseite bleibt an der Wand', () => {
+    // w27 (Zimmer r8 | Diele) wandert 0,3 m ins Zimmer; die Tür d6 geht mit und schlüge vor den Schrank m11 an w29
+    const ops: PlanOp[] = [{ op: 'wall.move', id: 'w27', delta: 0.3 }];
+    const { res, p } = run(ops);
+    const f0 = furn(p0, 'm11'), f = furn(p, 'm11');
+    expect(f).toMatchObject({ refWallId: 'w29', offset: f0.offset, rotation: f0.rotation });
+    expect(f.t).toBeGreaterThan(f0.t + 0.05);
+    expect(fresh(res, ops)).toEqual([]);
+    expect(rearranged(res, 0)).toBe(1);
+    expect(overlaps(p)).toEqual(overlaps(p0));
+    expect(parityDiff(server.mod, haus2, ops).diff).toBeNull();
+  });
+
+  it('nachgeführte Tür: die nächste Lage frei von Möbeln vor der nächsten gültigen', () => {
+    // neustadt w28 (Bad | Wohnen) wandert ins Bad und endet in der Badtür d2: mit Pfeiler zur Wandfläche schlüge sie vor den
+    // Waschtisch m3, der mit w28 ins Bad rückt – sie rückt bündig an die Wandfläche
+    const neustadt = fixture('planModel-zeile-neustadt');
+    const ops: PlanOp[] = [{ op: 'wall.move', id: 'w28', delta: 0.5 }];
+    const res = applyPlanOps(neustadt, ops);
+    expect(res.adjusted?.find((a) => a.id === 'd2')).toMatchObject({ kind: 'door', change: 'moved' });
+    expect(checkPlanEdit(res, ops).filter((i) => i.other === 'd2')).toEqual([]);
+    expect(parityDiff(server.mod, neustadt, ops).diff).toBeNull();
+  });
+
+  it('kann ein Möbel der Wand nicht folgen, steht es an einer anderen Wand seines Raums (Stellflächen frei), nicht in der Wand', () => {
+    // w32 wandert 0,5 m ins Schlafzimmer: der 2 m breite Schrank m9 an w26 kann nicht nachrücken (Tür d5) und steht jetzt an w32
+    const ops: PlanOp[] = [{ op: 'wall.move', id: 'w32', delta: 0.5 }];
+    const { res, p } = run(ops);
+    const f = furn(p, 'm9');
+    expect(p.furniture.map((x) => x.id)).toEqual(p0.furniture.map((x) => x.id));
+    expect(f.refWallId).toBe('w32');
+    expect(f.roomId).toBe('r7');
+    // Rückseite an der Fläche von w32 zum Schlafzimmer, Tiefe zeigt ins Zimmer
+    expect(Math.abs(onWall(p, 'w32', back(p, 'm9')).off)).toBeCloseTo(wall(p, 'w32').thickness / 2, 3);
+    expect(Math.max(...furnitureRect(p, f)!.map((q) => q[0]))).toBeLessThanOrEqual(wall(p, 'w32').a[0] - wall(p, 'w32').thickness / 2 + 0.001);
+    expect(fresh(res, ops)).toEqual([]);
+    expect(rearranged(res, 0)).toBe(1);
+    expect(moved(res, 0)).toBe(0);
+    expect(parityDiff(server.mod, haus2, ops).diff).toBeNull();
+  });
+
+  it('Küchenzeile, die an der verschobenen Nachbarwand nicht nachrücken kann: Rückseite an einer anderen Wand der Küche', () => {
+    const ops: PlanOp[] = [{ op: 'wall.move', id: 'w18', delta: 0.3 }];
+    const { res, p } = run(ops);
+    const f = furn(p, 'm6');
+    expect(f.refWallId).not.toBe(furn(p0, 'm6').refWallId);
+    expect(f.roomId).toBe(furn(p0, 'm6').roomId);
+    expect(fresh(res, ops)).toEqual([]);
+    expect(rearranged(res, 0)).toBe(1);
+    expect(parityDiff(server.mod, haus2, ops).diff).toBeNull();
+  });
+
+  it('bleibt nichts frei, bleibt das Möbel stehen (Befund), gelöscht wird nichts', () => {
+    // w29 wandert 0,5 m ins Schlafzimmer: die Tür d5 hat neben dem Schrank m9 keinen Platz, der Schrank steht schon an w32 an
+    const ops: PlanOp[] = [{ op: 'wall.move', id: 'w29', delta: -0.5 }];
+    const { res, p } = run(ops);
+    expect(p.furniture.map((x) => x.id)).toEqual(p0.furniture.map((x) => x.id));
+    // (w26 beginnt jetzt an der verschobenen w29: gleiche Lage, anderes t)
+    expect(back(p, 'm9')[0]).toBeCloseTo(back(p0, 'm9')[0], 4);
+    expect(back(p, 'm9')[1]).toBeCloseTo(back(p0, 'm9')[1], 4);
+    expect(fresh(res, ops)).toEqual(['MOEBEL-TUER:m9/d5']);
+    expect(rearranged(res, 0)).toBe(0);
   });
 });
