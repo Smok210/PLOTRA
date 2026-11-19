@@ -5,10 +5,13 @@ import { applyPlanOps, dtoRoomOf, partOfRoom, type PlanOp } from './planEdit';
 import type { FpModel, FpVariant } from './floorPlanDto';
 import { FURNITURE_CATALOG } from './planFurniture';
 import { faceAt, graphAndFaces } from '../planGraph/faces';
+import { changeRange, groupKind } from './planEditor.svelte';
 
 /** Übersetzungsschlüssel mit Werten; ein Wert kann selbst ein Schlüssel sein (Möbelname) */
 export interface OpText { key: string; values?: Record<string, string | number | OpText> }
 export interface OpLabel { index: number; op: PlanOp; text: OpText }
+/** Eintrag der Änderungsliste: eine Operation oder eine ganze Gruppe ab `index` (`count` Operationen) */
+export interface ChangeLabel { index: number; count: number; text: OpText }
 
 const FALLBACK_FURNITURE: OpText = { key: 'Furniture' };
 
@@ -151,6 +154,33 @@ export function describeOps(base: FpVariant, ops: readonly PlanOp[]): OpLabel[] 
     out.push({ index: i, op, text });
   }
   return out;
+}
+
+/**
+ * Einträge der Änderungsliste: Operationen einer Gruppe (gezeichneter Wandzug, Rechteck, Polygon) als ein Eintrag, benannt nach dem
+ * Werkzeug, mit der Zahl der Wände und dem Raum der ersten Wand; ältere Gruppen ohne Werkzeug-Vermerk als Wandzug.
+ */
+export function describeChanges(base: FpVariant, ops: readonly PlanOp[]): ChangeLabel[] {
+  const labels = describeOps(base, ops);
+  const out: ChangeLabel[] = [];
+  for (let i = 0; i < labels.length;) {
+    const [, end] = changeRange(ops, i);
+    const group = labels.slice(i, end);
+    out.push({ index: i, count: group.length, text: group.length === 1 ? group[0]!.text : groupText(group) });
+    i = end;
+  }
+  return out;
+}
+
+function groupText(group: readonly OpLabel[]): OpText {
+  const n = group.length;
+  if (!group.every((l) => l.op.op === 'wall.draw')) return { key: '{n} changes in one step', values: { n } };
+  // Raum aus der Beschreibung der ersten Wand („Drew a wall ({place})“)
+  const place = group.map((l) => l.text.values?.place).find((x): x is OpText => typeof x === 'object');
+  const kind = groupKind(group[0]!.op.group) ?? 'wall';
+  if (kind === 'rect') return place ? { key: 'Drew a rectangle ({place})', values: { place } } : { key: 'Drew a rectangle' };
+  if (kind === 'polygon') return place ? { key: 'Drew a closed outline ({n} walls, {place})', values: { n, place } } : { key: 'Drew a closed outline ({n} walls)', values: { n } };
+  return place ? { key: 'Drew a chain of walls ({n} walls, {place})', values: { n, place } } : { key: 'Drew a chain of walls ({n} walls)', values: { n } };
 }
 
 /** Text mit einer Übersetzungsfunktion auflösen (verschachtelte Werte zuerst) */

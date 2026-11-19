@@ -8,6 +8,7 @@
 
 import { fpModelToBuilding, type FpModel, type FpVariant, type PtM } from './floorPlanDto';
 import type { PlanOp } from './planEditTypes';
+import type { GroupKind } from './planEditor.svelte';
 import { applyPlanOps, toModel } from './planEdit';
 import { roundDeg, type SnapResult, type SnapSegment } from './planSnap';
 import { viewDeg, modelDirOf, type DimField, type SnapGeom, type SnapOpts, type ViewMap } from './planSnapBind';
@@ -29,7 +30,8 @@ export interface DrawEnv {
 /** Abschnitt der Vorschau (gebäudelokal): Wandband mit Stärke, gültig oder mit Grund abgelehnt */
 export interface DrawPiece { a: PtM; b: PtM; thickness: number; reason: DrawReason | null; placed: boolean }
 /** Ergebnis eines fertigen Zugs: zu übernehmende Operationen (ein Schritt) */
-export interface DrawCommit { blockIndex: number; ops: PlanOp[] }
+/** fertiger Zug; `kind`: Werkzeug für die Änderungsliste (offenes Polygon zählt als Wandzug) */
+export interface DrawCommit { blockIndex: number; ops: PlanOp[]; kind: GroupKind }
 
 const GUIDE_HALF_M = 60;
 const r3 = (n: number): number => Math.round(n * 1000) / 1000;
@@ -255,7 +257,8 @@ export class DrawMode {
         if (best >= 0) ops = ops.map((op, i) => (i === best && op.op === 'wall.draw' ? { ...op, door: true } : op));
       }
     }
-    const commit = ops.length ? { blockIndex: e.blockIndex, ops } : null;
+    const groupKind: GroupKind = s.tool === 'rect' ? 'rect' : s.tool === 'polygon' && kind === 'closed' ? 'polygon' : 'wall';
+    const commit = ops.length ? { blockIndex: e.blockIndex, ops, kind: groupKind } : null;
     this.#seq += ops.length + 1;
     this.cancel();
     return commit;

@@ -12,8 +12,8 @@
   import { parseFpModel } from '../../lib/workspace/floorPlanDto';
   import { userSettings } from '../../lib/stores/session';
   import { compactOps } from '../../lib/workspace/planEdit';
-  import { describeOps, renderOpText } from '../../lib/workspace/planOpLabels';
-  import { transferOps } from '../../lib/workspace/planEditor.svelte';
+  import { describeChanges, renderOpText } from '../../lib/workspace/planOpLabels';
+  import { changeCount, transferOps, withoutChange } from '../../lib/workspace/planEditor.svelte';
   import PlanDivisionNote from './PlanDivisionNote.svelte';
 
   interface Props { building: BuildingObject; readOnly?: boolean }
@@ -22,7 +22,8 @@
   const plans = $derived(effectivePlans(building, false));
   const edited = $derived(plans.filter((x) => x.edited && planEditor.edited(building.id, x.blockIndex)));
   const editable = $derived(plans.some((x) => !!parseFpModel(x.base)) && !detailedPlans.running(building.id));
-  const opsCount = $derived(edited.reduce((s, x) => s + (planEditor.entry(building.id, x.blockIndex)?.ops.length ?? 0), 0));
+  // Gruppe (Wandzug, Rechteck) zählt als eine Änderung, wie in der Liste
+  const opsCount = $derived(edited.reduce((s, x) => s + changeCount(planEditor.entry(building.id, x.blockIndex)?.ops ?? []), 0));
 
   function open() {
     plan.setSheet(true);
@@ -30,14 +31,15 @@
   }
   let help = $state(false);
 
-  // Änderungsliste: je bearbeitetem Abschnitt die gespeicherten (zusammengefassten) Änderungen, jede einzeln zurücknehmbar
+  // Änderungsliste: je bearbeitetem Abschnitt die gespeicherten (zusammengefassten) Änderungen, jede einzeln zurücknehmbar; ein
+  // gezeichneter Wandzug bzw. ein Rechteck (Gruppe) ist ein Eintrag und wird als Ganzes zurückgenommen
   let listOpen = $state(false);
   const changes = $derived(
     listOpen
       ? edited.map((x) => {
           const e = planEditor.entry(building.id, x.blockIndex);
           const ops = e ? compactOps(e.ops) : [];
-          return { blockIndex: x.blockIndex, items: e?.base ? describeOps(e.base, ops).map((l) => ({ index: l.index, label: renderOpText(l.text, t) })) : [] };
+          return { blockIndex: x.blockIndex, items: e?.base ? describeChanges(e.base, ops).map((l) => ({ index: l.index, label: renderOpText(l.text, t) })) : [] };
         })
       : []
   );
@@ -47,7 +49,7 @@
     const e = planEditor.entry(building.id, blockIndex);
     if (!e?.base) return;
     const ops = compactOps(e.ops);
-    const dependent = transferOps(e.base, ops.filter((_, i) => i !== index)).dropped.length;
+    const dependent = transferOps(e.base, withoutChange(ops, index)).dropped.length;
     // Rückfrage gilt nur für genau diese Änderung: hat sich die Liste inzwischen verschoben (z. B. ⌘Z), neu fragen (Review 18.11.)
     const sig = JSON.stringify(ops[index]);
     if (dependent && !(confirm && confirm.blockIndex === blockIndex && confirm.index === index && confirm.sig === sig && confirm.dependent === dependent)) {

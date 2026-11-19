@@ -385,7 +385,7 @@
     const item = detailed.find((x) => x.blockIndex === c.blockIndex);
     if (item) planEditor.begin(building.id, c.blockIndex, item.variant);
     editBlock = c.blockIndex;
-    if (!planEditor.pushGroup(building.id, c.blockIndex, c.ops)) return;
+    if (!planEditor.pushGroup(building.id, c.blockIndex, c.ops, c.kind)) return;
     const parts = partsOf(c.blockIndex) ?? [];
     const ids = new Set(c.ops.map((o) => o.id));
     const room = parts.flatMap((p) => p.rooms).find((r) => ids.has(r.id.replace(/\.r\d*$/, '')) && /\.r\d*$/.test(r.id));
