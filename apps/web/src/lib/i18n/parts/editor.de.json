@@ -348,5 +348,15 @@
   "A bedroom window faces the access gallery.": "Das Fenster eines Schlafraums liegt am Laubengang.",
   "The apartment no longer has a rescue window of the required size.": "Die Wohnung hat kein Rettungsfenster in der nötigen Größe mehr.",
   "Door hinge switched.": "Türanschlag gewechselt.",
-  "Door now opens into the other room.": "Tür schlägt jetzt in den anderen Raum auf."
+  "Door now opens into the other room.": "Tür schlägt jetzt in den anderen Raum auf.",
+  "Leftover wall pieces removed: {n}.": "Wandreste entfernt: {n}.",
+  "The room is not part of an apartment.": "Der Raum gehört zu keiner Wohnung.",
+  "The room shares no removable wall with another room of the apartment.": "Der Raum hat keine löschbare Wand zu einem anderen Raum der Wohnung.",
+  "Delete room": "Raum löschen",
+  "Joins it with {room}; the larger room keeps its type": "Verbindet ihn mit {room}; der größere Raum behält seine Art",
+  "Joins it with the neighbouring room; the larger room keeps its type": "Verbindet ihn mit dem Nachbarraum; der größere Raum behält seine Art",
+  "The whole straight wall line moves; walls joining from the side lengthen or shorten. Hold Alt when grabbing to move only this piece.": "Die ganze gerade Wandlinie wandert mit; seitlich anstoßende Wände werden länger oder kürzer. Halten Sie beim Greifen Alt gedrückt, um nur dieses Stück zu verschieben.",
+  "Whole wall line · Alt: this piece only": "Ganze Wandlinie · Alt: nur dieses Stück",
+  "Removed a room ({place})": "Raum gelöscht ({place})",
+  "Removed a room": "Raum gelöscht"
 }

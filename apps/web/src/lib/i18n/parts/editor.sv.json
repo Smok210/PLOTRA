@@ -348,5 +348,15 @@
   "A bedroom window faces the access gallery.": "Ett sovrumsfönster vetter mot loftgången.",
   "The apartment no longer has a rescue window of the required size.": "Lägenheten har inte längre något räddningsfönster av erforderlig storlek.",
   "Door hinge switched.": "Dörrens hängning har bytts.",
-  "Door now opens into the other room.": "Dörren öppnas nu in i det andra rummet."
+  "Door now opens into the other room.": "Dörren öppnas nu in i det andra rummet.",
+  "Leftover wall pieces removed: {n}.": "Väggrester borttagna: {n}.",
+  "The room is not part of an apartment.": "Rummet hör inte till någon lägenhet.",
+  "The room shares no removable wall with another room of the apartment.": "Rummet delar ingen borttagbar vägg med ett annat rum i lägenheten.",
+  "Delete room": "Ta bort rum",
+  "Joins it with {room}; the larger room keeps its type": "Slår ihop det med {room}; det större rummet behåller sin typ",
+  "Joins it with the neighbouring room; the larger room keeps its type": "Slår ihop det med grannrummet; det större rummet behåller sin typ",
+  "The whole straight wall line moves; walls joining from the side lengthen or shorten. Hold Alt when grabbing to move only this piece.": "Hela den raka väggen flyttas; väggar som ansluter från sidan blir längre eller kortare. Håll ned Alt när du tar tag för att bara flytta den här delen.",
+  "Whole wall line · Alt: this piece only": "Hela vägglinjen · Alt: bara den här delen",
+  "Removed a room ({place})": "Rum borttaget ({place})",
+  "Removed a room": "Rum borttaget"
 }

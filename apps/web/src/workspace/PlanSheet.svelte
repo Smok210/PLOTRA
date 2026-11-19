@@ -35,7 +35,7 @@
   import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWindow } from '../lib/workspace/floorPlanDto';
   import { WALL_GRID_M, roomDepths, toLocal, wallChain, wallMoveRange, type WallChain } from '../lib/workspace/planWall';
   import { NEW_DOOR } from '../lib/workspace/planRoomEdit';
-  import { canAddWallAny as canAddWall, isRemovableWall } from '../lib/workspace/planGraphOps';
+  import { canAddWallAny as canAddWall, isRemovableWall, roomRemoval } from '../lib/workspace/planGraphOps';
   import { FURNITURE_CATALOG, addPlacement, editId, entryOf, familyOf, modelIds, swapOptions, swapPlacement, type CatalogEntry } from '../lib/workspace/planFurniture';
   import { DOOR_WIDTHS, HABITABLE, WINDOW_AXIS_M, WINDOW_MIN_HEIGHT_M, WINDOW_RATIO, clampOpeningT, clampWindowT, placeNewWindow, rehostTarget, roomDaylight, snapWindowT, snapWindowWidthOkta, stepWindowT, stepWindowWidthOkta, windowPartner, windowWidthChoices } from '../lib/workspace/planOpening';
   import { liveDims } from '../lib/workspace/planLiveDims';
@@ -158,8 +158,9 @@
   };
   /** Türen, Fenster und Möbel, die der letzte Schritt automatisch nachgeführt hat (planAdjust.ts, planCarry.ts, planFit.ts) – gedämpfter Hinweis wie baseNotes */
   const adjustNotes = $derived(building && activeBlock !== null && activeEntry?.ops.length ? planEditor.adjustNotes(building.id, activeBlock) : []);
-  const adjustNoteText = (a: { kind: 'door' | 'window' | 'furniture'; change: 'moved' | 'resized' | 'added' | 'removed' | 'rearranged' | 'flipped' | 'reversed'; delta?: number; from?: number; to?: number; count?: number; newRoom: boolean }): string => {
+  const adjustNoteText = (a: { kind: 'door' | 'window' | 'furniture' | 'wall'; change: 'moved' | 'resized' | 'added' | 'removed' | 'rearranged' | 'flipped' | 'reversed'; delta?: number; from?: number; to?: number; count?: number; newRoom: boolean }): string => {
     const m = (x: number | undefined) => formatNumber(Math.abs(x ?? 0), 2);
+    if (a.kind === 'wall') return t('Leftover wall pieces removed: {n}.', { n: a.count ?? 0 });
     if (a.kind === 'furniture') return a.change === 'rearranged' ? t('Furniture rearranged: {n}.', { n: a.count ?? 0 }) : t('Furniture moved along with the wall: {n}.', { n: a.count ?? 0 });
     if (a.kind === 'door' && a.change === 'flipped') return t('Door hinge switched.');
     if (a.kind === 'door' && a.change === 'reversed') return t('Door now opens into the other room.');
@@ -200,7 +201,8 @@
     if (s.kind === 'wall') {
       const part = parts.find((p) => p.walls.some((w) => w.id === s.id));
       const wall = part?.walls.find((w) => w.id === s.id);
-      const chain = part ? wallChain(part, s.id) : null;
+      // ganze Wandlinie (Stücke, die nur durch seitlich anstoßende Wände getrennt sind), wo der Wandgraph rechnet; Alt beim Ziehen: nur das Stück
+      const chain = part ? wallChain(part, s.id, { line: graphOk(blockIndex, part) }) : null;
       const it = shown.find((x) => x.blockIndex === blockIndex)!;
       if (!part || !wall) return null;
       const dep = chain ? roomDepths(part, it.variant.units, s.id) : { left: null, right: null };
@@ -215,7 +217,10 @@
     const hit = part ? dtoRoomOf(it.variant, part, s.id) : null;
     // neues Fenster: in einer Außenwand des Raums, nahe der zuletzt angeklickten Stelle
     const windowSpot = part && hit ? placeNewWindow(part, it.variant.units, s.id, lastRoomPoint?.roomId === s.id ? lastRoomPoint.q : null) : null;
-    return part && hit ? { kind: 'room' as const, blockIndex, part, id: s.id, room: hit.room, windowSpot } : null;
+    // Raum löschen: mit dem Nachbarn derselben Wohnung verschmelzen, mit dem er die längste löschbare Wand teilt
+    const removal = part && hit ? roomRemoval(part, s.id) : null;
+    const into = removal && 'into' in removal ? (dtoRoomOf(it.variant, part!, removal.into)?.room.label ?? '') : null;
+    return part && hit ? { kind: 'room' as const, blockIndex, part, id: s.id, room: hit.room, windowSpot, removal, into } : null;
   });
   /** Live-Maße zur gerade gezogenen Operation (Wand: lichte Tiefen, Möbel: Wandabstände, Tür/Fenster: Pfeiler) */
   const dims = $derived.by(() => {
@@ -495,9 +500,25 @@
   }
   function removeWallSel() {
     if (sel?.kind !== 'wall' || !sel.removable) return;
-    pushOp(sel.blockIndex, { op: 'wall.remove', id: sel.id });
+    // Wandreste, die danach nichts mehr trennen und nichts tragen, gehen mit (Statuszeile meldet sie)
+    pushOp(sel.blockIndex, { op: 'wall.remove', id: sel.id, clean: true });
     planEditor.selection = null;
   }
+  /** Raum löschen: alle löschbaren Wände zum gewählten Nachbarn als ein Rückgängig-Schritt; der größere Raum bleibt mit seiner Art */
+  function removeRoomSel() {
+    if (sel?.kind !== 'room' || !building || !sel.removal || !('walls' in sel.removal)) return;
+    if (planEditor.pushGroup(building.id, sel.blockIndex, sel.removal.walls.map((id): PlanOp => ({ op: 'wall.remove', id, clean: true })), 'room')) planEditor.selection = null;
+  }
+  /** Grund, warum sich der Raum nicht löschen lässt */
+  const roomRemovalText = (r: { reason: 'nounit' | 'noneighbor' }): string => (r.reason === 'nounit' ? t('The room is not part of an apartment.') : t('The room shares no removable wall with another room of the apartment.'));
+  /** gewählte Wandlinie (beim Ziehen die gegriffene Kette: mit Alt nur das Stück) – hervorgehoben */
+  const selectedLine = $derived.by(() => {
+    void dragging; // `grab` ist kein Zustand: beim Ziehen neu lesen
+    const c = grab?.kind === 'wall' ? grab.chain : sel?.kind === 'wall' ? sel.chain : null;
+    return c?.line ? new Set(c.ids) : null;
+  });
+  /** Wand verschieben: mit der ganzen Wandlinie, wenn die Kette eine ist (planWall.ts wallChain `line`) */
+  const wallMoveOp = (id: string, delta: number, chain: WallChain): PlanOp => ({ op: 'wall.move', id, delta, ...(chain.line ? { line: true } : {}) });
   function addDoorSel() {
     if (sel?.kind !== 'wall' || sel.doorT === null || !building) return;
     const id = newId(sel.blockIndex, 'nd', `door:${sel.id}`);
@@ -586,7 +607,7 @@
     if (Math.abs(dot) < 0.35) return false;
     const [lo, hi] = wallMoveRange(sel.part, sel.chain);
     const delta = Math.round(Math.max(lo, Math.min(hi, Math.sign(dot) * (fine ? NUDGE_FINE_M : WALL_GRID_M))) * 10000) / 10000;
-    if (Math.abs(delta) >= 0.0005) pushOp(sel.blockIndex, { op: 'wall.move', id: sel.id, delta });
+    if (Math.abs(delta) >= 0.0005) pushOp(sel.blockIndex, wallMoveOp(sel.id, delta, sel.chain));
     return true;
   }
   /**
@@ -747,7 +768,7 @@
     const raw = -side * (v - now.depth);
     const [lo, hi] = wallMoveRange(sel.part, sel.chain);
     const delta = Math.round(Math.max(lo, Math.min(hi, raw)) * 1000) / 1000;
-    if (Math.abs(delta) >= 0.0005) pushOp(sel.blockIndex, { op: 'wall.move', id: sel.id, delta });
+    if (Math.abs(delta) >= 0.0005) pushOp(sel.blockIndex, wallMoveOp(sel.id, delta, sel.chain));
   }
   /** Verwerfen fragt im App-Dialog nach (kein nativer confirm: im eingebetteten Browser unsichtbar, sieht fremd aus) */
   let confirmReset = $state(false);
@@ -956,7 +977,7 @@
         apply: (vals, i) => {
           const f = fields[i]!;
           const d = wallDeltaFromDim(c.part, c.variant.units, c.chain, f.key, f.key === 'offset' ? vals[i]! * sg : vals[i]!);
-          return Math.abs(d) >= 0.0005 ? { op: 'wall.move', id: c.id, delta: d } : null;
+          return Math.abs(d) >= 0.0005 ? wallMoveOp(c.id, d, c.chain) : null;
         }
       };
     }
@@ -1213,7 +1234,8 @@
     } else if (kind === 'wall') {
       const part = parts.find((p) => p.walls.some((w) => w.id === id));
       const w = part?.walls.find((x) => x.id === id);
-      const chain = part ? wallChain(part, id) : null;
+      // ganze Wandlinie; mit Alt beim Greifen nur das angeklickte Stück
+      const chain = part ? wallChain(part, id, { line: !e.altKey && graphOk(blockIndex, part) }) : null;
       const p0 = part ? modelPoint(part, e.clientX, e.clientY) : null;
       if (!part || !w || !p0) return true;
       planEditor.selection = { key: planEditKey(building.id, blockIndex), kind, id };
@@ -1297,7 +1319,7 @@
       // senkrecht zur Wand: Anteil der Zeigerbewegung längs der Normalen, gefangen (E1: Achse/Flächen an Endpunkten, Mitten, Fluchten, sonst Raster)
       const r = snapWallDrag({ part: grab.part, chain: grab.chain, geom: grab.geom, p0: grab.p0 }, q, so);
       snap = r.snap;
-      grab.op = Math.abs(r.delta) < 1e-6 ? null : { op: 'wall.move', id: grab.id, delta: r.delta };
+      grab.op = Math.abs(r.delta) < 1e-6 ? null : wallMoveOp(grab.id, r.delta, grab.chain);
     } else if (grab.kind === 'window') {
       const partner = windowPartner(grab.part, grab.f);
       // Mitte auf dem Achsraster der Fassade nach der Generatorregel (Alt: frei wie bisher, mit den Fängen)
@@ -1702,7 +1724,7 @@
         {/each}
         {#if detailed.length}
           <g class="detailed-wrap" class:interim={mode === 'interim'}>
-            <DetailedPlanLayer items={shown} tf={rot} {fs} {px} labels={plan.layers.labels} {order} selectedKey={editing ? null : plan.unitKey} onselect={(k) => (plan.unitKey = k)} edits={editMap} {editing} selectedFp={editing ? (planEditor.selection?.id ?? null) : null} {flagged} />
+            <DetailedPlanLayer items={shown} tf={rot} {fs} {px} labels={plan.layers.labels} {order} selectedKey={editing ? null : plan.unitKey} onselect={(k) => (plan.unitKey = k)} edits={editMap} {editing} selectedFp={editing ? (planEditor.selection?.id ?? null) : null} selectedLine={editing ? selectedLine : null} {flagged} />
             {#if clearance.length}<PlanClearanceLayer shapes={clearance} tf={rot} {px} />{/if}
             {#if dims.length}<PlanLiveDims {dims} tf={rot} {fs} />{/if}
             {#if editing && (rotHandle() || rotMode.active)}<PlanRotateLayer handle={rotHandle()} rotating={rotMode.feedback()} tf={rot} {px} />{/if}
@@ -1869,6 +1891,7 @@
             {:else if nodeHandles}<span class="hint">{t('Drag the end handles to lengthen or turn the wall, the middle or the wall to move it. R rotates it about an end.')}</span>
             {:else if !graphOk(sel.blockIndex, sel.part)}<span class="hint lock" title={t(DRAW_REASON_TEXT.locked)}>{t(DRAW_REASON_TEXT.locked)}</span>
             {:else if sel.chain}<span class="hint">{sel.removable ? t('Drag the wall, type a value or use the arrow keys (62.5 mm, Shift: 1 cm). Del deletes it.') : t('Drag the wall, type a value or use the arrow keys (62.5 mm, Shift: 1 cm).')}</span>{/if}
+            {#if sel.chain?.line && !wl && !lockReason}<span class="hint" title={t('The whole straight wall line moves; walls joining from the side lengthen or shorten. Hold Alt when grabbing to move only this piece.')}>{t('Whole wall line · Alt: this piece only')}</span>{/if}
           {:else if sel?.kind === 'room'}
             {#key sel.id}
               <input class="room-name" type="text" maxlength="80" value={sel.room.label} title={t('Room name')} aria-label={t('Room name')} onchange={(e) => renameRoom(e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
@@ -1879,6 +1902,7 @@
             </select>
             <IconButton size="small" icon="polyline" label={t('Add wall')} description={t('Divides the room with a new interior wall')} placement="bottom" onclick={startWallTool} />
             <IconButton size="small" icon="facade" label={t('Add window')} description={sel.windowSpot ? t('In an exterior wall of the room, near the last click') : t('No room for a window on the exterior walls of this room')} disabled={!sel.windowSpot} placement="bottom" onclick={addWindowSel} />
+            {#if sel.removal}<IconButton size="small" icon="trash" label={t('Delete room')} description={'reason' in sel.removal ? roomRemovalText(sel.removal) : sel.into ? t('Joins it with {room}; the larger room keeps its type', { room: sel.into }) : t('Joins it with the neighbouring room; the larger room keeps its type')} disabled={'reason' in sel.removal} placement="bottom" onclick={removeRoomSel} />{/if}
             {#key `${sel.id}:${activeEntry?.ops.length ?? 0}`}
               <select class="room-type" title={t('Add furniture …')} aria-label={t('Add furniture …')} value="" onchange={(e) => addFurniture(e.currentTarget.value)}>
                 <option value="" disabled>{t('Add furniture …')}</option>

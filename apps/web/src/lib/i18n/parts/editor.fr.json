@@ -348,5 +348,15 @@
   "A bedroom window faces the access gallery.": "La fenêtre d’une chambre donne sur la coursive.",
   "The apartment no longer has a rescue window of the required size.": "Le logement n’a plus de fenêtre de secours de la taille requise.",
   "Door hinge switched.": "Côté des paumelles de la porte inversé.",
-  "Door now opens into the other room.": "La porte s’ouvre désormais dans l’autre pièce."
+  "Door now opens into the other room.": "La porte s’ouvre désormais dans l’autre pièce.",
+  "Leftover wall pieces removed: {n}.": "Restes de cloison supprimés : {n}.",
+  "The room is not part of an apartment.": "La pièce n’appartient à aucun logement.",
+  "The room shares no removable wall with another room of the apartment.": "La pièce ne partage aucune cloison supprimable avec une autre pièce du logement.",
+  "Delete room": "Supprimer la pièce",
+  "Joins it with {room}; the larger room keeps its type": "La réunit avec {room} ; la plus grande pièce garde son type",
+  "Joins it with the neighbouring room; the larger room keeps its type": "La réunit avec la pièce voisine ; la plus grande pièce garde son type",
+  "The whole straight wall line moves; walls joining from the side lengthen or shorten. Hold Alt when grabbing to move only this piece.": "Toute la ligne droite de cloison se déplace ; les cloisons qui s’y raccordent s’allongent ou se raccourcissent. Maintenez Alt en saisissant pour ne déplacer que ce tronçon.",
+  "Whole wall line · Alt: this piece only": "Ligne entière · Alt : ce tronçon seul",
+  "Removed a room ({place})": "Pièce supprimée ({place})",
+  "Removed a room": "Pièce supprimée"
 }

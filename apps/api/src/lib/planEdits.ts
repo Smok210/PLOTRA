@@ -55,9 +55,11 @@ const planOpSchema = z.discriminatedUnion('op', [
   z.object({ ...group, op: z.literal('door.flip'), id, hinge: z.enum(['a', 'b']).optional(), swingInto: id.nullable().optional() }),
   z.object({ ...group, op: z.literal('room.rename'), id, label: z.string().max(L.labelLength).optional(), type: z.string().max(L.typeLength).optional() }),
   // Innenwand senkrecht verschieben (Dok. 52 E2a); Versatz in m, mehr als ein Geschoss breit ist es nie
-  z.object({ ...group, op: z.literal('wall.move'), id, delta: num.refine((n) => Math.abs(n) <= 50, 'must be within ±50 m') }),
-  // Innenwand löschen bzw. einfügen (Dok. 52 E2b); neue Wand mit Punkt auf der Achse und Richtung im Modellrahmen
-  z.object({ ...group, op: z.literal('wall.remove'), id }),
+  // `line`: ganze gerade Wandlinie in der Wohnung (Nutzerbefund 19.11.)
+  z.object({ ...group, op: z.literal('wall.move'), id, delta: num.refine((n) => Math.abs(n) <= 50, 'must be within ±50 m'), line: z.boolean().optional() }),
+  // Innenwand löschen bzw. einfügen (Dok. 52 E2b); neue Wand mit Punkt auf der Achse und Richtung im Modellrahmen. `clean`: Wandreste
+  // gleich mit entfernen
+  z.object({ ...group, op: z.literal('wall.remove'), id, clean: z.boolean().optional() }),
   z.object({
     ...group,
     op: z.literal('wall.add'),

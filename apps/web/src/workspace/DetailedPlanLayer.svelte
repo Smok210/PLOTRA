@@ -29,12 +29,14 @@
     editing?: boolean;
     /** im Bearbeitungsmodus gewähltes Bauteil (Kennung des Modells) */
     selectedFp?: string | null;
+    /** übrige Stücke der gewählten Wandlinie (werden mit verschoben; schwächer hervorgehoben) */
+    selectedLine?: ReadonlySet<string> | null;
     /** Bauteile mit Hinweis aus der schnellen Prüfung */
     flagged?: ReadonlySet<string>;
     /** Blatt-Einheiten je Bildschirmpixel (Auswahlrahmen) */
     px?: number;
   }
-  let { items, tf, fs, labels, furniture = true, order, selectedKey, onselect, edits, editing = false, selectedFp = null, flagged, px }: Props = $props();
+  let { items, tf, fs, labels, furniture = true, order, selectedKey, onselect, edits, editing = false, selectedFp = null, selectedLine = null, flagged, px }: Props = $props();
 
   const P = (p: PtM) => tf(p.x, p.y);
   const d = (ring: PtM[]) => ring.map((p, i) => { const [X, Y] = P(p); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ') + 'Z';
@@ -223,7 +225,7 @@
       {#if editing}
         <!-- Innenwände greifbar (Dok. 52 E2a); Türen und Fenster liegen darüber und bleiben greifbar -->
         {#each wallHits[itemIndex] ?? [] as w (w.id)}
-          <path class="wall-hit" class:pick={editing && !w.lock} data-fp={w.id} data-fp-kind="wall" data-fp-lock={w.lock ?? undefined} data-block={blockIndex} d={d(w.ring)} fill={selectedFp === w.id ? SEL : 'transparent'} fill-opacity={selectedFp === w.id ? 0.55 : 0} stroke="transparent" stroke-width="6" vector-effect="non-scaling-stroke" pointer-events="all" />
+          <path class="wall-hit" class:pick={editing && !w.lock} data-fp={w.id} data-fp-kind="wall" data-fp-lock={w.lock ?? undefined} data-block={blockIndex} d={d(w.ring)} fill={selectedFp === w.id || selectedLine?.has(w.id) ? SEL : 'transparent'} fill-opacity={selectedFp === w.id ? 0.55 : selectedLine?.has(w.id) ? 0.28 : 0} stroke="transparent" stroke-width="6" vector-effect="non-scaling-stroke" pointer-events="all" />
         {/each}
       {/if}
       {#each M.windows as w (w.id)}
