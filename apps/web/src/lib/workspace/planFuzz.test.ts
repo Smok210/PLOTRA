@@ -733,7 +733,7 @@ describe('Randfälle', () => {
       }
     }
     expect(tried).toBeGreaterThan(5);
-  });
+  }, 30_000); // braucht allein ~6 s
 
   it('Trennwand an der Kernwand: bis an die Grenze verschiebbar, darüber hinaus nicht; Kernwand bleibt stehen', () => {
     let seen = 0;
