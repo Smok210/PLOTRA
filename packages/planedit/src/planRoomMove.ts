@@ -52,8 +52,8 @@ const rp = (p: Pt): FpModelPt => [r4(p[0]), r4(p[1])];
 
 /** Hinweis zu einem Kandidaten: Sanitärraum fern vom Schacht bzw. von den bisherigen Nassräumen */
 export type RoomMoveNote = 'shaft';
-/** Grund, warum ein Raum gar nicht gezogen werden kann */
-export type RoomMoveReason = 'nounit' | 'nograph' | 'noneighbor' | 'entrance';
+/** Grund, warum es keine Lage zum Versetzen gibt ('blocked': die bisherige Fläche kann nicht im Nachbarn aufgehen – setzt die Oberfläche nach dem Nachrechnen, apps/web planRoomDrag.ts) */
+export type RoomMoveReason = 'nounit' | 'nograph' | 'noneighbor' | 'entrance' | 'blocked';
 
 export interface RoomSwapCandidate {
   kind: 'swap';
@@ -75,6 +75,8 @@ export interface RoomMoveCandidate {
   walls: { a: FpModelPt; b: FpModelPt; door: boolean }[];
   /** Türen zwischen Ziel und Quelle, vor denen das Rechteck liegt (entfallen: die Quelle geht im Nachbarn auf) */
   dropDoors: string[];
+  /** Raum der Wohnung, an den das Rechteck außer dem Ziel am längsten grenzt (Beschriftung „neben …“), sonst null */
+  next: string | null;
   notes: RoomMoveNote[];
 }
 export type RoomMoveCand = RoomSwapCandidate | RoomMoveCandidate;
@@ -190,7 +192,8 @@ export function roomMoveCandidates(part: FpModel, units: readonly FpUnit[], room
 
   // Versetzen: nur über den Wandgraphen, mit einem Nachbarn, der die bisherige Fläche aufnimmt
   let reason: RoomMoveReason | undefined;
-  const rem = roomRemoval(part, S.id);
+  // die bisherige Fläche geht an den Nachbarn mit der längsten löschbaren Wand – an einen Sanitärraum nur, wenn es keinen anderen gibt
+  const rem = roomRemoval(part, S.id, { avoid: WET_TYPES });
   const removal = 'into' in rem ? rem : null;
   if (entrance.has(S.id)) reason = 'entrance';
   else if (!graphCapable(part, units)) reason = 'nograph';
@@ -270,6 +273,8 @@ function moveSpots(part: FpModel, S: FpModel['rooms'][number], T: FpModel['rooms
       if (spanV && !even((x) => rayDist(ring, at(x, 1e-4), v) + 1e-4, a, b)) continue;
       if (spanU && !even((x) => rayDist(ring, at(1e-4, x), u) + 1e-4, b, a)) continue;
       if (a < minW - 1e-6 || b < minW - 1e-6) continue;
+      // kein schmaler Schlauch: Seitenverhältnis höchstens 1 : 3 (bzw. wie die Quelle)
+      if (Math.max(a, b) / Math.min(a, b) > Math.max(3, 1.25 * Math.exp(ratioS)) + 1e-9) continue;
       const area = a * b;
       if (Math.abs(area - A0) > ROOM_MOVE_AREA_TOL * A0 + 1e-6) continue;
       const rect: Pt[] = [at(0, 0), at(a, 0), at(a, b), at(0, b)];
@@ -305,13 +310,36 @@ function moveSpots(part: FpModel, S: FpModel['rooms'][number], T: FpModel['rooms
       best.set(key, {
         score, c: {
           kind: 'move', target: T.id, rect: rr.map(rp), area: Math.round(area * 100) / 100, a: r4(a), b: r4(b),
-          walls: doorFirst.map((w, k) => ({ a: rp(w.a), b: rp(w.b), door: k === 0 })), dropDoors: cover.drop
+          walls: doorFirst.map((w, k) => ({ a: rp(w.a), b: rp(w.b), door: k === 0 })), dropDoors: cover.drop, next: neighbourOf(part, S, T.id, rr)
         }
       });
     }
     for (const key of ['corner', 'span']) { const x = best.get(key); if (x) out.push(x.c); }
   }
   return out;
+}
+
+/** Raum der Wohnung (nicht T, nicht die Quelle), an den das Rechteck am längsten grenzt: Proben 0,3 m außerhalb seiner Seiten */
+function neighbourOf(part: FpModel, S: FpModel['rooms'][number], tId: string, rect: readonly Pt[]): string | null {
+  const { faces } = graphAndFaces(part.walls as never);
+  const rooms = part.rooms.filter((r) => r.unitId === S.unitId && r.id !== tId && r.id !== S.id).map((r) => ({ id: r.id, f: faceAt(faces, r.at as Pt) }));
+  const count = new Map<string, number>();
+  const cx = rect.reduce((a, p) => a + p[0], 0) / rect.length, cy = rect.reduce((a, p) => a + p[1], 0) / rect.length;
+  for (let i = 0; i < rect.length; i++) {
+    const p = rect[i]!, q = rect[(i + 1) % rect.length]!;
+    const d = unit(sub(q, p));
+    let n: Pt = [-d[1], d[0]];
+    const m = mul(add(p, q), 0.5);
+    if (dot(n, sub(m, [cx, cy])) < 0) n = mul(n, -1);
+    for (let k = 1; k < 10; k++) {
+      const x = add(add(p, mul(sub(q, p), k / 10)), mul(n, 0.3));
+      const hit = rooms.find((r) => r.f && faceAt([r.f], x));
+      if (hit) count.set(hit.id, (count.get(hit.id) ?? 0) + dist(p, q) / 10);
+    }
+  }
+  let best: string | null = null, bl = 0.25;
+  for (const [id, l] of count) if (l > bl + 1e-9 || (Math.abs(l - bl) <= 1e-9 && best !== null && id < best)) { best = id; bl = l; }
+  return best;
 }
 
 /** halbe Stärke (Achse) der Wand gegenüber: vom Punkt p längs d bis zur nächsten Wandachse, minus dem Weg bis zur Fläche */

@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { fixture } from './__fixtures__/fixture';
 import { loadServer, parityDiff } from './__fixtures__/serverParity';
 import { applyPlanOps, checkPlanEdit, reachableRooms, type PlanOp } from './planEdit';
-import { roomDragOps, roomMoveCandidates, type RoomMoveCand, type RoomMoveCandidates } from './planRoomDrag';
+import { roomDragOps, roomDragPlan, roomMoveCandidates, type RoomMoveCand, type RoomMoveCandidates } from './planRoomDrag';
 import type { RoomMoveCandidate } from './planRoomMove';
 import type { FpModel, FpVariant } from './floorPlanDto';
 
@@ -77,6 +77,8 @@ describe('Raum versetzen (Cotta, Abstellraum)', () => {
     const c = moves(plan).find((x) => x.target === 'r24' && touchesX(x, 14.675) && touchesY(x, 8.775))!;
     expect(c).toBeDefined();
     expect(c.walls.length).toBe(2);
+    // Beschriftung „in der Ecke neben Bad“
+    expect(c.next).toBe('r21');
     const res = step([], plan, c, 'g1:roommove');
     expect(res.r.skipped).toBe(0);
     const fresh = res.part.rooms.find((x) => x.type === 'ABSTELL' && x.unitId === U)!;
@@ -130,6 +132,15 @@ describe('ungültige Ziele werden nicht angeboten', () => {
   });
   it('Schlafen ↔ Abstellraum: nicht angeboten (Abstellraum ohne Fenster, zu klein)', () => {
     expect(roomMoveCandidates(part, units, 'r24').candidates.some((c) => c.kind === 'swap' && c.target === 'r20')).toBe(false);
+  });
+  it('Flur, über den andere Räume erschlossen sind (Wohnung u1): Verbinden gesperrt – keine Lagen, Tauschen bleibt', () => {
+    expect(moves(roomMoveCandidates(part, units, 'r5')).length).toBeGreaterThan(0);
+    const plan = roomDragPlan(base, [], part, units, 'r5');
+    expect(plan.reason).toBe('blocked');
+    expect(moves(plan)).toEqual([]);
+    expect(plan.candidates.every((c) => c.kind === 'swap')).toBe(true);
+    // der Abstellraum dort lässt sich versetzen
+    expect(moves(roomDragPlan(base, [], part, units, 'r1')).length).toBeGreaterThan(0);
   });
   it('Treppenhaus und fremde Wohnung: keine Kandidaten', () => {
     const core = part.rooms.find((r) => !r.unitId)!;

@@ -18,6 +18,7 @@ import { drawFromModel } from './planModelDraw';
 import { canAddWallAny as canAddWall, graphCapable, graphNodes, isRemovableWall, roomRemoval, wallAddLine } from './planGraphOps';
 import { withEditedMetrics } from './planMetrics';
 import { transferOps } from './planEditor.svelte';
+import { roomDragOps, roomDragPlan } from './planRoomDrag';
 import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelPt, type FpUnit, type FpVariant, type PtM } from './floorPlanDto';
 import { loadServer, parityDiff } from './__fixtures__/serverParity';
 
@@ -68,7 +69,11 @@ const OPS = [...OPS_BASE, 'wall.draw', 'node.move', 'wall.split'] as const;
  * 19.11.); eigene Folgen
  */
 const OPS_LINE = [...OPS, 'wall.line', 'wall.clean', 'room.remove'] as const;
-type Kind = (typeof OPS_LINE)[number];
+/** mit „Raum versetzen“ und „Räume tauschen“ (Nutzerwunsch 20.11.; dieselbe Kandidatensuche wie die Oberfläche, planRoomDrag.ts) */
+const OPS_ROOM = [...OPS_LINE, 'room.move', 'room.swap', 'room.move', 'room.swap'] as const;
+type Kind = (typeof OPS_ROOM)[number];
+/** angebotene Ziele, die beim Übernehmen nicht greifen (die Oberfläche böte sie an, pushGroup lehnte ab) – für die Prüfung unten */
+const roomOffered: { kind: string; ops: PlanOp[]; seq: PlanOp[] }[] = [];
 /** rechnet die Oberfläche das Teilstück über den Wandgraphen? (PlanSheet.svelte graphOk: Ausgangsfassung) – sonst keine Wandlinie */
 const graphOkMemo = new WeakMap<FpVariant, boolean[]>();
 function graphOk(ctx: Ctx, part: FpModel): boolean {
@@ -208,6 +213,19 @@ function genOp(rnd: Rnd, ctx: Ctx, kind: Kind): PlanOp | PlanOp[] | null {
       const group = `g${ctx.ops.length + 1}:room`;
       const ops: PlanOp[] = plan.walls.map((id) => ({ op: 'wall.remove', id, clean: true, group }));
       return applyPlanOps(ctx.base, [...ctx.ops, ...ops]).skipped ? null : ops;
+    }
+    case 'room.move':
+    case 'room.swap': {
+      // wie PlanSheet applyRoomCand: Kandidaten des Raums, eins gewählt, Operationen samt Einrichtung als Gruppe (pushGroup)
+      const r = pick(rnd, part.rooms.filter((x) => x.unitId));
+      const plan = r ? roomDragPlan(ctx.base, ctx.ops, part, units, r.id) : null;
+      const c = plan ? pick(rnd, plan.candidates.filter((x) => x.kind === (kind === 'room.move' ? 'move' : 'swap'))) : undefined;
+      if (!plan || !c) return null;
+      const group = `g${ctx.ops.length + 1}:${kind === 'room.move' ? 'roommove' : 'roomswap'}`;
+      const ops = roomDragOps(ctx.base, ctx.ops, part, units, plan, c, (k, i) => newId(ctx, k === 'wall' ? 'nw' : 'nf', `room:${plan.source}:${c.target}:${k}:${i}`)).map((o) => ({ ...o, group }));
+      if (!ops.length) return null;
+      if (applyPlanOps(ctx.base, [...ctx.ops, ...ops]).skipped) { roomOffered.push({ kind, ops, seq: [...ctx.ops] }); return null; }
+      return ops;
     }
     case 'wall.add': {
       const r = pick(rnd, part.rooms.filter((x) => x.unitId));
@@ -416,11 +434,22 @@ function checkStep(base: FpVariant, before: PlanEditResult, after: PlanEditResul
     }, 0) + Math.max(0, u1.rooms.length - u0.rooms.length) * 0.02;
   };
   let total = 0, slack = 0;
+  // Raum versetzen bzw. tauschen (Gruppe): Bilanz über die ganze Gruppe – neue Wände −, verschwundene +; Tauschen ändert keine Fläche
+  const roomGroup = /:(roommove|roomswap)$/.exec(op.group ?? '')?.[1];
+  const wallsOf = (r: PlanEditResult) => new Map(r.parts!.flatMap((p) => p.walls).map((w) => [w.id, w] as const));
+  const bandOf = (ws: FpModel['walls']) => ws.reduce((sum, w) => sum + (Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) + w.thickness) * (w.thickness + 0.004), 0);
   for (const [ix, a1] of s1) {
     const d = a1 - (s0.get(ix) ?? 0);
     total += d;
     slack += recalc(ix);
-    if (op.op === 'wall.move') {
+    if (roomGroup === 'roomswap') {
+      expect(Math.abs(d), `${where} Fläche Wohnung ${ix} ändert sich beim Tauschen`).toBeLessThan(1e-9);
+    } else if (roomGroup === 'roommove') {
+      const w0 = wallsOf(before), w1 = wallsOf(after);
+      const added = [...w1.values()].filter((w) => !w0.has(w.id)), gone = [...w0.values()].filter((w) => !w1.has(w.id));
+      expect(d, `${where} Fläche Wohnung ${ix} nach Versetzen`).toBeGreaterThanOrEqual(-(bandOf(added) + 0.03 * Math.max(1, added.length) + recalc(ix)));
+      expect(d, `${where} Fläche Wohnung ${ix} nach Versetzen`).toBeLessThanOrEqual(bandOf(gone) + 0.03 * Math.max(1, gone.length) + recalc(ix));
+    } else if (op.op === 'wall.move') {
       // nur um die Bänder der angeschlossenen Wände, die länger bzw. kürzer werden
       const w = before.parts!.flatMap((p) => p.walls).find((x) => x.id === op.id)!;
       if (w.kind === 'innen' && sidesMapped(before, op.id, op.line === true)) expect(Math.abs(d), `${where} Fläche Wohnung ${ix} ändert sich beim Verschieben einer Innenwand um ${d}`).toBeLessThan(attachedBand(before, op.id, op.delta, op.line === true) + recalc(ix) + 0.02);
@@ -649,6 +678,23 @@ describe('Fuzz: Wandlinie, Wandreste, Raum löschen', () => {
       if (process.env.FUZZ_STATS) console.log(name, JSON.stringify(stats));
       for (const k of ['wall.line', 'room.remove']) expect(stats.applied[k] ?? 0, `${name} ${k}`).toBeGreaterThan(0);
     }, 180_000);
+  }
+});
+
+// Nutzerwunsch 20.11.: Raum versetzen bzw. tauschen – jede angebotene Lage greift, danach gelten alle Invarianten
+describe('Fuzz: Raum versetzen und tauschen', () => {
+  for (const name of ['planModel-cotta', 'planModel-zeile-neustadt', 'planModel-staging-848a', 'planModel-laubengang', 'planModel-gerade'] as const) {
+    it(`${name}: ${SEQS * RUNS} Folgen à 10–40 Schritte`, () => {
+      const base = deepFreeze(fixture(name));
+      danglingInBase = dangling(base);
+      const stats: Stats = { applied: {}, rejected: {}, unexpectedSkip: {} };
+      const seed0 = [...name].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0, 2166136261) ^ 0x2a0c11;
+      roomOffered.length = 0;
+      for (let s = 0; s < SEQS * RUNS; s++) runSequence(base, (seed0 + s * 7919) >>> 0, stats, OPS_ROOM);
+      if (process.env.FUZZ_STATS) console.log(name, JSON.stringify(stats));
+      expect(roomOffered.map((x) => `${x.kind} ${JSON.stringify(x.seq)} + ${JSON.stringify(x.ops)}`), `${name}: angeboten, greift nicht`).toEqual([]);
+      for (const k of ['room.move', 'room.swap']) expect(stats.applied[k] ?? 0, `${name} ${k}`).toBeGreaterThan(0);
+    }, 240_000);
   }
 });
 

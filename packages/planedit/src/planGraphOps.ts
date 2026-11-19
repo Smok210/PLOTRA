@@ -143,9 +143,10 @@ export function wallRests(part: FpModel, prior: FpModel): string[] {
 /**
  * Raum löschen (mit einem Nachbarraum derselben Wohnung verschmelzen): Nachbar, mit dem er die längste löschbare Wand teilt (bei
  * Gleichstand die größere gemeinsame Länge); alle löschbaren Wände zwischen beiden, die längste zuerst. Der größere Raum bleibt
- * (graphRemoveWall), mit ihm seine Art. Ohne solchen Nachbarn ein Grund (Kennung für reasons.ts).
+ * (graphRemoveWall), mit ihm seine Art. Ohne solchen Nachbarn ein Grund (Kennung für reasons.ts). `avoid`: Raumarten, die nur zum Zug
+ * kommen, wenn kein anderer Nachbar in Frage kommt (Raum versetzen: die Fläche eines Abstellraums soll nicht ans Bad gehen)
  */
-export function roomRemoval(part: FpModel, roomId: string): { into: string; walls: string[] } | { reason: 'nounit' | 'noneighbor' } {
+export function roomRemoval(part: FpModel, roomId: string, opts: { avoid?: ReadonlySet<string> } = {}): { into: string; walls: string[] } | { reason: 'nounit' | 'noneighbor' } {
   const r = part.rooms.find((x) => x.id === roomId);
   if (!r?.unitId) return { reason: 'nounit' };
   const by = new Map<string, { id: string; len: number }[]>();
@@ -172,10 +173,11 @@ export function roomRemoval(part: FpModel, roomId: string): { into: string; wall
     if ([...sides(w)].some((x) => x !== roomId && x !== other)) continue;
     by.set(other, [...(by.get(other) ?? []), { id: w.id, len: Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) }]);
   }
-  let best: { into: string; max: number; sum: number; walls: { id: string; len: number }[] } | null = null;
+  let best: { into: string; max: number; sum: number; walls: { id: string; len: number }[]; avoided: boolean } | null = null;
   for (const [into, ws] of by) {
     const max = Math.max(...ws.map((x) => x.len)), sum = ws.reduce((s, x) => s + x.len, 0);
-    if (!best || max > best.max + 1e-6 || (Math.abs(max - best.max) <= 1e-6 && sum > best.sum + 1e-6)) best = { into, max, sum, walls: ws };
+    const avoided = !!opts.avoid?.has(part.rooms.find((x) => x.id === into)?.type ?? '');
+    if (!best || (best.avoided && !avoided) || (best.avoided === avoided && (max > best.max + 1e-6 || (Math.abs(max - best.max) <= 1e-6 && sum > best.sum + 1e-6)))) best = { into, max, sum, walls: ws, avoided };
   }
   if (!best) return { reason: 'noneighbor' };
   return { into: best.into, walls: [...best.walls].sort((a, b) => b.len - a.len || (a.id < b.id ? -1 : 1)).map((x) => x.id) };
