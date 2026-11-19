@@ -11,6 +11,13 @@
 // wieder, wenn seine lichte Fläche (minus Vorsatzschalen) zu einer der Fassungen passt – für 3 heißt das: dieselbe Fläche wie
 // „Achsring minus Wandkörper des Modells“ (Konvention des Generators für Stufen 1/2, unabhängig davon, ob das Modell geschlossen
 // ist). Unveränderte Räume behalten ohnehin Polygon und Fläche des Generators; ein geänderter Raum bekommt die Fläche aus den Wänden.
+//
+// Altpläne (DTO 29, Stufe 2 vor G3; ältere rechtwinklige Pläne): die Modellfläche kommt aus der Teilung und weicht von den eigenen
+// Wänden um bis zu 49 dm² ab (Flur, dessen Teilungsfläche nicht bis zur Wand reicht), Wand- und Teilungsfläche passen also zu keiner
+// Fassung. Bestätigen die Wände die Ableitung (Fassung 3) und bleibt die Abweichung in einem engen Rahmen (höchstens 60 dm² bzw.
+// 20 % – sonst läuft die Fläche durch eine fehlende Wand aus), gilt die Abweichung als Ausgangsfehler des Generators
+// (Basisabweichung, `by: 'base'`): der Raum rechnet über den Wandgraphen statt mit Polygonen, ändert ihn eine Operation, bekommt er
+// Fläche und Polygon aus den Wänden – ohne den Streifen, den ein unbeteiligtes Polygon der Variante belegt (sync.ts).
 
 import polygonClipping from 'polygon-clipping';
 import type { FpModel, FpUnit, PtM } from '../floorPlanDto.js';
@@ -76,6 +83,9 @@ export function bodyClearArea(walls: readonly WallBody[], f: Face): number | nul
 // ---- Vergleich ----
 const BODY_SLACK_M2 = 0.03;
 const BODY_SLACK_REL = 0.01;
+/** Basisabweichung (Altpläne): Ableitung höchstens so weit neben der Fläche des Generators (größte bekannte: 49 dm², Flur Stufe 2) */
+export const BASE_SLACK_M2 = 0.6;
+export const BASE_SLACK_REL = 0.2;
 const areaB = (poly: readonly PtM[]): number => Math.abs(signedArea(poly.map((q) => [q.x, q.y] as Pt)));
 
 export interface RoomMatch {
@@ -86,8 +96,10 @@ export interface RoomMatch {
   model: number;
   dto: number | null;
   body: number | null;
-  /** passende Fassung */
-  by?: 'model' | 'dto' | 'body';
+  /** passende Fassung; 'base': nur die Wände bestätigen die Ableitung, die Fläche des Generators weicht ab (Altplan) */
+  by?: 'model' | 'dto' | 'body' | 'base';
+  /** Basisabweichung (nur `by: 'base'`): abgeleitete minus Fläche des Generators (Polygon der Variante, sonst Modellfläche), m² */
+  base?: number;
 }
 
 /**
@@ -108,5 +120,12 @@ export function matchRoom(part: Pick<FpModel, 'walls' | 'linings'>, room: { area
   // Außenwände an der Gebäudefuge: höchstens 1 %, mindestens 3 dm²) – sonst fehlt im Modell eine Wand (Fläche läuft aus)
   const plausible = [room.areaM2, dto].some((ref) => ref !== null && Math.abs(area - ref) <= Math.max(BODY_SLACK_M2, ref * BODY_SLACK_REL));
   if (near(body) && plausible) return { ok: true, area, model: room.areaM2, dto, body, by: 'body' };
+  // Altplan: die Wände bestätigen die Ableitung (wie oben höchstens 1 %, mindestens 3 dm²), die Fläche des Generators liegt im Rahmen
+  // der Basisabweichung – Ausgangsfehler des Generators statt fehlender Wand
+  const confirmed = body !== null && Math.abs(area - body) <= Math.max(tol, BODY_SLACK_M2, body * BODY_SLACK_REL);
+  const ref = dto ?? room.areaM2;
+  if (confirmed && ref > 0 && Math.abs(area - ref) <= Math.max(BASE_SLACK_M2, ref * BASE_SLACK_REL)) {
+    return { ok: true, area, model: room.areaM2, dto, body, by: 'base', base: area - ref };
+  }
   return { ok: false, area, model: room.areaM2, dto, body };
 }

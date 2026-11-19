@@ -17,7 +17,7 @@ import type { FpModel, FpModelPt, FpModelWall, FpUnit, FpUnitType, PtM } from '.
 import { dist, dot, onSeg, pointInRing, r4, ringDist, signedArea, sub, unit, type Pt } from './geom.js';
 import { cloneGraph, wallEnds, type GWall, type WallGraph } from './graph.js';
 import { deriveFaces, faceContains, faceSeed, graphAndFaces, type Face } from './faces.js';
-import { matchRoom, minusLinings } from './match.js';
+import { BASE_SLACK_M2, BASE_SLACK_REL, matchRoom, minusLinings } from './match.js';
 import { clearOpFailure, opFailure } from './ops.js';
 import { furnitureFrame, frameToModel } from '@plotra/engine/clearances';
 
@@ -121,12 +121,21 @@ export interface GraphEditResult {
   merged: { keep: string; drop: string }[];
   /** geteilte Räume: alter Raum → neuer Raum */
   split: { from: string; to: string }[];
+  /**
+   * geänderte Räume eines Altplans mit Basisabweichung (planGraph/match.ts): ihre Fläche des Generators passte nicht zu den Wänden,
+   * sie rechnen trotzdem über den Graphen und haben jetzt Fläche und Polygon aus den Wänden (ohne Streifen, die unbeteiligte
+   * Polygone der Variante belegen); `base` = abgeleitete minus bisherige Fläche vor der Operation (m²)
+   */
+  based?: { id: string; base: number }[];
 }
 
 /** abgeleitete Fläche passt zum Raum (Modellfläche bzw. Polygon der Variante), wenn sie so wenig abweicht */
 const MATCH_M2 = 0.01;
 /** neue Operationen (ohne Rückfall): bis 2 dm² (Rundung der Generator-Flächen) */
 const TOLERANT_M2 = 0.02;
+/** Basisabweichung: Überdeckung eines unbeteiligten Polygons der Variante, ab der der Raum den Streifen abgibt */
+const BASE_OVERLAP_M2 = 0.005;
+const closeB = (r: readonly PtM[]): [number, number][] => [...r, r[0]!].map((q) => [q.x, q.y] as [number, number]);
 /**
  * dieselbe Fläche: gleiche Fläche (±1 dm²·10⁻²), gleich viele Löcher, jede Ecke höchstens 1 mm neben dem Rand der anderen (eine
  * zusätzliche Ecke auf einer Kante – Teilungspunkt, Stoß zweier Wandkörper – ändert die Fläche nicht)
@@ -194,10 +203,16 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
   const unitInvolved = involved.filter((r) => !!r.unitId);
   // die abgeleitete Fläche muss zum bisherigen Raum passen (Polygon der Variante bzw. Modellfläche) – sonst fehlt im Modell eine
   // Wand oder der Raum ist anders geschnitten (Treppenraum, Keil), und die Ableitung würde ihn verfälschen
+  // Altplan (Basisabweichung): die Wände bestätigen die Ableitung, die Fläche des Generators weicht als Ausgangsfehler ab – der Raum
+  // rechnet über den Graphen; erst eine weitere Abweichung (Fläche läuft durch eine fehlende Wand aus) lehnt ab
+  const based: { id: string; base: number }[] = [];
+  /** Räume mit Basisabweichung: Polygon der Variante ohne den Streifen, den unbeteiligte Polygone belegen (siehe unten) */
+  const clipped = new Map<Face, PtM[]>();
   for (const r of unitInvolved) {
     const h = units.length ? dtoRoomIndex(units, part.frame, r.at as Pt) : null;
     const m = matchRoom(part, r, faceOf0.get(r.id)!, h ? units[h.ui]!.rooms[h.ri]!.polygon : null, opts.tolerant ? TOLERANT_M2 : MATCH_M2);
     if (!m.ok) return fail(`mismatch:${r.id}:${m.area.toFixed(2)}/${r.areaM2.toFixed(2)}`);
+    if (m.by === 'base') based.push({ id: r.id, base: r4(m.base!) });
   }
   // Nachfolger: Paare (Raum, neue Fläche) nach Überdeckung absteigend; jede Fläche und jeder Raum einmal (der Raum, der eine Fläche
   // am meisten überdeckt, setzt sich in ihr fort); übrige Räume gehen in der Fläche auf, die sie am meisten überdecken (verbunden)
@@ -302,6 +317,26 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
       const h = dtoRoomIndex(units, part.frame, r.at as Pt);
       if (h && used.has(`${h.ui}:${h.ri}`)) return fail(`shared:${r.id}`);
     }
+    // Basisabweichung: die Fläche des Generators hält die Teilung, nicht die Wände (z. B. Grenze an einer virtuellen Wand anders
+    // gezogen, Nachbarpolygon nach einer Polygonrechnung versetzt). Der Raum aus den Wänden überließe sonst einen Streifen doppelt:
+    // er gibt ab, was unbeteiligte Polygone der Variante schon belegen – deren Fläche bleibt, Polygon und Fläche passen zusammen.
+    // Wäre das mehr als die Basisabweichung zulässt, stimmen Variante und Wände nicht überein: Rückfall wie bisher
+    if (based.length) {
+      const others = units.flatMap((u, ui) => u.rooms.flatMap((x, ri) => (used.has(`${ui}:${ri}`) || x.polygon.length < 3 ? [] : [[closeB(x.polygon)]])));
+      for (const [f, id] of roomOfFace) {
+        const poly = ringB(part.frame, minusLinings(part, f).ring);
+        if (poly.length < 3) continue;
+        const a0 = areaB(poly);
+        let mp: MP;
+        try { mp = polygonClipping.difference([closeB(poly)] as never, ...(others as never[])) as MP; } catch { continue; }
+        let best: [number, number][] | null = null, ba = 0;
+        for (const pg of mp) { const a = Math.abs(signedArea(pg[0] as Pt[])); if (a > ba) { ba = a; best = pg[0]!; } }
+        if (!best || a0 - ba <= BASE_OVERLAP_M2) continue;
+        if (a0 - ba > Math.max(BASE_SLACK_M2, a0 * BASE_SLACK_REL)) return fail(`mismatch:${id}:overlap`);
+        const ring = best.slice(0, -1).map(([x, y]) => ({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 }));
+        clipped.set(f, signedArea(ring.map((q) => [q.x, q.y] as Pt)) >= 0 ? ring : ring.reverse());
+      }
+    }
   }
 
   // ---- Wände schreiben ----
@@ -314,7 +349,7 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
   for (const [f, id] of roomOfFace) {
     // Fläche aus dem ausgegebenen Polygon (auf Millimeter, bereinigt): Fläche und Polygon passen immer zusammen
     const ml = minusLinings(part, f);
-    const poly = ringB(part.frame, ml.ring);
+    const poly = clipped.get(f) ?? ringB(part.frame, ml.ring);
     geo.set(id, { ring: ml.ring, area: areaB(poly), f, poly });
   }
   const hasWindowIn = (f: Face): boolean => part.windows.some((w) => { const x = part.walls.find((y) => y.id === w.wallId); if (!x) return false; const p = wallPt(x, w.t, 0); return [1, -1].some((s) => faceContains(f, wallPt(x, w.t, s * (x.thickness / 2 + 0.05)))) && !!p; });
@@ -390,7 +425,7 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
       return { ...u, rooms: rs, polygon: outline, unitType: nextUnitType(u, rs) };
     });
   }
-  return { units: next, touched, newRooms: newFaces.map((n) => n.id), merged, split };
+  return { units: next, touched, newRooms: newFaces.map((n) => n.id), merged, split, ...(based.length ? { based } : {}) };
 }
 
 const r3 = (n: number): number => Math.round(n * 1000) / 1000;

@@ -37,9 +37,10 @@ export interface GraphOpOut { units: FpUnit[]; touched: string[]; res: GraphEdit
 /**
  * Rechnet das Teilstück über den Wandgraphen? Ja, wenn jeder Wohnraum allein in einer Fläche liegt. Ob die Fläche zum Raum passt
  * (lichte Fläche ohne Vorsatzschalen ≤ 1 dm² neben Modellfläche, Polygon der Variante oder Fläche zwischen den Wandkörpern,
- * planGraph/match.ts), prüft jede Operation für die Räume, die sie ändert: weicht einer ab (ältere Pläne mit Lücken im Modell),
- * rechnen die bisherigen Wand-Operationen dort mit Polygonen (planWall.ts/planRoomEdit.ts), die neuen lehnen ab. Unveränderte Räume
- * behalten ohnehin Polygon und Fläche des Generators.
+ * planGraph/match.ts), prüft jede Operation für die Räume, die sie ändert. Altpläne (DTO 29), deren Teilungsfläche von den eigenen
+ * Wänden abweicht, rechnen ebenfalls über den Graphen, solange die Wände die Ableitung bestätigen (Basisabweichung, höchstens
+ * 60 dm² bzw. 20 %); weicht ein Raum weiter ab, rechnen die bisherigen Wand-Operationen dort mit Polygonen
+ * (planWall.ts/planRoomEdit.ts), die neuen lehnen ab. Unveränderte Räume behalten ohnehin Polygon und Fläche des Generators.
  */
 export function graphCapable(part: FpModel, units: readonly FpUnit[]): boolean {
   return !graphMismatches(part, units).some((m) => m.why !== 'area');
@@ -47,9 +48,21 @@ export function graphCapable(part: FpModel, units: readonly FpUnit[]): boolean {
 
 /** Räume, die der Graph nicht wiedergibt (leer = Graph fähig), mit Grund – für Tests und Diagnose */
 export function graphMismatches(part: FpModel, units: readonly FpUnit[]): { roomId: string; why: 'noface' | 'shared' | 'area'; area?: number; ref?: number }[] {
+  return roomChecks(part, units).filter((c): c is ReturnType<typeof graphMismatches>[number] => c.why !== 'base');
+}
+
+/**
+ * Räume eines Altplans, deren Fläche des Generators nicht zu den eigenen Wänden passt, die der Graph aber trotzdem wiedergibt
+ * (Basisabweichung, planGraph/match.ts): abgeleitete Fläche, Bezug (Polygon der Variante bzw. Modellfläche) und Differenz
+ */
+export function graphBaseDeviations(part: FpModel, units: readonly FpUnit[]): { roomId: string; area: number; ref: number; base: number }[] {
+  return roomChecks(part, units).flatMap((c) => (c.why === 'base' ? [{ roomId: c.roomId, area: c.area!, ref: c.ref!, base: c.base! }] : []));
+}
+
+function roomChecks(part: FpModel, units: readonly FpUnit[]): { roomId: string; why: 'noface' | 'shared' | 'area' | 'base'; area?: number; ref?: number; base?: number }[] {
   const { faces } = graphAndFaces(part.walls as never);
   const seen = new Set<unknown>();
-  const out: ReturnType<typeof graphMismatches> = [];
+  const out: ReturnType<typeof roomChecks> = [];
   for (const r of part.rooms) {
     if (!r.unitId) continue;
     const f = faceAt(faces, r.at as Pt);
@@ -59,6 +72,7 @@ export function graphMismatches(part: FpModel, units: readonly FpUnit[]): { room
     const h = units.length ? dtoRoomIndex(units, part.frame, r.at as Pt) : null;
     const m = matchRoom(part, r, f, h ? units[h.ui]!.rooms[h.ri]!.polygon : null, 0.01);
     if (!m.ok) out.push({ roomId: r.id, why: 'area', area: m.area, ref: m.model });
+    else if (m.by === 'base') out.push({ roomId: r.id, why: 'base', area: m.area, ref: m.dto ?? m.model, base: m.base! });
   }
   return out;
 }

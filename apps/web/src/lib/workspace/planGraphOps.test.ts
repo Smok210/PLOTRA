@@ -4,11 +4,16 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { applyPlanOps, compactOps, dtoRoomOf, type PlanOp } from './planEdit';
-import { graphCapable, graphMismatches, graphNodes, wallAddLine } from './planGraphOps';
+import { graphBaseDeviations, graphCapable, graphDrawWall, graphMismatches, graphMoveWall, graphNodes, graphRemoveWall, wallAddLine, wallMoveAny } from './planGraphOps';
 import { moveWall as legacyMoveWall, isEditableWall, polyArea, wallChain, wallMoveRange, WALL_GRID_M } from './planWall';
 import { addWall as legacyAddWall, isRemovableWall as legacyRemovable, removeWall as legacyRemoveWall } from './planRoomEdit';
 import { buildGraph, hostOf } from '../planGraph/graph';
 import { lastGraphFailure } from '../planGraph/sync';
+import { faceAt, graphAndFaces } from '../planGraph/faces';
+import { minusLinings } from '../planGraph/match';
+import { graphFailure } from '../planGraph/reasons';
+import { fixture } from './__fixtures__/fixture';
+import polygonClipping from 'polygon-clipping';
 import type { FpModel, FpModelPt, FpVariant } from './floorPlanDto';
 import { transferOps } from './planEditor.svelte';
 import { describeOps } from './planOpLabels';
@@ -39,11 +44,12 @@ describe('Wandgraph im Editor', () => {
         expect(graphCapable(p, v.units ?? []), name).toBe(true);
         const mm = graphMismatches(p, v.units ?? []);
         // Stufe 2 (DTO 29, vor G3): das Modell hat Lücken (Wände bis 9 cm neben ihrem Knoten), die Modellflächen kommen aus der Teilung
-        // und weichen von den eigenen Wänden um 0,6–49 dm² ab (r10 Flur: Fläche der Teilung reicht nicht bis zur Wand). Der Graph
-        // schließt die Lücken; diese vier Räume behalten Polygon und Fläche des Generators, solange keine Operation sie ändert –
-        // Operationen, die sie ändern, rechnen dort mit Polygonen (wall.move/remove/add) bzw. werden abgelehnt (neue Operationen).
-        if (name === 'planModel-stufe2') expect(mm.map((m) => m.roomId).sort()).toEqual(['r10', 'r13', 'r18', 'r9']);
-        else expect(mm, name).toEqual([]);
+        // und weichen von den eigenen Wänden um 6–49 dm² ab (r10 Flur: Fläche der Teilung reicht nicht bis zur Wand). Der Graph
+        // schließt die Lücken, die Wände bestätigen die Ableitung: Basisabweichung, die Räume rechnen trotzdem über den Graphen
+        // (siehe „Altpläne“ unten)
+        expect(mm, name).toEqual([]);
+        const base = graphBaseDeviations(p, v.units ?? []).map((m) => m.roomId).sort();
+        expect(base, name).toEqual(name === 'planModel-stufe2' ? ['r10', 'r13', 'r18', 'r9'] : []);
       }
     }
   });
@@ -274,4 +280,120 @@ describe('bisherige Operationen: Graph = bisherige Polygonrechnung', () => {
       }
     });
   }
+});
+
+/** lichte Fläche eines Raums aus den Wänden (ohne Vorsatzschalen) */
+function wallArea(p: FpModel, roomId: string): number {
+  const r = p.rooms.find((x) => x.id === roomId)!;
+  return minusLinings(p, faceAt(graphAndFaces(p.walls as never).faces, r.at as [number, number])!).area;
+}
+
+describe('Altpläne: Fläche des Generators weicht von den Wänden ab (Basisabweichung statt Polygonrechnung)', () => {
+  // Stufe 2 (DTO 29, Variante ohne Wohnungen): Flächen der Teilung gegen Wände – r9 Diele 6,58/6,70, r10 Flur 2,69/3,18,
+  // r13 WC 2,03/1,97, r18 Diele 8,10/7,88. Vorher lehnte der Raumvergleich sie ab (mismatch), wall.move/remove/add rechneten dort mit
+  // Polygonen, wall.draw/split/node.move gingen nicht.
+  const stufe2 = load('planModel-stufe2');
+  const s2 = (): FpModel => clone(part(stufe2));
+  // rechtwinkliger Altplan aus der lokalen Datenbank (mit Wohnungen der Variante): Diele r2 Teilung 8,20 m², Wände 8,30 m² (1,2 %)
+  const alt = fixture('planModel-alt-diele');
+
+  it('Stufe 2: r9/r10/r13/r18 mit Basisabweichung, keine Ablehnung mehr', () => {
+    const base = new Map(graphBaseDeviations(part(stufe2), []).map((m) => [m.roomId, m.base]));
+    expect(base.get('r9')).toBeCloseTo(0.115, 2);
+    expect(base.get('r10')).toBeCloseTo(0.492, 2);
+    expect(base.get('r13')).toBeCloseTo(-0.061, 2);
+    expect(base.get('r18')).toBeCloseTo(-0.22, 2);
+    expect(graphMismatches(part(stufe2), [])).toEqual([]);
+  });
+
+  it('Stufe 2: Verschieben, Löschen und freie Wand an diesen Räumen über den Graphen; Fläche danach aus den Wänden', () => {
+    // Flur r10: Wand w24 verschieben – über den Graphen, kein Rückfall
+    let p = s2();
+    const a0 = wallArea(p, 'r10');
+    const mv = graphMoveWall(p, [], 'w24', 0.1);
+    expect(mv, lastGraphFailure ?? '').not.toBeNull();
+    expect(mv!.res.based).toEqual([{ id: 'r10', base: expect.closeTo(0.492, 2) as unknown as number }]);
+    const r10 = p.rooms.find((r) => r.id === 'r10')!;
+    expect(r10.areaM2).toBeCloseTo(wallArea(p, 'r10'), 2);
+    expect(Math.abs(r10.areaM2 - a0)).toBeGreaterThan(0.05);
+    // dieselbe Operation über die Weiche: Graph, kein Grund gesetzt (vorher: mismatch → Polygonrechnung)
+    p = s2();
+    expect(wallMoveAny(p, [], 'w24', 0.1, true)).not.toBeNull();
+    expect(lastGraphFailure).toBeNull();
+    // Diele r9 und Flur r10: Wand w32 löschen
+    p = s2();
+    const rm = graphRemoveWall(p, [], 'w32');
+    expect(rm, lastGraphFailure ?? '').not.toBeNull();
+    expect(rm!.res.based!.map((b) => b.id).sort()).toEqual(['r10', 'r9']);
+    // freie Wand quer durch jeden der vier Räume: Teilung, Bilanz gegen die Fläche aus den Wänden (nicht die der Teilung)
+    for (const [id, deg] of [['r9', 8], ['r10', 8], ['r13', 8], ['r18', 98]] as const) {
+      p = s2();
+      const r = p.rooms.find((x) => x.id === id)!;
+      const before = wallArea(p, id);
+      const line = wallAddLine(p, { roomId: id, p: r.at, angle: deg })!;
+      const out = graphDrawWall(p, [], { id: 'nw', a: line.a, b: line.b });
+      expect(out, `${id} ${lastGraphFailure}`).not.toBeNull();
+      expect(out!.res.split).toEqual([{ from: id, to: 'nw.r' }]);
+      expect(out!.res.based!.some((b) => b.id === id)).toBe(true);
+      const w = p.walls.find((x) => x.id === 'nw')!;
+      const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+      const sum = p.rooms.filter((x) => x.id === id || x.id === 'nw.r').reduce((t, x) => t + x.areaM2, 0);
+      expect(sum + len * 0.1, id).toBeCloseTo(before, 1);
+    }
+  });
+
+  it('Altplan mit Wohnungen (lokale DB): Diele r2 rechnet über den Graphen; Polygon = Fläche, bisherige Operationen ohne Rückfall', () => {
+    const p0 = part(alt);
+    expect(graphMismatches(p0, alt.units)).toEqual([]);
+    const base = graphBaseDeviations(p0, alt.units);
+    expect(base.map((b) => b.roomId)).toEqual(['r2']);
+    expect(base[0]!.base).toBeCloseTo(0.102, 2);
+    const ops: PlanOp[] = [
+      { op: 'wall.move', id: 'w12', delta: 0.25 },
+      { op: 'wall.move', id: 'w10', delta: -0.25 },
+      { op: 'wall.remove', id: 'w16' }
+    ];
+    const r2 = p0.rooms.find((r) => r.id === 'r2')!;
+    const line = wallAddLine(p0, { roomId: 'r2', p: r2.at, angle: 90 })!;
+    ops.push({ op: 'wall.draw', id: 'nw', a: line.a, b: line.b });
+    for (const op of ops) {
+      const res = applyPlanOps(alt, [op]);
+      expect(res.skipped, `${op.op} ${lastGraphFailure}`).toBe(0);
+      // vorher: mismatch:r2:8.30/8.20 (Rückfall auf Polygone bzw. abgelehnt)
+      expect(lastGraphFailure, op.op).toBeNull();
+      for (const u of res.variant.units) for (const x of u.rooms) expect(Math.abs(polyArea(x.polygon) - x.areaM2), `${op.op} ${x.type}`).toBeLessThan(0.02);
+      // die Diele gibt den Streifen ab, den das Polygon der Wohnküche hält (Grenze an der virtuellen Wand w30 anders gezogen): keine
+      // Fläche doppelt
+      for (const u of res.variant.units) {
+        for (let i = 0; i < u.rooms.length; i++) for (let j = i + 1; j < u.rooms.length; j++) {
+          const ring = (q: typeof u.rooms[number]) => [[...q.polygon, q.polygon[0]!].map((z) => [z.x, z.y] as [number, number])];
+          const ov = polygonClipping.intersection(ring(u.rooms[i]!), ring(u.rooms[j]!)).reduce((t, pg) => t + polyArea(pg[0]!.slice(0, -1).map(([x, y]) => ({ x, y }))), 0);
+          expect(ov, `${op.op} ${u.rooms[i]!.type}/${u.rooms[j]!.type}`).toBeLessThan(0.01);
+        }
+      }
+    }
+    // w12 hin und zurück: die Kette reicht bis an die Wohnküche, beide Räume kommen aus den Wänden – danach keine Basisabweichung
+    // mehr, die Diele hat die Fläche ihrer Wände
+    const back = applyPlanOps(alt, [{ op: 'wall.move', id: 'w12', delta: 0.25 }, { op: 'wall.move', id: 'w12', delta: -0.25 }]);
+    expect(back.skipped).toBe(0);
+    const pb = back.parts![0]!;
+    expect(graphBaseDeviations(pb, back.variant.units)).toEqual([]);
+    expect(pb.rooms.find((r) => r.id === 'r2')!.areaM2).toBeCloseTo(wallArea(pb, 'r2'), 2);
+    // Teilung in der Diele allein (Wohnküche unbeteiligt): die Diele gibt den Streifen der Wohnküche ab
+    const dr = applyPlanOps(alt, [ops[3]!]);
+    const parts = dr.parts![0]!.rooms.filter((r) => r.id === 'r2' || r.id === 'nw.r');
+    const wl = dr.parts![0]!.walls.find((x) => x.id === 'nw')!;
+    expect(parts.reduce((t, r) => t + r.areaM2, 0) + Math.hypot(wl.b[0] - wl.a[0], wl.b[1] - wl.a[1]) * 0.1).toBeCloseTo(8.203, 1);
+  });
+
+  it('weicht die Fläche des Generators weiter ab (Fläche liefe durch eine fehlende Wand aus): weiter abgelehnt, mit Meldung', () => {
+    const p = s2();
+    p.rooms.find((r) => r.id === 'r10')!.areaM2 = 1.5; // Wände 3,18 m²: über 60 dm² und 20 %
+    expect(graphMismatches(p, []).map((m) => m.roomId)).toEqual(['r10']);
+    expect(graphCapable(p, [])).toBe(true);
+    const r = p.rooms.find((x) => x.id === 'r10')!;
+    const line = wallAddLine(p, { roomId: 'r10', p: r.at, angle: 8 })!;
+    expect(graphDrawWall(p, [], { id: 'nw', a: line.a, b: line.b })).toBeNull();
+    expect(graphFailure()).toMatchObject({ code: 'mismatch', ref: 'r10' });
+  });
 });
