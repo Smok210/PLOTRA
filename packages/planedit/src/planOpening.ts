@@ -55,32 +55,40 @@ export const snapWindowWidth = (w: number): number => r3(Math.min(WINDOW_MAX_M, 
 /** nächste Katalogbreite einer Tür */
 export const snapDoorWidth = (w: number): number => DOOR_WIDTHS.reduce((b, x) => (Math.abs(x - w) < Math.abs(b - w) ? x : b), DOOR_WIDTHS[0] as number);
 
-/**
- * Anstoßende Wände: andere (nicht parallele) Wände, deren Achsende auf der Wand liegt – als Lagebereich [t0, t1] ihrer Stärke.
- * An ihnen endet der Raum auf dieser Wand; Öffnungen dürfen nicht hinter sie rutschen.
- */
-export function wallObstacles(part: FpModel, wallId: string): [number, number][] {
+/** Anschluss einer anderen Wand: Lagebereich ihrer Stärke [lo, hi] und ihrer Achse `at` auf der Wand, die Wand und ihr anderes Ende */
+export interface WallJoint { lo: number; hi: number; at: number; wall: FpModelWall; far: FpModelPt }
+
+/** Anstoßende Wände mit Achslage (wallObstacles), nach `lo` sortiert */
+export function wallJoints(part: FpModel, wallId: string): WallJoint[] {
   const w = part.walls.find((x) => x.id === wallId);
   if (!w) return [];
   const ax = axisOf(w);
   if (!(ax.len > 0)) return [];
-  const out: [number, number][] = [];
+  const out: WallJoint[] = [];
   for (const o of part.walls) {
     if (o.id === w.id || !isSolid(o)) continue;
     const oa = axisOf(o);
     if (!(oa.len > 0)) continue;
     const sin = Math.abs(ax.ex * oa.ey - ax.ey * oa.ex);
     if (sin < 0.2) continue; // parallel bzw. Fortsetzung
-    for (const p of [o.a, o.b]) {
+    for (const [p, q] of [[o.a, o.b], [o.b, o.a]] as const) {
       const dx = p[0] - w.a[0], dy = p[1] - w.a[1];
       const t = dx * ax.ex + dy * ax.ey;
       const off = Math.abs(-dx * ax.ey + dy * ax.ex);
       if (off > w.thickness / 2 + 0.03 || t < -0.05 || t > ax.len + 0.05) continue;
       const h = o.thickness / 2 / sin;
-      out.push([t - h, t + h]);
+      out.push({ lo: t - h, hi: t + h, at: t, wall: o, far: q });
     }
   }
-  return out.sort((a, b) => a[0] - b[0]);
+  return out.sort((a, b) => a.lo - b.lo);
+}
+
+/**
+ * Anstoßende Wände: andere (nicht parallele) Wände, deren Achsende auf der Wand liegt – als Lagebereich [t0, t1] ihrer Stärke.
+ * An ihnen endet der Raum auf dieser Wand; Öffnungen dürfen nicht hinter sie rutschen.
+ */
+export function wallObstacles(part: FpModel, wallId: string): [number, number][] {
+  return wallJoints(part, wallId).map((j): [number, number] => [j.lo, j.hi]);
 }
 
 /** Öffnungen auf der Wand (Türen, Fenster, Wandöffnungen) außer `exclude`, als [Kennung, Mitte, Breite] */
@@ -184,34 +192,54 @@ export const roomOnWall = (part: FpModel, units: readonly FpUnit[], wallId: stri
 
 /**
  * Lage für ein neues Fenster in einer Außenwand des Raums, möglichst nah an `near` (Modellrahmen; sonst Schildpunkt des Raums):
- * Wand, Mitte und Breite (verkleinert bis WINDOW_MIN_M, wenn der Platz knapp ist); null ohne Platz.
+ * Wand, Mitte und Breite; null ohne Platz. Zuerst nach der Generatorregel (Okta-Breite ab `width`, Mitte auf dem Raster der Wand,
+ * Pfeiler 0,36 m bzw. 0,49 m an Außenecken; nicht in Wänden ohne Öffnungen – Brandwand), sonst wie bisher (Raster 0,25 m bis
+ * WINDOW_MIN_M, Pfeiler OPENING_PIER_M).
  */
 export function placeNewWindow(part: FpModel, units: readonly FpUnit[], roomId: string, near?: FpModelPt | null, width = NEW_WINDOW_M): { wallId: string; t: number; width: number } | null {
   const room = part.rooms.find((r) => r.id === roomId);
   if (!room) return null;
   const q = near ?? room.at;
   let best: { wallId: string; t: number; width: number; d: number } | null = null;
+  let rule: { wallId: string; t: number; width: number; d: number } | null = null;
+  const okta = [...WINDOW_WIDTHS].filter((w) => w <= Math.max(width, WINDOW_WIDTHS[0]) + 0.05).sort((a, b) => b - a);
   for (const w of part.walls) {
     if (w.kind !== 'aussen' || !(w.thickness > 0)) continue;
     const ax = axisOf(w);
     if (!(ax.len > 0)) continue;
     const tq = Math.max(0, Math.min(ax.len, (q[0] - w.a[0]) * ax.ex + (q[1] - w.a[1]) * ax.ey));
+    const open = [...part.windows, ...part.doors, ...(part.openings ?? [])].some((o) => o.wallId === w.id) || part.balconies.some((b) => b.facadeWallId === w.id);
     // Raumabschnitte der Wand zwischen den anstoßenden Wänden, die zu diesem Raum gehören
     const cuts = [0, ...wallObstacles(part, w.id).flat(), ax.len].sort((a, b) => a - b);
     for (let i = 0; i + 1 < cuts.length; i += 2) {
       const s: [number, number] = [cuts[i]!, cuts[i + 1]!];
       if (s[1] - s[0] < WINDOW_MIN_M + 2 * OPENING_PIER_M || roomOnWall(part, units, w.id, (s[0] + s[1]) / 2) !== roomId) continue;
+      const dist = (t: number): number => { const p = fpWallPoint(w, t); return Math.hypot(p[0] - q[0], p[1] - q[1]); };
+      // Generatorregel
+      if (open) {
+        const slots = windowSlots(part, w.id, new Set(), { within: s });
+        found: for (const wd of okta) {
+          for (const step of [WINDOW_AXIS_M, WINDOW_FINE_M]) {
+            const t = gridCenter(slots, wd, tq, windowGridOrigin(part, w.id, step), step);
+            if (t === null) continue;
+            const d = dist(t);
+            if (!rule || d < rule.d - EPS) rule = { wallId: w.id, t, width: wd, d };
+            break found;
+          }
+        }
+      }
+      // bisher: Raster 0,25 m, Pfeiler des Editors
       for (let wd = snapWindowWidth(width); wd >= WINDOW_MIN_M - EPS; wd = r3(wd - WINDOW_GRID_M)) {
         const t = clampOpeningT(part, w.id, wd, tq, new Set(), s);
         if (t === null) continue;
-        const p = fpWallPoint(w, t);
-        const d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+        const d = dist(t);
         if (!best || d < best.d - EPS) best = { wallId: w.id, t, width: wd, d };
         break;
       }
     }
   }
-  return best ? { wallId: best.wallId, t: best.t, width: best.width } : null;
+  const pick = rule ?? best;
+  return pick ? { wallId: pick.wallId, t: pick.t, width: pick.width } : null;
 }
 
 /** Innenwände, auf die eine Innentür umziehen darf: sie trennen einen der beiden Räume der Tür von einem anderen Raum */
@@ -257,11 +285,131 @@ export function openingPiers(part: FpModel, wallId: string, t: number, width: nu
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
+// Fensterregel des Generators (packages/floorplan/src/gen/detail/windows.ts placeWindows): Mitten auf dem Fassaden-Achsraster,
+// Okta-Rohbaubreiten, Pfeiler zu anstoßenden Wänden und zwischen Fenstern, an Außenecken der Eckpfeiler. Die Werte sind gespiegelt
+// (der Generator läuft nur auf dem Server, @plotra/floorplan gehört nicht ins Web-Bündel); test/windowRule.test.ts prüft sie gegen
+// die Quellen des Generators.
+
+/** Fassaden-Achsraster (model/index.ts AXIS_GRID_MM; Fenstermitten auf Achsen und Zwischenachsen) */
+export const WINDOW_AXIS_M = 0.625;
+/** Feinraster (model/index.ts GRID_MM): Rückfall, wenn auf dem Achsraster kein Fenster passt */
+export const WINDOW_FINE_M = 0.125;
+/** Okta-Rohbaubreiten n·125 + 10 (rules/paramMap.ts design.window.roughWidths) */
+export const WINDOW_WIDTHS = [0.885, 1.01, 1.135, 1.26, 1.51, 1.76, 2.01] as const;
+/** Pfeiler zwischen Fenstern und zur Achse anstoßender Wände (design.windowPier) */
+export const WINDOW_PIER_M = 0.36;
+/** Pfeiler an einer Außenecke des Baukörpers (design.window.cornerMin); an Innenecken gilt WINDOW_PIER_M */
+export const WINDOW_CORNER_M = 0.49;
+/** kleinste Fenstertür (design.window.frenchDoorMin) */
+export const FRENCH_DOOR_MIN_M = 0.885;
+/** Zielwert Fensterfläche/Raumfläche der Aufenthaltsräume (rules.json dimensions.windowToFloorTarget) */
+export const WINDOW_TARGET = 0.2;
+/** höchstens so viele Fenster je Raum und Fassadenabschnitt (windows.ts MAX_WINDOWS_PER_CONTACT) */
+export const WINDOWS_PER_STRETCH = 4;
+
+/** kleinste Okta-Breite ≥ `need`, sonst die größte, die passt (windows.ts pickWidth); null, wenn keine passt */
+export function pickWindowWidth(need: number, max: number, min = 0): number | null {
+  const fit = WINDOW_WIDTHS.filter((w) => w <= max + EPS && w >= min - EPS);
+  if (!fit.length) return null;
+  return fit.find((w) => w >= need - EPS) ?? fit[fit.length - 1]!;
+}
+
+/** Innenseite einer Außenwand: Seite der Normalen (links von a→b = 1), auf der der nächste Raum liegt */
+export function wallInside(part: FpModel, w: FpModelWall): 1 | -1 {
+  const ax = axisOf(w);
+  let best = Infinity, side: 1 | -1 = 1;
+  for (const r of part.rooms) {
+    const dx = r.at[0] - w.a[0], dy = r.at[1] - w.a[1];
+    const t = dx * ax.ex + dy * ax.ey;
+    if (t < 0 || t > ax.len) continue;
+    const off = -dx * ax.ey + dy * ax.ex;
+    if (Math.abs(off) < best) { best = Math.abs(off); side = off >= 0 ? 1 : -1; }
+  }
+  return side;
+}
+
+/** Außenecke: anstoßende Fassadenwand am Ende der Wand, die zur Innenseite läuft (Generator: cornerMin; Innenecke: Pfeiler) */
+function outerCorner(w: FpModelWall, j: WallJoint, side: 1 | -1): boolean {
+  if (j.wall.kind !== 'aussen' && j.wall.kind !== 'bruestung') return false;
+  const ax = axisOf(w);
+  const reach = w.thickness + 0.01;
+  if (j.at > reach && j.at < ax.len - reach) return false;
+  const off = (-(j.far[0] - w.a[0]) * ax.ey + (j.far[1] - w.a[1]) * ax.ex) * side;
+  return off > EPS;
+}
+
+/**
+ * Freie Abschnitte einer Außenwand für die Kanten eines Fensters nach der Generatorregel: Pfeiler WINDOW_PIER_M zur Achse anstoßender
+ * Wände (an Außenecken WINDOW_CORNER_M) und mindestens OPENING_PIER_M zu ihrer Fläche, WINDOW_PIER_M zu anderen Öffnungen. `relaxed`:
+ * nur die Pfeiler des Editors (OPENING_PIER_M) – Rückfall, wenn nach der Regel nichts passt.
+ */
+export function windowSlots(part: FpModel, wallId: string, exclude: ReadonlySet<string>, opts: { within?: [number, number]; relaxed?: boolean } = {}): [number, number][] {
+  const w = part.walls.find((x) => x.id === wallId);
+  if (!w) return [];
+  const len = wallLen(w);
+  const P = OPENING_PIER_M;
+  const side = wallInside(part, w);
+  let lo = P, hi = len - P;
+  if (opts.within) { lo = Math.max(lo, opts.within[0]); hi = Math.min(hi, opts.within[1]); }
+  const blocked: [number, number][] = [
+    ...wallJoints(part, wallId).map((j): [number, number] => {
+      const c = opts.relaxed ? 0 : outerCorner(w, j, side) ? WINDOW_CORNER_M : WINDOW_PIER_M;
+      return [Math.min(j.at - c, j.lo - P), Math.max(j.at + c, j.hi + P)];
+    }),
+    ...openingsOn(part, wallId, exclude).map((o): [number, number] => { const p = opts.relaxed ? P : WINDOW_PIER_M; return [o.t - o.width / 2 - p, o.t + o.width / 2 + p]; })
+  ].sort((a, b) => a[0] - b[0]);
+  const out: [number, number][] = [];
+  let cur = lo;
+  for (const [b0, b1] of blocked) {
+    if (b0 > cur) out.push([cur, Math.min(b0, hi)]);
+    cur = Math.max(cur, b1);
+    if (cur >= hi) break;
+  }
+  if (cur < hi) out.push([cur, hi]);
+  return out.filter(([a, b]) => b > a + EPS);
+}
+
+/**
+ * Rasterursprung der Fenstermitten auf einer Wand (m ab a, in [0, step)): der häufigste Rest der vorhandenen Fenster (ihre Mitten
+ * liegen auf dem Raster des Generators), sonst 0 (Raster ab dem Anfang der Wand)
+ */
+export function windowGridOrigin(part: FpModel, wallId: string, step: number, exclude: ReadonlySet<string> = new Set()): number {
+  const count = new Map<number, number>();
+  for (const f of part.windows) {
+    if (f.wallId !== wallId || exclude.has(f.id)) continue;
+    let r = r3(((f.t % step) + step) % step);
+    if (r >= step - 0.0015) r = 0;
+    count.set(r, (count.get(r) ?? 0) + 1);
+  }
+  let best = 0, bc = 0;
+  for (const [r, c] of [...count.entries()].sort((a, b) => a[0] - b[0])) if (c > bc) { bc = c; best = r; }
+  return best;
+}
+
+/** Mitte auf dem Raster (origin + k·step), an der ein Fenster der Breite `width` in einen der Abschnitte passt, möglichst nah an `near` */
+export function gridCenter(slots: readonly [number, number][], width: number, near: number, origin: number, step: number): number | null {
+  let best: number | null = null;
+  for (const [a, b] of slots) {
+    const c0 = a + width / 2, c1 = b - width / 2;
+    if (c1 < c0 - EPS) continue;
+    const k0 = Math.ceil((c0 - origin) / step - 1e-6), k1 = Math.floor((c1 - origin) / step + 1e-6);
+    if (k1 < k0) continue;
+    const k = Math.max(k0, Math.min(k1, Math.round((near - origin) / step)));
+    for (const kk of [k, k - 1, k + 1]) {
+      if (kk < k0 || kk > k1) continue;
+      const c = r3(origin + kk * step);
+      if (best === null || Math.abs(c - near) < Math.abs(best - near) - EPS || (Math.abs(Math.abs(c - near) - Math.abs(best - near)) <= EPS && c < best)) best = c;
+    }
+  }
+  return best;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
 // Anwenden
 
 /** Räume, deren Belichtung eine Fensteroperation verändert hat (je bearbeitetem Modell; für checkOpenings) */
 const lightRooms = new WeakMap<readonly FpModel[], Set<string>>();
-const markRoom = (parts: readonly FpModel[], id: string | null | undefined): void => {
+export const markLightRoom = (parts: readonly FpModel[], id: string | null | undefined): void => {
   if (!id) return;
   const s = lightRooms.get(parts) ?? new Set<string>();
   s.add(id);
@@ -290,11 +438,11 @@ export function applyOpeningOp(parts: FpModel[], units: readonly FpUnit[], op: O
       if (!hit || !Number.isFinite(op.t)) return false;
       const { part, f } = hit;
       const partner = windowPartner(part, f);
-      markRoom(parts, f.roomId);
+      markLightRoom(parts, f.roomId);
       f.t = op.t;
       if (partner) partner.t = op.t;
       f.roomId = roomOnWall(part, units, f.wallId, f.t) ?? f.roomId;
-      markRoom(parts, f.roomId);
+      markLightRoom(parts, f.roomId);
       touchedWalls.add(f.wallId);
       return true;
     }
@@ -306,7 +454,7 @@ export function applyOpeningOp(parts: FpModel[], units: readonly FpUnit[], op: O
       f.width = op.width;
       if (op.t !== undefined && Number.isFinite(op.t)) f.t = op.t;
       if (partner) { partner.width = f.width; partner.clearWidth = r3(Math.max(0, f.width - DOOR_FRAME_M)); partner.t = f.t; }
-      markRoom(parts, f.roomId);
+      markLightRoom(parts, f.roomId);
       touchedWalls.add(f.wallId);
       return true;
     }
@@ -318,7 +466,7 @@ export function applyOpeningOp(parts: FpModel[], units: readonly FpUnit[], op: O
       if (!roomId) return false;
       const sill = op.frenchDoor ? 0 : Math.max(0, Math.min(WINDOW_HEAD_M - WINDOW_MIN_HEIGHT_M, op.sill ?? WINDOW_SILL_M));
       part.windows.push({ id: op.id, wallId: w.id, t: op.t, width: op.width, height: r3(WINDOW_HEAD_M - sill), sill, roomId, frenchDoor: !!op.frenchDoor });
-      markRoom(parts, roomId);
+      markLightRoom(parts, roomId);
       touchedWalls.add(w.id);
       return true;
     }
@@ -327,7 +475,7 @@ export function applyOpeningOp(parts: FpModel[], units: readonly FpUnit[], op: O
       // eine Balkontür bleibt: ohne sie wäre der Freisitz nicht erreichbar
       if (!hit || windowPartner(hit.part, hit.f)) return false;
       hit.part.windows = hit.part.windows.filter((x) => x.id !== op.id);
-      markRoom(parts, hit.f.roomId);
+      markLightRoom(parts, hit.f.roomId);
       touchedWalls.add(hit.f.wallId);
       return true;
     }
@@ -352,7 +500,7 @@ export function applyOpeningOp(parts: FpModel[], units: readonly FpUnit[], op: O
       f.frenchDoor = french;
       f.sill = r3(sill);
       f.height = height;
-      markRoom(parts, f.roomId);
+      markLightRoom(parts, f.roomId);
       return true;
     }
     case 'door.set': {

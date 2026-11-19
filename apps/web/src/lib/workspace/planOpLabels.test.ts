@@ -109,6 +109,37 @@ describe('Gruppen in der Änderungsliste (Wandzug, Rechteck)', () => {
     expect(describeChanges(base, [...g('g1:wall'), ...g('g2:wall')]).map((x) => x.count)).toEqual([3, 3]);
   });
 
+  it('einzelne Wand aus Rechteck bzw. Polygon heißt nach dem Werkzeug; aus dem Wandwerkzeug bleibt sie „Drew a wall“', async () => {
+    const one = (await chain()).slice(0, 1);
+    const g = (kind?: string) => one.map((o) => ({ ...o, ...(kind ? { group: kind } : {}) }));
+    expect(renderOpText(describeChanges(base, g('g1:rect'))[0]!.text, tr)).toMatch(/^Drew a rectangle( \(.+\))?$/);
+    expect(renderOpText(describeChanges(base, g('g1:polygon'))[0]!.text, tr)).toMatch(/^Drew a closed outline( \(.+\))?$/);
+    expect(renderOpText(describeChanges(base, g('g1:polygon'))[0]!.text, tr)).not.toContain('walls');
+    expect(renderOpText(describeChanges(base, g())[0]!.text, tr)).toMatch(/^Drew a wall/);
+    expect(renderOpText(describeChanges(base, g('g1'))[0]!.text, tr)).toMatch(/^Drew a wall/);
+  });
+
+  it('Rechteck mit nur einer übrigen Wand: gespeichert mit Kennung, Rückgängig/Wiederholen und Entfernen als ein Schritt', async () => {
+    const { planEditor } = await import('./planEditor.svelte');
+    await planEditor.connect('pr1', 's', null);
+    const one = (await chain()).slice(0, 1);
+    const f = part()[0]!.furniture[0]!;
+    planEditor.begin('bR', 0, base);
+    expect(planEditor.push('bR', 0, { op: 'furniture.remove', id: f.id })).toBe(true);
+    expect(planEditor.pushGroup('bR', 0, one, 'rect')).toBe(true);
+    expect(planEditor.entry('bR', 0)!.ops.map((o) => o.group ?? null)).toEqual([null, 'g1:rect']);
+    expect(renderOpText(describeChanges(base, planEditor.entry('bR', 0)!.ops).at(-1)!.text, tr)).toMatch(/^Drew a rectangle/);
+    planEditor.undo('bR', 0);
+    expect(planEditor.entry('bR', 0)!.ops).toHaveLength(1);
+    planEditor.redo('bR', 0);
+    expect(planEditor.entry('bR', 0)!.ops.at(-1)!.group).toBe('g1:rect');
+    expect(planEditor.removeOp('bR', 0, 1)).toBe(0);
+    expect(planEditor.entry('bR', 0)!.ops).toEqual([{ op: 'furniture.remove', id: f.id }]);
+    // Wandwerkzeug: eine einzelne Wand bleibt ohne Gruppe
+    expect(planEditor.pushGroup('bR', 0, one, 'wall')).toBe(true);
+    expect(planEditor.entry('bR', 0)!.ops.at(-1)!.group).toBeUndefined();
+  });
+
   it('changeRange, withoutChange, changeCount', async () => {
     const { changeRange, changeCount, withoutChange, groupKind } = await import('./planEditor.svelte');
     const m = (t: number, group?: string): PlanOp => ({ op: 'door.move', id: 'd1', t, ...(group ? { group } : {}) });

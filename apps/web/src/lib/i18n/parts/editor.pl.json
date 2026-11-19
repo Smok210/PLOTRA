@@ -250,6 +250,8 @@
   "Drew a rectangle ({place})": "Narysowano prostokąt ({place})",
   "Drew a closed outline ({n} walls)": "Narysowano zamknięty obrys (ściany: {n})",
   "Drew a closed outline ({n} walls, {place})": "Narysowano zamknięty obrys (ściany: {n}, {place})",
+  "Drew a closed outline": "Narysowano zamknięty obrys",
+  "Drew a closed outline ({place})": "Narysowano zamknięty obrys ({place})",
   "Drew a chain of walls ({n} walls)": "Narysowano ciąg ścian (ściany: {n})",
   "Drew a chain of walls ({n} walls, {place})": "Narysowano ciąg ścian (ściany: {n}, {place})",
   "{n} changes in one step": "Zmiany w jednym kroku: {n}",
@@ -325,5 +327,16 @@
   "Not available on this plan: its model is not closed.": "Niedostępne w tym planie: jego model nie jest zamknięty.",
   "Invalid input.": "Nieprawidłowe dane.",
   "Not saved – the server could not apply the last step. Undo it and try again.": "Nie zapisano – serwer nie mógł zastosować ostatniego kroku. Cofnij go i spróbuj ponownie.",
-  "Not saved – the edit has become too large to check. Reset part of it.": "Nie zapisano – edycja stała się zbyt duża, aby ją sprawdzić. Cofnij jej część."
+  "Not saved – the edit has become too large to check. Reset part of it.": "Nie zapisano – edycja stała się zbyt duża, aby ją sprawdzić. Cofnij jej część.",
+  "Area of {room} recalculated from the walls ({delta} m² compared with the calculated plan).": "Powierzchnię pomieszczenia {room} przeliczono na podstawie ścian ({delta} m² względem obliczonego planu).",
+  "Area of the room recalculated from the walls ({delta} m² compared with the calculated plan).": "Powierzchnię pomieszczenia przeliczono na podstawie ścian ({delta} m² względem obliczonego planu).",
+  "Door moved by {d} m.": "Drzwi przesunięto o {d} m.",
+  "Furniture moved along with the wall: {n}.": "Meble przesunięte razem ze ścianą: {n}.",
+  "Door narrowed ({from} → {to} m).": "Drzwi zwężono ({from} → {to} m).",
+  "Window moved by {d} m.": "Okno przesunięto o {d} m.",
+  "Window adjusted ({from} → {to} m).": "Okno dopasowano ({from} → {to} m).",
+  "Window added in the new room.": "Dodano okno w nowym pomieszczeniu.",
+  "Window added for daylight.": "Dodano okno dla doświetlenia.",
+  "Window removed – it no longer fits.": "Usunięto okno – już się nie mieści.",
+  "The apartment entrance would then lead into another room.": "Drzwi wejściowe do mieszkania prowadziłyby wtedy do innego pomieszczenia."
 }

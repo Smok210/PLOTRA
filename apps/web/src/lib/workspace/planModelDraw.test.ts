@@ -292,4 +292,34 @@ describe('Dok. 56 G3: Eckanschlüsse und Vorsatzschalen', () => {
     expect(gone.walls.some((x) => x.id === 'v1')).toBe(false);
     expect(gone.extraWalls.some((d) => d.e === 'v1')).toBe(false);
   });
+  it('Block 2: nach der Knotenverschiebung an der 84°-Ecke ragt die Keilspitze v3 nicht in die Diele (wie die Flächenrechnung)', () => {
+    const v = g3('block2-ecke-84grad');
+    const r = applyPlanOps(v, [{ op: 'node.move', id: 'w11', p: [6.8675, -28.9693], to: [6.4675, -28.9693] }]);
+    expect(r.skipped).toBe(0);
+    const m = drawFromModel(v, { parts: r.parts!, touchedWalls: r.touchedWalls, removed: r.removed, catalog: r.catalog })!;
+    const diele = r.variant.units.flatMap((u) => u.rooms).filter((x) => x.type === 'DIELE');
+    const inside = (q: PtM, poly: readonly PtM[]): boolean => {
+      let c = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const a = poly[i]!, b = poly[j]!;
+        if ((a.y > q.y) !== (b.y > q.y) && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+      }
+      return c;
+    };
+    const edge = (q: PtM, poly: readonly PtM[]): number => Math.min(...poly.map((a, i) => {
+      const b = poly[(i + 1) % poly.length]!, dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / L));
+      return Math.hypot(q.x - a.x - t * dx, q.y - a.y - t * dy);
+    }));
+    const v3 = m.walls.filter((w) => w.lining && w.id.startsWith('v3'));
+    expect(v3.length).toBeGreaterThan(0);
+    // Punkte entlang der Keilkanten (die alte Spitze selbst lag knapp außerhalb, ihre Kante schnitt durch die Diele)
+    for (const w of v3) for (let i = 0; i < w.ring.length; i++) {
+      const a = w.ring[i]!, b = w.ring[(i + 1) % w.ring.length]!;
+      for (let k = 0; k <= 20; k++) {
+        const q = { x: a.x + ((b.x - a.x) * k) / 20, y: a.y + ((b.y - a.y) * k) / 20 };
+        for (const d of diele) expect(inside(q, d.polygon) && edge(q, d.polygon) > 0.01).toBe(false);
+      }
+    }
+  });
 });

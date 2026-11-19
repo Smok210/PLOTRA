@@ -386,6 +386,32 @@ describe('Altpläne: Fläche des Generators weicht von den Wänden ab (Basisabwe
     expect(parts.reduce((t, r) => t + r.areaM2, 0) + Math.hypot(wl.b[0] - wl.a[0], wl.b[1] - wl.a[1]) * 0.1).toBeCloseTo(8.203, 1);
   });
 
+  it('applyPlanOps vermerkt die Basisabweichung je Raum einmal (erste Operation), der Editor nennt sie nach dem letzten Schritt', async () => {
+    const ops: PlanOp[] = [{ op: 'wall.move', id: 'w12', delta: 0.25 }, { op: 'wall.move', id: 'w12', delta: -0.25 }];
+    const res = applyPlanOps(alt, ops);
+    expect(res.based).toEqual([{ roomId: 'r2', base: expect.closeTo(0.102, 2) as unknown as number, op: 0 }]);
+    // ohne Eingriff in die Diele: kein Vermerk
+    expect(applyPlanOps(alt, [{ op: 'room.rename', id: 'r2', label: 'Flur' }]).based).toBeUndefined();
+    const { planEditor } = await import('./planEditor.svelte');
+    await planEditor.connect('pb', 's', null);
+    planEditor.begin('bB', 0, alt);
+    expect(planEditor.push('bB', 0, ops[0]!)).toBe(true);
+    const notes = planEditor.baseNotes('bB', 0);
+    expect(notes.map((n) => n.roomId)).toEqual(['r2']);
+    expect(notes[0]!.delta).toBeCloseTo(0.102, 2);
+    expect(notes[0]!.label).toBeTruthy();
+    // zweiter Eingriff in denselben Raum: die Fläche passt schon zu den Wänden – kein erneuter Hinweis
+    expect(planEditor.push('bB', 0, ops[1]!)).toBe(true);
+    expect(planEditor.baseNotes('bB', 0)).toEqual([]);
+    // Rückgängig bis vor den ersten Eingriff: wieder der erste Schritt in der Diele
+    planEditor.undo('bB', 0);
+    expect(planEditor.baseNotes('bB', 0).map((n) => n.roomId)).toEqual(['r2']);
+    // Schritt außerhalb der Diele danach: kein Hinweis mehr
+    const f = part(alt).furniture.find((x) => x.roomId !== 'r2' && (x.group === undefined || x.group === x.id))!;
+    expect(planEditor.push('bB', 0, { op: 'furniture.remove', id: f.id })).toBe(true);
+    expect(planEditor.baseNotes('bB', 0)).toEqual([]);
+  });
+
   it('weicht die Fläche des Generators weiter ab (Fläche liefe durch eine fehlende Wand aus): weiter abgelehnt, mit Meldung', () => {
     const p = s2();
     p.rooms.find((r) => r.id === 'r10')!.areaM2 = 1.5; // Wände 3,18 m²: über 60 dm² und 20 %

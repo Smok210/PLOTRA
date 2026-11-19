@@ -21,7 +21,7 @@
 
 import polygonClipping from 'polygon-clipping';
 import type { FpModel, FpUnit, PtM } from '../floorPlanDto.js';
-import { pointInRing, signedArea, type Pt } from './geom.js';
+import { add, cross, left, mul, pointInRing, signedArea, sub, unit, type Pt } from './geom.js';
 import { faceContains, keyholeRing, type Face } from './faces.js';
 
 type MP = [number, number][][][];
@@ -29,13 +29,49 @@ const close = (r: readonly Pt[]): [number, number][] => [...r, r[0]!].map((p) =>
 export const mpArea = (mp: MP): number => mp.reduce((s, pg) => s + pg.reduce((t, r, i) => t + (i === 0 ? 1 : -1) * Math.abs(signedArea(r as Pt[])), 0), 0);
 const asPoly = (f: Pick<Face, 'clear' | 'clearHoles'>): [number, number][][] => [f.clear, ...f.clearHoles].map(close);
 
-/** Fläche ohne Vorsatzschalen (Keile an schiefen Ecken): Ring (Modellrahmen) und Fläche */
-export function minusLinings(part: Pick<FpModel, 'linings'>, f: Face): { ring: Pt[]; area: number } {
+/** Halbebene so weit vor einer Wandfläche (Rechteck, groß gegen jeden Grundriss) */
+const FRONT_M = 200;
+/** Spiel hinter der Wandfläche: die Keile sind auf Millimeter gerundet, ihre Ecken liegen bis knapp 1 mm hinter der Fläche */
+const LINING_SLACK_M = 0.005;
+
+/**
+ * Vorsatzschale auf ihre Wand beschränkt: nur der Teil vor der Wandfläche (Achse um die halbe Stärke zur Seite des Keils versetzt,
+ * abzüglich `LINING_SLACK_M`).
+ * Der Generator legt den Keil zwischen die Wandfläche und die begradigte Raumkante; seine Spitze läuft oft über das Wandende hinaus
+ * auf der Achse weiter, dort im Körper der anschließenden Wand und ohne Wirkung. Rückt eine Bearbeitung diese Wand weg (T-Knoten an
+ * der Kernecke verschoben), läge die Spitze frei im Raum und schnitte ihn als schmaler Schlitz ein (Diele mit Zacke). Hinter der
+ * Wandfläche liegt im Ausgangsplan nur Wandkörper – die Fläche des Generators bleibt gleich.
+ */
+/** Keil (Vorsatzschale) auf den Teil vor seiner eigenen Wandfläche beschränkt (auch für die Zeichnung, planModelDraw.ts) */
+export function liningRing(walls: readonly { id: string; a: readonly number[]; b: readonly number[]; thickness: number }[], l: { wallId: string | null; poly: readonly (readonly number[])[] }): [number, number][][] {
+  const ring = close(l.poly as Pt[]);
+  const w = l.wallId ? walls.find((x) => x.id === l.wallId) : undefined;
+  if (!w || !(w.thickness > 0)) return [ring];
+  const A: Pt = [w.a[0]!, w.a[1]!], d = unit(sub([w.b[0]!, w.b[1]!], A)), n = left(d);
+  // Seite des Keils: die am weitesten von der Achse entfernte Ecke (die dicke Seite liegt vor der Fläche)
+  let off = 0;
+  for (const q of l.poly) { const o = cross(d, sub(q as Pt, A)); if (Math.abs(o) > Math.abs(off)) off = o; }
+  if (Math.abs(off) <= w.thickness / 2 - LINING_SLACK_M) return [ring];
+  const s = Math.sign(off);
+  const F = add(A, mul(n, s * (w.thickness / 2 - LINING_SLACK_M)));
+  const P = (k: number, m: number): Pt => add(add(F, mul(d, k)), mul(n, s * m));
+  const front = close([P(-FRONT_M, 0), P(FRONT_M, 0), P(FRONT_M, FRONT_M), P(-FRONT_M, FRONT_M)]);
+  try {
+    return (polygonClipping.intersection([ring] as never, [front] as never) as MP).map((pg) => pg[0]!);
+  } catch {
+    return [ring];
+  }
+}
+
+/** Fläche ohne Vorsatzschalen (Keile an schiefen Ecken, je auf den Teil vor ihrer Wand beschränkt): Ring (Modellrahmen) und Fläche */
+export function minusLinings(part: Pick<FpModel, 'linings' | 'walls'>, f: Face): { ring: Pt[]; area: number } {
   const ring = keyholeRing(f);
   const lin = (part.linings ?? []).filter((l) => l.poly.length >= 3 && l.poly.some((p) => faceContains(f, p as Pt) || pointInRing(p as Pt, f.clear)));
   if (!lin.length || !f.clear.length) return { ring, area: f.area };
   try {
-    const mp = polygonClipping.difference(asPoly(f) as never, ...lin.map((l) => [close(l.poly as Pt[])] as never)) as MP;
+    const cut = lin.flatMap((l) => liningRing(part.walls, l)).filter((r) => r.length >= 4);
+    if (!cut.length) return { ring, area: f.area };
+    const mp = polygonClipping.difference(asPoly(f) as never, ...cut.map((r) => [r] as never)) as MP;
     let best: [number, number][][] | null = null, ba = 0;
     for (const pg of mp) { const a = Math.abs(signedArea(pg[0] as Pt[])); if (a > ba) { ba = a; best = pg; } }
     if (!best) return { ring, area: f.area };

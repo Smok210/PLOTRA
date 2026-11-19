@@ -60,7 +60,10 @@ describe('wall.move', () => {
     const res = applyPlanOps(base, [{ op: 'wall.move', id: 'w28', delta: 0.5 }]);
     const p = res.parts![0]!;
     expect(wall(p, 'w30').a[1]).toBeCloseTo(6.15, 4);
-    expect([...res.touchedWalls]).toEqual(['w28']);
+    // die Wand endet jetzt in der Badtür d2 (Dielenwand w30), das Badfenster f1 unterschreitet den Pfeiler: beide rücken nach
+    expect([...res.touchedWalls].sort()).toEqual(['w12', 'w28', 'w30']);
+    // dazu die Sammelzeile der Möbel, die der Wand gefolgt sind (planCarry.ts)
+    expect(res.adjusted?.map((a) => `${a.kind}:${a.id}:${a.change}`)).toEqual(['door:d2:moved', 'window:f1:moved', 'furniture::moved']);
     expect(room(base, 0, 'BAD').areaM2 - room(res.variant, 0, 'BAD').areaM2).toBeCloseTo((2.325 - 0.351) * 0.5, 1);
   });
   it('Türen und Möbel an angeschlossenen Wänden bleiben im Raum stehen, wenn deren Anfang wandert', () => {

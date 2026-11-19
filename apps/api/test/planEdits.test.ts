@@ -14,7 +14,7 @@ import { hashPassword } from '../src/lib/auth.js';
 import { objectId, sha256 } from '../src/lib/ids.js';
 import { canonicalJson, freezeBase, parsePlanEditKey, PLAN_EDIT_LIMITS, PLAN_OP_NAMES, validateOps } from '../src/lib/planEdits.js';
 import { recordAgreement } from '../src/routes/auth.js';
-import { configureReplayWorkers, replayPoolLoad } from '../src/lib/planReplay.js';
+import { configureReplayWorkers, replayPoolLoad, resetReplayState } from '../src/lib/planReplay.js';
 import { DEMO_EMAIL } from '../src/seed.js';
 
 const PASSWORD = 'demo-password-123';
@@ -573,5 +573,29 @@ describe('Nachrechnen auf dem Server (Dok. 57 E4)', () => {
     // mit dem echten Modul rechnet derselbe Abschnitt wieder
     const ok = await request(app).put(url('b9', 0)).set(h).send({ variantKey: 'v1', base: REAL, ops: [{ op: 'door.flip', id: 'd2', hinge: 'a' }] }).expect(200);
     expect(ok.body.server).toEqual({ replayed: true, skipped: 0 });
+  }, 20_000);
+
+  it('Warteschlange begrenzt: ist sie voll, kommt sofort 503 REPLAY_BUSY statt unbegrenztem Warten', async () => {
+    const h = await token();
+    const hang = new URL('./fixtures/hang-planedit.mjs', import.meta.url).href;
+    resetReplayState(); // sonst antwortet der Zwischenspeicher aus dem vorigen Test
+    await configureReplayWorkers({ moduleUrl: hang, hardMs: 1500, workers: 1, maxQueue: 1 });
+    try {
+      const body = { variantKey: 'v1', base: REAL, ops: [{ op: 'door.flip', id: 'd2', hinge: 'a' }] };
+      const first = request(app).put(url('b9', 0)).set(h).send(body).then((r) => r); // rechnet (hängt)
+      await new Promise((r) => setTimeout(r, 300));
+      const second = request(app).put(url('b9', 1)).set(h).send(body).then((r) => r); // wartet
+      await new Promise((r) => setTimeout(r, 300));
+      expect(replayPoolLoad()).toMatchObject({ running: 1, queued: 1 });
+      const t0 = Date.now();
+      const third = await request(app).put(url('b9', 2)).set(h).send(body);
+      expect(Date.now() - t0).toBeLessThan(500);
+      expect(third.status).toBe(503);
+      expect(third.body).toMatchObject({ reason: 'REPLAY_BUSY', retryAfterSec: 2 });
+      expect((await first).status).toBe(422);
+      expect((await second).status).toBe(422);
+    } finally {
+      await configureReplayWorkers();
+    }
   }, 20_000);
 });

@@ -176,6 +176,27 @@ describe('planEditor', () => {
     const s = planEditor.shown('b1', 0);
     expect(s && 'res' in s && s.res.parts![0]!.furniture[0]!.t).toBe(2);
   });
+  it('Server ausgelastet (503 REPLAY_BUSY): kein Fehler, nach der genannten Pause wird erneut gespeichert', async () => {
+    vi.useFakeTimers();
+    try {
+      planEditor.begin('b1', 0, variant());
+      const orig = f.api.save;
+      let busy = true;
+      f.api.save = async (...a) => {
+        if (busy) { busy = false; throw Object.assign(new Error('busy'), { status: 503, body: { reason: 'REPLAY_BUSY', retryAfterSec: 3 } }); }
+        return orig(...a);
+      };
+      planEditor.push('b1', 0, move(2));
+      await planEditor.flush();
+      expect(planEditor.entry('b1', 0)).toMatchObject({ save: 'dirty', error: null, revision: 0 });
+      await vi.advanceTimersByTimeAsync(2900);
+      expect(planEditor.entry('b1', 0)!.revision).toBe(0);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(planEditor.entry('b1', 0)).toMatchObject({ save: 'saved', revision: 1 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('neuer Generatorstand bzw. anderer Plan: erkannt; Neu anwenden überträgt, was ein Ziel hat, und legt am Server neu an', async () => {
     planEditor.versionOf = () => 'g1';
     planEditor.begin('b1', 0, variant());

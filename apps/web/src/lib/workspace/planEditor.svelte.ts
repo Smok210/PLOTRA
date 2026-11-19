@@ -5,7 +5,7 @@
 // eingefrorene Ausgangsfassung – auch wenn der Grundrissdienst inzwischen einen anderen Plan liefert (Nutzerentscheid 16.11.2026:
 // bearbeitete Pläne bei neuem Generatorstand einfrieren). „Zurücksetzen“ löscht die Bearbeitung, dann gilt wieder der berechnete Plan.
 
-import { applyPlanOps, checkPlanEdit, compactOps, type PlanEditResult, type PlanIssue, type PlanOp } from './planEdit';
+import { applyPlanOps, checkPlanEdit, compactOps, dtoRoomOf, partOfRoom, type PlanAdjustment, type PlanEditResult, type PlanIssue, type PlanOp } from './planEdit';
 import type { FpVariant } from './floorPlanDto';
 import { withEditedMetrics } from './planMetrics';
 import { isEditFinding, opsSignature, type PlanCheckResult, type PlanCheckState } from './planCheck';
@@ -51,6 +51,8 @@ const keyOf = (buildingId: string, blockIndex: number): string => `${buildingId}
 const SAVE_DELAY_MS = 700;
 /** Prüfung nach dem Speichern: entprellt, damit schnelle Folgen von Schritten nur einmal geprüft werden */
 const CHECK_DELAY_MS = 400;
+/** Hinweis auf neu berechnete Fläche (Basisabweichung) erst ab dieser Differenz (m²) */
+const BASE_NOTE_M2 = 0.01;
 
 /** Ausgangsfassung + Operationen, mit neu berechneten Kennzahlen (Wohnfläche je Wohnung und gesamt) */
 const applyEdits = (base: FpVariant, ops: readonly PlanOp[]): PlanEditResult => {
@@ -225,6 +227,39 @@ class PlanEditor {
     return { base: e.base, res, sig: this.signature(buildingId, blockIndex) };
   }
 
+  /**
+   * Räume eines Altplans, die der letzte Schritt aus den Wänden neu berechnet hat (Basisabweichung, planGraph/sync.ts `based`): ihre
+   * Fläche springt dabei um die Abweichung der Generatorfläche. Nur der letzte Rückgängig-Schritt und nur ab 1 dm² – danach passt die
+   * Fläche zu den Wänden, ein weiterer Eingriff meldet den Raum nicht mehr (je Raum einmal). Raumname aus der Variante (null ohne).
+   */
+  baseNotes(buildingId: string, blockIndex: number): { roomId: string; label: string | null; delta: number }[] {
+    const e = this.entry(buildingId, blockIndex);
+    const c = e ? this.committed(buildingId, blockIndex) : null;
+    if (!e || !c?.res.based || !c.res.parts) return [];
+    const from = e.ops.length - groupTail(e.ops);
+    const parts = c.res.parts;
+    return c.res.based
+      .filter((b) => b.op >= from && Math.abs(b.base) >= BASE_NOTE_M2)
+      .flatMap((b) => {
+        // im Schritt aufgegangene Räume (Wand gelöscht) zeigen keine Fläche mehr
+        const part = partOfRoom(parts, b.roomId);
+        return part ? [{ roomId: b.roomId, label: dtoRoomOf(c.res.variant, part, b.roomId)?.room.label || null, delta: b.base }] : [];
+      });
+  }
+
+  /**
+   * Türen und Fenster, die der letzte Schritt (Rückgängig-Schritt) automatisch nachgeführt hat (@plotra/planedit planAdjust.ts): Tür
+   * verschoben bzw. schmaler, Fenster verschoben, verkleinert, ergänzt oder entfallen. `newRoom`: ergänztes Fenster in einem Raum, den
+   * die Bearbeitung neu angelegt hat.
+   */
+  adjustNotes(buildingId: string, blockIndex: number): (PlanAdjustment & { newRoom: boolean })[] {
+    const e = this.entry(buildingId, blockIndex);
+    const c = e ? this.committed(buildingId, blockIndex) : null;
+    if (!e || !c?.res.adjusted) return [];
+    const from = e.ops.length - groupTail(e.ops);
+    return c.res.adjusted.filter((a) => a.op >= from).map((a) => ({ ...a, newRoom: !!a.roomId && c.res.newRooms.has(a.roomId) }));
+  }
+
   /** Bearbeitungsstand eines Abschnitts als kurze Zeichenkette (Operationen; leer ohne Bearbeitung) */
   signature(buildingId: string, blockIndex: number): string {
     const e = this.entry(buildingId, blockIndex);
@@ -337,7 +372,9 @@ class PlanEditor {
    * nichts übernommen (false, `rejected` gesetzt).
    */
   pushGroup(buildingId: string, blockIndex: number, ops: readonly PlanOp[], kind?: GroupKind): boolean {
-    if (ops.length === 1) return this.push(buildingId, blockIndex, ops[0]!);
+    // eine einzelne Wand bleibt ohne Gruppe – außer aus Rechteck bzw. Polygon (drei Seiten lagen auf bestehenden Wänden): sie trägt
+    // die Werkzeug-Kennung, damit die Änderungsliste sie als Rechteck bzw. Umriss nennt
+    if (ops.length === 1 && (!kind || kind === 'wall')) return this.push(buildingId, blockIndex, ops[0]!);
     const key = keyOf(buildingId, blockIndex);
     const e = this.entries[key];
     if (!e || this.readOnly || !ops.length) return false;
@@ -419,11 +456,11 @@ class PlanEditor {
     }
   }
 
-  #schedule(key: string): void {
+  #schedule(key: string, delayMs = SAVE_DELAY_MS): void {
     const old = this.#timers.get(key);
     if (old) clearTimeout(old);
     if (!this.#api) return;
-    this.#timers.set(key, setTimeout(() => void this.flush(key), SAVE_DELAY_MS));
+    this.#timers.set(key, setTimeout(() => void this.flush(key), delayMs));
   }
 
   #clearCheck(key: string): void {
@@ -533,6 +570,13 @@ class PlanEditor {
         const conflict = !!err && typeof err === 'object' && (err as { status?: number }).status === 409;
         // E4: der Server rechnet nach und lehnt ab, wenn ein Schritt bei ihm nicht greift oder die Nachrechnung zu groß wird
         const reason = !!err && typeof err === 'object' ? (err as { body?: { reason?: unknown } }).body?.reason : undefined;
+        // Server ausgelastet (Warteschlange der Nachrechnung voll): kein Fehler, nach der genannten Pause erneut speichern
+        if (reason === 'REPLAY_BUSY' && cur) {
+          const sec = Number((err as { body?: { retryAfterSec?: unknown } }).body?.retryAfterSec) || 5;
+          this.entries[k] = { ...cur, save: 'dirty', error: null };
+          this.#schedule(k, sec * 1000);
+          continue;
+        }
         const replay = reason === 'SKIPPED' ? 'skipped' : reason === 'REPLAY_TIME' ? 'replay-time' : reason === 'REPLAY_OPS' ? 'replay-ops' : null;
         if (cur) this.entries[k] = { ...cur, save: 'error', error: conflict ? 'conflict' : replay ?? (err instanceof Error ? err.message : 'save') };
       } finally {

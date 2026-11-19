@@ -129,12 +129,24 @@ describe('Außenwände nur innerhalb des Baukörpers', () => {
     expect(run({ op: 'wall.move', id: 'w1', delta: -0.25 }).why?.code).toBe('fixed-exterior');
   });
 
-  it('Fenster der Fassade bleiben in ihrer Wand: kürzt der Knoten die Außenwand unter ihr Fenster, wird abgelehnt', () => {
+  it('Fenster der Fassade bleiben in ihrer Wand: kürzt der Knoten die Außenwand unter ihr Fenster, rückt es nach (planAdjust.ts)', () => {
     // w7 (Außenwand vor dem Treppenhaus, 16,875–21,25 m) mit Fenster f19 bei x = 18,12–19,38
     const n = graphNodes(p0).find((x) => x.p[0] === 21.25 && x.p[1] === 10.325)!;
     expect(n.slide).toBeDefined();
-    const { r, why } = run({ op: 'node.move', id: 'w7', p: [21.25, 10.325], to: [19.0, 10.325] });
-    expect(r.skipped).toBe(1);
+    const op: PlanOp = { op: 'node.move', id: 'w7', p: [21.25, 10.325], to: [19.0, 10.325] };
+    const { r } = run(op);
+    expect(r.skipped).toBe(0);
+    const w = r.parts![0]!.walls.find((x) => x.id === 'w7')!;
+    const f = r.parts![0]!.windows.find((x) => x.id === 'f19')!;
+    const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+    // in der kürzeren Wand, mit Pfeilern; gemeldet als Anpassung, kein Befund
+    expect(f.t - f.width / 2).toBeGreaterThanOrEqual(0.115 - 1e-6);
+    expect(f.t + f.width / 2).toBeLessThanOrEqual(len - 0.115 + 1e-6);
+    expect(r.adjusted?.some((a) => a.id === 'f19')).toBe(true);
+    expect(checkPlanEdit(r, [op]).filter((i) => i.code.startsWith('FENSTER-'))).toEqual([]);
+    // zu kurz selbst für das kleinste Fenster: abgelehnt
+    const { r: r2, why } = run({ op: 'node.move', id: 'w7', p: [21.25, 10.325], to: [17.5, 10.325] });
+    expect(r2.skipped).toBe(1);
     expect(why?.code).toBe('opening');
   });
 

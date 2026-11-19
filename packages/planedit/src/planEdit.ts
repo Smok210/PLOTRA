@@ -9,10 +9,13 @@ import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpModel, type FpMode
 
 import type { PlanOp } from './planEditTypes.js';
 import { NEW_DOOR, graphCapable, graphDrawWall, graphMoveNode, graphSplitWall, wallAddAny, wallMoveAny, wallRemoveAny } from './planGraphOps.js';
-import { clearGraphFailure, nextUnitType, setGraphFailure } from './planGraph/sync.js';
+import { clearGraphFailure, nextUnitType, setGraphFailure, type GraphEditResult } from './planGraph/sync.js';
 import { applyOpeningOp, checkOpenings, isOpeningOp, mergeOpeningOps, type OpeningIssueCode } from './planOpening.js';
+import { adjustOpenings, openingState, type OpeningState, type PlanAdjustment } from './planAdjust.js';
+import { carryFurniture, carryState, newHits, obstacles, type CarryState } from './planCarry.js';
 import { checkClearances, type ClearanceCode, type ClearanceFinding, type ClearanceMode, type CPt } from '@plotra/engine/clearances';
 export type { PlanOp } from './planEditTypes.js';
+export type { PlanAdjustment } from './planAdjust.js';
 
 export interface PlanEditResult {
   /** Variante mit bearbeitetem Modell und umbenannten Räumen; `drawing` bleibt die der Ausgangsfassung */
@@ -33,6 +36,16 @@ export interface PlanEditResult {
   skippedAt?: number[];
   /** Modell der Ausgangsfassung (nur lesen): Vergleich der Bewegungsflächen-Prüfung („durch die Bearbeitung entstanden“) */
   baseParts?: readonly FpModel[] | null;
+  /**
+   * Räume eines Altplans mit Basisabweichung (planGraph/sync.ts `based`): beim ersten Eingriff aus den Wänden neu berechnet. Je Raum
+   * einmal: Modellraum, Differenz (abgeleitete minus bisherige Fläche, m²) und Nummer der Operation, die ihn neu berechnet hat
+   */
+  based?: { roomId: string; base: number; op: number }[];
+  /**
+   * automatische Anpassungen von Türen und Fenstern durch Wand-Operationen (planAdjust.ts): Tür verschoben bzw. schmaler, Fenster
+   * verschoben, verkleinert oder ergänzt – je mit der Nummer der Operation
+   */
+  adjusted?: PlanAdjustment[];
 }
 
 export interface PlanIssue {
@@ -452,18 +465,59 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
   const useGraph = (part: FpModel): boolean => capable.get(part) ?? false;
   /** Wände, die die laufende Wand-Operation geändert bzw. angelegt hat (Möbel nachführen) */
   let opWalls: { part: FpModel; ids: readonly string[] } | null = null;
+  const based: NonNullable<PlanEditResult['based']> = [];
+  const adjusted: PlanAdjustment[] = [];
+  /** Räume, die die laufende Wand-Operation geteilt hat (alter und neuer Raum; Belichtung nachführen) */
+  let opSplit: string[] = [];
+  let opIndex = 0;
+  /** Basisabweichung einer Wand-Operation über den Graphen vermerken (je Raum die erste) */
+  const noteBased = (r: { res?: GraphEditResult }): void => {
+    for (const b of r.res?.based ?? []) if (!based.some((x) => x.roomId === b.id)) based.push({ roomId: b.id, base: b.base, op: opIndex });
+  };
   for (let i = 0; i < ops.length; i++) {
     const op = ops[i]!;
+    opIndex = i;
     if (opts.deadline !== undefined && Date.now() > opts.deadline) throw new PlanOpsTimeout(i, ops.length);
     // Gruppen (Stühle am Tisch, Couchtisch am Sofa): bewegt eine Operation das Hauptmöbel, folgen die Glieder starr (E0)
     const poses = groupPoses(parts);
     opWalls = null;
+    opSplit = [];
+    // Wand-Operationen: Lage der Türen und Fenster vorher (nachgeführt wird nur, was die Operation verschlechtert)
+    const pre = op.op.startsWith('wall.') || op.op === 'node.move' ? new Map<FpModel, OpeningState>(parts.map((p) => [p, openingState(p)])) : null;
+    // Möbel an verschobenen bzw. gedrehten Wänden: Lage vorher (planCarry.ts)
+    const carryPre = op.op === 'wall.move' || op.op === 'node.move' ? new Map<FpModel, CarryState>(parts.map((p) => [p, carryState(p)])) : null;
     const sk = skipped;
+    // Sicherung für die Ablehnung durch planAdjust (Zugangstür würde in einen anderen Raum führen)
+    const snap = pre ? parts.map((p) => JSON.parse(JSON.stringify(p)) as FpModel) : null;
+    const unitsBefore = units, basedLen = based.length;
     applyOne(op);
     if (skipped > sk) skippedAt.push(i);
     if (poses.size) followGroups(parts, poses);
-    // Möbel aus geänderten bzw. neuen Wänden holen (nach dem Mitführen der Gruppen: settleFurniture bewegt Gruppen selbst)
     const ow = opWalls as { part: FpModel; ids: readonly string[] } | null;
+    // Türen und Fenster an geänderten Wänden nachführen (planAdjust.ts)
+    if (ow && ow.ids.length && pre) {
+      const a = adjustOpenings({ part: ow.part, parts, units, touched: ow.ids, splitRooms: opSplit, before: pre.get(ow.part)!, op: i });
+      if (a.blocked && snap) {
+        // zurück auf den Stand vor der Operation (dieselben Objekte, andere Stellen halten Verweise darauf)
+        parts.forEach((p, k) => {
+          for (const key of Object.keys(p)) delete (p as unknown as Record<string, unknown>)[key];
+          Object.assign(p, snap[k]);
+        });
+        units = unitsBefore;
+        based.length = basedLen;
+        if (skipped === sk) { skipped++; skippedAt.push(i); }
+        setGraphFailure(`access:${a.blocked}`);
+        continue;
+      }
+      adjusted.push(...a.adjusted);
+      for (const id of a.walls) touchedWalls.add(id);
+    }
+    // Möbel folgen der Wand bzw. rücken an der kürzeren Nachbarwand nach (planCarry.ts); eine Sammelzeile für die Statuszeile
+    if (ow && ow.ids.length && carryPre) {
+      const n = carryFurniture(ow.part, carryPre.get(ow.part)!, ow.ids);
+      if (n) adjusted.push({ op: i, kind: 'furniture', id: '', change: 'moved', count: n });
+    }
+    // Möbel aus geänderten bzw. neuen Wänden holen (nach dem Mitführen der Gruppen: settleFurniture bewegt Gruppen selbst)
     if (ow && ow.ids.length) settleFurniture(ow.part, units, new Set(ow.ids));
   }
   function applyOne(op: PlanOp): void {
@@ -534,6 +588,7 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       units = r.units;
       for (const id of r.touched) touchedWalls.add(id);
       opWalls = { part: part!, ids: r.touched };
+      noteBased(r);
     } else if (op.op === 'wall.remove') {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
       const r = part ? wallRemoveAny(part, units, op.id, useGraph(part)) : null;
@@ -542,6 +597,7 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       if (r.removedRoom) newRooms.delete(r.removedRoom);
       for (const id of r.touched) touchedWalls.add(id);
       opWalls = { part: part!, ids: r.touched };
+      noteBased(r);
       touchedWalls.delete(op.id);
     } else if (op.op === 'wall.add') {
       const part = partOfRoom(parts, op.roomId);
@@ -550,7 +606,9 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       units = r.units;
       for (const id of r.touched) touchedWalls.add(id);
       opWalls = { part: part!, ids: r.touched };
+      noteBased(r);
       newRooms.add(r.newRoom);
+      opSplit = [op.roomId, r.newRoom];
     } else if (op.op === 'wall.draw') {
       // nur, wo der Graph die Räume des Teilstücks wiedergibt (schiefe Ecken mit anders geschnittenen Polygonen: erst mit E4)
       const part = parts.find((p) => p.rooms.length && graphPartHas(p, op.a, op.b));
@@ -559,8 +617,10 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       units = r.units;
       for (const id of r.touched) touchedWalls.add(id);
       opWalls = { part: part!, ids: r.touched };
+      noteBased(r);
       for (const id of r.res.newRooms) newRooms.add(id);
       for (const m of r.res.merged) newRooms.delete(m.drop);
+      opSplit = r.res.split.flatMap((x) => [x.from, x.to]);
     } else if (op.op === 'wall.split') {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
       const r = part && useGraph(part) ? graphSplitWall(part, units, op.id, op.t) : (part ? setGraphFailure('nograph') : null);
@@ -568,6 +628,7 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       units = r.units;
       for (const id of r.touched) touchedWalls.add(id);
       opWalls = { part: part!, ids: r.touched };
+      noteBased(r);
     } else if (op.op === 'node.move') {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
       const r = part && useGraph(part) ? graphMoveNode(part, units, op.id, op.p, op.to) : (part ? setGraphFailure('nograph') : null);
@@ -575,6 +636,7 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       units = r.units;
       for (const id of r.touched) touchedWalls.add(id);
       opWalls = { part: part!, ids: r.touched };
+      noteBased(r);
     } else if (op.op === 'door.add') {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.wallId));
       const w = part?.walls.find((x) => x.id === op.wallId);
@@ -613,7 +675,7 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       if (!applyOpeningOp(parts, units, op, touchedWalls)) skipped++;
     }
   }
-  return { variant: withAreas(base, units, parts), parts, touchedWalls, removed, catalog, newRooms, skipped, skippedAt, baseParts: parsed };
+  return { variant: withAreas(base, units, parts), parts, touchedWalls, removed, catalog, newRooms, skipped, skippedAt, baseParts: parsed, ...(based.length ? { based } : {}), ...(adjusted.length ? { adjusted } : {}) };
 }
 
 /** liegt die Strecke a–b (Modellrahmen) im Bereich des Teilstücks (Mitte in einem Raum oder nahe einer Wand)? */
@@ -674,7 +736,8 @@ const r4 = (n: number): number => Math.round(n * 10000) / 10000;
  * Möbel nach einer Wand-Operation nachführen (Dok. 57 E3): Ragt ein Möbel bzw. ein Glied seiner Gruppe (Stühle am Esstisch, Couchtisch
  * am Sofa) in eine geänderte oder neue Wand, rückt die ganze Gruppe starr quer zu dieser Wand an ihre Fläche – zur Seite, auf der die
  * Mitte des Hauptmöbels steht (dort ist sein Raum). Das gilt nur, wenn die Gruppe danach in keine Wand ragt, ganz in dem Raum ihres
- * Hauptmöbels steht (3 cm Spiel wie MOEBEL-AUSSERHALB) und keine Wand zwischen alter und neuer Lage liegt; sonst bleibt sie stehen
+ * Hauptmöbels steht (3 cm Spiel wie MOEBEL-AUSSERHALB), keine Wand zwischen alter und neuer Lage liegt und sie dabei nicht neu in ein
+ * anderes Möbel bzw. einen Türaufschlag gerät (wie planCarry.ts); sonst bleibt sie stehen
  * und die Prüfung meldet sie. Danach gehört jedes Möbel zu dem Raum, in dem seine Mitte steht.
  */
 function settleFurniture(part: FpModel, units: readonly FpUnit[], touched: ReadonlySet<string>): void {
@@ -688,7 +751,7 @@ function settleFurniture(part: FpModel, units: readonly FpUnit[], touched: Reado
   const overlaps = (r: readonly FpModelPt[], ax: WallAxis): boolean => pushOut(r, bands.get(ax.w.id)!, centerOf(r)) !== null;
   const polyAt = (p: FpModelPt): readonly PtM[] | undefined => { const b = fpModelToBuilding(part.frame, p); return polys.find((x) => inRing(b, x)); };
   /** Verschiebung, die die Rechtecke `R` starr aus den Wänden holt (zur Seite von `c0`), wenn sie danach ganz im Raum von c0 stehen */
-  const settle = (R: readonly FpModelPt[][], c0: FpModelPt): FpModelPt | null => {
+  const settle = (R: readonly FpModelPt[][], c0: FpModelPt, group: string): FpModelPt | null => {
     const home = polyAt(c0);
     if (!home) return null;
     // vorher schon überdeckte, unveränderte Wände (Generator-Lagen bündig an einer Fläche) zählen nicht als Kollision
@@ -715,6 +778,8 @@ function settleFurniture(part: FpModel, units: readonly FpUnit[], touched: Reado
     const R1 = R.map((r) => shifted(r, v));
     const ok = polyAt(c1) === home && !wallBetween(part, c0, c1)
       && R1.every((r) => walls.every((ax) => !counts(ax) || !overlaps(r, ax)))
+      // nicht in ein anderes Möbel bzw. einen Türaufschlag (planCarry.ts: Möbel rücken nur, soweit frei)
+      && !newHits(obstacles(part, (f) => furnitureRect(part, f), false), group, R, R1)
       && R1.every((r) => r.every((p) => { const b = fpModelToBuilding(part.frame, p); return inRing(b, home) || distToRing(b, home) <= 0.03; }));
     return ok ? v : null;
   };
@@ -735,9 +800,9 @@ function settleFurniture(part: FpModel, units: readonly FpUnit[], touched: Reado
     if (!R.some(hit)) continue;
     // die ganze Gruppe zur Seite des Hauptmöbels; geht das nicht (sie stieße dort an), jedes betroffene Möbel einzeln zur Seite
     // seiner Mitte (z. B. Couchtisch hinter der neuen Wand: er gehört jetzt zum neuen Raum)
-    const v = settle(R, centerOf(R[0]!));
+    const v = settle(R, centerOf(R[0]!), main.id);
     if (v) for (const m of members) moveBy(m, v);
-    else members.forEach((m, i) => { if (!hit(R[i]!)) return; const vi = settle([R[i]!], centerOf(R[i]!)); if (vi) moveBy(m, vi); });
+    else members.forEach((m, i) => { if (!hit(R[i]!)) return; const vi = settle([R[i]!], centerOf(R[i]!), main.id); if (vi) moveBy(m, vi); });
     // Raum: der Raum, in dem die Mitte jetzt steht
     for (const m of members) m.roomId = roomAtFurniture(part, { units: units as FpUnit[] }, m) ?? m.roomId;
   }
