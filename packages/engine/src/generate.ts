@@ -28,6 +28,7 @@ import {
   rotate,
   round,
   roundPt,
+  removeEars,
   simplifyInside,
   sub,
   v,
@@ -35,7 +36,7 @@ import {
 } from './geometry.js';
 import { planGarageSized, planSurfaceParking } from './garage.js';
 import { sectionToTower } from './tower.js';
-import { coverageTerm, floorBounds, generateCandidates, maxStories, pickByTarget, pointHouseSpec, scoreLayouts, type Gaps, type Layout, type LayoutBuilding, type ScoredLayout, type Shape } from './layout.js';
+import { coverageTerm, dropStraightCorners, floorBounds, generateCandidates, mitredParts, maxStories, pickByTarget, pointHouseSpec, rankLayouts, scoreLayouts, type Gaps, type Layout, type LayoutBuilding, type ScoredLayout, type Shape } from './layout.js';
 import { buildingSolid, contextSolids, mergeComplexes, roofAdditionParts } from './abstandScenario.js';
 import { checkSetbacks, insetPolygonVar, partRoof, setbackAreas, resolveSetbackRules, setbackDepth, storeyHeight, streetHalfFor, type SetbackBuilding, type SetbackRules } from './abstand.js';
 import { createRng, hashString, type Rng } from './random.js';
@@ -537,7 +538,11 @@ const joinedByGarage = (inputs: GenerateOnParcelInputs) =>
 
 function setbackSolids(l: ScoredLayout, inputs: GenerateOnParcelInputs): SetbackBuilding[] {
   const group = joinedByGarage(inputs) ? 'garage' : undefined;
-  return l.buildings.map((b, i) => ({ id: String(i), ...(group ? { group } : {}), parts: b.parts.map((p) => ({ quad: p.quad, height: heightOf(l.floors[i], inputs), roof: partRoof(inputs.roof, p.quad) })) }));
+  // exact outline pieces (mitred at the corners), as in the scenario check (abstandScenario.ts): the plain rectangles of
+  // `parts` overshoot oblique corners and threw Abstandsflächen from wall pieces that do not exist – a few m² off the
+  // plot were enough to reject the layout with the largest footprint
+  const outline = (b: LayoutBuilding) => (b.shape === 'point' || !b.points?.length ? b.parts : mitredParts(b.points, b.closed, b.width));
+  return l.buildings.map((b, i) => ({ id: String(i), ...(group ? { group } : {}), parts: outline(b).map((p) => ({ quad: p.quad, height: heightOf(l.floors[i], inputs), roof: partRoof(inputs.roof, p.quad) })) }));
 }
 
 /**
@@ -557,7 +562,10 @@ function chooseWithSetbacks(
   variation = 0,
   existing: SetbackBuilding[] = [],
 ): ScoredLayout | null | 'empty' {
-  const pool: { l: ScoredLayout; score: number }[] = [];
+  const pool: { l: ScoredLayout; score: number; rem: number }[] = [];
+  // per height cap: stop after this many layouts that keep their Abstandsflächen / after this many checked ones
+  const ENOUGH_FEASIBLE = 6;
+  const MAX_CHECKED = 40;
   const { lo, hi } = floorBounds(inputs);
   if (hi <= 0) return null;
   // Height caps are searched only within the band: a cap = the setback depth for that storey count. A deeper cap insets
@@ -597,20 +605,13 @@ function chooseWithSetbacks(
         averageNumberOfFloorsMax: Math.min(inputs.averageNumberOfFloorsMax, f),
         maxHeight: Math.min(inputs.maxHeight, heightOf(f, inputs) + 0.01),
       };
-      // deterministic best layout per cap; variety comes only from the cross-cap draw below (so a variant is a whole
-      // different height/footprint near the target, never a wildly different undershoot layout within one cap)
-      const sc = scoreLayouts(ls, zoneArea, capped, rng, noneFlag, 0);
-      if (!sc) continue;
-      // Score the cap by its FEASIBLE gfa: run the real setback check and lower the offending buildings (never below the
-      // band minimum). A shallow cap whose big-footprint layout cannot actually hold its storeys (its Abstandsflächen
-      // fall off the plot or overlap) is thus scored by what survives, and a layout that still violates at `lo` is
-      // penalised so a feasible cap always beats an infeasible one. This stops the generator from picking a cap that
-      // enforceSetbacks then collapses (whole buildings dropping to the minimum).
-      const feasible: ScoredLayout = { ...sc, floors: [...sc.floors] };
-      const rem = enforceSetbacks(feasible, genZone, inputs, rules, existing).remaining;
-      const penalty = rem > 0 ? 1 + 0.01 * rem : 0;
-      const S = feasible.buildings.reduce((a, b) => a + b.perFloor, 0);
-      const avgF = S > 0 ? feasible.gfa / S : 0;
+      // Layouts of this cap in the order of their score. Each is scored by its FEASIBLE gfa: the real setback check
+      // runs and lowers the offending buildings (never below the band minimum). A layout that still violates at `lo`
+      // is penalised, so a feasible one always beats it. Only looking at the single best-scored layout per cap blocked
+      // the generator: when that layout could not keep its Abstandsflächen (courtyard areas overlapping, areas off
+      // the plot) the result was this broken layout, although the next ones would have fitted. So the search goes on
+      // down the list until enough feasible layouts are known.
+      const ranked = rankLayouts(ls, zoneArea, capped, noneFlag);
       // building lines: a cap whose setback depth pushes a street facade behind the neighbours' line is penalised
       // (≙ 10 % target miss), so heights that keep the line win unless they miss the target clearly
       const misaligned = genZone.some((a, i) => {
@@ -618,12 +619,22 @@ function chooseWithSetbacks(
         const al = align(a, b);
         return al > 0 && d - streetHalfFor(a, b, rules.streets) > al + 0.3;
       });
-      const score =
-        Math.abs(feasible.gfa - T) / Math.max(T, 1) + 0.004 * feasible.buildings.length + coverageTerm(inputs, avgF, S / zoneArea, lo, hi) + (misaligned ? 0.1 : 0) + penalty;
-      pool.push({ l: feasible, score });
-      if (score < bestScore - 1e-9) {
-        bestScore = score;
-        best = feasible;
+      let feasibleCount = 0;
+      for (let k = 0; k < ranked.length && k < MAX_CHECKED && feasibleCount < ENOUGH_FEASIBLE; k++) {
+        const sc = ranked[k];
+        const feasible: ScoredLayout = { ...sc, floors: [...sc.floors] };
+        const rem = enforceSetbacks(feasible, genZone, inputs, rules, existing).remaining;
+        if (rem === 0) feasibleCount++;
+        const penalty = rem > 0 ? 1 + 0.01 * rem : 0;
+        const S = feasible.buildings.reduce((a, b) => a + b.perFloor, 0);
+        const avgF = S > 0 ? feasible.gfa / S : 0;
+        const score =
+          Math.abs(feasible.gfa - T) / Math.max(T, 1) + 0.004 * feasible.buildings.length + coverageTerm(inputs, avgF, S / zoneArea, lo, hi) + (misaligned ? 0.1 : 0) + penalty;
+        pool.push({ l: feasible, score, rem });
+        if (score < bestScore - 1e-9) {
+          bestScore = score;
+          best = feasible;
+        }
       }
     }
     return { best, score: bestScore };
@@ -641,7 +652,9 @@ function chooseWithSetbacks(
   if (variation > 0 && pool.length > 1) {
     // a new variant may come from another height cap, but only one that lands within an absolute GFA window of the
     // target (so a click never drops to a far-undershoot cap); every cap is already inside the band.
-    const pick = pickByTarget(pool.map((p) => ({ ...p, gfa: p.l.gfa })), T, variation, rng);
+    // never a layout that breaks the Abstandsflächen while one exists that keeps them
+    const clean = pool.filter((p) => p.rem === 0);
+    const pick = pickByTarget((clean.length ? clean : pool).map((p) => ({ ...p, gfa: p.l.gfa })), T, variation, rng);
     if (pick) return pick.l;
   }
   return best;
@@ -745,11 +758,16 @@ function generateZone(
   // many-sided zones (e.g. curved parcels) are simplified to ≤ 8 sides, staying inside the zone; after cutting out
   // neighbour areas, narrow leftovers beside the cut (slivers) are removed by simplifying back towards the zone's own
   // vertex count (≤ 8 % area loss), larger cuts stay
+  // narrow protrusions (access strip of a flag lot, a small added parcel) take no building, but they let the zone
+  // inset collapse and split every building line along that side: they are cut off the generation zone (the plot of
+  // the Abstandsflächen check stays the whole zone). The two corners left on the cut are straightened.
+  const earless = removeEars(freeZone, PLAN.minBlock);
+  const baseZone = earless.length < freeZone.length ? dropStraightCorners(earless) : freeZone;
   const genZone = areaObstacles.length
-    ? simplifyInside(removeNotches(freeZone), Math.min(8, Math.max(4, zone.length)), 0.08)
-    : freeZone.length > 8
-      ? simplifyInside(freeZone, 8)
-      : freeZone;
+    ? simplifyInside(removeNotches(baseZone), Math.min(8, Math.max(4, zone.length)), 0.08)
+    : baseZone.length > 8
+      ? simplifyInside(baseZone, 8)
+      : baseZone;
   fronts = streetFronts(genZone, (a, b) => streetHalfFor(a, b, rules.streets) > 0, edgeKey);
   // Nordrichtung im Zonenrahmen (Galerieseite des Laubengangs je Arm, Regel LG-7)
   const north = rotate({ x: 0, y: 1 }, -frame.rotation);
@@ -774,7 +792,6 @@ function generateZone(
     none = true;
     if (picked !== 'empty') messages.push({ message: 'The selected typologies do not fit this zone; other typologies were used.' });
   }
-  void none;
   if (picked === 'empty') return tooSmall();
   const best = picked;
   if (!best) return { objects: [], messages: [{ message: 'The max. building height does not allow any floor.' }], ok: false };
@@ -784,8 +801,18 @@ function generateZone(
     const fixed = enforceSetbacks(best, zone, inputs, rules, existing);
     enforcedRemaining = fixed.remaining;
     if (fixed.remaining > 0) messages.push({ message: `Abstandsflächen: ${fixed.remaining} wall(s) still violate the setback rules.` });
-    if (best.gfa < T * 0.95)
-      messages.push({ message: `Abstandsflächen (${rules.factor} H, min. ${rules.minDepth} m) limit position and height of the buildings; the target FAR is not reached.` });
+    if (best.gfa < T * 0.95) {
+      // name the real cause: the same typologies and storeys without the Abstandsflächen. If they miss the target as
+      // well (e.g. point houses with a fixed storey count), the setback rules are not what blocks the zone.
+      const shapes = none ? new Set<Shape>(['point', 'slab', 'L', 'U', 'O']) : allowed;
+      const freeLs = generateCandidates(genZone, { inputs, cfg, allowed: shapes, depth, point, obstacles, north });
+      const free = freeLs.length ? scoreLayouts(freeLs, zoneArea, inputs, rng, none, 0) : null;
+      if (free && free.gfa < T * 0.95)
+        messages.push({
+          message: `The target FAR cannot be reached with the selected typologies and storeys on this zone: about ${(Math.max(free.gfa, best.gfa) / zoneArea).toFixed(2)} without Abstandsflächen, ${(best.gfa / zoneArea).toFixed(2)} with them.`,
+        });
+      else messages.push({ message: `Abstandsflächen (${rules.factor} H, min. ${rules.minDepth} m) limit position and height of the buildings; the target FAR is not reached.` });
+    }
   }
 
   const toWorld = toWorldFn(frame);

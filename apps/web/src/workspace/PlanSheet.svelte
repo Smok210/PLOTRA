@@ -37,7 +37,7 @@
   import { NEW_DOOR } from '../lib/workspace/planRoomEdit';
   import { canAddWallAny as canAddWall, isRemovableWall } from '../lib/workspace/planGraphOps';
   import { FURNITURE_CATALOG, addPlacement, editId, entryOf, familyOf, modelIds, swapOptions, swapPlacement, type CatalogEntry } from '../lib/workspace/planFurniture';
-  import { DOOR_WIDTHS, HABITABLE, WINDOW_GRID_M, WINDOW_MAX_M, WINDOW_MIN_HEIGHT_M, WINDOW_MIN_M, WINDOW_RATIO, clampOpeningT, clampWindowT, placeNewWindow, rehostTarget, roomDaylight, snapWindowWidth, windowPartner } from '../lib/workspace/planOpening';
+  import { DOOR_WIDTHS, HABITABLE, WINDOW_AXIS_M, WINDOW_MIN_HEIGHT_M, WINDOW_RATIO, clampOpeningT, clampWindowT, placeNewWindow, rehostTarget, roomDaylight, snapWindowT, snapWindowWidthOkta, stepWindowT, stepWindowWidthOkta, windowPartner, windowWidthChoices } from '../lib/workspace/planOpening';
   import { liveDims } from '../lib/workspace/planLiveDims';
   import { LOCK_TEXT, wallLock, type LockReason } from '../lib/workspace/planLock';
   import PlanLiveDims from './PlanLiveDims.svelte';
@@ -156,11 +156,11 @@
     const delta = `${n.delta > 0 ? '+' : ''}${formatNumber(n.delta, 2)}`;
     return n.label ? t('Area of {room} recalculated from the walls ({delta} m² compared with the calculated plan).', { room: n.label, delta }) : t('Area of the room recalculated from the walls ({delta} m² compared with the calculated plan).', { delta });
   };
-  /** Türen, Fenster und Möbel, die der letzte Schritt automatisch nachgeführt hat (planAdjust.ts, planCarry.ts) – gedämpfter Hinweis wie baseNotes */
+  /** Türen, Fenster und Möbel, die der letzte Schritt automatisch nachgeführt hat (planAdjust.ts, planCarry.ts, planFit.ts) – gedämpfter Hinweis wie baseNotes */
   const adjustNotes = $derived(building && activeBlock !== null && activeEntry?.ops.length ? planEditor.adjustNotes(building.id, activeBlock) : []);
-  const adjustNoteText = (a: { kind: 'door' | 'window' | 'furniture'; change: 'moved' | 'resized' | 'added' | 'removed'; delta?: number; from?: number; to?: number; count?: number; newRoom: boolean }): string => {
+  const adjustNoteText = (a: { kind: 'door' | 'window' | 'furniture'; change: 'moved' | 'resized' | 'added' | 'removed' | 'rearranged'; delta?: number; from?: number; to?: number; count?: number; newRoom: boolean }): string => {
     const m = (x: number | undefined) => formatNumber(Math.abs(x ?? 0), 2);
-    if (a.kind === 'furniture') return t('Furniture moved along with the wall: {n}.', { n: a.count ?? 0 });
+    if (a.kind === 'furniture') return a.change === 'rearranged' ? t('Furniture rearranged: {n}.', { n: a.count ?? 0 }) : t('Furniture moved along with the wall: {n}.', { n: a.count ?? 0 });
     if (a.kind === 'door') return a.change === 'resized' ? t('Door narrowed ({from} → {to} m).', { from: m(a.from), to: m(a.to) }) : t('Door moved by {d} m.', { d: m(a.delta) });
     if (a.change === 'resized') return t('Window adjusted ({from} → {to} m).', { from: m(a.from), to: m(a.to) });
     if (a.change === 'added') return a.newRoom ? t('Window added in the new room.') : t('Window added for daylight.');
@@ -227,7 +227,7 @@
   const issueText = (i: PlanIssue): string => (i.text ? t(i.text, i.params) : t(ISSUE_TEXT[i.code] ?? i.message_de));
   const ROOM_TYPES: [string, string][] = [['WOHNEN', 'Room type · living room'], ['WOHNKUECHE', 'Room type · living room with kitchen'], ['KUECHE', 'Room type · kitchen'], ['ESSEN', 'Room type · dining'], ['SCHLAFEN', 'Room type · bedroom'], ['ZIMMER', 'Room type · room'], ['BAD', 'Room type · bathroom'], ['WC', 'Room type · WC'], ['DIELE', 'Room type · hall'], ['FLUR', 'Room type · corridor'], ['ABSTELL', 'Room type · storage'], ['HWR', 'Room type · utility room']];
   const MOD_KEY = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl';
-  const ISSUE_TEXT: Record<string, string> = { 'MOEBEL-AUSSERHALB': 'The furniture extends beyond its room.', 'TUER-PFEILER': 'No pier is left between the door and the next opening.', 'TUER-AUSSERHALB': 'The door is too close to the end of the wall.', 'RAUM-ZUGANG': 'The room cannot be reached from the apartment door.', 'RAUM-DURCHGANG': 'The room can only be reached through another room.', 'FENSTER-PFEILER': 'No pier is left between the window and the next opening.', 'FENSTER-AUSSERHALB': 'The window is too close to the end of the wall or to a wall.', 'RAUM-FENSTER': 'The habitable room has no window.', 'RAUM-BELICHTUNG': 'The window area is less than one eighth of the floor area.' };
+  const ISSUE_TEXT: Record<string, string> = { 'MOEBEL-AUSSERHALB': 'The furniture extends beyond its room.', 'TUER-PFEILER': 'No pier is left between the door and the next opening.', 'TUER-AUSSERHALB': 'The door is too close to the end of the wall.', 'RAUM-ZUGANG': 'The room cannot be reached from the apartment door.', 'RAUM-DURCHGANG': 'The room can only be reached through another room.', 'FENSTER-PFEILER': 'No pier is left between the window and the next opening.', 'FENSTER-AUSSERHALB': 'The window is too close to the end of the wall or to a wall.', 'RAUM-FENSTER': 'The habitable room has no window.', 'RAUM-BELICHTUNG': 'The window area is less than one eighth of the floor area.', 'FENSTER-GALERIE': 'A bedroom window faces the access gallery.', 'RAUM-RETTUNGSFENSTER': 'The apartment no longer has a rescue window of the required size.' };
   function startEditing() {
     editing = true;
     plan.editing = true;
@@ -517,17 +517,35 @@
     if (sel?.kind !== 'door' || sel.d.kind !== 'innen') return;
     pushOp(sel.blockIndex, { op: 'door.set', id: sel.d.id, swing: sel.d.swing === 'sliding' ? 'in' : 'sliding' });
   }
-  /** neue Fensterbreite (Raster 0,25 m); die Mitte rückt, wenn es sonst nicht passt */
+  /** Fensterbreite: zwei Stellen, Okta-Breiten mit drei (1,01 / 1,135 m) */
+  const fmtW = (w: number): string => formatNumber(w, Math.abs(w * 100 - Math.round(w * 100)) < 1e-6 ? 2 : 3);
+  /** Hinweis an der Breiteneingabe, wenn sie auf eine Okta-Breite gerundet wurde */
+  let widthNote = $state<{ id: string; text: string } | null>(null);
+  /**
+   * neue Fensterbreite (Okta-Rohbaubreite wie im Generator); die Mitte bleibt bzw. rückt auf die nächste Lage nach der Regel
+   * (Achsraster, Pfeiler); rückte sie dafür weiter als eine Achse, nur so wenig wie nötig (wie bisher)
+   */
+  function resizeWindowTo(width: number): void {
+    if (sel?.kind !== 'window' || Math.abs(width - sel.f.width) < 1e-6) return;
+    let t = snapWindowT(sel.part, sel.f, sel.f.t, width);
+    if (t === null || Math.abs(t - sel.f.t) > WINDOW_AXIS_M + 1e-6) t = clampWindowT(sel.part, sel.f, sel.f.t, width);
+    if (t !== null) pushOp(sel.blockIndex, { op: 'window.resize', id: sel.f.id, width, t });
+  }
+  /** Maßeingabe der Breite: auf die nächste Okta-Breite, mit Hinweis, wenn gerundet */
   function setWindowWidth(value: string) {
     const v = Number(value.replace(',', '.'));
     if (sel?.kind !== 'window' || !Number.isFinite(v)) return;
-    const width = snapWindowWidth(v);
-    if (Math.abs(width - sel.f.width) < 1e-6) return;
-    const t = clampWindowT(sel.part, sel.f, sel.f.t, width);
-    if (t !== null) pushOp(sel.blockIndex, { op: 'window.resize', id: sel.f.id, width, t });
+    const width = snapWindowWidthOkta(v, windowWidthChoices(sel.f));
+    widthNote = Math.abs(width - v) > 0.0005 ? { id: sel.f.id, text: t('Rounded to the window size {w} m', { w: fmtW(width) }) } : null;
+    resizeWindowTo(width);
   }
+  /** Schmaler/Breiter: nächste Okta-Breite in der Richtung (Altpläne: zuerst auf die nächste Okta-Breite) */
+  const nextWindowWidth = (f: FpModelWindow, dir: 1 | -1): number | null => stepWindowWidthOkta(f.width, dir, windowWidthChoices(f));
   function stepWindowWidth(dir: 1 | -1) {
-    if (sel?.kind === 'window') setWindowWidth(String(snapWindowWidth(sel.f.width) + dir * WINDOW_GRID_M));
+    if (sel?.kind !== 'window') return;
+    const w = nextWindowWidth(sel.f, dir);
+    widthNote = null;
+    if (w !== null) resizeWindowTo(w);
   }
   function toggleFrenchDoor() {
     if (sel?.kind !== 'window' || sel.partner) return;
@@ -607,7 +625,8 @@
       const t = clampDoorT(sel.part, sel.d, sel.d.t + dt);
       if (Math.abs(t - sel.d.t) >= 0.0005) pushOp(sel.blockIndex, { op: 'door.move', id: sel.d.id, t });
     } else {
-      const t = clampWindowT(sel.part, sel.f, sel.f.t + dt);
+      // Fenster: zur nächsten Achse des Fassadenrasters (0,625 m; Umschalt: Feinraster 0,125 m), Pfeiler nach der Generatorregel
+      const t = stepWindowT(sel.part, sel.f, along > 0 ? 1 : -1, fine);
       if (t !== null && Math.abs(t - sel.f.t) >= 0.0005) pushOp(sel.blockIndex, { op: 'window.move', id: sel.f.id, t });
     }
     return true;
@@ -1279,9 +1298,14 @@
       grab.op = Math.abs(r.delta) < 1e-6 ? null : { op: 'wall.move', id: grab.id, delta: r.delta };
     } else if (grab.kind === 'window') {
       const partner = windowPartner(grab.part, grab.f);
-      const r = snapOpeningDrag({ part: grab.part, wallId: grab.f.wallId, width: grab.f.width, geom: grab.geom, t0: grab.f.t, exclude: new Set(partner ? [grab.f.id, partner.id] : [grab.f.id]) }, grab.f.t + alongWall(grab.part, grab.f, q) - grab.s0, so);
-      snap = r.snap;
-      const t = clampWindowT(grab.part, grab.f, r.t);
+      // Mitte auf dem Achsraster der Fassade nach der Generatorregel (Alt: frei wie bisher, mit den Fängen)
+      const tRaw = grab.f.t + alongWall(grab.part, grab.f, q) - grab.s0;
+      let t: number | null;
+      if (so.free) {
+        const r = snapOpeningDrag({ part: grab.part, wallId: grab.f.wallId, width: grab.f.width, geom: grab.geom, t0: grab.f.t, exclude: new Set(partner ? [grab.f.id, partner.id] : [grab.f.id]) }, tRaw, so);
+        snap = r.snap;
+        t = clampWindowT(grab.part, grab.f, r.t);
+      } else t = snapWindowT(grab.part, grab.f, tRaw);
       grab.op = t === null || Math.abs(t - grab.f.t) < 0.0005 ? null : { op: 'window.move', id: grab.id, t };
     } else {
       // weit weg von der eigenen Wand: auf eine andere Wand eines der beiden Räume (nur Innentüren)
@@ -1800,13 +1824,17 @@
             {/if}
           {:else if sel?.kind === 'window'}
             <span class="wall-label">{sel.f.frenchDoor ? t('French window') : t('Window')}</span>
-            <IconButton size="small" icon="minus" label={t('Narrower (0.25 m)')} placement="bottom" disabled={sel.f.width <= WINDOW_MIN_M + 1e-6} onclick={() => stepWindowWidth(-1)} />
+            {@const narrower = nextWindowWidth(sel.f, -1)}
+            {@const wider = nextWindowWidth(sel.f, 1)}
+            {@const sizes = windowWidthChoices(sel.f)}
+            <IconButton size="small" icon="minus" label={narrower === null ? t('Narrower') : t('Narrower ({w} m)', { w: fmtW(narrower) })} description={narrower === null ? t('Already the smallest window size') : undefined} placement="bottom" disabled={narrower === null} onclick={() => stepWindowWidth(-1)} />
             {#key `${sel.f.id}:${sel.f.width}`}
-              <label class="depth" title={t('Window width (structural opening), grid 0.25 m')}>{t('Width')}
-                <input type="number" step={WINDOW_GRID_M} min={WINDOW_MIN_M} max={WINDOW_MAX_M} value={sel.f.width.toFixed(2)} aria-label={t('Window width in m')} onchange={(e) => setWindowWidth(e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+              <label class="depth" title={t('Window width (structural opening), window sizes as in the calculated plan')}>{t('Width')}
+                <input type="number" step="any" min={sizes[0]} max={sizes[sizes.length - 1]} value={sel.f.width.toFixed(3)} aria-label={t('Window width in m')} onchange={(e) => setWindowWidth(e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
                 m</label>
             {/key}
-            <IconButton size="small" icon="plus" label={t('Wider (0.25 m)')} placement="bottom" disabled={sel.f.width >= WINDOW_MAX_M - 1e-6} onclick={() => stepWindowWidth(1)} />
+            <IconButton size="small" icon="plus" label={wider === null ? t('Wider') : t('Wider ({w} m)', { w: fmtW(wider) })} description={wider === null ? t('Already the largest window size') : undefined} placement="bottom" disabled={wider === null} onclick={() => stepWindowWidth(1)} />
+            {#if widthNote && widthNote.id === sel.f.id}<span class="hint" role="status">{widthNote.text}</span>{/if}
             <IconButton size="small" icon="facade" label={sel.f.frenchDoor ? t('Make it a window with parapet') : t('Make it a French window')} description={sel.partner ? t('The balcony door stays floor-level') : undefined} pressed={sel.f.frenchDoor} disabled={!!sel.partner} placement="bottom" onclick={toggleFrenchDoor} />
             {#key `${sel.f.id}:${sel.f.sill}`}
               <label class="depth" title={t('Sill height above the floor')}>{t('Sill')}

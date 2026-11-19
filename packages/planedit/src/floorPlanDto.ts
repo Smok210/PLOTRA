@@ -90,7 +90,9 @@ export const ZI_TO_UNIT: Record<FpUnitType, string> = { '1Zi': 'Studio', '2Zi': 
 
 export type FpModelPt = [number, number];
 export type FpModelWallKind = 'aussen' | 'trenn' | 'kern' | 'innen' | 'schacht' | 'bruestung' | 'virtuell';
-export interface FpModelWall { id: string; a: FpModelPt; b: FpModelPt; thickness: number; kind: FpModelWallKind; tragend: boolean; /** fehlt = außen bzw. ohne Raum */ roomLeft?: string; roomRight?: string; /** fehlt bei Wänden des Geschosses */ unitId?: string }
+/** Fassade einer Wand (ab DTO-Revision 34): an der Galerie (Laubengang) bzw. ohne Fenster (Brandwand); fehlt = gewöhnlich bzw. Altplan */
+export type FpModelWallFacade = 'galerie' | 'nowindows';
+export interface FpModelWall { id: string; a: FpModelPt; b: FpModelPt; thickness: number; kind: FpModelWallKind; tragend: boolean; /** fehlt = außen bzw. ohne Raum */ roomLeft?: string; roomRight?: string; /** fehlt bei Wänden des Geschosses */ unitId?: string; /** nur Fassadenwände, ab DTO 34 */ facade?: FpModelWallFacade }
 export type FpModelDoorKind = 'wohnungseingang' | 'innen' | 'freisitz' | 'treppenhaus';
 /** Tür: Lage `t` längs der Wandachse (m ab a), Rohbaurichtmaße DIN 18100 (width/height) und lichte Maße */
 export interface FpModelDoor {
@@ -143,9 +145,10 @@ const isPtM = (x: unknown): x is PtM => isObj(x) && isNum(x.x) && isNum(x.y);
 const isMPt = (x: unknown): x is FpModelPt => Array.isArray(x) && x.length === 2 && isNum(x[0]) && isNum(x[1]);
 const WALL_KINDS: ReadonlySet<string> = new Set(['aussen', 'trenn', 'kern', 'innen', 'schacht', 'bruestung', 'virtuell']);
 const DOOR_KINDS: ReadonlySet<string> = new Set(['wohnungseingang', 'innen', 'freisitz', 'treppenhaus']);
+const FACADES: ReadonlySet<unknown> = new Set([undefined, 'galerie', 'nowindows']);
 
 const okWall = (w: unknown): w is FpModelWall =>
-  isObj(w) && isStr(w.id) && isMPt(w.a) && isMPt(w.b) && isNum(w.thickness) && isStr(w.kind) && WALL_KINDS.has(w.kind) && typeof w.tragend === 'boolean' && isStrU(w.roomLeft) && isStrU(w.roomRight) && isStrU(w.unitId);
+  isObj(w) && isStr(w.id) && isMPt(w.a) && isMPt(w.b) && isNum(w.thickness) && isStr(w.kind) && WALL_KINDS.has(w.kind) && typeof w.tragend === 'boolean' && isStrU(w.roomLeft) && isStrU(w.roomRight) && isStrU(w.unitId) && FACADES.has(w.facade);
 const okDoor = (d: unknown): d is FpModelDoor =>
   isObj(d) && isStr(d.id) && isStr(d.wallId) && isNum(d.t) && isNum(d.width) && isNum(d.height) && isNum(d.clearWidth) && isNum(d.clearHeight) &&
   (d.hinge === 'a' || d.hinge === 'b') && (d.swing === 'in' || d.swing === 'out' || d.swing === 'sliding') && isStrN(d.swingInto) && isStr(d.kind) && DOOR_KINDS.has(d.kind) &&

@@ -11,8 +11,10 @@ import type { PlanOp } from './planEditTypes.js';
 import { NEW_DOOR, graphCapable, graphDrawWall, graphMoveNode, graphSplitWall, wallAddAny, wallMoveAny, wallRemoveAny } from './planGraphOps.js';
 import { clearGraphFailure, nextUnitType, setGraphFailure, type GraphEditResult } from './planGraph/sync.js';
 import { applyOpeningOp, checkOpenings, isOpeningOp, mergeOpeningOps, type OpeningIssueCode } from './planOpening.js';
+import { checkFacades, type FacadeIssueCode } from './planFacade.js';
 import { adjustOpenings, openingState, type OpeningState, type PlanAdjustment } from './planAdjust.js';
 import { carryFurniture, carryState, newHits, obstacles, type CarryState } from './planCarry.js';
+import { clearDoorSwings, doorFit, relocateBlocked } from './planFit.js';
 import { checkClearances, type ClearanceCode, type ClearanceFinding, type ClearanceMode, type CPt } from '@plotra/engine/clearances';
 export type { PlanOp } from './planEditTypes.js';
 export type { PlanAdjustment } from './planAdjust.js';
@@ -50,7 +52,7 @@ export interface PlanEditResult {
 
 export interface PlanIssue {
   id: string;
-  code: 'MOEBEL-AUSSERHALB' | 'TUER-PFEILER' | 'TUER-AUSSERHALB' | 'RAUM-ZUGANG' | 'RAUM-DURCHGANG' | OpeningIssueCode | ClearanceCode;
+  code: 'MOEBEL-AUSSERHALB' | 'TUER-PFEILER' | 'TUER-AUSSERHALB' | 'RAUM-ZUGANG' | 'RAUM-DURCHGANG' | OpeningIssueCode | FacadeIssueCode | ClearanceCode;
   message_de: string;
   /** Hinweis (zwischen Mindest- und Empfehlungswert) statt Fehler; fehlt = Fehler */
   severity?: 'error' | 'hint';
@@ -62,7 +64,8 @@ export interface PlanIssue {
 }
 
 /** Prüfmodus der Bewegungsflächen: Standard bzw. barrierefrei nach DIN 18040-2 (BF, R) */
-export interface PlanCheckOptions { clearanceMode?: ClearanceMode }
+/** clearanceMode: Prüfmodus der Bewegungsflächen; state: Landesrecht (SN/BY/MBO) für das Rettungsfenster, fehlt = MBO */
+export interface PlanCheckOptions { clearanceMode?: ClearanceMode; state?: string | null }
 
 /** kleinster Pfeiler zwischen zwei Öffnungen bzw. zum Wandende (wie die Prüfregel PFEILER des Generators) */
 export const MIN_PIER_M = 0.115;
@@ -494,9 +497,14 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
     if (skipped > sk) skippedAt.push(i);
     if (poses.size) followGroups(parts, poses);
     const ow = opWalls as { part: FpModel; ids: readonly string[] } | null;
+    // Möbel folgen der Wand bzw. rücken an der kürzeren Nachbarwand nach (planCarry.ts) – vor den Türen, damit diese ihre neue Lage
+    // frei von den mitgeführten Möbeln wählen (planFit.ts); eine Sammelzeile für die Statuszeile
+    const carried = ow && ow.ids.length && carryPre ? carryFurniture(ow.part, carryPre.get(ow.part)!, ow.ids) : 0;
+    const prior = ow && snap ? snap[parts.indexOf(ow.part)] ?? null : null;
+    let doorsMoved: string[] = [];
     // Türen und Fenster an geänderten Wänden nachführen (planAdjust.ts)
     if (ow && ow.ids.length && pre) {
-      const a = adjustOpenings({ part: ow.part, parts, units, touched: ow.ids, splitRooms: opSplit, before: pre.get(ow.part)!, op: i });
+      const a = adjustOpenings({ part: ow.part, parts, units, touched: ow.ids, splitRooms: opSplit, before: pre.get(ow.part)!, op: i, doorFit: doorFit(ow.part, prior) });
       if (a.blocked && snap) {
         // zurück auf den Stand vor der Operation (dieselben Objekte, andere Stellen halten Verweise darauf)
         parts.forEach((p, k) => {
@@ -511,14 +519,19 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       }
       adjusted.push(...a.adjusted);
       for (const id of a.walls) touchedWalls.add(id);
+      doorsMoved = a.adjusted.filter((x) => x.kind === 'door').map((x) => x.id);
     }
-    // Möbel folgen der Wand bzw. rücken an der kürzeren Nachbarwand nach (planCarry.ts); eine Sammelzeile für die Statuszeile
-    if (ow && ow.ids.length && carryPre) {
-      const n = carryFurniture(ow.part, carryPre.get(ow.part)!, ow.ids);
-      if (n) adjusted.push({ op: i, kind: 'furniture', id: '', change: 'moved', count: n });
+    if (carried) adjusted.push({ op: i, kind: 'furniture', id: '', change: 'moved', count: carried });
+    if (ow && ow.ids.length) {
+      // Möbel aus dem Aufschlag nachgeführter Türen und (wall.move, node.move) der Türen auf geänderten Wänden rücken (planFit.ts)
+      const wallSet = new Set(ow.ids);
+      const doorIds = [...new Set([...doorsMoved, ...(carryPre ? ow.part.doors.filter((d) => wallSet.has(d.wallId)).map((d) => d.id) : [])])];
+      let rearranged = doorIds.length ? clearDoorSwings(ow.part, units, prior, doorIds) : 0;
+      settleFurniture(ow.part, units, new Set(ow.ids));
+      // was danach noch neu in einer Wand steht, im selben Raum umstellen (planFit.ts)
+      if (carryPre) rearranged += relocateBlocked(ow.part, units, prior, ow.ids);
+      if (rearranged) adjusted.push({ op: i, kind: 'furniture', id: '', change: 'rearranged', count: rearranged });
     }
-    // Möbel aus geänderten bzw. neuen Wänden holen (nach dem Mitführen der Gruppen: settleFurniture bewegt Gruppen selbst)
-    if (ow && ow.ids.length) settleFurniture(ow.part, units, new Set(ow.ids));
   }
   function applyOne(op: PlanOp): void {
     clearGraphFailure();
@@ -957,6 +970,8 @@ export function checkPlanEdit(res: PlanEditResult, ops: readonly PlanOp[], opts:
   out.push(...clearanceIssues(res, ownFurn, movedFurn, doorOps, opts.clearanceMode ?? 'standard'));
   // Fenster und Türen: Pfeiler und Belichtung (planOpening.ts)
   out.push(...checkOpenings(res, ops, out));
+  // Fassaden: Schlafraumfenster zur Galerie, Rettungsfenster je Wohnung (planFacade.ts)
+  out.push(...checkFacades(res, ops, { state: opts.state ?? null }, out));
   return out;
 }
 
@@ -1023,8 +1038,9 @@ export function compactOps(ops: readonly PlanOp[]): PlanOp[] {
     else if (last && last.id === op.id && (last.op === 'furniture.add' || last.op === 'furniture.swap') && op.op === 'furniture.move') out[out.length - 1] = { ...last, t: op.t, offset: op.offset, rotation: op.rotation, refWallId: op.refWallId === undefined ? last.refWallId ?? null : op.refWallId };
     else if (last && last.id === op.id && last.op === 'furniture.add' && op.op === 'furniture.swap') out[out.length - 1] = { ...last, type: op.type, w: op.w, d: op.d, t: op.t, offset: op.offset, rotation: op.rotation, refWallId: op.refWallId === undefined ? last.refWallId : op.refWallId };
     else if (last && last.id === op.id && last.op === 'door.add' && op.op === 'door.move') out[out.length - 1] = { ...last, t: op.t };
-    // Hinzufügen und gleich wieder Entfernen hebt sich auf
-    else if (last && last.id === op.id && ((last.op === 'furniture.add' && op.op === 'furniture.remove') || (last.op === 'door.add' && op.op === 'door.remove') || (last.op === 'wall.add' && op.op === 'wall.remove'))) out.pop();
+    // Hinzufügen und gleich wieder Entfernen hebt sich auf – nicht bei Wänden: Teilen und wieder Verbinden leitet den Raum aus den
+    // Wänden ab, das Polygon des Generators (Keil an der 84°-Ecke) kommt nicht zurück (Fuzz 19.11.: gespeichert ≠ angezeigt)
+    else if (last && last.id === op.id && ((last.op === 'furniture.add' && op.op === 'furniture.remove') || (last.op === 'door.add' && op.op === 'door.remove'))) out.pop();
     else out.push(op);
   }
   return out;

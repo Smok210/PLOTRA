@@ -12,6 +12,7 @@
 
 import { add, cross, dist, dot, lineX, mul, onSeg, segX, sub, unit, type Pt } from './geom.js';
 import { addNode, hostOf, nodeNear, pruneNodes, wallAxis, wallsAt, type GWall, type GWallKind, type WallGraph } from './graph.js';
+import { arrange, type ArrEdge } from './faces.js';
 
 const ON_AXIS_M = 0.002;
 /** Wandarten, die eine Operation nicht verändert (sie folgen nicht, Kettenenden gleiten auf ihnen) */
@@ -226,8 +227,55 @@ export function removeWall(g: WallGraph, id: string): boolean {
       const free = [w.a, w.b].some((nid) => wallsAt(g, nid).length === 1 && !hostOf(g, nid));
       if (free) { g.walls.delete(w.id); changed = true; }
     }
+    if (!changed) changed = trimOpenBridge(g);
   }
   return true;
+}
+
+/**
+ * Stück einer offenen Raumgrenze (Stärke 0), das nichts mehr trennt: Brücke der Anordnung (dieselbe Fläche auf beiden Seiten – die
+ * Grenze hängt nach dem Verbinden nur noch an einer Wand, z. B. Diele und Bad zusammengelegt, die offene Grenze zur Küche endet an
+ * einer frei stehenden Wand). Liegt es am Ende der Grenze, endet sie am nächsten Anschluss (T-Knoten); ist es die ganze Grenze,
+ * entfällt sie. Sonst liefe der Umlauf auf ihrer Achse hin und zurück – ein Polygon mit Schlitz ohne Breite. Ein Stück zwischen zwei
+ * Anschlüssen bleibt (selten; der Umlauf entwirrt es, faces.ts). Eine Änderung je Aufruf.
+ */
+function trimOpenBridge(g: WallGraph): boolean {
+  const arr = arrange(g);
+  const nodeAt = new Map<number, string>();
+  for (const [id, i] of arr.nodeIdx) nodeAt.set(i, id);
+  const adj = new Map<number, ArrEdge[]>();
+  for (const e of arr.edges) for (const k of [e.u, e.v]) adj.set(k, [...(adj.get(k) ?? []), e]);
+  const bridge = (e: ArrEdge): boolean => {
+    const seen = new Set([e.u]);
+    const todo = [e.u];
+    while (todo.length) {
+      const k = todo.pop()!;
+      for (const x of adj.get(k) ?? []) {
+        if (x === e) continue;
+        const o = x.u === k ? x.v : x.u;
+        if (o === e.v) return false;
+        if (!seen.has(o)) { seen.add(o); todo.push(o); }
+      }
+    }
+    return true;
+  };
+  for (const e of arr.edges) {
+    const w = g.walls.get(e.wallId);
+    if (!w || w.kind !== 'virtuell' || w.thickness > 0) continue;
+    const nu = nodeAt.get(e.u), nv = nodeAt.get(e.v);
+    const ends = [w.a, w.b];
+    const uEnd = !!nu && ends.includes(nu), vEnd = !!nv && ends.includes(nv);
+    if (!uEnd && !vEnd) continue;
+    if (!bridge(e)) continue;
+    if (uEnd && vEnd) { g.walls.delete(w.id); pruneNodes(g); return true; }
+    // Ende → nächster Anschluss: die Grenze endet dort (nur an einem Knoten, nicht an einer bloßen Kreuzung)
+    const end = uEnd ? nu! : nv!, to = uEnd ? nv : nu;
+    if (!to) continue;
+    if (w.a === end) w.a = to; else w.b = to;
+    pruneNodes(g);
+    return true;
+  }
+  return false;
 }
 
 /** Wand an Punkt p (auf der Achse) teilen: `id.1` von a bis p, `id.2` von p bis b; Herkunft bleibt, Eltern-ID = id */

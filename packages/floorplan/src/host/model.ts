@@ -18,10 +18,11 @@
  * IDs sind kurz, stabil und deterministisch (Reihenfolge des Generators): Wände w…, Türen d…, Fenster f…, Öffnungen o…, Möbel m…, Balkone/
  * Loggien b…, Räume r…, Wohnungen u<index> (wie units[].index). Interne Kennungen (Mustertags) werden nicht ausgeliefert.
  */
-import type { Door, FloorPlan, Id, Rect, Room, Variant, Vec2, Wall, WallKind, Window } from '@/model';
+import type { Door, FacadeEdge, FloorPlan, Id, Rect, Room, Variant, Vec2, Wall, WallKind, Window } from '@/model';
 import { furnishObjects, type FurnObject, type FurnType } from '@/export';
 import { clipIntersection, clipUnion, maxRectDecomposition, offsetPolygon, polygonArea, rectsToPolygons } from '@/geom';
 import type { PtM } from './adapter';
+import { galleryFacades } from '@/gen/detail/detailFloor';
 
 export type ModelPt = [number, number];
 /** Wandarten des Modells: außen, Wohnungstrennwand, Kern (Treppenhaus), innen, Schacht, Brüstung (Loggia, Laubengang), virtuell (Raumgrenze ohne Wand) */
@@ -43,7 +44,14 @@ export interface ModelWallDTO {
   roomRight?: string;
   /** Wohnung der Innenwand (u<index>); fehlt bei Wänden des Geschosses */
   unitId?: string;
+  /**
+   * Fassade der Wand (ab DTO-Revision 34, nur Außenwände und Wände zwischen Wohnung und Laubengang): 'galerie' = an der Galerie
+   * (Fenster dort mit Galeriebrüstung, keine Schlafraumfenster, C-H7), 'nowindows' = Fassade ohne Fenster (Brandwand an der
+   * Grundstücksgrenze bzw. am Nachbarhaus). Fehlt = gewöhnliche Fassade bzw. keine Fassade; ältere Ergebnisse ohne.
+   */
+  facade?: ModelWallFacade;
 }
+export type ModelWallFacade = 'galerie' | 'nowindows';
 
 /** optionale Felder nur mit Wert */
 const opt = <K extends string>(k: K, v: string | null | undefined): { [P in K]?: string } => (v ? ({ [k]: v } as { [P in K]?: string }) : {});
@@ -199,6 +207,36 @@ const KIND: Record<WallKind, ModelWallKind> = { outer: 'aussen', party: 'trenn',
 const TRAGEND: ReadonlySet<WallKind> = new Set<WallKind>(['outer', 'party', 'core']);
 const DOOR_KIND: Record<Door['kind'], ModelDoorKind> = { entrance: 'wohnungseingang', interior: 'innen', freisitz: 'freisitz' };
 
+/**
+ * Fassade je Wand wie im Generator (gen/detail/windows.ts placeWindows): Außenwände auf einer Fassade mit 'noWindows' → 'nowindows';
+ * Wände an der Wohnungsseite einer Galerie (Pseudofassaden galleryFacades, wie detailFloor) → 'galerie' bzw. 'nowindows', wenn das
+ * Galeriestück vor einer Stoßspanne liegt. Die echte Fassade hinter der Brüstung zählt nicht als Galerie (detailFloor plateFacades).
+ * Zuordnung über die Lage: Wandachse auf der Fassadenlinie (± 1 cm), Wandmitte im Fassadenabschnitt.
+ */
+function wallFacades(floor: FloorPlan): (w: Wall) => ModelWallFacade | undefined {
+  const tOuter = floor.walls.find((w) => w.kind === 'outer')?.thickness ?? 0;
+  const pseudo = floor.circulation.some((c) => c.kind === 'GALLERY') ? galleryFacades(floor.circulation, floor.facades, tOuter) : [];
+  const plate = floor.facades.map((f) => (f.tags.includes('gallery') ? { ...f, tags: f.tags.filter((t) => t !== 'gallery') } : f));
+  const on = (f: FacadeEdge, w: Wall): boolean => {
+    const ax = axisOf(f.seg);
+    if (!ax) return false;
+    if (Math.abs(across(ax, w.a)) > 10 || Math.abs(across(ax, w.b)) > 10) return false;
+    const m = along(ax, { x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 });
+    return m > 1 && m < ax.len - 1;
+  };
+  const tag = (f: FacadeEdge): ModelWallFacade | undefined => (f.tags.includes('noWindows') ? 'nowindows' : f.tags.includes('gallery') ? 'galerie' : undefined);
+  return (w) => {
+    // nur Außenwände und die Wand zwischen Wohnung und Galerie (die Brüstung auf der offenen Seite hat eine Seite ohne Raum)
+    const enclosing = w.kind === 'gallery' && w.sides[0] !== null && w.sides[1] !== null;
+    if (w.kind !== 'outer' && !enclosing) return undefined;
+    const g = pseudo.find((f) => on(f, w));
+    if (g) return tag(g) ?? 'galerie';
+    if (enclosing) return 'galerie';
+    const f = plate.find((x) => on(x, w));
+    return f ? tag(f) : undefined;
+  };
+}
+
 interface Axis { a: Vec2; e: Vec2; n: Vec2; len: number }
 function axisOf(w: { a: Vec2; b: Vec2 }): Axis | null {
   const dx = w.b.x - w.a.x, dy = w.b.y - w.a.y;
@@ -314,12 +352,14 @@ export function buildModel(v: Variant, tf: (p: Vec2) => PtM): BuiltModel {
   }
   const walls: ModelWallDTO[] = [];
   const axes: { w: Wall; ax: Axis }[] = [];
+  const facadeOf = wallFacades(floor);
   for (const w of wallsById.values()) {
     const ax = axisOf(w);
     if (ax) axes.push({ w, ax });
+    const facade = facadeOf(w);
     walls.push({
       id: assign(w.id, 'w'), a: pt(w.a), b: pt(w.b), thickness: m(w.thickness), kind: KIND[w.kind], tragend: TRAGEND.has(w.kind),
-      ...opt('roomLeft', roomId(w.sides[0])), ...opt('roomRight', roomId(w.sides[1])), ...opt('unitId', wallUnit.get(w.id)),
+      ...opt('roomLeft', roomId(w.sides[0])), ...opt('roomRight', roomId(w.sides[1])), ...opt('unitId', wallUnit.get(w.id)), ...(facade ? { facade } : {}),
     });
   }
   // virtuelle Wände: Abschnitte der Achsgrenze eines Wohnungsraums ohne Wand (Diele ↔ Flur offen, Küche ↔ Wohnen ohne Wand) –

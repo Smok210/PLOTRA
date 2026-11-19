@@ -31,6 +31,8 @@ export interface EffectivePlan {
 
 // der Editor kennt den Generatorstand, mit dem ein Gebäude in dieser Sitzung berechnet wurde (Einfrieren, E4)
 planEditor.versionOf = (buildingId) => detailedPlans.entries?.[buildingId]?.job?.generatorVersion ?? null;
+// Landesrecht wie die Server-Prüfung (planEditApi.ts check): das des Auftrags, sonst das aktuelle
+planEditor.stateOf = (buildingId) => detailedPlans.entries?.[buildingId]?.job?.settings?.state ?? detailedPlans.legalState ?? null;
 
 const stubPlan = (buildingId: string, blockIndex: number, v: FpVariant): FpPlan => ({ schema: 'plotra-floorplan/1', buildingId, blockIndex, variants: [v], notice_de: null, attribution: null });
 

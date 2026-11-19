@@ -58,4 +58,17 @@ describe('Server rechnet wie der Browser (alle Fixtures)', () => {
     ];
     for (const [name, ops] of seqs) expect(parityDiff(server.mod, fixture(name), ops).diff, `${name} ${JSON.stringify(ops)}`).toBeNull();
   });
+  it('Fensteroperationen aus Altplänen (0,25-m-Raster, Lagen außerhalb des Achsrasters) rechnet der Server unverändert nach', () => {
+    const ops: PlanOp[] = [
+      { op: 'window.resize', id: 'f3', width: 1.25, t: 4.945 },
+      { op: 'window.move', id: 'f3', t: 5 },
+      { op: 'window.resize', id: 'f2', width: 1.5 },
+      { op: 'window.move', id: 'f6', t: 7.1 },
+      { op: 'window.add', id: 'nf1', wallId: 'w1', t: 13.3, width: 0.75 }
+    ];
+    const base = fixture('planModel-zeile-neustadt');
+    const res = server.mod.replayPlanEdit(base, ops);
+    expect(res.skipped).toBe(0);
+    for (let k = 1; k <= ops.length; k++) expect(parityDiff(server.mod, base, ops.slice(0, k)).diff, JSON.stringify(ops.slice(0, k))).toBeNull();
+  });
 });

@@ -11,6 +11,7 @@ import { fixture } from './__fixtures__/fixture';
 import { loadServer, parityDiff } from './__fixtures__/serverParity';
 import { graphFailure } from '../planGraph/reasons';
 import { wallChain, wallMoveRange } from './planWall';
+import { doorMinWidth } from '@plotra/planedit/planAdjust';
 
 const neustadt = fixture('planModel-zeile-neustadt');
 const p0 = applyPlanOps(neustadt, []).parts![0]!;
@@ -48,11 +49,14 @@ describe('Türen ziehen mit', () => {
     const d = door(p, 'd2');
     expect(res.adjusted?.find((a) => a.id === 'd2')).toMatchObject({ kind: 'door', change: 'moved' });
     expect(d).toMatchObject({ rooms: before.rooms, swingInto: before.swingInto, hinge: before.hinge, width: before.width });
-    // nicht mehr im Wandkörper von w28: lichter Abstand zur Wandfläche mindestens der Pfeiler
+    // nicht mehr im Wandkörper von w28. Mit Pfeiler (0,115 m) zur Wandfläche schlüge sie vor den Waschtisch m3, der mit w28 ins Bad
+    // gerückt ist; frei von Möbeln ist die Lage bündig an der Wandfläche (Pfeiler der Prüfung, planFit.ts doorFit)
     const w28 = p.walls.find((x) => x.id === 'w28')!, w30 = p.walls.find((x) => x.id === 'w30')!;
     const tEnd = [w28.a, w28.b].map((q) => q[1] - w30.a[1]).find((t) => t > -0.01 && t < len(p, 'w30') + 0.01)!;
-    expect(Math.abs(d.t - tEnd)).toBeGreaterThanOrEqual(d.width / 2 + 0.05 + 0.115 - 1e-6);
+    expect(Math.abs(d.t - tEnd)).toBeGreaterThanOrEqual(d.width / 2 + 0.05 - 1e-6);
+    expect(Math.abs(d.t - tEnd)).toBeLessThan(d.width / 2 + 0.05 + 0.115 - 1e-6);
     expect(codes.filter((c) => c.startsWith('TUER-'))).toEqual([]);
+    expect(checkPlanEdit(res, [{ op: 'wall.move', id: 'w28', delta: 0.5 }]).filter((i) => i.other === 'd2')).toEqual([]);
   });
 
   it('Wohnungstür: die Wand lässt sich nur so weit verschieben, wie die Tür in der Diele ausweichen kann', () => {
@@ -97,6 +101,32 @@ describe('Türen ziehen mit', () => {
   it('kein Platz auf der Wand: die Tür bleibt, der Befund wie bisher', () => {
     const { res, codes } = run([{ op: 'wall.move', id: 'w38', delta: 0.675 }]);
     expect(openings(res)).toEqual([]);
+    expect(codes).toContain('TUER-AUSSERHALB:d10');
+  });
+});
+
+describe('Türbreite: nie schmaler als bewusst gewählt (barrierefrei R)', () => {
+  it('Mindestbreite: lichte 0,80 m (innen) bzw. 0,90 m (Eingang), aber nicht unter die bisherige lichte Breite bis 0,90 m', () => {
+    const d = door(p0, 'd6');
+    expect(d).toMatchObject({ kind: 'innen', width: 0.885, clearWidth: 0.81 });
+    expect(doorMinWidth(d)).toBe(0.885);
+    expect(doorMinWidth({ ...d, width: 1.01, clearWidth: 0.935 })).toBe(1.01);
+    expect(doorMinWidth({ ...d, width: 1.135, clearWidth: 1.06 })).toBe(1.01);
+    expect(doorMinWidth({ ...d, kind: 'wohnungseingang', width: 1.135, clearWidth: 1.06 })).toBe(1.01);
+  });
+
+  it('eine 1,135 m breite Innentür wird beim Nachführen höchstens 1,01 m schmal (lichte 0,935 ≥ 0,90 m)', () => {
+    const ops: PlanOp[] = [{ op: 'door.set', id: 'd6', width: 1.135 }, { op: 'wall.move', id: 'w32', delta: 0.3 }];
+    const { res, p } = run(ops);
+    expect(res.adjusted?.find((a) => a.id === 'd6')).toMatchObject({ kind: 'door', change: 'resized', from: 1.135, to: 1.01 });
+    expect(door(p, 'd6').clearWidth).toBeGreaterThanOrEqual(0.9);
+  });
+
+  it('eine 1,01 m breite Innentür schrumpft nicht auf 0,885 m: passt sie nicht mehr, bleibt sie mit Befund', () => {
+    const ops: PlanOp[] = [{ op: 'door.set', id: 'd10', width: 1.01 }, { op: 'wall.move', id: 'w38', delta: 0.3 }];
+    const { res, p, codes } = run(ops);
+    expect(door(p, 'd10').width).toBe(1.01);
+    expect(res.adjusted?.find((a) => a.id === 'd10' && a.change === 'resized')).toBeUndefined();
     expect(codes).toContain('TUER-AUSSERHALB:d10');
   });
 });

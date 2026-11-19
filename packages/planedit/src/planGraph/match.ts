@@ -55,7 +55,10 @@ export function liningRing(walls: readonly { id: string; a: readonly number[]; b
   const s = Math.sign(off);
   const F = add(A, mul(n, s * (w.thickness / 2 - LINING_SLACK_M)));
   const P = (k: number, m: number): Pt => add(add(F, mul(d, k)), mul(n, s * m));
-  const front = close([P(-FRONT_M, 0), P(FRONT_M, 0), P(FRONT_M, FRONT_M), P(-FRONT_M, FRONT_M)]);
+  // längs nur bis zu den Wandenden: über das Ende hinaus liegt im Ausgangsplan der Körper der anschließenden Wand (ohne Wirkung);
+  // wird die Wand gekürzt (Nachbarwand verschoben), ragte die Spitze sonst in den Nachbarraum
+  const len = Math.hypot(w.b[0]! - w.a[0]!, w.b[1]! - w.a[1]!);
+  const front = close([P(-LINING_SLACK_M, 0), P(len + LINING_SLACK_M, 0), P(len + LINING_SLACK_M, FRONT_M), P(-LINING_SLACK_M, FRONT_M)]);
   try {
     return (polygonClipping.intersection([ring] as never, [front] as never) as MP).map((pg) => pg[0]!);
   } catch {

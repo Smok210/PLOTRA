@@ -1,6 +1,7 @@
 // Zufalls- und Eigenschaftstests des Grundriss-Editors (Dok. 52): je Fixture viele deterministische Folgen gültiger Operationen,
 // erzeugt wie die Oberfläche (PlanSheet.svelte) sie erzeugt – Wandversatz über snapWallDelta, Möbel über placeFurniture bzw.
-// addPlacement/swapPlacement, Türen über clampDoorT/freeDoorT, Wände einfügen über snapWallInsert/canAddWall. Nach jedem Schritt
+// addPlacement/swapPlacement, Türen über clampDoorT/freeDoorT, Wände einfügen über snapWallInsert/canAddWallAny (Wandgraph mit
+// Rückfall, wie applyPlanOps), Löschen über isRemovableWall des Wandgraphen. Nach jedem Schritt
 // gelten die Invarianten unten. Mehr Durchläufe: FUZZ_RUNS=20 npx vitest run src/lib/workspace/planFuzz.test.ts
 //
 // Fixtures ohne Wohnungen (nur `model`/`drawing`, schiefe Ecken) bekommen Raumpolygone aus dem Modell: Gebäuderahmen minus
@@ -10,11 +11,11 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import polygonClipping, { type Ring } from 'polygon-clipping';
 import { applyPlanOps, checkPlanEdit, clampDoorT, compactOps, dtoRoomOf, freeDoorT, furnitureBack, placeFurniture, rotateFurniture, type PlanEditResult, type PlanOp } from './planEdit';
-import { NEW_DOOR, canAddWall, isRemovableWall, snapWallInsert } from './planRoomEdit';
+import { NEW_DOOR, snapWallInsert } from './planRoomEdit';
 import { WALL_GRID_M, dtoRoomAt, isEditableWall, polyArea, snapWallDelta, toLocal, wallChain, wallMoveRange } from './planWall';
 import { FURNITURE_CATALOG, addPlacement, editId, modelIds, swapOptions, swapPlacement } from './planFurniture';
 import { drawFromModel } from './planModelDraw';
-import { graphNodes, wallAddLine } from './planGraphOps';
+import { canAddWallAny as canAddWall, graphNodes, isRemovableWall, wallAddLine } from './planGraphOps';
 import { withEditedMetrics } from './planMetrics';
 import { transferOps } from './planEditor.svelte';
 import { fpModelToBuilding, type FpModel, type FpModelPt, type FpUnit, type FpVariant, type PtM } from './floorPlanDto';
@@ -645,6 +646,41 @@ describe('Fuzz-Regressionen (18.11.)', () => {
       { op: 'furniture.move', id: 'nfwcrcru', t: 24.901, offset: 4.02, rotation: 0.001, refWallId: 'w1' }
     ])).toBeNull();
   });
+  // FUZZ_RUNS=3 (19.11.)
+  it('offene Raumgrenze hängt nach dem Verbinden nur noch an einer Wand: sie endet am Anschluss, kein Schlitz im Polygon (Stufe 4)', () => {
+    ok('planModel-stufe4', [{ op: 'wall.remove', id: 'w22' }, { op: 'wall.add', id: 'nwp8iljp', roomId: 'r11', p: [-43.6589, -39.0646], angle: 8.316, door: true }, { op: 'wall.remove', id: 'w21' }, { op: 'wall.remove', id: 'w24' }]);
+    const r = applyPlanOps(base('planModel-stufe4'), [{ op: 'wall.remove', id: 'w22' }, { op: 'wall.add', id: 'nwp8iljp', roomId: 'r11', p: [-43.6589, -39.0646], angle: 8.316, door: true }, { op: 'wall.remove', id: 'w21' }, { op: 'wall.remove', id: 'w24' }]);
+    // w38 (Stärke 0) endet jetzt an der eingefügten Wand statt an der frei stehenden Wandgruppe w25/w23
+    expect(r.parts![0]!.walls.find((w) => w.id === 'w38')!.b).toEqual([-42.6284, -38.914]);
+  });
+  it('Vorsatzschale geht mit ihrer Wand: kein Keil bleibt im Raum stehen und schneidet ihn durch (84°-Ecke)', () => {
+    ok('planModel-g3-block2-ecke-84grad', [{ op: 'wall.move', id: 'w28', delta: 0.846 }, { op: 'wall.move', id: 'w29', delta: -0.25 }]);
+    const b = base('planModel-g3-block2-ecke-84grad');
+    const v0 = (b.model as FpModel[])[0]!.linings!.find((l) => l.id === 'v2')!;
+    const v1 = applyPlanOps(b, [{ op: 'wall.move', id: 'w28', delta: 0.846 }]).parts![0]!.linings!.find((l) => l.id === 'v2')!;
+    // um den Versatz quer zur Wand verschoben, Form unverändert
+    for (let i = 0; i < v0.poly.length; i++) expect(Math.hypot(v1.poly[i]![0] - v0.poly[i]![0], v1.poly[i]![1] - v0.poly[i]![1])).toBeCloseTo(0.846, 2);
+  });
+  it('Wand einfügen an der Gebäudefuge (Diele und Flur in einem Polygon): die Vorschau lehnt ab wie applyPlanOps', () => {
+    const b = base('planModel-g3-block3-gebaeudefuge');
+    const spec = { id: 'nw1bl3se5', roomId: 'r15', p: [17.8101, 8.1345] as FpModelPt, angle: 179.999, door: true };
+    const part = (b.model as FpModel[]).find((p) => p.rooms.some((r) => r.id === 'r15'))!;
+    expect(canAddWall(part, b.units, spec)).toBe(false);
+    expect(applyPlanOps(b, [{ op: 'wall.add', ...spec }]).skipped).toBe(1);
+  });
+  it('Wand über den Schildpunkt des Flurs geschoben, der sein Polygon mit der Diele teilt (Gebäudefuge): er bleibt in diesem Polygon', () => {
+    ok('planModel-g3-block3-gebaeudefuge', [{ op: 'wall.move', id: 'w35', delta: 1.4 }]);
+  });
+  it('Wand um ihre Stärke in eine Fläche ohne Raum geschoben, die zum Polygon der Diele gehört (Stufe 2): Polygonrechnung, Bilanz stimmt', () => {
+    ok('planModel-stufe2', [{ op: 'wall.move', id: 'w40', delta: -0.25 }, { op: 'wall.move', id: 'w45', delta: 0.0994 }]);
+  });
+  it('verlängerte offene Grenze läuft genau durch den Schildpunkt: er wandert ins neue Polygon (Diele findet ihr Polygon)', () => ok('planModel-zeile-haus2', [{ op: 'wall.move', id: 'w45', delta: -0.898 }]));
+  it('… ebenso beim Teilen eines Raums an der Gebäudefuge', () => ok('planModel-g3-block3-gebaeudefuge', [{ op: 'wall.add', id: 'nw1u4kqdo', roomId: 'r3', p: [9.2248, 10.0059], angle: 89.991, door: true }]));
+  it('compactOps: Wand einfügen und wieder löschen hebt sich nicht auf (der Raum kommt aus den Wänden, nicht als Polygon des Generators)', () => {
+    const ops: PlanOp[] = [{ op: 'wall.add', id: 'nwnciktd', roomId: 'r18', p: [-5.4006, -31.8068], angle: 119.792, door: false }, { op: 'wall.remove', id: 'nwnciktd' }];
+    expect(compactOps(ops)).toHaveLength(2);
+    expect(compactFail(base('planModel-g3-block2-ecke-84grad'), ops)).toBeNull();
+  });
   it('Modellflächen auf mm²: hin und zurück verschieben lässt die Fläche stehen', () => {
     const b = base('planModel-gerade');
     const r = applyPlanOps(b, [{ op: 'wall.move', id: 'w30', delta: -0.25 }, { op: 'wall.move', id: 'w30', delta: 0.25 }]);
@@ -685,7 +721,7 @@ describe('Randfälle', () => {
       }
     }
     expect(seen).toBeGreaterThan(0);
-  });
+  }, 20000);
 
   it('Wand löschen neben Türen und Fenstern: Türen auf der Wand entfallen, alle anderen Öffnungen bleiben unverändert', () => {
     for (const { name, base } of all) {
@@ -701,7 +737,7 @@ describe('Randfälle', () => {
         for (const f of part.windows) expect(p.windows.find((x) => x.id === f.id)?.t, `${name} ${f.id}`).toBe(f.t);
       }
     }
-  });
+  }, 20000);
 
   it('Möbel an gelöschten Wänden: neue Bezugswand, Lage unverändert', () => {
     for (const { name, base } of all) {

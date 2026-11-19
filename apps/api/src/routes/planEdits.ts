@@ -33,10 +33,10 @@ import { isObjectId, nowIso } from '../lib/ids.js';
 import { requireProject } from '../lib/permissions.js';
 import { parsePlanEditBody, parsePlanEditKey, planEditFromRow, type PlanEdit, type PlanEditRow, type PlanOp } from '../lib/planEdits.js';
 import { LEGAL_STATES, loadFloorplan } from '../lib/floorplans.js';
-import { checkEditedPlan, parseCheckBody, type CheckModel, type CheckUnit, type CheckVariant, type PlanCheckModule } from '../lib/planCheck.js';
+import { checkEditedPlan, parseCheckBody, type CheckModel, type CheckUnit, type CheckVariant, type PlanCheckModule, type PlanFinding } from '../lib/planCheck.js';
 import { recordPlanFeedback } from '../lib/learning.js';
 import { chargeReplay, replayStored, serverResultOf } from '../lib/planReplay.js';
-import { compareVariants, type PlanReplay } from '@plotra/planedit';
+import { checkFacades, compareVariants, type PlanReplay } from '@plotra/planedit';
 
 /** Prüfung: Umfang je Anfrage (ein Abschnitt hat typisch < 100 Räume) und Anfragen je Nutzer und Minute */
 const CHECK_LIMITS = { parts: 12, rooms: 600, points: 30_000 };
@@ -216,8 +216,10 @@ export function planEditRouter(ctx: Ctx): Router {
     // mitgeschickte Variante
     let variant: { units: CheckUnit[]; model: CheckModel[] } | null = null;
     let replay: PlanReplay | null = null;
+    let checkedOps: PlanOp[] = [];
     if (row && base) {
       const ops = input.ops ?? { ops: parseOps(row.ops), json: row.ops };
+      checkedOps = ops.ops;
       replay = await replayStored(row.base_hash, row.base, ops.ops, ops.json);
       // Kopie: das Ergebnis liegt im Zwischenspeicher, die Prüfung (Generator-Regeln) darf es nicht verändern
       if (replay?.parts) variant = structuredClone({ units: replay.variant.units as unknown as CheckUnit[], model: replay.variant.model as CheckModel[] });
@@ -239,8 +241,12 @@ export function planEditRouter(ctx: Ctx): Router {
     }
     const mod = await loadFloorplan();
     if (!mod?.checkPlanDTO || !mod.narrowStrips || !mod.initData || !mod.stateLaw) throw new HttpError(503, 'The floor plan check is not available');
+    const checked = checkEditedPlan(mod as PlanCheckModule, variant, base, input.state, row?.base_hash, input.clearanceMode);
+    // Fassaden (Laubengang, Rettungsfenster; planedit planFacade.ts – dieselbe Prüfung wie im Editor): nur aus der Nachrechnung,
+    // die Befunde entstehen per Definition durch die Bearbeitung
+    if (replay?.parts) checked.findings.push(...facadeFindings(replay, checkedOps, input.state));
     const result = {
-      ...checkEditedPlan(mod as PlanCheckModule, variant, base, input.state, row?.base_hash, input.clearanceMode),
+      ...checked,
       recalculated: {
         source,
         ...(replay?.parts ? { skipped: replay.skipped, ms: replay.ms } : {}),
@@ -270,4 +276,26 @@ function parseOps(json: string): PlanOp[] {
   } catch {
     return [];
   }
+}
+
+/** Fassadenbefunde des Editors als Prüfbefunde (Wohnung aus dem Raum des Bauteils) */
+function facadeFindings(replay: PlanReplay, ops: readonly PlanOp[], state: string): PlanFinding[] {
+  const parts = replay.parts ?? [];
+  const unitOf = (id: string): number | undefined => {
+    for (const p of parts) {
+      const roomId = p.rooms.some((r) => r.id === id) ? id : p.windows.find((w) => w.id === id)?.roomId;
+      const u = roomId ? p.rooms.find((r) => r.id === roomId)?.unitId : null;
+      const n = u ? Number(/(\d+)$/.exec(u)?.[1]) : NaN;
+      if (Number.isFinite(n)) return n;
+    }
+    return undefined;
+  };
+  return checkFacades({ parts: replay.parts, baseParts: replay.baseParts }, ops, { state }).map((i) => {
+    const unit = unitOf(i.id);
+    const rescue = i.code === 'RAUM-RETTUNGSFENSTER';
+    return {
+      code: i.code, rule: i.code, category: rescue ? ('law' as const) : ('design' as const), severity: rescue ? ('error' as const) : ('warning' as const),
+      message_de: i.message_de, ids: [i.id], ...(unit !== undefined ? { unit } : {}), fromEdit: true,
+    };
+  });
 }

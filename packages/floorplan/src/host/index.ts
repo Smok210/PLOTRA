@@ -99,7 +99,7 @@ export { rectifyBend, rectifyBends, rectifyTeilung, skewDTO, skewDTOAll, checkSk
 /** Prüfregeln auf dem ausgelieferten DTO (Dok. 53, E0): Messgröße, noch keine Nutzerregel */
 export { checkPlanDTO, countByRule, narrowStrips, facadeDirections, unitHoles, DTO_RULES, type DtoViolation, type DtoRuleId, type DtoCheckOptions } from './dtoChecks';
 /** Bauteilmodell im DTO (Dok. 53 E2) */
-export { modelToBuilding, DIN18100_WIDTHS_MM, DIN18100_HEIGHTS_MM, DOOR_HEIGHT_MM, DOOR_REVEAL_MM, type FloorPlanModelDTO, type ModelWallDTO, type ModelDoorDTO, type ModelWindowDTO, type ModelOpeningDTO, type ModelFurnitureDTO, type ModelBalconyDTO, type ModelRoomDTO, type ModelSkewDTO, type ModelLiningDTO, type ModelPt, type ModelWallKind, type ModelDoorKind } from './model';
+export { modelToBuilding, DIN18100_WIDTHS_MM, DIN18100_HEIGHTS_MM, DOOR_HEIGHT_MM, DOOR_REVEAL_MM, type FloorPlanModelDTO, type ModelWallDTO, type ModelDoorDTO, type ModelWindowDTO, type ModelOpeningDTO, type ModelFurnitureDTO, type ModelBalconyDTO, type ModelRoomDTO, type ModelSkewDTO, type ModelLiningDTO, type ModelPt, type ModelWallKind, type ModelWallFacade, type ModelDoorKind } from './model';
 export type { FurnType } from '@/export';
 export { teilungToAnchored, buildingToPlan, type Teilung, type TeilungCore, type TeilungField } from './teilung';
 export { SKEW_UNSAFE, variantToDTO, resultToDTO, combinePlans, planCirculationShare, CIRCULATION_SHARE_LIMIT, FLOORPLAN_DTO_SCHEMA, type FloorPlanDTO, type FloorPlanVariantDTO, type FloorPlanUnitDTO, type FloorPlanRoomDTO, type FloorPlanDoorDTO, type FloorPlanWindowDTO, type FloorPlanFindingDTO, type FloorPlanGrade } from './dto';
@@ -177,7 +177,11 @@ const PACKAGE_VERSION = '0.1.0';
  *    offener Gegenseite (export/furnish builtInBack), Durchgangsprüfung schon bei der Wahl der Nische, Abstand zum Türflügel
  *    (Rohbaubreite + 0,20 m ab Wandachse) – vorher Bewegungsfläche vor einer Wand bzw. Schrank im Aufschlag der Wohnungstür.
  */
-const DTO_REVISION = 33;
+/* 34 = Fassade der Wand im Bauteilmodell (model.walls[].facade, optional): 'galerie' an der Wohnungsseite eines Laubengangs,
+ *    'nowindows' an Fassaden ohne Fenster (Brandwand, Tag noWindows) – der Editor (planedit planFacade.ts) setzt dort keine
+ *    Schlafraumfenster bzw. gar keine Fenster und hält die Galeriebrüstung.
+ */
+const DTO_REVISION = 34;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

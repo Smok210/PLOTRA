@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { applyPlanOps, checkPlanEdit, compactOps, type PlanOp } from './planEdit';
-import { DOOR_WIDTHS, WINDOW_HEAD_M, clampWindowT, openingPiers, placeNewWindow, rehostTarget, rehostWalls, roomDaylight, snapDoorWidth, snapWindowWidth, wallObstacles, windowRange } from './planOpening';
+import { DOOR_WIDTHS, WINDOW_AXIS_M, WINDOW_CORNER_M, WINDOW_FINE_M, WINDOW_HEAD_M, WINDOW_PIER_M, WINDOW_WIDTHS, clampWindowT, snapWindowT, snapWindowWidthOkta, stepWindowT, stepWindowWidthOkta, windowGridOrigin, windowWidthChoices, openingPiers, placeNewWindow, rehostTarget, rehostWalls, roomDaylight, snapDoorWidth, snapWindowWidth, wallObstacles, windowRange } from './planOpening';
 import { drawFromModel } from './planModelDraw';
 import type { FpModel, FpVariant } from './floorPlanDto';
 
@@ -109,6 +109,87 @@ describe('Fenster bearbeiten', () => {
     expect(win(res.parts![0]!, 'f3')).toMatchObject({ sill: 0.6, height: 1.685 });
     expect(apply([{ op: 'window.set', id: 'f3', sill: 2 }]).skipped).toBe(1);
     expect(apply([{ op: 'window.set', id: 'f2', frenchDoor: false }]).skipped).toBe(1);
+  });
+});
+
+describe('Bedienung nach der Generatorregel (Okta-Breiten, Achsraster)', () => {
+  const onGrid = (t: number, origin: number, step: number) => Math.abs((((t - origin) / step) % 1 + 1) % 1 - 0) < 1e-6 || Math.abs((((t - origin) / step) % 1 + 1) % 1 - 1) < 1e-6;
+  it('Schmaler/Breiter springt durch die Okta-Liste; Altbreiten zuerst auf die nächste Okta-Breite in der Richtung', () => {
+    const up: number[] = [];
+    for (let w: number | null = 0.885; w !== null; w = stepWindowWidthOkta(w, 1)) up.push(w);
+    expect(up).toEqual([...WINDOW_WIDTHS]);
+    const down: number[] = [];
+    for (let w: number | null = 2.01; w !== null; w = stepWindowWidthOkta(w, -1)) down.push(w);
+    expect(down).toEqual([...WINDOW_WIDTHS].reverse());
+    // Altpläne (0,25-m-Raster, bis 4 m, ab 0,5 m)
+    expect(stepWindowWidthOkta(1.25, 1)).toBe(1.26);
+    expect(stepWindowWidthOkta(1.25, -1)).toBe(1.135);
+    expect(stepWindowWidthOkta(1, 1)).toBe(1.01);
+    expect(stepWindowWidthOkta(1, -1)).toBe(0.885);
+    expect(stepWindowWidthOkta(3, -1)).toBe(2.01);
+    expect(stepWindowWidthOkta(3, 1)).toBeNull();
+    expect(stepWindowWidthOkta(0.5, -1)).toBeNull();
+    expect(stepWindowWidthOkta(0.5, 1)).toBe(0.885);
+    // Fenstertür: dieselbe Liste ab frenchDoorMin (Generator: pickWidth aus roughWidths, die Freisitztür übernimmt die Breite)
+    expect(windowWidthChoices({ frenchDoor: true })).toEqual([...WINDOW_WIDTHS]);
+    expect(Math.max(...windowWidthChoices({ frenchDoor: false }))).toBe(2.01);
+  });
+  it('Maßeingabe der Breite rundet auf die nächste Okta-Breite', () => {
+    expect(snapWindowWidthOkta(1.2)).toBe(1.26);
+    expect(snapWindowWidthOkta(1.1)).toBe(1.135);
+    expect(snapWindowWidthOkta(1.01)).toBe(1.01);
+    expect(snapWindowWidthOkta(0.3)).toBe(0.885);
+    expect(snapWindowWidthOkta(3.5)).toBe(2.01);
+  });
+  it('Ziehen rastet die Mitte auf das Achsraster der Wand (Ursprung aus den anderen Fenstern), Pfeiler 0,36 m zur Trennwand', () => {
+    const p = part(), f3 = win(p, 'f3')!;
+    const o = windowGridOrigin(p, 'w1', WINDOW_AXIS_M, new Set(['f3', 'd4']));
+    expect(o).toBeCloseTo(0.45, 6);
+    for (const t of [4.4, 4.7, 5, 5.3]) expect(snapWindowT(p, f3, t)).toBeCloseTo(4.825, 6);
+    // nach rechts weit hinaus: am Pfeiler vor der Trennwand (Achse bei 6,075) begrenzt, nicht bis 0,115 m an ihre Fläche
+    const t9 = snapWindowT(p, f3, 9)!;
+    expect(t9).toBeCloseTo(4.825, 6);
+    expect(6.075 - (t9 + f3.width / 2)).toBeGreaterThanOrEqual(WINDOW_PIER_M - 1e-6);
+    expect(clampWindowT(p, f3, 9)).toBeCloseTo(5.33, 3); // bisher
+    // Balkontür: im Bereich des Freisitzes, auf dem Raster
+    const f2 = win(p, 'f2')!;
+    const t2 = snapWindowT(p, f2, 2)!;
+    expect(onGrid(t2, 0.45, WINDOW_AXIS_M)).toBe(true);
+    expect(t2).toBeCloseTo(2.325, 6);
+  });
+  it('Feinraster nur, wenn auf dem Achsraster nichts passt (breiteres Fenster f3 = 1,26 m)', () => {
+    const p = part(), f3 = win(p, 'f3')!;
+    const t = snapWindowT(p, f3, f3.t, 1.26)!;
+    expect(onGrid(t, 0.45, WINDOW_AXIS_M)).toBe(false);
+    expect(onGrid(t, windowGridOrigin(p, 'w1', WINDOW_FINE_M, new Set(['f3', 'd4'])), WINDOW_FINE_M)).toBe(true);
+    expect(t).toBeCloseTo(4.95, 6);
+  });
+  it('Außenecke: Pfeiler 0,49 m (Bad r1 an der Brüstungsecke von w12)', () => {
+    const p = part(), f1 = win(p, 'f1')!;
+    const t = snapWindowT(p, f1, 0)!;
+    expect(t - f1.width / 2).toBeGreaterThanOrEqual(WINDOW_CORNER_M - 1e-6);
+    expect(onGrid(t, windowGridOrigin(p, 'w12', WINDOW_AXIS_M, new Set(['f1'])), WINDOW_AXIS_M)).toBe(true);
+  });
+  it('Pfeiltasten: zur nächsten Achse, mit Umschalt aufs Feinraster; am Pfeiler ist Schluss', () => {
+    const p = part(), f3 = win(p, 'f3')!, f7 = win(p, 'f7')!;
+    expect(stepWindowT(p, f3, 1)).toBeNull(); // 5,45 läge im Pfeiler zur Trennwand
+    expect(stepWindowT(p, f3, -1)).toBeNull(); // 4,2 läge im Pfeiler zur Balkontür
+    expect(stepWindowT(p, f3, 1, true)).toBeCloseTo(4.95, 6);
+    expect(stepWindowT(p, f7, 1, true)).toBeCloseTo(11.2, 6);
+    // außerhalb des Rasters (Altplan): zur nächsten Achse in der Richtung
+    const moved = apply([{ op: 'window.move', id: 'f3', t: 4.9 }]).parts![0]!;
+    expect(stepWindowT(moved, win(moved, 'f3')!, -1)).toBeCloseTo(4.825, 6);
+  });
+  it('alte Operationen (0,25-m-Raster, Lage außerhalb des Rasters) wirken unverändert und ohne neue Befunde', () => {
+    const p = part(), f3 = win(p, 'f3')!;
+    const t = clampWindowT(p, f3, f3.t, 1.25)!;
+    const ops: PlanOp[] = [{ op: 'window.resize', id: 'f3', width: 1.25, t }, { op: 'window.move', id: 'f3', t: 5 }];
+    const res = apply(ops);
+    expect(res.skipped).toBe(0);
+    expect(win(res.parts![0]!, 'f3')).toMatchObject({ width: 1.25, t: 5 });
+    expect(checkPlanEdit(res, ops)).toEqual([]);
+    // sehr breites Altfenster (bis 4 m) bleibt zulässig
+    expect(apply([{ op: 'window.resize', id: 'f2', width: 3.5 }]).skipped).toBe(0);
   });
 });
 
