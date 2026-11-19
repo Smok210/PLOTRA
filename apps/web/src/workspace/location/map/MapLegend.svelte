@@ -5,7 +5,8 @@
   import type { TravelMode } from '../../../lib/workspace/siteMapTypes';
   import type { PoiGroup } from '../../../lib/workspace/siteAnalysis.svelte';
   import { groupLabel } from '../../../lib/workspace/siteAnalysis.svelte';
-  import { GROUP_CLASS } from '../../../lib/workspace/siteMapDraw';
+  import { AIR_RINGS, GROUP_CLASS } from '../../../lib/workspace/siteMapDraw';
+  import { formatNumber } from '../../../lib/util/math';
   import { t } from '../../../lib/i18n/index.svelte';
   import Icon from '../../../components/ui/Icon.svelte';
 
@@ -16,6 +17,7 @@
     uid,
     sketches = false,
     planHatch = false,
+    rings = false,
     open = $bindable(true),
     width = $bindable(0),
     height = $bindable(0)
@@ -28,6 +30,8 @@
     sketches?: boolean;
     /** Ebene „Planungsrecht“ mit orientierender Schraffur */
     planHatch?: boolean;
+    /** Luftlinien-Ringe zugeschaltet (Erreichbarkeit) */
+    rings?: boolean;
     open?: boolean;
     /** gemessene Größe (px) – der Schichtenstapel hält diese Fläche frei */
     width?: number;
@@ -52,6 +56,7 @@
       case 'reach':
         return [
           { svg: '<path d="M1 6h24" class="iso"/>', label: mode === 'walk' ? t('Walking time (min)') : t('Cycling time (min)') },
+          ...(rings ? [{ svg: '<circle cx="13" cy="6" r="5.5" class="ring"/>', label: t('Straight line {list} m', { list: AIR_RINGS.map((r) => formatNumber(r, 0)).join(' / ') }) }] : []),
           plot,
           { svg: '<circle cx="13" cy="6" r="4.5" class="m-tree"/>', label: t('Green, trees') },
           ...groups.map((g) => ({ svg: pinSwatch(g), label: groupLabel(g) })),
@@ -87,11 +92,6 @@
           { svg: '<path d="M3 1h20v10H3z" class="u-b u-public"/>', label: t('Public') },
           ...(planHatch ? [{ svg: `<path d="M3 1h20v10H3z" fill="url(#${uid}-hatch)" class="plan-area"/>`, label: t('Planning context (indicative)') }] : []),
           plot
-        ];
-      case 'scan':
-        return [
-          { svg: '<circle cx="13" cy="6" r="5" class="ring"/>', label: t('Radius (straight line)') },
-          ...groups.map((g) => ({ svg: `<g class="${GROUP_CLASS[g]}"><circle cx="13" cy="6" r="4.5" class="dot"/></g>`, label: groupLabel(g) }))
         ];
     }
   }

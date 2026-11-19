@@ -261,6 +261,8 @@ export interface SiteMapEdits {
    */
   report?: ReportSheet[];
 }
+/** 'scan' (früherer „Umgebungs-Scan“) nur noch in alten gespeicherten Ständen: der Server nimmt ihn an, der Browser
+ *  zeigt solche Blätter nicht mehr und sendet ihn nie */
 export type ReportView = 'reach' | 'routes' | 'network' | 'layers' | 'scan';
 export type ReportLayer = 'planning' | 'use' | 'access' | 'green' | 'ground';
 export interface ReportSheet {
@@ -269,6 +271,8 @@ export interface ReportSheet {
   groups: PoiGroup[];
   /** Ebenen der Schichten-Ansicht (von oben nach unten) */
   sheets: ReportLayer[];
+  /** Luftlinien-Ringe 250 / 500 / 1000 m (nur Erreichbarkeit); fehlt = aus */
+  rings?: boolean;
 }
 export const EMPTY_EDITS: SiteMapEdits = { hidden: [], moved: {}, sketches: [] };
 

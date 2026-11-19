@@ -25,15 +25,17 @@
 
 <script lang="ts">
   // Standort-Tool (Dok. 59): der 2D-Analyseplan in der Mitte des Schritts „Standort“. Liest den Speicher `siteMap`
-  // (Plan, Änderungen, Ansicht, Fortbewegung, Themen, Ebenen, gewähltes Ziel, Werkzeug, Scan-Lauf) und zeichnet als SVG:
+  // (Plan, Änderungen, Ansicht, Fortbewegung, Themen, Ebenen, Luftlinien-Ringe, gewähltes Ziel, Werkzeug) und zeichnet als SVG:
   //   – Grund: Schwarzplan in Planmetern in einer skalierten Gruppe (ein Pfad je Klasse, Detailstufe nach Maßstab);
   //   – darüber eine Bildschirmebene (nur verschoben, Koordinaten x·k / −y·k), damit Linien, Pfeile, Pins und Schrift bei
   //     jedem Zoom scharf und gleich groß bleiben. Beim Verschieben ändert sich nur das transform-Attribut.
-  //   – fünf Ansichten wie im Mockup (Dok. 59): Erreichbarkeit, Wege, Netz & Struktur, Schichten, Umgebungs-Scan.
+  //   – vier Ansichten (Dok. 59): Erreichbarkeit (zuschaltbar mit Luftlinien-Ringen 250 / 500 / 1000 m), Wege,
+  //     Netz & Struktur, Schichten. Der frühere „Umgebungs-Scan“ ist keine eigene Ansicht mehr (Entscheidung 19.11.2026).
   // Bedienung: Ziehen verschiebt, Mausrad/Zwei-Finger-Geste zoomt, Knöpfe +/−/Einpassen, Pfeiltasten/+/−/0 per Tastatur.
   // Anfangs eingepasst auf die größte Isochrone der gewählten Fortbewegung (15 min zu Fuß / 6 min Rad). Ebenen über dem Plan kommen über `overlay` (SVG, Bildschirmebene)
   // und `hud` (HTML) und erreichen die Umrechnung über das Argument oder getLocationMap().
-  // Ohne Plan, solange gerechnet wird, läuft der Umgebungs-Scan als Ladeanzeige (`loading` erzwingt das).
+  // Ladeanzeige: solange der Plan geladen oder gerechnet wird, laufen Ringe und Radarstrahl um das Grundstück („Umgebung wird
+  // kartiert …“) – ohne Plan in der Mitte, beim Neuberechnen über dem bisherigen Plan (`loading` erzwingt die Anzeige).
   import { onDestroy, setContext, untrack, type Snippet } from 'svelte';
   import { siteMap, viewLabel, viewCaption, type LayerSheet, type MapView } from '../../lib/workspace/siteMap.svelte';
   import type { MapPoi, SiteMap, TravelMode } from '../../lib/workspace/siteMapTypes';
@@ -56,6 +58,8 @@
     poisInReach,
     routeFor,
     textWidth,
+    AIR_RINGS,
+    ringLabel,
     type Box,
     type PlacedLabel
   } from '../../lib/workspace/siteMapDraw';
@@ -79,9 +83,9 @@
   interface Props {
     /** Plan statt siteMap.map (Vorschau, Tests, Blattexport) */
     map?: SiteMap | null;
-    /** Ladeanzeige erzwingen (Umgebungs-Scan mit endlos drehendem Strahl) */
+    /** Ladeanzeige erzwingen (Ringe mit endlos umlaufendem Radarstrahl) */
     loading?: boolean;
-    /** ohne Bedienung und Animation (Blattexport); Scan zeigt alle Ziele */
+    /** ohne Bedienung und Animation (Blattexport) */
     still?: boolean;
     /** feste Größe (px), sonst füllt der Plan sein Elternelement */
     width?: number;
@@ -95,8 +99,6 @@
     overlay?: Snippet<[LocationMapApi]>;
     /** HTML über dem Plan (z. B. Texteingabe der Skizzen) */
     hud?: Snippet<[LocationMapApi]>;
-    /** Fortschritt des Scans (0–1), z. B. für die Zählung in der rechten Spalte */
-    onscan?: (fraction: number) => void;
     /** Untertitel der Ebene „Planungsrecht“; Standard aus der Standortanalyse (§ 30/34/35) */
     planningNote?: string;
     /** Ansicht statt siteMap.view (Blattexport je Ansicht) */
@@ -108,6 +110,8 @@
     groups?: PoiGroup[];
     sheets?: LayerSheet[];
     selected?: string | null;
+    /** Luftlinien-Ringe in der Erreichbarkeit statt siteMap.airRings (Berichtsblätter) */
+    rings?: boolean;
   }
   let {
     map: mapProp = undefined,
@@ -122,14 +126,14 @@
     legendOpen = $bindable<boolean | undefined>(undefined),
     overlay,
     hud,
-    onscan,
     planningNote,
     view: viewProp = undefined,
     fixed = undefined,
     mode: modeProp = undefined,
     groups: groupsProp = undefined,
     sheets: sheetsProp = undefined,
-    selected: selectedProp = undefined
+    selected: selectedProp = undefined,
+    rings: ringsProp = undefined
   }: Props = $props();
 
   const pid = $props.id();
@@ -137,13 +141,18 @@
 
   /* ---------------- Daten ---------------- */
   const m = $derived(mapProp !== undefined ? mapProp : siteMap.map);
+  /** Ladeanzeige ohne Plan: erster Abruf bzw. erste Berechnung */
   const busy = $derived(loading || (!m && (siteMap.status === 'loading' || siteMap.status === 'running' || siteMap.status === 'idle')));
-  const view = $derived<MapView>(busy ? 'scan' : (viewProp ?? siteMap.view));
+  /** Neuberechnung mit sichtbarem bisherigem Plan (nur der Live-Plan im Schritt, nicht Vorschau oder Blattexport) */
+  const computing = $derived(!busy && !!m && !still && mapProp === undefined && siteMap.status === 'running');
+  const view = $derived<MapView>(viewProp ?? siteMap.view);
   const mode = $derived(modeProp ?? siteMap.mode);
   const reach = $derived(m?.reach[mode]);
   const groups = $derived(groupsProp ?? siteMap.groups);
   const sheets = $derived(sheetsProp ?? siteMap.sheets);
   const selectedId = $derived(selectedProp !== undefined ? selectedProp : siteMap.selectedPoi);
+  /** Luftlinien-Ringe: Zuschaltung der Erreichbarkeit */
+  const showRings = $derived(view === 'reach' && !!m && (ringsProp ?? siteMap.airRings));
   const edited = $derived(m ? applyEdits(m.structure, siteMap.edits) : { axes: [], corridors: [] });
   const poiById = $derived(new Map((m?.pois ?? []).map((p) => [p.id, p])));
   const selected = $derived(selectedId ? (poiById.get(selectedId) ?? null) : null);
@@ -419,6 +428,8 @@
     const o: Box[] = [];
     if (plotBox) o.push({ x: plotBox.x * k - 4, y: -(plotBox.y + plotBox.h) * k - 4, w: plotBox.w * k + 8, h: plotBox.h * k + 8 });
     if (showPlotPin) o.push(pinBox(plotPin.x, plotPin.y, PLOT_PIN_S));
+    // Beschriftung der Luftlinien-Ringe: Pins und Minutenbeschriftung weichen ihr aus
+    if (showRings) for (const r of AIR_RINGS) o.push(ringLabel(r, k, `${formatNumber(r, 0)} m`).box);
     return o;
   });
 
@@ -546,13 +557,6 @@
     );
     return pl[0] ? { ...pl[0], text } : null;
   });
-  const scanPois = $derived((m?.pois ?? []).filter((p) => groups.includes(p.group)));
-
-  /** Scan-Fortschritt an den Speicher (rechte Spalte zählt mit) – nur der Live-Plan, nicht Vorschau oder Blattexport */
-  function scanProgress(f: number) {
-    if (!still && mapProp === undefined) siteMap.scanProgress = f;
-    onscan?.(f);
-  }
 
   /* ---------------- Tooltip ---------------- */
   let hover = $state<PinItem | null>(null);
@@ -566,7 +570,9 @@
   });
 
   /* ---------------- Texte ---------------- */
-  const cap = $derived(busy ? { title: t('Scanning the surroundings…'), text: '' } : { title: viewLabel(view), text: viewCaption(view, mode) });
+  const cap = $derived(busy ? { title: t('Mapping the surroundings…'), text: '' } : { title: viewLabel(view), text: viewCaption(view, mode) });
+  /** Ringe der Ladeanzeige ohne Plan: 1-km-Ring auf gut ein Drittel der kürzeren Seite, Platz für die Beschriftung oben */
+  const kIdle = $derived(Math.min(W, H) / 2900);
   const emptyText = $derived.by(() => {
     if (m || busy) return null;
     if (siteMap.reason === 'no-plot') return t('Draw the site boundary first to analyse the surroundings.');
@@ -617,11 +623,13 @@
             {sheets} axes={edited.axes} w={W} h={H} top={caption ? 88 : 28} {uid} planningNote={planNote} planningPara={planPara} avoid={legendBox} />
         {:else}
           <g transform="translate({tx} {ty}) scale({k})">
-            <MapBase {paths} {k} faded={view === 'network' || view === 'scan'} />
+            <MapBase {paths} {k} faded={view === 'network'} />
           </g>
           <g transform="translate({tx} {ty})">
             {#if view === 'reach' && reach}
               <ReachLayer {reach} {k} {selected} />
+              <!-- Luftlinien-Ringe über den Isochronenflächen: wo die Isochrone innerhalb des Rings bleibt, ist der Weg ein Umweg -->
+              {#if showRings}<ScanLayer {k} {uid} {still} />{/if}
             {:else if view === 'routes' && reach}
               <RoutesLayer
                 {reach}
@@ -649,8 +657,6 @@
                 {zoom}
                 pinned={Object.keys(siteMap.edits.moved)}
               />
-            {:else if view === 'scan'}
-              <ScanLayer pois={scanPois} {k} {uid} run={siteMap.scanRun} loop={busy} {still} onprogress={scanProgress} />
             {/if}
 
             <!-- Grundstück noch einmal über den Linien: die einzige violette Fläche bleibt immer voll sichtbar -->
@@ -690,11 +696,26 @@
       {:else if busy}
         <!-- Ladeanzeige ohne Plan: Ringe und Strahl um die Mitte -->
         <g transform="translate({W / 2} {H / 2})">
-          <ScanLayer pois={[]} k={Math.min(W, H) / 2400} {uid} loop {still} />
+          <ScanLayer k={kIdle} {uid} sweep {still} />
           <g class="pin plot" transform="translate(0 -4) scale({PLOT_PIN_S})" aria-hidden="true">
             <path d={PIN_PATH} class="pin-b" />
             <use href="#{uid}-i-loc" x="-7" y="-27" width="14" height="14" class="pin-i" />
           </g>
+        </g>
+      {/if}
+
+      {#if computing}
+        <!-- Neuberechnung: bisheriger Plan gedämpft, Ringe und Strahl um das Grundstück (Schichten: um die Mitte) -->
+        <g class="busy-veil" aria-hidden="true">
+          <rect width={W} height={H} class="veil" />
+          {#if view === 'layers'}
+            <g transform="translate({W / 2} {H / 2})"><ScanLayer k={kIdle} {uid} sweep /></g>
+          {:else}
+            <g transform="translate({tx} {ty})">
+              <ScanLayer {k} {uid} sweep />
+              <path d={plotD} class="m-plot" />
+            </g>
+          {/if}
         </g>
       {/if}
 
@@ -722,7 +743,7 @@
   {/if}
 
   {#if controls && m && !busy}
-    <MapLegend {view} {mode} {groups} {uid} sketches={siteMap.edits.sketches.length > 0}
+    <MapLegend {view} {mode} {groups} {uid} rings={showRings} sketches={siteMap.edits.sketches.length > 0}
       planHatch={view === 'layers' && sheets.includes('planning') && (planPara === '30' || planPara === '34')}
       bind:open={() => legendShown, (v) => (legendOpen = v)}
       bind:width={legendW}
@@ -740,6 +761,13 @@
 
   {#if emptyText}
     <div class="lm-empty hk-float"><p>{emptyText}</p></div>
+  {/if}
+
+  {#if (busy || computing) && !still}
+    <div class="lm-busy hk-float" class:first={busy} role="status">
+      <b>{t('Mapping the surroundings…')}</b>
+      {#if busy}<span>{t('Paths, destinations and buildings come from our own OpenStreetMap file. The first calculation takes a few seconds.')}</span>{/if}
+    </div>
   {/if}
 
   {#if hud && m && !still}{@render hud(api)}{:else if m && !still && mapProp === undefined}<SketchEditor {api} part="hud" />{/if}
@@ -936,19 +964,15 @@
   .lm :global(.plan-hatch) { fill: none; stroke: var(--m-accent); opacity: 0.45; }
   .lm :global(.plan-area) { opacity: 0.55; }
 
-  /* ---------- Scan ---------- */
-  .lm :global(.ring) { fill: none; stroke: var(--m-ink2); stroke-width: 1; stroke-dasharray: 3 4; }
+  /* ---------- Luftlinien-Ringe und Ladeanzeige ---------- */
+  /* Ring: fein gepunktet in Tinte 2 – klar von der Isochrone (kräftiger, lang gestrichelt) getrennt */
+  .lm :global(.ring) { fill: none; stroke: var(--m-ink2); stroke-width: 1.1; stroke-dasharray: 2 4; stroke-linecap: round; }
+  .lm :global(.t-lab.ring-t) { font-family: var(--font-family-mono); font-size: 11px; font-weight: 500; fill: var(--m-ink2); }
   .lm :global(.sweep-s0) { stop-color: var(--m-accent); stop-opacity: 0.02; }
   .lm :global(.sweep-s1) { stop-color: var(--m-accent); stop-opacity: 0.18; }
   .lm :global(.sweep-l) { stroke: var(--m-accent); stroke-width: 1.5; }
-  .lm :global(.dot) { fill: var(--c); stroke: var(--m-halo); stroke-width: 1.5; transition: opacity 0.25s; }
-  .lm :global(.dot.off) { opacity: 0; }
-  .lm :global(.ripple) { fill: none; stroke: var(--c); stroke-width: 1.5; opacity: 0; }
-  .lm :global(.ripple.go) { animation: lm-rip 1s ease-out; }
-  @keyframes -global-lm-rip {
-    0% { opacity: 0.9; r: 4px; }
-    100% { opacity: 0; r: 18px; }
-  }
+  .lm :global(.busy-veil) { pointer-events: none; }
+  .lm :global(.veil) { fill: var(--m-ground); opacity: 0.55; }
 
   /* ---------- Schichten ---------- */
   .lm :global(.sheet-bg) { fill: var(--m-surface); opacity: 0.94; }
@@ -1066,14 +1090,41 @@
   .lm-empty p {
     margin: 0;
   }
+  /* „Umgebung wird kartiert …“: oben mittig über den Ringen, ohne Plan mit kurzer Erklärung */
+  .lm-busy {
+    position: absolute;
+    left: 50%;
+    top: 12px;
+    transform: translateX(-50%);
+    max-width: min(380px, calc(100% - 32px));
+    padding: 8px 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    text-align: center;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .lm-busy b {
+    font-size: var(--ui-fs-2);
+    font-weight: 600;
+    color: var(--ui-text);
+  }
+  .lm-busy span {
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+    line-height: 1.4;
+  }
+  .lm-busy.first {
+    top: 16px;
+  }
   @media (max-width: 600px) {
     .lm-cap span {
       display: none;
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .lm :global(.ripple.go) { animation: none; }
-    .lm :global(.dot) { transition: none; }
     .lm :global(.base) { transition: none; }
   }
 </style>

@@ -63,7 +63,7 @@
  "Contour line": "Curva di livello",
  "Planning map layer": "Livello di pianificazione (immagine)",
  "Further destination": "Altra destinazione",
- "up to {list} m": "fino a {list} m",
  "Water; terrain model is loading": "Acqua; caricamento del modello del terreno",
- "Water; nearly flat terrain (height difference {a})": "Acqua; terreno quasi pianeggiante (dislivello {a})"
+ "Water; nearly flat terrain (height difference {a})": "Acqua; terreno quasi pianeggiante (dislivello {a})",
+ "Straight line up to {list} m": "Linea d'aria fino a {list} m"
 }

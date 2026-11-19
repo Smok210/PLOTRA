@@ -18,7 +18,6 @@
  "No terrain model available": "Nessun modello del terreno disponibile",
  "Node": "Nodo",
  "Planning context (indicative)": "Quadro urbanistico (indicativo)",
- "Radius (straight line)": "Raggio (in linea d'aria)",
  "Rail": "Ferrovia",
  "Residential {a}, mixed {b} within 500 m": "Residenziale {a}, misto {b} entro 500 m",
  "Route along the network": "Percorso sulla rete",
@@ -39,5 +38,6 @@
  "{a} within 500 m": "{a} entro 500 m",
  "Map layers: {a}": "Livelli della mappa: {a}",
  "Elevation data: {a}": "Dati altimetrici: {a}",
- "Other destination": "Altra destinazione"
+ "Other destination": "Altra destinazione",
+ "Straight line {list} m": "Linea d'aria {list} m"
 }

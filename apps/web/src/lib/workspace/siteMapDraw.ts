@@ -1113,40 +1113,49 @@ export function networkEmphasis(structure: Pick<Structure, 'nodes' | 'transit'>,
   return { axes: out, nodes, stopLabels };
 }
 
-/** Radar-Winkel eines Punkts: im Uhrzeigersinn ab Nord, 0 … 2π */
-export function scanAngle(at: Pt): number {
-  const a = Math.atan2(at[0], at[1]);
-  return a < 0 ? a + 2 * Math.PI : a;
-}
-
-export const SCAN_RINGS = [250, 500, 1000];
+/** Luftlinien-Ringe um das Grundstück (m): Zuschaltung in der Erreichbarkeit, Ladeanzeige des Plans */
+export const AIR_RINGS = [250, 500, 1000];
 
 /**
- * Abstand eines Ziels für den Umgebungs-Scan: Luftlinie zum Grundstücksschwerpunkt (Ursprung des Plans). Die Ringe
- * 250 / 500 / 1000 m sind Kreise um diesen Punkt – Zählung (Tabelle, A3-Blatt), gezeichnete Punkte und 3D-Szene müssen
+ * Abstand eines Ziels für die Luftlinien-Ringe: Luftlinie zum Grundstücksschwerpunkt (Ursprung des Plans). Die Ringe
+ * 250 / 500 / 1000 m sind Kreise um diesen Punkt – Zählung (Tabelle, A3-Blatt), gezeichnete Ringe und 3D-Szene müssen
  * dasselbe Maß nehmen, sonst liegen gezählte Ziele außerhalb ihres Rings. `p.air` (Abstand zum Grundstücksrand) gilt
  * hier ausdrücklich nicht.
  */
-export function scanDist(p: Pick<MapPoi, 'at'>): number {
+export function airDist(p: Pick<MapPoi, 'at'>): number {
   return Math.hypot(p.at[0], p.at[1]);
 }
 
-/** Liegt das Ziel im Scan-Ring mit Radius `r` (Meter um den Schwerpunkt)? */
-export function inScanRing(p: Pick<MapPoi, 'at'>, r: number): boolean {
-  return scanDist(p) <= r;
+/** Liegt das Ziel im Luftlinien-Ring mit Radius `r` (Meter um den Schwerpunkt)? */
+export function inAirRing(p: Pick<MapPoi, 'at'>, r: number): boolean {
+  return airDist(p) <= r;
 }
 
-/** Anzahl Ziele je Thema und Ring (Luftlinie zum Schwerpunkt, s. scanDist); bis zum Winkel `upto` (Radar), Standard alles */
-export function scanCounts(pois: MapPoi[], groups: PoiGroup[], upto = 2 * Math.PI, rings = SCAN_RINGS): Record<PoiGroup, number[]> {
+/** Anzahl Ziele je Thema und Ring (Luftlinie zum Schwerpunkt, s. airDist), kumulativ: „≤ 500 m“ enthält die bis 250 m */
+export function airCounts(pois: MapPoi[], groups: PoiGroup[], rings = AIR_RINGS): Record<PoiGroup, number[]> {
   const out = Object.fromEntries(groups.map((g) => [g, rings.map(() => 0)])) as Record<PoiGroup, number[]>;
   for (const p of pois) {
-    if (!out[p.group] || scanAngle(p.at) > upto) continue;
-    const d = scanDist(p);
+    if (!out[p.group]) continue;
+    const d = airDist(p);
     rings.forEach((r, k) => {
       if (d <= r) out[p.group][k]++;
     });
   }
   return out;
+}
+
+/** Schriftgröße der Ringbeschriftung (px, DM Mono) */
+export const RING_FONT_PX = 11;
+/**
+ * Beschriftung eines Luftlinien-Rings im Nordosten (45°) außen am Ring, Koordinaten der Bildschirmebene (x·k, −y·k):
+ * Grundlinie (x, y) und belegte Fläche `box` (Pins und Beschriftungen halten sie frei).
+ */
+export function ringLabel(r: number, k: number, text: string): { x: number; y: number; box: Box } {
+  const c = Math.SQRT1_2;
+  const x = r * k * c + 4;
+  const y = -r * k * c - 4;
+  const w = textWidth(text, RING_FONT_PX, true);
+  return { x, y, box: { x: x - 3, y: y - RING_FONT_PX - 1, w: w + 6, h: RING_FONT_PX + 5 } };
 }
 
 const clipCache = new WeakMap<object, Flat[]>();

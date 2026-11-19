@@ -135,7 +135,7 @@
   const stepLabel = (s: Step) => ({ site: t('Site'), location: t('Location'), design: t('Massing'), plans: t('Floor plans'), review: t('Review') })[s];
 
   // Standort-Tool (Dok. 59): Speicher öffnen, sobald das Projekt geladen ist (lädt den Analyseplan im Hintergrund, der
-  // Scan im Schritt „Standort“ ist dann meist schon fertig); beim Verlassen des Arbeitsbereichs schließen
+  // Plan im Schritt „Standort“ ist dann meist schon fertig); beim Verlassen des Arbeitsbereichs schließen
   $effect(() => {
     if (ws.loading || ws.loadError || !ws.projectId) return;
     const canEdit = !ws.readOnly && !ws.shareToken;

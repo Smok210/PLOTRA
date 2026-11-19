@@ -6,7 +6,12 @@
 import type { PoiCategory, PoiGroup } from './siteAnalysis.svelte';
 import type { MapPoi, MapRoute, ReportLayer, ReportSheet, ReportView, SiteMap, SiteMapEdits, TravelMode } from './siteMapTypes';
 
-export const REPORT_VIEWS: ReportView[] = ['reach', 'routes', 'network', 'layers', 'scan'];
+/** Ansicht eines Blatts, das der Browser zeigt: alle außer dem entfallenen 'scan' (nur noch in alten gespeicherten Ständen) */
+export type SheetView = Exclude<ReportView, 'scan'>;
+/** Blatt mit gültiger Ansicht (reportOf filtert ältere 'scan'-Blätter heraus) */
+export type MapReportSheet = ReportSheet & { view: SheetView };
+export const REPORT_VIEWS: SheetView[] = ['reach', 'routes', 'network', 'layers'];
+const isMapSheet = (s: ReportSheet): s is MapReportSheet => (REPORT_VIEWS as ReportView[]).includes(s.view);
 const ALL_GROUPS: PoiGroup[] = ['education', 'supply', 'mobility', 'leisure', 'green'];
 const ALL_LAYERS: ReportLayer[] = ['planning', 'use', 'access', 'green', 'ground'];
 /** Ansichten, in denen die Fortbewegung wirkt (wie MODE_VIEWS im Speicher) */
@@ -16,20 +21,23 @@ const MODE_DEPENDENT: ReportView[] = ['reach', 'routes'];
  * Grundauswahl, solange im Projekt noch nie gewählt wurde: Erreichbarkeit und Wege zu Fuß sowie Netz & Struktur. Die Blätter
  * ersetzen den Standortsteckbrief im Bericht (Dok. 59), daher gibt es von Anfang an welche.
  */
-export const DEFAULT_REPORT: ReportSheet[] = [
+export const DEFAULT_REPORT: MapReportSheet[] = [
   { view: 'reach', mode: 'walk', groups: [...ALL_GROUPS], sheets: [...ALL_LAYERS] },
   { view: 'routes', mode: 'walk', groups: [...ALL_GROUPS], sheets: [...ALL_LAYERS] },
   { view: 'network', mode: 'walk', groups: [...ALL_GROUPS], sheets: [...ALL_LAYERS] }
 ];
 
-/** Blatt in Normalform: Fortbewegung nur dort, wo sie wirkt; Themen und Ebenen ohne Doppel in fester Reihenfolge */
-export function normalizeSheet(s: ReportSheet): ReportSheet {
-  return {
+/** Blatt in Normalform: Fortbewegung nur dort, wo sie wirkt; Themen und Ebenen ohne Doppel in fester Reihenfolge;
+ *  Luftlinien-Ringe nur in der Erreichbarkeit und nur, wenn an (ohne Feld = aus, wie ältere Stände) */
+export function normalizeSheet<S extends ReportSheet>(s: S): S {
+  const out: ReportSheet = {
     view: s.view,
     mode: MODE_DEPENDENT.includes(s.view) ? s.mode : 'walk',
     groups: ALL_GROUPS.filter((g) => s.groups.includes(g)),
     sheets: ALL_LAYERS.filter((l) => s.sheets.includes(l))
   };
+  if (s.view === 'reach' && s.rings === true) out.rings = true;
+  return out as S;
 }
 
 /** Schlüssel eines Blatts im Bericht: „reach-walk“, „reach-bike“, „network“ … */
@@ -37,13 +45,21 @@ export function reportKey(s: Pick<ReportSheet, 'view' | 'mode'>): string {
   return MODE_DEPENDENT.includes(s.view) ? `${s.view}-${s.mode}` : s.view;
 }
 
-/** Blätter des Projekts (gespeicherte Auswahl oder Grundauswahl), sortiert nach Ansicht, zu Fuß vor Rad */
-export function reportOf(edits: Pick<SiteMapEdits, 'report'>): ReportSheet[] {
-  return sortReport((edits.report ?? DEFAULT_REPORT).map(normalizeSheet));
+/** Blätter des Projekts (gespeicherte Auswahl oder Grundauswahl), sortiert nach Ansicht, zu Fuß vor Rad. Blätter des
+ *  entfallenen „Umgebungs-Scans“ ('scan') aus älteren Ständen bleiben weg – beim nächsten Speichern fallen sie heraus */
+export function reportOf(edits: Pick<SiteMapEdits, 'report'>): MapReportSheet[] {
+  return sortReport((edits.report ?? DEFAULT_REPORT).filter(isMapSheet).map(normalizeSheet));
 }
 
-function sortReport(list: ReportSheet[]): ReportSheet[] {
-  const rank = (s: ReportSheet) => REPORT_VIEWS.indexOf(s.view) * 2 + (s.mode === 'bike' ? 1 : 0);
+/** Änderungen ohne Blätter des entfallenen 'scan' (ältere Stände) – der Browser sendet sie nie zurück; ohne solche Blätter
+ *  dasselbe Objekt */
+export function dropLegacySheets(edits: SiteMapEdits): SiteMapEdits {
+  if (!edits.report || edits.report.every(isMapSheet)) return edits;
+  return { ...edits, report: edits.report.filter(isMapSheet) };
+}
+
+function sortReport<S extends ReportSheet>(list: S[]): S[] {
+  const rank = (s: ReportSheet) => (REPORT_VIEWS as ReportView[]).indexOf(s.view) * 2 + (s.mode === 'bike' ? 1 : 0);
   const seen = new Set<string>();
   return [...list]
     .sort((a, b) => rank(a) - rank(b))
@@ -56,30 +72,31 @@ function sortReport(list: ReportSheet[]): ReportSheet[] {
 }
 
 /** Blatt aufnehmen bzw. ein Blatt gleichen Schlüssels durch den neuen Stand ersetzen */
-export function upsertSheet(list: ReportSheet[], s: ReportSheet): ReportSheet[] {
+export function upsertSheet<S extends ReportSheet>(list: S[], s: S): S[] {
   const n = normalizeSheet(s);
   const k = reportKey(n);
   return sortReport([...list.filter((x) => reportKey(x) !== k), n]);
 }
 
-export function removeSheet(list: ReportSheet[], key: string): ReportSheet[] {
+export function removeSheet<S extends ReportSheet>(list: S[], key: string): S[] {
   return list.filter((x) => reportKey(x) !== key);
 }
 
-/** gleiches Blatt mit gleichem Inhalt (Themen, Ebenen)? */
+/** gleiches Blatt mit gleichem Inhalt (Themen, Ebenen, Luftlinien-Ringe)? */
 export function sameSheet(a: ReportSheet, b: ReportSheet): boolean {
   const x = normalizeSheet(a);
   const y = normalizeSheet(b);
   if (reportKey(x) !== reportKey(y)) return false;
   // Themen wirken nur auf Ansichten mit Zielen, Ebenen nur auf „Schichten“ – sonst gilt das Blatt als unverändert
-  const usesGroups = x.view === 'reach' || x.view === 'routes' || x.view === 'scan';
+  const usesGroups = x.view === 'reach' || x.view === 'routes';
   if (usesGroups && x.groups.join() !== y.groups.join()) return false;
+  if (!!x.rings !== !!y.rings) return false;
   return x.view !== 'layers' || x.sheets.join() === y.sheets.join();
 }
 
-/** Stand der Bedienung als Blatt (aktuelle Ansicht mit Fortbewegung, Themen, Ebenen) */
-export function sheetFromState(view: ReportView, mode: TravelMode, groups: PoiGroup[], sheets: ReportLayer[]): ReportSheet {
-  return normalizeSheet({ view, mode, groups, sheets });
+/** Stand der Bedienung als Blatt (aktuelle Ansicht mit Fortbewegung, Themen, Ebenen, Luftlinien-Ringen) */
+export function sheetFromState(view: SheetView, mode: TravelMode, groups: PoiGroup[], sheets: ReportLayer[], rings = false): MapReportSheet {
+  return normalizeSheet<MapReportSheet>({ view, mode, groups, sheets, rings });
 }
 
 /**

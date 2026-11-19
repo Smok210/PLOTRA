@@ -3,7 +3,7 @@
   // der Szene, Lage aus der Kamera. Gezeigt wird der beim Übergeben festgehaltene Stand (siteMap.scene: Ansicht, Fortbewegung,
   // Themen, gewähltes Ziel); späteres Umschalten im Schritt „Standort“ ändert die Szene nicht. Inhalt je Ansicht: siteMapScene.ts
   // (Isochronen gestrichelt, Wege durchgezogen, Ziele als dunkle Punkte mit Themenring, Achsen violett, Grünzüge gepunktet,
-  // Knoten als Ring, Scan-Ringe). Planmeter (relativ zum Grundstücksschwerpunkt `origin`) → Länge/Breite → Szenenmeter
+  // Knoten als Ring, Luftlinien-Ringe). Planmeter (relativ zum Grundstücksschwerpunkt `origin`) → Länge/Breite → Szenenmeter
   // (relativ zum Bezugspunkt der Szene), einmal je Stand umgerechnet. Neu projiziert wird nur, wenn sich Kamera oder Größe ändern.
   import { onDestroy, onMount } from 'svelte';
   import type { SceneView } from '../../lib/scene/SceneView';
@@ -145,13 +145,14 @@
 
 {#if shapes}
   <svg class="sm-scene" aria-hidden="true">
-    {#each shapes.rings as ring (ring.r)}
-      <path d={ring.d} class="iso-c" />
-      <path d={ring.d} class="ring" />
-    {/each}
     {#each shapes.isos as iso (iso.minutes)}
       <path d={iso.d} class="iso-c" />
       <path d={iso.d} class="iso" />
+    {/each}
+    <!-- Luftlinien-Ringe über den Isochronen: Umwege (Isochrone innerhalb des Rings) bleiben sichtbar -->
+    {#each shapes.rings as ring (ring.r)}
+      <path d={ring.d} class="iso-c" />
+      <path d={ring.d} class="ring" />
     {/each}
     {#if shapes.transit}<path d={shapes.transit} class="transit" />{/if}
     {#each shapes.corridors as d, i (i)}

@@ -1,21 +1,23 @@
 // Standort-Tool (Dok. 59): Inhalt von „In 3D zeigen“ je Ansicht. Reine Funktion (ohne Svelte, testbar), Planmeter.
 // Die 3D-Szene (workspace/location/SiteMapScene.svelte) rechnet in Szenenmeter um und zeichnet. Gezeigt wird der beim
 // Übergeben festgehaltene Stand (siteMap.scene: Ansicht, Fortbewegung, Themen, gewähltes Ziel) – nicht die spätere Bedienung.
-//   reach   Isochronen der Fortbewegung und die Ziele darin als Punkte (Mockup: „legt Reichweiten und Ziele in die Szene“)
+//   reach   Isochronen der Fortbewegung und die Ziele darin als Punkte (Mockup: „legt Reichweiten und Ziele in die Szene“);
+//           mit zugeschalteten Luftlinien-Ringen auch die Ringe 250/500/1000 m
 //   routes  Weg je Thema zum nächsten Ziel; mit gewähltem Ziel dessen eigener Weg hervorgehoben, die übrigen blass
 //   network Hauptachsen und Grünzüge mit den Änderungen des Nutzers, Knoten, Straßenbahn- und Bahnlinien
 //   layers  das 10-Minuten-Gebiet zu Fuß (Ausschnitt der Schichten)
-//   scan    Ringe 250/500/1000 m (Luftlinie) und die Ziele darin
 import type { PoiCategory, PoiGroup } from './siteAnalysis.svelte';
 import type { Flat, MapPoi, SiteMap, SiteMapEdits, TravelMode } from './siteMapTypes';
-import { applyEdits, poisInReach, routeFor, SCAN_RINGS } from './siteMapDraw';
+import { AIR_RINGS, applyEdits, poisInReach, routeFor } from './siteMapDraw';
 
-export type SceneView = 'reach' | 'routes' | 'network' | 'layers' | 'scan';
+export type SceneView = 'reach' | 'routes' | 'network' | 'layers';
 export interface SceneSpec {
   view: SceneView;
   mode: TravelMode;
   groups: PoiGroup[];
   poi: string | null;
+  /** Luftlinien-Ringe (nur Erreichbarkeit) */
+  rings?: boolean;
 }
 export interface SceneRoute {
   poiId: string;
@@ -66,6 +68,7 @@ export function sceneContent(map: SiteMap, edits: SiteMapEdits, spec: SceneSpec)
     if (sel && !out.pins.some((p) => p.id === sel.id) && reach.poiNet[sel.id] !== undefined) out.pins.push(pin(sel));
     const r = sel ? routeFor(reach, sel) : undefined;
     if (sel && r) out.routes.push({ poiId: sel.id, group: sel.group, category: r.category, minutes: r.minutes, length: r.length, pts: r.pts, selected: true, faint: false });
+    if (spec.rings) out.rings = [...AIR_RINGS];
   } else if (spec.view === 'routes') {
     const own = sel ? routeFor(reach, sel) : undefined;
     for (const r of reach.routes) {
@@ -84,14 +87,6 @@ export function sceneContent(map: SiteMap, edits: SiteMapEdits, spec: SceneSpec)
     // Schichten arbeiten immer mit dem 10-Minuten-Gebiet zu Fuß
     const ten = map.reach.walk.isochrones.find((i) => i.minutes === 10);
     if (ten) out.isos = [{ minutes: 10, rings: ten.rings }];
-  } else {
-    out.rings = [...SCAN_RINGS];
-    const max = SCAN_RINGS[SCAN_RINGS.length - 1];
-    out.pins = map.pois
-      .filter((p) => spec.groups.includes(p.group) && Math.hypot(p.at[0], p.at[1]) <= max)
-      .sort((a, b) => a.air - b.air)
-      .slice(0, SCENE_MAX_PINS)
-      .map(pin);
   }
   return out;
 }

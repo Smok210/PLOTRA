@@ -63,7 +63,7 @@
  "Contour line": "Courbe de niveau",
  "Planning map layer": "Couche d’urbanisme (image)",
  "Further destination": "Autre destination",
- "up to {list} m": "jusqu’à {list} m",
  "Water; terrain model is loading": "Eau ; modèle de terrain en cours de chargement",
- "Water; nearly flat terrain (height difference {a})": "Eau ; terrain presque plat (dénivelé {a})"
+ "Water; nearly flat terrain (height difference {a})": "Eau ; terrain presque plat (dénivelé {a})",
+ "Straight line up to {list} m": "À vol d'oiseau jusqu'à {list} m"
 }

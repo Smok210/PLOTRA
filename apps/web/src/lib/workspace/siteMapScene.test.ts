@@ -52,10 +52,10 @@ describe('In 3D zeigen: Inhalt je Ansicht', () => {
     const l = sceneContent(map, EMPTY_EDITS, spec({ view: 'layers', mode: 'bike' }));
     expect(l.isos.map((i) => i.minutes)).toEqual(map.reach.walk.isochrones.some((i) => i.minutes === 10) ? [10] : []);
   });
-  it('Scan: Ringe und Ziele innerhalb 1 km', () => {
-    const s = sceneContent(map, EMPTY_EDITS, spec({ view: 'scan' }));
-    expect(s.rings).toEqual([250, 500, 1000]);
-    expect(s.pins.every((p) => Math.hypot(p.at[0], p.at[1]) <= 1000)).toBe(true);
+  it('Luftlinien-Ringe nur in der Erreichbarkeit und nur zugeschaltet', () => {
+    expect(sceneContent(map, EMPTY_EDITS, spec({ view: 'reach' })).rings).toEqual([]);
+    expect(sceneContent(map, EMPTY_EDITS, spec({ view: 'reach', rings: true })).rings).toEqual([250, 500, 1000]);
+    expect(sceneContent(map, EMPTY_EDITS, spec({ view: 'routes', rings: true })).rings).toEqual([]);
   });
   it('Kreis als Ring', () => {
     const c = circleFlat(100, 4);

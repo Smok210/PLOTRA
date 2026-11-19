@@ -18,7 +18,6 @@
  "No terrain model available": "Aucun modèle de terrain disponible",
  "Node": "Nœud",
  "Planning context (indicative)": "Cadre d’urbanisme (indicatif)",
- "Radius (straight line)": "Rayon (à vol d'oiseau)",
  "Rail": "Train",
  "Residential {a}, mixed {b} within 500 m": "Habitat {a}, mixte {b} dans un rayon de 500 m",
  "Route along the network": "Itinéraire sur le réseau",
@@ -39,5 +38,6 @@
  "{a} within 500 m": "{a} dans un rayon de 500 m",
  "Map layers: {a}": "Couches cartographiques : {a}",
  "Elevation data: {a}": "Données d’altitude : {a}",
- "Other destination": "Autre destination"
+ "Other destination": "Autre destination",
+ "Straight line {list} m": "À vol d'oiseau {list} m"
 }

@@ -63,7 +63,7 @@
  "Contour line": "Höjdkurva",
  "Planning map layer": "Kartlager planering",
  "Further destination": "Ytterligare mål",
- "up to {list} m": "upp till {list} m",
  "Water; terrain model is loading": "Vatten; terrängmodellen laddas",
- "Water; nearly flat terrain (height difference {a})": "Vatten; nästan plan terräng (höjdskillnad {a})"
+ "Water; nearly flat terrain (height difference {a})": "Vatten; nästan plan terräng (höjdskillnad {a})",
+ "Straight line up to {list} m": "Fågelvägen upp till {list} m"
 }

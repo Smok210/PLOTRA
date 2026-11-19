@@ -63,7 +63,7 @@
  "Contour line": "Höhenlinie",
  "Planning map layer": "Kartenbild Planungsrecht",
  "Further destination": "Weiteres Ziel",
- "up to {list} m": "bis {list} m",
  "Water; terrain model is loading": "Wasser; Geländemodell wird geladen",
- "Water; nearly flat terrain (height difference {a})": "Wasser; nahezu ebenes Gelände (Höhenunterschied {a})"
+ "Water; nearly flat terrain (height difference {a})": "Wasser; nahezu ebenes Gelände (Höhenunterschied {a})",
+ "Straight line up to {list} m": "Luftlinie bis {list} m"
 }

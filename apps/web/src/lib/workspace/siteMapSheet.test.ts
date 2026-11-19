@@ -114,8 +114,14 @@ describe('Maßstab und Ausschnitt', () => {
         expect(box.h * mmPerMetre(pv.scale!)).toBeLessThanOrEqual(f.h);
       }
     }
-    // der Scan zeigt den 1-km-Ring: immer 1:10 000
-    expect(sheetPlanView(map, 'scan', 'walk', groups).scale).toBe(10000);
+    // Erreichbarkeit mit Luftlinien-Ringen: der 1-km-Ring liegt ganz im Rahmen, also immer 1:10 000
+    const rings = sheetPlanView(map, 'reach', 'walk', groups, true);
+    expect(rings.scale).toBe(10000);
+    const rb = contentBox(map, 'reach', 'walk', groups, map.pois, true)!;
+    expect(rb.x).toBeLessThanOrEqual(-1000);
+    expect(rb.x + rb.w).toBeGreaterThanOrEqual(1000);
+    // ohne Ringe bleibt der Ausschnitt der Isochronen
+    expect(contentBox(map, 'reach', 'walk', groups)).toEqual(contentBox(map, 'reach', 'walk', groups, map.pois, false));
   });
 
   it('Maßstabsleiste: runde Länge, Strecke = Meter × 1000 / Maßstabszahl', () => {

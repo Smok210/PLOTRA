@@ -134,15 +134,41 @@ describe('LocationMap (Server-Rendering mit Beispielplan)', () => {
     expect(html).toContain('class="conn"');
     expect(html).toContain('Planning law');
   });
-  it('Scan: Ringe und alle Ziele (ohne Animation)', () => {
-    const html = draw('scan');
-    expect(html.match(/class="ring"><\/circle>/g)?.length).toBe(3);
-    expect(html).toContain('class="dot"');
-    expect(html).not.toContain('dot off');
+  it('Erreichbarkeit: Luftlinien-Ringe nur zugeschaltet, beschriftet in DM Mono, über den Isochronen', () => {
+    expect(draw('reach')).not.toContain('class="ring"');
+    const prev = siteMap.airRings;
+    siteMap.airRings = true;
+    try {
+      const html = draw('reach');
+      expect(html.match(/class="ring"><\/circle>/g)?.length).toBe(3);
+      expect(html.match(/class="t-lab ring-t"/g)?.length).toBe(3);
+      expect(html).toMatch(/>1[.,]?000 m</);
+      // über den Isochronenflächen: die Ringe stehen im SVG nach den Isochronen
+      expect(html.lastIndexOf('class="iso"></path>')).toBeLessThan(html.indexOf('class="ring"'));
+      // nur in der Erreichbarkeit, ohne Strahl
+      expect(html).not.toContain('sweep-l');
+      expect(draw('routes')).not.toContain('class="ring"');
+      // Berichtsblatt: fester Stand statt der Zuschaltung
+      siteMap.view = 'reach';
+      const off = render(LocationMap, { props: { map, width: 1000, height: 700, still: true, rings: false } }).body;
+      expect(off).not.toContain('class="ring"');
+    } finally {
+      siteMap.airRings = prev;
+    }
+    siteMap.view = 'reach';
+    expect(render(LocationMap, { props: { map, width: 1000, height: 700, still: true, rings: true } }).body).toContain('class="ring"');
   });
-  it('Ladeanzeige ohne Plan', () => {
+  it('Ladeanzeige ohne Plan: Ringe um die Mitte (Blattexport ohne Strahl und ohne Beschriftung)', () => {
     const html = draw('reach', { loading: true });
     expect(html.match(/class="ring"><\/circle>/g)?.length).toBe(3);
+    expect(html).not.toContain('sweep-l');
+    expect(html).not.toContain('lm-busy');
+  });
+  it('Ladeanzeige im Schritt: Beschriftung „Umgebung wird kartiert …“', () => {
+    siteMap.view = 'reach';
+    const html = render(LocationMap, { props: { map: null, width: 1000, height: 700, loading: true } }).body;
+    expect(html).toContain('lm-busy');
+    expect(html).toContain('Mapping the surroundings…');
   });
   it('Änderungen: ausgeblendete Achse fehlt, Skizzen erscheinen', () => {
     const ax = map.structure.axes.find((a) => a.cls === 'primary')!;
@@ -224,7 +250,7 @@ describe('LocationMap (Server-Rendering mit Beispielplan)', () => {
     }
   });
   it('alle Ansichten bekannt', () => {
-    expect(MAP_VIEWS).toEqual(['reach', 'routes', 'network', 'layers', 'scan']);
+    expect(MAP_VIEWS).toEqual(['reach', 'routes', 'network', 'layers']);
   });
 });
 

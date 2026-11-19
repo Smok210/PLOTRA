@@ -105,7 +105,6 @@
     'view-routes': '<circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M6.5 16.5 10 13h4l3.5-5.5"/>',
     'view-network': '<path d="M3 15 21 8"/><path d="m17 6 4 2-2 4"/><circle cx="12" cy="11.5" r="2.5"/><path d="M5 5c3 5 9 9 14 14" stroke-dasharray="1 3"/>',
     'view-layers': '<path d="m12 4 8.5 4-8.5 4-8.5-4z"/><path d="m3.5 12 8.5 4 8.5-4M3.5 16l8.5 4 8.5-4"/>',
-    'view-scan': '<circle cx="12" cy="12" r="8.5" stroke-dasharray="2.5 2.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12 18 6"/>',
     'sketch-arrow': '<path d="M4 18 18 6M11 6h7v7"/>',
     'sketch-line': '<path d="M3 17c5-9 11-9 18-10" stroke-dasharray="3 3"/>',
     'sketch-area': '<path d="M4 8 11 4l9 5-3 10H6z"/>',

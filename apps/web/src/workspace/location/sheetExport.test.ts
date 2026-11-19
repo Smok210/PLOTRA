@@ -79,17 +79,21 @@ describe('Blattinhalte: Legende und Kennzahlen', async () => {
     has: { dots: false, greenCase: false, contours: false, raster: false, hatch: false, ...has }
   });
 
-  it('Umkreis: Kopfzeile kumuliert („bis 250 / 500 / 1,000 m“), Zählungen je Thema', () => {
-    const f = sheetFacts(map, 'scan', st);
-    expect(f[0].label).toBe('In the surroundings');
-    expect(f[0].value).toMatch(/^up to 250 \/ 500 \/ 1.?000 m$/);
-    expect(f).toHaveLength(1 + st.groups.length);
+  it('Erreichbarkeit mit Luftlinien-Ringen: Legendenzeile und eine Kennzahl kumuliert unter den Minutenbändern', () => {
+    const off = sheetFacts(map, 'reach', st);
+    const on = sheetFacts(map, 'reach', { ...st, rings: true });
+    expect(on).toHaveLength(off.length + 1);
+    const row = on[3];
+    expect(row.label).toMatch(/^Straight line up to 250 \/ 500 \/ 1.?000 m$/);
+    const n = row.value.split(' / ').map((v) => Number(v.replace(/\D/g, '')));
+    expect(n).toHaveLength(3);
     // kumuliert: nie abnehmend
-    for (const r of f.slice(1)) {
-      const n = r.value.split(' / ').map(Number);
-      expect(n[0]).toBeLessThanOrEqual(n[1]);
-      expect(n[1]).toBeLessThanOrEqual(n[2]);
-    }
+    expect(n[0]).toBeLessThanOrEqual(n[1]);
+    expect(n[1]).toBeLessThanOrEqual(n[2]);
+    expect(sheetLegend(map, 'reach', rendered(), { ...st, rings: true }).some((i) => i.sym === 'ring')).toBe(true);
+    expect(sheetLegend(map, 'reach', rendered(), st).some((i) => i.sym === 'ring')).toBe(false);
+    // andere Ansichten kennen keine Ringe
+    expect(sheetLegend(map, 'routes', rendered(), { ...st, rings: true }).some((i) => i.sym === 'ring')).toBe(false);
   });
   it('Wege: Weg zum Grün mit Einfassung, weiteres Ziel als Punkt', () => {
     const items = sheetLegend(map, 'routes', rendered({ dots: true }), st);

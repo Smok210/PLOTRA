@@ -12,7 +12,7 @@
   import { reportKey as reportKeyOf, sameSheet } from '../../lib/workspace/siteMapReport';
   import { siteAnalysis, groupLabel, categoryLabel, formatDistance, type PoiGroup } from '../../lib/workspace/siteAnalysis.svelte';
   import { ISO_MINUTES, SPEED_KMH, type BuildingUse, type MapPoi, type MapRoute, type TravelMode } from '../../lib/workspace/siteMapTypes';
-  import { MAP_GROUP_COLOR, SCAN_RINGS, inScanRing, routeFor, scanAngle, topUses } from '../../lib/workspace/siteMapDraw';
+  import { AIR_RINGS, MAP_GROUP_COLOR, airCounts, routeFor, topUses } from '../../lib/workspace/siteMapDraw';
   import { formatNumber } from '../../lib/util/math';
   import { notify } from '../../lib/stores/ui';
   import { t } from '../../lib/i18n/index.svelte';
@@ -113,16 +113,16 @@
   });
   const planning = $derived(siteAnalysis.analysis?.planning);
 
-  /* ---------------- Scan ---------------- */
-  const RINGS = SCAN_RINGS;
-  /** Anteil des Umlaufs ab Norden im Uhrzeigersinn (0–1) – die Zahlen laufen mit dem Strahl mit (siteMap.scanProgress) */
-  const sweep = (p: MapPoi) => scanAngle(p.at) / (2 * Math.PI);
-  const scanRows = $derived(
-    siteMap.groups.map((g) => ({
-      g,
-      counts: RINGS.map((r) => shown.filter((p) => p.group === g && inScanRing(p, r) && sweep(p) <= siteMap.scanProgress).length)
-    }))
-  );
+  /* ---------------- Im Umkreis (Luftlinie), aufklappbar in der Erreichbarkeit ---------------- */
+  /** zugeklappt beim Öffnen des Schritts */
+  let airOpen = $state(false);
+  /** Zählung kumulativ je Thema (airCounts: Abstand zum Schwerpunkt ≤ Radius) – „≤ 500 m“ enthält die Ziele bis 250 m */
+  const airRows = $derived.by(() => {
+    if (!map || siteMap.view !== 'reach' || !airOpen) return [];
+    const c = airCounts(map.pois, siteMap.groups);
+    return siteMap.groups.map((g) => ({ g, counts: c[g] }));
+  });
+  const ringHead = (r: number) => (r >= 1000 ? `${formatNumber(r / 1000, 0)} km` : `${formatNumber(r, 0)} m`);
 
   /* ---------------- gewähltes Ziel ---------------- */
   const sel = $derived(siteMap.selectedPoi ? poiById.get(siteMap.selectedPoi) : undefined);
@@ -151,12 +151,15 @@
   /** Ansicht in 3D an/aus – hält Ansicht, Fortbewegung, Themen und gewähltes Ziel fest (die Szene folgt späteren Umschaltungen
    *  im Schritt nicht). Nur eine Ziel-Ebene in der Szene: die ältere Luftlinien-Markierung (SiteOverlay) aus */
   function setScene(on: boolean, v: MapView = siteMap.view) {
-    siteMap.scene = { on, view: v, mode: siteMap.mode, groups: [...siteMap.groups], poi: siteMap.selectedPoi };
+    siteMap.scene = { on, view: v, mode: siteMap.mode, groups: [...siteMap.groups], poi: siteMap.selectedPoi, rings: v === 'reach' && siteMap.airRings };
     if (on) siteAnalysis.showInScene = false;
   }
   /** die 3D-Szene zeigt gerade diese Ansicht (mit dieser Fortbewegung, wo sie wirkt) */
   const sceneShowsView = $derived(
-    siteMap.scene.on && siteMap.scene.view === siteMap.view && (!MODE_VIEWS.includes(siteMap.view) || siteMap.scene.mode === siteMap.mode)
+    siteMap.scene.on &&
+      siteMap.scene.view === siteMap.view &&
+      (!MODE_VIEWS.includes(siteMap.view) || siteMap.scene.mode === siteMap.mode) &&
+      (siteMap.view !== 'reach' || !!siteMap.scene.rings === siteMap.airRings)
   );
   siteMap.showIn3d = (v) => {
     setScene(true, v);
@@ -287,6 +290,34 @@
         {:else}
           <p class="muted">{t('No destinations of the selected topics in the plan area.')}</p>
         {/if}
+        <!-- Luftlinie zum Vergleich mit der Reichweite entlang der Wege; aufklappbar, anfangs zu -->
+        <section class="fold" class:open={airOpen}>
+          <button type="button" class="fold-head" aria-expanded={airOpen} aria-controls="loc-air-table" onclick={() => (airOpen = !airOpen)}>
+            <span class="fold-title">{t('In the surroundings (straight line)')}</span>
+            <Icon name="chevron-down" size={16} />
+          </button>
+          {#if airOpen}
+            <div id="loc-air-table" class="fold-body">
+              <small class="fold-sub">{t('Number of destinations within the radius around the site')}</small>
+              <table class="tbl">
+                <thead>
+                  <tr><th>{t('Topic')}</th>{#each AIR_RINGS as r (r)}<th class="hk-num">≤ {ringHead(r)}</th>{/each}</tr>
+                </thead>
+                <tbody>
+                  {#each airRows as row (row.g)}
+                    <tr style:--c={MAP_GROUP_COLOR[row.g as PoiGroup]}>
+                      <td><i class="dot" aria-hidden="true"></i>{groupLabel(row.g)}</td>
+                      {#each row.counts as c, i (i)}<td class="hk-num">{c}</td>{/each}
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+              {#if !siteMap.airRings}
+                <Button variant="ghost" size="small" onclick={() => siteMap.setAirRings(true)}>{t('Show rings on the plan')}</Button>
+              {/if}
+            </div>
+          {/if}
+        </section>
       {:else if siteMap.view === 'routes'}
         <header class="h">
           <h3>{t('Routes to the nearest destination')}</h3>
@@ -376,28 +407,6 @@
             <span class="v hk-num">{terrainRange !== undefined ? `${formatNumber(terrainRange, 1)} m` : '–'}</span>
           </li>
         </ul>
-      {:else}
-        <header class="h">
-          <h3>{t('In the surroundings')}</h3>
-          <!-- Zählung kumulativ (inScanRing: Abstand ≤ Radius): „≤ 500 m“ enthält die Ziele bis 250 m mit, keine Ringbänder -->
-          <small>{t('Straight line, number of destinations within the radius')}</small>
-        </header>
-        <table class="tbl">
-          <thead>
-            <tr><th>{t('Topic')}</th>{#each RINGS as r (r)}<th class="hk-num">≤ {r >= 1000 ? `${formatNumber(r / 1000, 0)} km` : `${formatNumber(r, 0)} m`}</th>{/each}</tr>
-          </thead>
-          <tbody>
-            {#each scanRows as row (row.g)}
-              <tr style:--c={MAP_GROUP_COLOR[row.g as PoiGroup]}>
-                <td><i class="dot" aria-hidden="true"></i>{groupLabel(row.g)}</td>
-                {#each row.counts as c, i (i)}<td class="hk-num">{c}</td>{/each}
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-        <div class="actions">
-          <Button variant="secondary" size="small" icon="refresh" onclick={() => siteMap.rescan()}>{t('Repeat scan')}</Button>
-        </div>
       {/if}
 
       <section class="out" aria-label={t('Output')}>
@@ -756,6 +765,57 @@
     text-align: left;
     font: 400 var(--fs-ui) / 1.3 var(--font-family-sans);
   }
+  /* aufklappbarer Block (Im Umkreis, Luftlinie): Kopfzeile wie die Überschriften, Pfeil dreht beim Öffnen */
+  .fold {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--linie-2);
+  }
+  .fold-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: calc(100% + 8px);
+    margin: 0 -4px;
+    padding: 4px;
+    border-radius: var(--r-reiter);
+    text-align: left;
+    color: var(--tinte);
+    transition: background-color 160ms var(--kurve);
+  }
+  .fold-head:hover {
+    background: var(--hover);
+  }
+  .fold-head:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 2px;
+  }
+  .fold-title {
+    font-size: var(--fs-ui);
+    font-weight: 600;
+  }
+  .fold-head :global(svg) {
+    flex: none;
+    color: var(--ui-text-3);
+    transition: transform 160ms var(--kurve);
+  }
+  .fold.open .fold-head :global(svg) {
+    transform: rotate(180deg);
+  }
+  .fold-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-start;
+  }
+  .fold-sub {
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-3);
+    line-height: 1.4;
+  }
   .card {
     display: flex;
     flex-direction: column;
@@ -866,7 +926,9 @@
   @media (prefers-reduced-motion: reduce) {
     .tab,
     .tab::after,
-    .row {
+    .row,
+    .fold-head,
+    .fold-head :global(svg) {
       transition: none;
     }
   }

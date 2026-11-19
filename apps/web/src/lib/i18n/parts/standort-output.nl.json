@@ -63,7 +63,7 @@
  "Contour line": "Hoogtelijn",
  "Planning map layer": "Kaartlaag planologie",
  "Further destination": "Overige bestemming",
- "up to {list} m": "tot {list} m",
  "Water; terrain model is loading": "Water; terreinmodel wordt geladen",
- "Water; nearly flat terrain (height difference {a})": "Water; vrijwel vlak terrein (hoogteverschil {a})"
+ "Water; nearly flat terrain (height difference {a})": "Water; vrijwel vlak terrein (hoogteverschil {a})",
+ "Straight line up to {list} m": "Hemelsbreed tot {list} m"
 }

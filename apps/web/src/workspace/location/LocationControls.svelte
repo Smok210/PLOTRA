@@ -1,11 +1,13 @@
 <script lang="ts">
-  // Standort-Tool (Dok. 59): linke Spalte im Schritt „Standort“ – Ansicht, Themen, Fortbewegung, Skizzieren.
+  // Standort-Tool (Dok. 59): linke Spalte im Schritt „Standort“ – Ansicht (Erreichbarkeit mit zuschaltbaren
+  // Luftlinien-Ringen), Themen, Fortbewegung, Skizzieren.
   // Bausteine wie in den übrigen Schrittpanels: Gruppentitel (.hk-group-title), Segmentschalter, Symbolknöpfe mit Tooltip.
   // Die Fortbewegung wirkt nur in Erreichbarkeit und Wege; sonst bleibt der Schalter sichtbar, aber gedämpft.
   import Icon from '../../components/ui/Icon.svelte';
   import IconButton from '../../components/ui/IconButton.svelte';
   import Button from '../../components/ui/Button.svelte';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
+  import Toggle from '../../components/ui/Toggle.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { siteMap, MAP_VIEWS, POI_GROUPS, VIEW_ICON, MODE_VIEWS, viewLabel, type MapTool } from '../../lib/workspace/siteMap.svelte';
   import { groupLabel } from '../../lib/workspace/siteAnalysis.svelte';
@@ -62,6 +64,13 @@
         </li>
       {/each}
     </ul>
+    {#if siteMap.view === 'reach'}
+      <!-- Zuschaltung der Erreichbarkeit: Luftlinien-Ringe 250 / 500 / 1000 m über den Isochronen (Standard aus) -->
+      <div class="overlay">
+        <Toggle checked={siteMap.airRings} label={t('Straight-line rings')} onchange={(on) => siteMap.setAirRings(on)} />
+        <p class="hint">{t('250 / 500 / 1,000 m around the site. Where the reach stays well inside a ring, paths make detours.')}</p>
+      </div>
+    {/if}
   </section>
 
   <section class="grp" class:dim={!groupsActive} aria-labelledby="loc-groups">
@@ -176,6 +185,14 @@
   .chip:focus-visible {
     outline: 2px solid var(--v-500);
     outline-offset: 1px;
+  }
+  .overlay {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 4px;
+    padding: 8px 0 0;
+    border-top: 1px solid var(--linie-2);
   }
   .chips {
     display: flex;

@@ -18,7 +18,6 @@
  "No terrain model available": "Kein Geländemodell verfügbar",
  "Node": "Knoten",
  "Planning context (indicative)": "Planungsrahmen (orientierend)",
- "Radius (straight line)": "Umkreis (Luftlinie)",
  "Rail": "Bahn",
  "Residential {a}, mixed {b} within 500 m": "Wohnen {a}, gemischt {b} in 500 m",
  "Route along the network": "Weg entlang des Netzes",
@@ -39,5 +38,6 @@
  "{a} within 500 m": "{a} im Umkreis von 500 m",
  "Map layers: {a}": "Kartenebenen: {a}",
  "Elevation data: {a}": "Höhendaten: {a}",
- "Other destination": "Weiteres Ziel"
+ "Other destination": "Weiteres Ziel",
+ "Straight line {list} m": "Luftlinie {list} m"
 }

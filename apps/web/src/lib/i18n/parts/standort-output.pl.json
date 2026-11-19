@@ -63,7 +63,7 @@
  "Contour line": "Warstwica",
  "Planning map layer": "Warstwa planistyczna (obraz)",
  "Further destination": "Inny cel",
- "up to {list} m": "do {list} m",
  "Water; terrain model is loading": "Woda; wczytywanie modelu terenu",
- "Water; nearly flat terrain (height difference {a})": "Woda; teren prawie płaski (różnica wysokości {a})"
+ "Water; nearly flat terrain (height difference {a})": "Woda; teren prawie płaski (różnica wysokości {a})",
+ "Straight line up to {list} m": "W linii prostej do {list} m"
 }

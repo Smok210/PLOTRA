@@ -18,7 +18,6 @@
  "No terrain model available": "Ingen terrängmodell tillgänglig",
  "Node": "Nod",
  "Planning context (indicative)": "Planförutsättningar (vägledande)",
- "Radius (straight line)": "Radie (fågelvägen)",
  "Rail": "Järnväg",
  "Residential {a}, mixed {b} within 500 m": "Bostäder {a}, blandat {b} inom 500 m",
  "Route along the network": "Väg längs nätet",
@@ -39,5 +38,6 @@
  "{a} within 500 m": "{a} inom 500 m",
  "Map layers: {a}": "Kartlager: {a}",
  "Elevation data: {a}": "Höjddata: {a}",
- "Other destination": "Övrigt mål"
+ "Other destination": "Övrigt mål",
+ "Straight line {list} m": "Fågelvägen {list} m"
 }

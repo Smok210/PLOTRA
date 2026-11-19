@@ -70,11 +70,19 @@ function grow(b: Rect, min: number): Rect {
   return { x: b.x + b.w / 2 - w / 2, y: b.y + b.h / 2 - h / 2, w, h };
 }
 
-/** Inhalt einer Ansicht (Planmeter), nach dem sich Maßstab und Mitte des Blatts richten; null = Schichten (ohne Maßstab) */
-export function contentBox(map: SiteMap, view: MapView, mode: TravelMode, groups: PoiGroup[], pois = map.pois): Rect | null {
+/** Rahmen der Luftlinien-Ringe (größter Ring 1000 m um den Schwerpunkt, mit Platz für die Beschriftung) */
+const RINGS_BOX: Rect = { x: -1050, y: -1050, w: 2100, h: 2100 };
+function union(a: Rect, b: Rect): Rect {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+}
+
+/** Inhalt einer Ansicht (Planmeter), nach dem sich Maßstab und Mitte des Blatts richten; null = Schichten (ohne Maßstab).
+ *  `rings`: Luftlinien-Ringe in der Erreichbarkeit – der 1-km-Ring soll ganz aufs Blatt */
+export function contentBox(map: SiteMap, view: MapView, mode: TravelMode, groups: PoiGroup[], pois = map.pois, rings = false): Rect | null {
   if (view === 'layers') return null;
   const plot = map.base.plot;
-  if (view === 'scan') return { x: -1050, y: -1050, w: 2100, h: 2100 };
   if (view === 'routes') {
     const byId = new Map(pois.map((p) => [p.id, p]));
     const routes = map.reach[mode].routes.filter((r) => {
@@ -87,7 +95,8 @@ export function contentBox(map: SiteMap, view: MapView, mode: TravelMode, groups
   const reach = view === 'network' ? map.reach.walk : map.reach[mode];
   const iso = [...reach.isochrones].sort((a, b) => b.minutes - a.minutes)[0];
   const b = bbox([plot, ...(iso?.rings ?? [])]);
-  return b ? grow(b, 600) : { x: -800, y: -800, w: 1600, h: 1600 };
+  const box = b ? grow(b, 600) : { x: -800, y: -800, w: 1600, h: 1600 };
+  return rings && view === 'reach' ? union(box, RINGS_BOX) : box;
 }
 
 export interface SheetPlanView {
@@ -100,11 +109,11 @@ export interface SheetPlanView {
   fixed?: { k: number; cx: number; cy: number };
 }
 /** Ausschnitt des Plans für das Blatt */
-export function sheetPlanView(map: SiteMap, view: MapView, mode: TravelMode, groups: PoiGroup[]): SheetPlanView {
+export function sheetPlanView(map: SiteMap, view: MapView, mode: TravelMode, groups: PoiGroup[], rings = false): SheetPlanView {
   const f = SHEET_LAYOUT.frame;
   const wPx = Math.round(f.w / PX_MM);
   const hPx = Math.round(f.h / PX_MM);
-  const box = contentBox(map, view, mode, groups);
+  const box = contentBox(map, view, mode, groups, map.pois, rings);
   if (!box) return { scale: null, wPx, hPx };
   const scale = chooseScale(box);
   return { scale, wPx, hPx, fixed: { k: mmPerMetre(scale) / PX_MM, cx: box.x + box.w / 2, cy: box.y + box.h / 2 } };
