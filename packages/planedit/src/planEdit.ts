@@ -11,6 +11,7 @@ import type { PlanOp } from './planEditTypes.js';
 import { NEW_DOOR, graphCapable, graphDrawWall, graphMoveNode, graphSplitWall, wallAddAny, wallMoveAny, wallRemoveAny } from './planGraphOps.js';
 import { clearGraphFailure, nextUnitType, setGraphFailure, type GraphEditResult } from './planGraph/sync.js';
 import { applyOpeningOp, checkOpenings, isOpeningOp, mergeOpeningOps, type OpeningIssueCode } from './planOpening.js';
+import { checkFacades, type FacadeIssueCode } from './planFacade.js';
 import { adjustOpenings, openingState, type OpeningState, type PlanAdjustment } from './planAdjust.js';
 import { carryFurniture, carryState, newHits, obstacles, type CarryState } from './planCarry.js';
 import { clearDoorSwings, doorFit, relocateBlocked } from './planFit.js';
@@ -51,7 +52,7 @@ export interface PlanEditResult {
 
 export interface PlanIssue {
   id: string;
-  code: 'MOEBEL-AUSSERHALB' | 'TUER-PFEILER' | 'TUER-AUSSERHALB' | 'RAUM-ZUGANG' | 'RAUM-DURCHGANG' | OpeningIssueCode | ClearanceCode;
+  code: 'MOEBEL-AUSSERHALB' | 'TUER-PFEILER' | 'TUER-AUSSERHALB' | 'RAUM-ZUGANG' | 'RAUM-DURCHGANG' | OpeningIssueCode | FacadeIssueCode | ClearanceCode;
   message_de: string;
   /** Hinweis (zwischen Mindest- und Empfehlungswert) statt Fehler; fehlt = Fehler */
   severity?: 'error' | 'hint';
@@ -63,7 +64,8 @@ export interface PlanIssue {
 }
 
 /** Prüfmodus der Bewegungsflächen: Standard bzw. barrierefrei nach DIN 18040-2 (BF, R) */
-export interface PlanCheckOptions { clearanceMode?: ClearanceMode }
+/** clearanceMode: Prüfmodus der Bewegungsflächen; state: Landesrecht (SN/BY/MBO) für das Rettungsfenster, fehlt = MBO */
+export interface PlanCheckOptions { clearanceMode?: ClearanceMode; state?: string | null }
 
 /** kleinster Pfeiler zwischen zwei Öffnungen bzw. zum Wandende (wie die Prüfregel PFEILER des Generators) */
 export const MIN_PIER_M = 0.115;
@@ -968,6 +970,8 @@ export function checkPlanEdit(res: PlanEditResult, ops: readonly PlanOp[], opts:
   out.push(...clearanceIssues(res, ownFurn, movedFurn, doorOps, opts.clearanceMode ?? 'standard'));
   // Fenster und Türen: Pfeiler und Belichtung (planOpening.ts)
   out.push(...checkOpenings(res, ops, out));
+  // Fassaden: Schlafraumfenster zur Galerie, Rettungsfenster je Wohnung (planFacade.ts)
+  out.push(...checkFacades(res, ops, { state: opts.state ?? null }, out));
   return out;
 }
 

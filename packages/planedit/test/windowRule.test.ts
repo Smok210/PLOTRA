@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { FRENCH_DOOR_MIN_M, WINDOWS_PER_STRETCH, WINDOW_AXIS_M, WINDOW_CORNER_M, WINDOW_FINE_M, WINDOW_HEAD_M, WINDOW_PIER_M, WINDOW_RATIO, WINDOW_SILL_M, WINDOW_TARGET, WINDOW_WIDTHS, gridCenter, pickWindowWidth, windowGridOrigin } from '../src/planOpening.js';
+import { GALLERY_SILL_M, RESCUE_WINDOW, SLEEP_ROOMS, WINDOW_FRAME_DEDUCTION_M } from '../src/planFacade.js';
 import type { FpModel } from '../src/floorPlanDto.js';
 
 const src = (path: string): string => readFileSync(new URL(`../../floorplan/src/${path}`, import.meta.url), 'utf8');
@@ -27,6 +28,27 @@ describe('Werte wie im Generator', () => {
   it('Belichtung: Zielwert und gesetzlicher Mindestwert', () => {
     expect(WINDOW_TARGET).toBe(rules.dimensions.windowToFloorTarget);
     expect(WINDOW_RATIO).toBe(rules.dimensions.windowToFloorMin);
+  });
+});
+
+describe('Fassaden wie im Generator (planFacade.ts)', () => {
+  const windows = src('gen/detail/windows.ts'), util = src('gen/detail/util.ts');
+  const profiles = JSON.parse(src('data/state-profiles.json')) as Record<string, Record<string, { value?: Record<string, unknown> } | undefined>>;
+  it('Rettungsfenster je Landesprofil (law.rescueWindow) und Rahmenabzug', () => {
+    expect(WINDOW_FRAME_DEDUCTION_M * 1000).toBe(num(windows, /WINDOW_FRAME_DEDUCTION: Mm = (\d+)/));
+    const withRescue = Object.keys(profiles).filter((k) => profiles[k]?.['rescueWindow']?.value);
+    expect(Object.keys(RESCUE_WINDOW).sort()).toEqual(withRescue.sort());
+    for (const k of withRescue) {
+      const v = profiles[k]!['rescueWindow']!.value as { minClearWidth: number; minClearHeight: number; maxSillAboveFloor: number };
+      expect(RESCUE_WINDOW[k as keyof typeof RESCUE_WINDOW]).toEqual({ minClearWidth: v.minClearWidth, minClearHeight: v.minClearHeight, maxSillAboveFloor: v.maxSillAboveFloor });
+    }
+  });
+  it('Galeriebrüstung (law.laubengang) in allen Profilen gleich, Schlafräume wie BEDROOM_TYPES', () => {
+    const sills = Object.values(profiles).map((p) => p?.['laubengang']?.value?.['singleDirectionWindowSillMin']).filter((x) => x !== undefined);
+    expect(sills.length).toBeGreaterThan(0);
+    for (const x of sills) expect(x).toBe(GALLERY_SILL_M);
+    const bed = /BEDROOM_TYPES[^=]*= new Set\(\[([^\]]*)\]\)/.exec(util)![1]!;
+    expect([...SLEEP_ROOMS].sort()).toEqual(bed.split(',').map((x) => x.trim().replace(/'/g, '')).filter(Boolean).sort());
   });
 });
 
