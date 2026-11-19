@@ -352,7 +352,7 @@
           <path d={paths.plot} class="m-plot" />
         {:else if s === 'access'}
           {#each paths.streets as st (st.cls)}
-            <path d={st.d} class="m-st" stroke-width={['primary', 'secondary', 'motorway'].includes(st.cls) ? 2.2 : 1.2} vector-effect="non-scaling-stroke" />
+            <path d={st.d} class="m-st m-st-access" stroke-width={['primary', 'secondary', 'motorway'].includes(st.cls) ? 2.2 : 1.2} vector-effect="non-scaling-stroke" />
           {/each}
           <path d={axisD} class="axis" stroke-width="3" vector-effect="non-scaling-stroke" />
           <path d={transit.rail} class="rail-l" stroke-width="1" vector-effect="non-scaling-stroke" />

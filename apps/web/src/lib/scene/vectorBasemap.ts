@@ -3,24 +3,13 @@
 // used as terrain texture (2048 px … 4 px/m, zoom 13–18).
 import mapboxgl from 'mapbox-gl';
 import { MAPBOX_TERRAIN_STYLE, MAPBOX_TOKEN } from '../config';
+import { MAP_PALETTE } from '../mapPalette';
 
 /**
- * PLOTRA palette of the base map (Designsystem D, 17.11.2026 – every value is a step of tokens.json: ground grey-100,
- * green green-150, grass green-100, areas grey-150, water green-200): cool, lightly sage-tinted ground so the white roads read,
- * green areas from the green-blue steps, nothing warm. Used by the built-in fallback style; the Mapbox Studio style
- * (VITE_MAPBOX_TERRAIN_STYLE) and its template mapbox/plotra-terrain.style.json (repo root) carry the same values.
+ * PLOTRA palette of the base map: one source for the 3D base map, the Mapbox Studio template
+ * (mapbox/plotra-terrain.style.json, repo root – a test keeps it in sync) and the 2D plan of the Standort tool.
  */
-export const BASEMAP_COLORS = {
-  ground: '#f1f6f4',
-  road: '#ffffff',
-  path: '#ffffff',
-  green: '#d2e7e0',
-  greenLight: '#e4f0ec',
-  area: '#e9f1ee',
-  water: '#bfddd3',
-  rail: '#e9f1ee',
-  sand: '#e9f1ee'
-};
+export const BASEMAP_COLORS = MAP_PALETTE;
 
 /** Road widths in metres (no casings). */
 const ROAD_WIDTH_M: [string[], number][] = [

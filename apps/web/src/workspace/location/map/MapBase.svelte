@@ -16,6 +16,11 @@
     <path d={w.d} class="m-water-l" stroke-width={px(w.width, 1)} vector-effect="non-scaling-stroke" />
   {/each}
   <path d={paths.water} class="m-water" vector-effect="non-scaling-stroke" />
+  <!-- weiße Straßen wie in der Mapbox-Karte: erst alle Kanten (1 px breiter je Seite), dann die Flächen darüber, damit sich
+       Kreuzungen ohne Kantenstrich verbinden -->
+  {#each paths.streets as s (s.cls)}
+    <path d={s.d} class="m-st-case" stroke-width={px(STREET_WIDTH[s.cls], STREET_MIN_PX[s.cls]) + 2} vector-effect="non-scaling-stroke" />
+  {/each}
   {#each paths.streets as s (s.cls)}
     <path d={s.d} class="m-st m-st-{s.cls}" stroke-width={px(STREET_WIDTH[s.cls], STREET_MIN_PX[s.cls])} vector-effect="non-scaling-stroke" />
   {/each}

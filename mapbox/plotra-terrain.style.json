@@ -147,7 +147,7 @@
       "source": "composite",
       "source-layer": "water",
       "paint": {
-        "fill-color": "#bfddd3"
+        "fill-color": "#c9dded"
       }
     },
     {
@@ -156,7 +156,7 @@
       "source": "composite",
       "source-layer": "waterway",
       "paint": {
-        "line-color": "#bfddd3",
+        "line-color": "#c9dded",
         "line-width": [
           "interpolate",
           [

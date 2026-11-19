@@ -24,6 +24,7 @@
 </script>
 
 <script lang="ts">
+  import { MAP_PALETTE } from '../../lib/mapPalette';
   // Standort-Tool (Dok. 59): der 2D-Analyseplan in der Mitte des Schritts „Standort“. Liest den Speicher `siteMap`
   // (Plan, Änderungen, Ansicht, Fortbewegung, Themen, Ebenen, Luftlinien-Ringe, gewähltes Ziel, Werkzeug) und zeichnet als SVG:
   //   – Grund: Schwarzplan in Planmetern in einer skalierten Gruppe (ein Pfad je Klasse, Detailstufe nach Maßstab);
@@ -593,6 +594,15 @@
   bind:clientHeight={ch}
   style:width={width ? `${width}px` : undefined}
   style:height={height ? `${height}px` : undefined}
+  style:--map-ground={MAP_PALETTE.ground}
+  style:--map-road={MAP_PALETTE.road}
+  style:--map-road-edge={MAP_PALETTE.roadEdge}
+  style:--map-green={MAP_PALETTE.green}
+  style:--map-area={MAP_PALETTE.area}
+  style:--map-water={MAP_PALETTE.water}
+  style:--map-water-edge={MAP_PALETTE.waterEdge}
+  style:--map-building={MAP_PALETTE.building}
+  style:--map-building-line={MAP_PALETTE.buildingLine}
   style:--grp-edu={MAP_GROUP_COLOR.education}
   style:--grp-sup={MAP_GROUP_COLOR.supply}
   style:--grp-mob={MAP_GROUP_COLOR.mobility}
@@ -783,14 +793,17 @@
 <style>
   /* Farben nur aus den Tokens (tokens.css, ui.css); fehlende Plantöne als Mischungen davon. Vier Farben, kein Orange. */
   .lm {
-    --m-ground: var(--flaeche);
-    --m-street: var(--kipp-aus);
-    --m-bldg: var(--linie-2);
-    --m-bldg-line: color-mix(in srgb, var(--linie-knopf) 65%, var(--grey-400));
-    --m-green: var(--green-150);
-    /* Wasser kühl blaugrau, klar vom Grün getrennt (Wasser ist im Plan eine Barriere, kein Park) */
-    --m-water: color-mix(in srgb, var(--grey-300) 60%, var(--blue-100));
-    --m-water-edge: color-mix(in srgb, var(--m-water) 70%, var(--grey-400));
+    /* Grundkarte wie die Mapbox-Karte der 3D-Szene: eine Farbquelle (lib/mapPalette.ts, als --map-* am Element gesetzt).
+       Weiße Straßen mit feiner Kante auf salbeigrauem Grund, Wasser blau mit kräftigerer Uferlinie (Barriere) */
+    --m-ground: var(--map-ground);
+    --m-street: var(--map-road);
+    --m-street-edge: var(--map-road-edge);
+    --m-bldg: var(--map-building);
+    --m-bldg-line: var(--map-building-line);
+    --m-green: var(--map-green);
+    --m-area: var(--map-area);
+    --m-water: var(--map-water);
+    --m-water-edge: var(--map-water-edge);
     --m-tree: color-mix(in srgb, var(--green-300) 70%, var(--green-200));
     --m-plot: var(--v-500);
     --m-halo: var(--m-ground);
@@ -849,6 +862,7 @@
   :global(:root[data-theme='dark']) .lm {
     --m-ground: var(--g-800);
     --m-street: var(--g-900);
+    --m-street-edge: var(--g-900);
     --m-bldg: var(--g-700);
     --m-bldg-line: var(--g-600);
     --m-green: color-mix(in srgb, var(--g-700) 60%, var(--green-500));
@@ -878,9 +892,12 @@
   .lm :global(.base) { transition: opacity var(--ui-fast) var(--ui-ease); }
   .lm :global(.base.faded) { opacity: 0.5; }
   .lm :global(.m-green) { fill: var(--m-green); }
-  .lm :global(.m-water) { fill: var(--m-water); stroke: var(--m-water-edge); stroke-width: 0.8; }
-  .lm :global(.m-water-l) { fill: none; stroke: var(--m-water); stroke-linecap: round; stroke-linejoin: round; }
+  .lm :global(.m-water) { fill: var(--m-water); stroke: var(--m-water-edge); stroke-width: 1; }
+  .lm :global(.m-water-l) { fill: none; stroke: var(--m-water-edge); stroke-linecap: round; stroke-linejoin: round; }
   .lm :global(.m-st) { fill: none; stroke: var(--m-street); stroke-linecap: round; stroke-linejoin: round; }
+  .lm :global(.m-st-case) { fill: none; stroke: var(--m-street-edge, var(--m-street)); stroke-linecap: round; stroke-linejoin: round; }
+  /* Ebene Erschließung (Schichten): dort sind die Straßen der Inhalt, also dunkel statt weiß */
+  .lm :global(.m-st-access) { stroke: var(--m-bldg-line); }
   .lm :global(.m-bridge) { fill: none; stroke: var(--m-bldg-line); stroke-linecap: butt; }
   .lm :global(.m-rail) { fill: none; stroke: var(--m-bldg-line); stroke-width: 1.4; stroke-dasharray: 6 3; }
   .lm :global(.m-b) { fill: var(--m-bldg); stroke: var(--m-bldg-line); stroke-width: 0.6; stroke-linejoin: round; }
