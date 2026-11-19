@@ -1,17 +1,35 @@
 <script lang="ts">
-  // Eignungsprofil (Dok. 60, Stufe 1): Reiter „Eignung“ der rechten Spalte im Schritt „Standort“ (Konzept §5).
+  // Eignungsprofil (Dok. 60, Stufen 1 und 2): Reiter „Eignung“ der rechten Spalte im Schritt „Standort“ (Konzept §5).
   // Kopf: Profilwahl (Chips, Violett nur für die Wahl), darunter Ausschlussgründe als rote Leiste. Teilnoten als Balken 0–100 in
   // Tinte (keine Ampel), Datenbasis klein daneben, „vorläufig“ grau. Gesamtnote nur, wenn der Server sie freigibt, sonst der Grund.
   // Klick auf einen Teilbereich zeigt die Kriterien mit Wert, Beitrag, Kurve und Quelle; Lage- und Grünkriterien springen in die
-  // passende Ansicht des Plans.
+  // passende Ansicht des Plans. Stufe 2: Planungsrecht und Baupotenzial als vierter Teilbereich, Lärm laut/ruhig, Prüfliste
+  // Grundstück (offen / geprüft / Problem mit Notiz; „Problem“ steht in der roten Leiste und sperrt die Gesamtnote) und der Knopf
+  // „Als Berichtsblatt übernehmen“ (Blatt „Eignungsprofil“ in den Präsentationsblättern, am Projekt gespeichert).
+  import Button from '../../components/ui/Button.svelte';
   import Checkbox from '../../components/ui/Checkbox.svelte';
   import Icon from '../../components/ui/Icon.svelte';
   import IconButton from '../../components/ui/IconButton.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { siteMap } from '../../lib/workspace/siteMap.svelte';
   import { suitability } from '../../lib/workspace/suitability.svelte';
-  import { SUITABILITY_PROFILE_IDS, type SuitabilityCriterion, type SuitabilitySubArea } from '../../lib/workspace/suitabilityTypes';
-  import { blockText, criterionDetail, criterionLabel, criterionValue, curveText, missingInfoLabel, pointsText, profileLabel, subAreaLabel } from '../../lib/workspace/suitabilityText';
+  import { SUITABILITY_PROFILE_IDS, type ChecklistItemId, type ChecklistStatus, type SuitabilityChecklistItem, type SuitabilityCriterion, type SuitabilitySubArea } from '../../lib/workspace/suitabilityTypes';
+  import {
+    blockText,
+    checklistGroupLabel,
+    checklistLabel,
+    checklistStatusLabel,
+    criterionDetail,
+    criterionLabel,
+    criterionValue,
+    curveText,
+    exclusionText,
+    missingInfoLabel,
+    pointsText,
+    profileLabel,
+    subAreaLabel
+  } from '../../lib/workspace/suitabilityText';
+  import { notify } from '../../lib/stores/ui';
   import { formatNumber } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
 
@@ -25,8 +43,58 @@
   const profile = $derived(suitability.profile);
   const crits = $derived(profile ? profile.subAreas.flatMap((a) => a.criteria) : []);
   const found = $derived(crits.filter((c) => c.exclusion?.kind === 'found'));
-  const missingChecks = $derived(crits.filter((c) => c.exclusion?.kind === 'missing'));
+  const checklist = $derived(data?.checklist ?? []);
+  const problems = $derived(checklist.filter((i) => i.status === 'problem'));
+  /** Kriterien, deren fehlende Auskunft in der Prüfliste bestätigt wird (Altlasten) – dort, nicht doppelt hier */
+  const viaChecklist = $derived(new Set(checklist.map((i) => i.criterion).filter(Boolean)));
+  const missingChecks = $derived(crits.filter((c) => c.exclusion?.kind === 'missing' && !viaChecklist.has(c.id)));
+  const groups = $derived.by(() => {
+    const out: { group: SuitabilityChecklistItem['group']; items: SuitabilityChecklistItem[] }[] = [];
+    for (const i of checklist) {
+      const last = out[out.length - 1];
+      if (last?.group === i.group) last.items.push(i);
+      else out.push({ group: i.group, items: [i] });
+    }
+    return out;
+  });
+  const openCount = $derived(checklist.filter((i) => i.status === 'open').length);
   const canEdit = $derived(suitability.canEdit);
+
+  /* ---- Prüfliste: Status und Notiz ---- */
+  const STATUSES: ChecklistStatus[] = ['open', 'checked', 'problem'];
+  let editNote = $state<ChecklistItemId | null>(null);
+  let noteDraft = $state('');
+  function startNote(i: SuitabilityChecklistItem) {
+    editNote = i.id;
+    noteDraft = i.note ?? '';
+  }
+  function saveNote(i: SuitabilityChecklistItem) {
+    if (editNote !== i.id) return;
+    editNote = null;
+    const v = noteDraft.trim();
+    if (v !== (i.note ?? '')) void suitability.setChecklist(i.id, i.status, v);
+  }
+  function noteKey(e: KeyboardEvent, i: SuitabilityChecklistItem) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      saveNote(i);
+    } else if (e.key === 'Escape') {
+      e.stopPropagation();
+      editNote = null;
+    }
+  }
+  const updatedText = (i: SuitabilityChecklistItem) =>
+    i.updatedBy ? t('{status} by {name} on {date}', { status: checklistStatusLabel(i.status), name: i.updatedBy, date: date(i.updatedAt) }) : t('{status} on {date}', { status: checklistStatusLabel(i.status), date: date(i.updatedAt) });
+
+  /* ---- Berichtsblatt ---- */
+  const inReport = $derived(!!data?.report);
+  async function toggleReport() {
+    const on = !inReport;
+    if (await suitability.setReport(on)) {
+      if (on) notify.success(t('“Suitability profile” is now a sheet in the presentation sheets.'), t('Report sheet added'));
+      else notify.info(t('The sheet “Suitability profile” was removed from the presentation sheets.'));
+    }
+  }
 
   const pct = (v: number) => `${formatNumber(v * 100, 0)} %`;
   const date = (iso?: string) => (iso ? new Date(iso).toLocaleDateString() : '');
@@ -43,7 +111,7 @@
     }
     siteMap.setMode('walk');
     if (!c.target) {
-      siteMap.setView(c.id === 'stop' ? 'network' : 'reach');
+      siteMap.setView(c.id === 'stop' || c.id === 'transit_frequency' ? 'network' : 'reach');
       siteMap.detailTab = 'view';
       return;
     }
@@ -53,7 +121,7 @@
     // selectPoi stellt den Reiter auf „Ansicht“ (gewähltes Ziel mit Weg)
     siteMap.selectPoi(c.target.poiId);
   }
-  const linkIcon = (c: SuitabilityCriterion) => (c.link === 'layers' ? 'view-layers' : c.id === 'stop' && !c.target ? 'view-network' : 'view-reach');
+  const linkIcon = (c: SuitabilityCriterion) => (c.link === 'layers' ? 'view-layers' : (c.id === 'stop' || c.id === 'transit_frequency') && !c.target ? 'view-network' : 'view-reach');
 
   const inputsNote = $derived.by(() => {
     const i = data?.inputs;
@@ -89,7 +157,15 @@
 
 <div class="suit">
   <header class="h">
-    <h3>{t('Suitability profile')}</h3>
+    <div class="h-row">
+      <h3>{t('Suitability profile')}</h3>
+      {#if canEdit && profile}
+        <!-- Berichtsblätter gehören zum Projekt (Server): nur mit Schreibrecht -->
+        <Button size="small" variant="secondary" icon={inReport ? 'check' : 'print'} selected={inReport} disabled={suitability.savingReport} aria-pressed={inReport} onclick={() => void toggleReport()}>
+          {inReport ? t('In the report') : t('Add to report')}
+        </Button>
+      {/if}
+    </div>
     <small>{t('Sub-scores 0–100 per use from existing data, with open weights and data basis')}</small>
   </header>
 
@@ -108,13 +184,19 @@
       {:else}{t('loading…')}{/if}
     </p>
   {:else}
-    {#if found.length}
-      <!-- Ausschlussgründe: rot, nicht verrechnet; sperren die Gesamtnote bis zur Prüfung -->
+    {#if found.length || problems.length}
+      <!-- Ausschlussgründe: rot, nicht verrechnet; sperren die Gesamtnote bis zur Prüfung. Prüflistenpunkte mit „Problem“ ebenso -->
       <section class="excl" aria-label={t('Exclusion reasons')}>
-        <span class="excl-title"><Icon name="alert" size={14} />{found.length === 1 ? t('Exclusion reason') : t('Exclusion reasons')}</span>
+        <span class="excl-title"><Icon name="alert" size={14} />{found.length + problems.length === 1 ? t('Exclusion reason') : t('Exclusion reasons')}</span>
+        {#each problems as i (i.id)}
+          <div class="excl-row">
+            <span class="excl-text"><strong>{t('Site checklist')}</strong> · {checklistLabel(i.id)}{#if i.note}: {i.note}{/if}</span>
+            <small>{t('problem')}</small>
+          </div>
+        {/each}
         {#each found as c (c.id)}
           <div class="excl-row">
-            <span class="excl-text"><strong>{criterionLabel(c.id)}</strong> · {criterionValue(c)}</span>
+            <span class="excl-text"><strong>{criterionLabel(c.id)}</strong> · {exclusionText(c)}</span>
             {#if canEdit}
               <Checkbox checked={!!c.exclusion?.checked} disabled={suitability.saving === c.id} label={t('checked')} onchange={(v) => void suitability.setChecked(c.id, 'found', v)} />
             {:else}
@@ -137,25 +219,18 @@
 
     <ul class="areas">
       {#each profile.subAreas as a (a.id)}
-        <li class="area" class:prov={a.provisional} class:later={a.later} class:open={suitability.open_ === a.id}>
-          {#if a.later}
-            <div class="a-head static">
-              <span class="a-name">{subAreaLabel(a.id)}</span>
-              <span class="a-later">{t('follows in stage 2')}</span>
-            </div>
-          {:else}
-            <button type="button" class="a-head" aria-expanded={suitability.open_ === a.id} onclick={() => suitability.toggle(a.id)}>
-              <span class="a-name">{subAreaLabel(a.id)}<small class="hk-num">{t('weight {n}', { n: a.weight })}</small></span>
-              <span class="a-score hk-num">{a.score ?? '–'}</span>
-              <span class="a-bar" aria-hidden="true"><i style:width={barW(a)}></i></span>
-              <small class="a-data hk-num">{t('Data {pct}', { pct: pct(a.dataBasis) })}{#if a.provisional} · {t('provisional')}{/if}</small>
-              <Icon name="chevron-down" size={16} />
-            </button>
-            {#if suitability.open_ === a.id}
-              <ul class="crits">
-                {#each a.criteria as c (c.id)}{@render criterion(c)}{/each}
-              </ul>
-            {/if}
+        <li class="area" class:prov={a.provisional} class:open={suitability.open_ === a.id}>
+          <button type="button" class="a-head" aria-expanded={suitability.open_ === a.id} onclick={() => suitability.toggle(a.id)}>
+            <span class="a-name">{subAreaLabel(a.id)}<small class="hk-num">{t('weight {n}', { n: a.weight })}</small></span>
+            <span class="a-score hk-num">{a.score ?? '–'}</span>
+            <span class="a-bar" aria-hidden="true"><i style:width={barW(a)}></i></span>
+            <small class="a-data hk-num">{t('Data {pct}', { pct: pct(a.dataBasis) })}{#if a.provisional} · {t('provisional')}{/if}</small>
+            <Icon name="chevron-down" size={16} />
+          </button>
+          {#if suitability.open_ === a.id}
+            <ul class="crits">
+              {#each a.criteria as c (c.id)}{@render criterion(c)}{/each}
+            </ul>
           {/if}
         </li>
       {/each}
@@ -179,11 +254,70 @@
       </section>
     {/if}
 
+    {#if checklist.length}
+      <!-- Prüfliste Grundstück (Konzept §4.3): was keine Karte liefern kann; „Problem“ sperrt wie ein Ausschlussgrund -->
+      <section class="cl" aria-label={t('Site checklist')}>
+        <span class="hk-group-title">{t('Site checklist')}<small class="hk-num">{t('{n} of {m} open', { n: openCount, m: checklist.length })}</small></span>
+        {#each groups as g (g.group)}
+          <span class="cl-group">{checklistGroupLabel(g.group)}</span>
+          {#each g.items as i (i.id)}
+            <div class="cl-item" class:problem={i.status === 'problem'}>
+              <div class="cl-row">
+                <span class="cl-name">
+                  {checklistLabel(i.id)}
+                  {#if i.blocksWhenOpen && i.status === 'open'}<small>{t('blocks the overall score while open')}</small>{/if}
+                </span>
+                {#if canEdit}
+                  <span class="cl-seg" role="radiogroup" aria-label={checklistLabel(i.id)}>
+                    {#each STATUSES as st (st)}
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={i.status === st}
+                        class="seg {st}"
+                        class:on={i.status === st}
+                        disabled={suitability.savingItem === i.id}
+                        onclick={() => i.status !== st && void suitability.setChecklist(i.id, st)}>{checklistStatusLabel(st)}</button
+                      >
+                    {/each}
+                  </span>
+                {:else}
+                  <small class="cl-st">{checklistStatusLabel(i.status)}</small>
+                {/if}
+              </div>
+              {#if editNote === i.id}
+                <!-- svelte-ignore a11y_autofocus -->
+                <input
+                  class="cl-note-in"
+                  type="text"
+                  maxlength="280"
+                  autofocus
+                  placeholder={t('Short note (source, date, result)')}
+                  aria-label={t('Note on {item}', { item: checklistLabel(i.id) })}
+                  bind:value={noteDraft}
+                  onblur={() => saveNote(i)}
+                  onkeydown={(e) => noteKey(e, i)}
+                />
+              {:else if i.note || canEdit}
+                <div class="cl-foot">
+                  {#if i.note}<small class="cl-note">{i.note}</small>{/if}
+                  {#if canEdit}
+                    <button type="button" class="cl-edit" onclick={() => startNote(i)}>{i.note ? t('Edit note') : t('Add note')}</button>
+                  {/if}
+                </div>
+              {/if}
+              {#if i.updatedAt && i.status !== 'open'}<small class="excl-by">{updatedText(i)}</small>{/if}
+            </div>
+          {/each}
+        {/each}
+      </section>
+    {/if}
+
     {#if inputsNote}<p class="hint">{inputsNote}</p>{/if}
 
     <footer class="src">
       <span>{t('Orientation for project development from public data. Does not replace an expert report, a valuation or information from the authorities.')}</span>
-      <span>{t('Standard weighting (stage 1, not adjustable yet). Missing data is left out of the weighting and named.')}</span>
+      <span>{t('Standard weighting (not adjustable yet). Missing data is left out of the weighting and named.')}</span>
       <span>{t('As of {date}', { date: date(data.computedAt) })}</span>
     </footer>
   {/if}
@@ -200,6 +334,13 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+  }
+  .h-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 8px;
   }
   .h h3 {
     margin: 0;
@@ -356,10 +497,6 @@
   button.a-head:hover {
     background: var(--hover);
   }
-  .a-head.static {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: 'name later';
-  }
   .a-name {
     grid-area: name;
     display: flex;
@@ -410,14 +547,6 @@
   }
   .area.prov .a-bar i {
     background: var(--kipp-aus);
-  }
-  .a-later {
-    grid-area: later;
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-3);
-  }
-  .area.later .a-name {
-    color: var(--ui-text-3);
   }
   .crits {
     display: flex;
@@ -488,6 +617,144 @@
     flex-direction: column;
     gap: 6px;
   }
+  /* Prüfliste */
+  .cl {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .cl .hk-group-title {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .cl .hk-group-title small {
+    font: 400 10.5px/1 var(--font-family-mono);
+    color: var(--ui-text-3);
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .cl-group {
+    margin-top: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--tinte-2);
+  }
+  .cl-item {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 6px 0;
+    border-top: 1px solid var(--linie-2);
+  }
+  .cl-item.problem {
+    border-left: 3px solid var(--ui-danger);
+    padding-left: 8px;
+  }
+  .cl-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: var(--fs-ui);
+    color: var(--tinte);
+    line-height: 1.35;
+  }
+  .cl-name {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .cl-name small {
+    font-size: 11px;
+    color: var(--ui-text-3);
+  }
+  .cl-st {
+    font-size: 11.5px;
+    color: var(--tinte-2);
+  }
+  .cl-item.problem .cl-st {
+    color: var(--ui-danger);
+  }
+  .cl-seg {
+    flex: none;
+    display: inline-flex;
+    border: 1px solid var(--linie);
+    border-radius: 999px;
+    overflow: hidden;
+    background: #fff;
+  }
+  .seg {
+    padding: 2px 8px;
+    font-size: 11px;
+    color: var(--tinte-2);
+    border-left: 1px solid var(--linie);
+    transition:
+      background-color 160ms var(--kurve),
+      color 160ms var(--kurve);
+  }
+  .seg:first-child {
+    border-left: 0;
+  }
+  .seg:hover:not(:disabled) {
+    color: var(--tinte);
+    background: var(--hover);
+  }
+  .seg:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: -2px;
+  }
+  /* Violett nur für die Wahl; „Problem“ als einzige rote Wahl */
+  .seg.on {
+    background: var(--v-50);
+    color: var(--v-500);
+    font-weight: 600;
+  }
+  .seg.problem.on {
+    background: var(--ui-danger-soft);
+    color: var(--ui-danger);
+  }
+  .cl-foot {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .cl-note {
+    font-size: 11.5px;
+    color: var(--tinte-2);
+    line-height: 1.4;
+  }
+  .cl-edit {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--ui-text-3);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .cl-edit:hover {
+    color: var(--tinte);
+  }
+  .cl-edit:focus-visible {
+    outline: 2px solid var(--v-500);
+    outline-offset: 1px;
+  }
+  .cl-note-in {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 4px 8px;
+    border: 1px solid var(--linie-knopf);
+    border-radius: var(--r-reiter);
+    font: inherit;
+    font-size: 12px;
+    color: var(--tinte);
+    background: #fff;
+  }
+  .cl-note-in:focus {
+    outline: 2px solid var(--v-500);
+    outline-offset: 0;
+  }
   .src {
     display: flex;
     flex-direction: column;
@@ -501,6 +768,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .chip,
+    .seg,
     .a-head,
     .a-head :global(svg) {
       transition: none;

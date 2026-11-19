@@ -138,7 +138,7 @@ export function buildOsmDb(cfg: Pick<AppConfig, 'filesDir'>, opts: BuildOptions 
       const isCurrent = (meta: Record<string, string> | undefined, version: number) =>
         !!meta && !!lastModified && meta.lastModified === lastModified && Number(meta.version) === version;
       const wantPois = opts.only !== 'plan' && (opts.force || !isCurrent(openOsmDb(file)?.meta, OSM_DB_VERSION));
-      // Plan-Datei ohne Linien-Import oder ohne Löcher (älterer Aufbau) gilt als veraltet, auch bei unverändertem Auszug
+      // Plan-Datei ohne Linien-Import, Löcher oder Querungshilfen (älterer Aufbau) gilt als veraltet, auch bei unverändertem Auszug
       const planMeta = openPlanDb(planFile)?.meta;
       const wantPlan = opts.only !== 'pois' && (opts.force || !isCurrent(planMeta, PLAN_DB_VERSION) || planIncomplete(planMeta));
       if (!wantPois && !wantPlan) {
@@ -221,7 +221,7 @@ export function scheduleOsmRefresh(cfg: Pick<AppConfig, 'filesDir' | 'offlineLay
     const plan = openPlanDb(planDbPath(cfg)); // null auch bei alter Formatversion
     const built = h ? Date.parse(h.meta.builtAt ?? '') : NaN;
     const hour = new Date().getHours();
-    // Plan-Datei ohne ÖPNV-Linien oder ohne Löcher (vor dem Linien-Import bzw. vor dem 19.11.2026 gebaut): in der nächsten Nacht neu bauen
+    // Plan-Datei ohne ÖPNV-Linien, Löcher oder Querungshilfen (vor dem Linien-Import bzw. vor dem 19.11.2026 gebaut): in der nächsten Nacht neu bauen
     const incomplete = !!plan && planIncomplete(plan.meta) && hour >= 3 && hour < 5;
     const due = !h || !plan || incomplete || (Date.now() - built > 7 * 24 * 3600_000 && hour >= 3 && hour < 5);
     if (due)

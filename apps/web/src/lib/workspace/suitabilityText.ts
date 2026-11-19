@@ -3,7 +3,7 @@
 import { t } from '../i18n/index.svelte';
 import { formatNumber } from '../util/math';
 import { categoryLabel, formatDistance } from './siteAnalysis.svelte';
-import type { CriterionId, MissingReason, SubAreaId, SuitabilityBlock, SuitabilityCriterion, SuitabilityProfileId } from './suitabilityTypes';
+import type { ChecklistGroup, ChecklistItemId, ChecklistStatus, CriterionId, MissingReason, SubAreaId, SuitabilityBlock, SuitabilityCriterion, SuitabilityProfileId } from './suitabilityTypes';
 
 export function profileLabel(p: SuitabilityProfileId): string {
   return { family: t('Residential – family'), compact: t('Residential – compact'), senior: t('Residential – seniors') }[p];
@@ -28,6 +28,14 @@ export function criterionLabel(id: CriterionId): string {
     case 'pharmacy':
     case 'carsharing':
       return categoryLabel(id);
+    case 'school_route':
+      return t('Safe route to primary school');
+    case 'transit_frequency':
+      return t('Public transport frequency');
+    case 'sun_march':
+      return t('Sunlight on the site, 21 March');
+    case 'sun_winter':
+      return t('Sunlight on the site, 21 December');
     case 'doctor':
       return t('Specialist doctor');
     case 'culture':
@@ -62,7 +70,48 @@ export function criterionLabel(id: CriterionId): string {
       return t('Listed monument');
     case 'contamination':
       return t('Contaminated land');
+    case 'planning_basis':
+      return t('Planning law basis');
+    case 'floor_area':
+      return t('Achievable floor area (FAR)');
+    case 'plot_compactness':
+      return t('Plot shape: compactness');
+    case 'plot_width':
+      return t('Plot shape: minimum width');
+    case 'plot_angle':
+      return t('Plot shape: sharpest corner');
+    case 'frontage':
+      return t('Street frontage');
+    case 'access':
+      return t('Access road');
   }
+}
+
+/** Punkt der Prüfliste Grundstück */
+export function checklistLabel(id: ChecklistItemId): string {
+  return {
+    soil: t('Subsoil (geotechnical report)'),
+    groundwater: t('Groundwater level'),
+    easements: t('Register of building encumbrances'),
+    land_register: t('Land register, third-party rights'),
+    preemption: t('Municipal right of first refusal'),
+    charges: t('Development and road charges'),
+    water_supply: t('Water supply'),
+    sewage: t('Sewage'),
+    power: t('Electricity'),
+    district_heating: t('District heating'),
+    telecom: t('Telecommunications'),
+    contamination: t('Contaminated land information'),
+    ordnance: t('Unexploded ordnance information')
+  }[id];
+}
+
+export function checklistGroupLabel(g: ChecklistGroup): string {
+  return { ground: t('Ground'), legal: t('Rights and charges'), utilities: t('Utilities'), authorities: t('Information from authorities') }[g];
+}
+
+export function checklistStatusLabel(s: ChecklistStatus): string {
+  return { open: t('open'), checked: t('checked'), problem: t('problem') }[s];
 }
 
 /** Name der fehlenden Auskunft („nicht bewertbar: Altlastenauskunft fehlt“) */
@@ -89,7 +138,12 @@ export function missingLabel(r: MissingReason): string {
     'service-failed': t('service not reachable'),
     'not-in-state': t('no service for this federal state'),
     'no-answer': t('no information for the location'),
-    'not-available': t('no source in PLOTRA yet')
+    'not-available': t('no source in PLOTRA yet'),
+    'no-massing': t('no massing yet'),
+    'no-plot': t('no site boundary'),
+    'no-crossing-data': t('crossing data missing (plan file not yet rebuilt)'),
+    'no-timetable': t('timetable data missing'),
+    'no-buildings': t('no neighbouring buildings loaded')
   }[r];
 }
 
@@ -104,12 +158,35 @@ const CLASS_LABEL: Record<string, () => string> = {
   'zone-unknown': () => t('zone not known'),
   'zone-3': () => t('zone III'),
   monument: () => t('monument on the site'),
-  area: () => t('monument area or ensemble')
+  area: () => t('monument area or ensemble'),
+  'b-plan': () => t('§ 30: within a binding land-use plan'),
+  inner: () => t('§ 34: built-up area'),
+  outer: () => t('outer area (§ 35) – clarify whether building is permitted'),
+  unknown: () => t('inner or outer area unclear'),
+  local: () => t('residential street'),
+  collector: () => t('collector road'),
+  arterial: () => t('main road'),
+  service: () => t('service road only')
 };
 
 const dist = (m: number) => formatDistance(m, formatNumber);
 /** Gehminuten bei 4,8 km/h */
 const walkMin = (m: number) => Math.max(1, Math.round(m / 80));
+
+/** Verkehrsmittel der Fahrplandaten (Reihenfolge der Anzeige) */
+const TRANSIT_ORDER = ['tram', 'rail', 'subway', 'bus', 'other'] as const;
+function transitModeLabel(m: (typeof TRANSIT_ORDER)[number]): string {
+  return { tram: t('Tram'), rail: t('S-Bahn/regional train'), subway: t('Subway'), bus: t('Bus'), other: t('Other (ferry, cable car)') }[m];
+}
+/** „Straßenbahn 12/h · Bus 6/h“ aus den Zusatzangaben des Kriteriums */
+export function transitModesText(note: SuitabilityCriterion['note']): string {
+  return TRANSIT_ORDER.filter((m) => Number(note?.[m] ?? 0) > 0)
+    .map((m) => `${transitModeLabel(m)} ${formatNumber(Number(note![m]), Number.isInteger(Number(note![m])) ? 0 : 1)}/h`)
+    .join(' · ');
+}
+const hours = (v: number) => `${formatNumber(v, 1)} h`;
+
+const db = (v: number, below?: boolean) => `${below ? '< ' : ''}${formatNumber(v, Number.isInteger(v) ? 0 : 1)}`;
 
 /** Wert eines Kriteriums als kurzer Text (ohne Daten: der Grund) */
 export function criterionValue(c: SuitabilityCriterion): string {
@@ -118,13 +195,30 @@ export function criterionValue(c: SuitabilityCriterion): string {
   switch (c.unit) {
     case 'm':
       if (c.id === 'seveso') return c.value === null ? t('none within 3 km') : dist(c.value);
-      return c.value === null ? '–' : `${c.target?.minutes ?? walkMin(c.value)} min · ${dist(c.value)}`;
+      if (c.id === 'plot_width' || c.id === 'frontage') return c.value === null ? '–' : `${formatNumber(c.value, 0)} m`;
+      return c.value === null ? '–' : `${formatNumber(Math.max(1, Math.round(c.target?.minutes ?? walkMin(c.value))), 0)} min · ${dist(c.value)}`;
     case 'db':
-      return c.value === null ? '–' : `${c.below ? '< ' : ''}${formatNumber(c.value, Number.isInteger(c.value) ? 0 : 1)} dB(A)`;
+      if (c.value === null) return '–';
+      // laute Seite / ruhige Seite
+      if (c.sides) return `${db(c.sides.loud.value, c.sides.loud.below)} / ${db(c.sides.quiet.value, c.sides.quiet.below)} dB(A)`;
+      return `${db(c.value, c.below)} dB(A)`;
+    case 'ratio':
+      return c.value === null ? '–' : `${t('FAR')} ${formatNumber(c.value, 2)}`;
+    case 'deg':
+      return c.value === null ? '–' : `${formatNumber(c.value, 0)}°`;
     case 'share':
+      if ((c.id === 'sun_march' || c.id === 'sun_winter') && c.value !== null)
+        return t('{p} % of the site ≥ {h}', { p: formatNumber(c.value * 100, 0), h: hours(Number(c.note?.minHours ?? 0)) });
       return c.value === null ? '–' : `${formatNumber(c.value * 100, 0)} %`;
     case 'count':
+      if (c.id === 'school_route') {
+        if (c.value === null) return '–';
+        const secured = Number(c.note?.secured ?? 0);
+        return t('{u} unsecured, {s} secured crossings', { u: c.value, s: secured });
+      }
       return c.value === null ? '–' : t('{n} shops', { n: c.value });
+    case 'perhour':
+      return c.value === null ? '–' : t('{n} departures/h', { n: formatNumber(c.value, Number.isInteger(c.value) ? 0 : 1) });
     case 'depth':
       return c.valueClass === 'none' || c.value === null ? t('under 10 cm') : `${formatNumber(c.value * 100, 0)} cm`;
     case 'index': {
@@ -132,20 +226,83 @@ export function criterionValue(c: SuitabilityCriterion): string {
       return c.value === null ? area : area ? `${formatNumber(c.value, 1)} · ${area}` : formatNumber(c.value, 1);
     }
     case 'class':
+      if (c.id === 'access' && c.valueClass === 'none') return t('no street at the site boundary');
       if (c.valueClass === 'none') return t('nothing found');
       return CLASS_LABEL[c.valueClass ?? '']?.() ?? (c.valueClass ?? '–');
   }
 }
 
-/** Zusatz unter dem Kriterium: Ziel bzw. Haltestelle, Lärmkarten-Abdeckung */
+/** Zusatz unter dem Kriterium: Ziel bzw. Haltestelle, Lärmkarten-Abdeckung, ruhige Seite, Kennzahlen */
 export function criterionDetail(c: SuitabilityCriterion): string {
-  if (c.target?.name) return c.target.name;
+  if (c.target?.name && c.id !== 'school_route') return c.target.name;
   if (c.id === 'stop' && c.note?.name) return String(c.note.name);
   if ((c.id === 'noise_lden' || c.id === 'noise_lnight') && !c.missing) {
-    return c.note?.coverage === 'major-sources' ? t('loudest point at the site edge; outside conurbations only main roads are mapped') : t('loudest point at the site edge');
+    const parts: string[] = [];
+    if (c.sides) {
+      parts.push(
+        t('loud side {a} points, quiet side {b} points (weighted {pa} / {pb} %)', {
+          a: c.sides.loud.score,
+          b: c.sides.quiet.score,
+          pa: Math.round(c.sides.loudShare * 100),
+          pb: Math.round((1 - c.sides.loudShare) * 100)
+        })
+      );
+      if (c.note?.quietDistance) parts.push(t('quiet side {d} m from the loudest point', { d: c.note.quietDistance }));
+    } else parts.push(t('loudest point at the site edge; quiet side not measured'));
+    if (c.note?.coverage === 'major-sources') parts.push(t('outside conurbations only main roads are mapped'));
+    return parts.join(' · ');
   }
   if (c.id === 'supply_mix' && !c.missing) return t('Supermarkets, bakeries, drugstores within 800 m walk');
+  if (c.id === 'transit_frequency' && !c.missing && c.note) {
+    const p: string[] = [];
+    const modes = transitModesText(c.note);
+    p.push(modes || t('no departures 7–9 am'));
+    const lines = TRANSIT_ORDER.filter((m) => c.note![`lines_${m}`]).map((m) => `${transitModeLabel(m)} ${c.note![`lines_${m}`]}`);
+    if (lines.length) p.push(lines.join(' · '));
+    p.push(
+      c.note.method === 'air'
+        ? t('{n} stops within 800 m walk (straight line with detour factor), weekdays 7–9 am', { n: Number(c.note.stops ?? 0) })
+        : t('{n} stops within the 10-minute walking area, weekdays 7–9 am', { n: Number(c.note.stops ?? 0) })
+    );
+    return p.join(' · ');
+  }
+  if (c.id === 'school_route' && !c.missing && c.note) {
+    const p: string[] = [];
+    if (c.target?.name) p.push(c.target.name);
+    const aids: string[] = [];
+    if (Number(c.note.signals)) aids.push(t('{n} with traffic lights', { n: Number(c.note.signals) }));
+    if (Number(c.note.marked)) aids.push(t('{n} zebra or marked', { n: Number(c.note.marked) }));
+    if (Number(c.note.island)) aids.push(t('{n} with refuge island', { n: Number(c.note.island) }));
+    if (aids.length) p.push(aids.join(', '));
+    if (c.note.streets) p.push(t('main roads crossed: {list}', { list: String(c.note.streets) }));
+    p.push(t('−{n} points per secured crossing', { n: Number(c.note.securedPenalty ?? 0) }));
+    return p.join(' · ');
+  }
+  if ((c.id === 'sun_march' || c.id === 'sun_winter') && !c.missing && c.note) {
+    return t('on average {h} of {free} possible · grid {s} m, {n} points, {b} neighbouring buildings{plan}', {
+      h: hours(Number(c.note.meanHours ?? 0)),
+      free: hours(Number(c.note.freeHours ?? 0)),
+      s: formatNumber(Number(c.note.spacing ?? 0), 0),
+      n: Number(c.note.points ?? 0),
+      b: Number(c.note.buildings ?? 0),
+      plan: c.note.basis === 'plan' ? ` (${t('heights estimated from storeys')})` : Number(c.note.fromPlan ?? 0) > 0 ? ` (${t('beyond the 3D surroundings heights estimated from storeys')})` : ''
+    });
+  }
+  if (c.id === 'floor_area' && !c.missing && c.note) {
+    const p = [`${t('GFA')} ${formatNumber(Number(c.note.gfa ?? 0), 0)} m²`];
+    if (c.note.grz !== undefined) p.push(`${t('SCR')} ${formatNumber(Number(c.note.grz), 2)}`);
+    if (c.note.units !== undefined) p.push(t('{n} apartments', { n: Number(c.note.units) }));
+    return p.join(' · ');
+  }
+  if (c.id === 'plot_width' && !c.missing && c.note) return t('depth {d} m · area {a} m²', { d: formatNumber(Number(c.note.depth ?? 0), 0), a: formatNumber(Number(c.note.area ?? 0), 0) });
+  if ((c.id === 'frontage' || c.id === 'access') && !c.missing && c.note?.street) return String(c.note.street);
+  if (c.id === 'planning_basis' && !c.missing) return t('hint from the site analysis, not an official statement');
   return '';
+}
+
+/** Befund eines Ausschlussgrunds als kurzer Text hinter dem Kriterium (rote Leiste, Bericht) */
+export function exclusionText(c: SuitabilityCriterion): string {
+  return c.id === 'planning_basis' ? t('Outer area – clarify whether building is permitted') : criterionValue(c);
 }
 
 /** Kurve als Text, z. B. „≤ 400 m 100 · ≥ 1,2 km 0“; Klassen „Klasse: Note“ */
@@ -160,19 +317,30 @@ export function curveText(c: SuitabilityCriterion): string {
         return `${formatNumber(x * 100, 0)} %`;
       case 'depth':
         return `${formatNumber(x * 100, 0)} cm`;
+      case 'ratio':
+        return formatNumber(x, 1);
+      case 'perhour':
+        return `${formatNumber(x, 0)}/h`;
+      case 'deg':
+        return `${formatNumber(x, 0)}°`;
       default:
         return formatNumber(x, 0);
     }
   };
   if (c.curve?.length) return c.curve.map(([x, y]) => `${unit(x)} → ${y}`).join(' · ');
-  if (c.classes) return Object.entries(c.classes).map(([k, v]) => `${k === 'none' ? t('nothing found') : (CLASS_LABEL[k]?.() ?? (k === 'precaution' ? t('radon precaution area') : k))} → ${v}`).join(' · ');
+  const noneLabel = c.id === 'access' ? t('no street at the site boundary') : t('nothing found');
+  if (c.classes) return Object.entries(c.classes).map(([k, v]) => `${k === 'none' ? noneLabel : (CLASS_LABEL[k]?.() ?? (k === 'precaution' ? t('radon precaution area') : k))} → ${v}`).join(' · ');
   return '';
 }
 
 /** Grund, warum keine Gesamtnote erscheint (alle Gründe einer Art zusammengefasst, Vorrang wie in `blocks`) */
 export function blockText(blocks: SuitabilityBlock[]): string {
   const ex = blocks.filter((b): b is Extract<SuitabilityBlock, { reason: 'exclusion' }> => b.reason === 'exclusion');
-  if (ex.length) return t('blocked: exclusion reason not checked ({list})', { list: ex.map((b) => criterionLabel(b.criterion)).join(', ') });
+  const cl = blocks.filter((b): b is Extract<SuitabilityBlock, { reason: 'checklist' }> => b.reason === 'checklist');
+  const hard: string[] = [];
+  if (ex.length) hard.push(t('blocked: exclusion reason not checked ({list})', { list: ex.map((b) => criterionLabel(b.criterion)).join(', ') }));
+  if (cl.length) hard.push(t('blocked: problem in the site checklist ({list})', { list: cl.map((b) => checklistLabel(b.item)).join(', ') }));
+  if (hard.length) return hard.join(' · ');
   const miss = blocks.filter((b): b is Extract<SuitabilityBlock, { reason: 'missing' }> => b.reason === 'missing');
   if (miss.length === 1) return t('not assessable: {name} is missing', { name: missingInfoLabel(miss[0]!.criterion) });
   if (miss.length > 1) return t('not assessable: {list} are missing', { list: miss.map((b) => missingInfoLabel(b.criterion)).join(', ') });

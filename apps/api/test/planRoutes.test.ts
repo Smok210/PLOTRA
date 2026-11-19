@@ -124,11 +124,12 @@ describe('Plan-Datei mit Linien', () => {
 });
 
 describe('Plan-Datei unvollständig → Neuaufbau', () => {
-  it('fehlende Löcher (Datei vor dem 19.11.2026) oder fehlender Linien-Import lösen den Neuaufbau aus; gescheiterter Import nicht', () => {
-    expect(planIncomplete({ version: '1', builtAt: 'x', routes: '12' })).toBe(true);
-    expect(planIncomplete({ version: '1', builtAt: 'x', holes: '1' })).toBe(true);
-    expect(planIncomplete({ version: '1', builtAt: 'x', holes: '1', routes: '-1' })).toBe(false);
-    expect(planIncomplete({ version: '1', builtAt: 'x', holes: '1', routes: '0' })).toBe(false);
+  it('fehlende Löcher (Datei vor dem 19.11.2026), Querungshilfen (vor Stufe 3) oder fehlender Linien-Import lösen den Neuaufbau aus; gescheiterter Import nicht', () => {
+    expect(planIncomplete({ version: '1', builtAt: 'x', routes: '12', crossings: '1' })).toBe(true);
+    expect(planIncomplete({ version: '1', builtAt: 'x', holes: '1', crossings: '1' })).toBe(true);
+    expect(planIncomplete({ version: '1', builtAt: 'x', holes: '1', routes: '12' })).toBe(true);
+    expect(planIncomplete({ version: '1', builtAt: 'x', holes: '1', routes: '-1', crossings: '1' })).toBe(false);
+    expect(planIncomplete({ version: '1', builtAt: 'x', holes: '1', routes: '0', crossings: '1' })).toBe(false);
     expect(planIncomplete(undefined)).toBe(false);
   });
 });

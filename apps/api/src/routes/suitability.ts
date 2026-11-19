@@ -1,37 +1,61 @@
 /**
- * Eignungsprofil (Dok. 60, Stufe 1), Datenvertrag lib/site/suitabilityTypes.ts:
+ * Eignungsprofil (Dok. 60, Stufen 1 und 2), Datenvertrag lib/site/suitabilityTypes.ts:
  *
- *   GET /api/suitability/:projectId?scenario=<evaluationId>        → SuitabilityResponse
- *   PUT /api/suitability/:projectId/profile                        ← { profile } → SuitabilityResponse (Schreibrecht)
- *   PUT /api/suitability/:projectId/marks?scenario=<evaluationId>  ← { criterion, kind, checked } → SuitabilityResponse (Schreibrecht)
+ *   GET /api/suitability/:projectId?scenario=<evaluationId>            → SuitabilityResponse
+ *   PUT /api/suitability/:projectId/profile                            ← { profile } → SuitabilityResponse (Schreibrecht)
+ *   PUT /api/suitability/:projectId/marks?scenario=<evaluationId>      ← { criterion, kind, checked } → SuitabilityResponse (Schreibrecht)
+ *   PUT /api/suitability/:projectId/checklist?scenario=<evaluationId>  ← { item, status, note? } → SuitabilityResponse (Schreibrecht)
+ *   PUT /api/suitability/:projectId/report                             ← { report } → SuitabilityResponse (Schreibrecht)
  *
  * Grundstück wie im Standort-Plan (resolvePlot: Grenze der Variante, sonst generative Zonen, sonst Flurstück). Eingaben:
  * - Standort-Plan (site_map): fehlt er, stößt GET den Lauf an wie GET /api/site-map (Leserecht genügt, rechnet lokal);
  * - Umweltdaten am Grundstück (site_environment): fehlen sie, stößt GET die Abfrage an (öffentliche Dienste, nur Koordinaten);
- * - Standortanalyse (site_analysis, Schutzgebiete/Denkmal): fehlt sie, startet GET den Lauf nur mit Schreibrecht (wie /site-analysis).
+ * - Standortanalyse (site_analysis, Schutzgebiete/Denkmal, planungsrechtlicher Hinweis): fehlt sie, startet GET den Lauf nur mit
+ *   Schreibrecht (wie /site-analysis);
+ * - Zuschnitt aus dem Grundstücksring, BGF/GFZ aus der Statistik der Variante (evaluations.statistics), Prüfliste der Variante.
+ * - Stufe 3: Besonnung des Baufelds (site_sun, gerechnet im Aufruf, wenn Grundstück oder Nachbargebäude neu sind), Querungen auf
+ *   dem Schulweg (Standort-Plan + Querungshilfen der Plan-Datei) und ÖPNV-Takt (Fahrplandatei gtfs.sqlite).
+ * Altlastenauskunft: Häkchen über /marks (criterion contamination, kind missing) schreibt in die Prüfliste – eine Stelle.
  * Solange etwas läuft: status 'running' mit dem Profil aus dem, was schon da ist (Fehlendes als „wird berechnet“).
  */
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import type { Ctx } from '../context.js';
-import { PERMISSIONS } from '../db.js';
+import { fromJson, PERMISSIONS } from '../db.js';
 import { authOf, requireAuth } from '../lib/auth.js';
 import { HttpError } from '../lib/errors.js';
+import { toLocal } from '../lib/geo.js';
 import { nowIso } from '../lib/ids.js';
 import { requireProject } from '../lib/permissions.js';
 import { cachedSiteAnalysis, RETRY_FAILED_AFTER_MS, siteAnalysisRunning, startSiteAnalysis } from '../lib/site/index.js';
 import type { SiteMap } from '../lib/site/mapTypes.js';
 import { plotEnvironmentRunning, plotEnvironmentStale, siteEnvironmentEnabled, startPlotEnvironment, storedPlotEnvironment } from '../lib/site/siteEnvironment.js';
-import { resolvePlot, siteMapRunning, siteMapUnavailable, startSiteMap, storedSiteMap, type SitePlot } from '../lib/site/siteMap.js';
+import { planDbPath } from '../lib/site/planDb.js';
+import { fileStamp, resolvePlot, siteMapRunning, siteMapUnavailable, startSiteMap, storedSiteMap, type SitePlot } from '../lib/site/siteMap.js';
+import { osmDbPath } from '../lib/site/osmDb.js';
+import { gtfsDbPath, gtfsInfo, plotSunFor, schoolRouteFromMap, transitFor } from '../lib/site/suitabilityStage3.js';
 import {
+  CHECKLIST_ITEM_IDS,
+  CHECKLIST_NOTE_MAX,
+  checklistItems,
   computeSuitability,
   locationInputsFromSiteMap,
+  plotShape,
+  PROFILES,
+  SUB_AREA_IDS,
   SUITABILITY_PROFILE_IDS,
   SUITABILITY_REVISION,
+  type ChecklistEntry,
+  type ChecklistItemId,
+  type ChecklistStatus,
   type CriterionId,
+  type MassingInputs,
   type InputState,
   type LocationInputs,
+  type MissingReason,
+  type SchoolRouteInputs,
   type SuitabilityInputs,
+  type TransitInputs,
   type SuitabilityMark,
   type SuitabilityProfileId,
   type SuitabilityResponse,
@@ -40,12 +64,14 @@ import {
 /** so lange wartet GET auf einen gerade gestarteten Lauf (ms) */
 const WAIT_MS = 1200;
 
-const CRITERIA: readonly CriterionId[] = [
-  'kita', 'primary_school', 'playground', 'park', 'supermarket', 'stop', 'rail_tram', 'supply_mix', 'gp', 'pharmacy', 'doctor', 'culture', 'carsharing',
-  'noise_lden', 'noise_lnight', 'green_share', 'flood', 'heavy_rain', 'radon', 'seveso', 'nature', 'water_protection', 'monument', 'contamination',
-];
+/** alle Kriterien aller Profile */
+const CRITERIA: readonly CriterionId[] = [...new Set(SUITABILITY_PROFILE_IDS.flatMap((p) => SUB_AREA_IDS.flatMap((a) => PROFILES[p][a].map((d) => d.id))))];
 const profileSchema = z.object({ profile: z.enum(SUITABILITY_PROFILE_IDS as [SuitabilityProfileId, ...SuitabilityProfileId[]]) }).strict();
 const markSchema = z.object({ criterion: z.enum(CRITERIA as [CriterionId, ...CriterionId[]]), kind: z.enum(['found', 'missing']), checked: z.boolean() }).strict();
+const checklistSchema = z
+  .object({ item: z.enum(CHECKLIST_ITEM_IDS as [ChecklistItemId, ...ChecklistItemId[]]), status: z.enum(['open', 'checked', 'problem']), note: z.string().max(CHECKLIST_NOTE_MAX).optional() })
+  .strict();
+const reportSchema = z.object({ report: z.boolean() }).strict();
 
 /** Variante aus der Anfrage (?scenario=); ungültig oder fehlend = null */
 function scenarioOf(req: Request): string | null {
@@ -53,25 +79,91 @@ function scenarioOf(req: Request): string | null {
   return typeof v === 'string' && /^[\w-]{1,64}$/.test(v) ? v : null;
 }
 
-/** Auszug aus dem gespeicherten Standort-Plan (geparst nur bei neuem Stand; der Plan ist bis ~2 MB groß) */
-const locCache = new Map<string, LocationInputs>();
+/**
+ * Auszug aus dem gespeicherten Standort-Plan (geparst nur bei neuem Stand; der Plan ist bis ~2 MB groß): Lage-Eingaben, Querungen
+ * auf dem Schulweg (hängen zusätzlich vom Stand der Plan-Datei ab) und ÖPNV-Takt im 10-Minuten-Gebiet (Stand der Fahrplandatei).
+ * Der Schlüssel enthält alle drei Stände.
+ */
+interface MapDerived {
+  location: LocationInputs;
+  school: SchoolRouteInputs | null;
+  schoolMissing?: MissingReason;
+  transit: TransitInputs | null;
+}
+const locCache = new Map<string, MapDerived>();
 const LOC_CACHE_MAX = 16;
-function locationOf(key: string, data: string): LocationInputs | null {
+function mapDerivedOf(key: string, data: string, plot: SitePlot, planFile: string, gtfsFile: string): MapDerived | null {
   const hit = locCache.get(key);
   if (hit) return hit;
   try {
-    const loc = locationInputsFromSiteMap(JSON.parse(data) as SiteMap);
-    locCache.set(key, loc);
+    const map = JSON.parse(data) as SiteMap;
+    const sr = schoolRouteFromMap(map, planFile);
+    const out: MapDerived = { location: locationInputsFromSiteMap(map), school: sr.route, ...(sr.missing ? { schoolMissing: sr.missing } : {}), transit: transitFor(gtfsFile, plot, map) };
+    locCache.set(key, out);
     if (locCache.size > LOC_CACHE_MAX) locCache.delete(locCache.keys().next().value!);
-    return loc;
-  } catch {
+    return out;
+  } catch (e) {
+    console.warn('[api] suitability map inputs failed', (e as Error).message);
     return null;
   }
 }
 
 export function profileOf(ctx: Ctx, projectId: string): SuitabilityProfileId {
-  const row = ctx.db.prepare('SELECT profile FROM suitability_settings WHERE project_id = ?').get(projectId) as { profile: string } | undefined;
-  return SUITABILITY_PROFILE_IDS.includes(row?.profile as SuitabilityProfileId) ? (row!.profile as SuitabilityProfileId) : 'family';
+  return settingsOf(ctx, projectId).profile;
+}
+
+function settingsOf(ctx: Ctx, projectId: string): { profile: SuitabilityProfileId; report: boolean } {
+  const row = ctx.db.prepare('SELECT profile, report FROM suitability_settings WHERE project_id = ?').get(projectId) as { profile: string; report: number } | undefined;
+  const profile = SUITABILITY_PROFILE_IDS.includes(row?.profile as SuitabilityProfileId) ? (row!.profile as SuitabilityProfileId) : 'family';
+  return { profile, report: !!row?.report };
+}
+
+const userName = (first: string | null, last: string | null) => [first, last].filter(Boolean).join(' ').trim();
+
+export function checklistOf(ctx: Ctx, projectId: string, scenarioKey: string): Map<ChecklistItemId, ChecklistEntry> {
+  type Row = { item: string; status: string; note: string | null; updated_at: string; first_name: string | null; last_name: string | null };
+  const rows = ctx.db
+    .prepare('SELECT c.item, c.status, c.note, c.updated_at, u.first_name, u.last_name FROM suitability_checklist c LEFT JOIN users u ON u.id = c.user_id WHERE c.project_id = ? AND c.scenario_key = ?')
+    .all(projectId, scenarioKey) as Row[];
+  const out = new Map<ChecklistItemId, ChecklistEntry>();
+  for (const r of rows) {
+    if (!CHECKLIST_ITEM_IDS.includes(r.item as ChecklistItemId)) continue;
+    const status: ChecklistStatus = r.status === 'checked' || r.status === 'problem' ? r.status : 'open';
+    const by = userName(r.first_name, r.last_name);
+    out.set(r.item as ChecklistItemId, { status, ...(r.note ? { note: r.note } : {}), at: r.updated_at, ...(by ? { by } : {}) });
+  }
+  return out;
+}
+
+function writeChecklist(ctx: Ctx, projectId: string, key: string, item: ChecklistItemId, status: ChecklistStatus, note: string | undefined, userId: string): void {
+  const prev = ctx.db.prepare('SELECT note FROM suitability_checklist WHERE project_id = ? AND scenario_key = ? AND item = ?').get(projectId, key, item) as { note: string | null } | undefined;
+  const nextNote = (note === undefined ? (prev?.note ?? '') : note).trim();
+  if (status === 'open' && !nextNote) {
+    ctx.db.prepare('DELETE FROM suitability_checklist WHERE project_id = ? AND scenario_key = ? AND item = ?').run(projectId, key, item);
+    return;
+  }
+  ctx.db
+    .prepare('INSERT INTO suitability_checklist (project_id, scenario_key, item, status, note, user_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(project_id, scenario_key, item) DO UPDATE SET status = excluded.status, note = excluded.note, user_id = excluded.user_id, updated_at = excluded.updated_at')
+    .run(projectId, key, item, status, nextNote || null, userId, nowIso());
+}
+
+/** Kennzahlen des Baukörpers der Variante (wie resolvePlot: angefragte Variante, sonst die zuletzt geänderte); null ohne BGF */
+export function massingOf(ctx: Ctx, projectId: string, scenarioId: string | null): MassingInputs | null {
+  type Ev = { statistics: string };
+  const ev = ((scenarioId && ctx.db.prepare('SELECT statistics FROM evaluations WHERE id = ? AND project_id = ?').get(scenarioId, projectId)) ||
+    ctx.db.prepare('SELECT statistics FROM evaluations WHERE project_id = ? ORDER BY updated_at DESC, created_at DESC LIMIT 1').get(projectId)) as Ev | undefined;
+  if (!ev) return null;
+  const stats = fromJson<{ name?: string; value?: unknown }[]>(ev.statistics, []);
+  const v = (n: string) => {
+    const x = Array.isArray(stats) ? stats.find((s) => s?.name === n)?.value : undefined;
+    return typeof x === 'number' && Number.isFinite(x) ? x : undefined;
+  };
+  const gfa = v('GFA');
+  const far = v('FLOOR_AREA_RATIO');
+  if (!gfa || !far) return null;
+  const grz = v('SITE_COVERAGE_RATIO');
+  const units = v('NUMBER_OF_APTS');
+  return { gfa, far, ...(grz !== undefined ? { grz } : {}), ...(units !== undefined ? { units } : {}) };
 }
 
 export function marksOf(ctx: Ctx, projectId: string, scenarioKey: string): Map<CriterionId, SuitabilityMark> {
@@ -81,7 +173,7 @@ export function marksOf(ctx: Ctx, projectId: string, scenarioKey: string): Map<C
     .all(projectId, scenarioKey) as Row[];
   const out = new Map<CriterionId, SuitabilityMark>();
   for (const r of rows) {
-    const by = [r.first_name, r.last_name].filter(Boolean).join(' ').trim();
+    const by = userName(r.first_name, r.last_name);
     out.set(r.criterion as CriterionId, { kind: r.kind === 'missing' ? 'missing' : 'found', at: r.created_at, ...(by ? { by } : {}) });
   }
   return out;
@@ -92,10 +184,11 @@ export function marksOf(ctx: Ctx, projectId: string, scenarioKey: string): Map<C
  * 20 Dienste ab und startet daher nur für Mitglieder mit Schreibrecht).
  */
 async function respond(ctx: Ctx, projectId: string, scenario: string | null, kick: boolean, canStartAnalysis: boolean): Promise<SuitabilityResponse> {
-  const profile = profileOf(ctx, projectId);
+  const { profile, report } = settingsOf(ctx, projectId);
   const plot: SitePlot | null = resolvePlot(ctx, projectId, scenario);
   const computedAt = nowIso();
-  if (!plot) return { status: 'unavailable', reason: 'no-plot', revision: SUITABILITY_REVISION, profile, profiles: null, inputs: { siteMap: 'unavailable', environment: 'unavailable', analysis: 'unavailable' }, computedAt };
+  const checklist = checklistOf(ctx, projectId, scenario ?? '');
+  if (!plot) return { status: 'unavailable', reason: 'no-plot', revision: SUITABILITY_REVISION, profile, profiles: null, inputs: { siteMap: 'unavailable', environment: 'unavailable', analysis: 'unavailable' }, checklist: checklistItems(checklist), report, computedAt };
 
   const waits: Promise<unknown>[] = [];
   // Standort-Plan
@@ -126,18 +219,34 @@ async function respond(ctx: Ctx, projectId: string, scenario: string | null, kic
   const anRunning = siteAnalysisRunning(projectId);
   const anState: InputState = planning ? 'ready' : anRunning ? 'running' : analysis?.failed.includes('planning') ? 'failed' : ctx.cfg.offlineLayers ? 'off' : 'unavailable';
 
-  const location = ownMap ? locationOf(`${projectId}|${ownMap.plotHash}|${ownMap.updatedAt}`, ownMap.data) : null;
+  const planFile = planDbPath(ctx.cfg);
+  const gtfsFile = gtfsDbPath(ctx.cfg);
+  const gtfsStamp = gtfsInfo(gtfsFile)?.stamp ?? '';
+  const derived = ownMap ? mapDerivedOf(`${projectId}|${ownMap.plotHash}|${ownMap.updatedAt}|${fileStamp(planFile, osmDbPath(ctx.cfg)) ?? ''}|${gtfsStamp}`, ownMap.data, plot, planFile, gtfsFile) : null;
+  const location = derived?.location ?? null;
+  // ÖPNV-Takt ohne Standort-Plan: Luftlinie mit Umwegfaktor vom Grundstücksrand
+  const transit = derived ? derived.transit : transitFor(gtfsFile, plot, null);
+  const sun = plotSunFor(ctx, projectId, plot);
   const inputs: SuitabilityInputs = {
     location,
     ...(location ? {} : { locationMissing: mapRunning ? 'pending' : 'no-site-map' }),
+    schoolRoute: derived?.school ?? null,
+    ...(derived?.school ? {} : { schoolRouteMissing: derived?.schoolMissing ?? (mapRunning ? 'pending' : 'no-site-map') }),
+    transit,
+    ...(transit ? {} : { transitMissing: 'no-timetable' as const }),
+    sun: sun.sun,
+    ...(sun.missing ? { sunMissing: sun.missing } : {}),
+    sunSource: sun.source,
     environment: env?.env ?? null,
     ...(env ? {} : { environmentMissing: !envOn ? 'service-off' : envRunning ? 'pending' : 'service-failed' }),
     planning,
     ...(planning ? {} : { planningMissing: anRunning || (!analysis && canStartAnalysis && !ctx.cfg.offlineLayers) ? 'pending' : ctx.cfg.offlineLayers ? 'service-off' : 'service-failed' }),
+    plot: plotShape(plot.plot.map((p) => toLocal(p, plot.origin))),
+    massing: massingOf(ctx, projectId, scenario),
   };
-  const profiles = computeSuitability(inputs, marksOf(ctx, projectId, scenario ?? ''));
+  const profiles = computeSuitability(inputs, marksOf(ctx, projectId, scenario ?? ''), checklist);
   const running = mapState === 'running' || envState === 'running' || anState === 'running';
-  return { status: running ? 'running' : 'ready', revision: SUITABILITY_REVISION, profile, profiles, inputs: { siteMap: mapState, environment: envState, analysis: anState }, computedAt };
+  return { status: running ? 'running' : 'ready', revision: SUITABILITY_REVISION, profile, profiles, inputs: { siteMap: mapState, environment: envState, analysis: anState }, checklist: checklistItems(checklist), report, computedAt };
 }
 
 export function suitabilityRouter(ctx: Ctx): Router {
@@ -174,7 +283,11 @@ export function suitabilityRouter(ctx: Ctx): Router {
     if (!parsed.success) throw new HttpError(400, `Invalid suitability mark: ${parsed.error.issues[0]?.message ?? 'shape'}`);
     const { criterion, kind, checked } = parsed.data;
     const key = scenarioOf(req) ?? '';
-    if (checked) {
+    if (criterion === 'contamination' && kind === 'missing') {
+      // dieselbe Sache wie die Altlastenauskunft der Prüfliste: dort speichern (Notiz bleibt)
+      const cur = checklistOf(ctx, projectId, key).get('contamination')?.status ?? 'open';
+      writeChecklist(ctx, projectId, key, 'contamination', checked ? (cur === 'problem' ? 'problem' : 'checked') : 'open', undefined, user.id);
+    } else if (checked) {
       ctx.db
         .prepare('INSERT INTO suitability_marks (project_id, scenario_key, criterion, kind, user_id, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(project_id, scenario_key, criterion) DO UPDATE SET kind = excluded.kind, user_id = excluded.user_id, created_at = excluded.created_at')
         .run(projectId, key, criterion, kind, user.id, nowIso());
@@ -182,6 +295,33 @@ export function suitabilityRouter(ctx: Ctx): Router {
       ctx.db.prepare('DELETE FROM suitability_marks WHERE project_id = ? AND scenario_key = ? AND criterion = ?').run(projectId, key, criterion);
     }
     ctx.rt.toProject(projectId, 'suitabilityUpdated', { projectId, by: user.id, ...(key ? { evaluationId: key } : {}) });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(await respond(ctx, projectId, scenarioOf(req), false, false));
+  });
+
+  r.put('/suitability/:projectId/checklist', async (req, res) => {
+    const { user } = authOf(req);
+    const projectId = req.params.projectId as string;
+    requireProject(ctx, user.id, projectId, PERMISSIONS.UPDATE_PROJECT);
+    const parsed = checklistSchema.safeParse(req.body);
+    if (!parsed.success) throw new HttpError(400, `Invalid checklist item: ${parsed.error.issues[0]?.message ?? 'shape'}`);
+    const key = scenarioOf(req) ?? '';
+    writeChecklist(ctx, projectId, key, parsed.data.item, parsed.data.status, parsed.data.note, user.id);
+    ctx.rt.toProject(projectId, 'suitabilityUpdated', { projectId, by: user.id, ...(key ? { evaluationId: key } : {}) });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(await respond(ctx, projectId, scenarioOf(req), false, false));
+  });
+
+  r.put('/suitability/:projectId/report', async (req, res) => {
+    const { user } = authOf(req);
+    const projectId = req.params.projectId as string;
+    requireProject(ctx, user.id, projectId, PERMISSIONS.UPDATE_PROJECT);
+    const parsed = reportSchema.safeParse(req.body);
+    if (!parsed.success) throw new HttpError(400, 'Invalid report flag');
+    ctx.db
+      .prepare("INSERT INTO suitability_settings (project_id, profile, report, updated_at, updated_by) VALUES (?, 'family', ?, ?, ?) ON CONFLICT(project_id) DO UPDATE SET report = excluded.report, updated_at = excluded.updated_at, updated_by = excluded.updated_by")
+      .run(projectId, parsed.data.report ? 1 : 0, nowIso(), user.id);
+    ctx.rt.toProject(projectId, 'suitabilityUpdated', { projectId, by: user.id });
     res.setHeader('Cache-Control', 'no-store');
     res.json(await respond(ctx, projectId, scenarioOf(req), false, false));
   });

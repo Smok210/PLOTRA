@@ -17,7 +17,7 @@ vi.mock('../socket', () => ({
 vi.mock('../stores/ui', () => ({ notify: h.notify, storage: { get: (_k: string, f: unknown) => f, set: () => {} } }));
 
 import { suitability } from './suitability.svelte';
-import { blockText, criterionValue, curveText } from './suitabilityText';
+import { blockText, criterionDetail, criterionValue, curveText, exclusionText } from './suitabilityText';
 import type { SuitabilityCriterion, SuitabilityProfile, SuitabilityResponse } from './suitabilityTypes';
 
 const prof = (id: SuitabilityProfile['id'], score: number | null): SuitabilityProfile => ({ id, subAreas: [], score, dataBasis: 0.9, blocks: score === null ? [{ reason: 'missing', criterion: 'contamination' }] : [] });
@@ -27,6 +27,8 @@ const resp = (over: Partial<SuitabilityResponse> = {}): SuitabilityResponse => (
   profile: 'family',
   profiles: { family: prof('family', null), compact: prof('compact', 80), senior: prof('senior', 70) },
   inputs: { siteMap: 'ready', environment: 'ready', analysis: 'ready' },
+  checklist: [],
+  report: false,
   computedAt: '2026-11-19T10:00:00Z',
   ...over
 });
@@ -101,6 +103,27 @@ describe('suitability store', () => {
     await suitability.setChecked('flood', 'found', true);
     expect(h.put).toHaveBeenCalledTimes(1);
   });
+
+  it('Prüfliste und Berichtsblatt: mit Variante bzw. am Projekt; ohne Schreibrecht nichts', async () => {
+    suitability.open('p1', 'A', true);
+    await flush();
+    h.put.mockResolvedValueOnce(resp({ checklist: [{ id: 'soil', group: 'ground', status: 'problem', note: 'Auffüllung' }] }));
+    await suitability.setChecklist('soil', 'problem', 'Auffüllung');
+    expect(h.put).toHaveBeenLastCalledWith('/suitability/p1/checklist?scenario=A', { item: 'soil', status: 'problem', note: 'Auffüllung' });
+    expect(suitability.data?.checklist[0]?.status).toBe('problem');
+    await suitability.setChecklist('soil', 'checked');
+    expect(h.put).toHaveBeenLastCalledWith('/suitability/p1/checklist?scenario=A', { item: 'soil', status: 'checked' });
+    h.put.mockResolvedValueOnce(resp({ report: true }));
+    expect(await suitability.setReport(true)).toBe(true);
+    expect(h.put).toHaveBeenLastCalledWith('/suitability/p1/report?scenario=A', { report: true });
+    expect(suitability.data?.report).toBe(true);
+    suitability.close();
+    suitability.open('p1', 'A', false);
+    await flush();
+    await suitability.setChecklist('soil', 'open');
+    expect(await suitability.setReport(false)).toBe(false);
+    expect(h.put).toHaveBeenCalledTimes(3);
+  });
 });
 
 describe('Texte', () => {
@@ -119,5 +142,17 @@ describe('Texte', () => {
     expect(blockText([{ reason: 'exclusion', criterion: 'flood' }, { reason: 'missing', criterion: 'contamination' }])).toBe('blocked: exclusion reason not checked (Flooding)');
     expect(blockText([{ reason: 'missing', criterion: 'monument' }, { reason: 'missing', criterion: 'contamination' }])).toBe('not assessable: monument information, contaminated land information are missing');
     expect(blockText([{ reason: 'provisional', subArea: 'environment' }])).toBe('not assessable: data basis below 70 % (Environment)');
+    expect(blockText([{ reason: 'checklist', item: 'soil' }, { reason: 'missing', criterion: 'contamination' }])).toBe('blocked: problem in the site checklist (Subsoil (geotechnical report))');
+  });
+  it('Stufe 2: Lärm laut/ruhig, GFZ, Winkel, Breite, Zufahrt, § 35', () => {
+    const noise = c({ id: 'noise_lden', unit: 'db', value: 77, score: 63, sides: { loud: { value: 77, score: 0 }, quiet: { value: 55, below: true, score: 100 }, loudShare: 0.4 }, note: { quietDistance: 48 } });
+    expect(criterionValue(noise)).toBe('77 / < 55 dB(A)');
+    expect(criterionDetail(noise)).toBe('loud side 0 points, quiet side 100 points (weighted 40 / 60 %) · quiet side 48 m from the loudest point');
+    expect(criterionValue(c({ id: 'floor_area', unit: 'ratio', value: 2.88 }))).toMatch(/^FAR 2[.,]88$/);
+    expect(criterionValue(c({ id: 'plot_angle', unit: 'deg', value: 45 }))).toBe('45°');
+    expect(criterionValue(c({ id: 'plot_width', unit: 'm', value: 31.4 }))).toBe('31 m');
+    expect(criterionValue(c({ id: 'access', unit: 'class', value: null, valueClass: 'none' }))).toBe('no street at the site boundary');
+    expect(criterionValue(c({ id: 'floor_area', unit: 'ratio', value: null, missing: 'no-massing', score: null }))).toBe('no massing yet');
+    expect(exclusionText(c({ id: 'planning_basis', unit: 'class', value: null, valueClass: 'outer', score: 0 }))).toBe('Outer area – clarify whether building is permitted');
   });
 });

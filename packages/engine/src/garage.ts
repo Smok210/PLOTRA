@@ -18,6 +18,47 @@ import { add, cross, dist, dot, ensureCCW, mul, norm, polygonArea, polygonInside
 
 type Ring = [number, number][];
 const toRing = (p: V[]): Ring => p.map((q) => [q.x, q.y] as [number, number]);
+type MultiPoly = [Ring, ...Ring[]][];
+
+/**
+ * polygon-clipping with a safety net. The library throws ("Unable to find segment … in SweepLine tree") when points
+ * of the operands almost coincide – e.g. the edge bands of `insetRings` on a zone whose edges are a few mm from being
+ * collinear. One such throw aborted the whole generation ("Fehler" toast, 19.11.2026). Retry with the coordinates
+ * snapped to 1 mm, then 1 cm; for a difference then cut by cut, leaving out a cut that still fails. If nothing works
+ * the result is empty (no parking there) instead of an exception.
+ */
+function safeClip(op: 'difference' | 'intersection', subject: unknown, clips: unknown[]): MultiPoly {
+  const run = (sub: unknown, cl: unknown[]) => (polygonClipping[op] as (a: unknown, ...b: unknown[]) => unknown)(sub, ...cl) as MultiPoly;
+  const snap = (g: unknown, q: number): unknown => (Array.isArray(g) ? (typeof g[0] === 'number' ? [Math.round((g[0] as number) / q) * q, Math.round((g[1] as number) / q) * q] : g.map((x) => snap(x, q))) : g);
+  try {
+    return run(subject, clips);
+  } catch {
+    /* retry below */
+  }
+  for (const q of [1e-3, 1e-2]) {
+    try {
+      return run(snap(subject, q), clips.map((c) => snap(c, q)));
+    } catch {
+      /* next grid */
+    }
+  }
+  if (op === 'difference' && clips.length > 1) {
+    let cur: unknown = snap(subject, 1e-3);
+    for (const c of clips) {
+      for (const q of [1e-3, 1e-2, 5e-2]) {
+        try {
+          cur = run(snap(cur, q), [snap(c, q)]);
+          break;
+        } catch {
+          /* coarser grid, else this cut is left out */
+        }
+      }
+    }
+    return cur as MultiPoly;
+  }
+  return [];
+}
+
 const fromRing = (r: Ring): V[] => {
   const pts = r.map(([x, y]) => ({ x, y }));
   if (pts.length > 1 && dist(pts[0], pts[pts.length - 1]) < 1e-9) pts.pop();
@@ -80,7 +121,7 @@ function simplePieces(poly: [Ring, ...Ring[]][], angle: number, depth = 0): V[][
         { x: sorted[i + 1], y: yMax },
         { x: sorted[i], y: yMax },
       ].map((p) => rotate(p, angle));
-      const parts = polygonClipping.intersection(pg as any, [toRing(band)] as any) as [Ring, ...Ring[]][];
+      const parts = safeClip('intersection', pg, [[toRing(band)]]) as [Ring, ...Ring[]][];
       out.push(...simplePieces(parts, angle, depth + 1));
     }
   }
@@ -97,7 +138,7 @@ export function planSurfaceParking(zone: V[], buildingParts: V[][], required: nu
   if (required <= 0) return { polygons: [], spots: 0 };
   const blocked = buildingParts.map((q) => [toRing(grow(q, clearance))]);
   let free = [[toRing(zone)]] as unknown as [Ring, ...Ring[]][];
-  if (blocked.length) free = polygonClipping.difference(free as any, ...(blocked as any)) as [Ring, ...Ring[]][];
+  if (blocked.length) free = safeClip('difference', free, blocked) as [Ring, ...Ring[]][];
   const angle = mainAngle(zone);
   const pieces = simplePieces(free, angle)
     .map((p) => ({ p, n: parkingLayout(p, props).spotCount }))
@@ -131,7 +172,7 @@ function trimTo(p: V[], need: number, props: ParkingProps): { p: V[]; n: number 
   const part = (f: number) => {
     const x = x0 + (x1 - x0) * f;
     const rect = [{ x: x0 - 1, y: y0 }, { x, y: y0 }, { x, y: y1 }, { x: x0 - 1, y: y1 }].map((q) => rotate(q, angle));
-    const r = polygonClipping.intersection([toRing(p)] as any, [toRing(rect)] as any) as [Ring, ...Ring[]][];
+    const r = safeClip('intersection', [toRing(p)], [[toRing(rect)]]) as [Ring, ...Ring[]][];
     const best = r.map((pg) => fromRing(pg[0])).sort((a, b) => Math.abs(polygonArea(b)) - Math.abs(polygonArea(a)))[0];
     return best ? { p: best, n: parkingLayout(best, props).spotCount } : { p, n: 0 };
   };
@@ -226,7 +267,7 @@ export function insetRings(poly: V[], dist0: number): V[][] {
     const b0 = add(b, mul(u, dist0));
     cuts.push([toRing([sub(a0, w), sub(b0, w), add(b0, w), add(a0, w)])]);
   }
-  const res = polygonClipping.difference([toRing(P)] as any, ...(cuts as any)) as [Ring, ...Ring[]][];
+  const res = safeClip('difference', [toRing(P)], cuts) as [Ring, ...Ring[]][];
   return res.map((pg) => ensureCCW(fromRing(pg[0]))).filter((p) => p.length >= 3 && Math.abs(polygonArea(p)) > 1);
 }
 
@@ -309,7 +350,7 @@ export function convexParts(poly: V[], aisle: number, depth = 0): V[][] {
   if (!cut) return [P];
   const end = add(cut.v, mul(cut.dir, cut.len + 0.5));
   const strip = [cut.v, end, add(end, mul(cut.side, aisle)), add(cut.v, mul(cut.side, aisle))];
-  const res = polygonClipping.difference([toRing(P)] as any, [toRing(strip)] as any) as [Ring, ...Ring[]][];
+  const res = safeClip('difference', [toRing(P)], [[toRing(strip)]]) as [Ring, ...Ring[]][];
   const parts = res.map((pg) => fromRing(pg[0])).filter((p) => p.length >= 3 && Math.abs(polygonArea(p)) > 4);
   if (parts.length === 1 && Math.abs(Math.abs(polygonArea(parts[0])) - Math.abs(polygonArea(P))) < 1) return parts; // no progress
   return parts.flatMap((p) => convexParts(p, aisle, depth + 1));
@@ -577,7 +618,7 @@ export function planGarageSized(
     } else if (keepStart) y1 = Math.max(y0 + minLen, y1 + s);
     else y0 = Math.min(y1 - minLen, y0 - s);
     const rect = [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }].map((p) => rotate(p, ang));
-    const res = polygonClipping.intersection([toRing(Z)] as any, [toRing(rect)] as any) as [Ring, ...Ring[]][];
+    const res = safeClip('intersection', [toRing(Z)], [[toRing(rect)]]) as [Ring, ...Ring[]][];
     const big = res.map((pg) => fromRing(pg[0])).sort((a, b) => Math.abs(polygonArea(b)) - Math.abs(polygonArea(a)))[0];
     return big && Math.abs(polygonArea(big)) > 50 ? ensureCCW(dropCollinear(big)) : null;
   };

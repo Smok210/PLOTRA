@@ -14,19 +14,26 @@ import { localFrame } from '../src/lib/site/geo.js';
 import type { RawPlanFeatures } from '../src/lib/site/mapTypes.js';
 import type { OsmElement } from '../src/lib/site/poi.js';
 import { cachedSiteAnalysis, SITE_REVISION, sitePoint } from '../src/lib/site/index.js';
-import { plotNoiseOf, setSiteEnvironmentDepsOverride } from '../src/lib/site/siteEnvironment.js';
+import { noiseForPlot, plotNoiseOf, quietSamplePoints, quietSide, setSiteEnvironmentDepsOverride } from '../src/lib/site/siteEnvironment.js';
 import { setSiteMapDepsOverride } from '../src/lib/site/siteMap.js';
 import {
+  checklistItems,
   computeProfile,
   computeSuitability,
   curveScore,
+  plotAccess,
+  plotShape,
   monumentClass,
   natureClass,
   PROFILES,
   SUITABILITY_PROFILE_IDS,
   waterZoneClass,
+  type ChecklistEntry,
+  type ChecklistItemId,
+  type CriterionId,
   type LocationInputs,
   type PlotEnvironment,
+  type PlotShape,
   type SuitabilityInputs,
   type SuitabilityMark,
   type SuitabilityProfile,
@@ -59,6 +66,7 @@ function location(over: Partial<LocationInputs> = {}): LocationInputs {
     stop: { net: 150, kind: 'tram', name: 'Markt' },
     supplyWithinWalk: 6,
     greenShare500: 0.3,
+    access: { frontage: 30, cls: 'local', street: 'Hauptstraße', byClass: { local: 30 } },
     radius: 1600,
     source: { id: 'site-map', name: 'OpenStreetMap, eigene Wegeberechnung' },
     ...over,
@@ -86,12 +94,25 @@ const CHECKED_ALL: Planning['checked'] = [
 ];
 const hit = (layerId: string, label: string, sublayer?: string, details: { key: string; value: string }[] = []): PlanningHit => ({ layerId, layerName: layerId, group: 'protection', label, details, ...(sublayer ? { sublayer } : {}) });
 
+const PLOT_SQUARE: PlotShape = { area: 1600, compactness: 1, width: 40, depth: 40, minAngle: 90 };
 function inputs(over: Partial<SuitabilityInputs> = {}): SuitabilityInputs {
-  return { location: location(), environment: environment(), planning: { hits: [], checked: CHECKED_ALL }, ...over };
+  return {
+    location: location(),
+    environment: environment(),
+    planning: { hits: [], checked: CHECKED_ALL, hint: { paragraph: '34', reason: '' } },
+    plot: PLOT_SQUARE,
+    massing: { gfa: 2400, far: 1.5, grz: 0.4, units: 30 },
+    // Stufe 3: gute Werte (offenes Grundstück, keine Querung, dichter Takt)
+    sun: { revision: 1, march: { meanHours: 9, share: 0.95, minHours: 4, freeHours: 10.7 }, winter: { meanHours: 4.5, share: 0.8, minHours: 2, freeHours: 5.8 }, points: 64, spacing: 5, buildings: 10, onPlot: 0, basis: 'context', ms: 1 },
+    schoolRoute: { school: { poiId: 'n600', name: 'Grundschule', length: 600, minutes: 8 }, crossings: [], secured: 0, unsecured: 0, source: { id: 'school-route', name: 'OSM' } },
+    transit: { perHour: { bus: 12, tram: 18, subway: 0, rail: 10, other: 0 }, lines: { tram: ['7', '8'] }, stops: 3, refDate: '2026-11-19', method: 'isochrone', source: { id: 'gtfs', name: 'gtfs.de' } },
+    ...over,
+  };
 }
 
-/** Altlasten fehlen immer (keine Quelle): als geprüft markiert, damit eine Gesamtnote möglich ist */
-const CONTAMINATION_CHECKED = new Map([['contamination', { kind: 'missing', at: '2026-11-19T10:00:00Z', by: 'Demo' } as SuitabilityMark]] as const);
+const NONE = new Map<CriterionId, SuitabilityMark>();
+/** Altlasten fehlen immer (keine Quelle): Altlastenauskunft in der Prüfliste geprüft, damit eine Gesamtnote möglich ist */
+const CL = new Map<ChecklistItemId, ChecklistEntry>([['contamination', { status: 'checked', at: '2026-11-19T10:00:00Z', by: 'Demo' }]]);
 
 const area = (p: SuitabilityProfile, id: string) => p.subAreas.find((a) => a.id === id)!;
 const crit = (p: SuitabilityProfile, id: string) => p.subAreas.flatMap((a) => a.criteria).find((c) => c.id === id)!;
@@ -120,8 +141,8 @@ describe('Kurven', () => {
   it('Gewichte je Teilbereich summieren sich auf 100, Teilbereiche in der Gesamtnote ebenso', () => {
     for (const id of SUITABILITY_PROFILE_IDS) {
       const p = PROFILES[id];
-      for (const a of ['location', 'environment', 'risks'] as const) expect(p[a].reduce((s, d) => s + d.weight, 0)).toBe(100);
-      expect(p.weights.location + p.weights.environment + p.weights.risks).toBe(100);
+      for (const a of ['location', 'environment', 'risks', 'planning'] as const) expect(p[a].reduce((s, d) => s + d.weight, 0)).toBe(100);
+      expect(p.weights.location + p.weights.environment + p.weights.risks + p.weights.planning).toBe(100);
     }
   });
   it('Profile unterscheiden sich: kompakt gewichtet Lage stärker, Senioren haben Arzt und Apotheke', () => {
@@ -139,25 +160,26 @@ describe('Kurven', () => {
 describe('Datenbasis, Gesamtnote', () => {
   it('alle Daten gut (Bayern mit Denkmaldaten): volle Noten, Gesamtnote nach Profil', () => {
     const inp = inputs({ environment: environment({ sources: [...SN_SOURCES.filter((s) => s.id !== 'hazards-sn-ueg'), ok('hazards-by-ueg')] }) });
-    const all = computeSuitability(inp, CONTAMINATION_CHECKED);
+    const all = computeSuitability(inp, NONE, CL);
     const fam = all.family;
     expect(area(fam, 'location').score).toBe(100);
     expect(area(fam, 'environment').score).toBe(100);
     // Altlasten fehlen (5 von 100): Teilnote aus den übrigen, Datenbasis 95 %
     expect(area(fam, 'risks').dataBasis).toBeCloseTo(0.95, 3);
     expect(area(fam, 'risks').score).toBe(100);
+    // Planungsrecht: § 34 (85) mit Gewicht 25, alles andere 100 → 96
+    expect(area(fam, 'planning')).toMatchObject({ score: 96, weight: 15, dataBasis: 1, provisional: false });
     expect(fam.blocks).toEqual([]);
-    expect(fam.score).toBe(100);
-    expect(area(fam, 'planning')).toMatchObject({ later: true, score: null, weight: 0 });
+    expect(fam.score).toBe(99);
   });
 
   it('fehlende Werte werden aus der Gewichtung genommen und benannt; Beiträge summieren sich zur Teilnote', () => {
     const inp = inputs({ environment: environment({ noise: undefined, sources: SN_SOURCES.map((s) => (s.id === 'uba-noise' ? { ...s, ok: false, reason_de: 'HTTP 500' } : s)) }) });
-    const fam = computeProfile('family', inp, CONTAMINATION_CHECKED);
+    const fam = computeProfile('family', inp, NONE, CL);
     const env = area(fam, 'environment');
     expect(crit(fam, 'noise_lden')).toMatchObject({ score: null, points: null, missing: 'service-failed' });
-    // nur Grün mit Daten (35 von 100) → vorläufig, Note = Grün allein
-    expect(env.dataBasis).toBeCloseTo(0.35, 3);
+    // nur Grün und Besonnung mit Daten (25 + 10 + 10 von 100) → vorläufig, Note = Grün und Besonnung
+    expect(env.dataBasis).toBeCloseTo(0.45, 3);
     expect(env.provisional).toBe(true);
     expect(env.score).toBe(100);
     expect(fam.blocks).toContainEqual({ reason: 'provisional', subArea: 'environment' });
@@ -170,29 +192,29 @@ describe('Datenbasis, Gesamtnote', () => {
   it('Lage: Ziel außerhalb des Ausschnitts ist ein echter Wert (Note 0), kein fehlender', () => {
     const loc = location();
     delete loc.nearest.kita;
-    const fam = computeProfile('family', inputs({ location: loc }), CONTAMINATION_CHECKED);
+    const fam = computeProfile('family', inputs({ location: loc }), NONE, CL);
     expect(crit(fam, 'kita')).toMatchObject({ value: null, valueClass: 'none-in-area', score: 0 });
     expect(area(fam, 'location').dataBasis).toBe(1);
     expect(area(fam, 'location').score).toBe(80);
   });
 
   it('Lärm unter der Kartierungsschwelle: volle Note mit Kennzeichen; laute Straße zieht ab', () => {
-    const quiet = computeProfile('family', inputs(), CONTAMINATION_CHECKED);
+    const quiet = computeProfile('family', inputs(), NONE, CL);
     expect(crit(quiet, 'noise_lden')).toMatchObject({ value: 55, below: true, score: 100 });
-    const loud = computeProfile('family', inputs({ environment: environment({ noise: { lden: 70, lnight: 60, coverage: 'agglomeration' } }) }), CONTAMINATION_CHECKED);
+    const loud = computeProfile('family', inputs({ environment: environment({ noise: { lden: 70, lnight: 60, coverage: 'agglomeration' } }) }), NONE, CL);
     expect(crit(loud, 'noise_lden').score).toBe(20);
     expect(crit(loud, 'noise_lnight').score).toBe(40);
     // kompakt rechnet Lärm milder
-    const compact = computeProfile('compact', inputs({ environment: environment({ noise: { lden: 70, lnight: 60, coverage: 'agglomeration' } }) }), CONTAMINATION_CHECKED);
+    const compact = computeProfile('compact', inputs({ environment: environment({ noise: { lden: 70, lnight: 60, coverage: 'agglomeration' } }) }), NONE, CL);
     expect(crit(compact, 'noise_lden').score).toBeGreaterThan(crit(loud, 'noise_lden').score!);
   });
 
   it('Gesamtnote ist der gewichtete Mittelwert der Teilnoten des Profils', () => {
     const inp = inputs({ environment: environment({ noise: { lden: 65, lnight: 55, coverage: 'agglomeration' } }) });
     for (const id of SUITABILITY_PROFILE_IDS) {
-      const p = computeProfile(id, inp, CONTAMINATION_CHECKED);
+      const p = computeProfile(id, inp, NONE, CL);
       const w = PROFILES[id].weights;
-      const expected = Math.round((w.location * area(p, 'location').score! + w.environment * area(p, 'environment').score! + w.risks * area(p, 'risks').score!) / 100);
+      const expected = Math.round((w.location * area(p, 'location').score! + w.environment * area(p, 'environment').score! + w.risks * area(p, 'risks').score! + w.planning * area(p, 'planning').score!) / 100);
       expect(p.score).toBe(expected);
     }
   });
@@ -219,13 +241,13 @@ describe('Datenbasis, Gesamtnote', () => {
 describe('Ausschlussgründe', () => {
   it('festgesetztes Überschwemmungsgebiet: Befund sperrt die Gesamtnote, bis er geprüft ist', () => {
     const inp = inputs({ environment: environment({ hazards: { floodHQ100: true, floodHQextrem: true, floodDesignated: true, radon: { potential: 10, precautionArea: false } } }) });
-    const p = computeProfile('family', inp, CONTAMINATION_CHECKED);
+    const p = computeProfile('family', inp, NONE, CL);
     expect(crit(p, 'flood')).toMatchObject({ valueClass: 'designated', score: 0, exclusion: { kind: 'found', checked: false } });
     expect(p.blocks).toEqual([{ reason: 'exclusion', criterion: 'flood' }]);
     expect(p.score).toBeNull();
-    const marks = new Map(CONTAMINATION_CHECKED);
+    const marks = new Map(NONE, CL);
     marks.set('flood', { kind: 'found', at: '2026-11-19T11:00:00Z', by: 'Demo' });
-    const q = computeProfile('family', inp, marks);
+    const q = computeProfile('family', inp, marks, CL);
     expect(crit(q, 'flood').exclusion).toMatchObject({ kind: 'found', checked: true, checkedBy: 'Demo' });
     expect(q.blocks).toEqual([]);
     // der Befund zählt in der Teilnote weiter (Note 0, Gewicht 30)
@@ -234,45 +256,45 @@ describe('Ausschlussgründe', () => {
   });
 
   it('HQ100 ohne Landesdienst: Festsetzung unbekannt → Ausschlussgrund zur Prüfung; mit Landesdienst „nicht festgesetzt“ nur Abzug', () => {
-    const open = computeProfile('family', inputs({ environment: environment({ hazards: { floodHQ100: true, floodHQextrem: true }, sources: SN_SOURCES.filter((s) => s.id !== 'hazards-sn-ueg') }) }), CONTAMINATION_CHECKED);
+    const open = computeProfile('family', inputs({ environment: environment({ hazards: { floodHQ100: true, floodHQextrem: true }, sources: SN_SOURCES.filter((s) => s.id !== 'hazards-sn-ueg') }) }), NONE, CL);
     expect(crit(open, 'flood')).toMatchObject({ valueClass: 'hq100-open', exclusion: { kind: 'found' } });
-    const area100 = computeProfile('family', inputs({ environment: environment({ hazards: { floodHQ100: true, floodHQextrem: true, floodDesignated: false } }) }), CONTAMINATION_CHECKED);
+    const area100 = computeProfile('family', inputs({ environment: environment({ hazards: { floodHQ100: true, floodHQextrem: true, floodDesignated: false } }) }), NONE, CL);
     expect(crit(area100, 'flood')).toMatchObject({ valueClass: 'hq100', score: 15 });
     expect(crit(area100, 'flood').exclusion).toBeUndefined();
-    const extreme = computeProfile('family', inputs({ environment: environment({ hazards: { floodHQ100: false, floodHQextrem: true, floodDesignated: false } }) }), CONTAMINATION_CHECKED);
+    const extreme = computeProfile('family', inputs({ environment: environment({ hazards: { floodHQ100: false, floodHQextrem: true, floodDesignated: false } }) }), NONE, CL);
     expect(crit(extreme, 'flood')).toMatchObject({ valueClass: 'extreme', score: 60 });
   });
 
   it('eine Markierung gilt nur für ihre Art (geprüftes Fehlen deckt keinen späteren Befund)', () => {
-    const marks = new Map(CONTAMINATION_CHECKED);
+    const marks = new Map(NONE, CL);
     marks.set('flood', { kind: 'missing', at: '2026-11-19T11:00:00Z' });
     const inp = inputs({ environment: environment({ hazards: { floodHQ100: true, floodDesignated: true } }) });
-    const p = computeProfile('family', inp, marks);
+    const p = computeProfile('family', inp, marks, CL);
     expect(crit(p, 'flood').exclusion).toMatchObject({ kind: 'found', checked: false });
     expect(p.blocks).toContainEqual({ reason: 'exclusion', criterion: 'flood' });
   });
 
   it('Störfall: unter 200 m Ausschlussgrund, darüber Kurve; außerhalb Sachsens fehlt er (nicht bewertbar)', () => {
-    const near = computeProfile('family', inputs({ environment: environment({ hazards: { ...environment().hazards, seveso: { distanceM: 150 } } }) }), CONTAMINATION_CHECKED);
+    const near = computeProfile('family', inputs({ environment: environment({ hazards: { ...environment().hazards, seveso: { distanceM: 150 } } }) }), NONE, CL);
     expect(crit(near, 'seveso')).toMatchObject({ value: 150, score: 0, exclusion: { kind: 'found', checked: false } });
-    const mid = computeProfile('family', inputs({ environment: environment({ hazards: { ...environment().hazards, seveso: { distanceM: 850 } } }) }), CONTAMINATION_CHECKED);
+    const mid = computeProfile('family', inputs({ environment: environment({ hazards: { ...environment().hazards, seveso: { distanceM: 850 } } }) }), NONE, CL);
     expect(crit(mid, 'seveso')).toMatchObject({ score: 50 });
     expect(crit(mid, 'seveso').exclusion).toBeUndefined();
-    const none = computeProfile('family', inputs(), CONTAMINATION_CHECKED);
+    const none = computeProfile('family', inputs(), NONE, CL);
     expect(crit(none, 'seveso')).toMatchObject({ valueClass: 'none', score: 100 });
-    const elsewhere = computeProfile('family', inputs({ environment: environment({ sources: SN_SOURCES.filter((s) => s.id !== 'hazards-sn-stoerfall') }) }), CONTAMINATION_CHECKED);
+    const elsewhere = computeProfile('family', inputs({ environment: environment({ sources: SN_SOURCES.filter((s) => s.id !== 'hazards-sn-stoerfall') }) }), NONE, CL);
     expect(crit(elsewhere, 'seveso')).toMatchObject({ missing: 'not-in-state', exclusion: { kind: 'missing', checked: false } });
     expect(elsewhere.blocks).toContainEqual({ reason: 'missing', criterion: 'seveso' });
   });
 
   it('Denkmal: ohne Landesdienst fehlt er (Sachsen) → nicht bewertbar, bis die Prüfung bestätigt ist', () => {
     const planning = { hits: [], checked: CHECKED_ALL.filter((c) => c.layerId !== 'by-denkmal') };
-    const p = computeProfile('family', inputs({ planning }), CONTAMINATION_CHECKED);
+    const p = computeProfile('family', inputs({ planning }), NONE, CL);
     expect(crit(p, 'monument')).toMatchObject({ missing: 'not-in-state', exclusion: { kind: 'missing', checked: false } });
     expect(p.blocks).toEqual([{ reason: 'missing', criterion: 'monument' }]);
-    const marks = new Map(CONTAMINATION_CHECKED);
+    const marks = new Map(NONE, CL);
     marks.set('monument', { kind: 'missing', at: '2026-11-19T11:00:00Z' });
-    expect(computeProfile('family', inputs({ planning }), marks).score).not.toBeNull();
+    expect(computeProfile('family', inputs({ planning }), marks, CL).score).not.toBeNull();
   });
 
   it('Altlasten fehlen immer: ohne Markierung keine Gesamtnote', () => {
@@ -289,15 +311,15 @@ describe('Ausschlussgründe', () => {
     expect(waterZoneClass([hit('w', 'WSG Hosterwitz')])).toBe('zone-unknown');
     expect(monumentClass([hit('be-denkmal', 'Wohnanlage', 'e_denkmalbereich_ensemble')])).toBe('area');
     expect(monumentClass([hit('by-denkmal', 'Wohnhaus', 'einzeldenkmalO')])).toBe('monument');
-    const nsg = computeProfile('senior', inputs({ planning: { hits: [hit('germany-protected-areas', 'Elbhänge', 'Naturschutzgebiete')], checked: CHECKED_ALL } }), CONTAMINATION_CHECKED);
+    const nsg = computeProfile('senior', inputs({ planning: { hits: [hit('germany-protected-areas', 'Elbhänge', 'Naturschutzgebiete')], checked: CHECKED_ALL } }), NONE, CL);
     expect(crit(nsg, 'nature')).toMatchObject({ valueClass: 'nsg', exclusion: { kind: 'found', checked: false } });
-    const ffh = computeProfile('senior', inputs({ planning: { hits: [hit('germany-protected-areas', 'Elbtal', 'Fauna_Flora_Habitat_Gebiete')], checked: CHECKED_ALL } }), CONTAMINATION_CHECKED);
+    const ffh = computeProfile('senior', inputs({ planning: { hits: [hit('germany-protected-areas', 'Elbtal', 'Fauna_Flora_Habitat_Gebiete')], checked: CHECKED_ALL } }), NONE, CL);
     expect(crit(ffh, 'nature')).toMatchObject({ valueClass: 'natura2000', score: 40 });
     expect(ffh.blocks).toEqual([]);
   });
 
   it('Radonvorsorgegebiet deckelt die Note', () => {
-    const p = computeProfile('family', inputs({ environment: environment({ hazards: { floodHQ100: false, floodDesignated: false, radon: { potential: 15, precautionArea: true } } }) }), CONTAMINATION_CHECKED);
+    const p = computeProfile('family', inputs({ environment: environment({ hazards: { floodHQ100: false, floodDesignated: false, radon: { potential: 15, precautionArea: true } } }) }), NONE, CL);
     expect(crit(p, 'radon')).toMatchObject({ value: 15, valueClass: 'precaution', score: 40 });
   });
 });
@@ -312,6 +334,182 @@ describe('Lärm am Grundstücksrand', () => {
   });
 });
 
+describe('Lärm: ruhige Seite (Stufe 2)', () => {
+  const S = (x: number, y: number, lden: number | null, lnight: number | null) => ({ p: { x, y }, lden, lnight });
+  it('leiseste Messstelle auf der von der lautesten abgewandten Hälfte; beide Werte von derselben Stelle', () => {
+    // Straße im Süden (y = −20), Hof im Norden; eine leise Stelle direkt neben der lautesten zählt nicht (vordere Hälfte)
+    const samples = [S(0, -20, 77, 70), S(5, -18, 55, 48), S(20, 0, 67, 60), S(-20, 0, 67, 60), S(0, 20, 59, 52), S(15, 20, 62, 54)];
+    expect(quietSide(samples)).toEqual({ lden: 59, lnight: 52, distanceM: 40, samples: 6 });
+  });
+  it('unter der Kartierungsschwelle ist leiser als jeder Wert; zu wenige Antworten → keine Aussage', () => {
+    expect(quietSide([S(0, 0, 70, 60), S(30, 0, null, null), S(30, 5, 56, 50), null])).toMatchObject({ lden: null, lnight: null });
+    expect(quietSide([S(0, 0, 70, 60), null, S(30, 0, 60, 50)])).toBeNull();
+  });
+  it('Messstellen rundum, 3 m innen, 8 bis 16 Stück', () => {
+    const sq = [{ x: -20, y: -20 }, { x: 20, y: -20 }, { x: 20, y: 20 }, { x: -20, y: 20 }];
+    const pts = quietSamplePoints(sq);
+    expect(pts).toHaveLength(11);
+    for (const p of pts) expect(Math.min(20 - Math.abs(p.x), 20 - Math.abs(p.y))).toBeGreaterThanOrEqual(2);
+    expect(quietSamplePoints(sq.map((p) => ({ x: p.x * 10, y: p.y * 10 })))).toHaveLength(16);
+  });
+  it('Note: Familie/Senioren 40 % laut + 60 % ruhig, kompakt 60/40; ruhige Seite nie lauter als die lauteste Stelle', () => {
+    const env = environment({ noise: { lden: 70, lnight: 60, coverage: 'agglomeration', quiet: { lden: 55, lnight: 50, distanceM: 40, samples: 11 } } });
+    const fam = computeProfile('family', inputs({ environment: env }), NONE, CL);
+    // Lden laut 70 → 20, ruhig 55 → 100: 0,4 × 20 + 0,6 × 100 = 68
+    expect(crit(fam, 'noise_lden')).toMatchObject({ value: 70, score: 68, sides: { loud: { value: 70, score: 20 }, quiet: { value: 55, score: 100 }, loudShare: 0.4 } });
+    // Lnight laut 60 → 40, ruhig 50 → 100: 76
+    expect(crit(fam, 'noise_lnight').score).toBe(76);
+    expect(crit(fam, 'noise_lnight').note?.quietDistance).toBe(40);
+    const compact = computeProfile('compact', inputs({ environment: env }), NONE, CL);
+    // kompakt Lden 70 → 45, ruhig 100: 0,6 × 45 + 0,4 × 100 = 67
+    expect(crit(compact, 'noise_lden')).toMatchObject({ score: 67, sides: { loudShare: 0.6 } });
+    const odd = computeProfile('family', inputs({ environment: environment({ noise: { lden: 60, lnight: 50, coverage: 'agglomeration', quiet: { lden: 65, lnight: 55, distanceM: 30, samples: 9 } } }) }), NONE, CL);
+    expect(crit(odd, 'noise_lden').sides?.quiet.value).toBe(60);
+    // ältere Stände ohne ruhige Seite: nur die laute Seite, gekennzeichnet
+    const old = computeProfile('family', inputs({ environment: environment({ noise: { lden: 70, lnight: 60, coverage: 'agglomeration' } }) }), NONE, CL);
+    expect(crit(old, 'noise_lden')).toMatchObject({ score: 20, note: { quietMissing: 1 } });
+    expect(crit(old, 'noise_lden').sides).toBeUndefined();
+  });
+  it('noiseForPlot: Linie für die lauteste Stelle, Punktabfragen für die ruhige Seite', async () => {
+    const ring: [number, number][] = [ll(-20, -20), ll(20, -20), ll(20, 20), ll(-20, 20)];
+    const cls = (y: number) => (y < -10 ? ['Lden7074', 'Lnight6064'] : y < 10 ? ['Lden6064', 'Lnight5054'] : ['Lden5559', 'Lnight5054']);
+    const fetch = (url: string) => {
+      const u = new URL(url);
+      const body = (o: unknown) => Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(JSON.stringify(o)) });
+      if (u.searchParams.get('layers') === 'all:2200') return body({ results: [{ layerName: 'Ballungsraeume_BZ', attributes: { applicableSource: 'agglomerationRoad', agglomerationName_localName: 'Dresden' } }] });
+      const g = JSON.parse(u.searchParams.get('geometry')!) as { x?: number; y?: number; paths?: unknown };
+      // Punkt: y in Web-Mercator → lokale Lage über die Breite (Süden laut)
+      const [d, n] = g.paths ? cls(-20) : cls(localY(g.y!));
+      return body({ results: [{ layerName: 'LK_BLR_road_Den', attributes: { 'Lärmpegelklasse': d } }, { layerName: 'LK_BLR_road_Night', attributes: { 'Lärmpegelklasse': n } }] });
+    };
+    const n = await noiseForPlot(ring, { fetch, timeoutMs: 2000 });
+    expect(n).toMatchObject({ lden: 74, lnight: 64, coverage: 'agglomeration', quiet: { lden: 59, lnight: 54 } });
+    expect(n.quiet!.distanceM).toBeGreaterThan(25);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Planungsrecht und Baupotenzial (Stufe 2)                           */
+/* ------------------------------------------------------------------ */
+
+describe('Zuschnitt', () => {
+  it('Rechteck: Rechteckigkeit 1, Mindestbreite und Tiefe, 90°; Vermessungsknick zählt nicht als Ecke', () => {
+    const r = plotShape([{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 10.2 }, { x: 30.2, y: 10.4 }, { x: 30, y: 20 }, { x: 0, y: 20 }]);
+    expect(r).toMatchObject({ compactness: expect.closeTo(1, 1), width: 20, depth: 30, minAngle: 90 });
+    expect(r!.area).toBeGreaterThan(599);
+  });
+  it('Dreieck mit spitzem Winkel und L-Form mit geringer Rechteckigkeit', () => {
+    const tri = plotShape([{ x: 0, y: 0 }, { x: 60, y: 0 }, { x: 60, y: 20 }])!;
+    expect(tri.minAngle).toBe(18);
+    expect(tri.compactness).toBeCloseTo(0.5, 2);
+    expect(tri.width).toBeCloseTo(19, 0);
+    const l = plotShape([{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 10 }, { x: 10, y: 10 }, { x: 10, y: 40 }, { x: 0, y: 40 }])!;
+    expect(l.compactness).toBeCloseTo(700 / 1600, 2);
+    expect(l.minAngle).toBe(90);
+    expect(plotShape([{ x: 0, y: 0 }, { x: 1, y: 0 }])).toBeNull();
+  });
+});
+
+describe('Erschließung', () => {
+  const sq = [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 30 }, { x: 0, y: 30 }];
+  const line = (pts: [number, number][]) => pts.map(([x, y]) => ({ x, y }));
+  it('Straßenfront: Achse vor der Grenze, nach außen; Straße hinter dem Grundstück zählt nicht', () => {
+    const a = plotAccess(sq, [
+      { pts: line([[-50, -8], [100, -8]]), cls: 'residential', name: 'Lindenweg' },
+      // Hauptstraße 40 m nördlich – zu weit
+      { pts: line([[-50, 70], [100, 70]]), cls: 'primary', name: 'Leipziger Straße' },
+      // Fußweg zählt nicht
+      { pts: line([[-3, -50], [-3, 80]]), cls: 'path' },
+    ]);
+    expect(a).toMatchObject({ frontage: 40, cls: 'local', street: 'Lindenweg' });
+  });
+  it('Zufahrt: Anliegerstraße vor Hauptstraße; nur Hauptstraße → arterial; nichts → none', () => {
+    const both = plotAccess(sq, [
+      { pts: line([[-50, -20], [100, -20]]), cls: 'primary', name: 'Leipziger Straße' },
+      { pts: line([[48, -50], [48, 80]]), cls: 'residential', name: 'Seitenweg' },
+    ]);
+    expect(both.cls).toBe('local');
+    expect(both.byClass).toEqual({ arterial: 40, local: 30 });
+    expect(both.frontage).toBe(70);
+    expect(plotAccess(sq, [{ pts: line([[-50, -20], [100, -20]]), cls: 'secondary' }])).toMatchObject({ cls: 'arterial', frontage: 40 });
+    expect(plotAccess(sq, [{ pts: line([[-50, -200], [100, -200]]), cls: 'residential' }])).toMatchObject({ cls: 'none', frontage: 0 });
+  });
+  it('Note: Familie bewertet Hauptstraßen-Zufahrt niedriger als kompakt; ohne Plan fehlt sie', () => {
+    const loc = location({ access: { frontage: 12, cls: 'arterial', byClass: { arterial: 12 } } });
+    const fam = computeProfile('family', inputs({ location: loc }), NONE, CL);
+    const compact = computeProfile('compact', inputs({ location: loc }), NONE, CL);
+    expect(crit(fam, 'access')).toMatchObject({ valueClass: 'arterial', score: 50 });
+    expect(crit(compact, 'access').score).toBe(80);
+    // 12 m Front: 6 → 30, 15 → 80 → 63
+    expect(crit(fam, 'frontage')).toMatchObject({ value: 12, score: 63 });
+    const none = computeProfile('family', inputs({ location: null, locationMissing: 'no-site-map' }), NONE, CL);
+    expect(crit(none, 'frontage')).toMatchObject({ missing: 'no-site-map', score: null });
+  });
+});
+
+describe('Planungsrecht und Baupotenzial', () => {
+  it('§ 35 (Außenbereich): Ausschlussgrund „Bebaubarkeit klären“, bis geprüft', () => {
+    const inp = inputs({ planning: { hits: [], checked: CHECKED_ALL, hint: { paragraph: '35', reason: '' } } });
+    const p = computeProfile('family', inp, NONE, CL);
+    expect(crit(p, 'planning_basis')).toMatchObject({ valueClass: 'outer', score: 0, exclusion: { kind: 'found', checked: false } });
+    expect(p.blocks).toEqual([{ reason: 'exclusion', criterion: 'planning_basis' }]);
+    const marks = new Map<CriterionId, SuitabilityMark>([['planning_basis', { kind: 'found', at: '2026-11-19T12:00:00Z' }]]);
+    expect(computeProfile('family', inp, marks, CL).score).toEqual(expect.any(Number));
+    const b = computeProfile('family', inputs({ planning: { hits: [], checked: CHECKED_ALL, hint: { paragraph: '30', reason: '' } } }), NONE, CL);
+    expect(crit(b, 'planning_basis')).toMatchObject({ valueClass: 'b-plan', score: 100 });
+    expect(crit(b, 'planning_basis').exclusion).toBeUndefined();
+  });
+  it('ohne Baukörper: GFZ fehlt („noch kein Baukörper“), aus der Gewichtung genommen', () => {
+    const p = computeProfile('family', inputs({ massing: null }), NONE, CL);
+    expect(crit(p, 'floor_area')).toMatchObject({ missing: 'no-massing', score: null });
+    expect(area(p, 'planning')).toMatchObject({ dataBasis: 0.85, provisional: false });
+    expect(p.score).toEqual(expect.any(Number));
+  });
+  it('GFZ-Kurven je Profil: kompakt rechnet dichter', () => {
+    const inp = inputs({ massing: { gfa: 1600, far: 1.0 } });
+    expect(crit(computeProfile('family', inp, NONE, CL), 'floor_area').score).toBe(87);
+    expect(crit(computeProfile('compact', inp, NONE, CL), 'floor_area').score).toBe(45);
+    expect(crit(computeProfile('senior', inp, NONE, CL), 'floor_area').score).toBe(70);
+    expect(crit(computeProfile('family', inp, NONE, CL), 'floor_area').note).toMatchObject({ gfa: 1600 });
+  });
+  it('Gewichte: vier Teilbereiche; Planungsrecht 15 / 20 / 15', () => {
+    expect(PROFILES.family.weights).toEqual({ location: 35, environment: 30, risks: 20, planning: 15 });
+    expect(PROFILES.compact.weights).toEqual({ location: 45, environment: 15, risks: 20, planning: 20 });
+    expect(PROFILES.senior.weights).toEqual({ location: 40, environment: 25, risks: 20, planning: 15 });
+    expect(PROFILES.compact.planning.find((d) => d.id === 'floor_area')!.weight).toBe(25);
+  });
+});
+
+describe('Prüfliste Grundstück', () => {
+  it('alle Punkte in fester Reihenfolge; Altlastenauskunft ist das Kriterium Altlasten', () => {
+    const items = checklistItems(new Map());
+    expect(items.map((i) => i.id)).toEqual(['soil', 'groundwater', 'easements', 'land_register', 'preemption', 'charges', 'water_supply', 'sewage', 'power', 'district_heating', 'telecom', 'contamination', 'ordnance']);
+    expect(items.every((i) => i.status === 'open')).toBe(true);
+    expect(items.find((i) => i.id === 'contamination')).toMatchObject({ criterion: 'contamination', blocksWhenOpen: true, group: 'authorities' });
+    expect(items.find((i) => i.id === 'ordnance')!.blocksWhenOpen).toBeUndefined();
+  });
+  it('Status „Problem“ sperrt die Gesamtnote wie ein Ausschlussgrund; „geprüft“ oder „offen“ nicht', () => {
+    const cl = new Map(CL);
+    cl.set('soil', { status: 'problem', note: 'Auffüllung 4 m', at: '2026-11-19T12:00:00Z' });
+    const p = computeProfile('family', inputs(), NONE, cl);
+    expect(p.blocks).toEqual([{ reason: 'checklist', item: 'soil' }]);
+    expect(p.score).toBeNull();
+    cl.set('soil', { status: 'checked', at: '2026-11-19T12:00:00Z' });
+    expect(computeProfile('family', inputs(), NONE, cl).blocks).toEqual([]);
+  });
+  it('Altlasten: nur die Prüfliste zählt (offen sperrt, geprüft hebt auf, Problem sperrt als Prüflistenpunkt); altes Häkchen zählt nicht', () => {
+    const open = computeProfile('family', inputs(), NONE, new Map());
+    expect(open.blocks).toEqual([{ reason: 'missing', criterion: 'contamination' }]);
+    const legacy = new Map<CriterionId, SuitabilityMark>([['contamination', { kind: 'missing', at: '2026-11-19T10:00:00Z' }]]);
+    expect(computeProfile('family', inputs(), legacy, new Map()).blocks).toEqual([{ reason: 'missing', criterion: 'contamination' }]);
+    const checked = computeProfile('family', inputs(), NONE, CL);
+    expect(crit(checked, 'contamination').exclusion).toMatchObject({ kind: 'missing', checked: true, checkedBy: 'Demo' });
+    const problem = computeProfile('family', inputs(), NONE, new Map([['contamination', { status: 'problem', at: '2026-11-19T12:00:00Z' } as ChecklistEntry]]));
+    expect(problem.blocks).toEqual([{ reason: 'checklist', item: 'contamination' }]);
+    expect(crit(problem, 'contamination').exclusion?.checked).toBe(true);
+  });
+});
+
 /* ------------------------------------------------------------------ */
 /* Route                                                              */
 /* ------------------------------------------------------------------ */
@@ -323,6 +521,11 @@ const ll = (x: number, y: number): [number, number] => {
   return [Math.round(p[0] * 1e7) / 1e7, Math.round(p[1] * 1e7) / 1e7];
 };
 const PLOT: [number, number][] = [ll(-20, -20), ll(20, -20), ll(20, 20), ll(-20, 20)];
+/** Web-Mercator-y → lokale Nordlage (m) um ORIGIN */
+function localY(my: number): number {
+  const lat = (Math.atan(Math.exp(my / 6378137)) * 2 - Math.PI / 2) * (180 / Math.PI);
+  return frame.to([ORIGIN[0], lat]).y;
+}
 
 function town(): { raw: RawPlanFeatures; elements: OsmElement[] } {
   const raw: RawPlanFeatures = { buildings: [], ways: [], rail: [], water: [], waterLines: [], green: [], trees: [], osmDate: '2026-11-15' };
@@ -411,6 +614,10 @@ describe('API /api/suitability', () => {
     // Sachsen: Denkmal und Altlasten fehlen → nicht bewertbar
     expect(fam.blocks).toEqual([{ reason: 'missing', criterion: 'monument' }, { reason: 'missing', criterion: 'contamination' }]);
     expect(fam.score).toBeNull();
+    // Stufe 3 ohne Plan-Datei mit Querungen, ohne Fahrplandatei, ohne Nachbargebäude: fehlt und ist benannt (nicht gut gerechnet)
+    expect(crit(fam, 'transit_frequency')).toMatchObject({ score: null, missing: 'no-timetable' });
+    expect(['no-crossing-data', 'no-answer']).toContain(crit(fam, 'school_route').missing);
+    expect(crit(fam, 'sun_march')).toMatchObject({ score: null, missing: 'no-buildings' });
   });
 
   it('PUT marks: geprüft hebt die Sperre auf (je Variante), zurücknehmen sperrt wieder', async () => {
@@ -433,6 +640,46 @@ describe('API /api/suitability', () => {
     expect(r.profile).toBe('senior');
     expect((await getReady()).profile).toBe('senior');
     await request(app).put(`/api/suitability/${projectId}/profile`).set(auth()).send({ profile: 'office' }).expect(400);
+  });
+
+  it('Planungsrecht in der Antwort: Zuschnitt aus dem Grundstück, Straßenfront aus dem Plan, § 34 aus der Standortanalyse', async () => {
+    const r = await getReady();
+    const fam = r.profiles!.family;
+    expect(area(fam, 'planning').weight).toBe(15);
+    expect(crit(fam, 'plot_width')).toMatchObject({ value: 40, score: 100 });
+    expect(crit(fam, 'plot_angle')).toMatchObject({ value: 90 });
+    expect(crit(fam, 'planning_basis')).toMatchObject({ valueClass: 'inner', score: 85 });
+    // Straßen des Rasters laufen durch die Mitte (x = 0, y = 0) und berühren den Rand nur an vier Stellen
+    expect(crit(fam, 'access').valueClass).toBe('local');
+    expect(r.checklist).toHaveLength(13);
+  });
+
+  it('PUT checklist: Status und Notiz je Variante; „Problem“ sperrt; Altlasten-Häkchen und Prüfliste sind eine Stelle', async () => {
+    // contamination wurde oben über /marks geprüft → steht in der Prüfliste
+    let r = (await request(app).get(`/api/suitability/${projectId}`).set(auth()).expect(200)).body as SuitabilityResponse;
+    expect(r.checklist.find((i) => i.id === 'contamination')).toMatchObject({ status: 'checked', updatedBy: expect.stringMatching(/\S/) });
+    r = (await request(app).put(`/api/suitability/${projectId}/checklist`).set(auth()).send({ item: 'soil', status: 'problem', note: 'Auffüllung bis 4 m' }).expect(200)).body as SuitabilityResponse;
+    expect(r.checklist.find((i) => i.id === 'soil')).toMatchObject({ status: 'problem', note: 'Auffüllung bis 4 m' });
+    expect(r.profiles!.family.blocks).toContainEqual({ reason: 'checklist', item: 'soil' });
+    // Status ändern ohne Notiz: Notiz bleibt
+    r = (await request(app).put(`/api/suitability/${projectId}/checklist`).set(auth()).send({ item: 'soil', status: 'checked' }).expect(200)).body as SuitabilityResponse;
+    expect(r.checklist.find((i) => i.id === 'soil')).toMatchObject({ status: 'checked', note: 'Auffüllung bis 4 m' });
+    expect(r.profiles!.family.blocks).not.toContainEqual({ reason: 'checklist', item: 'soil' });
+    // Altlastenauskunft über die Prüfliste wieder offen → Kriterium „Altlasten“ sperrt wieder
+    r = (await request(app).put(`/api/suitability/${projectId}/checklist`).set(auth()).send({ item: 'contamination', status: 'open' }).expect(200)).body as SuitabilityResponse;
+    expect(r.profiles!.family.blocks).toContainEqual({ reason: 'missing', criterion: 'contamination' });
+    expect(ctx.db.prepare("SELECT COUNT(*) AS n FROM suitability_marks WHERE criterion = 'contamination'").get()).toEqual({ n: 0 });
+    await request(app).put(`/api/suitability/${projectId}/checklist`).set(auth()).send({ item: 'roof', status: 'checked' }).expect(400);
+    await request(app).put(`/api/suitability/${projectId}/checklist`).set(auth()).send({ item: 'soil', status: 'checked', note: 'x'.repeat(281) }).expect(400);
+  });
+
+  it('PUT report nimmt das Berichtsblatt am Projekt auf bzw. heraus', async () => {
+    expect((await getReady()).report).toBe(false);
+    const on = (await request(app).put(`/api/suitability/${projectId}/report`).set(auth()).send({ report: true }).expect(200)).body as SuitabilityResponse;
+    expect(on.report).toBe(true);
+    expect(on.profile).toBe('senior');
+    const off = (await request(app).put(`/api/suitability/${projectId}/report`).set(auth()).send({ report: false }).expect(200)).body as SuitabilityResponse;
+    expect(off.report).toBe(false);
   });
 
   it('ohne Anmeldung kein Zugriff', async () => {
