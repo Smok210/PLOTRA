@@ -208,6 +208,28 @@ export function wallMoveRange(part: FpModel, chain: WallChain): [number, number]
     if (other > 0) hi = Math.min(hi, other - MIN_CLEAR_M);
     else lo = Math.max(lo, other + MIN_CLEAR_M);
   }
+  // ganze Wandlinie: schräge Anschlüsse im Inneren der Linie gleiten beim Verschieben längs der Linie (ihr Ende wandert auf die neue
+  // Achse); sie dürfen dabei nicht über ein Ende der Linie hinaus (sonst stünde der T-Stoß neben der Wand – Fuzz 19.11.). Nur für
+  // Wandlinien: der Bereich gespeicherter Ketten bleibt unverändert (Server-Nachrechnung alter Bearbeitungen)
+  if (chain.line) {
+    for (const a of chain.attached) {
+      const x = part.walls.find((y) => y.id === a.id)!;
+      const p = x[a.end], far = x[a.end === 'a' ? 'b' : 'a'];
+      const tp = local(chain.ax, p).t;
+      if (tp <= chain.t0 + LINE_M || tp >= chain.t1 - LINE_M) continue;
+      const len = Math.hypot(p[0] - far[0], p[1] - far[1]);
+      if (!(len > 0)) continue;
+      const d: FpModelPt = [(p[0] - far[0]) / len, (p[1] - far[1]) / len];
+      const k = d[0] * chain.n[0] + d[1] * chain.n[1], g = d[0] * chain.ax.ex + d[1] * chain.ax.ey;
+      if (Math.abs(k) < 1e-6 || Math.abs(g) < 1e-3) continue;
+      // Δt = δ · g / k muss in [t0 − tp + m, t1 − tp − m] bleiben
+      const m = x.thickness / 2 + th / 2;
+      const r = g / k;
+      const e0 = (chain.t0 - tp + m) / r, e1 = (chain.t1 - tp - m) / r;
+      lo = Math.max(lo, Math.min(e0, e1));
+      hi = Math.min(hi, Math.max(e0, e1));
+    }
+  }
   // gesperrte Wand am Kettenende: das Ende muss auf ihr (bzw. ihrer gleichgerichteten Fortsetzung am Knoten) bleiben
   for (const lk of chain.locked) {
     const x = part.walls.find((y) => y.id === lk.id)!;
