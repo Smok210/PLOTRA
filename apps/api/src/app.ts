@@ -8,6 +8,7 @@ import { loadConfig, type AppConfig } from './config.js';
 import { Realtime, type Ctx } from './context.js';
 import { openDb } from './db.js';
 import { enginePoolLoad, loadEngine } from './engine.js';
+import { replayPoolLoad } from './lib/planReplay.js';
 import { bearer, verifyJwt } from './lib/auth.js';
 import { errorHandler, HttpError, notFoundHandler } from './lib/errors.js';
 import { authRouter } from './routes/auth.js';
@@ -124,7 +125,7 @@ export function createApp(ctx: Ctx) {
   api.get('/health', async (_req, res) => {
     const engine = await loadEngine();
     const floorplan = await loadFloorplan();
-    res.json({ status: 'ok', engine: engine ? 'available' : 'missing', floorplan: floorplan ? 'available' : 'missing', floorplanQueue: ctx.floorplans?.queueLength() ?? 0, enginePool: enginePoolLoad(), time: new Date().toISOString() });
+    res.json({ status: 'ok', engine: engine ? 'available' : 'missing', floorplan: floorplan ? 'available' : 'missing', floorplanQueue: ctx.floorplans?.queueLength() ?? 0, enginePool: enginePoolLoad(), replayPool: replayPoolLoad(), time: new Date().toISOString() });
   });
   // Hochgeladene und erzeugte Dateien: nur Bilder und PDF, in einer Sandbox ohne Skripte (gleiche Origin wie die App)
   api.use('/files', (req, res, next) => {

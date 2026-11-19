@@ -8,6 +8,8 @@
  *   POST   /api/projects/:projectId/plan-edits/:scenarioId/:buildingId/:blockIndex/check → PlanCheckResult (Dok. 52 E3)
  *
  * Der Server rechnet die bearbeitete Variante selbst (Dok. 57 E4, lib/planReplay.ts): gespeicherte Ausgangsfassung + Operationen.
+ * Die Nachrechnung läuft in einem Rechenprozess mit harter Zeitgrenze (O3); zwischen Lesen und Transaktion kann eine andere Anfrage
+ * schreiben – die Transaktion prüft Fassung, Variante und Ausgangsfassung deshalb erneut (409).
  *  - Speichern (PUT): nachrechnen; greifen neue Operationen nicht (mehr übersprungene als in der vorigen Fassung), 422 mit ihren
  *    Nummern. Ausgangsfassungen ohne Bauteilmodell (ältere Ergebnisse) lassen sich nicht nachrechnen – sie werden wie bisher
  *    gespeichert und als „nicht nachgerechnet“ markiert (floorplan_edits.server_result). Gespeicherte Bearbeitungen laden unverändert.
@@ -102,7 +104,7 @@ export function planEditRouter(ctx: Ctx): Router {
     res.json({ edit: planEditFromRow(row), base });
   });
 
-  r.put('/projects/:projectId/plan-edits/:scenarioId/:buildingId/:blockIndex', (req, res) => {
+  r.put('/projects/:projectId/plan-edits/:scenarioId/:buildingId/:blockIndex', async (req, res) => {
     const { user } = authOf(req);
     requireProject(ctx, user.id, req.params.projectId, WRITE);
     const key = target(req.params);
@@ -121,11 +123,11 @@ export function planEditRouter(ctx: Ctx): Router {
     let next: PlanReplay | null = null;
     let prev: PlanReplay | null = null;
     if (baseHash && baseJson && !conflicting) {
-      next = replayStored(baseHash, baseJson, input.ops, input.opsJson);
+      next = await replayStored(baseHash, baseJson, input.ops, input.opsJson);
       if (next?.parts) {
         // vorige Fassung (für den Vergleich übersprungener Operationen und das Lernen); scheitert sie an den Grenzen, zählt sie nicht
         try {
-          prev = stored ? replayStored(baseHash, baseJson, parseOps(stored.ops), stored.ops) : replayStored(baseHash, baseJson, [], '[]');
+          prev = stored ? await replayStored(baseHash, baseJson, parseOps(stored.ops), stored.ops) : await replayStored(baseHash, baseJson, [], '[]');
         } catch {
           prev = null;
         }
@@ -216,7 +218,7 @@ export function planEditRouter(ctx: Ctx): Router {
     let replay: PlanReplay | null = null;
     if (row && base) {
       const ops = input.ops ?? { ops: parseOps(row.ops), json: row.ops };
-      replay = replayStored(row.base_hash, row.base, ops.ops, ops.json);
+      replay = await replayStored(row.base_hash, row.base, ops.ops, ops.json);
       // Kopie: das Ergebnis liegt im Zwischenspeicher, die Prüfung (Generator-Regeln) darf es nicht verändern
       if (replay?.parts) variant = structuredClone({ units: replay.variant.units as unknown as CheckUnit[], model: replay.variant.model as CheckModel[] });
     }

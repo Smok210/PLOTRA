@@ -14,6 +14,7 @@ import { hashPassword } from '../src/lib/auth.js';
 import { objectId, sha256 } from '../src/lib/ids.js';
 import { canonicalJson, freezeBase, parsePlanEditKey, PLAN_EDIT_LIMITS, PLAN_OP_NAMES, validateOps } from '../src/lib/planEdits.js';
 import { recordAgreement } from '../src/routes/auth.js';
+import { configureReplayWorkers, replayPoolLoad } from '../src/lib/planReplay.js';
 import { DEMO_EMAIL } from '../src/seed.js';
 
 const PASSWORD = 'demo-password-123';
@@ -543,4 +544,34 @@ describe('Nachrechnen auf dem Server (Dok. 57 E4)', () => {
     expect(r.body).toMatchObject({ reason: 'REPLAY_OPS', ops: 801, max: 800 });
     expect(r.body.message).toMatch(/too many steps/);
   });
+
+  it('harte Zeitgrenze (O3): hängender Schritt im Rechenprozess wird abgebrochen → 422 REPLAY_TIME, die API antwortet währenddessen', async () => {
+    const h = await token();
+    await request(app).get('/api/health').expect(200); // Engine laden (sonst misst die Antwortzeit unten das Laden)
+    const hang = new URL('./fixtures/hang-planedit.mjs', import.meta.url).href;
+    await configureReplayWorkers({ moduleUrl: hang, hardMs: 1500 });
+    try {
+      const t0 = Date.now();
+      const put = request(app).put(url('b9', 0)).set(h).send({ variantKey: 'v1', base: REAL, ops: [{ op: 'door.flip', id: 'd2', hinge: 'a' }] }).then((r) => r);
+      await new Promise((r) => setTimeout(r, 400));
+      // der Schritt hängt im Rechenprozess, der Hauptthread ist frei
+      const t1 = Date.now();
+      const health = await request(app).get('/api/health').expect(200);
+      expect(Date.now() - t1).toBeLessThan(400);
+      expect(health.body.replayPool).toMatchObject({ size: 1, running: 1 });
+      const r = await put;
+      expect(r.status).toBe(422);
+      expect(r.body).toMatchObject({ reason: 'REPLAY_TIME', total: 1 });
+      expect(r.body.message).toMatch(/took too long/);
+      expect(Date.now() - t0).toBeGreaterThanOrEqual(1400);
+      expect(count()).toBe(0);
+      // der Prozess wurde ersetzt: frei für die nächste Nachrechnung
+      expect(replayPoolLoad()).toMatchObject({ size: 1, running: 0 });
+    } finally {
+      await configureReplayWorkers();
+    }
+    // mit dem echten Modul rechnet derselbe Abschnitt wieder
+    const ok = await request(app).put(url('b9', 0)).set(h).send({ variantKey: 'v1', base: REAL, ops: [{ op: 'door.flip', id: 'd2', hinge: 'a' }] }).expect(200);
+    expect(ok.body.server).toEqual({ replayed: true, skipped: 0 });
+  }, 20_000);
 });
