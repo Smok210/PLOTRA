@@ -336,7 +336,7 @@ class PlanEditor {
    * Mehrere Operationen als ein Rückgängig-Schritt übernehmen (gezeichneter Wandzug, Rechteck, Polygon). Greift eine davon nicht, wird
    * nichts übernommen (false, `rejected` gesetzt).
    */
-  pushGroup(buildingId: string, blockIndex: number, ops: readonly PlanOp[]): boolean {
+  pushGroup(buildingId: string, blockIndex: number, ops: readonly PlanOp[], kind?: GroupKind): boolean {
     if (ops.length === 1) return this.push(buildingId, blockIndex, ops[0]!);
     const key = keyOf(buildingId, blockIndex);
     const e = this.entries[key];
@@ -351,9 +351,9 @@ class PlanEditor {
     }
     this.rejected = null;
     // Gruppe an den Operationen selbst (Feld `group`): bleibt beim Speichern erhalten, nach dem Neuladen ist der Wandzug weiter ein
-    // Schritt. Kennung g<n>, eindeutig in dieser Bearbeitung
-    const n = 1 + Math.max(0, ...[...e.ops, ...e.redo].map((o) => (o.group && /^g\d+$/.test(o.group) ? Number(o.group.slice(1)) : 0)));
-    const group = `g${n}`;
+    // Schritt. Kennung g<n>, eindeutig in dieser Bearbeitung, mit Werkzeug (g<n>:rect) für die Änderungsliste
+    const n = 1 + Math.max(0, ...[...e.ops, ...e.redo].map((o) => Number(GROUP_RE.exec(o.group ?? '')?.[1] ?? 0)));
+    const group = kind ? `g${n}:${kind}` : `g${n}`;
     this.entries[key] = { ...e, ops: [...e.ops, ...ops.map((o) => ({ ...o, group }))], redo: [], save: 'dirty', error: null };
     this.#schedule(key);
     return true;
@@ -380,8 +380,9 @@ class PlanEditor {
   }
 
   /**
-   * Eine Änderung aus der Mitte zurücknehmen (Änderungsliste): Grundlage ist die zusammengefasste Liste (wie gespeichert); Änderungen,
-   * die ohne sie nicht mehr greifen (z. B. Tür in einer eingefügten Wand), entfallen mit. Ergebnis: Zahl der mit entfallenen.
+   * Eine Änderung aus der Mitte zurücknehmen (Änderungsliste): Grundlage ist die zusammengefasste Liste (wie gespeichert); gehört die
+   * Operation zu einer Gruppe (Wandzug, Rechteck), entfällt die ganze Gruppe. Änderungen, die ohne sie nicht mehr greifen (z. B. Tür
+   * in einer eingefügten Wand), entfallen mit. Ergebnis: Zahl der mit entfallenen.
    * Der Wiederholen-Stapel wird geleert; die Oberfläche fragt deshalb vorher nach.
    */
   removeOp(buildingId: string, blockIndex: number, index: number): number {
@@ -390,7 +391,7 @@ class PlanEditor {
     if (!e || !e.base || this.readOnly) return 0;
     const ops = compactOps(e.ops);
     if (index < 0 || index >= ops.length) return 0;
-    const { kept, dropped } = transferOps(e.base, ops.filter((_, i) => i !== index));
+    const { kept, dropped } = transferOps(e.base, withoutChange(ops, index));
     this.preview = null;
     this.selection = null;
     this.entries[key] = { ...e, ops: kept, redo: [], save: 'dirty', error: null };
@@ -539,6 +540,38 @@ class PlanEditor {
       }
     }
   }
+}
+
+/** Werkzeug eines gezeichneten Zugs, an der Gruppenkennung vermerkt (g3:rect) */
+export type GroupKind = 'wall' | 'rect' | 'polygon';
+const GROUP_RE = /^g(\d+)(?::(wall|rect|polygon))?$/;
+/** Werkzeug einer Gruppe; null bei Kennungen ohne Vermerk (ältere Bearbeitungen) */
+export function groupKind(group: string | undefined): GroupKind | null {
+  return (GROUP_RE.exec(group ?? '')?.[2] as GroupKind | undefined) ?? null;
+}
+
+/**
+ * Bereich [von, bis) der Änderung an `index` in einer (zusammengefassten) Liste: die zusammenhängenden Operationen derselben Gruppe,
+ * sonst die eine Operation. compactOps fasst über Gruppengrenzen nie zusammen, eine Gruppe bleibt also beieinander.
+ */
+export function changeRange(ops: readonly PlanOp[], index: number): [number, number] {
+  const g = ops[index]?.group;
+  if (!g) return [index, index + 1];
+  let a = index, b = index + 1;
+  while (a > 0 && ops[a - 1]!.group === g) a--;
+  while (b < ops.length && ops[b]!.group === g) b++;
+  return [a, b];
+}
+
+/** Zahl der Änderungen: eine Gruppe zählt einmal */
+export function changeCount(ops: readonly PlanOp[]): number {
+  return ops.reduce((n, o, i) => n + (o.group && ops[i - 1]?.group === o.group ? 0 : 1), 0);
+}
+
+/** Liste ohne die Änderung an `index` (ganze Gruppe) */
+export function withoutChange(ops: readonly PlanOp[], index: number): PlanOp[] {
+  const [a, b] = changeRange(ops, index);
+  return [...ops.slice(0, a), ...ops.slice(b)];
 }
 
 /** Länge des letzten Rückgängig-Schritts am Ende der Liste: die zusammenhängenden Operationen derselben Gruppe, sonst eine */
