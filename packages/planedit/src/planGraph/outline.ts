@@ -11,7 +11,9 @@ import { toBuilding, toModelPt } from './sync.js';
 
 /** Abstand, in dem eine Umrisskante als auf einer Wandgeraden liegend gilt (Polygone auf Millimeter gerundet) */
 const ON_M = 0.004;
-type Wall = Pick<FpModelWall, 'id' | 'a' | 'b' | 'thickness'>;
+type Wall = Pick<FpModelWall, 'id' | 'a' | 'b' | 'thickness'> & { kind?: FpModelWall['kind'] };
+/** Wände, auf denen ein Umriss liegen kann: Achse von Trenn-, Kern- und Brüstungswänden, Innenfläche der Außenwände */
+const OUTLINE_KINDS = new Set(['trenn', 'kern', 'bruestung', 'aussen']);
 /** tragende Gerade einer Kante: Wand und Versatz quer zur Achse (links positiv); ohne Wand die alte Kante selbst */
 interface Carrier { wall: string | null; off: number; p: Pt; q: Pt; /** Ecke des Ausgangsumrisses am Anfang p */ orig?: PtM }
 
@@ -102,16 +104,54 @@ export function followOutline(poly: readonly PtM[], frame: FpModel['frame'], bef
     const t = o.len > 0 ? (o.t / o.len) * len1 : 0;
     return [w1.a[0] + n.d[0] * t - n.d[1] * o.off, w1.a[1] + n.d[1] * t + n.d[0] * o.off];
   };
+  /**
+   * Fast parallele Nachbarn an einem T-Knoten (84°-Ecke: Trennwand endet kurz vor der Kernecke, die nächste Umrisskante liegt auf
+   * der um wenige Grad geknickten Kernwand): die Ecke wird an der Wand geschnitten, an der die geänderte Wand endet. Der Umriss
+   * läuft auf der neuen Geraden bis zu dieser Wand, auf ihr (Achse bzw. Fläche wie der alte Umriss) bis zur Nachbargeraden und
+   * dort weiter – zwei Ecken statt einer mitgenommenen. Ohne passende Wand null.
+   */
+  const cutAt = (ec: Carrier, lc: { p: Pt; d: Pt }, lo: { p: Pt; d: Pt }, v: Pt): [Pt, Pt] | null => {
+    const w0 = beforeById.get(ec.wall!), w1 = afterById.get(ec.wall!);
+    if (!w0 || !w1) return null;
+    // Wandende an der alten Ecke, neue Lage dieses Endes
+    const atA = dist(w0.a as Pt, v) <= dist(w0.b as Pt, v);
+    const end = (atA ? w1.a : w1.b) as Pt;
+    let best: { x0: Pt; x1: Pt; d: number } | null = null;
+    for (const h of after) {
+      if (h.id === w1.id) continue;
+      const o = onSeg(h.a as Pt, h.b as Pt, end);
+      if (!(o.len > 1e-6) || Math.abs(o.off) > ON_M || o.t < -ON_M || o.t > o.len + ON_M) continue;
+      if (h.kind !== undefined && !OUTLINE_KINDS.has(h.kind)) continue;
+      // Gerade der Wand nach der Konvention des Generators: Achse, bei Außenwänden die Fläche auf der Seite der alten Ecke
+      const hb = beforeById.get(h.id) ?? h, ov = onSeg(hb.a as Pt, hb.b as Pt, v).off, hh = h.thickness / 2;
+      const off = h.kind === 'aussen' ? Math.sign(ov) * hh : 0;
+      const lh = lineOf(h, off);
+      const x0 = lineX(lc.p, lc.d, lh.p, lh.d, SKEW_MIN), x1 = lineX(lh.p, lh.d, lo.p, lo.d, SKEW_MIN);
+      if (!x0 || !x1) continue;
+      // das Brückenstück bleibt kurz (Größenordnung Wandstärke plus Verschiebung), sonst passt die Wand nicht zur Ecke
+      const d = Math.abs(ov - off);
+      if (dist(x0, x1) > dist(v, end) + 2 * hh + 0.5) continue;
+      if (!best || d < best.d) best = { x0, x1, d };
+    }
+    return best ? [best.x0, best.x1] : null;
+  };
+  const isChanged = (e: Carrier): boolean => e.wall !== null && changed.has(e.wall);
   const out: { p: Pt; orig?: PtM }[] = [];
   for (let i = 0; i < edges.length; i++) {
     const e0 = edges[(i - 1 + edges.length) % edges.length]!, e1 = edges[i]!;
     const v = e1.p; // alte Ecke zwischen e0 und e1
-    const touched = (e0.wall !== null && changed.has(e0.wall)) || (e1.wall !== null && changed.has(e1.wall));
+    const touched = isChanged(e0) || isChanged(e1);
     if (!touched) { out.push({ p: v, orig: e1.orig }); continue; }
     const l0 = newLine(e0), l1 = newLine(e1);
-    // fast parallele Nachbarn (Knick von wenigen Grad an schiefen Ecken): der Schnitt liefe weit weg – die Ecke wandert mit der Wand
     const x = lineX(l0.p, l0.d, l1.p, l1.d, SKEW_MIN);
-    out.push({ p: x ?? carry(e1.wall !== null && changed.has(e1.wall) ? e1 : e0, v) });
+    if (x) { out.push({ p: x }); continue; }
+    // fast parallele Nachbarn (Knick von wenigen Grad an schiefen Ecken): der Schnitt liefe weit weg – an der Wand am Knoten
+    // schneiden; nur wenn es keine gibt, wandert die Ecke mit der Wand
+    const c = isChanged(e0) ? cutAt(e0, l0, l1, v) : null;
+    const c1 = c ?? (isChanged(e1) ? cutAt(e1, l1, l0, v) : null);
+    if (c) { out.push({ p: c[0] }, { p: c[1] }); continue; }
+    if (c1) { out.push({ p: c1[1] }, { p: c1[0] }); continue; }
+    out.push({ p: carry(isChanged(e1) ? e1 : e0, v) });
   }
   // doppelte und gerade durchlaufende Ecken weg (Teilungspunkte, die nach der Änderung wieder auf einer Geraden liegen)
   let pts = out.filter((v, i) => dist(v.p, out[(i + 1) % out.length]!.p) > 5e-4);

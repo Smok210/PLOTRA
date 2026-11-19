@@ -286,9 +286,9 @@ describe('Wohnungsumrisse folgen Knotenverschiebungen an Trennwänden', () => {
     for (const u of r.variant.units) expect(u.polygon).toBe(neustadt.units.find((x) => x.index === u.index)!.polygon);
   });
 
-  it('alle verschiebbaren Trennwand-Knoten (4 Pläne, ±0,4 m): Summe der Umrisse bleibt, Räume bleiben im Umriss', () => {
+  it('alle verschiebbaren Trennwand-Knoten (5 Pläne inkl. 84°-Ecke, ±0,4 m): Summe der Umrisse bleibt, Räume bleiben im Umriss', () => {
     let n = 0;
-    for (const name of ['planModel-zeile-neustadt', 'planModel-zeile-haus2', 'planModel-g3-block3-gebaeudefuge', 'planModel-staging-848a'] as const) {
+    for (const name of ['planModel-zeile-neustadt', 'planModel-zeile-haus2', 'planModel-g3-block3-gebaeudefuge', 'planModel-staging-848a', 'planModel-g3-block2-ecke-84grad'] as const) {
       const v = fixture(name);
       const p = part(v);
       const trenn = new Set(p.walls.filter((w) => w.kind === 'trenn').map((w) => w.id));
