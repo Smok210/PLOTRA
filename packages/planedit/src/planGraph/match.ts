@@ -42,7 +42,8 @@ const LINING_SLACK_M = 0.005;
  * der Kernecke verschoben), läge die Spitze frei im Raum und schnitte ihn als schmaler Schlitz ein (Diele mit Zacke). Hinter der
  * Wandfläche liegt im Ausgangsplan nur Wandkörper – die Fläche des Generators bleibt gleich.
  */
-function liningRing(walls: readonly { id: string; a: readonly number[]; b: readonly number[]; thickness: number }[], l: { wallId: string | null; poly: readonly (readonly number[])[] }): [number, number][][] {
+/** Keil (Vorsatzschale) auf den Teil vor seiner eigenen Wandfläche beschränkt (auch für die Zeichnung, planModelDraw.ts) */
+export function liningRing(walls: readonly { id: string; a: readonly number[]; b: readonly number[]; thickness: number }[], l: { wallId: string | null; poly: readonly (readonly number[])[] }): [number, number][][] {
   const ring = close(l.poly as Pt[]);
   const w = l.wallId ? walls.find((x) => x.id === l.wallId) : undefined;
   if (!w || !(w.thickness > 0)) return [ring];

@@ -13,6 +13,7 @@
 // nicht direkt zeichnen; drawFromModel gibt dann null zurück und das Web zeichnet wie bisher aus `drawing`.
 
 import { furnitureShapes } from './planFurniture';
+import { liningRing } from '@plotra/planedit/planGraph/match';
 import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpDraw, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpVariant, type PtM } from './floorPlanDto';
 
 /** Wandstück aus dem Modell; `kind` = Wandart des Bauteils (Hinweis, warum es gesperrt ist) */
@@ -205,7 +206,12 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
         dx = nx * k; dy = ny * k;
       }
     }
-    out.walls.push({ id: l.id, dark: false, ring: l.poly.map(([x, y]) => B([x + dx, y + dy])), lining: true });
+    // nur der Teil vor der eigenen Wandfläche (wie die Flächenrechnung, match.ts): nach einer Knotenverschiebung ragt die Keilspitze
+    // sonst sichtbar in den Nachbarraum
+    const poly = l.poly.map(([x, y]) => [x + dx, y + dy] as [number, number]);
+    // (ohne Bearbeitung unverändert wie gezeichnet: dort liegt eine überstehende Spitze ohnehin im Wandkörper)
+    const rings = edit ? liningRing(md.walls, { wallId: l.wallId ?? null, poly }) : [[...poly, poly[0]!]];
+    rings.forEach((r, i) => out.walls.push({ id: i ? `${l.id}~${i}` : l.id, dark: false, ring: r.slice(0, -1).map((q) => B(q)), lining: true }));
   }
 
   // Seite des Aufschlags: +1 = links der Achse a → b
