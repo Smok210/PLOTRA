@@ -229,15 +229,18 @@ export function graphSplitWall(part: FpModel, units: FpUnit[], wallId: string, t
 
 /** Wandarten des Kerns (Treppenhaus, Schacht): ihre Knoten bleiben fest */
 const CORE_KINDS: ReadonlySet<string> = new Set(['kern', 'schacht']);
-/** Wandarten der Gebäudehülle: ihre Knoten gleiten nur längs der Fassade (Ecken bleiben fest) */
+/** Wandarten der Gebäudehülle (Außenwände samt Galeriewand, Brüstungen): ihre Knoten gleiten nur längs der Fassade (Ecken bleiben fest) */
 const FACADE_KINDS: ReadonlySet<string> = new Set(['aussen', 'bruestung']);
 
 /**
- * Brandwand bzw. Wand an der Gebäudefuge: Außenwand ohne Fenster, Tür und Freisitz (Giebel an einem Nachbarhaus, halbierte Wand an
- * der Fuge). Sie bleibt fest – ihr Knoten gleitet nicht.
+ * Brandwand bzw. Wand an der Gebäudefuge: Fassade ohne Fenster (`facade: 'nowindows'`, ab DTO 34: Giebel an einem Nachbarhaus,
+ * Stoßspanne, halbierte Wand an der Fuge). Sie bleibt fest – ihr Knoten gleitet nicht. Die Wand zur Galerie ist nie eine. Rückfall
+ * (Altpläne bzw. Wände ohne Angabe): Außenwand ohne Fenster, Tür und Freisitz.
  */
-export function isFirewall(part: Pick<FpModel, 'windows' | 'doors' | 'balconies' | 'openings'>, w: Pick<FpModelWall, 'id' | 'kind'>): boolean {
+export function isFirewall(part: Pick<FpModel, 'windows' | 'doors' | 'balconies' | 'openings'>, w: Pick<FpModelWall, 'id' | 'kind' | 'facade'>): boolean {
   if (w.kind !== 'aussen') return false;
+  if (w.facade === 'nowindows') return true;
+  if (w.facade === 'galerie') return false;
   return ![...part.windows, ...part.doors, ...(part.openings ?? [])].some((o) => o.wallId === w.id) && !part.balconies.some((b) => b.facadeWallId === w.id);
 }
 
@@ -255,7 +258,8 @@ export function nodeLock(part: FpModel, g: WallGraph, nodeId: string): NodeLock 
   if (ws.some((w) => CORE_KINDS.has(w.kind))) return { movable: false, reason: 'fixed-core' };
   const fac = ws.filter((w) => FACADE_KINDS.has(w.kind));
   if (!fac.length) return { movable: true };
-  if (fac.some((w) => isFirewall(part, { id: w.id, kind: w.kind }))) return { movable: false, reason: 'fixed-firewall' };
+  const facadeOf = (id: string) => part.walls.find((x) => x.id === id)?.facade;
+  if (fac.some((w) => isFirewall(part, { id: w.id, kind: w.kind, facade: facadeOf(w.id) }))) return { movable: false, reason: 'fixed-firewall' };
   // gerade durchlaufende Fassade (zwei Wände auf einer Geraden): der Knoten gleitet auf ihr; sonst Ecke des Baukörpers
   if (fac.length !== 2) return { movable: false, reason: 'fixed-corner' };
   const d0 = unit(sub(g.nodes.get(fac[0]!.a === nodeId ? fac[0]!.b : fac[0]!.a)!.p, g.nodes.get(nodeId)!.p));

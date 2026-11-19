@@ -541,7 +541,8 @@ function writeWalls(part: FpModel, g0: WallGraph, g1: WallGraph, carry?: Readonl
     (nw as FpModelWall & { origin?: string; parent?: string }).origin = gw.origin;
     if (gw.parent) (nw as FpModelWall & { parent?: string }).parent = gw.parent;
     const src = gw.parent ? byId.get(gw.parent) : undefined;
-    if (src) { if (src.roomLeft) nw.roomLeft = src.roomLeft; if (src.roomRight) nw.roomRight = src.roomRight; if (src.unitId) nw.unitId = src.unitId; }
+    // Teilstück einer geteilten Wand: Räume, Wohnung und Fassade (Galerie, ohne Fenster) wie die Ausgangswand
+    if (src) { if (src.roomLeft) nw.roomLeft = src.roomLeft; if (src.roomRight) nw.roomRight = src.roomRight; if (src.unitId) nw.unitId = src.unitId; if (src.facade) nw.facade = src.facade; }
     part.walls.push(nw);
     touched.push(gw.id);
   }

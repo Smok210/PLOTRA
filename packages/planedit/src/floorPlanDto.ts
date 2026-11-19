@@ -90,7 +90,10 @@ export const ZI_TO_UNIT: Record<FpUnitType, string> = { '1Zi': 'Studio', '2Zi': 
 
 export type FpModelPt = [number, number];
 export type FpModelWallKind = 'aussen' | 'trenn' | 'kern' | 'innen' | 'schacht' | 'bruestung' | 'virtuell';
-/** Fassade einer Wand (ab DTO-Revision 34): an der Galerie (Laubengang) bzw. ohne Fenster (Brandwand); fehlt = gewöhnlich bzw. Altplan */
+/**
+ * Fassade einer Wand (ab DTO-Revision 34): an der Galerie (Laubengang) bzw. ohne Fenster (Brandwand); fehlt = gewöhnlich bzw. Altplan.
+ * Die Galeriewand ist eine Außenwand (ab DTO 35; DTO 34 lieferte sie als Brüstung, parseFpModel normalisiert).
+ */
 export type FpModelWallFacade = 'galerie' | 'nowindows';
 export interface FpModelWall { id: string; a: FpModelPt; b: FpModelPt; thickness: number; kind: FpModelWallKind; tragend: boolean; /** fehlt = außen bzw. ohne Raum */ roomLeft?: string; roomRight?: string; /** fehlt bei Wänden des Geschosses */ unitId?: string; /** nur Fassadenwände, ab DTO 34 */ facade?: FpModelWallFacade }
 export type FpModelDoorKind = 'wohnungseingang' | 'innen' | 'freisitz' | 'treppenhaus';
@@ -179,11 +182,31 @@ function okModel(m: unknown): m is FpModel {
   return (m.doors as FpModelDoor[]).every((d) => walls.has(d.wallId)) && (m.windows as FpModelWindow[]).every((w) => walls.has(w.wallId)) && ((m.openings ?? []) as FpModelOpening[]).every((o) => walls.has(o.wallId)) && (m.rooms as FpModelRoom[]).every((r) => r.wallIds.every((id) => walls.has(id)));
 }
 
-/** Bauteilmodell einer Variante (null: ohne Modell oder fehlerhaft – das Web zeichnet dann wie bisher aus `drawing`) */
+/**
+ * Wand zwischen Wohnung und Laubengang aus DTO 34: Brüstung mit facade 'galerie' – ab DTO 35 liefert der Generator sie als Außenwand
+ * (`aussen` + `galerie`). Ältere Pläne ohne `facade` (bis DTO 33) bleiben Brüstung (wie bisher: fest, keine Fenster).
+ */
+const legacyGallery = (w: FpModelWall): boolean => w.kind === 'bruestung' && w.facade === 'galerie';
+/** normalisierte Fassung je Modell (gleiche Eingabe → dasselbe Ergebnis, Verweise bleiben stabil) */
+const normalized = new WeakMap<object, FpModel[]>();
+
+/**
+ * Bauteilmodell einer Variante (null: ohne Modell oder fehlerhaft – das Web zeichnet dann wie bisher aus `drawing`). Pläne aus DTO 34
+ * werden beim Lesen normalisiert (Galeriewand als Außenwand, siehe legacyGallery); die gespeicherten Daten bleiben unverändert –
+ * ohne solche Wände ist das Ergebnis die Eingabe selbst.
+ */
 export function parseFpModel(v: Pick<FpVariant, 'model'>): FpModel[] | null {
   const m = v.model;
   if (!Array.isArray(m) || !m.length) return null;
-  return m.every(okModel) ? (m as FpModel[]) : null;
+  if (!m.every(okModel)) return null;
+  const parts = m as FpModel[];
+  if (!parts.some((p) => p.walls.some(legacyGallery))) return parts;
+  let out = normalized.get(parts);
+  if (!out) {
+    out = parts.map((p) => (p.walls.some(legacyGallery) ? { ...p, walls: p.walls.map((w) => (legacyGallery(w) ? { ...w, kind: 'aussen' as const } : w)) } : p));
+    normalized.set(parts, out);
+  }
+  return out;
 }
 
 /** lokaler Modellpunkt (m) → gebäudelokal (affin über `frame`) */

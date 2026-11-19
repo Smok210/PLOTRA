@@ -316,8 +316,17 @@ export function pickWindowWidth(need: number, max: number, min = 0): number | nu
   return fit.find((w) => w >= need - EPS) ?? fit[fit.length - 1]!;
 }
 
-/** Innenseite einer Außenwand: Seite der Normalen (links von a→b = 1), auf der der nächste Raum liegt */
+/**
+ * Innenseite einer Außenwand: Seite der Normalen (links von a→b = 1). Aus den Raumseiten der Wand (roomLeft/roomRight), wenn sie eindeutig
+ * sind: die Seite eines Wohnungsraums bzw. die Gegenseite eines Raums ohne Wohnung (Wand zur Galerie: auf einer Seite der Galerieraum).
+ * Sonst die Seite, auf der der nächste Raum liegt – an der Galerie läge der schmale Galerieraum näher als der Wohnungsraum (Innenecke
+ * statt Außenecke, Eckpfeiler 0,36 statt 0,49 m).
+ */
 export function wallInside(part: FpModel, w: FpModelWall): 1 | -1 {
+  /** 1 = Wohnungsraum, -1 = Raum ohne Wohnung (Galerie, Podest), 0 = kein Raum */
+  const sideOf = (id: string | undefined): number => { const r = id ? part.rooms.find((x) => x.id === id) : undefined; return r ? (r.unitId ? 1 : -1) : 0; };
+  const s = sideOf(w.roomLeft) - sideOf(w.roomRight);
+  if (s !== 0) return s > 0 ? 1 : -1;
   const ax = axisOf(w);
   let best = Infinity, side: 1 | -1 = 1;
   for (const r of part.rooms) {

@@ -41,7 +41,7 @@ const EPS = 1e-6;
 /** Wand an der Galerie (Laubengang) */
 export const isGalleryWall = (w: Pick<FpModelWall, 'facade'>): boolean => w.facade === 'galerie';
 /**
- * Wand, die Fenster tragen darf: Außenwand bzw. Wand zur Galerie (im Modell eine Brüstungswand), nie eine Fassade ohne Fenster.
+ * Wand, die Fenster tragen darf: Außenwand samt Wand zur Galerie (ab DTO 35; DTO 34 normalisiert parseFpModel), nie eine Fassade ohne Fenster.
  * Altpläne: jede Außenwand (wie bisher).
  */
 export const windowWall = (w: FpModelWall): boolean => w.thickness > 0 && w.facade !== 'nowindows' && (w.kind === 'aussen' || w.facade === 'galerie');
