@@ -7,15 +7,18 @@
 // Grundstück (Status offen / geprüft / Problem, „Problem“ sperrt wie ein Ausschlussgrund); Berichtsblatt „Eignungsprofil“.
 // Stufe 3: Besonnung des Baufelds (21.3./21.12.), Schulweg-Sicherheit (Querungen von Hauptstraßen, Familie), ÖPNV-Takt (GTFS).
 // Stufe 4: Denkmal aus Landesdiensten weiterer Länder, Störfall auch Hamburg und Saarland, Bergbau/Altbergbau Sachsen (Kriterium mining).
+// Stufe 5 (ohne Markt – der braucht eine lizenzierte Quelle): Profile „Büro / Gewerbe“ und „Mischnutzung“, Gastronomie, Steigung auf
+// den Alltagswegen (Senioren), Straßenanbindung und Erdgeschoss-Frequenz; Gewichte je Projekt und Profil änderbar (Entscheidung B,
+// Kennzeichnung „angepasste Gewichtung“ in Reiter und Bericht).
 //
-// Der Server rechnet alle drei Profile auf einmal (wenige Millisekunden); der Browser zeigt das gewählte. Texte setzt der Browser
+// Der Server rechnet alle Profile auf einmal (wenige Millisekunden); der Browser zeigt das gewählte. Texte setzt der Browser
 // (Kennungen statt Sätze), nur Quellennamen kommen als Eigennamen vom Server.
 
 /** Version des Verfahrens (Kurven, Gewichte, Kriterien); steht in der Antwort, damit Bericht und Vergleich sie nennen können */
-export const SUITABILITY_REVISION = 4;
+export const SUITABILITY_REVISION = 5;
 
-export type SuitabilityProfileId = 'family' | 'compact' | 'senior';
-export const SUITABILITY_PROFILE_IDS: readonly SuitabilityProfileId[] = ['family', 'compact', 'senior'];
+export type SuitabilityProfileId = 'family' | 'compact' | 'senior' | 'office' | 'mixed';
+export const SUITABILITY_PROFILE_IDS: readonly SuitabilityProfileId[] = ['family', 'compact', 'senior', 'office', 'mixed'];
 
 export type SubAreaId = 'location' | 'environment' | 'risks' | 'planning';
 
@@ -37,6 +40,12 @@ export type CriterionId =
   // Stufe 3: Schulweg-Sicherheit (Querungen auf dem Weg zur Grundschule), ÖPNV-Takt (Abfahrten 7–9 Uhr im 10-Minuten-Gebiet)
   | 'school_route'
   | 'transit_frequency'
+  // Stufe 5: Gastronomie (Anzahl bis 500 m Gehweg), Steigung auf den Alltagswegen (Senioren), Straßenanbindung (Büro),
+  // Erdgeschoss-Frequenz (Front an Hauptachsen, Mischnutzung)
+  | 'gastro'
+  | 'gradient'
+  | 'road_access'
+  | 'ground_floor'
   // Umwelt
   | 'noise_lden'
   | 'noise_lnight'
@@ -66,9 +75,10 @@ export type CriterionId =
 
 /**
  * m: Netzentfernung, Abstand bzw. Länge · db: dB(A) · share: Anteil 0–1 · count: Anzahl · depth: Wassertiefe in m · index:
- * Radonpotenzial · ratio: Verhältniszahl (GFZ) · deg: Winkel in Grad · class: Klasse (valueClass) · perhour: Abfahrten je Stunde
+ * Radonpotenzial · ratio: Verhältniszahl (GFZ) · deg: Winkel in Grad · class: Klasse (valueClass) · perhour: Abfahrten je Stunde ·
+ * percent: Steigung in %
  */
-export type CriterionUnit = 'm' | 'db' | 'share' | 'count' | 'depth' | 'index' | 'ratio' | 'deg' | 'class' | 'perhour';
+export type CriterionUnit = 'm' | 'db' | 'share' | 'count' | 'depth' | 'index' | 'ratio' | 'deg' | 'class' | 'perhour' | 'percent';
 
 /**
  * Warum ein Wert fehlt: pending = wird noch berechnet bzw. abgefragt · no-site-map = kein Standort-Plan (keine Plan-Datei, kein
@@ -77,7 +87,8 @@ export type CriterionUnit = 'm' | 'db' | 'share' | 'count' | 'depth' | 'index' |
  * noch keine Quelle (z. B. Altlasten) · no-massing = in der Variante noch kein Baukörper (keine BGF) · no-plot = kein Grundstück ·
  * no-crossing-data = Plan-Datei noch ohne Querungshilfen (vor dem Neuaufbau) · no-timetable = keine Fahrplandatei (GTFS) auf dem
  * Server · no-buildings = keine Umgebungsgebäude (weder im Projekt noch in der Plan-Datei) für die Besonnung · partial-coverage = der
- * Landesdienst erfasst nur einen Teil des Landes bzw. der Objekte (Stufe 4, Denkmal): kein Treffer ist keine Freigabe
+ * Landesdienst erfasst nur einen Teil des Landes bzw. der Objekte (Stufe 4, Denkmal): kein Treffer ist keine Freigabe ·
+ * no-gastro-data = Ziel-Datei (pois.sqlite) noch ohne Gastronomie (vor dem Neuaufbau, Stufe 5)
  */
 export type MissingReason =
   | 'pending'
@@ -92,7 +103,8 @@ export type MissingReason =
   | 'no-crossing-data'
   | 'no-timetable'
   | 'no-buildings'
-  | 'partial-coverage';
+  | 'partial-coverage'
+  | 'no-gastro-data';
 
 export interface CriterionSource {
   id: string;
@@ -122,8 +134,12 @@ export interface CriterionSide {
 
 export interface SuitabilityCriterion {
   id: CriterionId;
-  /** Gewicht im Teilbereich (Profil, Summe je Teilbereich 100) */
+  /** Gewicht im Teilbereich, auf 100 je Teilbereich normiert (Standard bzw. angepasst) */
   weight: number;
+  /** Standardgewicht des Profils (Stufe 5) */
+  defaultWeight: number;
+  /** eingegebenes Gewicht vor dem Normieren (= Standard ohne Anpassung); 0 nimmt das Kriterium aus der Note */
+  inputWeight: number;
   unit: CriterionUnit;
   /** Messwert in `unit`; null ohne Wert (fehlende Daten oder kein Ziel im Ausschnitt, siehe `missing` / `valueClass`) */
   value: number | null;
@@ -169,15 +185,19 @@ export interface SuitabilityCriterion {
    * subway, rail, other (Abfahrten je Stunde), lines_<Verkehrsmittel> (Liniennamen, kommagetrennt), stops (Stationen), refDate
    * (Stichtag JJJJ-MM-TT), method ('isochrone' 10-Minuten-Gebiet | 'air' Luftlinie mit Umwegfaktor); sun_march/sun_winter
    * meanHours, minHours (Schwelle), freeHours (ohne Verschattung möglich), points, spacing (m), buildings, basis ('context' |
-   * 'plan') …
+   * 'plan'); Stufe 5: gastro walkM (Gehweg-Grenze); gradient grade_<Ziel>, climb_<Ziel> (Ziele gp, pharmacy, supermarket, stop:
+   * steilstes 50-m-Stück in %, Anstieg in m), worst (Ziel mit der größten Steigung), climb (größter Anstieg), window (m);
+   * road_access name (Hauptstraße); ground_floor arterial, collector (Front in m), axes (Hauptachsen am Grundstück), street …
    */
   note?: Record<string, string | number>;
 }
 
 export interface SuitabilitySubArea {
   id: SubAreaId;
-  /** Gewicht in der Gesamtnote (Summe der vier Teilbereiche 100) */
+  /** Gewicht in der Gesamtnote, auf 100 normiert (Summe der vier Teilbereiche 100) */
   weight: number;
+  defaultWeight: number;
+  inputWeight: number;
   /** Teilnote 0–100; null ohne Daten */
   score: number | null;
   /** gewichteter Anteil der Kriterien mit echten Daten (0–1) */
@@ -202,6 +222,22 @@ export interface SuitabilityProfile {
   /** gewichtete Datenbasis der Teilbereiche (0–1) */
   dataBasis: number;
   blocks: SuitabilityBlock[];
+  /** Gewichte am Projekt angepasst (Entscheidung B): Kennzeichnung „angepasste Gewichtung“ in Reiter und Bericht */
+  customWeights: boolean;
+}
+
+/* ---------------- Gewichte je Projekt (Stufe 5, Entscheidung B) ---------------- */
+
+/** Eingabegrenzen je Gewicht (ganze Zahlen); je Ebene muss mindestens ein Gewicht über 0 liegen */
+export const WEIGHT_MIN = 0;
+export const WEIGHT_MAX = 100;
+/** Schritt der Knöpfe im Reiter */
+export const WEIGHT_STEP = 5;
+
+/** angepasste Gewichte eines Profils (Eingabewerte vor dem Normieren); fehlende Einträge = Standard */
+export interface SuitabilityWeights {
+  subAreas?: Partial<Record<SubAreaId, number>>;
+  criteria?: Partial<Record<CriterionId, number>>;
 }
 
 /* ---------------- Prüfliste Grundstück (Konzept §4.3, Stufe 2) ---------------- */
@@ -271,6 +307,7 @@ export type InputState = 'ready' | 'running' | 'unavailable' | 'off' | 'failed';
  *   PUT /api/suitability/:projectId/marks?scenario=<evaluationId>      ← SuitabilityMarkBody → SuitabilityResponse (Schreibrecht)
  *   PUT /api/suitability/:projectId/checklist?scenario=<evaluationId>  ← SuitabilityChecklistBody → SuitabilityResponse (Schreibrecht)
  *   PUT /api/suitability/:projectId/report                             ← SuitabilityReportBody → SuitabilityResponse (Schreibrecht)
+ *   PUT /api/suitability/:projectId/weights                            ← SuitabilityWeightsBody → SuitabilityResponse (Schreibrecht)
  *   Socket-Ereignis an den Projektraum: 'suitabilityUpdated' { projectId } (Umweltdaten fertig, Profil oder Markierung geändert);
  *   außerdem ändern 'siteMapUpdated' und 'siteAnalysisUpdated' die Eingaben.
  */
@@ -308,4 +345,15 @@ export interface SuitabilityChecklistBody {
 
 export interface SuitabilityReportBody {
   report: boolean;
+}
+
+/**
+ * Gewichte eines Profils setzen: angegebene Einträge ersetzen die gespeicherten (Eingabewerte, ganze Zahlen 0–100), `reset` stellt
+ * den Standard wieder her. Gleichen alle Werte dem Standard, wird nichts gespeichert (keine Kennzeichnung).
+ */
+export interface SuitabilityWeightsBody {
+  profile: SuitabilityProfileId;
+  subAreas?: Partial<Record<SubAreaId, number>>;
+  criteria?: Partial<Record<CriterionId, number>>;
+  reset?: boolean;
 }

@@ -41,7 +41,7 @@
   import { buildViewSheet, renderPlan, type RenderedPlan } from './location/sheetExport';
   import { suitability } from '../lib/workspace/suitability.svelte';
   import type { SuitabilityCriterion, SuitabilitySubArea } from '../lib/workspace/suitabilityTypes';
-  import { blockText, checklistLabel, checklistStatusLabel, criterionLabel, criterionValue, exclusionText, pointsText, profileLabel, subAreaLabel } from '../lib/workspace/suitabilityText';
+  import { blockText, checklistLabel, checklistStatusLabel, criterionLabel, criterionValue, exclusionText, pointsText, profileLabel, subAreaLabel, weightingNote } from '../lib/workspace/suitabilityText';
 
   interface Props {
     open: boolean;
@@ -787,6 +787,8 @@
                     <div class="suit-total" class:blocked={suit.score === null}>
                       <span class="suit-prof">{profileLabel(suit.id)}{suit.score !== null ? ':' : ''}</span>
                       {#if suit.score !== null}<b class="suit-score">{suit.score}</b>{/if}
+                      <!-- Stufe 5 (Entscheidung B): angepasste Gewichte sind auf dem Blatt gekennzeichnet -->
+                      {#if suit.customWeights}<span class="suit-custom" data-testid="report-suitability-custom">{t('adjusted weighting')}</span>{/if}
                       <span class="suit-data">{t('Data {pct}', { pct: suitPct(suit.dataBasis) })}</span>
                       {#if suit.score === null}<span class="suit-reason">{blockText(suit.blocks)}</span>{/if}
                     </div>
@@ -845,7 +847,7 @@
                     </section>
                     <section class="blk">
                       <p class="hint small">{t('Orientation for project development from public data. Does not replace an expert report, a valuation or information from the authorities.')}</p>
-                      <p class="hint small">{t('Standard weighting (not adjustable yet). Missing data is left out of the weighting and named.')} {t('Method revision {n}, as of {date}.', { n: suitData.revision, date: suitDate(suitData.computedAt) })}</p>
+                      <p class="hint small">{weightingNote(suit)} {t('Method revision {n}, as of {date}.', { n: suitData.revision, date: suitDate(suitData.computedAt) })}</p>
                       <p class="hint small suit-src">{t('Sources')}: {suitSources.join(' · ')}</p>
                     </section>
                   </div>
@@ -1480,6 +1482,13 @@
   .suit-score {
     font: 500 40px/1 var(--font-family-mono);
     color: var(--tinte);
+  }
+  .suit-custom {
+    padding: 2px 10px;
+    border: 1px solid var(--ui-line-strong);
+    border-radius: 999px;
+    font-size: 13px;
+    color: var(--tinte-2);
   }
   .suit-data {
     margin-left: auto;

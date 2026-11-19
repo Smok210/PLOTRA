@@ -10,8 +10,11 @@
 // zeichnen (SiteMapEdits).
 import type { LonLat, PoiCategory, PoiGroup, SiteSource } from './siteAnalysis.svelte';
 
-/** Version des Plans; erhöhen, wenn sich Berechnung oder Format ändern (gespeicherte Pläne werden dann neu berechnet) */
-export const SITE_MAP_REVISION = 4;
+/**
+ * Version des Plans; erhöhen, wenn sich Berechnung oder Format ändern (gespeicherte Pläne werden dann neu berechnet).
+ * Revision 5 (Eignungsprofil Stufe 5): Zielkategorie Gastronomie (gastro, Thema Freizeit).
+ */
+export const SITE_MAP_REVISION = 5;
 
 /** Ausschnitt des Plans um das Grundstück (m) */
 export const SITE_MAP_RADIUS = 1600;

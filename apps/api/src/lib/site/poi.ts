@@ -44,6 +44,7 @@ export const CATEGORY_GROUP: Record<PoiCategory, PoiGroup> = {
   playground: 'leisure',
   sport: 'leisure',
   culture: 'leisure',
+  gastro: 'leisure',
   park: 'green',
   forest: 'green',
   water: 'green',
@@ -62,7 +63,7 @@ export function overpassQuery([lon, lat]: LonLat): string {
   const g = `(around:${GREEN_RADIUS_M},${lat},${lon})`;
   return `[out:json][timeout:40];
 (
- nwr${a}[amenity~"^(kindergarten|childcare|school|pharmacy|doctors|clinic|hospital|theatre|cinema|library|community_centre|arts_centre|car_sharing)$"];
+ nwr${a}[amenity~"^(kindergarten|childcare|school|pharmacy|doctors|clinic|hospital|theatre|cinema|library|community_centre|arts_centre|car_sharing|restaurant|cafe|fast_food|bar|pub)$"];
  nwr${a}[shop~"^(supermarket|bakery|chemist)$"];
  nwr${a}[leisure~"^(playground|sports_centre|swimming_pool|sports_hall|stadium|pitch)$"];
  nwr${a}[healthcare=doctor];
@@ -164,6 +165,8 @@ export function classifyPoi(t: Record<string, string>): PoiCategory | null {
   if (am === 'hospital') return 'hospital';
   if (am === 'theatre' || am === 'cinema' || am === 'library' || am === 'community_centre' || am === 'arts_centre') return 'culture';
   if (am === 'car_sharing') return 'carsharing';
+  // Stufe 5 (Eignungsprofil): Gastronomie; Kantinen, Nachtclubs, Biergärten und Eisdielen zählen nicht
+  if (am === 'restaurant' || am === 'cafe' || am === 'fast_food' || am === 'bar' || am === 'pub') return t.access === 'private' ? null : 'gastro';
   if (t.shop === 'supermarket') return 'supermarket';
   if (t.shop === 'bakery') return 'bakery';
   if (t.shop === 'chemist') return 'drugstore';

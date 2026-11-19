@@ -34,6 +34,8 @@ export type PoiCategory =
   | 'playground'
   | 'sport'
   | 'culture'
+  /** Stufe 5 (Eignungsprofil): Restaurant, Café, Imbiss, Bar, Kneipe (amenity=restaurant/cafe/fast_food/bar/pub) */
+  | 'gastro'
   | 'park'
   | 'forest'
   | 'water';

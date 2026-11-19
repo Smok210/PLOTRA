@@ -34,6 +34,7 @@ export type PoiCategory =
   | 'playground'
   | 'sport'
   | 'culture'
+  | 'gastro'
   | 'park'
   | 'forest'
   | 'water';
@@ -127,6 +128,7 @@ export function categoryLabel(c: PoiCategory): string {
     playground: t('Playground'),
     sport: t('Sports facility'),
     culture: t('Culture & community'),
+    gastro: t('Restaurants & cafés'),
     park: t('Park'),
     forest: t('Forest'),
     water: t('Water')
@@ -152,6 +154,7 @@ export const CATEGORY_MARK: Record<PoiCategory, string> = {
   playground: 'SP',
   sport: 'Sp',
   culture: 'Ku',
+  gastro: 'Ga',
   park: 'P',
   forest: 'W',
   water: 'G'

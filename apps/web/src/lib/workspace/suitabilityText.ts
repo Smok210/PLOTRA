@@ -3,10 +3,36 @@
 import { t } from '../i18n/index.svelte';
 import { formatNumber } from '../util/math';
 import { categoryLabel, formatDistance } from './siteAnalysis.svelte';
-import type { ChecklistGroup, ChecklistItemId, ChecklistStatus, CriterionId, MissingReason, SubAreaId, SuitabilityBlock, SuitabilityCriterion, SuitabilityProfileId } from './suitabilityTypes';
+import type { ChecklistGroup, ChecklistItemId, ChecklistStatus, CriterionId, MissingReason, SubAreaId, SuitabilityBlock, SuitabilityCriterion, SuitabilityProfile, SuitabilityProfileId } from './suitabilityTypes';
 
 export function profileLabel(p: SuitabilityProfileId): string {
-  return { family: t('Residential – family'), compact: t('Residential – compact'), senior: t('Residential – seniors') }[p];
+  return { family: t('Residential – family'), compact: t('Residential – compact'), senior: t('Residential – seniors'), office: t('Office / commercial'), mixed: t('Mixed use') }[p];
+}
+
+/** Hinweis zur Gewichtung unter Profil und auf dem Berichtsblatt (Stufe 5, Entscheidung B: angepasste Gewichte sind gekennzeichnet) */
+export function weightingNote(p: Pick<SuitabilityProfile, 'customWeights'>): string {
+  return p.customWeights
+    ? t('Adjusted weighting – scores are not comparable with the standard profile of other projects. Missing data is left out of the weighting and named.')
+    : t('Standard weighting. Missing data is left out of the weighting and named.');
+}
+
+/**
+ * Gewichte einer Ebene auf 100 normieren (ganze Zahlen, Summe 100, größte Reste) – dieselbe Rechnung wie der Server
+ * (suitability.ts normalizeWeights), damit der Anteil beim Verstellen sofort stimmt
+ */
+export function normalizeWeights(input: readonly number[]): number[] {
+  const sum = input.reduce((a, b) => a + Math.max(0, b), 0);
+  if (!(sum > 0)) return input.map(() => 0);
+  const exact = input.map((w) => (Math.max(0, w) * 100) / sum);
+  const out = exact.map(Math.floor);
+  let rest = 100 - out.reduce((a, b) => a + b, 0);
+  const order = exact.map((e, i) => ({ i, f: e - Math.floor(e) })).sort((a, b) => b.f - a.f || a.i - b.i);
+  for (const { i } of order) {
+    if (rest <= 0) break;
+    out[i]!++;
+    rest--;
+  }
+  return out;
 }
 
 export function subAreaLabel(a: SubAreaId): string {
@@ -30,6 +56,14 @@ export function criterionLabel(id: CriterionId): string {
       return categoryLabel(id);
     case 'school_route':
       return t('Safe route to primary school');
+    case 'gastro':
+      return t('Restaurants and cafés within 500 m');
+    case 'gradient':
+      return t('Gradient on everyday routes');
+    case 'road_access':
+      return t('Access to main roads');
+    case 'ground_floor':
+      return t('Ground-floor footfall (main axis)');
     case 'transit_frequency':
       return t('Public transport frequency');
     case 'sun_march':
@@ -146,7 +180,8 @@ export function missingLabel(r: MissingReason): string {
     'no-crossing-data': t('crossing data missing (plan file not yet rebuilt)'),
     'no-timetable': t('timetable data missing'),
     'no-buildings': t('no neighbouring buildings loaded'),
-    'partial-coverage': t('service covers only part of the state – no hit is not an all-clear')
+    'partial-coverage': t('service covers only part of the state – no hit is not an all-clear'),
+    'no-gastro-data': t('restaurant data missing (POI file not yet rebuilt)')
   }[r];
 }
 
@@ -202,7 +237,8 @@ export function criterionValue(c: SuitabilityCriterion): string {
   switch (c.unit) {
     case 'm':
       if (c.id === 'seveso') return c.value === null ? t('none within 3 km') : dist(c.value);
-      if (c.id === 'plot_width' || c.id === 'frontage') return c.value === null ? '–' : `${formatNumber(c.value, 0)} m`;
+      if (c.id === 'plot_width' || c.id === 'frontage' || c.id === 'ground_floor') return c.value === null ? '–' : `${formatNumber(c.value, 0)} m`;
+      if (c.id === 'road_access') return c.value === null ? '–' : c.value === 0 ? t('at the site boundary') : dist(c.value);
       return c.value === null ? '–' : `${formatNumber(Math.max(1, Math.round(c.target?.minutes ?? walkMin(c.value))), 0)} min · ${dist(c.value)}`;
     case 'db':
       if (c.value === null) return '–';
@@ -223,9 +259,12 @@ export function criterionValue(c: SuitabilityCriterion): string {
         const secured = Number(c.note?.secured ?? 0);
         return t('{u} unsecured, {s} secured crossings', { u: c.value, s: secured });
       }
+      if (c.id === 'gastro') return c.value === null ? '–' : t('{n} places', { n: c.value });
       return c.value === null ? '–' : t('{n} shops', { n: c.value });
     case 'perhour':
       return c.value === null ? '–' : t('{n} departures/h', { n: formatNumber(c.value, Number.isInteger(c.value) ? 0 : 1) });
+    case 'percent':
+      return c.value === null ? '–' : t('max. {p} %', { p: formatNumber(c.value, 1) });
     case 'depth':
       return c.valueClass === 'none' || c.value === null ? t('under 10 cm') : `${formatNumber(c.value * 100, 0)} cm`;
     case 'index': {
@@ -240,7 +279,32 @@ export function criterionValue(c: SuitabilityCriterion): string {
 }
 
 /** Zusatz unter dem Kriterium: Ziel bzw. Haltestelle, Lärmkarten-Abdeckung, ruhige Seite, Kennzahlen */
+/** Ziele der Steigung (Reihenfolge der Anzeige) */
+const GRADIENT_TARGETS = ['gp', 'pharmacy', 'supermarket', 'stop'] as const;
+function gradientTargetLabel(k: (typeof GRADIENT_TARGETS)[number]): string {
+  return k === 'stop' ? t('Public transport stop') : categoryLabel(k);
+}
+
 export function criterionDetail(c: SuitabilityCriterion): string {
+  // Stufe 5
+  if (c.id === 'gastro' && !c.missing && c.note) {
+    const p: string[] = [];
+    if (c.note.nearestM !== undefined) p.push(t('nearest {d}', { d: dist(Number(c.note.nearestM)) }) + (c.target?.name ? `: ${c.target.name}` : ''));
+    p.push(t('restaurants, cafés, snack bars, bars and pubs within {d} walk', { d: dist(Number(c.note.walkM ?? 500)) }));
+    return p.join(' · ');
+  }
+  if (c.id === 'gradient' && !c.missing && c.note) {
+    const p = GRADIENT_TARGETS.filter((k) => c.note![`grade_${k}`] !== undefined).map((k) => `${gradientTargetLabel(k)} ${formatNumber(Number(c.note![`grade_${k}`]), 1)} %`);
+    const parts = [p.join(' · ')];
+    parts.push(t('steepest {w} m section, climb up to {m} m; DIN 18040: ramps at most 6 %', { w: Number(c.note.window ?? 50), m: formatNumber(Number(c.note.climb ?? 0), 0) }));
+    return parts.filter(Boolean).join(' · ');
+  }
+  if (c.id === 'road_access' && !c.missing && c.note?.name) return String(c.note.name);
+  if (c.id === 'ground_floor' && !c.missing && c.note) {
+    const p = [t('main road {a} m, collector road {b} m (counted half)', { a: formatNumber(Number(c.note.arterial ?? 0), 0), b: formatNumber(Number(c.note.collector ?? 0), 0) })];
+    if (c.note.street) p.push(String(c.note.street));
+    return p.join(' · ');
+  }
   if (c.target?.name && c.id !== 'school_route') return c.target.name;
   if (c.id === 'stop' && c.note?.name) return String(c.note.name);
   if ((c.id === 'noise_lden' || c.id === 'noise_lnight') && !c.missing) {
@@ -336,6 +400,8 @@ export function curveText(c: SuitabilityCriterion): string {
         return formatNumber(x, 1);
       case 'perhour':
         return `${formatNumber(x, 0)}/h`;
+      case 'percent':
+        return `${formatNumber(x, 0)} %`;
       case 'deg':
         return `${formatNumber(x, 0)}°`;
       default:

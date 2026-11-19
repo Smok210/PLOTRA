@@ -72,6 +72,7 @@ export const CATEGORY_ICON: Record<PoiCategory, string> = {
   playground: 'play',
   sport: 'sport',
   culture: 'culture',
+  gastro: 'cup',
   park: 'tree',
   forest: 'forest',
   water: 'water'

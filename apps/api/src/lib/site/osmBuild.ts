@@ -15,7 +15,7 @@ import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
 import Database from 'better-sqlite3';
 import type { AppConfig } from '../../config.js';
-import { importGeojsonSeq, openOsmDb, osmDbPath, OSM_DB_VERSION, type ImportStats } from './osmDb.js';
+import { importGeojsonSeq, openOsmDb, osmDbPath, osmIncomplete, OSM_DB_VERSION, type ImportStats } from './osmDb.js';
 import { importPlanGeojsonSeq, importPlanRoutesOpl, openPlanDb, planDbPath, planIncomplete, PLAN_DB_VERSION, PLAN_OSMIUM_FILTERS, type PlanImportStats, type RouteImportStats } from './planDb.js';
 
 export const DEFAULT_PBF_URL = 'https://download.geofabrik.de/europe/germany-latest.osm.pbf';
@@ -23,6 +23,8 @@ export const DEFAULT_PBF_URL = 'https://download.geofabrik.de/europe/germany-lat
 /** Filter für osmium tags-filter – dieselben Themen wie die Overpass-Abfrage in poi.ts */
 export const OSMIUM_FILTERS = [
   'nwr/amenity=kindergarten,childcare,school,pharmacy,doctors,clinic,hospital,theatre,cinema,library,community_centre,arts_centre,car_sharing',
+  // Gastronomie (Eignungsprofil Stufe 5): ältere Dateien ohne meta.gastro baut die nächste Nacht neu (osmIncomplete)
+  'nwr/amenity=restaurant,cafe,fast_food,bar,pub',
   'nwr/healthcare=doctor',
   'nwr/shop=supermarket,bakery,chemist',
   'nwr/leisure=playground,sports_centre,swimming_pool,sports_hall,stadium,pitch,park,garden',
@@ -137,7 +139,9 @@ export function buildOsmDb(cfg: Pick<AppConfig, 'filesDir'>, opts: BuildOptions 
       const lastModified = await remoteDate(url);
       const isCurrent = (meta: Record<string, string> | undefined, version: number) =>
         !!meta && !!lastModified && meta.lastModified === lastModified && Number(meta.version) === version;
-      const wantPois = opts.only !== 'plan' && (opts.force || !isCurrent(openOsmDb(file)?.meta, OSM_DB_VERSION));
+      // Ziel-Datei ohne Gastronomie (vor Stufe 5 gebaut) gilt als veraltet, auch bei unverändertem Auszug
+      const poisMeta = openOsmDb(file)?.meta;
+      const wantPois = opts.only !== 'plan' && (opts.force || !isCurrent(poisMeta, OSM_DB_VERSION) || osmIncomplete(poisMeta));
       // Plan-Datei ohne Linien-Import, Löcher oder Querungshilfen (älterer Aufbau) gilt als veraltet, auch bei unverändertem Auszug
       const planMeta = openPlanDb(planFile)?.meta;
       const wantPlan = opts.only !== 'pois' && (opts.force || !isCurrent(planMeta, PLAN_DB_VERSION) || planIncomplete(planMeta));
@@ -221,8 +225,9 @@ export function scheduleOsmRefresh(cfg: Pick<AppConfig, 'filesDir' | 'offlineLay
     const plan = openPlanDb(planDbPath(cfg)); // null auch bei alter Formatversion
     const built = h ? Date.parse(h.meta.builtAt ?? '') : NaN;
     const hour = new Date().getHours();
-    // Plan-Datei ohne ÖPNV-Linien, Löcher oder Querungshilfen (vor dem Linien-Import bzw. vor dem 19.11.2026 gebaut): in der nächsten Nacht neu bauen
-    const incomplete = !!plan && planIncomplete(plan.meta) && hour >= 3 && hour < 5;
+    // Plan-Datei ohne ÖPNV-Linien, Löcher oder Querungshilfen bzw. Ziel-Datei ohne Gastronomie (vor dem 19.11.2026 gebaut): in
+    // der nächsten Nacht neu bauen
+    const incomplete = ((!!plan && planIncomplete(plan.meta)) || (!!h && osmIncomplete(h.meta))) && hour >= 3 && hour < 5;
     const due = !h || !plan || incomplete || (Date.now() - built > 7 * 24 * 3600_000 && hour >= 3 && hour < 5);
     if (due)
       void buildOsmDb(cfg).catch((e) => {
