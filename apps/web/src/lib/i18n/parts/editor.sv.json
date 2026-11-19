@@ -337,6 +337,7 @@
   "Area of the room recalculated from the walls ({delta} m² compared with the calculated plan).": "Rummets area omräknad utifrån väggarna ({delta} m² jämfört med den beräknade planen).",
   "Door moved by {d} m.": "Dörren flyttad {d} m.",
   "Furniture moved along with the wall: {n}.": "Möbler flyttade med väggen: {n}.",
+  "Furniture rearranged: {n}.": "Möbler omplacerade: {n}.",
   "Door narrowed ({from} → {to} m).": "Dörren smalare ({from} → {to} m).",
   "Window moved by {d} m.": "Fönstret flyttat {d} m.",
   "Window adjusted ({from} → {to} m).": "Fönstret anpassat ({from} → {to} m).",

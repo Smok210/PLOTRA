@@ -337,6 +337,7 @@
   "Area of the room recalculated from the walls ({delta} m² compared with the calculated plan).": "Oppervlakte van de ruimte opnieuw berekend uit de wanden ({delta} m² ten opzichte van het berekende plan).",
   "Door moved by {d} m.": "Deur {d} m verschoven.",
   "Furniture moved along with the wall: {n}.": "Meubels meeverplaatst met de wand: {n}.",
+  "Furniture rearranged: {n}.": "Meubels herschikt: {n}.",
   "Door narrowed ({from} → {to} m).": "Deur smaller ({from} → {to} m).",
   "Window moved by {d} m.": "Raam {d} m verschoven.",
   "Window adjusted ({from} → {to} m).": "Raam aangepast ({from} → {to} m).",

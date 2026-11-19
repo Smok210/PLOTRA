@@ -8,7 +8,9 @@
 //
 //   Türen   auf derselben Wand zur nächsten Lage mit Pfeilern (MIN_PIER_M zu Wandenden, anstoßenden Wänden, anderen Öffnungen), die
 //           dieselben Räume verbindet; sonst die nächstkleinere Katalogbreite bis zur lichten Mindestbreite (innen 0,80 m, Eingang
-//           0,90 m wie design.doorClear des Generators). Anschlag und Aufschlag bleiben. Sonst bleibt sie (Befund wie bisher).
+//           0,90 m wie design.doorClear des Generators; nie unter die bisherige lichte Breite, soweit sie bis 0,90 m reicht).
+//           In dieser Reihenfolge zählt zuerst die nächste Lage, an der die Tür frei von Möbeln ist (planFit.ts doorFit), dann die
+//           nächste gültige. Anschlag und Aufschlag bleiben. Sonst bleibt sie (Befund wie bisher).
 //   Fenster nach der Generatorregel (planOpening.ts windowSlots) im Abschnitt seines Raums, ohne über andere Öffnungen zu springen:
 //           (a) auf dem Achsraster (sonst Feinraster 125 mm) verschieben, Breite behalten; (b) nächstkleinere Okta-Breite auf dem Raster;
 //           dann dasselbe nur mit den Pfeilern des Editors, dann im Nachbarabschnitt (Raum derselben Wohnung). Passt es nirgends und
@@ -28,11 +30,14 @@ import {
 export interface PlanAdjustment {
   /** Nummer der Operation in `ops` */
   op: number;
-  /** 'furniture': Sammelzeile für die Möbel, die der Wand gefolgt sind (planCarry.ts; id leer, Zahl in `count`) */
+  /**
+   * 'furniture': Sammelzeile für die Möbel, die der Wand gefolgt sind (planCarry.ts, change 'moved') bzw. die für eine Tür oder aus
+   * einer Wand umgestellt wurden (planFit.ts, change 'rearranged'); id leer, Zahl in `count`
+   */
   kind: 'door' | 'window' | 'furniture';
   id: string;
-  change: 'moved' | 'resized' | 'added' | 'removed';
-  /** Zahl der mitgeführten Möbel (nur 'furniture') */
+  change: 'moved' | 'resized' | 'added' | 'removed' | 'rearranged';
+  /** Zahl der mitgeführten bzw. umgestellten Möbel (nur 'furniture') */
   count?: number;
   /** Verschiebung der Mitte längs der Wand (m) */
   delta?: number;
@@ -47,6 +52,8 @@ export interface PlanAdjustment {
 const DOOR_CLEAR_MIN = { entrance: 0.9, interior: 0.8 } as const;
 const r3 = (n: number): number => Math.round(n * 1000) / 1000;
 const EPS = 1e-6;
+/** Raster der Suche nach einer Türlage frei von Möbeln (m) */
+const FIT_STEP_M = 0.05;
 /** Verschlechterung, ab der nachgeführt wird (m) */
 const WORSE_M = 1e-4;
 
@@ -142,6 +149,11 @@ export interface AdjustInput {
   splitRooms: readonly string[];
   before: OpeningState;
   op: number;
+  /**
+   * Prüfer für die Lage einer Tür (planFit.ts doorFit): true, wenn die Tür dort frei von Möbeln ist. Ohne Prüfer gilt die nächste
+   * gültige Lage wie bisher.
+   */
+  doorFit?: (d: FpModelDoor) => boolean;
 }
 
 /**
@@ -220,11 +232,13 @@ export function adjustOpenings(inp: AdjustInput): { adjusted: PlanAdjustment[]; 
   for (const d of doors) {
     const b = prior(d);
     let want = b && moved(d) ? b.rooms : d.rooms;
-    let r = placeDoor(part, units, d, want);
+    // Prüfling mit dem Aufschlag, den die Tür nach dem Nachführen hat
+    const fit = inp.doorFit ? (want === d.rooms || !b ? inp.doorFit : (x: FpModelDoor) => inp.doorFit!({ ...x, rooms: [b.rooms[0], b.rooms[1]], swingInto: b.swingInto })) : undefined;
+    let r = placeDoor(part, units, d, want, fit);
     // die bisherigen Räume bieten keinen Platz mehr: Innentür wenigstens aus der Wand heraus, zu den Räumen an ihrer jetzigen Lage.
     // Wohnungs- und Treppenhaustüren nie (sonst führte der Zugang still in einen anderen Raum, z. B. den Abstellraum): Befund bleibt
     const access = d.kind === 'wohnungseingang' || d.kind === 'treppenhaus';
-    if (!r && !access && want !== d.rooms && worse(d.id, doorDeficit(part, d, dj))) { want = d.rooms; r = placeDoor(part, units, d, want); }
+    if (!r && !access && want !== d.rooms && worse(d.id, doorDeficit(part, d, dj))) { want = d.rooms; r = placeDoor(part, units, d, want, inp.doorFit); }
     // Zugangstür, über die eine Wand gewandert ist (sie führte in einen anderen Raum bzw. die Wand stünde in ihr) und die nicht
     // ausweichen kann: Operation ablehnen. wall.move begrenzt den Bereich vorher (planWall.ts wallMoveRange), node.move nicht.
     if (!r && access && crossed(d)) blocked ??= d.id;
@@ -291,9 +305,16 @@ export function adjustOpenings(inp: AdjustInput): { adjusted: PlanAdjustment[]; 
   return { adjusted, walls, ...(blocked ? { blocked } : {}) };
 }
 
-/** kleinste zulässige Rohbaubreite einer Tür (Katalog DIN 18100, lichte Mindestbreite) */
+/**
+ * kleinste zulässige Rohbaubreite einer Tür (Katalog DIN 18100): lichte Mindestbreite 0,80 m (innen) bzw. 0,90 m (Eingang), aber nie
+ * schmaler als die bisherige lichte Breite, soweit diese bis 0,90 m reicht – eine breitere Tür hat der Generator bewusst gewählt
+ * (barrierefrei R: design.doorClear.interiorR). Das Modell trägt keinen Barrierefrei-Modus der Wohnung (der Modus des Editors ist
+ * nur Prüfoption), daher gilt die Breite der Tür vor der Operation als Vorgabe.
+ */
 function minDoorWidth(d: FpModelDoor): number {
-  const clear = d.kind === 'innen' ? DOOR_CLEAR_MIN.interior : DOOR_CLEAR_MIN.entrance;
+  const base = d.kind === 'innen' ? DOOR_CLEAR_MIN.interior : DOOR_CLEAR_MIN.entrance;
+  const own = d.clearWidth && d.clearWidth > 0 ? d.clearWidth : d.width - DOOR_FRAME_M;
+  const clear = Math.max(base, Math.min(own, DOOR_CLEAR_MIN.entrance));
   return DOOR_WIDTHS.find((w) => w - DOOR_FRAME_M >= clear - EPS) ?? DOOR_WIDTHS[DOOR_WIDTHS.length - 1]!;
 }
 /** kleinste Breite, auf die eine Tür beim Nachführen schrumpfen darf (für die Vorprüfung von node.move) */
@@ -302,9 +323,10 @@ export const doorMinWidth = (d: FpModelDoor): number => Math.min(d.width, minDoo
 /**
  * nächste gültige Lage einer Tür auf ihrer Wand, die dieselben Räume verbindet: zuerst in ihrer Breite mit Pfeilern auch zu anstoßenden
  * Wänden (freeSlots), dann nur mit den Pfeilern der Prüfung (Wandenden, andere Öffnungen; anstoßende Wände nicht überdeckt), dann mit
- * den nächstkleineren Katalogbreiten; null, wenn es keine gibt
+ * den nächstkleineren Katalogbreiten; null, wenn es keine gibt. Mit `fit` (planFit.ts) gilt in derselben Reihenfolge die nächste Lage,
+ * an der die Tür frei von Möbeln ist (Raster FIT_STEP_M); gibt es keine, die nächste gültige.
  */
-function placeDoor(part: FpModel, units: readonly FpUnit[], d: FpModelDoor, rooms: readonly (string | null)[]): { t: number; width: number } | null {
+function placeDoor(part: FpModel, units: readonly FpUnit[], d: FpModelDoor, rooms: readonly (string | null)[], fit?: (d: FpModelDoor) => boolean): { t: number; width: number } | null {
   const want = new Set(rooms.filter((r): r is string => !!r));
   const sameRooms = (t: number): boolean => {
     for (const s of [1, -1] as const) {
@@ -317,22 +339,41 @@ function placeDoor(part: FpModel, units: readonly FpUnit[], d: FpModelDoor, room
   const lenient = doorSlots(part, d.wallId, new Set([d.id]));
   const min = minDoorWidth(d);
   const widths = [d.width, ...[...DOOR_WIDTHS].filter((w) => w < d.width - EPS && w >= min - EPS).sort((a, b) => b - a)];
+  let first: { t: number; width: number } | null = null;
+  const tried = new Set<string>();
   for (const width of widths) {
     for (const slots of [strict, lenient]) {
       const h = width / 2;
       let best: number | null = null;
+      const more: number[] = [];
       for (const [a, b] of slots) {
         if (b - a < width - EPS) continue;
         const lo = Math.ceil((a + h) * 1000) / 1000, hi = Math.floor((b - h) * 1000) / 1000;
         if (hi < lo) continue;
         const c = Math.max(lo, Math.min(hi, r3(d.t)));
+        if (fit) {
+          more.push(c, lo, hi);
+          for (let k = 1; c - k * FIT_STEP_M >= lo - EPS || c + k * FIT_STEP_M <= hi + EPS; k++) more.push(r3(c - k * FIT_STEP_M), r3(c + k * FIT_STEP_M));
+        }
         if (!sameRooms(c)) continue;
         if (best === null || Math.abs(c - d.t) < Math.abs(best - d.t) - EPS) best = c;
       }
-      if (best !== null) return { t: best, width };
+      if (best !== null) first ??= { t: best, width };
+      if (!fit) { if (first) return first; continue; }
+      // Lagen frei von Möbeln: nächste zuerst
+      const pool = [...slots].filter(([a, b]) => b - a >= width - EPS).map(([a, b]): [number, number] => [Math.ceil((a + h) * 1000) / 1000, Math.floor((b - h) * 1000) / 1000]);
+      const ts = [...new Set(more)].filter((t) => pool.some(([lo, hi]) => t >= lo - EPS && t <= hi + EPS)).sort((x, y) => Math.abs(x - d.t) - Math.abs(y - d.t) || x - y);
+      for (const t of ts) {
+        const key = `${width}|${t}`;
+        if (tried.has(key)) continue;
+        tried.add(key);
+        if (!sameRooms(t)) continue;
+        const clearWidth = Math.abs(width - d.width) > EPS ? r3(width - DOOR_FRAME_M) : d.clearWidth;
+        if (fit({ ...d, t, width, clearWidth })) return { t, width };
+      }
     }
   }
-  return null;
+  return first;
 }
 
 /** freie Abschnitte für die Kanten einer Tür wie die Prüfung (TUER-AUSSERHALB/-PFEILER): Pfeiler zu Wandenden und Öffnungen, anstoßende Wände nicht überdeckt */
