@@ -8,7 +8,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { polygonArea, polygonInside, removeEars, type V } from '../src/geometry.js';
-import { run } from './helpers.js';
+import { generateOnParcel } from '../src/index.js';
+import { makeZone, run } from './helpers.js';
 
 // Zone in Zonenkoordinaten: rund 137 × 53 m, links abgeschrägt, oben eine 6 × 6 m große Ausbuchtung (Zufahrt zur Straße)
 const COTTA: V[] = [
@@ -63,5 +64,17 @@ describe('Selbstblockade des Generators', () => {
     const maxFloors = (x: typeof low) => Math.max(...x.buildings.flatMap((b) => (b.detailing.type === 'detailed' ? b.detailing.blocks.map((bl) => bl.numberOfFloors) : [0])));
     expect(maxFloors(low)).toBeGreaterThan(maxFloors(high));
     for (const x of [low, high]) expect(Math.abs(x.far - 1.5)).toBeLessThan(0.15);
+  });
+
+  it('Tiefgarage: kein Abbruch der Generierung, wenn polygon-clipping an fast gleichen Punkten scheitert („Unable to find segment … in SweepLine tree“)', () => {
+    const inputs = { ...SETBACKS, pointHouseBuildings: false, slabBuildings: false, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: false, averageNumberOfFloorsMin: 5, averageNumberOfFloorsMax: 5, maxHeight: 20, targetFloorAreaRatio: 1.4, plannedParking: true, parkingSolution: ['undergroundParking' as const], targetParkingRatio: 1 };
+    let garages = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const zone = makeZone(COTTA, 68.87);
+      const r = generateOnParcel({ generativeZone: zone, inputs, plotraObjects: [], seed: seed * 7919, variation: 0.12 });
+      expect(r.success).toBe(true);
+      if (r.plotraObjects.some((o) => o.type === 'parking')) garages++;
+    }
+    expect(garages).toBeGreaterThanOrEqual(10);
   });
 });
