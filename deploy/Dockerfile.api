@@ -4,15 +4,18 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/engine/package.json packages/engine/
 COPY packages/floorplan/package.json packages/floorplan/
+COPY packages/planedit/package.json packages/planedit/
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 RUN npm ci --no-audit --no-fund
 COPY packages/engine packages/engine
 COPY packages/floorplan packages/floorplan
+# gemeinsamer Kern des Grundriss-Editors (Dok. 57 E4): der Server rechnet Bearbeitungen damit nach
+COPY packages/planedit packages/planedit
 COPY apps/api apps/api
-RUN npm run build -w packages/engine && npm run build -w packages/floorplan && npm run build -w apps/api \
+RUN npm run build -w packages/engine && npm run build -w packages/floorplan && npm run build -w packages/planedit && npm run build -w apps/api \
  && npm prune --omit=dev --no-audit --no-fund \
- && mkdir -p packages/engine/node_modules packages/floorplan/node_modules apps/api/node_modules
+ && mkdir -p packages/engine/node_modules packages/floorplan/node_modules packages/planedit/node_modules apps/api/node_modules
 
 FROM node:24-bookworm-slim
 ENV NODE_ENV=production PORT=8787 DB_PATH=/data/data.sqlite FILES_DIR=/data/files TRUST_PROXY=1 SEED_ON_START=false
@@ -22,11 +25,14 @@ COPY --from=build /app/node_modules node_modules
 # paketeigene Abhängigkeiten (z. B. zod 4 im Generator, zod 3 in der API)
 COPY --from=build /app/packages/engine/node_modules packages/engine/node_modules
 COPY --from=build /app/packages/floorplan/node_modules packages/floorplan/node_modules
+COPY --from=build /app/packages/planedit/node_modules packages/planedit/node_modules
 COPY --from=build /app/apps/api/node_modules apps/api/node_modules
 COPY --from=build /app/packages/engine/package.json packages/engine/
 COPY --from=build /app/packages/engine/dist packages/engine/dist
 COPY --from=build /app/packages/floorplan/package.json packages/floorplan/
 COPY --from=build /app/packages/floorplan/dist packages/floorplan/dist
+COPY --from=build /app/packages/planedit/package.json packages/planedit/
+COPY --from=build /app/packages/planedit/dist packages/planedit/dist
 COPY --from=build /app/apps/api/package.json apps/api/
 COPY --from=build /app/apps/api/dist apps/api/dist
 COPY --from=build /app/apps/api/scripts apps/api/scripts

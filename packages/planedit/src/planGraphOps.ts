@@ -1,0 +1,360 @@
+// Grundriss-Editor E2 (Dok. 57 §2): die Wand-Operationen des Editors auf dem Wandgraphen (lib/planGraph). Die Räume werden aus den
+// Wänden abgeleitet statt je Operation per Polygonverknüpfung gepflegt.
+//
+//   wall.move   Kette parallel verschieben (Grenzen wie bisher: planWall.ts wallChain/wallMoveRange)
+//   wall.remove Innenwand löschen (Räume verschmelzen)
+//   wall.add    Raum mit einer Wand durch Punkt und Winkel teilen (Sehne der lichten Fläche, Enden T-Stoß)
+//   wall.draw   freie Wand von a nach b, beliebiger Winkel, T-Anschluss oder freies Ende (E3-Werkzeuge setzen darauf auf)
+//   wall.split  Wand teilen (w12 → w12.1, w12.2)
+//   node.move   Knoten verschieben (Wände drehen bzw. strecken sich)
+//
+// Teilen/Verbinden von Räumen ergibt sich aus dem Flächenvergleich (planGraph/sync.ts), der Wohnungstyp wird nachgezählt.
+
+import type { FpModel, FpModelDoor, FpModelPt, FpModelWall, FpUnit } from './floorPlanDto.js';
+import { wallEnds, wallsAt, hostOf, type WallGraph } from './planGraph/graph.js';
+import { faceAt, graphAndFaces, keyholeRing } from './planGraph/faces.js';
+import { addWall as gAddWall, moveChain, moveNode, removeWall as gRemoveWall, splitWall } from './planGraph/ops.js';
+import { applyGraphEdit, dtoRoomIndex, type GraphEditResult } from './planGraph/sync.js';
+import { dist, onSeg, segDist, sub, unit, type Pt } from './planGraph/geom.js';
+import { faceMoves, moveWall as legacyMoveWall, shiftFace, wallChain, wallMoveRange } from './planWall.js';
+import { addWall as legacyAddWall, removeWall as legacyRemoveWall } from './planRoomEdit.js';
+import { clearGraphFailure, lastGraphFailure, setGraphFailure } from './planGraph/sync.js';
+import { matchRoom } from './planGraph/match.js';
+
+/** Stärke einer eingefügten Innenwand (wie die Ausbauwände des Generators) */
+export const NEW_WALL_M = 0.1;
+/** Tür in einer eingefügten Wand: Rohbaumaß und lichte Maße nach DIN 18100 (wie die Innentüren des Generators) */
+export const NEW_DOOR = { width: 0.885, height: 2.135, clearWidth: 0.81, clearHeight: 2.06 } as const;
+const PIER_M = 0.115;
+const r4 = (n: number): number => Math.round(n * 10000) / 10000;
+
+type Origin = { origin?: 'generator' | 'nutzer'; parent?: string };
+const isUserWall = (w: FpModelWall): boolean => (w as FpModelWall & Origin).origin === 'nutzer';
+
+export interface GraphOpOut { units: FpUnit[]; touched: string[]; res: GraphEditResult }
+
+/**
+ * Rechnet das Teilstück über den Wandgraphen? Ja, wenn jeder Wohnraum allein in einer Fläche liegt. Ob die Fläche zum Raum passt
+ * (lichte Fläche ohne Vorsatzschalen ≤ 1 dm² neben Modellfläche, Polygon der Variante oder Fläche zwischen den Wandkörpern,
+ * planGraph/match.ts), prüft jede Operation für die Räume, die sie ändert: weicht einer ab (ältere Pläne mit Lücken im Modell),
+ * rechnen die bisherigen Wand-Operationen dort mit Polygonen (planWall.ts/planRoomEdit.ts), die neuen lehnen ab. Unveränderte Räume
+ * behalten ohnehin Polygon und Fläche des Generators.
+ */
+export function graphCapable(part: FpModel, units: readonly FpUnit[]): boolean {
+  return !graphMismatches(part, units).some((m) => m.why !== 'area');
+}
+
+/** Räume, die der Graph nicht wiedergibt (leer = Graph fähig), mit Grund – für Tests und Diagnose */
+export function graphMismatches(part: FpModel, units: readonly FpUnit[]): { roomId: string; why: 'noface' | 'shared' | 'area'; area?: number; ref?: number }[] {
+  const { faces } = graphAndFaces(part.walls as never);
+  const seen = new Set<unknown>();
+  const out: ReturnType<typeof graphMismatches> = [];
+  for (const r of part.rooms) {
+    if (!r.unitId) continue;
+    const f = faceAt(faces, r.at as Pt);
+    if (!f) { out.push({ roomId: r.id, why: 'noface' }); continue; }
+    if (seen.has(f)) { out.push({ roomId: r.id, why: 'shared' }); continue; }
+    seen.add(f);
+    const h = units.length ? dtoRoomIndex(units, part.frame, r.at as Pt) : null;
+    const m = matchRoom(part, r, f, h ? units[h.ui]!.rooms[h.ri]!.polygon : null, 0.01);
+    if (!m.ok) out.push({ roomId: r.id, why: 'area', area: m.area, ref: m.model });
+  }
+  return out;
+}
+
+/** Wand verschieben (Kette, Versatz längs der linken Normalen der Wand) */
+export function graphMoveWall(part: FpModel, units: FpUnit[], wallId: string, delta: number): GraphOpOut | null {
+  const chain = wallChain(part, wallId);
+  if (!Number.isFinite(delta)) return setGraphFailure('invalid');
+  if (!chain) return setGraphFailure(fixedReason(part, wallId));
+  const [lo, hi] = wallMoveRange(part, chain);
+  if (delta < lo - 1e-3 || delta > hi + 1e-3) return setGraphFailure('range');
+  if (Math.abs(delta) < 1e-6) return { units, touched: [], res: { units, touched: [], newRooms: [], merged: [], split: [] } };
+  const trenn = chain.ax.w.kind === 'trenn';
+  const outline = trenn ? (u: FpUnit) => (u.polygon.length >= 3 && faceMoves(u.polygon, part.frame, chain, 0) ? shiftFace(u.polygon, part.frame, chain, 0, delta) : u.polygon) : undefined;
+  const res = applyGraphEdit(part, units, (g) => moveChain(g, chain.ids, chain.n, delta), { newRoomId: `${wallId}~r`, keepRooms: true, ...(outline ? { outline } : {}) });
+  // Verschieben teilt und verbindet keine Räume
+  if (!res) return null;
+  if (res.merged.length || res.split.length) return setGraphFailure('topology');
+  return { units: res.units, touched: res.touched, res };
+}
+
+/** Grund, warum eine Wand fest ist (für Hinweise) */
+function fixedReason(part: FpModel, wallId: string): string {
+  const w = part.walls.find((x) => x.id === wallId);
+  if (!w) return 'invalid';
+  if (w.kind === 'kern' || w.kind === 'schacht') return 'fixed-core';
+  if (w.kind === 'aussen' && isFirewall(part, w)) return 'fixed-firewall';
+  if (w.kind === 'aussen' || w.kind === 'bruestung') return 'fixed-exterior';
+  return 'range';
+}
+
+/** löschbare Wand: Innenwand zwischen zwei Räumen derselben Wohnung bzw. eine vom Nutzer gezeichnete Innenwand */
+export function isRemovableWall(part: FpModel, wallId: string): boolean {
+  const w = part.walls.find((x) => x.id === wallId);
+  if (!w || w.kind !== 'innen' || !(w.thickness > 0)) return false;
+  if (isUserWall(w)) return true;
+  if (!w.roomLeft || !w.roomRight || w.roomLeft === w.roomRight) return false;
+  const rl = part.rooms.find((r) => r.id === w.roomLeft), rr = part.rooms.find((r) => r.id === w.roomRight);
+  return !!rl && !!rr && !!rl.unitId && rl.unitId === rr.unitId;
+}
+
+/** Wand löschen: angrenzende Räume verschmelzen (der größere bleibt) */
+export function graphRemoveWall(part: FpModel, units: FpUnit[], wallId: string): (GraphOpOut & { keptRoom: string | null; removedRoom: string | null }) | null {
+  if (!isRemovableWall(part, wallId)) return setGraphFailure('not-removable');
+  const res = applyGraphEdit(part, units, (g) => gRemoveWall(g, wallId), { newRoomId: `${wallId}~r` });
+  if (!res) return null;
+  if (res.split.length) return setGraphFailure('topology');
+  const m = res.merged[0];
+  return { units: res.units, touched: res.touched, res, keptRoom: m?.keep ?? null, removedRoom: m?.drop ?? null };
+}
+
+/** Raum mit einer neuen Innenwand teilen (bisheriges „Wand einfügen“): Punkt und Richtung (Grad, Modellrahmen) */
+export interface WallAddSpec { id: string; roomId: string; p: FpModelPt; angle: number; type?: string; label?: string; door?: boolean }
+
+/** Sehne eines Rings auf der Geraden p + s·u, die p enthält: [s0, s1] */
+function chordAt(L: readonly Pt[], p: Pt, u: Pt): [number, number] | null {
+  const n: Pt = [-u[1], u[0]];
+  const ss: number[] = [];
+  for (let i = 0; i < L.length; i++) {
+    const a = L[i]!, b = L[(i + 1) % L.length]!;
+    const oa = (a[0] - p[0]) * n[0] + (a[1] - p[1]) * n[1], ob = (b[0] - p[0]) * n[0] + (b[1] - p[1]) * n[1];
+    if (oa > 0 === ob > 0) continue;
+    const k = oa / (oa - ob);
+    const q: Pt = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+    ss.push((q[0] - p[0]) * u[0] + (q[1] - p[1]) * u[1]);
+  }
+  ss.sort((x, y) => x - y);
+  for (let i = 0; i + 1 < ss.length; i += 2) if (ss[i]! <= 1e-9 && ss[i + 1]! >= -1e-9) return [ss[i]!, ss[i + 1]!];
+  return null;
+}
+
+/** Endpunkte der Teilungswand: Sehne der lichten Fläche des Raums durch p in Richtung angle */
+export function wallAddLine(part: FpModel, spec: Pick<WallAddSpec, 'roomId' | 'p' | 'angle'>): { a: Pt; b: Pt } | null {
+  const mr = part.rooms.find((r) => r.id === spec.roomId);
+  if (!mr || !mr.unitId || !Number.isFinite(spec.angle) || !spec.p.every(Number.isFinite)) return null;
+  const f = faceAt(graphAndFaces(part.walls as never).faces, mr.at as Pt);
+  if (!f || !f.clear.length || !faceAt([f], spec.p as Pt)) return null;
+  const rad = (spec.angle * Math.PI) / 180;
+  const u: Pt = [Math.cos(rad), Math.sin(rad)];
+  const ch = chordAt(keyholeRing(f), spec.p as Pt, u);
+  if (!ch || ch[1] - ch[0] < 0.3) return null;
+  const P = (s: number): Pt => [spec.p[0] + u[0] * s, spec.p[1] + u[1] * s];
+  return { a: P(ch[0]), b: P(ch[1]) };
+}
+
+/** Raum mit einer Wand teilen; null, wenn die Wand den Raum nicht teilt */
+export function graphAddWall(part: FpModel, units: FpUnit[], spec: WallAddSpec): (GraphOpOut & { newRoom: string }) | null {
+  if (part.walls.some((w) => w.id === spec.id) || part.rooms.some((r) => r.id === `${spec.id}.r`) || part.doors.some((d) => d.id === `${spec.id}.d`)) return setGraphFailure('invalid');
+  const line = wallAddLine(part, spec);
+  if (!line) return setGraphFailure('nosplit');
+  const mr = part.rooms.find((r) => r.id === spec.roomId)!;
+  const out = graphDrawWall(part, units, { id: spec.id, a: line.a, b: line.b, door: spec.door, type: spec.type, label: spec.label, unitId: mr.unitId ?? undefined, strict: true });
+  if (!out) return null;
+  if (out.res.split.length !== 1 || out.res.split[0]!.from !== spec.roomId) return setGraphFailure('nosplit');
+  return { ...out, newRoom: out.res.split[0]!.to };
+}
+
+export interface WallDrawSpec { id: string; a: Pt; b: Pt; thickness?: number; door?: boolean; type?: string; label?: string; unitId?: string; /** streng ableiten (bisherige Operation mit Rückfall) */ strict?: boolean }
+
+/** freie Wand zeichnen (Herkunft Nutzer); teilt sie Räume, entstehen neue (`<id>.r`, `<id>.r2` …) */
+export function graphDrawWall(part: FpModel, units: FpUnit[], spec: WallDrawSpec): GraphOpOut | null {
+  if (part.walls.some((w) => w.id === spec.id) || part.doors.some((d) => d.id === `${spec.id}.d`)) return setGraphFailure('invalid');
+  const th = spec.thickness ?? NEW_WALL_M;
+  if (!(th > 0 && th <= 0.5) || ![...spec.a, ...spec.b].every(Number.isFinite)) return setGraphFailure('invalid');
+  // nur im Baukörper (Enden in einem Raum bzw. auf einer Wand)
+  if (!insideBuilding(part, spec.a) || !insideBuilding(part, spec.b)) return setGraphFailure('outside');
+  // Wohnung: Raum an der Mitte
+  const mid: Pt = [(spec.a[0] + spec.b[0]) / 2, (spec.a[1] + spec.b[1]) / 2];
+  let unitId = spec.unitId;
+  if (!unitId) {
+    const f = faceAt(graphAndFaces(part.walls as never).faces, mid);
+    unitId = (f ? part.rooms.find((r) => r.unitId && faceAt([f], r.at as Pt)) : undefined)?.unitId ?? undefined;
+  }
+  if (!unitId) return setGraphFailure('nounit');
+  const res = applyGraphEdit(part, units, (g) => !!gAddWall(g, { id: spec.id, a: spec.a, b: spec.b, thickness: th, unitId }), { newRoomId: `${spec.id}.r`, newType: spec.type, newLabel: spec.label, tolerant: !spec.strict });
+  if (!res) return null;
+  if (spec.door) addDoorIn(part, spec.id, res.split[0]?.to ?? null);
+  return { units: res.units, touched: res.touched, res };
+}
+
+/** Tür in eine neue Wand: nahe dem Ende weg von der Fassade, mit Pfeiler; bei kurzer Wand mittig (wie bisher) */
+function addDoorIn(part: FpModel, wallId: string, swingInto: string | null): void {
+  const wall = part.walls.find((w) => w.id === wallId);
+  if (!wall) return;
+  const len = Math.hypot(wall.b[0] - wall.a[0], wall.b[1] - wall.a[1]);
+  const hd = NEW_DOOR.width / 2;
+  if (len < NEW_DOOR.width + 2 * PIER_M + 0.1) return;
+  const facade = part.walls.filter((x) => x.kind === 'aussen' || x.kind === 'bruestung');
+  const toFacade = (p: FpModelPt): number => facade.reduce((m, x) => Math.min(m, segDist(p as Pt, x.a as Pt, x.b as Pt)), Infinity);
+  const nearStart = hd + Math.max(PIER_M + NEW_WALL_M, 0.3);
+  const atB = toFacade(wall.b) > toFacade(wall.a) + 0.05;
+  const t = len >= 2 ? r4(atB ? len - nearStart : nearStart) : r4(len / 2);
+  const door: FpModelDoor = { id: `${wallId}.d`, wallId, t, ...NEW_DOOR, hinge: 'a', swing: 'in', swingInto: swingInto ?? wall.roomLeft ?? wall.roomRight ?? null, kind: 'innen', rooms: [wall.roomLeft ?? null, wall.roomRight ?? null] };
+  part.doors.push(door);
+}
+
+/** Wand an Lage t (m ab a) teilen */
+export function graphSplitWall(part: FpModel, units: FpUnit[], wallId: string, t: number): GraphOpOut | null {
+  const w = part.walls.find((x) => x.id === wallId);
+  if (!w || !Number.isFinite(t)) return setGraphFailure('invalid');
+  const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+  if (t <= 0.05 || t >= len - 0.05) return setGraphFailure('split');
+  // keine Öffnung zerschneiden
+  const spans = [...part.doors, ...part.windows, ...(part.openings ?? [])].filter((d) => d.wallId === wallId);
+  if (spans.some((d) => Math.abs(d.t - t) < d.width / 2 + 0.01)) return setGraphFailure('opening');
+  const P: Pt = [w.a[0] + ((w.b[0] - w.a[0]) * t) / len, w.a[1] + ((w.b[1] - w.a[1]) * t) / len];
+  const res = applyGraphEdit(part, units, (g) => !!splitWall(g, wallId, P), { newRoomId: `${wallId}~r`, keepRooms: true, tolerant: true });
+  if (!res) return null;
+  if (res.merged.length || res.split.length) return setGraphFailure('topology');
+  return { units: res.units, touched: res.touched, res };
+}
+
+/** Wandarten des Kerns (Treppenhaus, Schacht): ihre Knoten bleiben fest */
+const CORE_KINDS: ReadonlySet<string> = new Set(['kern', 'schacht']);
+/** Wandarten der Gebäudehülle: ihre Knoten gleiten nur längs der Fassade (Ecken bleiben fest) */
+const FACADE_KINDS: ReadonlySet<string> = new Set(['aussen', 'bruestung']);
+
+/**
+ * Brandwand bzw. Wand an der Gebäudefuge: Außenwand ohne Fenster, Tür und Freisitz (Giebel an einem Nachbarhaus, halbierte Wand an
+ * der Fuge). Sie bleibt fest – ihr Knoten gleitet nicht.
+ */
+export function isFirewall(part: Pick<FpModel, 'windows' | 'doors' | 'balconies' | 'openings'>, w: Pick<FpModelWall, 'id' | 'kind'>): boolean {
+  if (w.kind !== 'aussen') return false;
+  return ![...part.windows, ...part.doors, ...(part.openings ?? [])].some((o) => o.wallId === w.id) && !part.balconies.some((b) => b.facadeWallId === w.id);
+}
+
+/** Liegt p im Baukörper (in einer Fläche des Graphen oder im Körper einer Wand)? */
+export function insideBuilding(part: FpModel, p: FpModelPt | Pt): boolean {
+  const { faces } = graphAndFaces(part.walls as never);
+  if (faceAt(faces, p as Pt)) return true;
+  return part.walls.some((w) => w.thickness > 0 && segDist(p as Pt, w.a as Pt, w.b as Pt) <= w.thickness / 2 + 1e-3);
+}
+
+/** Ob und wie sich ein Knoten verschieben lässt: frei, längs der Fassade (`slide`: Punkt und Richtung) oder fest (Grund) */
+export interface NodeLock { movable: boolean; reason?: 'fixed-core' | 'fixed-corner' | 'fixed-firewall'; slide?: { p: Pt; d: Pt } }
+export function nodeLock(part: FpModel, g: WallGraph, nodeId: string): NodeLock {
+  const ws = wallsAt(g, nodeId);
+  if (ws.some((w) => CORE_KINDS.has(w.kind))) return { movable: false, reason: 'fixed-core' };
+  const fac = ws.filter((w) => FACADE_KINDS.has(w.kind));
+  if (!fac.length) return { movable: true };
+  if (fac.some((w) => isFirewall(part, { id: w.id, kind: w.kind }))) return { movable: false, reason: 'fixed-firewall' };
+  // gerade durchlaufende Fassade (zwei Wände auf einer Geraden): der Knoten gleitet auf ihr; sonst Ecke des Baukörpers
+  if (fac.length !== 2) return { movable: false, reason: 'fixed-corner' };
+  const d0 = unit(sub(g.nodes.get(fac[0]!.a === nodeId ? fac[0]!.b : fac[0]!.a)!.p, g.nodes.get(nodeId)!.p));
+  const d1 = unit(sub(g.nodes.get(fac[1]!.a === nodeId ? fac[1]!.b : fac[1]!.a)!.p, g.nodes.get(nodeId)!.p));
+  if (Math.abs(d0[0] * d1[1] - d0[1] * d1[0]) > 1e-3 || d0[0] * d1[0] + d0[1] * d1[1] > 0) return { movable: false, reason: 'fixed-corner' };
+  return { movable: true, slide: { p: g.nodes.get(nodeId)!.p, d: d0 } };
+}
+
+/**
+ * Knoten am Ende der Wand `wallId` nahe p (Modellrahmen) nach `to` verschieben. Kern- und Schachtknoten, Ecken des Baukörpers und
+ * Brandwände bleiben fest; ein Knoten an der Fassade gleitet längs der Fassade (`to` wird auf sie gelotet), Fenster und Türen der
+ * Fassade müssen in ihrer Wand bleiben; kein Knoten verlässt den Baukörper.
+ */
+export function graphMoveNode(part: FpModel, units: FpUnit[], wallId: string, p: FpModelPt, to: FpModelPt): GraphOpOut | null {
+  const { g: g0 } = graphAndFaces(part.walls as never);
+  const gw = g0.walls.get(wallId);
+  if (!gw || !to.every(Number.isFinite)) return setGraphFailure('invalid');
+  const ends = [g0.nodes.get(gw.a)!, g0.nodes.get(gw.b)!];
+  const n = ends.reduce((m, x) => (dist(x.p, p as Pt) < dist(m.p, p as Pt) ? x : m));
+  if (dist(n.p, p as Pt) > 0.3) return setGraphFailure('invalid');
+  const lock = nodeLock(part, g0, n.id);
+  if (!lock.movable) return setGraphFailure(lock.reason!);
+  let target: Pt = [to[0], to[1]];
+  if (lock.slide) { const { p: q, d } = lock.slide; const s = (target[0] - q[0]) * d[0] + (target[1] - q[1]) * d[1]; target = [q[0] + d[0] * s, q[1] + d[1] * s]; }
+  if (dist(n.p, target) < 1e-6) return { units, touched: [], res: { units, touched: [], newRooms: [], merged: [], split: [] } };
+  if (!insideBuilding(part, target)) return setGraphFailure('outside');
+  let blocked = false;
+  const res = applyGraphEdit(part, units, (g) => {
+    if (!moveNode(g, n.id, target)) return false;
+    // Öffnungen in den Wänden am Knoten bleiben stehen (Lage t um die Verschiebung von a nachgeführt) – sie müssen in der Wand bleiben
+    for (const w of wallsAt(g, n.id)) {
+      const old = part.walls.find((x) => x.id === w.id);
+      if (!old) continue;
+      const e = wallEnds(g, w);
+      const len = dist(e.a, e.b);
+      const d0 = unit(sub(old.b as Pt, old.a as Pt));
+      const same = Math.abs(d0[0] * (e.b[1] - e.a[1]) - d0[1] * (e.b[0] - e.a[0])) / (len || 1) < 1e-6;
+      const sh = same ? (e.a[0] - old.a[0]) * d0[0] + (e.a[1] - old.a[1]) * d0[1] : 0;
+      // Fassade: Fenster und Fenstertüren bleiben, wo sie sind (sie müssen in der Wand bleiben); Innentüren rücken notfalls an das
+      // neue Wandende (unten), passen aber mindestens in die Wand
+      const facade = FACADE_KINDS.has(w.kind);
+      for (const o of [...part.doors, ...part.windows, ...(part.openings ?? [])]) {
+        if (o.wallId !== w.id) continue;
+        const t = o.t - sh;
+        if (facade ? t - o.width / 2 < -0.01 || t + o.width / 2 > len + 0.01 : o.width > len) { blocked = true; return false; }
+      }
+    }
+    return true;
+  }, { newRoomId: `n~r`, keepRooms: true, tolerant: true });
+  if (blocked) return setGraphFailure('opening');
+  if (!res) return null;
+  if (res.merged.length || res.split.length) return setGraphFailure('topology');
+  // Türen und Wandöffnungen, die über das neue Wandende hinausstünden: in die Wand rücken
+  for (const o of [...part.doors, ...(part.openings ?? [])]) {
+    const w = res.touched.includes(o.wallId) ? part.walls.find((x) => x.id === o.wallId) : undefined;
+    if (!w) continue;
+    const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+    const lo = Math.min(o.width / 2 + PIER_M, len / 2), hi = Math.max(len - o.width / 2 - PIER_M, len / 2);
+    if (o.t < lo || o.t > hi) o.t = r4(Math.max(lo, Math.min(hi, o.t)));
+  }
+  return { units: res.units, touched: res.touched, res };
+}
+
+/**
+ * Knoten eines Teilstücks (für die Oberfläche: Griffe an Wandenden) – mit Angabe, ob er sich verschieben lässt; `slide`: nur längs
+ * dieser Richtung (Fassade), `lock`: Grund, warum er fest ist (Schlüssel für reasons.ts)
+ */
+export function graphNodes(part: FpModel): { p: Pt; walls: string[]; movable: boolean; tJoint: boolean; slide?: Pt; lock?: string }[] {
+  const { g } = graphAndFaces(part.walls as never);
+  return [...g.nodes.values()].map((n) => {
+    const ws = wallsAt(g, n.id);
+    const lk = nodeLock(part, g, n.id);
+    return { p: n.p, walls: ws.map((w) => w.id), movable: lk.movable, tJoint: !!hostOf(g, n.id), ...(lk.slide ? { slide: lk.slide.d } : {}), ...(lk.reason ? { lock: lk.reason } : {}) };
+  });
+}
+
+/** Lage eines Punktes auf einer Modellwand (für Tests und Oberfläche) */
+export function tOnWall(w: Pick<FpModelWall, 'a' | 'b'>, p: Pt): number {
+  return onSeg(w.a as Pt, w.b as Pt, p).t;
+}
+
+// ---- Weiche: Wandgraph oder bisherige Polygonrechnung (für applyPlanOps und die Vorschau der Oberfläche) ----
+
+/**
+ * Rückfall auf die bisherige Polygonrechnung, wenn der Graph die betroffenen Räume nicht ableiten kann (Lücken im Modell, Raum der
+ * Variante anders geschnitten als die Fläche). Lehnt der Graph aus anderen Gründen ab (Raum verschwindet, Räume verschiedener
+ * Wohnungen), gilt das.
+ */
+function fallback(move = false): boolean {
+  const why = lastGraphFailure ?? '';
+  // Polygon der Variante, das zwei Modellräume teilen (Gebäudefuge): Verschieben rechnet dort wie bisher mit Polygonen; Löschen und
+  // Einfügen nicht – sie gäben dem anderen Raum dasselbe Polygon
+  return why === '' || why === 'edit' || why.startsWith('edit:') || why === 'pinched' || why === 'nosplit' || why.startsWith('ambiguous:') || why.startsWith('mismatch:') || why.startsWith('absorb:') || (move && why.startsWith('shared:'));
+}
+/** Wand verschieben: über den Graphen, wo er das Teilstück wiedergibt (`capable`), sonst bzw. im Rückfall mit Polygonen */
+export function wallMoveAny(part: FpModel, units: FpUnit[], wallId: string, delta: number, capable: boolean): { units: FpUnit[]; touched: string[] } | null {
+  clearGraphFailure();
+  if (!capable) return legacyMoveWall(part, units, wallId, delta);
+  return graphMoveWall(part, units, wallId, delta) ?? (fallback(true) ? legacyMoveWall(part, units, wallId, delta) : null);
+}
+export function wallRemoveAny(part: FpModel, units: FpUnit[], wallId: string, capable: boolean): { units: FpUnit[]; touched: string[]; removedRoom: string | null } | null {
+  clearGraphFailure();
+  // vom Nutzer gezeichnete Wände (auch frei endende) kennt nur der Graph
+  if (!capable && !isUserWallId(part, wallId)) return legacyRemoveWall(part, units, wallId);
+  return graphRemoveWall(part, units, wallId) ?? (fallback() ? legacyRemoveWall(part, units, wallId) : null);
+}
+export function wallAddAny(part: FpModel, units: FpUnit[], spec: WallAddSpec, capable: boolean): { units: FpUnit[]; touched: string[]; newRoom: string } | null {
+  clearGraphFailure();
+  if (!capable) return legacyAddWall(part, units, spec);
+  return graphAddWall(part, units, spec) ?? (fallback() ? legacyAddWall(part, units, spec) : null);
+}
+const isUserWallId = (part: FpModel, id: string): boolean => { const w = part.walls.find((x) => x.id === id); return !!w && isUserWall(w); };
+
+/** ließe sich die Wand so einfügen? (auf einer Kopie, wie applyPlanOps – Vorschau beim Platzieren) */
+export function canAddWallAny(part: FpModel, units: FpUnit[], spec: WallAddSpec): boolean {
+  // JSON-Kopie statt structuredClone: Pläne aus reaktivem Zustand sind Proxies
+  const copy = JSON.parse(JSON.stringify(part)) as FpModel;
+  return wallAddAny(copy, units, spec, graphCapable(part, units)) !== null;
+}

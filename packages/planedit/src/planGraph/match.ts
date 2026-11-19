@@ -1,0 +1,112 @@
+// Wandgraph (Dok. 57 E3): Gibt eine abgeleitete Fläche den Raum des Generators wieder?
+//
+// Der Generator führt Raumflächen je nach Plan in einer von drei Fassungen (Dok. 56 G3, packages/floorplan/src/host/model.ts):
+// 1. Modellfläche `rooms[].areaM2`: bei rechtwinkligen Plänen aus dem Raumpolygon der Teilung; bei zurückgedrehten Plänen der
+//    Stufen 1/2 (DTO ≥ 30) die Aussparung zwischen den Wandkörpern (Rechteck je Wand, Enden um die halbe Stärke verlängert) minus
+//    der Vorsatzschalen (Keile) im Raum;
+// 2. Polygon der Variante `units[].rooms[].polygon` (gezeichnet, je nach Stufe zurückgedreht bzw. mit Keil);
+// 3. Geometrie der Modellwände selbst.
+// Die Fassungen 1 und 2 weichen an schiefen Ecken, an der Gebäudefuge (halbierte Außenwände, 7,5 cm) und in älteren Plänen (DTO < 30:
+// Fläche aus der Teilung, Modell mit Lücken) um einige dm² von den Wänden ab. Der Graph rechnet aus den Wänden. Er gibt einen Raum
+// wieder, wenn seine lichte Fläche (minus Vorsatzschalen) zu einer der Fassungen passt – für 3 heißt das: dieselbe Fläche wie
+// „Achsring minus Wandkörper des Modells“ (Konvention des Generators für Stufen 1/2, unabhängig davon, ob das Modell geschlossen
+// ist). Unveränderte Räume behalten ohnehin Polygon und Fläche des Generators; ein geänderter Raum bekommt die Fläche aus den Wänden.
+
+import polygonClipping from 'polygon-clipping';
+import type { FpModel, FpUnit, PtM } from '../floorPlanDto.js';
+import { pointInRing, signedArea, type Pt } from './geom.js';
+import { faceContains, keyholeRing, type Face } from './faces.js';
+
+type MP = [number, number][][][];
+const close = (r: readonly Pt[]): [number, number][] => [...r, r[0]!].map((p) => [p[0], p[1]] as [number, number]);
+export const mpArea = (mp: MP): number => mp.reduce((s, pg) => s + pg.reduce((t, r, i) => t + (i === 0 ? 1 : -1) * Math.abs(signedArea(r as Pt[])), 0), 0);
+const asPoly = (f: Pick<Face, 'clear' | 'clearHoles'>): [number, number][][] => [f.clear, ...f.clearHoles].map(close);
+
+/** Fläche ohne Vorsatzschalen (Keile an schiefen Ecken): Ring (Modellrahmen) und Fläche */
+export function minusLinings(part: Pick<FpModel, 'linings'>, f: Face): { ring: Pt[]; area: number } {
+  const ring = keyholeRing(f);
+  const lin = (part.linings ?? []).filter((l) => l.poly.length >= 3 && l.poly.some((p) => faceContains(f, p as Pt) || pointInRing(p as Pt, f.clear)));
+  if (!lin.length || !f.clear.length) return { ring, area: f.area };
+  try {
+    const mp = polygonClipping.difference(asPoly(f) as never, ...lin.map((l) => [close(l.poly as Pt[])] as never)) as MP;
+    let best: [number, number][][] | null = null, ba = 0;
+    for (const pg of mp) { const a = Math.abs(signedArea(pg[0] as Pt[])); if (a > ba) { ba = a; best = pg; } }
+    if (!best) return { ring, area: f.area };
+    const outer = (best[0] as Pt[]).slice(0, -1);
+    const holes = best.slice(1).map((h) => (h as Pt[]).slice(0, -1));
+    return { ring: keyholeRing({ clear: signedArea(outer) >= 0 ? outer : outer.reverse(), clearHoles: holes }), area: mpArea([best]) };
+  } catch {
+    return { ring, area: f.area };
+  }
+}
+
+// ---- Fassung 3: Achsring minus Wandkörper ----
+type WallBody = { a: readonly number[]; b: readonly number[]; thickness: number };
+const bodyMemo = new Map<string, MP | null>();
+/** Vereinigung der Wandkörper (Rechteck je Wand, Enden um die halbe Stärke verlängert – wie model.ts wallBodiesMm, ohne Toleranz) */
+function bodies(walls: readonly WallBody[]): MP | null {
+  const key = walls.map((w) => `${w.a[0]},${w.a[1]},${w.b[0]},${w.b[1]},${w.thickness}`).join(';');
+  if (bodyMemo.has(key)) return bodyMemo.get(key)!;
+  const rects = walls.flatMap((w) => {
+    const dx = w.b[0]! - w.a[0]!, dy = w.b[1]! - w.a[1]!, l = Math.hypot(dx, dy), h = w.thickness / 2;
+    if (!(l > 1e-6) || !(h > 0)) return [];
+    const ex = dx / l, ey = dy / l;
+    const P = (k: number, m: number): Pt => [w.a[0]! + ex * k - ey * m, w.a[1]! + ey * k + ex * m];
+    return [[close([P(-h, -h), P(l + h, -h), P(l + h, h), P(-h, h)])]];
+  });
+  let u: MP | null = null;
+  try { u = rects.length ? (polygonClipping.union(...(rects as [never])) as MP) : []; } catch { u = null; }
+  bodyMemo.set(key, u);
+  if (bodyMemo.size > 8) bodyMemo.delete(bodyMemo.keys().next().value!);
+  return u;
+}
+
+/** lichte Fläche einer Fläche nach der Konvention des Generators: Achsring (ohne Löcher) minus Vereinigung der Modell-Wandkörper */
+export function bodyClearArea(walls: readonly WallBody[], f: Face): number | null {
+  const u = bodies(walls);
+  if (!u) return null;
+  try {
+    const ring = [close(f.axis), ...f.holeAxes.map((h) => close(h))];
+    return mpArea(polygonClipping.difference([ring] as never, u as never) as MP);
+  } catch {
+    return null;
+  }
+}
+
+// ---- Vergleich ----
+const BODY_SLACK_M2 = 0.03;
+const BODY_SLACK_REL = 0.01;
+const areaB = (poly: readonly PtM[]): number => Math.abs(signedArea(poly.map((q) => [q.x, q.y] as Pt)));
+
+export interface RoomMatch {
+  ok: boolean;
+  /** lichte Fläche der Ableitung (ohne Vorsatzschalen) */
+  area: number;
+  /** Bezugswerte: Modellfläche, Polygon der Variante, Achsring minus Wandkörper */
+  model: number;
+  dto: number | null;
+  body: number | null;
+  /** passende Fassung */
+  by?: 'model' | 'dto' | 'body';
+}
+
+/**
+ * Passt die abgeleitete Fläche `f` zum Raum (Modellfläche, Polygon der Variante `dtoPoly` oder Wandgeometrie des Modells)? `tol` in m².
+ * Die Wandgeometrie zählt nur, wenn die Fläche nicht aus einer Lücke im Modell zusammengewachsen ist (ein Raum je Fläche prüft der
+ * Aufrufer).
+ */
+export function matchRoom(part: Pick<FpModel, 'walls' | 'linings'>, room: { areaM2: number }, f: Face, dtoPoly: readonly PtM[] | null, tol: number): RoomMatch {
+  const area = minusLinings(part, f).area;
+  const dto = dtoPoly && dtoPoly.length >= 3 ? areaB(dtoPoly) : null;
+  const near = (ref: number | null): boolean => ref !== null && Math.abs(area - ref) <= tol;
+  if (near(room.areaM2)) return { ok: true, area, model: room.areaM2, dto, body: null, by: 'model' };
+  if (near(dto)) return { ok: true, area, model: room.areaM2, dto, body: null, by: 'dto' };
+  const raw = bodyClearArea(part.walls as never, f);
+  // Fassung 3 vor Abzug der Keile: die Keile stehen nicht im Wandkörper
+  const body = raw === null ? null : raw - (f.area - area);
+  // die Wände bestätigen die Ableitung; die Fläche des Generators darf davon nur wenig abweichen (Rundung der Teilung, halbierte
+  // Außenwände an der Gebäudefuge: höchstens 1 %, mindestens 3 dm²) – sonst fehlt im Modell eine Wand (Fläche läuft aus)
+  const plausible = [room.areaM2, dto].some((ref) => ref !== null && Math.abs(area - ref) <= Math.max(BODY_SLACK_M2, ref * BODY_SLACK_REL));
+  if (near(body) && plausible) return { ok: true, area, model: room.areaM2, dto, body, by: 'body' };
+  return { ok: false, area, model: room.areaM2, dto, body };
+}
