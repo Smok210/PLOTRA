@@ -20,7 +20,6 @@
 .st--salbei { background: var(--salbei); }
 .st--buehne { background: var(--g-800); color: var(--g-text); }
 .st--kurz { padding-block: clamp(72px, 8vw, 120px); }
-.ein + .st { padding-top: clamp(72px, 8vw, 128px); }
 
 .st-kopf { display: grid; gap: 20px; width: var(--innen); margin: 0 auto var(--st-luft); }
 .st-titel { max-width: 13em; overflow-wrap: normal; hyphens: manual; font-size: clamp(34px, 4.6vw, 64px); line-height: 1; letter-spacing: -0.04em; font-weight: 600; color: var(--g-800); text-wrap: balance; }

@@ -88,8 +88,8 @@ html { scrollbar-color: var(--g-600) transparent; }
 main > :first-child:not(.start), main > .start > :first-child { border-top: var(--hk-luft) solid transparent; }
 
 /* ---------- Einstieg ---------- */
-.ein { position: relative; background: var(--g-800); color: var(--g-text); padding-top: clamp(48px, 7vw, 96px); overflow: hidden; }
-.ein::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 22%; background: var(--papier); }
+/* Das App-Fenster steht ganz auf der dunklen Bühne (Nutzerentscheidung 19.11.2026): kein weißer Sockel, die Kante zur Lesefläche liegt darunter. */
+.ein { position: relative; background: var(--g-800); color: var(--g-text); padding-block: clamp(48px, 7vw, 96px) clamp(56px, 7vw, 96px); overflow: hidden; }
 .ein-kopf { position: relative; z-index: 1; display: grid; gap: 28px; width: var(--innen); margin-inline: auto; }
 .ein-titel { max-width: 9.5em; font-size: clamp(44px, 7.4vw, 104px); line-height: 0.94; letter-spacing: -0.04em; font-weight: 600; color: #fff; text-wrap: balance; }
 .ein-rechts { display: grid; gap: 20px; align-content: end; }

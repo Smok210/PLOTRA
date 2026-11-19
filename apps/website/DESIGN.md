@@ -249,7 +249,7 @@ Vier Familien und nicht mehr: Dunkelgrün als Bühne, Weiß als Lesefläche, Sal
 
 ## Layout
 
-Eine Inhaltsbreite für alles: 1240px, mit seitlichem Rand `clamp(20px, 4vw, 56px)`. Das App-Fenster im Einstieg und in Seitenköpfen darf breiter werden (bis 1320px) und ragt aus der grünen Bühne in die weiße Fläche darunter; die Bühne endet dafür mit einem weißen Sockel (22 % bzw. clamp(110px, 16vw, 240px)).
+Eine Inhaltsbreite für alles: 1240px, mit seitlichem Rand `clamp(20px, 4vw, 56px)`. Das App-Fenster im Einstieg und in Seitenköpfen darf breiter werden (bis 1320px) und steht ganz auf der grünen Bühne: Dunkelgrün ist die Bühne, was darauf liegt, ist hell. Die Bühne endet `clamp(56px, 7vw, 96px)` unter dem Fenster mit einer harten Kante zur Lesefläche; einen weißen Sockel, über den das Fenster ragt, gibt es nicht (Nutzerentscheidung 19.11.2026).
 
 Abschnittsköpfe sind zweispaltig ab 900px: Titel links (1.25fr), Satz und Link rechts (1fr), unten bündig, 48–56px Spaltenabstand. Abschnitte atmen mit `clamp(96px, 11vw, 168px)` oben und `clamp(80px, 9vw, 136px)` unten, auf Unterseiten `clamp(64px, 8vw, 112px)`; folgen zwei weiße Unterseiten-Abschnitte aufeinander, trennt sie eine Haarlinie statt doppelter Luft. Vollflächige Kartenbühnen laufen randlos, ihre Panels richten sich an der Inhaltskante aus.
 
