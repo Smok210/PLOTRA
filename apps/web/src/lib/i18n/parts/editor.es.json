@@ -346,5 +346,15 @@
   "Window removed – it no longer fits.": "Ventana eliminada: ya no cabe.",
   "The apartment entrance would then lead into another room.": "La puerta de la vivienda daría entonces a otra estancia.",
   "A bedroom window faces the access gallery.": "La ventana de un dormitorio da a la galería de acceso.",
-  "The apartment no longer has a rescue window of the required size.": "La vivienda ya no tiene una ventana de rescate del tamaño requerido."
+  "The apartment no longer has a rescue window of the required size.": "La vivienda ya no tiene una ventana de rescate del tamaño requerido.",
+  "Leftover wall pieces removed: {n}.": "Restos de tabique eliminados: {n}.",
+  "The room is not part of an apartment.": "La estancia no pertenece a ninguna vivienda.",
+  "The room shares no removable wall with another room of the apartment.": "La estancia no comparte ningún tabique eliminable con otra estancia de la vivienda.",
+  "Delete room": "Eliminar estancia",
+  "Joins it with {room}; the larger room keeps its type": "La une con {room}; la estancia mayor conserva su tipo",
+  "Joins it with the neighbouring room; the larger room keeps its type": "La une con la estancia contigua; la estancia mayor conserva su tipo",
+  "The whole straight wall line moves; walls joining from the side lengthen or shorten. Hold Alt when grabbing to move only this piece.": "Se desplaza toda la línea recta del tabique; los tabiques que acometen lateralmente se alargan o acortan. Mantenga pulsada Alt al agarrar para mover solo este tramo.",
+  "Whole wall line · Alt: this piece only": "Línea completa · Alt: solo este tramo",
+  "Removed a room ({place})": "Estancia eliminada ({place})",
+  "Removed a room": "Estancia eliminada"
 }

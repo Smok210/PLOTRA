@@ -15,10 +15,18 @@ export type PlanOpBody =
   | { op: 'door.move'; id: string; t: number }
   | { op: 'door.flip'; id: string; hinge?: 'a' | 'b'; swingInto?: string | null }
   | { op: 'room.rename'; id: string; label?: string; type?: string }
-  /** Innen- oder (E2c) Wohnungstrennwand mit ihrer Kette senkrecht verschieben: Versatz in m längs der linken Normalen a→b (Dok. 52 E2a) */
-  | { op: 'wall.move'; id: string; delta: number }
-  /** Innenwand zwischen zwei Räumen derselben Wohnung löschen; die Räume werden einer (E2b) */
-  | { op: 'wall.remove'; id: string }
+  /**
+   * Innen- oder (E2c) Wohnungstrennwand mit ihrer Kette senkrecht verschieben: Versatz in m längs der linken Normalen a→b (Dok. 52
+   * E2a). `line`: die ganze gerade Wandlinie in der Wohnung (Stücke, die nur durch seitlich anstoßende Wände getrennt sind; diese werden
+   * gestreckt bzw. gekürzt – planWall.ts wallChain); ohne nur die Kette wie bisher
+   */
+  | { op: 'wall.move'; id: string; delta: number; line?: boolean }
+  /**
+   * Innenwand zwischen zwei Räumen derselben Wohnung löschen; die Räume werden einer (E2b). Auch ein Wandrest (derselbe Raum auf
+   * beiden Seiten). `clean`: Wandreste, die danach nichts mehr trennen und nichts tragen, gleich mit entfernen (nach der letzten
+   * Operation einer Gruppe; „Raum löschen“ = Gruppe solcher Operationen)
+   */
+  | { op: 'wall.remove'; id: string; clean?: boolean }
   /**
    * Raum mit einer neuen Innenwand teilen (E2b): Kennung der neuen Wand (daraus `<id>.r` neuer Raum, `<id>.d` Tür), Punkt auf der
    * Achse und Richtung in Grad im Modellrahmen; Typ und Name des neuen Raums (Standard ZIMMER bzw. ABSTELL unter 4 m²), optional mit Tür

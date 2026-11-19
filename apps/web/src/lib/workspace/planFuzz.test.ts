@@ -15,10 +15,10 @@ import { NEW_DOOR, snapWallInsert } from './planRoomEdit';
 import { WALL_GRID_M, dtoRoomAt, isEditableWall, polyArea, snapWallDelta, toLocal, wallChain, wallMoveRange } from './planWall';
 import { FURNITURE_CATALOG, addPlacement, editId, modelIds, swapOptions, swapPlacement } from './planFurniture';
 import { drawFromModel } from './planModelDraw';
-import { canAddWallAny as canAddWall, graphNodes, isRemovableWall, wallAddLine } from './planGraphOps';
+import { canAddWallAny as canAddWall, graphCapable, graphNodes, isRemovableWall, roomRemoval, wallAddLine } from './planGraphOps';
 import { withEditedMetrics } from './planMetrics';
 import { transferOps } from './planEditor.svelte';
-import { fpModelToBuilding, type FpModel, type FpModelPt, type FpUnit, type FpVariant, type PtM } from './floorPlanDto';
+import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelPt, type FpUnit, type FpVariant, type PtM } from './floorPlanDto';
 import { loadServer, parityDiff } from './__fixtures__/serverParity';
 
 /** Server-Nachrechnung (Dok. 57 E4, packages/planedit/dist): jede Folge ergibt auf dem Server dasselbe wie im Browser */
@@ -63,6 +63,19 @@ const ROOM_TYPES = ['ZIMMER', 'SCHLAFEN', 'ABSTELL', 'BAD', 'KUECHE', 'WOHNEN', 
 const OPS_BASE = ['furniture.move', 'furniture.rotate', 'furniture.remove', 'furniture.add', 'furniture.swap', 'door.move', 'door.flip', 'door.add', 'door.remove', 'room.rename', 'wall.move', 'wall.nudge', 'wall.depth', 'wall.remove', 'wall.add'] as const;
 /** mit den Grundoperationen des Wandgraphen (Dok. 57 E2); eigene Folgen, damit die bisherigen Folgen gleich bleiben */
 const OPS = [...OPS_BASE, 'wall.draw', 'node.move', 'wall.split'] as const;
+/**
+ * mit ganzer Wandlinie (wall.move `line`), Löschen mit Wandresten (`clean`) und „Raum löschen“ (Gruppe aus wall.remove, Nutzerbefund
+ * 19.11.); eigene Folgen
+ */
+const OPS_LINE = [...OPS, 'wall.line', 'wall.clean', 'room.remove'] as const;
+type Kind = (typeof OPS_LINE)[number];
+/** rechnet die Oberfläche das Teilstück über den Wandgraphen? (PlanSheet.svelte graphOk: Ausgangsfassung) – sonst keine Wandlinie */
+const graphOkMemo = new WeakMap<FpVariant, boolean[]>();
+function graphOk(ctx: Ctx, part: FpModel): boolean {
+  let m = graphOkMemo.get(ctx.base);
+  if (!m) { m = (parseFpModel(ctx.base) ?? []).map((p) => graphCapable(p, ctx.base.units)); graphOkMemo.set(ctx.base, m); }
+  return m[ctx.res.parts!.indexOf(part)] ?? false;
+}
 
 interface Ctx { base: FpVariant; res: PlanEditResult; ops: PlanOp[] }
 
@@ -86,7 +99,7 @@ function pointIn(rnd: Rnd, L: readonly FpModelPt[]): FpModelPt | null {
   return null;
 }
 
-function genOp(rnd: Rnd, ctx: Ctx, kind: (typeof OPS)[number]): PlanOp | null {
+function genOp(rnd: Rnd, ctx: Ctx, kind: Kind): PlanOp | PlanOp[] | null {
   const parts = ctx.res.parts!;
   const units = ctx.res.variant.units;
   const part = pick(rnd, parts)!;
@@ -166,13 +179,35 @@ function genOp(rnd: Rnd, ctx: Ctx, kind: (typeof OPS)[number]): PlanOp | null {
       }
       return Math.abs(delta) < 0.0005 ? null : { op: 'wall.move', id: w.id, delta };
     }
-    case 'wall.remove': {
+    case 'wall.line': {
+      // wie PlanSheet: ganze Wandlinie, wo der Wandgraph rechnet; Versatz gefangen bzw. begrenzt wie beim Ziehen und mit den Pfeiltasten
+      if (!graphOk(ctx, part)) return null;
+      const chains = part.walls.filter(isEditableWall).map((w) => wallChain(part, w.id, { line: true })).filter((c) => !!c?.line);
+      const chain = pick(rnd, chains);
+      if (!chain) return null;
+      let delta: number;
+      if (rnd() < 0.6) delta = snapWallDelta(part, chain, range(rnd, -1.5, 1.5));
+      else { const [lo, hi] = wallMoveRange(part, chain); delta = Math.round(Math.max(lo, Math.min(hi, range(rnd, -1, 1))) * 1000) / 1000; }
+      // übernommen nur, was greift (planEditor.push lehnt sonst ab: z. B. schräger Anschluss am Linienende, der weit gleiten müsste)
+      return Math.abs(delta) < 0.0005 ? null : valid(ctx, { op: 'wall.move', id: chain.ax.w.id, delta, line: true });
+    }
+    case 'wall.remove':
+    case 'wall.clean': {
       const w = pick(rnd, part.walls.filter((x) => isRemovableWall(part, x.id)));
       if (!w) return null;
       // die Oberfläche speichert nur, was greift (planEditor.push): eine Wand, deren Löschen ein Loch ließe (beide Enden frei im
       // zusammengelegten Raum), lehnt removeWall ab
-      const op: PlanOp = { op: 'wall.remove', id: w.id };
+      const op: PlanOp = kind === 'wall.clean' ? { op: 'wall.remove', id: w.id, clean: true } : { op: 'wall.remove', id: w.id };
       return applyPlanOps(ctx.base, [...ctx.ops, op]).skipped ? null : op;
+    }
+    case 'room.remove': {
+      // wie PlanSheet removeRoomSel: alle löschbaren Wände zum Nachbarn als Gruppe; übernommen nur, wenn alle greifen (pushGroup)
+      const r = pick(rnd, part.rooms.filter((x) => x.unitId));
+      const plan = r ? roomRemoval(part, r.id) : null;
+      if (!plan || !('walls' in plan)) return null;
+      const group = `g${ctx.ops.length + 1}:room`;
+      const ops: PlanOp[] = plan.walls.map((id) => ({ op: 'wall.remove', id, clean: true, group }));
+      return applyPlanOps(ctx.base, [...ctx.ops, ...ops]).skipped ? null : ops;
     }
     case 'wall.add': {
       const r = pick(rnd, part.rooms.filter((x) => x.unitId));
@@ -262,16 +297,16 @@ const bboxHit = (a: readonly PtM[], b: readonly PtM[]): boolean => {
   return a0! < b2! && b0! < a2! && a1! < b3! && b1! < a3!;
 };
 /** haben alle Räume an der Kette ein Polygon? (nachgebildete Fixtures: Räume ohne trennende Modellwand bleiben ohne) */
-function sidesMapped(res: PlanEditResult, wallId: string): boolean {
+function sidesMapped(res: PlanEditResult, wallId: string, line = false): boolean {
   const part = res.parts!.find((p) => p.walls.some((w) => w.id === wallId))!;
-  const ch = wallChain(part, wallId);
+  const ch = wallChain(part, wallId, { line });
   const m = mappedRooms(res);
   return !ch || ch.ids.every((id) => { const w = part.walls.find((x) => x.id === id)!; return [w.roomLeft, w.roomRight].every((r) => !r || m.has(r)); });
 }
 /** Fläche, um die sich Wohnungen beim Verschieben ändern dürfen: Bänder der angeschlossenen Wände über den Versatz */
-function attachedBand(res: PlanEditResult, wallId: string, delta: number): number {
+function attachedBand(res: PlanEditResult, wallId: string, delta: number, line = false): number {
   const part = res.parts!.find((p) => p.walls.some((w) => w.id === wallId))!;
-  const ch = wallChain(part, wallId);
+  const ch = wallChain(part, wallId, { line });
   // schief angeschlossene Wände (Knoten verschoben, Dok. 57 E2): Band um 1/sin(Winkel) breiter
   const sinTo = (w: { a: FpModelPt; b: FpModelPt }) => { const l = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1; return Math.max(0.2, Math.abs(((w.b[0] - w.a[0]) / l) * ch!.ax.ey - ((w.b[1] - w.a[1]) / l) * ch!.ax.ex)); };
   return ch ? ch.attached.reduce((s, a) => { const w = part.walls.find((x) => x.id === a.id); return s + (w ? w.thickness / sinTo(w) : 0); }, 0) * Math.abs(delta) * 1.5 : 0;
@@ -388,12 +423,13 @@ function checkStep(base: FpVariant, before: PlanEditResult, after: PlanEditResul
     if (op.op === 'wall.move') {
       // nur um die Bänder der angeschlossenen Wände, die länger bzw. kürzer werden
       const w = before.parts!.flatMap((p) => p.walls).find((x) => x.id === op.id)!;
-      if (w.kind === 'innen' && sidesMapped(before, op.id)) expect(Math.abs(d), `${where} Fläche Wohnung ${ix} ändert sich beim Verschieben einer Innenwand um ${d}`).toBeLessThan(attachedBand(before, op.id, op.delta) + recalc(ix) + 0.02);
+      if (w.kind === 'innen' && sidesMapped(before, op.id, op.line === true)) expect(Math.abs(d), `${where} Fläche Wohnung ${ix} ändert sich beim Verschieben einer Innenwand um ${d}`).toBeLessThan(attachedBand(before, op.id, op.delta, op.line === true) + recalc(ix) + 0.02);
     } else if (op.op === 'wall.remove') {
-      const w = before.parts!.flatMap((p) => p.walls).find((x) => x.id === op.id)!;
-      const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+      // alle verschwundenen Wände (eine Gruppe „Raum löschen“, mitgenommene Wandreste): höchstens ihre Bänder
+      const gone = before.parts!.flatMap((p) => p.walls).filter((x) => !after.parts!.some((p) => p.walls.some((y) => y.id === x.id)));
+      const band = gone.reduce((sum, w) => sum + Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) * (w.thickness + 0.004), 0);
       expect(d, `${where} Fläche Wohnung ${ix} nach Löschen`).toBeGreaterThanOrEqual(-0.03 - recalc(ix));
-      expect(d, `${where} Fläche Wohnung ${ix} nach Löschen`).toBeLessThanOrEqual(len * (w.thickness + 0.004) + 0.03);
+      expect(d, `${where} Fläche Wohnung ${ix} nach Löschen`).toBeLessThanOrEqual(band + 0.03 * Math.max(1, gone.length));
     } else if (op.op === 'wall.add') {
       const w = after.parts!.flatMap((p) => p.walls).find((x) => x.id === op.id)!;
       const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
@@ -411,7 +447,7 @@ function checkStep(base: FpVariant, before: PlanEditResult, after: PlanEditResul
       expect(Math.abs(d), `${where} Fläche Wohnung ${ix} nach Knoten verschieben`).toBeLessThan(dist * 0.6 + recalc(ix) + 0.05);
     } else expect(Math.abs(d), `${where} Fläche Wohnung ${ix} ändert sich bei ${op.op}`).toBeLessThan(1e-9);
   }
-  if (op.op === 'wall.move') expect(Math.abs(total), `${where} Gesamtfläche ändert sich beim Verschieben um ${total}`).toBeLessThan(attachedBand(before, op.id, op.delta) + slack + 0.01);
+  if (op.op === 'wall.move') expect(Math.abs(total), `${where} Gesamtfläche ändert sich beim Verschieben um ${total}`).toBeLessThan(attachedBand(before, op.id, op.delta, op.line === true) + slack + 0.01);
   // Räume einer Wohnung überlappen sich nicht
   for (const u of after.variant.units) {
     for (let i = 0; i < u.rooms.length; i++) for (let j = i + 1; j < u.rooms.length; j++) {
@@ -516,7 +552,7 @@ function compactFail(base: FpVariant, ops: readonly PlanOp[]): string | null {
 }
 
 /** eine Zufallsfolge: Schritte erzeugen, anwenden, prüfen; gibt die Folge zurück */
-function runSequence(base: FpVariant, seed: number, stats: Stats, kinds: readonly (typeof OPS)[number][] = OPS_BASE): PlanOp[] {
+function runSequence(base: FpVariant, seed: number, stats: Stats, kinds: readonly Kind[] = OPS_BASE): PlanOp[] {
   const rnd = mulberry32(seed);
   const snapshot = JSON.stringify(base);
   const len = 10 + Math.floor(rnd() * 31);
@@ -525,9 +561,12 @@ function runSequence(base: FpVariant, seed: number, stats: Stats, kinds: readonl
   let guard = 0;
   while (ctx.ops.length < len && guard++ < len * 8) {
     const kind = pick(rnd, kinds)!;
-    const op = genOp(rnd, ctx, kind);
-    if (!op) { stats.rejected[kind] = (stats.rejected[kind] ?? 0) + 1; continue; }
-    const ops = [...ctx.ops, op];
+    const gen = genOp(rnd, ctx, kind);
+    if (!gen) { stats.rejected[kind] = (stats.rejected[kind] ?? 0) + 1; continue; }
+    // Gruppe (Raum löschen): Zwischenstände nur übernehmen, geprüft wird nach ihrer letzten Operation
+    const group = Array.isArray(gen) ? gen : [gen];
+    const ops = [...ctx.ops, ...group];
+    for (let j = ctx.ops.length + 1; j < ops.length; j++) states.push(JSON.stringify(shape(applyPlanOps(base, ops.slice(0, j)), 1e-9)));
     const res = stepOrFail(base, ctx.res, ops, `[seed ${seed}]`);
     stats.applied[kind] = (stats.applied[kind] ?? 0) + 1;
     ctx.ops = ops;
@@ -594,6 +633,21 @@ describe('Fuzz: Wandgraph-Operationen', () => {
       if (process.env.FUZZ_STATS) console.log(name, JSON.stringify(stats));
       for (const k of ['wall.draw', 'node.move', 'wall.split']) expect(stats.applied[k] ?? 0, `${name} ${k}`).toBeGreaterThan(0);
     }, 120_000);
+  }
+});
+
+// Nutzerbefund 19.11. (Cotta): ganze Wandlinie verschieben, Wandreste mitnehmen, Raum löschen – auf den Plänen mit Wandgraph
+describe('Fuzz: Wandlinie, Wandreste, Raum löschen', () => {
+  for (const name of ['planModel-cotta', 'planModel-zeile-neustadt', 'planModel-zeile-haus2', 'planModel-staging-848a', 'planModel-laubengang', 'planModel-alt-diele', 'planModel-gerade', 'planModel-stufe2'] as const) {
+    it(`${name}: ${SEQS * RUNS} Folgen à 10–40 Schritte`, () => {
+      const base = deepFreeze(fixture(name));
+      danglingInBase = dangling(base);
+      const stats: Stats = { applied: {}, rejected: {}, unexpectedSkip: {} };
+      const seed0 = [...name].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0, 2166136261) ^ 0x51ed27;
+      for (let s = 0; s < SEQS * RUNS; s++) runSequence(base, (seed0 + s * 7919) >>> 0, stats, OPS_LINE);
+      if (process.env.FUZZ_STATS) console.log(name, JSON.stringify(stats));
+      for (const k of ['wall.line', 'room.remove']) expect(stats.applied[k] ?? 0, `${name} ${k}`).toBeGreaterThan(0);
+    }, 180_000);
   }
 });
 

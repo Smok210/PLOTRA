@@ -144,7 +144,15 @@ export function moveChain(g: WallGraph, ids: readonly string[], n: Pt, delta: nu
   const plans: { nid: string; to: Pt; rewire?: { wallId: string; end: 'a' | 'b' }; extend?: { wallId: string; end: 'a' | 'b' } }[] = [];
   for (const [nid, c] of count) {
     const node = g.nodes.get(nid)!;
-    if (c >= 2) { plans.push({ nid, to: add(node.p, shift) }); continue; }
+    if (c >= 2) {
+      // innerer Knoten; stoßen dort Wände von der Seite an (ganze Wandlinie, planWall.ts wallChain `line`) und laufen sie in einer
+      // Richtung, gleitet er längs dieser auf die neue Gerade (schräge Anschlüsse behalten ihren Winkel), sonst senkrecht
+      const side = wallsAt(g, nid).filter((x) => !inChain.has(x.id)).map((x) => { const ax = wallAxis(g, x); return x.a === nid ? ax.d : mul(ax.d, -1); });
+      const d0 = side[0];
+      const to = d0 && Math.abs(cross(d0, dir)) >= 0.2 && side.every((d) => Math.abs(cross(d, d0)) < 1e-3) ? lineX(node.p, d0, newLineP, dir) : null;
+      plans.push({ nid, to: to ?? add(node.p, shift) });
+      continue;
+    }
     const others = wallsAt(g, nid).filter((x) => !inChain.has(x.id));
     const host = hostOf(g, nid);
     const lines: { w: GWall; d: Pt; through: boolean }[] = [];

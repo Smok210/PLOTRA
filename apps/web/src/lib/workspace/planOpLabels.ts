@@ -168,7 +168,7 @@ export function describeChanges(base: FpVariant, ops: readonly PlanOp[]): Change
     const group = labels.slice(i, end);
     // eine einzelne Wand aus Rechteck bzw. Polygon (übrige Seiten auf bestehenden Wänden) heißt nach ihrem Werkzeug
     const tool = group.length === 1 ? groupKind(group[0]!.op.group) : null;
-    out.push({ index: i, count: group.length, text: group.length === 1 && tool !== 'rect' && tool !== 'polygon' ? group[0]!.text : groupText(group) });
+    out.push({ index: i, count: group.length, text: group.length === 1 && tool !== 'rect' && tool !== 'polygon' && tool !== 'room' ? group[0]!.text : groupText(group) });
     i = end;
   }
   return out;
@@ -176,6 +176,11 @@ export function describeChanges(base: FpVariant, ops: readonly PlanOp[]): Change
 
 function groupText(group: readonly OpLabel[]): OpText {
   const n = group.length;
+  // Raum löschen: Ort aus der ersten Wand („Removed wall ({place})“, zwischen den beiden Räumen)
+  if (groupKind(group[0]!.op.group) === 'room' && group.every((l) => l.op.op === 'wall.remove')) {
+    const between = group[0]!.text.values?.place;
+    return typeof between === 'object' ? { key: 'Removed a room ({place})', values: { place: between } } : { key: 'Removed a room' };
+  }
   if (!group.every((l) => l.op.op === 'wall.draw')) return { key: '{n} changes in one step', values: { n } };
   // Raum aus der Beschreibung der ersten Wand („Drew a wall ({place})“)
   const place = group.map((l) => l.text.values?.place).find((x): x is OpText => typeof x === 'object');

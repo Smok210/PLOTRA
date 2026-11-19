@@ -346,5 +346,15 @@
   "Window removed – it no longer fits.": "Raam verwijderd – het past niet meer.",
   "The apartment entrance would then lead into another room.": "De voordeur van de woning zou dan in een andere ruimte uitkomen.",
   "A bedroom window faces the access gallery.": "Een raam van een slaapkamer ligt aan de galerij.",
-  "The apartment no longer has a rescue window of the required size.": "De woning heeft geen reddingsraam van de vereiste grootte meer."
+  "The apartment no longer has a rescue window of the required size.": "De woning heeft geen reddingsraam van de vereiste grootte meer.",
+  "Leftover wall pieces removed: {n}.": "Wandresten verwijderd: {n}.",
+  "The room is not part of an apartment.": "De ruimte hoort bij geen woning.",
+  "The room shares no removable wall with another room of the apartment.": "De ruimte deelt geen verwijderbare wand met een andere ruimte van de woning.",
+  "Delete room": "Ruimte verwijderen",
+  "Joins it with {room}; the larger room keeps its type": "Voegt hem samen met {room}; de grotere ruimte behoudt haar soort",
+  "Joins it with the neighbouring room; the larger room keeps its type": "Voegt hem samen met de aangrenzende ruimte; de grotere ruimte behoudt haar soort",
+  "The whole straight wall line moves; walls joining from the side lengthen or shorten. Hold Alt when grabbing to move only this piece.": "De hele rechte wandlijn schuift mee; wanden die er zijdelings op aansluiten worden langer of korter. Houd Alt ingedrukt bij het vastpakken om alleen dit stuk te verschuiven.",
+  "Whole wall line · Alt: this piece only": "Hele wandlijn · Alt: alleen dit stuk",
+  "Removed a room ({place})": "Ruimte verwijderd ({place})",
+  "Removed a room": "Ruimte verwijderd"
 }

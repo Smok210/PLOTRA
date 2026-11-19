@@ -590,9 +590,9 @@ class PlanEditor {
   }
 }
 
-/** Werkzeug eines gezeichneten Zugs, an der Gruppenkennung vermerkt (g3:rect) */
-export type GroupKind = 'wall' | 'rect' | 'polygon';
-const GROUP_RE = /^g(\d+)(?::(wall|rect|polygon))?$/;
+/** Werkzeug eines gezeichneten Zugs bzw. „Raum löschen“ (room), an der Gruppenkennung vermerkt (g3:rect) */
+export type GroupKind = 'wall' | 'rect' | 'polygon' | 'room';
+const GROUP_RE = /^g(\d+)(?::(wall|rect|polygon|room))?$/;
 /** Werkzeug einer Gruppe; null bei Kennungen ohne Vermerk (ältere Bearbeitungen) */
 export function groupKind(group: string | undefined): GroupKind | null {
   return (GROUP_RE.exec(group ?? '')?.[2] as GroupKind | undefined) ?? null;

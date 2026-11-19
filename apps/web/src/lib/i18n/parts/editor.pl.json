@@ -346,5 +346,15 @@
   "Window removed – it no longer fits.": "Usunięto okno – już się nie mieści.",
   "The apartment entrance would then lead into another room.": "Drzwi wejściowe do mieszkania prowadziłyby wtedy do innego pomieszczenia.",
   "A bedroom window faces the access gallery.": "Okno sypialni wychodzi na galerię.",
-  "The apartment no longer has a rescue window of the required size.": "Mieszkanie nie ma już okna ratunkowego o wymaganych wymiarach."
+  "The apartment no longer has a rescue window of the required size.": "Mieszkanie nie ma już okna ratunkowego o wymaganych wymiarach.",
+  "Leftover wall pieces removed: {n}.": "Usunięto resztki ścian: {n}.",
+  "The room is not part of an apartment.": "Pomieszczenie nie należy do żadnego mieszkania.",
+  "The room shares no removable wall with another room of the apartment.": "Pomieszczenie nie ma usuwalnej ściany wspólnej z innym pomieszczeniem mieszkania.",
+  "Delete room": "Usuń pomieszczenie",
+  "Joins it with {room}; the larger room keeps its type": "Łączy je z: {room}; większe pomieszczenie zachowuje swój rodzaj",
+  "Joins it with the neighbouring room; the larger room keeps its type": "Łączy je z sąsiednim pomieszczeniem; większe pomieszczenie zachowuje swój rodzaj",
+  "The whole straight wall line moves; walls joining from the side lengthen or shorten. Hold Alt when grabbing to move only this piece.": "Przesuwa się cała prosta linia ściany; ściany dochodzące z boku wydłużają się lub skracają. Przytrzymaj Alt przy chwytaniu, aby przesunąć tylko ten odcinek.",
+  "Whole wall line · Alt: this piece only": "Cała linia ściany · Alt: tylko ten odcinek",
+  "Removed a room ({place})": "Usunięto pomieszczenie ({place})",
+  "Removed a room": "Usunięto pomieszczenie"
 }

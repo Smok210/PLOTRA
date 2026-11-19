@@ -70,9 +70,23 @@ export interface WallChain {
   attached: { id: string; end: 'a' | 'b'; extendOnly: boolean }[];
   /** angeschlossene gesperrte Wände (Kern-, Außenwände): folgen nicht, begrenzen den Versatz */
   locked: { id: string; end: 'a' | 'b' }[];
+  /** ganze Wandlinie: die Kette reicht über Knoten mit seitlich anstoßenden Wänden hinaus (wallChain mit `line`) */
+  line?: boolean;
 }
 
-export function wallChain(part: FpModel, wallId: string): WallChain | null {
+/** Wohnung einer Innenwand (über die Raumverweise); null ohne Raum in einer Wohnung */
+const unitOfWall = (part: FpModel, w: FpModelWall): string | null => {
+  for (const id of [w.roomLeft, w.roomRight]) { const u = id ? part.rooms.find((r) => r.id === id)?.unitId : null; if (u) return u; }
+  return null;
+};
+
+/**
+ * Kette der Wand `wallId`. `line`: ganze Wandlinie – zusätzlich über Knoten, an denen von der Seite Innenwände anstoßen (die gerade
+ * Trennlinie aus mehreren Stücken: Diele/Wohnküche, Abstell/Wohnküche …); weiter nur mit genau einer gleichgerichteten Fortsetzung
+ * gleicher Art und Stärke, in derselben Wohnung, nicht über eine durchlaufende Wand hinweg und nie über Trenn-, Kern- oder Außenwände
+ * an der Seite. Die seitlichen Wände folgen dann als Anschlüsse (gestreckt bzw. gekürzt).
+ */
+export function wallChain(part: FpModel, wallId: string, opts: { line?: boolean } = {}): WallChain | null {
   const w = part.walls.find((x) => x.id === wallId);
   if (!w || !isEditableWall(w)) return null;
   // eingefroren: moveWall verändert die Wände, die Bezugsachse muss die alte Lage behalten
@@ -86,17 +100,34 @@ export function wallChain(part: FpModel, wallId: string): WallChain | null {
   // Kette über reine Teilungsknoten verlängern
   const ids = new Set([w.id]);
   const queue: FpModelPt[] = [w.a, w.b];
+  // Wand, deren Körper den Knoten enthält (läuft durch ihn hindurch bzw. endet an ihm), außer den ausgenommenen
+  const through = (p: FpModelPt, except: (id: string) => boolean): boolean => part.walls.some((x) => !except(x.id) && Math.abs(local(axes.get(x.id)!, p).o) <= axes.get(x.id)!.w.thickness / 2 + LINE_M && (() => { const l = local(axes.get(x.id)!, p); return l.t > -LINE_M && l.t < axes.get(x.id)!.len + LINE_M; })());
+  const unit = opts.line && w.kind === 'innen' ? unitOfWall(part, w) : null;
+  let line = false;
   while (queue.length) {
     const p = queue.pop()!;
     const others = endsAt(p).filter((x) => !ids.has(x.id));
-    if (others.length !== 1) continue;
-    const o = axes.get(others[0]!.id)!;
-    if (!colinear(o)) continue;
-    // läuft eine fremde Wand durch den Knoten (T von der Seite), ist es kein reiner Teilungsknoten
-    if (part.walls.some((x) => !ids.has(x.id) && x.id !== o.w.id && Math.abs(local(axes.get(x.id)!, p).o) <= axes.get(x.id)!.w.thickness / 2 + LINE_M && (() => { const l = local(axes.get(x.id)!, p); return l.t > -LINE_M && l.t < axes.get(x.id)!.len + LINE_M; })())) continue;
-    if (o.w.kind !== w.kind || !(o.w.thickness > 0)) return null;
-    ids.add(o.w.id);
-    queue.push(near(o.w.a, p) ? o.w.b : o.w.a);
+    let next: FpModelWall | null = null;
+    if (others.length === 1 && colinear(axes.get(others[0]!.id)!) && !through(p, (id) => ids.has(id) || id === others[0]!.id)) {
+      const o = axes.get(others[0]!.id)!;
+      if (o.w.kind !== w.kind || !(o.w.thickness > 0)) return null;
+      next = o.w;
+    } else if (opts.line && others.length >= 2) {
+      // Wandlinie: genau eine gleichgerichtete Fortsetzung, die übrigen Wände am Knoten stoßen von der Seite an (Innenwände bzw.
+      // offene Raumgrenzen); keine Wand läuft durch den Knoten
+      const col = others.filter((x) => colinear(axes.get(x.id)!));
+      const side = others.filter((x) => !col.includes(x));
+      const o = col[0];
+      if (col.length === 1 && o && o.kind === w.kind && Math.abs(o.thickness - w.thickness) < 1e-3 && side.every((x) => x.kind === 'innen' || x.kind === 'virtuell')
+        && !through(p, (id) => ids.has(id) || others.some((x) => x.id === id))
+        && (w.kind !== 'innen' || unitOfWall(part, o) === unit)) {
+        next = o;
+        line = true;
+      }
+    }
+    if (!next) continue;
+    ids.add(next.id);
+    queue.push(near(next.a, p) ? next.b : next.a);
   }
   let t0 = Infinity, t1 = -Infinity;
   for (const id of ids) for (const p of [axes.get(id)!.w.a, axes.get(id)!.w.b]) { const t = local(ax, p).t; t0 = Math.min(t0, t); t1 = Math.max(t1, t); }
@@ -126,7 +157,7 @@ export function wallChain(part: FpModel, wallId: string): WallChain | null {
     if (tc < t0 - LINE_M || tc > t1 + LINE_M) continue;
     attached.push({ id: o.w.id, end: Math.abs(la.o) <= Math.abs(lb.o) ? 'a' : 'b', extendOnly: true });
   }
-  return { ax, n: [-ax.ey, ax.ex], ids: [...ids], t0, t1, attached, locked };
+  return { ax, n: [-ax.ey, ax.ex], ids: [...ids], t0, t1, attached, locked, ...(line ? { line } : {}) };
 }
 
 /** zulässiger Versatz [min, max] längs n: lichte Weite zur nächsten gleichgerichteten Wand je Seite bleibt ≥ MIN_CLEAR_M */
@@ -472,8 +503,8 @@ export function dtoRoomAt(units: readonly FpUnit[], frame: FpModel['frame'], at:
  * Kette um `delta` (m, längs der linken Normalen der Bezugswand) verschieben. `part` wird verändert (Kopie übergeben!);
  * zurück kommen die neuen Wohnungen (Raumpolygone, Flächen) und die geänderten Wände – oder null, wenn nicht verschiebbar.
  */
-export function moveWall(part: FpModel, units: FpUnit[], wallId: string, delta: number): { units: FpUnit[]; touched: string[] } | null {
-  const chain = wallChain(part, wallId);
+export function moveWall(part: FpModel, units: FpUnit[], wallId: string, delta: number, line = false): { units: FpUnit[]; touched: string[] } | null {
+  const chain = wallChain(part, wallId, { line });
   if (!chain || !Number.isFinite(delta)) return null;
   if (Math.abs(delta) < 1e-6) return { units, touched: [] };
   // außerhalb des zulässigen Bereichs (Mindestlichte) nicht anwenden – gilt auch für fremde bzw. übertragene Operationen
