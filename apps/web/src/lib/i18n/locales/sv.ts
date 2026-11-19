@@ -2441,6 +2441,7 @@ const dict: Record<string, string> = {
   "The suitability profile could not be loaded.": "Lämplighetsprofilen kunde inte laddas.",
   "The suitability profile could not be saved.": "Lämplighetsprofilen kunde inte sparas.",
   "The surroundings could not be loaded.": "Omgivningen kunde inte laddas.",
+  "The target FAR cannot be reached with the selected typologies and storeys on this zone: about {max} without Abstandsflächen, {far} with them.": "Målexploateringstalet kan inte nås i den här zonen med valda typologier och våningar: cirka {max} utan avståndsytor, {far} med.",
   "The target shares add up to {n} % instead of 100 %.": "Målandelarna blir {n} % i stället för 100 %.",
   "The terms of using PLOTRA": "Villkoren för användning av PLOTRA",
   "The total area of all floors combined. Including the external and internal walls.": "Den sammanlagda ytan för alla våningsplan, inklusive ytter- och innerväggar.",

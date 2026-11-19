@@ -128,6 +128,11 @@ const SERVER_PATTERNS: [RegExp, string, string[]][] = [
     'Abstandsflächen ({factor} H, min. {min} m) limit position and height of the buildings; the target FAR is not reached.',
     ['factor', 'min']
   ],
+  [
+    /^The target FAR cannot be reached with the selected typologies and storeys on this zone: about ([\d.]+) without Abstandsflächen, ([\d.]+) with them\.$/,
+    'The target FAR cannot be reached with the selected typologies and storeys on this zone: about {max} without Abstandsflächen, {far} with them.',
+    ['max', 'far']
+  ],
   [/^Parking: (\d+) of (\d+) required spots provided\.$/, 'Parking: {got} of {need} required spots provided.', ['got', 'need']],
   [/^Parking: the underground garage is limited to (\d+) level\(s\)\.$/, 'Parking: the underground garage is limited to {n} level(s).', ['n']],
   [/^High point with (\d+) storeys; the other sections were lowered to keep the floor area\.$/, 'High point with {n} storeys; the other sections were lowered to keep the floor area.', ['n']],

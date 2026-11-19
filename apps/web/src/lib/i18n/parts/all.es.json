@@ -1438,5 +1438,6 @@
   "Support": "Soporte",
   "priority": "prioritario",
   "Licences": "Licencias",
-  "by volume": "por volumen"
+  "by volume": "por volumen",
+  "The target FAR cannot be reached with the selected typologies and storeys on this zone: about {max} without Abstandsflächen, {far} with them.": "La edificabilidad objetivo no se puede alcanzar en esta zona con las tipologías y plantas seleccionadas: aprox. {max} sin retranqueos, {far} con ellos."
 }
