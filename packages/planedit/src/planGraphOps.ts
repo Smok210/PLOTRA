@@ -352,18 +352,18 @@ function fallback(move = false): boolean {
   return why === '' || why === 'edit' || why.startsWith('edit:') || why === 'pinched' || why === 'nosplit' || why.startsWith('ambiguous:') || why.startsWith('mismatch:') || why.startsWith('absorb:') || (move && why.startsWith('shared:'));
 }
 /** Wand verschieben: über den Graphen, wo er das Teilstück wiedergibt (`capable`), sonst bzw. im Rückfall mit Polygonen */
-export function wallMoveAny(part: FpModel, units: FpUnit[], wallId: string, delta: number, capable: boolean): { units: FpUnit[]; touched: string[] } | null {
+export function wallMoveAny(part: FpModel, units: FpUnit[], wallId: string, delta: number, capable: boolean): { units: FpUnit[]; touched: string[]; res?: GraphEditResult } | null {
   clearGraphFailure();
   if (!capable) return legacyMoveWall(part, units, wallId, delta);
   return graphMoveWall(part, units, wallId, delta) ?? (fallback(true) ? legacyMoveWall(part, units, wallId, delta) : null);
 }
-export function wallRemoveAny(part: FpModel, units: FpUnit[], wallId: string, capable: boolean): { units: FpUnit[]; touched: string[]; removedRoom: string | null } | null {
+export function wallRemoveAny(part: FpModel, units: FpUnit[], wallId: string, capable: boolean): { units: FpUnit[]; touched: string[]; removedRoom: string | null; res?: GraphEditResult } | null {
   clearGraphFailure();
   // vom Nutzer gezeichnete Wände (auch frei endende) kennt nur der Graph
   if (!capable && !isUserWallId(part, wallId)) return legacyRemoveWall(part, units, wallId);
   return graphRemoveWall(part, units, wallId) ?? (fallback() ? legacyRemoveWall(part, units, wallId) : null);
 }
-export function wallAddAny(part: FpModel, units: FpUnit[], spec: WallAddSpec, capable: boolean): { units: FpUnit[]; touched: string[]; newRoom: string } | null {
+export function wallAddAny(part: FpModel, units: FpUnit[], spec: WallAddSpec, capable: boolean): { units: FpUnit[]; touched: string[]; newRoom: string; res?: GraphEditResult } | null {
   clearGraphFailure();
   if (!capable) return legacyAddWall(part, units, spec);
   return graphAddWall(part, units, spec) ?? (fallback() ? legacyAddWall(part, units, spec) : null);

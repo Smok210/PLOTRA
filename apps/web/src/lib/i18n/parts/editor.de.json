@@ -250,6 +250,8 @@
   "Drew a rectangle ({place})": "Rechteck gezeichnet ({place})",
   "Drew a closed outline ({n} walls)": "Geschlossenen Umriss gezeichnet ({n} Wände)",
   "Drew a closed outline ({n} walls, {place})": "Geschlossenen Umriss gezeichnet ({n} Wände, {place})",
+  "Drew a closed outline": "Geschlossenen Umriss gezeichnet",
+  "Drew a closed outline ({place})": "Geschlossenen Umriss gezeichnet ({place})",
   "Drew a chain of walls ({n} walls)": "Wandzug gezeichnet ({n} Wände)",
   "Drew a chain of walls ({n} walls, {place})": "Wandzug gezeichnet ({n} Wände, {place})",
   "{n} changes in one step": "{n} Änderungen in einem Schritt",
@@ -325,5 +327,7 @@
   "Not available on this plan: its model is not closed.": "Auf diesem Plan nicht möglich: sein Modell ist nicht geschlossen.",
   "Invalid input.": "Ungültige Eingabe.",
   "Not saved – the server could not apply the last step. Undo it and try again.": "Nicht gespeichert – der Server konnte den letzten Schritt nicht anwenden. Bitte machen Sie ihn rückgängig und versuchen Sie es erneut.",
-  "Not saved – the edit has become too large to check. Reset part of it.": "Nicht gespeichert – die Bearbeitung ist zu umfangreich zum Prüfen geworden. Bitte setzen Sie einen Teil zurück."
+  "Not saved – the edit has become too large to check. Reset part of it.": "Nicht gespeichert – die Bearbeitung ist zu umfangreich zum Prüfen geworden. Bitte setzen Sie einen Teil zurück.",
+  "Area of {room} recalculated from the walls ({delta} m² compared with the calculated plan).": "Fläche von {room} aus den Wänden neu berechnet ({delta} m² gegenüber dem berechneten Plan).",
+  "Area of the room recalculated from the walls ({delta} m² compared with the calculated plan).": "Fläche des Raums aus den Wänden neu berechnet ({delta} m² gegenüber dem berechneten Plan)."
 }

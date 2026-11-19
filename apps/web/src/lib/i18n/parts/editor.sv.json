@@ -250,6 +250,8 @@
   "Drew a rectangle ({place})": "Rektangel ritad ({place})",
   "Drew a closed outline ({n} walls)": "Sluten kontur ritad ({n} väggar)",
   "Drew a closed outline ({n} walls, {place})": "Sluten kontur ritad ({n} väggar, {place})",
+  "Drew a closed outline": "Sluten kontur ritad",
+  "Drew a closed outline ({place})": "Sluten kontur ritad ({place})",
   "Drew a chain of walls ({n} walls)": "Väggserie ritad ({n} väggar)",
   "Drew a chain of walls ({n} walls, {place})": "Väggserie ritad ({n} väggar, {place})",
   "{n} changes in one step": "{n} ändringar i ett steg",
@@ -325,5 +327,7 @@
   "Not available on this plan: its model is not closed.": "Inte möjligt på denna plan: dess modell är inte sluten.",
   "Invalid input.": "Ogiltig inmatning.",
   "Not saved – the server could not apply the last step. Undo it and try again.": "Inte sparat – servern kunde inte tillämpa det senaste steget. Ångra det och försök igen.",
-  "Not saved – the edit has become too large to check. Reset part of it.": "Inte sparat – redigeringen har blivit för stor för att kontrolleras. Återställ en del av den."
+  "Not saved – the edit has become too large to check. Reset part of it.": "Inte sparat – redigeringen har blivit för stor för att kontrolleras. Återställ en del av den.",
+  "Area of {room} recalculated from the walls ({delta} m² compared with the calculated plan).": "Arean för {room} omräknad utifrån väggarna ({delta} m² jämfört med den beräknade planen).",
+  "Area of the room recalculated from the walls ({delta} m² compared with the calculated plan).": "Rummets area omräknad utifrån väggarna ({delta} m² jämfört med den beräknade planen)."
 }

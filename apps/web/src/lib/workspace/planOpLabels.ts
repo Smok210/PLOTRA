@@ -166,7 +166,9 @@ export function describeChanges(base: FpVariant, ops: readonly PlanOp[]): Change
   for (let i = 0; i < labels.length;) {
     const [, end] = changeRange(ops, i);
     const group = labels.slice(i, end);
-    out.push({ index: i, count: group.length, text: group.length === 1 ? group[0]!.text : groupText(group) });
+    // eine einzelne Wand aus Rechteck bzw. Polygon (übrige Seiten auf bestehenden Wänden) heißt nach ihrem Werkzeug
+    const tool = group.length === 1 ? groupKind(group[0]!.op.group) : null;
+    out.push({ index: i, count: group.length, text: group.length === 1 && tool !== 'rect' && tool !== 'polygon' ? group[0]!.text : groupText(group) });
     i = end;
   }
   return out;
@@ -179,6 +181,7 @@ function groupText(group: readonly OpLabel[]): OpText {
   const place = group.map((l) => l.text.values?.place).find((x): x is OpText => typeof x === 'object');
   const kind = groupKind(group[0]!.op.group) ?? 'wall';
   if (kind === 'rect') return place ? { key: 'Drew a rectangle ({place})', values: { place } } : { key: 'Drew a rectangle' };
+  if (kind === 'polygon' && n === 1) return place ? { key: 'Drew a closed outline ({place})', values: { place } } : { key: 'Drew a closed outline' };
   if (kind === 'polygon') return place ? { key: 'Drew a closed outline ({n} walls, {place})', values: { n, place } } : { key: 'Drew a closed outline ({n} walls)', values: { n } };
   return place ? { key: 'Drew a chain of walls ({n} walls, {place})', values: { n, place } } : { key: 'Drew a chain of walls ({n} walls)', values: { n } };
 }

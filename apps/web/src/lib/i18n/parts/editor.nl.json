@@ -250,6 +250,8 @@
   "Drew a rectangle ({place})": "Rechthoek getekend ({place})",
   "Drew a closed outline ({n} walls)": "Gesloten omtrek getekend ({n} wanden)",
   "Drew a closed outline ({n} walls, {place})": "Gesloten omtrek getekend ({n} wanden, {place})",
+  "Drew a closed outline": "Gesloten omtrek getekend",
+  "Drew a closed outline ({place})": "Gesloten omtrek getekend ({place})",
   "Drew a chain of walls ({n} walls)": "Wandreeks getekend ({n} wanden)",
   "Drew a chain of walls ({n} walls, {place})": "Wandreeks getekend ({n} wanden, {place})",
   "{n} changes in one step": "{n} wijzigingen in één stap",
@@ -325,5 +327,7 @@
   "Not available on this plan: its model is not closed.": "Niet beschikbaar op dit plan: het model is niet gesloten.",
   "Invalid input.": "Ongeldige invoer.",
   "Not saved – the server could not apply the last step. Undo it and try again.": "Niet opgeslagen – de server kon de laatste stap niet toepassen. Maak hem ongedaan en probeer het opnieuw.",
-  "Not saved – the edit has become too large to check. Reset part of it.": "Niet opgeslagen – de bewerking is te groot geworden om te controleren. Zet een deel terug."
+  "Not saved – the edit has become too large to check. Reset part of it.": "Niet opgeslagen – de bewerking is te groot geworden om te controleren. Zet een deel terug.",
+  "Area of {room} recalculated from the walls ({delta} m² compared with the calculated plan).": "Oppervlakte van {room} opnieuw berekend uit de wanden ({delta} m² ten opzichte van het berekende plan).",
+  "Area of the room recalculated from the walls ({delta} m² compared with the calculated plan).": "Oppervlakte van de ruimte opnieuw berekend uit de wanden ({delta} m² ten opzichte van het berekende plan)."
 }
