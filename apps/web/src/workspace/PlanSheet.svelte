@@ -150,6 +150,12 @@
   $effect(() => { if (planEditor.selection) lockNote = null; });
   const activeBlock = $derived(editBlock ?? shown[0]?.blockIndex ?? null);
   const activeEntry = $derived(building && activeBlock !== null ? planEditor.entry(building.id, activeBlock) : undefined);
+  /** Altplan: Räume, deren Fläche der letzte Schritt aus den Wänden neu berechnet hat (Basisabweichung) – sachlicher Hinweis, kein Fehler */
+  const baseNotes = $derived(building && activeBlock !== null && activeEntry?.ops.length ? planEditor.baseNotes(building.id, activeBlock) : []);
+  const baseNoteText = (n: { label: string | null; delta: number }): string => {
+    const delta = `${n.delta > 0 ? '+' : ''}${formatNumber(n.delta, 2)}`;
+    return n.label ? t('Area of {room} recalculated from the walls ({delta} m² compared with the calculated plan).', { room: n.label, delta }) : t('Area of the room recalculated from the walls ({delta} m² compared with the calculated plan).', { delta });
+  };
   const anyEdited = $derived(!!building && shown.some((x) => planEditor.edited(building.id, x.blockIndex)));
   /** Raumpolygone eines Abschnitts, wie er gerade gezeigt wird (Grenze für Möbel) */
   const roomPolys = (blockIndex: number) => (shown.find((x) => x.blockIndex === blockIndex)?.variant.units ?? []).flatMap((u) => u.rooms.map((r) => r.polygon));
@@ -1847,6 +1853,7 @@
           <span class="grow"></span>
           {#if planEditor.rejected && building && planEditor.rejected.key === planEditKey(building.id, activeBlock)}<span class="warn" role="status">{t('This change is not possible here.')}</span>{/if}
           <label class="check" title={t('Check clearance zones for barrier-free use (DIN 18040-2)')}><input type="checkbox" checked={planEditor.clearanceMode !== 'standard'} onchange={(e) => planEditor.setClearanceMode(e.currentTarget.checked ? 'BF' : 'standard')} />{t('Barrier-free')}</label>
+          {#if baseNotes.length}<span class="warn soft" role="status" title={baseNotes.map(baseNoteText).join(' · ')}>{baseNoteText(baseNotes[0]!)}{baseNotes.length > 1 ? ` (+${baseNotes.length - 1})` : ''}</span>{/if}
           {#if issues.length}<span class="warn" class:soft={issues[0].severity === 'hint'} class:err={issues[0].severity === 'error'} title={issues.map(issueText).join(' · ')}>{issueText(issues[0])}{issues.length > 1 ? ` (+${issues.length - 1})` : ''}</span>{/if}
           <span class="state" class:err={activeEntry?.save === 'error'}>{activeEntry?.save === 'saving' || activeEntry?.save === 'dirty' ? t('Saving …') : activeEntry?.save === 'error' ? (activeEntry.error === 'conflict' ? t('Not saved – someone else edited this section. Reload the page.') : activeEntry.error === 'skipped' ? t('Not saved – the server could not apply the last step. Undo it and try again.') : activeEntry.error === 'replay-time' || activeEntry.error === 'replay-ops' ? t('Not saved – the edit has become too large to check. Reset part of it.') : t('Not saved')) : activeEntry?.save === 'saved' ? t('Saved') : ''}</span>
           {#if activeEntry && (activeEntry.ops.length || activeEntry.revision > 0)}<IconButton size="small" icon="eraser" label={t('Reset edits')} placement="bottom" onclick={resetEdits} />{/if}

@@ -9,7 +9,7 @@ import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpModel, type FpMode
 
 import type { PlanOp } from './planEditTypes.js';
 import { NEW_DOOR, graphCapable, graphDrawWall, graphMoveNode, graphSplitWall, wallAddAny, wallMoveAny, wallRemoveAny } from './planGraphOps.js';
-import { clearGraphFailure, nextUnitType, setGraphFailure } from './planGraph/sync.js';
+import { clearGraphFailure, nextUnitType, setGraphFailure, type GraphEditResult } from './planGraph/sync.js';
 import { applyOpeningOp, checkOpenings, isOpeningOp, mergeOpeningOps, type OpeningIssueCode } from './planOpening.js';
 import { checkClearances, type ClearanceCode, type ClearanceFinding, type ClearanceMode, type CPt } from '@plotra/engine/clearances';
 export type { PlanOp } from './planEditTypes.js';
@@ -33,6 +33,11 @@ export interface PlanEditResult {
   skippedAt?: number[];
   /** Modell der Ausgangsfassung (nur lesen): Vergleich der Bewegungsflächen-Prüfung („durch die Bearbeitung entstanden“) */
   baseParts?: readonly FpModel[] | null;
+  /**
+   * Räume eines Altplans mit Basisabweichung (planGraph/sync.ts `based`): beim ersten Eingriff aus den Wänden neu berechnet. Je Raum
+   * einmal: Modellraum, Differenz (abgeleitete minus bisherige Fläche, m²) und Nummer der Operation, die ihn neu berechnet hat
+   */
+  based?: { roomId: string; base: number; op: number }[];
 }
 
 export interface PlanIssue {
@@ -452,8 +457,15 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
   const useGraph = (part: FpModel): boolean => capable.get(part) ?? false;
   /** Wände, die die laufende Wand-Operation geändert bzw. angelegt hat (Möbel nachführen) */
   let opWalls: { part: FpModel; ids: readonly string[] } | null = null;
+  const based: NonNullable<PlanEditResult['based']> = [];
+  let opIndex = 0;
+  /** Basisabweichung einer Wand-Operation über den Graphen vermerken (je Raum die erste) */
+  const noteBased = (r: { res?: GraphEditResult }): void => {
+    for (const b of r.res?.based ?? []) if (!based.some((x) => x.roomId === b.id)) based.push({ roomId: b.id, base: b.base, op: opIndex });
+  };
   for (let i = 0; i < ops.length; i++) {
     const op = ops[i]!;
+    opIndex = i;
     if (opts.deadline !== undefined && Date.now() > opts.deadline) throw new PlanOpsTimeout(i, ops.length);
     // Gruppen (Stühle am Tisch, Couchtisch am Sofa): bewegt eine Operation das Hauptmöbel, folgen die Glieder starr (E0)
     const poses = groupPoses(parts);
@@ -534,6 +546,7 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       units = r.units;
       for (const id of r.touched) touchedWalls.add(id);
       opWalls = { part: part!, ids: r.touched };
+      noteBased(r);
     } else if (op.op === 'wall.remove') {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
       const r = part ? wallRemoveAny(part, units, op.id, useGraph(part)) : null;
@@ -542,6 +555,7 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       if (r.removedRoom) newRooms.delete(r.removedRoom);
       for (const id of r.touched) touchedWalls.add(id);
       opWalls = { part: part!, ids: r.touched };
+      noteBased(r);
       touchedWalls.delete(op.id);
     } else if (op.op === 'wall.add') {
       const part = partOfRoom(parts, op.roomId);
@@ -550,6 +564,7 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       units = r.units;
       for (const id of r.touched) touchedWalls.add(id);
       opWalls = { part: part!, ids: r.touched };
+      noteBased(r);
       newRooms.add(r.newRoom);
     } else if (op.op === 'wall.draw') {
       // nur, wo der Graph die Räume des Teilstücks wiedergibt (schiefe Ecken mit anders geschnittenen Polygonen: erst mit E4)
@@ -559,6 +574,7 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       units = r.units;
       for (const id of r.touched) touchedWalls.add(id);
       opWalls = { part: part!, ids: r.touched };
+      noteBased(r);
       for (const id of r.res.newRooms) newRooms.add(id);
       for (const m of r.res.merged) newRooms.delete(m.drop);
     } else if (op.op === 'wall.split') {
@@ -568,6 +584,7 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       units = r.units;
       for (const id of r.touched) touchedWalls.add(id);
       opWalls = { part: part!, ids: r.touched };
+      noteBased(r);
     } else if (op.op === 'node.move') {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
       const r = part && useGraph(part) ? graphMoveNode(part, units, op.id, op.p, op.to) : (part ? setGraphFailure('nograph') : null);
@@ -575,6 +592,7 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       units = r.units;
       for (const id of r.touched) touchedWalls.add(id);
       opWalls = { part: part!, ids: r.touched };
+      noteBased(r);
     } else if (op.op === 'door.add') {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.wallId));
       const w = part?.walls.find((x) => x.id === op.wallId);
@@ -613,7 +631,7 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       if (!applyOpeningOp(parts, units, op, touchedWalls)) skipped++;
     }
   }
-  return { variant: withAreas(base, units, parts), parts, touchedWalls, removed, catalog, newRooms, skipped, skippedAt, baseParts: parsed };
+  return { variant: withAreas(base, units, parts), parts, touchedWalls, removed, catalog, newRooms, skipped, skippedAt, baseParts: parsed, ...(based.length ? { based } : {}) };
 }
 
 /** liegt die Strecke a–b (Modellrahmen) im Bereich des Teilstücks (Mitte in einem Raum oder nahe einer Wand)? */
