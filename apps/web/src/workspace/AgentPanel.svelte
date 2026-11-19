@@ -369,9 +369,28 @@
 </aside>
 
 <style>
-  /* Website-Sprache (18.11.2026): angedockt mit Haarlinie, schwebend als Schwebepanel (Radius 10, Haarlinie +
-     Schwebeschatten); keine Bühne. Frage auf Salbei, Antwort als Text; Eingabe wie ein Feld (Fokus violett). */
+  /* Der Assistent ist das eine dunkle Panel der App (Nutzerentscheidung 19.11.2026), wie das Chatfenster der Website:
+     Tiefgrün, Frage auf hellerem Grün, Antwort als Text, Eingabe als Feld auf Bühnengrün (Fokus Flieder).
+     Die Farbnamen der hellen Oberfläche werden hier nur für dieses Panel umgedeutet, damit Knöpfe, Marken und
+     Symbole darin mitgehen; Violett #5B4BA3 bleibt die Füllung des Hauptknopfs, Flieder ist Violett auf Grün. */
   .dock {
+    --panel: var(--g-900);
+    --tinte: var(--g-text);
+    --tinte-2: var(--g-text-2);
+    --ui-text-3: var(--g-text-2);
+    --linie: var(--g-linie-stark);
+    --linie-2: var(--g-linie);
+    --linie-knopf: rgba(228, 240, 236, 0.4);
+    --salbei: var(--g-700);
+    --salbei-2: var(--g-hover);
+    --segment: var(--g-800);
+    --hover: var(--g-700);
+    --v-50: rgba(156, 138, 208, 0.18);
+    --v-100: rgba(156, 138, 208, 0.28);
+    --ui-danger: #ffa38c;
+    --ui-danger-soft: rgba(196, 50, 10, 0.22);
+    --ui-float-shadow: 0 0 0 1px var(--g-linie-stark), 0 22px 44px -30px rgba(4, 16, 14, 0.75);
+    color-scheme: dark;
     position: relative;
     display: flex;
     flex-direction: column;
@@ -393,7 +412,7 @@
     left: calc(var(--ws-left, 0px) + var(--ws-gap, 12px));
     height: auto;
     z-index: 40;
-    background: #fff;
+    background: var(--panel);
     border: 0;
     border-radius: var(--r-panel);
     box-shadow: var(--ui-float-shadow);
@@ -477,7 +496,7 @@
     background: var(--salbei-2);
   }
   .example:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--v-300);
     outline-offset: 1px;
   }
   .message.user {
@@ -505,7 +524,7 @@
     margin-bottom: 6px;
   }
   .markdown-body :global(a) {
-    color: var(--v-500);
+    color: var(--v-300);
     font-weight: 600;
   }
   .markdown-body :global(code) {
@@ -527,7 +546,7 @@
     max-width: 100%;
   }
   .approval {
-    background: #fff;
+    background: var(--g-800);
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
     padding: 12px 14px;
@@ -595,7 +614,7 @@
     bottom: 9.5rem;
     left: 50%;
     transform: translateX(-50%);
-    background: #fff;
+    background: var(--g-700);
     border-radius: var(--r-knopf-s);
     font-size: var(--ui-fs-1);
     font-weight: 600;
@@ -605,7 +624,7 @@
   }
   .composer {
     margin: 0 16px 16px;
-    background: #fff;
+    background: var(--g-800);
     border: 1px solid var(--linie);
     border-radius: var(--r-knopf);
     transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
@@ -614,7 +633,7 @@
     border-color: var(--linie-knopf);
   }
   .composer:focus-within {
-    border-color: var(--v-500);
+    border-color: var(--v-300);
     box-shadow: 0 0 0 3px var(--v-100);
   }
   .composer.read-only:focus-within {
@@ -667,7 +686,7 @@
     background: var(--hover);
   }
   .mode-pill:focus-visible {
-    outline: 2px solid var(--v-500);
+    outline: 2px solid var(--v-300);
     outline-offset: 2px;
   }
   .dot {
@@ -681,7 +700,7 @@
     background: var(--ui-text-3);
   }
   .dot.accept-edits {
-    background: var(--v-500);
+    background: var(--v-300);
   }
   .mode-menu {
     position: absolute;
@@ -689,7 +708,7 @@
     left: 0;
     list-style: none;
     padding: 6px;
-    background: #fff;
+    background: var(--g-800);
     border-radius: var(--r-panel);
     box-shadow: var(--ui-float-shadow);
     width: 15rem;
@@ -742,5 +761,18 @@
   .right .resize-handle {
     right: auto;
     left: -3px;
+  }
+  /* Bausteine im dunklen Panel: Zweitknöpfe ohne weiße Füllung, Fokus in Flieder */
+  .dock :global(.btn:not(.primary):not(.danger)) {
+    --btn-bg: transparent;
+    --btn-bg-hover: var(--g-700);
+  }
+  .dock :global(.ib.secondary),
+  .dock :global(.ib.secondary:hover:not(:disabled)) {
+    background: transparent;
+  }
+  .dock :global(.ib:focus-visible),
+  .dock :global(.btn:focus-visible) {
+    outline-color: var(--v-300);
   }
 </style>
