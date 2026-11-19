@@ -99,10 +99,8 @@ export interface SheetState {
   sheets: LayerSheet[];
   /** Luftlinien-Ringe 250 / 500 / 1000 m (nur Erreichbarkeit) */
   rings?: boolean;
-  /** Gebäudekonturen im Plan (fehlt: an) */
-  contours?: boolean;
 }
-const liveState = (): SheetState => ({ mode: siteMap.mode, groups: siteMap.groups, sheets: siteMap.sheets, rings: siteMap.airRings, contours: siteMap.contours });
+const liveState = (): SheetState => ({ mode: siteMap.mode, groups: siteMap.groups, sheets: siteMap.sheets, rings: siteMap.airRings });
 /** Ringe wirken nur auf das Blatt der Erreichbarkeit */
 const ringsOn = (view: MapView, st: SheetState) => view === 'reach' && st.rings === true;
 
@@ -116,7 +114,7 @@ function cacheKey(map: SiteMap, view: MapView, st: SheetState) {
   // Schichten: nachgeladene Höhenlinien und Planungsbilder gehören zum Stand (sonst bliebe ein Plan ohne sie im Speicher)
   // (Stand des Höhenmodells statt nur „Linien ja/nein“: ein Blatt aus der Ladezeit darf nach einem Fehlschlag nicht bleiben)
   const extra = view === 'layers' ? [siteMapContext.terrainState(map.base.origin), siteMapContext.planningFor(siteMap.projectId, map.base.origin).map((r) => r.id)] : null;
-  return JSON.stringify([map.computedAt, map.base.origin, view, st.mode, st.groups, st.sheets, ringsOn(view, st), st.contours !== false, hidden, moved, sketches, siteAnalysis.analysis?.planning?.hint.paragraph, extra]);
+  return JSON.stringify([map.computedAt, map.base.origin, view, st.mode, st.groups, st.sheets, ringsOn(view, st), hidden, moved, sketches, siteAnalysis.analysis?.planning?.hint.paragraph, extra]);
 }
 
 /** `fn` ausführen, während die Planrand-Gruppen (`.furniture`) aus dem SVG genommen sind */
@@ -150,7 +148,7 @@ export function renderPlan(map: SiteMap, view: MapView, st: SheetState = liveSta
   try {
     cmp = mount(LocationMap, {
       target: host,
-      props: { map, view, still: true, width: plan.wPx, height: plan.hPx, controls: false, caption: false, fixed: plan.fixed, mode: st.mode, groups: st.groups, sheets: st.sheets, rings: ringsOn(view, st), contours: st.contours !== false, selected: null }
+      props: { map, view, still: true, width: plan.wPx, height: plan.hPx, controls: false, caption: false, fixed: plan.fixed, mode: st.mode, groups: st.groups, sheets: st.sheets, rings: ringsOn(view, st), selected: null }
     });
     flushSync();
     const svg = host.querySelector('svg');

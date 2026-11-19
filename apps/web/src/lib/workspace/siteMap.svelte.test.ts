@@ -548,10 +548,4 @@ describe('Ansicht aus gespeicherten Einstellungen', () => {
     expect(siteMap.currentSheet('routes').rings).toBeUndefined();
     siteMap.setAirRings(false);
   });
-  it('Gebäudekonturen: Standard an, abschaltbar', () => {
-    expect(siteMap.contours).toBe(true);
-    siteMap.setContours(false);
-    expect(siteMap.contours).toBe(false);
-    siteMap.setContours(true);
-  });
 });
