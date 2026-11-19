@@ -329,5 +329,12 @@
   "Not saved – the server could not apply the last step. Undo it and try again.": "Nicht gespeichert – der Server konnte den letzten Schritt nicht anwenden. Bitte machen Sie ihn rückgängig und versuchen Sie es erneut.",
   "Not saved – the edit has become too large to check. Reset part of it.": "Nicht gespeichert – die Bearbeitung ist zu umfangreich zum Prüfen geworden. Bitte setzen Sie einen Teil zurück.",
   "Area of {room} recalculated from the walls ({delta} m² compared with the calculated plan).": "Fläche von {room} aus den Wänden neu berechnet ({delta} m² gegenüber dem berechneten Plan).",
-  "Area of the room recalculated from the walls ({delta} m² compared with the calculated plan).": "Fläche des Raums aus den Wänden neu berechnet ({delta} m² gegenüber dem berechneten Plan)."
+  "Area of the room recalculated from the walls ({delta} m² compared with the calculated plan).": "Fläche des Raums aus den Wänden neu berechnet ({delta} m² gegenüber dem berechneten Plan).",
+  "Door moved by {d} m.": "Tür um {d} m verschoben.",
+  "Door narrowed ({from} → {to} m).": "Tür schmaler ({from} → {to} m).",
+  "Window moved by {d} m.": "Fenster um {d} m verschoben.",
+  "Window adjusted ({from} → {to} m).": "Fenster angepasst ({from} → {to} m).",
+  "Window added in the new room.": "Fenster im neuen Raum ergänzt.",
+  "Window added for daylight.": "Fenster für die Belichtung ergänzt.",
+  "Window removed – it no longer fits.": "Fenster entfernt – es passt nicht mehr."
 }
