@@ -24,6 +24,7 @@
   import { notify } from '../lib/stores/ui';
   import { t } from '../lib/i18n/index.svelte';
   import { fetchMapboxBuildings, normalizeContextBuildings, normalizeContextTrees } from '../lib/scene/contextData';
+  import { drawSurroundFootprints } from '../lib/scene/surroundFootprints';
   import { DrawTool, type DrawResult } from '../lib/scene/drawTool';
   import { joinDrawnBuilding } from '../lib/workspace/joinBuildings';
   import { buildAnalysisOverlay } from '../lib/scene/sunAnalysis';
@@ -212,6 +213,8 @@
     // Karte außerhalb des Projektbereichs blass einblenden (Nutzer 11.11.2026, wie bei Spacio): großer Karten-
     // Ausschnitt (je Seite +4·Breite → 9× Breite) als eigene, halbdurchsichtige Ebene um das Pad, damit beim
     // Rauszoomen weit die Umgebung sichtbar bleibt. Unabhängig vom Hauptboden geladen (hält die Szene nicht auf).
+    // Die Außenkarte zeigt zusätzlich die Gebäudeumrisse als 2D-Flächen (19.11.2026, surroundFootprints.ts): außerhalb
+    // des 3D-Ausschnitts gibt es keine Umgebungsgebäude. Nur in der Standardkarte – Straßenkarte und Satellit zeigen sie selbst.
     const EXP = 4;
     const dx = (b[2] - b[0]) * EXP;
     const dy = (b[3] - b[1]) * EXP;
@@ -224,7 +227,7 @@
         ? composeGroundTexture(sb, 'mapbox/satellite-v9', 4096)
         : style === 'streets'
           ? composeGroundTexture(sb, 'mapbox/streets-v12', 4096)
-          : renderVectorBasemap(sb, Math.min(4096, Math.round(sw * sppm)), Math.min(4096, Math.round(sh * sppm)));
+          : renderVectorBasemap(sb, Math.min(4096, Math.round(sw * sppm)), Math.min(4096, Math.round(sh * sppm))).then((c) => (c ? drawSurroundFootprints(c, sb) : c));
     void Promise.resolve(stex).then((c) => {
       if (view && boundsKey === key && c) view.setSurround(sw, sh, c, center);
     });
