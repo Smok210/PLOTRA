@@ -5,7 +5,7 @@
 // eingefrorene Ausgangsfassung – auch wenn der Grundrissdienst inzwischen einen anderen Plan liefert (Nutzerentscheid 16.11.2026:
 // bearbeitete Pläne bei neuem Generatorstand einfrieren). „Zurücksetzen“ löscht die Bearbeitung, dann gilt wieder der berechnete Plan.
 
-import { applyPlanOps, checkPlanEdit, compactOps, dtoRoomOf, partOfRoom, type PlanEditResult, type PlanIssue, type PlanOp } from './planEdit';
+import { applyPlanOps, checkPlanEdit, compactOps, dtoRoomOf, partOfRoom, type PlanAdjustment, type PlanEditResult, type PlanIssue, type PlanOp } from './planEdit';
 import type { FpVariant } from './floorPlanDto';
 import { withEditedMetrics } from './planMetrics';
 import { isEditFinding, opsSignature, type PlanCheckResult, type PlanCheckState } from './planCheck';
@@ -245,6 +245,19 @@ class PlanEditor {
         const part = partOfRoom(parts, b.roomId);
         return part ? [{ roomId: b.roomId, label: dtoRoomOf(c.res.variant, part, b.roomId)?.room.label || null, delta: b.base }] : [];
       });
+  }
+
+  /**
+   * Türen und Fenster, die der letzte Schritt (Rückgängig-Schritt) automatisch nachgeführt hat (@plotra/planedit planAdjust.ts): Tür
+   * verschoben bzw. schmaler, Fenster verschoben, verkleinert, ergänzt oder entfallen. `newRoom`: ergänztes Fenster in einem Raum, den
+   * die Bearbeitung neu angelegt hat.
+   */
+  adjustNotes(buildingId: string, blockIndex: number): (PlanAdjustment & { newRoom: boolean })[] {
+    const e = this.entry(buildingId, blockIndex);
+    const c = e ? this.committed(buildingId, blockIndex) : null;
+    if (!e || !c?.res.adjusted) return [];
+    const from = e.ops.length - groupTail(e.ops);
+    return c.res.adjusted.filter((a) => a.op >= from).map((a) => ({ ...a, newRoom: !!a.roomId && c.res.newRooms.has(a.roomId) }));
   }
 
   /** Bearbeitungsstand eines Abschnitts als kurze Zeichenkette (Operationen; leer ohne Bearbeitung) */

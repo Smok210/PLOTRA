@@ -21,6 +21,8 @@ import { faceMoves, moveWall as legacyMoveWall, shiftFace, wallChain, wallMoveRa
 import { addWall as legacyAddWall, removeWall as legacyRemoveWall } from './planRoomEdit.js';
 import { clearGraphFailure, lastGraphFailure, setGraphFailure } from './planGraph/sync.js';
 import { matchRoom } from './planGraph/match.js';
+import { WINDOW_WIDTHS } from './planOpening.js';
+import { doorMinWidth } from './planAdjust.js';
 
 /** Stärke einer eingefügten Innenwand (wie die Ausbauwände des Generators) */
 export const NEW_WALL_M = 0.1;
@@ -264,8 +266,9 @@ export function nodeLock(part: FpModel, g: WallGraph, nodeId: string): NodeLock 
 
 /**
  * Knoten am Ende der Wand `wallId` nahe p (Modellrahmen) nach `to` verschieben. Kern- und Schachtknoten, Ecken des Baukörpers und
- * Brandwände bleiben fest; ein Knoten an der Fassade gleitet längs der Fassade (`to` wird auf sie gelotet), Fenster und Türen der
- * Fassade müssen in ihrer Wand bleiben; kein Knoten verlässt den Baukörper.
+ * Brandwände bleiben fest; ein Knoten an der Fassade gleitet längs der Fassade (`to` wird auf sie gelotet); kein Knoten verlässt den
+ * Baukörper. Türen und Fenster, die über das neue Wandende ragen, führt applyPlanOps nach (planAdjust.ts) – abgelehnt wird nur, wenn
+ * die Wand kürzer als die kleinste zulässige Breite einer ihrer Öffnungen würde.
  */
 export function graphMoveNode(part: FpModel, units: FpUnit[], wallId: string, p: FpModelPt, to: FpModelPt): GraphOpOut | null {
   const { g: g0 } = graphAndFaces(part.walls as never);
@@ -286,31 +289,27 @@ export function graphMoveNode(part: FpModel, units: FpUnit[], wallId: string, p:
   const outline = (u: FpUnit): PtM[] => followOutline(u.polygon, part.frame, before, part.walls) as PtM[];
   const res = applyGraphEdit(part, units, (g) => {
     if (!moveNode(g, n.id, target)) return false;
-    // Öffnungen in den Wänden am Knoten bleiben stehen (Lage t um die Verschiebung von a nachgeführt) – sie müssen in der Wand bleiben
+    // Öffnungen in den Wänden am Knoten bleiben stehen (Lage t um die Verschiebung von a nachgeführt); ragen sie über das neue Ende,
+    // führt applyPlanOps sie nach – die Wand muss nur noch die kleinste zulässige Breite fassen
     for (const w of wallsAt(g, n.id)) {
-      const old = part.walls.find((x) => x.id === w.id);
-      if (!old) continue;
+      if (!part.walls.some((x) => x.id === w.id)) continue;
       const e = wallEnds(g, w);
       const len = dist(e.a, e.b);
-      const d0 = unit(sub(old.b as Pt, old.a as Pt));
-      const same = Math.abs(d0[0] * (e.b[1] - e.a[1]) - d0[1] * (e.b[0] - e.a[0])) / (len || 1) < 1e-6;
-      const sh = same ? (e.a[0] - old.a[0]) * d0[0] + (e.a[1] - old.a[1]) * d0[1] : 0;
-      // Fassade: Fenster und Fenstertüren bleiben, wo sie sind (sie müssen in der Wand bleiben); Innentüren rücken notfalls an das
-      // neue Wandende (unten), passen aber mindestens in die Wand
-      const facade = FACADE_KINDS.has(w.kind);
-      for (const o of [...part.doors, ...part.windows, ...(part.openings ?? [])]) {
+      // kleinste Breite, auf die eine Öffnung beim Nachführen schrumpfen darf (Fenster: kleinste Okta-Breite; Türen: Katalog)
+      for (const o of [...part.windows, ...part.doors]) {
         if (o.wallId !== w.id) continue;
-        const t = o.t - sh;
-        if (facade ? t - o.width / 2 < -0.01 || t + o.width / 2 > len + 0.01 : o.width > len) { blocked = true; return false; }
+        const min = 'kind' in o && o.kind !== 'freisitz' ? doorMinWidth(o) : Math.min(o.width, WINDOW_WIDTHS[0]);
+        if (min > len) { blocked = true; return false; }
       }
+      for (const o of part.openings ?? []) if (o.wallId === w.id && o.width > len) { blocked = true; return false; }
     }
     return true;
   }, { newRoomId: `n~r`, keepRooms: true, tolerant: true, outline });
   if (blocked) return setGraphFailure('opening');
   if (!res) return null;
   if (res.merged.length || res.split.length) return setGraphFailure('topology');
-  // Türen und Wandöffnungen, die über das neue Wandende hinausstünden: in die Wand rücken
-  for (const o of [...part.doors, ...(part.openings ?? [])]) {
+  // Wandöffnungen, die über das neue Wandende hinausstünden: in die Wand rücken (Türen und Fenster: applyPlanOps, planAdjust.ts)
+  for (const o of part.openings ?? []) {
     const w = res.touched.includes(o.wallId) ? part.walls.find((x) => x.id === o.wallId) : undefined;
     if (!w) continue;
     const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
