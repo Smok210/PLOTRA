@@ -6,7 +6,7 @@ import type { FpModel, FpModelPt, FpUnit, FpVariant } from './floorPlanDto';
 import type { PlanOp } from './planEditTypes';
 import { applyPlanOps } from './planEdit';
 import { toLocal, WALL_GRID_M } from './planWall';
-import { graphCapable } from './planGraphOps';
+import { graphCapable, nodeLock } from './planGraphOps';
 import { graphAndFaces } from '../planGraph/faces';
 import { hostOf, wallAxis } from '../planGraph/graph';
 import { lastGraphFailure } from '../planGraph/sync';
@@ -190,6 +190,7 @@ const reasonOfFailure = (why: string | null): DrawReason => {
  * der Grund. Abgelehnte zählen für die folgenden nicht. `skipped0` = übersprungene Operationen von `ops` allein (wenn bekannt).
  */
 export function checkOps(base: FpVariant, ops: readonly PlanOp[], add: readonly PlanOp[], part: FpModel | null, skipped0?: number): (DrawReason | null)[] {
+  drawWhy = null;
   if (!add.length) return [];
   const sk0 = skipped0 ?? applyPlanOps(base, ops).skipped;
   if (part && !graphCapable(part, base.units)) return add.map(() => 'locked');
@@ -199,12 +200,19 @@ export function checkOps(base: FpVariant, ops: readonly PlanOp[], add: readonly 
     const r = applyPlanOps(base, [...acc, op]);
     if (r.skipped === sk0) { acc.push(op); return null; }
     const why = lastGraphFailure;
-    if (op.op === 'wall.draw' && part) return drawGeomReason(part, op.a, op.b, op.thickness) ?? reasonOfFailure(why);
+    if (op.op === 'wall.draw' && part) {
+      const geom = drawGeomReason(part, op.a, op.b, op.thickness);
+      if (geom) return geom;
+    }
     // Knoten an einer Außen-, Kern- oder Schachtwand: graphMoveNode lehnt ohne Raumableitung ab
     if (op.op === 'node.move' && !why) return 'fixed';
+    if (drawWhy === null) drawWhy = why;
     return reasonOfFailure(why);
   });
 }
+
+/** Rohgrund des Wandgraphen zur ersten abgelehnten Operation der letzten `checkOps`-Prüfung (für den genauen Hinweistext, planGraph/reasons) */
+export let drawWhy: string | null = null;
 
 // ---- Knoten des Wandgraphen ----
 
@@ -219,7 +227,11 @@ export function wallEnds(part: FpModel, wallId: string): [WallEnd, WallEnd] | nu
     const at = [...g.walls.values()].filter((x) => x.a === id || x.b === id);
     const h = hostOf(g, id);
     const ax = h ? wallAxis(g, h) : null;
-    return { p: [n.p[0], n.p[1]], movable: !at.some((x) => FIXED_KINDS.has(x.kind)), host: ax ? { A: [ax.A[0], ax.A[1]], B: [ax.B[0], ax.B[1]] } : null, other: [g.nodes.get(other)!.p[0], g.nodes.get(other)!.p[1]] };
+    // E3a: Knoten an einer gerade durchlaufenden Fassade gleiten längs der Fassade; Kern, Ecken des Baukörpers und Brandwände bleiben fest
+    const lk = nodeLock(part, g, id);
+    const slide = !ax && lk.slide ? { A: [lk.slide.p[0], lk.slide.p[1]] as P, B: [lk.slide.p[0] + lk.slide.d[0], lk.slide.p[1] + lk.slide.d[1]] as P } : null;
+    const movable = lk.movable && (!!slide || !!ax || !at.some((x) => FIXED_KINDS.has(x.kind)));
+    return { p: [n.p[0], n.p[1]], movable, host: ax ? { A: [ax.A[0], ax.A[1]], B: [ax.B[0], ax.B[1]] } : slide, other: [g.nodes.get(other)!.p[0], g.nodes.get(other)!.p[1]] };
   };
   return [end(w.a, w.b), end(w.b, w.a)];
 }

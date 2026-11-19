@@ -53,8 +53,9 @@
   import PlanDrawLayer from './PlanDrawLayer.svelte';
   import { DrawMode, type DrawCommit, type DrawEnv } from '../lib/workspace/planDrawMode.svelte';
   import { DRAW_TOOLS, drawPreview, type DrawTool } from '../lib/workspace/planDraw';
-  import { DRAW_REASON_TEXT, DRAW_THICKNESSES, lastReason, partHit, snapNodeDrag, wallEnds, wallRotateSubject, type DrawReason, type WallEnd } from '../lib/workspace/planDrawBind';
+  import { DRAW_REASON_TEXT, DRAW_THICKNESSES, drawWhy, lastReason, partHit, snapNodeDrag, wallEnds, wallRotateSubject, type DrawReason, type WallEnd } from '../lib/workspace/planDrawBind';
   import { graphCapable } from '../lib/workspace/planGraphOps';
+  import { graphFailureText } from '../lib/planGraph/reasons';
   import type { SnapKind, SnapResult } from '../lib/workspace/planSnap';
   import { loadSnapSettings, saveSnapSettings } from '../lib/workspace/planSnapSettings';
   import { evalExpr } from '../lib/workspace/planExpr';
@@ -132,6 +133,8 @@
     return null;
   });
   /** Hinweis zu einem gesperrten Bauteil bzw. zur gesperrten Ansicht: beim Überfahren am Zeiger, beim Klicken in der Leiste */
+  // Gründe aus dem Wandgraphen (nicht aus der Zeichengeometrie): genauer Satz aus planGraph/reasons, sonst der allgemeine
+  const GRAPH_REASONS: ReadonlySet<DrawReason> = new Set<DrawReason>(['outside', 'vanish', 'sliver', 'units', 'other']);
   let lockTip = $state<{ reason: LockReason; x: number; y: number } | null>(null);
   let lockNote = $state<LockReason | null>(null);
   let sheetEl = $state<HTMLElement | null>(null);
@@ -1700,7 +1703,8 @@
             {#if draw.wallTool && draw.env && !graphOk(draw.env.blockIndex, draw.env.part)}
               <span class="hint lock" role="status" title={t(DRAW_REASON_TEXT.locked)}>{t(DRAW_REASON_TEXT.locked)}</span>
             {:else if draw.reason}
-              <span class="hint bad" role="status" title={t(DRAW_REASON_TEXT[draw.reason])}>{t(DRAW_REASON_TEXT[draw.reason])}</span>
+              {@const why = (GRAPH_REASONS.has(draw.reason) && graphFailureText(t, drawWhy)) || t(DRAW_REASON_TEXT[draw.reason])}
+              <span class="hint bad" role="status" title={why}>{why}</span>
             {:else if draw.tool === 'measure' && draw.measure && !draw.busy}
               <span class="hint" role="status">{t('Distance {d} m', { d: formatNumber(draw.measure.length, 3) })}</span>
             {:else}
