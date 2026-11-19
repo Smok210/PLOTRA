@@ -77,6 +77,8 @@ class PlanEditor {
 
   /** Generatorstand, mit dem ein Gebäude gerade berechnet ist (gesetzt von effectivePlans); null = unbekannt */
   versionOf: (buildingId: string) => string | null = () => null;
+  /** Landesrecht, mit dem ein Gebäude berechnet ist (Rettungsfenster der Live-Prüfung; gesetzt von effectivePlans); null = MBO */
+  stateOf: (buildingId: string) => string | null = () => null;
 
   #projectId = '';
   #scenarioId = '';
@@ -206,7 +208,7 @@ class PlanEditor {
       res = applyEdits(e.base, pv ? [...e.ops, pv] : e.ops);
       this.#results.set(key, { base: e.base, ops: e.ops, preview: pv, res });
     }
-    return { base: e.base, res, issues: checkPlanEdit(res, pv ? [...e.ops, pv] : e.ops, { clearanceMode: this.clearanceMode }) };
+    return { base: e.base, res, issues: checkPlanEdit(res, pv ? [...e.ops, pv] : e.ops, { clearanceMode: this.clearanceMode, state: this.stateOf(buildingId) }) };
   }
 
   /**

@@ -338,5 +338,7 @@
   "Window added in the new room.": "Finestra aggiunta nel nuovo locale.",
   "Window added for daylight.": "Finestra aggiunta per l’illuminazione naturale.",
   "Window removed – it no longer fits.": "Finestra rimossa: non c’è più spazio.",
-  "The apartment entrance would then lead into another room.": "La porta d'ingresso dell'alloggio darebbe allora su un altro locale."
+  "The apartment entrance would then lead into another room.": "La porta d'ingresso dell'alloggio darebbe allora su un altro locale.",
+  "A bedroom window faces the access gallery.": "La finestra di una camera da letto si affaccia sul ballatoio.",
+  "The apartment no longer has a rescue window of the required size.": "L’alloggio non ha più una finestra di soccorso delle dimensioni richieste."
 }

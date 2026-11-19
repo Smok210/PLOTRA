@@ -7,6 +7,7 @@
 import { fpModelToBuilding, fpWallPoint, type FpModel, type FpModelDoor, type FpModelPt, type FpModelWall, type FpModelWindow, type FpUnit, type PtM } from './floorPlanDto.js';
 import type { PlanOp } from './planEditTypes.js';
 import { dtoRoomAt, inRing } from './planWall.js';
+import { facadeSill, isGalleryWall, sillAllowed, windowAllowed, windowWall } from './planFacade.js';
 
 /** kleinster Pfeiler zwischen zwei Öffnungen bzw. zu einer anstoßenden Wand (wie MIN_PIER_M in planEdit.ts) */
 export const OPENING_PIER_M = 0.115;
@@ -194,7 +195,8 @@ export const roomOnWall = (part: FpModel, units: readonly FpUnit[], wallId: stri
  * Lage für ein neues Fenster in einer Außenwand des Raums, möglichst nah an `near` (Modellrahmen; sonst Schildpunkt des Raums):
  * Wand, Mitte und Breite; null ohne Platz. Zuerst nach der Generatorregel (Okta-Breite ab `width`, Mitte auf dem Raster der Wand,
  * Pfeiler 0,36 m bzw. 0,49 m an Außenecken; nicht in Wänden ohne Öffnungen – Brandwand), sonst wie bisher (Raster 0,25 m bis
- * WINDOW_MIN_M, Pfeiler OPENING_PIER_M).
+ * WINDOW_MIN_M, Pfeiler OPENING_PIER_M). Fassaden (planFacade.ts): nie in Wänden ohne Fenster, Schlafräume nicht zur Galerie; die
+ * Wand zur Galerie trägt Fenster der übrigen Räume.
  */
 export function placeNewWindow(part: FpModel, units: readonly FpUnit[], roomId: string, near?: FpModelPt | null, width = NEW_WINDOW_M): { wallId: string; t: number; width: number } | null {
   const room = part.rooms.find((r) => r.id === roomId);
@@ -204,7 +206,7 @@ export function placeNewWindow(part: FpModel, units: readonly FpUnit[], roomId: 
   let rule: { wallId: string; t: number; width: number; d: number } | null = null;
   const okta = [...WINDOW_WIDTHS].filter((w) => w <= Math.max(width, WINDOW_WIDTHS[0]) + 0.05).sort((a, b) => b - a);
   for (const w of part.walls) {
-    if (w.kind !== 'aussen' || !(w.thickness > 0)) continue;
+    if (!windowAllowed(part, w, roomId)) continue;
     const ax = axisOf(w);
     if (!(ax.len > 0)) continue;
     const tq = Math.max(0, Math.min(ax.len, (q[0] - w.a[0]) * ax.ex + (q[1] - w.a[1]) * ax.ey));
@@ -461,10 +463,11 @@ export function applyOpeningOp(parts: FpModel[], units: readonly FpUnit[], op: O
     case 'window.add': {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.wallId));
       const w = part?.walls.find((x) => x.id === op.wallId);
-      if (!part || !w || w.kind !== 'aussen' || !(w.thickness > 0) || !okWidth(op.width) || !Number.isFinite(op.t) || taken(op.id)) return false;
+      if (!part || !w || !windowWall(w) || !okWidth(op.width) || !Number.isFinite(op.t) || taken(op.id)) return false;
       const roomId = roomOnWall(part, units, w.id, op.t);
-      if (!roomId) return false;
-      const sill = op.frenchDoor ? 0 : Math.max(0, Math.min(WINDOW_HEAD_M - WINDOW_MIN_HEIGHT_M, op.sill ?? WINDOW_SILL_M));
+      // an der Galerie keine Fenstertür, Brüstung mindestens die Galeriebrüstung (planFacade.ts)
+      if (!roomId || (op.frenchDoor && isGalleryWall(w))) return false;
+      const sill = op.frenchDoor ? 0 : facadeSill(w, Math.max(0, Math.min(WINDOW_HEAD_M - WINDOW_MIN_HEIGHT_M, op.sill ?? WINDOW_SILL_M)));
       part.windows.push({ id: op.id, wallId: w.id, t: op.t, width: op.width, height: r3(WINDOW_HEAD_M - sill), sill, roomId, frenchDoor: !!op.frenchDoor });
       markLightRoom(parts, roomId);
       touchedWalls.add(w.id);
@@ -493,8 +496,10 @@ export function applyOpeningOp(parts: FpModel[], units: readonly FpUnit[], op: O
         if (sill > 0.005) french = false;
       }
       if (french) sill = 0;
-      // Balkontür bleibt bodentief
+      // Balkontür bleibt bodentief; an der Galerie keine Fenstertür und Brüstung mindestens Galeriebrüstung (planFacade.ts)
       if (partner && (!french || sill > 0)) return false;
+      const fw = part.walls.find((x) => x.id === f.wallId);
+      if (fw && !sillAllowed(fw, sill, french)) return false;
       const height = r3(head - sill);
       if (height < WINDOW_MIN_HEIGHT_M - EPS) return false;
       f.frenchDoor = french;

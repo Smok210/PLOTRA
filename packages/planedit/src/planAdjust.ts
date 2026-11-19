@@ -23,6 +23,7 @@ import {
   WINDOW_HEAD_M, WINDOW_PIER_M, WINDOW_RATIO, WINDOW_SILL_M, WINDOW_TARGET, WINDOW_WIDTHS, freeSlots, gridCenter, markLightRoom, pickWindowWidth,
   roomBeside, roomDaylight, roomOnWall, wallInside, wallJoints, windowGridOrigin, windowPartner, windowSlots, type WallJoint
 } from './planOpening.js';
+import { facadeSill, windowAllowed } from './planFacade.js';
 
 /** automatische Anpassung einer Öffnung durch eine Wand-Operation (für den Hinweis in der Statuszeile) */
 export interface PlanAdjustment {
@@ -51,7 +52,6 @@ const EPS = 1e-6;
 const WORSE_M = 1e-4;
 
 const lenOf = (w: Pick<FpModelWall, 'a' | 'b'>): number => Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
-const isFacade = (w: FpModelWall): boolean => w.kind === 'aussen' && w.thickness > 0;
 
 /** Lage vor der Operation: Fehlbeträge der Türen und Fenster, Belichtung der Aufenthaltsräume */
 export interface OpeningState {
@@ -439,7 +439,8 @@ function addWindows(part: FpModel, parts: readonly FpModel[], units: readonly Fp
   let achieved = dl.windowM2;
   const runs: { w: FpModelWall; s: [number, number] }[] = [];
   for (const w of part.walls) {
-    if (!isFacade(w) || !hasOpenings(part, w)) continue;
+    // Fensterwand (Außenwand bzw. Wand zur Galerie, nie ohne Fenster), Schlafraum nicht zur Galerie (planFacade.ts)
+    if (!windowAllowed(part, w, roomId) || !hasOpenings(part, w)) continue;
     for (const s of stretches(part, w)) {
       if (s[1] - s[0] < WINDOW_WIDTHS[0] + 2 * WINDOW_PIER_M) continue;
       if (roomOnWall(part, units, w.id, (s[0] + s[1]) / 2) !== roomId) continue;
@@ -454,7 +455,7 @@ function addWindows(part: FpModel, parts: readonly FpModel[], units: readonly Fp
     for (const { w, s } of runs) {
       if (achieved >= target - EPS) break;
       const plain = part.windows.filter((x) => x.wallId === w.id && !x.frenchDoor);
-      const sill = plain.length ? mode(plain.map((x) => x.sill)) : WINDOW_SILL_M;
+      const sill = facadeSill(w, plain.length ? mode(plain.map((x) => x.sill)) : WINDOW_SILL_M);
       const head = plain.length ? mode(plain.map((x) => r3(x.sill + x.height))) : WINDOW_HEAD_M;
       const h = r3(head - sill);
       if (!(h > 0)) continue;
